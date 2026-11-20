@@ -60,7 +60,9 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 ## Spillsystemer, saker og hendelser
 
 - [ ] **ALIEN-AI:** fiende-AI-en lages som felles modul som både INVASION og Freeform bruker (bevegelse, jakt, mål, skade), i stedet for to varianter. Codex' gjennomgang 19. nov står i `Docs/Design/World/AlienAI` (LAERDOM, ANALYSE, FELLES_AI_ARKITEKTUR, ALIENPROFILER).
-  - **Første steg:** risikoprøvene derfra:
+  - **Første steg levert (d151):** risikoprøvene ligger i selvtesten (`S47AlienAIRisk`, 28 kontroller). To lekkasjer av skjult spillerposisjon og feil lydvalg er rettet; rutevalget var rent. Ikke spilt i East Wing. Gjenstår fra prøvene: ett spill i East Wing med to lyder og ekte vegger, og om spilleren har en lesbar alternativ fluktvei der.
+  - **Neste steg (forslag fra prøvene):** én observasjonskontrakt per figur (sett, hørt, fortalt, med sted, alder og kilde) slik at hjernen aldri får spillerens sanne posisjon; flytt de siste bruksstedene bak den (`Leave(Feet)`, `FieldChase::Step`, INVASION som navngitt unntak); start med Roswell på SARO eller i East Wing.
+  - **Prøvene var:**
     - samme seed med bare skjult spillerposisjon endret;
     - to lyder samtidig, ulikt skjermet;
     - to skjulte ruter med samme observasjoner.
@@ -69,7 +71,7 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
     - profiler som skiller seg på mål, ikke bare på aggresjon.
   - **Senere:** erfaringslæring og lokal mini-LLM, hver for seg.
 - [ ] **REFACTOR-20261119: rydding og refaktorering** etter [DECISIONS](DECISIONS.md) 19. nov. Plan i skiver: `~/scratch-bm/refactor-20261119/PLAN.md`.
-  - Etter d150 (Story-kapitlene ute): **MOTEL-ROUTE-FREEFORM** – motell V2-ruteprøven gikk via kapittel fire og er borte; lag en Freeform-prøve. Verktøy som fortsatt starter Story med kapittelflagg og må rettes eller slettes: `caliche-nature-review.py`, `graphics-review.py`, `screenshots.sh`, `anomaly-pilot.py`, `install-story.py`, `test-tv.sh`, `cows/review_runtime.py`. Alderete v1 slettes først når Tom har sett V2 (liste i `Tools/alderetev2/README.md`).
+  - Etter d150 (Story-kapitlene ute): **MOTEL-ROUTE-FREEFORM** – motell V2-ruteprøven gikk via kapittel fire og er borte; lag en Freeform-prøve. Verktøy som fortsatt starter Story med kapittelflagg og må rettes eller slettes: `caliche-nature-review.py`, `graphics-review.py`, `screenshots.sh`, `anomaly-pilot.py`, `install-story.py`, `test-tv.sh`, `cows/review_runtime.py`. Alderete v1 slettes først når Tom har sett V2 (liste i `Tools/alderetev2/README.md`). Levert i d151: Freeform-ruteprøven for motellet (`-S47MotelV2RouteTest`, 16/16) og verktøyene byttet til Freeform. Ubrukte modeller fra gamle diner og by kan først slettes når radene i `TownBuildings/assembly.json`, `CalicheAccess/assembly.json` og V1-stien i `S47MesaDiner.cpp` er fjernet.
   - Rekkefølge:
     1. komprimere rå WAV;
     2. pakke bare de Licensed-mappene som brukes;
@@ -81,6 +83,10 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
     8. Story-koden (strømmen til SARO-annekset flyttes først);
     9. dele `S47Freeform.cpp` og `S47Happenings.cpp`, og flytte prøvene til en utviklermodul.
   - Hver skive: rask gate og normalreise på siste bygg.
+- [ ] **PHOTO-OWN-20261120 (→ M3): spilleren eier funnet.** Etter Codex' forslag og tre kritikere ([vurdering](../Research/Gameplay/FOTO_LOKKE_KRITIKK_2026-11-20.md)). Levert i d151, venter på Toms spilling: ingen blikkstyring i fire fotoøyeblikk og figuren i lyskjeglen står 6,5 s (`s47.photo.OwnFind`), array-utbruddet sier ikke fasiten (`s47.photo.QuietBurst`), tittel først på fremkalt bilde og ingen blitstips (`s47.photo.LateTitle`). **Tom avgjør:** bonus for sammenheng i bildet og Wards ukesvar som leser beste bilde ([vurdering](../Research/Gameplay/FOTO_BONUS_VURDERING_2026-11-20.md)); kamera i jeepen fra start, benken som ett trykk og betaling ved henting; én harmløs hendelse man kjører ut til (to lys som rygger en tilhenger); smalere peiling etter to bomturer.
+- [ ] **ROOM6-FREEFORM-20261120 (→ M4): rom 6 kan ikke nås i Freeform.** Inngangen gikk via kapittel fire; `US47World::GoRoom6` har ingen som kaller den etter d150. Tom avgjør hva rommet skal brukes til.
+- [ ] **ANYMACHINE-20261120 (→ M6): mekaniske modeller etter AnyMachine-metoden.** Tom: «DETTE må tas tak i». Jeep 2 (panser, skjermer, dashbord), parabol med drev og kabler, nødaggregat, dør og luke, mottaker, telex, feltkamera. Venter på referanseark fra ChatGPT: [bestilling](Guides/ANYMACHINE_REFERANSEBESTILLING.md), [metode](Guides/ANYMACHINE_PIPELINE.md). Ett objekt om gangen.
+- [ ] **LAB-MOOD-20261120 (→ M6): nattstemning i East Wing-laben.** `s47.eastwing.LabMood 1` (av som standard, d151): dempede rør, lyspøl og lyskjegle. Tom vurderer i spillet. [Forsøkslogg](Guides/FILMLOOK_FORSOKSLOGG.md).
 - [ ] **PLASTER-CAST-20261114 (→ M3): gipsavstøpning av spor.** Gips fra byen støpes i ferske fotspor, herder og blir bevis i mappa (`S47PlasterCast`, d74). **Mangler:** kuspor å støpe i.
 - [ ] **WORLD-LIFE-20261114 (→ M4, M6): mer liv i verden.** Ikke startet. Tom 14. november: dyreliv (kaniner, hare, prærieulv om natta, fugler i skumringen, kveg på gårdene, flaggermus ved lysene) og biler i Caliche som står på nye steder fra dag til dag (dineren, bensinstasjonen, hjemmene; noen borte når folk er borte). Gjenbruk de frie modellene (`~/Assets/signal47-free`) og Rocketbox-fuglene om de vurderes; ingen rippede modeller.
 - [ ] **FIX10-2 Nødaggregat og SARO-historie:** generatoren får funksjon ved strømbrudd. Tom vurderer også om stasjonsfilene 01 og 03 sier Hessdalen-sammenligningen for rett ut.

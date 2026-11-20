@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 19. november (dag- og kveldsskiftet, d139–d150): versjon 0.9.150 på `claude/freeform-20261112`
+## Installert 19. november og natt til 20. november (d139–d151): versjon 0.9.151 på `claude/freeform-20261112`
 
 Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om bildekaler, neon, FAB-asfalt, varmedis, skumring og de gamle fjellene. Alle bygg gikk gjennom flettegaten (**rask**: bygg og selvtest), ble pakket, røyktestet og installert.
 
@@ -24,6 +24,7 @@ Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om 
 | d148 | 0.9.148 | 19. nov 19:16 | rask | Story-prøvene ute (−2136 linjer). Fotolaben er egen `FS47PhotoLab`; Annex, STATION 01, rom 6 og motellet eies av `US47Main`. |
 | d149 | 0.9.149 | 19. nov 23:22 | rask | Alderete V2 er standardhuset (`-S47FarmV2Off` gir det gamle): 28 møbler, lys i vinduene 18:15–06:15, mer lys i gangen, jevnere planker. Gangprøve 28/28, oppdragsprøve 52/52. Rommene er mørkere på dagtid enn i det gamle huset, og det er en tynn lysstripe ved kjøkkentaket i skumringen. |
 | d150 | 0.9.150 | 19. nov 23:46 | rask | Story-kapitlene 1–6, NEW STORY, StoryDirector og kapittel seks' finale er ute av koden (ca. 23 600 linjer, 50 kildefiler). Gamle lagringer med Story-felt åpner (ny prøve `-S47SaveCompatTest`). Regresjon 289 PASS, normalreise 7 av 7 faser mot editoren. Evening, Horror SC01–03 og Observing står igjen. |
+| d151 | 0.9.151 | 20. nov 03:18 | rask | Fem grener i ett bygg. **Foto:** ingen blikkstyring i fire fotoøyeblikk, figuren i lyskjeglen står 6,5 s, array-utbruddet sier ikke fasiten, tittel først på fremkalt bilde, ingen blitstips (`s47.photo.OwnFind`, `.QuietBurst`, `.LateTitle`, alle 1). **Alien-AI:** risikoprøver i selvtesten (28 kontroller); skjult spillerposisjon og feil lydvalg rettet. **Alderete V2:** lyst pusstak, dagslys som i det gamle huset, lysstripen i kjøkkenet tettet. **Rydding:** døde flagg og Story-rester ute, verktøy byttet til Freeform, ny ruteprøve for motellet (16/16). **Laben:** nattstemning bak `s47.eastwing.LabMood` (av). Bare `beam_figure` er sett i motoren av fotoendringene; alien-prøvene er logikkprøver. |
 
 - **Prøvd:** selvtest og røyktest av pakken for hvert bygg; bilder før og etter fra spillet for hver runde (sendt Tom). Ingen normalreise på d139–d143; den kjøres på siste bygg natt til 20. november.
 - **Ikke sett av Tom i spillet** utover bildene.
