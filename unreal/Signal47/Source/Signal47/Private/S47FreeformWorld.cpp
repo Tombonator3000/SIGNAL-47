@@ -755,6 +755,7 @@ bool FS47FreeformWorld::Build()
    TraceParts.Add(O);
   }
  }
+ MakeAlarmBeacon(Saro); // ARRAY-WORK-20261120
  // EASTWING workshop tray: one small part per slot on the free right of the worktop.
  for(int32 I=0;I<FS47Workshop::TraySize;++I)
  {
@@ -929,7 +930,7 @@ void FS47FreeformWorld::ApplyPilots()
   if(bRelayNext?Id==ServiceTarget:Next&&Id==Next->Junction)Want=3;
   if((Id==ServiceTarget&&Service>=3&&Service<=8)||(Working&&Id==Working->Junction))Want=2;
   // ARRAY-WORK-20261120: a dish with no power has a dead pilot; a sabotaged cabinet's pilot flickers as it shorts
-  if(S47ArrayWork::Faults()&&Want!=2){bool bSab=false;const S47ArrayWork::EFault K=DishFault(Id,&bSab);if(K==S47ArrayWork::EFault::NoPower&&!(Id==ServiceTarget&&ServiceKind==S47ArrayWork::EFault::None))Want=4;if(bSab&&S47ArrayWork::Sabotage())Want=5;}
+  if(S47ArrayWork::Faults()&&Want!=2){bool bSab=false;const S47ArrayWork::EFault K=DishFault(Id,&bSab);if(K==S47ArrayWork::EFault::NoPower&&!(Id==ServiceTarget&&ServiceKind==S47ArrayWork::EFault::None))Want=4;if(bSab&&S47ArrayWork::Sabotage())Want=SabAge<1.6?5:4;}
   if(Want==PilotShown[I])continue;
   PilotShown[I]=int8(Want);
   G->SetColor(Pk,Want==0?(Id==TEXT("S-03")?PilotGreen:PilotBase[I]):Want==2?PilotAmber:Want==4?FLinearColor::Black:PilotRed);
@@ -1479,7 +1480,8 @@ void FS47FreeformWorld::ApplyWear()
   // ARRAY-WORK-20261120 (s47.array.Faults): the east branch's burnt relays leave its dishes hanging skewed, not parked
   const FS47ArrayWear::FBranch* Br=Wear.BranchOfDish(M->Web->DishId(I));
   const bool bSkew=S47ArrayWork::Faults()&&Br&&S47ArrayWork::BranchFault(Br->Id)==S47ArrayWork::EFault::Skewed;
-  M->Web->SetDishRemoteAvailable(I,false);M->Web->SnapDish(I,bSkew?S47ArrayWork::SkewAz(WearPose[I].X):WearPose[I].X,bSkew?S47ArrayWork::SkewEl:12);
+  const FVector2D Skew=S47ArrayWork::SkewOf(M->Web->DishId(I),WearPose[I].X,WearPose[I].Y);
+  M->Web->SetDishRemoteAvailable(I,false);M->Web->SnapDish(I,bSkew?Skew.X:WearPose[I].X,bSkew?Skew.Y:12);
  }
 }
 FString FS47FreeformWorld::BranchNeeds(const FS47ArrayWear::FBranch& B) const
@@ -1704,7 +1706,7 @@ bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& Reques
  bSabotaged=bSabotage&&!bTraining;SabTrace=bSabotaged&&S47ArrayWork::Sabotage()?S47ArrayWork::DrawTrace(uint32(M->Freeform->Seed()),M->Freeform->Day(),OrdinaryServiceSerial):0;SabDay=M->Freeform->Day();
  PreAz=M->Web->DishAz(Index);PreEl=M->Web->DishEl(Index);
  if(ServiceKind==EK::Skewed)ApplySkew(Index,true);
- if(bSabotaged&&S47ArrayWork::Sabotage()){ShortAt(CabinetPoint(Target),true);SabNext=FMath::FRandRange(2.5f,5.f);PlaceTrace();}
+ if(bSabotaged&&S47ArrayWork::Sabotage()){ShortAt(CabinetPoint(Target),true);SabBurst=3;SabNext=FMath::FRandRange(1.2f,1.8f);PlaceTrace();}
  UE_LOG(LogTemp,Display,TEXT("S47: array fault at %s: %s%s, trace %d"),*Target,ServiceKind==EK::None?TEXT("relay (old order)"):S47ArrayWork::FaultId(ServiceKind),bSabotaged?TEXT(", sabotage"):TEXT(""),SabTrace);
  if(ServiceKind!=EK::None){Change(S47ArrayWork::Alarm()?FString():FString::Printf(TEXT("%s has stopped working. ARRAY (left PC) lists it; the dish itself shows what failed."),*Target));return true;}
  Change(TEXT("ARRAY (left PC): Select S-03 to diagnose its failed remote link, or inspect the S-03 CABLE JUNCTION cabinet beside the antenna. Other antennas remain available."));return true;

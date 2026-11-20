@@ -241,8 +241,11 @@ private:
  bool bSabotaged=false;int32 SabTrace=0,SabDay=0;double PreAz=0,PreEl=0;
  TArray<FString> Repaired;
  S47ArrayWork::FAlarm Alarm;bool bAlarmBase=false;double AlarmBeepIn=0;int32 AlarmTold=0;FString StepSaid;
- TWeakObjectPtr<UNiagaraComponent> SabSparks;TWeakObjectPtr<UPointLightComponent> SabFlash;
- double SabNext=0,SabFlashLeft=0,HumNext=3,JudderLeft=0;int32 JudderDish=-1;FVector2D JudderBase=FVector2D::ZeroVector;int64 SabSlot=0;
+ TWeakObjectPtr<UNiagaraComponent> SabSparks[3],SabSmoke;double SmokeLeft=0,ShowerLeft=0,ShowerNext=0,SabAge=99;bool SabFlashBig=false;
+ FS47Obj AlarmBeacon;TWeakObjectPtr<UPointLightComponent> AlarmLight;double AlarmBlink=0;
+ void FireSparks(const FVector& At,bool bBig);
+ void MakeAlarmBeacon(int32 Parent);TWeakObjectPtr<UPointLightComponent> SabFlash;
+ int32 SabBurst=0;double SabNext=0,SabFlashLeft=0,HumNext=3,JudderLeft=0;int32 JudderDish=-1;FVector2D JudderBase=FVector2D::ZeroVector;int64 SabSlot=0;
  TArray<FS47Obj> TraceParts;FString TraceDish;int32 TraceShown=-1;
  void StepArrayWork(double Dt);
  void StepBranchJob(double Dt);

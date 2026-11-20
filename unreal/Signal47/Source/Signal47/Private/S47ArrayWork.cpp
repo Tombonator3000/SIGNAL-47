@@ -68,7 +68,12 @@ S47ArrayWork::EFault S47ArrayWork::DrawFault(uint32 Seed,int32 Day,int32 Serial)
 S47ArrayWork::EFault S47ArrayWork::DrawSabotage(uint32 Seed,int32 Day,int32 Serial){return ArwRoll(Seed,Day,Serial,0x53414231u)<.5?EFault::Skewed:EFault::NoPower;}
 int32 S47ArrayWork::DrawTrace(uint32 Seed,int32 Day,int32 Serial){return 1+FMath::Min(2,int32(ArwRoll(Seed,Day,Serial,0x54524331u)*3.));}
 
-double S47ArrayWork::SkewAz(double Az){const double A=ArwWrap(Az);return A+38<360?A+38:A-38;}
+FVector2D S47ArrayWork::SkewOf(const FString& Dish,double Az,double El)
+{
+ const uint32 H=ArwMix(GetTypeHash(Dish)^0x534b4557u);
+ const double Off=(15.+double(H%6u))*((H>>8)&1u?1.:-1.),Sag=15.+double((H>>12)%6u);
+ const double A=ArwWrap(Az)+Off;return FVector2D(A>=360?A-360:A<0?A+360:A,FMath::Max(5.,El-Sag));
+}
 int32 S47ArrayWork::SectorBranch(double Az)
 {
  const double A=ArwWrap(Az);
@@ -266,6 +271,12 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
    TEXT("ordinary faults come in all three kinds, sabotage is a pulled relay or a cut feed, its trace one of three, the same for the same seed"));
  }
  {
+  // a skewed dish hangs its own way, well off where it stood and low
+  bool bOff=true;TSet<int32> Seen;
+  for(int32 N=1;N<=27;++N){const FString D=FString::Printf(TEXT("S-%02d"),N);const FVector2D S=SkewOf(D,100,48);const double Off=FMath::Abs(FMath::FindDeltaAngleDegrees(100,S.X));bOff&=Off>=14.9&&Off<=20.1&&S.Y>=27.9&&S.Y<=33.1&&S==SkewOf(D,100,48);Seen.Add(FMath::RoundToInt32(S.X));}
+  C(bOff&&Seen.Num()>=4&&SkewOf(TEXT("S-16"),0,12).Y==5,TEXT("a skewed dish swings 15 to 20 degrees off and sags 15 to 20, each its own way"));
+ }
+ {
   // the branch repair takes about 30 to 60 s of real steps
   bool bSpan=true;FString Times;
   for(const auto& B:FS47ArrayWear::Branches()){TArray<TPair<FString,int32>> Needs;for(const auto& N:B.Needs)Needs.Add({N.Item,N.Count});const double S=JobSeconds(Needs);bSpan&=S>=30&&S<=60;Times+=FString::Printf(TEXT(" %s %.0f s"),B.Id,S);}
@@ -302,17 +313,17 @@ void S47SoundExport::ArrayWorkClips(const US47Audio& Live,TArray<FClip>& Out)
 {
  {
   FRun R(Live);US47Audio* Au=R.Audio();const FString Key=S47ArrayWork::Synth(Au,TEXT("arc"));
-  FS47Sound Big;Big.Gain=.9f;Au->Sfx(Key,Big);FS47Sound Small;Small.Gain=.5f;Small.When=2.2f;Small.Rate=1.05f;Au->Sfx(Key,Small);FS47Sound Again;Again.Gain=.5f;Again.When=4.f;Again.Rate=.94f;Au->Sfx(Key,Again);R.Go(5.4);
-  Out.Add({TEXT("array_sabotage_short"),TEXT("ARRAY-WORK: a sabotaged dish's drive cabinet shorting: the failure itself (0 s, gain .9), then two of the intermittent shorts while it stays broken (2.2 s and 4 s, gain .5; in the game every 4 to 11 s within 150 m). Placed at the cabinet, with the sparks and the blue flash."),MoveTemp(R.Pcm)});
+  FS47Sound Big;Big.Gain=1.4f;Au->Sfx(Key,Big);FS47Sound Small;Small.Gain=.75f;Small.When=5.f;Small.Rate=1.05f;Au->Sfx(Key,Small);FS47Sound Again;Again.Gain=.75f;Again.When=10.5f;Again.Rate=.94f;Au->Sfx(Key,Again);R.Go(12.);
+  Out.Add({TEXT("array_sabotage_short"),TEXT("ARRAY-WORK: a sabotaged dish's drive cabinet: the failure's crack (0 s, gain 1.4, heard across the field: full within 14 m), then two of the spits while it stays broken (5 s and 10.5 s, gain .75; in the game every 4 to 8 s). Placed at the cabinet, with two seconds of sparks, the blue-white flash and the smoke."),MoveTemp(R.Pcm)});
  }
  {
   FRun R(Live);US47Audio* Au=R.Audio();const FString Key=S47ArrayWork::Synth(Au,TEXT("hum"));
-  FS47Sound A;A.Gain=.75f;Au->Sfx(Key,A);FS47Sound B;B.Gain=.75f;B.When=3.4f;B.Rate=.97f;Au->Sfx(Key,B);R.Go(5.6);
-  Out.Add({TEXT("array_drive_stalled_hum"),TEXT("ARRAY-WORK: NO DRIVE, a seized drive motor trying (gain .75, twice): the contactor's clunk, the 60 Hz growl and three shudders, while the dish judders where it stands. In the game every 5 to 8 s within 40 m of the dish, placed at it."),MoveTemp(R.Pcm)});
+  FS47Sound A;A.Gain=1.1f;Au->Sfx(Key,A);FS47Sound B;B.Gain=1.1f;B.When=3.4f;B.Rate=.97f;Au->Sfx(Key,B);R.Go(5.6);
+  Out.Add({TEXT("array_drive_stalled_hum"),TEXT("ARRAY-WORK: NO DRIVE, a seized drive motor grinding (gain 1.1, twice): the contactor's clunk, the 60 Hz growl and three shudders, while the dish shudders plainly where it stands. In the game every 5 to 8 s within 45 m, placed at the dish, full within 10 m."),MoveTemp(R.Pcm)});
  }
  {
   FRun R(Live);US47Audio* Au=R.Audio();const FString Key=S47ArrayWork::Synth(Au,TEXT("alarm"));
-  for(int32 I=0;I<4;++I){FS47Sound O;O.Gain=.42f;O.When=float(I*1.25);Au->Sfx(Key,O);}R.Go(5.2);
-  Out.Add({TEXT("array_pc_alarm"),TEXT("ARRAY-WORK: the array PC's alarm when a dish stops working: high and low tone every 1.25 s (gain .42), from the left PC, heard in the control building until acknowledged on the PC."),MoveTemp(R.Pcm)});
+  for(int32 I=0;I<4;++I){FS47Sound O;O.Gain=.85f;O.When=float(I*1.25);Au->Sfx(Key,O);}R.Go(5.2);
+  Out.Add({TEXT("array_pc_alarm"),TEXT("ARRAY-WORK: the array PC's alarm when a dish stops working: high and low tone every 1.25 s (gain .85), from the left PC, heard through the control building (with the red beacon on the PC flashing) until acknowledged on the PC."),MoveTemp(R.Pcm)});
  }
 }

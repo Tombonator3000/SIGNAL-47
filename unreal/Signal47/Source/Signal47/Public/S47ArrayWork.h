@@ -39,9 +39,9 @@ namespace S47ArrayWork
  SIGNAL47_API EFault DrawFault(uint32 Seed,int32 Day,int32 Serial);
  SIGNAL47_API EFault DrawSabotage(uint32 Seed,int32 Day,int32 Serial);
  SIGNAL47_API int32 DrawTrace(uint32 Seed,int32 Day,int32 Serial);
- // Where a dish with a burnt relay hangs: 38 degrees round from where it stood (the near way, under 360) and sagged to elevation 24.
- constexpr double SkewEl=24;
- SIGNAL47_API double SkewAz(double Az);
+ // Where a dish with a burnt relay hangs: swung 15 to 20 degrees round from where it stood and sagged 15 to 20 degrees, each dish its own
+ // way (by its number), so a skewed dish reads wrong against its neighbours at a glance. X az, Y el (never under 5).
+ SIGNAL47_API FVector2D SkewOf(const FString& Dish,double Az,double El);
 
  // ---- sectors ----
  constexpr double CoreAz=26,CoreHalf=15;

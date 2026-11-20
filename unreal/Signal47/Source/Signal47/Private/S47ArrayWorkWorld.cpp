@@ -4,6 +4,7 @@
 #include "S47Freeform.h"
 #include "S47FieldRadio.h"
 #include "S47Fx.h"
+#include "S47FxPass.h"
 #include "S47Main.h"
 #include "S47Audio.h"
 #include "S47Web.h"
@@ -85,7 +86,7 @@ void FS47FreeformWorld::ApplySkew(int32 Dish,bool bSkew)
 {
  // A burnt relay leaves the drive half way: the dish swings round and sags, slowly, as it lets go
  if(!M||!M->Web||Dish<0||Dish>=M->Web->DishCount())return;
- if(bSkew)M->Web->PointDish(Dish,S47ArrayWork::SkewAz(PreAz),S47ArrayWork::SkewEl,1.1,true);
+ if(bSkew){const FVector2D S=S47ArrayWork::SkewOf(M->Web->DishId(Dish),PreAz,PreEl);M->Web->PointDish(Dish,S.X,S.Y,1.1,true);}
  else{const FVector2D Aim=ArrayAim();const double DAz=Aim.X-M->Web->DishAz(Dish),DEl=Aim.Y-M->Web->DishEl(Dish);M->Web->PointDish(Dish,Aim.X,Aim.Y,FS47ArrayWear::RepairSlew(DAz,DEl),true);}
 }
 void FS47FreeformWorld::ServiceMended()
@@ -113,32 +114,61 @@ bool FS47FreeformWorld::SabotageDish(const FString& Dish)
 }
 
 // ---- sparks, the arc's crackle and the flash at a cabinet ----
-void FS47FreeformWorld::ShortAt(const FVector& At,bool bBig)
+void FS47FreeformWorld::FireSparks(const FVector& At,bool bBig)
 {
- if(!M||!M->Web||At.IsNearlyZero())return;
- USceneComponent* Root=M->Web->GetRootComponent();
- if(!SabSparks.IsValid()&&Root)if(UNiagaraComponent* C=S47Fx::Make(M->Web.Get(),Root,S47ArrayWorkWorldLocal::ArwArcSystem,TEXT("ArrayWorkSparks"))){C->SetWorldRotation(FRotator::ZeroRotator);C->SetWorldScale3D(FVector::OneVector);SabSparks=C;}
- if(UNiagaraComponent* C=SabSparks.Get())
+ // three showers: off the top of the drive box's face, out of the hatch, and where the cut feed lies in the dust; hot enough to bloom
+ // (the system's size and life are its own, SparkColor is HDR). Fired again and again for two seconds at the failure (StepSabotage).
+ USceneComponent* Root=M&&M->Web?M->Web->GetRootComponent():nullptr;if(!Root)return;
+ FVector Face=At,Out(0,0,0);
+ if(PlacedTarget==ServiceTarget&&!DoorFace.IsNearlyZero()){Face=FVector(DoorFace.X,At.Y,DoorFace.Z);Out=FVector(-FMath::Cos(DoorYaw),0,FMath::Sin(DoorYaw));}
+ const FVector Points[3]={Face+FVector(0,1.0,0),Face+Out*.15+FVector(0,.6,0),Face+Out*.7+FVector(0,.08,0)};
+ const int32 Fire=bBig?3:2;
+ for(int32 K=0;K<Fire;++K)
  {
-  C->SetWorldLocation(S47Three::ToUE(At+FVector(0,.55,0)));
-  C->SetVariableInt(TEXT("User.SparkCount"),bBig?28:12);
-  C->SetVariableLinearColor(TEXT("User.SparkColor"),S47ArrayWorkWorldLocal::ArwSparkColor);
-  C->SetVariableVec3(TEXT("User.Direction"),FVector(FMath::FRandRange(-.4f,.4f),FMath::FRandRange(-.4f,.4f),-1));
+  if(!SabSparks[K].IsValid())if(UNiagaraComponent* C=S47Fx::Make(M->Web.Get(),Root,S47ArrayWorkWorldLocal::ArwArcSystem,*FString::Printf(TEXT("ArrayWorkSparks%d"),K))){C->SetWorldRotation(FRotator::ZeroRotator);C->SetWorldScale3D(FVector::OneVector);SabSparks[K]=C;}
+  UNiagaraComponent* C=SabSparks[K].Get();if(!C)continue;
+  C->SetWorldLocation(S47Three::ToUE(Points[K]));
+  C->SetVariableInt(TEXT("User.SparkCount"),bBig?140:60);
+  C->SetVariableLinearColor(TEXT("User.SparkColor"),FLinearColor(10.f,6.f,2.6f,1.f));
+  // always down and a little out of the face (an upward direction threw a burst up into the sky)
+  const FVector Spill=S47Three::DirToUE(Out*.35+FVector(FMath::FRandRange(-.2f,.2f),0,FMath::FRandRange(-.2f,.2f)));
+  C->SetVariableVec3(TEXT("User.Direction"),FVector(Spill.X,Spill.Y,-1.f));
   C->SetVariableFloat(TEXT("User.GroundZ"),float(S47Three::ToUE(At).Z));
   C->SetRandomSeedOffset(int32(++SabSlot%100000));C->Activate(true);
  }
+}
+void FS47FreeformWorld::ShortAt(const FVector& At,bool bBig)
+{
+ // ARRAY-WORK-20261120 (Tom: a little theatrical, so players notice): the failure is a loud crack, two seconds of sparks pouring down the
+ // box and onto the ground, a blue-white flash that lights the ground about ten metres round (a light, nothing in the air), smoke that
+ // hangs about twenty seconds and the dish's pilot popping out; while it stays broken it spits sparks again every four to eight seconds.
+ if(!M||!M->Web||At.IsNearlyZero())return;
+ USceneComponent* Root=M->Web->GetRootComponent();
+ FireSparks(At,bBig);
+ if(bBig){ShowerLeft=2.0;ShowerNext=.3;SabAge=0;}
  if(!SabFlash.IsValid()&&Root)
  {
   UPointLightComponent* L=NewObject<UPointLightComponent>(M->Web.Get(),TEXT("ArrayWorkShortFlash"));
   L->SetMobility(EComponentMobility::Movable);L->SetupAttachment(Root);L->SetIntensityUnits(ELightUnits::Lumens);
-  L->SetIntensity(0);L->SetLightColor(S47ArrayWorkWorldLocal::ArwFlashColor);L->SetAttenuationRadius(900);L->SetSourceRadius(6);
+  L->SetIntensity(0);L->SetLightColor(S47ArrayWorkWorldLocal::ArwFlashColor);L->SetAttenuationRadius(1100);L->SetSourceRadius(8);
   L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0);L->SetVisibility(false);L->RegisterComponent();SabFlash=L;
  }
- if(UPointLightComponent* L=SabFlash.Get()){L->SetWorldLocation(S47Three::ToUE(At+FVector(0,.6,0)));L->SetVisibility(true);}
- SabFlashLeft=bBig?.7:.35;
+ if(UPointLightComponent* L=SabFlash.Get()){L->SetWorldLocation(S47Three::ToUE(At+FVector(0,1.2,0)));L->SetAttenuationRadius(bBig?1100:650);L->SetVisibility(true);}
+ SabFlashLeft=bBig?1.1:.45;SabFlashBig=bBig;
+ if(bBig&&Root)
+ {
+  // the smoke of the burnt-out box, a local puff at the cabinet (FS47FxPass's transformer smoke, thicker), gone in about twenty seconds
+  if(!SabSmoke.IsValid())if(UNiagaraComponent* C=S47FxPass::Make(M->Web.Get(),Root,S47FxPass::Smoke,TEXT("ArrayWorkSmoke")))SabSmoke=C;
+  if(UNiagaraComponent* C=SabSmoke.Get())
+  {
+   S47FxPass::FSmoke Sm=S47FxPass::Transformer(true,S47FxPass::Tier(M));Sm.Rate*=2.5f;Sm.Life=7.f;Sm.Size=55;Sm.Grow=420;Sm.Color=FLinearColor(.16f,.16f,.16f,.45f);
+   C->SetWorldLocation(S47Three::ToUE(At+FVector(0,1.0,0)));S47FxPass::Apply(C,S47FxPass::SmokeFrame(Sm));if(!C->IsActive())C->Activate(true);SmokeLeft=13.;
+  }
+ }
  if(M->Audio)
  {
-  FS47Sound O;O.At=At+FVector(0,.5,0);O.Gain=bBig?.9f:.5f;O.Rate=FMath::FRandRange(.92f,1.08f);
+  FS47Sound O;O.At=At+FVector(0,.5,0);O.Gain=bBig?1.4f:.75f;O.Rate=FMath::FRandRange(.92f,1.08f);
+  if(TSharedPtr<FS47AudioNode> Far=M->Audio->Spatial(At+FVector(0,.5,0),bBig?14.f:8.f)){O.At.Reset();O.DestNode=Far;} // a crack heard across the field
   M->Audio->Sfx(S47ArrayWork::Synth(M->Audio.Get(),TEXT("arc")),O);
  }
  UE_LOG(LogTemp,Verbose,TEXT("S47: array work: short at %.1f %.1f (%s)"),At.X,At.Z,bBig?TEXT("the failure"):TEXT("again"));
@@ -166,20 +196,25 @@ void FS47FreeformWorld::PlaceTrace()
  struct FPut{FVector At,Size;bool bOn;};
  const FPut Puts[TraceCount]={
   {Face+Out*.30+Side*.30+FVector(0,.62,0),Sized(.03,.12,.16),Want>0},          // the latch plate prised bright
-  {Foot+Out*.62-Side*.35+FVector(0,.20,0),Sized(.03,.40,.42),Want>0},          // the hatch's cover wrenched off, against the foot
-  {Foot+Out*.72+Side*.12+FVector(0,.03,0),Sized(.05,.05,.70),Want==2},         // a feed cable pulled out and cut,
-  {Foot+Out*1.08+Side*.12+FVector(0,.03,0),Sized(.07,.07,.07),Want==2},        // its copper ends bright
-  {Foot+Out*1.2+Side*.36+FVector(0,.03,0),Sized(.07,.07,.07),Want==2},
-  {Foot+Out*.75-Side*.14,Sized(.13,.012,.24),Want==3},                          // prints in the dust going away
-  {Foot+Out*1.2+Side*.16,Sized(.13,.012,.24),Want==3},
-  {Foot+Out*1.65-Side*.14,Sized(.13,.012,.24),Want==3},
-  {Foot+Out*2.1+Side*.16,Sized(.13,.012,.24),Want==3},
-  {Foot+Out*2.55-Side*.14,Sized(.13,.012,.24),Want==3}};
+  {Foot+Out*.75-Side*.30+FVector(0,.02,0),Sized(.50,.03,.62),Want>0},          // the hatch's cover wrenched off, flat in the dust
+  {Foot+Out*.55+Side*.25+FVector(0,.04,0),Sized(.07,.07,1.0),Want==2},         // a feed cable pulled out and cut,
+  {Foot+Out*1.08+Side*.25+FVector(0,.05,0),Sized(.10,.10,.10),Want==2},        // its copper ends bright
+  {Foot+Out*1.25+Side*.50+FVector(0,.05,0),Sized(.10,.10,.10),Want==2},
+  {Foot+Out*.75-Side*.16,Sized(.15,.02,.28),Want>=2},                           // prints in the dust going away (with the cable too)
+  {Foot+Out*1.25+Side*.18,Sized(.15,.02,.28),Want>=2},
+  {Foot+Out*1.75-Side*.16,Sized(.15,.02,.28),Want>=2},
+  {Foot+Out*2.25+Side*.18,Sized(.15,.02,.28),Want>=2},
+  {Foot+Out*2.75-Side*.16,Sized(.15,.02,.28),Want>=2}};
  for(int32 K=0;K<TraceCount&&K<TraceParts.Num();++K)if(FS47Obj O=TraceParts[K])
  {
-  // moved as PlaceServiceDoor moves the panel; the node's own scale (StageBox's rule)
-  if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())){C->SetWorldLocation(S47Three::ToUE(Puts[K].At));C->SetCollisionEnabled(Puts[K].bOn?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
-  O.SetScale(Puts[K].Size);O.SetVisible(!Puts[K].bOn);O.SetVisible(Puts[K].bOn);
+  // moved on its component, as PlaceServiceDoor moves the panel. Never FS47Obj::SetScale/SetPosition here: AS47Web::SetLocal writes the
+  // node's stored local transform back to the component, which put every piece back where Build made it, under the S-03 cabinet.
+  O.SetVisible(Puts[K].bOn);
+  if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))
+  {
+   C->SetWorldLocationAndRotation(S47Three::ToUE(Puts[K].At),FRotator::ZeroRotator);C->SetWorldScale3D(S47Three::DirToUE(Puts[K].Size));
+   C->SetVisibility(Puts[K].bOn);C->SetCollisionEnabled(Puts[K].bOn?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+  }
  }
  UE_LOG(LogTemp,Display,TEXT("S47: array work: sabotage trace %d at %s, face %.2f %.2f %.2f, yaw %.2f"),Want,*ServiceTarget,Face.X,Face.Y,Face.Z,Y);
 }
@@ -340,6 +375,13 @@ void FS47FreeformWorld::StepAlarm(double Dt)
  if(!bAlarmBase){Alarm.Baseline(Down);bAlarmBase=true;return;}
  TArray<FString> Fresh;
  if(Alarm.Update(Down,Fresh)&&S47ArrayWork::Alarm())UE_LOG(LogTemp,Display,TEXT("S47: array alarm: %s stopped working"),*FString::Join(Fresh,TEXT(" ")));
+ // the red beacon on the array PC turns and flashes while it rings, lighting the control room red (on station power)
+ {
+  const bool bOn=S47ArrayWork::Alarm()&&Alarm.Live()&&M->Freeform->HasPowerForReactiveLight();
+  AlarmBlink=bOn?AlarmBlink+Dt:0;const bool bLit=bOn&&FMath::Fmod(AlarmBlink,.8)<.45;
+  if(AlarmBeacon){AlarmBeacon.SetVisible(true);AlarmBeacon.SetEmissive(S47Three::Hex(0xff2010),bLit?8.f:.25f);}
+  if(UPointLightComponent* L=AlarmLight.Get()){L->SetVisibility(bLit);L->SetIntensity(bLit?2600.f:0.f);}
+ }
  if(!S47ArrayWork::Alarm()||!Alarm.Live()){AlarmBeepIn=0;return;}
  const bool bAtSaro=M->Web->Area()==TEXT("saro")&&!(M->World&&M->World->bDriving);
  const bool bInside=bAtSaro&&FS47FieldRadio::InSaroBuilding(M);
@@ -350,7 +392,7 @@ void FS47FreeformWorld::StepAlarm(double Dt)
   if(AlarmBeepIn<=0)
   {
    AlarmBeepIn=1.25;
-   if(M->Audio){FS47Sound O;O.Gain=.42f;const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));if(!P.IsNearlyZero())O.At=P+FVector(0,.3,0);M->Audio->Sfx(S47ArrayWork::Synth(M->Audio.Get(),TEXT("alarm")),O);}
+   if(M->Audio){FS47Sound O;O.Gain=.85f;const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));if(!P.IsNearlyZero())O.At=P+FVector(0,.3,0);M->Audio->Sfx(S47ArrayWork::Synth(M->Audio.Get(),TEXT("alarm")),O);}
   }
  }
  else AlarmBeepIn=0;
@@ -368,31 +410,42 @@ void FS47FreeformWorld::StepSabotage(double Dt)
  {
   SabFlashLeft-=Dt;
   // a short flickers: bright, gone, bright again, as the arc strikes and breaks
-  const float K=SabFlashLeft>0?float(FMath::Clamp(SabFlashLeft/.7,0.,1.))*(FMath::FRand()<.6f?1.f:.08f):0.f;
-  L->SetIntensity(9000.f*K);if(SabFlashLeft<=0)L->SetVisibility(false);
+  const float K=SabFlashLeft>0?float(FMath::Clamp(SabFlashLeft/.8,0.,1.))*(FMath::FRand()<.6f?1.f:.08f):0.f;
+  L->SetIntensity((SabFlashBig?14000.f:4000.f)*K);
+  if(SabFlashLeft<=0)L->SetVisibility(false);
  }
+ if(SmokeLeft>0)
+ {
+  SmokeLeft-=Dt;
+  // the puff stops being made after thirteen seconds; what is in the air (seven seconds of life) is gone by about twenty
+  if(SmokeLeft<=0)if(UNiagaraComponent* C=SabSmoke.Get()){S47FxPass::FSmoke Sm;Sm.Rate=0;S47FxPass::Apply(C,S47FxPass::SmokeFrame(Sm));C->Deactivate();}
+ }
+ SabAge+=Dt;
  PlaceTrace();
  if(!S47ArrayWork::Sabotage()||!ServiceSabotaged()||!M||!M->Web||M->Web->Area()!=TEXT("saro"))return;
  const FVector At=CabinetPoint(ServiceTarget);
- if(At.IsNearlyZero()||FVector2D(M->Player->Pos.X-At.X,M->Player->Pos.Z-At.Z).Size()>150)return;
+ if(At.IsNearlyZero())return;
+ if(ShowerLeft>0){ShowerLeft-=Dt;ShowerNext-=Dt;if(ShowerNext<=0){ShowerNext=.32;FireSparks(At,true);}} // the first two seconds pour
+ if(FVector2D(M->Player->Pos.X-At.X,M->Player->Pos.Z-At.Z).Size()>150)return;
  SabNext-=Dt;
- if(SabNext<=0){SabNext=FMath::FRandRange(4.f,11.f);ShortAt(At,false);}
+ if(SabNext<=0){SabNext=FMath::FRandRange(4.f,8.f);ShortAt(At,false);} // then it spits every four to eight seconds
 }
 void FS47FreeformWorld::StepJudder(double Dt)
 {
- // A stalled drive (NO DRIVE) tries now and then while someone is near: the hum, and the dish shudders a little where it stands.
+ // A stalled drive (NO DRIVE) tries now and then while someone is near: a grinding hum heard from thirty metres and more, and the dish
+ // shudders where it stands, plainly.
  if(!M||!M->Web)return;
  if(JudderDish>=0)
  {
   JudderLeft-=Dt;const int32 I=JudderDish;
   if(JudderLeft<=0||I>=M->Web->DishCount()){if(I<M->Web->DishCount())M->Web->SnapDish(I,JudderBase.X,JudderBase.Y);JudderDish=-1;}
-  else{const double T=1.5-JudderLeft,Env=FMath::Sin(FMath::Clamp(T/1.5,0.,1.)*UE_DOUBLE_PI);M->Web->SnapDish(I,JudderBase.X+.55*FMath::Sin(T*47.)*Env,JudderBase.Y+.22*FMath::Sin(T*31.+.7)*Env);}
+  else{const double T=1.6-JudderLeft,Env=FMath::Sin(FMath::Clamp(T/1.6,0.,1.)*UE_DOUBLE_PI);M->Web->SnapDish(I,JudderBase.X+1.7*FMath::Sin(T*38.)*Env,JudderBase.Y+.7*FMath::Sin(T*27.+.7)*Env);}
   return;
  }
  if(!S47ArrayWork::Faults()||M->Web->Area()!=TEXT("saro")||(M->World&&M->World->bDriving))return;
  HumNext-=Dt;if(HumNext>0)return;
  HumNext=FMath::FRandRange(5.f,8.f);
- int32 Best=-1;double Near2=40;
+ int32 Best=-1;double Near2=45;
  for(int32 I=0;I<M->Web->DishCount();++I)
  {
   const FString Id=M->Web->DishId(I);
@@ -401,8 +454,27 @@ void FS47FreeformWorld::StepJudder(double Dt)
   if(D<Near2){Near2=D;Best=I;}
  }
  if(Best<0)return;
- JudderDish=Best;JudderLeft=1.5;JudderBase=FVector2D(M->Web->DishAz(Best),M->Web->DishEl(Best));
- if(M->Audio){FS47Sound O;O.At=FVector(M->Web->DishX(Best),1.4,M->Web->DishZ(Best));O.Gain=.75f;O.Rate=FMath::FRandRange(.96f,1.04f);M->Audio->Sfx(S47ArrayWork::Synth(M->Audio.Get(),TEXT("hum")),O);}
+ JudderDish=Best;JudderLeft=1.6;JudderBase=FVector2D(M->Web->DishAz(Best),M->Web->DishEl(Best));
+ if(M->Audio)
+ {
+  const FVector Drive(M->Web->DishX(Best),1.4,M->Web->DishZ(Best));
+  FS47Sound O;O.Gain=1.1f;O.Rate=FMath::FRandRange(.96f,1.04f);
+  if(TSharedPtr<FS47AudioNode> Far=M->Audio->Spatial(Drive,10.f))O.DestNode=Far;else O.At=Drive; // full within 10 m, still plain at 30
+  M->Audio->Sfx(S47ArrayWork::Synth(M->Audio.Get(),TEXT("hum")),O);
+ }
+}
+void FS47FreeformWorld::MakeAlarmBeacon(int32 Parent)
+{
+ // ARRAY-WORK-20261120: a red alarm beacon on top of the array PC (the left CRT), and the red light it throws round the control room
+ if(!M||!M->Web||AlarmBeacon)return;
+ const FVector Crt=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));if(Crt.IsNearlyZero())return;
+ AlarmBeacon=Box(TEXT("FreeformArrayAlarmBeacon"),Crt+FVector(0,.36,0),FVector(.08,.10,.08),0x7a1208,Parent);
+ Parts.RemoveAll([this](const FS47Obj& P){return P==AlarmBeacon;});
+ if(const auto* N=AlarmBeacon?AlarmBeacon.W->Node(AlarmBeacon.I):nullptr)if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())){C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCastShadow(false);}
+ UPointLightComponent* L=NewObject<UPointLightComponent>(M->Web.Get(),TEXT("ArrayWorkAlarmLight"));
+ L->SetMobility(EComponentMobility::Movable);L->SetupAttachment(M->Web->GetRootComponent());L->SetIntensityUnits(ELightUnits::Lumens);
+ L->SetIntensity(0);L->SetLightColor(FLinearColor(1.f,.08f,.04f));L->SetAttenuationRadius(700);L->SetSourceRadius(4);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0);
+ L->SetVisibility(false);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(Crt+FVector(0,.5,0)));AlarmLight=L;
 }
 void FS47FreeformWorld::StepArrayWork(double Dt)
 {
@@ -413,7 +485,9 @@ void FS47FreeformWorld::StepArrayWork(double Dt)
 }
 void FS47FreeformWorld::HideArrayWork()
 {
- if(UNiagaraComponent* C=SabSparks.Get())C->DeactivateImmediate();
+ for(const auto& Sp:SabSparks)if(UNiagaraComponent* C=Sp.Get())C->DeactivateImmediate();
+ if(UNiagaraComponent* C=SabSmoke.Get())C->DeactivateImmediate();SmokeLeft=ShowerLeft=0;
+ if(AlarmBeacon)AlarmBeacon.SetVisible(false);if(UPointLightComponent* L=AlarmLight.Get())L->SetVisibility(false);
  if(UPointLightComponent* L=SabFlash.Get()){L->SetIntensity(0);L->SetVisibility(false);}
  SabFlashLeft=0;
  for(FS47Obj O:TraceParts)if(O){O.SetVisible(false);if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
