@@ -403,8 +403,17 @@ public:
  // through or away, it is found turned at SARO before the evening after. Its once-flag is the field record FirstTurnKey (no new save
  // key); Dale's first line on day 2 answers it (FS47Predecessor, bark "turned"). The beats themselves are not saved: a Continue drops
  // those whose window has opened. Hours are hours from midnight before day 1 (night 1 is 8 to 32).
- struct FFirstBeat{const TCHAR* Id;double From,Until;bool bHint;};
+ struct FFirstBeat{const TCHAR* Id;double From,Until;bool bHint;bool bSure=false;};
  static const TArray<FFirstBeat>& FirstBeats();
+ // NIGHT1-PACE-20261120 (s47.loop.Night1, 1 by default; 0 is the script as before). The first day and night paced so that nothing
+ // leaves the player more than about four real minutes without something (FirstBeatsFor(true): the first day's lessons, "n1_",
+ // each heard once on the walkie, the OPS line or Dale's list, teaching one thing and handing over to the next), and every beat of
+ // the script leaves a note in the notebook ("night1-"); the lessons with a chore pay a little once it is done. Nothing dangerous.
+ static bool Night1On();
+ static const TArray<FFirstBeat>& FirstBeatsFor(bool bNight1);
+ // The longest stretch in real minutes between the sure moments of a schedule (its bSure beats and the fixed anchors from Start to
+ // the night's last word), for the self-test and the timeline.
+ static double Night1LongestGap(const TArray<FFirstBeat>& Beats,double Start,double End);
  static constexpr double FirstTurnHour=24.+41./60.,FirstTurnLive=25.5,FirstFoundUntil=24.+18.;
  static constexpr const TCHAR* FirstTurnKey=TEXT("array_turn_d1");
  // What the cliffhanger does now: wait, turn in front of the player, be found turned, or never (past the evening after).
@@ -850,6 +859,8 @@ private:
   TArray<TPair<double,TFunction<void()>>> Later; // what a beat does a few seconds on (Paced)
   double LastHour=-1,MotorsAt=0;
   bool bPrimed=false,bLoaded=false,bMissed=false,bMotors=false;
+  double LastBeatAt=-1e9; // NIGHT1-PACE-20261120: Paced at the last beat, so that lessons queued behind a long first shift come apart
+  int32 ShotsAt=-1;        // NIGHT1-PACE-20261120: the album's frames when the camera lesson was said (-1: not counted yet)
  };
  FFirstDayNow FirstDay;
  TSharedPtr<FS47AnimalWarn> AnimalWarn; // N1110 (ANIMALS-20261108): the animals a few seconds before some events (S47AnimalWarn.cpp)
@@ -857,6 +868,12 @@ private:
  void StepFirstDay();
  void EndFirstDay();
  bool FirstBeat(const FString& Id);
+ bool Night1Beat(const FString& Id); // NIGHT1-PACE-20261120 (S47FirstDay.cpp)
+ bool Night1Tell(const FString& Dale,const FString& Ops,const FString& List);
+ void Night1Note(const FString& Beat,const FString& Text);
+ void StepNight1Chores();
+ bool Night1Ahead(const FString& Beat);     // the lesson's chore (or its subject) is in hand already: said shorter, or the other way
+ bool Night1ChoreDone(const FString& Beat); // the lesson's chore is done now
  double FirstBearing() const;
  void TurnFirstArray(bool bFound);
 };
