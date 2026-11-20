@@ -26,7 +26,7 @@ namespace S47ArrayMiniTestLocal
 {
  struct FAmtState
  {
-  int32 Branch=0,Before=0,Expect=0,Group=0;
+  int32 Branch=0,Before=0,Expect=0,Group=0,Stock[3]={0,0,0};
   bool bOld=false,bLeft=false,bPeakRestored=false,bMidShot=false,bSlipped[6]={false,false,false,false,false,false};
   double DirectorQuiet=0;
  };
@@ -98,8 +98,9 @@ void FS47FreeformTest::StepArrayMini(double Dt)
   if(!Check(Cv&&S47ArrayMini::On(),TEXT("s47.array.MiniGames exists and is 1 by default")))return;
   if(!Check(A.bActive&&F.AvailableDishCount()==12&&W.InventoryCount(TEXT("fuse"))>=2,TEXT("a new game starts on twelve of twenty-seven antennas, with fuses in stock")))return;
   Check(true,TEXT("DECLARED fixture: relays, splice and motor placed in stock; player placed at each junction; the shop and workshop routes are tested separately"));
+  Amt=FAmtState();Amt.Stock[0]=W.InventoryCount(TEXT("relay"));Amt.Stock[1]=W.InventoryCount(TEXT("splice_kit"));Amt.Stock[2]=W.InventoryCount(TEXT("drive_motor"));
   W.AddItem(TEXT("relay"),3);W.AddItem(TEXT("splice_kit"),1);W.AddItem(TEXT("drive_motor"),1);
-  Amt=FAmtState();Go(10,.2);return;
+  Go(10,.2);return;
  case 10:Approach(Jn);Go(11,.6);return;
  case 11:if(!Use(Jn))return;Go(12,.5);return;
  case 12:
@@ -216,7 +217,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  }
  // ---- a sabotaged dish: the cut feed twisted back by hand, then its fuse ----
  case 60:
-  if(!Check(A.DownCount()==0&&W.InventoryCount(TEXT("relay"))==0&&W.InventoryCount(TEXT("splice_kit"))==0&&W.InventoryCount(TEXT("drive_motor"))==0,TEXT("the whole array is back, and every part placed in stock went into it")))return;
+  if(!Check(A.DownCount()==0&&W.InventoryCount(TEXT("relay"))==Amt.Stock[0]&&W.InventoryCount(TEXT("splice_kit"))==Amt.Stock[1]&&W.InventoryCount(TEXT("drive_motor"))==Amt.Stock[2],FString::Printf(TEXT("the whole array is back, and exactly the parts placed in stock went into it (left: relays %d, splices %d, motors %d, as at the start)"),W.InventoryCount(TEXT("relay")),W.InventoryCount(TEXT("splice_kit")),W.InventoryCount(TEXT("drive_motor")))))return;
   W.AddItem(TEXT("fuse"),1);Amt.Before=W.InventoryCount(TEXT("fuse"));
   if(!Check(W.TriggerServiceFault(false,TEXT("S-07"),S47ArrayWork::EFault::NoPower,true)&&W.ServiceSabotaged(),TEXT("DECLARED fixture: S-07 sabotaged, its feed cut (NO POWER)")))return;
   Approach(TEXT("S-07"));Go(61,.8);return;

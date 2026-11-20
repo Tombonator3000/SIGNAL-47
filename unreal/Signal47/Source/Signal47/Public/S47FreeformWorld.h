@@ -266,6 +266,7 @@ private:
  bool MiniTakePart();
  void MiniEvent(const S47ArrayMini::FEvent& E);
  void StepMini();
+ void MiniTick(double Dt);bool bMiniEnding=false;
  FVector MiniAt() const;
  void StepBranchJob(double Dt);
  void StepAlarm(double Dt);

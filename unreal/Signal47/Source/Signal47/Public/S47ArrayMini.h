@@ -81,6 +81,7 @@ namespace S47ArrayMini
   uint8 Fuse[6]={0,0,0,0,0,0}; // 0 good, 1 blown, 2 empty holder, 3 new
   int32 Tool=1;                // 0 the bare hand (pull), 1 the tester, 2 a new fuse
   int32 LampAt=-1;double Lamp=0;bool bLampLit=false;
+  uint8 Known[6]={0,0,0,0,0,0}; // what the tester has said of each: 0 not touched, 1 good, 2 dead (a chalk mark under it)
   // RELAY
   bool bBreaker=true,bHand=false;int32 HandRot=0;
   uint8 Sock[3]={0,0,0};       // 0 burnt and clipped, 1 unclipped, 2 empty socket, 3 new and seated

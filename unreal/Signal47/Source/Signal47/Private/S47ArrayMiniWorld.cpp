@@ -17,6 +17,7 @@
 #include "Rendering/DrawElements.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Containers/Ticker.h"
 
 namespace S47ArrayMiniWorldLocal
 {
@@ -32,6 +33,10 @@ namespace S47ArrayMiniWorldLocal
   static FLinearColor Css(uint32 Rgb,float A=1.f){return S47Kit::Css(Rgb,A);}
   void Rect(double X0,double Y0,double X1,double Y1,const FLinearColor& C){S47Theme::Fill(Out,++L,G,P(X0,Y0),FVector2f(float(X1-X0)*S,float(Y1-Y0)*S),C);}
   void Rect(const FBox2D& B,const FLinearColor& C){Rect(B.Min.X,B.Min.Y,B.Max.X,B.Max.Y,C);}
+  // top to bottom, and the shadow a part throws on the plate (the lamp is over the left shoulder)
+  void Grad(double X0,double Y0,double X1,double Y1,const FLinearColor& Top,const FLinearColor& Bottom){S47Theme::Gradient(Out,++L,G,P(X0,Y0),FVector2f(float(X1-X0)*S,float(Y1-Y0)*S),{{0.f,Top},{1.f,Bottom}},false);}
+  void Shade(double X0,double Y0,double X1,double Y1,double By=6){Rect(X0+By,Y0+By*1.2,X1+By,Y1+By*1.2,FLinearColor(0,0,0,.4f));}
+  void Shade(const FBox2D& B,double By=6){Shade(B.Min.X,B.Min.Y,B.Max.X,B.Max.Y,By);}
   void Line(double X0,double Y0,double X1,double Y1,const FLinearColor& C,double Th=2){FSlateDrawElement::MakeLines(Out,++L,G.ToPaintGeometry(),TArray<FVector2f>{P(X0,Y0),P(X1,Y1)},ESlateDrawEffect::None,C,true,float(Th)*S);}
   void Frame(const FBox2D& B,const FLinearColor& C,double Th=2,double Grow=0)
   {
@@ -99,13 +104,13 @@ namespace S47ArrayMiniWorldLocal
 
  void ArmDrawFuse(FArmPaint& D,const FGame& Gm)
  {
-  D.Rect(85,96,800,318,FLinearColor(.014f,.012f,.01f));D.Frame(FBox2D(FVector2D(85,96),FVector2D(800,318)),FLinearColor(.1f,.09f,.07f),3);
+  D.Shade(85,96,800,318,8);D.Grad(85,96,800,318,FLinearColor(.02f,.017f,.014f),FLinearColor(.008f,.007f,.006f));D.Frame(FBox2D(FVector2D(85,96),FVector2D(800,318)),FLinearColor(.1f,.09f,.07f),3);
   D.Text(TEXT("CONTROL FUSES  3AG  2A  250V"),92,70,18,FLinearColor(.5f,.47f,.36f));
   for(int32 I=0;I<6;++I)
   {
    const FBox2D B=Gm.BoxOf(I);const double Cx=B.GetCenter().X;const uint8 St=Gm.Fuse[I];
    D.Rect(B.Min.X+6,B.Min.Y+4,B.Max.X-6,B.Max.Y-22,FLinearColor(.03f,.028f,.024f));
-   D.Rect(Cx-28,B.Min.Y+10,Cx+28,B.Min.Y+34,ArmBrass);D.Rect(Cx-28,B.Max.Y-52,Cx+28,B.Max.Y-28,ArmBrass);
+   D.Grad(Cx-28,B.Min.Y+10,Cx+28,B.Min.Y+34,FLinearColor(.55f,.4f,.13f),FLinearColor(.25f,.17f,.05f));D.Grad(Cx-28,B.Max.Y-52,Cx+28,B.Max.Y-28,FLinearColor(.55f,.4f,.13f),FLinearColor(.25f,.17f,.05f));
    if(St!=2)
    {
     const bool bNew=St==3;
@@ -113,8 +118,12 @@ namespace S47ArrayMiniWorldLocal
     D.Rect(Cx-17,B.Min.Y+16,Cx+17,B.Min.Y+40,bNew?FLinearColor(.7f,.7f,.68f):ArmSteel);D.Rect(Cx-17,B.Max.Y-58,Cx+17,B.Max.Y-34,bNew?FLinearColor(.7f,.7f,.68f):ArmSteel);
     if(bNew)D.Rect(Cx-15,B.GetCenter().Y-18,Cx+15,B.GetCenter().Y-10,FLinearColor(.05f,.2f,.6f));
     else D.Line(Cx-9,B.Min.Y+48,Cx-9,B.Max.Y-66,FLinearColor(.2f,.18f,.13f,.6f),3); // the glass is sooty with age: nothing shows through
+    D.Line(Cx+9,B.Min.Y+46,Cx+9,B.Max.Y-64,FLinearColor(1.f,1.f,.95f,.35f),2);D.Rect(Cx+11,B.Min.Y+30,Cx+15,B.Max.Y-48,FLinearColor(0,0,0,.25f));
    }
    D.Text(FString::Printf(TEXT("F%d"),I+1),Cx,B.Max.Y-20,18,FLinearColor(.6f,.56f,.42f),1);
+   // what the tester said of it, chalked beside its number: a tick, or a cross
+   if(Gm.Known[I]==1&&St!=3){D.Line(Cx+20,B.Max.Y-10,Cx+25,B.Max.Y-4,FLinearColor(.5f,.95f,.55f),3);D.Line(Cx+25,B.Max.Y-4,Cx+35,B.Max.Y-18,FLinearColor(.5f,.95f,.55f),3);}
+   else if(Gm.Known[I]==2){D.Line(Cx+21,B.Max.Y-17,Cx+34,B.Max.Y-4,FLinearColor(1.f,.4f,.3f),3);D.Line(Cx+34,B.Max.Y-17,Cx+21,B.Max.Y-4,FLinearColor(1.f,.4f,.3f),3);}
   }
   // the tester's lamp, and its lead to the fuse it touches
   const bool bOn=Gm.Lamp>0&&Gm.bLampLit;
@@ -127,7 +136,7 @@ namespace S47ArrayMiniWorldLocal
   for(int32 T=0;T<3;++T)
   {
    const FBox2D B=Gm.BoxOf(S47ArrayMini::FuseTester+T);const bool bMine=Gm.Tool==(T==0?1:T==1?0:2);
-   D.Rect(B,bMine?FLinearColor(.09f,.075f,.03f):FLinearColor(.022f,.024f,.02f));D.Frame(B,bMine?ArmAmber:FLinearColor(.16f,.16f,.13f),bMine?4:2);
+   D.Shade(B);D.Rect(B,bMine?FLinearColor(.09f,.075f,.03f):FLinearColor(.022f,.024f,.02f));D.Frame(B,bMine?ArmAmber:FLinearColor(.16f,.16f,.13f),bMine?4:2);
    D.Text(Names[T],B.GetCenter().X,B.Min.Y+12,18,bMine?ArmAmber:FLinearColor(.6f,.58f,.48f),1);
    const double Cx=B.GetCenter().X,Cy=B.Max.Y-30;
    if(T==0){D.Rect(Cx-34,Cy-14,Cx+10,Cy+14,FLinearColor(.25f,.05f,.03f));D.Disc(Cx-14,Cy,8,FLinearColor(.5f,.4f,.1f));D.Line(Cx+10,Cy-6,Cx+48,Cy-14,FLinearColor(.5f,.03f,.02f),3);D.Line(Cx+10,Cy+6,Cx+48,Cy+14,FLinearColor(.01f,.01f,.01f),3);}
@@ -139,7 +148,7 @@ namespace S47ArrayMiniWorldLocal
  {
   // the breaker
   const FBox2D Br=Gm.BoxOf(S47ArrayMini::RelayBreaker);
-  D.Rect(Br,FLinearColor(.012f,.012f,.014f));D.Frame(Br,FLinearColor(.18f,.18f,.16f),3);
+  D.Shade(Br,8);D.Grad(Br.Min.X,Br.Min.Y,Br.Max.X,Br.Max.Y,FLinearColor(.03f,.03f,.034f),FLinearColor(.008f,.008f,.01f));D.Frame(Br,FLinearColor(.18f,.18f,.16f),3);
   D.Text(TEXT("ON"),Br.GetCenter().X,Br.Min.Y+8,20,Gm.bBreaker?FLinearColor(1.f,.3f,.2f):FLinearColor(.35f,.33f,.28f),1);
   D.Text(TEXT("OFF"),Br.GetCenter().X,Br.Max.Y-32,20,!Gm.bBreaker?FLinearColor(.5f,1.f,.55f):FLinearColor(.35f,.33f,.28f),1);
   D.Rect(Br.GetCenter().X-8,Br.Min.Y+50,Br.GetCenter().X+8,Br.Max.Y-50,FLinearColor(.002f,.002f,.002f));
@@ -149,7 +158,7 @@ namespace S47ArrayMiniWorldLocal
   for(int32 I=0;I<Gm.Units;++I)
   {
    const FBox2D B=Gm.BoxOf(1+I);const FVector2D C=B.GetCenter();const uint8 St=Gm.Sock[I];
-   D.Rect(B,FLinearColor(.03f,.032f,.028f));D.Frame(B,FLinearColor(.14f,.14f,.12f),2);
+   D.Shade(B,8);D.Grad(B.Min.X,B.Min.Y,B.Max.X,B.Max.Y,FLinearColor(.045f,.047f,.04f),FLinearColor(.018f,.02f,.017f));D.Frame(B,FLinearColor(.14f,.14f,.12f),2);
    D.Rect(C.X-66,C.Y-66,C.X+66,C.Y+66,FLinearColor(.006f,.006f,.006f));
    // the socket's key, on its frame
    static const FVector2D Side[4]={FVector2D(0,-1),FVector2D(1,0),FVector2D(0,1),FVector2D(-1,0)};
@@ -163,7 +172,7 @@ namespace S47ArrayMiniWorldLocal
    D.Text(FString::Printf(TEXT("K%d"),I+1),C.X,B.Max.Y-24,18,FLinearColor(.6f,.56f,.42f),1);
   }
   const FBox2D Tr=Gm.BoxOf(S47ArrayMini::RelayTray);
-  D.Rect(Tr,Gm.bHand?FLinearColor(.09f,.075f,.03f):FLinearColor(.022f,.024f,.02f));D.Frame(Tr,Gm.bHand?ArmAmber:FLinearColor(.16f,.16f,.13f),Gm.bHand?4:2);
+  D.Shade(Tr);D.Rect(Tr,Gm.bHand?FLinearColor(.09f,.075f,.03f):FLinearColor(.022f,.024f,.02f));D.Frame(Tr,Gm.bHand?ArmAmber:FLinearColor(.16f,.16f,.13f),Gm.bHand?4:2);
   ArmRelay(D,Tr.Min.X+62,Tr.GetCenter().Y,44,Gm.bHand?Gm.HandRot:0,false);
   D.Text(Gm.bHand?TEXT("IN YOUR HAND"):TEXT("NEW RELAY"),Tr.Min.X+120,Tr.Min.Y+22,17,Gm.bHand?ArmAmber:FLinearColor(.6f,.58f,.48f));
   D.Text(Gm.bHand?TEXT("TURN IT"):TEXT("TAKE ONE"),Tr.Min.X+120,Tr.Min.Y+56,17,FLinearColor(.5f,.48f,.4f));
@@ -171,7 +180,7 @@ namespace S47ArrayMiniWorldLocal
  void ArmWire(FArmPaint& D,double X0,double Y0,double X1,double Y1,int32 Wire,double Th=11)
  {
   bool bStripe=false;const FLinearColor C=FGame::ColourOf(Wire,bStripe);
-  D.Line(X0,Y0,X1,Y1,C,Th);
+  D.Line(X0+2,Y0+4,X1+2,Y1+4,FLinearColor(0,0,0,.35f),Th);D.Line(X0,Y0,X1,Y1,FLinearColor(C.R*.4f,C.G*.4f,C.B*.4f),Th+3);D.Line(X0,Y0,X1,Y1,C,Th-1);
   if(bStripe){const double Len=FVector2D(X1-X0,Y1-Y0).Size();const int32 N=FMath::Max(1,int32(Len/26.));for(int32 I=0;I<N;++I){const double A=(I+.25)/N,B=(I+.6)/N;D.Line(FMath::Lerp(X0,X1,A),FMath::Lerp(Y0,Y1,A),FMath::Lerp(X0,X1,B),FMath::Lerp(Y0,Y1,B),FLinearColor(.85f,.85f,.8f),Th*.36);}}
  }
  void ArmDrawSplice(FArmPaint& D,const FGame& Gm)
@@ -206,7 +215,7 @@ namespace S47ArrayMiniWorldLocal
  {
   static const FVector2D Bolts[4]={FVector2D(285,95),FVector2D(615,95),FVector2D(615,385),FVector2D(285,385)};
   const double Tilt=Gm.Bind>0?4.*FMath::Sin(Gm.Age*30.)*Gm.Bind:0;
-  D.Rect(245,55,655,425,FLinearColor(.07f,.075f,.065f));D.Frame(FBox2D(FVector2D(245,55),FVector2D(655,425)),FLinearColor(.02f,.02f,.018f),3);
+  D.Shade(245,55,655,425,8);D.Grad(245,55,655,425,FLinearColor(.1f,.105f,.09f),FLinearColor(.04f,.043f,.037f));D.Frame(FBox2D(FVector2D(245,55),FVector2D(655,425)),FLinearColor(.02f,.02f,.018f),3);
   D.Line(Bolts[0].X,Bolts[0].Y,Bolts[2].X,Bolts[2].Y,FLinearColor(.5f,.47f,.3f,.1f),2);D.Line(Bolts[1].X,Bolts[1].Y,Bolts[3].X,Bolts[3].Y,FLinearColor(.5f,.47f,.3f,.1f),2);
   const double Mx=450+Tilt,My=240-Tilt*.6;
   if(Gm.Phase==2)
@@ -248,7 +257,7 @@ namespace S47ArrayMiniWorldLocal
  void ArmDrawPeak(FArmPaint& D,const FGame& Gm)
  {
   // the meter: a cream face, the scale an arc, the green band narrow at the top of it
-  D.Rect(240,34,660,292,FLinearColor(.012f,.012f,.012f));D.Rect(252,46,648,280,FLinearColor(.62f,.58f,.44f));
+  D.Shade(240,34,660,292,8);D.Rect(240,34,660,292,FLinearColor(.012f,.012f,.012f));D.Grad(252,46,648,280,FLinearColor(.7f,.66f,.5f),FLinearColor(.48f,.44f,.32f));
   const double Px=450,Py=268,R=178,A0=-UE_DOUBLE_PI/2-1.05,A1=-UE_DOUBLE_PI/2+1.05;
   D.Ring(Px,Py,R,ArmDark,3,A0,A1);
   for(int32 I=0;I<=10;++I){const double A=FMath::Lerp(A0,A1,I/10.);D.Line(Px+FMath::Cos(A)*R,Py+FMath::Sin(A)*R,Px+FMath::Cos(A)*(R-(I%5==0?20:11)),Py+FMath::Sin(A)*(R-(I%5==0?20:11)),ArmDark,I%5==0?3:2);}
@@ -276,9 +285,9 @@ class SS47ArrayMini : public SLeafWidget
 public:
  SLATE_BEGIN_ARGS(SS47ArrayMini){}
  SLATE_END_ARGS()
- void Construct(const FArguments&,TSharedPtr<S47ArrayMini::FGame> InGame,TFunction<void(const S47ArrayMini::FEvent&)> InSink,TFunction<void()> InLeave)
+ void Construct(const FArguments&,TSharedPtr<S47ArrayMini::FGame> InGame,TFunction<void(const S47ArrayMini::FEvent&)> InSink,TFunction<void()> InLeave,TFunction<void(double)> InStep)
  {
-  Game=InGame;Sink=MoveTemp(InSink);Leave=MoveTemp(InLeave);
+  Game=InGame;Sink=MoveTemp(InSink);Leave=MoveTemp(InLeave);Stepped=MoveTemp(InStep);
  }
  virtual FVector2D ComputeDesiredSize(float) const override{return FVector2D(S47ArrayMini::CanvasW,S47ArrayMini::CanvasH)*S47ArrayMiniWorldLocal::ArmScale;}
  virtual bool SupportsKeyboardFocus() const override{return true;}
@@ -299,6 +308,7 @@ public:
   // the keys come here from the first frame (the panel's border is what the HUD gave the focus to)
   if(!bFocused&&FSlateApplication::IsInitialized()){bFocused=true;FSlateApplication::Get().SetAllUserFocus(AsShared(),EFocusCause::SetDirectly);}
   G->Tick(Dt);Flush(G);
+  if(Stepped)Stepped(Dt); // the world stands while a panel is up (FS47FreeformSession::Held): what the job set going out there goes on from here
  }
  virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
  {
@@ -358,7 +368,9 @@ public:
   D.Rect(0,0,S47ArrayMini::CanvasW,S47ArrayMini::CanvasH,FLinearColor(.006f,.007f,.006f));
   if(!Gm.IsValid())return D.L+1;
   if(Gm->Shake>0)D.Off=FVector2f(FMath::FRandRange(-1.f,1.f),FMath::FRandRange(-1.f,1.f))*float(Gm->Shake)*9.f*S;
-  D.Rect(12,12,S47ArrayMini::CanvasW-12,S47ArrayMini::CanvasH-12,ArmPlate);D.Frame(FBox2D(FVector2D(12,12),FVector2D(S47ArrayMini::CanvasW-12,S47ArrayMini::CanvasH-12)),FLinearColor(.2f,.21f,.18f),4);
+  D.Grad(12,12,S47ArrayMini::CanvasW-12,S47ArrayMini::CanvasH-12,FLinearColor(.075f,.082f,.066f),FLinearColor(.028f,.032f,.026f));
+  for(int32 Sc=0;Sc<7;++Sc)D.Line(40+Sc*131,60+((Sc*53)%300),90+Sc*127,64+((Sc*53)%300),FLinearColor(.01f,.01f,.01f,.25f),1); // scratches in the paint
+  D.Frame(FBox2D(FVector2D(12,12),FVector2D(S47ArrayMini::CanvasW-12,S47ArrayMini::CanvasH-12)),FLinearColor(.2f,.21f,.18f),4);
   for(const FVector2D& Rv:{FVector2D(28,28),FVector2D(872,28),FVector2D(872,452),FVector2D(28,452)})D.Disc(Rv.X,Rv.Y,6,FLinearColor(.2f,.2f,.18f),8);
   D.Text(TEXT("SARO  FIELD JUNCTION  /  ISOLATE BEFORE SERVICE"),450,18,15,FLinearColor(.42f,.4f,.3f),1);
   switch(Gm->Game)
@@ -376,7 +388,7 @@ public:
   D.Off=FVector2f::ZeroVector;
   for(const S47ArrayMini::FSpark& Sp:Gm->Sparks){const FVector2D Tail=Sp.At-Sp.Vel*.035;D.Line(Tail.X,Tail.Y,Sp.At.X,Sp.At.Y,FLinearColor(1.f,.75f,.3f,float(FMath::Clamp(Sp.Life*2.5,0.,1.))),3);}
   if(Gm->Flash>0)D.Rect(0,0,S47ArrayMini::CanvasW,S47ArrayMini::CanvasH,FLinearColor(.75f,.86f,1.f,float(FMath::Clamp(Gm->Flash,0.,1.))*.9f));
-  if(Gm->Lock>0&&!Gm->bDone){D.Rect(300,440,600,452,FLinearColor(.02f,.02f,.02f,.8f));D.Rect(300,440,300+300*FMath::Clamp(Gm->Lock/S47ArrayMini::ArcLock,0.,1.),452,FLinearColor(.9f,.2f,.1f));}
+  if(Gm->Lock>0&&!Gm->bDone){D.Rect(300,42,600,52,FLinearColor(.02f,.02f,.02f,.8f));D.Rect(300,42,300+300*FMath::Clamp(Gm->Lock/S47ArrayMini::ArcLock,0.,1.),52,FLinearColor(.9f,.2f,.1f));}
   if(Gm->bDone){D.Rect(330,205,570,275,FLinearColor(.01f,.05f,.015f,.92f));D.Frame(FBox2D(FVector2D(330,205),FVector2D(570,275)),FLinearColor(.3f,1.f,.4f),3);D.Text(TEXT("DONE"),450,222,34,FLinearColor(.3f,1.f,.4f),1);}
   return D.L+1;
  }
@@ -384,6 +396,7 @@ private:
  TWeakPtr<S47ArrayMini::FGame> Game;
  TFunction<void(const S47ArrayMini::FEvent&)> Sink;
  TFunction<void()> Leave;
+ TFunction<void(double)> Stepped;
  bool bFocused=false;
 public:
  int32 Presses=0; // pointer presses that reached the box (MiniClick tells the tests which way its press went in)
@@ -407,13 +420,13 @@ bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,
  const uint32 Seed=uint32(M->Freeform->Seed())*2654435761u^uint32(M->Freeform->Day())*40503u^GetTypeHash(BranchId+Part)^(++MiniSerial*0x9e3779b9u)^uint32(FPlatformTime::Cycles64());
  G->Begin(Game,Units,Seed,bPart,bLoose);
  const TWeakPtr<S47ArrayMini::FGame> Weak=G;const TWeakObjectPtr<US47UI> UI=M->UI;
- const TSharedRef<SS47ArrayMini> Drawn=SNew(SS47ArrayMini,G.ToSharedPtr(),[this,Weak](const S47ArrayMini::FEvent& E){if(Weak.IsValid())MiniEvent(E);},[UI]{if(UI.IsValid())UI->Close();});
+ const TSharedRef<SS47ArrayMini> Drawn=SNew(SS47ArrayMini,G.ToSharedPtr(),[this,Weak](const S47ArrayMini::FEvent& E){if(Weak.IsValid())MiniEvent(E);},[UI]{if(UI.IsValid())UI->Close();},[this,Weak](double Dt){if(Weak.IsValid())MiniTick(Dt);});
  // the line of what the hand just learned keeps its height, so the box does not move under the pointer
  const S47Kit::FW Said=SNew(SBox).MinDesiredHeight(84.f*S47ArrayMiniWorldLocal::ArmScale).VAlign(VAlign_Center)
   [S47Kit::Text(TAttribute<FString>::CreateLambda([Weak]{const TSharedPtr<S47ArrayMini::FGame> P=Weak.Pin();return P.IsValid()?P->Line:FString();}),TAttribute<int32>::CreateLambda([Weak]{const TSharedPtr<S47ArrayMini::FGame> P=Weak.Pin();return P.IsValid()?P->Tone:0;}))];
  const S47Kit::FW Shown=S47Kit::Shell(M->UI,Title,S47Kit::Col({Said,Drawn,S47Kit::Small(S47ArrayMini::Keys(Game))}),S47ArrayMini::CanvasW+48);
  M->UI->Open(Shown);
- Mini=G;MiniFor=For;MiniBranch=BranchId;MiniPart=Part;MiniPanel=Shown;MiniCanvas=Drawn;
+ Mini=G;MiniFor=For;MiniBranch=BranchId;MiniPart=Part;MiniPanel=Shown;MiniCanvas=Drawn;bMiniEnding=false;
  UE_LOG(LogTemp,Display,TEXT("S47: array mini: %s opened (%d), %d to fit, at %s"),S47ArrayMini::Title(Game),For,G->Units,BranchId.IsEmpty()?*ServiceTarget:*BranchId);
  return true;
 }
@@ -472,13 +485,26 @@ void FS47FreeformWorld::MiniEvent(const S47ArrayMini::FEvent& E)
   break;
  case EE::Judder:
   // the wrong pair drives the junction's dish the wrong way for a moment (StepJudder shakes it and puts it back)
-  if(M->Web&&JudderDish<0)
+  if(M->Web&&JudderDish<0&&MiniFor!=0)
   {
    const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(MiniBranch);const FString Dish=B?FString(B->Junction):ServiceTarget;
    for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==Dish&&!M->Web->DishMoving(I)){JudderDish=I;JudderLeft=1.6;JudderBase=FVector2D(M->Web->DishAz(I),M->Web->DishEl(I));}
   }
   break;
  default:break;
+ }
+}
+void FS47FreeformWorld::MiniTick(double Dt)
+{
+ // From the drawn box's own tick. A panel holds the night (FS47FreeformSession::Held), and Step leaves before StepArrayWork then: the
+ // arc's flash at the cabinet, the sparks' two seconds and the dish's judder are stepped from here meanwhile, and the end of the job.
+ if(!Mini.IsValid()||!M||!M->Freeform)return;
+ if(MiniFor!=0&&M->Freeform->Held()){StepSabotage(Dt);StepJudder(Dt);}
+ if(Mini->Done()&&Mini->DoneFor>=1.&&!bMiniEnding)
+ {
+  // (a frame later, outside Slate's own pass over the panel this closes)
+  bMiniEnding=true;const TWeakPtr<S47ArrayMini::FGame> Weak=Mini;
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this,Weak](float){if(Weak.IsValid()){bMiniEnding=false;StepMini();}return false;}),0.f);
  }
 }
 void FS47FreeformWorld::StepMini()

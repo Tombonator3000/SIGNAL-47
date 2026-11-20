@@ -180,20 +180,21 @@ void S47ArrayMini::FGame::ActFuse(int32 Id)
  {
   LampAt=Id;Lamp=1.3;bLampLit=Fuse[Id]==0||Fuse[Id]==3;
   if(Fuse[Id]==2){Lamp=0;Say(TEXT("An empty holder. It wants a new fuse."));return;}
+  Known[Id]=bLampLit?1:2;
   if(bLampLit){Sound(TEXT("tester"),.7f);Say(FString::Printf(TEXT("F%d: the lamp lights. That one is good."),Id+1));}
   else{Sound(TEXT("dead"),.8f);Say(FString::Printf(TEXT("F%d: the lamp stays dark. Dead. Pull it by hand."),Id+1),1);}
   return;
  }
  if(Tool==0)
  {
-  if(Fuse[Id]==1){Fuse[Id]=2;Sound(TEXT("pull"),.8f);Say(FString::Printf(TEXT("F%d is out, its wire burnt through. Push a new fuse into the holder."),Id+1),1);return;}
+  if(Fuse[Id]==1){Fuse[Id]=2;Known[Id]=0;Sound(TEXT("pull"),.8f);Say(FString::Printf(TEXT("F%d is out, its wire burnt through. Push a new fuse into the holder."),Id+1),1);return;}
   if(Fuse[Id]==0){Fail(true,ArcLock,FString::Printf(TEXT("F%d was good, and live: it arcs across your fingers as it comes away. Test before you pull."),Id+1),At);return;}
   if(Fuse[Id]==3){Say(TEXT("That one is the new fuse. Leave it."));return;}
   Say(TEXT("An empty holder. It wants a new fuse."));return;
  }
  if(Fuse[Id]!=2){Sound(TEXT("clunk"),.5f);Say(TEXT("There is a fuse in that holder already. Pull the dead one first."));return;}
  if(!Take())return;
- Fuse[Id]=3;Sound(TEXT("push"),.9f);
+ Fuse[Id]=3;Known[Id]=1;Sound(TEXT("push"),.9f);
  if(Fitted>=Units){Sound(TEXT("clack"),1.f);Finish(TEXT("The new fuse is home and the control lamp comes up. Close the box."));}
  else Say(FString::Printf(TEXT("F%d fitted. %d more dead in the row."),Id+1,Units-Fitted),1);
 }
@@ -286,6 +287,7 @@ void S47ArrayMini::FGame::ActMotor(int32 Id)
   Sound(TEXT("ratchet"),.9f,Phase==0?1.f:1.12f);
   if(BoltCount<4){Say(BoltCount==1?TEXT("One. Now the one opposite it."):BoltCount==2?TEXT("Two. Either of the last pair."):TEXT("Three. The last one."));return;}
   if(Phase==0){Phase=1;for(int32 I=0;I<4;++I){Bolt[I]=false;BoltOrder[I]=-1;}BoltCount=0;Say(TEXT("All four out. Lift the seized motor off its studs (click it)."),1);return;}
+  if(!Take()){for(int32 I=0;I<4;++I){Bolt[I]=false;BoltOrder[I]=-1;}BoltCount=0;return;} // the motor counts as fitted when it is bolted down, not before
   Sound(TEXT("clack"),1.f);Finish(TEXT("Bolted down square. The drive turns free under your hand. Close the box."));return;
  }
  if(Id==MotorBody)
@@ -295,7 +297,6 @@ void S47ArrayMini::FGame::ActMotor(int32 Id)
   if(Phase==3){Say(TEXT("It is seated. Bolt it down in cross order."));return;}
   const double Off=FMath::Min(Shaft,360.-Shaft);
   if(Off>KeyWindow){++Fails;Lock=ClunkLock;Sound(TEXT("clunk"),1.f);Say(TEXT("It will not go down: the key rides up on the shaft. Crank until the key stands at the slot."),-1);FEvent E;E.Kind=EEvent::Fail;Events.Add(E);return;}
-  if(!Take())return;
   Phase=3;Sound(TEXT("push"),1.f,.8f);Say(TEXT("The key slides home and the motor sits down on its studs. Bolt it down in cross order."),1);return;
  }
  if(Id==MotorCrank&&Phase!=2)Say(Phase<2?TEXT("The crank turns the shaft once the old motor is out."):TEXT("Leave the crank: the key is home."));
@@ -317,7 +318,8 @@ void S47ArrayMini::FGame::Down(const FVector2D& P)
 {
  if(bDone||Game==EGame::None)return;
  const TArray<FHot> All=Hots();int32 Hit=-1;
- for(int32 I=0;I<All.Num();++I)if(All[I].Box.IsInside(P))Hit=I;
+ // of the spots under the point, the one whose middle is nearest (two splice joints can lie over each other)
+ double Near=1e9;for(int32 I=0;I<All.Num();++I)if(All[I].Box.IsInside(P)){const double Ds=FVector2D::DistSquared(All[I].Box.GetCenter(),P);if(Ds<Near){Near=Ds;Hit=I;}}
  if(Hit<0)return;
  Sel=Hit;
  if(Lock>0)return;
@@ -530,7 +532,7 @@ bool S47ArrayMini::SelfTest(TArray<FString>& Lines)
   int32 Pouch=2;FGame G;G.TakePart=[&Pouch]{if(Pouch<=0)return false;--Pouch;return true;};G.Begin(EGame::Fuse,2,11);
   int32 Dead=0,GoodAt=-1,DeadAt=-1;for(int32 I=0;I<6;++I){Dead+=G.Fuse[I]==1?1:0;if(G.Fuse[I]==0&&GoodAt<0)GoodAt=I;if(G.Fuse[I]==1&&DeadAt<0)DeadAt=I;}
   G.Down(G.BoxOf(GoodAt).GetCenter());G.Up();const bool bLit=G.bLampLit&&G.Lamp>0;
-  G.Down(G.BoxOf(DeadAt).GetCenter());G.Up();const bool bDark=!G.bLampLit&&G.LampAt==DeadAt;
+  G.Down(G.BoxOf(DeadAt).GetCenter());G.Up();const bool bDark=!G.bLampLit&&G.LampAt==DeadAt&&G.Known[GoodAt]==1&&G.Known[DeadAt]==2;
   G.Down(G.BoxOf(FuseHand).GetCenter());G.Up();G.Events.Reset();
   G.Down(G.BoxOf(GoodAt).GetCenter());G.Up();
   const bool bArc=G.Fails==1&&Loud(G)&&FMath::IsNearlyEqual(G.Lock,ArcLock)&&G.Fuse[GoodAt]==0&&G.Flash>0&&G.Sparks.Num()>20;
