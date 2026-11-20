@@ -987,7 +987,8 @@ bool FS47FarmSite::ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>&
  const double Daylight=M->Life&&M->Life->Sky.IsValid()?M->Life->Sky->Daylight():0.;
  S.SightScale=S47Weather::SightScale(M->Web->MoonLightNow(),Wx.bOn?Wx.Dust:0.,Daylight,S.bLampOn);
  S.HearScale=Wx.bOn?1.-.5*FMath::Clamp(Wx.Wind,0.,1.):1.;
- if(const TOptional<S47Noise::FNoise> Fell=S47Noise::Latest(.4);Fell&&Fell->What!=FS47IdleLure::NoiseName){S.Noise=Fell->At;S.NoiseLoud=Fell->Loudness;}
+ // FIELD-HEAR-20261120: every fresh one, not the loudest at its source: a can it can hear is not lost under a crate behind a wall.
+ for(const S47Noise::FNoise& Fell:S47Noise::Fresh(.4))if(Fell.What!=FS47IdleLure::NoiseName)S.Noises.Add({Fell.At,Fell.Loudness});
  bSeen=FS47FieldChase::Sees(VisitWho,S,Clear,Chase.Alert());
  Heard=FS47FieldChase::Hears(VisitWho,S,Clear,By);
  if(bSeen&&By!=FS47FieldChase::EBy::Light)By=FS47FieldChase::EBy::Sight;

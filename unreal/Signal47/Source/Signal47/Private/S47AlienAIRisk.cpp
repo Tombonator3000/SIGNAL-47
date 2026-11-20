@@ -546,6 +546,34 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		}
 	}
 
+	// The same two sounds for a visit's chase in the field (FS47FieldChase::Hears, as FS47FarmSite feeds it from S47Noise::Fresh).
+	{
+		const FVector Can(-4, 0, 0), Crate(8, 0, 0);
+		FRiskMap Walled; Walled.Walls.Add({ FVector2D(3, -40), FVector2D(3, 40), -1, false });
+		FRiskMap Bare;
+		// The player far off and still: no feet, no lamp. How: 0 every fresh noise (as the site reads them), 1 the loudest alone (the old rule).
+		const auto Listen = [&](const FRiskMap& Map, int32 How)
+		{
+			S47Noise::Clear();
+			S47Noise::Make(Can, .6, TEXT("a can (risk test)"));
+			S47Noise::Make(Crate, 1.6, TEXT("a crate behind the wall (risk test)"));
+			FS47FieldChase::FSense S; S.BodyEye = FVector(0, 1., 0); S.PlayerFeet = FVector(-60, 0, 40); S.PlayerEye = S.PlayerFeet + FVector(0, 1.62, 0);
+			if (How == 0) { for (const S47Noise::FNoise& N : S47Noise::Fresh(.4)) S.Noises.Add({ N.At, N.Loudness }); }
+			else if (const TOptional<S47Noise::FNoise> N = S47Noise::Latest(.4)) S.Noises.Add({ N->At, N->Loudness });
+			S47Noise::Clear();
+			FS47FieldChase::EBy By = FS47FieldChase::EBy::Sight;
+			return FS47FieldChase::Hears(0, S, [&Map](const FVector& A, const FVector& B) { return !Map.Blocked(A, B, true); }, By);
+		};
+		const TOptional<FVector> Got = Listen(Walled, 0), NoWall = Listen(Bare, 0), Old = Listen(Walled, 1);
+		Check(Got && Got->Equals(Can), TEXT("2 two sounds, field chase: a weak can it can hear and a loud crate behind a wall: the visit's body hears the can and has that place"));
+		Check(NoWall && NoWall->Equals(Crate), TEXT("2 two sounds, field chase: with no wall between, the crate is the one heard best (the wall is what decided)"));
+		Check(!Old, TEXT("2 two sounds, field chase, control: given only the loudest at its source (the old rule), it hears nothing at all"));
+		// And the chase goes by it: unaware, unseen, it hunts the place where the can fell.
+		FS47FieldChase C; C.Reset(0, FVector(0, 0, 10));
+		if (Got) C.Step(.1, false, Got, FS47FieldChase::EBy::Sound, FVector(-60, 0, 40), FVector::ZeroVector);
+		Check(C.Phase() == FS47FieldChase::EPhase::Hunt && C.HasLast() && C.LastKnown().Equals(Can), TEXT("2 two sounds, field chase: unseen, the chase begins at where the can fell, not at the crate and not at the player"));
+	}
+
 	// ================= 3: two hidden routes =================
 	{
 		const int32 HuntSeeds[] = { 11, 47 };

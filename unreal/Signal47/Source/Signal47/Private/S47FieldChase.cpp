@@ -79,7 +79,7 @@ TOptional<FVector> FS47FieldChase::Hears(int32 Who, const FSense& S, FClear Clea
 	// Running feet carry, a crouching walk hardly; standing still makes no sound at all.
 	Try(S.PlayerFeet, S47Sneak::StepReach(S.PlayerSpeed, S.Lowness), EBy::Sound);
 	if (S.bDriveStarted) Try(S.PlayerFeet, 60., EBy::Sound);
-	if (S.Noise) Try(*S.Noise, FMath::Clamp(S.NoiseLoud, 0., 2.) * 10., EBy::Sound);
+	for (const FSense::FFell& N : S.Noises) Try(N.At, FMath::Clamp(N.Loud, 0., 2.) * 10., EBy::Sound);
 	// A lamp switched on is a light going up in the dark: seen from far and from any side, never through a wall.
 	if (S.bLampRaised && Finite(S.PlayerEye))
 	{
