@@ -1,6 +1,7 @@
 // web/src/core/ambience.ts
 #include "S47Ambience.h"
 #include "S47Weather.h"
+#include "S47IndoorAudio.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -103,7 +104,10 @@ FS47Ambience::FS47Ambience(const TSharedRef<FS47AudioContext>& InCtx, const TSha
 	Lp = C.CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(900);
 	Quiet = C.CreateGain(); Quiet->Gain.SetValue(1);
 	Gate = C.CreateGain(); Gate->Gain.SetValue(1);
-	Out->Connect(Quiet); Quiet->Connect(Lp); Lp->Connect(Gate); Gate->Connect(Dest);
+	// INDOOR-QUIET-20261120: past the wall's low-pass, the building the listener is in (S47IndoorAudio): its level and its own low-pass
+	IndoorG = C.CreateGain(); IndoorG->Gain.SetValue(1);
+	IndoorLp = C.CreateBiquadFilter(); IndoorLp->SetType(TEXT("lowpass")); IndoorLp->Frequency.SetValue(20000);
+	Out->Connect(Quiet); Quiet->Connect(Lp); Lp->Connect(IndoorG); IndoorG->Connect(IndoorLp); IndoorLp->Connect(Gate); Gate->Connect(Dest);
 	BirdBus = C.CreateGain(); BirdBus->Connect(Out);
 	auto Glass = C.CreateBiquadFilter(); Glass->SetType(TEXT("lowpass")); Glass->Frequency.SetValue(3800);
 	Win = C.CreateGain(); Win->Gain.SetValue(0);
@@ -142,13 +146,15 @@ FS47Ambience::FS47Ambience(const TSharedRef<FS47AudioContext>& InCtx, const TSha
 		auto Hall = C.CreateBufferSource(); Hall->Buffer = Brown; Hall->bLoop = true;
 		auto HallLp = C.CreateBiquadFilter(); HallLp->SetType(TEXT("lowpass")); HallLp->Frequency.SetValue(170);
 		ShelterRoar = C.CreateGain(); ShelterRoar->Gain.SetValue(0);
-		Hall->Connect(HallLp); HallLp->Connect(ShelterRoar); ShelterRoar->Connect(Shelter); Hall->Start(Now, Rnd(0, 2));
+		// INDOOR-QUIET-20261120: the storm's wind on the building (roar and rush, not the rattles and drops) under the building's own level
+		ShelterWind = C.CreateGain(); ShelterWind->Gain.SetValue(1); ShelterWind->Connect(Shelter);
+		Hall->Connect(HallLp); HallLp->Connect(ShelterRoar); ShelterRoar->Connect(ShelterWind); Hall->Start(Now, Rnd(0, 2));
 		if (Noise.IsValid())
 		{
 			auto Body = C.CreateBufferSource(); Body->Buffer = Noise; Body->bLoop = true;
 			auto BodyBp = C.CreateBiquadFilter(); BodyBp->SetType(TEXT("bandpass")); BodyBp->Q.SetValue(0.8); BodyBp->Frequency.SetValue(850);
 			ShelterRush = C.CreateGain(); ShelterRush->Gain.SetValue(0);
-			Body->Connect(BodyBp); BodyBp->Connect(ShelterRush); ShelterRush->Connect(Shelter); Body->Start(Now, Rnd(0, 1));
+			Body->Connect(BodyBp); BodyBp->Connect(ShelterRush); ShelterRush->Connect(ShelterWind); Body->Start(Now, Rnd(0, 1));
 		}
 	}
 	// the crickets as recorded: faint, under the single ones
@@ -336,7 +342,7 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 	{
 		// (in through the door at dawn: the first of them soon)
 		if (Wk > 0 && WinK <= 0) T.Birds = FMath::Min(T.Birds, Rnd(2, 6));
-		WinK = Wk; Win->Gain.SetTargetAtTime(0.2 * Wk, Now, 0.6);
+		WinK = Wk; Win->Gain.SetTargetAtTime(WinLevel() * Wk, Now, 0.6);
 	}
 	const FTimeOfDay Day = TimeOfDay(Clock);
 	const double Hour = Day.Hour, Temp = Day.Temp, Dawn = Day.Dawn;
@@ -992,6 +998,38 @@ void FS47Ambience::Wires(const FVector& Where, double Level)
 		for (int32 I = 0; I < Live.Tones.Num() && I < Live.Base.Num(); ++I) Live.Tones[I]->Frequency.SetTargetAtTime(Live.Base[I] * Slide, Clock0, 2.5);
 		if (Live.Whistle) Live.Whistle->Frequency.SetTargetAtTime(Rnd(950, 1500), Clock0, 3);
 	}
+}
+
+double FS47Ambience::WinLevel()
+{
+	// INDOOR-QUIET-20261120: the birds through the diner's glass at dawn, a designed leak: 8 % (-22 dB) and past the glass's 3.8 kHz
+	// low-pass with the indoor quiet on, 20 % as before without it
+	return S47IndoorAudio::Enabled() ? 0.08 : 0.2;
+}
+
+void FS47Ambience::SetIndoor(double InInterior, double Tau)
+{
+	const double I = FMath::Clamp(FMath::IsFinite(InInterior) ? InInterior : 0.0, 0.0, 1.0);
+	const bool bOn = S47IndoorAudio::Enabled();
+	if (FMath::Abs(I - Indoor) < 0.002 && bOn == bIndoorOn && !(I != Indoor && (I == 0 || I == 1))) return;
+	Indoor = I; bIndoorOn = bOn;
+	FS47AudioContext::FBatch Batch(*Ctx);
+	const double Now = Ctx->CurrentTime();
+	IndoorG->Gain.SetTargetAtTime(S47IndoorAudio::GainOf(I), Now, Tau);
+	IndoorLp->Frequency.SetTargetAtTime(S47IndoorAudio::CutOf(I), Now, Tau);
+	if (ShelterWind.IsValid()) ShelterWind->Gain.SetTargetAtTime(S47IndoorAudio::ShelterWindOf(I), Now, Tau);
+	if (WinK > 0) Win->Gain.SetTargetAtTime(WinLevel() * WinK, Now, 0.6);
+}
+
+double FS47Ambience::IndoorGain() const
+{
+	return IndoorG.IsValid() ? double(IndoorG->Gain.Value()) : 1.0;
+}
+
+double FS47Ambience::ThroughLevel() const
+{
+	// what of the outdoor path reaches the bus now: the space's level, the hush, the building, the still
+	return double(Out->Gain.Value()) * double(Quiet->Gain.Value()) * IndoorGain() * double(Gate->Gain.Value());
 }
 
 double FS47Ambience::Openness() const

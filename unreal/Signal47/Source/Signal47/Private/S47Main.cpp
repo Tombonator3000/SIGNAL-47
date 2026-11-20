@@ -1,4 +1,5 @@
 #include "S47Main.h"
+#include "S47IndoorAudio.h"
 #include "S47PlayLog.h"
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
@@ -282,6 +283,7 @@ void US47Main::Step(double Dt)
 		Sp = bIn ? TEXT("room") : Web->Rect(TEXT("yard.zone.lab")).Contains(P) ? TEXT("lab") : TEXT("yard");
 	}
 	if (Sp != Space) { Space = Sp; Audio->SetSpace(Sp); }
+	S47IndoorAudio::Step(this, Dt); // INDOOR-QUIET-20261120: no outdoor sound inside a building (S47IndoorAudio.h)
 	// main.ts: the extension has no windows: draw its rooms only from inside, or through the open door
 	// (the archive's drawer, box and switchboard and the records room's dust are in them; the exit's
 	// leaf open is the door's state here, annex.exitOpen in the web version)

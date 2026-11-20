@@ -117,6 +117,13 @@ public:
 	/** The wind in the wires, at the nearest point of a line: a held loop, Level 0 to 1 (0: none). Every frame while it is wanted. */
 	void Wires(const FVector& Where, double Level);
 	double WiresLevel() const { return WireWant; }
+	/** INDOOR-QUIET-20261120: how far inside a building the listener is, 0..1 (S47IndoorAudio): the whole outdoor path goes down
+	 *  to silence and loses its top, the storm's wind on the building with it; Tau the time constant in seconds. */
+	void SetIndoor(double Interior, double Tau = 0.03);
+	double Interior() const { return Indoor; }
+	/** The building's level on the outdoor path now (1 out .. 0 shut in), and the whole outdoor path's level (tests, F10). */
+	double IndoorGain() const;
+	double ThroughLevel() const;
 	/** 1 while the night is open, near 0 under a hush (the animals, the tests). */
 	double Openness() const;
 	/** Freeform's recorded night (Tools/nightsounds, CC0 from Freesound, KILDER.md there): one of Content/Audio/Raw/night/
@@ -178,6 +185,12 @@ private:
 	// still() and the window: a gate after everything, and the birds on a bus of their own that also
 	// goes past the walls' low-pass, through the glass
 	TSharedPtr<FS47GainNode> Gate, BirdBus, Win;
+	// INDOOR-QUIET-20261120: the building the listener is in, on the outdoor path and on the storm's wind in the shelter bus
+	TSharedPtr<FS47GainNode> IndoorG, ShelterWind;
+	TSharedPtr<FS47BiquadFilterNode> IndoorLp;
+	double Indoor = 0;
+	bool bIndoorOn = true;
+	static double WinLevel();
 	double WinK = -1;
 	bool bStilled = false;
 	struct FTimes { double Gust, Life, Poorwill, Coyote, Train, Truck, Birds, Mood, Bugs; } T;
