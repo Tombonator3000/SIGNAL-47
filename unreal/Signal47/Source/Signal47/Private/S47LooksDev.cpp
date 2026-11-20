@@ -39,10 +39,10 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  });
  // FAB-FACTORY-20261120: the FAB pack's props (S47FabFactory.h) or the old ones, at once at SARO and on the farm; the farm's solids follow
  // at the next area load. Nothing saved; s47.fab.Factory in the console does the same.
- E.AddFreeform(TEXT("FAB props"), TEXT("FAB factory props: on / off"), TEXT("SARO's diesel generator, drums at the array and in the garage, the farm's wheelbarrow, crate and drums, or the old look (s47.fab.Factory 1/0); nothing saved"), [this]
+ E.AddFreeform(TEXT("FAB props"), TEXT("FAB factory props: on / off"), TEXT("SARO's diesel generator, drums and cable runs at the array, wall panels, drums in the garage, the farm's wheelbarrow, crate and drums, Caliche's bay, backs and roofs, or the old look (s47.fab.Factory 1/0); nothing saved"), [this]
  {
   const bool bOn = S47FabFactory::Toggle();
-  Tell(true, bOn ? TEXT("FAB props on: the diesel generator, drums, pallet jack, wheelbarrow and crate.") : S47FabFactory::PackPresent() ? TEXT("FAB props off: the old look.") : TEXT("FAB pack not here: the old look either way."), 4);
+  Tell(true, bOn ? TEXT("FAB props on: the diesel generator, drums, cables, panels, pallet jack, wheelbarrow, crate and Caliche's dressing.") : S47FabFactory::PackPresent() ? TEXT("FAB props off: the old look.") : TEXT("FAB pack not here: the old look either way."), 4);
  });
  static const TCHAR* const Group = TEXT("Looks (M6)");
  const auto Log = [](const TArray<FString>& Lines) { for (const FString& L : Lines) UE_LOG(LogS47Looks, Display, TEXT("S47: M6 %s"), *L); };
