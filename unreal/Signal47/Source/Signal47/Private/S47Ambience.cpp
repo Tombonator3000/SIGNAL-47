@@ -297,7 +297,7 @@ void FS47Ambience::SetSpace(const FString& InSpace)
 	Lp->Frequency.SetTargetAtTime(Cut, Now, 0.5);
 	// the weather's own sounds in here (M5 critic 3): the shelter bus opens indoors and in the cab
 	// (EASTWING-SOUND-20261120: and in the east wing by how far its doors are shut)
-	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(Space == TEXT("yard") ? Shut : 1.0, Now, 0.8);
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, 0.8);
 }
 
 void FS47Ambience::Through(const FString& InSpace, double InShut, double& Level, double& Cut)
@@ -323,7 +323,7 @@ void FS47Ambience::SetEnclosure(double InShut, double Tau)
 	Through(Space, Shut, Level, Cut);
 	Out->Gain.SetTargetAtTime(Level, Now, Tau);
 	Lp->Frequency.SetTargetAtTime(Cut, Now, Tau);
-	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(Shut, Now, Tau);
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, Tau);
 }
 
 double FS47Ambience::ShelterStorm(double Storm, bool bCab)
@@ -519,7 +519,7 @@ void FS47Ambience::StepWeather(double Dt, double Now)
 		if (ShelterRush.IsValid()) ShelterRush->Gain.SetTargetAtTime((bCab ? 0.05 : 0.012) * Storm, Now, 1.5);
 	}
 	// indoors a pane rattles in the gusts, and the sand ticks on the glass
-	const bool bIn = Space != TEXT("yard");
+	const bool bIn = UnderRoof(); // (INDOOR-QUIET-20261120: and in any building the listener is in)
 	if (bIn && Storm > 0.3 && (RattleIn -= Dt) <= 0) { RattleIn = Rnd(4, 14) / Storm; Rattle(Now, Storm); }
 	if (bIn && Sand > 0.25 && (GrainIn -= Dt) <= 0) { GrainIn = Rnd(0.03, 0.3) / (0.3 + Sand); Grain(Now, Sand); }
 	if (FMath::Abs(Sand - SandWant) > 0.01 || (Sand == 0 && SandWant != 0))
@@ -597,7 +597,7 @@ void FS47Ambience::Drop(double Now)
 	const double A = FMath::FRand() * Pi * 2, D = Rnd(0.5, 6);
 	Pan->SetPosition(LastAt.X + FMath::Cos(A) * D, LastAt.Y - 1.2, LastAt.Z + FMath::Sin(A) * D);
 	// indoors on the roof over the listener, duller, past the wall's low-pass (the shelter bus); out in the open on the ground
-	const bool bRoof = Space != TEXT("yard") && Shelter.IsValid();
+	const bool bRoof = UnderRoof() && Shelter.IsValid();
 	if (bRoof) { Bp->Frequency.SetValue(Rnd(700, 1900)); Pan->SetPosition(LastAt.X + FMath::Cos(A) * D, LastAt.Y + 3, LastAt.Z + FMath::Sin(A) * D); }
 	Src->Connect(Bp); Bp->Connect(G); G->Connect(Pan); Pan->Connect(bRoof ? Shelter : Out);
 	const double Peak = bRoof ? Rnd(0.04, 0.1) : Rnd(0.05, 0.14);
@@ -1018,7 +1018,21 @@ void FS47Ambience::SetIndoor(double InInterior, double Tau)
 	IndoorG->Gain.SetTargetAtTime(S47IndoorAudio::GainOf(I), Now, Tau);
 	IndoorLp->Frequency.SetTargetAtTime(S47IndoorAudio::CutOf(I), Now, Tau);
 	if (ShelterWind.IsValid()) ShelterWind->Gain.SetTargetAtTime(S47IndoorAudio::ShelterWindOf(I), Now, Tau);
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, FMath::Max(Tau, 0.3));
 	if (WinK > 0) Win->Gain.SetTargetAtTime(WinLevel() * WinK, Now, 0.6);
+}
+
+double FS47Ambience::ShelterWant() const
+{
+	// the weather on the building (rain and sand on the roof, a rattling pane, the storm's own wind under ShelterWind): indoors and in
+	// the cab as before, the east wing by its doors, and INDOOR-QUIET-20261120 any building the listener is in, by how far in
+	if (Space != TEXT("yard")) return 1.0;
+	return FMath::Max(Shut, bIndoorOn ? Indoor : 0.0);
+}
+
+bool FS47Ambience::UnderRoof() const
+{
+	return Space != TEXT("yard") || (bIndoorOn && Indoor > 0.5);
 }
 
 double FS47Ambience::IndoorGain() const

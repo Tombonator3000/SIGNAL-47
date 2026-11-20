@@ -17,6 +17,8 @@ class AActor;
 //                    in DoorLeak by how far the listener is from it
 //   Story's rooms    US47World::Indoors (room 6, the diner, STATION 01's hut): 1
 //   the old house    the Alderete house (V2) by its footprint (its shell has no collision a ray meets) and its outer doors: as a room
+//   the farm         the barn and the machine shed (their plots, 0.8 m in): inside, their big doors standing open (9 %); the feed
+//                    shed by its own door
 //   anything else    a roof straight overhead and walls round about: one ray up (14 m), and twelve level rays (9 m, at the knee
 //                    and at the eyes; a direction counts as walled when either is stopped). A canopy or a carport has a roof and
 //                    hardly any walls, so it is outdoors; a room has walls nearly all round; an open door is the rays that get out.
@@ -24,7 +26,9 @@ class AActor;
 //
 // What it turns down: FS47Ambience's whole outdoor path (wind, crickets, far-off life, coyotes, train, truck, birds, owls, dogs,
 // cattle, wires, the mill, rain on the ground) and the wind in its shelter bus; US47Audio's outdoor bus (Dest "outdoor"): the
-// soundscape's gust, the power line's hum, the farm's wind and yard noises and its cattle. Thunder stays, faint (ThunderOf).
+// soundscape's gust, the power line's hum, the farm's wind and yard noises and its cattle, the dust devils' and the big night's
+// gusts, the cairn's wind, the stuck truck's sand and the radiator's hiss. Thunder stays, faint (ThunderOf). Under a building's
+// roof the weather on it is heard as in SARO's rooms (FS47Ambience's shelter bus: rain and sand on the roof, a rattling pane).
 // Scripted things meant to come through walls (knocks, visits, the generator, alien sounds, the radio, the phone) are not
 // ambience and are left alone. s47.audio.IndoorQuiet 0 puts back the old behaviour.
 namespace S47IndoorAudio
@@ -61,4 +65,6 @@ namespace S47IndoorAudio
  // waits for the level to settle, and logs "S47 IndoorQuiet <point> PASS/FAIL" with the interior and what each outdoor path is
  // at, then "S47 IndoorQuiet PASS/FAIL n/m" and quits. Called from Step.
  void LiveTest(US47Main* M,double Dt);
+ // -S47IndoorQuietWavs=<dir> (-S47IndoorQuietWavsQuit): the same 12 s of the night at 23:00 from the street, the sheriff's office
+ // shut and open, under the canopy and with the cvar off, offline, as WAVs with an A/B file and order.txt (Step does it once).
 }

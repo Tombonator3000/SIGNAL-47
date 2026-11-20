@@ -22,6 +22,10 @@
 #include "S47UI.h"
 #include "S47DevFreeform.h"
 #include "S47DevEvents.h"
+#include "S47SoundExport.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "CollisionQueryParams.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -147,6 +151,29 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
    return P;
   }
  }
+ if(Area==TEXT("saro"))
+ {
+  // the barn and the two sheds (S47FarmBuildings, road-local plots with their overhangs, taken in by 0.8 m): inside a building. The barn's
+  // big door and the machine shed's open front stand open: as an open door 4 m off (9 %). The feed shed by its own door.
+  const FVector Road=Feet-S47FarmWorld::RoadToArea(TEXT("saro"),FVector::ZeroVector);
+  const FVector2D At2(Road.X,Road.Z);
+  const TArray<S47FarmBuildings::FSite>& Sites=S47FarmBuildings::Sites();
+  const TArray<FBox2D>& Plots=S47FarmBuildings::Plots();
+  for(int32 K=0;K<Sites.Num()&&K<Plots.Num();++K)
+  {
+   const FString Name=Sites[K].Name;
+   if(Name.StartsWith(TEXT("house")))continue; // (the Alderete house above)
+   const bool bShed=Name==TEXT("shedB");
+   if(bShed?!S47FarmBuildings::InShed(Road.X,Road.Z,0.):!Plots[K].ExpandBy(-.8).IsInside(At2))continue;
+   if(bShed)
+   {
+    if(S47FarmBuildings::ShedDoorShut()){P.Interior=1;P.Why=TEXT("feed shed, door shut");return P;}
+    const double D=FVector2D::Distance(S47FarmBuildings::ShedDoorway().GetCenter(),At2);
+    P.Interior=1.-DoorLeak(D);P.Why=FString::Printf(TEXT("feed shed, door open %.1f m off"),D);return P;
+   }
+   P.Interior=1.-DoorLeak(4.);P.Why=FString::Printf(TEXT("farm %s, its big door open"),*Name);return P;
+  }
+ }
  P=Traced(M->Web?M->Web->GetWorld():nullptr,Feet,M->Player);
  return P;
 }
@@ -169,9 +196,12 @@ double Current(){return Smooth;}
 double OutdoorGain(){return GainOf(Smooth);}
 const FProbe& LastProbe(){return Seen;}
 
+namespace { void RenderWavs(US47Main* M); } // (below: -S47IndoorQuietWavs)
+
 void Step(US47Main* M,double Dt)
 {
  LiveTest(M,Dt);
+ RenderWavs(M);
  if(!M||!M->Audio||!M->Player||M->Mode!=US47Main::EMode::Play)return;
  if(!Enabled())
  {
@@ -239,7 +269,7 @@ bool SelfTest(TArray<FString>& Lines)
 namespace
 {
  enum class EWant:uint8{In,Leak,InOrLeak,Out,Off,Any};
- struct FPoint{FString Label,Area;FVector Feet=FVector::ZeroVector;EWant Want=EWant::Any;TFunction<void()> Before,After;TFunction<bool(FVector&)> Where;};
+ struct FPoint{FString Label,Area;FVector Feet=FVector::ZeroVector;EWant Want=EWant::Any;TFunction<void()> Before,After;TFunction<bool(FVector&)> Where;bool bUpper=false;};
  struct FTest{bool bStarted=false,bDone=false;TArray<FPoint> Pts;int32 Ix=0,Stage=0,Pass=0,Fail=0,Info=0;double Began=0,At=0;} TS;
  const TCHAR* WantName(EWant W){switch(W){case EWant::In:return TEXT("inne");case EWant::Leak:return TEXT("åpen dør");case EWant::InOrLeak:return TEXT("inne/åpen dør");case EWant::Out:return TEXT("ute");case EWant::Off:return TEXT("av (gammel oppførsel)");default:return TEXT("bare målt");}}
  bool Judge(EWant W,double I)
@@ -253,6 +283,21 @@ namespace
    case EWant::Out:case EWant::Off:return I<=.05;
    default:return true;
   }
+ }
+ // The highest floor CalicheAccess answers inside a room's box (three-space, the floor's height in Y), when it is 2 m or more over the
+ // middle of the room's ground floor.
+ bool UpperFloor(const TCHAR* Id,FVector& Out)
+ {
+  FVector Mid;if(!S47CalicheAccess::RoomMiddle(Id,Mid))return false;
+  double Best=Mid.Y+2.;bool bAny=false;
+  for(double DX=-14;DX<=14;DX+=.5)for(double DZ=-14;DZ<=14;DZ+=.5)
+  {
+   const FVector Q(Mid.X+DX,0,Mid.Z+DZ);FString In;
+   if(!S47CalicheAccess::RoomAt(Q,In)||!S47CalicheAccess::SameDoor(In,Id))continue;
+   const double Y=S47CalicheAccess::FloorAt(Q.X,Q.Z,Mid.Y+40.);
+   if(FMath::IsFinite(Y)&&Y>Best+.01){Best=Y;Out=FVector(Q.X,Y,Q.Z);bAny=true;}
+  }
+  return bAny;
  }
  void Build(US47Main* M)
  {
@@ -306,7 +351,27 @@ namespace
   Add(TEXT("motel office"),TEXT("saro"),FVector(-44.8,0,674.1),EWant::InOrLeak);
   {const FVector H=S47FarmHouse::Point(7.4,7.0);Add(TEXT("old house (v1 plan) sitting room"),TEXT("saro"),S47FarmWorld::RoadToArea(TEXT("saro"),FVector(H.X,0,H.Z)),EWant::Any);}
   {const FVector K=S47FarmHouseV2::KitchenTable()+FVector(.9,0,.9);Add(TEXT("old house (Alderete V2) kitchen"),TEXT("saro"),S47FarmWorld::RoadToArea(TEXT("saro"),FVector(K.X,0,K.Z)),EWant::InOrLeak);}
-  if(S47FarmBuildings::Sites().Num()>0){const FVector2D B=S47FarmBuildings::LocalToRoad(S47FarmBuildings::Sites()[0],1.3,-4.6);Add(TEXT("barn aisle by the door"),TEXT("saro"),S47FarmWorld::RoadToArea(TEXT("saro"),FVector(B.X,0,B.Y)),EWant::Any);}
+  if(S47FarmBuildings::Sites().Num()>0){const FVector2D B=S47FarmBuildings::LocalToRoad(S47FarmBuildings::Sites()[0],1.3,-4.6);Add(TEXT("barn aisle by the door"),TEXT("saro"),S47FarmWorld::RoadToArea(TEXT("saro"),FVector(B.X,0,B.Y)),EWant::Leak);}
+  if(S47FarmBuildings::Plots().Num()>3)
+  {
+   const FVector2D A2=S47FarmBuildings::Plots()[2].GetCenter();Add(TEXT("machine shed"),TEXT("saro"),S47FarmWorld::RoadToArea(TEXT("saro"),FVector(A2.X,0,A2.Y)),EWant::Leak);
+   const FVector2D B2=S47FarmBuildings::Plots()[3].GetCenter();
+   Add(TEXT("feed shed"),TEXT("saro"),S47FarmWorld::RoadToArea(TEXT("saro"),FVector(B2.X,0,B2.Y)),EWant::InOrLeak);
+  }
+  // STATION 01's hut, in its own area
+  Add(TEXT("STATION 01 hut"),TEXT("station01"),FVector::ZeroVector,EWant::In);
+  TS.Pts.Last().Where=[M](FVector& Out){if(!M->Web)return false;const FS47Area A=M->Web->Rect(TEXT("world.site.hutBounds"));if(!A.bValid)return false;Out=FVector((A.MinX+A.MaxX)/2,0,(A.MinZ+A.MaxZ)/2);return true;};
+  // the upper storeys of Caliche's rooms: the Plaza's projection room, the church's tower or gallery, the 1420's upper floor; the
+  // highest floor CalicheAccess has within the room, stood on (door shut)
+  for(const TCHAR* Id:{TEXT("Cinema"),TEXT("Church"),TEXT("Radio")})
+  {
+   FVector Up;
+   if(!UpperFloor(Id,Up)){UE_LOG(LogS47IndoorAudio,Warning,TEXT("S47 IndoorQuiet %s upper floor INFO: no floor over the ground storey in its room"),Id);continue;}
+   const FString Room=Id;const TSharedRef<bool> Was=MakeShared<bool>(false);
+   Add(FString::Printf(TEXT("%s upper floor (floor y %.1f)"),Id,Up.Y),TEXT("road"),Up,EWant::In,
+    [Room,Was]{*Was=S47CalicheAccess::IsOpen(Room);S47CalicheAccess::SetOpenQuietly(Room,false);},[Room,Was]{S47CalicheAccess::SetOpenQuietly(Room,*Was);});
+   TS.Pts.Last().bUpper=true;
+  }
  }
  void Finish(US47Main* M,const FString& Why)
  {
@@ -355,7 +420,7 @@ void LiveTest(US47Main* M,double /*Dt*/)
   if(P.Before)P.Before();
   AS47Walker* W=M->Player.Get();
   W->Place(P.Feet.X,P.Feet.Z,W->Yaw);W->SettleOnFloor();
-  if(!FMath::IsFinite(W->FloorY)&&P.Feet.Y!=0.)W->FloorY=P.Feet.Y;
+  if((P.bUpper||!FMath::IsFinite(W->FloorY))&&P.Feet.Y!=0.)W->FloorY=P.Feet.Y;
   TS.At=Clock;TS.Stage=3;return;
  }
  if(TS.Stage==3)
@@ -374,6 +439,85 @@ void LiveTest(US47Main* M,double /*Dt*/)
    *P.Label,Verdict,WantName(P.Want),I,*LastProbe().Why,LastProbe().bRoof?1:0,LastProbe().Walled,Rays,Ig,Through,Bus,Cut,Th,W->Pos.X,W->Pos.Z,W->FloorY,*M->Space);
   if(P.After)P.After();
   ++TS.Ix;TS.Stage=0;TS.At=Clock;
+ }
+}
+}
+
+// ---------- -S47IndoorQuietWavs=<dir> ----------
+
+namespace S47IndoorAudio
+{
+namespace
+{
+ bool bWavsDone=false;
+ constexpr int32 WavRate=48000;
+ bool WriteWav16(const FString& Path,const TArray<float>& Stereo)
+ {
+  TArray<uint8> Wav;const uint32 Bytes=uint32(Stereo.Num())*2u;
+  const auto Tag=[&Wav](const char* Text){for(int32 I=0;I<4;++I)Wav.Add(uint8(Text[I]));};
+  const auto U32=[&Wav](uint32 V){for(int32 I=0;I<4;++I)Wav.Add(uint8((V>>(8*I))&0xff));};
+  const auto U16=[&Wav](uint16 V){Wav.Add(uint8(V&0xff));Wav.Add(uint8(V>>8));};
+  Wav.Reserve(44+int32(Bytes));
+  Tag("RIFF");U32(36u+Bytes);Tag("WAVE");Tag("fmt ");U32(16);U16(1);U16(2);U32(WavRate);U32(WavRate*4);U16(4);U16(16);Tag("data");U32(Bytes);
+  for(const float V:Stereo)U16(uint16(int16(FMath::RoundToInt32(FMath::Clamp(FMath::IsFinite(V)?V:0.f,-1.f,1.f)*32767.f))));
+  return FFileHelper::SaveArrayToFile(Wav,*Path);
+ }
+ // The night at 23:00 heard from one place, 12 s after 8 s to settle: the same seed and the same frames each time, so the same
+ // gusts, crickets and far-off calls; only the building the listener is in differs (the interior the live test measures there).
+ TArray<float> NightAt(const US47Audio& Live,double Interior,bool bOff)
+ {
+  IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.audio.IndoorQuiet"));
+  const int32 Was=V?V->GetInt():1;
+  if(V&&bOff)V->Set(0,ECVF_SetByCode);
+  FMath::RandInit(1420);FMath::SRandInit(1420);
+  S47SoundExport::FRun R(Live);US47Audio* Au=R.Audio();
+  TArray<float> Out;
+  if(!Au||!Au->Ctx.IsValid()){if(V)V->Set(Was,ECVF_SetByCode);return Out;}
+  Au->StartNight();Au->SetSpace(TEXT("yard"));
+  const FVector Ear(0,1.6,0);Au->Listener(Ear,FVector(0,0,-1),FVector(0,1,0));
+  Applied=-1;Apply(Au,bOff?0.:Interior,.03);
+  double Clock=23.*3600.;
+  for(double T=0;T<20.;T+=1./60){Au->NightLife(1.f/60,Ear,Clock);Clock+=1./60;R.Go(1./60);}
+  const int32 Skip=FMath::Min(R.Pcm.Num(),8*WavRate*2);
+  Out.Append(R.Pcm.GetData()+Skip,R.Pcm.Num()-Skip);
+  Out.SetNum(FMath::Min(Out.Num(),12*WavRate*2));
+  Applied=-1;
+  if(V)V->Set(Was,ECVF_SetByCode);
+  return Out;
+ }
+ void RenderWavs(US47Main* M)
+ {
+  FString Dir;
+  if(bWavsDone||!FParse::Value(FCommandLine::Get(),TEXT("S47IndoorQuietWavs="),Dir)||Dir.IsEmpty())return;
+  if(!M||!M->Audio||!M->Audio->bReady||!M->Audio->Ctx.IsValid()||M->Mode!=US47Main::EMode::Play)return;
+  bWavsDone=true;
+  Dir=FPaths::ConvertRelativePathToFull(Dir);IFileManager::Get().MakeDirectory(*Dir,true);
+  struct FCase{const TCHAR* File;const TCHAR* Say;double Interior;bool bOff;};
+  const FCase Cases[]={
+   {TEXT("a_caliche_street"),TEXT("Caliche, on the street before the substation: the night as it is outdoors (interior 0)"),0.,false},
+   {TEXT("b_sheriff_door_shut"),TEXT("the sheriff's office, door shut: nothing of the outdoor night (interior 1)"),1.,false},
+   {TEXT("c_sheriff_door_open_3m"),TEXT("the sheriff's office, door open, 3 m from it: a little of the night, low-passed (interior 1 - DoorLeak(3))"),1.-DoorLeak(3.),false},
+   {TEXT("d_gas_canopy"),TEXT("under the gas station's canopy: a roof, no walls, outdoors (interior 0)"),0.,false},
+   {TEXT("e_sheriff_old_behaviour"),TEXT("the sheriff's office with s47.audio.IndoorQuiet 0: the old behaviour, the full night indoors"),1.,true}};
+  TArray<float> All;FString Order=TEXT("INDOOR-QUIET-20261120: the same 12 s of the night at 23:00 (same seed, same frames), 48 kHz stereo, not normalised.\n");
+  Order+=TEXT("Rendered offline by the game's own code (FS47Ambience on a shadow of the live audio); only the building differs.\n\n");
+  int32 N=0;
+  for(const FCase& C:Cases)
+  {
+   const TArray<float> Pcm=NightAt(*M->Audio,C.Interior,C.bOff);
+   double Peak=0,Sum=0;for(const float V:Pcm){Peak=FMath::Max(Peak,double(FMath::Abs(V)));Sum+=double(V)*V;}
+   const double Rms=10.*FMath::LogX(10.,FMath::Max(Sum/FMath::Max(1,Pcm.Num()),1e-18));
+   const FString File=FString(C.File)+TEXT(".wav");
+   const bool bOk=WriteWav16(Dir/File,Pcm);
+   Order+=FString::Printf(TEXT("%d. %s (%s): %s; peak %.1f dBFS, rms %.1f dBFS\n"),++N,*File,bOk?TEXT("written"):TEXT("NOT WRITTEN"),C.Say,20.*FMath::LogX(10.,FMath::Max(Peak,1e-9)),Rms);
+   UE_LOG(LogS47IndoorAudio,Display,TEXT("S47 IndoorQuiet wav %s %s rms %.1f dBFS peak %.1f dBFS"),*File,bOk?TEXT("OK"):TEXT("FAIL"),Rms,20.*FMath::LogX(10.,FMath::Max(Peak,1e-9)));
+   All.Append(Pcm);All.AddZeroed(WavRate*2); // 1 s of silence after each
+  }
+  const bool bAll=WriteWav16(Dir/TEXT("ab_all_in_order.wav"),All);
+  Order+=TEXT("\nab_all_in_order.wav: 1 to 5 in that order, 1 s of silence after each.\n");
+  FFileHelper::SaveStringToFile(Order,*(Dir/TEXT("order.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+  UE_LOG(LogS47IndoorAudio,Display,TEXT("S47 IndoorQuiet wavs %s in %s"),bAll?TEXT("OK"):TEXT("FAIL"),*Dir);
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47IndoorQuietWavsQuit")))FPlatformMisc::RequestExitWithStatus(false,0);
  }
 }
 }

@@ -191,6 +191,8 @@ private:
 	double Indoor = 0;
 	bool bIndoorOn = true;
 	static double WinLevel();
+	double ShelterWant() const;
+	bool UnderRoof() const;
 	double WinK = -1;
 	bool bStilled = false;
 	struct FTimes { double Gust, Life, Poorwill, Coyote, Train, Truck, Birds, Mood, Bugs; } T;

@@ -823,7 +823,7 @@ void FS47Happenings::StepBig(double Dt)
   const double Late=ClimaxEnd+FMath::Clamp(Dist/340.,1.5,8.)-(BigVar==1?6.:0.);
   if(Crossed(Late)&&A)
   {
-   if(BigVar==2){FS47Sound G;G.Gain=.4f;G.Rate=.7f;A->Sfx(TEXT("gust"),G);}
+   if(BigVar==2){FS47Sound G;G.Gain=.4f;G.Rate=.7f;G.Dest=TEXT("outdoor");A->Sfx(TEXT("gust"),G);} // (INDOOR-QUIET-20261120)
    else
    {
     A->Boom(BigVar==1?.85f:.5f);
