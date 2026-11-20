@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 19. november og natt til 20. november (d139–d157): versjon 0.9.157 på `claude/freeform-20261112`
+## Installert 19. november og natt til 20. november (d139–d158): versjon 0.9.158 på `claude/freeform-20261112`
 
 Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om bildekaler, neon, FAB-asfalt, varmedis, skumring og de gamle fjellene. Alle bygg gikk gjennom flettegaten (**rask**: bygg og selvtest), ble pakket, røyktestet og installert.
 
@@ -31,6 +31,7 @@ Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om 
 | d155 | 0.9.155 | 20. nov 12:49 | rask | Array-arbeid: hver gren hører sin sektor (utbrudd, parabollys og peiling bare fra virkende sektorer, funnet navngir parabolen), feilene vises ved parabolen (drev summer/rister, død lampe, skjev 15–20°), reparasjon i steg 32–47 s, teatralsk sabotasje (gnister, blåhvitt glimt, røyk, spor som kan fotograferes for $14), array-PC med defektliste per nummer og alarm med rødt varsellys. Raskere måling og smalere peiling som før. `s47.array.*`, F10 «Array work». Selvtest 6 785 / 0 FAIL, array-prøven 82/82. Ikke spilt for hånd, Freeform-regresjonen ikke kjørt. |
 | d156 | 0.9.156 | 20. nov 13:52 | rask | FAB-pakken OvergrownFactoryENV (utenfor Git): dieselaggregat på SARO, kabeltromler ved S-01/02/04/05, tønner og palletralle i garasjen, trillebår, kasse og tønner på gården; mose av. `s47.fab.Factory 0` gir det gamle, F10 «FAB props». Bekreftet med bilde fra installert d156; ingen nye `SkipPackage`. Kollisjon ikke gått. |
 | d157 | 0.9.157 | 20. nov 14:53 | **full** | FAB runde 2: kabler langs bakken til koblingsboks på stolpe ved S-02/03/05, elskap i garasjen og ved aggregatet (det siste ikke sett på bilde), dekk, fat, oljesøl, papp og kjegle på bensinstasjonen og bak sheriff/radio, AC på takene. Gåprøve 25/25, full gate PASS. Bekreftet med bilde fra installert d157 (oljesøl og fat med). Ikke kjørt inn i med bil. |
+| d158 | 0.9.158 | 20. nov 21:29 | **full** | Utelyder inne: vind, dyr og vindkast er stille i alle bygg i Caliche, bensinstasjon, diner, Alderete, gårdsbygg og SARO, åpen dør slipper inn 3–12 % dempet, kalesjen regnes som ute, regn på taket høres inne (`s47.audio.IndoorQuiet`, prøve 50/50). Nødaggregat med hoste-start, svart røyk, blafrende lys og signallamper (`s47.gen.Show`). Lysfiguren i strålen mindre flat turkis. Array-reparasjon som minispill runde 1: sikring, relé, skjøt, motor og finjustering (`s47.array.MiniGames`). Full gate PASS, ny pakkekontroll 121/121. Pakking kjørt på nytt 21:13 etter at ukommiterte bildefiler stoppet første forsøk. |
 
 - **Prøvd:** selvtest og røyktest av pakken for hvert bygg; bilder før og etter fra spillet for hver runde (sendt Tom). Ingen normalreise på d139–d143; den kjøres på siste bygg natt til 20. november.
 - **Ikke sett av Tom i spillet** utover bildene.
