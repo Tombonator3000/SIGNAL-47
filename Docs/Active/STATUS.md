@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 19. november og natt til 20. november (d139–d153): versjon 0.9.153 på `claude/freeform-20261112`
+## Installert 19. november og natt til 20. november (d139–d154): versjon 0.9.154 på `claude/freeform-20261112`
 
 Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om bildekaler, neon, FAB-asfalt, varmedis, skumring og de gamle fjellene. Alle bygg gikk gjennom flettegaten (**rask**: bygg og selvtest), ble pakket, røyktestet og installert.
 
@@ -27,6 +27,7 @@ Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om 
 | d151 | 0.9.151 | 20. nov 03:18 | rask | Fem grener i ett bygg. **Foto:** ingen blikkstyring i fire fotoøyeblikk, figuren i lyskjeglen står 6,5 s, array-utbruddet sier ikke fasiten, tittel først på fremkalt bilde, ingen blitstips (`s47.photo.OwnFind`, `.QuietBurst`, `.LateTitle`, alle 1). **Alien-AI:** risikoprøver i selvtesten (28 kontroller); skjult spillerposisjon og feil lydvalg rettet. **Alderete V2:** lyst pusstak, dagslys som i det gamle huset, lysstripen i kjøkkenet tettet. **Rydding:** døde flagg og Story-rester ute, verktøy byttet til Freeform, ny ruteprøve for motellet (16/16). **Laben:** nattstemning bak `s47.eastwing.LabMood` (av). Bare `beam_figure` er sett i motoren av fotoendringene; alien-prøvene er logikkprøver. |
 | d152 | 0.9.152 | 20. nov 04:08 | **full** + normalreise | Gårdsjakten hører den lyden den faktisk hører best (fire nye kontroller). Et for mørkt bilde sier bare «Photograph taken.» ved lukkeren; «Nothing came out.» står først på det fremkalte bildet. Full gate: bygg, selvtest, mottaker, bevis og regresjon PASS. Normalreisen på det installerte bygget: PASS. |
 | d153 | 0.9.153 | 20. nov 06:08 | **full** + normalreise | **Rettelse:** `/Game/AldereteV2` kokes nå. I pakkene d149–d152 manglet møblene, vinduslysene og de rene materialene, så Alderete V2 sto umøblert med flate flater i det installerte spillet (prøvene og bildene var tatt fra arbeidskopien). Bekreftet med bilder fra det installerte d153: møbler, teksturer og pusstak er med. Full gate og normalreise PASS. |
+| d154 | 0.9.154 | 20. nov 09:39 | rask | East Wing-lyd (godkjent av Tom etter WAV): utelyd som følger dørene, romklang per rom, summing fra lysrør, kjøleskap, veggklokke, dørlyder, vinylskritt i laben. Ikke hørt i spill av agentene. |
 
 - **Prøvd:** selvtest og røyktest av pakken for hvert bygg; bilder før og etter fra spillet for hver runde (sendt Tom). Ingen normalreise på d139–d143; den kjøres på siste bygg natt til 20. november.
 - **Ikke sett av Tom i spillet** utover bildene.
