@@ -22,21 +22,29 @@ class US47Audio;
 // A canvas of CanvasW x CanvasH units; everything the hand can touch is a hot spot (a box on it with an id). The mouse presses a spot;
 // the keyboard walks the spots (left/right) and presses the chosen one (space, enter, E); R or the wheel turns the relay; in PEAK
 // left/right trims. Nothing here is saved: a job left half done starts again (the parts already fitted stay fitted, the world counts them).
+//
+// Round 2 (Tom, 20 Nov: match the GPT 1986 photo): s47.array.MiniLook 1 (default) draws the jobs on a photograph of the open cabinet,
+// with the hot spots where the parts are on it (PhotoView: the piece of the photo a job looks at, the canvas laid over it); 0 is the
+// drawn box of round 1. The rules are the same in both; only where the spots lie differs (FGame::bPhoto).
 namespace S47ArrayMini
 {
  SIGNAL47_API bool On(); // s47.array.MiniGames
+ SIGNAL47_API bool Photo(); // s47.array.MiniLook
  enum class EGame : uint8 { None, Fuse, Relay, Splice, Motor, Peak };
  SIGNAL47_API EGame GameFor(const FString& Item); // fuse, relay, splice_kit, drive_motor
  SIGNAL47_API const TCHAR* Title(EGame G);
  SIGNAL47_API const TCHAR* Keys(EGame G); // the one line of help under the box
  constexpr double CanvasW=900,CanvasH=480;
+ // the photo look: the meter's place on the canvas (its picture is drawn MeterH high from MeterX,MeterY)
+ constexpr double MeterX=98,MeterY=20,MeterH=440;
+ SIGNAL47_API FBox2D PhotoView(EGame G); // in the photo's pixels (1672 x 941), the canvas's shape
  constexpr double ArcLock=4.0,BindLock=2.0,ClunkLock=1.2,SpliceLock=3.0,PeakHold=2.0,PeakBand=.022,CrankRate=150,CrankTap=3,KeyWindow=10;
 
  enum class EKey : uint8 { Left, Right, Act, Turn };
  // What an action asks of the world. Sound: Name is one of Make's, at Gain and Rate. Tone: PEAK's tick, Rate the signal 0 to 1.
  // Fail: something went wrong (bLoud: an arc, heard across the field). Judder: the dish jerks the wrong way. Fit: a part went in.
  enum class EEvent : uint8 { Sound, Tone, Fit, Fail, Judder, Done };
- struct FEvent { EEvent Kind=EEvent::Sound; FString Name; float Gain=1.f,Rate=1.f; bool bLoud=false; };
+ struct FEvent { EEvent Kind=EEvent::Sound; FString Name; float Gain=1.f,Rate=1.f; bool bLoud=false; double Seconds=0; }; // Seconds: what a Fail costs
  struct FHot { FBox2D Box=FBox2D(ForceInit); int32 Id=0; bool bHold=false; };
  struct FSpark { FVector2D At=FVector2D::ZeroVector,Vel=FVector2D::ZeroVector; double Life=0; };
 
@@ -52,7 +60,7 @@ namespace S47ArrayMini
  public:
   // Units: the parts this job fits (FUSE: the blown fuses, RELAY: the burnt relays; SPLICE and MOTOR one; PEAK none). bPart false: the
   // job takes no part (a cut feed twisted back). bLoose: RELAY's burnt relay already hangs unclipped (pulled by a hand).
-  void Begin(EGame InGame,int32 InUnits,uint32 InSeed,bool bPart=true,bool bLoose=false);
+  void Begin(EGame InGame,int32 InUnits,uint32 InSeed,bool bPart=true,bool bLoose=false,bool bInPhoto=false);
   // The world's side of a part going in: true when one was in the pouch and is now spent. Unset: always true.
   TFunction<bool()> TakePart;
 
@@ -68,8 +76,9 @@ namespace S47ArrayMini
   // ---- state, read by the drawing and the tests ----
   EGame Game=EGame::None;
   int32 Units=0,Fitted=0,Fails=0,Sel=0,Held=-1,Hover=-1;
-  bool bDone=false,bNeedsPart=true,bNoPart=false;
+  bool bDone=false,bNeedsPart=true,bNoPart=false,bPhoto=false;
   double Age=0,Lock=0,Flash=0,Shake=0,DoneFor=0,Judder=0;
+  FVector2D FailAt=FVector2D::ZeroVector; // where the last arc jumped (canvas)
   FString Line;       // what the hand just learned, or what to do
   int32 Tone=0;       // Line's tone: 0 plain, 1 good, -1 bad
   TArray<FEvent> Events;
@@ -84,7 +93,7 @@ namespace S47ArrayMini
   uint8 Known[6]={0,0,0,0,0,0}; // what the tester has said of each: 0 not touched, 1 good, 2 dead (a chalk mark under it)
   // RELAY
   bool bBreaker=true,bHand=false;int32 HandRot=0;
-  uint8 Sock[3]={0,0,0};       // 0 burnt and clipped, 1 unclipped, 2 empty socket, 3 new and seated
+  uint8 Sock[3]={0,0,0};       // 0 burnt and clipped, 1 unclipped, 2 empty socket, 3 new, seated and pulled in (counted), 4 new and seated, the breaker still off (not counted yet)
   uint8 SockKey[3]={0,0,0};    // where each socket's key is: quarter turns
   // SPLICE
   uint8 WireL[4]={0,0,0,0},WireR[4]={0,0,0,0}; // colour ids (ColourOf)
@@ -102,6 +111,7 @@ namespace S47ArrayMini
   int32 Nudge=0;               // -1, 0, 1 while a key is held
   double Signal() const;       // 0 to 1 at the trim
   bool InBand() const;
+  FVector2D TrackPoint(double T) const; // the canvas point of the trim at T (0 to 1)
   static FLinearColor ColourOf(int32 Wire,bool& bStripe);
   static bool CrossOk(const int32* Order,int32 Count); // MOTOR: the order so far is a cross order
  private:

@@ -18,12 +18,17 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Containers/Ticker.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Widgets/SOverlay.h"
+#include "Textures/SlateShaderResource.h"
 
 namespace S47ArrayMiniWorldLocal
 {
  using S47ArrayMini::FGame;
  using S47ArrayMini::EGame;
  constexpr float ArmScale=1.25f; // the panels' own scale (S47Kit's PX)
+#include "S47ArrayMiniAtlas.inl"
 
  // What the box is drawn with: canvas units in, the widget's own units out; every piece on its own layer, in the order drawn.
  struct FArmPaint
@@ -71,6 +76,56 @@ namespace S47ArrayMiniWorldLocal
    const double Co=FMath::Cos(A),Si=FMath::Sin(A);TArray<FVector2D> Pts;
    for(const FVector2D& Q:{FVector2D(-Hw,-Hh),FVector2D(Hw,-Hh),FVector2D(Hw,Hh),FVector2D(-Hw,Hh)})Pts.Add(FVector2D(X+Q.X*Co-Q.Y*Si,Y+Q.X*Si+Q.Y*Co));
    Poly(Pts,C);
+  }
+  void Path(const TArray<FVector2D>& Pts,const FLinearColor& C,double Th,const FVector2D& By=FVector2D::ZeroVector)
+  {
+   TArray<FVector2f> Q;Q.Reserve(Pts.Num());for(const FVector2D& Pt:Pts)Q.Add(P(Pt.X+By.X,Pt.Y+By.Y));
+   FSlateDrawElement::MakeLines(Out,++L,G.ToPaintGeometry(),MoveTemp(Q),ESlateDrawEffect::None,C,true,float(Th)*S);
+  }
+  // a piece of a texture: its middle and half sizes on the canvas, turned by Turn (radians, clockwise) about Pivot; Uv in 0 to 1
+  void Quad(const FSlateResourceHandle& H,const FBox2f& Uv,const FVector2D& Mid,const FVector2D& Half,const FLinearColor& Tint=FLinearColor::White,double Turn=0,const FVector2D* Pivot=nullptr)
+  {
+   if(!H.IsValid())return;
+   const FSlateRenderTransform& T=G.GetAccumulatedRenderTransform();const FColor Col=Tint.ToFColor(true);
+   const FSlateShaderResourceProxy* Pr=H.GetResourceProxy();const FVector2f U0=Pr?FVector2f(Pr->StartUV):FVector2f::ZeroVector,Us=Pr?FVector2f(Pr->SizeUV):FVector2f(1.f,1.f);
+   const FVector2D Pv=Pivot?*Pivot:Mid;const double Co=FMath::Cos(Turn),Si=FMath::Sin(Turn);
+   const FVector2D Cn[4]={FVector2D(-1,-1),FVector2D(1,-1),FVector2D(1,1),FVector2D(-1,1)};
+   const FVector2f Uvs[4]={FVector2f(Uv.Min.X,Uv.Min.Y),FVector2f(Uv.Max.X,Uv.Min.Y),FVector2f(Uv.Max.X,Uv.Max.Y),FVector2f(Uv.Min.X,Uv.Max.Y)};
+   TArray<FSlateVertex> Verts;TArray<SlateIndex> Idx={0,1,2,0,2,3};
+   for(int32 I=0;I<4;++I){const FVector2D Q=Mid+Cn[I]*Half-Pv;const FVector2D R=Pv+FVector2D(Q.X*Co-Q.Y*Si,Q.X*Si+Q.Y*Co);Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(T,P(R.X,R.Y),U0+Uvs[I]*Us,Col));}
+   FSlateDrawElement::MakeCustomVerts(Out,++L,H,Verts,Idx,nullptr,0,0);
+  }
+  // the flashlight: dark over the canvas but for a pool of light round At (one mesh, the dark in its corners)
+  void Vignette(const FVector2D& At,double R0,double R1,float Deep)
+  {
+   if(!FSlateApplication::IsInitialized())return;
+   const FSlateRenderTransform& T=G.GetAccumulatedRenderTransform();constexpr int32 Nx=24,Ny=14;
+   TArray<FSlateVertex> Verts;TArray<SlateIndex> Idx;Verts.Reserve((Nx+1)*(Ny+1));
+   for(int32 Y=0;Y<=Ny;++Y)for(int32 X=0;X<=Nx;++X)
+   {
+    const FVector2D Q(S47ArrayMini::CanvasW*X/Nx,S47ArrayMini::CanvasH*Y/Ny);const double U=FMath::Clamp((FVector2D::Distance(Q,At)-R0)/(R1-R0),0.,1.);
+    Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(T,P(Q.X,Q.Y),FVector2f::ZeroVector,FLinearColor(0,0,0,float(U*U*(3-2*U))*Deep).ToFColor(true)));
+   }
+   for(int32 Y=0;Y<Ny;++Y)for(int32 X=0;X<Nx;++X){const int32 A=Y*(Nx+1)+X,B=A+1,C2=A+Nx+1,D2=C2+1;for(const int32 V:{A,B,D2,A,D2,C2})Idx.Add(SlateIndex(V));}
+   const FSlateResourceHandle Handle=FSlateApplication::Get().GetRenderer()->GetResourceHandle(*FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")));
+   FSlateDrawElement::MakeCustomVerts(Out,++L,Handle,Verts,Idx,nullptr,0,0);
+  }
+  // the corners of a box (where the hand is, on the photograph)
+  void Brackets(const FBox2D& B,const FLinearColor& C,double Th=2.5,double Len=13)
+  {
+   const double X0=B.Min.X,Y0=B.Min.Y,X1=B.Max.X,Y1=B.Max.Y;
+   Path({FVector2D(X0,Y0+Len),FVector2D(X0,Y0),FVector2D(X0+Len,Y0)},C,Th);Path({FVector2D(X1-Len,Y0),FVector2D(X1,Y0),FVector2D(X1,Y0+Len)},C,Th);
+   Path({FVector2D(X1,Y1-Len),FVector2D(X1,Y1),FVector2D(X1-Len,Y1)},C,Th);Path({FVector2D(X0+Len,Y1),FVector2D(X0,Y1),FVector2D(X0,Y1-Len)},C,Th);
+  }
+  // an embossed label tape stuck there: centred on X, its top at Y
+  void Dymo(const FString& Str,double X,double Y,double Px=13,const FLinearColor& Tape=FLinearColor(.012f,.012f,.014f,.96f),const FLinearColor& Ink=FLinearColor(.84f,.83f,.76f))
+  {
+   const FSlateFontInfo Font=S47Style::Mono(float(Px)*S);FVector2D M(Px*Str.Len()*.6*S,Px*1.3*S);
+   if(FSlateApplication::IsInitialized())M=FVector2D(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Str,Font));
+   const double W=M.X/S,H=M.Y/S;
+   Rect(X-W*.5-5,Y+2,X+W*.5+9,Y+H+7,FLinearColor(0,0,0,.4f));Rect(X-W*.5-7,Y,X+W*.5+7,Y+H+5,Tape);
+   Line(X-W*.5-7,Y+1,X+W*.5+7,Y+1,FLinearColor(1,1,1,.14f),1);
+   Text(Str,X,Y+2.5,Px,Ink,1);
   }
   // text with its top left at X,Y; Align 0 left, 1 centred on X, 2 right at X. Px in canvas units (the player's text size and floor apply).
   void Text(const FString& Str,double X,double Y,double Px,const FLinearColor& C,int32 Align=0)
@@ -277,6 +332,265 @@ namespace S47ArrayMiniWorldLocal
   D.Rect(Kx-15,352,Kx+15,408,Gm.Held==S47ArrayMini::PeakTrack?ArmAmber:FLinearColor(.4f,.4f,.38f));for(int32 I=-2;I<=2;++I)D.Line(Kx+I*5,356,Kx+I*5,404,FLinearColor(.08f,.08f,.08f),2);
   D.Text(FString::Printf(TEXT("AZIMUTH TRIM  %+.2f"),(Gm.Trim-.5)*4.),450,Tr.Max.Y+10,18,FLinearColor(.75f,.72f,.6f),1);
  }
+
+ // ---- round 2: the same jobs on a photograph of the open cabinet (s47.array.MiniLook 1) ----
+ // What the photo look is drawn from: the widget holds the textures and moves the light, the breaker's handle and the relay in the hand.
+ struct FArmLook
+ {
+  FSlateResourceHandle Box,Parts,Meter,Roll;
+  FVector2D Light=FVector2D(450,240);double Knob=0,Hand=0,Time=0;
+ };
+ const FLinearColor ArmChalk(.80f,.80f,.74f,.85f),ArmChalkGreen(.45f,.95f,.5f,.9f),ArmChalkRed(1.f,.42f,.32f,.9f);
+ // The photograph's pixels on to the canvas, through the job's view of it.
+ struct FArmPhoto
+ {
+  FArmPaint& D;const FArmLook& Lk;FBox2D V;double K;
+  FVector2D C(double X,double Y) const{return FVector2D((X-V.Min.X)*K,(Y-V.Min.Y)*K);}
+  FVector2D C(const FVector2D& Q) const{return C(Q.X,Q.Y);}
+  static FBox2f Uv(const FArmPart& A){return FBox2f(FVector2f(float(A.X/ArmAtlasW),float(A.Y/ArmAtlasH)),FVector2f(float((A.X+A.W)/ArmAtlasW),float((A.Y+A.H)/ArmAtlasH)));}
+  // a part with its middle at a point of the photo, at the photo's own size times Scale, turned about Pivot (the photo's pixels)
+  void Part(const FArmPart& A,const FVector2D& Mid,double Scale=1,double Turn=0,const FLinearColor& Tint=FLinearColor::White,const FVector2D* Pivot=nullptr) const
+  {
+   const FVector2D M=C(Mid),Pv=Pivot?C(*Pivot):M;
+   D.Quad(Lk.Parts,Uv(A),M,FVector2D(A.W,A.H)*.5*K*Scale,Tint,Turn,&Pv);
+  }
+  void Placed(const FArmPart& A,const FLinearColor& Tint=FLinearColor::White) const{Part(A,FVector2D(A.Px+A.W*.5,A.Py+A.H*.5),1,0,Tint);}
+  // a part by canvas units (the tool roll, the meter's knob)
+  void OnCanvas(const FArmPart& A,const FVector2D& Mid,const FVector2D& Half,double Turn=0,const FLinearColor& Tint=FLinearColor::White) const{D.Quad(Lk.Parts,Uv(A),Mid,Half,Tint,Turn);}
+  void Glow(const FVector2D& CanvasAt,double Half,const FLinearColor& Tint) const{OnCanvas(ArmPart_glow,CanvasAt,FVector2D(Half,Half),0,Tint);}
+  TArray<FVector2D> Pts(const TArray<FVector2D>& Px) const{TArray<FVector2D> Q;for(const FVector2D& P:Px)Q.Add(C(P));return Q;}
+  static TArray<FVector2D> Bez(const FVector2D& A,const FVector2D& B,const FVector2D& C2,const FVector2D& E,int32 N=14)
+  {
+   TArray<FVector2D> Q;for(int32 I=0;I<=N;++I){const double T=double(I)/N,U=1-T;Q.Add(A*(U*U*U)+B*(3*U*U*T)+C2*(3*U*T*T)+E*(T*T*T));}return Q;
+  }
+  static FLinearColor Worn(int32 Wire,bool& bStripe){const FLinearColor B=FGame::ColourOf(Wire,bStripe);return FLinearColor(B.R*.70f+.035f,B.G*.70f+.03f,B.B*.66f+.02f);}
+  // an insulated wire along a path (the photo's pixels), Th thick: its shadow on the wall, its dark edge, its colour, the lamp's line along it, the stripe
+  void Wire(const TArray<FVector2D>& Px,int32 Colour,double Th=17) const
+  {
+   bool bStripe=false;const FLinearColor Col=Worn(Colour,bStripe);const TArray<FVector2D> Q=Pts(Px);const double T=Th*K;
+   D.Path(Q,FLinearColor(0,0,0,.38f),T+1,FVector2D(T*.28,T*.36));
+   D.Path(Q,FLinearColor(Col.R*.3f,Col.G*.3f,Col.B*.3f),T+2.2);D.Path(Q,Col,T-.6);
+   D.Path(Q,FLinearColor(1.f,.92f,.75f,.22f),T*.2,FVector2D(-T*.2,-T*.16));
+   if(bStripe)
+   {
+    double Run=0;
+    for(int32 I=0;I+1<Q.Num();++I){const double Len=FVector2D::Distance(Q[I],Q[I+1]);if(FMath::Fmod(Run,T*2.1)<T*1.1)D.Line(Q[I].X,Q[I].Y,Q[I+1].X,Q[I+1].Y,FLinearColor(.8f,.78f,.68f),T*.36);Run+=Len;}
+   }
+  }
+  void Copper(const FVector2D& A,const FVector2D& B,double Th=9) const
+  {
+   const FVector2D P0=C(A),P1=C(B);D.Line(P0.X,P0.Y,P1.X,P1.Y,FLinearColor(.2f,.09f,.03f),Th*K+1.5);D.Line(P0.X,P0.Y,P1.X,P1.Y,ArmCopper,Th*K-.5);
+   D.Line(P0.X-Th*K*.2,P0.Y,P1.X-Th*K*.2,P1.Y,FLinearColor(1.f,.8f,.55f,.5f),Th*K*.22);
+  }
+  void Chalk(const TArray<FVector2D>& Px,const FLinearColor& Col=ArmChalk,double Th=2.6) const{const TArray<FVector2D> Q=Pts(Px);D.Path(Q,FLinearColor(Col.R,Col.G,Col.B,Col.A*.35f),Th*1.9);D.Path(Q,Col,Th);}
+ };
+
+ void ArmPhotoFuse(FArmPhoto& Ph,const FGame& Gm)
+ {
+  FArmPaint& D=Ph.D;
+  for(int32 I=0;I<6;++I)
+  {
+   const double Cx=ArmFuseX[I];const uint8 St=Gm.Fuse[I];
+   if(St==2||St==3)Ph.Part(ArmPart_fuse_empty,FVector2D(Cx,260));
+   if(St==3)Ph.Part(ArmPart_fuse_new,FVector2D(Cx,259));
+   // a blown one: its glass blackened inside (faint until the tester has said so: look closely)
+   if(St==1)Ph.Part(ArmPart_soot,FVector2D(Cx,260),.56,0,FLinearColor(1,1,1,Gm.Known[I]==2?.96f:.2f));
+   // what the tester said of it, chalked on the steel above its holder
+   if(Gm.Known[I]==1&&St!=3)Ph.Chalk({FVector2D(Cx-11,119),FVector2D(Cx-3,128),FVector2D(Cx+13,108)},ArmChalkGreen);
+   else if(Gm.Known[I]==2){Ph.Chalk({FVector2D(Cx-10,108),FVector2D(Cx+10,128)},ArmChalkRed);Ph.Chalk({FVector2D(Cx+10,108),FVector2D(Cx-10,128)},ArmChalkRed);}
+  }
+  // the tool roll across the bottom, as much of it as the picture holds
+  constexpr double Rx=190,Ry=262,Rw=520;const double Rh=Rw*ArmRollH/ArmRollW,Rk=Rw/1672.,Cut=FMath::Min(1.,(S47ArrayMini::CanvasH-Ry)/Rh);
+  const auto Rc=[&](double X,double Y){return FVector2D(Rx+X*Rk,Ry+Y*Rk);}; // a point of the roll's own picture (1672 wide)
+  D.Rect(Rx-4,Ry-3,Rx+Rw+8,S47ArrayMini::CanvasH,FLinearColor(0,0,0,.5f));
+  D.Quad(Ph.Lk.Roll,FBox2f(FVector2f(0,0),FVector2f(1.f,float(Cut))),FVector2D(Rx+Rw*.5,Ry+Rh*Cut*.5),FVector2D(Rw*.5,Rh*Cut*.5));
+  static const TCHAR* const Names[3]={TEXT("TESTER"),TEXT("HAND: PULL"),TEXT("NEW FUSE")};
+  for(int32 T=0;T<3;++T)
+  {
+   const FBox2D B=Gm.BoxOf(S47ArrayMini::FuseTester+T);const bool bMine=Gm.Tool==(T==0?1:T==1?0:2);
+   if(bMine)D.Brackets(B,ArmAmber,3,16);
+   D.Dymo(Names[T],B.GetCenter().X,T==1?Ry+5:Ry+30,12,bMine?FLinearColor(.5f,.05f,.03f,.97f):FLinearColor(.012f,.012f,.014f,.96f),bMine?FLinearColor(1.f,.95f,.85f):FLinearColor(.7f,.69f,.63f));
+  }
+  // the tester's leads to the fuse it touches, and its lamp
+  const FVector2D Lamp=Rc(245,325);
+  if(Gm.Lamp>0&&Gm.LampAt>=0)
+  {
+   const double Fx=ArmFuseX[Gm.LampAt];const FVector2D Top=Ph.C(Fx+6,196),Bot=Ph.C(Fx+6,322),A=Rc(215,235),B=Rc(288,235);
+   const TArray<FVector2D> Red=FArmPhoto::Bez(A,A+FVector2D(-30,-60),Top+FVector2D(30,60),Top),Black=FArmPhoto::Bez(B,B+FVector2D(20,-30),Bot+FVector2D(40,40),Bot);
+   D.Path(Red,FLinearColor(0,0,0,.4f),4.5,FVector2D(2,3));D.Path(Red,FLinearColor(.45f,.04f,.03f),3.2);
+   D.Path(Black,FLinearColor(0,0,0,.4f),4.5,FVector2D(2,3));D.Path(Black,FLinearColor(.015f,.015f,.015f),3.2);
+   D.Disc(Top.X,Top.Y,2.6,FLinearColor(.7f,.7f,.66f),8);D.Disc(Bot.X,Bot.Y,2.6,FLinearColor(.7f,.7f,.66f),8);
+   if(Gm.bLampLit){const float F=float(FMath::Clamp(Gm.Lamp/.4,0.,1.));Ph.Glow(Lamp,46,FLinearColor(1.f,.62f,.14f,.75f*F));Ph.Glow(Lamp,17,FLinearColor(1.f,.9f,.6f,F));}
+  }
+ }
+ void ArmPhotoRelay(FArmPhoto& Ph,const FGame& Gm)
+ {
+  FArmPaint& D=Ph.D;
+  static const FArmPart* const Gone[2]={&ArmPart_relay_gone0,&ArmPart_relay_gone1};
+  for(int32 I=0;I<FMath::Min(Gm.Units,2);++I)
+  {
+   const double Cx=ArmRelayX[I];const uint8 St=Gm.Sock[I];
+   if(St<=1){Ph.Part(ArmPart_soot,FVector2D(Cx,208),1.08,0,FLinearColor(1,1,1,.95f));Ph.Part(ArmPart_soot,FVector2D(Cx+4,190),.8,UE_DOUBLE_PI,FLinearColor(1.f,.75f,.5f,.7f));} // burnt: its glass smoked brown-black
+   else
+   {
+    Ph.Placed(*Gone[I]);
+    if(St==2)Ph.Part(ArmPart_socket,FVector2D(Cx,292),.86,Gm.SockKey[I]*UE_DOUBLE_PI*.5); // the empty socket, looked down into: its keyway and the paint dab at it
+    else Ph.Part(ArmPart_relay,FVector2D(Cx+1,110+120));
+   }
+   // the retaining clip: a spring wire over the glass, or sprung off and hanging
+   const bool bShut=St==0||St>=3;
+   const TArray<FVector2D> Bail=bShut?TArray<FVector2D>{FVector2D(Cx-63,300),FVector2D(Cx-61,160),FVector2D(Cx-44,122),FVector2D(Cx,110),FVector2D(Cx+44,122),FVector2D(Cx+61,160),FVector2D(Cx+63,300)}
+    :TArray<FVector2D>{FVector2D(Cx-63,300),FVector2D(Cx-52,362),FVector2D(Cx-24,388),FVector2D(Cx+24,388),FVector2D(Cx+52,362),FVector2D(Cx+63,300)};
+   const TArray<FVector2D> Q=Ph.Pts(Bail);
+   D.Path(Q,FLinearColor(0,0,0,.4f),2.6,FVector2D(1.5,2.5));D.Path(Q,FLinearColor(.34f,.33f,.3f),2.4);D.Path(Q,FLinearColor(.95f,.9f,.75f,.5f),.9,FVector2D(-.6,-.6));
+  }
+  // live: the pilot lamp under the breaker
+  const FVector2D Pilot=Ph.C(1250,411);
+  if(Gm.bBreaker){const float F=.8f+.2f*float(FMath::Sin(Ph.Lk.Time*9.));Ph.Glow(Pilot,26,FLinearColor(1.f,.12f,.05f,.7f*F));Ph.Glow(Pilot,9,FLinearColor(1.f,.6f,.45f,1.f));}
+  D.Dymo(Gm.bBreaker?TEXT("LIVE"):TEXT("ISOLATED"),Ph.C(1283,0).X,Ph.C(0,104).Y,12,Gm.bBreaker?FLinearColor(.5f,.05f,.03f,.97f):FLinearColor(.02f,.16f,.05f,.97f),FLinearColor(1.f,.96f,.88f));
+  // the new relays on their piece of canvas; the one in the hand seen from its pins, turned
+  const FBox2D Tr=Gm.BoxOf(S47ArrayMini::RelayTray);
+  D.Rect(Tr.Min.X+4,Tr.Min.Y+5,Tr.Max.X+5,Tr.Max.Y+6,FLinearColor(0,0,0,.5f));
+  Ph.OnCanvas(ArmPart_tray,Tr.GetCenter(),Tr.GetSize()*.5);
+  if(Gm.bHand)
+  {
+   const FVector2D At(Tr.Max.X+62,Tr.GetCenter().Y-6);
+   Ph.Glow(At+FVector2D(4,6),74,FLinearColor(0,0,0,.75f));
+   Ph.OnCanvas(ArmPart_base,At,FVector2D(52,52),Ph.Lk.Hand);
+   D.Brackets(FBox2D(At-FVector2D(58,58),At+FVector2D(58,58)),ArmAmber,2.5,14);
+   D.Dymo(TEXT("IN YOUR HAND: TURN IT"),At.X,At.Y+64,11,FLinearColor(.5f,.05f,.03f,.97f),FLinearColor(1.f,.95f,.85f));
+  }
+  D.Dymo(TEXT("NEW RELAYS"),Tr.GetCenter().X,Tr.Min.Y-20,11);
+ }
+ void ArmPhotoSplice(FArmPhoto& Ph,const FGame& Gm)
+ {
+  FArmPaint& D=Ph.D;
+  constexpr double LowerX[4]={742,812,884,954},UpperX[4]={773,854,931,1013},JointY=656,StripY=606;
+  Ph.Placed(ArmPart_splice);
+  const auto Root=[](int32 I){return FVector2D(848+(I-1.5)*13,746);};
+  int32 Joined[4]={-1,-1,-1,-1};for(int32 I=0;I<4;++I)if(Gm.Join[I]>=0)Joined[Gm.Join[I]]=I;
+  // the tails under the terminal strip
+  for(int32 J=0;J<4;++J)
+  {
+   const double X=UpperX[J];
+   if(Joined[J]<0){Ph.Wire({FVector2D(X,StripY),FVector2D(X,629)},Gm.WireR[J]);Ph.Copper(FVector2D(X,629),FVector2D(X,643));}
+   else Ph.Wire({FVector2D(X,StripY),FVector2D(X,JointY-8)},Gm.WireR[J]);
+  }
+  // the feed's ends up out of the gland: loose, in the hand, or bent over to the tail they are twisted to
+  for(int32 I=0;I<4;++I)
+  {
+   const FVector2D R=Root(I);
+   if(Gm.Join[I]<0)
+   {
+    const FVector2D T(LowerX[I],Gm.PickL==I?676:690);
+    Ph.Wire(FArmPhoto::Bez(R,R+FVector2D(0,-26),T+FVector2D(0,34),T+FVector2D(0,10)),Gm.WireL[I]);Ph.Copper(T+FVector2D(0,10),T+FVector2D(0,-3));
+    if(Gm.PickL==I)D.Brackets(Gm.BoxOf(I),ArmAmber,3,14);
+    continue;
+   }
+   const FVector2D Jc(UpperX[Gm.Join[I]],JointY);
+   Ph.Wire(FArmPhoto::Bez(R,R+FVector2D(0,-34),Jc+FVector2D(0,52),Jc+FVector2D(0,8)),Gm.WireL[I]);
+   if(Gm.Crimp[I])
+   {
+    // the crimped sleeve
+    const FVector2D A=Ph.C(Jc+FVector2D(0,-12)),B=Ph.C(Jc+FVector2D(0,12));const double W=15*Ph.K;
+    D.Line(A.X+1.5,A.Y+2,B.X+1.5,B.Y+2,FLinearColor(0,0,0,.45f),W+2);D.Line(A.X,A.Y,B.X,B.Y,FLinearColor(.2f,.2f,.19f),W+1.5);D.Line(A.X,A.Y,B.X,B.Y,FLinearColor(.46f,.45f,.41f),W-.5);
+    D.Line(A.X-W*.22,A.Y,B.X-W*.22,B.Y,FLinearColor(1.f,.95f,.8f,.4f),W*.16);
+    for(const double F:{.3,.7}){const double Y=FMath::Lerp(A.Y,B.Y,F);D.Line(A.X-W*.5,Y,A.X+W*.5,Y,FLinearColor(.08f,.08f,.08f),1.6);}
+   }
+   else
+   {
+    Ph.Copper(Jc+FVector2D(-2,-9),Jc+FVector2D(2,9),12);
+    for(int32 Tw=0;Tw<3;++Tw){const FVector2D A=Ph.C(Jc+FVector2D(-6,-7+Tw*6)),B=Ph.C(Jc+FVector2D(6,-3+Tw*6));D.Line(A.X,A.Y,B.X,B.Y,FLinearColor(.28f,.12f,.04f),1.4);}
+   }
+  }
+  const bool bPower=Gm.bDone||Gm.Flash>0||Gm.Judder>0;
+  D.Dymo(bPower?TEXT("POWER ON"):TEXT("POWER: TURN TO TEST"),Ph.C(1283,0).X,Ph.C(0,112).Y,11,bPower?FLinearColor(.5f,.05f,.03f,.97f):FLinearColor(.012f,.012f,.014f,.96f));
+  if(bPower){const FVector2D Pilot=Ph.C(1250,411);Ph.Glow(Pilot,20,FLinearColor(1.f,.12f,.05f,.7f));Ph.Glow(Pilot,7,FLinearColor(1.f,.6f,.45f,1.f));}
+  D.Dymo(TEXT("TO THE DRIVES"),Ph.C(1120,0).X,Ph.C(0,640).Y,10);D.Dymo(TEXT("FEED IN"),Ph.C(700,0).X,Ph.C(0,760).Y,10);
+ }
+ void ArmPhotoMotor(FArmPhoto& Ph,const FGame& Gm)
+ {
+  FArmPaint& D=Ph.D;
+  static const FVector2D Bolts[4]={FVector2D(362,592),FVector2D(522,580),FVector2D(524,734),FVector2D(364,728)};
+  const FVector2D Mid(438,673);const double Tilt=Gm.Bind>0?FMath::Sin(Gm.Age*30.)*Gm.Bind:0;
+  if(Gm.Phase==2)
+  {
+   // the old motor is out: the bare shaft in the dark, its key turned by the crank, and the slot the new motor's coupling has (chalked, straight up)
+   Ph.Placed(ArmPart_motor_gone);
+   const bool bAt=FMath::Min(Gm.Shaft,360.-Gm.Shaft)<=S47ArrayMini::KeyWindow;const FLinearColor Mark=bAt?ArmChalkGreen:ArmChalk;
+   Ph.Part(ArmPart_shaft,Mid,1.15,FMath::DegreesToRadians(Gm.Shaft));
+   Ph.Chalk({FVector2D(Mid.X-13,Mid.Y-98),FVector2D(Mid.X-13,Mid.Y-72)},Mark,3);Ph.Chalk({FVector2D(Mid.X+13,Mid.Y-98),FVector2D(Mid.X+13,Mid.Y-72)},Mark,3);
+   const FVector2D Lb=Ph.C(Mid.X,Mid.Y-140);D.Text(TEXT("SLOT"),Lb.X,Lb.Y,13,Mark,1);
+   if(bAt)Ph.Glow(Ph.C(Mid.X,Mid.Y-60),30,FLinearColor(.4f,1.f,.5f,.35f));
+  }
+  else if(Gm.Phase==3)Ph.Placed(ArmPart_motor_new);
+  else if(Tilt!=0)Ph.Part(ArmPart_motor_old,FVector2D(ArmPart_motor_old.Px+ArmPart_motor_old.W*.5,ArmPart_motor_old.Py+ArmPart_motor_old.H*.5),1.01,Tilt*.045);
+  for(int32 I=0;I<4;++I)
+  {
+   const bool bIn=Gm.Phase==0?!Gm.Bolt[I]:Gm.Phase==3?Gm.Bolt[I]:false;const FVector2D At=Bolts[I]+FVector2D(bIn?Tilt*3:0,0);
+   Ph.Part(bIn?ArmPart_bolt:ArmPart_bolt_hole,At,1.05);
+   // the mechanic's chalk: a ring round each of the four, and the order they were done in
+   const FVector2D Cc=Ph.C(Bolts[I]);D.Ring(Cc.X,Cc.Y,25*Ph.K,FLinearColor(ArmChalk.R,ArmChalk.G,ArmChalk.B,.5f),1.8);
+   const int32 Nth=Gm.Bolt[I]?[&Gm,I]{for(int32 N=0;N<Gm.BoltCount;++N)if(Gm.BoltOrder[N]==I)return N+1;return 0;}():0;
+   if(Nth>0)D.Text(FString::FromInt(Nth),Cc.X+(I==0||I==3?-34:22)*Ph.K*1.4,Cc.Y-30*Ph.K,15,ArmChalk);
+  }
+  // the hand crank on the motor's tail shaft
+  const FVector2D Hub(286,738);const bool bLive=Gm.Phase==2;const bool bHeld=Gm.Held==S47ArrayMini::MotorCrank;
+  const FVector2D CrankMid=Hub+FVector2D(40,0);
+  Ph.Part(ArmPart_crank,CrankMid+FVector2D(3,4),1,FMath::DegreesToRadians(Gm.Shaft*3.),FLinearColor(0,0,0,.45f),&Hub);
+  Ph.Part(ArmPart_crank,CrankMid,1,FMath::DegreesToRadians(Gm.Shaft*3.),bHeld?FLinearColor(1.f,.86f,.62f):bLive?FLinearColor::White:FLinearColor(.55f,.55f,.55f),&Hub);
+  D.Dymo(bLive?TEXT("HAND CRANK: HOLD"):TEXT("HAND CRANK"),Ph.C(Hub).X,Ph.C(0,812).Y,10,bLive?FLinearColor(.5f,.05f,.03f,.97f):FLinearColor(.012f,.012f,.014f,.96f));
+  static const TCHAR* const Phases[4]={TEXT("1 BOLTS OUT, CROSSWISE"),TEXT("2 OLD MOTOR OUT"),TEXT("3 KEY TO SLOT, MOTOR ON"),TEXT("4 BOLTS IN, CROSSWISE")};
+  for(int32 I=0;I<4;++I)D.Dymo(Phases[I],Ph.C(775,0).X,Ph.C(0,640+I*40).Y,10,I==Gm.Phase?FLinearColor(.5f,.05f,.03f,.97f):I<Gm.Phase?FLinearColor(.02f,.16f,.05f,.97f):FLinearColor(.012f,.012f,.014f,.96f),I==Gm.Phase?FLinearColor(1.f,.96f,.88f):FLinearColor(.66f,.65f,.6f));
+ }
+ void ArmPhotoPeak(FArmPhoto& Ph,const FGame& Gm)
+ {
+  using namespace S47ArrayMini;
+  FArmPaint& D=Ph.D;
+  D.Rect(0,0,CanvasW,CanvasH,FLinearColor(0,0,0,.66f)); // the box behind, out of the light: the meter is in the hand
+  const double Sc=MeterH/ArmMeterH,W=ArmMeterW*Sc;
+  Ph.Glow(FVector2D(MeterX+W*.5+8,MeterY+MeterH*.5+14),W*.62,FLinearColor(0,0,0,.8f));
+  D.Quad(Ph.Lk.Meter,FBox2f(FVector2f(0,0),FVector2f(1,1)),FVector2D(MeterX+W*.5,MeterY+MeterH*.5),FVector2D(W*.5,MeterH*.5));
+  const FVector2D Pv(MeterX+ArmPivotX*Sc,MeterY+ArmPivotY*Sc);
+  const double Sg=FMath::Clamp(Gm.Signal()+(Gm.bDone?0.:Gm.Wobble),0.,1.02),A=-UE_DOUBLE_PI*.5-ArmSweep+2*ArmSweep*Sg,R0=184*Sc,R1=(ArmNeedleR+18)*Sc;
+  const FVector2D N0=Pv+FVector2D(FMath::Cos(A),FMath::Sin(A))*R0,N1=Pv+FVector2D(FMath::Cos(A),FMath::Sin(A))*R1;
+  D.Line(N0.X+3,N0.Y+4,N1.X+3,N1.Y+4,FLinearColor(0,0,0,.28f),2.6);D.Line(N0.X,N0.Y,N1.X,N1.Y,FLinearColor(.2f,.02f,.012f),2.2);
+  // the lock lamp filling as the hold does
+  const FVector2D Lp(MeterX+ArmLampX*Sc,MeterY+ArmLampY*Sc);const float F=float(Gm.bDone?1.:FMath::Clamp(Gm.HoldFor/PeakHold,0.,1.));
+  if(F>0){Ph.Glow(Lp,34*F+8,FLinearColor(.3f,1.f,.4f,.55f*F+.15f));Ph.Glow(Lp,12,FLinearColor(.7f,1.f,.75f,.35f+.65f*F));}
+  else if(Gm.InBand())Ph.Glow(Lp,12,FLinearColor(1.f,.7f,.2f,.5f));
+  const FVector2D Tp=Gm.TrackPoint(Gm.Trim);
+  Ph.OnCanvas(ArmPart_trim,Tp+FVector2D(1.5,2.5),FVector2D(33,63)*Sc*1.08,0,Gm.Held==PeakTrack?FLinearColor(1.f,.86f,.62f):FLinearColor::White);
+  D.Dymo(Gm.bDone?TEXT("LOCKED"):Gm.InBand()?TEXT("HOLD IT"):TEXT("PEAK THE NEEDLE, HOLD 2 S"),MeterX+W*.5,MeterY+MeterH+2,11,Gm.InBand()||Gm.bDone?FLinearColor(.02f,.16f,.05f,.97f):FLinearColor(.012f,.012f,.014f,.96f));
+ }
+ // The whole canvas of the photo look, but for the widget's own frame, flash and words.
+ void ArmDrawPhoto(FArmPaint& D,const FGame& Gm,const FArmLook& Lk)
+ {
+  using namespace S47ArrayMini;
+  const FBox2D V=PhotoView(Gm.Game);const double K=CanvasW/V.GetSize().X;FArmPhoto Ph{D,Lk,V,K};
+  D.Quad(Lk.Box,FBox2f(FVector2f(float(V.Min.X/ArmBoxW),float(V.Min.Y/ArmBoxH)),FVector2f(float(V.Max.X/ArmBoxW),float(V.Max.Y/ArmBoxH))),FVector2D(CanvasW*.5,CanvasH*.5),FVector2D(CanvasW*.5,CanvasH*.5));
+  // the breaker's handle (it was taken off the photograph): where the job has it
+  if(Gm.Game==EGame::Relay||Gm.Game==EGame::Splice||Gm.Game==EGame::Peak)Ph.Part(ArmPart_knob,FVector2D(ArmKnobX,ArmKnobY),1,Lk.Knob);
+  switch(Gm.Game)
+  {
+  case EGame::Fuse:ArmPhotoFuse(Ph,Gm);break;
+  case EGame::Relay:ArmPhotoRelay(Ph,Gm);break;
+  case EGame::Splice:ArmPhotoSplice(Ph,Gm);break;
+  case EGame::Motor:ArmPhotoMotor(Ph,Gm);break;
+  case EGame::Peak:ArmPhotoPeak(Ph,Gm);break;
+  default:break;
+  }
+  // the flashlight's pool, a little unsteady in the hand, and the dust in its beam
+  const double Breath=1.+.012*FMath::Sin(Lk.Time*13.)+.008*FMath::Sin(Lk.Time*31.+1.);
+  D.Vignette(Lk.Light,(Gm.Game==EGame::Peak?250.:200.)*Breath,(Gm.Game==EGame::Peak?760.:640.)*Breath,.93f);
+  for(int32 N=0;N<30;++N)
+  {
+   const double U=FMath::Frac(FMath::Sin(N*12.9898)*43758.5453),W=FMath::Frac(FMath::Sin(N*78.233)*12543.123);
+   const FVector2D At(FMath::Fmod(U*CanvasW+FMath::Sin(Lk.Time*.23+N)*26.+Lk.Time*(3.+U*4.),CanvasW),FMath::Fmod(W*CanvasH+FMath::Cos(Lk.Time*.31+N*2.)*14.+CanvasH-FMath::Fmod(Lk.Time*(2.+W*5.),CanvasH),CanvasH));
+   const double Near=FMath::Clamp(1.-FVector2D::Distance(At,Lk.Light)/420.,0.,1.);
+   if(Near>.05)Ph.Glow(At,2.2+2.6*U,FLinearColor(1.f,.92f,.72f,float(Near*(.25+.35*W)*(.6+.4*FMath::Sin(Lk.Time*(1.+U*2.)+N)))));
+  }
+ }
 }
 
 // The open box: drawn, and the hand's way in. The pointer and the keys go to the game; what it asks back goes to the world (Sink).
@@ -285,21 +599,49 @@ class SS47ArrayMini : public SLeafWidget
 public:
  SLATE_BEGIN_ARGS(SS47ArrayMini){}
  SLATE_END_ARGS()
- void Construct(const FArguments&,TSharedPtr<S47ArrayMini::FGame> InGame,TFunction<void(const S47ArrayMini::FEvent&)> InSink,TFunction<void()> InLeave,TFunction<void(double)> InStep)
+ struct FArt{FString Title;UTexture2D* Tex[4]={nullptr,nullptr,nullptr,nullptr};}; // the job's name, and the photo look's four pictures (box, parts, meter, roll)
+ void Construct(const FArguments&,TSharedPtr<S47ArrayMini::FGame> InGame,TFunction<void(const S47ArrayMini::FEvent&)> InSink,TFunction<void()> InLeave,TFunction<void(double)> InStep,const FArt& InArt)
  {
-  Game=InGame;Sink=MoveTemp(InSink);Leave=MoveTemp(InLeave);Stepped=MoveTemp(InStep);
+  const FString& InTitle=InArt.Title;UTexture2D* const InBox=InArt.Tex[0];UTexture2D* const InParts=InArt.Tex[1];UTexture2D* const InMeter=InArt.Tex[2];UTexture2D* const InRoll=InArt.Tex[3];
+  Game=InGame;Sink=MoveTemp(InSink);Leave=MoveTemp(InLeave);Stepped=MoveTemp(InStep);Title=InTitle;
+  // the photo look, when the game was begun for it and all four pictures are there (the world falls back to the drawn box otherwise)
+  bPhoto=InGame.IsValid()&&InGame->bPhoto&&InBox&&InParts&&InMeter&&InRoll;
+  if(bPhoto)
+  {
+   UTexture2D* const Tex[4]={InBox,InParts,InMeter,InRoll};
+   for(int32 I=0;I<4;++I){Held[I].Reset(Tex[I]);Brush[I].SetResourceObject(Tex[I]);Brush[I].ImageSize=FVector2D(Tex[I]->GetSizeX(),Tex[I]->GetSizeY());Brush[I].DrawAs=ESlateBrushDrawType::Image;}
+   Look.Light=Focus(InGame->Game);
+  }
  }
- virtual FVector2D ComputeDesiredSize(float) const override{return FVector2D(S47ArrayMini::CanvasW,S47ArrayMini::CanvasH)*S47ArrayMiniWorldLocal::ArmScale;}
+ // the photo look takes the whole screen (the dark, the picture at four fifths of its height, the flash); the drawn box its own size
+ virtual FVector2D ComputeDesiredSize(float) const override{return bPhoto?FVector2D(1920,1080):FVector2D(S47ArrayMini::CanvasW,S47ArrayMini::CanvasH)*S47ArrayMiniWorldLocal::ArmScale;}
  virtual bool SupportsKeyboardFocus() const override{return true;}
+ bool PhotoLook() const{return bPhoto;}
+ // where the canvas lies in the widget (its own units)
+ FBox2D Panel(const FGeometry& G) const
+ {
+  const FVector2D Sz(G.GetLocalSize());
+  if(!bPhoto)return FBox2D(FVector2D::ZeroVector,FVector2D(Sz.X,Sz.X*S47ArrayMini::CanvasH/S47ArrayMini::CanvasW));
+  double H=Sz.Y*.80,W=H*S47ArrayMini::CanvasW/S47ArrayMini::CanvasH;if(W>Sz.X*.95){W=Sz.X*.95;H=W*S47ArrayMini::CanvasH/S47ArrayMini::CanvasW;}
+  const FVector2D Min((Sz.X-W)*.5,Sz.Y*.04);return FBox2D(Min,Min+FVector2D(W,H));
+ }
+ FVector2D CanvasToLocal(const FGeometry& G,const FVector2D& CanvasPoint) const{const FBox2D R=Panel(G);return R.Min+CanvasPoint*(R.GetSize().X/S47ArrayMini::CanvasW);}
  FVector2D Canvas(const FGeometry& G,const FPointerEvent& E) const
  {
-  const float S=FMath::Max(.01f,float(G.GetLocalSize().X/S47ArrayMini::CanvasW));const FVector2D L=G.AbsoluteToLocal(E.GetScreenSpacePosition());
-  return L/S;
+  const FBox2D R=Panel(G);const double S=FMath::Max(.01,R.GetSize().X/S47ArrayMini::CanvasW);const FVector2D L=G.AbsoluteToLocal(E.GetScreenSpacePosition());
+  return (L-R.Min)/S;
  }
- void Flush(const TSharedPtr<S47ArrayMini::FGame>& G) const
+ // where the lamp rests in each job
+ static FVector2D Focus(S47ArrayMini::EGame G)
+ {
+  using S47ArrayMini::EGame;
+  return G==EGame::Fuse?FVector2D(430,170):G==EGame::Relay?FVector2D(470,210):G==EGame::Splice?FVector2D(470,330):G==EGame::Motor?FVector2D(360,250):FVector2D(450,225);
+ }
+ void Flush(const TSharedPtr<S47ArrayMini::FGame>& G)
  {
   if(!G.IsValid()||G->Events.IsEmpty())return;
   const TArray<S47ArrayMini::FEvent> Take=MoveTemp(G->Events);G->Events.Reset();
+  for(const S47ArrayMini::FEvent& E:Take)if(E.Kind==S47ArrayMini::EEvent::Sound&&E.Name==TEXT("clack"))Clack=.22; // a relay pulling in knocks the box: the view jumps two pixels
   if(Sink)for(const S47ArrayMini::FEvent& E:Take)Sink(E);
  }
  virtual void Tick(const FGeometry&,const double,const float Dt) override
@@ -307,12 +649,28 @@ public:
   const TSharedPtr<S47ArrayMini::FGame> G=Game.Pin();if(!G.IsValid())return;
   // the keys come here from the first frame (the panel's border is what the HUD gave the focus to)
   if(!bFocused&&FSlateApplication::IsInitialized()){bFocused=true;FSlateApplication::Get().SetAllUserFocus(AsShared(),EFocusCause::SetDirectly);}
+  if(bPhoto)
+  {
+   using S47ArrayMini::EGame;
+   Look.Time+=Dt;Clack=FMath::Max(0.,Clack-Dt);
+   // the lamp follows the hand a little
+   const FVector2D Rest=Focus(G->Game),Want=bMouse?Rest+(Mouse.ClampAxes(-200,1100)-Rest)*.38:Rest;
+   Look.Light+=(Want-Look.Light)*FMath::Clamp(Dt*5.,0.,1.);
+   // the breaker's handle: as photographed is ON; a quarter turn back is OFF
+   const bool bOn=G->Game==EGame::Relay?G->bBreaker:G->Game==EGame::Splice?(G->bDone||G->Flash>0||G->Judder>0):true;
+   Look.Knob=FMath::FInterpTo(Look.Knob,bOn?0.:-UE_DOUBLE_PI*.5,Dt,14.);
+   // the relay in the hand turns on, never back
+   if(G->bHand){if(!bHadHand){HandTo=G->HandRot*UE_DOUBLE_PI*.5;Look.Hand=HandTo;LastRot=G->HandRot;}else if(G->HandRot!=LastRot){HandTo+=((G->HandRot-LastRot+4)%4)*UE_DOUBLE_PI*.5;LastRot=G->HandRot;}}
+   bHadHand=G->bHand;Look.Hand=FMath::FInterpTo(Look.Hand,HandTo,Dt,18.);
+  }
   G->Tick(Dt);Flush(G);
   if(Stepped)Stepped(Dt); // the world stands while a panel is up (FS47FreeformSession::Held): what the job set going out there goes on from here
  }
  virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
  {
   const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin();if(!Gm.IsValid()||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Handled();
+  // (photo look) a press on the dark beside the picture leaves the job, as a press beside a panel closes it
+  if(bPhoto&&!Panel(G).ExpandBy(6).IsInside(FVector2D(G.AbsoluteToLocal(E.GetScreenSpacePosition())))){if(Leave)Leave();return FReply::Handled();}
   ++Presses;Gm->Move(Canvas(G,E));Gm->Down(Canvas(G,E));Flush(Gm);
   return FReply::Handled().CaptureMouse(AsShared()).SetUserFocus(AsShared(),EFocusCause::Mouse);
  }
@@ -324,10 +682,10 @@ public:
  virtual FReply OnMouseButtonDoubleClick(const FGeometry& G,const FPointerEvent& E) override{return OnMouseButtonDown(G,E);} // a quick second press is a press
  virtual FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override
  {
-  if(const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin()){Gm->Move(Canvas(G,E));Flush(Gm);}
+  if(const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin()){Mouse=Canvas(G,E);bMouse=true;Gm->Move(Mouse);Flush(Gm);}
   return FReply::Handled();
  }
- virtual void OnMouseLeave(const FPointerEvent&) override{if(const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin())if(Gm->Held<0)Gm->Hover=-1;}
+ virtual void OnMouseLeave(const FPointerEvent&) override{bMouse=false;if(const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin())if(Gm->Held<0)Gm->Hover=-1;}
  virtual FReply OnMouseWheel(const FGeometry&,const FPointerEvent&) override
  {
   if(const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin()){Gm->Key(S47ArrayMini::EKey::Turn,true);Gm->Key(S47ArrayMini::EKey::Turn,false);Flush(Gm);}
@@ -362,6 +720,7 @@ public:
  {
   using namespace S47ArrayMiniWorldLocal;
   const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin();
+  if(bPhoto&&Gm.IsValid()&&FSlateApplication::IsInitialized())return PaintPhoto(G,Out,Layer,*Gm);
   const float S=float(G.GetLocalSize().X/S47ArrayMini::CanvasW);
   FArmPaint D{Out,G,Layer,S,FVector2f::ZeroVector};
   // the box itself never shakes; what is in it does
@@ -393,11 +752,60 @@ public:
   return D.L+1;
  }
 private:
+ // The photo look: the night dark over the whole screen, the photograph at four fifths of its height with the job on it, the lamp's
+ // pool and the dust, where the hand is, the arc (sparks from the part itself, the whole screen blue-white), the job's name on a tape.
+ int32 PaintPhoto(const FGeometry& G,FSlateWindowElementList& Out,int32 Layer,const S47ArrayMini::FGame& Gm) const
+ {
+  using namespace S47ArrayMiniWorldLocal;
+  using namespace S47ArrayMini;
+  const FVector2f Sz(G.GetLocalSize());const FBox2D R=Panel(G);const float S=float(R.GetSize().X/CanvasW);
+  S47Theme::Fill(Out,++Layer,G,FVector2f::ZeroVector,Sz,FLinearColor(.003f,.004f,.006f,.9f));
+  FArmPaint D{Out,G,Layer,S,FVector2f(R.Min)};
+  FSlateRenderer* Rn=FSlateApplication::Get().GetRenderer();
+  FArmLook Lk=Look;Lk.Box=Rn->GetResourceHandle(Brush[0]);Lk.Parts=Rn->GetResourceHandle(Brush[1]);Lk.Meter=Rn->GetResourceHandle(Brush[2]);Lk.Roll=Rn->GetResourceHandle(Brush[3]);
+  if(Gm.Shake>0)D.Off+=FVector2f(FMath::FRandRange(-1.f,1.f),FMath::FRandRange(-1.f,1.f))*float(Gm.Shake)*11.f*S;
+  if(Clack>0)D.Off+=FVector2f(0.f,(int32(Clack*50.)%2?2.f:-2.f)/FMath::Max(.5f,G.Scale));
+  if(Gm.Judder>0)D.Off+=FVector2f(float(FMath::Sin(Gm.Age*46.)*5.*FMath::Min(1.,Gm.Judder))*S,0.f);
+  D.Rect(-5,-5,CanvasW+5,CanvasH+5,FLinearColor(0,0,0,.9f));
+  ArmDrawPhoto(D,Gm,Lk);
+  D.Frame(FBox2D(FVector2D::ZeroVector,FVector2D(CanvasW,CanvasH)),FLinearColor(.0f,.0f,.0f,.95f),3,1);
+  FArmPhoto Ph{D,Lk,PhotoView(Gm.Game),CanvasW/PhotoView(Gm.Game).GetSize().X};
+  // where the hand is
+  if(!Gm.bDone&&Gm.Hover>=0){const FBox2D B=Gm.BoxOf(Gm.Hover);if(B.bIsValid)D.Brackets(B,FLinearColor(1.f,.72f,.3f,Gm.Lock>0?.25f:.9f),2.2,11);}
+  D.Dymo(Title,CanvasW*.5,7,12);
+  if(Gm.Lock>0&&!Gm.bDone)D.Rect(0,CanvasH-5,CanvasW*FMath::Clamp(Gm.Lock/ArcLock,0.,1.),CanvasH,FLinearColor(.9f,.16f,.08f,.85f)); // the sting wearing off
+  if(Gm.bDone)D.Dymo(TEXT("DONE"),CanvasW*.5,CanvasH*.5-34,34,FLinearColor(.02f,.2f,.06f,.96f),FLinearColor(.8f,1.f,.84f));
+  // the arc: a blue-white tree from the part, its glare there, sparks in arcs out of it, and the whole screen for an instant
+  D.Off=FVector2f(R.Min);
+  if(Gm.Flash>.25)
+  {
+   const float F=float(FMath::Clamp(Gm.Flash,0.,1.));
+   Ph.Glow(Gm.FailAt,90+140*F,FLinearColor(.7f,.85f,1.f,.8f*F));Ph.Glow(Gm.FailAt,36+40*F,FLinearColor(1.f,1.f,1.f,F));
+   for(int32 Br=0;Br<3;++Br)
+   {
+    TArray<FVector2D> Bolt;FVector2D At=Gm.FailAt;const double A=FMath::FRandRange(0.,2*UE_DOUBLE_PI);Bolt.Add(At);
+    for(int32 N=0;N<6;++N){At+=FVector2D(FMath::Cos(A),FMath::Sin(A))*FMath::FRandRange(14.,34.)+FVector2D(FMath::FRandRange(-16.,16.),FMath::FRandRange(-16.,16.));Bolt.Add(At);}
+    D.Path(Bolt,FLinearColor(.55f,.75f,1.f,.6f*F),6);D.Path(Bolt,FLinearColor(1.f,1.f,1.f,F),2);
+   }
+  }
+  for(const FSpark& Sp:Gm.Sparks)
+  {
+   const FVector2D Tail=Sp.At-Sp.Vel*.045;const float A=float(FMath::Clamp(Sp.Life*2.5,0.,1.));
+   D.Line(Tail.X,Tail.Y,Sp.At.X,Sp.At.Y,FLinearColor(1.f,.5f,.12f,A*.45f),7);D.Line(Tail.X,Tail.Y,Sp.At.X,Sp.At.Y,FLinearColor(1.f,.93f,.7f,A),2.4);
+  }
+  Layer=D.L;
+  if(Gm.Flash>0)S47Theme::Fill(Out,++Layer,G,FVector2f::ZeroVector,Sz,FLinearColor(.78f,.88f,1.f,float(FMath::Clamp(Gm.Flash,0.,1.))*.92f));
+  return Layer+1;
+ }
  TWeakPtr<S47ArrayMini::FGame> Game;
  TFunction<void(const S47ArrayMini::FEvent&)> Sink;
  TFunction<void()> Leave;
  TFunction<void(double)> Stepped;
- bool bFocused=false;
+ bool bFocused=false,bPhoto=false,bMouse=false,bHadHand=false;
+ FString Title;
+ TStrongObjectPtr<UTexture2D> Held[4];FSlateBrush Brush[4];
+ S47ArrayMiniWorldLocal::FArmLook Look;
+ FVector2D Mouse=FVector2D::ZeroVector;double Clack=0,HandTo=0;int32 LastRot=0;
 public:
  int32 Presses=0; // pointer presses that reached the box (MiniClick tells the tests which way its press went in)
 };
@@ -417,17 +825,39 @@ bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,
  if(!Ready()||!M->UI||!M->Hud||Game==S47ArrayMini::EGame::None)return false;
  const TSharedRef<S47ArrayMini::FGame> G=MakeShared<S47ArrayMini::FGame>();
  G->TakePart=[this]{return MiniTakePart();};
+ // Round 2: on the photograph (s47.array.MiniLook 1), when its four pictures load; the drawn box otherwise (and for a third relay
+ // socket, which the photographed cabinet does not have)
+ UTexture2D* Art[4]={nullptr,nullptr,nullptr,nullptr};bool bLook=S47ArrayMini::Photo()&&!(Game==S47ArrayMini::EGame::Relay&&Units>2);
+ if(bLook)
+ {
+  static const TCHAR* const Paths[4]={TEXT("/Game/Signal47/ArrayMini/T_ArrayMini_Box.T_ArrayMini_Box"),TEXT("/Game/Signal47/ArrayMini/T_ArrayMini_Parts.T_ArrayMini_Parts"),TEXT("/Game/Signal47/ArrayMini/T_ArrayMini_Meter.T_ArrayMini_Meter"),TEXT("/Game/Signal47/ArrayMini/T_ArrayMini_Roll.T_ArrayMini_Roll")};
+  for(int32 I=0;I<4;++I){Art[I]=LoadObject<UTexture2D>(nullptr,Paths[I]);bLook&=Art[I]!=nullptr;}
+  if(!bLook)UE_LOG(LogTemp,Warning,TEXT("S47: array mini: the photo look's pictures did not load (/Game/Signal47/ArrayMini); the drawn box instead"));
+ }
  const uint32 Seed=uint32(M->Freeform->Seed())*2654435761u^uint32(M->Freeform->Day())*40503u^GetTypeHash(BranchId+Part)^(++MiniSerial*0x9e3779b9u)^uint32(FPlatformTime::Cycles64());
- G->Begin(Game,Units,Seed,bPart,bLoose);
+ G->Begin(Game,Units,Seed,bPart,bLoose,bLook);
  const TWeakPtr<S47ArrayMini::FGame> Weak=G;const TWeakObjectPtr<US47UI> UI=M->UI;
- const TSharedRef<SS47ArrayMini> Drawn=SNew(SS47ArrayMini,G.ToSharedPtr(),[this,Weak](const S47ArrayMini::FEvent& E){if(Weak.IsValid())MiniEvent(E);},[UI]{if(UI.IsValid())UI->Close();},[this,Weak](double Dt){if(Weak.IsValid())MiniTick(Dt);});
+ SS47ArrayMini::FArt Pictures;Pictures.Title=Title.ToUpper();for(int32 I=0;I<4;++I)Pictures.Tex[I]=Art[I];
+ const TSharedRef<SS47ArrayMini> Drawn=SNew(SS47ArrayMini,G.ToSharedPtr(),[this,Weak](const S47ArrayMini::FEvent& E){if(Weak.IsValid())MiniEvent(E);},[UI]{if(UI.IsValid())UI->Close();},[this,Weak](double Dt){if(Weak.IsValid())MiniTick(Dt);},Pictures);
  // the line of what the hand just learned keeps its height, so the box does not move under the pointer
- const S47Kit::FW Said=SNew(SBox).MinDesiredHeight(84.f*S47ArrayMiniWorldLocal::ArmScale).VAlign(VAlign_Center)
+ const S47Kit::FW Said=SNew(SBox).MinDesiredHeight((Drawn->PhotoLook()?52.f:84.f)*S47ArrayMiniWorldLocal::ArmScale).VAlign(VAlign_Center)
   [S47Kit::Text(TAttribute<FString>::CreateLambda([Weak]{const TSharedPtr<S47ArrayMini::FGame> P=Weak.Pin();return P.IsValid()?P->Line:FString();}),TAttribute<int32>::CreateLambda([Weak]{const TSharedPtr<S47ArrayMini::FGame> P=Weak.Pin();return P.IsValid()?P->Tone:0;}))];
- const S47Kit::FW Shown=S47Kit::Shell(M->UI,Title,S47Kit::Col({Said,Drawn,S47Kit::Small(S47ArrayMini::Keys(Game))}),S47ArrayMini::CanvasW+48);
+ // the drawn box in a panel; the photograph over the whole screen, what the hand learned and the keys in the dark under it
+ TSharedPtr<SWidget> Root;
+ if(Drawn->PhotoLook())
+ {
+  const TSharedRef<SOverlay> Over=SNew(SOverlay)
+   +SOverlay::Slot()[Drawn]
+   +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(12.f,0.f,12.f,6.f)
+   [SNew(SBox).WidthOverride(1180.f).Visibility(EVisibility::HitTestInvisible)[S47Kit::Col({Said,S47Kit::Small(S47ArrayMini::Keys(Game))})]];
+  Root=Over;
+ }
+ else Root=S47Kit::Shell(M->UI,Title,S47Kit::Col({Said,Drawn,S47Kit::Small(S47ArrayMini::Keys(Game))}),S47ArrayMini::CanvasW+48);
+ const S47Kit::FW Shown=Root.ToSharedRef();
  M->UI->Open(Shown);
  Mini=G;MiniFor=For;MiniBranch=BranchId;MiniPart=Part;MiniPanel=Shown;MiniCanvas=Drawn;bMiniEnding=false;
- UE_LOG(LogTemp,Display,TEXT("S47: array mini: %s opened (%d), %d to fit, at %s"),S47ArrayMini::Title(Game),For,G->Units,BranchId.IsEmpty()?*ServiceTarget:*BranchId);
+ const TCHAR* const LookName=Drawn->PhotoLook()?TEXT("photo look"):TEXT("drawn box");
+ UE_LOG(LogTemp,Display,TEXT("S47: array mini: %s opened (%d), %d to fit, at %s, %s"),S47ArrayMini::Title(Game),For,G->Units,BranchId.IsEmpty()?*ServiceTarget:*BranchId,LookName);
  return true;
 }
 bool FS47FreeformWorld::ServiceMini()
@@ -473,6 +903,13 @@ void FS47FreeformWorld::MiniEvent(const S47ArrayMini::FEvent& E)
   if(M->Audio)M->Audio->Beep(float(FMath::Lerp(380.,1480.,double(E.Rate))),.03f,float(FMath::Lerp(.035,.06,double(E.Rate))),0.f,TEXT("square"));
   break;
  case EE::Fail:
+  // Round 2: a slip costs the night's clock too (the world stands while the box is open, so the seconds lost are put on it here, at the
+  // rate the clock runs at this hour). Not in the F10 practice.
+  if(MiniFor!=0&&E.Seconds>0&&M->Freeform&&M->Freeform->Active())
+  {
+   const double Now=M->Freeform->Clock(),Cost=FS47FreeformSession::AdvanceClock(Now,E.Seconds)-Now;
+   if(Cost>0&&M->Freeform->SpendTime(Cost))UE_LOG(LogTemp,Display,TEXT("S47: array mini: a slip, %.1f s lost: %.0f s on the night's clock"),E.Seconds,Cost);
+  }
   if(E.bLoud)
   {
    // Tom: a little theatrical, loud enough to notice. The arc is the array's own (S47ArrayWork): at the head, and at the cabinet with its
@@ -532,7 +969,7 @@ bool FS47FreeformWorld::MiniClick(const FVector2D& CanvasPoint)
  const TSharedPtr<SWidget> W=MiniCanvas.Pin();if(!W.IsValid()||!Mini.IsValid()||!FSlateApplication::IsInitialized())return false;
  SS47ArrayMini& Drawn=static_cast<SS47ArrayMini&>(*W);
  const FGeometry& G=W->GetTickSpaceGeometry();if(G.GetLocalSize().X<=1)return false;
- const double S=G.GetLocalSize().X/S47ArrayMini::CanvasW;const FVector2D At=G.LocalToAbsolute(CanvasPoint*S);
+ const FVector2D At=G.LocalToAbsolute(Drawn.CanvasToLocal(G,CanvasPoint));
  // through Slate's own hit testing, as a mouse (S47Keys.cpp does the same for its test); if the window is not where the pointer can
  // reach it (covered, unfocused), straight into the box's handlers, and the log says which
  FSlateApplication& App=FSlateApplication::Get();const TSet<FKey> None,Left={EKeys::LeftMouseButton};const int32 Was=Drawn.Presses;

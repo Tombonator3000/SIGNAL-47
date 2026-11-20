@@ -133,6 +133,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
   if(!Check(AmtClick(M,Labels[int32(Want)]),FString::Printf(TEXT("actual button \"%s\" at %s"),Labels[int32(Want)],Jn)))return;
   G=W.MiniGame();
   if(!Check(G&&W.MiniKind()==1&&G->Game==Want&&G->Units==(Want==EGame::Fuse||Want==EGame::Relay?Left:1)&&A.Step==2,FString::Printf(TEXT("the %s job opens in the box with %d to fit; nothing is spent yet"),AmtName(Want),Left)))return;
+  if(!Check(G->bPhoto,TEXT("the job is on the photograph of the cabinet (s47.array.MiniLook 1, its pictures loaded from /Game/Signal47/ArrayMini)")))return;
   Amt.Before=W.InventoryCount(Part);Amt.Expect=G->Units;Amt.Group=A.Swapped;Amt.bMidShot=false;
   Go(21,.9);return;
  }
@@ -145,13 +146,14 @@ void FS47FreeformTest::StepArrayMini(double Dt)
   // one slip, as pointer presses on the drawn box
   bool bHit=true;const auto PressAt=[&](int32 Spot){bHit&=W.MiniClick(G->BoxOf(Spot).GetCenter());};
   int32 SlipLeft=0;const FString SlipPart=NextPart(SlipLeft);
-  bool bLoud=true;
+  bool bLoud=true;const double ClockWas=F.Clock();
   if(G->Game==EGame::Fuse){int32 Good=0;for(int32 I=0;I<6;++I)if(G->Fuse[I]==0){Good=I;break;}PressAt(S47ArrayMini::FuseTester);PressAt(Good);const bool bLit=G->bLampLit;PressAt(S47ArrayMini::FuseHand);PressAt(Good);bHit&=bLit;}
   else if(G->Game==EGame::Relay)PressAt(1);
   else if(G->Game==EGame::Splice){for(int32 I=0;I<4;++I){PressAt(I);PressAt(4+I);PressAt(S47ArrayMini::SpliceJoint+I);}PressAt(S47ArrayMini::SplicePower);}
   else if(G->Game==EGame::Motor){PressAt(0);PressAt(1);bLoud=false;}
   if(!Check(bHit&&G->Fails==1&&G->Lock>.5&&(!bLoud||G->Flash>.5)&&G->Fitted==0&&W.InventoryCount(SlipPart)==Amt.Before&&A.Swapped==Amt.Group,
    FString::Printf(TEXT("%s: a slip through the pointer costs time (%.1f s) and fits nothing%s"),AmtName(G->Game),G->Lock,bLoud?TEXT("; it arcs"):TEXT("; the motor binds"))))return;
+  if(!Check(F.Clock()>ClockWas+1.,FString::Printf(TEXT("%s: the slip costs the night's clock too (%.0f s of the night for %.1f s lost)"),AmtName(G->Game),F.Clock()-ClockWas,G->Lock)))return;
   Go(23,.12);return;
  }
  case 23:if(G)Snap(FString(TEXT("mini-"))+AmtName(G->Game)+TEXT("-slip"));Go(24,.5);return;
@@ -161,6 +163,14 @@ void FS47FreeformTest::StepArrayMini(double Dt)
   if(G->Lock>0)return;
   // a picture half way: the relay in the hand, the crank turning
   if(!Amt.bMidShot&&((G->Game==EGame::Relay&&G->bHand)||(G->Game==EGame::Motor&&G->Phase==2&&G->Held<0&&G->Shaft>250))){Amt.bMidShot=true;Snap(FString(TEXT("mini-"))+AmtName(G->Game)+TEXT("-mid"));Hold=.4;return;}
+  // Round 2: a relay seated with the breaker off is not counted or spent; the breaker thrown ON (a pointer press on it) counts it
+  if(B==1&&!Amt.bLeft&&G->Game==EGame::Relay&&G->Units==2&&G->Sock[0]==4&&G->Sock[1]<3&&!G->bBreaker)
+  {
+   const bool bWaits=G->Fitted==0&&A.Swapped==Amt.Group&&W.InventoryCount(TEXT("relay"))==Amt.Before;
+   const bool bHit=W.MiniClick(G->BoxOf(S47ArrayMini::RelayBreaker).GetCenter());
+   if(!Check(bWaits&&bHit&&G->bBreaker&&G->Fitted==1&&A.Swapped==Amt.Group+1&&W.InventoryCount(TEXT("relay"))==Amt.Before-1&&!G->Done(),TEXT("relay: seated with the breaker off it is not counted and not spent; the breaker ON counts it (one of two)")))return;
+   Hold=.5;return;
+  }
   // the east branch: one relay in, then the job is left (Close) and the game restored from disk
   if(B==1&&!Amt.bLeft&&G->Game==EGame::Relay&&G->Fitted==1&&!G->Done()){Amt.bLeft=true;M->UI->Close();Go(30,.5);return;}
   if(!G->Done()){G->Auto();Hold=G->Held>=0?.03:.12;return;}
@@ -203,7 +213,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
   if(!G){Finish(false,TEXT("the meter closed by itself"));return;}
   if(!Check(!G->Done()&&G->HoldFor==0,TEXT("off the peak nothing locks")))return;
   // the trim dragged onto the peak: a pointer press on the track where the peak is
-  if(!Check(W.MiniClick(FVector2D(150.+G->Peak*600.,380.))&&G->InBand(),TEXT("a press on the trim's track puts it on the peak")))return;
+  if(!Check(W.MiniClick(G->TrackPoint(G->Peak))&&G->InBand(),TEXT("a press on the trim's track puts it on the peak")))return;
   Go(46,.9);return;
  case 46:
   if(G&&!Check(G->HoldFor>.5&&!G->Done(),TEXT("in the green the hold fills, and one second is not enough")))return;
@@ -213,8 +223,21 @@ void FS47FreeformTest::StepArrayMini(double Dt)
   if(!A.IsRestored(Br.Id))return; // two seconds held, the lock, the box closing
   static const int32 Expect[]={15,19,23,27};
   if(!Check(!W.MiniGame()&&A.Job.IsEmpty()&&F.AvailableDishCount()==Expect[B],FString::Printf(TEXT("%s peaked and back in service: %d antennas"),Br.Id,Expect[B])))return;
-  ++Amt.Branch;Go(Amt.Branch<4?10:60,.5);return;
+  ++Amt.Branch;Go(Amt.Branch<4?10:57,.5);return;
  }
+ // ---- Round 2: the look's switch: 0 is the drawn box of round 1 (the F10 practice job, nothing spent) ----
+ case 57:
+ {
+  IConsoleVariable* Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniLook"));
+  if(!Check(Look&&S47ArrayMini::Photo(),TEXT("s47.array.MiniLook exists and is 1 by default")))return;
+  Look->Set(0);M->UI->Close(true);
+  if(!Check(W.DevMini(EGame::Fuse)&&W.MiniGame()&&!W.MiniGame()->bPhoto,TEXT("s47.array.MiniLook 0: the job opens as the drawn box of round 1")))return;
+  Go(58,.9);return;
+ }
+ case 58:Snap(TEXT("mini-look0-fuse"));Go(59,.5);return;
+ case 59:
+  if(IConsoleVariable* Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniLook")))Look->Set(1);
+  M->UI->Close(true);Go(60,.5);return;
  // ---- a sabotaged dish: the cut feed twisted back by hand, then its fuse ----
  case 60:
   if(!Check(A.DownCount()==0&&W.InventoryCount(TEXT("relay"))==Amt.Stock[0]&&W.InventoryCount(TEXT("splice_kit"))==Amt.Stock[1]&&W.InventoryCount(TEXT("drive_motor"))==Amt.Stock[2],FString::Printf(TEXT("the whole array is back, and exactly the parts placed in stock went into it (left: relays %d, splices %d, motors %d, as at the start)"),W.InventoryCount(TEXT("relay")),W.InventoryCount(TEXT("splice_kit")),W.InventoryCount(TEXT("drive_motor")))))return;
