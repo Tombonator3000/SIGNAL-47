@@ -409,6 +409,10 @@ void Tick(AS47Web* W, float Dt)
   if (V.State == EState::FlashlightOn && M->Night && M->Night->Flashlight) {
    M->Night->Flashlight->bHave = true; M->Night->Flashlight->bOn = true;
   }
+  // FAB-FACTORY2-20261120: a -S47GraphicsCam view named torch-... is taken by the player's own flashlight.
+  if (Next >= BuiltInCount && FString(V.Name).StartsWith(TEXT("torch-")) && M->Night && M->Night->Flashlight) {
+   M->Night->Flashlight->bHave = true; M->Night->Flashlight->bOn = true;
+  }
   if (M->UI && M->Flow) {
    if (V.State == EState::MenuTitle) { FS47TitleOpts O; S.Title = M->UI->Title(O); }
    if (V.State == EState::MenuPause) M->UI->Pause(M->Flow->Settings());
