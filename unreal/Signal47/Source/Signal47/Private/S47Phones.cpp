@@ -278,17 +278,6 @@ void US47Phones::Init(US47Main* InM)
 	TestFlags();
 }
 
-void US47Phones::Ch2EndWhenQuiet()
-{
-	if (RoofSteps->Busy() && M->Story && M->Story->ChapterKey == TEXT("ch2"))
-	{
-		TWeakObjectPtr<US47Phones> Self = this;
-		M->Story->After(0.25, [Self] { if (Self.IsValid()) Self->Ch2EndWhenQuiet(); });
-		return;
-	}
-	if (Ch2End) Ch2End();
-}
-
 // ---------- the deps main.ts reads ----------
 
 bool US47Phones::Modal() const { return M->ModalOpen(); }

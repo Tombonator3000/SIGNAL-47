@@ -57,7 +57,7 @@ namespace S47BumperLocal
 	uint32 U32(const uint8* B) { return uint32(B[0]) | (uint32(B[1]) << 8) | (uint32(B[2]) << 16) | (uint32(B[3]) << 24); }
 
 	// BUMPER-PLAY-20261117: until d98 any -S47 switch counted as a test, and Tom's own launchers always pass one (Play.sh -S47Title,
-	// the shortcut -S47DinerV2 -S47FarmV2), so the tape never played for him. Now only a test or tool run is spared it (IsToolRun).
+	// the shortcut -S47FarmV2), so the tape never played for him. Now only a test or tool run is spared it (IsToolRun).
 	bool AutomatedRun() { return S47Bumper::IsToolRun(FCommandLine::Get(), FApp::IsUnattended()); }
 
 	class FDecoder;
@@ -776,9 +776,9 @@ bool S47Bumper::SelfTest(TArray<FString>& Out)
 	}
 	{
 		// BUMPER-PLAY-20261117: Tom's launchers get the tape; tests, tools and relaunches do not.
-		const bool bPlayer = !IsToolRun(TEXT(""), false) && !IsToolRun(TEXT("-S47Title"), false) && !IsToolRun(TEXT("-S47Title -S47DinerV2 -S47FarmV2"), false)
+		const bool bPlayer = !IsToolRun(TEXT(""), false) && !IsToolRun(TEXT("-S47Title"), false) && !IsToolRun(TEXT("-S47Title -S47FarmV2"), false)
 			&& !IsToolRun(TEXT("-S47Title -S47PulseCause=transmitter"), false) && !IsToolRun(TEXT("-S47Title -S47Quality=low -S47Picture=off -windowed -ResX=1280 -ResY=720"), false)
-			&& !IsToolRun(TEXT("-S47Title -S47DinerV2 -S47FarmV2 -S47DevWaves=play"), false) && !IsToolRun(TEXT("-S47Title -S47BumperShot=/tmp/b.png"), false);
+			&& !IsToolRun(TEXT("-S47Title -S47FarmV2 -S47DevWaves=play"), false) && !IsToolRun(TEXT("-S47Title -S47BumperShot=/tmp/b.png"), false);
 		Check(TEXT("Tom's launchers (Play.sh, Play-Low.sh, the desktop shortcuts) get the tape"), bPlayer);
 		const bool bTool = IsToolRun(TEXT("-S47Title"), true)
 			&& IsToolRun(TEXT("-S47Title -S47SelfTest -S47SmokeTest -S47Seconds=10 -S47Shot=/tmp/a.png"), false)

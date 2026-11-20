@@ -1,0 +1,373 @@
+// MOTEL-ROUTE-FREEFORM (skive H, 19 November 2026): the Sierra Motor Court's routes walked in Freeform (S47MotelV2RouteTest.h).
+#include "S47MotelV2RouteTest.h"
+#include "S47MotelV2.h"
+#include "S47Places.h"
+#include "S47Main.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Web.h"
+#include "S47World.h"
+#include "S47Walker.h"
+#include "S47Inter.h"
+#include "S47Startup.h"
+#include "S47Three.h"
+#include "S47UI.h"
+#include "S47Json.h"
+#include "CollisionQueryParams.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+namespace
+{
+ const TCHAR* const Saro=TEXT("saro");
+ // SARO's x and z, metres (Tools/motelv2/runtime_layout.json): the lot's asphalt x -40.8..-30.2, the covered walk -43.6..-40.76 with a
+ // post on the kerb at every fifth z, the door recesses at x -43.15 on z 680..715 (room 6 at 705), the office door on z 674.1.
+ constexpr double Aisle=-41.9,Recess=-43.15,Lot=-33.,Room6Z=705.;
+ enum class EKind : uint8 { Walk, Look, Bell };
+ struct FWp { double X=0,Z=0;EKind Kind=EKind::Walk;const TCHAR* Proxy=nullptr; };
+ FWp W(double X,double Z){FWp P;P.X=X;P.Z=Z;return P;}
+ // Stopped here, the eye on the motel's proxy of that name: what a closer look answers must be that thing.
+ FWp Look(double X,double Z,const TCHAR* Proxy){FWp P=W(X,Z);P.Kind=EKind::Look;P.Proxy=Proxy;return P;}
+ // Stopped a metre out from the office's night bell (FS47Places::MotelDesk): E reaches it (the point's own x and z are not used).
+ FWp Bell(){FWp P;P.Kind=EKind::Bell;return P;}
+ struct FRoute { FString Name;TArray<FWp> Wps; };
+
+ TArray<FWp> Back(const TArray<FWp>& In)
+ {
+  TArray<FWp> Out;for(int32 I=In.Num()-1;I>=0;--I){FWp P=In[I];if(P.Kind==EKind::Bell)continue;P.Kind=EKind::Walk;P.Proxy=nullptr;Out.Add(P);}
+  return Out;
+ }
+ const TArray<FRoute>& Routes()
+ {
+  static const TArray<FRoute> Data=[]
+  {
+   TArray<FRoute> Out;
+   const auto Add=[&Out](const TCHAR* Name,const TArray<FWp>& Wps){FRoute R;R.Name=Name;R.Wps=Wps;Out.Add(MoveTemp(R));};
+   const auto Both=[&Add](const TCHAR* There,const TCHAR* BackName,const TArray<FWp>& Wps){Add(There,Wps);Add(BackName,Back(Wps));};
+   // (1) the lot, the bell on the walk, the office: the register, the key board, the crank telephone
+   Both(TEXT("1 plass sor-klokka-kontor"),TEXT("1b kontor-plass sor"),{W(Lot,676),W(Aisle,676),Bell(),W(-42,674.1),Look(-44.8,674.1,TEXT("register")),W(-44.8,673),
+    Look(-46.1,673,TEXT("keyBoard")),Look(-45.4,673,TEXT("officePhone"))});
+   // (2) the office, then every room door from the walk (in to the recess and out again before the next chair or pot), 1 to 8
+   {
+    TArray<FWp> Doors={W(-44.8,674.1),W(-42,674.1),W(-42.25,674.1),W(-42.25,680)};
+    for(int32 I=0;I<8;++I){const double Z=680+5*I;Doors.Add(W(Aisle,Z));Doors.Add(Look(Recess,Z,Z==Room6Z?TEXT("room6Door"):TEXT("otherDoors")));Doors.Add(W(Aisle,Z));}
+    Both(TEXT("2 kontor-romdorene nordover"),TEXT("2b romdorene sorover-kontor"),Doors);
+   }
+   // (3) the lot straight to room 6 between the parked cars, and (4) the other way out of it, north along the walk
+   Both(TEXT("3 plass midt-rom 6"),TEXT("3b rom 6-plass midt"),{W(Lot,697.5),W(Aisle,697.5),W(Aisle,Room6Z),Look(Recess,Room6Z,TEXT("room6Door"))});
+   Both(TEXT("4 rom 6-plass nord"),TEXT("4b plass nord-rom 6"),{W(Recess,Room6Z),W(Aisle,Room6Z),W(Aisle,717.5),W(Lot,717.5)});
+   // (5) the office to the south walk: the telephone and the ice machine
+   Both(TEXT("5 kontor-telefon-ismaskin"),TEXT("5b ismaskin-kontor"),{W(-44.8,674.1),W(-42,674.1),W(-42,671),W(-42.3,671),W(-42.3,670.35),W(-43.25,670.35),
+    Look(-44.7,670.35,TEXT("iceMachine")),W(-46,670.35)});
+   // (6) the south walk round the back to the pool, inside its fence and round the water
+   Both(TEXT("6 sorgangen-bakveien-bassenget"),TEXT("6b bassenget-bakveien-sorgangen"),{W(-46,670.35),W(-53.2,670.55),W(-53.2,695.7),W(-53.2,705.6),W(-55.5,705.6),
+    W(-55.5,692.3),W(-64.2,692.3),W(-64.2,704.5),W(-55.5,704.5)});
+   // (7) from room 6 without the lot: along the walk, past the office, the south walk and round the back
+   Both(TEXT("7 rom 6-kontor-bakveien"),TEXT("7b bakveien-kontor-rom 6"),{W(Recess,Room6Z),W(Aisle,Room6Z),W(Aisle,680),W(-42.25,680),W(-42.25,674.1),W(-42,674.1),W(-42,671),
+    W(-42.3,671),W(-42.3,670.55),W(-53.2,670.55),W(-53.2,695.7)});
+   return Out;
+  }();
+  return Data;
+ }
+
+ struct FRun
+ {
+  bool Started=false,Done=false,bAdvance=false,RouteBad=false,HaveLast=false;
+  int32 Stage=0,Route=0,Wp=0,Phase=0,Ran=0,Passed=0,Total=0,Shots=0,Looks=0,FloorRays=0;
+  double Began=0,At=0,PhaseAt=0,Best=1e9,BestAt=0,Walked=0,RouteWalked=0,FloorLo=0,FloorHi=0,ShotAt=0,Hold=0;
+  FVector Last=FVector::ZeroVector;FString Root;TArray<FString> Results,Pending,Shot;TArray<TSharedPtr<FJsonValue>> Evidence;
+ };
+ FRun S;
+
+ FString Where(const AS47Walker* P){return FString::Printf(TEXT("(x %.2f, z %.2f, gulv %.3f)"),P->Pos.X,P->Pos.Z,P->FloorY);}
+ // What stands against the walker: every enabled box of SARO's ground within its radius and 10 cm, by SARO's x and z.
+ FString HitWhat(US47Main* M)
+ {
+  const AS47Walker* P=M->Player.Get();const double R=P->Radius+.10;FString Out;int32 Count=0;
+  for(const FS47Rect& C:M->Web->Colliders())
+  {
+   if(!C.bEnabled||Count>=8||P->FloorY<C.MinY||P->FloorY>C.MaxY)continue;
+   if(P->Pos.X+R>C.MinX&&P->Pos.X-R<C.MaxX&&P->Pos.Z+R>C.MinZ&&P->Pos.Z-R<C.MaxZ)
+   {Out+=FString::Printf(TEXT(" [%s x %.2f..%.2f z %.2f..%.2f]"),C.Id.IsEmpty()?TEXT("uten id"):*C.Id,C.MinX,C.MaxX,C.MinZ,C.MaxZ);++Count;}
+  }
+  return Out.IsEmpty()?FString(TEXT(" ingen kollisjonsboks (gangsonen slutter her)")):Out;
+ }
+ void Photo(const FString& Name)
+ {
+  FString Clean;for(const TCHAR C:Name)Clean.AppendChar(FChar::IsAlnum(C)?C:TEXT('-'));
+  if(S.Pending.IsEmpty())S.ShotAt=FPlatformTime::Seconds();
+  S.Pending.Add(FString::Printf(TEXT("%02d-%s"),++S.Shots,*Clean));
+ }
+ void Aim(US47Main* M,const FVector& Target)
+ {
+  const FVector D=Target-S47Three::ToThree(M->Player->EyeUE());M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+ }
+ void Note(const FString& Route,const FString& What,bool bGood,const FString& Line)
+ {
+  auto O=S47J::New();S47J::Set(O,TEXT("route"),Route);S47J::Set(O,TEXT("what"),What);S47J::Set(O,TEXT("pass"),bGood);S47J::Set(O,TEXT("line"),Line);
+  S.Evidence.Add(MakeShared<FJsonValueObject>(O));
+ }
+ void Finish(US47Main* M,const FString& Why)
+ {
+  if(S.Done)return;S.Done=true;
+  if(M&&M->Player){M->Player->TestMove.Reset();M->Player->bTestRun=false;}
+  const bool bAll=S.Total>0&&S.Passed==S.Total&&Why.IsEmpty();
+  auto O=S47J::New();S47J::Set(O,TEXT("status"),bAll?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("passed"),S.Passed);S47J::Set(O,TEXT("total"),S.Total);
+  S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("walkedMetres"),S.Walked);S47J::Set(O,TEXT("looks"),S.Looks);
+  S47J::Set(O,TEXT("floorRays"),S.FloorRays);S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);O->SetArrayField(TEXT("evidence"),S.Evidence);
+  S47J::Set(O,TEXT("method"),TEXT("Freeform, developer case 0. Walker TestMove through AS47Walker's own collision and floor lookup; placed only at a route's start. At every stop the floor is FS47MotelV2::FloorAt and nine rays down find the rendered surface; looks by US47Inter::ExamineAt, the bell by US47Inter::Pick. Room 6 by US47World::GoRoom6 and LeaveRoom6 called directly."));
+  S47J::Set(O,TEXT("limits"),TEXT("API-driven input, not a human playtest. Freeform has no way into room 6 for the player; nobody is in the motel; the pictures need a look."));
+  if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
+  if(!Why.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes: %s"),*Why);
+  UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes %s %d/%d (gikk %.1f m, %d blikk, bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,S.Walked,S.Looks,*S.Root);
+  FPlatformMisc::RequestExitWithStatus(false,bAll?0:1);
+ }
+ // The bell's plate on the office's front wall: FS47Places::MotelDesk on the walk's floor, its middle 1.15 m up (S47Places.cpp, kind
+ // "motel"). The place's own node stands at the world's origin (its shapes are placed in the world), so the aim is this point.
+ FVector BellAt(const AS47Walker* P){const FVector2D D=FS47Places::MotelDesk();return FVector(D.X,P->FloorY+1.15,D.Y);}
+ // The point itself, or for the bell the spot a metre out on the walk.
+ FVector2D Spot(const FWp& Wp){if(Wp.Kind!=EKind::Bell)return FVector2D(Wp.X,Wp.Z);const FVector2D D=FS47Places::MotelDesk();return FVector2D(D.X+1.,D.Y);}
+
+ void BeginRoute(US47Main* M)
+ {
+  const FRoute& R=Routes()[S.Route];AS47Walker* P=M->Player.Get();
+  const FVector2D A=Spot(R.Wps[0]);
+  // A route starts where the one before it ended, or the walker is put at its first point (said in the log).
+  if(FVector2D::Distance(FVector2D(P->Pos.X,P->Pos.Z),A)>.3)
+  {
+   const FVector2D B=Spot(R.Wps[FMath::Min(1,R.Wps.Num()-1)]);P->Place(A.X,A.Y,FMath::Atan2(-(B.X-A.X),-(B.Y-A.Y)));P->SettleOnFloor();
+   UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 route %s: satt ved rutens start %s"),*R.Name,*Where(P));
+  }
+  P->TestMove.Reset();P->bTestRun=false;P->SetCrouch(false);
+  S.Wp=0;S.Phase=0;S.RouteBad=false;S.HaveLast=false;S.Best=1e9;S.BestAt=FPlatformTime::Seconds();S.RouteWalked=0;S.FloorLo=S.FloorHi=P->FloorY;
+  UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 route %s START ved %s"),*R.Name,*Where(P));
+ }
+ void EndRoute(US47Main* M,bool bGood,const FString& Why)
+ {
+  const FRoute& R=Routes()[S.Route];AS47Walker* P=M->Player.Get();P->TestMove.Reset();
+  const FString Line=bGood?FString::Printf(TEXT("S47 MotelV2 route %s PASS stopp %s, gikk %.1f m, gulv %.3f..%.3f"),*R.Name,*Where(P),S.RouteWalked,S.FloorLo,S.FloorHi)
+   :FString::Printf(TEXT("S47 MotelV2 route %s FAIL stoppet ved %s, mot%s: %s"),*R.Name,*Where(P),*HitWhat(M),*Why);
+  UE_LOG(LogTemp,Display,TEXT("%s"),*Line);S.Results.Add(Line);Note(R.Name,TEXT("route"),bGood,Line);
+  ++S.Ran;if(bGood)++S.Passed;
+  Photo(FString::Printf(TEXT("%s%s"),bGood?TEXT(""):TEXT("FAIL-"),*R.Name));
+  S.bAdvance=true;
+ }
+ void Fail(US47Main* M,const FString& Why){S.RouteBad=true;EndRoute(M,false,Why);}
+
+ // Every frame while the walker walks: no jump in position or in the floor it stands on.
+ bool Watch(US47Main* M)
+ {
+  AS47Walker* P=M->Player.Get();
+  if(S.HaveLast)
+  {
+   const double Step=FVector2D(P->Pos.X-S.Last.X,P->Pos.Z-S.Last.Z).Size();
+   if(Step>.65){Fail(M,FString::Printf(TEXT("posisjonen hoppet %.2f m på ett bilde"),Step));return false;}
+   if(FMath::Abs(P->FloorY-S.Last.Y)>.30){Fail(M,FString::Printf(TEXT("gulvet under walkeren hoppet %.2f m"),P->FloorY-S.Last.Y));return false;}
+   S.Walked+=Step;S.RouteWalked+=Step;
+  }
+  S.Last=FVector(P->Pos.X,P->FloorY,P->Pos.Z);S.HaveLast=true;S.FloorLo=FMath::Min(S.FloorLo,P->FloorY);S.FloorHi=FMath::Max(S.FloorHi,P->FloorY);
+  return true;
+ }
+ bool WalkTo(US47Main* M,const FVector2D& T,double Now)
+ {
+  AS47Walker* P=M->Player.Get();const double Dx=T.X-P->Pos.X,Dz=T.Y-P->Pos.Z,D=FMath::Sqrt(Dx*Dx+Dz*Dz);
+  if(D<.08){P->TestMove.Reset();return true;}
+  if(D<S.Best-.05){S.Best=D;S.BestAt=Now;}
+  if(Now-S.BestAt>4){Fail(M,FString::Printf(TEXT("kom ikke videre mot (x %.2f, z %.2f), %.2f m igjen"),T.X,T.Y,D));return false;}
+  P->Yaw=FMath::Atan2(-Dx,-Dz);P->Pitch=-.08;P->TestMove=FVector2D(0,-FMath::Min(1.,D/.4));P->bTestRun=false;return false;
+ }
+ // The floor under the feet at a stop: the motel's own height there, and the rendered surface at it (six of nine rays, as a 2 cm slab
+ // joint can take the three in a line).
+ bool FloorHere(US47Main* M,FString& Why)
+ {
+  const AS47Walker* P=M->Player.Get();const double Floor=FS47MotelV2::FloorAt(P->Pos.X,P->Pos.Z);
+  if(!FMath::IsFinite(Floor)){Why=TEXT("ingen motellflate under føttene (FS47MotelV2::FloorAt)");return false;}
+  if(FMath::Abs(P->FloorY-Floor)>.015){Why=FString::Printf(TEXT("walkerens gulv %.3f er ikke flatens %.3f"),P->FloorY,Floor);return false;}
+  int32 Hits=0;
+  for(const FVector2D& Off:{FVector2D(0,0),FVector2D(.035,0),FVector2D(-.035,0),FVector2D(0,.035),FVector2D(0,-.035),FVector2D(.035,.035),FVector2D(.035,-.035),FVector2D(-.035,.035),FVector2D(-.035,-.035)})
+  {
+   FHitResult H;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47MotelV2RouteFloor),true,P);
+   if(M->Web->GetWorld()->LineTraceSingleByChannel(H,S47Three::ToUE(P->Pos.X+Off.X,Floor+.025,P->Pos.Z+Off.Y),S47Three::ToUE(P->Pos.X+Off.X,Floor-.2,P->Pos.Z+Off.Y),ECC_Visibility,Q)
+    &&FMath::Abs(S47Three::ToThree(H.ImpactPoint).Y-Floor)<.015)++Hits;
+  }
+  S.FloorRays+=9;
+  if(Hits<6){Why=FString::Printf(TEXT("den synlige flaten mangler under føttene: %d av 9 stråler traff på %.3f"),Hits,Floor);return false;}
+  return true;
+ }
+ // The proxy's node: the one of that name, or of a group (the other doors) the child at the walker's z.
+ int32 ProxyNode(US47Main* M,const TCHAR* Proxy)
+ {
+  AS47Web* Web=M->Web.Get();int32 Node=Web->Handle(FString(TEXT("world.motel.proxies."))+Proxy);
+  if(const FS47WebNode* Group=Web->Node(Node))for(const int32 Child:Group->Children)if(FMath::Abs(Web->WorldThree(Child).Z-M->Player->Pos.Z)<.5){Node=Child;break;}
+  if(!Web->Node(Node))if(const FS47WebItem* It=Web->Item(FString(TEXT("look:motel."))+Proxy))Node=It->Node;
+  return Node;
+ }
+
+ void Step(US47Main* M,double Now)
+ {
+  const FRoute& R=Routes()[S.Route];AS47Walker* P=M->Player.Get();
+  if(S.Wp>=R.Wps.Num()){EndRoute(M,!S.RouteBad,FString());return;}
+  const FWp& Wp=R.Wps[S.Wp];
+  if(S.Phase==0)
+  {
+   if(!Watch(M))return;
+   if(!WalkTo(M,Spot(Wp),Now))return;
+   S.Phase=1;S.PhaseAt=Now;return;
+  }
+  const double Since=Now-S.PhaseAt;
+  if(S.Phase==1)
+  {
+   if(Since<.35)return; // the floor eases onto where the feet are
+   FString Why;if(!FloorHere(M,Why)){Fail(M,Why);return;}
+   if(Wp.Kind==EKind::Walk){++S.Wp;S.Phase=0;S.Best=1e9;S.BestAt=Now;return;}
+   if(Wp.Kind==EKind::Bell)
+   {
+    if(!M->Inter->Get(FS47Places::UseId(TEXT("motel")))){Fail(M,TEXT("kontorets nattklokke (ff:place:motel) finnes ikke"));return;}
+    Aim(M,BellAt(P));
+   }
+   else
+   {
+    const int32 Node=ProxyNode(M,Wp.Proxy);
+    if(!M->Web->Node(Node)){Fail(M,FString::Printf(TEXT("motellets %s finnes ikke (world.motel.proxies / look:motel)"),Wp.Proxy));return;}
+    Aim(M,M->Web->WorldThree(Node));
+   }
+   S.Phase=2;S.PhaseAt=Now;return;
+  }
+  if(Since<.4)return;
+  const FVector Eye=P->EyeUE();
+  FString Got,Text;bool bGood=false;
+  if(Wp.Kind==EKind::Bell)
+  {
+   FS47Interactable* It=M->Inter->Get(FS47Places::UseId(TEXT("motel")));
+   Got=M->Inter->Pick(Eye,S47Three::ToUE(BellAt(P))-Eye);bGood=Got==FS47Places::UseId(TEXT("motel"));Text=It&&It->Label?It->Label():FString();bGood&=!Text.IsEmpty();
+  }
+  else
+  {
+   const int32 Node=ProxyNode(M,Wp.Proxy);
+   M->Inter->ExamineAt(Eye,M->Web->WorldUE(Node)-Eye,Got,Text);
+   const FString Name(Wp.Proxy);
+   bGood=!Text.IsEmpty()&&(Got==TEXT("look:motel.")+Name||Got==TEXT("court:")+Name||Got==Name);
+  }
+  ++S.Looks;
+  const FString Line=FString::Printf(TEXT("S47 MotelV2 route %s %s %s ved %s: '%s' sier «%s»"),*R.Name,Wp.Kind==EKind::Bell?TEXT("klokka (E)"):*FString::Printf(TEXT("blikk %s"),Wp.Proxy),
+   bGood?TEXT("PASS"):TEXT("FAIL"),*Where(P),*Got,*Text.Left(60));
+  UE_LOG(LogTemp,Display,TEXT("%s"),*Line);Note(R.Name,Wp.Kind==EKind::Bell?TEXT("bell"):Wp.Proxy,bGood,Line);
+  P->Pitch=-.08;
+  if(!bGood){Fail(M,FString::Printf(TEXT("%s svarte ikke på øyestrålen"),Wp.Kind==EKind::Bell?TEXT("nattklokka"):Wp.Proxy));return;}
+  ++S.Wp;S.Phase=0;S.Best=1e9;S.BestAt=Now;S.HaveLast=false;
+ }
+}
+
+namespace S47MotelV2RouteTest
+{
+ void Update(AS47Web* Web)
+ {
+  if(!FParse::Param(FCommandLine::Get(),TEXT("S47MotelV2RouteTest"))||S.Done)return;
+  US47Main* M=Web?US47Main::Get(Web):nullptr;if(!M)return;
+  const double Now=FPlatformTime::Seconds();
+  if(S.Started&&Now-S.Began>900){Finish(M,TEXT("tidsgrense 900 s"));return;}
+  if(!M->Flow||!M->World||!M->Player||!M->Inter||!M->Web||!M->Story||M->Flow->bStarting||S47Startup::Blocking())return;
+  if(!S.Started)
+  {
+   if(M->World->bBusy||M->Mode!=US47Main::EMode::Play)return;
+   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+   S.Started=true;S.Began=Now;S.Root=FPaths::ProjectSavedDir()/TEXT("MotelV2RouteTest")/FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));IFileManager::Get().MakeDirectory(*S.Root,true);
+   S.Total=Routes().Num()+2; // and room 6 in and out, and the walk away from its door
+   if(!User.StartsWith(TEXT("/tmp/"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),FPaths::ConvertRelativePathToFull(User))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
+   {Finish(M,TEXT("krever -S47Freeform, utviklerkjøring case 0 og en UserDir under /tmp"));return;}
+   for(const TCHAR* Flag:{TEXT("S47FarmV2RouteTest"),TEXT("S47FarmWorldTest"),TEXT("S47FreeformTest"),TEXT("S47MotelTv")})if(FParse::Param(FCommandLine::Get(),Flag)){Finish(M,TEXT("ikke sammen med en annen prøve som styrer spilleren"));return;}
+   // (V2's floors are there only when its kit loaded, FS47MotelV2::Build; the installation's own audit line is in the log)
+   if(!FMath::IsFinite(FS47MotelV2::FloorAt(Aisle,Room6Z))||!FMath::IsFinite(FS47MotelV2::FloorAt(Lot,697.5))){Finish(M,TEXT("motell V2 er ikke inne (ingen V2-flater ved rom 6 og på plassen)"));return;}
+   if(M->UI)M->UI->Close(true);if(M->Freeform->Director)M->Freeform->Director->Stop();
+   if(M->World->bDriving){Finish(M,TEXT("spilleren sitter i bilen ved start"));return;}
+   if(M->World->Area!=Saro)M->World->Enter(Saro);
+   S.Stage=1;S.At=Now;
+   UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 routes START %d ruter og rom 6, bevis %s"),Routes().Num(),*S.Root);return;
+  }
+  if(!S.Pending.IsEmpty())
+  {
+   if(M->Player)M->Player->TestMove.Reset();
+   if(Now-S.ShotAt<.5)return;
+   FScreenshotRequest::RequestScreenshot(S.Root/(S.Pending[0]+TEXT(".png")),true,false);S.Shot.Add(S.Pending[0]);S.Pending.RemoveAt(0);S.ShotAt=Now;S.Hold=Now+.3;return;
+  }
+  if(Now<S.Hold)return;
+  AS47Walker* P=M->Player.Get();
+  if(S.Stage==1)
+  {
+   if(M->World->bBusy||M->Mode!=US47Main::EMode::Play||Now-S.At<1)return;
+   if(M->World->Area!=Saro){Finish(M,TEXT("kom ikke til SARO-området der motellet står"));return;}
+   S.Stage=2;S.Route=0;BeginRoute(M);return;
+  }
+  if(S.Stage==2)
+  {
+   if(M->Mode!=US47Main::EMode::Play)return;
+   if(M->UI&&M->UI->Modal())M->UI->Close(true);
+   if(S.bAdvance)
+   {
+    S.bAdvance=false;
+    if(++S.Route<Routes().Num()){BeginRoute(M);return;}
+    // Room 6: the walker stands in its door's recess (route 7b's end), then in by the world's own way.
+    if(FVector2D(P->Pos.X-Recess,P->Pos.Z-Room6Z).Size()>1.){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: spilleren står ikke ved døra til rom 6"));Finish(M,TEXT("siste rute endte ikke ved rom 6"));return;}
+    UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: Freeform har ingen bruk på døra (US47World::GoRoom6 har ingen kall); kalles direkte fra %s"),*Where(P));
+    M->World->GoRoom6();S.Stage=3;S.At=Now;return;
+   }
+   Step(M,Now);return;
+  }
+  if(S.Stage==3)
+  {
+   if(Now-S.At<3.)return; // (past GoRoom6's half second and its fade, so the picture is of the room)
+   if(M->World->bBusy||M->World->Area!=TEXT("room6")){if(Now-S.At>12){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: GoRoom6 kom ikke inn i rom 6"));++S.Ran;Finish(M,TEXT("rom 6 kunne ikke gås inn i"));}return;}
+   const bool bIn=FMath::IsFinite(P->FloorY)&&FMath::IsFinite(P->Pos.X)&&FMath::IsFinite(P->Pos.Z);
+   // What is under the feet in there is said, not judged: nobody gets in here in Freeform.
+   FHitResult Under;FCollisionQueryParams UnderQ(SCENE_QUERY_STAT(S47MotelV2RouteRoom6),true,P);
+   const bool bUnder=M->Web->GetWorld()->LineTraceSingleByChannel(Under,S47Three::ToUE(P->Pos.X,P->FloorY+.5,P->Pos.Z),S47Three::ToUE(P->Pos.X,P->FloorY-.5,P->Pos.Z),ECC_Visibility,UnderQ);
+   UE_LOG(LogTemp,Display,TEXT("S47 MotelV2 room 6: inne ved %s, gulvflate under føttene: %s"),*Where(P),
+    bUnder?*FString::Printf(TEXT("%s på %.3f"),*GetNameSafe(Under.GetComponent()),S47Three::ToThree(Under.ImpactPoint).Y):TEXT("ingen treff"));
+   if(!bIn){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: spilleren har ingen gyldig plass i rom 6"));++S.Ran;Finish(M,TEXT("rom 6 ga ingen gyldig plass"));return;}
+   Photo(TEXT("rom6-inne"));M->World->LeaveRoom6();S.Stage=4;S.At=Now;return;
+  }
+  if(S.Stage==4)
+  {
+   if(Now-S.At<1.4)return;
+   if(M->World->bBusy||M->World->Area!=Saro){if(Now-S.At>12){S.Results.Add(TEXT("S47 MotelV2 room 6 FAIL: LeaveRoom6 kom ikke ut igjen"));++S.Ran;Finish(M,TEXT("kom ikke ut av rom 6"));}return;}
+   if(Now-S.At<2.2)return;
+   FString Why;const double Off=FVector2D(P->Pos.X-Recess,P->Pos.Z-Room6Z).Size();
+   const bool bFloor=FloorHere(M,Why);const bool bGood=bFloor&&Off<2.5;
+   const FString Line=FString::Printf(TEXT("S47 MotelV2 room 6 %s: inn og ut, satt tilbake ved %s, %.2f m fra døra%s%s"),bGood?TEXT("PASS"):TEXT("FAIL"),*Where(P),Off,bFloor?TEXT(""):TEXT(": "),*Why);
+   UE_LOG(LogTemp,Display,TEXT("%s"),*Line);S.Results.Add(Line);Note(TEXT("rom 6"),TEXT("in-out"),bGood,Line);++S.Ran;if(bGood)++S.Passed;
+   Photo(TEXT("rom6-ute"));
+   // and away from the door on foot, to the lot
+   S.Stage=5;S.Phase=0;S.Wp=0;S.HaveLast=false;S.Best=1e9;S.BestAt=Now;S.RouteWalked=0;S.FloorLo=S.FloorHi=P->FloorY;return;
+  }
+  if(S.Stage==5)
+  {
+   if(M->Mode!=US47Main::EMode::Play)return;
+   if(M->UI&&M->UI->Modal())M->UI->Close(true);
+   static const FVector2D Out[]={FVector2D(Aisle,Room6Z),FVector2D(Aisle,697.5),FVector2D(Lot,697.5)};
+   const auto End=[&](bool bGood,const FString& Why)
+   {
+    P->TestMove.Reset();
+    const FString Line=bGood?FString::Printf(TEXT("S47 MotelV2 route 8 ut av rom 6-plass midt PASS stopp %s, gikk %.1f m"),*Where(P),S.RouteWalked)
+     :FString::Printf(TEXT("S47 MotelV2 route 8 ut av rom 6-plass midt FAIL stoppet ved %s, mot%s: %s"),*Where(P),*HitWhat(M),*Why);
+    UE_LOG(LogTemp,Display,TEXT("%s"),*Line);S.Results.Add(Line);Note(TEXT("8"),TEXT("route"),bGood,Line);++S.Ran;if(bGood)++S.Passed;
+    Finish(M,FString());
+   };
+   if(S.Wp>=int32(UE_ARRAY_COUNT(Out))){End(true,FString());return;}
+   const double Dx=Out[S.Wp].X-P->Pos.X,Dz=Out[S.Wp].Y-P->Pos.Z,D=FMath::Sqrt(Dx*Dx+Dz*Dz);
+   if(S.HaveLast){const double Moved=FVector2D(P->Pos.X-S.Last.X,P->Pos.Z-S.Last.Z).Size();if(Moved>.65){End(false,TEXT("posisjonen hoppet"));return;}S.Walked+=Moved;S.RouteWalked+=Moved;}
+   S.Last=FVector(P->Pos.X,P->FloorY,P->Pos.Z);S.HaveLast=true;
+   if(D<.08){P->TestMove.Reset();++S.Wp;S.Best=1e9;S.BestAt=Now;return;}
+   if(D<S.Best-.05){S.Best=D;S.BestAt=Now;}
+   if(Now-S.BestAt>4){End(false,FString::Printf(TEXT("kom ikke videre mot (x %.2f, z %.2f), %.2f m igjen"),Out[S.Wp].X,Out[S.Wp].Y,D));return;}
+   P->Yaw=FMath::Atan2(-Dx,-Dz);P->Pitch=-.08;P->TestMove=FVector2D(0,-FMath::Min(1.,D/.4));P->bTestRun=false;
+  }
+ }
+}

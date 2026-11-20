@@ -195,7 +195,7 @@ def command(args, clock, view):
             '-UserDir=' + str(leaf / 'profile'), '-unattended', '-NoCrashDialog',
             '-RenderOffscreen', '-windowed', '-ForceRes', f'-ResX={args.width}',
             f'-ResY={args.height}', '-S47SmokeTest', f'-S47Seconds={args.seconds}',
-            '-S47Jump=chapter1', '-S47Face=room', '-S47Quality=high', '-S47Picture=off',
+            '-S47Freeform', '-S47Relaunched', '-S47Face=room', '-S47Quality=high', '-S47Picture=off',
             '-ExecCmds=r.VSync 0,t.MaxFPS 0', '-S47Shot=' + str(leaf / 'view.png'),
             '-S47PropsAt=' + at, '-S47GraphicsReview=' + str(leaf / 'clock-hold'),
             '-S47GraphicsViews=highway', '-S47GraphicsWarmup=3600',

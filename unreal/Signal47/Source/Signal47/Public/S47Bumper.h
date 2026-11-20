@@ -60,7 +60,7 @@ namespace S47Bumper
 	float MasterVolumeFrom(const FString& SettingsJson);
 	// A test or tool run gets no tape: unattended, a relaunch (the tape was seen already), or a switch that names a test or a tool
 	// (Test, Shot, Views, Review, Audit, Journey, Smoke, Seconds, Export, Capture, Sweep, Contract, Tour, Probe, Bench, Relaunched).
-	// Every other -S47 switch starts the game for a player (Tom's launchers: -S47Title, -S47DinerV2, -S47FarmV2, -S47Quality, ...).
+	// Every other -S47 switch starts the game for a player (Tom's launchers: -S47Title, -S47FarmV2, -S47Quality, ...).
 	bool IsToolRun(const FString& CommandLine, bool bUnattended);
 	bool SelfTest(TArray<FString>& Out);
 

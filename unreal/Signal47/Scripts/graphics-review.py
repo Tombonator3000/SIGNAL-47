@@ -282,7 +282,7 @@ def one_run(args, out, views, build_id):
         raise RuntimeError('--seconds is too short for the requested camera batch')
     command = [build_id['path'], 'Signal47', '-UserDir=' + str(out / 'profile'), '-unattended',
                '-NoCrashDialog', '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=' + str(args.width),
-               '-ResY=' + str(args.height), '-S47SmokeTest', '-S47Jump=chapter1',
+               '-ResY=' + str(args.height), '-S47SmokeTest', '-S47Freeform', '-S47Relaunched',
                '-S47Quality=' + args.quality, '-S47Picture=' + picture, '-S47Seconds=' + str(duration),
                '-S47Face=room', '-ExecCmds=r.VSync 0,t.MaxFPS 0', '-S47Shot=' + str(out / 'final.png')]
     if args.mode == 'tour':

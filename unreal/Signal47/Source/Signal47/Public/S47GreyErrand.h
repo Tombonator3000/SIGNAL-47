@@ -93,7 +93,7 @@ namespace S47GreyErrand
  // session, a new seed): it is put away with no record and no rhythm end. End: its night is over (another night by the clock, or
  // daylight, as after a rest), and it ends as any round does.
  enum class EKeep : uint8 { Run, End, Drop };
- SIGNAL47_API EKeep ShouldRun(bool bStory,bool bSession,bool bSeedChanged,int32 NightNow,int32 PlanNight,bool bDaylight);
+ SIGNAL47_API EKeep ShouldRun(bool bSession,bool bSeedChanged,int32 NightNow,int32 PlanNight,bool bDaylight);
 
  SIGNAL47_API FString SeenRecord(const FPlan& P,const FString& Clock,int32 Seen,bool bDrewBack,bool bRan,bool bFromInside);
  SIGNAL47_API FString TraceRecord(EPoi Where,const FString& Clock,bool bDay);
