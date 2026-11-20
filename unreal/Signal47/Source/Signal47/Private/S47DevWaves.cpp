@@ -2780,6 +2780,7 @@ void FS47DevWaves::BeginInPlay(const S47AlienInPlay::FVerdict& V,const S47AlienI
  const int32 Lead=F->Attention?int32(F->Attention->Lead()):int32(FS47Attention::EKind::Num);
  PlayOut=FOutcome();PlayOut.Mode=V.Mode;PlayOut.Kind=KindFor(V.Mode,Lead,G.Seed,G.Night);
  PlayNight=G.Night;PlayCapNight=G.Night; // (the night's one: spent now, whatever comes of it)
+ if(F->Director)F->Director->NoteDanger(); // DECISIONS: one dangerous encounter a night; this is it (the gate already waits on DangerTonight)
  PlayT=0;PlaySignWait=.25;bPlayHalfSaid=false;PlayPhase=EPhase::Warn;PlayArea=M->Web->Area();PlayAttention0=G.Attention;PlaySpots.Reset();
  PlayFrom=FVector(W->Pos.X,W->FloorY,W->Pos.Z);
  // the warning comes from behind the player and out past the lamp, where they are not looking (it will come out of sight there)
