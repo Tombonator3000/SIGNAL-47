@@ -31,4 +31,6 @@ namespace S47SoundExport
 	SIGNAL47_API void HappeningClips(const US47Audio& Live, TArray<FClip>& Out);
 	/** S47NumberCall.cpp (NUMBER-CALL-20261117): the number on the back of the contract, each of its six answers as heard on the handset. */
 	SIGNAL47_API void NumberCallClips(const US47Audio& Live, TArray<FClip>& Out);
+	/** S47EastWingSound.cpp (EASTWING-SOUND-20261120): the east wing's rooms, tubes, fridge, clock, doors, and one walk of its route. */
+	SIGNAL47_API void EastWingClips(const US47Audio& Live, TArray<FClip>& Out);
 }

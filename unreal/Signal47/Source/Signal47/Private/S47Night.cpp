@@ -1,4 +1,6 @@
 #include "S47Night.h"
+#include "S47EastWing.h"
+#include "S47EastWingSound.h"
 #include "S47CameraKit.h"
 #include "S47AlienAIRisk.h"
 #include "S47SaroSeam.h"
@@ -438,6 +440,8 @@ FString US47Night::SurfaceAt() const
 	if (A != TEXT("saro")) return TEXT("dirt");
 	if (M->Web && M->Web->Rect(TEXT("world.motel.zones[2]")).Contains(P)) return TEXT("carpet");
 	if (M->Space != TEXT("yard")) return TEXT("tile");
+	// EASTWING-SOUND-20261120: in the east wing, the room's floor: the lab's sheet vinyl, the slab everywhere else (never the yard's gravel)
+	if (M->EastWing) { const int32 Room = M->EastWing->RoomOfPlayer(); if (Room >= 0) return FS47EastWingSound::Surface(Room); }
 	if (P.Z > 64 && FMath::Abs(P.X + 24) < 6) return TEXT("concrete");   // the highway south and its shoulders
 	return M->Player && M->Player->FloorY < -0.3 ? TEXT("dirt") : TEXT("concrete");
 }
