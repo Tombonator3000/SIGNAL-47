@@ -88,6 +88,9 @@ struct FS47AlbumShot
 	 *  from this clock, collected there as developed. -1: not away. Saved as "townLab", only when away. */
 	double TownUntil = -1;
 	bool IsAway() const { return TownUntil >= 0; }
+	/** LOOP-LEDGER-20261120: developed by the town lab ($3 a roll at the counter), not with SARO's chemicals: the weekly sheet's $2 a
+	 *  print is not charged for it (FS47FreeformSession::WeekCosts). Saved as "townDev", only when set; an older save's are charged as before. */
+	bool bTownDev = false;
 	/** TRAIL-CAM-20261114: exposed on the trail camera's roll (FS47TrailCamera) and still in the camera out at its post: not at the wet
 	 *  bench, not for the town lab, not in the notebook until the roll is collected (FS47Album::TakeFromTrail). Saved as "trailCam",
 	 *  only while set; only exposed film can be in it. */

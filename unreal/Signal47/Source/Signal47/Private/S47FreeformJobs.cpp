@@ -1,4 +1,5 @@
 #include "S47FreeformJobs.h"
+#include "S47LoopLedger.h"
 #include "S47Observing.h"
 #include "S47Json.h"
 
@@ -43,8 +44,9 @@ FString FS47FreeformJobs::ControlText(EControl Control)
  switch(Control)
  {
  case EControl::PointingCross:return TEXT("Five-point physical pointing cross; preserve its measured chart.");
- case EControl::PulsarTiming:return TEXT("RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the 1.18791 s reference at the reel deck and mark the extra ticks."); // (review 14 Nov: the take is retained first; the ticks are found at the deck)
- default:return TEXT("Keep the original: RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the station reference at the reel deck and mark what differs.");
+ // LOOP-LEDGER-20261120: RETAIN TAKE refuses a routine take (FS47FreeformSession::RetainTake): the cards say it only for ANOMALY DETECTED
+ case EControl::PulsarTiming:if(S47LoopLedger::On())return S47LoopLedger::PulsarControl();return TEXT("RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the 1.18791 s reference at the reel deck and mark the extra ticks."); // (review 14 Nov: the take is retained first; the ticks are found at the deck)
+ default:if(S47LoopLedger::On())return S47LoopLedger::ReferenceControl();return TEXT("Keep the original: RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the station reference at the reel deck and mark what differs.");
  }
 }
 FS47FreeformJobs::FCard FS47FreeformJobs::Make(int32 Seed,int32 Day,int32 Slot,int32 Source)
@@ -74,6 +76,7 @@ FS47FreeformJobs::FCard FS47FreeformJobs::Make(int32 Seed,int32 Day,int32 Slot,i
  Out.SuggestedClock=OfDay*60.;
  P.Stage=FString::Printf(TEXT("FREEFORM D%02d / JOB %d"),Out.Day,Out.Slot+1);P.Action=TEXT("START RECORDING");
  P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):TEXT(""),OfDay/60,OfDay%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
+ if(Out.Slot==2&&S47LoopLedger::On())if(const FString Choice=S47LoopLedger::NightCardLine(Out.Source,Out.Day);!Choice.IsEmpty())P.Card+=TEXT("\n")+Choice; // LOOP-LEDGER-20261120: the choice, said
  P.Note=TEXT("Observation card retains its original settings and source identity. Normal measurements remain valid; an anomaly requires independent control before interpretation.");
  return Out;
 }

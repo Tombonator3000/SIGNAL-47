@@ -9,6 +9,7 @@
 #include "S47Legs.h"
 #include "S47OpenLand.h"
 #include "S47Freeform.h"
+#include "S47LoopLedger.h"
 #include "S47FreeformDirector.h"
 #include "S47Observing.h"
 #include "S47Happenings.h"
@@ -1056,11 +1057,13 @@ void FS47FreeformWorld::OpenShop()
  const FCorner Corners[]={
   {TEXT("AT THE REGISTER / GAS AND DRY CELLS"),TEXT("Fuel at the REGULAR pump outside; cans and cells here. Cigarettes in the rack behind the register."),{TEXT("fuel"),TEXT("cell"),TEXT("water"),TEXT("spare"),TEXT("cigarettes")}},
   {TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"),TEXT("Film here, and developing: exposed film goes to the lab in Socorro on the afternoon bus, the prints back here at noon the next day, $3 a roll. SARO's own darkroom is free and quicker."),{TEXT("film")}},
+  // (LOOP-LEDGER-20261120: the darkroom is not free: s47.loop.Ledger says its $2 a print below, as the weekly sheet charges it)
   {TEXT("SARO PARTS / ON THE COUNTY CONTRACT"),TEXT("The station's repair parts are kept back here for SARO. Fuses and foil are at the Feed & Seed too."),{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("drive_motor"),TEXT("recorder_donor"),TEXT("foil"),TEXT("tubes")}}};
  for(const FCorner& Corner:Corners)
  {
   Rows.Add(S47Kit::Section(Corner.Title));
-  Rows.Add(S47Kit::Small(Corner.Note));
+  const bool bFilmCorner=FCString::Strcmp(Corner.Title,TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"))==0;
+  Rows.Add(S47Kit::Small(bFilmCorner&&S47LoopLedger::On()?S47LoopLedger::DarkroomCounterNote():FString(Corner.Note)));
   // TOWN-LAB-20261118 (TOWN-SHOPS: developing in town): exposed film left here goes to Socorro and comes back developed at noon the
   // next day, $3 a roll (FS47Album::SendToTown); collected here, a print is the same as one collected at SARO's wet bench, for OPS.
   if(FCString::Strcmp(Corner.Title,TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"))==0&&M->Night&&M->Night->Album)

@@ -1073,6 +1073,18 @@ public:
  enum class EPayAs:uint8{Desk,Field,Ward,Outside};
  struct FNightPay{int32 Night=0,Desk=0,Field=0,Ward=0,Outside=0,Held=0;int32 Total() const{return Desk+Field+Ward+Outside;}};
  FNightPay NightPay;EPayAs PayAs=EPayAs::Desk;double PaySoundAt=-1e9;
+ // LOOP-LEDGER-20261120 (S47LoopLedger, s47.loop.Ledger): one registration, one stamped pay slip. Between OpenSlip and CloseSlip the
+ // pays say themselves as lines on the slip (SlipNote: true when it took the line, and no toast of its own follows), Earn counts what
+ // was paid and held, and CloseSlip shows it as one toast with the desk stamp (the milestone's sound when a first of its kind is on
+ // it). Not saved: a slip is one moment. CloseSlip returns the slip's text, empty when none was open (the rules off, or the setting).
+ TArray<FString> SlipLines;int32 SlipDepth=0,SlipPaid=0,SlipHeld=0;bool bSlipMilestone=false; // SlipDepth: 0 closed, 1 open
+ bool OpenSlip(); // true when this call opened it (and so is the one to close it)
+ bool SlipOpen() const{return SlipDepth>0;}
+ bool SlipNote(const FString& Line);
+ FString CloseSlip(const FString& Title,const FString& Tail=FString());
+ // LOOP-LEDGER-20261120: a careful take's packet section when it got no bearing (S47LoopLedger::CareSection), set by CollectChart for the
+ // PrintJob of its packet only (not saved: the packet's page keeps it)
+ FString CarePage;
  // SAVE-SAFETY-20261116: the fields of the loaded "freeform" this build does not know (a newer build's), put back by every Save
  mutable TMap<FString,TSharedPtr<FJsonValue>> UnknownSaved;
  // SAVE-SAFETY-20261117: the names this build knows: the list of what Save (and its helpers) can write, and everything a Save in this

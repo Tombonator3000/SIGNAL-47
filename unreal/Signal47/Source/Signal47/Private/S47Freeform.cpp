@@ -40,6 +40,7 @@
 #include "S47Openings.h"
 #include "S47Outfit.h"
 #include "S47Places.h"
+#include "S47LoopLedger.h"
 #include "S47Script.h"
 #include "S47Witness.h"
 #include "S47EventPlaces.h"
@@ -1446,11 +1447,15 @@ bool FS47FreeformSession::OutTakeTonight(const FJob& Except)const
 }
 bool FS47FreeformSession::OddCarries(const FJob& J)const
 {
+ // LOOP-LEDGER-20261120 (s47.loop.Ledger): a Virgo A night card that day (chosen at OPS, or the week's own) takes the night's odd take on
+ // the night card's days and on half the pulsar's (S47LoopLedger::VirgoCarrier), from VirgoFrom: moved, never added (one a night, and
+ // only what is out there tonight, as ever)
+ const bool bVirgo=J.CaseTest<0&&J.Day>=S47LoopLedger::VirgoFrom&&S47LoopLedger::On()&&Work.ContainsByPredicate([&J](const FJob& X){return X.Day==J.Day&&X.Slot==2&&X.Source==3&&X.CaseTest<0;});
  // Before AnyCardFrom, as ever: the pulsar's card (an incident card is a pulsar card too).
- if(J.Day<AnyCardFrom||J.CaseTest>=0)return J.Slot==1;
+ if(!bVirgo&&(J.Day<AnyCardFrom||J.CaseTest>=0))return J.Slot==1;
  if(J.Slot!=1&&J.Slot!=2)return false; // never the pointing cross
  if(OutTakeTonight(J))return false; // at most one a night
- const int32 Carrier=OddCarrier(JobSeed,J.Day);
+ const int32 Carrier=bVirgo?S47LoopLedger::VirgoCarrier(JobSeed,J.Day,J.Day>=AnyCardFrom?OddCarrier(JobSeed,J.Day):1):OddCarrier(JobSeed,J.Day);
  if(J.Slot==Carrier)return true;
  // the other card only once the day's carrier is past without it (worked plainly: its gates did not fit when it was tuned)
  return Work.ContainsByPredicate([&](const FJob& X){return &X!=&J&&X.bGenerated&&X.Day==J.Day&&X.Slot==Carrier&&X.CaseTest<0&&X.Stage>EJobStage::Pointed&&!X.bAnomaly;});
@@ -1643,6 +1648,7 @@ void FS47FreeformSession::PrintJob(bool bPacket,bool bShow)
   if(Places)if(const FString Section=Places->PacketSection(J->Id);!Section.IsEmpty())D.Page+=TEXT("\n\n")+Section;
   // FIELD-SOURCES-20261114 trinn 2: what the take shows of its source when there is no bearing of its own to print (never its name)
   if(const FString Pulse=PulsePacketLine(*J);!Pulse.IsEmpty()&&!(Places&&Places->HeldFor(J->Id)))D.Page+=TEXT("\n\n")+Pulse;
+  if(!CarePage.IsEmpty())D.Page+=TEXT("\n\n")+CarePage; // LOOP-LEDGER-20261120: HAND FIX / MARKS TIGHT with no bearing
  }
  D.Transcript=D.Page;M->Story->AddDoc(D);if(bShow&&M->UI)M->UI->Document(D);
 }
@@ -1658,6 +1664,19 @@ bool FS47FreeformSession::CollectChart()
  if(PrintFeed(Work[Pending],Kind)<PrinterSeconds){Feedback=PrinterHint();Changed(Feedback);return false;}
  if(Pending!=Selected&&!SelectJob(Pending)){Feedback=TEXT("Paper is waiting for ")+Work[Pending].Id+TEXT(". Finish the active recording or control, then collect it here.");return false;}
  FJob* J=Job();
+ // LOOP-LEDGER-20261120 (S47LoopLedger): a careful take (a sky fix by hand, marks tight round the ticks) whose registration got no bearing
+ // (none held for its packet) still prints so on its packet, stamped, with a ring round the nearest place found to where it leaned
+ const bool bHandFix=J->SkyBy==1,bTightMarks=J->bOwnMarks&&MarksTight(J->MarkStart,J->MarkEnd);
+ bool bCare=false;FString CarePlace;
+ if(Kind!=0&&Kind!=2&&S47LoopLedger::On()&&RulesLive()&&Places&&PlainAnomaly(*J)&&(bHandFix||bTightMarks)&&!Places->HeldFor(J->Id))
+ {
+  double RefX=0,RefZ=0;bool bRef=false;
+  if(const FS47FieldSources::FSource* Src=J->SourceId.IsEmpty()?nullptr:FieldSources.Find(J->SourceId)){RefX=Src->X;RefZ=Src->Z;bRef=true;}
+  else if(Happenings){const int32 Night=NightOf(WorldClock);FString Event,Title;bool bAhead=false;bRef=Happenings->OutTonight(Night,Event,Title,RefX,RefZ,bAhead)&&(!Director||Director->MayPointAt(Event,WorldClock,Night));}
+  const int32 Branches=Field&&Field->ArrayWear().bActive?Field->ArrayWear().Restored.Num():0;
+  CarePlace=Places->CareRing(DayNumber,WorldClock,Branches,FS47Places::CarefulSteps(bHandFix,bTightMarks),RefX,RefZ,bRef);
+  CarePage=S47LoopLedger::CareSection(bHandFix,bTightMarks,CarePlace);bCare=!CarePage.IsEmpty();
+ }
  // The motor needs power; an already completed sheet does not.
  if(Kind==0)
  {
@@ -1669,7 +1688,7 @@ bool FS47FreeformSession::CollectChart()
  else if(Kind==2){CollectDuplicate();if(!J->bDuplicateCollected)return false;}
  else
  {
-  J->Stage=EJobStage::Packet;PrintJob(true);
+  J->Stage=EJobStage::Packet;PrintJob(true);CarePage.Empty();
   // GAMEPLAY-LOOP-01: an extra-tick take has no chart to collect; the array's line of tonight comes under its packet instead
   if(PlainAnomaly(*J)&&Happenings){const FString Said=Happenings->WordOfTonight(TEXT("printer"));if(!Said.IsEmpty()&&M&&M->UI)M->UI->Toast(Said,8);}
   // LOOP-SLIP-IN-PACKET-20261113 (→ M3): the packet's last page is the bearing: on the map, in the field record and the toast now, and
@@ -1688,6 +1707,12 @@ bool FS47FreeformSession::CollectChart()
  if(M&&M->Audio&&M->Web)M->Audio->Play(TEXT("paper0"),.5f,M->Web->PropLocation(TEXT("printer")));
  // LOOP-R7A-20261117: a duplicate has said itself (its page opens): no second line on top of it
  if(Kind==2){Changed();return true;}
+ if(bCare) // LOOP-LEDGER-20261120: the careful work's stamp, and where the ring is, in the one line
+ {
+  if(M&&IsValid(M->Audio))M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.55f,.Rate=1.3f});
+  PaySoundAt=-1e9;PaySound();
+  Changed(S47LoopLedger::CareToast(bHandFix,bTightMarks,CarePlace),S47Feedback::TierOf(S47Feedback::EEvent::ChartCollected));return true;
+ }
  Changed(Kind==0?TEXT("Chart collected."):TEXT("Packet collected."),S47Feedback::TierOf(S47Feedback::EEvent::ChartCollected));return true;
 }
 
@@ -2068,11 +2093,12 @@ void FS47FreeformSession::Earn(int32 Amount)
  Cash=FMath::Min(1000080,Cash+Amount-Paid-Sheet);
  // LOOP-R1-20261116 (Tom: pay that only cleared the credit looked like no pay at all): said, when some of it went there
  LastHeld=Paid+Sheet;
- if(LastHeld>0&&M&&M->UI)M->UI->Toast(HeldLine(Amount,LastHeld),5);
+ if(SlipDepth>0){SlipPaid+=Amount;SlipHeld+=LastHeld;} // LOOP-LEDGER-20261120: said on the slip (CloseSlip), the stamp there too
+ else if(LastHeld>0&&M&&M->UI)M->UI->Toast(HeldLine(Amount,LastHeld),5);
  // LOOP-R2A-20261116: pay is heard (a short stamp and slip) and counted for the morning sheet by kind
  {const int32 Night=NightOf(WorldClock);if(NightPay.Night!=Night){if(NightPay.Night>0&&NightPay.Night<Night)StepMorningSheet();NightPay=FNightPay();NightPay.Night=Night;}
   (PayAs==EPayAs::Field?NightPay.Field:PayAs==EPayAs::Ward?NightPay.Ward:PayAs==EPayAs::Outside?NightPay.Outside:NightPay.Desk)+=Amount;NightPay.Held+=LastHeld;}
- PaySound();
+ if(SlipDepth<=0)PaySound();
  Changed();
 }
 FString FS47FreeformSession::HeldLine(int32 Amount,int32 Held)
@@ -2403,7 +2429,7 @@ void FS47FreeformSession::OpenOperations()
  {
   TArray<S47Kit::FW> A;const FJob* J=CurrentJob();if(!J)return S47Kit::Col(A);
   if(Tutorial==1)A.Add(T::Button(TEXT("Accept this job and start the shift"),[this]{AcceptTutorialJob();OpenOperations();},true));
-  if(J->Slot==2&&J->Stage==EJobStage::New)A.Add(S47Kit::Row({T::Button(TEXT("Third job: hydrogen drift"),[this]{ChooseThird(false);OpenOperations();}),T::Button(TEXT("Third job: Virgo A"),[this]{ChooseThird(true);OpenOperations();})}));
+  if(J->Slot==2&&J->Stage==EJobStage::New)A.Add(S47Kit::Row({T::Button(S47LoopLedger::On()?S47LoopLedger::NightCardButton(false):FString(TEXT("Third job: hydrogen drift")),[this]{ChooseThird(false);OpenOperations();}),T::Button(S47LoopLedger::On()?S47LoopLedger::NightCardButton(true):FString(TEXT("Third job: Virgo A")),[this]{ChooseThird(true);OpenOperations();})}));
   if(J->Stage==EJobStage::Recorded)
   {
    if(J->bAnomaly)
@@ -4493,6 +4519,7 @@ int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why)const
  if(bClean&&CleanBonusFor(J)){B+=CleanBonus;For.Add(TEXT("a clean recording"));}
  const bool bByAssist=bClean&&!CleanBonusFor(J);
  if(J.bAnomaly&&(J.bControl||J.bAudioReviewed)){B+=ControlBonus;For.Add(TEXT("checking the anomaly"));} // GAMEPLAY-LOOP-01: the reel check is the extra-tick take's
+ if(const int32 Virgo=S47LoopLedger::VirgoPayFor(J.Slot,J.Source,J.CaseTest);Virgo>0){B+=Virgo;For.Add(TEXT("the Virgo A watch"));} // LOOP-LEDGER-20261120: the night card's choice
  if(Why)*Why=B>0?FString::Printf(TEXT(" ($%d of it for %s%s)"),B,*JoinAnd(For),bByAssist?TEXT("; no clean bonus, the sky fix was by assist"):TEXT(""))
   :bByAssist?FString(TEXT(" (no bonus: late, and the sky fix was by assist)")):FString(TEXT(" (no bonus: late, and the recording does not read)"));
  return B;
@@ -4509,7 +4536,7 @@ void FS47FreeformSession::DeskWork(const FJob& J)
  const int32 Minutes=bKnown?FMath::Clamp(int32((WorldClock-J.ReferenceClock)/60.),0,6000):0;
  if(DeskNight!=NightOf(WorldClock)){DeskNight=NightOf(WorldClock);DeskCards=0;}
  const int32 Tonight=++DeskCards;
- const double Hours=Tonight>=3?DeskHoursThirdCard:DeskHoursPerCard;
+ const double Hours=(Tonight>=3?DeskHoursThirdCard:DeskHoursPerCard)+S47LoopLedger::VirgoHoursFor(J.Slot,J.Source,J.CaseTest); // LOOP-LEDGER-20261120: Virgo A is longer at the screen
  if(Fatigue)Fatigue->Desk(Hours);
  const double Hour=FMath::Fmod(WorldClock,SecondsPerDay)/3600.;
  DeskLine=DeskText(bKnown,bEarlier,Minutes,Tonight,Hour);
@@ -4531,6 +4558,7 @@ int32 FS47FreeformSession::EarnSide(int32 Amount,const TCHAR* Kind)
  // LOOP-R2A-20261116: field money is counted as such (Dr. Ward's replies apart), and says what is left of the week's allowance
  SidePaid+=Pay;PayAs=Kind&&FCString::Strcmp(Kind,TEXT("sample to Dr. Ward"))==0?EPayAs::Ward:EPayAs::Field;Earn(Pay);PayAs=EPayAs::Desk;
  // ECON-R3-20261117: close work (EarnFieldFor) is said in the same toast
+ if(SlipNote(FString::Printf(TEXT("$%d %s"),Pay,Kind?Kind:TEXT("field pay"))))return Pay; // LOOP-LEDGER-20261120: a line on the slip (close work its own)
  if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("Field pay $%d. "),Pay)+(CloseTail>0?FString::Printf(TEXT("+$%d close work. "),CloseTail):FString())+AllowanceLine(),4);
  return Pay;
 }
@@ -4588,6 +4616,7 @@ FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
  if(M&&M->Night&&M->Night->Album)for(const FS47AlbumShot& P:M->Night->Album->Shots())
  {
   if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used
+  if(P.bTownDev&&S47LoopLedger::On())continue; // LOOP-LEDGER-20261120: the town lab's prints were paid at the counter ($3 a roll)
   const int32 On=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-8*3600.)/SecondsPerDay))+1);
   if(On>=First&&On<=Last)++X.Prints;
  }
@@ -7339,6 +7368,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   if(E0<0||E1<0||E2<0||L0<0||L1<0||L2<0)Check(false,TEXT("LOOP-ANOMALY-ANY-CARD: days 14 and 15 have their three cards"));
   else
   {
+   Odd.Work[E2].Source=Odd.Work[L2].Source=2; // (the plain rule, with hydrogen drift: a Virgo A card moves the take, LOOP-LEDGER-20261120, tested below)
    const int32 Carrier=OddCarrier(Odd.JobSeed,15),Other=Carrier==1?2:1;const int32 LC=Carrier==1?L1:L2,LO=Carrier==1?L2:L1;
    const bool bDay14=!Odd.OddCarries(Odd.Work[E0])&&Odd.OddCarries(Odd.Work[E1])&&!Odd.OddCarries(Odd.Work[E2]);
    const bool bFirst=Odd.OddCarries(Odd.Work[LC])&&!Odd.OddCarries(Odd.Work[LO])&&!Odd.OddCarries(Odd.Work[L0]);

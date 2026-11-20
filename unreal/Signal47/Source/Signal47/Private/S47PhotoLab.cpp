@@ -17,6 +17,7 @@
 #include "S47Inter.h"
 #include "S47Keys.h"
 #include "S47Kit.h"
+#include "S47LoopLedger.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Panels.h"
@@ -391,6 +392,16 @@ void FS47PhotoLab::UseWetBench()
 		if (const FString Shows = !M->Freeform->Director ? FString() : M->Freeform->Director->PrintEmpty(Id) ? S47PhotoOwn::EmptyLine(1, 1) : M->Freeform->Director->PrintLine(Id); !Shows.IsEmpty()) Done.Add(S47Kit::Text(Shows));
 		if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
 		Done.Add(S47Kit::Text(TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")));
+		// LOOP-LEDGER-20261120: the chemicals were used: what the weekly sheet charges for it (WeekCosts counts it by the frame's day)
+		if (S47LoopLedger::On() && Finished && !Finished->bTownDev && M->Freeform->RulesLive())
+		{
+			const int32 ShotDay = FMath::Max(1, int32(FMath::FloorToDouble((Finished->Clock - 8 * 3600.) / 86400.)) + 1), ShotWeek = (ShotDay - 1) / 7 + 1;
+			if (ShotWeek * 7 + 1 >= M->Freeform->NextReviewDay())
+			{
+				Done.Add(S47Kit::Text(S47LoopLedger::ChemicalsLine(M->Freeform->WeekCosts(ShotWeek).Prints)));
+				if (US47Audio* A = Au()) { A->Sfx(TEXT("click"), FS47Sound{ .Gain = .4f, .Rate = .7f, .When = .35f }); A->Sfx(TEXT("paper1"), FS47Sound{ .Gain = .3f, .When = .45f }); } // the sheet's tick
+			}
+		}
 		if (M->Night->Album->PendingLabPhoto()) Done.Add(S47Kit::Button(TEXT("DEVELOP NEXT EXPOSED PHOTOGRAPH"), [this] { UseWetBench(); }, true));
 		if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Done)));
 	}));

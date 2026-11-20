@@ -1,0 +1,190 @@
+#include "S47LoopLedger.h"
+#include "HAL/IConsoleManager.h"
+#include "S47Attention.h"
+#include "S47Dossier.h"
+#include "S47Freeform.h"
+
+// LOOP-LEDGER-20261120: see S47LoopLedger.h. The words and the numbers here; the hooks where the costs and pays already are.
+// (Not the Caliche Ledger, the town's paper: S47Ledger.)
+namespace S47LoopLedgerLocal
+{
+ TAutoConsoleVariable<int32> CVarLoopLedger(TEXT("s47.loop.Ledger"),1,TEXT("LOOP-LEDGER-20261120: the player sees what things cost and earned (darkroom, truck wear, one pay slip, the night card's choice, careful takes, hot frames). 1 on, 0 as before."));
+ uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
+ FString CareWho(bool bHandFix,bool bTight)
+ {
+  return bHandFix&&bTight?FString(TEXT("HAND FIX / MARKS TIGHT")):bHandFix?FString(TEXT("HAND FIX")):bTight?FString(TEXT("MARKS TIGHT")):FString();
+ }
+}
+static_assert(S47LoopLedger::HotAt==FS47Attention::WarnAt,"the hot frame starts with the first warning");
+
+bool S47LoopLedger::On(){return S47LoopLedgerLocal::CVarLoopLedger.GetValueOnAnyThread()!=0;}
+
+FString S47LoopLedger::DarkroomCounterNote()
+{
+ return FString::Printf(TEXT("Film here, and developing: exposed film goes to the lab in Socorro on the afternoon bus, the prints back here at noon the next day, $3 a roll and nothing more. SARO's own darkroom is quicker, but its chemicals go on the weekly sheet: $%d a print, at most $%d a week."),
+  int32(FS47FreeformSession::FilmPerPrint),int32(FS47FreeformSession::FilmCap));
+}
+FString S47LoopLedger::ChemicalsLine(int32 PrintsThisWeek)
+{
+ const int32 Per=FS47FreeformSession::FilmPerPrint,Cap=FS47FreeformSession::FilmCap,N=FMath::Max(1,PrintsThisWeek);
+ if((N-1)*Per>=Cap)return FString::Printf(TEXT("CHEMICALS / This week's are already at the $%d most: this print adds nothing to the weekly sheet."),Cap);
+ return FString::Printf(TEXT("CHEMICALS / -$%d on the weekly sheet. This week %d %s, $%d of the $%d most."),Per,N,N==1?TEXT("print"):TEXT("prints"),FMath::Min(Cap,N*Per),Cap);
+}
+int32 S47LoopLedger::TripWear(double WeekKm,double TripKm)
+{
+ if(!FMath::IsFinite(WeekKm)||!FMath::IsFinite(TripKm)||TripKm<=0)return 0;
+ return FMath::Max(0,FS47FreeformSession::WearFor(WeekKm)-FS47FreeformSession::WearFor(FMath::Max(0.,WeekKm-TripKm)));
+}
+FString S47LoopLedger::KmWords(double Km)
+{
+ int32 N=FMath::IsFinite(Km)?FMath::Max(0,int32(FMath::RoundToDouble(FMath::Min(Km,1e6)))):0;
+ if(FString::FromInt(N).Contains(TEXT("47")))--N; // (the station's number is never printed by chance)
+ return FString::FromInt(N);
+}
+FString S47LoopLedger::TripLine(double TripKm,double WeekKm)
+{
+ const int32 Cap=FS47FreeformSession::WearCap,Week=FS47FreeformSession::WearFor(WeekKm),Trip=TripWear(WeekKm,TripKm);
+ const FString Tail=Week>=Cap?FString::Printf(TEXT("The week's wear is at the $%d most: more driving costs nothing until the sheet."),Cap)
+  :FString::Printf(TEXT("Week so far %s km, $%d of the $%d most."),*KmWords(WeekKm),Week,Cap);
+ return FString::Printf(TEXT("TRUCK / %s km this trip: tires, oil and wear $%d on the weekly sheet. %s"),*KmWords(TripKm),Trip,*Tail);
+}
+FString S47LoopLedger::WearSoFarLine(double WeekKm)
+{
+ return FString::Printf(TEXT("Truck wear so far this week: %s km, $%d on the weekly sheet (at most $%d)."),*KmWords(WeekKm),FS47FreeformSession::WearFor(WeekKm),int32(FS47FreeformSession::WearCap));
+}
+FString S47LoopLedger::SlipText(const FString& Title,const TArray<FString>& Parts,int32 Paid,int32 Held,const FString& Tail)
+{
+ FString T=FString::Printf(TEXT("OPS PAY SLIP / %s / PAID $%d"),*Title,FMath::Max(0,Paid));
+ for(const FString& L:Parts)if(!L.IsEmpty())T+=TEXT(" / ")+L;
+ if(Held>0)T+=FString::Printf(TEXT(" / $%d of it held against credit first"),Held);
+ if(!Tail.IsEmpty())T+=TEXT(" / ")+Tail;
+ return T;
+}
+FString S47LoopLedger::PulsarControl()
+{
+ return TEXT("Pulsar timing against the 1.18791 s reference. A routine take goes straight to OPS. If the receiver says ANOMALY DETECTED: RETAIN TAKE on the RECORD tab, then mark the extra ticks at the reel deck.");
+}
+FString S47LoopLedger::ReferenceControl()
+{
+ return TEXT("A routine take goes straight to OPS. If the receiver says ANOMALY DETECTED: RETAIN TAKE on the RECORD tab (the original is kept), then compare it with the station reference at the reel deck and mark what differs.");
+}
+FString S47LoopLedger::NightCardLine(int32 Source,int32 Day)
+{
+ if(Source==3)return FString::Printf(TEXT("VIRGO A / $%d MORE THAN THE PLAIN RATE. A FAINT SOURCE: %sTHE NIGHT'S ODD TAKE LANDS ON THIS CARD MORE OFTEN. LONGER AT THE SCREEN: MORE TIRING."),VirgoPay,
+  Day<VirgoFrom?*FString::Printf(TEXT("FROM NIGHT %d "),VirgoFrom):TEXT(""));
+ if(Source==2)return TEXT("HYDROGEN DRIFT / THE PLAIN RATE. A QUIET SURVEY: THE NIGHT'S ODD TAKE SELDOM LANDS ON IT. NO EXTRA HOURS AT THE SCREEN.");
+ return FString();
+}
+FString S47LoopLedger::NightCardButton(bool bVirgo)
+{
+ return bVirgo?FString::Printf(TEXT("Third job: Virgo A (+$%d, odder takes, more tiring)"),VirgoPay):FString(TEXT("Third job: hydrogen drift (plain rate, quiet)"));
+}
+int32 S47LoopLedger::VirgoPayFor(int32 Slot,int32 Source,int32 CaseTest){return On()&&Slot==2&&Source==3&&CaseTest<0?VirgoPay:0;}
+double S47LoopLedger::VirgoHoursFor(int32 Slot,int32 Source,int32 CaseTest){return On()&&Slot==2&&Source==3&&CaseTest<0?VirgoDeskHours:0.;}
+int32 S47LoopLedger::VirgoCarrier(int32 Seed,int32 Day,int32 Base)
+{
+ if(Base==2)return 2;
+ const uint32 V=S47LoopLedgerLocal::Mix(uint32(Seed)*0x9E3779B1u^S47LoopLedgerLocal::Mix(uint32(Day)+0x5649524fu));
+ return (V&8u)?2:1;
+}
+FString S47LoopLedger::CareSection(bool bHandFix,bool bTight,const FString& PlaceTitle)
+{
+ const FString Who=S47LoopLedgerLocal::CareWho(bHandFix,bTight);
+ if(Who.IsEmpty())return FString();
+ FString T=Who+TEXT("\nNO BEARING COULD BE FIXED TONIGHT, BUT THE CAREFUL WORK IS ON FILE.");
+ T+=PlaceTitle.IsEmpty()?FString(TEXT("\nTHERE IS NO PLACE ON YOUR MAP TO RING YET."))
+  :FString::Printf(TEXT("\nTHE PLOTTER PENCILLED A RING ROUND %s, THE NEAREST PLACE YOU HAVE FOUND TO WHERE THIS TAKE LEANED. LOOK THERE AGAIN BEFORE NOON."),*PlaceTitle.ToUpper());
+ return T;
+}
+FString S47LoopLedger::CareToast(bool bHandFix,bool bTight,const FString& PlaceTitle)
+{
+ const FString Who=S47LoopLedgerLocal::CareWho(bHandFix,bTight);
+ if(Who.IsEmpty())return FString();
+ return PlaceTitle.IsEmpty()?FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but the careful work is on file."),*Who)
+  :FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but a ring is pencilled round %s on your map."),*Who,*PlaceTitle);
+}
+FString S47LoopLedger::CareRow(const FString& Where)
+{
+ return FString::Printf(TEXT("CAREFUL TAKE / A ring pencilled round a place you know, %s. Look again before noon."),*Where);
+}
+FString S47LoopLedger::LookedBackLine()
+{
+ return FString::Printf(TEXT("They looked back. Something out there has noticed the long looks and the photographs. From now on a frame of them is a hot frame: OPS pays $%d more for it, and it draws them closer."),HotFramePay);
+}
+FString S47LoopLedger::LookedBackToast()
+{
+ return FString::Printf(TEXT("NOTEBOOK / Pencilled: THEY LOOKED BACK. A frame of them now pays $%d more at OPS, and draws them closer."),HotFramePay);
+}
+bool S47LoopLedger::HotFrame(double Attention){return On()&&FMath::IsFinite(Attention)&&Attention>=HotAt;}
+FString S47LoopLedger::HotShutterTail(){return FString::Printf(TEXT(" HOT FRAME: they are watching. +$%d at OPS."),HotFramePay);}
+
+bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
+{
+ bool bOk=true;
+ const auto Check=[&bOk,&Lines](bool bGood,const FString& Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("LOOP-LEDGER: ")+Name);};
+ using FSession=FS47FreeformSession;
+ const bool bOn=On();
+ { // 1: the darkroom's words agree with the weekly sheet (WeekCosts: FilmPerPrint a print, FilmCap a week)
+  const FString Note=DarkroomCounterNote();
+  Check(Note.Contains(FString::Printf(TEXT("$%d a print, at most $%d a week"),int32(FSession::FilmPerPrint),int32(FSession::FilmCap)))&&!Note.Contains(TEXT("free"))&&Note.Contains(TEXT("$3 a roll and nothing more")),
+   TEXT("the film counter says the darkroom's chemicals cost $2 a print, at most $10 a week, on the weekly sheet (it said free)"));
+  Check(ChemicalsLine(1).Contains(TEXT("-$2 on the weekly sheet"))&&ChemicalsLine(3).Contains(TEXT("$6 of the $10"))&&ChemicalsLine(5).Contains(TEXT("$10 of the $10"))
+   &&ChemicalsLine(6).Contains(TEXT("adds nothing"))&&ChemicalsLine(0)==ChemicalsLine(1)&&S47Dossier::LintWords({ChemicalsLine(1),ChemicalsLine(6),Note}).IsEmpty(),
+   TEXT("the wet bench says -$2 chemicals as a print is collected, the week's running sum, and nothing more past the $10"));
+ }
+ { // 2: the trip's wear is what the week's sheet charges for it (WearFor of the week's kilometres, a step each 2 km)
+  bool bSum=true;
+  for(int32 A=0;A<=60;++A)for(int32 B=0;B<=20;++B)
+  {
+   const double First=A*.75,Second=B*1.25; // two trips, one after the other, in the same week (binary fractions: the sums are exact)
+   bSum&=TripWear(First,First)+TripWear(First+Second,Second)==FSession::WearFor(First+Second);
+  }
+  Check(bSum&&TripWear(1.9,1.9)==0&&TripWear(4.,4.)==2*FSession::WearPerTwoKm&&TripWear(200,10)==0&&TripWear(10,-3)==0&&TripWear(FMath::Sqrt(-1.),2)==0,
+   TEXT("each trip's wear adds up to the week's (WearFor): nothing under 2 km, $1 a 2 km, nothing past the $15 cap"));
+  const FString Line=TripLine(12.4,18.2),Capped=TripLine(5,40);
+  Check(Line.StartsWith(TEXT("TRUCK / 12 km this trip"))&&Line.Contains(FString::Printf(TEXT("$%d on the weekly sheet"),TripWear(18.2,12.4)))&&Line.Contains(TEXT("Week so far 18 km, $9 of the $15 most."))
+   &&Capped.Contains(TEXT("at the $15 most"))&&WearSoFarLine(18.2).Contains(TEXT("18 km, $9"))&&KmWords(47.2)==TEXT("46")&&KmWords(147)==TEXT("146")&&KmWords(-2)==TEXT("0")
+   &&S47Dossier::LintWords({Line,Capped,WearSoFarLine(18.2)}).IsEmpty(),
+   TEXT("getting out at SARO says the trip's km and its wear on the sheet, and the week's; the morning sheet says the week's; never prints 47"));
+ }
+ { // 3: one slip, a line for each part
+  const FString T=SlipText(TEXT("FIELD PHOTOGRAPH"),{TEXT("$20 photo credit"),FString(),TEXT("+$10 close work"),TEXT("+$15 first landing site on file")},45,0,TEXT("Allowance $26 of $60 left this week."));
+  Check(T==TEXT("OPS PAY SLIP / FIELD PHOTOGRAPH / PAID $45 / $20 photo credit / +$10 close work / +$15 first landing site on file / Allowance $26 of $60 left this week.")
+   &&SlipText(TEXT("X"),{},8,3,FString())==TEXT("OPS PAY SLIP / X / PAID $8 / $3 of it held against credit first"),
+   TEXT("one stamped pay slip: the total first, then each part of the pay, what was held against credit, the allowance left"));
+ }
+ { // 4: the cards' words never ask a routine take for RETAIN TAKE
+  Check(PulsarControl().Contains(TEXT("A routine take goes straight to OPS"))&&PulsarControl().Contains(TEXT("If the receiver says ANOMALY DETECTED: RETAIN TAKE"))
+   &&ReferenceControl().Contains(TEXT("A routine take goes straight to OPS"))&&!PulsarControl().StartsWith(TEXT("RETAIN")),
+   TEXT("the pulsar card and the reference cards say RETAIN TAKE only for a take with ANOMALY DETECTED (RETAIN refuses a routine one)"));
+ }
+ { // 5: the night card's choice is real and said
+  bool bSame=true,bBase=true;int32 Night=0,Days=0;
+  for(int32 Seed=1;Seed<=60;++Seed)for(int32 Day=1;Day<=30;++Day)
+  {
+   const int32 V=VirgoCarrier(Seed,Day,1);bSame&=V==VirgoCarrier(Seed,Day,1)&&(V==1||V==2);bBase&=VirgoCarrier(Seed,Day,2)==2;
+   Night+=V==2?1:0;++Days;
+  }
+  const double Share=double(Night)/FMath::Max(1,Days);
+  Check(bSame&&bBase&&Share>.35&&Share<.65,FString::Printf(TEXT("a Virgo A card takes the night's odd take on the night card's days and on %.0f%% of the pulsar's, the same every time"),Share*100));
+  Check(!bOn||(VirgoPayFor(2,3,-1)==VirgoPay&&VirgoPayFor(2,2,-1)==0&&VirgoPayFor(1,3,-1)==0&&VirgoPayFor(2,3,0)==0&&VirgoHoursFor(2,3,-1)>0&&VirgoHoursFor(2,2,-1)==0),
+   TEXT("Virgo A pays $2 more and adds screen hours; hydrogen drift, other cards and case tests as before"));
+  Check(NightCardLine(3,9).Contains(TEXT("$2 MORE"))&&NightCardLine(3,9).Contains(TEXT("MORE TIRING"))&&NightCardLine(3,2).Contains(TEXT("FROM NIGHT 5 THE NIGHT'S ODD TAKE"))&&!NightCardLine(3,9).Contains(TEXT("FROM NIGHT"))
+   &&NightCardLine(2,9).Contains(TEXT("PLAIN RATE"))&&NightCardLine(1,9).IsEmpty()&&NightCardButton(true).Contains(TEXT("+$2"))&&S47Dossier::LintWords({NightCardLine(3,2),NightCardLine(3,9),NightCardLine(2,9)}).IsEmpty(),
+   TEXT("the card and the OPS buttons say the choice openly: Virgo A +$2, odder, more tiring; hydrogen drift the plain rate"));
+ }
+ { // 6: careful work without a bearing still says so
+  const FString Both=CareSection(true,true,TEXT("the windmill")),Hand=CareSection(true,false,FString());
+  Check(Both.StartsWith(TEXT("HAND FIX / MARKS TIGHT\n"))&&Both.Contains(TEXT("RING ROUND THE WINDMILL"))&&Hand.StartsWith(TEXT("HAND FIX\n"))&&Hand.Contains(TEXT("NO PLACE ON YOUR MAP"))
+   &&CareSection(false,false,TEXT("x")).IsEmpty()&&CareSection(false,true,TEXT("x")).StartsWith(TEXT("MARKS TIGHT"))&&CareToast(true,true,TEXT("the windmill")).Contains(TEXT("ring is pencilled round the windmill"))
+   &&S47Dossier::LintWords({Both,Hand,CareToast(true,false,TEXT("the windmill")),CareRow(TEXT("north of SARO"))}).IsEmpty(),
+   TEXT("a careful take with no bearing prints HAND FIX / MARKS TIGHT on its packet and says where the ring is pencilled"));
+ }
+ { // 7: the warning and the hot frame from the same number
+  Check(!bOn||(HotFrame(HotAt)&&!HotFrame(HotAt-.01)&&!HotFrame(FMath::Sqrt(-1.))&&HotFrame(100)),TEXT("a photograph pays as a hot frame from the first warning's number (18) up"));
+  Check(LookedBackLine().Contains(TEXT("They looked back"))&&LookedBackLine().Contains(TEXT("$5 more"))&&LookedBackToast().Contains(TEXT("THEY LOOKED BACK"))&&HotShutterTail().Contains(TEXT("+$5"))
+   &&S47Dossier::LintWords({LookedBackLine(),LookedBackToast(),HotShutterTail()}).IsEmpty(),
+   TEXT("the notebook pencils they looked back and says what a hot frame pays, before the player takes one"));
+ }
+ return bOk;
+}

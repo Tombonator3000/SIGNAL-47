@@ -1,11 +1,13 @@
 #include "S47Freeform.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
+#include "S47FieldLife.h"
 #include "S47FieldPay.h"
 #include "S47FieldSamples.h"
 #include "S47FieldSources.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
+#include "S47LoopLedger.h"
 #include "S47Mail.h"
 #include "S47Main.h"
 #include "S47Openings.h"
@@ -50,7 +52,8 @@ int32 FS47FreeformSession::PayFirstKind(const FString& Ref,const FString& Type)
  UE_LOG(LogTemp,Display,TEXT("S47: first of its kind: %s (%s / %s), $%d outside the allowance"),*Key,*Ref,*Type,int32(FirstKindPay));
  const int32 Paid=EarnOutside(FirstKindPay,TEXT("first of its kind"));
  // FEEL-TIERS-20261117: a milestone, the card and lock_confirm (S47Feedback)
- if(Paid>0&&M)Milestone(FString::Printf(TEXT("FIRST %s ON FILE"),*FirstKindTitle(Key).ToUpper()),FString::Printf(TEXT("Dr. Ward's office adds $%d"),Paid),TEXT("outside the field allowance"));
+ if(Paid>0&&SlipNote(FString::Printf(TEXT("+$%d first %s on file"),Paid,*FirstKindTitle(Key))))bSlipMilestone=true; // LOOP-LEDGER-20261120: a line on the slip
+ else if(Paid>0&&M)Milestone(FString::Printf(TEXT("FIRST %s ON FILE"),*FirstKindTitle(Key).ToUpper()),FString::Printf(TEXT("Dr. Ward's office adds $%d"),Paid),TEXT("outside the field allowance"));
  return Paid;
 }
 int32 FS47FreeformSession::PayWeekKind(const FString& Ref,const FString& Type)
@@ -64,7 +67,8 @@ int32 FS47FreeformSession::PayWeekKind(const FString& Ref,const FString& Type)
  for(const FS47FieldPay::FPaid& P:FieldPay.All())if(P.Week==Week&&FirstKindOf(P.Ref,P.Type)==Key)++Same;
  if(Same!=1)return 0;
  const int32 Paid=EarnOutside(WeekKindPay,TEXT("new kind this week"));
- if(Paid>0&&M)Milestone(FString::Printf(TEXT("THE WEEK'S FIRST %s"),*FirstKindTitle(Key).ToUpper()),FString::Printf(TEXT("Dr. Ward's office adds $%d"),Paid),TEXT("outside the field allowance"));
+ if(Paid>0&&SlipNote(FString::Printf(TEXT("+$%d the week's first %s"),Paid,*FirstKindTitle(Key))))bSlipMilestone=true; // LOOP-LEDGER-20261120
+ else if(Paid>0&&M)Milestone(FString::Printf(TEXT("THE WEEK'S FIRST %s"),*FirstKindTitle(Key).ToUpper()),FString::Printf(TEXT("Dr. Ward's office adds $%d"),Paid),TEXT("outside the field allowance"));
  return Paid;
 }
 int32 FS47FreeformSession::EarnOutside(int32 Amount,const TCHAR* Kind)
@@ -101,15 +105,47 @@ bool FS47FreeformSession::StepMorningSheet()
  if(NightPay.Night<=0||NightOf(WorldClock)<=NightPay.Night)return false;
  const FNightPay Was=NightPay;NightPay=FNightPay();
  if(Was.Total()<=0)return false;
- const FString Text=MorningSheetText(Was);
+ // LOOP-LEDGER-20261120: the truck's wear so far this week on the sheet too, not first on the weekly sheet
+ const FString Wear=S47LoopLedger::On()&&Care?S47LoopLedger::WearSoFarLine(Care->WeekDriven()/1000.):FString();
+ const FString Text=MorningSheetText(Was)+(Wear.IsEmpty()?FString():TEXT("\n")+Wear);
  RecordEvidence(FString::Printf(TEXT("morning-sheet-%d"),Was.Night),Text);
  // FEEL-TIERS-20261117: a phase (S47Feedback): the printer runs the sheet for a second, the pay stamp, the rack and the chip
  if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);PaySoundAt=-1e9;PaySound();} // LOOP-R7A-20261117: heard at the printer
  if(M)TierSound(S47Feedback::TierOf(S47Feedback::EEvent::MorningSheet));
  if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("08:00. Night %d paid $%d: cards $%d, field $%d, Ward $%d%s. The sheet is in your notebook."),Was.Night,Was.Total(),Was.Desk,Was.Field+Was.Outside,Was.Ward,
-  Was.Held>0?*FString::Printf(TEXT(", $%d held against credit"),Was.Held):TEXT("")),7);
+  Was.Held>0?*FString::Printf(TEXT(", $%d held against credit"),Was.Held):TEXT(""))+(Wear.IsEmpty()?FString():TEXT(" ")+Wear),7);
  UE_LOG(LogTemp,Display,TEXT("S47: morning sheet night %d: desk %d field %d ward %d outside %d held %d"),Was.Night,Was.Desk,Was.Field,Was.Ward,Was.Outside,Was.Held);
  return true;
+}
+
+// ---------- LOOP-LEDGER-20261120: one registration, one stamped pay slip ----------
+bool FS47FreeformSession::OpenSlip()
+{
+ if(SlipDepth>0||!S47LoopLedger::On()||!RulesLive())return false;
+ SlipDepth=1;SlipLines.Reset();SlipPaid=SlipHeld=0;bSlipMilestone=false;
+ return true;
+}
+bool FS47FreeformSession::SlipNote(const FString& Line)
+{
+ if(SlipDepth<=0)return false;
+ if(!Line.IsEmpty()&&SlipLines.Num()<12)SlipLines.Add(Line);
+ return true;
+}
+FString FS47FreeformSession::CloseSlip(const FString& Title,const FString& Tail)
+{
+ if(SlipDepth<=0)return FString();
+ SlipDepth=0;
+ const FString Allowance=AllowanceLine();
+ const FString Text=S47LoopLedger::SlipText(Title,SlipLines,SlipPaid,SlipHeld,Tail.IsEmpty()?Allowance:Tail+TEXT(" ")+Allowance);
+ SlipLines.Reset();
+ // the desk stamp, heavier than a pay's click; a first of its kind on it rings as a milestone does (S47Feedback)
+ if(M&&IsValid(M->Audio))M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.55f,.Rate=1.3f});
+ if(bSlipMilestone)TierSound(S47Feedback::ETier::Milestone);
+ else{PaySoundAt=-1e9;PaySound();}
+ bSlipMilestone=false;
+ if(M&&M->UI)M->UI->Toast(Text,7);
+ UE_LOG(LogTemp,Display,TEXT("S47: pay slip: %s"),*Text);
+ return Text;
 }
 
 // ---------- the catalog opened ----------
@@ -341,6 +377,36 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
    &&NewOnCatalogLine(TEXT("X"),40,true)==TEXT("NEW ON THE CATALOG: X, $40 - your field record opened it.")&&S47Dossier::LintWords({NewOnCatalogLine(TEXT("X"),40,true)}).IsEmpty(),
    TEXT("a catalog line the field opened is said once (toast, notebook, mailbox), never again after a Continue"));
   S.Stop();Back.Stop();Old.Stop();
+ }
+ if(S47LoopLedger::On())
+ { // LOOP-LEDGER-20261120: one registration, one stamped slip, a line for each part; and nothing toasts on its own while it is open
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;
+  const double From=Night3+22*3600.;
+  const FString Src=S.FieldSources.Ensure(3,TEXT("landing"),TEXT("the dry wash"),812,-1440,From,-1);
+  const int32 Cash0=S.Budget();
+  const bool bOpened=S.OpenSlip()&&!S.OpenSlip()&&S.SlipOpen();
+  const int32 Credit=S.EarnFieldFor(20,TEXT("photo credit"),Src,TEXT("photo"),nullptr,From+600);
+  const int32 Hot=S.EarnOutside(S47LoopLedger::HotFramePay,TEXT("hot frame"));S.SlipNote(TEXT("+$5 hot frame, they were watching"));
+  const FString Slip=S.CloseSlip(TEXT("FIELD PHOTOGRAPH"));
+  const int32 Paid=S.Budget()-Cash0;
+  Check(bOpened&&Credit==20&&Hot==S47LoopLedger::HotFramePay&&Paid==20+CloseWorkPay+FirstKindPay+S47LoopLedger::HotFramePay&&!S.SlipOpen()
+   &&Slip.StartsWith(FString::Printf(TEXT("OPS PAY SLIP / FIELD PHOTOGRAPH / PAID $%d / $20 photo credit / +$%d close work / +$%d first landing site on file / +$5 hot frame"),Paid,int32(CloseWorkPay),int32(FirstKindPay)))
+   &&Slip.EndsWith(S.AllowanceLine())&&S.CloseSlip(TEXT("X")).IsEmpty(),
+   TEXT("LOOP-LEDGER: a registered field photograph is one stamped slip: its total, the photo credit, close work, the first of its kind, the hot frame, the allowance left"));
+  // the night card's choice: Virgo A $2 more on the same card, and the night's odd take moved to it on the seed's days
+  FS47FreeformSession V(nullptr);V.Begin(nullptr);V.TestLiveRules();V.AddDay(6);
+  const int32 P1=V.Work.IndexOfByPredicate([](const FJob& X){return X.Day==6&&X.Slot==1&&X.bGenerated&&X.CaseTest<0;}),P2=V.Work.IndexOfByPredicate([](const FJob& X){return X.Day==6&&X.Slot==2&&X.bGenerated&&X.CaseTest<0;});
+  bool bPay=false,bMoved=false;
+  if(P1>=0&&P2>=0)
+  {
+   FJob& N=V.Work[P2];N.Source=2;const int32 Plain=V.JobPay(N);const bool bPlainCarry=V.OddCarries(V.Work[P1])&&!V.OddCarries(N); // day 6: the pulsar, as ever
+   N.Source=3;FString Why;const int32 Virgo=V.JobPay(N);V.JobBonus(N,&Why);
+   const bool bVirgoNight=S47LoopLedger::VirgoCarrier(V.JobSeed,6,1)==2;
+   bPay=Virgo==Plain+S47LoopLedger::VirgoPay&&Why.Contains(TEXT("the Virgo A watch"));
+   bMoved=bPlainCarry&&V.OddCarries(N)==bVirgoNight&&V.OddCarries(V.Work[P1])==!bVirgoNight;
+  }
+  Check(bPay&&bMoved,TEXT("LOOP-LEDGER: the Virgo A night card pays $2 more and, on the seed's nights, takes the night's odd take from the pulsar; hydrogen drift leaves it there"));
+  S.Stop();V.Stop();
  }
  { // 4: NOW's TONIGHT row: Ward's reply when nothing is out there; first in Tasks()
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;

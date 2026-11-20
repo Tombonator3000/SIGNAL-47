@@ -103,6 +103,11 @@ public:
  // Spread: the give or take (the circle is RingFor of it). Once a Why a day (HasNote). True when it was pencilled.
  static constexpr const TCHAR* NoteFile=TEXT("file");
  static constexpr const TCHAR* NoteSide=TEXT("side");
+ // LOOP-LEDGER-20261120 (S47LoopLedger): a careful take (a sky fix by hand, marks tight) that got no bearing: a ring round the nearest place
+ // the player has found to where the take leaned (RefX, RefZ road-local; bRef false: from SARO), on the bearings' own ladder (SpreadFor of
+ // Branches+Steps), live until noon. Once a day; takes none of the night's pointing-out. The place's title, empty when none was ringed.
+ static constexpr const TCHAR* NoteCare=TEXT("care");
+ FString CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef);
  bool NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor);
  bool HasNote(const FString& Why,int32 Day=-1) const;
  // Its NOW row, in plain words (pure).

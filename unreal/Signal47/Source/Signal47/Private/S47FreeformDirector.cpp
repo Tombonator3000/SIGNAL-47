@@ -28,6 +28,8 @@
 #include "S47UfoPresentation.h"
 #include "S47HighwayUfo.h"
 #include "S47Freeform.h"
+#include "S47Attention.h"
+#include "S47LoopLedger.h"
 #include "S47Happenings.h"
 #include "S47VisitShape.h"
 #include "S47EventScript.h"
@@ -486,7 +488,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
   {
    const S47J::FObj* C=nullptr;if(!V.IsValid()||!V->TryGetObject(C)||!C)continue;
    FPhotoClaim P;P.Id=S47J::Str(*C,TEXT("id"));P.PhotoId=S47J::Str(*C,TEXT("photo"));P.Title=S47J::Str(*C,TEXT("title"));P.bPaid=S47J::Bool(*C,TEXT("paid"));
-   P.Quality=S47J::Num(*C,TEXT("quality"));P.Reward=PhotoReward(P.Id,P.Quality);P.bClose=S47J::Bool(*C,TEXT("close"));
+   P.Quality=S47J::Num(*C,TEXT("quality"));P.Reward=PhotoReward(P.Id,P.Quality);P.bClose=S47J::Bool(*C,TEXT("close"));P.bHot=S47J::Bool(*C,TEXT("hot"));
    P.SourceId=S47J::Str(*C,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
    P.Reward=ClaimReward(P); // trinn 3: at a source, flat
    // EVIDENCE-DOSSIER-20261113: a claim from before, titled by what it was ("grey visitor", "Nordic figure"): by what it looked like.
@@ -599,7 +601,7 @@ S47J::FObj FS47FreeformDirector::Save()const
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
  S47J::Set(O,TEXT("incidentSerial"),IncidentSerial);S47J::Set(O,TEXT("incidentId"),IncidentId);
  TArray<TSharedPtr<FJsonValue>> PaidPhotos;
- for(const auto& P:Claims){auto C=S47J::New();S47J::Set(C,TEXT("id"),P.Id);S47J::Set(C,TEXT("photo"),P.PhotoId);S47J::Set(C,TEXT("title"),P.Title);S47J::Set(C,TEXT("quality"),P.Quality);S47J::Set(C,TEXT("paid"),P.bPaid);if(!P.SourceId.IsEmpty())S47J::Set(C,TEXT("src"),P.SourceId);if(P.bClose)S47J::Set(C,TEXT("close"),true);if(P.LocalNoisePlannedAt>=0&&!P.LocalNoiseOriginalId.IsEmpty()){S47J::Set(C,TEXT("localNoiseOriginal"),P.LocalNoiseOriginalId);S47J::Set(C,TEXT("localNoisePlannedAt"),P.LocalNoisePlannedAt);}if(P.ControlPlannedAt>=0&&!P.ControlOriginalId.IsEmpty()){S47J::Set(C,TEXT("controlOriginal"),P.ControlOriginalId);S47J::Set(C,TEXT("controlPlannedAt"),P.ControlPlannedAt);if(!P.ControlPhotoId.IsEmpty())S47J::Set(C,TEXT("controlPhoto"),P.ControlPhotoId);}PaidPhotos.Add(MakeShared<FJsonValueObject>(C));}
+ for(const auto& P:Claims){auto C=S47J::New();S47J::Set(C,TEXT("id"),P.Id);S47J::Set(C,TEXT("photo"),P.PhotoId);S47J::Set(C,TEXT("title"),P.Title);S47J::Set(C,TEXT("quality"),P.Quality);S47J::Set(C,TEXT("paid"),P.bPaid);if(!P.SourceId.IsEmpty())S47J::Set(C,TEXT("src"),P.SourceId);if(P.bClose)S47J::Set(C,TEXT("close"),true);if(P.bHot)S47J::Set(C,TEXT("hot"),true);if(P.LocalNoisePlannedAt>=0&&!P.LocalNoiseOriginalId.IsEmpty()){S47J::Set(C,TEXT("localNoiseOriginal"),P.LocalNoiseOriginalId);S47J::Set(C,TEXT("localNoisePlannedAt"),P.LocalNoisePlannedAt);}if(P.ControlPlannedAt>=0&&!P.ControlOriginalId.IsEmpty()){S47J::Set(C,TEXT("controlOriginal"),P.ControlOriginalId);S47J::Set(C,TEXT("controlPlannedAt"),P.ControlPlannedAt);if(!P.ControlPhotoId.IsEmpty())S47J::Set(C,TEXT("controlPhoto"),P.ControlPhotoId);}PaidPhotos.Add(MakeShared<FJsonValueObject>(C));}
  O->SetArrayField(TEXT("photoClaims"),PaidPhotos);
  if(DarkShots.Num()){TArray<TSharedPtr<FJsonValue>> Dark;for(const FString& Id:DarkShots)Dark.Add(MakeShared<FJsonValueString>(Id));O->SetArrayField(TEXT("photoDark"),Dark);}
  if(!PhotoControlFocus.IsEmpty())S47J::Set(O,TEXT("photoControlFocus"),PhotoControlFocus);
@@ -2488,12 +2490,17 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
   const bool bHadFogged=M&&M->Freeform&&M->Freeform->PhotoFogged(Existing->PhotoId);
   if(MaySwap(Had,bHadFogged,Existing->Quality,TaggedQuality)){Existing->PhotoId=Shot.Id;Existing->Quality=TaggedQuality;Existing->Reward=ClaimReward(*Existing);}
  }
+ // LOOP-LEDGER-20261120: taken by the player's own hand while they watch (FS47Attention at the first warning's number or more): a hot frame,
+ // paid more at OPS (RegisterPhotoClaim) and said at the shutter. Never a place's photograph or the trail camera's (quiet) frame.
+ bool bHotNow=false;
+ if(!Existing->bPaid&&!Existing->bHot&&!bQuietPhoto&&FS47Places::PlaceOfClaim(Existing->Id).IsEmpty()&&M&&M->Freeform&&M->Freeform->Attention&&S47LoopLedger::HotFrame(M->Freeform->Attention->Score()))
+ {Existing->bHot=bHotNow=true;UE_LOG(LogTemp,Display,TEXT("S47: hot frame %s of %s (attention %.0f)"),*Shot.Id,*Existing->Id,M->Freeform->Attention->Score());}
  if(Missions)Missions->Photographed(Existing->Id,Shot.Id,TaggedQuality); // MISSION-ALDERETE-20261115: the mission keeps its first original
  if(M&&M->Freeform)M->Freeform->SyncFog(); // trinn 3: a better frame of a claim whose print was fogged finds it again
  // trinn 3: a source's photograph pays once; another of the same place and night is kept, and said to be
  const bool bSourcePaid=M&&M->Freeform&&!Existing->SourceId.IsEmpty()&&M->Freeform->FieldPaidFor(Existing->SourceId,TEXT("photo"));
  Changed();if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(Existing->bPaid?FString(TEXT("Already registered. The new photograph stays in the album; no extra credit.")):bSourcePaid?FString(TEXT("On the roll. A photograph of this place and night is already paid; this one goes in the file."))
-  :S47PhotoOwn::ShutterLine(Existing->Reward,S47PhotoOwn::LateTitle()),5); // PHOTO-OWN-20261120: at the shutter, only that it was taken
+  :S47PhotoOwn::ShutterLine(Existing->Reward,S47PhotoOwn::LateTitle())+(bHotNow?S47LoopLedger::HotShutterTail():FString()),5); // PHOTO-OWN-20261120: at the shutter, only that it was taken (LOOP-LEDGER: and that it is hot)
  // EVIDENCE-DOSSIER-20261113: logged where it was taken, in the file of the one it shows (none for the shade or the sky); once a claim.
  if(M&&M->Freeform)
  {
@@ -2532,13 +2539,28 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  // M7 (Tom, 9 November): the documentation credit is field-work money: inside the week's cap (FS47FreeformSession::EarnSide)
  // Trinn 3: at a field source, once a source for photographs (EarnFieldFor), at the group's flat rate
  FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
- C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0)+(Shot->bFlash&&FigureClaim(C->Id)&&!FoundOnPrint(*Shot,C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
+ // LOOP-LEDGER-20261120 (s47.loop.Ledger): every pay of this registration on one stamped slip (FS47FreeformSession::OpenSlip)
+ const bool bSlip=M->Freeform->OpenSlip();
+ const int32 FilmPay=M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0,FlashPay=Shot->bFlash&&FigureClaim(C->Id)&&!FoundOnPrint(*Shot,C->Id)?S47CameraKit::FlashFigurePay:0;
+ C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+FilmPay+FlashPay,TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
  const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
+ if(Credit>0&&(FilmPay>0||FlashPay>0))M->Freeform->SlipNote(FilmPay>0&&FlashPay>0?FString::Printf(TEXT("of it $%d night film, $%d the flash on a figure"),FilmPay,FlashPay)
+  :FilmPay>0?FString::Printf(TEXT("of it $%d night film"),FilmPay):FString::Printf(TEXT("of it $%d the flash on a figure"),FlashPay));
+ // LOOP-LEDGER-20261120: a frame taken while they were watching (FS47Attention at the first warning or more) pays the hot frame, outside
+ // the allowance as close work is; never for a frame of a place and night paid before
+ int32 HotPay=0;
+ if(C->bHot&&!bBefore&&S47LoopLedger::On()){HotPay=M->Freeform->EarnOutside(S47LoopLedger::HotFramePay,TEXT("hot frame"));if(HotPay>0)M->Freeform->SlipNote(FString::Printf(TEXT("+$%d hot frame, they were watching"),HotPay));}
  if(FS47Places::PlaceOfClaim(C->Id).IsEmpty())FS47Witness::PayPhoto(M,*Shot); // (TOM-SLIPFINDS-20261117: never on a place's $1) N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,
   bBefore?TEXT(""):TEXT(" (applied to outstanding supply credit first)"),bBefore?*FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):TEXT("Paid once per incident.")));Changed();
- if(M->UI)M->UI->Toast(Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):bBefore?FString(TEXT("OPS registered the field photograph. "))+FS47FreeformSession::PaidBeforeLine(TEXT("photograph"))
-  :FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment.")),5);
+ const FString Plain=Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):bBefore?FString(TEXT("OPS registered the field photograph. "))+FS47FreeformSession::PaidBeforeLine(TEXT("photograph"))
+  :FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment."));
+ if(bSlip)
+ {
+  const FString Slip=M->Freeform->CloseSlip(TEXT("FIELD PHOTOGRAPH"),Credit>0?FString():bBefore?FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):FString(TEXT("This week's field allowance is used up: no allowance for it.")));
+  M->Freeform->AppendFinding(TEXT("photo-registration.")+C->Id,TEXT("\n")+Slip);
+ }
+ else if(M->UI)M->UI->Toast(Plain,5);
  return true;
 }
 bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
@@ -2549,11 +2571,13 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty()||!Shot->Enlarged.IsEmpty())return false;
  if(!Shot->IsDeveloped()){if(M->UI)M->UI->Toast(TEXT("PHOTO LAB: Develop the photograph before submitting it"),5);return false;}
  if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(FS47FreeformSession::FogRefusal(),5);return false;} // trinn 3
+ const bool bSlip=M->Freeform->OpenSlip(); // LOOP-LEDGER-20261120: one stamped pay slip
  const int32 Paid=M->Freeform->RegisterNightPhoto(Shot->Id,Shot->Clock,true,Shot->Text,Shot->Targets);
- if(Paid<0)return false;
+ if(Paid<0){if(bSlip)M->Freeform->SlipDepth=0;return false;} // (refused: nothing was paid, the slip is torn up unsaid)
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03
  Changed();
- if(M->UI)M->UI->Toast(Paid>0?FString::Printf(TEXT("OPS registered the field record: $%d field allowance."),Paid):FString(TEXT("OPS registered the field record. This week's field allowance is used up: no payment.")),5);
+ if(bSlip)M->Freeform->CloseSlip(TEXT("FIELD RECORD"),Paid>0?FString():FString(TEXT("This week's field allowance is used up: no allowance for it.")));
+ else if(M->UI)M->UI->Toast(Paid>0?FString::Printf(TEXT("OPS registered the field record: $%d field allowance."),Paid):FString(TEXT("OPS registered the field record. This week's field allowance is used up: no payment.")),5);
  return true;
 }
 // ENLARGE-20261108 (-> M3, 13 Nov): what the print was too small for, made legible by the enlarger.
