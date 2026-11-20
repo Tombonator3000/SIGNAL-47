@@ -67,6 +67,11 @@ bool FS47ArrayWear::Move(const FString& Id,int32 To)
  if(From==INDEX_NONE||From==Place)return false;
  Order.RemoveAt(From);Order.Insert(Id,Place);Plan=MoveTemp(Order);return true;
 }
+int32 FS47ArrayWear::NeedUnits(const FString& Id) const
+{
+ int32 N=0;if(const FBranch* B=Branch(Id))for(const auto& Need:B->Needs)N+=Need.Count;
+ return N;
+}
 int32 FS47ArrayWear::DownCount() const
 {
  if(!bActive)return 0;
@@ -76,12 +81,13 @@ int32 FS47ArrayWear::DownCount() const
 bool FS47ArrayWear::Restore(const FString& Id)
 {
  if(!bActive||!Branch(Id)||IsRestored(Id))return false;
- Restored.Add(Id);Plan.Remove(Id);return true;
+ Restored.Add(Id);Plan.Remove(Id);if(Job==Id){Job.Empty();JobSeconds=0;Step=Swapped=0;}return true;
 }
 S47J::FObj FS47ArrayWear::Save() const
 {
  auto O=S47J::New();S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("active"),bActive);S47J::Set(O,TEXT("restored"),Restored);S47J::Set(O,TEXT("job"),Job);S47J::Set(O,TEXT("jobSeconds"),JobSeconds);
  S47J::Set(O,TEXT("plan"),Plan); // D45-20261110: optional; v stays 1, older builds ignore it
+ S47J::Set(O,TEXT("step"),Step);S47J::Set(O,TEXT("swapped"),Swapped); // ARRAY-WORK-20261120: optional too
  return O;
 }
 void FS47ArrayWear::Load(const S47J::FObj& O)
@@ -90,7 +96,14 @@ void FS47ArrayWear::Load(const S47J::FObj& O)
  bActive=S47J::Bool(O,TEXT("active"),false);
  for(const auto& R:S47J::Strs(O,TEXT("restored")))if(Branch(R))Restored.AddUnique(R);
  for(const auto& R:S47J::Strs(O,TEXT("plan")))if(Branch(R)&&!IsRestored(R))Plan.AddUnique(R); // D45-20261110: missing is the table order
- const FString J=S47J::Str(O,TEXT("job"));if(Branch(J)&&!IsRestored(J)&&bActive){Job=J;const double S=S47J::Num(O,TEXT("jobSeconds"));JobSeconds=FMath::IsFinite(S)?FMath::Clamp(S,0.,3.):0;}
+ const FString J=S47J::Str(O,TEXT("job"));if(Branch(J)&&!IsRestored(J)&&bActive){Job=J;const double S=S47J::Num(O,TEXT("jobSeconds"));JobSeconds=FMath::IsFinite(S)?FMath::Clamp(S,0.,30.):0;}
+ // ARRAY-WORK-20261120: the step the job stood at; an older save's running test (no step) is taken up again with the hatch open and nothing
+ // fitted (its parts were still in the pouch then), so nothing is spent twice and nothing is given
+ if(!Job.IsEmpty())
+ {
+  if(O->HasField(TEXT("step"))){Step=FMath::Clamp(S47J::Int(O,TEXT("step")),0,5);Swapped=FMath::Clamp(S47J::Int(O,TEXT("swapped")),0,NeedUnits(Job));}
+  else{Step=2;Swapped=0;JobSeconds=0;}
+ }
 }
 bool FS47ArrayWear::SelfTest(TArray<FString>& Lines)
 {

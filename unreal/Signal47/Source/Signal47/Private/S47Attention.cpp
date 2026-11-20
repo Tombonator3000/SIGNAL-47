@@ -508,7 +508,7 @@ bool FS47Attention::DoSabotage(bool bForced,ESab Want)
  bool bDone=false;
  switch(K)
  {
- case ESab::Relay:bDone=F->Field&&F->Field->TriggerServiceFault(false);break;
+ case ESab::Relay:bDone=F->Field&&F->Field->SabotageDish();break; // ARRAY-WORK-20261120: sparks, a trace at the cabinet, the alarm
  case ESab::Mains:F->SkyCutBegin(SabSag,SabOut);bDone=F->SkyCutLive();break;
  case ESab::Lamp:if(FS47Flashlight* L=Lamp(M)){L->SetBattery(FMath::Min(L->BatteryLevel(),.06));bDone=true;if(F->Field&&F->Field->InventoryCount(TEXT("cell"))>0)SpareIn=6.;}break; // N1110 (critic): with a spare, a word on how
  case ESab::Truck:M->World->bKeyStall=true;bTruckArmed=true;bDone=true;break;

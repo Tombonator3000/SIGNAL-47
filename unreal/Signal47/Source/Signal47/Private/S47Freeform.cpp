@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47ArrayWork.h"
 #include "S47CloseEncounter.h"
 #include "S47CameraKit.h"
 #include "S47DirectorCam.h"
@@ -3016,13 +3017,17 @@ void FS47FreeformSession::OpenStatus()
   T::Value(TEXT("ACTUAL"),TAttribute<FString>::CreateLambda([this,Dish]{return FString::Printf(TEXT("AZ %.1f° EL %.1f°"),M->Web->DishAz(Dish),M->Web->DishEl(Dish));})),
   T::Value(TEXT("TARGET"),TAttribute<FString>::CreateLambda([this,Dish]{return FString::Printf(TEXT("AZ %.1f° EL %.1f°"),M->Web->DishTargetAz(Dish),M->Web->DishTargetEl(Dish));})),
   T::Value(TEXT("DRIVE"),TAttribute<FString>::CreateLambda([this,Dish]{return !M->Web->DishRemoteAvailable(Dish)?FString(TEXT("SERVICE")):FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(Dish),M->Web->DishTargetAz(Dish)))>.1||FMath::Abs(M->Web->DishEl(Dish)-M->Web->DishTargetEl(Dish))>.1?FString(TEXT("MOVING")):FString(TEXT("READY"));}),true),
-  T::Value(TEXT("RELAY"),TAttribute<FString>::CreateLambda([this,Dish]{return Field&&M->Web->DishId(Dish)==Field->ServiceDishId()&&Field->HasArrayFault()?FString(TEXT("FAULT")):FString(TEXT("OK"));}),true)}),true);
+  S47ArrayWork::Faults()?T::Value(TEXT("STATE"),TAttribute<FString>::CreateLambda([this,Dish]{return Field?Field->DishStatus(M->Web->DishId(Dish)):FString(TEXT("OK"));}),true) // ARRAY-WORK-20261120
+  :T::Value(TEXT("RELAY"),TAttribute<FString>::CreateLambda([this,Dish]{return Field&&M->Web->DishId(Dish)==Field->ServiceDishId()&&Field->HasArrayFault()?FString(TEXT("FAULT")):FString(TEXT("OK"));}),true)}),true);
  TArray<S47Kit::FW> Service;
  // D45-20261110: the fault list and the work orders are on the MAINTENANCE tab; here only what is open and the way there
  Service.Add(T::Text(TAttribute<FString>::CreateLambda([this]{return R8aGridIds(MaintenanceLine());}),TAttribute<int32>::CreateLambda([this]{return Field&&(Field->HasArrayFault()||Field->ArrayWear().DownCount()>0||ServiceGuide==1)?-1:0;})));
  Service.Add(T::Big(FString(TEXT("OPEN MAINTENANCE")),[this]{StatusTab=1;OpenStatus();},1));
  Service.Add(T::Big(FString(TEXT("INSPECT SERVICE RECORD")),[this]{OpenArchive(false);},2));
  TArray<S47Kit::FW> Rows;Rows.Add(T::Tabs(TabItems));
+ // ARRAY-WORK-20261120 (s47.array.Alarm): the alarm across the top, and the key that silences it
+ if(Field&&Field->AlarmLive())Rows.Add(T::Columns({{.68f,T::Banner(TAttribute<FString>::CreateLambda([this]{return Field&&Field->AlarmLive()?FString::Printf(TEXT("ALARM / %s STOPPED WORKING / SEE MAINTENANCE"),*FString::Join(Field->AlarmDishes(),TEXT(" "))):FString(TEXT("ALARM ACKNOWLEDGED"));}),TAttribute<bool>(true))},
+  {.32f,T::Big(FString(TEXT("ACKNOWLEDGE ALARM")),[this]{if(Field)Field->AckAlarm();OpenStatus();},1)}},10));
  // R8A-20261117: on this PC the worn line says where to start: "Repair the west branch at S13 (OPEN MAINTENANCE)"
  Rows.Add(T::Text(TAttribute<FString>::CreateLambda([this]
  {
@@ -3071,9 +3076,17 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  const bool bWear=Field&&Field->ArrayWear().bActive;
  const bool bRelay=Field&&(Field->HasArrayFault()||ServiceGuide==1);
  const bool bRelayFirst=bRelay&&(ServiceGuide==1&&bGuideFocus);
- auto AddRelay=[this,&Faults]{const int32 S=Field->ServiceStage();Faults.Add({TEXT("relay"),Field->ServiceDishId()+TEXT(" RELAY"),Field->ServiceDishId(),S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->InventoryCount(TEXT("relay"))>0?TEXT("READY"):TEXT("SHORT"),1});};
+ // ARRAY-WORK-20261120 (s47.array.Faults): the list says which branch and which antennas by number, and how they read (OK, NO DRIVE,
+ // NO POWER, SKEWED, SABOTAGE?); never the part: that is found at the dish
+ const bool bKinds=S47ArrayWork::Faults();
+ const auto BranchOf=[](const FString& Dish){for(const auto& Br:FS47ArrayWear::Branches())for(const TCHAR* D:Br.Dishes)if(Dish==D)return FString(Br.Title);return FString(TEXT("CORE"));};
+ const auto Numbers=[](const FS47ArrayWear::FBranch& Br){TArray<FString> N;for(const TCHAR* D:Br.Dishes)N.Add(D);return FString::Join(N,TEXT(" "));};
+ auto AddRelay=[this,&Faults,bKinds,BranchOf]{const int32 S=Field->ServiceStage();const FString Dish=Field->ServiceDishId();
+  if(bKinds&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None&&Field->HasArrayFault()){Faults.Add({TEXT("relay"),Dish+TEXT(" / ")+BranchOf(Dish),Dish,S>=5?TEXT("FITTED"):Field->DishStatus(Dish),1});return;}
+  Faults.Add({TEXT("relay"),Dish+TEXT(" RELAY"),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->InventoryCount(TEXT("relay"))>0?TEXT("READY"):TEXT("SHORT"),1});};
  if(bRelayFirst)AddRelay();
- if(bWear)for(const auto* B:Field->ArrayWear().Ordered())Faults.Add({B->Id,B->Title,FString::Printf(TEXT("%s +%d"),B->Junction,B->Dishes.Num()-1),Field->BranchNeeds(*B).IsEmpty()?TEXT("READY"):TEXT("SHORT"),0});
+ if(bWear)for(const auto* B:Field->ArrayWear().Ordered())Faults.Add(bKinds?FFault{B->Id,B->Title,Numbers(*B),S47ArrayWork::StatusWord(S47ArrayWork::BranchFault(B->Id),false),0}
+  :FFault{B->Id,B->Title,FString::Printf(TEXT("%s +%d"),B->Junction,B->Dishes.Num()-1),Field->BranchNeeds(*B).IsEmpty()?TEXT("READY"):TEXT("SHORT"),0});
  if(bRelay&&!bRelayFirst)AddRelay();
  if(M&&M->Web)for(int32 I=0;I<M->Web->DishCount()&&Faults.Num()<6;++I)
  {
@@ -3090,17 +3103,33 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
   Lines.Add({{Fa.Kind==2?FString(TEXT("-")):FString::FromInt(I+1),Fa.Unit,Fa.Where,Fa.Parts},Fa.Id==MaintPick,[this,Pick]{MaintPick=Pick;OpenStatus();},I==0&&Fa.Kind!=2?FString(TEXT("NEXT")):FString()});
  }
  TArray<S47Kit::FW> Left;
- if(Faults.Num())Left.Add(T::Table({TEXT("#"),TEXT("FAULT"),TEXT("ANTENNAS"),TEXT("PARTS")},{.08f,.40f,.27f,.25f},Lines));
+ // ARRAY-WORK-20261120 (s47.array.Alarm): the alarm, until it is acknowledged here
+ if(Field&&Field->AlarmLive())
+ {
+  Left.Add(T::Banner(TAttribute<FString>::CreateLambda([this]{return Field&&Field->AlarmLive()?FString::Printf(TEXT("ALARM / %s STOPPED WORKING"),*FString::Join(Field->AlarmDishes(),TEXT(" "))):FString(TEXT("ALARM ACKNOWLEDGED"));}),TAttribute<bool>(true)));
+  Left.Add(T::Big(FString(TEXT("ACKNOWLEDGE ALARM")),[this]{if(Field)Field->AckAlarm();OpenStatus();},1));
+ }
+ if(Faults.Num())Left.Add(T::Table({TEXT("#"),TEXT("FAULT"),TEXT("ANTENNAS"),bKinds?TEXT("STATUS"):TEXT("PARTS")},bKinds?TArray<float>{.06f,.30f,.40f,.24f}:TArray<float>{.08f,.40f,.27f,.25f},Lines));
  else Left.Add(T::Text(TEXT("NO OPEN FAULTS. RUN THE DRIVE CHECK ON THE STATUS TAB TO CATCH THE NEXT ONE BEFORE IT FAILS."),0));
  if(Faults.Num()&&!bRelay)Left.Add(T::Button(ServiceGuide==0?TEXT("FIRST RELAY SERVICE / S-03"):TEXT("PLANNED RELAY SERVICE"),[this]{MaintPick=TEXT("planned");OpenStatus();}));
- Left.Add(T::Small(TEXT("Parts go in your pouch from GARAGE RECEIVING. The repair itself is done at the cabinet in the field.")));
+ Left.Add(T::Small(bKinds?TEXT("What failed shows at the dish: NO DRIVE hums and does not turn, NO POWER has a dead pilot lamp, SKEWED hangs off the array. Parts go in your pouch from GARAGE RECEIVING."):TEXT("Parts go in your pouch from GARAGE RECEIVING. The repair itself is done at the cabinet in the field.")));
+ if(Field&&!Field->TestPower())Left.Add(T::Text(TEXT("NO POWER: a repair's movement test needs mains or the backup generator running."),-1));
  TArray<S47Kit::FW> R;FString Title;
  if(const auto* B=bWear?FS47ArrayWear::Branch(MaintPick):nullptr;B&&!Field->ArrayWear().IsRestored(MaintPick))
  {
   Title=FString(B->Title)+TEXT(" / ORDER");
-  R.Add(T::Text(FString(B->Fault),0));
-  for(const auto& Need:B->Needs){const int32 Have=Field->InventoryCount(Need.Item);R.Add(T::Text(FString::Printf(TEXT("%s / NEED %d / HAVE %d"),*SupplyPartName(Need.Item),Need.Count,Have),Have<Need.Count?-1:0));}
-  R.Add(T::Small(FString::Printf(TEXT("Work at the junction cabinet beside %s. %d antennas come back with it."),B->Junction,B->Dishes.Num())));
+  if(bKinds)
+  {
+   // ARRAY-WORK-20261120: the antennas and how they read; the part is found at the junction
+   R.Add(T::Text(FString::Printf(TEXT("OUT / %s / %s"),*Numbers(*B),*S47ArrayWork::StatusWord(S47ArrayWork::BranchFault(B->Id),false)),-1));
+   R.Add(T::Small(FString::Printf(TEXT("Look at the junction cabinet beside %s before you fetch parts: open its box and see what failed. The repair is done there in steps; %d antennas come back with it."),B->Junction,B->Dishes.Num())));
+  }
+  else
+  {
+   R.Add(T::Text(FString(B->Fault),0));
+   for(const auto& Need:B->Needs){const int32 Have=Field->InventoryCount(Need.Item);R.Add(T::Text(FString::Printf(TEXT("%s / NEED %d / HAVE %d"),*SupplyPartName(Need.Item),Need.Count,Have),Have<Need.Count?-1:0));}
+   R.Add(T::Small(FString::Printf(TEXT("Work at the junction cabinet beside %s. %d antennas come back with it."),B->Junction,B->Dishes.Num())));
+  }
   if(B->Gives&&*B->Gives)R.Add(T::Text(TEXT("GIVES / ")+FString(B->Gives).ToUpper(),0)); // LOOP-R4A-20261117
   const TArray<const FS47ArrayWear::FBranch*> Order=Field->ArrayWear().Ordered();const int32 At=Order.IndexOfByKey(B);
   const bool bFirst=Field->ArrayWear().NextBranch()==B&&!bRelayFirst;const FString Id(B->Id);
@@ -3119,19 +3148,24 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  {
   const FString Dish=Field?Field->ServiceDishId():FString(TEXT("S-03"));const int32 Have=Field?Field->InventoryCount(TEXT("relay")):0;
   Title=((Field&&Field->HasArrayFault())||ServiceGuide==1?Dish+TEXT(" RELAY"):FString(TEXT("RELAY SERVICE")))+TEXT(" / ORDER");
+  const bool bKind=bKinds&&Field&&Field->HasArrayFault()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
+  const FString Pouch=Field?FString::Printf(TEXT("IN YOUR POUCH / RELAYS %d / FUSES %d / DRIVE MOTORS %d"),Field->InventoryCount(TEXT("relay")),Field->InventoryCount(TEXT("fuse")),Field->InventoryCount(TEXT("drive_motor"))):FString();
+  if(bKind)Title=Dish+TEXT(" / ")+Field->DishStatus(Dish)+TEXT(" / ORDER");
   if(ServiceGuide==1&&Field)
   {
    R.Add(T::Text(ServiceObjective(),-1));
+   if(bKind)R.Add(T::Text(Pouch,0));else
    R.Add(T::Text(FString::Printf(TEXT("DRIVE RELAY / NEED %d / HAVE %d"),Field->ServiceStage()<5?1:0,Have),Field->ServiceStage()<5&&Have<1?-1:0));
    if(CanCompleteServiceGuide())R.Add(T::Big(FString(TEXT("SIGN OFF: REMOTE RESTORED")),[this]{CompleteServiceGuide();OpenStatus();},1));
    else R.Add(T::Big(FString(TEXT("MAKE THIS NEXT")),[this]{bGuideFocus=true;FieldFocus=-1;Feedback=ServiceObjective();Changed(Feedback);OpenStatus();},1,!bGuideFocus,FString(TEXT("ALREADY YOUR NEXT STEP: IT LEADS THE TASK LIST.")))); // WHY-GREY-20261115
   }
   else
   {
-   R.Add(T::Text(Field&&Field->HasArrayFault()?FString::Printf(TEXT("%s: its command relay has failed. The work order keeps it off remote until a new relay is in and its movement test has passed."),*Dish)
+   if(bKind)R.Add(T::Text(FString::Printf(TEXT("%s (%s) stopped answering remote: %s. What failed shows at the dish; the part is found there. The work order keeps it off remote until its movement test has passed."),*Dish,*BranchOf(Dish),*Field->DishStatus(Dish)),0));
+   else R.Add(T::Text(Field&&Field->HasArrayFault()?FString::Printf(TEXT("%s: its command relay has failed. The work order keeps it off remote until a new relay is in and its movement test has passed."),*Dish)
     :ServiceGuide==0?FString(TEXT("FIRST RELAY SERVICE / S-03. Learn to change a drive relay and run its movement test. The order takes S-03 off remote until then."))
     :FString(TEXT("PLANNED RELAY SERVICE. The order picks one antenna and takes it off remote until its relay is changed and tested.")),0));
-   R.Add(T::Text(FString::Printf(TEXT("DRIVE RELAY / NEED 1 / HAVE %d"),Have),Have<1?-1:0));
+   if(bKind)R.Add(T::Text(Pouch,0));else R.Add(T::Text(FString::Printf(TEXT("DRIVE RELAY / NEED 1 / HAVE %d"),Have),Have<1?-1:0));
    R.Add(T::Big(FString(TEXT("ISSUE WORK ORDER / USE STOCK")),[this]{const bool bGo=StartServiceGuide(false);T::Answer(bGo);if(bGo)MaintPick=TEXT("relay");OpenStatus();},1));
    R.Add(T::Button(TEXT("ISSUE WORK ORDER / BUY AND HAUL PARTS"),[this]{if(StartServiceGuide(true))MaintPick=TEXT("relay");OpenStatus();}));
    R.Add(T::Small(TEXT("Buy and haul: a relay or donor bought in Caliche, carried in the truck and unpacked at GARAGE RECEIVING. Donors are tested at CALIBRATION / REPAIR first.")));

@@ -1,0 +1,329 @@
+#include "S47ArrayWork.h"
+#include "S47ArrayWear.h"
+#include "S47Places.h"
+#include "S47Audio.h"
+#include "HAL/IConsoleManager.h"
+#include "S47SoundExport.h"
+
+// ARRAY-WORK-20261120: see the header.
+namespace S47ArrayWorkLocal
+{
+ TAutoConsoleVariable<int32> CvArwSectors(TEXT("s47.array.Sectors"),1,TEXT("Array sectors: 1 a burst, the lights over the dishes and a bearing are only registered from a sky sector with a working antenna (core: 026 give or take 15, always), and the printout names the dish that heard it; 0 as before."));
+ TAutoConsoleVariable<int32> CvArwFaults(TEXT("s47.array.Faults"),1,TEXT("Array faults: 1 faults of three kinds (NO DRIVE, NO POWER, SKEWED) that read at the dish, and the array PC lists the antennas out without naming the part; 0 as before (relays only, parts on the PC)."));
+ TAutoConsoleVariable<int32> CvArwSteps(TEXT("s47.array.Steps"),1,TEXT("Branch repair: 1 in steps at the junction cabinet (open, swap each part, close, the dishes slew up; about 30 to 60 s, the movement test on mains or the generator); 0 the three-second test as before."));
+ TAutoConsoleVariable<int32> CvArwSabotage(TEXT("s47.array.Sabotage"),1,TEXT("Array sabotage: 1 sparks, an arc's crackle, the pilot flickering and a trace at the cabinet that can be photographed; 0 a plain relay fault as before."));
+ TAutoConsoleVariable<int32> CvArwAlarm(TEXT("s47.array.Alarm"),1,TEXT("Array alarm: 1 the array PC sounds and blinks when an antenna stops working (heard in the control building, a line on the HUD elsewhere at SARO) until acknowledged there; 0 none."));
+ uint32 ArwMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
+ double ArwRoll(uint32 Seed,int32 Day,int32 Serial,uint32 Salt){return double(ArwMix(Seed*2654435761u^uint32(Day)*40503u^uint32(Serial)*2246822519u^Salt)&0xffffff)/double(0x1000000);}
+ double ArwWrap(double Az){const double A=FMath::Fmod(Az,360.);return A<0?A+360:A;}
+ void ArwNormalise(TArray<float>& S,float To)
+ {
+  float Peak=0;for(const float V:S)Peak=FMath::Max(Peak,FMath::Abs(V));
+  if(Peak>1e-6f)for(float& V:S)V*=To/Peak;
+ }
+}
+using namespace S47ArrayWorkLocal;
+bool S47ArrayWork::Sectors(){return CvArwSectors.GetValueOnGameThread()!=0;}
+bool S47ArrayWork::Faults(){return CvArwFaults.GetValueOnGameThread()!=0;}
+bool S47ArrayWork::Steps(){return CvArwSteps.GetValueOnGameThread()!=0;}
+bool S47ArrayWork::Sabotage(){return CvArwSabotage.GetValueOnGameThread()!=0;}
+bool S47ArrayWork::Alarm(){return CvArwAlarm.GetValueOnGameThread()!=0;}
+
+const TCHAR* S47ArrayWork::FaultId(EFault K){return K==EFault::NoDrive?TEXT("nodrive"):K==EFault::NoPower?TEXT("nopower"):K==EFault::Skewed?TEXT("skewed"):TEXT("");}
+S47ArrayWork::EFault S47ArrayWork::FaultFrom(const FString& Id){return Id==TEXT("nodrive")?EFault::NoDrive:Id==TEXT("nopower")?EFault::NoPower:Id==TEXT("skewed")?EFault::Skewed:EFault::None;}
+FString S47ArrayWork::StatusWord(EFault K,bool bSabotage)
+{
+ if(bSabotage&&K!=EFault::None)return TEXT("SABOTAGE?");
+ return K==EFault::NoDrive?TEXT("NO DRIVE"):K==EFault::NoPower?TEXT("NO POWER"):K==EFault::Skewed?TEXT("SKEWED"):TEXT("OK");
+}
+const TCHAR* S47ArrayWork::PartFor(EFault K){return K==EFault::NoDrive?TEXT("drive_motor"):K==EFault::NoPower?TEXT("fuse"):TEXT("relay");}
+S47ArrayWork::EFault S47ArrayWork::BranchFault(const FString& BranchId)
+{
+ return BranchId==TEXT("east")?EFault::Skewed:BranchId==TEXT("far")?EFault::NoDrive:BranchId==TEXT("west")||BranchId==TEXT("centre")?EFault::NoPower:EFault::None;
+}
+FString S47ArrayWork::Reading(EFault K)
+{
+ return K==EFault::NoDrive?TEXT("the drive hums and shudders but does not turn"):K==EFault::NoPower?TEXT("its pilot lamp is dead"):K==EFault::Skewed?TEXT("it hangs skewed, off the array"):FString();
+}
+FString S47ArrayWork::Inside(EFault K,bool bSabotage)
+{
+ if(K==EFault::NoDrive)return TEXT("The drive motor is hot to the touch and seized. It needs a reconditioned drive motor.");
+ if(K==EFault::NoPower)return bSabotage?TEXT("The feed has been cut through and the ends touched together; the short blew the control fuse black. Twist the cut ends back and fit a control fuse.")
+  :TEXT("The control fuse is blown black. It needs a control fuse.");
+ if(K==EFault::Skewed)return bSabotage?TEXT("The command relay has been pulled half out of its socket and the contacts are burnt. It needs a drive relay.")
+  :TEXT("The command relay's contacts are burnt; the drive stopped half way. It needs a drive relay.");
+ return FString();
+}
+FString S47ArrayWork::TraceWords(int32 Trace)
+{
+ return Trace==2?TEXT("The hatch has been forced and a cable inside is cut clean through, the ends scorched.")
+  :Trace==3?TEXT("The hatch has been forced. In the dust at the foot of the cabinet there are prints that are not boots.")
+  :Trace==1?TEXT("The hatch has been prised open; the paint round the latch is scraped bright."):FString();
+}
+S47ArrayWork::EFault S47ArrayWork::DrawFault(uint32 Seed,int32 Day,int32 Serial)
+{
+ const double R=ArwRoll(Seed,Day,Serial,0x41524631u);
+ return R<.45?EFault::Skewed:R<.8?EFault::NoPower:EFault::NoDrive;
+}
+S47ArrayWork::EFault S47ArrayWork::DrawSabotage(uint32 Seed,int32 Day,int32 Serial){return ArwRoll(Seed,Day,Serial,0x53414231u)<.5?EFault::Skewed:EFault::NoPower;}
+int32 S47ArrayWork::DrawTrace(uint32 Seed,int32 Day,int32 Serial){return 1+FMath::Min(2,int32(ArwRoll(Seed,Day,Serial,0x54524331u)*3.));}
+
+FVector2D S47ArrayWork::SkewOf(const FString& Dish,double Az,double El)
+{
+ const uint32 H=ArwMix(GetTypeHash(Dish)^0x534b4557u);
+ const double Off=(15.+double(H%6u))*((H>>8)&1u?1.:-1.),Sag=15.+double((H>>12)%6u);
+ const double A=ArwWrap(Az)+Off;return FVector2D(A>=360?A-360:A<0?A+360:A,FMath::Max(5.,El-Sag));
+}
+int32 S47ArrayWork::SectorBranch(double Az)
+{
+ const double A=ArwWrap(Az);
+ return A>=315||A<45?2:A<135?1:A<225?3:0;
+}
+bool S47ArrayWork::InCore(double Az){return FMath::Abs(FMath::FindDeltaAngleDegrees(ArwWrap(Az),CoreAz))<=CoreHalf;}
+FString S47ArrayWork::SkyWord(double Az)
+{
+ static const TCHAR* const Words[]={TEXT("the west"),TEXT("the east"),TEXT("the north"),TEXT("the south")};
+ return Words[SectorBranch(Az)];
+}
+const TArray<FString>& S47ArrayWork::CoreDishes()
+{
+ static const TArray<FString> Core=[]
+ {
+  TArray<FString> Out;
+  for(int32 N=1;N<=27;++N)
+  {
+   const FString Id=FString::Printf(TEXT("S-%02d"),N);bool bBranch=false;
+   for(const auto& B:FS47ArrayWear::Branches())for(const TCHAR* D:B.Dishes)bBranch|=Id==D;
+   if(!bBranch)Out.Add(Id);
+  }
+  return Out;
+ }();
+ return Core;
+}
+FString S47ArrayWork::HeardBy(double Az,uint32 Salt,TFunctionRef<bool(const FString&)> Working)
+{
+ TArray<FString> Ears;
+ const auto& Branches=FS47ArrayWear::Branches();const int32 B=SectorBranch(Az);
+ if(Branches.IsValidIndex(B))for(const TCHAR* D:Branches[B].Dishes)if(Working(D))Ears.Add(D);
+ if(Ears.IsEmpty()&&InCore(Az))for(const FString& D:CoreDishes())if(Working(D))Ears.Add(D);
+ return Ears.IsEmpty()?FString():Ears[int32(ArwMix(Salt^0x48454152u)%uint32(Ears.Num()))];
+}
+bool S47ArrayWork::Covered(double Az,TFunctionRef<bool(const FString&)> Working){return !HeardBy(Az,0,Working).IsEmpty();}
+
+double S47ArrayWork::SwapSeconds(const FString& Item)
+{
+ return Item==TEXT("fuse")?6.:Item==TEXT("relay")?7.:Item==TEXT("splice_kit")?14.:Item==TEXT("drive_motor")?20.:5.;
+}
+double S47ArrayWork::JobSeconds(const TArray<TPair<FString,int32>>& Needs)
+{
+ double S=OpenSeconds+CloseSeconds+FS47ArrayWear::RepairTurnSeconds;
+ for(const auto& N:Needs)S+=SwapSeconds(N.Key)*FMath::Max(0,N.Value);
+ return S;
+}
+
+void S47ArrayWork::FAlarm::Baseline(const TArray<FString>& Down)
+{
+ Known=Down;Ringing.RemoveAll([&Down](const FString& D){return !Down.Contains(D);});
+}
+bool S47ArrayWork::FAlarm::Update(const TArray<FString>& Down,TArray<FString>& Fresh)
+{
+ Fresh.Reset();
+ for(const FString& D:Down)if(!Known.Contains(D)){Fresh.Add(D);Ringing.AddUnique(D);}
+ Ringing.RemoveAll([&Down](const FString& D){return !Down.Contains(D);});
+ Known=Down;
+ return Fresh.Num()>0;
+}
+S47J::FObj S47ArrayWork::FAlarm::Save() const{auto O=S47J::New();S47J::Set(O,TEXT("ringing"),Ringing);return O;}
+void S47ArrayWork::FAlarm::Load(const S47J::FObj& O)
+{
+ Known.Reset();Ringing.Reset();if(!O)return;
+ for(const FString& D:S47J::Strs(O,TEXT("ringing")))if(D.Len()==4&&D.StartsWith(TEXT("S-"))&&Ringing.Num()<27)Ringing.AddUnique(D);
+}
+
+TArray<float> S47ArrayWork::Make(const FString& Name,float Hz)
+{
+ TArray<float> S;if(!(Hz>1000))return S;
+ FRandomStream Rng(0x5347u+GetTypeHash(Name));
+ const auto Env=[](double T,double A,double Len,double R){return T<0||T>Len?0.:FMath::Min(1.,T/FMath::Max(1e-4,A))*FMath::Min(1.,(Len-T)/FMath::Max(1e-4,R));};
+ if(Name==TEXT("arc"))
+ {
+  // A short at a field cabinet: the crack of the first flash, then a dry crackle of small arcs with the 120 Hz buzz of the feed under it,
+  // fluttering and dying away. 1.1 s.
+  const int32 N=int32(Hz*1.1);S.SetNumZeroed(N);
+  double Hi=0,Was=0;
+  const auto Burst=[&](double At,double Len,double Amp)
+  {
+   const int32 From=int32(At*Hz),Most=int32((Len+.004)*Hz);
+   for(int32 I=0;I<Most&&From+I<N;++I){const double T=I/double(Hz);S[From+I]+=float(Rng.FRandRange(-1.f,1.f)*Amp*FMath::Exp(-T/(Len*.3)));}
+  };
+  Burst(0,.012,1.);Burst(.004,.03,.55);
+  double At=.03;
+  while(At<.95){const double Fade=1.-At/1.05;Burst(At,Rng.FRandRange(.002f,.011f),Rng.FRandRange(.15f,.7f)*Fade);At+=-FMath::Loge(FMath::Max(1e-9,double(Rng.FRand())))/45.;}
+  for(int32 I=0;I<N;++I){const double X=S[I];Hi=.92*(Hi+X-Was);Was=X;S[I]=float(Hi);} // the snap is bright: only the top of it
+  for(int32 I=0;I<N;++I)
+  {
+   const double T=I/double(Hz),Flutter=.6+.4*FMath::Sin(T*37.)*FMath::Sin(T*11.3);
+   const double Buzz=FMath::Clamp(FMath::Sin(2*UE_DOUBLE_PI*120*T)*3.,-1.,1.)*.6+FMath::Sin(2*UE_DOUBLE_PI*240*T)*.25;
+   S[I]+=float(Buzz*.16*Flutter*Env(T,.01,1.05,.35));
+  }
+  ArwNormalise(S,.8f);
+ }
+ else if(Name==TEXT("hum"))
+ {
+  // A seized drive motor fed and stalled: the clunk of the contactor, the 60 Hz growl rising with the strain, three shudders as the
+  // gearbox takes it and gives, then the thermal cut-out lets go. 1.7 s.
+  const int32 N=int32(Hz*1.7);S.SetNumZeroed(N);
+  for(int32 I=0;I<N;++I)
+  {
+   const double T=I/double(Hz);
+   const double Strain=.75+.25*FMath::Min(1.,T/1.2)+.18*FMath::Sin(2*UE_DOUBLE_PI*7.*T);
+   double V=FMath::Sin(2*UE_DOUBLE_PI*60*T)*.5+FMath::Sin(2*UE_DOUBLE_PI*120*T+.3)*.38+FMath::Sin(2*UE_DOUBLE_PI*180*T+.9)*.16+FMath::Sin(2*UE_DOUBLE_PI*300*T)*.05;
+   V*=Strain*Env(T-.05,.12,1.55,.22);
+   if(T<.09)V+=FMath::Sin(2*UE_DOUBLE_PI*72*T)*FMath::Exp(-T/.025)*.9; // the contactor's clunk
+   S[I]=float(V);
+  }
+  for(const double At:{.42,.83,1.21})
+  {
+   // a shudder: a dull knock through the frame
+   const int32 From=int32(At*Hz);
+   for(int32 I=0;I<int32(Hz*.06)&&From+I<N;++I){const double T=I/double(Hz);S[From+I]+=float((FMath::Sin(2*UE_DOUBLE_PI*140*T)*.5+Rng.FRandRange(-.3f,.3f))*FMath::Exp(-T/.012));}
+  }
+  ArwNormalise(S,.7f);
+ }
+ else if(Name==TEXT("alarm"))
+ {
+  // The array PC's alarm, as a 1986 console has it: a high tone and a low one from the terminal's speaker, then a pause. 1.2 s, looped.
+  const int32 N=int32(Hz*1.2);S.SetNumZeroed(N);
+  const auto Tone=[&](double At,double Len,double F)
+  {
+   const int32 From=int32(At*Hz),Most=int32(Len*Hz);
+   for(int32 I=0;I<Most&&From+I<N;++I)
+   {
+    const double T=I/double(Hz);double V=0;
+    for(int32 K=1;K<=7;K+=2)V+=FMath::Sin(2*UE_DOUBLE_PI*F*K*T)/K; // a band-limited square, as the small speaker passes it
+    S[From+I]+=float(V*Env(T,.004,Len,.012));
+   }
+  };
+  Tone(0,.22,880);Tone(.3,.22,660);
+  ArwNormalise(S,.6f);
+ }
+ return S;
+}
+FString S47ArrayWork::Synth(US47Audio* A,const TCHAR* Name)
+{
+ const FString Key=FString(TEXT("arw:"))+Name;
+ if(!A||!A->Ctx.IsValid()||A->Buf.Contains(Key))return Key;
+ const float Hz=A->Ctx->SampleRate;const TArray<float> S=Make(Name,Hz);
+ if(S.IsEmpty())return Key;
+ TSharedRef<FS47AudioBuffer> B=A->Ctx->CreateBuffer(1,S.Num(),Hz);
+ FMemory::Memcpy(B->GetChannelData(0),S.GetData(),S.Num()*sizeof(float));
+ A->Buf.Add(Key,B);
+ return Key;
+}
+
+bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
+{
+ bool Good=true;auto C=[&](bool Ok,const FString& Text){Lines.Add(FString(Ok?TEXT("PASS "):TEXT("FAIL "))+TEXT("array work: ")+Text);Good&=Ok;};
+ // sectors: a quarter of the sky each, consistent with where the branches stand in the field
+ {
+  int32 Count[4]={0,0,0,0};for(int32 D=0;D<360;++D)++Count[SectorBranch(D)];
+  C(Count[0]==90&&Count[1]==90&&Count[2]==90&&Count[3]==90&&SectorBranch(270)==0&&SectorBranch(90)==1&&SectorBranch(0)==2&&SectorBranch(359.6)==2&&SectorBranch(180)==3&&SectorBranch(-90)==0,
+   TEXT("each branch hears a quarter of the sky: west 225-315, east 45-135, centre over the north, far the south"));
+  C(FS47ArrayWear::Branches()[SectorBranch(270)].Id==FString(TEXT("west"))&&FS47ArrayWear::Branches()[SectorBranch(90)].Id==FString(TEXT("east"))&&FS47ArrayWear::Branches()[SectorBranch(0)].Id==FString(TEXT("centre"))&&FS47ArrayWear::Branches()[SectorBranch(180)].Id==FString(TEXT("far")),
+   TEXT("the sector indices are the branches' own (FS47ArrayWear::Branches)"));
+  C(InCore(26)&&InCore(11)&&InCore(41)&&!InCore(42)&&!InCore(10)&&!InCore(206)&&CoreDishes().Num()==12&&CoreDishes()[0]==TEXT("S-01")&&CoreDishes().Last()==TEXT("S-12")&&!CoreDishes().Contains(TEXT("S-13")),
+   TEXT("the twelve core antennas (S-01 to S-12) hear a narrow cone, 026 give or take 15"));
+ }
+ {
+  // who hears what, on the worn start (core only), with the west mended, and with one west dish down too
+  FS47ArrayWear W;W.Start();FString Down;
+  auto Work=[&W,&Down](const FString& D){return !W.BranchOfDish(D)&&D!=Down;};
+  const FString Core26=HeardBy(26,7,Work),West=HeardBy(270,7,Work);
+  C(CoreDishes().Contains(Core26)&&West.IsEmpty()&&!Covered(180,Work)&&!Covered(90,Work)&&!Covered(0,Work),TEXT("on the worn start only the core's cone is heard; the four branch sectors are deaf"));
+  W.Restore(TEXT("west"));const FString West2=HeardBy(270,7,Work);
+  C(!West2.IsEmpty()&&FS47ArrayWear::Branch(TEXT("west"))->Dishes.ContainsByPredicate([&](const TCHAR* D){return West2==D;})&&HeardBy(270,7,Work)==West2&&!Covered(90,Work),TEXT("a mended branch hears its sector, and the printout names one of its own dishes, the same for the same event: ")+West2);
+  Down=TEXT("S-13");bool bNot13=true;for(uint32 S=0;S<40;++S)bNot13&=HeardBy(270,S,Work)!=TEXT("S-13");
+  C(bNot13&&Covered(270,Work),TEXT("a dish that is down never hears; its branch still does through the others"));
+  auto None=[](const FString&){return false;};C(!Covered(26,None)&&HeardBy(26,1,None).IsEmpty(),TEXT("with nothing working nothing is heard, not even the core's cone"));
+ }
+ {
+  // Tom 20 Nov: a mended branch still measures faster and narrows the bearing exactly as before; the sector rule is on top
+  FS47ArrayWear W;W.Start();
+  const double RateBefore=FS47ArrayWear::RateForCount(27-W.DownCount()),SpreadBefore=FS47Places::SpreadFor(W.Restored.Num());
+  auto Work=[&W](const FString& D){return !W.BranchOfDish(D);};const bool bWestBefore=Covered(270,Work);
+  W.Restore(TEXT("west"));
+  const double RateAfter=FS47ArrayWear::RateForCount(27-W.DownCount()),SpreadAfter=FS47Places::SpreadFor(W.Restored.Num());
+  C(RateAfter>RateBefore+.05&&SpreadAfter<SpreadBefore&&FMath::IsNearlyEqual(SpreadBefore,40.)&&FMath::IsNearlyEqual(SpreadAfter,20.)&&FMath::IsNearlyEqual(RateBefore,.5)&&!bWestBefore&&Covered(270,Work),
+   FString::Printf(TEXT("repairing a branch still raises the rate (%.0f%% to %.0f%%) and narrows the bearing (give or take %.0f to %.0f), and opens its sector on top"),100*RateBefore,100*RateAfter,SpreadBefore,SpreadAfter));
+ }
+ {
+  // the faults read at the dish; the PC words; the parts
+  C(StatusWord(EFault::None,false)==TEXT("OK")&&StatusWord(EFault::NoDrive,false)==TEXT("NO DRIVE")&&StatusWord(EFault::NoPower,false)==TEXT("NO POWER")&&StatusWord(EFault::Skewed,false)==TEXT("SKEWED")&&StatusWord(EFault::Skewed,true)==TEXT("SABOTAGE?")&&StatusWord(EFault::None,true)==TEXT("OK"),
+   TEXT("the PC's words: OK, NO DRIVE, NO POWER, SKEWED, SABOTAGE?"));
+  C(FString(PartFor(EFault::NoDrive))==TEXT("drive_motor")&&FString(PartFor(EFault::NoPower))==TEXT("fuse")&&FString(PartFor(EFault::Skewed))==TEXT("relay")&&BranchFault(TEXT("west"))==EFault::NoPower&&BranchFault(TEXT("centre"))==EFault::NoPower&&BranchFault(TEXT("east"))==EFault::Skewed&&BranchFault(TEXT("far"))==EFault::NoDrive&&BranchFault(TEXT("nowhere"))==EFault::None,
+   TEXT("each fault has its part, and each branch its fault (west and centre no power, east skewed, far no drive)"));
+  bool bWords=true;for(const EFault K:{EFault::NoDrive,EFault::NoPower,EFault::Skewed}){bWords&=!Reading(K).IsEmpty()&&!Reading(K).Contains(TEXT("fuse"))&&!Reading(K).Contains(TEXT("relay"))&&!Reading(K).Contains(TEXT("motor"))&&!Inside(K,false).IsEmpty()&&FaultFrom(FaultId(K))==K;}
+  C(bWords&&Inside(EFault::NoPower,false).Contains(TEXT("fuse"))&&Inside(EFault::Skewed,true).Contains(TEXT("relay"))&&Inside(EFault::NoDrive,false).Contains(TEXT("motor"))&&FaultFrom(TEXT("x"))==EFault::None,
+   TEXT("outside, a fault reads by what the dish does (no part named); with the hatch open the part is plain"));
+  int32 Seen[4]={0,0,0,0},SabSeen[4]={0,0,0,0},Traces[4]={0,0,0,0};
+  for(int32 I=0;I<300;++I){++Seen[int32(DrawFault(4747,I/7,I))];++SabSeen[int32(DrawSabotage(4747,I/7,I))];++Traces[DrawTrace(4747,I/7,I)];}
+  C(Seen[1]>20&&Seen[2]>40&&Seen[3]>60&&Seen[0]==0&&SabSeen[1]==0&&SabSeen[2]>80&&SabSeen[3]>80&&Traces[1]>50&&Traces[2]>50&&Traces[3]>50&&Traces[0]==0&&DrawFault(9,3,2)==DrawFault(9,3,2),
+   TEXT("ordinary faults come in all three kinds, sabotage is a pulled relay or a cut feed, its trace one of three, the same for the same seed"));
+ }
+ {
+  // a skewed dish hangs its own way, well off where it stood and low
+  bool bOff=true;TSet<int32> Seen;
+  for(int32 N=1;N<=27;++N){const FString D=FString::Printf(TEXT("S-%02d"),N);const FVector2D S=SkewOf(D,100,48);const double Off=FMath::Abs(FMath::FindDeltaAngleDegrees(100,S.X));bOff&=Off>=14.9&&Off<=20.1&&S.Y>=27.9&&S.Y<=33.1&&S==SkewOf(D,100,48);Seen.Add(FMath::RoundToInt32(S.X));}
+  C(bOff&&Seen.Num()>=4&&SkewOf(TEXT("S-16"),0,12).Y==5,TEXT("a skewed dish swings 15 to 20 degrees off and sags 15 to 20, each its own way"));
+ }
+ {
+  // the branch repair takes about 30 to 60 s of real steps
+  bool bSpan=true;FString Times;
+  for(const auto& B:FS47ArrayWear::Branches()){TArray<TPair<FString,int32>> Needs;for(const auto& N:B.Needs)Needs.Add({N.Item,N.Count});const double S=JobSeconds(Needs);bSpan&=S>=30&&S<=60;Times+=FString::Printf(TEXT(" %s %.0f s"),B.Id,S);}
+  C(bSpan,TEXT("a branch repair in steps takes 30 to 60 s:")+Times);
+ }
+ {
+  // the alarm: not for the worn start, at once for a new one, quiet when acknowledged, gone when mended, kept over a save
+  FS47ArrayWear W;W.Start();TArray<FString> Down;for(int32 N=1;N<=27;++N){const FString D=FString::Printf(TEXT("S-%02d"),N);if(W.BranchOfDish(D))Down.Add(D);}
+  FAlarm A;A.Baseline(Down);TArray<FString> Fresh;
+  const bool bQuiet=!A.Update(Down,Fresh)&&!A.Live()&&Down.Num()==15;
+  Down.Add(TEXT("S-05"));const bool bRing=A.Update(Down,Fresh)&&Fresh==TArray<FString>{TEXT("S-05")}&&A.Live();
+  FAlarm Kept;Kept.Load(S47J::Read(S47J::Write(A.Save())));Kept.Baseline(Down);
+  const bool bSaved=Kept.Live()&&Kept.Ringing==TArray<FString>{TEXT("S-05")}&&!Kept.Update(Down,Fresh);
+  A.Ack();const bool bAck=!A.Live()&&!A.Update(Down,Fresh);
+  Down.Remove(TEXT("S-05"));A.Update(Down,Fresh);Down.Add(TEXT("S-05"));const bool bAgain=A.Update(Down,Fresh)&&A.Live();
+  FAlarm Old;Old.Load(nullptr);
+  C(bQuiet&&bRing&&bSaved&&bAck&&bAgain&&!Old.Live(),TEXT("the alarm: silent for the fifteen worn at the start, rings for a dish that stops, silenced on acknowledge, rings again if it fails again after mending, kept over Save/Continue"));
+ }
+ {
+  // the sounds are made and are not silent
+  bool bAll=true;FString Said;
+  for(const TCHAR* Name:{TEXT("arc"),TEXT("hum"),TEXT("alarm")})
+  {
+   const TArray<float> S=Make(Name,48000);double Peak=0,Sum=0;for(const float V:S){Peak=FMath::Max(Peak,double(FMath::Abs(V)));Sum+=double(V)*V;}
+   const double Rms=S.Num()?FMath::Sqrt(Sum/S.Num()):0;bAll&=S.Num()>24000&&Peak<=.81&&Rms>.02;Said+=FString::Printf(TEXT(" %s %.2f s rms %.2f"),Name,S.Num()/48000.,Rms);
+  }
+  C(bAll&&Make(TEXT("nothing"),48000).IsEmpty(),TEXT("the arc's crackle, the stalled drive's hum and the alarm are made:")+Said);
+ }
+ return Good;
+}
+
+// ARRAY-WORK-20261120 (dev, -S47ExportSounds): the three made sounds as the game plays them, unplaced, at their gains in the world.
+void S47SoundExport::ArrayWorkClips(const US47Audio& Live,TArray<FClip>& Out)
+{
+ {
+  FRun R(Live);US47Audio* Au=R.Audio();const FString Key=S47ArrayWork::Synth(Au,TEXT("arc"));
+  FS47Sound Big;Big.Gain=1.4f;Au->Sfx(Key,Big);FS47Sound Small;Small.Gain=.75f;Small.When=5.f;Small.Rate=1.05f;Au->Sfx(Key,Small);FS47Sound Again;Again.Gain=.75f;Again.When=10.5f;Again.Rate=.94f;Au->Sfx(Key,Again);R.Go(12.);
+  Out.Add({TEXT("array_sabotage_short"),TEXT("ARRAY-WORK: a sabotaged dish's drive cabinet: the failure's crack (0 s, gain 1.4, heard across the field: full within 14 m), then two of the spits while it stays broken (5 s and 10.5 s, gain .75; in the game every 4 to 8 s). Placed at the cabinet, with two seconds of sparks, the blue-white flash and the smoke."),MoveTemp(R.Pcm)});
+ }
+ {
+  FRun R(Live);US47Audio* Au=R.Audio();const FString Key=S47ArrayWork::Synth(Au,TEXT("hum"));
+  FS47Sound A;A.Gain=1.1f;Au->Sfx(Key,A);FS47Sound B;B.Gain=1.1f;B.When=3.4f;B.Rate=.97f;Au->Sfx(Key,B);R.Go(5.6);
+  Out.Add({TEXT("array_drive_stalled_hum"),TEXT("ARRAY-WORK: NO DRIVE, a seized drive motor grinding (gain 1.1, twice): the contactor's clunk, the 60 Hz growl and three shudders, while the dish shudders plainly where it stands. In the game every 5 to 8 s within 45 m, placed at the dish, full within 10 m."),MoveTemp(R.Pcm)});
+ }
+ {
+  FRun R(Live);US47Audio* Au=R.Audio();const FString Key=S47ArrayWork::Synth(Au,TEXT("alarm"));
+  for(int32 I=0;I<4;++I){FS47Sound O;O.Gain=.85f;O.When=float(I*1.25);Au->Sfx(Key,O);}R.Go(5.2);
+  Out.Add({TEXT("array_pc_alarm"),TEXT("ARRAY-WORK: the array PC's alarm when a dish stops working: high and low tone every 1.25 s (gain .85), from the left PC, heard through the control building (with the red beacon on the PC flashing) until acknowledged on the PC."),MoveTemp(R.Pcm)});
+ }
+}

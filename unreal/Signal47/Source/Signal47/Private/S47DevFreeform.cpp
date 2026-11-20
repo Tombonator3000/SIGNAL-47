@@ -1698,6 +1698,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddRunNight(E);
  AddTimePlace(E);
  AddDirector(E);
+ AddArrayWork(E); // ARRAY-WORK-20261120
  AddIndoors(E);
  AddSites(E);
  AddHighway(E);
