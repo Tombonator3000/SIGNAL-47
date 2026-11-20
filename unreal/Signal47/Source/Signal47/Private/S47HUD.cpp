@@ -108,6 +108,7 @@
 #include "S47Darkroom.h"
 #include "S47ReactiveLightTest.h"
 #include "S47FarmWorld.h"
+#include "S47FabFactory.h"
 #include "S47OpenLand.h"
 #include "S47GasBayDoor.h"
 #include "S47Convent.h"
@@ -404,6 +405,7 @@ void AS47HUD::Start()
 		bOk &= FS47RoomLights::SelfTest(Lines);
 		bOk &= FS47Darkroom::SelfTest(Lines); // (D45-20261110: the darkroom's door and safelight rule, the fogged print, its saved switch)
 		bOk &= S47FarmWorld::SelfTest(Lines);
+		bOk &= S47FabFactory::SelfTest(Lines); // (FAB-FACTORY-20261120: the FAB props' places at SARO, the cvar and the pack)
 		bOk &= S47OpenLand::SelfTest(Lines);
 		bOk &= S47Convent::SelfTest(Lines); // (CHURCH-COLONIAL-20261113: San Isidro as the mission church or the old one, never both; two ways out; the cemetery path at a door)
 		bOk &= S47GasBayDoor::SelfTest(Lines); // (GAS-BAY-DOOR-20261113: the gas station's roll-up door, its height, its lock and the wall cut round it) // (HWY-FENCE-GONE-20261113: the highway's fence gone in Freeform, the pasture's remnants kept)
