@@ -43,7 +43,7 @@ void FS47FreeformTest::StepSkyCut(double Dt)
   const double Now=FMath::Fmod(F.Clock(),86400.);F.TestAdvance(FMath::Fmod(22*3600.-Now+86400.,86400.));
   F.Field->TestGeneratorFuel();
   if(!Check(F.HasPowerForReactiveLight()&&!F.SkyCutLive()&&!F.Field->GeneratorRunning(),TEXT("an ordinary evening: mains on, the generator fuelled and standing still")))return;
-  RescueClock=F.Clock();D.SkyCutNext(6,8);
+  RescueClock=F.Clock();D.SkyCutNext(6,12); // (12 s out: GENERATOR-20261120's start waits for its catch and its flicker)
   if(!Check(D.Force(TEXT("flyover")),TEXT("the flyover starts")))return;
   if(!Check(F.SkySagging()&&D.SkyCutHeld()&&F.HasPowerForReactiveLight(),TEXT("the feeder sags first: the light waits, the mains still hold")))return;
   Go(1,2.5);return;
@@ -71,6 +71,13 @@ void FS47FreeformTest::StepSkyCut(double Dt)
  }
  if(Stage==5)
  {
+  // GENERATOR-20261120: the set cranks and the station stays dark until it catches; then the lights flicker back (S47GeneratorShow.cpp)
+  if(FS47FreeformWorld::GenShowOn()&&!Check(F.HasPowerForReactiveLight()&&F.Field->GenFlickering()&&!M->Web->TubeLit(0)&&!M->Web->TubeLit(1),TEXT("it cranks: the station's lights wait in the dark for the catch")))return;
+  Go(12,FMath::Max(.5,FS47FreeformWorld::GenCatchAt+FS47FreeformWorld::GenFlickerFor-1.+.6));return;
+ }
+ if(Stage==12)
+ {
+  if(FS47FreeformWorld::GenShowOn()&&!Check(!F.Field->GenFlickering(),TEXT("and after the catch the lights have flickered back and hold")))return;
   if(!Check(F.HasPowerForReactiveLight()&&!M->Story->bDark&&F.SkyMainsOut(),TEXT("it carries the station while the mains are still out")))return;
   if(!Check(Lit(),TEXT("and the ceiling lights are on again: the dips of the sag left no tube off")))return;
   if(bSound)
@@ -120,6 +127,6 @@ void FS47FreeformTest::StepSkyCut(double Dt)
  {
   if(!Check(Lit(),TEXT("and the ceiling lights are on with the mains, the switch where it was")))return;
   Shot(TEXT("sky-cut-mended.png"));
-  Finish(true,TEXT("Sky cut: the feeder sags, the mains go under the passage, the generator carries the station and leaves a record, the feeder locks out; across Continue it is mended with a fuse and the mains and the ceiling lights come back."));return;
+  Finish(true,TEXT("Sky cut: the feeder sags, the mains go under the passage, the generator cranks, catches and carries the station (the lights flicker back) and leaves a record, the feeder locks out; across Continue it is mended with a fuse and the mains and the ceiling lights come back."));return;
  }
 }

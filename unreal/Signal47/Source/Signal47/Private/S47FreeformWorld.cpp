@@ -284,6 +284,7 @@ void FS47FreeformWorld::Stop()
  AS47Web* Web=M->Web.Get();
  if(!Live(Web)||Web->IsActorBeingDestroyed())return;
  HideArrayWork(); // ARRAY-WORK-20261120: sparks, flash and the trace go with the session
+ HideGeneratorShow(); // GENERATOR-20261120: the smoke, a flicker under way (the lights given back) and the pilots
  RestorePumpModel();
  RestoreServiceCabinet();
  RestorePilots();
@@ -779,6 +780,7 @@ bool FS47FreeformWorld::Build()
  CargoRoad=Box(TEXT("FreeformCargoRoad"),TruckPoint(),FVector(.62,.12,.52),0x383e37,Road);
  Bind(CargoSaro,TEXT("ff:cargo"),3.0);M->Web->MarkUsable(CargoRoad.I,TEXT("ff:cargo"));
  Generator=Box(TEXT("FreeformGeneratorControl"),GeneratorAt,GeneratorBox,0x2a2c2e,Saro,TEXT("ff:generator"));
+ MakeGenPilots(Saro,GeneratorAt+FVector(GeneratorBox.X*.5+.006,.1,0)); // GENERATOR-20261120: its pilot on the box's east face, toward one standing at it
  {
   const FVector At=ServiceAt();
   // Adapt the authored cabinet. Its existing ground collider remains authoritative.
@@ -1884,7 +1886,10 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  if(Id==TEXT("ff:delivery"))return Payload==2?TEXT("GARAGE RECEIVING: Unpack carried supplies into SARO stock"):TEXT("GARAGE RECEIVING: Delivery instructions");
  if(Id==TEXT("ff:parcel"))return Payload>0&&Payload!=2?FString(TEXT("Carry "))+ParcelDescription():FString();
  if(Id==TEXT("ff:cargo"))return Payload==2?TEXT("Secure carried parcel in truck"):(M&&M->Freeform&&M->Freeform->Care&&M->Freeform->Care->NeedsRescue())?TEXT("Truck in trouble / dig out, change the wheel or call the tow"):Fuel<=.001?TEXT("Tank empty / roadside return and cargo rack"):Payload==3?TEXT("Cargo rack / parcel loaded"):TEXT("Truck fuel / cargo rack");
- if(Id==TEXT("ff:generator")||Id==TEXT("obs:generator"))return bGenerator?TEXT("Stop backup generator"):TEXT("Start / fuel backup generator");
+ // GENERATOR-20261120: what is in the tank, so the choice to run it can be weighed where it is made
+ if(Id==TEXT("ff:generator")||Id==TEXT("obs:generator"))return bGenerator?FString::Printf(TEXT("Stop backup generator (%.1f h left in the tank)"),GeneratorHours())
+  :GeneratorSeconds>0?FString::Printf(TEXT("Start backup generator (%.1f h in the tank)"),GeneratorHours())
+  :InventoryCount(TEXT("fuel"))>0?FString(TEXT("Fuel and start backup generator (one can: six hours)")):FString(TEXT("Start backup generator (tank empty, no fuel can)"));
  if(Id==TEXT("ff:feeder")||Id==TEXT("substation:service")||Id==TEXT("substation:lamp")||Id==TEXT("substation:journal"))return M->Freeform->PowerFault()?Feeder==4&&FeederSeconds>0?TEXT("Feeder test running"):Feeder==4?TEXT("Run feeder replacement-fuse test"):Feeder==3?TEXT("Replace isolated feeder control fuse"):Feeder==2?TEXT("Open enclosed feeder isolation switch"):TEXT("Measure SARO feeder supply"):TEXT("Check normal feeder supply");
  if(Id.StartsWith(TEXT("field:")))
   if(const auto* Down=Wear.BranchOfDish(Id.Mid(6)))
@@ -1952,12 +1957,13 @@ void FS47FreeformWorld::Step(double Dt)
  if(Carry)Carry->Step(Dt,Payload,Item,Payload==1?ParcelShopPoint():Payload==3?TruckPoint():Dropped);
  const double Now=M->Freeform->Clock();if(LastClock<0)LastClock=Now;
  const double WorldDelta=FMath::Max(0.,Now-LastClock);
- if(M->Freeform->Held()||WorldDelta>3.){AdvanceUnobservedTo(Now);Apply();StepGeneratorSound(Dt);return;} // D45-20261110: a jump that drained the tank fades the loop
+ if(M->Freeform->Held()||WorldDelta>3.){AdvanceUnobservedTo(Now);Apply();StepGeneratorSound(Dt);StepGeneratorShow(Dt);return;} // D45-20261110: a jump that drained the tank fades the loop
  LastClock=Now;
  StepLogger(Dt,WorldDelta);
  StepPump(Dt);
  if(bGenerator){GeneratorSeconds=FMath::Max(0.,GeneratorSeconds-WorldDelta);if(GeneratorSeconds<=0){GeneratorSound(EGenSound::Stall);bGenerator=false;Change(TEXT("Backup generator tank empty. Array work needs restored mains or another fuel can."));}}
  StepGeneratorSound(Dt); // D45-20261110: the running loop follows the generator's state every frame
+ StepGeneratorShow(Dt); // GENERATOR-20261120: its smoke, the lights' flicker and its pilots
  // STORY-DRIVE-OWN-CAR-20261113: the player's own wagon on a Story night's drive (bCommuteVehicle, never set in Freeform) drinks none of the truck's tank.
  if(M->World&&M->World->bDriving&&!M->World->bCommuteVehicle)
  {
@@ -2070,6 +2076,10 @@ void FS47FreeformWorld::StepCharger(double Dt)
  const FLinearColor Pilot=S47Three::Hex(Want==1?0xffa040:Want==2?0x7dff9a:0x1a1a16);
  ChargerLamp.SetColor(Pilot);ChargerLamp.SetEmissive(Pilot,Want==1?1.f:Want==2?.6f:0.f);
 }
+// GENERATOR-20261120 (Tom: loud enough at 30 m): the loop's level up from .34 and .5 (made, recorded) by about 4 dB, the start and stop
+// clips with it: at 30 m the recorded set is now as loud as it was at 20 m. The placing (GenHeard) is the dish motor's too and stays.
+// (moved up from the generator's sound below, so the self-test reads them)
+namespace { const TCHAR* const GenLoopKey=TEXT("ffGenerator"); constexpr double GenRate=.62,GenLevel=.52,GenRecLevel=.8,GenClipGain=.85; }
 bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;auto C=[&](bool B,const TCHAR* T){OK&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+T);};
@@ -2286,6 +2296,29 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
    &&GenHeard(8,true)<GenHeard(8,false)*.4&&GenHeard(8,true)>0&&GenHeard(20,false)<GenHeard(10,false),
    TEXT("PT-GENSOUND: the generator is full beside it, heard at 35-40 m, gone by 55 m, and a third as loud through SARO's walls"));
  }
+ // GENERATOR-20261120 (FIX10-2, Tom: a bit theatrical): the start cranks, fires once and dies, cranks again and catches within three
+ // seconds; the lights stay dark through it and flicker back from the catch, whole after GenFlickerFor; the pilot says what the set
+ // is doing; the set is louder at 30 m than it was at 20; and nothing of the show is saved.
+ {
+  int32 Swings=0;bool bWasLit=false;
+  for(double T=0;T<GenFlickerFor;T+=.01){const bool bNowLit=GenFlickerLevel(T)>.5f;if(bNowLit!=bWasLit){++Swings;bWasLit=bNowLit;}}
+  C(GenFlickerLevel(-1)<.1f&&GenFlickerLevel(-.01)<.1f&&Swings>=6&&GenFlickerLevel(GenFlickerFor)==1.f&&GenFlickerLevel(60)==1.f&&GenFlickerLevel(GenFlickerFor-.05)>.95f,
+   TEXT("GENERATOR: the lights stay dark while it cranks, then flicker back (dark and lit again three times and more) and are whole after the flicker"));
+  C(GenCoughDur/GenCoughRate<GenCatchClipAt&&GenCatchAt>GenCatchClipAt&&GenCatchAt<3.,TEXT("GENERATOR: the first crank is over before the second begins, and it catches within three seconds of the Use"));
+  C(GenPilotFor(false,false,false)==0&&GenPilotFor(false,false,true)==1&&GenPilotFor(true,true,true)==2&&GenPilotFor(false,true,false)==2&&GenPilotFor(true,false,false)==2&&GenPilotFor(true,false,true)==3,
+   TEXT("GENERATOR: the pilot is dark standing with the mains on, red standing in a power cut, amber cranking or idling on the mains, green carrying the station"));
+  C(GenRecLevel*GenHeard(30,false)>=.5*GenHeard(20,false)-1e-9&&GenLevel*GenHeard(30,false)>=.34*GenHeard(20,false)-1e-9&&GenRecLevel*GenHeard(8,true)<GenRecLevel*GenHeard(8,false),
+   TEXT("GENERATOR: loud enough at 30 m (the recorded and the made set as loud there as they were at 20 m), and still quieter through SARO's walls"));
+  if(GenShowOn())
+  {
+   FS47FreeformWorld Sh(nullptr);Sh.Begin();Sh.GenShowStart();
+   C(FMath::IsNearlyEqual(Sh.GenCrankLeft,GenCatchAt)&&Sh.GenPuffs.Num()==2&&Sh.GenClunkIn>GenCatchAt&&!Sh.GenFlickering(),TEXT("GENERATOR: a start cranks until the catch, queues its two puffs (the cough, the catch) and the disconnect's clunk after it"));
+   Sh.bGenerator=true;Sh.GeneratorSeconds=3000;
+   FS47FreeformWorld ShBack(nullptr);ShBack.Begin(Sh.Save());
+   C(ShBack.GeneratorRunning()&&ShBack.GenCrankLeft==0&&ShBack.GenPuffs.IsEmpty()&&ShBack.GenClunkIn<0&&!ShBack.GenFlickering(),TEXT("GENERATOR: after a Continue the running set is running, without a start's crank, puffs or flicker"));
+   Sh.Stop();ShBack.Stop();
+  }
+ }
  // SARO-GEN-RAMP-20261109: nothing on the way down off the truck ramp's sides for one on foot; the truck's lines and the pad stay.
  C(S47OpenLand::TruckRampSide(6.6,6.6,12.4,16.6)&&S47OpenLand::TruckRampSide(13,13,12.4,16.6),TEXT("SARO-RAMP: the truck ramp's west and east sides do not hold one on foot"));
  C(!S47OpenLand::TruckRampSide(6.6,6.6,3.4,12.4)&&!S47OpenLand::TruckRampSide(13,13,3.4,12.4)&&!S47OpenLand::TruckRampSide(6.6,6.6,3.4,16.6)&&!S47OpenLand::TruckRampSide(6.6,13,3.4,3.4)&&!S47OpenLand::TruckRampSide(6.15,6.45,16.75,17.05),
@@ -2468,7 +2501,7 @@ void FS47FreeformWorld::StepLogger(double Dt,double WorldDelta)
 // 900 Hz low-pass and a 1.2 m reference fell to a hum under the score a few steps off. Now the recorded diesel (Raw/night/generator,
 // as Story's standby and INVASION's have it; the old made sound without the file), on its own placing: full within 4 m, heard to
 // 35-40 m and gone by 55, through a wall (in the building) a third as loud and dull. GenLoopNext and GenHeard are pure (SelfTest).
-namespace { const TCHAR* const GenLoopKey=TEXT("ffGenerator"); constexpr double GenRate=.62,GenLevel=.34,GenRecLevel=.5; }
+// (its levels: above FS47FreeformWorld::SelfTest, GENERATOR-20261120)
 FS47FreeformWorld::EGenLoop FS47FreeformWorld::GenLoopNext(bool bRunning,bool bAtSaro,bool bAudio,bool bPlaying,bool bGone)
 {
  const bool bWant=bRunning&&bAtSaro&&bAudio;
@@ -2513,18 +2546,29 @@ void FS47FreeformWorld::GenUnplace(double After)
 }
 void FS47FreeformWorld::GeneratorSound(EGenSound Kind)
 {
+ if(Kind==EGenSound::Start&&GenShowOn())GenShowStart(); // GENERATOR-20261120: the crank, the puffs, the clunk (heard or not: the lights wait for the catch)
+ if(Kind==EGenSound::Off||Kind==EGenSound::Stall){GenCrankLeft=0;GenPuffs.Reset();GenClunkIn=-1;} // stopped: no catch to come
  US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
  if(!A||!A->Ctx.IsValid()||!M->Web||M->Web->Area()!=TEXT("saro"))return; // heard only at SARO; elsewhere the loop is already gone
- FS47Sound O;O.At=GeneratorAt;O.Lp=2400;O.Rate=.82f;O.Gain=.6f; // a bigger, slower engine than the truck's, through its housing
+ FS47Sound O;O.At=GeneratorAt;O.Lp=2400;O.Rate=.82f;O.Gain=float(GenClipGain); // a bigger, slower engine than the truck's, through its housing
  O.DestNode=GenPlace(false); // PT-GENSOUND-20261117: placed as the loop is, through the same walls
  switch(Kind)
  {
- case EGenSound::Start:A->Sfx(TEXT("engineStart"),O);GenLoopDelay=2.3/.82;break; // the loop takes over as the clip settles (2.3 s of it)
+ case EGenSound::Start:
+  if(GenShowOn())
+  {
+   // GENERATOR-20261120: the first crank fires once and dies (its cranking, a breath of it catching, cut off), the second catches
+   // (from half a second into the clip, so the wait is not long); the loop takes over as that clip settles
+   O.Rate=float(GenCoughRate);O.Dur=float(GenCoughDur);A->Sfx(TEXT("engineStart"),O);
+   O.Rate=float(GenCatchRate);O.Dur.Reset();O.When=float(GenCatchClipAt);O.From=float(GenCatchFrom);A->Sfx(TEXT("engineStart"),O);
+   GenLoopDelay=GenCatchClipAt+(2.3-GenCatchFrom)/GenCatchRate;break;
+  }
+  A->Sfx(TEXT("engineStart"),O);GenLoopDelay=2.3/.82;break; // the loop takes over as the clip settles (2.3 s of it)
  case EGenSound::Dry: // the starter turns it twice (the clip's cranking, 0-1.4 s, before it catches) and it does not catch
   O.Dur=1.4f;A->Sfx(TEXT("engineStart"),O);O.When=1.9f;O.Rate=.76f;O.Dur=1.2f;A->Sfx(TEXT("engineStart"),O);break;
- case EGenSound::Off:O.Gain=.5f;A->Sfx(TEXT("engineOff"),O);A->Stop(GenLoopKey,.35f);bGenSound=false;GenSrc.Reset();GenGain.Reset();GenUnplace(1.);break;
+ case EGenSound::Off:O.Gain=float(GenClipGain*.83);A->Sfx(TEXT("engineOff"),O);A->Stop(GenLoopKey,.35f);bGenSound=false;GenSrc.Reset();GenGain.Reset();GenUnplace(1.);break;
  case EGenSound::Stall: // dry: it chugs and winds down (the rate falls as the CB's engine dies, S47CB.cpp)
-  O.Gain=.5f;O.Rate=.72f;A->Sfx(TEXT("engineOff"),O);
+  O.Gain=float(GenClipGain*.83);O.Rate=.72f;A->Sfx(TEXT("engineOff"),O);GenPuff(.65); // GENERATOR-20261120: a last black breath
   if(GenSrc.IsValid()){FS47AudioContext::FBatch B(*A->Ctx);const double T=A->Ctx->CurrentTime();GenSrc->PlaybackRate.CancelAndHoldAtTime(T);GenSrc->PlaybackRate.ExponentialRampToValueAtTime(.22,T+1.2);}
   A->Stop(GenLoopKey,.45f);bGenSound=false;GenSrc.Reset();GenGain.Reset();GenUnplace(1.5);break;
  }
@@ -2566,7 +2610,7 @@ void FS47FreeformWorld::StepGeneratorSound(double Dt)
   FS47AudioContext::FBatch B(*A->Ctx);const double T=A->Ctx->CurrentTime();
   FS47AudioParam& G=GenGain->Gain;G.CancelAndHoldAtTime(T);G.LinearRampToValueAtTime(GenLevelNow*.1,T+.09);G.LinearRampToValueAtTime(GenLevelNow*1.15,T+.26);G.LinearRampToValueAtTime(GenLevelNow,T+.45);
   FS47AudioParam& R=GenSrc->PlaybackRate;R.CancelAndHoldAtTime(T);R.LinearRampToValueAtTime(GenRateNow*.72,T+.12);R.LinearRampToValueAtTime(GenRateNow,T+.4);
-  GenCoughIn=FMath::FRandRange(2.5f,8.f)*(.3+GeneratorSeconds/1200.);
+  GenCoughIn=FMath::FRandRange(2.5f,8.f)*(.3+GeneratorSeconds/1200.);GenPuff(.3); // GENERATOR-20261120: each hunt puffs
  }
 }
 void FS47FreeformWorld::StopGeneratorSound()
