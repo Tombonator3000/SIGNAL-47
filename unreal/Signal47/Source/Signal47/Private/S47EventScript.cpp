@@ -1,4 +1,5 @@
 #include "S47EventScript.h"
+#include "S47PhotoOwn.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47CameraMoment.h"
@@ -430,6 +431,7 @@ bool CowInViewNow(US47Main* M,FVector* Where)
 const TArray<FString>& Wired()
 {
  static const TArray<FString> L={TEXT("array_burst"),TEXT("town_blackout"),TEXT("hood_warm"),TEXT("eyes_window"),TEXT("beam_figure"),TEXT("dish_lights"),
+  TEXT("array_burst_told"),TEXT("beam_figure_gone"), // PHOTO-OWN-20261120
   TEXT("horizon_figure"),TEXT("horizon_figure_gone"),TEXT("figure_near"),TEXT("figure_near_steps"),TEXT("figure_near_close"),TEXT("figure_near_light"),TEXT("figure_near_end"),
   TEXT("landing_warning"),TEXT("landing_seen_log"),TEXT("landing_logged"),TEXT("car_light"),TEXT("car_light_end"),
   TEXT("roof_steps"),TEXT("roof_steps_yard"),TEXT("roof_steps_end"),TEXT("s03_failure"),TEXT("s03_failure_mended")}; // N1110: the Director's two
@@ -439,7 +441,7 @@ const TArray<FString>& WordsOf(const FString& Id)
 {
  static const TArray<FString> Burst={TEXT("az"),TEXT("spread"),TEXT("target"),TEXT("burst_night"),TEXT("target_title")},Gone={TEXT("dir")},Ended={TEXT("place"),TEXT("seen"),TEXT("end")},
   Land={TEXT("az"),TEXT("spread"),TEXT("landing_night")},Lit={TEXT("outcome")},None;
- return Id==TEXT("array_burst")?Burst:Id==TEXT("horizon_figure_gone")?Gone:Id==TEXT("figure_near_end")?Ended:Id==TEXT("landing_seen_log")||Id==TEXT("landing_logged")?Land:Id==TEXT("car_light_end")?Lit:None;
+ return Id==TEXT("array_burst")||Id==TEXT("array_burst_told")?Burst:Id==TEXT("horizon_figure_gone")?Gone:Id==TEXT("figure_near_end")?Ended:Id==TEXT("landing_seen_log")||Id==TEXT("landing_logged")?Land:Id==TEXT("car_light_end")?Lit:None;
 }
 const TArray<FString>& PointsOf(const FString& Id)
 {
@@ -554,6 +556,7 @@ bool FS47EventBeats::Resume(const FS47EventScript& S,const FS47EventCtx& Ctx,dou
 {
  if(!M||Runs.Num()>=S47EventScriptLocal::MostRuns)return false;
  FRun R;R.S=S;R.Ctx=Ctx;
+ if(S47PhotoOwn::KeepsView(S.Id,S47PhotoOwn::OwnFind()))R.Ctx.bOwnFind=true; // PHOTO-OWN-20261120: the finding is the player's
  // STORY-ON-FREEFORM-01 (step 4): taken up where a save left it (Start: from the beginning).
  R.T=FMath::Clamp(FMath::IsFinite(At)?At:0.,0.,S47EventScriptLocal::MostSeconds);R.Next=FMath::Clamp(Played,0,S.Beats.Num());
  // The words every event gives, unless its code gave its own.
@@ -770,6 +773,7 @@ void FS47EventBeats::Fire(const FS47Beat& B,const FRun& R)
    What=M->FieldRadio->Scare(Scare,1.,true)?B.Kind+TEXT(" hit, "):B.Kind+TEXT(" hit missing (no file), ");
   }
   if(!bAt){Log(What+TEXT("no point to look at"));break;}
+  if(R.Ctx.bOwnFind){Log(What+TEXT("the view is left to the player"));break;} // PHOTO-OWN-20261120
   FS47CameraSnap S;S.At=At;S.Fov=B.Fov;S.In=B.In;S.Hold=B.Hold;S.Out=B.Out;S.Shake=FMath::Clamp(B.Strength,0.,1.);
   FString Why;
   Log(What+(Snap(S,Why)?FString::Printf(TEXT("the view to %.0f degrees for %.1f s"),B.Fov,B.In+B.Hold+B.Out):TEXT("the view stays: ")+Why));

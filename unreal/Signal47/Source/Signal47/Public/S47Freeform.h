@@ -289,6 +289,7 @@ public:
  // asks DossierExtraOpen and DossierSpendExtra), the hours on tonight's note (DossierTasks).
  bool TagEvidence(const FString& Key,S47Dossier::EKind Kind,S47Dossier::EType Type,int32 Night=0,bool bHere=true);
  bool TagPhotoClaim(const FString& ClaimId,bool bHere=true);
+ bool bHoldStamp=false; // PHOTO-OWN-20261120: the dossier's stamp is not said for this tag (the shutter; not saved)
  // TRAIL-CAM-20261114: a photograph claim got elsewhere than where the player stands (the trail camera's post): its hour and place given.
  bool TagPhotoClaimAt(const FString& ClaimId,int32 Hour,const FVector2D* Where);
  // EVIDENCE-DOSSIER slice 2 (14 November): with the hour and the place given (Hour -1, Where null: not kept), as a tape played back

@@ -1,4 +1,5 @@
 #include "S47FreeformDirector.h"
+#include "S47PhotoOwn.h"
 #include "S47CameraKit.h"
 #include "S47StrikeField.h"
 #include "S47DirectorCam.h"
@@ -2476,13 +2477,24 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
  // trinn 3: a source's photograph pays once; another of the same place and night is kept, and said to be
  const bool bSourcePaid=M&&M->Freeform&&!Existing->SourceId.IsEmpty()&&M->Freeform->FieldPaidFor(Existing->SourceId,TEXT("photo"));
  Changed();if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(Existing->bPaid?FString(TEXT("Already registered. The new photograph stays in the album; no extra credit.")):bSourcePaid?FString(TEXT("On the roll. A photograph of this place and night is already paid; this one goes in the file."))
-  :FString::Printf(TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $%d."),Existing->Reward),5);
+  :S47PhotoOwn::ShutterLine(Existing->Reward,S47PhotoOwn::LateTitle()),5); // PHOTO-OWN-20261120: at the shutter, only that it was taken
  // EVIDENCE-DOSSIER-20261113: logged where it was taken, in the file of the one it shows (none for the shade or the sky); once a claim.
  if(M&&M->Freeform)
  {
+  // PHOTO-OWN-20261120: the file's stamp names what the frame shows; not at the shutter (the file is kept as before, quietly)
+  M->Freeform->bHoldStamp=!bQuietPhoto&&S47PhotoOwn::LateTitle();
   if(!bQuietPhoto)M->Freeform->TagPhotoClaim(Existing->Id);
   else M->Freeform->TagPhotoClaimAt(Existing->Id,FMath::IsFinite(Shot.Clock)&&Shot.Clock>=0?int32(FMath::FloorToDouble(FMath::Fmod(Shot.Clock,86400.)/3600.)):-1,bQuietWhere?&QuietWhere:nullptr); // at the post
+  M->Freeform->bHoldStamp=false;
  }
+}
+// PHOTO-OWN-20261120: what a collected print shows, said at the bench or the counter (the claim's title and what OPS gives for it);
+// empty with the setting off (the shutter said it then), for a frame that is no claim's, and for one already paid.
+FString FS47FreeformDirector::PrintLine(const FString& ShotId) const
+{
+ if(!S47PhotoOwn::LateTitle()||ShotId.IsEmpty())return FString();
+ const FPhotoClaim* C=Claims.FindByPredicate([&ShotId](const FPhotoClaim& P){return P.PhotoId==ShotId&&!P.bPaid;});
+ return C?S47PhotoOwn::CollectLine(C->Title,C->Reward):FString();
 }
 bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
 {

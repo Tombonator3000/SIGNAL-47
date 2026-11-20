@@ -20,6 +20,7 @@ struct SIGNAL47_API FS47Openings
 {
  static const TArray<FS47KitOffer>& Defs();
  static const FS47KitOffer* Def(const FString& Id);
+ static const TCHAR* WhatOf(const FS47KitOffer& O); // PHOTO-OWN-20261120
  // The first day it can be had at all (Week's first day).
  static int32 FirstDay(const FString& Id);
  // D45-20261110 (Tom: the stores list sorted better): what it is for, as OPS SUPPLIES tags it: TRUCK, FIELD or STATION.
