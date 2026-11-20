@@ -29,6 +29,7 @@
 #include "S47HighwayUfo.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
+#include "S47AlienInPlay.h"
 #include "S47VisitShape.h"
 #include "S47EventScript.h"
 #include "S47WeekCase.h"
@@ -2352,6 +2353,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    Body(TEXT("roswell"),StrangeTitleOf(TEXT("roswell")),I.Eye-FVector(0,.5,0),1.2,M->Night->Glimpses->ControlledPhotoBody(I.Id));
   // GREY-ERRAND-20261114: the small grey ones on their own round of SARO (S47GreyErrand), the same subject.
   {TArray<TPair<FVector,UPrimitiveComponent*>> Greys;S47GreyErrand::PhotoBodies(M,Greys);for(const auto& G:Greys)Body(TEXT("roswell"),StrangeTitleOf(TEXT("roswell")),G.Key-FVector(0,.5,0),1.2,G.Value);}
+  // ALIEN-INPLAY-20261120: the figures' brain out in a normal night (S47AlienInPlay), each by its own kind's group.
+  {TArray<S47AlienInPlay::FPhotoBody> Watchers;S47AlienInPlay::PhotoBodies(M,Watchers);for(const auto& Wb:Watchers)Body(Wb.Group,StrangeTitleOf(Wb.Group),Wb.At,Wb.Height,Wb.Comp);}
   // The crab and the tall one in the open: their own skinned bodies (S47FarmSite).
   if(M->Freeform->FarmSite)if(const auto Eye=M->Freeform->FarmSite->VisitBodyEye())if(const UPrimitiveComponent* Mesh=M->Freeform->FarmSite->VisitPhotoBody())
   {
