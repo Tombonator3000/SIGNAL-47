@@ -33,6 +33,7 @@
 #include "S47Night.h"
 #include "S47Openings.h"
 #include "S47Places.h"
+#include "S47Attention.h"
 #include "S47Predecessor.h"
 #include "S47PredecessorText.h"
 #include "S47RadioTips.h"
@@ -1228,6 +1229,37 @@ void FS47DevFreeform::StepNatural(double Dt)
  }
 }
 
+// FLERNATT-LENGRE-20261120: the night's line at 08:00, when the night count moves on (FS47FreeformSession::NightOf). The happenings'
+// own "summary" line (what came and was noticed) is written at the same turn; this one adds what the night left the player with.
+void FS47DevFreeform::StepNightSummary()
+{
+ auto* F=Session();if(!F)return;
+ const int32 Now=FS47FreeformSession::NightOf(F->Clock());
+ if(SummaryNight==0){SummaryNight=Now;SummaryCash=F->Budget();SummaryTaken=F->TimesTaken();return;}
+ if(F->Dead()&&!bSummaryDead)
+ {
+  bSummaryDead=true;
+  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: natural night %d: DEAD at day %d %s (contact; a test run has nothing saved to load)"),Now,F->Day(),*ClockText(F->Clock()));
+  if(bUnattended){FPlatformMisc::RequestExitWithStatus(false,2);return;}
+ }
+ if(ExitAt>0){if(FPlatformTime::Seconds()>=ExitAt){ExitAt=0;FPlatformMisc::RequestExitWithStatus(false,0);}return;}
+ if(Now==SummaryNight)return;
+ const int32 Cash=F->Budget(),Taken=F->TimesTaken();
+ const double Att=F->Attention?F->Attention->Score():-1.;
+ const int32 Tier=F->Attention?F->Attention->Tier():-1;
+ FString Review=F->Predecessor?F->Predecessor->StatusLine():FString();
+ UE_LOG(LogS47DevFreeform,Display,TEXT("S47: natural night %d summary: cash $%d (%+d), loan $%d, attention %.1f (tier %d), taken %d (%+d), dead %s, review '%s'"),
+  SummaryNight,Cash,Cash-SummaryCash,F->Debt(),Att,Tier,Taken,Taken-SummaryTaken,F->Dead()?TEXT("yes"):TEXT("no"),*Review);
+ const int32 Was=SummaryNight;
+ SummaryNight=Now;SummaryCash=Cash;SummaryTaken=Taken;
+ if(UntilNight>0&&Was>=UntilNight&&bUnattended)
+ {
+  // A few seconds more, so that the happenings' own line for the night (written when the morning's draw is made) is in the log too.
+  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: natural run COMPLETE: night %d reached (-S47NaturalUntil=%d)"),Was,UntilNight);
+  ExitAt=FPlatformTime::Seconds()+5.;
+ }
+}
+
 void FS47DevFreeform::ShowPanel(bool bShow)
 {
  bPanelWanted=bShow;
@@ -1818,6 +1850,7 @@ void FS47DevFreeform::Step(double Dt)
     UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 natural night from day %d %s"),F0->Day(),*ClockText(F0->Clock()));
    }
    FParse::Value(FCommandLine::Get(),TEXT("S47NaturalStand="),StandPlace);
+   FParse::Value(FCommandLine::Get(),TEXT("S47NaturalUntil="),UntilNight);
    {int32 CardsFlag=0;bCards=FParse::Value(FCommandLine::Get(),TEXT("S47NaturalCards="),CardsFlag)&&CardsFlag>0;}
    // -S47NaturalBig=1: the big nights of a real game in this run too (a run begun after night 3 gets the week 2 and 3 rounds).
    {int32 BigFlag=0;if(FParse::Value(FCommandLine::Get(),TEXT("S47NaturalBig="),BigFlag)&&BigFlag>0&&M->Freeform&&M->Freeform->Happenings){M->Freeform->Happenings->DevBigNatural();UE_LOG(LogS47DevFreeform,Display,TEXT("S47: natural night: big nights on for this run"));}}
@@ -1830,7 +1863,7 @@ void FS47DevFreeform::Step(double Dt)
    }
   }
  }
- if(bNatural){StepNatural(Dt);StepStand();StepTour();StepCards();}
+ if(bNatural){StepNatural(Dt);StepStand();StepTour();StepCards();StepNightSummary();}
  StepSweep(Dt);
 }
 
