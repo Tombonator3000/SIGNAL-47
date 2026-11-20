@@ -37,6 +37,8 @@ namespace
 			{ TEXT("dirt"), { Five(TEXT("Gravel")), 0.16f, 0.88f, 3800.f } },
 			{ TEXT("wood"), { Five(TEXT("Wood")), 0.17f, 1.0f, 5000.f } },
 			{ TEXT("carpet"), { Five(TEXT("Carpet")), 0.15f, 0.95f, 2200.f } },
+			// EASTWING-SOUND-20261120: the test lab's sheet vinyl over the slab: the concrete takes, softer and duller (no click of grit)
+			{ TEXT("vinyl"), { Five(TEXT("Concrete")), 0.12f, 1.02f, 2600.f } },
 		};
 		const FSteps* S = M.Find(Surface);
 		return S ? *S : M[TEXT("concrete")];
@@ -764,6 +766,51 @@ void US47Audio::StopHums()
 	Hums.Empty(); HumGain.Empty(); HumSources.Empty(); HumRecorded.Empty();
 }
 
+void US47Audio::HumGainTo(const FString& Key, float Gain, float Tau)
+{
+	float* Held = HumGain.Find(Key);
+	const TSharedPtr<FS47GainNode> Out = Hums.FindRef(Key);
+	if (!Held || !Out.IsValid() || !Ctx.IsValid()) return;
+	Gain = FMath::IsFinite(Gain) ? FMath::Clamp(Gain, 0.f, 1.f) : 0;
+	if (FMath::Abs(Gain - *Held) < 1e-4f) return;
+	*Held = Gain;
+	FBatch Batch(*Ctx);
+	Out->Gain.SetTargetAtTime(Gain * HumK, Ctx->CurrentTime(), FMath::Clamp(Tau, 0.001f, 5.f));
+}
+
+void US47Audio::SetEnclosure(float Shut, float Tau) { if (Night.IsValid()) Night->SetEnclosure(Shut, Tau); }
+
+void US47Audio::SetRoomVerb(float Short, float Long, float Tau)
+{
+	if (!Ctx.IsValid() || !SfxBus.IsValid() || !Master.IsValid()) return;
+	const float Want[2] = { FMath::IsFinite(Short) ? FMath::Clamp(Short, 0.f, 0.6f) : 0.f, FMath::IsFinite(Long) ? FMath::Clamp(Long, 0.f, 0.6f) : 0.f };
+	if (!VerbSend[0].IsValid() && Want[0] <= 0.f && Want[1] <= 0.f) return; // never built in the open air
+	FBatch Batch(*Ctx);
+	if (!VerbSend[0].IsValid())
+	{
+		// Each tank: four echoes at lengths with no common measure, each fed back through a low-pass (the walls take the top first), the
+		// left and right ears given different ones. Short: a concrete room a few metres across, gone in a quarter second. Long: the
+		// garage, about a second. FS47Ambience::Echo's loop, four times over.
+		struct FTank { double Delay[4]; double Feed, Cut; };
+		static const FTank Tanks[2] = { { { 0.0113, 0.0171, 0.0229, 0.0293 }, 0.52, 4200 }, { { 0.0311, 0.0431, 0.0557, 0.0673 }, 0.74, 2800 } };
+		for (int32 K = 0; K < 2; ++K)
+		{
+			VerbSend[K] = Ctx->CreateGain(); VerbSend[K]->Gain.SetValue(0); SfxBus->Connect(VerbSend[K]);
+			for (int32 I = 0; I < 4; ++I)
+			{
+				auto D = Ctx->CreateDelay(0.2); D->DelayTime.SetValue(Tanks[K].Delay[I]);
+				auto L = Ctx->CreateBiquadFilter(); L->SetType(TEXT("lowpass")); L->Frequency.SetValue(Tanks[K].Cut);
+				auto F = Ctx->CreateGain(); F->Gain.SetValue(Tanks[K].Feed);
+				auto P = Ctx->CreateStereoPanner(); P->Pan.SetValue(I % 2 ? 0.7 : -0.7);
+				auto G = Ctx->CreateGain(); G->Gain.SetValue(0.5);
+				VerbSend[K]->Connect(D); D->Connect(L); L->Connect(F); F->Connect(D); L->Connect(G); G->Connect(P); P->Connect(Master);
+			}
+		}
+	}
+	const double T = Ctx->CurrentTime();
+	for (int32 K = 0; K < 2; ++K) if (Want[K] != VerbWant[K]) { VerbWant[K] = Want[K]; VerbSend[K]->Gain.SetTargetAtTime(Want[K], T, FMath::Clamp(Tau, 0.01f, 5.f)); }
+}
+
 /** Every hum at k of its level (story/saroDark.ts: they die with the power and come back). */
 void US47Audio::HumLevel(float K, float Tau)
 {
@@ -1144,7 +1191,7 @@ void US47Audio::Step(const FString& Surface)
 	const FSteps& S = STEPS(Surface);
 	// D45-20261110: Tom's Cosmos footsteps (eight walk takes per surface, levelled to the old set's peak) when they are
 	// in this build; tile has no take of its own and uses concrete a little brighter, as before.
-	const FString Kind = Surface == TEXT("tile") ? TEXT("concrete") : Surface;
+	const FString Kind = Surface == TEXT("tile") || Surface == TEXT("vinyl") ? TEXT("concrete") : Surface;
 	TArray<FString> Bought;
 	for (int32 I = 0; I < 8; ++I) { const FString Take = FString::Printf(TEXT("lic:step_%s_%d"), *Kind, I); if (Buf.Contains(Take)) Bought.Add(Take); }
 	const bool bBought = Bought.Num() > 1;

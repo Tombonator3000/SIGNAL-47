@@ -188,6 +188,16 @@ public:
 	void Hum(const FString& Key, const FVector& At, float Gain = 0.05f, float Base = 60.f);
 	void StopHums();
 	void HumLevel(float K, float Tau = 0.08f);
+	// EASTWING-SOUND-20261120: one hum's own level (a tube's hum follows its flicker level K; a fridge's compressor cycles), under HumLevel's K.
+	void HumGainTo(const FString& Key, float Gain, float Tau = 0.08f);
+	float HumGainOf(const FString& Key) const { const float* G = HumGain.Find(Key); return G ? *G : -1.f; }
+	// The yard's building (the east wing): how far shut in the listener is (FS47Ambience::SetEnclosure), and the room's own sound: two
+	// small tanks of echoes off the walls on everything the effects bus carries (steps, doors, switches, whatever is in the room),
+	// a short hard one and a longer one, each at its send. Both 0: the open air, as before.
+	void SetEnclosure(float Shut, float Tau = 0.35f);
+	void SetRoomVerb(float Short, float Long, float Tau = 0.25f);
+	float RoomVerbShort() const { return VerbWant[0]; }
+	float RoomVerbLong() const { return VerbWant[1]; }
 	float HumHeld() const { return HumK; }
 	void RelayClack(const FVector& At, bool bThrough);
 	void Contactor(const FVector& At, float Gain = 1.f);
@@ -336,6 +346,8 @@ private:
 	TSharedPtr<FPhoneSession> PhoneSession;
 	TMap<FString, TSharedPtr<FS47GainNode>> Hums;
 	TMap<FString, float> HumGain;
+	TSharedPtr<FS47GainNode> VerbSend[2]; float VerbWant[2] = { 0.f, 0.f }; // EASTWING-SOUND-20261120
+	friend class FS47EastWingSound;
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
 	TArray<double> ThunderEnds; // FREE-SFX-20261117: when the recorded rolls sounding now end (at most two at once)
 	TMap<FString, TSharedPtr<FS47BufferSourceNode>> HumRecorded; // FREE-SFX-20261117: Hum's recorded fallback (Raw/night/hum0)
