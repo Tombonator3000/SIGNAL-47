@@ -130,6 +130,18 @@ TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World)
  return Best;
 }
 
+void FS47RoswellBrain::Offer(FInput& In,TConstArrayView<FNoise> Sounds) const
+{
+ // The one this one hears best from where it is, not the first of them: a stone landing beside it is not lost under the walkie
+ // or the player's breath twelve metres off (PHYSICS-20261108, the F10 lure).
+ double BestMargin=0;
+ for (const FNoise& N:Sounds)
+ {
+  const double Margin=FMath::Clamp(N.Loudness,0.,2.)*10.-FVector::Dist(Eye(),N.At);
+  if (!In.Noise || Margin>BestMargin) { In.Noise=N; BestMargin=Margin; }
+ }
+}
+
 bool FS47RoswellBrain::GoLook(const FVector& At,const FWorld& World)
 {
  // To where it was heard, or as near to it as there is ground to stand on: the spot, then a little short of it on the way.

@@ -53,6 +53,20 @@ void S47AlienAI::Begin(FBrain& B, EKind K, int32 Serial, EUse Use)
  (void)K;
 }
 
+bool S47AlienAI::Perceives(EKind K, const FSense& S)
+{
+ // As Think has it: the player seen (the lamp makes him plain, the dark hides him), a shot heard, a round taken.
+ const FProfile& P = Profile(K);
+ const double Sight = S.bCanSee ? P.SightM * FMath::Lerp(DarkSight, 1., FMath::Clamp(S.PlayerLit, 0., 1.)) : 0.;
+ return S.Dist < Sight || (S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.)) || S.bStruck;
+}
+
+S47AlienAI::FSense S47AlienAI::Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use)
+{
+ (void)Mem; (void)K; (void)Body; (void)Player; (void)BodyYaw; (void)Use;
+ return Real;
+}
+
 S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse Use, double Dt)
 {
  using namespace S47AlienAILocal;

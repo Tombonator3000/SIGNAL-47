@@ -274,14 +274,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   if (const TOptional<S47Noise::FNoise> Fell=S47Noise::Latest(.35)) Noises.Add(FS47RoswellBrain::FNoise{Fell->At,Fell->Loudness});
   // FATIGUE-20261109: a winded run's hard breathing too (FS47Fatigue: tired, the run winds you)
   if (M->IsFreeform() && M->Freeform && M->Freeform->Fatigue && M->Freeform->Fatigue->HeardWithin()>0) Noises.Add(FS47RoswellBrain::FNoise{Input.Cam.Pos,M->Freeform->Fatigue->HeardWithin()/10.});
-  // The one this one hears best from where it is, not the first of them: a stone landing beside it is not lost under the walkie
-  // or the player's breath twelve metres off (PHYSICS-20261108, the F10 lure).
-  double BestMargin=0;
-  for (const FS47RoswellBrain::FNoise& N:Noises)
-  {
-   const double Margin=FMath::Clamp(N.Loudness,0.,2.)*10.-FVector::Dist(A.Brain.Eye(),N.At);
-   if (!In.Noise || Margin>BestMargin) { In.Noise=N; BestMargin=Margin; }
-  }
+  A.Brain.Offer(In,Noises);
   // WEATHER-20261108: a strong wind covers steps and breath
   if (const S47Weather::FLive& Wx=S47Weather::Live(); Wx.bOn) In.HearScale=1.-.5*FMath::Clamp(Wx.Wind,0.,1.);
   In.SightScale=SightK;

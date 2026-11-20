@@ -68,6 +68,9 @@ public:
  S47J::FObj Save() const;
  bool Restore(const S47J::FObj& Saved);
  void Tick(double Dt, const FInput& In, const FWorld& World);
+ // ALIEN-AI-RISK-20261120: the owner hands this tick's sounds (the walkie, breath, a thing that fell) over through here, so that
+ // what the ears are given is one rule in one place, held by S47AlienAIRisk's test of two sounds at once.
+ void Offer(FInput& In, TConstArrayView<FNoise> Sounds) const;
 
  EMode Mode = EMode::Curious;
  EState State = EState::Idle;

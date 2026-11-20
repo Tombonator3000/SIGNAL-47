@@ -92,6 +92,12 @@ namespace S47AlienAI
   ES47Clip Act=ES47Clip::Num, Stand=ES47Clip::Num;
  };
  SIGNAL47_API void Begin(FBrain& B, EKind K, int32 Serial, EUse Use);
+ // ALIEN-AI-RISK-20261120: where the owner's true reading of the player (Real: distance, heading, the look) becomes what the body
+ // may go on. Mem is the body's own (where it last perceived the player), Body and Player their places on the ground (three-space
+ // x and z), BodyYaw the way it faces. Held by S47AlienAIRisk's test of a hidden player.
+ struct FKnown { FVector2D At=FVector2D::ZeroVector; bool bHas=false; };
+ SIGNAL47_API bool Perceives(EKind K, const FSense& S);
+ SIGNAL47_API FSense Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use);
  SIGNAL47_API FIntent Think(FBrain& B, EKind K, const FSense& S, EUse Use, double Dt);
  // In Freeform it may never touch, whatever comes in (the self-test drives it at the player).
  SIGNAL47_API bool MayEverHurt(EUse Use);
