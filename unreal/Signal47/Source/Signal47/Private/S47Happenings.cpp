@@ -5283,7 +5283,7 @@ bool FS47Happenings::StepMore(double Dt)
   if(P){PoseProp(*P,Now.At,bEyes?FMath::Atan2(To.X,To.Z):0.);ShowProp(*P,Now.Age>=Lead&&Now.Age<GoneAt);}
   // Seen: the eyes are at the pane the player looks out of; the lights with the view taken as the snap lands, and the player's own
   // once they are in view (PHOTO-OWN-20261120). Noticed once.
-  if(Now.Stage==0&&Now.Age>=Lead+(bEyes?.4:4.5)&&(bEyes||!bOwnFind||bInView)&&Now.Age<GoneAt){Now.Stage=1;Noticed(Id,Off,TEXT("sight"));}
+  if(Now.Stage==0&&Now.Age>=Lead+(bEyes?.4:4.5)&&(bEyes||!bOwnFind||(bInView&&Now.Age<GoneAt))){Now.Stage=1;Noticed(Id,Off,TEXT("sight"));}
   if(Now.Age>=Now.Len)EndEvent(true);
   return true;
  }
