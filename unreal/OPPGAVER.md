@@ -679,3 +679,5 @@ Tom 20. nov 16:08: ingen utelyder (vind, dyr) inne i bygninger, i Caliche og ell
 Tom 20. nov ca. 17:40: grensen for arbeidskopier hevet («Prøv heve grensen») til hovedkopi + seks. Nye glisne kopier (bare kilde, konfig og Docs, 120 MB): `wt-loopb` (spilløkke B), `wt-loopc` (spilløkke C), `wt-look2` (1986-fotoløft). `wt-jeep` = `claude/loop-direction-20261120`, `wt-look` = `claude/array-minigame-20261120`.
 
 21. november 13:00 Codex: MVP-runden levert som d163 fra hovedkopien (`claude/freeform-20261112`). Saksbrett, telex, Arroyo-etterspill og motorprøvene ferdige for denne runden. Ingen nye arbeidskopier.
+
+21. november Codex: GAMEPLAY-LOOP-01 i hovedkopien (`claude/freeform-20261112`). Codex eier mottaker, sak 2 og motorprøver. Feltloggergjennomgangen eier loggerens sammenligning og tilhørende prøve. Ingen nye arbeidskopier.

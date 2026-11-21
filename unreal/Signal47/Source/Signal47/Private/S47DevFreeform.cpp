@@ -936,7 +936,7 @@ void FS47DevFreeform::StepCards()
     if(M->UI)M->UI->Close(true);
     const FString DocId=FString::Printf(TEXT("freeform-case%d-records"),Line+1);
     const bool bTelex=F->OnTelex(DocId)||F->InTelexTray(DocId)||M->Story->Docs().ContainsByPredicate([&](const FS47Doc& D){return D.Id==DocId;});
-    Say(FString::Printf(TEXT("case %d CONCLUDE cause %d (hidden %d): %d; access.fieldlogger %d, relay %d, fuse %d, records telex %d"),Line+1,Cause,Truth,bOk?1:0,F->CaseFile().HasAccess(TEXT("access.fieldlogger"))?1:0,F->InventoryCount(TEXT("relay")),F->InventoryCount(TEXT("fuse")),bTelex?1:0));
+    Say(FString::Printf(TEXT("case %d CONCLUDE cause %d (hidden %d): %d; access.fieldlogger %d, county trust %d, relay %d, fuse %d, records telex %d"),Line+1,Cause,Truth,bOk?1:0,F->CaseFile().HasAccess(TEXT("access.fieldlogger"))?1:0,F->SheriffTrust(),F->InventoryCount(TEXT("relay")),F->InventoryCount(TEXT("fuse")),bTelex?1:0));
     return;
    }
    if(Step.Step==ES::ChooseTest)
@@ -1031,6 +1031,16 @@ void FS47DevFreeform::StepCards()
  }
  if(CardsStage==3)
  {
+  static const bool bCheckRetake=FParse::Param(FCommandLine::Get(),TEXT("S47NaturalCaseRetake"));
+  static bool bOpenedDuringControl=false;
+  if(bCheckRetake&&!bOpenedDuringControl&&bCase&&Card.CaseLine==1&&Card.Stage==J::Integrating
+     &&FS47FreeformCases::Def(Card.CaseLine).Tests[Card.CaseTest].Condition==EC::DoorsSealed)
+  {
+   bOpenedDuringControl=true;
+   M->Web->SetDoorOpen(TEXT("doorEast"),true);
+   Say(TEXT("sealed-station retake probe: opened the east door while it recorded"));
+   return;
+  }
   // Use the Tracking terminal's normal auto-scan while a live five-point cross waits for input.
   if(F->CrossWaiting())
   {

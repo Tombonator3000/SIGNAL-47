@@ -4,6 +4,8 @@
 
 Bruk malen ved nye bygninger og ombygging av eksisterende bygg. Fyll inn oppdragsfeltene og gjennomfør arbeidet innenfor bestillingen. Prosjektets [Unreal-regler](../../../unreal/AGENTS.md) og nyere brukerbeskjeder gjelder foran malen. Malen gir ikke i seg selv et nytt modelloppdrag eller tillatelse til installasjon, kjøp eller publisering.
 
+For et større arbeid, bruk også [produksjonsmalen for spillbare bygg](../../Design/World/Byggemal/BYGGEMAL.md). Den samler romplan, slitasje, decals, lys, tåke og prøve i spillerkamera.
+
 ## Kort bestilling
 
 Kopier denne teksten, fyll inn det som er kjent, og legg ved referansene:

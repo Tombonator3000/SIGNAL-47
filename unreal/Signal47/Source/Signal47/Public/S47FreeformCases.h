@@ -86,6 +86,7 @@ public:
  };
  static const FCaseDef& Def(int32 Line);
  static int32 LineForFinding(const FString& FindingId);
+ static bool IsLoggerComparison(const FString& FindingId);
  void Reset(int32 Seed);
  void Load(const S47J::FObj& Saved,int32 Seed);
  S47J::FObj Save() const;

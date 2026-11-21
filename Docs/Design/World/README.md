@@ -81,3 +81,5 @@ Alle nye design lagres under `Docs/Design/World/` i egne undermapper.
 - [Sheriffkontor og dispatch](SheriffDispatch/BYGGESPESIFIKASJON.md), [plansje](SheriffDispatch/unreal_build_sheet.png). Designforslag; Unreal-test gjenstår.
 
 - [Basefargeteksturer: alle fire grupper](Textures_20261112/README.md), med bestilte filnavn og genereringsprompter. Videre sømløshet og materialintegrasjon gjenstår.
+
+- [Veggrafikk for Caliche og SARO](WallGraphics1986/README.md) med seks trykkflater, forhåndsvisning og plasseringsforslag.

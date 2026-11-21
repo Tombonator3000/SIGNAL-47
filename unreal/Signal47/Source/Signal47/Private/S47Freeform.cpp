@@ -986,7 +986,6 @@ void FS47FreeformSession::Step(double Dt)
  }
  if(Field)Field->Step(D);
  if(CaseField)CaseField->Step(D);
- StepLandTest(); // LOOP-WHOLE-20261109
  if(Director)Director->Step(D);
  StepPrinter(D);
  StepSopCard();
@@ -1153,8 +1152,8 @@ void FS47FreeformSession::StepWork(double Dt)
    const auto Cond=CaseCondition(J->CaseLine,J->CaseTest);
    // CASETEST-20261109: stopped at once and kept planned (SpoilCaseTest); the same job is recorded again.
    if(Cond==ECaseCondition::Generator&&Field&&M&&M->Web&&M->Web->IsLoaded()&&!Field->GeneratorRunning())SpoilCaseTest(*J,TEXT("the standby generator stopped, so the recording was no longer off the mains. Refuel or restart it behind the control room,"));
-   // (judged only with SARO loaded and the player in it: a Continue's first frames, before the room is up, spoil nothing)
-   else if(Cond==ECaseCondition::DoorsSealed&&M&&M->Web&&M->Web->IsLoaded()&&M->Player&&M->World&&M->World->Area==TEXT("saro")&&!StationSealed())SpoilCaseTest(*J,TEXT("the station was opened, or you left the control room, during the sealed-station test. Shut both doors and stay inside,"));
+   // Wait for the scene on Continue, then invalidate the control even if the player left the SARO area entirely.
+   else if(Cond==ECaseCondition::DoorsSealed&&M&&M->Web&&M->Web->IsLoaded()&&M->Player&&M->World&&!M->World->bBusy&&!StationSealed())SpoilCaseTest(*J,TEXT("the station was opened, or you left the control room, during the sealed-station test. Shut both doors and stay inside,"));
   }
   if(J->Stage==EJobStage::Integrating&&Settle>=1&&M&&M->Story&&M->Story->Rx.Pass(EffectiveProfile(*J)))
   {
@@ -1457,6 +1456,18 @@ bool FS47FreeformSession::StartAcquisition()
 bool FS47FreeformSession::TakeAnomalous(const FJob& J,FString& Phen,bool& bOutThere)const
 {
  const bool bFirstPulse=FirstPulseDue(J);
+ // After the first case, the next ordinary evening pulsar card can expose the receiver clock path.
+ // A live instrument event keeps its own reading. An original already on the desk is the route into the case.
+ const auto* First=Cases.Get(0);
+ const auto* ClockCase=Cases.Get(1);
+ const bool bClockFollowup=Tutorial==0&&J.Day>=2&&J.Source==1&&J.Slot==1&&J.CaseTest<0&&!bAnomaly&&!bFirstPulse
+  &&First&&First->bConcluded&&ClockCase&&!ClockCase->bOpen
+  &&!Work.ContainsByPredicate([&J](const FJob& Existing)
+   {return &Existing!=&J&&Existing.Phenomenon==TEXT("time_disagreement")&&Existing.Stage>=EJobStage::Integrating&&Existing.Stage<EJobStage::Filed;});
+ if(bClockFollowup)
+ {
+  Phen=TEXT("time_disagreement");bOutThere=false;return true;
+ }
  // CHAIN-1-20261109: what is out on the land tonight unsettles the pulsar card (no instrument fault of the Director's needed): the
  // plain discrepancy, extra ticks outside the reference period, with no instrument cause to find.
  // LOOP-ANOMALY-ANY-CARD-20261113 (→ M7): from day AnyCardFrom on the third card too (OddCarries); the instrument faults stay the pulsar's.
@@ -1809,7 +1820,15 @@ bool FS47FreeformSession::CompareInstrument()
    J->Phenomenon==TEXT("wrong_source")?TEXT("TRACKING (right PC): Complete the west, east and centre measurements before comparing them at OPS (corner PC), DAILY WORK."):
    TEXT("RECEIVER RACK: Complete the independent clock control before comparing original and control readings at OPS (corner PC), DAILY WORK.");return false;
  }
- J->bAudioReviewed=true;RecordEvidence(J->Phenomenon,ControlSummary(*J));if(Director)Director->Use(TEXT("ff:compare"));Changed(TEXT("OPS (corner PC): Register the supported instrumental conclusion; the measured comparison is retained."));return true;
+ const auto* ClockCase=Cases.Get(1);
+ const bool bNewClockCase=J->Phenomenon==TEXT("time_disagreement")&&ClockCase&&!ClockCase->bOpen;
+ J->bAudioReviewed=true;RecordEvidence(J->Phenomenon,ControlSummary(*J));
+ if(bNewClockCase&&J->ReferenceClock>0)Cases.SetReference(1,NightOf(J->ReferenceClock),FMath::Fmod(J->ReferenceClock,86400.));
+ if(Director&&Director->ActiveEvent()==J->Phenomenon)Director->Use(TEXT("ff:compare"));
+ Changed(bNewClockCase&&Cases.Get(1)->bOpen
+  ?TEXT("CASE OPENED: DISAGREEING RECORDS. Register this measured comparison in DAILY WORK, then plan a control on the OPS case board.")
+  :TEXT("OPS (corner PC): Register the supported instrumental conclusion; the measured comparison is retained."));
+ return true;
 }
 bool FS47FreeformSession::CanRecordControl()const
 {
@@ -2025,7 +2044,10 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  if(J&&J->Stage==EJobStage::Chart&&J->bAnomaly){Feedback=J->ChartFeed<PrinterSeconds?PrinterHint():FString::Printf(TEXT("PRINTER: Collect the original chart of %s first. The comparison is registered together with its paper."),*J->Id);Changed(Feedback);return false;}
  if(!J||J->Stage!=EJobStage::Recorded)return false;
  if(J->bDuplicateRejected){Feedback=ControlSummary(*J);return false;}
+ const auto* ClockCase=Cases.Get(1);
+ const bool bClockCaseWasClosed=ClockCase&&!ClockCase->bOpen;
  if(J->bAnomaly&&Specialized(J->Phenomenon)&&!CompareInstrument())return false;
+ const bool bClockOpened=bClockCaseWasClosed&&Cases.Get(1)->bOpen;
  if(J->bAnomaly&&(!J->bAudioReviewed||Conclusion!=(Specialized(J->Phenomenon)?InstrumentConclusion(J->Phenomenon):FString(TEXT("unresolved"))))){Feedback=Specialized(J->Phenomenon)?TEXT("Complete the measured comparison and register its instrumental finding. The controls do not prove an alien origin."):!J->bAudioReviewed?(RetainWaits(*J)?TEXT("RECEIVER (centre PC): RECORD tab, RETAIN TAKE first; then the reel deck."):TEXT("REEL DECK (wall table): Play the take, mark the extra ticks and press RETAIN first.")):TEXT("The tape shows extra ticks, not where they came from. Confirm it as source unresolved.");return false;}
  if(PlainAnomaly(*J)){RetainOriginal(*J);if(!MarkCoversTicks(J->MarkStart,J->MarkEnd)){J->MarkStart=9.;J->MarkEnd=12.9;}} // GAMEPLAY-LOOP-01: the packet carries both
  const bool AlreadyPaid=J->bPaid;
@@ -2070,7 +2092,7 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  const bool WasTutorial=InTutorial();StepTutorial();ClearCompletedSelection();
  if(WasTutorial&&!InTutorial())return true;
  const TCHAR* const Last=bBearingInPacket?TEXT(" Its last page is an off-beam bearing."):TEXT("");
- Feedback=bOpened?FString::Printf(TEXT("CASE OPENED: %s (OPS / CASE BOARD). Registered: the packet is printing%s Collect it and file its originals in the binder."),FS47FreeformCases::Def(0).Title,bBearingInPacket?TEXT("; its last page is an off-beam bearing."):TEXT("."))
+ Feedback=bOpened||bClockOpened?FString::Printf(TEXT("CASE OPENED: %s (OPS / CASE BOARD). Registered: the packet is printing%s Collect it and file its originals in the binder."),FS47FreeformCases::Def(bClockOpened?1:0).Title,bBearingInPacket?TEXT("; its last page is an off-beam bearing."):TEXT("."))
   :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):!RoutineSlip.IsEmpty()?FString::Printf(TEXT("Routine result registered; the pay is on the slip. The original remains in EARLIER WORK and the notebook.%s"),*DeskLine)
   :FString::Printf(TEXT("Routine result registered. $%d credited%s; the original remains in EARLIER WORK and the notebook.%s"),LastPay,*PayWhy,*DeskLine);Changed(Feedback);return true;
 }
@@ -4121,6 +4143,7 @@ FString FS47FreeformSession::CaseOnClose(int32 Line)const
   if(Line==FS47FreeformCases::LostLine)Parts.Add(FString::Printf(TEXT("MAGNETOMETER $%d OFF"),LostHoursDiscount));
  }
  if(!DeputyOnRoute())Parts.Add(TEXT("COUNTY PATROL TAKES IN SARO"));
+ else if(Line==1&&SheriffTrust()==1)Parts.Add(TEXT("MORE REGULAR COUNTY PATROLS"));
  if(Predecessor&&Predecessor->Live())Parts.Add(!D.Mystery||CaseSupported(Line)?TEXT("COUNTS IN DR. WARD'S REVIEW"):Line==FS47FreeformCases::LandLine?TEXT("ONE NIGHT: DR. WARD WILL NOT COUNT IT"):TEXT("ONE TRACE: DR. WARD WILL NOT COUNT IT"));
  return TEXT("ON CLOSE: ")+FString::Join(Parts,TEXT(" / "));
 }
@@ -4518,29 +4541,6 @@ void FS47FreeformSession::LandRecord(const FString& Id)
   // A reading at a place out on the land (FS47Places: "place_<id>_needle", kept once, read every time): set against the survey sheet.
   if(!Id.StartsWith(TEXT("place_"))||!Id.EndsWith(TEXT("_needle"))||Id==TEXT("place_motel_needle"))return;
   ReportFieldTest(Line,Test,true,FieldTestExpectsPresent(Line,Test),Text);
- }
-}
-void FS47FreeformSession::StepLandTest()
-{
- constexpr int32 Line=FS47FreeformCases::LandLine;
- if(PlannedFieldTest(Line)!=FS47FreeformCases::LandLogger||!Field)return;
- const auto* C=Cases.Get(Line);int32 From=0;
- if(int32 At=C?C->PlannedJob.Find(TEXT("-TAPE")):INDEX_NONE;At!=INDEX_NONE)From=FMath::Max(0,FCString::Atoi(*C->PlannedJob.Mid(At+5)));
- const auto& Tapes=Field->FieldLogger().Tapes;
- for(int32 I=From;I<Tapes.Num();++I)
- {
-  const auto& T=Tapes[I];if(!T.bRetrieved)continue;
-  // A full window at night, unbroken: then the tape says something about that night out on the land. Anything less is no result.
-  const double Hour=FMath::Fmod(T.Start,86400.)/3600.;
-  const bool bNight=Hour>=19||Hour<5;
-  // CASETEST-20261109: up to FS47FreeformCases::UnwatchedAllowance of it may have gone unwatched (a wait, a drive); the board says why not.
-  const bool bFull=T.End-T.Start>=FS47FieldLogger::Window-.001;
-  const bool bValid=bNight&&bFull&&FS47FreeformCases::WindowKept(FS47FieldLogger::Window,T.Seconds,T.GapSeconds)&&!T.bBatteryEmpty;
-  const FString Why=bValid?FString():!bNight?FString(TEXT(": not started at night (19:00 to 05:00)")):T.bBatteryEmpty?FString(TEXT(": the battery ran out")):!bFull?FString(TEXT(": retrieved before its full two hours"))
-   :FString::Printf(TEXT(": %.0f minutes of it went by unwatched, more than the %.0f allowed"),T.GapSeconds/60.,FS47FreeformCases::UnwatchedAllowance/60.);
-  const FString Evidence=FString::Printf(TEXT("Field logger tape %s, from %s, %.0f minutes%s."),*T.Id,*FS47FreeformCases::Clock(T.Start),T.Seconds/60.,*Why);
-  ReportFieldTest(Line,FS47FreeformCases::LandLogger,bValid,bValid&&FieldTestExpectsPresent(Line,FS47FreeformCases::LandLogger),Evidence);
-  return;
  }
 }
 bool FS47FreeformSession::SetCaseHunch(int32 Line,int32 Cause)
@@ -5454,9 +5454,8 @@ bool FS47FreeformSession::ReportFieldTest(int32 Line,int32 Test,bool bValid,bool
  if(!bValid)
  {
   // CASETEST-20261109: an invalid control stays planned, so it is taken again with no new plan. A fresh plan ID all the same: the
-  // visitors' run (FS47CaseFieldTests) and the land's tapes (StepLandTest) are matched by it, so nothing of the failed run is borrowed.
-  FString Again=FString::Printf(TEXT("FIELD-D%04d-CASE%d-T%d"),DayNumber,Line+1,Test+1);
-  if(Line==FS47FreeformCases::LandLine&&Test==FS47FreeformCases::LandLogger)Again+=FString::Printf(TEXT("-TAPE%d"),Field?Field->FieldLogger().Tapes.Num():0);
+  // Visitors' field state is reset so nothing of the failed run is borrowed.
+  const FString Again=FString::Printf(TEXT("FIELD-D%04d-CASE%d-T%d"),DayNumber,Line+1,Test+1);
   const bool bAgain=!Cases.TrailCold(Line,DayNumber)&&Cases.Plan(Line,Test,Again);
   if(bAgain&&Line==2&&CaseField)CaseField->ResetPlan();
   Feedback=TEXT("Field test INVALID: ")+Evidence.Left(200)+(bAgain?TEXT(" It stays planned: prepare it again and take it once more, no new plan needed."):TEXT(" Plan it again on the case board."));Changed(Feedback);return true;
@@ -5522,8 +5521,6 @@ bool FS47FreeformSession::PlanCaseTest(int32 Line,int32 Test)
   if(Def.Condition==ECaseCondition::FieldWork)
   {
    FString Id=FString::Printf(TEXT("FIELD-D%04d-CASE%d-T%d"),DayNumber,Line+1,Test+1);
-   // The land's logger control takes a tape started after it is planned: the plan says how many there were (StepLandTest).
-   if(Line==FS47FreeformCases::LandLine&&Test==FS47FreeformCases::LandLogger)Id+=FString::Printf(TEXT("-TAPE%d"),Field?Field->FieldLogger().Tapes.Num():0);
    if(!Cases.Plan(Line,Test,Id))return false;
    if(Line==2&&CaseField)CaseField->ResetPlan();
    const bool Focused=FocusFieldTest(Line);
@@ -5623,7 +5620,19 @@ bool FS47FreeformSession::CaseSupported(int32 Line) const
   // (folded ones were many), or with a control.
   if(const auto* C=Cases.Get(Line))
   {
-   TSet<int32> Nights;for(const FString& L:C->Leads)if(FindingDays.Contains(L))Nights.Add(FindingDays.FindRef(L));
+   TSet<int32> Nights;
+   for(const FString& Lead:C->Leads)
+   {
+    if(!FindingDays.Contains(Lead))continue;
+    if(FS47FreeformCases::IsLoggerComparison(Lead))
+    {
+     // A tape read on a later shift still belongs to the night it measured.
+     const auto* LoggerTape=Field?Field->FieldLogger().Tapes.FindByPredicate([&Lead](const FS47FieldLogger::FTape& T){return T.Id==Lead;}):nullptr;
+     if(LoggerTape&&LoggerTape->bCompared&&FS47FieldLogger::CompleteWindow(*LoggerTape,LoggerTape->ComparedJob))
+      Nights.Add(NightOf(LoggerTape->Start));
+    }
+    else Nights.Add(FindingDays.FindRef(Lead));
+   }
    Kept[0]=!C->Leads.IsEmpty()||C->FoldedLeads>0;Kept[1]=Nights.Num()>=2||C->FoldedLeads>0;
   }
   return Cases.Supported(Line,Kept);
@@ -7529,6 +7538,40 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Check(Later&&!Pulse.FirstPulseDue(*Later),TEXT("Discrepancy: never a second time by this rule, nor in a save that has recorded one"));
   FS47FreeformSession Dev(nullptr);Dev.Begin(nullptr);Dev.Tutorial=0;Check(!Dev.FirstPulseDue(Dev.Work[1]),TEXT("Discrepancy: developer fixtures keep their own"));
   Pulse.Stop();Dev.Stop();
+ }
+ {
+  FS47FreeformSession Follow(nullptr);Follow.Begin(nullptr);Follow.Tutorial=0;Follow.AddDay(2);
+  const int32 Next=Follow.Work.IndexOfByPredicate([](const FJob& J){return J.Day==2&&J.Source==1&&J.Slot==1;});
+  if(Next!=INDEX_NONE)
+  {
+   FString Phen;bool bOut=false;
+   Check(!Follow.TakeAnomalous(Follow.Work[Next],Phen,bOut),TEXT("Clock follow-up: a new operator can take routine cards without an early forced clock mismatch"));
+   Follow.Cases.Open(0,1,22*3600.);
+   const int32 Cause=Follow.Cases.Get(0)->Truth;
+   for(int32 Test:{0,1})if(Follow.Cases.Plan(0,Test,TEXT("clock-followup")))
+   {bool bFirst=false;Follow.Cases.Record(0,Test,1,true,FS47FreeformCases::PresentFor(0,Cause,Test),bFirst);}
+   Check(Follow.ConcludeCase(0,Cause)&&Follow.TakeAnomalous(Follow.Work[Next],Phen,bOut)&&Phen==TEXT("time_disagreement")&&!bOut,
+    TEXT("Clock follow-up: the next ordinary pulsar observation after the first conclusion records an instrument mismatch"));
+   Follow.SetAnomaly(true);Follow.SetPhenomenon(TEXT("wrong_source"));
+   Check(Follow.TakeAnomalous(Follow.Work[Next],Phen,bOut)&&Phen==TEXT("wrong_source"),TEXT("Clock follow-up: an active instrument event keeps its own observation"));
+   Follow.SetAnomaly(false);Follow.SetPhenomenon(FString());
+   Follow.Work[Next].Stage=EJobStage::Pointed;Follow.DecideTake(Follow.Work[Next]);
+   FS47FreeformSession Restored(nullptr);Restored.Begin(S47J::Read(S47J::Write(Follow.Save())));
+   Check(Restored.Work.IsValidIndex(Next)&&Restored.DecidedTake(Restored.Work[Next],Phen,bOut)&&Phen==TEXT("time_disagreement"),
+    TEXT("Clock follow-up: Continue preserves the chosen timing observation"));
+   Restored.Stop();
+   const int32 InitialTrust=Follow.SheriffTrust();
+   Follow.RecordEvidence(TEXT("time_disagreement"),TEXT("retained independent clock comparison"));
+   const auto* ClockCase=Follow.Cases.Get(1);
+   const int32 ClockCause=ClockCase->Truth;
+   for(int32 Test=0;Test<3&&Follow.Cases.Remaining(1)>1;++Test)if(Follow.Cases.Plan(1,Test,TEXT("independent-control")))
+   {bool bFirst=false;Follow.Cases.Record(1,Test,2,true,FS47FreeformCases::PresentFor(1,ClockCause,Test),bFirst);}
+   Check(!Follow.TakeAnomalous(Follow.Work[Next],Phen,bOut)&&Follow.ConcludeCase(1,ClockCause)
+    &&Follow.OnTelex(TEXT("freeform-case2-records"))&&Follow.SheriffTrust()==InitialTrust+1,
+    TEXT("Clock follow-up: the supported answer prints once and contributes to county patrol trust"));
+  }
+  else Check(false,TEXT("Clock follow-up: day two has its standard evening pulsar card"));
+  Follow.Stop();
  }
  {
   // LOOP-ANOMALY-ANY-CARD-20261113 (→ M7): before day 15 only the pulsar's card carries the out-there take; from day 15 the day's carrier

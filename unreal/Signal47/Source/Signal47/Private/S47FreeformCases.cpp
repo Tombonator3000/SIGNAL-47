@@ -301,8 +301,7 @@ namespace
  },
  {
   // LOOP-WHOLE-20261109, step 2. An assessment: nothing out there can be held still for a control the way the roof plate or the gate
-  // can, and nobody will say what it was. The controls use what the player has: the trip camera (whose own frames are the result,
-  // FS47FreeformSession::LandRecord), the magnetometer and the loan field logger.
+  // can, and nobody will say what it was. The trip camera and magnetometer are controls; a retained field logger comparison is a lead.
   TEXT("OUT ON THE LAND"),
   TEXT("Things happen out on the land at night, and some of them you have kept: on the ground, at a place, on the road. Nothing yet says they have one cause, and nobody is going to tell you whether they do. A control uses the kit you have; when the records disagree they rule nothing out. File what you think it is: the reply comes the next morning, and the county acts on what you file."),
   FS47FreeformCases::EObservable::FieldTrace,
@@ -310,7 +309,8 @@ namespace
   {TEXT("Animals"),TEXT("People"),TEXT("Unaccounted")},
   {{TEXT("Trip camera overnight"),EC::FieldWork,TEXT("Build the trip camera at the workshop on the east wing bench. Leave it out on the land where the last record was kept, and read it in the morning. What its frames show is the result."),TEXT("the ground lit, or a shape on the frames"),TEXT("nothing on the frames but what lives out here")},
    {TEXT("Magnetometer and the survey"),EC::FieldWork,TEXT("Order the magnetometer from the Western Surplus catalog at the mailbox, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
-   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Take the field logger at CALIBRATION / REPAIR in the east wing. Set it at a field post marked on your map at night; it records a full window by itself. Fetch it and lay it on the bench. OPS sets the tape against that night out on the land."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
+   // Older saves can retain this result. The present-day RF logger measures local noise and has no carrier test.
+   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Retained control from an older case file. New logger comparisons are kept as leads."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
   // Camera, Needle, Logger (present = Yes)
   {{false,false,false},  // animals and weather: nothing strange on the frames, no iron left on the ground, nothing on the air
    {false,true,true},    // people: no lit ground, but iron dropped or dragged (wire, tools, a vehicle), and a set or an engine on the air
@@ -355,7 +355,16 @@ int32 FS47FreeformCases::LineForFinding(const FString& Id)
  // T16-17 (→ M3/M7): Reyes's page in the windmill's pump housing (FS47Predecessor, S47PredecessorBook.cpp): the vane turned again in
  // April and wired new, by somebody who leaves no ladder marks. A lead on the land like a thing moved at a place; never a result.
  if(Id==TEXT("reyes_book_windmill"))return LandLine;
+ if(IsLoggerComparison(Id))return LandLine;
  return -1;
+}
+bool FS47FreeformCases::IsLoggerComparison(const FString& Id)
+{
+ constexpr TCHAR Prefix[]=TEXT("fieldlogger01.tape");
+ constexpr int32 PrefixLength=UE_ARRAY_COUNT(Prefix)-1;
+ if(!Id.StartsWith(Prefix,ESearchCase::CaseSensitive)||Id.Len()<=PrefixLength)return false;
+ for(int32 I=PrefixLength;I<Id.Len();++I)if(Id[I]<'0'||Id[I]>'9')return false;
+ return true;
 }
 bool FS47FreeformCases::IsCaseRecord(const FString& Key)
 {
@@ -385,10 +394,11 @@ bool FS47FreeformCases::PresentFor(int32 Line,int32 Cause,int32 Test)
 }
 bool FS47FreeformCases::Offered(int32 Line,int32 Test)
 {
- return Test>=0&&Test<TestCount&&Def(Line).Tests[Test].Condition!=ECondition::Repeat;
+ return Test>=0&&Test<TestCount&&Def(Line).Tests[Test].Condition!=ECondition::Repeat&&(Line!=LandLine||Test!=LandLogger);
 }
 FString FS47FreeformCases::UnavailableReason(int32 Line,int32 Test,bool bSecondLogger)
 {
+ if(Line==LandLine&&Test==LandLogger)return TEXT("The logger measures local electrical noise. Its SARO comparison goes into OUT ON THE LAND as a lead. Choose a camera or magnetometer control on CASE BOARD.");
  // Tom, 13 November: a withdrawn test is refused everywhere; the board never shows it (nor this), so the words are only a guard.
  if(!Offered(Line,Test))return TEXT("Choose another control on CASE BOARD.");
  // M7: what has gone from a post in town, or what was raked over out on the land, is not on any recording the station can make.
@@ -860,6 +870,19 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
  FS47FreeformCases Both;Both.Reset(3);bool First=false;Both.Open(0,1,0);Both.Open(1,1,0);
  Both.Plan(0,1,TEXT("A"));Both.Record(0,1,1,true,true,First);Good&=First;Both.Plan(1,1,TEXT("B"));Both.Record(1,1,1,true,true,First);Good&=!First;
  Good&=LineForFinding(TEXT("pulse-review"))==0&&LineForFinding(TEXT("extra_pulse.day4"))==0&&LineForFinding(TEXT("extra_pulse.daylight"))==-1&&LineForFinding(TEXT("duplicate_print"))==1&&LineForFinding(TEXT("unsigned_telex.day3"))==1&&LineForFinding(TEXT("observer"))==2&&LineForFinding(TEXT("close_pass"))==-1&&LineForFinding(TEXT("peek-4"))==2&&LineForFinding(TEXT("flood-room-5-2"))==2&&LineForFinding(TEXT("door-visit-5"))==2&&LineForFinding(TEXT("door-marks-5"))==2;
+ {
+  FS47FreeformCases Land;Land.Reset(47);Land.Open(LandLine,1,22*3600.);
+  Good&=LineForFinding(TEXT("fieldlogger01.tape2"))==LandLine&&LineForFinding(TEXT("fieldlogger01.tape2-other"))==-1;
+  Good&=!Land.Plan(LandLine,LandLogger,TEXT("TAPE-PLAN"))&&Land.AddLead(LandLine,TEXT("fieldlogger01.tape2"),1,22*3600.)&&!Land.Get(LandLine)->Results[LandLogger].bDone;
+  auto Old=Land.Save();const auto OldLand=S47J::Arr(Old,TEXT("cases"))[LandLine]->AsObject();
+  S47J::Set(OldLand,TEXT("planned"),LandLogger);S47J::Set(OldLand,TEXT("plannedJob"),TEXT("FIELD-D0001-CASE9-T3-TAPE0"));
+  FS47FreeformCases Back;Back.Load(S47J::Read(S47J::Write(Old)),47);
+  Good&=Back.Get(LandLine)->Planned<0&&Back.Get(LandLine)->Leads.Contains(TEXT("fieldlogger01.tape2"));
+  const auto OldResult=S47J::Arr(OldLand,TEXT("results"))[LandLogger]->AsObject();
+  S47J::Set(OldResult,TEXT("done"),true);S47J::Set(OldResult,TEXT("present"),true);S47J::Set(OldResult,TEXT("day"),1);
+  Back.Load(S47J::Read(S47J::Write(Old)),47);
+  Good&=Back.Get(LandLine)->Results[LandLogger].bDone&&Back.Get(LandLine)->Results[LandLogger].bPresent&&Back.Get(LandLine)->Planned<0;
+ }
  Good&=Clock(-1800)==TEXT("23:30")&&Clock(86400.+60)==TEXT("00:01");
  FS47FreeformCases Bad;Bad.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true,\"planned\":99,\"openClock\":1e99,\"concluded\":true,\"conclusion\":7}]}")),5);
  Good&=Bad.Get(0)->Planned==-1&&Bad.Get(0)->OpenClock<=86399&&!Bad.Get(0)->bConcluded&&Bad.Get(0)->Conclusion==-1;

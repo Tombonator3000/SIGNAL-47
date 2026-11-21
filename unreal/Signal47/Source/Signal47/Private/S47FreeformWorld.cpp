@@ -1251,7 +1251,7 @@ bool FS47FreeformWorld::Deposit(const FString& Station)
    Logger.bTapeAboard=false;
    // LOOP-R1-20261116: the tape is field work: paid once a tape, under the week's cap, and the toast says what came of it
    FString Pay;if(!Logger.Tapes.IsEmpty()&&FS47FieldLogger::Pays(Logger.Tapes.Last())&&M&&M->Freeform)Pay=TEXT(" ")+M->Freeform->PayRecording(Logger.Tapes.Last().Id,TEXT("field logger"),FS47FreeformSession::LoggerPay);
-   Change(TEXT("CALIBRATION / REPAIR: Logger on the bench. Its tape is read and set against SARO's original.")+Pay);LoggerAction(TEXT("compare"));return true;
+   Change(TEXT("CALIBRATION / REPAIR: Logger on the bench. See FIELD ORIGINALS for the tape and overlapping SARO work.")+Pay);LoggerAction(TEXT("compare"));return true;
   }
   Change(Logger.bOwned?FString(TEXT("CALIBRATION / REPAIR: Logger laid on the bench; bench record updated. Take it again from here.")):FString(TEXT("CALIBRATION / REPAIR: Logger laid on the bench; loan record updated. Take it again from here.")));OpenWorkbench();return true;}
  if(Payload==2&&Item==TEXT("service_case")){Payload=0;Item.Empty();bParcelWasLoaded=false;Change(TEXT("Reusable service case returned to the bench. Stock and budget are unchanged."));return true;}
@@ -2525,7 +2525,7 @@ if(Action==TEXT("compare"))
    // LOGGER-KISS-20261115: laid on the bench, the tape is read by itself: with several full originals, the one it heard longest.
    if(!T.bCompared){if(T.Id==TapeId)Choice=OriginalId;else if(TapeId.IsEmpty()&&!Choices.IsEmpty()){Choice=Choices[0];for(const FString& C:Choices)if(FS47FieldLogger::OverlapFor(T,C)>FS47FieldLogger::OverlapFor(T,Choice))Choice=C;}}
    const bool NewComparison=!T.bCompared&&!Choice.IsEmpty()&&FS47FieldLogger::ChooseOriginal(T,Choice,FullOriginals.Contains(Choice));
-   const FString Text=Logger.Report(T)+(T.bCompared?TEXT("\nCOMPARISON: retained against SARO original ")+T.ComparedJob+TEXT(". Local noise and station signal remain separate measurements."):Choices.Num()>1?TEXT("\nCHOOSE A SARO ORIGINAL: more than one completed original has measured overlap. No comparison has been selected."):TEXT("\nCOMPARISON NOT ESTABLISHED: requires a full two-hour field window without gaps, a complete physically retained SARO original and at least five seconds of its actually observed matching acquisition."));
+   const FString Text=Logger.Report(T)+(T.bCompared?TEXT("\nCOMPARISON: retained against SARO original ")+T.ComparedJob+TEXT(". Local noise and station signal remain separate measurements. The comparison is a lead in OUT ON THE LAND."):Choices.Num()>1?TEXT("\nCHOOSE A SARO ORIGINAL: more than one completed original has measured overlap. No comparison has been selected."):TEXT("\nCOMPARISON NOT ESTABLISHED: requires a full two-hour field window without gaps, a complete physically retained SARO original and at least five seconds of its actually observed matching acquisition."));
    Rows.Add(S47Kit::Paper(Text));
    if(!T.Levels.IsEmpty())Rows.Add(S47Kit::Button(TEXT("Listen to retained local noise / six-second compressed monitor"),[this,Levels=T.Levels]
    {

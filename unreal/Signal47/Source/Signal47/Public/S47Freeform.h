@@ -1494,9 +1494,8 @@ private:
  FS47FreeformCases Cases;
  void OpenCaseFor(const FString& FindingId);
  // LOOP-WHOLE-20261109, step 2: a record that answers the land's planned control: the trip camera read in the morning (its own frames
- // say yes or no), a magnetometer reading at a place out there (also one already kept), the field logger's tape back (StepLandTest).
+ // say yes or no) or a magnetometer reading at a place out there (also one already kept).
  void LandRecord(const FString& Id);
- void StepLandTest();
  void RecordCaseResult(FJob& J);
  void StepCaseReplies();
  bool StationSealed() const;
