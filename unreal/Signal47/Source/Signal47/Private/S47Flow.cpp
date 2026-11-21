@@ -1411,6 +1411,7 @@ void US47Flow::OpenPause()
 	{
 		FS47SaveMenuOpts S;
 		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = CaseId; S.bFallback = Saves.bFallback;
+		S.bConfirmLoad = true; // PT159-INPUT-20261121: a night is being played; the load asks first
 		AddArchive(S);
 		S.OnLoad = [this, Resume](const FS47SaveMeta& Mt) { Resume(); OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
@@ -3043,6 +3044,7 @@ bool US47Flow::OpenTestView(const FString& View)
 		S.OnSave = [this](int32 Slot, FString& Err) { return WriteSave(TEXT("manual"), Slot, Err); };
 		S.OnLoad = [this](const FS47SaveMeta& Mt) { OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
+		S.bConfirmLoad = M->Mode == EMode::Play; // PT159-INPUT-20261121
 		if (View == TEXT("load")) AddArchive(S);
 		S47SaveMenu::Open(M->UI, S);
 		return true;
@@ -3068,6 +3070,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 	bOk &= S47Atmos::SelfTest(Out); // ATMOS-20261119: the night haze, the heat haze and the longer dusk
 	bOk &= FS47Rhythm::SelfTest(Out);
 	bOk &= S47Bumper::SelfTest(Out); // BUMPER-20261117: the start tape's pack header and its clock
+	bOk &= SS47Title::SelfTest(Out) & SS47SaveMenu::SelfTest(Out); // PT159-INPUT-20261121: the title's QUIT asks; a load in a game asks
 	auto Check = [&](const TCHAR* Name, bool bPass, const FString& Got = FString())
 	{
 		Out.Add(bPass ? FString::Printf(TEXT("ok  flow: %s"), Name) : FString::Printf(TEXT("FAIL flow: %s %s"), Name, *Got));

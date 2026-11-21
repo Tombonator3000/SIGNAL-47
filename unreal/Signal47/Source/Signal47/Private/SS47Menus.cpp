@@ -97,7 +97,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 		Items.Add({ TEXT("ARENA"), true, [] { S47InvasionArenas::Cycle(1); } });
 	}
 	if (O.OnDev) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
-	if (O.OnQuit) Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } });
+	if (O.OnQuit) { QuitSel = Items.Num(); Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } }); }
 	BackSel = Items.Num() - 1;
 	// INVASION-20261116: the old DEV line for the wave shooter is now INVASION above, in the loop.
 	const int32 DevWavesAt = -1;
@@ -168,6 +168,36 @@ void SS47Title::Construct(const FArguments& InArgs)
 				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0).Visibility_Lambda(MenuVis).ColorAndOpacity_Lambda(FadeIn)
 				[
 					Menu
+				]
+			]
+		]
+		// PT159-INPUT-20261121 (playtest of 0.9.159: two Up presses from NEW GAME wrapped onto QUIT, and Enter quit at once): QUIT asks
+		// first, beside the menu, with NO chosen; up, down, left, right and Tab choose, Enter or A answers, Esc or B is NO
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(700, bTight ? 360 : 418, 0, 0))
+		[
+			SNew(SBox).WidthOverride(460 * U).Visibility_Lambda([this] { return bAskQuit && !bHeld ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				SNew(SBorder).BorderImage(Box(Night(0.92f), Amber(), 1.f)).Padding(Pad(26, 20, 26, 18))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12 * U)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("QUIT TO DESKTOP?"))).Font(Term(34, 3)).ColorAndOpacity(Amber())
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4 * U)
+					[
+						SNew(SS47MenuItem).Label(TEXT("NO")).Px(34).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
+						.Selected_Lambda([this] { return !bQuitYes; })
+						.OnHover([this] { bQuitYes = false; })
+						.OnClick([this] { AnswerQuit(false); })
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SS47MenuItem).Label(TEXT("YES")).Px(34).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
+						.Selected_Lambda([this] { return bQuitYes; })
+						.OnHover([this] { bQuitYes = true; })
+						.OnClick([this] { AnswerQuit(true); })
+					]
 				]
 			]
 		]
@@ -298,14 +328,13 @@ int32 SS47Title::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlat
 void SS47Title::Move(int32 Dir)
 {
 	// UI-TV-20261115: the DEV line (last) is outside the loop; from it, up is QUIT and down the first line
+	// PT159-INPUT-20261121 (playtest of 0.9.159): up and down stop at the first and the last usable line. They wrapped: from NEW GAME
+	// with no CONTINUE, Up went past the grey CONTINUE round to QUIT, and Enter there quit the game.
 	const int32 N = DevSel >= 0 ? DevSel : Items.Num();
-	if (N <= 0) return;
-	const int32 From = Sel >= N ? (Dir > 0 ? N - 1 : 0) : Sel;
-	for (int32 i = 1; i <= N; ++i)
-	{
-		const int32 J = (From + Dir * i + N * 2) % N;
+	if (N <= 0 || Dir == 0) return;
+	const int32 From = Sel >= N ? (Dir > 0 ? -1 : N) : Sel;
+	for (int32 J = From + Dir; J >= 0 && J < N; J += Dir)
 		if (Items[J].bUsable) { Sel = J; return; }
-	}
 }
 
 void SS47Title::CycleLook(int32 Dir)
@@ -319,9 +348,24 @@ void SS47Title::CycleLook(int32 Dir)
 
 void SS47Title::Choose()
 {
-	if (bHeld || !Items.IsValidIndex(Sel) || !Items[Sel].bUsable) return;
+	if (bHeld) return;
+	if (bAskQuit) { AnswerQuit(false); return; } // (a click on another line puts the question away)
+	if (!Items.IsValidIndex(Sel) || !Items[Sel].bUsable) return;
+	// PT159-INPUT-20261121: QUIT asks first, NO chosen
+	if (Sel == QuitSel) { bAskQuit = true; bQuitYes = false; return; }
 	// (a copy: choosing may take the title away)
 	const TFunction<void()> Fn = Items[Sel].Fn;
+	if (Fn) Fn();
+}
+
+void SS47Title::AnswerQuit(bool bYes)
+{
+	if (!bAskQuit) return;
+	bAskQuit = false;
+	bQuitYes = false;
+	if (!bYes || !Items.IsValidIndex(QuitSel)) return;
+	// (a copy: quitting may take the title away)
+	const TFunction<void()> Fn = Items[QuitSel].Fn;
 	if (Fn) Fn();
 }
 
@@ -329,6 +373,16 @@ FReply SS47Title::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 {
 	if (bHeld) return FReply::Handled(); // (S47Bumper swallows the keys while the tape is up; this is the title's own guard)
 	const FKey K = E.GetKey();
+	if (bAskQuit)
+	{
+		// PT159-INPUT-20261121: the question has the keys; a held key's repeat answers nothing
+		if (K == EKeys::Up || K == EKeys::W || K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Up || K == EKeys::Gamepad_DPad_Left) bQuitYes = false;
+		else if (K == EKeys::Down || K == EKeys::S || K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Down || K == EKeys::Gamepad_DPad_Right) bQuitYes = true;
+		else if (K == EKeys::Tab) bQuitYes = !bQuitYes;
+		else if ((K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) && !E.IsRepeat()) AnswerQuit(bQuitYes);
+		else if ((K == EKeys::Escape || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Right) && !E.IsRepeat()) AnswerQuit(false);
+		return FReply::Handled();
+	}
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { Move(-1); return FReply::Handled(); }
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Move(1); return FReply::Handled(); }
 	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Choose(); return FReply::Handled(); }
@@ -348,6 +402,13 @@ FNavigationReply SS47Title::OnNavigation(const FGeometry& G, const FNavigationEv
 {
 	// a gamepad's stick (the d-pad and the keys are OnKeyDown's)
 	if (bHeld) return FNavigationReply::Stop();
+	if (bAskQuit) // (PT159-INPUT-20261121: the stick chooses NO or YES)
+	{
+		const EUINavigation N = E.GetNavigationType();
+		if (N == EUINavigation::Up || N == EUINavigation::Left) bQuitYes = false;
+		else if (N == EUINavigation::Down || N == EUINavigation::Right) bQuitYes = true;
+		return FNavigationReply::Stop();
+	}
 	if (E.GetNavigationType() == EUINavigation::Up) Move(-1);
 	else if (E.GetNavigationType() == EUINavigation::Down) Move(1);
 	return FNavigationReply::Stop();
@@ -368,6 +429,51 @@ void SS47Title::FocusStart()
 	if (bHeld) return;
 	Sel = 1;
 	S47MenusLocal::Focus(SharedThis(this));
+}
+
+bool SS47Title::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* What) { Lines.Add(FString(bPass ? TEXT("ok   title keys: ") : TEXT("FAIL title keys: ")) + What); bOk &= bPass; };
+	const auto Key = [](const FKey& K, bool bRepeat = false) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
+	// a first start: no CONTINUE (grey), NEW GAME, LOAD CASE (grey), SETTINGS, QUIT
+	int32 Quit = 0, New = 0;
+	FS47TitleOpts O;
+	O.OnFreeform = [&New] { ++New; };
+	O.OnQuit = [&Quit] { ++Quit; };
+	O.bCanLoad = false;
+	const TSharedRef<SS47Title> T = SNew(SS47Title).Opts(O);
+	if (T->IsHeld()) { Lines.Add(TEXT("INFO title keys: the start tape is up, the title's keys were not tried")); return true; }
+	const FGeometry G;
+	const int32 First = T->Sel;
+	Check(T->Items.IsValidIndex(First) && T->Items[First].Label == TEXT("NEW GAME"), TEXT("a first start begins on NEW GAME"));
+	T->OnKeyDown(G, Key(EKeys::Up));
+	T->OnKeyDown(G, Key(EKeys::Up));
+	Check(T->Sel == First, TEXT("Up from the first usable line stays there (it wrapped round to QUIT)"));
+	for (int32 I = 0; I < 12; ++I) T->OnKeyDown(G, Key(EKeys::Down));
+	Check(T->Sel == T->QuitSel && T->QuitSel >= 0, TEXT("Down stops on the last line, QUIT"));
+	T->OnKeyDown(G, Key(EKeys::Down));
+	Check(T->Sel == T->QuitSel, TEXT("Down on QUIT does not wrap to the top"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(T->AskingQuit() && !T->bQuitYes && Quit == 0, TEXT("Enter on QUIT asks QUIT TO DESKTOP? with NO chosen, and does not quit"));
+	T->OnKeyDown(G, Key(EKeys::Enter, true));
+	Check(T->AskingQuit() && Quit == 0, TEXT("a held Enter's repeat answers nothing"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(!T->AskingQuit() && Quit == 0, TEXT("Enter on NO puts the question away and the game stays"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	T->OnKeyDown(G, Key(EKeys::Escape));
+	Check(!T->AskingQuit() && Quit == 0, TEXT("Esc answers NO"));
+	T->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Bottom));
+	T->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Right));
+	Check(!T->AskingQuit() && Quit == 0, TEXT("B answers NO"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	T->OnKeyDown(G, Key(EKeys::Down));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(Quit == 1 && !T->AskingQuit(), TEXT("YES quits, once"));
+	T->Sel = First;
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(New == 1 && Quit == 1, TEXT("NEW GAME still starts with one Enter"));
+	return bOk;
 }
 
 // ---------- the pause menu (UI.pause) ----------

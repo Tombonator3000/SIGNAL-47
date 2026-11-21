@@ -324,10 +324,11 @@ void SS47SaveMenu::Render()
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().AutoWidth()[Button(Ask->Yes, true, [Act] { if (Act) Act(); }, true, true)]
-							+ SHorizontalBox::Slot().AutoWidth().Padding(12 * U, 0, 0, 0)[Button(TEXT("CANCEL"), false, [this] { Ask.Reset(); Render(); })]
+							// PT159-INPUT-20261121: the chosen answer lit (a load asks with CANCEL chosen); Enter answers with it
+							+ SHorizontalBox::Slot().AutoWidth()[Button(Ask->Yes, true, [Act] { if (Act) Act(); }, true, TAttribute<bool>::CreateLambda([this] { return bAskYes; }))]
+							+ SHorizontalBox::Slot().AutoWidth().Padding(12 * U, 0, 0, 0)[Button(TEXT("CANCEL"), false, [this] { Ask.Reset(); Render(); }, true, TAttribute<bool>::CreateLambda([this] { return !bAskYes; }))]
 							+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(SSpacer)]
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[KeyHints({ { TEXT("ENTER"), TEXT("YES"), nullptr }, { TEXT("ESC"), TEXT("NO"), nullptr } }, 20)]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[KeyHints({ { TEXT("\u2190 \u2192"), TEXT("CHOOSE"), nullptr }, { TEXT("ENTER"), TEXT("OK"), [this] { AnswerAsk(); } }, { TEXT("ESC"), TEXT("CANCEL"), [this] { Ask.Reset(); Render(); } } }, 20)]
 						]
 					])
 			]
@@ -349,10 +350,20 @@ void SS47SaveMenu::Pick(int32 C, int32 R)
 	Row = FMath::Clamp(R, 0, FMath::Max(0, CardMetas(Card).Num() - 1));
 }
 
-void SS47SaveMenu::Confirm(const FString& Text, const FString& Yes, TFunction<void()> Act)
+void SS47SaveMenu::Confirm(const FString& Text, const FString& Yes, TFunction<void()> Act, bool bYesFirst)
 {
 	Ask = FAsk{ Text, Yes, MoveTemp(Act) };
+	bAskYes = bYesFirst;
 	Render();
+}
+
+void SS47SaveMenu::AnswerAsk()
+{
+	if (!Ask) return;
+	if (!bAskYes) { Ask.Reset(); Render(); return; }
+	// (a copy: the answer may close the menu)
+	const TFunction<void()> Act = Ask->Act;
+	if (Act) Act();
 }
 
 void SS47SaveMenu::Activate()
@@ -397,9 +408,17 @@ void SS47SaveMenu::Activate()
 	if (!M) { Status = FString::Printf(TEXT("There is no tape in case %d."), Card + 1); bStatusWarn = false; return; }
 	if (M->Newer()) { Status = FString::Printf(TEXT("Saved by a newer build (%s). Not opened."), *(M->Build.IsEmpty() ? FString(TEXT("unknown")) : M->Build)); bStatusWarn = true; return; }
 	const FS47SaveMeta Chosen = *M;
-	TFunction<void(const FS47SaveMeta&)> Fn = O.OnLoad;
-	Close(true);
-	if (Fn) Fn(Chosen);
+	auto Go = [this, Chosen]
+	{
+		Ask.Reset();
+		TFunction<void(const FS47SaveMeta&)> Fn = O.OnLoad;
+		Close(true);
+		if (Fn) Fn(Chosen);
+	};
+	// PT159-INPUT-20261121 (playtest of 0.9.159: one click loaded a save over the night being played): with a game in progress the
+	// load asks first, CANCEL chosen
+	if (O.bConfirmLoad) { Confirm(FString::Printf(TEXT("Load %s? Unsaved progress since the last save is lost."), *S47SaveMenu::KindName(Chosen)), TEXT("LOAD"), Go, false); return; }
+	Go();
 }
 
 void SS47SaveMenu::ToggleArchive()
@@ -482,7 +501,11 @@ FReply SS47SaveMenu::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	const FKey K = E.GetKey();
 	if (Ask)
 	{
-		if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { const TFunction<void()> Act = Ask->Act; if (Act) Act(); }
+		// PT159-INPUT-20261121: Enter answers with the chosen key (a held key's repeat answers nothing); the arrows choose
+		if (K == EKeys::Left || K == EKeys::A || K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Left || K == EKeys::Gamepad_DPad_Up) bAskYes = true;
+		else if (K == EKeys::Right || K == EKeys::D || K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Right || K == EKeys::Gamepad_DPad_Down) bAskYes = false;
+		else if (K == EKeys::Tab) bAskYes = !bAskYes;
+		else if ((K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) && !E.IsRepeat()) AnswerAsk();
 		else if (K == EKeys::Escape || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Right) { Ask.Reset(); Render(); }
 		return FReply::Handled();
 	}
@@ -503,7 +526,13 @@ FReply SS47SaveMenu::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 FNavigationReply SS47SaveMenu::OnNavigation(const FGeometry& G, const FNavigationEvent& E)
 {
 	// a gamepad's stick
-	if (Ask) return FNavigationReply::Stop();
+	if (Ask)
+	{
+		const EUINavigation N = E.GetNavigationType();
+		if (N == EUINavigation::Left || N == EUINavigation::Up) bAskYes = true;
+		else if (N == EUINavigation::Right || N == EUINavigation::Down) bAskYes = false;
+		return FNavigationReply::Stop();
+	}
 	if (bArchive)
 	{
 		if (E.GetNavigationType() == EUINavigation::Up) ArcRow = FMath::Max(0, ArcRow - 1);
@@ -519,4 +548,43 @@ FNavigationReply SS47SaveMenu::OnNavigation(const FGeometry& G, const FNavigatio
 	default: break;
 	}
 	return FNavigationReply::Stop();
+}
+
+bool SS47SaveMenu::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* What) { Lines.Add(FString(bPass ? TEXT("ok   load asks: ") : TEXT("FAIL load asks: ")) + What); bOk &= bPass; };
+	const auto Key = [](const FKey& K, bool bRepeat = false) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
+	FS47SaveMeta Save;
+	Save.Id = TEXT("pt159-selftest"); Save.CaseId = 1; Save.Kind = TEXT("manual"); Save.Slot = 1; Save.SavedAt = 1000;
+	int32 Loaded = 0;
+	FS47SaveMenuOpts O;
+	O.Mode = TEXT("load"); O.Metas = { Save }; O.ActiveCase = 1;
+	O.OnLoad = [&Loaded](const FS47SaveMeta&) { ++Loaded; };
+	const FGeometry G;
+	{
+		// from the title (no game in progress): Enter loads, as before
+		const TSharedRef<SS47SaveMenu> Menu = SNew(SS47SaveMenu).UI(nullptr).Opts(O);
+		Menu->OnKeyDown(G, Key(EKeys::Enter));
+		Check(Loaded == 1 && !Menu->Ask.IsSet(), TEXT("on the title a case loads on Enter, with no question"));
+	}
+	Loaded = 0;
+	O.bConfirmLoad = true;
+	const TSharedRef<SS47SaveMenu> Menu = SNew(SS47SaveMenu).UI(nullptr).Opts(O);
+	Menu->OnKeyDown(G, Key(EKeys::Enter));
+	Check(Loaded == 0 && Menu->Ask.IsSet() && !Menu->bAskYes && Menu->Ask->Text == TEXT("Load SAVE 2? Unsaved progress since the last save is lost."),
+		TEXT("in a game Enter asks \"Load SAVE 2? Unsaved progress since the last save is lost.\" with CANCEL chosen"));
+	Menu->OnKeyDown(G, Key(EKeys::Enter, true));
+	Check(Loaded == 0 && Menu->Ask.IsSet(), TEXT("a held Enter's repeat answers nothing"));
+	Menu->OnKeyDown(G, Key(EKeys::Enter));
+	Check(Loaded == 0 && !Menu->Ask.IsSet(), TEXT("Enter on CANCEL loads nothing and puts the question away"));
+	Menu->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Bottom));
+	Menu->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Right));
+	Check(Loaded == 0 && !Menu->Ask.IsSet(), TEXT("B is CANCEL"));
+	Menu->OnKeyDown(G, Key(EKeys::Enter));
+	Menu->OnKeyDown(G, Key(EKeys::Left));
+	Check(Menu->bAskYes, TEXT("Left chooses LOAD"));
+	Menu->OnKeyDown(G, Key(EKeys::Enter));
+	Check(Loaded == 1, TEXT("LOAD loads, once"));
+	return bOk;
 }
