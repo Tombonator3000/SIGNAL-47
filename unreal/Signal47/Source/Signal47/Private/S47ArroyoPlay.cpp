@@ -28,8 +28,8 @@ namespace S47ArroyoPlayLocal
  FString ClockText(double At){const int32 S=int32(FMath::Fmod(FMath::Max(0.,At),86400.));int32 H=S/3600,Mi=(S/60)%60;if(Mi==47)Mi=48;return FString::Printf(TEXT("%02d:%02d"),H,Mi);}
 }
 
-void FS47MissionArroyo::Begin(const S47J::FObj& Saved){St.Load(Saved,FS47Arroyo::Def());bOn=true;bReportArmed=false;bWarned=false;Beat=0;LastStage=-1;HeartIn=0;}
-void FS47MissionArroyo::Stop(){bOn=false;St.Active.Empty();St.Pending.Empty();Beat=0;}
+void FS47MissionArroyo::Begin(const S47J::FObj& Saved){Tracks.Hide();St.Load(Saved,FS47Arroyo::Def());bOn=true;bReportArmed=false;bWarned=false;Beat=0;LastStage=-1;HeartIn=0;}
+void FS47MissionArroyo::Stop(){bOn=false;Tracks.Hide();St.Active.Empty();St.Pending.Empty();Beat=0;}
 
 FString FS47MissionArroyo::Place() const
 {
@@ -70,7 +70,7 @@ bool FS47MissionArroyo::OurMarks() const
 void FS47MissionArroyo::Step(double Dt,bool bAfterMine)
 {
  if(!bOn||!M||!M->Freeform||!M->Freeform->Active()||!FMath::IsFinite(Dt)||Dt<0)return;
- if(!FS47Arroyo::Enabled())return; // s47.scen.Arroyo 0: it never opens, and one already open stops where it is
+ if(!FS47Arroyo::Enabled()){Tracks.Hide();return;} // An open mission stops where it is while disabled.
  const double Clock=M->Freeform->Clock();const double Hour=S47ArroyoPlayLocal::NightHour(Clock);
  FS47MissionFacts F;F.Clock=Clock;F.Night=FS47FreeformSession::NightOf(Clock);F.bNight=S47ArroyoPlayLocal::IsNight(Clock);
  F.bDriving=M->World&&M->World->bDriving;
@@ -163,13 +163,6 @@ void FS47MissionArroyo::Visit(int32 Night,double Hour,double Dt)
 {
  FS47FarmSite* Site=M->Freeform->FarmSite.Get();if(!Site)return;
  const bool bLow=FS47Arroyo::LowNight(M->Freeform->Seed(),Night,ForcedNight);
- // The week has run out with only the signs: the report, provisional.
- if(Night>FS47Arroyo::LastNight&&ForcedNight<=0&&!(Site->VisitWantsGround()&&OurMarks()))
- {
-  St.Vars.Add(TEXT("outcome"),0);St.Phase=TEXT("report");
-  UE_LOG(LogS47Arroyo,Display,TEXT("S47 arroyo: week two is over and it never came; the report waits as provisional"));
-  return;
- }
  // The visit under way: its warning, plainly, once; and the heart from the mine while it is out.
  if(OurMarks()&&Site->PlanBegun())
  {
@@ -187,10 +180,12 @@ void FS47MissionArroyo::Visit(int32 Night,double Hour,double Dt)
  if(Site->PlanEnded()>0&&Site->PlanEnded()<4&&OurMarks())
  {
   const int32 Out=Site->PlanEnded();
-  St.Vars.Add(TEXT("outcome"),Out);St.Vars.Add(TEXT("metNight"),Night);
+  St.Vars.Add(TEXT("outcome"),Out);St.Vars.Add(TEXT("metNight"),St.Var(TEXT("armedNight"),Night));
   const FVector At=Out==2?Site->Centre():Site->BodyFeetNow();
   St.Vars.Add(TEXT("printX"),At.X);St.Vars.Add(TEXT("printZ"),At.Z);
-  const bool bBroke=M->Freeform->HasFinding(TEXT("rule-pale-broken"));
+  const FVector Away=At-Site->Centre();
+  St.Vars.Add(TEXT("printYaw"),FMath::Atan2(-Away.X,-Away.Z));
+  const bool bBroke=Site->PlanRuleBroke();
   if(bBroke)St.Vars.Add(TEXT("broke"),1);
   UE_LOG(LogS47Arroyo,Display,TEXT("S47 arroyo: phase after: the visit ended %s (night %d)"),Out==2?TEXT("with the player taken away"):Out==3?TEXT("below a player up high"):TEXT("with it gone"),Night);
   // the habit, once it was learned here: standing still did not help, or up high did
@@ -201,6 +196,13 @@ void FS47MissionArroyo::Visit(int32 Night,double Hour,double Dt)
    Tag(TEXT("arroyo-habit"),int32(S47Dossier::EType::Lamp));
   }
   St.Phase=TEXT("report");bWarned=false;LastStage=-1;
+  return;
+ }
+ // The week has run out with only the signs: the report, provisional.
+ if(Night>FS47Arroyo::LastNight&&ForcedNight<=0&&!(Site->VisitWantsGround()&&OurMarks()))
+ {
+  St.Vars.Add(TEXT("outcome"),0);St.Phase=TEXT("report");
+  UE_LOG(LogS47Arroyo,Display,TEXT("S47 arroyo: week two is over and it never came; the report waits as provisional"));
   return;
  }
  FS47FarmSite::FPlan Plan;Plan.Who=1;Plan.bBreaksRule=Plan.bStages=Plan.bHighSafe=true;
@@ -229,11 +231,34 @@ void FS47MissionArroyo::Visit(int32 Night,double Hour,double Dt)
 
 void FS47MissionArroyo::After(int32 Night)
 {
- // Its prints in fours out of the wash, at a run, where it went: on foot near them with the lamp or by daylight.
- if(St.Var(TEXT("outcome"))<=0||St.Has(TEXT("prints"))||!M->Player||(M->World&&M->World->bDriving))return;
- if(!St.Vars.Contains(TEXT("printX")))return;
- const FVector2D At(St.Var(TEXT("printX")),St.Var(TEXT("printZ")));
- if(FVector2D::Distance(At,FVector2D(M->Player->Pos.X,M->Player->Pos.Z))>FS47Arroyo::PrintsM)return;
+ // Draw the trail at the persisted encounter point and keep it visible after it is recorded.
+ if(St.Var(TEXT("outcome"))<=0||!St.Vars.Contains(TEXT("printX"))||!M->Player||!M->Web||!M->Web->IsLoaded())
+ {Tracks.Hide();return;}
+ const FS47EventPlace* P=M->Freeform->EventPlaces?M->Freeform->EventPlaces->Find(Place()):nullptr;
+ const FVector2D Local(St.Var(TEXT("printX")),St.Var(TEXT("printZ")));
+ const FString Area=M->Web->Area();
+ const FString Leg=P?FS47EventPlaces::AreaOf(*P):FString();
+ FVector2D At,PlayerRoad;
+ if((Area!=Leg&&!(Area==TEXT("diner")&&Leg==TEXT("road")))||
+    !S47OpenLand::RoadOf(Leg,Local.X,Local.Y,At.X,At.Y)||!RoadPos(PlayerRoad))
+ {Tracks.Hide();return;}
+ const double Dist=FVector2D::Distance(At,PlayerRoad);
+ if(Dist>50.){Tracks.Hide();return;}
+ auto Floor=[this](double X,double Z)
+ {
+  const auto& Walker=*M->Player;
+  if(Walker.LandFloor)
+  {
+   const double Y=Walker.LandFloor(X,Z);
+   if(FMath::IsFinite(Y))return Y;
+  }
+  return Walker.Floor?Walker.Floor(X,Z):Walker.FloorY;
+ };
+ FVector Centre(Local.X,Floor(Local.X,Local.Y),Local.Y);
+ if(!FMath::IsFinite(Centre.Y))Centre.Y=M->Player->FloorY;
+ const FString Key=FString::Printf(TEXT("arroyo/%s/%.3f/%.3f"),*Area,Local.X,Local.Y);
+ Tracks.Show(M->Web.Get(),Key,Centre,St.Var(TEXT("printYaw")),0,Floor,true);
+ if(St.Has(TEXT("prints"))||Dist>FS47Arroyo::PrintsM||(M->World&&M->World->bDriving))return;
  const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
  if(!bLamp&&S47ArroyoPlayLocal::IsNight(M->Freeform->Clock()))return;
  St.Vars.Add(TEXT("prints"),1);

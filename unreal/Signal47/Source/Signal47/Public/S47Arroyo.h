@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47HoofPrints.h"
 #include "S47Mission.h"
 class US47Main;
 
@@ -94,10 +95,12 @@ public:
  bool PlaceAt(FVector2D& Out) const;
  // Tests: this night counts as one of the low one's (0: the seed's own), and the visit forced past the near-contact refusals.
  void TestForce(int32 Night,const FString& InPlace,bool bForceVisit){ForcedNight=Night;TestPlace=InPlace;bTestForceVisit=bForceVisit;}
+ int32 PrintsShown() const{return Tracks.Shown();}
  int32 Outcome() const{return int32(St.Var(TEXT("outcome")));}
 private:
  US47Main* M=nullptr;
  FS47MissionState St;
+ FS47HoofPrintCards Tracks{true};
  bool bOn=false,bReportArmed=false,bWarned=false;
  int32 Beat=0,ForcedNight=0,LastStage=-1;
  FString TestPlace;

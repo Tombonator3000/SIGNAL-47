@@ -35,6 +35,7 @@ namespace S47HoofPrints
 class SIGNAL47_API FS47HoofPrintCards
 {
 public:
+ explicit FS47HoofPrintCards(bool bInClawTrail=false):bClawTrail(bInClawTrail){}
  // Laid round Center (three, world), turned by Yaw as the site is (S47Three::Euler(0,Yaw,0)), each on the ground Floor gives there
  // (not finite: Center's height). Key: the site; laid again only when it changes, a card has gone, or the ground is measured now
  // (bMeasured) and was not before.
@@ -48,6 +49,7 @@ private:
  FString LaidKey;
  int32 Used=0;
  bool bLaidMeasured=false,bVisible=false;
+ bool bClawTrail;
  UTexture2D* MapFor();
  UStaticMeshComponent* Card(AActor* Owner,int32 I);
 };

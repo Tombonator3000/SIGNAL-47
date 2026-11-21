@@ -4008,7 +4008,7 @@ FS47FreeformSession::FCaseStep FS47FreeformSession::CaseStep(int32 Line)const
    S.Card=TEXT("CASE // ")+Title+TEXT(": REPLY DUE 08:00.");S.Short=Title+TEXT(": REPLY DUE 08:00.");
   }
   // TELEX-20261109: in, and still on the machine: the step is to tear it off there.
-  else if(D.Mystery&&OnTelex(FString::Printf(TEXT("freeform-case%d-reply"),Line+1)))
+  else if(OnTelex(FString::Printf(TEXT("freeform-case%d-%s"),Line+1,D.Mystery?TEXT("reply"):TEXT("records"))))
   {
    S.Step=ECaseStep::AwaitReply;S.Next=TEXT("TELEX (control room): THE REPLY ON ")+Title+TEXT(" IS IN. TEAR IT OFF AT THE TELEX.");
    S.Card=TEXT("TELEX // TEAR OFF THE REPLY ON ")+Title+TEXT(".");S.Short=Title+TEXT(": TEAR OFF THE REPLY AT THE TELEX.");
@@ -5675,12 +5675,17 @@ bool FS47FreeformSession::ConcludeCase(int32 Line,int32 Cause)
  if(Line==0&&Cause==0)AddItem(TEXT("fuse"),1);
  if(Line==1&&Cause==0)AddItem(TEXT("relay"),2);
  RecordEvidence(FString::Printf(TEXT("case%d-conclusion"),Line+1),FString::Printf(TEXT("CASE CONCLUDED / %s\nSUPPORTED EXPLANATION / %s\nThe retained tests exclude the other explanations. Interpretation beyond this remains open."),D.Title,*Name));
- if(M&&M->Story)
+ const FString DocId=FString::Printf(TEXT("freeform-case%d-records"),Line+1);
+ const FString Stamp=FString::Printf(TEXT("SARO TELEX / DAY %d"),DayNumber);
+ const FString Page=Cases.ConclusionText(Line);
+ const bool bOnMachine=QueueTelex(DocId,D.TelexTitle,Stamp,Page)||OnTelex(DocId);
+ if(!bOnMachine&&!InTelexTray(DocId)&&M&&M->Story)
  {
-  FS47Doc Doc;Doc.Id=FString::Printf(TEXT("freeform-case%d-records"),Line+1);Doc.Title=D.TelexTitle;Doc.Kind=TEXT("telex");Doc.Stamp=FString::Printf(TEXT("SARO TELEX / DAY %d"),DayNumber);
-  Doc.Page=Cases.ConclusionText(Line);Doc.Transcript=Doc.Page;M->Story->AddDoc(Doc);if(M->UI)M->UI->Document(Doc);
+  FS47Doc Doc;Doc.Id=DocId;Doc.Title=D.TelexTitle;Doc.Kind=TEXT("telex");Doc.Stamp=Stamp;
+  Doc.Page=Page;Doc.Transcript=Page;M->Story->AddDoc(Doc);
  }
- Feedback=TEXT("Case concluded: ")+Name+TEXT(". A records reply has arrived at the telex.");Changed(Feedback);return true;
+ Feedback=TEXT("Case concluded: ")+Name+(bOnMachine?TEXT(". The records reply is printing. Tear it off at the telex."):TEXT(". The records reply is filed at OPS."));
+ Changed(Feedback);return true;
 }
 FString FS47FreeformSession::TonightPlan()const
 {
@@ -5744,24 +5749,33 @@ void FS47FreeformSession::OpenCaseBoard(int32 Line,bool bNotes)
   return Out+Row;
  };
  TArray<S47Kit::FW> Rows,Left,Right;const auto* C=Cases.Get(Line);const auto& D=FS47FreeformCases::Def(Line);
- // ---- Left: the cases, each with its standing; the one open here filled amber. At most five rows; the rest are counted. ----
+ // ---- Left: the cases, each with its standing; the one open here filled amber. Five cases per page. ----
  {
-  auto StateOf=[this](int32 I){const auto* X=Cases.Get(I);return !X||!X->bConcluded?0:FS47FreeformCases::Def(I).Mystery&&!X->bReplied?1:2;};
+  auto StateOf=[this](int32 I){const auto* X=Cases.Get(I);return !X||!X->bConcluded?0:CaseStep(I).Step==ECaseStep::AwaitReply?1:2;};
   TArray<int32> Order;for(int32 I=0;I<FS47FreeformCases::CaseCount;++I)if(const auto* X=Cases.Get(I);X&&X->bOpen)Order.Add(I);
   Order.StableSort([&StateOf](int32 A,int32 B){return StateOf(A)<StateOf(B);});
-  constexpr int32 Cap=5;TArray<int32> Shown;int32 Hidden=0;
-  for(int32 I:Order){if(Shown.Num()<Cap)Shown.Add(I);else if(I==Line){Shown.Last()=I;++Hidden;}else ++Hidden;}
+  constexpr int32 Cap=5;
+  const int32 Index=Order.Find(Line),Start=Index==INDEX_NONE?0:(Index/Cap)*Cap;
+  const int32 End=FMath::Min(Start+Cap,Order.Num());
   static const TCHAR* const StateWord[3]={TEXT("OPEN"),TEXT("WAITING FOR REPLY"),TEXT("CLOSED")};
   TArray<T::FRow> CaseRows;
-  for(int32 I:Shown)
+  for(int32 Row=Start;Row<End;++Row)
   {
+   const int32 I=Order[Row];
    T::FRow R;R.Cells={FString::Printf(TEXT("%d %s\n%s"),I+1,*Wrap(FS47FreeformCases::Def(I).Title,17),StateWord[StateOf(I)])};R.bSelected=I==Line;
    R.Action=[this,I]{Feedback.Empty();OpenCaseBoard(I);};
    if(CaseStepRank(CaseStep(I).Step)>=3&&CaseStep(I).Step!=ECaseStep::RunPlan)R.Badge=TEXT("*"); // something to do here (as the nav's star)
    CaseRows.Add(R);
   }
   if(!CaseRows.IsEmpty())Left.Add(T::Table({TEXT("CASES")},{1.f},CaseRows,19));
-  if(Hidden>0)Left.Add(T::Small(FString::Printf(TEXT("+%d MORE / RECORDS > CASES"),Hidden)));
+  if(Order.Num()>Cap)
+  {
+   TArray<S47Kit::FW> Nav;
+   if(Start>0){const int32 Prev=Order[Start-Cap];Nav.Add(T::Button(TEXT("Previous"),[this,Prev]{OpenCaseBoard(Prev);}));}
+   if(End<Order.Num()){const int32 Next=Order[End];Nav.Add(T::Button(TEXT("Next"),[this,Next]{OpenCaseBoard(Next);}));}
+   Left.Add(T::Small(FString::Printf(TEXT("CASES %d–%d / %d"),Start+1,End,Order.Num())));
+   Left.Add(S47Kit::Row(Nav));
+  }
   Left.Add(T::Small(CaseTotalLine(CasesConcluded(),DayNumber))); // LOOP-R4A-20261117
  }
  if(!C||!C->bOpen)
@@ -7246,7 +7260,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   FS47FreeformSession Q(nullptr);Q.Begin(S47J::Read(S47J::Write(St)));Q.Tutorial=0;
   Check(Q.CaseFile().Get(0)->Planned==1&&Q.CaseFile().Remaining(0)==1&&Q.CaseStep(0).Step==ECaseStep::Conclude&&Q.UrgentCase()==0,TEXT("CaseStep: one explanation left is a conclusion to register, first of anything"));
   Check(!Q.PlanCaseTest(0,1)||Q.CaseFile().Get(0)->Planned==1,TEXT("CaseStep: no second plan beside the first"));
-  Check(Q.ConcludeCase(0,Truth)&&Q.CaseFile().Get(0)->Planned<0&&Q.Jobs().Last().CaseTest==-1&&Q.Jobs().Last().CaseLine==-1&&Q.CaseStep(0).Step==ECaseStep::Closed,TEXT("Conclusion: a trial case's planned test job goes back to ordinary work"));
+  Check(Q.ConcludeCase(0,Truth)&&Q.CaseFile().Get(0)->Planned<0&&Q.Jobs().Last().CaseTest==-1&&Q.Jobs().Last().CaseLine==-1&&Q.CaseStep(0).Step==ECaseStep::AwaitReply,TEXT("Conclusion: a trial case's planned test job goes back to ordinary work"));
   {
    auto& QJ=Q.Work.Last();QJ.Stage=EJobStage::Recorded;QJ.bPrinted=true;Q.Selected=Q.Work.Num()-1;
    Check(Q.RegisterComparison(TEXT("normal"))&&!Q.CaseFile().Get(0)->Results[1].bDone&&Q.CaseFile().Get(0)->bConcluded,TEXT("Conclusion: the freed job registers as routine and records nothing for the closed case"));
@@ -7452,6 +7466,28 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Fc2.Stop();Fc3.Stop();
   }
   Fc.Stop();
+ }
+ {
+  FS47FreeformSession Trial(nullptr);Trial.Begin(nullptr);Trial.Tutorial=0;
+  constexpr int32 Line=0;
+  const FString DocId=TEXT("freeform-case1-records");
+  Trial.Cases.Open(Line,1,22*3600.);
+  const int32 Cause=Trial.Cases.Get(Line)->Truth;
+  for(int32 Test=0;Test<FS47FreeformCases::TestCount&&Trial.Cases.Remaining(Line)>1;++Test)
+  {
+   if(!Trial.Cases.Plan(Line,Test,TEXT("trial-telex")))continue;
+   bool bFirst=false;
+   Trial.Cases.Record(Line,Test,1,true,FS47FreeformCases::PresentFor(Line,Cause,Test),bFirst);
+  }
+  Check(Trial.ConcludeCase(Line,Cause)&&Trial.OnTelex(DocId)&&!Trial.InTelexTray(DocId)
+   &&Trial.CaseStep(Line).Step==ECaseStep::AwaitReply,
+   TEXT("Trial conclusion: the records reply waits on the physical telex and is the case's next step"));
+  FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(Trial.Save())));
+  if(!Back.TelexSheets.IsEmpty())Back.TelexSheets[0].Feed=TelexSeconds;
+  Check(Back.OnTelex(DocId)&&Back.TearOffTelex()&&Back.InTelexTray(DocId)
+   &&Back.CaseStep(Line).Step==ECaseStep::Closed&&!Back.ConcludeCase(Line,Cause),
+   TEXT("Trial conclusion: Continue preserves the reply and tear-off closes the case without reprinting it"));
+  Trial.Stop();Back.Stop();
  }
  {
   // TELEX-20261109: a filed case's morning reply prints on the telex and is no paper until it is torn off there: not in the tray, the

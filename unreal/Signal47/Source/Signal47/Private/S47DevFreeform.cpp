@@ -913,6 +913,16 @@ void FS47DevFreeform::StepCards()
    CardsStage=-1;return;
   }
   if(M->ModalOpen())return;
+  if(F->TelexReady())
+  {
+   if(F->Use(TEXT("telex")))
+   {
+    Say(FString::Printf(TEXT("telex collected; case replies in tray: %d / %d"),
+     F->InTelexTray(TEXT("freeform-case1-records"))?1:0,F->InTelexTray(TEXT("freeform-case2-records"))?1:0));
+    if(M->UI)M->UI->Close(true);
+   }
+   return;
+  }
   // The case board first: what each of the two receiver cases asks for now.
   for(int32 Line=0;Line<2;++Line)
   {
@@ -924,7 +934,8 @@ void FS47DevFreeform::StepCards()
     const int32 Truth=C->Truth;
     const bool bOk=Cause>=0&&F->ConcludeCase(Line,Cause);
     if(M->UI)M->UI->Close(true);
-    const bool bTelex=M->Story->Docs().ContainsByPredicate([&](const FS47Doc& D){return D.Id==FString::Printf(TEXT("freeform-case%d-records"),Line+1);});
+    const FString DocId=FString::Printf(TEXT("freeform-case%d-records"),Line+1);
+    const bool bTelex=F->OnTelex(DocId)||F->InTelexTray(DocId)||M->Story->Docs().ContainsByPredicate([&](const FS47Doc& D){return D.Id==DocId;});
     Say(FString::Printf(TEXT("case %d CONCLUDE cause %d (hidden %d): %d; access.fieldlogger %d, relay %d, fuse %d, records telex %d"),Line+1,Cause,Truth,bOk?1:0,F->CaseFile().HasAccess(TEXT("access.fieldlogger"))?1:0,F->InventoryCount(TEXT("relay")),F->InventoryCount(TEXT("fuse")),bTelex?1:0));
     return;
    }
@@ -1020,6 +1031,12 @@ void FS47DevFreeform::StepCards()
  }
  if(CardsStage==3)
  {
+  // Use the Tracking terminal's normal auto-scan while a live five-point cross waits for input.
+  if(F->CrossWaiting())
+  {
+   F->AutoCross();
+   Say(TEXT("selected AUTO SCAN for the five-point calibration"));
+  }
   if(bCase&&!Card.bCaseValid&&Card.Stage<=J::Pointed){Say(FString::Printf(TEXT("case test SPOILED: %s"),*F->NextAction().Left(200)));CardsStage=1;return;}
   // GAMEPLAY-LOOP-01 (Tom, 12 November): the extra-tick take is kept as it ends, with no chart: straight to the reel deck
   if(Card.Stage==J::Recorded&&FS47FreeformSession::PlainAnomaly(Card))
@@ -1138,7 +1155,7 @@ void FS47DevFreeform::StepCards()
  {
   // A case test's result sheet comes off the printer: collected, as a player takes it for the case file.
   const int32 Sheets=F->ResultSheets().Num();
-  if(Sheets>0&&F->PrinterProgress()<1&&F->Clock()-CardsWait<1200)return;
+  if(Sheets>0&&F->SheetProgress()<1&&F->Clock()-CardsWait<1200)return;
   const bool bOk=Sheets>0&&F->CollectChart();
   if(M->UI)M->UI->Close(true);
   Say(FString::Printf(TEXT("case %d result sheet collected %d (sheets %d -> %d); case %s; next %s"),Card.CaseLine+1,bOk?1:0,Sheets,F->ResultSheets().Num(),*CaseText(Card.CaseLine),*F->CaseStep(Card.CaseLine).Next.Left(160)));

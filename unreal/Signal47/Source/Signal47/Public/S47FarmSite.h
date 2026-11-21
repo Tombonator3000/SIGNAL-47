@@ -233,6 +233,7 @@ public:
  // ended before a body showed (driven off, gone under a roof in its warning).
  int32 PlanEnded() const{return PlanEnd;}
  bool PlanBegun() const{return bPlanBegan;}
+ bool PlanRuleBroke() const{return bPlanBroke;}
  FVector BodyFeetNow() const{return BodyAt;}
  FS47RuleBreak::EPart RulePart() const{return RuleBreak.Part();}
 private:

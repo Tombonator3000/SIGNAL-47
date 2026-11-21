@@ -30,7 +30,7 @@ FS47ArroyoTest::FS47ArroyoTest(US47Main* Main):M(Main)
  bEnabled=FParse::Param(FCommandLine::Get(),TEXT("S47ArroyoTest"));
  FParse::Value(FCommandLine::Get(),TEXT("S47ArroyoPlace="),Place);
  int32 N=9;if(FParse::Value(FCommandLine::Get(),TEXT("S47ArroyoNight="),N))Night=FMath::Clamp(N,5,30);
- FString Way;if(FParse::Value(FCommandLine::Get(),TEXT("S47ArroyoWay="),Way))bHigh=Way!=TEXT("still");
+ FParse::Value(FCommandLine::Get(),TEXT("S47ArroyoWay="),Way);
 }
 FS47MissionArroyo* FS47ArroyoTest::Mission() const
 {
@@ -60,11 +60,12 @@ void FS47ArroyoTest::Finish(bool Good,const FString& Why)
 {
  if(bDone)return;bDone=true;
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);
- S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("way"),bHigh?TEXT("high"):TEXT("still"));
+ S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("way"),Way);
+ if(M&&M->Player){M->Player->TestMove.Reset();M->Player->bTestRun=false;}
  if(const FS47MissionArroyo* A=Mission()){S47J::Set(O,TEXT("place"),A->Place());S47J::Set(O,TEXT("state"),A->Save());}
  S47J::Set(O,TEXT("phases"),Phases);O->SetArrayField(TEXT("evidence"),Evidence);
- S47J::Set(O,TEXT("method"),TEXT("Freeform with a /tmp profile; night forced as one of the low one's (FS47MissionArroyo::TestForce), the clock moved, the player placed on foot at the place, the visit forced past the near-contact refusals only; the lamp and the climb are set by the test, the visit, the rule's break, the chase and the gate are the game's."));
- S47J::Set(O,TEXT("limits"),TEXT("A fixture, not human play: no walking or climbing input (the player is placed up high); the pictures are not judged by the test; the terrain decides whether high ground is found."));
+ S47J::Set(O,TEXT("method"),TEXT("Freeform with a /tmp profile; night forced as one of the low one's (FS47MissionArroyo::TestForce), the clock moved, the player placed on foot at the place, the visit forced past the near-contact refusals only; lamp and movement input are driven by the test; the visit, chase, walker, evidence and report use game logic."));
+ S47J::Set(O,TEXT("limits"),TEXT("The fixture positions the player before the encounter, on the high perch if selected, and when returning for prints and the SARO report. Escape uses the walker. Screenshots require visual review."));
  if(!Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")));
  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
 }
@@ -120,6 +121,7 @@ void FS47ArroyoTest::Step(double Dt)
  if(Stage==0)
  {
   if(Now-Started<3)return;
+  if(!Check(Way==TEXT("escape")||Way==TEXT("high")||Way==TEXT("still"),TEXT("supported Arroyo test route: ")+Way))return;
   if(!Check(M->IsFreeform(),TEXT("a Freeform run")))return;
   if(!Check(FS47Arroyo::Enabled(),TEXT("s47.scen.Arroyo is on")))return;
   F.TestLiveRules();
@@ -134,7 +136,8 @@ void FS47ArroyoTest::Step(double Dt)
   // the bearing
   if(A->State().Phase.IsEmpty()){if(Now-At>20)Finish(false,TEXT("the bearing did not open by 20:20 on the forced night"));return;}
   if(!Check(A->State().Phase==TEXT("signal")&&F.HasFinding(TEXT("arroyo-bearing"))&&bPlace,TEXT("the bearing: SARO LOG, the record, the place on the list: ")+A->Place()))return;
-  double MX=0,MZ=0;FString MT;Check(A->Mark(MX,MZ,MT)&&FVector2D::Distance(FVector2D(MX,MZ),PlaceRoad)<1,TEXT("the map's mark is on the place: ")+MT);
+  double MX=0,MZ=0;FString MT;
+  if(!Check(A->Mark(MX,MZ,MT)&&FVector2D::Distance(FVector2D(MX,MZ),PlaceRoad)<1,TEXT("the map's mark is on the place: ")+MT))return;
   // on foot 18 m from it, toward the road side, looking along it, the lamp on
   StandAtRoad(PlaceRoad.X+12,PlaceRoad.Y-13);
   LookAt(S47OpenLand::FromRoad(S47OpenLand::LegFor(TEXT("road"),PlaceRoad.X,PlaceRoad.Y),PlaceRoad.X,PlaceRoad.Y)+FVector(0,M->Player->FloorY,0));
@@ -149,9 +152,11 @@ void FS47ArroyoTest::Step(double Dt)
   const FString D=FString::Printf(TEXT("_d%d"),Night);
   if(!Check(F.HasFinding(TEXT("arroyo_coyotes")+D)&&F.HasFinding(TEXT("arroyo_calf")+D)&&F.HasFinding(TEXT("arroyo_counter")+D)&&F.HasFinding(TEXT("arroyo_beat")+D),TEXT("the signs: the coyotes that stop, the calf with no flies, the counter at background, the heart from the mine")))return;
   bShotFirst=false;
-  const double Target=NightStart+23*3600.+10*60.;
-  if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock()),TEXT("the clock to 23:10")))return;
+  const double Target=NightStart+23*3600.+50*60.;
+  if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock()),TEXT("the clock to 23:50")))return;
   StandAtRoad(PlaceRoad.X+8,PlaceRoad.Y-8);
+  if(M->Night&&M->Night->Flashlight)M->Night->Flashlight->Refill();
+  Lamp(true);
   Stage=3;At=Now;return;
  }
  if(Stage==3)
@@ -172,7 +177,7 @@ void FS47ArroyoTest::Step(double Dt)
   LookAt(Body);Lamp(true);
   if(!bShotFirst&&Site->BodyOut()&&Dist<=25){Shot(TEXT("02-first-sight"));bShotFirst=true;}
   if(!bShotClose&&Site->BodyOut()&&Dist<=14){Shot(TEXT("03-close-lit"));bShotClose=true;}
-  if(bShotClose||(Now-At>40&&bShotFirst)){Lamp(false);Stage=5;At=Now;return;}
+  if(bShotClose){Lamp(false);Stage=5;At=Now;return;}
   if(Site->PlanEnded()>0||Now-At>60)Finish(false,TEXT("it never came within 14 m while the lamp was on it"));
   return;
  }
@@ -185,8 +190,13 @@ void FS47ArroyoTest::Step(double Dt)
   if(P==FS47RuleBreak::EPart::Turned)Lamp(false);
   if(bShotStop&&(P==FS47RuleBreak::EPart::Coming||P==FS47RuleBreak::EPart::Watching))
   {
-   if(!Check(F.HasFinding(TEXT("rule-pale-broken")),TEXT("standing still with the lamp off did not help: it stopped, turned and came (rule-pale-broken)")))return;
-   Stage=bHigh?6:8;At=Now;return;
+   if(!Check(Site->PlanRuleBroke()&&F.HasFinding(TEXT("rule-pale-broken")),TEXT("standing still with the lamp off did not help: it stopped, turned and came (rule-pale-broken)")))return;
+   Stage=Way==TEXT("high")?6:Way==TEXT("still")?8:12;
+   const FVector Centre=Site->Centre();
+   const FVector2D Middle(Centre.X,Centre.Z);
+   EscapeStart=FVector2D(M->Player->Pos.X,M->Player->Pos.Z);
+   EscapeTarget=Middle+(EscapeStart-Middle).GetSafeNormal()*110.;
+   At=Now;return;
   }
   if(Site->PlanEnded()>0){Finish(false,FString::Printf(TEXT("the visit ended (%d) before the rule broke"),Site->PlanEnded()));return;}
   if(Now-At>45)Finish(false,TEXT("the rule did not break within 45 s of standing still in the dark"));
@@ -206,10 +216,10 @@ void FS47ArroyoTest::Step(double Dt)
   M->Player->Place(Feet.X,Feet.Z,M->Player->Yaw);M->Player->SettleOnFloor();
   if(!FS47Arroyo::UpHigh(BestY,Site->BodyFeetNow().Y))
   {
-   Check(true,FString::Printf(TEXT("no ground %.1f m over it within 25 m here (best %.1f m): the climb cannot be shown at this place; standing on instead"),FS47Arroyo::HighM,BestY-Site->BodyFeetNow().Y));
-   Stage=8;At=Now;return;
+   Finish(false,FString::Printf(TEXT("no ground %.1f m above it within 25 m (best %.1f m)"),FS47Arroyo::HighM,BestY-Site->BodyFeetNow().Y));
+   return;
   }
-  M->Player->Place(Best.X,Best.Z,M->Player->Yaw);M->Player->SettleOnFloor();bWentUp=true;
+  M->Player->Place(Best.X,Best.Z,M->Player->Yaw);M->Player->SettleOnFloor();
   UE_LOG(LogTemp,Display,TEXT("S47: arroyo test: up high, %.1f m over it"),M->Player->FloorY-Site->BodyFeetNow().Y);
   Stage=7;At=Now;return;
  }
@@ -226,7 +236,7 @@ void FS47ArroyoTest::Step(double Dt)
   // standing on in the dark: it has the player, after the chase's sign (or the gate refuses and it ends as a scare)
   LookAt(Body);
   if(Site->PlanEnded()==0&&!(F.Taken&&F.Taken->Busy())){if(Now-At>60)Finish(false,TEXT("standing on, nothing came of it within 60 s"));return;}
-  Check(true,FString::Printf(TEXT("standing on: %s"),F.Taken&&F.Taken->Busy()?TEXT("it has the player, the taking under way (FS47Taken's gate let it)"):TEXT("it ended without a taking")));
+  if(!Check(Site->PlanEnded()==2||(F.Taken&&F.Taken->Busy()),TEXT("standing still after the rule broke led to a taking")))return;
   Finish(true,TEXT("the arroyo's phases to the rule's break and standing on checked (the prints and report not reached on this way)"));
   return;
  }
@@ -236,19 +246,63 @@ void FS47ArroyoTest::Step(double Dt)
   if(Now-At<1)return;
   if(!Check(A->State().Phase==TEXT("report")&&(F.HasFinding(TEXT("arroyo-habit"))),TEXT("after: the report waits at SARO, the habit kept («Get indoors, or get up high»)")))return;
   if(!A->State().Vars.Contains(TEXT("printX"))){Finish(false,TEXT("no prints were left"));return;}
-  M->Player->Place(A->State().Var(TEXT("printX"))+1,A->State().Var(TEXT("printZ"))+1,M->Player->Yaw);M->Player->SettleOnFloor();Lamp(true);
+  M->Player->Place(A->State().Var(TEXT("printX"))+3,A->State().Var(TEXT("printZ"))+3,M->Player->Yaw);M->Player->SettleOnFloor();
+  if(M->Night&&M->Night->Flashlight)M->Night->Flashlight->Refill();
+  Lamp(true);
   LookAt(FVector(A->State().Var(TEXT("printX")),M->Player->FloorY,A->State().Var(TEXT("printZ"))));
   Stage=10;At=Now;return;
  }
  if(Stage==10)
  {
   if(!F.HasFinding(FString::Printf(TEXT("arroyo_prints_d%d"),Night))){if(Now-At>10)Finish(false,TEXT("the prints in fours were not found with the lamp"));return;}
+  if(!Check(A->PrintsShown()==12,TEXT("three groups of four visible ground marks were placed")))return;
   Shot(TEXT("06-prints"));Stage=11;At=Now;return;
  }
  if(Stage==11)
  {
   if(Now-At<.8)return;
-  Check(bShotFirst&&bShotClose&&bShotStop,TEXT("pictures: first sight, close and lit, it stops"));
-  Finish(true,FString::Printf(TEXT("the arroyo: bearing, signs, the visit in stages, the rule broken, %s, the prints, the report waiting"),bWentUp?TEXT("up high it went"):TEXT("it went")));
+  if(!Check(bShotFirst&&bShotClose&&bShotStop,TEXT("pictures: first sight, close and lit, it stops")))return;
+  if(!Check(F.HasFinding(FString::Printf(TEXT("arroyo_prints_d%d"),Night)),TEXT("the prints are in the notebook")))return;
+  ReportBudget=F.Budget();
+  M->World->PlaceTruck(TEXT("saro"));M->World->Enter(TEXT("saro"));
+  Stage=13;At=Now;return;
+ }
+ if(Stage==12)
+ {
+  if((F.Taken&&F.Taken->Busy())||Site->PlanEnded()==2){Finish(false,TEXT("the player was taken while leaving the wash"));return;}
+  const FVector2D Feet(M->Player->Pos.X,M->Player->Pos.Z);
+  const FVector2D Gap=EscapeTarget-Feet;
+  if(Site->PlanEnded()>0)
+  {
+   M->Player->TestMove.Reset();M->Player->bTestRun=false;
+   if(!Check(Site->PlanEnded()!=4&&FVector2D::Distance(Feet,EscapeStart)>=10.,TEXT("running away on foot ended the visit after the body appeared")))return;
+   Stage=9;At=Now;return;
+  }
+  if(Now-At>45||Gap.Size()<1.){Finish(false,TEXT("running out of the wash did not end the visit"));return;}
+  M->Player->Yaw=FMath::Atan2(-Gap.X,-Gap.Y);
+  M->Player->Pitch=0;M->Player->TestMove=FVector2D(0,-1);M->Player->bTestRun=true;
+  return;
+ }
+ if(Stage==13)
+ {
+  if(M->Web->Area()!=TEXT("saro")){if(Now-At>30)Finish(false,TEXT("could not return to SARO"));return;}
+  const FS47Area Room=M->Web->Rect(TEXT("room.bounds"));
+  if(!Room.bValid){Finish(false,TEXT("no control room bounds"));return;}
+  bool bPlaced=false;
+  for(double K:{.5,.4,.6,.3,.7})for(double J:{.5,.4,.6,.3,.7})
+  {
+   if(bPlaced)break;
+   const double X=FMath::Lerp(Room.MinX,Room.MaxX,K),Z=FMath::Lerp(Room.MinZ,Room.MaxZ,J);
+   if(M->Player->Walkable(X,Z)){M->Player->Place(X,Z,0);M->Player->SettleOnFloor();bPlaced=true;}
+  }
+  if(!Check(bPlaced,TEXT("a walkable point inside the SARO control room")))return;
+  Stage=14;At=Now;return;
+ }
+ if(Stage==14)
+ {
+  if(A->State().Phase!=TEXT("done")){if(Now-At>10)Finish(false,TEXT("the report did not file at SARO"));return;}
+  if(!Check(F.HasFinding(TEXT("arroyo-report"))&&A->State().ReportLevel==2&&A->State().Credited.Contains(TEXT("mission.arroyo.report")),TEXT("a complete Arroyo report was filed and credited at SARO")))return;
+  if(!Check(F.Budget()==ReportBudget+FS47Arroyo::ReportPay,TEXT("the report paid the published field credit")))return;
+  Finish(true,TEXT("Arroyo: rule break, ")+Way+TEXT(", prints recovered, complete report filed at SARO"));
  }
 }

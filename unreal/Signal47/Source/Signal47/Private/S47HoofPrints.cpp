@@ -94,6 +94,41 @@ bool S47HoofPrints::OnHard(double RoadX,double RoadZ)
  return S47OpenLand::InSaroCore(RoadX,RoadZ);
 }
 
+namespace
+{
+ FColor ClawTexel(double U,double V)
+ {
+  const double X=U-.5,Y=V-.5;
+  double Edge=10.;
+  for(double Toe:{-1.,0.,1.})
+  {
+   const double Across=(X-Toe*(.14-.16*Y))/.065;
+   const double Along=(Y-.03-.055*FMath::Abs(Toe))/.33;
+   Edge=FMath::Min(Edge,FMath::Sqrt(Across*Across+Along*Along)-1.);
+  }
+  const uint32 Grain=uint32(U*8191.)*73856093u^uint32(V*1279.)*19349663u;
+  Edge+=(double(Grain%1000)/1000.-.5)*.18;
+  const double Hollow=1.-FMath::SmoothStep(-.09,.12,Edge);
+  const double Rim=FMath::Clamp(1.-FMath::Abs(Edge-.2)/.14,0.,1.)*.55;
+  const uint8 Shade=uint8(FMath::Lerp(225.,88.,Hollow));
+  return FColor(Shade,Shade,Shade,uint8(255.*FMath::Max(Hollow,Rim)));
+ }
+
+ TArray<S47HoofPrints::FHoof> ClawTrail()
+ {
+  TArray<S47HoofPrints::FHoof> Out;
+  for(int32 Stride=0;Stride<3;++Stride)
+  {
+   const double Forward=-1.3*Stride,Lateral=.15*Stride;
+   Out.Add({FVector2D(Lateral-.36,Forward+.22),-.16,2.5,.96});
+   Out.Add({FVector2D(Lateral+.38,Forward-.12),.15,2.5,.96});
+   Out.Add({FVector2D(Lateral-.30,Forward+.68),-.10,2.1,.86});
+   Out.Add({FVector2D(Lateral+.33,Forward+.43),.18,2.1,.86});
+  }
+  return Out;
+ }
+}
+
 UTexture2D* FS47HoofPrintCards::MapFor()
 {
  if(UTexture2D* T=Map.Get())return T;
@@ -102,7 +137,11 @@ UTexture2D* FS47HoofPrintCards::MapFor()
  if(!T)return nullptr;
  T->SRGB=false;T->Filter=TF_Bilinear;T->AddressX=TA_Clamp;T->AddressY=TA_Clamp;
  TArray<FColor> Px;Px.SetNumUninitialized(MapW*MapH);
- for(int32 Yp=0;Yp<MapH;++Yp)for(int32 Xp=0;Xp<MapW;++Xp)Px[Yp*MapW+Xp]=Texel((Xp+.5)/MapW,(Yp+.5)/MapH);
+ for(int32 Yp=0;Yp<MapH;++Yp)for(int32 Xp=0;Xp<MapW;++Xp)
+ {
+  const double U=(Xp+.5)/MapW,V=(Yp+.5)/MapH;
+  Px[Yp*MapW+Xp]=bClawTrail?ClawTexel(U,V):Texel(U,V);
+ }
  void* Data=T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
  FMemory::Memcpy(Data,Px.GetData(),Px.Num()*sizeof(FColor));
  T->GetPlatformData()->Mips[0].BulkData.Unlock();
@@ -143,7 +182,7 @@ void FS47HoofPrintCards::Show(AActor* Owner,const FString& Key,const FVector& Ce
  }
  if(For.Get()!=Owner){Cards.Reset();Map.Reset();For=Owner;}
  using namespace S47HoofPrints;
- const TArray<FHoof> All=Layout(Seed);
+ const TArray<FHoof> All=bClawTrail?ClawTrail():Layout(Seed);
  const FQuat Turn=S47Three::Euler(0,Yaw,0);
  // the desert's sand under the cows (S47GreyErrand's tone for SARO's yard sand)
  const FLinearColor Sand(.47f,.34f,.24f);
@@ -154,11 +193,18 @@ void FS47HoofPrintCards::Show(AActor* Owner,const FString& Key,const FVector& Ce
   if(!C)break;
   FVector At=Center+Turn.RotateVector(FVector(H.At.X,0,H.At.Y));
   const double Fl=Floor?Floor(At.X,At.Z):NAN;
-  At.Y=(FMath::IsFinite(Fl)?Fl:Center.Y)+.004;
+  At.Y=(FMath::IsFinite(Fl)?Fl:Center.Y)+(bClawTrail?.012:.004);
+  FVector Up=FVector::UpVector;
+  if(bClawTrail&&Floor&&FMath::IsFinite(Fl))
+  {
+   const double Across=Floor(At.X+.12,At.Z)-Floor(At.X-.12,At.Z);
+   const double Along=Floor(At.X,At.Z+.12)-Floor(At.X,At.Z-.12);
+   if(FMath::IsFinite(Across)&&FMath::IsFinite(Along))Up=FVector(-Across,-Along,.24).GetSafeNormal();
+  }
   const FVector Way=Turn.RotateVector(FVector(FMath::Sin(H.Heading),0,-FMath::Cos(H.Heading)));
   const FVector Fw=S47Three::DirToUE(Way).GetSafeNormal2D();
   // The card's local -Y is the toe: its +Y points back along the heading.
-  C->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotationMatrix::MakeFromYZ(-Fw,FVector::UpVector).Rotator());
+  C->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotationMatrix::MakeFromZY(Up,-Fw).Rotator());
   C->SetWorldScale3D(FVector(CardM*H.Scale,CardM*H.Scale,1.));
   if(auto* Mid=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))){Mid->SetVectorParameterValue(TEXT("Color"),Sand);Mid->SetScalarParameterValue(TEXT("Opacity"),float(H.Fade));}
   C->SetVisibility(true);
