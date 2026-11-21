@@ -61,12 +61,13 @@ namespace S47AlienInPlay
   double RestLeft=0,SinceStart=1e9,StartGap=0;
   bool bForceDraw=false;     // -S47AlienInPlayTest: the night's draw counts as drawn (nothing else is passed)
   double OpenFor=1e9;        // seconds of play the gate has stood open tonight
+  bool bExposed=false;       // SCEN-CE5-20261121: an exposed night (FS47Exposed): the night's draw x1.5, the wait halved
  };
  struct FVerdict { bool bMay=false; const TCHAR* Why=TEXT(""); EMode Mode=EMode::None; };
  SIGNAL47_API FVerdict May(const FGate& G);
  // The share of nights they come, for the week's danger and the attention's step (0 with no danger).
  SIGNAL47_API double NightChance(float WeekDanger,EMode Mode);
- SIGNAL47_API bool Drawn(int32 Seed,int32 Night,float WeekDanger,EMode Mode);
+ SIGNAL47_API bool Drawn(int32 Seed,int32 Night,float WeekDanger,EMode Mode,double Boost=1.);
  // Seconds of play with the gate open before it comes (45 to 165, by the seed and the night).
  SIGNAL47_API double ReadyAfter(int32 Seed,int32 Night);
  // Who comes: Lead is FS47Attention::EKind as an int (0 small, 1 low, 2 tall, 3 lights, 4 nobody).

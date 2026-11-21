@@ -907,7 +907,8 @@ public:
  // ReplyWhy: why SEND BACK is not lit now (empty: it may go).
  FString ReplyWhy() const;
  bool SendBackTake();
- bool AnswerLights(int32 Flashes,const FString& Place);
+ // SCEN-CE5-20261121: bSure, the one who shines always flashes it back (scenario H); the gates, the pay and Dale's word as ever.
+ bool AnswerLights(int32 Flashes,const FString& Place,bool bSure=false);
  // WALKIE-CE5-20261118 (Tom: «Kanal 3: 5. grad også svarer»): the walkie keyed Keys times on channel 3 (FS47FieldRadio's pattern).
  // bLights: their lights are seen hanging over Place now (FS47Happenings::LightsSignal). With the lights and tonight's try unused:
  // the same gates, attention and Dale's word as AnswerLights, its own seeded chance (WalkieAnswers): Answer or Silence. Within

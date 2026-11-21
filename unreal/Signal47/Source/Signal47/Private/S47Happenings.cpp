@@ -629,6 +629,39 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   }
   return Out;
  }
+ // SCEN-CE5-20261121: eight head in a ring about nine metres across... nine metres out, every head to the middle (where the player
+ // is); twenty-two long narrow prints going round two and a half metres out, each a dark print in a paler scuff; a ring pressed in the
+ // dust where somebody stood.
+ TArray<FPiece> ExCattleParts()
+ {
+  TArray<FPiece> Out;
+  for(int32 I=0;I<8;++I)
+  {
+   const double A=I*2.*UE_DOUBLE_PI/8.+.2,R=9.+.7*FMath::Sin(I*2.1);
+   const FVector C(FMath::Cos(A)*R,0,FMath::Sin(A)*R);
+   const double Yaw=FMath::Atan2(C.X,C.Z); // yaw 0 faces -z: this one faces -C, the middle
+   Out.Add({CowBody,C,FVector(1),Yaw,0,0,0,0,false});
+   Out.Add({CowHead,C+S47Three::Euler(0,Yaw,0).RotateVector(S47Herd::NECK),FVector(1),Yaw,.05,0,0,0,false});
+  }
+  return Out;
+ }
+ TArray<FPiece> ExPrintParts()
+ {
+  TArray<FPiece> Out;
+  for(int32 I=0;I<22;++I)
+  {
+   const double A=I*2.*UE_DOUBLE_PI/22.,R=2.3+(I%2)*.28;
+   const FVector C(FMath::Cos(A)*R,0,FMath::Sin(A)*R);
+   Out.Add({Ball,C+FVector(0,.010,0),FVector(.22,.02,.42),-A,0,0,0x9a8a70u,0,false});
+   Out.Add({Ball,C+FVector(0,.016,0),FVector(.13,.02,.33),-A,0,0,0x1c1712u,0,false});
+  }
+  return Out;
+ }
+ TArray<FPiece> ExRingParts()
+ {
+  return {{Cyl,FVector(0,.010,0),FVector(3.2,.02,3.2),0,0,0,0x2e261du,0,false},{Cyl,FVector(0,.016,0),FVector(2.5,.02,2.5),0,0,0,0x8f7f66u,0,false},
+   {Cube,FVector(0,.02,1.05),FVector(.18,.02,.3),0,0,0,0x2e261du,0,false},{Cube,FVector(.95,.02,-.5),FVector(.18,.02,.3),1.1,0,0,0x2e261du,0,false},{Cube,FVector(-.95,.02,-.5),FVector(.18,.02,.3),-1.1,0,0,0x2e261du,0,false}};
+ }
  TArray<FPiece> DeadBirdParts()
  {
   TArray<FPiece> Out;const uint32 Body=0x3d342b,Belly=0x8a7a63,Wing=0x2c2620;
@@ -1156,6 +1189,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
+ Ce5L.Reset();ExN.Reset();bCe5Shown=false;Ce5Blink=0;Ce5Pip=0;ExShown=ExPhase=ExTimes=ExBlink=ExDish=ExVariant=0;ExArea.Empty();bExTruckLit=bExCattle=bExPrints=bExMorning=false;ExNoteClock=0; // SCEN-CE5-20261121
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  if(Saved.IsValid())
@@ -1163,6 +1197,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
   CGuard.Load(S47J::Obj(Saved,TEXT("cguard"))); // SCEN-CATTLEGUARD-20261121 (optional: an older save has none)
   CMan.Load(S47J::Obj(Saved,TEXT("cairnman"))); // SCEN-CAIRN-20261121 (optional: an older save has none)
+  Ce5L.Load(S47J::Obj(Saved,TEXT("ce5")));ExN.Load(S47J::Obj(Saved,TEXT("exposed"))); // SCEN-CE5-20261121 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
   for(const FString& Id:Ids()){const int32 D=S47J::Int(Last,*Id,0);if(D>=1&&D<100000)LastDays.Add(Id,D);}
@@ -1299,6 +1334,8 @@ S47J::FObj FS47Happenings::Save() const
  if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
  if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
+ if(const S47J::FObj G=Ce5L.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("ce5"),G); // SCEN-CE5-20261121
+ if(const S47J::FObj G=ExN.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("exposed"),G);
  return O;
 }
 
@@ -1867,6 +1904,15 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("shacklamp")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,1600.f,600.f});}
  else if(Kind==TEXT("flare")){Spec.Add({Cyl,FVector(0,.04,0),FVector(.035,.3,.035),0,0,1.45,0xff3a22u,30.f,false});Spec.Add({S47Hap::Ball,FVector(.14,.05,0),FVector(.07),0,0,0,0xff6a3au,45.f,false});Lamps.Add({FVector(.14,.3,0),0xff4a26,1600.f,110.f});}
  else if(Kind==TEXT("cairnring"))Spec=S47Hap::CairnRingParts();
+ // SCEN-CE5-20261121 (S47ExposedPlay.cpp): the one who shines' three small lights (they count), a bulb lit in a dark room or a cab, cattle
+ // in a ring every head to its middle, fresh prints round where the player stands (laid one by one, PropPartsUpTo), a ring pressed in
+ // the dust, and a cold light behind a figure on a roof (its outline on the roof's edge, never the sky's).
+ else if(Kind==TEXT("ex_glow")){Spec=S47Hap::GlowParts(.17,3,.5,0xa8fff0,45.f);Lamps.Add({FVector(0,-1.2,0),0x9ff5e6,9000.f,1600.f});}
+ else if(Kind==TEXT("ex_lamp")){Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(.13),0,0,0,0xfff0c8u,35.f,false});Lamps.Add({FVector(0,-.1,0),0xffe2b0,2600.f,700.f});}
+ else if(Kind==TEXT("ex_cattle"))Spec=S47Hap::ExCattleParts();
+ else if(Kind==TEXT("ex_prints"))Spec=S47Hap::ExPrintParts();
+ else if(Kind==TEXT("ex_ring"))Spec=S47Hap::ExRingParts();
+ else if(Kind==TEXT("ex_back"))Lamps.Add({FVector::ZeroVector,0xa6bcff,1400.f,600.f});
  else if(Kind==TEXT("deadbirds"))Spec=S47Hap::DeadBirdParts();
  else if(Kind==TEXT("geiger"))
  {
@@ -2162,6 +2208,28 @@ void FS47Happenings::PropLamps(FProp& P,float K)
 {
  if(!P.bShown)return;
  for(FProp::FLamp& L:P.Lamps)if(UPointLightComponent* Lc=L.L.Get())Lc->SetIntensity(L.Lumens*FMath::Clamp(K,0.f,1.5f));
+}
+// SCEN-CE5-20261121: the first N parts of a shown prop shown, the rest hidden (the prints coming one by one).
+void FS47Happenings::PropPartsUpTo(FProp& P,int32 N)
+{
+ if(!P.bShown)return;
+ for(int32 I=0;I<P.Parts.Num();++I)if(UStaticMeshComponent* C=P.Parts[I].C.Get())C->SetVisibility(I<N,true);
+}
+// SCEN-CE5-20261121: a figure's far beam (its own light channel, FProp::FarBeam) from From (three's world) onto its body, Cd candelas
+// (0 off): what the lamp or the truck's lights give it at its distance, so that what is close and lit reads, and nothing else is lit.
+void FS47Happenings::PropBeamFrom(FProp& P,const FVector& From,double Cd,double Head)
+{
+ USpotLightComponent* Sp=P.FarBeam.Get();if(!Sp)return;
+ const bool bLit=Cd>1.&&P.bShown;
+ if(bLit)
+ {
+  const FVector Aim=P.Foot+FVector(0,Head*.6,0);const double Dist=FMath::Max(1.,(Aim-From).Size());
+  const float Cone=float(FMath::RadiansToDegrees(FMath::Atan(2.4/Dist)))+1.f;
+  Sp->SetWorldLocationAndRotation(S47Three::ToUE(From),(S47Three::ToUE(Aim)-S47Three::ToUE(From)).Rotation());
+  Sp->SetOuterConeAngle(Cone);Sp->SetInnerConeAngle(Cone*.75f);Sp->SetAttenuationRadius(float(Dist*200.));Sp->SetIntensity(float(Cd));
+ }
+ else Sp->SetIntensity(0);
+ if(Sp->IsVisible()!=bLit)Sp->SetVisibility(bLit);
 }
 // The big night's drawn things: posed with each part's place and size times Scale (a column that grows up off the ground), the
 // lamps at LampK of their strength. Not PoseProp's pose: its next call poses it again from scratch.
@@ -2899,13 +2967,16 @@ void FS47Happenings::Step(double Dt)
  StepCalls(); // ANYWHERE-20261108
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
+ StepCe5(Dt); // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H, its own nights and hours; its answer makes the night exposed
+ StepExposed(Dt); // the exposed night and its dread ladder, until the morning's traces
  StepBigAfter();
  // The night by its own rules: only where a real game is played (or a test asks for them), never in the first shift.
  // The first big night asks for itself in the first shift too (it waits for the shift to end, and is never lost to it).
  if(F->RulesLive()||bBigDevNatural)StepBigDue();
  // (SCEN-CATTLEGUARD-20261121: the cattle guard's game test keeps the night to its scenario alone.)
  // (SCEN-CAIRN-20261121: the cairn's game test keeps the night to its scenario alone.)
- if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest)
+ // (SCEN-CE5-20261121: so does the exposed night's.)
+ if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bCe5Test)
  {
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
@@ -7432,6 +7503,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
+ OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);
  // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp).

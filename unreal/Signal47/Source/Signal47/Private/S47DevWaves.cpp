@@ -2738,6 +2738,7 @@ S47AlienInPlay::FGate FS47DevWaves::ReadPlayGate() const
  }
  G.bForceDraw=TestFlag();
  G.OpenFor=PlayOpenNight==G.Night&&PlaySeed==G.Seed?PlayOpenFor:0.;
+ G.bExposed=F->Happenings&&F->Happenings->ExposedNow(); // SCEN-CE5-20261121
  return G;
 }
 

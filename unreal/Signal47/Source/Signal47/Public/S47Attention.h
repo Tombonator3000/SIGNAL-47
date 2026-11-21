@@ -160,6 +160,10 @@ public:
  void Add(double Points,const TCHAR* Why,EKind Kind=EKind::Num);
  // SCEN-CAIRN-20261121: a quiet that counts, as GameSeconds of the clock would (the one number and each kind's fall as by themselves).
  void Ease(double GameSeconds){if(GameSeconds>0)FallBy(GameSeconds);}
+ // SCEN-CE5-20261121 (S47Exposed.h): the exposed night holds the one number and Kind's at Floor or more, and nothing falls, until the
+ // game clock UntilClock (06:00 of that night). Asked again every frame of it by the happenings (not saved here: FS47Exposed is).
+ void Hold(double Floor,EKind Kind,double UntilClock);
+ bool Held(double Clock) const{return Clock<HoldUntil;}
  double KindScore(EKind K) const{return K<EKind::Num?Kinds[int32(K)]:0.;}
  EKind Lead() const{return LeadOf(Kinds);}
  bool VisitScary() const{return Visit!=EVisit::None&&bScary;}
@@ -169,6 +173,8 @@ private:
  enum class EVisit : uint8 { None, Coming, Taking };
  US47Main* M=nullptr;
  double Value=0,LastClock=-1;
+ double HoldUntil=-1,HoldFloor=0;EKind HoldKind=EKind::Num; // SCEN-CE5-20261121
+ void ApplyHold();
  int32 WarnNight=0,WarnCount=0,SabNight=0,SabCount=0,VisitNight=0,VisitCount=0,TakenBefore=0;
  ESab Sab=ESab::None,LastSab=ESab::None; // LastSab: the kind before, so it is not drawn twice in a row (saved as lastSab, optional)
  bool bSabB=false;

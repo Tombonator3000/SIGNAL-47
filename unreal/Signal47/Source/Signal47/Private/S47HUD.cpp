@@ -58,6 +58,7 @@
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47WaterTankTest.h"
+#include "S47ExposedTest.h"
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
 #include "S47FreeformWorld.h"
@@ -797,6 +798,7 @@ void AS47HUD::Start()
 		M->ArroyoTest = MakeShared<FS47ArroyoTest>(M); // SCEN-ARROYO-20261121
 		M->CairnTest = MakeShared<FS47CairnTest>(M);
 		M->WaterTankTest = MakeShared<FS47WaterTankTest>(M); // SCEN-WATERTANK-20261121
+		M->ExposedTest = MakeShared<FS47ExposedTest>(M); // SCEN-CE5-20261121
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
 		M->Observing = MakeShared<FS47Observing>(M);

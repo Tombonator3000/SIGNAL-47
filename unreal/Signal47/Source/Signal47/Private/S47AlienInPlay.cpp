@@ -47,10 +47,12 @@ double S47AlienInPlay::NightChance(float WeekDanger,EMode Mode)
  return FMath::Clamp(double(WeekDanger)*Step,0.,1.);
 }
 
-bool S47AlienInPlay::Drawn(int32 Seed,int32 Night,float WeekDanger,EMode Mode)
+bool S47AlienInPlay::Drawn(int32 Seed,int32 Night,float WeekDanger,EMode Mode,double Boost)
 {
  // One roll a night: a higher step of their attention only widens the same night's chance, never draws again.
- return double(FS47NightRhythm::Roll(Seed,Night,S47AlienInPlayLocal::DrawSalt))<NightChance(WeekDanger,Mode);
+ // SCEN-CE5-20261121: an exposed night widens it by Boost (FS47Exposed::DrawBoost), never past certain; with no danger it stays 0.
+ const double Chance=NightChance(WeekDanger,Mode);
+ return double(FS47NightRhythm::Roll(Seed,Night,S47AlienInPlayLocal::DrawSalt))<(Chance>0?FMath::Min(1.,Chance*FMath::Max(1.,Boost)):0.);
 }
 
 double S47AlienInPlay::ReadyAfter(int32 Seed,int32 Night){return 45.+120.*double(FS47NightRhythm::Roll(Seed,Night,S47AlienInPlayLocal::ReadySalt));}
@@ -77,8 +79,8 @@ S47AlienInPlay::FVerdict S47AlienInPlay::May(const FGate& G)
  if(G.bBusy)return No(TEXT("busy"));
  if(G.RestLeft>0)return No(TEXT("rest"));
  if(G.SinceStart<G.StartGap)return No(TEXT("spacing"));
- if(!G.bForceDraw&&!Drawn(G.Seed,G.Night,G.WeekDanger,V.Mode))return No(TEXT("not_drawn"));
- if(G.OpenFor<(G.bForceDraw?2.:ReadyAfter(G.Seed,G.Night)))return No(TEXT("wait"));
+ if(!G.bForceDraw&&!Drawn(G.Seed,G.Night,G.WeekDanger,V.Mode,G.bExposed?1.5:1.))return No(TEXT("not_drawn"));
+ if(G.OpenFor<(G.bForceDraw?2.:ReadyAfter(G.Seed,G.Night)*(G.bExposed?.5:1.)))return No(TEXT("wait"));
  V.bMay=true;V.Why=TEXT("");
  return V;
 }

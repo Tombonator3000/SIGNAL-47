@@ -6369,6 +6369,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Director){const FString Watch=Director->EveningLightsLine();if(!Watch.IsEmpty())Result.Add({Watch,false});} // D45-20261110: the first evening's appointment
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(Clock()))Result.Add({Slip.Key,Slip.Value}); // D45-20261110: the slip's circle to look at, ticked once stood in
  if(SaroKnows){const FString Plot=SaroKnows->TaskLine();if(!Plot.IsEmpty())Result.Add({Plot,false});} // LOOP-R5A-20261117: April's figure, not plotted yet
+ if(Happenings&&Happenings->ExposedNow())Result.Insert(FS47Task{FS47Exposed::NowRow(),false},0); // SCEN-CE5-20261121: the exposed night, on top until dawn
  if(Happenings){bool bDone=false;const FString Burst=Happenings->BurstRow(Clock(),bDone);if(!Burst.IsEmpty())Result.Add({Burst,bDone});} // BURST-FOLLOW-20261115: the burst's place, until noon
  {const FString Ward=WardDueRow();if(!Ward.IsEmpty())Result.Add({Ward,false});} // LOOP-R1-20261116: a jar read, its pay at 08:00
  if(Balloon){const FString Sonde=Balloon->TaskLine();if(!Sonde.IsEmpty())Result.Add({Sonde,false});} // D48-20261110: the balloon's instrument box and what to do with it
