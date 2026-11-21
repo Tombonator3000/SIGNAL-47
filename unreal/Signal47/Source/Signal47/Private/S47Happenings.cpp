@@ -396,6 +396,70 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   return {{Cube,FVector(0,.6,0),FVector(.1,1.2,.1),0,0,0,0x5b4a36,0,false},{Cube,FVector(0,.32,.9),FVector(.012,.012,1.8),0,0,0,0x4a4a4a,0,false},{Cube,FVector(0,.8,.9),FVector(.012,.012,1.8),0,0,0,0x4a4a4a,0,false},
    {Cube,FVector(.02,.3,.55),FVector(.02,.16,.32),0,.4,.2,0xe9e6dc,1.5f,false}};
  }
+ // SCEN-SCHOOLYARD-20261121: the schoolyard's own drawn things. Chalk on the asphalt: four figures holding hands, the heads too big with two dark
+ // ovals for eyes, a swing drawn beside them with nobody in it, a sun. Flat on the ground (the pieces .008 m thick, a faint glow so that the chalk
+ // reads in the yard lamp's light); local +z toward the viewer.
+ TArray<FPiece> YardChalkParts()
+ {
+  const uint32 White=0xe9e6d8,Yellow=0xe3cf74,Dark=0x161616;
+  TArray<FPiece> Out;
+  const auto Line=[&Out](double X,double Z,double W,double D,uint32 C,double Yaw=0.){Out.Add({Cube,FVector(X,.006,Z),FVector(W,.008,D),Yaw,0,0,C,.12f,false});};
+  for(int32 I=0;I<4;++I)
+  {
+   const double X=-1.5+I*1.;
+   Out.Add({Ball,FVector(X,.006,-.5),FVector(.42,.008,.34),0,0,0,White,.12f,false});            // the head, too big
+   for(const double Sx:{-1.,1.})Out.Add({Ball,FVector(X+Sx*.09,.0075,-.5),FVector(.09,.009,.07),0,0,0,Dark,0,false}); // two dark ovals
+   Line(X,-.04,.05,.6,White);                                                                      // the body
+   Line(X-.1,.38,.05,.42,White,.3);Line(X+.1,.38,.05,.42,White,-.3);                              // the legs
+   if(I<3)Line(X+.5,-.2,1.,.05,White);                                                             // holding hands
+  }
+  Line(3.2,-.7,1.25,.05,Yellow);Line(2.6,0,.05,1.4,Yellow);Line(3.8,0,.05,1.4,Yellow);          // the swing drawn: the bar and the frame
+  Line(3.05,0,.03,.9,White);Line(3.35,0,.03,.9,White);Line(3.2,.5,.4,.06,Yellow);               // its ropes and its seat, empty
+  Out.Add({Ball,FVector(-3.3,.006,-.3),FVector(.5,.008,.5),0,0,0,Yellow,.12f,false});           // a sun
+  for(int32 I=0;I<4;++I)Line(-3.3,-.3,.9,.04,Yellow,I*UE_DOUBLE_PI/4.);
+  return Out;
+ }
+ // Small bare prints in sand: a sole and four long toes, in a ring round the middle, going in (FS47SchoolYard::PrintAt).
+ TArray<FPiece> YardPrintParts()
+ {
+  const uint32 Sand=0x4d4232;
+  TArray<FPiece> Out;
+  for(int32 I=0;I<FS47SchoolYard::PrintCount;++I)
+  {
+   double Yaw=0;const FVector2D A=FS47SchoolYard::PrintAt(I,&Yaw);
+   const FVector2D Fwd(FMath::Sin(Yaw),FMath::Cos(Yaw)),Side(Fwd.Y,-Fwd.X);
+   Out.Add({Ball,FVector(A.X,.004,A.Y),FVector(.075,.012,.17),Yaw,0,0,Sand,0,false});
+   for(int32 K=0;K<4;++K){const FVector2D T=A+Fwd*.15+Side*((K-1.5)*.032);Out.Add({Ball,FVector(T.X,.004,T.Y),FVector(.02,.012,.07),Yaw,0,0,Sand,0,false});}
+  }
+  return Out;
+ }
+ // The seat in the middle of the three, hung from the top bar: the foot is the bar (2.47 m up), the chains and the seat below it.
+ TArray<FPiece> YardSwingParts()
+ {
+  const uint32 Galv=0x9a9d99,Rubber=0x2a2a2a;
+  return {{Cube,FVector(0,-.995,-.2),FVector(.03,1.85,.03),0,0,0,Galv,0,false},{Cube,FVector(0,-.995,.2),FVector(.03,1.85,.03),0,0,0,Galv,0,false},
+   {Cube,FVector(0,-1.97,0),FVector(.5,.05,.22),0,0,0,Rubber,0,false}};
+ }
+ // The school bell: the foot is where it hangs from the post's arm; the bell, its lip, its clapper.
+ TArray<FPiece> YardBellParts()
+ {
+  const uint32 Brass=0x9a7b3a,Iron=0x2a2a28;
+  return {{Cube,FVector(0,.06,0),FVector(.03,.12,.03),0,0,0,Iron,0,false},{Ball,FVector(0,-.06,0),FVector(.3,.2,.3),0,0,0,Brass,0,false},
+   {Cyl,FVector(0,-.2,0),FVector(.3,.26,.3),0,0,0,Brass,0,false},{Cyl,FVector(0,-.34,0),FVector(.35,.03,.35),0,0,0,Brass,0,false},{Ball,FVector(0,-.38,0),FVector(.07),0,0,0,Iron,0,false}};
+ }
+ // The bell's post, at the school's steps: the foot is the ground, the arm out to the bell.
+ TArray<FPiece> YardBellPostParts()
+ {
+  const uint32 Wood=0x5a4a3a;
+  return {{Cube,FVector(0,1.15,0),FVector(.1,2.3,.1),0,0,0,Wood,0,false},{Cube,FVector(.25,2.2,0),FVector(.6,.07,.07),0,0,0,Wood,0,false}};
+ }
+ // The yard lamp: a pole with a cobra head, a hot bulb in it (the light itself is the prop's lamp).
+ TArray<FPiece> YardLampParts()
+ {
+  const uint32 Pole=0x2d2f2d,Head=0x3a3a3a;
+  return {{Cyl,FVector(0,2.3,0),FVector(.1,4.6,.1),0,0,0,Pole,0,false},{Cube,FVector(.45,4.55,0),FVector(.9,.06,.06),0,0,0,Pole,0,false},
+   {Cube,FVector(.9,4.5,0),FVector(.4,.08,.24),0,0,0,Head,0,false},{Cube,FVector(.9,4.45,0),FVector(.3,.02,.18),0,0,0,0xffd9a0,6.f,false}};
+ }
  // A lit window far off: warm glass in a dark frame.
  TArray<FPiece> WindowParts()
  {
@@ -1195,6 +1259,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
+ SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=YardSwingDir=YardSwingBeat=0;YardUp=0;YardCallTry=YardSwingAge=YardSwingPrev=YardBellKick=0; // SCEN-SCHOOLYARD-20261121
  SMan.Reset();bShadowShown=bShadowLoop=bShadowProj=false;ShadowTipNight=0;ShadowRaggedNext=0; // SCEN-SHADOWMAN-20261121
  Ce5L.Reset();ExN.Reset();bCe5Shown=false;Ce5Blink=0;Ce5Pip=0;ExShown=ExPhase=ExTimes=ExBlink=ExDish=ExVariant=0;ExArea.Empty();bExTruckLit=bExCattle=bExPrints=bExMorning=false;ExNoteClock=0; // SCEN-CE5-20261121
  ResetBig();
@@ -1204,6 +1269,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
   CGuard.Load(S47J::Obj(Saved,TEXT("cguard"))); // SCEN-CATTLEGUARD-20261121 (optional: an older save has none)
   CMan.Load(S47J::Obj(Saved,TEXT("cairnman"))); // SCEN-CAIRN-20261121 (optional: an older save has none)
+  SYard.Load(S47J::Obj(Saved,TEXT("schoolyard"))); // SCEN-SCHOOLYARD-20261121 (optional)
   SMan.Load(S47J::Obj(Saved,TEXT("shadowman"))); // SCEN-SHADOWMAN-20261121 (optional)
   Ce5L.Load(S47J::Obj(Saved,TEXT("ce5")));ExN.Load(S47J::Obj(Saved,TEXT("exposed"))); // SCEN-CE5-20261121 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
@@ -1342,6 +1408,7 @@ S47J::FObj FS47Happenings::Save() const
  if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
  if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
+ if(const S47J::FObj G=SYard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("schoolyard"),G); // SCEN-SCHOOLYARD-20261121
  if(const S47J::FObj G=SMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("shadowman"),G); // SCEN-SHADOWMAN-20261121
  if(const S47J::FObj G=Ce5L.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("ce5"),G); // SCEN-CE5-20261121
  if(const S47J::FObj G=ExN.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("exposed"),G);
@@ -1905,6 +1972,13 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("cg_cows"))Spec=S47Hap::StareParts(); // SCEN-CATTLEGUARD-20261121: along the fence, every head to the road
  else if(Kind==TEXT("cg_coyotes"))Spec=S47Hap::CoyoteParts();
  else if(Kind==TEXT("cg_strand"))Spec=S47Hap::StrandParts();
+ // SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h): the chalk drawings, the prints in the sand, the swing, the bell and its post, the yard lamp.
+ else if(Kind==TEXT("sy_chalk"))Spec=S47Hap::YardChalkParts();
+ else if(Kind==TEXT("sy_prints"))Spec=S47Hap::YardPrintParts();
+ else if(Kind==TEXT("sy_swing"))Spec=S47Hap::YardSwingParts();
+ else if(Kind==TEXT("sy_bell"))Spec=S47Hap::YardBellParts();
+ else if(Kind==TEXT("sy_bellpost"))Spec=S47Hap::YardBellPostParts();
+ else if(Kind==TEXT("sy_lamp")){Spec=S47Hap::YardLampParts();Lamps.Add({FVector(.9,4.3,0),0xffc27a,4500.f,1700.f});}
  else if(Kind==TEXT("window")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,1800.f,700.f});}
  else if(Kind==TEXT("darkcar")){if(!Exists(S47Hap::DarkCarModel))return nullptr;Spec.Add({S47Hap::DarkCarModel,FVector::ZeroVector,FVector(1),0,0,0,0x17171au,0,false});}
  // GLIMPSE-ROAD-20261109: the bodies a glimpse or a figure may have (S47RoadGlimpse::PathOf), each its own prop; the shade's stand-in
@@ -3068,6 +3142,7 @@ void FS47Happenings::Step(double Dt)
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
+ StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
  StepShadowMan(Dt); // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): its own nights (22 to 30), hours and rules; the chase and the lost time are the night's danger and ask for it
  StepCe5(Dt); // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H, its own nights and hours; its answer makes the night exposed
  StepExposed(Dt); // the exposed night and its dread ladder, until the morning's traces
@@ -3077,9 +3152,10 @@ void FS47Happenings::Step(double Dt)
  if(F->RulesLive()||bBigDevNatural)StepBigDue();
  // (SCEN-CATTLEGUARD-20261121: the cattle guard's game test keeps the night to its scenario alone.)
  // (SCEN-CAIRN-20261121: the cairn's game test keeps the night to its scenario alone.)
+ // (SCEN-SCHOOLYARD-20261121: so does the schoolyard's.)
  // (SCEN-SHADOWMAN-20261121: so does the shadow man's.)
  // (SCEN-CE5-20261121: so does the exposed night's.)
- if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bCe5Test&&!bShadowTest)
+ if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bYardTest&&!bCe5Test&&!bShadowTest)
  {
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
@@ -3095,6 +3171,7 @@ void FS47Happenings::Step(double Dt)
   for(const TCHAR* Id:Order)
   {
    if(!Due(Id)||Paced<TryAt.FindRef(Id))continue;
+   if(FString(Id)==TEXT("school_swing")&&SchoolYardHolds(F->Seed(),Night))continue; // SCEN-SCHOOLYARD-20261121: the scenario's own swing moves on its nights
    const bool bGround=!S47Hap::Background(FString(Id));
    // Nothing else, not even a word on the CB, while a danger holds the ground.
    if((bGround||Now.bDanger)&&!Now.Id.IsEmpty()){if(bGround&&SitDt>0&&Now.Id!=Id)SitHeld.FindOrAdd(FString(Id))+=SitDt;continue;}
@@ -7642,6 +7719,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
+ OK&=FS47SchoolYard::SelfTest(Lines); // SCEN-SCHOOLYARD-20261121
  OK&=FS47FarSigns::SelfTest(Lines); // M1-FARSIGNS-20261121
  OK&=FS47ShadowMan::SelfTest(Lines); // SCEN-SHADOWMAN-20261121
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
