@@ -1454,6 +1454,8 @@ public:
  int32 DayShiftTubes(int32 Day,bool bWatched=false){if(bWatched||WornTubes.IsEmpty()||Day<=TubeWornDay)return 0;const int32 N=WornTubes.Num();for(const int32 K:WornTubes)BrokenTubes.Remove(K);WornTubes.Reset();TubeWornDay=0;TubeRemarkDay=Day;return N;}
  bool TubeRemarkDue(int32 Day) const{return TubeRemarkDay>0&&TubeRemarkDay==Day;}
  bool TubeWatched() const; // the player in the control room (US47Audio::InControlRoom); false without a world
+ // PT159-GEN-IDLE-20261121: a case test that must record on the standby generator is recording now (the set carries a load)
+ bool GeneratorCaseRecording() const;
  void TubeRemarkSaid(){TubeRemarkDay=0;}
  static TSet<int32> TubesFrom(const TArray<double>& Saved);
  static TArray<double> TubesToSave(const TSet<int32>& Broken);
