@@ -36,7 +36,9 @@ namespace
   {TEXT("truck_tracks"),EKind::None},{TEXT("animals_flee"),EKind::None},{TEXT("dust_devil"),EKind::None},{TEXT("missing"),EKind::None},
   {TEXT("dogs_hush"),EKind::None},{TEXT("phone_empty"),EKind::None},{TEXT("answer"),EKind::None},
   {TEXT("windmill_knock"),EKind::None},{TEXT("school_swing"),EKind::None},{TEXT("mine_knock"),EKind::None},{TEXT("bay_door"),EKind::None},
-  {TEXT("cemetery_lamp"),EKind::None},{TEXT("shack_lamp"),EKind::None},{TEXT("road_flare"),EKind::None},{TEXT("cairn_stones"),EKind::None}};
+  {TEXT("cemetery_lamp"),EKind::None},{TEXT("shack_lamp"),EKind::None},{TEXT("road_flare"),EKind::None},{TEXT("cairn_stones"),EKind::None},
+  // M1-REACH-20261121: humour's notes and the AM caller's: a pink car, a song, a small man, a tall one in the lights, a caller who has it wrong
+  {TEXT("humor_car"),EKind::None},{TEXT("humor_singer"),EKind::None},{TEXT("humor_crossing"),EKind::None},{TEXT("humor_pump"),EKind::None},{TEXT("am_caller"),EKind::None}};
  const TPair<const TCHAR*,EKind>* RowOf(const FString& Kind)
  {
   for(const auto& R:Rows)if(Kind==R.Key)return &R;

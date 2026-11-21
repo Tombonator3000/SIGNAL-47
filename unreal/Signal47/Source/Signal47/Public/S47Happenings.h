@@ -26,6 +26,11 @@ struct FS47RhythmNow;
 struct FS47RhythmData;
 struct FS47EventPlace;
 
+// M1-REACH-20261121 (S47M1Reach.cpp): the cvar s47.m1.Reach (default 1) holds every change of that round: the background sites told of to a
+// player under a roof, the small SARO sounds leaving a pencil mark, wider hours and places for the floor, humour and the AM caller kept as
+// night records, room 6 and the blackout seen from afar. 0: all as before.
+namespace S47M1{SIGNAL47_API bool Reach();}
+
 // Freeform only (Tom, 8 November: NIGHT31 proposals 1 to 8, and GEIGER). What can happen out in the night, each a real event in the
 // night's rhythm (Content/Director/director.json, system "night"): asked of FS47Rhythm before it starts, counted when it does, with
 // the rest after a danger. Each leaves something: a record, money, a bearing on the map, or a lead to a place.
@@ -549,6 +554,11 @@ public:
  // What a driver on the CB says of one heard far off (Id a heard one) or of a mark the next evening; bPassed: as Dale passes it on.
  static FString PlaceWord(const FString& Id,const FString& Named,bool bPassed);
  static bool PlaceSelfTest(TArray<FString>& Lines);
+ // M1-REACH-20261121 (S47M1Reach.cpp): the changes behind s47.m1.Reach, and their self-test.
+ static bool ReachSelfTest(TArray<FString>& Lines);
+ // A small sound at SARO (or the roof over the player) leaves its pencil mark and a line in the notebook (Director calls it as it starts).
+ static void SmallTrace(US47Main* Main,const FString& Id,bool bForced);
+ static bool IsSmallTraceId(const FString& Id);
 
  // A place for one of these, with what it needs: the catalogue's, or the land's own.
  struct FSpot{FString Place,Title;double X=0,Z=0;bool bSet=false;};
@@ -879,6 +889,28 @@ private:
  // The far-off word for a heard one drawn tonight, said once a night (id -> night; not saved: a Continue may say it once more).
  void StepPlaceWords();
  TMap<FString,int32> PlaceWordNight;
+ // M1-REACH-20261121 (S47M1Reach.cpp): a lasting thing out on the land told of to a player under a roof or at SARO, who would never
+ // see it: on the CB in the seat or by Dale's walkie; once heard its place goes on the map. And 1420's caller, repeated by Dale at SARO.
+ enum class EReach:uint8{No,Cattle,Rv,Carcass,HouseLit,Cinema,Cairn,Birds};
+ struct FReachAsk{bool bSaro=false,bIndoors=false,bDrive=false,bEars=false,bBusy=false;double Hour=0;int32 Day=0;double AwayM=1e9;};
+ static EReach ReachKindOf(const FString& SiteKind);
+ static bool ReachWants(const FSite& S,const FReachAsk& A);
+ static FString ReachLine(EReach K,const FString& Named,bool bPassed);
+ static const TCHAR* ReachEventOf(EReach K);
+ void StepReach();
+ void ReachTold(int32 SiteSerial);
+ TSet<int32> ReachAsked;
+ double ReachTryAt=0;int32 ReachNight=0,ReachToldTonight=0;
+ FString AmCallerWrong();
+ static FString AmCallerRecord(const FString& Clock,const FString& Wrong,bool bByDale);
+ TMap<int32,double> ReachDueAt;
+ void StepAmWord();
+ int32 AmWordNight=0;
+ // Humour's hours by kind: the singer and the car from ten at night, the rest from five (M1-REACH).
+ static bool HumorHourFits(const FString& Kind,double HourOfNight);
+ // Room 6's window seen from the road, and the town's glow going out seen from SARO (M1-REACH).
+ bool BeginGlowOut(bool bForced,FString& Why);
+ bool StepGlowOut();
  // Every lamp of a prop at K of its strength (S47Happenings.cpp, where a prop's insides are known).
  void PropLamps(FProp& P,float K);
  // The clock the last piece of unease came (UNEASE-20261114; saved "uneaseClock", an older save has none).

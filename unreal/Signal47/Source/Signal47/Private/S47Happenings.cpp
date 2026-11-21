@@ -251,7 +251,7 @@ bool Resumable(const FString& Id,const FString& Variant)
 {
  return Id==TEXT("landing")||Id==TEXT("horizon_figure")||Id==TEXT("dust_devil")||Id==TEXT("room6_tv")||Id==TEXT("phone_empty")||(Id==TEXT("humor")&&Variant!=TEXT("crossing"));
 }
-// The records the night's events keep, by the start of their keys (FS47Happenings::IsNightFinding). Humour and pay are not among them.
+// The records the night's events keep, by the start of their keys (FS47Happenings::IsNightFinding). Pay is not among them (humour's notes now are, M1-REACH).
 const TCHAR* const NightKeys[]={TEXT("cattle_ring_d"),TEXT("car_dies_d"),TEXT("clock_ahead_d"),TEXT("cb_echo_d"),TEXT("cb_empty_d"),TEXT("cb_wrong_d"),TEXT("landing_seen_d"),TEXT("landing_logged_d"),TEXT("hitcher_d"),TEXT("rv_d"),
  TEXT("carcass_d"),TEXT("house_lit_d"),TEXT("horizon_figure_d"),TEXT("cinema_film_d"),TEXT("room6_tv_d"),TEXT("blackout_d"),TEXT("array_burst_d"),TEXT("hood_warm_d"),TEXT("truck_tracks_d"),
  TEXT("animals_flee_d"),TEXT("car_light_d"),TEXT("dust_devil_d"),TEXT("missing_d"),TEXT("dogs_hush_d"),TEXT("phone_empty_d"),TEXT("geiger_landing_"),TEXT("geiger_trace_"),TEXT("geiger_sample_"),
@@ -259,7 +259,11 @@ const TCHAR* const NightKeys[]={TEXT("cattle_ring_d"),TEXT("car_dies_d"),TEXT("c
  TEXT("eyes_window_d"),TEXT("beam_figure_d"),TEXT("dish_lights_d"), // N1110 (N1110-3): the camera moments' findings
  TEXT("windmill_knock_d"),TEXT("school_swing_d"),TEXT("mine_knock_d"),TEXT("bay_door_d"),TEXT("cemetery_lamp_d"),TEXT("shack_lamp_d"),TEXT("road_flare_d"),TEXT("cairn_stones_d"),TEXT("trough_birds_d"), // NIGHT31-PLACES-20261114
  TEXT("reply_d"),TEXT("lights_back_d"),TEXT("walkie_back_d"), // (WALKIE-CE5-20261118: channel 3's answer) CLOSE-ENCOUNTERS-20261118: CE-5, an answer to the player's own signal (S47CloseEncounter.h)
- TEXT("answer_d")}; // LOOP-3-20261109: the answer on the monitor channel (S47Answer) is a night record of OUT ON THE LAND too
+ TEXT("answer_d"), // LOOP-3-20261109: the answer on the monitor channel (S47Answer) is a night record of OUT ON THE LAND too
+ // M1-REACH-20261121: humour's notes (each of its own kind) and the AM caller's are night records too: a note at OPS, a kind for the week's count
+ TEXT("humor_car_d"),TEXT("humor_singer_d"),TEXT("humor_crossing_d"),TEXT("humor_pump_d"),TEXT("am_caller_d")};
+// M1-REACH-20261121: the keys that are night records only with s47.m1.Reach.
+bool ReachKey(const TCHAR* K){return FCString::Strncmp(K,TEXT("humor_"),6)==0||FCString::Strncmp(K,TEXT("am_caller_"),10)==0;}
 // What a line may not say (the text critic, 8 November): the answer for the player, and the motifs another system owns. One line.
 const TCHAR* const Concludes[]={TEXT("nobody in it"),TEXT("nobody lives there"),TEXT("nobody with it"),TEXT("it had it right"),TEXT("seemed embarrassed"),TEXT("nothing behind the station"),TEXT("looks like your handwriting"),TEXT("the way the lights came down"),TEXT("as if a film were running"),TEXT("does not seem to have heard"),TEXT("nothing out there for anyone")};
 bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TCHAR* W:Concludes)if(L.Contains(W))return true;return false;}
@@ -1186,7 +1190,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;WarnFollowEvent.Reset();WarnFollowAt=-1;WarnFollowTry=0;WarnFollowNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
- Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
+ Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
@@ -1487,6 +1491,13 @@ void FS47Happenings::FillMap(FS47MapView& View) const
   else if(S.Kind==TEXT("cattle")&&S.bFound)
   {
    FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;P.Label=FString::Printf(TEXT("cattle %.0f"),S.Az);View.Pins.Add(P);
+  }
+  // M1-REACH-20261121: told of on the radio, not yet found: a pencil mark where it was said to be.
+  else if(S47M1::Reach()&&(S.Kind==TEXT("cattle")||S.Kind==TEXT("houselit")||S.Kind==TEXT("cinema")||S.Kind==TEXT("cairnring")||S.Kind==TEXT("deadbirds"))&&S.bKnown&&!S.bFound&&!S.bDone)
+  {
+   FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;
+   P.Label=S.Kind==TEXT("cattle")?TEXT("cattle?"):S.Kind==TEXT("houselit")?TEXT("lit window"):S.Kind==TEXT("cinema")?TEXT("Plaza"):S.Kind==TEXT("cairnring")?TEXT("stones"):TEXT("birds");
+   P.bHeard=true;View.Pins.Add(P);
   }
  }
 }
@@ -1859,6 +1870,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("litwin")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,2500.f,900.f});}
  else if(Kind==TEXT("cinemalight"))Lamps.Add({FVector(0,1.5,0),0xc8d4ff,6000.f,1600.f});
  else if(Kind==TEXT("tvlight"))Lamps.Add({FVector(0,0,0),0x9fb4ff,1500.f,700.f});
+ // M1-REACH-20261121: the town's glow seen from SARO (BeginGlowOut): a low flat dome of warm light on the horizon, no lamp, no fog, never the sky.
+ else if(Kind==TEXT("townglow"))Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(320,48,320),0,0,0,0xffb878u,1.8f,false});
  else if(Kind==TEXT("dome"))Lamps.Add({FVector(0,0,0),0xffd9a0,900.f,260.f});
  else if(Kind==TEXT("strip")){Spec.Add({Cube,FVector(0,.008,0),FVector(.88,.016,.03),0,0,0,0xffe2b0,30.f,false});Lamps.Add({FVector(0,.05,.12),0xffd9a8,140.f,130.f});}
  else if(Kind==TEXT("shade")){if(!Exists(S47Hap::HairyStandIn))return nullptr;Spec.Add({S47Hap::HairyStandIn,FVector::ZeroVector,FVector(1),0,0,0,0x0c0c0eu,0,false});}
@@ -2441,6 +2454,9 @@ void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool b
  Draw(TEXT("cattle_ring"),0x4341544cu,2,.32f,22.,5.);
  // Humour at the end of the night, from five, when nothing more is coming anyway: a relief, never a sign (krit, 8 November).
  Draw(TEXT("humor"),0x48554d52u,7,.5f,29.,.8);
+ // M1-REACH-20261121 (audit gap 6): most weeks' humour comes in the evening instead, 22:30 to 01:30, for the singer or the car where the
+ // player stands by one (BeginHumor holds the others to five); the rest still at the end of the night.
+ if(S47M1::Reach())if(double* HumorAt=Out.Find(TEXT("humor")))if(FS47NightRhythm::Roll(Seed,Night,0x4d314855u)<.65f)*HumorAt=22.5+3.*FS47NightRhythm::Roll(Seed,Night,0x4d314856u);
  Draw(TEXT("dogs_hush"),0x444f4753u,1,.3f,20.5,5.);
  Draw(TEXT("phone_empty"),0x50484f4eu,2,.2f,21.,4.);
  Draw(TEXT("animals_flee"),0x414e494du,1,.25f,21.,5.);
@@ -2841,7 +2857,7 @@ bool FS47Happenings::StirredNear(double X,double Z) const
 }
 bool FS47Happenings::IsNightFinding(const FString& Id)
 {
- for(const TCHAR* K:S47Hap::NightKeys)if(Id.StartsWith(K))return true;
+ for(const TCHAR* K:S47Hap::NightKeys)if(Id.StartsWith(K)&&(S47M1::Reach()||!S47Hap::ReachKey(K)))return true;
  return false;
 }
 TArray<FString> FS47Happenings::NightFindingKinds()
@@ -2852,7 +2868,7 @@ TArray<FString> FS47Happenings::NightFindingKinds()
 }
 FString FS47Happenings::NightFindingKind(const FString& Id)
 {
- for(const TCHAR* K:S47Hap::NightKeys)if(Id.StartsWith(K)){FString Kind=K;Kind.RemoveFromEnd(TEXT("_d"));Kind.RemoveFromEnd(TEXT("_"));return Kind;}
+ for(const TCHAR* K:S47Hap::NightKeys)if(Id.StartsWith(K)&&(S47M1::Reach()||!S47Hap::ReachKey(K))){FString Kind=K;Kind.RemoveFromEnd(TEXT("_d"));Kind.RemoveFromEnd(TEXT("_"));return Kind;}
  return FString();
 }
 FString FS47Happenings::RestBlock() const
@@ -2904,7 +2920,7 @@ void FS47Happenings::PutAway(const FString& Id)
 {
  static const TCHAR* const What[][2]={{TEXT("car_dies"),TEXT("passer")},{TEXT("landing"),TEXT("lander")},{TEXT("car_light"),TEXT("lander")},{TEXT("cb_echo"),TEXT("lander")},{TEXT("hitchhiker"),TEXT("hitcher")},
   {TEXT("humor"),TEXT("car")},{TEXT("humor"),TEXT("singer")},{TEXT("humor"),TEXT("hairy")},{TEXT("humor"),TEXT("zet")},{TEXT("phone_empty"),TEXT("phone")},{TEXT("horizon_figure"),TEXT("shade")},
-  {TEXT("room6_tv"),TEXT("tvlight")},{TEXT("animals_flee"),TEXT("rabbits")},{TEXT("dust_devil"),TEXT("devil")},{TEXT("figure_near"),TEXT("shade")},{TEXT("figure_near"),TEXT("lander")},
+  {TEXT("room6_tv"),TEXT("tvlight")},{TEXT("town_blackout"),TEXT("townglow")},{TEXT("animals_flee"),TEXT("rabbits")},{TEXT("dust_devil"),TEXT("devil")},{TEXT("figure_near"),TEXT("shade")},{TEXT("figure_near"),TEXT("lander")},
   {TEXT("big_night"),TEXT("bigglow_column")},{TEXT("big_night"),TEXT("bigglow_fall")},{TEXT("big_night"),TEXT("bigglow_rise")},{TEXT("big_night"),TEXT("bigflash")},
   {TEXT("eyes_window"),TEXT("eyes")},{TEXT("beam_figure"),TEXT("shade")},{TEXT("dish_lights"),TEXT("lander")}, // (N1110: the camera moments')
   {TEXT("cemetery_lamp"),TEXT("lantern")},{TEXT("shack_lamp"),TEXT("shacklamp")},{TEXT("road_flare"),TEXT("flare")}}; // NIGHT31-PLACES-20261114
@@ -2967,7 +2983,7 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  // A word on the radio is noticed, but far: it does not count as something near.
  const double Away=AwayNow(Id);
  static const TCHAR* const AtOnce[]={TEXT("car_dies"),TEXT("clock_ahead"),TEXT("dogs_hush"),TEXT("town_blackout"),TEXT("hood_warm"),TEXT("truck_tracks"),TEXT("animals_flee")};
- for(const TCHAR* A:AtOnce)if(Id==A)Noticed(Id,Id==TEXT("dogs_hush")?Away:-1.,Id==TEXT("dogs_hush")?TEXT("sound"):TEXT("here"),Serial);
+ for(const TCHAR* A:AtOnce)if(Id==A&&!(Id==TEXT("town_blackout")&&Now.Id==Id&&Now.Variant==TEXT("horizon")))Noticed(Id,Id==TEXT("dogs_hush")?Away:-1.,Id==TEXT("dogs_hush")?TEXT("sound"):TEXT("here"),Serial);
  // (ANYWHERE-20261108: a stuck driver passed on by Dale is noticed when Dale has said it, CallHeard; his truck is not heard of till then.)
  const FSite* Rig=Id==TEXT("cb_stranded")?SiteOf(TEXT("truck")):nullptr;
  if((Id==TEXT("cb_stranded")&&!(Rig&&!Rig->bHeard))||Id==TEXT("array_burst")||Id==TEXT("am_caller"))Noticed(Id,1e6,TEXT("the radio"),Serial);
@@ -3047,6 +3063,8 @@ void FS47Happenings::Step(double Dt)
  SiteSounds();
  StepTips();
  StepCalls(); // ANYWHERE-20261108
+ StepReach(); // M1-REACH-20261121 (S47M1Reach.cpp): what lies out on the land, told of to a player under a roof
+ StepAmWord(); // and 1420's caller, said again by Dale at SARO
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepShadowMan(Dt); // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): its own nights (22 to 30), hours and rules; the chase and the lost time are the night's danger and ask for it
@@ -3177,7 +3195,7 @@ namespace S47HapFloor
  // Where (all of these bits of SituationNow) and whether it is heard or felt at the player as it starts (Noticed at once in
  // StartEvent: the truck's electrics, the dogs, the rabbits past, the lamps, the phone, the radio and the CB). Never a danger, the
  // camera moments' scares (eyes at the window, the figure in the beam), humour or the crossing ahead, nor what stands kilometres off.
- struct FFit{const TCHAR* Id;uint32 Where;bool bHeard;};
+ struct FFit{const TCHAR* Id;uint32 Where;bool bHeard;bool bReach=false;}; // bReach: only with s47.m1.Reach (M1-REACH-20261121)
  const FFit Fits[]={
   {TEXT("car_dies"),S47Hap::NeedDrive,true},{TEXT("cb_stranded"),S47Hap::NeedDrive,true},
   // ANYWHERE-20261108: the stuck driver through Dale on the walkie in hand, on foot or under a roof: not heard at the player as it
@@ -3196,6 +3214,8 @@ namespace S47HapFloor
   // NIGHT31-PLACES-20261114: the gas station's bay door going up, heard in Caliche's street (its hours run to three); the knocking in
   // the old mine, heard on foot out there.
   {TEXT("bay_door"),S47Hap::NeedTown,true},{TEXT("mine_knock"),S47Hap::NeedFoot,true},
+  // M1-REACH-20261121 (the audit's gap 3: Caliche after three in weeks 1 to 3): the swings at the school, heard in the street.
+  {TEXT("school_swing"),S47Hap::NeedTown,true,true},
  };
  // FLOOR-DANGER-20261117: the dangers a night that leans so may have as its floor, each met at the player as it starts (StartEvent's
  // own conditions): the light over the cab (in the truck), the woman on the shoulder ahead (on the highway at speed), the voice
@@ -3222,7 +3242,7 @@ TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int
  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)
  {
   const FString Id=Fit.Id;
-  if((Sit&Fit.Where)!=Fit.Where||IsDanger(Id))continue;
+  if((Sit&Fit.Where)!=Fit.Where||IsDanger(Id)||(Fit.bReach&&!S47M1::Reach()))continue;
   // A calm night has no lights, no bodies and no calls that lead anywhere: only the small ones (as StepSwap and StepLate).
   if(bQuiet&&!(NeedMask(Id)&S47Hap::NeedSmall))continue;
   if(Fit.bHeard)ByEar.AddUnique(Id);else ByEye.AddUnique(Id);
@@ -3404,8 +3424,9 @@ uint32 FS47Happenings::NeedMask(const FString& Id)
  if(Id==TEXT("cb_echo"))return NeedDrive;
  if(Id==TEXT("stranded_rv")||Id==TEXT("carcass")||Id==TEXT("cinema_film"))return NeedFoot|NeedDrive|NeedIndoors|NeedSaro|NeedTown;
  if(Id==TEXT("house_lit"))return NeedFoot|NeedDrive|NeedTown;
- if(Id==TEXT("phone_empty")||Id==TEXT("town_blackout"))return NeedTown|NeedNear|(Id==TEXT("town_blackout")?NeedSmall:0u);
- if(Id==TEXT("room6_tv"))return NeedMotel|NeedNear;
+ // M1-REACH-20261121: the blackout also from SARO (the town's glow going out), room 6's window also from the road or on foot near the motel.
+ if(Id==TEXT("phone_empty")||Id==TEXT("town_blackout"))return NeedTown|NeedNear|(Id==TEXT("town_blackout")?NeedSmall:0u)|(Id==TEXT("town_blackout")&&S47M1::Reach()?NeedSaro:0u);
+ if(Id==TEXT("room6_tv"))return NeedMotel|NeedNear|(S47M1::Reach()?NeedDrive|NeedFoot:0u);
  if(Id==TEXT("array_burst"))return NeedSaro;
  if(Id==TEXT("humor"))return NeedTown|NeedMotel|NeedDrive;
  if(Id==TEXT("road_glimpse"))return NeedDrive;
@@ -4622,6 +4643,7 @@ bool FS47Happenings::BeginHumor(const FString& Variant,bool bForced,FString& Why
    for(int32 I=0;I<3;++I)
    {
     if(I==2&&!bPumpYet)continue;
+    if(!bForced&&S47M1::Reach()&&!HumorHourFits(Kinds[I],HourOfNight(F->Clock())))continue; // M1-REACH: the evening is the singer's and the car's
     FSpot Try;if(!Near(Regions[I],IdParts[I],Reach,Try))continue;
     const double Gap=FVector2D::Distance(FVector2D(Try.X,Try.Z),FVector2D(Px,Pz));
     if(Gap<Best){Best=Gap;S=Try;Kind=Kinds[I];}
@@ -4636,6 +4658,13 @@ bool FS47Happenings::BeginHumor(const FString& Variant,bool bForced,FString& Why
   const bool bThere=Kind==TEXT("car")?Near(TEXT("diner"),TEXT("diner"),Reach,S):Kind==TEXT("singer")?Near(TEXT("motel"),TEXT("motel"),Reach,S):Kind==TEXT("pump")?Near(TEXT("__none"),TEXT("gas"),Reach,S):false;
   if(Kind!=TEXT("car")&&Kind!=TEXT("singer")&&Kind!=TEXT("pump")){Why=TEXT("car, singer, crossing or pump");return false;}
   if(!bThere&&!bForced){Why=FString::Printf(TEXT("not near the place for %s"),*Kind);return false;}
+ }
+ // M1-REACH-20261121 (audit gap 6): its hour by kind, and never in the evening of a night that has its danger coming (humour holds a danger back).
+ if(!bForced&&S47M1::Reach())
+ {
+  const double Hn=HourOfNight(F->Clock());
+  if(!HumorHourFits(Kind,Hn)){Why=TEXT("not at this hour for it");return false;}
+  if(Hn<29.&&(DangerAt>0||(F->Director&&F->Director->DangerTonight()>0))){Why=TEXT("the night has its danger coming");return false;}
  }
  const TCHAR* PropKind=Kind==TEXT("car")?TEXT("car"):Kind==TEXT("singer")?TEXT("singer"):Kind==TEXT("crossing")?TEXT("hairy"):TEXT("zet");
  if(!Prop(PropKind)){Why=FString::Printf(TEXT("the model for %s is missing, so it skips itself"),*Kind);UE_LOG(LogS47Happen,Display,TEXT("S47: happening humor %s skipped: no model"),*Kind);return false;}
@@ -5178,15 +5207,18 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
  if(Id==TEXT("room6_tv"))
  {
   FString Place,Title;FVector At;
-  if(!Near(ES47PlaceTrait::Lot|ES47PlaceTrait::Road,bForced?3000:160,Place,Title,At)||!Place.Contains(TEXT("motel")))
+  // M1-REACH-20261121 (audit gap 8): from the road, or on foot along it, within sight of the motel's lot: room 6's window seen lit from off.
+  const double MotelReach=!bForced&&S47M1::Reach()&&(bDrive||bOut)?650.:160.;
+  if(!Near(ES47PlaceTrait::Lot|ES47PlaceTrait::Road,bForced?3000:MotelReach,Place,Title,At)||!Place.Contains(TEXT("motel")))
   {
    const FS47EventPlace* Mo=F->EventPlaces?F->EventPlaces->Find(TEXT("motel")):nullptr;
-   if(!Mo||!F->EventPlaces->EntryNow(Mo->Id,At)||(!bForced&&FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Feet.X,Feet.Z))>160))return No(TEXT("not at the motel"));
+   if(!Mo||!F->EventPlaces->EntryNow(Mo->Id,At)||(!bForced&&FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Feet.X,Feet.Z))>MotelReach))return No(TEXT("not at the motel"));
    Place=Mo->Id;Title=Mo->Title;
   }
   if(!Ask(TEXT("room6_tv")))return No(TEXT("the rhythm says not now"));
   if(!Prop(TEXT("tvlight")))return No(TEXT("nothing to draw it with"));
   Arm(TEXT("room6_tv"),180);Now.At=At+FVector(0,1,0);Now.Place=Place;Now.Title=Title;
+  if(!bForced&&FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Feet.X,Feet.Z))>160)Now.Variant=TEXT("window");
   if(M->Audio)M->Audio->TvHiss(Now.At);
   return true;
  }
@@ -5194,6 +5226,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
  {
   double X=0,Z=0;
   const bool bTown=PlayerRoad(X,Z)&&Z>1800&&Z<2450&&FMath::Abs(X)<320&&(Area==TEXT("road")||Area==TEXT("diner"));
+  // M1-REACH-20261121 (audit gap 8): at SARO, in the yard or at a window, the town's glow going out on the horizon (S47M1Reach.cpp).
+  if(!bTown&&!bForced&&S47M1::Reach()&&Area==TEXT("saro"))return BeginGlowOut(bForced,Why);
   if(!bTown&&!bForced)return No(TEXT("not in Caliche"));
   FS47Town* T=M->TownLayer?M->TownLayer->Town.Get():nullptr;if(!T)return No(TEXT("no town here"));
   if(!Ask(TEXT("town_blackout")))return No(TEXT("the rhythm says not now"));
@@ -5271,20 +5305,14 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!bForced&&!(M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche")))return No(TEXT("the radio is not on 1420"));
   if(!M->Radio||!M->Story)return No(TEXT("no radio"));
   const auto* St=M->Radio->Stations.Find(TEXT("caliche"));if(!St||!St->IsValid())return No(TEXT("no 1420 here"));
-  // What you saw, or did, last night, told back wrong: another place, another colour, another hour.
-  FString Wrong=TEXT("one of the people from out at the dishes was standing on the roof of their truck by the water tank, at about four");
-  if(const FSite* L=SiteOf(TEXT("landing")))
-  {
-   FString Other=TEXT("the old mine");
-   if(F->EventPlaces){const TArray<FString> PlaceIds=FS47EventPlaces::Ids();if(PlaceIds.Num())Other=F->EventPlaces->TitleOf(PlaceIds[int32(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x57524f4eu)*PlaceIds.Num())%PlaceIds.Num()]);}
-   if(Other==L->Title)Other=TEXT("the old mine");
-   Wrong=FString::Printf(TEXT("green lights came down out by %s around nine, three of them, and went back up"),*Other);
-  }
-  else if(!Deeds.IsEmpty())Wrong=TEXT("somebody from the dishes was out walking the highway with no flashlight, at about four in the morning");
+  // What you saw, or did, last night, told back wrong: another place, another colour, another hour (AmCallerWrong, S47M1Reach.cpp).
+  const FString Wrong=AmCallerWrong();
   TArray<FS47RadioLine> Lines;
   Lines.Add(FS47RadioLine(FString::Printf(TEXT("Earl, I don't want to make trouble, but last night %s. I saw it myself."),*Wrong),TEXT("woman"),TEXT("a caller")));
   Lines.Add(FS47RadioLine(TEXT("Well. Lot of people seeing things this spring.")));
   if(!(*St)->Slot(Lines,M->Story->Clock()))return No(TEXT("not the caller's turn on the program"));
+  // M1-REACH-20261121 (audit gap 7): tuned in to 1420 when she calls, it is a night record: what she said, and when.
+  if(S47M1::Reach())F->RecordEvidence(FString::Printf(TEXT("am_caller_d%d"),F->Day()),AmCallerRecord(S47Hap::ClockText(Clock),Wrong,false));
   if(F->Places){const FString Next=F->Places->NextUnknown(F->Day()*3+Serial);if(!Next.IsEmpty())F->Places->Hear(Next);}
   return true;
  }
@@ -5602,7 +5630,21 @@ bool FS47Happenings::StepMore(double Dt)
  }
  if(Id==TEXT("room6_tv"))
  {
-  if(FProp* P=Prop(TEXT("tvlight"))){PoseProp(*P,Now.At,0);ShowProp(*P,true);for(FProp::FLamp& L:P->Lamps)if(UPointLightComponent* Lc=L.L.Get())Lc->SetIntensity(L.Lumens*FMath::FRandRange(.4f,1.f));}
+  const bool bWindow=Now.Variant==TEXT("window");
+  if(FProp* P=Prop(TEXT("tvlight")))
+  {
+   PoseProp(*P,Now.At,0);ShowProp(*P,true);
+   // From off the window is bigger and flickers as a screen of snow does, slowly (two swells a second at most): lit enough to read from the road.
+   const float Swell=bWindow?float(1.5+.7*FMath::Sin(Now.Age*2.3)+.3*FMath::Sin(Now.Age*1.1+1.)):0.f;
+   for(FProp::FLamp& L:P->Lamps)if(UPointLightComponent* Lc=L.L.Get())Lc->SetIntensity(bWindow?L.Lumens*Swell*3.f:L.Lumens*FMath::FRandRange(.4f,1.f));
+  }
+  if(bWindow&&Now.Stage==0&&SeenLit(Now.At+FVector(0,.5,0),1000,45,LitOwn,TEXT("tvlight")))
+  {
+   // Room 6's window, lit blue-white and flickering, seen from the road: nothing said, nobody at it.
+   Now.Stage=1;Now.bSeen=true;Noticed(TEXT("room6_tv"),AwayFrom(Now.At),TEXT("sight"));
+   F->RecordEvidence(FString::Printf(TEXT("room6_tv_d%d"),F->Day()),FString::Printf(TEXT("At %s, from the road, one window of the motel was lit blue-white and flickering, the one at room 6. Nobody came to it."),*S47Hap::ClockText(F->Clock())));
+   Deed(TEXT("You saw the window of room 6 flicker from the road."));
+  }
   if(Now.Stage==0&&FVector2D::Distance(FVector2D(Now.At.X,Now.At.Z),FVector2D(Feet.X,Feet.Z))<12)
   {
    // The door open a crack, the snow's light on it and its hiss (the room's television): nothing said.
@@ -5614,6 +5656,7 @@ bool FS47Happenings::StepMore(double Dt)
  }
  if(Id==TEXT("town_blackout")||Id==TEXT("array_burst"))
  {
+  if(Id==TEXT("town_blackout")&&Now.Variant==TEXT("horizon"))return StepGlowOut();
   if(Now.Age>=Now.Len)EndEvent(true);
   return true;
  }
@@ -7317,7 +7360,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   {
    const auto DayOf=[&D](const TCHAR* Which){const FS47RhythmEvent* Row=D.Find(FName(Which));return Row?Row->FromDay:0;};
    const auto In=[&DayOf](const TCHAR* Which,int32 Lo,int32 Hi){const int32 Got=DayOf(Which);return Got>=Lo&&Got<=Hi;};
-   Check(In(TEXT("eyes_window"),6,9)&&In(TEXT("dish_lights"),4,9)&&In(TEXT("beam_figure"),6,9)&&DayOf(TEXT("figure_near"))==10&&In(TEXT("hitchhiker"),12,15)&&In(TEXT("cb_echo"),12,15)
+   Check(In(TEXT("eyes_window"),6,9)&&In(TEXT("dish_lights"),2,9)&&In(TEXT("beam_figure"),6,9)&&DayOf(TEXT("figure_near"))==10&&In(TEXT("hitchhiker"),12,15)&&In(TEXT("cb_echo"),12,15)
     &&DayOf(TEXT("room6_tv"))>=16&&DayOf(TEXT("town_blackout"))>=16&&DayOf(TEXT("carcass"))>=16&&DayOf(TEXT("array_burst"))==1&&DayOf(TEXT("phone_one_ring"))==1,
     TEXT("director.json: the camera moments from days 6 to 9 (LOOP-R10A: the lights over the dishes, SARO's glimpse, from 4), the figure from 10, the hitchhiker and the CB's voice from 12 to 15, room 6, the blackout and the cow from 16 (M7)"));
   }
@@ -7399,7 +7442,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   Check(UneaseCount()==25&&UIds.Num()==25&&FString(UneaseId(2))==TEXT("name")&&FString(UneaseId(19))==TEXT("note")&&bUClean,TEXT("the unease list has its 25, each once, nr. 3 and nr. 20 where URO.md has them"));
  }
  // What a night leaves counts for something (cases, the field record, the assessment); humour and pay are not records.
- Check(IsNightFinding(TEXT("cattle_ring_d4"))&&IsNightFinding(TEXT("geiger_landing_3"))&&!IsNightFinding(TEXT("humor_car_d8"))&&!IsNightFinding(TEXT("cb_helped_d2"))&&NightFindingKind(TEXT("cattle_ring_d4"))==TEXT("cattle_ring")&&NightFindingKind(TEXT("geiger_landing_3"))==TEXT("geiger_landing"),TEXT("night records are known by their keys, and counted by kind"));
+ Check(IsNightFinding(TEXT("cattle_ring_d4"))&&IsNightFinding(TEXT("geiger_landing_3"))&&!IsNightFinding(TEXT("humor_zet_d8"))&&!IsNightFinding(TEXT("cb_helped_d2"))&&NightFindingKind(TEXT("cattle_ring_d4"))==TEXT("cattle_ring")&&NightFindingKind(TEXT("geiger_landing_3"))==TEXT("geiger_landing"),TEXT("night records are known by their keys, and counted by kind"));
  Check(Spoken(TEXT("STATION 01"))==TEXT("the old survey station up the track")&&Spoken(TEXT("the Baca windmill"))==TEXT("the Baca windmill")&&Spoken(TEXT("the salt lick and trough"))==TEXT("the salt lick"),TEXT("a driver never says a sign's capitals, nor the whole of a long name"));
  // The sounds the recordings lack are made, each with something in it and nothing out of range.
  {
@@ -7609,6 +7652,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  // UNEASE-20261114: URO.md's caps, gap and no repeat on the next night; NIGHT31-PLACES-20261114: the nine at their places.
  OK&=UneaseRulesSelfTest(Lines);
  OK&=PlaceSelfTest(Lines);
+ OK&=ReachSelfTest(Lines); // M1-REACH-20261121 (S47M1Reach.cpp)
  // ANYWHERE-20261108: a landing is drawn from the shared place list to open ground out on the land, the same for the same seed and
  // night, at more than a few places over a month; and a call from out there (a landing called in, a driver stuck) reaches the player
  // only where it can be heard: the CB in the truck, or Dale on the walkie in hand. On foot without the walkie: not tonight.
@@ -7928,6 +7972,19 @@ void FS47Happenings::FloorTraceWords(const FString& Id,const FString& Title,cons
   {TEXT("hitchhiker"),TEXT("A woman stood on the shoulder of the road."),TEXT("a woman stood on the shoulder"),TEXT("shoulder")},
   {TEXT("cb_echo"),TEXT("The CB opened by itself."),TEXT("the CB opened by itself"),TEXT("CB")},
   {TEXT("figure_near"),TEXT("Something was out on the open ground with you."),TEXT("something was out on the open ground"),TEXT("on foot")},
+  {TEXT("school_swing"),TEXT("A swing creaked at the school, with no wind to move it."),TEXT("a swing creaked on the school playground, slow and even, with no wind"),TEXT("swing")},
+  // M1-REACH-20261121 (audit gap 2): the eleven small sounds at SARO (S47FreeformDirector, S47SmallHints) leave a mark of their own: not the floor's one a night.
+  {TEXT("roof_steps"),TEXT("Somebody walked across the roof, slow, and stopped."),TEXT("somebody walked across the roof, slow, and stopped"),TEXT("roof")},
+  {TEXT("fence_tap"),TEXT("Metal tapped along the yard fence, a few, moving off."),TEXT("metal tapped along the yard fence, a few, moving off"),TEXT("fence")},
+  {TEXT("antenna_creak"),TEXT("An antenna creaked among the dishes."),TEXT("an antenna creaked among the dishes with hardly any wind"),TEXT("dish")},
+  {TEXT("rack_click"),TEXT("The relays in the rack clicked three times."),TEXT("the relays in the rack clicked three times with nobody at it"),TEXT("rack")},
+  {TEXT("printer_line"),TEXT("The printer ran two seconds by itself."),TEXT("the printer ran two seconds, a line nobody asked for"),TEXT("printer")},
+  {TEXT("phone_one_ring"),TEXT("The control room phone rang once and stopped."),TEXT("the control room phone rang once and stopped"),TEXT("phone")},
+  {TEXT("radio_crackle"),TEXT("The radio opened for a moment on nothing."),TEXT("the radio opened for a moment on nothing"),TEXT("radio")},
+  {TEXT("service_door_open"),TEXT("The service door was standing open."),TEXT("the service door was standing open, and had been shut"),TEXT("door")},
+  {TEXT("night_hush"),TEXT("The crickets stopped, all at once."),TEXT("the crickets stopped, half a minute of nothing, then came back"),TEXT("hush")},
+  {TEXT("roof_tick"),TEXT("The roof ticked overhead."),TEXT("the roof ticked overhead, tin or timber, with nothing up there"),TEXT("roof tick")},
+  {TEXT("empty_car"),TEXT("A car stood empty in the yard."),TEXT("a car stood empty and nobody was near it"),TEXT("empty car")},
  };
  const FString Who=Title.IsEmpty()?FString(TEXT("the place")):Title;
  for(const FWords& W:Table)if(Id==W.Id)
