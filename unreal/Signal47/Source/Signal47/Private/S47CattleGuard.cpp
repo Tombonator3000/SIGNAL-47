@@ -248,8 +248,8 @@ bool FS47CattleGuard::SelfTest(TArray<FString>& Lines)
   FS47CattleGuard G;Drive(G,3,24.5,22,true,nullptr,nullptr);G.Crossed(false,3,24.5);
   const int32 Again=Drive(G,6,24.5,22,true,nullptr,nullptr);
   FS47CattleGuard B;const int32 Held=Drive(B,5,24.5,22,false,nullptr,nullptr);
-  FS47CattleGuard R;FIn In;In.Night=5;In.Hour=24.5;In.bLive=true;In.bDriving=true;In.Speed=20;In.AheadM=100;
-  const bool bFirst=R.Step(.05,In,.5f).bCross;R.CrossRefused();In.AheadM=98;const bool bSecond=R.Step(.05,In,.5f).bCross;
+  FS47CattleGuard R;FIn In;In.Night=5;In.Hour=24.5;In.bLive=true;In.bDriving=true;In.Speed=20;In.AheadM=StartAtM(In.Speed);
+  const bool bFirst=R.Step(.05,In,.5f).bCross;R.CrossRefused();In.AheadM-=2.;const bool bSecond=R.Step(.05,In,.5f).bCross;
   Check(Again==1&&Held==0&&bFirst&&bSecond&&G.Done()==0,TEXT("unseen it may come again another night; refused it is asked again; never while something else holds the ground"));
  }
  // From night 5 sitting there with the engine running raises their attention, 3 to 6, once; never before (no danger in nights 1 to 4).
