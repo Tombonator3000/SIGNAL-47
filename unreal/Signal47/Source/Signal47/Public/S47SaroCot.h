@@ -4,6 +4,7 @@
 
 class US47Main;
 class UStaticMeshComponent;
+struct FS47MapView;
 
 // SARO-COT (Tom, 9 November): a bed at the station. Until now sleep at SARO was only "REST UNTIL MORNING" on the OPS terminal. An
 // army folding cot (canvas on two rails, X legs, a wool blanket folded at the foot, a pillow), built of plain shapes in the game's own
@@ -29,6 +30,18 @@ public:
 	FVector Center() const { return At; }
 	bool AlongZ() const { return bAlongZ; }
 	FString Place() const;
+	/** PT159-N2: the room it stands in, as NOW and the night log name it ("the east wing test lab"), and the way there from the control room. */
+	FString Room() const;
+	FString Way() const;
+	/** PT159-N2: the hours the station says to rest (from the night log's "before you sleep" at 00:15 until 07:00). */
+	static constexpr double RestFrom = 0.25, RestUntil = 7.0;
+	static bool RestDue(double Clock);
+	/** "REST / The cot in <room>. <way>. ..." (empty without a room) and, while RestDue and the cot stands, tonight's line of it. */
+	static FString RestLine(const FString& InRoom, const FString& InWay);
+	FString RestTask(double Clock) const;
+	/** PT159-N2: the cot on the survey sheet, road-local; and as a pin on the map view. */
+	bool MapSpot(double& OutRoadX, double& OutRoadZ) const;
+	void FillMap(FS47MapView& V) const;
 	/** What the placement measured, place by place. */
 	const TArray<FString>& Checks() const { return Notes; }
 	/** Lie down: until 08:00, or for this many hours. False with the reason on the session's feedback, as at OPS. */

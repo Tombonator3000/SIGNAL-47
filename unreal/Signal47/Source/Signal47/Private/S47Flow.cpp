@@ -16,6 +16,7 @@
 #include "S47Handling.h"
 #include "S47Breather.h"
 #include "S47TownUse.h"
+#include "S47SaroCot.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
 #include "S47Rhythm.h"
@@ -1477,6 +1478,9 @@ namespace S47FlowNotebook
 			if (M->Night && M->Night->Album && M->Night->Album->PendingLabPhoto() && !In.Next.Contains(TEXT("WET BENCH"))
 				&& !Tasks.ContainsByPredicate([](const FS47Task& T) { return T.Text.Contains(TEXT("WET BENCH")); }))
 				In.Tasks.Insert({ TEXT("PHOTO LAB: DEVELOP, FIX AND COLLECT YOUR EXPOSED PHOTOGRAPH AT THE WET BENCH."), false }, 0);
+			// PT159-N2 (playtest d159: no text said where to sleep): from the night log's "before you sleep" to the morning, REST and the
+			// cot's room with the way there from the control room
+			if (F.Cot) { const FString Rest = F.Cot->RestTask(F.Clock()); if (!Rest.IsEmpty()) In.Tasks.Add({ Rest, false }); }
 			// TASKS-TEN-20261113 (change 3): the town's word of the Breather (N1110) is a rumour notice, not a task: it stays in the town's
 			// talk and the field guide, off tonight's list
 			FString Card;
@@ -2754,6 +2758,7 @@ FS47MapView US47Flow::MapView() const
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Predecessor) M->Freeform->Predecessor->FillMap(V);
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Happenings) M->Freeform->Happenings->FillMap(V);
 	if (M->IsFreeform() && M->Freeform && M->Freeform->TownUse) M->Freeform->TownUse->FillMap(V); // the saucer map's sites, lures set out
+	if (M->IsFreeform() && M->Freeform && M->Freeform->Cot) M->Freeform->Cot->FillMap(V); // PT159-N2: where the cot stands at SARO
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Townsfolk) M->Freeform->Townsfolk->FillMap(V); // where one of the town was last seen
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Visitors) M->Freeform->Visitors->FillMap(V); // where Baca says to look
 	if (M->IsFreeform() && M->Freeform) M->Freeform->DossierMap(V); // LOOP-DOSSIER-GIVES-20261113: where each file of the unknown was first logged
