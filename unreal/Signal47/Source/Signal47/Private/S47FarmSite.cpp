@@ -902,6 +902,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  else
  {
   const double To=FVector::Dist(BodyAt,Feet);
+  bool bArroyoSettling=false;
   // N1110 (N1110-6): once in the game, from night 4 and after two, the Pale One does not pass the player who has learned to stand still in the dark
   // (S47RuleBreak.h): it stops, turns its head, and comes on at a walk. The record is the log and spends it.
   if((VisitWho==1||VisitWho==2)&&M->Freeform&&!Lure.Active()) // IDLE-LURE: not while it is at the truck. N1110 (pace): the Tall One may break the rule too, not only the crab
@@ -912,6 +913,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    Rule.bLearned=M->Freeform->HasFinding(TEXT("rule-still-held"));Rule.bSpent=bRuleBrokenThisSession||M->Freeform->HasFinding(TEXT("rule-pale-broken"));
    if(PlanNow.bBreaksRule&&bPlanBegan){Rule.bLearned=true;Rule.bSpent=bPlanBroke;} // SCEN-ARROYO-20261121: this one never passes (once this visit)
    Rule.bStillDark=bNothingToGoOn;Rule.bInside=Tk->Indoors();Rule.Dist=To;Rule.bAwayOutdoors=M->Freeform->AwayOutdoorsNow(); // DARK-OUT-20261117
+   bArroyoSettling=bPlanBegan&&PlanNow.bBreaksRule&&bBodyOut&&Rule.bStillDark&&FS47RuleBreak::Eligible(Rule);
    RuleBreak.Step(Dt,Rule);
    if(RuleBreak.TakeBroke())
    {
@@ -978,6 +980,9 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // lost the trail; and a player up high over it is not reached: it stops below within its reach, and after a while it goes.
   if(PlanNow.bStages&&bPlanBegan&&VisitWho==1&&!Lure.Active()&&!RuleBreak.Active()&&BodyClock>=1.6)
    Speed=FS47Arroyo::StageSpeed(BodyClock-1.6,Speed,bChaseOn&&(Chase.Phase()==FS47FieldChase::EPhase::Search||Chase.Phase()==FS47FieldChase::EPhase::Lost));
+  // While the player tries the stillness rule, leave time for its stop and turn rather than rushing inside the cue's range.
+  if(bArroyoSettling)
+   Speed=FMath::Min(Speed,(To-FS47RuleBreak::NearestStart)/FS47RuleBreak::SettleSeconds);
   if(PlanNow.bHighSafe&&bPlanBegan&&VisitWho==1&&!Lure.Active())
   {
    const double Flat=FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Feet.X,Feet.Z));
