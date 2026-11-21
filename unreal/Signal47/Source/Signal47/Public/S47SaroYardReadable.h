@@ -22,6 +22,10 @@ namespace S47SaroYard
  constexpr int32 RailCutTriangles = 192;
  /** S47ExteriorFixtures cut RailCutBoxes out of g234 with its own trim: rebuild those two lines natively with their openings. */
  void RailsCut(AS47Web* W);
+ /** PT160-DARK-20261121 (playtest d160: the step lights went dark with SARO's power in a cut, the stairs lost): pure; the lights'
+  *  level from the night (0..1), SARO's power (0..1) and the battery's floor (s47.saro.YardBattery, default .35): never under the
+  *  battery's floor at night, as emergency lighting. */
+ float LightLevel(float Night, float SaroPower, float Battery);
  /** Per frame: the cvar, the area, the night and SARO's power. */
  void Update(AS47Web* W);
  /** The flights' and the ground strip's floor, for US47Night::SaroFloorAt (false where this has nothing to say, or it is off). */

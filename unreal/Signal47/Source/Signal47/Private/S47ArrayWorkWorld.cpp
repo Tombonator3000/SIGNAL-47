@@ -1,6 +1,7 @@
 // ARRAY-WORK-20261120: the array's faults, sectors, repair steps, sabotage and alarm in the world (S47ArrayWork.h has the rules).
 #include "S47FreeformWorld.h"
 #include "S47ArrayWork.h"
+#include "S47FreeformDirector.h"
 #include "S47Freeform.h"
 #include "S47FieldRadio.h"
 #include "S47Fx.h"
@@ -54,6 +55,8 @@ TArray<FString> FS47FreeformWorld::DownDishes() const
 FString FS47FreeformWorld::DishStatus(const FString& Dish) const
 {
  bool bSab=false;const EArrayFault K=DishFault(Dish,&bSab);
+ // SCEN-ARRAYORBS-20261121: S-02 or S-03 dropping out for a second while the lights are over them (S47ArrayOrbs.h); no fault, nothing kept
+ if(K==EArrayFault::None&&M&&M->Freeform&&M->Freeform->Director&&M->Freeform->Director->ArrayOrbsDropout(Dish))return TEXT("NO SIGNAL");
  if(K==EArrayFault::None)return TEXT("OK");
  if(!S47ArrayWork::Faults()||(Dish==ServiceTarget&&HasArrayFault()&&ServiceKind==EArrayFault::None))return Wear.BranchOfDish(Dish)?TEXT("OUT OF SERVICE"):TEXT("OFF REMOTE");
  return S47ArrayWork::StatusWord(K,bSab&&S47ArrayWork::Sabotage());
@@ -93,6 +96,11 @@ void FS47FreeformWorld::ServiceMended()
 {
  if(ServiceKind==EArrayFault::Skewed)ApplySkew(ServiceDishIndex(),false);
  Repaired.AddUnique(ServiceTarget);
+ // PT160 (playtest d160: S-05 signed off at 18:25 day 2 and the day's fault took S-05 again the same second, so NOW, OPS and the
+ // ARRAY PC kept the old order's words): the day a dish is mended has had its fault; the next one drops off on another day. The kind
+ // is kept for the order's sign-off (OrderFaultKind).
+ MendedKind=ServiceKind;
+ if(M&&M->Freeform)LastFaultDay=M->Freeform->Day();
  if(bSabotaged)UE_LOG(LogTemp,Display,TEXT("S47: array work: sabotaged %s mended"),*ServiceTarget);
  ServiceKind=EArrayFault::None;bSabotaged=false;SabTrace=0;bMiniSpliced=false;
  PlaceTrace();
@@ -537,15 +545,15 @@ void FS47FreeformWorld::HideArrayWork()
 void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
 {
  // ARRAY-WORK-20261120: all optional; an older save has none and keeps the old relay order, no trace, no alarm
- S47J::Set(O,TEXT("serviceKind"),S47ArrayWork::FaultId(ServiceKind));S47J::Set(O,TEXT("sabotaged"),bSabotaged);S47J::Set(O,TEXT("sabTrace"),SabTrace);S47J::Set(O,TEXT("sabDay"),SabDay);
+ S47J::Set(O,TEXT("serviceKind"),S47ArrayWork::FaultId(ServiceKind));S47J::Set(O,TEXT("mendedKind"),S47ArrayWork::FaultId(MendedKind));S47J::Set(O,TEXT("sabotaged"),bSabotaged);S47J::Set(O,TEXT("sabTrace"),SabTrace);S47J::Set(O,TEXT("sabDay"),SabDay);
  S47J::Set(O,TEXT("preAz"),PreAz);S47J::Set(O,TEXT("preEl"),PreEl);S47J::Set(O,TEXT("repairedDishes"),Repaired);S47J::Set(O,TEXT("arrayAlarm"),Alarm.Save());
 }
 void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
 {
  Mini.Reset();MiniFor=0;bMiniSpliced=false; // ARRAY-MINI-20261120: a job in hand is not saved
- ServiceKind=EArrayFault::None;bSabotaged=false;SabTrace=SabDay=0;PreAz=PreEl=0;Repaired.Reset();Alarm=S47ArrayWork::FAlarm();bAlarmBase=false;AlarmBeepIn=0;AlarmTold=0;StepSaid.Empty();
+ ServiceKind=MendedKind=EArrayFault::None;bSabotaged=false;SabTrace=SabDay=0;PreAz=PreEl=0;Repaired.Reset();Alarm=S47ArrayWork::FAlarm();bAlarmBase=false;AlarmBeepIn=0;AlarmTold=0;StepSaid.Empty();
  if(!O)return;
- ServiceKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("serviceKind")));
+ ServiceKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("serviceKind")));MendedKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("mendedKind")));
  bSabotaged=S47J::Bool(O,TEXT("sabotaged"))&&HasArrayFault();SabTrace=bSabotaged?FMath::Clamp(S47J::Int(O,TEXT("sabTrace")),0,3):0;SabDay=FMath::Max(0,S47J::Int(O,TEXT("sabDay")));
  const double Az=S47J::Num(O,TEXT("preAz")),El=S47J::Num(O,TEXT("preEl"));PreAz=FMath::IsFinite(Az)?Az:0;PreEl=FMath::IsFinite(El)?El:0;
  for(const FString& D:S47J::Strs(O,TEXT("repairedDishes")))if(D.Len()==4&&D.StartsWith(TEXT("S-"))&&Repaired.Num()<27)Repaired.AddUnique(D);

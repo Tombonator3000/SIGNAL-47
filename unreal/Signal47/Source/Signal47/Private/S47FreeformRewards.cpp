@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47Album.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47FieldLife.h"
@@ -13,6 +14,7 @@
 #include "S47Openings.h"
 #include "S47Places.h"
 #include "S47Story.h"
+#include "S47TonightNote.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Web.h"
@@ -133,13 +135,13 @@ bool FS47FreeformSession::SlipNote(const FString& Line)
  if(!Line.IsEmpty()&&SlipLines.Num()<12)SlipLines.Add(Line);
  return true;
 }
-FString FS47FreeformSession::CloseSlip(const FString& Title,const FString& Tail)
+FString FS47FreeformSession::CloseSlip(const FString& Title,const FString& Tail,bool bAllowance)
 {
  if(SlipDepth<=0)return FString();
  SlipDepth=0;
- const FString Allowance=AllowanceLine();
- const FString Text=S47LoopLedger::SlipText(Title,SlipLines,SlipPaid,SlipHeld,Tail.IsEmpty()?Allowance:Tail+TEXT(" ")+Allowance,bLabRegister?TEXT("DARKROOM"):TEXT("OPS")); // LOOP-DESK-20261120: stamped where it was registered
- SlipLines.Reset();
+ const FString Allowance=bAllowance?AllowanceLine():FString();
+ const FString Text=S47LoopLedger::SlipText(Title,SlipLines,SlipPaid,SlipHeld,Tail.IsEmpty()?Allowance:Allowance.IsEmpty()?Tail:Tail+TEXT(" ")+Allowance,bLabRegister?TEXT("DARKROOM"):TEXT("OPS")); // LOOP-DESK-20261120: stamped where it was registered
+ SlipLines.Reset();LastSlip=Text;
  // the desk stamp, heavier than a pay's click; a first of its kind on it rings as a milestone does (S47Feedback)
  if(M&&IsValid(M->Audio))M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.55f,.Rate=1.3f});
  if(bSlipMilestone)TierSound(S47Feedback::ETier::Milestone);
@@ -410,6 +412,46 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   }
   Check(bPay&&bMoved,TEXT("LOOP-LEDGER: the Virgo A night card pays $2 more and, on the seed's nights, takes the night's odd take from the pulsar; hydrogen drift leaves it there"));
   S.Stop();V.Stop();
+ }
+ if(S47LoopLedger::On())
+ { // PT160-LOOPS-20261121 (playtest d160): the hooks themselves, as a night 2 plays them
+  // a. a routine card registered at OPS (RegisterComparison) gets one stamped slip: the card's rate, each bonus, no field allowance
+  FS47FreeformSession R(nullptr);R.Begin(nullptr);R.Tutorial=0;R.TestLiveRules();R.AddDay(2);R.DayNumber=2;R.WorldClock=86400.+21*3600.;
+  const int32 Card=R.Work.IndexOfByPredicate([](const FJob& X){return X.Day==2&&X.Slot==1&&X.bGenerated&&X.CaseTest<0;});
+  bool bSlip=false;FString Slip;
+  if(Card>=0)
+  {
+   FJob& J=R.Work[Card];J.Stage=EJobStage::Recorded;J.bAnomaly=false;J.RecordingSoundVersion=2;J.RecordingQuality=.95;J.SkyBy=1;R.Selected=Card;
+   const int32 Cash0=R.Budget();TArray<FString> Parts;const int32 Bonus=R.JobBonus(J,nullptr,&Parts);
+   const bool bReg=R.RegisterComparison(TEXT("normal"));Slip=R.LastSlip;const int32 Paid=R.Budget()-Cash0;
+   bSlip=bReg&&Paid>0&&R.Work[Card].Stage==EJobStage::Filed&&!R.SlipOpen()&&Slip.StartsWith(FString::Printf(TEXT("OPS PAY SLIP / ROUTINE RESULT %s / PAID $%d / $%d the card's rate"),*R.Work[Card].Id,Paid,Paid-Bonus))
+    &&Parts.Num()>=1&&Slip.Contains(Parts[0])&&!Slip.Contains(TEXT("llowance"))&&R.Feedback.Contains(TEXT("the pay is on the slip"));
+  }
+  Check(bSlip,*FString::Printf(TEXT("PT160: a routine card registered at OPS stamps one pay slip, its rate and each bonus on it: \"%s\""),*Slip));
+  // b. the night card's choice is on the tonight note's card row from night 2, until the card is begun
+  const int32 Third=R.Work.IndexOfByPredicate([](const FJob& X){return X.Day==2&&X.Slot==2&&X.bGenerated&&X.CaseTest<0;});
+  bool bChoice=false;
+  if(Third>=0)
+  {
+   R.Work[Third].Source=2;const FString Hi=R.ThirdCardChoice(R.Work[Third]);
+   R.Selected=Third;const bool bChose=R.ChooseThird(true);const FString Vi=R.ThirdCardChoice(R.Work[Third]);
+   R.Work[Third].Stage=EJobStage::Pointed;const FString Begun=R.ThirdCardChoice(R.Work[Third]);R.Work[Third].Stage=EJobStage::New;
+   S47TonightNote::FIn In;In.bFreeform=true;In.Clock=R.WorldClock;S47TonightNote::FIn::FCard C;C.Id=R.Work[Third].Id;C.Source=TEXT("VIR A");C.Up=86400.+25.5*3600.;C.Shut=86400.+28*3600.;C.Pay=10;C.bNightWatch=true;C.Choice=Vi;In.Cards.Add(C);
+   const S47TonightNote::FNote N=S47TonightNote::Build(In);
+   bChoice=Hi.Contains(TEXT("Virgo A for $2 more"))&&bChose&&Vi.Contains(TEXT("hydrogen drift"))&&Begun.IsEmpty()
+    &&N.Lines.ContainsByPredicate([&Vi](const S47TonightNote::FLine& L){return L.What.Contains(TEXT("Night watch card"))&&L.What.EndsWith(Vi);});
+  }
+  Check(bChoice,TEXT("PT160: from night 2 the night watch card's row says the other survey (Virgo A for $2 more, or hydrogen drift) and that it is chosen at OPS, until the card is begun"));
+  R.Stop();
+  // c. a print collected at the wet bench says the chemicals on the weekly sheet (BenchChemicals, the bench's own call)
+  TArray<FS47AlbumShot> Shots;
+  {FS47AlbumShot P;P.Id=TEXT("bench1");P.Clock=22.6*3600.;P.LabStage=3;Shots.Add(P);}
+  {FS47AlbumShot P;P.Id=TEXT("town1");P.Clock=23*3600.;P.LabStage=3;P.bTownDev=true;Shots.Add(P);}
+  {FS47AlbumShot P;P.Id=TEXT("wet1");P.Clock=23.5*3600.;P.LabStage=1;Shots.Add(P);}
+  const FString Chem=BenchChemicals(Shots,TEXT("bench1"),8,true);
+  Check(Chem==S47LoopLedger::ChemicalsLine(1)&&Chem.Contains(TEXT("-$2 on the weekly sheet"))&&BenchChemicals(Shots,TEXT("town1"),8,true).IsEmpty()&&BenchChemicals(Shots,TEXT("wet1"),8,true).IsEmpty()
+   &&BenchChemicals(Shots,TEXT("bench1"),15,true).IsEmpty()&&BenchChemicals(Shots,TEXT("bench1"),8,false).IsEmpty()&&WeekPrintsIn(Shots,1)==1,
+   *FString::Printf(TEXT("PT160: the night 1 print collected at the wet bench says \"%s\"; a town print, one still wet, a week already reviewed: nothing"),*Chem));
  }
  { // 4: NOW's TONIGHT row: Ward's reply when nothing is out there; first in Tasks()
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;

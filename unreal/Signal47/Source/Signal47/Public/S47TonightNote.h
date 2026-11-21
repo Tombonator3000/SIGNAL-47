@@ -66,7 +66,8 @@ namespace S47TonightNote
   // TASKS-TEN-20261113 (change 4): the night's job cards, counted one way (FS47FreeformSession::CardsUp): those up now on one row
   // ("OPS: 2 job cards up.", key "cards"); each not up yet named with its window ("card:<id>"), never counted as open. Filed ones
   // are counted from the list's own lines, as before.
-  struct FCard { FString Id, Source; double Up = -1, Shut = -1; int32 Pay = 0; bool bUp = false, bNightWatch = false; };
+  // Choice: PT160-LOOPS-20261121, the third card's other survey said on its row while it can still be chosen at OPS ("Or Virgo A, $2 more: choose at OPS.")
+  struct FCard { FString Id, Source; double Up = -1, Shut = -1; int32 Pay = 0; bool bUp = false, bNightWatch = false; FString Choice; };
   TArray<FCard> Cards;
   bool bNightWatch = false;     // LOOP-NIGHT-WATCH-20261113: that card is the night watch (after midnight); the hours till then are his own
   bool bSlip = false;           // a live bearing slip whose circle on the map is still to be stood in

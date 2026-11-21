@@ -21,6 +21,9 @@ namespace S47RoadGlimpse
   double Side=1;         // the shoulder it comes from as the driver sees it: +1 the right, -1 the left
   bool bLooks=false;     // the tall one stops a moment on the crown of the road, turned to the lights
   bool bTracks=false;    // it leaves prints on the far shoulder
+  // SCEN-CATTLEGUARD-20261121 (S47CattleGuard.h): its crossing's time against its usual (1: as before). The scenario at the cattle
+  // guard has the low one cross slower and stop low on the crown (bLooks), so that it is long enough in the lights for a photograph.
+  double Slow=1;
  };
  inline constexpr double FromM=60,ToM=120;
  // Gone once the truck is this near, wherever it is in its crossing: never near.

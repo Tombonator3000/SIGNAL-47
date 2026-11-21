@@ -93,6 +93,10 @@ namespace S47FreeformTerminal
  bool CalmNow();
  float DueLevel(double Seconds,bool bCalm);
  FW DueRing(FW Inner,TFunction<bool()> Due);
+ // PT160 (playtest d160, 382->383: the receiver's lock moved the TUNE page ~20 px as the grey key's reason went away, and clicks missed):
+ // a Big key with a why-line (Big(...,Why)) laid over a room as tall as the key and WhyLines lines of its reason, so the reason coming
+ // and going never moves the page around it. The room is an invisible stand-in (Hidden: measured, never drawn, hit or focused).
+ FW HoldRoom(FW Key,int32 WhyLines=2);
  // RX-LOOK-20261113 (-> M3, M6; Tom 13 November: «Få receiver til grafisk å se mer ut som bilde nr. to. Masse FX.»): the receiver PC's
  // own frame, on every one of its tabs, after Tom's reference picture: the header (a dish emblem, SARO OPS, the station's name, the
  // date and clock, the array's pointing), the tab row behind the page's title in an amber box (the same labels, selected look and due

@@ -67,6 +67,11 @@ private:
  // FIX10-10: the ceiling tubes have a wall switch inside the lab door; Freeform starts with it off (no saved key = off).
  bool bTubesOn=false,bTubeSwitch=false;TWeakObjectPtr<class USceneComponent> TubeLever;
  bool TubeSwitchControls();void UseTubeSwitch();
+ // PT160-DARK-20261121 (playtest d160, 430.png: the test lab with the cot pitch black at 20:33 with the power back on night 3; the tubes'
+ // switch was off since the start): s47.eastwing.LabNightLight 1 (default): at night with current, one in the test lab finds its tubes
+ // on (the switch thrown for him, heard and said), unless he switched them off himself on this visit to the lab. 0: as before.
+ bool bLabWasIn=false,bLabHeldOff=false;
+ static bool LabAutoOn(bool bOn,bool bIsFree,bool bIsPowered,bool bInLab,bool bDark,bool bTubesAreOn,bool bHeldOffByHand){return bOn&&bIsFree&&bIsPowered&&bInLab&&bDark&&!bTubesAreOn&&!bHeldOffByHand;}
  // PLAYTEST-20261115 (Tom, d74): the garage's three tubes have their own switch inside by the roll-up door ("garageTubes"; an older
  // save without it keeps them with the lab switch, as they were). bGarage: which switch a tube answers to.
  bool bGarageTubesOn=false,bGarageSwitch=false;TWeakObjectPtr<class USceneComponent> GarageLever;

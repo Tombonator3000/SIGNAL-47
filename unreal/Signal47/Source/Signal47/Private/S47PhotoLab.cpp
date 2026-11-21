@@ -358,7 +358,9 @@ void FS47PhotoLab::UseWetBench()
 	const TArray<TPair<FString, FString>> LabSteps = {
 		{ TEXT("1 / DEVELOP EXPOSED FILM"), TEXT("Door shut, safelight on. The original negative is kept.") },
 		{ TEXT("2 / TRANSFER PRINT TO FIXER"), TEXT("Until it is fixed, white light ruins the print.") },
-		{ TEXT("3 / COLLECT THE ORIGINAL"), TEXT("The print is safe in any light now. Take it to OPS.") }
+		// PT160-LOOPS-20261121 (playtest d160: the bench sent the print to OPS, and OPS said nothing to claim): with s47.loop.Desk the
+		// bench registers the print's claim itself (RegisterAtBench), so it no longer says OPS
+		{ TEXT("3 / COLLECT THE ORIGINAL"), S47LoopDesk::On() ? TEXT("The print is safe in any light now. Any claim on it is stamped here as it is collected.") : TEXT("The print is safe in any light now. Take it to OPS.") }
 	};
 	Rows.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  ") + Shot->Place));
 	Rows.Add(S47Kit::Steps(LabSteps, Stage));
@@ -378,7 +380,8 @@ void FS47PhotoLab::UseWetBench()
 		if (!M->Night->Album->AdvanceLabPhoto(Id, Stage)) return;
 		if (Room && Stage == 0) Room->Reprinted(Id);
 		if (US47Audio* A = Au()) A->PourThree(Y->WetPrint.WorldPosition());
-		Toast(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f);
+		Toast(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.")
+			: S47LoopDesk::On() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f); // PT160-LOOPS-20261121
 		M->RequestAutosave();
 		if (Stage < 2) { UseWetBench(); return; }
 		// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
@@ -400,14 +403,12 @@ void FS47PhotoLab::UseWetBench()
 		Done.Add(S47Kit::Text(!S47LoopDesk::On() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")
 			: AtBench > 0 ? TEXT("Original collected; the original stays in your album.") : TEXT("Original collected; the original stays in your album. A print's claim is registered here at the bench, not at OPS.")));
 		// LOOP-LEDGER-20261120: the chemicals were used: what the weekly sheet charges for it (WeekCosts counts it by the frame's day)
-		if (S47LoopLedger::On() && Finished && !Finished->bTownDev && M->Freeform->RulesLive())
+		// PT160-LOOPS-20261121: the line from FS47FreeformSession::BenchChemicals (the self-test's), and in the log for playtests
+		if (const FString Chem = FS47FreeformSession::BenchChemicals(M->Night->Album->Shots(), Id, M->Freeform->NextReviewDay(), M->Freeform->RulesLive()); !Chem.IsEmpty())
 		{
-			const int32 ShotDay = FMath::Max(1, int32(FMath::FloorToDouble((Finished->Clock - 8 * 3600.) / 86400.)) + 1), ShotWeek = (ShotDay - 1) / 7 + 1;
-			if (ShotWeek * 7 + 1 >= M->Freeform->NextReviewDay())
-			{
-				Done.Add(S47Kit::Text(S47LoopLedger::ChemicalsLine(M->Freeform->WeekCosts(ShotWeek).Prints)));
-				if (US47Audio* A = Au()) { A->Sfx(TEXT("click"), FS47Sound{ .Gain = .4f, .Rate = .7f, .When = .35f }); A->Sfx(TEXT("paper1"), FS47Sound{ .Gain = .3f, .When = .45f }); } // the sheet's tick
-			}
+			Done.Add(S47Kit::Text(Chem));
+			UE_LOG(LogTemp, Display, TEXT("S47: darkroom chemicals: %s (%s)"), *Chem, *Id);
+			if (US47Audio* A = Au()) { A->Sfx(TEXT("click"), FS47Sound{ .Gain = .4f, .Rate = .7f, .When = .35f }); A->Sfx(TEXT("paper1"), FS47Sound{ .Gain = .3f, .When = .45f }); } // the sheet's tick
 		}
 		if (M->Night->Album->PendingLabPhoto()) Done.Add(S47Kit::Button(TEXT("DEVELOP NEXT EXPOSED PHOTOGRAPH"), [this] { UseWetBench(); }, true));
 		if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Done)));
