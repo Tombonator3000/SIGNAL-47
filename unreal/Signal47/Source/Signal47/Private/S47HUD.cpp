@@ -224,6 +224,7 @@
 #include "SS47Crt.h"
 #include "S47EyeGlint.h"
 #include "S47TripoNew.h"
+#include "S47Tripo5.h"
 #include "S47MesaDinerV2.h"
 #include "S47Tripo1115.h"
 #include "S47Fab1116.h"
@@ -400,6 +401,7 @@ void AS47HUD::Start()
 		bOk &= S47ShotStills::SelfTest(Lines); // (DIRECTOR-MODE-01 stills: picture names, frames, top height, warnings, the sheet)
 		bOk &= S47EyeGlint::SelfTest(Lines); // (ALIEN-EYES: the faint dot in the aliens' eyes, only in the dark and within 50 m)
 		bOk &= S47TripoNew::SelfTest(Lines); // (TRIPO-NEW: Tom's nine Tripo models of 9 November, private, with stand-ins when missing)
+		bOk &= S47Tripo5::SelfTest(Lines); // (TRIPO5-20261121: Tom's five figures of the encounter sheets, private, glimpse_<id> props)
 		bOk &= S47MesaDinerV2::SelfTest(Lines); // (MESA-DINER-V2: the plan's openings, aisles and routes; today's diner when the parts are missing)
 		bOk &= S47Fab1116::SelfTest(Lines); // (FAB-1116: Tom's Megascans asphalt, ground and nature of 16 November, today's when missing)
 		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)

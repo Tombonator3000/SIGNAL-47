@@ -1,6 +1,7 @@
 #include "S47RoadGlimpse.h"
 #include "S47NightRhythm.h"
 #include "S47TripoNew.h"
+#include "S47Tripo5.h"
 #include "S47AlienKinds.h"
 
 namespace S47RoadGlimpseLocal
@@ -24,6 +25,8 @@ const TCHAR* S47RoadGlimpse::PathOf(const FString& Id)
  if(Id==TEXT("tall"))return Tall;
  if(Id==TEXT("shadow"))return Shadow;
  if(Id==TEXT("crawler"))return Crawler;
+ // TRIPO5-20261121: Tom's five figures of the encounter sheets (S47Tripo5), each the prop glimpse_<id>; asked for by name only.
+ if(const S47Tripo5::FModel* T5=S47Tripo5::Find(Id))return T5->Path;
  return nullptr;
 }
 

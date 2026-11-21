@@ -177,6 +177,7 @@ void FS47DevFreeform::ClearRunning()
  if(M->Night&&M->Night->Glimpses)M->Night->Glimpses->DevClear();
  if(EyeGlintClear)EyeGlintClear();
  if(TripoNewClear)TripoNewClear();
+ if(Tripo5Clear)Tripo5Clear();
  if(WorldFixesClear)WorldFixesClear();
  S47FloodProbe::StopLive(M);
  if(F->Happenings)F->Happenings->DevClear(false);
@@ -1752,6 +1753,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddEconomy(E);
  AddEyeGlint(E);
  AddTripoNew(E);
+ AddTripo5(E);
  AddReach(E);
  AddWorldFixes(E);
  AddSaroFixes(E);
@@ -1786,6 +1788,7 @@ void FS47DevFreeform::Stop()
  Waiting.Reset();bNatural=false;bUnattended=false;Speed=SpeedUsed=1;Holding.Empty();bFlagRead=false;
  if(EyeGlintClear)EyeGlintClear();
  if(TripoNewClear)TripoNewClear();
+ if(Tripo5Clear)Tripo5Clear();
  if(WorldFixesClear)WorldFixesClear();
  if(Menu)
  {
@@ -1876,6 +1879,8 @@ void FS47DevFreeform::StepSweep(double Dt)
   bSweepInit=true;FParse::Value(FCommandLine::Get(),TEXT("S47DevSweep="),SweepDir);FParse::Value(FCommandLine::Get(),TEXT("S47DevSweepGroup="),SweepOnly);
   // VISIBLE-GEAR-20261114: -S47GearShots=/tmp/dir is the sweep of the "Visible gear" group alone (S47PhysicsDev.cpp: gear-<what>.png)
   if(SweepDir.IsEmpty()&&FParse::Value(FCommandLine::Get(),TEXT("S47GearShots="),SweepDir))SweepOnly=TEXT("Visible gear");
+  // TRIPO5-20261121: -S47Tripo5Lineup=/tmp/dir is the sweep of the "Tripo 5" group alone (S47Tripo5Dev.cpp: tripo5-<id>-<when>.png)
+  if(SweepDir.IsEmpty()&&FParse::Value(FCommandLine::Get(),TEXT("S47Tripo5Lineup="),SweepDir))SweepOnly=TEXT("Tripo 5");
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!SweepDir.IsEmpty()&&(!SweepDir.StartsWith(TEXT("/tmp/"))||!User.StartsWith(TEXT("/tmp/"))||!DevRun())){UE_LOG(LogS47DevFreeform,Error,TEXT("S47: F10 sweep needs a /tmp directory and profile, in a developer run"));SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,1);}
  }
