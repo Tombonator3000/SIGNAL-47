@@ -60,6 +60,7 @@
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47Town.h"
+#include "S47TownRemodel.h"
 #include "S47TownLayer.h"
 #include "S47TripoNew.h"
 #include "S47Tripo1115.h"
@@ -1190,7 +1191,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;WarnFollowEvent.Reset();WarnFollowAt=-1;WarnFollowTry=0;WarnFollowNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
- Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
+ Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;ReachTryAt=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
@@ -1352,6 +1353,8 @@ void FS47Happenings::Stop()
 {
  CallGen=S47Hap::NextCallGen(); // ANYWHERE-20261108: no call still on its way is heard by what follows
  Life.Reset();
+ // SCEN-SHADOWMAN: a forewarning under way (the projector's loop, the Plaza's forced show) does not outlive the run that began it.
+ if(!IsEngineExitRequested()&&!GExitPurge){if(bShadowLoop&&IsValid(M)&&IsValid(M->Audio))M->Audio->Stop(TEXT("shadowProjector"),.3f);if(bShadowProj)S47TownRemodel::SetShowForced(TEXT("cinema"),false);bShadowLoop=bShadowProj=false;}
  // The big night's hold on SARO's power, the truck's lamps and the motors is let go first, whatever else is.
  EndBigEffects();
  // At process exit the object array may already be gone: IsValid(M) itself faults there (seen in the Reyes and journey runs

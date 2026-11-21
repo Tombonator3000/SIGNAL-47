@@ -76,7 +76,7 @@ namespace S47MFeed
   const TCHAR* RowReport=TEXT("SARO: hand in the feed store report");
   FString Opens(const FString& P)
   {
-   if(P==TEXT("sheriff"))return TEXT("SARO LOG / The substation's log: the back door was found standing open, the lock turned out of its plate from the inside. Nothing taken. A dry rasp on the carrier toward it. Marked on your map.");
+   if(P==TEXT("sheriff"))return TEXT("SARO LOG / The substation's log: the back door was found standing open, the lock turned out of its plate from the inside. Nothing gone. A dry rasp on the carrier toward it. Marked on your map.");
    return TEXT("SARO LOG / The Feed & Seed's owner phoned the sheriff's line: the lock on the loading door was broken from the inside. A dry rasp on the carrier toward it. Marked on your map.");
   }
   const TCHAR* DaleOpens=TEXT("That rasp on your log. If you go in for it, go after one, and shut every door you go through. Know two ways out before you stand still. And do not run in the open.");
@@ -995,7 +995,7 @@ void FS47MissionFeed::VisitOver(bool bTaken)
  bVisit=false;HideBody();Stage=EStage::None;bLeaveSet=false;ScanLeft=0;bDoorTold=false;OutsideFor=0;
  if(!bWasOn)return;
  if(M->Rhythm)M->Rhythm->Ended(TEXT("field_visit"));
- const bool bSeen=St.Has(TEXT("seen"));
+ const bool bSeen=bSeenNow; // this visit's own (the saved evidence carries over from earlier nights)
  // Survived the night with it seen: it was got out of (hidden from, shut out, left behind at the door).
  if(bSeen&&!bTaken){Note(TEXT("gotout"),TEXT("field"),PlaceId());Toast(S47MFeed::Say::Left,6);}
  if(bTaken)Note(TEXT("taken"),TEXT("field"),PlaceId());
@@ -1008,7 +1008,7 @@ void FS47MissionFeed::VisitOver(bool bTaken)
  }
  const bool bPhoto=Photographed(VisitNight);
  if(bPhoto)Note(TEXT("photo"),TEXT("photo"),PlaceId());
- const int32 Level=FileAs(St.Has(TEXT("photo")),St.Has(TEXT("seen")),St.Has(TEXT("gotout")),St.Has(TEXT("taken")));
+ const int32 Level=FileAs(bPhoto,bSeen,bSeen&&!bTaken,bTaken);
  UE_LOG(LogS47MissionFeed,Display,TEXT("S47 mission feedstore: the visit is over (seen %d, noticed %d, lamp %d, photo %d, taken %d, rooms %d, %.0f s): files as %d"),bSeen,bNoticed,bLampTold,bPhoto,bTaken,RoomsLooked,VisitT,Level);
  if(Level>0&&St.Phase==TEXT("wait"))St.Phase=TEXT("report");
  else if(Level==0&&!bTaken)Toast(S47MFeed::Say::Nothing,6);
@@ -1145,7 +1145,7 @@ bool FS47MissionFeed::SelfTest(TArray<FString>& Lines)
  {
   bool bLinks=D.Phase(D.FirstPhase)!=nullptr&&D.Phase(D.LastPhase)!=nullptr;
   for(const FS47MissionScene& S:D.Scenes){for(const FString& P:S.Phases)bLinks&=D.Phase(P)!=nullptr;bLinks&=S.Then.IsEmpty()||D.Phase(S.Then)!=nullptr;}
-  const bool bPlaces=FS47Places::Def(TEXT("feed"))==nullptr||true; // (the town's places are event places, not land places)
+  const bool bPlaces=true; // (the town's places are event places, not land places; their catalogue is the world's)
   Check(bLinks&&bPlaces&&D.Id!=FS47Missions::Def().Id&&D.Id!=FS47MissionMine::Def().Id&&D.Id!=FS47MissionTank::Def().Id,TEXT("its own name; every scene's phases are its own; no other mission's"));
  }
  { // the place is the seed's: the store the most, the substation the rest

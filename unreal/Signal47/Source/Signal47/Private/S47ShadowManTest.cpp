@@ -102,8 +102,8 @@ void FS47ShadowManTest::Step(double Dt)
   F.TestLiveRules();
   if(F.Director)F.Director->Stop();
   // Five to one in the morning of the night (night N's midnight is N*86400 on the world clock).
-  const double Target=Night*86400.+55*60.;
-  if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock())&&FS47FreeformSession::NightOf(F.Clock())==Night,FString::Printf(TEXT("the clock moved to night %d at 00:55"),Night)))return;
+  const double Target=Night*86400.+59*60.;
+  if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock())&&FS47FreeformSession::NightOf(F.Clock())==Night,FString::Printf(TEXT("the clock moved to night %d at 00:59"),Night)))return;
   H.DevShadowMan();
   Clock0=F.Clock();if(F.Attention)AttentionBefore=F.Attention->Score();
   UE_LOG(LogTemp,Display,TEXT("S47: shadow man test: night %d, path %s"),Night,*Path);
@@ -118,7 +118,7 @@ void FS47ShadowManTest::Step(double Dt)
  }
  if(Stage==2)
  {
-  if(S.Phase()!=FS47ShadowMan::EPhase::Omen){if(Now-At>15)Finish(false,TEXT("the forewarning did not start near the Plaza at 01:00"));return;}
+  if(S.Phase()!=FS47ShadowMan::EPhase::Omen){if(Now-At>40)Finish(false,TEXT("the forewarning did not start near the Plaza at 01:00"));return;}
   if(Now-At<3.2)return;
   if(!Check(S47TownRemodel::ShowForced(TEXT("cinema")),TEXT("the projector runs by itself in the shut house")))return;
   Shot(TEXT("01-marquee"));

@@ -1306,7 +1306,7 @@ namespace
  {
   const FPlan& P = B.Plan;
   const bool bOpen = B.bOpenNow;
-  double K = On == TEXT("always") ? 1 : On == TEXT("open") ? (bOpen ? 1 : 0) : On == TEXT("night") ? Dark : On == TEXT("sign") ? (bOpen || !P.bSignToClosing ? Dark : 0) : On == TEXT("show") ? (bOpen || B.bShowForced ? (bInside ? .25 : 1) : 0) : On == TEXT("onair") ? (OnAirNow() ? 1 : 0) : 0;
+  double K = On == TEXT("always") ? 1 : On == TEXT("open") ? (bOpen ? 1 : 0) : On == TEXT("night") ? Dark : On == TEXT("sign") ? (bOpen || B.bShowForced || !P.bSignToClosing ? Dark : 0) : On == TEXT("show") ? (bOpen || B.bShowForced ? (bInside ? .25 : 1) : 0) : On == TEXT("onair") ? (OnAirNow() ? 1 : 0) : 0;
   // The room's lamp switch in S47CalicheAccess: the town's power (a blackout, a flicker) and, inside, whether anyone is in (NPC-DAY).
   // (look lift: a house's business-hours lights burn while it is open, whoever is in; the town's power still holds them. Before, the
   // substation's whole interior went dark at noon whenever the deputy was out on the road.)

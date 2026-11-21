@@ -69,9 +69,11 @@ void FS47Happenings::StepFarSigns(double Dt)
   for(const TSharedPtr<FS47BufferSourceNode>& S:Held)if(S.IsValid()&&M->Audio->Ctx.IsValid())S->Stop(M->Audio->Ctx->CurrentTime());
   Held.Reset();
   S47AlienKinds::Hush(ChordKey);
-  if(FProp* P=FindProp(Nordic)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);ShowProp(*P,false);}
-  if(FProp* P=FindProp(FString(TEXT("shade"))))ShowProp(*P,false);
-  if(FProp* P=FindProp(TEXT("window"))){PropLamps(*P,0.f);ShowProp(*P,false);}
+  // Only what this kind drew, and never a body another system holds (the cairn's own man, the Shadow Man).
+  const int32 Was=FarRun.Active;
+  if(Was==int32(EK::Cairn)&&!CMan.Up()){if(FProp* P=FindProp(Nordic)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);ShowProp(*P,false);}}
+  if(Was==int32(EK::Tank)&&!SMan.Up()){if(FProp* P=FindProp(FString(TEXT("shade"))))ShowProp(*P,false);}
+  if(Was==int32(EK::Feed)&&FarRun.bRoad){if(FProp* P=FindProp(TEXT("window"))){PropLamps(*P,0.f);ShowProp(*P,false);}}
  };
  // The run under way.
  if(FarRun.Active>=0)
@@ -107,7 +109,7 @@ void FS47Happenings::StepFarSigns(double Dt)
    }
    // The map: the place is heard of where the book has it, and pencilled where it is (the floor's own pencil: one a night).
    if(F->Places&&FS47Places::Def(Id))F->Places->Hear(Id);
-   const TCHAR* Like=K==EK::Arroyo?TEXT("mine_knock"):K==EK::Feed?(bRoad?TEXT("farsign_feed"):TEXT("dogs_hush")):TEXT("horizon_figure");
+   const TCHAR* Like=K==EK::Arroyo?TEXT("mine_knock"):K==EK::Feed?TEXT("dogs_hush"):TEXT("horizon_figure");
    F->FloorTrace(Like,Title,true,FarRun.Place.X,FarRun.Place.Y);
    M->UI->Toast(FS47FarSigns::Toast(K,bRoad),6);
    UE_LOG(LogS47FarSigns,Display,TEXT("S47: far sign %s kept night %d %s from %.0f m, finding %s%s"),FS47FarSigns::Id(K),Night,*ClockT,FVector2D::Distance(From,FarRun.Place),*Key,bRoad?TEXT(" (from the road)"):TEXT(""));
