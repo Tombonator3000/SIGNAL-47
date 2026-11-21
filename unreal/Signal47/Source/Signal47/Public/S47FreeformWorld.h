@@ -112,6 +112,10 @@ public:
  bool SabotageDish(const FString& Dish=FString());
  bool ServiceSabotaged() const { return HasArrayFault()&&bSabotaged; }
  S47ArrayWork::EFault ServiceFaultKind() const { return ServiceKind; }
+ // PT160 (playtest d160, 355: a fuse fault tested and waiting to be signed off read "S-05 RELAY" on MAINTENANCE): the kind of the open
+ // work order's fault, also after its movement test passed (ServiceMended clears ServiceKind) until the next fault: None for the old
+ // relay order or with no order
+ S47ArrayWork::EFault OrderFaultKind() const { return HasArrayFault()?ServiceKind:Service==9?MendedKind:S47ArrayWork::EFault::None; }
  FString ServicePart() const { return S47ArrayWork::PartFor(ServiceKind); } // the stock item the open work order takes
  int32 SabotageTraceKind() const { return ServiceSabotaged()?SabTrace:0; }
  // The sabotage's trace at the cabinet, for the camera (FS47FreeformDirector::TagPhoto): its box in UE cm and its parts; false when none shows.
@@ -277,6 +281,7 @@ private:
  void RestorePilots();
  // ---- ARRAY-WORK-20261120 ----
  S47ArrayWork::EFault ServiceKind=S47ArrayWork::EFault::None;
+ S47ArrayWork::EFault MendedKind=S47ArrayWork::EFault::None; // PT160: the kind the last mended fault was (OrderFaultKind)
  bool bSabotaged=false;int32 SabTrace=0,SabDay=0;double PreAz=0,PreEl=0;
  TArray<FString> Repaired;
  S47ArrayWork::FAlarm Alarm;bool bAlarmBase=false;double AlarmBeepIn=0;int32 AlarmTold=0;FString StepSaid;

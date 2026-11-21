@@ -847,9 +847,17 @@ const FScrollBarStyle* S47Theme::ScrollStyle()
 	return &Style;
 }
 
+bool S47Theme::HoldsKeys(const TSharedRef<SWidget>& Root)
+{
+	if (!FSlateApplication::IsInitialized()) return false;
+	const FSlateApplication& App = FSlateApplication::Get();
+	const int32 User = App.GetUserIndexForKeyboard();
+	return App.GetUserFocusedWidget(User) == Root || App.HasUserFocusedDescendants(Root, User);
+}
+
 void S47Theme::KeepFocus(const TSharedRef<SWidget>& Menu)
 {
-	if (!FSlateApplication::IsInitialized() || Menu->HasAnyUserFocusOrFocusedDescendants()) return;
+	if (!FSlateApplication::IsInitialized() || HoldsKeys(Menu)) return;
 	FSlateApplication::Get().SetAllUserFocus(Menu, EFocusCause::SetDirectly);
 }
 

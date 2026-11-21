@@ -379,9 +379,21 @@ namespace S47TonightNoteLocal
    W.L.Giver = TEXT("STATION"); W.L.Span = UpShut >= 0 ? TEXT("until ") + HourMinute(UpShut) : FString(TEXT("until 08:00")); W.L.Worth = FString::Printf(TEXT("$%d"), UpPay);
    All.Add(W);
   }
-  for (const FIn::FCard& Cd : In.Cards)
+  // PT160 (playtest d160, 431: "Night watch card: HI strip 12" twice, 01:30 and 01:45): an unfinished card kept from an earlier night and
+  // tonight's card on the same source are one row, the one that comes up first
+  TArray<const FIn::FCard*> Ahead;
+  for (const FIn::FCard& Cd : In.Cards) if (!(Cd.bUp || Cd.Up < 0 || (Cd.Shut >= 0 && Cd.Shut <= In.Clock))) Ahead.Add(&Cd);
+  Ahead.StableSort([](const FIn::FCard& A, const FIn::FCard& B) { return A.Up < B.Up; });
+  TSet<FString> Named;
+  for (const FIn::FCard* Next : Ahead)
   {
-   if (Cd.bUp || Cd.Up < 0 || (Cd.Shut >= 0 && Cd.Shut <= In.Clock)) continue;
+   const FIn::FCard& Cd = *Next;
+   if (!Cd.Source.IsEmpty())
+   {
+    const FString Same = (Cd.bNightWatch ? TEXT("watch:") : TEXT("evening:")) + Cd.Source;
+    if (Named.Contains(Same)) continue;
+    Named.Add(Same);
+   }
    FWork W; W.Order = In.Tasks.Num() + 2; W.Key = TEXT("card:") + Cd.Id; W.Start = Cd.Up; W.End = Cd.Shut; W.L.Where = TEXT("TRACKING"); W.L.Source = W.Key;
    W.L.What = (Cd.bNightWatch ? TEXT("Night watch card: ") : TEXT("Evening card: ")) + S47HudGauges::Handwritten(Cd.Source, true) + TEXT(".");
    W.L.Giver = TEXT("STATION"); W.L.Worth = FString::Printf(TEXT("$%d"), Cd.Pay);
@@ -806,6 +818,18 @@ bool S47TonightNote::SelfTest(TArray<FString>& Lines)
   Check(UpRow != INDEX_NONE && C.Lines[UpRow].Mark == EMark::Next && C.Lines[UpRow].Key == TEXT("cards") && TagText(C.Lines[UpRow]) == TEXT("STATION / until 23:30 / $38")
    && WatchRow != INDEX_NONE && TagText(C.Lines[WatchRow]) == TEXT("STATION / 01:30-04:00 / $19") && Find(C, TEXT("3 job cards")) == INDEX_NONE && !Plain(C).Contains(TEXT("open at OPS")),
    TEXT("the cards up on one row as the HUD counts them (2, $38 until 23:30), the night watch named with its window and pay, never counted (TASKS-TEN changes 4 and 9)"));
+  // PT160 (playtest d160, 431): last night's unfinished watch card and tonight's on the same source are one row, the earlier window
+  {
+   FIn Twice = Cards;
+   Twice.Cards.Add({ TEXT("FF-D0001-0002"), TEXT("VIR A"), Day2 + 86400. + 1.75 * 3600., Day2 + 86400. + 4 * 3600., 10, false, true });
+   Twice.Cards.Add({ TEXT("FF-D0002-0003"), TEXT("CYG A"), Day2 + 86400. + 2 * 3600., Day2 + 86400. + 4 * 3600., 10, false, true });
+   const FNote T = Gather(Twice, true);
+   int32 Vir = 0, Cyg = 0;
+   for (const FLine& L : T.Lines) { Vir += L.What.Contains(TEXT("Night watch card")) && L.What.Contains(TEXT("Vir A"), ESearchCase::IgnoreCase) ? 1 : 0; Cyg += L.What.Contains(TEXT("Night watch card")) && L.What.Contains(TEXT("Cyg A"), ESearchCase::IgnoreCase) ? 1 : 0; }
+   const int32 Row = Find(T, TEXT("Night watch card"));
+   Check(Vir == 1 && Cyg == 1 && Row != INDEX_NONE && TagText(T.Lines[Row]).Contains(TEXT("01:30-04:00")),
+    *FString::Printf(TEXT("PT160: two night watch cards on one source are one NOW row, the earlier window (01:30); another source keeps its own (VIR A %d, CYG A %d)"), Vir, Cyg));
+  }
   // NOTEBOOK-20261118: NOW lists the card due now as the note does: its row first, the cards fold under it, until when and what it pays
   if (UpRow != INDEX_NONE)
   {
