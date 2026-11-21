@@ -67,6 +67,7 @@ public:
 	TSharedPtr<class FS47FreeformSession> Freeform;
 	TSharedPtr<class FS47HighwayUfo> HighwayUfo; // shared, saved road encounter; no player driving override
 	TSharedPtr<class FS47HighwayUfoTest> HighwayUfoTest;
+	TSharedPtr<class FS47CairnTest> CairnTest; // SCEN-CAIRN-20261121: -S47CairnTest
 	TSharedPtr<class FS47UfoVisualTest> UfoVisualTest;
 	ES47SessionMode SessionMode = ES47SessionMode::Story;
 	bool IsFreeform() const { return SessionMode == ES47SessionMode::Freeform; }

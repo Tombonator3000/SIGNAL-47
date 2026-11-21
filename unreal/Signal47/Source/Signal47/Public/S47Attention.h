@@ -158,6 +158,8 @@ public:
  FString Status() const;
  // Points to the one number, and to Kind's (Num: none known).
  void Add(double Points,const TCHAR* Why,EKind Kind=EKind::Num);
+ // SCEN-CAIRN-20261121: a quiet that counts, as GameSeconds of the clock would (the one number and each kind's fall as by themselves).
+ void Ease(double GameSeconds){if(GameSeconds>0)FallBy(GameSeconds);}
  double KindScore(EKind K) const{return K<EKind::Num?Kinds[int32(K)]:0.;}
  EKind Lead() const{return LeadOf(Kinds);}
  bool VisitScary() const{return Visit!=EVisit::None&&bScary;}

@@ -81,6 +81,7 @@
 #include "S47HudGauges.h"
 #include "S47TonightNote.h"
 #include "S47CaseFieldTests.h"
+#include "S47Cairn.h" // SCEN-CAIRN-20261121
 #include "S47Main.h"
 #include "S47HighwayUfo.h"
 #include "S47Night.h"
@@ -971,7 +972,8 @@ void FS47FreeformSession::Step(double Dt)
   const FJob* SigJob=Job();
   const bool bSigTake=SigJob&&SigJob->bAnomaly&&SigJob->Phenomenon.IsEmpty()&&SigJob->CaseTest<0&&SigJob->ReferenceClock>0; // (LOOP-ANOMALY-ANY-CARD-20261113: on any card that carries it)
   const int32 SigNight=bSigTake?NightOf(SigJob->ReferenceClock):1;
-  const ES47AlienKind SigKind=S47AlienKinds::NightLean(Seed(),SigNight);
+  // SCEN-CAIRN-20261121: on the cairn man's nights the take is his chord (FS47Cairn::TakeKind; the night's lean otherwise).
+  const ES47AlienKind SigKind=FS47Cairn::TakeKind(Seed(),SigNight,S47AlienKinds::NightLean(Seed(),SigNight));
   const uint32 SigSeed=bSigTake?S47AlienKinds::TakeSeed(Seed(),SigJob->Id):0u;
   const float SigLevel=bSigTake?S47AlienKinds::TierLevel(S47NightTiers::AtClock(SigJob->ReferenceClock,SigNight)):0.f;
   const bool bSigLive=bSigTake&&SigJob->Stage==EJobStage::Integrating&&!ArrayMotionHeld()&&HasPower()&&Settle>=1&&M->Story&&M->Story->Rx.Pass(EffectiveProfile(*SigJob))
