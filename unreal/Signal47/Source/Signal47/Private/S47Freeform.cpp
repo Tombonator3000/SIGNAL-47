@@ -4393,6 +4393,14 @@ bool FS47FreeformSession::WaitUntil(double Target)
  WorldClock=bWoken?WokenAt:Target;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
  // FATIGUE-20261108: the rest was sleep, where it was had (a cot sleeps worst)
  if(Fatigue)Fatigue->Slept(WorldClock-SleptFrom,RestPlace==ERest::Motel?FS47Fatigue::EBed::Motel:RestPlace==ERest::Field?FS47Fatigue::EBed::Cot:FS47Fatigue::EBed::Station);
+ // PT160-DARK-20261121 (playtest d160: the lamp died at 22:43 on night 1 and was still dead in night 2's cut, after hours of rest at the
+ // station): a rest of half an hour or more at the station with current leaves the lamp off and full, from the hall dresser's charger
+ if(RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&HasPower()&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->BatteryLevel()<1)
+ {
+  FS47Flashlight& Lamp=*M->Night->Flashlight;Lamp.bOn=false;Lamp.Charge(1);
+  UE_LOG(LogTemp,Display,TEXT("S47: flashlight charged on the station's charger through a rest of %.0f min"),(WorldClock-SleptFrom)/60.);
+  if(M->UI)M->UI->Toast(TEXT("The flashlight sat on the hall dresser's charger while you rested: it is full again."),4);
+ }
  // Settle unsampled time before any save request, even while the confirmation
  // screen is still modal. No large Dt is passed through observing work.
  if(Field)Field->AdvanceUnobservedTo(WorldClock);
@@ -6148,9 +6156,12 @@ FString FS47FreeformSession::Objective()const
  // TASKS-TEN-20261113 (change 2): a field test followed is the step, except while it only waits for its window (FieldWindowWaits)
  if(FieldFocus>=0&&!FieldWindowWaits(FieldFocus)){PickRow=CaseStep(FieldFocus).Task;return FieldNextAction(FieldFocus);}
  if(!HasPower()&&PrinterProgress()>=1)return PrinterHint();
- if(bPowerFault&&!HasPower()&&(!CurrentJob()||(CurrentJob()->Stage!=EJobStage::Chart&&CurrentJob()->Stage!=EJobStage::Packet)))
+ // PT160-DARK-20261121 (s47.gen.CutGuide): a passage's mains out is a cut too, and the step names the generator and the way to it
+ const bool bCutGuide=FS47FreeformWorld::CutGuideOn();
+ if((bPowerFault||(bCutGuide&&SkyMainsOut()))&&!HasPower()&&(!CurrentJob()||(CurrentJob()->Stage!=EJobStage::Chart&&CurrentJob()->Stage!=EJobStage::Packet)))
  {
   if(Field&&Field->EmergencyFuseAvailable()&&Field->InventoryCount(TEXT("fuel"))<=0&&Field->GeneratorHours()<=0)return TEXT("NO POWER, NO SPARE FUSE: THE CALICHE STORE COUNTER ISSUES ONE FEEDER-REPAIR FUSE ON CREDIT, DAY OR NIGHT");
+  if(bCutGuide){PickRow=FS47FreeformWorld::PowerCutRow();return TEXT("POWER CUT: START THE STANDBY GENERATOR. OUT THE CONTROL ROOM'S SERVICE DOOR, ACROSS THE TRUCK PAD AND DOWN ITS WEST STEPS: ITS CONTROL BOX BLINKS RED. OR MEND THE REMOTE FEEDER.");}
   return TEXT("SERVICE BAY: MEASURE THE FEEDER, OR START THE FUELLED STANDBY GENERATOR OUTSIDE");
  }
  if(ServiceGuide==1&&bGuideFocus){const FString Guide=ServiceObjective();if(!Guide.IsEmpty())return Guide;}
@@ -6313,9 +6324,12 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Round){const FString Rounds=Round->TaskLine();if(!Rounds.IsEmpty())Result.Add({Rounds,false});}
  if(Care&&!Care->StatusLine().IsEmpty()){const FString Steps=Care->Steps(InventoryCount(TEXT("spare")),InventoryCount(TEXT("water")));Result.Add({TEXT("TRUCK / ")+(Steps.IsEmpty()?Care->StatusLine():Steps),false});}
  if(Care)NoteChore(Result,TEXT("truck"),Care->StatusLine().IsEmpty()?FString():TEXT("TRUCK / ")+Care->StatusLine(),FString());
- const FString Feeder=TEXT("FEEDER / Measure, isolate and replace the control fuse; restore SARO power.");
- if(bPowerFault)Result.Add({Feeder,false});
- NoteChore(Result,TEXT("feeder"),bPowerFault?Feeder:FString(),FString());
+ // PT160-DARK-20261121 (s47.gen.CutGuide): in a cut with the generator standing, the row is the generator and the way to it (a passage's
+ // mains out too); once it carries the station, the feeder's row as before
+ const bool bCutRow=FS47FreeformWorld::CutGuideOn()&&!HasPower()&&(bPowerFault||SkyMainsOut())&&!(Predecessor&&Predecessor->StationClosed());
+ const FString Feeder=bCutRow?FString(FS47FreeformWorld::PowerCutRow()):FString(TEXT("FEEDER / Measure, isolate and replace the control fuse; restore SARO power."));
+ if(bPowerFault||bCutRow)Result.Add({Feeder,false});
+ NoteChore(Result,TEXT("feeder"),bPowerFault||bCutRow?Feeder:FString(),FString());
  const FString Tank=TEXT("SERVICE TRUCK / Tank empty: use the truck for a stock fuel can, or the county's roadside return: a charge on the budget or the weekly sheet, and a long wait.");
  if(Field&&!Field->HasVehicleFuel())Result.Add({Tank,false});
  if(Field)NoteChore(Result,TEXT("tank"),Field->HasVehicleFuel()?FString():Tank,TEXT("SERVICE TRUCK / Tank filled."));

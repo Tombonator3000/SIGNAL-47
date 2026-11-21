@@ -13,6 +13,7 @@
 #include "S47SaroPower.h"
 #include "NiagaraComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/PointLightComponent.h"
 #include "HAL/IConsoleManager.h"
 
 // A named namespace, not an anonymous one: unity builds put several files in one translation unit.
@@ -27,6 +28,28 @@ namespace S47GeneratorShowLocal
  struct FStep { double Until; float Level; };
  const FStep Flicker[] = { { .08, .9f }, { .2, .08f }, { .3, .75f }, { .5, .04f }, { .62, 1.f }, { .7, .3f }, { .95, .85f }, { 1.05, .4f } };
  constexpr float CrankDark = .05f;
+ // PT160-DARK-20261121 (S47FreeformWorld.h)
+ TAutoConsoleVariable<int32> CvCutBeacon(TEXT("s47.gen.CutBeacon"), 1,
+  TEXT("PT160-DARK-20261121: in a power cut with the standby generator standing, a battery red beacon blinks on its control box (a small red light round it), a relay ticks there every few seconds, and a bigger pick box round the box takes the aim. 0: as before."));
+ TAutoConsoleVariable<int32> CvCutGuide(TEXT("s47.gen.CutGuide"), 1,
+  TEXT("PT160-DARK-20261121: in any power cut NOW's row and the HUD's step name the standby generator and the way to it (service door, truck pad, west steps, the red lamp). 0: as before (the feeder's row only, and only for a feeder fault)."));
+ const FLinearColor BeaconRed(1.f, .07f, .03f);
+ constexpr double BeaconPeriod = 1.2, BeaconOnFor = .45, TickEvery = 4.;
+ constexpr float BeaconLumens = 40.f, BeaconReachCm = 650.f;
+}
+
+bool FS47FreeformWorld::CutBeaconOn() { return S47GeneratorShowLocal::CvCutBeacon.GetValueOnGameThread() != 0; }
+bool FS47FreeformWorld::CutGuideOn() { return S47GeneratorShowLocal::CvCutGuide.GetValueOnGameThread() != 0; }
+const TCHAR* FS47FreeformWorld::PowerCutRow()
+{
+ // (rank 0 and WORK "now" by its head, S47TonightNote; the first sentence is what NOW and the card write)
+ return TEXT("POWER CUT / Start the standby generator: out the control room's service door, across the truck pad, down its west steps. Its control box blinks red in the pocket below.");
+}
+float FS47FreeformWorld::CutBeaconLevel(double T)
+{
+ using namespace S47GeneratorShowLocal;
+ if (!FMath::IsFinite(T) || T < 0) return 0.f;
+ return FMath::Fmod(T, BeaconPeriod) < BeaconOnFor ? 1.f : .12f;
 }
 
 bool FS47FreeformWorld::GenShowOn() { return S47GeneratorShowLocal::CvGenShow.GetValueOnGameThread() != 0; }
@@ -63,6 +86,47 @@ void FS47FreeformWorld::MakeGenPilots(int32 Parent, const FVector& At)
   O->SetVisible(false);
  }
  GenPilotShown = GenDisconnectShown = -1;
+ // PT160-DARK-20261121: the beacon on top of the control box (its top at At.Y + .185), seen from the pad and the yard over the pad's
+ // edge; out of Parts too, shown only in a cut. Its light: red, small, no shadows, nothing in the fog.
+ const FVector CtrlAt = GeneratorPoint();
+ GenBeacon = Box(TEXT("FreeformGeneratorCutBeacon"), CtrlAt + FVector(0, .185 + .035, 0), FVector(.08, .07, .08), 0x3a0805, Parent);
+ if (GenBeacon)
+ {
+  const FS47Obj Mine = GenBeacon;
+  Parts.RemoveAll([&Mine](const FS47Obj& Part) { return Part == Mine; });
+  if (const FS47WebNode* N = GenBeacon.W->Node(GenBeacon.I))
+   if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get()))
+   {
+    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    auto* L = NewObject<UPointLightComponent>(C->GetOwner(), MakeUniqueObjectName(C->GetOwner(), UPointLightComponent::StaticClass(), FName(TEXT("FreeformGeneratorCutBeaconLight"))));
+    L->SetupAttachment(C); L->SetMobility(EComponentMobility::Movable);
+    L->SetIntensityUnits(ELightUnits::Lumens); L->SetIntensity(0); L->SetLightColor(S47GeneratorShowLocal::BeaconRed);
+    L->SetAttenuationRadius(S47GeneratorShowLocal::BeaconReachCm); L->SetSourceRadius(3.f);
+    L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(0.f); L->SetAffectTranslucentLighting(false);
+    L->SetVisibility(false); L->RegisterComponent();
+    L->SetWorldLocation(S47Three::ToUE(CtrlAt + FVector(.03, .185 + .12, 0)));
+    GenBeaconLight = L;
+   }
+  GenBeacon.SetVisible(false);
+ }
+ // The pick box: the control box's own aim, wider (35 x 140 x 100 cm on its east side, never round a standing eye: one stands east of
+ // x 5.17), invisible; it answers only the use ray (no sight, no walk).
+ GenPickBox = Box(TEXT("FreeformGeneratorPickBox"), FVector(CtrlAt.X + .045, CtrlAt.Y - .25, CtrlAt.Z), FVector(.35, 1.4, 1.0), 0x2a2c2e, Parent);
+ if (GenPickBox)
+ {
+  const FS47Obj Mine = GenPickBox;
+  Parts.RemoveAll([&Mine](const FS47Obj& Part) { return Part == Mine; });
+  if (const FS47WebNode* N = GenPickBox.W->Node(GenPickBox.I))
+   if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get()))
+   {
+    C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+    C->SetCastShadow(false);
+   }
+  GenPickBox.SetVisible(false);
+  if (M && M->Web) M->Web->MarkUsable(GenPickBox.I, TEXT("ff:generator"));
+  if (!CutBeaconOn()) if (const FS47WebNode* N = GenPickBox.W->Node(GenPickBox.I)) if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get())) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ }
+ bGenBeaconLit = false; GenCutT = GenTickIn = 0;
 }
 
 void FS47FreeformWorld::GenPuff(double K, double After)
@@ -190,6 +254,46 @@ void FS47FreeformWorld::StepGeneratorShow(double Dt)
   if (const FS47WebNode* N = GenDisconnectPilot.W->Node(GenDisconnectPilot.I))
    if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get())) C->SetWorldLocation(S47Three::ToUE(PanelLamp));
  Show(GenDisconnectPilot, GenDisconnectShown, bPanel, Key);
+ // PT160-DARK-20261121: the cut beacon and the relay's tick (the set standing, the mains out, at SARO); the pick box with its cvar
+ const bool bBeacon = CutBeaconWanted(CutBeaconOn() && bActive, bHere, bMainsOut, GeneratorRunning());
+ GenCutT = bBeacon ? GenCutT + D : 0.;
+ if (GenPickBox)
+  if (const FS47WebNode* N = GenPickBox.W->Node(GenPickBox.I))
+   if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get()))
+   {
+    const ECollisionEnabled::Type PickWant = CutBeaconOn() ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision;
+    if (C->GetCollisionEnabled() != PickWant) C->SetCollisionEnabled(PickWant);
+   }
+ if (GenBeacon)
+ {
+  const float Lv = bBeacon ? CutBeaconLevel(GenCutT) : 0.f;
+  if (bBeacon != bGenBeaconLit)
+  {
+   bGenBeaconLit = bBeacon; GenTickIn = .6;
+   GenBeacon.SetVisible(bBeacon);
+   UE_LOG(LogTemp, Display, TEXT("S47: generator cut beacon %s (mains out %d, running %d, at SARO %d)"), bBeacon ? TEXT("on") : TEXT("off"), bMainsOut ? 1 : 0, GeneratorRunning() ? 1 : 0, bHere ? 1 : 0);
+  }
+  if (bBeacon)
+  {
+   GenBeacon.SetColor(Lv > .5f ? BeaconRed : FLinearColor(.25f, .02f, .01f));
+   GenBeacon.SetEmissive(BeaconRed, Lv > .5f ? 14.f : 1.2f);
+  }
+  if (UPointLightComponent* L = GenBeaconLight.Get())
+  {
+   const bool bLit = bBeacon && Lv > 0.f;
+   if (L->IsVisible() != bLit) L->SetVisibility(bLit);
+   if (bLit) L->SetIntensity(BeaconLumens * Lv);
+  }
+  // the relay at the box: a double tick every few seconds, heard across the yard (the battery's alarm relay)
+  if (bBeacon && M->Audio && (GenTickIn -= D) <= 0)
+  {
+   GenTickIn = TickEvery;
+   FS47Sound O; O.At = GeneratorPoint(); O.Gain = .6f; O.Rate = 1.35f;
+   M->Audio->Sfx(TEXT("rack_switch"), O);
+   O.When = .16f; O.Gain = .45f; O.Rate = 1.6f;
+   M->Audio->Sfx(TEXT("rack_switch"), O);
+  }
+ }
 }
 
 void FS47FreeformWorld::HideGeneratorShow()
@@ -197,6 +301,8 @@ void FS47FreeformWorld::HideGeneratorShow()
  GenFlickerEnd();
  GenPuffs.Reset(); GenPuffK = GenCrankLeft = 0; GenClunkIn = -1;
  if (UNiagaraComponent* C = GenSmoke.Get()) C->DeactivateImmediate();
- for (FS47Obj* O : { &GenPilot, &GenDisconnectPilot }) if (*O) O->SetVisible(false);
+ for (FS47Obj* O : { &GenPilot, &GenDisconnectPilot, &GenBeacon }) if (*O) O->SetVisible(false);
+ if (UPointLightComponent* L = GenBeaconLight.Get()) L->SetVisibility(false);
+ bGenBeaconLit = false; GenCutT = GenTickIn = 0;
  GenPilotShown = GenDisconnectShown = -1;
 }
