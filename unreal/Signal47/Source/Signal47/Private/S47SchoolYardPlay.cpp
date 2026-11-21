@@ -1,0 +1,317 @@
+#include "S47Happenings.h"
+#include "S47Ambience.h"
+#include "S47Attention.h"
+#include "S47Audio.h"
+#include "S47Dossier.h"
+#include "S47EventPlaces.h"
+#include "S47FarmSite.h"
+#include "S47FieldRadio.h"
+#include "S47Flashlight.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Glimpses.h"
+#include "S47Main.h"
+#include "S47Night.h"
+#include "S47NightRhythm.h"
+#include "S47Radio.h"
+#include "S47RoswellGroup.h"
+#include "S47SchoolYard.h"
+#include "S47Story.h"
+#include "S47Tape.h"
+#include "S47TownSites.h"
+#include "S47Weather.h"
+#include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
+#include "S47Web.h"
+#include "S47World.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47SchoolYard,Log,All);
+
+// SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h): scenario D in the world. What FS47SchoolYard says is drawn with what the happenings have:
+// props (the drawings, the prints, the moving swing, the bell and its post, the yard lamp), the radio's program for the caller, the field
+// recorder, the records and the dossier's tags (Small); and the visit itself is the farm site's own (FS47FarmSite::Arm and Plan, kind 0:
+// the small ones' bodies and clips, the lamp and noise attention, the stillness rule, the roof, the dogs, FS47Taken's gate).
+namespace S47Hap
+{
+ FString ClockText(double Clock);
+ double HourOf(double Clock);
+}
+namespace S47SchoolYardPlayLocal
+{
+ enum EAt : int32 { AtSwing=0,AtChalk,AtLamp,AtBell,AtPrints,AtBellPost };
+ constexpr double BellArmX=.5; // the bell hangs this far out on its post's arm
+ bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
+ FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("school_yard_%s_d%d"),What,Night);}
+}
+
+FString FS47Happenings::SchoolYardPlace() const
+{
+ if(!YardDevPlace.IsEmpty())return YardDevPlace;
+ return M&&M->Freeform?FS47SchoolYard::PlaceFor(M->Freeform->Seed()):FString(FS47SchoolYard::Places[0]);
+}
+bool FS47Happenings::SchoolYardHolds(int32 Seed,int32 Night) const
+{
+ return FS47SchoolYard::Enabled()&&FS47SchoolYard::SmallNight(Seed,Night)&&FS47SchoolYard::HasYard(SchoolYardPlace());
+}
+bool FS47Happenings::SchoolYardPoint(int32 Which,double& OutX,double& OutZ) const
+{
+ using namespace S47SchoolYardPlayLocal;
+ if(!M||!M->Freeform||!M->Freeform->EventPlaces)return false;
+ const FString Id=SchoolYardPlace();
+ const FS47EventPlace* Pl=M->Freeform->EventPlaces->Find(Id);if(!Pl)return false;
+ if(FS47SchoolYard::HasYard(Id))
+ {
+  // The school's own ground: the site's local metres (x east, z south), turned with the site.
+  const S47TownSites::FSite* S=S47TownSites::Find(Id);if(!S)return false;
+  double Lx=0,Lz=0;
+  switch(Which)
+  {
+   case AtSwing:Lx=FS47SchoolYard::SwingLocalX;Lz=FS47SchoolYard::SwingLocalZ;break;
+   case AtChalk:Lx=FS47SchoolYard::ChalkLocalX;Lz=FS47SchoolYard::ChalkLocalZ;break;
+   case AtLamp:Lx=FS47SchoolYard::LampLocalX;Lz=FS47SchoolYard::LampLocalZ;break;
+   case AtBell:case AtBellPost:Lx=FS47SchoolYard::BellLocalX+(Which==AtBell?BellArmX:0.);Lz=FS47SchoolYard::BellLocalZ;break;
+   default:Lx=FS47SchoolYard::PrintsLocalX;Lz=FS47SchoolYard::PrintsLocalZ;break;
+  }
+  const FVector2D R=S47TownSites::ToRoad(*S,Lx,Lz);OutX=R.X;OutZ=R.Y;return true;
+ }
+ // The other places have only what is on the ground: the drawings and the prints, a few steps in from the way in.
+ if(Which!=AtChalk&&Which!=AtPrints)return false;
+ FVector2D Dir=FVector2D(Pl->X-Pl->EntryX,Pl->Z-Pl->EntryZ);Dir=Dir.Size()>.5?Dir/Dir.Size():FVector2D(1,0);
+ const double Off=Which==AtChalk?3.:5.;
+ OutX=Pl->EntryX+Dir.X*Off+(Which==AtPrints?-Dir.Y*2.:0.);OutZ=Pl->EntryZ+Dir.Y*Off+(Which==AtPrints?Dir.X*2.:0.);
+ return true;
+}
+
+void FS47Happenings::StepSchoolYard(double Dt)
+{
+ using namespace S47SchoolYardPlayLocal;
+ auto* F=M->Freeform.Get();
+ if(!F||!F->EventPlaces||!M->World||!M->Web)return;
+ const FString PlaceId=SchoolYardPlace();
+ const FS47EventPlace* Pl=F->EventPlaces->Find(PlaceId);if(!Pl)return;
+ const double Clock=F->Clock(),H=HourOfNight(Clock);
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ FS47FarmSite* Site=F->FarmSite.Get();
+ FS47SchoolYard::FIn In;In.Seed=F->Seed();In.Night=Night;In.Hour=H;In.bForced=bYardTest;
+ // A real game's night (or the test's), never in the first shift.
+ In.bLive=bYardTest||(F->RulesLive()&&!F->InTutorial());
+ In.bYard=FS47SchoolYard::HasYard(PlaceId);
+ double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
+ double Sx=0,Sz=0;const bool bSwingAt=SchoolYardPoint(AtSwing,Sx,Sz);
+ In.PlaceM=bWhere?FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Pl->X,Pl->Z)):1e9;
+ In.SwingM=bWhere&&bSwingAt?FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Sx,Sz)):1e9;
+ In.bOutside=bWhere&&Outdoors()&&!FS47FieldRadio::InSaroBuilding(M);
+ In.bOnFoot=!Driving();
+ // Nothing else holds the ground: no happening under way (a danger above all), no week's case on its place, no other visit out there.
+ In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&(!Site||!(Site->VisitWantsGround()||Site->FieldVisit()));
+ In.bStill=bYardTest||PlaceStill(S47Weather::Now(F->Seed(),int32(FMath::FloorToDouble(Clock/86400.))+1,FMath::Fmod(Clock,86400.)).Mph);
+ FVector SwingW;const bool bSwingW=bSwingAt&&WorldOf(Sx,Sz,SwingW);
+ {
+  const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
+  In.bLampOnSwing=bSwingW&&Lamp&&Lamp->bOn&&!Lamp->Dead()&&!Driving()&&Seen(SwingW+FVector(0,.5,0),FS47SchoolYard::SwingLampM,9);
+ }
+ const bool bOurs=Site&&Site->Armed()&&Site->PlaceId()==PlaceId;
+ In.bVisitOn=bOurs&&Site->PlanBegun()&&Site->PlanEnded()==0;
+ In.bRecording=F->Tape&&F->Tape->Recording();
+ const FS47SchoolYard::EPhase Was=SYard.Phase();
+ const FS47SchoolYard::FOut O=SYard.Step(Dt,In);
+ if(SYard.Phase()!=Was)
+  UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard phase %s -> %s, night %d %s, at %s, the player %.0f m from it%s"),FS47SchoolYard::PhaseName(Was),FS47SchoolYard::PhaseName(SYard.Phase()),Night,*S47Hap::ClockText(Clock),*PlaceId,
+   In.PlaceM,In.bOutside?TEXT(""):TEXT(" (not out of doors)"));
+ // 1: forewarning. 1420's caller, the evenings of their nights, in the truck with the radio on the station (once a game, when heard).
+ if(In.bLive&&FS47SchoolYard::Enabled()&&SYard.CallerDue(F->Seed(),Night,H,bYardTest?Night:0)&&Driving()&&Paced>=YardCallTry&&M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche")&&M->Radio&&M->Story)
+ {
+  YardCallTry=Paced+20;
+  const TSharedPtr<FS47Station>* St=M->Radio->Stations.Find(TEXT("caliche"));
+  if(St&&St->IsValid())
+  {
+   TArray<FS47RadioLine> Lines;
+   Lines.Add(FS47RadioLine(FS47SchoolYard::CallerLine(PlaceId),TEXT("woman"),TEXT("a caller")));
+   Lines.Add(FS47RadioLine(TEXT("Well. Kids see all sorts, folks. Keep them in after dark anyhow, and keep your porch lights on.")));
+   if((*St)->Slot(Lines,M->Story->Clock())){SYard.CallerHeard(Night);UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard caller on 1420 night %d %s (%s)"),Night,*S47Hap::ClockText(Clock),*PlaceId);M->RequestAutosave();}
+  }
+ }
+ SchoolYardProps(*Pl,O,In,Dt);
+ // The swing's end by the lamp or a step: the crickets hush a while (as the plain school_swing's), and its record has how it ended.
+ if(O.bSwingStart)UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the swing begins to move, no wind (run %d, night %d %s)"),SYard.Runs(),Night,*S47Hap::ClockText(Clock));
+ if(O.bSwingCut)
+ {
+  if(M->Audio&&M->Audio->Night)M->Audio->Night->Hush(6,.05,.2,2.5);
+  const FString K=Key(TEXT("swing"),Night);
+  const FString Clk=S47Hap::ClockText(Clock);
+  if(F->HasFinding(K))F->AppendFinding(K,FS47SchoolYard::SwingRecord(Clk,true).Mid(FS47SchoolYard::SwingRecord(Clk,false).Len()));
+  UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the swing stopped dead (%s)"),In.bLampOnSwing?TEXT("the lamp on it"):TEXT("a step too near"));
+ }
+ if(O.bTape)
+ {
+  F->RecordEvidence(Key(TEXT("tape"),Night),FS47SchoolYard::TapeRecord(S47Hap::ClockText(Clock)));
+  F->TagEvidence(Key(TEXT("tape"),Night),S47Dossier::EKind::Small,S47Dossier::EType::Tape,Night);
+  UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the creak and the tone on the field recorder (night %d)"),Night);
+ }
+ // 3: the marks and the planned visit.
+ const auto MakePlan=[](){FS47FarmSite::FPlan Plan;Plan.Who=0;return Plan;}; // the small ones: curious, the stillness rule holds, no stages
+ if(O.bArm)
+ {
+  const FVector Point=F->Director?F->Director->LightPlacePoint(PlaceId):FVector::ZeroVector;
+  FString Why;
+  if(!Site)Why=TEXT("no farm site in this run");
+  else if(Site->VisitWantsGround()||Site->FieldVisit())Why=TEXT("another visit is out there");
+  else if(Point.IsZero())Why=TEXT("no point for the place");
+  else
+  {
+   Site->Arm(Clock,Pl->Id,Pl->Title,FS47EventPlaces::AreaOf(*Pl),Point);
+   if(!Site->Plan(MakePlan()))Why=TEXT("the site would not plan it");
+   else
+   {
+    if(bYardForceVisit)Site->TestReadyVisit(); // a test's: past the near-contact refusals (FS47Rhythm), as F10's
+    SYard.Armed(Night);bYardEnded=false;YardGroupNight=0;YardSawBody=false;
+    UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: marks at %s, two to four of the small ones may come (night %d, %s)"),*PlaceId,Night,*S47Hap::ClockText(Clock));
+    M->RequestAutosave();
+   }
+  }
+  if(!Why.IsEmpty()){SYard.ArmRefused();UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: not armed now: %s"),*Why);}
+ }
+ // Continue restores waiting marks; the plan is attached again, the marks not moved, a finished visit not re-armed.
+ if(Site&&bOurs&&SYard.ArmedOn()==Night&&SYard.VisitOn()!=Night&&!Site->HasPlan()&&Site->PlanEnded()==0&&Site->WillStandAt(Clock))Site->Plan(MakePlan());
+ if(bOurs&&Site->PlanBegun())
+ {
+  // The group: two to four of them. The first came out of cover (the visit's own); the rest come the same way, once.
+  auto G=M->Night?M->Night->Glimpses:TSharedPtr<FS47Glimpses>();
+  if(G)
+  {
+   const TArray<FS47RoswellGroup::FView> Views=G->Individuals();
+   for(const FS47RoswellGroup::FView& V:Views)if(V.bRendered&&V.Distance<=FS47SchoolYard::SmallMaxM+20.)YardSawBody=true;
+   if(Site->VisitStage()==2&&YardGroupNight!=Night&&Views.Num()>=1)
+   {
+    const int32 Want=FS47SchoolYard::GroupFor(F->Seed(),Night);
+    const int32 More=Want>Views.Num()?G->ControlledSpawn(Want-Views.Num(),FS47RoswellBrain::EMode::Curious,false):0;
+    YardGroupNight=Night;YardGroupCount=Views.Num()+More;
+    UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: %d of the small ones out (wanted %d)"),YardGroupCount,Want);
+   }
+  }
+ }
+ // 5: the visit ended; how, and what it leaves.
+ if(bOurs&&Site->PlanEnded()>0&&!bYardEnded&&SYard.VisitOn()!=Night)
+ {
+  bYardEnded=true;
+  const int32 Out=Site->PlanEnded();
+  SYard.Visited(Out,YardSawBody,Night,H);
+  UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the visit ended %s (night %d %s, %d out)"),Out==2?TEXT("with the player taken away"):Out==4?TEXT("before a body showed; the marks may be laid again"):TEXT("with them gone"),Night,*S47Hap::ClockText(Clock),YardGroupCount);
+  if(Out>=1&&Out<=3&&YardSawBody)
+  {
+   const FString K=Key(TEXT("visit"),Night);
+   F->RecordEvidence(K,FS47SchoolYard::VisitRecord(PlaceId,S47Hap::ClockText(Clock),FMath::Max(2,YardGroupCount),Out));
+   F->TagEvidence(K,S47Dossier::EKind::Small,S47Dossier::EType::Shape,Night);
+   Deed(FString::Printf(TEXT("Small figures came to %s."),*FS47SchoolYard::PlaceWords(PlaceId)));
+  }
+  M->RequestAutosave();
+ }
+}
+
+void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYard::FOut& O,const FS47SchoolYard::FIn& In,double Dt)
+{
+ using namespace S47SchoolYardPlayLocal;
+ auto* F=M->Freeform.Get();
+ const double Clock=F->Clock();const int32 Night=In.Night;
+ const FString Area=M->Web->Area();
+ const bool bTown=Area==TEXT("road")||Area==TEXT("diner");
+ // What stands tonight: shown where the player is, and (outside the test) coming up only while out of the player's view, so that nothing pops in.
+ const auto Up=[this](const TCHAR* Kind,bool bWant,int32 Which,uint32 Bit,double Yaw,const FQuat& Tilt,const FVector& Lift)->FProp*
+ {
+  double X=0,Z=0;FVector At;
+  const bool bAt=SchoolYardPoint(Which,X,Z)&&WorldOf(X,Z,At);
+  FProp* P=bWant&&bAt?Prop(Kind):FindProp(Kind);
+  if(!P)return nullptr;
+  if(bAt)PoseProp(*P,At+Lift,Yaw,Tilt);
+  const bool bUpNow=(YardUp&Bit)!=0;
+  const bool bShow=bWant&&bAt&&(bUpNow||bYardTest||!Seen(At+FVector(0,1,0),420,80));
+  if(bShow)YardUp|=Bit;else if(!bWant)YardUp&=~Bit;
+  ShowProp(*P,bShow&&(YardUp&Bit)!=0);
+  return P;
+ };
+ const bool bYard=In.bYard&&bTown;
+ // The lamp, the bell post and the bell: up from dusk on their nights.
+ Up(TEXT("sy_lamp"),bYard&&O.bLamp,AtLamp,1u,0.,FQuat::Identity,FVector::ZeroVector);
+ Up(TEXT("sy_bellpost"),bYard&&O.bLamp,AtBellPost,2u,0.,FQuat::Identity,FVector::ZeroVector);
+ // The bell: its clapper strikes; the bell swings a little with each.
+ if(O.bBell)YardBellKick=1.;
+ YardBellKick=FMath::Max(0.,YardBellKick-Dt*1.6);
+ {
+  const double Tilt=.14*YardBellKick*FMath::Sin(M->T*14.);
+  Up(TEXT("sy_bell"),bYard&&O.bLamp,AtBell,4u,0.,FQuat(FVector(0,0,1),Tilt),FVector(0,FS47SchoolYard::BellUp,0));
+ }
+ if(O.bBell&&M->Audio)
+ {
+  double Bx=0,Bz=0;FVector At;
+  if(SchoolYardPoint(AtBell,Bx,Bz)&&WorldOf(Bx,Bz,At))
+  {
+   FS47Sound S;S.Gain=.55f;S.Rate=1.9f;S.Lp=5200.f;S.At=At+FVector(0,FS47SchoolYard::BellUp,0);
+   M->Audio->Sfx(M->Audio->Or(TEXT("metalTap"),TEXT("thudSoft")),S);
+   S.Gain=.25f;S.Rate=3.8f;S.When=.03f;M->Audio->Sfx(M->Audio->Or(TEXT("metalTap"),TEXT("thudSoft")),S); // the ring after the strike
+   const FString K=Key(TEXT("bell"),Night);
+   if(!F->HasFinding(K)&&AwayFrom(At)<70){F->RecordEvidence(K,FS47SchoolYard::BellRecord(S47Hap::ClockText(Clock)));UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the bell's clapper heard at %.0f m"),AwayFrom(At));}
+  }
+ }
+ // The swing: the seat in the middle of the three hangs on the top bar and swings on its pendulum while it runs.
+ {
+  if(O.Swing>0)YardSwingAge+=Dt;else YardSwingAge=0;
+  const double Angle=FS47SchoolYard::SwingAngle(YardSwingAge,O.Swing);
+  FProp* S=Up(TEXT("sy_swing"),bYard&&O.bLamp,AtSwing,8u,0.,FQuat(FVector(0,0,1),Angle),FVector(0,FS47SchoolYard::SwingPivotUp,0));
+  // A creak at each end of the swing.
+  const double Rising=Angle-YardSwingPrev;
+  if(S&&O.Swing>.05&&YardSwingDir!=0&&((Rising>0)!=(YardSwingDir>0))&&M->Audio)
+  {
+   double Wx=0,Wz=0;FVector At;
+   if(SchoolYardPoint(AtSwing,Wx,Wz)&&WorldOf(Wx,Wz,At))
+   {
+    const bool bOther=(YardSwingBeat++&1)!=0;
+    FS47Sound C;C.Gain=float(.22*FMath::Clamp(O.Swing,0.,1.)+.05);C.Rate=bOther?1.25f:1.35f;C.Lp=2600.f;C.At=At+FVector(0,FS47SchoolYard::SwingPivotUp-.6,0);
+    M->Audio->Sfx(M->Audio->Or(bOther?TEXT("doorCreak1"):TEXT("doorCreak0"),TEXT("doorCreak0")),C);
+   }
+  }
+  if(Rising!=0)YardSwingDir=Rising>0?1:-1;
+  YardSwingPrev=Angle;
+  // Seen going: the swing in the player's view, in range; once a night, a record.
+  double Wx=0,Wz=0;FVector At;
+  if(O.Swing>.3&&SchoolYardPoint(AtSwing,Wx,Wz)&&WorldOf(Wx,Wz,At))
+  {
+   const FString K=Key(TEXT("swing"),Night);
+   if(!F->HasFinding(K)&&AwayFrom(At)<75&&Seen(At+FVector(0,1,0),85,45))
+   {
+    F->RecordEvidence(K,FS47SchoolYard::SwingRecord(S47Hap::ClockText(Clock),false));
+    Deed(TEXT("You saw a swing moving at the school with nobody on it."));
+    UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the swing seen going at %.0f m, no wind"),AwayFrom(At));
+   }
+  }
+ }
+ // The drawings: where the light of the yard lamp or the street's reaches; found within ChalkSeenM, once a night.
+ {
+  FProp* C=Up(TEXT("sy_chalk"),O.bChalk&&bTown,AtChalk,16u,.3,FQuat::Identity,FVector::ZeroVector);
+  double Cx=0,Cz=0;FVector At;
+  const FString K=Key(TEXT("chalk"),Night);
+  if(C&&O.bChalk&&!F->HasFinding(K)&&SchoolYardPoint(AtChalk,Cx,Cz)&&WorldOf(Cx,Cz,At)&&AwayFrom(At)<FS47SchoolYard::ChalkSeenM&&SeenLit(At+FVector(0,.1,0),FS47SchoolYard::ChalkSeenM+2,62,LitGround,TEXT("sy_chalk")))
+  {
+   F->RecordEvidence(K,FS47SchoolYard::ChalkRecord(Pl.Id,S47Hap::ClockText(Clock)));
+   F->TagEvidence(K,S47Dossier::EKind::Small,S47Dossier::EType::Shape,Night);
+   Deed(TEXT("You saw chalk drawings on the asphalt that were not there at dusk."));
+   UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the chalk drawings found at %.1f m"),AwayFrom(At));
+   M->RequestAutosave();
+  }
+ }
+ // The prints in the sand: by day on the day of their night; after a visit, from the fence line to where the player stood. Found on foot, close.
+ {
+  FProp* Pr=Up(TEXT("sy_prints"),O.bPrints&&bTown,AtPrints,32u,.4,FQuat::Identity,FVector::ZeroVector);
+  double Rx=0,Rz=0;FVector At;
+  const bool bAfter=SYard.VisitOn()>0&&SYard.VisitOn()==Night;
+  const int32 Which=bAfter||(SYard.VisitOn()>0&&SYard.VisitOn()==Night-1)?SYard.VisitOn():Night;
+  const FString K=bAfter||(SYard.VisitOn()>0&&SYard.VisitOn()==Night-1)?Key(TEXT("prints_after"),Which):Key(TEXT("prints"),Which);
+  if(Pr&&O.bPrints&&!F->HasFinding(K)&&!Driving()&&SchoolYardPoint(AtPrints,Rx,Rz)&&WorldOf(Rx,Rz,At)&&AwayFrom(At)<FS47SchoolYard::PrintsFoundM&&SeenLit(At+FVector(0,.1,0),FS47SchoolYard::PrintsFoundM+2,62,LitGround,TEXT("sy_prints")))
+  {
+   F->RecordEvidence(K,FS47SchoolYard::PrintsRecord(Pl.Id,K.Contains(TEXT("_after_"))));
+   F->TagEvidence(K,S47Dossier::EKind::Small,S47Dossier::EType::Ground,Which);
+   Deed(TEXT("You found small bare footprints."));
+   UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the prints found at %.1f m (%s)"),AwayFrom(At),Daylight(Clock)?TEXT("by day"):TEXT("by the lamp"));
+   M->RequestAutosave();
+  }
+ }
+}

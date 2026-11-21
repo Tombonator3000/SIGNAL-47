@@ -108,7 +108,8 @@ FString FS47FreeformSession::MidWeekSheetText(const FMidWeek& W)
  if(W.Tapes>0)T+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),W.Tapes,W.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),W.Tape);
  if(W.Repairs>0)T+=FString::Printf(TEXT("\nREPAIRS TO GEAR DAMAGED IN THE FIELD $%d"),W.Repairs);
  if(W.Fee>0)T+=FString::Printf(TEXT("\nDR. WARD'S RE-CHECKS OF RECORDINGS NOBODY CAN READ $%d"),W.Fee);
- T+=FString::Printf(TEXT("\nFUEL AND STORES ACCOUNT $%d\nCOUNTY LINE AND FAULT TARIFF, AS THE ARRAY STANDS $%d"),W.Fuel,W.Power);
+ T+=FString::Printf(TEXT("\nFUEL AND STORES ACCOUNT $%d\nCOUNTY LINE AND FAULT TARIFF, AS THE ARRAY STANDS $%d"),W.Fuel,W.Power-W.Upkeep);
+ if(W.Upkeep>0)T+=FString::Printf(TEXT("\nSTATION UPKEEP, WEEK %d: $%d (rises $15 a week, at most $70)"),(W.Day-1)/7+1,W.Upkeep);
  if(W.Carried>0)T+=FString::Printf(TEXT("\nCARRIED FROM BEFORE $%d"),W.Carried);
  T+=FString::Printf(TEXT("\nEARNED, NIGHTS 1 TO %d: $%d\nIN THE BUDGET TODAY $%d"),FMath::Max(1,W.Nights),W.Earned,W.Cash);
  const int32 Bill=MidWeekBill(W),Proj=MidWeekProjection(W);
@@ -122,7 +123,7 @@ FS47FreeformSession::FMidWeek FS47FreeformSession::MidWeekNow() const
  FMidWeek W;W.Day=DayNumber;
  const FWeekCosts X=WeekCosts(ReviewWeek+1);
  W.Km=X.Km;W.Wear=X.Wear;W.Prints=X.Prints;W.Film=X.Film;W.Tapes=X.Tapes;W.Tape=X.Tape;W.Repairs=X.Repairs;W.Fee=X.Fee;
- W.Power=ReviewPowerNow();W.Fuel=ReviewFuel;W.Carried=Carried;W.Cash=Cash;
+ W.Power=ReviewPowerNow();W.Upkeep=UpkeepRamp(ReviewWeek+1);W.Fuel=ReviewFuel;W.Carried=Carried;W.Cash=Cash;
  // the morning sheets of the week's nights so far (their last line, as MorningSheetText writes it; a night that paid nothing has none)
  const int32 First=ReviewWeek*7+1;
  for(int32 N=First;N<DayNumber;++N){W.Earned+=SheetPaid(FindingText(FString::Printf(TEXT("morning-sheet-%d"),N)));++W.Nights;}

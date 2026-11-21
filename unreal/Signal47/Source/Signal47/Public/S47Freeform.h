@@ -553,7 +553,12 @@ public:
  // check (the reel deck's one listen, or an instrument's control: GAMEPLAY-LOOP-01). A good card pays $19 against the old $20; a sloppy late one $10 or less. Quality pays better than quantity.
  // ECON-R3-20261117 (foreløpig): the base $14 to $8 (and the older days in step), the bonuses as they were: a good card $13, three a night
  // about $39, so that the field, not the desk, is the way on; the desk stays a safe floor.
- static int32 PayAfterDays(int32 Days){return Days<=1?8:Days==2?6:Days==3?4:2;}
+ // ECON-TUNE21-20261121 (forslag, venter på Tom; s47.econ.Tune21, 1 = new, 0 = the R3 numbers above): a 30-night careful desk run
+ // went $62 to $964 (+$190 to $240 a week against the $0 to $150 target). The base $8 to $4 (older days $3/$2/$1): the bonuses
+ // stay, so quality is what pays ($9 for a good card, $6 on time and muddy), and the station's upkeep rises (UpkeepRamp).
+ static bool Tune21();
+ static int32 PayAfterDaysFor(int32 Days,bool bTune){return bTune?(Days<=1?4:Days==2?3:Days==3?2:1):(Days<=1?8:Days==2?6:Days==3?4:2);}
+ static int32 PayAfterDays(int32 Days){return PayAfterDaysFor(Days,Tune21());}
  static constexpr int32 OnTimeBonus=2,CleanBonus=3,ControlBonus=1;
  static constexpr double CleanRecordQuality=.6;
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): the clean bonus only for a sky fix the operator made himself (FJob::SkyBy 2: none). Hints cost nothing.
@@ -583,7 +588,12 @@ public:
  // ECON-R3-20261117 (foreløpig): doubled from the first sheet, $2 an antenna out, $2.50 on the second and third, $3 from the fourth, so
  // that a repaired antenna pays for its relay in four to six weeks. $10 to $91 with every antenna out.
  static int32 UpkeepHalves(int32 Week){return Week<=1?4:Week<=3?5:6;}
- static int32 ReviewPowerFor(int32 Week,int32 Dishes){return ReviewPowerBase+FMath::Clamp(27-Dishes,0,27)*UpkeepHalves(Week)/2;} // Dishes: antennas in service (CHAIN-5-20261109)
+ // ECON-TUNE21-20261121: the station's upkeep rises with the weeks whatever the array does: $25 on the first sheet, +$15 a week, at most $70
+ // (week four on). It is the part of the county line a repaired antenna cannot take away, so the desk alone is a floor that thins.
+ static int32 UpkeepRampFor(int32 Week,bool bTune){return bTune?FMath::Min(70,25+15*(FMath::Max(1,Week)-1)):0;}
+ static int32 UpkeepRamp(int32 Week){return UpkeepRampFor(Week,Tune21());}
+ static int32 ReviewPowerFor(int32 Week,int32 Dishes,bool bTune){return ReviewPowerBase+UpkeepRampFor(Week,bTune)+FMath::Clamp(27-Dishes,0,27)*UpkeepHalves(Week)/2;}
+ static int32 ReviewPowerFor(int32 Week,int32 Dishes){return ReviewPowerFor(Week,Dishes,Tune21());} // Dishes: antennas in service (CHAIN-5-20261109)
  int32 ReviewPowerNow() const{return ReviewPowerFor(ReviewWeek+1,AvailableDishCount());}
  // M7 (Tom, 9 November): money from the field work (copies sold to the souvenir man, the documentation credit for a photograph, a tip
  // read on 1420, the sky-watch van) is worth having, and capped so that it never beats the job: SideCap a week, the rest goes unpaid.
@@ -642,6 +652,7 @@ public:
  static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
  static FString BillWarnText(int32 Bill,int32 InHand);
  static FString ForgivenLine(int32 Forgiven);
+ static FString UpkeepLine(int32 Week); // ECON-TUNE21: "STATION UPKEEP, WEEK n: $x (...)", empty with the switch off
  bool StepBillWarning(); // true when the warning was said now
  int32 BillWarnedDay=0;
  // Being taken costs (Tom, 7 November): cards docked, windows gone by, a case of its own. Secured work, money earned, film and originals stay.
@@ -1142,7 +1153,7 @@ public:
  // at the week's own rate, less the bill). Below nothing: ACCOUNT LOW, stamped red across the paper. Nothing is charged by it.
  bool BigTakeOpen() const;
  FString BigNightSheet(int32 Night) const;
- struct FMidWeek{int32 Day=0;double Km=0;int32 Wear=0,Prints=0,Film=0,Tapes=0,Tape=0,Repairs=0,Fee=0,Power=0,Fuel=0,Carried=0,Earned=0,Nights=0,Cash=0;};
+ struct FMidWeek{int32 Day=0;double Km=0;int32 Wear=0,Prints=0,Film=0,Tapes=0,Tape=0,Repairs=0,Fee=0,Power=0,Upkeep=0,Fuel=0,Carried=0,Earned=0,Nights=0,Cash=0;};
  static int32 SheetPaid(const FString& Sheet);
  static int32 MidWeekBill(const FMidWeek& W);
  static int32 MidWeekProjection(const FMidWeek& W);
