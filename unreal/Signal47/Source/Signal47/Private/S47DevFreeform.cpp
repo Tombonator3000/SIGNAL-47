@@ -1037,6 +1037,7 @@ void FS47DevFreeform::StepCards()
    F->AutoCross();
    Say(TEXT("selected AUTO SCAN for the five-point calibration"));
   }
+  F->HoldGainLikePlayer(); // a careful player keeps TAKE LEVEL centred with GAIN (LOOP-DESK)
   if(bCase&&!Card.bCaseValid&&Card.Stage<=J::Pointed){Say(FString::Printf(TEXT("case test SPOILED: %s"),*F->NextAction().Left(200)));CardsStage=1;return;}
   // GAMEPLAY-LOOP-01 (Tom, 12 November): the extra-tick take is kept as it ends, with no chart: straight to the reel deck
   if(Card.Stage==J::Recorded&&FS47FreeformSession::PlainAnomaly(Card))
