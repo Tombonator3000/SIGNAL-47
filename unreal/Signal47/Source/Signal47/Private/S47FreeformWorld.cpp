@@ -937,6 +937,8 @@ void FS47FreeformWorld::ApplyPilots()
   if((Id==ServiceTarget&&Service>=3&&Service<=8)||(Working&&Id==Working->Junction))Want=2;
   // ARRAY-WORK-20261120: a dish with no power has a dead pilot; a sabotaged cabinet's pilot flickers as it shorts
   if(S47ArrayWork::Faults()&&Want!=2){bool bSab=false;const S47ArrayWork::EFault K=DishFault(Id,&bSab);if(K==S47ArrayWork::EFault::NoPower&&!(Id==ServiceTarget&&ServiceKind==S47ArrayWork::EFault::None))Want=4;if(bSab&&S47ArrayWork::Sabotage())Want=SabAge<1.6?5:4;}
+  // SCEN-ARRAYORBS-20261121: a working cabinet's pilot goes dark in step with its antenna's drop-out under the lights (S47ArrayOrbs.h)
+  if(Want==0&&M->Freeform->Director&&M->Freeform->Director->ArrayOrbsPilotDark(Id))Want=4;
   if(Want==PilotShown[I])continue;
   PilotShown[I]=int8(Want);
   G->SetColor(Pk,Want==0?(Id==TEXT("S-03")?PilotGreen:PilotBase[I]):Want==2?PilotAmber:Want==4?FLinearColor::Black:PilotRed);
