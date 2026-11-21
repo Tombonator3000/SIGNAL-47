@@ -1,6 +1,7 @@
 // ARRAY-WORK-20261120: the array's faults, sectors, repair steps, sabotage and alarm in the world (S47ArrayWork.h has the rules).
 #include "S47FreeformWorld.h"
 #include "S47ArrayWork.h"
+#include "S47FreeformDirector.h"
 #include "S47Freeform.h"
 #include "S47FieldRadio.h"
 #include "S47Fx.h"
@@ -54,6 +55,8 @@ TArray<FString> FS47FreeformWorld::DownDishes() const
 FString FS47FreeformWorld::DishStatus(const FString& Dish) const
 {
  bool bSab=false;const EArrayFault K=DishFault(Dish,&bSab);
+ // SCEN-ARRAYORBS-20261121: S-02 or S-03 dropping out for a second while the lights are over them (S47ArrayOrbs.h); no fault, nothing kept
+ if(K==EArrayFault::None&&M&&M->Freeform&&M->Freeform->Director&&M->Freeform->Director->ArrayOrbsDropout(Dish))return TEXT("NO SIGNAL");
  if(K==EArrayFault::None)return TEXT("OK");
  if(!S47ArrayWork::Faults()||(Dish==ServiceTarget&&HasArrayFault()&&ServiceKind==EArrayFault::None))return Wear.BranchOfDish(Dish)?TEXT("OUT OF SERVICE"):TEXT("OFF REMOTE");
  return S47ArrayWork::StatusWord(K,bSab&&S47ArrayWork::Sabotage());

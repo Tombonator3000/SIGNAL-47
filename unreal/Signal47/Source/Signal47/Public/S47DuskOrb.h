@@ -24,6 +24,8 @@ public:
  int32 VisitLights() const { return Lights; }
  double VisitSeconds() const { return Seconds; }
  int32 VisitSeed() const { return Seed; }
+ // SCEN-ARRAYORBS-20261121: the scenario's third evening has all three in flight (and a fourth of its own over the truck).
+ void SetVisitLights(int32 N) { Lights = FMath::Clamp(N, 1, Count); }
  // Before the first photograph they come every second or third evening; from it, every fourth to seventh, and the nights
  // grow further apart too (M7: a light at every dusk was a timetable, not a visit). Clock: the photograph's, to space from it.
  void Photographed(double Clock=-1);

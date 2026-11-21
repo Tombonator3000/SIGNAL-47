@@ -84,6 +84,8 @@ EKind OfRecord(const FString& Id)
  // marks themselves (pressed ground, haze) are their physical traces. A door tried at SARO in the small hours: someone at it.
  if(Id.EndsWith(TEXT("_visit"))||Id.EndsWith(TEXT("_dent"))||Id.StartsWith(TEXT("door-visit-")))return EKind::CE3;
  if(Id==TEXT("farm_trace")||Id.StartsWith(TEXT("lights_trace_"))||Id.StartsWith(TEXT("field_night")))return EKind::CE2;
+ // SCEN-ARRAYORBS-20261121: the lights over the dishes photographed from the ground among them (S47ArrayOrbs.h): seen close, nothing left
+ if(Id.StartsWith(TEXT("array_orbs_seen_d")))return EKind::CE1;
  return EKind::None;
 }
 EKind OfEvent(const FString& Id)

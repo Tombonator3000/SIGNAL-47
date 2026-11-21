@@ -70,6 +70,7 @@ public:
 	TSharedPtr<class FS47CattleGuardTest> CattleGuardTest; // SCEN-CATTLEGUARD-20261121: -S47CattleGuardTest
 	TSharedPtr<class FS47CairnTest> CairnTest; // SCEN-CAIRN-20261121: -S47CairnTest
 	TSharedPtr<class FS47UfoVisualTest> UfoVisualTest;
+	TSharedPtr<class FS47ArrayOrbsTest> ArrayOrbsTest; // SCEN-ARRAYORBS-20261121: -S47ArrayOrbsTest
 	ES47SessionMode SessionMode = ES47SessionMode::Story;
 	bool IsFreeform() const { return SessionMode == ES47SessionMode::Freeform; }
 	TSharedPtr<class FS47Observing> Observing; // evening array work before SC01's window round
