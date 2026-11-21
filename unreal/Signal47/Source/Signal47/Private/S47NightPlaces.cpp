@@ -575,8 +575,8 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
   Check(bRows,TEXT("each is in director.json under the night system in its tier (hints; the mine and the cairn from midnight; the birds from two), in the week the table says, drawn inside its tier's hours ")+Why);
   Check(bWeeks,TEXT("none comes before its first night (the windmill alone in the first week, nothing dangerous in it)"));
   Check(bDrawn&&bInHours,TEXT("over 200 games each is drawn on eligible nights by the planner's own dice, and may start at the hour it is drawn for ")+Why);
-  Check(!MayAt(TEXT("mine_knock"),8,23.5)&&MayAt(TEXT("mine_knock"),8,25.)&&!MayAt(TEXT("trough_birds"),12,25.5)&&MayAt(TEXT("trough_birds"),12,26.5)&&!MayAt(TEXT("school_swing"),5,26.),
-   TEXT("the knocking in the mine is not before midnight, the birds not before two, the swings not after their evening"));
+  Check(!MayAt(TEXT("mine_knock"),8,23.5)&&MayAt(TEXT("mine_knock"),8,25.)&&!MayAt(TEXT("trough_birds"),12,25.5)&&MayAt(TEXT("trough_birds"),12,26.5)&&!MayAt(TEXT("school_swing"),5,27.5)&&MayAt(TEXT("school_swing"),5,26.),
+   TEXT("the knocking in the mine is not before midnight, the birds not before two, the swings not after three"));
  }
  // The words: each record, deed and word of the rancher keeps to Freeform's limits, names nothing, and concludes nothing.
  {

@@ -30,6 +30,7 @@
 #include "S47FarmScares.h"
 #include "S47MissionMine.h"
 #include "S47MissionTank.h"
+#include "S47MissionFeed.h"
 #include "S47MissionRock.h"
 #include "S47FieldRadio.h"
 #include "S47Predecessor.h"
@@ -244,7 +245,7 @@ struct FS47Missions::FLook
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
 };
 
-FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){Scares=MakeUnique<FS47FarmScares>(Main,this);Esperanza=MakeUnique<FS47MissionMine>(Main);Saucer=MakeUnique<FS47MissionRock>(Main);WaterTank=MakeUnique<FS47MissionTank>(Main);Arroyo=MakeUnique<FS47MissionArroyo>(Main);Before=MakeUnique<FS47FirstOut>(Main);}
+FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){Scares=MakeUnique<FS47FarmScares>(Main,this);Esperanza=MakeUnique<FS47MissionMine>(Main);Saucer=MakeUnique<FS47MissionRock>(Main);WaterTank=MakeUnique<FS47MissionTank>(Main);FeedStore=MakeUnique<FS47MissionFeed>(Main);Arroyo=MakeUnique<FS47MissionArroyo>(Main);Before=MakeUnique<FS47FirstOut>(Main);}
 FS47Missions::~FS47Missions(){}
 
 void FS47Missions::Begin(const S47J::FObj& Saved)
@@ -256,6 +257,7 @@ void FS47Missions::Begin(const S47J::FObj& Saved)
  if(Esperanza)Esperanza->Begin(S47J::Obj(Saved,TEXT("mine"))); // MISSION-ESPERANZA-20261116 (optional, absent: not opened)
  if(Saucer)Saucer->Begin(S47J::Obj(Saved,TEXT("rock"))); // MISSION-SAUCER-20261116 (optional, absent: not opened)
  if(WaterTank)WaterTank->Begin(S47J::Obj(Saved,TEXT("tank"))); // SCEN-WATERTANK-20261121 (optional, absent: not opened)
+ if(FeedStore)FeedStore->Begin(S47J::Obj(Saved,TEXT("feed"))); // SCEN-FEEDSTORE-20261121 (optional, absent: not opened)
  if(Arroyo)Arroyo->Begin(S47J::Obj(Saved,TEXT("arroyo"))); // SCEN-ARROYO-20261121 (optional, absent: not opened)
  if(Before)Before->Begin(S47J::Obj(Saved,TEXT("firstOut"))); // LOOP-R6B-20261116 (optional, absent: nothing said yet)
 }
@@ -266,6 +268,7 @@ void FS47Missions::Stop()
  if(Esperanza)Esperanza->Stop();
  if(Saucer)Saucer->Stop();
  if(WaterTank)WaterTank->Stop(); // SCEN-WATERTANK-20261121
+ if(FeedStore)FeedStore->Stop(); // SCEN-FEEDSTORE-20261121
  if(Arroyo)Arroyo->Stop(); // SCEN-ARROYO-20261121
  if(!Look)return;
  if(IsEngineExitRequested()||!IsValid(M))return;
@@ -275,6 +278,7 @@ void FS47Missions::Stop()
 S47J::FObj FS47Missions::Save() const{auto O=St.Save();if(Scares)S47J::Set(O,TEXT("farm"),Scares->Save());if(Esperanza&&!Esperanza->State().Phase.IsEmpty())S47J::Set(O,TEXT("mine"),Esperanza->Save());if(Saucer&&(!Saucer->State().Phase.IsEmpty()||Saucer->State().Vars.Num()>0))S47J::Set(O,TEXT("rock"),Saucer->Save()); // LOOP-R6B: also the tool's word before it opens
  if(Before)if(const S47J::FObj F=Before->Save())S47J::Set(O,TEXT("firstOut"),F);
  if(WaterTank&&!WaterTank->State().Phase.IsEmpty())S47J::Set(O,TEXT("tank"),WaterTank->Save()); // SCEN-WATERTANK-20261121
+ if(FeedStore&&!FeedStore->State().Phase.IsEmpty())S47J::Set(O,TEXT("feed"),FeedStore->Save()); // SCEN-FEEDSTORE-20261121
  if(Arroyo&&!Arroyo->State().Phase.IsEmpty())S47J::Set(O,TEXT("arroyo"),Arroyo->Save()); // SCEN-ARROYO-20261121
  return O;}
 
@@ -356,6 +360,7 @@ bool FS47Missions::HoldsSlot() const
  if(Esperanza&&Esperanza->HoldsSlot())return true; // MISSION-ESPERANZA-20261116
  if(Saucer&&Saucer->HoldsSlot())return true; // MISSION-SAUCER-20261116
  if(WaterTank&&WaterTank->HoldsSlot())return true; // SCEN-WATERTANK-20261121
+ if(FeedStore&&FeedStore->HoldsSlot())return true; // SCEN-FEEDSTORE-20261121
  if(Arroyo&&Arroyo->HoldsSlot())return true; // SCEN-ARROYO-20261121
  if(!bOn||!M||!M->Freeform||St.Active.IsEmpty())return false;
  FS47MissionFacts F;F.bDriving=M->World&&M->World->bDriving;F.Near=[this](const FString& A,double R){return Near(A,R);};
@@ -367,6 +372,7 @@ void FS47Missions::EndForRest()
  if(Esperanza)Esperanza->EndForRest();
  if(Saucer)Saucer->EndForRest();
  if(WaterTank)WaterTank->EndForRest(); // SCEN-WATERTANK-20261121
+ if(FeedStore)FeedStore->EndForRest(); // SCEN-FEEDSTORE-20261121
  if(Arroyo)Arroyo->EndForRest(); // SCEN-ARROYO-20261121
  if(St.Active.IsEmpty()||!M||!M->Freeform)return;
  const FString Was=St.Active;S47Mission::End(Def(),St,false,FS47FreeformSession::NightOf(M->Freeform->Clock()));Ended(Was,false);
@@ -419,6 +425,7 @@ void FS47Missions::Step(double Dt)
  // MISSION-SAUCER-20261116: opened by the Esperanza report, never while this one or the mine is still open
  if(Saucer&&Esperanza)Saucer->Step(Dt,Esperanza->State().ReportLevel,Esperanza->State().ReportNight,OtherThanSaucerOpen(bOn?St.Phase:FString(),Esperanza->State().Phase));
  if(WaterTank)WaterTank->Step(Dt); // SCEN-WATERTANK-20261121: week three's, by its own nights
+ if(FeedStore)FeedStore->Step(Dt); // SCEN-FEEDSTORE-20261121: weeks three and four's, by its own nights
  if(Arroyo)Arroyo->Step(Dt,Esperanza&&Esperanza->State().ReportLevel>0); // SCEN-ARROYO-20261121: week two's own, on the low one's nights
  if(St.Phase!=PhaseWas)
  {
@@ -708,6 +715,7 @@ TArray<TPair<FString,bool>> FS47Missions::Rows() const
  if(Esperanza)Out=Esperanza->Rows(); // MISSION-ESPERANZA-20261116 (only once this one's report is in, so never two at once in practice)
  if(Saucer)Out.Append(Saucer->Rows()); // MISSION-SAUCER-20261116 (opens only when the other two are closed)
  if(WaterTank)Out.Append(WaterTank->Rows()); // SCEN-WATERTANK-20261121 (week three)
+ if(FeedStore)Out.Append(FeedStore->Rows()); // SCEN-FEEDSTORE-20261121 (weeks three and four)
  if(Arroyo)Out.Insert(Arroyo->Rows(),0); // SCEN-ARROYO-20261121: its night's row first (week two only)
  if(!bOn||St.Phase.IsEmpty())return Out;
  // LOOP-R6B-20261116 (sekvenstest 6): no camera on the player, the barn's row says where it is
@@ -724,6 +732,7 @@ FString FS47Missions::Gives() const
  if(Esperanza&&Esperanza->Rows().Num()>0)return FString();
  if(Saucer&&Saucer->Rows().Num()>0)return FString();
  if(WaterTank&&WaterTank->Rows().Num()>0)return WaterTank->Gives(); // SCEN-WATERTANK-20261121
+ if(FeedStore&&FeedStore->Rows().Num()>0)return FeedStore->Gives(); // SCEN-FEEDSTORE-20261121
  if(Arroyo&&Arroyo->Rows().Num()>0)return Arroyo->State().Phase==TEXT("signal")||Arroyo->State().Phase==TEXT("watch")||Arroyo->State().Phase==TEXT("report")?FString::Printf(TEXT("$%d for the full report"),FS47Arroyo::ReportPay):FString(); // SCEN-ARROYO-20261121
  if(!bOn||St.Phase.IsEmpty()||St.Phase==TEXT("done")||St.Phase==TEXT("retry"))return FString();
  if(St.Phase==TEXT("signal"))return St.Var(TEXT("fieldPaid"))<=0?FString::Printf(TEXT("$%d field pay"),S47MAld::Say::MillPay):FString();
@@ -735,6 +744,7 @@ bool FS47Missions::Mark(double& X,double& Z,FString& Text) const
  if(Esperanza&&(!bOn||EsperanzaMarks(St.Phase))&&Esperanza->Mark(X,Z,Text))return true; // MISSION-ESPERANZA-20261116; LOOP-R3C: not over Alderete's retry
  if(Saucer&&(!bOn||EsperanzaMarks(St.Phase))&&Saucer->Mark(X,Z,Text))return true; // MISSION-SAUCER-20261116: the same rule (retry wins)
  if(WaterTank&&(!bOn||EsperanzaMarks(St.Phase))&&WaterTank->Mark(X,Z,Text))return true; // SCEN-WATERTANK-20261121: the same rule
+ if(FeedStore&&(!bOn||EsperanzaMarks(St.Phase))&&FeedStore->Mark(X,Z,Text))return true; // SCEN-FEEDSTORE-20261121: the same rule
  if(!bOn||St.Phase.IsEmpty())return false;
  const FS47MissionPhase* P=Def().Phase(St.Phase);if(!P||P->Mark.IsEmpty())return false;
  FVector2D At;if(!AnchorAt(P->Mark,At))return false;
@@ -752,6 +762,7 @@ TArray<FString> FS47Missions::HeldPlaces(int32 Night) const
  if(Esperanza)for(const FString& P:Esperanza->HeldPlaces(Night))Out.AddUnique(P); // MISSION-ESPERANZA-20261116
  if(Saucer)for(const FString& P:Saucer->HeldPlaces(Night))Out.AddUnique(P); // MISSION-SAUCER-20261116
  if(WaterTank)for(const FString& P:WaterTank->HeldPlaces(Night))Out.AddUnique(P); // SCEN-WATERTANK-20261121
+ if(FeedStore)for(const FString& P:FeedStore->HeldPlaces(Night))Out.AddUnique(P); // SCEN-FEEDSTORE-20261121
  if(Arroyo)for(const FString& P:Arroyo->HeldPlaces(Night))Out.AddUnique(P); // SCEN-ARROYO-20261121
  return Out;
 }
@@ -1001,6 +1012,7 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  Check(Clock(22*3600.+47*60.)==TEXT("22:48")&&Clock(26*3600.+5*60.)==TEXT("02:05"),TEXT("a clock never prints 47"));
  bAll&=FS47MissionMine::SelfTest(Lines); // MISSION-ESPERANZA-20261116
  bAll&=FS47MissionTank::SelfTest(Lines); // SCEN-WATERTANK-20261121
+ bAll&=FS47MissionFeed::SelfTest(Lines); // SCEN-FEEDSTORE-20261121
  bAll&=FS47Arroyo::SelfTest(Lines); // SCEN-ARROYO-20261121
  // MISSION-SAUCER-20261116: one mission open at a time; the third's mark, like the second's, never over Alderete's retry
  Check(OtherThanSaucerOpen(TEXT("barn"),TEXT("done"))&&OtherThanSaucerOpen(TEXT("report"),TEXT("done"))&&OtherThanSaucerOpen(TEXT("done"),TEXT("watch"))&&!OtherThanSaucerOpen(TEXT("done"),TEXT("done"))&&!OtherThanSaucerOpen(FString(),FString())

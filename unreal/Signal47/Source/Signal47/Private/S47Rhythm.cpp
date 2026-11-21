@@ -1030,7 +1030,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    bool bLateKept=true;for(int32 Wk=0;Wk<5;++Wk)bLateKept&=LateFig[Wk]*20>=R10A[Wk]*17&&LateFig[Wk]<=R10A[Wk]*2;
    const FS47RhythmEvent* FigRow=C.Rules.Find(TEXT("horizon_figure"));const FS47RhythmEvent* RoadRow=C.Rules.Find(TEXT("road_glimpse"));
    const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
-   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,1)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,2)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
     &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>C.Rules.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
     FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight by week %d, %d, %d, %d, %d (R10A %d, %d, %d, %d, %d)"),
      Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig[0],LateFig[1],LateFig[2],LateFig[3],LateFig[4],R10A[0],R10A[1],R10A[2],R10A[3],R10A[4]));

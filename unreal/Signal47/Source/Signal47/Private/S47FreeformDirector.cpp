@@ -67,6 +67,7 @@
 #include "S47Fx.h"
 #include "S47FxPass.h"
 #include "S47MissionAlderete.h"
+#include "S47MissionFeed.h"
 #include "NiagaraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -1091,6 +1092,9 @@ void FS47FreeformDirector::Apply()
   }
   if(Event==TEXT("unsigned_telex")&&M->Audio)M->Audio->Sfx(TEXT("printer"),FS47Sound{.Gain=.25f,.At=FVector(-4,1,2)});
   if(S47SmallHints::Is(Event))S47SmallHints::Play(M,Event,Anchor);
+  // M1-REACH-20261121 (audit gap 2): the small sounds at SARO (and the roof's steps, the empty car) leave a pencil mark on the field map and a line
+  // in the notebook, where the player was when it came (S47Happenings.cpp: SmallTrace). Not F10's.
+  FS47Happenings::SmallTrace(M,Event,bForcedEvent);
   // LOOP-R10B: the service door the night opened: left standing so, it is tonight's way in for the yard (ServiceDoorDraw)
   if(Event==TEXT("service_door_open")&&M->Web&&M->Web->IsDoorOpen(TEXT("doorEast"))){ServiceDoorDay=M->Freeform->Day();ServiceDoorPrev=-1;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service door open on day %d: left so, the yard comes in by it tonight"),ServiceDoorDay);}
   Changed();
@@ -2412,6 +2416,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    const bool bCrab=M->Freeform->FarmSite->VisitKind()==1;
    Body(bCrab?TEXT("pale"):TEXT("tall"),StrangeTitleOf(bCrab?TEXT("pale"):TEXT("tall")),*Eye-FVector(0,bCrab?.35:.95,0),bCrab?.55:1.9,Mesh);
   }
+  // SCEN-FEEDSTORE-20261121: the Pale One upright in the feed store (S47MissionFeed), drawn: its own body, the pale group's claim.
+  if(Missions)if(const FS47MissionFeed* Feed=Missions->Feed()){FVector FeedEye;const UPrimitiveComponent* FeedMesh=nullptr;if(Feed->PhotoBody(FeedEye,FeedMesh))Body(TEXT("pale"),StrangeTitleOf(TEXT("pale")),FeedEye-FVector(0,.95,0),1.9,FeedMesh);}
   // PHOTO-02 (N1110): a cow lifted into the air. It pays only with the lift really up there to be seen: the craft and the beam drawn, the
   // cow clear of the grass, and the cow herself inside the frame. The craft is the body that must stand in the clear (Qualify).
   if(M->Freeform->Aftermath&&M->Freeform->Aftermath->CowLifting().Visible())

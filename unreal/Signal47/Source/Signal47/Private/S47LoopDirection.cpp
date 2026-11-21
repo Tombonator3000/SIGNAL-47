@@ -255,16 +255,20 @@ void FS47FreeformSession::FloorTrace(const FString& Id,const FString& Title,bool
 {
  if(!DirectionOn()||!RulesLive()||Id.IsEmpty()||Id.Len()>40)return;
  const int32 Night=NightOf(WorldClock);
- if(FloorTraces.ContainsByPredicate([Night](const FFloorTrace& T){return T.Night==Night;}))return; // the floor's one a night
+ // M1-REACH-20261121 (audit gap 2): a small sound at SARO (S47SmallHints, the roof's steps) keeps a mark of its own, one of each a night,
+ // apart from the floor's one a night; it has no rest to name.
+ const bool bSmall=FS47Happenings::IsSmallTraceId(Id);
+ if(FloorTraces.ContainsByPredicate([Night,bSmall,&Id](const FFloorTrace& T){return T.Night==Night&&(bSmall?T.Id==Id:!FS47Happenings::IsSmallTraceId(T.Id));}))return; // the floor's one a night
  FFloorTrace T;T.Night=Night;T.Id=Id;T.Title=Title.Left(80);T.bPlace=bPlace&&FMath::IsFinite(X)&&FMath::IsFinite(Z);T.X=T.bPlace?X:0;T.Z=T.bPlace?Z:0;T.Clock=WorldClock;
  const FString At=HhMm(WorldClock);
  const FString Place=PlaceWords(T.Title,T.bPlace,T.X,T.Z);
  const FString Where=Place.StartsWith(TEXT("out "))?Place:TEXT("at ")+Place;
  FS47Happenings::FloorTraceWords(Id,T.Title,Where,At,T.Line,T.Wake,T.Label);
  FloorTraces.Add(T);
- while(FloorTraces.Num()>8)FloorTraces.RemoveAt(0);
- RecordEvidence(FString::Printf(TEXT("floor_trace_d%d"),Night),T.Line);
+ while(FloorTraces.Num()>16)FloorTraces.RemoveAt(0);
+ RecordEvidence(bSmall?FString::Printf(TEXT("small_trace_d%d_%s"),Night,*Id):FString::Printf(TEXT("floor_trace_d%d"),Night),T.Line);
  UE_LOG(LogTemp,Display,TEXT("S47: floor trace night %d: %s (%s)"),Night,*T.Line,*T.Label);
+ if(bSmall)return;
  // a rest the floor broke: what woke the player is named once it has come
  if(FloorWakeNamedFrom>=0&&WorldClock>=FloorWakeNamedFrom&&WorldClock-FloorWakeNamedFrom<=WakeNameWithin)
  {
@@ -309,7 +313,7 @@ void FS47FreeformSession::LoadDirection(const S47J::FObj& Saved)
   FFloorTrace T;T.Night=S47J::Int(*O,TEXT("night"));T.Id=S47J::Str(*O,TEXT("id"));T.Title=S47J::Str(*O,TEXT("title"));T.Line=S47J::Str(*O,TEXT("line"));
   T.Wake=S47J::Str(*O,TEXT("wake"));T.Label=S47J::Str(*O,TEXT("label"));T.Clock=S47J::Num(*O,TEXT("clock"));
   T.bPlace=S47J::Has(*O,TEXT("x"))&&S47J::Has(*O,TEXT("z"));T.X=S47J::Num(*O,TEXT("x"));T.Z=S47J::Num(*O,TEXT("z"));
-  if(T.Night<1||T.Id.IsEmpty()||T.Id.Len()>40||T.Line.Len()>600||T.Label.Len()>60||!FMath::IsFinite(T.X)||!FMath::IsFinite(T.Z)||FloorTraces.Num()>=8)continue;
+  if(T.Night<1||T.Id.IsEmpty()||T.Id.Len()>40||T.Line.Len()>600||T.Label.Len()>60||!FMath::IsFinite(T.X)||!FMath::IsFinite(T.Z)||FloorTraces.Num()>=16)continue;
   FloorTraces.Add(T);
  }
 }

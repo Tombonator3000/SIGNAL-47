@@ -151,13 +151,19 @@ private:
  // -S47NaturalUntil=N: an unattended run ends by itself, cleanly, once night N is summed up (a long run was cut by the wall clock).
  void StepNightSummary();
  int32 SummaryNight=0,SummaryCash=0,SummaryTaken=0,UntilNight=0;bool bSummaryDead=false;double ExitAt=0;
- // -S47NaturalStand=house|field: where the player stands each night from 21:00, as a player might choose to; nothing is started.
+ // -S47NaturalStand=house|field|town|road (town: Caliche's street and the gas station's shop in turns every 90 game minutes; road: the truck idling on the highway, then rolling a short way, in turns): where the player stands each night from 21:00, as a player might choose to; nothing is started.
  void StepStand();
  FString StandPlace;
  int32 StandNight=0;
  // -S47NaturalStand=tour: through each night the player goes where a player would be (control room, Caliche, the wheel, the farm,
  // the open land), so that what fits each place can come by itself. Nothing is started or cleared.
  void StepTour();
+ // -S47NaturalStand=town|road: Caliche's street and shop in turns, or the truck idling and rolling a short way; StepAreaLog writes
+ // the player's place every 15 game minutes. GoLeg is the move the tour and the fixed stands share.
+ void GoLeg(int32 To);
+ void StepFixed();
+ void StepAreaLog();
+ FString StandLabel;int64 AreaLogKey=-1;
  // -S47NaturalCards=1: each evening the slot-1 card is run through the session as a player would (point, record, control, both
  // reels, register), so that a run over many nights shows what the card and the bearing slip said. Logs only.
  void StepCards();

@@ -112,18 +112,33 @@ bool FS47FreeformSession::PickCross(int32 Point)
   return false;
  }
  if(!CrossWaiting())return false;
- PointCross();
+ CrossIdle=0;PointCross();
  if(M&&IsValid(M->Audio)&&M->Story)M->Audio->RelayClack(M->Story->RackAt(),false); // the command relay; the drives are heard as they turn (StepEquipmentFeedback)
  Changed(FString::Printf(TEXT("TRACKING (right PC): Slewing to %s. The encoders count it in; the level reads once the dishes settle."),S47LoopDesk::PointName(Point)));
  return true;
 }
-void FS47FreeformSession::AutoCross()
+bool FS47FreeformSession::HoldGainLikePlayer()
+{
+ const FJob* J=CurrentJob();
+ if(!J||!DeskShown()||!M||!M->Story)return false;
+ const double N=DeskNeedle(*J);
+ if(FMath::Abs(N)<1e-6)return false;
+ M->Story->Rx.Gain-=N;return true;
+}
+void FS47FreeformSession::StepCrossIdle(double Dt)
+{
+ if(!CrossWaiting()){CrossIdle=0;return;}
+ CrossIdle+=Dt;
+ if(CrossIdle>=CrossIdleLimit){CrossIdle=0;AutoCross(true);}
+}
+void FS47FreeformSession::AutoCross(bool bTimedOut)
 {
  if(!bCrossRunning||bCrossAuto)return;
  const bool bWaited=CrossWaiting();
- bCrossAuto=true;
+ bCrossAuto=true;CrossIdle=0;
  if(bWaited)PointCross();
- Changed(FString::Printf(TEXT("TRACKING (right PC): Automatic scan. It dwells %s s longer at each point; the take waits for it."),*S47RxLook::Num(S47LoopDesk::AutoDwell)));
+ if(bTimedOut)Changed(FString::Printf(TEXT("TRACKING (right PC): No click for %d s, so the AUTO SCAN carries on by itself. It dwells %s s longer at each point; the take waits for it."),int32(CrossIdleLimit),*S47RxLook::Num(S47LoopDesk::AutoDwell)));
+ else Changed(FString::Printf(TEXT("TRACKING (right PC): Automatic scan. It dwells %s s longer at each point; the take waits for it."),*S47RxLook::Num(S47LoopDesk::AutoDwell)));
 }
 void FS47FreeformSession::CrossRead(int32 Point)
 {
@@ -289,7 +304,15 @@ bool FS47FreeformSession::DeskSelfTest(TArray<FString>& Lines)
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));
   Check(Back.Work.Num()>0&&Back.Work[0].DeskHeld==3&&Back.Work[0].DeskCounted==5,TEXT("a take's held share survives a Continue"));
   Back.Stop();
-  Check(!S.PickCross(0)&&!S.CrossWaiting()&&S.RegisterAtBench(TEXT("album1"))==0&&!S.bLabRegister,TEXT("without the station nothing is clicked or registered, and the bench's stand-in is never left on"));
+  { // CROSS-NOSTALL-20261121: a cross nobody clicks carries on by itself; a careful scripted player holds GAIN
+  const double Limit=FS47FreeformSession::CrossIdleLimit;
+  Check(Limit>0&&Limit<=20,TEXT("the idle limit before the cross carries on is a few seconds, not minutes"));
+  S.bCrossRunning=true;S.bCrossAuto=false;S.CrossIdle=0;
+  S.StepCrossIdle(Limit*2);
+  Check(S.CrossIdle==0&&(!bOn||S.bCrossAuto||!S.CrossWaiting()),TEXT("stepping a cross that waits for no one never leaves it stuck (auto at once if it was waiting, nothing to wait for otherwise)"));
+  S.bCrossRunning=false;
+ }
+ Check(!S.PickCross(0)&&!S.CrossWaiting()&&S.RegisterAtBench(TEXT("album1"))==0&&!S.bLabRegister,TEXT("without the station nothing is clicked or registered, and the bench's stand-in is never left on"));
   S.Stop();
  }
  return bOk;

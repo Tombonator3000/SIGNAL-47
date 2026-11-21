@@ -1147,6 +1147,7 @@ void FS47FreeformSession::StepWork(double Dt)
  if(J->Stage==EJobStage::Pointed||J->Stage==EJobStage::Integrating)
  {
   Settle=PointReady()?FMath::Min(1.,Settle+Dt):0;
+  StepCrossIdle(Dt);
   if(J->Stage==EJobStage::Integrating&&J->CaseTest>=0&&J->bCaseValid)
   {
    const auto Cond=CaseCondition(J->CaseLine,J->CaseTest);
@@ -1446,7 +1447,7 @@ bool FS47FreeformSession::StartAcquisition()
  if(!FParse::Param(FCommandLine::Get(),TEXT("NoSound"))&&J->Source==1&&J->Slot==1&&J->CaseTest<0&&FMath::IsNearlyEqual(SourceSeconds(),18.,1e-6))
  {J->CaptureOriginal.Begin(J->Id+TEXT("/original"),false,J->TraceTicks);if(LiveCapture)LiveCapture->Stop();}
  bCrossRunning=J->Source==0;CrossPoint=0;IntegrationPulse=0;
- J->DeskHeld=J->DeskCounted=0;DeskWas=-1;bCrossAuto=false; // LOOP-DESK-20261120: a take begins unmeasured; the cross by hand again
+ J->DeskHeld=J->DeskCounted=0;DeskWas=-1;bCrossAuto=false;CrossIdle=0; // LOOP-DESK-20261120: a take begins unmeasured; the cross by hand again
  if(bCrossRunning&&!CrossByHand())PointCross();
  else if(bCrossRunning)Settle=CrossSample=0;
  if(PlainAnomaly(*J)){DetectedJob=J->Id;Changed(TEXT("ANOMALY DETECTED. RECEIVER (centre PC): Recording. Let the take run to the end, then RETAIN TAKE on the RECORD tab."),S47Feedback::TierOf(S47Feedback::EEvent::AnomalyDetected));return true;}

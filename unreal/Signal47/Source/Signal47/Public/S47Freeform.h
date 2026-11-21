@@ -1224,7 +1224,11 @@ public:
  bool CrossByHand() const;
  bool CrossWaiting() const;
  bool PickCross(int32 Point);
- void AutoCross();
+ void AutoCross(bool bTimedOut=false);
+ bool HoldGainLikePlayer(); // scripted careful player: trims GAIN until TAKE LEVEL reads centred (true when it moved)
+ void StepCrossIdle(double Dt); // CROSS-NOSTALL-20261121: a cross left waiting for a click carries on by itself on the slower auto scan after CrossIdleLimit
+ static constexpr double CrossIdleLimit=15.;
+ double CrossIdle=0;
  void CrossRead(int32 Point);
  FVector2D CrossOffsetNow() const;
  double DeskNeedle(const FJob& J) const;

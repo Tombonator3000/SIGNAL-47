@@ -64,6 +64,12 @@ namespace S47TownRemodel
  bool Held(double X, double Z, double Pad, FString* Which = nullptr);
  // The middle of a standing building's main street door, three-space x and z.
  bool MainDoorAt(const FString& Building, double& X, double& Z);
+ // SCEN-FEEDSTORE-20261121: a door of a standing building by the contract's own id ("E2", "D4"): whether it stands open (the main street door is
+ // S47CalicheAccess's: read here, never moved here), its middle (three-space, the floor's height) and putting another door open or shut (a door
+ // with no leaf stays as it is; the walk box follows). False: no such building or door.
+ bool DoorOpen(const FString& Building, const FString& DoorId, bool& bOpen);
+ bool DoorMiddle(const FString& Building, const FString& DoorId, FVector& OutAt);
+ bool SetDoor(const FString& Building, const FString& DoorId, bool bOpen);
 
  // S47TownDay: the day's paths inside a standing building. Ground storey only: nobody of the day is sent up a stair. A node at each side of each door, joined through the door and across
  // each room where a straight walk is clear; MainIn is the node just inside the main door.
@@ -100,6 +106,11 @@ namespace S47TownRemodel
  bool SetGroupLevel(const FString& Building, const FString& Group, double Level, double FadeSeconds = 0);
  bool SetGroupFlicker(const FString& Building, const FString& Group, const FString& Curve, double Seconds);
  bool Blackout(const FString& Building, double Seconds);
+ // SCEN-SHADOWMAN-20261121: the projector runs by itself in a house that is shut (its "show" group lit, the screen white, the beam in the
+ // hall: the contract's own hall_beam and projector_beam), until it is put out again. The film, if any, is the house's; with none the
+ // screen is a blank white frame that SetGroupFlicker("show", ...) makes flicker. False: no such building standing.
+ bool SetShowForced(const FString& Building, bool bOn);
+ bool ShowForced(const FString& Building);
 
  // Pure: each contract that is there read and run through the rules (no world needed); in a world, what stands against what was
  // asked. A missing contract is no failure (the building is not made yet).

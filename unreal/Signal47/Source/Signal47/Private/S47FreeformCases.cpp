@@ -792,8 +792,8 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   {
    bool bGone=true;
    for(int32 Line=0;Line<CaseCount;++Line)for(int32 T=0;T<TestCount;++T)
-    bGone&=Offered(Line,T)==(Def(Line).Tests[T].Condition!=EC::Repeat)&&(Offered(Line,T)||!UnavailableReason(Line,T,true).IsEmpty());
-   bGone&=!Offered(0,2)&&!Offered(MysteryLine,2)&&!Offered(MinuteLine,2)&&Offered(0,0)&&Offered(0,1)&&Offered(2,2)&&Offered(LandLine,2);
+    bGone&=Offered(Line,T)==(Def(Line).Tests[T].Condition!=EC::Repeat&&(Line!=LandLine||T!=LandLogger))&&(Offered(Line,T)||!UnavailableReason(Line,T,true).IsEmpty());
+   bGone&=!Offered(0,2)&&!Offered(MysteryLine,2)&&!Offered(MinuteLine,2)&&Offered(0,0)&&Offered(0,1)&&Offered(2,2)&&!Offered(LandLine,LandLogger)&&Offered(LandLine,LandCamera)&&Offered(LandLine,LandNeedle);
    FS47FreeformCases G;G.Reset(Seed);G.Open(0,1,0);bGone&=!G.Plan(0,2,TEXT("G"))&&G.Get(0)->Planned<0;
    FS47FreeformCases Old;Old.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true,\"openDay\":1,\"planned\":2,\"plannedJob\":\"FF-D0002-CT3-4\"},{},{},{\"open\":true,\"openDay\":2,\"planned\":2,\"plannedJob\":\"FF-D0003-CT3-5\"}]}")),Seed);
    bGone&=Old.Get(0)->Planned<0&&Old.Get(0)->PlannedJob.IsEmpty()&&Old.Get(MysteryLine)->Planned<0&&Old.Get(0)->bOpen&&Old.Remaining(0)==3;
@@ -1005,7 +1005,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
     }
     bLand&=Y->Replies[2][2].Effect==EReply::None;
    }
-   for(int32 T=0;T<TestCount;++T)bLand&=UnavailableReason(LandLine,T).IsEmpty();
+   for(int32 T=0;T<TestCount;++T)bLand&=T==LandLogger?!UnavailableReason(LandLine,T).IsEmpty():UnavailableReason(LandLine,T).IsEmpty(); // the logger is a lead now, not a control (GAMEPLAY-LOOP-01)
    static const TCHAR* const Out[]={TEXT("cattle_ring_d4"),TEXT("road_tracks_d6"),TEXT("geiger_sample_3"),TEXT("place_windmill_moved_d5"),TEXT("tripcam_d3"),TEXT("roadcar_b2"),TEXT("place_saucer_rock_night4_t3"),TEXT("balloon_lights_d5")};
    static const TCHAR* const Home[]={TEXT("roof_steps"),TEXT("observer.day3"),TEXT("door-visit-5"),TEXT("door-marks-5"),TEXT("peek-4"),TEXT("flood-room-5-2"),TEXT("taken-3"),TEXT("farm_gate_visit"),TEXT("farm_trace_daylight_d3")};
    for(const TCHAR* Id:Out)bLand&=LineForFinding(Id)==LandLine;
