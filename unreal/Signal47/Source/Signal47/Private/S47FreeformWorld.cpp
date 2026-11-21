@@ -190,7 +190,7 @@ void FS47FreeformWorld::Begin(const S47J::FObj& O)
 bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Service=Feeder=LastFaultDay=EmergencyDay=Payload=0;Item.Empty();Contents.Reset();BenchJob.Empty();
  ServiceTarget=TEXT("S-03");OrdinaryServiceSerial=0;
  PowerFaultSerial=EmergencyFuseFault=0;bTrackedPowerFault=false;
- bGenerator=false;GeneratorSeconds=BenchSeconds=FeederSeconds=Settle=ServiceAz=ServiceEl=0;Fuel=3;LastClock=-1;Dropped=FVector::ZeroVector;
+ bGenerator=bGenStarted=bGenTestSaid=false;GenRunFor=0;GeneratorSeconds=BenchSeconds=FeederSeconds=Settle=ServiceAz=ServiceEl=0;Fuel=3;LastClock=-1;Dropped=FVector::ZeroVector;
  Delivered=DeliveredByTruck=ServiceDeliveries=DonorTests=ServiceTests=0;bParcelWasLoaded=false;
  bPumping=false;PumpRemaining=PumpElapsed=PumpVolume=0;PumpPaid=0;LastPumpDisplay.Empty();
  Stock.Reset();Stock.Add(TEXT("water"),2);Stock.Add(TEXT("spare"),1);Stock.Add(TEXT("fuse"),3);Stock.Add(TEXT("relay"),1);Stock.Add(TEXT("fuel"),2);Stock.Add(TEXT("donor"),0);Stock.Add(TEXT("battery"),0);Stock.Add(TEXT("film"),O?0:1);Stock.Add(TEXT("fragment"),0);Stock.Add(TEXT("archived_fragment"),0);
@@ -225,7 +225,7 @@ bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Serv
   bParcelWasLoaded=S47J::Bool(O,TEXT("parcelLoaded"),Payload==3);
   Delivered=FMath::Clamp(S47J::Int(O,TEXT("delivered")),0,1000000);DeliveredByTruck=FMath::Clamp(S47J::Int(O,TEXT("cargoDelivered")),0,1000000);
   ServiceDeliveries=FMath::Clamp(S47J::Int(O,TEXT("serviceDelivered")),0,1000000);DonorTests=FMath::Clamp(S47J::Int(O,TEXT("donorTests")),0,1000000);ServiceTests=FMath::Clamp(S47J::Int(O,TEXT("serviceTests")),0,1000000);
-  bGenerator=S47J::Bool(O,TEXT("generator"));GeneratorSeconds=FMath::Clamp(S47J::Num(O,TEXT("generatorSeconds")),0.,43200.);
+  bGenerator=S47J::Bool(O,TEXT("generator"));bGenStarted=bGenerator||S47J::Bool(O,TEXT("generatorStarted"));GeneratorSeconds=FMath::Clamp(S47J::Num(O,TEXT("generatorSeconds")),0.,43200.);
   Fuel=FMath::Clamp(S47J::Num(O,TEXT("fuel"),3),0.,FS47Outfit::BigTank);LastClock=S47J::Num(O,TEXT("lastClock"),-1);
   bPumping=S47J::Bool(O,TEXT("pumping"));PumpRemaining=FMath::Clamp(S47J::Num(O,TEXT("pumpRemaining")),0.,FS47Outfit::BigTank);
   PumpElapsed=FMath::Clamp(S47J::Num(O,TEXT("pumpElapsed")),0.,2.);PumpVolume=FMath::Clamp(S47J::Num(O,TEXT("pumpVolume")),0.,FS47Outfit::BigTank);PumpPaid=FMath::Clamp(S47J::Int(O,TEXT("pumpPaid")),0,40);
@@ -311,7 +311,7 @@ S47J::FObj FS47FreeformWorld::Save() const
  S47J::Set(O,TEXT("powerFaultSerial"),PowerFaultSerial);S47J::Set(O,TEXT("emergencyFuseFault"),EmergencyFuseFault);S47J::Set(O,TEXT("trackedPowerFault"),bTrackedPowerFault);
  S47J::Set(O,TEXT("parcelLoaded"),bParcelWasLoaded);S47J::Set(O,TEXT("delivered"),Delivered);S47J::Set(O,TEXT("cargoDelivered"),DeliveredByTruck);S47J::Set(O,TEXT("serviceDelivered"),ServiceDeliveries);S47J::Set(O,TEXT("donorTests"),DonorTests);S47J::Set(O,TEXT("serviceTests"),ServiceTests);
  if(Carry&&Payload>0)S47J::Set(O,TEXT("carry"),Carry->Save());
- S47J::Set(O,TEXT("generator"),bGenerator);S47J::Set(O,TEXT("generatorSeconds"),GeneratorSeconds);S47J::Set(O,TEXT("fuel"),Fuel);S47J::Set(O,TEXT("lastClock"),LastClock);
+ S47J::Set(O,TEXT("generator"),bGenerator);S47J::Set(O,TEXT("generatorStarted"),GeneratorEverStarted());S47J::Set(O,TEXT("generatorSeconds"),GeneratorSeconds);S47J::Set(O,TEXT("fuel"),Fuel);S47J::Set(O,TEXT("lastClock"),LastClock);
  S47J::Set(O,TEXT("pumping"),bPumping);S47J::Set(O,TEXT("pumpRemaining"),PumpRemaining);S47J::Set(O,TEXT("pumpElapsed"),PumpElapsed);S47J::Set(O,TEXT("pumpVolume"),PumpVolume);S47J::Set(O,TEXT("pumpPaid"),PumpPaid);
  S47J::Set(O,TEXT("serviceDish"),ServiceTarget);S47J::Set(O,TEXT("ordinaryServiceSerial"),OrdinaryServiceSerial);
  S47J::Set(O,TEXT("serviceAz"),ServiceAz);S47J::Set(O,TEXT("serviceEl"),ServiceEl);S47J::Set(O,TEXT("settle"),Settle);
@@ -1772,7 +1772,7 @@ int32 FS47FreeformWorld::SkyTransfer()
  if(GeneratorSeconds<=0&&Consume(TEXT("fuel")))GeneratorSeconds=6*3600.;
  if(M->Audio)M->Audio->Sfx(TEXT("switch"),FS47Sound{.Gain=.6f});
  if(GeneratorSeconds<=0){GeneratorSound(EGenSound::Dry);return 0;} // D45-20261110: it turns over and does not catch
- bGenerator=true;GeneratorSound(EGenSound::Start);Change();
+ bGenerator=bGenStarted=true;bGenTestSaid=false;GenRunFor=0;GeneratorSound(EGenSound::Start);Change();
  return 1;
 }
 bool FS47FreeformWorld::GeneratorUse()
@@ -1781,7 +1781,8 @@ bool FS47FreeformWorld::GeneratorUse()
  // D45-20261110: each use is heard at the generator: the stop, a dry crank, the start (the loop follows in StepGeneratorSound)
  if(bGenerator){bGenerator=false;GeneratorSound(EGenSound::Off);Change(TEXT("Backup generator stopped. Remaining tank fuel is retained."));return true;}
  if(GeneratorSeconds<=0){if(!Consume(TEXT("fuel"))){GeneratorSound(EGenSound::Dry);Change(TEXT("Generator tank empty. Bring a fuel can from the depot or Caliche."));return true;}GeneratorSeconds=6*3600.;}
- bGenerator=true;GeneratorSound(EGenSound::Start);Change(TEXT("Backup generator running. A full can keeps it going for six hours."));return true;
+ bGenerator=bGenStarted=true;bGenTestSaid=false;GenRunFor=0;GeneratorSound(EGenSound::Start);
+ Change(M&&M->Freeform&&!M->Freeform->PowerFault()?TEXT("Backup generator running. The mains carry the station, so it only idles: a test run, then shut it down to save fuel."):TEXT("Backup generator running. A full can keeps it going for six hours."));return true;
 }
 // INVASION-SARO-POWER-20261116: see the header.
 void FS47FreeformWorld::InvasionCut()
@@ -1798,6 +1799,12 @@ bool FS47FreeformWorld::InvasionStart()
  return GeneratorRunning();
 }
 FVector FS47FreeformWorld::GeneratorPoint() const { return GeneratorAt; }
+double FS47FreeformWorld::GeneratorBurn() const
+{
+ // (without a session, as the pure tests have it: the full rate)
+ if(!M||!M->Freeform)return 1.;
+ return GenBurnFor(M->Freeform->PowerFault(),M->Freeform->GeneratorCaseRecording());
+}
 bool FS47FreeformWorld::FeederUse()
 {
  if(!Near(InteractionPoint(TEXT("ff:feeder")),3.0))return true;
@@ -1931,7 +1938,7 @@ void FS47FreeformWorld::AdvanceUnobservedTo(double Clock)
  if(LastClock<0){LastClock=Clock;return;}
  const double Delta=FMath::Max(0.,Clock-LastClock);if(Delta<=0)return;LastClock=Clock;
  Logger.Skip(Clock,Delta);LoggerJob.Empty();LoggerJobElapsed=0;
- if(bGenerator){GeneratorSeconds=FMath::Max(0.,GeneratorSeconds-Delta);if(GeneratorSeconds<=0)bGenerator=false;}
+ if(bGenerator){GeneratorSeconds=FMath::Max(0.,GeneratorSeconds-Delta*GeneratorBurn());GenRunFor+=Delta;if(GeneratorSeconds<=0)bGenerator=false;}
  if(bLoggerCalibrating){bLoggerCalibrating=false;Logger.Calibration=0;Logger.bCalibrated=false;}
  bPumping=false; // no held dispenser input or driven distance occurs during a time jump
  Apply(); // caller requests one save after every system has accounted for the same jump
@@ -1952,7 +1959,7 @@ void FS47FreeformWorld::Step(double Dt)
   if(M->Audio)M->Audio->Sfx(TEXT("switch"),FS47Sound{.Gain=.6f});
   if(GeneratorSeconds>0)
   {
-   bGenerator=true;GeneratorSound(EGenSound::Start); // D45-20261110: placed at the generator, and its running loop follows
+   bGenerator=bGenStarted=true;bGenTestSaid=false;GenRunFor=0;GeneratorSound(EGenSound::Start); // D45-20261110: placed at the generator, and its running loop follows
    Change(TEXT("The lights dip. Down in the service bay the transfer switch clunks over, and out behind the control room the standby generator coughs and takes the load."));
   }
   else{GeneratorSound(EGenSound::Dry);Change(TEXT("The lights go. Down in the service bay the transfer switch clunks over, and out behind the control room the standby generator turns and does not catch: no fuel for it."));}
@@ -1965,7 +1972,18 @@ void FS47FreeformWorld::Step(double Dt)
  LastClock=Now;
  StepLogger(Dt,WorldDelta);
  StepPump(Dt);
- if(bGenerator){GeneratorSeconds=FMath::Max(0.,GeneratorSeconds-WorldDelta);if(GeneratorSeconds<=0){GeneratorSound(EGenSound::Stall);bGenerator=false;Change(TEXT("Backup generator tank empty. Array work needs restored mains or another fuel can."));}}
+ if(bGenerator)
+ {
+  const double Burn=GeneratorBurn();
+  GeneratorSeconds=FMath::Max(0.,GeneratorSeconds-WorldDelta*Burn);GenRunFor+=WorldDelta;
+  if(GeneratorSeconds<=0){GeneratorSound(EGenSound::Stall);bGenerator=false;Change(TEXT("Backup generator tank empty. Array work needs restored mains or another fuel can."));}
+  // PT159-GEN-IDLE-20261121: a test run on the mains, said once it has run a while (at SARO, where it is heard)
+  else if(Burn<1.&&!bGenTestSaid&&GenRunFor>=GenTestRun&&M->Web&&M->Web->Area()==TEXT("saro"))
+  {
+   bGenTestSaid=true;
+   Change(FString::Printf(TEXT("Test run OK: the standby generator caught and runs. The mains carry the station, so it only idles. Shut it down behind the control room to save fuel (%.1f h in the tank)."),GeneratorHours()));
+  }
+ }
  StepGeneratorSound(Dt); // D45-20261110: the running loop follows the generator's state every frame
  StepGeneratorShow(Dt); // GENERATOR-20261120: its smoke, the lights' flicker and its pilots
  // STORY-DRIVE-OWN-CAR-20261113: the player's own wagon on a Story night's drive (bCommuteVehicle, never set in Freeform) drinks none of the truck's tank.
@@ -2323,6 +2341,17 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
    Sh.Stop();ShBack.Stop();
   }
  }
+ {
+  // PT159-GEN-IDLE-20261121: started at 09:07 with the mains on (the d159 playtest) the six-hour tank lasts well past the night; a
+  // power cut or a case test on the generator burns at the full rate; a start is remembered after it is shut down, across a Continue.
+  const double IdleHours=6./GenBurnFor(false,false),CutHours=6./GenBurnFor(true,false),CaseHours=6./GenBurnFor(false,true);
+  FS47FreeformWorld Gs(nullptr);Gs.Begin();const bool bNew=!Gs.GeneratorEverStarted();
+  Gs.bGenerator=Gs.bGenStarted=true;Gs.GeneratorSeconds=3000;Gs.bGenerator=false;
+  FS47FreeformWorld GsBack(nullptr);GsBack.Begin(Gs.Save());
+  C(IdleHours>=9.+18.&&CutHours==6.&&CaseHours==6.&&bNew&&GsBack.GeneratorEverStarted()&&!GsBack.GeneratorRunning()&&GsBack.GeneratorHours()>0&&GenTestRun<=900.,
+   TEXT("PT159 GENERATOR: idling on the mains it burns an eighth (a can lasts past the next morning), carrying the station or a case test at the full six hours; a test run says so after ten minutes; a start counts after it is shut down, across a Continue"));
+  Gs.Stop();GsBack.Stop();
+ }
  // SARO-GEN-RAMP-20261109: nothing on the way down off the truck ramp's sides for one on foot; the truck's lines and the pad stay.
  C(S47OpenLand::TruckRampSide(6.6,6.6,12.4,16.6)&&S47OpenLand::TruckRampSide(13,13,12.4,16.6),TEXT("SARO-RAMP: the truck ramp's west and east sides do not hold one on foot"));
  C(!S47OpenLand::TruckRampSide(6.6,6.6,3.4,12.4)&&!S47OpenLand::TruckRampSide(13,13,3.4,12.4)&&!S47OpenLand::TruckRampSide(6.6,6.6,3.4,16.6)&&!S47OpenLand::TruckRampSide(6.6,13,3.4,3.4)&&!S47OpenLand::TruckRampSide(6.15,6.45,16.75,17.05),
@@ -2489,11 +2518,12 @@ void FS47FreeformWorld::StepLogger(double Dt,double WorldDelta)
  LoggerJob=Id;LoggerJobElapsed=J?J->Elapsed:0;
  const bool Was=Logger.bRecording;const auto* P=M->Freeform->ConsoleProfile();
  const double Now=M->Freeform->Clock();
- if(WorldDelta>0&&WorldDelta<=3&&GeneratorRunning()&&GeneratorSeconds<WorldDelta)
+ const double GenLeft=GeneratorRunning()?GeneratorSeconds/FMath::Max(.01,GeneratorBurn()):0.; // PT159-GEN-IDLE: the run left at this rate
+ if(WorldDelta>0&&WorldDelta<=3&&GeneratorRunning()&&GenLeft<WorldDelta)
  {
-  const double Fraction=GeneratorSeconds/WorldDelta;
-  Logger.Sample(Now-WorldDelta+GeneratorSeconds,GeneratorSeconds,true,M->Freeform->PowerFault(),Id,Acquired*Fraction,P?P->F:0);
-  Logger.Sample(Now,WorldDelta-GeneratorSeconds,false,M->Freeform->PowerFault(),Id,Acquired*(1-Fraction),P?P->F:0);
+  const double Fraction=GenLeft/WorldDelta;
+  Logger.Sample(Now-WorldDelta+GenLeft,GenLeft,true,M->Freeform->PowerFault(),Id,Acquired*Fraction,P?P->F:0);
+  Logger.Sample(Now,WorldDelta-GenLeft,false,M->Freeform->PowerFault(),Id,Acquired*(1-Fraction),P?P->F:0);
  }
  else Logger.Sample(Now,WorldDelta,GeneratorRunning(),M->Freeform->PowerFault(),Id,Acquired,P?P->F:0);
  if(Was&&!Logger.bRecording)Change(FS47FieldLogger::PostName(Logger.Site)+TEXT(": the logger's two hours are up. Fetch it and lay it on the CALIBRATION / REPAIR bench."));

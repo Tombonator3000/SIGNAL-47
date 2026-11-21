@@ -24,6 +24,7 @@
 #include "S47FirstOut.h"
 #include "S47FreeformWorld.h"
 #include "S47Night.h"
+#include "S47AlienInPlay.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FirstDay,Log,All);
@@ -108,9 +109,9 @@ namespace
   static const TArray<FFn1Lesson> L={
    {TEXT("n1_generator"),TEXT("the standby generator"),TEXT("{at} First chore of a new hand: start the standby generator once in daylight, so I know it starts before I need it."),
     TEXT("New hands start the standby generator once, in daylight. It is in the yard. Start it, hear it catch, then shut it off. The tank keeps what is left. I will not have you learning it in the dark. Out."),
-    TEXT("OPS / NIGHT LOG: New operator, first chore: start the standby generator in the yard once in daylight, then shut it off. The tank keeps what is left."),
-    TEXT("FIRST DAY LIST / Start the standby generator in the yard once in daylight, then shut it off. The tank keeps what is left."),
-    TEXT("I hear the generator went already. Good. Somebody listens. Shut it off when you are done, fuel is money. Out."),
+    TEXT("OPS / NIGHT LOG: New operator, first chore: start the standby generator in the yard once in daylight, hear it catch, then shut it down. The tank keeps what is left."),
+    TEXT("FIRST DAY LIST / Start the standby generator in the yard once in daylight, hear it catch, then shut it down. The tank keeps what is left."),
+    TEXT("I hear the generator went already. Good. Somebody listens. If she is still running, shut her down. Fuel is money. Out."),
     TEXT("That is her. Shut her down now and save the fuel. Out."),3,TEXT("hint")},
    {TEXT("n1_slip"),TEXT("the noon slip is a bearing"),TEXT("{at} The slip the printer gave at noon is a bearing, not scrap. It goes on the map: where its line runs out is where to look."),
     TEXT("The printer gave you a slip at noon? That is a bearing, not scrap. Open the map, see where the line runs out. Tonight it matters. Out."),
@@ -271,10 +272,40 @@ void FS47Happenings::EndFirstDay()
  FirstDay.bMotors=false;FirstDay.Later.Reset();
 }
 
+void FS47Happenings::FirstPick(const TArray<FFirstBeat>& Beats,const TSet<FString>& Done,const FFirstTick& T,TArray<int32>& Try,TArray<int32>& Over)
+{
+ Try.Reset();Over.Reset();
+ if(T.bJumped)return; // (what the jump passed is looked at the next tick)
+ if(T.bTutorial&&!T.bNight1)return; // the script as before: nothing in the first shift
+ for(int32 I=0;I<Beats.Num();++I)
+ {
+  const FFirstBeat& B=Beats[I];
+  if(FCString::Strcmp(B.Id,TEXT("array_turn"))==0||Done.Contains(B.Id)||T.Hour<B.From)continue;
+  if(T.Hour>=B.Until){Over.Add(I);continue;}
+  const bool bLesson=T.bNight1&&FString(B.Id).StartsWith(TEXT("n1_"));
+  // something else on: the script waits; a sure lesson only so long, and never through anything dangerous
+  if(T.bBusy&&!(bLesson&&B.bSure&&!T.bHardBusy&&T.BusyFor>=BusyWaitFor))continue;
+  // NIGHT1-PACE-20261120: a lesson comes a little after any beat, never on top of one
+  if(bLesson&&T.Paced-T.LastBeatAt<Fn1Spacing)continue;
+  Try.Add(I);
+ }
+}
+
+void FS47Happenings::FirstPrime(const TArray<FFirstBeat>& Beats,double Hour,bool bLoaded,const TFunctionRef<bool(const FString&)> Heard,TSet<FString>& Done)
+{
+ for(const FFirstBeat& B:Beats)
+ {
+  const FString Id=B.Id;
+  if(Id.StartsWith(TEXT("n1_"))){if(Heard(Id))Done.Add(Id);}
+  else if(bLoaded&&Hour>=B.From&&Id!=TEXT("array_turn"))Done.Add(Id);
+ }
+}
+
 void FS47Happenings::StepFirstDay()
 {
  auto* F=M?M->Freeform.Get():nullptr;
- if(!F||!F->RulesLive()||F->InTutorial()||!M->Web)return;
+ // PT159-NIGHT1-FIX-20261121: the paced day goes on through the first shift (FirstPick); the script as before waits for its end
+ if(!F||!F->RulesLive()||(F->InTutorial()&&!Night1On())||!M->Web)return;
  const double Hour=F->Clock()/3600.;
  // What a beat does a few seconds on.
  for(int32 I=0;I<FirstDay.Later.Num();)
@@ -292,9 +323,12 @@ void FS47Happenings::StepFirstDay()
  {
   FirstDay.bPrimed=true;
   // (NIGHT1-PACE-20261120: a lesson's once-flag is its note, so a Continue still gets the ones not heard, in their order, while their windows last)
-  if(FirstDay.bLoaded)for(const FFirstBeat& B:FirstBeats())if(Hour>=B.From&&FCString::Strcmp(B.Id,TEXT("array_turn"))!=0&&!FString(B.Id).StartsWith(TEXT("n1_")))FirstDay.Done.Add(B.Id);
+  // (PT159-NIGHT1-FIX-20261121: a lesson heard before the save is done by its note, not "not met" when its window is over)
+  FirstPrime(FirstBeats(),Hour,FirstDay.bLoaded,[F](const FString& Id){return F->HasFinding(Fn1Key(Id));},FirstDay.Done);
  }
  const bool bBusy=M->OneAtATime()||!Now.Id.IsEmpty()||Uneasy.I>=0||BigLive();
+ const bool bHardBusy=Now.bDanger||Uneasy.I>=0||BigLive()||S47AlienInPlay::Live(M);
+ if(!bBusy)FirstDay.BusySince=-1;else if(FirstDay.BusySince<0)FirstDay.BusySince=Paced;
  const bool bNight1=Night1On();
  if(bNight1)StepNight1Chores(); // NIGHT1-PACE-20261120: a chore done is paid whatever else goes on
  // The cliffhanger: its record is its once-flag.
@@ -306,15 +340,15 @@ void FS47Happenings::StepFirstDay()
   if(Fate==EFirstTurn::Never){FirstDay.Done.Add(TEXT("array_turn"));UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: the array's turn was never looked at by the evening after"));}
   else if(Fate!=EFirstTurn::Wait)TurnFirstArray(Fate==EFirstTurn::Found);
  }
- if(bBusy||bJumped)return;
- for(const FFirstBeat& B:FirstBeatsFor(bNight1))
+ const TArray<FFirstBeat>& Beats=FirstBeatsFor(bNight1);
+ FFirstTick T;T.Hour=Hour;T.Paced=Paced;T.LastBeatAt=FirstDay.LastBeatAt;T.BusyFor=FirstDay.BusySince<0?0.:Paced-FirstDay.BusySince;
+ T.bNight1=bNight1;T.bTutorial=F->InTutorial();T.bBusy=bBusy;T.bHardBusy=bHardBusy;T.bJumped=bJumped;
+ TArray<int32> Try,Over;FirstPick(Beats,FirstDay.Done,T,Try,Over);
+ for(const int32 I:Over){FirstDay.Done.Add(Beats[I].Id);UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s not met (window over)"),Beats[I].Id);}
+ for(const int32 I:Try)
  {
-  const FString Id=B.Id;
-  if(Id==TEXT("array_turn")||FirstDay.Done.Contains(Id)||Hour<B.From)continue;
-  if(Hour>=B.Until){FirstDay.Done.Add(Id);UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s not met (window over)"),*Id);continue;}
-  // NIGHT1-PACE-20261120: a lesson comes a little after any beat, never on top of one
-  if(bNight1&&Id.StartsWith(TEXT("n1_"))&&Paced-FirstDay.LastBeatAt<Fn1Spacing)continue;
-  if(FirstBeat(Id)){FirstDay.Done.Add(Id);FirstDay.LastBeatAt=Paced;UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s at %s"),*Id,*S47Hap::ClockText(F->Clock()));break;}
+  const FString Id=Beats[I].Id;
+  if(FirstBeat(Id)){FirstDay.Done.Add(Id);FirstDay.LastBeatAt=Paced;UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s at %s%s"),*Id,*S47Hap::ClockText(F->Clock()),T.bTutorial?TEXT(" (in the first shift)"):bBusy?TEXT(" (past what holds the ground)"):TEXT(""));break;}
  }
 }
 
@@ -476,7 +510,7 @@ bool FS47Happenings::Night1Ahead(const FString& Beat)
 {
  auto* F=M->Freeform.Get();
  const FS47FreeformWorld* W=F?F->Field.Get():nullptr;
- if(Beat==TEXT("n1_generator"))return W&&W->GeneratorRunning();
+ if(Beat==TEXT("n1_generator"))return W&&W->GeneratorEverStarted(); // PT159: a daytime start counts, run or since shut down
  if(Beat==TEXT("n1_west"))return W&&(!W->ArrayWear().bActive||W->ArrayWear().IsRestored(TEXT("west")));
  if(Beat==TEXT("n1_camera"))return M->FieldCamera&&M->FieldCamera->bHave;
  if(Beat==TEXT("n1_drive"))return M->World&&M->World->bDriving;
@@ -552,7 +586,7 @@ bool FS47Happenings::Night1Beat(const FString& Id)
   const bool bBurst=BurstLead(F->Clock(),Place,Title,BurstAt,BurstNight);
   const double Az=FirstBearing();
   const FString Burst=bBurst&&Az>=0?FString::Printf(TEXT("BURST OFF THE MAIN BEAM %s, BEARING %03.0f"),*S47Hap::ClockText(BurstAt),Az):FString(TEXT("NO BURST LOGGED"));
-  const FString Text=FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: THROUGH THE PHOTO LAB BEFORE YOU SLEEP."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst);
+  const FString Text=FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: THROUGH THE PHOTO LAB BEFORE YOU SLEEP ON THE COT IN THE EAST WING TEST LAB."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst);
   Printer(Text,TEXT("Past midnight. The night log will be on the printer back at SARO."));
   Night1Note(Id,FString(TEXT("{at} The night log printed by itself: "))+Text.Mid(10)+TEXT(" Film still in the camera goes through the lab before sleep."));
   return true;
@@ -732,6 +766,70 @@ bool FS47Happenings::FirstDaySelfTest(TArray<FString>& Lines)
   Check(bChores&&Pay>0&&Pay<=FS47FreeformSession::SideCap/4,FString::Printf(TEXT("NIGHT1-PACE the chores pay a little field money once (all of them $%d, a quarter of the week's allowance at most)"),Pay));
   Check(S47ArrayWork::PartFor(S47ArrayWork::EFault::NoPower)==FString(TEXT("fuse"))&&FS47ArrayWear::Branch(TEXT("west"))&&FS47ArrayWear::Branch(TEXT("west"))->Needs.Num()==1&&FCString::Strcmp(FS47ArrayWear::Branch(TEXT("west"))->Needs[0].Item,TEXT("fuse"))==0,
    TEXT("NIGHT1-PACE the lessons' repairs are the easy ones: the west branch's fuses and a dish with NO POWER (a fuse)"));
+ }
+ {
+  // PT159-NIGHT1-FIX-20261121: the tick path itself (FirstPrime and FirstPick, as StepFirstDay calls them, a quarter second a tick
+  // on the game's own clock) for a player who starts at the mailbox at 08:00 and does the first shift: once in a normal morning
+  // (the training card filed at 10:30), once as the d159 playtest had it (the card open until 19:00, the generator started at
+  // 09:07, the dusk orb holding the ground 21:15 to 22:28, a Continue at 23:50 of the 23:34 save). Every lesson is said in its
+  // window (a lesson always has somewhere to be said: the walkie, the OPS line or the list), once; the whistle needs the truck.
+  const TArray<FFirstBeat>& Beats=FirstBeatsFor(true);
+  struct FWalk{TMap<FString,double> At;TMap<FString,int32> Times;TArray<FString> Lost;double Gap=0;};
+  const auto Walk=[&](double ShiftEnd,bool bPlaytest)
+  {
+   FWalk R;TSet<FString> Done;double Hour=8.,Paced=0,LastBeat=-1e9,BusySince=-1,LastHour=-1;bool bPrimed=false,bLoaded=false,bReloaded=false;
+   const auto Heard=[&](const FString& Id){return R.At.Contains(Id);};
+   while(Hour<26.5)
+   {
+    if(bPlaytest&&!bReloaded&&Hour>=23.+50./60.)
+    {
+     // the Continue: the 23:34 save's notebook, the session's first-day state new (FFirstDayNow), the clock back
+     bReloaded=true;Hour=23.+34./60.;LastHour=-1;bPrimed=false;bLoaded=true;Done.Reset();LastBeat=-1e9;BusySince=-1;
+     for(auto It=R.At.CreateIterator();It;++It)if(It.Value()>Hour){R.Times.FindOrAdd(It.Key())--;It.RemoveCurrent();} // (not heard in this timeline)
+    }
+    const bool bJumped=LastHour>=0&&Hour-LastHour>.5;LastHour=Hour;
+    if(!bPrimed){bPrimed=true;FirstPrime(Beats,Hour,bLoaded,Heard,Done);}
+    const bool bBusy=bPlaytest&&Hour>=21.25&&Hour<22.+28./60.;
+    if(!bBusy)BusySince=-1;else if(BusySince<0)BusySince=Paced;
+    FFirstTick T;T.Hour=Hour;T.Paced=Paced;T.LastBeatAt=LastBeat;T.BusyFor=BusySince<0?0.:Paced-BusySince;T.bNight1=true;T.bTutorial=Hour<ShiftEnd;T.bBusy=bBusy;T.bJumped=bJumped;
+    TArray<int32> Try,Over;FirstPick(Beats,Done,T,Try,Over);
+    for(const int32 I:Over){Done.Add(Beats[I].Id);R.Lost.Add(Beats[I].Id);}
+    for(const int32 I:Try)
+    {
+     const FString Id=Beats[I].Id;
+     if(Id==TEXT("cb_whistle"))continue; // (on foot: no CB)
+     Done.Add(Id);LastBeat=Paced;R.At.Add(Id,Hour);R.Times.FindOrAdd(Id)++;break;
+    }
+    const double Of=FMath::Fmod(Hour,24.);
+    Hour+=.25*(Of>=6.&&Of<19.?13./1800.:11./2700.);Paced+=.25;
+   }
+   // the longest stretch of real minutes without a sure moment from the first shift's end to the night's last word
+   TArray<double> Sure={FirstRealMinutes(10.5),FirstRealMinutes(FS47FreeformSession::FirstShiftEndHour),FirstRealMinutes(FS47FirstOut::UntilHour),FirstRealMinutes(FS47FreeformSession::FirstNightRestHour)};
+   for(const FFirstBeat& B:Beats)if(B.bSure)if(const double* H=R.At.Find(B.Id))Sure.Add(FirstRealMinutes(*H));
+   Sure.Sort();for(int32 I=1;I<Sure.Num();++I)if(Sure[I]>FirstRealMinutes(10.5))R.Gap=FMath::Max(R.Gap,Sure[I]-FMath::Max(Sure[I-1],FirstRealMinutes(10.5)));
+   return R;
+  };
+  for(const bool bPlay:{false,true})
+  {
+   const FWalk R=Walk(bPlay?FS47FreeformSession::FirstShiftEndHour:10.5,bPlay);
+   bool bAll=true;FString Miss;
+   for(const FFirstBeat& B:Beats)
+   {
+    if(!FString(B.Id).StartsWith(TEXT("n1_")))continue;
+    const double* H=R.At.Find(B.Id);
+    const bool bIn=H&&*H>=B.From&&*H<B.Until&&R.Times.FindRef(B.Id)==1&&!R.Lost.Contains(B.Id);
+    if(!bIn){bAll=false;Miss+=FString(Miss.IsEmpty()?TEXT(""):TEXT(", "))+B.Id+(H?FString::Printf(TEXT(" at %s"),*S47Hap::ClockText(*H*3600.)):FString(TEXT(" never")));}
+   }
+   const double* Gen=R.At.Find(TEXT("n1_generator"));
+   const bool bGenAhead=!bPlay||(Gen&&*Gen>9.+7./60.); // (the playtest's start at 09:07 is before the lesson: it is said short, and paid)
+   Check(bAll&&bGenAhead&&R.Gap<=4.,FString::Printf(TEXT("PT159 the tick path, %s: every day and night lesson in its window, once%s; longest %.1f real minutes without a sure moment%s%s"),
+    bPlay?TEXT("the first shift open until 19:00, the dusk orb 21:15 to 22:28, a Continue at 23:50"):TEXT("the first shift over at 10:30"),
+    bPlay?TEXT(", the generator started ahead at 09:07"):TEXT(""),R.Gap,Miss.IsEmpty()?TEXT(""):TEXT("; missed: "),*Miss));
+  }
+  // the script as before (s47.loop.Night1 0) waits for the first shift's end, as it did
+  FFirstTick Old;Old.Hour=13.5;Old.bNight1=false;Old.bTutorial=true;TArray<int32> Try,Over;FirstPick(FirstBeatsFor(false),TSet<FString>(),Old,Try,Over);
+  FFirstTick Hard;Hard.Hour=21.7;Hard.Paced=1000;Hard.BusyFor=500;Hard.bBusy=Hard.bHardBusy=true;TArray<int32> HTry,HOver;FirstPick(Beats,TSet<FString>(),Hard,HTry,HOver);
+  Check(Try.IsEmpty()&&Over.IsEmpty()&&HTry.IsEmpty(),TEXT("PT159 the script as before still waits for the first shift; no lesson is said through a danger, a big night or an encounter"));
  }
  Check(S47Hap::Clean(FdWhistle)&&!FString(FdWhistle).Contains(TEXT("47"))&&FString(FdWhistle).Len()<190,TEXT("the stranger's words name nobody and fit the CB line"));
  return OK;

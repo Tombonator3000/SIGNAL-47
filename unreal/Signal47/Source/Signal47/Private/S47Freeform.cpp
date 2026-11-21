@@ -618,6 +618,10 @@ bool FS47FreeformSession::RequirePower()
  if(HasPower())return true;
  bAudioPlaying=false;Feedback=TEXT("No power to this instrument. Restore the feeder or transfer to the fuelled generator. Retained papers can still be read.");Changed(Feedback);return false;
 }
+bool FS47FreeformSession::GeneratorCaseRecording() const
+{
+ return Work.ContainsByPredicate([](const FJob& J){return J.Stage==EJobStage::Integrating&&J.CaseTest>=0&&J.bCaseValid&&CaseCondition(J.CaseLine,J.CaseTest)==ECaseCondition::Generator;});
+}
 bool FS47FreeformSession::TubeWatched() const
 {
  return M&&M->Player&&US47Audio::InControlRoom(S47Three::ToThree(M->Player->EyeUE()));
@@ -4268,7 +4272,8 @@ FString FS47FreeformSession::WaitConsequences(double Target) const
  if(Field)
  {
   const bool Generator=Field->GeneratorRunning();
-  Text+=Generator?FString::Printf(TEXT("\nGENERATOR / Running, %.2f hours left. Waiting uses %.2f hours of fuel%s."),Field->GeneratorHours(),FMath::Min(Hours,Field->GeneratorHours()),Hours>=Field->GeneratorHours()?TEXT(" and empties the tank"):TEXT("")):TEXT("\nGENERATOR / Stopped; no generator fuel is used.");
+  const double Burn=Field->GeneratorBurn(),Use=FMath::Min(Hours*Burn,Field->GeneratorHours()); // PT159-GEN-IDLE-20261121: idling on the mains it burns less
+  Text+=Generator?FString::Printf(TEXT("\nGENERATOR / Running%s, %.2f hours left. Waiting uses %.2f hours of fuel%s."),Burn<1.?TEXT(" idle on the mains"):TEXT(""),Field->GeneratorHours(),Use,Hours*Burn>=Field->GeneratorHours()?TEXT(" and empties the tank"):TEXT("")):TEXT("\nGENERATOR / Stopped; no generator fuel is used.");
   Text+=PowerFault()?TEXT("\nMAINS / Fault remains. If backup fuel runs out, station power is lost."):TEXT("\nMAINS / Existing supply state is retained.");
   const auto& Logger=Field->FieldLogger();
   Text+=Logger.bRecording?FString::Printf(TEXT("\nFIELD LOGGER / Recording with %.2f battery hours left. The skipped interval is an explicit unsampled gap and consumes battery; it cannot count as a valid continuous comparison."),Logger.Battery/3600.):TEXT("\nFIELD LOGGER / Not recording; no field samples or tape coverage will be created.");
