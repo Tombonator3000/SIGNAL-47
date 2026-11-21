@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47Kit.h"
 #include "S47IndoorAudio.h"
 #include "S47ArrayMini.h"
 #include "S47ArrayWork.h"
@@ -346,6 +347,7 @@ void AS47HUD::Start()
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
 		bOk &= S47FreeformTerminal::SelfTest(Lines); // (D45-20261110: the tubes' rare, faint hum bar)
 		bOk &= FS47Fatigue::SelfTest(Lines) & FS47WeatherLive::SelfTest(Lines); // (M5: FATIGUE-20261108, WEATHER-20261108; the day's weather itself with the paper's: FS47Mail)
+		bOk &= US47Inter::SelfTest(Lines); // PT159-S4/S7: the use ray's sight, reach and door rules
 		bOk &= FS47Handling::SelfTest(Lines) & FS47SaroCot::SelfTest(Lines) & FS47Hide::SelfTest(Lines); // (N1110: hiding; M5: PHYSICS-20261108 and its lure, SARO-COT)
 		bOk &= FS47SaroDeparture::SelfTest(Lines); // (SAVE-SARO-20261108: one autosave each time the player leaves the station)
 		bOk &= FS47Omen::SelfTest(Lines) & FS47GearFlicker::SelfTest(Lines) & FS47Soundscape::SelfTest(Lines) & FS47Animals::SelfTest(Lines);
@@ -421,6 +423,7 @@ void AS47HUD::Start()
 		bOk &= S47CookCoverage::SelfTest(Lines); // (PACKAGE-GAS-TRIM-20261114: every /Game path the tables name has a cook rule; trims and patch meshes are here)
 		bOk &= FS47FreeformAudioDesk::SelfTest(Lines); // (review 14 Nov, B3: REFERENCE in the plain anomaly flow, CONTROL in Story, on the key, readout and toast)
 		bOk &= FS47ScreenUnder::SelfTest(Lines); // (OPS-READ-20261117: a paper read at a screen goes back to it)
+		bOk &= S47Kit::SelfTest(Lines); // (PT159-INPUT-20261121: a Kit panel's keys start on its default key; Enter presses it, Esc and B close)
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
@@ -917,7 +920,16 @@ void AS47HUD::SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed)
 	Modal = Widget;
 	ModalClosed = MoveTemp(OnClosed);
 	Viewport->AddViewportWidgetContent(Widget.ToSharedRef(), 30);
-	if (FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocus(Widget, EFocusCause::SetDirectly);
+	if (FSlateApplication::IsInitialized())
+	{
+		// PT159-INPUT-20261121 (playtest of 0.9.159: a panel's keys did nothing and a click on it was lost): the pointer the walk held
+		// is let go now (the input mode below lets go of it only at the end of the frame), and the keys go to what takes them: the
+		// modal itself (a screen, a menu, a Kit panel, which hands them to its default key) or else its first key (S47Kit::FocusTargetIn).
+		// Before, a modal that takes no keys left them on the game's viewport, where a UI-only modal ignores them.
+		if (!bSwap) FSlateApplication::Get().ReleaseAllPointerCapture();
+		const TSharedRef<SWidget> Keys = S47Kit::FocusTargetIn(Widget.ToSharedRef());
+		FSlateApplication::Get().SetAllUserFocus(Keys, Keys == Widget ? EFocusCause::SetDirectly : EFocusCause::Navigation);
+	}
 	PC->bShowMouseCursor = true;
 	PC->SetInputMode(FInputModeUIOnly());
 	// Wayland hides the window position, so the engine's warp lands up to one monitor to the right.
@@ -1219,7 +1231,11 @@ void AS47HUD::Tick(float DeltaSeconds)
 		const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
 		const TSharedPtr<SWidget> Game = GEngine && GEngine->GameViewport ? StaticCastSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget()) : nullptr;
 		// OPS-READ-20261117: nor the screen under a paper (a click on its glass opened the paper and may have left it the keys)
-		if (!Focused.IsValid() || Focused == Game || (Under.Holds() && Under.Screen->HasAnyUserFocusOrFocusedDescendants())) FSlateApplication::Get().SetAllUserFocus(Modal, EFocusCause::SetDirectly);
+		if (!Focused.IsValid() || Focused == Game || (Under.Holds() && Under.Screen->HasAnyUserFocusOrFocusedDescendants()))
+		{
+			const TSharedRef<SWidget> Keys = S47Kit::FocusTargetIn(Modal.ToSharedRef()); // (PT159-INPUT-20261121, as SetModal)
+			FSlateApplication::Get().SetAllUserFocus(Keys, Keys == Modal ? EFocusCause::SetDirectly : EFocusCause::Navigation);
+		}
 	}
 	APlayerController* PC = GetOwningPlayerController();
 	// (Tab and the notebook's other keys are the flow's, registered with M->OnKey)

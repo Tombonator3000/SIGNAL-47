@@ -5,6 +5,7 @@
 #include "S47Main.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47SaroYardReadable.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -41,7 +42,8 @@ namespace
  }
  struct FPatch { UStaticMeshComponent* Component=nullptr;UStaticMesh* Cut=nullptr;int32 Removed=0; };
  // Immutable export boxes. Bounds are Three metres, measured from the original GLB.
- bool Patch(AS47Web* W,int32 Geo,int32 OriginalTris,const TArray<FBox>& Boxes,FPatch& Out)
+ // YARD-READABLE-20261121: Extra boxes (S47SaroYard::RailCutBoxes) go in the same cut, each exactly ExtraTris triangles.
+ bool Patch(AS47Web* W,int32 Geo,int32 OriginalTris,const TArray<FBox>& Boxes,FPatch& Out,const TArray<FBox>& Extra=TArray<FBox>(),int32 ExtraTris=0)
  {
   UStaticMeshComponent* C=nullptr;
   for(int32 I=0;I<W->PartCount();++I)if(const auto* N=W->Node(I);N&&N->Geo==Geo)
@@ -55,7 +57,7 @@ namespace
   if(Src.GetNumTriangles()!=OriginalTris||!B.PositionVertexBuffer.GetVertexData()||
      !B.StaticMeshVertexBuffer.GetTangentData()||!B.StaticMeshVertexBuffer.GetTexCoordData()||Src.IndexBuffer.GetIndexDataSize()==0)return false;
   TArray<uint32> Old,Keep;Src.IndexBuffer.GetCopy(Old);Keep.Reserve(Old.Num());
-  TArray<int32> Counts;Counts.Init(0,Boxes.Num());TArray<FStaticMeshSection> Sections;
+  TArray<int32> Counts;Counts.Init(0,Boxes.Num());TArray<int32> ExtraCounts;ExtraCounts.Init(0,Extra.Num());TArray<FStaticMeshSection> Sections;
   for(const FStaticMeshSection& Section:Src.Sections)
   {
    FStaticMeshSection Copy=Section;Copy.FirstIndex=Keep.Num();Copy.NumTriangles=0;
@@ -69,12 +71,17 @@ namespace
       Boxes[J].ExpandBy(.0002).IsInsideOrOn(S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(Bb))))&&
       Boxes[J].ExpandBy(.0002).IsInsideOrOn(S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(Cc))))){Box=J;break;}
     if(Box>=0){++Counts[Box];continue;}
+    for(int32 J=0;J<Extra.Num()&&Box<0;++J)if(Extra[J].IsInsideOrOn(S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(A))))&&
+      Extra[J].IsInsideOrOn(S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(Bb))))&&
+      Extra[J].IsInsideOrOn(S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(Cc))))){Box=J;++ExtraCounts[J];}
+    if(Box>=0)continue;
     Keep.Append({A,Bb,Cc});++Copy.NumTriangles;
    }
    if(Copy.NumTriangles)Sections.Add(Copy);
   }
   for(int32 Count:Counts)if(Count!=12)return false;
-  if(Keep.Num()+Boxes.Num()*36!=Old.Num())return false;
+  for(int32 Count:ExtraCounts)if(Count!=ExtraTris)return false;
+  if(Keep.Num()+Boxes.Num()*36+Extra.Num()*ExtraTris*3!=Old.Num())return false;
   // Same measured runtime render-data clone as S47SaroArrival's concrete trim. Keep the
   // original collision body, all retained vertices/normals/UVs/colours/slots and native RT.
   auto* Cut=NewObject<UStaticMesh>(W,NAME_None,RF_Transient);
@@ -109,7 +116,7 @@ namespace
 #endif
   if(InitRT)Data->InitializeRayTracingRepresentationFromRenderingLODs();
   Cut->SetRenderData(MoveTemp(Data));Cut->SetExtendedBounds(Original->GetBounds());
-  Out={C,Cut,Boxes.Num()*12};return true;
+  Out={C,Cut,Boxes.Num()*12+Extra.Num()*ExtraTris};return true;
  }
 }
 
@@ -147,11 +154,16 @@ TMap<FName,FFixture> ReplaceLegacy(AS47Web* W)
  const int32 Ext=W->Handle(TEXT("ext.group")),Annex=W->Handle(TEXT("annex.group")),Yard=W->Handle(TEXT("yard.group"));
  if(Ext<0||Annex<0||Yard<0)return Result;
  FPatch ExtPatch,AnnexPatch,YardPatch;
+ // YARD-READABLE-20261121: the truck pad's two railing lines leave the yard's steel batch with the lab door's old housing (one cut of
+ // g234); S47SaroYard rebuilds them with openings. Should they not measure as exported, the housing's cut goes on alone.
+ const TArray<FBox> YardBox{FBox(FVector(12.33,2.65,-2.1),FVector(12.63,2.85,-1.9))},Rails=S47SaroYard::RailCutBoxes();
+ bool bRails=!Rails.IsEmpty()&&Patch(W,234,1896,YardBox,YardPatch,Rails,S47SaroYard::RailCutTriangles);
+ if(!bRails&&!Rails.IsEmpty())UE_LOG(LogTemp,Warning,TEXT("S47: SARO yard readable: the pad's railings in g234 differ from the export; they stay whole"));
  if(!Patch(W,18,72,TArray<FBox>{FBox(FVector(-6.575,2.475,1.875),FVector(-6.225,2.725,2.125)),
     FBox(FVector(-6.575,2.475,-3.125),FVector(-6.225,2.725,-2.875)),
     FBox(FVector(20.725,2.675,5.675),FVector(21.075,2.925,5.925)),
     FBox(FVector(30.225,2.675,5.675),FVector(30.575,2.925,5.925))},ExtPatch)||
-    !Patch(W,234,1896,TArray<FBox>{FBox(FVector(12.33,2.65,-2.1),FVector(12.63,2.85,-1.9))},YardPatch)||
+    !(bRails||Patch(W,234,1896,YardBox,YardPatch))||
     !Patch(W,314,84,TArray<FBox>{FBox(FVector(-2.175,2.275,10.795),FVector(-1.825,2.525,11.045)),
     FBox(FVector(-6.6,2.22,5.4),FVector(-6.3,2.28,6.))},AnnexPatch))
  {UE_LOG(LogTemp,Warning,TEXT("S47: exterior fixture legacy geometry differs or lacks CPU data; original housings retained"));return Result;}
@@ -170,6 +182,7 @@ TMap<FName,FFixture> ReplaceLegacy(AS47Web* W)
   return {};
  }
  for(const FPatch& P:{ExtPatch,YardPatch,AnnexPatch}){P.Cut->InitResources();P.Component->SetStaticMesh(P.Cut);}
+ if(bRails)S47SaroYard::RailsCut(W);
  UE_LOG(LogTemp,Display,TEXT("S47: detailed exterior fixtures ready=7; exact old housings removed=84tri; retained triangles, collision, materials and RT preserved"));
  return Result;
 }

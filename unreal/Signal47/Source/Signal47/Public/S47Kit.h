@@ -48,6 +48,18 @@ public:
 	float Share = 1.f;
 };
 
+// PT159-INPUT-20261121 (playtest of 0.9.159: a Kit panel opened with no key focus, so Enter, Space, A, B, Tab and the arrows did
+// nothing until the right stick moved the pointer): the key a panel's keys and pad start on. Set on a primary Button, on Action and
+// on the workstation's primary keys (S47FreeformTerminal); S47Kit::DefaultFocus prefers the first enabled one of these. bLast: the
+// Shell's own Close, taken only when the panel has no other key.
+class FS47DefaultMark : public ISlateMetaData
+{
+public:
+	SLATE_METADATA_TYPE(FS47DefaultMark, ISlateMetaData)
+	explicit FS47DefaultMark(bool bInLast = false) : bLast(bInLast) {}
+	bool bLast = false;
+};
+
 namespace S47Kit
 {
 	using FW = TSharedRef<SWidget>;
@@ -128,4 +140,18 @@ namespace S47Kit
 	// See FS47WrapMark. Width: the inner width of the area Root is laid out in, in its own units. Safe to call on any widget tree.
 	SIGNAL47_API void FirstFrameWrap(const FW& Root, float Width);
 	SIGNAL47_API FW Share(FW W, float Fraction);
+
+	// PT159-INPUT-20261121: the keys of a panel.
+	// Default: marks W as the key a panel starts on (FS47DefaultMark).
+	SIGNAL47_API FW Default(FW W);
+	// The key under Root that the keyboard and the pad start on: the first enabled, shown, focusable key marked Default, else the
+	// first enabled, shown, focusable key (a grey key's reason line is not one), else the Shell's Close; null when there is none.
+	SIGNAL47_API TSharedPtr<SWidget> DefaultFocus(const FW& Root);
+	// Every key under Root the keys can stand on, in reading order (the enabled, shown, focusable ones; a reason line is not one).
+	SIGNAL47_API TArray<FW> KeysIn(const FW& Root);
+	// What a modal gives its keys to when it opens: the modal itself when it takes them (a screen, a menu with its own keys), else
+	// its DefaultFocus, else the modal (as before).
+	SIGNAL47_API FW FocusTargetIn(const FW& Modal);
+	// The self-test lines (-S47SelfTest): the key chosen, Enter on it, Esc closing, a held key's repeat.
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

@@ -45,6 +45,13 @@ namespace S47IndoorAudio
  double ThunderOf(double Interior);                        // thunder's multiplier: still heard, faint, indoors
  double ShelterWindOf(double Interior);                    // the storm's own wind on the building, heard indoors at about -30 dB
  bool Enabled();                                           // s47.audio.IndoorQuiet
+ // PT159-INDOOR-HOLD-20261121 (the d159 playtest: at SARO's visitor entrance the rays read 8 then 7 of 12 walled every look, so the
+ // interior flipped 0.59 / 0.00 ten times a second). A look is taken only once it has held: the last HoldLooks looks (0.3 s at ten
+ // a second) all within HoldTol of each other; while they disagree the interior already taken stays. Recent: the raw looks, oldest
+ // first (the first looks of all are taken as they come).
+ constexpr int32 HoldLooks=3;
+ constexpr double HoldTol=.15;
+ double Settled(double Accepted,const TArray<double>& Recent);
 
  // ---- the world ----
  // Room (ROOMTONE-20261120): which room it is, for its own tone (S47RoomTone::ForRoom): a Caliche room's id, "diner", "gas_shop",

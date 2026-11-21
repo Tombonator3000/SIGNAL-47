@@ -270,7 +270,8 @@ bool FS47EastWing::LeafControls()
   auto* C=NativeDoors[I==0?0:2].Get();if(!C)return false;
   const FString Id=I==0?TEXT("eastwing:personnel-door"):TEXT("eastwing:service-door");
   FS47Interactable It;It.Id=Id;It.Object=M->Web->ObjAt(M->Web->AdoptNode(C,Group,Id));It.Range=2.4;
-  It.Label=[this,I]{return M&&M->IsFreeform()?FString(LeafOpen[I]?TEXT("Close "):TEXT("Open "))+(I==0?TEXT("lab door"):TEXT("service door")):FString(TEXT("East wing door (locked)"));};
+  // PT159-S7: "lab door" was also the photo lab's own door (the web door's name); this one is the east wing's (its test lab behind it)
+  It.Label=[this,I]{return M&&M->IsFreeform()?FString(LeafOpen[I]?TEXT("Close "):TEXT("Open "))+(I==0?TEXT("east wing door"):TEXT("east wing service door")):FString(TEXT("East wing door (locked)"));};
   It.Use=[this,I]{UseLeaf(I);};M->Inter->Add(It);
  }
  bLeafControls=true;return true;

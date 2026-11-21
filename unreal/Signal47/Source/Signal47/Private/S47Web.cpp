@@ -2,6 +2,7 @@
 #include "S47Atmos.h"
 #include "S47Relief.h"
 #include "S47SaroSeam.h"
+#include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Main.h"
@@ -771,6 +772,8 @@ void AS47Web::BeginPlay()
 	BuildFieldModels();
 	RouteNature = FS47RouteNature::Build(this);
 	FitPropaneTank(this);
+	// YARD-READABLE-20261121: the truck pad's flights down, railing openings, yellow edges and small lights (playtest N1)
+	S47SaroYard::Build(this);
 	S47SaroSeam::Build(this);
 	S47RouteLampFeet::Build(this);
 	// STREETLAMPS-20261108: cobra heads on davit arms in place of the highway's old poles, standing on those footings.
@@ -951,6 +954,7 @@ void AS47Web::Enter(const FString& Area)
 	ApplyHemi();
 	if (SaroArrival) SaroArrival->Update();
 	if (SaroSite) SaroSite->Update();
+	S47SaroYard::Update(this);
 	if (TownBuildings) TownBuildings->Update();
 	if (CalicheHomes) CalicheHomes->Update();
 	if (MotelV2) MotelV2->Update();
@@ -1803,6 +1807,7 @@ void AS47Web::Tick(float Dt)
 	if (!bLoaded) return;
 	if (SaroArrival) SaroArrival->Update();
 	if (SaroSite) SaroSite->Update();
+	S47SaroYard::Update(this);
 	if (TownBuildings) TownBuildings->Update();
 	if (CalicheHomes) CalicheHomes->Update();
 	if (MotelV2) MotelV2->Update();

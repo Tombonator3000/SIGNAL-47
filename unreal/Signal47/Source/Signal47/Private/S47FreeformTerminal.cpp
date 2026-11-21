@@ -85,6 +85,8 @@ namespace S47FreeformTerminal
    RefusedAt=Now();RefusedWhy=Why.TrimStartAndEnd().ToUpper(); // (empty: RefusalLine says "NOT AVAILABLE NOW")
    Key(5);
   }
+  // PT159-INPUT-20261121: the amber key a page's keys start on (S47Kit::DefaultFocus; SS47ScreenView gives the keys to it)
+  FW Lead(FW Key,bool bLead){return bLead?S47Kit::Default(Key):Key;}
   // Around a key that can be off: the off key lets the press through to here (SButton answers only when enabled)
   TSharedRef<SWidget> Refusable(TSharedRef<SWidget> Inner,TAttribute<bool> Enabled,TAttribute<FString> Why)
   {
@@ -166,8 +168,8 @@ namespace S47FreeformTerminal
  {
   if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=ButtonLive(Text,Action,Primary,Enabled);return Why(Inner,Enabled,WhyGrey);}
   const TAttribute<FString> Reason=TakeWhy();
-  return Refusable(SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
-  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Enabled,Reason);
+  return Refusable(Lead(SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
+  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Primary),Enabled,Reason);
  }
  FW Toggle(const FString& Text,TAttribute<bool> On,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
@@ -181,8 +183,8 @@ namespace S47FreeformTerminal
  }
  FW Filled(const FString& Text,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
-  return Refusable(SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Act(1,Action);return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,OffNow=OffText()]{return FSlateColor(Enabled.Get()?Ink:OffNow);})],Enabled,TAttribute<FString>());
+  return Refusable(Lead(SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Act(1,Action);return FReply::Handled();})
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,OffNow=OffText()]{return FSlateColor(Enabled.Get()?Ink:OffNow);})],true),Enabled,TAttribute<FString>());
  }
  FW Button(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey){return ButtonLive(TAttribute<FString>(Text),Action,Primary,Enabled,WhyGrey);}
  FW Pair(FW Left,FW Right)
@@ -646,9 +648,9 @@ namespace S47FreeformTerminal
   if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=Big(V,Action,Kind,Enabled);return Why(Inner,Enabled,WhyGrey);}
   const FButtonStyle* S=Kind==2?&FilledStyle():Kind==1?&PrimaryStyle():&OutlineStyle();
   const TAttribute<FString> Reason=TakeWhy();
-  return Refusable(SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Act(Kind?1:0,Action);return FReply::Handled();})
+  return Refusable(Lead(SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Act(Kind?1:0,Action);return FReply::Handled();})
    [SNew(STextBlock).Text_Lambda([V]{return FText::FromString(V.Get());}).Font(S47Style::Mono(28)).Justification(ETextJustify::Center).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())
-    .ColorAndOpacity_Lambda([Kind,Enabled,OffNow=OffText(),AmberNow=Amber,GreenNow=Green]{return FSlateColor(!Enabled.Get()?OffNow:Kind==2?Ink:Kind==1?AmberNow:GreenNow);})],Enabled,Reason);
+    .ColorAndOpacity_Lambda([Kind,Enabled,OffNow=OffText(),AmberNow=Amber,GreenNow=Green]{return FSlateColor(!Enabled.Get()?OffNow:Kind==2?Ink:Kind==1?AmberNow:GreenNow);})],Kind==1),Enabled,Reason);
  }
  FW Picture(UTexture2D* Image,float Width,const FString& Caption,bool bSelected,TFunction<void()> Action,bool bDue)
  {

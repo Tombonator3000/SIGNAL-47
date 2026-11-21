@@ -527,7 +527,11 @@ void FS47HighwayUfo::Step(double Dt)
   if(CanStart(false))Start(false,M->IsFreeform()&&(Serial%2)==1);return;
  }
  if(!RoadVisible()){Finish(TEXT("left-road"));bCarRetained=false;Visual->Hide();return;}
- Advance(Dt);Draw();
+ // FLERNATT-LENGRE-20261120: in F10's natural run at speed the passage ages at the night's pace, as the Director's events do
+ // (TestEventPace; 1 in a real game). Its 44 real seconds at x60 filled a whole night and held the run's tour on the road (night 11).
+ {const double Pace=M->Freeform&&M->Freeform->Director?FMath::Max(1.,M->Freeform->Director->TestPaceNow()):1.;double Left=Dt*Pace;
+  while(Left>1e-9&&bActive){const double Piece=FMath::Min(Left,.25);Advance(Piece);Left-=Piece;}}
+ Draw();
  if(bActive&&Visual->Ufo&&Visual->Ufo->Presented())
  {
   const bool SeenNow=Visible(UfoAt,Visual->Ufo->SightTarget());bSeen|=SeenNow;bSawPass|=SeenNow&&Age>=24&&Age<32&&FVector::Dist(PlayerAt(),UfoAt)<=45;
