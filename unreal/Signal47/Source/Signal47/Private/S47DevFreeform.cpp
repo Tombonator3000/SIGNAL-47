@@ -28,6 +28,7 @@
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
 #include "S47Inter.h"
+#include "S47Props.h"
 #include "S47Main.h"
 #include "S47Rhythm.h"
 #include "S47Night.h"
@@ -849,7 +850,7 @@ FString FS47DevFreeform::HoldFor() const
 void FS47DevFreeform::StepStand()
 {
  auto* F=Session();
- if(StandPlace.IsEmpty()||StandPlace==TEXT("tour")||!F||!M->Player||!M->Web||!M->World||M->World->bDriving||M->World->bBusy||M->Web->Area()!=TEXT("saro")||!HoldFor().IsEmpty())return;
+ if(StandPlace.IsEmpty()||StandPlace==TEXT("tour")||StandPlace==TEXT("town")||StandPlace==TEXT("road")||!F||!M->Player||!M->Web||!M->World||M->World->bDriving||M->World->bBusy||M->Web->Area()!=TEXT("saro")||!HoldFor().IsEmpty())return;
  const double Hour=FMath::Fmod(F->Clock(),86400.)/3600.;
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  // NIGHT-20261110: out there already tonight, they look at what is on the ground while it lasts, as someone standing out would.
@@ -1194,22 +1195,43 @@ void FS47DevFreeform::StepTour()
  const int32 To=Legs[Leg];
  static const TCHAR* const Names[]={TEXT("the control room"),TEXT("Caliche's street"),TEXT("the wheel on the highway"),TEXT("the farm yard"),TEXT("the open land past the farm")};
  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 natural tour night %d: to %s, %s"),Night,Names[To],*ClockText(F->Clock()));
+ GoLeg(To);
+}
+
+// One leg of a natural run, shared by the tour and the fixed stands: 0 the control room, 1 Caliche's street, 2 at the wheel on the
+// highway (a slow roll), 3 the farm yard, 4 the open land past the farm, 5 inside Caliche's shop (door opened as a player would),
+// 6 the truck parked on the highway with the engine idling, 7 the truck on the highway rolling a short way (20 game minutes), then still.
+void FS47DevFreeform::GoLeg(int32 To)
+{
+ auto* F=Session();if(!F||!M->Player||!M->Web||!M->World)return;
+ static const TCHAR* const Labels[]={TEXT("control room"),TEXT("street"),TEXT("truck-drive"),TEXT("farm yard"),TEXT("open land"),TEXT("shop"),TEXT("truck-idle"),TEXT("truck-short-drive")};
+ StandLabel=Labels[FMath::Clamp(To,0,7)];
  if(M->World->bDriving){M->World->TestInput=nullptr;M->World->StopDriving();}
- if(To==2)
+ if(To==2||To==6||To==7)
  {
   const double StartX=1.8,StartZ=1500.;
   FS47TripOpts O;O.AtPos=FVector(8000+StartX,S47RoadTerrain::SurfaceY(StartX,StartZ),StartZ);O.AtHeading=0.;O.Leg=TEXT("road");
   M->World->StartTrip(TEXT("road"),TEXT("diner"),O);
-  M->World->TestInput=[this]{FS47DriveIn Pedal;auto* D=M&&M->World?M->World->CabDrive():nullptr;if(D)Pedal.Throttle=D->Speed<10?1:0;return Pedal;};
+  const double T0=F->Clock();
+  if(To==6)M->World->TestInput=[]{return FS47DriveIn();};
+  else if(To==7)M->World->TestInput=[this,T0]{FS47DriveIn Pedal;auto* D=M&&M->World?M->World->CabDrive():nullptr;auto* S=Session();if(D&&S&&S->Clock()-T0<1200.)Pedal.Throttle=D->Speed<10?1:0;return Pedal;};
+  else M->World->TestInput=[this]{FS47DriveIn Pedal;auto* D=M&&M->World?M->World->CabDrive():nullptr;if(D)Pedal.Throttle=D->Speed<10?1:0;return Pedal;};
   return;
  }
  const FVector House=S47FarmHouse::Point(6,4.4)+FVector(-24,0,300);
- const FString Area=To==1?TEXT("diner"):TEXT("saro");
+ const FString Area=(To==1||To==5)?TEXT("diner"):TEXT("saro");
  const auto Stand=[this,To,House]
  {
   if(!M||!M->Player)return;
   if(To==0)M->Player->Place(0,-1.2,UE_DOUBLE_PI);
   else if(To==1)M->Player->Place(7995,2110,0);
+  else if(To==5)
+  {
+   // The gas station's shop (S47RescueJourneyTest): the door is opened by the same use a player makes, then the player is inside.
+   M->Player->Place(7983.75,2067.2005,0);
+   if(!AS47Props::IsDoorOpen(TEXT("gasDoor"))&&M->Inter)M->Inter->UseId(TEXT("town:gasDoor"));
+   M->Player->Place(7981.8,2068.8,0);
+  }
   else if(To==3)M->Player->Place(House.X+8,House.Z+10,0);
   else
   {
@@ -1227,6 +1249,42 @@ void FS47DevFreeform::StepTour()
  };
  if(M->Web->Area()!=Area){if(Area==TEXT("diner"))M->World->PlaceTruck(TEXT("diner"));M->World->Enter(Area);After(.7,Stand);}
  else Stand();
+}
+
+// -S47NaturalStand=town|road: the player keeps to one kind of place through each night, in turns every 90 game minutes from 20:00 to
+// 05:30: town = Caliche's street, then inside the shop; road = the truck parked and idling on the highway, then rolling a short way.
+// Reuses the tour's legs (GoLeg). Nothing is started or cleared.
+void FS47DevFreeform::StepFixed()
+{
+ auto* F=Session();
+ if((StandPlace!=TEXT("town")&&StandPlace!=TEXT("road"))||!F||!M->Player||!M->Web||!M->World||M->World->bBusy||M->ModalOpen()||!HoldFor().IsEmpty())return;
+ if(F->Taken&&F->Taken->Busy())return;
+ if(bCards&&CardsStage>=1&&CardsStage<90&&M->Web->Area()==TEXT("saro"))return;
+ const double H0=FMath::Fmod(F->Clock(),86400.)/3600.,H=H0<12?H0+24:H0;
+ if(H<19.9||H>=29.9)return;
+ const int32 Slot=FMath::FloorToInt((H-20.)/1.5);
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(Slot<0||(TourNight==Night&&TourLeg==Slot))return;
+ TourNight=Night;TourLeg=Slot;
+ const bool bTown=StandPlace==TEXT("town");
+ const int32 To=bTown?((Slot&1)?5:1):((Slot&1)?7:6);
+ UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 natural stand=%s night %d: leg %d, %s"),*StandPlace,Night,Slot,*ClockText(F->Clock()));
+ GoLeg(To);
+}
+
+// Every 15 game minutes of a natural run: where the player is, so that a log can be tallied per place (Tools/director/tally.py).
+void FS47DevFreeform::StepAreaLog()
+{
+ auto* F=Session();
+ if(!F||!M->Web||!M->Player)return;
+ const int64 Key=(int64)FMath::FloorToDouble(F->Clock()/900.);
+ if(Key==AreaLogKey)return;
+ AreaLogKey=Key;
+ const double H0=FMath::Fmod(F->Clock(),86400.)/3600.;
+ if(H0>=8.&&H0<18.)return; // day: nothing to count
+ const FString Label=StandLabel.IsEmpty()?(StandPlace.IsEmpty()?FString(TEXT("control room")):StandPlace):StandLabel;
+ const bool bIn=M->World&&M->World->Indoors(FVector(M->Player->Pos.X,M->Player->FloorY+1,M->Player->Pos.Z));
+ UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 natural area night %d %s: area %s, place %s, indoors %d, driving %d"),FS47FreeformSession::NightOf(F->Clock()),*ClockText(F->Clock()),*M->Web->Area(),*Label,bIn?1:0,(M->World&&M->World->bDriving)?1:0);
 }
 
 void FS47DevFreeform::StepNatural(double Dt)
@@ -1893,7 +1951,7 @@ void FS47DevFreeform::Step(double Dt)
    }
   }
  }
- if(bNatural){StepNatural(Dt);StepStand();StepTour();StepCards();StepNightSummary();}
+ if(bNatural){StepNatural(Dt);StepStand();StepTour();StepFixed();StepAreaLog();StepCards();StepNightSummary();}
  StepSweep(Dt);
 }
 
