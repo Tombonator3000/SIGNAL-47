@@ -1704,8 +1704,11 @@ bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& Reques
  int32 Index=INDEX_NONE;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==Target)Index=I;
  // Authored cabinet items use the existing HUD fallback; not all have native Inter overrides.
  if(Index<0||!M->Web->Item(TEXT("field:")+Target))return false;
- ServiceTarget=Target;if(!bTraining&&RequestedDish.IsEmpty())OrdinaryServiceSerial=(OrdinaryServiceSerial+1)%27;
- Service=1;Settle=0;LastFaultDay=M->Freeform->Day();M->Web->SetDishRemoteAvailable(Index,false);
+ // PT160: a dish asked for by name that is the next ordinary one (the first night's NO POWER takes NextServiceDish) moves the ordinary
+ // turn on too, or the next day's fault falls on the dish just mended
+ if(!bTraining&&!RequestedDish.IsEmpty()&&RequestedDish==NextServiceDish())for(int32 Skip=0;Skip<27&&Wear.BranchOfDish(OrdinaryServiceDish(OrdinaryServiceSerial));++Skip)OrdinaryServiceSerial=(OrdinaryServiceSerial+1)%27;
+ ServiceTarget=Target;if(!bTraining&&(RequestedDish.IsEmpty()||RequestedDish==OrdinaryServiceDish(OrdinaryServiceSerial)))OrdinaryServiceSerial=(OrdinaryServiceSerial+1)%27;
+ Service=1;Settle=0;LastFaultDay=M->Freeform->Day();MendedKind=S47ArrayWork::EFault::None;M->Web->SetDishRemoteAvailable(Index,false);
  // ARRAY-WORK-20261120: what kind of fault (an explicit one, else drawn for one the station picks; the training S-03 and a requested dish
  // keep the old relay order), whether a hand did it, and how it reads at the dish
  using EK=S47ArrayWork::EFault;
@@ -2383,6 +2386,15 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
   C(AwQ.DishFault(TEXT("S-13"))==EK::NoPower&&AwQ.DishFault(TEXT("S-16"))==EK::Skewed&&AwQ.DishFault(TEXT("S-14"))==EK::NoPower&&AwQ.DishFault(TEXT("S-17"))==EK::NoDrive&&AwQ.DishWorking(TEXT("S-03"))&&AwQ.DownDishes().Num()==15
    &&(!S47ArrayWork::Sectors()||(!AwQ.SkyHeard(270)&&AwQ.SkyHeard(26)&&S47ArrayWork::CoreDishes().Contains(AwQ.HeardBy(26,4))))&&S47ArrayWork::CoreDishes().Contains(AwQ.LightsDish(9)),
    TEXT("ARRAY-WORK: a worn station's dishes read by their branch's fault; only the core's cone is heard; the lights go to a working core dish"));
+  // PT160 (playtest d160, 355): a fault mended by its test keeps its kind for the sign-off (MAINTENANCE does not say RELAY for a fuse
+  // job), through Save/Continue, and has none once the order is closed or a new fault is drawn
+  FS47FreeformWorld AwM(nullptr);AwM.Begin();AwM.Wear=FS47ArrayWear();AwM.Service=8;AwM.ServiceTarget=TEXT("S-05");AwM.ServiceKind=EK::NoPower;
+  const bool bOpenKind=AwM.OrderFaultKind()==EK::NoPower;
+  AwM.Service=9;AwM.ServiceMended();
+  FS47FreeformWorld AwN(nullptr);AwN.Begin(S47J::Read(S47J::Write(AwM.Save())));
+  const bool bKept=AwM.ServiceFaultKind()==EK::None&&!AwM.HasArrayFault()&&AwM.OrderFaultKind()==EK::NoPower&&AwN.OrderFaultKind()==EK::NoPower&&AwN.ServiceFaultKind()==EK::None;
+  AwN.Service=0;
+  C(bOpenKind&&bKept&&AwN.OrderFaultKind()==EK::None,TEXT("PT160: a NO POWER order tested and waiting for its sign-off still reads NO POWER (not RELAY), after Save/Continue too; none with no order"));
  }
  OK &= FS47FreeformCarry::SelfTest(Lines);return OK;
 }

@@ -33,6 +33,8 @@ public:
 	/** PT159-N2: the room it stands in, as NOW and the night log name it ("the east wing test lab"), and the way there from the control room. */
 	FString Room() const;
 	FString Way() const;
+	/** PT160: the bed as the sleep lines name it: "On the field cot in <room>" ("On the field cot" without a room). */
+	static FString BedName(const FString& InRoom);
 	/** PT159-N2: the hours the station says to rest (from the night log's "before you sleep" at 00:15 until 07:00). */
 	static constexpr double RestFrom = 0.25, RestUntil = 7.0;
 	static bool RestDue(double Clock);

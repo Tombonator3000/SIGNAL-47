@@ -2639,7 +2639,10 @@ void FS47FreeformSession::OpenOperations()
   if(Field&&(Field->HasArrayFault()||ServiceGuide==1))
   {
    const int32 Have=InventoryCount(TEXT("relay"));const bool bFitted=Field->ServiceStage()>=5;
-   NowRows.Add(T::Value(Field->ServiceDishId()+TEXT(" RELAY ORDER"),bFitted?FString(TEXT("FITTED")):FString::Printf(TEXT("NEED 1 / HAVE %d"),Have),!bFitted&&Have<1));
+   // PT160: a fault of the new kinds is named by how it reads (NO POWER, NO DRIVE, SKEWED); the part is found at the dish
+   if(S47ArrayWork::Faults()&&Field->OrderFaultKind()!=S47ArrayWork::EFault::None)
+    NowRows.Add(T::Value(Field->ServiceDishId()+TEXT(" ORDER"),bFitted?FString(TEXT("FITTED")):Field->DishStatus(Field->ServiceDishId()),false));
+   else NowRows.Add(T::Value(Field->ServiceDishId()+TEXT(" RELAY ORDER"),bFitted?FString(TEXT("FITTED")):FString::Printf(TEXT("NEED 1 / HAVE %d"),Have),!bFitted&&Have<1));
   }
   if(M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave)
    NowRows.Add(T::Value(TEXT("FLASHLIGHT"),FString::Printf(TEXT("%.0f%% / DRY CELLS %d"),100*M->Night->Flashlight->BatteryLevel(),InventoryCount(TEXT("cell"))),M->Night->Flashlight->Low()&&InventoryCount(TEXT("cell"))<1));
@@ -3150,7 +3153,8 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  const auto BranchOf=[](const FString& Dish){for(const auto& Br:FS47ArrayWear::Branches())for(const TCHAR* D:Br.Dishes)if(Dish==D)return FString(Br.Title);return FString(TEXT("CORE"));};
  const auto Numbers=[](const FS47ArrayWear::FBranch& Br){TArray<FString> N;for(const TCHAR* D:Br.Dishes)N.Add(D);return FString::Join(N,TEXT(" "));};
  auto AddRelay=[this,&Faults,bKinds,BranchOf]{const int32 S=Field->ServiceStage();const FString Dish=Field->ServiceDishId();
-  if(bKinds&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None&&Field->HasArrayFault()){Faults.Add({TEXT("relay"),Dish+TEXT(" / ")+BranchOf(Dish),Dish,S>=5?TEXT("FITTED"):Field->DishStatus(Dish),1});return;}
+  // PT160 (playtest d160, 355): the order keeps its fault's kind after the test passed (OrderFaultKind), so a fuse job never reads RELAY
+  if(bKinds&&Field->OrderFaultKind()!=S47ArrayWork::EFault::None){Faults.Add({TEXT("relay"),Dish+TEXT(" / ")+BranchOf(Dish),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->DishStatus(Dish),1});return;}
   Faults.Add({TEXT("relay"),Dish+TEXT(" RELAY"),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->InventoryCount(TEXT("relay"))>0?TEXT("READY"):TEXT("SHORT"),1});};
  if(bRelayFirst)AddRelay();
  if(bWear)for(const auto* B:Field->ArrayWear().Ordered())Faults.Add(bKinds?FFault{B->Id,B->Title,Numbers(*B),S47ArrayWork::StatusWord(S47ArrayWork::BranchFault(B->Id),false),0}
@@ -3216,9 +3220,9 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  {
   const FString Dish=Field?Field->ServiceDishId():FString(TEXT("S-03"));const int32 Have=Field?Field->InventoryCount(TEXT("relay")):0;
   Title=((Field&&Field->HasArrayFault())||ServiceGuide==1?Dish+TEXT(" RELAY"):FString(TEXT("RELAY SERVICE")))+TEXT(" / ORDER");
-  const bool bKind=bKinds&&Field&&Field->HasArrayFault()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
+  const bool bKind=bKinds&&Field&&Field->OrderFaultKind()!=S47ArrayWork::EFault::None; // PT160: also once tested, until signed off
   const FString Pouch=Field?FString::Printf(TEXT("IN YOUR POUCH / RELAYS %d / FUSES %d / DRIVE MOTORS %d"),Field->InventoryCount(TEXT("relay")),Field->InventoryCount(TEXT("fuse")),Field->InventoryCount(TEXT("drive_motor"))):FString();
-  if(bKind)Title=Dish+TEXT(" / ")+Field->DishStatus(Dish)+TEXT(" / ORDER");
+  if(bKind)Title=Dish+TEXT(" / ")+(Field->HasArrayFault()?Field->DishStatus(Dish):FString(TEXT("TESTED")))+TEXT(" / ORDER");
   if(ServiceGuide==1&&Field)
   {
    R.Add(T::Text(ServiceObjective(),-1));
@@ -3304,6 +3308,7 @@ void FS47FreeformSession::OpenReceiver()
   }),[this]{if(!BigTakeOpen()&&CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl()||BigTakeOpen();}),
    TAttribute<FString>::CreateLambda([this]{return RecordWhy();})); // WHY-GREY-20261115
   Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl()||BigTakeOpen();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
+  Start=T::HoldRoom(Start); // PT160 (playtest d160, 382->383): the grey key's reason going at the lock no longer moves the page and its keys
   Rows.Add(T::Split({
    {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([Quality]{const int32 Percent=S47Signal::CarrierPercent(Quality());return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING"));}))},
    // LOOP-DESK-20261120: while a drifting take is written, the same place reads TAKE LEVEL (CENTRED, HIGH +n, LOW -n) over the share held
@@ -4525,6 +4530,19 @@ FString FS47FreeformSession::StationGoalLine()const
  // D45-20261110: the live count (ArrayUpCount), and what this repair brings back
  if(GoalWaits(WorldClock))return FString::Printf(TEXT("STATION GOAL / ARRAY %d OF 27: THE %s AT ANTENNA %s (+%d ANTENNAS) WAITS FOR DAYLIGHT. %s"),ArrayUpCount(),Next->Title,Next->Junction,Next->Dishes.Num(),*Parts);
  return FString::Printf(TEXT("STATION GOAL / ARRAY %d OF 27: REPAIR THE %s AT ANTENNA %s (+%d ANTENNAS). %s"),ArrayUpCount(),Next->Title,Next->Junction,Next->Dishes.Num(),*Parts);
+}
+FString FS47FreeformSession::ServiceFaultLineOf(const FString& Dish,bool bKind,const FString& Reads)
+{
+ if(Dish.IsEmpty())return FString();
+ if(bKind)return FString::Printf(TEXT("%s / Off remote, %s. Diagnose at ARRAY (left PC); the dish shows what failed. Fit the part and run the local out-and-back test."),*Dish,*Reads);
+ return Dish+TEXT(" / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test.");
+}
+FString FS47FreeformSession::ServiceFaultLine()const
+{
+ if(!Field||!Field->HasArrayFault())return FString();
+ const FString Dish=Field->ServiceDishId();
+ const bool bKind=S47ArrayWork::Faults()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
+ return ServiceFaultLineOf(Dish,bKind,bKind?Field->DishStatus(Dish):FString());
 }
 bool FS47FreeformSession::EveningGated(const FJob& J)const
 {
@@ -6319,9 +6337,10 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  const FString Tank=TEXT("SERVICE TRUCK / Tank empty: use the truck for a stock fuel can, or the county's roadside return: a charge on the budget or the weekly sheet, and a long wait.");
  if(Field&&!Field->HasVehicleFuel())Result.Add({Tank,false});
  if(Field)NoteChore(Result,TEXT("tank"),Field->HasVehicleFuel()?FString():Tank,TEXT("SERVICE TRUCK / Tank filled."));
- if(Field&&Field->HasArrayFault()&&ServiceGuide!=1)Result.Add({Field->ServiceDishId()+TEXT(" / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test."),false});
+ // PT160 (playtest d160, 421): the plain fault's line by its kind (ServiceFaultLine); it goes with the fault
+ if(Field&&Field->HasArrayFault()&&ServiceGuide!=1)Result.Add({ServiceFaultLine(),false});
  // The relay under the service guide is the guide's own line (ServiceGuide==2 is ticked off below): only the plain fault here.
- if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?Field->ServiceDishId()+TEXT(" / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test."):FString(),FString());
+ if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?ServiceFaultLine():FString(),FString());
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const FString Step=CaseStep(Line).Task;!Step.IsEmpty())Result.Add({Step,false}); // CASES-OPS-20261109
  if(Director)for(const TPair<FString,bool>& Trail:Director->MysteryTrailRows())Result.Add({Trail.Key,Trail.Value}); // PT-NOTEBOOK-20261109: ticked off, not dropped
  if(M&&M->HighwayUfo){FString Row;bool bLooked=false;if(M->HighwayUfo->LookRow(Clock(),Row,bLooked))Result.Add({Row,bLooked});} // SHERIFF-AFTER-20261115: where the patrol sat, until noon
@@ -7903,6 +7922,11 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(Work.Contains(TEXT("UNFINISHED OBSERVATIONS"))&&Card.StartsWith(TEXT("OPS // "))&&Card.Contains(TEXT("JOB CARDS UP"))&&!Card.Contains(TEXT("OF 27"))&&!Work.Contains(TEXT("OF 27"))&&Card.Len()<=S47HudGauges::CardMost,
     TEXT("D45: HUD card: the day's work in one short line; the array count is not repeated on it (it stands on the STATION GOAL line)"));
    Check(G.StationGoalLine().Contains(TEXT("REPAIR THE"))&&!G.StationGoalLine().Contains(TEXT("DAYLIGHT")),TEXT("Station goal: by day, the repair"));
+   { // PT160 (playtest d160, 421): a plain fault's NOW line by its kind, the relay only for the old relay order
+    const FString Fuse=ServiceFaultLineOf(TEXT("S-05"),true,TEXT("NO POWER")),Relay=ServiceFaultLineOf(TEXT("S-05"),false,FString());
+    Check(Fuse.StartsWith(TEXT("S-05 / Off remote, NO POWER."))&&!Fuse.Contains(TEXT("relay"))&&Relay.Contains(TEXT("replace the relay"))&&ServiceFaultLineOf(FString(),true,TEXT("NO POWER")).IsEmpty()
+     &&G.ServiceFaultLine().IsEmpty()==!(G.Field&&G.Field->HasArrayFault()),TEXT("PT160: NOW names a plain array fault by how it reads (NO POWER), not \"replace the relay\"; no fault, no line"));
+   }
    // D45-20261110: the count is the live one, and the line says what this repair brings back
    Check(G.ArrayUpCount()==27-G.Field->ArrayWear().DownCount()&&G.StationGoalLine().Contains(FString::Printf(TEXT("ARRAY %d OF 27"),G.ArrayUpCount()))
     &&G.StationGoalLine().Contains(FString::Printf(TEXT("(+%d ANTENNAS)"),Next->Dishes.Num())),TEXT("D45: Station goal: the live array count once, and what the next repair brings back"));

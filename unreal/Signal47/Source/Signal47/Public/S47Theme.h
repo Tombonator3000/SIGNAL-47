@@ -219,7 +219,12 @@ namespace S47Theme
 	SIGNAL47_API TSharedRef<SWidget> Frame(TSharedRef<SWidget> Content);
 	// A menu that is the UI's modal keeps the keys: closing the one before it gives the focus back to
 	// the game's viewport (FInputModeGameOnly) after the new one has taken it. Called from its Tick.
+	// PT160 (playtest d160: pause -> LOAD -> Esc back to the pause menu, and then Esc, Enter and the pad's B did nothing): the test is
+	// the keyboard's own Slate user (the one keys and the pad's keys are sent to), not "any user": a virtual user (a screen's) still
+	// held the menu while the keyboard's focus had gone to the viewport, so the menu never took it back.
 	SIGNAL47_API void KeepFocus(const TSharedRef<SWidget>& Menu);
+	// true when the keyboard's Slate user has its focus on Root or on something inside it (the keys go there)
+	SIGNAL47_API bool HoldsKeys(const TSharedRef<SWidget>& Root);
 	// a scroll box's bar: a thin amber thumb, no track
 	SIGNAL47_API const struct FScrollBarStyle* ScrollStyle();
 	// CSS cursor: grab / grabbing. Linux and Windows load Slate's grab hands from the engine's

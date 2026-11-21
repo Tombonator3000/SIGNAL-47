@@ -52,6 +52,7 @@ private:
  void StepOpsRecords(double Dt); // -S47OpsRecordsTest (S47OpsRecordsTest.cpp): OPS-RECORDS-20261115, the records list on the glass for a look
  void StepTvChannel(double Dt); // -S47TvChannelTest (S47TvChannelTest.cpp)
  void StepDevMenu(double Dt); // -S47DevMenuTest (S47DevMenuTest.cpp)
+ void StepPauseFocus(double Dt); // -S47PauseFocusTest (S47PauseFocusTest.cpp): PT160, the pause menu takes its keys again after the case menu
  void StepTasksShots(double Dt); // -S47TasksShotTest (S47TasksShotTest.cpp): TASKS-TEN-20261113's surfaces shot for a look
  void StepHighwayWall(double Dt); // -S47HighwayWallTest (S47HighwayWallTest.cpp): HWY-WALL-20261113, what holds anyone on the old highway fence lines
  void StepRecordsShots(double Dt); // -S47RecordsShotTest (S47RecordsShotTest.cpp): the records room for reference pictures

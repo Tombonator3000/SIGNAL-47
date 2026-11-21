@@ -446,6 +446,10 @@ public:
  // The next branch of a worn array, on one line for the HUD; empty once it is whole, or in a save without wear. From one in the
  // morning until daylight it waits (GoalWaits): the antennas are out in the dark, and Dale wants the player in the building.
  FString StationGoalLine() const;
+ // PT160 (playtest d160, 421): the NOW line of a plain array fault (no work order yet), by its kind: a fault of the new kinds says how it
+ // reads (NO POWER, NO DRIVE, SKEWED) and that the part shows at the dish; only the old relay order says relay. Empty with no fault.
+ FString ServiceFaultLine() const;
+ static FString ServiceFaultLineOf(const FString& Dish,bool bKind,const FString& Reads);
  static constexpr double GoalWaitFrom=1*3600.,GoalWaitUntil=6*3600.;
  static bool GoalWaits(double Clock){const double T=FMath::Fmod(Clock,86400.);return T>=GoalWaitFrom&&T<GoalWaitUntil;}
  // M7-HUD-20261109: the objective as the HUD's card says it, at most S47HudGauges::CardMost characters: the place and the next thing
