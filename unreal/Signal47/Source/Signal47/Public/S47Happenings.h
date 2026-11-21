@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
+#include "S47SchoolYard.h"
 #include "S47FarSigns.h"
 #include "S47ShadowMan.h"
 #include "S47Exposed.h"
@@ -136,6 +137,16 @@ public:
  FString CairnPlace() const;
  bool CairnPlaceAt(double& OutX,double& OutZ) const; // road-local, where it is today (the cairn drifts)
  bool CairnFigure(double& OutX,double& OutZ) const;  // where he stands now, road-local (false: he does not)
+ // SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h, S47SchoolYardPlay.cpp): scenario D, the small ones in the schoolyard, its state, and for its game
+ // test (-S47SchoolYardTest) the place it is at, its night forced and its visit past the near-contact refusals outside a real game. Place empty: the seed's.
+ const FS47SchoolYard& SchoolYard() const{return SYard;}
+ void DevSchoolYard(const FString& Place,bool bForceVisit){bYardTest=true;YardDevPlace=Place;bYardForceVisit=bForceVisit;SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=0;YardUp=0;}
+ FString SchoolYardPlace() const;
+ // Road-local, where its things stand (0 swing, 1 chalk, 2 lamp, 3 bell, 4 prints, 5 bell post); false: this place has not that.
+ bool SchoolYardPoint(int32 Which,double& OutX,double& OutZ) const;
+ bool SchoolYardHolds(int32 Seed,int32 Night) const; // the plain school_swing happening keeps off its nights at the school
+ bool SchoolYardSawBody() const{return YardSawBody;}
+ int32 SchoolYardGroup() const{return YardGroupCount;}
  // SCEN-SHADOWMAN-20261121 (S47ShadowMan.h, S47ShadowManPlay.cpp): scenario I, the Shadow Man in the Plaza's hall, its state, and for its
  // game test (-S47ShadowManTest) its night forced outside a real game. ShadowFigure: where he stands now, three-space of the town's area
  // (false: he does not). ShadowRoot: the Plaza's frame (false: the building does not stand in this world).
@@ -833,6 +844,17 @@ private:
  bool bCairnTest=false,bCairnShown=false,bCairnChord=false;
  double CairnAtX=0,CairnAtZ=0,CairnChordAt=0;
  void StepCairn(double Dt);
+ // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): the scenario's state (saved "schoolyard"), the place and the visit the test forced, the visit
+ // ended and handled, a body seen, how many came, the night the group was drawn, the swing's pendulum and the bell's kick, which props stand
+ // (a bit each), and when the caller may be asked again.
+ FS47SchoolYard SYard;
+ FString YardDevPlace;
+ bool bYardTest=false,bYardForceVisit=false,bYardEnded=false,YardSawBody=false;
+ int32 YardGroupNight=0,YardGroupCount=0,YardSwingDir=0,YardSwingBeat=0;
+ uint32 YardUp=0;
+ double YardCallTry=0,YardSwingAge=0,YardSwingPrev=0,YardBellKick=0;
+ void StepSchoolYard(double Dt);
+ void SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYard::FOut& O,const FS47SchoolYard::FIn& In,double Dt);
  // M1-FARSIGNS-20261121 (S47FarSigns.h, S47FarSignsPlay.cpp): the far signs of scenarios C, E, F and G, for the player at SARO or on the road.
  FS47FarSigns::FRun FarRun;
  void StepFarSigns(double Dt);

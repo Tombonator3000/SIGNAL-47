@@ -20,6 +20,7 @@
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Predecessor.h"
+#include "S47SchoolYard.h"
 #include "S47ScriptPlayer.h"
 #include "S47SkyVisitors.h"
 #include "S47SmallHints.h"
@@ -238,6 +239,24 @@ void FS47Rhythm::BindRules()
   return P.Result()==FS47Predecessor::EOutcome::None?P.AssessmentDay():0;
  };
 }
+// M1-REACH / SCEN-SCHOOLYARD-20261121: the wider hours, the glimpse-tier humour and the earlier dish lights are in code, not in the file,
+// so that s47.m1.Reach 0 and s47.scen.SchoolYard 0 leave the rows as the file and the embedded values have them ("0: as before").
+// Read when the rules are loaded. Not applied to a developer's override file, which is meant to be taken as written.
+static bool RhythmWidened(){return S47M1::Reach()||FS47SchoolYard::Enabled();}
+static void WidenRhythm(FS47RhythmData& D)
+{
+ if(!RhythmWidened())return;
+ const auto Hours=[](FS47RhythmEvent& E,double To,double DrawTo){E.To=To;E.DrawTo=DrawTo;};
+ for(FS47RhythmEvent& E:D.Events)
+ {
+  if(E.Id==TEXT("highway_ufo"))E.MinNights=2;
+  else if(E.Id==TEXT("humor")){E.Tier=ES47Allowed::Glimpse;E.From=22;}
+  else if(E.Id==TEXT("dish_lights"))E.FromDay=2;
+  else if(E.Id==TEXT("road_glimpse"))E.To=3.5; // d164 self-test 12d: hours widened, the draw stays in the evening
+  else if(E.Id==TEXT("school_swing"))Hours(E,3,26.5);
+  else if(E.Id==TEXT("bay_door"))Hours(E,4.5,27.5);
+ }
+}
 void FS47Rhythm::LoadRules()
 {
  bOverride=false;
@@ -253,12 +272,12 @@ void FS47Rhythm::LoadRules()
  if(bAsked)UE_LOG(LogS47Rhythm,Warning,TEXT("S47: rhythm: override asked for but not used: %s"),Why.IsEmpty()?TEXT("no file"):*Why);
  if(FFileHelper::LoadFileToString(Text,*ContentFile())&&Parse(Text,Rules,Why))
  {
-  SourceName=TEXT("file");
+  WidenRhythm(Rules);SourceName=TEXT("file");
   UE_LOG(LogS47Rhythm,Display,TEXT("S47: rhythm: %d events from %s"),Rules.Events.Num(),*ContentFile());
   return;
  }
  UE_LOG(LogS47Rhythm,Warning,TEXT("S47: rhythm: %s not used (%s): the embedded standard values"),*ContentFile(),Why.IsEmpty()?TEXT("no file"):*Why);
- FString Fallback;Parse(S47RhythmDefaultJson,Rules,Fallback);SourceName=TEXT("embedded");
+ FString Fallback;Parse(S47RhythmDefaultJson,Rules,Fallback);WidenRhythm(Rules);SourceName=TEXT("embedded");
 }
 
 bool FS47Rhythm::LoadOverride(FString& Why)
@@ -430,7 +449,7 @@ void FS47Rhythm::UseEmbedded()
 {
  FString Why;
  Rules=FS47RhythmData();
- Parse(S47RhythmDefaultJson,Rules,Why);
+ Parse(S47RhythmDefaultJson,Rules,Why);WidenRhythm(Rules);
  bOverride=false;SourceName=TEXT("embedded");
 }
 
@@ -840,7 +859,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s rhythm: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  FS47Rhythm R(nullptr);FString Why;
- Check(Parse(S47RhythmDefaultJson,R.Rules,Why),TEXT("the embedded file parses: ")+Why);
+ Check(Parse(S47RhythmDefaultJson,R.Rules,Why),TEXT("the embedded file parses: ")+Why);WidenRhythm(R.Rules);
  const auto& D=R.Rules;
  // The numbers in the file are the numbers in the code, until the code reads the file.
  Check(D.Earliest==FS47NightRhythm::EarliestHour&&D.Latest==FS47NightRhythm::LatestHour&&D.End==FS47NightRhythm::EndHour,TEXT("their hours as FS47NightRhythm has them"));
@@ -936,7 +955,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  }
  Check(R.May(TEXT("service_presence"),N,[](FName N2){return N2!=TEXT("native_body");}).Why==TEXT("needs:native_body"),TEXT("a need says its name"));
  {
-  FS47Rhythm L(nullptr);FString W;Parse(S47RhythmDefaultJson,L.Rules,W);L.Rules.DangerPerNight=1;
+  FS47Rhythm L(nullptr);FString W;Parse(S47RhythmDefaultJson,L.Rules,W);WidenRhythm(L.Rules);L.Rules.DangerPerNight=1;
   FS47RhythmNow A=N;A.DangerTonight=1;
   Check(L.May(TEXT("door_visit"),A).Why==TEXT("danger_night"),TEXT("one danger a night stops the next"));
   Check(L.May(TEXT("peek"),A).bMay,TEXT("looking in at a window does not count as danger"));
@@ -953,7 +972,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   // have more and worse. In numbers: the night's danger grows, things come nearer, what comes near is worth more each week.
   const FS47RhythmWeek &W1=D.Week(1),&W2=D.Week(9),&W3=D.Week(16),&W4=D.Week(28);
   Check(D.Weeks.Num()>=4&&W1.Danger<=.1f&&W1.Danger<W2.Danger&&W2.Danger<W3.Danger&&W3.Danger<=W4.Danger&&W1.Near>W2.Near&&W2.Near>W3.Near&&W3.Near>=W4.Near&&W1.Presence<W4.Presence,TEXT("the curve: more and nearer week by week, the first week small"));
-  FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);
+  FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);WidenRhythm(C.Rules);
   {
    // The moon (MOON-20261108): a new moon makes a night's levels and its danger worth more, a full one less; a half one about as the week.
    // M7: against the other nights of its week, so that the week as a whole is the week's whatever the moon does.
@@ -1030,7 +1049,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    bool bLateKept=true;for(int32 Wk=0;Wk<5;++Wk)bLateKept&=LateFig[Wk]*20>=R10A[Wk]*17&&LateFig[Wk]<=R10A[Wk]*2;
    const FS47RhythmEvent* FigRow=C.Rules.Find(TEXT("horizon_figure"));const FS47RhythmEvent* RoadRow=C.Rules.Find(TEXT("road_glimpse"));
    const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
-   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,1)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,2)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?1:3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?2:4)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
     &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>C.Rules.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
     FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight by week %d, %d, %d, %d, %d (R10A %d, %d, %d, %d, %d)"),
      Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig[0],LateFig[1],LateFig[2],LateFig[3],LateFig[4],R10A[0],R10A[1],R10A[2],R10A[3],R10A[4]));
@@ -1135,7 +1154,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   }
   {
    // Critic round 5: a reload by hand (F10's override) keeps the game's own moon, wind and assessment on the rules.
-   FS47Rhythm Bound(nullptr);FString Bw;Parse(S47RhythmDefaultJson,Bound.Rules,Bw);
+   FS47Rhythm Bound(nullptr);FString Bw;Parse(S47RhythmDefaultJson,Bound.Rules,Bw);WidenRhythm(Bound.Rules);
    const bool bBare=!Bound.Rules.AssessOf&&!Bound.Rules.LitOf&&!Bound.Rules.StormOf;Bound.BindRules();
    Check(bBare&&Bound.Rules.AssessOf&&Bound.Rules.LitOf&&Bound.Rules.StormOf&&Bound.Rules.AssessNow()==0,TEXT("the rules read again by hand are bound to the game's moon, wind and assessment again"));
   }
