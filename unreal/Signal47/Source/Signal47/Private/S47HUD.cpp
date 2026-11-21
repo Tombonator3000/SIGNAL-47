@@ -55,6 +55,7 @@
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
 #include "S47CattleGuardTest.h"
+#include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47WaterTankTest.h"
 #include "S47UfoVisualTest.h"
@@ -793,6 +794,7 @@ void AS47HUD::Start()
 		M->HighwayUfo = MakeShared<FS47HighwayUfo>(M);
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
 		M->CattleGuardTest = MakeShared<FS47CattleGuardTest>(M);
+		M->ArroyoTest = MakeShared<FS47ArroyoTest>(M); // SCEN-ARROYO-20261121
 		M->CairnTest = MakeShared<FS47CairnTest>(M);
 		M->WaterTankTest = MakeShared<FS47WaterTankTest>(M); // SCEN-WATERTANK-20261121
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);

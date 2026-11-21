@@ -1,4 +1,5 @@
 #include "S47FarmSite.h"
+#include "S47Arroyo.h"
 #include "S47AnimalWarn.h"
 #include "S47Animals.h"
 #include "S47EventScript.h"
@@ -171,7 +172,7 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  Visit=1;VisitUntil=0;VisitAge=VisitDwell=0;bVisitSeen=false;bVisitTaken=false;
  VisitWho=PickWho(GroundKind(),FMath::Fmod(Clock,86400.)/3600.,FMath::FRand());
  // D48-20261110 (D46-17): leaned toward the night's own kind (S47AlienKinds), as the take on the receiver sounded it.
- VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(F.Seed(),Night),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(F.Seed(),Night,0x4c45414eu));
+ VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(F.Seed(),Night),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(F.Seed(),Night,0x4c45414eu),S47AlienKinds::LeanShareOn(Night)); // SCEN-ARROYO-20261121: firmer in the shuffled weeks
  UE_LOG(LogTemp,Display,TEXT("S47: field visit begins from the night's own draw, kind %d at %s, night %d"),VisitWho,*Title,Night);
 }
 void FS47FarmSite::RestoreHome()
@@ -359,7 +360,7 @@ void FS47FarmSite::Stop()
  if(bLive)HideBody();
  bBodyOut=false;
  RestoreHome();
- Visit=4;VisitUntil=0;bActive=false;bPlanned=false;Life.Reset();Show(false);
+ Visit=4;VisitUntil=0;bActive=false;PlanNow=FPlan();bPlanAtSpot=false;Life.Reset();Show(false);
 }
 
 S47J::FObj FS47FarmSite::Save() const
@@ -379,10 +380,11 @@ S47J::FObj FS47FarmSite::Save() const
  return O;
 }
 
-bool FS47FarmSite::PlannedVisit(int32 Who,const FString& InTitle,const FVector& Body,double RiseM,bool bForced)
+bool FS47FarmSite::PlannedVisit(const FPlan& P,const FString& InTitle,const FVector& Body,bool bForced)
 {
  // SCEN-WATERTANK-20261121 (S47FarmSite.h): a field visit the mission asks for, by the rules every field visit keeps.
- if(!bActive||!M||!M->Freeform||!M->Player||!M->Web||!M->World||!M->Freeform->Taken||M->Freeform->Taken->Busy()||bField||(Visit>=1&&Visit<=3))return false;
+ if(!bActive||!M||!M->Freeform||!M->Player||!M->Web||!M->World||!M->Freeform->Taken||M->Freeform->Taken->Busy()||bField||(Visit>=1&&Visit<=3)||P.Who<0||P.Who>2)return false;
+ if(PlanNow.Who>=0)return false; // SCEN-ARROYO-20261121: one planned visit at a time (another's waits at its marks)
  if(M->Freeform->Clock()<CalmUntil&&!bForced)return false;
  if(M->Rhythm&&!M->Rhythm->Allow(TEXT("field_visit"),NAME_None,bForced))return false;
  if(M->Rhythm)M->Rhythm->Began(TEXT("field_visit"));
@@ -390,8 +392,9 @@ bool FS47FarmSite::PlannedVisit(int32 Who,const FString& InTitle,const FVector& 
  FieldNight=Night;FieldDwell=0; // (the night's field draw is this one: no second one on top of it)
  Home={Place,Title,AreaId,Middle,Visit};bField=true;
  Place=TEXT("field");AreaId=M->Web->Area();Title=InTitle;Middle=FVector(Body.X,M->Player->FloorY,Body.Z);
- Visit=1;VisitUntil=0;VisitAge=VisitDwell=0;bVisitSeen=false;bVisitTaken=false;VisitWho=FMath::Clamp(Who,0,2);
- bPlanned=true;PlannedBody=Body;PlannedRiseM=FMath::Max(RiseM,SitBeyond);
+ Visit=1;VisitUntil=0;VisitAge=VisitDwell=0;bVisitSeen=false;bVisitTaken=false;VisitWho=P.Who;
+ PlanNow=P;PlanNow.RiseM=P.bSits?FMath::Max(P.RiseM,PlannedRiseMin):P.RiseM;PlanEnd=0;bPlanBegan=true;bPlanHigh=bPlanBroke=false;PlanHighFor=0;
+ bPlanAtSpot=true;PlanSpot=Body;
  UE_LOG(LogTemp,Display,TEXT("S47: planned visit begins, kind %d at %s, night %d%s"),VisitWho,*Title,Night,bForced?TEXT(" (forced)"):TEXT(""));
  return true;
 }
@@ -412,6 +415,7 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
 void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point)
 {
  bSiteForced=false; // NEAR-CONTACT-20261117: a new arming is not the forced one (F10 and the tests force after arming)
+ PlanNow=FPlan();PlanEnd=0;bPlanBegan=bPlanHigh=false;PlanHighFor=0; // SCEN-ARROYO-20261121: a plan is for the marks it was made at
  // Gone by the next noon: time for the second look by daylight that the note asks for.
  static constexpr double Day=86400,Morning=12*3600;
  if(Visit>=1&&Visit<=3)EndVisit(false);
@@ -446,6 +450,17 @@ void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitl
  SoundIn=15;Layout();Show(true);
  UE_LOG(LogTemp,Display,TEXT("S47: lights site %s armed in %s at %.1f %.1f %.1f until clock %.0f"),*Place,*AreaId,Middle.X,Middle.Y,Middle.Z,ClearAt);
  FS47EventPlaces::LogPick(TEXT("marks"),OnList,Visit==0?TEXT("something may come to them"):TEXT("nothing comes to them"));
+}
+
+bool FS47FarmSite::Plan(const FPlan& P)
+{
+ // SCEN-ARROYO-20261121: only marks standing, nothing under way; the rhythm, the hours and the gate still decide when it comes
+ if(!Armed()||bField||(Visit>=1&&Visit<=3)||P.Who<0||P.Who>2)return false;
+ bPlanAtSpot=false; // (a plan at the marks: the body is put as for any site visit, by the plan's ways)
+ PlanNow=P;PlanEnd=0;bPlanBegan=bPlanHigh=bPlanBroke=false;PlanHighFor=0;
+ Visit=0;VisitDwell=0;bFalseCall=false;
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit planned at %s: kind %d%s%s%s"),*Place,P.Who,P.bBreaksRule?TEXT(", breaks the rule"):TEXT(""),P.bStages?TEXT(", in stages"):TEXT(""),P.bHighSafe?TEXT(", not up high"):TEXT(""));
+ return true;
 }
 
 void FS47FarmSite::SayNudge()
@@ -573,9 +588,9 @@ bool FS47FarmSite::PutBody(const FVector& Near)
  HideBody();
  VisitBody=Own;BodyKind=VisitWho;
  // SCEN-WATERTANK-20261121: the planned visit's own spot first: once it is out of the player's view (or the warning has run long)
- if(bPlanned)
+ if(bPlanBegan&&bPlanAtSpot&&PlanNow.Who>=0)
  {
-  FVector At=PlannedBody;At.Y=GroundAt(At.X,Near.Y,At.Z);
+  FVector At=PlanSpot;At.Y=GroundAt(At.X,Near.Y,At.Z);
   const FVector2D Fwd(-FMath::Sin(M->Player->Yaw),-FMath::Cos(M->Player->Yaw)),To2(At.X-Near.X,At.Z-Near.Z);
   const bool bInView=To2.Size()>1&&FVector2D::DotProduct(Fwd,To2/To2.Size())>FMath::Cos(FMath::DegreesToRadians(50.));
   if(bInView&&VisitAge<PlannedPopAfter)return false;
@@ -587,8 +602,11 @@ bool FS47FarmSite::PutBody(const FVector& Near)
  // off in the open, to be seen across the ground; the crab starts nearer, low. As far as the land allows.
  const FVector Eye=Near+FVector(0,1.6,0);
  const double Head=bTall?1.7:.5;
- const TArray<double> Far=bTall?TArray<double>{58.,44.,30.,18.}:TArray<double>{20.,14.,10.};
- for(const double Dist:Far)for(const double Turn:{double(PI),2.4,-2.4,1.7,-1.7})
+ // SCEN-ARROYO-20261121: the planned low one starts further off and to one side of the view, so it is seen coming (S47Arroyo.h)
+ const bool bStaged=PlanNow.bStages&&bPlanBegan&&!bTall;
+ const TArray<double> Far=bTall?TArray<double>{58.,44.,30.,18.}:bStaged?TArray<double>{FS47Arroyo::StartM,FS47Arroyo::StartM-6.,FS47Arroyo::StartM-12.,14.}:TArray<double>{20.,14.,10.};
+ const TArray<double> Turns=bStaged?TArray<double>{.7,-.7,1.2,-1.2,double(PI)}:TArray<double>{double(PI),2.4,-2.4,1.7,-1.7};
+ for(const double Dist:Far)for(const double Turn:Turns)
  {
   const double Yaw=M->Player->Yaw+Turn;
   FVector At=Near+FVector(-FMath::Sin(Yaw)*Dist,0,-FMath::Cos(Yaw)*Dist);
@@ -635,7 +653,8 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
   VisitBody->Stand=Turn<13?ES47Clip::Observe:Turn<26?ES47Clip::LookAround:ES47Clip::Idle;
   // Some visits it sits while it lets itself be found, facing the player, too far off for a lamp to show there is nothing
   // under it. Once up it stays up, however far the player then goes.
-  bSitsFar=bSitsFar&&Speed<=0&&FVector::Dist(BodyAt,Feet)>=SitBeyond;
+  // SCEN-WATERTANK-20261121 (d162, Tom: «noe som faktisk synes»): a planned sitter keeps its seat to its own RiseM, inside the lamp's reach
+  bSitsFar=bSitsFar&&Speed<=0&&FVector::Dist(BodyAt,Feet)>=(bPlanBegan&&PlanNow.bSits&&PlanNow.Who>=0?PlanNow.RiseM:SitBeyond);
   if(bSitsFar)
   {
    VisitBody->Stand=ES47Clip::Sit;
@@ -643,7 +662,7 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
   }
   // The first time a lamp finds it, it stops dead for the length of that, whatever it was doing.
   FreezeLeft=FMath::Max(0.,FreezeLeft-Dt);
-  if(!bFreezeTried&&ShhLeft<=0&&Attention.Doing()==FS47VisitAttention::EDo::Watch&&VisitBody->Rendered()&&VisitBody->Creature.Clips&&VisitBody->Creature.Clips->Has(ES47Clip::Freeze))
+  if(!bFreezeTried&&!bSitsFar&&ShhLeft<=0&&Attention.Doing()==FS47VisitAttention::EDo::Watch&&VisitBody->Rendered()&&VisitBody->Creature.Clips&&VisitBody->Creature.Clips->Has(ES47Clip::Freeze))
   {
    bFreezeTried=true;FreezeLeft=VisitBody->Creature.Clips->Seconds(ES47Clip::Freeze);
    UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one freezes in the lamp, %.0f m off"),FVector::Dist(BodyAt,Feet));
@@ -680,7 +699,9 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
  if(M->Web->GetWorld()->LineTraceSingleByChannel(Floor,S47Three::ToUE(BodyAt+FVector(0,1.5,0)),S47Three::ToUE(BodyAt-FVector(0,3,0)),ECC_Visibility,Q))
   BodyAt.Y=FMath::FInterpTo(BodyAt.Y,S47Three::ToThree(Floor.ImpactPoint).Y,Dt,12.);
  VisitBody->Act=ShhLeft>0?ES47Clip::Shh:FreezeLeft>0?ES47Clip::Freeze:ES47Clip::Num;
- if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt,BodyYaw,Face,BodyClock,BodyClock/1.6,Speed>2.);
+ // SCEN-ARROYO-20261121: lowered before each sprint, plainly (FS47Arroyo::StageLow)
+ const double Crouch=PlanNow.bStages&&bPlanBegan&&VisitWho==1&&BodyClock>=1.6?FS47Arroyo::StageLow(BodyClock-1.6)*FS47Arroyo::CrouchM:0.;
+ if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt-FVector(0,Crouch,0),BodyYaw,Face,BodyClock,BodyClock/1.6,Speed>2.);
  else VisitBody->Apply(true,BodyAt,BodyYaw,Face,Speed>0?.85:0.,BodyClock*3,BodyClock,FS47PaleBody::EPose::Walk);
  {const bool bSeenBefore=bVisitSeen;bVisitSeen|=VisitBody->Rendered();if(!bSeenBefore&&bVisitSeen&&!bTestNoticed)FS47Happenings::TellOther(M,TEXT("visit"),Place);} // M1-MEASURE-20261113
 }
@@ -723,7 +744,8 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   const bool bNaturalWho=TestRoll<0;const float Roll=TestRoll>=0?TestRoll:FMath::FRand();TestRoll=-1;
   Visit=1;VisitUntil=0;VisitAge=0;bVisitSeen=false;bVisitTaken=false;VisitWho=PickWho(GroundKind(),FMath::Fmod(Clock,86400.)/3600.,Roll);
   // D48-20261110 (D46-17): the night's own kind leans on it (S47AlienKinds); a test's set roll keeps the kind it asked for.
-  if(bNaturalWho){const int32 WhoNight=FS47FreeformSession::NightOf(Clock);VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(M->Freeform->Seed(),WhoNight),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(M->Freeform->Seed(),WhoNight,0x4c45414eu));}
+  if(PlanNow.Who>=0){VisitWho=PlanNow.Who;bPlanBegan=true;bPlanHigh=bPlanBroke=false;PlanHighFor=0;} // SCEN-ARROYO-20261121: the mission's own
+  else if(bNaturalWho){const int32 WhoNight=FS47FreeformSession::NightOf(Clock);VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(M->Freeform->Seed(),WhoNight),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(M->Freeform->Seed(),WhoNight,0x4c45414eu),S47AlienKinds::LeanShareOn(WhoNight));} // SCEN-ARROYO-20261121
   UE_LOG(LogTemp,Display,TEXT("S47: site visit begins at %s, kind %d"),*Place,VisitWho);
   if(M->Freeform->EventPlaces){M->Freeform->EventPlaces->Used(Place,TEXT("site_visit"));FS47EventPlaces::LogPick(TEXT("site_visit"),PlaceOnList(),FString::Printf(TEXT("kind %d"),VisitWho));}
  }
@@ -740,7 +762,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  if(bFirst)
  {
   bShhTried=false;ShhLeft=0;bFreezeTried=false;FreezeLeft=0;bSatLogged=false;bFlashHeld=false;
-  bSitsFar=bPlanned||(SitRoll>=0?SitRoll:FMath::FRand())<SitChance;SitRoll=-1; // SCEN-WATERTANK-20261121: the planned one sits first
+  bSitsFar=(bPlanBegan&&PlanNow.bSits)||(SitRoll>=0?SitRoll:FMath::FRand())<SitChance;SitRoll=-1; // SCEN-WATERTANK-20261121: the planned one sits first
   VisitRounds=0;VisitHunt=0;VisitPatience=120;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
   RadioSeen=M->FieldRadio?M->FieldRadio->MessagesHeard():0;
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
@@ -888,10 +910,12 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    const double Clock=M->Freeform->Clock();
    Rule.Night=FS47FreeformSession::NightOf(Clock);Rule.Hour=FMath::Fmod(Clock,86400.)/3600.;Rule.bPale=VisitWho==1;Rule.bTall=VisitWho==2;
    Rule.bLearned=M->Freeform->HasFinding(TEXT("rule-still-held"));Rule.bSpent=bRuleBrokenThisSession||M->Freeform->HasFinding(TEXT("rule-pale-broken"));
+   if(PlanNow.bBreaksRule&&bPlanBegan){Rule.bLearned=true;Rule.bSpent=bPlanBroke;} // SCEN-ARROYO-20261121: this one never passes (once this visit)
    Rule.bStillDark=bNothingToGoOn;Rule.bInside=Tk->Indoors();Rule.Dist=To;Rule.bAwayOutdoors=M->Freeform->AwayOutdoorsNow(); // DARK-OUT-20261117
    RuleBreak.Step(Dt,Rule);
    if(RuleBreak.TakeBroke())
    {
+    bPlanBroke=true; // SCEN-ARROYO-20261121
     bRuleBrokenThisSession=true; // (spent for the session even if the finding cap refuses the record)
     if(M->UI)M->UI->Thought(TEXT("It has stopped. It is facing away."),3.f);
     // the record says what was done only if it was: still and dark, and the stop is the moment of the break
@@ -901,7 +925,15 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     UE_LOG(LogTemp,Display,TEXT("S47: rule broken once: the %s stopped %.0f m off and turned (night %d)"),VisitWho==2?TEXT("Tall One"):TEXT("Pale One"),To,Rule.Night);
    }
    if(RuleBreak.TakeTurned()&&M->UI)M->UI->Thought(TEXT("It is looking at me. Move."),4.f);
-   if(RuleBreak.Over())
+   // SCEN-ARROYO-20261121: the planned low one does not give up on a player still standing there: it has seen them now, with the
+   // chase's sign (the take still waits FS47FieldChase::TakeAfterSign and asks FS47Taken's gate); going inside or up high still ends it.
+   if(PlanNow.bBreaksRule&&bPlanBegan&&RuleBreak.Part()==FS47RuleBreak::EPart::Coming&&To<6.&&bBodyOut&&Chase.Phase()!=FS47FieldChase::EPhase::Hunt&&ChaseAllowed())
+   {
+    const auto Cue=Chase.Spot(Feet,false);
+    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(Clock);M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);UE_LOG(LogTemp,Display,TEXT("S47: arroyo: standing still did not help, it has the player (%.1f m)"),To);}
+    RuleBreak.Reset(); // (spent for this visit by bPlanBroke: its walk pace off, the chase's own pace from here)
+   }
+   if(RuleBreak.Over()&&!(PlanNow.bBreaksRule&&bPlanBegan&&!RuleBreak.EndedInside()))
    {
     if(M->UI&&RuleBreak.EndedInside())M->UI->Thought(TEXT("It stopped at the door. After a while it went."),4.5f);
     else if(M->UI&&RuleBreak.EndedByTime())M->UI->Thought(TEXT("It stopped. After a while it went."),4.5f);
@@ -940,8 +972,29 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   }
   Speed*=S47Sneak::ApproachPace(LowK,bLampLit);
   // SCEN-WATERTANK-20261121: the planned tall one keeps its seat while the player keeps off (StepBody lets it rise once it moves)
-  if(bPlanned&&VisitWho==2&&bSitsFar&&To>PlannedRiseM)Speed=0;
+  if(bPlanBegan&&PlanNow.bSits&&VisitWho==2&&bSitsFar&&To>PlanNow.RiseM)Speed=0;
   if(VisitWho==1||VisitWho==2)Speed=RuleBreak.Speed(Speed);
+  // SCEN-ARROYO-20261121 (S47Arroyo.h): the planned low one comes in short stages (down, a sprint, slow), slower still when it has
+  // lost the trail; and a player up high over it is not reached: it stops below within its reach, and after a while it goes.
+  if(PlanNow.bStages&&bPlanBegan&&VisitWho==1&&!Lure.Active()&&!RuleBreak.Active()&&BodyClock>=1.6)
+   Speed=FS47Arroyo::StageSpeed(BodyClock-1.6,Speed,bChaseOn&&(Chase.Phase()==FS47FieldChase::EPhase::Search||Chase.Phase()==FS47FieldChase::EPhase::Lost));
+  if(PlanNow.bHighSafe&&bPlanBegan&&VisitWho==1&&!Lure.Active())
+  {
+   const double Flat=FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Feet.X,Feet.Z));
+   if(FS47Arroyo::UpHigh(Feet.Y,BodyAt.Y)&&Flat<FS47Arroyo::HighReachM)
+   {
+    Speed=0;
+    PlanHighFor+=Dt;
+    if(PlanHighFor-Dt<=0&&M->UI)M->UI->Thought(FS47Arroyo::Say::HighThought(),4.f);
+    if(PlanHighFor>=FS47Arroyo::HighGiveUpSeconds)
+    {
+     bPlanHigh=true;if(M->UI)M->UI->Thought(FS47Arroyo::Say::HighGone(),5.f);
+     UE_LOG(LogTemp,Display,TEXT("S47: arroyo: the player is up high (%.1f m over it), it stood below %.0f s and went"),Feet.Y-BodyAt.Y,PlanHighFor);
+     EndVisit(false);return;
+    }
+   }
+   else PlanHighFor=0;
+  }
   // IDLE-LURE-20261112: at the truck it walks to where the lure wants it, at a curious walk, and stands there.
   if(Lure.Active())Speed=LureGoal&&FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(LureGoal->X,LureGoal->Z))>FS47IdleLure::Reached*.6?FS47IdleLure::WalkMps*(Lure.Part()==FS47IdleLure::EPart::Drawn?1.4:1.):0.;
   StepBody(Dt,Speed);
@@ -1102,9 +1155,10 @@ void FS47FarmSite::StepAttention(double Dt,bool bDriving,bool& bNothingToGoOn)
 void FS47FarmSite::EndVisit(bool bTaken)
 {
  ClearForced(); // NEAR-CONTACT-20261117
+ if(bPlanBegan&&PlanNow.Who>=0){PlanEnd=bTaken?2:bPlanHigh?3:Visit>=2?1:4;PlanNow=FPlan();} // SCEN-ARROYO-20261121: how the planned visit ended (4: before it showed)
  if(M&&M->Rhythm)M->Rhythm->Ended(bField?TEXT("field_visit"):TEXT("site_visit"));
  const bool bWas=Visit>=2;
- Visit=4;VisitDwell=0;VisitUntil=0;bVisitTaken=false;bPlanned=false; // SCEN-WATERTANK-20261121
+ Visit=4;VisitDwell=0;VisitUntil=0;bVisitTaken=false;bPlanAtSpot=false; // SCEN-WATERTANK-20261121
  LetAttentionGo();
  EndLure();
  // Over: the lamp steadies, and a truck not yet tried starts again.

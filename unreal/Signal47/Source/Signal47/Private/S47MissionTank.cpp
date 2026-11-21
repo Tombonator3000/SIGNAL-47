@@ -363,7 +363,8 @@ void FS47MissionTank::StartVisit()
  const FVector2D Sit=SitAt(At,P,PlaceId());
  const FVector Area=S47OpenLand::FromRoad(M->Web->Area(),Sit.X,Sit.Y);
  const FVector Body(Area.X,M->Player?M->Player->FloorY:Area.Y,Area.Z);
- if(!Fs.FarmSite->PlannedVisit(2,S47MTank::Say::Where(PlaceId()),Body,RiseM,bDevForced))
+ FS47FarmSite::FPlan Want;Want.Who=2;Want.bSits=true;Want.RiseM=RiseM;
+ if(!Fs.FarmSite->PlannedVisit(Want,S47MTank::Say::Where(PlaceId()),Body,bDevForced))
  {
   // The rhythm said no (a danger had tonight, or a taking under way): the wait comes again another night.
   St.Vars.Add(TEXT("refused"),Night);Toast(S47MTank::Say::Refused,6);
@@ -637,7 +638,7 @@ bool FS47MissionTank::SelfTest(TArray<FString>& Lines)
    const double Side=FMath::Abs(FVector2D::CrossProduct(Dir,S-Pl));
    bSit&=FMath::IsNearlyEqual(Side,RimOff(TEXT("tank")),.01)&&FVector2D::Distance(S,Pp)>50&&FVector2D::Distance(S,Pp)<60;
   }
-  Check(bFile&&bSit&&RiseM>=FS47FarmSite::SitBeyond&&RiseM<WatchM&&WatchM<=70&&BackedM>RiseM,TEXT("complete with a photograph or the freeze, provisional with only the sitting or a taking; it sits beside the rim in the clear, 25 to 60 m off as the wait begins, and rises nearer than 30 m"));
+  Check(bFile&&bSit&&RiseM>=FS47FarmSite::PlannedRiseMin&&RiseM<25&&RiseM<WatchM&&WatchM<=70&&BackedM>RiseM,TEXT("complete with a photograph or the freeze, provisional with only the sitting or a taking; it sits beside the rim in the clear, 25 to 60 m off as the wait begins, and rises nearer than 17 m (seen sitting inside the lamp's reach)"));
  }
  { // the words
   namespace Sy=S47MTank::Say;

@@ -177,8 +177,8 @@ void FS47WaterTankTest::Step(double Dt)
   if(T->State().Active.IsEmpty()&&!T->VisitOn()&&Now-At>8&&!T->State().Seen.Contains(TEXT("watch"))){Finish(false,TEXT("after three, 55 m off on foot, the wait did not begin"));return;}
   if(!Site||!Site->PlannedSitting()){if(Now-At>50)Finish(false,TEXT("no body sitting at the rim within 50 s (refused by the rhythm?)"));return;}
   if(!Check(T->State().Seen.Contains(TEXT("watch")),TEXT("the forewarning came first: the pulse, the creak, the birds")))return;
-  // Turn to it from 40 m, the lamp on.
-  const FVector2D S=Out(40);StandAt(S.X,S.Y,Pl.X,Pl.Y,1.);FaceBody(.7);
+  // Turn to it from 22 m, the lamp on (d162: inside the lamp's 25 m, the sitting plainly seen).
+  const FVector2D S=Out(22);StandAt(S.X,S.Y,Pl.X,Pl.Y,1.);FaceBody(.7);
   Stage=6;At=Now;return;
  }
  if(Stage==6)
@@ -186,7 +186,7 @@ void FS47WaterTankTest::Step(double Dt)
   FaceBody(.7);
   if(Now-At<1.)return;
   const double D=Site->VisitBodyDistance();
-  if(!Check(Site->PlannedSitting()&&D>=25&&D<=60,FString::Printf(TEXT("it sits at the rim %.0f m off, still"),D)))return;
+  if(!Check(Site->PlannedSitting()&&D>=18&&D<=26,FString::Printf(TEXT("it sits at the rim %.0f m off, still"),D)))return;
   Shot(TEXT("02-sitting"),D);
   Stage=7;At=Now;return;
  }
@@ -195,14 +195,14 @@ void FS47WaterTankTest::Step(double Dt)
   FaceBody(.7);
   if(Now-At<1.5)return;
   if(!Check(F.HasFinding(FString::Printf(TEXT("watertank-sat_d%d"),Night)),TEXT("seen sitting: the record of it kept")))return;
-  // Walk in to 27 m, the lamp on: it shifts its weight and rises.
-  const FVector2D S=Out(27);StandAt(S.X,S.Y,Pl.X,Pl.Y,1.);FaceBody(1.);
+  // Walk in to 13 m, the lamp on: it shifts its weight and rises.
+  const FVector2D S=Out(13);StandAt(S.X,S.Y,Pl.X,Pl.Y,1.);FaceBody(1.);
   Stage=8;At=Now;return;
  }
  if(Stage==8)
  {
   FaceBody(1.);
-  if(!T->Rose()){if(Now-At>25)Finish(false,TEXT("nearer than 30 m it did not rise"));return;}
+  if(!T->Rose()){if(Now-At>25)Finish(false,TEXT("nearer than 17 m it did not rise"));return;}
   if(Now-At<1.)return;
   Shot(TEXT("03-rises"),Site->VisitBodyDistance());
   Stage=9;At=Now;return;

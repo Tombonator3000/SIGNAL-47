@@ -204,17 +204,41 @@ public:
  {if(!bOwed||OwedOut<=0||bTaken||!bAway||bHeld||NightHour>=29.)return 0;return NightHour<OwedOut?1:2;}
  // A field visit that begins while an owed slot is pending (Owed > 0: by its own dice or forced) is the night's danger: the slot is taken.
  static bool OwedTakesSlot(int32 Owed){return Owed>0;}
- // SCEN-WATERTANK-20261121 (S47MissionTank.h, scenario F): a planned visit, a mission's. One kind (Who) comes as a field visit at Body (the
- // area's x, z: no marks; marks elsewhere stand as they were), named InTitle. Its body is out first at Body, when that is not in the
- // player's view (after PlannedPopAfter seconds of the warning wherever it is), and the tall one sits there while the player keeps
- // further off than RiseM. It asks the rhythm as every field visit does (one danger a night, the near-contact rules; bForced is a
- // test's), and the taking is the gate's as always. False: refused, or a visit or a taking under way; nothing changed.
- bool PlannedVisit(int32 Who,const FString& InTitle,const FVector& Body,double RiseM,bool bForced=false);
- bool Planned() const{return bPlanned&&Visit>=1&&Visit<=3;}
+ // SCEN-WATERTANK-20261121 + SCEN-ARROYO-20261121 (S47MissionTank.h, S47Arroyo.h): a planned visit, a mission's. One at a time: a new plan
+ // is refused while a visit, a taking or another plan's visit is under way, and the plan is cleared when its visit ends (PlanEnded
+ // says how) or by the next Arm. It asks the rhythm as every visit does (one dangerous meeting a night, the near-contact hours,
+ // FS47Taken's gate). Who: 0 the small ones, 1 the low one, 2 the Tall One. The options:
+ //  bBreaksRule: lamp off and still does not help against it, learned or not (FS47RuleBreak once this visit, its fair warning kept),
+ //   and if it reaches a player still standing there it has seen them (the chase's sign first).
+ //  bStages: it comes in short stages (it lowers itself, sprints, slows) and starts further off, in view, so it is seen coming.
+ //  bHighSafe: a player up high over it (FS47Arroyo::UpHigh) is not reached: it stops below, circles, and goes.
+ //  bSits: the tall one sits at its first spot while the player keeps further off than RiseM (PlannedSitting).
+ struct FPlan{int32 Who=-1;bool bBreaksRule=false,bStages=false,bHighSafe=false,bSits=false;double RiseM=0;};
+ // At the armed marks (Arm them first): Visit 0, something may come to them, by the plan's own ways.
+ bool Plan(const FPlan& P);
+ // As a field visit at Spot (the area's x, z: no marks; marks elsewhere stand as they were), named InTitle. Its body is out first at
+ // Spot, when that is not in the player's view (after PlannedPopAfter seconds of the warning wherever it is). bForced is a test's.
+ // False: refused; nothing changed.
+ bool PlannedVisit(const FPlan& P,const FString& InTitle,const FVector& Spot,bool bForced=false);
+ // A planned visit is under way (begun, not ended).
+ bool Planned() const{return bPlanBegan&&PlanNow.Who>=0&&Visit>=1&&Visit<=3;}
+ const FPlan& PlanOf() const{return PlanNow;}
  // The planned tall one is out and still sitting (it has not shifted its weight yet).
- bool PlannedSitting() const{return Planned()&&bBodyOut&&bSitsFar;}
+ bool PlannedSitting() const{return Planned()&&PlanNow.bSits&&bBodyOut&&bSitsFar;}
  static constexpr double PlannedPopAfter=18;
+ // The nearest a planned sitter may let the player come before it rises (d162: inside the lamp's 25 m, so it is plainly seen sitting).
+ static constexpr double PlannedRiseMin=12;
+ // 0 none yet (or not planned), 1 it went with nothing taken, 2 the player was taken, 3 it gave up below a player up high, 4 it
+ // ended before a body showed (driven off, gone under a roof in its warning).
+ int32 PlanEnded() const{return PlanEnd;}
+ bool PlanBegun() const{return bPlanBegan;}
+ FVector BodyFeetNow() const{return BodyAt;}
+ FS47RuleBreak::EPart RulePart() const{return RuleBreak.Part();}
 private:
+ FPlan PlanNow;
+ int32 PlanEnd=0;
+ bool bPlanBegan=false,bPlanHigh=false,bPlanBroke=false;
+ double PlanHighFor=0;
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
  TSharedPtr<uint8> Life;
@@ -253,10 +277,9 @@ private:
  bool bFreezeTried=false,bSitsFar=false,bSatLogged=false;
  // LOOP-R3C-20261116: the flash has held it once this visit (FS47FarmSite::FlashSeen)
  bool bFlashHeld=false;
- // SCEN-WATERTANK-20261121: the planned visit (PlannedVisit), where its body is first, and how near the player comes before it rises
- bool bPlanned=false;
- FVector PlannedBody=FVector::ZeroVector;
- double PlannedRiseM=0;
+ // SCEN-WATERTANK-20261121: a planned field visit's first spot (PlannedVisit); false for a plan at the marks
+ bool bPlanAtSpot=false;
+ FVector PlanSpot=FVector::ZeroVector;
  float SitRoll=-1;
  bool bBodyOut=false,bBodyComing=false;
  bool bStallSet=false,bNudged=false,bFalseCall=false;

@@ -49,7 +49,7 @@ public:
  static constexpr int32 FirstNight=15,LastNight=21;
  static constexpr double OpenHour=21,FromHour=27,UntilHour=29.8; // night hours (24 is midnight): opens at 21:00, the wait from 03:00
  static constexpr double LogFirstNight=23,LogLater=21;
- static constexpr double FollowM=260,RimM=16,WatchM=70,RiseM=30;
+ static constexpr double FollowM=260,RimM=16,WatchM=70,RiseM=17; // d162: it sits on inside the lamp's 25 m (seen plainly), rises nearer than 17
  static constexpr double BackedM=32;      // after the freeze, this far from it (or in the truck), not taken: backed off
  static constexpr double ForewarnSeconds=9;
  static constexpr int32 ReportPay=25;
