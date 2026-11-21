@@ -9,6 +9,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47OpenLand.h"
+#include "S47Rhythm.h"
 #include "S47Startup.h"
 #include "S47Taken.h"
 #include "S47Walker.h"
@@ -157,8 +158,15 @@ void FS47WaterTankTest::Step(double Dt)
  if(Stage==3)
  {
   if(T->State().Phase==TEXT("place")){if(Now-At>15)Finish(false,TEXT("at the rim nothing was looked at"));return;}
-  Shot(TEXT("01-rim"),-1);
-  if(!Check(T->State().Phase==TEXT("wait")&&F.HasFinding(TEXT("watertank-rim")),TEXT("at the rim: no prints, the water's skin (record kept), then the wait")))return;
+  if(!bRimShot)
+  {
+   Shot(TEXT("01-rim"),-1);bRimShot=true;
+   if(!Check(T->State().Phase==TEXT("wait")&&F.HasFinding(TEXT("watertank-rim")),TEXT("at the rim: no prints, the water's skin (record kept), then the wait")))return;
+   At=Now;return;
+  }
+  // d162: the Director's rest after the session's start (real seconds, rest_after) would refuse the visit for the night; a player
+  // reaches 03:05 long after it, so the fixture waits it out before it moves the clock.
+  {FS47RhythmNow Rn;if(F.Director)F.Director->FillRhythm(Rn);if(Rn.RestLeft>=1){if(Now-At>240)Finish(false,TEXT("the Director's rest did not end within 240 s"));return;}}
   // After three: 03:05, 55 m off, looking away (it comes only unseen).
   const double Target=Night*86400.+3*3600.+5*60.;
   if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock()),TEXT("the clock moved to 03:05")))return;

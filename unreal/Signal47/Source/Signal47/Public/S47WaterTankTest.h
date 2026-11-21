@@ -20,6 +20,7 @@ private:
  US47Main* M=nullptr;
  bool bEnabled=false,bDone=false;
  int32 Stage=0,Checks=0,Night=16;
+ bool bRimShot=false; // d162: the rim picture taken, waiting out the Director's rest
  double Started=0,At=0;
  FString Root,Place,LastPhase,LastVisit;
  TArray<FString> Phases;

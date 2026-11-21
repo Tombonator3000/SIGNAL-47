@@ -156,8 +156,8 @@ void FS47ArroyoTest::Step(double Dt)
  if(Stage==3)
  {
   // the marks and the planned visit; standing near them, still, the lamp on, until it comes
-  if(!Site->PlanBegun()){if(Now-At>60)Finish(false,FString::Printf(TEXT("no visit began within 60 s (armed night %d; marks at %s)"),int32(A->State().Var(TEXT("armedNight"))),*Site->PlaceId()));return;}
-  if(!Site->BodyOut()){if(Now-At>90)Finish(false,TEXT("the visit began but no body came out"));return;}
+  if(!Site->PlanBegun()){if(Now-At>180)Finish(false,FString::Printf(TEXT("no visit began within 180 s (the Director's rest after the signs counts here) (armed night %d; marks at %s)"),int32(A->State().Var(TEXT("armedNight"))),*Site->PlaceId()));return;}
+  if(!Site->BodyOut()){if(Now-At>240)Finish(false,TEXT("the visit began but no body came out"));return;}
   if(!Check(Site->VisitKind()==1,TEXT("the low one came (kind 1)")))return;
   if(!Check(F.Taken&&!F.Taken->Busy(),TEXT("nothing is taking the player as it shows")))return;
   Stage=4;At=Now;return;
