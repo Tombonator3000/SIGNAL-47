@@ -6,6 +6,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 21. november kl. 23:54 (d165), versjon 0.9.165
+
+- Scenario D, Skolegården (`s47.scen.SchoolYard`): krittegninger, husken som svinger selv, skoleklokka, 2–4 små i lyset fra gårdslampa; netter i uke 2 trukket av frøet sammen med Den lave.
+- Økonomi (Tom 21. nov, «kjør på»): kortsats $4 i stedet for $8, stigende stasjonsdrift $25 → $70 per uke som egen linje på ukearket og midtukearket, med totalsum (`s47.econ.Tune21`).
+- Rytmeradene for M1 (by, vei, humor, antennelys) styres nå av `s47.m1.Reach`/`s47.scen.SchoolYard` i koden i stedet for i dataene.
+- Rettinger fra forhåndsgjennomgangen. Full gate PASS. Ikke spilt av menneske.
+
 ## Installert 21. november kl. 23:09 (d164), versjon 0.9.164
 
 - Codex' saksløkke (GAMEPLAY-LOOP-01) gjort ferdig: feltloggerens sammenligning er et spor i OUT ON THE LAND, ikke en kontroll; sak 2 «Disagreeing records» åpner fra et avvikende pulsarkort fra dag 2. Feltloggerprøven og en ukes naturlig kjøring besto.
