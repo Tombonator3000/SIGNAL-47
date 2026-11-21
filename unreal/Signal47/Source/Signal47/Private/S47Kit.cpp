@@ -90,17 +90,110 @@ S47Kit::FW S47Kit::Shell(US47UI* UI, const FString& Title, FW Body, float Width,
 	return ShellFixed(UI, Title, SNew(SScrollBox) + SScrollBox::Slot()[Body] + SScrollBox::Slot()[UI ? UI->DescriptionReadings(Body) : SNullWidget::NullWidget], SNullWidget::NullWidget, Width, bLow);
 }
 
-S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW Footer, float Width, bool bLow)
+// PT159-INPUT-20261121 (playtest of 0.9.159, the field recorder's TAKE / LEAVE: Enter, Space, A, B, Tab and the arrows did nothing
+// until the right stick moved the pointer). The HUD gave the keys to the panel's dark overlay, which takes none, so Slate passed them
+// up to the game's viewport, where a UI-only modal ignores them. The shell now takes the keys while nothing in it has them and hands
+// them at once to its default key (S47Kit::DefaultFocus, shown with Slate's focus frame); from there the arrows, the D-pad and Tab
+// move between its keys (and stay in the panel), Enter, Space and A press the key, and Esc or B close the panel as its Close does.
+// A panel that sits inside a screen with keys of its own (SS47LeaveWarning) leaves the keys to that screen.
+class SS47KitShell : public SCompoundWidget
 {
-	TWeakObjectPtr<US47UI> U = UI;
-	FSlateFontInfo H3 = Term(28.f);
-	H3.LetterSpacing = 60;
-	FirstFrameWrap(Footer, (Width - 44.f) * PX);
-	return SNew(SBorder)
+public:
+	SLATE_BEGIN_ARGS(SS47KitShell) {}
+		SLATE_ARGUMENT(TFunction<void()>, OnBack)
+		SLATE_DEFAULT_SLOT(FArguments, Content)
+	SLATE_END_ARGS()
+	void Construct(const FArguments& In)
+	{
+		OnBack = In._OnBack;
+		ChildSlot[In._Content.Widget];
+	}
+	// (focusable only while none of its keys has the keys: the pad's navigation never lands on the whole panel)
+	virtual bool SupportsKeyboardFocus() const override { return !FSlateApplication::IsInitialized() || !HasFocusedDescendants(); }
+	virtual FReply OnFocusReceived(const FGeometry& G, const FFocusEvent& E) override
+	{
+		if (const TSharedPtr<SWidget> Key = S47Kit::DefaultFocus(ChildSlot.GetWidget())) return FReply::Handled().SetUserFocus(Key.ToSharedRef(), EFocusCause::Navigation);
+		return FReply::Handled();
+	}
+	virtual FReply OnPreviewKeyDown(const FGeometry& G, const FKeyEvent& E) override
+	{
+		// a held Enter, Space or A: its repeats press nothing (the key that answered one panel must not answer the next one too)
+		if (E.IsRepeat() && !KeysOwnedAbove() && IsAccept(E)) return FReply::Handled();
+		return FReply::Unhandled();
+	}
+	virtual FReply OnKeyDown(const FGeometry& G, const FKeyEvent& E) override
+	{
+		if (KeysOwnedAbove()) return FReply::Unhandled();
+		if (IsBack(E))
+		{
+			if (!E.IsRepeat()) { const TFunction<void()> Fn = OnBack; if (Fn) Fn(); }
+			return FReply::Handled();
+		}
+		// the panel itself still has the keys (its key was not laid out yet): Enter, Space or A press its default key
+		if (IsAccept(E) && !E.IsRepeat() && !HasFocusedDescendants())
+		{
+			if (const TSharedPtr<SWidget> Key = S47Kit::DefaultFocus(ChildSlot.GetWidget()))
+			{
+				Key->OnKeyDown(G, E);
+				Key->OnKeyUp(G, E);
+				return FReply::Handled();
+			}
+		}
+		return FReply::Unhandled();
+	}
+	virtual FNavigationReply OnNavigation(const FGeometry& G, const FNavigationEvent& E) override
+	{
+		if (KeysOwnedAbove()) return SCompoundWidget::OnNavigation(G, E);
+		// the panel's own keys first; the pad's moves stop at its edge
+		if (!HasFocusedDescendants())
+			if (const TSharedPtr<SWidget> Key = S47Kit::DefaultFocus(ChildSlot.GetWidget())) return FNavigationReply::Explicit(Key);
+		return FNavigationReply::Stop();
+	}
+	static bool IsAccept(const FKeyEvent& E)
+	{
+		const FKey K = E.GetKey();
+		return K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom
+			|| (FSlateApplication::IsInitialized() && FSlateApplication::Get().GetNavigationActionFromKey(E) == EUINavigationAction::Accept);
+	}
+	static bool IsBack(const FKeyEvent& E)
+	{
+		const FKey K = E.GetKey();
+		return K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right
+			|| (FSlateApplication::IsInitialized() && FSlateApplication::Get().GetNavigationActionFromKey(E) == EUINavigationAction::Back);
+	}
+
+private:
+	TFunction<void()> OnBack;
+	// a screen of ours round the panel that takes the keys itself (SS47LeaveWarning: its own Up, Down, Enter and Esc)
+	bool KeysOwnedAbove() const
+	{
+		for (TSharedPtr<SWidget> P = GetParentWidget(); P.IsValid(); P = P->GetParentWidget())
+			if (P->GetTypeAsString().StartsWith(TEXT("SS47")) && P->SupportsKeyboardFocus()) return true;
+		return false;
+	}
+};
+
+namespace
+{
+	// the Shell with its way back (the UI's Close; the self-test's own)
+	S47Kit::FW ShellWith(const FString& Title, S47Kit::FW Content, S47Kit::FW Footer, float Width, bool bLow, TFunction<void()> Back)
+	{
+		FSlateFontInfo H3 = Term(28.f);
+		H3.LetterSpacing = 60;
+		FirstFrameWrap(Footer, (Width - 44.f) * PX);
+		const TSharedRef<SButton> CloseKey = SNew(SButton).ButtonStyle(ButtonStyle(FLinearColor::Transparent, 0.f, 0.08f)).ContentPadding(FMargin(10, 4))
+			.OnClicked_Lambda([Back] { if (Back) Back(); return FReply::Handled(); })
+			[
+				SNew(STextBlock).Text(FText::FromString(TEXT("Close"))).Font(Term(22.f)).ColorAndOpacity(Css(0xcfc8b5))
+			];
+		CloseKey->AddMetadata(MakeShared<FS47DefaultMark>(true)); // (PT159-INPUT-20261121: the keys start here only when nothing else takes them)
+		return SNew(SS47KitShell).OnBack(Back)
+		[
+		SNew(SBorder)
 		// .overlay: the dark over the game; a click on it closes the panel
 		.BorderImage(Box(Css(0x020306, 0.72f), FLinearColor::Transparent, 0.f))
 		.HAlign(HAlign_Center).VAlign(bLow ? VAlign_Bottom : VAlign_Center).Padding(bLow ? FMargin(12.f, 12.f, 12.f, 72.f * PX) : FMargin(12.f))
-		.OnMouseButtonDown_Lambda([U](const FGeometry&, const FPointerEvent&) { if (U.IsValid()) U->Close(); return FReply::Handled(); })
+		.OnMouseButtonDown_Lambda([Back](const FGeometry&, const FPointerEvent&) { if (Back) Back(); return FReply::Handled(); })
 		[
 			SNew(SBox).WidthOverride(Width * PX).MaxDesiredHeight(1040.f)
 			[
@@ -119,11 +212,7 @@ S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW F
 						]
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
-							SNew(SButton).ButtonStyle(ButtonStyle(FLinearColor::Transparent, 0.f, 0.08f)).ContentPadding(FMargin(10, 4))
-							.OnClicked_Lambda([U] { if (U.IsValid()) U->Close(); return FReply::Handled(); })
-							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("Close"))).Font(Term(22.f)).ColorAndOpacity(Css(0xcfc8b5))
-							]
+							CloseKey
 						]
 					]
 					+ SVerticalBox::Slot().FillHeight(1.f)
@@ -136,7 +225,15 @@ S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW F
 					]
 				]
 			]
+		]
 		];
+	}
+}
+
+S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW Footer, float Width, bool bLow)
+{
+	const TWeakObjectPtr<US47UI> U = UI;
+	return ShellWith(Title, Content, Footer, Width, bLow, [U] { if (U.IsValid()) U->Close(); });
 }
 
 S47Kit::FW S47Kit::Text(const FString& S, int32 Tone)
@@ -383,7 +480,7 @@ FString S47Kit::WhyShown(const FW& Root)
 S47Kit::FW S47Kit::Button(const FString& Label, TFunction<void()> OnClick, bool bPrimary, TAttribute<bool> Enabled, TAttribute<FString> Why)
 {
 	if (Why.IsSet()) return S47Kit::Why(Button(Label, OnClick, bPrimary, Enabled), Enabled, Why);
-	return SNew(SButton)
+	const FW Key = SNew(SButton)
 		.ButtonStyle(ButtonStyle(bPrimary ? Css(0xffb052) : Css(0xffd6aa, 0.45f), 0.05f, 0.14f))
 		.ContentPadding(FMargin(14, 6)).IsEnabled(Enabled)
 		.OnClicked_Lambda([OnClick] { if (OnClick) OnClick(); return FReply::Handled(); })
@@ -393,11 +490,12 @@ S47Kit::FW S47Kit::Button(const FString& Label, TFunction<void()> OnClick, bool 
 				SNew(STextBlock).Text(FText::FromString(Label)).Font(Term(bPrimary ? 22.f : 20.f)).ColorAndOpacity(bPrimary ? Css(0xffb052) : Css(0xf1e8d2))
 			]
 		];
+	return bPrimary ? Default(Key) : Key; // (PT159-INPUT-20261121: the primary key is where the keys start)
 }
 
 S47Kit::FW S47Kit::Action(const FString& Label, TFunction<void()> OnClick)
 {
-	return SNew(SButton)
+	return Default(SNew(SButton)
 		.ButtonStyle([]() -> const FButtonStyle*
 		{
 			static const FButtonStyle Style = []
@@ -411,7 +509,7 @@ S47Kit::FW S47Kit::Action(const FString& Label, TFunction<void()> OnClick)
 		.OnClicked_Lambda([OnClick] { if (OnClick) OnClick(); return FReply::Handled(); })
 		[
 			SNew(STextBlock).Text(FText::FromString(Label)).Font(Term(24.f)).ColorAndOpacity(Css(0x0c0a09))
-		];
+		]);
 }
 
 S47Kit::FW S47Kit::Card(const FString& Title, const FString& Line, TFunction<void()> OnClick, TAttribute<bool> Enabled)
@@ -516,7 +614,7 @@ S47Kit::FW S47Kit::Knob(const FString& Label, TAttribute<FString> Shown, float M
 
 S47Kit::FW S47Kit::ButtonLive(TAttribute<FString> Label, TFunction<void()> OnClick, bool bPrimary, TAttribute<bool> Enabled)
 {
-	return SNew(SButton)
+	const FW Key = SNew(SButton)
 		.ButtonStyle(ButtonStyle(bPrimary ? Css(0xffb052) : Css(0xffd6aa, 0.45f), 0.05f, 0.14f))
 		.ContentPadding(FMargin(14, 6)).IsEnabled(Enabled)
 		.OnClicked_Lambda([OnClick] { if (OnClick) OnClick(); return FReply::Handled(); })
@@ -526,6 +624,7 @@ S47Kit::FW S47Kit::ButtonLive(TAttribute<FString> Label, TFunction<void()> OnCli
 				SNew(STextBlock).Text_Lambda([Label] { return FText::FromString(Label.Get()); }).Font(Term(bPrimary ? 22.f : 20.f)).ColorAndOpacity(bPrimary ? Css(0xffb052) : Css(0xf1e8d2))
 			]
 		];
+	return bPrimary ? Default(Key) : Key; // (PT159-INPUT-20261121)
 }
 
 S47Kit::FW S47Kit::Choice(const FString& Label, TAttribute<bool> Pressed, TFunction<void()> OnClick, bool bAuto, const FString& Right)
@@ -589,4 +688,116 @@ S47Kit::FW S47Kit::Image(UTexture2D* T, float Width)
 	if (!B.IsValid()) return SNew(SBox);
 	const float H = Width * B->ImageSize.Y / FMath::Max(1.0, B->ImageSize.X);
 	return SNew(SBox).WidthOverride(Width).HeightOverride(H)[SNew(SImage).Image(B.Get())];
+}
+
+// ---------- PT159-INPUT-20261121: the keys of a panel ----------
+
+S47Kit::FW S47Kit::Default(FW W)
+{
+	if (!W->GetMetaData<FS47DefaultMark>().IsValid()) W->AddMetadata(MakeShared<FS47DefaultMark>());
+	return W;
+}
+
+namespace
+{
+	// depth first, in the order the panel reads: the first marked key ends the search; a key's own insides are not keys
+	void FindKeys(const TSharedRef<SWidget>& W, TSharedPtr<SWidget>& Marked, TSharedPtr<SWidget>& First, TSharedPtr<SWidget>& Last)
+	{
+		if (Marked.IsValid() || !W->GetVisibility().IsVisible() || !W->IsEnabled()) return;
+		const FName Type = W->GetType();
+		// (a grey key's reason line takes the pad's focus, but nothing starts on it; a panel inside the panel is searched, not taken)
+		if (Type != FName(TEXT("SS47WhyLine")) && Type != FName(TEXT("SS47KitShell")) && W->SupportsKeyboardFocus())
+		{
+			const TSharedPtr<FS47DefaultMark> Mark = W->GetMetaData<FS47DefaultMark>();
+			if (Mark.IsValid() && Mark->bLast) { if (!Last.IsValid()) Last = W; }
+			else if (Mark.IsValid()) Marked = W;
+			else if (!First.IsValid()) First = W;
+			return;
+		}
+		FChildren* Kids = W->GetChildren();
+		for (int32 I = 0; Kids && I < Kids->Num() && !Marked.IsValid(); ++I) FindKeys(Kids->GetChildAt(I), Marked, First, Last);
+	}
+}
+
+TSharedPtr<SWidget> S47Kit::DefaultFocus(const FW& Root)
+{
+	TSharedPtr<SWidget> Marked, First, Last;
+	FindKeys(Root, Marked, First, Last);
+	return Marked.IsValid() ? Marked : First.IsValid() ? First : Last;
+}
+
+namespace
+{
+	void ListKeys(const TSharedRef<SWidget>& W, TArray<S47Kit::FW>& Out)
+	{
+		if (!W->GetVisibility().IsVisible() || !W->IsEnabled()) return;
+		const FName Type = W->GetType();
+		if (Type != FName(TEXT("SS47WhyLine")) && Type != FName(TEXT("SS47KitShell")) && W->SupportsKeyboardFocus()) { Out.Add(W); return; }
+		FChildren* Kids = W->GetChildren();
+		for (int32 I = 0; Kids && I < Kids->Num(); ++I) ListKeys(Kids->GetChildAt(I), Out);
+	}
+}
+
+TArray<S47Kit::FW> S47Kit::KeysIn(const FW& Root)
+{
+	TArray<FW> Out;
+	ListKeys(Root, Out);
+	return Out;
+}
+
+S47Kit::FW S47Kit::FocusTargetIn(const FW& Modal)
+{
+	if (Modal->SupportsKeyboardFocus()) return Modal;
+	const TSharedPtr<SWidget> Key = DefaultFocus(Modal);
+	return Key.IsValid() ? Key.ToSharedRef() : Modal;
+}
+
+bool S47Kit::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* What) { Lines.Add(FString(bPass ? TEXT("ok   kit keys: ") : TEXT("FAIL kit keys: ")) + What); bOk &= bPass; };
+	const auto Key = [](const FKey& K, bool bRepeat = false) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
+	// the field recorder's offer as the playtest had it: a paper, the primary TAKE, then LEAVE; the Close key comes first in the panel
+	int32 Took = 0, Left = 0, Closed = 0;
+	const FW Take = Button(TEXT("Take the recorder with you"), [&Took] { ++Took; }, true);
+	const FW Leave = Button(TEXT("Leave it"), [&Left] { ++Left; });
+	const FW Panel = ShellWith(TEXT("FIELD RECORDER"), Col({ Paper(TEXT("A portable cassette recorder.")), Take, Leave }), SNullWidget::NullWidget, 860.f, false, [&Closed] { ++Closed; });
+	Check(Panel->GetType() == FName(TEXT("SS47KitShell")) && Panel->SupportsKeyboardFocus(), TEXT("a Kit panel takes the keys when it opens (the HUD's focus no longer falls through to the game)"));
+	Check(DefaultFocus(Panel) == TSharedPtr<SWidget>(Take), TEXT("its keys start on the primary key, not on Close"));
+	Check(FocusTargetIn(Panel) == Panel, TEXT("the HUD gives the keys to the panel itself (which hands them on)"));
+	// no primary: the first key; nothing but Close: Close; a grey key is passed over
+	const FW Grey = Button(TEXT("Grey"), [] {}, true, false, FString(TEXT("Not now.")));
+	const FW Plain = Button(TEXT("Plain"), [] {});
+	const FW NoPrimary = ShellWith(TEXT("T"), Col({ Grey, Plain }), SNullWidget::NullWidget, 600.f, false, [] {});
+	Check(DefaultFocus(NoPrimary) == TSharedPtr<SWidget>(Plain), TEXT("without an enabled primary key the first enabled key; a grey key and its reason line are passed over"));
+	const FW OnlyText = ShellWith(TEXT("T"), Col({ Text(TEXT("Nothing to press.")) }), SNullWidget::NullWidget, 600.f, false, [] {});
+	const TSharedPtr<SWidget> CloseOnly = DefaultFocus(OnlyText);
+	Check(CloseOnly.IsValid() && CloseOnly->GetMetaData<FS47DefaultMark>().IsValid() && CloseOnly->GetMetaData<FS47DefaultMark>()->bLast, TEXT("a panel with nothing else to press starts on its Close"));
+	const FW Act = Action(TEXT("DO IT"), [] {});
+	const FW WithAction = ShellWith(TEXT("T"), Col({ Plain, Act }), SNullWidget::NullWidget, 600.f, false, [] {});
+	Check(DefaultFocus(WithAction) == TSharedPtr<SWidget>(Act), TEXT("an Action is the panel's default key"));
+	const TArray<FW> Order = KeysIn(Panel);
+	Check(Order.Num() == 3 && Order[1] == Take && Order[2] == Leave, TEXT("the panel's keys in reading order: Close, TAKE, LEAVE"));
+	// Enter, Space and A press the key (SButton's own accept); a held key's repeat presses nothing; Esc and B close once
+	if (FSlateApplication::IsInitialized())
+	{
+		for (const FKey& K : { EKeys::Enter, EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom })
+		{
+			Take->OnKeyDown(FGeometry(), Key(K));
+			Take->OnKeyUp(FGeometry(), Key(K));
+		}
+		Check(Took == 3 && Left == 0, TEXT("Enter, Space and A each press the key that has the keys, once"));
+		Check(Panel->OnPreviewKeyDown(FGeometry(), Key(EKeys::Enter, true)).IsEventHandled() && !Panel->OnPreviewKeyDown(FGeometry(), Key(EKeys::Enter)).IsEventHandled(),
+			TEXT("a held Enter's repeat is held back by the panel before it reaches a key"));
+		Check(Panel->OnKeyDown(FGeometry(), Key(EKeys::Escape)).IsEventHandled() && Closed == 1, TEXT("Esc closes the panel"));
+		Check(Panel->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Right)).IsEventHandled() && Closed == 2, TEXT("B closes the panel"));
+		Panel->OnKeyDown(FGeometry(), Key(EKeys::Escape, true));
+		Check(Closed == 2, TEXT("a held Esc's repeat closes nothing more"));
+		Check(!Panel->OnKeyDown(FGeometry(), Key(EKeys::Down)).IsEventHandled(), TEXT("the arrows are left to Slate's navigation between the keys"));
+		// the panel itself still has the keys (its default key not laid out yet): Enter presses the default key
+		Panel->OnKeyDown(FGeometry(), Key(EKeys::Enter));
+		Check(Took == 4, TEXT("Enter on the panel itself presses its default key"));
+	}
+	else Lines.Add(TEXT("INFO kit keys: no Slate application, the key presses were not tried"));
+	return bOk;
 }

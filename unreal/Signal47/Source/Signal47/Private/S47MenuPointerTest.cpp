@@ -1748,7 +1748,8 @@ namespace
   }
   // D76-MENU (Tom 16 Nov): the way out of a night with one input device: pause, QUIT TO TITLE (and, when the night cannot be
   // saved, QUIT WITHOUT SAVING), then the title's QUIT. Keys and pad pick by the menus' own up/down: the pause menu wraps from
-  // RESUME to QUIT TO TITLE, the title from its first usable line to QUIT.
+  // RESUME to QUIT TO TITLE; the title (PT159-INPUT-20261121) no longer wraps, so Down runs to its last line, QUIT, which then asks
+  // QUIT TO DESKTOP? with NO chosen: Down and Enter (or a click on YES) answer it.
   bool StepPauseQuit(US47Main* M)
   {
    const bool bMouse=PauseQuit==TEXT("mouse"),bPad=PauseQuit==TEXT("pad");
@@ -1784,10 +1785,19 @@ namespace
    {
     UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: pause -> QUIT TO TITLE -> title by %s; now QUIT (the process ends with 0, or this run fails in 45 s)"),*PauseQuit);
     if(bMouse){if(!ClickText(TEXT("QUIT")))return Fail(TEXT("QUIT not on the title"));}
-    else{Press(Up);Press(Ok);}
+    else{for(int32 I=0;I<12;++I)Press(Down);Press(Ok);}
     Stage=804;StageAt=Elapsed;return true;
    }
-   return true; // 804: the quit is under way; the 45 s guard fails the run if the game stays
+   if(Stage==804)
+   {
+    // PT159-INPUT-20261121: QUIT asks first; the run answers YES
+    if(!Sees(TEXT("QUIT TO DESKTOP?")))return Fail(TEXT("QUIT on the title did not ask QUIT TO DESKTOP?"));
+    if(bMouse){if(!ClickText(TEXT("YES")))return Fail(TEXT("YES not on the quit question"));}
+    else{Press(Down);Press(Ok);}
+    UE_LOG(LogTemp,Display,TEXT("S47: pause quit (%s): the title's QUIT asked QUIT TO DESKTOP?; YES chosen"),*PauseQuit);
+    Stage=805;StageAt=Elapsed;return true;
+   }
+   return true; // 805: the quit is under way; the 45 s guard fails the run if the game stays
   }
   bool Step(float Dt)
   {
@@ -1828,8 +1838,15 @@ namespace
    {
     // FREEFORM-ONLY (Tom 16 Nov): the title offers no Story; NEW GAME is Freeform.
     if(GEngine&&GEngine->GameViewport&&GEngine->GameViewport->GetWindow()&&FindText(GEngine->GameViewport->GetWindow().ToSharedRef(),TEXT("NEW STORY"))) return Fail(TEXT("the title must not offer NEW STORY: Freeform is the only game from the menu"));
-    if(!M->ModalOpen()) ClickText(Label); // Second click selects it after the gate, if necessary.
+    // (PT159-INPUT-20261121: QUIT's question is already up after the first click; a second click on QUIT would put it away)
+    if(!M->ModalOpen()&&!(bQuit&&Sees(TEXT("QUIT TO DESKTOP?")))) ClickText(Label); // Second click selects it after the gate, if necessary.
     Stage=bQuit?4:bWaves?820:2;StageAt=Elapsed;
+    return true;
+   }
+   if(Stage==4)
+   {
+    // PT159-INPUT-20261121: QUIT asks QUIT TO DESKTOP? (NO chosen); the click on YES quits (the process ends, or the 45 s guard fails)
+    if(Sees(TEXT("QUIT TO DESKTOP?"))&&ClickText(TEXT("YES"))){Stage=840;StageAt=Elapsed;}
     return true;
    }
    if(Stage==2)
