@@ -29,6 +29,9 @@ struct FS47SaveMenuOpts
 	FString Note;
 	bool bFallback = false;                          // the photo store could not be used
 	TFunction<void(const FS47SaveMeta&)> OnLoad;
+	// PT159-INPUT-20261121 (playtest of 0.9.159: a save was loaded on one click): a game is in progress, so a load asks first
+	// ("Load SAVE n? Unsaved progress since the last save is lost.", LOAD / CANCEL with CANCEL chosen)
+	bool bConfirmLoad = false;
 	TFunction<TOptional<FS47SaveMeta>(int32 Slot, FString& OutError)> OnSave;
 	TFunction<bool(const FS47SaveMeta&, FString& OutError)> OnDelete;
 	TFunction<void(int32 CaseId)> OnNewCase;
@@ -81,6 +84,9 @@ private:
 	// a question over the cards (confirmIn), so nothing is overwritten or deleted by one stray key
 	struct FAsk { FString Text, Yes; TFunction<void()> Act; };
 	TOptional<FAsk> Ask;
+	// PT159-INPUT-20261121: the question's chosen answer (its yes, or CANCEL); left, right, up, down and Tab choose, Enter answers
+	bool bAskYes = true;
+	void AnswerAsk();
 
 	bool Saving() const { return O.Mode == TEXT("save"); }
 	int32 SaveCase() const { return O.ActiveCase ? O.ActiveCase : 1; }
@@ -92,6 +98,9 @@ private:
 	void Pick(int32 C, int32 R);
 	void Activate();
 	void Erase();
-	void Confirm(const FString& Text, const FString& Yes, TFunction<void()> Act);
+	void Confirm(const FString& Text, const FString& Yes, TFunction<void()> Act, bool bYesFirst = true);
 	void Close(bool bSilent = false);
+public:
+	// the load's question without the game (-S47SelfTest): CANCEL first, then LOAD loads once
+	static bool SelfTest(TArray<FString>& Lines);
 };

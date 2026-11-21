@@ -53,6 +53,7 @@ namespace
  TAutoConsoleVariable<int32> CvIndoorQuiet(TEXT("s47.audio.IndoorQuiet"),1,
   TEXT("INDOOR-QUIET-20261120: 1 (default) no outdoor sound (wind, crickets, animals, far-off life) inside a building, an open door lets a little in, low-passed; 0: as before (only SARO's rooms turned the desert down, to about -26 dB)."));
  double Smooth=0,Aim=0,LookIn=0,Applied=-1;
+ TArray<double> Looks; // PT159-INDOOR-HOLD-20261121: the last raw looks, oldest first (Settled)
  int32 LoggedBand=-1;
  FProbe Seen;
  double Sat(double V){return FMath::IsFinite(V)?FMath::Clamp(V,0.,1.):0.;}
@@ -203,6 +204,15 @@ void Apply(US47Audio* A,double Interior,double Tau)
  if(A->ThunderIndoor.IsValid())A->ThunderIndoor->Gain.SetTargetAtTime(ThunderOf(I),At,Tau);
 }
 
+double Settled(double Accepted,const TArray<double>& Recent)
+{
+ if(Recent.IsEmpty())return Sat(Accepted);
+ if(Recent.Num()<HoldLooks)return Sat(Recent.Last());
+ double Lo=1e9,Hi=-1e9;
+ for(int32 I=Recent.Num()-HoldLooks;I<Recent.Num();++I){const double V=Sat(Recent[I]);Lo=FMath::Min(Lo,V);Hi=FMath::Max(Hi,V);}
+ return Hi-Lo<=HoldTol?Sat(Recent.Last()):Sat(Accepted);
+}
+
 void ForgetApplied(){Applied=-1;}
 US47Audio* NewTestAudio(){US47Audio* A=NewObject<US47Audio>(GetTransientPackage());FS47IndoorAudioTestAccess::Unlock(A);return A->Ctx.IsValid()?A:nullptr;}
 
@@ -219,7 +229,7 @@ void Step(US47Main* M,double Dt)
  if(!M||!M->Audio||!M->Player||M->Mode!=US47Main::EMode::Play){S47RoomTone::Step(M,Dt);return;}
  if(!Enabled())
  {
-  Aim=Smooth=0;Seen=FProbe();Seen.Why=TEXT("s47.audio.IndoorQuiet 0");
+  Aim=Smooth=0;Seen=FProbe();Seen.Why=TEXT("s47.audio.IndoorQuiet 0");Looks.Reset();
   Apply(M->Audio,0.,.2);LoggedBand=-1;
   S47RoomTone::Step(M,Dt); // (no interior, so no room tone: as before)
   return;
@@ -228,7 +238,10 @@ void Step(US47Main* M,double Dt)
  if(LookIn<=0.)
  {
   LookIn=.1;
-  Seen=Interior01(M,FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z));Aim=Seen.Interior;
+  Seen=Interior01(M,FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z));
+  // PT159-INDOOR-HOLD-20261121: a look at a boundary that flips between two answers holds the one already taken (Settled)
+  Looks.Add(Seen.Interior);if(Looks.Num()>HoldLooks)Looks.RemoveAt(0,Looks.Num()-HoldLooks);
+  Aim=Settled(Aim,Looks);
  }
  if(Dt>0.)Smooth+=(Aim-Smooth)*(1.-FMath::Exp(-Dt/.13));
  if(FMath::Abs(Aim-Smooth)<.001)Smooth=Aim;
@@ -258,6 +271,15 @@ bool SelfTest(TArray<FString>& Lines)
  Check(GainOf(1)==0.&&GainOf(0)==1.&&CutOf(0)>=19999.&&CutOf(1)<=381.&&CutOf(1.-DoorLeakMax)<900.,
   TEXT("shut in: the outdoor level is silent; an open door's share is low-passed under 900 Hz; outdoors untouched"));
  Check(ThunderOf(1)>.2&&ThunderOf(1)<.3&&ShelterWindOf(1)<=.15+1e-9&&ShelterWindOf(0)==1.,TEXT("thunder stays faint indoors (-12 dB); the storm's wind on the building at -16 dB under its own already low shelter level"));
+ {
+  // PT159-INDOOR-HOLD-20261121: the visitor entrance's 0.59 / 0.00 every look holds what was taken; a real step is taken in 0.3 s
+  TArray<double> R;double In=0,Out=.59;bool bFlat=true;
+  for(int32 I=0;I<12;++I){R.Add(I%2?0.:.59);if(R.Num()>HoldLooks)R.RemoveAt(0);if(I>=HoldLooks){In=Settled(In,R);Out=Settled(Out,R);bFlat&=In==0.&&Out==.59;}}
+  TArray<double> S={0.,0.,0.};double A0=0;int32 Took=-1;
+  for(int32 I=0;I<6;++I){S.Add(1.);S.RemoveAt(0);A0=Settled(A0,S);if(Took<0&&A0==1.)Took=I+1;}
+  TArray<double> D={1.,.12,.08};const double Door=Settled(1.,D);D.Add(.05);D.RemoveAt(0);const double Door2=Settled(Door,D);
+  Check(bFlat&&Took==HoldLooks&&Door==1.&&FMath::IsNearlyEqual(Door2,.05),TEXT("PT159 a look that flips at a doorway (8 then 7 of 12 walled) holds the interior already taken; a real step in or out is taken after three steady looks (0.3 s), an open door's slow change follows"));
+ }
  Check(GainOf(std::numeric_limits<double>::quiet_NaN())==1.&&FromRays(true,-3,Rays)==0.&&FromRays(true,99,Rays)==1.,TEXT("a NaN or out-of-range input is outdoors or all the way in, never more than either"));
  // the sounding: the ambience's outdoor path, the outdoor bus and the thunder follow the interior; the cvar off is as before
  US47Audio* A=NewObject<US47Audio>(GetTransientPackage());

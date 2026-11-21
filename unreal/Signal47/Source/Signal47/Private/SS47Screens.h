@@ -64,6 +64,10 @@ public:
 	struct FTitlePassSample { bool bVisible=false; FVector2f Position=FVector2f::ZeroVector; float Opacity=0.f; };
 	static FTitlePassSample SampleTitlePass(float Seconds);
 	float TitlePassElapsed() const { return PassT; }
+	// PT159-INPUT-20261121: QUIT asks "QUIT TO DESKTOP?" (NO chosen first) before it quits
+	bool AskingQuit() const { return bAskQuit; }
+	// the title's keys without the game (-S47SelfTest): up and down stop at the ends, QUIT asks, NO is first
+	static bool SelfTest(TArray<FString>& Lines);
 
 private:
 	struct FItem { FString Label; bool bUsable = true; TFunction<void()> Fn; };
@@ -83,6 +87,10 @@ private:
 	bool bEraseStarted=false, bEraseDone=false;
 	void Move(int32 Dir);
 	void Choose();
+	// PT159-INPUT-20261121: the question over QUIT; its YES (false: NO, chosen first)
+	int32 QuitSel = -1;
+	bool bAskQuit = false, bQuitYes = false;
+	void AnswerQuit(bool bYes);
 };
 
 // .opening-card: the five paragraphs on the black, Begin night and Back to title (UI.openingCard)

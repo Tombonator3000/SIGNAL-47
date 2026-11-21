@@ -7,12 +7,17 @@
 // ARRAY-MINI-20261120: see the header.
 namespace S47ArrayMiniLocal
 {
+ TAutoConsoleVariable<int32> CvArmMiniLook(TEXT("s47.array.MiniLook"),1,TEXT("Array repair by hand, how the open box is shown: 1 a 1986 photograph of the cabinet with the parts on it (flashlight, dust, the arc); 0 the drawn box of round 1."));
+#include "S47ArrayMiniAtlas.inl"
  TAutoConsoleVariable<int32> CvArmMiniGames(TEXT("s47.array.MiniGames"),1,TEXT("Array repair by hand: 1 the fuses, relays, splice, drive motor and the peaking after the movement test are small jobs done in the open junction box (20 to 60 s each); 0 the timed buttons as before."));
  uint32 ArmMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
  FBox2D ArmBox(double X0,double Y0,double X1,double Y1){return FBox2D(FVector2D(X0,Y0),FVector2D(X1,Y1));}
  double ArmEndY(int32 I){return 105.+I*78.;}
  const FVector2D ArmBolts[4]={FVector2D(285,95),FVector2D(615,95),FVector2D(615,385),FVector2D(285,385)};
  constexpr double ArmTrack0=150,ArmTrack1=750;
+ // the photo look: where the parts are on the photograph (its pixels)
+ const FVector2D ArmPhotoBolts[4]={FVector2D(362,592),FVector2D(522,580),FVector2D(524,734),FVector2D(364,728)};
+ constexpr double ArmLowerX[4]={742,812,884,954},ArmUpperX[4]={773,854,931,1013};
  void ArmNormalise(TArray<float>& S,float To)
  {
   float Top=0;for(const float V:S)Top=FMath::Max(Top,FMath::Abs(V));
@@ -22,6 +27,20 @@ namespace S47ArrayMiniLocal
 using namespace S47ArrayMiniLocal;
 
 bool S47ArrayMini::On(){return CvArmMiniGames.GetValueOnGameThread()!=0;}
+bool S47ArrayMini::Photo(){return CvArmMiniLook.GetValueOnGameThread()!=0;}
+FBox2D S47ArrayMini::PhotoView(EGame G)
+{
+ // each as wide as it is, CanvasH / CanvasW as high
+ const auto V=[](double X0,double Y0,double W){return ArmBox(X0,Y0,X0+W,Y0+W*CanvasH/CanvasW);};
+ switch(G)
+ {
+ case EGame::Fuse:return V(43,105,1000);
+ case EGame::Relay:return V(610,60,860);
+ case EGame::Splice:return V(240,165,1240);
+ case EGame::Motor:return V(110,425,860);
+ default:return V(0,(ArmBoxH-ArmBoxW*CanvasH/CanvasW)*.5,ArmBoxW);
+ }
+}
 S47ArrayMini::EGame S47ArrayMini::GameFor(const FString& Item)
 {
  return Item==TEXT("fuse")?EGame::Fuse:Item==TEXT("relay")?EGame::Relay:Item==TEXT("splice_kit")?EGame::Splice:Item==TEXT("drive_motor")?EGame::Motor:EGame::None;
@@ -55,10 +74,10 @@ bool S47ArrayMini::FGame::CrossOk(const int32* Order,int32 Count)
 double S47ArrayMini::FGame::Signal() const{const double D=(Trim-Peak)/.11;return FMath::Exp(-D*D);}
 bool S47ArrayMini::FGame::InBand() const{return FMath::Abs(Trim-Peak)<=PeakBand;}
 
-void S47ArrayMini::FGame::Begin(EGame InGame,int32 InUnits,uint32 InSeed,bool bPart,bool bLoose)
+void S47ArrayMini::FGame::Begin(EGame InGame,int32 InUnits,uint32 InSeed,bool bPart,bool bLoose,bool bInPhoto)
 {
  TFunction<bool()> Keep=MoveTemp(TakePart);*this=FGame();TakePart=MoveTemp(Keep);
- Game=InGame;Rng=ArmMix(InSeed^0x41524d31u)|1u;bNeedsPart=bPart;
+ bPhoto=bInPhoto;Game=InGame;Rng=ArmMix(InSeed^0x41524d31u)|1u;bNeedsPart=bPart;
  Units=Game==EGame::Fuse?FMath::Clamp(InUnits,1,4):Game==EGame::Relay?FMath::Clamp(InUnits,1,3):Game==EGame::Peak?0:1;
  switch(Game)
  {
@@ -99,8 +118,50 @@ void S47ArrayMini::FGame::Begin(EGame InGame,int32 InUnits,uint32 InSeed,bool bP
  }
 }
 
+FVector2D S47ArrayMini::FGame::TrackPoint(double T) const
+{
+ if(bPhoto){const double S=MeterH/ArmMeterH;return FVector2D(MeterX+FMath::Lerp(ArmSlotX0,ArmSlotX1,T)*S,MeterY+ArmSlotY*S);}
+ return FVector2D(FMath::Lerp(ArmTrack0,ArmTrack1,T),380);
+}
 FBox2D S47ArrayMini::FGame::BoxOf(int32 Id) const
 {
+ if(bPhoto)
+ {
+  // on the photograph: its pixels through the job's view on to the canvas
+  const FBox2D V=PhotoView(Game);const double K=CanvasW/(V.Max.X-V.Min.X);
+  const auto Ph=[&V,K](double X0,double Y0,double X1,double Y1){return ArmBox((X0-V.Min.X)*K,(Y0-V.Min.Y)*K,(X1-V.Min.X)*K,(Y1-V.Min.Y)*K);};
+  const FBox2D Breaker=Ph(1195,170,1372,385);
+  switch(Game)
+  {
+  case EGame::Fuse:
+   if(Id>=0&&Id<6)return Ph(ArmFuseX[Id]-42,142,ArmFuseX[Id]+42,368);
+   if(Id==FuseTester)return ArmBox(228,322,358,478); // on the tool roll, across the bottom
+   if(Id==FuseHand)return ArmBox(385,288,525,478);
+   if(Id==FuseNew)return ArmBox(560,322,665,465);
+   break;
+  case EGame::Relay:
+   if(Id==RelayBreaker)return Breaker;
+   if(Id>=1&&Id<=FMath::Min(Units,2))return Ph(ArmRelayX[Id-1]-69,112,ArmRelayX[Id-1]+69,350);
+   if(Id==RelayTray)return ArmBox(30,350,250,460);
+   break;
+  case EGame::Splice:
+   if(Id>=0&&Id<4)return Ph(ArmLowerX[Id]-34,678,ArmLowerX[Id]+34,742);   // the feed's ends, up out of the gland
+   if(Id>=4&&Id<8)return Ph(ArmUpperX[Id-4]-36,532,ArmUpperX[Id-4]+36,634); // the tails under the terminal strip
+   if(Id>=SpliceJoint&&Id<SpliceJoint+4&&Join[Id-SpliceJoint]>=0){const double X=ArmUpperX[Join[Id-SpliceJoint]];return Ph(X-32,634,X+32,678);}
+   if(Id==SplicePower)return Breaker;
+   break;
+  case EGame::Motor:
+   if(Id>=0&&Id<4)return Ph(ArmPhotoBolts[Id].X-34,ArmPhotoBolts[Id].Y-34,ArmPhotoBolts[Id].X+34,ArmPhotoBolts[Id].Y+34);
+   if(Id==MotorBody)return Ph(388,614,500,740);
+   if(Id==MotorCrank)return Ph(232,684,340,792);
+   break;
+  case EGame::Peak:
+   if(Id==PeakTrack){const FVector2D A=TrackPoint(0),B=TrackPoint(1);return ArmBox(A.X-20,A.Y-32,B.X+20,B.Y+32);}
+   break;
+  default:break;
+  }
+  return FBox2D(ForceInit);
+ }
  switch(Game)
  {
  case EGame::Fuse:
@@ -148,10 +209,10 @@ TArray<S47ArrayMini::FHot> S47ArrayMini::FGame::Hots() const
 void S47ArrayMini::FGame::Fail(bool bLoud,double LockFor,const FString& Text,const FVector2D& At)
 {
  ++Fails;Lock=LockFor;Say(Text,-1);Held=-1;
- FEvent E;E.Kind=EEvent::Fail;E.bLoud=bLoud;Events.Add(E);
+ FEvent E;E.Kind=EEvent::Fail;E.bLoud=bLoud;E.Seconds=LockFor;Events.Add(E);
  if(bLoud)
  {
-  Flash=1;Shake=.7;
+  Flash=1;Shake=.7;FailAt=At;
   for(int32 N=0;N<46;++N){FSpark S;const double A=Rand()*2*UE_DOUBLE_PI,V=90.+Rand()*330.;S.At=At;S.Vel=FVector2D(FMath::Cos(A)*V,FMath::Sin(A)*V-140.);S.Life=.35+Rand()*.9;Sparks.Add(S);}
  }
 }
@@ -204,8 +265,16 @@ void S47ArrayMini::FGame::ActRelay(int32 Id)
  {
   bBreaker=!bBreaker;Sound(TEXT("breaker"),1.f,bBreaker?1.f:.92f);
   if(!bBreaker){Say(TEXT("Breaker OFF. The sockets are dead: safe to work."),1);return;}
+  // a seated relay counts (and its part is spent) only now, as it pulls in: seated with the breaker off and left there, it is nothing yet
+  int32 Pulled=0;
+  for(int32 I=0;I<Units;++I)if(Sock[I]==4)
+  {
+   if(!Take()){Sock[I]=2;return;} // (no relay left in the pouch after all: the socket is empty again, Take has said so)
+   Sock[I]=3;++Pulled;FEvent E;E.Kind=EEvent::Sound;E.Name=TEXT("clack");E.Gain=1.1f;E.Rate=1.f-.06f*I;Events.Add(E);
+  }
   bool bAll=true;for(int32 I=0;I<Units;++I)bAll&=Sock[I]==3;
-  if(bAll){for(int32 I=0;I<Units;++I){FEvent E;E.Kind=EEvent::Sound;E.Name=TEXT("clack");E.Gain=1.1f;E.Rate=1.f-.06f*I;Events.Add(E);}Finish(TEXT("Breaker ON. The relays pull in with a clack. Close the box."));}
+  if(bAll)Finish(TEXT("Breaker ON. The relays pull in with a clack. Close the box."));
+  else if(Pulled>0)Say(TEXT("Breaker ON: that relay pulls in with a clack. The other socket still wants one, and it is live again: breaker OFF before you touch it."),1);
   else Say(TEXT("Breaker ON, and the branch stays dead: the relay is not in. Mind your fingers, the sockets are live again."),-1);
   return;
  }
@@ -217,15 +286,14 @@ void S47ArrayMini::FGame::ActRelay(int32 Id)
  }
  if(Id<1||Id>Units)return;
  const int32 S=Id-1;const FVector2D At=BoxOf(Id).GetCenter();
- if(Sock[S]==3){Say(TEXT("That relay is new and seated."));return;}
+ if(Sock[S]>=3){Say(Sock[S]==3?TEXT("That relay is new and seated."):TEXT("That relay is new and seated. It pulls in when the breaker goes ON."));return;}
  if(bBreaker){Fail(true,ArcLock,TEXT("The socket is live! An arc jumps to the clip and the jolt throws your hand back. Breaker OFF first."),At);return;}
  if(Sock[S]==0){Sock[S]=1;Sound(TEXT("clip"),.8f);Say(TEXT("The retaining clip springs back. Pull the burnt relay out."));return;}
  if(Sock[S]==1){Sock[S]=2;Sound(TEXT("pull"),.9f);Say(TEXT("Out it comes, its case scorched brown. Take a new relay."),1);return;}
  if(!bHand){Say(TEXT("An empty socket. Take a new relay from the tray."));return;}
- if(HandRot!=int32(SockKey[S])){++Fails;Lock=ClunkLock*.5;Sound(TEXT("clunk"),.8f);Say(TEXT("It will not seat: the key notch is off. Turn the relay until the notch faces the socket's key."),-1);FEvent E;E.Kind=EEvent::Fail;Events.Add(E);return;}
- if(!Take())return;
- Sock[S]=3;bHand=false;Sound(TEXT("push"),1.f);Sound(TEXT("clip"),.6f,1.1f);
- bool bAll=true;for(int32 I=0;I<Units;++I)bAll&=Sock[I]==3;
+ if(HandRot!=int32(SockKey[S])){++Fails;Lock=ClunkLock*.5;Sound(TEXT("clunk"),.8f);Say(TEXT("It will not seat: the key notch is off. Turn the relay until the notch faces the socket's key."),-1);FEvent E;E.Kind=EEvent::Fail;E.Seconds=ClunkLock*.5;Events.Add(E);return;}
+ Sock[S]=4;bHand=false;Sound(TEXT("push"),1.f);Sound(TEXT("clip"),.6f,1.1f);
+ bool bAll=true;for(int32 I=0;I<Units;++I)bAll&=Sock[I]>=3;
  Say(bAll?TEXT("Seated and clipped. Throw the breaker ON."):TEXT("Seated and clipped. The other socket next."),1);
 }
 void S47ArrayMini::FGame::ActSplice(int32 Id)
@@ -264,7 +332,7 @@ void S47ArrayMini::FGame::ActSplice(int32 Id)
   if(!Take())return;
   Sound(TEXT("clack"),1.f);Finish(TEXT("Power on: the feed holds and the dish answers the right way. Tape the splice and close the box."));return;
  }
- FVector2D At(370,240);for(int32 I=0;I<4;++I)if(WireR[Join[I]]!=WireL[I]){At=BoxOf(SpliceJoint+I).GetCenter();break;}
+ FVector2D At=BoxOf(SplicePower).GetCenter();for(int32 I=0;I<4;++I)if(WireR[Join[I]]!=WireL[I]){At=BoxOf(SpliceJoint+I).GetCenter();break;}
  for(int32 I=0;I<4;++I)if(WireR[Join[I]]!=WireL[I]){Join[I]=-1;Crimp[I]=false;}
  Fail(true,SpliceLock,FString::Printf(TEXT("Power on: sparks pour off the splice and the dish judders the wrong way. %d wrong; cut out. Look at the stripes and join them again."),Wrong),At);
  FEvent E;E.Kind=EEvent::Judder;Events.Add(E);Judder=1.4;
@@ -281,7 +349,7 @@ void S47ArrayMini::FGame::ActMotor(int32 Id)
    for(int32 I=0;I<4;++I){Bolt[I]=false;BoltOrder[I]=-1;}BoltCount=0;Bind=1;
    Sound(TEXT("bind"),1.f);
    Fail(false,BindLock,Phase==0?TEXT("Wrong order: the motor cocks on its studs and binds. The bolts go back in. Cross order: after one, the one opposite it.")
-    :TEXT("Wrong order: the flange pulls down crooked and binds. Back them off. Cross order: after one, the one opposite it."),ArmBolts[Id]);
+    :TEXT("Wrong order: the flange pulls down crooked and binds. Back them off. Cross order: after one, the one opposite it."),BoxOf(Id).GetCenter());
    return;
   }
   Sound(TEXT("ratchet"),.9f,Phase==0?1.f:1.12f);
@@ -296,7 +364,7 @@ void S47ArrayMini::FGame::ActMotor(int32 Id)
   if(Phase==1){Phase=2;Sound(TEXT("heave"),1.f);Say(TEXT("The old motor is out. Turn the hand crank until the shaft key stands at the slot, then set the new motor on (click it)."),1);return;}
   if(Phase==3){Say(TEXT("It is seated. Bolt it down in cross order."));return;}
   const double Off=FMath::Min(Shaft,360.-Shaft);
-  if(Off>KeyWindow){++Fails;Lock=ClunkLock;Sound(TEXT("clunk"),1.f);Say(TEXT("It will not go down: the key rides up on the shaft. Crank until the key stands at the slot."),-1);FEvent E;E.Kind=EEvent::Fail;Events.Add(E);return;}
+  if(Off>KeyWindow){++Fails;Lock=ClunkLock;Sound(TEXT("clunk"),1.f);Say(TEXT("It will not go down: the key rides up on the shaft. Crank until the key stands at the slot."),-1);FEvent E;E.Kind=EEvent::Fail;E.Seconds=ClunkLock;Events.Add(E);return;}
   Phase=3;Sound(TEXT("push"),1.f,.8f);Say(TEXT("The key slides home and the motor sits down on its studs. Bolt it down in cross order."),1);return;
  }
  if(Id==MotorCrank&&Phase!=2)Say(Phase<2?TEXT("The crank turns the shaft once the old motor is out."):TEXT("Leave the crank: the key is home."));
@@ -312,7 +380,7 @@ void S47ArrayMini::FGame::Act(int32 Id)
  default:break;
  }
 }
-void S47ArrayMini::FGame::TrimTo(double X){Trim=FMath::Clamp((X-ArmTrack0)/(ArmTrack1-ArmTrack0),0.,1.);}
+void S47ArrayMini::FGame::TrimTo(double X){const double X0=TrackPoint(0).X,X1=TrackPoint(1).X;Trim=FMath::Clamp((X-X0)/(X1-X0),0.,1.);}
 
 void S47ArrayMini::FGame::Down(const FVector2D& P)
 {
@@ -389,10 +457,10 @@ bool S47ArrayMini::FGame::Auto()
   return false;
  case EGame::Relay:
  {
-  bool bAll=true;for(int32 I=0;I<Units;++I)bAll&=Sock[I]==3;
+  bool bAll=true;for(int32 I=0;I<Units;++I)bAll&=Sock[I]>=3;
   if(bAll){if(!bBreaker)Press(RelayBreaker);return true;}
   if(bBreaker){Press(RelayBreaker);return true;}
-  for(int32 I=0;I<Units;++I)if(Sock[I]!=3)
+  for(int32 I=0;I<Units;++I)if(Sock[I]<3)
   {
    if(Sock[I]<2)Press(1+I);
    else if(!bHand)Press(RelayTray);
@@ -431,7 +499,7 @@ bool S47ArrayMini::FGame::Auto()
    Press(MotorCrank);return true;
   }
  case EGame::Peak:
-  if(!InBand()){Down(FVector2D(ArmTrack0+Peak*(ArmTrack1-ArmTrack0),380));Up();}
+  if(!InBand()){Down(TrackPoint(Peak));Up();}
   return true;
  default:return false;
  }
@@ -554,8 +622,16 @@ bool S47ArrayMini::SelfTest(TArray<FString>& Lines)
   G.Down(G.BoxOf(1).GetCenter());G.Up();const bool bOff=G.Fails==Before+1&&G.Sock[0]==2&&G.bHand&&Pouch==2;
   for(int32 I=0;I<10;++I)G.Tick(.1);
   G.Down(G.BoxOf(RelayBreaker).GetCenter());G.Up();const bool bDeadOn=G.bBreaker&&!G.Done(); // on with a socket empty: nothing
+  // one seated with the breaker off: not counted, not spent; the breaker on counts that one and the job goes on
+  G.Down(G.BoxOf(RelayBreaker).GetCenter());G.Up();G.HandRot=G.SockKey[0];G.Down(G.BoxOf(1).GetCenter());G.Up();
+  const bool bWaits=!G.bBreaker&&G.Sock[0]==4&&G.Fitted==0&&Pouch==2&&Count(G,EEvent::Fit)==0;
+  G.Down(G.BoxOf(RelayBreaker).GetCenter());G.Up();
+  const bool bCounts=G.bBreaker&&G.Sock[0]==3&&G.Fitted==1&&Pouch==1&&!G.Done();
   const double Took=Solve(G);
   C(bArc&&bOut&&bOff&&bDeadOn&&G.Done()&&G.bBreaker&&G.Fitted==2&&Pouch==0,FString::Printf(TEXT("RELAY: a live socket arcs, the breaker off makes it safe, a relay with its notch off will not seat, and both seated with the breaker back on finish it (%.0f s by the solver)"),Took));
+  C(bWaits&&bCounts,TEXT("RELAY: a relay seated with the breaker off is not counted and not spent; it counts as it pulls in, breaker ON"));
+  FGame Dry;Dry.TakePart=[]{return false;};Dry.Begin(EGame::Relay,1,23);Solve(Dry);
+  C(!Dry.Done()&&Dry.Fitted==0&&Dry.bNoPart&&Dry.Sock[0]==2,TEXT("RELAY: with no relay in the pouch nothing is counted at the breaker and the socket is empty again"));
   FGame L;L.Begin(EGame::Relay,1,22,true,true);C(L.Sock[0]==1&&L.Units==1,TEXT("RELAY: a relay pulled by a hand hangs unclipped already"));
  }
  {
@@ -613,16 +689,22 @@ bool S47ArrayMini::SelfTest(TArray<FString>& Lines)
  }
  {
   // every job is short (the solver at three presses a second; a hand also tests the fuses and reads the colours), every spot on the canvas
-  bool bSpan=true,bInside=true;FString Times;
+  bool bSpan=true,bInside=true,bViews=true,bPhotoHots=true;FString Times;
   struct FCase{EGame Game;int32 Units;const TCHAR* Name;};
   for(const FCase& K:{FCase{EGame::Fuse,2,TEXT("fuse x2")},FCase{EGame::Relay,2,TEXT("relay x2")},FCase{EGame::Splice,1,TEXT("splice")},FCase{EGame::Motor,1,TEXT("motor")},FCase{EGame::Peak,0,TEXT("peak")}})
   {
-   FGame G;G.Begin(K.Game,K.Units,77);double T=0;
-   for(const FHot& H:G.Hots())bInside&=H.Box.Min.X>=0&&H.Box.Min.Y>=0&&H.Box.Max.X<=CanvasW&&H.Box.Max.Y<=CanvasH;
-   for(;T<200&&!G.Done();T+=1./30.){if(G.Lock<=0&&(G.Held>=0||FMath::Fmod(T,.34)<1./30.))G.Auto();G.Tick(1./30.);}
-   bSpan&=G.Done()&&T>=2&&T<=45;Times+=FString::Printf(TEXT(" %s %.0f s"),K.Name,T);
+   for(const bool bLook:{false,true})
+   {
+    FGame G;G.Begin(K.Game,K.Units,77,true,false,bLook);double T=0;
+    for(const FHot& H:G.Hots())bInside&=H.Box.bIsValid&&H.Box.Min.X>=0&&H.Box.Min.Y>=0&&H.Box.Max.X<=CanvasW&&H.Box.Max.Y<=CanvasH&&H.Box.GetSize().X>=24&&H.Box.GetSize().Y>=24;
+    bPhotoHots&=G.Hots().Num()>0;
+    for(;T<200&&!G.Done();T+=1./30.){if(G.Lock<=0&&(G.Held>=0||FMath::Fmod(T,.34)<1./30.))G.Auto();G.Tick(1./30.);}
+    bSpan&=G.Done()&&T>=2&&T<=45;if(!bLook)Times+=FString::Printf(TEXT(" %s %.0f s"),K.Name,T);
+   }
+   const FBox2D V=PhotoView(K.Game);bViews&=V.Min.X>=0&&V.Min.Y>=0&&V.Max.X<=ArmBoxW&&V.Max.Y<=ArmBoxH&&FMath::IsNearlyEqual(V.GetSize().X/V.GetSize().Y,CanvasW/CanvasH,.001);
   }
-  C(bSpan&&bInside,TEXT("every job is done in well under a minute by the solver at three presses a second:")+Times);
+  C(bSpan&&bInside,TEXT("every job is done in well under a minute by the solver at three presses a second, in the drawn box and on the photograph:")+Times);
+  C(bViews&&bPhotoHots,TEXT("the photo look: every job's view lies on the photograph in the canvas's shape, every hot spot on the canvas and big enough to press"));
  }
  {
   // the step after the movement test is kept by a save: the branch waits to be peaked, out of service until then

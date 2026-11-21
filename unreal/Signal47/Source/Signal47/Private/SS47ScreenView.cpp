@@ -1,4 +1,5 @@
 #include "SS47ScreenView.h"
+#include "S47Kit.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -154,6 +155,14 @@ SS47ScreenView::~SS47ScreenView()
 void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TSharedPtr<SWidget>& InKeysTo, bool bOwnKeyRow)
 {
 	S47_USING_THEME
+	// PT159-INPUT-20261121: a page built again in the same shape (a row picked, a key pressed) keeps the keys on the same key
+	KeepKey = -1; KeepKeys = 0;
+	if (bWorld && Content.IsValid() && User.IsValid() && FSlateApplication::IsInitialized() && KeysInside())
+	{
+		const TSharedPtr<SWidget> Had = FSlateApplication::Get().GetUserFocusedWidget(User->GetUserIndex());
+		const TArray<TSharedRef<SWidget>> Old = S47Kit::KeysIn(Content.ToSharedRef());
+		for (int32 I = 0; Had.IsValid() && I < Old.Num(); ++I) if (Old[I] == Had) { KeepKey = I; KeepKeys = Old.Num(); break; }
+	}
 	Content = InContent;
 	const TSharedPtr<SWidget> WasKeys = KeysTo.Pin();
 	KeysTo = InKeysTo.IsValid() ? InKeysTo : TSharedPtr<SWidget>(InContent);
@@ -343,7 +352,19 @@ void SS47ScreenView::FocusInside()
 	if (!K.IsValid()) K = Content;
 	if (!K.IsValid()) return;
 	RefocusAfter = -1;
-	FSlateApplication::Get().SetUserFocus(User->GetUserIndex(), K, EFocusCause::SetDirectly);
+	// PT159-INPUT-20261121 (playtest of 0.9.159, OPS: Down, Enter, the D-pad and A did nothing, only a click did): a page whose key
+	// target takes no keys itself (the terminal's frame) left them on the glass's window, where nothing answers them. The keys now go
+	// to the page's own key: the one that had them before when the page was built again in the same shape, else its default key
+	// (S47Kit::DefaultFocus: the first primary key, else the first key), shown with Slate's focus frame. From there the arrows and
+	// the D-pad move between the keys and Enter, Space and A press them (SButton's accept), as a click does.
+	EFocusCause Cause = EFocusCause::SetDirectly;
+	if (!K->SupportsKeyboardFocus())
+	{
+		const TArray<TSharedRef<SWidget>> Keys = S47Kit::KeysIn(K.ToSharedRef());
+		const TSharedPtr<SWidget> Key = KeepKey >= 0 && Keys.Num() == KeepKeys && Keys.IsValidIndex(KeepKey) ? TSharedPtr<SWidget>(Keys[KeepKey]) : S47Kit::DefaultFocus(K.ToSharedRef());
+		if (Key.IsValid()) { K = Key; Cause = EFocusCause::Navigation; }
+	}
+	FSlateApplication::Get().SetUserFocus(User->GetUserIndex(), K, Cause);
 	if (!bKeysLogged) UE_LOG(LogTemp, Display, TEXT("S47: screen %d keys to %s (%s)"), Screen, *K->GetTypeAsString(), KeysInside() ? TEXT("on the glass") : TEXT("NOT on the glass"));
 	bKeysLogged = true;
 }

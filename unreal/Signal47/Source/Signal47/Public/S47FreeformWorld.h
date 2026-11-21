@@ -158,6 +158,15 @@ public:
  bool InvasionStart();
  FVector GeneratorPoint() const;
  double GeneratorHours() const { return GeneratorSeconds / 3600.; }
+ // PT159-GEN-IDLE-20261121 (the d159 playtest: started at 09:07 with the mains on, the six-hour tank was dry at 15:07 and the night
+ // had no backup). With the mains on and nothing on it the set only idles: it burns GenIdleBurn of its full rate (a can lasts two
+ // days), and after GenTestRun game seconds running it says so once ("Test run OK ... shut it down to save fuel"). It burns at the
+ // full rate when it carries the station (a mains fault) or a case test that must record on it. GeneratorBurn: now; GenBurnFor: pure.
+ static constexpr double GenIdleBurn=.125,GenTestRun=600.;
+ static double GenBurnFor(bool bMainsOut,bool bCaseLoad){return bMainsOut||bCaseLoad?1.:GenIdleBurn;}
+ double GeneratorBurn() const;
+ // NIGHT1-PACE (n1_generator): the set has been started at least once in this game (saved), so a daytime test run counts
+ bool GeneratorEverStarted() const { return bGenStarted || bGenerator; }
  // GENERATOR-20261120 (FIX10-2, Tom: a bit theatrical, so a player notices; S47GeneratorShow.cpp). s47.gen.Show 1 (the default): the
  // start is a crank that fires once and dies, then a crank that catches with a black puff off the stack; the set hazes thin while it
  // runs and puffs at each cough of an emptying tank and at the stall; the station's lights stay dark through the cranking and flicker
@@ -317,6 +326,8 @@ private:
  US47Main* M = nullptr;
  TSharedPtr<uint8> Life = MakeShared<uint8>(0);
  bool bActive = false, bBuilt = false, bGenerator = false, bFuelHeld = false;
+ bool bGenStarted = false, bGenTestSaid = false; // PT159-GEN-IDLE-20261121 (bGenStarted saved; the test-run line once a start)
+ double GenRunFor = 0; // game seconds since this start (not saved)
  FString ServiceTarget=TEXT("S-03");
  int32 OrdinaryServiceSerial=0;
  int32 Service = 0, Feeder = 0, LastFaultDay = 0, EmergencyDay = 0;

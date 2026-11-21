@@ -618,6 +618,10 @@ bool FS47FreeformSession::RequirePower()
  if(HasPower())return true;
  bAudioPlaying=false;Feedback=TEXT("No power to this instrument. Restore the feeder or transfer to the fuelled generator. Retained papers can still be read.");Changed(Feedback);return false;
 }
+bool FS47FreeformSession::GeneratorCaseRecording() const
+{
+ return Work.ContainsByPredicate([](const FJob& J){return J.Stage==EJobStage::Integrating&&J.CaseTest>=0&&J.bCaseValid&&CaseCondition(J.CaseLine,J.CaseTest)==ECaseCondition::Generator;});
+}
 bool FS47FreeformSession::TubeWatched() const
 {
  return M&&M->Player&&US47Audio::InControlRoom(S47Three::ToThree(M->Player->EyeUE()));
@@ -846,7 +850,9 @@ void FS47FreeformSession::Step(double Dt)
   bRestoreAngles=false;for(int32 I=0;I<27;++I){M->Web->SnapDish(I,SavedAngles[I*4],SavedAngles[I*4+1]);M->Web->PointDish(I,SavedAngles[I*4+2],SavedAngles[I*4+3],9,true);}
  }
  const double D=FMath::Min(Dt,.1);
- if(!Held())StepSky(D);
+ // FLERNATT-LENGRE-20261120: the cut's seconds are the night's seconds, as the Director's events are (TestEventPace; 1 outside F10's
+ // natural run). At x60 its 45 + 140 real seconds held the station dark for two days and every card of three nights gave up.
+ if(!Held())StepSky(D*(Director?FMath::Max(1.,Director->TestPaceNow()):1.));
  StepPulse(D); // FIELD-SOURCES-20261114 trinn 2
  StepDiscover(D); // DISCOVER-20261114: the kit's empty jars near a source, said once
  StepFirstShiftDeadline(); // LOOP-R1-20261116
@@ -4268,7 +4274,8 @@ FString FS47FreeformSession::WaitConsequences(double Target) const
  if(Field)
  {
   const bool Generator=Field->GeneratorRunning();
-  Text+=Generator?FString::Printf(TEXT("\nGENERATOR / Running, %.2f hours left. Waiting uses %.2f hours of fuel%s."),Field->GeneratorHours(),FMath::Min(Hours,Field->GeneratorHours()),Hours>=Field->GeneratorHours()?TEXT(" and empties the tank"):TEXT("")):TEXT("\nGENERATOR / Stopped; no generator fuel is used.");
+  const double Burn=Field->GeneratorBurn(),Use=FMath::Min(Hours*Burn,Field->GeneratorHours()); // PT159-GEN-IDLE-20261121: idling on the mains it burns less
+  Text+=Generator?FString::Printf(TEXT("\nGENERATOR / Running%s, %.2f hours left. Waiting uses %.2f hours of fuel%s."),Burn<1.?TEXT(" idle on the mains"):TEXT(""),Field->GeneratorHours(),Use,Hours*Burn>=Field->GeneratorHours()?TEXT(" and empties the tank"):TEXT("")):TEXT("\nGENERATOR / Stopped; no generator fuel is used.");
   Text+=PowerFault()?TEXT("\nMAINS / Fault remains. If backup fuel runs out, station power is lost."):TEXT("\nMAINS / Existing supply state is retained.");
   const auto& Logger=Field->FieldLogger();
   Text+=Logger.bRecording?FString::Printf(TEXT("\nFIELD LOGGER / Recording with %.2f battery hours left. The skipped interval is an explicit unsampled gap and consumes battery; it cannot count as a valid continuous comparison."),Logger.Battery/3600.):TEXT("\nFIELD LOGGER / Not recording; no field samples or tape coverage will be created.");

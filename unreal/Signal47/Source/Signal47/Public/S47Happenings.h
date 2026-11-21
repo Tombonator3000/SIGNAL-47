@@ -443,6 +443,17 @@ public:
  // The longest stretch in real minutes between the sure moments of a schedule (its bSure beats and the fixed anchors from Start to
  // the night's last word), for the self-test and the timeline.
  static double Night1LongestGap(const TArray<FFirstBeat>& Beats,double Start,double End);
+ // PT159-NIGHT1-FIX-20261121 (the d159 playtest: every day lesson "not met (window over)" at 19:00). What StepFirstDay does with one
+ // tick, pure, so the self-test walks the same path: the first shift (the tutorial) no longer holds the paced day back (it held
+ // everything until 19:00 when the training card ran long); a sure lesson waits for something else only so long (BusyWaitFor
+ // paced seconds), never through a danger, a big night or an encounter (bHardBusy); a clock jump passes the tick. Try: the beats to
+ // try now, in order (the first that goes is the tick's beat); Over: those whose window has closed.
+ struct FFirstTick{double Hour=8,Paced=0,LastBeatAt=-1e9,BusyFor=0;bool bNight1=true,bTutorial=false,bBusy=false,bHardBusy=false,bJumped=false;};
+ static constexpr double BusyWaitFor=90;
+ static void FirstPick(const TArray<FFirstBeat>& Beats,const TSet<FString>& Done,const FFirstTick& T,TArray<int32>& Try,TArray<int32>& Over);
+ // The first tick after a start or a Continue (bLoaded): the script's beats whose window has opened are passed; a lesson is done when
+ // its note is in the notebook (Heard), so a Continue gets the ones not heard, in their order, while their windows last.
+ static void FirstPrime(const TArray<FFirstBeat>& Beats,double Hour,bool bLoaded,const TFunctionRef<bool(const FString&)> Heard,TSet<FString>& Done);
  static constexpr double FirstTurnHour=24.+41./60.,FirstTurnLive=25.5,FirstFoundUntil=24.+18.;
  static constexpr const TCHAR* FirstTurnKey=TEXT("array_turn_d1");
  // What the cliffhanger does now: wait, turn in front of the player, be found turned, or never (past the evening after).
@@ -897,6 +908,7 @@ private:
   bool bPrimed=false,bLoaded=false,bMissed=false,bMotors=false;
   double LastBeatAt=-1e9; // NIGHT1-PACE-20261120: Paced at the last beat, so that lessons queued behind a long first shift come apart
   int32 ShotsAt=-1;        // NIGHT1-PACE-20261120: the album's frames when the camera lesson was said (-1: not counted yet)
+  double BusySince=-1;     // PT159-NIGHT1-FIX-20261121: Paced when something else began holding the ground (-1: nothing)
  };
  FFirstDayNow FirstDay;
  TSharedPtr<FS47AnimalWarn> AnimalWarn; // N1110 (ANIMALS-20261108): the animals a few seconds before some events (S47AnimalWarn.cpp)

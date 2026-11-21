@@ -27,6 +27,7 @@
 #include "S47Json.h"
 #include "S47Lookdev.h"
 #include "S47Look86.h"
+#include "S47Photo86.h"
 #include "S47StreetLamps.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "HAL/FileManager.h"
@@ -567,6 +568,8 @@ void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float 
 	SkyDawn = Daylight; SkySun = Sun; SkyFlash = Flash; SkyEvening = Evening; SkyTwilight = Twilight;
 	// LOOK86-20261117: the test look (off by default) follows the same sun factor; it never writes this world's own post-process volume
 	FS47Look86::Step(this, Daylight, SunDirection.Y);
+	// PHOTO86-20261120: the day grade (on by default, s47.look.Photo86): full by day, 0 from before sunset to after sunrise
+	FS47Photo86::Step(this, Daylight);
 	// ATMOS-20261119: the heat shimmer of a hot afternoon (S47Atmos.h; the sky is left as it came in)
 	S47Atmos::StepHeatHaze(this, Daylight);
 	const auto Look = LookdevEnvironmentNow();
@@ -680,7 +683,8 @@ void AS47Web::UpdateNativeFog()
 	// WEATHER-20261108: the day's sand, haze or shower where the player is (S47Weather::Live, Freeform only), over the night's own
 	const S47Weather::FLive& Weather = S47Weather::Live();
 	const float WeatherFog = Weather.bOn ? float(Weather.FogAdd) : 0.f;
-	LightingFog->SetFogDensity(GS47DevFogDensity >= 0.f ? GS47DevFogDensity : FMath::Clamp((FogDensity * 2.f + Caliche * .0012f) * Look.FogDensityGain, 0.0003f, 0.012f) + WeatherFog);
+	// (PHOTO86: the day's own far haze thinner with the day grade, never thicker: Haze() is 1 at night and with the grade off)
+	LightingFog->SetFogDensity(GS47DevFogDensity >= 0.f ? GS47DevFogDensity : FMath::Clamp((FogDensity * 2.f + Caliche * .0012f) * Look.FogDensityGain, 0.0003f, 0.012f) * FS47Photo86::Haze() + WeatherFog);
 	// SKY.md: aerial perspective of the concept. Through late afternoon and dusk the far mesas go
 	// dusty blue-violet, with a warm glow in the haze toward the low (or just set) sun.
 	const float D = FMath::Clamp(SkyDawn, 0.f, 1.f);
@@ -807,6 +811,23 @@ void AS47Web::UpdateNativeLighting()
 	for (FLabLight& P : LabLights) Bounce(P.Light.Get());
 	if (NightSky) NightSky->SetIndirectLightingIntensity(Indirect);
 	Bounce(DawnSun);
+	// PHOTO86-20261120: by day more of the sun's and the sky's light bounces, and a little sky light reaches into the rooms (the
+	// photographs' interiors are lit by their doors and windows; the game's were near black beside them). Both follow the day grade's
+	// amount, so from before sunset to after sunrise they are exactly as before (s47.look.Photo86.Bounce / .Leak).
+	{
+		const float Gain = Indirect * FS47Photo86::Bounce();
+		if (Gain != Indirect)
+		{
+			if (DawnSun) DawnSun->SetIndirectLightingIntensity(Gain);
+			if (NightSky) NightSky->SetIndirectLightingIntensity(Gain);
+		}
+		const float Leak = FS47Photo86::Leak();
+		if (LightingPost && LightingPost->Settings.LumenSkylightLeaking != Leak)
+		{
+			LightingPost->Settings.bOverride_LumenSkylightLeaking = true;
+			LightingPost->Settings.LumenSkylightLeaking = Leak;
+		}
+	}
 	const float FinaleLight = CurrentArea == TEXT("roswell") ? 1.f - FinaleGroundShade : 1.f;
 	// Dusk and dawn with the sun down. At 18:37 the ground read sRGB 0 to 3 under a sky of 65: the sun's ground light is gone with its 0.6 degrees of
 	// grazing, the sky light's capture gives next to nothing under the real-time clouds, and the moon's 0.055 falls in the tone curve's toe. The fill goes

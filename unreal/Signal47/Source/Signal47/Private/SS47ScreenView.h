@@ -91,6 +91,8 @@ private:
 	struct FEye { FVector Eye = FVector::ZeroVector; double Yaw = 0, Pitch = 0; };
 	uint64 DrawFrames=0;
 	int64 RefocusAfter = -1; // a new page's key target: given the keys once the picture has been drawn after this frame (-1: none waiting)
+	// PT159-INPUT-20261121: the key that had the keys on the page before (its place among KeepKeys keys), for the same page built again
+	int32 KeepKey = -1, KeepKeys = 0;
 	bool Refocus() const { return RefocusAfter >= 0 && int64(DrawFrames) > RefocusAfter; }
  int32 Screen = 1;
 	TWeakObjectPtr<AS47Web> Web;
