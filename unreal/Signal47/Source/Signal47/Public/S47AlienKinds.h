@@ -40,7 +40,20 @@ namespace S47AlienKinds
  inline constexpr float LeanShare=.4f;
  SIGNAL47_API int32 VisitCode(ES47AlienKind Kind); // -1: not a site visitor
  SIGNAL47_API ES47AlienKind OfVisit(int32 Code);
- SIGNAL47_API int32 LeanVisit(int32 Picked,ES47AlienKind Lean,double Hour,float Roll);
+ SIGNAL47_API int32 LeanVisit(int32 Picked,ES47AlienKind Lean,double Hour,float Roll,float Share=LeanShare);
+ // SCEN-ARROYO-20261121 (Tom 21 Nov, DECISIONS «ett scenario per vesen»: the night's kind decides the site visit; the creatures'
+ // order is shuffled by the seed within each week's danger level). Weeks two and three each have their two near kinds (week two the
+ // low one, the Pale One's crab body, and the small ones; week three the Tall One and the Pale One); the seed decides which of the two
+ // comes first and where in the week the turn is (after three or four nights). On those weeks the night's lean (NightLean) is the
+ // week's kind of the night unless its own draw was the Nordic or the Cosmic one (they keep their seldom nights), and the site visit
+ // follows it more firmly (BandShare). Weeks one and four and after keep the plain draw. Pure, the same for a seed every time.
+ inline constexpr float BandShare=.8f;
+ // The week's band a night is in: 2 or 3, 0 for none. Its first and last night.
+ SIGNAL47_API int32 BandOf(int32 Night,int32* OutFrom=nullptr,int32* OutTo=nullptr);
+ // The week's near kind on this night (only in a band; else false).
+ SIGNAL47_API bool WeekKind(int32 Seed,int32 Night,ES47AlienKind& Out);
+ // The share a site visit follows the lean with on this night.
+ SIGNAL47_API float LeanShareOn(int32 Night);
  // The figure on the rise or on foot (S47RoadGlimpse::FigureFor): "nordic", "cosmic" or "" (the shade), by the night's lean.
  SIGNAL47_API FString LeanFigure(ES47AlienKind Lean,float Roll);
 

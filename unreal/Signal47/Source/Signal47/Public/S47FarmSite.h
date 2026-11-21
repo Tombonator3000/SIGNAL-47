@@ -204,7 +204,27 @@ public:
  {if(!bOwed||OwedOut<=0||bTaken||!bAway||bHeld||NightHour>=29.)return 0;return NightHour<OwedOut?1:2;}
  // A field visit that begins while an owed slot is pending (Owed > 0: by its own dice or forced) is the night's danger: the slot is taken.
  static bool OwedTakesSlot(int32 Owed){return Owed>0;}
+ // SCEN-ARROYO-20261121 (S47Arroyo.h): a planned mission's visit at these marks. Arm them first; Plan then says that something comes
+ // (Visit 0; the rhythm still asks as for any site visit: one dangerous meeting a night, the near-contact hours, FS47Taken's gate),
+ // who (Who: 0 the small ones, 1 the low one, 2 the Tall One), and the scenario's own ways. bBreaksRule: lamp off and still does not
+ // help against it, learned or not (FS47RuleBreak once this visit, its fair warning kept), and if it reaches a player still standing
+ // there it has seen them (the chase's sign first). bStages: it comes in short stages (it lowers itself, sprints, slows) and starts
+ // further off, in view, so it is seen coming. bHighSafe: a player up high over it (HighM, FS47Arroyo::UpHigh) is not reached: it
+ // stops below, circles, and goes. Cleared by the next Arm and when the visit ends (PlanEnded says how).
+ struct FPlan{int32 Who=-1;bool bBreaksRule=false,bStages=false,bHighSafe=false;};
+ bool Plan(const FPlan& P);
+ const FPlan& Planned() const{return PlanNow;}
+ // 0 none yet (or not planned), 1 it went with nothing taken, 2 the player was taken, 3 it gave up below a player up high, 4 it
+ // ended before a body showed (driven off, gone under a roof in its warning).
+ int32 PlanEnded() const{return PlanEnd;}
+ bool PlanBegun() const{return bPlanBegan;}
+ FVector BodyFeetNow() const{return BodyAt;}
+ FS47RuleBreak::EPart RulePart() const{return RuleBreak.Part();}
 private:
+ FPlan PlanNow;
+ int32 PlanEnd=0;
+ bool bPlanBegan=false,bPlanHigh=false,bPlanBroke=false;
+ double PlanHighFor=0;
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
  TSharedPtr<uint8> Life;
