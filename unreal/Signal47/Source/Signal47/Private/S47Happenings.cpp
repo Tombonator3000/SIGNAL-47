@@ -3048,6 +3048,7 @@ void FS47Happenings::Step(double Dt)
  StepTips();
  StepCalls(); // ANYWHERE-20261108
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
+ StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepShadowMan(Dt); // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): its own nights (22 to 30), hours and rules; the chase and the lost time are the night's danger and ask for it
  StepCe5(Dt); // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H, its own nights and hours; its answer makes the night exposed
@@ -7598,6 +7599,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
+ OK&=FS47FarSigns::SelfTest(Lines); // M1-FARSIGNS-20261121
  OK&=FS47ShadowMan::SelfTest(Lines); // SCEN-SHADOWMAN-20261121
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
+#include "S47FarSigns.h"
 #include "S47ShadowMan.h"
 #include "S47Exposed.h"
 #include "S47Json.h"
@@ -822,6 +823,10 @@ private:
  bool bCairnTest=false,bCairnShown=false,bCairnChord=false;
  double CairnAtX=0,CairnAtZ=0,CairnChordAt=0;
  void StepCairn(double Dt);
+ // M1-FARSIGNS-20261121 (S47FarSigns.h, S47FarSignsPlay.cpp): the far signs of scenarios C, E, F and G, for the player at SARO or on the road.
+ FS47FarSigns::FRun FarRun;
+ void StepFarSigns(double Dt);
+ bool FarRunDone(FS47FarSigns::EKind K,int32 Night,bool bRoad) const;
  // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): the scenario's state (saved "shadowman"), the test's night, his body drawn, the projector's
  // loop and the forced show, the light's flicker next at, the forewarning told tonight, the chase's record waiting for its end.
  FS47ShadowMan SMan;
