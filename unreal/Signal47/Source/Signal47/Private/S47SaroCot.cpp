@@ -8,9 +8,12 @@
 #include "S47Main.h"
 #include "S47Three.h"
 #include "S47UI.h"
+#include "S47HudGauges.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47OpenLand.h"
+#include "S47Script.h"
 #include "CollisionShape.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -25,17 +28,21 @@ namespace
 {
 	const TCHAR* const CotUseId = TEXT("saro:cot");
 	// Where a cot could go, in order: three-space middle of it on the floor, and whether its length runs along z.
-	struct FCotSpot { const TCHAR* Name; double X, Z; bool bAlongZ; };
+	// PT159-N2: Room, the room as the NOW list and the night log name it; Way, how to get there from the control room's service door.
+	struct FCotSpot { const TCHAR* Name; double X, Z; bool bAlongZ; const TCHAR* Room; const TCHAR* Way; };
 	const FCotSpot CotSpots[] = {
 		// (The control room has no free wall 1.9 m long: the old cabinet and the tape shelf of S47Lived stand on the west wall, the
 		// racks on the east. The records room is full of its table. The first sweep, 9 November, measured them.)
 		// the east wing's test lab, along its west wall between the glass cabinet and the swing of the personnel door (sweep 4: at z 3.4 its
 		// foot stood in the door leaf's arc): the quietest room with a door that shuts
-		{ TEXT("the east wing's test lab, by the west wall"), 21.3, 2.95, true },
+		{ TEXT("the east wing's test lab, by the west wall"), 21.3, 2.95, true, TEXT("the east wing test lab"),
+			TEXT("Out of the control room's service door, east across the yard past the photo lab; the east wing door is on its south side, the cot just inside on the left") },
 		// the parts storage, along the partition to calibration
-		{ TEXT("the parts storage, along the partition"), 28.65, -.1, false },
+		{ TEXT("the parts storage, along the partition"), 28.65, -.1, false, TEXT("the east wing parts storage"),
+			TEXT("Out of the control room's service door, east across the yard past the photo lab; in by the east wing door on its south side, through the test lab") },
 		// the calibration room, along its partition to storage, east of the bench
-		{ TEXT("the calibration room, along the partition"), 29.6, 1.0, false },
+		{ TEXT("the calibration room, along the partition"), 29.6, 1.0, false, TEXT("the east wing calibration room"),
+			TEXT("Out of the control room's service door, east across the yard past the photo lab; in by the east wing door on its south side, through the test lab") },
 	};
 	bool CotLive(const UObject* O) { return IsValid(O) && !O->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed); }
 }
@@ -51,6 +58,41 @@ double FS47SaroCot::MorningAfter(double Clock)
 bool FS47SaroCot::Live() const
 {
 	return M && !IsEngineExitRequested() && !IsGarbageCollecting() && CotLive(M) && CotLive(M->Web.Get()) && CotLive(M->Player.Get()) && M->Web->GetWorld();
+}
+
+FString FS47SaroCot::Room() const { return Spot >= 0 && Spot < int32(UE_ARRAY_COUNT(CotSpots)) ? FString(CotSpots[Spot].Room) : FString(); }
+FString FS47SaroCot::Way() const { return Spot >= 0 && Spot < int32(UE_ARRAY_COUNT(CotSpots)) ? FString(CotSpots[Spot].Way) : FString(); }
+
+bool FS47SaroCot::RestDue(double Clock)
+{
+	// PT159-N2: from the night log's "before you sleep" (00:15) until the morning: the hours the station itself says to rest
+	const double Hour = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0) / 3600.0;
+	return Hour >= RestFrom && Hour < RestUntil;
+}
+
+FString FS47SaroCot::RestLine(const FString& InRoom, const FString& InWay)
+{
+	if (InRoom.IsEmpty()) return FString();
+	return FString::Printf(TEXT("REST / The cot in %s. %s. Lie down on it to sleep until morning."), *InRoom, *InWay);
+}
+
+FString FS47SaroCot::RestTask(double Clock) const
+{
+	return Built() && RestDue(Clock) ? RestLine(Room(), Way()) : FString();
+}
+
+bool FS47SaroCot::MapSpot(double& OutRoadX, double& OutRoadZ) const
+{
+	return Built() && S47OpenLand::RoadOf(TEXT("saro"), At.X, At.Z, OutRoadX, OutRoadZ);
+}
+
+void FS47SaroCot::FillMap(FS47MapView& V) const
+{
+	// PT159-N2: the cot on the survey sheet, at SARO, in ink like the station's own (not a place heard of)
+	double X = 0, Z = 0, SaroX = 0, SaroZ = 0;
+	if (!MapSpot(X, Z) || !S47OpenLand::RoadOf(TEXT("saro"), 9, 0, SaroX, SaroZ)) return;
+	FS47MapPin P; P.East = X; P.South = Z - SaroZ; P.Label = TEXT("cot: ") + Room(); P.bHeard = false;
+	V.Pins.Add(P);
 }
 
 FString FS47SaroCot::Place() const { return Spot >= 0 && Spot < int32(UE_ARRAY_COUNT(CotSpots)) ? FString(CotSpots[Spot].Name) : FString(TEXT("nowhere: no place was clear")); }
@@ -342,5 +384,25 @@ bool FS47SaroCot::SelfTest(TArray<FString>& Lines)
 	const FCotSpot& First = CotSpots[0];
 	Check(bInside && First.bAlongZ && First.X - Width / 2 > 20.85 && First.X + Width / 2 < 22.0 && First.Z - Length / 2 > -5.25 && First.Z + Length / 2 < 5.25,
 		TEXT("the first place is along the test lab's west wall, inside its walls"));
+	// PT159-N2: where to sleep is said: on NOW from the night log's hour to the morning, with the room and the way there
+	constexpr double H = 3600;
+	Check(!RestDue(23.5 * H) && !RestDue(0.1 * H) && RestDue(0.25 * H) && RestDue(Day + 3 * H) && RestDue(6.9 * H) && !RestDue(7 * H) && !RestDue(14 * H),
+		TEXT("NOW says REST from 00:15 (the night log's \"before you sleep\") until 07:00, on any night"));
+	bool bWords = true;
+	for (const FCotSpot& S : CotSpots)
+	{
+		const FString L = RestLine(S.Room, S.Way);
+		bWords &= L.StartsWith(TEXT("REST / The cot in ")) && L.Contains(S.Room) && L.Contains(TEXT("east wing door")) && L.Contains(TEXT("service door"))
+			&& S47Script::LintText(L).IsEmpty() && S47HudGauges::CardLine(L, 1000).StartsWith(TEXT("REST // "));
+	}
+	Check(bWords && RestLine(FString(), TEXT("x")).IsEmpty(),
+		TEXT("the REST line names the cot's room and the way from the control room (service door, yard, east wing door), reads as REST // on the card, and passes the word check"));
+	FS47SaroCot None(nullptr);
+	FS47MapView V; None.FillMap(V);
+	Check(None.RestTask(3 * H).IsEmpty() && V.Pins.IsEmpty(), TEXT("no cot put up: no REST line and no mark on the map"));
+	double RoadX = 0, RoadZ = 0, SaroX = 0, SaroZ = 0;
+	const bool bRoad = S47OpenLand::RoadOf(TEXT("saro"), First.X, First.Z, RoadX, RoadZ) && S47OpenLand::RoadOf(TEXT("saro"), 9, 0, SaroX, SaroZ);
+	Check(bRoad && FMath::Abs(RoadX - SaroX) < 40 && FMath::Abs(RoadZ - SaroZ) < 40,
+		*FString::Printf(TEXT("the cot's map mark stands at SARO on the survey sheet (%.0f m east, %.0f m south of the station's mark)"), RoadX - SaroX, RoadZ - SaroZ));
 	return bOk;
 }

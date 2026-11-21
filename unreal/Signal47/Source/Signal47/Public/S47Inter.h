@@ -5,7 +5,7 @@
 #include "UObject/Object.h"
 #include "S47Inter.generated.h"
 
-class AS47Web;
+class AS47Web; class UPrimitiveComponent;
 
 // core/Interaction.ts: the things the player can use or look at closely. A module adds one with
 // its object (a scene path or handle), a label (empty: nothing to do with it right now, no
@@ -63,10 +63,25 @@ public:
 	FString LabelOf(const FString& Id) const;
 	void UseId(const FString& Id);
 
+	// PT159-S4/S7: what may be picked. In sight: nothing shown and solid (ECC_Visibility) on the eye's line more than SlackCm before
+	// the target, except usable things, people, see-through materials, what the eye stands in and what is within NearCm of the
+	// target's own box. An inert or out-of-reach hit on
+	// the use ray is looked past when it is an invisible helper (PassOver). A door (DoorLike) also answers a ball DoorAimCm wide
+	// along the ray, its sight checked with DoorSlackCm (the jamb round it).
+	static constexpr double SightSlackCm = 10, DoorSlackCm = 20, DoorAimCm = 12, NearCm = 25;
+	static bool SightBlockedBy(bool bShown, bool bUsable, bool bSeeThrough, bool bMover, bool bStartInside, bool bAtTarget, double BlockerCm, double TargetCm, double SlackCm);
+	static bool PassOver(bool bSolidSight, bool bStartInside);
+	enum class EJudge : uint8 { Take, Pass, Stop };
+	static EJudge Judge(bool bUsable, bool bInReach, bool bOffers, bool bSolidSight, bool bStartInside, bool bInSight);
+	static bool DoorLike(const FString& Id, bool bWebDoor);
+	static bool SelfTest(TArray<FString>& Lines);
+
 private:
 	UPROPERTY() TObjectPtr<AS47Web> Web;
 	TArray<FS47Interactable> Items;
 	TMap<FString, int32> ById;
 	double RangeOf(const FString& Id) const;
 	bool IsLook(const FString& Id) const;
+	bool Occluded(const FVector& EyeUE, const FVector& AtUE, double SlackCm, const UPrimitiveComponent* Target) const;
+	FString PickDoorNear(const FVector& EyeUE, const FVector& DirUE) const;
 };

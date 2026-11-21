@@ -1492,7 +1492,7 @@ private:
  // RX-ACQUIRE-SKY-20261113: the job the chart's search is for, the job and state the receiver last chose its page for (a tab picked
  // by hand stays), when the page goes over to TUNE after a lock (real seconds; -1 none), and the sounds read once. None of it saved.
  bool bTestSky=false,bSkySoundsTried=false;FString SkyFixJob,SkyTabKey;double SkyHandAt=-1;
- void SyncSkyFix();void SkyChartStep(double Dt);void SkyHeld(FJob& HeldJob,bool bByHand);void StepSkyFix();
+ void SyncSkyFix();void SkyChartStep(double Dt);void SkyHeld(FJob& HeldJob,bool bByHand,bool bCarried=false);bool CarrySkyFix(FJob& SkyJob); /* PT159-S6 */ public: static bool CarriesFix(bool bPointed,bool bHeld,bool bFoundOnTracking,bool bRuleLive,bool bPowered,bool bOnTarget,bool bSettled){return bPointed&&!bHeld&&bFoundOnTracking&&bRuleLive&&bPowered&&bOnTarget&&bSettled;} private:void StepSkyFix();
  void LoadSkySounds();void SkySound(uint32 Events,int32 Blip);
  FString SkyPrompt() const;
  // (RX-LOOK-20261113: the page reads the frame's feed, and fills the body height the frame tells it)

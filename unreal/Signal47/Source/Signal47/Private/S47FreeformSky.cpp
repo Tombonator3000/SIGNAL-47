@@ -199,7 +199,7 @@ void FS47FreeformSession::SkyChartStep(double Dt)
 	SkySound(SkyFix->Step(Dt), -1);
 }
 
-void FS47FreeformSession::SkyHeld(FJob& HeldJob, bool bByHand)
+void FS47FreeformSession::SkyHeld(FJob& HeldJob, bool bByHand, bool bCarried)
 {
 	HeldJob.bSky = true;
 	// LOOP-CAREFUL-PAYS-20261113 (-> M3, M2): a fix the assist pulled in (it had begun before the lock) earns no clean bonus on this card;
@@ -211,7 +211,8 @@ void FS47FreeformSession::SkyHeld(FJob& HeldJob, bool bByHand)
 	if (HeldJob.TakeDecided < 0 && HeldJob.CaseTest < 0 && Tutorial != 1) DecideTake(HeldJob);
 	// By hand the page stays a moment on the held fix, then goes over to TUNE; a script goes at once.
 	SkyHandAt = FPlatformTime::Seconds() + (bByHand ? 1.6 : 0.);
-	Feedback = bAssisted ? TEXT("RECEIVER (centre PC): Source acquired by the assist. FIX BY ASSIST / NO CLEAN BONUS on this card. Now tune the work card on the TUNE page.")
+	Feedback = bCarried ? TEXT("RECEIVER (centre PC): Fix carried over from TRACKING, where you found the source. Clean bonus kept. Now tune the work card on the TUNE page.")
+		: bAssisted ? TEXT("RECEIVER (centre PC): Source acquired by the assist. FIX BY ASSIST / NO CLEAN BONUS on this card. Now tune the work card on the TUNE page.")
 		: TEXT("RECEIVER (centre PC): Source acquired. Now tune the work card on the TUNE page.");
 	Changed(Feedback);
 }
@@ -221,6 +222,9 @@ void FS47FreeformSession::StepSkyFix()
 	// A job back at the start has lost its fix with its pointing.
 	for (FJob& Each : Work) if (Each.Stage == EJobStage::New && (Each.bSky || Each.SkyBy != 0)) { Each.bSky = false; Each.SkyBy = 0; }
 	FJob* SkyJob = Job();
+	// PT159-S6 (playtest d159: "double source search"): a source found by hand on TRACKING is the fix; the receiver's chart is not
+	// solved a second time with the assist's 6 s clock running and NO CLEAN BONUS at the end of it.
+	if (SkyJob && CarrySkyFix(*SkyJob)) return;
 	if (SkyJob && SkyJob->Stage == EJobStage::Pointed && !SkyJob->bSky && SkyFix.IsValid() && SkyFixJob == SkyJob->Id && SkyFix->Locked()) SkyHeld(*SkyJob, true);
 	if (SkyHandAt >= 0 && FPlatformTime::Seconds() >= SkyHandAt)
 	{
@@ -228,6 +232,21 @@ void FS47FreeformSession::StepSkyFix()
 		// still on the chart, at the receiver: the page goes over to the frequency search
 		if (SkyJob && SkyJob->bSky && SkyJob->Stage == EJobStage::Pointed && ActiveTerminal == 1 && ReceiverTab == 0 && TerminalOnGlass()) { ReceiverTab = 1; OpenReceiver(); }
 	}
+}
+
+bool FS47FreeformSession::CarrySkyFix(FJob& SkyJob)
+{
+	// Found on TRACKING this job (FoundJobs: the search tick settled on the source, or the array already stood on it), pointed, and
+	// the array standing steady on the card: the model's fix is taken at once, as a fix made by hand (SkyBy 1, clean bonus kept). The
+	// chart then shows FIX HELD and the page goes over to TUNE. Until the array is steady the model has no bearings to hold; the
+	// next step tries again, before the assist's clock (FS47SkyAcquire::AssistAfter) can run out on a steady array.
+	if (SkyJob.Stage != EJobStage::Pointed || SkyJob.bSky || !FoundJobs.Contains(SkyJob.Id)) return false; // (cheap, every step)
+	if (!CarriesFix(true, false, true, SkyRuleLive(), HasPower(), PointReady(), Settle >= 1)) return false;
+	SyncSkyFix();
+	if (!SkyFix.IsValid() || SkyFixJob != SkyJob.Id || !SkyFix->Solve()) return false;
+	SkyHeld(SkyJob, false, true);
+	SkyHandAt = FPlatformTime::Seconds() + 1.6; // the held fix shows a moment on the chart, as a hand fix does
+	return true;
 }
 
 bool FS47FreeformSession::AcquireSky()
@@ -496,6 +515,28 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 		Check(bDropped && bLockedAlone && Waited > FS47SkyAcquire::AssistAfter && S.Work[0].bSky && S.Work[0].SkyBy == 2,
 			*FString::Printf(TEXT("back at the start the fix is dropped; pointed again and left alone, the assist takes the fix after %.1f s and it is counted as assisted (how it was made: %d)"), Waited, S.Work[0].SkyBy));
 		S.SkyHandAt = -1; // (by hand the page would go over to TUNE a moment later: there is no page here)
+	}
+	{
+		// PT159-S6: a source found by hand on TRACKING carries over to the receiver: no second search, no assist, the clean bonus kept
+		Check(CarriesFix(true, false, true, true, true, true, true) && !CarriesFix(true, false, false, true, true, true, true)
+			&& !CarriesFix(true, true, true, true, true, true, true) && !CarriesFix(false, false, true, true, true, true, true)
+			&& !CarriesFix(true, false, true, true, true, false, true) && !CarriesFix(true, false, true, true, true, true, false),
+			TEXT("the tracking fix carries over only for a job found on TRACKING, pointed, its array on target and settled, and not held yet"));
+		FS47FreeformSession C(nullptr); C.Begin(nullptr);
+		if (C.Work.Num() > 0)
+		{
+			C.TestSkyRule(); C.Work[0].Stage = EJobStage::Pointed;
+			C.SyncSkyFix();
+			const bool bCarryModel = C.SkyFix.IsValid() && !C.SkyFix->HasBearings();
+			if (C.SkyFix.IsValid()) C.SkyFix->SetArray(Standing(FVector2D(C.TargetAz(), C.TargetEl())), true, true);
+			const bool bCarrySolved = C.SkyFix.IsValid() && C.SkyFix->Solve();
+			C.SkyHeld(C.Work[0], false, true); C.SkyHandAt = -1;
+			Check(bCarryModel && bCarrySolved && C.Work[0].bSky && C.Work[0].SkyBy == 1 && CleanBonusFor(C.Work[0]) && C.SkyAcquired()
+				&& C.Feedback.Contains(TEXT("carried over from TRACKING")) && !C.Feedback.Contains(TEXT("NO CLEAN BONUS")),
+				*FString::Printf(TEXT("a carried tracking fix is held as a hand fix (how it was made: %d), keeps the clean bonus and says so"), C.Work[0].SkyBy));
+		}
+		else Check(false, TEXT("a fresh session has a job to carry a tracking fix for"));
+		C.Stop();
 	}
 	// a save from before the sky chart: no field, no fix, and none written back for it
 	auto Old = S.Save();

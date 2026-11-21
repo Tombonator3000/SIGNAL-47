@@ -7,6 +7,11 @@
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
 #include "S47IndoorDread.h"
+#include "S47Walker.h"
+#include "Engine/HitResult.h"
+#include "GameFramework/Pawn.h"
+#include "Materials/MaterialInterface.h"
+#include "CollisionShape.h"
 
 FS47Interactable& US47Inter::Add(const FS47Interactable& It)
 {
@@ -66,15 +71,96 @@ void US47Inter::UseId(const FString& Id)
 	if (FallbackUse) FallbackUse(Id);
 }
 
+// PT159-S4/S7 (playtest of 0.9.159): the use ray only answers on its own channel, so a wall between the eye and a thing in reach
+// did not stop it (PRINTER: NO PAPER WAITING through the control room's outer wall), and an invisible helper on the ray (a keyhole
+// pick, a hidden old leaf) with nothing to offer or out of its own reach ended the pick in front of a door that had something to
+// offer. Now: what is picked must be in sight (nothing solid and visible on the eye's line before it, ECC_Visibility), invisible
+// helpers that have nothing to offer are looked past, and a door a hand's breadth off the crosshair still answers.
+namespace S47InterLocal
+{
+	bool Shown(const UPrimitiveComponent* C) { return C && C->IsVisible() && !C->bHiddenInGame; }
+	bool SeeThrough(const UPrimitiveComponent* C)
+	{
+		const UMaterialInterface* Mat = C && C->GetNumMaterials() > 0 ? C->GetMaterial(0) : nullptr;
+		if (!Mat) return false;
+		const EBlendMode Blend = Mat->GetBlendMode();
+		return Blend != BLEND_Opaque && Blend != BLEND_Masked;
+	}
+	bool SolidSight(const UPrimitiveComponent* C)
+	{
+		return Shown(C) && C->IsQueryCollisionEnabled() && C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block && !SeeThrough(C);
+	}
+	bool Mover(const AActor* A) { return A && A->IsA<APawn>(); }
+}
+
+bool US47Inter::SightBlockedBy(bool bShown, bool bUsable, bool bSeeThrough, bool bMover, bool bStartInside, bool bAtTarget, double BlockerCm, double TargetCm, double SlackCm)
+{
+	// Usable things are ordered by the use ray itself; people and the player move; glass and haze are seen through; the eye inside a
+	// thing (a hide, a boarding proxy) is not behind it; what stands at the target (within NearCm of its box: its own casing, the
+	// bezel round a screen, the desk under it) or behind it does not hide it. Anything else, shown and solid, before the target is
+	// a wall: the control room's outer wall stands 50 cm and more outside the printer's box.
+	if (!bShown || bUsable || bSeeThrough || bMover || bStartInside || bAtTarget) return false;
+	return BlockerCm < TargetCm - SlackCm;
+}
+
+bool US47Inter::PassOver(bool bSolidSight, bool bStartInside)
+{
+	// An inert or out-of-reach hit: an invisible helper (a pick box, a hidden old leaf), or one the eye stands in, is looked past; a
+	// thing the player sees stops the ray as before (it is in the way).
+	return bStartInside || !bSolidSight;
+}
+
+US47Inter::EJudge US47Inter::Judge(bool bUsable, bool bInReach, bool bOffers, bool bSolidSight, bool bStartInside, bool bInSight)
+{
+	// Not a thing to use, out of its reach or with nothing to offer now: seen and solid it is in the way (as before); an invisible
+	// helper is looked past. In reach with something to offer: taken when in sight, else a wall is in the way.
+	if (!bUsable || !bInReach || !bOffers) return PassOver(bSolidSight, bStartInside) ? EJudge::Pass : EJudge::Stop;
+	return bInSight ? EJudge::Take : EJudge::Stop;
+}
+
+bool US47Inter::DoorLike(const FString& Id, bool bWebDoor)
+{
+	if (bWebDoor) return true;
+	if (Id.StartsWith(TEXT("lock:"))) return false; // a keyhole is not the door: it keeps its own short reach
+	if (Id.Contains(TEXT("mark"), ESearchCase::IgnoreCase)) return false; // a mark on a door is looked at where it is
+	return Id.Contains(TEXT("door"), ESearchCase::IgnoreCase) || Id.EndsWith(TEXT("gate"), ESearchCase::IgnoreCase);
+}
+
+bool US47Inter::Occluded(const FVector& EyeUE, const FVector& AtUE, double SlackCm, const UPrimitiveComponent* Target) const
+{
+	UWorld* World = Web ? Web->GetWorld() : nullptr;
+	if (!World) return false;
+	const double TargetCm = FVector::Dist(EyeUE, AtUE);
+	if (TargetCm <= SlackCm) return false;
+	const FVector End = EyeUE + (AtUE - EyeUE).GetSafeNormal() * (TargetCm - SlackCm);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PickSight), false);
+	if (const US47Main* Run = US47Main::Get(Web); Run && Run->Player) Q.AddIgnoredActor(Run->Player.Get());
+	if (Target) Q.AddIgnoredComponent(Target);
+	const FBox Near = Target ? Target->Bounds.GetBox().ExpandBy(NearCm) : FBox(ForceInit);
+	for (int32 Tries = 0; Tries < 12; ++Tries)
+	{
+		FHitResult B;
+		if (!World->LineTraceSingleByChannel(B, EyeUE, End, ECC_Visibility, Q)) return false;
+		const UPrimitiveComponent* C = B.GetComponent();
+		if (!C) return false;
+		if (SightBlockedBy(S47InterLocal::Shown(C), !Web->UsableAt(C).IsEmpty(), S47InterLocal::SeeThrough(C), S47InterLocal::Mover(B.GetActor()),
+			B.bStartPenetrating, Near.IsValid && Near.IsInside(B.ImpactPoint), B.Distance, TargetCm, SlackCm))
+			return true;
+		Q.AddIgnoredComponent(C);
+	}
+	return false;
+}
+
 FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDist) const
 {
 	// Interaction.pick: the first thing that can be used on the ray (6 m), if it is in its range
 	// and has something to offer now. Only usable things answer the trace, as only they are in
 	// three's list of meshes.
 	if (!Web || !Web->GetWorld()) return FString();
+	const FVector Dir = DirUE.GetSafeNormal();
 	TArray<FHitResult> Hits;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47Pick), true);
-	Web->GetWorld()->LineTraceMultiByChannel(Hits, EyeUE, EyeUE + DirUE.GetSafeNormal() * 600.0, ECC_GameTraceChannel1, Q);
+	Web->GetWorld()->LineTraceMultiByChannel(Hits, EyeUE, EyeUE + Dir * 600.0, ECC_GameTraceChannel1, Q);
 	// Something at a door just now: while the visit lasts E is about that door, wherever on the line it lies. The leaf moves as the
 	// handle is tried, so in town it and the proxy around it (town:cinema) took turns being first on the ray.
 	US47Main* Run = US47Main::Get(Web);
@@ -82,44 +168,92 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 		for (const FHitResult& H : Hits)
 		{
 			const FString Door = Run->Freeform->IndoorDread->DoorKeyOf(Web->UsableAt(H.GetComponent()));
-			if (!Door.IsEmpty() && H.Distance / 100.0 <= RangeOf(Door) && !LabelOf(Door).IsEmpty()) return Door;
+			if (!Door.IsEmpty() && H.Distance / 100.0 <= RangeOf(Door) && !LabelOf(Door).IsEmpty() && !Occluded(EyeUE, H.ImpactPoint, SightSlackCm, H.GetComponent())) return Door;
 		}
-	for (const FHitResult& H : Hits)
+	// The ray's hits one at a time: a multi trace on a blocking channel ends at its first block, so a hit looked past is left out and
+	// the ray is traced again from the eye (a few times at most).
+	for (int32 Pass = 0; Pass < 8; ++Pass)
 	{
-		const FString Id = Web->UsableAt(H.GetComponent());
-		if (Id.IsEmpty() || IsLook(Id)) continue;
-		const double R = RangeOf(Id);
-		if (H.Distance / 100.0 > (R > 0 ? R : MaxDist)) return FString();
-		// The personal wagon's boarding proxy encloses its driver door. While that leaf stands
-		// open and the ray actually reaches it, "Close the door" wins; elsewhere boarding stays.
-		if (Id == TEXT("personalVehicle") || Id == TEXT("truck"))
-			for (const FHitResult& DoorHit : Hits)
-				if (Web->UsableAt(DoorHit.GetComponent()) == TEXT("evening:personalDoor"))
-				{
-					if (DoorHit.Distance / 100.0 <= RangeOf(TEXT("evening:personalDoor")) && !LabelOf(TEXT("evening:personalDoor")).IsEmpty()) return TEXT("evening:personalDoor");
-					break;
-				}
-		// The broad boarding proxy encloses the real cargo. When the player aims
-		// at the parcel/rack, let that smaller physical target win the same ray.
-		// Elsewhere on the jeep the ordinary boarding action is retained.
-		if (Id == TEXT("truck") || Id == TEXT("parkedServiceVehicle") || Id == TEXT("dinerTruck"))
+		if (Pass > 0) { Hits.Reset(); Web->GetWorld()->LineTraceMultiByChannel(Hits, EyeUE, EyeUE + Dir * 600.0, ECC_GameTraceChannel1, Q); }
+		if (Hits.IsEmpty()) break;
+		bool bStop = false;
+		for (const FHitResult& H : Hits)
 		{
-			US47Main* M = US47Main::Get(Web);
-			if (M && M->IsFreeform() && M->Freeform && M->Freeform->Active() && M->Freeform->Field && M->Freeform->Field->ParcelStage() >= 2)
+			UPrimitiveComponent* Hc = H.GetComponent();
+			const bool bSolid = S47InterLocal::SolidSight(Hc);
+			const FString Id = Web->UsableAt(Hc);
+			const bool bUsable = !Id.IsEmpty() && !IsLook(Id);
+			const double R = bUsable ? RangeOf(Id) : -1;
+			const bool bInReach = bUsable && H.Distance / 100.0 <= (R > 0 ? R : MaxDist);
+			if (bInReach)
 			{
-				FCollisionQueryParams CargoQuery(Q); CargoQuery.AddIgnoredComponent(H.GetComponent());
-				TArray<FHitResult> CargoHits;
-				Web->GetWorld()->LineTraceMultiByChannel(CargoHits, EyeUE, EyeUE + DirUE.GetSafeNormal() * 600.0, ECC_GameTraceChannel1, CargoQuery);
-				for (const FHitResult& CargoHit : CargoHits)
+				// The personal wagon's boarding proxy encloses its driver door. While that leaf stands
+				// open and the ray actually reaches it, "Close the door" wins; elsewhere boarding stays.
+				if (Id == TEXT("personalVehicle") || Id == TEXT("truck"))
+					for (const FHitResult& DoorHit : Hits)
+						if (Web->UsableAt(DoorHit.GetComponent()) == TEXT("evening:personalDoor"))
+						{
+							if (DoorHit.Distance / 100.0 <= RangeOf(TEXT("evening:personalDoor")) && !LabelOf(TEXT("evening:personalDoor")).IsEmpty()) return TEXT("evening:personalDoor");
+							break;
+						}
+				// The broad boarding proxy encloses the real cargo. When the player aims
+				// at the parcel/rack, let that smaller physical target win the same ray.
+				// Elsewhere on the jeep the ordinary boarding action is retained.
+				if (Id == TEXT("truck") || Id == TEXT("parkedServiceVehicle") || Id == TEXT("dinerTruck"))
 				{
-					const FString CargoId = Web->UsableAt(CargoHit.GetComponent());
-					if (CargoId.IsEmpty() || IsLook(CargoId)) continue;
-					if ((CargoId == TEXT("ff:parcel") || CargoId == TEXT("ff:cargo")) && CargoHit.Distance / 100.0 <= RangeOf(CargoId) && !LabelOf(CargoId).IsEmpty()) return CargoId;
-					break;
+					US47Main* M = US47Main::Get(Web);
+					if (M && M->IsFreeform() && M->Freeform && M->Freeform->Active() && M->Freeform->Field && M->Freeform->Field->ParcelStage() >= 2)
+					{
+						FCollisionQueryParams CargoQuery(Q); CargoQuery.AddIgnoredComponent(Hc);
+						TArray<FHitResult> CargoHits;
+						Web->GetWorld()->LineTraceMultiByChannel(CargoHits, EyeUE, EyeUE + Dir * 600.0, ECC_GameTraceChannel1, CargoQuery);
+						for (const FHitResult& CargoHit : CargoHits)
+						{
+							const FString CargoId = Web->UsableAt(CargoHit.GetComponent());
+							if (CargoId.IsEmpty() || IsLook(CargoId)) continue;
+							if ((CargoId == TEXT("ff:parcel") || CargoId == TEXT("ff:cargo")) && CargoHit.Distance / 100.0 <= RangeOf(CargoId) && !LabelOf(CargoId).IsEmpty()) return CargoId;
+							break;
+						}
+					}
 				}
 			}
+			const bool bOffers = bInReach && !LabelOf(Id).IsEmpty();
+			// in reach and with something to offer: only if the eye sees it (no wall between)
+			const bool bInSight = !bOffers || H.bStartPenetrating || !Occluded(EyeUE, H.ImpactPoint, SightSlackCm, Hc);
+			const EJudge J = Judge(bUsable, bInReach, bOffers, bSolid, H.bStartPenetrating, bInSight);
+			if (J == EJudge::Take) return Id;
+			if (J == EJudge::Pass) { Q.AddIgnoredComponent(Hc); continue; }
+			bStop = true; break;
 		}
-		return LabelOf(Id).IsEmpty() ? FString() : Id;
+		if (bStop) break;
+	}
+	return PickDoorNear(EyeUE, Dir);
+}
+
+FString US47Inter::PickDoorNear(const FVector& EyeUE, const FVector& DirUE) const
+{
+	// PT159-S7: a door is a big thing aimed at in passing; a crosshair on its jamb, its edge or the gap beside the leaf found nothing.
+	// A ball a hand's breadth wide along the same ray finds a door (and only a door) in its reach, still only if the eye sees it.
+	UWorld* World = Web ? Web->GetWorld() : nullptr;
+	if (!World) return FString();
+	TArray<FHitResult> Hits;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PickDoor), false);
+	for (int32 Pass = 0; Pass < 6; ++Pass)
+	{
+		Hits.Reset();
+		World->SweepMultiByChannel(Hits, EyeUE, EyeUE + DirUE.GetSafeNormal() * 300.0, FQuat::Identity, ECC_GameTraceChannel1, FCollisionShape::MakeSphere(DoorAimCm), Q);
+		if (Hits.IsEmpty()) return FString();
+		for (const FHitResult& H : Hits)
+		{
+			Q.AddIgnoredComponent(H.GetComponent());
+			if (H.bStartPenetrating) continue;
+			const FString Id = Web->UsableAt(H.GetComponent());
+			if (Id.IsEmpty() || IsLook(Id) || !DoorLike(Id, Web->IsDoor(Id))) continue;
+			const double R = RangeOf(Id);
+			if (H.Distance / 100.0 > (R > 0 ? R : 2.4) || LabelOf(Id).IsEmpty()) continue;
+			if (Occluded(EyeUE, H.ImpactPoint, DoorSlackCm, H.GetComponent())) continue;
+			return Id;
+		}
 	}
 	return FString();
 }
@@ -149,4 +283,35 @@ bool US47Inter::ExamineAt(const FVector& EyeUE, const FVector& DirUE, FString& O
 		if (!Text.IsEmpty()) { OutId = Id; OutText = Text; return true; }
 	}
 	return false;
+}
+
+bool US47Inter::SelfTest(TArray<FString>& Lines)
+{
+	// PT159-S4/S7: the use ray's rules as numbers, from the d159 playtest's cases (centimetres from the eye).
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* What) { bOk &= bPass; Lines.Add(FString(bPass ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("use prompt: ") + What); };
+	// The printer from the yard (22:01): eye 1.0 m from its box through the outer wall, the wall's outer face 48 cm away, shown and solid.
+	Check(SightBlockedBy(true, false, false, false, false, false, 48, 100, SightSlackCm),
+		TEXT("a shown, solid wall between the eye and a thing in reach hides its prompt (the printer through the control room's outer wall)"));
+	Check(!SightBlockedBy(true, false, false, false, false, true, 92, 100, SightSlackCm) && !SightBlockedBy(true, false, false, false, false, false, 95, 100, SightSlackCm),
+		TEXT("what stands at the target (its casing, a screen's bezel, within reach of its box or the last 10 cm) does not hide it"));
+	Check(!SightBlockedBy(false, false, false, false, false, false, 48, 100, SightSlackCm) && !SightBlockedBy(true, true, false, false, false, false, 48, 100, SightSlackCm)
+		&& !SightBlockedBy(true, false, true, false, false, false, 48, 100, SightSlackCm) && !SightBlockedBy(true, false, false, true, false, false, 48, 100, SightSlackCm)
+		&& !SightBlockedBy(true, false, false, false, true, false, 0, 100, SightSlackCm),
+		TEXT("hidden geometry, usable things, glass, people and what the eye stands in do not hide a prompt"));
+	// The judge, hit by hit along the ray.
+	Check(Judge(true, true, true, true, false, true) == EJudge::Take && Judge(true, true, true, true, false, false) == EJudge::Stop,
+		TEXT("a thing in reach with something to offer is taken when in sight, and not through a wall"));
+	Check(Judge(true, false, false, false, false, true) == EJudge::Pass && Judge(true, true, false, false, false, true) == EJudge::Pass,
+		TEXT("an invisible helper on the ray (a keyhole's pick box out of its 1.5 m, an inert proxy) is looked past to the door behind it"));
+	Check(Judge(true, false, false, true, false, true) == EJudge::Stop && Judge(true, true, false, true, false, true) == EJudge::Stop
+		&& Judge(false, false, false, true, false, true) == EJudge::Stop && Judge(false, false, false, false, false, true) == EJudge::Pass
+		&& Judge(true, true, false, true, true, true) == EJudge::Pass,
+		TEXT("a shown, solid thing with nothing to offer still stands in the way; one the eye stands in does not"));
+	Check(DoorLike(TEXT("labDoor"), true) && DoorLike(TEXT("eastwing:personnel-door"), false) && DoorLike(TEXT("fieldGate"), false)
+		&& !DoorLike(TEXT("lock:eastwing:personnel-door:out"), false) && !DoorLike(TEXT("ff:doormark"), false) && !DoorLike(TEXT("printer"), false),
+		TEXT("the photo lab door and the east wing door answer a crosshair a hand's breadth off them; a keyhole, a mark and the printer do not"));
+	Check(DoorAimCm >= 10 && DoorAimCm <= 15 && DoorSlackCm > SightSlackCm && NearCm < 36,
+		TEXT("the door's aim ball is a hand's breadth, its jamb allowed for, and the reach round a target stays inside a SARO wall's thickness (36 cm)"));
+	return bOk;
 }
