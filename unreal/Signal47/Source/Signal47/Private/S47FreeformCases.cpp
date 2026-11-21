@@ -792,8 +792,8 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   {
    bool bGone=true;
    for(int32 Line=0;Line<CaseCount;++Line)for(int32 T=0;T<TestCount;++T)
-    bGone&=Offered(Line,T)==(Def(Line).Tests[T].Condition!=EC::Repeat)&&(Offered(Line,T)||!UnavailableReason(Line,T,true).IsEmpty());
-   bGone&=!Offered(0,2)&&!Offered(MysteryLine,2)&&!Offered(MinuteLine,2)&&Offered(0,0)&&Offered(0,1)&&Offered(2,2)&&Offered(LandLine,2);
+    bGone&=Offered(Line,T)==(Def(Line).Tests[T].Condition!=EC::Repeat&&(Line!=LandLine||T!=LandLogger))&&(Offered(Line,T)||!UnavailableReason(Line,T,true).IsEmpty());
+   bGone&=!Offered(0,2)&&!Offered(MysteryLine,2)&&!Offered(MinuteLine,2)&&Offered(0,0)&&Offered(0,1)&&Offered(2,2)&&!Offered(LandLine,LandLogger)&&Offered(LandLine,LandCamera)&&Offered(LandLine,LandNeedle);
    FS47FreeformCases G;G.Reset(Seed);G.Open(0,1,0);bGone&=!G.Plan(0,2,TEXT("G"))&&G.Get(0)->Planned<0;
    FS47FreeformCases Old;Old.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true,\"openDay\":1,\"planned\":2,\"plannedJob\":\"FF-D0002-CT3-4\"},{},{},{\"open\":true,\"openDay\":2,\"planned\":2,\"plannedJob\":\"FF-D0003-CT3-5\"}]}")),Seed);
    bGone&=Old.Get(0)->Planned<0&&Old.Get(0)->PlannedJob.IsEmpty()&&Old.Get(MysteryLine)->Planned<0&&Old.Get(0)->bOpen&&Old.Remaining(0)==3;
