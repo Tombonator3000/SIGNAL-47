@@ -6,11 +6,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 21. november kl. 13:00 (d163), versjon 0.9.163
+
+- Utstyrssakene skriver konklusjonssvaret på telexen. Spilleren kan rive det av og finne det igjen i notatboka og OPS-skuffen. Saksbrettet har sidevalg for de åpne og avsluttede sakene.
+- I Arroyo blir det igjen tre grupper klospor på bakken. Prøven i den vestre ravinen lot spilleren løpe ut etter at stillhetsregelen brøt, hente sporet og få 25 dollar for en komplett rapport. 19 kontroller besto. Flukt opp på høyere terreng står fortsatt åpen.
+- Kortspilleren kjørte første natt fra kontrollrommet med akselerert klokke. Første båndavvik, to kontroller, resultatsedler, konklusjon, feltlogger og svar fra telexen fungerte. Kjøringen ble avsluttet etter natt 1 for å prioritere pakking.
+- Ward-prøven brukte tidshopp, forberedte arbeidskort og feltbevis. Brevet, «KEPT OPEN» og arrayfinalen dag 30 besto 17 kontroller. M7 står åpen for sammenhengende gjennomspilling. Sak 2 og feltloggeren i bruk har fortsatt prioritet.
+- Kode fra `8705a79ee`. Alle 7107 selvtester, innholdskontrollen og Vulkan-røyktesten besto på kandidaten og installasjonen. Installatøren bekreftet 269 uendrede Saved-filer.
+
 ## Installert 21. november kl. 09:32 (d162), versjon 0.9.162
 
 - Freeform har Arroyoen under gruva med Den lave, Vannkaret med Den høye, og Lys som teller med lyssvar og den utsatte natta. Vannkaret kan vente på ledig hendelsesplass etter varslet. Den lave gir spilleren tid til å prøve stillhetsregelen før den stopper og vender seg.
 - Antennelysene, Ferista og Varden fikk en gjennomgang av scenenes synlighet og testoppsett. Pakken inneholder de fem Tripo-figurene som statiske glimt og har dem samlet i utviklermenyen.
-- Bygget og alle 7105 selvtestene besto. Røyktesten besto både på kandidaten og etter installasjon. Egne Unreal-prøver besto for Lys som teller og den utsatte natta (29), Vannkaret (15) og Arroyoen (12, utfallet der Reyes blir stående). De tre eldre scenarioprøvene fra Claudes synlighetspass besto. Flukt opp i terrenget og ettersporet i arroyoen, samt full opptaksrunde og fysiske pilotlamper i antennescenarioet, gjenstår å prøve. Dette er automatiserte prøver.
+- Bygget og alle 7105 selvtestene besto. Røyktesten besto både på kandidaten og etter installasjon. Egne Unreal-prøver besto for Lys som teller og den utsatte natta (29), Vannkaret (15) og Arroyoen (12, utfallet der spilleren blir stående). De tre eldre scenarioprøvene fra Claudes synlighetspass besto. Flukt opp i terrenget og ettersporet i arroyoen, samt full opptaksrunde og fysiske pilotlamper i antennescenarioet, gjenstår å prøve. Dette er automatiserte prøver.
 - Installert fra `429544765` på `claude/freeform-20261112`. Installatøren sammenlignet 269 Saved-filer før og etter.
 
 ## Installert 19. november og natt til 20. november (d139–d161): versjon 0.9.161 på `claude/freeform-20261112`
