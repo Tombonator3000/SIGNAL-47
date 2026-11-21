@@ -1005,7 +1005,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
     }
     bLand&=Y->Replies[2][2].Effect==EReply::None;
    }
-   for(int32 T=0;T<TestCount;++T)bLand&=UnavailableReason(LandLine,T).IsEmpty();
+   for(int32 T=0;T<TestCount;++T)bLand&=T==LandLogger?!UnavailableReason(LandLine,T).IsEmpty():UnavailableReason(LandLine,T).IsEmpty(); // the logger is a lead now, not a control (GAMEPLAY-LOOP-01)
    static const TCHAR* const Out[]={TEXT("cattle_ring_d4"),TEXT("road_tracks_d6"),TEXT("geiger_sample_3"),TEXT("place_windmill_moved_d5"),TEXT("tripcam_d3"),TEXT("roadcar_b2"),TEXT("place_saucer_rock_night4_t3"),TEXT("balloon_lights_d5")};
    static const TCHAR* const Home[]={TEXT("roof_steps"),TEXT("observer.day3"),TEXT("door-visit-5"),TEXT("door-marks-5"),TEXT("peek-4"),TEXT("flood-room-5-2"),TEXT("taken-3"),TEXT("farm_gate_visit"),TEXT("farm_trace_daylight_d3")};
    for(const TCHAR* Id:Out)bLand&=LineForFinding(Id)==LandLine;
