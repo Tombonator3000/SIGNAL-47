@@ -681,3 +681,5 @@ Tom 20. nov ca. 17:40: grensen for arbeidskopier hevet («Prøv heve grensen») 
 21. november 13:00 Codex: MVP-runden levert som d163 fra hovedkopien (`claude/freeform-20261112`). Saksbrett, telex, Arroyo-etterspill og motorprøvene ferdige for denne runden. Ingen nye arbeidskopier.
 
 21. november Codex: GAMEPLAY-LOOP-01 i hovedkopien (`claude/freeform-20261112`). Codex eier mottaker, sak 2 og motorprøver. Feltloggergjennomgangen eier loggerens sammenligning og tilhørende prøve. Ingen nye arbeidskopier.
+
+21. november 20:55 Claude: nattskift til 12:00 22. nov (Tom). M1 først: d164 (saksløkka ferdig, G, I, M1-rekkevidde, fjerne tegn, kryss uten stopp), kritikerprøve natt 2–7, d165 (skolegården D, økonomi Tune21), M1-maskinbevis fra tre ståsteder. Arbeidskopier: `wt-bfix` = batch-d164 (integrator), `wt-jeep` = loop01-prøver, `wt-loopb`/`wt-loopc`/`wt-look2` glisne for kode og fletting. Lange naturlige kjøringer bare etter leveranser.
