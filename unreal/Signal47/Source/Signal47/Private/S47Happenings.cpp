@@ -371,6 +371,27 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
    {Cone,FVector(.05,.2,-.72),FVector(.06,.12,.06),0,0,0,Dark,0,false},{Cube,FVector(.1,.08,.62),FVector(.07,.07,.45),0,.3,0,Fur,0,false},
    {Cube,FVector(.22,.06,.15),FVector(.05,.05,.42),0,0,.9,Dark,0,false},{Cube,FVector(.22,.06,-.25),FVector(.05,.05,.4),0,0,.9,Dark,0,false}};
  }
+ // SCEN-CATTLEGUARD-20261121: two coyotes at a run, one behind the other (forward +z), and a fence post with a pale strand caught low
+ // on its wire.
+ TArray<FPiece> CoyoteParts()
+ {
+  const uint32 Fur=0x7a6a52,Dark=0x2a231c;
+  TArray<FPiece> Out;
+  for(const FVector O:{FVector(0,0,0),FVector(-.9,0,-2.4)})
+  {
+   Out.Add({Ball,O+FVector(0,.5,0),FVector(.26,.26,.62),0,-.05,0,Fur,0,false});
+   Out.Add({Ball,O+FVector(0,.62,.52),FVector(.16,.15,.2),0,.1,0,Fur,0,false});
+   Out.Add({Cone,O+FVector(0,.6,.72),FVector(.06,.14,.06),0,UE_DOUBLE_PI/2,0,Dark,0,false});
+   Out.Add({Cube,O+FVector(0,.52,-.62),FVector(.07,.07,.4),0,-.5,0,Fur,0,false});
+   for(const FVector2D L:{FVector2D(-.1,.3),FVector2D(.1,.36),FVector2D(-.1,-.32),FVector2D(.1,-.26)})Out.Add({Cube,O+FVector(L.X,.22,L.Y),FVector(.05,.44,.05),0,L.Y>0?.5:-.5,0,Dark,0,false});
+  }
+  return Out;
+ }
+ TArray<FPiece> StrandParts()
+ {
+  return {{Cube,FVector(0,.6,0),FVector(.1,1.2,.1),0,0,0,0x5b4a36,0,false},{Cube,FVector(0,.32,.9),FVector(.012,.012,1.8),0,0,0,0x4a4a4a,0,false},{Cube,FVector(0,.8,.9),FVector(.012,.012,1.8),0,0,0,0x4a4a4a,0,false},
+   {Cube,FVector(.02,.3,.55),FVector(.02,.16,.32),0,.4,.2,0xe9e6dc,1.5f,false}};
+ }
  // A lit window far off: warm glass in a dark frame.
  TArray<FPiece> WindowParts()
  {
@@ -1133,11 +1154,13 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
+ CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  if(Saved.IsValid())
  {
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
+  CGuard.Load(S47J::Obj(Saved,TEXT("cguard"))); // SCEN-CATTLEGUARD-20261121 (optional: an older save has none)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
   for(const FString& Id:Ids()){const int32 D=S47J::Int(Last,*Id,0);if(D>=1&&D<100000)LastDays.Add(Id,D);}
@@ -1272,6 +1295,7 @@ S47J::FObj FS47Happenings::Save() const
   O->SetArrayField(TEXT("sites"),List);
  }
  if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
+ if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
  return O;
 }
 
@@ -1819,7 +1843,10 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("bigmark_fall")){Spec=S47Hap::BigMarkFall();UseId=TEXT("ff:hap:bigmark");}
  else if(Kind==TEXT("bigmark_rise")){Spec=S47Hap::BigMarkRise();UseId=TEXT("ff:hap:bigmark");}
  else if(Kind==TEXT("stare"))Spec=S47Hap::StareParts();
- else if(Kind==TEXT("carcass"))Spec=S47Hap::CarcassParts();
+ else if(Kind==TEXT("carcass")||Kind==TEXT("cg_carcass"))Spec=S47Hap::CarcassParts(); // (SCEN-CATTLEGUARD-20261121: the cattle guard's own, apart)
+ else if(Kind==TEXT("cg_cows"))Spec=S47Hap::StareParts(); // SCEN-CATTLEGUARD-20261121: along the fence, every head to the road
+ else if(Kind==TEXT("cg_coyotes"))Spec=S47Hap::CoyoteParts();
+ else if(Kind==TEXT("cg_strand"))Spec=S47Hap::StrandParts();
  else if(Kind==TEXT("window")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,1800.f,700.f});}
  else if(Kind==TEXT("darkcar")){if(!Exists(S47Hap::DarkCarModel))return nullptr;Spec.Add({S47Hap::DarkCarModel,FVector::ZeroVector,FVector(1),0,0,0,0x17171au,0,false});}
  // GLIMPSE-ROAD-20261109: the bodies a glimpse or a figure may have (S47RoadGlimpse::PathOf), each its own prop; the shade's stand-in
@@ -2809,6 +2836,7 @@ void FS47Happenings::EndEvent(bool bEvidence)
  if(Now.Id.IsEmpty())return;
  const FString Id=Now.Id;const bool bDanger=Now.bDanger,bMet=Now.bMet,bForced=Now.bForced;
  const double Away=AwayNow(Id);const bool bNoticed=NoticedSerials.Contains(Now.Serial);
+ if(Id==TEXT("road_glimpse")&&bGuardLive){bGuardLive=false;GuardCrossed(Now.bSeen);} // SCEN-CATTLEGUARD-20261121
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening end %s after %.0f s (%.0f min of the night)%s%s, %s, %s"),*Id,Now.Age,M&&M->Freeform&&Now.Clock>0?(M->Freeform->Clock()-Now.Clock)/60.:0.,bEvidence?TEXT(", kept"):TEXT(""),bDanger?(bMet?TEXT(", met"):TEXT(", never met")):TEXT(""),bNoticed?TEXT("noticed"):TEXT("not noticed"),Away<0?TEXT("no distance"):*FString::Printf(TEXT("%.0f m from the player"),Away));
  PutAway(Id);
  if(Id==TEXT("big_night"))EndBigEffects();
@@ -2866,11 +2894,13 @@ void FS47Happenings::Step(double Dt)
  SiteSounds();
  StepTips();
  StepCalls(); // ANYWHERE-20261108
+ StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepBigAfter();
  // The night by its own rules: only where a real game is played (or a test asks for them), never in the first shift.
  // The first big night asks for itself in the first shift too (it waits for the shift to end, and is never lost to it).
  if(F->RulesLive()||bBigDevNatural)StepBigDue();
- if(F->RulesLive()&&!F->InTutorial())
+ // (SCEN-CATTLEGUARD-20261121: the cattle guard's game test keeps the night to its scenario alone.)
+ if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest)
  {
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
@@ -4955,15 +4985,19 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!bForced&&FMath::Abs(Speed)<8)return No(TEXT("the truck is hardly moving"));
   if(!bForced&&M->World->Trouble.Dim<=.5)return No(TEXT("the truck's lights are out"));
   if(!Ask(TEXT("road_glimpse")))return No(TEXT("the rhythm says not now"));
-  const S47RoadGlimpse::FPlan Way=S47RoadGlimpse::PlanFor(F->Seed(),FS47FreeformSession::NightOf(Clock),Speed,[](const TCHAR* Path){return S47Hap::Exists(Path);},Variant);
+  // SCEN-CATTLEGUARD-20261121: the cattle guard's own (bGuardStart, StepCattleGuard): the low one, at the place, slower, stopping on
+  // the crown, always leaving its prints, from its side of the road.
+  S47RoadGlimpse::FPlan Way=S47RoadGlimpse::PlanFor(F->Seed(),FS47FreeformSession::NightOf(Clock),Speed,[](const TCHAR* Path){return S47Hap::Exists(Path);},bGuardStart?FString(TEXT("crawler")):Variant);
   if(Way.Id.IsEmpty()||!Prop(TEXT("glimpse_")+Way.Id))return No(TEXT("no figure for it in this build"));
   // Which way the road runs ahead of the truck, road-local (z along the highway): its own heading, measured ten metres on.
   const FS47DriveController* D=M->World->CabDrive();
   const FVector Ahead(-FMath::Sin(D->Heading),0,-FMath::Cos(D->Heading));
   double Dir=Ahead.Z<0?-1.:1.;
   {double Ax=0,Az=0;if(RoadOfWorld(D->Pos+Ahead*10.,Ax,Az)&&!FMath::IsNearlyEqual(Az,Hz,.5))Dir=Az<Hz?-1.:1.;}
+  if(bGuardStart){Way.Slow=FS47CattleGuard::Slow;Way.bLooks=true;Way.bTracks=true;Way.Side=-GuardSide*Dir;Way.AheadM=FMath::Clamp(GuardAhead,S47RoadGlimpse::GoneWithinM+5.,S47RoadGlimpse::ToM);}
   Arm(TEXT("road_glimpse"),S47RoadGlimpse::CrossSeconds(Way)+.5);
   Glimpse=Way;Now.Variant=Way.Id;Now.X=0;Now.Z=Hz+Dir*Way.AheadM;Now.Yaw=Dir;Now.Title=TEXT("the highway");
+  if(bGuardStart){Now.Place=CattleGuardPlace();UsedPlace(Now.Place,TEXT("road_glimpse"));} // (its place in the log, and weighted down for the draws)
   WorldOf(Now.X,Now.Z,Now.At);
   return true;
  }
@@ -7391,6 +7425,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   Check(bFull&&bNone&&bPart,TEXT("CRIT6: the pickup's reward, the geiger jar and the stuck rig say what they paid, and past the week's cap say so with no dollar promised"));
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
+ OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);
  // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp).

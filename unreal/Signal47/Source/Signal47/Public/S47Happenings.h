@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47CattleGuard.h"
 #include "S47Json.h"
 #include "S47Obj.h"
 #include "S47RoswellWorld.h"
@@ -105,6 +106,14 @@ public:
  // condition asked as the night itself would ask it: the rhythm, the tier, the player's situation. Why: what stopped it.
  bool Request(const FString& Id,FString& Why){return StartEvent(Id,FString(),false,Why);}
  int32 DangersMet() const{return MetTotal;}
+ // SCEN-CATTLEGUARD-20261121 (S47CattleGuard.h, S47CattleGuardPlay.cpp): scenario B at the cattle guard, its state, and for its game test
+ // (-S47CattleGuardTest) the place it is at and its rules live outside a real game. Place empty: the seed's.
+ const FS47CattleGuard& CattleGuard() const{return CGuard;}
+ void DevCattleGuard(const FString& Place){bGuardTest=true;GuardPlace=Place;CGuard.Reset();}
+ FString CattleGuardPlace() const;
+ // Where the pale strand hangs on the fence past its prints (false: none tonight), road-local x, z.
+ bool CattleGuardStrand(double& OutX,double& OutZ) const;
+ bool CattleGuardPrints(double& OutX,double& OutZ) const; // its prints on the far shoulder (the roadtracks site), road-local
  // Whatever is on the ground is over at once; with bSites the lasting ones go too. Test runs only.
  void DevClear(bool bSites);
  // Where a lasting one stands in the area the player is in now (Kind: landing, truck, rv). False: none, or not in this area.
@@ -754,6 +763,18 @@ private:
  // CLOSE-ENCOUNTERS-20261118 (CE-5): the flashlight's flashes at lights over a place (not saved: a pattern is seconds long), and the
  // lights' answer, blinked back (SignalBack: dark and bright steps still to come, at SignalNext, main's seconds).
  void StepSignal();
+ // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): the scenario's state (saved "cguard"), the place F10 or the test gave it, its rules
+ // live for the test, the crossing it asked for (bGuardStart while StartEvent runs; bGuardLive while that road glimpse is under way),
+ // where and from which side, the radio's beat, the coyotes running, and when a refused crossing may be asked again.
+ FS47CattleGuard CGuard;
+ FString GuardPlace;
+ bool bGuardTest=false,bGuardStart=false,bGuardLive=false,bGuardHiss=false;
+ double GuardAhead=90,GuardSide=1,GuardBeatAt=0,GuardTry=0,GuardCallTry=0,CoyAge=-1,CoyZ=0;
+ int32 GuardRefusedNight=0;
+ void StepCattleGuard(double Dt);
+ void GuardBeat(double Beat);
+ void GuardProps(const FS47EventPlace& Pl,bool bSigns,double Dt);
+ void GuardCrossed(bool bSeen);
 public:
  // WALKIE-CE5-20261118: the light signal's own condition (StepSignal): their lights (the dishes', a landing's) hang over a place and
  // are seen now. Place: what to call it in the record. The walkie on channel 3 asks it (FS47FieldRadio).
