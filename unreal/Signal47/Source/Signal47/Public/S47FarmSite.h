@@ -221,6 +221,7 @@ public:
  // False: refused; nothing changed.
  bool PlannedVisit(const FPlan& P,const FString& InTitle,const FVector& Spot,bool bForced=false);
  // A planned visit is under way (begun, not ended).
+ bool HasPlan() const{return PlanNow.Who>=0;}
  bool Planned() const{return bPlanBegan&&PlanNow.Who>=0&&Visit>=1&&Visit<=3;}
  const FPlan& PlanOf() const{return PlanNow;}
  // The planned tall one is out and still sitting (it has not shifted its weight yet).

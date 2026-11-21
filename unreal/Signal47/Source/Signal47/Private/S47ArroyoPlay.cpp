@@ -203,8 +203,16 @@ void FS47MissionArroyo::Visit(int32 Night,double Hour,double Dt)
   St.Phase=TEXT("report");bWarned=false;LastStage=-1;
   return;
  }
- // The marks and the planned visit, from 23:00 on its night, on foot near the place; once a night (a load that night does not re-arm).
- if(!bLow||!FS47Arroyo::VisitHourOpen(Hour)||int32(St.Var(TEXT("armedNight")))==Night)return;
+ FS47FarmSite::FPlan Plan;Plan.Who=1;Plan.bBreaksRule=Plan.bStages=Plan.bHighSafe=true;
+ // Continue restores waiting marks. Reattach their plan without moving the marks or rearming a finished visit.
+ if(int32(St.Var(TEXT("armedNight")))==Night)
+ {
+  if(OurMarks()&&!Site->HasPlan()&&Site->PlanEnded()==0&&Site->WillStandAt(M->Freeform->Clock()))
+   Site->Plan(Plan);
+  return;
+ }
+ // New marks and a planned visit, from 23:00 on its night and on foot near the place.
+ if(!bLow||!FS47Arroyo::VisitHourOpen(Hour))return;
  if((M->World&&M->World->bDriving)||!Near(TEXT("place"),FS47Arroyo::ArmWithinM))return;
  if(Site->VisitWantsGround()||Site->FieldVisit())return; // something else is out there now: it waits its turn
  const FS47EventPlace* P=M->Freeform->EventPlaces?M->Freeform->EventPlaces->Find(Place()):nullptr;
@@ -212,7 +220,6 @@ void FS47MissionArroyo::Visit(int32 Night,double Hour,double Dt)
  if(!P||Point.IsZero())return;
  if(Site->Armed()&&Site->PlaceId()!=Place())UE_LOG(LogS47Arroyo,Display,TEXT("S47 arroyo: the marks at %s give way to the arroyo's"),*Site->PlaceId());
  Site->Arm(M->Freeform->Clock(),P->Id,P->Title,FS47EventPlaces::AreaOf(*P),Point);
- FS47FarmSite::FPlan Plan;Plan.Who=1;Plan.bBreaksRule=Plan.bStages=Plan.bHighSafe=true;
  if(!Site->Plan(Plan))return;
  if(bTestForceVisit)Site->TestReadyVisit(); // a test's: past the near-contact refusals (FS47Rhythm), as F10's
  St.Vars.Add(TEXT("armedNight"),Night);bWarned=false;LastStage=-1;
