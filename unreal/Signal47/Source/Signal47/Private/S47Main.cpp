@@ -31,6 +31,7 @@
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
 #include "S47CattleGuardTest.h"
+#include "S47CairnTest.h"
 #include "S47UfoVisualTest.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
@@ -140,6 +141,7 @@ void US47Main::Step(double Dt)
 	if (HighwayUfo) HighwayUfo->Step(Dt);
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
 	if (CattleGuardTest) CattleGuardTest->Step(Dt);
+	if (CairnTest) CairnTest->Step(Dt);
 	if (UfoVisualTest) UfoVisualTest->Step(Dt);
 	if (DevEvents) { DevEvents->Step(Dt); DevEvents->ControlTest(Dt); }
 	S47DirectorCam::Tick(this, Dt); // DIRECTOR-MODE-01: the director's free camera (its keys, its text, leaving by itself)

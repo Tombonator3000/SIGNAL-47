@@ -55,6 +55,7 @@
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
 #include "S47CattleGuardTest.h"
+#include "S47CairnTest.h"
 #include "S47UfoVisualTest.h"
 #include "S47FreeformWorld.h"
 #include "S47NormalJourney.h"
@@ -788,6 +789,7 @@ void AS47HUD::Start()
 		M->HighwayUfo = MakeShared<FS47HighwayUfo>(M);
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
 		M->CattleGuardTest = MakeShared<FS47CattleGuardTest>(M);
+		M->CairnTest = MakeShared<FS47CairnTest>(M);
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		M->Observing = MakeShared<FS47Observing>(M);
 		M->Horror = MakeShared<FS47Horror>(M);

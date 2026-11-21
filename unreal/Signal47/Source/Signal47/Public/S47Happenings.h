@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47CattleGuard.h"
+#include "S47Cairn.h"
 #include "S47Json.h"
 #include "S47Obj.h"
 #include "S47RoswellWorld.h"
@@ -114,6 +115,13 @@ public:
  // Where the pale strand hangs on the fence past its prints (false: none tonight), road-local x, z.
  bool CattleGuardStrand(double& OutX,double& OutZ) const;
  bool CattleGuardPrints(double& OutX,double& OutZ) const; // its prints on the far shoulder (the roadtracks site), road-local
+ // SCEN-CAIRN-20261121 (S47Cairn.h, S47CairnPlay.cpp): scenario E, the man at the cairn, its state, and for its game test
+ // (-S47CairnTest) the place it is at and its night forced outside a real game. Place empty: the seed's.
+ const FS47Cairn& CairnMan() const{return CMan;}
+ void DevCairn(const FString& Place){bCairnTest=true;CairnDevPlace=Place;CMan.Reset();}
+ FString CairnPlace() const;
+ bool CairnPlaceAt(double& OutX,double& OutZ) const; // road-local, where it is today (the cairn drifts)
+ bool CairnFigure(double& OutX,double& OutZ) const;  // where he stands now, road-local (false: he does not)
  // Whatever is on the ground is over at once; with bSites the lasting ones go too. Test runs only.
  void DevClear(bool bSites);
  // Where a lasting one stands in the area the player is in now (Kind: landing, truck, rv). False: none, or not in this area.
@@ -775,6 +783,13 @@ private:
  void GuardBeat(double Beat);
  void GuardProps(const FS47EventPlace& Pl,bool bSigns,double Dt);
  void GuardCrossed(bool bSeen);
+ // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): the scenario's state (saved "cairnman"), the place the test gave it, the test's night,
+ // where he stands (road-local), his body shown, and the chord on the car radio (its cursor in the signature).
+ FS47Cairn CMan;
+ FString CairnDevPlace;
+ bool bCairnTest=false,bCairnShown=false,bCairnChord=false;
+ double CairnAtX=0,CairnAtZ=0,CairnChordAt=0;
+ void StepCairn(double Dt);
 public:
  // WALKIE-CE5-20261118: the light signal's own condition (StepSignal): their lights (the dishes', a landing's) hang over a place and
  // are seen now. Place: what to call it in the record. The walkie on channel 3 asks it (FS47FieldRadio).
