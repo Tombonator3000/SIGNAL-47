@@ -1,10 +1,17 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 19. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 21. november 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Installert 21. november kl. 09:32 (d162), versjon 0.9.162
+
+- Freeform har Arroyoen under gruva med Den lave, Vannkaret med Den høye, og Lys som teller med lyssvar og den utsatte natta. Vannkaret kan vente på ledig hendelsesplass etter varslet. Den lave gir spilleren tid til å prøve stillhetsregelen før den stopper og vender seg.
+- Antennelysene, Ferista og Varden fikk en gjennomgang av scenenes synlighet og testoppsett. Pakken inneholder de fem Tripo-figurene som statiske glimt og har dem samlet i utviklermenyen.
+- Bygget og alle 7105 selvtestene besto. Røyktesten besto både på kandidaten og etter installasjon. Egne Unreal-prøver besto for Lys som teller og den utsatte natta (29), Vannkaret (15) og Arroyoen (12, utfallet der Reyes blir stående). De tre eldre scenarioprøvene fra Claudes synlighetspass besto. Flukt opp i terrenget og ettersporet i arroyoen, samt full opptaksrunde og fysiske pilotlamper i antennescenarioet, gjenstår å prøve. Dette er automatiserte prøver.
+- Installert fra `429544765` på `claude/freeform-20261112`. Installatøren sammenlignet 269 Saved-filer før og etter.
 
 ## Installert 19. november og natt til 20. november (d139–d161): versjon 0.9.161 på `claude/freeform-20261112`
 

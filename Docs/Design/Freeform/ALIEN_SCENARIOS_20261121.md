@@ -1,6 +1,6 @@
 # Ett scenario per vesen (Freeform)
 
-**Status:** Under arbeid. Scenarioene A, B og E er bygget (d161, bak cvar). De øvrige og de fem Tripo-figurene (J–N) er forslag som venter på Toms valg. **Gjelder:** Freeform, stedsscenarier for hvert ukjent vesen, bygget på samme mal som gården. **Sist kontrollert:** 21. november 2026. Kontrollert mot kilden på `claude/freeform-20261112` (`503a9dfba`) ved å lese den. Typelisten (del 0) er Toms egen og kanonisk. Scenarioene A, B og E er implementert i d161 og skrudd på med `s47.scen.ArrayOrbs`, `s47.scen.CattleGuard` og `s47.scen.Cairn`. Alt annet er ikke bygget.
+**Status:** Under arbeid. A, B og E er bygget i d161. C, F og H er bygget i d162, sammen med den utsatte natta og statiske glimt av de fem Tripo-figurene. De øvrige scenariene og egne scenarioer for J–N er fortsatt planlagt. **Gjelder:** Freeform i Unreal. **Sist kontrollert:** 21. november 2026. Se [leveringsstatus](../../Active/STATUS.md) for prøveomfang.
 
 Tom skrev 21. november kl. 04:35: «Vi har nå et scenario påvirket farm som er utviklet, vi må lage et scenario for hver av alien-typene (lag liste av hver type), forslag til steder å plassere etc.»
 
@@ -218,6 +218,7 @@ Hvert scenario er bygget etter mønsteret i malen: varsel, spor, møte, valg, f�
 
 ### C. Arroyoen under gruva (Den lave, krabbekroppen)
 
+- **Status i spillet.** D162 bruker `s47.scen.Arroyo`. Prøven dekket varslet, møtet, stillhetsregelen og utfallet der spilleren ble stående. Flukt til høyde og etterspor gjenstår å prøve.
 - **Vesen:** Den lave (krabbekroppen), altså Pale One i krabbeform, på åpen mark. Forholdet til Crawler er åpent (spørsmål 8).
 - **Signatur:**
   - Feltbåndet: dobbelt puls og raspende pust.
@@ -298,6 +299,7 @@ Hvert scenario er bygget etter mønsteret i malen: varsel, spor, møte, valg, f�
 
 ### F. Vannkaret (Tall One / Den høye)
 
+- **Status i spillet.** D162 bruker `s47.scen.WaterTank`. Prøven dekket varslet, den sittende figuren, lysfrys, retrett og innlevering.
 - **Vesen:** Tall One / Den høye. Venter, holder posisjonen og slår til når det åpner seg.
 - **Signatur:**
   - Dype pulser og metall som knirker. Vindmøllehjulet med bremsen på knirker likevel.
@@ -352,6 +354,7 @@ Hvert scenario er bygget etter mønsteret i malen: varsel, spor, møte, valg, f�
 
 ### H. Lys som teller (Cosmic / Den som lyser)
 
+- **Status i spillet.** D162 bruker `s47.scen.CE5` og `s47.scen.Exposed`. Lyssvaret gjør natta utsatt frem til kl. 06. Prøven viste alle sju trinn og ett farlig møte. Selve lyssvaret gir ingen bortføring.
 - **Vesen:** Cosmic / Den som lyser. Den vil bli forstått.
 - **Signatur:**
   - Pip i grupper som teller (2, 3, 5), så et svar.
