@@ -7034,8 +7034,8 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     &&Ordered.Contains(TEXT("THEN DRIVE TO THE SLIP'S CIRCLE"))&&Ordered.Contains(TEXT("(BY NOON TOMORROW)")),
     TEXT("R8D 4: day one with cards up and a live slip: one ordered line, the cards, then the slip's circle by noon tomorrow; no EARLIER WORK there"));
    const FString Accept=N.Work.IsValidIndex(0)?TutorialAcceptLine(TEXT("FF-D0001-J1"),N.JobPay(N.Work[0]),PayAfterDays(0)):FString();
-   Check(N.Work.IsValidIndex(0)&&Accept.Contains(TEXT("$20 training rate; regular cards pay $8, more for good work."))&&Accept.Contains(TEXT("register it here at OPS")),
-    TEXT("R8D 7: the first job's acceptance says the $20 training rate and that regular cards pay $8, more for good work"));
+   Check(N.Work.IsValidIndex(0)&&Accept.Contains(FString::Printf(TEXT("$20 training rate; regular cards pay $%d, more for good work."),PayAfterDays(0)))&&Accept.Contains(TEXT("register it here at OPS")),
+    FString::Printf(TEXT("R8D 7: the first job's acceptance says the $20 training rate and that regular cards pay $%d (the day-one card rate), more for good work"),PayAfterDays(0)));
    Check(PacketLine.Contains(TEXT("UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."))&&PacketLine.Contains(TEXT("RECORDS ROOM: PLACE THE ORIGINAL PACKET IN THE BINDER")),
     TEXT("R8D 8: the first shift's binder step says unusual results go in the binder and this one is practice"));
   }
@@ -7912,15 +7912,15 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.Tune21"));const int32 Was=Cv?Cv->GetInt():1;
    if(Cv){
     Cv->Set(0,ECVF_SetByCode);
-    FS47FreeformSession Off(nullptr);Off.Begin(nullptr);Off.TestLiveRules();Off.Cash=200;Off.TestAdvance(5*86400);Off.StepWeeklyReview();
+    FS47FreeformSession Off(nullptr);Off.Begin(nullptr);Off.TestLiveRules();Off.Cash=200;Off.TestAdvance(7*86400);Off.StepWeeklyReview();
     const FString SheetOff=Off.FindingText(TEXT("week-review-1"));
     FMidWeek MOff;MOff.Day=5;MOff.Power=34;MOff.Fuel=ReviewFuel;
     Cv->Set(1,ECVF_SetByCode);
     FMidWeek MOn=MOff;MOn.Upkeep=25;MOn.Power=34+25;
-    FS47FreeformSession On(nullptr);On.Begin(nullptr);On.TestLiveRules();On.Cash=200;On.TestAdvance(5*86400);On.StepWeeklyReview();
+    FS47FreeformSession On(nullptr);On.Begin(nullptr);On.TestLiveRules();On.Cash=200;On.TestAdvance(7*86400);On.StepWeeklyReview();
     const FString SheetOn=On.FindingText(TEXT("week-review-1"));
     const FString MidOn=MidWeekSheetText(MOn),MidOff=MidWeekSheetText(MOff);
-    Check(!SheetOff.Contains(TEXT("STATION UPKEEP"))&&SheetOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25"))&&MidOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises"))&&!MidOff.Contains(TEXT("STATION UPKEEP"))
+    Check(!SheetOff.IsEmpty()&&!SheetOff.Contains(TEXT("STATION UPKEEP"))&&SheetOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25"))&&MidOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises"))&&!MidOff.Contains(TEXT("STATION UPKEEP"))
      &&MidWeekBill(MOn)==MidWeekBill(MOff)+25&&MidOn.Contains(TEXT("AS THE ARRAY STANDS $34")),TEXT("TUNE21: the upkeep line is on both sheets with s47.econ.Tune21 1 and on neither with 0; the mid-week bill still carries it"));
     Cv->Set(Was,ECVF_SetByCode);
    }

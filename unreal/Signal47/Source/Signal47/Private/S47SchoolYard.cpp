@@ -88,7 +88,7 @@ FS47SchoolYard::FOut FS47SchoolYard::Step(double Dt,const FIn& In)
   if(SwingAge<0)
   {
    SwingGap-=Dtc;
-   if(SwingGap<=0&&RunsTonight<SwingRuns){SwingAge=0;++RunsTonight;O.bSwingStart=true;}
+   if(SwingGap<=0&&RunsTonight<SwingRuns&&In.SwingM>SwingStopM&&!In.bLampOnSwing){SwingAge=0;++RunsTonight;O.bSwingStart=true;}
   }
   else
   {

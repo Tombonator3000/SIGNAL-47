@@ -20,6 +20,7 @@
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Predecessor.h"
+#include "S47SchoolYard.h"
 #include "S47ScriptPlayer.h"
 #include "S47SkyVisitors.h"
 #include "S47SmallHints.h"
@@ -238,6 +239,24 @@ void FS47Rhythm::BindRules()
   return P.Result()==FS47Predecessor::EOutcome::None?P.AssessmentDay():0;
  };
 }
+// M1-REACH / SCEN-SCHOOLYARD-20261121: the wider hours, the glimpse-tier humour and the earlier dish lights are in code, not in the file,
+// so that s47.m1.Reach 0 and s47.scen.SchoolYard 0 leave the rows as the file and the embedded values have them ("0: as before").
+// Read when the rules are loaded. Not applied to a developer's override file, which is meant to be taken as written.
+static bool RhythmWidened(){return S47M1::Reach()||FS47SchoolYard::Enabled();}
+static void WidenRhythm(FS47RhythmData& D)
+{
+ if(!RhythmWidened())return;
+ const auto Hours=[](FS47RhythmEvent& E,double To,double DrawTo){E.To=To;E.DrawTo=DrawTo;};
+ for(FS47RhythmEvent& E:D.Events)
+ {
+  if(E.Id==TEXT("highway_ufo"))E.MinNights=2;
+  else if(E.Id==TEXT("humor")){E.Tier=ES47Allowed::Glimpse;E.From=22;}
+  else if(E.Id==TEXT("dish_lights"))E.FromDay=2;
+  else if(E.Id==TEXT("road_glimpse"))Hours(E,3.5,26.5);
+  else if(E.Id==TEXT("school_swing"))Hours(E,3,26.5);
+  else if(E.Id==TEXT("bay_door"))Hours(E,4.5,27.5);
+ }
+}
 void FS47Rhythm::LoadRules()
 {
  bOverride=false;
@@ -253,12 +272,12 @@ void FS47Rhythm::LoadRules()
  if(bAsked)UE_LOG(LogS47Rhythm,Warning,TEXT("S47: rhythm: override asked for but not used: %s"),Why.IsEmpty()?TEXT("no file"):*Why);
  if(FFileHelper::LoadFileToString(Text,*ContentFile())&&Parse(Text,Rules,Why))
  {
-  SourceName=TEXT("file");
+  WidenRhythm(Rules);SourceName=TEXT("file");
   UE_LOG(LogS47Rhythm,Display,TEXT("S47: rhythm: %d events from %s"),Rules.Events.Num(),*ContentFile());
   return;
  }
  UE_LOG(LogS47Rhythm,Warning,TEXT("S47: rhythm: %s not used (%s): the embedded standard values"),*ContentFile(),Why.IsEmpty()?TEXT("no file"):*Why);
- FString Fallback;Parse(S47RhythmDefaultJson,Rules,Fallback);SourceName=TEXT("embedded");
+ FString Fallback;Parse(S47RhythmDefaultJson,Rules,Fallback);WidenRhythm(Rules);SourceName=TEXT("embedded");
 }
 
 bool FS47Rhythm::LoadOverride(FString& Why)
@@ -1030,7 +1049,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    bool bLateKept=true;for(int32 Wk=0;Wk<5;++Wk)bLateKept&=LateFig[Wk]*20>=R10A[Wk]*17&&LateFig[Wk]<=R10A[Wk]*2;
    const FS47RhythmEvent* FigRow=C.Rules.Find(TEXT("horizon_figure"));const FS47RhythmEvent* RoadRow=C.Rules.Find(TEXT("road_glimpse"));
    const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
-   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,1)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,2)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?1:3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?2:4)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
     &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>C.Rules.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
     FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight by week %d, %d, %d, %d, %d (R10A %d, %d, %d, %d, %d)"),
      Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig[0],LateFig[1],LateFig[2],LateFig[3],LateFig[4],R10A[0],R10A[1],R10A[2],R10A[3],R10A[4]));

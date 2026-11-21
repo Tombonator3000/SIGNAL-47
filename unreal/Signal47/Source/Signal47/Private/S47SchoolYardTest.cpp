@@ -145,14 +145,15 @@ void FS47SchoolYardTest::Step(double Dt)
  }
  if(Stage==2)
  {
-  // The dusk: the drawings on the asphalt, in the lamp's light, seen from a few steps.
+  // The dusk: the drawings on the asphalt, in the lamp's light, seen from a few steps. Stands on the far side of the chalk from the swing
+  // (about 14 m from it, 7.5 m from the chalk): inside the swing's stop radius it would be cut as it began, and the night's one cut spent.
   if(!bChalk){Finish(false,TEXT("no place for the drawings"));return;}
-  if(!StandAt(Cx-4.5,Cz+3.5,Cx,Cz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand by the drawings"));return;}
+  if(!StandAt(Cx+5.,Cz-5.6,Cx,Cz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand by the drawings"));return;}
   Lamp(false);
   if(!F.HasFinding(FString::Printf(TEXT("school_yard_chalk%s"),*D))){if(Now-At>25)Finish(false,TEXT("the chalk drawings were not found by 21:40"));return;}
   if(Now-At<2.5)return;
   Shot(TEXT("02-chalk-drawings"));
-  Check(true,TEXT("the chalk drawings stand on the asphalt, found close (record kept)"));
+  Check(F.HasFinding(FString::Printf(TEXT("school_yard_chalk%s"),*D))&&H.SchoolYard().Runs()<=1,TEXT("the chalk drawings stand on the asphalt, found close (record kept), and the swing has not been cut"));
   Stage=bYard&&bSwing?3:5;At=Now;return;
  }
  if(Stage==3)
@@ -214,7 +215,7 @@ void FS47SchoolYardTest::Step(double Dt)
   if(!bShotFar&&Nearest->Distance<=FS47SchoolYard::SmallMaxM&&Nearest->Distance>=FS47SchoolYard::SmallMinM-1.)
   {
    Shot(TEXT("05-small-ones-in-the-yard"));bShotFar=true;FarShotM=Nearest->Distance;
-   Check(Views.Num()>=1,FString::Printf(TEXT("the small ones are plain in the yard: %d out, nearest %.1f m (8 to 25 wanted)"),Views.Num(),Nearest->Distance));
+   Check(Nearest->bRendered&&Nearest->Distance>=FS47SchoolYard::SmallMinM-1.&&Nearest->Distance<=FS47SchoolYard::SmallMaxM&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,FString::Printf(TEXT("the small ones are plain in the yard: %d out, nearest %.1f m rendered and under the lit lamp (%.0f to %.0f m wanted)"),Views.Num(),Nearest->Distance,FS47SchoolYard::SmallMinM,FS47SchoolYard::SmallMaxM));
   }
   if(bShotFar&&!bShotNear&&Nearest->Distance<=14.)
   {
