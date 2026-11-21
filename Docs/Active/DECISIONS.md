@@ -451,3 +451,7 @@ Toms føring: «spenning og skummelt slår faste regler». En uavhengig skrekk-k
 - **«Dale svarer alltid på walkien når han er våken.»** På den store natta svarer han ikke fra 45 min før.
 - **Lyset under toalettdøra kommer fra gangen.** Fra natt 4 synes stripa med føttene i mens noe står ved døra, også når gangen er mørk.
 - **Musikken spiller etter 4–15 s pause.** Under 20 spillminutter før natteplassen eller den store natta blir pausen 60–120 s, og den brytes idet noe vises.
+
+## Tom 21. november: ett scenario per vesen
+
+Tom svarte «Ja til alt» på spørsmålene i [ALIEN_SCENARIOS_20261121](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#toms-svar-21-november-ja-til-alt). Toms liste med tolv typer er den gjeldende typelista. Pale One oppreist kommer inn i Freeform. C, F og G er planlagte oppdrag; A, B, E og H er tilfeldige stedsbesøk. Vesenene kommer i fast uke. Nattens vesen styrer stedsbesøket (`LeanVisit`). Skyggemannen kan gi tapt tid eller jakt. De fem Tripo-figurene (J–N) kommer etter natt 30 med egne mapper. Spilleren er fortsatt ubevæpnet.

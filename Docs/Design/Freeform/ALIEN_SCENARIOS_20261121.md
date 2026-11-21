@@ -616,3 +616,19 @@ Deretter A (S) og E (S) som rolige tillegg (begge bygget i d161). G og I venter 
 9. **Skyggen og Skyggemannen:** er `shade` (glimtformen) og Shadow Man / Skyggemannen én og samme type i spillet? Toms liste har bare Shadow Man / Skyggemannen.
 10. **Etter måned 1:** finnes det et skifte etter natt 30 der J–N kan komme? Pascagoula og Quarouble trenger elv og jernbane i beretningene. Passer tilpasningen med karet og den utlagte graden, eller skal verdenen få en elv eller en linje?
 11. **Skudd som ikke virker (L):** er det greit at spilleren ikke har våpen, og at skuddene bare er Bacas lyd?
+
+### Toms svar 21. november: «Ja til alt»
+
+Der spørsmålet hadde to valg, er det første valget eller forslaget lagt til grunn. Si fra hvis noe er lest feil.
+
+1. Pale One oppreist kommer inn i Freeform (G).
+2. Oppdrag for C, F og G; tilfeldig stedsbesøk for A, B, E og H.
+3. Fast uke: vesenene kommer i samme uke hver gang.
+4. Skyggemannen kan gi tapt tid eller jakt.
+5. Etter svar med lykta i H kommer bortføringen fra et av de nære vesenene.
+6. J–N kommer etter måned 1 og får egne mapper.
+7. `LeanVisit` kobles på: nattens vesen styrer hvem som kommer på stedsbesøk.
+8. Crawler er veiformen; Den lave er Pale One i krabbeform; begge i mappa Low.
+9. `shade` og Skyggemannen er samme type.
+10. Det finnes et skifte etter natt 30 for J–N, og tilpasningen med karet og den utlagte graden er godtatt.
+11. Spilleren er ubevæpnet i L; skuddene er bare Bacas lyd.
