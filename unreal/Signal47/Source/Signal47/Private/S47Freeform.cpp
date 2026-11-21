@@ -1275,6 +1275,11 @@ bool FS47FreeformSession::SelectJob(int32 Index)
  ReleaseForNewJob(); // D48-20261110
  Changed();return true;
 }
+FString FS47FreeformSession::ThirdCardChoice(const FJob& J)const
+{
+ if(!S47LoopLedger::On()||J.Slot!=2||J.Stage!=EJobStage::New||J.CaseTest>=0||J.bDuplicateRejected||TrainingCard(J))return FString();
+ return J.Source==3?FString(TEXT("Or hydrogen drift at the plain rate: choose at OPS.")):FString::Printf(TEXT("Or Virgo A for $%d more: choose at OPS."),S47LoopLedger::VirgoPay);
+}
 bool FS47FreeformSession::ChooseThird(bool bVirgo)
 {
  FJob* J=Job();if(!J||J->Slot!=2||J->Stage!=EJobStage::New)return false;J->Source=bVirgo?3:2;J->Card=FS47FreeformJobs::Make(JobSeed,J->Day,J->Slot,J->Source);J->bGenerated=true;if(M&&M->Story)M->Story->Rx.Azimuth=TargetAz();Changed();return true; // D45-20261110
@@ -2029,7 +2034,23 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  // The whole modem recording: nothing in the panel transition cuts it short.
  if(M&&M->Audio)M->Audio->PcTransferAtOps(M->Web,27.);
  FString PayWhy;
- if(!J->bAnomaly){if(!J->bPaid){J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;JobBonus(*J,&PayWhy);Earn(LastPay);DeskWork(*J);}J->Stage=EJobStage::Filed;}
+ FString RoutineSlip; // PT160-LOOPS-20261121 (playtest d160: a card's pay was a sentence, never a slip): a routine card's pay, stamped
+ if(!J->bAnomaly)
+ {
+  if(!J->bPaid)
+  {
+   J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;TArray<FString> Parts;const int32 Bonus=JobBonus(*J,&PayWhy,&Parts);
+   const bool bSlip=LastPay>0&&OpenSlip();
+   if(bSlip)
+   {
+    SlipNote(J->bDocked?FString::Printf(TEXT("$%d half the card's pay, docked"),LastPay):TrainingCard(*J)?FString::Printf(TEXT("$%d the first shift's card"),LastPay):FString::Printf(TEXT("$%d the card's rate"),LastPay-Bonus));
+    if(!J->bDocked)for(const FString& P:Parts)SlipNote(P);
+   }
+   Earn(LastPay);DeskWork(*J);
+   if(bSlip)RoutineSlip=CloseSlip(TEXT("ROUTINE RESULT ")+J->Id,FString(),false);
+  }
+  J->Stage=EJobStage::Filed;
+ }
  if(J->CaseTest>=0&&!J->bCaseRecorded){RecordCaseResult(*J);ClearCompletedSelection();return true;}
  // LOOP-1-20261109: a discrepancy points out even with no branch mended. LOOP-SLIP-IN-PACKET-20261113 (→ M3): a discrepancy's bearing is
  // the last page of its packet, not a slip of its own (FS47Places::FTake); LOOP-CAREFUL-PAYS-20261113: a hand fix and tight marks narrow it.
@@ -2048,7 +2069,8 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  if(WasTutorial&&!InTutorial())return true;
  const TCHAR* const Last=bBearingInPacket?TEXT(" Its last page is an off-beam bearing."):TEXT("");
  Feedback=bOpened?FString::Printf(TEXT("CASE OPENED: %s (OPS / CASE BOARD). Registered: the packet is printing%s Collect it and file its originals in the binder."),FS47FreeformCases::Def(0).Title,bBearingInPacket?TEXT("; its last page is an off-beam bearing."):TEXT("."))
-  :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):FString::Printf(TEXT("Routine result registered. $%d credited%s; the original remains in EARLIER WORK and the notebook.%s"),LastPay,*PayWhy,*DeskLine);Changed(Feedback);return true;
+  :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):!RoutineSlip.IsEmpty()?FString::Printf(TEXT("Routine result registered; the pay is on the slip. The original remains in EARLIER WORK and the notebook.%s"),*DeskLine)
+  :FString::Printf(TEXT("Routine result registered. $%d credited%s; the original remains in EARLIER WORK and the notebook.%s"),LastPay,*PayWhy,*DeskLine);Changed(Feedback);return true;
 }
 bool FS47FreeformSession::NearBinder() const
 {
@@ -4578,18 +4600,20 @@ int32 FS47FreeformSession::JobPay(const FJob& J)const
  // docked (the night the player was taken): half of it, never under the latest card's base
  return J.bDocked?FMath::Max(PayAfterDays(4),Pay/2):Pay;
 }
-int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why)const
+int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why,TArray<FString>* Parts)const
 {
+ if(Parts)Parts->Reset();
  if(!RulesLive()||TrainingCard(J)){if(Why)Why->Empty();return 0;}
  TArray<FString> For;int32 B=0;
- if(DayNumber-J.Day<=1){B+=OnTimeBonus;For.Add(TEXT("being on time"));}
+ const auto Part=[Parts](int32 Amount,const TCHAR* What){if(Parts)Parts->Add(FString::Printf(TEXT("+$%d %s"),Amount,What));};
+ if(DayNumber-J.Day<=1){B+=OnTimeBonus;For.Add(TEXT("being on time"));Part(OnTimeBonus,TEXT("on time"));}
  // a recording made with the newer sound (version 2) is judged by its quality; an older one has nothing to judge it by
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): only for a sky fix the operator made himself; one the assist pulled in earns none (CleanBonusFor)
  const bool bClean=J.Stage>=EJobStage::Recorded&&(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanRecordQuality);
- if(bClean&&CleanBonusFor(J)){B+=CleanBonus;For.Add(TEXT("a clean recording"));}
+ if(bClean&&CleanBonusFor(J)){B+=CleanBonus;For.Add(TEXT("a clean recording"));Part(CleanBonus,TEXT("a clean recording"));}
  const bool bByAssist=bClean&&!CleanBonusFor(J);
- if(J.bAnomaly&&(J.bControl||J.bAudioReviewed)){B+=ControlBonus;For.Add(TEXT("checking the anomaly"));} // GAMEPLAY-LOOP-01: the reel check is the extra-tick take's
- if(const int32 Virgo=S47LoopLedger::VirgoPayFor(J.Slot,J.Source,J.CaseTest);Virgo>0){B+=Virgo;For.Add(TEXT("the Virgo A watch"));} // LOOP-LEDGER-20261120: the night card's choice
+ if(J.bAnomaly&&(J.bControl||J.bAudioReviewed)){B+=ControlBonus;For.Add(TEXT("checking the anomaly"));Part(ControlBonus,TEXT("checking the anomaly"));} // GAMEPLAY-LOOP-01: the reel check is the extra-tick take's
+ if(const int32 Virgo=S47LoopLedger::VirgoPayFor(J.Slot,J.Source,J.CaseTest);Virgo>0){B+=Virgo;For.Add(TEXT("the Virgo A watch"));Part(Virgo,TEXT("the Virgo A watch"));} // LOOP-LEDGER-20261120: the night card's choice
  if(Why)*Why=B>0?FString::Printf(TEXT(" ($%d of it for %s%s)"),B,*JoinAnd(For),bByAssist?TEXT("; no clean bonus, the sky fix was by assist"):TEXT(""))
   :bByAssist?FString(TEXT(" (no bonus: late, and the sky fix was by assist)")):FString(TEXT(" (no bonus: late, and the recording does not read)"));
  return B;
@@ -4677,19 +4701,34 @@ bool FS47FreeformSession::StepBillWarning()
  UE_LOG(LogTemp,Display,TEXT("S47: weekly sheet warning on day %d: $%d so far, $%d in hand (review day %d)"),DayNumber,Bill,Cash,NextReviewDay());
  return true;
 }
+int32 FS47FreeformSession::WeekPrintsIn(const TArray<FS47AlbumShot>& Shots,int32 Week)
+{
+ const int32 First=(Week-1)*7+1,Last=Week*7;int32 N=0;
+ for(const FS47AlbumShot& P:Shots)
+ {
+  if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used
+  if(P.bTownDev&&S47LoopLedger::On())continue; // LOOP-LEDGER-20261120: the town lab's prints were paid at the counter ($3 a roll)
+  const int32 On=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-8*3600.)/SecondsPerDay))+1);
+  if(On>=First&&On<=Last)++N;
+ }
+ return N;
+}
+FString FS47FreeformSession::BenchChemicals(const TArray<FS47AlbumShot>& Shots,const FString& Id,int32 ReviewDay,bool bLive)
+{
+ if(!S47LoopLedger::On()||!bLive)return FString();
+ const FS47AlbumShot* Shot=Shots.FindByPredicate([&Id](const FS47AlbumShot& S){return S.Id==Id;});
+ if(!Shot||Shot->bTownDev||Shot->LabStage!=3)return FString();
+ const int32 ShotDay=FMath::Max(1,int32(FMath::FloorToDouble((Shot->Clock-8*3600.)/SecondsPerDay))+1),ShotWeek=(ShotDay-1)/7+1;
+ if(ShotWeek*7+1<ReviewDay)return FString(); // that week's sheet is already paid
+ return S47LoopLedger::ChemicalsLine(WeekPrintsIn(Shots,ShotWeek));
+}
 FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
 {
  FWeekCosts X;
  if(!RulesLive()||Week<1)return X;
  const int32 First=(Week-1)*7+1,Last=Week*7;
  if(Care){X.Km=Care->WeekDriven()/1000.;X.Wear=WearFor(X.Km);}
- if(M&&M->Night&&M->Night->Album)for(const FS47AlbumShot& P:M->Night->Album->Shots())
- {
-  if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used
-  if(P.bTownDev&&S47LoopLedger::On())continue; // LOOP-LEDGER-20261120: the town lab's prints were paid at the counter ($3 a roll)
-  const int32 On=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-8*3600.)/SecondsPerDay))+1);
-  if(On>=First&&On<=Last)++X.Prints;
- }
+ if(M&&M->Night&&M->Night->Album)X.Prints=WeekPrintsIn(M->Night->Album->Shots(),Week);
  X.Film=FMath::Min(FilmCap,X.Prints*FilmPerPrint);
  for(const FJob& J:Work)if(J.CaseTest<0&&J.Stage==EJobStage::Filed&&J.Day>=First&&J.Day<=Last&&J.RecordingSoundVersion>=2&&J.RecordingQuality<PoorRecordQuality)++X.Poor;
  X.Fee=FMath::Min(FeeCap,X.Poor*PoorRecordFee);
@@ -6306,7 +6345,8 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Places&&!TonightWhat.IsEmpty()&&Places->SlipRows(Clock()).ContainsByPredicate([&TonightWhat](const TPair<FString,bool>& Slip){return Slip.Key==TonightWhat;}))
   Result.RemoveAt(Result.Num()-1);
  // LOOP-DIRECTION-20261120: in the errand's hours, the one errand (a slip has its own row below)
- if(TonightWhat.IsEmpty()&&ErrandHours(Clock())){const FErrand Errand=ErrandNow();if(Errand.IsSet()&&Errand.Kind!=TEXT("slip"))Result.Add({TEXT("ERRAND / ")+Errand.Full,false});}
+ // PT160-LOOPS-20261121: with a card still up, the row says it comes after the cards (it waited for them before, all evening)
+ if(TonightWhat.IsEmpty()&&ErrandHours(Clock(),true)){const FErrand Errand=ErrandNow();if(Errand.IsSet()&&Errand.Kind!=TEXT("slip")&&Errand.Kind!=TEXT("mission"))Result.Add({TEXT("ERRAND / ")+(ErrandHours(Clock())?Errand.Full:ErrandAfterCards(Errand.Full)),false});}
  if(FirstNightRest())Result.Add({FirstNightRestRow(),false}); // LOOP-R7B-20261116: night 1 from 02:00, after the night's last word
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 16:00 the first shift holds the night
  if(Director&&Director->Mission()&&Director->Mission()->FirstOut())for(const TPair<FString,bool>& Row:Director->Mission()->FirstOut()->Rows())Result.Add({Row.Key,Row.Value}); // LOOP-R6B-20261116: BEFORE YOU GO OUT, ticked as done

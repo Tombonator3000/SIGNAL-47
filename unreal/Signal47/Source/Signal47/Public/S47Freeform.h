@@ -19,6 +19,7 @@ class FS47FreeformDirector;
 class FS47FreeformWorld;
 class FS47CaseFieldTests;
 struct FS47Task;
+struct FS47AlbumShot;
 struct FS47Doc;
 struct FS47MapView;
 
@@ -569,7 +570,10 @@ public:
  static int32 OddCarrier(int32 Seed,int32 Day);
  int32 JobPay(const FJob& Job) const;
  // What of JobPay is the bonus for good work (0 to 6), and the words for it ("on time, clean recording").
- int32 JobBonus(const FJob& Job,FString* Why=nullptr) const;
+ // PT160-LOOPS-20261121 (playtest d160: the Virgo A choice sat behind the third card's own OPS page, never opened before its window): the
+ // choice in a line for the tonight note's card row, while the third card can still be chosen; empty otherwise (S47LoopLedger off too).
+ FString ThirdCardChoice(const FJob& J) const;
+ int32 JobBonus(const FJob& Job,FString* Why=nullptr,TArray<FString>* Parts=nullptr) const; // Parts: "+$2 being on time", a line each (PT160-LOOPS-20261121, the routine pay slip)
  // The first evening's training card (the tutorial's) pays the old flat $20 whatever its state: Ward's welcome.
  bool TrainingCard(const FJob& Job) const{return !TutorialJobId.IsEmpty()&&Job.Id==TutorialJobId;}
  // M7 (C's economy model): the county's power line is charged a base and a fault tariff for each antenna that is out of service.
@@ -618,6 +622,11 @@ public:
  struct FWeekCosts{int32 Wear=0,Film=0,Fee=0,Poor=0,Prints=0,Tapes=0,Tape=0,Repairs=0;double Km=0;int32 Total() const{return Wear+Film+Fee+Tape+Repairs;}};
  // For the review that falls at the end of this week (1-based): what it will charge besides power and stores.
  FWeekCosts WeekCosts(int32 Week) const;
+ // The prints developed with SARO's chemicals among Shots in week Week (as WeekCosts counts them), and the wet bench's CHEMICALS line for
+ // the print Id just collected: empty when the rules are off (S47LoopLedger, town lab, unknown print, a week already reviewed).
+ // PT160-LOOPS-20261121: one function for the bench (FS47PhotoLab::UseWetBench) and its self-test.
+ static int32 WeekPrintsIn(const TArray<FS47AlbumShot>& Shots,int32 Week);
+ static FString BenchChemicals(const TArray<FS47AlbumShot>& Shots,const FString& Id,int32 ReviewDay,bool bLive);
  // LOOP-R3C-20261116: the week's truck wear for Km driven (WeekCosts uses it; the self-test measures it)
  static int32 WearFor(double Km){return FMath::IsFinite(Km)&&Km>0?FMath::Min(WearCap,int32(Km/2.)*WearPerTwoKm):0;}
  static int32 StandbyFor(double WaitSeconds){return FMath::Clamp(FMath::CeilToInt(WaitSeconds/(3*3600.)),0,4);}
@@ -1085,10 +1094,11 @@ public:
  // was paid and held, and CloseSlip shows it as one toast with the desk stamp (the milestone's sound when a first of its kind is on
  // it). Not saved: a slip is one moment. CloseSlip returns the slip's text, empty when none was open (the rules off, or the setting).
  TArray<FString> SlipLines;int32 SlipDepth=0,SlipPaid=0,SlipHeld=0;bool bSlipMilestone=false; // SlipDepth: 0 closed, 1 open
+ FString LastSlip; // the last slip stamped (the self-tests read it; not saved)
  bool OpenSlip(); // true when this call opened it (and so is the one to close it)
  bool SlipOpen() const{return SlipDepth>0;}
  bool SlipNote(const FString& Line);
- FString CloseSlip(const FString& Title,const FString& Tail=FString());
+ FString CloseSlip(const FString& Title,const FString& Tail=FString(),bool bAllowance=true); // bAllowance false: a desk card's slip (the field allowance is not its business)
  // LOOP-LEDGER-20261120: a careful take's packet section when it got no bearing (S47LoopLedger::CareSection), set by CollectChart for the
  // PrintJob of its packet only (not saved: the packet's page keeps it)
  FString CarePage;
@@ -1178,9 +1188,14 @@ public:
  static bool DirectionOn();
  struct FErrand{FString Kind,Full,Short,Dale,Place;double X=0,Z=0;bool bPlace=false;bool IsSet() const{return !Kind.IsEmpty();}};
  FErrand ErrandNow() const;
- // The errand's own hours: from night 2, 20:30 until the night watch is up (01:15 without one), nothing up at OPS.
- bool ErrandHours(double AtClock) const;
- static constexpr double ErrandFromHour=20.5,ErrandDaleHour=20.75,ReadDaleHour=19.;
+ // The errand's own hours: from night 2, 20:30 until the night watch is up (01:15 without one), nothing up at OPS. PT160-LOOPS-20261121
+ // (playtest d160: one card left up till its 23:30 shut kept the errand silent all evening): bWithCards, the same hours with cards up,
+ // the errand then said as what comes after them (the notebook's row, and Dale from ErrandLateHour).
+ bool ErrandHours(double AtClock,bool bWithCards=false) const;
+ static constexpr double ErrandFromHour=20.5,ErrandDaleHour=20.75,ReadDaleHour=19.,ErrandLateHour=22.;
+ // Whether Dale (or OPS) says the errand now, at shift hour H: free hours from ErrandDaleHour, with cards still up from ErrandLateHour.
+ static bool ErrandSayNow(double H,bool bFree,bool bWithCards){return (bFree&&H>=ErrandDaleHour)||(bWithCards&&H>=ErrandLateHour);}
+ static FString ErrandAfterCards(const FString& Full){return TEXT("AFTER THE CARDS: ")+Full;}
  // The night's card line with the errand ("NIGHT WATCH // 01:15. YOUR OWN TIME: THE SLIP'S CIRCLE."); empty when it would not fit.
  static FString ErrandCard(const FString& UpClock,const FString& Short);
  enum class ENightRead:uint8{Quiet,Restless,StayIn};
