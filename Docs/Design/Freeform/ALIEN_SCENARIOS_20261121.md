@@ -619,13 +619,13 @@ Deretter A (S) og E (S) som rolige tillegg (begge bygget i d161). G og I venter 
 
 ### Toms svar 21. november: «Ja til alt»
 
-Der spørsmålet hadde to valg, er det første valget eller forslaget lagt til grunn. Si fra hvis noe er lest feil.
+Der spørsmålet hadde to valg, ble det første valget lagt til grunn. Tom presiserte punkt 3, 4 og 5 samme morgen.
 
 1. Pale One oppreist kommer inn i Freeform (G).
 2. Oppdrag for C, F og G; tilfeldig stedsbesøk for A, B, E og H.
-3. Fast uke: vesenene kommer i samme uke hver gang.
+3. **Rettet av Tom samme morgen:** rekkefølgen stokkes av frøet innenfor ukas farenivå, så to spill blir ulike.
 4. Skyggemannen kan gi tapt tid eller jakt.
-5. Etter svar med lykta i H kommer bortføringen fra et av de nære vesenene.
+5. **Rettet av Tom samme morgen:** etter svar med lykta i H kommer ingen bortføring direkte; natta blir mer utsatt (oppmerksomheten stiger).
 6. J–N kommer etter måned 1 og får egne mapper.
 7. `LeanVisit` kobles på: nattens vesen styrer hvem som kommer på stedsbesøk.
 8. Crawler er veiformen; Den lave er Pale One i krabbeform; begge i mappa Low.
