@@ -54,7 +54,10 @@
 #include "S47CaseFieldTests.h"
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
+#include "S47CattleGuardTest.h"
+#include "S47CairnTest.h"
 #include "S47UfoVisualTest.h"
+#include "S47ArrayOrbsTest.h"
 #include "S47FreeformWorld.h"
 #include "S47NormalJourney.h"
 #include "S47TripoCreature.h"
@@ -786,7 +789,10 @@ void AS47HUD::Start()
 		M->Freeform = MakeShared<FS47FreeformSession>(M);
 		M->HighwayUfo = MakeShared<FS47HighwayUfo>(M);
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
+		M->CattleGuardTest = MakeShared<FS47CattleGuardTest>(M);
+		M->CairnTest = MakeShared<FS47CairnTest>(M);
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
+		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
 		M->Observing = MakeShared<FS47Observing>(M);
 		M->Horror = MakeShared<FS47Horror>(M);
 		M->FreeformInWorldTest = MakeShared<FS47FreeformInWorldTest>(M);
@@ -920,6 +926,7 @@ void AS47HUD::SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed)
 	Modal = Widget;
 	ModalClosed = MoveTemp(OnClosed);
 	Viewport->AddViewportWidgetContent(Widget.ToSharedRef(), 30);
+	TSharedPtr<SWidget> ModalKeys;
 	if (FSlateApplication::IsInitialized())
 	{
 		// PT159-INPUT-20261121 (playtest of 0.9.159: a panel's keys did nothing and a click on it was lost): the pointer the walk held
@@ -929,9 +936,16 @@ void AS47HUD::SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed)
 		if (!bSwap) FSlateApplication::Get().ReleaseAllPointerCapture();
 		const TSharedRef<SWidget> Keys = S47Kit::FocusTargetIn(Widget.ToSharedRef());
 		FSlateApplication::Get().SetAllUserFocus(Keys, Keys == Widget ? EFocusCause::SetDirectly : EFocusCause::Navigation);
+		ModalKeys = Keys;
 	}
 	PC->bShowMouseCursor = true;
-	PC->SetInputMode(FInputModeUIOnly());
+	// PT160 (playtest d160: pause -> LOAD -> Esc back to the pause menu, whose keys then did nothing): a modal opened from the close of
+	// the one before (CloseModal's callback: the case menu's BACK reopening the pause menu) comes after CloseModal's FInputModeGameOnly,
+	// which queued the keyboard's focus for the game's viewport at the end of the frame. The UI mode names the modal's key target, so
+	// the focus queued last is the modal's.
+	FInputModeUIOnly UiMode;
+	if (ModalKeys.IsValid()) UiMode.SetWidgetToFocus(ModalKeys);
+	PC->SetInputMode(UiMode);
 	// Wayland hides the window position, so the engine's warp lands up to one monitor to the right.
 	if (bReopen && !S47HudCursorWarpIsWrong() && FSlateApplication::IsInitialized()) FSlateApplication::Get().SetCursorPos(KeepCursor);
 	if (Walker.IsValid()) Walker->SetActive(false);
@@ -1226,7 +1240,9 @@ void AS47HUD::Tick(float DeltaSeconds)
 	// a screen view passes them on to its own key target (SS47ScreenView::OnFocusReceived). The
 	// menus' own KeepFocus stays; this only acts when nothing has the keys, so it never takes them from
 	// a dialog or an ending laid over the modal.
-	if (Modal.IsValid() && FSlateApplication::IsInitialized() && !Modal->HasAnyUserFocusOrFocusedDescendants())
+	// PT160: the keyboard's own user (S47Theme::HoldsKeys), not any user: a screen's virtual user could hold the modal while the keys
+	// had gone to the viewport
+	if (Modal.IsValid() && FSlateApplication::IsInitialized() && !S47Theme::HoldsKeys(Modal.ToSharedRef()))
 	{
 		const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
 		const TSharedPtr<SWidget> Game = GEngine && GEngine->GameViewport ? StaticCastSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget()) : nullptr;

@@ -95,6 +95,11 @@ void FS47SaroCot::FillMap(FS47MapView& V) const
 	V.Pins.Add(P);
 }
 
+FString FS47SaroCot::BedName(const FString& InRoom)
+{
+	return InRoom.IsEmpty() ? FString(TEXT("On the field cot")) : TEXT("On the field cot in ") + InRoom;
+}
+
 FString FS47SaroCot::Place() const { return Spot >= 0 && Spot < int32(UE_ARRAY_COUNT(CotSpots)) ? FString(CotSpots[Spot].Name) : FString(TEXT("nowhere: no place was clear")); }
 
 FString FS47SaroCot::Measure(double X, double Z, bool bAlong) const
@@ -360,8 +365,10 @@ void FS47SaroCot::OpenMenu()
 	TArray<S47Kit::FW> Rows;
 	Rows.Add(S47Kit::Small(FString::Printf(TEXT("%02d:%02d. The cot creaks when you sit on it. Sleeping here is the same as resting at the OPS desk."), Secs / 3600, (Secs / 60) % 60)));
 	const TWeakPtr<uint8> Guard = Life;
-	// what kind of sleep it will be, in the same words as OPS (FS47Fatigue::BedLine: the cot here is the station's bed)
-	const auto Bed = [F](double Seconds) { return F->Fatigue && F->RulesLive() ? F->Fatigue->BedLine(Seconds, FS47Fatigue::EBed::Station) : FString(); };
+	// what kind of sleep it will be, in the same words as OPS (FS47Fatigue::BedLine: the cot here rests as the station's bed), but said
+	// of the cot in its own room (PT160, playtest d160 424: it read "In the chair in the control room")
+	const FString Named = BedName(Room());
+	const auto Bed = [F, Named](double Seconds) { return F->Fatigue && F->RulesLive() ? F->Fatigue->BedLine(Seconds, FS47Fatigue::EBed::Station, Named) : FString(); };
 	Rows.Add(S47Kit::Button(TEXT("Sleep until morning"), [this, Guard] { if (Guard.IsValid()) Sleep(0); }, true));
 	if (const FString L = Bed(MorningAfter(F->Clock()) - F->Clock()); !L.IsEmpty()) Rows.Add(S47Kit::Small(L));
 	Rows.Add(S47Kit::Button(TEXT("Sleep for two hours"), [this, Guard] { if (Guard.IsValid()) Sleep(2); }));
@@ -397,6 +404,19 @@ bool FS47SaroCot::SelfTest(TArray<FString>& Lines)
 	}
 	Check(bWords && RestLine(FString(), TEXT("x")).IsEmpty(),
 		TEXT("the REST line names the cot's room and the way from the control room (service door, yard, east wing door), reads as REST // on the card, and passes the word check"));
+	// PT160 (playtest d160, 424): the cot's sleep lines name the cot in its room, never the control room's chair
+	{
+		FS47Fatigue Fat(nullptr); Fat.Begin(nullptr);
+		bool bBed = true;
+		for (const FCotSpot& S : CotSpots)
+			for (const double Hours : { 0.2, 1.0, 2.0, 9.0 })
+			{
+				const FString L = Fat.BedLine(Hours * 3600, FS47Fatigue::EBed::Station, BedName(S.Room));
+				bBed &= !L.Contains(TEXT("chair")) && !L.Contains(TEXT("control room")) && (Hours < .5 || (L.Contains(TEXT("field cot")) && L.Contains(S.Room)));
+			}
+		bBed &= Fat.BedLine(9 * 3600.0, FS47Fatigue::EBed::Station).Contains(TEXT("chair in the control room")) && BedName(FString()) == TEXT("On the field cot");
+		Check(bBed, TEXT("the cot's sleep lines say \"On the field cot in <its room>\", not the control room's chair (OPS keeps the chair)"));
+	}
 	FS47SaroCot None(nullptr);
 	FS47MapView V; None.FillMap(V);
 	Check(None.RestTask(3 * H).IsEmpty() && V.Pins.IsEmpty(), TEXT("no cot put up: no REST line and no mark on the map"));

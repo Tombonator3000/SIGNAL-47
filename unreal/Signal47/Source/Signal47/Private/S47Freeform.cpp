@@ -81,6 +81,7 @@
 #include "S47HudGauges.h"
 #include "S47TonightNote.h"
 #include "S47CaseFieldTests.h"
+#include "S47Cairn.h" // SCEN-CAIRN-20261121
 #include "S47Main.h"
 #include "S47HighwayUfo.h"
 #include "S47Night.h"
@@ -971,7 +972,8 @@ void FS47FreeformSession::Step(double Dt)
   const FJob* SigJob=Job();
   const bool bSigTake=SigJob&&SigJob->bAnomaly&&SigJob->Phenomenon.IsEmpty()&&SigJob->CaseTest<0&&SigJob->ReferenceClock>0; // (LOOP-ANOMALY-ANY-CARD-20261113: on any card that carries it)
   const int32 SigNight=bSigTake?NightOf(SigJob->ReferenceClock):1;
-  const ES47AlienKind SigKind=S47AlienKinds::NightLean(Seed(),SigNight);
+  // SCEN-CAIRN-20261121: on the cairn man's nights the take is his chord (FS47Cairn::TakeKind; the night's lean otherwise).
+  const ES47AlienKind SigKind=FS47Cairn::TakeKind(Seed(),SigNight,S47AlienKinds::NightLean(Seed(),SigNight));
   const uint32 SigSeed=bSigTake?S47AlienKinds::TakeSeed(Seed(),SigJob->Id):0u;
   const float SigLevel=bSigTake?S47AlienKinds::TierLevel(S47NightTiers::AtClock(SigJob->ReferenceClock,SigNight)):0.f;
   const bool bSigLive=bSigTake&&SigJob->Stage==EJobStage::Integrating&&!ArrayMotionHeld()&&HasPower()&&Settle>=1&&M->Story&&M->Story->Rx.Pass(EffectiveProfile(*SigJob))
@@ -1274,6 +1276,11 @@ bool FS47FreeformSession::SelectJob(int32 Index)
  if(M&&M->Story)M->Story->Rx.Azimuth=TargetAz();
  ReleaseForNewJob(); // D48-20261110
  Changed();return true;
+}
+FString FS47FreeformSession::ThirdCardChoice(const FJob& J)const
+{
+ if(!S47LoopLedger::On()||J.Slot!=2||J.Stage!=EJobStage::New||J.CaseTest>=0||J.bDuplicateRejected||TrainingCard(J))return FString();
+ return J.Source==3?FString(TEXT("Or hydrogen drift at the plain rate: choose at OPS.")):FString::Printf(TEXT("Or Virgo A for $%d more: choose at OPS."),S47LoopLedger::VirgoPay);
 }
 bool FS47FreeformSession::ChooseThird(bool bVirgo)
 {
@@ -2029,7 +2036,23 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  // The whole modem recording: nothing in the panel transition cuts it short.
  if(M&&M->Audio)M->Audio->PcTransferAtOps(M->Web,27.);
  FString PayWhy;
- if(!J->bAnomaly){if(!J->bPaid){J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;JobBonus(*J,&PayWhy);Earn(LastPay);DeskWork(*J);}J->Stage=EJobStage::Filed;}
+ FString RoutineSlip; // PT160-LOOPS-20261121 (playtest d160: a card's pay was a sentence, never a slip): a routine card's pay, stamped
+ if(!J->bAnomaly)
+ {
+  if(!J->bPaid)
+  {
+   J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;TArray<FString> Parts;const int32 Bonus=JobBonus(*J,&PayWhy,&Parts);
+   const bool bSlip=LastPay>0&&OpenSlip();
+   if(bSlip)
+   {
+    SlipNote(J->bDocked?FString::Printf(TEXT("$%d half the card's pay, docked"),LastPay):TrainingCard(*J)?FString::Printf(TEXT("$%d the first shift's card"),LastPay):FString::Printf(TEXT("$%d the card's rate"),LastPay-Bonus));
+    if(!J->bDocked)for(const FString& P:Parts)SlipNote(P);
+   }
+   Earn(LastPay);DeskWork(*J);
+   if(bSlip)RoutineSlip=CloseSlip(TEXT("ROUTINE RESULT ")+J->Id,FString(),false);
+  }
+  J->Stage=EJobStage::Filed;
+ }
  if(J->CaseTest>=0&&!J->bCaseRecorded){RecordCaseResult(*J);ClearCompletedSelection();return true;}
  // LOOP-1-20261109: a discrepancy points out even with no branch mended. LOOP-SLIP-IN-PACKET-20261113 (→ M3): a discrepancy's bearing is
  // the last page of its packet, not a slip of its own (FS47Places::FTake); LOOP-CAREFUL-PAYS-20261113: a hand fix and tight marks narrow it.
@@ -2048,7 +2071,8 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  if(WasTutorial&&!InTutorial())return true;
  const TCHAR* const Last=bBearingInPacket?TEXT(" Its last page is an off-beam bearing."):TEXT("");
  Feedback=bOpened?FString::Printf(TEXT("CASE OPENED: %s (OPS / CASE BOARD). Registered: the packet is printing%s Collect it and file its originals in the binder."),FS47FreeformCases::Def(0).Title,bBearingInPacket?TEXT("; its last page is an off-beam bearing."):TEXT("."))
-  :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):FString::Printf(TEXT("Routine result registered. $%d credited%s; the original remains in EARLIER WORK and the notebook.%s"),LastPay,*PayWhy,*DeskLine);Changed(Feedback);return true;
+  :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):!RoutineSlip.IsEmpty()?FString::Printf(TEXT("Routine result registered; the pay is on the slip. The original remains in EARLIER WORK and the notebook.%s"),*DeskLine)
+  :FString::Printf(TEXT("Routine result registered. $%d credited%s; the original remains in EARLIER WORK and the notebook.%s"),LastPay,*PayWhy,*DeskLine);Changed(Feedback);return true;
 }
 bool FS47FreeformSession::NearBinder() const
 {
@@ -2639,7 +2663,10 @@ void FS47FreeformSession::OpenOperations()
   if(Field&&(Field->HasArrayFault()||ServiceGuide==1))
   {
    const int32 Have=InventoryCount(TEXT("relay"));const bool bFitted=Field->ServiceStage()>=5;
-   NowRows.Add(T::Value(Field->ServiceDishId()+TEXT(" RELAY ORDER"),bFitted?FString(TEXT("FITTED")):FString::Printf(TEXT("NEED 1 / HAVE %d"),Have),!bFitted&&Have<1));
+   // PT160: a fault of the new kinds is named by how it reads (NO POWER, NO DRIVE, SKEWED); the part is found at the dish
+   if(S47ArrayWork::Faults()&&Field->OrderFaultKind()!=S47ArrayWork::EFault::None)
+    NowRows.Add(T::Value(Field->ServiceDishId()+TEXT(" ORDER"),bFitted?FString(TEXT("FITTED")):Field->DishStatus(Field->ServiceDishId()),false));
+   else NowRows.Add(T::Value(Field->ServiceDishId()+TEXT(" RELAY ORDER"),bFitted?FString(TEXT("FITTED")):FString::Printf(TEXT("NEED 1 / HAVE %d"),Have),!bFitted&&Have<1));
   }
   if(M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave)
    NowRows.Add(T::Value(TEXT("FLASHLIGHT"),FString::Printf(TEXT("%.0f%% / DRY CELLS %d"),100*M->Night->Flashlight->BatteryLevel(),InventoryCount(TEXT("cell"))),M->Night->Flashlight->Low()&&InventoryCount(TEXT("cell"))<1));
@@ -3150,7 +3177,8 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  const auto BranchOf=[](const FString& Dish){for(const auto& Br:FS47ArrayWear::Branches())for(const TCHAR* D:Br.Dishes)if(Dish==D)return FString(Br.Title);return FString(TEXT("CORE"));};
  const auto Numbers=[](const FS47ArrayWear::FBranch& Br){TArray<FString> N;for(const TCHAR* D:Br.Dishes)N.Add(D);return FString::Join(N,TEXT(" "));};
  auto AddRelay=[this,&Faults,bKinds,BranchOf]{const int32 S=Field->ServiceStage();const FString Dish=Field->ServiceDishId();
-  if(bKinds&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None&&Field->HasArrayFault()){Faults.Add({TEXT("relay"),Dish+TEXT(" / ")+BranchOf(Dish),Dish,S>=5?TEXT("FITTED"):Field->DishStatus(Dish),1});return;}
+  // PT160 (playtest d160, 355): the order keeps its fault's kind after the test passed (OrderFaultKind), so a fuse job never reads RELAY
+  if(bKinds&&Field->OrderFaultKind()!=S47ArrayWork::EFault::None){Faults.Add({TEXT("relay"),Dish+TEXT(" / ")+BranchOf(Dish),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->DishStatus(Dish),1});return;}
   Faults.Add({TEXT("relay"),Dish+TEXT(" RELAY"),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->InventoryCount(TEXT("relay"))>0?TEXT("READY"):TEXT("SHORT"),1});};
  if(bRelayFirst)AddRelay();
  if(bWear)for(const auto* B:Field->ArrayWear().Ordered())Faults.Add(bKinds?FFault{B->Id,B->Title,Numbers(*B),S47ArrayWork::StatusWord(S47ArrayWork::BranchFault(B->Id),false),0}
@@ -3216,9 +3244,9 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  {
   const FString Dish=Field?Field->ServiceDishId():FString(TEXT("S-03"));const int32 Have=Field?Field->InventoryCount(TEXT("relay")):0;
   Title=((Field&&Field->HasArrayFault())||ServiceGuide==1?Dish+TEXT(" RELAY"):FString(TEXT("RELAY SERVICE")))+TEXT(" / ORDER");
-  const bool bKind=bKinds&&Field&&Field->HasArrayFault()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
+  const bool bKind=bKinds&&Field&&Field->OrderFaultKind()!=S47ArrayWork::EFault::None; // PT160: also once tested, until signed off
   const FString Pouch=Field?FString::Printf(TEXT("IN YOUR POUCH / RELAYS %d / FUSES %d / DRIVE MOTORS %d"),Field->InventoryCount(TEXT("relay")),Field->InventoryCount(TEXT("fuse")),Field->InventoryCount(TEXT("drive_motor"))):FString();
-  if(bKind)Title=Dish+TEXT(" / ")+Field->DishStatus(Dish)+TEXT(" / ORDER");
+  if(bKind)Title=Dish+TEXT(" / ")+(Field->HasArrayFault()?Field->DishStatus(Dish):FString(TEXT("TESTED")))+TEXT(" / ORDER");
   if(ServiceGuide==1&&Field)
   {
    R.Add(T::Text(ServiceObjective(),-1));
@@ -3304,6 +3332,7 @@ void FS47FreeformSession::OpenReceiver()
   }),[this]{if(!BigTakeOpen()&&CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl()||BigTakeOpen();}),
    TAttribute<FString>::CreateLambda([this]{return RecordWhy();})); // WHY-GREY-20261115
   Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl()||BigTakeOpen();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
+  Start=T::HoldRoom(Start); // PT160 (playtest d160, 382->383): the grey key's reason going at the lock no longer moves the page and its keys
   Rows.Add(T::Split({
    {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([Quality]{const int32 Percent=S47Signal::CarrierPercent(Quality());return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING"));}))},
    // LOOP-DESK-20261120: while a drifting take is written, the same place reads TAKE LEVEL (CENTRED, HIGH +n, LOW -n) over the share held
@@ -4393,6 +4422,14 @@ bool FS47FreeformSession::WaitUntil(double Target)
  WorldClock=bWoken?WokenAt:Target;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
  // FATIGUE-20261108: the rest was sleep, where it was had (a cot sleeps worst)
  if(Fatigue)Fatigue->Slept(WorldClock-SleptFrom,RestPlace==ERest::Motel?FS47Fatigue::EBed::Motel:RestPlace==ERest::Field?FS47Fatigue::EBed::Cot:FS47Fatigue::EBed::Station);
+ // PT160-DARK-20261121 (playtest d160: the lamp died at 22:43 on night 1 and was still dead in night 2's cut, after hours of rest at the
+ // station): a rest of half an hour or more at the station with current leaves the lamp off and full, from the hall dresser's charger
+ if(RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&HasPower()&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->BatteryLevel()<1)
+ {
+  FS47Flashlight& Lamp=*M->Night->Flashlight;Lamp.bOn=false;Lamp.Charge(1);
+  UE_LOG(LogTemp,Display,TEXT("S47: flashlight charged on the station's charger through a rest of %.0f min"),(WorldClock-SleptFrom)/60.);
+  if(M->UI)M->UI->Toast(TEXT("The flashlight sat on the hall dresser's charger while you rested: it is full again."),4);
+ }
  // Settle unsampled time before any save request, even while the confirmation
  // screen is still modal. No large Dt is passed through observing work.
  if(Field)Field->AdvanceUnobservedTo(WorldClock);
@@ -4526,6 +4563,19 @@ FString FS47FreeformSession::StationGoalLine()const
  if(GoalWaits(WorldClock))return FString::Printf(TEXT("STATION GOAL / ARRAY %d OF 27: THE %s AT ANTENNA %s (+%d ANTENNAS) WAITS FOR DAYLIGHT. %s"),ArrayUpCount(),Next->Title,Next->Junction,Next->Dishes.Num(),*Parts);
  return FString::Printf(TEXT("STATION GOAL / ARRAY %d OF 27: REPAIR THE %s AT ANTENNA %s (+%d ANTENNAS). %s"),ArrayUpCount(),Next->Title,Next->Junction,Next->Dishes.Num(),*Parts);
 }
+FString FS47FreeformSession::ServiceFaultLineOf(const FString& Dish,bool bKind,const FString& Reads)
+{
+ if(Dish.IsEmpty())return FString();
+ if(bKind)return FString::Printf(TEXT("%s / Off remote, %s. Diagnose at ARRAY (left PC); the dish shows what failed. Fit the part and run the local out-and-back test."),*Dish,*Reads);
+ return Dish+TEXT(" / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test.");
+}
+FString FS47FreeformSession::ServiceFaultLine()const
+{
+ if(!Field||!Field->HasArrayFault())return FString();
+ const FString Dish=Field->ServiceDishId();
+ const bool bKind=S47ArrayWork::Faults()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
+ return ServiceFaultLineOf(Dish,bKind,bKind?Field->DishStatus(Dish):FString());
+}
 bool FS47FreeformSession::EveningGated(const FJob& J)const
 {
  // From day two every card is the evening's, and one not begun by half past eleven waits for the next evening. Day one is the
@@ -4560,18 +4610,20 @@ int32 FS47FreeformSession::JobPay(const FJob& J)const
  // docked (the night the player was taken): half of it, never under the latest card's base
  return J.bDocked?FMath::Max(PayAfterDays(4),Pay/2):Pay;
 }
-int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why)const
+int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why,TArray<FString>* Parts)const
 {
+ if(Parts)Parts->Reset();
  if(!RulesLive()||TrainingCard(J)){if(Why)Why->Empty();return 0;}
  TArray<FString> For;int32 B=0;
- if(DayNumber-J.Day<=1){B+=OnTimeBonus;For.Add(TEXT("being on time"));}
+ const auto Part=[Parts](int32 Amount,const TCHAR* What){if(Parts)Parts->Add(FString::Printf(TEXT("+$%d %s"),Amount,What));};
+ if(DayNumber-J.Day<=1){B+=OnTimeBonus;For.Add(TEXT("being on time"));Part(OnTimeBonus,TEXT("on time"));}
  // a recording made with the newer sound (version 2) is judged by its quality; an older one has nothing to judge it by
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): only for a sky fix the operator made himself; one the assist pulled in earns none (CleanBonusFor)
  const bool bClean=J.Stage>=EJobStage::Recorded&&(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanRecordQuality);
- if(bClean&&CleanBonusFor(J)){B+=CleanBonus;For.Add(TEXT("a clean recording"));}
+ if(bClean&&CleanBonusFor(J)){B+=CleanBonus;For.Add(TEXT("a clean recording"));Part(CleanBonus,TEXT("a clean recording"));}
  const bool bByAssist=bClean&&!CleanBonusFor(J);
- if(J.bAnomaly&&(J.bControl||J.bAudioReviewed)){B+=ControlBonus;For.Add(TEXT("checking the anomaly"));} // GAMEPLAY-LOOP-01: the reel check is the extra-tick take's
- if(const int32 Virgo=S47LoopLedger::VirgoPayFor(J.Slot,J.Source,J.CaseTest);Virgo>0){B+=Virgo;For.Add(TEXT("the Virgo A watch"));} // LOOP-LEDGER-20261120: the night card's choice
+ if(J.bAnomaly&&(J.bControl||J.bAudioReviewed)){B+=ControlBonus;For.Add(TEXT("checking the anomaly"));Part(ControlBonus,TEXT("checking the anomaly"));} // GAMEPLAY-LOOP-01: the reel check is the extra-tick take's
+ if(const int32 Virgo=S47LoopLedger::VirgoPayFor(J.Slot,J.Source,J.CaseTest);Virgo>0){B+=Virgo;For.Add(TEXT("the Virgo A watch"));Part(Virgo,TEXT("the Virgo A watch"));} // LOOP-LEDGER-20261120: the night card's choice
  if(Why)*Why=B>0?FString::Printf(TEXT(" ($%d of it for %s%s)"),B,*JoinAnd(For),bByAssist?TEXT("; no clean bonus, the sky fix was by assist"):TEXT(""))
   :bByAssist?FString(TEXT(" (no bonus: late, and the sky fix was by assist)")):FString(TEXT(" (no bonus: late, and the recording does not read)"));
  return B;
@@ -4659,19 +4711,34 @@ bool FS47FreeformSession::StepBillWarning()
  UE_LOG(LogTemp,Display,TEXT("S47: weekly sheet warning on day %d: $%d so far, $%d in hand (review day %d)"),DayNumber,Bill,Cash,NextReviewDay());
  return true;
 }
+int32 FS47FreeformSession::WeekPrintsIn(const TArray<FS47AlbumShot>& Shots,int32 Week)
+{
+ const int32 First=(Week-1)*7+1,Last=Week*7;int32 N=0;
+ for(const FS47AlbumShot& P:Shots)
+ {
+  if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used
+  if(P.bTownDev&&S47LoopLedger::On())continue; // LOOP-LEDGER-20261120: the town lab's prints were paid at the counter ($3 a roll)
+  const int32 On=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-8*3600.)/SecondsPerDay))+1);
+  if(On>=First&&On<=Last)++N;
+ }
+ return N;
+}
+FString FS47FreeformSession::BenchChemicals(const TArray<FS47AlbumShot>& Shots,const FString& Id,int32 ReviewDay,bool bLive)
+{
+ if(!S47LoopLedger::On()||!bLive)return FString();
+ const FS47AlbumShot* Shot=Shots.FindByPredicate([&Id](const FS47AlbumShot& S){return S.Id==Id;});
+ if(!Shot||Shot->bTownDev||Shot->LabStage!=3)return FString();
+ const int32 ShotDay=FMath::Max(1,int32(FMath::FloorToDouble((Shot->Clock-8*3600.)/SecondsPerDay))+1),ShotWeek=(ShotDay-1)/7+1;
+ if(ShotWeek*7+1<ReviewDay)return FString(); // that week's sheet is already paid
+ return S47LoopLedger::ChemicalsLine(WeekPrintsIn(Shots,ShotWeek));
+}
 FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
 {
  FWeekCosts X;
  if(!RulesLive()||Week<1)return X;
  const int32 First=(Week-1)*7+1,Last=Week*7;
  if(Care){X.Km=Care->WeekDriven()/1000.;X.Wear=WearFor(X.Km);}
- if(M&&M->Night&&M->Night->Album)for(const FS47AlbumShot& P:M->Night->Album->Shots())
- {
-  if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used
-  if(P.bTownDev&&S47LoopLedger::On())continue; // LOOP-LEDGER-20261120: the town lab's prints were paid at the counter ($3 a roll)
-  const int32 On=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-8*3600.)/SecondsPerDay))+1);
-  if(On>=First&&On<=Last)++X.Prints;
- }
+ if(M&&M->Night&&M->Night->Album)X.Prints=WeekPrintsIn(M->Night->Album->Shots(),Week);
  X.Film=FMath::Min(FilmCap,X.Prints*FilmPerPrint);
  for(const FJob& J:Work)if(J.CaseTest<0&&J.Stage==EJobStage::Filed&&J.Day>=First&&J.Day<=Last&&J.RecordingSoundVersion>=2&&J.RecordingQuality<PoorRecordQuality)++X.Poor;
  X.Fee=FMath::Min(FeeCap,X.Poor*PoorRecordFee);
@@ -6148,9 +6215,12 @@ FString FS47FreeformSession::Objective()const
  // TASKS-TEN-20261113 (change 2): a field test followed is the step, except while it only waits for its window (FieldWindowWaits)
  if(FieldFocus>=0&&!FieldWindowWaits(FieldFocus)){PickRow=CaseStep(FieldFocus).Task;return FieldNextAction(FieldFocus);}
  if(!HasPower()&&PrinterProgress()>=1)return PrinterHint();
- if(bPowerFault&&!HasPower()&&(!CurrentJob()||(CurrentJob()->Stage!=EJobStage::Chart&&CurrentJob()->Stage!=EJobStage::Packet)))
+ // PT160-DARK-20261121 (s47.gen.CutGuide): a passage's mains out is a cut too, and the step names the generator and the way to it
+ const bool bCutGuide=FS47FreeformWorld::CutGuideOn();
+ if((bPowerFault||(bCutGuide&&SkyMainsOut()))&&!HasPower()&&(!CurrentJob()||(CurrentJob()->Stage!=EJobStage::Chart&&CurrentJob()->Stage!=EJobStage::Packet)))
  {
   if(Field&&Field->EmergencyFuseAvailable()&&Field->InventoryCount(TEXT("fuel"))<=0&&Field->GeneratorHours()<=0)return TEXT("NO POWER, NO SPARE FUSE: THE CALICHE STORE COUNTER ISSUES ONE FEEDER-REPAIR FUSE ON CREDIT, DAY OR NIGHT");
+  if(bCutGuide){PickRow=FS47FreeformWorld::PowerCutRow();return TEXT("POWER CUT: START THE STANDBY GENERATOR. OUT THE CONTROL ROOM'S SERVICE DOOR, ACROSS THE TRUCK PAD AND DOWN ITS WEST STEPS: ITS CONTROL BOX BLINKS RED. OR MEND THE REMOTE FEEDER.");}
   return TEXT("SERVICE BAY: MEASURE THE FEEDER, OR START THE FUELLED STANDBY GENERATOR OUTSIDE");
  }
  if(ServiceGuide==1&&bGuideFocus){const FString Guide=ServiceObjective();if(!Guide.IsEmpty())return Guide;}
@@ -6288,7 +6358,8 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Places&&!TonightWhat.IsEmpty()&&Places->SlipRows(Clock()).ContainsByPredicate([&TonightWhat](const TPair<FString,bool>& Slip){return Slip.Key==TonightWhat;}))
   Result.RemoveAt(Result.Num()-1);
  // LOOP-DIRECTION-20261120: in the errand's hours, the one errand (a slip has its own row below)
- if(TonightWhat.IsEmpty()&&ErrandHours(Clock())){const FErrand Errand=ErrandNow();if(Errand.IsSet()&&Errand.Kind!=TEXT("slip"))Result.Add({TEXT("ERRAND / ")+Errand.Full,false});}
+ // PT160-LOOPS-20261121: with a card still up, the row says it comes after the cards (it waited for them before, all evening)
+ if(TonightWhat.IsEmpty()&&ErrandHours(Clock(),true)){const FErrand Errand=ErrandNow();if(Errand.IsSet()&&Errand.Kind!=TEXT("slip")&&Errand.Kind!=TEXT("mission"))Result.Add({TEXT("ERRAND / ")+(ErrandHours(Clock())?Errand.Full:ErrandAfterCards(Errand.Full)),false});}
  if(FirstNightRest())Result.Add({FirstNightRestRow(),false}); // LOOP-R7B-20261116: night 1 from 02:00, after the night's last word
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 16:00 the first shift holds the night
  if(Director&&Director->Mission()&&Director->Mission()->FirstOut())for(const TPair<FString,bool>& Row:Director->Mission()->FirstOut()->Rows())Result.Add({Row.Key,Row.Value}); // LOOP-R6B-20261116: BEFORE YOU GO OUT, ticked as done
@@ -6313,15 +6384,19 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Round){const FString Rounds=Round->TaskLine();if(!Rounds.IsEmpty())Result.Add({Rounds,false});}
  if(Care&&!Care->StatusLine().IsEmpty()){const FString Steps=Care->Steps(InventoryCount(TEXT("spare")),InventoryCount(TEXT("water")));Result.Add({TEXT("TRUCK / ")+(Steps.IsEmpty()?Care->StatusLine():Steps),false});}
  if(Care)NoteChore(Result,TEXT("truck"),Care->StatusLine().IsEmpty()?FString():TEXT("TRUCK / ")+Care->StatusLine(),FString());
- const FString Feeder=TEXT("FEEDER / Measure, isolate and replace the control fuse; restore SARO power.");
- if(bPowerFault)Result.Add({Feeder,false});
- NoteChore(Result,TEXT("feeder"),bPowerFault?Feeder:FString(),FString());
+ // PT160-DARK-20261121 (s47.gen.CutGuide): in a cut with the generator standing, the row is the generator and the way to it (a passage's
+ // mains out too); once it carries the station, the feeder's row as before
+ const bool bCutRow=FS47FreeformWorld::CutGuideOn()&&!HasPower()&&(bPowerFault||SkyMainsOut())&&!(Predecessor&&Predecessor->StationClosed());
+ const FString Feeder=bCutRow?FString(FS47FreeformWorld::PowerCutRow()):FString(TEXT("FEEDER / Measure, isolate and replace the control fuse; restore SARO power."));
+ if(bPowerFault||bCutRow)Result.Add({Feeder,false});
+ NoteChore(Result,TEXT("feeder"),bPowerFault||bCutRow?Feeder:FString(),FString());
  const FString Tank=TEXT("SERVICE TRUCK / Tank empty: use the truck for a stock fuel can, or the county's roadside return: a charge on the budget or the weekly sheet, and a long wait.");
  if(Field&&!Field->HasVehicleFuel())Result.Add({Tank,false});
  if(Field)NoteChore(Result,TEXT("tank"),Field->HasVehicleFuel()?FString():Tank,TEXT("SERVICE TRUCK / Tank filled."));
- if(Field&&Field->HasArrayFault()&&ServiceGuide!=1)Result.Add({Field->ServiceDishId()+TEXT(" / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test."),false});
+ // PT160 (playtest d160, 421): the plain fault's line by its kind (ServiceFaultLine); it goes with the fault
+ if(Field&&Field->HasArrayFault()&&ServiceGuide!=1)Result.Add({ServiceFaultLine(),false});
  // The relay under the service guide is the guide's own line (ServiceGuide==2 is ticked off below): only the plain fault here.
- if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?Field->ServiceDishId()+TEXT(" / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test."):FString(),FString());
+ if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?ServiceFaultLine():FString(),FString());
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const FString Step=CaseStep(Line).Task;!Step.IsEmpty())Result.Add({Step,false}); // CASES-OPS-20261109
  if(Director)for(const TPair<FString,bool>& Trail:Director->MysteryTrailRows())Result.Add({Trail.Key,Trail.Value}); // PT-NOTEBOOK-20261109: ticked off, not dropped
  if(M&&M->HighwayUfo){FString Row;bool bLooked=false;if(M->HighwayUfo->LookRow(Clock(),Row,bLooked))Result.Add({Row,bLooked});} // SHERIFF-AFTER-20261115: where the patrol sat, until noon
@@ -7903,6 +7978,11 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(Work.Contains(TEXT("UNFINISHED OBSERVATIONS"))&&Card.StartsWith(TEXT("OPS // "))&&Card.Contains(TEXT("JOB CARDS UP"))&&!Card.Contains(TEXT("OF 27"))&&!Work.Contains(TEXT("OF 27"))&&Card.Len()<=S47HudGauges::CardMost,
     TEXT("D45: HUD card: the day's work in one short line; the array count is not repeated on it (it stands on the STATION GOAL line)"));
    Check(G.StationGoalLine().Contains(TEXT("REPAIR THE"))&&!G.StationGoalLine().Contains(TEXT("DAYLIGHT")),TEXT("Station goal: by day, the repair"));
+   { // PT160 (playtest d160, 421): a plain fault's NOW line by its kind, the relay only for the old relay order
+    const FString Fuse=ServiceFaultLineOf(TEXT("S-05"),true,TEXT("NO POWER")),Relay=ServiceFaultLineOf(TEXT("S-05"),false,FString());
+    Check(Fuse.StartsWith(TEXT("S-05 / Off remote, NO POWER."))&&!Fuse.Contains(TEXT("relay"))&&Relay.Contains(TEXT("replace the relay"))&&ServiceFaultLineOf(FString(),true,TEXT("NO POWER")).IsEmpty()
+     &&G.ServiceFaultLine().IsEmpty()==!(G.Field&&G.Field->HasArrayFault()),TEXT("PT160: NOW names a plain array fault by how it reads (NO POWER), not \"replace the relay\"; no fault, no line"));
+   }
    // D45-20261110: the count is the live one, and the line says what this repair brings back
    Check(G.ArrayUpCount()==27-G.Field->ArrayWear().DownCount()&&G.StationGoalLine().Contains(FString::Printf(TEXT("ARRAY %d OF 27"),G.ArrayUpCount()))
     &&G.StationGoalLine().Contains(FString::Printf(TEXT("(+%d ANTENNAS)"),Next->Dishes.Num())),TEXT("D45: Station goal: the live array count once, and what the next repair brings back"));
