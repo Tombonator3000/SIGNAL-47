@@ -272,7 +272,17 @@ void FS47Happenings::StepExposed(double Dt)
  // What stays: the cattle's ring until six, the prints until noon (drawn wherever their area is the player's).
  if(FProp* C=bExCattle?Prop(TEXT("ex_cattle")):nullptr){const bool bHere=Area==ExCattleArea&&XH<30.;if(bHere)PoseProp(*C,ExCattleAt,0);ShowProp(*C,bHere);}
  if(FProp* Pr=bExPrints&&ExShown!=4?Prop(TEXT("ex_prints")):nullptr){const bool bHere=Area==ExPrintsArea;if(bHere){PoseProp(*Pr,ExPrintsAt,0);}ShowProp(*Pr,bHere);if(bHere)PropPartsUpTo(*Pr,1000);}
- if(XH>=30.)ExposedMorning(Clock);
+ if(XH>=30.)
+ {
+  // A time jump past dawn ends the night beats, including a peak the player never noticed.
+  if(ExPhase>0&&ExShown>0&&ExShown<7)
+  {
+   ExN.Skip(ExShown);
+   ExposedHideAll();
+   ExShown=ExPhase=0;
+  }
+  ExposedMorning(Clock);
+ }
  // The ladder.
  if(!Now.Id.IsEmpty()&&ExPhase==0)return; // something else holds the ground: the next step waits
  if(ExPhase==0)
@@ -473,16 +483,27 @@ bool FS47Happenings::ExposedStep(int32 Step,double Dt,double Clock)
  // 6 peak: something tall 15-25 m off in the lamp turns its head to the player: the night's one dangerous meeting.
  case 6:
  {
-  if(ExPhase==0)
+  const auto CanMeet=[&]()
   {
    int32 Limit=1;
-   if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
-   const int32 Tonight=F->Director?F->Director->DangerTonight():0;
-   if(!FS47Exposed::PeakMay(ExN.Night(),Tonight,Limit))
+   if(F->Director&&M->Rhythm)
    {
-    ExN.PeakEnd=4;UE_LOG(LogS47Exposed,Display,TEXT("S47: exposed ladder 6 peak: not tonight (%d dangerous tonight, limit %d, night %d): it keeps off"),Tonight,Limit,ExN.Night());
-    return true;
+    FS47RhythmNow Rn;
+    F->Director->FillRhythm(Rn);
+    Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);
    }
+   const int32 Tonight=F->Director?F->Director->DangerTonight():0;
+   return FS47Exposed::PeakMay(ExN.Night(),Tonight,Limit);
+  };
+  if((ExPhase==0||ExTimes==0)&&!CanMeet())
+  {
+   if(ExPhase>0)ExposedHideAll();
+   ExN.PeakEnd=4;
+   UE_LOG(LogS47Exposed,Display,TEXT("S47: exposed ladder 6 peak: no danger slot left for night %d"),ExN.Night());
+   return true;
+  }
+  if(ExPhase==0)
+  {
    FVector At;
    if(bOut)At=GroundAt(Cam.Pos+Ahead(Cam,6.)*19.);
    else if(bDrive&&Truck)At=GroundAt(Truck->Position+Ahead(Cam,4.)*22.);
@@ -507,6 +528,16 @@ bool FS47Happenings::ExposedStep(int32 Step,double Dt,double Clock)
   if(Off<30)ExSeen+=Dt;
   // Seen: it counts as the night's dangerous meeting, once.
   if(ExSeen>.3&&ExTimes==0){ExTimes=1;if(F->Director)F->Director->NoteDanger();OtherNoticed(TEXT("exposed_peak"),FString::FromInt(ExN.Night()));UE_LOG(LogS47Exposed,Display,TEXT("S47: exposed ladder 6 peak: seen at %.1f m, counted as tonight's dangerous meeting"),Dist);}
+  // Give an unseen peak a finite lifetime so the remaining night can progress.
+  if(ExPhase==1&&T>60.)
+  {
+   ExN.PeakEnd=3;
+   PropBeamFrom(*P,FVector::ZeroVector,0,0);
+   ShowProp(*P,false);
+   ExLit=false;
+   if(ExTimes>0)ExposedKeep(6,0);
+   return true;
+  }
   // It turns its head (the whole of it, slowly) to the player after it has been seen a moment.
   const double Want=Facing(ExAt,Cam.Pos);
   if(ExPhase==1&&ExSeen>1.){ExPhase=2;ExT=M->T;}
