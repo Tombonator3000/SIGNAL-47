@@ -7035,7 +7035,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     TEXT("R8D 4: day one with cards up and a live slip: one ordered line, the cards, then the slip's circle by noon tomorrow; no EARLIER WORK there"));
    const FString Accept=N.Work.IsValidIndex(0)?TutorialAcceptLine(TEXT("FF-D0001-J1"),N.JobPay(N.Work[0]),PayAfterDays(0)):FString();
    Check(N.Work.IsValidIndex(0)&&Accept.Contains(FString::Printf(TEXT("$20 training rate; regular cards pay $%d, more for good work."),PayAfterDays(0)))&&Accept.Contains(TEXT("register it here at OPS")),
-    FString::Printf(TEXT("R8D 7: the first job's acceptance says the $20 training rate and that regular cards pay $%d (the day-one card rate), more for good work"),PayAfterDays(0)));
+    *FString::Printf(TEXT("R8D 7: the first job's acceptance says the $20 training rate and that regular cards pay $%d (the day-one card rate), more for good work"),PayAfterDays(0)));
    Check(PacketLine.Contains(TEXT("UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."))&&PacketLine.Contains(TEXT("RECORDS ROOM: PLACE THE ORIGINAL PACKET IN THE BINDER")),
     TEXT("R8D 8: the first shift's binder step says unusual results go in the binder and this one is practice"));
   }
