@@ -222,6 +222,13 @@ namespace
    Key=FString::Printf(TEXT("array_fence_d%d_visit"),Day);
    Record=TEXT("Two posts of the yard fence toward the array lean outward, and the wire between them is rubbed bright at about chest height. The ground under it is soft and shows no prints.");
   }
+  else if(L.Kind==TEXT("scorch"))
+  {
+   // SCEN-ARRAYORBS-20261121: the morning after the scenario's first visit with drop-outs, at S-03 (S47ArrayOrbs.h)
+   Seen=FString::Printf(TEXT("The insulators on %s's feed are scorched brown. One bolt on the mount has a green sheen."),*L.Dish);
+   Key=FString::Printf(TEXT("array_orbs_scorch_d%d"),Day);
+   Record=FS47ArrayOrbs::ScorchRecord();
+  }
   else if(L.Kind==TEXT("barn"))
   {
    // LOOP-R10B: the barn heard after the farm's lights, and nobody went
@@ -271,6 +278,11 @@ struct FS47FreeformDirector::FEffects
  FS47StrangeSound LowSound{ES47StrangeKind::Low};
  FS47StrangeSound OrbSound{ES47StrangeKind::Orb,false,true};
  FS47StrangeSound PassSound{ES47StrangeKind::Craft,true,false};
+ // SCEN-ARRAYORBS-20261121: the scenario's fourth light, the one standing over the truck from the third evening (one glow with its own
+ // unshadowed light, the orbs' own tune), and its hum.
+ FS47StrangeLights TruckRig;
+ bool bTruckRig=false;
+ FS47OrbBuzz TruckBuzz;
  bool OrbShadow[FS47DuskOrb::Count]={};
  TArray<bool> OrbShadowPick;
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
@@ -332,6 +344,7 @@ struct FS47FreeformDirector::FEffects
   for(int32 I=0;I<5;++I)if(auto* C=Mesh(FString::Printf(TEXT("FreeformFarmLight%d"),I),TEXT("/Engine/BasicShapes/Sphere.Sphere"),FVector(84,20,492),FVector(3.5),0xffe9df))FarmExtra.Add(C);
   // SKY-FX-20261115: eight glows with their own light, behind the loading screen; without NS_S47_Orb (or -S47FxOff) the spheres draw as before.
   bLowRig=LowRig.Build(M->Web.Get(),8,ES47StrangeKind::Low,TEXT("FreeformLowLight"));
+  bTruckRig=TruckRig.Build(M->Web.Get(),1,ES47StrangeKind::Orb,TEXT("FreeformTruckOrb")); // SCEN-ARRAYORBS-20261121
   if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(false);
   Orb=Mesh(TEXT("FreeformDuskOrb"),TEXT("/Engine/BasicShapes/Sphere.Sphere"),FVector(-3.25,2,-47),FVector(.85),0xffe7bd);
   if(Orb.IsValid())if(auto* Mat=Cast<UMaterialInstanceDynamic>(Orb->GetMaterial(0))){Mat->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xffe7bd));Mat->SetScalarParameterValue(TEXT("EmissivePower"),4.f);}
@@ -407,6 +420,7 @@ struct FS47FreeformDirector::FEffects
   if(Ufo)Ufo->Hide();
   for(FS47OrbBuzz& Bz:OrbBuzz)Bz.Stop();
   LowRig.Hide();LowSound.Stop();OrbSound.Stop();PassSound.Stop();
+  TruckRig.Hide();TruckBuzz.Stop(); // SCEN-ARRAYORBS-20261121
   for(int32 I=0;I<FS47DuskOrb::Count;++I)if(OrbShadow[I]){if(auto* L=OrbLight[I].Get())L->SetCastShadows(false);OrbShadow[I]=false;}
   for(int32 I=0;I<FS47DuskOrb::Count;++I){if(auto* Fx=OrbFx[I].Get())Fx->DeactivateImmediate();if(auto* L=OrbLight[I].Get())L->SetVisibility(false);}
   for(const FS47Obj O:{Sample,SampleRoad,Car})if(O.W==M->Web.Get()&&O)M->Web->SetVisible(O.I,false);
@@ -470,7 +484,8 @@ namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
- DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
+ DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=false;AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
+bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
  PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
@@ -585,7 +600,9 @@ void FS47FreeformDirector::Stop()
 }
 S47J::FObj FS47FreeformDirector::Save()const
 {
- auto O=S47J::New();S47J::Set(O,TEXT("duskOrb"),DuskOrb.Save());if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)S47J::Set(O,TEXT("highSky"),M->SkyVisitors->SaveFreeform());S47J::Set(O,TEXT("v"),1);if(!LightPlace.IsEmpty())S47J::Set(O,TEXT("lightPlace"),LightPlace);if(!ReportWitnessed.IsEmpty())S47J::Set(O,TEXT("reportSeen"),ReportWitnessed);if(!PlaceId.IsEmpty())S47J::Set(O,TEXT("place"),PlaceId);S47J::Set(O,TEXT("event"),Event);S47J::Set(O,TEXT("photo"),PhotoId);S47J::Set(O,TEXT("scene"),Scene);S47J::Set(O,TEXT("stage"),Stage);S47J::Set(O,TEXT("variant"),Variant);
+ auto O=S47J::New();S47J::Set(O,TEXT("duskOrb"),DuskOrb.Save());
+ if(const S47J::FObj A=AOrbs.Save();A.IsValid()&&A->Values.Num()>0)S47J::Set(O,TEXT("arrayOrbs"),A); // SCEN-ARRAYORBS-20261121
+if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)S47J::Set(O,TEXT("highSky"),M->SkyVisitors->SaveFreeform());S47J::Set(O,TEXT("v"),1);if(!LightPlace.IsEmpty())S47J::Set(O,TEXT("lightPlace"),LightPlace);if(!ReportWitnessed.IsEmpty())S47J::Set(O,TEXT("reportSeen"),ReportWitnessed);if(!PlaceId.IsEmpty())S47J::Set(O,TEXT("place"),PlaceId);S47J::Set(O,TEXT("event"),Event);S47J::Set(O,TEXT("photo"),PhotoId);S47J::Set(O,TEXT("scene"),Scene);S47J::Set(O,TEXT("stage"),Stage);S47J::Set(O,TEXT("variant"),Variant);
  S47J::Set(O,TEXT("seenDay"),SeenDay);if(DangerNight>0){S47J::Set(O,TEXT("dangerNight"),DangerNight);S47J::Set(O,TEXT("danger"),DangerCount);}if(SlotNight>0)S47J::Set(O,TEXT("slotNight"),SlotNight);if(PeekNight>0)S47J::Set(O,TEXT("peekNight"),PeekNight);if(PointNight>0){S47J::Set(O,TEXT("pointNight"),PointNight);S47J::Set(O,TEXT("pointOut"),PointCount);}S47J::Set(O,TEXT("minorLeft"),MinorLeft);S47J::Set(O,TEXT("minorBudget"),MinorBudget);S47J::Set(O,TEXT("investLeft"),InvestLeft);S47J::Set(O,TEXT("threatRollDay"),ThreatRollDay);S47J::Set(O,TEXT("majorRollDay"),MajorRollDay);S47J::Set(O,TEXT("lastThreatDay"),LastThreatDay);S47J::Set(O,TEXT("lastMajorDay"),LastMajorDay);
  S47J::Set(O,TEXT("lightRollDay"),LightRollDay);S47J::Set(O,TEXT("pendingLightNight"),PendingLightNight);if(LightAfter>0)S47J::Set(O,TEXT("lightAfter"),LightAfter);if(bLightOwed)S47J::Set(O,TEXT("lightOwed"),true);if(ObserverRollDay>0)S47J::Set(O,TEXT("observerRollDay"),ObserverRollDay);if(PendingObserverNight>0)S47J::Set(O,TEXT("pendingObserverNight"),PendingObserverNight);if(SiteRollDay>0)S47J::Set(O,TEXT("siteRollDay"),SiteRollDay);if(PendingSiteNight>0)S47J::Set(O,TEXT("pendingSiteNight"),PendingSiteNight);S47J::Set(O,TEXT("pendingThreatNight"),PendingThreatNight);S47J::Set(O,TEXT("pendingMajorNight"),PendingMajorNight);
  if(bCarLight){S47J::Set(O,TEXT("carLight"),true);if(CarLightClock>=0)S47J::Set(O,TEXT("carLightClock"),CarLightClock);}
@@ -922,10 +939,15 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
  {
   // ARRAY-ORBS (Tom, 8 November): the first time where they have always come, in front, so that they are seen; after that
   // anywhere over the array, by the visit's own seed. A fixture started by Force alone keeps the first spot.
-  const bool bHome=!NextPlace.IsEmpty()?(NextPlace==TEXT("home")):(DuskOrb.VisitsSoFar()==0||Forced);
+  bool bHome=!NextPlace.IsEmpty()?(NextPlace==TEXT("home")):(DuskOrb.VisitsSoFar()==0||Forced);
+  // SCEN-ARRAYORBS-20261121: one of scenario A's visits (nights 2 to 7, 18:30 to 23:15): over S-02 and S-03 (or the yard), and from
+  // the third evening all three in flight with a fourth over the truck (S47ArrayOrbsPlay.cpp).
+  const bool bScenario=ArrayOrbsTake(Id);
   DuskOrb.Started(M->Freeform->Clock());
+  if(bScenario&&AOrbsLights>0)DuskOrb.SetVisitLights(AOrbsLights);
   FVector2D Shift=FVector2D::ZeroVector;OrbPair=TEXT("S-02 and S-03");
-  if(!bHome)OrbSite(DuskOrb.VisitSeed(),Shift,OrbPair);
+  if(bScenario)ArrayOrbsSite(Shift,bHome,OrbPair);
+  if(!bHome&&!bScenario)OrbSite(DuskOrb.VisitSeed(),Shift,OrbPair);
   const double X=FS47DuskOrb::HomeX+Shift.X,Z=FS47DuskOrb::HomeZ+Shift.Y;
   Anchor=FVector(X,US47Night::SaroFloorAt(M->Web,X,Z)+FS47DuskOrb::HomeUp,Z);
   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: dusk orb visit: %d of %d lights, %.0f s, flight seed %d, between %s (%.0f %.0f)%s"),DuskOrb.VisitLights(),FS47DuskOrb::Count,DuskOrb.VisitSeconds(),DuskOrb.VisitSeed(),*OrbPair,X,Z,bHome?TEXT(", the first spot"):TEXT(""));
@@ -1118,7 +1140,9 @@ void FS47FreeformDirector::Draw()
    const double Show=Own*(I==0?1.:.7)*(Flee>=0?FMath::Clamp(1.-Flee/FS47DuskOrb::FleeSeconds,0.,1.):1.);
    Fx->SetWorldLocation(S47Three::ToUE(At));
    // PLAYTEST-D74-20261115 (Tom: «lys droner» should be heard near): a faint hum and crackle at the orb, louder the nearer.
-   Effects->OrbBuzz[I].Frame(M->Audio,M->Player!=nullptr,At,M->Player?M->Player->Pos:At+FVector(1e5,0,0),Show,FApp::GetDeltaTime());
+   // SCEN-ARRAYORBS-20261121 (the brief: «summingen slutter brått»): in the scenario's visits the hum stops dead as they go up.
+   if(bAOrbsVisit&&Flee>=0){if(Effects->OrbBuzz[I].Playing())Effects->OrbBuzz[I].Stop(.03);}
+   else Effects->OrbBuzz[I].Frame(M->Audio,M->Player!=nullptr,At,M->Player?M->Player->Pos:At+FVector(1e5,0,0),Show,FApp::GetDeltaTime());
    if(Film&&I>0){Film->SetWorldLocation(S47Three::ToUE(At));Film->SetWorldScale3D(FVector(.6*Show));Film->SetVisibility(Show>0,false);}
    // SKY-FX-20261115: each its own pale colour, a rare flicker, and going it shrinks as it dims.
    const int32 OrbOwn=OrbSeed*7+I*31;const double Flick=bCalmOrb?1.:S47StrangeLook::Flicker(Age,OrbOwn);const FLinearColor OrbTint=S47StrangeLook::Tint(OrbOwn,Age);
@@ -1135,7 +1159,21 @@ void FS47FreeformDirector::Draw()
    const bool bWant=Effects->OrbShadowPick.IsValidIndex(I)&&Effects->OrbShadowPick[I]&&OrbLightProbe==0;
    if(bWant!=Effects->OrbShadow[I])if(auto* L=Effects->OrbLight[I].Get()){L->SetCastShadows(bWant);Effects->OrbShadow[I]=bWant;}
   }
-  Effects->OrbSound.Frame(M,Here&&M->Player!=nullptr,OrbAts,OrbShows,OrbEar,FApp::GetDeltaTime(),TOptional<FVector>(),4);
+  // SCEN-ARRAYORBS-20261121: the fourth, standing over the truck from the scenario's third evening; up with the others when they go.
+  {
+   FVector TAt=FVector::ZeroVector;double TShow=0;
+   const bool bT=Here&&M->Player!=nullptr&&ArrayOrbsTruck(TAt,TShow)&&TShow>0;
+   if(Effects->bTruckRig)
+   {
+    if(bT){TArray<FS47StrangeLights::FSlot> Slot;FS47StrangeLights::FSlot S;S.At=TAt;S.Show=TShow;S.Size=.8;S.Seed=OrbSeed*7+97;Slot.Add(S);Effects->TruckRig.Frame(Slot,M->Player->EyeUE(),M->Player->ForwardUE(),Age,Low,bCalmOrb);}
+    else Effects->TruckRig.Hide();
+   }
+   if(bT&&OrbFleeAge<0)Effects->TruckBuzz.Frame(M->Audio,true,TAt,M->Player->Pos,TShow,FApp::GetDeltaTime());
+   else if(Effects->TruckBuzz.Playing())Effects->TruckBuzz.Stop(OrbFleeAge>=0?.03:.25);
+   if(bT){OrbAts.Add(TAt);OrbShows.Add(TShow);}
+  }
+  if(bAOrbsVisit&&OrbFleeAge>=0)Effects->OrbSound.Stop(.05); // (SCEN-ARRAYORBS-20261121: their drone stops dead too)
+  else Effects->OrbSound.Frame(M,Here&&M->Player!=nullptr,OrbAts,OrbShows,OrbEar,FApp::GetDeltaTime(),TOptional<FVector>(),4);
  }
  const bool Farm=Event==TEXT("farm_lights")||Event==TEXT("town_lights");
  const bool Sky=Event==TEXT("response_lights")||Event==TEXT("flyover")||(Farm&&SameScene());
@@ -1652,6 +1690,7 @@ void FS47FreeformDirector::Step(double Dt)
  if(!bEnabled||!M||!M->Freeform||!M->Freeform->Active()||!FMath::IsFinite(Dt)||Dt<=0)return;
  Effects->Build(this);StepGroup(Dt);if(M->Freeform->Held())return;
  Dt=FMath::Min(Dt,.25);ActiveTime+=Dt*TestScale;StepReactive(Dt);StepOwed();StepBarn();
+ StepArrayOrbs(Dt); // SCEN-ARRAYORBS-20261121 (S47ArrayOrbsPlay.cpp): it keeps to its own nights, hours and rules
  if(Missions)Missions->Step(Dt); // MISSION-ALDERETE-20261115: planned scenes, on this event place
  if(M->SkyVisitors)M->SkyVisitors->Step(Dt);
  const int32 Day=M->Freeform->Day();
@@ -1688,6 +1727,7 @@ void FS47FreeformDirector::Step(double Dt)
  StepMystery(Dt);
  if(Event.IsEmpty())
  {
+  if(StartArrayOrbsFlat())return; // SCEN-ARRAYORBS-20261121: the flat north's evening takes the visit's place
   if(!M->Freeform->InTutorial()&&DuskOrb.Ready(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false))return;
   // Twelve metres on one scheduler tick would almost never be met: this looks every second, for the player's arrival.
   if(PendingSiteNight==Day&&bNight&&ActiveTime>=SiteCheckAt)
@@ -1801,6 +1841,9 @@ void FS47FreeformDirector::Step(double Dt)
    OrbFleeAge+=Dt;
    if(OrbFleeAge>=FS47DuskOrb::FleeSeconds+.3){Finish(bPhoto,TEXT("The lights rose straight up the moment I came close."));return;}
   }
+  // SCEN-ARRAYORBS-20261121: the one over the truck keeps its distance as the others do (they go together).
+  else if(FVector TruckOrb;[&]{double Show=0;return ArrayOrbsTruck(TruckOrb,Show)&&Show>.5;}()&&FVector::Dist(M->Player->Pos,TruckOrb)<FS47DuskOrb::FleeRange)
+  {OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: dusk orb over the truck startled at %.1f s"),Age);}
   else for(int32 I=0;I<DuskOrb.VisitLights();++I)if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())>.5&&FVector::Dist(M->Player->Pos,OrbAt(I))<FS47DuskOrb::FleeRange)
   {
    OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: dusk orb %d startled at %.1f s"),I,Age);
@@ -1948,10 +1991,14 @@ void FS47FreeformDirector::ObserveVisitor(const FVector& At,bool Heard)
 void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
 {
  if(Event.IsEmpty())return;const auto* D=Definition(Event);const bool Threat=D&&D->Family==TEXT("threat");
+ // SCEN-ARRAYORBS-20261121: one of its visits, or its close pass, is over. The flat north's low lights as its visit leave no marks for
+ // a site's visit (the scenario has no contact): what they leave is the scenario's own.
+ const bool bScenarioFlat=bAOrbsVisit&&Event==TEXT("farm_lights");
+ ArrayOrbsEnded();
  // M1-MEASURE-20261113: the director's own events in the night's summary, when the player saw it (its bSeen: in view, heard near
  // for the steps, or photographed); an F10 one is not counted, as the happenings' own are not.
  if(bSeen&&!bForcedEvent)FS47Happenings::TellOther(M,*Event,FString::Printf(TEXT("day %d"),M&&M->Freeform?M->Freeform->Day():0));
- if((Event==TEXT("farm_lights")||Event==TEXT("town_lights"))&&M&&M->Freeform&&M->Freeform->FarmSite)
+ if((Event==TEXT("farm_lights")||Event==TEXT("town_lights"))&&!bScenarioFlat&&M&&M->Freeform&&M->Freeform->FarmSite)
  {
   // TOM-REPORTED-20261117: seen there (come near enough that they went up, OrbFleeAge: in the scene and in range; or photographed):
   // the report is done (ReportDone). Lights seen far off from somewhere else do not count.
@@ -3178,6 +3225,7 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  }
  Ok=FS47DuskOrb::SelfTest(Lines)&&Ok;
  Ok=FS47OrbBuzz::SelfTest(Lines)&&Ok;
+ Ok=FS47ArrayOrbs::SelfTest(Lines)&&Ok; // SCEN-ARRAYORBS-20261121
  Ok=S47StrangeLight::SelfTest(Lines)&&Ok;
  return Ok;
 }

@@ -17,6 +17,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SaroYard, Log, All);
 static TAutoConsoleVariable<int32> CVarYardReadable(TEXT("s47.saro.YardReadable"), 1,
  TEXT("YARD-READABLE-20261121: 1 (default) the truck pad's three flights down, railing openings, yellow edges and small lights; 0 the yard as it was ")
  TEXT("(the railing cut itself is chosen when SARO is built)."));
+static TAutoConsoleVariable<float> CVarYardBattery(TEXT("s47.saro.YardBattery"), .35f,
+ TEXT("PT160-DARK-20261121: the yard's step lights and post caps on their battery in a power cut: this share of their light at night whatever SARO's power (0: dark with SARO, as before)."));
 
 namespace
 {
@@ -301,7 +303,7 @@ void Update(AS47Web* W)
  FState* S = Find(W);
  if (!S || !S->bBuilt) return;
  const bool bOn = Enabled(), bShown = W->Area() == TEXT("saro");
- const float Power = bOn && bShown ? NightFactor(W) * S47ExteriorFixtures::SaroPower(W) : 0.f;
+ const float Power = bOn && bShown ? LightLevel(NightFactor(W), S47ExteriorFixtures::SaroPower(W), CVarYardBattery.GetValueOnGameThread()) : 0.f;
  // (every frame, as FS47SaroArrival::Update: an area's own visibility pass must not bring back what the cvar put away)
  for (const auto& P : S->Parts) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown && bOn, false);
  for (const auto& P : S->Rails) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown, false);
@@ -317,6 +319,11 @@ void Update(AS47Web* W)
  for (int32 I = 0; I < S->Lights.Num(); ++I) if (UPointLightComponent* L = S->Lights[I].Get())
  { L->SetVisibility(Power > .0001f); L->SetIntensity(S->Lumens[I] * Power); }
  for (const auto& M : S->Lenses) if (UMaterialInstanceDynamic* D = M.Get()) D->SetScalarParameterValue(TEXT("EmissivePower"), 3.f * Power);
+}
+
+float LightLevel(float Night, float SaroPower, float Battery)
+{
+ return FMath::Clamp(Night, 0.f, 1.f) * FMath::Max(FMath::Clamp(SaroPower, 0.f, 1.f), FMath::Clamp(Battery, 0.f, 1.f));
 }
 
 bool FloorAt(const AS47Web* W, double X, double Z, double& OutY)
@@ -404,6 +411,9 @@ bool SelfTest(TArray<FString>& Out)
   C(Near >= 0 && Near <= T.Near, FString::Printf(TEXT("%s: %s in %.1f m (was %s)"), T.Name, bLow ? TEXT("up onto the pad") : TEXT("down to the ground east"), Near,
    Before < 0 ? TEXT("no way within the yard") : *FString::Printf(TEXT("%.1f m"), Before)));
  }
+ // PT160-DARK-20261121: in a cut the step lights stay on at the battery's share at night, full with SARO's power, nothing by day
+ C(LightLevel(1, 0, .35f) > .3f && LightLevel(1, 0, .35f) < .5f && LightLevel(1, 1, .35f) == 1.f && LightLevel(0, 0, .35f) == 0.f && LightLevel(1, 0, 0) == 0.f,
+  TEXT("PT160-DARK: the step lights fall back to a dim battery light in a power cut at night (0.35 of full), full with power, off by day"));
  return OK;
 }
 }

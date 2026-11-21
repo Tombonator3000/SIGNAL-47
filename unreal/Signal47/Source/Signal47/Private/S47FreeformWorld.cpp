@@ -1,4 +1,6 @@
 #include "S47FreeformWorld.h"
+#include "S47TonightNote.h"
+#include "S47HudGauges.h"
 #include "S47FabFactory.h"
 #include "S47Openings.h"
 #include "S47PhotoOwn.h"
@@ -937,6 +939,8 @@ void FS47FreeformWorld::ApplyPilots()
   if((Id==ServiceTarget&&Service>=3&&Service<=8)||(Working&&Id==Working->Junction))Want=2;
   // ARRAY-WORK-20261120: a dish with no power has a dead pilot; a sabotaged cabinet's pilot flickers as it shorts
   if(S47ArrayWork::Faults()&&Want!=2){bool bSab=false;const S47ArrayWork::EFault K=DishFault(Id,&bSab);if(K==S47ArrayWork::EFault::NoPower&&!(Id==ServiceTarget&&ServiceKind==S47ArrayWork::EFault::None))Want=4;if(bSab&&S47ArrayWork::Sabotage())Want=SabAge<1.6?5:4;}
+  // SCEN-ARRAYORBS-20261121: a working cabinet's pilot goes dark in step with its antenna's drop-out under the lights (S47ArrayOrbs.h)
+  if(Want==0&&M->Freeform->Director&&M->Freeform->Director->ArrayOrbsPilotDark(Id))Want=4;
   if(Want==PilotShown[I])continue;
   PilotShown[I]=int8(Want);
   G->SetColor(Pk,Want==0?(Id==TEXT("S-03")?PilotGreen:PilotBase[I]):Want==2?PilotAmber:Want==4?FLinearColor::Black:PilotRed);
@@ -1704,8 +1708,11 @@ bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& Reques
  int32 Index=INDEX_NONE;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==Target)Index=I;
  // Authored cabinet items use the existing HUD fallback; not all have native Inter overrides.
  if(Index<0||!M->Web->Item(TEXT("field:")+Target))return false;
- ServiceTarget=Target;if(!bTraining&&RequestedDish.IsEmpty())OrdinaryServiceSerial=(OrdinaryServiceSerial+1)%27;
- Service=1;Settle=0;LastFaultDay=M->Freeform->Day();M->Web->SetDishRemoteAvailable(Index,false);
+ // PT160: a dish asked for by name that is the next ordinary one (the first night's NO POWER takes NextServiceDish) moves the ordinary
+ // turn on too, or the next day's fault falls on the dish just mended
+ if(!bTraining&&!RequestedDish.IsEmpty()&&RequestedDish==NextServiceDish())for(int32 Skip=0;Skip<27&&Wear.BranchOfDish(OrdinaryServiceDish(OrdinaryServiceSerial));++Skip)OrdinaryServiceSerial=(OrdinaryServiceSerial+1)%27;
+ ServiceTarget=Target;if(!bTraining&&(RequestedDish.IsEmpty()||RequestedDish==OrdinaryServiceDish(OrdinaryServiceSerial)))OrdinaryServiceSerial=(OrdinaryServiceSerial+1)%27;
+ Service=1;Settle=0;LastFaultDay=M->Freeform->Day();MendedKind=S47ArrayWork::EFault::None;M->Web->SetDishRemoteAvailable(Index,false);
  // ARRAY-WORK-20261120: what kind of fault (an explicit one, else drawn for one the station picks; the training S-03 and a requested dish
  // keep the old relay order), whether a hand did it, and how it reads at the dish
  using EK=S47ArrayWork::EFault;
@@ -2067,6 +2074,16 @@ int32 FS47FreeformWorld::ChargerState() const
  if(!M||!M->Freeform||!M->Freeform->HasPowerForReactiveLight())return 0;
  return LampCharging()?1:2;
 }
+FString FS47FreeformWorld::FlashlightHelp() const
+{
+ return FlashlightHelpIn(ChargerPlaced(),!M||!M->Freeform||M->Freeform->HasPowerForReactiveLight(),InventoryCount(TEXT("cell")));
+}
+FString FS47FreeformWorld::FlashlightHelpIn(bool bCharger,bool bPower,int32 Cells)
+{
+ if(Cells>0)return FString::Printf(TEXT("A spare dry cell is in SARO's stock (%d): lamp off, then F to swap it in."),Cells);
+ if(!bPower)return TEXT("The charger is dark while the station's power is out: start the standby generator behind the control room (its box blinks red), or buy dry cells at Earl's (1420 AM) or the Feed & Seed.");
+ return FlashlightHelpFor(bCharger)+TEXT(" A rest at the station charges it too.");
+}
 FString FS47FreeformWorld::FlashlightHelpFor(bool bCharger)
 {
  return bCharger?FString(TEXT("Put the lamp on the charger on the hall dresser, or buy dry cells at Earl's (1420 AM) or the Feed & Seed."))
@@ -2109,6 +2126,8 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
  // D45-20261110 (Tom: where is the flashlight's charger?): the help says where it charges and where cells are sold, plainly
  C(FlashlightHelpFor(true).Contains(TEXT("charger on the hall dresser"))&&FlashlightHelpFor(true).Contains(TEXT("Feed & Seed"))&&FlashlightHelpFor(true).Contains(TEXT("Earl's"))
   &&!FlashlightHelpFor(false).Contains(TEXT("dresser"))&&FlashlightHelpFor(false).Contains(TEXT("indoors at SARO")),TEXT("D45: the flashlight help names the charger on the hall dresser and the two counters that sell dry cells"));
+ C(FlashlightHelpIn(true,true,0).Contains(TEXT("hall dresser"))&&FlashlightHelpIn(true,true,0).Contains(TEXT("rest at the station"))&&FlashlightHelpIn(true,false,0).Contains(TEXT("standby generator"))
+  &&!FlashlightHelpIn(true,false,0).Contains(TEXT("Put the lamp"))&&FlashlightHelpIn(true,false,2).Contains(TEXT("then F")),TEXT("PT160-DARK: the flashlight help says the spare cell's swap first, in a cut that the charger is dark and where the generator is, and that a rest at the station charges it"));
  FS47FreeformWorld W(nullptr);W.Begin();C(W.InventoryCount(TEXT("fuse"))==3&&W.InventoryCount(TEXT("relay"))==1&&W.InventoryCount(TEXT("fuel"))==2,TEXT("Freeform depot starts with bounded essential spares"));
  W.AddItem(TEXT("relay"),200);C(W.InventoryCount(TEXT("relay"))==99,TEXT("Freeform stock is bounded"));for(int32 I=0;I<99;++I)W.Consume(TEXT("relay"));C(!W.Consume(TEXT("relay"))&&W.InventoryCount(TEXT("relay"))==0,TEXT("Freeform cannot consume nonexistent stock"));
  W.Item=TEXT("fuel");W.Contents.Add(TEXT("fuel"),1);W.Payload=3;W.bParcelWasLoaded=true;W.Delivered=4;W.DeliveredByTruck=3;W.ServiceDeliveries=2;W.DonorTests=1;W.ServiceTests=2;W.Service=4;W.Fuel=.7;W.BenchJob=TEXT("donor");W.BenchSeconds=1.2;W.GeneratorSeconds=7200;W.bGenerator=true;
@@ -2342,6 +2361,23 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
    Sh.Stop();ShBack.Stop();
   }
  }
+ // PT160-DARK-20261121 (playtest d160, night 2: a cut with a dead flashlight, eleven minutes blind in the yard): the cut beacon blinks
+ // only in a cut with the set standing, never quite dark; NOW's row in a cut is the generator's, first in the night's order, with the
+ // way to it in its one sentence
+ {
+  C(CutBeaconWanted(true,true,true,false)&&!CutBeaconWanted(true,true,true,true)&&!CutBeaconWanted(true,true,false,false)&&!CutBeaconWanted(true,false,true,false)&&!CutBeaconWanted(false,true,true,false),
+   TEXT("PT160-DARK: the generator's cut beacon is lit only in a power cut at SARO with the set standing (and with s47.gen.CutBeacon)"));
+  bool bBlink=CutBeaconLevel(0)==1.f&&CutBeaconLevel(.8)>0.f&&CutBeaconLevel(.8)<.3f&&CutBeaconLevel(1.25)==1.f&&CutBeaconLevel(-1)==0.f;
+  C(bBlink,TEXT("PT160-DARK: the beacon blinks (full, then a dim glow, never dark) about once a second"));
+  S47TonightNote::FIn CutIn;CutIn.bFreeform=true;CutIn.Clock=2*86400.+.5*3600.;
+  CutIn.Tasks.Add({TEXT("OPS / Pick a job card in DAILY WORK."),false});CutIn.Tasks.Add({PowerCutRow(),false});
+  CutIn.NextRow=PowerCutRow();CutIn.Next=S47HudGauges::CardLine(TEXT("POWER CUT: START THE STANDBY GENERATOR."));
+  const S47TonightNote::FNote CutNote=S47TonightNote::Gather(CutIn,true);
+  const S47TonightNote::FLine* CutNext=CutNote.Lines.FindByPredicate([](const S47TonightNote::FLine& Ln){return Ln.Mark==S47TonightNote::EMark::Next;});
+  const FString CutWhat=CutNext?CutNext->What.ToLower():FString();
+  C(S47TonightNote::RankOf(PowerCutRow(),false)==0&&CutNext&&CutWhat.Contains(TEXT("generator"))&&CutWhat.Contains(TEXT("west steps"))&&CutWhat.Contains(TEXT("service door")),
+   *FString::Printf(TEXT("PT160-DARK: in a power cut NOW's next row names the standby generator and the way to it (\"%s\")"),CutNext?*S47TonightNote::LineText(*CutNext):TEXT("none")));
+ }
  {
   // PT159-GEN-IDLE-20261121: started at 09:07 with the mains on (the d159 playtest) the six-hour tank lasts well past the night; a
   // power cut or a case test on the generator burns at the full rate; a start is remembered after it is shut down, across a Continue.
@@ -2383,6 +2419,15 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
   C(AwQ.DishFault(TEXT("S-13"))==EK::NoPower&&AwQ.DishFault(TEXT("S-16"))==EK::Skewed&&AwQ.DishFault(TEXT("S-14"))==EK::NoPower&&AwQ.DishFault(TEXT("S-17"))==EK::NoDrive&&AwQ.DishWorking(TEXT("S-03"))&&AwQ.DownDishes().Num()==15
    &&(!S47ArrayWork::Sectors()||(!AwQ.SkyHeard(270)&&AwQ.SkyHeard(26)&&S47ArrayWork::CoreDishes().Contains(AwQ.HeardBy(26,4))))&&S47ArrayWork::CoreDishes().Contains(AwQ.LightsDish(9)),
    TEXT("ARRAY-WORK: a worn station's dishes read by their branch's fault; only the core's cone is heard; the lights go to a working core dish"));
+  // PT160 (playtest d160, 355): a fault mended by its test keeps its kind for the sign-off (MAINTENANCE does not say RELAY for a fuse
+  // job), through Save/Continue, and has none once the order is closed or a new fault is drawn
+  FS47FreeformWorld AwM(nullptr);AwM.Begin();AwM.Wear=FS47ArrayWear();AwM.Service=8;AwM.ServiceTarget=TEXT("S-05");AwM.ServiceKind=EK::NoPower;
+  const bool bOpenKind=AwM.OrderFaultKind()==EK::NoPower;
+  AwM.Service=9;AwM.ServiceMended();
+  FS47FreeformWorld AwN(nullptr);AwN.Begin(S47J::Read(S47J::Write(AwM.Save())));
+  const bool bKept=AwM.ServiceFaultKind()==EK::None&&!AwM.HasArrayFault()&&AwM.OrderFaultKind()==EK::NoPower&&AwN.OrderFaultKind()==EK::NoPower&&AwN.ServiceFaultKind()==EK::None;
+  AwN.Service=0;
+  C(bOpenKind&&bKept&&AwN.OrderFaultKind()==EK::None,TEXT("PT160: a NO POWER order tested and waiting for its sign-off still reads NO POWER (not RELAY), after Save/Continue too; none with no order"));
  }
  OK &= FS47FreeformCarry::SelfTest(Lines);return OK;
 }

@@ -303,6 +303,16 @@ namespace S47FreeformTerminal
    +SOverlay::Slot()[SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(Fill()).BorderBackgroundColor_Lambda([Level,AmberNow]{const float L=Level();FLinearColor C=AmberNow;C.A=L<0?0.f:.16f*L;return FSlateColor(C);})]
    +SOverlay::Slot()[SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(DueOutline()).BorderBackgroundColor_Lambda([Level,AmberNow]{const float L=Level();FLinearColor C=FMath::Lerp(AmberNow,S47Kit::Css(0xffe2b0),L<0?0.f:L);C.A=L<0?0.f:.35f+.65f*L;return FSlateColor(C);})];
  }
+ FW HoldRoom(FW Key,int32 WhyLines)
+ {
+  // the stand-in: Big's label line (Mono 28, ContentPadding 16,9, the style's frame) and the why-line's lines (Mono 20 in WhyStyled's
+  // 6,2 border, 2 above): the same fonts, so the room scales as the key does
+  FString Lines(TEXT("X"));for(int32 I=1;I<FMath::Max(1,WhyLines);++I)Lines+=TEXT("\nX");
+  const FW Room=SNew(SVerticalBox).Visibility(EVisibility::Hidden)
+   +SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SBox).Padding(FMargin(16,9))[SNew(STextBlock).Text(FText::FromString(TEXT("X"))).Font(S47Style::Mono(28))]]
+   +SVerticalBox::Slot().AutoHeight().Padding(0,2,0,0)[SNew(SBox).Padding(FMargin(6,2))[SNew(STextBlock).Text(FText::FromString(Lines)).Font(S47Style::Mono(20))]];
+  return SNew(SOverlay)+SOverlay::Slot()[Room]+SOverlay::Slot().VAlign(VAlign_Top)[Key];
+ }
  bool SelfTest(TArray<FString>& Report)
  {
   bool bDueOk=true;
@@ -338,7 +348,21 @@ namespace S47FreeformTerminal
   const FString Cut=FitWords(Walkie,30,Len),Whole=FitWords(Walkie,200,Len),Word=FitWords(TEXT("ALDERETE"),6,Len);
   const bool bFit=Cut==TEXT("At 09:47 the walkie went to...")&&Whole==Walkie&&Word==TEXT("ALD...")&&FitWords(Walkie,0,Len).IsEmpty();
   Report.Add(FString::Printf(TEXT("%s freeform terminal: a record's title ends at a word (\"%s\"), whole when it fits"),bFit?TEXT("ok"):TEXT("FAIL"),*Cut));
-  return bOk&&bSafe&&bDueOk&&bFit;
+  // PT160 (playtest d160, 382->383): a held key keeps its height whether its grey reason shows or not (the TUNE page's START RECORDING)
+  bool bHold=true;
+  if(FSlateApplication::IsInitialized())
+  {
+   const TSharedRef<bool> bOn=MakeShared<bool>(false);
+   const TAttribute<bool> Lit=TAttribute<bool>::CreateLambda([bOn]{return *bOn;});
+   const TSharedRef<SBox> Box=SNew(SBox).WidthOverride(260)[HoldRoom(Big(FString(TEXT("START RECORDING")),nullptr,1,Lit,FString(TEXT("NOT ON THE CARD YET: TUNE FREQUENCY, GAIN AND BANDWIDTH."))))];
+   Box->SlatePrepass(1.f);const float Grey=float(Box->GetDesiredSize().Y);
+   *bOn=true;Box->SlatePrepass(1.f);const float Locked=float(Box->GetDesiredSize().Y);
+   const TSharedRef<SBox> Bare=SNew(SBox).WidthOverride(260)[Big(FString(TEXT("START RECORDING")),nullptr,1,true)];
+   Bare->SlatePrepass(1.f);const float Key=float(Bare->GetDesiredSize().Y);
+   bHold=Grey>0&&FMath::Abs(Grey-Locked)<.5f&&Locked>Key;
+   Report.Add(FString::Printf(TEXT("%s freeform terminal: a held key is %.0f high with its grey reason and %.0f lit (the key alone %.0f): the page does not move at the lock"),bHold?TEXT("ok"):TEXT("FAIL"),Grey,Locked,Key));
+  }
+  return bOk&&bSafe&&bDueOk&&bFit&&bHold;
  }
  // What a tube does that a drawing of one does not: the picture opens from a line when the set comes on, a faint hum bar drifts
  // through it now and then, and what is on the air tonight tears lines out of it. A page change is just the new page, as on a real

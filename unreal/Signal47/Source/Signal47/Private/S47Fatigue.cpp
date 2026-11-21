@@ -392,10 +392,11 @@ void FS47Fatigue::Desk(double Hours)
 	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: desk work %.2f h, awake %.1f h"), Hours, Awake);
 }
 
-FString FS47Fatigue::BedLine(double Seconds, EBed Where) const
+FString FS47Fatigue::BedLine(double Seconds, EBed Where, const FString& InBed) const
 {
 	const double Hours = FMath::Max(0.0, FMath::IsFinite(Seconds) ? Seconds : 0.0) / 3600.0;
-	const TCHAR* Bed = Where == EBed::Motel ? TEXT("In the motel bed") : Where == EBed::Cot ? TEXT("On the cot in the truck bed") : TEXT("In the chair in the control room, the receiver ticking");
+	// PT160 (playtest d160, 424): the SARO field cot rests as the station but is not the control room's chair: it names itself
+	const TCHAR* Bed = !InBed.IsEmpty() ? *InBed : Where == EBed::Motel ? TEXT("In the motel bed") : Where == EBed::Cot ? TEXT("On the cot in the truck bed") : TEXT("In the chair in the control room, the receiver ticking");
 	if (Hours < S47FatigueLocal::NapSeconds / 3600.0) return TEXT("SLEEP / None. You sit with your eyes open.");
 	const double Left = AfterSleep(Awake, Hours, Where, Caf);
 	if (Caf > WiredCaffeine && Hours >= 2.0) return FString::Printf(TEXT("SLEEP / %s: the coffee is still loud in you. It will be a thin sleep."), Bed);

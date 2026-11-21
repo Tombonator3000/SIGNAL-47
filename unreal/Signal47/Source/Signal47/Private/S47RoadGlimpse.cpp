@@ -14,7 +14,7 @@ namespace S47RoadGlimpseLocal
  constexpr double TallSeconds=3.,LowSeconds=1.8,LookSeconds=.8;
  // A margin past the closest it may come, so that it is off the road with room to spare.
  constexpr double Spare=5;
- double Seconds(const S47RoadGlimpse::FPlan& P){return P.Body==S47RoadGlimpse::EBody::Low?LowSeconds:TallSeconds;}
+ double Seconds(const S47RoadGlimpse::FPlan& P){return (P.Body==S47RoadGlimpse::EBody::Low?LowSeconds:TallSeconds)*(FMath::IsFinite(P.Slow)?FMath::Clamp(P.Slow,.5,3.):1.);}
 }
 
 const TCHAR* S47RoadGlimpse::PathOf(const FString& Id)
@@ -122,7 +122,8 @@ FString S47RoadGlimpse::Record(const FPlan& P,const FString& Clock)
 {
  const TCHAR* From=P.Side>0?TEXT("right"):TEXT("left");
  if(P.Body==EBody::Low)
-  return FString::Printf(TEXT("At %s, driving, something low crossed the highway a long way ahead in the lights, from the %s, fast and on four legs, longer in the body than a dog and wrong in the way it moved. It was off the road before I came up to the place."),*Clock,From);
+  return FString::Printf(TEXT("At %s, driving, something low crossed the highway a long way ahead in the lights, from the %s, fast and on four legs, longer in the body than a dog and wrong in the way it moved.%s It was off the road before I came up to the place."),*Clock,From,
+   P.bLooks?TEXT(" Halfway over it stopped, flat to the road, and turned its head to the truck."):TEXT("")); // (SCEN-CATTLEGUARD-20261121: its stop on the crown)
  return FString::Printf(TEXT("At %s, driving, something tall and thin crossed the highway a long way ahead in the lights, from the %s, in long strides%s. It was off the road before I came up to the place. Nothing on either shoulder when I went by."),
   *Clock,From,P.bLooks?TEXT(", and stood a moment on the crown of the road turned toward the truck"):TEXT(""));
 }

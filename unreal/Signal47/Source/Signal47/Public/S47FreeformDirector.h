@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47DuskOrb.h"
+#include "S47ArrayOrbs.h"
 #include "S47FreeformObservation.h"
 #include "S47NightTiers.h"
 class US47Main;
@@ -284,6 +285,18 @@ public:
 
  const FString& ActiveEvent() const { return Event; }
  const FString& EventId() const { return Event; }
+ // SCEN-ARRAYORBS-20261121 (S47ArrayOrbs.h, S47ArrayOrbsPlay.cpp): scenario A over the antennas, its state, and what the world reads of
+ // it now: S-02 or S-03 dropping out on the receiver (the array PC's NO SIGNAL), their cabinets' pilots dark in step, the light over the
+ // truck (three-space, and how much of it shows). For its game test (-S47ArrayOrbsTest): its rules live outside a real game, the place
+ // (empty: the seed's), the evenings already seen, a visit started now, the close pass asked for now.
+ const FS47ArrayOrbs& ArrayOrbs() const{return AOrbs;}
+ FString ArrayOrbsPlace() const;
+ bool ArrayOrbsDropout(const FString& Dish) const{return bAOrbsVisit&&AOrbsDrop!=0&&Dish==FS47ArrayOrbs::DishOf(AOrbsDrop);}
+ bool ArrayOrbsPilotDark(const FString& Dish) const{return ArrayOrbsDropout(Dish);}
+ bool ArrayOrbsTruck(FVector& OutAt,double& OutShow) const;
+ bool ArrayOrbsVisit() const{return bAOrbsVisit;}
+ void DevArrayOrbs(const FString& Place,int32 Evenings){bAOrbsTest=true;AOrbsPlace=Place;AOrbs.Reset();AOrbs.TestEvenings(Evenings);}
+ bool DevArrayOrbsVisit();
  FString StageName() const { return FString::Printf(TEXT("phase%d"),Stage); }
  bool CancelForTest();
  void TestKeepGroup(){bTestKeepGroup=true;}
@@ -427,4 +440,20 @@ private:
  bool Night() const;
  void StepGroup(double Dt);
  bool bTestKeepGroup=false; // A test that stops the planner still needs the bodies to walk.
+ // SCEN-ARRAYORBS-20261121 (S47ArrayOrbsPlay.cpp): the scenario's state (saved "arrayOrbs"), the place the test gave it, its rules live
+ // for the test; bAOrbsVisit while the event up is one of its visits (not saved: a Continue ends a visit as the dusk orb's own), whether
+ // the player was out on the ground while it was up, the drop-out now, the tries for Earl's line and the close pass, the first drop-out told.
+ FS47ArrayOrbs AOrbs;
+ FString AOrbsPlace;
+ bool bAOrbsTest=false,bAOrbsVisit=false,bAOrbsWasOut=false,bAOrbsTruck=false,bAOrbsTold=false,bAOrbsPass=false;
+ int32 AOrbsDrop=0,AOrbsLights=0;
+ double AOrbsCallTry=0,AOrbsPassTry=0,AOrbsVisitClock=-1;
+ bool ArrayOrbsLive() const;
+ // At the start of a dusk_orb (or the flat's low lights): whether this visit is the scenario's, and where it hangs (Start's Anchor).
+ bool ArrayOrbsTake(const FString& Id);
+ void ArrayOrbsSite(FVector2D& InOutShift,bool& bInOutHome,FString& InOutPair);
+ void ArrayOrbsEnded();
+ void StepArrayOrbs(double Dt);
+ // The flat north's evening: the low lights over land:flat_north in place of the dusk orb's visit (true: started).
+ bool StartArrayOrbsFlat();
 };

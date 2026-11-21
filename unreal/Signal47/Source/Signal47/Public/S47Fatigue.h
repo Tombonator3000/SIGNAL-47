@@ -62,8 +62,9 @@ public:
 	void FillThermos() { Thermos = ThermosHolds; }
 	/** The Mesa's price paid from loose change (cents), breaking a dollar when short: the dollars to take off the budget now (0 or 1). */
 	static int32 DinerDollarsOf(int32 ChangeCents, int32& OutChangeAfter);
-	/** What a wait of this long here will be as sleep, in words and no numbers (FS47FreeformSession::WaitConsequences). */
-	FString BedLine(double Seconds, EBed Where) const;
+	/** What a wait of this long here will be as sleep, in words and no numbers (FS47FreeformSession::WaitConsequences).
+	 *  PT160: InBed names the bed in the line ("On the field cot in the east wing test lab"); empty, the bed of Where. */
+	FString BedLine(double Seconds, EBed Where, const FString& InBed = FString()) const;
 
 	/** How tired, 0 rested to 1 dead on your feet: what the others read (0 in a developer run unless F10 set it). */
 	double Level() const;

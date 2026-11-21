@@ -77,6 +77,7 @@ namespace
  TAutoConsoleVariable<float> CvLabMoodCd(TEXT("s47.eastwing.LabMoodCd"),45.f,TEXT("East Wing, LabMood: the beam's candela (0: no beam)."));
  TAutoConsoleVariable<float> CvLabMoodCone(TEXT("s47.eastwing.LabMoodCone"),22.f,TEXT("East Wing, LabMood: the beam's outer cone in degrees (the inner is 9/16 of it)."));
  TAutoConsoleVariable<float> CvLabMoodScatter(TEXT("s47.eastwing.LabMoodScatter"),2.f,TEXT("East Wing, LabMood: the beam's volumetric scattering (over 1 lights the air more than the floor)."));
+ TAutoConsoleVariable<int32> CvLabNightLight(TEXT("s47.eastwing.LabNightLight"),1,TEXT("PT160-DARK-20261121: 1 (default) the test lab's tubes come on for one in the lab at night with current, unless he switched them off on this visit. 0: as before (the switch only)."));
  float LabMoodAmount=0.f;
  // Exterior wall planes of the exported shell, wall thickness and openings (three.js metres).
  constexpr double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,H=3.6,Ceil=3.32;
@@ -281,6 +282,7 @@ void FS47EastWing::UseTubeSwitch()
 {
  if(!M||!M->IsFreeform())return;
  bTubesOn=!bTubesOn;
+ bLabHeldOff=!bTubesOn&&bLabWasIn; // PT160-DARK-20261121: switched off by hand in the lab: left off until he leaves it
  if(M->Audio){FS47Sound S;S.At=S47Three::ToUE(FVector(22.9,1.3,Z1-T));S.Gain=.45f;M->Audio->Sfx(M->Audio->Or(TEXT("small_switch"),TEXT("switch")),S);}
  const bool Powered=M->Freeform&&M->Freeform->HasPowerForReactiveLight();
  if(M->UI)M->UI->Toast(FString::Printf(TEXT("East wing ceiling lights %s.%s"),bTubesOn?TEXT("ON"):TEXT("OFF"),bTubesOn&&!Powered?TEXT(" No power: the tubes stay dark until the station has current."):TEXT("")),3);
@@ -700,6 +702,23 @@ bool FS47EastWing::Step(float Dt)
   const bool Free=M->IsFreeform();
   const bool Powered=Free?(M->Freeform&&M->Freeform->HasPowerForReactiveLight()):(M->Story&&M->Story->bPowered);
   DoorControls();LeafControls();TubeSwitchControls();GarageSwitchControls();StepDoor(Dt,Free,Powered);
+  // PT160-DARK-20261121: the test lab lit at night for one in it (s47.eastwing.LabNightLight)
+  if(Free&&bTubeSwitch&&M->Player&&M->Freeform)
+  {
+   const FBox2D Lab=Room(0);
+   const bool bIn=Shown&&M->Mode==US47Main::EMode::Play&&Lab.IsInside(FVector2D(M->Player->Pos.X,M->Player->Pos.Z))&&M->Player->FloorY<2.;
+   if(!bIn)bLabHeldOff=false;
+   const double Hour=FMath::Fmod(FMath::Fmod(M->Freeform->Clock(),86400.)+86400.,86400.)/3600.;
+   if(LabAutoOn(CvLabNightLight.GetValueOnGameThread()!=0,Free,Powered,bIn,Hour>=18.||Hour<7.,bTubesOn,bLabHeldOff))
+   {
+    bTubesOn=true;
+    if(M->Audio){FS47Sound S;S.At=S47Three::ToUE(FVector(22.9,1.3,Z1-T));S.Gain=.45f;M->Audio->Sfx(M->Audio->Or(TEXT("small_switch"),TEXT("switch")),S);}
+    if(M->UI)M->UI->Toast(TEXT("You find the switch inside the lab door: the tubes flicker on."),3);
+    UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing lab tubes on for one in the lab at night (hour %.2f, %s)"),Hour,bLabWasIn?TEXT("power back"):TEXT("came in"));
+    M->RequestAutosave();
+   }
+   bLabWasIn=bIn;
+  }
   for(int32 I=0;I<2;++I)LeafAmount[I]=FMath::FInterpConstantTo(LeafAmount[I],Free&&LeafOpen[I]?1.:0.,double(Dt),2.5);
   // Tubes strike on / die off individually (S47TubeFlicker); the diffuser glow follows their mean.
   {
@@ -857,7 +876,10 @@ bool FS47EastWing::Step(float Dt)
   {TEXT("20-parking-aisle"),39.0,17.0,1.20,-.22},
   {TEXT("21-parking-surface"),29.0,16.5,0.,-.48},
   {TEXT("22-desert-relief-near"),24.0,24.0,PI,-.62},
-  {TEXT("23-desert-relief-grazing"),24.0,24.0,PI,-.12}};
+  {TEXT("23-desert-relief-grazing"),24.0,24.0,PI,-.12},
+  // PT160-DARK-20261121: the generator's box from beside it, from the pad and from the yard; the pad's west and east steps; the lab's cot
+  {TEXT("24-gen-box-pocket"),5.9,8.6,PI/4,-.37},{TEXT("25-gen-from-pad"),9.5,9.0,1.275,-.23},{TEXT("26-yard-west-steps"),8.8,10.7,PI/2,-.30},
+  {TEXT("27-yard-east-steps"),15.5,8.0,PI/2,-.15},{TEXT("28-lab-cot"),24.0,1.5,2.06,-.25},{TEXT("29-gen-from-yard"),11.5,13.5,.841,-.12}};
  const double Now=FPlatformTime::Seconds();
  if(ShotStage==0)
  {
@@ -879,7 +901,9 @@ bool FS47EastWing::Step(float Dt)
    M->Freeform->Field->AddItem(TEXT("fragment"));
    UE_LOG(LogS47EastWing,Display,TEXT("S47: explicit isolated sample-holder visual fixture"));
   }
-  ShotAt=Now+6;ShotStage=!bFrameShots&&FParse::Param(FCommandLine::Get(),TEXT("S47GroundReliefShots"))?43:1;return true;
+  ShotAt=Now+6;ShotStage=!bFrameShots&&FParse::Param(FCommandLine::Get(),TEXT("S47GroundReliefShots"))?43:1;
+  {int32 From=0;if(!bFrameShots&&FParse::Value(FCommandLine::Get(),TEXT("S47EastWingFrom="),From)&&From>0)ShotStage=2*From+1;} // PT160-DARK-20261121: from that view on
+  return true;
  }
  if(Now<ShotAt)return true;
  if(bFrameShots)
@@ -935,7 +959,9 @@ bool FS47EastWing::Step(float Dt)
  {
   const FString Dir=FPaths::ProjectSavedDir()/TEXT("EastWingShots");IFileManager::Get().MakeDirectory(*Dir,true);
   FScreenshotRequest::RequestScreenshot(Dir/(FString(Views[I].Name)+TEXT(".png")),false,false);ShotAt=Now+1.2;
-  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing shot %s floor %.2f"),Views[I].Name,M->Player->FloorY);
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing shot %s floor %.2f power %d beacon %d lab tubes %d clock %.2f"),Views[I].Name,M->Player->FloorY,
+   M->Freeform&&M->Freeform->HasPowerForReactiveLight()?1:0,M->Freeform&&M->Freeform->Field&&M->Freeform->Field->CutBeaconLit()?1:0,bTubesOn?1:0,
+   M->Freeform?FMath::Fmod(M->Freeform->Clock(),86400.)/3600.:-1.);
  }
  ++ShotStage;return true;
 }
@@ -984,6 +1010,11 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
  }
  // FIX10-10: the wing's tubes are off at the first start of Freeform (no saved key = off), saved when switched on, dark without power.
  {
+  // PT160-DARK-20261121: the lab's tubes come on at night with current for one in it, not by day, not without current, not if he put them off
+  const bool bLabAuto=LabAutoOn(true,true,true,true,true,false,false)&&!LabAutoOn(true,true,false,true,true,false,false)&&!LabAutoOn(true,true,true,false,true,false,false)
+   &&!LabAutoOn(true,true,true,true,false,false,false)&&!LabAutoOn(true,true,true,true,true,false,true)&&!LabAutoOn(false,true,true,true,true,false,false)&&!LabAutoOn(true,false,true,true,true,false,false)
+   ;Good&=bLabAuto;
+  Lines.Add(FString(bLabAuto?TEXT("PASS "):TEXT("FAIL "))+TEXT("PT160-DARK: the east wing test lab lights for one in it at night with current (unless he switched it off there), not by day or without current"));
   FS47EastWing W(nullptr);bool Ok=!W.bTubesOn&&W.TubeTarget(true,true,true)==0.f;
   W.Begin(nullptr);Ok&=!W.bTubesOn&&!S47J::Bool(W.Save(),TEXT("tubes"),true);
   auto Old=S47J::New();S47J::Set(Old,TEXT("garage"),1.);W.Begin(Old);Ok&=W.TubeTarget(true,true,true)==0.f; // an older save without the key

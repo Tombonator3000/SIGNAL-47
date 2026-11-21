@@ -112,6 +112,10 @@ public:
  bool SabotageDish(const FString& Dish=FString());
  bool ServiceSabotaged() const { return HasArrayFault()&&bSabotaged; }
  S47ArrayWork::EFault ServiceFaultKind() const { return ServiceKind; }
+ // PT160 (playtest d160, 355: a fuse fault tested and waiting to be signed off read "S-05 RELAY" on MAINTENANCE): the kind of the open
+ // work order's fault, also after its movement test passed (ServiceMended clears ServiceKind) until the next fault: None for the old
+ // relay order or with no order
+ S47ArrayWork::EFault OrderFaultKind() const { return HasArrayFault()?ServiceKind:Service==9?MendedKind:S47ArrayWork::EFault::None; }
  FString ServicePart() const { return S47ArrayWork::PartFor(ServiceKind); } // the stock item the open work order takes
  int32 SabotageTraceKind() const { return ServiceSabotaged()?SabTrace:0; }
  // The sabotage's trace at the cabinet, for the camera (FS47FreeformDirector::TagPhoto): its box in UE cm and its parts; false when none shows.
@@ -181,6 +185,19 @@ public:
  // pure (SelfTest): the pilot: 0 dark (stopped, the mains on), 1 red (stopped, the station without power), 2 amber (cranking, or running
  // with the mains on: no load), 3 green (running and carrying the station).
  static int32 GenPilotFor(bool bRunning,bool bCranking,bool bMainsOut);
+ // PT160-DARK-20261121 (playtest d160: a night-2 cut with a dead flashlight, eleven minutes blind in the yard): s47.gen.CutBeacon 1
+ // (default): in a power cut with the set standing, a battery-backed red beacon on top of the control box blinks with a small red
+ // light round it, a relay ticks at the box every few seconds, and a larger invisible pick box round the control box takes the aim
+ // (the box alone is 20 cm wide and black). s47.gen.CutGuide 1 (default): NOW's row and the HUD's step in any cut (a feeder fault or a
+ // passage's mains out) name the generator and the way to it. 0: as before.
+ static bool CutBeaconOn();
+ static bool CutGuideOn();
+ static const TCHAR* PowerCutRow();
+ // pure (SelfTest): the beacon is lit (blinking) when asked for, at SARO, the mains out and the set not running
+ static bool CutBeaconWanted(bool bOn,bool bHere,bool bMainsOut,bool bRunning){return bOn&&bHere&&bMainsOut&&!bRunning;}
+ // pure: the beacon's level T seconds into a cut: a slow blink, never quite dark (1.2 s: 0.45 s full, then a dim glow)
+ static float CutBeaconLevel(double T);
+ bool CutBeaconLit() const { return bGenBeaconLit; }
  // FS47FreeformSession::Step: the station's power has come back with the generator running (after SARO's own Restore), and is about to
  // go (before SARO's power keeps the lights as they are: the flicker's last level must not become the lamps' own).
  void GenFlickerBegin();
@@ -258,7 +275,10 @@ public:
  int32 ChargerState() const;
  // Where to charge the lamp and where to buy cells, in one plain line (the toasts, the notebook, the first time it is taken).
  static FString FlashlightHelpFor(bool bCharger);
- FString FlashlightHelp() const { return FlashlightHelpFor(ChargerPlaced()); }
+ FString FlashlightHelp() const;
+ // PT160-DARK-20261121 (playtest d160: the lamp died on night 1 and was dark through night 2's cut): pure; with a spare cell in stock it
+ // says the swap first, in a cut that the charger is dark and where the generator is, else FlashlightHelpFor as before
+ static FString FlashlightHelpIn(bool bCharger,bool bPower,int32 Cells);
 private:
  FS47Obj ChargerBody, ChargerLamp;
  double ChargerRetry = 0;
@@ -277,6 +297,7 @@ private:
  void RestorePilots();
  // ---- ARRAY-WORK-20261120 ----
  S47ArrayWork::EFault ServiceKind=S47ArrayWork::EFault::None;
+ S47ArrayWork::EFault MendedKind=S47ArrayWork::EFault::None; // PT160: the kind the last mended fault was (OrderFaultKind)
  bool bSabotaged=false;int32 SabTrace=0,SabDay=0;double PreAz=0,PreEl=0;
  TArray<FString> Repaired;
  S47ArrayWork::FAlarm Alarm;bool bAlarmBase=false;double AlarmBeepIn=0;int32 AlarmTold=0;FString StepSaid;
@@ -442,6 +463,11 @@ private:
  TArray<int32> GenFlickerTubes;
  FS47Obj GenPilot, GenDisconnectPilot;
  int32 GenPilotShown = -1, GenDisconnectShown = -1;
+ // PT160-DARK-20261121: the cut beacon (its lens, its light), the pick box round the control box, the relay's next tick
+ FS47Obj GenBeacon, GenPickBox;
+ TWeakObjectPtr<UPointLightComponent> GenBeaconLight;
+ double GenCutT = 0, GenTickIn = 0;
+ bool bGenBeaconLit = false;
  void GenShowStart();
  void GenPuff(double K, double After = 0);
  void StepGeneratorShow(double Dt);
