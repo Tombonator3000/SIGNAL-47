@@ -8,6 +8,7 @@ class UStaticMeshComponent;
 class FS47FarmScares;
 class FS47MissionMine;
 class FS47MissionRock;
+class FS47MissionTank;
 class FS47FirstOut;
 struct FS47AlbumShot;
 
@@ -85,6 +86,8 @@ public:
  FS47MissionMine* Mine() const{return Esperanza.Get();}
  // MISSION-SAUCER-20261116 (S47MissionRock.h): the third, opened by the mine's report and the magnetometer; saved here as "rock".
  FS47MissionRock* Rock() const{return Saucer.Get();}
+ // SCEN-WATERTANK-20261121 (S47MissionTank.h): scenario F, the water tank on the old grade (week three); saved here as "tank".
+ FS47MissionTank* Tank() const{return WaterTank.Get();}
  // Another mission is open (Alderete's phase or the mine's set and not done): the third waits (pure).
  // LOOP-R6B-20261116 (sekvenstest 2): Alderete's retry (waiting for the next night's measurement) counts as closed here, so a barn that
  // never gives a photograph does not hold Saucer Rock back for good; Alderete's barn mark still wins over the others' (Mark).
@@ -138,6 +141,7 @@ private:
  TUniquePtr<FS47FarmScares> Scares;
  TUniquePtr<FS47MissionMine> Esperanza; // MISSION-ESPERANZA-20261116
  TUniquePtr<FS47MissionRock> Saucer; // MISSION-SAUCER-20261116
+ TUniquePtr<FS47MissionTank> WaterTank; // SCEN-WATERTANK-20261121
  TUniquePtr<FS47FirstOut> Before; // LOOP-R6B-20261116
  void CloseAsProvisional(int32 Night); // LOOP-R6B-20261116
  // FARM-HORROR-20261116: the barn's series also from close by, any side (within NearBarnM with a clear line to one of its lights,

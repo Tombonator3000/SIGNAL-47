@@ -204,6 +204,16 @@ public:
  {if(!bOwed||OwedOut<=0||bTaken||!bAway||bHeld||NightHour>=29.)return 0;return NightHour<OwedOut?1:2;}
  // A field visit that begins while an owed slot is pending (Owed > 0: by its own dice or forced) is the night's danger: the slot is taken.
  static bool OwedTakesSlot(int32 Owed){return Owed>0;}
+ // SCEN-WATERTANK-20261121 (S47MissionTank.h, scenario F): a planned visit, a mission's. One kind (Who) comes as a field visit at Body (the
+ // area's x, z: no marks; marks elsewhere stand as they were), named InTitle. Its body is out first at Body, when that is not in the
+ // player's view (after PlannedPopAfter seconds of the warning wherever it is), and the tall one sits there while the player keeps
+ // further off than RiseM. It asks the rhythm as every field visit does (one danger a night, the near-contact rules; bForced is a
+ // test's), and the taking is the gate's as always. False: refused, or a visit or a taking under way; nothing changed.
+ bool PlannedVisit(int32 Who,const FString& InTitle,const FVector& Body,double RiseM,bool bForced=false);
+ bool Planned() const{return bPlanned&&Visit>=1&&Visit<=3;}
+ // The planned tall one is out and still sitting (it has not shifted its weight yet).
+ bool PlannedSitting() const{return Planned()&&bBodyOut&&bSitsFar;}
+ static constexpr double PlannedPopAfter=18;
 private:
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
@@ -243,6 +253,10 @@ private:
  bool bFreezeTried=false,bSitsFar=false,bSatLogged=false;
  // LOOP-R3C-20261116: the flash has held it once this visit (FS47FarmSite::FlashSeen)
  bool bFlashHeld=false;
+ // SCEN-WATERTANK-20261121: the planned visit (PlannedVisit), where its body is first, and how near the player comes before it rises
+ bool bPlanned=false;
+ FVector PlannedBody=FVector::ZeroVector;
+ double PlannedRiseM=0;
  float SitRoll=-1;
  bool bBodyOut=false,bBodyComing=false;
  bool bStallSet=false,bNudged=false,bFalseCall=false;
