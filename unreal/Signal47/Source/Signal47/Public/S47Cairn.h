@@ -13,10 +13,11 @@ enum class ES47AlienKind : uint8;
 // MARKS, as Tom decided) and the attention (FS47Attention). His nights are the seed's (HisNight): not every night, at least one early.
 // Its phases, on the farm's template:
 //   1 forewarning  on his nights the receiver's unusual take is his chord (TakeKind); in the truck near the place the car radio falls
-//                  into the same chord; the first time out there he stands far off at the place, dead still, against the sky.
+//                  into the same chord; the first time out there he stands off toward the place, dead still, pale.
 //   2 signs        none of an animal's and none on the ground: where he stood the dust is undisturbed (that is the sign).
-//   3 the man      he stands still. Looked at, he holds a breath (HoldSeconds) and is gone; looked away from, he is gone too. Each time
-//                  he comes back nearer (StandoffFor), never within MinM (40 m); come at him and he is gone before that.
+//   3 the man      he stands still, pale in the dark (Pale). Looked at, he holds a breath (HoldSeconds) and is gone; looked away from,
+//                  he is gone too. Each time he comes back nearer (StandoffFor: 75 m, then 62, 52, 45), never within MinM (40 m); come
+//                  at him and he is gone before that.
 //   4 choices      photograph him (the claim strange.nordic: SHAPE on film); record (the field recorder running while he stands or
 //                  the chord plays: TAPE; the receiver's take heard at the reel: TAPE, by the take's own rule); approach (gone; where
 //                  he stood nothing, a record); move the cairn's top stone off and leave it (the next morning it is back on, set as it
@@ -48,6 +49,11 @@ public:
  static constexpr double StoneAwayM=30,RightedAfter=29.5;   // the top stone left off from this far; set back from half past five
  static const TCHAR* const Places[3];
  static bool Enabled(); // s47.scen.Cairn
+ // SCEN-READABLE-20261121: his pale. A moonlight on him alone (the body's lighting channel, as the road glimpse's far beam): PaleCd at
+ // PaleM from him, high on the player's side, times s47.scen.CairnPale (0: unlit as before). The ground and the sky are untouched.
+ // PaleGlow: and his own pale, an unlit sheen added over his body (FS47Happenings::PropSheen), what reads at 75 m in the dark.
+ static constexpr double PaleCd=900,PaleM=9,PaleGlow=.22;
+ static double Pale();
  static FString PlaceFor(int32 Seed);
  static bool NightOpen(int32 Night){return Night>=FirstNight&&Night<=LastNight;}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
@@ -57,8 +63,8 @@ public:
  static ES47AlienKind TakeKind(int32 Seed,int32 Night,ES47AlienKind Lean);
  // How far from the player he stands, the Sightings-th time he has been seen: far at first, nearer each time, never within MinM.
  static double StandoffFor(int32 Sightings);
- // Where he stands (road-local x, z): the first time at the place (past it, on the line from the player, when the player is nearer
- // than the standoff); after that StandoffFor(Sightings) from the player on the line to the place: nearer each time, never within MinM.
+ // Where he stands (road-local x, z): StandoffFor(Sightings) from the player on the line to the place (past it when the player is
+ // nearer than that): nearer each time, never within MinM.
  static FVector2D StandAt(const FVector2D& Player,const FVector2D& Place,int32 Sightings);
 
  enum class EPhase : uint8 { Off, Waiting, Omen, Standing, Watched, Gone, Done };

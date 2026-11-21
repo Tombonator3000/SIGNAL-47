@@ -116,6 +116,12 @@ public:
  // Where the pale strand hangs on the fence past its prints (false: none tonight), road-local x, z.
  bool CattleGuardStrand(double& OutX,double& OutZ) const;
  bool CattleGuardPrints(double& OutX,double& OutZ) const; // its prints on the far shoulder (the roadtracks site), road-local
+ // SCEN-READABLE-20261121: for its game test, why the strand is not found from where the player stands now ("" when it would be).
+ FString CattleGuardStrandWhy() const;
+ // SCEN-READABLE-20261121: a road glimpse under way and in its stop on the crown, turned to the lights (for the test's picture).
+ bool RoadGlimpseStanding() const;
+ // For a test's log: a prop's parts as drawn (shown, where, how big) and its own beam.
+ FString PropWhere(const FString& Kind) const;
  // SCEN-CAIRN-20261121 (S47Cairn.h, S47CairnPlay.cpp): scenario E, the man at the cairn, its state, and for its game test
  // (-S47CairnTest) the place it is at and its night forced outside a real game. Place empty: the seed's.
  const FS47Cairn& CairnMan() const{return CMan;}
@@ -893,6 +899,12 @@ private:
  // Tilt: laid on the slope it stands on (the ring), identity for what stands upright.
  void PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt=FQuat::Identity);
  void ShowProp(FProp& P,bool bOn);
+ // SCEN-READABLE-20261121: a figure body's own spot (FProp::FarBeam, lighting channel 1: the body alone) from From at Aim, Cd candelas,
+ // a cone Radius metres wide at the aim; 0 turns it off. Nothing else is lit by it: the ground and the sky stay as they are.
+ void PropBeam(FProp& P,const FVector& From,const FVector& Aim,double Cd,double Radius);
+ // SCEN-READABLE-20261121: an unlit pale added over a figure body (its own light, Brightness 0 takes it off): the body reads in the
+ // dark without any light that would lift the ground or the sky.
+ void PropSheen(FProp& P,uint32 Colour,float Brightness);
  void HideAll();
  void PlaceSites();
  // ---- unease ----

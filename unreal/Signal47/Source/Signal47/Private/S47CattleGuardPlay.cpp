@@ -36,7 +36,8 @@ namespace S47CattleGuardPlayLocal
  // Day or dusk, as LitBy has it: a record says "by the lamp" only in the dark.
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  // The area the highway's ground is drawn in (a prop belongs to the area it was made in: made only there).
- bool OnRoadGround(const FString& Area){return Area==TEXT("road");}
+ // (SCEN-READABLE-20261121: and the diner's, the area the road's land is walked in: on foot by the fence the strand was never made.)
+ bool OnRoadGround(const FString& Area){return Area==TEXT("road")||Area==TEXT("diner");}
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("cattle_guard_%s_d%d"),What,Night);}
 }
 
@@ -59,6 +60,24 @@ bool FS47Happenings::CattleGuardStrand(double& OutX,double& OutZ) const
  // Past the prints (6.5 m out on the far shoulder), at the fence line.
  double X=0,Z=0;if(!CattleGuardPrints(X,Z))return false;
  OutX=(X<0?-1.:1.)*10.5;OutZ=Z+1.5;return true;
+}
+bool FS47Happenings::RoadGlimpseStanding() const
+{
+ if(Now.Id!=TEXT("road_glimpse"))return false;
+ bool bOn=false,bStand=false;S47RoadGlimpse::CrossX(Glimpse,Now.Age,&bOn,&bStand);
+ return bOn&&bStand;
+}
+FString FS47Happenings::CattleGuardStrandWhy() const
+{
+ double Sx=0,Sz=0;if(!CattleGuardStrand(Sx,Sz))return TEXT("no strand tonight");
+ if(!FindProp(TEXT("cg_strand")))return TEXT("no strand prop made (area ")+(M&&M->Web?M->Web->Area():FString())+TEXT(")");
+ FVector At;if(!WorldOf(Sx,Sz,At))return TEXT("no world point for it");
+ if(Driving())return TEXT("in the truck");
+ const double Away=AwayFrom(At);
+ if(Away>=4.5)return FString::Printf(TEXT("%.1f m away (4.5)"),Away);
+ if(!Seen(At+FVector(0,.5,0),6,45))return FString::Printf(TEXT("not in view at %.1f m"),Away);
+ if(!SeenLit(At+FVector(0,.5,0),6,45,LitGround,TEXT("cg_strand")))return FString::Printf(TEXT("in view at %.1f m but not lit or not clear of things between"),Away);
+ return FString();
 }
 
 void FS47Happenings::GuardBeat(double Beat)

@@ -59,14 +59,25 @@ S47RoadGlimpse::FPlan S47RoadGlimpse::PlanFor(int32 Seed,int32 Night,double Truc
  return P;
 }
 
-double S47RoadGlimpse::CrossSeconds(const FPlan& P){return S47RoadGlimpseLocal::Seconds(P)+(P.bLooks?S47RoadGlimpseLocal::LookSeconds:0.);}
+double S47RoadGlimpse::LookOf(const FPlan& P){return P.Look>=0&&FMath::IsFinite(P.Look)?FMath::Min(P.Look,4.):S47RoadGlimpseLocal::LookSeconds;}
+double S47RoadGlimpse::RunOutSeconds(const FPlan& P){return S47RoadGlimpseLocal::Seconds(P)/2;}
+double S47RoadGlimpse::CrossSeconds(const FPlan& P)
+{
+ const double Cross=S47RoadGlimpseLocal::Seconds(P);
+ if(!P.bLooks)return Cross;
+ return Cross/2+LookOf(P)+Cross/2/(FMath::IsFinite(P.Bolt)?FMath::Clamp(P.Bolt,1.,4.):1.);
+}
+bool S47RoadGlimpse::Pacing(const FPlan& P,double Age)
+{
+ return P.PaceM>0&&Age>=0&&Age<(P.bLooks?RunOutSeconds(P):S47RoadGlimpseLocal::Seconds(P));
+}
 
 double S47RoadGlimpse::CrossX(const FPlan& P,double Age,bool* bOn,bool* bStanding)
 {
  using namespace S47RoadGlimpseLocal;
- const double Cross=Seconds(P),Half=Cross/2;
+ const double Cross=Seconds(P),Half=Cross/2,Look=LookOf(P),Bolt=FMath::IsFinite(P.Bolt)?FMath::Clamp(P.Bolt,1.,4.):1.;
  double T=Age/Cross;bool bStand=false;
- if(P.bLooks&&Age>=Half){if(Age<Half+LookSeconds){T=.5;bStand=true;}else T=(Age-LookSeconds)/Cross;}
+ if(P.bLooks&&Age>=Half){if(Age<Half+Look){T=.5;bStand=true;}else T=.5+(Age-Half-Look)*Bolt/Cross;}
  if(bOn)*bOn=Age>=0&&T<1.;
  if(bStanding)*bStanding=bStand;
  return FMath::Lerp(P.Side*EdgeM,-P.Side*EdgeM,FMath::Clamp(T,0.,1.));

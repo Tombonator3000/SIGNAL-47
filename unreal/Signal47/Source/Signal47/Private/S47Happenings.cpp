@@ -741,6 +741,8 @@ struct FS47Happenings::FProp
  double GlowK=1; // UFO-TWINKLE-20261110: the size factor now on the posed glow balls (PoseProp resets it with the pose)
  // A road glimpse's body: the truck's lights at its distance, on lighting channel 1 that only the body is on (FS47Happenings::FarBeam).
  TWeakObjectPtr<USpotLightComponent> FarBeam;
+ // SCEN-READABLE-20261121: an added unlit pale over the body (FS47Happenings::PropSheen), made the first time it is asked for.
+ TWeakObjectPtr<UMaterialInstanceDynamic> Sheen;float SheenNow=0;
  TArray<FS47Obj> Hits;
  // The dot in each big black eye, on a part whose mesh has its eyes measured (Zet, S47EyeGlint): children of that part, so that they
  // move and hide with it (ShowProp sets its children too).
@@ -1976,9 +1978,30 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
    }
    for(int32 I=0;I<FMath::Max(1,C->GetNumMaterials());++I)C->SetMaterial(I,Mat);
   }
+  // SCEN-READABLE-20261121: a figure is seen far off on purpose (the cairn man at 75 m was culled by distance and never drawn).
+  if(S47Hap::IsFigureBody(Kind)){C->bNeverDistanceCull=true;C->LDMaxDrawDistance=0.f;C->SetCachedMaxDrawDistance(0.f);}
   C->SetVisibility(false);C->RegisterComponent();
   // Zet's dots (Tom, 9 November): any part whose mesh has its eyes measured gets them, hidden until the part is shown.
   S47EyeGlint::AddStaticIfKnown(W,C,P.Glints);
+  // SCEN-READABLE-20261121 (Tom: «eyes/sheen catch the light»): the crawler's eyeshine, two small pale-green dots at the front of its
+  // head, children of its body (hidden and shown with it). Its eyes are not measured: from the mesh's bounds (its face is +Y, as Zet's).
+  if(Kind==TEXT("glimpse_crawler")&&Base)
+   if(auto* Dot=LoadObject<UStaticMesh>(nullptr,S47Hap::Ball,nullptr,LOAD_NoWarn|LOAD_Quiet))
+   {
+    const FBox B=Mesh->GetBoundingBox();const FVector Sz=B.GetSize();
+    UMaterialInstanceDynamic* Shine=UMaterialInstanceDynamic::Create(Base,W);
+    Shine->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0xe4ffd2));Shine->SetScalarParameterValue(TEXT("NativeLighting"),1);
+    Shine->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xe4ffd2));Shine->SetScalarParameterValue(TEXT("EmissivePower"),120.f);
+    for(const double Side:{-1.,1.})
+    {
+     auto* E=NewObject<UStaticMeshComponent>(W,MakeUniqueObjectName(W,UStaticMeshComponent::StaticClass(),FName(*FString::Printf(TEXT("S47Hap_%s_%s_shine"),*Kind,*Here))));
+     E->SetMobility(EComponentMobility::Movable);E->SetupAttachment(C);E->SetStaticMesh(Dot);E->SetMaterial(0,Shine);E->SetCastShadow(false);
+     E->SetCollisionEnabled(ECollisionEnabled::NoCollision);E->SetGenerateOverlapEvents(false);E->SetCanEverAffectNavigation(false);
+     E->SetRelativeLocation(FVector(B.GetCenter().X+Side*Sz.X*.07,B.Max.Y-Sz.Y*.05,B.Min.Z+Sz.Z*.62));E->SetAbsolute(false,false,true);E->SetRelativeScale3D(FVector(.055));
+     E->SetVisibility(false);E->RegisterComponent();
+    }
+    UE_LOG(LogS47Happen,Display,TEXT("S47: crawler eyeshine from its bounds %s .. %s"),*B.Min.ToString(),*B.Max.ToString());
+   }
   // The Cosmic one's light and stars (PT-NORDIC-COSMIC-20261109), children of its body: hidden with it until it is shown.
   if(S47TripoNew::IsCosmic(Mesh->GetName())){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,C,Glow))P.Cosmic.Add(Glow);}
   FProp::FPart Part;Part.C=C;Part.At=Pc.At;Part.Size=Pc.Size;Part.Yaw=Pc.Yaw;Part.Pitch=Pc.Pitch;Part.Roll=Pc.Roll;Part.bHit=Pc.bHit&&!UseId.IsEmpty();Part.Glow=Pc.Glow>0&&Pc.Size.X==Pc.Size.Y&&Pc.Size.Y==Pc.Size.Z;
@@ -2200,8 +2223,63 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
  for(TWeakObjectPtr<ULocalFogVolumeComponent>& F:P.Air)if(ULocalFogVolumeComponent* C=F.Get())C->SetVisibility(bHere);
  // D45-20261110: the coals' smoke is started by StepEmbers while it has smoke to give; hidden, it stops at once.
  if(!bHere)for(TWeakObjectPtr<UNiagaraComponent>& Fx:P.Smoke)if(UNiagaraComponent* C=Fx.Get()){C->DeactivateImmediate();C->SetVisibility(false);}
- // The far beam is the road glimpse's to turn on (StepMore road_glimpse); it never outlasts the body.
- if(!bHere)if(USpotLightComponent* Sp=P.FarBeam.Get()){Sp->SetIntensity(0);Sp->SetVisibility(false);}
+ // A hidden figure can be reused by another event. Remove the previous event's light and sheen.
+ if(!bHere)
+ {
+  PropBeam(P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);
+  PropSheen(P,0,0.f);
+ }
+}
+void FS47Happenings::PropBeam(FProp& P,const FVector& From,const FVector& Aim,double Cd,double Radius)
+{
+ USpotLightComponent* Sp=P.FarBeam.Get();if(!Sp)return;
+ const bool bLit=P.bShown&&Cd>1.&&FMath::IsFinite(Cd);
+ if(bLit)
+ {
+  const double Dist=FMath::Max(1.,(Aim-From).Size());
+  const float Cone=float(FMath::RadiansToDegrees(FMath::Atan(FMath::Max(.3,Radius)/Dist)))+1.f;
+  Sp->SetWorldLocationAndRotation(S47Three::ToUE(From),(S47Three::ToUE(Aim)-S47Three::ToUE(From)).Rotation());
+  Sp->SetOuterConeAngle(Cone);Sp->SetInnerConeAngle(Cone*.75f);Sp->SetAttenuationRadius(float(Dist*200.));Sp->SetIntensity(float(Cd));
+ }
+ else Sp->SetIntensity(0);
+ if(Sp->IsVisible()!=bLit)Sp->SetVisibility(bLit);
+}
+void FS47Happenings::PropSheen(FProp& P,uint32 Colour,float Brightness)
+{
+ const float B=FMath::IsFinite(Brightness)?FMath::Clamp(Brightness,0.f,4.f):0.f;
+ if(B<=.001f&&P.SheenNow<=.001f)return;
+ UMaterialInstanceDynamic* D=P.Sheen.Get();
+ if(!D&&B>.001f)
+ {
+  UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Unlit_Add.M_Web_Unlit_Add"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+  if(!Base||!M||!M->Web)return;
+  D=UMaterialInstanceDynamic::Create(Base,M->Web.Get());
+  D->SetScalarParameterValue(TEXT("UseMap"),0.f);D->SetScalarParameterValue(TEXT("Opacity"),1.f);
+  P.Sheen=D;
+ }
+ if(D){D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Colour));D->SetScalarParameterValue(TEXT("Brightness"),B);}
+ const bool bOn=B>.001f,bWas=P.SheenNow>.001f;P.SheenNow=B;
+ if(bOn!=bWas)for(FProp::FPart& Pt:P.Parts)if(UStaticMeshComponent* C=Pt.C.Get())C->SetOverlayMaterial(bOn?D:nullptr);
+}
+FString FS47Happenings::PropWhere(const FString& Kind) const
+{
+ const FProp* P=FindProp(Kind);if(!P)return TEXT("no prop ")+Kind;
+ FString Out=FString::Printf(TEXT("%s in %s shown %d foot %s:"),*Kind,*P->Area,P->bShown?1:0,*P->Foot.ToString());
+ for(const FProp::FPart& Pt:P->Parts)if(const UStaticMeshComponent* C=Pt.C.Get())
+  {
+   // What stands between the player's eye and the body's head (the world's own trace, the visibility channel).
+   if(M&&M->Player)if(UWorld* Wd=C->GetWorld())
+   {
+    const FVector Eye=M->Player->EyeUE(),Head=C->Bounds.Origin+FVector(0,0,C->Bounds.BoxExtent.Z*.8);
+    FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PropWhere),true);Q.AddIgnoredActor(M->Player);
+    const bool bHit=Wd->LineTraceSingleByChannel(Hit,Eye,Head,ECC_Visibility,Q);
+    Out+=FString::Printf(TEXT(" [eye %s to head %.1f m: %s]"),*Eye.ToString(),FVector::Dist(Eye,Head)/100.,bHit?*FString::Printf(TEXT("blocked by %s at %.1f m"),Hit.GetComponent()?*Hit.GetComponent()->GetName():TEXT("?"),Hit.Distance/100.):TEXT("clear"));
+   }
+   Out+=FString::Printf(TEXT(" [vis %d hidden %d at %s box %s scale %s ch1 %d]"),C->IsVisible()?1:0,C->bHiddenInGame?1:0,*C->GetComponentLocation().ToString(),*C->Bounds.BoxExtent.ToString(),*C->GetComponentScale().ToString(),C->LightingChannels.bChannel1?1:0);
+   for(const USceneComponent* K:C->GetAttachChildren())if(K)Out+=FString::Printf(TEXT(" {child %s vis %d at %s}"),*K->GetName(),K->IsVisible()?1:0,*K->GetComponentLocation().ToString());
+  }
+ if(const USpotLightComponent* Sp=P->FarBeam.Get())Out+=FString::Printf(TEXT(" beam vis %d %.0f cd at %s"),Sp->IsVisible()?1:0,Sp->Intensity,*Sp->GetComponentLocation().ToString());
+ return Out;
 }
 // NIGHT31-PLACES-20261114: a prop's lamps at K of their strength (a lamp that sways, a flare that sputters), while it is shown.
 void FS47Happenings::PropLamps(FProp& P,float K)
@@ -5070,9 +5148,14 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   const FVector Ahead(-FMath::Sin(D->Heading),0,-FMath::Cos(D->Heading));
   double Dir=Ahead.Z<0?-1.:1.;
   {double Ax=0,Az=0;if(RoadOfWorld(D->Pos+Ahead*10.,Ax,Az)&&!FMath::IsNearlyEqual(Az,Hz,.5))Dir=Az<Hz?-1.:1.;}
-  if(bGuardStart){Way.Slow=FS47CattleGuard::Slow;Way.bLooks=true;Way.bTracks=true;Way.Side=-GuardSide*Dir;Way.AheadM=FMath::Clamp(GuardAhead,S47RoadGlimpse::GoneWithinM+5.,S47RoadGlimpse::ToM);}
+  if(bGuardStart)
+  {
+   Way.Slow=FS47CattleGuard::Slow;Way.bLooks=true;Way.bTracks=true;Way.Side=-GuardSide*Dir;Way.AheadM=FMath::Clamp(GuardAhead,S47RoadGlimpse::GoneWithinM+5.,S47RoadGlimpse::ToM);
+   // SCEN-READABLE-20261121: out in the near throw keeping pace, the stop on the crown turned to the truck, then off at a bolt.
+   Way.PaceM=FS47CattleGuard::PaceM;Way.Look=FS47CattleGuard::LookFor(Speed);Way.Bolt=FS47CattleGuard::Bolt;
+  }
   Arm(TEXT("road_glimpse"),S47RoadGlimpse::CrossSeconds(Way)+.5);
-  Glimpse=Way;Now.Variant=Way.Id;Now.X=0;Now.Z=Hz+Dir*Way.AheadM;Now.Yaw=Dir;Now.Title=TEXT("the highway");
+  Glimpse=Way;Now.Variant=Way.Id;Now.X=0;Now.Z=Hz+Dir*(Way.PaceM>0?Way.PaceM:Way.AheadM);Now.Yaw=Dir;Now.Title=TEXT("the highway");
   if(bGuardStart){Now.Place=CattleGuardPlace();UsedPlace(Now.Place,TEXT("road_glimpse"));} // (its place in the log, and weighted down for the draws)
   WorldOf(Now.X,Now.Z,Now.At);
   return true;
@@ -5430,16 +5513,20 @@ bool FS47Happenings::StepMore(double Dt)
   const double Right=-Now.Yaw;
   bool bOn=false,bStand=false;
   const double X=S47RoadGlimpse::CrossX(Glimpse,Now.Age,&bOn,&bStand)*Right;
+  // SCEN-READABLE-20261121: on its run out it keeps pace with the truck, PaceM ahead (the stop and the bolt stand where it stopped).
+  double PaceV=0;
+  if(S47RoadGlimpse::Pacing(Glimpse,Now.Age)){double Hx=0,Hz=0;if(OnHighway(Hx,Hz,PaceV))Now.Z=Hz+Now.Yaw*Glimpse.PaceM;}
   FVector At;const bool bHere=WorldOf(X,Now.Z,At);
   if(bHere)Now.At=At;
   const double Away=bHere?AwayFrom(At):1e9;
-  const bool bShow=bHere&&bOn&&Now.Stage==0&&Away>S47RoadGlimpse::GoneWithinM;
+  const double GoneWithin=Glimpse.PaceM>0?FS47CattleGuard::NearM:S47RoadGlimpse::GoneWithinM;
+  const bool bShow=bHere&&bOn&&Now.Stage==0&&Away>GoneWithin;
   if(P&&bHere)
   {
    // Facing its way across; the tall one, in its stop on the crown, turned to the lights.
    double Yaw=0;FVector Next;
    if(bStand){const FVector To=PlayerAt()-At;Yaw=FMath::Atan2(To.X,To.Z);}
-   else if(WorldOf(X-Glimpse.Side*Right,Now.Z,Next))Yaw=FMath::Atan2(Next.X-At.X,Next.Z-At.Z);
+   else if(WorldOf(X-Glimpse.Side*Right,Now.Z+Now.Yaw*FMath::Abs(PaceV)*S47RoadGlimpse::RunOutSeconds(Glimpse)/S47RoadGlimpse::EdgeM,Next))Yaw=FMath::Atan2(Next.X-At.X,Next.Z-At.Z);
    PoseProp(*P,At+FVector(0,S47RoadGlimpse::Bob(Glimpse,Now.Age),0),Yaw);
   }
   if(P)ShowProp(*P,bShow);
@@ -5457,7 +5544,7 @@ bool FS47Happenings::StepMore(double Dt)
     const double Deg=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Ahead,Flat.GetSafeNormal()),-1.,1.)));
     bBeam=M->World->Trouble.Dim>.5&&T->Beam()>.01&&S47RoadGlimpse::InBeam(Flat.Size(),Deg);
     Lamp=T->LocalToWorld(FVector(0,.8435,-2.65));
-    if(bBeam)Cd=2.*4200.*T->Beam()*(1.-FMath::SmoothStep(10.,21.,Deg))*FMath::SmoothStep(40.,50.,Flat.Size());
+    if(bBeam)Cd=2.*4200.*T->Beam()*(1.-FMath::SmoothStep(10.,21.,Deg))*(Glimpse.PaceM>0?FMath::SmoothStep(20.,30.,Flat.Size())*FS47CattleGuard::Sheen:FMath::SmoothStep(40.,50.,Flat.Size()));
    }
    if(USpotLightComponent* Sp=P?P->FarBeam.Get():nullptr)
    {
@@ -5473,6 +5560,8 @@ bool FS47Happenings::StepMore(double Dt)
     else Sp->SetIntensity(0);
     if(Sp->IsVisible()!=bLit)Sp->SetVisibility(bLit);
    }
+   // SCEN-READABLE-20261121: the cattle guard's crossing, its hide catching the lights (an unlit sheen on the body alone).
+   if(P)PropSheen(*P,0xffe2b8,Glimpse.PaceM>0&&bShow?float(FS47CattleGuard::SheenGlow*FMath::Clamp(Cd/(2.*4200.*FS47CattleGuard::Sheen),0.,1.)):0.f);
   }
   // Seen: lit by that beam (the shade's near-black stays dark in it), glowing of itself (the Cosmic one), or against the sky, with
   // nothing between.
@@ -5481,7 +5570,7 @@ bool FS47Happenings::StepMore(double Dt)
    const bool bOwn=(bBeam&&Now.Variant!=TEXT("shadow"))||Now.Variant==TEXT("cosmic");
    if(SeenLit(At+FVector(0,Head,0),S47RoadGlimpse::BeamFarM+5,32,bOwn?LitOwn:(LitGround|LitSky),*Kind)){Now.bSeen=true;Noticed(TEXT("road_glimpse"),Away,TEXT("sight"));}
   }
-  if(Now.Stage==0&&(!bOn||Away<=S47RoadGlimpse::GoneWithinM))
+  if(Now.Stage==0&&(!bOn||Away<=GoneWithin))
   {
    Now.Stage=1;Now.Len=FMath::Min(Now.Len,Now.Age+.1);
    if(Now.bSeen)

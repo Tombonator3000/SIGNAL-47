@@ -24,6 +24,10 @@ namespace S47RoadGlimpse
   // SCEN-CATTLEGUARD-20261121 (S47CattleGuard.h): its crossing's time against its usual (1: as before). The scenario at the cattle
   // guard has the low one cross slower and stop low on the crown (bLooks), so that it is long enough in the lights for a photograph.
   double Slow=1;
+ // SCEN-READABLE-20261121 (Tom, 21 November: the crossing was a faint shape far off, «A deer. It was a deer.»): the cattle guard's
+ // runs out keeping pace with the truck PaceM ahead (0: it does not), in the near throw of the lights, to the crown; there it stops
+ // and turns to the truck for Look seconds (below 0: LookSeconds), and goes off the far shoulder Bolt times as fast as it came.
+ double PaceM=0,Look=-1,Bolt=1;
  };
  inline constexpr double FromM=60,ToM=120;
  // Gone once the truck is this near, wherever it is in its crossing: never near.
@@ -39,6 +43,11 @@ namespace S47RoadGlimpse
  SIGNAL47_API FPlan PlanFor(int32 Seed,int32 Night,double TruckSpeed,TFunctionRef<bool(const TCHAR*)> Have,const FString& Want=FString());
  // Seconds from one side to the other, with the stop on the crown when it looks.
  SIGNAL47_API double CrossSeconds(const FPlan& P);
+ // Seconds from its start to its stop on the crown (the run out), and the stop's own length.
+ SIGNAL47_API double RunOutSeconds(const FPlan& P);
+ SIGNAL47_API double LookOf(const FPlan& P);
+ // Keeping pace with the truck at Age: on its run out (PaceM above 0), not in its stop nor on its way off.
+ SIGNAL47_API bool Pacing(const FPlan& P,double Age);
  // Where across the road it is at Age: road-local metres from the centre line toward the driver's right (+), and whether it is still
  // on its way (false once it is off the far side). bStanding: in its stop on the crown.
  SIGNAL47_API double CrossX(const FPlan& P,double Age,bool* bOn=nullptr,bool* bStanding=nullptr);

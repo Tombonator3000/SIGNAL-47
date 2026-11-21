@@ -1,5 +1,6 @@
 #include "S47ArrayOrbsTest.h"
 #include "S47ArrayOrbs.h"
+#include "S47DuskOrb.h"
 #include "S47Attention.h"
 #include "S47Flashlight.h"
 #include "S47Flow.h"
@@ -28,7 +29,8 @@
 FS47ArrayOrbsTest::FS47ArrayOrbsTest(US47Main* Main):M(Main)
 {
  bEnabled=FParse::Param(FCommandLine::Get(),TEXT("S47ArrayOrbsTest"));
- FParse::Value(FCommandLine::Get(),TEXT("S47ArrayOrbsPlace="),Place);
+ // The array (S-02 and S-03) unless the command line names another place: the seed may pick the yard or the flat north.
+ if(!FParse::Value(FCommandLine::Get(),TEXT("S47ArrayOrbsPlace="),Place)||Place.IsEmpty())Place=TEXT("array");
  int32 N=5;if(FParse::Value(FCommandLine::Get(),TEXT("S47ArrayOrbsNight="),N))Night=FMath::Clamp(N,FS47ArrayOrbs::FirstNight,FS47ArrayOrbs::LastNight);
 }
 bool FS47ArrayOrbsTest::Check(bool Good,const FString& Text)
@@ -120,7 +122,7 @@ void FS47ArrayOrbsTest::Step(double Dt)
   if(!D.ArrayOrbsVisit()){Finish(false,TEXT("the visit ended before a drop-out"));return;}
   if(!bShotOrbs&&D.EventAge()>8){Shot(TEXT("01-orbs"));bShotOrbs=true;}
   FVector TAt;double TShow=0;
-  if(bShotOrbs&&!bShotTruck&&D.ArrayOrbsTruck(TAt,TShow)&&TShow>.5)
+  if(bShotOrbs&&!bShotTruck&&D.EventAge()>9.2&&D.ArrayOrbsTruck(TAt,TShow)&&TShow>.5) // (a second after the first picture: one a frame)
   {
    StandAt(FVector2D(TAt.X+9.,TAt.Z+9.),TAt,false);Shot(TEXT("02-over-truck"));bShotTruck=true;
    Check(true,FString::Printf(TEXT("the fourth light stands over the truck (%.1f m up, showing %.2f)"),TAt.Y,TShow));
@@ -143,7 +145,9 @@ void FS47ArrayOrbsTest::Step(double Dt)
   if(!bTapeTried)
   {
    bTapeTried=true;
-   if(F.Tape&&!F.Tape->Carried())F.Tape->UseDesk();
+   // (SCEN-READABLE-20261121: UseDesk opens the desk's panel, which held the game, and the visit with it: the dev hand-over instead.)
+   if(F.Tape&&!F.Tape->Carried())F.Tape->DevGive();
+   if(M->UI)M->UI->Close(true);
    const FVector2D Out=FVector2D(S03.X-S02.X,S03.Z-S02.Z).GetSafeNormal();
    StandAt(FVector2D(S03.X,S03.Z)+Out*5.5,S03+FVector(0,1.,0),true);
    if(!F.Tape||!F.Tape->Carried()||(!F.Tape->Recording()&&!F.Tape->ToggleRecord())){Note(TEXT("the field recorder could not be taken and started from the yard: the tape at the cabinet is the self-test's"));Stage=3;At=Now;return;}
@@ -164,8 +168,14 @@ void FS47ArrayOrbsTest::Step(double Dt)
   // Walk right up to the first: they go up, and it is kept.
   if(D.ArrayOrbsVisit()&&!D.ArrayOrbs().Closed())
   {
-   const FVector O=D.OrbAt(0);StandAt(FVector2D(O.X+3.,O.Z+3.),O,false);
-   if(Now-At>20)Finish(false,TEXT("walking up to the lights did not send them up"));
+   // Right under one of them (SCEN-READABLE-20261121: the first is not always out, 3 m off it was out of reach of its 7 m), each
+   // in turn for a second and a half.
+   const int32 N=FMath::Max(1,D.DuskOrbState().VisitLights());const int32 I=int32((Now-At)/1.5)%N;
+   const FVector O=D.OrbAt(I);
+   if(I!=LastOrb){LastOrb=I;UE_LOG(LogTemp,Display,TEXT("S47: array orbs test: under light %d (presence %.2f, %.1f m up), event %s at %.1f s, the player %.1f m from it"),I,
+    FS47DuskOrb::Presence(D.EventAge(),I,D.DuskOrbState().VisitSeed(),D.DuskOrbState().VisitSeconds()),O.Y-M->Player->Pos.Y,*D.EventId(),D.EventAge(),FVector::Dist(M->Player->Pos,O));}
+   StandAt(FVector2D(O.X+.6,O.Z+.6),O,false);
+   if(Now-At>20)Finish(false,FString::Printf(TEXT("walking up to the lights did not send them up (light %d at %.1f m)"),I,FVector::Dist(M->Player->Pos,O)));
    return;
   }
   if(D.ArrayOrbs().Closed())

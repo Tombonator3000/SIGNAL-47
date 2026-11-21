@@ -35,9 +35,15 @@ public:
  static constexpr double CallerFrom=20.,CallerUntil=23.75;    // 1420's caller, the evenings from night 3, until heard
  static constexpr double CoyotesAtM=380,CoyoteAheadM=90;      // the coyotes cross CoyoteAheadM ahead of the truck when it is this far from the place
  static constexpr double OmenFromM=560,DipAtM=300;            // the radio's beat from this far ahead; the lamps sag once at DipAtM
- static constexpr double CrossMaxM=120,CrossMinM=60,GoneM=45; // the crossing (as S47RoadGlimpse's), and never nearer than GoneM
+ static constexpr double CrossMaxM=120,CrossMinM=60; // approach to the marked crossing
  static constexpr double Slow=1.6;                            // its crossing's time against the road glimpse's low one
  static constexpr double LitAtLeast=1.5;                      // seconds in the lights, enough for a photograph
+ // SCEN-READABLE-20261121 (Tom, 21 November: «A deer. It was a deer.»): it runs out keeping pace with the truck PaceM ahead, in the
+ // near throw of the lights, stops on the crown turned to the truck until the truck is LookEndM off (LookFor), its eyes and its
+ // hide catching the lights (Sheen times the far beam), and goes off the far shoulder Bolt times as fast.
+ // NearM: cutoff for this scenario once the truck closes in. The pacing distance is 48 m.
+ static constexpr double PaceM=48,LookEndM=38,Bolt=3.5,Sheen=6,NearM=26,SheenGlow=.3;
+ static double LookFor(double Speed);
  static constexpr double IdleNearM=110,IdleSeconds=20;        // the engine running this near the place, this long, after it crossed
  static constexpr double AfterHours=1.5;                      // what it left is watched for this long after the crossing
  static constexpr double TapeSeconds=3;                       // the recorder running this long while the beat plays
@@ -51,11 +57,8 @@ public:
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
  static bool SignsHour(double NightHour){return NightHour>=SignsFrom&&NightHour<SignsUntil;}
  static bool CallerHour(double NightHour){return NightHour>=CallerFrom&&NightHour<CallerUntil;}
- // How long it is in the truck's lights before it is gone (across, or the truck within GoneM): AheadM where it crosses, the truck's
- // speed, and the crossing's own seconds.
- static double LitSeconds(double AheadM,double Speed,double CrossSeconds);
- // The nearest it may start for the crossing to be lit LitAtLeast at this speed (CrossMinM to CrossMaxM).
- static double StartAtM(double Speed,double CrossSeconds);
+ // How far ahead of the place it starts so it reaches the crown at the marked crossing.
+ static double StartAtM(double Speed);
  // Points of attention for sitting there with the engine running: none before AttentionFrom, then 3 to 6 by Roll.
  static int32 AttentionFor(int32 Night,float Roll);
  // The coyotes' road-local x at Age (from Side*12 to -Side*12, 9 m/s), and whether they are still on their way.
