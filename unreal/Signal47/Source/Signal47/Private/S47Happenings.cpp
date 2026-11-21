@@ -1191,6 +1191,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
+ SMan.Reset();bShadowShown=bShadowLoop=bShadowProj=false;ShadowTipNight=0;ShadowRaggedNext=0; // SCEN-SHADOWMAN-20261121
  Ce5L.Reset();ExN.Reset();bCe5Shown=false;Ce5Blink=0;Ce5Pip=0;ExShown=ExPhase=ExTimes=ExBlink=ExDish=ExVariant=0;ExArea.Empty();bExTruckLit=bExCattle=bExPrints=bExMorning=false;ExNoteClock=0; // SCEN-CE5-20261121
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
@@ -1199,6 +1200,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
   CGuard.Load(S47J::Obj(Saved,TEXT("cguard"))); // SCEN-CATTLEGUARD-20261121 (optional: an older save has none)
   CMan.Load(S47J::Obj(Saved,TEXT("cairnman"))); // SCEN-CAIRN-20261121 (optional: an older save has none)
+  SMan.Load(S47J::Obj(Saved,TEXT("shadowman"))); // SCEN-SHADOWMAN-20261121 (optional)
   Ce5L.Load(S47J::Obj(Saved,TEXT("ce5")));ExN.Load(S47J::Obj(Saved,TEXT("exposed"))); // SCEN-CE5-20261121 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
@@ -1336,6 +1338,7 @@ S47J::FObj FS47Happenings::Save() const
  if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
  if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
+ if(const S47J::FObj G=SMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("shadowman"),G); // SCEN-SHADOWMAN-20261121
  if(const S47J::FObj G=Ce5L.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("ce5"),G); // SCEN-CE5-20261121
  if(const S47J::FObj G=ExN.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("exposed"),G);
  return O;
@@ -2644,6 +2647,7 @@ bool FS47Happenings::Due(const FString& Id) const
 }
 bool FS47Happenings::MayStart(const FString& Id)
 {
+ if(SMan.Up())return false; // SCEN-SHADOWMAN-20261121: nothing starts on top of him
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
@@ -3045,6 +3049,7 @@ void FS47Happenings::Step(double Dt)
  StepCalls(); // ANYWHERE-20261108
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
+ StepShadowMan(Dt); // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): its own nights (22 to 30), hours and rules; the chase and the lost time are the night's danger and ask for it
  StepCe5(Dt); // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H, its own nights and hours; its answer makes the night exposed
  StepExposed(Dt); // the exposed night and its dread ladder, until the morning's traces
  StepBigAfter();
@@ -3053,8 +3058,9 @@ void FS47Happenings::Step(double Dt)
  if(F->RulesLive()||bBigDevNatural)StepBigDue();
  // (SCEN-CATTLEGUARD-20261121: the cattle guard's game test keeps the night to its scenario alone.)
  // (SCEN-CAIRN-20261121: the cairn's game test keeps the night to its scenario alone.)
+ // (SCEN-SHADOWMAN-20261121: so does the shadow man's.)
  // (SCEN-CE5-20261121: so does the exposed night's.)
- if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bCe5Test)
+ if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bCe5Test&&!bShadowTest)
  {
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
@@ -7592,6 +7598,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
+ OK&=FS47ShadowMan::SelfTest(Lines); // SCEN-SHADOWMAN-20261121
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);

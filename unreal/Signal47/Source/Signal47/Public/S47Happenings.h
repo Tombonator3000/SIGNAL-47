@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
+#include "S47ShadowMan.h"
 #include "S47Exposed.h"
 #include "S47Json.h"
 #include "S47Obj.h"
@@ -129,6 +130,15 @@ public:
  FString CairnPlace() const;
  bool CairnPlaceAt(double& OutX,double& OutZ) const; // road-local, where it is today (the cairn drifts)
  bool CairnFigure(double& OutX,double& OutZ) const;  // where he stands now, road-local (false: he does not)
+ // SCEN-SHADOWMAN-20261121 (S47ShadowMan.h, S47ShadowManPlay.cpp): scenario I, the Shadow Man in the Plaza's hall, its state, and for its
+ // game test (-S47ShadowManTest) its night forced outside a real game. ShadowFigure: where he stands now, three-space of the town's area
+ // (false: he does not). ShadowRoot: the Plaza's frame (false: the building does not stand in this world).
+ const FS47ShadowMan& ShadowMan() const{return SMan;}
+ void DevShadowMan(){bShadowTest=true;SMan.Reset();}
+ bool ShadowFigure(FVector& Out) const;
+ bool ShadowRoot(FVector& OutRoot) const;
+ // The Plaza's local metres (x depth into the building, y across; the contract's frame) to the town's three-space, on the hall's floor.
+ FVector ShadowWorld(const FVector& Root,const FVector2D& Local) const;
  // SCEN-CE5-20261121 (S47Exposed.h, S47ExposedPlay.cpp): scenario H, the lights that count, and the exposed night it starts with its
  // dread ladder. For the game test (-S47ExposedTest): the place forced (DevCe5, empty: the seed's), the night's rules live outside a
  // real game; what step of the ladder is drawn now (0 none) and where (UE-free three's world point of this area: what to look at).
@@ -812,6 +822,13 @@ private:
  bool bCairnTest=false,bCairnShown=false,bCairnChord=false;
  double CairnAtX=0,CairnAtZ=0,CairnChordAt=0;
  void StepCairn(double Dt);
+ // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): the scenario's state (saved "shadowman"), the test's night, his body drawn, the projector's
+ // loop and the forced show, the light's flicker next at, the forewarning told tonight, the chase's record waiting for its end.
+ FS47ShadowMan SMan;
+ bool bShadowTest=false,bShadowShown=false,bShadowLoop=false,bShadowProj=false;
+ int32 ShadowTipNight=0;
+ double ShadowRaggedNext=0;
+ void StepShadowMan(double Dt);
  // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H's state (saved "ce5"), the exposed night's (saved "exposed"), the test's place,
  // where the one who shines stands (road-local), its lights' answer blinking (dark and bright steps still to come at Ce5BlinkNext),
  // its pattern counter, and the ladder's step drawn now (ExShown, ExAt in this area, ExT main's seconds it began; ExPhase its own

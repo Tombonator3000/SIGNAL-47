@@ -100,6 +100,11 @@ namespace S47TownRemodel
  bool SetGroupLevel(const FString& Building, const FString& Group, double Level, double FadeSeconds = 0);
  bool SetGroupFlicker(const FString& Building, const FString& Group, const FString& Curve, double Seconds);
  bool Blackout(const FString& Building, double Seconds);
+ // SCEN-SHADOWMAN-20261121: the projector runs by itself in a house that is shut (its "show" group lit, the screen white, the beam in the
+ // hall: the contract's own hall_beam and projector_beam), until it is put out again. The film, if any, is the house's; with none the
+ // screen is a blank white frame that SetGroupFlicker("show", ...) makes flicker. False: no such building standing.
+ bool SetShowForced(const FString& Building, bool bOn);
+ bool ShowForced(const FString& Building);
 
  // Pure: each contract that is there read and run through the rules (no world needed); in a world, what stands against what was
  // asked. A missing contract is no failure (the building is not made yet).

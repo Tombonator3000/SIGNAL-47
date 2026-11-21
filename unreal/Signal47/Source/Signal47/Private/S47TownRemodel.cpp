@@ -120,6 +120,7 @@ namespace
   bool bOn = false;
   FString Why;                       // why it does not stand, said once
   bool bOpenNow = true, bHoursKnown = false; // within its business hours (or on the air); whether that has been worked out yet
+  bool bShowForced = false;          // SCEN-SHADOWMAN-20261121: the projector runs (the "show" group lit) though the house is shut, for a night event
   int32 Main = -1;                   // the main street door, in Doors
   TArray<FDoorRt> Doors;
   TArray<FLightRt> Lights;
@@ -1305,7 +1306,7 @@ namespace
  {
   const FPlan& P = B.Plan;
   const bool bOpen = B.bOpenNow;
-  double K = On == TEXT("always") ? 1 : On == TEXT("open") ? (bOpen ? 1 : 0) : On == TEXT("night") ? Dark : On == TEXT("sign") ? (bOpen || !P.bSignToClosing ? Dark : 0) : On == TEXT("show") ? (bOpen ? (bInside ? .25 : 1) : 0) : On == TEXT("onair") ? (OnAirNow() ? 1 : 0) : 0;
+  double K = On == TEXT("always") ? 1 : On == TEXT("open") ? (bOpen ? 1 : 0) : On == TEXT("night") ? Dark : On == TEXT("sign") ? (bOpen || !P.bSignToClosing ? Dark : 0) : On == TEXT("show") ? (bOpen || B.bShowForced ? (bInside ? .25 : 1) : 0) : On == TEXT("onair") ? (OnAirNow() ? 1 : 0) : 0;
   // The room's lamp switch in S47CalicheAccess: the town's power (a blackout, a flicker) and, inside, whether anyone is in (NPC-DAY).
   // (look lift: a house's business-hours lights burn while it is open, whoever is in; the town's power still holds them. Before, the
   // substation's whole interior went dark at noon whenever the deputy was out on the road.)
@@ -1421,7 +1422,7 @@ namespace
    FFilm& F = *B.Film;
    UMaterialInstanceDynamic* Mid = F.Mid.Get();
    const FGlowRt* G = B.Glows.FindByPredicate([&](const FGlowRt& K) { return K.Mid == F.Mid; });
-   const bool bShow = Mid && G && G->Now.GetMax() > .001f;
+   const bool bShow = Mid && G && G->Now.GetMax() > .001f && !B.bShowForced; // (SCEN-SHADOWMAN-20261121: run by itself, the screen is a blank white frame: no film)
    if (bShow != F.bShowing)
    {
     F.bShowing = bShow;
@@ -1703,6 +1704,16 @@ bool SetGroupFlicker(const FString& Building, const FString& Group, const FStrin
  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: group %s flickers (%s) for %.1f s"), *B->Plan.Id, *Group, *Curve, Seconds);
  return true;
 }
+bool SetShowForced(const FString& Building, bool bOn)
+{
+ FBuilt* B = FindOn(Building);
+ if (!B) return false;
+ if (B->bShowForced != bOn) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the projector %s by itself"), *B->Plan.Id, bOn ? TEXT("starts") : TEXT("stops"));
+ if (B->bShowForced != bOn) LastHour = -1; // (the lights are worked out again at once)
+ B->bShowForced = bOn;
+ return true;
+}
+bool ShowForced(const FString& Building) { const FBuilt* B = FindOn(Building); return B && B->bShowForced; }
 bool Blackout(const FString& Building, double Seconds)
 {
  FBuilt* B = FindOn(Building);
