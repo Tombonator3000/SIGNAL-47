@@ -1735,6 +1735,46 @@ bool MainDoorAt(const FString& Building, double& X, double& Z)
  return true;
 }
 
+namespace
+{
+ const FDoorRt* DoorOf(const FBuilt& B, const FString& DoorId)
+ {
+  for (const FDoorRt& Dr : B.Doors) if (B.Plan.Doors.IsValidIndex(Dr.Plan) && B.Plan.Doors[Dr.Plan].Id == DoorId) return &Dr;
+  return nullptr;
+ }
+}
+bool DoorOpen(const FString& Building, const FString& DoorId, bool& bOpen)
+{
+ const FBuilt* B = FindOn(Building);
+ const FDoorRt* Dr = B ? DoorOf(*B, DoorId) : nullptr;
+ if (!Dr) return false;
+ bOpen = Dr->bOpen;
+ return true;
+}
+bool DoorMiddle(const FString& Building, const FString& DoorId, FVector& OutAt)
+{
+ const FBuilt* B = FindOn(Building);
+ const FDoorRt* Dr = B ? DoorOf(*B, DoorId) : nullptr;
+ if (!Dr) return false;
+ const FDoor& Pd = B->Plan.Doors[Dr->Plan];
+ OutAt = B->Plan.World(Pd.X, Pd.Y, Pd.Floor);
+ return true;
+}
+bool SetDoor(const FString& Building, const FString& DoorId, bool bOpen)
+{
+ FBuilt* B = FindOn(Building);
+ if (!B) return false;
+ for (int32 I = 0; I < B->Doors.Num(); ++I)
+ {
+  FDoorRt& Dr = B->Doors[I];
+  if (!B->Plan.Doors.IsValidIndex(Dr.Plan) || B->Plan.Doors[Dr.Plan].Id != DoorId) continue;
+  if (I == B->Main || Dr.Leaves.IsEmpty()) return false;
+  if (Dr.bOpen != bOpen) { Dr.bOpen = bOpen; SyncDoor(*B, Dr); }
+  return true;
+ }
+ return false;
+}
+
 void Init(US47Main* M)
 {
  for (auto& Pair : Built) for (FNeonRt& N : Pair.Value.Neon) N.Sign.Destroy(); // (NEON-20261119: a new world's buildings make their own)
