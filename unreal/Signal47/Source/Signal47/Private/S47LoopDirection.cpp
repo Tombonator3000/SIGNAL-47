@@ -11,6 +11,7 @@
 #include "S47FieldSources.h"
 #include "S47FreeformCases.h"
 #include "S47FreeformJobs.h"
+#include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
 #include "S47Happenings.h"
 #include "S47HudGauges.h"
@@ -62,14 +63,14 @@ FString FS47FreeformSession::PlaceWords(const FString& Title,bool bPlace,double 
 }
 
 // ---------- 1. the errand ----------
-bool FS47FreeformSession::ErrandHours(double AtClock) const
+bool FS47FreeformSession::ErrandHours(double AtClock,bool bWithCards) const
 {
  if(!DirectionOn()||!RulesLive()||Tutorial>0||NightOf(AtClock)<2)return false;
  const double H=ShiftHourOf(AtClock);
  if(H<ErrandFromHour)return false;
  double Up=25.25;
  {double WatchUp=0,Suggested=0;if(NightWatchOpen(WatchUp,Suggested)&&WatchUp>ErrandFromHour)Up=WatchUp;}
- return H<Up&&CardsUp()==0;
+ return H<Up&&(bWithCards||CardsUp()==0);
 }
 FString FS47FreeformSession::ErrandCard(const FString& UpClock,const FString& Short)
 {
@@ -89,6 +90,21 @@ FS47FreeformSession::FErrand FS47FreeformSession::ErrandNow() const
   if(EventPlaces)if(const FS47EventPlace* P=EventPlaces->NearestTo(FVector2D(X,Z),500))return P->Title;
   return FString();
  };
+ // 0. PT160-LOOPS-20261121 (playtest d160: Dale said "nothing out there for you tonight" with the Baca windmill on TONIGHT): the night's
+ // own mission, while its row is open, is the errand
+ if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value&&!Row.Key.IsEmpty())
+ {
+  double X=0,Z=0;FString Mark;const bool bMark=Director->MissionMark(X,Z,Mark);
+  FString Title=Mark.IsEmpty()?Row.Key:Mark;{int32 Colon=INDEX_NONE;if(Title.FindChar(TEXT(':'),Colon)&&Colon>0)Title=Title.Left(Colon);}
+  Title=Title.Left(40).TrimStartAndEnd();
+  E.Kind=TEXT("mission");E.bPlace=bMark;E.X=X;E.Z=Z;E.Place=PlaceWords(Title,bMark,X,Z);
+  FString Full=Row.Key.TrimStartAndEnd().ToUpper();if(!Full.EndsWith(TEXT(".")))Full+=TEXT(".");
+  E.Full=Full;
+  E.Short=FString::Printf(TEXT("%s."),*Title.ToUpper());
+  if(E.Short.Len()>32)E.Short=TEXT("TONIGHT'S BUSINESS ON THE MAP.");
+  E.Dale=FString::Printf(TEXT("You've got business at %s tonight. See to it before the watch."),*Title);
+  return E;
+ }
  // a. an open bearing slip (its circle, before noon)
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(WorldClock))if(!Slip.Value&&Slip.Key.StartsWith(TEXT("BEARING SLIP /")))
  {
@@ -221,13 +237,16 @@ void FS47FreeformSession::StepDirection()
   if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / NIGHT READ: ")+Words,7);ReadSaidNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: night read %d at OPS: %s"),Night,*Words);return;}
  }
  // the errand at 20:45, once, while its hours hold (cards up first: then it waits; let go once the watch is up)
+ // PT160-LOOPS-20261121: with a card still up the errand is said from ErrandLateHour, as what comes after the cards (ErrandSayNow)
  if(ErrandSaidNight!=Night&&H>=ErrandDaleHour)
  {
-  if(!ErrandHours(WorldClock)){if(H>=25.)ErrandSaidNight=Night;return;}
+  const bool bFree=ErrandHours(WorldClock),bWithCards=!bFree&&ErrandHours(WorldClock,true);
+  if(!ErrandSayNow(H,bFree,bWithCards)){if(H>=25.)ErrandSaidNight=Night;return;}
   const FErrand E=ErrandNow();
   if(!E.IsSet()){ErrandSaidNight=Night;return;}
-  if(bDale&&Radio->Message(TEXT("DALE: ")+E.Dale)){ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s) on the walkie: %s"),Night,*E.Kind,*E.Dale);return;}
-  if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / ERRAND: ")+E.Full,8);ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s) at OPS"),Night,*E.Kind);}
+  const FString Dale=bFree?E.Dale:TEXT("Get your cards in first. Then: ")+E.Dale;
+  if(bDale&&Radio->Message(TEXT("DALE: ")+Dale)){ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) on the walkie: %s"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"),*Dale);return;}
+  if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / ERRAND: ")+(bFree?E.Full:ErrandAfterCards(E.Full)),8);ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) at OPS"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"));}
  }
 }
 
@@ -327,6 +346,18 @@ bool FS47FreeformSession::DirectionSelfTest(TArray<FString>& Lines)
    FString::Printf(TEXT("the HUD card and OPS's NEXT name it: \"%s\""),*Card));
   Check(S47Hap::Clean(E.Dale)&&!E.Dale.ToLower().Contains(TEXT("get outside"))&&!E.Dale.ToLower().Contains(TEXT("night log"))&&!E.Dale.ToLower().Contains(TEXT("put it on your map")),
    TEXT("Dale's errand is in plain words and is not taken for one of his asks"));
+  // PT160-LOOPS-20261121: the hook that says it (StepDirection, through ErrandSayNow) says it at 20:45 and later with the cards in
+  Check(ErrandSayNow(ShiftHourOf(S.Clock()),S.ErrandHours(S.Clock()),false)&&!ErrandSayNow(20.5,true,false),TEXT("PT160: night 2 at 21:00 with the cards in: Dale (or OPS) says the errand now; not before 20:45"));
+  {
+   // one card left up (as the d160 playtest had it): the row says the errand comes after the cards, and Dale says it from 22:00
+   FJob* Up=S.Work.FindByPredicate([](const FJob& J){return J.Day==2&&J.Slot==0&&J.CaseTest<0;});
+   const EJobStage StageWas=Up?Up->Stage:EJobStage::Filed;if(Up)Up->Stage=EJobStage::New;
+   const TArray<FS47Task> Rows2=S.Tasks();
+   const bool bAfter=Rows2.ContainsByPredicate([&E](const FS47Task& T){return T.Text==TEXT("ERRAND / ")+ErrandAfterCards(E.Full);});
+   Check(Up&&S.CardsUp()==1&&!S.ErrandHours(S.Clock())&&S.ErrandHours(S.Clock(),true)&&bAfter&&!ErrandSayNow(21.,false,true)&&ErrandSayNow(22.,false,true)&&!ErrandSayNow(22.,false,false),
+    TEXT("PT160: one card still up at 21:00: the notebook's row names the errand AFTER THE CARDS, and Dale says it from 22:00, not only once the card's window shuts"));
+   if(Up)Up->Stage=StageWas;
+  }
   S.WorldClock=86400.+20.*3600.;const bool bEarly=!S.ErrandHours(S.Clock());
   S.WorldClock=86400.+26.*3600.;const bool bLate=!S.ErrandHours(S.Clock());
   Check(bEarly&&bLate,TEXT("its hours: not before 20:30, not once the watch is up"));

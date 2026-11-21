@@ -383,7 +383,7 @@ namespace S47TonightNoteLocal
   {
    if (Cd.bUp || Cd.Up < 0 || (Cd.Shut >= 0 && Cd.Shut <= In.Clock)) continue;
    FWork W; W.Order = In.Tasks.Num() + 2; W.Key = TEXT("card:") + Cd.Id; W.Start = Cd.Up; W.End = Cd.Shut; W.L.Where = TEXT("TRACKING"); W.L.Source = W.Key;
-   W.L.What = (Cd.bNightWatch ? TEXT("Night watch card: ") : TEXT("Evening card: ")) + S47HudGauges::Handwritten(Cd.Source, true) + TEXT(".");
+   W.L.What = (Cd.bNightWatch ? TEXT("Night watch card: ") : TEXT("Evening card: ")) + S47HudGauges::Handwritten(Cd.Source, true) + TEXT(".") + (Cd.Choice.IsEmpty() ? FString() : TEXT(" ") + Cd.Choice);
    W.L.Giver = TEXT("STATION"); W.L.Worth = FString::Printf(TEXT("$%d"), Cd.Pay);
    All.Add(W);
   }
