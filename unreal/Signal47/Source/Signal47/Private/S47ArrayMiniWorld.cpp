@@ -593,7 +593,7 @@ namespace S47ArrayMiniWorldLocal
   }
   // the flashlight's pool, a little unsteady in the hand, and the dust in its beam
   const double Breath=1.+.012*FMath::Sin(Lk.Time*13.)+.008*FMath::Sin(Lk.Time*31.+1.);
-  D.Vignette(Lk.Light,(Gm.Game==EGame::Peak?250.:225.)*Breath,(Gm.Game==EGame::Peak?760.:640.)*Breath,.93f);
+  D.Vignette(Lk.Light,(Gm.Game==EGame::Peak?250.:225.)*Breath,(Gm.Game==EGame::Peak?800.:780.)*Breath,.84f);
   for(int32 N=0;N<30;++N)
   {
    const double U=FMath::Frac(FMath::Sin(N*12.9898)*43758.5453),W=FMath::Frac(FMath::Sin(N*78.233)*12543.123);
