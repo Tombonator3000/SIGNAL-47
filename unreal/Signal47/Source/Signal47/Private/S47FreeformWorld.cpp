@@ -34,6 +34,7 @@
 #include "S47Enlarger.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47SaroYardReadable.h"
 #include "S47FieldRadio.h"
 #include "S47WebAudio.h"
 #include "Components/StaticMeshComponent.h"
@@ -2327,6 +2328,8 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
  C(S47OpenLand::TruckRampSide(6.6,6.6,12.4,16.6)&&S47OpenLand::TruckRampSide(13,13,12.4,16.6),TEXT("SARO-RAMP: the truck ramp's west and east sides do not hold one on foot"));
  C(!S47OpenLand::TruckRampSide(6.6,6.6,3.4,12.4)&&!S47OpenLand::TruckRampSide(13,13,3.4,12.4)&&!S47OpenLand::TruckRampSide(6.6,6.6,3.4,16.6)&&!S47OpenLand::TruckRampSide(6.6,13,3.4,3.4)&&!S47OpenLand::TruckRampSide(6.15,6.45,16.75,17.05),
   TEXT("SARO-RAMP: the pad's sides, its north edge and the bollard at the ramp's foot still hold"));
+ // YARD-READABLE-20261121 (playtest N1, d159): every trap spot round the truck pad walks out over steps no higher than a stride's.
+ {TArray<FString> Yard;const bool bYard=S47SaroYard::SelfTest(Yard);for(const FString& L:Yard)Lines.Add(L);C(bYard,TEXT("YARD-READABLE: the generator pocket, the pad's north-east niche and its east side each have a way down or up"));}
  {bool bSaid=HandsBusy(0,TEXT("")).IsEmpty();for(int32 P=1;P<=4;++P)for(const TCHAR* It:{TEXT("service_case"),TEXT("fieldlogger"),TEXT("fuse")}){const FString L=HandsBusy(P,It);bSaid&=!L.IsEmpty()&&S47Script::LintText(L).IsEmpty();}
   C(bSaid&&HandsBusy(2,TEXT("service_case")).StartsWith(TEXT("Hands full"))&&HandsBusy(3,TEXT("fuse")).Contains(TEXT("in the truck")),TEXT("PLAYTEST-D74: a greyed carry button says why (hands full, or where the parcel is); lint clean"));}
  OK &= FS47FieldLogger::SelfTest(Lines);

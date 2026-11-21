@@ -4,6 +4,7 @@
 #include "S47CameraKit.h"
 #include "S47AlienAIRisk.h"
 #include "S47SaroSeam.h"
+#include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
 #include "S47Openings.h"
@@ -379,6 +380,8 @@ double US47Night::Dawn() const
 double US47Night::SaroFloorAt(const AS47Web* Web, double X, double Z)
 {
  double SeamY=0;if(S47SaroSeam::Height(Web,X,Z,SeamY))return SeamY;
+	// YARD-READABLE-20261121: the truck pad's flights down and the ground strip north of the north-east one (s47.saro.YardReadable)
+	if (S47SaroYard::FloorAt(Web, X, Z, SeamY)) return SeamY;
 	// Native motel slabs, asphalt and pool approaches supply their measured visible top heights.
 	// This comes before the legacy flat court fallback; water has no walking floor override.
 	const double MotelFloor = FS47MotelV2::FloorAt(X, Z);
