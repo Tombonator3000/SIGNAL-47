@@ -652,6 +652,7 @@ public:
  static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
  static FString BillWarnText(int32 Bill,int32 InHand);
  static FString ForgivenLine(int32 Forgiven);
+ static FString UpkeepLine(int32 Week); // ECON-TUNE21: "STATION UPKEEP, WEEK n: $x (...)", empty with the switch off
  bool StepBillWarning(); // true when the warning was said now
  int32 BillWarnedDay=0;
  // Being taken costs (Tom, 7 November): cards docked, windows gone by, a case of its own. Secured work, money earned, film and originals stay.
@@ -1152,7 +1153,7 @@ public:
  // at the week's own rate, less the bill). Below nothing: ACCOUNT LOW, stamped red across the paper. Nothing is charged by it.
  bool BigTakeOpen() const;
  FString BigNightSheet(int32 Night) const;
- struct FMidWeek{int32 Day=0;double Km=0;int32 Wear=0,Prints=0,Film=0,Tapes=0,Tape=0,Repairs=0,Fee=0,Power=0,Fuel=0,Carried=0,Earned=0,Nights=0,Cash=0;};
+ struct FMidWeek{int32 Day=0;double Km=0;int32 Wear=0,Prints=0,Film=0,Tapes=0,Tape=0,Repairs=0,Fee=0,Power=0,Upkeep=0,Fuel=0,Carried=0,Earned=0,Nights=0,Cash=0;};
  static int32 SheetPaid(const FString& Sheet);
  static int32 MidWeekBill(const FMidWeek& W);
  static int32 MidWeekProjection(const FMidWeek& W);

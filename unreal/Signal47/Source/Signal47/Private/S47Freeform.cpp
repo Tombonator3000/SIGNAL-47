@@ -4700,6 +4700,11 @@ FString FS47FreeformSession::BillWarnText(int32 Bill,int32 InHand)
 {
  return FString::Printf(TEXT("Weekly sheet in two days: $%d so far, $%d in the budget. What is short is carried, up to $%d."),Bill,InHand,int32(ArrearsCap));
 }
+FString FS47FreeformSession::UpkeepLine(int32 Week)
+{
+ if(!Tune21())return FString();
+ return FString::Printf(TEXT("\nSTATION UPKEEP, WEEK %d: $%d (rises $15 a week, at most $70)"),Week,UpkeepRamp(Week));
+}
 FString FS47FreeformSession::ForgivenLine(int32 Forgiven)
 {
  return Forgiven>0?FString::Printf(TEXT("\nWRITTEN OFF ABOVE THE $%d CARRY LIMIT $%d"),int32(ArrearsCap),Forgiven):FString();
@@ -4771,7 +4776,7 @@ void FS47FreeformSession::StepWeeklyReview()
   if(X.Tapes>0)Running+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),X.Tapes,X.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),X.Tape);
   if(X.Repairs>0)Running+=FString::Printf(TEXT("\nREPAIRS TO GEAR DAMAGED IN THE FIELD $%d"),X.Repairs);
   if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. TUNE BEFORE YOU RECORD."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
-  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d\nFUEL AND STORES ACCOUNT $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount()),ReviewFuel,*Running,Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
+  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d%s\nFUEL AND STORES ACCOUNT $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount())-UpkeepRamp(ReviewWeek),*UpkeepLine(ReviewWeek),ReviewFuel,*Running,Bill-Before,Tune21()&&ReviewWeek==1?TEXT("\nTHE STATION'S UPKEEP IS A LINE OF ITS OWN FROM THIS SHEET: IT STARTS AT $25 AND RISES $15 A WEEK, AT MOST $70, WHATEVER THE ARRAY DOES."):TEXT(""),Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
   // The statement comes by post as well (FS47Mail): the same figures, on paper.
   if(Mail)Mail->PostWeekStatement(ReviewWeek);
   // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp.
@@ -7899,6 +7904,27 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   const int32 Start=Econ.Budget(),Week=Econ.ReviewPowerNow()+ReviewFuel;Econ.TestAdvance(5*86400);Econ.StepWeeklyReview();
   Check(Econ.Day()==8&&Econ.Budget()==Start-Week&&Econ.Arrears()==0&&Econ.HasFinding(TEXT("week-review-1"))&&Econ.Debt()==0&&Econ.NextReviewDay()==15,TEXT("Time: the first review falls on day eight, power by the antennas on the line and fuel, on a sheet"));
   Econ.StepWeeklyReview();Check(Econ.Budget()==Start-Week,TEXT("Time: a review is paid once"));
+  { // ECON-TUNE21 follow-up: the rising upkeep is a line of its own, and the sheet's total adds up with it
+   const FString Sheet1=Econ.FindingText(TEXT("week-review-1"));
+   const int32 Tariff1=ReviewPowerFor(1,Econ.AvailableDishCount())-UpkeepRamp(1);
+   Check(Tune21()==Sheet1.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises $15 a week, at most $70)"))&&Tune21()==Sheet1.Contains(TEXT("UPKEEP IS A LINE OF ITS OWN"))
+    &&Sheet1.Contains(FString::Printf(TEXT("TOTAL $%d\n"),Tariff1))&&Sheet1.Contains(FString::Printf(TEXT("TOTAL OF THIS WEEK'S CHARGES $%d"),Tariff1+UpkeepRamp(1)+ReviewFuel)),TEXT("TUNE21: the weekly sheet shows the upkeep on its own line and the charges add up to the total"));
+   IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.Tune21"));const int32 Was=Cv?Cv->GetInt():1;
+   if(Cv){
+    Cv->Set(0,ECVF_SetByCode);
+    FS47FreeformSession Off(nullptr);Off.Begin(nullptr);Off.TestLiveRules();Off.Cash=200;Off.TestAdvance(5*86400);Off.StepWeeklyReview();
+    const FString SheetOff=Off.FindingText(TEXT("week-review-1"));
+    FMidWeek MOff;MOff.Day=5;MOff.Power=34;MOff.Fuel=ReviewFuel;
+    Cv->Set(1,ECVF_SetByCode);
+    FMidWeek MOn=MOff;MOn.Upkeep=25;MOn.Power=34+25;
+    FS47FreeformSession On(nullptr);On.Begin(nullptr);On.TestLiveRules();On.Cash=200;On.TestAdvance(5*86400);On.StepWeeklyReview();
+    const FString SheetOn=On.FindingText(TEXT("week-review-1"));
+    const FString MidOn=MidWeekSheetText(MOn),MidOff=MidWeekSheetText(MOff);
+    Check(!SheetOff.Contains(TEXT("STATION UPKEEP"))&&SheetOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25"))&&MidOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises"))&&!MidOff.Contains(TEXT("STATION UPKEEP"))
+     &&MidWeekBill(MOn)==MidWeekBill(MOff)+25&&MidOn.Contains(TEXT("AS THE ARRAY STANDS $34")),TEXT("TUNE21: the upkeep line is on both sheets with s47.econ.Tune21 1 and on neither with 0; the mid-week bill still carries it"));
+    Cv->Set(Was,ECVF_SetByCode);
+   }
+  }
   const int32 Week2=ReviewPowerFor(2,Econ.AvailableDishCount())+ReviewFuel;
   const int32 Short=FMath::Max(10,Week2-ArrearsCap+10); // ECON-R3: the doubled tariff makes week two $92 with every antenna out; what is carried stays under ArrearsCap
   Econ.Cash=Short;Econ.TestAdvance(7*86400);Econ.StepWeeklyReview();
