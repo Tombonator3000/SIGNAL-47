@@ -32,6 +32,7 @@
 #include "S47HighwayUfoTest.h"
 #include "S47CattleGuardTest.h"
 #include "S47CairnTest.h"
+#include "S47WaterTankTest.h"
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
 #include "S47Horror.h"
@@ -143,6 +144,7 @@ void US47Main::Step(double Dt)
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
 	if (CattleGuardTest) CattleGuardTest->Step(Dt);
 	if (CairnTest) CairnTest->Step(Dt);
+	if (WaterTankTest) WaterTankTest->Step(Dt); // SCEN-WATERTANK-20261121
 	if (UfoVisualTest) UfoVisualTest->Step(Dt);
 	if (ArrayOrbsTest) ArrayOrbsTest->Step(Dt);
 	if (DevEvents) { DevEvents->Step(Dt); DevEvents->ControlTest(Dt); }
