@@ -455,3 +455,23 @@ Toms føring: «spenning og skummelt slår faste regler». En uavhengig skrekk-k
 ## Tom 21. november: ett scenario per vesen
 
 Tom svarte «Ja til alt» på spørsmålene i [ALIEN_SCENARIOS_20261121](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#toms-svar-21-november-ja-til-alt). Toms liste med tolv typer er den gjeldende typelista. Pale One oppreist kommer inn i Freeform. C, F og G er planlagte oppdrag; A, B, E og H er tilfeldige stedsbesøk. Rekkefølgen stokkes av frøet innenfor ukas farenivå. Nattens vesen styrer stedsbesøket (`LeanVisit`). Skyggemannen kan gi tapt tid eller jakt. Når spilleren svarer lysene med lykta (H), blir natta mer utsatt; ingen bortføring direkte. De fem Tripo-figurene (J–N) kommer etter natt 30 med egne mapper. Spilleren er fortsatt ubevæpnet.
+
+## Økonomi, forslag 21. nov (ECON-TUNE21-20261121, venter på Tom)
+
+Forslag, ikke vedtak. En naturlig 30-natts kjøring med nøyaktig kortspiller (kasse $62 → $964, +$190 til $240 i uka, aldri i minus, ukeregning bare $57/$65/$65/$73 fordi alle 16 utilgjengelige antenner står ute og ingenting repareres) lå godt over målet «saldo $0–150 ved ukegjennomgang» (9. nov) og over R3-modellens ~$240 for pulten. Pengeløkka er meningsløs fra uke 2. Bryter: `s47.econ.Tune21` (standard 1; 0 = R3-tallene som før).
+
+- **Kortets grunnsats $8 → $4** (eldre kort $3/$2/$1, aldri null). Bonusene står (i tide +$2, rent opptak +$3, kontroll +$1, Virgo A +$2): godt kort $9 (før $13), ullent men i tide $6, ullent og sent $1–2. Kvalitet er det som betaler. Opplæringskortet er fortsatt $20.
+- **Stasjonens drift stiger med ukene:** +$25 på første ukeregning, deretter +$15 i uka, tak $70 (uke 4 og utover), lagt til strømlinja (`UpkeepRamp`). Den er lik for alle anlegg, så en reparert antenne sparer like mye som før ($8–12 i uka for østgreina); pulten alene blir et gulv som tynnes ut.
+- Uendret: feltgodtgjørelse $60, nærarbeid $10, ukens nye slag $10, småpenger $3, startkasse $60, gjeldstak $80, bilslitasje, film, kassetter, reparasjoner.
+
+Projeksjon, saldoendring per uke etter ukeregningen (regnet fra loggen: 20/18/18/21 kort i uke 1–4 med faktisk inntekt, regning $57/$65/$65/$73 før og $82/$105/$120/$143 etter). Feltspiller: 14 kort i uka, felt $55 godtgjørelse + $25 nærarbeid/nye slag + $9 småpenger, kostnader $25 (slitasje, film, kassett); uten kjøp av oppgraderinger (lamper $40, opptaker $60 osv. kommer fra denne saldoen).
+
+| | Uke 1 | Uke 2 | Uke 3 | Uke 4 | Kasse etter uke 4 |
+|---|---|---|---|---|---|
+| Kun pult, før | +231 | +189 | +185 | +204 | $871 |
+| Kun pult, etter | +126 | +77 | +58 | +50 | $373 |
+| Pult + felt, før | +202 | +194 | +194 | +186 | $838 |
+| Pult + felt, etter | +118 | +95 | +80 | +57 | $412 |
+| Pult + felt, etter, østgreina reparert i uke 2 ($50 releer) | +118 | +55 | +90 | +69 | $394 |
+
+Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkende), og kostnadene gir et lite men ekte rom for feltarbeid ($16–$25 i uka mer enn ren pult; før var feltarbeid omtrent uten gevinst i penger, som i R3-kritikken). Feltarbeidets egentlige gevinst er utstyr, mysterium og alternativ til pulten, ikke penger; hvis Tom vil at felt skal betale tydeligere i penger, er neste knapp feltgodtgjørelsen ($60 → $75), ikke flere kortsatser. Selvtester: `FS47FreeformSession` (ECON-TUNE21: et forsiktig pultuke-regnestykke ligger under $150 og over null i uke 1–8, og de gamle tallene lå over $150); selvtestene som låser lønns- og tariffverdier sjekker begge bryterstillinger.

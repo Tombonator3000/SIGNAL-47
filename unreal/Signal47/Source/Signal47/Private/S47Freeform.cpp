@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "HAL/IConsoleManager.h"
 #include "S47ArrayWork.h"
 #include "S47CloseEncounter.h"
 #include "S47CameraKit.h"
@@ -4604,6 +4605,9 @@ int32 FS47FreeformSession::CardsUp()const
  for(const FJob& J:Work)Up+=J.Stage!=EJobStage::Filed&&!J.bDuplicateRejected&&J.CaseTest<0&&!EveningGated(J)?1:0;
  return Up;
 }
+// ECON-TUNE21-20261121 (forslag, venter på Tom): one switch for the card base and the station's rising upkeep. 1 new, 0 the R3 numbers.
+static TAutoConsoleVariable<int32> CVarEconTune21(TEXT("s47.econ.Tune21"),1,TEXT("ECON-TUNE21-20261121: the careful desk-only week lands near the $0 to $150 target (card base $4, the upkeep rising $25 to $70 on the weekly sheet). 1 on, 0 the R3 numbers."));
+bool FS47FreeformSession::Tune21(){return CVarEconTune21.GetValueOnAnyThread()!=0;}
 int32 FS47FreeformSession::JobPay(const FJob& J)const
 {
  if(!RulesLive()||TrainingCard(J))return 20;
@@ -7820,14 +7824,29 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Hours.Stop();Reread.Stop();
  }
  {
-  Check(PayAfterDays(0)==8&&PayAfterDays(1)==8&&PayAfterDays(2)==6&&PayAfterDays(3)==4&&PayAfterDays(4)==2&&PayAfterDays(30)==2,TEXT("ECON-R3: a card's base pays in full ($8) on its day and the next, then less, and never nothing"));
-  Check(PayAfterDays(0)+OnTimeBonus+CleanBonus==13&&OnTimeBonus+CleanBonus+ControlBonus>=4&&OnTimeBonus+CleanBonus+ControlBonus<=6&&3*(PayAfterDays(0)+OnTimeBonus+CleanBonus)==39,TEXT("ECON-R3: base $8 and $4 to $6 for good work: a good card $13, three a night $39"));
+  const bool bT=Tune21();
+  Check(bT?PayAfterDays(0)==4&&PayAfterDays(1)==4&&PayAfterDays(2)==3&&PayAfterDays(3)==2&&PayAfterDays(4)==1&&PayAfterDays(30)==1
+   :PayAfterDays(0)==8&&PayAfterDays(1)==8&&PayAfterDays(2)==6&&PayAfterDays(3)==4&&PayAfterDays(4)==2&&PayAfterDays(30)==2,TEXT("ECON-R3/TUNE21: a card's base pays in full ($4, $8 with s47.econ.Tune21 0) on its day and the next, then less, and never nothing"));
+  Check(PayAfterDays(0)+OnTimeBonus+CleanBonus==(bT?9:13)&&OnTimeBonus+CleanBonus+ControlBonus>=4&&OnTimeBonus+CleanBonus+ControlBonus<=6&&3*(PayAfterDays(0)+OnTimeBonus+CleanBonus)==(bT?27:39),TEXT("ECON-R3/TUNE21: the base and $4 to $6 for good work: a good card $9 ($13 old), three a night $27 ($39 old)"));
+  { // ECON-TUNE21-20261121: the target. A careful desk-only week (three good cards a night, every antenna still out as in the 30-night run) leaves $0 to $150 on every sheet; the R3 numbers left $200 to $216
+   bool bBand=true,bOldHigh=true,bRise=true;int32 Prev=-1;
+   for(int32 W=1;W<=8;++W)
+   {
+    const int32 NewNet=7*3*PayAfterDaysFor(0,true)+7*3*(OnTimeBonus+CleanBonus)-(ReviewPowerFor(W,11,true)+ReviewFuel);
+    const int32 OldNet=7*3*PayAfterDaysFor(0,false)+7*3*(OnTimeBonus+CleanBonus)-(ReviewPowerFor(W,11,false)+ReviewFuel);
+    bBand&=NewNet>0&&NewNet<=150;bOldHigh&=OldNet>150;bRise&=Prev<0||NewNet<=Prev;Prev=NewNet;
+   }
+   Check(bBand&&bOldHigh&&bRise&&UpkeepRampFor(1,true)==25&&UpkeepRampFor(4,true)==70&&UpkeepRampFor(9,true)==70&&UpkeepRampFor(3,false)==0&&ReviewPowerFor(2,11,true)-ReviewPowerFor(2,11,false)==UpkeepRampFor(2,true),
+    TEXT("ECON-TUNE21: a careful desk-only week leaves $0 to $150 after the sheet in every week and thins as the upkeep rises; the old numbers left over $150; with the switch off the ramp is nil"));
+   Check(ReviewPowerFor(1,11,true)-ReviewPowerFor(1,27,true)==ReviewPowerFor(1,11,false)-ReviewPowerFor(1,27,false)&&2*25<=6*(ReviewPowerFor(3,12,true)-ReviewPowerFor(3,16,true)),
+    TEXT("ECON-TUNE21: the rising upkeep is the same for every array, so a repaired antenna saves as much as before"));
+  }
   Check(StandbyFor(0)==0&&StandbyFor(3600)==1&&StandbyFor(9*3600.)==3&&StandbyFor(11*3600.)==4&&StandbyFor(40*3600.)==4,TEXT("Time: waiting costs a dollar per three hours, at most four"));
   FS47FreeformSession Econ(nullptr);Econ.Begin(nullptr);
   Check(Econ.JobPay(Econ.Work[0])==20,TEXT("Time: developer runs keep the flat rate"));
   Econ.TestLiveRules();Econ.TestAdvance(2*86400);
-  Check(Econ.JobPay(Econ.Work[0])==6&&Econ.JobBonus(Econ.Work[0])==0,TEXT("ECON-R3: a card two days old, not yet recorded, pays its $6 base and no bonus"));
-  Econ.Work[0].bDocked=true;Check(Econ.JobPay(Econ.Work[0])==3,TEXT("Time: docked, half that"));Econ.Work[0].bDocked=false;
+  Check(Econ.JobPay(Econ.Work[0])==PayAfterDays(2)&&Econ.JobBonus(Econ.Work[0])==0,TEXT("ECON-R3: a card two days old, not yet recorded, pays its base ($3; $6 old) and no bonus"));
+  Econ.Work[0].bDocked=true;Check(Econ.JobPay(Econ.Work[0])==FMath::Max(PayAfterDays(4),PayAfterDays(2)/2),TEXT("Time: docked, half that"));Econ.Work[0].bDocked=false;
   {
    // M7: quality pays better than quantity. The same card on its day: clean, on time, the anomaly controlled; or a recording nobody can read.
    FS47FreeformSession Q(nullptr);Q.Begin(nullptr);Q.TestLiveRules();FJob& C=Q.Work[0];C.Day=Q.Day();C.Stage=EJobStage::Recorded;C.RecordingSoundVersion=2;C.RecordingQuality=.8;
@@ -7838,7 +7857,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(Why.Contains(TEXT("for being on time and a clean recording"))&&JoinAnd({TEXT("a"),TEXT("b"),TEXT("c")})==TEXT("a, b and c"),TEXT("CRIT6: the pay line's reasons in plain English: for being on time and a clean recording"));
    Check(DeskText(true,false,95,1,23.5).Contains(TEXT("took 95 minutes"))&&DeskText(true,false,95,1,23.5).Contains(TEXT("6.5 hours left to 06:00"))&&!DeskText(true,false,300,2,1).Contains(TEXT("300"))&&DeskText(true,true,700,1,1).Contains(TEXT("earlier night"))&&!DeskText(true,true,700,1,1).Contains(TEXT("minutes"))&&DeskText(true,false,30,1,7).Contains(TEXT("the night is over"))&&!DeskText(true,false,30,1,7).Contains(TEXT("0.0 hours"))&&!DeskText(false,false,0,1,23).Contains(TEXT("took")),
     TEXT("CRIT6: the desk line: its minutes up to four hours, none from an earlier night or unknown, and after 06:00 the night is over"));
-   Check(Good==13&&Controlled==14&&Muddy==10&&LateMuddy==4&&Why.Contains(TEXT("clean recording")),*FString::Printf(TEXT("M7: good card $%d, anomaly controlled $%d, muddy on time $%d, muddy three days late $%d"),Good,Controlled,Muddy,LateMuddy));
+   Check(Good==PayAfterDays(0)+OnTimeBonus+CleanBonus&&Controlled==Good+ControlBonus&&Muddy==PayAfterDays(0)+OnTimeBonus&&LateMuddy==PayAfterDays(3)&&Why.Contains(TEXT("clean recording")),*FString::Printf(TEXT("M7: good card $%d, anomaly controlled $%d, muddy on time $%d, muddy three days late $%d"),Good,Controlled,Muddy,LateMuddy));
    // two good cards are worth more than three muddy late ones
    Check(2*Good>3*LateMuddy,TEXT("M7: two good cards pay more than three muddy late ones"));
    {
@@ -7848,7 +7867,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     K.SkyBy=0;const int32 Unknown=Fix.JobPay(K);
     K.SkyBy=2;FString AssistWhy;const int32 Assisted=Fix.JobPay(K);const int32 AssistBonus=Fix.JobBonus(K,&AssistWhy);
     K.RecordingQuality=.2;FString MuddyWhy;const int32 MuddyAssisted=Fix.JobPay(K);Fix.JobBonus(K,&MuddyWhy);
-    Check(Hand==13&&Unknown==13&&Assisted==Hand-CleanBonus&&AssistBonus==OnTimeBonus&&AssistWhy.Contains(TEXT("no clean bonus, the sky fix was by assist"))&&!HandWhy.Contains(TEXT("assist"))
+    Check(Hand==PayAfterDays(0)+OnTimeBonus+CleanBonus&&Unknown==Hand&&Assisted==Hand-CleanBonus&&AssistBonus==OnTimeBonus&&AssistWhy.Contains(TEXT("no clean bonus, the sky fix was by assist"))&&!HandWhy.Contains(TEXT("assist"))
      &&MuddyAssisted==Assisted&&!MuddyWhy.Contains(TEXT("assist"))&&CleanBonusFor(K)==false,
      *FString::Printf(TEXT("LOOP-CAREFUL-PAYS: a fix by hand $%d (an older save's, not known, $%d), by assist $%d with no clean bonus and a line that says so"),Hand,Unknown,Assisted));
     // saved from the lock on; a job back at the start has none
@@ -7914,10 +7933,10 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Fees.Work[0].Stage=EJobStage::Filed;Fees.Work[0].CaseTest=-1;Fees.Work[0].Day=1;Fees.Work[0].RecordingSoundVersion=2;Fees.Work[0].RecordingQuality=.1;
   Fees.Cash=200;const int32 FeeStart=Fees.Budget();Fees.TestAdvance(7*86400);Fees.StepWeeklyReview();
   Check(Fees.Budget()==FeeStart-ReviewPowerFor(1,Fees.AvailableDishCount())-ReviewFuel-PoorRecordFee&&Fees.FindingText(TEXT("week-review-1")).Contains(TEXT("RE-CHECK")),TEXT("Time: Ward charges for a recording nobody can read, on the sheet, and not much"));
-  Check(WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<=170&&WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<7*3*(PayAfterDays(0)+OnTimeBonus+CleanBonus),TEXT("ECON-R3: the worst week (week four, every antenna out) costs at most $170, under a week of three good cards"));
-  Check(ReviewPowerFor(1,0)<ReviewPowerFor(2,0)&&ReviewPowerFor(3,0)<ReviewPowerFor(4,0)&&ReviewPowerFor(1,0)==64&&ReviewPowerFor(4,0)==91,TEXT("ECON-R3: the fault tariff goes up with the weeks, $64 to $91 with every antenna out"));
+  Check(WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<=(Tune21()?260:170)&&WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<7*3*(PayAfterDays(0)+OnTimeBonus+CleanBonus)+(Tune21()?int32(SideCap):0),TEXT("ECON-R3/TUNE21: the worst week (week four, every antenna out, every cost at its cap) costs at most $260 ($170 old), under a week of three good cards plus the field allowance ($189 alone, old)"));
+  Check(ReviewPowerFor(1,0)<ReviewPowerFor(2,0)&&ReviewPowerFor(3,0)<ReviewPowerFor(4,0)&&ReviewPowerFor(1,0)==64+UpkeepRamp(1)&&ReviewPowerFor(4,0)==91+UpkeepRamp(4),TEXT("ECON-R3/TUNE21: the fault tariff goes up with the weeks, $64 to $91 with every antenna out, $89 to $161 with the rising upkeep"));
   Check(ReviewPowerFor(1,12)-ReviewPowerFor(1,16)==8&&2*25<=6*(ReviewPowerFor(2,12)-ReviewPowerFor(2,16))&&2*25>=4*(ReviewPowerFor(4,12)-ReviewPowerFor(4,16)),TEXT("ECON-R3: the east branch (two $25 relays, four antennas back) saves $8 to $12 a week: it pays for itself in four to six weeks"));
-  Check(ReviewPowerFor(1,12)==40&&ReviewPowerFor(1,13)<ReviewPowerFor(1,12)&&ReviewPowerFor(4,26)<ReviewPowerFor(4,25)&&ReviewPowerFor(4,27)==ReviewPowerBase,TEXT("CHAIN-5-20261109: every repaired antenna makes the sheet cheaper, a full array costs the base only"));
+  Check(ReviewPowerFor(1,12)==40+UpkeepRamp(1)&&ReviewPowerFor(1,13)<ReviewPowerFor(1,12)&&ReviewPowerFor(4,26)<ReviewPowerFor(4,25)&&ReviewPowerFor(4,27)==ReviewPowerBase+UpkeepRamp(4),TEXT("CHAIN-5-20261109: every repaired antenna makes the sheet cheaper, a full array costs the base only"));
   {
    // M7: gear broken in the field goes on the next sheet once, then is cleared
    FS47FreeformSession Br(nullptr);Br.Begin(nullptr);Br.TestLiveRules();Br.BreakGear(TEXT("flashlight"),4);Br.BreakGear(TEXT("flashlight"),40);
