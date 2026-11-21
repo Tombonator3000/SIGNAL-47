@@ -7,6 +7,7 @@
 namespace S47CairnLocal
 {
  TAutoConsoleVariable<int32> CvCairn(TEXT("s47.scen.Cairn"),1,TEXT("Scenario E, the man at the cairn (ALIEN_SCENARIOS_20261121): 1 on some nights from 8 to 21, from seven in the evening, a still figure at the cairn on the rise (or the motel's lot, or the pull-off north of SARO) who is gone when looked at and nearer each time, never within 40 m, with his chord on the receiver's take and the car radio, and the cairn's top stone set back by morning; never dangerous. 0 as before."));
+ TAutoConsoleVariable<float> CvPale(TEXT("s47.scen.CairnPale"),1.f,TEXT("SCEN-READABLE-20261121: the cairn man's own pale (a moonlight on him alone, lighting channel 1: the ground and the sky stay as they are), times this. 0 as before (unlit in the dark)."));
  constexpr uint32 SaltPlace=0x43415031u,SaltNight=0x43414e32u,SaltFirst=0x43414633u;
  // The words a record may not have (the brief's list, as S47CattleGuard's): no kind of being, nothing explained.
  bool Plain(const FString& Text)
@@ -20,6 +21,7 @@ namespace S47CairnLocal
 const TCHAR* const FS47Cairn::Places[3]={TEXT("cairn"),TEXT("motel"),TEXT("road:pullout_north")};
 
 bool FS47Cairn::Enabled(){return S47CairnLocal::CvCairn.GetValueOnGameThread()!=0;}
+double FS47Cairn::Pale(){return FMath::Clamp(double(S47CairnLocal::CvPale.GetValueOnGameThread()),0.,4.);}
 
 FString FS47Cairn::PlaceFor(int32 Seed)
 {
@@ -39,17 +41,18 @@ ES47AlienKind FS47Cairn::TakeKind(int32 Seed,int32 Night,ES47AlienKind Lean)
 }
 double FS47Cairn::StandoffFor(int32 Sightings)
 {
- static const double Steps[]={180,130,95,70,52};
+ // SCEN-READABLE-20261121 (Tom, 21 November: «he is invisible in every picture»): near enough to be read at night, 75 m the first time
+ // (was 180, 130, 95: a few pixels in the dark), then nearer each time, never within MinM.
+ static const double Steps[]={75,62,52,45};
  const int32 K=FMath::Clamp(Sightings,0,int32(UE_ARRAY_COUNT(Steps)));
  return K<int32(UE_ARRAY_COUNT(Steps))?Steps[K]:MinM;
 }
 FVector2D FS47Cairn::StandAt(const FVector2D& Player,const FVector2D& Place,int32 Sightings)
 {
- // The first time at the place itself (or past it, the player being nearer); after that nearer the player each time, on the line from
- // the player to the place, the standoff away (he has left the place to come nearer).
+ // On the line from the player to the place, the standoff away: the first time between the player and the cairn (or past it, the
+ // player being nearer), then nearer each time (SCEN-READABLE-20261121: no longer at the place itself, 200 m off in the dark).
  const double S=StandoffFor(Sightings);
  const FVector2D To=Place-Player;const double D=To.Size();
- if(Sightings<=0&&D>=S)return Place;
  const FVector2D Dir=D>1?To/D:FVector2D(1,0);
  return Player+Dir*S;
 }
@@ -227,10 +230,9 @@ bool FS47Cairn::SelfTest(TArray<FString>& Lines)
   {
    const FVector2D Pl(100,-50),Pp=Pl+FVector2D(D*.6,-D*.8);const FVector2D At=StandAt(Pp,Pl,K);
    bFar&=FVector2D::Distance(At,Pp)>=StandoffFor(K)-.01&&FVector2D::Distance(At,Pp)>=MinM-.01;
-   if(K==0&&D>=StandoffFor(K))bFar&=At.Equals(Pl,.01);
-   if(K>0)bFar&=FMath::IsNearlyEqual(FVector2D::Distance(At,Pp),StandoffFor(K),.01);
+   bFar&=FMath::IsNearlyEqual(FVector2D::Distance(At,Pp),StandoffFor(K),.01);
   }
-  Check(bDown&&bFar&&StandoffFor(0)>150&&StandoffFor(20)==MinM,TEXT("he stands at the place the first time (180 m off at the least), then nearer the player each time he is seen, never within 40 m"));
+  Check(bDown&&bFar&&StandoffFor(0)>=60&&StandoffFor(0)<=80&&StandoffFor(20)==MinM,TEXT("he stands 75 m off the first time, toward the place, then nearer the player each time he is seen, never within 40 m"));
  }
  // A night with him: unseen he comes; looked at he holds four seconds and is gone; looked away from he is gone; he comes back nearer.
  const auto Base=[](int32 Night,double Hour){FIn In;In.Seed=7;In.Night=Night;In.Hour=Hour;In.bLive=true;In.bForced=true;In.PlaceM=250;In.FigureM=StandoffFor(0);In.bOutside=true;return In;};

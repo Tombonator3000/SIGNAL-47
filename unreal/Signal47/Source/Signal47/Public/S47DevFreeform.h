@@ -93,6 +93,10 @@ private:
  // a stand-in where a private model is missing. S47TripoNewDev.cpp. TripoNewClear puts them away when another line starts.
  void AddTripoNew(FS47DevEvents& E);
  TFunction<void()> TripoNewClear;
+ // TRIPO5-20261121 (Tom's five figures of the encounter sheets): each in SARO's yard by day and by night with the flashlight, and
+ // all five in a row; S47Tripo5Dev.cpp. Tripo5Clear puts them away when another line starts.
+ void AddTripo5(FS47DevEvents& E);
+ TFunction<void()> Tripo5Clear;
  // T16 (Tom's test, 7 November): how far one gets from the farm every way on foot and at the wheel, and what stops it; the sky's
  // formations and preview, the highway both ways, the Pale One, each by the menu's own line and read back; S47ReachDev.cpp.
  void AddReach(FS47DevEvents& E);

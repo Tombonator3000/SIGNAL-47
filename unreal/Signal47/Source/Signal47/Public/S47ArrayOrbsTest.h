@@ -18,6 +18,7 @@ public:
 private:
  US47Main* M=nullptr;
  bool bEnabled=false,bDone=false,bShotOrbs=false,bShotTruck=false,bShotPass=false,bTapeTried=false;
+ int32 LastOrb=-1;
  int32 Stage=0,Checks=0,Night=5;
  double Started=0,At=0,AttentionBefore=0;
  FString Root,Place,LastPhase;

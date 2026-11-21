@@ -125,8 +125,8 @@ void FS47CairnTest::Step(double Dt)
  if(!bPlace){Finish(false,TEXT("the place went missing"));return;}
  if(Stage==1)
  {
-  // On foot 200 m out, looking away from the place (he comes only unseen).
-  double X=0,Z=0;Out(200,X,Z);
+  // On foot 110 m out, looking away from the place (he comes only unseen; then 75 m off, between the player and the cairn).
+  double X=0,Z=0;Out(110,X,Z);
   if(!StandAt(X,Z,X+(X-PlX),Z+(Z-PlZ),1.6)){if(Now-At>30)Finish(false,TEXT("could not stand out on the land"));return;}
   if(M->Night&&M->Night->Flashlight){M->Night->Flashlight->bHave=true;M->Night->Flashlight->bOn=false;}
   Stage=2;At=Now;return;
@@ -148,6 +148,7 @@ void FS47CairnTest::Step(double Dt)
   if(H.CairnMan().Phase()!=FS47Cairn::EPhase::Watched){if(Now-At>6)Finish(false,TEXT("looked at, he was not seen (lit or against the sky?)"));return;}
   if(Now-At<.6)return;
   Shot(Stage==3?TEXT("01-seen"):TEXT("03-nearer"));
+  UE_LOG(LogTemp,Display,TEXT("S47: cairn test: %s; the eye at %s"),*H.PropWhere(TEXT("glimpse_nordic")),M->Player?*M->Player->GetActorLocation().ToString():TEXT("?"));
   if(!Check(F.HasFinding(FString::Printf(TEXT("cairn_man_d%d"),Night)),TEXT("seen, the record of him is kept")))return;
   Stage+=1;At=Now;return;
  }

@@ -9,8 +9,17 @@ namespace S47CattleGuardLocal
  TAutoConsoleVariable<int32> CvCattleGuard(TEXT("s47.scen.CattleGuard"),1,TEXT("Scenario B, the cattle guard (ALIEN_SCENARIOS_20261121): 1 nights 3 to 7, midnight to two, the low one crosses the highway at the cattle guard (or the turnoff, or the pull-off south), with its forewarnings, its prints, the fence and the radio's beat; 0 as before (the road glimpse only by its own draw)."));
  // Salts of the seed's draws.
  constexpr uint32 SaltPlace=0x43475031u,SaltSide=0x43475332u;
- // The crossing it makes (S47RoadGlimpse with the scenario's pace and its stop on the crown).
- double CrossSeconds(){S47RoadGlimpse::FPlan P;P.Body=S47RoadGlimpse::EBody::Low;P.Slow=FS47CattleGuard::Slow;P.bLooks=true;return S47RoadGlimpse::CrossSeconds(P);}
+ S47RoadGlimpse::FPlan Crossing(double Speed)
+ {
+  S47RoadGlimpse::FPlan Plan;
+  Plan.Body=S47RoadGlimpse::EBody::Low;
+  Plan.Slow=FS47CattleGuard::Slow;
+  Plan.bLooks=true;
+  Plan.PaceM=FS47CattleGuard::PaceM;
+  Plan.Bolt=FS47CattleGuard::Bolt;
+  Plan.Look=FS47CattleGuard::LookFor(Speed);
+  return Plan;
+ }
  // The words a record may not have (the brief's list, as S47NightPlaces' Plain): no kind of being, nothing explained.
  bool Plain(const FString& Text)
  {
@@ -32,16 +41,15 @@ FString FS47CattleGuard::PlaceFor(int32 Seed)
 }
 double FS47CattleGuard::SideFor(int32 Seed){return FS47NightRhythm::Roll(Seed,1,S47CattleGuardLocal::SaltSide)<.5f?1.:-1.;}
 
-double FS47CattleGuard::LitSeconds(double AheadM,double Speed,double Cs)
+double FS47CattleGuard::StartAtM(double Speed)
 {
  const double V=FMath::IsFinite(Speed)?FMath::Abs(Speed):0.;
- if(V<.01)return Cs;
- return FMath::Clamp((AheadM-GoneM)/V,0.,Cs);
+ return FMath::Clamp(PaceM+V*S47RoadGlimpse::RunOutSeconds(S47CattleGuardLocal::Crossing(V)),CrossMinM,CrossMaxM);
 }
-double FS47CattleGuard::StartAtM(double Speed,double Cs)
+double FS47CattleGuard::LookFor(double Speed)
 {
  const double V=FMath::IsFinite(Speed)?FMath::Abs(Speed):0.;
- return FMath::Clamp(GoneM+V*Cs+5.,CrossMinM,CrossMaxM);
+ return V<.5?1.6:FMath::Clamp((PaceM-LookEndM)/V,.5,1.6);
 }
 int32 FS47CattleGuard::AttentionFor(int32 InNight,float Roll){return InNight<AttentionFrom?0:FMath::Clamp(3+int32(FMath::Clamp(Roll,0.f,.999f)*4.f),3,6);}
 double FS47CattleGuard::CoyoteX(double Side,double Age,bool* bOn)
@@ -94,8 +102,8 @@ FS47CattleGuard::FOut FS47CattleGuard::Step(double Dt,const FIn& In,float Roll)
   if(!bDipped&&In.AheadM<=DipAtM){bDipped=true;O.bDip=true;}
   // The crossing, where the truck can see it the longest: as far as it must be for the whole crossing to be in the lights, within
   // the road glimpse's 60 to 120 m; never once the truck is within reach of where it would be.
-  const double Want=StartAtM(In.Speed,S47CattleGuardLocal::CrossSeconds());
-  if(In.bGroundFree&&In.Speed>=8&&In.AheadM<=Want&&In.AheadM>GoneM+5){bCrossAsked=true;O.bCross=true;P=EPhase::Crossing;}
+  const double Want=StartAtM(In.Speed);
+  if(In.bGroundFree&&In.Speed>=8&&In.AheadM<=Want&&In.AheadM>PaceM+2.){bCrossAsked=true;O.bCross=true;P=EPhase::Crossing;}
  }
  else P=O.bSigns?EPhase::Signs:EPhase::Waiting;
  // The recorder running while the beat plays (in the cab, or by the truck with its door open): the beat is on the tape.
@@ -175,7 +183,6 @@ bool FS47CattleGuard::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s cattle guard: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  using namespace S47CattleGuardLocal;
- const double Cs=CrossSeconds();
  // The place: one of the three from the doc, the cattle guard the most, all three over the seeds; a side either way; the seed's.
  {
   int32 Guard=0,Turn=0,South=0,East=0;bool bSame=true;
@@ -241,8 +248,8 @@ bool FS47CattleGuard::SelfTest(TArray<FString>& Lines)
   FS47CattleGuard G;Drive(G,3,24.5,22,true,nullptr,nullptr);G.Crossed(false,3,24.5);
   const int32 Again=Drive(G,6,24.5,22,true,nullptr,nullptr);
   FS47CattleGuard B;const int32 Held=Drive(B,5,24.5,22,false,nullptr,nullptr);
-  FS47CattleGuard R;FIn In;In.Night=5;In.Hour=24.5;In.bLive=true;In.bDriving=true;In.Speed=20;In.AheadM=100;
-  const bool bFirst=R.Step(.05,In,.5f).bCross;R.CrossRefused();In.AheadM=98;const bool bSecond=R.Step(.05,In,.5f).bCross;
+  FS47CattleGuard R;FIn In;In.Night=5;In.Hour=24.5;In.bLive=true;In.bDriving=true;In.Speed=20;In.AheadM=StartAtM(In.Speed);
+  const bool bFirst=R.Step(.05,In,.5f).bCross;R.CrossRefused();In.AheadM-=2.;const bool bSecond=R.Step(.05,In,.5f).bCross;
   Check(Again==1&&Held==0&&bFirst&&bSecond&&G.Done()==0,TEXT("unseen it may come again another night; refused it is asked again; never while something else holds the ground"));
  }
  // From night 5 sitting there with the engine running raises their attention, 3 to 6, once; never before (no danger in nights 1 to 4).
@@ -253,11 +260,19 @@ bool FS47CattleGuard::SelfTest(TArray<FString>& Lines)
   for(int32 I=0;I<2000;++I)Att+=G.Step(.05,In,.99f).Attention;
   Check(bRange&&bBefore&&Att==6,TEXT("their attention rises 3 to 6 for the idling truck, once, and only from night 5"));
  }
- // Lit long enough for a photograph, at any speed the truck goes, and never nearer than 45 m.
+ // The truck holds its distance through the first half. After the stop, the cutoff can end the crossing early.
  {
   bool bLit=true,bFar=true;
-  for(double V=8;V<=42;V+=1){const double A=StartAtM(V,Cs);bLit&=LitSeconds(A,V,Cs)>=LitAtLeast;bFar&=A>=CrossMinM&&A<=CrossMaxM&&A>GoneM+5;}
-  Check(bLit&&bFar&&Cs>=LitAtLeast&&FMath::IsNearlyEqual(GoneM,S47RoadGlimpse::GoneWithinM),FString::Printf(TEXT("in the lights 1.5 s at the least from 8 to 42 m/s (crossing %.1f s), starting 60 to 120 m ahead, gone within 45 m"),Cs));
+  for(double Speed=8.;Speed<=42.;Speed+=1.)
+  {
+   const auto Plan=Crossing(Speed);
+   const double Run=S47RoadGlimpse::RunOutSeconds(Plan);
+   const double InReach=Run+(PaceM-NearM)/Speed;
+   bLit&=FMath::Min(S47RoadGlimpse::CrossSeconds(Plan),InReach)>=LitAtLeast;
+   const double Start=StartAtM(Speed);
+   bFar&=Start>=CrossMinM&&Start<=CrossMaxM&&Start>PaceM;
+  }
+  Check(bLit&&bFar&&NearM<PaceM,TEXT("the crossing stays ahead of the truck and lasts at least 1.5 s at speeds from 8 to 42 m/s"));
  }
  // The recorder in the cab while the beat plays puts it on tape, once; the caller is heard once a game, in the evening, from night 3.
  {

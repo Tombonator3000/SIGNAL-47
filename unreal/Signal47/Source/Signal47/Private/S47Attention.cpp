@@ -201,7 +201,7 @@ FS47Attention::ESab FS47Attention::PickSabFor(EKind Lead,bool bAtSaro,int32 Seed
 
 void FS47Attention::Begin(const S47J::FObj& Saved)
 {
- Value=FMath::Clamp(S47J::Num(Saved,TEXT("score")),0.,Top);LastClock=-1;
+ Value=FMath::Clamp(S47J::Num(Saved,TEXT("score")),0.,Top);LastClock=-1;HoldUntil=-1;HoldFloor=0;HoldKind=EKind::Num; // (SCEN-CE5-20261121)
  WarnNight=S47J::Int(Saved,TEXT("warnNight"));WarnCount=S47J::Int(Saved,TEXT("warns"));
  SabNight=S47J::Int(Saved,TEXT("sabNight"));SabCount=S47J::Int(Saved,TEXT("sabs"));Sab=SabFrom(S47J::Str(Saved,TEXT("sab")));LastSab=SabFrom(S47J::Str(Saved,TEXT("lastSab")));
  VisitNight=S47J::Int(Saved,TEXT("visitNight"));VisitCount=S47J::Int(Saved,TEXT("visits"));
@@ -282,6 +282,17 @@ void FS47Attention::TakeBaseline()
  if(F->Director)for(const auto& C:F->Director->PhotoClaims())Claims.Add(C.Id);
 }
 
+void FS47Attention::Hold(double Floor,EKind Kind,double UntilClock)
+{
+ HoldUntil=FMath::Max(HoldUntil,UntilClock);HoldFloor=FMath::Clamp(Floor,0.,Top);HoldKind=Kind;
+ ApplyHold();
+}
+void FS47Attention::ApplyHold()
+{
+ Value=FMath::Max(Value,HoldFloor);
+ if(HoldKind<EKind::Num)Kinds[int32(HoldKind)]=FMath::Max(Kinds[int32(HoldKind)],HoldFloor);
+ CapKinds();
+}
 void FS47Attention::Step(double Dt)
 {
  FS47FreeformSession* F=S47AttentionLocal::Session(M);
@@ -289,8 +300,10 @@ void FS47Attention::Step(double Dt)
  if(!bLinesAdded)AddDevLines();
  // It falls by the game's clock: a rest or a wait falls it as much as the hours it skips.
  const double Clock=F->Clock();
- if(LastClock>=0&&Clock>LastClock)FallBy(Clock-LastClock);
+ // SCEN-CE5-20261121: an exposed night: nothing falls until its end (a rest across it falls only what is after it).
+ if(LastClock>=0&&Clock>LastClock){const double From=FMath::Max(LastClock,HoldUntil);if(Clock>From)FallBy(Clock-From);}
  LastClock=Clock;
+ if(Clock<HoldUntil)ApplyHold();
  if(!Live())return;
  if(!bBaseline){bBaseline=true;TakeBaseline();}
  const double Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;

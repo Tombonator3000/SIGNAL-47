@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
+#include "S47Exposed.h"
 #include "S47Json.h"
 #include "S47Obj.h"
 #include "S47RoswellWorld.h"
@@ -115,6 +116,12 @@ public:
  // Where the pale strand hangs on the fence past its prints (false: none tonight), road-local x, z.
  bool CattleGuardStrand(double& OutX,double& OutZ) const;
  bool CattleGuardPrints(double& OutX,double& OutZ) const; // its prints on the far shoulder (the roadtracks site), road-local
+ // SCEN-READABLE-20261121: for its game test, why the strand is not found from where the player stands now ("" when it would be).
+ FString CattleGuardStrandWhy() const;
+ // SCEN-READABLE-20261121: a road glimpse under way and in its stop on the crown, turned to the lights (for the test's picture).
+ bool RoadGlimpseStanding() const;
+ // For a test's log: a prop's parts as drawn (shown, where, how big) and its own beam.
+ FString PropWhere(const FString& Kind) const;
  // SCEN-CAIRN-20261121 (S47Cairn.h, S47CairnPlay.cpp): scenario E, the man at the cairn, its state, and for its game test
  // (-S47CairnTest) the place it is at and its night forced outside a real game. Place empty: the seed's.
  const FS47Cairn& CairnMan() const{return CMan;}
@@ -122,6 +129,21 @@ public:
  FString CairnPlace() const;
  bool CairnPlaceAt(double& OutX,double& OutZ) const; // road-local, where it is today (the cairn drifts)
  bool CairnFigure(double& OutX,double& OutZ) const;  // where he stands now, road-local (false: he does not)
+ // SCEN-CE5-20261121 (S47Exposed.h, S47ExposedPlay.cpp): scenario H, the lights that count, and the exposed night it starts with its
+ // dread ladder. For the game test (-S47ExposedTest): the place forced (DevCe5, empty: the seed's), the night's rules live outside a
+ // real game; what step of the ladder is drawn now (0 none) and where (UE-free three's world point of this area: what to look at).
+ const FS47Ce5Lights& Ce5() const{return Ce5L;}
+ const FS47Exposed& Exposed() const{return ExN;}
+ bool ExposedNow() const;
+ void DevCe5(const FString& Place){bCe5Test=true;Ce5DevPlace=Place;Ce5L.Reset();ExN.Reset();ExShown=0;}
+ FString Ce5Place() const;
+ bool Ce5PlaceAt(double& OutX,double& OutZ) const;
+ bool Ce5Figure(double& OutX,double& OutZ) const;
+ int32 ExposedShown() const{return bExMorning&&(ExShown==7||ExN.IsDone(7))?7:ExPhase>0?ExShown:0;}
+ bool ExposedLit() const{return ExLit;} // the step's thing is lit or shown now (a blink's bright half)
+ bool ExposedShownAt(FVector& Out) const{if(ExShown<=0)return false;Out=ExAt;return true;}
+ // The step the test waits on stands where it is drawn now; the step's own clock (main's seconds since it was drawn).
+ double ExposedShownFor() const;
  // Whatever is on the ground is over at once; with bSites the lasting ones go too. Test runs only.
  void DevClear(bool bSites);
  // Where a lasting one stands in the area the player is in now (Kind: landing, truck, rv). False: none, or not in this area.
@@ -790,6 +812,31 @@ private:
  bool bCairnTest=false,bCairnShown=false,bCairnChord=false;
  double CairnAtX=0,CairnAtZ=0,CairnChordAt=0;
  void StepCairn(double Dt);
+ // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H's state (saved "ce5"), the exposed night's (saved "exposed"), the test's place,
+ // where the one who shines stands (road-local), its lights' answer blinking (dark and bright steps still to come at Ce5BlinkNext),
+ // its pattern counter, and the ladder's step drawn now (ExShown, ExAt in this area, ExT main's seconds it began; ExPhase its own
+ // stage; ExSeen how long it has been seen; ExBack one of its things to put away), the pattern blinked by a lamp (ExBlink*), the dishes.
+ FS47Ce5Lights Ce5L;FS47Exposed ExN;
+ FString Ce5DevPlace;
+ bool bCe5Test=false,bCe5Shown=false;
+ double Ce5AtX=0,Ce5AtZ=0,Ce5BlinkNext=0;int32 Ce5Blink=0,Ce5Pip=0;
+ S47CloseEncounter::FSignalCount Ce5Signal;
+ int32 ExShown=0,ExPhase=0,ExTimes=0,ExBlink=0,ExDish=0,ExVariant=0;
+ FVector ExAt=FVector::ZeroVector;FString ExArea;
+ double ExT=0,ExSeen=0,ExBlinkNext=0,ExDishNext=0,ExYaw=0,ExNoteClock=0;
+ bool bExTruckLit=false,bExCattle=false,bExPrints=false,bExMorning=false,ExLit=false;
+ FVector ExCattleAt=FVector::ZeroVector,ExPrintsAt=FVector::ZeroVector;FString ExCattleArea,ExPrintsArea;
+ void StepCe5(double Dt);
+ void StepExposed(double Dt);
+ void StartExposed(int32 Pattern,const FString& Place);
+ bool ExposedStep(int32 Step,double Dt,double Clock); // true: the step is over (done)
+ void ExposedHideAll();
+ void ExposedKeep(int32 Step,int32 Variant);
+ void ExposedBeeps(int32 Pattern,double After);
+ void ExposedMorning(double Clock);
+ // Shows the first N parts of a shown prop (the prints coming one by one); a figure's beam from a point onto it (Cd 0: off).
+ void PropPartsUpTo(FProp& P,int32 N);
+ void PropBeamFrom(FProp& P,const FVector& From,double Cd,double Head);
 public:
  // WALKIE-CE5-20261118: the light signal's own condition (StepSignal): their lights (the dishes', a landing's) hang over a place and
  // are seen now. Place: what to call it in the record. The walkie on channel 3 asks it (FS47FieldRadio).
@@ -852,6 +899,12 @@ private:
  // Tilt: laid on the slope it stands on (the ring), identity for what stands upright.
  void PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt=FQuat::Identity);
  void ShowProp(FProp& P,bool bOn);
+ // SCEN-READABLE-20261121: a figure body's own spot (FProp::FarBeam, lighting channel 1: the body alone) from From at Aim, Cd candelas,
+ // a cone Radius metres wide at the aim; 0 turns it off. Nothing else is lit by it: the ground and the sky stay as they are.
+ void PropBeam(FProp& P,const FVector& From,const FVector& Aim,double Cd,double Radius);
+ // SCEN-READABLE-20261121: an unlit pale added over a figure body (its own light, Brightness 0 takes it off): the body reads in the
+ // dark without any light that would lift the ground or the sky.
+ void PropSheen(FProp& P,uint32 Colour,float Brightness);
  void HideAll();
  void PlaceSites();
  // ---- unease ----

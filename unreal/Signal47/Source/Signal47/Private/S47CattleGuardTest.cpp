@@ -10,6 +10,7 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47RoadGlimpse.h"
 #include "S47OpenLand.h"
 #include "S47RoadTerrain.h"
 #include "S47Startup.h"
@@ -123,9 +124,17 @@ void FS47CattleGuardTest::Step(double Dt)
   // Driving at it: the crossing comes, is pictured in the lights, and ends.
   if(!D){if(Now-At>15)Finish(false,TEXT("the road trip did not start"));return;}
   if(H.Live(TEXT("road_glimpse"))&&!bSawLive){bSawLive=true;LiveAt=Now;}
-  if(bSawLive&&!bShotCross&&Now-LiveAt>=.9){Shot(TEXT("01-crossing"));bShotCross=true;}
+  // SCEN-READABLE-20261121: a picture on its run out at the truck's pace, and one in its stop on the crown, turned to the lights.
+  {
+   S47RoadGlimpse::FPlan P;P.Body=S47RoadGlimpse::EBody::Low;P.Slow=FS47CattleGuard::Slow;P.bLooks=true;
+   const double Stop=S47RoadGlimpse::RunOutSeconds(P);
+   if(bSawLive&&!bShotRun&&Now-LiveAt>=Stop*.6){Shot(TEXT("01a-running"));bShotRun=true;}
+   if(bSawLive&&H.RoadGlimpseStanding()&&StandAt0<0)StandAt0=Now;
+   if(bSawLive&&!bShotCross&&StandAt0>0&&Now-StandAt0>=.12){Shot(TEXT("01-crossing"));bShotCross=true;UE_LOG(LogTemp,Display,TEXT("S47: cattle guard test: %s"),*H.PropWhere(TEXT("glimpse_crawler")));}
+  }
   if(bSawLive&&!H.Live(TEXT("road_glimpse"))&&H.CattleGuard().CrossNight()==Night)
   {
+   if(!bShotCross){Shot(TEXT("01-crossing"));bShotCross=true;Check(false,TEXT("the crossing stopped on the crown, turned to the lights"));return;}
    if(!Check(Phases.Contains(TEXT("signs"))&&Phases.Contains(TEXT("omen"))&&Phases.Contains(TEXT("crossing")),TEXT("signs, the forewarning and the crossing came in order: ")+FString::Join(Phases,TEXT(" > "))))return;
    Check(true,FString::Printf(TEXT("the crossing ended %s"),H.CattleGuard().Done()==Night?TEXT("seen (road_glimpse record kept)"):TEXT("not seen from the cab (its prints are left all the same)")));
    M->World->TestInput=[this]{FS47DriveIn I;const FS47DriveController* Dc=M&&M->World?M->World->CabDrive():nullptr;I.Throttle=Dc&&Dc->Speed>.05?-1:0;return I;};
@@ -166,7 +175,7 @@ void FS47CattleGuardTest::Step(double Dt)
  if(Stage==5)
  {
   const FString K=FString::Printf(TEXT("cattle_guard_fence_d%d"),Night);
-  if(!F.HasFinding(K)){if(Now-At>10)Finish(false,TEXT("the strand on the fence was not found by the lamp"));return;}
+  if(!F.HasFinding(K)){if(Now-At>10)Finish(false,TEXT("the strand on the fence was not found by the lamp: ")+H.CattleGuardStrandWhy());return;}
   Shot(TEXT("04-fence"));Stage=6;At=Now;return;
  }
  if(Stage==6)

@@ -103,10 +103,26 @@ void FS47Happenings::StepCairn(double Dt)
   if(CMan.Up()&&Now.Id.IsEmpty())
   {
    FVector At;
-   if(WorldOf(CairnAtX,CairnAtZ,At)){const FVector To=PlayerAt()-At;PoseProp(*P,At,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);}
+   if(WorldOf(CairnAtX,CairnAtZ,At))
+   {
+    const FVector To=PlayerAt()-At;PoseProp(*P,At,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);
+    // SCEN-READABLE-20261121: his pale, a moonlight on him alone, high on the player's side (lighting channel 1: the land and the
+    // sky are not lifted). Read in the dark at 75 m as a pale still figure; by day it is lost in the sun.
+    const FVector Flat=FVector(To.X,0,To.Z).GetSafeNormal();
+    const FVector From=At+Flat*(FS47Cairn::PaleM*.6)+FVector(0,FS47Cairn::PaleM*.8,0);
+    const double Pale=FS47Cairn::Pale()*(Daylight(F->Clock())?0.:1.);
+    PropBeam(*P,From,At+FVector(0,1.,0),FS47Cairn::PaleCd*Pale,1.4);
+    PropSheen(*P,0xd2dbe8,float(FS47Cairn::PaleGlow*Pale));
+   }
    bCairnShown=true;
   }
-  else if(bCairnShown){bCairnShown=false;if(Now.Id.IsEmpty())ShowProp(*P,false);}
+  else if(bCairnShown)
+  {
+   bCairnShown=false;
+   PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);
+   PropSheen(*P,0,0.f);
+   if(Now.Id.IsEmpty())ShowProp(*P,false);
+  }
  }
  if(O.bSeenNow)
  {

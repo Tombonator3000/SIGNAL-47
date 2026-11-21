@@ -436,7 +436,7 @@ bool FS47FreeformSession::SendBackTake()
  if(bFirst&&!S47CloseEncounterPlay::DaleOnce(M))Changed(S47CloseEncounterPlay::DaleLine());
  return true;
 }
-bool FS47FreeformSession::AnswerLights(int32 Flashes,const FString& Place)
+bool FS47FreeformSession::AnswerLights(int32 Flashes,const FString& Place,bool bSure)
 {
  using namespace S47CloseEncounter;
  const int32 Night=NightOf(WorldClock);
@@ -445,7 +445,7 @@ bool FS47FreeformSession::AnswerLights(int32 Flashes,const FString& Place)
  const FString At=FS47Happenings::PlaceClock(WorldClock);
  const int32 N=FMath::Min(Flashes,SignalMax);
  if(Attention.IsValid())Attention->Add(ReplyAttention,TEXT("the lamp flashed at their lights"),FS47Attention::EKind::Lights);
- const bool bBack=LightsAnswer(JobSeed,Night);
+ const bool bBack=bSure||LightsAnswer(JobSeed,Night);
  if(bBack)
  {
   RecordEvidence(LightsKey(Night),FString::Printf(TEXT("At %s, at %s, I flashed my lamp at the lights %s times. They went dark and bright %s times, the same count, and then burned on as before."),*At,*Place,S47CloseEncounter::Times(N),S47CloseEncounter::Times(N)));

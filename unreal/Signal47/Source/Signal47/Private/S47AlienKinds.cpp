@@ -184,18 +184,42 @@ const S47AlienKinds::FTemper& S47AlienKinds::Temper(ES47AlienKind Kind)
 ES47AlienKind S47AlienKinds::NightLean(int32 Seed,int32 Night)
 {
  const float Roll=FS47NightRhythm::Roll(Seed,Night,0x4b494e44u);
- float Sum=0;
- for(int32 K=0;K<int32(ES47AlienKind::Num);++K){Sum+=Temper(ES47AlienKind(K)).Weight;if(Roll<Sum)return ES47AlienKind(K);}
- return ES47AlienKind::Tall;
+ float Sum=0;ES47AlienKind Drawn=ES47AlienKind::Tall;
+ for(int32 K=0;K<int32(ES47AlienKind::Num);++K){Sum+=Temper(ES47AlienKind(K)).Weight;if(Roll<Sum){Drawn=ES47AlienKind(K);break;}}
+ // SCEN-ARROYO-20261121: in weeks two and three the week's near kind of the night, by the seed's order (Nordic and Cosmic nights kept)
+ ES47AlienKind Week;
+ if(Drawn!=ES47AlienKind::Nordic&&Drawn!=ES47AlienKind::Cosmic&&WeekKind(Seed,Night,Week))return Week;
+ return Drawn;
 }
+
+int32 S47AlienKinds::BandOf(int32 Night,int32* OutFrom,int32* OutTo)
+{
+ const int32 Band=Night>=8&&Night<=14?2:Night>=15&&Night<=21?3:0;
+ if(OutFrom)*OutFrom=Band==2?8:Band==3?15:0;
+ if(OutTo)*OutTo=Band==2?14:Band==3?21:0;
+ return Band;
+}
+bool S47AlienKinds::WeekKind(int32 Seed,int32 Night,ES47AlienKind& Out)
+{
+ int32 From=0,To=0;const int32 Band=BandOf(Night,&From,&To);
+ if(!Band)return false;
+ // The week's two (DECISIONS: week two the low one and the small ones, week three the Tall One and the Pale One), in the seed's order.
+ const ES47AlienKind A=Band==2?ES47AlienKind::Pale:ES47AlienKind::Tall,B=Band==2?ES47AlienKind::Roswell:ES47AlienKind::Pale;
+ const bool bSwap=FS47NightRhythm::Roll(Seed,From,0x57454b4fu)<.5f;
+ const int32 Turn=From+3+(FS47NightRhythm::Roll(Seed,From,0x5455524eu)<.5f?0:1); // the first kind's three or four nights
+ const bool bFirst=Night<Turn;
+ Out=bFirst!=bSwap?A:B;
+ return true;
+}
+float S47AlienKinds::LeanShareOn(int32 Night){return BandOf(Night)?BandShare:LeanShare;}
 
 int32 S47AlienKinds::VisitCode(ES47AlienKind Kind){return Kind==ES47AlienKind::Roswell?0:Kind==ES47AlienKind::Pale?1:Kind==ES47AlienKind::Tall?2:-1;}
 ES47AlienKind S47AlienKinds::OfVisit(int32 Code){return Code==1?ES47AlienKind::Pale:Code==2?ES47AlienKind::Tall:ES47AlienKind::Roswell;}
 
-int32 S47AlienKinds::LeanVisit(int32 Picked,ES47AlienKind Lean,double Hour,float Roll)
+int32 S47AlienKinds::LeanVisit(int32 Picked,ES47AlienKind Lean,double Hour,float Roll,float Share)
 {
  const int32 Code=VisitCode(Lean);
- if(Code<0||Roll>=LeanShare)return Picked;
+ if(Code<0||Roll>=Share)return Picked;
  // The Tall One keeps FS47FarmSite::PickWho's own hour.
  if(Code==2&&Hour<3)return Picked;
  return Code;
@@ -332,8 +356,9 @@ bool S47AlienKinds::SelfTest(TArray<FString>& Lines)
  }
  // The night's lean: the seed's, the same every time, near the weights over many nights.
  {
-  int32 Count[Kinds]={};bool bSame=true;const int32 N=40*30;
-  for(int32 Seed=1;Seed<=40;++Seed)for(int32 Night=1;Night<=30;++Night){const ES47AlienKind L=NightLean(Seed,Night);++Count[int32(L)];bSame&=L==NightLean(Seed,Night);}
+  int32 Count[Kinds]={};bool bSame=true;
+  int32 N=0; // (weeks one and four: the plain draw; the shuffled weeks are tested below)
+  for(int32 Seed=1;Seed<=60;++Seed)for(int32 Night=1;Night<=40;++Night){if(BandOf(Night))continue;const ES47AlienKind L=NightLean(Seed,Night);++Count[int32(L)];++N;bSame&=L==NightLean(Seed,Night);}
   bool bNear=true;for(int32 K=0;K<Kinds;++K)bNear&=FMath::Abs(float(Count[K])/N-Temper(ES47AlienKind(K)).Weight)<.05f;
   Check(bSame&&bNear,FString::Printf(TEXT("the night's lean by the seed: Roswell %d, Tall %d, Pale %d, Nordic %d, Cosmic %d of %d"),Count[0],Count[1],Count[2],Count[3],Count[4],N));
  }
@@ -343,6 +368,29 @@ bool S47AlienKinds::SelfTest(TArray<FString>& Lines)
   bLean&=LeanVisit(0,ES47AlienKind::Tall,2.5,.1f)==0&&LeanVisit(2,ES47AlienKind::Pale,4.,.9f)==2&&LeanVisit(1,ES47AlienKind::Nordic,4.,0.f)==1&&LeanVisit(2,ES47AlienKind::Cosmic,4.,0.f)==2;
   bLean&=OfVisit(VisitCode(ES47AlienKind::Pale))==ES47AlienKind::Pale&&OfVisit(VisitCode(ES47AlienKind::Tall))==ES47AlienKind::Tall&&VisitCode(ES47AlienKind::Nordic)<0;
   Check(bLean,TEXT("a site visit leans to the night's kind (not the Tall One before three; Nordic and Cosmic never come to a site)"));
+  // SCEN-ARROYO-20261121: the shuffled weeks. Each seed gives week two its low one and its small ones, week three its Tall One and
+  // its Pale One, each kind on a run of three or four nights; both orders come over the seeds; NightLean follows the week's kind
+  // except on its own Nordic and Cosmic nights; the site visit follows it firmer there.
+  bool bWeeks=true,bOrders[2][2]={{false,false},{false,false}},bTurns[2]={false,false};
+  for(int32 Seed=1;Seed<=200;++Seed)for(int32 Band=2;Band<=3;++Band)
+  {
+   const int32 From=Band==2?8:15;int32 Runs=0,FirstLen=0;ES47AlienKind Was=ES47AlienKind::Num,First=ES47AlienKind::Num;TSet<int32> Kinds2;
+   for(int32 Night=From;Night<From+7;++Night)
+   {
+    ES47AlienKind K;bWeeks&=WeekKind(Seed,Night,K)&&BandOf(Night)==Band;Kinds2.Add(int32(K));
+    if(K!=Was){++Runs;Was=K;if(First==ES47AlienKind::Num)First=K;}
+    if(K==First&&Runs==1)++FirstLen;
+    const ES47AlienKind L=NightLean(Seed,Night);bWeeks&=L==K||L==ES47AlienKind::Nordic||L==ES47AlienKind::Cosmic;
+   }
+   bWeeks&=Runs==2&&Kinds2.Num()==2&&(FirstLen==3||FirstLen==4);
+   bWeeks&=Band==2?Kinds2.Contains(int32(ES47AlienKind::Pale))&&Kinds2.Contains(int32(ES47AlienKind::Roswell)):Kinds2.Contains(int32(ES47AlienKind::Tall))&&Kinds2.Contains(int32(ES47AlienKind::Pale));
+   bOrders[Band-2][(Band==2?First==ES47AlienKind::Pale:First==ES47AlienKind::Tall)?0:1]=true;bTurns[FirstLen==3?0:1]=true;
+  }
+  ES47AlienKind None;
+  bWeeks&=!WeekKind(1,7,None)&&!WeekKind(1,22,None)&&LeanShareOn(9)==BandShare&&LeanShareOn(3)==LeanShare&&LeanShareOn(25)==LeanShare&&BandShare>LeanShare;
+  bWeeks&=LeanVisit(0,ES47AlienKind::Pale,23.5,.7f,BandShare)==1&&LeanVisit(0,ES47AlienKind::Pale,23.5,.7f)==0;
+  Check(bWeeks&&bOrders[0][0]&&bOrders[0][1]&&bOrders[1][0]&&bOrders[1][1]&&bTurns[0]&&bTurns[1],
+   TEXT("weeks two and three: the week's two near kinds in the seed's order, three or four nights each, both orders over the seeds; the night's lean follows them (its Nordic and Cosmic nights kept), and the site visit follows firmer"));
   int32 Nordic=0,Cosmic=0,Shade=0;
   for(int32 I=0;I<1000;++I){const FString F=LeanFigure(ES47AlienKind::Nordic,(I+.5f)/1000.f);Nordic+=F==TEXT("nordic");Cosmic+=F==TEXT("cosmic");}
   for(int32 I=0;I<1000;++I)Shade+=LeanFigure(ES47AlienKind::Tall,(I+.5f)/1000.f).IsEmpty();

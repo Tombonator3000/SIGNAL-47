@@ -16,9 +16,9 @@ public:
  void Step(double Dt);
 private:
  US47Main* M=nullptr;
- bool bEnabled=false,bDone=false,bShotCross=false,bSawLive=false;
+ bool bEnabled=false,bDone=false,bShotCross=false,bShotRun=false,bSawLive=false;
  int32 Stage=0,Checks=0,Night=3;
- double Started=0,At=0,LiveAt=0,AttentionBefore=0;
+ double Started=0,At=0,LiveAt=0,AttentionBefore=0,StandAt0=-1;
  FString Root,Place,LastPhase;
  TArray<FString> Phases;
  TArray<TSharedPtr<FJsonValue>> Evidence;

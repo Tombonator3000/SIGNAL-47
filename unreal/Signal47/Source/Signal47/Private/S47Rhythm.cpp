@@ -466,7 +466,9 @@ void FS47Rhythm::Ended(FName Id,bool bMet)
  auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
  const auto* E=Rules.Find(Id);
  if(!F||!F->Director||!E||!E->bEnforce||!F->RulesLive())return;
- F->Director->RestFor(E->Level==ES47RhythmLevel::Danger&&bMet?Rules.RestDanger:Rules.RestOther);
+ // SCEN-CE5-20261121: on an exposed night the rest after a meeting is shorter (FS47Exposed::RestScale).
+ const double Scale=F->Happenings&&F->Happenings->ExposedNow()?FS47Exposed::RestScale:1.;
+ F->Director->RestFor((E->Level==ES47RhythmLevel::Danger&&bMet?Rules.RestDanger:Rules.RestOther)*Scale);
 }
 
 float FS47RhythmData::MoonOn(int32 Day) const
