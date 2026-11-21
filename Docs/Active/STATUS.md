@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 21. november kl. 23:09 (d164), versjon 0.9.164
+
+- Codex' saksløkke (GAMEPLAY-LOOP-01) gjort ferdig: feltloggerens sammenligning er et spor i OUT ON THE LAND, ikke en kontroll; sak 2 «Disagreeing records» åpner fra et avvikende pulsarkort fra dag 2. Feltloggerprøven og en ukes naturlig kjøring besto.
+- Scenario I, Skyggemannen på Plaza (`s47.scen.ShadowMan`), og G, Pale One oppreist i fôrlageret som oppdrag (`s47.scen.FeedStore`).
+- M1: tips over CB/walkie om hendelser spilleren ikke ser, spor etter små lyder på SARO, by og vei senere på natta, humor og radioinnringer gir funn, rom 6 sett fra veien, byens lys som slukner sett fra SARO (`s47.m1.Reach`); fjerne tegn fra SARO for C, E, F og G (`s47.m1.FarSigns`); nye ståsteder `town` og `road` for naturlig kjøring.
+- Kalibreringskrysset går videre på automatisk skann etter 15 s uten klikk; i 30-netters naturlig kjøring tjente 23 av 30 netter penger, ingen døde netter.
+- 24 feil funnet og bekreftet ved forhåndsgjennomgang (84 agenter) før bygg. Full gate PASS: selvtest 7169, regresjon, mottaker og bevis. Ikke spilt av menneske.
+
 ## Installert 21. november kl. 13:00 (d163), versjon 0.9.163
 
 - Utstyrssakene skriver konklusjonssvaret på telexen. Spilleren kan rive det av og finne det igjen i notatboka og OPS-skuffen. Saksbrettet har sidevalg for de åpne og avsluttede sakene.
