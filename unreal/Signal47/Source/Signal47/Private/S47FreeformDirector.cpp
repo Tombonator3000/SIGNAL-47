@@ -67,6 +67,7 @@
 #include "S47Fx.h"
 #include "S47FxPass.h"
 #include "S47MissionAlderete.h"
+#include "S47MissionFeed.h"
 #include "NiagaraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -2412,6 +2413,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    const bool bCrab=M->Freeform->FarmSite->VisitKind()==1;
    Body(bCrab?TEXT("pale"):TEXT("tall"),StrangeTitleOf(bCrab?TEXT("pale"):TEXT("tall")),*Eye-FVector(0,bCrab?.35:.95,0),bCrab?.55:1.9,Mesh);
   }
+  // SCEN-FEEDSTORE-20261121: the Pale One upright in the feed store (S47MissionFeed), drawn: its own body, the pale group's claim.
+  if(Missions)if(const FS47MissionFeed* Feed=Missions->Feed()){FVector FeedEye;const UPrimitiveComponent* FeedMesh=nullptr;if(Feed->PhotoBody(FeedEye,FeedMesh))Body(TEXT("pale"),StrangeTitleOf(TEXT("pale")),FeedEye-FVector(0,.95,0),1.9,FeedMesh);}
   // PHOTO-02 (N1110): a cow lifted into the air. It pays only with the lift really up there to be seen: the craft and the beam drawn, the
   // cow clear of the grass, and the cow herself inside the frame. The craft is the body that must stand in the clear (Qualify).
   if(M->Freeform->Aftermath&&M->Freeform->Aftermath->CowLifting().Visible())
