@@ -1,4 +1,5 @@
 #include "S47FreeformDirector.h"
+#include "S47Tripo5.h"
 #include "S47PhotoOwn.h"
 #include "S47CameraKit.h"
 #include "S47StrikeField.h"
@@ -2121,6 +2122,7 @@ FString FS47FreeformDirector::StrangeGroupOf(const FString& K)
  if(K==TEXT("glimpse_tall"))return TEXT("tallfigure");
  if(K==TEXT("glimpse_shadow"))return TEXT("shadow");
  if(K==TEXT("glimpse_crawler"))return TEXT("crawler");
+ if(K.StartsWith(TEXT("glimpse_")))if(const S47Tripo5::FModel* T5=S47Tripo5::Find(K.Mid(8)))return T5->Group; // (TRIPO5-20261121)
  if(K==TEXT("shade"))return TEXT("shade");
  if(K==TEXT("carcass")||K.StartsWith(TEXT("deadcow")))return TEXT("cattle"); // (TRIPO-1115: deadcow_angus, deadcow_charolais too)
  if(K==TEXT("ring")||K==TEXT("embers"))return TEXT("scorch");
