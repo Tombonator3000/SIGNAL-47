@@ -293,7 +293,7 @@ namespace S47TonightNoteLocal
   if (Up.Contains(TEXT("/ DIAGNOSE AT ARRAY (LEFT PC)"))) { C.Kind = 2; C.Span = TEXT("open"); return C; }
   // WORK: the station's, with a clock (blocking now first)
   if (Up.StartsWith(TEXT("PRINTER")) || Up.StartsWith(TEXT("TELEX")) || Up.StartsWith(TEXT("FEEDER /")) || Up.StartsWith(TEXT("SERVICE TRUCK /")) || Up.StartsWith(TEXT("TRUCK /"))
-   || Up.StartsWith(TEXT("SERVICE BAY")) || Up.StartsWith(TEXT("NO POWER")))
+   || Up.StartsWith(TEXT("SERVICE BAY")) || Up.StartsWith(TEXT("NO POWER")) || Up.StartsWith(TEXT("POWER CUT")))
   { C.Span = TEXT("now"); return C; }
   if (Up.StartsWith(TEXT("CASE /")) || Up.StartsWith(TEXT("FIELD TEST /")) || Up.StartsWith(TEXT("CONTROL ROOM: RETURN")) || Up.StartsWith(TEXT("FIELD POST")) || Up.StartsWith(TEXT("SARO NORTH FACADE"))
    || Up.StartsWith(TEXT("ARRAY SERVICE GATE")) || Up.StartsWith(TEXT("SEALED SERVICE GATE")) || Up.StartsWith(TEXT("SERVICE GATE")) || Up.StartsWith(TEXT("GATE CONTROL")) || Up.StartsWith(TEXT("CASE BOARD")))
@@ -594,7 +594,7 @@ uint8 S47TonightNote::RankOf(const FString& Source, bool bWindowOpen)
 {
  // D45-20261110: by the task's own words, as FS47FreeformSession::Tasks writes them (keep these heads when a line is reworded)
  const FString Up = Source.TrimStartAndEnd().ToUpper();
- if (bWindowOpen || Up.StartsWith(TEXT("FEEDER /")) || Up.StartsWith(TEXT("SERVICE TRUCK / TANK EMPTY")) || Up.StartsWith(TEXT("TRUCK /")) || Up.Contains(TEXT("/ DIAGNOSE AT ARRAY (LEFT PC)"))) return 0;
+ if (bWindowOpen || Up.StartsWith(TEXT("FEEDER /")) || Up.StartsWith(TEXT("POWER CUT /")) || Up.StartsWith(TEXT("SERVICE TRUCK / TANK EMPTY")) || Up.StartsWith(TEXT("TRUCK /")) || Up.Contains(TEXT("/ DIAGNOSE AT ARRAY (LEFT PC)"))) return 0;
  static const TCHAR* const Later[] = { TEXT("STATION GOAL /"), TEXT("ROUND /"), TEXT("MAILBOX /"), TEXT("MAIL ORDER /"), TEXT("OPS / THERE IS A LETTER"), TEXT("OPS / DR. WARD"), TEXT("LEFT BEHIND /"), TEXT("SERVICE WORK ORDER") };
  for (const TCHAR* Head : Later) if (Up.StartsWith(Head)) return 2;
  if (Up.StartsWith(TEXT("CASE /")) && Up.Contains(TEXT("CHOOSE A TEST"))) return 2;
