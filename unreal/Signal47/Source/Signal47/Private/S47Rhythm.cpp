@@ -449,7 +449,7 @@ void FS47Rhythm::UseEmbedded()
 {
  FString Why;
  Rules=FS47RhythmData();
- Parse(S47RhythmDefaultJson,Rules,Why);
+ Parse(S47RhythmDefaultJson,Rules,Why);WidenRhythm(Rules);
  bOverride=false;SourceName=TEXT("embedded");
 }
 
@@ -859,7 +859,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s rhythm: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  FS47Rhythm R(nullptr);FString Why;
- Check(Parse(S47RhythmDefaultJson,R.Rules,Why),TEXT("the embedded file parses: ")+Why);
+ Check(Parse(S47RhythmDefaultJson,R.Rules,Why),TEXT("the embedded file parses: ")+Why);WidenRhythm(R.Rules);
  const auto& D=R.Rules;
  // The numbers in the file are the numbers in the code, until the code reads the file.
  Check(D.Earliest==FS47NightRhythm::EarliestHour&&D.Latest==FS47NightRhythm::LatestHour&&D.End==FS47NightRhythm::EndHour,TEXT("their hours as FS47NightRhythm has them"));
@@ -955,7 +955,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  }
  Check(R.May(TEXT("service_presence"),N,[](FName N2){return N2!=TEXT("native_body");}).Why==TEXT("needs:native_body"),TEXT("a need says its name"));
  {
-  FS47Rhythm L(nullptr);FString W;Parse(S47RhythmDefaultJson,L.Rules,W);L.Rules.DangerPerNight=1;
+  FS47Rhythm L(nullptr);FString W;Parse(S47RhythmDefaultJson,L.Rules,W);WidenRhythm(L.Rules);L.Rules.DangerPerNight=1;
   FS47RhythmNow A=N;A.DangerTonight=1;
   Check(L.May(TEXT("door_visit"),A).Why==TEXT("danger_night"),TEXT("one danger a night stops the next"));
   Check(L.May(TEXT("peek"),A).bMay,TEXT("looking in at a window does not count as danger"));
@@ -972,7 +972,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   // have more and worse. In numbers: the night's danger grows, things come nearer, what comes near is worth more each week.
   const FS47RhythmWeek &W1=D.Week(1),&W2=D.Week(9),&W3=D.Week(16),&W4=D.Week(28);
   Check(D.Weeks.Num()>=4&&W1.Danger<=.1f&&W1.Danger<W2.Danger&&W2.Danger<W3.Danger&&W3.Danger<=W4.Danger&&W1.Near>W2.Near&&W2.Near>W3.Near&&W3.Near>=W4.Near&&W1.Presence<W4.Presence,TEXT("the curve: more and nearer week by week, the first week small"));
-  FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);
+  FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);WidenRhythm(C.Rules);
   {
    // The moon (MOON-20261108): a new moon makes a night's levels and its danger worth more, a full one less; a half one about as the week.
    // M7: against the other nights of its week, so that the week as a whole is the week's whatever the moon does.
@@ -1154,7 +1154,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   }
   {
    // Critic round 5: a reload by hand (F10's override) keeps the game's own moon, wind and assessment on the rules.
-   FS47Rhythm Bound(nullptr);FString Bw;Parse(S47RhythmDefaultJson,Bound.Rules,Bw);
+   FS47Rhythm Bound(nullptr);FString Bw;Parse(S47RhythmDefaultJson,Bound.Rules,Bw);WidenRhythm(Bound.Rules);
    const bool bBare=!Bound.Rules.AssessOf&&!Bound.Rules.LitOf&&!Bound.Rules.StormOf;Bound.BindRules();
    Check(bBare&&Bound.Rules.AssessOf&&Bound.Rules.LitOf&&Bound.Rules.StormOf&&Bound.Rules.AssessNow()==0,TEXT("the rules read again by hand are bound to the game's moon, wind and assessment again"));
   }
