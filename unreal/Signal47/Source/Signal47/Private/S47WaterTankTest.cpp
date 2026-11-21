@@ -130,6 +130,7 @@ void FS47WaterTankTest::Step(double Dt)
   if(Now-Started<3)return;
   if(!Check(M->IsFreeform(),TEXT("a Freeform run")))return;
   F.TestLiveRules();
+  if(F.Director)F.Director->TestHush(true); // Isolate the authored sequence from unrelated Director draws.
   const double Target=Night*86400.-2.5*3600.; // half past nine the evening of night N (its midnight is N*86400)
   if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock())&&FS47FreeformSession::NightOf(F.Clock())==Night,FString::Printf(TEXT("the clock moved to night %d at 21:30"),Night)))return;
   T->DevOpen(Place.IsEmpty()?FString(TEXT("tank")):Place);

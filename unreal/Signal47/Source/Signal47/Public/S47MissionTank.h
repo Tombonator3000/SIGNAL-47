@@ -84,7 +84,7 @@ private:
  double SigAt=0;bool bSig=false;
  // The visit the wait began (not saved: a visit is over on Continue, as every visit is).
  bool bVisit=false,bSatOnce=false,bSatSeen=false,bRose=false,bFrozeNow=false,bFrozeSeen=false,bBacked=false,bTakenNow=false,bShh=false,bTaped=false;
- int32 VisitNight=0;
+ int32 VisitNight=0, PendingVisitNight=0;
  bool AnchorAt(const FString& Anchor,FVector2D& Out) const;
  bool RoadPos(FVector2D& Out) const;
  bool Near(const FString& Anchor,double Radius) const;

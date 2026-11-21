@@ -18,6 +18,7 @@
 #include "S47Night.h"
 #include "S47OpenLand.h"
 #include "S47NightRhythm.h"
+#include "S47Rhythm.h"
 #include "S47Places.h"
 #include "S47Radio.h"
 #include "S47Script.h"
@@ -172,7 +173,7 @@ const FS47MissionDef& FS47MissionTank::Def()
  return D;
 }
 
-void FS47MissionTank::Begin(const S47J::FObj& Saved){St.Load(Saved,Def());bOn=true;bReportArmed=false;Beat=0;bVisit=false;bSig=false;SigAt=0;}
+void FS47MissionTank::Begin(const S47J::FObj& Saved){St.Load(Saved,Def());bOn=true;bReportArmed=false;Beat=0;bVisit=false;PendingVisitNight=0;bSig=false;SigAt=0;}
 void FS47MissionTank::Stop(){bOn=false;St.Active.Empty();St.Pending.Empty();Beat=0;bVisit=false;Signature(false,0,0);}
 
 bool FS47MissionTank::AnchorAt(const FString& A,FVector2D& Out) const
@@ -225,7 +226,7 @@ void FS47MissionTank::Step(double Dt)
  F.Gate=[this,NH,Night=F.Night](const FS47MissionScene& Sc)->bool
  {
   if(Sc.Id==TEXT("followup_log"))return LogGate(NH,Night,int32(St.Var(TEXT("openNight"),Night)));
-  if(Sc.Id==TEXT("watch"))return (bDevForced||(Night>=FirstNight&&Night<=LastNight))&&WaitHour(NH)&&!bVisit&&St.Var(TEXT("refused"))!=Night;
+  if(Sc.Id==TEXT("watch"))return (bDevForced||(Night>=FirstNight&&Night<=LastNight))&&WaitHour(NH)&&!bVisit&&PendingVisitNight!=Night&&St.Var(TEXT("refused"))!=Night;
   if(Sc.Id==TEXT("prints"))return Daylight();
   return true;
  };
@@ -263,6 +264,13 @@ void FS47MissionTank::Step(double Dt)
   const bool bLead=St.Phase==TEXT("signal")||(St.Phase==TEXT("wait")&&WaitHour(NH));
   const bool bHear=bLead&&D<FollowM&&((M->FieldRadio&&M->FieldRadio->HearsDale())||(F.bDriving&&M->CarRadio&&M->CarRadio->Live()));
   Signature(bHear||St.Active==TEXT("watch"),Dt,St.Active==TEXT("watch")?.6f:float(FMath::Clamp(.25+.5*(FollowM-D)/FollowM,.25,.75)));
+ }
+ // A completed warning can wait for another event's ground slot or rest without replaying.
+ if(PendingVisitNight)
+ {
+  if(PendingVisitNight!=F.Night||!WaitHour(NH)||F.bDriving||!Near(TEXT("place"),WatchM*2))
+   PendingVisitNight=0;
+  else if(!M->ModalOpen())StartVisit();
  }
  if(bVisit)StepVisit();
  Signs();
@@ -312,7 +320,7 @@ void FS47MissionTank::Ended(const FString& Sc,bool bWhole)
   Toast(Words,8);
   if(Record(TEXT("watertank-rim"),S47MTank::Say::RimWords(P)))Fs.TagEvidence(TEXT("watertank-rim"),S47Dossier::EKind::Tall,S47Dossier::EType::Ground,Night);
  }
- if(Sc==TEXT("watch"))StartVisit();
+ if(Sc==TEXT("watch"))PendingVisitNight=Night;
  if(Sc==TEXT("prints"))
  {
   if(Record(TEXT("watertank-prints"),S47MTank::Say::Prints))
@@ -359,7 +367,14 @@ void FS47MissionTank::StartVisit()
  auto& Fs=*M->Freeform;
  const int32 Night=FS47FreeformSession::NightOf(Fs.Clock());
  FVector2D P,At;
- if(!Fs.FarmSite||!M->Web||!RoadPos(P)||!AnchorAt(TEXT("place"),At)){UE_LOG(LogS47MissionTank,Warning,TEXT("S47 mission watertank: no visit (no site or no place)"));return;}
+ if(!Fs.FarmSite||!M->Web||!RoadPos(P)||!AnchorAt(TEXT("place"),At)){PendingVisitNight=0;UE_LOG(LogS47MissionTank,Warning,TEXT("S47 mission watertank: no visit (no site or no place)"));return;}
+ if(M->Rhythm&&Fs.RulesLive())
+ {
+  FS47RhythmNow Rhythm=M->Rhythm->ReadNow();Rhythm.bNearForced=bDevForced;
+  const FS47Verdict Verdict=M->Rhythm->May(TEXT("field_visit"),Rhythm);
+  if(!Verdict.bMay&&(Verdict.Why==TEXT("rest")||Verdict.Why==TEXT("spacing")||Verdict.Why.ToString().StartsWith(TEXT("slot_taken:"))))return;
+ }
+ PendingVisitNight=0;
  const FVector2D Sit=SitAt(At,P,PlaceId());
  const FVector Area=S47OpenLand::FromRoad(M->Web->Area(),Sit.X,Sit.Y);
  const FVector Body(Area.X,M->Player?M->Player->FloorY:Area.Y,Area.Z);
@@ -526,6 +541,7 @@ bool FS47MissionTank::HoldsSlot() const
 }
 void FS47MissionTank::EndForRest()
 {
+ PendingVisitNight=0;
  if(St.Active.IsEmpty()||!M||!M->Freeform)return;
  const FString Was=St.Active;S47Mission::End(Def(),St,false,FS47FreeformSession::NightOf(M->Freeform->Clock()));Ended(Was,false);
 }

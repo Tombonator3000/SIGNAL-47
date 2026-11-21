@@ -123,6 +123,7 @@ void FS47ArroyoTest::Step(double Dt)
   if(!Check(M->IsFreeform(),TEXT("a Freeform run")))return;
   if(!Check(FS47Arroyo::Enabled(),TEXT("s47.scen.Arroyo is on")))return;
   F.TestLiveRules();
+  if(F.Director)F.Director->TestHush(true); // Isolate the authored sequence from unrelated Director draws.
   A->TestForce(Night,Place,true);
   const double Target=NightStart+20*3600.+20*60.;
   if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock())&&FS47FreeformSession::NightOf(F.Clock())==Night,FString::Printf(TEXT("the clock moved to night %d at 20:20"),Night)))return;
