@@ -33,6 +33,12 @@ bool S47M1::WhereIAm(){return CVarM1WhereIAm.GetValueOnAnyThread()!=0;}
 // M1-LULL-20261122
 static TAutoConsoleVariable<int32> CVarM1Lull(TEXT("s47.m1.Lull"),1,TEXT("M1 lull: after 75 game minutes with nothing noticed (19:00-05:30, nothing on the ground) one small happening that fits where the player is, at most two a night. 0 = as before."),ECVF_Default);
 bool S47M1::Lull(){return CVarM1Lull.GetValueOnAnyThread()!=0;}
+// M1-POWERFELT-20261122: a power cut is felt in the room before it is read: a two-step sag (dip, brief recovery, deeper dip) about 1.2 s long,
+// then the cut with the room hum falling away and a relay clack from the rack; the toast follows about 1.5 s later. 0 = as before.
+static TAutoConsoleVariable<int32> CVarM1PowerFelt(TEXT("s47.m1.PowerFelt"),1,TEXT("M1 power felt: the feeder cut is a two-step sag of the lights, then the cut with the room hum dropping out and a relay clack in the control room, the toast 1.5 s later. 0 = as before."),ECVF_Default);
+bool S47M1::PowerFelt(){return CVarM1PowerFelt.GetValueOnAnyThread()!=0;}
+// M1-POWERFELT-20261122: the sag schedule by seconds since it began: 0 dip, 1 recovery, 2 deeper dip, 3 the cut (from 1.2 s).
+int32 S47M1::PowerSagStage(double T){return T<.35?0:T<.75?1:T<1.2?2:3;}
 
 // S47Happenings.cpp's own table of where the player is (S47Hap, the same numbers) and its text rules.
 namespace S47Hap
@@ -360,6 +366,11 @@ bool FS47Happenings::ReachSelfTest(TArray<FString>& Lines)
  {
   const FString R=AmCallerRecord(TEXT("22:40"),TEXT("green lights came down out by the old mine"),true);
   Check(R.Contains(TEXT("22:40"))&&R.Contains(TEXT("Dale"))&&R.Contains(TEXT("old mine"))&&Hap::Clean(R.Replace(TEXT("Dale"),TEXT("")))&&!Hap::Concluding(R),TEXT("the AM caller's record names the minute, the walkie and what she said"));
+ }
+ // M1-POWERFELT-20261122: the sag runs dip, recovery, deeper dip, then the cut, in 1.2 s, and the toast waits behind it
+ {
+  Check(S47M1::PowerSagStage(0.)==0&&S47M1::PowerSagStage(.5)==1&&S47M1::PowerSagStage(.9)==2&&S47M1::PowerSagStage(1.2)==3&&S47M1::PowerSagStage(5.)==3,TEXT("the power sag is dip, recovery, deeper dip and then the cut, 1.2 s in all"));
+  Check(S47M1::PowerToastDelay>1.2,TEXT("the power cut's toast comes after the cut"));
  }
  if(Cv)Cv->Set(Was,ECVF_SetByCode);
  return OK;

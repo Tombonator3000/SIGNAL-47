@@ -1396,6 +1396,7 @@ private:
  void SaveBinder(const S47J::FObj& Record) const;
  bool bTelemetry=false,bAudioOpen=false,bAudioPlaying=false,bRecovering=false,bTapePanel=false;
  bool bPowerApplied=false,bLastPower=true;
+ double PowerSagT=-1,PowerToastIn=-1;int32 PowerSagLast=-1;FString PowerToastText; // M1-POWERFELT-20261122: sag clock, the toast held behind it (transient, never saved)
  bool bMotorFeedback=false,bPrinterFeedback=false;
  int32 PrinterIndex() const;
  static int32 PendingPrint(const FJob& J); // 0 original, 1 packet, 2 duplicate; -1 none

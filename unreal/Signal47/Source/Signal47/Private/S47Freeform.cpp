@@ -877,7 +877,38 @@ void FS47FreeformSession::Step(double Dt)
  {NoteAudioStop(TEXT("start cancelled: held, unpowered or away from the deck"),Dt);CaptureStartStage=0;if(TapeCapture)TapeCapture->Stop();bAudioPlaying=false;}
  if(Dt>.100001&&UsesCapturedAudio()&&TapeCapture&&bAudioPlaying){NoteAudioStop(TEXT("timing: frame over 100 ms"),Dt);TapeCapture->Stop();bAudioPlaying=false;Changed(TEXT("Playback paused after a timing interruption. Press PLAY to resume at the retained position."));}
  if(TapeCapture&&(!Powered||Held()||!bAudioOpen||!AudioDesk||!AudioDesk->ListeningPosition()||(!bAudioPlaying&&AudioCursor<(AudioSourceIndex==0?18.:8.)-.001)))TapeCapture->Stop();
- if(!bPowerApplied||Powered!=bLastPower)
+ // M1-POWERFELT-20261122: a live cut in the room: dip, brief recovery, deeper dip (SaroDark's relay pattern), then the cut below
+ bool bSagHold=false;
+ if(S47M1::PowerFelt()&&M->SaroNight&&M->SaroNight->Power)
+ {
+  auto* Pw=M->SaroNight->Power.Get();US47Audio* Au=IsValid(M->Audio)?M->Audio.Get():nullptr;
+  // HumLevel holds every hum in the game: only SARO's may die with SARO's supply (lead review: not the town's while the player is there)
+  US47Audio* AuHum=(Au&&M->Web&&M->Web->Area()==TEXT("saro"))?Au:nullptr;
+  if(PowerSagT<0&&bPowerApplied&&bLastPower&&!Powered&&!M->Story->FeederPowerHeld()){PowerSagT=0;PowerSagLast=-1;}
+  if(PowerSagT>=0)
+  {
+   if(Powered){PowerSagT=-1;Pw->Restore();} // the supply came back during the sag (the hum follows below)
+   else
+   {
+    const int32 St=S47M1::PowerSagStage(PowerSagT);PowerSagT+=D;
+    if(St!=PowerSagLast)
+    {
+     PowerSagLast=St;
+     if(St==0){Pw->Cut();Pw->Set(.35,.5);if(AuHum)AuHum->HumLevel(.3f,.03f);}
+     else if(St==1){Pw->Restore();if(AuHum)AuHum->HumLevel(.85f,.1f);}
+     else if(St==2){Pw->Cut();Pw->Set(.2,.35);if(AuHum)AuHum->HumLevel(.12f,.03f);}
+     else
+     {
+      PowerSagT=-1; // the cut: the room's hum falls away (below)
+      // the rack's relay clack every time; Story's TripK3 sounds it itself only when its bank is powered and K3 closed
+      if(Au&&!M->Story->BankIn())Au->Play(TEXT("rack_switch"),1.f,M->Web->PropLocation(TEXT("rack")),.62f);
+     }
+    }
+    bSagHold=St<3;
+   }
+  }
+ }
+ if(!bSagHold&&(!bPowerApplied||Powered!=bLastPower))
  {
   if(Field&&bPowerApplied&&!Powered)Field->GenFlickerEnd(); // GENERATOR-20261120: the lights whole again before SARO's power keeps them as they are
   // Keep physical circuits and telemetry in agreement; retained targets resume
@@ -900,6 +931,14 @@ void FS47FreeformSession::Step(double Dt)
   if(Powered&&M->UI)M->UI->Thought(TEXT("Lights. Finally."),3.5f);
   bLightsBackOwed=false;
  }
+ // M1-POWERFELT-20261122 (lead review): SARO's hums die with its supply while the player is there, and are whole anywhere else or with
+ // power; a Continue into the dark comes out right too. Not during the sag, which sets its own levels.
+ if(S47M1::PowerFelt()&&PowerSagT<0&&IsValid(M->Audio)&&M->Web)
+ {
+  const float HumWant=(!Powered&&M->Web->Area()==TEXT("saro"))?0.f:1.f;
+  if(FMath::Abs(M->Audio->HumHeld()-HumWant)>.01f)M->Audio->HumLevel(HumWant,HumWant>0?.15f:.1f);
+ }
+ if(PowerToastIn>=0){PowerToastIn-=D;if(PowerToastIn<0){const FString T=PowerToastText;PowerToastText.Empty();if(bPowerFault)Changed(T);}} // M1-POWERFELT-20261122
  M->Web->SetWorkMotionPaused(ArrayMotionHeld());
  if(!Held())
  {
@@ -2205,7 +2244,12 @@ void FS47FreeformSession::Refund(int32 Amount){if(Amount<=0||Amount>10000)return
 int32 FS47FreeformSession::InventoryCount(const FString& Id)const{return Field?Field->InventoryCount(Id):0;}
 void FS47FreeformSession::AddItem(const FString& Id,int32 Count){if(Field)Field->AddItem(Id,Count);}
 bool FS47FreeformSession::Consume(const FString& Id){return Field&&Field->Consume(Id);}
-void FS47FreeformSession::SetPowerFault(bool bFault){if(bPowerFault==bFault)return;bPowerFault=bFault;SkyFaultUntil=0;if(!HasPower())StopPrinterFeedback();Changed(bFault?TEXT("Feeder voltage is unstable. Measure the circuit or transfer to the generator."):TEXT("Feeder supply restored and verified."));}
+void FS47FreeformSession::SetPowerFault(bool bFault){if(bPowerFault==bFault)return;bPowerFault=bFault;SkyFaultUntil=0;if(!HasPower())StopPrinterFeedback();
+ PowerToastIn=-1;
+ // M1-POWERFELT-20261122: live in the room, the sag and the cut come first; the words follow (Step). A load or a restore speaks at once.
+ if(bFault&&S47M1::PowerFelt()&&bPowerApplied&&bLastPower){PowerToastText=TEXT("Feeder voltage is unstable. Measure the circuit or transfer to the generator.");PowerToastIn=S47M1::PowerToastDelay;Changed();}
+ else Changed(bFault?TEXT("Feeder voltage is unstable. Measure the circuit or transfer to the generator."):TEXT("Feeder supply restored and verified."));
+}
 void FS47FreeformSession::SetAnomaly(bool bValue)
 {
  if(bAnomaly==bValue)return;bAnomaly=bValue;UndecideTakes();
