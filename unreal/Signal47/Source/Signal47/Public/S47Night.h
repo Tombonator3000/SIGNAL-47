@@ -169,5 +169,7 @@ private:
 	FString LineHere(const FVector& P) const;
 	void RequestAutosave() const;
 	void ToggleLight();
+	/** HEADLIGHT-BLINK-20261122 (s47.truck.Blink): F in the cab without the spotlight flashes the headlights (FS47Truck::Blink). */
+	bool BlinkHeadlights();
 	void TestFlags();
 };

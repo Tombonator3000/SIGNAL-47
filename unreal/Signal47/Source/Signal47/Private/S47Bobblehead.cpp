@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Bobblehead,Log,All);
 
@@ -26,6 +27,12 @@ namespace S47Bobble
  // in front of the cowl's edge; the compass stands on it at x -0.28): left of the middle, clear of the compass, the
  // steering wheel and the speedometer, a little below the driver's line to the road.
  const FVector DashAt(-.10,1.470,-.17);
+ // JEEP2-ROUND2-20261122: Jeep 2's own pad (jeep2_cab.py BOBBLE, r15: a 6.8 cm rubber disc with three rivets on the shelf, its top at
+ // 1.4726 m): left of the middle, 2 cm nearer the driver than DashAt so the figure stands on the pad and not on the wiper rods' line,
+ // 16 cm clear of the compass, over the speedometer's line to the road. Without the r15 dash the pad is not there: 2.6 mm over the shelf.
+ const FVector Jeep2DashAt(-.12,1.4726,-.185);
+ TAutoConsoleVariable<int32> CVarJeep2Bobble(TEXT("s47.truck.Jeep2Bobble"),1,
+  TEXT("JEEP2-ROUND2-20261122: 1 (default) Jeep 2's bobblehead stands on its own pad on the new dash (left of the middle); 0 as before: where the old Jeep's pad had it."),ECVF_Default);
  // The head's pivot on the body (the spring between the two neck bones), metres in the figure's frame: the same
  // numbers as Tools/alienbubblehead/prepare.py (EXPECT_PIVOT) and import_assets.py (PIVOT).
  const FVector HeadPivot(0,.0436,-.0017);
@@ -96,14 +103,18 @@ FQuat FS47BobbleSpring::Tilt() const
  return FQuat(FVector(1,0,0),Nod)*FQuat(FVector(0,0,1),Lean);
 }
 
-void FS47Bobblehead::Place(const FVector& Eye,FVector& OutAt,double& OutHeading)
+bool FS47Bobblehead::Jeep2Pad(){return S47Bobble::CVarJeep2Bobble.GetValueOnGameThread()!=0;}
+
+void FS47Bobblehead::Place(const FVector& Eye,FVector& OutAt,double& OutHeading){Place(Eye,false,OutAt,OutHeading);}
+
+void FS47Bobblehead::Place(const FVector& Eye,bool bJeep2,FVector& OutAt,double& OutHeading)
 {
- OutAt=S47Bobble::DashAt;
+ OutAt=bJeep2&&Jeep2Pad()?S47Bobble::Jeep2DashAt:S47Bobble::DashAt;
  // its face (+Z) towards the driver's eye, about Y only: it stands upright on the pad
  OutHeading=FMath::Atan2(Eye.X-OutAt.X,Eye.Z-OutAt.Z);
 }
 
-TUniquePtr<FS47Bobblehead> FS47Bobblehead::Install(AS47Web* W,const FS47Obj& Body,const FString& Path,const FVector& Eye)
+TUniquePtr<FS47Bobblehead> FS47Bobblehead::Install(AS47Web* W,const FS47Obj& Body,const FString& Path,const FVector& Eye,bool bJeep2)
 {
  if(!W||!Body)return {};
  UStaticMesh* BodyAsset=S47Bobble::Mesh(TEXT("alienbubblehead_body"));
@@ -115,7 +126,7 @@ TUniquePtr<FS47Bobblehead> FS47Bobblehead::Install(AS47Web* W,const FS47Obj& Bod
  }
  const FS47WebNode* N=W->Node(Body.I);if(!N||!N->Comp.IsValid())return {};
  auto B=MakeUnique<FS47Bobblehead>();
- Place(Eye,B->At,B->Heading);
+ Place(Eye,bJeep2,B->At,B->Heading);
  const FQuat Turn=S47Three::Euler(0,B->Heading,0);
  UStaticMeshComponent* FigureC=S47Bobble::Part(W,BodyAsset,N->Comp.Get(),B->At,Turn);
  const int32 FigureNode=W->AdoptNode(FigureC,Body.I,TEXT("bobblehead:")+Path+TEXT(":figure"));
@@ -159,7 +170,8 @@ bool FS47Bobblehead::Audit(TArray<FString>& Lines,bool bDrivingNow,bool bShownWa
  if(!FigureC||!HeadC)return Ok;
  Check(FigureC->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&HeadC->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("no collision"));
  Check(HeadC->GetAttachParent()==FigureC&&Head.Position().Equals(S47Bobble::HeadPivot,1e-4),TEXT("the head sits on the body's neck pivot"));
- Check(Figure.Position().Equals(S47Bobble::DashAt,1e-4)&&FMath::Abs(Figure.Position().Y-1.47)<.002,TEXT("stands on the dash pad, left of the middle"));
+ Check(Figure.Position().Equals(At,1e-4)&&(At.Equals(S47Bobble::DashAt,1e-6)||At.Equals(S47Bobble::Jeep2DashAt,1e-6))&&At.X<0&&FMath::Abs(Figure.Position().Y-1.471)<.003,
+  At.Equals(S47Bobble::Jeep2DashAt,1e-6)?TEXT("stands on Jeep 2's own pad, left of the middle"):TEXT("stands on the dash pad, left of the middle"));
  Check(Figure.Visible()==bShownWanted&&(!bShownWanted||Figure.Shown()==Figure.Parent().Shown()),bShownWanted?TEXT("shown with the truck's body (Freeform)"):TEXT("hidden outside Freeform (Story's cab as it was)"));
  if(bDrivingNow)Check(Spring.Peak>.002,TEXT("its head has moved while driving"));
  return Ok;
@@ -251,14 +263,17 @@ bool FS47BobbleSpring::SelfTest(TArray<FString>& Lines)
   for(int32 I=0;I<600;++I)S.Step(1./60,FVector(0,-9.81,0));
   Check(S.Peak>.05&&FMath::Abs(S.Nod)<.002,TEXT("a shove wobbles it, and it comes to rest"));
  }
- // on the Jeep's dash: on the pad, clear of the compass and the wheel, its face to the driver's eye
+ // on the Jeep's dash: on the pad, clear of the compass and the wheel, its face to the driver's eye (JEEP2-ROUND2-20261122: on
+ // Jeep 2's own pad too, the same tests, and the pad's place itself: on the shelf behind the padded roll, clear of the wiper motor)
+ for(const bool bJeep2:{false,true})
  {
   const FVector Eye(-.41,1.70,.65);FVector At;double Heading=0;
-  FS47Bobblehead::Place(Eye,At,Heading);
+  FS47Bobblehead::Place(Eye,bJeep2,At,Heading);
+  if(bJeep2&&FS47Bobblehead::Jeep2Pad())Check(At.Equals(S47Bobble::Jeep2DashAt,1e-9)&&-At.Z>.12&&-At.Z<.30&&At.X<-.04,TEXT("Jeep 2: on its own pad on the shelf, behind the padded roll and clear of the wiper motor"));
   const FVector Face=FQuat(FVector(0,1,0),Heading).RotateVector(FVector(0,0,1));
   const FVector ToEye=FVector(Eye.X-At.X,0,Eye.Z-At.Z).GetSafeNormal();
   Check(FVector::DotProduct(Face,ToEye)>.999,TEXT("its face turned to the driver"));
-  Check(At.X<0&&At.X>-.2&&At.Z>-.28&&At.Z<-.11&&FMath::IsNearlyEqual(At.Y,1.47,1e-6),TEXT("on the dash pad, left of the middle"));
+  Check(At.X<0&&At.X>-.2&&At.Z>-.28&&At.Z<-.11&&FMath::Abs(At.Y-1.471)<.003,TEXT("on the dash pad, left of the middle"));
   Check(FVector2D(At.X+.28,At.Z+.20).Size()>.12,TEXT("clear of the compass"));
   // the driver's line to the top of the head passes well clear of the steering wheel (hub, radius 0.185 m)
   const FVector Hub(-.41,1.29,.08),Top=At+S47Bobble::HeadPivot+FVector(0,.06,0);
