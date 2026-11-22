@@ -50,6 +50,12 @@ public:
  static double TowMinutesFor(double Metres){return FMath::Clamp(45.+FMath::Max(0.,Metres)/1000.*3.,45.,90.);}
  // Each takes game time and says so. The spade and jack ride in the truck.
  bool DigOut();
+ // ECON-FOLLOW-20261122 (S47EconFollow.h, s47.econ.FollowWinch): the electric winch on the front bumper, once bought ("truck_winch").
+ // Stuck, the cargo rack runs it: the cable out to a post or a rock and the truck drags itself out in S47EconFollow::WinchMinutes,
+ // with the dig's own grace after it. Loud: heard out there (S47Noise), and in the dark it adds to their attention.
+ bool WinchFitted() const;
+ bool CanWinch() const{return bStuck&&WinchFitted();}
+ bool WinchOut();
  bool ChangeWheel();
  bool TopUp();
  void Clear(); // Roadside service leaves the truck as it should be.
@@ -63,6 +69,15 @@ public:
  double DigTime() const;
  // How soft the ground is here, road-local: 0 hard, 1 the deepest of a wash's bed.
  static double SandAt(double RoadX,double RoadZ);
+ // ECON-FOLLOW-20261122 (with s47.econ.FollowWinch on; 0 everywhere with it off): the churned mud round scenario K's water, the stock tank on
+ // the old grade and the salt lick's trough (FS47Pump's two places, the trough where it stands today: FS47Places::Spot). Soft to MudTop
+ // within about half of MudReach of the water and nothing past MudReach: it bogs the truck as the wash's sand does, a little slower, and
+ // is drawn dark and wet. Waters: the two places' road-local middles (the tank's first). SoftAt: the ground here, sand or mud.
+ static constexpr double MudTop=.78,TankMudReach=18,TroughMudReach=14;
+ static double MudAtFor(double RoadX,double RoadZ,const FVector2D Waters[2],bool bOn);
+ double MudAt(double RoadX,double RoadZ) const;
+ double SoftAt(double RoadX,double RoadZ) const{return FMath::Max(SandAt(RoadX,RoadZ),MudAt(RoadX,RoadZ));}
+ bool StuckInMud() const{return bStuck&&bInMud;}
  // How fast the wheels dig in (per second, toward 1 = stuck; below 0 they come out): deep, driven hard and slow is worst; way on,
  // easing off or backing out takes it back.
  static double BogRate(double Soft,double Load,double Mps,bool bReverse);
@@ -89,6 +104,8 @@ public:
  double GraceMetresLeft() const{return bGrace?FMath::Max(0.,GraceNeed-GraceM):0.;}
  // The nearest firm ground (sand under .15) round a road-local point within FirmReach, by rings outward: false when none.
  static bool FirmNear(double RoadX,double RoadZ,double& OutX,double& OutZ);
+ // The same over any ground (ECON-FOLLOW-20261122: the mud too): Soft gives how soft it is at a road-local point.
+ static bool FirmNearBy(double RoadX,double RoadZ,double& OutX,double& OutZ,TFunctionRef<double(double,double)> Soft);
  // "north-east": which way B lies from A, road-local (x east, z south).
  static FString WayTo(double FromX,double FromZ,double ToX,double ToZ);
  // Where the dash's temperature needle should stand, 0.5 normal to 1 in the red, as the radiator runs low (for the truck's dash).
@@ -112,6 +129,16 @@ private:
  FVector2D LastFirm=FVector2D(1e9,1e9);
  void Hold();
  void StepGround(double Dt,FS47DriveController& D,double RoadX,double RoadZ);
+ // ECON-FOLLOW-20261122: where scenario K's two waters stand now (road-local; far away until first read), and whether the truck is stuck
+ // in the mud rather than the sand (not saved: a Continue says sand). GetOut: the spade (or the come-along) or the winch.
+ FVector2D MudWater[2]={FVector2D(1e9,1e9),FVector2D(1e9,1e9)};
+ bool bInMud=false;
+ void ReadWaters();
+ bool GetOut(bool bWinch);
+ TWeakObjectPtr<UInstancedStaticMeshComponent> MudShown;
+ TWeakObjectPtr<AS47Web> MudScene;
+ FString MudArea;FVector2D MudCentre=FVector2D(1e9,1e9),MudLaid[2]={FVector2D(1e9,1e9),FVector2D(1e9,1e9)};
+ void ShowMud(const FString& Area,bool bWant,double Rx,double Rz);
  // the pale sand where it lies, near the player
  TWeakObjectPtr<UInstancedStaticMeshComponent> SandShown;
  TWeakObjectPtr<AS47Web> SandScene;

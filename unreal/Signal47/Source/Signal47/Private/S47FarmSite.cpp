@@ -1,4 +1,5 @@
 #include "S47FarmSite.h"
+#include "S47EconFollow.h"
 #include "S47Arroyo.h"
 #include "S47AnimalWarn.h"
 #include "S47Animals.h"
@@ -140,7 +141,7 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  // One draw a night, the game's own: going indoors and out again does not throw it twice.
  const int32 WasFieldNight=FieldNight;FieldNight=Night;FieldDwell=0;
  const float Roll=FieldRoll>=0?FieldRoll:FS47NightRhythm::Roll(F.Seed(),Night,0x4649454cu);FieldRoll=-1;bFieldForced=false;
- const bool bLit=F.TruckLamp&&F.TruckLamp->LitTonight(Night);
+ const bool bLit=S47EconFollow::RoofLitTonight(F,Night); // (ECON-FOLLOW-20261122: the roof spotlight, or the work lights, lit in the dark)
  const float Chance=FieldChanceFor(Night,FieldMisses,bLit);
  // LOOP-R13A (11): week one's owed danger reaches the player out on foot too, at its county hour, through this same visit.
  const bool bOwedTonight=M->Rhythm&&M->Rhythm->SlotAtLeast(F.Seed(),Night)>0&&F.Happenings;
@@ -1068,7 +1069,7 @@ bool FS47FarmSite::ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>&
  S.BodyEye=*Eye;S.BodyForward=FVector(FMath::Cos(BodyYaw),0,FMath::Sin(BodyYaw));
  const auto In=M->Night->GlimpseIn(true);
  S.PlayerEye=In.Cam.Pos;S.PlayerFeet=Feet;S.PlayerSpeed=ChasePace;S.Lowness=M->Player->Sneak();
- S.bLampOn=M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;S.bLampRaised=bHabitLampUp;
+ S.bLampOn=(M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0)||S47EconFollow::StandsLit(M,Feet);S.bLampRaised=bHabitLampUp; // (ECON-FOLLOW-20261122: in the work lights, plain to see)
  S.bDriving=M->World&&M->World->bDriving;S.bDriveStarted=bChaseDriveStart;
  // The night: the moon on the land and blowing sand (as the small ones see, FS47RoswellGroup), the wind over the steps.
  const S47Weather::FLive& Wx=S47Weather::Live();

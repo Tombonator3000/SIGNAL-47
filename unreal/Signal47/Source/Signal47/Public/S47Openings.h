@@ -18,7 +18,10 @@ struct FS47KitOffer
 };
 struct SIGNAL47_API FS47Openings
 {
+ // ECON-FOLLOW-20261122 (S47EconFollow.h): the list as it stands, the work lights and the winch on it only while their switches are on
+ // (DefsFor: as it would stand for those switches); Def finds every offer there is, so that a save keeps one bought with its switch off.
  static const TArray<FS47KitOffer>& Defs();
+ static const TArray<FS47KitOffer>& DefsFor(bool bWinch,bool bWorkLights);
  static const FS47KitOffer* Def(const FString& Id);
  static const TCHAR* WhatOf(const FS47KitOffer& O); // PHOTO-OWN-20261120
  // The first day it can be had at all (Week's first day).

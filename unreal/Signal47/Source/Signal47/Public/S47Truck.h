@@ -111,6 +111,11 @@ struct SIGNAL47_API FS47Truck
 	 *  Bought at OPS as "truck_lamps" and "truck_lightbar" (FS47Outfit::LampsFor); -S47Jeep2Lamps fits both for a picture run. */
 	void SetAuxLamps(int32 Set, bool bOwned);
 	bool AuxLamps(int32 Set) const { return Set >= 0 && Set < 2 && bAuxLamps[Set]; }
+	/** ECON-FOLLOW-20261122 (S47EconFollow.h): the four work lamps on the roll bar, switched in the cab once bought ("truck_worklights").
+	 *  Lit, they throw the ground all round the truck into light, about nine metres out on each side, parked or driven, at the truck's
+	 *  light level (its electrics). Made the first time they are lit; asked every frame (FS47WorkLights), cheap while nothing changes. */
+	void SetWorkLamps(bool bOn);
+	bool WorkLamps() const { return bWorkLamps; }
 	/** 0..1: headlights, tail lights and dash light together (0 is dark). */
 	void SetLightLevel(double Level);
 	/** How bright the headlights are now, 0..1. */
@@ -181,6 +186,9 @@ private:
 	TWeakObjectPtr<USpotLightComponent> AuxLights[2]; // JEEP2-LAMPS-20261118: one beam per bought set, made when first lit
 	bool bAuxLamps[2] = { false, false };
 	bool bAuxForced = false; // -S47Jeep2Lamps
+	TWeakObjectPtr<USpotLightComponent> WorkLights[4]; // ECON-FOLLOW-20261122: forward, back, left, right
+	bool bWorkLamps = false;
+	void PlaceWorkLamps();
 	FDelegateHandle HeadlightTick;
 	double Spin = 0, WheelAngle = 0;
 	double Drops[4] = { 0, 0, 0, 0 };

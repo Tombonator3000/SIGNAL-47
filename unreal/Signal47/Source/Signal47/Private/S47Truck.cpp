@@ -208,6 +208,7 @@ FS47Truck::~FS47Truck()
 	FWorldDelegates::OnWorldPostActorTick.Remove(HeadlightTick);
 	for (const TWeakObjectPtr<USpotLightComponent>& L : Headlights) if (L.IsValid()) L->DestroyComponent();
 	for (const TWeakObjectPtr<USpotLightComponent>& L : AuxLights) if (L.IsValid()) L->DestroyComponent();
+	for (const TWeakObjectPtr<USpotLightComponent>& L : WorkLights) if (L.IsValid()) L->DestroyComponent();
 	if (Renderer) { BeginCleanup(Renderer); Renderer = nullptr; }
 }
 
@@ -535,6 +536,12 @@ void FS47Truck::SetAuxLamps(int32 Set, bool bOwned)
 	ApplyLights();
 	PlaceHeadlights();
 }
+void FS47Truck::SetWorkLamps(bool bOn)
+{
+	if (bWorkLamps == bOn) return; // asked every frame (FS47WorkLights::Step): cheap when nothing changes
+	bWorkLamps = bOn;
+	PlaceWorkLamps();
+}
 void FS47Truck::SetLightLevel(double Level) { LightLevel = FMath::Clamp(Level, 0.0, 1.0); ApplyLights(); }
 void FS47Truck::SetBrake(bool bOn) { if (bOn != bBrakeOn) { bBrakeOn = bOn; ApplyLights(); } }
 void FS47Truck::SetHeadColor(TOptional<FLinearColor> C) { HeadColor = C ? *C : HEAD; ApplyLights(); }
@@ -667,6 +674,50 @@ void FS47Truck::PlaceHeadlights()
 		L->SetLightColor(HeadColor / ColorGain);
 		L->SetIntensity(bAux ? float((S == FS47Fleet::AuxRoofBar ? 16000 : 3200) * LightLevel * ColorGain) : 0.f);
 		if (L->IsVisible() != bAux) L->SetVisibility(bAux);
+	}
+	PlaceWorkLamps();
+}
+
+void FS47Truck::PlaceWorkLamps()
+{
+	// ECON-FOLLOW-20261122: four flood lamps at the roll bar's height, one each way, aimed down at the ground some way out; a halogen's warm
+	// white, wide and soft, no shadows (the driving lamps' fill light), a little in the night's haze so that they are seen from far off.
+	// Nothing is made until they are first lit; they follow the truck as its pose goes (PlaceHeadlights, every frame after the actors).
+	if (!Web) return;
+	const bool bLit = bWorkLamps && Group.IsValid() && Group.Shown() && LightLevel > 0.01;
+	const double Hx = HalfWidth() * 0.85, Hz = HalfLength(), Up = 2.0, Out = 6.5;
+	const FVector Mounts[4] = { FVector(0, Up, -0.4), FVector(0, Up, 0.9), FVector(-Hx, Up, 0.3), FVector(Hx, Up, 0.3) };
+	const FVector Aims[4] = { FVector(0, 0, -Hz - Out), FVector(0, 0, Hz + Out), FVector(-Hx - Out, 0, 0.3), FVector(Hx + Out, 0, 0.3) };
+	for (int32 I = 0; I < 4; ++I)
+	{
+		USpotLightComponent* L = WorkLights[I].Get();
+		if (!L)
+		{
+			if (!bLit) continue;
+			const FS47WebNode* N = Web->Node(Group.I);
+			if (!N || !N->Comp.IsValid()) continue;
+			L = NewObject<USpotLightComponent>(Web);
+			L->SetupAttachment(N->Comp.Get());
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetIntensity(0);
+			L->SetAttenuationRadius(1600);
+			L->SetOuterConeAngle(58);
+			L->SetInnerConeAngle(28);
+			L->SetSourceRadius(6);
+			L->SetSoftSourceRadius(8);
+			L->SetCastShadows(false);
+			L->SetVolumetricScatteringIntensity(0.3f);
+			L->SetLightColor(FLinearColor(1.f, 0.88f, 0.7f));
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			WorkLights[I] = L;
+		}
+		if (L->IsVisible() != bLit) L->SetVisibility(bLit);
+		if (!bLit) { if (L->Intensity > 0) L->SetIntensity(0); continue; }
+		const FVector P = Group.LocalToWorld(Mounts[I]), T = Group.LocalToWorld(Aims[I]);
+		L->SetWorldLocationAndRotation(ToUE(P), (ToUE(T) - ToUE(P)).Rotation());
+		L->SetIntensity(float(2600 * LightLevel));
 	}
 }
 
