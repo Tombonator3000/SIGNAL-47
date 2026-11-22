@@ -1,4 +1,5 @@
 #include "S47Rhythm.h"
+#include "S47ArcadeWakes.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47Aftermath.h"
@@ -245,6 +246,9 @@ void FS47Rhythm::BindRules()
 static bool RhythmWidened(){return S47M1::Reach()||FS47SchoolYard::Enabled();}
 static void WidenRhythm(FS47RhythmData& D)
 {
+ // ARCADE-WAKES-20261122 (S47ArcadeWakes.h): the cabinet outside the diner has its row in code until director.json has one (nothing with
+ // s47.town.ArcadeWakes 0, nor when the file has it). Not on an override file, which is taken as written.
+ S47ArcadeWakes::AddRow(D);
  if(!RhythmWidened())return;
  const auto Hours=[](FS47RhythmEvent& E,double To,double DrawTo){E.To=To;E.DrawTo=DrawTo;};
  for(FS47RhythmEvent& E:D.Events)

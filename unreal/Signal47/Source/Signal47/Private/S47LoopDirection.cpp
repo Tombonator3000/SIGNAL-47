@@ -4,6 +4,7 @@
 // Nothing here is a new mechanic: slips, the dossier, the album, the field sources, the floor, the rhythm's curve and Dale's walkie
 // do the work. s47.loop.Direction 0 puts every line back as it was. See S47Freeform.h (DirectionOn) for the three pieces.
 #include "S47Freeform.h"
+#include "S47ArcadeWakes.h"
 #include "S47M1Follow.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
@@ -234,7 +235,9 @@ void FS47FreeformSession::StepDirection()
   if(H>=22.){ReadSaidNight=Night;return;}
   float Danger=0;double Hour=2;const ENightRead Read=NightReadTonight(&Danger,&Hour);
   const FString Words=NightReadWords(Read,Danger,Hour);
-  if(bDale&&Radio->Message(TEXT("DALE: ")+Words)){ReadSaidNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: night read %d on the walkie: %s"),Night,*Words);return;}
+  // ARCADE-WAKES-20261122: the first call of the evening carries the diner's word on its machine, said once (the errand's otherwise)
+  const FString Arcade=S47ArcadeWakes::DaleLead(*this,Night);
+  if(bDale&&Radio->Message(TEXT("DALE: ")+Arcade+Words)){ReadSaidNight=Night;S47ArcadeWakes::DaleLeadSaid(*this,Night);UE_LOG(LogTemp,Display,TEXT("S47: night read %d on the walkie: %s%s"),Night,*Arcade,*Words);return;}
   if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / NIGHT READ: ")+Words,7);ReadSaidNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: night read %d at OPS: %s"),Night,*Words);return;}
  }
  // the errand at 20:45, once, while its hours hold (cards up first: then it waits; let go once the watch is up)
@@ -245,8 +248,9 @@ void FS47FreeformSession::StepDirection()
   if(!ErrandSayNow(H,bFree,bWithCards)){if(H>=25.)ErrandSaidNight=Night;return;}
   const FErrand E=ErrandNow();
   if(!E.IsSet()){ErrandSaidNight=Night;return;}
-  const FString Dale=S47M1Follow::DaleLead(*this,Night)+(bFree?E.Dale:TEXT("Get your cards in first. Then: ")+E.Dale); // M1-FOLLOW-20261122: the one ring, from the exchange
-  if(bDale&&Radio->Message(TEXT("DALE: ")+Dale)){ErrandSaidNight=Night;S47M1Follow::DaleLeadSaid(*this,Night);Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) on the walkie: %s"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"),*Dale);return;}
+  // ARCADE-WAKES-20261122: and the diner's machine that ran in the night, as the diner told him (S47ArcadeWakes::DaleLead)
+  const FString Dale=S47ArcadeWakes::DaleLead(*this,Night)+S47M1Follow::DaleLead(*this,Night)+(bFree?E.Dale:TEXT("Get your cards in first. Then: ")+E.Dale); // M1-FOLLOW-20261122: the one ring, from the exchange
+  if(bDale&&Radio->Message(TEXT("DALE: ")+Dale)){ErrandSaidNight=Night;S47ArcadeWakes::DaleLeadSaid(*this,Night);S47M1Follow::DaleLeadSaid(*this,Night);Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) on the walkie: %s"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"),*Dale);return;}
   if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / ERRAND: ")+(bFree?E.Full:ErrandAfterCards(E.Full)),8);ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) at OPS"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"));}
  }
 }

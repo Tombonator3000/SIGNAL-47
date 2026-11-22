@@ -1,6 +1,7 @@
 #include "S47DevFreeform.h"
 #include "S47DevEvents.h"
 #include "S47Drive.h"
+#include "S47DinerArcade.h"
 #include "S47EventPlaces.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -481,6 +482,21 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    Go(Stage,Fire);
   });
  }
+ // ARCADE-WAKES-20261122 (S47ArcadeWakes.h): the arcade cabinet outside the Mesa Diner wakes, at 01:30, from ten metres off its screen on
+ // the diner's east walk, looking at it (forced: past its night, its week and the rhythm). Walk up to keep it going; E on it for its table.
+ E.AddFreeform(NP,TEXT("The arcade cabinet outside the diner wakes"),TEXT("01:30, ten metres off its screen; walk up to keep it going, E on it while it runs"),[this,Haps]
+ {
+  const FVector C=S47DinerArcade::PlanAt();
+  FStage Stage;Stage.From=1.5;Stage.To=4.5;Stage.Area=TEXT("diner");Stage.Yaw=0;
+  Stage.Where=[C]{return FVector2D(C.X,C.Z-10.);};
+  Go(Stage,[this,Haps,C]
+  {
+   AimAt(C+FVector(0,1.3,0));
+   FS47Happenings* H=Haps();FString Why;
+   if(!H||!H->DevStart(S47ArcadeWakes::Id,FString(),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+   Tell(H->Live(S47ArcadeWakes::Id),TEXT("arcade_wakes: started. Walk up to keep it going; E on it while it runs."),6);
+  });
+ });
  // F10-NORDIC-COSMIC-20261109: the figure on the rise as the Nordic or the Cosmic one (S47RoadGlimpse::DevBodies), at 00:30.
  for(const S47RoadGlimpse::FDevBody& D:S47RoadGlimpse::DevBodies())
  {

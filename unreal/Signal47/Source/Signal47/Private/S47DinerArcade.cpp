@@ -6,6 +6,7 @@
 #include "Engine/Texture2D.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "S47ArcadeWakes.h"
 #include "S47Audio.h"
 #include "S47Diner.h"
 #include "S47Freeform.h"
@@ -110,7 +111,77 @@ namespace
 		FVector At = FVector::ZeroVector;   // Three metres, the cabinet's floor middle
 		int32 K = 0, Thought = 0;
 		bool bLit = false;
+		// ARCADE-WAKES-20261122 (S47ArcadeWakes.h): what the night happening drives, its pictures while it holds the cabinet, and the
+		// power at the wall. bWakes: built with s47.town.ArcadeWakes on; bRepower: the power to be set again at the next look.
+		FS47ArcadeLive Pub;
+		TArray<TStrongObjectPtr<UTexture2D>> Wake;
+		bool bWakes = false, bHeld = false, bOff = false, bRepower = false;
 	};
+	TWeakPtr<FArcade>& Current() { static TWeakPtr<FArcade> C; return C; }
+	const FName ColorName(TEXT("Color")), MapName(TEXT("Map"));
+	// ARCADE-WAKES-20261122: switched on or off at the wall: the screen (its own loop's frame back on it), the marquee, the coin lamp and the pool
+	void Power(FArcade& A, bool bOn)
+	{
+		if (UMaterialInstanceDynamic* S = A.Screen.Get())
+		{
+			S->SetVectorParameterValue(ColorName, bOn ? A.Pub.ScreenTint : FLinearColor::Black);
+			if (A.Loop.IsValidIndex(A.K)) S->SetTextureParameterValue(MapName, A.Loop[A.K].Get());
+		}
+		if (UMaterialInstanceDynamic* Mq = A.Pub.MarqueeMid.Get()) Mq->SetVectorParameterValue(ColorName, bOn ? A.Pub.MarqueeTint : FLinearColor::Black);
+		if (UMaterialInstanceDynamic* C = A.Pub.CoinMid.Get()) C->SetVectorParameterValue(ColorName, FLinearColor::Black);
+		if (UPointLightComponent* L = A.Light.Get()) L->SetIntensity(0.f);
+		A.bLit = false; // the hour's rule below lights the pool again when it is night and the cabinet is on
+	}
+}
+
+const FS47ArcadeLive* S47DinerArcade::Live()
+{
+	const TSharedPtr<FArcade> A = Current().Pin();
+	return A && A->Screen.IsValid() ? &A->Pub : nullptr;
+}
+
+void S47DinerArcade::Hold(bool bHeld)
+{
+	const TSharedPtr<FArcade> A = Current().Pin();
+	if (!A || A->bHeld == bHeld) return;
+	A->bHeld = bHeld;
+	if (bHeld) return;
+	// let go: its own frame back on the screen at once, the power set again at the next look, the night's pictures dropped
+	if (UMaterialInstanceDynamic* S = A->Screen.Get()) if (A->Loop.IsValidIndex(A->K)) S->SetTextureParameterValue(MapName, A->Loop[A->K].Get());
+	if (UMaterialInstanceDynamic* C = A->Pub.CoinMid.Get()) C->SetVectorParameterValue(ColorName, FLinearColor::Black);
+	A->bRepower = true;
+	A->Wake.Reset();
+}
+
+bool S47DinerArcade::Held()
+{
+	const TSharedPtr<FArcade> A = Current().Pin();
+	return A && A->bHeld;
+}
+
+void S47DinerArcade::KeepFrames(const TArray<UTexture2D*>& Pics)
+{
+	const TSharedPtr<FArcade> A = Current().Pin();
+	if (!A) return;
+	A->Wake.Reset(Pics.Num());
+	for (UTexture2D* T : Pics) A->Wake.Emplace(T);
+}
+
+UTexture2D* S47DinerArcade::Frame(int32 I)
+{
+	const TSharedPtr<FArcade> A = Current().Pin();
+	return A && A->Wake.IsValidIndex(I) ? A->Wake[I].Get() : nullptr;
+}
+
+bool S47DinerArcade::Off()
+{
+	const TSharedPtr<FArcade> A = Current().Pin();
+	return A && A->bOff;
+}
+
+FVector S47DinerArcade::PlanAt()
+{
+	return S47MesaDinerV2::RootOrigin() + S47MesaDinerV2::ThreeLocal(PlanX, PlanY, WalkTop);
 }
 
 void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
@@ -127,6 +198,7 @@ void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 	if (!Cube || !Cyl || !Ball || !Lit || !Add) return;
 
 	const TSharedRef<FArcade> A = MakeShared<FArcade>();
+	A->bWakes = S47ArcadeWakes::On(); // ARCADE-WAKES-20261122: 0 builds it as before (no coin-door lamp, never switched off)
 	const FVector O = S47MesaDinerV2::RootOrigin();
 	A->At = O + S47MesaDinerV2::ThreeLocal(PlanX, PlanY, WalkTop);
 	// the cabinet's frame: forward (+X) out of the wall toward the north (Three -z, Unreal -y: yaw -90), side +Y, up +Z; metres from the floor middle
@@ -199,8 +271,22 @@ void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 	A->Screen = Screen;
 	// the marquee over the head: a lit stripe with its own emblem
 	A->Marquee.Reset(MarqueeTexture());
-	if (A->Marquee.IsValid()) Piece(TEXT("marquee"), Cube, Glow(A->Marquee.Get(), FLinearColor(.8f, .6f, .35f)), FVector(.13, 0, 1.71), FVector(.04, .60, .15), 0, false);
+	const FLinearColor MarqueeTint(.8f, .6f, .35f);
+	if (A->Marquee.IsValid())
+	{
+		UMaterialInstanceDynamic* MarqueeMid = Glow(A->Marquee.Get(), MarqueeTint);
+		Piece(TEXT("marquee"), Cube, MarqueeMid, FVector(.13, 0, 1.71), FVector(.04, .60, .15), 0, false);
+		A->Pub.MarqueeMid = MarqueeMid;
+	}
 	else Piece(TEXT("marquee"), Cube, Mat(0xc86418, .5f), FVector(.13, 0, 1.71), FVector(.04, .60, .15), 0, false);
+	// ARCADE-WAKES-20261122: a coin-door lamp on the coin return, dark (additive black adds nothing) until the night happening blinks it
+	if (A->bWakes)
+	{
+		UMaterialInstanceDynamic* Coin = UMaterialInstanceDynamic::Create(Add, Web);
+		Coin->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); Coin->SetScalarParameterValue(TEXT("UseMap"), 0.f); Coin->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
+		Piece(TEXT("coinLamp"), Cube, Coin, FVector(.3445, 0, .43), FVector(.002, .052, .032), 0, false);
+		A->Pub.CoinMid = Coin;
+	}
 
 	// the walker's box (the pad it stands on is the diner's east walk; the planter stands off at y 6.6)
 	{
@@ -216,15 +302,40 @@ void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 	L->RegisterComponent();
 	A->Light = L;
 
+	// ARCADE-WAKES-20261122: what the night happening drives (S47ArcadeWakes), in Three: the floor middle, the screen's face and the way it looks
+	{
+		const FVector Face = ScreenAt + Lean.RotateVector(FVector(.0245, 0, 0));
+		A->Pub.At = A->At;
+		A->Pub.Screen = S47Three::ToThree(Base.TransformPosition(Face * 100.));
+		A->Pub.Out = (S47Three::ToThree(Base.TransformPosition(FVector(100., 0, 0))) - S47Three::ToThree(Base.GetLocation())).GetSafeNormal();
+		A->Pub.ScreenMid = Screen; A->Pub.Light = L;
+		A->Pub.ScreenTint = FLinearColor(.9f, .9f, .9f); A->Pub.MarqueeTint = MarqueeTint; A->Pub.PoolLumens = float(LightLumens);
+		Current() = A;
+	}
+
 	// E on it: a coin-drop, a bleep or two, and a thought
 	FS47Interactable I; I.Id = UseId; I.Object = Web->ObjAt(Body); I.Range = 2.4; I.ExamineRange = 8;
 	const TWeakObjectPtr<US47Main> Wm = M;
 	I.Label = [] { return FString(TEXT("Arcade cabinet")); };
-	I.Examine = [] { return FString(TEXT("An upright arcade cabinet on the diner's north walk, wood-grain sides, the attract loop running for nobody. The coin door is dull from hands.")); };
+	I.Examine = [A]
+	{
+		// ARCADE-WAKES-20261122: awake in the night, or switched off at the wall
+		if (A->bHeld) return FString(TEXT("An upright arcade cabinet on the diner's north walk, lit up at this hour. What it is running is not the attract loop it runs by day."));
+		if (A->bOff) return FString(TEXT("An upright arcade cabinet on the diner's north walk, switched off at the wall for the night. The screen is dark glass."));
+		return FString(TEXT("An upright arcade cabinet on the diner's north walk, wood-grain sides, the attract loop running for nobody. The coin door is dull from hands."));
+	};
 	I.Use = [Wm, A]
 	{
 		US47Main* Mn = Wm.Get();
 		if (!Mn || !Mn->UI) return;
+		// ARCADE-WAKES-20261122: awake in the night, E is the happening's (its high-score table and a thought); switched off, a dead click
+		if (S47ArcadeWakes::Use(Mn)) return;
+		if (A->bOff && !A->bHeld)
+		{
+			if (Mn->Audio) { FS47Sound Dead; Dead.Gain = .35f; Dead.Rate = .7f; Dead.At = A->At + FVector(0, 1.0, 0); Mn->Audio->Sfx(TEXT("click"), Dead); }
+			Mn->UI->Toast(TEXT("Switched off at the wall for the night. The glass is dark and cold."), 3.6f);
+			return;
+		}
 		if (Mn->Audio)
 		{
 			FS47Sound Drop; Drop.Gain = .5f; Drop.Rate = .8f; Drop.At = A->At + FVector(0, 1.0, 0); Mn->Audio->Sfx(TEXT("click"), Drop);
@@ -245,10 +356,16 @@ void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 	{
 		US47Main* Mn = Wm.Get(); AS47Web* Wb = Ww.Get();
 		if (!Mn || !Wb || !A->Screen.IsValid()) { if (Wb) Wb->GetWorldTimerManager().ClearTimer(A->Timer); return; }
+		// ARCADE-WAKES-20261122: held by the night happening, the screen, the marquee and the light are its; from one until six (with
+		// s47.town.ArcadeWakes) the cabinet is switched off at the wall, set once each time that changes, wherever the player is
+		if (A->bHeld) return;
+		const double Hour = Mn->Freeform ? FMath::Fmod(Mn->Freeform->Clock(), 86400.) / 3600. : 12.;
+		const bool bOff = A->bWakes && S47ArcadeWakes::On() && Mn->Freeform && S47ArcadeWakes::OffAt(Hour);
+		if (bOff != A->bOff || A->bRepower) { A->bOff = bOff; A->bRepower = false; Power(*A, !bOff); }
+		if (bOff) return;
 		if (Mn->Player && FVector::Dist(Mn->Player->Pos, A->At) > 60.) return;
 		A->K = (A->K + 1) % Frames;
 		A->Screen->SetTextureParameterValue(TEXT("Map"), A->Loop[A->K].Get());
-		const double Hour = Mn->Freeform ? FMath::Fmod(Mn->Freeform->Clock(), 86400.) / 3600. : 12.;
 		const bool bNight = Hour < 6.5 || Hour >= 19.;
 		if (bNight != A->bLit) { A->bLit = bNight; if (UPointLightComponent* Lt = A->Light.Get()) Lt->SetIntensity(bNight ? float(LightLumens) : 0.f); }
 	}), FrameSecs, true);
