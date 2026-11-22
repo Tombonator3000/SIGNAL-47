@@ -24,6 +24,7 @@ namespace S47TownSites
 	{
 		double X = 0, Z = 0, W = 1, D = 1, H = 1;   // metres: W across x, D across z, H tall
 		double Lift = 0;                            // standing this high off the ground (a water tower's tank)
+		int32 LiftFrom = -1;                        // >= 0: Lift counts from the LOWEST ground of that part (a roof item on a shell seated there), not from this box's highest
 		uint32 Colour = 0xa8a49b;
 		bool bSolid = true;                         // stops the walker and the truck, and is drawn on the sheet
 		bool bRound = false;                        // a cylinder (the tank, a pole) instead of a box

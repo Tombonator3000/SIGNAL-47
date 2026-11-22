@@ -209,6 +209,7 @@ namespace S47TownSitesLocal
 				FPart P = Box(L.X, L.Z, 4.3, L.L, 3.3, L.Colour ? L.Colour : ((I % 2) != 0) != L.bSouth ? GreyLight : Grey);
 				P.Yaw = L.Yaw; P.Shell = S47Tripo1115::SingleWidePath(L.L); P.ShellYaw = L.ShellYaw();
 				S.Parts.Add(P);
+				const int32 LotPart = S.Parts.Num() - 1;
 				// TRAILERS-SPREAD-20261122 (the 1986 photo target): small weathered steps under each door, a swamp cooler on the roof and a
 				// darker skirting band on both long sides. Only on the spread court (Colour != 0). None is solid (the trailer's own
 				// footprint holds the walker at the wall), each turned with the home about its middle (Turn), so no colliders, nothing per frame.
@@ -216,10 +217,10 @@ namespace S47TownSitesLocal
 				{
 					const double Dir = L.bSouth ? -1. : 1.;   // the door side: east on the north row, west on the south
 					const FVector2D Mid(L.X, L.Z);
-					const auto AddOn = [&S, &L, &Mid](double LocalX, double LocalZ, double W, double D, double H, uint32 Colour, double Lift)
+					const auto AddOn = [&S, &L, &Mid, LotPart](double LocalX, double LocalZ, double W, double D, double H, uint32 Colour, double Lift)
 					{
 						const FVector2D At = Mid + Turn(LocalX, LocalZ, L.Yaw);
-						FPart Q = Box(At.X, At.Y, W, D, H, Colour, false); Q.Yaw = L.Yaw; Q.Lift = Lift; S.Parts.Add(Q);
+						FPart Q = Box(At.X, At.Y, W, D, H, Colour, false); Q.Yaw = L.Yaw; Q.Lift = Lift; if (Lift > 0) Q.LiftFrom = LotPart; S.Parts.Add(Q);   // the roof cooler counts from the shell's own base (lot's lowest ground)
 					};
 					for (const double FromEnd : { 3.7, 12.7 })   // each door's middle, from the lane end along the axis
 						AddOn(Dir * (2.15 + .4), Dir * (L.L * .5 - FromEnd), .8, 1.0, .5, 0x7a6a55, 0);
@@ -1164,8 +1165,9 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 				C->SetWorldScale3D(FVector(1));
 				continue;
 			}
-			const double Y0 = P.Lift > 0 ? Top[B.Part] + P.Lift : Bottom[B.Part] - .3;
-			const double Y1 = (P.Lift > 0 ? Top[B.Part] + P.Lift : Top[B.Part]) + P.H;
+			const double LiftBase = P.LiftFrom >= 0 ? Bottom[P.LiftFrom] : Top[B.Part];   // a roof item shares the shell's reference, so it follows the roof on a slope
+			const double Y0 = P.Lift > 0 ? LiftBase + P.Lift : Bottom[B.Part] - .3;
+			const double Y1 = (P.Lift > 0 ? LiftBase + P.Lift : Top[B.Part]) + P.H;
 			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Y0 + Y1) * .5, Road.Z + At.Y)), FRotator(0, S->Yaw + P.Yaw, 0));
 			C->SetWorldScale3D(FVector(P.W, P.D, Y1 - Y0));
 		}
