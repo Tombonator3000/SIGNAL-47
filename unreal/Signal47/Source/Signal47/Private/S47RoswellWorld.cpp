@@ -446,8 +446,9 @@ bool FS47RoswellWorld::ClearSight(const FVector& Eye, const FVector& Target) con
    float Opacity = 1; Mat->GetScalarParameterValue(TEXT("Opacity"), Opacity);
    bTransparent = Mat->GetBlendMode() == BLEND_Additive || (Mat->GetBlendMode() == BLEND_Translucent && Opacity < .5f);
   }
-  // Hidden source/proxy walls remain solid unless deliberately collision-disabled by their owner.
-  if (!bTransparent) return false;
+  // Hidden source/proxy walls remain solid unless deliberately collision-disabled by their owner. Not so the parts of an area that
+  // is not shown (SCEN-K-FIX3-20261122, AS47Web::OutOfArea: the old road's land by the trough, a metre over the road's ground).
+  if (!bTransparent && !M->Web->OutOfArea(C)) return false;
   Q.AddIgnoredComponent(C);
  }
  return false;
