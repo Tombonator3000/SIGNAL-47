@@ -103,60 +103,86 @@ double S47TripoNew::CosmicTwinkle(double Age,float Phase)
  return FMath::Clamp(S,.1,1.);
 }
 
+namespace S47TripoNewLocal
+{
+ // The overlay and the stars on a body (a static one, or the Cosmic one's own rig: RIG-NORDIC-COSMIC-20261122): B its body in the
+ // mesh's own centimetres; on a rig the stars are children of Bone, placed through BoneInBody, at their own scale.
+ bool AddGlow(UObject* Outer,UMeshComponent* Body,const FBox& B,FName Bone,const FTransform& BoneInBody,bool bOverlay,S47TripoNew::FCosmicGlow& Out)
+ {
+  using S47TripoNew::CosmicBreath;using S47TripoNew::CosmicTwinkle;
+  Out=S47TripoNew::FCosmicGlow();Out.Body=Body;Out.BoneInBody=BoneInBody;
+  if(bOverlay)if(UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,OverlayBase,nullptr,LOAD_NoWarn|LOAD_Quiet))
+   if(UTexture2D* Field=StarField())
+   {
+    UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Base,Outer);
+    D->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.f,1.f,1.f,1.f));
+    D->SetTextureParameterValue(TEXT("Map"),Field);
+    D->SetScalarParameterValue(TEXT("UseMap"),1.f);
+    D->SetVectorParameterValue(TEXT("MapU"),FLinearColor(float(Tile),0.f,0.f,0.f));
+    D->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0.f,float(Tile),0.f,0.f));
+    D->SetScalarParameterValue(TEXT("Opacity"),1.f);
+    D->SetScalarParameterValue(TEXT("Brightness"),float(Glow*CosmicBreath(0)));
+    Body->SetOverlayMaterial(D);
+    Out.Skin=D;
+   }
+  // A few brighter points on and about the body, from the knees to the head, close in round its middle: those in front of it
+  // shine, those behind it are hidden by it, and they move round slowly.
+  if(UMaterialInterface* Glint=LoadObject<UMaterialInterface>(nullptr,StarBase,nullptr,LOAD_NoWarn|LOAD_Quiet))
+  {
+   const FVector C=B.GetCenter(),E=B.GetExtent();
+   const double Reach=FMath::Max(4.,FMath::Min(E.X,E.Y)*.55);
+   FRandomStream R(0x53544152u);
+   for(int32 K=0;K<BodyStars;++K)
+   {
+    const double A=R.FRand()*2.*UE_DOUBLE_PI,H=FMath::Lerp(B.Min.Z+E.Z*.35,B.Max.Z-E.Z*.04,double(R.FRand()));
+    const FVector At(C.X+FMath::Cos(A)*Reach*(.7+.3*R.FRand()),C.Y+FMath::Sin(A)*Reach*(.7+.3*R.FRand()),H);
+    UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Glint,Outer);
+    D->SetVectorParameterValue(TEXT("Color"),FLinearColor(.82f,.94f,1.f,1.f));
+    D->SetScalarParameterValue(TEXT("Brightness"),float(StarGlow*CosmicTwinkle(0,R.FRand())));
+    UMaterialBillboardComponent* S=NewObject<UMaterialBillboardComponent>(Outer);
+    if(Bone.IsNone())S->SetupAttachment(Body);
+    else{S->SetupAttachment(Body,Bone);S->SetAbsolute(false,false,true);}
+    const float Half=float(StarM*50.);
+    S->AddElement(D,nullptr,false,Half,Half,nullptr);
+    S->SetCastShadow(false);S->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    S->RegisterComponent();
+    S->SetRelativeLocation(BoneInBody.InverseTransformPosition(At));
+    S->SetVisibility(Body->IsVisible());
+    Out.Stars.Add(S);Out.StarAt.Add(At);Out.Phase.Add(R.FRand());
+   }
+  }
+  UE_LOG(LogTemp,Display,TEXT("S47: the Cosmic one shines%s: overlay %s, %d star points"),Bone.IsNone()?TEXT(""):TEXT(" on its own rig"),Out.Skin.IsValid()?TEXT("on"):bOverlay?TEXT("missing"):TEXT("not on a skin (its own material glows)"),Out.Stars.Num());
+  return Out.Skin.IsValid()||!Out.Stars.IsEmpty();
+ }
+}
+
 bool S47TripoNew::AddCosmicGlow(UObject* Outer,UStaticMeshComponent* Body,FCosmicGlow& Out)
 {
- using namespace S47TripoNewLocal;
  const UStaticMesh* Mesh=Body?Body->GetStaticMesh():nullptr;
  if(!Outer||!Mesh||!IsCosmic(Mesh->GetName()))return false;
- Out=FCosmicGlow();Out.Body=Body;
- if(UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,OverlayBase,nullptr,LOAD_NoWarn|LOAD_Quiet))
-  if(UTexture2D* Field=StarField())
-  {
-   UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Base,Outer);
-   D->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.f,1.f,1.f,1.f));
-   D->SetTextureParameterValue(TEXT("Map"),Field);
-   D->SetScalarParameterValue(TEXT("UseMap"),1.f);
-   D->SetVectorParameterValue(TEXT("MapU"),FLinearColor(float(Tile),0.f,0.f,0.f));
-   D->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0.f,float(Tile),0.f,0.f));
-   D->SetScalarParameterValue(TEXT("Opacity"),1.f);
-   D->SetScalarParameterValue(TEXT("Brightness"),float(Glow*CosmicBreath(0)));
-   Body->SetOverlayMaterial(D);
-   Out.Skin=D;
-  }
- // A few brighter points on and about the body, from the knees to the head, close in round its middle: those in front of it
- // shine, those behind it are hidden by it, and they move round slowly.
- if(UMaterialInterface* Glint=LoadObject<UMaterialInterface>(nullptr,StarBase,nullptr,LOAD_NoWarn|LOAD_Quiet))
- {
-  const FBox B=Mesh->GetBoundingBox();
-  const FVector C=B.GetCenter(),E=B.GetExtent();
-  const double Reach=FMath::Max(4.,FMath::Min(E.X,E.Y)*.55);
-  FRandomStream R(0x53544152u);
-  for(int32 K=0;K<BodyStars;++K)
-  {
-   const double A=R.FRand()*2.*UE_DOUBLE_PI,H=FMath::Lerp(B.Min.Z+E.Z*.35,B.Max.Z-E.Z*.04,double(R.FRand()));
-   const FVector At(C.X+FMath::Cos(A)*Reach*(.7+.3*R.FRand()),C.Y+FMath::Sin(A)*Reach*(.7+.3*R.FRand()),H);
-   UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Glint,Outer);
-   D->SetVectorParameterValue(TEXT("Color"),FLinearColor(.82f,.94f,1.f,1.f));
-   D->SetScalarParameterValue(TEXT("Brightness"),float(StarGlow*CosmicTwinkle(0,R.FRand())));
-   UMaterialBillboardComponent* S=NewObject<UMaterialBillboardComponent>(Outer);
-   S->SetupAttachment(Body);
-   const float Half=float(StarM*50.);
-   S->AddElement(D,nullptr,false,Half,Half,nullptr);
-   S->SetCastShadow(false);S->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-   S->RegisterComponent();
-   S->SetRelativeLocation(At);
-   S->SetVisibility(Body->IsVisible());
-   Out.Stars.Add(S);Out.StarAt.Add(At);Out.Phase.Add(R.FRand());
-  }
- }
- UE_LOG(LogTemp,Display,TEXT("S47: the Cosmic one shines: overlay %s, %d star points"),Out.Skin.IsValid()?TEXT("on"):TEXT("missing"),Out.Stars.Num());
- return Out.Skin.IsValid()||!Out.Stars.IsEmpty();
+ return S47TripoNewLocal::AddGlow(Outer,Body,Mesh->GetBoundingBox(),NAME_None,FTransform::Identity,true,Out);
+}
+
+bool S47TripoNew::AddCosmicGlowSkinned(UObject* Outer,UMeshComponent* Body,const FBox& Box,FName Bone,const FTransform& BoneInBody,FCosmicGlow& Out)
+{
+ if(!Outer||!IsValid(Body)||!Box.IsValid||Bone.IsNone())return false;
+ // The overlay's material is drawn on a skin only if it was made for one (cooked, a material without it draws as the default).
+ const UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,S47TripoNewLocal::OverlayBase,nullptr,LOAD_NoWarn|LOAD_Quiet);
+ return S47TripoNewLocal::AddGlow(Outer,Body,Box,Bone,BoneInBody,Base&&Base->GetUsageByFlag(MATUSAGE_SkeletalMesh),Out);
+}
+
+FLinearColor S47TripoNew::CosmicSkinEmissive(double Age)
+{
+ // The field's faint blue-green (52,118,132 sRGB, about .034 .18 .23 linear) with its few white stars, about .07 .21 .26 on average,
+ // at the overlay's strength (Glow), breathing.
+ const double K=S47TripoNewLocal::Glow*CosmicBreath(FMath::IsFinite(Age)?Age:0.);
+ return FLinearColor(float(.07*K),float(.21*K),float(.26*K),1.f);
 }
 
 void S47TripoNew::StepCosmicGlow(FCosmicGlow& G,double Dt)
 {
  using namespace S47TripoNewLocal;
- UStaticMeshComponent* Body=G.Body.Get();
+ UMeshComponent* Body=G.Body.Get();
  if(!IsValid(Body)||!Body->IsVisible()||!FMath::IsFinite(Dt))return;
  G.Age+=FMath::Clamp(Dt,0.,.25);
  const double Breath=CosmicBreath(G.Age);
@@ -177,7 +203,8 @@ void S47TripoNew::StepCosmicGlow(FCosmicGlow& G,double Dt)
   const double Turn=G.Age*(.05+.04*G.Phase[K])*(K%2?1.:-1.);
   const double Cs=FMath::Cos(Turn),Sn=FMath::Sin(Turn);
   const FVector2D Off(Home.X,Home.Y);
-  S->SetRelativeLocation(FVector(Off.X*Cs-Off.Y*Sn,Off.X*Sn+Off.Y*Cs,Home.Z+4.*FMath::Sin(G.Age*.3+G.Phase[K]*6.)));
+  // (RIG-NORDIC-COSMIC-20261122: on a rig, round the body's axis still, through the bone the star hangs on)
+  S->SetRelativeLocation(G.BoneInBody.InverseTransformPosition(FVector(Off.X*Cs-Off.Y*Sn,Off.X*Sn+Off.Y*Cs,Home.Z+4.*FMath::Sin(G.Age*.3+G.Phase[K]*6.))));
   if(S->Elements.Num())if(UMaterialInstanceDynamic* D=Cast<UMaterialInstanceDynamic>(S->Elements[0].Material))
    D->SetScalarParameterValue(TEXT("Brightness"),float(StarGlow*Breath*CosmicTwinkle(G.Age,G.Phase[K])));
  }

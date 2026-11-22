@@ -26,7 +26,8 @@ namespace S47KindBody
  inline constexpr const TCHAR* Roswell=TEXT("/Game/Licensed/TripoNPC/Roswell/SK_Tripo_Roswell2.SK_Tripo_Roswell2");
  inline constexpr const TCHAR* RoswellClips=TEXT("/Game/Licensed/TripoNPC/Roswell/A_Roswell2_");
  // INVASION-R2: Tom's rigged Nordic and Cosmic one (tripo-new-2026-11-09/raw, Tripo's own clips; Tools/triponpcs/run_pale_one.py
- // prepare|import nordic|cosmic). Not imported yet: until they are, the baked figures move in code (S47AlienAI::FigurePose).
+ // prepare|import nordic|cosmic). In a build without them the baked figures move in code (S47AlienAI::FigurePose). RIG-NORDIC-COSMIC-
+ // 20261122: with them, Freeform's figures wear them too (S47FigureRig: the props glimpse_nordic and glimpse_cosmic).
  inline constexpr const TCHAR* Nordic=TEXT("/Game/Licensed/TripoNew/Animated/SK_Tripo_Nordic.SK_Tripo_Nordic");
  inline constexpr const TCHAR* NordicClips=TEXT("/Game/Licensed/TripoNew/Animated/A_Nordic_");
  inline constexpr const TCHAR* Cosmic=TEXT("/Game/Licensed/TripoNew/Animated/SK_Tripo_Cosmic.SK_Tripo_Cosmic");
