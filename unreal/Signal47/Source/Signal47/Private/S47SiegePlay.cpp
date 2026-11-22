@@ -33,6 +33,7 @@
 #include "S47WeekCasePost.h"
 #include "S47World.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -74,6 +75,7 @@ struct FS47SiegeWorld
  // across the back door), wanted shut and how far across (0 open, 1 shut, ShutSeconds to go across).
  TWeakObjectPtr<UStaticMeshComponent> Body2,Pane,Board,Plank;
  TWeakObjectPtr<UMaterialInstanceDynamic> Sheen2;
+ TWeakObjectPtr<USpotLightComponent> Key2; // the second body's own night light (its lighting channel 1, as the first body's FarBeam)
  TWeakObjectPtr<UPointLightComponent> Glow,Kitchen,Muzzle;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Hen,Prints;
  bool bBuilt=false,bBuildTried=false,bUsable=false,bBodyMissing=false;
@@ -103,8 +105,32 @@ namespace S47SiegePlayLocal
 {
  using EShelter=FS47Siege::EShelter;
  const TCHAR* const Body=TEXT("glimpse_kelly");
- constexpr uint32 Pale=0xcfd6cc;
- constexpr double PaleBase=.14,PaleLit=.9;
+ // SCEN-JN-LOOK-20261122 (d173, L's 02-window: «a flat uniform grey silhouette, like an unlit cutout»): the figure was drawn with only
+ // the added unlit pale over it (PropSheen, .14 of a near-white) and no light on it at a window at night, so the pale was all there
+ // was of it. Now Tom's figure keeps its own skin and is lit: a night light on the body alone (lighting channel 1: FProp::FarBeam for
+ // the first body, Key2 for the second), from above and on the side of the one looking, NightCd at rest and LitCd more while a light
+ // is on it (the flash, the lamp, the truck's lights: LitK); the pale only a trace, so the ears' outline holds against the dark.
+ constexpr uint32 Pale=0xb4bbb0;
+ constexpr double PaleBase=.02,PaleLit=.06;
+ constexpr double NightCd=180,LitCd=2600,KeyBackM=2.4,KeyUpM=4.2,KeyRadiusM=1.1,KeyAimUp=.55;
+ const FLinearColor KeyColour(1.f,.9f,.72f); // (the first body's FarBeam has this colour: the two alike)
+ // Where the night light comes from for a figure at At seen from Eye, and the point on it aimed at.
+ FVector KeyFrom(const FVector& At,const FVector& Eye){const FVector Flat=FVector(Eye.X-At.X,0,Eye.Z-At.Z).GetSafeNormal();return At+Flat*KeyBackM+FVector(0,KeyUpM,0);}
+ // A spot on the second body alone from From onto Aim, Cd candelas (0: off), as FS47Happenings::PropBeam aims the first body's.
+ void AimKey(USpotLightComponent* Sp,const FVector& From,const FVector& Aim,double Cd)
+ {
+  if(!Sp)return;
+  const bool bLit=Cd>1.&&FMath::IsFinite(Cd);
+  if(bLit)
+  {
+   const double Dist=FMath::Max(1.,(Aim-From).Size());
+   const float Cone=float(FMath::RadiansToDegrees(FMath::Atan(KeyRadiusM/Dist)))+1.f;
+   Sp->SetWorldLocationAndRotation(S47Three::ToUE(From),(S47Three::ToUE(Aim)-S47Three::ToUE(From)).Rotation());
+   Sp->SetOuterConeAngle(Cone);Sp->SetInnerConeAngle(Cone*.75f);Sp->SetAttenuationRadius(float(Dist*200.));Sp->SetIntensity(float(Cd));
+  }
+  else Sp->SetIntensity(0.f);
+  if(Sp->IsVisible()!=bLit)Sp->SetVisibility(bLit);
+ }
  constexpr double ShutSeconds=2.5;                   // the board or the plank going across
  constexpr double LookDeg=26,LookM=8,RoofLookDeg=9,RoofLookM=70;
  constexpr double StillDegPerS=22,StillMps=.3;
@@ -172,6 +198,7 @@ void FS47Happenings::SiegeStop()
  for(TWeakObjectPtr<UStaticMeshComponent>& C:W.Hen)Off(C.Get());
  for(TWeakObjectPtr<UStaticMeshComponent>& C:W.Prints)Off(C.Get());
  for(UPointLightComponent* L:{W.Glow.Get(),W.Kitchen.Get(),W.Muzzle.Get()})if(IsValid(L)){L->SetVisibility(false);L->SetIntensity(0.f);}
+ if(USpotLightComponent* K2=W.Key2.Get();IsValid(K2)){K2->SetVisibility(false);K2->SetIntensity(0.f);}
  // (the board and the plank belong to the shack's room: they are hidden with the road's own area, and stay where they were put)
  // The first body is the shared glimpse prop (Tom's figure): put away here too, or it stays at the window (the frame's own hide asks
  // only while it is drawn).
@@ -332,6 +359,13 @@ void FS47Happenings::StepSiege(double Dt)
      UStaticMeshComponent* B2=Part(TEXT("S47Siege_Body2"),Km,nullptr,false);
      B2->SetCastShadow(true);B2->bNeverDistanceCull=true;B2->LDMaxDrawDistance=0.f;B2->SetCachedMaxDrawDistance(0.f);
      W.Body2=B2;
+     // Its night light, on it alone (SCEN-JN-LOOK-20261122): lighting channel 1, as the glimpse props' FarBeam.
+     B2->SetLightingChannels(true,true,false);
+     auto* K2=NewObject<USpotLightComponent>(Wb,MakeUniqueObjectName(Wb,USpotLightComponent::StaticClass(),FName(TEXT("S47Siege_Key2"))));
+     K2->SetupAttachment(Wb->GetRootComponent());K2->SetMobility(EComponentMobility::Movable);K2->SetIntensityUnits(ELightUnits::Candelas);K2->SetIntensity(0.f);
+     K2->SetLightingChannels(false,true,false);K2->SetCastShadows(false);K2->SetIndirectLightingIntensity(0.f);K2->SetVolumetricScatteringIntensity(0.f);
+     K2->SetAffectTranslucentLighting(false);K2->SetLightColor(KeyColour);K2->SetVisibility(false);K2->RegisterComponent();
+     W.Key2=K2;
      if(UMaterialInterface* Add=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Unlit_Add.M_Web_Unlit_Add"),nullptr,LOAD_NoWarn|LOAD_Quiet))
      {
       UMaterialInstanceDynamic* Sh=UMaterialInstanceDynamic::Create(Add,Wb);Sh->SetScalarParameterValue(TEXT("UseMap"),0.f);Sh->SetScalarParameterValue(TEXT("Opacity"),1.f);
@@ -736,14 +770,18 @@ void FS47Happenings::StepSiege(double Dt)
   const FVector To=W.Eye-At;const double Yaw=FMath::Atan2(To.X,To.Z);
   const FQuat Tilt=W.Jolt[S]>0?FQuat(FVector(FMath::Cos(Yaw),0,-FMath::Sin(Yaw)),-.32*W.Jolt[S]):FQuat::Identity;
   const float Glow=float(PaleBase+PaleLit*W.LitK[S]);
+  // Its night light (SCEN-JN-LOOK-20261122): from above, on the side of the one looking; more while a light is on it.
+  const FVector KeyAt=KeyFrom(At,W.Eye),KeyAim=At+FVector(0,KeyAimUp,0);
+  const double KeyCd=NightCd+LitCd*W.LitK[S];
   if(S==0)
   {
    static const FString BodyKind(Body);
    FProp* P=W.bBodyMissing||(!bShow&&!W.bFig[S])?nullptr:bShow?Prop(BodyKind):FindProp(BodyKind); // (Tom's figure is private: a build without it asks no more)
    if(P)
    {
-    if(bShow){PoseProp(*P,At,Yaw,Tilt);PropSheen(*P,Pale,Glow);}
-    ShowProp(*P,bShow);
+    if(bShow)PoseProp(*P,At,Yaw,Tilt);
+    ShowProp(*P,bShow); // (hidden: its beam and its pale are put out with it)
+    if(bShow){PropSheen(*P,Pale,Glow);PropBeam(*P,KeyAt,KeyAim,KeyCd,KeyRadiusM);}
    }
    else if(bShow&&!W.bBodyMissing){W.bBodyMissing=true;UE_LOG(LogS47Siege,Display,TEXT("S47: siege: no body for them in this build (Tom's figure is private): nothing is drawn, only heard"));}
    W.bFig[S]=bShow&&P!=nullptr;
@@ -756,6 +794,7 @@ void FS47Happenings::StepSiege(double Dt)
     if(UMaterialInstanceDynamic* Sh=W.Sheen2.Get())Sh->SetScalarParameterValue(TEXT("Brightness"),Glow);
    }
    if(B2->IsVisible()!=bShow)B2->SetVisibility(bShow,true);
+   AimKey(W.Key2.Get(),KeyAt,KeyAim,bShow?KeyCd:0.);
    W.bFig[S]=bShow;
   }
   else W.bFig[S]=false;

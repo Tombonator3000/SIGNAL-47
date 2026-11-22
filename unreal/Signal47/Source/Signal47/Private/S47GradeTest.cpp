@@ -27,6 +27,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
+#include "ShaderCompiler.h"
 #include "UnrealClient.h"
 
 // SCEN-GRADE-20261122 (S47GradeTest.h).
@@ -56,6 +57,29 @@ void FS47GradeTest::Shot(const TCHAR* Name)
  if(Root.IsEmpty())return;
  FScreenshotRequest::RequestScreenshot(Root/(FString(Name)+TEXT(".png")),true,false);
  UE_LOG(LogTemp,Display,TEXT("S47: grade test picture %s (stage %d)"),Name,Stage);
+}
+bool FS47GradeTest::PictureReady(double Now)
+{
+ // As the town remodel views wait (S47TownRemodelViews): the compiling manager's finished jobs taken in, then its count. The player was
+ // just put on land not drawn before (or turned to the figure and its light): a picture now is black or default-grey.
+ int32 Jobs=0;
+ if(GShaderCompilingManager){GShaderCompilingManager->ProcessAsyncResults(true,false);Jobs=GShaderCompilingManager->GetNumRemainingJobs();}
+ if(ShaderSince==0){ShaderSince=Now;ShaderSaid=Now;}
+ if(Jobs>0&&Now-ShaderSince<ShaderWaitS)
+ {
+  QuietFrom=0;
+  if(Now-ShaderSaid>=10){ShaderSaid=Now;Note(FString::Printf(TEXT("the picture waits for %d shader jobs (%.0f s)"),Jobs,Now-ShaderSince));}
+  return false;
+ }
+ if(Jobs==0)
+ {
+  if(QuietFrom==0)QuietFrom=GFrameCounter;
+  if(GFrameCounter-QuietFrom<uint64(QuietFrames))return false;
+ }
+ Note(Jobs>0?FString::Printf(TEXT("shaders still compiling after %.0f s (%d jobs): the picture is taken anyway"),Now-ShaderSince,Jobs)
+  :FString::Printf(TEXT("shaders ready (not compiling) after %.1f s"),Now-ShaderSince));
+ ShaderSince=ShaderSaid=0;QuietFrom=0;
+ return true;
 }
 void FS47GradeTest::Finish(bool Good,const FString& Why)
 {
@@ -159,10 +183,12 @@ void FS47GradeTest::Step(double Dt)
  if(Stage==2)
  {
   if(!G.Up()){if(Now-At>20)Finish(false,TEXT("it did not come down with the player at the stake looking away"));return;}
-  if(!Check(bFig,FString::Printf(TEXT("it stands on %s, the figure beside it (%.0f %.0f)"),*H.GradePlace(),Fx,Fz)))return;
-  // Turned to it: from the stake its light low on the land (a picture), and the recorder running.
+  if(!bPictureWait){if(!Check(bFig,FString::Printf(TEXT("it stands on %s, the figure beside it (%.0f %.0f)"),*H.GradePlace(),Fx,Fz)))return;bPictureWait=true;}
+  // Turned to it: from the stake its light low on the land (a picture, once the shaders for it are compiled), and the recorder running.
   const FVector2D Away=FVector2D(StX-SpX,StZ-SpZ).GetSafeNormal();
   StandAt(StX+Away.X*3,StZ+Away.Y*3,SpX,SpZ,1.2);
+  if(!PictureReady(Now))return;
+  bPictureWait=false;
   Shot(TEXT("01-from-the-stake"));
   if(!Check(F.Tape&&F.Tape->Carried()&&(F.Tape->Recording()||F.Tape->ToggleRecord())&&F.Tape->Recording(),TEXT("the field recorder runs at the stake")))return;
   Stage=3;At=Now;return;
@@ -190,7 +216,10 @@ void FS47GradeTest::Step(double Dt)
  {
   const bool bMan=F.HasFinding(K(TEXT("man"),Night)),bVisor=F.HasFinding(K(TEXT("visor"),Night));
   if(!bMan||!bVisor){if(Now-At>10)Finish(false,FString::Printf(TEXT("34 m off with the lamp on it: seen %d, the visor's glint %d"),bMan?1:0,bVisor?1:0));return;}
-  if(!Check(G.Phase()==FS47Grade::EPhase::Standing&&G.HasBox(FS47Grade::EBox::Shape),TEXT("seen 34 m off, the lamp on its visor throws the glint back (SHAPE in its file), and it stays where it stands")))return;
+  if(!bPictureWait){if(!Check(G.Phase()==FS47Grade::EPhase::Standing&&G.HasBox(FS47Grade::EBox::Shape),TEXT("seen 34 m off, the lamp on its visor throws the glint back (SHAPE in its file), and it stays where it stands")))return;bPictureWait=true;}
+  if(!PictureReady(Now))return;
+  if(!Check(G.Phase()==FS47Grade::EPhase::Standing,TEXT("still standing when the shaders are ready for the picture")))return;
+  bPictureWait=false;
   Shot(TEXT("02-visor"));
   ShotsBefore=M->Night&&M->Night->Album?M->Night->Album->Shots().Num():0;
   Expose(false);
@@ -283,7 +312,9 @@ void FS47GradeTest::Step(double Dt)
  if(Stage==14)
  {
   if(!F.HasFinding(K(TEXT("holes"),Night))){if(Now-At>8)Finish(false,TEXT("by daylight 3 m from them, the four holes were not found"));return;}
-  Check(G.HasBox(FS47Grade::EBox::Ground),TEXT("by daylight: four holes in a square, the gravel fused between them (GROUND)"));
+  if(!bPictureWait){if(!Check(G.HasBox(FS47Grade::EBox::Ground),TEXT("by daylight: four holes in a square, the gravel fused between them (GROUND)")))return;bPictureWait=true;}
+  if(!PictureReady(Now))return;
+  bPictureWait=false;
   Shot(TEXT("05-holes"));
   H.DevGeiger(true,true);
   Stage=15;At=Now;return;
