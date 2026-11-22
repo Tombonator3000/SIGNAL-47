@@ -30,9 +30,24 @@ bool S47M1::Reach(){return CVarM1Reach.GetValueOnAnyThread()!=0;}
 // in view of a window while the player is in the room. 0 = as before.
 static TAutoConsoleVariable<int32> CVarM1WhereIAm(TEXT("s47.m1.WhereIAm"),1,TEXT("M1 where I am: a happening refused for its place is redrawn among those that fit where the player is, the SARO control room counts as a view of the dishes, a figure on the rise is kept in view of a control room window. 0 = as before."),ECVF_Default);
 bool S47M1::WhereIAm(){return CVarM1WhereIAm.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarM1SoftGlow(TEXT("s47.m1.SoftGlow"),1,TEXT("M1: the glow of Caliche seen from SARO is a soft additive dome of sodium light that fades to nothing (no edge), not one flat emissive ball. 0 = the old ball."),ECVF_Default);
+bool S47M1::SoftGlow(){return CVarM1SoftGlow.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarM1FarShade(TEXT("s47.m1.FarShade"),1,TEXT("M1: the far tall shade (far sign F) gets a stronger cold fill so that it reads against the dark ground at 140 m. 0 = the d166 rim."),ECVF_Default);
+bool S47M1::FarShade(){return CVarM1FarShade.GetValueOnAnyThread()!=0;}
 // M1-LULL-20261122
 static TAutoConsoleVariable<int32> CVarM1Lull(TEXT("s47.m1.Lull"),1,TEXT("M1 lull: after 75 game minutes with nothing noticed (19:00-05:30, nothing on the ground) one small happening that fits where the player is, at most two a night. 0 = as before."),ECVF_Default);
 bool S47M1::Lull(){return CVarM1Lull.GetValueOnAnyThread()!=0;}
+// M1 proof 22 Nov (d166 tour, Caliche's street, night 8): the lull's fill was cattle 228 m out, never heard or seen, and its 75 minutes went.
+static TAutoConsoleVariable<int32> CVarM1LullHeard(TEXT("s47.m1.LullHeard"),1,TEXT("M1 lull heard first: the lull's fill tries what is heard at the player where they are, then a piece of unease, and only then what is only to be seen. 0 = as before (tonight's order, seen or heard)."),ECVF_Default);
+bool S47M1::LullHeard(){return CVarM1LullHeard.GetValueOnAnyThread()!=0;}
+// M1 proof 22 Nov (d166 tour, the street on nights 6-8): a redraw put house_lit in the street, where no empty house lies 120-900 m away;
+// it fitted the place by its mask, so it was never drawn again and the street's night draw was dead.
+static TAutoConsoleVariable<int32> CVarM1RedrawSite(TEXT("s47.m1.RedrawSite"),1,TEXT("M1 redraw on a missing site: a planned happening that fits the place but finds nothing of its own there (no empty house in sight, no phone in an empty building, no ground, no door, no open ground) is drawn again like a wrong place. 0 = as before."),ECVF_Default);
+bool S47M1::RedrawSite(){return CVarM1RedrawSite.GetValueOnAnyThread()!=0;}
+// M1 proof 22 Nov (d166 town stand, nights 3-6): the school's swing started twelve times 120-240 m from the player and was never heard
+// (a place's sound counts as heard within half its reach, PlaceHeardAt); each unheard end let it start again, a lull fill went with two.
+static TAutoConsoleVariable<int32> CVarM1HeardBand(TEXT("s47.m1.HeardBand"),1,TEXT("M1 heard band: a night place's sound (windmill, swing, mine, bay door) starts only where it counts as heard, within half its reach. 0 = as before (anywhere in its reach)."),ECVF_Default);
+bool S47M1::HeardBand(){return CVarM1HeardBand.GetValueOnAnyThread()!=0;}
 // M1-POWERFELT-20261122: a power cut is felt in the room before it is read: a two-step sag (dip, brief recovery, deeper dip) about 1.2 s long,
 // then the cut with the room hum falling away and a relay clack from the rack; the toast follows about 1.5 s later. 0 = as before.
 static TAutoConsoleVariable<int32> CVarM1PowerFelt(TEXT("s47.m1.PowerFelt"),1,TEXT("M1 power felt: the feeder cut is a two-step sag of the lights, then the cut with the room hum dropping out and a relay clack in the control room, the toast 1.5 s later. 0 = as before."),ECVF_Default);
@@ -281,7 +296,9 @@ bool FS47Happenings::StepGlowOut()
  bool bOn=Age<20.;
  if(Age>=20.&&Age<22.)bOn=int32((Age-20.)/.45)%2==0;
  if(Age>=22.)bOn=false;
- PoseProp(*Glow,FVector(At.X,At.Y-2.,At.Z),0);
+ // M1-SOFTGLOW-20261122: the soft dome is one upright card, turned to face the player (the ball needed no facing).
+ double Face=0;if(M->Player){const double Dx=M->Player->Pos.X-At.X,Dz=M->Player->Pos.Z-At.Z;if(Dx*Dx+Dz*Dz>1.)Face=FMath::Atan2(Dx,Dz);}
+ PoseProp(*Glow,FVector(At.X,At.Y-2.,At.Z),S47M1::SoftGlow()?Face:0.);
  ShowProp(*Glow,bOn);
  if(!Now.bSeen&&Age<21.&&SeenLit(FVector(At.X,At.Y+14.,At.Z),14000,80,LitOwn,TEXT("townglow")))
  {
