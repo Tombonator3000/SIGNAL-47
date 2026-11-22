@@ -1709,9 +1709,43 @@ bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,d
  // on the truck, whose old exported body, hidden under the Jeep, still stops a line.)
  if(OwnObj&&M->Web)OwnObj->Traverse([this](FS47Obj O){if(const FS47WebNode* N=M->Web->Node(O.I))if(UPrimitiveComponent* C=Cast<UPrimitiveComponent>(N->Comp.Get()))Sight.IgnoredComponents.Emplace(C);});
  // The line ends a little short of the point, on the near side of the wall a window or a door is set in.
- const FVector From=Driving()?Cam.Pos+Cam.Forward*3.:Cam.Pos;
- const bool bClear=Sight.ClearSight(From,At-(At-From).GetSafeNormal()*FMath::Min(1.2,Dist*.05));
+ const FVector From=Driving()?Cam.Pos+Cam.Forward*3.:Cam.Pos,End=At-(At-From).GetSafeNormal()*FMath::Min(1.2,Dist*.05);
+ // SCEN-N-FIX2-20261122 (the d173 test, stage 5, after the first fix): nor is a hidden helper the point lies inside. The parked truck
+ // has its boarding box round it (World.dinerTruckProxy on the pull-off and the diner's lot, yard.objs.truck at SARO, the station's
+ // truckSpot: US47World::ParkAt sets it on the truck 0.95 m up; a hidden box about 2.2 x 1.9 x 5.4 m from the ground, mesh g988),
+ // and as every web mesh it blocks Visibility (AS47Web: QueryOnly, Visibility blocked, only hidden in game). It holds the whole
+ // bonnet, so from any eye beside the truck the line to the hood's prints stopped on its side 0.8 m short of the paint, and no
+ // player could find them. It is no node of the truck's, so OwnObj did not cover it. Only with OwnObj, the one thing on another.
+ UPrimitiveComponent* Stop=nullptr;
+ if(OwnObj&&M->Web)if(UWorld* Wd=M->Web->GetWorld())
+ {
+  FCollisionQueryParams Q(SCENE_QUERY_STAT(S47SeenOwn),true);Q.bFindInitialOverlaps=true;
+  for(const TWeakObjectPtr<UPrimitiveComponent>& Ig:Sight.IgnoredComponents)if(const UPrimitiveComponent* C=Ig.Get())Q.AddIgnoredComponent(C);
+  const FVector AtUE=S47Three::ToUE(At);
+  for(int32 K=0;K<6;++K)
+  {
+   FHitResult H;
+   if(!Wd->LineTraceSingleByChannel(H,S47Three::ToUE(From),S47Three::ToUE(End),ECC_Visibility,Q))break;
+   UPrimitiveComponent* C=H.GetComponent();if(!C)break;
+   Q.AddIgnoredComponent(C);
+   if((!C->IsVisible()||C->bHiddenInGame)&&C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)){Sight.IgnoredComponents.Emplace(C);continue;}
+   // (glass and haze ClearSight looks through itself; anything else stops the line, kept for the note below)
+   const UMaterialInterface* Mat=C->GetMaterial(FMath::Max<int32>(0,H.ElementIndex));float Op=1;if(Mat)Mat->GetScalarParameterValue(TEXT("Opacity"),Op);
+   if(Mat&&(Mat->GetBlendMode()==BLEND_Additive||(Mat->GetBlendMode()==BLEND_Translucent&&Op<.5f)))continue;
+   Stop=C;break;
+  }
+ }
+ const bool bClear=Sight.ClearSight(From,End);
  Sight.IgnoredComponents.Reset();
+ // The first three times a run: what still stops a line to a thing on another (the hood's prints), by name, so a failed find says why.
+ static int32 Told=0;
+ if(!bClear&&OwnObj&&Told<3)
+ {
+  ++Told;const int32 Node=Stop&&M->Web?M->Web->NodeOf(Stop):-1;const FS47WebNode* N=Node>=0?M->Web->Node(Node):nullptr;
+  UE_LOG(LogS47Happen,Display,TEXT("S47: seen on %s: the line from %.2f %.2f %.2f to %.2f %.2f %.2f stopped by %s (node %d %s, %s, owner %s)"),
+   *OwnObj->Name(),From.X,From.Y,From.Z,At.X,At.Y,At.Z,Stop?*Stop->GetName():TEXT("nothing named (ClearSight's own rule)"),Node,N?*N->Name:TEXT("-"),
+   Stop?(Stop->IsVisible()&&!Stop->bHiddenInGame?TEXT("shown"):TEXT("hidden")):TEXT("-"),Stop&&Stop->GetOwner()?*Stop->GetOwner()->GetName():TEXT("-"));
+ }
  return bClear;
 }
 FString FS47Happenings::DirectionFrom(const FVector& From,const FVector& To) const
