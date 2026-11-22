@@ -120,8 +120,25 @@ struct SIGNAL47_API FS47Truck
 	bool WorkLampsBurning() const { return bWorkLamps && Group.IsValid() && Group.Shown() && LightLevel > 0.01; }
 	/** 0..1: headlights, tail lights and dash light together (0 is dark). */
 	void SetLightLevel(double Level);
-	/** How bright the headlights are now, 0..1. */
-	double Beam() const { return bHeadOn ? LightLevel : 0; }
+	/** How bright the headlights are now, 0..1 (dark through a blink). */
+	double Beam() const { return HeadsLit() ? LightLevel : 0; }
+	/** HEADLIGHT-BLINK-20261122 (Tom's question 18: a blink is the lamps out for a moment; s47.truck.Blink, 1 by default, 0 as before):
+	 *  F in the cab without the bought spotlight flashes the headlights, dark for BlinkDark seconds and lit again. It is the CE-5 light
+	 *  signal from the cab: S47CloseEncounter::SignalStep counts each blink once (Blinks), when the truck points at their lights (AimsAt).
+	 *  Only a lit pair blinks: switched off, dimmed below half (a dying engine's flicker), the engine not running (bEngine), or the time
+	 *  away holding the truck (bHeld) refuses, changing nothing. A blink only masks the lamps: the switch, the light level and whatever
+	 *  the stall, the abduction or a scene set stay theirs, and come back as they are when it ends. Nothing of it is saved. */
+	static constexpr double BlinkDark = 0.3;
+	static bool BlinkEnabled();
+	static bool BlinkMay(bool bEnabled, bool bHeadOn, double Level, bool bShown, bool bEngine, bool bHeld, bool bDark);
+	bool Blink(bool bEngine, bool bHeld);
+	bool Blinking() const { return bBlinkDark; }
+	int32 Blinks() const { return BlinkCount; }
+	/** Its heading points within S47CloseEncounter::SpotAimDeg of At across the ground (the spotlight's own test), At in the Three world. */
+	bool AimsAt(const FVector& At) const;
+	/** JEEP2-ROUND2-20261122: the round-15 body is the one installed (its own size says so: FS47Fleet::IsJeep2R15): its bonnet 1.385 m at
+	 *  the screen and 1.285 at the nose, the tail 0.1 m shorter. The haul road's figure stands on that bonnet (S47HaulroadPlay HoodTop). */
+	bool Jeep2R15() const { return Fleet && Fleet->IsJeep2R15(); }
 	void SetBrake(bool bOn);
 	/** The headlights' colour (white when unset): the lamps, their glow and the pools on the ground. */
 	void SetHeadColor(TOptional<FLinearColor> C);
@@ -178,6 +195,12 @@ private:
 	TArray<int32> GiHead, GiPark, GiTail;
 	double LightLevel = 1;
 	bool bHeadOn = false, bBrakeOn = false;
+	// HEADLIGHT-BLINK-20261122: dark until BlinkUntil (Now(), ms), the blinks so far (CopyCab carries it to the next copy)
+	bool bBlinkDark = false;
+	double BlinkUntil = 0;
+	int32 BlinkCount = 0;
+	bool HeadsLit() const { return bHeadOn && !bBlinkDark; }
+	void StepBlink();
 	bool bPersonalVehicle = false;
 	bool bJeepCab = false;
 	bool bJeep2 = false;

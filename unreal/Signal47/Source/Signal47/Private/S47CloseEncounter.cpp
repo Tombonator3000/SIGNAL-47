@@ -12,6 +12,7 @@
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
 #include "S47Taken.h"
+#include "S47Truck.h"
 
 namespace S47CloseEncounter
 {
@@ -156,13 +157,28 @@ void FSignalCount::Track(bool bFlashlight,bool bSpotLit,int32 Switches)
  if(bSpotLit&&!bSpotWas&&!bSwitched&&!bFlashlight)bWas=true;
  bSpotWas=bSpotLit;
 }
-int32 SignalStep(FSignalCount& C,bool bFlashlight,const FS47TruckLamp* Spot,const FVector& At,bool bLights,double T)
+int32 FSignalCount::Blinked(const FHeadBlink& H)
+{
+ if(H.Blinks<0){HeadBlinks=-1;return 0;}  // nobody driving: the next truck's count is taken as it is
+ const int32 New=HeadBlinks>=0&&H.Blinks>HeadBlinks?H.Blinks-HeadBlinks:0;
+ HeadBlinks=H.Blinks;
+ return H.bAims?New:0;
+}
+FHeadBlink HeadBlinkOf(const FS47Truck* Driven,const FVector& At)
+{
+ FHeadBlink H;
+ if(Driven){H.Blinks=Driven->Blinks();H.bAims=Driven->AimsAt(At);}
+ return H;
+}
+int32 SignalStep(FSignalCount& C,bool bFlashlight,const FS47TruckLamp* Spot,const FVector& At,bool bLights,double T,const FHeadBlink& Heads)
 {
  const bool bShines=Spot&&Spot->Shining();
  const bool bAims=bShines&&Spot->Aims(At);
  C.Track(bFlashlight,bShines&&bAims,Spot?Spot->Switches():0);
+ const int32 Blinked=C.Blinked(Heads); // HEADLIGHT-BLINK-20261122: taken every step, so a blink made with no lights there never counts later
  const bool bLamp=SignalLamp(bFlashlight,bShines,bAims);
  if(!bLights){C.Reset(bLamp);return 0;}
+ if(Blinked>0){C.Flashes+=Blinked;C.Last=T;}
  return C.Step(bLamp,T);
 }
 int32 FSignalCount::Step(bool bLamp,double T)
@@ -308,6 +324,35 @@ bool SelfTest(TArray<FString>& Lines)
   Check(bLit&&Early3==0&&Three==3&&bDark&&bOut&&Two==2&&bAway&&Swung==2&&Away==0&&NoLights==0&&!bToggled&&NotOwned==0,
    FString::Printf(TEXT("the truck spotlight through the light signal's step on a test cab: three F flashes %d (none early: %d); a stall and a cab re-entry with it left on are no flash (two F flashes count %d); swung onto the lights already lit no flash (%d); aimed away %d, no lights %d, not owned %d"),
     Three,Early3==0,Two,Swung,Away,NoLights,NotOwned));
+ }
+ // HEADLIGHT-BLINK-20261122: the headlights blinked from the cab (FS47Truck::Blink, F without the spotlight) through the same step: each
+ // aimed blink is one flash; the count met on getting in, blinks aimed away, made with no lights there, or a truck left and taken
+ // again count nothing; and only a lit pair on a running engine, nothing holding the truck, blinks at all (FS47Truck::BlinkMay)
+ {
+  const FVector At(0,40,-60);
+  struct FHeads{FSignalCount C;double T=0;int32 Got=0;
+   void Frames(int32 N,const FHeadBlink& H,bool bLights=true){for(int32 I=0;I<N;++I){Got+=SignalStep(C,false,nullptr,FVector(0,40,-60),bLights,T,H);T+=.1;}}
+   int32 End(const FHeadBlink& H){T+=SignalGap+.2;Got+=SignalStep(C,false,nullptr,FVector(0,40,-60),true,T,H);return Got;}};
+  const auto Aimed=[](int32 N){FHeadBlink H;H.Blinks=N;H.bAims=true;return H;};
+  // getting in with 7 blinks behind it, then three aimed blinks: three
+  FHeads A;A.Frames(3,Aimed(7));for(int32 I=8;I<=10;++I)A.Frames(5,Aimed(I));
+  const int32 Three=A.End(Aimed(10));
+  // the same three pointed away: none
+  FHeads W;FHeadBlink Off=Aimed(0);Off.bAims=false;W.Frames(2,Off);for(int32 I=1;I<=3;++I){Off.Blinks=I;W.Frames(5,Off);}
+  const int32 Away=W.End(Off);
+  // three blinks with no lights there, then the lights: still none
+  FHeads L;L.Frames(2,Aimed(0),false);for(int32 I=1;I<=3;++I)L.Frames(5,Aimed(I),false);L.Frames(3,Aimed(3));
+  const int32 NoLights=L.End(Aimed(3));
+  // out of the truck (nobody driving) and into another copy with more on it: nothing; then two blinks: two
+  FHeads O;O.Frames(2,Aimed(2));O.Frames(3,FHeadBlink());O.Frames(3,Aimed(5));O.Frames(5,Aimed(6));O.Frames(5,Aimed(7));
+  const int32 Two=O.End(Aimed(7));
+  const bool bGates=FS47Truck::BlinkMay(true,true,1.,true,true,false,false)&&!FS47Truck::BlinkMay(false,true,1.,true,true,false,false)
+   &&!FS47Truck::BlinkMay(true,false,1.,true,true,false,false)&&!FS47Truck::BlinkMay(true,true,.3,true,true,false,false)
+   &&!FS47Truck::BlinkMay(true,true,1.,false,true,false,false)&&!FS47Truck::BlinkMay(true,true,1.,true,false,false,false)
+   &&!FS47Truck::BlinkMay(true,true,1.,true,true,true,false)&&!FS47Truck::BlinkMay(true,true,1.,true,true,false,true);
+  Check(Three==3&&Away==0&&NoLights==0&&Two==2&&bGates&&FS47Truck::BlinkDark>.2&&FS47Truck::BlinkDark<.5&&!At.IsZero(),
+   FString::Printf(TEXT("the headlights blinked from the cab through the light signal's step: three aimed blinks %d (the count met on getting in not counted), aimed away %d, no lights %d, out and into another copy then two %d; only a lit pair (half or more) on a running engine with nothing holding it blinks: %s; dark %.1f s"),
+    Three,Away,NoLights,Two,bGates?TEXT("yes"):TEXT("no"),FS47Truck::BlinkDark));
  }
  // The gates by themselves.
  Check(!TakingMay(1,4,25.)&&TakingMay(1,5,22.)&&TakingMay(1,20,27.)&&!TakingMay(1,20,30.5)&&!LightTakes(1,4,25.,true)&&LightTakes(1,6,23.,true)

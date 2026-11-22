@@ -40,10 +40,15 @@ class SIGNAL47_API FS47Bobblehead
 {
 public:
  /** On the Jeep's dash, under the truck's Body node (truck-local, metres), turned to the driver's eye. Null when the
-  *  imported meshes are not there. */
- static TUniquePtr<FS47Bobblehead> Install(AS47Web* W,const FS47Obj& Body,const FString& Path,const FVector& Eye);
+  *  imported meshes are not there. bJeep2: Jeep 2's cab, whose dash has the figure's own pad (Jeep2DashAt). */
+ static TUniquePtr<FS47Bobblehead> Install(AS47Web* W,const FS47Obj& Body,const FString& Path,const FVector& Eye,bool bJeep2=false);
  /** Where it stands on the pad (truck-local) and its turn about Y so its face looks at Eye. */
  static void Place(const FVector& Eye,FVector& OutAt,double& OutHeading);
+ /** JEEP2-ROUND2-20261122 (TODO: "vippehodet trenger ny plass på det nye dashbordet"): on Jeep 2 it stands on the riveted rubber pad
+  *  modelled for it on the dash's top shelf (Tools/tripofleet/jeep2_cab.py BOBBLE, r15), left of the middle as Tom placed it (D45-29);
+  *  s47.truck.Jeep2Bobble 0 stands it where the old Jeep's pad had it (DashAt), as before. */
+ static void Place(const FVector& Eye,bool bJeep2,FVector& OutAt,double& OutHeading);
+ static bool Jeep2Pad();
  /** Each frame of the truck (FS47Truck::Update), with the truck's pose. Dt 0: no history (parked, a cut). */
  void Update(double Dt,const FVector& TruckPos,const FQuat& TruckQ);
  /** The angles from another copy of the truck (the drive goes on in another area): no kick from the jump. */

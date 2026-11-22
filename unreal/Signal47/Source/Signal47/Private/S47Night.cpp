@@ -50,6 +50,7 @@
 #include "S47OldRoad.h"
 #include "S47Phones.h"
 #include "S47Away.h"
+#include "S47Taken.h"
 #include "S47RoadShape.h"
 #include "S47RoadTerrain.h"
 #include "S47SaroNight.h"
@@ -312,6 +313,8 @@ void US47Night::ToggleLight()
 {
 	// In the cab, with one on the roof: F is that one.
 	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && Driving() && M->IsFreeform() && M->Freeform && M->Freeform->TruckLamp && M->Freeform->TruckLamp->Toggle()) return;
+	// HEADLIGHT-BLINK-20261122 (Tom's question 18): without one, F flashes the headlights: dark a moment, the light signal from the cab
+	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && Driving() && M->IsFreeform() && BlinkHeadlights()) return;
 	if (M->Mode != EMode::Play || Modal() || Cinematic() || Driving()) return;
 	// Freeform: an empty battery is filled with a dry cell from the store (the stock the workbench also uses), or at SARO's charger.
 	// N1110 FLASHLIGHT-BATTERY: a weak or dead lamp that is off takes a spare when F is pressed. The change takes a few seconds on the move, the lamp is dark
@@ -339,6 +342,20 @@ void US47Night::ToggleLight()
 		if (!bTold) { bTold = true; M->UI->Toast(TEXT("Lamp off first, then F again to swap the cell."), 3.5f); }
 	}
 	if (!Flashlight->Toggle()) M->UI->Toast(TEXT("No flashlight. There is one on the passenger seat of the truck."), 3);
+}
+
+bool US47Night::BlinkHeadlights()
+{
+	FS47Truck* T = M->World ? M->World->CabTruck() : nullptr;
+	const FS47DriveController* D = M->World ? M->World->CabDrive() : nullptr;
+	if (!T || !D) return false;
+	// The time away holding the truck (the story's), or Freeform's light already over the player (the flood, the lift, the time away):
+	// the headlights are not the player's then. The dread before it is: they may still flash at it. A stalled or dead engine (D->bEngine,
+	// FS47Trouble's flicker under half) and lamps switched off refuse in FS47Truck::BlinkMay; nothing is changed then.
+	const bool bHeld = (M->Away && M->Away->Holds()) || (M->Freeform && M->Freeform->Taken.IsValid() && M->Freeform->Taken->Stage() >= FS47Taken::EStage::Flood);
+	if (!T->Blink(D->bEngine, bHeld)) return false;
+	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .35f }); // the stalk's click (the spotlight's own sound, no new file)
+	return true;
 }
 
 // ---------- the deps main.ts reads ----------

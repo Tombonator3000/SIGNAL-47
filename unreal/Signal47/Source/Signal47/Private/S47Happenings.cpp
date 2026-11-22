@@ -8497,7 +8497,9 @@ void FS47Happenings::StepSignal()
   return;
  }
  // SPOTLIGHT-CE5-20261118: or the truck's hand spotlight, shining from the cab and pointed roughly at the lights (S47CloseEncounter::SpotAims)
- if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T))
+ // HEADLIGHT-BLINK-20261122: or the headlights blinked from the cab, the truck pointed at them (FS47Truck::Blink, s47.truck.Blink)
+ const FS47Truck* Driven=M->World&&M->World->bDriving?M->World->CabTruck():nullptr;
+ if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T,S47CloseEncounter::HeadBlinkOf(Driven,Now.At)))
   if(M->Freeform->AnswerLights(Flashes,Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title)){SignalBack=Flashes*2;SignalNext=M->T+1.2;}
 }
 

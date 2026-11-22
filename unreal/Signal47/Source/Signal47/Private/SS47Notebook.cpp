@@ -1,6 +1,7 @@
 #include "SS47Notebook.h"
 #include "S47Keys.h"
 #include "S47UiSound.h"
+#include "S47Truck.h"
 #include "S47Gamepad.h"
 
 #include "Dom/JsonObject.h"
@@ -510,6 +511,8 @@ namespace
 				{ TEXT("Mouse"), TEXT("Look around the cab.") },
 				{ KeysSaid(TEXT("radio")) + TEXT(", or click the radio"), TEXT("The radio: on, the next station, off.") },
 				{ First(TEXT("use")) + TEXT(", stopped"), TEXT("Get out. Engine dead: turn the key.") } } };
+			// HEADLIGHT-BLINK-20261122 (s47.truck.Blink): F in the cab flashes the headlights, or works the spotlight once it is fitted
+			Truck.Rows.Add({ KeysSaid(TEXT("light")), FS47Truck::BlinkEnabled() ? TEXT("Flash the headlights. The roof spotlight, once fitted.") : TEXT("The roof spotlight, once fitted.") });
 			// SNEAK-20261108 and WALKIE-USE-20261108
 			FCtlGroup Low = { TEXT("Walkie and keeping low"), {
 				{ KeysSaid(TEXT("crouch")), TEXT("Keep low or stand: slower, quieter, harder to see.") },
