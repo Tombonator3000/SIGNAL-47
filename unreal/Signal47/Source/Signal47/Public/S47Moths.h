@@ -23,6 +23,9 @@ namespace S47Moths
 	UNiagaraComponent* Attach(AS47Web* W, USceneComponent* Parent, const FVector& AtUE, const FVector& Extent, const TCHAR* Name);
 	/** Every frame while on: the count (InsectRate times Share), the motes, the live wind in the component's terms and the tint. */
 	void Drive(UNiagaraComponent* C, const FS47StationInsects::FIn& In, double Share);
+	/** MOTHS-SAME-20261115 (Tom: the moths are too small at a distance): the flashlight's state, noted every frame by S47Night, so that a few moths
+	 *  near the lit beam drift into it. s47.look.MothsSeen 0 = the swarms as they were (no distance growth, no extra density, no beam). */
+	void NoteBeam(bool bOn);
 	/** A lamp's swarm: its box and its share of the canopy's count (bBig: a sodium yard or street lamp; else a porch light). */
 	FVector LampExtent(bool bBig);
 	double LampShare(bool bBig);

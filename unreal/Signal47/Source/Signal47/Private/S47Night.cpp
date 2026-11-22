@@ -1,3 +1,4 @@
+#include "S47Moths.h"
 #include "S47Night.h"
 #include "S47EastWing.h"
 #include "S47EastWingSound.h"
@@ -803,6 +804,7 @@ void US47Night::FlashlightStep(double Dt)
 		&& M->Space == TEXT("room") && Area() == TEXT("saro") && Flashlight->BatteryLevel() < 1 && (!M->Freeform || M->Freeform->HasPowerForReactiveLight()))
 		Flashlight->Charge(Dt / FS47Flashlight::ChargeSeconds);
 	// (held: the pause menu or a panel open; the battery is not used then, as the charger above does not charge)
+	S47Moths::NoteBeam(Flashlight->bOn); // MOTHS-SAME-20261115: a few moths near a lit beam drift into it
 	Flashlight->Update(Dt, M->T, Camera(), M->Mode != EMode::Play || Driving() || Cinematic(), M->bPausedByMenu || Modal());
 	if (Flashlight->bDrains && Flashlight->TakeSwapDone())
 	{
