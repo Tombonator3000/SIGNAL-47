@@ -49,4 +49,4 @@ Tom 22. november: Codex lager konseptbilder og teksturer for trailerhusene og va
 ## Arbeidsdeling
 
 - **Codex:** konseptbilder, teksturer, dekalark, README og manifest.
-- **Claude:** modellene i Blender (vanntårnet og en egen single-wide i fire lengder med samme dører, siden Tripo-skallet har én bakt tekstur og må holdes utenfor Git), UV for sømløse materialer, import, kode i `S47TownSites` og `S47Tripo1115`, bilder fra det installerte spillet. Claude sammenligner med konseptene og med GPT-foto i samme utsnitt (`gptref.sh`), til spillet ligner mest mulig.
+- **Claude:** ingen nye trailermodeller. Toms Tripo-skall står allerede i parken (`S47Tripo1115`), og Tom 22. november: «Modellene finnes jo allerede men spre dem litt så det ikke ser så maskinelt ut». Claude sprer tomtene (ulik avstand og tilbaketrekk, litt skjevhet, biler på skrå, tårnet ut av aksen) med kollisjon som følger dreiningen. Fargevariantene og dekalene fra Codex brukes på skallene der UV-ene tillater det. Teksturene for vanntårnet brukes på tårnet som står der nå. Bilder kommer fra det installerte spillet og sammenlignes med konseptene og med GPT-foto i samme utsnitt (`gptref.sh`).
