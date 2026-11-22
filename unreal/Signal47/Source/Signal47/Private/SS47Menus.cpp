@@ -107,11 +107,14 @@ void SS47Title::Construct(const FArguments& InArgs)
 	DevSel = -1;
 	Sel = Items[0].bUsable ? 0 : 1;
 
+	// SAVE-VHS2-20261122: O.Cont may carry a second line (after a newline): the newest tape's label and synopsis
+	FString ContMeta = O.Cont, ContTape;
+	{ int32 Nl; if (O.Cont.FindChar(TEXT('\n'), Nl)) { ContMeta = O.Cont.Left(Nl); ContTape = O.Cont.Mid(Nl + 1); } }
 	TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		const bool bDevLine = i == DevWavesAt, bLookLine = i == LookSel || i == ArenaSel;
-		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(O.Cont.ToUpper()) : i == InvasionSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::InvasionMeta(); })
+		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(ContMeta.ToUpper()) : i == InvasionSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::InvasionMeta(); })
 			: i == ArenaSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::MenuLine(); })
 			: bLookLine ? TAttribute<FString>::CreateLambda([this] { return S47Picture::Label(InvasionLook).ToUpper() + TEXT("   \u2039 \u203A"); }) : TAttribute<FString>(FString());
 		Menu->AddSlot().AutoHeight().Padding(bLookLine ? 34 * U : 0.f, bDevLine ? 26 * U : 0.f, 0, (bTight ? 2 : 6) * U)
@@ -124,6 +127,18 @@ void SS47Title::Construct(const FArguments& InArgs)
 			.OnHover([this, i] { Sel = i; })
 			.OnClick([this, i] { Sel = i; Choose(); })
 		];
+		// SAVE-VHS2-20261122: the newest tape's label and the first sentence of its synopsis, small, under Continue
+		if (i == 0 && !ContTape.IsEmpty())
+		{
+			const FString Line = ContTape.Len() > 72 ? ContTape.Left(69) + TEXT("...") : ContTape;
+			Menu->AddSlot().AutoHeight().Padding(18 * U, 0, 0, (bTight ? 4 : 8) * U)
+			[
+				SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)
+				[
+					SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(17, 1)).ColorAndOpacity(Items[0].bUsable ? Css(0x9a927f) : Css(0x5a5648))
+				]
+			];
+		}
 	}
 
 	auto MenuVis = [this] { return bHeld ? EVisibility::Collapsed : EVisibility::Visible; };
