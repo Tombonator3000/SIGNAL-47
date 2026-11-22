@@ -90,6 +90,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Texture2D.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Image.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
@@ -2002,6 +2003,11 @@ static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer,uint32 Tint=0xffb87
  D->SetScalarParameterValue(TEXT("UseMap"),1.f);D->SetTextureParameterValue(TEXT("Map"),Tex);D->SetScalarParameterValue(TEXT("UseInstanceColor"),0.f);
  return D;
 }
+// CODEXART-20261122: the school yard's chalk as Codex's four drawings (T_Chalk_1..4, chalk on a transparent square) on flat cards in the yard,
+// in place of the grey 6 mm parts; each loaded softly, and if one is missing the parts are as they were. The turn is in quarter turns (0..3), for
+// a drawing that lies the wrong way up when first seen (the plane's u is along +x and v along +z in the prop's frame, the drawing's top toward -z).
+static TAutoConsoleVariable<int32> CvSchoolChalkDecals(TEXT("s47.school.ChalkDecals"),1,TEXT("1: the school yard's chalk drawings are Codex's four chalk pictures (/Game/CodexArt/Chalk) when they are in the build; 0: the drawn grey parts, as before. Read when the prop is first made."),ECVF_Default);
+static TAutoConsoleVariable<int32> CvSchoolChalkTurn(TEXT("s47.school.ChalkDecalsTurn"),0,TEXT("Quarter turns (0 to 3) of each chalk picture about its middle, when it lies the wrong way up; read with s47.school.ChalkDecals."),ECVF_Default);
 FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
 {
  if(FProp* Have=FindProp(Kind))return Have;
@@ -2011,7 +2017,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  using S47Hap::RvModel;using S47Hap::RigModel;using S47Hap::RigStandIn;using S47Hap::DriverModel;using S47Hap::HitcherModel;using S47Hap::ConvertibleModel;using S47Hap::ConvertibleStandIn;
  using S47Hap::SingerModel;using S47Hap::SingerStandIn;using S47Hap::HairyModel;using S47Hap::HairyStandIn;using S47Hap::ZetModel;
  using S47Hap::CattleParts;using S47Hap::RingParts;using S47Hap::RvParts;using S47Hap::HandsetParts;using S47Hap::GlowParts;using S47Hap::ZetParts;
- TArray<FPiece> Spec;TArray<FLampDef> Lamps;FString UseId;UMaterialInstanceDynamic* SoftDome=nullptr;
+ TArray<FPiece> Spec;TArray<FLampDef> Lamps;FString UseId;UMaterialInstanceDynamic* SoftDome=nullptr;TArray<UMaterialInstanceDynamic*> ChalkMats;
  if(Kind==TEXT("cattle")){Spec=CattleParts();UseId=TEXT("ff:hap:cattle");}
  else if(Kind==TEXT("ring")){Spec=RingParts();UseId=TEXT("ff:hap:ring");}
  // D45-20261110: the ring's coals, apart from the ring (they go out long before it weathers away), a dim warm light low over each nest.
@@ -2140,7 +2146,35 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  // SCEN-PUMP-20261122 (S47Pump.h): the bucket, the hand on the rim, the rings on the water, the mud where it stood, the can at the bay.
  else if(Kind.StartsWith(TEXT("pump_"))){for(const FS47Pump::FPart& Pt:FS47Pump::PartsOf(Kind))Spec.Add({Pt.Shape==1?Cyl:Pt.Shape==2?S47Hap::Ball:Cube,Pt.At,Pt.Size,Pt.Yaw,Pt.Pitch,Pt.Roll,Pt.Colour,Pt.Glow,false});if(Spec.IsEmpty())return nullptr;}
  // SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h): the chalk drawings, the prints in the sand, the swing, the bell and its post, the yard lamp.
- else if(Kind==TEXT("sy_chalk"))Spec=S47Hap::YardChalkParts();
+ else if(Kind==TEXT("sy_chalk"))
+ {
+  Spec=S47Hap::YardChalkParts();
+  // The pictures, four cards in a row where the drawn figures were, each 2 m across, a hair over the asphalt (the sight point and the find logic are the prop's, unchanged).
+  if(CvSchoolChalkDecals.GetValueOnGameThread()!=0&&Exists(S47Hap::Plane))
+  {
+   UMaterialInterface* Trans=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Trans.M_Web_Lit_Trans"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+   TArray<UMaterialInstanceDynamic*> Made;
+   for(int32 I=0;Trans&&I<4;++I)
+   {
+    const FString Pkg=FString::Printf(TEXT("/Game/CodexArt/Chalk/T_Chalk_%d"),I+1);
+    if(!FPackageName::DoesPackageExist(Pkg))break;
+    UTexture2D* Tex=LoadObject<UTexture2D>(nullptr,*FString::Printf(TEXT("%s.T_Chalk_%d"),*Pkg,I+1),nullptr,LOAD_NoWarn|LOAD_Quiet);
+    if(!Tex)break;
+    UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Trans,W);
+    Mid->SetScalarParameterValue(TEXT("NativeLighting"),1);Mid->SetScalarParameterValue(TEXT("Roughness"),.95f);Mid->SetScalarParameterValue(TEXT("Specular"),.1f);
+    Mid->SetScalarParameterValue(TEXT("UseMap"),1);Mid->SetTextureParameterValue(TEXT("Map"),Tex);Mid->SetScalarParameterValue(TEXT("MapIsLinear"),0);
+    Mid->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));Mid->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
+    Mid->SetVectorParameterValue(TEXT("Color"),FLinearColor::White);Mid->SetScalarParameterValue(TEXT("Opacity"),1.f);
+    Made.Add(Mid);
+   }
+   if(Made.Num()==4)
+   {
+    Spec.Reset();ChalkMats=Made;
+    const double Turn=HALF_PI*double(FMath::Clamp(CvSchoolChalkTurn.GetValueOnGameThread(),0,3));
+    for(int32 I=0;I<4;++I)Spec.Add({S47Hap::Plane,FVector(-3.6+2.4*I,.012,0),FVector(2,1,2),Turn,0,0,0,0,false});
+   }
+  }
+ }
  else if(Kind==TEXT("sy_prints"))Spec=S47Hap::YardPrintParts();
  else if(Kind==TEXT("sy_swing"))Spec=S47Hap::YardSwingParts();
  else if(Kind==TEXT("sy_bell"))Spec=S47Hap::YardBellParts();
@@ -2229,6 +2263,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   auto* C=NewObject<UStaticMeshComponent>(W,Name);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(W->GetRootComponent());C->SetStaticMesh(Mesh);
   C->SetCastShadow(Pc.Glow<=0&&Kind!=TEXT("geiger"));C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetGenerateOverlapEvents(false);C->SetCanEverAffectNavigation(false);
   if(SoftDome&&Pc.Mesh==S47Hap::Plane){C->SetCastShadow(false);for(int32 I=0;I<FMath::Max(1,C->GetNumMaterials());++I)C->SetMaterial(I,SoftDome);}
+  else if(ChalkMats.IsValidIndex(P.Parts.Num())&&Pc.Mesh==S47Hap::Plane){C->SetCastShadow(false);for(int32 I=0;I<FMath::Max(1,C->GetNumMaterials());++I)C->SetMaterial(I,ChalkMats[P.Parts.Num()]);}
   else if((Pc.Colour!=0||Pc.Glow>0)&&Base)
   {
    const uint64 Key=(uint64(Pc.Colour)<<32)|uint64(FMath::RoundToInt(Pc.Glow*100.f));

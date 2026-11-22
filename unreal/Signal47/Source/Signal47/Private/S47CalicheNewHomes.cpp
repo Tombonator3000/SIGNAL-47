@@ -15,6 +15,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/Crc.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -50,7 +53,7 @@ namespace S47CalicheNewHomesLocal
  const FCar Cars[] = { { TEXT("earlPickup"), 24.55, 29.45, 2193.55, 2195.65 }, { TEXT("trailerJunker"), -40.6, -37.4, 2257.8, 2259.4 } };
  const TCHAR* const Motorhome = TEXT("/Game/Licensed/TripoNew/SM_Tripo_Motorhome.SM_Tripo_Motorhome"), * const MotorhomePackage = TEXT("/Game/Licensed/TripoNew/SM_Tripo_Motorhome");
 
- struct FWindow { FString Id; TWeakObjectPtr<UMaterialInstanceDynamic> Pane; TWeakObjectPtr<UPointLightComponent> Spill; double Lumens = 0; float Last = -1; };
+ struct FWindow { FString Id; TWeakObjectPtr<UMaterialInstanceDynamic> Pane; TWeakObjectPtr<UPointLightComponent> Spill; double Lumens = 0; float Last = -1; bool bTex = false; };
  struct FState
  {
   TWeakObjectPtr<AS47Web> Web;
@@ -148,6 +151,23 @@ namespace S47CalicheNewHomesLocal
    return L;
   }
  };
+ // CODEXART-20261122 (s47.town.LivedWindows): a house's lit window as Codex's picture of one (curtain with a lamp, or a TV's blue), one of the two by
+ // the house's id, put on its glow pane (the pane is dark with the home's lamp off, and the picture shows as the lamp's level rises). False, and the pane as it was,
+ // when the cvar is 0 or the picture is not in the build.
+ TAutoConsoleVariable<int32> CVarLivedWindows(TEXT("s47.town.LivedWindows"), 1, TEXT("CODEXART: see the trailer park's (S47TownSites); here Caliche's new homes' lit windows show Codex's window pictures, read when the homes are built."), ECVF_Default);
+ bool Picture(UMaterialInstanceDynamic* Mid, const TCHAR* Id)
+ {
+  if (!Mid || CVarLivedWindows.GetValueOnGameThread() == 0) return false;
+  const bool bCurtain = (FCrc::StrCrc32(Id) & 1u) == 0;
+  const TCHAR* Name = bCurtain ? TEXT("T_WindowCurtain") : TEXT("T_WindowTv");
+  const FString Pkg = FString::Printf(TEXT("/Game/CodexArt/Windows/%s"), Name);
+  if (!FPackageName::DoesPackageExist(Pkg)) return false;
+  UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s.%s"), *Pkg, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  if (!Tex) return false;
+  Mid->SetScalarParameterValue(TEXT("UseMap"), 1.f); Mid->SetTextureParameterValue(TEXT("Map"), Tex);
+  Mid->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0)); Mid->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, 1, 0, 0));
+  return true;
+ }
  constexpr uint32 Latilla = 0x8a7860, LatillaDark = 0x6b5c48, PostDark = 0x4a3c2e, Galv = 0x9a9d98, GalvDark = 0x7c807c, FlagRed = 0xa3322a;
 
  // The mailbox at the street's edge (the old houses have theirs at x 18.7 and -17.3): a post, the rounded box on it, its flag.
@@ -237,6 +257,7 @@ namespace S47CalicheNewHomesLocal
   {
    FWindow Win; Win.Id = H.Id; UMaterialInstanceDynamic* Mid2 = K.Pane(); Win.Pane = Mid2;
    const double WinY = FMath::Lerp(G, Top, .62), WinX = S.Trailer.Min.X + Len * .3;
+   Win.bTex = Picture(Mid2, H.Id);
    K.Glow(FVector(WinX, WinY, S.Trailer.Max.Y + .015), FVector(.9, .5, .02), Mid2, TEXT("H08:window"));
    if (!S.bMotorhome) K.Glow(FVector(S.Trailer.Min.X + Len * .62, WinY, S.Trailer.Max.Y + .015), FVector(.7, .5, .02), Mid2, TEXT("H08:window2"));
    Win.Spill = K.Light(FVector(WinX, WinY, S.Trailer.Max.Y + .7), 5, false); Win.Lumens = 90;
@@ -320,6 +341,7 @@ void S47CalicheNewHomes::Build(US47Main* M)
    // The front window (Tools/calichehomes: 1.5 by 1.15 m, its middle 1.5 m up): a pane inside the opening, a little light outside.
    const double FX = H.Front > 0 ? H.X1 : H.X0;
    FWindow Win; Win.Id = H.Id; UMaterialInstanceDynamic* Mid = K.Pane(); Win.Pane = Mid;
+   Win.bTex = Picture(Mid, H.Id);
    K.Glow(FVector(FX - H.Front * .09, Floor.Y + 1.5, H.WindowZ), FVector(.02, 1.17, 1.52), Mid, FString(H.Id) + TEXT(":window"));
    Win.Spill = K.Light(FVector(FX + H.Front * .7, Floor.Y + 1.4, H.WindowZ), 5, false); Win.Lumens = 110;
    S.Windows.Add(Win);
@@ -373,7 +395,7 @@ void S47CalicheNewHomes::Update(US47Main* M)
   const float K = float(FMath::Clamp(S47CalicheAccess::LampLevel(Win.Id), 0., 1.5)) * Mask;
   if (FMath::Abs(K - Win.Last) < .01f) continue;
   Win.Last = K;
-  if (UMaterialInstanceDynamic* Mid = Win.Pane.Get()) Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(.045f, .04f, .035f) + FLinearColor(1.f, .7f, .4f) * (1.5f * K));
+  if (UMaterialInstanceDynamic* Mid = Win.Pane.Get()) Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(.045f, .04f, .035f) + (Win.bTex ? FLinearColor(1.f, 1.f, 1.f) * (1.1f * K) : FLinearColor(1.f, .7f, .4f) * (1.5f * K)));
   if (UPointLightComponent* L = Win.Spill.Get()) L->SetIntensity(float(Win.Lumens * K));
  }
 }
