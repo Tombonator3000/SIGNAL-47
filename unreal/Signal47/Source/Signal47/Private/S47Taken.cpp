@@ -97,9 +97,13 @@ bool FS47Taken::Gate(bool bForced)
 {
  ++GateAsked;
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
- if(bForced||!F||!F->RulesLive())return true;
+ if(bForced||!F||!F->RulesLive()){if(bForced)UE_LOG(LogTemp,Display,TEXT("S47: taken: gate bypassed (forced, F10 or test)"));return true;}
  const double C=F->Clock();
- if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))return true;
+ if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: taken: gate open (night %d, %.2f h)"),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)); // PROOF-1: the 30-night report checks every taking was asked at the gate
+  return true;
+ }
  ++GateRefused;
  UE_LOG(LogTemp,Display,TEXT("S47: taken: not tonight, not at this hour (night %d, %.2f h); the meeting ends without it"),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C));
  return false;

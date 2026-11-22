@@ -3658,7 +3658,7 @@ void FS47Happenings::StepLull()
  {
   if(UneaseDone.Contains(I)||I==2||I==19||!(FloorUneaseWhere(I)&Sit))continue;
   FString Why;
-  if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Done(UneaseId(I));return;}
+  if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),S47M1::UneaseNoticed()?UneaseSerial:++Serial);Done(UneaseId(I));return;}
  }
  if(bHeardFirst)TrySmall(2);
 }
@@ -3810,7 +3810,7 @@ void FS47Happenings::StepFloor()
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
   FString Why;
   bFloorTry=true;const bool bWent=FireUnease(I,false,Why);bFloorTry=false;
-  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));LeaveFloorTrace(UneaseId(I));return;}
+  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),S47M1::UneaseNoticed()?UneaseSerial:++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));LeaveFloorTrace(UneaseId(I));return;}
   Tried.Add(FString::Printf(TEXT("unease %d: %s"),I+1,*Why));
  }
  for(;K<Order.Num();++K)if(TryEvent(Order[K]))return;
@@ -6753,7 +6753,8 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
  }
  if(bLasting)Uneasy=U;
  if(!bForced){UneaseDone.AddUnique(I);UneaseLast.Add(I,FS47FreeformSession::NightOf(Clock));UneaseClock=Clock;if(I==2||I==19)UneaseOnce.AddUnique(Id);}
- Noticed();
+ if(!bForced&&S47M1::UneaseNoticed()){UneaseSerial=++Serial;Noticed(Id,-1,TEXT("unease"),UneaseSerial);} // M1-UNEASENOTICED-20261122
+ else Noticed();
  // Counted as a start, and followed by the short rest like anything else (one that lasts, when it is over: EndUneasy).
  if(M->Rhythm){M->Rhythm->Began(TEXT("unease"));if(!bLasting&&!bForced)M->Rhythm->Ended(TEXT("unease"));}
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d %s day %d %s in %s%s, %d tonight"),I+1,*Id,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area(),bForced?TEXT(", F10"):TEXT(""),UneaseDone.Num());
