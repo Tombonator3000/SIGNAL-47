@@ -46,6 +46,7 @@ namespace
  FVector Size(double X,double Y,double Z){const FVector V=S47Three::DirToUE(FVector(X,Y,Z));return FVector(FMath::Abs(V.X),FMath::Abs(V.Y),FMath::Abs(V.Z));}
  // The substation's own frame (Tools/substation): identity panel at (0,-7.28,3.25), facing the road side.
  FVector Substation(double X,double Y,double Z){return FVector(7890,-1.10,536.20)+FVector(-X,Z,Y);}
+ TAutoConsoleVariable<int32> CvTrafoPoleShownGround(TEXT("s47.farm.TrafoPoleShownGround"),1,TEXT("1: the trafo lamp pole stands on the ground that is shown (a part of an area not shown is looked past); 0: on the first thing under it (N1823, the old road, in d176)."),ECVF_Default);
 }
 
 FVector FS47FarmNight::EntryLampRoad(){return FVector(15,-1,190);}
@@ -144,11 +145,25 @@ bool FS47FarmNight::Build()
   FVector Foot=TrafoLampWorld();
   {
    FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47TrafoLampFoot),true);
-   if(UWorld* World=M->Web->GetWorld();World&&World->LineTraceSingleByChannel(Hit,S47Three::ToUE(Foot.X,Foot.Y+12,Foot.Z),S47Three::ToUE(Foot.X,Foot.Y-12,Foot.Z),ECC_Visibility,Q))
+   if(UWorld* World=M->Web->GetWorld())
    {
-    const double Y=S47Three::ToThree(Hit.ImpactPoint).Y;
-    UE_LOG(LogTemp,Display,TEXT("S47: the trafo lamp's pole stands on %s at y %.3f (was %.3f by hand)"),*GetNameSafe(Hit.GetComponent()),Y,Foot.Y);
-    Foot.Y=Y-.05; // set a little into it, as a pole is
+    // TRAFO-POLE-20261122 (D1): the first thing straight down was N1823, the old Roswell road's land, a metre off the drawn ground and not shown
+    // in road or diner (AS47Web::OutOfArea, SCEN-K-FIX3-20261122): the foot sat on a surface nobody sees. A part of an area not shown now is
+    // looked past, up to eight of them, behind s47.farm.TrafoPoleShownGround.
+    const bool bShown=CvTrafoPoleShownGround.GetValueOnGameThread()!=0;
+    bool bHit=false;
+    for(int32 Try=0;Try<8&&!bHit;++Try)
+    {
+     if(!World->LineTraceSingleByChannel(Hit,S47Three::ToUE(Foot.X,Foot.Y+12,Foot.Z),S47Three::ToUE(Foot.X,Foot.Y-12,Foot.Z),ECC_Visibility,Q))break;
+     if(bShown&&Hit.GetComponent()&&M->Web->OutOfArea(Hit.GetComponent())){Q.AddIgnoredComponent(Hit.GetComponent());continue;}
+     bHit=true;
+    }
+    if(bHit)
+    {
+     const double Y=S47Three::ToThree(Hit.ImpactPoint).Y;
+     UE_LOG(LogTemp,Display,TEXT("S47: the trafo lamp's pole stands on %s at y %.3f (was %.3f by hand)"),*GetNameSafe(Hit.GetComponent()),Y,Foot.Y);
+     Foot.Y=Y-.05; // set a little into it, as a pole is
+    }
    }
   }
   // Tom 9 November: from the highway this lamp stayed dark until one was at the turn-off. It was drawn and lit in the road's area
