@@ -6,6 +6,25 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 14:46 (d174), versjon 0.9.174
+
+- Arcadekabinettet våkner (`s47.town.ArcadeWakes`):
+  - Dineren er åpen hele natta, så kabinettet står uten strøm fra kl. 01.
+  - Én natt i uka fra natt 3, mellom 01:00 og 03:15, slår det seg på av seg selv med en melodi og en radarskjerm. Viseren peker mot peilingen spilleren jakter på, og tikkene følger signalets rytme.
+  - Bruk gir en rekordliste med spillerens egne initialer øverst.
+  - Følger: notat, Dales kommentar neste kveld og en klage på morgenarket.
+  - Melodien er laget i kode og ventet på Toms lytting (WAV sendt 22. nov).
+- Egne bevismapper for J–N (visir, klør, beleiring, rød dis, transportvei). Fotoet av hver Tripo-figur gjelder nå sin egen skapning.
+- Ward leser ukens beste fremkalte bilde i ukesvaret (`s47.photo.WardReads`, Toms beslutning 22. nov). Et godt bilde gir litt tillit. Uten bilde peker hun mot fotolabben.
+- VHS-menyen pusset: kassettrygger med vindu, ravfarget linje for kassetten i spilleren, blå VCR-skjerm med PLAY, og siste kassett med synopsis under «Continue».
+- J–N:
+  - Figuren ved Baca har egne teksturer og lys.
+  - Stripen på åsen er svidd jord og strå.
+  - Saltsteinen ved karet er gårdens modell.
+  - J venter på shaderne før bildene.
+  - K og N fikk spillfeilrettinger: mudderet i skråning, og panserets sikt forbi bilens skjulte boks.
+- Forhåndssjekk i worktree: selvtest 0 feil, J 32 PASS. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 13:54 (d173), versjon 0.9.173
 
 - Fem nye romvesenscenarier fra natt 31 (J–N i [ALIEN_SCENARIOS](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#4-de-fem-figurene-fra-tripo-scenarier-etter-måned-1)), skrevet av Opus, hver med egen cvar og egen prøve. Farereglene gjelder som før: bortføring bare gjennom den felles porten.

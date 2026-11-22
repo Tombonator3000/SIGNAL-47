@@ -65,6 +65,7 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
   - **Handlinger som båndord:** autolagring er en kassett med «AUTO»-klistremerke. Overskriv heter «Record over» med rød REC-prikk. Slett heter «Erase» med sus. En ødelagt lagring vises som et oppspist bånd. Klunk når kassetten velges og settes inn, med CC0-lyd eller egen lyd, sendt som WAV til Tom.
   - **Mus, tastatur og håndkontroll.** Lagre bare på SARO, som i dag (SAVE-SARO).
 
+- [ ] **TRAFO-POLE-HIDDEN-GROUND-20261122:** lyktestolpen ved trafoen (S47FarmNight.cpp:146) setter foten på N1823, den gamle Roswell-veiens bakke, som er skjult når spilleren er i road/diner. Den kan sveve eller synke mot den synlige bakken. Sjekk på bilde og sett den på synlig bakke.
 - [ ] **M1-PROOF-20261122 (→ M1):** maskinbeviset på d166 (8 naturlige netter per ståsted) fant at veien i parkert bil hadde to døde netter. d168 lar radioen slå seg på av seg selv; neste bevis skal vise om det holder.
   - **Bilen:** førersetet har ellers lite som kan merkes uten fart eller CB (frosthånden kommer bare når spilleren setter seg inn, speilet varer 0,7 s). Vurder flere små ting i en parkert bil fra det som finnes.
   - **Synlighet:** fjernt tegn F (140 m) og lyset i rom 6 sett fra veien (600 m) syntes ikke på M1-bildene. Rettes i `claude/m1-farshade-20261122` og `claude/m1-room6view-20261122` (d169).
