@@ -2,6 +2,7 @@
 #include "S47Album.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FieldRadio.h"
 #include "S47Flashlight.h"
@@ -37,6 +38,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Grade,Log,All);
 // flicker and the car radio's drift on its beat, the magnetometer's needle, 1420 (or the CB, or Dale), the SARO LOG, the camera's album,
 // the field recorder, the counter (DoseAt), the danger count, the tiers, their attention and FS47Taken (the Grade taker, through its gate).
 // The walker's MoveScale is this scenario's only while the legs are held, and is given back whatever ends it (GradeRelease).
+// SCEN-DOSSIER-JN-20261122: what the player gets of it (SHAPE, TAPE, GROUND, GEIGER) goes in its own dossier kind's file too, the short
+// one with the visor (S47Dossier::EKind::Visor; the marks by the night it stood), beside its own file here (s47.dossier.Later 0: here only).
 namespace S47Hap
 {
  FString ClockText(double Clock);
@@ -64,6 +67,8 @@ namespace S47GradePlayLocal
  constexpr double FigSeenM=320;
  // The hum: the made low tone (two near notes that beat, and one an octave up) a little higher, close and dull.
  constexpr float HumRate=1.55f,HumHiRate=1.9f;
+ // SCEN-DOSSIER-JN-20261122: into the dossier, once a key (FS47FreeformSession::TagEvidence refuses one it has)
+ void DossierTag(FS47FreeformSession* F,const FString& K,S47Dossier::EType Type,int32 Night){if(F&&S47Dossier::LaterOwn())F->TagEvidence(K,S47Dossier::EKind::Visor,Type,Night);}
 }
 
 int32 FS47Happenings::GradePlaceIndex() const
@@ -392,6 +397,7 @@ void FS47Happenings::StepGrade(double Dt)
    if(QGrade.FindHoles(Night,D,bLit,In.bOnFoot))
    {
     F->RecordEvidence(Key(TEXT("holes"),QGrade.HolesNight()),FS47Grade::HolesRecord(PlaceId,Clk(Clock),Daylight(Clock)));
+    S47GradePlayLocal::DossierTag(F,Key(TEXT("holes"),QGrade.HolesNight()),S47Dossier::EType::Ground,QGrade.HolesNight());
     Deed(TEXT("You found four holes in the ground on the old grade."));
     UE_LOG(LogS47Grade,Display,TEXT("S47: grade: the four holes found at %.1f m (night %d, laid night %d)"),D,Night,QGrade.HolesNight());
     GradeFile(Night);M->RequestAutosave();
@@ -400,6 +406,7 @@ void FS47Happenings::StepGrade(double Dt)
    if(QGrade.ReadGeiger(Night,Dt,GeigerShown(),D))
    {
     F->RecordEvidence(Key(TEXT("geiger"),QGrade.HolesNight()),FS47Grade::GeigerRecord(Clk(Clock)));
+    S47GradePlayLocal::DossierTag(F,Key(TEXT("geiger"),QGrade.HolesNight()),S47Dossier::EType::Geiger,QGrade.HolesNight());
     UE_LOG(LogS47Grade,Display,TEXT("S47: grade: the counter over the four holes (night %d)"),Night);
     GradeFile(Night);M->RequestAutosave();
    }
@@ -452,6 +459,7 @@ void FS47Happenings::StepGrade(double Dt)
  {
   const FString K=Key(TEXT("man"),Night);
   if(!F->HasFinding(K))F->RecordEvidence(K,FS47Grade::SeenRecord(PlaceId,Clk(Clock),QGrade.Sightings()));
+  S47GradePlayLocal::DossierTag(F,K,S47Dossier::EType::Shape,Night);
   Deed(TEXT("You saw something standing on the old grade."));
   UE_LOG(LogS47Grade,Display,TEXT("S47: grade: the figure seen at %.0f m (%d nights in the game)"),In.FigureM,QGrade.Sightings());
   M->RequestAutosave();
@@ -459,6 +467,7 @@ void FS47Happenings::StepGrade(double Dt)
  if(O.bVisor)
  {
   F->RecordEvidence(Key(TEXT("visor"),Night),FS47Grade::VisorRecord(Clk(Clock),In.bVisorSpot));
+  S47GradePlayLocal::DossierTag(F,Key(TEXT("visor"),Night),S47Dossier::EType::Shape,Night);
   if(F->Attention)F->Attention->Add(1.,TEXT("grade visor lit"));
   UE_LOG(LogS47Grade,Display,TEXT("S47: grade: the visor's glint in the %s at %.0f m"),In.bVisorSpot?TEXT("spotlight"):TEXT("lamp"),In.FigureM);
   M->RequestAutosave();
@@ -467,12 +476,14 @@ void FS47Happenings::StepGrade(double Dt)
  {
   const FString K=Key(TEXT("photo"),Night);const FString Text=FS47Grade::PhotoRecord(Clk(Clock),O.Photo);
   if(!F->HasFinding(K))F->RecordEvidence(K,Text);else F->AppendFinding(K,TEXT(" ")+Text);
+  S47GradePlayLocal::DossierTag(F,K,S47Dossier::EType::Shape,Night); // (the camera's own claim of it is strange.visor: its file too)
   UE_LOG(LogS47Grade,Display,TEXT("S47: grade: a frame of it (%s)"),O.Photo==2?TEXT("the visor lit"):O.Photo==3?TEXT("blurred, the legs held"):TEXT("plain"));
   M->RequestAutosave();
  }
  if(O.bTape)
  {
   F->RecordEvidence(Key(TEXT("tape"),Night),FS47Grade::TapeRecord(Clk(Clock),O.bTapeStake));
+  S47GradePlayLocal::DossierTag(F,Key(TEXT("tape"),Night),S47Dossier::EType::Tape,Night);
   // A bearing back to the grade: the place goes on the map.
   if(PlaceI==0&&F->Places)F->Places->Hear(Tank());
   UE_LOG(LogS47Grade,Display,TEXT("S47: grade: the hum on the field recorder %s (night %d)"),O.bTapeStake?TEXT("at the stake"):TEXT("near it"),Night);

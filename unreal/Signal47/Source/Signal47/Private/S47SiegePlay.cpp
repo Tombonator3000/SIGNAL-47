@@ -2,6 +2,7 @@
 #include "S47Album.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Dossier.h"
 #include "S47CalicheAccess.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
@@ -48,6 +49,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Siege,Log,All);
 // window, the flash at his door), the board and plank the player shuts the shack with, the sounds the game has (the gravel steps on
 // a roof as S47RoofSteps plays them, the metal tap, the dog, DevWaves' shotgun takes), the album's frames, the tiers, the night's
 // danger count, FS47Taken and its gate, the records. Nothing of it is built until a siege's night needs it, and then once.
+// SCEN-DOSSIER-JN-20261122: what the player gets of them (SHAPE at the glass and on film, TAPE, GROUND under the openings, ANIMALS: the
+// dog) goes in the dossier file of the small ones at the siege (S47Dossier::EKind::Siege; the prints by the night they stood there;
+// s47.dossier.Later 0: the night's records only, as before).
 namespace S47Hap
 {
  FString ClockText(double Clock);
@@ -105,6 +109,8 @@ namespace S47SiegePlayLocal
  constexpr double LookDeg=26,LookM=8,RoofLookDeg=9,RoofLookM=70;
  constexpr double StillDegPerS=22,StillMps=.3;
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("siege_%s_d%d"),What,Night);}
+ // SCEN-DOSSIER-JN-20261122: into the dossier, once a key (FS47FreeformSession::TagEvidence refuses one it has)
+ void DossierTag(FS47FreeformSession* F,const FString& K,S47Dossier::EType Type,int32 Night){if(F&&S47Dossier::LaterOwn())F->TagEvidence(K,S47Dossier::EKind::Siege,Type,Night);}
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  double AngleDeg(const FVector& Fwd,const FVector& To){return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Fwd.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));}
  // Baca's place, the site's own metres (S47TownSites' "baca": the house x -13 to -3, z -4 to 4, its porch side south; the shed; the round
@@ -553,7 +559,7 @@ void FS47Happenings::StepSiege(double Dt)
  {
   FVector At;
   if(At3(bBaca?SiteRoad(DogX,DogZ):Place,.2,At)){Snd(TEXT("dog1"),At,.75f,1.55f,0,0);Snd(TEXT("dog0"),At,.28f,1.3f,900,1.3f);Snd(TEXT("dog0"),At,.18f,1.4f,700,3.4f);}
-  F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Siege::DogsRecord(PlaceId,ClkText()));
+  F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Siege::DogsRecord(PlaceId,ClkText()));S47SiegePlayLocal::DossierTag(F,Key(TEXT("dogs"),Night),S47Dossier::EType::Animals,Night);
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege: the dog yelps and goes under the house (night %d %s)"),Night,*ClkText());
  }
  // The roof: quick small steps that scratch (gravel steps played high and close together), on the shelter's roof in the siege, on the
@@ -593,7 +599,7 @@ void FS47Happenings::StepSiege(double Dt)
  }
  if(O.bSeen)
  {
-  F->RecordEvidence(Key(TEXT("window"),Night),FS47Siege::WindowRecord(PlaceId,W.FrameKind,O.SeenAt,ClkText()));
+  F->RecordEvidence(Key(TEXT("window"),Night),FS47Siege::WindowRecord(PlaceId,W.FrameKind,O.SeenAt,ClkText()));S47SiegePlayLocal::DossierTag(F,Key(TEXT("window"),Night),S47Dossier::EType::Shape,Night);
   Deed(TEXT("You saw a small face with big pointed ears close to the glass."));
   OtherNoticed(TEXT("visit"),Key(TEXT("window"),Night));
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege: seen %s (night %d %s)"),*FS47Siege::OpeningWords(W.FrameKind,O.SeenAt),Night,*ClkText());
@@ -626,7 +632,7 @@ void FS47Happenings::StepSiege(double Dt)
  if(W.MuzzleAge>=0){W.MuzzleAge+=Dt;if(UPointLightComponent* Mz=W.Muzzle.Get()){if(W.MuzzleAge>.11){Mz->SetIntensity(0.f);Mz->SetVisibility(false);W.MuzzleAge=-1;}}}
  if(O.bShape)
  {
-  F->RecordEvidence(Key(TEXT("shape"),Night),FS47Siege::ShapeRecord(ClkText(),O.bMore));
+  F->RecordEvidence(Key(TEXT("shape"),Night),FS47Siege::ShapeRecord(ClkText(),O.bMore));S47SiegePlayLocal::DossierTag(F,Key(TEXT("shape"),Night),S47Dossier::EType::Shape,Night);
   Deed(TEXT("You photographed a small figure at the glass with the light on it."));
   M->RequestAutosave();
  }
@@ -639,7 +645,7 @@ void FS47Happenings::StepSiege(double Dt)
  }
  if(O.bTape)
  {
-  F->RecordEvidence(Key(TEXT("tape"),Night),FS47Siege::TapeRecord(PlaceId,ClkText()));
+  F->RecordEvidence(Key(TEXT("tape"),Night),FS47Siege::TapeRecord(PlaceId,ClkText()));S47SiegePlayLocal::DossierTag(F,Key(TEXT("tape"),Night),S47Dossier::EType::Tape,Night);
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege: the roof and the glass on the field recorder (night %d)"),Night);
  }
  // The idling truck stirs them: once a night, their attention.
@@ -812,7 +818,7 @@ void FS47Happenings::StepSiege(double Dt)
    const bool bCabPrints=W.LastKind!=EShelter::Room;
    FString Text=FS47Siege::PrintsRecord(PlaceId,bCabPrints?EShelter::Cab:EShelter::Room);
    if(bCabPrints&&(SiegeS.UsedMask()&4u))Text+=TEXT(" ")+FS47Siege::HoodRecord();
-   F->RecordEvidence(Key(TEXT("prints"),Of),Text);
+   F->RecordEvidence(Key(TEXT("prints"),Of),Text);S47SiegePlayLocal::DossierTag(F,Key(TEXT("prints"),Of),S47Dossier::EType::Ground,Of);
    Deed(TEXT("You found small clawed prints in the dust under the windows."));
    UE_LOG(LogS47Siege,Display,TEXT("S47: siege: the prints found at %.1f m (%s)"),AwayFrom(NearAt),Daylight(Clock)?TEXT("by day"):TEXT("by the lamp"));
    M->RequestAutosave();

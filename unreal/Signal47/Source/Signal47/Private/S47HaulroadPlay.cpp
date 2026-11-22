@@ -57,9 +57,9 @@ namespace S47HaulroadPlayLocal
  const TCHAR* const TakeTitle=TEXT("The highway pull-off south of Caliche");
  constexpr uint32 EyeTint=0xe6ffb0,PrintTint=0x2c241d,HoodTint=0x5a5044,HoleTint=0x060504,SpoilTint=0x8c7658,PostTint=0xd9d4c6,ReflectorTint=0xc8781e,HairTint=0x2a1d14;
  constexpr int32 StoodPrints=4,HoodPrints=6,DenHoles=3,DenParts=DenHoles*2+2,PostParts=5;
- // For now the small ones' file: the camera files "glimpse_petare" there (its TRIPO5 photograph group), so everything of theirs goes into
- // one file the player can tie together. Tom's own folder for each of J to N waits for the five to be merged (S47Dossier::EKind).
- constexpr S47Dossier::EKind Folder=S47Dossier::EKind::Small;
+ // SCEN-DOSSIER-JN-20261122: its own dossier kind, the one on the haul road (S47Dossier::EKind::Haul), as the camera's claim of
+ // "glimpse_petare" is now (its own S47Tripo5 group). s47.dossier.Later 0: the small ones' file, as before (and the camera's claim theirs).
+ S47Dossier::EKind Folder(){return S47Dossier::LaterOwn()?S47Dossier::EKind::Haul:S47Dossier::EKind::Small;}
  constexpr FS47Attention::EKind Mind=FS47Attention::EKind::Small;
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  bool OnRoadGround(const FString& Area){return Area==TEXT("road")||Area==TEXT("diner");}
@@ -415,7 +415,7 @@ void FS47Happenings::StepHaulroad(double Dt)
     In.bWhere?FVector2D::Distance(In.Player,Place):-1.,In.bInTruck?TEXT(", in the truck"):TEXT(", on foot"),In.bDangerOk?TEXT(", the night has room for a danger"):TEXT(""));
  }
  const auto Clk=[Clock]{return S47Hap::ClockText(Clock);};
- const auto Tag=[F,Night](const FString& K,S47Dossier::EType Type){F->TagEvidence(K,Folder,Type,Night);};
+ const auto Tag=[F,Night](const FString& K,S47Dossier::EType Type){F->TagEvidence(K,Folder(),Type,Night);};
  // ---- 1 the way there: the CB's dead keying, the stall, the jackrabbits ----
  if(O.Cb>0&&A&&bCam&&Paced>=Hw.CbNext)
  {
@@ -673,7 +673,7 @@ void FS47Happenings::StepHaulroad(double Dt)
    for(int32 S=0;S<Haul.Stood();++S)if(Near(Hw.StoodAt[S],FS47Haulroad::FoundM)&&SeenLit(Cam,Hw.StoodAt[S]+FVector(0,.05,0),FS47Haulroad::FoundM+2,50,LitGround))
    {
     Haul.PrintsFound=Haul.StoodNight();const FString K=Key(TEXT("prints"),Haul.StoodNight());
-    F->RecordEvidence(K,FS47Haulroad::PrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.StoodNight());
+    F->RecordEvidence(K,FS47Haulroad::PrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder(),S47Dossier::EType::Ground,Haul.StoodNight());
     Deed(TEXT("You found small broad bare prints on the shoulder below Caliche."));
     UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: their prints where they stood found (night %d), %s"),Haul.StoodNight(),bDay?TEXT("by day"):TEXT("by the lamp"));
     M->RequestAutosave();break;
@@ -700,7 +700,7 @@ void FS47Happenings::StepHaulroad(double Dt)
   if(bShow&&!Driving()&&Haul.TrailFound<Haul.TrailNight()&&!Hw.TrailEnd.IsZero()&&Near(Hw.TrailEnd,FS47Haulroad::TrailFoundM)&&SeenLit(Cam,Hw.TrailEnd+FVector(0,.05,0),FS47Haulroad::TrailFoundM+3,50,LitGround))
   {
    Haul.TrailFound=Haul.TrailNight();const FString K=Key(TEXT("trail"),Haul.TrailNight());
-   F->RecordEvidence(K,FS47Haulroad::TrailRecord(Clk(),WayWord(FS47Haulroad::Az(Haul.TrailStart(),Den)),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.TrailNight());
+   F->RecordEvidence(K,FS47Haulroad::TrailRecord(Clk(),WayWord(FS47Haulroad::Az(Haul.TrailStart(),Den)),bDay));F->TagEvidence(K,Folder(),S47Dossier::EType::Ground,Haul.TrailNight());
    Deed(TEXT("You followed their prints off the pull-off, toward the washes."));
    UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the trail followed (night %d): a bearing %.0f toward the east wash on the map"),Haul.TrailNight(),FS47Haulroad::Az(Haul.TrailStart(),Den));
    M->RequestAutosave();
@@ -725,7 +725,7 @@ void FS47Happenings::StepHaulroad(double Dt)
    if(Near(Mid,3.)&&SeenLit(Cam,Mid,5,55,LitGround))
    {
     Haul.HoodFound=Haul.HoodNight();const FString K=Key(TEXT("hoodprints"),Haul.HoodNight());
-    F->RecordEvidence(K,FS47Haulroad::HoodPrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.HoodNight());
+    F->RecordEvidence(K,FS47Haulroad::HoodPrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder(),S47Dossier::EType::Ground,Haul.HoodNight());
     Deed(TEXT("You found small bare prints on the hood of the truck."));
     UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the prints on the hood found (night %d)"),Haul.HoodNight());
     M->RequestAutosave();
@@ -777,7 +777,7 @@ void FS47Happenings::StepHaulroad(double Dt)
   if(bShow&&Hw.bDenPosed&&!Driving()&&Haul.DenFound==0&&Near(Hw.DenAt,FS47Haulroad::DenFoundM)&&SeenLit(Cam,Hw.DenAt+FVector(0,.3,0),FS47Haulroad::DenFoundM+4,45,LitGround))
   {
    Haul.DenFound=Night;
-   F->RecordEvidence(TEXT("haulroad_den"),FS47Haulroad::DenRecord(Clk()));F->TagEvidence(TEXT("haulroad_den"),Folder,S47Dossier::EType::Ground,Night);
+   F->RecordEvidence(TEXT("haulroad_den"),FS47Haulroad::DenRecord(Clk()));F->TagEvidence(TEXT("haulroad_den"),Folder(),S47Dossier::EType::Ground,Night);
    Deed(TEXT("You found holes in the bank of the dry wash past the line shack."));
    UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the holes in the east wash found (night %d): a pin on the map"),Night);
    M->RequestAutosave();

@@ -3,6 +3,11 @@
 #include "S47AnimalWarn.h"
 #include "S47Attention.h"
 #include "S47FieldRadio.h"
+#include "S47Grade.h"
+#include "S47Haulroad.h"
+#include "S47Pump.h"
+#include "S47RedHill.h"
+#include "S47Siege.h"
 #include "S47Taken.h"
 #include "S47FarmSite.h"
 #include "S47RuleBreak.h"
@@ -561,18 +566,43 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=DossierHabitsFrom(R);
   // the receiver's take is the far two's from the first night (the unusual take has no week gate), past midnight's tier
   G.Take=1;
-  bool bWeek1=true,bWeek4=true,bFar=true;int32 FirstMarks=99;FString Nights;
+  // SCEN-DOSSIER-JN-20261122: the five after the month from their own scenarios' first nights
+  G.Visor=FS47Grade::FirstNight;G.Claws=FS47Pump::FirstNight;G.Siege=FS47Siege::FirstNight;G.RedMist=FS47RedHill::FirstNight;G.Haul=FS47Haulroad::FirstNight;
+  bool bWeek1=true,bWeek4=true,bFar=true,bLater=true;int32 FirstMarks=99;FString Nights;
   for(int32 K=0;K<int32(S47Dossier::EKind::Count);++K)
   {
    const S47Dossier::EKind Kind=S47Dossier::EKind(K);
    const int32 Marks=S47Dossier::Earliest(Kind,S47Dossier::EStage::Marks,G),Habits=S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G);
    bWeek1&=Habits==0||Habits>7;
    if(Marks>0)FirstMarks=FMath::Min(FirstMarks,Marks);
+   if(S47Dossier::Later(Kind))
+   {
+    // nothing of them in the month; after it, MARKS and no further
+    const int32 MarksAfter=S47Dossier::Earliest(Kind,S47Dossier::EStage::Marks,G,60);
+    bLater&=Marks==0&&Habits==0&&MarksAfter>30&&S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G,60)==0;
+    Nights+=FString::Printf(TEXT(" %s MARKS %d (after the month);"),S47Dossier::KindId(Kind),MarksAfter);
+    continue;
+   }
    if(S47Dossier::StopsAtMarks(Kind))bFar&=Habits==0&&Marks>0;else bWeek4&=Habits>7&&Habits<=30;
    Nights+=FString::Printf(TEXT(" %s MARKS %d HABITS %d;"),S47Dossier::KindId(Kind),Marks,Habits);
   }
-  Check(G.HabitsFrom==8&&bWeek1&&bWeek4&&bFar&&FirstMarks<=14,*FString::Printf(TEXT("slice 2 pacing (%s): nothing at HABITS in week 1 (it waits for night %d), the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d:%s"),
+  Check(G.HabitsFrom==8&&bWeek1&&bWeek4&&bFar&&bLater&&FirstMarks<=14,*FString::Printf(TEXT("slice 2 pacing (%s): nothing at HABITS in week 1 (it waits for night %d), the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d, the five after the month only after it and at MARKS at most:%s"),
    *Rules.Source(),G.HabitsFrom,FirstMarks,*Nights));
+ }
+ { // SCEN-DOSSIER-JN-20261122: the camera's claim of a Tripo figure and its scenario's finds go in that one's own file; an older claim stays
+  FS47FreeformSession Jn(nullptr);Jn.Begin(nullptr);
+  const S47Dossier::EKind Visor=S47Dossier::EKind::Visor;
+  const bool bOwn=Jn.TagPhotoClaim(TEXT("strange.visor.n33"),false)&&Jn.TagEvidence(TEXT("grade_tape_d33"),Visor,S47Dossier::EType::Tape,33,false)
+   &&Jn.TagPhotoClaim(TEXT("strange.roswell.n34"),false)&&Jn.Unknowns.FileOf(TEXT("grade_tape_d33"))==1&&Jn.Unknowns.FileOf(TEXT("strange.roswell.n34"))==2
+   &&Jn.Unknowns.NumberOf(Visor)==1&&Jn.Unknowns.NumberOf(Small)==2&&!Jn.TagEvidence(TEXT("grade_lamp_d33"),Visor,Lamp,33,false);
+  const S47J::FObj JnKept=S47J::Read(S47J::Write(Jn.Save()));
+  const TArray<S47Binder::FUnknownIn> JnSheets=Jn.BinderSource().Unknowns;
+  Jn.Stop();
+  FS47FreeformSession JnBack(nullptr);JnBack.Begin(JnKept);
+  Check(bOwn&&JnSheets.Num()==2&&JnSheets[0].Stage==TEXT("OUTLINE")&&JnSheets[0].Body.Contains(S47Dossier::Note(Visor,S47Dossier::EType::Tape))&&JnSheets[0].Body.Contains(TEXT("THE FRAME IS NOT IN THE ALBUM"))
+   &&JnBack.Unknowns.NumberOf(Visor)==1&&JnBack.Unknowns.NumberOf(Small)==2&&JnBack.Unknowns.Tags().Num()==3,
+   TEXT("SCEN-DOSSIER-JN: the camera's claim of the figure with the visor and its scenario's tape go in that one's own file, an older claim under the small ones' group in theirs; the binder has both, and a Continue keeps them"));
+  JnBack.Stop();
  }
  bOk&=FieldEvidenceSelfTest(Lines); // FIELD-SOURCES-20261114 trinn 3: pay by source, samples, the photograph rule, the phenomenon's entry
  return bOk;

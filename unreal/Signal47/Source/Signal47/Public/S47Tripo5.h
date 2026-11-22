@@ -17,7 +17,8 @@ namespace S47Tripo5
   const TCHAR* Label;  // for a log or a menu
   const TCHAR* Path;   // the private model
   double HeightM;      // the figure, foot (Flatwoods: hem) to top, as prepared
-  const TCHAR* Group;  // the photograph's group (FS47FreeformDirector::StrangeGroupOf): what it looked like, never what it is
+  const TCHAR* Group;  // the photograph's group (FS47FreeformDirector::StrangeGroupOf): SCEN-DOSSIER-JN-20261122, its own dossier kind's id
+  const TCHAR* Before; // the group it was filed under before it had its own (s47.dossier.Later 0): the small ones', or the tall figure's
  };
  inline constexpr double HoverM = .15;
  SIGNAL47_API const TArray<FModel>& Models();

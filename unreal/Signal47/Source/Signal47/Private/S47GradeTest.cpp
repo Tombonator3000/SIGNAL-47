@@ -293,6 +293,13 @@ void FS47GradeTest::Step(double Dt)
   if(!F.HasFinding(K(TEXT("geiger"),Night))){if(Now-At>12)Finish(false,TEXT("the counter held over the holes read nothing of them"));return;}
   H.DevGeiger(false,false);
   if(!Check(G.HasBox(FS47Grade::EBox::Geiger)&&G.Stage()==2&&F.HasFinding(FString::Printf(TEXT("grade_file_%d"),G.Kinds())),FString::Printf(TEXT("the counter climbs over the holes (GEIGER); its file holds %d kinds from %d nights: MARKS"),G.Kinds(),G.Nights())))return;
+  // SCEN-DOSSIER-JN-20261122: the same finds are in the dossier's own kind for it, the short one with the visor, which stops at MARKS
+  {
+   const S47Dossier::EKind Jv=S47Dossier::EKind::Visor;
+   Check(!S47Dossier::LaterOwn()||(F.Unknowns.Has(Jv,S47Dossier::EType::Shape)&&F.Unknowns.Has(Jv,S47Dossier::EType::Ground)&&F.Unknowns.Has(Jv,S47Dossier::EType::Geiger)
+    &&F.Unknowns.NumberOf(Jv)>0&&F.Unknowns.StageOf(Jv)!=S47Dossier::EStage::Habits&&!F.Unknowns.HasTag(FString::Printf(TEXT("strange.roswell.n%d"),Night))),
+    FString::Printf(TEXT("SCEN-DOSSIER-JN: the dossier has its own file for it (UNKNOWN %d, %s): its SHAPE, GROUND and GEIGER, not the small ones'"),F.Unknowns.NumberOf(Jv),S47Dossier::StageWord(F.Unknowns.StageOf(Jv))));
+  }
   Shot(TEXT("06-counter"));
   M->World->PlaceTruck(TEXT("saro"));M->World->Enter(TEXT("saro"));
   Stage=16;At=Now;return;

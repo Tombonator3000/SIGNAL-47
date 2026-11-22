@@ -1,6 +1,7 @@
 #include "S47Happenings.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FieldCamera.h"
 #include "S47FieldRadio.h"
@@ -39,6 +40,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47RedHill,Log,All);
 // (FS47Stress::Startle), the legs (AS47Walker::MoveScale), the flashlight's sag, the counter's source (DoseAt), Dale's walkie, the night
 // log, the attention, the night's danger count and FS47Taken (the Ridge taker, through its gate). Every prop is found once per area and
 // kept (FindProp copies the area's name each call): nothing here allocates in a frame, the records and their words aside.
+// SCEN-DOSSIER-JN-20261122: what the player gets of it (SHAPE, GROUND: the stripe by the night it was laid, LAMP, GEIGER) goes in the
+// dossier file of the tall one in the red mist (S47Dossier::EKind::RedMist; s47.dossier.Later 0: the night's records only, as before).
 namespace S47Hap
 {
  FString ClockText(double Clock);
@@ -84,6 +87,8 @@ namespace S47RedHillPlayLocal
  static_assert(StripeSlot+FS47RedHill::StripeSegs==FS47RedHillWorld::Slots,"every segment has its slot");
  const FString& SagKey(){static const FString K(TEXT("redhill"));return K;}
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("redhill_%s_d%d"),What,Night);}
+ // SCEN-DOSSIER-JN-20261122: into the dossier, once a key (FS47FreeformSession::TagEvidence refuses one it has)
+ void DossierTag(FS47FreeformSession* F,const FString& K,S47Dossier::EType Type,int32 Night){if(F&&S47Dossier::LaterOwn())F->TagEvidence(K,S47Dossier::EKind::RedMist,Type,Night);}
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  double Facing(const FVector& From,const FVector& To){return FMath::Atan2(To.X-From.X,To.Z-From.Z);}
  // The mist's thickness and its red light (the farm visit's ground haze, S47FarmSite: 60 m across and low; here sick-coloured).
@@ -357,6 +362,7 @@ void FS47Happenings::StepRedHill(double Dt)
    if(!F->HasFinding(K))
    {
     F->RecordEvidence(K,bDay?FS47RedHill::MorningRecord(S47Hap::ClockText(Clock)):FS47RedHill::StripeRecord(S47Hap::ClockText(Clock)));
+    S47RedHillPlayLocal::DossierTag(F,K,S47Dossier::EType::Ground,SN);
     Deed(bDay?TEXT("You walked the line of dead grass up the slope by daylight."):TEXT("You found a line of dead grass up the slope."));
     UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the stripe found %s (laid night %d)"),bDay?TEXT("by daylight"):TEXT("in the lamp"),SN);
     M->RequestAutosave();
@@ -446,12 +452,13 @@ void FS47Happenings::StepRedHill(double Dt)
  if(O.bSeenNow)
  {
   F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("seen"),Night),FS47RedHill::SeenRecord(Clk,W.Place));
+  S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("seen"),Night),S47Dossier::EType::Shape,Night);
   Deed(TEXT("You saw something tall going round the top of the hill in a red mist."));
   UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: seen at %.0f m (night %d %s)"),In.FigureM,Night,*Clk);
   M->RequestAutosave();
  }
- if(O.bShapeFoot){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("shape"),Night),FS47RedHill::ShapeFootRecord(Clk));Deed(TEXT("You looked at the light on the hill through the camera from the foot of the slope."));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the outline through the finder at %.0f m (SHAPE)"),In.FigureM);}
- if(O.bShapeClose){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("collar"),Night),FS47RedHill::CollarRecord(Clk));Deed(TEXT("You looked at it close through the camera, in the mist."));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the collar through the finder at %.0f m (SHAPE)"),In.FigureM);}
+ if(O.bShapeFoot){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("shape"),Night),FS47RedHill::ShapeFootRecord(Clk));S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("shape"),Night),S47Dossier::EType::Shape,Night);Deed(TEXT("You looked at the light on the hill through the camera from the foot of the slope."));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the outline through the finder at %.0f m (SHAPE)"),In.FigureM);}
+ if(O.bShapeClose){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("collar"),Night),FS47RedHill::CollarRecord(Clk));S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("collar"),Night),S47Dossier::EType::Shape,Night);Deed(TEXT("You looked at it close through the camera, in the mist."));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the collar through the finder at %.0f m (SHAPE)"),In.FigureM);}
  if(O.bFogIn)
  {
   if(F->Attention)F->Attention->Add(1.5,TEXT("red mist"));
@@ -459,8 +466,8 @@ void FS47Happenings::StepRedHill(double Dt)
   Deed(TEXT("You walked up into the red mist."));
   UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: into the mist at %.0f m from the top (night %d %s)"),In.TopM,Night,*Clk);
  }
- if(O.bLampNow){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("lamp"),Night),FS47RedHill::LampRecord(Clk));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the lamp sagged in the mist (LAMP)"));}
- if(O.bGeigerNow){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("geiger"),Night),FS47RedHill::GeigerRecord(Clk));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the counter near the top reads %.2f (GEIGER)"),Dose);}
+ if(O.bLampNow){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("lamp"),Night),FS47RedHill::LampRecord(Clk));S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("lamp"),Night),S47Dossier::EType::Lamp,Night);UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the lamp sagged in the mist (LAMP)"));}
+ if(O.bGeigerNow){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("geiger"),Night),FS47RedHill::GeigerRecord(Clk));S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("geiger"),Night),S47Dossier::EType::Geiger,Night);UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the counter near the top reads %.2f (GEIGER)"),Dose);}
  if(O.bWarn)
  {
   // 1.5 s before: the light stops beating and holds (FOut::Pulse), a low tone under it, the edges close in (below; not with the sickness switched off).
