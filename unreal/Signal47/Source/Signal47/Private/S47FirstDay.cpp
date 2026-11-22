@@ -733,7 +733,11 @@ bool FS47Happenings::Night1Beat(const FString& Id)
    return true;
   }
   // (away: Dale's word for when the player is back; at SARO with the array already in trouble or without power: his list)
-  if(!(bAtSaro?Night1Tell(FString(),FString(),L->List):Night1Tell(L->Ahead,FString(),L->List)))return false;
+  // FIRSTHOUR-20261122 (d176, stayed home: the day's S-05 fault still open at 20:42, the lesson was words only and 19:56 to 21:38 had
+  // nothing heard, 7.0 real minutes): with the first hour, a dish already off remote is the OPS line in the building, the printer's two
+  // beeps before it (Night1Tell), heard before it is read; without power, or out in the yard, his list as before.
+  const bool bFhOps=FirstHourOn()&&bAtSaro&&W&&W->HasArrayFault();
+  if(!(bAtSaro?Night1Tell(FString(),bFhOps?FString(L->Ops):FString(),L->List):Night1Tell(L->Ahead,FString(),L->List)))return false;
   Night1Note(Id,TEXT("{at} Most nights one dish drops off remote. The ARRAY PC says which, the dish itself says why."));
   return true;
  }
