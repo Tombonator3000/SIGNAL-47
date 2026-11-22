@@ -69,6 +69,8 @@ namespace S47TownRemodel
  // with no leaf stays as it is; the walk box follows). False: no such building or door.
  bool DoorOpen(const FString& Building, const FString& DoorId, bool& bOpen);
  bool DoorMiddle(const FString& Building, const FString& DoorId, FVector& OutAt);
+ // D164: a clear spot in a room, as near its middle as the furniture lets it be (the walk graph's own middle is dropped where a counter stands on it).
+ bool RoomSpot(const FString& Building, const FString& RoomId, FVector& OutAt);
  bool SetDoor(const FString& Building, const FString& DoorId, bool bOpen);
 
  // S47TownDay: the day's paths inside a standing building. Ground storey only: nobody of the day is sent up a stair. A node at each side of each door, joined through the door and across

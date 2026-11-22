@@ -1270,6 +1270,7 @@ public:
  // restore time with it, so a lockout left by a passage is put back as it was.
  void SetPowerFaultQuietly(bool bFault,double SkyUntil=0){bPowerFault=bFault;SkyFaultUntil=SkyUntil;}
  bool PowerFault() const { return bPowerFault; }
+ bool PowerSagging() const { return PowerSagT>=0; } // M1-POWERFELT-20261122: the lights still sagging before the cut
  // FIX-20261110 (Tom, point 2): what passes over SARO takes the mains with it. Sag seconds of dips and torn screens first (time to
  // get to the standby generator), then the mains are out for Out seconds. A running generator carries the station through it, and
  // the line recorder keeps writing (SkyRode: the record the passage leaves). Nothing of the passage itself is saved.
@@ -1396,6 +1397,7 @@ private:
  void SaveBinder(const S47J::FObj& Record) const;
  bool bTelemetry=false,bAudioOpen=false,bAudioPlaying=false,bRecovering=false,bTapePanel=false;
  bool bPowerApplied=false,bLastPower=true;
+ double PowerSagT=-1,PowerToastIn=-1;int32 PowerSagLast=-1;FString PowerToastText; // M1-POWERFELT-20261122: sag clock, the toast held behind it (transient, never saved)
  bool bMotorFeedback=false,bPrinterFeedback=false;
  int32 PrinterIndex() const;
  static int32 PendingPrint(const FJob& J); // 0 original, 1 packet, 2 duplicate; -1 none
