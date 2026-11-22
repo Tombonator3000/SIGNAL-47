@@ -66,7 +66,7 @@ public:
  bool Toggle();
  bool On() const{return bOn;}
  bool Lit() const{return bOn&&Owned();}
- // They burned in the dark that night (FS47FreeformSession::NightOf).
+ // They burned in the dark that night (FS47FreeformSession::NightOf): a lamp lit where the truck stood (LitAt), not the switch alone.
  bool LitTonight(int32 Night) const{return LitNight==Night;}
  // Where the truck whose lamps burn stands (three-space): false when none is lit here.
  bool LitAt(FVector& Out) const;

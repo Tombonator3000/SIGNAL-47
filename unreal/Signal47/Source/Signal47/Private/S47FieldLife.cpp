@@ -111,6 +111,7 @@ double FS47TruckCare::MudAtFor(double RoadX,double RoadZ,const FVector2D Waters[
 double FS47TruckCare::MudAt(double RoadX,double RoadZ) const{return MudAtFor(RoadX,RoadZ,MudWater,S47EconFollow::Winch());}
 void FS47TruckCare::ReadWaters()
 {
+ if(!S47EconFollow::Winch())return; // (the switch off: no mud, so nothing to look up; MudAt and ShowMud read none)
  // (FStrings made once: Spot takes them by reference, and this is asked every frame)
  static const FString Ids[2]={FString(TEXT("tank")),FString(TEXT("trough"))};
  for(int32 K=0;K<2;++K)

@@ -116,6 +116,8 @@ struct SIGNAL47_API FS47Truck
 	 *  light level (its electrics). Made the first time they are lit; asked every frame (FS47WorkLights), cheap while nothing changes. */
 	void SetWorkLamps(bool bOn);
 	bool WorkLamps() const { return bWorkLamps; }
+	/** Switched on and actually burning: the truck shown and its electrics up (PlaceWorkLamps' own test; a flat battery or a hidden copy is dark). */
+	bool WorkLampsBurning() const { return bWorkLamps && Group.IsValid() && Group.Shown() && LightLevel > 0.01; }
 	/** 0..1: headlights, tail lights and dash light together (0 is dark). */
 	void SetLightLevel(double Level);
 	/** How bright the headlights are now, 0..1. */

@@ -684,7 +684,7 @@ void FS47Truck::PlaceWorkLamps()
 	// white, wide and soft, no shadows (the driving lamps' fill light), a little in the night's haze so that they are seen from far off.
 	// Nothing is made until they are first lit; they follow the truck as its pose goes (PlaceHeadlights, every frame after the actors).
 	if (!Web) return;
-	const bool bLit = bWorkLamps && Group.IsValid() && Group.Shown() && LightLevel > 0.01;
+	const bool bLit = WorkLampsBurning();
 	const double Hx = HalfWidth() * 0.85, Hz = HalfLength(), Up = 2.0, Out = 6.5;
 	const FVector Mounts[4] = { FVector(0, Up, -0.4), FVector(0, Up, 0.9), FVector(-Hx, Up, 0.3), FVector(Hx, Up, 0.3) };
 	const FVector Aims[4] = { FVector(0, 0, -Hz - Out), FVector(0, 0, Hz + Out), FVector(-Hx - Out, 0, 0.3), FVector(Hx + Out, 0, 0.3) };

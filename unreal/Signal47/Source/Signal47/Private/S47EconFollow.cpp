@@ -72,7 +72,7 @@ bool FS47WorkLights::LitAt(FVector& Out) const
 {
  if(!Lit())return false;
  const FS47Truck* T=Active();
- if(!T||!T->IsValid()||!T->WorkLamps()||!T->Group.Shown())return false;
+ if(!T||!T->IsValid()||!T->WorkLampsBurning())return false; // (burning: shown, and the electrics up)
  Out=T->Position;return true;
 }
 
@@ -127,7 +127,10 @@ void FS47WorkLights::Step(double Dt)
   bTold=true;
   M->UI->Toast(FString::Printf(TEXT("Work lights on the roll bar: %s in the cab. They light the ground all round the truck, and anything out there can see them."),*S47Keys::Said(TEXT("worklights"))),6);
  }
- if(!Lit()||!F.RulesLive()||F.Held()){LitFor=0;return;}
+ // Only while a lamp actually burns where the truck stands (LitAt): switched on but dark (the truck parked in another area, the commute
+ // car, a flat battery) is not seen, leans no night's draws and is not said.
+ FVector At;
+ if(!LitAt(At)||!F.RulesLive()||F.Held()){LitFor=0;return;}
  const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
  if(!FS47Attention::WarnHours(Hour)){LitFor=0;return;}
  // In the dark they are seen: the night's draws lean toward the lit truck (RoofLitTonight), and their attention rises while they burn.
