@@ -122,6 +122,9 @@ bool US47Inter::DoorLike(const FString& Id, bool bWebDoor)
 {
 	if (bWebDoor) return true;
 	if (Id.StartsWith(TEXT("lock:"))) return false; // a keyhole is not the door: it keeps its own short reach
+	// M1-TRUCKAIM-20261122 (critic d165: three tries at the driver's door, no prompt): a vehicle's boarding proxy is as big a thing
+	// aimed at in passing as a door; a crosshair on the mirror, the door's edge or the gap at the fender found nothing.
+	if (Id == TEXT("truck") || Id == TEXT("personalVehicle") || Id == TEXT("parkedServiceVehicle") || Id == TEXT("dinerTruck")) return true;
 	if (Id.Contains(TEXT("mark"), ESearchCase::IgnoreCase)) return false; // a mark on a door is looked at where it is
 	return Id.Contains(TEXT("door"), ESearchCase::IgnoreCase) || Id.EndsWith(TEXT("gate"), ESearchCase::IgnoreCase);
 }
@@ -309,7 +312,7 @@ bool US47Inter::SelfTest(TArray<FString>& Lines)
 		&& Judge(true, true, false, true, true, true) == EJudge::Pass,
 		TEXT("a shown, solid thing with nothing to offer still stands in the way; one the eye stands in does not"));
 	Check(DoorLike(TEXT("labDoor"), true) && DoorLike(TEXT("eastwing:personnel-door"), false) && DoorLike(TEXT("fieldGate"), false)
-		&& !DoorLike(TEXT("lock:eastwing:personnel-door:out"), false) && !DoorLike(TEXT("ff:doormark"), false) && !DoorLike(TEXT("printer"), false),
+		&& DoorLike(TEXT("truck"), false) && !DoorLike(TEXT("lock:eastwing:personnel-door:out"), false) && !DoorLike(TEXT("ff:doormark"), false) && !DoorLike(TEXT("printer"), false),
 		TEXT("the photo lab door and the east wing door answer a crosshair a hand's breadth off them; a keyhole, a mark and the printer do not"));
 	Check(DoorAimCm >= 10 && DoorAimCm <= 15 && DoorSlackCm > SightSlackCm && NearCm < 36,
 		TEXT("the door's aim ball is a hand's breadth, its jamb allowed for, and the reach round a target stays inside a SARO wall's thickness (36 cm)"));
