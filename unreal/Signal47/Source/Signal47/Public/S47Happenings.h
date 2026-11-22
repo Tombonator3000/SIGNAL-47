@@ -181,6 +181,8 @@ public:
  FString SchoolYardPlace() const;
  // Road-local, where its things stand (0 swing, 1 chalk, 2 lamp, 3 bell, 4 prints, 5 bell post); false: this place has not that.
  bool SchoolYardPoint(int32 Which,double& OutX,double& OutZ) const;
+ // SCHOOLYARD-APRON-20261122: the same in the world, on what the walker stands on there (SchoolYardWorld); false: not here or no land.
+ bool SchoolYardWorldAt(int32 Which,FVector& Out) const;
  bool SchoolYardHolds(int32 Seed,int32 Night) const; // the plain school_swing happening keeps off its nights at the school
  bool SchoolYardSawBody() const{return YardSawBody;}
  int32 SchoolYardGroup() const{return YardGroupCount;}
@@ -1049,6 +1051,8 @@ private:
  double YardCallTry=0,YardSwingAge=0,YardSwingPrev=0,YardBellKick=0;
  void StepSchoolYard(double Dt);
  void SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYard::FOut& O,const FS47SchoolYard::FIn& In,double Dt);
+ // SCHOOLYARD-APRON-20261122: WorldOf, lifted onto a site's floor laid over the land there (the school's apron over its ground cut).
+ bool SchoolYardWorld(double RoadX,double RoadZ,FVector& Out) const;
  // M1-FARSIGNS-20261121 (S47FarSigns.h, S47FarSignsPlay.cpp): the far signs of scenarios C, E, F and G, for the player at SARO or on the road.
  FS47FarSigns::FRun FarRun;
  void StepFarSigns(double Dt);
@@ -1188,6 +1192,9 @@ private:
  static constexpr uint32 LitOwn=1,LitSky=2,LitGround=4;
  bool SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const;
  bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr,const FS47Obj* OwnObj=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several; OwnObj: a web object the thing is on (the truck under the hood's prints), not in its way either
+ // SCHOOLYARD-APRON-20261122: what stops SeenLit's line from the eye to At (the same line, the same rules), named with its owner and its web
+ // node; empty when nothing does. For a why-not-found note only (a few traces and an FString), never every frame.
+ FString SightStop(const FVector& At,const TCHAR* Own=nullptr) const;
  FVector Eye() const;
  const FSite* SiteOf(const FString& Kind) const;
  FSite* SiteOf(const FString& Kind);

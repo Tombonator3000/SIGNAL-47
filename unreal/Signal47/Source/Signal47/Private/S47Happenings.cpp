@@ -1759,6 +1759,36 @@ bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,d
  }
  return bClear;
 }
+// SCHOOLYARD-APRON-20261122 (the d178 test: the chalk seen, never seen lit, from six sides, and nothing said what was in the way): SeenLit's
+// line again (the eye GlimpseIn gives, past the glass from the cab, ending short of the point as there) with ClearSight's rules (the prop Own
+// looked past, additive and thin translucent stuff looked through, a part of an area not shown looked past), and the first thing that stops it
+// named: component, owner, web node, shown or hidden, where it was hit. Empty: the line is clear (then the light is what is wanting).
+FString FS47Happenings::SightStop(const FVector& At,const TCHAR* Own) const
+{
+ if(!M||!M->Night||!M->Web)return FString();
+ UWorld* Wd=M->Web->GetWorld();if(!Wd)return FString();
+ const FS47GlimpsesIn G=M->Night->GlimpseIn(true);const FS47Cam& Cam=G.Cam;
+ const double Dist=(At-Cam.Pos).Size();
+ const FVector From=Driving()?Cam.Pos+Cam.Forward*3.:Cam.Pos,End=At-(At-From).GetSafeNormal()*FMath::Min(1.2,Dist*.05);
+ FCollisionQueryParams Q(SCENE_QUERY_STAT(S47SightStop),true);Q.bFindInitialOverlaps=true;
+ if(Own)if(const FProp* P=FindProp(Own))for(const FProp::FPart& Pt:P->Parts)if(const UPrimitiveComponent* PC=Pt.C.Get())Q.AddIgnoredComponent(PC);
+ for(int32 K=0;K<16;++K)
+ {
+  FHitResult H;
+  if(!Wd->LineTraceSingleByChannel(H,S47Three::ToUE(From),S47Three::ToUE(End),ECC_Visibility,Q))return FString();
+  UPrimitiveComponent* C=H.GetComponent();
+  if(!C)return FString::Printf(TEXT("a hit with no component (the line from %.2f %.2f %.2f to %.2f %.2f %.2f)"),From.X,From.Y,From.Z,End.X,End.Y,End.Z);
+  Q.AddIgnoredComponent(C);
+  const UMaterialInterface* Mat=C->GetMaterial(FMath::Max<int32>(0,H.ElementIndex));float Op=1;if(Mat)Mat->GetScalarParameterValue(TEXT("Opacity"),Op);
+  if(Mat&&(Mat->GetBlendMode()==BLEND_Additive||(Mat->GetBlendMode()==BLEND_Translucent&&Op<.5f)))continue;
+  if(M->Web->OutOfArea(C))continue;
+  const int32 Node=M->Web->NodeOf(C);const FS47WebNode* N=Node>=0?M->Web->Node(Node):nullptr;
+  const FVector Hit=S47Three::ToThree(H.ImpactPoint);
+  return FString::Printf(TEXT("%s (owner %s, node %d %s, %s%s, hit at %.2f %.2f %.2f; the line from %.2f %.2f %.2f to %.2f %.2f %.2f)"),*C->GetName(),C->GetOwner()?*C->GetOwner()->GetName():TEXT("-"),
+   Node,N?*N->Name:TEXT("-"),C->IsVisible()&&!C->bHiddenInGame?TEXT("shown"):TEXT("hidden"),H.bStartPenetrating?TEXT(", the line starts inside it"):TEXT(""),Hit.X,Hit.Y,Hit.Z,From.X,From.Y,From.Z,End.X,End.Y,End.Z);
+ }
+ return TEXT("more than sixteen things on the line");
+}
 FString FS47Happenings::DirectionFrom(const FVector& From,const FVector& To) const
 {
  return S47Hap::Compass(FMath::RadiansToDegrees(FMath::Atan2(To.X-From.X,-(To.Z-From.Z))));
