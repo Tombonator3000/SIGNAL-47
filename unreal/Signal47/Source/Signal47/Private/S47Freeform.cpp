@@ -103,6 +103,7 @@
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
+#include "S47WeekCurve.h"
 #include "S47Fatigue.h"
 #include "S47WeatherLive.h"
 #include "S47Observing.h"
@@ -4845,6 +4846,7 @@ void FS47FreeformSession::StepWeeklyReview()
    else{if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);} /* LOOP-R7A-20261117: at the printer */ PaySoundAt=-1e9;PaySound();Changed(Said,S47Feedback::TierOf(S47Feedback::EEvent::WeekReview));}
    if(ReviewWeek==1)Changed();}
   UE_LOG(LogTemp,Display,TEXT("S47: weekly review %d: bill %d, paid %d, carried %d, written off %d, cash %d"),ReviewWeek,Bill,Paid,Carried,Forgiven,Cash);
+  S47WeekCurve::WeekTurns(M,*this,ReviewWeek+1); // WEEK-CURVE-20261122: Dr. Ward's telex at the turn into weeks 2 to 4 (s47.loop.WeekCurve)
  }
 }
 bool FS47FreeformSession::BillTow(int32 Fee)

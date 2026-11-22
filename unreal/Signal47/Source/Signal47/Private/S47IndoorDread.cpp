@@ -16,6 +16,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightTiers.h"
+#include "S47WeekCurve.h"
 #include "S47Seen.h"
 #include "S47Sky.h"
 #include "S47Taken.h"
@@ -563,7 +564,9 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
   for(int32 Night=2;Night<2002;++Night){++Nights;if(ScreenTallTonight(47,Night)){++Tonight;if(!FirstOpen)FirstOpen=Night;}}
   Check(bNightOne,TEXT("screen tall: never on night 1"));
   const float Share=float(Tonight)/float(FMath::Max(1,Nights));
-  Check(Share>.09f&&Share<.16f,*FString::Printf(TEXT("screen tall: about one night in eight (%.3f)"),Share));
+  // WEEK-CURVE-20261122: with s47.loop.WeekCurveScreen the share rises by the week; over these nights it is the fourth week's
+  const float Want=S47WeekCurve::ScreenShare(S47NightTiers::LateFromNight,ScreenTallShare);
+  Check(Want==ScreenTallShare?(Share>.09f&&Share<.16f):FMath::Abs(Share-Want)<.04f,*FString::Printf(TEXT("screen tall: about one night in eight, or the week curve's share (%.3f, want %.3f)"),Share,Want));
   In.Night=FirstOpen;
   Check(FirstOpen>0&&ScreenTallMay(In),TEXT("screen tall: on one of its nights at 01:00, 30 s at the screen, quiet: it may stand there"));
   FScreenTallIn X=In;X.ShownNight=In.Night;Check(!ScreenTallMay(X),TEXT("screen tall: at most once a night"));

@@ -53,6 +53,8 @@ public:
  bool BeginOver(ES47Taker Who,const FString& Title,const FVector& Over,bool bForced=false);
  // CLOSE-ENCOUNTERS-20261118: the one gate every taking asks first (Begin, BeginOver, TakeNow from nothing): S47CloseEncounter::TakingMay
  // on the game's night and hour, where the night's own rules run. Refused, the caller's meeting ends as a scare, nobody taken.
+ // WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates, 0 by default): out in the county from night 8, under a roof or at
+ // SARO from night 15; such a refusal owes the night its relief (FS47Calm::OweRelief).
  // GateSession: a test's session in place of the game's; GateAsked and GateRefused count the questions (the self-test's proof).
  bool Gate(bool bForced=false);
  const class FS47FreeformSession* GateSession=nullptr;

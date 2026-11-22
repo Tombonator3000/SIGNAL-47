@@ -102,6 +102,7 @@
 #include "NiagaraComponent.h"
 #include "S47PlasterCast.h"
 #include "S47Unlocks.h"
+#include "S47WeekCurve.h"
 #include "S47CloseEncounter.h"
 #include "S47Openings.h"
 #include "S47FigureRig.h"
@@ -3658,7 +3659,7 @@ void FS47Happenings::StepLate()
 // is, by the event's own conditions; the rhythm gives way only on its cooldowns, budgets and draws (FS47Rhythm::Loosens).
 bool FS47Happenings::FloorOpen(double Hour,int32 Night,bool bNoticedTonight,int32 FloorDone,bool bAuthored)
 {
- return !bAuthored&&Night>=2&&FloorDone!=Night&&!bNoticedTonight&&Hour>=FloorFrom&&Hour<FloorUntil;
+ return !bAuthored&&Night>=S47WeekCurve::FloorFirstNight()&&FloorDone!=Night&&!bNoticedTonight&&Hour>=FloorFrom&&Hour<FloorUntil; // (WEEK-CURVE-20261122: the first night too)
 }
 namespace S47HapFloor
 {
@@ -3820,7 +3821,7 @@ double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnigh
 double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
 {
  // CALM-SLEEP-20261117: a calm night is left in peace; nobody is woken for its floor.
- if(!bRulesLive||bTutorial||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
+ if(!bRulesLive||bTutorial||bQuiet||bBigLive||Night<2||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1; // (WEEK-CURVE-20261122: the first night's floor wakes nobody)
  // FLOOR-BIG-20261117 (review): the big night's own night opens to the floor at its cut, as StepFloor has it; asleep, from then.
  return bBigOwns?FMath::Max(FloorFrom,FloorBigCut(BigHour)):FloorFrom;
 }
@@ -3866,7 +3867,11 @@ void FS47Happenings::StepFloor()
  const FBigPlan BigTonight=BigPlan();
  const bool bAuthored=FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
- if(!FloorOpen(H,Night,bNoticed,FloorNight,bAuthored)||Clock<FloorTryClock)return;
+ // WEEK-CURVE-20261122 (S47WeekCurve.h): in the first week one thing noticed is not yet enough: a second, calm offer, 45 minutes after
+ // the last notice or piece of unease (a calm night keeps its one; sleep is still broken only for a night with nothing, FloorWakeRule)
+ const bool bSecond=bNoticed&&S47WeekCurve::FloorSecond(Night,F->QuietNight(Night),Tally.Night==Night?Tally.NNoticed+Tally.NOther:1,
+  FMath::Min(LullLastNight==Night?H-LullLastH:99.,(Clock-UneaseClock)/3600.));
+ if(!FloorOpen(H,Night,bNoticed&&!bSecond,FloorNight,bAuthored)||Clock<FloorTryClock)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.
  FloorTryClock=Clock+90;
  // Critic 12 Nov: the one the animals went ahead of is no longer waiting (a load, a reset): the floor may offer again.
@@ -3882,7 +3887,7 @@ void FS47Happenings::StepFloor()
  const uint32 Sit=SituationNow();
  // FLOOR-DANGER-20261117: some nights, by the week's danger, the floor first asks the dangers that fit here; refused, the calm order.
  const bool bQuiet=F->QuietNight(Night);
- const bool bDangerFirst=M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
+ const bool bDangerFirst=!bSecond&&M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
  const TArray<FString> Order=FloorOrder(Sit,bQuiet,F->Seed(),Night,bDangerFirst,bEcho);
  TArray<FString> Tried;
@@ -6449,6 +6454,8 @@ void FS47Happenings::PlanUnease(int32 Night)
  // D45-20261110 (D45-26): the first night's one before midnight, between 22:00 and 23:15 and not on top of the burst
  // (FirstUneaseHour), so that an operator who keeps indoors meets it; the later nights as before.
  if(Night==1&&UneaseWant==1)UneaseAt.Add(FirstUneaseHour(Seed));
+ // WEEK-CURVE-20261122: in the first week the evening's and one in SARO's quiet hole (00:00 to 02:00), a calm night's in 23:00 to 01:30
+ else if(S47WeekCurve::UneaseHours(Seed,Night,UneaseWant,F->QuietNight(Night),Night==1?FirstUneaseHour(Seed):-1.,UneaseAt)){}
  else for(int32 K=0;K<UneaseWant;++K)UneaseAt.Add(20.5+(K+.2+.6*FS47NightRhythm::Roll(Seed,Night,0x55415400u+uint32(K)))*9./UneaseWant);
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: %d wanted, first %.2f h, done already %d"),Night,UneaseWant,UneaseAt.Num()?FMath::Fmod(UneaseAt[0],24.):-1.,UneaseDone.Num());
  // UNEASE-WARN-20261117: now and then one of them goes ahead of a real event drawn tonight (DrawUneaseWarn).
@@ -6578,7 +6585,7 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
   if(Since<300+300*FS47NightRhythm::Roll(F->Seed(),int32(Clock/600.),0x55475031u)){Why=TEXT("something else began a moment ago");return false;}
   // The strong ones (your name, the note) not before the third week (M7: they were the same from the sixth night as on the last)
   // unless the player has been taken, and only in a quiet stretch.
-  if((I==2||I==19)&&FS47FreeformSession::NightOf(Clock)<15&&F->TimesTaken()<=0){Why=TEXT("too early in the game for that one");return false;}
+  if((I==2||I==19)&&FS47FreeformSession::NightOf(Clock)<S47WeekCurve::StrongUneaseFrom(I==2)&&F->TimesTaken()<=0){Why=TEXT("too early in the game for that one");return false;} // (WEEK-CURVE-20261122: your name from week 2)
   if((I==2||I==19)&&Since<20*60){Why=TEXT("not quiet enough for that one");return false;}
   // Not just after a danger, nor on top of one, nor just before their hours begin.
   if(DangerSeen>0&&Clock-DangerClock<20*60){Why=TEXT("too soon after a danger");return false;}
@@ -7015,6 +7022,8 @@ bool FS47Happenings::EchoUnease(FString& Why)
 // UNEASE-20261114: URO.md's rules by themselves (FireUnease asks them of every piece but F10's).
 int32 FS47Happenings::UneaseWantFor(int32 Night,float Many,bool bCalm)
 {
+ // WEEK-CURVE-20261122 (S47WeekCurve.h): two a night from the first, rising by the week; the caps as below
+ if(S47WeekCurve::On())return FMath::Clamp(S47WeekCurve::UneaseWant(Night,Many,bCalm),1,bCalm?UneaseMostCalm:UneaseMost);
  // M7, the rhythm review: one a night in the first week, two in the second, then more toward the end, never past the cap.
  const int32 Want=1+(Night>=8?1:0)+(Night>=15&&Many>.4f?1:0)+(Night>=22&&Many>.7f?1:0);
  return FMath::Clamp(Want,1,bCalm?UneaseMostCalm:UneaseMost);
@@ -7090,9 +7099,11 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
  for(int32 Night=1;Night<=31;++Night)for(const float Many:{0.f,.5f,.8f,1.f})
  {
   const int32 W=UneaseWantFor(Night,Many,false),C=UneaseWantFor(Night,Many,true);
-  bCap&=W>=1&&W<=UneaseMost&&C>=1&&C<=UneaseMostCalm&&C<=W&&(Night>=8||W==1);
+  // WEEK-CURVE-20261122 (s47.loop.WeekCurve): two a night in the first week, a calm night's one (S47WeekCurve's own test has the ladder)
+  bCap&=W>=1&&W<=UneaseMost&&C>=1&&C<=UneaseMostCalm&&C<=W&&(S47WeekCurve::On()?(Night>=8||(W==2&&C==1)):(Night>=8||W==1));
  }
- Check(bCap&&UneaseWantFor(25,1.f,false)==3&&UneaseWantFor(25,1.f,true)==2&&UneaseWantFor(9,0.f,false)==2,TEXT("URO.md: one a night in the first week, never more than three (it was four in the fourth week), two on a calm night"));
+ Check(bCap&&UneaseWantFor(25,1.f,false)==3&&UneaseWantFor(25,1.f,true)==2&&UneaseWantFor(9,0.f,false)==2,S47WeekCurve::On()?TEXT("URO.md with the week curve: two a night in the first week (a calm night one), never more than three, two on a calm night later")
+  :TEXT("URO.md: one a night in the first week, never more than three (it was four in the fourth week), two on a calm night"));
  const double Clock=5*86400.+23*3600.;
  FString Why;
  Check(UneaseMayCome(6,0,false,0,-1e9,Clock)&&UneaseMayCome(6,2,false,4,-1e9,Clock)&&!UneaseMayCome(6,3,false,0,-1e9,Clock,&Why)&&!Why.IsEmpty()&&!UneaseMayCome(6,2,true,0,-1e9,Clock),
@@ -7640,8 +7651,8 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
  const uint32 SaroIn=S47Hap::NeedIndoors|S47Hap::NeedSaro,InTruck=S47Hap::NeedDrive,OnFoot=S47Hap::NeedFoot,InTown=S47Hap::NeedFoot|S47Hap::NeedTown;
  const auto FitsHere=[](const FString& Id,uint32 Where){for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id&&(Where&Fit.Where)==Fit.Where)return true;return false;};
  Check(!FloorOpen(25.99,5,false,0,false)&&FloorOpen(26.,5,false,0,false)&&FloorOpen(29.4,5,false,0,false)&&!FloorOpen(29.5,5,false,0,false),TEXT("it opens at 02:00 on the night's clock (M1-FLOOR-20261113: was 03:00) and closes at half past five"));
- Check(!FloorOpen(27.5,5,true,0,false)&&!FloorOpen(27.5,5,false,5,false)&&FloorOpen(27.5,5,false,4,false)&&!FloorOpen(27.5,5,false,0,true)&&!FloorOpen(27.5,1,false,0,false),
-  TEXT("not on a night with something noticed, not twice in a night, not on an authored night (Story, the big night) nor the first"));
+ Check(!FloorOpen(27.5,5,true,0,false)&&!FloorOpen(27.5,5,false,5,false)&&FloorOpen(27.5,5,false,4,false)&&!FloorOpen(27.5,5,false,0,true)&&FloorOpen(27.5,1,false,0,false)==S47WeekCurve::On()&&FloorWakeRule(true,false,false,1,0,false,false,0.,false)<0,
+  TEXT("not on a night with something noticed, not twice in a night, not on an authored night (Story, the big night), nor the first unless the week curve is on (WEEK-CURVE-20261122), and the first night's wakes nobody"));
  Check(FloorFrom>=S47NightTiers::FullHour(2)&&FloorFrom>=S47NightTiers::FullHour(S47NightTiers::LateFromNight),TEXT("it never opens before the night's full tier, in any week"));
  // Where the player is decides what it offers; nothing in it is a danger, a scare at the window or in the beam, humour or the crossing.
  {
@@ -8355,6 +8366,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=PlaceSelfTest(Lines);
  OK&=ReachSelfTest(Lines); // M1-REACH-20261121 (S47M1Reach.cpp)
  OK&=S47ArcadeWakes::SelfTest(Lines); // ARCADE-WAKES-20261122
+ OK&=S47WeekCurve::SelfTest(Lines); // WEEK-CURVE-20261122: the week-by-week rise (S47WeekCurve.h)
  // ANYWHERE-20261108: a landing is drawn from the shared place list to open ground out on the land, the same for the same seed and
  // night, at more than a few places over a month; and a call from out there (a landing called in, a driver stuck) reaches the player
  // only where it can be heard: the CB in the truck, or Dale on the walkie in hand. On foot without the walkie: not tonight.
