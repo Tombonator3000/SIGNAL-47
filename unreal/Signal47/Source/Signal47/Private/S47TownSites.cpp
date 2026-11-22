@@ -10,6 +10,8 @@
 #include "S47Freeform.h"
 #include "S47Visitors.h"
 #include "Components/PointLightComponent.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "S47Image.h"
 #include "Components/DecalComponent.h"
 #include "S47Legs.h"
 #include "S47Main.h"
@@ -731,6 +733,30 @@ namespace S47TownSitesLocal
 	bool TrailerLivedOn() { static const bool bOn = CVarTrailerLived.GetValueOnAnyThread() != 0; return bOn; }
 	TAutoConsoleVariable<int32> CVarTrailerLights(TEXT("s47.town.TrailerLights"), 1,
 		TEXT("TRAILERS-STRINGLIGHTS: 1 three strings of warm festoon bulbs between the trailer park's homes and a pole (lit 19:00 to 01:00 with their ground lamps, dull glass by day), 0 none, as before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
+	TAutoConsoleVariable<int32> CVarTrailerHalos(TEXT("s47.town.TrailerHalos"), 1,
+		TEXT("TRAILERS-HALOS: 1 a soft warm halo in the air at each lit porch light, the yard light and along the festoon strings, and a faint lit mist on the ground under each string lamp and porch light (additive, switched with the lamps, never by day), 0 none, as before. Only on the spread court. Made when the lamps are first built: change it before the first Freeform scene; 0 later hides them."));
+	// A soft radial spot as an additive unlit material (the same gradient and parameters as the town's glow dome, S47Happenings MakeTownDome).
+	UMaterialInstanceDynamic* MakeSpot(UObject* Outer, uint32 Tint, float Gain, double Core)
+	{
+		UMaterialInterface* Add = LoadObject<UMaterialInterface>(nullptr, AddPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Add || !Outer) return nullptr;
+		constexpr int32 N = 64;
+		TArray<FColor> Px; Px.SetNumUninitialized(N * N);
+		for (int32 Y = 0; Y < N; ++Y) for (int32 X = 0; X < N; ++X)
+		{
+			const double Dx = (X + .5) / N * 2 - 1, Dy = (Y + .5) / N * 2 - 1, T = FMath::Min(1., FMath::Sqrt(Dx * Dx + Dy * Dy));
+			const double K = 1 - T, V = FMath::Pow(K * K * (3 - 2 * K), Core);   // smooth to nothing at the rim; Core above 1 pulls it tighter
+			const uint8 G = uint8(FMath::RoundToInt(255 * FMath::Pow(V, 1 / 2.2)));
+			Px[Y * N + X] = FColor(G, G, G, uint8(FMath::RoundToInt(255 * V)));
+		}
+		UTexture2D* Tex = S47Image::FromPixels(Px, N, N);
+		if (!Tex) return nullptr;
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Add, Outer);
+		D->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Tint) * Gain);
+		D->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0)); D->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, 1, 0, 0));
+		D->SetScalarParameterValue(TEXT("UseMap"), 1.f); D->SetTextureParameterValue(TEXT("Map"), Tex); D->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
+		return D;
+	}
 	TAutoConsoleVariable<int32> CVarTrailerSpread(TEXT("s47.town.TrailerSpread"), 1,
 		TEXT("TRAILERS-SPREAD: 1 the trailer park grown lot by lot (unequal spacing, setbacks, each trailer and car a little turned, the water tower off the lane's axis), 0 the old straight rows. Read once, when the town sites are first built: change it before the first Freeform scene."));
 }
@@ -1718,7 +1744,12 @@ void FS47TownSites::Stop()
 	bActive = false;
 	if (!IsValid(Scene.Get())) return;
 	ShowAll(false); SetColliders(false); HidePlants(false); SetDrive(false);
-	for (const FLamp& L : Lamps) if (UPointLightComponent* C = L.L.Get()) C->SetVisibility(false);
+	for (const FLamp& L : Lamps)
+	{
+		if (UPointLightComponent* C = L.L.Get()) C->SetVisibility(false);
+		for (const TWeakObjectPtr<USceneComponent>& Hl : L.Halo) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(false);
+	}
+	for (const TWeakObjectPtr<USceneComponent>& Hl : StringHalos) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(false);
 }
 
 void FS47TownSites::BuildLamps()
@@ -1742,10 +1773,57 @@ void FS47TownSites::BuildLamps()
 	// over the door warm), at heights over its ground floor; its stand-in lamps are left out.
 	for (const FSite& S : Sites()) if (const double* FloorY = ModelFloorY.Find(S.Id))
 		for (const FSite::FLight& Lt : S.Lights) Add(S.Id, Lt.X, Lt.Z, Lt.Up, Lt.Lumens, Lt.Reach, 19, 31, Lt.bOutside ? FLinearColor(1.f, .78f, .52f) : FLinearColor(.86f, .92f, 1.f), FloorY, Lt.bOutside ? 0.f : .45f);
+	// TRAILERS-HALOS-20261122: the glow sprites and ground mist, made once with the lamps (their materials, a sprite and a card, are shared).
+	UMaterialInstanceDynamic* HaloMat = S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0 ? S47TownSitesLocal::MakeSpot(W, 0xffc27a, .32f, 1.6) : nullptr;
+	UMaterialInstanceDynamic* MistMat = HaloMat ? S47TownSitesLocal::MakeSpot(W, 0xffc27a, .1f, 1.0) : nullptr;
+	UStaticMesh* PlaneMesh = MistMat ? LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	const bool bHalos = HaloMat && MistMat && PlaneMesh;
+	const auto Where = [&](double LocalX, double LocalZ, double Up) -> FVector
+	{
+		const FSite* S = Find(TEXT("trailers"));
+		if (!S) return FVector::ZeroVector;
+		const FVector2D At = ToRoad(*S, LocalX, LocalZ);
+		return S47Three::ToUE(FVector(8000 + At.X, S47FarmWorld::FloorRoad(At.X, At.Y) + Up, At.Y));
+	};
+	// One camera-facing sprite, Metres across (the billboard's size is half a width each way, in cm). No collision, no shadow, hidden until its lamp is lit.
+	const auto Sprite = [&](const FVector& P, double Metres) -> TWeakObjectPtr<USceneComponent>
+	{
+		UMaterialBillboardComponent* B = NewObject<UMaterialBillboardComponent>(W);
+		B->SetupAttachment(W->GetRootComponent()); B->SetMobility(EComponentMobility::Movable);
+		B->AddElement(HaloMat, nullptr, false, float(Metres * 50.), float(Metres * 50.), nullptr);
+		B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
+		B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
+		B->SetCachedMaxDrawDistance(15000.f);
+		B->RegisterComponent(); B->SetVisibility(false); B->SetWorldLocation(P);
+		return B;
+	};
+	// One flat card a few cm over the ground, Metres across (the engine plane is 1 m). Never solid.
+	const auto Mist = [&](const FVector& P, double Metres) -> TWeakObjectPtr<USceneComponent>
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+		C->SetStaticMesh(PlaneMesh); C->SetMaterial(0, MistMat);
+		C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false);
+		C->bVisibleInRayTracing = false; C->bVisibleInReflectionCaptures = false; C->bVisibleInRealTimeSkyCaptures = false;
+		C->SetCachedMaxDrawDistance(9000.f);
+		C->SetWorldScale3D(FVector(Metres, Metres, 1.));
+		C->RegisterComponent(); C->SetVisibility(false); C->SetWorldLocation(P);
+		return C;
+	};
+	StringHalos.Reset();
 	// The trailers' porch lights at the lane ends (north row, and two of the south row), until midnight; the court's yard light under
 	// the tank and the school's over its front door, all night.
-	for (const FTrailerLot& Lot : TrailerLots()) if (Lot.bPorch) { const FVector2D Porch = TrailerPorch(Lot); Add(TEXT("trailers"), Porch.X, Porch.Y, 2.4, 260.f, 7, 19, 24); }
-	Add(TEXT("trailers"), TrailerCourt().TowerX, TrailerCourt().TowerZ + 3.6, 13.2, 900.f, 26, 19, 31);
+	for (const FTrailerLot& Lot : TrailerLots()) if (Lot.bPorch) {
+		const FVector2D Porch = TrailerPorch(Lot);
+		const int32 Before = Lamps.Num();
+		Add(TEXT("trailers"), Porch.X, Porch.Y, 2.4, 260.f, 7, 19, 24);
+		if (bHalos && Lamps.Num() > Before) { Lamps.Last().Halo.Add(Sprite(Where(Porch.X, Porch.Y, 2.4), .9)); Lamps.Last().Halo.Add(Mist(Where(Porch.X, Porch.Y, .06), 4.)); }
+	}
+	{
+		const int32 Before = Lamps.Num();
+		Add(TEXT("trailers"), TrailerCourt().TowerX, TrailerCourt().TowerZ + 3.6, 13.2, 900.f, 26, 19, 31);
+		if (bHalos && Lamps.Num() > Before) Lamps.Last().Halo.Add(Sprite(Where(TrailerCourt().TowerX, TrailerCourt().TowerZ + 3.6, 13.2), 1.6));
+	}
 	// TRAILERS-STRINGLIGHTS-20261122: three warm pools under each festoon string (2700 K, 180 lm, 8 m, no shadows) from 19:00 to 01:00; the
 	// string's bulbs glow while these are lit (StepLamps). The court's night haze takes them by their names, S47TempLamp_trailers_*.
 	for (const FTrailerString& St : TrailerStrings()) for (const double T : { .22, .5, .78 })
@@ -1753,7 +1831,13 @@ void FS47TownSites::BuildLamps()
 		const FVector P = TrailerStringAt(St, T);
 		const int32 Before = Lamps.Num();
 		Add(TEXT("trailers"), P.X, P.Y, P.Z - .25, 180.f, 8, 19, 25, FLinearColor(1.f, .76f, .48f));
-		if (Lamps.Num() > Before) Lamps.Last().bString = true;
+		if (Lamps.Num() > Before) { Lamps.Last().bString = true; if (bHalos) Lamps.Last().Halo.Add(Mist(Where(P.X, P.Y, .06), 4.5)); }
+	}
+	// A halo every 3 to 4 bulbs (the bulbs hang .45 m apart) along each string, a little under the wire.
+	if (bHalos) for (const FTrailerString& St : TrailerStrings())
+	{
+		const int32 Count = FMath::Max(1, FMath::FloorToInt(float(TrailerStringLen(St) / 1.5)));
+		for (int32 K = 0; K < Count; ++K) { const FVector P = TrailerStringAt(St, (K + .5) / Count); StringHalos.Add(Sprite(Where(P.X, P.Y, P.Z - .12), .5)); }
 	}
 	if (!ModelFloorY.Contains(TEXT("school"))) Add(TEXT("school"), -18.8, 0, 3.6, 700.f, 16, 19, 31);
 }
@@ -1770,6 +1854,7 @@ void FS47TownSites::StepLamps()
 	if (H < 8) H += 24; // the night's hours, 19 to 31
 	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
 	bool bStrings = false;   // any festoon string's lamp lit: its bulbs glow
+	const bool bHaloOn = S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0;   // (TRAILERS-HALOS: the glows follow their lamps)
 	for (const FLamp& L : Lamps)
 	{
 		UPointLightComponent* C = L.L.Get();
@@ -1780,9 +1865,11 @@ void FS47TownSites::StepLamps()
 		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f);
 		C->SetVisibility(bOn);
 		if (L.bString && bOn) bStrings = true;
+		for (const TWeakObjectPtr<USceneComponent>& Hl : L.Halo) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bOn && bHaloOn);
 		if (L.Day > 0.f && L.Lumens > 0.f) C->SetIntensity(L.Lumens * (bHours ? 1.f : L.Day));
 	}
 	SetBulbs(bStrings);
+	for (const TWeakObjectPtr<USceneComponent>& Hl : StringHalos) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bStrings && bHaloOn);
 }
 
 void FS47TownSites::SetBulbs(bool bLit)
