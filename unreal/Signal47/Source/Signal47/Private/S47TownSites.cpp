@@ -1,4 +1,5 @@
 #include "S47TownSites.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Convent.h"
 #include "S47PropCatalogue.h"
 #include "S47GroundEdits.h"
@@ -61,7 +62,7 @@ namespace S47TownSitesLocal
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 	const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
-	constexpr double StripM = 1.5;
+	constexpr double StripM = 1.5, FineStripM = .25;  // FineStripM: a part turned on its own (a trailer, a car): its footprint within .25 m of its walls
 
 	TMap<FString, TArray<S47TownSites::FSite::FDress>> DressOf; // each site's bought pieces as last read (Build)
 	S47TownSites::FPart Box(double X, double Z, double W, double D, double H, uint32 Colour, bool bSolid = true)
@@ -196,23 +197,25 @@ namespace S47TownSitesLocal
 			S.Traits = ES47PlaceTrait::Open | ES47PlaceTrait::People | ES47PlaceTrait::Road | ES47PlaceTrait::Lot;
 			S.Radius = 40; S.Up = 22; S.NameSide = -1;
 			S.PlaceX = 12; S.PlaceZ = 0; S.EntryX = 58; S.EntryZ = 0;
-			const double Xs[] = { 38, 20, 2, -16 }, Lengths[] = { 18.3, 20.1, 16.5, 19.2 };
 			// TRIPO-1115 (Docs/Design/World/TrailerPark/TRIPO_TRAILERHUS.md): Tom's single-wide shell of each lot's length on each box,
 			// when this build has it (Tools/tripo20261115); its lane end toward the lane (the north row's south end, the south row's
 			// north end: turned half round), so the doors face east on the north row and west on the south row, by the cars.
-			const auto Lot = [&S](FPart P, double ShellYaw) { P.Shell = S47Tripo1115::SingleWidePath(P.D); P.ShellYaw = ShellYaw; S.Parts.Add(P); };
-			for (int32 I = 0; I < 4; ++I)
+			// TRAILERS-SPREAD-20261122: where each stands is the one table S47TownSites::TrailerCourt() (spread out, each a little turned).
+			const FTrailerCourt& Court = TrailerCourt();
+			for (int32 I = 0; I < Court.Lots.Num(); ++I)
 			{
-				const uint32 C = I % 2 ? GreyLight : Grey;
-				Lot(Box(Xs[I], -6 - Lengths[I] * .5, 4.3, Lengths[I], 3.3, C), 0);   // north of the lane
-				Lot(Box(Xs[I], 6 + Lengths[(I + 1) % 4] * .5, 4.3, Lengths[(I + 1) % 4], 3.3, I % 2 ? Grey : GreyLight), 180); // south
+				const FTrailerLot& L = Court.Lots[I];
+				FPart P = Box(L.X, L.Z, 4.3, L.L, 3.3, L.Colour ? L.Colour : ((I % 2) != 0) != L.bSouth ? GreyLight : Grey);
+				P.Yaw = L.Yaw; P.Shell = S47Tripo1115::SingleWidePath(L.L); P.ShellYaw = L.ShellYaw();
+				S.Parts.Add(P);
 			}
-			S.Parts.Add(Box(29, -11, 1.8, 4.6, 1.45, CarA));
-			S.Parts.Add(Box(11, 11, 1.8, 4.6, 1.45, CarB));
+			for (const FTrailerCar& Car : Court.Cars) { FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB); P.Yaw = Car.Yaw; S.Parts.Add(P); }
 			// The water tower: four legs, a tank on them, a ladder's worth of height. Only the legs' square stops anyone.
-			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) S.Parts.Add(Box(-40 + Lx, Lz, .3, .3, 14, Steel, false));
-			{ FPart Base = Box(-40, 0, 4.8, 4.8, 1, Steel); Base.H = .2; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
-			{ FPart Tank = Box(-40, 0, 6.4, 6.4, 5, GreyLight, false); Tank.Lift = 14; Tank.bRound = true; S.Parts.Add(Tank); }
+			const double Tx = Court.TowerX, Tz = Court.TowerZ;
+			const uint32 Legs = Court.LegColour ? Court.LegColour : Steel, TankPaint = Court.TankColour ? Court.TankColour : GreyLight;
+			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) S.Parts.Add(Box(Tx + Lx, Tz + Lz, .3, .3, 14, Legs, false));
+			{ FPart Base = Box(Tx, Tz, 4.8, 4.8, 1, Steel); Base.H = .2; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
+			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, TankPaint, false); Tank.Lift = 14; Tank.bRound = true; S.Parts.Add(Tank); }
 			// The sign by the highway: two posts and a board, end on to the road so both lanes read it.
 			S.Parts.Add(Box(58, -1.3, .14, .14, 2.8, GreyDark, false));
 			S.Parts.Add(Box(58, 1.3, .14, .14, 2.8, GreyDark, false));
@@ -220,7 +223,7 @@ namespace S47TownSitesLocal
 			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), 58.07, 0, 2.15, 90, .4 });
 			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), 57.93, 0, 2.15, 270, .4 });
 			// And big on the tank, toward the highway, where a driver sees it first.
-			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), -36.75, 0, 16.5, 90, .75 });
+			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), Tx + 3.25, Tz, 16.5, 90, .75 });
 		}
 		else if (S.Id == TEXT("school"))
 		{
@@ -450,6 +453,75 @@ namespace S47TownSitesLocal
 		return FVector2D(X * C - Z * S, X * S + Z * C);
 	}
 	bool Square(double YawDeg) { const double R = FMath::Fmod(FMath::Abs(YawDeg), 90.0); return R < 1e-6 || R > 90 - 1e-6; }
+	// The width of the strips a part of this total yaw is cut into: 0 square (one exact box), narrow for a few degrees off square (a
+	// wide strip would stand 1 m and more out of a long wall that drifts across it), else StripM.
+	double StripWidth(double YawDeg)
+	{
+		if (Square(YawDeg)) return 0;
+		const double R = FMath::Fmod(FMath::Abs(YawDeg), 90.0);
+		return FMath::Min(R, 90 - R) < 10.0 ? FineStripM : StripM;
+	}
+	// d169 gate: the cars (turned 14 and 16 degrees) fell to the 1.5 m strips and stood 1.22 m out of their boxes. A part turned on its
+	// own (the trailer court's) always has the fine strips; a part turned only with its site keeps the site's.
+	double PartStripWidth(double SiteYaw, double PartYaw)
+	{
+		if (Square(SiteYaw + PartYaw)) return 0;
+		return PartYaw != 0 ? FineStripM : StripWidth(SiteYaw + PartYaw);
+	}
+	// A part's corner (Kx, Kz = -1 or 1; 0, 0 the middle), site-local: its half-size turned by its own Yaw about its middle. Turn()
+	// is also what ToRoad does with the site's Yaw, so positive is clockwise seen from above for both, and the stand-in box and the
+	// shell (FRotator yaw = site Yaw + part Yaw, the same sign) turn the way the footprint does.
+	FVector2D PartPoint(const S47TownSites::FPart& P, double Kx, double Kz)
+	{
+		return FVector2D(P.X, P.Z) + Turn(Kx * P.W * .5, Kz * P.D * .5, P.Yaw);
+	}
+	TAutoConsoleVariable<int32> CVarTrailerSpread(TEXT("s47.town.TrailerSpread"), 1,
+		TEXT("TRAILERS-SPREAD: 1 the trailer park grown lot by lot (unequal spacing, setbacks, each trailer and car a little turned, the water tower off the lane's axis), 0 the old straight rows. Read once, when the town sites are first built: change it before the first Freeform scene."));
+}
+
+const S47TownSites::FTrailerCourt& S47TownSites::TrailerCourt()
+{
+	static const FTrailerCourt Court = []
+	{
+		FTrailerCourt C;
+		const bool bSpread = S47TownSitesLocal::CVarTrailerSpread.GetValueOnAnyThread() != 0;
+		// The lots in lane order from the highway: X, L, setback (lane middle to lane end), yaw. The south row's lengths are the north's
+		// shifted by one, as before. A lot is a hand's work: no two spaced or turned alike.
+		struct FRow { double X, L, Setback, Yaw; };
+		const FRow Old[2][4] = { { { 38, 18.3, 6, 0 }, { 20, 20.1, 6, 0 }, { 2, 16.5, 6, 0 }, { -16, 19.2, 6, 0 } },
+		                         { { 38, 20.1, 6, 0 }, { 20, 16.5, 6, 0 }, { 2, 19.2, 6, 0 }, { -16, 18.3, 6, 0 } } };
+		const FRow New[2][4] = { { { 40.5, 18.3, 6.0, 2.5 }, { 21.0, 20.1, 7.6, -3.5 }, { 3.5, 16.5, 5.8, 4.5 }, { -14.0, 19.2, 8.2, -1.5 } },
+		                         { { 37.0, 20.1, 7.2, -4.0 }, { 17.5, 16.5, 5.8, 1.5 }, { -1.0, 19.2, 8.4, -2.5 }, { -18.0, 18.3, 6.4, 5.0 } } };
+		for (int32 Row = 0; Row < 2; ++Row) for (int32 I = 0; I < 4; ++I)
+		{
+			const FRow& R = (bSpread ? New : Old)[Row][I];
+			FTrailerLot L; L.X = R.X; L.L = R.L; L.Setback = R.Setback; L.Yaw = R.Yaw; L.bSouth = Row == 1;
+			L.Z = (Row ? 1. : -1.) * (R.Setback + R.L * .5);
+			L.bPorch = Row == 0 || I == 0 || I == 2;   // the north row's four and two of the south row's
+			// Tom 22 Nov, after the 1986 photo target (Codex, gptref): each home its own faded paint, as bought one at a time over the
+			// sixties: turquoise, cream, butter yellow, white; salmon, pale blue, tan, pale green. Within the panel tint's reach (1.2).
+			static const uint32 Paint[2][4] = { { 0x8fc4bd, 0xcdc3a8, 0xd8c98a, 0xd6d4cc }, { 0xd4a99a, 0xa8b8cc, 0xb79c7c, 0xaabd96 } };
+			if (bSpread) L.Colour = Paint[Row][I];
+			C.Lots.Add(L);
+		}
+		C.Cars[0] = bSpread ? FTrailerCar{ 28, -11.5, 14 } : FTrailerCar{ 29, -11, 0 };
+		C.Cars[1] = bSpread ? FTrailerCar{ 11, 11, -16 } : FTrailerCar{ 11, 11, 0 };
+		C.TowerX = bSpread ? -41 : -40; C.TowerZ = bSpread ? -3 : 0;
+		// The tank's chalky paint gone tan with rust, the legs rust brown (the photo target); 0 keeps the old grey and steel.
+		if (bSpread) { C.TankColour = 0xa8957a; C.LegColour = 0x6e5140; }
+		return C;
+	}();
+	return Court;
+}
+
+const TArray<S47TownSites::FTrailerLot>& S47TownSites::TrailerLots() { return TrailerCourt().Lots; }
+
+FVector2D S47TownSites::TrailerPorch(const FTrailerLot& Lot)
+{
+	// 1.4 m to the door side of the trailer's axis (east on the north row, west on the south), .4 m inside its lane end (as it was: X + 1.4, -6.4),
+	// turned with the trailer about its middle
+	const double Dir = Lot.bSouth ? -1. : 1.;
+	return FVector2D(Lot.X, Lot.Z) + S47TownSitesLocal::Turn(Dir * 1.4, Dir * (Lot.L * .5 - .4), Lot.Yaw);
 }
 
 namespace S47TownSitesLocal { TSet<FString> ModelsUpSet; }
@@ -482,15 +554,23 @@ FVector2D S47TownSites::ToRoad(const FSite& S, double LocalX, double LocalZ)
 	return FVector2D(S.X, S.Z) + S47TownSitesLocal::Turn(LocalX, LocalZ, S.Yaw);
 }
 
+double S47TownSites::FootprintStrip(const FSite& S, const FPart& P)
+{
+	return S47TownSitesLocal::PartStripWidth(S.Yaw, P.Yaw);
+}
+
 TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
 {
 	using namespace S47TownSitesLocal;
 	TArray<FVector2D> C;
 	for (const FVector2D& K : { FVector2D(-1, -1), FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1) })
-		C.Add(ToRoad(S, P.X + K.X * P.W * .5, P.Z + K.Y * P.D * .5));
+	{
+		const FVector2D Q = PartPoint(P, K.X, K.Y);
+		C.Add(ToRoad(S, Q.X, Q.Y));
+	}
 	FBox2D All(ForceInit);
 	for (const FVector2D& V : C) All += V;
-	if (Square(S.Yaw)) return { All };
+	if (Square(S.Yaw + P.Yaw)) return { All };
 	// Strips across x: in each, the z the turned rectangle reaches (at the strip's two edges, and at any corner inside it).
 	TArray<FBox2D> Out;
 	const auto ZAt = [&C](double X, double& Lo, double& Hi)
@@ -503,9 +583,10 @@ TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
 			Lo = FMath::Min(Lo, Z); Hi = FMath::Max(Hi, Z);
 		}
 	};
-	for (double X0 = All.Min.X; X0 < All.Max.X - 1e-6; X0 += StripM)
+	const double Step = PartStripWidth(S.Yaw, P.Yaw);
+	for (double X0 = All.Min.X; X0 < All.Max.X - 1e-6; X0 += Step)
 	{
-		const double X1 = FMath::Min(All.Max.X, X0 + StripM);
+		const double X1 = FMath::Min(All.Max.X, X0 + Step);
 		double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
 		ZAt(X0, Lo, Hi); ZAt(X1, Lo, Hi);
 		for (const FVector2D& V : C) if (V.X >= X0 && V.X <= X1) { Lo = FMath::Min(Lo, V.Y); Hi = FMath::Max(Hi, V.Y); }
@@ -647,8 +728,24 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 			const FVector2D Q = ToRoad(T, U, V);
 			bCovers &= Strips.ContainsByPredicate([&Q](const FBox2D& B) { return B.ExpandBy(1e-6).IsInside(Q); });
 		}
-		FSite Square0 = Sites()[0]; Square0.Yaw = 0;
-		Check(bCovers && Area >= 4.3 * 18 && Area < 4.3 * 18 * 1.6 && Footprint(Square0, Square0.Parts[0]).Num() == 1, FString::Printf(TEXT("a box turned 30 degrees is covered by %d strips (%.0f m2 for 77), a square one by one box"), Strips.Num(), Area));
+		FSite Square0; Square0.X = 0; Square0.Z = 0; Square0.Yaw = 0; const FPart Plain = Box(0, 0, 4.3, 18, 3, Grey);   // built fresh: the lots' own Yaw must not enter
+		Check(bCovers && Area >= 4.3 * 18 && Area < 4.3 * 18 * 1.6 && Footprint(Square0, Plain).Num() == 1, FString::Printf(TEXT("a box turned 30 degrees is covered by %d strips (%.0f m2 for 77), a square one by one box"), Strips.Num(), Area));
+	}
+	// A box only a little turned (every lot of the court, as it is): the strips stand under .3 m out of the true rectangle.
+	{
+		double Worst = 0;
+		for (const FSite& S : Sites()) for (const FPart& P : S.Parts)
+		{
+			if (FMath::IsNearlyZero(P.Yaw) || !P.bSolid) continue;
+			const FVector2D Mid = ToRoad(S, P.X, P.Z);
+			for (const FBox2D& B : Footprint(S, P))
+				for (const FVector2D& V : { B.Min, B.Max, FVector2D(B.Min.X, B.Max.Y), FVector2D(B.Max.X, B.Min.Y) })
+				{
+					const FVector2D In = S47TownSitesLocal::Turn(V.X - Mid.X, V.Y - Mid.Y, -(S.Yaw + P.Yaw));   // in the box's own frame
+					Worst = FMath::Max(Worst, FVector2D(FMath::Max(FMath::Abs(In.X) - P.W * .5, 0.0), FMath::Max(FMath::Abs(In.Y) - P.D * .5, 0.0)).Size());
+				}
+		}
+		Check(Worst < .3, FString::Printf(TEXT("the strips of a slightly turned box stand %.2f m out of it at most"), Worst));
 	}
 	// On the catalogue, with what an event needs of them.
 	const TArray<FS47EventPlace> Places = EventPlaces();
@@ -900,7 +997,7 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 		double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
 		for (const FVector2D& K : { FVector2D(0, 0), FVector2D(-1, -1), FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1) })
 		{
-			const FVector2D At = ToRoad(*S, P.X + K.X * P.W * .5, P.Z + K.Y * P.D * .5);
+			const FVector2D Q = S47TownSitesLocal::PartPoint(P, K.X, K.Y), At = ToRoad(*S, Q.X, Q.Y);
 			const double G = Ground(At.X, At.Y, bWithFloor);
 			Lo = FMath::Min(Lo, G); Hi = FMath::Max(Hi, G);
 		}
@@ -1037,20 +1134,20 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			{
 				// thrown straight down on the land: the decal's y is the land's z, its z the land's x (S47Lived's lots); every other piece turned round
 				D->DecalSize = FVector(80.f, float(P.D * 50), float(P.W * 50));
-				D->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Bottom[B.Part] + Top[B.Part]) * .5, Road.Z + At.Y)), FRotator(-90.f, 0.f, S->Yaw + (B.Part % 2 ? 180.f : 0.f)));
+				D->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Bottom[B.Part] + Top[B.Part]) * .5, Road.Z + At.Y)), FRotator(-90.f, 0.f, S->Yaw + P.Yaw + (B.Part % 2 ? 180.f : 0.f)));
 				continue;
 			}
 			if (B.bShell)
 			{
 				// TRIPO-1115: the model's base on the lowest ground under the box (its skirting into the ground where the land rises),
 				// unscaled, turned with the site and by its own yaw
-				C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, Bottom[B.Part], Road.Z + At.Y)), FRotator(0, S->Yaw + P.ShellYaw, 0));
+				C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, Bottom[B.Part], Road.Z + At.Y)), FRotator(0, S->Yaw + P.Yaw + P.ShellYaw, 0));
 				C->SetWorldScale3D(FVector(1));
 				continue;
 			}
 			const double Y0 = P.Lift > 0 ? Top[B.Part] + P.Lift : Bottom[B.Part] - .3;
 			const double Y1 = (P.Lift > 0 ? Top[B.Part] + P.Lift : Top[B.Part]) + P.H;
-			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Y0 + Y1) * .5, Road.Z + At.Y)), FRotator(0, S->Yaw, 0));
+			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Y0 + Y1) * .5, Road.Z + At.Y)), FRotator(0, S->Yaw + P.Yaw, 0));
 			C->SetWorldScale3D(FVector(P.W, P.D, Y1 - Y0));
 		}
 		else
@@ -1062,7 +1159,8 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			for (int32 I = 0; I < S->Parts.Num(); ++I)
 			{
 				const FPart& P = S->Parts[I];
-				if (FMath::Abs(Wd.X - P.X) <= P.W * .5 + .2 && FMath::Abs(Wd.Z - P.Z) <= P.D * .5 + .2 && P.Lift <= 0) { G = Top[I]; break; }
+				const FVector2D InPart = S47TownSitesLocal::Turn(Wd.X - P.X, Wd.Z - P.Z, -P.Yaw);   // in the part's own turned frame
+				if (FMath::Abs(InPart.X) <= P.W * .5 + .2 && FMath::Abs(InPart.Y) <= P.D * .5 + .2 && P.Lift <= 0) { G = Top[I]; break; }
 			}
 			// TextRender faces its own +X: the compass bearing it faces, as Unreal yaw (east 0, south 90), turned with the site.
 			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, G + Wd.Up, Road.Z + At.Y)), FRotator(0, Wd.Facing - 90 + S->Yaw, 0));
@@ -1299,9 +1397,8 @@ void FS47TownSites::BuildLamps()
 		for (const FSite::FLight& Lt : S.Lights) Add(S.Id, Lt.X, Lt.Z, Lt.Up, Lt.Lumens, Lt.Reach, 19, 31, Lt.bOutside ? FLinearColor(1.f, .78f, .52f) : FLinearColor(.86f, .92f, 1.f), FloorY, Lt.bOutside ? 0.f : .45f);
 	// The trailers' porch lights at the lane ends (north row, and two of the south row), until midnight; the court's yard light under
 	// the tank and the school's over its front door, all night.
-	for (const double X : { 38.0, 20.0, 2.0, -16.0 }) Add(TEXT("trailers"), X + 1.4, -6.4, 2.4, 260.f, 7, 19, 24);
-	for (const double X : { 38.0, 2.0 }) Add(TEXT("trailers"), X - 1.4, 6.4, 2.4, 260.f, 7, 19, 24);
-	Add(TEXT("trailers"), -40, 3.6, 13.2, 900.f, 26, 19, 31);
+	for (const FTrailerLot& Lot : TrailerLots()) if (Lot.bPorch) { const FVector2D Porch = TrailerPorch(Lot); Add(TEXT("trailers"), Porch.X, Porch.Y, 2.4, 260.f, 7, 19, 24); }
+	Add(TEXT("trailers"), TrailerCourt().TowerX, TrailerCourt().TowerZ + 3.6, 13.2, 900.f, 26, 19, 31);
 	if (!ModelFloorY.Contains(TEXT("school"))) Add(TEXT("school"), -18.8, 0, 3.6, 700.f, 16, 19, 31);
 }
 
