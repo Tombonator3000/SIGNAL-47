@@ -62,7 +62,7 @@ namespace S47TownSitesLocal
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 	const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
-	constexpr double StripM = 1.5, FineStripM = .3;   // FineStripM: a part only a little off square (its long walls nearly along z)
+	constexpr double StripM = 1.5, FineStripM = .25;  // FineStripM: a part turned on its own (a trailer, a car): its footprint within .25 m of its walls
 
 	TMap<FString, TArray<S47TownSites::FSite::FDress>> DressOf; // each site's bought pieces as last read (Build)
 	S47TownSites::FPart Box(double X, double Z, double W, double D, double H, uint32 Colour, bool bSolid = true)
@@ -461,6 +461,13 @@ namespace S47TownSitesLocal
 		const double R = FMath::Fmod(FMath::Abs(YawDeg), 90.0);
 		return FMath::Min(R, 90 - R) < 10.0 ? FineStripM : StripM;
 	}
+	// d169 gate: the cars (turned 14 and 16 degrees) fell to the 1.5 m strips and stood 1.22 m out of their boxes. A part turned on its
+	// own (the trailer court's) always has the fine strips; a part turned only with its site keeps the site's.
+	double PartStripWidth(double SiteYaw, double PartYaw)
+	{
+		if (Square(SiteYaw + PartYaw)) return 0;
+		return PartYaw != 0 ? FineStripM : StripWidth(SiteYaw + PartYaw);
+	}
 	// A part's corner (Kx, Kz = -1 or 1; 0, 0 the middle), site-local: its half-size turned by its own Yaw about its middle. Turn()
 	// is also what ToRoad does with the site's Yaw, so positive is clockwise seen from above for both, and the stand-in box and the
 	// shell (FRotator yaw = site Yaw + part Yaw, the same sign) turn the way the footprint does.
@@ -549,7 +556,7 @@ FVector2D S47TownSites::ToRoad(const FSite& S, double LocalX, double LocalZ)
 
 double S47TownSites::FootprintStrip(const FSite& S, const FPart& P)
 {
-	return S47TownSitesLocal::StripWidth(S.Yaw + P.Yaw);
+	return S47TownSitesLocal::PartStripWidth(S.Yaw, P.Yaw);
 }
 
 TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
@@ -576,7 +583,7 @@ TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
 			Lo = FMath::Min(Lo, Z); Hi = FMath::Max(Hi, Z);
 		}
 	};
-	const double Step = StripWidth(S.Yaw + P.Yaw);
+	const double Step = PartStripWidth(S.Yaw, P.Yaw);
 	for (double X0 = All.Min.X; X0 < All.Max.X - 1e-6; X0 += Step)
 	{
 		const double X1 = FMath::Min(All.Max.X, X0 + Step);
