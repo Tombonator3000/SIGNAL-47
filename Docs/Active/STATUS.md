@@ -243,7 +243,7 @@ Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installer
 | d129 | 0.9.129 | 18. nov 16:03 | rask | Notatboka, kritikerrunde 2: tastehjelpen på kartet går ikke over ringene, kontrollsiden får plass, riktige fanenavn og taster i Kit og Guide, Album sier hvor kameraet ligger, WHERE viser «SARO / TRACKING (right PC)», luft på bevisarket. |
 | d130 | 0.9.130 | 18. nov 16:18 | rask | Notatboka: Events-skjemaet har tegnede avkrysningsbokser og blå RECORD OBSERVATION-knapp; Kit-siden har tittel øverst og tegningen under. |
 
-- **Stemmer:** ingen stemmeklon av en virkelig person ligger lenger i spillet eller pakka for Earl. `serling`, `stack` og `stanton` er fortsatt importert; Tom avgjør (TODO).
+- **Stemmer:** ingen stemmeklon av en virkelig person ligger lenger i spillet eller pakka for Earl. `serling`, `stack` og `stanton` var fortsatt importert i disse byggene. Tom bestemte 22. november (A5) at de skal ut: `serling`, `serling-intro` og `ensemble` (med `stack` og `stanton`) er fjernet (kodet, ikke bygget); `radiocast` beholdes.
 
 ## Tidligere: installert 18. november kl. 06:43 (d115): versjon 0.9.115, `151d3b4c` på `claude/freeform-20261112`
 
