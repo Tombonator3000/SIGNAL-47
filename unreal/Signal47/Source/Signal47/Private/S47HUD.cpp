@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47EconFollow.h"
 #include "S47Kit.h"
 #include "S47IndoorAudio.h"
 #include "S47ArrayMini.h"
@@ -419,6 +420,7 @@ void AS47HUD::Start()
 		bOk &= FS47TruckCare::SelfTest(Lines);
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
 		bOk &= FS47Outfit::SelfTest(Lines); // (M7: the truck's upgrades and the gear that opens the night)
+		bOk &= S47EconFollow::SelfTest(Lines); // (ECON-FOLLOW-20261122: the winch and the mud, the work lights, the card's time at the desk)
 		bOk &= FS47TripCamera::SelfTest(Lines);
 		bOk &= FS47TrailCamera::SelfTest(Lines); // (TRAIL-CAM-20261114)
 		bOk &= FS47DayRound::SelfTest(Lines);

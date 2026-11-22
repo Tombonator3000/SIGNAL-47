@@ -1,5 +1,6 @@
 #include "S47Freeform.h"
 #include "S47M1Follow.h"
+#include "S47EconFollow.h"
 #include "HAL/IConsoleManager.h"
 #include "S47ArrayWork.h"
 #include "S47CloseEncounter.h"
@@ -441,6 +442,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!Visitors)Visitors=MakeShared<FS47Visitors>(M);Visitors->Begin(S47J::Obj(Saved,TEXT("visitors")));
  if(!MotelNight)MotelNight=MakeShared<FS47MotelNight>(M);MotelNight->Begin(S47J::Obj(Saved,TEXT("motelNight")));
  if(!TruckLamp)TruckLamp=MakeShared<FS47TruckLamp>(M);
+ if(!WorkLights)WorkLights=MakeShared<FS47WorkLights>(M);WorkLights->Begin(); // ECON-FOLLOW-20261122 (the switch starts off)
  if(!Outfit)Outfit=MakeShared<FS47Outfit>(M);Outfit->Begin(S47J::Obj(Saved,TEXT("outfit")));
  if(!YardAlarm)YardAlarm=MakeShared<FS47YardAlarm>(M);YardAlarm->Begin(S47J::Obj(Saved,TEXT("alarm")));
  if(!Care)Care=MakeShared<FS47TruckCare>(M);Care->Begin(S47J::Obj(Saved,TEXT("care")));
@@ -496,7 +498,7 @@ void FS47FreeformSession::Stop()
  bPowerApplied=false;bLightsBackOwed=false;
  if(CaseField)CaseField->Stop();
  StopSopCard();StopTelex();
- if(Director)Director->Stop();if(AudioDesk)AudioDesk->Stop();if(Decor)Decor->Stop();if(IndoorDread)IndoorDread->Stop();if(Taken)Taken->Stop();if(Aftermath)Aftermath->Stop();if(Deputy)Deputy->Stop();if(Gear)Gear->Stop();if(Places)Places->Stop();if(StrikeField)StrikeField->Stop();if(Balloon)Balloon->Stop();if(Predecessor)Predecessor->Stop();if(TruckLamp)TruckLamp->Stop();if(YardAlarm)YardAlarm->Stop();if(TripCamera)TripCamera->Stop();if(TrailCamera)TrailCamera->Stop();if(RoadCar)RoadCar->Stop();if(FarmSite)FarmSite->Stop();if(FarmNight)FarmNight->Stop();if(HouseDoors)HouseDoors->Stop();if(Field)Field->Stop();
+ if(Director)Director->Stop();if(AudioDesk)AudioDesk->Stop();if(Decor)Decor->Stop();if(IndoorDread)IndoorDread->Stop();if(Taken)Taken->Stop();if(Aftermath)Aftermath->Stop();if(Deputy)Deputy->Stop();if(Gear)Gear->Stop();if(Places)Places->Stop();if(StrikeField)StrikeField->Stop();if(Balloon)Balloon->Stop();if(Predecessor)Predecessor->Stop();if(TruckLamp)TruckLamp->Stop();if(WorkLights)WorkLights->Stop();if(YardAlarm)YardAlarm->Stop();if(TripCamera)TripCamera->Stop();if(TrailCamera)TrailCamera->Stop();if(RoadCar)RoadCar->Stop();if(FarmSite)FarmSite->Stop();if(FarmNight)FarmNight->Stop();if(HouseDoors)HouseDoors->Stop();if(Field)Field->Stop();
  if(Happenings)Happenings->Stop();
  if(WeekCase)WeekCase->Stop();
  if(WeekPost)WeekPost->Stop();
@@ -973,6 +975,7 @@ void FS47FreeformSession::Step(double Dt)
  if(Visitors&&!Held())Visitors->Step(D);
  if(MotelNight)MotelNight->Step(D);
  if(TruckLamp)TruckLamp->Step(D);
+ if(WorkLights)WorkLights->Step(D); // ECON-FOLLOW-20261122
  if(Outfit)Outfit->Step(D);
  if(YardAlarm)YardAlarm->Step(D);
  if(Care&&!Held())Care->Step(D);
@@ -2171,6 +2174,7 @@ bool FS47FreeformSession::FilePacket()
  // Another job may have been selected since the packet was collected; its paper still waits here.
  FJob* J=Work.FindByPredicate([](const FJob& X){return X.Stage==EJobStage::Packet;});if(Job()&&Job()->Stage==EJobStage::Packet)J=Job();if(!J)return false;
  if(!NearBinder()){Feedback=TEXT("Take the registered paper packet to the actual records-room binder. The remote archive is read-only.");Changed(Feedback);return false;}
+ PaperLine.Empty(); // ECON-FOLLOW-20261122: the write-up's sentence only for a card paid now
  J->Stage=EJobStage::Filed;if(!J->bPaid){J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;Earn(LastPay);DeskWork(*J);}
  if(J->bAnomaly)
  {
@@ -2178,7 +2182,7 @@ bool FS47FreeformSession::FilePacket()
   if(Director)Director->Use(TEXT("ff:archive"));
  }
  const bool WasTutorial=InTutorial();StepTutorial();ClearCompletedSelection();
- if(!(WasTutorial&&!InTutorial()))Changed(TEXT("OPS (corner PC): Select DAILY WORK or RECORDS for follow-up. Originals filed; work credited."),S47Feedback::TierOf(S47Feedback::EEvent::Filed));return true;
+ if(!(WasTutorial&&!InTutorial()))Changed(FString(TEXT("OPS (corner PC): Select DAILY WORK or RECORDS for follow-up. Originals filed; work credited."))+PaperLine,S47Feedback::TierOf(S47Feedback::EEvent::Filed));return true;
 }
 
 bool FS47FreeformSession::Spend(int32 Amount,bool bEmergency)
@@ -4683,7 +4687,7 @@ int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why,TArray<FString>* 
 int32 FS47FreeformSession::CardsTonight()const{return DeskNight==NightOf(WorldClock)?DeskCards:0;}
 void FS47FreeformSession::DeskWork(const FJob& J)
 {
- DeskLine.Empty();
+ DeskLine.Empty();PaperLine.Empty();
  if(!RulesLive())return;
  // the card's time: from the start of the acquisition to now, as the night's clock has it (pointing and walking not counted)
  // (CRIT6-20261109: begun on an earlier night, or unknown, it has no minutes of its own: DeskText)
@@ -4694,9 +4698,16 @@ void FS47FreeformSession::DeskWork(const FJob& J)
  const int32 Tonight=++DeskCards;
  const double Hours=(Tonight>=3?DeskHoursThirdCard:DeskHoursPerCard)+S47LoopLedger::VirgoHoursFor(J.Slot,J.Source,J.CaseTest); // LOOP-LEDGER-20261120: Virgo A is longer at the screen
  if(Fatigue)Fatigue->Desk(Hours);
+ // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): the write-up at the desk takes its fixed time off the night's clock, besides the take
+ // (the card's own minutes above are the take's); never the first shift's card. The hours left are said after it. Never past the next
+ // 08:00: the day's turn adds its cards to Work, and J (and the caller's card) are Work's own.
+ const double ToTurn=NightOf(WorldClock)*SecondsPerDay+8*3600.-WorldClock-1;
+ const double Paper=FMath::Min(S47EconFollow::CardDeskSeconds(S47EconFollow::CardTime(),TrainingCard(J)||InTutorial()),FMath::Max(0.,ToTurn));
+ if(Paper>0)SpendTime(Paper);
  const double Hour=FMath::Fmod(WorldClock,SecondsPerDay)/3600.;
- DeskLine=DeskText(bKnown,bEarlier,Minutes,Tonight,Hour);
- UE_LOG(LogTemp,Display,TEXT("S47: card %s filed: %d min, %d tonight, desk %.2f h"),*J.Id,Minutes,Tonight,Hours);
+ PaperLine=S47EconFollow::CardTimeLine(Paper,WorldClock);
+ DeskLine=DeskText(bKnown,bEarlier,Minutes,Tonight,Hour)+PaperLine;
+ UE_LOG(LogTemp,Display,TEXT("S47: card %s filed: %d min, %d tonight, desk %.2f h, write-up %.0f min"),*J.Id,Minutes,Tonight,Hours,Paper/60.);
 }
 int32 FS47FreeformSession::SideLeftThisWeek()const
 {
@@ -4899,6 +4910,10 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   // with two kinds of night record; the direction finder from day 15 with three, or a field time that matched the array.
   :Id==TEXT("truck_tires")||Id==TEXT("truck_rack")||Id==TEXT("truck_tank")||Id==TEXT("truck_lamps")||Id==TEXT("truck_lightbar")?(DayNumber>=FS47Openings::FirstDay(Id)&&FieldRecordKept()) // JEEP2-LAMPS-20261118: the two lamp sets as the tires
   :Id==TEXT("truck_engine")?(DayNumber>=FS47Openings::FirstDay(Id)&&NightRecordKinds()>=2)
+  // ECON-FOLLOW-20261122 (S47EconFollow.h): the work lights as the driving lamps (day 8), the winch at the surplus sale (KitDay), each with a
+  // record from out there; neither while its switch is off (then it is not on the list either, and a save that has it keeps it dark)
+  :Id==TEXT("truck_worklights")?(S47EconFollow::WorkLights()&&DayNumber>=FS47Openings::FirstDay(Id)&&FieldRecordKept())
+  :Id==TEXT("truck_winch")?(S47EconFollow::Winch()&&DayNumber>=KitDay(Id)&&FieldRecordKept())
   :Id==TEXT("field_recorder")?(DayNumber>=FS47Openings::FirstDay(Id)&&Tape&&Tape->Takes().ContainsByPredicate([](const FS47Tape::FTake& T){return T.bOutdoors;}))
   :Id==TEXT("night_camera")?(DayNumber>=FS47Openings::FirstDay(Id)&&HasKit(TEXT("film")))
   // CAMERA-UPGRADES-20261116: the camera's long lens and flash wait for nothing but the money (and the post, or the trip to town)
@@ -7934,6 +7949,29 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(Why.Contains(TEXT("for being on time and a clean recording"))&&JoinAnd({TEXT("a"),TEXT("b"),TEXT("c")})==TEXT("a, b and c"),TEXT("CRIT6: the pay line's reasons in plain English: for being on time and a clean recording"));
    Check(DeskText(true,false,95,1,23.5).Contains(TEXT("took 95 minutes"))&&DeskText(true,false,95,1,23.5).Contains(TEXT("6.5 hours left to 06:00"))&&!DeskText(true,false,300,2,1).Contains(TEXT("300"))&&DeskText(true,true,700,1,1).Contains(TEXT("earlier night"))&&!DeskText(true,true,700,1,1).Contains(TEXT("minutes"))&&DeskText(true,false,30,1,7).Contains(TEXT("the night is over"))&&!DeskText(true,false,30,1,7).Contains(TEXT("0.0 hours"))&&!DeskText(false,false,0,1,23).Contains(TEXT("took")),
     TEXT("CRIT6: the desk line: its minutes up to four hours, none from an earlier night or unknown, and after 06:00 the night is over"));
+   { // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): a routine card registered at OPS takes its write-up's 20 minutes of the clock, said
+    // on the desk line; with the switch off the clock is as it was; never past the next 08:00
+    IConsoleVariable* CardCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.FollowCardTime"));const int32 CardWas=CardCv?CardCv->GetInt():1;
+    const auto Register=[](bool bOn,double At,double& Took,FString& Said)
+    {
+     IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.FollowCardTime"));if(Cv)Cv->Set(bOn?1:0,ECVF_SetByCode);
+     FS47FreeformSession R(nullptr);R.Begin(nullptr);R.Tutorial=0;R.TestLiveRules();R.AddDay(2);R.DayNumber=2;R.WorldClock=At;
+     const int32 Card=R.Work.IndexOfByPredicate([](const FJob& X){return X.Day==2&&X.Slot==1&&X.bGenerated&&X.CaseTest<0;});
+     bool bReg=false;Took=-1;Said.Reset();
+     if(Card>=0)
+     {
+      FJob& Jb=R.Work[Card];Jb.Stage=EJobStage::Recorded;Jb.bAnomaly=false;Jb.RecordingSoundVersion=2;Jb.RecordingQuality=.95;Jb.SkyBy=1;R.Selected=Card;
+      const double Was=R.WorldClock;const int32 Jobs=R.Work.Num();bReg=R.RegisterComparison(TEXT("normal"));Took=R.WorldClock-Was;Said=R.Feedback;
+      bReg&=R.Work.Num()==Jobs&&R.Work[Card].Stage==EJobStage::Filed;
+     }
+     R.Stop();return bReg;
+    };
+    double OnTook=0,OffTook=0,LateTook=0;FString OnSaid,OffSaid,LateSaid;
+    const bool bOn=Register(true,86400.+21*3600.,OnTook,OnSaid),bOff=Register(false,86400.+21*3600.,OffTook,OffSaid),bLate=Register(true,2*86400.+7*3600.+50*60.,LateTook,LateSaid);
+    if(CardCv)CardCv->Set(CardWas,ECVF_SetByCode);
+    Check(bOn&&bOff&&bLate&&FMath::IsNearlyEqual(OnTook,20*60.,1.)&&OnSaid.Contains(TEXT("Writing it up took 20 minutes at the desk; the clock says 21:20."))&&OffTook<1.&&!OffSaid.Contains(TEXT("Writing it up"))&&LateTook>0&&LateTook<10*60.+1,
+     *FString::Printf(TEXT("ECON-FOLLOW: a card's write-up takes %.0f minutes of the clock and says so (%.0f with the switch off; %.0f at 07:50, never past the day's turn)"),OnTook/60.,OffTook/60.,LateTook/60.));
+   }
    Check(Good==PayAfterDays(0)+OnTimeBonus+CleanBonus&&Controlled==Good+ControlBonus&&Muddy==PayAfterDays(0)+OnTimeBonus&&LateMuddy==PayAfterDays(3)&&Why.Contains(TEXT("clean recording")),*FString::Printf(TEXT("M7: good card $%d, anomaly controlled $%d, muddy on time $%d, muddy three days late $%d"),Good,Controlled,Muddy,LateMuddy));
    // two good cards are worth more than three muddy late ones
    Check(2*Good>3*LateMuddy,TEXT("M7: two good cards pay more than three muddy late ones"));

@@ -1,5 +1,6 @@
 #include "S47Openings.h"
 #include "S47LoopWeek1.h"
+#include "S47EconFollow.h"
 #include "S47PhotoOwn.h"
 #include "S47Audio.h"
 #include "S47CloseEncounter.h"
@@ -22,7 +23,28 @@
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
 
-const TArray<FS47KitOffer>& FS47Openings::Defs()
+namespace S47OpeningsLocal
+{
+ // ECON-FOLLOW-20261122 (S47EconFollow.h): every offer there is, the two of ECON-FOLLOW last (Def finds them, so that a save keeps one
+ // bought whatever the switches say), and the list as it stands for the switches (Defs, DefsFor: each on it only while its switch is on).
+ const TArray<FS47KitOffer>& All();
+ bool IsWinch(const FS47KitOffer& O){return O.Id&&FCString::Strcmp(O.Id,TEXT("truck_winch"))==0;}
+ bool IsWorkLights(const FS47KitOffer& O){return O.Id&&FCString::Strcmp(O.Id,TEXT("truck_worklights"))==0;}
+ TArray<FS47KitOffer> ListFor(bool bWinch,bool bWorkLights)
+ {
+  TArray<FS47KitOffer> Out;
+  for(const FS47KitOffer& O:All())if((bWinch||!IsWinch(O))&&(bWorkLights||!IsWorkLights(O)))Out.Add(O);
+  return Out;
+ }
+}
+const TArray<FS47KitOffer>& FS47Openings::Defs(){return DefsFor(S47EconFollow::Winch(),S47EconFollow::WorkLights());}
+const TArray<FS47KitOffer>& FS47Openings::DefsFor(bool bWinch,bool bWorkLights)
+{
+ // (made once each: asked every frame by some)
+ static const TArray<FS47KitOffer> Lists[4]={S47OpeningsLocal::ListFor(false,false),S47OpeningsLocal::ListFor(true,false),S47OpeningsLocal::ListFor(false,true),S47OpeningsLocal::ListFor(true,true)};
+ return Lists[(bWinch?1:0)|(bWorkLights?2:0)];
+}
+const TArray<FS47KitOffer>& S47OpeningsLocal::All()
 {
  static const TArray<FS47KitOffer> Table={
   // SPOTLIGHT-ROLE-20261118 (Tom, 18 November): the spotlight is for looking, the lamps and the bar below are for driving.
@@ -56,10 +78,15 @@ const TArray<FS47KitOffer>& FS47Openings::Defs()
   {TEXT("zoom_lens"),TEXT("135 mm telephoto lens for the field camera"),55,TEXT("nothing: it is on the Western Surplus catalog"),TEXT("Raised, hold the zoom key (right mouse) for the full 135 mm, or step it with the wheel. Far things stand nearly three times as big in the frame and count from much farther off. The aim is slower and the hand shakes.")},
   {TEXT("flash"),TEXT("Electronic flash unit for the field camera"),32,TEXT("nothing: it is at the film counter in Caliche"),TEXT("F with the camera raised arms it. It lights the dark near you for the picture. The light carries a long way: anything out there with a line to you sees it go off, and knows exactly where you are.")} /* PHOTO-OWN-20261120: WhatOf has the old words */,
   {TEXT("rdf"),TEXT("Radio direction finder loop for the truck"),120,TEXT("the county's surplus sale, from day 15, and three kinds of night record from out on the land, or a field time that matched the array to the minute"),TEXT("A loop antenna on the cab roof. At night, sitting in the cab, you can turn it toward anything transmitting within about two miles and hear which direction it's coming from. It can't tell you what is sending."),3},
+  // ECON-FOLLOW-20261122 (TODO ECON-FOLLOW-20261109 points 3 and 4; S47EconFollow.h): the truck's own two more, each behind its switch
+  // (s47.econ.FollowWorkLights, s47.econ.FollowWinch). The work lights as cheap as the driving lamps; the winch the month's dear buy for
+  // the truck, a careful week's whole saldo, at the county's surplus sale with the other late ones.
+  {TEXT("truck_worklights"),TEXT("Work lights on the roll bar"),35,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("Four flood lamps that light the ground all round the truck, about thirty feet out, parked or driving. Switched in the cab with the work-lights key. Anything out there can see them from a long way off, and knows where the truck is."),2},
+  {TEXT("truck_winch"),TEXT("Electric winch on the front bumper"),95,TEXT("the county's surplus sale, from day 15, and a field record kept out on the land"),TEXT("Stuck in sand or in mud, the truck pulls itself out: the cable to a fence post or a rock, about six minutes, no spade and no tow. Run it from the cargo rack. The motor whines, and in the dark it carries."),3},
  };
  return Table;
 }
-const FS47KitOffer* FS47Openings::Def(const FString& Id){return Defs().FindByPredicate([&](const FS47KitOffer& O){return Id==O.Id;});}
+const FS47KitOffer* FS47Openings::Def(const FString& Id){return S47OpeningsLocal::All().FindByPredicate([&](const FS47KitOffer& O){return Id==O.Id;});}
 // LOOP-WEEK1-20261120 (s47.loop.Week1): the driving lamps and the better field recorder from day 4, their field gates as before; their
 // Week stays 2, so the catalog's own model (the self-test below) counts them where it did.
 int32 FS47Openings::FirstDay(const FString& Id){return FirstDayFor(Id,S47LoopWeek1::On());}
@@ -109,8 +136,11 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
   Check(S&&L&&B&&S->Price==35&&S->Week<=1&&FString(S->What).Contains(TEXT("Aim it"))&&FString(S->What).Contains(TEXT("not for the road"))
    &&FString(L->What).StartsWith(TEXT("For driving"))&&FString(B->What).StartsWith(TEXT("For driving")),TEXT("SPOTLIGHT-ROLE: the $35 hand spotlight is aimed for looking, not for the road; the driving lamps and the light bar say they are for driving"));
  }
+ // ECON-FOLLOW-20261122: the M7 money model below is the list as it was (both ECON-FOLLOW switches off); the two of ECON-FOLLOW are
+ // S47EconFollow::SelfTest's, with the list as the switches leave it
+ const TArray<FS47KitOffer>& Base=DefsFor(false,false);
  TSet<FString> Ids;bool bWords=true;int32 Total=0,LateTotal=0,LateCount=0,Cheapest=1000000,MidTotal=0,MidCount=0,MidDearest=0,MidCheapest=1000000,EarlyDearest=0;
- for(const auto& O:Defs())
+ for(const auto& O:Base)
  {
   Ids.Add(O.Id);bWords&=O.Price>0&&FCString::Strlen(O.Waits)>3&&FCString::Strlen(O.What)>10;
   if(CameraKit(O.Id))continue; // CAMERA-UPGRADES-20261116: small personal pieces, outside the month's money model (checked below)
@@ -118,12 +148,16 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
   else if(O.Week==2){MidTotal+=O.Price;++MidCount;MidDearest=FMath::Max(MidDearest,O.Price);MidCheapest=FMath::Min(MidCheapest,O.Price);}
   else{Total+=O.Price;EarlyDearest=FMath::Max(EarlyDearest,O.Price);}
  }
- Check(Ids.Num()==Defs().Num()&&bWords,TEXT("each has a price, what it waits for, and what it does"));
+ {
+  bool bAll=true;TSet<FString> Every;for(const auto& O:DefsFor(true,true)){Every.Add(O.Id);const FS47KitOffer* D=Def(O.Id);bAll&=O.Price>0&&FCString::Strlen(O.Waits)>3&&FCString::Strlen(O.What)>10&&D&&D->Price==O.Price&&D->Week==O.Week;}
+  Check(Ids.Num()==Base.Num()&&bWords&&bAll&&Every.Num()==DefsFor(true,true).Num(),TEXT("each has a price, what it waits for, and what it does"));
+ }
  // D45-20261110: each stands on OPS SUPPLIES under one of three kinds
  {
   int32 Trucks=0,Fields=0,Stations=0;
-  for(const auto& O:Defs()){const FString K=Kind(O.Id);Trucks+=K==TEXT("TRUCK")?1:0;Fields+=K==TEXT("FIELD")?1:0;Stations+=K==TEXT("STATION")?1:0;}
-  Check(Trucks+Fields+Stations==Defs().Num()&&Trucks==9&&Fields==8&&Stations==3&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION"));
+  for(const auto& O:Base){const FString K=Kind(O.Id);Trucks+=K==TEXT("TRUCK")?1:0;Fields+=K==TEXT("FIELD")?1:0;Stations+=K==TEXT("STATION")?1:0;}
+  int32 Follow=0;for(const auto& O:DefsFor(true,true))Follow+=(!Base.ContainsByPredicate([&O](const FS47KitOffer& B){return FCString::Strcmp(B.Id,O.Id)==0;})&&FString(Kind(O.Id))==TEXT("TRUCK"))?1:0;
+  Check(Trucks+Fields+Stations==Base.Num()&&Trucks==9&&Fields==8&&Stations==3&&Follow==2&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION (ECON-FOLLOW's two more are TRUCK)"));
  }
  Check(Total<=300,TEXT("all the early ones together are about five days' full pay"));
  // M7 (C): the money model for days 1 to 30 leaves $150 to $300 a week unspent in weeks 3 and 4 on two or three cards an evening.
@@ -133,7 +167,7 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  Check(FirstDay(TEXT("truck_engine"))==8&&FirstDay(TEXT("rdf"))==15&&FirstDay(TEXT("cot"))==1,TEXT("M7: week 2 opens on day 8, week 3 on day 15"));
  {
   // TOWN-SHOPS-20261114: the operator's own field gear by mail; the station's parts (the Geiger tube), the truck and the station stay at OPS
-  int32 Mail=0;bool bOwn=true;for(const auto& O:Defs())if(ByMail(O.Id)){++Mail;bOwn&=FString(Kind(O.Id))==TEXT("FIELD");}
+  int32 Mail=0;bool bOwn=true;for(const auto& O:DefsFor(true,true))if(ByMail(O.Id)){++Mail;bOwn&=FString(Kind(O.Id))==TEXT("FIELD");}
   {const auto* Z=Def(TEXT("zoom_lens"));const auto* F=Def(TEXT("flash"));
    Check(Z&&F&&Z->Price>=40&&Z->Price<=70&&F->Price>=20&&F->Price<=40&&Z->Week==1&&F->Week==1&&InTown(TEXT("flash"))&&!ByMail(TEXT("flash"))&&!InTown(TEXT("zoom_lens"))&&CameraKit(TEXT("flash"))&&!CameraKit(TEXT("film")),
     TEXT("CAMERA-UPGRADES: the long lens ($40-70) by mail and the flash ($20-40) at the film counter, from the first week"));}

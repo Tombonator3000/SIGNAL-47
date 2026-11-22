@@ -688,6 +688,8 @@ public:
  // A night at the Sierra Motor Court, and its own dangers; not filed until back at SARO (MOTEL-SLEEP-20261108): S47MotelNight.h.
  TSharedPtr<class FS47MotelNight> MotelNight;
  TSharedPtr<class FS47TruckLamp> TruckLamp;
+ // ECON-FOLLOW-20261122: the work lights on the roll bar, their switch in the cab, and what they do (S47EconFollow.h; s47.econ.FollowWorkLights).
+ TSharedPtr<class FS47WorkLights> WorkLights;
  // M7 (Tom, 9 November): the truck's upgrades and the field gear that opens the night, as bought (S47Outfit.h).
  TSharedPtr<class FS47Outfit> Outfit;
  TSharedPtr<class FS47YardAlarm> YardAlarm;
@@ -1464,6 +1466,8 @@ private:
  // M7 (Tom, 9 November): the week the side money was counted for (1-based), what it has paid that week, and repairs for the next sheet.
  int32 SideWeek=0,SidePaid=0,Repairs=0;
  FString DeskLine;
+ // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): the write-up's own sentence of the last card paid (S47EconFollow::CardTimeLine), empty for none.
+ FString PaperLine;
  int32 DeskNight=0,DeskCards=0;
  void DeskWork(const FJob& J);
  TSet<FString> Kit;

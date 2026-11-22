@@ -1,4 +1,5 @@
 #include "S47HighwayUfo.h"
+#include "S47EconFollow.h"
 #include "S47CarPaint.h"
 #include "S47Dossier.h"
 #include "S47Script.h"
@@ -376,7 +377,7 @@ bool FS47HighwayUfo::CanStart(bool Forced)const
  // LOOP-R13B-20261117: a week case's night is the case's, from the slip hour to its end (a taking on the road would wreck it).
  if(M->IsFreeform()&&FS47WeekCase::WeekCaseNightHolds(M))return false;
  // A lit roof spotlight is seen from a long way off: that night it need not wait its usual turn.
- const bool bRoofLit=M->IsFreeform()&&M->Freeform&&M->Freeform->TruckLamp&&M->Freeform->TruckLamp->LitTonight(NightId());
+ const bool bRoofLit=M->IsFreeform()&&M->Freeform&&S47EconFollow::RoofLitTonight(*M->Freeform,NightId()); // (ECON-FOLLOW-20261122: or the work lights)
  if(M->IsFreeform()?NightId()-LastNight<(bRoofLit?1:3):LastNight>=0)return false;
  if(M->IsFreeform()&&M->Rhythm&&!M->Rhythm->Allow(TEXT("highway_ufo")))return false;
  // Story keeps the one south-bound stretch it was written with.
