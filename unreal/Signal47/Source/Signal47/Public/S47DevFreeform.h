@@ -62,6 +62,7 @@ private:
  void AddAfter(FS47DevEvents& E);
  void AddRunNight(FS47DevEvents& E);
  void AddTimePlace(FS47DevEvents& E);
+ void AddGrade(FS47DevEvents& E); // SCEN-GRADE-20261122: "Scenarios after night 30 (J to N)", scenario J on the old grade (S47GradeDev.cpp)
  void AddLand(FS47DevEvents& E);
  void AddReyes(FS47DevEvents& E);
  // The mailbox at the road and the post (S47Mail.h): the carrier now, the flag, fetching, the paper, a parcel; S47MailDev.cpp.

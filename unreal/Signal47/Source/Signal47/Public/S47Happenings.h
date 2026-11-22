@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Grade.h" // SCEN-GRADE-20261122
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
 #include "S47SchoolYard.h"
@@ -117,6 +118,19 @@ public:
  // condition asked as the night itself would ask it: the rhythm, the tier, the player's situation. Why: what stopped it.
  bool Request(const FString& Id,FString& Why){return StartEvent(Id,FString(),false,Why);}
  int32 DangersMet() const{return MetTotal;}
+ // SCEN-GRADE-20261122 (S47Grade.h, S47GradePlay.cpp): scenario J on the old grade, its state; for its game test (-S47GradeTest) and F10
+ // its night forced (Place empty: the seed's; bAlone: the night kept to it, the test's); where it stands, the figure, the stake and the
+ // four holes (road-local; false: not now); GradeHolds: nothing else starts while it stands with the player within FS47Grade::HoldsM of it,
+ // nor while the legs are (about to be) held, nor in its test; farther off the night's other things go on.
+ const FS47Grade& Grade() const{return QGrade;}
+ void DevGrade(const FString& Place,bool bAlone);
+ void DevGradeStop();
+ FString GradePlace() const;
+ bool GradeSpot(double& OutX,double& OutZ) const;
+ bool GradeFigure(double& OutX,double& OutZ) const;
+ bool GradeStake(double& OutX,double& OutZ) const;
+ bool GradeHoles(double& OutX,double& OutZ) const;
+ bool GradeHolds() const{return QGrade.Holding()||bGradeAlone||(QGrade.Up()&&GradeNearM<FS47Grade::HoldsM);}
  // SCEN-CATTLEGUARD-20261121 (S47CattleGuard.h, S47CattleGuardPlay.cpp): scenario B at the cattle guard, its state, and for its game test
  // (-S47CattleGuardTest) the place it is at and its rules live outside a real game. Place empty: the seed's.
  const FS47CattleGuard& CattleGuard() const{return CGuard;}
@@ -863,6 +877,25 @@ private:
  // CLOSE-ENCOUNTERS-20261118 (CE-5): the flashlight's flashes at lights over a place (not saved: a pattern is seconds long), and the
  // lights' answer, blinked back (SignalBack: dark and bright steps still to come, at SignalNext, main's seconds).
  void StepSignal();
+ // SCEN-GRADE-20261122 (S47GradePlay.cpp): the scenario's state (saved "grade"), the place and the night F10 or the test forced, the night
+ // kept to it (the test's), what is drawn and heard (the thing, the figure, the glint, the holes; the hum at it and at the stake, high in
+ // the warning), the legs held (the walker's MoveScale is this scenario's while so), the fade after the lost minutes, the lamp's flicker,
+ // the needle's next toast, when 1420 or the CB may be tried, and the place's index (no string made each frame). GradeNearM: the player's
+ // road metres from it at the last step (GradeHolds); bGradeTaking: only while its taking's FS47Taken::TakeNow runs (HoldsTaking: the
+ // held legs' meeting, already counted, ends in it).
+ FS47Grade QGrade;
+ FString GradeDevPlace;
+ bool bGradeForce=false,bGradeAlone=false,bGradeShown=false,bGradeHum=false,bGradeHumHi=false,bGradeStakeHum=false,bGradeHeldMove=false,bGradeVisorShown=false,bGradeHolesShown=false;
+ bool bGradeTaking=false;
+ int32 GradeNeedleNight=0,GradeFileKinds=0;
+ double GradeFadeLeft=0,GradeFlick=-1,GradeNeedleIn=0,GradeCallTry=0,GradeLostClock=0,GradeBodyTry=0;
+ double GradeNearM=1e9;
+ FString GradeLostAt;
+ void StepGrade(double Dt);
+ void GradeRelease();
+ void GradeHide(bool bHoles);
+ void GradeFile(int32 Night);
+ int32 GradePlaceIndex() const;
  // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): the scenario's state (saved "cguard"), the place F10 or the test gave it, its rules
  // live for the test, the crossing it asked for (bGuardStart while StartEvent runs; bGuardLive while that road glimpse is under way),
  // where and from which side, the radio's beat, the coyotes running, and when a refused crossing may be asked again.

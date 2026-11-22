@@ -54,6 +54,7 @@
 #include "S47CaseFieldTests.h"
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
+#include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
@@ -798,6 +799,7 @@ void AS47HUD::Start()
 		M->Freeform = MakeShared<FS47FreeformSession>(M);
 		M->HighwayUfo = MakeShared<FS47HighwayUfo>(M);
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
+		M->GradeTest = MakeShared<FS47GradeTest>(M); // SCEN-GRADE-20261122
 		M->CattleGuardTest = MakeShared<FS47CattleGuardTest>(M);
 		M->ArroyoTest = MakeShared<FS47ArroyoTest>(M); // SCEN-ARROYO-20261121
 		M->CairnTest = MakeShared<FS47CairnTest>(M);
