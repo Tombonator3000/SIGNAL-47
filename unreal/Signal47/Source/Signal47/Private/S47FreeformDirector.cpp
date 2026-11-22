@@ -1,4 +1,6 @@
 #include "S47FreeformDirector.h"
+#include "S47PhotoLoop.h"
+#include "S47TownSites.h"
 #include "S47Tripo5.h"
 #include "S47Dossier.h"
 #include "S47PhotoOwn.h"
@@ -2351,6 +2353,16 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    if(bIn)Shot.Targets.Add({Key,Centre});
   }
  }
+ // PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.Coherence): a known landmark legible in the frame by the same test (BoxSight), kept on it
+ // as S47PhotoLoop::LandmarkTarget + id at its place: the windmill on the Baca lease (below, with the places) and the trailer park's water
+ // tower; the array and the diner's sign are the album's own subjects (S47AlbumSubjects).
+ const bool bMarks=S47PhotoLoop::Coherence();
+ auto Landmark=[&Shot](const TCHAR* Mark,const FVector2D& At){const FString Key=S47PhotoLoop::LandmarkKey(Mark);if(!Shot.Targets.ContainsByPredicate([&Key](const TPair<FString,FVector2D>& T){return T.Key==Key;}))Shot.Targets.Add({Key,At});};
+ if(bMarks&&M->Freeform&&M->Freeform->TownSites)
+ {
+  FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);
+  if(M->Freeform->TownSites->TowerPhotoBody(Box,Parts)&&BoxSight(Box,Parts,Centre,Bounds)>=.025)Landmark(TEXT("tower"),Centre);
+ }
  // TOM-PHOTOCLAIM-20261117: the place of the land largest and legible in the frame, for PLACE on the photo desk (FS47Places::FramePlace).
  if(M->Freeform&&M->Freeform->Places)
  {
@@ -2362,6 +2374,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    if(!M->Freeform->Places->PhotoBody(Id,Box,Parts))continue;
    const double Size=BoxSight(Box,Parts,Centre,Bounds);
    if(Size>=.025&&Size>Most){Most=Size;Biggest=Id;BiggestAt=Centre;}
+   if(bMarks&&Size>=.025&&Id==TEXT("windmill"))Landmark(TEXT("windmill"),Centre); // PHOTO-LOOP-20261122
   }
   if(!Biggest.IsEmpty())Shot.Targets.Add({FString(FS47Places::FramePlaceTarget)+Biggest,BiggestAt});
  }
@@ -2639,9 +2652,15 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  // the allowance as close work is; never for a frame of a place and night paid before
  int32 HotPay=0;
  if(C->bHot&&!bBefore&&S47LoopLedger::On()){HotPay=M->Freeform->EarnOutside(S47LoopLedger::HotFramePay,TEXT("hot frame"));if(HotPay>0)M->Freeform->SlipNote(FString::Printf(TEXT("+$%d hot frame, they were watching"),HotPay));}
+ // PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.Coherence): its subject with a known landmark in the frame pays outside the allowance, as
+ // close work does (never for a frame of a place and night paid before, a place's own photograph or the trail camera's); on the slip, or said
+ const FString Mark=S47PhotoLoop::Coherence()&&!bBefore?S47PhotoLoop::CoherentWith(Shot->Targets,C->Id,Shot->Text.StartsWith(TEXT("Trip camera"))):FString();
+ const int32 CoPay=Mark.IsEmpty()?0:M->Freeform->EarnOutside(S47PhotoLoop::CoherencePay,TEXT("coherence"));
+ if(CoPay>0&&!M->Freeform->SlipNote(S47PhotoLoop::SlipLine(Mark,CoPay))&&M->UI)M->UI->Toast(S47PhotoLoop::ToastLine(Mark,CoPay),5);
  if(FS47Places::PlaceOfClaim(C->Id).IsEmpty())FS47Witness::PayPhoto(M,*Shot); // (TOM-SLIPFINDS-20261117: never on a place's $1) N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,
   bBefore?TEXT(""):TEXT(" (applied to outstanding supply credit first)"),bBefore?*FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):TEXT("Paid once per incident.")));Changed();
+ if(CoPay>0)M->Freeform->AppendFinding(TEXT("photo-registration.")+C->Id,S47PhotoLoop::ReceiptLine(Mark,CoPay)); // PHOTO-LOOP-20261122
  const FString Plain=Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):bBefore?FString(TEXT("OPS registered the field photograph. "))+FS47FreeformSession::PaidBeforeLine(TEXT("photograph"))
   :FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment."));
  if(bSlip)
@@ -2663,6 +2682,16 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  const bool bSlip=M->Freeform->OpenSlip(); // LOOP-LEDGER-20261120: one stamped pay slip
  const int32 Paid=M->Freeform->RegisterNightPhoto(Shot->Id,Shot->Clock,true,Shot->Text,Shot->Targets);
  if(Paid<0){if(bSlip)M->Freeform->SlipDepth=0;return false;} // (refused: nothing was paid, the slip is torn up unsaid)
+ // PHOTO-LOOP-20261122 (s47.photo.Coherence): the night's subject is in the frame (NightPhotoShows); with a known landmark too, outside the allowance
+ if(const FString Mark=S47PhotoLoop::Coherence()?S47PhotoLoop::LandmarkIn(Shot->Targets,Shot->Text.StartsWith(TEXT("Trip camera"))):FString();!Mark.IsEmpty())
+ {
+  const int32 CoPay=M->Freeform->EarnOutside(S47PhotoLoop::CoherencePay,TEXT("coherence"));
+  if(CoPay>0)
+  {
+   M->Freeform->AppendFinding(TEXT("field-registration.")+Shot->Id,S47PhotoLoop::ReceiptLine(Mark,CoPay));
+   if(!M->Freeform->SlipNote(S47PhotoLoop::SlipLine(Mark,CoPay))&&M->UI)M->UI->Toast(S47PhotoLoop::ToastLine(Mark,CoPay),5);
+  }
+ }
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03
  Changed();
  if(bSlip)M->Freeform->CloseSlip(TEXT("FIELD RECORD"),Paid>0?FString():FString(TEXT("This week's field allowance is used up: no allowance for it.")));

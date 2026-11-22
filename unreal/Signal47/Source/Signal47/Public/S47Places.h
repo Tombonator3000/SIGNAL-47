@@ -100,7 +100,26 @@ public:
   FString Why;
   // TOM-SLIPFINDS-20261117 (Tom: «sirkelen forsvant ikke da jeg hadde vært på Saucer Rock»): the place it points at has been looked at
   // while the slip was live (ResolveAt): its circle and wedge are off the map, its row ticked. Saved as "resolved"; an older save has none.
-  bool bResolved=false;};
+  bool bResolved=false;
+  // PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.NarrowAfterMiss): VisitAt, the clock its circle was first stood in (or its place looked
+  // at while it was live), -1 never; bJudged, that trip has been set against what came back (TripOver, FS47Places::JudgeTrip); bNarrowed,
+  // given a step narrower after two empty trips (its slip says so). Saved as "visitAt", "judged" and "narrowed", each only when set; an
+  // older save has none (its visited slips are never judged).
+  double VisitAt=-1;bool bJudged=false,bNarrowed=false;};
+ // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): the trips. A trip into a circle that brought nothing back is a miss (S47PhotoLoop::
+ // TripFound, and the slip's find at its place), one that did clears them; after S47PhotoLoop::MissesToNarrow in a row NarrowDue is true
+ // and the next bearing given (a slip from SARO, the array's burst, a landing called in, the drive-out's call) is a step narrower; giving
+ // it spends them (NarrowSpent). Saved as "misses", only when there are any. TripOver (pure): back within S47PhotoLoop::BackAtSaroM of
+ // SARO TripLeadS after the circle was entered, TripWindowS after it, or once its slip has gone cold.
+ int32 Misses() const{return MissCount;}
+ bool NarrowDue() const;
+ void NarrowSpent(const TCHAR* What);
+ static bool TripOver(const FBearing& B,double Now,bool bBackAtSaro);
+ // PHOTO-LOOP-20261122 (s47.photo.DriveOut, S47DriveOut.cpp): a circle from what somebody out there called in (ANYWHERE: vague, off the true
+ // line by AzOff, its circle round To but not on it, RingOf's rule): NoteCall, once a day, on NOW in the CB's words; it takes none of the
+ // night's pointing-out. Spread: the give or take; LiveFor: seconds it is live. True when it was pencilled.
+ static constexpr const TCHAR* NoteCall=TEXT("call");
+ bool CallCircle(const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double AzOff,float RingRoll,double LiveFor);
  // LOOP-R2-NOTE-20261116 (critic, round 2: «SaroKnows skal sende spilleren UT», «Equipment-netter trenger feltmål»): a circle toward
  // Target (road-local ToX, ToZ) from SARO that takes none of the night's pointing-out (never MayPointOut, LastFixDay or the printer's
  // slip): on the map as any slip's circle, on NOW (SlipRows, its own words) until it has been stood in or LiveFor seconds have gone.
@@ -359,6 +378,8 @@ private:
  bool bWideSaid=false;FString WideKey;double WideIn=0;
  static FString WideKeyOf(const FBearing& B);
  int32 LastFixDay=0;
+ int32 MissCount=0; // PHOTO-LOOP-20261122: trips in a row that brought nothing back (saved "misses")
+ void JudgeTrip(FBearing& B,double Now); // PHOTO-LOOP-20261122: the trip into B's circle is over: a miss or not
  void StepSlips(double Dt); // D45-20261110: the player inside a live slip's circle checks it
  // FIELD-SOURCES-20261114 trinn 2: the feed cable under the printer (built once SARO's room is there), usable while it is loose
  void StepPatch();

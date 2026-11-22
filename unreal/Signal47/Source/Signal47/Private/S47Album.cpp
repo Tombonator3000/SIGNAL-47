@@ -1,6 +1,7 @@
 // core/album.ts
 #include "S47Album.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoLoop.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -193,6 +194,30 @@ FS47AlbumShot FS47Album::Expose()
 		Shot.Targets.RemoveAll([&X](const TPair<FString, FVector2D>& T) { return T.Key == X.S->Target; });
 		Shot.Targets.Add(TPair<FString, FVector2D>(X.S->Target, FVector2D(Q.U, Q.V)));
 	}
+	// PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.Coherence): a known landmark in the frame keeps its target even when the caption had no
+	// room to name it (two names at most, one of a group): in the frame, legible (MIN_SCORE) and in the clear, as InFrame asks of what it
+	// names; its three likeliest points at most are traced, once a frame (never every frame).
+	if (F && S47PhotoLoop::Coherence())
+		for (const FS47Subject& S : List)
+		{
+			if (!S.Target.StartsWith(S47PhotoLoop::LandmarkTarget) || Shot.Targets.ContainsByPredicate([&S](const TPair<FString, FVector2D>& T) { return T.Key == S.Target; })) continue;
+			int32 Tried = 0;
+			for (const FVector& P : S.At)
+			{
+				if (Tried >= 3) break;
+				const double Dist = FVector::Dist(P, Cam.Pos);
+				if (Dist > S.Max.Get(120) * S47CameraKit::Reach(F->Zoom) || Dist < 0.25) continue;
+				const FS47Projection Q = F->Project(P);
+				if (!Q.bFront || Q.U < 0.01 || Q.U > 0.99 || Q.V < 0.01 || Q.V > 0.99) continue;
+				const double Ang = S.Ang ? *S.Ang : FMath::RadiansToDegrees(FMath::Atan(S.R.Get(1) / Dist));
+				const double Off = FMath::Min(1.0, FMath::Sqrt(FMath::Square((Q.U - 0.5) * US47FieldCamera::PHOTO_W / US47FieldCamera::PHOTO_H) + FMath::Square(Q.V - 0.5)) / 0.9);
+				if (S.W.Get(1) * FMath::Min(1.0, Ang / 8) * (1 - 0.5 * Off) < MIN_SCORE) continue;
+				++Tried;
+				if (Blocked(Cam.Pos, P, S.R.Get(1), S.bSky ? 1500 : 1e30)) continue;
+				Shot.Targets.Add(TPair<FString, FVector2D>(S.Target, FVector2D(Q.U, Q.V)));
+				break;
+			}
+		}
 	if (D.Tag && Snap.bRendered) D.Tag(Shot);
 	Data.Shots.Add(Shot);
 	// The saves have room for so many negatives: the oldest give theirs up.

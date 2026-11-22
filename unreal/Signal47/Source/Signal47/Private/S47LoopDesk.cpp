@@ -2,6 +2,9 @@
 // S47Freeform.h. The existing dials, the existing cross and the existing photograph registration: nothing new to learn, the take now
 // asks for the GAIN dial while it is written, the cross is clicked a point at a time, and a print is paid as it comes out of the fixer.
 #include "S47LoopDesk.h"
+#include "S47PhotoLoop.h"
+#include "S47Album.h"
+#include "S47Night.h"
 #include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
 #include "S47Audio.h"
@@ -215,16 +218,32 @@ void FS47FreeformSession::FinishDesk(FJob& J)
 }
 int32 FS47FreeformSession::RegisterAtBench(const FString& PhotoId)
 {
- if(!S47LoopDesk::On()||!RulesLive()||InTutorial()||!Director||PhotoId.IsEmpty())return 0;
+ // PHOTO-LOOP-20261122 (s47.photo.PayAtPickup): the bench pays with either setting (S47PhotoLoop::BenchPays)
+ if(!S47PhotoLoop::BenchPays()||!RulesLive()||InTutorial()||!Director||PhotoId.IsEmpty())return 0;
+ TGuardValue<bool> AtBench(bLabRegister,true); // CanRegisterPhotoEvidence: the bench stands in for the OPS desk, for these calls only
+ return RegisterOnPrint(PhotoId,TEXT("wet bench"));
+}
+// PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.PayAtPickup): a print collected over the Caliche film counter, back from the Socorro lab, is
+// registered and paid there, the counter standing in for the OPS desk (bCounterRegister) as the bench does
+int32 FS47FreeformSession::RegisterAtCounter(const FString& PhotoId)
+{
+ if(!S47PhotoLoop::PayAtPickup()||!RulesLive()||InTutorial()||!Director||PhotoId.IsEmpty())return 0;
+ TGuardValue<bool> AtCounter(bCounterRegister,true);
+ return RegisterOnPrint(PhotoId,TEXT("film counter"));
+}
+int32 FS47FreeformSession::RegisterOnPrint(const FString& PhotoId,const TCHAR* Where)
+{
+ if(!Director||PhotoId.IsEmpty())return 0;
  TArray<S47LoopDesk::FClaimRef> Refs;
  for(const FS47FreeformDirector::FPhotoClaim& C:Director->PhotoClaims())Refs.Add(S47LoopDesk::FClaimRef{C.Id,C.PhotoId,C.bPaid});
  const TArray<FString> Ids=S47LoopDesk::BenchClaims(Refs,PhotoId);
  int32 Registered=0;
- {
-  TGuardValue<bool> AtBench(bLabRegister,true); // CanRegisterPhotoEvidence: the bench stands in for the OPS desk, for these calls only
-  for(const FString& Id:Ids)Registered+=Director->RegisterPhotoClaim(Id)?1:0;
- }
- if(Registered>0)UE_LOG(LogTemp,Display,TEXT("S47: desk: %d claim(s) on %s registered at the wet bench"),Registered,*PhotoId);
+ for(const FString& Id:Ids)Registered+=Director->RegisterPhotoClaim(Id)?1:0;
+ // PHOTO-LOOP-20261122 (s47.photo.PayAtPickup): and the night's field record a print with no claim of its own is (FieldRecordDue), here too
+ if(S47PhotoLoop::PayAtPickup()&&M&&M->Night&&M->Night->Album)
+  if(const FS47AlbumShot* Shot=M->Night->Album->Shots().FindByPredicate([&PhotoId](const FS47AlbumShot& S){return S.Id==PhotoId;}))
+   if(Shot->IsDeveloped()&&FieldRecordDue(*Shot))Registered+=Director->RegisterFieldRecord(PhotoId)?1:0;
+ if(Registered>0)UE_LOG(LogTemp,Display,TEXT("S47: %d claim(s) on %s registered at the %s"),Registered,*PhotoId,Where?Where:TEXT("pickup"));
  return Registered;
 }
 
@@ -281,6 +300,17 @@ bool S47LoopDesk::SelfTest(TArray<FString>& Lines)
   Check(Got.Num()==2&&Got[0]==TEXT("strange.shade.n3")&&Got[1]==TEXT("observer")&&BenchClaims(Claims,FString()).IsEmpty()&&BenchClaims(Claims,TEXT("album9")).IsEmpty()
    &&BenchLine(0).IsEmpty()&&BenchLine(1).Contains(TEXT("STAMPED AT THE BENCH")),TEXT("a collected print registers its own unpaid claims; a paid one and another print's are left"));
  }
+ return bOk;
+}
+// PHOTO-LOOP-20261122 (S47PhotoLoop.h): the pure rules, and the pickup's stand-ins never left on
+bool FS47FreeformSession::PhotoLoopSelfTest(TArray<FString>& Lines)
+{
+ bool bOk=S47PhotoLoop::SelfTest(Lines);auto Check=[&](bool B,const FString& Name){bOk&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+TEXT("PHOTO-LOOP: ")+Name);return B;};
+ FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
+ const bool bNone=S.RegisterAtCounter(TEXT("album1"))==0&&S.RegisterAtBench(TEXT("album1"))==0&&!S.bCounterRegister&&!S.bLabRegister;
+ bool bStandIn=false;{TGuardValue<bool> AtCounter(S.bCounterRegister,true);bStandIn=!S.CanRegisterPhotoEvidence();}
+ Check(bNone&&bStandIn&&!S.bCounterRegister,TEXT("(b) without the station nothing is registered at the counter or the bench, and neither stand-in is left on"));
+ S.Stop();
  return bOk;
 }
 bool FS47FreeformSession::DeskSelfTest(TArray<FString>& Lines)

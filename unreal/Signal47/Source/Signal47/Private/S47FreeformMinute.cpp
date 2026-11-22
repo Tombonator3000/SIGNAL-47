@@ -122,6 +122,7 @@ namespace S47FreeformMinuteLocal
   {TEXT("eyes_window"),TEXT("eyes,window")},{TEXT("cemetery_lamp"),TEXT("lantern")},{TEXT("shack_lamp"),TEXT("shacklamp")},{TEXT("road_flare"),TEXT("flare")},
   {TEXT("carcass"),TEXT("carcass,deadcow*")},{TEXT("cattle_ring"),TEXT("cattle")},{TEXT("rv"),TEXT("rv")},{TEXT("missing"),TEXT("pickup")},
   {TEXT("house_lit"),TEXT("litwin")},{TEXT("cinema_film"),TEXT("cinemalight")},
+  {TEXT("drive_out"),TEXT("driveout_*")}, // PHOTO-LOOP-20261122 (S47DriveOut.cpp): the rig by the gate, its reverse lamps or the gate itself
   {TEXT("cairn_stones"),TEXT("cairnring,place:cairn")},{TEXT("trough_birds"),TEXT("deadbirds,place:trough")},
   {TEXT("windmill_knock"),TEXT("place:windmill")},{TEXT("mine_knock"),TEXT("place:mine")},
   {TEXT("road_tracks"),TEXT("roadtracks*")},{TEXT("truck_tracks"),TEXT("tracks,roadtracks*")},

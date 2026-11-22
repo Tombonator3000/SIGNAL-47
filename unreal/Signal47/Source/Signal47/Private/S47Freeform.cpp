@@ -2199,6 +2199,7 @@ bool FS47FreeformSession::Spend(int32 Amount,bool bEmergency)
 bool FS47FreeformSession::CanRegisterPhotoEvidence() const
 {
  if(bLabRegister)return HasPower()&&M&&M->Player&&M->World&&!M->World->bDriving; // LOOP-DESK-20261120: the wet bench's RegisterAtBench stands in for the OPS desk
+ if(bCounterRegister)return M&&M->Player&&M->World&&!M->World->bDriving; // PHOTO-LOOP-20261122: the Caliche film counter (RegisterAtCounter), on the town's own power
  if(!HasPower()||!M||!M->Player||!M->World||!M->Web||!M->Web->IsLoaded()||M->World->Area!=TEXT("saro")||M->Web->Area()!=TEXT("saro")||M->World->bDriving||M->World->bBusy)return false;
  const auto* Item=M->Web->Item(TEXT("opsTerminal"));if(!Item||(!Item->bBox&&!M->Web->ObjAt(Item->Node)))return false;
  const FVector At=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal"))),P=M->Player->Pos;
@@ -6703,6 +6704,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=TempoSelfTest(Lines); // LOOP-R7B-20261116
  OK&=DirectionSelfTest(Lines); // LOOP-DIRECTION-20261120
  OK&=DeskSelfTest(Lines); // LOOP-DESK-20261120
+ OK&=PhotoLoopSelfTest(Lines); // PHOTO-LOOP-20261122 (S47PhotoLoop.h)
  OK&=FS47RuleBreak::SelfTest(Lines); // N1110 (N1110-6): the rule taught, and broken once
  OK&=FS47IdleLure::SelfTest(Lines); // IDLE-LURE-20261112 (Tom): a visit drawn to the truck left idling: its touch, its strike, and what ends it
  { // N1110 (PLAY-31-34): broken ceiling tubes keep through a save; nonsense is dropped; 0 and 1 (the working light) never break

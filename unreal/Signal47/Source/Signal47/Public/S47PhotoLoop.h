@@ -1,0 +1,111 @@
+#pragma once
+#include "CoreMinimal.h"
+struct FS47AlbumShot;
+
+// PHOTO-LOOP-20261122 (Tom 22 November, A4 (a) to (d) of the question sheet: yes to all four; PHOTO-OWN-20261120 and the critics' reading
+// of the photo loop, Docs/Research/Gameplay/FOTO_LOKKE_KRITIKK_2026-11-20.md): a photograph a skill, a wasted trip something learned.
+// Four changes woven into what is there, each with a console variable that brings the old behaviour back (0):
+//   s47.photo.Coherence       1: a frame that shows its subject and a known landmark pays CoherencePay more, outside the week's field
+//                                allowance, as close work does; the pay slip and the print say which landmark. The landmarks are kept on
+//                                the frame at the exposure as LandmarkTarget + id, by the photo tests that are there: the album's own
+//                                subjects (the dish array, only from ArrayOutM outside it; the Mesa Diner's sign) and the Director's frame
+//                                test of drawn things (the windmill on the Baca lease, the trailer park's water tower).
+//   s47.photo.PayAtPickup     1: what a print is owed (its claims and its night's field record) is registered and paid as the print is
+//                                picked up: from the fixer tray at SARO's wet bench, or over the Caliche film counter; OPS files what is left
+//                                (an older print, one picked up with this at 0). Not when it is developed.
+//   s47.photo.NarrowAfterMiss 1: a trip into a bearing's circle that brought nothing back (no frame with something on it, no find taken)
+//                                is a miss; after MissesToNarrow of them in a row the next bearing given is a step narrower (the mended
+//                                branches' ladder, FS47Places::SpreadFor), a bearing called in from out there never under CallFloor
+//                                (DECISIONS, ANYWHERE: at least 15 degrees). The slip says so; a trip that brought something back clears them.
+//   s47.photo.DriveOut        1: once in each EveryNights nights from FromNight, a harmless thing to drive out to: two lights backing a
+//                                stock trailer up to a gate far out on the land, called in on the CB (or passed on by Dale on the walkie),
+//                                the ANYWHERE way: a vague circle on the map, a photo chance, nothing explained (S47DriveOut.cpp).
+// Saved: nothing here. The landmark is a target on the frame (saved with the album), the misses and a trip's start are the bearings'
+// (FS47Places, optional keys), the drive-out is its circle and its records. An older save reads as no misses and nothing to judge.
+namespace S47PhotoLoop
+{
+ SIGNAL47_API bool Coherence();
+ SIGNAL47_API bool PayAtPickup();
+ SIGNAL47_API bool NarrowAfterMiss();
+ SIGNAL47_API bool DriveOut();
+
+ // ---- (a) the frame that shows where
+ inline constexpr const TCHAR* LandmarkTarget=TEXT("freeform-landmark:");
+ inline constexpr int32 CoherencePay=10;
+ // The array counts only from this far outside it (every dish this far off): in the yard it stands behind every frame.
+ inline constexpr double ArrayOutM=150.;
+ // The landmarks by id, in the order they are named: "array", "windmill", "tower", "diner".
+ SIGNAL47_API const TArray<FString>& Landmarks();
+ SIGNAL47_API FString LandmarkKey(const FString& Id);
+ // "the dish array", "the windmill on the Baca lease", "the trailer park's water tower", "the Mesa Diner's sign"; empty for no landmark.
+ SIGNAL47_API FString LandmarkWords(const FString& Id);
+ // Pure: the landmark a frame (its Targets) shows with ClaimId's own subject ("freeform:" + ClaimId on it); empty when it shows none,
+ // when the claim is a place's own photograph (the place is the subject), when the landmark is the subject's own ground (a forced
+ // cabinet in the array), or for a trip camera's frame (nobody framed it).
+ SIGNAL47_API FString CoherentWith(const TArray<TPair<FString,FVector2D>>& Targets,const FString& ClaimId,bool bTrip);
+ // Pure: the landmark on a frame (a night's field record: its subject is in the frame by NightPhotoShows); empty for none or bTrip.
+ SIGNAL47_API FString LandmarkIn(const TArray<TPair<FString,FVector2D>>& Targets,bool bTrip);
+ // The words: the pay slip's line, the toast without a slip, the print's line at pickup, the receipt's tail.
+ SIGNAL47_API FString SlipLine(const FString& Id,int32 Pay);
+ SIGNAL47_API FString ToastLine(const FString& Id,int32 Pay);
+ SIGNAL47_API FString PrintLine(const FString& Id);
+ SIGNAL47_API FString ReceiptLine(const FString& Id,int32 Pay);
+
+ // ---- (b) paid as it is picked up
+ // The wet bench registers what its print is owed: with s47.loop.Desk (its claims, as before) or with PayAtPickup.
+ SIGNAL47_API bool BenchPays();
+ // The film counter's line as the prints are collected: Registered of them paid over the counter (PayAtPickup), or the old line.
+ SIGNAL47_API FString CounterLine(int32 Prints,int32 Registered,bool bAtPickup);
+
+ // ---- (c) a narrower bearing after empty trips
+ inline constexpr int32 MissesToNarrow=2,MostMisses=9;
+ // CallFloor: a bearing called in from out there is never narrower than this (DECISIONS, ANYWHERE). A trip is over once the player is back
+ // within BackAtSaroM of SARO (TripLeadS after the circle was entered), or TripWindowS after it was entered, or when its slip goes cold. A
+ // frame counts from TripLeadS before the circle was entered (taken on the way in).
+ inline constexpr double CallFloor=15.,TripWindowS=4*3600.,TripLeadS=600.,BackAtSaroM=300.; // (game seconds: a night of 11 hours goes by in about 45 minutes)
+ // Pure: one step narrower on the ladder of FS47Places::SpreadFor (40, 20, 12, 7, 4), never under Floor, never wider than Spread.
+ SIGNAL47_API double Narrower(double Spread,double Floor);
+ // Pure: whether a frame brought something back: a claim, a night's subject, or a small thing for the enlarger on it.
+ SIGNAL47_API bool FrameFinds(const FS47AlbumShot& Shot);
+ // Pure: whether any frame taken from From - TripLeadS to To brought something back.
+ SIGNAL47_API bool TripFound(const TArray<FS47AlbumShot>& Shots,double From,double To);
+ // Pure: the misses after a trip (found: none).
+ inline int32 MissesAfter(int32 Misses,bool bFound){return bFound?0:FMath::Min(FMath::Max(0,Misses)+1,MostMisses);}
+ // The words: the slip's own line (upper case), the record's tail, the call's tail, the toast when the second miss is in.
+ SIGNAL47_API FString NarrowSlipWords(double Spread);
+ SIGNAL47_API FString NarrowRecordWords(double Spread);
+ SIGNAL47_API FString NarrowSaid();
+ SIGNAL47_API FString MissToast();
+
+ // ---- (d) one harmless thing to drive out to
+ // One night in each EveryNights from FromNight (the seed's), the call between CallFrom and CallTo (hours of the night: 24 is midnight),
+ // never after CallLast. Its circle is live LiveS; the rig stands while it is, in the dark (to DarkUntil), or while the player is within
+ // StayNearM. Coming within ApproachM it backs the last BackM to the gate over BackS seconds, in two pulls (then a door and the trailer's
+ // gate on its chain, heard within HeardM). Seen within SeenM (its own lamps), made out within MakeOutM; drawn within DrawnM.
+ inline constexpr int32 FromNight=3,EveryNights=4;
+ inline constexpr double CallFrom=22.,CallTo=24.5,CallLast=26.,DarkUntil=29.5,LiveS=150*60.,BackS=75.,BackM=7.,RestM=8.4,ApproachM=700.,StayNearM=500.,SeenM=900.,MakeOutM=150.,HeardM=300.,DrawnM=1500.;
+ inline constexpr const TCHAR* EventId=TEXT("drive_out");
+ inline constexpr const TCHAR* RecordKey=TEXT("drive_out_d");     // + the day: the night record of OUT ON THE LAND (seen)
+ inline constexpr const TCHAR* CallKey=TEXT("drive_out_call_d");  // + the day: the call, a field note (heard)
+ inline constexpr const TCHAR* RigKind=TEXT("driveout_rig");
+ inline constexpr const TCHAR* ReverseKind=TEXT("driveout_reverse");
+ inline constexpr const TCHAR* GateKind=TEXT("driveout_gate");
+ // Pure: the night of Night's block of EveryNights that has it (0 before FromNight), and whether Night is that night.
+ SIGNAL47_API int32 NightOfBlock(int32 Seed,int32 Night);
+ SIGNAL47_API bool Tonight(int32 Seed,int32 Night);
+ // Pure: the hour of the night its call comes (CallFrom to CallTo).
+ SIGNAL47_API double CallHour(int32 Seed,int32 Night);
+ // Pure: metres off its rest at Age seconds after it began backing (BackM at 0, 0 from BackS), and whether it is moving then.
+ SIGNAL47_API double BackOffset(double Age);
+ SIGNAL47_API bool Backing(double Age);
+ // The words: the stranger on the CB, Dale's gist on the walkie, the call's note, the record (bNear: made out), NOW's row.
+ SIGNAL47_API TArray<FString> CbLines(const FString& Place);
+ SIGNAL47_API FString DaleLine(const FString& Place);
+ SIGNAL47_API FString CallNote(const FString& Clock,const FString& Place);
+ SIGNAL47_API FString Record(const FString& Clock,const FString& Place,bool bNear);
+ SIGNAL47_API FString NearLine();
+ SIGNAL47_API FString NowRow(const FString& Where);
+ SIGNAL47_API FString MapSaid(const FString& MapKey);
+
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

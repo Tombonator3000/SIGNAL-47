@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
 #include "S47AlienVoice.h"
 #include "S47HeldView.h"
@@ -264,6 +265,7 @@ const TCHAR* const NightKeys[]={TEXT("cattle_ring_d"),TEXT("car_dies_d"),TEXT("c
  TEXT("eyes_window_d"),TEXT("beam_figure_d"),TEXT("dish_lights_d"), // N1110 (N1110-3): the camera moments' findings
  TEXT("windmill_knock_d"),TEXT("school_swing_d"),TEXT("mine_knock_d"),TEXT("bay_door_d"),TEXT("cemetery_lamp_d"),TEXT("shack_lamp_d"),TEXT("road_flare_d"),TEXT("cairn_stones_d"),TEXT("trough_birds_d"), // NIGHT31-PLACES-20261114
  TEXT("arcade_wakes_d"), // ARCADE-WAKES-20261122: the cabinet outside the diner (S47ArcadeWakes::KeyPrefix)
+ TEXT("drive_out_d"), // PHOTO-LOOP-20261122: the two lights by a far gate, seen (S47PhotoLoop::RecordKey; its call's note is no night record)
  TEXT("reply_d"),TEXT("lights_back_d"),TEXT("walkie_back_d"), // (WALKIE-CE5-20261118: channel 3's answer) CLOSE-ENCOUNTERS-20261118: CE-5, an answer to the player's own signal (S47CloseEncounter.h)
  TEXT("answer_d"), // LOOP-3-20261109: the answer on the monitor channel (S47Answer) is a night record of OUT ON THE LAND too
  // M1-REACH-20261121: humour's notes (each of its own kind) and the AM caller's are night records too: a note at OPS, a kind for the week's count
@@ -746,6 +748,39 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
    Out.Add({Ball,C,FVector(.07,.045,.12),Yaw,0,0,Belly,0,false});
    Out.Add({Ball,C+FVector(0,.012,.07*FMath::Cos(Yaw)),FVector(.045,.04,.045),Yaw,0,0,Body,0,false});
    if(I%3==0)Out.Add({Cube,C+FVector(.07,-.02,0),FVector(.13,.006,.05),Yaw+.6,0,0,Wing,0,false});
+  }
+  return Out;
+ }
+ // PHOTO-LOOP-20261122 (S47DriveOut.cpp, s47.photo.DriveOut): the harmless thing out by a far gate. A pickup and the slatted stock trailer
+ // it backs, of basic shapes (local +z the pickup's nose, the trailer's tail at z -7.3): its headlamps, and the two red lamps the caller saw.
+ TArray<FPiece> DriveOutRigParts()
+ {
+  TArray<FPiece> Out;const uint32 Body=0x2c4a7au,Under=0x1a1b1du,Tire=0x101012u,Alu=0x8b8e8fu,Slat=0x34363au,Chrome=0xb8bcbeu,Glass=0x1c262eu;
+  Out.Add({Cube,FVector(0,.52,.45),FVector(1.86,.26,5.2),0,0,0,Under,0,true});    // the frame under it all
+  Out.Add({Cube,FVector(0,.98,2.3),FVector(1.86,.62,1.5),0,0,0,Body,0,true});      // the hood
+  Out.Add({Cube,FVector(0,1.32,.95),FVector(1.86,1.24,1.25),0,0,0,Body,0,true});   // the cab
+  Out.Add({Cube,FVector(0,1.66,1.585),FVector(1.7,.5,.02),0,0,0,Glass,0,false});   // the windshield
+  Out.Add({Cube,FVector(0,.98,-1.0),FVector(1.86,.7,2.4),0,0,0,Body,0,true});      // the bed
+  Out.Add({Cube,FVector(0,.68,3.08),FVector(1.9,.22,.12),0,0,0,Chrome,0,false});   // the bumper
+  for(const double Wx:{-.93,.93})for(const double Wz:{2.0,-1.3})Out.Add({Cyl,FVector(Wx,.38,Wz),FVector(.76,.24,.76),0,0,HALF_PI,Tire,0,false});
+  Out.Add({Cube,FVector(0,.5,-2.55),FVector(.14,.12,1.1),0,0,0,Under,0,true});     // the trailer's tongue
+  Out.Add({Cube,FVector(0,1.33,-5.0),FVector(2.0,1.66,4.6),0,0,0,Alu,0,true});      // the stock trailer
+  for(const double Sy:{1.05,1.45,1.85})for(const double Sx:{-1.012,1.012})Out.Add({Cube,FVector(Sx,Sy,-5.0),FVector(.02,.1,4.4),0,0,0,Slat,0,false});
+  for(const double Wx:{-1.02,1.02})for(const double Wz:{-4.55,-5.45})Out.Add({Cyl,FVector(Wx,.36,Wz),FVector(.72,.22,.72),0,0,HALF_PI,Tire,0,false});
+  for(const double Lx:{-.85,.85})Out.Add({Ball,FVector(Lx,.95,-7.32),FVector(.16),0,0,0,0xff2a18u,60.f,false}); // the two red lamps
+  for(const double Lx:{-.62,.62})Out.Add({Ball,FVector(Lx,1.0,3.06),FVector(.17),0,0,0,0xfff0d2u,50.f,false}); // the headlamps
+  return Out;
+ }
+ // The pipe gate it backs up to (local x across it), its two posts, and the wire of the fence running off either side to the next post.
+ TArray<FPiece> DriveOutGateParts()
+ {
+  TArray<FPiece> Out;const uint32 Post=0x4e4234u,Pipe=0x8f918cu,Wire=0x3a3a38u;
+  for(const double Px:{-2.45,2.45})Out.Add({Cyl,FVector(Px,.75,0),FVector(.16,1.5,.16),0,0,0,Post,0,true});
+  for(const double Ry:{.42,.78,1.14})Out.Add({Cube,FVector(0,Ry,0),FVector(4.7,.06,.06),0,0,0,Pipe,0,false});
+  for(const double Side:{-1.,1.})
+  {
+   for(const double Wy:{.55,.95,1.3})Out.Add({Cube,FVector(Side*8.45,Wy,0),FVector(12.,.02,.02),0,0,0,Wire,0,false});
+   Out.Add({Cyl,FVector(Side*14.45,.6,0),FVector(.1,1.2,.1),0,0,0,Post,0,false});
   }
   return Out;
  }
@@ -2159,6 +2194,11 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("rabbits"))Spec=S47Hap::RabbitParts();
  else if(Kind==TEXT("devil"))Spec=S47Hap::DevilParts();
  else if(Kind==TEXT("tracks"))Spec=S47Hap::TrackParts();
+ // PHOTO-LOOP-20261122 (S47DriveOut.cpp): the rig with its headlamps and the two red lamps (they light the ground under them), the white
+ // reverse lamps apart (lit only while it backs), the gate apart (it stays where it is while the rig moves)
+ else if(Kind==S47PhotoLoop::RigKind){Spec=S47Hap::DriveOutRigParts();Lamps.Add({FVector(0,.9,4.6),0xfff0d2,5200.f,2600.f});for(const double Lx:{-.85,.85})Lamps.Add({FVector(Lx,.95,-7.7),0xff2412,1100.f,650.f});}
+ else if(Kind==S47PhotoLoop::ReverseKind){for(const double Lx:{-.55,.55})Spec.Add({S47Hap::Ball,FVector(Lx,.95,-7.34),FVector(.09),0,0,0,0xfff6e8u,30.f,false});Lamps.Add({FVector(0,.9,-8.),0xfff2e0,900.f,700.f});}
+ else if(Kind==S47PhotoLoop::GateKind)Spec=S47Hap::DriveOutGateParts();
  else if(Kind==TEXT("pickup")){if(!Exists(S47Hap::PickupModel))return nullptr;Spec.Add({S47Hap::PickupModel,FVector::ZeroVector,FVector(1),0,0,0,0x2c4a7au,0,true});UseId=TEXT("ff:hap:missing");}
  else if(Kind==TEXT("chair"))Spec=S47Hap::ChairParts();
  // M7, the big night (S47BigNight.cpp): what stands out there for a few seconds, and what it leaves.
@@ -3468,6 +3508,7 @@ void FS47Happenings::Step(double Dt)
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepSiege(Dt); // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): scenario L, nights 34 to 45; the siege is the night's danger and asks for it, a taking the gate
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
+ StepDriveOut(Dt); // PHOTO-LOOP-20261122 (S47DriveOut.cpp): once in four nights, two lights by a far gate, called in; harmless
  StepPump(Dt); // SCEN-PUMP-20261122 (S47PumpPlay.cpp): its own nights (33 to 42), hours and tiers; its coming at the player is the night's danger and asks for it
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
@@ -4908,9 +4949,15 @@ void FS47Happenings::CallHeard(int32 Ser,uint32 Gen)
  const bool bAtSaro=M->Web&&M->Web->Area()==TEXT("saro");
  // LOOP-4: at SARO a landing's bearing on the map is the night's one pointing-out at the land; with none left it is only heard.
  const bool bPin=bFresh&&CallPins(bLanding,bAtSaro,bLanding&&bAtSaro&&!S->bKnown&&!BigOwns(Night)&&TakePointOut(F->Director.Get(),Night));
- const bool bMapped=CallMarks(*S,bFresh,bPin,FVector2D(SaroX,SaroZ),FS47NightRhythm::Roll(F->Seed(),S->Night,0x43414c4cu^uint32(Ser)),CallSpread);
+ // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): after two trips out that brought nothing back, a landing called in is a step narrower,
+ // never under S47PhotoLoop::CallFloor (DECISIONS, ANYWHERE: at least 15 either way); spent once it is on the map that narrow
+ const bool bNarrow=bLanding&&F->Places&&F->Places->NarrowDue();
+ const double Wide=bNarrow?S47PhotoLoop::Narrower(CallSpread,S47PhotoLoop::CallFloor):CallSpread;
+ const bool bMapped=CallMarks(*S,bFresh,bPin,FVector2D(SaroX,SaroZ),FS47NightRhythm::Roll(F->Seed(),S->Night,0x43414c4cu^uint32(Ser)),Wide);
+ const bool bTighter=bMapped&&bNarrow&&S->Spread<CallSpread-.5;
+ if(bTighter)F->Places->NarrowSpent(TEXT("a landing called in"));
  if(bFresh)Noticed(bLanding?TEXT("landing"):TEXT("cb_stranded"),1e6,TEXT("the radio"),Ser);
- if(bMapped)Say(bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),3,5);
+ if(bMapped)Say((bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()))+(bTighter?S47PhotoLoop::NarrowSaid():FString()),3,5);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s at %s: the call was heard%s"),bLanding?TEXT("landing"):TEXT("cb_stranded"),*S->Place,!bFresh?TEXT(" after its night: nothing on the map"):bMapped?TEXT(", on the map"):TEXT(", nothing on the map (the night's pointing-out is spent)"));
  M->RequestAutosave();
 }
@@ -5838,7 +5885,11 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet||(!S.Place.IsEmpty()&&Held.Contains(S.Place)))return No(Held.IsEmpty()?TEXT("nowhere for it to point"):TEXT("nowhere for it to point but the mission's places"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
   double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
   // FIRSTHOUR-20261122: on the first night every branch back narrows it (FirstHourSpread: the west branch takes 20 degrees to 12)
-  const int32 B=Branches();const double Spread=bFirstHour?FirstHourSpread(B):B>0?FS47Places::SpreadFor(B):18.;
+  const int32 B=Branches();double Spread=bFirstHour?FirstHourSpread(B):B>0?FS47Places::SpreadFor(B):18.;
+  // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): after two trips out that brought nothing back, a step narrower (never the first
+  // night's line or the first hour's, which keep their own); spent once it is heard and kept, below
+  const bool bMiss=!bLine&&!bFirstHour&&F->Places&&F->Places->NarrowDue()&&S47PhotoLoop::Narrower(Spread,4.)<Spread;
+  if(bMiss)Spread=S47PhotoLoop::Narrower(Spread,4.);
   const double Az=bLine?FS47Places::ArcBearing(F->Seed(),SaroX,SaroZ,ToX,ToZ,Spread)
    :S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,ToX,ToZ)+(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x42525354u)-.5)*Spread);
   // ARRAY-WORK-20261120 (s47.array.Sectors): only heard where a working antenna listens; the core's cone always (the first night's line
@@ -5863,6 +5914,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(bFhBarn){S.X=FhBarn.X;S.Z=FhBarn.Y;S.Variant=TEXT("firsthour");}
   Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("burst");});Sites.Add(S);
   if(!bForced)TakePointOut(F->Director.Get(),PointNight);
+  if(bMiss)F->Places->NarrowSpent(TEXT("the array's burst")); // PHOTO-LOOP-20261122
   // D46-20261110 (D46-11): the place heard of on the map, the beeps, the printer, the finding and the line on the screen are the
   // event's script (Content/Director/Events/array_burst.json, built in the same: S47EventScript.h); here only its words.
   FS47EventCtx Beats;
@@ -5876,6 +5928,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!S47PhotoOwn::QuietBurst())S47EventScript::Play(M,TEXT("array_burst_told"),Beats); // PHOTO-OWN-20261120: the old line and thought
   // ARRAY-WORK-20261120: the printout names the dish that heard it
   if(!ArwHeard.IsEmpty())F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),FString::Printf(TEXT(" Heard on %s."),*ArwHeard));
+  if(bMiss)F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),S47PhotoLoop::NarrowRecordWords(Spread)); // PHOTO-LOOP-20261122: the printout says why
   // D46-20261110 (D46-3): on the first night Dale's set in OPS goes to snow with it for a moment (1420's caller says so the next evening).
   if(PointNight==1)FS47TvProgramme::JamFor(.95,2.);
   // FIRSTHOUR-20261122: the mission's three pulses twice after the script's pips (the same signal the truck and the barn give later);

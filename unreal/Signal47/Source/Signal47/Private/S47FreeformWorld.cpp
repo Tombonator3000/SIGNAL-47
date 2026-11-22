@@ -14,6 +14,7 @@
 #include "S47Freeform.h"
 #include "S47LoopLedger.h"
 #include "S47FreeformDirector.h"
+#include "S47PhotoLoop.h"
 #include "S47Observing.h"
 #include "S47Happenings.h"
 #include "S47FreeformCarry.h"
@@ -1086,13 +1087,17 @@ void FS47FreeformWorld::OpenShop()
     const TArray<FString> Got=M->Night->Album->CollectFromTown(M->Freeform->Clock());
     FString Find;
     for(const FString& Id:Got){const FString Line=M->Freeform->Enlarger?M->Freeform->Enlarger->Developed(Id):FString();if(Find.IsEmpty()&&!Line.IsEmpty())Find=Line;}
+    // PHOTO-LOOP-20261122 (s47.photo.PayAtPickup): what the prints are owed is registered and paid here, over the counter, as they are
+    // picked up (the finds the developing brought out included); OPS files what is left
+    int32 Paid=0;
+    if(S47PhotoLoop::PayAtPickup())for(const FString& Id:Got)Paid+=M->Freeform->RegisterAtCounter(Id);
     // PHOTO-OWN-20261120: the first print that shows something says what, here at the counter (not at the shutter)
     if(Find.IsEmpty()&&M->Freeform->Director)for(const FString& Id:Got){Find=M->Freeform->Director->PrintLine(Id);if(!Find.IsEmpty())break;}
     // SHUTTER-QUIET-20261120: and how many came back with nothing on them, plainly
     int32 Empty=0;if(M->Freeform->Director)for(const FString& Id:Got)Empty+=M->Freeform->Director->PrintEmpty(Id)?1:0;
     if(Empty>0)Find=S47PhotoOwn::EmptyLine(Empty,Got.Num())+(Find.IsEmpty()?FString():TEXT(" ")+Find);
     UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d prints collected at the Caliche film counter"),Got.Num());
-    Change(FString::Printf(TEXT("FILM COUNTER: %d print%s back from Socorro, in your album. OPS takes them like any from the darkroom."),Got.Num(),Got.Num()==1?TEXT(""):TEXT("s"))+(Find.IsEmpty()?FString():TEXT(" ")+Find));
+    Change(S47PhotoLoop::CounterLine(Got.Num(),Paid,S47PhotoLoop::PayAtPickup())+(Find.IsEmpty()?FString():TEXT(" ")+Find)); // (PHOTO-LOOP-20261122: the old line with PayAtPickup 0)
     OpenShop();
    },true,ShopOpen(),TEXT("Counter closed: open 08:00 to 20:00.")));
    if(Away>Back&&BackAt>Now)

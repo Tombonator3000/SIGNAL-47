@@ -1,5 +1,6 @@
 // story/albumSubjects.ts
 #include "S47AlbumSubjects.h"
+#include "S47PhotoLoop.h"
 #include "S47Props.h"
 #include "S47TownLayer.h"
 #include "S47Herd.h"
@@ -234,6 +235,18 @@ namespace S47AlbumSubjects
 		{
 			for (const FS47Abduction::FShown& R : Aw->Abduction->RecordsShown()) Add(TEXT("someone in a SARO jacket"), { FVector(R.At.X, R.At.Y + 1.1, R.At.Z) }, [](FS47Subject& S) { S.R = 0.5; S.Max = 400; S.Odd = JACKET(); S.H = 1.75; });
 			for (const FVector& R : Aw->Abduction->RingsShown()) Add(TEXT("a ring of flattened grass, white with frost"), { R }, [](FS47Subject& S) { S.R = 2.7; S.Max = 50; S.W = 2; });
+		}
+		// PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.Coherence): two known landmarks keep a target on the frame when they are in it (Expose):
+		// the dish array, only from out beyond every dish by ArrayOutM (in the yard it stands behind every frame), and the Mesa Diner's sign
+		if (S47PhotoLoop::Coherence())
+		{
+			double NearDish = 1e9;
+			for (int32 I = 0; I < Web->DishCount(); ++I) NearDish = FMath::Min(NearDish, FVector2D::Distance(FVector2D(Web->DishX(I), Web->DishZ(I)), FVector2D(Cam.X, Cam.Z)));
+			for (FS47Subject& S : Out)
+			{
+				if (S.Name == TEXT("the antennas") && Web->DishCount() > 0 && NearDish >= S47PhotoLoop::ArrayOutM) S.Target = S47PhotoLoop::LandmarkKey(TEXT("array"));
+				else if (S.Name == TEXT("the Mesa Diner sign")) S.Target = S47PhotoLoop::LandmarkKey(TEXT("diner"));
+			}
 		}
 		return Out;
 	}

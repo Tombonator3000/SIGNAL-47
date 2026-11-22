@@ -40,7 +40,9 @@ namespace
   // M1-REACH-20261121: humour's notes and the AM caller's: a pink car, a song, a small man, a tall one in the lights, a caller who has it wrong
   {TEXT("humor_car"),EKind::None},{TEXT("humor_singer"),EKind::None},{TEXT("humor_crossing"),EKind::None},{TEXT("humor_pump"),EKind::None},{TEXT("am_caller"),EKind::None},
   // ARCADE-WAKES-20261122: the diner's arcade cabinet waking by itself, nothing seen with it (as room 6's TV): no close encounter
-  {TEXT("arcade_wakes"),EKind::None}};
+  {TEXT("arcade_wakes"),EKind::None},
+  // PHOTO-LOOP-20261122 (S47DriveOut.cpp): two lights by a far gate, a pickup backing a stock trailer: no close encounter
+  {TEXT("drive_out"),EKind::None}};
  const TPair<const TCHAR*,EKind>* RowOf(const FString& Kind)
  {
   for(const auto& R:Rows)if(Kind==R.Key)return &R;

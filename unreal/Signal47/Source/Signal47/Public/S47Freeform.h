@@ -1266,6 +1266,13 @@ public:
  int32 RegisterAtBench(const FString& PhotoId);
  bool bCrossAuto=false,bLabRegister=false;int32 DeskWas=-1;double DeskSaidAt=-1e9;
  static bool DeskSelfTest(TArray<FString>& Lines);
+ // PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.PayAtPickup): RegisterAtCounter, a print collected over the Caliche film counter is
+ // registered and paid there (bCounterRegister: the counter stands in for the OPS desk, for those calls only); RegisterOnPrint, what the
+ // bench and the counter register for a print: its unpaid claims, and with PayAtPickup the night's field record it is (FieldRecordDue).
+ int32 RegisterAtCounter(const FString& PhotoId);
+ int32 RegisterOnPrint(const FString& PhotoId,const TCHAR* Where);
+ bool bCounterRegister=false;
+ static bool PhotoLoopSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes

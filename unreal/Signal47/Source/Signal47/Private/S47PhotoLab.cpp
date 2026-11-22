@@ -6,6 +6,7 @@
 #include "S47Album.h"
 #include "S47PhotoOwn.h"
 #include "S47LoopDesk.h"
+#include "S47PhotoLoop.h"
 #include "S47Anomaly.h"
 #include "S47Audio.h"
 #include "S47CameraKit.h"
@@ -361,7 +362,7 @@ void FS47PhotoLab::UseWetBench()
 		{ TEXT("2 / TRANSFER PRINT TO FIXER"), TEXT("Until it is fixed, white light ruins the print.") },
 		// PT160-LOOPS-20261121 (playtest d160: the bench sent the print to OPS, and OPS said nothing to claim): with s47.loop.Desk the
 		// bench registers the print's claim itself (RegisterAtBench), so it no longer says OPS
-		{ TEXT("3 / COLLECT THE ORIGINAL"), S47LoopDesk::On() ? TEXT("The print is safe in any light now. Any claim on it is stamped here as it is collected.") : TEXT("The print is safe in any light now. Take it to OPS.") }
+		{ TEXT("3 / COLLECT THE ORIGINAL"), S47PhotoLoop::BenchPays() ? TEXT("The print is safe in any light now. Any claim on it is stamped here as it is collected.") : TEXT("The print is safe in any light now. Take it to OPS.") }
 	};
 	Rows.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  ") + Shot->Place));
 	Rows.Add(S47Kit::Steps(LabSteps, Stage));
@@ -382,7 +383,7 @@ void FS47PhotoLab::UseWetBench()
 		if (Room && Stage == 0) Room->Reprinted(Id);
 		if (US47Audio* A = Au()) A->PourThree(Y->WetPrint.WorldPosition());
 		Toast(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.")
-			: S47LoopDesk::On() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f); // PT160-LOOPS-20261121
+			: S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f); // PT160-LOOPS-20261121
 		M->RequestAutosave();
 		if (Stage < 2) { UseWetBench(); return; }
 		// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
@@ -397,12 +398,14 @@ void FS47PhotoLab::UseWetBench()
 		Done.Add(S47Kit::Steps(LabSteps, LabSteps.Num())); // every step marked DONE
 		if (Finished) Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Finished->Url), 480.f)]);
 		if (AtBench > 0) Done.Add(S47Kit::Text(S47LoopDesk::BenchLine(AtBench)));
+		// PHOTO-LOOP-20261122 (s47.photo.Coherence): what was paid with a known landmark in the frame says so on the print, in the hand
+		if (AtBench > 0 && Finished && S47PhotoLoop::Coherence()) if (const FString Mark = S47PhotoLoop::LandmarkIn(Finished->Targets, false); !Mark.IsEmpty()) Done.Add(S47Kit::Text(S47PhotoLoop::PrintLine(Mark)));
 		// PHOTO-OWN-20261120: what the print shows is said here, once it is in the hand (not at the shutter)
 		// SHUTTER-QUIET-20261120: or that nothing came out, plainly
 		if (const FString Shows = !M->Freeform->Director ? FString() : M->Freeform->Director->PrintEmpty(Id) ? S47PhotoOwn::EmptyLine(1, 1) : M->Freeform->Director->PrintLine(Id); !Shows.IsEmpty()) Done.Add(S47Kit::Text(Shows));
 		if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
 		// LOOP-DESK-20261120: with the bench registering, OPS is not where this print's claim goes
-		Done.Add(S47Kit::Text(!S47LoopDesk::On() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")
+		Done.Add(S47Kit::Text(!S47PhotoLoop::BenchPays() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")
 			: AtBench > 0 ? TEXT("Original collected; the original stays in your album.") : TEXT("Original collected; the original stays in your album. A print's claim is registered here at the bench, not at OPS.")));
 		// LOOP-LEDGER-20261120: the chemicals were used: what the weekly sheet charges for it (WeekCosts counts it by the frame's day)
 		// PT160-LOOPS-20261121: the line from FS47FreeformSession::BenchChemicals (the self-test's), and in the log for playtests
