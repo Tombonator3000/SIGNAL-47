@@ -405,8 +405,12 @@ bool SelfTest(TArray<FString>& Lines)
  static const TCHAR* const Telling[]={TEXT("craft"),TEXT("landing"),TEXT("landed"),TEXT("lander"),TEXT("ship"),TEXT("probe"),TEXT("orb"),TEXT("creature"),TEXT("being"),TEXT("beings"),TEXT("came down"),TEXT("came for"),TEXT("explains"),TEXT("proves"),TEXT("caused")};
  for(const FString& S:Said)
  {
-  TArray<FString> Words;S.ToLower().ParseIntoArrayWS(Words,TEXT(",.;:"));
-  for(const TCHAR* T:Telling)bAnswer|=FCString::Strchr(T,TEXT(' '))?S.ToLower().Contains(T):Words.Contains(FString(T));
+  // Punctuation ends a word ("ship.", "craft,"): ParseIntoArrayWS takes one extra delimiter string, not a set of characters, so
+  // everything but letters and digits is made a space first.
+  FString Low=S.ToLower();
+  for(int32 I=0;I<Low.Len();++I)if(!FChar::IsAlnum(Low[I]))Low[I]=TEXT(' ');
+  TArray<FString> Words;Low.ParseIntoArrayWS(Words);
+  for(const TCHAR* T:Telling)bAnswer|=FCString::Strchr(T,TEXT(' '))?Low.Contains(T):Words.Contains(FString(T));
  }
  Check(!bAnswer,TEXT("she reads what the print shows: no case's cause, no word for what it was or what happened"));
  return bOk;

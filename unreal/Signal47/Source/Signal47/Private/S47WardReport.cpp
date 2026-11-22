@@ -523,6 +523,7 @@ int32 FS47WardReport::DevReplyNow(FString& OutPage)
 	else
 	{
 		if (S47WardPhoto::On()) ReadPhoto(*Rep, false);
+		else { Rep->Photo.Reset(); Rep->PhotoRead.Reset(); } // s47.photo.WardReads 0: her reply as before, no paragraph left from an earlier reading
 		File(*Rep);
 		M->RequestAutosave();
 	}
