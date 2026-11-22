@@ -833,6 +833,7 @@ struct FS47Happenings::FProp
  TWeakObjectPtr<UNiagaraComponent> Devil,Rift;
  FQuat Tilt=FQuat::Identity;
  FVector Foot=FVector::ZeroVector;double Yaw=0;bool bShown=false,bPosed=false;
+ bool bRoom6Card=false; // M1-ROOM6SEEN: Parts[0] is room 6's glow card (set once where the prop is built; Room6Card poses it alone)
 };
 
 namespace S47Hap
@@ -1634,6 +1635,29 @@ bool FS47Happenings::LitBy(const FLightOn& L)
  // Against the sky: what stands with its top above the eye, dark on the stars.
  return L.bSky;
 }
+// M1-ROOM6SEEN-20261122: room 6's glow card (FProp's only part with s47.m1.Room6Seen on), for the window variant: turned to the player, set a little
+// toward them off the wall, grown with the distance (about 1.2 m of glow per 100 m of it, up to 5 times its size), flickering as a screen does
+// (two swells a second at most), gone under 35 m where the lit window is plain to see. No searches, no allocations: one part and one material.
+void FS47Happenings::Room6Card(FProp& P,bool bWindow)
+{
+ UStaticMeshComponent* C=P.Parts[0].C.Get();if(!IsValid(C)||!M||!M->Player)return;
+ const bool bOn=bWindow&&P.bRoom6Card&&S47M1::Room6Seen();
+ const double Dx=M->Player->Pos.X-Now.At.X,Dz=M->Player->Pos.Z-Now.At.Z,Dist=FMath::Sqrt(Dx*Dx+Dz*Dz);
+ const bool bShow=bOn&&Dist>35.&&P.bShown;
+ if(C->IsVisible()!=bShow)C->SetVisibility(bShow);
+ if(!bShow)return;
+ const double K=FMath::Clamp(Dist/120.,1.,5.);
+ P.Parts[0].Size=FVector(8.*K,1,4.*K);P.Parts[0].At=FVector(0,1.6+1.2*K,0);
+ const double Face=Dist>1.?FMath::Atan2(Dx,Dz):0.;
+ const double Toward=FMath::Min(6.,Dist*.1)/FMath::Max(1.,Dist);
+ // The card alone is posed (toward the player, turned to them); the prop's foot and its lamp stay at the wall, as PoseProp left them.
+ const FVector CardFoot(Now.At.X+Dx*Toward,Now.At.Y,Now.At.Z+Dz*Toward);const FProp::FPart& Pt=P.Parts[0];
+ const FQuat Turn=S47Three::Euler(0,Face,0);
+ double E[16];S47Three::Compose(CardFoot+Turn.RotateVector(Pt.At),Turn*S47Three::Euler(Pt.Pitch,Pt.Yaw,Pt.Roll,TEXT("YXZ")),Pt.Size,E);
+ C->SetWorldTransform(S47Three::MatToUE(E));
+ const float Swell=float(1.3+.45*FMath::Sin(Now.Age*2.3)+.25*FMath::Sin(Now.Age*5.1+1.)+.15*FMath::Sin(Now.Age*11.3));
+ if(UMaterialInstanceDynamic* D=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0x8fa8ff)*FMath::Clamp(Swell,.4f,2.f));
+}
 bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
 {
  if(!M||!M->Night||!M->Freeform||!M->World||!Seen(At,Range,Deg))return false;
@@ -1888,7 +1912,7 @@ FS47Happenings::FProp* FS47Happenings::FindProp(const FString& Kind) const
 // M1-SOFTGLOW-20261122: the town's glow as light in the air. A 128 px elliptical gradient (the way the dish haze and the projector shaft are
 // made: S47Image::FromPixels, the web's unlit additive two-sided material, colour in Color), full at the middle, (1-t)^2.4 smoothed, exactly
 // nothing at the rim, so the card has no edge. Sodium orange, low: a glow over the roofs, not a lamp. Null when the material is not here.
-static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer)
+static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer,uint32 Tint=0xffb878,float Gain=.22f)
 {
  UMaterialInterface* Add=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Unlit_Add_2S.M_Web_Unlit_Add_2S"),nullptr,LOAD_NoWarn|LOAD_Quiet);
  if(!Add||!Outer)return nullptr;
@@ -1903,7 +1927,7 @@ static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer)
  }
  UTexture2D* Tex=S47Image::FromPixels(Px,N,N);if(!Tex)return nullptr;
  UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Add,Outer);
- D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0xffb878)*.22f);
+ D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Tint)*Gain);
  D->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));D->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
  D->SetScalarParameterValue(TEXT("UseMap"),1.f);D->SetTextureParameterValue(TEXT("Map"),Tex);D->SetScalarParameterValue(TEXT("UseInstanceColor"),0.f);
  return D;
@@ -1966,7 +1990,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  }
  else if(Kind==TEXT("litwin")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,2500.f,900.f});}
  else if(Kind==TEXT("cinemalight"))Lamps.Add({FVector(0,1.5,0),0xc8d4ff,6000.f,1600.f});
- else if(Kind==TEXT("tvlight"))Lamps.Add({FVector(0,0,0),0x9fb4ff,1500.f,700.f});
+ else if(Kind==TEXT("tvlight"))
+ {
+  Lamps.Add({FVector(0,0,0),0x9fb4ff,1500.f,700.f});
+  // M1-ROOM6SEEN-20261122: (cvar s47.m1.Room6Seen) the window as light in the air too: one upright card of blue additive light (the town glow's
+  // gradient), 8 m by 4 m at the window and made larger with the distance by StepEvent, so that a lit window is a small bright patch from the road.
+  SoftDome=S47M1::Room6Seen()?MakeTownDome(M->Web.Get(),0x8fa8ff,1.f):nullptr;
+  if(SoftDome)Spec.Add({S47Hap::Plane,FVector(0,2,0),FVector(8,1,4),0,HALF_PI,0,0,0,false});
+ }
  // M1-REACH-20261121: the town's glow seen from SARO (BeginGlowOut): a low flat dome of warm light on the horizon, no lamp, no fog, never the sky.
  else if(Kind==TEXT("townglow"))
  {
@@ -1976,6 +2007,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   SoftDome=S47M1::SoftGlow()?MakeTownDome(M->Web.Get()):nullptr;
   if(SoftDome)Spec.Add({S47Hap::Plane,FVector::ZeroVector,FVector(900,1,360),0,HALF_PI,0,0,0,false});
   else Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(320,48,320),0,0,0,0xffb878u,1.8f,false});
+ }
+ // M1-SHADESEEN-20261122: (cvar s47.m1.ShadeSeen) the far tall shade's back light: one soft additive card of cold light 9 m wide and 8 m high,
+ // behind the figure (local -z; +z is the player's side), so that the dark shape stands against something paler at 140 m. Same card as the town's glow.
+ else if(Kind==TEXT("shadeglow"))
+ {
+  SoftDome=MakeTownDome(M->Web.Get(),0xa8bcff,.7f);
+  if(!SoftDome)return nullptr;
+  Spec.Add({S47Hap::Plane,FVector(0,2.2,-.8),FVector(9,1,8),0,HALF_PI,0,0,0,false});
  }
  else if(Kind==TEXT("dome"))Lamps.Add({FVector(0,0,0),0xffd9a0,900.f,260.f});
  else if(Kind==TEXT("strip")){Spec.Add({Cube,FVector(0,.008,0),FVector(.88,.016,.03),0,0,0,0xffe2b0,30.f,false});Lamps.Add({FVector(0,.05,.12),0xffd9a8,140.f,130.f});}
@@ -2143,6 +2182,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   }
   P.Parts.Add(Part);
  }
+ P.bRoom6Card=Kind==TEXT("tvlight")&&SoftDome&&P.Parts.Num()==1;
  for(const FLampDef& L:Lamps)
  {
   auto* Lc=NewObject<UPointLightComponent>(W,MakeUniqueObjectName(W,UPointLightComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapLamp_%s_%s"),*Kind,*Here)))) ;
@@ -2315,6 +2355,7 @@ void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
  for(const auto& P:Props)
  {
   if(!P||!P->bShown||P->Area!=M->Web->Area())continue;
+  if(P->Kind==TEXT("shadeglow"))continue; // only a backlight card for the far shade, never a subject of its own (trail camera)
   FPhotoSubject S;S.Kind=P->Kind;
   for(const FProp::FPart& Pt:P->Parts)
   {
@@ -5910,11 +5951,12 @@ bool FS47Happenings::StepMore(double Dt)
   if(FProp* P=Prop(TEXT("tvlight")))
   {
    PoseProp(*P,Now.At,0);ShowProp(*P,true);
+   if(!P->Parts.IsEmpty())Room6Card(*P,bWindow);
    // From off the window is bigger and flickers as a screen of snow does, slowly (two swells a second at most): lit enough to read from the road.
    const float Swell=bWindow?float(1.5+.7*FMath::Sin(Now.Age*2.3)+.3*FMath::Sin(Now.Age*1.1+1.)):0.f;
    for(FProp::FLamp& L:P->Lamps)if(UPointLightComponent* Lc=L.L.Get())Lc->SetIntensity(bWindow?L.Lumens*Swell*3.f:L.Lumens*FMath::FRandRange(.4f,1.f));
   }
-  if(bWindow&&Now.Stage==0&&SeenLit(Now.At+FVector(0,.5,0),1000,45,LitOwn,TEXT("tvlight")))
+  if(bWindow&&Now.Stage==0&&SeenLit(Now.At+FVector(0,.5,0),S47M1::Room6Seen()?700:1000,45,LitOwn,TEXT("tvlight")))
   {
    // Room 6's window, lit blue-white and flickering, seen from the road: nothing said, nobody at it.
    Now.Stage=1;Now.bSeen=true;Noticed(TEXT("room6_tv"),AwayFrom(Now.At),TEXT("sight"));

@@ -137,23 +137,34 @@ bool S47Tripo1115::SelfTest(TArray<FString>& Lines)
  // The lot colours: the light grey gives the panel as painted, the darker grey a little darker, nothing brighter.
  const FLinearColor Light=PanelTint(0xc9c5bb),Dark=PanelTint(0xb4b0a6);
  Check(Light.Equals(FLinearColor::White,.001f)&&Dark.R<.95f&&Dark.R>.7f&&Dark.B<.95f,FString::Printf(TEXT("panel tint per lot: light grey %.2f, grey %.2f"),Light.R,Dark.R));
- // The eight single-wides: each lot's box where it was (x, z, 4.3 by its length by 3.3), the shell of its length on it, the lane
- // end toward the lane (north row 0 degrees, south row 180).
+ // The eight single-wides: each lot's box where the one table (S47TownSites::TrailerLots) has it (x, z, 4.3 by its length by 3.3, its own small
+ // turn), the shell of its length on it, the lane end toward the lane (north row 0 degrees, south row 180). With s47.town.TrailerSpread 0 the
+ // table is the old straight rows; with it on, the lots are spread: unequal spacing, setbacks 5.5 to 8.5 m, turns within 6 degrees, no two neighbours alike.
  const S47TownSites::FSite* T=S47TownSites::Find(TEXT("trailers"));
- int32 Lots=0;bool bLots=T!=nullptr;
+ const TArray<S47TownSites::FTrailerLot>& Table=S47TownSites::TrailerLots();
+ int32 Lots=0;bool bLots=T!=nullptr&&Table.Num()==8;
+ bool bSpread=false;for(const S47TownSites::FTrailerLot& Q:Table)bSpread|=!FMath::IsNearlyZero(Q.Yaw);
  if(T)
  {
-  const double Xs[]={38,20,2,-16},Lengths[]={18.3,20.1,16.5,19.2};
-  for(int32 I=0;I<4;++I)for(int32 Row=0;Row<2;++Row)
+  const double Lengths[]={18.3,20.1,16.5,19.2};
+  for(int32 I=0;I<Table.Num();++I)
   {
-   const double L=Row?Lengths[(I+1)%4]:Lengths[I],Z=Row?6+L*.5:-6-L*.5;
-   const S47TownSites::FPart* P=T->Parts.FindByPredicate([&](const S47TownSites::FPart& Q){return FMath::IsNearlyEqual(Q.X,Xs[I])&&FMath::IsNearlyEqual(Q.Z,Z)&&!Q.Shell.IsEmpty();});
-   const bool bOk=P&&FMath::IsNearlyEqual(P->W,4.3)&&FMath::IsNearlyEqual(P->D,L)&&FMath::IsNearlyEqual(P->H,3.3)&&P->bSolid&&P->Shell==SingleWidePath(L)&&FMath::IsNearlyEqual(P->ShellYaw,Row?180.:0.);
+   const S47TownSites::FTrailerLot& Lot=Table[I];
+   const int32 Slot=I%4,Row=I/4;
+   const double L=Row?Lengths[(Slot+1)%4]:Lengths[Slot];
+   const S47TownSites::FPart* P=T->Parts.FindByPredicate([&](const S47TownSites::FPart& Q){return FMath::IsNearlyEqual(Q.X,Lot.X)&&FMath::IsNearlyEqual(Q.Z,Lot.Z)&&!Q.Shell.IsEmpty();});
+   bool bOk=P&&Lot.bSouth==(Row==1)&&FMath::IsNearlyEqual(Lot.L,L)&&FMath::IsNearlyEqual(P->W,4.3)&&FMath::IsNearlyEqual(P->D,L)&&FMath::IsNearlyEqual(P->H,3.3)&&P->bSolid&&P->Shell==SingleWidePath(L)
+    &&FMath::IsNearlyEqual(P->ShellYaw,Row?180.:0.)&&FMath::IsNearlyEqual(P->Yaw,Lot.Yaw)&&FMath::IsNearlyEqual(FMath::Abs(Lot.Z),Lot.Setback+L*.5)&&(Row?Lot.Z>0:Lot.Z<0);
+   if(bSpread)
+   {
+    bOk&=FMath::Abs(Lot.Yaw)<=6.&&Lot.Setback>=5.5&&Lot.Setback<=8.5;
+    if(Slot>0)bOk&=!FMath::IsNearlyEqual(Lot.Yaw,Table[I-1].Yaw)&&Lot.X<Table[I-1].X;   // neighbours turned differently, the row running away from the highway
+   }
    bLots&=bOk;Lots+=bOk?1:0;
   }
   int32 Shells=0;for(const S47TownSites::FPart& P:T->Parts)Shells+=P.Shell.IsEmpty()?0:1;
   bLots&=Shells==8;
  }
- Check(bLots,FString::Printf(TEXT("the trailer park's eight lots where they were, each with the shell of its length and its lane end to the lane: %d of 8"),Lots));
+ Check(bLots,FString::Printf(TEXT("the trailer park's eight lots as the table has them (%s), each with the shell of its length and its lane end to the lane: %d of 8"),bSpread?TEXT("spread"):TEXT("straight rows"),Lots));
  return bAll;
 }
