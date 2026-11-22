@@ -1888,7 +1888,7 @@ FS47Happenings::FProp* FS47Happenings::FindProp(const FString& Kind) const
 // M1-SOFTGLOW-20261122: the town's glow as light in the air. A 128 px elliptical gradient (the way the dish haze and the projector shaft are
 // made: S47Image::FromPixels, the web's unlit additive two-sided material, colour in Color), full at the middle, (1-t)^2.4 smoothed, exactly
 // nothing at the rim, so the card has no edge. Sodium orange, low: a glow over the roofs, not a lamp. Null when the material is not here.
-static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer)
+static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer,uint32 Hex=0xffb878,float Level=.22f)
 {
  UMaterialInterface* Add=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Unlit_Add_2S.M_Web_Unlit_Add_2S"),nullptr,LOAD_NoWarn|LOAD_Quiet);
  if(!Add||!Outer)return nullptr;
@@ -1903,7 +1903,7 @@ static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer)
  }
  UTexture2D* Tex=S47Image::FromPixels(Px,N,N);if(!Tex)return nullptr;
  UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Add,Outer);
- D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0xffb878)*.22f);
+ D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Hex)*Level);
  D->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));D->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
  D->SetScalarParameterValue(TEXT("UseMap"),1.f);D->SetTextureParameterValue(TEXT("Map"),Tex);D->SetScalarParameterValue(TEXT("UseInstanceColor"),0.f);
  return D;
@@ -1976,6 +1976,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   SoftDome=S47M1::SoftGlow()?MakeTownDome(M->Web.Get()):nullptr;
   if(SoftDome)Spec.Add({S47Hap::Plane,FVector::ZeroVector,FVector(900,1,360),0,HALF_PI,0,0,0,false});
   else Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(320,48,320),0,0,0,0xffb878u,1.8f,false});
+ }
+ // M1-SHADESEEN-20261122: (cvar s47.m1.ShadeSeen) the far tall shade's back light: one soft additive card of cold light 9 m wide and 8 m high,
+ // behind the figure (local -z; +z is the player's side), so that the dark shape stands against something paler at 140 m. Same card as the town's glow.
+ else if(Kind==TEXT("shadeglow"))
+ {
+  SoftDome=MakeTownDome(M->Web.Get(),0xa8bcff,.7f);
+  if(!SoftDome)return nullptr;
+  Spec.Add({S47Hap::Plane,FVector(0,2.2,-.8),FVector(9,1,8),0,HALF_PI,0,0,0,false});
  }
  else if(Kind==TEXT("dome"))Lamps.Add({FVector(0,0,0),0xffd9a0,900.f,260.f});
  else if(Kind==TEXT("strip")){Spec.Add({Cube,FVector(0,.008,0),FVector(.88,.016,.03),0,0,0,0xffe2b0,30.f,false});Lamps.Add({FVector(0,.05,.12),0xffd9a8,140.f,130.f});}
