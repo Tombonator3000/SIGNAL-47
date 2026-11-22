@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 12:07 (d172), versjon 0.9.172
+
+- Trailerparken om natta (`s47.town.TrailerHalos`):
+  - Myke, varme glorier sitter i lufta ved hvert verandalys, ved tårnets lampe og langs lyslenkene. De er laget med gatelysenes velprøvde lysflekk (M_WebGlow).
+  - Svak, varm dis ligger nede ved bakken i hver lyspøl.
+  - Gloriene kom til fordi dislommen var for svak i det mørke tunet; på bildene syntes den ikke engang på 6×.
+  - Styrken kan justeres uten nytt bygg: `s47.town.TrailerHaloGain` og `s47.town.TrailerMistGain`.
+- Maskinbevis på d171: byen fikk 27 merkede hendelser mot 23 på d166. Starter som aldri ble hørt sank fra 31 til 17, og ingen netter var uten noe merket i gata. Veien har nå bare natt 1 uten noe i tellingen, men der slår radioen seg på kl. 23:42, så spilleren hører noe.
+- Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 11:05 (d171), versjon 0.9.171
 
 - VHS-lagremeny (`s47.ui.SaveVhs`, Tom 22. nov: «implementere det!»):
