@@ -555,7 +555,7 @@ TSharedRef<SWidget> SS47SaveMenu::VhsBody()
 				[
 					SNew(SImage).Image_Lambda([this] { return ThumbBrush; })
 					// SAVE-VHS2-20261122: the picture fades in once the blue VCR screen is gone
-					.ColorAndOpacity_Lambda([this] { return FSlateColor(FLinearColor(1.f, 1.f, 1.f, PlayT < 0.0 ? 1.f : FMath::Clamp(float((PlayT - 0.18) / 0.14), 0.f, 1.f))); })
+					.ColorAndOpacity_Lambda([this] { const FS47SaveMeta* M = SelMeta(); const bool bBlue = PlayT >= 0.0 && !Saving() && M && !S47SaveMenu::Chewed(*M); /* same condition as the blue screen: no blue, no fade */ return FSlateColor(FLinearColor(1.f, 1.f, 1.f, !bBlue ? 1.f : FMath::Clamp(float((PlayT - 0.18) / 0.14), 0.f, 1.f))); })
 					.Visibility_Lambda([this] { return ThumbBrush ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
