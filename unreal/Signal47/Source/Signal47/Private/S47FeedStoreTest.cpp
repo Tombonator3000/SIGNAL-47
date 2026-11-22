@@ -173,6 +173,7 @@ void FS47FeedStoreTest::Step(double Dt)
   // Inside, the lamp on, in the main room, looking at the door the body comes toward.
   FVector Stand,Look;
   if(!T->WatchSpot(Stand,Look)){Finish(false,TEXT("no spot to watch from"));return;}
+  {const FString Bld=T->PlaceId()==TEXT("sheriff")?TEXT("sheriff"):TEXT("feed");for(const TCHAR* Dr:{TEXT("D3"),TEXT("D4"),TEXT("D5")})S47TownRemodel::SetDoor(Bld,Dr,true);} // the body's way to the shop stands open, so that a player watching the door sees it come (the fixture's framing)
   StandAt(Stand.X,Stand.Z,Look.X,Look.Z,1.2);if(Lamp)Lamp->bOn=true;
   if(!T->InBuilding()){if(Now-At>20)Finish(false,TEXT("the watch spot is not inside the building"));return;}
   Stage=7;At=Now;return;
