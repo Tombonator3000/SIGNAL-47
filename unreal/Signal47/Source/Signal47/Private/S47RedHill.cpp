@@ -7,7 +7,7 @@
 namespace S47RedHillLocal
 {
  TAutoConsoleVariable<int32> CvRedHill(TEXT("s47.scen.RedHill"),1,TEXT("Scenario M, the red light on the ridge (ALIEN_SCENARIOS_20261121): 1 on some nights from 35 to 45, 22:00 to 03:00, a red point pulsing like a heartbeat on the high ground east of the Baca lease (or Saucer Rock, or the cairn), a stripe of dead grass up the slope, and at the top a tall hovering figure with a red face going round in a sweet sickening mist: the mist brings a sickness that puts the player down after 40 s (lost time), its middle may take them (the shared gate); 0 the scenario never runs, exactly as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CvNausea(TEXT("s47.scen.RedHillNausea"),1,TEXT("Scenario M's sickness on the picture, the breath and the legs while the player is in the red mist: 1 on (short, and it passes when they walk out of it), 0 none (the rule and its time still run)."),ECVF_Default);
+ TAutoConsoleVariable<int32> CvNausea(TEXT("s47.scen.RedHillNausea"),1,TEXT("Scenario M's sickness on the player while they are in the red mist: 1 on (short, and it passes when they walk out of it), 0 none: no sick tint on the picture, no breath or dark edges (the warnings too: they keep the held light and the low tone), no heavy legs. The colour going out of the picture while it looks at the player is its look, not the sickness, and stays; the rule and its time still run."),ECVF_Default);
  constexpr uint32 SaltPlace=0x52483150u,SaltNight=0x5248314eu,SaltFirst=0x52483146u,SaltDir=0x52483144u,SaltAngle=0x52483141u,SaltStripe=0x52483153u;
  const FVector2D SaroRoad(31,-281); // SARO's middle, road-local (the way the player comes from)
  double Smooth(double X){const double C=FMath::Clamp(X,0.,1.);return C*C*(3.-2.*C);}
@@ -465,9 +465,9 @@ bool FS47RedHill::SelfTest(TArray<FString>& Lines)
   for(int32 V=0;V<2;++V)
   {
    FS47RedHill S;FIn I=Base(36);I.TopM=20;I.FigureM=14;I.bDangerOk=V==0;
-   double WarnAt=-1,DownAt=-1;bool bFaint=false;EEnd E=EEnd::None;double Steady=0;
-   for(int32 K=0;K<600&&E==EEnd::None;++K){const FOut O=S.Step(.1,I);if(O.bWarn)WarnAt=K*.1;if(WarnAt>=0&&E==EEnd::None)Steady=O.Pulse;bFaint|=O.bFaint;E=O.End;if(E!=EEnd::None)DownAt=K*.1;}
-   if(V==0)Check(bFaint&&E==EEnd::Faint&&S.FaintNight()==36&&S.DoneNight()==36&&DownAt>39&&DownAt<41.5&&DownAt-WarnAt>1.3&&DownAt-WarnAt<1.7,FString::Printf(TEXT("40 s in the mist: the warning at %.1f s, down at %.1f s (lost time, the night's danger)"),WarnAt,DownAt));
+   double WarnAt=-1,DownAt=-1,Steady=1;bool bFaint=false;EEnd E=EEnd::None;
+   for(int32 K=0;K<600&&E==EEnd::None;++K){const FOut O=S.Step(.1,I);if(O.bWarn)WarnAt=K*.1;if(WarnAt>=0&&O.End==EEnd::None)Steady=FMath::Min(Steady,O.Pulse);bFaint|=O.bFaint;E=O.End;if(E!=EEnd::None)DownAt=K*.1;}
+   if(V==0)Check(bFaint&&E==EEnd::Faint&&S.FaintNight()==36&&S.DoneNight()==36&&DownAt>39&&DownAt<41.5&&DownAt-WarnAt>1.3&&DownAt-WarnAt<1.7&&Steady==1.,FString::Printf(TEXT("40 s in the mist: the warning at %.1f s, the light held steady through it (%.2f at its lowest), down at %.1f s (lost time, the night's danger)"),WarnAt,Steady,DownAt));
    else Check(!bFaint&&E==EEnd::Spared&&S.SparedNight()==36&&S.FaintNight()==0,TEXT("with no danger left tonight: let go, nobody down, nothing counted"));
    bool bAgain=false;for(int32 K=0;K<300;++K){const FOut O=S.Step(.1,I);bAgain|=O.bAppear||O.bFar||S.Up();}
    if(V==0)Check(!bAgain&&S.Phase()==EPhase::Done,TEXT("nothing more tonight"));

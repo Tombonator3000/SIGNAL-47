@@ -68,6 +68,7 @@ struct FS47RedHillWorld
  int32 FaintStage=0;double FaintAt=0,FaintMinutes=0,FaintClock=0;
  // Dale's word.
  int32 WordNight=0;double WordTry=0;
+ bool bNoBodyLogged=false; // (a build without the body says so once)
  int32 LoggedWarn=0;
 };
 
@@ -217,7 +218,11 @@ void FS47Happenings::StepRedHill(double Dt)
   if(M->T<W.TryAt[Slot])return nullptr;
   W.TryAt[Slot]=M->T+3.;
   W.Slot[Slot]=Prop(S47RedHillPlayLocal::Kind(Slot));
-  if(!W.Slot[Slot]&&Slot==BodySlot)UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: no body for it in this build (Tom's private Tripo5 figure), the light and the mist are drawn without it"));
+  if(!W.Slot[Slot]&&Slot==BodySlot&&!W.bNoBodyLogged)
+  {
+   W.bNoBodyLogged=true;
+   UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: no body for it in this build (Tom's private Tripo5 figure), the light and the mist are drawn without it, and nothing tall is seen or recorded"));
+  }
   return W.Slot[Slot];
  };
  const auto Show=[this,&W](int32 Slot,bool bOn){if(W.Slot[Slot]&&W.bShown[Slot]!=bOn){ShowProp(*W.Slot[Slot],bOn);W.bShown[Slot]=bOn;}};
@@ -246,13 +251,14 @@ void FS47Happenings::StepRedHill(double Dt)
   In.bTierOk=S47NightTiers::AllowsAt(ES47Allowed::Full,FMath::Fmod(Clock,86400.)/3600.,Night,bAway);
  }
  In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->Taken&&F->Taken->Busy())&&W.FaintStage==0;
- // What is seen: the far point and the figure, each by its own light, a few times a second.
+ // What is seen: the far point and the figure, each by its own light, a few times a second. The figure only with its body there: the glow
+ // and the mist alone are not something tall going round (no record of it, no colour lost, nothing through the finder).
  W.SeeTick-=FMath::IsFinite(Dt)?Dt:0.;
  if(W.SeeTick<=0)
  {
   W.SeeTick=.1;
   W.bFarSeen=W.bFarW&&SeenLit(W.FarW,FS47RedHill::FarMaxM+80.,32,LitOwn);
-  W.bSeen=RHill.Up()&&W.bFig&&SeenLit(W.FigW+FVector(0,2.3,0),FS47RedHill::SeenM,32,LitOwn);
+  W.bSeen=RHill.Up()&&W.bFig&&W.bShown[BodySlot]&&SeenLit(W.FigW+FVector(0,2.3,0),FS47RedHill::SeenM,32,LitOwn);
  }
  In.bFarSeen=W.bFarSeen;In.bSeen=W.bSeen;
  In.FigureM=W.bFig&&bWhere?FVector2D::Distance(Me2,W.Fig):1e9;
@@ -302,10 +308,12 @@ void FS47Happenings::StepRedHill(double Dt)
  if(bMay&&W.WordNight!=Night&&H>=21.5&&H<23.5&&M->T>=W.WordTry&&M->FieldRadio.IsValid()&&!FS47FieldRadio::DaleOnAir(M))
  {
   W.WordTry=M->T+5.;
-  if(M->FieldRadio->Message(TEXT("DALE: ")+FS47RedHill::DaleLine(W.Place),true))
+  const FString WordKey=S47RedHillPlayLocal::Key(TEXT("word"),Night);
+  if(F->HasFinding(WordKey))W.WordNight=Night; // (said before a restart or a load this night: the record is kept, not said again)
+  else if(M->FieldRadio->Message(TEXT("DALE: ")+FS47RedHill::DaleLine(W.Place),true))
   {
    W.WordNight=Night;
-   F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("word"),Night),FString::Printf(TEXT("Dale on the walkie: \"%s\""),*FS47RedHill::DaleLine(W.Place)));
+   F->RecordEvidence(WordKey,FString::Printf(TEXT("Dale on the walkie: \"%s\""),*FS47RedHill::DaleLine(W.Place)));
    if(F->Places&&FS47Places::Def(W.Place))F->Places->Hear(W.Place);
    UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: Dale's word on the walkie, night %d"),Night);
   }
@@ -455,7 +463,7 @@ void FS47Happenings::StepRedHill(double Dt)
  if(O.bGeigerNow){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("geiger"),Night),FS47RedHill::GeigerRecord(Clk));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the counter near the top reads %.2f (GEIGER)"),Dose);}
  if(O.bWarn)
  {
-  // 1.5 s before: the light stops beating and holds (FOut::Pulse), a low tone under it, the edges close in (below).
+  // 1.5 s before: the light stops beating and holds (FOut::Pulse), a low tone under it, the edges close in (below; not with the sickness switched off).
   if(A){A->Beep(55.f,float(FS47RedHill::WarnSeconds),.07f,0.f,TEXT("sine"));A->Beep(110.f,float(FS47RedHill::WarnSeconds),.035f,0.f,TEXT("sine"));}
   UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the warning (%s), %.1f s in the mist"),O.WarnKind==2?TEXT("the middle"):TEXT("the sickness"),RHill.Dose());
  }
@@ -492,6 +500,8 @@ void FS47Happenings::StepRedHill(double Dt)
   if(O.End==FS47RedHill::EEnd::Spared&&!F->HasFinding(S47RedHillPlayLocal::Key(TEXT("spared"),Night))){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("spared"),Night),FS47RedHill::SparedRecord(Clk));M->RequestAutosave();}
  }
  // ---- the sickness and the look on the player: the picture, the breath and the edges, the legs, the lamp ----
+ // s47.scen.RedHillNausea 0 takes the sickness off the player (the tint, the breath and edges, the warnings' too, the legs); the colour
+ // going while it looks at them is its look, not the sickness, and stays.
  const bool bNausea=FS47RedHill::Nausea();
  const double Sick=bNausea?O.Sick:0.,Desat=O.Desat;
  const bool bTakenNow=F->Taken&&F->Taken->Busy();
@@ -515,7 +525,7 @@ void FS47Happenings::StepRedHill(double Dt)
    W.bGrade=false;
   }
  }
- if(M->Stress&&!bTakenNow)
+ if(M->Stress&&!bTakenNow&&bNausea)
  {
   if(RHill.Warning())M->Stress->Startle(.95);
   else if(Sick>.05)M->Stress->Startle(.3+.6*Sick);

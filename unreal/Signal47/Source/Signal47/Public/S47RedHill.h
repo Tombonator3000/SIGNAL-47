@@ -30,8 +30,9 @@
 // No dossier file yet: Tom gave J to N files of their own, and the dossier's kinds are one shared list (S47Dossier::EKind) that the five
 // scenarios must extend together, so the evidence boxes are kept as records here (their keys name the box) until then.
 // s47.scen.RedHill (1): 0 the scenario never runs, exactly as before. s47.scen.RedHillNausea (1): 0 no sickness filter on the picture,
-// the breath or the legs (the rule and its time still run). Pure: no world. FS47Happenings (S47RedHillPlay.cpp) measures, draws and
-// keeps; -S47RedHillTest (S47RedHillTest.cpp) forces night 36 and walks it with pictures.
+// the breath and dark edges (the warnings' too: they keep the held light and the low tone) or the legs; the colour going while it
+// looks at the player is its look and stays (the rule and its time still run). Pure: no world. FS47Happenings (S47RedHillPlay.cpp)
+// measures, draws and keeps; -S47RedHillTest (S47RedHillTest.cpp) forces night 36 and walks it with pictures.
 class SIGNAL47_API FS47RedHill
 {
 public:

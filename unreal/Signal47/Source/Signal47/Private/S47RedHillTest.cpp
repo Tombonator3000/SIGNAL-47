@@ -205,7 +205,7 @@ void FS47RedHillTest::Step(double Dt)
  {
   if(!R.Up()){if(T>12)Finish(false,TEXT("90 m from the top, it was not there"));return;}
   LookAtFigure();
-  if(!F.HasFinding(Key(TEXT("seen")))){if(T>14)Finish(false,TEXT("looked at from the foot, it was not seen (its own light, nothing between?)"));return;}
+  if(!F.HasFinding(Key(TEXT("seen")))){if(T>14)Finish(false,TEXT("looked at from the foot, it was not seen (its own light, nothing between, or no body in this build?)"));return;}
   double Fx=0,Fz=0,Mx=0,Mz=0;H.RedHillFigure(Fx,Fz);Me(Mx,Mz);
   Check(true,FString::Printf(TEXT("it is there, going round the top, seen from %.0f m"),FVector2D::Distance(FVector2D(Fx,Fz),FVector2D(Mx,Mz))));
   UE_LOG(LogTemp,Display,TEXT("S47: red hill test: %s"),*H.PropWhere(TEXT("glimpse_flatwoods")));
