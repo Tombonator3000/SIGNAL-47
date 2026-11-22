@@ -1927,9 +1927,11 @@ void FS47TownSites::StepLife(double Dt)
 		const double K = .7 + .16 * FMath::Sin(2 * PI * .27 * Sc * LifeT + Ph) + .08 * FMath::Sin(2 * PI * .71 * Sc * LifeT + Ph * 1.7) + .05 * FMath::Sin(2 * PI * 1.3 * Sc * LifeT + Ph * 2.3);
 		C->SetIntensity(L.Lumens * float(K));
 	}
-	const FString Stop = TEXT("town_trailer_radio");
+	static const FString Stop(TEXT("town_trailer_radio"));
 	const auto RadioOff = [&]() { if (bRadioOn) { bRadioOn = false; if (M && M->Audio) M->Audio->Stop(Stop, .8f); } };
 	if (!bWanted) { RadioOff(); return; }
+	// the rest four times a second (no strings built every frame)
+	LifeTick += Dt; if (LifeTick < .25) return; LifeTick = 0;
 	const FSite* S = Find(TEXT("trailers"));
 	if (!S) { RadioOff(); return; }
 	if (!bLifeSet)
@@ -1963,7 +1965,7 @@ void FS47TownSites::StepLife(double Dt)
 				const FVector At = S47OpenLand::FromRoad(Area, RadioRoad.X, RadioRoad.Y);
 				FS47Sound O; O.Gain = .6f; O.Dest = TEXT("outdoor"); O.Lp = 2600.f;
 				O.At = FVector(At.X, S47FarmWorld::FloorRoad(RadioRoad.X, RadioRoad.Y) + .8, At.Z);
-				if (M->Audio->LoopSfx(Stop, TEXT("titleMusic"), O)) bRadioOn = true;
+				if (M->Audio->LoopSfx(Stop, M->Audio->Or(TEXT("bamaCountry"), M->Audio->Or(TEXT("bama_country"), TEXT("titleMusic"))), O)) bRadioOn = true; // a country song low on somebody's AM set (the cab radio's old song), the title music if not here
 			}
 		}
 		else RadioOff();

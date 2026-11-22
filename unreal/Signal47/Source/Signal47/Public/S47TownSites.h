@@ -211,6 +211,7 @@ private:
 	// (19:00 to 00:30, heard within about 25 m) and a dog that barks now and then (within about 60 m, quiet through the night ambience's hush).
 	void StepLife(double Dt);
 	double LifeT = 0, DogNext = 0;   // the flicker's own clock; the game clock of the dog's next burst (0: not set)
+	double LifeTick = 0;             // TRAILERS-LIFE: the radio and the dog are looked at four times a second, not every frame
 	FVector2D DogRoad = FVector2D::ZeroVector, RadioRoad = FVector2D::ZeroVector;   // road terms, set once the court is known
 	bool bLifeSet = false, bRadioOn = false;
 	TMap<FString, double> ModelFloorY; // SCHOOL-V2 stage 3: a seated model's ground floor, world Y (its lights and floors stand on it)
