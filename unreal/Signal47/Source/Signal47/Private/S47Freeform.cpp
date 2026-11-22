@@ -888,6 +888,7 @@ void FS47FreeformSession::Step(double Dt)
   if(PowerSagT>=0)
   {
    if(Powered){PowerSagT=-1;Pw->Restore();} // the supply came back during the sag (the hum follows below)
+   else if(!AuHum||(M->World&&M->World->bBusy)){PowerSagT=-1;} // nobody at SARO to see it, or the world loading: straight to the cut (regression stage 90)
    else
    {
     const int32 St=S47M1::PowerSagStage(PowerSagT);PowerSagT+=D;

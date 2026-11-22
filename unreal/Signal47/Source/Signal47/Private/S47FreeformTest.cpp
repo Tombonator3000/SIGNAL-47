@@ -1991,7 +1991,7 @@ void FS47FreeformTest::Step(double Dt)
  }
  if(Stage==90)
  {
-  if(M->World->bBusy)return;
+  if(M->World->bBusy||F.PowerSagging())return; // M1-POWERFELT-20261122: the lights sag about 1.2 s before the cut
   if(!Check(F.PowerFault()&&!M->Story->Rx.bPowered,TEXT("feeder incident cuts the actual receiver circuit before physical repair")))return;
   const FVector P=F.Field->InteractionPoint(TEXT("ff:feeder"));M->Player->Place(P.X-1.4,P.Z,0);Go(901,.6);return;
  }

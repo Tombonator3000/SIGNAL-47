@@ -1270,6 +1270,7 @@ public:
  // restore time with it, so a lockout left by a passage is put back as it was.
  void SetPowerFaultQuietly(bool bFault,double SkyUntil=0){bPowerFault=bFault;SkyFaultUntil=SkyUntil;}
  bool PowerFault() const { return bPowerFault; }
+ bool PowerSagging() const { return PowerSagT>=0; } // M1-POWERFELT-20261122: the lights still sagging before the cut
  // FIX-20261110 (Tom, point 2): what passes over SARO takes the mains with it. Sag seconds of dips and torn screens first (time to
  // get to the standby generator), then the mains are out for Out seconds. A running generator carries the station through it, and
  // the line recorder keeps writing (SkyRode: the record the passage leaves). Nothing of the passage itself is saved.
