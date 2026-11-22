@@ -835,6 +835,7 @@ TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClipAt(const FString& Prefix, int
 
 void FS47Ambience::CoyotesFrom(const FVector& Listener, const FVector& Where)
 {
+	CoyotesLastAt = Where; // WORLD-LIFE-20261114
 	double Bearing = 0, Dist = 0;
 	Toward(Listener, Where, Bearing, Dist);
 	FS47AudioContext::FBatch Batch(*Ctx);

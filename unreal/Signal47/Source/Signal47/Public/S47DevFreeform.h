@@ -128,6 +128,7 @@ private:
  // WEEKLY-CASE-20261109: "Week case (T)": start now, way out A to the morning, stop and clean (S47WeekCaseDev.cpp).
  void AddWeekCase(FS47DevEvents& E);
  void AddTownDay(FS47DevEvents& E); // NPC-DAY: "Town day (T)" (S47TownDayDev.cpp)
+ void AddWorldLife(FS47DevEvents& E); // WORLD-LIFE-20261114, TOWN-HUMOUR-20261122: "World life (L)" (S47WorldLifeDev.cpp)
  void AddDossier(FS47DevEvents& E); // EVIDENCE-DOSSIER-20261113: "Evidence dossier (M3)": sample evidence for three files (S47DossierDev.cpp)
  void AddSiege(FS47DevEvents& E); // SCEN-SIEGE-20261122: "Scenarios J to N (after night 30)": scenario L, the siege (S47SiegeDev.cpp)
  void AddPump(FS47DevEvents& E); // SCEN-PUMP-20261122: "Scenarios after the month (J to N)", K the pump at the water (S47PumpDev.cpp)

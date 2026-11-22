@@ -607,6 +607,26 @@ const S47TownDay::FSpot* S47TownDay::Spot(const FString& Id)
  for (const FSpot& S : S47TownDayLocal::Graph().Spots) if (Id == S.Id) return &S;
  return nullptr;
 }
+bool S47TownDay::InTheWay(const FBox2D& Box, double Pad)
+{
+ const S47TownDayLocal::FGraph& G = S47TownDayLocal::Graph();
+ const FBox2D Grown = Box.ExpandBy(FVector2D(Pad, Pad));
+ const auto At = [&G](const TCHAR* Id, FVector2D& Out)
+ {
+  for (const S47TownDayLocal::FNode& N : G.Nodes) if (N.Id && Id && FCString::Strcmp(N.Id, Id) == 0) { Out = FVector2D(N.X, N.Z); return true; }
+  return false;
+ };
+ for (const S47TownDayLocal::FEdge& E : G.Edges)
+ {
+  FVector2D A, B;
+  if (!At(E.A, A) || !At(E.B, B)) continue;
+  // the walk along it, every quarter metre (the paths are some metres to a hundred)
+  const int32 N = FMath::Clamp(FMath::CeilToInt(FVector2D::Distance(A, B) / .25), 1, 2000);
+  for (int32 I = 0; I <= N; ++I) if (Grown.IsInside(FMath::Lerp(A, B, double(I) / N))) return true;
+ }
+ for (const S47TownDay::FSpot& Sp : G.Spots) if ((Sp.Kind == S47TownDay::FSpot::Stand || Sp.Kind == S47TownDay::FSpot::Sit) && Grown.IsInside(FVector2D(Sp.X, Sp.Z))) return true;
+ return false;
+}
 FString S47TownDay::PlaceOf(const FString& SpotId) { const FSpot* S = Spot(SpotId); return S ? FString(S->Place) : FString(); }
 bool S47TownDay::HomeAwake(const FString& SpotId) { return SpotId.StartsWith(TEXT("home.")); }
 FString S47TownDay::SpotIn(const TArray<FRow>& Rows, double H)

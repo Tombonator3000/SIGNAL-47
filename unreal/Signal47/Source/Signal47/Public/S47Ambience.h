@@ -110,6 +110,8 @@ public:
 	TSharedPtr<FS47BufferSourceNode> PlayBufferAt(const TSharedPtr<FS47AudioBuffer>& Rec, const FVector& Listener, const FVector& Where, double Gain, double Pitch = 1, double Near = 40, double When = 0);
 	/** Made here, from a place: coyotes; the windmill's slow creak and the pump rod's knock; a covey of quail going up; a dog's whine. */
 	void CoyotesFrom(const FVector& Listener, const FVector& Where);
+	/** WORLD-LIFE-20261114: where the last coyotes from a place were heard from (three-space; zero: none yet). S47WildLife's eyes look that way. */
+	FVector CoyotesLastAt = FVector::ZeroVector;
 	void TrainAt(const FVector& Listener, const FVector& Where);
 	void MillCreak(const FVector& Listener, const FVector& Where, double Strength);
 	void Whirr(const FVector& Listener, const FVector& Where, double Strength);
