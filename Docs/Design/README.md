@@ -10,6 +10,10 @@ Den inneholder også et fullstendig kildekart til bevarte detaljplaner, historis
 
 [Start her](../README.md).
 
+## Grafikk i spillverdenen
+
+[Konseptbilder, materialer og dekaler](World/GraphicsWorkflow/ARBEIDSFLYT.md) beskriver arbeidsflyten fra visuell referanse til kontroll i Unreal for bygg, uteområder, kjøretøy og rekvisitter.
+
 ## Mottaker-PC-en, 13. november 2026
 
 [Utseende og effekter](UI/RECEIVER_LOOK_20261113.md): ramme på alle faner, himmelkule på ACQUIRE, små skop og effekter etter Toms referansebilde. Kodet, ikke bygget og ikke sett i spill.
