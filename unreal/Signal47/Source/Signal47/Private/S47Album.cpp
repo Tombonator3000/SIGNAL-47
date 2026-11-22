@@ -427,6 +427,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			// TRAIL-CAM-20261114 (optional; absent in an older save: not in the camera). Only exposed film, not away, can be in it.
 			S.bInTrail = S.LabStage == 0 && !S.IsAway() && S47J::Bool(*O, TEXT("trailCam"));
 			S.bTownDev = S.LabStage == 3 && S47J::Bool(*O, TEXT("townDev")); // LOOP-LEDGER-20261120 (optional)
+			S.bExtraFrame = S47J::Bool(*O, TEXT("extraFrame")); // HORROR-IDEAS-20261106-10 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
 				for (const auto& KV : T->Values)
@@ -466,6 +467,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.IsAway()) S47J::Set(J, TEXT("townLab"), S.TownUntil); // TOWN-LAB-20261118 (optional)
 		if (S.bInTrail && S.LabStage == 0) S47J::Set(J, TEXT("trailCam"), true); // TRAIL-CAM-20261114 (optional)
 		if (S.bTownDev && S.LabStage == 3) S47J::Set(J, TEXT("townDev"), true); // LOOP-LEDGER-20261120 (optional)
+		if (S.bExtraFrame) S47J::Set(J, TEXT("extraFrame"), true); // HORROR-IDEAS-20261106-10 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -757,6 +759,12 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 	auto Recovered=Reloaded.SaveData(); S47J::Arr(Recovered,TEXT("shots"))[0]->AsObject()->RemoveField(TEXT("unavailable"));
 	Reloaded.Restore(Recovered);
 	Check(!Reloaded.Shots()[0].bUnavailable, TEXT("successfully recovered original clears missing marker on restore"));
+	{ // HORROR-IDEAS-20261106-10: the frame nobody exposed stays unpaid after a Continue; an older save has none
+		FS47Album Extra(Deps); Extra.Restore(V); const bool bNoneOld = !Extra.Shots()[0].bExtraFrame;
+		Extra.Data.Shots[0].bExtraFrame = true;
+		FS47Album ExtraBack(Deps); ExtraBack.Restore(S47J::Read(S47J::Write(Extra.SaveData())));
+		Check(bNoneOld && ExtraBack.Shots()[0].bExtraFrame && !ExtraBack.Shots()[1].bExtraFrame, TEXT("a frame nobody exposed is still marked unpaid after a reload; an older save's frames are not"));
+	}
 	FS47Album Extended(Deps); Extended.Restore(V);
 	Check(Extended.FilmCapacity() == ROLL && !Extended.SaveData()->HasField(TEXT("filmCapacity")), TEXT("old Story save keeps its 36-frame roll and unchanged wire shape"));
 	const FString FirstId = Extended.Shots()[0].Id, FirstUrl = Extended.Shots()[0].Url;

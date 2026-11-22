@@ -44,6 +44,8 @@ public:
  // N1110 (N1110-7): who is looking and at what place, for the door loop's chase to hand back to (TakeNow).
  ES47Taker Who() const{return Taker;}
  const FString& PlaceNow() const{return Place;}
+ // The last clock the player is sure of (the note's «Last time I am sure of»): the gap runs from here to the waking.
+ double SafeAt() const{return SafeClock;}
  bool Busy() const{return Now!=EStage::None;}
  // From the first sign. Under a roof it begins overhead; in the open the light comes straight away.
  bool Begin(ES47Taker Who,const FString& Title,bool bOnlyDread=false,bool bForced=false);

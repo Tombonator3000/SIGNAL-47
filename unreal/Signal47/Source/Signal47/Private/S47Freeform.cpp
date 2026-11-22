@@ -4787,6 +4787,7 @@ int32 FS47FreeformSession::WeekPrintsIn(const TArray<FS47AlbumShot>& Shots,int32
  {
   if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used
   if(P.bTownDev&&S47LoopLedger::On())continue; // LOOP-LEDGER-20261120: the town lab's prints were paid at the counter ($3 a roll)
+  if(P.bExtraFrame)continue; // HORROR-IDEAS-20261106-10: the frame nobody exposed (FS47TakenGlimpse) is never paid for
   const int32 On=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-8*3600.)/SecondsPerDay))+1);
   if(On>=First&&On<=Last)++N;
  }
@@ -4796,7 +4797,7 @@ FString FS47FreeformSession::BenchChemicals(const TArray<FS47AlbumShot>& Shots,c
 {
  if(!S47LoopLedger::On()||!bLive)return FString();
  const FS47AlbumShot* Shot=Shots.FindByPredicate([&Id](const FS47AlbumShot& S){return S.Id==Id;});
- if(!Shot||Shot->bTownDev||Shot->LabStage!=3)return FString();
+ if(!Shot||Shot->bTownDev||Shot->bExtraFrame||Shot->LabStage!=3)return FString(); // HORROR-IDEAS-20261106-10: nor the frame nobody exposed
  const int32 ShotDay=FMath::Max(1,int32(FMath::FloorToDouble((Shot->Clock-8*3600.)/SecondsPerDay))+1),ShotWeek=(ShotDay-1)/7+1;
  if(ShotWeek*7+1<ReviewDay)return FString(); // that week's sheet is already paid
  return S47LoopLedger::ChemicalsLine(WeekPrintsIn(Shots,ShotWeek));

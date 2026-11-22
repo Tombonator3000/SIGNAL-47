@@ -19,10 +19,11 @@ class SS47AwayOverlay;
 //           two seconds in the dark (the time away's frame overlay, SS47AwayOverlay, over black; no jolts with the calm flash
 //           setting), and the player's thought after. A film owed and not developed within three nights comes as the dream instead.
 //
-// Never a fasit: nothing in the frame is ever clear, it is not tagged (no claim, no pay, no target, nothing for Dr. Ward to read), and
-// nothing says what it was. s47.horror.Glimpse: 1 (default) as above (four takings in five owe one; the film when the camera is had,
-// three times in five); 0 off; 2 always, and the film whenever the camera is had (for a look). Saved under the indoor dread's "glimpse"
-// (optional: an older save has none).
+// Never a fasit: nothing in the frame is ever clear, it is not tagged (no claim, no pay, no target, nothing for Dr. Ward to read), it
+// costs nothing (FS47AlbumShot::bExtraFrame: no chemicals or film on the weekly sheet, no exposure off the roll), and nothing says
+// what it was. It is dated inside the gap, never before the last clock the player is sure of (FrameBack). s47.horror.Glimpse: 1
+// (default) as above (four takings in five owe one; the film when the camera is had, three times in five); 0 off; 2 always, and the
+// film whenever the camera is had (for a look). Saved under the indoor dread's "glimpse" (optional: an older save has none).
 class FS47TakenGlimpse
 {
 public:
@@ -57,6 +58,10 @@ public:
  static EWay WayFor(double RollAny,double RollFilm,bool bCamera,bool bAlways);
  static bool FilmExpired(int32 Since,int32 N){return Since>0&&N>=Since+FilmNights;}
  static bool DreamOnSleep(EWay W,int32 Since,int32 N,double SleptSecs){return SleptSecs>=SleepAtLeast&&(W==EWay::Dream||(W==EWay::Film&&FilmExpired(Since,N)));}
+ // How long before the waking the frame is dated, in seconds, for a roll in [0,1): 18 to 40 minutes, and never more than GapInside of
+ // the gap itself (GapSecs: the last clock sure of to the waking; 0 or less: not known, the 18 to 40 minutes alone).
+ static constexpr double GapInside=.8;
+ static double FrameBack(double Roll,double GapSecs){const double Back=60.*(18.+22.*FMath::Clamp(Roll,0.,1.));return GapSecs>0?FMath::Min(Back,GapInside*GapSecs):Back;}
  // The picture's strength over the dark at T seconds of the dream (0 before and after); bCalm: no jolts.
  static double FlashAlpha(double T,bool bCalm);
  // The smeared frame, W x H, with the film's look (no date): a light, a shape or a cone of light, never anything clear.

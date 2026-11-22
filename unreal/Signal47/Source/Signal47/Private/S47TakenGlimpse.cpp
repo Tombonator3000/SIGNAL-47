@@ -220,8 +220,10 @@ void FS47TakenGlimpse::Taken()
  const EWay W=WayFor(Unit(S,1),Unit(S,2),bCamera,Always());
  if(W==EWay::None){UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: taken glimpse: none owed for this taking"));return;}
  Way=W;Seed=S;OwedNight=FS47FreeformSession::NightOf(Wake);
- // inside the gap: some twenty to forty minutes before the waking
- FrameClock=FMath::Max(0.,Wake-60.*(18.+22.*Unit(S,3)));
+ // inside the gap: some twenty to forty minutes before the waking, and never before the last clock the player is sure of (a short
+ // gap, Roswell's 35 minutes or a caller's own terms, would otherwise date the frame before the taking began)
+ const double Safe=F->Taken?F->Taken->SafeAt():0.;
+ FrameClock=FMath::Max(0.,Wake-FrameBack(Unit(S,3),Safe>0&&Safe<Wake?Wake-Safe:0.));
  FString Where=F->Taken?F->Taken->PlaceNow():FString();
  if(Where.IsEmpty())Where=TEXT("out there");
  Where[0]=FChar::ToUpper(Where[0]);
@@ -246,6 +248,10 @@ bool FS47TakenGlimpse::Tank(const FString& DevelopedId,FString& OutLine)
  Shot.Clock=FrameClock;Shot.Place=Place;Shot.Text=Caption();
  // in the developer with the frame it came out with: fixed and collected next, like any print
  Shot.LabStage=1;
+ // never paid for: no chemicals or film on the weekly sheet (FS47FreeformSession::WeekPrintsIn, BenchChemicals), and its own frame on
+ // the books so the roll left in the camera is what it was (as FS47Album's trip and trail frames and enlargements do)
+ Shot.bExtraFrame=true;
+ M->Night->Album->Data.FilmCapacity+=1;
  Shots.Insert(Shot,At+1);
  Frames.Add(Shot.Id);
  while(Frames.Num()>8)Frames.RemoveAt(0);
@@ -325,6 +331,15 @@ bool FS47TakenGlimpse::SelfTest(TArray<FString>& Lines)
  Check(Owed>1450&&Owed<1750&&Films>800&&Films<1120,FString::Printf(TEXT("by the seed: %d of 2000 owed, %d of them on film"),Owed,Films));
  Check(DreamOnSleep(EWay::Dream,5,5,3600)&&!DreamOnSleep(EWay::Dream,5,5,600)&&!DreamOnSleep(EWay::Film,5,6,3600)&&DreamOnSleep(EWay::Film,5,8,3600)&&!DreamOnSleep(EWay::None,5,9,3600),
   TEXT("the dream at the next real sleep; a film not developed in three nights comes as the dream"));
+ {
+  bool bGap=true;
+  for(int32 K=0;K<=20;++K)
+  {
+   const double U=K/20.*.9999,Long=FrameBack(U,300*60.),Short=FrameBack(U,35*60.),Unknown=FrameBack(U,0);
+   bGap&=Long>=18*60.-1e-6&&Long<=40*60.+1e-6&&Unknown==Long&&Short>0&&Short<=GapInside*35*60.+1e-6;
+  }
+  Check(bGap,TEXT("the frame is dated 18 to 40 minutes before the waking, and inside the gap even for a short one (35 minutes)"));
+ }
  bool bShape=FlashAlpha(0,false)==0&&FlashAlpha(FlashSecs,false)==0&&FlashAlpha(-1,false)==0&&FlashAlpha(.8,false)>.3,bCalmOk=true;
  double Last=0;
  for(double T=0;T<FlashSecs+.1;T+=.01){const double A=FlashAlpha(T,true);bCalmOk&=A<=.41&&FMath::Abs(A-Last)<.08;Last=A;}

@@ -88,10 +88,12 @@ FString FS47SaroMoved::SeenText(EKind K,int32 C,ERoom R)
 }
 FString FS47SaroMoved::NoteText(EKind K,int32 C,ERoom R,const FString& Clock)
 {
- const FString What=K==EKind::Chair?FString::Printf(TEXT("The %s chair at the console was turned round to face the room."),ChairWords(C))
+ // The finding first: the notebook names an entry by its first sentence (FS47FreeformSession::RecordEvidence, up to the first '.',
+ // 60 letters at most), so that sentence is what was found and the clock comes after it, never "Field record: SARO, 01:12".
+ const FString What=K==EKind::Chair?FString::Printf(TEXT("The %s chair at the console had been turned round. It faced the room."),ChairWords(C))
   :K==EKind::Drawer?FString(TEXT("The service drawer in the hall stood open."))
-  :FString::Printf(TEXT("Small bare prints in the dust of %s, along the way I had walked."),RoomWords(R));
- return FString::Printf(TEXT("SARO, %s. %s I had left that room a little while before. There is nobody else at the station."),*Clock,*What);
+  :FString::Printf(TEXT("Small bare prints in the dust of %s. They went along the way I had walked."),RoomWords(R));
+ return FString::Printf(TEXT("%s SARO, %s. I had left that room a little while before. There is nobody else at the station."),*What,*Clock);
 }
 const TCHAR* FS47SaroMoved::ThoughtOf(EKind K){return K==EKind::Chair?TEXT("I didn't leave it like that."):K==EKind::Drawer?TEXT("That was shut."):TEXT("Those aren't mine.");}
 
@@ -567,14 +569,23 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
   TEXT("from 23:00 in week 1, 22:00 in week 2, 21:00 from week 3, until 05:30"));
  bool bAway=true;for(int32 S=0;S<200;++S){const double A=AwayFor(S*31+7,S%40+1);bAway&=A>=35.&&A<80.;}
  Check(bAway,TEXT("only after 35 to 80 seconds out of the room"));
- bool bWords=true;
+ bool bWords=true,bTitle=true;
  for(const EKind K:{EKind::Chair,EKind::Drawer,EKind::Prints})for(int32 R=0;R<3;++R)
  {
   const FString Seen=SeenText(K,1,ERoom(R)),Note=NoteText(K,1,ERoom(R),TEXT("01:12"));
   bWords&=FCString::Strlen(ThoughtOf(K))<=S47Thoughts::MaxLen&&!Seen.IsEmpty()&&Note.Contains(TEXT("01:12"));
   for(const TCHAR* No:{TEXT("alien"),TEXT("Roswell"),TEXT("grey"),TEXT("UFO")})bWords&=!Seen.Contains(No)&&!Note.Contains(No);
+  // the notebook's title for it (its first sentence, as RecordEvidence cuts it): what was found, whole, without the clock or the station
+  for(int32 C=0;C<3;++C)
+  {
+   const FString Each=NoteText(K,C,ERoom(R),TEXT("01:12"));
+   int32 Dot=INDEX_NONE;Each.FindChar(TEXT('.'),Dot);
+   const FString Title=Dot>0?Each.Left(Dot):FString();
+   bTitle&=Title.Len()>=20&&Title.Len()<=60&&!Title.Contains(TEXT("01:12"))&&!Title.StartsWith(TEXT("SARO"));
+  }
  }
  Check(bWords,TEXT("what is said and thought is short and plain, and never names a thing"));
+ Check(bTitle,TEXT("the notebook entry is named by what was found (its first sentence, whole), not by the clock"));
  // Continue
  FS47SaroMoved Old(nullptr);Old.Begin(nullptr);
  Check(Old.Save()->Values.Num()==0&&Old.PlacedKind()==EKind::None,TEXT("an older save has nothing moved and nothing to save"));
