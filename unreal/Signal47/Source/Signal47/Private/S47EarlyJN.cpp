@@ -1,0 +1,215 @@
+// SCEN-JN-EARLY-20261122: the five Tripo figures' scenarios woven into the month (S47EarlyJN.h). Pure: no world.
+#include "S47EarlyJN.h"
+#include "S47ArrayOrbs.h"
+#include "S47Arroyo.h"
+#include "S47Cairn.h"
+#include "S47CattleGuard.h"
+#include "S47EventPlaces.h"
+#include "S47Exposed.h"
+#include "S47Grade.h"
+#include "S47Haulroad.h"
+#include "S47MissionFeed.h"
+#include "S47MissionTank.h"
+#include "S47NightRhythm.h"
+#include "S47Pump.h"
+#include "S47RedHill.h"
+#include "S47SchoolYard.h"
+#include "S47ShadowMan.h"
+#include "S47Siege.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47EarlyJNLocal
+{
+ TAutoConsoleVariable<int32> CvEarly(TEXT("s47.scen.EarlyJN"),1,TEXT("SCEN-JN-EARLY-20261122 (Tom 22 Nov): 1 the five Tripo figures' scenarios also come in the month, each on the seed's two or three nights of one week: M (the red light on the ridge) and J (the grade) in week two, K (the pump at the water) in week three and never on the water tank's nights, L (the siege at Baca) and N (the haul road) in week four; never two of them on one night, never at a place one of A to I has that night, no taking by any of them before night 22; after night 30 each as before. 0 exactly as before: nights 31 and on only."));
+ constexpr uint32 SaltOrder=0x454a4e4fu,SaltWant=0x454a4e57u,SaltPick=0x454a4e50u;
+ constexpr int32 JnNum=int32(ES47Jn::Num);
+ struct FPlan{int32 Seed=0;bool bValid=false;uint32 Mask[JnNum]={0,0,0,0,0};};
+ FPlan Held; // the last seed's plan (the game asks one seed; a self-test walking seeds builds each in turn)
+ // The places as planned (no world: as the event places' own self-test builds them), for the rule's distances.
+ const FS47EventPlaces& Planned(){static const FS47EventPlaces P(nullptr);return P;}
+ // Where else it is that night besides its place: the haul road's prints lead to the east wash.
+ const TCHAR* AlsoAt(ES47Jn S){return S==ES47Jn::Haulroad?FS47Haulroad::Places[2]:nullptr;}
+ void Build(int32 Seed,FPlan& Out)
+ {
+  Out=FPlan();Out.Seed=Seed;Out.bValid=true;
+  const auto Pick=[Seed,&Out](ES47Jn S,uint32& Taken)
+  {
+   const int32 From=S47EarlyJN::WeekFrom(S),To=S47EarlyJN::WeekTo(S);
+   const FString Place=S47EarlyJN::PlaceOf(S,Seed);
+   const TCHAR* const Also=AlsoAt(S);
+   TArray<TPair<float,int32>,TInlineAllocator<12>> Can;
+   for(int32 Night=From;Night<=To;++Night)
+   {
+    if(Taken&(1u<<(Night-From)))continue;
+    if(S47EarlyJN::Clash(Seed,Night,Place)||(Also&&S47EarlyJN::Clash(Seed,Night,FString(Also))))continue;
+    Can.Add(TPair<float,int32>(FS47NightRhythm::Roll(Seed,Night,SaltPick+uint32(S)),Night));
+   }
+   // The seed's shuffle of what is left of the week, and the first Want of it.
+   Can.Sort([](const TPair<float,int32>& L,const TPair<float,int32>& R){return L.Key<R.Key||(L.Key==R.Key&&L.Value<R.Value);});
+   const int32 Spread=S47EarlyJN::EarlyMax-S47EarlyJN::EarlyMin;
+   const int32 Want=S47EarlyJN::EarlyMin+FMath::Min(Spread,int32(FS47NightRhythm::Roll(Seed,From,SaltWant+uint32(S))*float(Spread+1)));
+   for(int32 I=0;I<FMath::Min(Want,Can.Num());++I){const uint32 Bit=1u<<(Can[I].Value-From);Out.Mask[int32(S)]|=Bit;Taken|=Bit;}
+  };
+  // Week two: J and M, the seed's which picks first. Week three: K. Week four: L and N, the seed's which first.
+  {uint32 Taken=0;const bool bJ=FS47NightRhythm::Roll(Seed,8,SaltOrder)<.5f;Pick(bJ?ES47Jn::Grade:ES47Jn::RedHill,Taken);Pick(bJ?ES47Jn::RedHill:ES47Jn::Grade,Taken);}
+  {uint32 Taken=0;Pick(ES47Jn::Pump,Taken);}
+  {uint32 Taken=0;const bool bL=FS47NightRhythm::Roll(Seed,22,SaltOrder)<.5f;Pick(bL?ES47Jn::Siege:ES47Jn::Haulroad,Taken);Pick(bL?ES47Jn::Haulroad:ES47Jn::Siege,Taken);}
+ }
+ const FPlan& PlanOf(int32 Seed){if(!Held.bValid||Held.Seed!=Seed)Build(Seed,Held);return Held;}
+ int32 Bits(uint32 V){int32 C=0;for(;V;V&=V-1)++C;return C;}
+}
+
+bool S47EarlyJN::Early(){return S47EarlyJNLocal::CvEarly.GetValueOnGameThread()!=0;}
+
+uint32 S47EarlyJN::EarlyMask(ES47Jn S,int32 Seed)
+{
+ const int32 I=int32(S);
+ return I>=0&&I<S47EarlyJNLocal::JnNum?S47EarlyJNLocal::PlanOf(Seed).Mask[I]:0u;
+}
+bool S47EarlyJN::EarlyNight(ES47Jn S,int32 Seed,int32 Night)
+{
+ if(!InWeek(S,Night))return false;
+ return (EarlyMask(S,Seed)&(1u<<(Night-WeekFrom(S))))!=0;
+}
+int32 S47EarlyJN::FirstEarly(ES47Jn S,int32 Seed)
+{
+ const uint32 Mask=EarlyMask(S,Seed);
+ for(int32 Night=WeekFrom(S);Night<=WeekTo(S);++Night)if(Mask&(1u<<(Night-WeekFrom(S))))return Night;
+ return 0;
+}
+
+bool S47EarlyJN::Near(const FString& A,const FString& B)
+{
+ if(A.IsEmpty()||B.IsEmpty())return false;
+ if(A==B)return true;
+ // The stock tank on the old grade and the salt lick's trough: the same water (K's two places; F's tank).
+ const auto Water=[](const FString& Id){return Id==TEXT("tank")||Id==TEXT("trough");};
+ if(Water(A)&&Water(B))return true;
+ const FS47EventPlace* Pa=S47EarlyJNLocal::Planned().Find(A);
+ const FS47EventPlace* Pb=S47EarlyJNLocal::Planned().Find(B);
+ return Pa&&Pb&&FVector2D::Distance(FVector2D(Pa->X,Pa->Z),FVector2D(Pb->X,Pb->Z))<=ClashM;
+}
+
+const TCHAR* S47EarlyJN::Clash(int32 Seed,int32 Night,const FString& Place)
+{
+ // Each of A to I by its own pure draw: on tonight (its nights, or its planned mission's open window), at its place for the seed.
+ if(FS47ArrayOrbs::NightOpen(Night)&&Near(Place,FS47ArrayOrbs::PlaceFor(Seed)))return TEXT("A");
+ if(FS47CattleGuard::NightOpen(Night)&&Near(Place,FS47CattleGuard::PlaceFor(Seed)))return TEXT("B");
+ if(FS47Arroyo::LowNight(Seed,Night)&&Near(Place,FS47Arroyo::PlaceFor(Seed)))return TEXT("C");
+ if(FS47SchoolYard::SmallNight(Seed,Night)&&Near(Place,FS47SchoolYard::PlaceFor(Seed)))return TEXT("D");
+ if(FS47Cairn::HisNight(Seed,Night)&&Near(Place,FS47Cairn::PlaceFor(Seed)))return TEXT("E");
+ if(Night>=FS47MissionTank::OpenNight(Seed)&&Night<=FS47MissionTank::LastNight&&Near(Place,FS47MissionTank::PlaceFor(Seed)))return TEXT("F");
+ if(Night>=FS47MissionFeed::OpenNight(Seed)&&Night<=FS47MissionFeed::LastNight&&Near(Place,FS47MissionFeed::PlaceFor(Seed)))return TEXT("G");
+ if(FS47Ce5Lights::ItsNight(Seed,Night)&&Near(Place,FS47Ce5Lights::PlaceFor(Seed)))return TEXT("H");
+ if(FS47ShadowMan::HisNight(Seed,Night)&&Near(Place,FS47ShadowMan::PlaceFor(Seed)))return TEXT("I");
+ return nullptr;
+}
+
+FString S47EarlyJN::PlaceOf(ES47Jn S,int32 Seed)
+{
+ switch(S)
+ {
+ case ES47Jn::Grade:return FS47Grade::PlaceFor(Seed);
+ case ES47Jn::Pump:return FS47Pump::PlaceFor(Seed);
+ case ES47Jn::Siege:return FS47Siege::PlaceFor(Seed);
+ case ES47Jn::RedHill:return FS47RedHill::PlaceFor(Seed);
+ case ES47Jn::Haulroad:return FString(FS47Haulroad::Places[0]); // the meeting is always at the pull-off south of Caliche
+ default:break;
+ }
+ return FString();
+}
+const TCHAR* S47EarlyJN::Letter(ES47Jn S)
+{
+ switch(S){case ES47Jn::Grade:return TEXT("J");case ES47Jn::Pump:return TEXT("K");case ES47Jn::Siege:return TEXT("L");case ES47Jn::RedHill:return TEXT("M");case ES47Jn::Haulroad:return TEXT("N");default:break;}
+ return TEXT("?");
+}
+FString S47EarlyJN::Plan(int32 Seed)
+{
+ FString Out;
+ for(const ES47Jn S:{ES47Jn::Grade,ES47Jn::RedHill,ES47Jn::Pump,ES47Jn::Siege,ES47Jn::Haulroad})
+ {
+  if(!Out.IsEmpty())Out+=TEXT(", ");
+  Out+=Letter(S);
+  bool bAny=false;
+  for(int32 Night=WeekFrom(S);Night<=WeekTo(S);++Night)if(EarlyNight(S,Seed,Night)){Out+=FString::Printf(TEXT(" %d"),Night);bAny=true;}
+  if(!bAny)Out+=TEXT(" -");
+ }
+ return Out;
+}
+
+bool S47EarlyJN::SelfTest(TArray<FString>& Lines)
+{
+ using namespace S47EarlyJNLocal;
+ bool bOk=true;
+ const auto Check=[&bOk,&Lines](bool bPass,const FString& Why){bOk&=bPass;Lines.Add(FString::Printf(TEXT("%s early J-N: %s"),bPass?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ // The weeks, the taking's night, the first nights in both modes.
+ Check(WeekFrom(ES47Jn::Grade)==8&&WeekTo(ES47Jn::Grade)==14&&WeekFrom(ES47Jn::RedHill)==8&&WeekTo(ES47Jn::RedHill)==14&&WeekFrom(ES47Jn::Pump)==15&&WeekTo(ES47Jn::Pump)==21
+  &&WeekFrom(ES47Jn::Siege)==22&&WeekTo(ES47Jn::Siege)==30&&WeekFrom(ES47Jn::Haulroad)==22&&WeekTo(ES47Jn::Haulroad)==30&&!InWeek(ES47Jn::Grade,7)&&!InWeek(ES47Jn::Haulroad,31)
+  &&!MayTake(21)&&MayTake(22)&&FirstOpen(ES47Jn::Grade,FS47Grade::FirstNight,true)==8&&FirstOpen(ES47Jn::Grade,FS47Grade::FirstNight,false)==FS47Grade::FirstNight
+  &&FirstOpen(ES47Jn::Pump,FS47Pump::FirstNight,true)==15&&FirstOpen(ES47Jn::Siege,FS47Siege::FirstNight,true)==22&&FirstOpen(ES47Jn::Haulroad,FS47Haulroad::FirstNight,false)==FS47Haulroad::FirstNight,
+  TEXT("M and J in week two (8 to 14), K in week three (15 to 21), L and N in week four (22 to 30); no taking by them before night 22; s47.scen.EarlyJN 0: their first nights after the month, as before"));
+ // One place to the rule: the same place, the same water, two planned places within ClashM.
+ Check(Near(TEXT("tank"),TEXT("tank"))&&Near(TEXT("tank"),TEXT("trough"))&&Near(TEXT("trough"),TEXT("tank"))&&Near(TEXT("h08"),TEXT("feed"))&&Near(TEXT("h08"),TEXT("cinema"))
+  &&Near(TEXT("land:flat_north"),TEXT("road:pullout_north"))&&Near(TEXT("cairn"),TEXT("motel"))&&!Near(TEXT("tank"),TEXT("windmill"))&&!Near(TEXT("baca"),TEXT("land:playa"))
+  &&!Near(TEXT("road:pullout_south"),TEXT("cinema"))&&!Near(TEXT(""),TEXT("tank"))&&!Near(TEXT("nowhere"),TEXT("tank")),
+  TEXT("one place to the rule: the same place, the stock tank and the trough (the same water), or two planned places within 350 m (the trailer and the feed store or the Plaza, the flat and the pull-off north, the cairn and the motel); not the tank and the windmill, not Baca's and the playa"));
+ {
+  bool bAll=true;FString Missing;
+  for(const TCHAR* Id:{TEXT("array"),TEXT("saro_yard"),TEXT("land:flat_north"),TEXT("road:cattle_guard"),TEXT("road:turnoff"),TEXT("road:pullout_south"),TEXT("land:wash_mine"),TEXT("land:wash_west"),
+   TEXT("mine"),TEXT("school"),TEXT("cemetery"),TEXT("h08"),TEXT("cairn"),TEXT("motel"),TEXT("road:pullout_north"),TEXT("tank"),TEXT("windmill"),TEXT("feed"),TEXT("sheriff"),TEXT("land:playa"),
+   TEXT("saucer_rock"),TEXT("cinema"),TEXT("trough"),TEXT("baca"),TEXT("shack"),TEXT("land:far_east"),TEXT("land:wash_east")})
+   if(!Planned().Find(Id)){bAll=false;Missing+=FString(TEXT(" "))+Id;}
+  Check(bAll,FString::Printf(TEXT("every place of A to N is on the planned list of event places%s"),Missing.IsEmpty()?TEXT(""):*(FString(TEXT(" (missing:"))+Missing+TEXT(")"))));
+ }
+ // The rule finds what it must: F's tank on its open nights, nothing of A to I after the month.
+ {
+  int32 TankSeed=0;for(int32 Seed=1;Seed<=60&&!TankSeed;++Seed)if(FS47MissionTank::PlaceFor(Seed)==TEXT("tank"))TankSeed=Seed;
+  const int32 Open=TankSeed?FS47MissionTank::OpenNight(TankSeed):0;
+  bool bAfter=true;for(int32 Seed=1;Seed<=40;++Seed)for(int32 Night=31;Night<=46;++Night)for(const TCHAR* Id:{TEXT("tank"),TEXT("cairn"),TEXT("h08"),TEXT("road:pullout_south"),TEXT("saucer_rock")})bAfter&=Clash(Seed,Night,FString(Id))==nullptr;
+  const auto Is=[](const TCHAR* Got,const TCHAR* Want){return Got&&FCString::Strcmp(Got,Want)==0;};
+  Check(TankSeed>0&&Is(Clash(TankSeed,Open,TEXT("trough")),TEXT("F"))&&Is(Clash(TankSeed,21,TEXT("tank")),TEXT("F"))&&!Clash(TankSeed,Open-1,TEXT("trough"))&&bAfter,
+   FString::Printf(TEXT("the water tank's mission holds the water from its opening night (game %d: night %d) to 21; after the month none of A to I holds anything"),TankSeed,Open));
+ }
+ // Over 400 games: each in its own week only, at most EarlyMax nights, never two of them on one night, never where one of A to I is that
+ // night, K never on the water tank's nights when F is at the tank, the same answer every time, and most games have each of them.
+ {
+  int32 With[JnNum]={0,0,0,0,0},Total[JnNum]={0,0,0,0,0};
+  bool bWeek=true,bCount=true,bApart=true,bClear=true,bSame=true,bFirst=true,bKf=true;
+  for(int32 Seed=1;Seed<=400;++Seed)
+  {
+   for(int32 I=0;I<JnNum;++I)
+   {
+    const ES47Jn S=ES47Jn(I);
+    const uint32 Mask=EarlyMask(S,Seed);
+    const int32 Many=Bits(Mask);
+    bCount&=Many<=EarlyMax;With[I]+=Many>0?1:0;Total[I]+=Many;
+    bWeek&=(Mask>>(WeekTo(S)-WeekFrom(S)+1))==0;
+    const FString Place=PlaceOf(S,Seed);const TCHAR* const Also=AlsoAt(S);
+    int32 First=0;
+    for(int32 Night=1;Night<=46;++Night)
+    {
+     const bool bOn=EarlyNight(S,Seed,Night);
+     bWeek&=!bOn||InWeek(S,Night);
+     if(!bOn)continue;
+     if(!First)First=Night;
+     bClear&=Clash(Seed,Night,Place)==nullptr&&(!Also||Clash(Seed,Night,FString(Also))==nullptr);
+    }
+    bFirst&=FirstEarly(S,Seed)==First;
+   }
+   for(int32 Night=8;Night<=30;++Night)
+   {
+    int32 On=0;for(int32 I=0;I<JnNum;++I)On+=EarlyNight(ES47Jn(I),Seed,Night)?1:0;
+    bApart&=On<=1;
+   }
+   if(FS47MissionTank::PlaceFor(Seed)==TEXT("tank"))for(int32 Night=15;Night<=21;++Night)bKf&=!EarlyNight(ES47Jn::Pump,Seed,Night)||Night<FS47MissionTank::OpenNight(Seed);
+   // asked again after another seed: the same (the plan is the seed's, not the order it was asked in)
+   const uint32 Again=EarlyMask(ES47Jn::Grade,Seed);EarlyMask(ES47Jn::Grade,Seed+1000);bSame&=EarlyMask(ES47Jn::Grade,Seed)==Again;
+  }
+  const auto Of=[&With](ES47Jn S){return With[int32(S)];};
+  Check(bWeek&&bCount&&bApart&&bClear&&bSame&&bFirst&&bKf&&Of(ES47Jn::Grade)>370&&Of(ES47Jn::RedHill)>340&&Of(ES47Jn::Pump)>250&&Of(ES47Jn::Siege)>350&&Of(ES47Jn::Haulroad)>370,
+   FString::Printf(TEXT("each only in its week, two or three nights (fewer where A to I hold its place), never two of J to N on one night, never where one of A to I is, K never on the water tank's nights; of 400 games J %d (%d nights), M %d (%d), K %d (%d), L %d (%d), N %d (%d); game 11: %s"),
+    Of(ES47Jn::Grade),Total[int32(ES47Jn::Grade)],Of(ES47Jn::RedHill),Total[int32(ES47Jn::RedHill)],Of(ES47Jn::Pump),Total[int32(ES47Jn::Pump)],Of(ES47Jn::Siege),Total[int32(ES47Jn::Siege)],
+    Of(ES47Jn::Haulroad),Total[int32(ES47Jn::Haulroad)],*Plan(11)));
+ }
+ return bOk;
+}

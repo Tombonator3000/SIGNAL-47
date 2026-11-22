@@ -8194,6 +8194,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=FS47Haulroad::SelfTest(Lines); // SCEN-HAULROAD-20261122
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  OK&=FS47RedHill::SelfTest(Lines); // SCEN-REDHILL-20261122
+ OK&=S47EarlyJN::SelfTest(Lines); // SCEN-JN-EARLY-20261122: J to N woven into weeks two to four (s47.scen.EarlyJN)
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);
  // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp).
