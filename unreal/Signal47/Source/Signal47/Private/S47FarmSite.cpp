@@ -57,6 +57,7 @@
 #include "S47Weather.h"
 #include "S47Noise.h"
 #include "S47FieldChaseTest.h"
+#include "S47Observe.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -904,6 +905,9 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  {
   const double To=FVector::Dist(BodyAt,Feet);
   bool bArroyoSettling=false;
+  // ALIEN-AI-CONTRACT-20261122 (review): what the body's own senses found this frame, read once (ChaseSees) and shared by the arroyo's
+  // spot and the chase's step below; a test that counts the player noticed has them seen.
+  bool bChaseSeen=bTestNoticed,bChaseSensed=false;TOptional<FVector> ChaseHeard;FS47FieldChase::EBy ChaseBy=FS47FieldChase::EBy::Sight;
   // N1110 (N1110-6): once in the game, from night 4 and after two, the Pale One does not pass the player who has learned to stand still in the dark
   // (S47RuleBreak.h): it stops, turns its head, and comes on at a walk. The record is the log and spends it.
   if((VisitWho==1||VisitWho==2)&&M->Freeform&&!Lure.Active()) // IDLE-LURE: not while it is at the truck. N1110 (pace): the Tall One may break the rule too, not only the crab
@@ -930,11 +934,19 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    if(RuleBreak.TakeTurned()&&M->UI)M->UI->Thought(TEXT("It is looking at me. Move."),4.f);
    // SCEN-ARROYO-20261121: the planned low one does not give up on a player still standing there: it has seen them now, with the
    // chase's sign (the take still waits FS47FieldChase::TakeAfterSign and asks FS47Taken's gate); going inside or up high still ends it.
+   // ALIEN-AI-CONTRACT-20261122 (review): within 6 m it has them only where its own eye finds them (FS47FieldChase::Sees: a wall or a
+   // crate between, or hidden beyond its few metres, and it comes on as it was, asking again each frame); s47.alien.Contract 0: the true
+   // distance alone, as before.
    if(PlanNow.bBreaksRule&&bPlanBegan&&RuleBreak.Part()==FS47RuleBreak::EPart::Coming&&To<6.&&bBodyOut&&Chase.Phase()!=FS47FieldChase::EPhase::Hunt&&ChaseAllowed())
    {
-    const auto Cue=Chase.Spot(Feet,false);
-    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(Clock);M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);UE_LOG(LogTemp,Display,TEXT("S47: arroyo: standing still did not help, it has the player (%.1f m)"),To);}
-    RuleBreak.Reset(); // (spent for this visit by bPlanBroke: its walk pace off, the chase's own pace from here)
+    if(!bTestNoticed&&!bChaseSensed){ChaseSees(Feet,bChaseSeen,ChaseHeard,ChaseBy);bChaseSensed=true;}
+    if(bChaseSeen||!S47Observe::Contract())
+    {
+     const auto Cue=Chase.Spot(Feet,false);
+     if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(Clock);M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);UE_LOG(LogTemp,Display,TEXT("S47: arroyo: standing still did not help, it has the player (%.1f m)"),To);}
+     RuleBreak.Reset(); // (spent for this visit by bPlanBroke: its walk pace off, the chase's own pace from here)
+     bChaseSensed=false; // (alert now, it looks round wider: the chase's step asks its senses again, as it did before)
+    }
    }
    if(RuleBreak.Over()&&!(PlanNow.bBreaksRule&&bPlanBegan&&!RuleBreak.EndedInside()))
    {
@@ -951,11 +963,13 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   ChaseGoal.Reset();
   if(bChaseOn)
   {
-   bool bSeen=bTestNoticed;TOptional<FVector> Heard;FS47FieldChase::EBy By=FS47FieldChase::EBy::Sight;
-   if(!bTestNoticed)ChaseSees(Feet,bSeen,Heard,By);
+   if(!bTestNoticed&&!bChaseSensed)ChaseSees(Feet,bChaseSeen,ChaseHeard,ChaseBy); // (the arroyo's spot may have asked already, this frame)
+   const bool bSeen=bChaseSeen;const TOptional<FVector>& Heard=ChaseHeard;const FS47FieldChase::EBy By=ChaseBy;
    const bool bWasHunted=Chase.Hunted();
    Chase.SetAllowHunt(bTestNoticed||bWasHunted||ChaseAllowed());
-   const auto Cue=Chase.Step(Dt,bSeen,Heard,By,Feet,BodyAt);
+   // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the chase is given what its body saw and heard (the feet only where it saw them), not
+   // where the player is; s47.alien.Contract 0: the feet handed in, as before (the same answers either way).
+   const auto Cue=S47Observe::Contract()?Chase.Step(Dt,FS47FieldChase::Observe(bSeen,Feet,Heard,By),BodyAt):Chase.Step(Dt,bSeen,Heard,By,Feet,BodyAt);
    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();}
    if(Cue==FS47FieldChase::ECue::GaveUp||Cue==FS47FieldChase::ECue::Passed)Visit=2; // no longer hunting (FS47DoorLoop::Chased reads 3)
    if(Cue==FS47FieldChase::ECue::Passed)UE_LOG(LogTemp,Display,TEXT("S47: field chase: kind %d looks and goes: tonight's chase was night %d's"),VisitWho,ChaseNight);

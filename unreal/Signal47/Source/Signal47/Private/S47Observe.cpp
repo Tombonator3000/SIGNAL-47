@@ -1,0 +1,94 @@
+#include "S47Observe.h"
+#include "HAL/IConsoleManager.h"
+
+// ALIEN-AI-CONTRACT-20261122: see the header.
+namespace S47ObserveLocal
+{
+	TAutoConsoleVariable<int32> CvContract(TEXT("s47.alien.Contract"), 1, TEXT("ALIEN-AI-CONTRACT-20261122: 1 a figure's brain knows the player only by what it saw, heard or was told (S47Observe.h): a leaving small one goes away from where it last saw or heard the player, not from where the player truly stands, and the field chase is given its sightings, never the player's feet (the arroyo's low one, coming on within 6 m after its rule break, has the player only where its own eye finds them); 0 the old reads (FS47RoswellBrain::Leave from the true feet, FS47FieldChase::Step handed them, the arroyo's spot by the true distance alone). INVASION is the named exception either way."));
+
+	bool Finite(const FVector& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z); }
+	bool SameClue(const TOptional<FS47Clue>& A, const TOptional<FS47Clue>& B)
+	{
+		if (A.IsSet() != B.IsSet()) return false;
+		return !A.IsSet() || (A->At == B->At && A->Eye == B->Eye && A->Age == B->Age && A->From == B->From);
+	}
+}
+
+bool S47Observe::Contract() { return S47ObserveLocal::CvContract.GetValueOnGameThread() != 0; }
+
+const TCHAR* S47Observe::FromName(ES47From From)
+{
+	switch (From)
+	{
+	case ES47From::Sight: return TEXT("sight");
+	case ES47From::Feet: return TEXT("feet");
+	case ES47From::Own: return TEXT("own sound");
+	case ES47From::Thing: return TEXT("a thing");
+	case ES47From::Sound: return TEXT("a sound");
+	case ES47From::Lamp: return TEXT("lamp");
+	case ES47From::Visit: return TEXT("the visit");
+	case ES47From::Radio: return TEXT("radio");
+	case ES47From::Scanner: return TEXT("scanner");
+	case ES47From::Door: return TEXT("a door");
+	case ES47From::Invasion: return TEXT("INVASION");
+	default: return TEXT("unknown");
+	}
+}
+
+ES47Knew S47Observe::KnewOf(ES47From From)
+{
+	switch (From)
+	{
+	case ES47From::Sight: case ES47From::Invasion: return ES47Knew::Seen;
+	case ES47From::Feet: case ES47From::Own: case ES47From::Thing: case ES47From::Sound: return ES47Knew::Heard;
+	default: return ES47Knew::Told;
+	}
+}
+
+FS47Clue S47Observe::Clue(ES47From From, const FVector& At, double Age, const FVector* Eye)
+{
+	FS47Clue C;
+	C.From = From;
+	C.At = S47ObserveLocal::Finite(At) ? At : FVector::ZeroVector;
+	C.Eye = Eye && S47ObserveLocal::Finite(*Eye) ? *Eye : C.At + FVector(0, 1.5, 0);
+	C.Age = FMath::IsFinite(Age) ? FMath::Max(0., Age) : 0.;
+	return C;
+}
+
+bool S47Observe::Same(const FS47Observed& A, const FS47Observed& B)
+{
+	using namespace S47ObserveLocal;
+	return SameClue(A.Seen, B.Seen) && SameClue(A.Heard, B.Heard) && SameClue(A.Held, B.Held) && SameClue(A.Told, B.Told)
+		&& A.bWatched == B.bWatched && A.bLampOnMe == B.bLampOnMe;
+}
+
+const TCHAR* S47Observe::PathName(EPath Path)
+{
+	switch (Path) { case EPath::Contract: return TEXT("contract"); case EPath::Named: return TEXT("named exception"); default: return TEXT("old path"); }
+}
+
+TConstArrayView<S47Observe::FOwner> S47Observe::Owners()
+{
+	// One row a figure, one owner a row (S47AlienAIRisk holds that no figure is listed twice and that INVASION is the only named one).
+	static const FOwner Rows[] =
+	{
+		{ TEXT("the small ones (Roswell): SARO's shy ones, the director's watcher and yard hunt, a site visit's, F10's"), TEXT("FS47RoswellBrain (FS47RoswellGroup feeds it)"), EPath::Contract,
+			TEXT("Sense makes the clues, Decide reads only them; Leave goes from what it knows (s47.alien.Contract 0: from the true feet). The visit only sets its mode and holds its attention (Held).") },
+		{ TEXT("the low one at a site or field visit (FS47FarmSite kind 1)"), TEXT("FS47FieldChase"), EPath::Contract,
+			TEXT("Step on FS47Observed; coming on within 6 m after the arroyo's rule break it Spots the chase only where its own eye finds the player (FS47FieldChase::Sees; s47.alien.Contract 0: by the true distance alone). Old, lenient or visual only, in FS47FarmSite (none of them takes: a take needs MayTake, a real sighting): the stillness rule's break (FS47RuleBreak, N1110-6, SCEN-ARROYO) starts by the true distance (designed: standing still is not enough); the arroyo's settling pace and its stop below a player up high (lenient: it holds back); its reach to take within 1.9 m (only once MayTake); where the visit drew it (FS47FieldChase::Reset at the player's feet as it came out: unaware, it walks there); the music's being come at within 13 m (heard only); its head to the true feet only under the menu test's held hunt (TestHoldHunt, the chase off; in play it faces the chase's goal).") },
+		{ TEXT("the tall one at a site or field visit (FS47FarmSite kind 2)"), TEXT("FS47FieldChase"), EPath::Contract,
+			TEXT("Step on FS47Observed. Old, lenient or visual only, in FS47FarmSite (none of them takes: a take needs MayTake, a real sighting): its light (FS47Taken::Begin) by the true distance (in a chase only once MayTake) and its reach to take within 1.5 m (the same); the water tank's seat rises by it (SCEN-WATERTANK, lenient: seated while the player keeps off); its finger to its mouth within reach, only in a lamp held on it (seen only); where the visit drew it, the music and the test's head turn as the low one's; the rule break as the low one's.") },
+		{ TEXT("Freeform's watchers and the figures in normal play (F10's -S47AlienAI, s47.alien.InPlay)"), TEXT("S47AlienAI::Think (FS47DevWaves feeds it)"), EPath::Contract,
+			TEXT("Through S47AlienAI::Observed since d151: unseen and unheard it goes by where it last perceived the player and cannot tell the look. Where it comes out and its cover search (FS47DevWaves) are the owner's placing.") },
+		{ TEXT("INVASION's figures"), TEXT("S47AlienAI::Think (FS47DevWaves feeds it)"), EPath::Named,
+			TEXT("S47AlienAI::InvasionTrueReading: they came for the player and know where he is, seen or not.") },
+		{ TEXT("J the grade (FS47Grade)"), TEXT("FS47Grade (S47GradePlay)"), EPath::Old, TEXT("A scripted meeting staged by the player's road metres and distances (FIn::PlaceM, FigureM), not a brain.") },
+		{ TEXT("K the pump at the water (FS47Pump)"), TEXT("FS47Pump (S47PumpPlay)"), EPath::Old, TEXT("Staged by the player's road-local place (FIn::Player).") },
+		{ TEXT("L the siege at Baca (FS47Siege)"), TEXT("FS47Siege (S47SiegePlay)"), EPath::Old, TEXT("Staged by the player's road metres, shelter and the opening looked at.") },
+		{ TEXT("M the red light on the ridge (FS47RedHill)"), TEXT("FS47RedHill (S47RedHillPlay)"), EPath::Old, TEXT("Staged by the player's road-local place (FIn::Player, TopM, FigureM).") },
+		{ TEXT("N the haul road (FS47Haulroad)"), TEXT("FS47Haulroad (S47HaulroadPlay)"), EPath::Old, TEXT("Staged by the player's road-local place (FIn::Player).") },
+		{ TEXT("the crawler on the road (road_glimpse, S47RoadGlimpse)"), TEXT("FS47Happenings (road_glimpse, S47RoadGlimpse::PlanFor)"), EPath::Old, TEXT("A fixed crossing, asked by the night; it decides nothing from the player.") },
+		{ TEXT("the Shadow Man (FS47ShadowMan)"), TEXT("FS47ShadowMan (S47ShadowManPlay)"), EPath::Old, TEXT("Its rule is the player's look itself (it freezes while observed): kept on purpose, as the design bible has it.") },
+	};
+	return TConstArrayView<FOwner>(Rows, UE_ARRAY_COUNT(Rows));
+}

@@ -15,6 +15,13 @@
 // Each test has a control that feeds it the hidden value as something perceived (a wall of glass, a sound from where the player is,
 // the old rule): the control must tell the runs apart, or the test proves nothing.
 //
+// ALIEN-AI-CONTRACT-20261122 (S47Observe.h), lines "alien-ai-risk: C...": the same three through the observation contract. The senses
+// give the same clues (seen, heard, held, told: a place, an age, a source) whatever is hidden; the clues alone (FS47RoswellBrain::Decide,
+// no FInput) give the same decisions tick for tick; a small one leaves from what it knows (west or east, the same way) where the old
+// read (Leave from the true feet) parted; of a loud sound behind a wall and two in the open, the louder in the open is the clue; the
+// field chase never needs the player's feet; a rumour is taken as old as told; one decision owner per figure, INVASION the one named
+// exception (S47AlienAI::InvasionTrueReading), the figures not yet behind the contract listed (S47Observe::Owners).
+//
 // Kept on purpose, and pinned here so that changing them is a decision: a figure knows when it is looked at though it does not see
 // the player (FS47RoswellBrain::bPlayerSeesMe: «they run when they are seen», S47Stare), and INVASION's figures know where the player
 // is (S47AlienAI::Begin: they came for him).
