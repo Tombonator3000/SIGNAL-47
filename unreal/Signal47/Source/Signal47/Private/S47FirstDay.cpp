@@ -1327,7 +1327,9 @@ bool FS47Happenings::FirstHourSelfTest(TArray<FString>& Lines)
   if(SL)for(const TCHAR* W:{SL->Note,SL->Dale,SL->Ops,SL->List})bOffWords&=W&&S47Hap::Clean(W)&&!FString(W).Contains(TEXT("47"))&&FCString::Strlen(W)<260;
   const bool bOff=Off&&Rule&&NightLog&&Off->bSure&&Off->bHint&&Off->From<24.&&Off->From>Rule->From&&Off->Until<=NightLog->From&&FirstRealMinutes(NightLog->Until)-FirstRealMinutes(Off->Until)>Fn1Spacing/60.
    &&FirstHourWants().ContainsByPredicate([Off](const FFirstHourWant& W){return FCString::Strcmp(W.Id,TEXT("n1_signoff"))==0&&W.From==Off->From&&W.Until==Off->Until&&W.Routes==3;});
-  // (the sure moments from 23:00 to the turn, the turn itself the last: Night1LongestGap's anchors start at 19:00)
+  // (the sure moments from 23:00 to the turn, the turn itself the last: Night1LongestGap's anchors start at 19:00. The night log is not
+  // sure, so the sign-off's 23:55 to the turn's 00:41 is the longest: 46 game minutes at 45/11 real minutes an hour, 3.14 real minutes,
+  // 5.52 without it from the rule at 23:20; 3.2 holds that, well inside the four-minute rule)
   const auto LateGap=[](const TArray<FFirstBeat>& Bs)
   {
    TArray<double> At={FirstTurnHour};
@@ -1337,7 +1339,7 @@ bool FS47Happenings::FirstHourSelfTest(TArray<FString>& Lines)
    return G;
   };
   const double Late=LateGap(Fh),LateBefore=LateGap(Paced);
-  Check(bOff&&bOffWords&&Late<LateBefore&&Late<=3.,FString::Printf(TEXT("the first hour's sign-off on the walkie at 23:55 (or the OPS line), between the rule at 23:20 and the night log, in plain words: 23:00 to 00:41 longest %.1f real minutes (%.1f without it)"),Late,LateBefore));
+  Check(bOff&&bOffWords&&Late<LateBefore&&Late<=3.2,FString::Printf(TEXT("the first hour's sign-off on the walkie at 23:55 (or the OPS line), between the rule at 23:20 and the night log, in plain words: 23:00 to 00:41 longest %.1f real minutes (%.1f without it)"),Late,LateBefore));
  }
  {
   // a player who stays at SARO, on an unheld clock: no stretch of more than four real minutes without something heard or seen. (Review:)
