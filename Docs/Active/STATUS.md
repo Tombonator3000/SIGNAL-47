@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 10:30 (d170), versjon 0.9.170
+
+- Trailerparken bebodd (Tom: «må se ut som godt levd … litt søppel, litt rot»), alt med cvar tilbake:
+  - Hver bolig har trinn under dørene, kjøleaggregat på taket og et sokkelbånd (`s47.town.TrailerSpread`).
+  - Rundt boligene står 76 ting fra eksisterende modeller og kode (`s47.town.TrailerLived`): søppelspann, brennetønner, klessnorer, hundehus, propan, dekk, kasser, papp, flasker, campingstoler, kjølebag, barnesykkel og to C-båndparaboler.
+  - Tre lyslenker henger mellom boligene og til en stolpe, og lyser kl. 19–01 (`s47.town.TrailerLights`).
+  - En lav nattdis ligger over tunet og gløder rundt lysene (`s47.town.TrailerHaze`). Stjernehimmelen er urørt, og de andre dislommene står fortsatt av.
+- Arcadekabinett på Mesa Diners østre gangvei, vendt mot trailerparken (`s47.town.DinerArcade`), et nikk til en kjent film fra 1984. Spillet på skjermen er originalt, bygget i kode med egne demorammer og uten tekst eller logo fra filmen. Om natta gir det et svakt blått lys på bakken. Bruk gir en tanke og et myntklikk.
+- Lastebilen (`s47.m1.TruckNear`): står spilleren innen 2,6 m fra den parkerte bilen og ser mot den, vises «Get in / SARO service work», selv om blikkstrålen bommer på den usynlige boksen. To kritikere fant ingen ledetekst ved førerdøra.
+- Full gate PASS, pakke installert. Ikke spilt av menneske. Nattbilder av trailerparken og kabinettet kommer etter d171.
+
 ## Installert 22. november kl. 08:58 (d169), versjon 0.9.169
 
 - Trailerparken (`s47.town.TrailerSpread`, Tom 22. nov: «spre dem litt så det ikke ser så maskinelt ut»): de åtte Tripo-trailerne står med ulik avstand, ulikt tilbaketrekk fra veien (5,8–8,4 m) og litt dreid (−4 til +5°). Hver har sin falmede farge (turkis, krem, gul, hvit, laks, lyseblå, brun, lysegrønn). Bilene står på skrå, og vanntårnet er flyttet ut av veiens akse, med tanken brunlig av rust og beina rustbrune. Kollisjonen følger dreiningen (striper på 0,25 m). Fargene kommer fra fotomålet Codex laget i samme utsnitt. Konsept og teksturer er bestilt hos Codex ([bestilling](../Design/World/TrailerPark/BESTILLING_CODEX_20261122.md)).
