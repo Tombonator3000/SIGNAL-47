@@ -850,7 +850,7 @@ FString FS47DevFreeform::HoldFor() const
 void FS47DevFreeform::StepStand()
 {
  auto* F=Session();
- if(StandPlace.IsEmpty()||StandPlace==TEXT("tour")||StandPlace==TEXT("town")||StandPlace==TEXT("road")||!F||!M->Player||!M->Web||!M->World||M->World->bDriving||M->World->bBusy||M->Web->Area()!=TEXT("saro")||!HoldFor().IsEmpty())return;
+ if(StandPlace.IsEmpty()||StandPlace==TEXT("tour")||StandPlace==TEXT("town")||StandPlace==TEXT("road")||StandPlace==TEXT("saro")||!F||!M->Player||!M->Web||!M->World||M->World->bDriving||M->World->bBusy||M->Web->Area()!=TEXT("saro")||!HoldFor().IsEmpty())return;
  const double Hour=FMath::Fmod(F->Clock(),86400.)/3600.;
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  // NIGHT-20261110: out there already tonight, they look at what is on the ground while it lasts, as someone standing out would.
@@ -1201,12 +1201,13 @@ void FS47DevFreeform::StepTour()
 
 // One leg of a natural run, shared by the tour and the fixed stands: 0 the control room, 1 Caliche's street, 2 at the wheel on the
 // highway (a slow roll), 3 the farm yard, 4 the open land past the farm, 5 inside Caliche's shop (door opened as a player would),
-// 6 the truck parked on the highway with the engine idling, 7 the truck on the highway rolling a short way (20 game minutes), then still.
+// 6 the truck parked on the highway with the engine idling, 7 the truck on the highway rolling a short way (20 game minutes), then still,
+// 8 SARO's own yard outside the control room (WEEK-CURVE-20261122, C4: the stand=saro's second place).
 void FS47DevFreeform::GoLeg(int32 To)
 {
  auto* F=Session();if(!F||!M->Player||!M->Web||!M->World)return;
- static const TCHAR* const Labels[]={TEXT("control room"),TEXT("street"),TEXT("truck-drive"),TEXT("farm yard"),TEXT("open land"),TEXT("shop"),TEXT("truck-idle"),TEXT("truck-short-drive")};
- StandLabel=Labels[FMath::Clamp(To,0,7)];
+ static const TCHAR* const Labels[]={TEXT("control room"),TEXT("street"),TEXT("truck-drive"),TEXT("farm yard"),TEXT("open land"),TEXT("shop"),TEXT("truck-idle"),TEXT("truck-short-drive"),TEXT("saro yard")};
+ StandLabel=Labels[FMath::Clamp(To,0,8)];
  if(M->World->bDriving){M->World->TestInput=nullptr;M->World->StopDriving();}
  if(To==2||To==6||To==7)
  {
@@ -1234,6 +1235,7 @@ void FS47DevFreeform::GoLeg(int32 To)
    M->Player->Place(7981.8,2068.8,0);
   }
   else if(To==3)M->Player->Place(House.X+8,House.Z+10,0);
+  else if(To==8)M->Player->Place(Yard().X,Yard().Y,UE_DOUBLE_PI); // (the yard the F10 small things use, with the control room behind)
   else
   {
    // Out on the open ground past the farm, on foot: somewhere the land lets them stand (as StepStand has it).
@@ -1252,13 +1254,14 @@ void FS47DevFreeform::GoLeg(int32 To)
  else Stand();
 }
 
-// -S47NaturalStand=town|road: the player keeps to one kind of place through each night, in turns every 90 game minutes from 20:00 to
-// 05:30: town = Caliche's street, then inside the shop; road = the truck parked and idling on the highway, then rolling a short way.
+// -S47NaturalStand=town|road|saro: the player keeps to one kind of place through each night, in turns every 90 game minutes from 20:00
+// to 05:30: town = Caliche's street, then inside the shop; road = the truck parked and idling on the highway, then rolling a short way;
+// saro (WEEK-CURVE-20261122, C4) = the control room, then SARO's yard outside it, so that a run of nights shows what SARO itself has.
 // Reuses the tour's legs (GoLeg). Nothing is started or cleared.
 void FS47DevFreeform::StepFixed()
 {
  auto* F=Session();
- if((StandPlace!=TEXT("town")&&StandPlace!=TEXT("road"))||!F||!M->Player||!M->Web||!M->World||M->World->bBusy||M->ModalOpen()||!HoldFor().IsEmpty())return;
+ if((StandPlace!=TEXT("town")&&StandPlace!=TEXT("road")&&StandPlace!=TEXT("saro"))||!F||!M->Player||!M->Web||!M->World||M->World->bBusy||M->ModalOpen()||!HoldFor().IsEmpty())return;
  if(F->Taken&&F->Taken->Busy())return;
  if(bCards&&CardsStage>=1&&CardsStage<90&&M->Web->Area()==TEXT("saro"))return;
  const double H0=FMath::Fmod(F->Clock(),86400.)/3600.,H=H0<12?H0+24:H0;
@@ -1268,7 +1271,7 @@ void FS47DevFreeform::StepFixed()
  if(Slot<0||(TourNight==Night&&TourLeg==Slot))return;
  TourNight=Night;TourLeg=Slot;
  const bool bTown=StandPlace==TEXT("town");
- const int32 To=bTown?((Slot&1)?5:1):((Slot&1)?7:6);
+ const int32 To=StandPlace==TEXT("saro")?((Slot&1)?8:0):bTown?((Slot&1)?5:1):((Slot&1)?7:6);
  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 natural stand=%s night %d: leg %d, %s"),*StandPlace,Night,Slot,*ClockText(F->Clock()));
  GoLeg(To);
 }
