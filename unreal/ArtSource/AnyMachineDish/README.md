@@ -4,7 +4,9 @@
 
 En parabolantenne med fot, drev og koblingsboks, bygd som kode i Blender 5.2 (bpy, prosedyralt og originalt). Ingen piksler fra arkene og ingen innhentede mesher er brukt. Bare skriptene, denne filen og tre små forhåndsvisninger ligger i Git. FBX, teksturer, `.blend` og rapporter ligger i `~/scratch-bm/anymachine-dish/`.
 
-![3/4 bakfra mot arket](previews/anydish_compare_34.png)
+![3/4 bakfra, elevasjon 58](previews/anydish_34.png) ![Fra siden, elevasjon 60](previews/anydish_left.png)
+
+Sammenligningene side om side med arkene ligger i `~/scratch-bm/anymachine-dish/renders/compare_34.png` og `compare_left.png` (arkene skal ikke i Git).
 
 ## Deleliste
 
@@ -59,6 +61,8 @@ $Q $B -b --factory-startup --python anydish.py -- --stage render  # 3/4 og side 
 $B -b --factory-startup --python anydish.py -- --stage verify     # FBX lest inn igjen og målt
 ```
 
+`--stage export` skriver FBX og manifest på nytt fra den bakte fila uten ny baking, og `--stage previews` lager de tre små bildene i `previews/` fra renderne. Stadier kan kjedes i én kø-kjøring: `--stage bake+render`.
+
 `ANYDISH_OUT` (standard `~/scratch-bm/anymachine-dish`) og `ANYDISH_REF` (arkene) kan overstyres.
 
 ## Import til Unreal
@@ -88,4 +92,5 @@ Ikke lest av riggen (verdt å se på ved 1): `S47Happenings.cpp` (et punkt 18 m 
 
 - Kollisjonssveip: elevasjon −5 til 90 og asimut hver 30. grad, ingen deler gjennom hverandre.
 - FBX lest inn igjen: trekanter, mål (under 1 mm), én materialplass, UV, og asymmetrimerker (lampen øverst ved hvile, motoren øst, leideren bak).
-- Planlagt andre runde etter at Tom har sett den i spillet: nummer per antenne (dekal eller egendata per instans, i dag er skiltet blankt), hjelmen på matehornet og nærbildene fra close1–3 (bremse, smørenipler, jordingsstropp), og en kritiker i spillet.
+- Andre runde (22. nov.) etter sammenligningen med arket: tydeligere slitasje (støv i bunnen av skåla, skitt i skjøtene, rust rundt naglene, regnstriper, flekker i betongen) og bredere gaffelører under lagrene.
+- Gjenstår til neste runde, etter at Tom har sett den i spillet: nummer per antenne (dekal eller egendata per instans, i dag er skiltet blankt), kraftigere søyle og nav som på arket, nærbildene fra close1–3 (smørenipler, jordingsstropp, kabelsløyfe), og en kritiker i spillet.

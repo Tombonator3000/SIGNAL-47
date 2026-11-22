@@ -11,11 +11,11 @@ import bpy
 # linear colours (sRGB reference in the comment)
 LOOKS = {
     # paint and metal                 base                 rough chip colour            chip_r chips dust rust pattern
-    'reflector':     dict(base=(0.66, 0.64, 0.56), rough=0.62, chip=(0.36, 0.36, 0.35), chip_r=0.35, chips=0.25, dust=1.0, rust=0.10, pattern='rivets'),
-    'paint_white':   dict(base=(0.66, 0.64, 0.56), rough=0.60, chip=(0.36, 0.36, 0.35), chip_r=0.35, chips=0.55, dust=0.8, rust=0.12),
-    'stencil':       dict(base=(0.60, 0.58, 0.50), rough=0.60, chip=(0.20, 0.20, 0.20), chip_r=0.40, chips=0.30, dust=0.6, rust=0.05),
-    'cast_alu':      dict(base=(0.36, 0.36, 0.35), rough=0.55, chip=(0.40, 0.40, 0.39), chip_r=0.45, chips=0.0, dust=0.6, rust=0.0),
-    'horn_inside':   dict(base=(0.035, 0.035, 0.035), rough=0.80, chip=(0.1, 0.1, 0.1), chip_r=0.6, chips=0.0, dust=0.3, rust=0.0),
+    'reflector':     dict(base=(0.66, 0.64, 0.56), rough=0.62, chip=(0.36, 0.36, 0.35), chip_r=0.35, chips=0.25, dust=1.0, rust=0.10, pattern='rivets', grime=0.15),
+    'paint_white':   dict(base=(0.66, 0.64, 0.56), rough=0.60, chip=(0.36, 0.36, 0.35), chip_r=0.35, chips=0.55, dust=0.8, rust=0.12, grime=0.2),
+    'stencil':       dict(base=(0.60, 0.58, 0.50), rough=0.60, chip=(0.20, 0.20, 0.20), chip_r=0.40, chips=0.30, dust=0.6, rust=0.05, grime=0.2),
+    'cast_alu':      dict(base=(0.36, 0.36, 0.35), rough=0.55, chip=(0.40, 0.40, 0.39), chip_r=0.45, chips=0.0, dust=0.6, rust=0.0, grime=0.25),
+    'horn_inside':   dict(base=(0.035, 0.035, 0.035), rough=0.80, chip=(0.1, 0.1, 0.1), chip_r=0.6, chips=0.0, dust=0.3, rust=0.0, grime=0.0),
     'junction_grey': dict(base=(0.15, 0.17, 0.15), rough=0.55, chip=(0.30, 0.30, 0.29), chip_r=0.40, chips=0.45, dust=0.7, rust=0.20),
     'steel_grey':    dict(base=(0.20, 0.21, 0.22), rough=0.55, chip=(0.11, 0.07, 0.05), chip_r=0.50, chips=0.60, dust=0.8, rust=0.40),
     'olive':         dict(base=(0.11, 0.13, 0.065), rough=0.50, chip=(0.16, 0.16, 0.15), chip_r=0.40, chips=0.50, dust=0.8, rust=0.30),
@@ -23,9 +23,9 @@ LOOKS = {
     'gear_steel':    dict(base=(0.055, 0.05, 0.045), rough=0.40, chip=(0.25, 0.24, 0.22), chip_r=0.30, chips=0.3, dust=0.3, rust=0.55),
     'bolt':          dict(base=(0.28, 0.27, 0.25), rough=0.45, chip=(0.25, 0.24, 0.22), chip_r=0.40, chips=0.0, dust=0.4, rust=0.95),
     'conduit':       dict(base=(0.38, 0.38, 0.36), rough=0.50, chip=(0.30, 0.30, 0.30), chip_r=0.4, chips=0.0, dust=0.7, rust=0.20),
-    'cable':         dict(base=(0.022, 0.022, 0.022), rough=0.72, chip=(0.05, 0.05, 0.05), chip_r=0.7, chips=0.0, dust=0.6, rust=0.0),
-    'concrete':      dict(base=(0.40, 0.36, 0.30), rough=0.92, chip=(0.30, 0.28, 0.24), chip_r=0.95, chips=0.35, dust=0.6, rust=0.0, pattern='concrete'),
-    'lamp_red':      dict(base=(0.42, 0.018, 0.012), rough=0.25, chip=(0.42, 0.018, 0.012), chip_r=0.25, chips=0.0, dust=0.3, rust=0.0),
+    'cable':         dict(base=(0.022, 0.022, 0.022), rough=0.72, chip=(0.05, 0.05, 0.05), chip_r=0.7, chips=0.0, dust=0.6, rust=0.0, grime=0.1),
+    'concrete':      dict(base=(0.40, 0.36, 0.30), rough=0.92, chip=(0.30, 0.28, 0.24), chip_r=0.95, chips=0.35, dust=0.6, rust=0.0, pattern='concrete', grime=0.25),
+    'lamp_red':      dict(base=(0.42, 0.018, 0.012), rough=0.25, chip=(0.42, 0.018, 0.012), chip_r=0.25, chips=0.0, dust=0.3, rust=0.0, grime=0.05),
 }
 DUST = (0.36, 0.25, 0.15)     # caliche dust
 RUST = (0.16, 0.05, 0.015)
@@ -148,7 +148,7 @@ def rivet_field(nb, obj):
     groove = nb.mx(nb.mx(grooves[0], grooves[1]), grooves[2])
     halo = nb.mx(nb.mx(halos[0], halos[1]), halos[2])
     height = nb.sub(nb.mul(riv, 0.0016), nb.mul(groove, 0.0005))
-    return height, halo
+    return height, halo, groove, riv
 
 
 def make_look(name, look, up):
@@ -175,7 +175,7 @@ def make_look(name, look, up):
     edge = nb.clamp(nb.mul(nb.sub(1.0, nb.vdot(bev.outputs['Normal'], N)), 30.0))
     # chips: edges broken up by the mid noise, and a few in the open (stone strikes)
     chip_in = nb.add(nb.mul(edge, 1.1), nb.mul(nb.sub(mid, 0.5), 0.9))
-    chip_open = nb.mul(nb.m('GREATER_THAN', fine, 0.83), 0.6)
+    chip_open = nb.mul(nb.m('GREATER_THAN', fine, 0.87), 0.6)
     chips = nb.mul(nb.clamp(nb.mul(nb.sub(nb.add(chip_in, chip_open), 1.15 - 0.55 * p['chips']), 7.0)), 1.0 if p['chips'] > 0 else 0.0)
 
     up_dot = nb.vdot(N, tuple(up))
@@ -185,11 +185,27 @@ def make_look(name, look, up):
 
     rust = nb.clamp(nb.mul(nb.add(nb.mul(nb.sub(1.0, ao), 1.3), nb.mul(nb.sub(mid, 0.55), 2.2)), p['rust']))
     height = nb.mul(nb.sub(fine, 0.5), 0.0006)
+    # rain and grime streaks along the part's own Z (down the pedestal; out along the dish's boresight)
+    stretch = nb.node('ShaderNodeVectorMath', operation='MULTIPLY')
+    nb.put(stretch.inputs[0], obj)
+    stretch.inputs[1].default_value = (7.0, 7.0, 0.9)
+    streak = nb.clamp(nb.mul(nb.sub(nb.noise(stretch.outputs[0], 3.0, 6.0, 0.6), 0.52), 3.0))
+    grime = nb.mul(streak, p.get('grime', 0.35))
+    seam = None
 
     if p.get('pattern') == 'rivets':
-        h, halo = rivet_field(nb, obj)
+        h, halo, groove, riv = rivet_field(nb, obj)
         height = nb.add(height, h)
-        rust = nb.mx(rust, nb.clamp(nb.mul(nb.mul(halo, nb.clamp(nb.mul(nb.sub(mid, 0.42), 3.0))), 0.55)))
+        # a little rust round the rivets and rim bolts, not on all of them
+        rust = nb.mx(rust, nb.clamp(nb.mul(nb.mul(halo, nb.clamp(nb.mul(nb.sub(mid, 0.36), 3.0))), 0.85)))
+        seam = nb.clamp(nb.add(nb.mul(groove, 0.45), nb.mul(riv, 0.2)))
+        # dust lies in the bottom of the bowl: the +Y side is low at the resting elevation (front faces only)
+        sep = nb.node('ShaderNodeSeparateXYZ')
+        nb.put(sep.inputs[0], obj)
+        sepn = nb.node('ShaderNodeSeparateXYZ')
+        nb.put(sepn.inputs[0], N)
+        low = nb.mul(nb.clamp(nb.mul(nb.sub(sep.outputs[1], 0.1), 0.6)), nb.clamp(nb.mul(sepn.outputs[2], 3.0)))
+        dust = nb.mx(dust, nb.clamp(nb.mul(nb.mul(low, nb.add(0.55, nb.mul(broad, 0.8))), 0.85)))
     if p.get('pattern') == 'concrete':
         vor = nb.node('ShaderNodeTexVoronoi', feature='F1')
         nb.put(vor.inputs['Vector'], obj)
@@ -200,18 +216,27 @@ def make_look(name, look, up):
         nb.put(sep.inputs[0], obj)
         splash = nb.clamp(nb.mul(nb.sub(0.09, sep.outputs[2]), 12.0))
         dust = nb.mx(dust, nb.mul(splash, 0.6))
+        # water stains and darker pits in the cast surface
+        stains = nb.clamp(nb.mul(nb.sub(broad, 0.42), 2.6))
+        grime = nb.mx(grime, nb.add(nb.mul(stains, 0.32), nb.mul(pits, 0.35)))
 
     # chipped paint sits a hair below the paint
     height = nb.sub(height, nb.mul(chips, 0.00035))
 
     # colour
     base = nb.rgb(p['base'])
-    faded = nb.rgb(tuple(min(1.0, c * 1.07 + 0.012) for c in p['base']))
-    paint = nb.mixc(base, faded, nb.clamp(nb.mul(nb.sub(broad, 0.35), 2.0)))
-    paint = nb.mulc(paint, nb.gray(nb.add(0.94, nb.mul(fine, 0.1))))
+    # sun-faded, chalky patches (lighter and a touch yellow) and duller ones
+    faded = nb.rgb(tuple(min(0.78, c * 1.10 + 0.02 + (0.01 if i < 2 else -0.005)) for i, c in enumerate(p['base'])))
+    dull = nb.rgb(tuple(c * 0.86 for c in p['base']))
+    paint = nb.mixc(base, faded, nb.clamp(nb.mul(nb.sub(broad, 0.38), 2.6)))
+    paint = nb.mixc(paint, dull, nb.clamp(nb.mul(nb.sub(mid, 0.62), 3.0)))
+    paint = nb.mulc(paint, nb.gray(nb.add(0.93, nb.mul(fine, 0.12))))
     col = nb.mixc(paint, nb.rgb(p['chip']), chips)
-    col = nb.mixc(col, nb.rgb(RUST), nb.mul(rust, 0.85))
-    col = nb.mixc(col, nb.rgb(DUST), nb.mul(dust, 0.6))
+    col = nb.mulc(col, nb.gray(nb.sub(1.0, grime)))
+    if seam is not None:
+        col = nb.mulc(col, nb.gray(nb.sub(1.0, seam)))
+    col = nb.mixc(col, nb.rgb(RUST), nb.mul(rust, 0.9))
+    col = nb.mixc(col, nb.rgb(DUST), nb.mul(dust, 0.7))
     col = nb.mulc(col, nb.gray(nb.add(0.70, nb.mul(ao, 0.30))))
 
     rough = nb.add(p['rough'], nb.mul(nb.sub(fine, 0.5), 0.12))

@@ -356,7 +356,8 @@ def build(seed=1986):
     zc = H_EL - H_AZ   # the elevation axle in this frame (2.0)
     for sx in (-1, 1):
         beam(azim, (sx * 0.30, 0, 1.28), (sx * 1.10, 0, zc - 0.31), 0.22, 0.08, 'steel_grey', up=(0, 0, 1))
-        box(azim, (min(sx * 1.08, sx * 1.22), -0.08, zc - 0.36), (max(sx * 1.08, sx * 1.22), 0.08, zc - 0.13), 'steel_grey')
+        # broad cheek plates under the bearings (the sheet's yoke ears), clear of the reflector's sweep
+        box(azim, (min(sx * 1.08, sx * 1.22), -0.16, zc - 0.36), (max(sx * 1.08, sx * 1.22), 0.16, zc - 0.13), 'steel_grey')
         box(azim, (min(sx * 1.07, sx * 1.23), -0.13, zc - 0.14), (max(sx * 1.07, sx * 1.23), 0.13, zc - 0.085), 'steel_grey')
         # bearing: a tube the axle runs through (bore 72 mm, axle 65 mm)
         v, f, _ = lathe([(0.072, 0.0), (0.11, 0.0), (0.11, 0.16), (0.072, 0.16), (0.072, 0.0)], 14)
@@ -375,7 +376,7 @@ def build(seed=1986):
     box(azim, (1.58, -0.05, zc - 0.41), (1.68, 0.05, zc - 0.36), 'motor_grey', drop=True)
     cylinder(azim, (1.49, 0.10, zc - 0.44), (1.49, 0.13, zc - 0.44), 0.022, 8, 'steel_grey', drop=True)  # crank socket
     for zz in (zc - 0.30, zc - 0.20):   # limit switches on the post, clear of the sector
-        box(azim, (1.10, 0.08, zz - 0.03), (1.19, 0.14, zz + 0.03), 'junction_grey', drop=True)
+        box(azim, (1.10, 0.16, zz - 0.03), (1.19, 0.22, zz + 0.03), 'junction_grey', drop=True)
     # ladder with cage on the back (-Y), turning with the column
     ly = -0.42
     for sx in (-1, 1):

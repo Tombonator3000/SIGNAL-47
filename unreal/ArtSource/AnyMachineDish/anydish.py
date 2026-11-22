@@ -515,16 +515,22 @@ def stage_render():
     bpy.ops.render.render(write_still=True)
     made['eye_lod1'] = str(rd / 'render_eye_lod1.png')
     write_json(OUT / 'reports/render.json', made)
-    # small previews for Git
+    stage_previews()
+    print('ANYDISH RENDER', json.dumps(made))
+
+
+def stage_previews():
+    """Small previews for Git: our renders only (the reference sheets stay out of Git; the
+    side-by-side comparisons stay in renders/)."""
     PREVIEW.mkdir(parents=True, exist_ok=True)
-    for key, w in (('compare_34', 1000), ('compare_left', 1000), ('eye', 900)):
-        src = made[key if key.startswith('compare') else 'eye']
-        img = bpy.data.images.load(src)
+    for key, w in (('34', 460), ('left', 460), ('eye', 520)):
+        img = bpy.data.images.load(str(OUT / 'renders' / ('render_%s.png' % key)))
         img.scale(w, int(img.size[1] * w / img.size[0]))
         img.filepath_raw = str(PREVIEW / ('anydish_%s.png' % key))
         img.file_format = 'PNG'
+        bpy.context.scene.render.image_settings.compression = 100
         img.save()
-    print('ANYDISH RENDER', json.dumps(made))
+    print('ANYDISH PREVIEWS', sorted(p.name for p in PREVIEW.glob('*.png')))
 
 
 # ------------------------------------------------------------------ verify (FBX read-back)
@@ -576,4 +582,7 @@ def stage_verify():
 
 
 if __name__ == '__main__':
-    {'build': stage_build, 'bake': stage_bake, 'export': stage_export, 'render': stage_render, 'verify': stage_verify}[args()]()
+    stages = {'build': stage_build, 'bake': stage_bake, 'export': stage_export, 'render': stage_render, 'previews': stage_previews,
+              'verify': stage_verify}
+    for st in args().split('+'):   # e.g. bake+render: one queued Blender run
+        stages[st]()
