@@ -167,7 +167,7 @@ def make_master(path, tracks):
         M.delete_material_expression(mat, x)
     mat.set_editor_property('material_domain', unreal.MaterialDomain.MD_DEFERRED_DECAL)
     mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
-    mat.set_editor_property('decal_blend_mode', unreal.DecalBlendMode.DBM_TRANSLUCENT)
+    # UE 5.8: DecalBlendMode is protected; a deferred decal takes its mode from blend_mode (Translucent)
     smp = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -700, 0, parameter_name='Map',
                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
     M.connect_material_property(smp, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
