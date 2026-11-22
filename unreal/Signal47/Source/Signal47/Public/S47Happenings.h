@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Grade.h" // SCEN-GRADE-20261122
+#include "S47FigureLife.h" // FIGURE-LIFE-20261122
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
 #include "S47SchoolYard.h"
@@ -1003,6 +1004,7 @@ private:
  double GradeFadeLeft=0,GradeFlick=-1,GradeNeedleIn=0,GradeCallTry=0,GradeLostClock=0,GradeBodyTry=0;
  double GradeNearM=1e9;
  FString GradeLostAt;
+ S47FigureLife::FLife GradeLife; // FIGURE-LIFE-20261122: the figure's breath, sway and look (not saved: it starts still each time it stands)
  void StepGrade(double Dt);
  void GradeRelease();
  void GradeHide(bool bHoles);
@@ -1196,6 +1198,9 @@ private:
  FProp* FindProp(const FString& Kind) const;
  // Tilt: laid on the slope it stands on (the ring), identity for what stands upright.
  void PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt=FQuat::Identity);
+ // FIGURE-LIFE-20261122: a figure body with its life (S47FigureLife: the breath as Scale, the sway and lean in Tilt), posed every time it
+ // is asked; the next PoseProp poses it whole again.
+ void PoseLife(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt,const FVector& Scale);
  void Room6Card(FProp& P,bool bWindow); // M1-ROOM6SEEN-20261122 (S47Happenings.cpp)
  void ShowProp(FProp& P,bool bOn);
  // SCEN-READABLE-20261121: a figure body's own spot (FProp::FarBeam, lighting channel 1: the body alone) from From at Aim, Cd candelas,

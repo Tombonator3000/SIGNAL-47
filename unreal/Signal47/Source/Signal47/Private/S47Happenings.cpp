@@ -836,6 +836,7 @@ struct FS47Happenings::FProp
  FQuat Tilt=FQuat::Identity;
  FVector Foot=FVector::ZeroVector;double Yaw=0;bool bShown=false,bPosed=false;
  bool bRoom6Card=false; // M1-ROOM6SEEN: Parts[0] is room 6's glow card (set once where the prop is built; Room6Card poses it alone)
+ bool bLife=false;      // FIGURE-LIFE-20261122: posed last by PoseLife (its breath in it): the next PoseProp poses it again from scratch
 };
 
 namespace S47Hap
@@ -2417,8 +2418,9 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
 }
 void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt)
 {
- if(P.bPosed&&P.Foot.Equals(Foot,.01)&&FMath::IsNearlyEqual(P.Yaw,Yaw,.001)&&Tilt.Equals(FQuat::Identity,1e-4))return;
+ if(P.bPosed&&!P.bLife&&P.Foot.Equals(Foot,.01)&&FMath::IsNearlyEqual(P.Yaw,Yaw,.001)&&Tilt.Equals(FQuat::Identity,1e-4))return;
  P.Foot=Foot;P.Yaw=Yaw;P.Tilt=Tilt;P.bPosed=true; // (D45-20261110: the tilt kept for the coals' wisps, StepEmbers)
+ P.bLife=false; // (FIGURE-LIFE-20261122: a body PoseLife breathed in is posed whole again here, as it was)
  const FQuat Turn=Tilt*S47Three::Euler(0,Yaw,0);
  for(FProp::FPart& Pt:P.Parts)
  {
@@ -2438,6 +2440,26 @@ void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQua
   const S47Hap::FDevilPuff D=S47Hap::DevilPuff(I,Yaw);
   F->SetWorldLocation(S47Three::ToUE(Foot+Tilt.RotateVector(D.At)));F->SetWorldScale3D(FVector(D.R/5.,D.R/5.,D.H/5.));
  }
+}
+// FIGURE-LIFE-20261122 (S47FigureLife): a figure body posed with its life: Tilt about its feet (the sway, the lean, the scenario's own),
+// Scale its breath in the figure's own frame (y up: the parts' places and sizes about the feet). Always posed: the caller asks only when the
+// life's pose changed (at most S47FigureLife::Hz while it stands). No string is made (three's YXZ turn of a part is built from three axes).
+// The next PoseProp poses it whole again (bLife): a body another event takes over, or one drawn still again (s47.scen.Life 0, far off),
+// has no breath left in it.
+void FS47Happenings::PoseLife(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt,const FVector& Scale)
+{
+ P.Foot=Foot;P.Yaw=Yaw;P.Tilt=Tilt;P.bPosed=true;P.bLife=true;
+ const FQuat Turn=Tilt*S47FigureLife::Ry(Yaw);
+ for(FProp::FPart& Pt:P.Parts)
+ {
+  UStaticMeshComponent* C=Pt.C.Get();if(!IsValid(C))continue;
+  const bool bTurned=Pt.Pitch!=0||Pt.Yaw!=0||Pt.Roll!=0;
+  const FQuat Q=bTurned?Turn*(S47FigureLife::Ry(Pt.Yaw)*FQuat(FVector(1,0,0),Pt.Pitch)*FQuat(FVector(0,0,1),Pt.Roll)):Turn;
+  double E[16];S47Three::Compose(Foot+Turn.RotateVector(Pt.At*Scale),Q,(Pt.Glow?Pt.Size*P.GlowK:Pt.Size)*Scale,E);
+  C->SetWorldTransform(S47Three::MatToUE(E));
+ }
+ for(FProp::FLamp& L:P.Lamps)if(UPointLightComponent* Lc=L.L.Get())Lc->SetWorldLocation(S47Three::ToUE(Foot+Turn.RotateVector(L.At*Scale)));
+ if(UNiagaraComponent* Fx=P.Rift.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
 }
 void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
 {
@@ -8220,6 +8242,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
+ OK&=S47FigureLife::SelfTest(Lines); // FIGURE-LIFE-20261122: J to N given life by code (s47.scen.Life)
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Siege::SelfTest(Lines); // SCEN-SIEGE-20261122
  OK&=FS47Pump::SelfTest(Lines); // SCEN-PUMP-20261122
