@@ -499,3 +499,9 @@ Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkend
   - Uke 1 er fortsatt uten fare. Ingen av J–N tar spilleren før natt 22.
   - Ett scenario per natt, ikke på samme sted samme natt som A–I, og stokket innenfor uka.
   - Etter natt 30 fortsetter de som før. Gjelder bak `s47.scen.EarlyJN`, der 0 gir natt 31 og utover.
+
+## 22. november 2026 kveld: spenningskurve, TV-klippet og egne teksturer (Tom)
+
+- **Spenningen øker uke for uke (QUIET-WEEK1-20261109 besvart):** Tom kl. 19:45: «Første uke i spillet skal ikke være ekstremt stille uten at noe skjer, men gradvis økning og verre og verre for hver uke i spenning.» Uke 1 får merkbare, ufarlige hendelser hver natt, og hver uke blir tydelig verre enn den forrige. Reglene står: ingen fare i uke 1, nærkontakt sjelden før kl. 22 og fra natt 5, høyst ett farlig møte per natt (to fra natt 22), bortføring bare gjennom `FS47Taken::Gate`. Planen står i skiftets notater (`SPENNINGSKURVE_PLAN_20261122`); gjennomføringen føres i STATUS når den er levert.
+- **TV-klippet:** UNARIUS-klippet blir standard på TV-ene, som bestemt 9. november. Den oppdiktede kultsendingen fra 22. november blir liggende i spillet bak `s47.tv.Programme cult`, klar til en delt utgave. Tom: «Greit la det nye tv klippet være og la unarius ligge.»
+- **Egne teksturer:** Tom: «texturer du lager kan byttes ut senere med codex texturer eller lignende.» Claude kan lage teksturer selv (prosedyrisk eller i Blender) når Codex ikke er tilgjengelig; de skal kunne byttes ut senere uten kodeendring.

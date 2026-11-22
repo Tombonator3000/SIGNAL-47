@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 20:14 (d178), versjon 0.9.178
+
+- **Økonomi (ECON-FOLLOW, Toms ja 21. nov):** vinsj ($95 fra uke 3; løs på 6 min, men lyden bærer), arbeidslys på veltebøylen ($35, L i førerhuset, gjør deg synlig), og 20 minutter ved pulten per kort (`s47.econ.FollowWinch`, `FollowWorkLights`, `FollowCardTime`). Gjørme ved vannkaret og trauet.
+- **UFO-lysene 3–5 ganger større med langsomt fargeflimmer** (`s47.ufo.Seen`), øyeglimt på Pale One og Den høye. Stjernehimmelen uendret.
+- **Bevismappene trinn 2–3** (koden fra 14. nov) med Wards poeng av; selvtester.
+- **Fiende-AI-en: observasjonskontrakten** (`s47.alien.Contract`): Roswell og feltjakten handler bare på det de ser, hører eller får høre, aldri på spillerens sanne plass. INVASION er eneste navngitte unntak. Risikoprøvene er 44.
+- **SARO:** lyskastere med bevegelsessensor og alarmhorn (kjøpet til $60 utvidet; lys trekker oppmerksomhet fra uke 2), feltsenga og motellrommet som merkbare hvileplasser.
+- **Codex-kunst:** krittegninger i skolegården, klo- og hovspor, opplyste vinduer i trailerparken og Caliche, fototeksturer på låve, trafo og motellbasseng (`Content/CodexArt`, `Content/PhotoTex2`).
+- Lane D1: trafostolpen står på vist bakke, J–N holder seg unna Saucer Rock og Esperanza.
+- Prøver før gate: feltjakten 4/4, fôrlageret 19/19, J 35/35; skolegården og redningsreisen rettet til d179. Full gate PASS. Leveringen stoppet to ganger (et bygg i køen startet mellom gate og pakking; mappenavnet `CodexArt/Windows` er sperret ved pakking og er nå tillatt i `DefaultGame.ini`) og ble kjørt på nytt. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 18:21 (d177), versjon 0.9.177
 
 - **Trailerparken med Codex' teksturer** (`s47.town.TrailerTextures`): kledning i seks falmede farger, trim, dører, sokkel, takbelegg, klinket tank og rustent tårnstål, betong og caliche-grus (32 teksturer, 15 materialer). Lit-masteren har ingen AO-inngang, så AO er bakt inn i grunnfargen før import (`bake_ao.py`).
