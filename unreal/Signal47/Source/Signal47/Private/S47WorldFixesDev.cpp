@@ -1,9 +1,12 @@
 #include "S47DevFreeform.h"
 #include "S47DevEvents.h"
 #include "S47FarmWorld.h"
+#include "S47FreeformTerrain.h"
 #include "S47Main.h"
+#include "S47RoadTerrain.h"
 #include "S47RouteNature.h"
 #include "S47Sky.h"
+#include "S47TerrainOwned.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -109,6 +112,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 	{
 		FS47Sky::DevMoon = FS47Sky::FDevMoon();
 		if (FS47RouteNature* R = FS47RouteNature::Live()) { R->DevBefore(false); R->DevRayTracing(true); }
+		S47TerrainOwned::DevBefore(false);
 		if (M && M->Player && SavedFov > 0) { M->Player->Fov = SavedFov; SavedFov = -1; }
 	};
 	// A picture with this name, in a sweep only (its own directory).
@@ -323,6 +327,77 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 				{
 					UE_LOG(LogS47WorldFixes, Display, TEXT("S47: PT-RANGE-FAR %s: pictures wide and close"), *N);
 					Tell(true, FString::Printf(TEXT("%s: the range wide and close (before: run before the range material is rebuilt)"), *N), 8);
+				});
+			});
+		});
+	}
+
+	// ---- T16-02 / T16-03 (Tom 22 Nov: the range and the farm's ground in what we already own): now, then as d179 had them ----
+	// Each line takes its pictures now and then with S47TerrainOwned::DevBefore (both cvars as 0) and gives the cvars back after.
+	// T16-02: on the highway at dusk, level with the big owned rock nearest the farm, looking at it: wide, then close (10 degrees).
+	E.AddFreeform(Group, TEXT("Range foot at dusk: owned rocks (T16-02)"), TEXT("18:10 on the highway, looking at the big owned rock nearest the farm on the range's foot: wide, close, then as d179 (s47.look.RangeOwned 0)"), [this, Steps, Zoom]
+	{
+		FVector Rock = FVector::ZeroVector; double Height = 0;
+		if (!M || !M->Web || !S47FreeformTerrain::OwnedFootRock(M->Web.Get(), 150, 210, Rock, Height))
+		{
+			Tell(false, TEXT("no owned rock stands at the range's foot (s47.look.RangeOwned 0, the land flat, or neither the sandstone cliff nor the FAB formation imported)"));
+			return;
+		}
+		const FString Area = TEXT("diner");
+		const FVector At = S47FarmWorld::RoadToArea(Area, FVector(Rock.X < 0 ? -3. : 3., 0, FMath::Clamp(Rock.Z, -1500., 3000.)));
+		const FVector Look = S47FarmWorld::RoadToArea(Area, FVector(Rock.X, Rock.Y + Height * .45, Rock.Z));
+		FStage S; S.From = 18.15; S.To = 18.6; S.Area = Area; S.Where = [At] { return FVector2D(At.X, At.Z); };
+		Go(S, [this, Look, Steps, Zoom, Rock, Height]
+		{
+			const auto Aim = [this, Look] { AimAt(Look); };
+			Aim();
+			Steps({
+				{ TEXT("t16-range-dusk-now-wide"), Aim },
+				{ TEXT("t16-range-dusk-now-close"), [Zoom, Aim] { Zoom(10.f); Aim(); } },
+				{ TEXT("t16-range-dusk-before-close"), [] { S47TerrainOwned::DevBefore(true); } },
+				{ TEXT("t16-range-dusk-before-wide"), [Zoom] { Zoom(-1.f); } },
+				{ FString(), [] { S47TerrainOwned::DevBefore(false); } },
+			}, [this, Rock, Height]
+			{
+				TArray<FString> Lines;
+				if (M && M->Web) S47FreeformTerrain::Report(M->Web.Get(), Lines);
+				for (const FString& Line : Lines) UE_LOG(LogS47WorldFixes, Display, TEXT("S47: T16-02 %s"), *Line);
+				Tell(true, FString::Printf(TEXT("T16-02: a %.0f m owned rock on the range's foot, %.0f m off the highway at road z %.0f, at dusk: now and as d179"), Height, FMath::Abs(Rock.X), Rock.Z), 9);
+			});
+		});
+	});
+	// T16-03: by day on the ranch road west of the yard, looking north and then south over the flats, in the road's terms and in SARO's
+	// (where the farm is walked; the ground under it is other meshes there).
+	for (const TCHAR* AreaName : { TEXT("road"), TEXT("saro") })
+	{
+		const FString Area = AreaName;
+		E.AddFreeform(Group, FString::Printf(TEXT("Farm ground by day, FAB patches (T16-03, %s)"), AreaName),
+			TEXT("11:00 on the ranch road west of the yard, looking north and south over the flats: now, then as d179 (s47.look.FarmGround 0)"), [this, Steps, Area]
+		{
+			const double Sx = 62, Sz = S47RoadTerrain::RanchZ(62);
+			const FVector At = S47FarmWorld::RoadToArea(Area, FVector(Sx, 0, Sz));
+			const FVector North = S47FarmWorld::RoadToArea(Area, FVector(150, 0, 360)), South = S47FarmWorld::RoadToArea(Area, FVector(150, 0, 60));
+			FStage S; S.From = 11; S.To = 11.5; S.Area = Area; S.Where = [At] { return FVector2D(At.X, At.Z); };
+			Go(S, [this, Steps, Area, North, South]
+			{
+				// a little down onto the land, 130-170 m out
+				const auto AimAtFlat = [this](const FVector& P) { if (M && M->Player) AimAt(FVector(P.X, M->Player->FloorY + M->Player->Eye - 6, P.Z)); };
+				const auto AimNorth = [AimAtFlat, North] { AimAtFlat(North); };
+				const auto AimSouth = [AimAtFlat, South] { AimAtFlat(South); };
+				const FString N = FString(TEXT("t16-farm-day-")) + Area;
+				AimNorth();
+				Steps({
+					{ N + TEXT("-north-now"), AimNorth },
+					{ N + TEXT("-south-now"), AimSouth },
+					{ N + TEXT("-south-before"), [] { S47TerrainOwned::DevBefore(true); } },
+					{ N + TEXT("-north-before"), AimNorth },
+					{ FString(), [] { S47TerrainOwned::DevBefore(false); } },
+				}, [this, N]
+				{
+					TArray<FString> Lines;
+					if (M && M->Web) S47FreeformTerrain::Report(M->Web.Get(), Lines);
+					for (const FString& Line : Lines) UE_LOG(LogS47WorldFixes, Display, TEXT("S47: T16-03 %s"), *Line);
+					Tell(true, FString::Printf(TEXT("%s: the flats round the farm by day, north and south, now and as d179"), *N), 9);
 				});
 			});
 		});
