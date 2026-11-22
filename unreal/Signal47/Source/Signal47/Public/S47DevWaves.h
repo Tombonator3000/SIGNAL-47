@@ -286,8 +286,8 @@ class SIGNAL47_API FS47DevWaves
 {
 public:
  // INVASION-20261116: the title's look for INVASION ("bodycam" unless chosen otherwise on the title; S47Picture ids), and the
- // flow's hook that puts a look on the screen ("": the player's own look back). The lock (Tom: a bonus to be unlocked later;
- // open now, no rule yet).
+ // flow's hook that puts a look on the screen ("": the player's own look back). The lock: set by the title from
+ // S47Unlocks::InvasionOpenNow() (LOOP-R12A-20261117: Ward's assessment read, or s47.invasion.Lock=0 in development).
  static FString& Look();
  static TFunction<void(const FString&)>& LookHook();
  static bool bInvasionUnlocked;
