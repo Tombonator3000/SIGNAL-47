@@ -10,8 +10,8 @@ using namespace S47Follow;
 
 namespace
 {
-	/** The elevation axle's height at scale 1 (Dish.matrices): where the boresight turns about. */
-	const double AXLE = 12.4;
+	// (The elevation axle's height at scale 1, where the boresight turns about, is each FS47Dish's Axle:
+	// 12.4 for the authored array, AS47Web::DishRig's for the AnyMachine dish.)
 	const double DEG = 180 / UE_DOUBLE_PI;
 	// how they move: the nearest unmistakable, further out later and slower, far out late
 	const FS47DishesFollow::FRate RATE[3] = { { 13, 7, 7 }, { 6, 3.5, 3 }, { 3.2, 2, 1.4 } };
@@ -48,7 +48,7 @@ namespace
 	struct FAim { double Az, El, H; };
 	FAim AimAt(const FS47Dish& D, const FVector& P)
 	{
-		const double Dx = P.X - D.X, Dz = P.Z - D.Z, Dy = P.Y - AXLE * D.Scale, H = FMath::Sqrt(Dx * Dx + Dz * Dz);
+		const double Dx = P.X - D.X, Dz = P.Z - D.Z, Dy = P.Y - D.Axle * D.Scale, H = FMath::Sqrt(Dx * Dx + Dz * Dz);
 		return { Norm(FMath::Atan2(Dx, -Dz) * DEG), FMath::Atan2(Dy, FMath::Max(0.5, H)) * DEG, H };
 	}
 	/** Where a dish is from the player's view, in words. */
