@@ -30,6 +30,7 @@
 #include "S47FreeformDirector.h"
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
+#include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
@@ -147,6 +148,7 @@ void US47Main::Step(double Dt)
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
+	if (GradeTest) GradeTest->Step(Dt); // SCEN-GRADE-20261122
 	if (CattleGuardTest) CattleGuardTest->Step(Dt);
 	if (ArroyoTest) ArroyoTest->Step(Dt); // SCEN-ARROYO-20261121
 	if (CairnTest) CairnTest->Step(Dt);

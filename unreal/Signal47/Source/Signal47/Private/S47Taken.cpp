@@ -50,6 +50,7 @@ namespace
  const FS47TakenTerms CrabTerms{120,240,false,150,300,false,FLinearColor(1.f,.36f,.12f),1};
  const FS47TakenTerms TallTerms{300,420,true,0,0,true,FLinearColor(.80f,.84f,1.f),2};
  const FS47TakenTerms ShadeTerms{45,110,false,0,0,false,FLinearColor(.02f,.02f,.03f),0}; // SCEN-SHADOWMAN-20261121
+ const FS47TakenTerms GradeTerms{60,120,true,0,0,false,FLinearColor(1.f,.42f,.20f),0}; // SCEN-GRADE-20261122
  FString ClockText(double Seconds)
  {
   const int32 S=int32(FMath::Fmod(Seconds,86400.));
@@ -78,7 +79,7 @@ namespace
  }
 }
 
-const FS47TakenTerms& FS47Taken::Terms(ES47Taker Who){return Who==ES47Taker::Crab?CrabTerms:Who==ES47Taker::Tall?TallTerms:Who==ES47Taker::Shade?ShadeTerms:RoswellTerms;}
+const FS47TakenTerms& FS47Taken::Terms(ES47Taker Who){return Who==ES47Taker::Crab?CrabTerms:Who==ES47Taker::Tall?TallTerms:Who==ES47Taker::Shade?ShadeTerms:Who==ES47Taker::Grade?GradeTerms:RoswellTerms;} // (SCEN-GRADE-20261122: Grade)
 
 FS47Taken::~FS47Taken(){Stop();}
 

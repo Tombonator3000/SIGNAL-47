@@ -1263,6 +1263,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  LullNight=0;LullCount=0;LullBaseH=-1;LullLastNight=0;LullLastH=-1;LullTryClock=0;LullHoldH=-1; // M1-LULL-20261122
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
+ QGrade.Reset();GradeRelease();bGradeForce=bGradeAlone=false;GradeDevPlace.Empty();bGradeShown=bGradeVisorShown=bGradeHolesShown=false;GradeFileKinds=GradeNeedleNight=0;GradeCallTry=GradeNeedleIn=0; // SCEN-GRADE-20261122
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
  SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=YardSwingDir=YardSwingBeat=0;YardUp=0;YardCallTry=YardSwingAge=YardSwingPrev=YardBellKick=0; // SCEN-SCHOOLYARD-20261121
@@ -1273,6 +1274,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  if(Saved.IsValid())
  {
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
+  QGrade.Load(S47J::Obj(Saved,TEXT("grade")));GradeFileKinds=QGrade.Kinds(); // SCEN-GRADE-20261122 (optional: an older save has none)
   CGuard.Load(S47J::Obj(Saved,TEXT("cguard"))); // SCEN-CATTLEGUARD-20261121 (optional: an older save has none)
   CMan.Load(S47J::Obj(Saved,TEXT("cairnman"))); // SCEN-CAIRN-20261121 (optional: an older save has none)
   SYard.Load(S47J::Obj(Saved,TEXT("schoolyard"))); // SCEN-SCHOOLYARD-20261121 (optional)
@@ -1412,6 +1414,7 @@ S47J::FObj FS47Happenings::Save() const
   O->SetArrayField(TEXT("sites"),List);
  }
  if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
+ if(const S47J::FObj G=QGrade.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("grade"),G); // SCEN-GRADE-20261122
  if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
  if(const S47J::FObj G=SYard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("schoolyard"),G); // SCEN-SCHOOLYARD-20261121
@@ -1432,6 +1435,7 @@ void FS47Happenings::Stop()
  // At process exit the object array may already be gone: IsValid(M) itself faults there (seen in the Reyes and journey runs
  // after the test passed). Only plain state is reset then.
  if(IsEngineExitRequested()||GExitPurge){Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
+ if(IsValid(M))GradeRelease(); // SCEN-GRADE-20261122: the held legs, the hum and the lamp's flicker given back
  if(bDimmed&&IsValid(M)&&IsValid(M->World)&&!IsEngineExitRequested()){M->World->Trouble.Dim=1;}
  if(!Now.Id.IsEmpty()&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->Stop(TEXT("hapEngine"),.2f);
  if(Uneasy.I>=0&&IsValid(M)&&!IsEngineExitRequested()&&!IsGarbageCollecting())EndUneasy();
@@ -2031,6 +2035,24 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
    Spec.Add({S47Hap::Ball,FVector(Sx*.075,.055,.115),FVector(.014),0,0,0,0xffffffu,2.5f,false});
   }
  }
+ // SCEN-GRADE-20261122 (S47GradePlay.cpp): scenario J's dark round thing on the old grade, its soft orange-red light low round it, on four
+ // short legs at the corners of its holes (FS47Grade::HoleSide); the four holes and the gravel fused between them; the glint on the visor.
+ else if(Kind==TEXT("gr_craft"))
+ {
+  for(int32 Gi=0;Gi<4;++Gi)Spec.Add({Cyl,FVector((Gi&1)?1.2:-1.2,.45,(Gi&2)?1.2:-1.2),FVector(.14,.9,.14),0,0,0,0x1b1b1du,0,false});
+  Spec.Add({S47Hap::Ball,FVector(0,1.85,0),FVector(4.,2.4,4.),0,0,0,0x131417u,0,false});
+  Spec.Add({S47Hap::Ball,FVector(0,1.15,0),FVector(4.3,.26,4.3),0,0,0,0xff5a2eu,6.f,false});
+  Spec.Add({S47Hap::Ball,FVector(0,.62,0),FVector(2.4,.1,2.4),0,0,0,0xff7a40u,3.f,false});
+  Lamps.Add({FVector(0,.6,0),0xff6a36,20000.f,2600.f}); // (at .65 of it while it stands: S47GradePlay.cpp, PropLamps)
+ }
+ else if(Kind==TEXT("gr_holes"))
+ {
+  Spec.Add({Cyl,FVector(0,.008,0),FVector(3.6,.016,3.6),0,0,0,0x1c1712u,0,false});
+  Spec.Add({Cyl,FVector(0,.014,0),FVector(2.3,.012,2.3),0,0,0,0x2e2b26u,.18f,false});
+  for(int32 Gi=0;Gi<4;++Gi)Spec.Add({Cyl,FVector((Gi&1)?1.2:-1.2,.02,(Gi&2)?1.2:-1.2),FVector(.24,.03,.24),0,0,0,0x040303u,0,false});
+  for(int32 Gi=0;Gi<9;++Gi){const double Ga=Gi*2.39996,Gr=.25+.8*FMath::Frac(Gi*.618);Spec.Add({S47Hap::Ball,FVector(FMath::Cos(Ga)*Gr,.022,FMath::Sin(Ga)*Gr),FVector(.035),0,0,0,0xcfe2dcu,.9f,false});}
+ }
+ else if(Kind==TEXT("gr_visor"))Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(.08,.05,.03),0,0,0,0xf4f8ffu,40.f,false});
  else if(Kind==TEXT("rabbits"))Spec=S47Hap::RabbitParts();
  else if(Kind==TEXT("devil"))Spec=S47Hap::DevilParts();
  else if(Kind==TEXT("tracks"))Spec=S47Hap::TrackParts();
@@ -2818,6 +2840,7 @@ bool FS47Happenings::Due(const FString& Id) const
 }
 bool FS47Happenings::MayStart(const FString& Id)
 {
+ if(GradeHolds())return false; // SCEN-GRADE-20261122: nothing starts on top of it (or in its test)
  if(SMan.Up())return false; // SCEN-SHADOWMAN-20261121: nothing starts on top of him
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
@@ -3220,6 +3243,7 @@ void FS47Happenings::Step(double Dt)
  StepCalls(); // ANYWHERE-20261108
  StepReach(); // M1-REACH-20261121 (S47M1Reach.cpp): what lies out on the land, told of to a player under a roof
  StepAmWord(); // and 1420's caller, said again by Dale at SARO
+ StepGrade(Dt); // SCEN-GRADE-20261122 (S47GradePlay.cpp): its own nights (31 to 40) and hours; its held legs are the night's danger and ask for it
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
@@ -6921,6 +6945,8 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  // GEIGER-USE-20261114 (Tom, point 6): a carcass is a little over background, not a climb: beside it still enough (over .07) to lift
  // the counter by itself as before, never "It's climbing" (.12).
  for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.065f,5.,TEXT("carcass"));Add(At,.02f,60.,TEXT("carcass"));}
+ // SCEN-GRADE-20261122: the four holes on the old grade while they lie: a clear climb over them, back to nothing a few steps off.
+ {double Gx=0,Gz=0;if(GradeHoles(Gx,Gz))Add(Road(Gx,Gz),.55f,2.2,TEXT("grade"));}
  auto* F=M->Freeform.Get();
  if(HoodNight==F->Day()&&M->World)if(FS47Truck* T=M->World->TruckHere())Add(T->Position,.3f,3.,TEXT("hood"));
  // Marks left at a site by a visit, as the magnetometer has them (FS47Places::StepNeedle): in the frame the player stands in.
@@ -7968,6 +7994,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   Check(bFull&&bNone&&bPart,TEXT("CRIT6: the pickup's reward, the geiger jar and the stuck rig say what they paid, and past the week's cap say so with no dollar promised"));
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
+ OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
  OK&=FS47SchoolYard::SelfTest(Lines); // SCEN-SCHOOLYARD-20261121

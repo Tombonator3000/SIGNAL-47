@@ -1816,6 +1816,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  Menu=&E;
  AddRunNight(E);
  AddTimePlace(E);
+ AddGrade(E); // SCEN-GRADE-20261122
  AddDirector(E);
  AddArrayWork(E); // ARRAY-WORK-20261120
  AddIndoors(E);
