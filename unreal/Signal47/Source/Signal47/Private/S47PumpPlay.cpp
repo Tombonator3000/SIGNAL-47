@@ -61,6 +61,7 @@ struct FS47PumpWorld
  double ToneNext=0,RippleNext=0,KnockNext=0,Since=0;int32 RippleN=0;
  bool bFigShown=false,bRipple=false,bFlicker=false,bHand=false,bBucket=false,bMud=false,bCan=false;
  bool bSightNoted=false; // (in view and not seen: logged once a meeting)
+ int32 MudNoted=0;       // (the mud where it stood in view and not seen: logged once for the meeting's night)
  // The lift: the walker held, its view before, where the eye was.
  bool bHook=false;TWeakObjectPtr<AS47Walker> Hooked;TFunction<bool(double,const FVector2D&,const FVector2D&,FS47View&)> Prev;
  FVector StartEye=FVector::ZeroVector;double StartYaw=0,StartPitch=0,LiftK=0,LiftT=0;
@@ -84,6 +85,21 @@ namespace S47PumpPlayLocal
  // Seen: this near, this far off the view's middle; at its middle or its head (parts of its height, foot pivot on the ground: S47Tripo5).
  constexpr double PumpSeenM=25,PumpSeenDeg=34,PumpMidK=.6,PumpHeadK=.88;
  double PumpFigureH(){const S47Tripo5::FModel* Fm=S47Tripo5::Find(BodyName);return Fm?Fm->HeightM:1.5;}
+ // The mud where it stood is seen when the line to any of its marks (its middle, the two hands, the grooves: FS47Pump::PartsOf, the
+ // patch's own frame) is clear to this far over them, within MudSeenM and MudSeenDeg (as the grade's holes are seen at .15 m over theirs).
+ const FVector MudMarks[]={FVector(0,0,0),FVector(-.32,0,-.1),FVector(.3,0,.05),FVector(.75,0,.05)};
+ constexpr double MudSeenUpM=.2,MudSeenM=6,MudSeenDeg=55,MudTiltM=1;
+ // What stops a line of sight, for the log (as FS47RoswellWorld::ClearSight traces it): the part and its owner, how far along, how high
+ // over GroundY, and whether the eye starts inside it; Clear when nothing does.
+ FString LineStops(UWorld* Wd,const FVector& From,const FVector& To,double GroundY,const TCHAR* Clear)
+ {
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PumpSight),true);Q.bFindInitialOverlaps=true;
+  if(!Wd||!Wd->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(To),ECC_Visibility,Q))return FString(Clear);
+  const UPrimitiveComponent* By=Hit.GetComponent();
+  const FVector HitAt=S47Three::ToThree(FVector(Hit.ImpactPoint));
+  return FString::Printf(TEXT("stops at %s of %s, %.1f m along, %.2f m over its ground%s"),By?*By->GetName():TEXT("?"),By&&By->GetOwner()?*By->GetOwner()->GetName():TEXT("?"),
+   FVector::Distance(From,HitAt),HitAt.Y-GroundY,Hit.bStartPenetrating?TEXT(" (the eye is inside it)"):TEXT(""));
+ }
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("pump_%s_d%d"),What,Night);}
  // The bucket's three spots by the old house's kitchen table (road-local offsets, Y over the floor of plan 01): on the table top (the
@@ -361,14 +377,8 @@ void FS47Happenings::StepPump(double Dt)
   if(!W.bSeen&&!W.bSightNoted&&S47Facing(Cam,Mid,PumpSeenM,PumpSeenDeg))
   {
    W.bSightNoted=true;
-   // (as FS47RoswellWorld::ClearSight traces it; the figure's own body has no collision: FS47Happenings::Prop)
-   FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PumpSight),true);Q.bFindInitialOverlaps=true;
-   UWorld* Wd=M->Web->GetWorld();
-   const bool bHit=Wd&&Wd->LineTraceSingleByChannel(Hit,S47Three::ToUE(Cam.Pos),S47Three::ToUE(Mid),ECC_Visibility,Q);
-   const UPrimitiveComponent* By=bHit?Hit.GetComponent():nullptr;
-   const FVector HitAt=bHit?S47Three::ToThree(FVector(Hit.ImpactPoint)):Mid;
-   const FString Why=bHit?FString::Printf(TEXT("stops at %s of %s, %.1f m along, %.2f m over its ground%s"),By?*By->GetName():TEXT("?"),By&&By->GetOwner()?*By->GetOwner()->GetName():TEXT("?"),
-    FVector::Distance(Cam.Pos,HitAt),HitAt.Y-FigAt.Y,Hit.bStartPenetrating?TEXT(" (the eye is inside it)"):TEXT("")):FString(TEXT("is clear to its middle"));
+   // (the figure's own body has no collision: FS47Happenings::Prop)
+   const FString Why=LineStops(M->Web->GetWorld(),Cam.Pos,Mid,FigAt.Y,TEXT("is clear to its middle"));
    UE_LOG(LogS47Pump,Display,TEXT("S47: pump: in view %.1f m off and not seen: the eye %.2f m over its ground, the line to its middle %s"),FVector::Distance(Cam.Pos,Mid),Cam.Pos.Y-FigAt.Y,*Why);
   }
  }
@@ -627,9 +637,43 @@ void FS47Happenings::StepPump(double Dt)
    FVector MudAt;
    if(ToMud<70&&WorldOf(St.X,St.Y,MudAt))if(FProp* P=Prop(Mud))
    {
-    const FVector2D In2=Water-St;
-    PoseProp(*P,MudAt,FMath::Atan2(In2.X,In2.Y));ShowProp(*P,true);W.bMud=bMudOn=true;
-    if(!PumpS.MudFound(Met)&&!Driving()&&ToMud<5&&SeenLit(MudAt+FVector(0,.05,0),6,55,0))
+    // (d173 test, 22 November: by day 2.4 m from where it stood, turned down to it, never found in 6 s, and nothing in the log said why.
+    // The patch lay flat at its middle's height, 4 mm thick: on a slope half of it under the ground. And the one point asked was 5 cm over
+    // the walk floor (WorldOf: the analytic ground, S47RoadTerrain::SurfaceY); SeenLit's line ends 5 % short of it, so on the eye's line it came
+    // to an end some 13 cm over that floor, where the drawn ground mesh, its relief and whatever grows on it need not agree with it to the
+    // centimetre.) Laid on the ground's fall across it, as the landing's ring is; seen at any of its marks, a hand's breadth over each.
+    const FVector2D In2=Water-St;const double MudYaw=FMath::Atan2(In2.X,In2.Y);
+    FQuat MudTilt=FQuat::Identity;
+    if(M->Player->Floor)
+    {
+     const double Ev=M->Player->Floor(MudAt.X+MudTiltM,MudAt.Z),Wv=M->Player->Floor(MudAt.X-MudTiltM,MudAt.Z),Sv=M->Player->Floor(MudAt.X,MudAt.Z+MudTiltM),Nv=M->Player->Floor(MudAt.X,MudAt.Z-MudTiltM);
+     if(FMath::IsFinite(Ev)&&FMath::IsFinite(Wv)&&FMath::IsFinite(Sv)&&FMath::IsFinite(Nv))
+      MudTilt=FQuat::FindBetweenNormals(FVector(0,1,0),FVector(-(Ev-Wv)/(2*MudTiltM),1.,-(Sv-Nv)/(2*MudTiltM)).GetSafeNormal());
+    }
+    PoseProp(*P,MudAt,MudYaw,MudTilt);ShowProp(*P,true);W.bMud=bMudOn=true;
+    bool bMudSeen=false;
+    if(!PumpS.MudFound(Met)&&!Driving()&&ToMud<5&&M->Night)
+    {
+     const FS47Cam MudCam=M->Night->GlimpseIn(true).Cam;
+     const FQuat MudTurn=MudTilt*S47Three::Euler(0,MudYaw,0);
+     for(const FVector& Mark:MudMarks)if(SeenLit(MudCam,MudAt+MudTurn.RotateVector(Mark)+FVector(0,MudSeenUpM,0),MudSeenM,MudSeenDeg,0)){bMudSeen=true;break;}
+     // In view and not seen, once for the meeting's night: what stops the line to its middle (where SeenLit's line ends), and where the
+     // drawn ground under it is against the walk floor.
+     const FVector MudMid=MudAt+FVector(0,MudSeenUpM,0);
+     if(!bMudSeen&&W.MudNoted!=Met&&S47Facing(MudCam,MudMid,MudSeenM,MudSeenDeg))
+     {
+      W.MudNoted=Met;
+      UWorld* Wd=M->Web->GetWorld();
+      const FVector MudEnd=MudMid-(MudMid-MudCam.Pos).GetSafeNormal()*FMath::Min(1.2,FVector::Distance(MudCam.Pos,MudMid)*.05);
+      FString Under(TEXT("no drawn ground within a metre of the walk floor under it"));
+      FHitResult Down;FCollisionQueryParams Dq(SCENE_QUERY_STAT(S47PumpMudGround),true);
+      if(Wd&&Wd->LineTraceSingleByChannel(Down,S47Three::ToUE(MudAt+FVector(0,1,0)),S47Three::ToUE(MudAt-FVector(0,1,0)),ECC_Visibility,Dq))
+       Under=FString::Printf(TEXT("the drawn ground under it %.2f m over the walk floor (%s)"),S47Three::ToThree(FVector(Down.ImpactPoint)).Y-MudAt.Y,Down.GetComponent()?*Down.GetComponent()->GetName():TEXT("?"));
+      UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the mud where it stood in view %.1f m off and not seen: the eye %.2f m over it, the line to its middle %s; %s"),
+       FVector::Distance(MudCam.Pos,MudMid),MudCam.Pos.Y-MudAt.Y,*LineStops(Wd,MudCam.Pos,MudEnd,MudAt.Y,TEXT("is clear to its end")),*Under);
+     }
+    }
+    if(bMudSeen)
     {
      PumpS.FoundMud(Met);
      F->RecordEvidence(Key(TEXT("mud"),Met),FS47Pump::MudRecord(Clk(),Kind,Daylight(Clock)));
