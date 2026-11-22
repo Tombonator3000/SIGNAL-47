@@ -126,6 +126,11 @@ void FS47HaulroadTest::Step(double Dt)
    UE_LOG(LogTemp,Display,TEXT("S47: haulroad test phase %s at %.1f s, night %d %02d:%02d (stage %d)"),*P,Now-Started,FS47FreeformSession::NightOf(F.Clock()),int32(FMath::Fmod(F.Clock(),86400.)/3600.),int32(FMath::Fmod(F.Clock(),3600.)/60.),Stage);
   }
  }
+ // A stage's placing (StandAt) runs while its first Secs pass and for its first three frames at the least: in d173 the stage after a
+ // picture first ran 0.35 s after it began (the screenshot's hitch), and the 0.3 s it stands the player in had gone before it ran once.
+ if(Stage!=StageWas){StageWas=Stage;StageFrames=0;}
+ ++StageFrames;
+ const auto Placing=[&](double Secs){return Now-At<Secs||StageFrames<=3;};
  const auto Lamp=[&](bool bOn){if(M->Night&&M->Night->Flashlight){M->Night->Flashlight->bHave=true;M->Night->Flashlight->bOn=bOn;}};
  const auto Rec=[&F](const TCHAR* What,int32 N){return F.HasFinding(FString::Printf(TEXT("haulroad_%s_d%d"),What,N));};
  const auto Danger=[&F]{return F.Director?F.Director->DangerTonight():0;};
@@ -207,11 +212,11 @@ void FS47HaulroadTest::Step(double Dt)
  }
  if(Stage==5)
  {
-  // The prints on the hood, by the lamp, close to the truck.
+  // The prints on the hood, by the lamp, close to the truck: where the game looks for them (on the bonnet's paint, HaulroadHood).
   const FS47Truck* T=M->World->TruckHere();
-  if(!T){Finish(false,TEXT("no truck here after getting out"));return;}
-  const FVector Mid=T->LocalToWorld(FVector(0,T->TripoJeep()?1.:1.15,-T->HalfLength()*.5));
-  if(Now-At<.3)
+  FVector Mid;
+  if(!T||!H.HaulroadHood(Mid)){Finish(false,TEXT("no truck here after getting out"));return;}
+  if(Placing(.3))
   {
    // Beside the hood on the driver's side.
    const FVector Side=T->LocalToWorld(FVector(-T->HalfWidth()-.9,0,-T->HalfLength()*.5));
@@ -219,7 +224,12 @@ void FS47HaulroadTest::Step(double Dt)
    return;
   }
   Aim(Mid);
-  if(S.HoodFound!=Night){if(Now-At>6)Finish(false,TEXT("by the lamp beside the hood, its prints were not found"));return;}
+  if(S.HoodFound!=Night)
+  {
+   const AS47Walker& P=*M->Player;const FVector Eye(P.Pos.X,P.FloorY+P.Eye,P.Pos.Z);
+   if(Now-At>6)Finish(false,FString::Printf(TEXT("by the lamp beside the hood, its prints were not found (the eye %.2f m from the hood's middle across, %.2f m over it)"),FVector2D::Distance(FVector2D(Eye.X,Eye.Z),FVector2D(Mid.X,Mid.Z)),Eye.Y-Mid.Y));
+   return;
+  }
   Shot(TEXT("04-prints-on-the-hood"));
   if(!Check(Rec(TEXT("hoodprints"),Night),TEXT("small broad bare prints on the hood, found by the lamp")))return;
   Stage=6;At=Now;return;
@@ -258,7 +268,7 @@ void FS47HaulroadTest::Step(double Dt)
   if(!H.HaulroadAt(2,End)){Finish(false,TEXT("no trail laid by their run"));return;}
   Start=S.TrailStart();
   const FVector2D Dir=(End-Start).GetSafeNormal();
-  if(Now-At<.3){StandAt(End.X-Dir.X*2.,End.Y-Dir.Y*2.);return;}
+  if(Placing(.3)){StandAt(End.X-Dir.X*2.,End.Y-Dir.Y*2.);return;}
   FVector Look;if(Ground(End.X,End.Y,Look))Aim(Look);
   if(S.TrailFound!=Night){if(Now-At>8)Finish(false,TEXT("at the trail's end by the lamp, it was not followed"));return;}
   Shot(TEXT("05-the-trail-toward-the-wash"));
@@ -272,7 +282,7 @@ void FS47HaulroadTest::Step(double Dt)
  {
   FVector2D Spot;
   if(!H.HaulroadAt(4,Spot)){Finish(false,TEXT("no prints where they stood"));return;}
-  if(Now-At<.3){StandAt(Spot.X-FS47Haulroad::SideOf(Pl)*2.2,Spot.Y);return;}
+  if(Placing(.3)){StandAt(Spot.X-FS47Haulroad::SideOf(Pl)*2.2,Spot.Y);return;}
   FVector Look;if(Ground(Spot.X,Spot.Y,Look))Aim(Look);
   if(S.PrintsFound!=Night){if(Now-At>8)Finish(false,TEXT("where they stood, by the lamp, their prints were not found"));return;}
   Shot(TEXT("06-their-prints-on-the-shoulder"));
@@ -282,7 +292,7 @@ void FS47HaulroadTest::Step(double Dt)
  if(Stage==9)
  {
   FVector2D Post;H.HaulroadAt(3,Post);
-  if(Now-At<.3){StandAt(Post.X,Post.Y-2.);return;}
+  if(Placing(.3)){StandAt(Post.X,Post.Y-2.);return;}
   FVector Look;if(Ground(Post.X,Post.Y,Look))Aim(Look+FVector(0,.45,0));
   if(S.HairFound<=0){if(Now-At>8)Finish(false,TEXT("at the reflector post by the lamp, the hair was not found"));return;}
   Shot(TEXT("07-hair-on-the-post"));
@@ -297,7 +307,7 @@ void FS47HaulroadTest::Step(double Dt)
  {
   FVector2D Den;H.HaulroadAt(1,Den);
   const FVector2D Way=(Pl-Den).GetSafeNormal();
-  if(Now-At<.5){StandAt(Den.X+Way.X*8.,Den.Y+Way.Y*8.);return;}
+  if(Placing(.5)){StandAt(Den.X+Way.X*8.,Den.Y+Way.Y*8.);return;}
   FVector Look;if(Ground(Den.X,Den.Y,Look))Aim(Look+FVector(0,.3,0));
   if(S.DenFound<=0){if(Now-At>10)Finish(false,TEXT("by day at the east wash, their holes were not found"));return;}
   Shot(TEXT("08-their-holes-in-the-wash-by-day"));
@@ -312,7 +322,7 @@ void FS47HaulroadTest::Step(double Dt)
  }
  if(Stage==11)
  {
-  if(Now-At<.3){StandAt(Pl.X-2,Pl.Y-20);Lamp(false);return;}
+  if(Placing(.3)){StandAt(Pl.X-2,Pl.Y-20);Lamp(false);return;}
   FVector Look;if(Ground(Pl.X,Pl.Y,Look))Aim(Look+FVector(0,.5,0));
   EyeBefore=M->Player->Eye;
   {

@@ -1683,7 +1683,7 @@ bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 Ho
  return M&&M->Night&&SeenLit(M->Night->GlimpseIn(true).Cam,At,Range,Deg,How,Own);
 }
 // SCEN-HAULROAD-20261122 (review): the same with the camera the caller has read once (GlimpseIn copies the area and makes its ground each time).
-bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
+bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own,const FS47Obj* OwnObj) const
 {
  if(!M||!M->Night||!M->Freeform||!M->World||!S47Facing(Cam,At,Range,Deg))return false;
  FLightOn L;L.Hour=S47Hap::HourOf(M->Freeform->Clock());L.bOwn=(How&LitOwn)!=0;
@@ -1705,6 +1705,9 @@ bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,d
  // Nothing solid between: the thing itself is not in its own way. From the cab the line starts past the glass and the pillars.
  Sight.IgnoredComponents.Reset();
  if(Own)if(const FProp* P=FindProp(Own))for(const FProp::FPart& Pt:P->Parts)if(Pt.C.IsValid())Sight.IgnoredComponents.Emplace(Pt.C.Get());
+ // (SCEN-HAULROAD-20261122, the d173 test: the web object the thing is on, every node under it, hidden ones too: the hood's prints are
+ // on the truck, whose old exported body, hidden under the Jeep, still stops a line.)
+ if(OwnObj&&M->Web)OwnObj->Traverse([this](FS47Obj O){if(const FS47WebNode* N=M->Web->Node(O.I))if(UPrimitiveComponent* C=Cast<UPrimitiveComponent>(N->Comp.Get()))Sight.IgnoredComponents.Emplace(C);});
  // The line ends a little short of the point, on the near side of the wall a window or a door is set in.
  const FVector From=Driving()?Cam.Pos+Cam.Forward*3.:Cam.Pos;
  const bool bClear=Sight.ClearSight(From,At-(At-From).GetSafeNormal()*FMath::Min(1.2,Dist*.05));

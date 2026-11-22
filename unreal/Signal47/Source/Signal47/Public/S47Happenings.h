@@ -232,11 +232,13 @@ public:
  bool ExposedShownAt(FVector& Out) const{if(ExShown<=0)return false;Out=ExAt;return true;}
  // SCEN-HAULROAD-20261122 (S47Haulroad.h, S47HaulroadPlay.cpp): scenario N, the road for the trucks, its state, and for its game test
  // (-S47HaulroadTest) and F10 its nights forced outside a real game. HaulroadAt: road-local, 0 the pull-off, 1 the den, 2 the trail's end,
- // 3 the post, 4+ where each stood, 10+ each now; HaulroadFigure: where one stands now (Three, this area).
+ // 3 the post, 4+ where each stood, 10+ each now; HaulroadFigure: where one stands now (Three, this area); HaulroadHood: the middle of
+ // the hood of the truck here, on its paint, where its prints are looked for (Three, this area; false in the cab or without a truck).
  const FS47Haulroad& Haulroad() const{return Haul;}
  void DevHaulroad(bool bOn,bool bMet=false); // bMet: as if they had been met once (F10's den line)
  bool HaulroadAt(int32 Which,FVector2D& Out) const;
  bool HaulroadFigure(int32 I,FVector& Out) const;
+ bool HaulroadHood(FVector& Out) const;
  // The step the test waits on stands where it is drawn now; the step's own clock (main's seconds since it was drawn).
  double ExposedShownFor() const;
  // Whatever is on the ground is over at once; with bSites the lasting ones go too. Test runs only.
@@ -1095,7 +1097,7 @@ private:
  // How: what light it can be seen by, LitOwn / LitSky / LitGround. Own: the prop kind that is the thing, not in the way of itself.
  static constexpr uint32 LitOwn=1,LitSky=2,LitGround=4;
  bool SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const;
- bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several
+ bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr,const FS47Obj* OwnObj=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several; OwnObj: a web object the thing is on (the truck under the hood's prints), not in its way either
  FVector Eye() const;
  const FSite* SiteOf(const FString& Kind) const;
  FSite* SiteOf(const FString& Kind);

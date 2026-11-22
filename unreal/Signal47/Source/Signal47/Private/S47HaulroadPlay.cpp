@@ -82,6 +82,27 @@ namespace S47HaulroadPlayLocal
   const double C=FMath::Cos(Yaw),S=FMath::Sin(Yaw);
   return Foot+FVector(On.X*C+On.Z*S,On.Y,-On.X*S+On.Z*C);
  }
+ // The bonnet's top (truck-local y, the ground 0) at truck-local Z (the nose toward -z): where the boldest crouches, its prints lie and
+ // the lamp finds them. (The d173 test, 22 Nov: a flat 1.0 for the Jeeps was a third of a metre under Jeep 2's bonnet: the prints drawn
+ // inside it, the figure's feet in the engine, and the find's sight line ending inside the truck, never clear.) Jeep 2: its generator's
+ // bonnet (Tools/tripofleet/jeep2_body.py hood_h from Y0 to Y1: 1.445 m at the cowl, z -0.455, down to 1.22 at the rolled front edge,
+ // z -1.582) and the raised centre panel 8 mm over it. The source Tripo Jeep: its hood faces above 1.31 and the grille's top at 1.43
+ // (jeep_lookdev.py). The old exported truck: 1.15, as before.
+ constexpr double JeepCowl=.455,JeepNose=1.582;
+ double HoodTop(const FS47Truck& T,double Z)
+ {
+  if(T.Jeep2Cab()){const double Back=FMath::Clamp(-Z,JeepCowl,JeepNose);return 1.445-.225*(Back-JeepCowl)/(JeepNose-JeepCowl)+.008;}
+  return T.TripoJeep()?1.44:1.15;
+ }
+ // Where the hood's prints run, truck-local z, the I-th of N from the glass toward the nose (on a Jeep, short of its rolled front edge).
+ double HoodPrintZ(const FS47Truck& T,int32 I,int32 N)
+ {
+  const double From=-.62,To=T.TripoJeep()?-(JeepNose-.1):-.62-(T.HalfLength()-.85);
+  return From+(To-From)*I/double(FMath::Max(1,N-1));
+ }
+ // The middle of the hood, truck-local: where the boldest crouches; the prints lie PrintLift over the paint, where the lamp looks for them.
+ FVector HoodMid(const FS47Truck& T){const double Z=-T.HalfLength()*.5;return FVector(0,HoodTop(T,Z),Z);}
+ constexpr double PrintLift=.015;
 }
 
 struct FS47HaulWorld
@@ -245,10 +266,18 @@ bool FS47Happenings::HaulroadFigure(int32 I,FVector& Out) const
  {
   const FS47Truck* T=M->World->bDriving?M->World->CabTruck():M->World->TruckHere();
   if(!T)return false;
-  Out=T->LocalToWorld(FVector(.08,T->TripoJeep()?1.:1.15,-T->HalfLength()*.5));return true;
+  Out=T->LocalToWorld(S47HaulroadPlayLocal::HoodMid(*T)+FVector(.08,0,0));return true;
  }
  const FVector2D P=Haul.Pos(I);
  return WorldOf(P.X,P.Y,Out);
+}
+
+bool FS47Happenings::HaulroadHood(FVector& Out) const
+{
+ // The truck here, out of it (as the find has it): the middle of the hood's prints, where the lamp looks for them.
+ const FS47Truck* T=M&&M->World&&!M->World->bDriving?M->World->TruckHere():nullptr;
+ if(!T)return false;
+ Out=T->LocalToWorld(S47HaulroadPlayLocal::HoodMid(*T)+FVector(0,S47HaulroadPlayLocal::PrintLift,0));return true;
 }
 
 void FS47Happenings::FillHaulroadMap(FS47MapView& View) const
@@ -327,7 +356,7 @@ void FS47Happenings::StepHaulroad(double Dt)
  const FS47Cam Cam=FS47Cam::Of(M->Player);
  // The truck: the cab's or the one here (for the hood and its prints).
  FS47Truck* Truck=bMeasure||Haul.HoodNow(Clock)?(Driving()?M->World->CabTruck():M->World->TruckHere()):nullptr;
- const double HoodY=Truck&&Truck->TripoJeep()?1.:1.15,HoodZ=Truck?-Truck->HalfLength()*.5:-1.2;
+ const double HoodZ=Truck?-Truck->HalfLength()*.5:-1.2,HoodY=Truck?HoodTop(*Truck,HoodZ):1.15; // (on the bonnet's top: HoodTop)
  const auto FigureFoot=[&](int32 I,FVector& Out)
  {
   if(Haul.OnHood(I)&&Truck){Out=Truck->LocalToWorld(FVector(.08,HoodY,HoodZ));return true;}
@@ -715,14 +744,17 @@ void FS47Happenings::StepHaulroad(double Dt)
    ShowC(C,bShow);
    if(bShow&&C)
    {
-    const double Z=-.62-(Truck->HalfLength()-.85)*I/double(HoodPrints-1);
-    PoseC(C,Truck->LocalToWorld(FVector(I%2?.1:-.1,HoodY+.012,Z)),Truck->Rotation.Y+(I%2?.1:-.1),FVector(.075,.012,.12));
+    // On the paint along the bonnet (its fall to the nose followed print by print), not in it.
+    const double Z=HoodPrintZ(*Truck,I,HoodPrints);
+    PoseC(C,Truck->LocalToWorld(FVector(I%2?.1:-.1,HoodTop(*Truck,Z)+PrintLift,Z)),Truck->Rotation.Y+(I%2?.1:-.1),FVector(.075,.012,.12));
    }
   }
   if(bShow&&!Driving()&&Haul.HoodFound<Haul.HoodNight())
   {
-   const FVector Mid=Truck->LocalToWorld(FVector(0,HoodY,HoodZ));
-   if(Near(Mid,3.)&&SeenLit(Cam,Mid,5,55,LitGround))
+   // Seen on the hood's paint by the lamp; the truck they are on is not in the way of them (its old body, retired under the Jeep and
+   // hidden, still stops a line of sight), anything else between is.
+   const FVector Mid=Truck->LocalToWorld(HoodMid(*Truck)+FVector(0,PrintLift,0));
+   if(Near(Mid,3.)&&SeenLit(Cam,Mid,5,55,LitGround,nullptr,&Truck->Group))
    {
     Haul.HoodFound=Haul.HoodNight();const FString K=Key(TEXT("hoodprints"),Haul.HoodNight());
     F->RecordEvidence(K,FS47Haulroad::HoodPrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.HoodNight());
