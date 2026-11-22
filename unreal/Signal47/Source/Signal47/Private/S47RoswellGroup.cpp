@@ -49,6 +49,8 @@ struct FS47RoswellGroup::FImpl
   // PLAY-31-19: its way out of a doorway that shut on it (FS47RoswellBrain::FWorld::FreeFrom), bound once when it is made and lent
   // to each tick's world, so nothing is allocated for it frame by frame.
   TFunction<TOptional<FVector>(const FVector&,double)> FreeFrom;
+  // Its one heavy search this frame (a route, or its way out of a doorway) is spent: the group's budget, one a body and two a frame.
+  bool bPlannedThisFrame=false;
  };
  US47Main* M=nullptr; FS47RoswellWorld World;
  TOptional<FVector> HoldLook; double HoldBack=0; bool bHoldHeard=false; int32 HoldId=INDEX_NONE;
@@ -88,9 +90,15 @@ struct FS47RoswellGroup::FImpl
  }
  void Bind(FIndividual& A)
  {
-  // PLAY-31-19: the nearest place out of the doorway that no other body holds (FS47RoswellWorld::FreeFrom).
-  A.FreeFrom=[Self=this,Ind=&A](const FVector& At,double BackYaw)
-  { return Self->World.FreeFrom(At,BackYaw,FS47RoswellBrain::FreeReachM,[Self,Ind](const FVector& Spot){return Self->Occupied(Spot,Ind)<1.;}); };
+  // PLAY-31-19: the nearest place out of the doorway that no other body holds (FS47RoswellWorld::FreeFrom). Its search runs a route's
+  // query budget, so it is a plan of the frame like a route (FS47RoswellBrain::FreeStep waits for PlanningReady): counted here, and
+  // refused past the budget as FindPath is.
+  A.FreeFrom=[Self=this,Ind=&A](const FVector& At,double BackYaw) -> TOptional<FVector>
+  {
+   if (Ind->bPlannedThisFrame || Self->PlansThisFrame>=2) return {};
+   Ind->bPlannedThisFrame=true; ++Self->PlansThisFrame;
+   return Self->World.FreeFrom(At,BackYaw,FS47RoswellBrain::FreeReachM,[Self,Ind](const FVector& Spot){return Self->Occupied(Spot,Ind)<1.;});
+  };
  }
  double Occupied(const FVector& At,const FIndividual* Except=nullptr) const
  {
@@ -266,13 +274,13 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   }
   FS47RoswellBrain::FWorld W;
   W.Points=A.Points;
-  bool PlannedThisActor=false;
-  W.PlanningReady=[this,&PlannedThisActor]{return !PlannedThisActor && P->PlansThisFrame<2;};
+  A.bPlannedThisFrame=false;
+  W.PlanningReady=[this,&A]{return !A.bPlannedThisFrame && P->PlansThisFrame<2;};
   W.GroundedStep=[this](const FVector& From,const FVector& Desired){return P->World.GroundedStep(From,Desired);};
-  W.FindPath=[this,&A,&PlannedThisActor](const FVector& From,const FVector& To)
+  W.FindPath=[this,&A](const FVector& From,const FVector& To)
   {
-   if (PlannedThisActor || P->PlansThisFrame>=2) return TArray<FVector>();
-   PlannedThisActor=true; ++P->PlansThisFrame;
+   if (A.bPlannedThisFrame || P->PlansThisFrame>=2) return TArray<FVector>();
+   A.bPlannedThisFrame=true; ++P->PlansThisFrame;
    auto Route=P->World.Path(From,To);
    if (A.bRoof) UE_LOG(LogTemp,Display,TEXT("S47: Roswell roof route from=%s to=%s points=%d"),*From.ToCompactString(),*To.ToCompactString(),Route.Num());
    return Route;

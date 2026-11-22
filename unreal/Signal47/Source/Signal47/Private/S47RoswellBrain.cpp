@@ -83,6 +83,9 @@ bool FS47RoswellBrain::FreeStep(double Dt,const FWorld& World)
   if (Age<FreeCheckAt || !World.FreeFrom || !World.CanStand) return false;
   FreeCheckAt=Age+FreeCheckEvery;
   if (World.CanStand(Pos)) return false;
+  // The way out is a search of its own (a few hundred places, up to a route's query budget): it waits its turn in the shared frame
+  // budget like a route (FS47RoswellGroup: one a body, two a frame), and asks again on its next step when it is deferred.
+  if (World.PlanningReady && !World.PlanningReady()) { FreeCheckAt=Age; return false; }
   const TOptional<FVector> Out=World.FreeFrom(Pos,Wrap(Yaw+PI));
   // Nowhere near enough: it stays (as before) and asks again in a second; the door may open again.
   if (!Out.IsSet() || !Finite(*Out) || Distance(Pos,*Out)>FreeReachM+.05 || FMath::Abs(Out->Y-Pos.Y)>.3) { FreeCheckAt=Age+1.; return false; }
@@ -1176,6 +1179,17 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   Run(Boxed,Tight,20,Jump,bOther,1.);
   Check(Old.Pos.Equals(FVector(0,0,-.05)) && Old.Unsticks==0 && Boxed.Pos.Equals(FVector(0,0,-.05)) && Boxed.Unsticks==0,
    TEXT("PLAY-31-19: switched off it stands as before, and with nowhere free near it is never put somewhere (no teleport)"));
+  // Its way out is a search of its own: while the shared frame budget is spent it waits (no search, no step out), and the step it is
+  // granted it goes.
+  bool bOutGranted=false; int32 OutSearches=0;
+  FWorld Queue=Door; Queue.PlanningReady=[&bOutGranted]{ return bOutGranted; };
+  Queue.FreeFrom=[&OutSearches,Plant](const FVector& At,double BackYaw){ ++OutSearches; return NearestFree(At,BackYaw,FreeReachM,Plant,[](const FVector&,const FVector&){ return true; }); };
+  FS47RoswellBrain Queued; Queued.Start(EMode::Curious,FVector(0,0,-.05),0,76); Queued.bFreeDoorways=true;
+  for (int32 I=0; I<10; ++I) Queued.Tick(.1,Nobody,Queue);
+  const bool bWaited=OutSearches==0 && Queued.Unsticks==0 && !Queued.Freeing();
+  bOutGranted=true; Queued.Tick(.05,Nobody,Queue);
+  Check(bWaited && OutSearches==1 && Queued.Unsticks==1 && Queued.Freeing(),
+   TEXT("PLAY-31-19: its way out of a doorway waits its turn in the shared frame budget like a route (no search while it is spent), and goes the step it is granted"));
   // Pressed against a doorway it cannot pass (something stands in it: its steps there are refused, its route is not), a hunt turns
   // back to where it was a few metres before instead of standing in it; switched off it stays pressed there.
   FWorld Jam; Jam.CanStand=[](const FVector& P){ return Finite(P); }; Jam.CanMove=[](const FVector&,const FVector&){ return true; };
