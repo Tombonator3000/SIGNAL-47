@@ -39,6 +39,11 @@ namespace S47TownSites
 		// TRAILERS-SPREAD-20261122: the box turned this many degrees about its own middle, clockwise seen from above (the same sign as
 		// the site's Yaw), on top of the site's. Footprint(), the stand-in box, the shell, the sheet and the ground height all follow it.
 		double Yaw = 0;
+		// TRAILERS-LIVED-20261122: a Shell that is a prop, not a house. bFoot: the model is seated by the middle of the foot of its own
+		// bounds (the packs' pivots are not in the middle), tipped Pitch degrees (a tyre laid flat; a dish's tilt) and lifted by Lift.
+		// bShellOnly: nothing is drawn where the model is missing (a pack not cooked): no box in its place.
+		// Pitch also tips a box or cylinder about its middle (the satellite dish, a chair's back); 0: as before.
+		double Pitch = 0; bool bFoot = false; bool bShellOnly = false;
 	};
 	// The trailer court's one table (S47TownSites.cpp): eight single-wide lots on a gravel lane (along x, z = 0), two cars, the water
 	// tower. Site-local metres. Shape(), the porch lights and the S47Tripo1115 self-test read it. s47.town.TrailerSpread 0 gives the

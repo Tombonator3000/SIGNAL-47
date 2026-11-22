@@ -185,6 +185,201 @@ namespace S47TownSitesLocal
 		{ FSite::FLight L; L.X = PX(-60); L.Z = PZ(1400); L.Up = 3.0; L.Lumens = 700.f; L.Reach = 16; L.bOutside = true; S.Lights.Add(L); }
 	}
 	FVector2D Turn(double X, double Z, double YawDeg);   // (defined below)
+	// ---- TRAILERS-LIVED-20261122 (Tom, 22 Nov: "the trailer park must look well lived in: people live there, a little trash, a little mess"). ----
+	// Each of the eight homes dressed by hand as a 1986 trailer court: garbage cans by the steps, burn barrels, clothes lines, dog houses,
+	// propane, tyres, crates and cardboard, bottles and scatter near the doors and in the gaps, lawn chairs with a cooler box, a kid's
+	// bike, and a C-band satellite dish beside two homes. Every piece is non-solid (no collider: the walker goes among them), turns with its
+	// lot and is placed from this one table (lot index, kind, U out from the trailer's axis (positive: the door side), V along it from the
+	// lane end, own turn), its small extra turn drawn from a stream seeded by lot and row, so it is the same every game. A piece that would
+	// stand on the lane (|z| < 3.5), on a home, on the 1.2 m before a step or the lane ends, on a car, under the tower or on another piece
+	// is left out. s47.town.TrailerLived 0: none of it, and the cooler on each roof a box again.
+	bool TrailerLivedOn();   // (defined below)
+	enum class EProp : uint8 { Can, Barrel, Burn, Line, Dog, Tank, Bottle, Tyre, FabTyre, Crate, Card, Debris, Bottles, Bags, Chair, Cooler, Bike, Dish };
+	struct FProp { int32 Lot; EProp Kind; double U, V, Yaw; };
+	struct FSamp { double A, B, R; };   // a circle of a piece's footprint, in the piece's own frame
+	TArray<FSamp, TInlineAllocator<3>> PropSamples(EProp Kind)
+	{
+		TArray<FSamp, TInlineAllocator<3>> Out;
+		const auto Add = [&Out](double A, double B, double R) { FSamp Sm; Sm.A = A; Sm.B = B; Sm.R = R; Out.Add(Sm); };
+		switch (Kind)
+		{
+		case EProp::Line: Add(-2.4, 0, .8); Add(0, 0, .8); Add(2.4, 0, .8); break;
+		case EProp::Dog: Add(0, -.8, .75); Add(0, 0, .75); Add(0, .8, .75); break;
+		case EProp::Tank: Add(-1, 0, .6); Add(0, 0, .6); Add(1, 0, .6); break;
+		case EProp::Bike: Add(0, -.45, .35); Add(0, 0, .35); Add(0, .45, .35); break;
+		case EProp::Burn: Add(0, 0, .75); break;
+		case EProp::Dish: Add(0, 0, 1.6); break;
+		case EProp::Can: Add(0, 0, .3); break;
+		case EProp::Barrel: case EProp::Bags: Add(0, 0, .4); break;
+		case EProp::Tyre: Add(0, 0, .45); break;
+		case EProp::Debris: Add(0, 0, .5); break;
+		case EProp::Bottle: Add(0, 0, .2); break;
+		case EProp::Bottles: Add(0, 0, .25); break;
+		case EProp::Card: case EProp::Cooler: Add(0, 0, .35); break;
+		case EProp::FabTyre: case EProp::Crate: case EProp::Chair: Add(0, 0, .4); break;
+		}
+		return Out;
+	}
+	void DressTrailerCourt(S47TownSites::FSite& S, const S47TownSites::FTrailerCourt& Court)
+	{
+		using namespace S47TownSites;
+		using K = EProp;
+		static const FProp Props[] = {
+		// lot 0: north, turquoise, 18.3 m
+		{ 0, K::Can, 2.85, 5.7, 0 }, { 0, K::Can, 2.9, 14.7, 25 }, { 0, K::Bottle, 2.9, 8.4, 0 }, { 0, K::Chair, 5.7, 7.2, 140 },
+		{ 0, K::Chair, 5.9, 9.4, 205 }, { 0, K::Cooler, 5.3, 8.3, 15 }, { 0, K::Bottles, 4.4, 1.9, 30 }, { 0, K::Burn, -5.2, 10.5, 0 },
+		{ 0, K::Crate, -3.5, 4.4, 35 }, { 0, K::Card, -3.4, 5.6, 70 }, { 0, K::Tyre, -3.6, 15.8, 0 }, { 0, K::Bags, 3.1, 17.0, 0 },
+		// lot 1: north, cream, 20.1 m
+		{ 1, K::Can, 2.85, 5.5, 0 }, { 1, K::Barrel, 3.0, 15.0, 0 }, { 1, K::Tank, -4.4, 14.5, 0 }, { 1, K::Line, -5.6, 6.0, 90 },
+		{ 1, K::FabTyre, 3.4, 19.0, 20 }, { 1, K::Debris, 4.4, 8.0, 0 }, { 1, K::Crate, -3.4, 18.4, 10 }, { 1, K::Bottles, 3.3, 11.0, 0 },
+		{ 1, K::Bike, -4.0, 1.8, 80 },
+		// lot 2: north, butter yellow, 16.5 m
+		{ 2, K::Dish, 6.4, 8.4, 0 }, { 2, K::Can, 2.85, 5.4, 0 }, { 2, K::Can, 2.85, 1.9, 0 }, { 2, K::Bottle, 2.9, 8.3, 0 }, { 2, K::Burn, 4.9, 10.0, 0 },
+		{ 2, K::Dog, -5.0, 6.5, 90 }, { 2, K::Crate, -3.3, 12.0, 20 }, { 2, K::Card, 3.2, 15.4, 0 }, { 2, K::Tyre, -3.4, 1.9, 0 },
+		// lot 3: north, white, 19.2 m
+		{ 3, K::Can, 2.9, 5.6, 0 }, { 3, K::Can, 2.85, 14.6, 0 }, { 3, K::Line, -5.6, 10.0, 90 }, { 3, K::Bottle, 2.9, 8.3, 0 },
+		{ 3, K::Chair, 5.5, 6.8, 160 }, { 3, K::Cooler, 5.2, 8.0, 0 }, { 3, K::Debris, 3.6, 1.7, 0 }, { 3, K::Tyre, 3.6, 16.8, 0 },
+		{ 3, K::Card, -3.4, 3.4, 0 }, { 3, K::Bags, 3.1, 17.9, 0 },
+		// lot 4: south, salmon, 20.1 m
+		{ 4, K::Can, 2.85, 5.5, 0 }, { 4, K::Barrel, 3.0, 16.2, 0 }, { 4, K::Bottle, 2.9, 8.3, 0 }, { 4, K::Burn, -5.0, 12.5, 0 },
+		{ 4, K::Dog, -5.2, 4.6, 90 }, { 4, K::Chair, 5.4, 7.4, 150 }, { 4, K::Chair, 5.6, 9.6, 195 }, { 4, K::Card, -3.4, 9.0, 0 },
+		{ 4, K::Tyre, 4.0, 18.4, 0 }, { 4, K::Bottles, 4.2, 1.8, 0 },
+		// lot 5: south, pale blue, 16.5 m
+		{ 5, K::Dish, -6.2, 9.5, 0 }, { 5, K::Can, 2.85, 5.4, 0 }, { 5, K::Can, 2.85, 14.5, 0 }, { 5, K::Bottle, 2.9, 8.2, 0 },
+		{ 5, K::Bike, -4.0, 14.8, 100 }, { 5, K::Tyre, -3.5, 3.4, 0 }, { 5, K::Crate, 3.4, 15.9, 0 }, { 5, K::Debris, 3.8, 1.7, 0 },
+		// lot 6: south, tan, 19.2 m
+		{ 6, K::Chair, 5.5, 7.0, 170 }, { 6, K::Chair, 5.4, 9.2, 215 }, { 6, K::Cooler, 5.2, 8.1, 0 }, { 6, K::Burn, -5.0, 6.0, 0 },
+		{ 6, K::Tank, -4.2, 15.0, 0 }, { 6, K::Can, 2.85, 5.5, 0 }, { 6, K::Bags, 3.1, 17.3, 0 }, { 6, K::Crate, -3.4, 10.4, 40 },
+		{ 6, K::Card, -3.4, 11.5, 0 }, { 6, K::FabTyre, 3.0, 18.2, 0 },
+		// lot 7: south, pale green, 18.3 m
+		{ 7, K::Line, -5.6, 10.0, 90 }, { 7, K::Dog, 5.4, 15.8, 0 }, { 7, K::Can, 2.85, 5.6, 0 }, { 7, K::Can, 2.85, 14.6, 0 },
+		{ 7, K::Bottle, 2.9, 8.4, 0 }, { 7, K::Tyre, 3.7, 1.8, 0 }, { 7, K::Debris, 4.2, 9.0, 0 }, { 7, K::Bottles, 4.0, 11.0, 0 },
+		};
+		const TCHAR* const Group = TEXT("trailer_lived");
+		const FString Yard = TEXT("/Game/Lived/Farmyard/");
+		const auto Fab = [](const TCHAR* Name) { return FString::Printf(TEXT("/Game/OvergrownFactoryENV/Meshes/Props/%s.%s"), Name, Name); };
+		const FString PBurn = Yard + TEXT("SM_Yard_BurnBarrel.SM_Yard_BurnBarrel"), PLine = Yard + TEXT("SM_Yard_Clothesline.SM_Yard_Clothesline");
+		const FString PDog = Yard + TEXT("SM_Yard_DogHouse.SM_Yard_DogHouse"), PTank = Yard + TEXT("SM_Yard_PropaneTank.SM_Yard_PropaneTank");
+		const FString PTyre = TEXT("/Game/EastWing/Props/Workshop/SM_EW_TyreStack.SM_EW_TyreStack");
+		TArray<FVector> Taken;   // x, z, radius of every piece placed
+		int32 Placed = 0, Left = 0;
+		for (int32 N = 0; N < UE_ARRAY_COUNT(Props); ++N)
+		{
+			const FProp& Pr = Props[N];
+			if (!Court.Lots.IsValidIndex(Pr.Lot)) continue;
+			const FTrailerLot& L = Court.Lots[Pr.Lot];
+			const double Dir = L.bSouth ? -1. : 1.;
+			FRandomStream Rnd(19860000 + Pr.Lot * 977 + N * 31);
+			const double Jit = Rnd.FRandRange(-8., 8.);
+			const int32 Pick = Rnd.RandRange(0, 3);
+			const bool bDish = Pr.Kind == K::Dish;
+			// (the dish faces south, toward the satellite, whatever the lot's turn; every other piece turns with its lot)
+			const double Yaw = bDish ? -90. + Jit * 1.2 : L.Yaw + (L.bSouth ? 180. : 0.) + Pr.Yaw + Jit;
+			const FVector2D C = FVector2D(L.X, L.Z) + Turn(Dir * Pr.U, Dir * (L.L * .5 - Pr.V), L.Yaw);
+			// -- where it may stand
+			bool bFits = C.X >= -50 && C.X <= 52 && FMath::Abs(C.Y) <= 30;
+			TArray<FVector> Mine;
+			for (const FSamp& Sm : PropSamples(Pr.Kind))
+			{
+				const FVector2D Q = C + Turn(Sm.A, Sm.B, Yaw);
+				Mine.Add(FVector(Q.X, Q.Y, Sm.R));
+			}
+			for (const FVector& Q : Mine)
+			{
+				if (!bFits) break;
+				if (FMath::Abs(Q.Y) - Q.Z < 3.5) { bFits = false; break; }   // the lane itself stays open
+				for (const FTrailerLot& Other : Court.Lots)
+				{
+					const double OD = Other.bSouth ? -1. : 1.;
+					const FVector2D In = Turn(Q.X - Other.X, Q.Y - Other.Z, -Other.Yaw);   // in that home's frame
+					const double OU = OD * In.X, OV = Other.L * .5 - OD * In.Y;
+					if (FMath::Abs(In.X) < 2.15 + Q.Z + .25 && FMath::Abs(In.Y) < Other.L * .5 + Q.Z + .25) bFits = false;   // on a home
+					if (OU > 2.0 - Q.Z && OU < 4.35 + Q.Z && (FMath::Abs(OV - 3.7) < 1.1 + Q.Z || FMath::Abs(OV - 12.7) < 1.1 + Q.Z)) bFits = false;   // the 1.2 m before a step
+					if (OV < 0 && OV > -(1.2 + Q.Z) && FMath::Abs(In.X) < 3.4 + Q.Z) bFits = false;   // the lane end
+				}
+				for (const FTrailerCar& Car : Court.Cars) if (FVector2D::Distance(FVector2D(Q.X, Q.Y), FVector2D(Car.X, Car.Z)) < 3.0 + Q.Z) bFits = false;
+				if (FVector2D::Distance(FVector2D(Q.X, Q.Y), FVector2D(Court.TowerX, Court.TowerZ)) < 4.6 + Q.Z) bFits = false;
+				for (const FVector& Was : Taken) if (FVector2D::Distance(FVector2D(Q.X, Q.Y), FVector2D(Was.X, Was.Y)) < (Q.Z + Was.Z) * .85) bFits = false;
+			}
+			if (!bFits) { ++Left; continue; }
+			Taken.Append(Mine);
+			++Placed;
+			// -- what it is made of
+			const int32 First = S.Parts.Num();
+			// a box or cylinder: Mid is the height of its middle (0: it stands on the ground), Pitch tips it about its middle
+			const auto Put = [&S, &C, Yaw, First, Group](double A, double B, double Wd, double Dp, double Ht, uint32 Colour, double Mid, bool bRound, double Tip)
+			{
+				const FVector2D At = C + Turn(A, B, Yaw);
+				FPart Q = Box(At.X, At.Y, Wd, Dp, Ht, Colour, false);
+				Q.Yaw = Yaw; Q.bRound = bRound; Q.Pitch = Tip; Q.Group = Group;
+				if (Mid - Ht * .5 > .001) { Q.Lift = Mid - Ht * .5; Q.LiftFrom = First; }
+				S.Parts.Add(Q);
+			};
+			// a model by its path (nothing where the pack is missing): stands by the foot of its own bounds, Lift over the piece's ground
+			const auto Mesh = [&S, &C, Yaw, First, Group](const FString& Path, double A, double B, double Wd, double Dp, double Ht, double Lift, double Tip, double Turned)
+			{
+				const FVector2D At = C + Turn(A, B, Yaw);
+				FPart Q = Box(At.X, At.Y, Wd, Dp, Ht, 0x8a8478, false);
+				Q.Yaw = Yaw; Q.ShellYaw = Turned; Q.Shell = Path; Q.bFoot = true; Q.bShellOnly = true; Q.Pitch = Tip; Q.Group = Group;
+				if (Lift > 0) { Q.Lift = Lift; Q.LiftFrom = First; }
+				S.Parts.Add(Q);
+			};
+			switch (Pr.Kind)
+			{
+			case K::Can:   // a galvanized can and its lid
+				Put(0, 0, .5, .5, .72, 0x9a9d98, 0, true, 0); Put(0, 0, .55, .55, .05, 0x777a76, .745, true, 0);
+				break;
+			case K::Barrel: Mesh(Fab(TEXT("SM_Barrel_02")), 0, 0, .68, .68, .9, 0, 0, 0); break;
+			case K::Burn: Mesh(PBurn, 0, 0, 1.4, 1.4, .88, 0, 0, 0); break;
+			case K::Line: Mesh(PLine, 0, 0, 7.06, 1.4, 2.3, 0, 0, 0); break;
+			case K::Dog: Mesh(PDog, 0, 0, 2.2, 3.0, .93, 0, 0, 0); break;
+			case K::Tank: Mesh(PTank, 0, 0, 2.9, 1.03, 1.5, 0, 0, 0); break;
+			case K::Bottle:   // a propane bottle, faded white, its collar dark
+				Put(0, 0, .32, .32, 1.0, 0xd0cdc2, 0, true, 0); Put(0, 0, .16, .16, .1, 0x6a6e6a, 1.05, true, 0);
+				break;
+			case K::Tyre: Mesh(PTyre, 0, 0, .8, .8, .55, 0, 0, 0); break;
+			case K::FabTyre: Mesh(Fab(TEXT("SM_Tyres_01")), 0, 0, .7, .7, .25, 0, 90, 0); Mesh(Fab(TEXT("SM_Tyres_01")), 0, 0, .7, .7, .25, .34, 90, 40); break;
+			case K::Crate:
+			{
+				static const TCHAR* const Crates[] = { TEXT("SM_WoodCrate_01"), TEXT("SM_Plastic_Crate02"), TEXT("SM_Plastic_Crate03"), TEXT("SM_Plastic_Crate04") };
+				Mesh(Fab(Crates[Pick]), 0, 0, Pick ? .6 : .8, Pick ? .45 : .8, Pick ? .4 : .7, 0, 0, 0);
+				break;
+			}
+			case K::Card: Mesh(Fab(TEXT("SM_CardBox_01")), 0, 0, .5, .4, .4, 0, 0, 0); Mesh(Fab(TEXT("SM_CardBox_01")), .55, .25, .5, .4, .4, 0, 0, 27); break;
+			case K::Debris: Mesh(Fab(Pick & 1 ? TEXT("SM_DebrisCardBoard_02") : TEXT("SM_DebrisCardBoard_01")), 0, 0, 1.0, .8, .2, 0, 0, 0); break;
+			case K::Bottles:   // one lying, one standing, one lying the other way
+				Mesh(Fab(TEXT("SM_Bottle_01")), 0, 0, .1, .1, .28, 0, 90, 0); Mesh(Fab(TEXT("SM_Bottle_02")), .35, .2, .1, .1, .28, 0, 0, 0); Mesh(Fab(TEXT("SM_Bottle_01")), -.3, .3, .1, .1, .28, 0, 90, 130);
+				break;
+			case K::Bags: Mesh(Fab(TEXT("SM_GarbageBud_02")), 0, 0, .8, .8, .6, 0, 0, 0); break;
+			case K::Chair:   // a folding lawn chair, aluminium and faded green webbing, facing the piece's +x
+			{
+				constexpr uint32 Web = 0x5d8a62, Alu = 0xb5b8b4;
+				Put(0, 0, .52, .5, .04, Web, .30, false, 0);
+				Put(-.25, 0, .04, .5, .42, Web, .52, false, 12);
+				for (const double Lx : { -.22, .22 }) for (const double Lz : { -.21, .21 }) Put(Lx, Lz, .03, .03, .28, Alu, 0, false, 0);
+				for (const double Lz : { -.26, .26 }) Put(0, Lz, .45, .03, .03, Alu, .5, false, 0);
+				break;
+			}
+			case K::Cooler: Put(0, 0, .62, .4, .38, 0x3a62a0, 0, false, 0); Put(0, 0, .64, .42, .05, 0xe8e6de, .405, false, 0); break;
+			case K::Bike:   // a kid's bike standing on its wheels, heading along the piece's z
+				Put(0, -.42, .5, .5, .04, 0x262624, .25, true, 90); Put(0, .42, .5, .5, .04, 0x262624, .25, true, 90);
+				Put(0, 0, .04, .85, .04, 0xa8302a, .40, false, 0); Put(0, .40, .03, .03, .45, 0xb5b8b4, .40, false, 0); Put(0, .40, .45, .03, .03, 0xb5b8b4, .66, false, 0);
+				Put(0, -.30, .03, .03, .2, 0xb5b8b4, .45, false, 0); Put(0, -.30, .1, .2, .04, 0x262624, .56, false, 0);
+				break;
+			case K::Dish:   // a 1980s C-band dish: 3 m across on a short pole, tipped up toward the south, its feed on a rod
+			{
+				constexpr double Tilt = 38., Ct = .788, St = .616;   // cos and sin of Tilt
+				Put(0, 0, .5, .5, .15, 0x8f8c84, 0, true, 0);
+				Put(0, 0, .12, .12, 1.75, 0x8a8d88, 0, true, 0);
+				Put(0, 0, 3.0, 3.0, .07, 0xd9d4c6, 2.1, true, Tilt);
+				Put(-.65 * St, 0, .07, .07, 1.3, 0x59594f, 2.1 + .65 * Ct, true, Tilt);
+				Put(-1.35 * St, 0, .24, .24, .14, 0x3a3a38, 2.1 + 1.35 * Ct, true, Tilt);
+				break;
+			}
+			}
+		}
+		UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: trailers lived in: %d pieces placed, %d left out (%d parts)"), Placed, Left, S.Parts.Num());
+	}
 	// The shapes on each site's own ground, before it is turned: x east, z south from the middle given in Spots.
 	void Shape(S47TownSites::FSite& S)
 	{
@@ -225,11 +420,15 @@ namespace S47TownSitesLocal
 					for (const double FromEnd : { 3.7, 12.7 })   // each door's middle, from the lane end along the axis
 						AddOn(Dir * (2.15 + .4), Dir * (L.L * .5 - FromEnd), .8, 1.0, .5, 0x7a6a55, 0);
 					AddOn(Dir * .9, double((I % 3) - 1) * L.L / 12., 1.0, 1.0, .8, 0xb9b2a2, 3.3);
+					// TRAILERS-LIVED-20261122: the real swamp cooler of the east wing on the roof where this build has it (the box when not)
+					if (TrailerLivedOn()) { FPart& Cool = S.Parts.Last(); Cool.Shell = TEXT("/Game/EastWing/Props/Extras/SM_EW_SwampCooler.SM_EW_SwampCooler"); Cool.bFoot = true; }
 					const uint32 Band = L.Colour == 0x8fc4bd ? 0x5f9a93 : 0x6f6d66;
 					for (const double Side : { -1., 1. }) AddOn(Side * 2.18, 0, .06, L.L, .6, Band, 0);
 				}
 			}
 			for (const FTrailerCar& Car : Court.Cars) { FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB); P.Yaw = Car.Yaw; S.Parts.Add(P); }
+			// TRAILERS-LIVED-20261122: the court lived in (only on the spread court; s47.town.TrailerLived 0 leaves it as it was)
+			if (TrailerLivedOn() && !Court.Lots.IsEmpty() && Court.Lots[0].Colour != 0) DressTrailerCourt(S, Court);
 			// The water tower: four legs, a tank on them, a ladder's worth of height. Only the legs' square stops anyone.
 			const double Tx = Court.TowerX, Tz = Court.TowerZ;
 			const uint32 Legs = Court.LegColour ? Court.LegColour : Steel, TankPaint = Court.TankColour ? Court.TankColour : GreyLight;
@@ -495,6 +694,9 @@ namespace S47TownSitesLocal
 	{
 		return FVector2D(P.X, P.Z) + Turn(Kx * P.W * .5, Kz * P.D * .5, P.Yaw);
 	}
+	TAutoConsoleVariable<int32> CVarTrailerLived(TEXT("s47.town.TrailerLived"), 1,
+		TEXT("TRAILERS-LIVED: 1 the trailer park lived in (garbage cans, burn barrels, clothes lines, dog houses, propane, tyres, crates, cardboard, bottles, lawn chairs, a cooler box, a kid's bike, two C-band dishes; the real swamp cooler on each roof), all of it walked through; 0 as it was before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
+	bool TrailerLivedOn() { static const bool bOn = CVarTrailerLived.GetValueOnAnyThread() != 0; return bOn; }
 	TAutoConsoleVariable<int32> CVarTrailerSpread(TEXT("s47.town.TrailerSpread"), 1,
 		TEXT("TRAILERS-SPREAD: 1 the trailer park grown lot by lot (unequal spacing, setbacks, each trailer and car a little turned, the water tower off the lane's axis), 0 the old straight rows. Read once, when the town sites are first built: change it before the first Freeform scene."));
 }
@@ -721,6 +923,13 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 	Check(bTitled, TEXT("each title reads in a radio line (lower case, with its article)"));
 	Check(bInRim && bOffRoad, TEXT("every box stands on the land, off the highway and clear of the power line"));
 	Check(Trailers >= 6 && Trailers <= 10 && Cars >= 2, FString::Printf(TEXT("the trailer park has %d trailers and %d cars"), Trailers, Cars));
+	// TRAILERS-LIVED-20261122: what the court is lived in with is never solid, never on the lane, and there is a lot of it when it is on
+	{
+		int32 Lived = 0; bool bLived = true;
+		if (const FSite* T = Find(TEXT("trailers"))) for (const FPart& P : T->Parts) if (P.Group == TEXT("trailer_lived")) { ++Lived; bLived &= !P.bSolid && FMath::Abs(P.Z) >= 3.5; }
+		const bool bExpected = TrailerLivedOn() && TrailerCourt().Lots[0].Colour != 0;
+		Check(bLived && (bExpected ? Lived >= 60 : Lived == 0), FString::Printf(TEXT("the trailer park is lived in: %d parts, none solid, none on the lane (%s)"), Lived, bExpected ? TEXT("on") : TEXT("off")));
+	}
 	// Nothing on top of what is there already: Caliche's buildings as the sheet has them (SS47FieldMap's TownBlocks), the diner and
 	// its lot, the two town signs, and the boxes not on each other.
 	static const double Built[][4] = {
@@ -960,12 +1169,12 @@ bool FS47TownSites::Build()
 			// TRIPO-1115: the part's own model when it is here (a single-wide on its lot), its panel in the box's colour
 			UStaticMesh* Shell = P.Shell.IsEmpty() ? nullptr : S47Tripo1115::Load(*P.Shell);
 			C->SetStaticMesh(Shell ? Shell : P.bRound ? Cyl : Cube); C->SetCastShadow(true);
-			if (Shell) S47Tripo1115::TintPanel(C, P.Colour, W); else C->SetMaterial(0, Mat(P.Colour));
+			if (Shell && !P.bFoot) S47Tripo1115::TintPanel(C, P.Colour, W); else if (!Shell) C->SetMaterial(0, Mat(P.Colour));
 			// The view, the camera's sight and a use ray stop at a wall; the walker and the truck are held by the colliders below.
 			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
 			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 			C->RegisterComponent();
-			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)); B.bShell = Shell != nullptr; B.Comp = C; Parts.Add(B);
+			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)) || (P.bShellOnly && !Shell); B.bShell = Shell != nullptr; B.Comp = C; Parts.Add(B);
 			if (Shell) ++Shells;
 		}
 		if (Shells) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d boxes stand as their Tripo model (TRIPO-1115)"), *S.Id, Shells);
@@ -1161,14 +1370,27 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			{
 				// TRIPO-1115: the model's base on the lowest ground under the box (its skirting into the ground where the land rises),
 				// unscaled, turned with the site and by its own yaw
-				C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, Bottom[B.Part], Road.Z + At.Y)), FRotator(0, S->Yaw + P.Yaw + P.ShellYaw, 0));
+				// TRAILERS-LIVED-20261122: a prop (bFoot) stands by the middle of its bounds' foot, tipped and lifted (a roof cooler counts from
+				// its lot's lowest ground, as the box did); a house (no bFoot, no Lift, no Pitch) is placed exactly as before.
+				const FRotator ShellRot(P.Pitch, S->Yaw + P.Yaw + P.ShellYaw, 0);
+				FVector Foot = FVector::ZeroVector;
+				if (P.bFoot)
+					if (const UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(C)) if (SMC->GetStaticMesh())
+					{
+						const FBox Bd = SMC->GetStaticMesh()->GetBoundingBox();
+						FBox Tipped(ForceInit);
+						for (int32 K = 0; K < 8; ++K) Tipped += ShellRot.RotateVector(FVector(K & 1 ? Bd.Max.X : Bd.Min.X, K & 2 ? Bd.Max.Y : Bd.Min.Y, K & 4 ? Bd.Max.Z : Bd.Min.Z));
+						Foot = FVector(Tipped.GetCenter().X, Tipped.GetCenter().Y, Tipped.Min.Z);
+					}
+				const double ShellBase = (P.LiftFrom >= 0 ? Bottom[P.LiftFrom] : Bottom[B.Part]) + (P.Lift > 0 ? P.Lift : 0.);
+				C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, ShellBase, Road.Z + At.Y)) - Foot, ShellRot);
 				C->SetWorldScale3D(FVector(1));
 				continue;
 			}
 			const double LiftBase = P.LiftFrom >= 0 ? Bottom[P.LiftFrom] : Top[B.Part];   // a roof item shares the shell's reference, so it follows the roof on a slope
 			const double Y0 = P.Lift > 0 ? LiftBase + P.Lift : Bottom[B.Part] - .3;
 			const double Y1 = (P.Lift > 0 ? LiftBase + P.Lift : Top[B.Part]) + P.H;
-			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Y0 + Y1) * .5, Road.Z + At.Y)), FRotator(0, S->Yaw + P.Yaw, 0));
+			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Y0 + Y1) * .5, Road.Z + At.Y)), FRotator(P.Pitch, S->Yaw + P.Yaw, 0));
 			C->SetWorldScale3D(FVector(P.W, P.D, Y1 - Y0));
 		}
 		else
