@@ -833,6 +833,7 @@ struct FS47Happenings::FProp
  TWeakObjectPtr<UNiagaraComponent> Devil,Rift;
  FQuat Tilt=FQuat::Identity;
  FVector Foot=FVector::ZeroVector;double Yaw=0;bool bShown=false,bPosed=false;
+ bool bRoom6Card=false; // M1-ROOM6SEEN: Parts[0] is room 6's glow card (set once where the prop is built; Room6Card poses it alone)
 };
 
 namespace S47Hap
@@ -1640,7 +1641,7 @@ bool FS47Happenings::LitBy(const FLightOn& L)
 void FS47Happenings::Room6Card(FProp& P,bool bWindow)
 {
  UStaticMeshComponent* C=P.Parts[0].C.Get();if(!IsValid(C)||!M||!M->Player)return;
- const bool bOn=bWindow&&S47M1::Room6Seen()&&P.Parts.Num()==1&&C->GetStaticMesh()&&C->GetStaticMesh()->GetPathName().StartsWith(TEXT("/Engine/BasicShapes/Plane"));
+ const bool bOn=bWindow&&P.bRoom6Card&&S47M1::Room6Seen();
  const double Dx=M->Player->Pos.X-Now.At.X,Dz=M->Player->Pos.Z-Now.At.Z,Dist=FMath::Sqrt(Dx*Dx+Dz*Dz);
  const bool bShow=bOn&&Dist>35.&&P.bShown;
  if(C->IsVisible()!=bShow)C->SetVisibility(bShow);
@@ -1649,7 +1650,11 @@ void FS47Happenings::Room6Card(FProp& P,bool bWindow)
  P.Parts[0].Size=FVector(8.*K,1,4.*K);P.Parts[0].At=FVector(0,1.6+1.2*K,0);
  const double Face=Dist>1.?FMath::Atan2(Dx,Dz):0.;
  const double Toward=FMath::Min(6.,Dist*.1)/FMath::Max(1.,Dist);
- P.bPosed=false;PoseProp(P,FVector(Now.At.X+Dx*Toward,Now.At.Y,Now.At.Z+Dz*Toward),Face);
+ // The card alone is posed (toward the player, turned to them); the prop's foot and its lamp stay at the wall, as PoseProp left them.
+ const FVector CardFoot(Now.At.X+Dx*Toward,Now.At.Y,Now.At.Z+Dz*Toward);const FProp::FPart& Pt=P.Parts[0];
+ const FQuat Turn=S47Three::Euler(0,Face,0);
+ double E[16];S47Three::Compose(CardFoot+Turn.RotateVector(Pt.At),Turn*S47Three::Euler(Pt.Pitch,Pt.Yaw,Pt.Roll,TEXT("YXZ")),Pt.Size,E);
+ C->SetWorldTransform(S47Three::MatToUE(E));
  const float Swell=float(1.3+.45*FMath::Sin(Now.Age*2.3)+.25*FMath::Sin(Now.Age*5.1+1.)+.15*FMath::Sin(Now.Age*11.3));
  if(UMaterialInstanceDynamic* D=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0x8fa8ff)*FMath::Clamp(Swell,.4f,2.f));
 }
@@ -2169,6 +2174,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   }
   P.Parts.Add(Part);
  }
+ P.bRoom6Card=Kind==TEXT("tvlight")&&SoftDome&&P.Parts.Num()==1;
  for(const FLampDef& L:Lamps)
  {
   auto* Lc=NewObject<UPointLightComponent>(W,MakeUniqueObjectName(W,UPointLightComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapLamp_%s_%s"),*Kind,*Here)))) ;
