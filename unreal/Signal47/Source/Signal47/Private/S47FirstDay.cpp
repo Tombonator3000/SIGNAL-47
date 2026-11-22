@@ -95,6 +95,7 @@ namespace
 //   21:35  36.0  n1_burst_cue      the main beam's hiss: be near the receiver
 //   22:25  39.4  n1_burst_word     the burst came: its bearing to the map; or wait at the receiver
 //   23:20  43.1  n1_dale_off       Dale off at midnight: anything that moves by itself, write the time
+//   23:55  45.5  n1_signoff        (the first hour's only, d177) Dale signs off; his set stays on by the bed; the station is yours
 //   00:15  46.9  n1_log            the night log on the printer (what tonight has, film to develop)
 //   01:10  50.6  n1_array_log      the array's remote log: tomorrow's repairs
 namespace
@@ -123,6 +124,7 @@ namespace
  }
  constexpr double Fn1Spacing=75; // Paced seconds after any beat before a lesson (lessons queued behind a long first shift come apart)
  constexpr double Fn1DayUntil=18.+55./60.; // the day's lessons wait for a long first shift until 18:55, in their order
+ constexpr double FirstSignoffFrom=23.+55./60.,FirstSignoffUntil=24.+10./60.; // FIRSTHOUR-20261122 (d177): n1_signoff's window
  struct FFn1Lesson
  {
   const TCHAR* Beat;    // the beat's id in FirstBeatsFor(true)
@@ -195,6 +197,13 @@ namespace
     TEXT("OPS / NIGHT LOG: After midnight, anything that moves by itself goes in the log with its time."),
     TEXT("FIRST DAY LIST / After midnight, anything that moves by itself: write the time."),
     nullptr,nullptr,0,TEXT("hint")},
+   // FIRSTHOUR-20261122 (d177 pacing: 23:20 to 00:41 was 5.5 real minutes with nothing heard when the night log was late): only in the
+   // first hour's schedule (FirstBeatsFirstHour). He keeps his word of 23:20 and goes off; his set stays on by the bed (his 02:00 line).
+   {TEXT("n1_signoff"),TEXT("the station is yours"),TEXT("{at} Signed off on the walkie at midnight, near enough. His set stays on, low, by the bed. The station is mine until the morning cards."),
+    TEXT("That is me off. Midnight, near enough. I leave my set on, low, by the bed. The station is yours till the morning cards. Out."),
+    TEXT("OPS / NIGHT LOG: Day operator off at midnight. The station is the night hand's until the morning cards."),
+    TEXT("FIRST DAY LIST / Midnight: the station is yours until the morning cards."),
+    nullptr,nullptr,0,TEXT("hint")},
    {TEXT("n1_log"),TEXT("the night log"),TEXT("{at} The night log printed by itself, what the night has had so far. Film still in the camera goes through the lab before sleep."),
     nullptr,nullptr,nullptr,nullptr,nullptr,0,TEXT("machine")},
    {TEXT("n1_array_log"),TEXT("the array's remote log: tomorrow's repairs"),TEXT("{at} The ARRAY PC printed its remote log: which branches are still out and what they need. Tomorrow's work."),
@@ -228,6 +237,9 @@ const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeatsFirstHour()
   TArray<FFirstBeat> T=FirstBeatsFor(true);
   const int32 At=T.IndexOfByPredicate([](const FFirstBeat& B){return FCString::Strcmp(B.Id,TEXT("n1_plan"))==0;});
   T.Insert({TEXT("n1_watch"),19.+25./60.,19.+50./60.,true,true},At==INDEX_NONE?T.Num():At);
+  // (d177) and his sign-off on the walkie at five to midnight, between his rule at 23:20 and the night log at 00:15
+  const int32 Log=T.IndexOfByPredicate([](const FFirstBeat& B){return FCString::Strcmp(B.Id,TEXT("n1_log"))==0;});
+  T.Insert({TEXT("n1_signoff"),FirstSignoffFrom,FirstSignoffUntil,true,true},Log==INDEX_NONE?T.Num():Log);
   return T;
  }();
  return Table;
@@ -961,6 +973,8 @@ bool FS47Happenings::FirstDaySelfTest(TArray<FString>& Lines)
 //   by the farm, that night in the dark: the truck's radio (on foot the walkie) wakes with the pulses, the barn answers in threes, the
 //          night's one FLARES hit (FS47Missions::FirstHourRadio)
 //   at the fence: the barn's series and a small figure in the hay door only the enlarger finds (FS47FreeformDirector, FS47Enlarger)
+//   23:55  Dale signs off on the walkie, his set left on by the bed (n1_signoff, FirstBeatsFirstHour; d177: 23:20 to 00:41 had nothing
+//          heard but the night log, and that waits behind a piece of unease)
 //   00:41  the rack's relays, the dishes' red lamps blinking as one while they swing (TurnFirstArray)
 //   08:00  the chores' pay slip, Ward's receipt on the telex, THE REPEATED INTERVAL open with its two tests on NOW (StepFirstMorning),
 //          each step with its own saved flag (FhMorning); the held pay by name (FhHeld), paid all the same if the morning is missed
@@ -1006,6 +1020,7 @@ const TArray<FS47Happenings::FFirstHourWant>& FS47Happenings::FirstHourWants()
   {TEXT("shutter"),FirstBurstFrom,23.5,1},
   {TEXT("report"),FirstBurstFrom,24.,1},
   {TEXT("n1_dale_off"),23.+20./60.,23.+55./60.,3},
+  {TEXT("n1_signoff"),FirstSignoffFrom,FirstSignoffUntil,3}, // (d177: FirstBeatsFirstHour)
   {TEXT("n1_log"),24.25,24.6,3},
   {TEXT("array_turn"),FirstTurnHour,FirstTurnLive,3},
   {TEXT("array_beacons"),FirstTurnHour,FirstTurnLive,3},
@@ -1067,7 +1082,9 @@ bool FS47Happenings::FirstHourSite() const
 bool FS47Happenings::FirstHourKeepsWedge(int32 SlipDay,double Clock) const
 {
  if(SlipDay!=1||!FirstHourOn())return false;
- for(const FSite& S:Sites)if(S.Kind==TEXT("burst")&&S.Night==1&&S.Variant==TEXT("firsthour")){const double At=S.Until-4*86400.;return Clock>=At&&Clock<BurstNoon(At);}
+ // (d177: the burst's clock back out of Until, four days on, comes back rounded, a hair over the clock it was taken at; a map made on the
+ // burst's own clock, before the clock steps again, lost the noon wedge. A second's slack.)
+ for(const FSite& S:Sites)if(S.Kind==TEXT("burst")&&S.Night==1&&S.Variant==TEXT("firsthour")){const double At=S.Until-4*86400.;return Clock>=At-1.&&Clock<BurstNoon(At);}
  return false;
 }
 void FS47Happenings::FirstHourPrintCollected(const FString& ShotId)
@@ -1290,7 +1307,7 @@ bool FS47Happenings::FirstHourSelfTest(TArray<FString>& Lines)
   // (review) the first hour's schedule: the paced night as it is, and the night watch's line between 19:00 and 19:55, where the 19:45
   // opening was; its gaps counted without that opening (the burst has it)
   const TArray<FFirstBeat>& Fh=FirstBeatsFirstHour();const TArray<FFirstBeat>& Paced=FirstBeatsFor(true);
-  bool bKeeps=Fh.Num()==Paced.Num()+1,bOrder=true;double Last=0;
+  bool bKeeps=Fh.Num()==Paced.Num()+2,bOrder=true;double Last=0; // (the night watch's line and, d177, the sign-off)
   for(const FFirstBeat& B:Paced)bKeeps&=Fh.ContainsByPredicate([&B](const FFirstBeat& X){return FCString::Strcmp(X.Id,B.Id)==0&&X.From==B.From&&X.Until==B.Until&&X.bSure==B.bSure;});
   for(const FFirstBeat& B:Fh){bOrder&=B.From>=Last;Last=B.From;}
   const FFirstBeat* Watch=Fh.FindByPredicate([](const FFirstBeat& B){return FCString::Strcmp(B.Id,TEXT("n1_watch"))==0;});
@@ -1299,6 +1316,28 @@ bool FS47Happenings::FirstHourSelfTest(TArray<FString>& Lines)
    &&!FString(L->Note).Contains(TEXT("47"))&&!L->Dale&&!L->Chore&&L->Pay==0&&FCString::Strcmp(L->Level,TEXT("hint"))==0;
   const double Gap=Night1LongestGap(Fh,10.5,FS47FreeformSession::FirstNightRestHour,false),Evening=Night1LongestGap(Fh,19.,20.,false),Before=Night1LongestGap(Paced,19.,20.,false);
   Check(bKeeps&&bOrder&&bWatch&&Gap<=4.&&Evening<=2.5&&Before>Evening,FString::Printf(TEXT("the first hour's schedule keeps the paced night and adds the night watch's line at 19:25; without the 19:45 opening the longest stretch is %.1f real minutes, 19:00 to 20:00 %.1f (%.1f without the line)"),Gap,Evening,Before));
+  // (d177) the sign-off: sure, said wherever the player is (the walkie, the OPS line, the list), after his rule at 23:20 and over soon
+  // enough that the night log still has its window after the lessons' spacing; plain words, nobody named, no chore; 23:20 to 00:41 shorter
+  const FFirstBeat* Off=Fh.FindByPredicate([](const FFirstBeat& B){return FCString::Strcmp(B.Id,TEXT("n1_signoff"))==0;});
+  const FFirstBeat* Rule=Fh.FindByPredicate([](const FFirstBeat& B){return FCString::Strcmp(B.Id,TEXT("n1_dale_off"))==0;});
+  const FFirstBeat* NightLog=Fh.FindByPredicate([](const FFirstBeat& B){return FCString::Strcmp(B.Id,TEXT("n1_log"))==0;});
+  const FFn1Lesson* SL=Fn1Find(TEXT("n1_signoff"));
+  bool bOffWords=SL&&SL->Dale&&SL->Ops&&SL->List&&FString(SL->Dale).EndsWith(TEXT("Out."))&&FString(SL->Ops).Contains(TEXT(" / "))&&FString(SL->List).StartsWith(TEXT("FIRST DAY LIST / "))&&FString(SL->Note).StartsWith(TEXT("{at} "))
+   &&!SL->Ahead&&!SL->Chore&&SL->Pay==0&&FCString::Strcmp(SL->Level,TEXT("hint"))==0;
+  if(SL)for(const TCHAR* W:{SL->Note,SL->Dale,SL->Ops,SL->List})bOffWords&=W&&S47Hap::Clean(W)&&!FString(W).Contains(TEXT("47"))&&FCString::Strlen(W)<260;
+  const bool bOff=Off&&Rule&&NightLog&&Off->bSure&&Off->bHint&&Off->From<24.&&Off->From>Rule->From&&Off->Until<=NightLog->From&&FirstRealMinutes(NightLog->Until)-FirstRealMinutes(Off->Until)>Fn1Spacing/60.
+   &&FirstHourWants().ContainsByPredicate([Off](const FFirstHourWant& W){return FCString::Strcmp(W.Id,TEXT("n1_signoff"))==0&&W.From==Off->From&&W.Until==Off->Until&&W.Routes==3;});
+  // (the sure moments from 23:00 to the turn, the turn itself the last: Night1LongestGap's anchors start at 19:00)
+  const auto LateGap=[](const TArray<FFirstBeat>& Bs)
+  {
+   TArray<double> At={FirstTurnHour};
+   for(const FFirstBeat& B:Bs)if(B.bSure&&B.From>=23.&&B.From<FirstTurnHour)At.Add(B.From);
+   At.Sort();double G=0;
+   for(int32 I=1;I<At.Num();++I)G=FMath::Max(G,FirstRealMinutes(At[I])-FirstRealMinutes(At[I-1]));
+   return G;
+  };
+  const double Late=LateGap(Fh),LateBefore=LateGap(Paced);
+  Check(bOff&&bOffWords&&Late<LateBefore&&Late<=3.,FString::Printf(TEXT("the first hour's sign-off on the walkie at 23:55 (or the OPS line), between the rule at 23:20 and the night log, in plain words: 23:00 to 00:41 longest %.1f real minutes (%.1f without it)"),Late,LateBefore));
  }
  {
   // a player who stays at SARO, on an unheld clock: no stretch of more than four real minutes without something heard or seen. (Review:)
