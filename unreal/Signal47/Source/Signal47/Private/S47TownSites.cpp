@@ -425,13 +425,16 @@ namespace S47TownSitesLocal
 						const FVector2D At = Mid + Turn(LocalX, LocalZ, L.Yaw);
 						FPart Q = Box(At.X, At.Y, W, D, H, Colour, false); Q.Yaw = L.Yaw; Q.Lift = Lift; if (Lift > 0) Q.LiftFrom = LotPart; S.Parts.Add(Q);   // the roof cooler counts from the shell's own base (lot's lowest ground)
 					};
+					// (TRAILERPARK-TEXTURES-20261122: the steps keep their colour: they are weathered wood in Codex's detail sheet, and his Door set
+					// is a door leaf's enamel, his Trim aluminium)
 					for (const double FromEnd : { 3.7, 12.7 })   // each door's middle, from the lane end along the axis
 						AddOn(Dir * (2.15 + .4), Dir * (L.L * .5 - FromEnd), .8, 1.0, .5, 0x7a6a55, 0);
 					AddOn(Dir * .9, double((I % 3) - 1) * L.L / 12., 1.0, 1.0, .8, 0xb9b2a2, 3.3);
+					S.Parts.Last().Tex = ETrailerTex::Trim;   // TRAILERPARK-TEXTURES-20261122: the cooler's box, where it is drawn as one, in the sheet aluminium
 					// TRAILERS-LIVED-20261122: the real swamp cooler of the east wing on the roof where this build has it (the box when not)
 					if (TrailerLivedOn()) { FPart& Cool = S.Parts.Last(); Cool.Shell = TEXT("/Game/EastWing/Props/Extras/SM_EW_SwampCooler.SM_EW_SwampCooler"); Cool.bFoot = true; }
 					const uint32 Band = L.Colour == 0x8fc4bd ? 0x5f9a93 : 0x6f6d66;
-					for (const double Side : { -1., 1. }) AddOn(Side * 2.18, 0, .06, L.L, .6, Band, 0);
+					for (const double Side : { -1., 1. }) { AddOn(Side * 2.18, 0, .06, L.L, .6, Band, 0); S.Parts.Last().Tex = ETrailerTex::Skirting; }
 				}
 			}
 			// TRAILERS-STRINGLIGHTS-20261122 (Tom 22 Nov, the dusk photo): three festoon strings between the homes (TrailerStrings(); none with
@@ -468,9 +471,11 @@ namespace S47TownSitesLocal
 			// The water tower: four legs, a tank on them, a ladder's worth of height. Only the legs' square stops anyone.
 			const double Tx = Court.TowerX, Tz = Court.TowerZ;
 			const uint32 Legs = Court.LegColour ? Court.LegColour : Steel, TankPaint = Court.TankColour ? Court.TankColour : GreyLight;
-			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) S.Parts.Add(Box(Tx + Lx, Tz + Lz, .3, .3, 14, Legs, false));
-			{ FPart Base = Box(Tx, Tz, 4.8, 4.8, 1, Steel); Base.H = .2; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
-			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, TankPaint, false); Tank.Lift = 14; Tank.bRound = true; S.Parts.Add(Tank); }
+			// (TRAILERPARK-TEXTURES-20261122: the legs in Codex's rusted tower steel, the footing in his concrete, the tank in his riveted tank
+			// steel, 8 tiles round it and 2 up, as he made it for this tank; their colours where the sets are not here)
+			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) { FPart Leg = Box(Tx + Lx, Tz + Lz, .3, .3, 14, Legs, false); Leg.Tex = ETrailerTex::TowerSteel; S.Parts.Add(Leg); }
+			{ FPart Base = Box(Tx, Tz, 4.8, 4.8, 1, Steel); Base.H = .2; Base.Tex = ETrailerTex::Concrete; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
+			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, TankPaint, false); Tank.Lift = 14; Tank.bRound = true; Tank.Tex = ETrailerTex::TankSteel; S.Parts.Add(Tank); }
 			// The sign by the highway: two posts and a board, end on to the road so both lanes read it.
 			S.Parts.Add(Box(58, -1.3, .14, .14, 2.8, GreyDark, false));
 			S.Parts.Add(Box(58, 1.3, .14, .14, 2.8, GreyDark, false));
@@ -765,6 +770,48 @@ namespace S47TownSitesLocal
 	}
 	TAutoConsoleVariable<int32> CVarTrailerSpread(TEXT("s47.town.TrailerSpread"), 1,
 		TEXT("TRAILERS-SPREAD: 1 the trailer park grown lot by lot (unequal spacing, setbacks, each trailer and car a little turned, the water tower off the lane's axis), 0 the old straight rows. Read once, when the town sites are first built: change it before the first Freeform scene."));
+	TAutoConsoleVariable<int32> CVarTrailerTextures(TEXT("s47.town.TrailerTextures"), 1,
+		TEXT("TRAILERPARK-TEXTURES: 1 the trailer park's water tower (tank, legs, footing), its skirting plates and roof cooler boxes in Codex's material sets (/Game/TrailerPark, Tools/trailerpark_textures) where this build has them, each tiled to the part's own size; 0 their flat colours, as before. Without the sets it is as before either way; the Tripo shells keep their own texture. Read when the town sites are built: change it before the first Freeform scene."));
+}
+
+// ---------- TRAILERPARK-TEXTURES-20261122: Codex's material sets (Docs/Design/World/TrailerPark/README.md, texture_manifest.json) ----------
+// Metres a tile covers, U by V, as Codex made them (TankSteel: 8 tiles round the 6.4 m tank and 2 up its 5 m). Tools/trailerpark_textures/
+// trailerpark_sets.py holds the same table and checks it, this one and the manifest against each other. Caliche has no part to wear it
+// yet (the lane is open ground, no box or decal of its own).
+TConstArrayView<S47TownSites::FTrailerTexSet> S47TownSites::TrailerTexSets()
+{
+	using E = ETrailerTex;
+	static const FTrailerTexSet Sets[] = {
+		{ E::Siding, TEXT("Siding"), 1.2, 1.2 },
+		{ E::Trim, TEXT("Trim"), 1.0, 1.0 },
+		{ E::Door, TEXT("Door"), 1.0, 1.0 },
+		{ E::Skirting, TEXT("Skirting"), 1.12, 1.12 },
+		{ E::Roof, TEXT("Roof"), 2.4, 2.4 },
+		{ E::TankSteel, TEXT("TankSteel"), 2.5132741228718345, 2.5 },
+		{ E::TowerSteel, TEXT("TowerSteel"), 1.6, 1.6 },
+		{ E::Concrete, TEXT("Concrete"), 1.25, 1.25 },
+		{ E::Caliche, TEXT("Caliche"), 3.0, 3.0 },
+	};
+	return MakeArrayView(Sets);
+}
+
+FString S47TownSites::TrailerTexPath(ETrailerTex Kind)
+{
+	for (const FTrailerTexSet& T : TrailerTexSets()) if (T.Kind == Kind) return FString::Printf(TEXT("/Game/TrailerPark/Materials/MI_TP_%s.MI_TP_%s"), T.Name, T.Name);
+	return FString();
+}
+
+FVector2D S47TownSites::TrailerTexTiles(const FPart& P, const FVector& Size)
+{
+	const FTrailerTexSet* Set = nullptr;
+	for (const FTrailerTexSet& T : TrailerTexSets()) if (T.Kind == P.Tex) { Set = &T; break; }
+	if (!Set) return FVector2D(1, 1);
+	const double Across = FMath::Max(Size.X, Size.Y), Narrow = FMath::Min(Size.X, Size.Y);
+	// (the engine's cylinder wraps its side once round in U and runs V up it; the engine's cube has each face on the whole 0..1 square, U along
+	// the face and V up it on the sides: one tiling per part, so the broad side is the one made right, or the top where the part is a slab)
+	if (P.bRound) return FVector2D(UE_DOUBLE_PI * Across / Set->TileU, Size.Z / Set->TileV);
+	if (Size.Z < Narrow * .5) return FVector2D(Size.X / Set->TileU, Size.Y / Set->TileV);
+	return FVector2D(Across / Set->TileU, Size.Z / Set->TileV);
 }
 
 const S47TownSites::FTrailerCourt& S47TownSites::TrailerCourt()
@@ -1053,6 +1100,42 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		Check(bExpected ? (Strs.Num() == 3 && Poles == 1 && bGeom && Bulbs == WantBulbs && bSoft) : (Strs.IsEmpty() && Bulbs == 0),
 			FString::Printf(TEXT("the trailer park's festoon strings: %d strings, %d bulbs, %d pole (%s)"), Strs.Num(), Bulbs, Poles, bExpected ? TEXT("on") : TEXT("off")));
 	}
+	// TRAILERPARK-TEXTURES-20261122: Codex's nine sets, one row each in ETrailerTex order, named apart, each tile .5 to 5 m and its instance at
+	// /Game/TrailerPark/Materials/MI_TP_<Set>; the 6.4 by 5 m tank shows 8 tiles round and 2 up (Codex's TankSteel is made for exactly that);
+	// the court's tank, four legs, footing, skirting plates (two a home) and roof cooler boxes (one a home) wear the sets the plan gives them,
+	// only boxes and cylinders (no bulb, no house shell), and nothing else does (the steps keep their colour). The game's table against the
+	// tool's and Codex's manifest: Tools/trailerpark_textures/trailerpark_sets.py.
+	{
+		const TConstArrayView<FTrailerTexSet> Sets = TrailerTexSets();
+		bool bTable = Sets.Num() == 9 && TrailerTexPath(ETrailerTex::None).IsEmpty();
+		for (int32 I = 0; I < Sets.Num(); ++I)
+		{
+			const FTrailerTexSet& T = Sets[I];
+			bTable &= int32(T.Kind) == I + 1 && T.TileU >= .5 && T.TileU <= 5. && T.TileV >= .5 && T.TileV <= 5.
+				&& TrailerTexPath(T.Kind) == FString::Printf(TEXT("/Game/TrailerPark/Materials/MI_TP_%s.MI_TP_%s"), T.Name, T.Name);
+			for (int32 J = 0; J < I; ++J) bTable &= FCString::Strcmp(Sets[J].Name, T.Name) != 0;
+		}
+		int32 Worn[10] = {};
+		bool bParts = true;
+		FVector2D Tank(0, 0), Foot(0, 0);
+		if (const FSite* T = Find(TEXT("trailers")))
+			for (const FPart& P : T->Parts)
+			{
+				if (P.Tex == ETrailerTex::None) continue;
+				const int32 K = int32(P.Tex);
+				if (K > 0 && K < 10) ++Worn[K];
+				bParts &= !P.bBulb && !P.bShellOnly && (P.Shell.IsEmpty() || P.bFoot);
+				if (P.Tex == ETrailerTex::TankSteel) Tank = TrailerTexTiles(P, FVector(P.W, P.D, P.H));   // (lifted: drawn exactly H tall)
+				if (P.Tex == ETrailerTex::Concrete) Foot = TrailerTexTiles(P, FVector(P.W, P.D, P.H + .3));   // (standing: .3 into the ground)
+			}
+		const int32 Homes = TrailerCourt().Lots.Num() && TrailerCourt().Lots[0].Colour != 0 ? TrailerCourt().Lots.Num() : 0;
+		const auto Of = [&Worn](ETrailerTex K) { return Worn[int32(K)]; };
+		bParts &= Of(ETrailerTex::TankSteel) == 1 && Of(ETrailerTex::TowerSteel) == 4 && Of(ETrailerTex::Concrete) == 1 && Of(ETrailerTex::Skirting) == 2 * Homes
+			&& Of(ETrailerTex::Trim) == Homes && Of(ETrailerTex::Siding) + Of(ETrailerTex::Door) + Of(ETrailerTex::Roof) + Of(ETrailerTex::Caliche) == 0;
+		const bool bTiles = FMath::IsNearlyEqual(Tank.X, 8., 1e-3) && FMath::IsNearlyEqual(Tank.Y, 2., 1e-3) && FMath::IsNearlyEqual(Foot.X, 3.84, 1e-3) && FMath::IsNearlyEqual(Foot.Y, 3.84, 1e-3);
+		Check(bTable && bParts && bTiles, FString::Printf(TEXT("the trailer park's material sets: %d in the table (%s), tank %.3f x %.3f tiles, footing %.2f x %.2f; worn by %d tank, %d legs, %d footing, %d skirting, %d coolers (%d homes)"),
+			Sets.Num(), bTable ? TEXT("named and pathed") : TEXT("BROKEN"), Tank.X, Tank.Y, Foot.X, Foot.Y, Of(ETrailerTex::TankSteel), Of(ETrailerTex::TowerSteel), Of(ETrailerTex::Concrete), Of(ETrailerTex::Skirting), Of(ETrailerTex::Trim), Homes));
+	}
 	// Nothing on top of what is there already: Caliche's buildings as the sheet has them (SS47FieldMap's TownBlocks), the diner and
 	// its lot, the two town signs, and the boxes not on each other.
 	static const double Built[][4] = {
@@ -1210,6 +1293,8 @@ bool FS47TownSites::Build()
 		}
 		BulbOff.Reset(Mat(0x8c8678)); BulbOn.Reset(On ? static_cast<UMaterialInterface*>(On) : Mat(0xffe2b0)); BulbLit = -1;
 	}
+	// TRAILERPARK-TEXTURES-20261122: the parts with a material set get it when they are seated (Seat, below), over the flat colour given here
+	bTrailerTex = CVarTrailerTextures.GetValueOnAnyThread() != 0;
 	// CHURCH: the lot gravel S47Lived lays in front of Caliche's buildings, for a path on the land
 	const TCHAR* const GravelPath = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel");
 	UMaterialInterface* GravelDecal = FPackageName::DoesPackageExist(GravelPath) ? LoadObject<UMaterialInterface>(nullptr, *(FString(GravelPath) + TEXT(".M_Lived_LotGravel"))) : nullptr;
@@ -1368,6 +1453,7 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 		}
 		Bottom.Add(Lo); Top.Add(Hi);
 	}
+	int32 Wanted = 0, Worn = 0;   // TRAILERPARK-TEXTURES-20261122: parts with a material set, and those wearing it
 	// (the model first: it gives the land its pad, and what stands on the yard is seated on that)
 	for (int32 Pass = 0; Pass < 2; ++Pass)
 	for (const FBuiltPart& B : Parts)
@@ -1528,6 +1614,12 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			const double Y1 = (P.Lift > 0 ? LiftBase + P.Lift : Top[B.Part]) + P.H;
 			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Y0 + Y1) * .5, Road.Z + At.Y)), FRotator(P.Pitch, S->Yaw + P.Yaw, 0));
 			C->SetWorldScale3D(FVector(P.W, P.D, Y1 - Y0));
+			// TRAILERPARK-TEXTURES-20261122: its material set, tiled to the size it now stands at (into the ground and up a slope included)
+			if (P.Tex != ETrailerTex::None && bTrailerTex)
+			{
+				++Wanted;
+				if (UStaticMeshComponent* SC = Cast<UStaticMeshComponent>(C)) Worn += Wear(SC, P, FVector(P.W, P.D, Y1 - Y0)) ? 1 : 0;
+			}
 		}
 		else
 		{
@@ -1545,7 +1637,51 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, G + Wd.Up, Road.Z + At.Y)), FRotator(0, Wd.Facing - 90 + S->Yaw, 0));
 		}
 	}
+	if (Wanted) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d of %d parts in Codex's material sets (TRAILERPARK-TEXTURES, %d tilings)%s"), *Site, Worn, Wanted, TexTiled.Num(),
+		Worn < Wanted ? TEXT("; the rest keep their colours (their sets are not in this build: Tools/trailerpark_textures)") : TEXT(""));
 	if (bWithFloor) SeatedSites.Add(Site);
+}
+
+// TRAILERPARK-TEXTURES-20261122: a set's instance, looked up once (a missing one is never asked for again).
+UMaterialInterface* FS47TownSites::TrailerSet(S47TownSites::ETrailerTex Kind)
+{
+	const int32 K = int32(Kind);
+	if (K <= 0 || K >= int32(UE_ARRAY_COUNT(TexSet)) || (TexMissing & (1u << K))) return nullptr;
+	if (UMaterialInterface* Had = TexSet[K].Get()) return Had;
+	const FString Path = S47TownSites::TrailerTexPath(Kind);
+	UMaterialInterface* Set = Path.IsEmpty() ? nullptr : LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Set) { TexMissing |= 1u << K; return nullptr; }
+	TexSet[K] = Set;
+	return Set;
+}
+
+// A part's set over its flat colour, tiled to Size (metres, as Seat scales it): the set's own instance where that is one tile each way,
+// else the dynamic instance of that set and tiling (to a sixteenth of a tile), made the first time a part of that size is seated and
+// shared by every part of it. The web's lit master scales each map's UVs by its own rows (MapU/MapV, NormalU/V, RoughU/V, AOU/V).
+bool FS47TownSites::Wear(UStaticMeshComponent* C, const S47TownSites::FPart& P, const FVector& Size)
+{
+	UMaterialInterface* Set = TrailerSet(P.Tex);
+	AS47Web* W = M ? M->Web.Get() : nullptr;
+	if (!Set || !C || !W) return false;
+	const FVector2D Tiles = S47TownSites::TrailerTexTiles(P, Size);
+	const int32 QU = FMath::Clamp(FMath::RoundToInt(Tiles.X * 16.), 1, 0xffff), QV = FMath::Clamp(FMath::RoundToInt(Tiles.Y * 16.), 1, 0xffff);
+	UMaterialInterface* Use = Set;
+	if (QU != 16 || QV != 16)
+	{
+		TWeakObjectPtr<UMaterialInterface>& Had = TexTiled.FindOrAdd((uint64(uint8(P.Tex)) << 32) | (uint64(QU) << 16) | uint64(QV));
+		if (!Had.IsValid() || Had->GetOuter() != W)
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Set, W);
+			if (!D) return false;
+			static const FName Rows[][2] = { { TEXT("MapU"), TEXT("MapV") }, { TEXT("NormalU"), TEXT("NormalV") }, { TEXT("RoughU"), TEXT("RoughV") }, { TEXT("AOU"), TEXT("AOV") } };
+			const FLinearColor U(float(QU) / 16.f, 0.f, 0.f, 0.f), V(0.f, float(QV) / 16.f, 0.f, 0.f);
+			for (const auto& Row : Rows) { D->SetVectorParameterValue(Row[0], U); D->SetVectorParameterValue(Row[1], V); }
+			Had = D;
+		}
+		Use = Had.Get();
+	}
+	if (C->GetMaterial(0) != Use) C->SetMaterial(0, Use);
+	return true;
 }
 
 void FS47TownSites::WallLevels(const S47TownSites::FSite& S)
@@ -1733,7 +1869,7 @@ void FS47TownSites::Begin()
 {
 	if (!M || !M->IsFreeform() || !IsValid(M->Web.Get())) return;
 	// A new world (a load that built the scene again): everything is made afresh in it.
-	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); BulbOn.Reset(); BulbOff.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); bBuilt = false; bDriveAdded = false; }
+	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); BulbOn.Reset(); BulbOff.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); TexTiled.Reset(); bBuilt = false; bDriveAdded = false; }
 	Scene = M->Web;
 	if (!Build()) return;
 	if (!BreatherPart) BreatherPart = MakeShared<FS47Breather>(M);

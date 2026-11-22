@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47EarlyJN.h"
 
 // The drawn parts and the world's timers of scenario N (S47HaulroadPlay.cpp), held by FS47Happenings.
 struct FS47HaulWorld;
@@ -39,6 +40,10 @@ struct FS47HaulWorld;
 //                  the attention, the map's bearing and pin, the hood's prints, the leavings until the next evening (the morning page).
 // It never breaks the month's rules: no danger without the night's count (the lift and the lunge ask for it; without room they never come
 // within HoldM), every taking through the gate, nothing before 22:00, one meeting a night.
+// SCEN-JN-EARLY-20261122 (Tom 22 November, s47.scen.EarlyJN 1): also two or three of week four's nights (22 to 30), the seed's, shared with
+// L's and never where one of A to I is (S47EarlyJN.h); the trucker's word the evening of the first open night (22). The lift, the lunge and
+// the taking keep their rules (the night's danger count, two from night 22; a taking only from night 22 and through the gate). After night
+// 30 as before.
 // s47.scen.Haulroad (1): 0 turns it off (nothing starts; an open meeting stops where it is, as before). s47.scen.HaulroadEyes (1): the
 // eyeshine's strength. Pure: no world. FS47Happenings (S47HaulroadPlay.cpp) measures, draws and keeps; -S47HaulroadTest
 // (S47HaulroadTest.cpp) forces night 36 and drives the meeting and its choices; F10 "Scenarios" (S47HaulroadDev.cpp) starts it.
@@ -91,11 +96,14 @@ public:
  static const TCHAR* const Places[3];
  static bool Enabled(); // s47.scen.Haulroad
  static double Eyes();  // s47.scen.HaulroadEyes (0 to 4)
- static bool NightOpen(int32 Night){return Night>=FirstNight&&Night<=LastNight;}
+ // Its nights' window: FirstNight to LastNight, and with s47.scen.EarlyJN week four as well (bEarly: either mode, for the self-test).
+ static bool NightOpen(int32 Night){return NightOpen(Night,S47EarlyJN::Early());}
+ static bool NightOpen(int32 Night,bool bEarly){return (Night>=FirstNight&&Night<=LastNight)||(bEarly&&S47EarlyJN::InWeek(ES47Jn::Haulroad,Night));}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
  static bool TipHour(double NightHour){return NightHour>=TipFrom&&NightHour<TipUntil;}
- // Their nights: the seed's draw, NightShare of the open nights and always one of 36 to 38.
- static bool TheirNight(int32 Seed,int32 Night);
+ // Their nights: the seed's draw, NightShare of the open nights and always one of 36 to 38; in week four (bEarly) S47EarlyJN's of it.
+ static bool TheirNight(int32 Seed,int32 Night){return TheirNight(Seed,Night,S47EarlyJN::Early());}
+ static bool TheirNight(int32 Seed,int32 Night,bool bEarly);
  // How many come tonight: two or three, the seed's.
  static int32 CountFor(int32 Seed,int32 Night);
  // The dark side of the highway at the place: +1 east, -1 west (the pull-off's own side).

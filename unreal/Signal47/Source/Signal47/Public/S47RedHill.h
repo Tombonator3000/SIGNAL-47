@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47EarlyJN.h"
 
 // SCEN-REDHILL-20261122 (ALIEN_SCENARIOS_20261121, scenario M «Åsen med det røde lyset»; DECISIONS, Tom 21 November: one scenario for
 // each of them, J to N after night 30, the player unarmed). The tall hovering figure with the rust-red face, the leaf collar and the wide
@@ -29,6 +30,10 @@
 //                  FS47Taken's own record; the counter reads the top for a day and a half after (SourceK); the stripe by daylight.
 // SCEN-DOSSIER-JN-20261122: the evidence boxes are records here (their keys name the box) and go in the dossier's own kind for it, the
 // tall one in the red mist (S47Dossier::EKind::RedMist: SHAPE, GROUND, LAMP, GEIGER; the camera's claim is strange.redmist).
+// SCEN-JN-EARLY-20261122 (Tom 22 November, s47.scen.EarlyJN 1): also two or three of week two's nights (8 to 14), the seed's, shared with
+// J's and never where one of A to I is (the cairn man's nights when it is at the cairn: S47EarlyJN.h). There it is harmless but for what it
+// always is (the colour going while it looks, the mist's sickness and the faint as the night's one danger); the middle never takes anybody
+// before night 22 (it goes on round). After night 30 as before.
 // s47.scen.RedHill (1): 0 the scenario never runs, exactly as before. s47.scen.RedHillNausea (1): 0 no sickness filter on the picture,
 // the breath and dark edges (the warnings' too: they keep the held light and the low tone) or the legs; the colour going while it
 // looks at the player is its look and stays (the rule and its time still run). Pure: no world. FS47Happenings (S47RedHillPlay.cpp)
@@ -62,9 +67,13 @@ public:
  static bool Nausea();  // s47.scen.RedHillNausea
  static FString PlaceFor(int32 Seed);
  static double OrbitFor(const FString& PlaceId); // the radius it goes round at: clear of the rock's cap and the cairn's stones
- static bool NightOpen(int32 Night){return Night>=FirstNight&&Night<=LastNight;}
+ // Its nights' window: FirstNight to LastNight, and with s47.scen.EarlyJN week two as well (bEarly: either mode, for the self-test).
+ static bool NightOpen(int32 Night){return NightOpen(Night,S47EarlyJN::Early());}
+ static bool NightOpen(int32 Night,bool bEarly){return (Night>=FirstNight&&Night<=LastNight)||(bEarly&&S47EarlyJN::InWeek(ES47Jn::RedHill,Night));}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
- static bool ItsNight(int32 Seed,int32 Night); // the seed's NightShare of 35 to 45, always one of 35 to 37
+ // The seed's NightShare of 35 to 45, always one of 35 to 37; in week two (bEarly) S47EarlyJN's of it.
+ static bool ItsNight(int32 Seed,int32 Night){return ItsNight(Seed,Night,S47EarlyJN::Early());}
+ static bool ItsNight(int32 Seed,int32 Night,bool bEarly);
  // The heartbeat: a strong beat and a weaker one after it, Phase 0 to 1 of the period; never quite dark (.12).
  static double PulseK(double Phase);
  static double Period(double Sick){return FMath::Lerp(PulseSeconds,PulseFastSeconds,FMath::Clamp(Sick,0.,1.));}

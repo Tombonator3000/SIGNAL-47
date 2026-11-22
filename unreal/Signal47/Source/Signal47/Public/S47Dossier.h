@@ -151,7 +151,8 @@ namespace S47Dossier
   int32 RuleBreak=4;  // FS47RuleBreak::FromNight: the low one's answer to standing still, after the small ones' rule was learned
   int32 HabitsFrom=8; // the curve's first week with danger in it
   // SCEN-DOSSIER-JN-20261122: the five after the month, each from its scenario's first night (FS47Grade, FS47Pump, FS47Siege,
-  // FS47RedHill, FS47Haulroad::FirstNight): from then every box it has; never before the month is over.
+  // FS47RedHill, FS47Haulroad::FirstNight): from then every box it has; never before the month is over. SCEN-JN-EARLY-20261122: these are
+  // the nights with s47.scen.EarlyJN 0; the game's own pacing check gives each S47EarlyJN::FirstOpen (8, 15, 22, 8, 22 with it on).
   int32 Visor=31,Claws=33,Siege=34,RedMist=35,Haul=36;
  };
  SIGNAL47_API int32 Earliest(EKind Kind,EStage Stage,const FGates& Gates,int32 Last=30);

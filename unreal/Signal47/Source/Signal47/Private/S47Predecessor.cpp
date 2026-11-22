@@ -265,6 +265,7 @@ void FS47Predecessor::Stop()
  Life.Reset();bRinging=false;bBound=bBoundLand=false;
  BackTo.Empty();LateRackAt=-1;bCairnHeard=false;
  if(Ending.IsValid()){Ending->Dispose();Ending.Reset();} // LOOP-R12A-20261117: no credits rolling on into the title
+ bContinuePage=false;
  // The UObject purge may have taken the scene before this plain C++ object goes, as in FS47FreeformSession::Stop.
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M->Audio)){if(bRadioLoop)M->Audio->Stop(RadioKey,.2f);M->Audio->Stop(RingKey,.1f);}
@@ -1575,7 +1576,9 @@ void FS47Predecessor::AfterCredits()
  Rows.Add(S47Kit::Button(TEXT("Continue"),[this]{if(M&&M->UI)M->UI->Close();},true));
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: after the credits, Continue"));
  // Opening the page closes the credits' own (and with it the roll, OnClose above).
- M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO"),S47Kit::Col(Rows),760));
+ const TWeakPtr<uint8> Guard=Life;
+ M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO"),S47Kit::Col(Rows),760),[this,Guard]{if(Guard.IsValid())bContinuePage=false;});
+ bContinuePage=M->ModalOpen();
 }
 void FS47Predecessor::OpenKeys()
 {

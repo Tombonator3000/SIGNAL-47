@@ -306,6 +306,7 @@ private:
  void RollCredits();
  bool bScorePausedByCredits=false; // LOOP-R13B-20261117: the roll paused SIDEBAND and has not let it go yet (Step does, CreditsScoreDue)
  bool bCreditsEnded=false; // set by the roll's own end; the Continue page opens on the next Step (not from inside SS47Ending::Tick)
+ bool bContinuePage=false; // LOOP-R12A-20261117: the Continue page after the roll is open (not saved; the month test reads it)
  void AfterCredits();
  // Critic round 5: a save from before M7 has no word of the reprieve or of the letter being read. Settled on the first Step,
  // once the post is loaded (SettleLegacy): its "Not yet" kept, its letter not yet taken out of the box unread, its KEPT OPEN finale.

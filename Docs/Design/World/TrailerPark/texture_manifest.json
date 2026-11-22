@@ -1,0 +1,1465 @@
+{
+  "status": "Referanse",
+  "gjelder": "SIGNAL / 47, trailerparken ved riksveien og vanntårnet, New Mexico 1986",
+  "sist_kontrollert": "2026-11-22",
+  "generator": "Egenprodusert med ChatGPT/Codex. Tidligere Codex CLI-genereringer, nye innebygde ImageGen-redigeringer og målstyrt raster med Pillow.",
+  "processing": "JPG ≤ 1500000 byte. PNG 2048 × 2048. Flisbar høyde og materialfarge rasterisert ved 2K. Beholdte delstrukturer fra førsteutkastet er skalert, jevnet og lagt inn i periodiske kart. Normal og AO er avledet fra høyden; høydekart er lineært 16-bit.",
+  "tiling": "Alle materialkart visuelt sjekket etter +1024 px i U og V. seam_qa oppgir gjennomsnittlig og 95-persentil for absolutte kontraststeg ved kanten, og 95-persentilen for innvendige nabopiksler i samme retning, i kartets egne kodeverdier. Dekalarket er kontrollert for fri alfa rundt hvert felt.",
+  "channels": {
+    "BaseColor": "RGB, sRGB",
+    "Normal": "RGB, lineær, DirectX +V ned",
+    "Roughness": "lineær gråtone, 90–242 av 255",
+    "AO": "lineær gråtone, 1 = åpen",
+    "Height": "lineær 16-bit gråtone. En full 0–1 tur svarer til height_range_mm."
+  },
+  "palettes": [
+    {
+      "body": "Cream",
+      "trim_band": "Turquoise"
+    },
+    {
+      "body": "Yellow",
+      "trim_band": "White"
+    },
+    {
+      "body": "White",
+      "trim_band": "Brown"
+    },
+    {
+      "body": "Green",
+      "trim_band": "Cream"
+    }
+  ],
+  "concepts": [
+    {
+      "file": "Konsept/01_Riksveien_Dag.jpg",
+      "pixels": [
+        1536,
+        1024
+      ],
+      "bytes": 695768,
+      "sha256": "edf8599f98fd3d0d7771043cf8615597542e453a4c7c824adc7c604ebc5b400f",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Innebygd ImageGen, to målrettede layoutredigeringer av Codex CLI-førsteutkastet",
+      "prompt": "Behold 35 mm dagsfoto fra riksveiskulderen, to biler fra perioden og blankt skilt på to stolper. Spre tomtene med ulik avstand og tilbaketrekk, drei husene og bilene litt, flytt vanntårnet ut av veiaksen. Sørg for fire synlige single-wide på hver side, inkludert to små boliger innerst. Ingen lesbar tekst, logo eller mennesker.",
+      "reference_prompt": "Real photograph taken in 1986 on 35 mm colour negative film (natural grain, realistic lens, real weathered materials, dust, sun-bleached paint). Rural southeastern New Mexico high desert, 1986: caliche dust, creosote and mesquite, flat land, distant low mesas. No people, no readable text, no logos, no modern objects, no cars newer than 1984. Photorealistic, not a render. Landscape 3:2. A small highway trailer court of the 1960s seen from the shoulder of a two-lane highway in late afternoon light: a straight gravel caliche lane runs in from the highway, four old single-wide mobile homes (14 by 60 to 70 feet) stand end-on to the lane on each side, on skirting, with small wooden steps, metal awnings, swamp coolers on the roofs, porch lights, clotheslines, a 1970s pickup and a sedan parked between them. At the far end of the lane stands the court's own steel water tower on four tall braced legs (about 14 m to the tank, tank about 6 m across, conical roof, a ladder up one leg, a catwalk ring), paint faded and streaked with rust. A plain wooden sign on two posts by the highway (blank board, no letters). Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image.",
+      "reference": "c1_court_overview.png"
+    },
+    {
+      "file": "Konsept/02_Riksveien_Skumring.jpg",
+      "pixels": [
+        1536,
+        1024
+      ],
+      "bytes": 777556,
+      "sha256": "90e0c7587238037d76ea1c53e14ccef57181c082df52244bd59a47b4bddee574",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Innebygd ImageGen, lysredigering fra valgt dagsbilde",
+      "prompt": "Behold det ferdige dagsbildets utsnitt, perspektiv, parklayout og objekter. Skift lyset til tidlig blåtime over New Mexico i 1986. Tenn enkelte varme verandalys og gardinvinduer. Behold skilt og tank blanke. Ingen mennesker, tekst eller logo."
+    },
+    {
+      "file": "Konsept/03_Trailer_Skra.jpg",
+      "pixels": [
+        1536,
+        1024
+      ],
+      "bytes": 776265,
+      "sha256": "934f55f6d72d661b169f8b2aeca185dca7526be815805d017a97075734bc0cf8",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Bevart Codex CLI-førsteutkast c2_singlewide_hero.png, eksportert til JPG",
+      "prompt": "Real photograph taken in 1986 on 35 mm colour negative film (natural grain, realistic lens, real weathered materials, dust, sun-bleached paint). Rural southeastern New Mexico high desert, 1986: caliche dust, creosote and mesquite, flat land, distant low mesas. No people, no readable text, no logos, no modern objects, no cars newer than 1984. Photorealistic, not a render. Landscape 3:2. Three-quarter view in daylight of ONE old 1964 single-wide mobile home (aluminium-sided, horizontal ribbed siding, two-tone: faded cream body with a pale turquoise band under the windows, aluminium trim), as it stands in 1986: low shallow metal roof with tar-patched seams and a swamp cooler, two entry doors on the long side with small weathered wooden steps, three aluminium sliding windows with faded curtains, a metal awning over the first door, corrugated metal skirting with gaps, a propane bottle, a hose, dust on the lower siding. The same proportions as the attached 3D preview (long box, two doors, three windows, skirting), but real, worn and lived in. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+    },
+    {
+      "file": "Konsept/04_Trailer_Riss.jpg",
+      "pixels": [
+        1800,
+        1200
+      ],
+      "bytes": 220827,
+      "sha256": "59bf4de742d88e055d8497471d7b63c4d5dab65b351cb5846c2070d90347eab8",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Målstyrt ortografisk tegning og plan, raster fra Pillow",
+      "prompt": "Langside 18,30 m med to dører på de faste målene og tre vinduer, ende på 4,30 m, takhøyde 3,30 m. Tegn plan med veggåpninger, spor og rundløype over begge trinn. Ingen tekst. Erstatter c3_singlewide_elev som måltegning."
+    },
+    {
+      "file": "Konsept/05_Trailer_Fargeark.jpg",
+      "pixels": [
+        1770,
+        905
+      ],
+      "bytes": 222112,
+      "sha256": "76de7eb59a9b439f9858b44ee12740822d327ce5bf13a4c593880f4caf2390c0",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Samme fasadegeometri i fire paletter, raster fra Pillow",
+      "prompt": "Fire like trailere med kropp/bånd i krem/turkis, gul/hvit, hvit/brun og lysegrønn/krem. Bruk leverte basefarger. Ingen tekst."
+    },
+    {
+      "file": "Konsept/06_Detaljer.jpg",
+      "pixels": [
+        1536,
+        1024
+      ],
+      "bytes": 915878,
+      "sha256": "a7bf4d73b80ead8bbc3ae80f77f4926c2e7469eaf85b1fecf6fa50c0a2fd3ffe",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Innebygd ImageGen, nytt detaljark",
+      "prompt": "Lag 35 mm detaljfoto i et ark med 3 × 2 felt fra samme 1960-tallstrailer i 1986: dør med tretrinn og metallmarkise, skyvevindu med gardin, fordampingskjøler, korrugert sokkel, umerket propanflaske og mineralflekker under vinduskarm. Ingen tekst, logo eller mennesker."
+    },
+    {
+      "file": "Konsept/07_Vanntarn_Skra.jpg",
+      "pixels": [
+        1536,
+        1024
+      ],
+      "bytes": 670524,
+      "sha256": "b6604ec11bfcb9ad5b22a331500fc837e957dad6cde45d6047eda4b3fff10b82",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Bevart Codex CLI-førsteutkast c4_watertower_hero.png, eksportert til JPG",
+      "prompt": "Real photograph taken in 1986 on 35 mm colour negative film (natural grain, realistic lens, real weathered materials, dust, sun-bleached paint). Rural southeastern New Mexico high desert, 1986: caliche dust, creosote and mesquite, flat land, distant low mesas. No people, no readable text, no logos, no modern objects, no cars newer than 1984. Photorealistic, not a render. Landscape 3:2. Three-quarter view in daylight of the small steel water tower of a highway trailer court: a cylindrical riveted steel tank about 6.4 m across and 5 m tall with a shallow conical roof and a small vent on top, standing on four tall straight steel legs (about 14 m) with X-braces and horizontal struts, a narrow catwalk ring with a thin railing round the bottom of the tank, a caged steel ladder up one leg, an inlet pipe down the middle. Paint once silver-white, now chalky and faded, rust bleeding down from the rivet seams and the roof edge, legs rusty brown. A concrete footing under each leg in caliche ground, a few single-wide mobile homes in the background. No letters on the tank. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+    },
+    {
+      "file": "Konsept/08_Vanntarn_Riss.jpg",
+      "pixels": [
+        1420,
+        1310
+      ],
+      "bytes": 313096,
+      "sha256": "bd184c0c11474cb46462e7e467ee967fbc003e08832139d6e6bc6491c1befc7a",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "method": "Målstyrt ortografisk tegning i to projeksjoner og fotplan, raster fra Pillow",
+      "prompt": "Tegn sylindertank Ø 6,40 × 5,00 m på fire rette bein med 14,00 m opp til tanken. Vis fire betongføtter, kjegletak, lufting, klinkeplater, kryssavstivning, tverrstag, gangring, stige med bur og midtrør. Ingen tekst. Erstatter c5_watertower_elev som måltegning."
+    }
+  ],
+  "textures": [
+    {
+      "material": "Siding",
+      "coverage": "1.2 × 1.2 m",
+      "coverage_m": [
+        1.2,
+        1.2
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Ribbet lakkert aluminium, 12 ribber per flis med deling 0,10 m.",
+      "prompt": "Falmet tofarget aluminium for fire huspaletter; 10 cm ribbeavstand, jevn basefarge, støv og krittet maling.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [
+        {
+          "file": "t1_siding_cream.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Horizontal ribbed aluminium mobile-home siding (ribs every 10 cm, gentle raised ribs), faded cream-white paint, chalky, fine dust, a few small dents, faint rust specks at overlaps. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        },
+        {
+          "file": "t2_siding_turquoise.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Horizontal ribbed aluminium mobile-home siding (ribs every 10 cm), faded pale turquoise paint, sun-bleached and chalky, fine dust, a few small dents. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        },
+        {
+          "file": "t3_siding_yellow.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Horizontal ribbed aluminium mobile-home siding (ribs every 10 cm), faded pale butter-yellow paint, sun-bleached and chalky, fine dust, a few small dents. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        }
+      ],
+      "height_range_mm": 3,
+      "maps": [
+        {
+          "file": "Textures/Siding/Siding_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1297522,
+          "sha256": "44f5db67d445952f83f752b66382039c83555ea545da6f3fa748776a3b1f8b7d",
+          "seam_qa": {
+            "U": {
+              "mean": 0.012,
+              "p95": 0.0,
+              "interior_p95": 4.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 4.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_BaseColor_Brown.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 2965423,
+          "sha256": "00251d7f5ddd1f2425d24b10d8016cc5db7a5b4a7636c77e0a1ccce2f3a5c342",
+          "seam_qa": {
+            "U": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            },
+            "V": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_BaseColor_Cream.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3431280,
+          "sha256": "e8cb511f55fbf7bbc7cf4b128305c747f5a4c63922ff1e704c8533d631834634",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_BaseColor_Green.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3623009,
+          "sha256": "a4857f658b401a27bc1cad3359031f450a3ed6b677bf30861dd8e2aa86cb1ee8",
+          "seam_qa": {
+            "U": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            },
+            "V": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_BaseColor_Turquoise.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3419536,
+          "sha256": "c19644004825583c6d8de9f132a7929a9e1a6dc7206e791ef924db7487f83b1b",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.002,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_BaseColor_White.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3343845,
+          "sha256": "6fbb991a3b0aa1193921a099127a3a3dec24d9057c453da1f7055d0e0db16a02",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_BaseColor_Yellow.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3484224,
+          "sha256": "e49e18d82f74d36b6b6e9e9bde7540bbc1ccc80304c01fb7fc6863831149dbe1",
+          "seam_qa": {
+            "U": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 6376994,
+          "sha256": "c6af14cab03173bce2732ed71d1e70567bb9964fd8c3dc7454101dc5ef4cf0cc",
+          "seam_qa": {
+            "U": {
+              "mean": 0.221,
+              "p95": 1.0,
+              "interior_p95": 571.0
+            },
+            "V": {
+              "mean": 86.656,
+              "p95": 87.0,
+              "interior_p95": 1459.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 4066739,
+          "sha256": "bea92985aecd4cfc19eb81fcde2d00adbd9e38ed9b47ec107e4e49a3cdbd7bb6",
+          "seam_qa": {
+            "U": {
+              "mean": 0.413,
+              "p95": 1.0,
+              "interior_p95": 4.0
+            },
+            "V": {
+              "mean": 0.611,
+              "p95": 3.0,
+              "interior_p95": 4.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Siding/Siding_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 866704,
+          "sha256": "c16f315135bb26835cde4afeb48428f27e9899edb20ca44b2d9f37f5fbe0fbc8",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            },
+            "V": {
+              "mean": 0.038,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "Trim",
+      "coverage": "1 × 1 m",
+      "coverage_m": [
+        1.0,
+        1.0
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Oksidert aluminium til kantprofiler og vinduskarmer.",
+      "prompt": "Matt, lett oksidert aluminium; fin sliping langs U, små prikker og jevn, nøytral basefarge.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [],
+      "height_range_mm": 0.75,
+      "maps": [
+        {
+          "file": "Textures/Trim/Trim_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1352395,
+          "sha256": "05d599801b20d8c2cef7718589a79ef79b3ffc4eb9daf9899f596298b97098a8",
+          "seam_qa": {
+            "U": {
+              "mean": 0.162,
+              "p95": 1.0,
+              "interior_p95": 5.0
+            },
+            "V": {
+              "mean": 0.292,
+              "p95": 1.0,
+              "interior_p95": 6.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Trim/Trim_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 2189232,
+          "sha256": "8708e5d884265e05a590a060327ae16e14c819125b441d4e835bdc810e4bd428",
+          "seam_qa": {
+            "U": {
+              "mean": 0.251,
+              "p95": 1.0,
+              "interior_p95": 1.0
+            },
+            "V": {
+              "mean": 0.034,
+              "p95": 0.0,
+              "interior_p95": 4.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Trim/Trim_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 7031235,
+          "sha256": "520df0add8170500e443a74809e3fa0284d0b5ef8d7e834570eb943e9d552637",
+          "seam_qa": {
+            "U": {
+              "mean": 139.663,
+              "p95": 337.65,
+              "interior_p95": 2028.0
+            },
+            "V": {
+              "mean": 17.629,
+              "p95": 44.0,
+              "interior_p95": 2694.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Trim/Trim_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3798716,
+          "sha256": "9fd64c4c7437a2a8ebaf5926ce91a41b42ea2e41cefad270c41730c0a1e447ba",
+          "seam_qa": {
+            "U": {
+              "mean": 0.603,
+              "p95": 3.0,
+              "interior_p95": 4.0
+            },
+            "V": {
+              "mean": 0.598,
+              "p95": 3.0,
+              "interior_p95": 4.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Trim/Trim_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 799515,
+          "sha256": "f1d6a4f08c6552a65ebc847d3a52f66e248b427bd1c188611b616cafdab8ebd7",
+          "seam_qa": {
+            "U": {
+              "mean": 0.254,
+              "p95": 1.0,
+              "interior_p95": 1.0
+            },
+            "V": {
+              "mean": 0.038,
+              "p95": 0.0,
+              "interior_p95": 4.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "Door",
+      "coverage": "1 × 1 m",
+      "coverage_m": [
+        1,
+        1
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Eldre emaljert metall, flate til dørblad.",
+      "prompt": "Krittet krememalje på metall, fine riper og avskalling. Håndtak bygges separat, slitasje fra dekal.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [],
+      "height_range_mm": 1.2,
+      "maps": [
+        {
+          "file": "Textures/Door/Door_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1099842,
+          "sha256": "aaa773b461b881f4a9c9542575764d042991d844aa77326c7e39f469f7f278da",
+          "seam_qa": {
+            "U": {
+              "mean": 0.099,
+              "p95": 1.0,
+              "interior_p95": 4.0
+            },
+            "V": {
+              "mean": 0.105,
+              "p95": 1.0,
+              "interior_p95": 4.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Door/Door_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 2429925,
+          "sha256": "3eb57869771a9e2b96396b83ec70828aeed4f2f7cf5ebabe51fda203737a6e2a",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Door/Door_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 6490778,
+          "sha256": "7f599668384bc3e15e8564999545375cc3ddc993777034f929d7b6404569fa5a",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1019.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1022.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Door/Door_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 2462632,
+          "sha256": "cefcb466dcb79c6554ce3ad6331c007ca9b182330193533e3ac818f1e9e6a74b",
+          "seam_qa": {
+            "U": {
+              "mean": 0.097,
+              "p95": 1.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.114,
+              "p95": 1.0,
+              "interior_p95": 2.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Door/Door_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 757100,
+          "sha256": "a6281ef17d3ce7ea43577c985f8d715b069afd1198d37c57086670aaa2aef409",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "Skirting",
+      "coverage": "1.12 × 1.12 m",
+      "coverage_m": [
+        1.12,
+        1.12
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Matt galvanisert bølgeblikk, 16 loddrette bølger med 0,07 m deling.",
+      "prompt": "Grå sinkspangle og hvit oksidasjon på korrugert platesokkel. Støv nederst i eget dekal.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [
+        {
+          "file": "t4_skirting.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Corrugated galvanized metal skirting panels standing upright (vertical corrugation every 7 cm), dull grey zinc, white oxidation, rust streaks from the top edge, caliche dust splashed up the bottom quarter. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        }
+      ],
+      "height_range_mm": 6,
+      "maps": [
+        {
+          "file": "Textures/Skirting/Skirting_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1023293,
+          "sha256": "3162b68b50276df596160de209186da97b34af0765c5607e4a324bf9a43bf3dd",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 3.0
+            },
+            "V": {
+              "mean": 0.01,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Skirting/Skirting_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 4539126,
+          "sha256": "5a17d4db567f1d546e05fa3934beeab895d4548d7e5b3fcb91f4111009424419",
+          "seam_qa": {
+            "U": {
+              "mean": 0.008,
+              "p95": 0.0,
+              "interior_p95": 7.0
+            },
+            "V": {
+              "mean": 0.023,
+              "p95": 0.0,
+              "interior_p95": 6.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Skirting/Skirting_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 6103780,
+          "sha256": "8f7c0f719806b69a288f25beb58a0b202db210b7b578631f175a5bea9671536f",
+          "seam_qa": {
+            "U": {
+              "mean": 28.356,
+              "p95": 30.0,
+              "interior_p95": 1360.0
+            },
+            "V": {
+              "mean": 1.466,
+              "p95": 4.0,
+              "interior_p95": 435.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Skirting/Skirting_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 4929662,
+          "sha256": "9bb0fc8e8aa81368bfefd3d282a1a6f48db24f90ebac8b231b509d2dc938090c",
+          "seam_qa": {
+            "U": {
+              "mean": 0.655,
+              "p95": 4.0,
+              "interior_p95": 6.0
+            },
+            "V": {
+              "mean": 0.698,
+              "p95": 3.0,
+              "interior_p95": 5.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Skirting/Skirting_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1664886,
+          "sha256": "827a7f27f3ba7420050e53442875fc6b1aed680226a12ffdf5549351dfa3f81e",
+          "seam_qa": {
+            "U": {
+              "mean": 0.01,
+              "p95": 0.0,
+              "interior_p95": 6.0
+            },
+            "V": {
+              "mean": 0.022,
+              "p95": 0.0,
+              "interior_p95": 5.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "Roof",
+      "coverage": "2.4 × 2.4 m",
+      "coverage_m": [
+        2.4,
+        2.4
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Aluminiumsbelegg med fire lappede tjæresømmer, deling 0,60 m.",
+      "prompt": "Krittet, gammel aluminiumstakmasse og mørk tjære med ujevne kanter; ingen lysglans.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [
+        {
+          "file": "t5_roof.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Old coated metal mobile-home roof seen from above: pale grey aluminium roof coating, seams every 60 cm patched with black tar, cracked and chalky coating, a little rust and dust. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        }
+      ],
+      "height_range_mm": 4,
+      "maps": [
+        {
+          "file": "Textures/Roof/Roof_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1770685,
+          "sha256": "ee7fcd8a5b3615762c5521dee218436594c8a4f5a31f47e936f67244548f52bb",
+          "seam_qa": {
+            "U": {
+              "mean": 0.1,
+              "p95": 1.0,
+              "interior_p95": 9.0
+            },
+            "V": {
+              "mean": 0.079,
+              "p95": 1.0,
+              "interior_p95": 12.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Roof/Roof_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3822215,
+          "sha256": "c5a8501b213c0b072cb984572c383f88e711a9bfa087d261d8e592de2474c553",
+          "seam_qa": {
+            "U": {
+              "mean": 0.027,
+              "p95": 0.0,
+              "interior_p95": 4.0
+            },
+            "V": {
+              "mean": 0.002,
+              "p95": 0.0,
+              "interior_p95": 5.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Roof/Roof_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 6881652,
+          "sha256": "e0a499a8345e6c22bcae8678fe56107d83ae3638284d684f542365c36b04b436",
+          "seam_qa": {
+            "U": {
+              "mean": 7.509,
+              "p95": 2.0,
+              "interior_p95": 1539.0
+            },
+            "V": {
+              "mean": 0.819,
+              "p95": 2.0,
+              "interior_p95": 2185.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Roof/Roof_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 5039958,
+          "sha256": "2b05cc314f0e35746f19adccdfdb4df4a869f357aa473522f42bdfb3240cf6de",
+          "seam_qa": {
+            "U": {
+              "mean": 0.714,
+              "p95": 3.0,
+              "interior_p95": 6.0
+            },
+            "V": {
+              "mean": 0.797,
+              "p95": 5.0,
+              "interior_p95": 8.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Roof/Roof_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 722253,
+          "sha256": "ea04be5b438adacbc6d159bc86d3866c7048d0f032202da6d5e29f846ea44025",
+          "seam_qa": {
+            "U": {
+              "mean": 0.006,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "TankSteel",
+      "coverage": "2.51327 × 2.5 m",
+      "coverage_m": [
+        2.5132741228718345,
+        2.5
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Falmet sølvhvit klinkeplate. Åtte fliser rundt sylinderen, to i høyden.",
+      "prompt": "Krittet sølvhvit maling, skjøter med halvkuleformede nagler og vertikal, lokalisert rust fra naglene.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [
+        {
+          "file": "t6_tank_steel.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Riveted painted steel plate of an old water tank: chalky faded silver-white paint, rows of round rivets along a horizontal seam and a vertical seam, rust bleeding down in streaks from the rivets, flaking paint patches showing brown rust. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        }
+      ],
+      "height_range_mm": 8,
+      "maps": [
+        {
+          "file": "Textures/TankSteel/TankSteel_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 574091,
+          "sha256": "b5c83c014fca8ec32998ba48d0eb30d3a13aa682f2207b825117dd7acf4738c8",
+          "seam_qa": {
+            "U": {
+              "mean": 0.028,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.026,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TankSteel/TankSteel_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 2848765,
+          "sha256": "29e68f84658827f662e947060b911af71e5426a8b82eacb526f8aaa27ecf1715",
+          "seam_qa": {
+            "U": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 11.0
+            },
+            "V": {
+              "mean": 0.002,
+              "p95": 0.0,
+              "interior_p95": 8.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TankSteel/TankSteel_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 4883578,
+          "sha256": "0b8b301d76c776ef205e7d03ef654c560e64e502751a713096f0d7737520d528",
+          "seam_qa": {
+            "U": {
+              "mean": 0.035,
+              "p95": 0.0,
+              "interior_p95": 464.0
+            },
+            "V": {
+              "mean": 0.037,
+              "p95": 0.0,
+              "interior_p95": 364.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TankSteel/TankSteel_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1614422,
+          "sha256": "3798a0b927c5356a2807b2a7d22c72c1d290534cd3c6857c9f67b82a54e18200",
+          "seam_qa": {
+            "U": {
+              "mean": 0.304,
+              "p95": 1.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.295,
+              "p95": 1.0,
+              "interior_p95": 1.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TankSteel/TankSteel_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1139461,
+          "sha256": "0495a74dcea1b41dd2602517cfbe5167da950dadbfb2a76c1d637bbc5f5ebcd4",
+          "seam_qa": {
+            "U": {
+              "mean": 0.001,
+              "p95": 0.0,
+              "interior_p95": 8.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 6.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "TowerSteel",
+      "coverage": "1.6 × 1.6 m",
+      "coverage_m": [
+        1.6,
+        1.6
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Gammel rust og malingsrester på bein, catwalk og stag.",
+      "prompt": "Rustbrunt konstruksjonsstål, grå malingsøyer, groper, flass og kornet oksidasjon.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [
+        {
+          "file": "t7_legs_steel.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Old structural steel of a water tower leg: painted steel gone mostly rust brown with patches of faded grey paint left, pitting, flaky rust, dust. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        }
+      ],
+      "height_range_mm": 4,
+      "maps": [
+        {
+          "file": "Textures/TowerSteel/TowerSteel_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 2059385,
+          "sha256": "14c4d16520962c542b20c10c819afb7936bbe315633e36ef2fd38421de85d585",
+          "seam_qa": {
+            "U": {
+              "mean": 0.231,
+              "p95": 1.0,
+              "interior_p95": 27.0
+            },
+            "V": {
+              "mean": 0.244,
+              "p95": 1.0,
+              "interior_p95": 27.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TowerSteel/TowerSteel_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1532657,
+          "sha256": "7cfb3f61987020a21ef5d967d5c2e38d7255ff32fade444f393612593895a406",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 2.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TowerSteel/TowerSteel_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 7180895,
+          "sha256": "83c46143d62110873797eabd68a120fdb8375fa2cc8616cb263db7e194fe798e",
+          "seam_qa": {
+            "U": {
+              "mean": 0.003,
+              "p95": 0.0,
+              "interior_p95": 4175.0
+            },
+            "V": {
+              "mean": 0.026,
+              "p95": 0.0,
+              "interior_p95": 4166.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TowerSteel/TowerSteel_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 6981881,
+          "sha256": "25b7832d23aab373ef2bec497d6333f09edc4809e26e6862c16db96d6cd4cc4f",
+          "seam_qa": {
+            "U": {
+              "mean": 2.563,
+              "p95": 19.0,
+              "interior_p95": 23.0
+            },
+            "V": {
+              "mean": 2.492,
+              "p95": 18.0,
+              "interior_p95": 23.0
+            }
+          }
+        },
+        {
+          "file": "Textures/TowerSteel/TowerSteel_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 169831,
+          "sha256": "037318e0ada56ae2a975a33e50083026a918b7b7e2a899d6d5221d758a82f19f",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 1.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "Concrete",
+      "coverage": "1.25 × 1.25 m",
+      "coverage_m": [
+        1.25,
+        1.25
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Tørr, gråbeige støpebetong med porer og steintilslag til tårnfot.",
+      "prompt": "Aldret nøytral betong med små porehull og spredt tilslag. Jevnt fuktighetsnivå og farge uten lysfall.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [],
+      "height_range_mm": 8,
+      "maps": [
+        {
+          "file": "Textures/Concrete/Concrete_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1423835,
+          "sha256": "155371f74a0d4d3bf31feee1eca7198d38509a89a045c24325f8c5d7f9e37663",
+          "seam_qa": {
+            "U": {
+              "mean": 0.178,
+              "p95": 1.0,
+              "interior_p95": 46.0
+            },
+            "V": {
+              "mean": 0.187,
+              "p95": 1.0,
+              "interior_p95": 46.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Concrete/Concrete_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 4166290,
+          "sha256": "ef28bfda149440a8380eeaaa99c14cb7904c61f7c32418df2c809941f3bdca09",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 7.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 7.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Concrete/Concrete_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 6853316,
+          "sha256": "22019981e6eaf723c6f3d8620dad07902bc661887628f1821b940f15e57cad5a",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 8992.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 8993.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Concrete/Concrete_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 7641872,
+          "sha256": "867d7f3caf5f21d7b8bac0ab736104bed36e02280aef6c0f1c96d0209e731ff6",
+          "seam_qa": {
+            "U": {
+              "mean": 6.023,
+              "p95": 42.85,
+              "interior_p95": 63.0
+            },
+            "V": {
+              "mean": 6.784,
+              "p95": 48.0,
+              "interior_p95": 63.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Concrete/Concrete_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1440343,
+          "sha256": "f18b4a6ad80eeaf485b64cd34446e1a7f9c19822c64fbfb41bf48fec83e24341",
+          "seam_qa": {
+            "U": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 11.0
+            },
+            "V": {
+              "mean": 0.0,
+              "p95": 0.0,
+              "interior_p95": 11.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "material": "Caliche",
+      "coverage": "3 × 3 m",
+      "coverage_m": [
+        3,
+        3
+      ],
+      "pixels": [
+        2048,
+        2048
+      ],
+      "description": "Kompakt caliche med småstein og diffuse, grunne kjørespor.",
+      "prompt": "Lys, tørr caliche og små kantete steiner, svake hjulspor; flate diffuse fargetoner.",
+      "source": "Egenprodusert med ChatGPT/Codex",
+      "draft_inputs": [
+        {
+          "file": "t8_gravel_lane.png",
+          "prompt": "Seamless tileable texture, flat orthographic view straight at the surface, even flat diffuse lighting with NO shadows, NO highlights, NO perspective, NO vignetting, fills the whole square edge to edge, edges must wrap seamlessly left-right and top-bottom. Photographic, real material, 1986 New Mexico desert weathering. Square 1:1. No text, no logos. Caliche gravel lane seen straight from above: pale cream-white crushed caliche and small gravel, fine dust, faint tyre ruts, a few weeds and dried twigs, oil stain spots. Use your image generation tool. Generate ONE image. Save it and reply only with the absolute path of the saved image."
+        }
+      ],
+      "height_range_mm": 16,
+      "maps": [
+        {
+          "file": "Textures/Caliche/Caliche_AO.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 2370455,
+          "sha256": "f5840bdf726a6ddfb4b54788ae363c46d9bba8542483d268890e49114357a7f7",
+          "seam_qa": {
+            "U": {
+              "mean": 0.252,
+              "p95": 1.0,
+              "interior_p95": 46.0
+            },
+            "V": {
+              "mean": 0.214,
+              "p95": 1.0,
+              "interior_p95": 53.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Caliche/Caliche_BaseColor.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 3989234,
+          "sha256": "a6c3de893163c55cbfaf9deb4c86ada9f3ecc216ebf4e072834ea3da33c35939",
+          "seam_qa": {
+            "U": {
+              "mean": 0.004,
+              "p95": 0.0,
+              "interior_p95": 8.0
+            },
+            "V": {
+              "mean": 0.004,
+              "p95": 0.0,
+              "interior_p95": 10.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Caliche/Caliche_Height.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 7376974,
+          "sha256": "2e9cb176710003389f2faf769d7ea24b46a58658fff505f62df6d88cca57fc78",
+          "seam_qa": {
+            "U": {
+              "mean": 4.771,
+              "p95": 21.0,
+              "interior_p95": 12691.0
+            },
+            "V": {
+              "mean": 4.64,
+              "p95": 23.0,
+              "interior_p95": 15189.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Caliche/Caliche_Normal.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 9584185,
+          "sha256": "b45a4014527044b9b988cba74c2fd463a86bdd08a1532ce1a06e6a01fc087cc1",
+          "seam_qa": {
+            "U": {
+              "mean": 6.258,
+              "p95": 50.0,
+              "interior_p95": 71.0
+            },
+            "V": {
+              "mean": 6.639,
+              "p95": 54.0,
+              "interior_p95": 81.0
+            }
+          }
+        },
+        {
+          "file": "Textures/Caliche/Caliche_Roughness.png",
+          "pixels": [
+            2048,
+            2048
+          ],
+          "bytes": 1658202,
+          "sha256": "989b8b8a543116220eccf971ab1920096fbe8b89b34b67f01b291e5072fcefd6",
+          "seam_qa": {
+            "U": {
+              "mean": 0.002,
+              "p95": 0.0,
+              "interior_p95": 7.0
+            },
+            "V": {
+              "mean": 0.002,
+              "p95": 0.0,
+              "interior_p95": 9.0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "decal": {
+    "file": "Textures/Decals/Decals_BaseColor.png",
+    "pixels": [
+      2048,
+      2048
+    ],
+    "bytes": 4069910,
+    "sha256": "d8f307321341fdbe4d67920ba34e42e679a98aae3164724717b5fd0809eb1a27",
+    "source": "Egenprodusert med ChatGPT/Codex",
+    "prompt": "Lag fire separate alfadekaler: rustrenner fra nagler, støvbank mot sokkel, mineralflekker under vindu og skitt fra berøring ved håndtak. Duste og erodere ytterkanter. Ingen bokstaver eller logo.",
+    "channels": "RGBA sRGB + rett alfa",
+    "tiles": [
+      {
+        "name": "RustRunoff",
+        "uv": [
+          0,
+          0,
+          0.5,
+          0.5
+        ],
+        "coverage_m": [
+          0.65,
+          0.9
+        ]
+      },
+      {
+        "name": "DustEdge",
+        "uv": [
+          0.5,
+          0,
+          1,
+          0.5
+        ],
+        "coverage_m": [
+          1.4,
+          0.55
+        ]
+      },
+      {
+        "name": "WaterStains",
+        "uv": [
+          0,
+          0.5,
+          0.5,
+          1
+        ],
+        "coverage_m": [
+          0.85,
+          0.65
+        ]
+      },
+      {
+        "name": "HandleGrime",
+        "uv": [
+          0.5,
+          0.5,
+          1,
+          1
+        ],
+        "coverage_m": [
+          0.3,
+          0.3
+        ]
+      }
+    ]
+  },
+  "unverified": [
+    "UV og materialmasker på eksisterende Tripo-skall",
+    "Import, mipmap-utseende og ferdsel med faktiske kollisjoner i Unreal",
+    "Fotokonseptenes mål i perspektiv. Byggemål hentes fra de målte rissene."
+  ]
+}

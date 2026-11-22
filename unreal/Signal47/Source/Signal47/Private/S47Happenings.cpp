@@ -5716,7 +5716,24 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   const int32 PointNight=FS47FreeformSession::NightOf(Clock);
   if(!bForced&&F->Director&&!F->Director->MayPointOut(PointNight))return No(TEXT("the night has pointed out at the land already"));
   if(!bForced&&BigOwns(PointNight))return No(TEXT("the big night's night is its own")); // FIELD-SOURCES-20261114 trinn 2: with a cap of two
-  if(!Ask(TEXT("array_burst")))return No(TEXT("the rhythm says not now"));
+  // FIRSTHOUR-20261122 (d176, both routes: refused at 22:08 "slot_taken:dusk_orb", then "rest 44 s" after it; at 22:30 the mission
+  // opened the old way, and the burst came at 22:56 off the noon line, missed on a dead branch): the first night's one slot is the
+  // burst's (PlanTonight). Until the mission has opened, what the Director has on the ground, the rest after it and the spacing after a
+  // start do not hold it back; the scenarios' holds and every other rule of the rhythm (hours, tier, a script, a taking) still do.
+  const auto FirstHourOver=[&]()->bool
+  {
+   const FS47Missions* FhMs=bFirstHour&&!bForced&&M->Rhythm&&F->Director?F->Director->Mission():nullptr;
+   if(!FhMs||!FhMs->State().Phase.IsEmpty()||GradeHolds()||SMan.Up()||SiegeS.Holds()||RHill.Up()||HaulHolds())return false;
+   FS47RhythmNow FhNow=M->Rhythm->ReadNow();
+   const FString& FhOwn=F->Director->ActiveEvent();
+   const FName FhHolder=FhNow.Busy;
+   if(!FhNow.Busy.IsNone()&&!FhOwn.IsEmpty()&&FhNow.Busy==FName(*FhOwn))FhNow.Busy=NAME_None;
+   FhNow.RestLeft=0;FhNow.SinceStart=FMath::Max(FhNow.SinceStart,FhNow.StartGap);
+   if(!M->Rhythm->May(FName(TEXT("array_burst")),FhNow).bMay)return false;
+   UE_LOG(LogS47Happen,Display,TEXT("S47: first hour: the burst does not wait for %s"),FhHolder.IsNone()?TEXT("the rest or the spacing after the last"):*FhHolder.ToString());
+   return true;
+  };
+  if(!Ask(TEXT("array_burst"))&&!FirstHourOver())return No(TEXT("the rhythm says not now"));
   // Off the main beam, toward somewhere nobody has looked at yet: which way, never what.
   FString Target;double ToX=0,ToZ=0;bool bHave=false,bLine=false;
   // MISSION-PLACES-20261116 (Tom, d76: at 23:02 the burst pointed at the windmill the Alderete mission had just followed up): never at a
@@ -5738,7 +5755,9 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
    :S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,ToX,ToZ)+(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x42525354u)-.5)*Spread);
   // ARRAY-WORK-20261120 (s47.array.Sectors): only heard where a working antenna listens; the core's cone always (the first night's line
   // is the noon slip's own and is always heard). Missed, it is a beep on the console and a line, and nothing is kept or pointed out.
-  if(F->Field&&!bLine&&!F->Field->SkyHeard(Az))
+  // FIRSTHOUR-20261122 (d176: at 22:56, the mission open the old way and holding the windmill, it pointed at the tank and was missed on
+  // the FAR BRANCH, no beat): with the first hour the first night's one burst is always heard, whichever way it points.
+  if(F->Field&&!bLine&&!bFirstHour&&!F->Field->SkyHeard(Az))
   {
    const int32 ArwSector=S47ArrayWork::SectorBranch(Az);const TCHAR* ArwOut=FS47ArrayWear::Branches().IsValidIndex(ArwSector)?FS47ArrayWear::Branches()[ArwSector].Title:TEXT("BRANCH");
    if(M->Audio){M->Audio->Beep(1400.f,.05f,.04f);M->Audio->Beep(1400.f,.05f,.03f,.12f);}
@@ -8175,6 +8194,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=FS47Haulroad::SelfTest(Lines); // SCEN-HAULROAD-20261122
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  OK&=FS47RedHill::SelfTest(Lines); // SCEN-REDHILL-20261122
+ OK&=S47EarlyJN::SelfTest(Lines); // SCEN-JN-EARLY-20261122: J to N woven into weeks two to four (s47.scen.EarlyJN)
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);
  // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp).

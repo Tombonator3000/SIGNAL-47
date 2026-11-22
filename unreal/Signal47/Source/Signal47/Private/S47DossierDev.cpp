@@ -98,13 +98,16 @@ void FS47DevFreeform::AddDossier(FS47DevEvents& E)
   G.Visit=FS47FreeformSession::DossierVisitFrom(R);G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=FS47FreeformSession::DossierHabitsFrom(R);G.Take=1;
   // SCEN-DOSSIER-JN-20261122: the five after the month from their scenarios' first nights, counted on past the month
-  G.Visor=FS47Grade::FirstNight;G.Claws=FS47Pump::FirstNight;G.Siege=FS47Siege::FirstNight;G.RedMist=FS47RedHill::FirstNight;G.Haul=FS47Haulroad::FirstNight;
+  // (SCEN-JN-EARLY-20261122: with s47.scen.EarlyJN from the first night of each one's week in the month)
+  G.Visor=S47EarlyJN::FirstOpen(ES47Jn::Grade,FS47Grade::FirstNight);G.Claws=S47EarlyJN::FirstOpen(ES47Jn::Pump,FS47Pump::FirstNight);
+  G.Siege=S47EarlyJN::FirstOpen(ES47Jn::Siege,FS47Siege::FirstNight);G.RedMist=S47EarlyJN::FirstOpen(ES47Jn::RedHill,FS47RedHill::FirstNight);
+  G.Haul=S47EarlyJN::FirstOpen(ES47Jn::Haulroad,FS47Haulroad::FirstNight);
   FString Said=FString::Printf(TEXT("HABITS from night %d. "),G.HabitsFrom);
   for(int32 K=0;K<int32(S47Dossier::EKind::Count);++K)
   {
    const S47Dossier::EKind Kind=S47Dossier::EKind(K);const int32 Last=S47Dossier::Later(Kind)?60:30;
    Said+=FString::Printf(TEXT("%s: MARKS %d, HABITS %d%s. "),S47Dossier::KindId(Kind),S47Dossier::Earliest(Kind,S47Dossier::EStage::Marks,G,Last),S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G,Last),
-    S47Dossier::Later(Kind)?TEXT(" (after the month)"):TEXT(""));
+    S47Dossier::Later(Kind)?(S47EarlyJN::Early()?TEXT(" (from its week in the month)"):TEXT(" (after the month)")):TEXT(""));
   }
   UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier pacing: %s"),*Said);
   Tell(true,Said,16);
