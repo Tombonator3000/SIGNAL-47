@@ -97,9 +97,14 @@ bool FS47Taken::Gate(bool bForced)
 {
  ++GateAsked;
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
- if(bForced||!F||!F->RulesLive())return true;
+ if(bForced||!F||!F->RulesLive()){if(bForced)UE_LOG(LogTemp,Display,TEXT("S47: taken: gate bypassed (forced, F10 or test)"));return true;}
  const double C=F->Clock();
- if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))return true;
+ if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))
+ {
+  const int32 Night=FS47FreeformSession::NightOf(C);
+  if(GateOpenNight!=Night){GateOpenNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: gate open (night %d, %.2f h)"),Night,FS47Happenings::NightHour(C));} // PROOF-1: the 30-night report checks every taking was asked at the gate; once per window, callers ask every tick
+  return true;
+ }
  ++GateRefused;
  UE_LOG(LogTemp,Display,TEXT("S47: taken: not tonight, not at this hour (night %d, %.2f h); the meeting ends without it"),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C));
  return false;
@@ -114,7 +119,7 @@ bool FS47Taken::Begin(ES47Taker Who,const FString& Title,bool bOnlyDread,bool bF
  StopScript(M);
  Taker=Who;Place=Title;Age=0;InLight=0;SafeClock=M->Freeform->Clock();bDoorDone=false;
  bOutdoors=!Indoors();
- UE_LOG(LogTemp,Display,TEXT("S47: taken begins, %s, %s"),bOutdoors?TEXT("in the open"):TEXT("under a roof"),*Title);
+ UE_LOG(LogTemp,Display,TEXT("S47: taken begins, %s, %s"),bOutdoors?TEXT("in the open"):TEXT("under a roof"),*Title); GateOpenNight=-1;
  if(!bOutdoors||bOnlyDread)
  {
   Now=EStage::Dread;StepIn=.6;TalkIn=3.5;StepAt=Feet()+FVector(-3,3.4,1);
@@ -434,7 +439,7 @@ void FS47Taken::Apply()
  M->Freeform->RecordEvidence(FString::Printf(TEXT("taken-%d-%d"),M->Freeform->Day(),int32(SafeClock)),Note);
  // The rest after it is the data file's (rest_after.taken), not a number of its own.
  if(M->Freeform->Director)M->Freeform->Director->RestFor(M->Rhythm?M->Rhythm->Data().RestTaken:1800.);
- UE_LOG(LogTemp,Display,TEXT("S47: taken away for %.0f minutes, %s"),Minutes,*Where);
+ UE_LOG(LogTemp,Display,TEXT("S47: taken away for %.0f minutes, %s"),Minutes,*Where); GateOpenNight=-1;
 }
 
 void FS47Taken::Finish()
