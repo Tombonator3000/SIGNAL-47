@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 15:44 (d175), versjon 0.9.175
+
+- To spillfeil som gjorde funn umulige, er rettet:
+  - Siktlinjer stopper ikke lenger i deler av et område som ikke vises. Den gamle Roswell-veiens skjulte bakke blokkerte sikten ved vanntråget omtrent 1 m over bakken. Skjulte vegger og bokser i området spilleren står i, blokkerer som før.
+  - Falske alarmer («bare en jakthare») venter mens et scenariomøte pågår. Før startet de en hvilepause på 90 s som varte lenger enn møtet, så skikkelsene på veiskulderen (N) aldri kom til.
+- Scenario K består nå hele prøven (27 PASS). Forhåndssjekk: selvtest 0 feil, L 21 PASS.
+- Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 14:46 (d174), versjon 0.9.174
 
 - Arcadekabinettet våkner (`s47.town.ArcadeWakes`):
