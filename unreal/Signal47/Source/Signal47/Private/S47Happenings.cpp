@@ -262,6 +262,7 @@ const TCHAR* const NightKeys[]={TEXT("cattle_ring_d"),TEXT("car_dies_d"),TEXT("c
  TEXT("figure_near_d"),TEXT("lights_trace_bignight_d"),TEXT("big_felt_d"),TEXT("road_glimpse_d"),TEXT("road_tracks_d"),
  TEXT("eyes_window_d"),TEXT("beam_figure_d"),TEXT("dish_lights_d"), // N1110 (N1110-3): the camera moments' findings
  TEXT("windmill_knock_d"),TEXT("school_swing_d"),TEXT("mine_knock_d"),TEXT("bay_door_d"),TEXT("cemetery_lamp_d"),TEXT("shack_lamp_d"),TEXT("road_flare_d"),TEXT("cairn_stones_d"),TEXT("trough_birds_d"), // NIGHT31-PLACES-20261114
+ TEXT("arcade_wakes_d"), // ARCADE-WAKES-20261122: the cabinet outside the diner (S47ArcadeWakes::KeyPrefix)
  TEXT("reply_d"),TEXT("lights_back_d"),TEXT("walkie_back_d"), // (WALKIE-CE5-20261118: channel 3's answer) CLOSE-ENCOUNTERS-20261118: CE-5, an answer to the player's own signal (S47CloseEncounter.h)
  TEXT("answer_d"), // LOOP-3-20261109: the answer on the monitor channel (S47Answer) is a night record of OUT ON THE LAND too
  // M1-REACH-20261121: humour's notes (each of its own kind) and the AM caller's are night records too: a note at OPS, a kind for the week's count
@@ -1241,7 +1242,9 @@ const TArray<FString>& FS47Happenings::Ids()
   // M7: the first big night, once in a game on night 2 or 3 (S47BigNight.cpp).
   TEXT("big_night"),
   // NIGHT31-PLACES-20261114: the nine at their places beyond the farm (S47NightPlaces.cpp).
-  TEXT("windmill_knock"),TEXT("school_swing"),TEXT("mine_knock"),TEXT("bay_door"),TEXT("cemetery_lamp"),TEXT("shack_lamp"),TEXT("road_flare"),TEXT("cairn_stones"),TEXT("trough_birds")};
+  TEXT("windmill_knock"),TEXT("school_swing"),TEXT("mine_knock"),TEXT("bay_door"),TEXT("cemetery_lamp"),TEXT("shack_lamp"),TEXT("road_flare"),TEXT("cairn_stones"),TEXT("trough_birds"),
+  // ARCADE-WAKES-20261122: the cabinet outside the Mesa Diner wakes (S47ArcadeWakes.cpp).
+  S47ArcadeWakes::Id};
  return L;
 }
 double FS47Happenings::LastFalseAlarmAt() const{return Calm.IsValid()?Calm->LastAlarmAt():-1e9;}
@@ -2643,6 +2646,9 @@ void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool b
   Draw(TEXT("cb_stranded"),0x43425354u,2,.28f,20.,4.5);
   Draw(TEXT("landing"),0x4c414e44u,2,.24f,22.5,5.,bNoLanding&&Night>=5?.6f:0.f);
   Draw(TEXT("stranded_rv"),0x52564e54u,3,.14f,19.5,3.);
+  // ARCADE-WAKES-20261122 (S47ArcadeWakes.h): the cabinet outside the Mesa Diner wakes, on the seed's one night of the week from night 3,
+  // between 01:00 and 03:15 (its rhythm row in code until director.json has one). A light, so never on a calm night.
+  if(S47ArcadeWakes::On()&&S47ArcadeWakes::WeekNight(Seed,Night)==Night)Draw(S47ArcadeWakes::Id,S47ArcadeWakes::Salt,S47ArcadeWakes::FromNight,S47ArcadeWakes::Usual,S47ArcadeWakes::DrawFrom,S47ArcadeWakes::DrawSpan);
  }
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): the nine at their places, each by its own chance and hours (director.json); a calm
  // night keeps to the ones that are only heard (no lights, no marks left out there).
@@ -3084,6 +3090,7 @@ void FS47Happenings::PutAway(const FString& Id)
  // The body a figure or a glimpse was given (glimpse_*), whichever it was.
  if((Id==TEXT("horizon_figure")||Id==TEXT("figure_near")||Id==TEXT("road_glimpse")||Id==TEXT("beam_figure"))&&M&&IsValid(M->Web.Get()))for(const auto& P:Props)if(P&&P->Kind.StartsWith(TEXT("glimpse_")))ShowProp(*P,false);
  if(Id==TEXT("room6_tv")&&M&&IsValid(M->Audio))M->Audio->TvHiss({});
+ if(Id==S47ArcadeWakes::Id)PutAwayArcade(); // ARCADE-WAKES-20261122: the tune stopped, the cabinet let go
 }
 
 bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bForced,FString& Why)
@@ -3134,7 +3141,8 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  // A danger is counted when the player meets it (MeetDanger), not when it is drawn.
  // NIGHT31-PLACES review: one of the places' that holds the ground is counted when the player notices it (S47NightPlaces.cpp), so that
  // one never noticed spends neither the night's start nor its cooldown.
- if(M->Rhythm&&!IsDanger(Id)&&!(PlaceDef(Id)&&!S47Hap::Background(Id)))M->Rhythm->Began(FName(*Id));
+ // ARCADE-WAKES-20261122: so is the cabinet outside the diner (S47ArcadeWakes.cpp), counted as it is seen or heard.
+ if(M->Rhythm&&!IsDanger(Id)&&!(PlaceDef(Id)&&!S47Hap::Background(Id))&&Id!=S47ArcadeWakes::Id)M->Rhythm->Began(FName(*Id));
  // Between 23 and 01 only what was noticed near counts (StepLate): these are heard or felt as they start, the others when seen.
  // A word on the radio is noticed, but far: it does not count as something near.
  const double Away=AwayNow(Id);
@@ -3249,7 +3257,8 @@ void FS47Happenings::Step(double Dt)
    TEXT("dogs_hush"),TEXT("phone_empty"),TEXT("horizon_figure"),TEXT("eyes_window"),TEXT("beam_figure"),TEXT("dish_lights"),TEXT("room6_tv"),TEXT("town_blackout"),TEXT("animals_flee"),TEXT("dust_devil"),
    TEXT("cattle_ring"),TEXT("stranded_rv"),TEXT("carcass"),TEXT("house_lit"),TEXT("cinema_film"),TEXT("missing_person"),TEXT("truck_tracks"),TEXT("hood_warm"),TEXT("am_caller"),
    // NIGHT31-PLACES-20261114
-   TEXT("road_flare"),TEXT("bay_door"),TEXT("school_swing"),TEXT("windmill_knock"),TEXT("mine_knock"),TEXT("cemetery_lamp"),TEXT("shack_lamp"),TEXT("cairn_stones"),TEXT("trough_birds")};
+   TEXT("road_flare"),TEXT("bay_door"),TEXT("school_swing"),TEXT("windmill_knock"),TEXT("mine_knock"),TEXT("cemetery_lamp"),TEXT("shack_lamp"),TEXT("cairn_stones"),TEXT("trough_birds"),
+   S47ArcadeWakes::Id}; // ARCADE-WAKES-20261122
   for(const TCHAR* Id:Order)
   {
    if(!Due(Id)||Paced<TryAt.FindRef(Id))continue;
@@ -3677,6 +3686,8 @@ uint32 FS47Happenings::NeedMask(const FString& Id)
  if(Id==TEXT("shack_lamp"))return NeedFoot|NeedDrive;
  if(Id==TEXT("road_flare"))return NeedDrive|NeedNear;
  if(Id==TEXT("cairn_stones")||Id==TEXT("trough_birds"))return NeedFoot|NeedDrive|NeedIndoors|NeedSaro|NeedTown;
+ // ARCADE-WAKES-20261122: the cabinet outside the diner, seen or heard in Caliche's street (S47ArcadeWakes.cpp); a light, never a calm night's.
+ if(Id==S47ArcadeWakes::Id)return NeedTown|NeedNear;
  // What follows from something else (the clock, the hood, the tracks) is never drawn in another's place.
  return 0;
 }
@@ -3684,8 +3695,9 @@ uint32 FS47Happenings::NeedMask(const FString& Id)
 TArray<FString> FS47Happenings::SwapOrder(int32 Night) const
 {
  TArray<FString> Out;
- // Humour and the crossing far ahead are rare by the week, from the seed: never drawn in another's place.
- for(const FString& Id:Ids())if(NeedMask(Id)!=0&&!IsDanger(Id)&&Id!=TEXT("humor")&&Id!=TEXT("road_glimpse"))Out.Add(Id);
+ // Humour and the crossing far ahead are rare by the week, from the seed: never drawn in another's place. ARCADE-WAKES-20261122: nor the
+ // diner's cabinet (the seed's one night a week), so neither the late reserve, the lull nor a redraw puts it on another night.
+ for(const FString& Id:Ids())if(NeedMask(Id)!=0&&!IsDanger(Id)&&Id!=TEXT("humor")&&Id!=TEXT("road_glimpse")&&Id!=S47ArcadeWakes::Id)Out.Add(Id);
  const int32 Seed=M&&M->Freeform?M->Freeform->Seed():47;
  Out.Sort([Seed,Night](const FString& A,const FString& B){return FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(A)^0x53574150u)<FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(B)^0x53574150u);});
  return Out;
@@ -5696,6 +5708,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
  }
  // NIGHT31-PLACES-20261114: the nine at their places (S47NightPlaces.cpp).
  if(PlaceDef(Id))return BeginPlace(Id,bForced,Why);
+ if(Id==S47ArcadeWakes::Id)return BeginArcade(bForced,Why); // ARCADE-WAKES-20261122
  Why=TEXT("no such happening");
  return false;
 }
@@ -6052,6 +6065,7 @@ bool FS47Happenings::StepMore(double Dt)
  }
  // NIGHT31-PLACES-20261114
  if(PlaceDef(Id))return StepPlace(Dt);
+ if(Id==S47ArcadeWakes::Id)return StepArcade(Dt); // ARCADE-WAKES-20261122
  return false;
 }
 void FS47Happenings::UsePhone()
@@ -7658,6 +7672,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  FS47RhythmData D;FString Why;
  FString Text;const bool bFile=FFileHelper::LoadFileToString(Text,*(FPaths::ProjectContentDir()/TEXT("Director/director.json")));
  const bool bParsed=bFile&&FS47Rhythm::Parse(Text,D,Why);
+ if(bParsed)S47ArcadeWakes::AddRow(D); // ARCADE-WAKES-20261122: its row is in code until director.json has one, as the game loads it (FS47Rhythm)
  if(bParsed)
  {
   bool bAll=true,bDanger=true,bSystem=true;FString Missing;
@@ -7985,6 +8000,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=UneaseRulesSelfTest(Lines);
  OK&=PlaceSelfTest(Lines);
  OK&=ReachSelfTest(Lines); // M1-REACH-20261121 (S47M1Reach.cpp)
+ OK&=S47ArcadeWakes::SelfTest(Lines); // ARCADE-WAKES-20261122
  // ANYWHERE-20261108: a landing is drawn from the shared place list to open ground out on the land, the same for the same seed and
  // night, at more than a few places over a month; and a call from out there (a landing called in, a driver stuck) reaches the player
  // only where it can be heard: the CB in the truck, or Dale on the walkie in hand. On foot without the walkie: not tonight.
