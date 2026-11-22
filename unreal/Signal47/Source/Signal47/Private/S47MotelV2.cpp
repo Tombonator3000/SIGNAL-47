@@ -1,6 +1,6 @@
 // Unreal-only replacement of the motel presentation. Imported assets never own story interactions.
-#include "HAL/IConsoleManager.h"
 #include "S47MotelV2.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Web.h"
 #include "S47Glow.h"
 #include "S47Three.h"
