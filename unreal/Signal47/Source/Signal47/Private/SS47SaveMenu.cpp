@@ -291,6 +291,7 @@ void SS47SaveMenu::Construct(const FArguments& InArgs)
 	bVhs = S47SaveMenu::Vhs();
 	Slide.SetNumZeroed(8);
 	Rebuild();
+	if (bVhs) PlayT = 0; // the blue PLAY screen on opening too
 	if (O.Mode == TEXT("new") && O.AskCase >= 1 && O.AskCase <= 3)
 	{
 		// SAVE-SAFETY-20261117: NEW GAME over a case with saves asks first (they are archived, never deleted)
@@ -398,13 +399,17 @@ TSharedRef<SWidget> SS47SaveMenu::TapeRow(int32 I)
 {
 	S47_USING_THEME
 	using S47SaveMenuLocal::SS47Pick;
-	const FSlateBrush* SpineOn = Box(Css(0x0b0b0d), Amber(0.85f), 1.5f, 3.f);
+	// SAVE-VHS2-20261122: a cassette seen end-on: black plastic body, lighter ridges top and bottom, the paper label set into it
+	const FSlateBrush* SpineOn = Box(Css(0x0b0b0d), Css(0x4a3a1c), 1.f, 3.f);
 	const FSlateBrush* SpineOff = Box(Css(0x0b0b0d), Css(0x2c2c31), 1.f, 3.f);
+	const FSlateBrush* RidgeTop = Box(Css(0x3a3a40), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* RidgeBot = Box(Css(0x26262b), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* DeckLine = Box(Amber(0.95f), FLinearColor::Transparent, 0.f, 0.f);
 	const FSlateBrush* LabelBlank = Box(Css(0x17171a), Css(0x303035), 1.f, 2.f);
-	const FSlateBrush* LabelOn = Box(Css(0xf3ead2), FLinearColor::Transparent, 0.f, 2.f);
-	const FSlateBrush* LabelOff = Box(Css(0xb0a68c), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* LabelOn = Box(Css(0xf3ead2), Css(0xc4b88e), 1.f, 1.f);
+	const FSlateBrush* LabelOff = Box(Css(0xb0a68c), Css(0x8c8268), 1.f, 1.f);
 	const FSlateBrush* LabelBad = Box(Css(0x9a8a6c), Css(0x6b2d22), 1.f, 2.f);
-	const FSlateBrush* WinBrush = Box(Css(0x15171b), Css(0x3a3c43), 1.f, 3.f);
+	const FSlateBrush* WinBrush = Box(Css(0x040405), Css(0x33353b), 1.f, 2.f);
 	const FSlateBrush* StickRed = Box(Css(0xc4372c), FLinearColor::Transparent, 0.f, 2.f);
 	const FSlateBrush* StickNum = Box(Css(0xdcd2a6), Css(0x85795a), 1.f, 10.f);
 	const FLinearColor InkOn = Ink(), InkOff = Css(0x4a4638), InkBad = Css(0x7a2a1e);
@@ -423,61 +428,78 @@ TSharedRef<SWidget> SS47SaveMenu::TapeRow(int32 I)
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.f)
 				[
-					SNew(SBorder).Padding(Pad(8, 6, 8, 6)).BorderImage_Lambda([IsSel, SpineOn, SpineOff] { return IsSel() ? SpineOn : SpineOff; })
+					SNew(SBorder).Padding(0).BorderImage_Lambda([IsSel, SpineOn, SpineOff] { return IsSel() ? SpineOn : SpineOff; })
 					[
-						SNew(SHorizontalBox)
-						// the spine's little window, with the slot's number on a blank tape
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8 * U, 0)
+						SNew(SOverlay)
+						+ SOverlay::Slot()
 						[
-							SNew(SBox).WidthOverride(34 * U).HeightOverride(24 * U)
+							SNew(SVerticalBox)
+							// the cassette's lighter top ridge
+							+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(3 * U)[SNew(SBorder).BorderImage(RidgeTop).Padding(0)]]
+							+ SVerticalBox::Slot().FillHeight(1.f).Padding(Pad(8, 3 + (I % 2), 8, 3 + ((I / 2) % 2)))
 							[
-								SNew(SBorder).BorderImage(WinBrush).Padding(0).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								SNew(SHorizontalBox)
+								// the spine's little window, with the slot's number on a blank tape
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8 * U, 0)
 								[
-									SNew(STextBlock).Font(Term(18)).ColorAndOpacity(Mute()).Text_Lambda([this, I] { return TapeMeta(I) ? FText::GetEmpty() : (RowNumT.IsValidIndex(I) ? RowNumT[I] : FText::GetEmpty()); })
+									SNew(SBox).WidthOverride(34 * U).HeightOverride(24 * U)
+									[
+										SNew(SBorder).BorderImage(WinBrush).Padding(0).HAlign(HAlign_Center).VAlign(VAlign_Center)
+										[
+											SNew(STextBlock).Font(Term(18)).ColorAndOpacity(Mute()).Text_Lambda([this, I] { return TapeMeta(I) ? FText::GetEmpty() : (RowNumT.IsValidIndex(I) ? RowNumT[I] : FText::GetEmpty()); })
+										]
+									]
 								]
-							]
-						]
-						// the paper label (blank tape: no label)
-						+ SHorizontalBox::Slot().FillWidth(1.f)
-						[
-							SNew(SBorder).Padding(Pad(10, 0, 8, 0)).VAlign(VAlign_Center)
-							.BorderImage_Lambda([this, I, IsSel, LabelBlank, LabelOn, LabelOff, LabelBad]
-							{
-								const FS47SaveMeta* M = TapeMeta(I);
-								return !M ? LabelBlank : S47SaveMenu::Chewed(*M) ? LabelBad : IsSel() ? LabelOn : LabelOff;
-							})
-							[
-								SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)
+								// the paper label (blank tape: no label)
+								+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, (I % 2) * 1.f * U, (I % 3) * 1.5f * U, ((I + 1) % 2) * 1.f * U) // the sticker sits a little crooked
 								[
-									SNew(STextBlock).Font(Hand(30)).Text_Lambda([this, I] { return RowLabelT.IsValidIndex(I) ? RowLabelT[I] : FText::GetEmpty(); })
-									.ColorAndOpacity_Lambda([this, I, IsSel, InkOn, InkOff, InkBad]
+									SNew(SBorder).Padding(Pad(10, 0, 8, 0)).VAlign(VAlign_Center)
+									.BorderImage_Lambda([this, I, IsSel, LabelBlank, LabelOn, LabelOff, LabelBad]
 									{
 										const FS47SaveMeta* M = TapeMeta(I);
-										return FSlateColor(M && S47SaveMenu::Chewed(*M) ? InkBad : IsSel() ? InkOn : InkOff);
+										return !M ? LabelBlank : S47SaveMenu::Chewed(*M) ? LabelBad : IsSel() ? LabelOn : LabelOff;
 									})
+									[
+										SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)
+										[
+											SNew(STextBlock).Font(Hand(30)).Text_Lambda([this, I] { return RowLabelT.IsValidIndex(I) ? RowLabelT[I] : FText::GetEmpty(); })
+											.ColorAndOpacity_Lambda([this, I, IsSel, InkOn, InkOff, InkBad]
+											{
+												const FS47SaveMeta* M = TapeMeta(I);
+												return FSlateColor(M && S47SaveMenu::Chewed(*M) ? InkBad : IsSel() ? InkOn : InkOff);
+											})
+										]
+									]
+								]
+								// the stickers: a small red AUTO, or the manual save's hand-written number
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8 * U, 0, 0, 0)
+								[
+									SNew(SOverlay)
+									+ SOverlay::Slot()
+									[
+										SNew(SBorder).BorderImage(StickRed).Padding(Pad(6, 1, 6, 1))
+										.Visibility_Lambda([this, I] { const FS47SaveMeta* M = TapeMeta(I); return M && !S47SaveMenu::Chewed(*M) && M->Kind == TEXT("auto") ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+										[
+											SNew(STextBlock).Text(FText::FromString(TEXT("AUTO"))).Font(Term(18, 1)).ColorAndOpacity(Css(0xfff3e0))
+										]
+									]
+									+ SOverlay::Slot()
+									[
+										SNew(SBorder).BorderImage(StickNum).Padding(Pad(8, 0, 8, 0))
+										.Visibility_Lambda([this, I] { const FS47SaveMeta* M = TapeMeta(I); return M && !S47SaveMenu::Chewed(*M) && M->Kind != TEXT("auto") ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+										[
+											SNew(STextBlock).Font(Hand(26)).ColorAndOpacity(Css(0x2a2a6a)).Text_Lambda([this, I] { return RowNumT.IsValidIndex(I) ? RowNumT[I] : FText::GetEmpty(); })
+										]
+									]
 								]
 							]
+							// ... and its bottom ridge
+							+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(3 * U)[SNew(SBorder).BorderImage(RidgeBot).Padding(0)]]
 						]
-						// the stickers: a small red AUTO, or the manual save's hand-written number
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8 * U, 0, 0, 0)
+						// SAVE-VHS2-20261122: the thin amber line of a tape that is in the deck
+						+ SOverlay::Slot().HAlign(HAlign_Left)
 						[
-							SNew(SOverlay)
-							+ SOverlay::Slot()
-							[
-								SNew(SBorder).BorderImage(StickRed).Padding(Pad(6, 1, 6, 1))
-								.Visibility_Lambda([this, I] { const FS47SaveMeta* M = TapeMeta(I); return M && !S47SaveMenu::Chewed(*M) && M->Kind == TEXT("auto") ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("AUTO"))).Font(Term(18, 1)).ColorAndOpacity(Css(0xfff3e0))
-								]
-							]
-							+ SOverlay::Slot()
-							[
-								SNew(SBorder).BorderImage(StickNum).Padding(Pad(8, 0, 8, 0))
-								.Visibility_Lambda([this, I] { const FS47SaveMeta* M = TapeMeta(I); return M && !S47SaveMenu::Chewed(*M) && M->Kind != TEXT("auto") ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-								[
-									SNew(STextBlock).Font(Hand(26)).ColorAndOpacity(Css(0x2a2a6a)).Text_Lambda([this, I] { return RowNumT.IsValidIndex(I) ? RowNumT[I] : FText::GetEmpty(); })
-								]
-							]
+							SNew(SBox).WidthOverride(3 * U)[SNew(SBorder).BorderImage(DeckLine).Padding(0).Visibility_Lambda([IsSel] { return IsSel() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })]
 						]
 					]
 				]
@@ -521,6 +543,7 @@ TSharedRef<SWidget> SS47SaveMenu::VhsBody()
 	const FSlateBrush* Bezel = Box(Css(0x17181c), Css(0x3b3d44), 2.f, 16.f);
 	const FSlateBrush* Sleeve = Box(Css(0xe6dcc0), Css(0x8a7e62), 1.f, 2.f);
 	const FSlateBrush* RecDot = Box(Css(0xe0301f), FLinearColor::Transparent, 0.f, 8.f);
+	const FSlateBrush* BlueScreen = Box(Css(0x1d2fb4));
 
 	TSharedRef<SWidget> Crt = SNew(SBox).WidthOverride(620 * U).HeightOverride(364 * U)
 		[
@@ -531,6 +554,8 @@ TSharedRef<SWidget> SS47SaveMenu::VhsBody()
 				+ SOverlay::Slot().Padding(1)
 				[
 					SNew(SImage).Image_Lambda([this] { return ThumbBrush; })
+					// SAVE-VHS2-20261122: the picture fades in once the blue VCR screen is gone
+					.ColorAndOpacity_Lambda([this] { const FS47SaveMeta* M = SelMeta(); const bool bBlue = PlayT >= 0.0 && !Saving() && M && !S47SaveMenu::Chewed(*M); /* same condition as the blue screen: no blue, no fade */ return FSlateColor(FLinearColor(1.f, 1.f, 1.f, !bBlue ? 1.f : FMath::Clamp(float((PlayT - 0.18) / 0.14), 0.f, 1.f))); })
 					.Visibility_Lambda([this] { return ThumbBrush ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -543,6 +568,13 @@ TSharedRef<SWidget> SS47SaveMenu::VhsBody()
 					SNew(SS47TapeFx)
 					.Noise_Lambda([this] { return NoiseT >= 0.0 ? float(NoiseT / 0.4) : -1.f; })
 					.bChewed_Lambda([this] { const FS47SaveMeta* M = SelMeta(); return M && S47SaveMenu::Chewed(*M); })
+				]
+				// SAVE-VHS2-20261122: the blue VCR screen for 0.3 s when a playable tape is chosen; the PLAY below sits on it
+				+ SOverlay::Slot().Padding(1)
+				[
+					SNew(SBorder).BorderImage(BlueScreen).Padding(0)
+					.BorderBackgroundColor_Lambda([this] { return FSlateColor(FLinearColor(1.f, 1.f, 1.f, PlayT < 0.0 ? 0.f : 1.f - FMath::Clamp(float((PlayT - 0.18) / 0.14), 0.f, 1.f))); })
+					.Visibility_Lambda([this] { const FS47SaveMeta* M = SelMeta(); return PlayT >= 0.0 && !Saving() && M && !S47SaveMenu::Chewed(*M) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				]
 				+ SOverlay::Slot()[Scanlines(0.3f)]
 				// the VCR's on-screen display: PLAY (load), REC with its red dot (save), STOP (nothing to play)
@@ -830,6 +862,7 @@ void SS47SaveMenu::Tick(const FGeometry& G, const double InCurrentTime, const fl
 		const int32 Sel = SelIdx();
 		for (int32 I = 0; I < Slide.Num(); ++I) Slide[I] = FMath::FInterpTo(Slide[I], (I == Sel && !Ask.IsSet()) ? 24.f * S47Theme::U : 0.f, InDeltaTime, 14.f);
 		if (NoiseT >= 0.0) { NoiseT += InDeltaTime; if (NoiseT > 0.4) NoiseT = -1; }
+		if (PlayT >= 0.0) { PlayT += InDeltaTime; if (PlayT > 0.32) PlayT = -1; }
 	}
 }
 
@@ -844,6 +877,7 @@ void SS47SaveMenu::Pick(int32 C, int32 R)
 		// SAVE-VHS-20261122: another tape: the rack and the words are made again, the picture tracks for a moment, the tape clunks
 		Rebuild();
 		NoiseT = 0;
+		PlayT = 0;
 		PlayTape(TEXT("thudSoft"), 0.22f, 1.6f);
 	}
 }

@@ -2,6 +2,7 @@
 #include "S47Album.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Dossier.h"
 #include "S47CalicheAccess.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
@@ -32,6 +33,7 @@
 #include "S47WeekCasePost.h"
 #include "S47World.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -48,6 +50,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Siege,Log,All);
 // window, the flash at his door), the board and plank the player shuts the shack with, the sounds the game has (the gravel steps on
 // a roof as S47RoofSteps plays them, the metal tap, the dog, DevWaves' shotgun takes), the album's frames, the tiers, the night's
 // danger count, FS47Taken and its gate, the records. Nothing of it is built until a siege's night needs it, and then once.
+// SCEN-DOSSIER-JN-20261122: what the player gets of them (SHAPE at the glass and on film, TAPE, GROUND under the openings, ANIMALS: the
+// dog) goes in the dossier file of the small ones at the siege (S47Dossier::EKind::Siege; the prints by the night they stood there;
+// s47.dossier.Later 0: the night's records only, as before).
 namespace S47Hap
 {
  FString ClockText(double Clock);
@@ -70,6 +75,7 @@ struct FS47SiegeWorld
  // across the back door), wanted shut and how far across (0 open, 1 shut, ShutSeconds to go across).
  TWeakObjectPtr<UStaticMeshComponent> Body2,Pane,Board,Plank;
  TWeakObjectPtr<UMaterialInstanceDynamic> Sheen2;
+ TWeakObjectPtr<USpotLightComponent> Key2; // the second body's own night light (its lighting channel 1, as the first body's FarBeam)
  TWeakObjectPtr<UPointLightComponent> Glow,Kitchen,Muzzle;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Hen,Prints;
  bool bBuilt=false,bBuildTried=false,bUsable=false,bBodyMissing=false;
@@ -99,12 +105,38 @@ namespace S47SiegePlayLocal
 {
  using EShelter=FS47Siege::EShelter;
  const TCHAR* const Body=TEXT("glimpse_kelly");
- constexpr uint32 Pale=0xcfd6cc;
- constexpr double PaleBase=.14,PaleLit=.9;
+ // SCEN-JN-LOOK-20261122 (d173, L's 02-window: «a flat uniform grey silhouette, like an unlit cutout»): the figure was drawn with only
+ // the added unlit pale over it (PropSheen, .14 of a near-white) and no light on it at a window at night, so the pale was all there
+ // was of it. Now Tom's figure keeps its own skin and is lit: a night light on the body alone (lighting channel 1: FProp::FarBeam for
+ // the first body, Key2 for the second), from above and on the side of the one looking, NightCd at rest and LitCd more while a light
+ // is on it (the flash, the lamp, the truck's lights: LitK); the pale only a trace, so the ears' outline holds against the dark.
+ constexpr uint32 Pale=0xb4bbb0;
+ constexpr double PaleBase=.02,PaleLit=.06;
+ constexpr double NightCd=180,LitCd=2600,KeyBackM=2.4,KeyUpM=4.2,KeyRadiusM=1.1,KeyAimUp=.55;
+ const FLinearColor KeyColour(1.f,.9f,.72f); // (the first body's FarBeam has this colour: the two alike)
+ // Where the night light comes from for a figure at At seen from Eye, and the point on it aimed at.
+ FVector KeyFrom(const FVector& At,const FVector& Eye){const FVector Flat=FVector(Eye.X-At.X,0,Eye.Z-At.Z).GetSafeNormal();return At+Flat*KeyBackM+FVector(0,KeyUpM,0);}
+ // A spot on the second body alone from From onto Aim, Cd candelas (0: off), as FS47Happenings::PropBeam aims the first body's.
+ void AimKey(USpotLightComponent* Sp,const FVector& From,const FVector& Aim,double Cd)
+ {
+  if(!Sp)return;
+  const bool bLit=Cd>1.&&FMath::IsFinite(Cd);
+  if(bLit)
+  {
+   const double Dist=FMath::Max(1.,(Aim-From).Size());
+   const float Cone=float(FMath::RadiansToDegrees(FMath::Atan(KeyRadiusM/Dist)))+1.f;
+   Sp->SetWorldLocationAndRotation(S47Three::ToUE(From),(S47Three::ToUE(Aim)-S47Three::ToUE(From)).Rotation());
+   Sp->SetOuterConeAngle(Cone);Sp->SetInnerConeAngle(Cone*.75f);Sp->SetAttenuationRadius(float(Dist*200.));Sp->SetIntensity(float(Cd));
+  }
+  else Sp->SetIntensity(0.f);
+  if(Sp->IsVisible()!=bLit)Sp->SetVisibility(bLit);
+ }
  constexpr double ShutSeconds=2.5;                   // the board or the plank going across
  constexpr double LookDeg=26,LookM=8,RoofLookDeg=9,RoofLookM=70;
  constexpr double StillDegPerS=22,StillMps=.3;
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("siege_%s_d%d"),What,Night);}
+ // SCEN-DOSSIER-JN-20261122: into the dossier, once a key (FS47FreeformSession::TagEvidence refuses one it has)
+ void DossierTag(FS47FreeformSession* F,const FString& K,S47Dossier::EType Type,int32 Night){if(F&&S47Dossier::LaterOwn())F->TagEvidence(K,S47Dossier::EKind::Siege,Type,Night);}
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  double AngleDeg(const FVector& Fwd,const FVector& To){return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Fwd.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));}
  // Baca's place, the site's own metres (S47TownSites' "baca": the house x -13 to -3, z -4 to 4, its porch side south; the shed; the round
@@ -166,6 +198,7 @@ void FS47Happenings::SiegeStop()
  for(TWeakObjectPtr<UStaticMeshComponent>& C:W.Hen)Off(C.Get());
  for(TWeakObjectPtr<UStaticMeshComponent>& C:W.Prints)Off(C.Get());
  for(UPointLightComponent* L:{W.Glow.Get(),W.Kitchen.Get(),W.Muzzle.Get()})if(IsValid(L)){L->SetVisibility(false);L->SetIntensity(0.f);}
+ if(USpotLightComponent* K2=W.Key2.Get();IsValid(K2)){K2->SetVisibility(false);K2->SetIntensity(0.f);}
  // (the board and the plank belong to the shack's room: they are hidden with the road's own area, and stay where they were put)
  // The first body is the shared glimpse prop (Tom's figure): put away here too, or it stays at the window (the frame's own hide asks
  // only while it is drawn).
@@ -326,6 +359,13 @@ void FS47Happenings::StepSiege(double Dt)
      UStaticMeshComponent* B2=Part(TEXT("S47Siege_Body2"),Km,nullptr,false);
      B2->SetCastShadow(true);B2->bNeverDistanceCull=true;B2->LDMaxDrawDistance=0.f;B2->SetCachedMaxDrawDistance(0.f);
      W.Body2=B2;
+     // Its night light, on it alone (SCEN-JN-LOOK-20261122): lighting channel 1, as the glimpse props' FarBeam.
+     B2->SetLightingChannels(true,true,false);
+     auto* K2=NewObject<USpotLightComponent>(Wb,MakeUniqueObjectName(Wb,USpotLightComponent::StaticClass(),FName(TEXT("S47Siege_Key2"))));
+     K2->SetupAttachment(Wb->GetRootComponent());K2->SetMobility(EComponentMobility::Movable);K2->SetIntensityUnits(ELightUnits::Candelas);K2->SetIntensity(0.f);
+     K2->SetLightingChannels(false,true,false);K2->SetCastShadows(false);K2->SetIndirectLightingIntensity(0.f);K2->SetVolumetricScatteringIntensity(0.f);
+     K2->SetAffectTranslucentLighting(false);K2->SetLightColor(KeyColour);K2->SetVisibility(false);K2->RegisterComponent();
+     W.Key2=K2;
      if(UMaterialInterface* Add=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Unlit_Add.M_Web_Unlit_Add"),nullptr,LOAD_NoWarn|LOAD_Quiet))
      {
       UMaterialInstanceDynamic* Sh=UMaterialInstanceDynamic::Create(Add,Wb);Sh->SetScalarParameterValue(TEXT("UseMap"),0.f);Sh->SetScalarParameterValue(TEXT("Opacity"),1.f);
@@ -553,7 +593,7 @@ void FS47Happenings::StepSiege(double Dt)
  {
   FVector At;
   if(At3(bBaca?SiteRoad(DogX,DogZ):Place,.2,At)){Snd(TEXT("dog1"),At,.75f,1.55f,0,0);Snd(TEXT("dog0"),At,.28f,1.3f,900,1.3f);Snd(TEXT("dog0"),At,.18f,1.4f,700,3.4f);}
-  F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Siege::DogsRecord(PlaceId,ClkText()));
+  F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Siege::DogsRecord(PlaceId,ClkText()));S47SiegePlayLocal::DossierTag(F,Key(TEXT("dogs"),Night),S47Dossier::EType::Animals,Night);
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege: the dog yelps and goes under the house (night %d %s)"),Night,*ClkText());
  }
  // The roof: quick small steps that scratch (gravel steps played high and close together), on the shelter's roof in the siege, on the
@@ -593,7 +633,7 @@ void FS47Happenings::StepSiege(double Dt)
  }
  if(O.bSeen)
  {
-  F->RecordEvidence(Key(TEXT("window"),Night),FS47Siege::WindowRecord(PlaceId,W.FrameKind,O.SeenAt,ClkText()));
+  F->RecordEvidence(Key(TEXT("window"),Night),FS47Siege::WindowRecord(PlaceId,W.FrameKind,O.SeenAt,ClkText()));S47SiegePlayLocal::DossierTag(F,Key(TEXT("window"),Night),S47Dossier::EType::Shape,Night);
   Deed(TEXT("You saw a small face with big pointed ears close to the glass."));
   OtherNoticed(TEXT("visit"),Key(TEXT("window"),Night));
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege: seen %s (night %d %s)"),*FS47Siege::OpeningWords(W.FrameKind,O.SeenAt),Night,*ClkText());
@@ -626,7 +666,7 @@ void FS47Happenings::StepSiege(double Dt)
  if(W.MuzzleAge>=0){W.MuzzleAge+=Dt;if(UPointLightComponent* Mz=W.Muzzle.Get()){if(W.MuzzleAge>.11){Mz->SetIntensity(0.f);Mz->SetVisibility(false);W.MuzzleAge=-1;}}}
  if(O.bShape)
  {
-  F->RecordEvidence(Key(TEXT("shape"),Night),FS47Siege::ShapeRecord(ClkText(),O.bMore));
+  F->RecordEvidence(Key(TEXT("shape"),Night),FS47Siege::ShapeRecord(ClkText(),O.bMore));S47SiegePlayLocal::DossierTag(F,Key(TEXT("shape"),Night),S47Dossier::EType::Shape,Night);
   Deed(TEXT("You photographed a small figure at the glass with the light on it."));
   M->RequestAutosave();
  }
@@ -639,7 +679,7 @@ void FS47Happenings::StepSiege(double Dt)
  }
  if(O.bTape)
  {
-  F->RecordEvidence(Key(TEXT("tape"),Night),FS47Siege::TapeRecord(PlaceId,ClkText()));
+  F->RecordEvidence(Key(TEXT("tape"),Night),FS47Siege::TapeRecord(PlaceId,ClkText()));S47SiegePlayLocal::DossierTag(F,Key(TEXT("tape"),Night),S47Dossier::EType::Tape,Night);
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege: the roof and the glass on the field recorder (night %d)"),Night);
  }
  // The idling truck stirs them: once a night, their attention.
@@ -730,14 +770,18 @@ void FS47Happenings::StepSiege(double Dt)
   const FVector To=W.Eye-At;const double Yaw=FMath::Atan2(To.X,To.Z);
   const FQuat Tilt=W.Jolt[S]>0?FQuat(FVector(FMath::Cos(Yaw),0,-FMath::Sin(Yaw)),-.32*W.Jolt[S]):FQuat::Identity;
   const float Glow=float(PaleBase+PaleLit*W.LitK[S]);
+  // Its night light (SCEN-JN-LOOK-20261122): from above, on the side of the one looking; more while a light is on it.
+  const FVector KeyAt=KeyFrom(At,W.Eye),KeyAim=At+FVector(0,KeyAimUp,0);
+  const double KeyCd=NightCd+LitCd*W.LitK[S];
   if(S==0)
   {
    static const FString BodyKind(Body);
    FProp* P=W.bBodyMissing||(!bShow&&!W.bFig[S])?nullptr:bShow?Prop(BodyKind):FindProp(BodyKind); // (Tom's figure is private: a build without it asks no more)
    if(P)
    {
-    if(bShow){PoseProp(*P,At,Yaw,Tilt);PropSheen(*P,Pale,Glow);}
-    ShowProp(*P,bShow);
+    if(bShow)PoseProp(*P,At,Yaw,Tilt);
+    ShowProp(*P,bShow); // (hidden: its beam and its pale are put out with it)
+    if(bShow){PropSheen(*P,Pale,Glow);PropBeam(*P,KeyAt,KeyAim,KeyCd,KeyRadiusM);}
    }
    else if(bShow&&!W.bBodyMissing){W.bBodyMissing=true;UE_LOG(LogS47Siege,Display,TEXT("S47: siege: no body for them in this build (Tom's figure is private): nothing is drawn, only heard"));}
    W.bFig[S]=bShow&&P!=nullptr;
@@ -750,6 +794,7 @@ void FS47Happenings::StepSiege(double Dt)
     if(UMaterialInstanceDynamic* Sh=W.Sheen2.Get())Sh->SetScalarParameterValue(TEXT("Brightness"),Glow);
    }
    if(B2->IsVisible()!=bShow)B2->SetVisibility(bShow,true);
+   AimKey(W.Key2.Get(),KeyAt,KeyAim,bShow?KeyCd:0.);
    W.bFig[S]=bShow;
   }
   else W.bFig[S]=false;
@@ -812,7 +857,7 @@ void FS47Happenings::StepSiege(double Dt)
    const bool bCabPrints=W.LastKind!=EShelter::Room;
    FString Text=FS47Siege::PrintsRecord(PlaceId,bCabPrints?EShelter::Cab:EShelter::Room);
    if(bCabPrints&&(SiegeS.UsedMask()&4u))Text+=TEXT(" ")+FS47Siege::HoodRecord();
-   F->RecordEvidence(Key(TEXT("prints"),Of),Text);
+   F->RecordEvidence(Key(TEXT("prints"),Of),Text);S47SiegePlayLocal::DossierTag(F,Key(TEXT("prints"),Of),S47Dossier::EType::Ground,Of);
    Deed(TEXT("You found small clawed prints in the dust under the windows."));
    UE_LOG(LogS47Siege,Display,TEXT("S47: siege: the prints found at %.1f m (%s)"),AwayFrom(NearAt),Daylight(Clock)?TEXT("by day"):TEXT("by the lamp"));
    M->RequestAutosave();

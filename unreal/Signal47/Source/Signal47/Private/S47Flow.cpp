@@ -130,6 +130,9 @@
 #include "SS47Ending.h"
 #include "SS47Notebook.h"
 #include "SS47SaveMenu.h"
+
+// SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
+static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
 #include "SS47Screens.h"
 #include "SS47Settings.h"
 #include "SS47Widgets.h"
@@ -893,6 +896,15 @@ void US47Flow::ShowTitle()
  };
 	// Continue uses the story name, including legacy numbered save metadata.
 	O.Cont = Cont ? FString::Printf(TEXT("CASE %d \u00B7 %s \u00B7 %s \u00B7 %s"), Cont->CaseId, *(Cont->Chapter.StartsWith(TEXT("FREEFORM")) ? Cont->Chapter : S47Theme::ChapterLine(Cont->Chapter).Key), *Cont->Clock, *Cont->Place.ToUpper()) : FString();
+	// SAVE-VHS2-20261122: a tiny line under Continue: the tape's label and the first sentence of its synopsis (s47.ui.TitleTape 0: none)
+	if (Cont && CVarTitleTape.GetValueOnGameThread() != 0 && S47SaveMenu::Vhs() && !S47SaveMenu::Chewed(*Cont))
+	{
+		FString Syn = S47SaveMenu::SynopsisOf(*Cont);
+		int32 End = INDEX_NONE;
+		for (int32 K = 0; K < Syn.Len(); ++K) if ((Syn[K] == TEXT('.') || Syn[K] == TEXT('!') || Syn[K] == TEXT('?')) && (K + 1 >= Syn.Len() || FChar::IsWhitespace(Syn[K + 1]))) { End = K; break; }
+		if (End != INDEX_NONE) Syn.LeftInline(End + 1);
+		O.Cont += TEXT("\n") + S47SaveMenu::TapeLabel(*Cont) + (Syn.IsEmpty() ? FString() : TEXT(" \u2014 ") + Syn); // (after a newline: the title splits it off)
+	}
 	// Quit: the desktop's way out
 	O.OnDev = [this] { OpenDev(); };
 	// INVASION (Tom 16 Nov: «Endre tittelen til INVASION i startmenyen»; was the DEV TOY wave shooter): the same entry as F10 but in a

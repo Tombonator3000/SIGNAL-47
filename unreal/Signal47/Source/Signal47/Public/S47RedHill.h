@@ -27,8 +27,8 @@
 //                  permitting; otherwise it goes on round).
 //   5 consequences the night's records (redhill_*_d<N>), the night log's lines, the attention (into the mist, the faint), the lost time,
 //                  FS47Taken's own record; the counter reads the top for a day and a half after (SourceK); the stripe by daylight.
-// No dossier file yet: Tom gave J to N files of their own, and the dossier's kinds are one shared list (S47Dossier::EKind) that the five
-// scenarios must extend together, so the evidence boxes are kept as records here (their keys name the box) until then.
+// SCEN-DOSSIER-JN-20261122: the evidence boxes are records here (their keys name the box) and go in the dossier's own kind for it, the
+// tall one in the red mist (S47Dossier::EKind::RedMist: SHAPE, GROUND, LAMP, GEIGER; the camera's claim is strange.redmist).
 // s47.scen.RedHill (1): 0 the scenario never runs, exactly as before. s47.scen.RedHillNausea (1): 0 no sickness filter on the picture,
 // the breath and dark edges (the warnings' too: they keep the held light and the low tone) or the legs; the colour going while it
 // looks at the player is its look and stays (the rule and its time still run). Pure: no world. FS47Happenings (S47RedHillPlay.cpp)

@@ -2,9 +2,14 @@
 #include "S47DevEvents.h"
 #include "S47Dossier.h"
 #include "S47Freeform.h"
+#include "S47Grade.h"
+#include "S47Haulroad.h"
 #include "S47Main.h"
+#include "S47Pump.h"
+#include "S47RedHill.h"
 #include "S47Rhythm.h"
 #include "S47RuleBreak.h"
+#include "S47Siege.h"
 #include "S47Thoughts.h"
 
 // F10, "Evidence dossier (M3)" (EVIDENCE-DOSSIER-20261113): sample evidence for the files of the unknown, for a quick look at the stamp,
@@ -83,7 +88,7 @@ void FS47DevFreeform::AddDossier(FS47DevEvents& E)
   UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier habit: %s"),*Said);
   Tell(true,Said,12);
  });
- E.AddFreeform(DossierGroup,TEXT("Dossier: the pacing from the gates (slice 2)"),TEXT("from director.json as the game has it now: the first night each of the five can be at MARKS and at HABITS in the best case (0: never), and the night HABITS waits for"),[this]
+ E.AddFreeform(DossierGroup,TEXT("Dossier: the pacing from the gates (slice 2)"),TEXT("from director.json as the game has it now: the first night each kind can be at MARKS and at HABITS in the best case (0: never; the five after the month counted on to night 60), and the night HABITS waits for"),[this]
  {
   FS47FreeformSession* F=Session();
   if(!F||!M||!M->Rhythm){Tell(false,TEXT("Freeform only"));return;}
@@ -92,9 +97,15 @@ void FS47DevFreeform::AddDossier(FS47DevEvents& E)
   S47Dossier::FGates G;
   G.Visit=FS47FreeformSession::DossierVisitFrom(R);G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=FS47FreeformSession::DossierHabitsFrom(R);G.Take=1;
+  // SCEN-DOSSIER-JN-20261122: the five after the month from their scenarios' first nights, counted on past the month
+  G.Visor=FS47Grade::FirstNight;G.Claws=FS47Pump::FirstNight;G.Siege=FS47Siege::FirstNight;G.RedMist=FS47RedHill::FirstNight;G.Haul=FS47Haulroad::FirstNight;
   FString Said=FString::Printf(TEXT("HABITS from night %d. "),G.HabitsFrom);
   for(int32 K=0;K<int32(S47Dossier::EKind::Count);++K)
-   Said+=FString::Printf(TEXT("%s: MARKS %d, HABITS %d. "),S47Dossier::KindId(S47Dossier::EKind(K)),S47Dossier::Earliest(S47Dossier::EKind(K),S47Dossier::EStage::Marks,G),S47Dossier::Earliest(S47Dossier::EKind(K),S47Dossier::EStage::Habits,G));
+  {
+   const S47Dossier::EKind Kind=S47Dossier::EKind(K);const int32 Last=S47Dossier::Later(Kind)?60:30;
+   Said+=FString::Printf(TEXT("%s: MARKS %d, HABITS %d%s. "),S47Dossier::KindId(Kind),S47Dossier::Earliest(Kind,S47Dossier::EStage::Marks,G,Last),S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G,Last),
+    S47Dossier::Later(Kind)?TEXT(" (after the month)"):TEXT(""));
+  }
   UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier pacing: %s"),*Said);
   Tell(true,Said,16);
  });

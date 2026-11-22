@@ -33,7 +33,8 @@
 //                  siege_shape_d, siege_tape_d, siege_end_d, siege_prints_d, siege_hood_d), the small prints under every opening they
 //                  stood at until the next evening, claw marks in the dust of the hood, Baca's word the next evening; left alone, Baca is
 //                  gone some days (FS47Visitors::VanishBaca: his door stands open). The photograph is the camera's own claim.
-// No dossier file of its own yet (Tom: J to N get files of their own; S47Dossier has five kinds): its finds are plain night records.
+// Its finds are night records, and (SCEN-DOSSIER-JN-20261122) the dossier's own kind for them, the small ones at the siege
+// (S47Dossier::EKind::Siege: the glass and the photograph SHAPE, the roof TAPE, the prints GROUND, the dog ANIMALS; strange.siege on film).
 // It never breaks the month's rules: never before night 34; the figures come only in the full tier where the player is and when near
 // contact may (S47NightTiers), the siege is the night's dangerous meeting and needs the night's count to have room, a taking only through
 // FS47Taken::Gate and only with the player out alone. s47.scen.Siege (1): 0 nothing of it, as before. -S47SiegeTest (S47SiegeTest.cpp).

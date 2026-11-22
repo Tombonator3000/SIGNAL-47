@@ -91,17 +91,29 @@ float FS47RedHill::SourceK(bool bUpNow,double InUpFor,int32 InMetNight,int32 Nig
 }
 TArray<FS47RedHill::FPatch> FS47RedHill::StripeParts(int32 Seg)
 {
+ // SCEN-JN-LOOK-20261122 (d173, M's 04-stripe-in-the-lamp: «big flat yellow cards on the ground»): it was six boards a pace wide and 3 cm
+ // thick, pale tan, lit flat by the lamp, each standing off the hollows (a segment lies on its slope as a whole). Now the ground itself is
+ // marked: scorched blots end to end, ellipsoids so flat that their rims go into the ground with no edge to catch the lamp, darker than the
+ // land so the stripe reads burnt by night and by day; on them the dead grass laid down along the line, short straw-coloured stalks
+ // leaning either way; and the dead insects, more near the top (segment 0).
  TArray<FPatch> Out;
  FRandomStream R(int32(7919u*uint32(FMath::Clamp(Seg,0,99)+3)+11u));
- constexpr int32 Patches=6;
- for(int32 I=0;I<Patches;++I)
+ constexpr int32 Blots=6,Stalks=12;
+ for(int32 I=0;I<Blots;++I)
  {
-  // Dead grass a pace wide, yellow and scorched by turns, laid end to end along the segment (local z), a little off the line.
-  FPatch Pa;const double Z=-StripeSegM*.5+(I+.5)*StripeSegM/Patches;
-  Pa.At=FVector(R.FRandRange(-.18f,.18f),.02,Z+R.FRandRange(-.2f,.2f));
-  Pa.Size=FVector(R.FRandRange(.6f,.9f),.03,StripeSegM/Patches*R.FRandRange(.85f,1.05f));
-  Pa.Yaw=R.FRandRange(-.07f,.07f);Pa.Colour=I%2?0x5c4a2eu:0x8f7d52u;
+  FPatch Pa;Pa.bBall=true;const double Z=-StripeSegM*.5+(I+.5)*StripeSegM/Blots;
+  Pa.At=FVector(R.FRandRange(-.14f,.14f),.002,Z+R.FRandRange(-.25f,.25f));
+  Pa.Size=FVector(R.FRandRange(.55f,.8f),.026,StripeSegM/Blots*R.FRandRange(1.05f,1.3f));
+  Pa.Yaw=R.FRandRange(-.12f,.12f);Pa.Colour=I%2?0x2c241au:0x40362au;
   Out.Add(Pa);
+ }
+ for(int32 I=0;I<Stalks;++I)
+ {
+  FPatch St;const double Z=-StripeSegM*.5+(I+R.FRandRange(.1f,.9f))*StripeSegM/Stalks;
+  St.At=FVector(R.FRandRange(-.3f,.3f),.016,Z);
+  St.Size=FVector(R.FRandRange(.03f,.055f),.01,R.FRandRange(.28f,.55f));
+  St.Yaw=(R.FRand()<.5f?-1.:1.)*R.FRandRange(.12f,.6f);St.Colour=I%3?0x6a5c3eu:0x857451u;
+  Out.Add(St);
  }
  // The dead insects, more of them near the top (segment 0).
  const int32 Bugs=FMath::Max(2,7-Seg);

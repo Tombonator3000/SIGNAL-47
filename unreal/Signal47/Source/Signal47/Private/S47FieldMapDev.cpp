@@ -18,6 +18,7 @@
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
 #include "S47WardReport.h"
+#include "S47WardPhoto.h"
 #include "S47Answer.h"
 #include "S47Weather.h"
 #include "S47Flashlight.h"
@@ -397,6 +398,26 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 		if (M && M->Story && M->UI) for (const FS47Doc& D : M->Story->Docs()) if (D.Id.StartsWith(FString::Printf(TEXT("ward-query-%d-"), Week))) { M->UI->Document(D); break; }
 		Pictured(TEXT("ward"), 1.f);
 		Tell(bSent && TrustAfter <= TrustBefore - 2, FString::Printf(TEXT("Week %d: trust %d to %d, %d found out"), Week, TrustBefore, TrustAfter, Fs->WardReport->CaughtCount()));
+	});
+	// WARD-BEST-PHOTO-20261122 (S47WardPhoto.h): her reply now, reading the best of the prints there are (s47.photo.WardReads)
+	E.AddFreeform(WardGroup, TEXT("Ward report: her reply now, reading the week's best print"), TEXT("this week's report telexed whole if it is not, read by her office now whatever the hour; her reply with the best of the week's prints developed so far (or her line for none), opened; again: read anew, trust untouched"), [this, Pictured]
+	{
+		FS47FreeformSession* Fs = Session();
+		if (!Fs || !Fs->WardReport) { Tell(false, TEXT("no weekly report in this run")); return; }
+		const int32 TrustBefore = Fs->WardReport->Trust();
+		FString Page;
+		const int32 Week = Fs->WardReport->DevReplyNow(Page);
+		const FS47WardReport::FReport* Rep = Week > 0 ? Fs->WardReport->Reports().FindByPredicate([Week](const FS47WardReport::FReport& X) { return X.Week == Week; }) : nullptr;
+		if (M && M->UI && !Page.IsEmpty())
+		{
+			FS47Doc D;
+			D.Id = FString::Printf(TEXT("telex-wardreport-%d"), Week); D.Title = FString::Printf(TEXT("Dr. Ward's office: your weekly report, week %d"), Week);
+			D.Kind = TEXT("telex"); D.Stamp = TEXT("TELEX / READ"); D.Page = Page; D.Transcript = Page;
+			M->UI->Document(D);
+		}
+		Pictured(TEXT("ward"), 1.f);
+		Tell(Week > 0 && Rep, Week > 0 && Rep ? FString::Printf(TEXT("Week %d: best print %s, trust %d to %d%s"), Week, Rep->Photo.IsEmpty() ? TEXT("none") : *Rep->Photo, TrustBefore, Fs->WardReport->Trust(),
+			S47WardPhoto::On() ? TEXT("") : TEXT(" (s47.photo.WardReads 0: no reading)")) : FString(TEXT("no report to read this week")));
 	});
 
 	// ---- the array held off schedule, and the answer (ANSWER-20261108) ----
