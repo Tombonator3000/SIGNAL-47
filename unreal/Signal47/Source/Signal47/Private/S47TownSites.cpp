@@ -370,7 +370,7 @@ namespace S47TownSitesLocal
 			{
 				constexpr double Tilt = 38., Ct = .788, St = .616;   // cos and sin of Tilt
 				Put(0, 0, .5, .5, .15, 0x8f8c84, 0, true, 0);
-				Put(0, 0, .12, .12, 1.75, 0x8a8d88, 0, true, 0);
+				Put(0, 0, .12, .12, 2.1, 0x8a8d88, 0, true, 0);
 				Put(0, 0, 3.0, 3.0, .07, 0xd9d4c6, 2.1, true, Tilt);
 				Put(-.65 * St, 0, .07, .07, 1.3, 0x59594f, 2.1 + .65 * Ct, true, Tilt);
 				Put(-1.35 * St, 0, .24, .24, .14, 0x3a3a38, 2.1 + 1.35 * Ct, true, Tilt);
