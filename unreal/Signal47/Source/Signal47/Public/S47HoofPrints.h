@@ -28,6 +28,39 @@ namespace S47HoofPrints
  inline bool Live(bool bDone,double Until,double Clock){return !bDone&&!(Until>0&&Clock>=Until);}
  // Drawn: a live cattle ring's, not on hard ground.
  inline bool Drawn(const FString& Kind,bool bDone,double Until,double Clock,bool bHard){return Kind==TEXT("cattle")&&Live(bDone,Until,Clock)&&!bHard;}
+
+ // COW-TRACKS-20261122 (PLASTER-CAST-20261114 «Mangler: kuspor å støpe i»). Three looks for the cards: Herd, the cattle ring's milling
+ // prints (Layout); Claw, the d163 trail of clawed prints up out of the arroyo (ClawTrail); Trail, an ordinary cow's walking line
+ // (HoofTrail: S47CowTracks lays them by the herd and at the two waters). Each layout's first print is the one a cast is poured in.
+ enum class ELook : uint8 { Herd=0, Claw, Trail };
+ SIGNAL47_API TArray<FHoof> ClawTrail();
+ // A cow's walk toward -z ending at the origin (the front print, the clearest), the left and right feet a track's width apart, a step
+ // about a third of a metre, the hind foot now and then set down on the front one's print. bBack: at the front she stopped, milled
+ // and went back the way she came, a second line beside the first with the toes the other way. The same every time for a Seed.
+ SIGNAL47_API TArray<FHoof> HoofTrail(int32 Seed,bool bBack);
+ SIGNAL47_API TArray<FHoof> PrintsOf(ELook Look,int32 Seed,bool bBack=false);
+ inline constexpr double TrailStepM=.34,TrailHalfWidthM=.15,TrailBackOffM=.7;
+
+ // CODEX-TRACKS-20261122: Codex' photographed tracks (Tools/codexart/import_rows.json: the hoof sheet and the claw sheet, three prints
+ // each in pale caliche, seen from above), drawn one print to a card by cropping the sheet (the web material's MapU and MapV) with a
+ // soft oval alpha so the photograph's ground fades into the land's. Loaded softly by path: until they are imported, or with
+ // s47.cast.CodexTracks 0, the drawn maps stand as before. The Herd look keeps its drawn map (the sheets show a line, not milling).
+ inline const TCHAR* const CodexHoof=TEXT("/Game/CodexArt/Tracks/T_TracksHoof");
+ inline const TCHAR* const CodexClaw=TEXT("/Game/CodexArt/Tracks/T_TracksClaw");
+ struct FCrop{double U=.5,V=.5,Size=.3;};
+ // The Index'th print on a sheet (any index: taken round the three), its middle and the square round it in the sheet's 0..1; the
+ // toe toward small v, as the drawn maps have it.
+ SIGNAL47_API FCrop PhotoPrint(bool bClaw,int32 Index);
+ // The card's side against the drawn one's for the same print (the crop holds the print and the ground round it).
+ inline double PhotoCardK(bool bClaw){return bClaw?1.:1.25;}
+ // The photograph's ground brought to the land's sand (the web material's Color multiplies the sheet).
+ SIGNAL47_API FLinearColor PhotoTint(bool bClaw);
+ // The soft oval a photograph's card is seen through, 0 to 1 (the web material's alpha map reads its green).
+ SIGNAL47_API double PhotoMask(double U,double V);
+ SIGNAL47_API bool CodexOn(); // s47.cast.CodexTracks (1)
+ SIGNAL47_API bool CodexWanted(ELook Look); // CodexOn and not the Herd look
+ // The sheet, when this build has it imported (nullptr until then; asked of the disk once, loaded again only after it was let go).
+ SIGNAL47_API UTexture2D* CodexMap(bool bClaw);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
 
@@ -35,21 +68,27 @@ namespace S47HoofPrints
 class SIGNAL47_API FS47HoofPrintCards
 {
 public:
- explicit FS47HoofPrintCards(bool bInClawTrail=false):bClawTrail(bInClawTrail){}
+ explicit FS47HoofPrintCards(bool bInClawTrail=false):Look(bInClawTrail?S47HoofPrints::ELook::Claw:S47HoofPrints::ELook::Herd){}
+ explicit FS47HoofPrintCards(S47HoofPrints::ELook InLook):Look(InLook){}
  // Laid round Center (three, world), turned by Yaw as the site is (S47Three::Euler(0,Yaw,0)), each on the ground Floor gives there
  // (not finite: Center's height). Key: the site; laid again only when it changes, a card has gone, or the ground is measured now
  // (bMeasured) and was not before.
- void Show(AActor* Owner,const FString& Key,const FVector& Center,double Yaw,int32 Seed,const TFunction<double(double,double)>& Floor,bool bMeasured);
+ // (CODEX-TRACKS-20261122: laid again too when the photographed sheet comes or goes, or s47.cast.CodexTracks is changed.)
+ // bBack: the Trail look's turn back (HoofTrail).
+ void Show(AActor* Owner,const FString& Key,const FVector& Center,double Yaw,int32 Seed,const TFunction<double(double,double)>& Floor,bool bMeasured,bool bBack=false);
  void Hide();
  int32 Shown() const{return bVisible?Used:0;}
+ bool PhotoShown() const{return bVisible&&bLaidPhoto;}
+ S47HoofPrints::ELook LookOf() const{return Look;}
 private:
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Cards;
- TWeakObjectPtr<UTexture2D> Map;
+ TWeakObjectPtr<UTexture2D> Map,Mask;
  TWeakObjectPtr<AActor> For;
  FString LaidKey;
  int32 Used=0;
- bool bLaidMeasured=false,bVisible=false;
- bool bClawTrail;
+ bool bLaidMeasured=false,bVisible=false,bLaidPhoto=false;
+ S47HoofPrints::ELook Look;
  UTexture2D* MapFor();
+ UTexture2D* MaskFor();
  UStaticMeshComponent* Card(AActor* Owner,int32 I);
 };

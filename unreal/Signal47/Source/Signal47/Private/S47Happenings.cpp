@@ -2478,6 +2478,7 @@ void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
   else continue;
   Out.Add(G);
  }
+ PumpCastGround(Out); // COW-TRACKS-20261122
 }
 void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
 {

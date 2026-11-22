@@ -17,6 +17,8 @@
 #include "S47Flashlight.h"
 #include "S47Script.h"
 #include "S47Dossier.h"
+#include "S47CowTracks.h"
+#include "S47PlasterCast.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Arroyo,Log,All);
 
@@ -268,6 +270,29 @@ void FS47MissionArroyo::After(int32 Night)
  Tag(K,int32(S47Dossier::EType::Ground));
  UE_LOG(LogS47Arroyo,Display,TEXT("S47 arroyo: the prints found"));
  M->RequestAutosave();
+}
+
+void FS47MissionArroyo::CastGround(TArray<S47Cast::FGround>& Out) const
+{
+ // COW-TRACKS-20261122: the trail's clearest print (S47HoofPrints::ClawTrail's first), where After lays it; only while it is drawn
+ // (asked every frame the plaster is in stock: the keys and the first print made once, nothing made unless the player is at it)
+ static const FString KOutcome(TEXT("outcome")),KX(TEXT("printX")),KZ(TEXT("printZ")),KYaw(TEXT("printYaw"));
+ static const FVector2D First0=S47HoofPrints::ClawTrail()[0].At;
+ if(Tracks.Shown()<=0||!S47CowTracks::Enabled()||!M||!M->Player||!M->Freeform||St.Var(KOutcome)<=0||!St.Vars.Contains(KX))return;
+ const FVector2D Local(St.Var(KX),St.Var(KZ));
+ const FVector2D First=S47CowTracks::Turned(St.Var(KYaw),First0);
+ const FVector2D At2=Local+First;
+ if(FVector2D::Distance(At2,FVector2D(M->Player->Pos.X,M->Player->Pos.Z))>S47CowTracks::OfferM)return;
+ double Y=M->Player->FloorY;
+ if(M->Player->LandFloor){const double L=M->Player->LandFloor(At2.X,At2.Y);if(FMath::IsFinite(L))Y=L;}
+ else if(M->Player->Floor){const double L=M->Player->Floor(At2.X,At2.Y);if(FMath::IsFinite(L))Y=L;}
+ const int32 Met=int32(St.Var(TEXT("metNight"),St.Var(TEXT("armedNight"))));
+ const FS47EventPlace* P=M->Freeform->EventPlaces?M->Freeform->EventPlaces->Find(Place()):nullptr;
+ S47Cast::FGround G;
+ G.Ref=FString::Printf(TEXT("arroyo_claws_d%d"),Met);G.Kind=TEXT("arroyo");G.Place=P?P->Title:Place();
+ G.TagKey=FString::Printf(TEXT("arroyo_prints_d%d"),Met);G.Who=S47Dossier::EKind::Low; // (Tag: the find of these prints is the low one's)
+ G.Shape=S47Cast::EShape::Claw;G.At=FVector(At2.X,Y,At2.Y);G.Night=FMath::Max(1,Met);G.Until=-1;G.bHard=false;
+ Out.Add(G);
 }
 
 void FS47MissionArroyo::Report()
