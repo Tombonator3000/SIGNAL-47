@@ -42,6 +42,10 @@ private:
  void StepArrayWear(double Dt);
  void StepArrayMini(double Dt); // -S47ArrayMiniTest (S47ArrayMiniTest.cpp): ARRAY-MINI-20261120, every repair job by hand, a picture of each box
  void StepRescueJourney(double Dt);
+ // -S47BrokeJourneyTest (S47BrokeJourneyTest.cpp, S47BrokeJourney.h): GAMEPLAY-03, day 15 from $0 and a Jeep stuck in the stock tank's
+ // mud through the desk cards, Caliche, GARAGE RECEIVING and the repair, every game minute and dollar logged against the shift day
+ void StepBrokeJourney(double Dt);
+ TSharedPtr<struct FS47BrokeJourneyState> BrokeJourney;
  TFunction<void(const S47J::FObj&)> RestorePatch; // declared fixture, applied once to the next Restore's saved state
  double RescueClock=0;
  void StepGarageStart(double Dt);
