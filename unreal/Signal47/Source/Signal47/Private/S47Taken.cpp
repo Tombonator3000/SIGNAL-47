@@ -50,6 +50,7 @@ namespace
  const FS47TakenTerms CrabTerms{120,240,false,150,300,false,FLinearColor(1.f,.36f,.12f),1};
  const FS47TakenTerms TallTerms{300,420,true,0,0,true,FLinearColor(.80f,.84f,1.f),2};
  const FS47TakenTerms ShadeTerms{45,110,false,0,0,false,FLinearColor(.02f,.02f,.03f),0}; // SCEN-SHADOWMAN-20261121
+ const FS47TakenTerms RidgeTerms{90,150,true,0,0,false,FLinearColor(1.f,.16f,.08f),0}; // SCEN-REDHILL-20261122
  FString ClockText(double Seconds)
  {
   const int32 S=int32(FMath::Fmod(Seconds,86400.));
@@ -78,7 +79,7 @@ namespace
  }
 }
 
-const FS47TakenTerms& FS47Taken::Terms(ES47Taker Who){return Who==ES47Taker::Crab?CrabTerms:Who==ES47Taker::Tall?TallTerms:Who==ES47Taker::Shade?ShadeTerms:RoswellTerms;}
+const FS47TakenTerms& FS47Taken::Terms(ES47Taker Who){return Who==ES47Taker::Crab?CrabTerms:Who==ES47Taker::Tall?TallTerms:Who==ES47Taker::Shade?ShadeTerms:Who==ES47Taker::Ridge?RidgeTerms:RoswellTerms;}
 
 FS47Taken::~FS47Taken(){Stop();}
 
@@ -590,6 +591,7 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  Check(R.WakeMax==0&&!R.bHome&&C.WakeMin>=100&&!C.bHome&&T.bHome,TEXT("each comes to in its own place"));
  Check(R.Leaves==0&&C.Leaves==1&&T.Leaves==2,TEXT("the further off they wake, the more stays behind"));
  {const auto& Sh=Terms(ES47Taker::Shade);Check(!Sh.bLift&&Sh.WakeMax==0&&!Sh.bHome&&Sh.Leaves==0&&Sh.MinMinutes>=R.MinMinutes&&Sh.MaxMinutes<=C.MaxMinutes,TEXT("the one in the dark takes an hour or so, at once, and they come to where they stood"));} // SCEN-SHADOWMAN-20261121
+ {const auto& Rg=Terms(ES47Taker::Ridge);Check(Rg.bLift&&Rg.WakeMax==0&&!Rg.bHome&&Rg.Leaves==0&&Rg.MinMinutes==90&&Rg.MaxMinutes==150&&Rg.Light.R>.9f&&Rg.Light.G<.3f,TEXT("the one in the red mist lifts them in a red light, an hour and a half to two and a half, and they come to where they stood"));} // SCEN-REDHILL-20261122
  // Who comes where, from the visit's own dice: each kind can be drawn at each place, only in its hours.
  {
   int32 Farm[3]={0,0,0},Town[3]={0,0,0},Early[3]={0,0,0};

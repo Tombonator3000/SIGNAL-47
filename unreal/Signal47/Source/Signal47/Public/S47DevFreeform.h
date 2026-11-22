@@ -97,6 +97,9 @@ private:
  // all five in a row; S47Tripo5Dev.cpp. Tripo5Clear puts them away when another line starts.
  void AddTripo5(FS47DevEvents& E);
  TFunction<void()> Tripo5Clear;
+ // SCEN-REDHILL-20261122: scenario M from F10, in "Scenarios after night 30 (J-N)": the red point from SARO's yard, the foot, the mist, the
+ // stripe by daylight, each at its hour at the scenario's place (S47RedHillDev.cpp).
+ void AddRedHill(FS47DevEvents& E);
  // T16 (Tom's test, 7 November): how far one gets from the farm every way on foot and at the wheel, and what stops it; the sky's
  // formations and preview, the highway both ways, the Pale One, each by the menu's own line and read back; S47ReachDev.cpp.
  void AddReach(FS47DevEvents& E);

@@ -75,6 +75,7 @@ public:
 	TSharedPtr<class FS47ShadowManTest> ShadowManTest; // SCEN-SHADOWMAN-20261121: -S47ShadowManTest
 	TSharedPtr<class FS47WaterTankTest> WaterTankTest; // SCEN-WATERTANK-20261121: -S47WaterTankTest
 	TSharedPtr<class FS47ExposedTest> ExposedTest; // SCEN-CE5-20261121: -S47ExposedTest
+	TSharedPtr<class FS47RedHillTest> RedHillTest; // SCEN-REDHILL-20261122: -S47RedHillTest
 	TSharedPtr<class FS47UfoVisualTest> UfoVisualTest;
 	TSharedPtr<class FS47ArrayOrbsTest> ArrayOrbsTest; // SCEN-ARRAYORBS-20261121: -S47ArrayOrbsTest
 	ES47SessionMode SessionMode = ES47SessionMode::Story;
