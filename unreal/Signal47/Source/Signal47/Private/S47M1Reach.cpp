@@ -24,6 +24,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47M1Reach,Log,All);
 // 0 gives the game as it was before. The pieces are told in the order of the audit's gaps (1 to 8).
 static TAutoConsoleVariable<int32> CVarM1Reach(TEXT("s47.m1.Reach"),1,TEXT("M1 reach: background sites told of to a player under a roof, small SARO sounds leaving a pencil mark, wider hours for the town's night and the road, humour and the AM caller as night records, room 6 and the blackout seen from afar. 0 = as before."),ECVF_Default);
 bool S47M1::Reach(){return CVarM1Reach.GetValueOnAnyThread()!=0;}
+// M1-WHEREIAM-20261122: things must happen where the player is, and be perceivable there (M1 rule c): a draw turned away for its place is
+// drawn again among those that fit where the player is; the SARO control room counts as a view of the dishes; a figure on the rise is kept
+// in view of a window while the player is in the room. 0 = as before.
+static TAutoConsoleVariable<int32> CVarM1WhereIAm(TEXT("s47.m1.WhereIAm"),1,TEXT("M1 where I am: a happening refused for its place is redrawn among those that fit where the player is, the SARO control room counts as a view of the dishes, a figure on the rise is kept in view of a control room window. 0 = as before."),ECVF_Default);
+bool S47M1::WhereIAm(){return CVarM1WhereIAm.GetValueOnAnyThread()!=0;}
 
 // S47Happenings.cpp's own table of where the player is (S47Hap, the same numbers) and its text rules.
 namespace S47Hap
