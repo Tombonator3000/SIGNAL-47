@@ -91,6 +91,35 @@ void FS47DevFreeform::AddTownDay(FS47DevEvents& E)
    });
   });
  });
+ // CALICHE-HOMELIFE-20261122 (s47.town.WalkHome, s47.town.HomeLife): the town lived in, where its pictures are taken from. At 19:05 from
+ // the west side of the street by the feed store, down toward the radio woman's porch light and the trailer's TV (the cook comes this way
+ // home between 19:21 and 20:50); at 14:00 by the radio woman's yard (the clothesline, the dog house; the dog barks at one this close);
+ // at 23:00 and 02:00 from the highway's middle, south over the town (the windows dark one by one, the night owl's alone). Each runs the
+ // yards' and the homes' checks (S47CalicheNewHomes::MeasureLife and Measure) to the log.
+ const auto Life = [this](double Hour, FVector2D Stand, FVector Look, const TCHAR* What)
+ {
+  FStage S; S.From = Hour; S.To = Hour + .08; S.Area = TEXT("diner"); S.Where = [Stand] { return Stand; };
+  Go(S, [this, Look, What]
+  {
+   AimAt(Look);
+   After(2.5, [this, What]
+   {
+    TArray<FString> Lines, Homes;
+    const int32 Bad = S47CalicheNewHomes::MeasureLife(M, Lines) + S47CalicheNewHomes::Measure(M, Homes);
+    Lines.Append(Homes);
+    for (const FString& L : Lines) UE_LOG(LogS47TownDayDev, Display, TEXT("S47: %s"), *L);
+    Tell(Bad == 0, FString(What) + TEXT(": ") + (Lines.Num() ? Lines[0] : FString(TEXT("nothing measured"))) + TEXT(". ") + S47TownDay::DevState(M), 14);
+   });
+  });
+ };
+ E.AddFreeform(Group, TEXT("Home life at 19:05"), TEXT("CALICHE-HOMELIFE: from the street by the feed store down the west side: porch lights, the radio woman's house, the trailer's TV (the log has each)"), [Life]
+ { Life(19.08, FVector2D(7990.5, 2196), FVector(7978, 12.0, 2228), TEXT("Home life at 19:05")); });
+ E.AddFreeform(Group, TEXT("Home life by day (the yard)"), TEXT("CALICHE-HOMELIFE: 14:00 by the radio woman's yard: the clothesline with wash, the dog house, the clapboard shed; the dog barks (the log has each)"), [Life]
+ { Life(14.0, FVector2D(7975, 2232.5), FVector(7967.4, 12.5, 2224), TEXT("Home life by day")); });
+ E.AddFreeform(Group, TEXT("Home life at 23:00"), TEXT("CALICHE-HOMELIFE: from the highway's middle south over the town: windows going dark one by one, the radio woman's porch light, the regular's TV (the log has each)"), [Life]
+ { Life(23.0, FVector2D(8000, 2140), FVector(8000, 10.0, 2230), TEXT("Home life at 23:00")); });
+ E.AddFreeform(Group, TEXT("Night owl at 02:00"), TEXT("CALICHE-HOMELIFE: the same view at 02:00: one window lit in all the town's homes (the night owl's), one porch light (the log has each)"), [Life]
+ { Life(2.0, FVector2D(8000, 2140), FVector(8000, 10.0, 2230), TEXT("Night owl at 02:00")); });
  E.AddFreeform(Group, TEXT("Spots and paths against the walk"), TEXT("every planned spot and every path between them against the diner's and road's colliders (the log has each)"), [this]
  {
   FStage S; S.From = 11; S.To = 11.1; S.Area = TEXT("diner"); S.Where = [] { return FVector2D(7993, 2104); };

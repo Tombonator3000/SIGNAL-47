@@ -26,6 +26,8 @@ class AS47Web;
 // the plan says. The sheriff's place drives the town's own switches (FS47Town: the lit window, the knock and talk at his door, the
 // car outside), and at lunch he can be talked to in his booth. Townsfolk who are gone (FS47Townsfolk) stay gone.
 // Each house's lamp is lit while its owner is home and awake (S47CalicheAccess::SetRoomLamp). -S47TownDayOff: as before.
+// CALICHE-HOMELIFE-20261122: the walk home at dusk, the lamp a minute after one comes in, the windows dark one by one and the night
+// owl (FLife below: s47.town.WalkHome, s47.town.HomeLife).
 namespace S47TownDay
 {
  // The people with a day: "deputy" (the sheriff), "cook" (the diner's cook: FS47TripoNpcs' spare "waitress" figure, so that the
@@ -49,9 +51,37 @@ namespace S47TownDay
  struct FRow { double From = 0, To = 0; FString Spot; };
  // A night the county's round comes (FS47DeputyRound::Comes) and the hour it is due (past midnight it runs on from 24).
  struct FNight { bool bRound = false; double Due = 0; };
+ // CALICHE-HOMELIFE-20261122 (DECISIONS: "Caliche trenger kanskje et par hus til, så folk har steder å bo"; the town lived in by night).
+ // Two switches, read live (0 each: the town as it was):
+ //  s47.town.WalkHome: at dusk the souvenir man stays out by his shop's door after closing and walks home up the east side between
+ //   18:30 and 19:18; the cook leaves the kitchen between 19:21 and 20:00 (after the waitress has the counter), out by the diner's
+ //   back and down the west side of the street to her door (no wall crossed: the day's known paths). A home's window lights 40 to 90
+ //   game seconds after its owner is in (about a minute), not as the door shuts.
+ //  s47.town.HomeLife: the windows go dark one by one, 22:06 to 00:00 (the three who sleep in town in a seeded order, then the
+ //   regular, then Earl off to the studio); one home a night (seeded: the deputy's, the souvenir man's, the cook's or the regular's
+ //   trailer) is the night owl, its lamp lit through the night; the woman with the radio, sent home by the weather after 00:30, goes
+ //   to bed (dark) instead of sitting up with the lamp. The yard life is S47CalicheNewHomes'.
+ struct FLife { bool bWalkHome = true, bHomeLife = true; };
+ SIGNAL47_API FLife LifeNow();
  // The day: rows from 0 to 24 hours for calendar day Day (0: the first), WeekDay 0 Monday to 6 Sunday. Prev: the night that ends
- // this morning; Tonight: the one that starts this evening.
- SIGNAL47_API TArray<FRow> Plan(int32 Seed, int32 Day, int32 WeekDay, const FString& Who, const FNight& Prev = FNight(), const FNight& Tonight = FNight());
+ // this morning; Tonight: the one that starts this evening. Life: the two switches above (null: as the cvars are now).
+ SIGNAL47_API TArray<FRow> Plan(int32 Seed, int32 Day, int32 WeekDay, const FString& Who, const FNight& Prev = FNight(), const FNight& Tonight = FNight(), const FLife* Life = nullptr);
+ // CALICHE-HOMELIFE (pure): whether a home's lamp is lit: its owner in and awake for Delay game seconds (SinceIn: game seconds since
+ // the owner came in, negative: not in), or asleep there as tonight's night owl.
+ SIGNAL47_API bool LampLit(bool bHomeAwake, double SinceIn, double Delay, bool bOwlAsleep);
+ // The game seconds between a person coming in and the lamp going on that day (40 to 90).
+ SIGNAL47_API double LampDelay(int32 Seed, int32 Day, const FString& Who);
+ // Tonight's night owl (a house id: "H02", "H03", "H04" or "H08"); Night is the calendar day the night begins on (before noon:
+ // yesterday's). Its hours: OwlHours.
+ SIGNAL47_API FString NightOwl(int32 Seed, int32 Night);
+ inline bool OwlHours(double Hour) { return Hour >= 20. || Hour < 5.5; }
+ // Bed time of one of the three who sleep in town (deputy, cook, souvenir_man) with HomeLife on: 22.1 + 0.45 a place in a seeded
+ // order, and up to 0.3 more (22:06 to 23:18, never within 9 minutes of another).
+ SIGNAL47_API double BedSlot(int32 Seed, int32 Day, const FString& Who);
+ // Whether the running day has Role's body out of doors, outside the diner (FS47TripoNpcs draws the cook with the town there).
+ SIGNAL47_API bool Outdoors(const FString& Role);
+ // The running day's lamp for Who's house now, and why ("in", "owl", "waiting" (in, inside the delay), "out", "away").
+ SIGNAL47_API bool LampNow(const FString& Who, FString* OutWhy = nullptr);
  SIGNAL47_API FString SpotIn(const TArray<FRow>& Rows, double Hour);
  // Whether a spot is somewhere the person is awake at home (the lamp lit).
  SIGNAL47_API bool HomeAwake(const FString& SpotId);
