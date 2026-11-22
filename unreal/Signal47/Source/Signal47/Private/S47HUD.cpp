@@ -54,16 +54,21 @@
 #include "S47CaseFieldTests.h"
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
+#include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
+#include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
 #include "S47ShadowManTest.h"
+#include "S47HaulroadTest.h"
 #include "S47M1ViewTest.h"
 #include "S47WaterTankTest.h"
 #include "S47ExposedTest.h"
+#include "S47RedHillTest.h" // SCEN-REDHILL-20261122
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
+#include "S47SiegeTest.h"
 #include "S47FreeformWorld.h"
 #include "S47NormalJourney.h"
 #include "S47TripoCreature.h"
@@ -797,16 +802,21 @@ void AS47HUD::Start()
 		M->Freeform = MakeShared<FS47FreeformSession>(M);
 		M->HighwayUfo = MakeShared<FS47HighwayUfo>(M);
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
+		M->GradeTest = MakeShared<FS47GradeTest>(M); // SCEN-GRADE-20261122
 		M->CattleGuardTest = MakeShared<FS47CattleGuardTest>(M);
+		M->PumpTest = MakeShared<FS47PumpTest>(M); // SCEN-PUMP-20261122
 		M->ArroyoTest = MakeShared<FS47ArroyoTest>(M); // SCEN-ARROYO-20261121
 		M->CairnTest = MakeShared<FS47CairnTest>(M);
 		M->SchoolYardTest = MakeShared<FS47SchoolYardTest>(M); // SCEN-SCHOOLYARD-20261121
 		M->M1ViewTest = MakeShared<FS47M1ViewTest>(M);
 		M->ShadowManTest = MakeShared<FS47ShadowManTest>(M); // SCEN-SHADOWMAN-20261121
+		M->HaulroadTest = MakeShared<FS47HaulroadTest>(M); // SCEN-HAULROAD-20261122
 		M->WaterTankTest = MakeShared<FS47WaterTankTest>(M); // SCEN-WATERTANK-20261121
 		M->ExposedTest = MakeShared<FS47ExposedTest>(M); // SCEN-CE5-20261121
+		M->RedHillTest = MakeShared<FS47RedHillTest>(M); // SCEN-REDHILL-20261122
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
+		M->SiegeTest = MakeShared<FS47SiegeTest>(M); // SCEN-SIEGE-20261122
 		M->Observing = MakeShared<FS47Observing>(M);
 		M->Horror = MakeShared<FS47Horror>(M);
 		M->FreeformInWorldTest = MakeShared<FS47FreeformInWorldTest>(M);

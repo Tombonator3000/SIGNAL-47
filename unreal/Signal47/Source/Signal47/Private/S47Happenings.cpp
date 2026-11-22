@@ -1263,21 +1263,31 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  LullNight=0;LullCount=0;LullBaseH=-1;LullLastNight=0;LullLastH=-1;LullTryClock=0;LullHoldH=-1; // M1-LULL-20261122
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
+ QGrade.Reset();GradeRelease();bGradeForce=bGradeAlone=false;GradeDevPlace.Empty();bGradeShown=bGradeVisorShown=bGradeHolesShown=false;GradeFileKinds=GradeNeedleNight=0;GradeCallTry=GradeNeedleIn=0;GradeNearM=1e9;bGradeTaking=false; // SCEN-GRADE-20261122
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
+ SiegeS.Load(S47J::Obj(Saved,TEXT("siege")));bSiegeTaking=false; // SCEN-SIEGE-20261122 (optional: an older save, or none, starts it afresh)
+ SiegeReset(); // SCEN-SIEGE-20261122: its try-timers run on Paced, begun again at 0 above
+ PumpStop();PumpS.Reset();PumpW.Reset(); // SCEN-PUMP-20261122
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
  SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=YardSwingDir=YardSwingBeat=0;YardUp=0;YardCallTry=YardSwingAge=YardSwingPrev=YardBellKick=0; // SCEN-SCHOOLYARD-20261121
  SMan.Reset();bShadowShown=bShadowLoop=bShadowProj=false;ShadowTipNight=0;ShadowRaggedNext=0; // SCEN-SHADOWMAN-20261121
+ Haul.Reset();bHaulTest=false;HaulW.Reset(); // SCEN-HAULROAD-20261122
  Ce5L.Reset();ExN.Reset();bCe5Shown=false;Ce5Blink=0;Ce5Pip=0;ExShown=ExPhase=ExTimes=ExBlink=ExDish=ExVariant=0;ExArea.Empty();bExTruckLit=bExCattle=bExPrints=bExMorning=false;ExNoteClock=0; // SCEN-CE5-20261121
+ RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  if(Saved.IsValid())
  {
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
+  QGrade.Load(S47J::Obj(Saved,TEXT("grade")));GradeFileKinds=QGrade.Kinds(); // SCEN-GRADE-20261122 (optional: an older save has none)
   CGuard.Load(S47J::Obj(Saved,TEXT("cguard"))); // SCEN-CATTLEGUARD-20261121 (optional: an older save has none)
+  PumpS.Load(S47J::Obj(Saved,TEXT("pump"))); // SCEN-PUMP-20261122 (optional: an older save has none)
   CMan.Load(S47J::Obj(Saved,TEXT("cairnman"))); // SCEN-CAIRN-20261121 (optional: an older save has none)
   SYard.Load(S47J::Obj(Saved,TEXT("schoolyard"))); // SCEN-SCHOOLYARD-20261121 (optional)
   SMan.Load(S47J::Obj(Saved,TEXT("shadowman"))); // SCEN-SHADOWMAN-20261121 (optional)
+  Haul.Load(S47J::Obj(Saved,TEXT("haulroad"))); // SCEN-HAULROAD-20261122 (optional)
   Ce5L.Load(S47J::Obj(Saved,TEXT("ce5")));ExN.Load(S47J::Obj(Saved,TEXT("exposed"))); // SCEN-CE5-20261121 (optional)
+  RHill.Load(S47J::Obj(Saved,TEXT("redhill"))); // SCEN-REDHILL-20261122 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
   for(const FString& Id:Ids()){const int32 D=S47J::Int(Last,*Id,0);if(D>=1&&D<100000)LastDays.Add(Id,D);}
@@ -1412,12 +1422,17 @@ S47J::FObj FS47Happenings::Save() const
   O->SetArrayField(TEXT("sites"),List);
  }
  if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
+ if(const S47J::FObj G=QGrade.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("grade"),G); // SCEN-GRADE-20261122
  if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
+ if(const S47J::FObj G=SiegeS.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("siege"),G); // SCEN-SIEGE-20261122
+ if(const S47J::FObj G=PumpS.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("pump"),G); // SCEN-PUMP-20261122
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
  if(const S47J::FObj G=SYard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("schoolyard"),G); // SCEN-SCHOOLYARD-20261121
  if(const S47J::FObj G=SMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("shadowman"),G); // SCEN-SHADOWMAN-20261121
+ if(const S47J::FObj G=Haul.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("haulroad"),G); // SCEN-HAULROAD-20261122
  if(const S47J::FObj G=Ce5L.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("ce5"),G); // SCEN-CE5-20261121
  if(const S47J::FObj G=ExN.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("exposed"),G);
+ if(const S47J::FObj G=RHill.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("redhill"),G); // SCEN-REDHILL-20261122
  return O;
 }
 
@@ -1425,13 +1440,17 @@ void FS47Happenings::Stop()
 {
  CallGen=S47Hap::NextCallGen(); // ANYWHERE-20261108: no call still on its way is heard by what follows
  Life.Reset();
+ PumpStop(); // SCEN-PUMP-20261122: the lift's hold on the view and the hum do not outlive the run
  // SCEN-SHADOWMAN: a forewarning under way (the projector's loop, the Plaza's forced show) does not outlive the run that began it.
  if(!IsEngineExitRequested()&&!GExitPurge){if(bShadowLoop&&IsValid(M)&&IsValid(M->Audio))M->Audio->Stop(TEXT("shadowProjector"),.3f);if(bShadowProj)S47TownRemodel::SetShowForced(TEXT("cinema"),false);bShadowLoop=bShadowProj=false;}
+ SiegeStop(); // SCEN-SIEGE-20261122: its own bodies and lamps (nothing at process exit)
+ RedHillStop(); // SCEN-REDHILL-20261122: its mist, the camera's grade, the lamp's sag and the legs do not outlive the run (it asks for the engine's exit itself)
  // The big night's hold on SARO's power, the truck's lamps and the motors is let go first, whatever else is.
  EndBigEffects();
  // At process exit the object array may already be gone: IsValid(M) itself faults there (seen in the Reyes and journey runs
  // after the test passed). Only plain state is reset then.
  if(IsEngineExitRequested()||GExitPurge){Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
+ if(IsValid(M))GradeRelease(); // SCEN-GRADE-20261122: the held legs, the hum and the lamp's flicker given back
  if(bDimmed&&IsValid(M)&&IsValid(M->World)&&!IsEngineExitRequested()){M->World->Trouble.Dim=1;}
  if(!Now.Id.IsEmpty()&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->Stop(TEXT("hapEngine"),.2f);
  if(Uneasy.I>=0&&IsValid(M)&&!IsEngineExitRequested()&&!IsGarbageCollecting())EndUneasy();
@@ -1575,6 +1594,7 @@ void FS47Happenings::FillMap(FS47MapView& View) const
    P.bHeard=true;View.Pins.Add(P);
   }
  }
+ FillHaulroadMap(View); // SCEN-HAULROAD-20261122: the trail's bearing, the holes
 }
 
 // ---------------------------------------------------------------- the world
@@ -1660,8 +1680,12 @@ void FS47Happenings::Room6Card(FProp& P,bool bWindow)
 }
 bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
 {
- if(!M||!M->Night||!M->Freeform||!M->World||!Seen(At,Range,Deg))return false;
- const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+ return M&&M->Night&&SeenLit(M->Night->GlimpseIn(true).Cam,At,Range,Deg,How,Own);
+}
+// SCEN-HAULROAD-20261122 (review): the same with the camera the caller has read once (GlimpseIn copies the area and makes its ground each time).
+bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own,const FS47Obj* OwnObj) const
+{
+ if(!M||!M->Night||!M->Freeform||!M->World||!S47Facing(Cam,At,Range,Deg))return false;
  FLightOn L;L.Hour=S47Hap::HourOf(M->Freeform->Clock());L.bOwn=(How&LitOwn)!=0;
  const FVector To=At-Cam.Pos;const double Dist=To.Size();
  const auto Off=[](const FVector& Dir,const FVector& V){return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Dir.GetSafeNormal(),V.GetSafeNormal()),-1.,1.)));};
@@ -1681,6 +1705,9 @@ bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 Ho
  // Nothing solid between: the thing itself is not in its own way. From the cab the line starts past the glass and the pillars.
  Sight.IgnoredComponents.Reset();
  if(Own)if(const FProp* P=FindProp(Own))for(const FProp::FPart& Pt:P->Parts)if(Pt.C.IsValid())Sight.IgnoredComponents.Emplace(Pt.C.Get());
+ // (SCEN-HAULROAD-20261122, the d173 test: the web object the thing is on, every node under it, hidden ones too: the hood's prints are
+ // on the truck, whose old exported body, hidden under the Jeep, still stops a line.)
+ if(OwnObj&&M->Web)OwnObj->Traverse([this](FS47Obj O){if(const FS47WebNode* N=M->Web->Node(O.I))if(UPrimitiveComponent* C=Cast<UPrimitiveComponent>(N->Comp.Get()))Sight.IgnoredComponents.Emplace(C);});
  // The line ends a little short of the point, on the near side of the wall a window or a door is set in.
  const FVector From=Driving()?Cam.Pos+Cam.Forward*3.:Cam.Pos;
  const bool bClear=Sight.ClearSight(From,At-(At-From).GetSafeNormal()*FMath::Min(1.2,Dist*.05));
@@ -2031,6 +2058,24 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
    Spec.Add({S47Hap::Ball,FVector(Sx*.075,.055,.115),FVector(.014),0,0,0,0xffffffu,2.5f,false});
   }
  }
+ // SCEN-GRADE-20261122 (S47GradePlay.cpp): scenario J's dark round thing on the old grade, its soft orange-red light low round it, on four
+ // short legs at the corners of its holes (FS47Grade::HoleSide); the four holes and the gravel fused between them; the glint on the visor.
+ else if(Kind==TEXT("gr_craft"))
+ {
+  for(int32 Gi=0;Gi<4;++Gi)Spec.Add({Cyl,FVector((Gi&1)?1.2:-1.2,.45,(Gi&2)?1.2:-1.2),FVector(.14,.9,.14),0,0,0,0x1b1b1du,0,false});
+  Spec.Add({S47Hap::Ball,FVector(0,1.85,0),FVector(4.,2.4,4.),0,0,0,0x131417u,0,false});
+  Spec.Add({S47Hap::Ball,FVector(0,1.15,0),FVector(4.3,.26,4.3),0,0,0,0xff5a2eu,6.f,false});
+  Spec.Add({S47Hap::Ball,FVector(0,.62,0),FVector(2.4,.1,2.4),0,0,0,0xff7a40u,3.f,false});
+  Lamps.Add({FVector(0,.6,0),0xff6a36,20000.f,2600.f}); // (at .65 of it while it stands: S47GradePlay.cpp, PropLamps)
+ }
+ else if(Kind==TEXT("gr_holes"))
+ {
+  Spec.Add({Cyl,FVector(0,.008,0),FVector(3.6,.016,3.6),0,0,0,0x1c1712u,0,false});
+  Spec.Add({Cyl,FVector(0,.014,0),FVector(2.3,.012,2.3),0,0,0,0x2e2b26u,.18f,false});
+  for(int32 Gi=0;Gi<4;++Gi)Spec.Add({Cyl,FVector((Gi&1)?1.2:-1.2,.02,(Gi&2)?1.2:-1.2),FVector(.24,.03,.24),0,0,0,0x040303u,0,false});
+  for(int32 Gi=0;Gi<9;++Gi){const double Ga=Gi*2.39996,Gr=.25+.8*FMath::Frac(Gi*.618);Spec.Add({S47Hap::Ball,FVector(FMath::Cos(Ga)*Gr,.022,FMath::Sin(Ga)*Gr),FVector(.035),0,0,0,0xcfe2dcu,.9f,false});}
+ }
+ else if(Kind==TEXT("gr_visor"))Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(.08,.05,.03),0,0,0,0xf4f8ffu,40.f,false});
  else if(Kind==TEXT("rabbits"))Spec=S47Hap::RabbitParts();
  else if(Kind==TEXT("devil"))Spec=S47Hap::DevilParts();
  else if(Kind==TEXT("tracks"))Spec=S47Hap::TrackParts();
@@ -2049,6 +2094,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("cg_cows"))Spec=S47Hap::StareParts(); // SCEN-CATTLEGUARD-20261121: along the fence, every head to the road
  else if(Kind==TEXT("cg_coyotes"))Spec=S47Hap::CoyoteParts();
  else if(Kind==TEXT("cg_strand"))Spec=S47Hap::StrandParts();
+ // SCEN-PUMP-20261122 (S47Pump.h): the bucket, the hand on the rim, the rings on the water, the mud where it stood, the can at the bay.
+ else if(Kind.StartsWith(TEXT("pump_"))){for(const FS47Pump::FPart& Pt:FS47Pump::PartsOf(Kind))Spec.Add({Pt.Shape==1?Cyl:Pt.Shape==2?S47Hap::Ball:Cube,Pt.At,Pt.Size,Pt.Yaw,Pt.Pitch,Pt.Roll,Pt.Colour,Pt.Glow,false});if(Spec.IsEmpty())return nullptr;}
  // SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h): the chalk drawings, the prints in the sand, the swing, the bell and its post, the yard lamp.
  else if(Kind==TEXT("sy_chalk"))Spec=S47Hap::YardChalkParts();
  else if(Kind==TEXT("sy_prints"))Spec=S47Hap::YardPrintParts();
@@ -2083,6 +2130,11 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("ex_ring"))Spec=S47Hap::ExRingParts();
  else if(Kind==TEXT("ex_back"))Lamps.Add({FVector::ZeroVector,0xa6bcff,1400.f,600.f});
  else if(Kind==TEXT("deadbirds"))Spec=S47Hap::DeadBirdParts();
+ // SCEN-REDHILL-20261122 (S47RedHill.h): the red glow at its face with its pulsing lamp, the red point on the ridge seen from far off, and the
+ // stripe of dead grass and dead insects up the slope in segments (each laid on its own slope).
+ else if(Kind==TEXT("rh_glow")){Spec=S47Hap::GlowParts(FS47RedHill::GlowBallM,1,0,FS47RedHill::RedHex,FS47RedHill::GlowPower);Lamps.Add({FVector::ZeroVector,FS47RedHill::RedHex,FS47RedHill::LampLumens,FS47RedHill::LampRadiusCm});}
+ else if(Kind==TEXT("rh_far"))Spec=S47Hap::GlowParts(FS47RedHill::FarBallM,1,0,FS47RedHill::RedHex,FS47RedHill::FarPower);
+ else if(Kind.StartsWith(TEXT("rh_stripe"))){for(const FS47RedHill::FPatch& Pa:FS47RedHill::StripeParts(FCString::Atoi(*Kind.Mid(9))))Spec.Add({Pa.bBall?S47Hap::Ball:Cube,Pa.At,Pa.Size,Pa.Yaw,0,0,Pa.Colour,0,false});}
  else if(Kind==TEXT("geiger"))
  {
   // Local to the instrument: x right, y up, z toward the eye. The needle is last (PoseGeiger turns it about its At, its pivot).
@@ -2149,6 +2201,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   }
   // SCEN-READABLE-20261121: a figure is seen far off on purpose (the cairn man at 75 m was culled by distance and never drawn).
   if(S47Hap::IsFigureBody(Kind)){C->bNeverDistanceCull=true;C->LDMaxDrawDistance=0.f;C->SetCachedMaxDrawDistance(0.f);}
+  if(Kind==TEXT("rh_far")||Kind==TEXT("rh_glow")){C->bNeverDistanceCull=true;C->LDMaxDrawDistance=0.f;C->SetCachedMaxDrawDistance(0.f);} // SCEN-REDHILL-20261122: seen from far off on purpose
   C->SetVisibility(false);C->RegisterComponent();
   // Zet's dots (Tom, 9 November): any part whose mesh has its eyes measured gets them, hidden until the part is shown.
   S47EyeGlint::AddStaticIfKnown(W,C,P.Glints);
@@ -2367,6 +2420,7 @@ void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
   for(const FProp::FLamp& L:P->Lamps)if(const UPointLightComponent* Lit=L.L.Get())if(Lit->IsRegistered()&&Lit->IsVisible()&&Lit->Intensity>0)S.Lights.Add(Lit->GetComponentLocation());
   if((S.Box.IsValid&&S.Parts.Num())||S.Lights.Num())Out.Add(MoveTemp(S));
  }
+ HaulroadPhotoSubjects(Out); // SCEN-HAULROAD-20261122: the figures on the road south of Caliche (glimpse_petare)
 }
 void FS47Happenings::ShowProp(FProp& P,bool bOn)
 {
@@ -2818,7 +2872,11 @@ bool FS47Happenings::Due(const FString& Id) const
 }
 bool FS47Happenings::MayStart(const FString& Id)
 {
+ if(GradeHolds())return false; // SCEN-GRADE-20261122: nothing starts on top of it (or in its test)
  if(SMan.Up())return false; // SCEN-SHADOWMAN-20261121: nothing starts on top of him
+ if(SiegeS.Holds())return false; // SCEN-SIEGE-20261122: nor on top of the siege
+ if(RHill.Up())return false; // SCEN-REDHILL-20261122: nor on top of the red light's meeting
+ if(HaulHolds())return false; // SCEN-HAULROAD-20261122: nothing starts on top of them, nor in its test's night
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
@@ -3036,7 +3094,7 @@ FString FS47Happenings::RestBlock() const
  if(Now.Id==TEXT("figure_near"))return TEXT("Not with that out there in the dark.");
  return TEXT("Not with that voice on the set.");
 }
-bool FS47Happenings::HoldsTaking() const{return !Now.Id.IsEmpty()&&Now.bDanger&&Now.Watch>Now.Age;}
+bool FS47Happenings::HoldsTaking() const{return (!Now.Id.IsEmpty()&&Now.bDanger&&Now.Watch>Now.Age)||bSiegeTaking||bGradeTaking;} // (SCEN-SIEGE-20261122: the siege's own taking is the siege's meeting) (SCEN-GRADE-20261122: and the grade's held legs)
 void FS47Happenings::MeetDanger()
 {
  if(Now.bMet||!Now.bDanger||Now.Id.IsEmpty())return;
@@ -3221,13 +3279,18 @@ void FS47Happenings::Step(double Dt)
  StepCalls(); // ANYWHERE-20261108
  StepReach(); // M1-REACH-20261121 (S47M1Reach.cpp): what lies out on the land, told of to a player under a roof
  StepAmWord(); // and 1420's caller, said again by Dale at SARO
+ StepGrade(Dt); // SCEN-GRADE-20261122 (S47GradePlay.cpp): its own nights (31 to 40) and hours; its held legs are the night's danger and ask for it
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
+ StepSiege(Dt); // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): scenario L, nights 34 to 45; the siege is the night's danger and asks for it, a taking the gate
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
+ StepPump(Dt); // SCEN-PUMP-20261122 (S47PumpPlay.cpp): its own nights (33 to 42), hours and tiers; its coming at the player is the night's danger and asks for it
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
  StepShadowMan(Dt); // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): its own nights (22 to 30), hours and rules; the chase and the lost time are the night's danger and ask for it
+ StepHaulroad(Dt); // SCEN-HAULROAD-20261122 (S47HaulroadPlay.cpp): scenario N, nights 36 to 46 from 22:00; the lift and the lunge are the night's danger and ask for it
  StepCe5(Dt); // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H, its own nights and hours; its answer makes the night exposed
  StepExposed(Dt); // the exposed night and its dread ladder, until the morning's traces
+ StepRedHill(Dt); // SCEN-REDHILL-20261122 (S47RedHillPlay.cpp): scenario M, nights 35 to 45, 22:00 to 03:00; its faint and its taking are the night's danger and ask for it
  StepBigAfter();
  // The night by its own rules: only where a real game is played (or a test asks for them), never in the first shift.
  // The first big night asks for itself in the first shift too (it waits for the shift to end, and is never lost to it).
@@ -3237,7 +3300,8 @@ void FS47Happenings::Step(double Dt)
  // (SCEN-SCHOOLYARD-20261121: so does the schoolyard's.)
  // (SCEN-SHADOWMAN-20261121: so does the shadow man's.)
  // (SCEN-CE5-20261121: so does the exposed night's.)
- if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bYardTest&&!bCe5Test&&!bShadowTest)
+ // (SCEN-REDHILL-20261122: and the red light's.)
+ if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bYardTest&&!bCe5Test&&!bShadowTest&&!bRedHillTest)
  {
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
@@ -3255,6 +3319,7 @@ void FS47Happenings::Step(double Dt)
    if(!Due(Id)||Paced<TryAt.FindRef(Id))continue;
    if(FString(Id)==TEXT("school_swing")&&SchoolYardHolds(F->Seed(),Night))continue; // SCEN-SCHOOLYARD-20261121: the scenario's own swing moves on its nights
    const bool bGround=!S47Hap::Background(FString(Id));
+   if(bGround&&PumpS.Up())continue; // SCEN-PUMP-20261122: nothing else takes the ground while it stands at the water
    // Nothing else, not even a word on the CB, while a danger holds the ground.
    if((bGround||Now.bDanger)&&!Now.Id.IsEmpty()){if(bGround&&SitDt>0&&Now.Id!=Id)SitHeld.FindOrAdd(FString(Id))+=SitDt;continue;}
    FString Why;
@@ -6922,6 +6987,9 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  // GEIGER-USE-20261114 (Tom, point 6): a carcass is a little over background, not a climb: beside it still enough (over .07) to lift
  // the counter by itself as before, never "It's climbing" (.12).
  for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.065f,5.,TEXT("carcass"));Add(At,.02f,60.,TEXT("carcass"));}
+ // SCEN-GRADE-20261122: the four holes on the old grade while they lie: a clear climb over them, back to nothing a few steps off.
+ {double Gx=0,Gz=0;if(GradeHoles(Gx,Gz))Add(Road(Gx,Gz),.55f,2.2,TEXT("grade"));}
+ {static const FString RhWhat(TEXT("redhill"));FVector RhAt;float RhK=0;if(RedHillSource(RhAt,RhK))Add(RhAt,RhK,FS47RedHill::GeigerR0,RhWhat);} // SCEN-REDHILL-20261122: climbing slowly at the top while it is there, then what it left
  auto* F=M->Freeform.Get();
  if(HoodNight==F->Day()&&M->World)if(FS47Truck* T=M->World->TruckHere())Add(T->Position,.3f,3.,TEXT("hood"));
  // Marks left at a site by a visit, as the magnetometer has them (FS47Places::StepNeedle): in the frame the player stands in.
@@ -7270,6 +7338,7 @@ void FS47Happenings::DevClear(bool bSites)
  if(bDimmed&&M&&M->World){M->World->Trouble.Dim=1;bDimmed=false;}
  Says.Reset();
  if(bSites)Sites.Reset();
+ RedHillStop();if(bRedHillForced&&!bRedHillTest){bRedHillForced=false;RedHillDevPlace.Empty();} // SCEN-REDHILL-20261122: what it drew is put away (drawn again if it is still its night); an F10 line's red light is over with it
  HideAll();
 }
 
@@ -7969,12 +8038,17 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   Check(bFull&&bNone&&bPart,TEXT("CRIT6: the pickup's reward, the geiger jar and the stuck rig say what they paid, and past the week's cap say so with no dollar promised"));
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
+ OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
+ OK&=FS47Siege::SelfTest(Lines); // SCEN-SIEGE-20261122
+ OK&=FS47Pump::SelfTest(Lines); // SCEN-PUMP-20261122
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
  OK&=FS47SchoolYard::SelfTest(Lines); // SCEN-SCHOOLYARD-20261121
  OK&=FS47FarSigns::SelfTest(Lines); // M1-FARSIGNS-20261121
  OK&=FS47ShadowMan::SelfTest(Lines); // SCEN-SHADOWMAN-20261121
+ OK&=FS47Haulroad::SelfTest(Lines); // SCEN-HAULROAD-20261122
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
+ OK&=FS47RedHill::SelfTest(Lines); // SCEN-REDHILL-20261122
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);
  // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp).

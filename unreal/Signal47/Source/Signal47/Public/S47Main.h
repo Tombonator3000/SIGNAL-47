@@ -67,16 +67,21 @@ public:
 	TSharedPtr<class FS47FreeformSession> Freeform;
 	TSharedPtr<class FS47HighwayUfo> HighwayUfo; // shared, saved road encounter; no player driving override
 	TSharedPtr<class FS47HighwayUfoTest> HighwayUfoTest;
+	TSharedPtr<class FS47GradeTest> GradeTest; // SCEN-GRADE-20261122: -S47GradeTest
 	TSharedPtr<class FS47CattleGuardTest> CattleGuardTest; // SCEN-CATTLEGUARD-20261121: -S47CattleGuardTest
+	TSharedPtr<class FS47PumpTest> PumpTest; // SCEN-PUMP-20261122: -S47PumpTest
 	TSharedPtr<class FS47ArroyoTest> ArroyoTest; // SCEN-ARROYO-20261121: -S47ArroyoTest
 	TSharedPtr<class FS47CairnTest> CairnTest; // SCEN-CAIRN-20261121: -S47CairnTest
 	TSharedPtr<class FS47SchoolYardTest> SchoolYardTest; // SCEN-SCHOOLYARD-20261121: -S47SchoolYardTest
 	TSharedPtr<class FS47M1ViewTest> M1ViewTest; // D164 picture test: -S47M1ViewTest
 	TSharedPtr<class FS47ShadowManTest> ShadowManTest; // SCEN-SHADOWMAN-20261121: -S47ShadowManTest
+	TSharedPtr<class FS47HaulroadTest> HaulroadTest; // SCEN-HAULROAD-20261122: -S47HaulroadTest
 	TSharedPtr<class FS47WaterTankTest> WaterTankTest; // SCEN-WATERTANK-20261121: -S47WaterTankTest
 	TSharedPtr<class FS47ExposedTest> ExposedTest; // SCEN-CE5-20261121: -S47ExposedTest
+	TSharedPtr<class FS47RedHillTest> RedHillTest; // SCEN-REDHILL-20261122: -S47RedHillTest
 	TSharedPtr<class FS47UfoVisualTest> UfoVisualTest;
 	TSharedPtr<class FS47ArrayOrbsTest> ArrayOrbsTest; // SCEN-ARRAYORBS-20261121: -S47ArrayOrbsTest
+	TSharedPtr<class FS47SiegeTest> SiegeTest; // SCEN-SIEGE-20261122: -S47SiegeTest
 	ES47SessionMode SessionMode = ES47SessionMode::Story;
 	bool IsFreeform() const { return SessionMode == ES47SessionMode::Freeform; }
 	TSharedPtr<class FS47Observing> Observing; // evening array work before SC01's window round

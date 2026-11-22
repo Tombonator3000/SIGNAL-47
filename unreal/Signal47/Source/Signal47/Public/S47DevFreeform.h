@@ -62,6 +62,7 @@ private:
  void AddAfter(FS47DevEvents& E);
  void AddRunNight(FS47DevEvents& E);
  void AddTimePlace(FS47DevEvents& E);
+ void AddGrade(FS47DevEvents& E); // SCEN-GRADE-20261122: "Scenarios after night 30 (J to N)", scenario J on the old grade (S47GradeDev.cpp)
  void AddLand(FS47DevEvents& E);
  void AddReyes(FS47DevEvents& E);
  // The mailbox at the road and the post (S47Mail.h): the carrier now, the flag, fetching, the paper, a parcel; S47MailDev.cpp.
@@ -97,6 +98,10 @@ private:
  // all five in a row; S47Tripo5Dev.cpp. Tripo5Clear puts them away when another line starts.
  void AddTripo5(FS47DevEvents& E);
  TFunction<void()> Tripo5Clear;
+ // SCEN-REDHILL-20261122: scenario M from F10, in "Scenarios after night 30 (J-N)": the red point from SARO's yard, the foot, the mist, the
+ // stripe by daylight, each at its hour at the scenario's place (S47RedHillDev.cpp).
+ void AddRedHill(FS47DevEvents& E);
+ void AddHaulroad(FS47DevEvents& E); // SCEN-HAULROAD-20261122: "Scenarios", scenario N on the road south of Caliche (S47HaulroadDev.cpp)
  // T16 (Tom's test, 7 November): how far one gets from the farm every way on foot and at the wheel, and what stops it; the sky's
  // formations and preview, the highway both ways, the Pale One, each by the menu's own line and read back; S47ReachDev.cpp.
  void AddReach(FS47DevEvents& E);
@@ -122,6 +127,8 @@ private:
  void AddWeekCase(FS47DevEvents& E);
  void AddTownDay(FS47DevEvents& E); // NPC-DAY: "Town day (T)" (S47TownDayDev.cpp)
  void AddDossier(FS47DevEvents& E); // EVIDENCE-DOSSIER-20261113: "Evidence dossier (M3)": sample evidence for three files (S47DossierDev.cpp)
+ void AddSiege(FS47DevEvents& E); // SCEN-SIEGE-20261122: "Scenarios J to N (after night 30)": scenario L, the siege (S47SiegeDev.cpp)
+ void AddPump(FS47DevEvents& E); // SCEN-PUMP-20261122: "Scenarios after the month (J to N)", K the pump at the water (S47PumpDev.cpp)
  // Every event at a place from the list (S47EventPlaces), the one chosen on the menu or the draw's own (Tom, 8 November).
  void AddAnywhere(FS47DevEvents& E);
  void ToPlace(const FString& Id,double Off,double From,double To,TFunction<void()> Then);

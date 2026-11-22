@@ -30,16 +30,21 @@
 #include "S47FreeformDirector.h"
 #include "S47HighwayUfo.h"
 #include "S47HighwayUfoTest.h"
+#include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
+#include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
 #include "S47ShadowManTest.h"
+#include "S47HaulroadTest.h"
 #include "S47M1ViewTest.h"
 #include "S47WaterTankTest.h"
 #include "S47ExposedTest.h"
+#include "S47RedHillTest.h" // SCEN-REDHILL-20261122
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
+#include "S47SiegeTest.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
 #include "S47DevEvents.h"
@@ -147,16 +152,21 @@ void US47Main::Step(double Dt)
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
+	if (GradeTest) GradeTest->Step(Dt); // SCEN-GRADE-20261122
 	if (CattleGuardTest) CattleGuardTest->Step(Dt);
+	if (PumpTest) PumpTest->Step(Dt); // SCEN-PUMP-20261122
 	if (ArroyoTest) ArroyoTest->Step(Dt); // SCEN-ARROYO-20261121
 	if (CairnTest) CairnTest->Step(Dt);
 	if (SchoolYardTest) SchoolYardTest->Step(Dt);
 	if (M1ViewTest) M1ViewTest->Step(Dt);
 	if (ShadowManTest) ShadowManTest->Step(Dt); // SCEN-SHADOWMAN-20261121
+	if (HaulroadTest) HaulroadTest->Step(Dt); // SCEN-HAULROAD-20261122
 	if (WaterTankTest) WaterTankTest->Step(Dt); // SCEN-WATERTANK-20261121
 	if (ExposedTest) ExposedTest->Step(Dt);
+	if (RedHillTest) RedHillTest->Step(Dt); // SCEN-REDHILL-20261122
 	if (UfoVisualTest) UfoVisualTest->Step(Dt);
 	if (ArrayOrbsTest) ArrayOrbsTest->Step(Dt);
+	if (SiegeTest) SiegeTest->Step(Dt); // SCEN-SIEGE-20261122
 	if (DevEvents) { DevEvents->Step(Dt); DevEvents->ControlTest(Dt); }
 	S47DirectorCam::Tick(this, Dt); // DIRECTOR-MODE-01: the director's free camera (its keys, its text, leaving by itself)
 	if (Rhythm) Rhythm->Observe(Dt);
