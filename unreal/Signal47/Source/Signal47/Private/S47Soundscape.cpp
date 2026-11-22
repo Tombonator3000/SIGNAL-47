@@ -21,6 +21,7 @@
 #include "S47WebAudio.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WildLife.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Soundscape, Log, All);
 
@@ -165,6 +166,8 @@ bool FS47Soundscape::Place(const FString& Kind, const FVector& Listener, FVector
 		for (const FS47EventPlace& Pl : Places->All())
 		{
 			if (!Pl.HasAny(ES47PlaceTrait::Wash | ES47PlaceTrait::Far) || Pl.HasAny(ES47PlaceTrait::Town | ES47PlaceTrait::Indoors)) continue;
+			// WORLD-LIFE-20261114 (s47.world.Life): none from a place an active scenario holds tonight (its own coyotes are its own)
+			if (S47WildLife::LifeOn() && S47WildLife::HeldNear(M, FVector2D(Pl.X, Pl.Z), 150)) continue;
 			const double Dist = FVector2D::Distance(From, FVector2D(Pl.X, Pl.Z));
 			if (Dist < S47SoundscapeLocal::CoyoteNear || Dist > S47SoundscapeLocal::CoyoteFar) continue;
 			const double Weight = (Pl.Has(ES47PlaceTrait::Wash) ? 2.0 : 1.0) * (S47SoundscapeLocal::CoyoteFar - Dist) / S47SoundscapeLocal::CoyoteFar;

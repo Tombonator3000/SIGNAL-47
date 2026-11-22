@@ -570,6 +570,25 @@ void FS47NightLife::SwarmsUpdate(double Dt, const FVector& Cam, bool bLow)
 	}
 }
 
+bool FS47NightLife::NearestLit(const FVector& Cam, double Radius, FVector& OutAt, bool& bOutBig) const
+{
+	// WORLD-LIFE-20261114: the lamps' glows are read into K while the area's cloud is drawn (MothsUpdate); a lamp is lit above 5 %.
+	const FArea* A = Areas.FindByPredicate([this](const FArea& X) { return X.Id == Here; });
+	if (!A || !A->Moths || !A->Moths->bSeen) return false;
+	const FMoths& Mo = A->Moths.GetValue();
+	double Best = Radius * Radius;
+	int32 Pick = INDEX_NONE;
+	for (int32 I = 0; I < Mo.Lamps.Num(); ++I)
+	{
+		if (!Mo.K.IsValidIndex(I) || Mo.K[I] < .05f || Mo.Lamps[I].bCeded) continue;
+		const double D = FVector::DistSquared(Mo.Lamps[I].W, Cam);
+		if (D < Best) { Best = D; Pick = I; }
+	}
+	if (Pick == INDEX_NONE) return false;
+	OutAt = Mo.Lamps[Pick].W; bOutBig = Mo.Lamps[Pick].bBig;
+	return true;
+}
+
 int32 FS47NightLife::Cede(const FString& Area, const FVector& At, double Radius)
 {
 	// GAS-STATION-LIFT-01: the web export's two lamps at the old canopy (the road area's lamps 8 and 9, glows 16 and 17 of the

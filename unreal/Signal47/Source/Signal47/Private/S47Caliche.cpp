@@ -23,6 +23,7 @@
 #include "S47Story.h"
 #include "S47Town.h"
 #include "S47TownDay.h"
+#include "S47TownHumour.h"
 #include "S47Townsfolk.h"
 #include "S47World.h"
 #include "Widgets/SBoxPanel.h"
@@ -333,7 +334,7 @@ void FS47Caliche::BindTown()
 	}, [this, Patrol]
 	{
 		if (Town->bCarOut && Patrol->bLooked && AS47Props::ShutSwing(TEXT("patrolCarDoor"))) { Patrol->bShut = true; M->UI->Toast(TEXT("You push the driver's door shut. The engine keeps running. Nobody comes back for it."), 4.2); return; }
-		M->UI->Toast(Town->bCarOut ? (Patrol->bShut ? TEXT("The engine is running. The driver's door is shut now, the keys in it, his hat on the seat. Nobody.") : TEXT("The engine is running. The driver's door hangs open with the keys in it, his hat on the seat, the radio on the dash turned all the way down. Nobody.")) : TEXT("The deputy's car. A clipboard on the passenger seat, a thermos, a county map folded small."), Town->bCarOut ? 5.6 : 3.8);
+		M->UI->Toast(Town->bCarOut ? (Patrol->bShut ? TEXT("The engine is running. The driver's door is shut now, the keys in it, his hat on the seat. Nobody.") : TEXT("The engine is running. The driver's door hangs open with the keys in it, his hat on the seat, the radio on the dash turned all the way down. Nobody.")) : S47TownHumour::FlatNow() ? TEXT("The deputy's car, down at one corner on a flat. The jack and the spare are out on the ground beside it, and nobody is doing anything with either.") : TEXT("The deputy's car. A clipboard on the passenger seat, a thermos, a county map folded small."), Town->bCarOut ? 5.6 : 3.8);
 		if (Town->bCarOut) Patrol->bLooked = true;
 	}, [this] { return Town->bCarOut ? FString(TEXT("No footprints going off the shoulder that you can see. The exhaust hangs in the cold, straight up.")) : Town->bDeputyIn ? FString(TEXT("The hood is still warm. Pins in a cigar box on the dash.")) : FString(); });
 	Add(TEXT("laundromat"), [] { return TEXT("Laundromat"); }, Say(TEXT("Six washers, one tube light, nobody. One machine is running.")), [] { return TEXT("The one machine turns, stops, turns. There is no basket on the bench and no one waiting."); });

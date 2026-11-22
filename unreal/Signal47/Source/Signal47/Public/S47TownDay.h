@@ -107,6 +107,9 @@ namespace S47TownDay
  // Eloy Baca has no body and no plan above: where Routine has him at Hour, "baca" (his porch, his door) or "feed" (noon, in town at
  // the Feed & Seed counter: S47TownUse, S47Visitors::OpenBaca).
  SIGNAL47_API FString EloyAt(double Hour);
+ // WORLD-LIFE-20261114 (S47TownCars, S47TownHumour): whether a box (three-space x and z, metres) comes within Pad of any path the day's
+ // people walk (the graph as it stands now) or of a spot one of them stands or sits at.
+ SIGNAL47_API bool InTheWay(const FBox2D& Box, double Pad);
  SIGNAL47_API int32 MeasureSpots(AS47Web* W, TArray<FString>& Lines);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

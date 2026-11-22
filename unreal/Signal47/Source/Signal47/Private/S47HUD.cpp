@@ -256,6 +256,9 @@
 #include "S47FxPass.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
+#include "S47TownCars.h"
+#include "S47TownHumour.h"
+#include "S47WildLife.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -394,6 +397,7 @@ void AS47HUD::Start()
 		bOk &= FS47RadioTips::SelfTest(Lines);
 		bOk &= S47GroundEdits::SelfTest(Lines);
 		bOk &= S47TownDay::SelfTest(Lines); // (NPC-DAY: Caliche's people's days, hours and habits)
+		bOk &= S47WildLife::SelfTest(Lines) & S47TownCars::SelfTest(Lines) & S47TownHumour::SelfTest(Lines); // (WORLD-LIFE-20261114: the animals' hours and the power line's wires, the town's cars by their people's days; TOWN-HUMOUR-20261122: the days and hours of the town's funny things)
 		bOk &= S47TownSites::SelfTest(Lines) & FS47TownUse::SelfTest(Lines) & FS47Townsfolk::SelfTest(Lines) & FS47Visitors::SelfTest(Lines) & FS47MotelNight::SelfTest(Lines); // (M4: the temporary boxes, Caliche's counters and its regulars)
 		bOk &= S47Neon::SelfTest(Lines); // (NEON-20261119: the tubes' shimmer, stutter and dropout stay rare and in range; off is as before)
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)

@@ -55,6 +55,9 @@ public:
 	/** GAS-STATION-LIFT-01: the lamps of an area's cloud within Radius metres of At (three-space, world) go dark for the moths here:
 	 *  another system draws the life round them (S47StationInsects under the gas station's canopy). How many lamps were ceded. */
 	int32 Cede(const FString& Area, const FVector& At, double Radius);
+	/** WORLD-LIFE-20261114 (S47WildLife's bats): the nearest lamp of the area shown that is lit now, within Radius metres of Cam (three-space,
+	 *  world): its bowl or bulb, and whether it is a street lamp (bBig) or a porch light. False: none lit near, or the area's cloud is not drawn. */
+	bool NearestLit(const FVector& Cam, double Radius, FVector& OutAt, bool& bOutBig) const;
 	/** MOTHS-SAME-20261115: the lamp swarms: how many of the pool, how far round the camera (metres). */
 	static constexpr int32 SwarmMax = 8, SwarmMaxLow = 4;
 	static constexpr double SwarmM = 45;

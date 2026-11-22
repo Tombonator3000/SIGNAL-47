@@ -100,6 +100,9 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47WorldLife.h"
+#include "S47TownCars.h"
+#include "S47TownHumour.h"
+#include "S47WildLife.h"
 
 namespace
 {
@@ -241,6 +244,11 @@ void US47Main::Step(double Dt)
 	Gear->Step(Dt);
 	Soundscape->Step(Dt);
 	Animals->Step(Dt);
+	// WORLD-LIFE-20261114 (s47.world.Life): the land's small animals by the hour, and Caliche's cars with their people (Freeform only)
+	S47WildLife::Step(this, Dt);
+	S47TownCars::Step(this, Dt);
+	// TOWN-HUMOUR-20261122 (s47.town.Humour): the town's small funny things by day
+	S47TownHumour::Step(this, Dt);
 	// GAS-STATION-LIFT-01: the moths under the gas station's tubes (after the night's sounds: they leave in its hush)
 	if (!StationInsects) StationInsects = MakeShared<FS47StationInsects>(this);
 	StationInsects->Step(Dt);
