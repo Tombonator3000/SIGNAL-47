@@ -32,7 +32,8 @@
 //                  pump_mud_d<N>); from the morning after it took the can, the can by the gas station's bay door, the handle bent, empty
 //                  (taken back: the truck's kit has it again, pump_can_d<N>); at SARO's control room the field note of the night
 //                  (pump_report_d<N>) with what the player has of it.
-// Its own file (Tom: J to N get files of their own; the dossier's five kinds are not widened here): SHAPE, GROUND, TAPE and ANIMALS, kept
+// Its own file (Tom: J to N get files of their own; SCEN-DOSSIER-JN-20261122: each box also in the dossier's own kind for it, the clawed
+// one, S47Dossier::EKind::Claws, and the camera claims it as strange.claws): SHAPE, GROUND, TAPE and ANIMALS, kept
 // here with the night each was first got; the stage is OUTLINE with one kind and MARKS with three kinds from two nights, and stops there.
 // It never breaks the month's rules: nothing before night 33 but the signs; it only comes at the player when the county's tier is Full, the
 // night's danger count has room (one a night, two from night 22) and it is provoked; a taking only through FS47Taken::Gate.

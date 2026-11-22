@@ -1,5 +1,6 @@
 #include "S47FreeformDirector.h"
 #include "S47Tripo5.h"
+#include "S47Dossier.h"
 #include "S47PhotoOwn.h"
 #include "S47CameraKit.h"
 #include "S47StrikeField.h"
@@ -2126,7 +2127,8 @@ FString FS47FreeformDirector::StrangeGroupOf(const FString& K)
  if(K==TEXT("glimpse_tall"))return TEXT("tallfigure");
  if(K==TEXT("glimpse_shadow"))return TEXT("shadow");
  if(K==TEXT("glimpse_crawler"))return TEXT("crawler");
- if(K.StartsWith(TEXT("glimpse_")))if(const S47Tripo5::FModel* T5=S47Tripo5::Find(K.Mid(8)))return T5->Group; // (TRIPO5-20261121)
+ // (TRIPO5-20261121) SCEN-DOSSIER-JN-20261122: each Tripo figure its own creature's group (s47.dossier.Later 0: the small ones' or the tall figure's, as before)
+ if(K.StartsWith(TEXT("glimpse_")))if(const S47Tripo5::FModel* T5=S47Tripo5::Find(K.Mid(8)))return S47Dossier::LaterOwn()?T5->Group:T5->Before;
  if(K==TEXT("shade"))return TEXT("shade");
  if(K==TEXT("carcass")||K.StartsWith(TEXT("deadcow")))return TEXT("cattle"); // (TRIPO-1115: deadcow_angus, deadcow_charolais too)
  if(K==TEXT("ring")||K==TEXT("embers"))return TEXT("scorch");
@@ -2140,7 +2142,8 @@ bool FS47FreeformDirector::FigureClaim(const FString& ClaimId)
  // LOOP-R2A-20261116: a claim on a figure (a body, a shape on foot), not on lights, marks or the cattle
  if(!ClaimId.StartsWith(TEXT("strange.")))return false;
  FString G=ClaimId.Mid(8);int32 Dot=INDEX_NONE;if(G.FindChar('.',Dot))G.LeftInline(Dot);
- for(const TCHAR* F:{TEXT("shade"),TEXT("shadow"),TEXT("tallfigure"),TEXT("crawler"),TEXT("nordic"),TEXT("cosmic"),TEXT("roswell"),TEXT("pale"),TEXT("tall")})if(G==F)return true;
+ for(const TCHAR* F:{TEXT("shade"),TEXT("shadow"),TEXT("tallfigure"),TEXT("crawler"),TEXT("nordic"),TEXT("cosmic"),TEXT("roswell"),TEXT("pale"),TEXT("tall"),
+  TEXT("visor"),TEXT("claws"),TEXT("siege"),TEXT("redmist"),TEXT("haul")})if(G==F)return true; // (SCEN-DOSSIER-JN-20261122: the Tripo figures' own groups)
  return false;
 }
 int32 FS47FreeformDirector::StrangeBase(const FString& G)
@@ -2148,7 +2151,8 @@ int32 FS47FreeformDirector::StrangeBase(const FString& G)
  static const TPair<const TCHAR*,int32> Table[]={
   {TEXT("sky"),14},{TEXT("marks"),12},{TEXT("prints"),12},{TEXT("scorch"),14},{TEXT("cattle"),16},{TEXT("bigmark"),28},{TEXT("bigglow"),35},
   {TEXT("shade"),20},{TEXT("shadow"),22},{TEXT("tallfigure"),26},{TEXT("crawler"),24},{TEXT("nordic"),28},{TEXT("cosmic"),30},
-  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12},{TEXT("place"),FS47Places::PlacePhotoPay},{TEXT("sabotage"),14}}; // (STRIKE-FIELD-20261116: Tafoya Flat; ARRAY-WORK-20261120: a forced cabinet, as a scorched ring pays)
+  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12},{TEXT("place"),FS47Places::PlacePhotoPay},{TEXT("sabotage"),14},
+  {TEXT("visor"),24},{TEXT("claws"),24},{TEXT("siege"),24},{TEXT("redmist"),26},{TEXT("haul"),24}}; // (STRIKE-FIELD-20261116: Tafoya Flat; ARRAY-WORK-20261120: a forced cabinet, as a scorched ring pays; SCEN-DOSSIER-JN-20261122: the Tripo figures what their old groups paid)
  for(const auto& T:Table)if(G==T.Key)return T.Value;
  return 0;
 }
@@ -2163,7 +2167,10 @@ namespace
    {TEXT("nordic"),TEXT("still figure")},{TEXT("cosmic"),TEXT("lit figure")},{TEXT("tallfigure"),TEXT("tall figure")},{TEXT("shadow"),TEXT("shadow figure")},
    {TEXT("crawler"),TEXT("low shape on four legs")},{TEXT("shade"),TEXT("figure on the height")},{TEXT("cattle"),TEXT("dead cow")},{TEXT("scorch"),TEXT("scorched ring")},
    {TEXT("prints"),TEXT("prints on the shoulder")},{TEXT("cowlift"),TEXT("cow in the light")},{TEXT("bigglow"),TEXT("big light")},{TEXT("bigmark"),TEXT("big night marks")},
-   {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")},{TEXT("place"),TEXT("the place the slip pointed at")},{TEXT("sabotage"),TEXT("forced service cabinet")}};
+   {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")},{TEXT("place"),TEXT("the place the slip pointed at")},{TEXT("sabotage"),TEXT("forced service cabinet")},
+   // SCEN-DOSSIER-JN-20261122: the Tripo figures, each by its look
+   {TEXT("visor"),TEXT("short figure with a dark visor")},{TEXT("claws"),TEXT("broad figure with claws")},{TEXT("siege"),TEXT("small figure with big ears")},
+   {TEXT("redmist"),TEXT("tall figure in a red light")},{TEXT("haul"),TEXT("small hairy figure")}};
   for(const auto& N:Names)if(G==N.Key)return N.Value;
   return G;
  }
@@ -3091,13 +3098,30 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  // D48-20261110: the table of what is photographed -> what it pays. Pure: not native image or render qualification.
  {
   const TCHAR* const Strange[]={TEXT("glimpse_nordic"),TEXT("glimpse_cosmic"),TEXT("glimpse_tall"),TEXT("glimpse_shadow"),TEXT("glimpse_crawler"),TEXT("shade"),TEXT("carcass"),TEXT("deadcow"),TEXT("deadcow_angus"),TEXT("deadcow_charolais"),
-   TEXT("ring"),TEXT("embers"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigglow_column"),TEXT("bigglow_fall"),TEXT("bigglow_rise"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise")};
+   TEXT("ring"),TEXT("embers"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigglow_column"),TEXT("bigglow_fall"),TEXT("bigglow_rise"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),
+   TEXT("glimpse_quarouble"),TEXT("glimpse_pascagoula"),TEXT("glimpse_kelly"),TEXT("glimpse_flatwoods"),TEXT("glimpse_petare")}; // (SCEN-DOSSIER-JN-20261122: the Tripo figures too)
   bool bAllPay=true;for(const TCHAR* K:Strange){const FString G=StrangeGroupOf(K);bAllPay&=!G.IsEmpty()&&StrangeBase(G)>0&&PhotoReward(TEXT("strange.")+G+TEXT(".n1"),.1)>0;}
   Check(bAllPay,TEXT("D48: every strange prop kind (figures, dead cow, ring, prints, the big night) maps to a group that pays when photographed"));
+  {
+   // SCEN-DOSSIER-JN-20261122: each Tripo figure's photograph claims its own creature (s47.dossier.Later 0: the small ones' or the tall
+   // figure's group, as before), a figure for the flash, paying what its old group paid
+   bool bOwn=true;TSet<int32> Kinds;
+   for(const S47Tripo5::FModel& Mo:S47Tripo5::Models())
+   {
+    const FString G=StrangeGroupOf(FString(TEXT("glimpse_"))+Mo.Id);
+    const S47Dossier::EKind Kind=S47Dossier::KindOfGroup(G);
+    bOwn&=G==(S47Dossier::LaterOwn()?Mo.Group:Mo.Before)&&FigureClaim(TEXT("strange.")+G+TEXT(".n33"))&&StrangeBase(Mo.Group)==StrangeBase(Mo.Before)&&FigureClaim(FString(TEXT("strange."))+Mo.Group+TEXT(".n33"));
+    if(S47Dossier::LaterOwn())bOwn&=S47Dossier::Later(Kind);else bOwn&=Kind==S47Dossier::EKind::Small||Kind==S47Dossier::EKind::Tall;
+    Kinds.Add(int32(Kind));
+   }
+   bOwn&=Kinds.Num()==(S47Dossier::LaterOwn()?5:2)&&StrangeTitleOf(TEXT("visor"))!=StrangeTitleOf(TEXT("roswell"));
+   Check(bOwn,TEXT("SCEN-DOSSIER-JN: each Tripo figure's photograph is claimed as its own creature (the one with the visor no longer under the small ones' group), a figure, at its old pay"));
+  }
   const TCHAR* const Ordinary[]={TEXT("devil"),TEXT("rabbits"),TEXT("cattle"),TEXT("tracks"),TEXT("hitcher"),TEXT("pickup"),TEXT("rv"),TEXT("truck"),TEXT("darkcar"),TEXT("hairy"),TEXT("singer"),TEXT("zet"),TEXT("window"),TEXT("litwin"),TEXT("balloon"),TEXT("")};
   bool bNonePay=true;for(const TCHAR* K:Ordinary){const FString G=StrangeGroupOf(K);bNonePay&=G.IsEmpty()&&PhotoReward(TEXT("strange.")+G+TEXT(".n1"),.5)==0;}
   Check(bNonePay&&PhotoReward(TEXT("strange.balloon.n2"),.5)==0&&PhotoReward(TEXT("strange.dust_devil.n2"),.5)==0,TEXT("D48: dust devil, animals, cars, people, humour, lit windows and the balloon pay nothing"));
-  const TCHAR* const Groups[]={TEXT("sky"),TEXT("marks"),TEXT("prints"),TEXT("scorch"),TEXT("cattle"),TEXT("bigmark"),TEXT("bigglow"),TEXT("shade"),TEXT("shadow"),TEXT("tallfigure"),TEXT("crawler"),TEXT("nordic"),TEXT("cosmic"),TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("aftermath"),TEXT("cowlift")};
+  const TCHAR* const Groups[]={TEXT("sky"),TEXT("marks"),TEXT("prints"),TEXT("scorch"),TEXT("cattle"),TEXT("bigmark"),TEXT("bigglow"),TEXT("shade"),TEXT("shadow"),TEXT("tallfigure"),TEXT("crawler"),TEXT("nordic"),TEXT("cosmic"),TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("aftermath"),TEXT("cowlift"),
+   TEXT("visor"),TEXT("claws"),TEXT("siege"),TEXT("redmist"),TEXT("haul")};
   bool bScale=true;for(const TCHAR* G:Groups)
   {
    const FString Id=FString(TEXT("strange."))+G+TEXT(".n4");const int32 Base=StrangeBase(G),Low=PhotoReward(Id,.03),High=PhotoReward(Id,.4);
@@ -3113,7 +3137,8 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   // EVIDENCE-DOSSIER-20261113 (Tom): no photograph's title says what the thing is; a claim an older save titled that way reads by its look.
   {
    bool bNeutralTitles=true;FString NamingTitle;
-   for(const TCHAR* GroupId:{TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("nordic"),TEXT("cosmic"),TEXT("tallfigure"),TEXT("shadow"),TEXT("crawler"),TEXT("shade"),TEXT("cattle"),TEXT("scorch"),TEXT("prints"),TEXT("cowlift"),TEXT("bigglow"),TEXT("bigmark")})
+   for(const TCHAR* GroupId:{TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("nordic"),TEXT("cosmic"),TEXT("tallfigure"),TEXT("shadow"),TEXT("crawler"),TEXT("shade"),TEXT("cattle"),TEXT("scorch"),TEXT("prints"),TEXT("cowlift"),TEXT("bigglow"),TEXT("bigmark"),
+    TEXT("visor"),TEXT("claws"),TEXT("siege"),TEXT("redmist"),TEXT("haul")})
    {
     const FString TitleNow=StrangeTitleOf(GroupId);
     if(TitleNow.IsEmpty()||TitleNow==GroupId||S47Marginalia::NamesKind(TitleNow)||!S47Script::LintText(TitleNow).IsEmpty()||TitleNow.ToLower().Contains(TEXT("grey"))||TitleNow.ToLower().Contains(TEXT("roswell"))){bNeutralTitles=false;NamingTitle=TitleNow;}

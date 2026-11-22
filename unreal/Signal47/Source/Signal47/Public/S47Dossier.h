@@ -52,9 +52,27 @@
 // player was taken from the field (the roll still in the camera; FS47FreeformSession::PhotoFogged) is Lost: it stays in the file as
 // seen, never as on film, and its print counts for nothing (saved as "lost": [claim ids]). Both optional: an older save reads as it
 // was. No counters, no empty boxes for what is missing, never what it is.
+//
+// SCEN-DOSSIER-JN-20261122 (ALIEN_SCENARIOS_20261121 part 4; Tom 21 November, answer 6: J to N after the month, each in a folder of
+// its own). Five kinds more, after the first five (additive: the save keeps kinds by id, and a number already saved keeps its kind):
+// the short one with the visor on the old grade (J, "visor"), the clawed one at the water (K, "claws"), the small ones at the siege
+// (L, "siege"), the tall one in the red mist (M, "redmist"), the one on the haul road (N, "haul"). Each leaves its own word in each
+// box it has (none of them shares a word with any other kind, so a find of one never ties into another's file by what a box holds),
+// and by place and night alone a find of one ties only to a file that same one opened (Reach). "Midlertidig stopper alle på MARKS":
+// all five stop at MARKS as the far two do (StopsAtMarks; no HABITS, no Dr. Ward's count). Their scenarios tag what the player gets
+// there (S47GradePlay, S47PumpPlay, S47SiegePlay, S47RedHillPlay, S47HaulroadPlay), and the camera claims each Tripo figure under its
+// own group (S47Tripo5's Group). s47.dossier.Later (1): 0 as before: the scenarios keep their finds in their own records only, the
+// haul road's go in the small ones' file, and the camera files the four small figures under the small ones and the red one under the
+// tall figure (S47Tripo5's Before). A save that has the five keeps them either way.
 namespace S47Dossier
 {
- enum class EKind : int32 { Small=0, Low, Tall, Silver, Shining, Count, None=-1 };
+ enum class EKind : int32 { Small=0, Low, Tall, Silver, Shining, Visor, Claws, Siege, RedMist, Haul, Count, None=-1 };
+ // SCEN-DOSSIER-JN-20261122: the five after the month (Visor to Haul), and whether they are kept as their own kinds now
+ // (s47.dossier.Later; 0: as before). Reach: who a find may tie to by place and night alone (0 the near three, 1 the far two, each
+ // of the five its own).
+ SIGNAL47_API bool Later(EKind Kind);
+ SIGNAL47_API bool LaterOwn();
+ SIGNAL47_API int32 Reach(EKind Kind);
  enum class EType : int32 { Shape=0, Tape, Ground, Lamp, Geiger, Animals, Count, None=-1 };
  enum class EStage : int32 { NoFile=0, Outline, Marks, Habits };
  // A find held against a file's box: the file has nothing in that box yet (Unknown), what it has is the same (Fits), or it differs.
@@ -66,8 +84,8 @@ namespace S47Dossier
  SIGNAL47_API EKind KindOfId(const FString& Id);
  SIGNAL47_API EType TypeOfId(const FString& Id);
  // Which one a source already knows it was. A photograph's group (FS47FreeformDirector's "strange.<group>.n<night>": roswell, pale
- // and crawler, tall and tallfigure, nordic, cosmic; None for the shade, the shadow and everything that is not one of them); a site
- // visit's VisitWho (0, 1, 2).
+ // and crawler, tall and tallfigure, nordic, cosmic; SCEN-DOSSIER-JN-20261122: visor, claws, siege, redmist, haul, the Tripo
+ // figures' own; None for the shade, the shadow and everything that is not one of them); a site visit's VisitWho (0, 1, 2).
  SIGNAL47_API EKind KindOfGroup(const FString& Group);
  SIGNAL47_API EKind KindOfVisit(int32 VisitWho);
  // A photograph claim's id into its kind and night; false when it is not one of the five.
@@ -80,7 +98,7 @@ namespace S47Dossier
  SIGNAL47_API const TCHAR* Note(EKind Kind,EType Type);
  SIGNAL47_API const TCHAR* TypeLabel(EType Type);   // "SHAPE"
  SIGNAL47_API const TCHAR* StageWord(EStage Stage); // "OUTLINE"; empty for no file
- SIGNAL47_API bool StopsAtMarks(EKind Kind);        // the silver man and the one that shines
+ SIGNAL47_API bool StopsAtMarks(EKind Kind);        // the silver man and the one that shines (and, for now, the five after the month)
  // Latest: the last night anything went in; HabitsFrom: the first night HABITS may be had (slice 2; 1: no such wait).
  SIGNAL47_API EStage StageFor(EKind Kind,int32 Types,int32 Nights,bool bLamp,int32 Latest=1<<30,int32 HabitsFrom=1);
  // How a file is kept from here, in the player's pencil: what the next stage takes. Never what the file holds.
@@ -132,6 +150,9 @@ namespace S47Dossier
   int32 Figure=10;    // figure_near: the far two's answer to the lamp
   int32 RuleBreak=4;  // FS47RuleBreak::FromNight: the low one's answer to standing still, after the small ones' rule was learned
   int32 HabitsFrom=8; // the curve's first week with danger in it
+  // SCEN-DOSSIER-JN-20261122: the five after the month, each from its scenario's first night (FS47Grade, FS47Pump, FS47Siege,
+  // FS47RedHill, FS47Haulroad::FirstNight): from then every box it has; never before the month is over.
+  int32 Visor=31,Claws=33,Siege=34,RedMist=35,Haul=36;
  };
  SIGNAL47_API int32 Earliest(EKind Kind,EStage Stage,const FGates& Gates,int32 Last=30);
  // Felt, not fired: the moments a source tags. The counter out (held up or standing up on its own), within GeigerNearM of what it

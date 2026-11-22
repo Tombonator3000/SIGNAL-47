@@ -37,7 +37,8 @@
 //   5 consequences the night records (grade_caller_d<N>, grade_log_d<N>, grade_man_d<N>, grade_visor_d<N>, grade_photo_d<N>,
 //                  grade_needle_d<N>, grade_tape_d<N>, grade_held_d<N>, grade_lifted_d<N>, grade_left_d<N>, grade_holes_d<N>,
 //                  grade_geiger_d<N>), its own file (grade_file: SHAPE, TAPE, GROUND, GEIGER; MARKS at three kinds from two nights,
-//                  where it stops, as the far two's: J to N have no dossier kind of their own yet), the lost minutes on the clock, the
+//                  where it stops, as the far two's; SCEN-DOSSIER-JN-20261122: and the dossier's own kind for it, the short one with
+//                  the visor, S47Dossier::EKind::Visor, the camera's claim strange.visor), the lost minutes on the clock, the
 //                  danger count, their attention, the map, and the report at SARO (grade_report_d<N>, ReportPay once with the visor on film).
 //   6 morning      four holes in the ground in a square, each as deep as the others, the gravel between them scorched and fused like
 //                  glass (GROUND, by day or by the lamp); the counter climbs clearly over them (GEIGER). They lie HolesNights nights.
@@ -178,7 +179,7 @@ public:
  bool FindHoles(int32 Night,double Metres,bool bLit,bool bOnFoot);
  // The counter out within GeigerM of them for GeigerSeconds: true once for the holes of a night.
  bool ReadGeiger(int32 Night,double Dt,bool bOut,double Metres);
- // ---- its own file (J to N have no dossier kind yet): SHAPE, TAPE, GROUND, GEIGER; MARKS at three kinds from two nights, and no further ----
+ // ---- its own file (and the dossier's Visor kind, S47GradePlay.cpp): SHAPE, TAPE, GROUND, GEIGER; MARKS at three kinds from two nights, and no further ----
  enum class EBox : uint8 { Shape, Tape, Ground, Geiger, Count };
  static const TCHAR* BoxLabel(EBox B);
  bool Box(EBox B,int32 Night); // true when the box is newly filled

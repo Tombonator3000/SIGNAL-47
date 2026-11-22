@@ -130,6 +130,10 @@ FS47Attention::EKind FS47Attention::KindOfDossier(int32 DossierKind)
  case S47Dossier::EKind::Low:return EKind::Low;
  case S47Dossier::EKind::Tall:return EKind::Tall;
  case S47Dossier::EKind::Silver:case S47Dossier::EKind::Shining:return EKind::Lights;
+ // SCEN-DOSSIER-JN-20261122: the five after the month count where their photographs counted before they had kinds of their own (the
+ // small ones' group, the tall figure's), and where their scenarios put their own deeds (FS47Haulroad's Mind: the small ones)
+ case S47Dossier::EKind::Visor:case S47Dossier::EKind::Claws:case S47Dossier::EKind::Siege:case S47Dossier::EKind::Haul:return EKind::Small;
+ case S47Dossier::EKind::RedMist:return EKind::Tall;
  default:return EKind::Num;
  }
 }
@@ -870,6 +874,7 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
    TEXT("KINDS: a body is the kind the dossier knows, the site's marks its visitor's, a light out there the lights', a figure nobody knows nobody's"));
   Check(KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("pale"))))==EKind::Low&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("tall"))))==EKind::Tall&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("roswell"))))==EKind::Small
    &&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("cosmic"))))==EKind::Lights&&KindOfDossier(int32(S47Dossier::EKind::None))==EKind::Num
+   &&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("visor"))))==EKind::Small&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("redmist"))))==EKind::Tall&&KindOfDossier(int32(S47Dossier::EKind::Haul))==EKind::Small
    &&KindOfAlien(int32(ES47AlienKind::Pale))==EKind::Low&&KindOfAlien(int32(ES47AlienKind::Tall))==EKind::Tall&&KindOfAlien(int32(ES47AlienKind::Roswell))==EKind::Small&&KindOfAlien(int32(ES47AlienKind::Nordic))==EKind::Lights,
    TEXT("KINDS: a photograph is its group's kind, a take the night's visitor's (the pale one is the low one, the far two are the lights)"));
   bool bNames=true;for(int32 I=0;I<KindN;++I)bNames&=KindFrom(KindName(EKind(I)))==EKind(I);

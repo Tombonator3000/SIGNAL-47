@@ -3,6 +3,7 @@
 #include "S47Ambience.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FarmHouseV2.h"
 #include "S47FarmSite.h"
@@ -44,6 +45,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Pump,Log,All);
 // truck's kit (the can of radiator water, "water"), the attention, the night's danger count (FS47FreeformDirector), the walker's held view
 // for the lift and FS47Taken (asked through its gate) for the lost hours. No new sound or model on disk: the dogs' whimper the doc asks for
 // has no recording yet (TODO SCEN-PUMP-WHIMPER), so the dogs are heard only as barks cut off and then the silence.
+// SCEN-DOSSIER-JN-20261122: each box its own file fills (SHAPE, GROUND, TAPE, ANIMALS) goes in the clawed one's dossier file too
+// (S47Dossier::EKind::Claws; the mud by the night it stood, the can by the night it was carried off; s47.dossier.Later 0: here only).
 namespace S47Hap
 {
  FString ClockText(double Clock);
@@ -102,6 +105,8 @@ namespace S47PumpPlayLocal
  }
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("pump_%s_d%d"),What,Night);}
+ // SCEN-DOSSIER-JN-20261122: into the dossier, once a key (FS47FreeformSession::TagEvidence refuses one it has)
+ void DossierTag(FS47FreeformSession* F,const FString& K,S47Dossier::EType Type,int32 Night){if(F&&S47Dossier::LaterOwn())F->TagEvidence(K,S47Dossier::EKind::Claws,Type,Night);}
  // The bucket's three spots by the old house's kitchen table (road-local offsets, Y over the floor of plan 01): on the table top (the
  // tally book's table, h .90), on the floor by its corner, on the floor under the window by the bench.
  FVector BucketOff(int32 Spot){return Spot==0?FVector(-.35,.9,.12):Spot==1?FVector(.85,0,.75):FVector(-.9,0,.7);}
@@ -306,7 +311,7 @@ void FS47Happenings::StepPump(double Dt)
     {
      PumpS.FoundHand();
      F->RecordEvidence(TEXT("pump_hand"),FS47Pump::HandRecord(Clk()));
-     PumpS.Box(FS47Pump::EBox::Ground,Night);
+     PumpS.Box(FS47Pump::EBox::Ground,Night);S47PumpPlayLocal::DossierTag(F,S47PumpPlayLocal::Hand,S47Dossier::EType::Ground,Night);
      Deed(TEXT("You found the wet print of a broad hand on the trough's rim."));
      UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the hand on the trough's rim found (night %d)"),Night);
      M->RequestAutosave();
@@ -457,13 +462,13 @@ void FS47Happenings::StepPump(double Dt)
    if(A->Night.IsValid())A->Night->Hush(14,.04,.6,4);
   }
   F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Pump::DogsRecord(Clk()));
-  PumpS.Box(FS47Pump::EBox::Animals,Night);
+  PumpS.Box(FS47Pump::EBox::Animals,Night);S47PumpPlayLocal::DossierTag(F,Key(TEXT("dogs"),Night),S47Dossier::EType::Animals,Night);
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the far dogs cut off, the night hushed (night %d %s)"),Night,*Clk());
  }
  if(O.bTape)
  {
   F->RecordEvidence(Key(TEXT("tape"),Night),FS47Pump::TapeRecord(Clk()));
-  PumpS.Box(FS47Pump::EBox::Tape,Night);
+  PumpS.Box(FS47Pump::EBox::Tape,Night);S47PumpPlayLocal::DossierTag(F,Key(TEXT("tape"),Night),S47Dossier::EType::Tape,Night);
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the hum on the field recorder (night %d)"),Night);
   M->RequestAutosave();
  }
@@ -506,7 +511,7 @@ void FS47Happenings::StepPump(double Dt)
  {
   const double Away=FVector2D::Distance(Player,PumpS.Pos());
   F->RecordEvidence(Key(TEXT("seen"),Night),FS47Pump::SeenRecord(Clk(),Kind,Away));
-  PumpS.Box(FS47Pump::EBox::Shape,Night);
+  PumpS.Box(FS47Pump::EBox::Shape,Night);S47PumpPlayLocal::DossierTag(F,Key(TEXT("seen"),Night),S47Dossier::EType::Shape,Night);
   Deed(TEXT("You saw something short and broad standing across the water."));
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: seen at %.1f m (%d times in the game)"),Away,PumpS.Sightings());
   M->RequestAutosave();
@@ -533,7 +538,7 @@ void FS47Happenings::StepPump(double Dt)
  {
   const double Away=FVector2D::Distance(Player,PumpS.Pos());
   F->RecordEvidence(Key(TEXT("claws"),Night),FS47Pump::ClawsRecord(Clk(),Away));
-  PumpS.Box(FS47Pump::EBox::Shape,Night);
+  PumpS.Box(FS47Pump::EBox::Shape,Night);S47PumpPlayLocal::DossierTag(F,Key(TEXT("claws"),Night),S47Dossier::EType::Shape,Night);
   const double Points=FS47Pump::AttentionFor(F->Seed(),Night);
   const double Before=F->Attention?F->Attention->Score():0.;
   if(F->Attention)F->Attention->Add(Points,TEXT("pump: the lamp on it"));
@@ -677,7 +682,7 @@ void FS47Happenings::StepPump(double Dt)
     {
      PumpS.FoundMud(Met);
      F->RecordEvidence(Key(TEXT("mud"),Met),FS47Pump::MudRecord(Clk(),Kind,Daylight(Clock)));
-     PumpS.Box(FS47Pump::EBox::Ground,Night);
+     PumpS.Box(FS47Pump::EBox::Ground,Night);S47PumpPlayLocal::DossierTag(F,Key(TEXT("mud"),Met),S47Dossier::EType::Ground,Met);
      Deed(TEXT("You found prints and claw marks in the mud where it stood."));
      UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the mud where it stood found (met night %d, now night %d %s)"),Met,Night,*Clk());
      M->RequestAutosave();
@@ -701,7 +706,7 @@ void FS47Happenings::StepPump(double Dt)
      PumpS.FoundCan(Night);
      F->AddItem(ThingId,1);
      F->RecordEvidence(Key(TEXT("can"),Took),FS47Pump::CanRecord(Clk()));
-     PumpS.Box(FS47Pump::EBox::Ground,Night);
+     PumpS.Box(FS47Pump::EBox::Ground,Night);S47PumpPlayLocal::DossierTag(F,Key(TEXT("can"),Took),S47Dossier::EType::Ground,Took);
      Deed(TEXT("You found the truck's can of radiator water by the gas station's bay door."));
      UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the can found at the bay door (carried off night %d, found night %d %s); back in the truck's kit (%d)"),Took,Night,*Clk(),F->InventoryCount(ThingId));
      M->RequestAutosave();
