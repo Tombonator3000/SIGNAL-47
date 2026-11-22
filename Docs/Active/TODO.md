@@ -59,6 +59,12 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 
 ## Spillsystemer, saker og hendelser
 
+- [ ] **SAVE-VHS-20261122 (→ M7, første versjon i d171):** Tom 22. nov: bedre lagre- og lastemenyer med en kort synopsis og VHS-kassettpreg (referanse: et moderne spills lagremeny med liste, bilde og to linjer om hvor man er). I dag har `SS47SaveMenu.cpp` liste, sak og miniatyrbilde (`FS47SaveMeta::Thumb`), men ingen synopsis og ikke 1986-preg.
+  - **Hver lagring er en kassett** i et hylleskap. Ryggetiketten er håndskrevet: natt, sted og klokke, for eksempel «NATT 4 · SARO · 02:14». Den valgte kassetten glir ut, og bildet spilles på en liten CRT med sporingsstriper, PLAY ▶ og tidskode. Gjenbruk CRT-et fra SARO_CRT og bandpreget fra oppstartsbåndet (BUMPER-20261117).
+  - **Synopsis på etiketten:** to–tre linjer i notatbokstemmen, laget av lagringens tilstand: dag og natt, sted, siste merkede hendelse, åpen sak og det Dale sist ba om. Ingen fasit og ingen spoilere. Lagres i metadataen når spillet lagrer, så den ikke må regnes ut ved lasting.
+  - **Handlinger som båndord:** autolagring er en kassett med «AUTO»-klistremerke. Overskriv heter «Record over» med rød REC-prikk. Slett heter «Erase» med sus. En ødelagt lagring vises som et oppspist bånd. Klunk når kassetten velges og settes inn, med CC0-lyd eller egen lyd, sendt som WAV til Tom.
+  - **Mus, tastatur og håndkontroll.** Lagre bare på SARO, som i dag (SAVE-SARO).
+
 - [ ] **M1-PROOF-20261122 (→ M1):** maskinbeviset på d166 (8 naturlige netter per ståsted) fant at veien i parkert bil hadde to døde netter. d168 lar radioen slå seg på av seg selv; neste bevis skal vise om det holder.
   - **Bilen:** førersetet har ellers lite som kan merkes uten fart eller CB (frosthånden kommer bare når spilleren setter seg inn, speilet varer 0,7 s). Vurder flere små ting i en parkert bil fra det som finnes.
   - **Synlighet:** fjernt tegn F (140 m) og lyset i rom 6 sett fra veien (600 m) syntes ikke på M1-bildene. Rettes i `claude/m1-farshade-20261122` og `claude/m1-room6view-20261122` (d169).

@@ -902,6 +902,7 @@ void AS47HUD::OpenView(const FString& View)
 	else if (View.StartsWith(TEXT("doc:")) && Story.IsValid()) { for (const FS47Doc& D : Story->Docs()) if (D.Id == View.Mid(4)) { ShowDocument(D, [] {}); break; } } // a paper the story holds, by its id
 	else if (View == TEXT("board")) { if (US47Main* M = US47Main::Get(this); M && M->CaseBoard) M->CaseBoard->Open(); }
 	else if (View == TEXT("pause")) { if (US47Main* M = US47Main::Get(this); M && M->Flow) M->Flow->OpenPause(); }
+	else if (View == TEXT("saves")) { if (US47Main* M = US47Main::Get(this); M && M->Flow) M->Flow->OpenTestView(TEXT("load")); } // SAVE-VHS-20261122: the tape rack (-S47SaveMenuSample fills it)
 	else if (US47Main* M = US47Main::Get(this); M && M->Flow) M->Flow->OpenTestView(View);
 	UE_LOG(LogS47HUD, Display, TEXT("S47: opened %s"), *View);
 }

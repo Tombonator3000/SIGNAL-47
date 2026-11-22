@@ -200,11 +200,20 @@ private:
 	// The places at night (critics, round 3: the boxes were dead after dark): a porch light at the trailers until midnight, the court's
 	// yard light on its water tower and the school's over its door all night; out on a night something big came there (S47Visitors::Big).
 	// Day: the part of its lumens kept outside its hours (a school's tubes left on by day, so its rooms read); 0: off.
-	struct FLamp { FString Site; TWeakObjectPtr<UPointLightComponent> L; double From = 19, To = 24; float Lumens = 0, Day = 0; bool bString = false; };   // bString: one of a festoon string's (its bulbs glow with these)
+	struct FLamp { FString Site; TWeakObjectPtr<UPointLightComponent> L; double From = 19, To = 24; float Lumens = 0, Day = 0; bool bString = false; float Flick = 0; bool bLife = false; TArray<TWeakObjectPtr<USceneComponent>> Halo; };   // bString: one of a festoon string's (its bulbs glow with these)
 	TArray<FLamp> Lamps;
+	// TRAILERS-HALOS-20261122 (s47.town.TrailerHalos): the soft glow sprites along the festoon strings (the lamps' own halos and ground glows are in FLamp::Halo); made once, switched with the strings
+	TArray<TWeakObjectPtr<USceneComponent>> StringHalos;
 	// TRAILERS-STRINGLIGHTS-20261122: the bulbs' two looks (Build) and which is on them now (-1: none set yet); swapped once per change, from StepLamps
 	TStrongObjectPtr<UMaterialInterface> BulbOn, BulbOff;   int32 BulbLit = -1;   // (strong: the dynamic materials have no other owner, and a GC would null them)
 	void SetBulbs(bool bLit);
+	// TRAILERS-LIFE-20261122 (s47.town.TrailerLife): a TV's flicker in some homes' windows (FLamp::Flick, every frame), a radio low in one yard
+	// (19:00 to 00:30, heard within about 25 m) and a dog that barks now and then (within about 60 m, quiet through the night ambience's hush).
+	void StepLife(double Dt);
+	double LifeT = 0, DogNext = 0;   // the flicker's own clock; the game clock of the dog's next burst (0: not set)
+	double LifeTick = 0;             // TRAILERS-LIFE: the radio and the dog are looked at four times a second, not every frame
+	FVector2D DogRoad = FVector2D::ZeroVector, RadioRoad = FVector2D::ZeroVector;   // road terms, set once the court is known
+	bool bLifeSet = false, bRadioOn = false;
 	TMap<FString, double> ModelFloorY; // SCHOOL-V2 stage 3: a seated model's ground floor, world Y (its lights and floors stand on it)
 	// -S47SchoolWalkTest: the walker goes through the school by itself (in at E1, the rooms, S1 down and up, out E2, in by S2 and E4, out E3 and E1).
 	TSharedPtr<struct FS47SchoolWalk> SchoolWalk;

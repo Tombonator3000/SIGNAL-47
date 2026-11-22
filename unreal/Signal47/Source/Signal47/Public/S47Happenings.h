@@ -366,6 +366,8 @@ public:
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
  void OtherNoticed(const TCHAR* Kind,const FString& Key);
+ // SAVE-VHS-20261122: for a save's synopsis: the last kind of other thing noticed tonight (empty: none) and whether anything was noticed at all.
+ void SaveGlance(FString& OutKind,bool& bOutNoticed) const{OutKind=Tally.LastOther;bOutNoticed=Tally.NNoticed>0||Tally.NOther>0;}
  // The same from anywhere with a game: Freeform with happenings only, nothing otherwise.
  static void TellOther(US47Main* M,const TCHAR* Kind,const FString& Key);
 
@@ -732,7 +734,7 @@ private:
  // Measured for the log (Tom's critics: the run must say what the player met, how far off, and whether they noticed it).
  // M1-MEASURE-20261113: what the player met tonight from the other systems (a visit, a taking, the director's events, the highway's
  // light, the animals, the idle lure, the visitors), each told once a night by its own key. Only for the log; never saved.
- struct FTally{int32 Night=0,NStarted=0,NNoticed=0,NNear=0,NMet=0,NRefused=0;double Nearest=1e9;TArray<TPair<FString,int32>> Other;TSet<FString> OtherKeys;int32 NOther=0;};
+ struct FTally{int32 Night=0,NStarted=0,NNoticed=0,NNear=0,NMet=0,NRefused=0;double Nearest=1e9;TArray<TPair<FString,int32>> Other;TSet<FString> OtherKeys;int32 NOther=0;FString LastOther;};
  FTally Tally;
  FString SummaryText() const;
  TSet<int32> NoticedSerials;

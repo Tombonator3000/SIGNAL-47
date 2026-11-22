@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 11:05 (d171), versjon 0.9.171
+
+- VHS-lagremeny (`s47.ui.SaveVhs`, Tom 22. nov: «implementere det!»):
+  - Hver lagring er en kassett i en hylle, med håndskrevet etikett (natt, sted, klokke) og AUTO-merke for autolagring. Den valgte kassetten glir ut.
+  - Til høyre vises bildet på en CRT med PLAY ▶ og båndteller, og sporingsstøy når du bytter kassett.
+  - Under står en synopsis på omslaget, laget når spillet lagrer: natt, sted, siste merkede hendelse, åpen sak og Dales siste ønske. Eldre lagringer får en linje fra kapittel og dato.
+  - Handlingene heter Play, Record over, Erase og Eject. En ødelagt lagring vises som oppspist bånd.
+  - Gamle lagringer leses som før, og det nye feltet er valgfritt. Eksempelkassetter (`-S47SaveMenuSample`) finnes bare i prøvekjøringer og kan ikke røre disken.
+- F10 «Town (M4)»: nattbilder av trailerparken og arcadekabinettet.
+- Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 10:30 (d170), versjon 0.9.170
 
 - Trailerparken bebodd (Tom: «må se ut som godt levd … litt søppel, litt rot»), alt med cvar tilbake:

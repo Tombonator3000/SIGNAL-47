@@ -73,6 +73,8 @@ struct SIGNAL47_API FS47SaveMeta
 	int32 Version = 2;
 	int32 Rev = 0;            // SAVE-SAFETY-20261116: S47Saves::FORMAT_REV of the build that wrote it (0: before revisions)
 	FString Build;            // that build's ProjectVersion
+	FString Synopsis;         // SAVE-VHS-20261122: two or three notebook lines of the night, written with the save (optional; old saves have none)
+	bool bChewed = false;     // SAVE-VHS-20261122: runtime only, never written: the menu shows it as a chewed tape that cannot be played
 	bool Newer() const { return Rev > S47Saves::FORMAT_REV; }
 	bool Timed() const { return Kind == TEXT("auto") && Slot >= S47Saves::AUTO; }
 
@@ -86,7 +88,23 @@ struct FS47SaveCard
 	FString Chapter, Place, Clock;
 	double Playtime = 0;
 	FString Thumb;
+	FString Synopsis; // SAVE-VHS-20261122
 };
+
+// SAVE-VHS-20261122: what a save's synopsis is made of (the game state at save time) and the synopsis made of it; pure.
+struct FS47SynopsisIn
+{
+	int32 Night = 0;          // the Freeform day, 0: none (a story chapter)
+	FString Place, Clock;
+	FString Seen;             // the last kind of thing noticed tonight, as the happenings tally names it ("visit", "highway ufo"); empty: none
+	bool bNoticed = false;    // something was noticed tonight, kind not known
+	bool bCaseOpen = false;   // a case or a deadline is still open
+	FString AskKind;          // Dale's last request: "look", "map" or "log"; empty: none
+};
+namespace S47Saves
+{
+	SIGNAL47_API FString Synopsis(const FS47SynopsisIn& In);
+}
 
 // story/state.ts: the chapter titles of the checkpoints the first web version knew, and the names
 // of a GameState's fields (v 2):

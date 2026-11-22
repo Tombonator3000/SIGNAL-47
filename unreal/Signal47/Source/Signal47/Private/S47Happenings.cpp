@@ -2996,6 +2996,7 @@ void FS47Happenings::OtherNoticed(const TCHAR* Kind,const FString& Key)
  if(Tally.OtherKeys.Contains(Once))return;
  Tally.OtherKeys.Add(Once);++Tally.NOther;LullNoticed(); // M1-LULL-20261122
  const FString KindText(Kind);
+ Tally.LastOther=KindText; // SAVE-VHS-20261122: the last kind noticed (a repeated kind moves no row), for the save sleeve
  TPair<FString,int32>* Row=Tally.Other.FindByPredicate([&KindText](const TPair<FString,int32>& O){return O.Key==KindText;});
  if(Row)++Row->Value;
  else Tally.Other.Emplace(KindText,1);
