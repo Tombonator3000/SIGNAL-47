@@ -718,6 +718,7 @@ private:
  static FString PickRedraw(const TArray<FString>& Order,uint32 Sit,const TSet<FString>& Skip);
  bool RedrawForPlace(const FString& Id,const FString& Why);
  int32 RedrawNight=0,RedrawCount=0;double FigureNudgeAt=0;
+ TSet<FString> SiteRefused; // M1 proof 22 Nov review: tonight's happenings that found no site of their own here, not drawn back in (RedrawForPlace)
  // M1-LULL-20261122: the lull fill (StepLull). LullDue: 75 game minutes (LullMinutes) since the last notice, 19:00 to 05:30, under LullMax fills.
  // LullLastNight/LullLastH: the last notice (any kind, LullNoticed); LullBaseH: where tonight's count began; LullHoldH: the last fill's hour.
  static constexpr double LullMinutes=75.;static constexpr int32 LullMax=2;
