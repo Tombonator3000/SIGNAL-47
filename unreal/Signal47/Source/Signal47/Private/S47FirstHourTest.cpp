@@ -78,7 +78,7 @@ namespace S47FirstHourLocal
   ERoute Route=ERoute::Out;
   bool bStarted=false,bDone=false,bHome=false,bDue=false,bKeepUi=false;
   int32 Stage=0,Index=0,Passed=0,Total=0,Shots=0;
-  double Began=0,At=0,StepAt=0,ShotAt=0,Hold=0,HopAt=0;
+  double Began=0,At=0,StepAt=0,ShotAt=0,Hold=0,HopAt=0,UneaseAt=-1;
   FString Root,PhotoId,Enlarged;
   TArray<FString> Pending,Shot,Results;TArray<FAct> Acts;
   FCatch* Catch=nullptr;
@@ -148,10 +148,14 @@ namespace S47FirstHourLocal
   const FS47FreeformDirector* D=M->Freeform->Director.Get();
   return D&&!D->ActiveEvent().IsEmpty()&&D->EventAge()<420.;
  }
+ // (d177) and none while a piece of unease runs: its age is real seconds too (FS47Happenings::StepUneasy) and the first night's script
+ // waits for it as for a danger, so hops ran the night log's window (00:15 to 00:36) out from under the hum's 26 s from 23:45 ("n1_log
+ // not met"), where at the night's pace it is over by 23:52. (Since: UneaseAt, kept by Update each tick; seven real minutes at most.)
+ bool UneaseOn(double Now){return S.UneaseAt>=0&&Now-S.UneaseAt<420.;}
  void Hop(US47Main* M,double Target,double Now)
  {
   if(Now-S.HopAt<.5)return;
-  const double H=Hour(M);if(NoHop(H)||Target<=H||EventOn(M))return;
+  const double H=Hour(M);if(NoHop(H)||Target<=H||EventOn(M)||UneaseOn(Now))return;
   double To=FMath::Min(Target,H+5./60.);
   for(const double A:{18.+25./60.,21.+55./60.,24.+35./60.})if(H<A&&To>A)To=A;
   if(To<=H+1e-6)return;
@@ -194,7 +198,7 @@ namespace S47FirstHourLocal
   S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);S47J::Set(O,TEXT("longest"),Longest);
   TArray<FString> Beats;if(const FS47Happenings* H=M?Hap(M):nullptr)for(const auto& R:H->FirstHourBeats())Beats.Add(FString::Printf(TEXT("%s %s %s"),*R.Id,*FS47FreeformCases::Clock(FMath::Fmod(R.Clock,86400.)),FS47Happenings::FirstHowWord(R.How)));
   S47J::Set(O,TEXT("beats"),Beats);
-  S47J::Set(O,TEXT("limits"),TEXT("API-driven: teleports between stops, the walkie and the camera taken by their own interactions where they lie, the truck put on the county road by the farm (the drive itself is not driven: the chore's check is met where the truck stands), the frame by the field camera's own exposure, the noon slip by the first card's registration (AfterRegistered, as a discrepancy without its packet), the clock in hops with the night's pace kept (none while a Director event runs: its seconds are real). Seen beats need the thing in the middle of the picture (no wall trace); heard ones are logged where the sound is played, not measured. Not a human playtest; the pictures need a look, and nothing here hears the sound."));
+  S47J::Set(O,TEXT("limits"),TEXT("API-driven: teleports between stops, the walkie and the camera taken by their own interactions where they lie, the truck put on the county road by the farm (the drive itself is not driven: the chore's check is met where the truck stands), the frame by the field camera's own exposure, the noon slip by the first card's registration (AfterRegistered, as a discrepancy without its packet), the clock in hops with the night's pace kept (none while a Director event or a piece of unease runs: their seconds are real). Seen beats need the thing in the middle of the picture (no wall trace); heard ones are logged where the sound is played, not measured. Not a human playtest; the pictures need a look, and nothing here hears the sound."));
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   for(const FString& L:S.Results)UE_LOG(LogTemp,Display,TEXT("%s"),*L);
   UE_LOG(LogTemp,Display,TEXT("S47 First Hour: %d/%d, longest %.1f (%s→%s), %s"),S.Passed,S.Total,Longest,*From,*To,*Route());
@@ -590,6 +594,7 @@ namespace S47FirstHourTest
   if(M->Mode!=US47Main::EMode::Play)return;
   if(!S.bKeepUi&&M->UI&&M->UI->Modal())M->UI->Close(true);
   if(FS47Missions* X=Mis(M))if(FS47FarmScares* Fs=X->Farm())Fs->TestHold(true); // (the farm's own scenes are not this test's)
+  if(const FS47Happenings* Hp=Hap(M))S.UneaseAt=Hp->UneaseLive()?(S.UneaseAt<0?Now:S.UneaseAt):-1.; // (d177: Hop waits for it)
   if(S.Index>=S.Acts.Num()){Finish(M,FString());return;}
   const FAct& A=S.Acts[S.Index];
   if(Hour(M)+1e-6<A.Hour){S.bDue=false;Hop(M,A.Hour,Now);return;}
