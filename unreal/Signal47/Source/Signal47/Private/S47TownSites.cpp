@@ -735,6 +735,8 @@ namespace S47TownSitesLocal
 		TEXT("TRAILERS-STRINGLIGHTS: 1 three strings of warm festoon bulbs between the trailer park's homes and a pole (lit 19:00 to 01:00 with their ground lamps, dull glass by day), 0 none, as before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
 	TAutoConsoleVariable<int32> CVarTrailerHalos(TEXT("s47.town.TrailerHalos"), 1,
 		TEXT("TRAILERS-HALOS: 1 a soft warm halo in the air at each lit porch light, the yard light and along the festoon strings, and a faint lit mist on the ground under each string lamp and porch light (additive, switched with the lamps, never by day), 0 none, as before. Only on the spread court. Made when the lamps are first built: change it before the first Freeform scene; 0 later hides them."));
+	TAutoConsoleVariable<float> CVarTrailerHaloGain(TEXT("s47.town.TrailerHaloGain"), 1.f, TEXT("Trailer court halos: strength of the soft spot round each lamp and bulb group (read when the court's lamps are built)."));
+	TAutoConsoleVariable<float> CVarTrailerMistGain(TEXT("s47.town.TrailerMistGain"), 1.f, TEXT("Trailer court halos: strength of the warm ground mist in each light pool (read when the court's lamps are built)."));
 	// A soft radial spot as an additive unlit material (the same gradient and parameters as the town's glow dome, S47Happenings MakeTownDome).
 	UMaterialInstanceDynamic* MakeSpot(UObject* Outer, uint32 Tint, float Gain, double Core)
 	{
@@ -1774,8 +1776,16 @@ void FS47TownSites::BuildLamps()
 	for (const FSite& S : Sites()) if (const double* FloorY = ModelFloorY.Find(S.Id))
 		for (const FSite::FLight& Lt : S.Lights) Add(S.Id, Lt.X, Lt.Z, Lt.Up, Lt.Lumens, Lt.Reach, 19, 31, Lt.bOutside ? FLinearColor(1.f, .78f, .52f) : FLinearColor(.86f, .92f, 1.f), FloorY, Lt.bOutside ? 0.f : .45f);
 	// TRAILERS-HALOS-20261122: the glow sprites and ground mist, made once with the lamps (their materials, a sprite and a card, are shared).
-	UMaterialInstanceDynamic* HaloMat = S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0 ? S47TownSitesLocal::MakeSpot(W, 0xffc27a, .32f, 1.6) : nullptr;
-	UMaterialInstanceDynamic* MistMat = HaloMat ? S47TownSitesLocal::MakeSpot(W, 0xffc27a, .1f, 1.0) : nullptr;
+	// The halos on billboards use the street lamps' own soft spot (M_WebGlow: additive, unlit, Color x Brightness, proven camera-facing in
+	// S47StreetLamps); the web's Add_2S with a runtime map stays on the flat ground-mist cards, where the town's dome already uses it.
+	UMaterialInstanceDynamic* HaloMat = nullptr;
+	if (S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0)
+		if (UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			HaloMat = UMaterialInstanceDynamic::Create(GlowBase, W);
+			HaloMat->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0xffc27a) * (1.2f * FMath::Max(0.f, S47TownSitesLocal::CVarTrailerHaloGain.GetValueOnAnyThread()))); HaloMat->SetScalarParameterValue(TEXT("Brightness"), 1.f);
+		}
+	UMaterialInstanceDynamic* MistMat = HaloMat ? S47TownSitesLocal::MakeSpot(W, 0xffc27a, .12f * FMath::Max(0.f, S47TownSitesLocal::CVarTrailerMistGain.GetValueOnAnyThread()), 1.0) : nullptr;
 	UStaticMesh* PlaneMesh = MistMat ? LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
 	const bool bHalos = HaloMat && MistMat && PlaneMesh;
 	const auto Where = [&](double LocalX, double LocalZ, double Up) -> FVector
