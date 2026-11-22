@@ -10,8 +10,21 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MotelNight, Log, All);
+
+// C4B-MOTEL-ROOM-20261122 (S47MotelNight.h)
+static TAutoConsoleVariable<int32> CVarMotelRoomTheatre(TEXT("s47.motel.Room"), 1,
+	TEXT("C4B-MOTEL-ROOM-20261122: 1 (default) a room taken at the desk shuts its door behind you, goes dark and lets you out at room 3's door on the walk; ")
+	TEXT("0 the rest at the desk, as before. The price, the sleep rules and the motel's own nights are the same either way."), ECVF_Default);
+
+bool FS47MotelNight::RoomOn() { return CVarMotelRoomTheatre.GetValueOnGameThread() != 0; }
+
+FVector2D FS47MotelNight::RoomDoor(int32 Room)
+{
+	return FVector2D(-41.9, 680. + 5. * (FMath::Clamp(Room, 1, 8) - 1));
+}
 
 FS47MotelNight::EKind FS47MotelNight::KindOf(int32 Seed, int32 Night, bool bCanSteal)
 {
@@ -263,5 +276,13 @@ bool FS47MotelNight::SelfTest(TArray<FString>& Lines)
 	Check(B.LastNight == 6 && !B.Unfiled(), TEXT("a Continue starts with the motel night filed: no save was written during one"));
 	Check(B.RoomPaid(5 * 86400. + 3 * 3600.) && !B.RoomPaid(5 * 86400. + 9 * 3600.) && !B.TakeRoom(5 * 86400. + 8 * 3600.),
 		TEXT("a room paid tonight is kept in a save made at SARO before the morning (and nothing is taken without a session)"));
+	{
+		// C4B-MOTEL-ROOM-20261122: the room is a door on the covered walk (x -43.6..-40.76, the doors at z 680..715), never room 6's
+		const FVector2D Door = RoomDoor(), Six = RoomDoor(6);
+		const FVector2D Facing(-FMath::Sin(RoomYaw), -FMath::Cos(RoomYaw));
+		Check(RoomNumber >= 1 && RoomNumber <= 8 && RoomNumber != 6 && Door.X > -43.6 && Door.X < -40.76 && Door.Y >= 680 && Door.Y <= 715
+			&& FMath::IsNearlyEqual(Door.Y, 690.) && FMath::IsNearlyEqual(Six.Y, 705.) && !FMath::IsNearlyEqual(Door.Y, Six.Y) && Facing.X > .99 && FMath::Abs(Facing.Y) < .01,
+			TEXT("C4B: a room taken lets the player out at room 3's door on the covered walk, facing the lot; room 6 stays shut"));
+	}
 	return bAll;
 }
