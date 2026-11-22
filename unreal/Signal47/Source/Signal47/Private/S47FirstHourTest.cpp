@@ -140,10 +140,18 @@ namespace S47FirstHourLocal
  // The clock: hops of at most five game minutes, none inside the windows that run at their own pace: the burst and the turn (the plan's),
  // and dusk (18:25 to 19:10), where the Director's own seconds put the dusk orb and the first evening's note (EveningGap real seconds)
  bool NoHop(double H){return (H>=18.+25./60.&&H<19.+10./60.)||(H>=21.+55./60.&&H<23.5)||(H>=24.+35./60.&&H<24.+50./60.);}
+ // (d176) and none while the Director has an event on: its age is real seconds, so hops ran the dusk orb's five minutes from 18:43 to
+ // 22:45 of the clock, where it held the ground over the burst (slot_taken:dusk_orb). At the night's own pace it is over by about 20:00.
+ // (At most seven real minutes for one event, so that one that never ends cannot stop the clock.)
+ bool EventOn(US47Main* M)
+ {
+  const FS47FreeformDirector* D=M->Freeform->Director.Get();
+  return D&&!D->ActiveEvent().IsEmpty()&&D->EventAge()<420.;
+ }
  void Hop(US47Main* M,double Target,double Now)
  {
   if(Now-S.HopAt<.5)return;
-  const double H=Hour(M);if(NoHop(H)||Target<=H)return;
+  const double H=Hour(M);if(NoHop(H)||Target<=H||EventOn(M))return;
   double To=FMath::Min(Target,H+5./60.);
   for(const double A:{18.+25./60.,21.+55./60.,24.+35./60.})if(H<A&&To>A)To=A;
   if(To<=H+1e-6)return;
@@ -186,7 +194,7 @@ namespace S47FirstHourLocal
   S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);S47J::Set(O,TEXT("longest"),Longest);
   TArray<FString> Beats;if(const FS47Happenings* H=M?Hap(M):nullptr)for(const auto& R:H->FirstHourBeats())Beats.Add(FString::Printf(TEXT("%s %s %s"),*R.Id,*FS47FreeformCases::Clock(FMath::Fmod(R.Clock,86400.)),FS47Happenings::FirstHowWord(R.How)));
   S47J::Set(O,TEXT("beats"),Beats);
-  S47J::Set(O,TEXT("limits"),TEXT("API-driven: teleports between stops, the walkie and the camera taken by their own interactions where they lie, the truck put on the county road by the farm (the drive itself is not driven: the chore's check is met where the truck stands), the frame by the field camera's own exposure, the noon slip by the first card's registration (AfterRegistered), the clock in hops with the night's pace kept. Seen beats need the thing in the middle of the picture (no wall trace); heard ones are logged where the sound is played, not measured. Not a human playtest; the pictures need a look, and nothing here hears the sound."));
+  S47J::Set(O,TEXT("limits"),TEXT("API-driven: teleports between stops, the walkie and the camera taken by their own interactions where they lie, the truck put on the county road by the farm (the drive itself is not driven: the chore's check is met where the truck stands), the frame by the field camera's own exposure, the noon slip by the first card's registration (AfterRegistered, as a discrepancy without its packet), the clock in hops with the night's pace kept (none while a Director event runs: its seconds are real). Seen beats need the thing in the middle of the picture (no wall trace); heard ones are logged where the sound is played, not measured. Not a human playtest; the pictures need a look, and nothing here hears the sound."));
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   for(const FString& L:S.Results)UE_LOG(LogTemp,Display,TEXT("%s"),*L);
   UE_LOG(LogTemp,Display,TEXT("S47 First Hour: %d/%d, longest %.1f (%s→%s), %s"),S.Passed,S.Total,Longest,*From,*To,*Route());
@@ -238,7 +246,10 @@ namespace S47FirstHourLocal
    InRoom(M);
   });
   // ---- the day, every route
-  Do(12.+28./60.,TEXT("noon slip"),[](US47Main* M){InRoom(M);if(M->Freeform->Places)M->Freeform->Places->AfterRegistered(false);}); // (the first card's registration gives it)
+  // (the first card's registration gives it. d176: as routine work it gave nothing, FS47Places::Gives: routine only through a mended branch,
+  // and at noon none is, the west branch is 14:25's. The day's first pulsar card is a discrepancy (FirstPulseDue): registered as one,
+  // without its packet, the slip goes straight to the printer.)
+  Do(12.+28./60.,TEXT("noon slip"),[](US47Main* M){InRoom(M);if(M->Freeform->Places)M->Freeform->Places->AfterRegistered(true);});
   At(12.+29./60.,TEXT("noon slip checks"),[](US47Main* M,double)
   {
    if(!Beat(M,TEXT("noon_slip")))return false;
