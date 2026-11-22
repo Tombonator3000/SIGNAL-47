@@ -24,6 +24,7 @@ namespace
 {
 	const TCHAR* const AlarmIds[] = { TEXT("alarm_cow"), TEXT("alarm_shed_door"), TEXT("alarm_jackrabbit"), TEXT("alarm_fridge"),
 		TEXT("alarm_pipe_tick"), TEXT("alarm_printer_settle"), TEXT("alarm_vent_rattle") }; // N1110 (pace): three indoor ones besides the refrigerator
+	bool bS47CalmReliefOwed = false; // WEEK-CURVE-20261122 (OweRelief): a refused taking's relief, for the next Step
 	// The night hour of a clock time: 19.5 to 25.5 is 19:30 to 01:30, so that midnight is 24.
 	double NightHourOf(double Clock)
 	{
@@ -62,6 +63,8 @@ TArray<FString> FS47Calm::AlarmOrder(int32 Seed, int32 Night)
 	return Out;
 }
 
+void FS47Calm::OweRelief() { bS47CalmReliefOwed = true; }
+
 void FS47Calm::Reset()
 {
 	Night = Played = 0;
@@ -73,6 +76,7 @@ void FS47Calm::Reset()
 	ReliefAt = -1;
 	PrevBusy = NAME_None;
 	bPrevDanger = false;
+	bS47CalmReliefOwed = false;
 }
 
 bool FS47Calm::Quiet(double Clock) const
@@ -103,6 +107,17 @@ void FS47Calm::Step(double Dt)
 		const FS47RhythmEvent* E = N.Busy.IsNone() ? nullptr : M->Rhythm->Data().Find(N.Busy);
 		bPrevDanger = E && E->Level == ES47RhythmLevel::Danger;
 		PrevBusy = N.Busy;
+	}
+	// WEEK-CURVE-20261122: a taking the week's gates refused is eased as a danger's end is (one waiting already stands)
+	if (bS47CalmReliefOwed)
+	{
+		bS47CalmReliefOwed = false;
+		if (ReliefAt < 0)
+		{
+			DangerEnd = Clock;
+			ReliefAt = Clock + ReliefDelay(F->Seed(), F->Day());
+			UE_LOG(LogS47Calm, Display, TEXT("S47: calm: a taking refused by the week's gates, relief in %.0f s of the clock"), ReliefAt - Clock);
+		}
 	}
 	if (!N.Busy.IsNone() || N.RestLeft >= 1) return;
 	const bool bDriving = M->World->bDriving;

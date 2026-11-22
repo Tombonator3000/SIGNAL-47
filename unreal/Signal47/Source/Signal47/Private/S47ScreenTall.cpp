@@ -14,6 +14,7 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47WeekCase.h"
+#include "S47WeekCurve.h"
 #include "S47Web.h"
 #include "SS47ScreenView.h"
 
@@ -27,7 +28,8 @@ namespace
 
 bool FS47IndoorDread::ScreenTallTonight(int32 Seed,int32 Night)
 {
- return Night>=2&&FS47NightRhythm::Roll(Seed,Night,0x5354414cu)<ScreenTallShare;
+ // WEEK-CURVE-20261122 (s47.loop.WeekCurveScreen, 0 by default: Tom's question 3): more often each week, one in eight to 0.3
+ return Night>=2&&FS47NightRhythm::Roll(Seed,Night,0x5354414cu)<S47WeekCurve::ScreenShare(Night,ScreenTallShare);
 }
 
 bool FS47IndoorDread::ScreenTallMay(const FScreenTallIn& In)

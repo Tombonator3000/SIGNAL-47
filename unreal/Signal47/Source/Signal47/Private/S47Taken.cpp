@@ -28,6 +28,7 @@
 #include "S47FieldRadio.h"
 #include "S47Night.h"
 #include "S47Flashlight.h"
+#include "S47WeekCurve.h"
 #include "S47UfoPresentation.h"
 #include "S47OutsideLight.h"
 #include "S47FloodProbe.h"
@@ -95,12 +96,15 @@ bool FS47Taken::Indoors() const
 
 bool FS47Taken::Gate(bool bForced)
 {
+ // WEEK-CURVE-20261122 (s47.loop.WeekCurveGates, 0 by default): not under a roof or at SARO before night 15 (never an F10 or test start)
+ if(!bForced&&S47WeekCurve::RoofRefuses(M,GateSession?GateSession:M?M->Freeform.Get():nullptr)){++GateAsked;++GateRefused;return false;}
  ++GateAsked;
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
  if(bForced||!F||!F->RulesLive())return true;
  const double C=F->Clock();
  if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))return true;
  ++GateRefused;
+ S47WeekCurve::CountyRefused(M,F,C); // WEEK-CURVE-20261122: before night 8 with the gates on, the night's relief is owed
  UE_LOG(LogTemp,Display,TEXT("S47: taken: not tonight, not at this hour (night %d, %.2f h); the meeting ends without it"),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C));
  return false;
 }

@@ -11,6 +11,7 @@
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
+#include "S47WeekCurve.h"
 #include "S47Taken.h"
 
 namespace S47CloseEncounter
@@ -120,7 +121,7 @@ bool TakingNight(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhyth
 bool EarlyTaking(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453445u)<EarlyShare;}
 bool TakingMay(int32 Seed,int32 Night,double H)
 {
- if(Night<LateNight||H>=LateUntil)return false;
+ if(Night<S47WeekCurve::TakeFrom(LateNight)||H>=LateUntil)return false; // WEEK-CURVE-20261122: with s47.loop.WeekCurveGates from night 8 (CountyTakeFrom)
  if(H>=LateHour)return true;
  return TakingNight(Seed,Night)&&EarlyTaking(Seed,Night);
 }
@@ -310,7 +311,7 @@ bool SelfTest(TArray<FString>& Lines)
     Three,Early3==0,Two,Swung,Away,NoLights,NotOwned));
  }
  // The gates by themselves.
- Check(!TakingMay(1,4,25.)&&TakingMay(1,5,22.)&&TakingMay(1,20,27.)&&!TakingMay(1,20,30.5)&&!LightTakes(1,4,25.,true)&&LightTakes(1,6,23.,true)
+ Check(!TakingMay(1,4,25.)&&TakingMay(1,S47WeekCurve::TakeFrom(LateNight),22.)&&(!S47WeekCurve::Gates()||!TakingMay(1,S47WeekCurve::CountyTakeFrom-1,23.))&&TakingMay(1,20,27.)&&!TakingMay(1,20,30.5)&&!LightTakes(1,4,25.,true)&&LightTakes(1,S47WeekCurve::TakeFrom(LateNight)+1,23.,true) // (WEEK-CURVE-20261122: with s47.loop.WeekCurveGates from night 8)
   &&!ReplyMay(4,23.,false)&&!ReplyMay(5,21.5,false)&&!ReplyMay(6,23.,true)&&ReplyMay(5,22.5,false)&&KindMay(EKind::CE1,1,20.)&&!KindMay(EKind::CE3,9,21.)&&!KindMay(EKind::None,9,23.),
   TEXT("CE-3, CE-4 and CE-5 only from night 5 and from 22:00; a provoked night opens the light's taking; once a night for an answer"));
  {
@@ -330,7 +331,7 @@ bool SelfTest(TArray<FString>& Lines)
   for(int32 Seed=1;Seed<=400;++Seed)for(int32 Night=1;Night<=30;++Night)
   {
    bool bAny=false;for(double H=19.;H<22.;H+=.25)bAny|=TakingMay(Seed,Night,H);
-   if(Night<LateNight){EarlyBad+=bAny;for(double H=22.;H<30.;H+=.5)EarlyBad+=TakingMay(Seed,Night,H);continue;}
+   if(Night<S47WeekCurve::TakeFrom(LateNight)){EarlyBad+=bAny;for(double H=22.;H<30.;H+=.5)EarlyBad+=TakingMay(Seed,Night,H);continue;}
    if(bAny&&!TakingNight(Seed,Night))++EarlyBad;
    if(TakingNight(Seed,Night)){++TakeNights;EarlyOk+=bAny;}
    EarlyNights+=bAny;
@@ -589,13 +590,15 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
   const bool bEarly=Tk.GateAsked==3&&Tk.GateRefused==3;
   Tk.BeginOver(ES47Taker::Roswell,TEXT("a test"),FVector::ZeroVector,true);Tk.TakeNow(ES47Taker::Tall,TEXT("a test"),true);
   const bool bForced=Tk.GateAsked==5&&Tk.GateRefused==3;
-  S.WorldClock=At(6,23.5);S.DayNumber=6;
+  // WEEK-CURVE-20261122: with s47.loop.WeekCurveGates a test's session (no world: under a roof, as far as it knows) opens from night 15.
+  const int32 OpenN=S47WeekCurve::Gates()?S47WeekCurve::RoofTakeFrom+1:6;
+  S.WorldClock=At(OpenN,23.5);S.DayNumber=OpenN;
   Tk.Begin(ES47Taker::Roswell,TEXT("a test"));Tk.BeginOver(ES47Taker::Roswell,TEXT("a test"),FVector::ZeroVector);Tk.TakeNow(ES47Taker::Tall,TEXT("a test"));
   const bool bLate=Tk.GateAsked==8&&Tk.GateRefused==3;
-  // At 20:00 on night 6 only an early taking night's gate opens.
-  S.WorldClock=At(6,20.);
+  // At 20:00 on that night only an early taking night's gate opens.
+  S.WorldClock=At(OpenN,20.);
   Tk.Begin(ES47Taker::Roswell,TEXT("a test"));
-  const bool bEvening=(Tk.GateRefused==3)==TakingMay(S.Seed(),6,20.);
+  const bool bEvening=(Tk.GateRefused==3)==TakingMay(S.Seed(),OpenN,20.);
   Check(bEarly&&bForced&&bLate&&bEvening,FString::Printf(TEXT("every taking path (Begin, BeginOver, TakeNow) asks the one gate: refused on night 4, open on night 6 at 23:30, at 20:00 only on an early taking night; F10's forced start passes (asked %d, refused %d)"),Tk.GateAsked,Tk.GateRefused));
   Tk.GateSession=nullptr;S.Stop();
  }

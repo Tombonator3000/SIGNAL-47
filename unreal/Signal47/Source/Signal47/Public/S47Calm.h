@@ -57,6 +57,10 @@ public:
 	void Step(double Dt);
 	/** A new game or area: nothing waits. */
 	void Reset();
+	/** WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates): a taking the week's gates refused owes the night its relief, as a
+	 *  danger's end does: the next Step sets it, eight to ten minutes of the clock on, unless one is waiting already (a danger still on
+	 *  sets its own when it ends). */
+	static void OweRelief();
 
 	/** N1110 (pace, critic 2): clock seconds of the last false alarm (-1e9: none yet). */
 	double LastAlarmAt() const { return LastAlarm; }
