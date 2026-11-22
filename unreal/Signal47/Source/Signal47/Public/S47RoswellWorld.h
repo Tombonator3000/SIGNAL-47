@@ -35,6 +35,11 @@ public:
  // Empty means no complete physical route; no partial/direct fallback is supplied.
  TArray<FVector> Path(const FVector& From, const FVector& To) const;
  bool ClearSight(const FVector& Eye, const FVector& Target) const;
+ // PLAY-31-19: where a body that no longer stands where a body may stand (a door shut on it, an opened leaf over it, the doorway's
+ // walk zone shut) may stand nearest, within Reach, the way back (BackYaw) first (FS47RoswellBrain::NearestFree), and Extra too (the
+ // group's: no other body there). The way out crosses no walk box but what it stands in, and no solid short of what touches it.
+ // Bounded as a route is (the planning budget); empty when nothing is near enough.
+ TOptional<FVector> FreeFrom(const FVector& At, double BackYaw, double Reach, TFunctionRef<bool(const FVector&)> Extra) const;
  TArray<FPoint> Candidates(const FVector& Near, const FString& Scene, bool bRoof = false) const;
 
 private:

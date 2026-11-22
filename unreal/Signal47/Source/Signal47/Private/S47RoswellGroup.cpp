@@ -24,12 +24,20 @@
 #include "S47VisitShape.h"
 #include "S47Observe.h"
 #include "Components/PoseableMeshComponent.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47RoswellGroupLocal
+{
+ // PLAY-31-19 (Tom, playtest 31 October, picture 17: the figure stood stuck in the closed entrance door).
+ TAutoConsoleVariable<int32> CvRoswellDoorUnstick(TEXT("s47.alien.DoorUnstick"), 1,
+  TEXT("PLAY-31-19: 1 a small one that a door shut on, or an opened leaf swung over, jerks out of the doorway at once the nearer way (back the way it came, through when it is most of the way through), never through a shut leaf and never in one jump, and cowers a moment by the door; pressed against a doorway it cannot pass (a step refused there three times) it turns back a few metres. 0 as before: no step and no route from where it stands, so it stood in the door for good (FS47RoswellBrain::bFreeDoorways)."));
+}
 
 struct FS47RoswellGroup::FImpl
 {
  struct FIndividual
  {
-  int32 Id=0,Contacts=0,LoggedFreezes=0;
+  int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0;
   bool bActive=false,bRoof=false,bNatural=false;
   TWeakObjectPtr<USceneComponent> Root;
   FS47TripoCreature OwnedBody; FS47TripoCreature* Body=nullptr;
@@ -38,6 +46,9 @@ struct FS47RoswellGroup::FImpl
   double Refresh=0,Life=120;
   // VISIT-SHAPE-20261117 (S47VisitShape): going now (its brain leaves), and how long it has been off the player's screen.
   S47VisitShape::FLeave Leave;
+  // PLAY-31-19: its way out of a doorway that shut on it (FS47RoswellBrain::FWorld::FreeFrom), bound once when it is made and lent
+  // to each tick's world, so nothing is allocated for it frame by frame.
+  TFunction<TOptional<FVector>(const FVector&,double)> FreeFrom;
  };
  US47Main* M=nullptr; FS47RoswellWorld World;
  TOptional<FVector> HoldLook; double HoldBack=0; bool bHoldHeard=false; int32 HoldId=INDEX_NONE;
@@ -62,7 +73,7 @@ struct FS47RoswellGroup::FImpl
  {
   for (auto& A:Actors) if (!A->bActive) return A.Get();
   if (Actors.Num()>=6 || !M || !M->Web) return nullptr;
-  auto A=MakeUnique<FIndividual>();
+  auto A=MakeUnique<FIndividual>(); Bind(*A);
   auto* Root=NewObject<USceneComponent>(M->Web.Get());
   M->Web->AddInstanceComponent(Root); Root->SetMobility(EComponentMobility::Movable);
   Root->SetupAttachment(M->Web->GetRootComponent()); Root->RegisterComponent(); A->Root=Root;
@@ -75,6 +86,12 @@ struct FS47RoswellGroup::FImpl
   A.bActive=false; A.Leave=S47VisitShape::FLeave(); A.Foley.Reset(); A.Motion.Reset(); A.Points.Reset();
   if (A.Body && A.Body->Mesh.IsValid()) A.Body->Mesh->SetVisibility(false,true);
  }
+ void Bind(FIndividual& A)
+ {
+  // PLAY-31-19: the nearest place out of the doorway that no other body holds (FS47RoswellWorld::FreeFrom).
+  A.FreeFrom=[Self=this,Ind=&A](const FVector& At,double BackYaw)
+  { return Self->World.FreeFrom(At,BackYaw,FS47RoswellBrain::FreeReachM,[Self,Ind](const FVector& Spot){return Self->Occupied(Spot,Ind)<1.;}); };
+ }
  double Occupied(const FVector& At,const FIndividual* Except=nullptr) const
  {
   for (const auto& A:Actors) if (A.Get()!=Except && A->bActive && FVector::DistSquared(A->Brain.Pos,At)<.8*.8) return 1.;
@@ -85,7 +102,7 @@ struct FS47RoswellGroup::FImpl
 FS47RoswellGroup::FS47RoswellGroup(US47Main* Main,USceneComponent* FirstRoot,FS47TripoCreature* FirstBody):P(MakeUnique<FImpl>())
 {
  P->M=Main; P->World.Init(Main);
- auto A=MakeUnique<FImpl::FIndividual>(); A->Root=FirstRoot; A->Body=FirstBody; P->Actors.Add(MoveTemp(A)); P->IgnoreBodies();
+ auto A=MakeUnique<FImpl::FIndividual>(); P->Bind(*A); A->Root=FirstRoot; A->Body=FirstBody; P->Actors.Add(MoveTemp(A)); P->IgnoreBodies();
 }
 FS47RoswellGroup::~FS47RoswellGroup()
 {
@@ -166,7 +183,7 @@ int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoo
   }
   auto* A=P->Slot(); if (!A || !A->Body || !A->Body->Ready()) break;
   A->Id=++P->Serial; A->bActive=true; A->bRoof=bRoof; A->bNatural=bNatural;
-  A->Contacts=0; A->Refresh=0; A->Life=bControlled?120:90+FMath::FRand()*90; A->Leave=S47VisitShape::FLeave();
+  A->Contacts=0; A->Refresh=0; A->Life=bControlled?120:90+FMath::FRand()*90; A->Leave=S47VisitShape::FLeave(); A->LoggedUnsticks=A->LoggedTurnBacks=0;
   A->Motion.Reset(); A->Foley.Reset();
   A->Brain.Start(bNatural?FS47RoswellBrain::EMode::Curious:Mode,Place.Pos,
    FMath::Atan2(Feet.X-Place.Pos.X,Feet.Z-Place.Pos.Z),A->Id*491+317);
@@ -264,6 +281,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   W.CanMove=[this](const FVector& From,const FVector& To){return P->World.MoveAllowed(From,To);};
   W.Sight=[this](const FVector& From,const FVector& To){return P->World.ClearSight(From,To);};
   W.Occupancy=[this,&A](const FVector& At){return P->Occupied(At,&A);};
+  A.Brain.bFreeDoorways=S47RoswellGroupLocal::CvRoswellDoorUnstick.GetValueOnGameThread()!=0;
   A.Brain.bSteadySneak=A.Body->Clips.IsValid();
   FS47RoswellBrain::FInput In; In.bHeld=Held; In.bCanContact=!(M->World&&M->World->bDriving); In.PlayerFeet=Feet; In.PlayerEye=Input.Cam.Pos;
   In.PlayerForward=Input.Cam.Forward; In.PlayerSpeed=Speed; In.bFlashlight=Input.bFlashlight;
@@ -284,11 +302,21 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   In.SightScale=SightK;
   if (P->HoldId==INDEX_NONE || P->HoldId==A.Id) { In.HoldLook=P->HoldLook; In.HoldBack=P->HoldBack; In.bHoldHeard=P->bHoldHeard; }
   In.bStareFreeze=bStare;
+  W.FreeFrom=MoveTemp(A.FreeFrom); // PLAY-31-19: lent for this tick (FS47RoswellBrain::FreeStep), and taken back
   A.Brain.Tick(Dt,In,W);
+  A.FreeFrom=MoveTemp(W.FreeFrom);
   if (A.Brain.Freezes!=A.LoggedFreezes)
   {
    A.LoggedFreezes=A.Brain.Freezes;
    UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d stare: ambush/freeze (night %d, %s, %.1f m), not flee"),A.Id,StareNight,FS47RoswellBrain::ModeName(A.Brain.Mode),FVector::Dist(A.Brain.Pos,Feet));
+  }
+  if (A.Brain.Unsticks!=A.LoggedUnsticks || A.Brain.TurnBacks!=A.LoggedTurnBacks)
+  {
+   // PLAY-31-19: the doorway, as it happened (the log is the proof the play test asks for)
+   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d doorway: %s at %s (%s, %.1f m from the player)"),A.Id,
+    A.Brain.Unsticks!=A.LoggedUnsticks?TEXT("a door shut on it, out of the doorway"):TEXT("refused three times at a doorway, it turns back"),
+    *A.Brain.Pos.ToCompactString(),FS47RoswellBrain::StateName(A.Brain.State),FVector::Dist(A.Brain.Pos,Feet));
+   A.LoggedUnsticks=A.Brain.Unsticks; A.LoggedTurnBacks=A.Brain.TurnBacks;
   }
   A.Root->SetWorldLocation(S47Three::ToUE(A.Brain.Pos));
   A.Root->SetWorldRotation(FRotationMatrix::MakeFromX(S47Three::DirToUE(FVector(FMath::Sin(A.Brain.Yaw),0,FMath::Cos(A.Brain.Yaw)))).Rotator());
@@ -303,6 +331,8 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
    A.Brain.State==E::Peek?ES47RoswellMotion::Peek:A.Brain.State==E::Listen?ES47RoswellMotion::Listen:ES47RoswellMotion::Idle;
   // A lamp on it, and it stands: it cowers. Told to back away it goes back on its steps instead.
   if (In.HoldLook.IsSet() && !In.bHoldHeard && Pose.SpeedMps<=.03) Pose.Act=ES47Clip::Afraid;
+  // PLAY-31-19: just out of a door that shut on it, it cowers there a moment, plainly (the player sees what the door did)
+  if (A.Brain.Flinching() && Pose.SpeedMps<=.03) Pose.Act=ES47Clip::Afraid;
   const auto Contact=A.Motion.Apply(*A.Body,Pose,Dt);
   A.Contacts+=(Contact.bLeft?1:0)+(Contact.bRight?1:0);
   FS47RoswellFoley Surface; Surface.bHeld=Held; Surface.bRoof=A.bRoof; Surface.bMetal=false;
@@ -373,7 +403,7 @@ bool FS47RoswellGroup::Restore(const S47J::FObj& Saved)
  {
   auto R=Value->AsObject();FS47RoswellBrain Brain;if(!Brain.Restore(S47J::Obj(R,TEXT("brain"))))continue;
   if(!P->World.IsStandable(Brain.Pos))continue;
-  auto* I=P->Slot();if(!I)break;I->Id=S47J::Int(R,TEXT("id"));I->bActive=true;I->bRoof=S47J::Bool(R,TEXT("roof"));I->bNatural=S47J::Bool(R,TEXT("natural"));I->Life=FMath::Clamp(S47J::Num(R,TEXT("life")),0.,180.);I->Brain=MoveTemp(Brain);I->Refresh=0;I->Motion.Reset();I->Foley.Reset();
+  auto* I=P->Slot();if(!I)break;I->Id=S47J::Int(R,TEXT("id"));I->bActive=true;I->LoggedUnsticks=I->LoggedTurnBacks=0;I->bRoof=S47J::Bool(R,TEXT("roof"));I->bNatural=S47J::Bool(R,TEXT("natural"));I->Life=FMath::Clamp(S47J::Num(R,TEXT("life")),0.,180.);I->Brain=MoveTemp(Brain);I->Refresh=0;I->Motion.Reset();I->Foley.Reset();
   if(I->Root.IsValid())I->Root->SetWorldLocation(S47Three::ToUE(I->Brain.Pos));
  }
  P->IgnoreBodies();return true;

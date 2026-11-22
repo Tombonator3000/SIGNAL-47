@@ -89,6 +89,10 @@ public:
   TFunction<bool(const FVector&,const FVector&)> Sight;
   // 0 is free. Values >=1 reserve the point for another nearby individual.
   TFunction<double(const FVector&)> Occupancy;
+  // PLAY-31-19 (a small one stood stuck in a doorway): where it may stand nearest when where it stands no longer is (a door shut on
+  // it, an opened leaf swung over it, the doorway's walk zone shut with the door), the way back (BackYaw) before the way on, by
+  // NearestFree. Empty: nothing near enough (it stays, as before). Unset: no such help (the old behaviour).
+  TFunction<TOptional<FVector>(const FVector& At,double BackYaw)> FreeFrom;
  };
 
  void Start(EMode InMode, const FVector& At, double Facing, int32 Seed);
@@ -148,7 +152,34 @@ public:
  // what it was facing (it turns its back on what it watched). Never from where the player truly is.
  void Leave();
  bool Leaving() const { return bLeaving; }
+
+ // PLAY-31-19 (Tom, playtest 31 October, picture 17: the figure stood in the closed entrance door). Every step and every route of
+ // the small ones begins where they stand (FS47RoswellWorld::MoveAllowed and Path ask IsStandable of the start), so one that a door
+ // shut on, or an opened leaf swung over, had no step and no route left and stood in the door for good. Set by the owner each tick
+ // (s47.alien.DoorUnstick): it then jerks out of the door at once, the nearer way (back the way it came first, through when it is
+ // most of the way through), low and quick, never through a shut leaf and never in one jump, and cowers a moment by the door;
+ // pressed against a doorway it cannot pass (a step refused there three times running) it turns back to where it was a few metres
+ // before. Off: as before. Not saved: a restored body that stood in a door is not put back (FS47RoswellGroup::Restore).
+ bool bFreeDoorways = false;
+ static constexpr double FreeSpeed=1.8, FreeReachM=1.2, FreeCheckEvery=.5, FlinchSeconds=.9, TrailM=1.5;
+ static constexpr int32 TurnBackAfter=3;
+ int32 Unsticks = 0, TurnBacks = 0;
+ bool Freeing() const { return bFreeing; }
+ // Just out of a door that shut on it: low and afraid for a moment (the owner plays its clip).
+ bool Flinching() const { return FlinchLeft > 0; }
+ // The nearest place at or within Reach of At that Planted takes (it returns the planted feet there, or nothing), in rings out from
+ // At; in a ring the way back (BackYaw) first. ClearWay(At, To): nothing solid crosses the short way out (what At stands in excepted).
+ static TOptional<FVector> NearestFree(const FVector& At, double BackYaw, double Reach,
+  TFunctionRef<TOptional<FVector>(const FVector&)> Planted, TFunctionRef<bool(const FVector&,const FVector&)> ClearWay);
 private:
+ bool bFreeing = false, bTurnBack = false;
+ FVector FreeTo = FVector::ZeroVector, BlockedAt = FVector::ZeroVector, Trail = FVector::ZeroVector, TrailMark = FVector::ZeroVector;
+ double FreeCheckAt = 0, FreeAge = 0, FlinchLeft = 0, BlockedLast = -10;
+ int32 Blocked = 0;
+ // PLAY-31-19: out of a door (true while it takes this step), and the turn back from a doorway it cannot pass.
+ bool FreeStep(double Dt, const FWorld& World);
+ bool TurnBackStep(const FWorld& World);
+ void ResetDoorway();
  bool bLeaving = false;
  FVector LeaveFrom = FVector::ZeroVector;
  double StareLooked = 0, FrozenFor = -1, CreepAge = -1;
