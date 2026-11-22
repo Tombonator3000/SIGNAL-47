@@ -125,6 +125,8 @@ namespace S47TownSites
 	// What stops a walker and the truck, road-local, as boxes square to the land: a part turned at an angle is cut into strips a
 	// metre and a half wide that cover it (no gap between them), so the boxes need not stand square. Exact for 0, 90, 180, 270.
 	TArray<FBox2D> Footprint(const FSite& S, const FPart& P);
+	// How wide the strips of Footprint() are for this part: 0 when it is one exact box, else the strip width (the most the strips stand out of the part).
+	double FootprintStrip(const FSite& S, const FPart& P);
 	// SCHOOL-V2 stage 3: a rectangle of a model site's metres (a wall, a floor, its footprint) as a box in the road's metres.
 	FBox2D ModelRect(const FSite& S, const FSite::FWall& R);
 	// All of them, for the survey sheet.

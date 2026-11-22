@@ -62,7 +62,7 @@ namespace S47TownSitesLocal
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 	const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
-	constexpr double StripM = 1.5;
+	constexpr double StripM = 1.5, FineStripM = .3;   // FineStripM: a part only a little off square (its long walls nearly along z)
 
 	TMap<FString, TArray<S47TownSites::FSite::FDress>> DressOf; // each site's bought pieces as last read (Build)
 	S47TownSites::FPart Box(double X, double Z, double W, double D, double H, uint32 Colour, bool bSolid = true)
@@ -452,6 +452,14 @@ namespace S47TownSitesLocal
 		return FVector2D(X * C - Z * S, X * S + Z * C);
 	}
 	bool Square(double YawDeg) { const double R = FMath::Fmod(FMath::Abs(YawDeg), 90.0); return R < 1e-6 || R > 90 - 1e-6; }
+	// The width of the strips a part of this total yaw is cut into: 0 square (one exact box), narrow for a few degrees off square (a
+	// wide strip would stand 1 m and more out of a long wall that drifts across it), else StripM.
+	double StripWidth(double YawDeg)
+	{
+		if (Square(YawDeg)) return 0;
+		const double R = FMath::Fmod(FMath::Abs(YawDeg), 90.0);
+		return FMath::Min(R, 90 - R) < 10.0 ? FineStripM : StripM;
+	}
 	// A part's corner (Kx, Kz = -1 or 1; 0, 0 the middle), site-local: its half-size turned by its own Yaw about its middle. Turn()
 	// is also what ToRoad does with the site's Yaw, so positive is clockwise seen from above for both, and the stand-in box and the
 	// shell (FRotator yaw = site Yaw + part Yaw, the same sign) turn the way the footprint does.
@@ -532,6 +540,11 @@ FVector2D S47TownSites::ToRoad(const FSite& S, double LocalX, double LocalZ)
 	return FVector2D(S.X, S.Z) + S47TownSitesLocal::Turn(LocalX, LocalZ, S.Yaw);
 }
 
+double S47TownSites::FootprintStrip(const FSite& S, const FPart& P)
+{
+	return S47TownSitesLocal::StripWidth(S.Yaw + P.Yaw);
+}
+
 TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
 {
 	using namespace S47TownSitesLocal;
@@ -556,9 +569,10 @@ TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
 			Lo = FMath::Min(Lo, Z); Hi = FMath::Max(Hi, Z);
 		}
 	};
-	for (double X0 = All.Min.X; X0 < All.Max.X - 1e-6; X0 += StripM)
+	const double Step = StripWidth(S.Yaw + P.Yaw);
+	for (double X0 = All.Min.X; X0 < All.Max.X - 1e-6; X0 += Step)
 	{
-		const double X1 = FMath::Min(All.Max.X, X0 + StripM);
+		const double X1 = FMath::Min(All.Max.X, X0 + Step);
 		double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
 		ZAt(X0, Lo, Hi); ZAt(X1, Lo, Hi);
 		for (const FVector2D& V : C) if (V.X >= X0 && V.X <= X1) { Lo = FMath::Min(Lo, V.Y); Hi = FMath::Max(Hi, V.Y); }
@@ -700,8 +714,24 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 			const FVector2D Q = ToRoad(T, U, V);
 			bCovers &= Strips.ContainsByPredicate([&Q](const FBox2D& B) { return B.ExpandBy(1e-6).IsInside(Q); });
 		}
-		FSite Square0 = Sites()[0]; Square0.Yaw = 0;
-		Check(bCovers && Area >= 4.3 * 18 && Area < 4.3 * 18 * 1.6 && Footprint(Square0, Square0.Parts[0]).Num() == 1, FString::Printf(TEXT("a box turned 30 degrees is covered by %d strips (%.0f m2 for 77), a square one by one box"), Strips.Num(), Area));
+		FSite Square0; Square0.X = 0; Square0.Z = 0; Square0.Yaw = 0; const FPart Plain = Box(0, 0, 4.3, 18, 3, Grey);   // built fresh: the lots' own Yaw must not enter
+		Check(bCovers && Area >= 4.3 * 18 && Area < 4.3 * 18 * 1.6 && Footprint(Square0, Plain).Num() == 1, FString::Printf(TEXT("a box turned 30 degrees is covered by %d strips (%.0f m2 for 77), a square one by one box"), Strips.Num(), Area));
+	}
+	// A box only a little turned (every lot of the court, as it is): the strips stand under .3 m out of the true rectangle.
+	{
+		double Worst = 0;
+		for (const FSite& S : Sites()) for (const FPart& P : S.Parts)
+		{
+			if (FMath::IsNearlyZero(P.Yaw) || !P.bSolid) continue;
+			const FVector2D Mid = ToRoad(S, P.X, P.Z);
+			for (const FBox2D& B : Footprint(S, P))
+				for (const FVector2D& V : { B.Min, B.Max, FVector2D(B.Min.X, B.Max.Y), FVector2D(B.Max.X, B.Min.Y) })
+				{
+					const FVector2D In = S47TownSitesLocal::Turn(V.X - Mid.X, V.Y - Mid.Y, -(S.Yaw + P.Yaw));   // in the box's own frame
+					Worst = FMath::Max(Worst, FVector2D(FMath::Max(FMath::Abs(In.X) - P.W * .5, 0.0), FMath::Max(FMath::Abs(In.Y) - P.D * .5, 0.0)).Size());
+				}
+		}
+		Check(Worst < .3, FString::Printf(TEXT("the strips of a slightly turned box stand %.2f m out of it at most"), Worst));
 	}
 	// On the catalogue, with what an event needs of them.
 	const TArray<FS47EventPlace> Places = EventPlaces();
