@@ -89,6 +89,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Texture2D.h"
+#include "S47Image.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
@@ -111,6 +113,7 @@ namespace S47Hap
  const TCHAR* const Cube=TEXT("/Engine/BasicShapes/Cube.Cube");
  const TCHAR* const Cyl=TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
  const TCHAR* const Ball=TEXT("/Engine/BasicShapes/Sphere.Sphere");
+ const TCHAR* const Plane=TEXT("/Engine/BasicShapes/Plane.Plane");
  const TCHAR* const Cone=TEXT("/Engine/BasicShapes/Cone.Cone");
  const TCHAR* const BaseMaterial=TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
  const TCHAR* const CowBody=TEXT("/Game/Signal47/Art/Cows/SM_Cow_Alive_Body.SM_Cow_Alive_Body");
@@ -1882,6 +1885,29 @@ FS47Happenings::FProp* FS47Happenings::FindProp(const FString& Kind) const
  for(const auto& P:Props)if(P->Kind==Kind&&P->Area==Here)return P.Get();
  return nullptr;
 }
+// M1-SOFTGLOW-20261122: the town's glow as light in the air. A 128 px elliptical gradient (the way the dish haze and the projector shaft are
+// made: S47Image::FromPixels, the web's unlit additive two-sided material, colour in Color), full at the middle, (1-t)^2.4 smoothed, exactly
+// nothing at the rim, so the card has no edge. Sodium orange, low: a glow over the roofs, not a lamp. Null when the material is not here.
+static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer)
+{
+ UMaterialInterface* Add=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Unlit_Add_2S.M_Web_Unlit_Add_2S"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+ if(!Add||!Outer)return nullptr;
+ constexpr int32 N=128;
+ TArray<FColor> Px;Px.SetNumUninitialized(N*N);
+ for(int32 Y=0;Y<N;++Y)for(int32 X=0;X<N;++X)
+ {
+  const double Dx=(X+.5)/N*2-1,Dy=(Y+.5)/N*2-1,T=FMath::Min(1.,FMath::Sqrt(Dx*Dx+Dy*Dy));
+  const double K=1-T,V=K*K*FMath::Pow(K,.4)*(3-2*K);
+  const uint8 G=uint8(FMath::RoundToInt(255*FMath::Pow(V,1/2.2)));   // sRGB: decodes to V
+  Px[Y*N+X]=FColor(G,G,G,uint8(FMath::RoundToInt(255*V)));
+ }
+ UTexture2D* Tex=S47Image::FromPixels(Px,N,N);if(!Tex)return nullptr;
+ UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Add,Outer);
+ D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0xffb878)*.22f);
+ D->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));D->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
+ D->SetScalarParameterValue(TEXT("UseMap"),1.f);D->SetTextureParameterValue(TEXT("Map"),Tex);D->SetScalarParameterValue(TEXT("UseInstanceColor"),0.f);
+ return D;
+}
 FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
 {
  if(FProp* Have=FindProp(Kind))return Have;
@@ -1891,7 +1917,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  using S47Hap::RvModel;using S47Hap::RigModel;using S47Hap::RigStandIn;using S47Hap::DriverModel;using S47Hap::HitcherModel;using S47Hap::ConvertibleModel;using S47Hap::ConvertibleStandIn;
  using S47Hap::SingerModel;using S47Hap::SingerStandIn;using S47Hap::HairyModel;using S47Hap::HairyStandIn;using S47Hap::ZetModel;
  using S47Hap::CattleParts;using S47Hap::RingParts;using S47Hap::RvParts;using S47Hap::HandsetParts;using S47Hap::GlowParts;using S47Hap::ZetParts;
- TArray<FPiece> Spec;TArray<FLampDef> Lamps;FString UseId;
+ TArray<FPiece> Spec;TArray<FLampDef> Lamps;FString UseId;UMaterialInstanceDynamic* SoftDome=nullptr;
  if(Kind==TEXT("cattle")){Spec=CattleParts();UseId=TEXT("ff:hap:cattle");}
  else if(Kind==TEXT("ring")){Spec=RingParts();UseId=TEXT("ff:hap:ring");}
  // D45-20261110: the ring's coals, apart from the ring (they go out long before it weathers away), a dim warm light low over each nest.
@@ -1942,7 +1968,15 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("cinemalight"))Lamps.Add({FVector(0,1.5,0),0xc8d4ff,6000.f,1600.f});
  else if(Kind==TEXT("tvlight"))Lamps.Add({FVector(0,0,0),0x9fb4ff,1500.f,700.f});
  // M1-REACH-20261121: the town's glow seen from SARO (BeginGlowOut): a low flat dome of warm light on the horizon, no lamp, no fog, never the sky.
- else if(Kind==TEXT("townglow"))Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(320,48,320),0,0,0,0xffb878u,1.8f,false});
+ else if(Kind==TEXT("townglow"))
+ {
+  // M1-SOFTGLOW-20261122: (cvar s47.m1.SoftGlow) not a ball but one upright card of additive light, 900 m wide and 360 m high, centred on the
+  // horizon (its lower half is under the ground), with a gradient that is brightest at the middle and gone at the rim: light in the air.
+  // Plane's spread is x by z in the prop's y-up frame; pitched a quarter turn it stands up, z becoming the height.
+  SoftDome=S47M1::SoftGlow()?MakeTownDome(M->Web.Get()):nullptr;
+  if(SoftDome)Spec.Add({S47Hap::Plane,FVector::ZeroVector,FVector(900,1,360),0,HALF_PI,0,0,0,false});
+  else Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(320,48,320),0,0,0,0xffb878u,1.8f,false});
+ }
  else if(Kind==TEXT("dome"))Lamps.Add({FVector(0,0,0),0xffd9a0,900.f,260.f});
  else if(Kind==TEXT("strip")){Spec.Add({Cube,FVector(0,.008,0),FVector(.88,.016,.03),0,0,0,0xffe2b0,30.f,false});Lamps.Add({FVector(0,.05,.12),0xffd9a8,140.f,130.f});}
  else if(Kind==TEXT("shade")){if(!Exists(S47Hap::HairyStandIn))return nullptr;Spec.Add({S47Hap::HairyStandIn,FVector::ZeroVector,FVector(1),0,0,0,0x0c0c0eu,0,false});}
@@ -2048,6 +2082,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   UseId=TEXT("ff:hap:humor");
  }
  else return nullptr;
+ // (M1-SOFTGLOW-20261122: SoftDome is set by the townglow branch above.)
  auto* Base=LoadObject<UMaterialInterface>(nullptr,BaseMaterial);
  const int32 Parent=Here==TEXT("saro")||Here==TEXT("motel")?W->Handle(TEXT("ext.group")):Here==TEXT("road")||Here==TEXT("diner")?W->Handle(TEXT("world.legs.road.area.group")):-1;
  auto Made=MakeUnique<FProp>();FProp& P=*Made;P.Kind=Kind;P.Area=Here;P.UseId=UseId;
@@ -2059,7 +2094,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   const FName Name=MakeUniqueObjectName(W,UStaticMeshComponent::StaticClass(),FName(*FString::Printf(TEXT("S47Hap_%s_%s_%d"),*Kind,*Here,P.Parts.Num())));
   auto* C=NewObject<UStaticMeshComponent>(W,Name);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(W->GetRootComponent());C->SetStaticMesh(Mesh);
   C->SetCastShadow(Pc.Glow<=0&&Kind!=TEXT("geiger"));C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetGenerateOverlapEvents(false);C->SetCanEverAffectNavigation(false);
-  if((Pc.Colour!=0||Pc.Glow>0)&&Base)
+  if(SoftDome&&Pc.Mesh==S47Hap::Plane){C->SetCastShadow(false);for(int32 I=0;I<FMath::Max(1,C->GetNumMaterials());++I)C->SetMaterial(I,SoftDome);}
+  else if((Pc.Colour!=0||Pc.Glow>0)&&Base)
   {
    const uint64 Key=(uint64(Pc.Colour)<<32)|uint64(FMath::RoundToInt(Pc.Glow*100.f));
    UMaterialInstanceDynamic* Mat=Paint.FindRef(Key);

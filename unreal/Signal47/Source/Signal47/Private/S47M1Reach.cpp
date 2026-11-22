@@ -30,6 +30,10 @@ bool S47M1::Reach(){return CVarM1Reach.GetValueOnAnyThread()!=0;}
 // in view of a window while the player is in the room. 0 = as before.
 static TAutoConsoleVariable<int32> CVarM1WhereIAm(TEXT("s47.m1.WhereIAm"),1,TEXT("M1 where I am: a happening refused for its place is redrawn among those that fit where the player is, the SARO control room counts as a view of the dishes, a figure on the rise is kept in view of a control room window. 0 = as before."),ECVF_Default);
 bool S47M1::WhereIAm(){return CVarM1WhereIAm.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarM1SoftGlow(TEXT("s47.m1.SoftGlow"),1,TEXT("M1: the glow of Caliche seen from SARO is a soft additive dome of sodium light that fades to nothing (no edge), not one flat emissive ball. 0 = the old ball."),ECVF_Default);
+bool S47M1::SoftGlow(){return CVarM1SoftGlow.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarM1FarShade(TEXT("s47.m1.FarShade"),1,TEXT("M1: the far tall shade (far sign F) gets a stronger cold fill so that it reads against the dark ground at 140 m. 0 = the d166 rim."),ECVF_Default);
+bool S47M1::FarShade(){return CVarM1FarShade.GetValueOnAnyThread()!=0;}
 // M1-LULL-20261122
 static TAutoConsoleVariable<int32> CVarM1Lull(TEXT("s47.m1.Lull"),1,TEXT("M1 lull: after 75 game minutes with nothing noticed (19:00-05:30, nothing on the ground) one small happening that fits where the player is, at most two a night. 0 = as before."),ECVF_Default);
 bool S47M1::Lull(){return CVarM1Lull.GetValueOnAnyThread()!=0;}
@@ -281,7 +285,9 @@ bool FS47Happenings::StepGlowOut()
  bool bOn=Age<20.;
  if(Age>=20.&&Age<22.)bOn=int32((Age-20.)/.45)%2==0;
  if(Age>=22.)bOn=false;
- PoseProp(*Glow,FVector(At.X,At.Y-2.,At.Z),0);
+ // M1-SOFTGLOW-20261122: the soft dome is one upright card, turned to face the player (the ball needed no facing).
+ double Face=0;if(M->Player){const double Dx=M->Player->Pos.X-At.X,Dz=M->Player->Pos.Z-At.Z;if(Dx*Dx+Dz*Dz>1.)Face=FMath::Atan2(Dx,Dz);}
+ PoseProp(*Glow,FVector(At.X,At.Y-2.,At.Z),S47M1::SoftGlow()?Face:0.);
  ShowProp(*Glow,bOn);
  if(!Now.bSeen&&Age<21.&&SeenLit(FVector(At.X,At.Y+14.,At.Z),14000,80,LitOwn,TEXT("townglow")))
  {
