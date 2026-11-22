@@ -543,7 +543,7 @@ namespace
   {TEXT("The Soviet government says thousands of people have been moved out of the area around the nuclear power plant in the Ukraine, where crews are still at work."),506,531},
   {TEXT("Officials in Washington say American planes struck targets in Libya in the night, an answer to a bombing at a nightclub in West Berlin. Libya says civilians were killed."),415,417},
   {TEXT("Security is tight at airports and American embassies abroad since the air raid on Libya in the middle of April, officials say."),418,531},
-  {TEXT("Halley's comet came closest to the earth this month, about sixty-three million miles. Astronomers say it is fading now, and can be found low in the south before dawn on a dark night."),412,531},
+  {TEXT("Halley's comet came closest to the earth in April, about thirty-nine million miles. Astronomers say it is fading now, and can be found low in the south before dawn on a dark night."),412,430},
   {TEXT("The country is still mourning the seven crew members lost when the space shuttle Challenger broke apart after liftoff on January twenty-eighth."),128,215},
   {TEXT("The space shuttle fleet is still grounded since the Challenger accident in January, and a commission is still at work on what went wrong. No new launch date has been set."),216,608},
   {TEXT("The commission has made its report on the Challenger accident. NASA says the shuttles will not fly again until what went wrong is fixed."),609,0},

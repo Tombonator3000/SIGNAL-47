@@ -121,7 +121,7 @@ namespace S47LedgerText
  // A text may be said on this date: it names no real event, or the date is inside that event's window.
  bool RealSayable(const FString& Text,const FDateTime& Date);
  bool RealSayable(const FString& Text,int32 MonthDay);
- // REAL-1986-20261108: cvar s47.news.Real1986 (default 1). 0: nothing of the real 1986 news is added: the paper's wire briefs and the
- // radio's news bulletins (S47NightLine) are left out, as before.
+ // REAL-1986-20261108: cvar s47.news.Real1986 (default 1). 0: nothing of the real 1986 news is added: every wire brief that names a real event of 1986 (the older
+ // comet, Libya and shuttle briefs too) and the radio's news bulletins (S47NightLine) are left out.
  bool Real1986On();
 }
