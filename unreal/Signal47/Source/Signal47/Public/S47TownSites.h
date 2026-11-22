@@ -35,7 +35,29 @@ namespace S47TownSites
 		// its base on the box's lowest ground, turned ShellYaw degrees on top of the site's, unscaled, its panel in the box's Colour.
 		// The box's footprint still holds the walker and the truck (the trailers' doors are shut). Without the model, the box.
 		FString Shell; double ShellYaw = 0;
+		// TRAILERS-SPREAD-20261122: the box turned this many degrees about its own middle, clockwise seen from above (the same sign as
+		// the site's Yaw), on top of the site's. Footprint(), the stand-in box, the shell, the sheet and the ground height all follow it.
+		double Yaw = 0;
 	};
+	// The trailer court's one table (S47TownSites.cpp): eight single-wide lots on a gravel lane (along x, z = 0), two cars, the water
+	// tower. Site-local metres. Shape(), the porch lights and the S47Tripo1115 self-test read it. s47.town.TrailerSpread 0 gives the
+	// old straight rows (yaw 0), 1 the grown-lot-by-lot layout; read once, when Sites() is first built.
+	struct FTrailerLot
+	{
+		double X = 0, Z = 0;      // the middle of the trailer (4.3 by L)
+		double L = 0;             // its length, along z
+		double Yaw = 0;           // degrees, the trailer's own turn (before the shell's 0 / 180)
+		double Setback = 6;       // from the lane's middle to the trailer's lane end, on the trailer's axis
+		bool bSouth = false;      // south of the lane: its lane end faces north, its shell is turned 180
+		bool bPorch = false;      // a porch light at its lane end
+		double ShellYaw() const { return bSouth ? 180. : 0.; }
+	};
+	struct FTrailerCar { double X = 0, Z = 0, Yaw = 0; };
+	struct FTrailerCourt { TArray<FTrailerLot> Lots; FTrailerCar Cars[2]; double TowerX = -40, TowerZ = 0; };
+	const FTrailerCourt& TrailerCourt();
+	const TArray<FTrailerLot>& TrailerLots();
+	FVector2D TrailerPorch(const FTrailerLot& Lot);   // the porch light's place, site-local
+
 	// Words on a board or a wall: where, which way they face (degrees clockwise from north, before the site is turned), how big.
 	struct FWords { FString Text; double X = 0, Z = 0, Up = 2, Facing = 90, Size = 1; bool bLight = false; bool bKeep = false; }; // bLight: pale paint on a dark board; bKeep: as FPart's
 	struct FSite
