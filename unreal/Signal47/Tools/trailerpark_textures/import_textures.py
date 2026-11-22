@@ -19,7 +19,7 @@ What it does, and nothing else (it writes only under /Game/TrailerPark, and only
      T_Decals_BaseColor), replaced on each run, with Codex's settings: BaseColor sRGB; Normal TC_NORMALMAP, DirectX as delivered (no
      green flip); Roughness and AO linear (sRGB off); Height 16-bit Grayscale, linear; the decal sheet sRGB with its alpha, clamped.
   3. One material instance per set, /Game/TrailerPark/Materials/MI_TP_<Set> (and MI_TP_Siding_<Colour> per paint; MI_TP_Siding is
-     Cream), parented to the web's lit master /Game/Web/Base/M_Web_Lit_Opaque: Map, NormalMap, RoughnessMap, AOMap (HasAOMap on), one
+     Cream), parented to the web's lit master /Game/Web/Base/M_Web_Lit_Opaque: Map, NormalMap, RoughnessMap (AO baked into Map by bake_ao.py; the master has no AO input), one
      tile per UV unit (MapU/MapV and the Normal, Rough and AO rows); the game scales the rows per part (S47TownSites Wear).
   4. Reads everything back and writes the report ("status": "PASS" at the end).
 Re-running replaces the textures and resets the instances' parameters; the master and every other asset are only read.

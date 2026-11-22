@@ -34,7 +34,9 @@ SETS = [
     ('Concrete', 1.25, 1.25),
     ('Caliche', 3.0, 3.0),
 ]
-MAPS = ('BaseColor', 'Normal', 'Roughness', 'AO', 'Height')
+# d177: the web's lit master has no AO input, so bake_ao.py multiplies AO into each BaseColor before import; AO and Height
+# (unused) are not imported.
+MAPS = ('BaseColor', 'Normal', 'Roughness')
 # Siding has one BaseColor per paint (six files, the same Normal, Roughness, AO and Height); MI_TP_Siding wears the first palette's body
 SIDING_COLOURS = ('Brown', 'Cream', 'Green', 'Turquoise', 'White', 'Yellow')
 SIDING_DEFAULT = 'Cream'
@@ -59,16 +61,16 @@ DECAL_SETTINGS = {'srgb': True, 'compression': 'TC_DEFAULT', 'lod_group': 'TEXTU
 # LitPath). Its maps each take their own UV rows (u' = R0 . (u, v, 1), v' = R1 . (u, v, 1)), so a part's tiling is per axis.
 MASTER = '/Game/Web/Base/M_Web_Lit_Opaque'
 MASTER_PARAMS = {
-    'texture': ['Map', 'NormalMap', 'RoughnessMap', 'AOMap'],
-    'scalar': ['UseMap', 'MapIsLinear', 'UseRoughnessMap', 'Roughness', 'Metallic', 'AOIntensity'],
-    'vector': ['Color', 'NormalScale', 'MapU', 'MapV', 'NormalU', 'NormalV', 'RoughU', 'RoughV', 'AOU', 'AOV'],
-    'switch': ['HasAOMap'],
+    'texture': ['Map', 'NormalMap', 'RoughnessMap'],
+    'scalar': ['UseMap', 'MapIsLinear', 'UseRoughnessMap', 'Roughness', 'Metallic'],
+    'vector': ['Color', 'MapU', 'MapV', 'NormalU', 'NormalV', 'RoughU', 'RoughV'],
+    'switch': [],
 }
-UV_ROWS = (('MapU', 'MapV'), ('NormalU', 'NormalV'), ('RoughU', 'RoughV'), ('AOU', 'AOV'))   # the game sets these per tiling (Wear)
-INSTANCE_SCALARS = {'UseMap': 1.0, 'MapIsLinear': 0.0, 'UseRoughnessMap': 1.0, 'Roughness': 1.0, 'Metallic': 0.0, 'AOIntensity': 1.0}
-INSTANCE_VECTORS = dict({'Color': (1.0, 1.0, 1.0, 1.0), 'NormalScale': (1.0, 1.0, 0.0, 0.0)},
+UV_ROWS = (('MapU', 'MapV'), ('NormalU', 'NormalV'), ('RoughU', 'RoughV'))   # the game sets these per tiling (Wear)
+INSTANCE_SCALARS = {'UseMap': 1.0, 'MapIsLinear': 0.0, 'UseRoughnessMap': 1.0, 'Roughness': 1.0, 'Metallic': 0.0}
+INSTANCE_VECTORS = dict({'Color': (1.0, 1.0, 1.0, 1.0)},
                         **{u: (1.0, 0.0, 0.0, 0.0) for u, _ in UV_ROWS}, **{v: (0.0, 1.0, 0.0, 0.0) for _, v in UV_ROWS})
-INSTANCE_SWITCHES = {'HasAOMap': True}
+INSTANCE_SWITCHES = {}
 
 
 def set_names():
@@ -113,7 +115,7 @@ def instance_rows(only=None):
         for variant, colour in ([(None, SIDING_DEFAULT)] + [(c, c) for c in SIDING_COLOURS] if name == 'Siding' else [(None, None)]):
             rows.append({'set': name, 'variant': variant, 'asset': instance_asset(name, variant), 'tile_m': [tile_u, tile_v],
                          'textures': {'Map': texture_asset(name, 'BaseColor', colour), 'NormalMap': texture_asset(name, 'Normal'),
-                                      'RoughnessMap': texture_asset(name, 'Roughness'), 'AOMap': texture_asset(name, 'AO')}})
+                                      'RoughnessMap': texture_asset(name, 'Roughness')}})
     return rows
 
 
@@ -174,7 +176,8 @@ def check(src, repo=REPO, sha=True):
             listed[decal['file']] = decal
         files = [r['file'] for r in textures]
         add('manifest: every planned file listed', all(f in listed for f in files), sorted(set(files) - set(listed)))
-        add('manifest: every listed file planned', all(f in files for f in listed), sorted(set(listed) - set(files)))
+        unplanned = sorted(f for f in set(listed) - set(files) if not re.search(r'_(AO|Height)\.png$', f))   # AO baked in, Height unused
+        add('manifest: every listed file planned', not unplanned, unplanned)
         missing = [f for f in files if not (src / f).is_file()]
         add('source files present', not missing, missing)
         if sha and not missing:
@@ -203,7 +206,7 @@ def check(src, repo=REPO, sha=True):
         add('game: instance path ' + MAT_DEST + '/MI_TP_<Set>.MI_TP_<Set>', 'TEXT("%s/MI_TP_%%s.MI_TP_%%s")' % MAT_DEST in c, None)
         uv = re.search(r'static const FName Rows\[\]\[2\]\s*=\s*\{(.*?)\};', c)
         got = re.findall(r'\{\s*TEXT\("(\w+)"\),\s*TEXT\("(\w+)"\)\s*\}', uv.group(1)) if uv else []
-        add('game: the UV rows Wear sets are the master\'s', [tuple(g) for g in got] == list(UV_ROWS), got)
+        add('game: Wear sets every UV row of the master', set(UV_ROWS) <= set(tuple(g) for g in got), got)   # an extra row (AOU/AOV) is ignored
         add('game: the cvar s47.town.TrailerTextures', 'TEXT("s47.town.TrailerTextures"), 1,' in c, None)
     else:
         add('game source', False, 'S47TownSites.h/.cpp not found under ' + str(repo))
