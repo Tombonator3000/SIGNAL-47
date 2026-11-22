@@ -1,6 +1,8 @@
 #include "S47IndoorDread.h"
 #include "S47EventPlaces.h"
 #include "S47Rhythm.h"
+#include "S47SaroMoved.h"
+#include "S47TakenGlimpse.h"
 #include "S47PaleBody.h"
 #include "Engine/SkeletalMesh.h"
 #include "S47Audio.h"
@@ -45,7 +47,7 @@ namespace
  const FVector HouseFrame(-24,0,300); // The old house stands in the farm's part of the SARO area.
 }
 
-FS47IndoorDread::FS47IndoorDread(US47Main* Main):M(Main),DoorVisit(MakeShared<FS47DoorVisit>(Main,this)){}
+FS47IndoorDread::FS47IndoorDread(US47Main* Main):M(Main),DoorVisit(MakeShared<FS47DoorVisit>(Main,this)),MovedThings(MakeShared<FS47SaroMoved>(Main)),TakenGlimpse(MakeShared<FS47TakenGlimpse>(Main)){}
 
 void FS47IndoorDread::ShowDoorBody(const FVector& Feet,double Yaw,bool bWalk,double Clock,ES47Clip Act)
 {
@@ -96,6 +98,7 @@ void FS47IndoorDread::Begin(const S47J::FObj& Saved)
  }
  if(M)Sight.Init(M);
  DoorVisit->Begin(S47J::Obj(Saved,TEXT("door")));
+ MovedThings->Begin(S47J::Obj(Saved,TEXT("moved")));TakenGlimpse->Begin(S47J::Obj(Saved,TEXT("glimpse"))); // HORROR-IDEAS-20261106-11, -10
  ScreenTallNight=S47J::Int(Saved,TEXT("screenTallNight"));bScreenTallDev=bWasAtScreen=false;ScreenSitFor=ScreenSitWait=0;
 }
 
@@ -103,6 +106,7 @@ void FS47IndoorDread::Stop()
 {
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);
  DoorVisit->Stop();
+ MovedThings->Stop();TakenGlimpse->Stop(); // HORROR-IDEAS-20261106-11, -10
  if(bLive&&Scene.Get()==M->Web.Get()&&Body.Ready())Body.Peek(false,1,0,0);
  if(bLive)HideScreenTall(TEXT("the night stopped"));else bScreenTall=false;
  Stage=EStage::None;T=Noticed=0;Withdraw=-1;ExposureNow=0;
@@ -112,6 +116,8 @@ S47J::FObj FS47IndoorDread::Save() const
 {
  const auto O=S47J::New();
  if(const auto Visit=DoorVisit->Save();Visit->Values.Num()>0)S47J::Set(O,TEXT("door"),Visit);
+ if(const auto Mv=MovedThings->Save();Mv->Values.Num()>0)S47J::Set(O,TEXT("moved"),Mv); // HORROR-IDEAS-20261106-11
+ if(const auto Owed=TakenGlimpse->Save();Owed->Values.Num()>0)S47J::Set(O,TEXT("glimpse"),Owed); // HORROR-IDEAS-20261106-10
  if(PeekRollDay>0)S47J::Set(O,TEXT("peekRollDay"),PeekRollDay);
  if(PeekCount>0)S47J::Set(O,TEXT("peeks"),PeekCount);
  if(bPeekTonight)S47J::Set(O,TEXT("peekTonight"),true);
@@ -126,7 +132,13 @@ S47J::FObj FS47IndoorDread::Save() const
  return O;
 }
 
-void FS47IndoorDread::AfterTaken(){if(M&&M->Freeform&&!FloodArea.IsEmpty())FloodClock=M->Freeform->Clock();}
+void FS47IndoorDread::AfterTaken()
+{
+ if(M&&M->Freeform&&!FloodArea.IsEmpty())FloodClock=M->Freeform->Clock();
+ TakenGlimpse->Taken(); // HORROR-IDEAS-20261106-10
+}
+
+void FS47IndoorDread::Slept(double Seconds){TakenGlimpse->Slept(Seconds);} // HORROR-IDEAS-20261106-10
 
 void FS47IndoorDread::SurvivedFlood(const FVector& At,const FString& Area,int32 Who,const FString& Title)
 {
@@ -519,6 +531,8 @@ void FS47IndoorDread::Step(double Dt)
  if(bScreenTall&&ScreenTallMustGo())HideScreenTall(TEXT("the screen was left, or the night is taken"));
  // Nothing moves and nothing is counted behind a menu; the body stays as it was. A screen in the world is not a menu.
  if(M->Freeform->Held())return;
+ // HORROR-IDEAS-20261106-11: a room of SARO the player left, not as they left it (nothing is moved while anything here is under way)
+ MovedThings->Step(Dt,[this]{return Quiet();},Stage!=EStage::None||DoorVisit->Active()||bScreenTall);
  // SCREEN-TALL-20261117: while the tall one stands at the screen's edge nothing else of this starts.
  StepScreenTall(Dt);
  if(bScreenTall)return;
@@ -583,6 +597,8 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
   Check(bTier&&bLate,TEXT("screen tall: from 22:00 to six (from dark in the fourth week)"));
  }
  OK&=FS47DoorVisit::SelfTest(Lines);
+ OK&=FS47SaroMoved::SelfTest(Lines);    // HORROR-IDEAS-20261106-11
+ OK&=FS47TakenGlimpse::SelfTest(Lines); // HORROR-IDEAS-20261106-10
  OK&=FS47VisitAttention::SelfTest(Lines);
  return OK;
 }

@@ -4499,6 +4499,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
  WorldClock=bWoken?WokenAt:Target;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
  // FATIGUE-20261108: the rest was sleep, where it was had (a cot sleeps worst)
  if(Fatigue)Fatigue->Slept(WorldClock-SleptFrom,RestPlace==ERest::Motel?FS47Fatigue::EBed::Motel:RestPlace==ERest::Field?FS47Fatigue::EBed::Cot:FS47Fatigue::EBed::Station);
+ if(IndoorDread)IndoorDread->Slept(WorldClock-SleptFrom); // HORROR-IDEAS-20261106-10: what a taking left may come in the sleep (FS47TakenGlimpse)
  // PT160-DARK-20261121 (playtest d160: the lamp died at 22:43 on night 1 and was still dead in night 2's cut, after hours of rest at the
  // station): a rest of half an hour or more at the station with current leaves the lamp off and full, from the hall dresser's charger
  if(RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&HasPower()&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->BatteryLevel()<1)
@@ -4787,6 +4788,7 @@ int32 FS47FreeformSession::WeekPrintsIn(const TArray<FS47AlbumShot>& Shots,int32
  {
   if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used
   if(P.bTownDev&&S47LoopLedger::On())continue; // LOOP-LEDGER-20261120: the town lab's prints were paid at the counter ($3 a roll)
+  if(P.bExtraFrame)continue; // HORROR-IDEAS-20261106-10: the frame nobody exposed (FS47TakenGlimpse) is never paid for
   const int32 On=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-8*3600.)/SecondsPerDay))+1);
   if(On>=First&&On<=Last)++N;
  }
@@ -4796,7 +4798,7 @@ FString FS47FreeformSession::BenchChemicals(const TArray<FS47AlbumShot>& Shots,c
 {
  if(!S47LoopLedger::On()||!bLive)return FString();
  const FS47AlbumShot* Shot=Shots.FindByPredicate([&Id](const FS47AlbumShot& S){return S.Id==Id;});
- if(!Shot||Shot->bTownDev||Shot->LabStage!=3)return FString();
+ if(!Shot||Shot->bTownDev||Shot->bExtraFrame||Shot->LabStage!=3)return FString(); // HORROR-IDEAS-20261106-10: nor the frame nobody exposed
  const int32 ShotDay=FMath::Max(1,int32(FMath::FloorToDouble((Shot->Clock-8*3600.)/SecondsPerDay))+1),ShotWeek=(ShotDay-1)/7+1;
  if(ShotWeek*7+1<ReviewDay)return FString(); // that week's sheet is already paid
  return S47LoopLedger::ChemicalsLine(WeekPrintsIn(Shots,ShotWeek));

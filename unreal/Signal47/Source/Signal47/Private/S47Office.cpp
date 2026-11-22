@@ -829,6 +829,14 @@ bool FS47Office::AuditDocumentArt(TArray<FString>& Lines) const
  return bOk;
 }
 
+// HORROR-IDEAS-20261106-11 (S47SaroMoved): out at once (nobody sees it slide), the spare left as it was.
+bool FS47Office::OpenDrawerUnseen()
+{
+ if (!bReady || bDrawerTarget) return false;
+ bDrawerTarget = true; DrawerK = 1; Changed();
+ return true;
+}
+
 bool FS47Office::Use(const FString& Id)
 {
  if (!Here() || !AccessAvailable() || !InReach(Id)) return false;

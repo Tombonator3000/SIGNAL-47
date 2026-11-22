@@ -91,6 +91,10 @@ struct FS47AlbumShot
 	/** LOOP-LEDGER-20261120: developed by the town lab ($3 a roll at the counter), not with SARO's chemicals: the weekly sheet's $2 a
 	 *  print is not charged for it (FS47FreeformSession::WeekCosts). Saved as "townDev", only when set; an older save's are charged as before. */
 	bool bTownDev = false;
+	/** HORROR-IDEAS-20261106-10: a frame nobody exposed, put on the strip after a taking (FS47TakenGlimpse::Tank): never paid for, so
+	 *  the weekly sheet charges no chemicals or film for it (FS47FreeformSession::WeekPrintsIn, BenchChemicals). Saved as "extraFrame",
+	 *  only when set; an older save has none. */
+	bool bExtraFrame = false;
 	/** TRAIL-CAM-20261114: exposed on the trail camera's roll (FS47TrailCamera) and still in the camera out at its post: not at the wet
 	 *  bench, not for the town lab, not in the notebook until the roll is collected (FS47Album::TakeFromTrail). Saved as "trailCam",
 	 *  only while set; only exposed film can be in it. */
