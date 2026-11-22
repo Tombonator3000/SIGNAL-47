@@ -64,6 +64,7 @@
 #include "S47ExposedTest.h"
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
+#include "S47SiegeTest.h"
 #include "S47FreeformWorld.h"
 #include "S47NormalJourney.h"
 #include "S47TripoCreature.h"
@@ -807,6 +808,7 @@ void AS47HUD::Start()
 		M->ExposedTest = MakeShared<FS47ExposedTest>(M); // SCEN-CE5-20261121
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
+		M->SiegeTest = MakeShared<FS47SiegeTest>(M); // SCEN-SIEGE-20261122
 		M->Observing = MakeShared<FS47Observing>(M);
 		M->Horror = MakeShared<FS47Horror>(M);
 		M->FreeformInWorldTest = MakeShared<FS47FreeformInWorldTest>(M);

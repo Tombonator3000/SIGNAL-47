@@ -1264,6 +1264,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
+ SiegeS.Load(S47J::Obj(Saved,TEXT("siege")));bSiegeTaking=false; // SCEN-SIEGE-20261122 (optional: an older save, or none, starts it afresh)
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
  SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=YardSwingDir=YardSwingBeat=0;YardUp=0;YardCallTry=YardSwingAge=YardSwingPrev=YardBellKick=0; // SCEN-SCHOOLYARD-20261121
  SMan.Reset();bShadowShown=bShadowLoop=bShadowProj=false;ShadowTipNight=0;ShadowRaggedNext=0; // SCEN-SHADOWMAN-20261121
@@ -1413,6 +1414,7 @@ S47J::FObj FS47Happenings::Save() const
  }
  if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
  if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
+ if(const S47J::FObj G=SiegeS.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("siege"),G); // SCEN-SIEGE-20261122
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
  if(const S47J::FObj G=SYard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("schoolyard"),G); // SCEN-SCHOOLYARD-20261121
  if(const S47J::FObj G=SMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("shadowman"),G); // SCEN-SHADOWMAN-20261121
@@ -1427,6 +1429,7 @@ void FS47Happenings::Stop()
  Life.Reset();
  // SCEN-SHADOWMAN: a forewarning under way (the projector's loop, the Plaza's forced show) does not outlive the run that began it.
  if(!IsEngineExitRequested()&&!GExitPurge){if(bShadowLoop&&IsValid(M)&&IsValid(M->Audio))M->Audio->Stop(TEXT("shadowProjector"),.3f);if(bShadowProj)S47TownRemodel::SetShowForced(TEXT("cinema"),false);bShadowLoop=bShadowProj=false;}
+ SiegeStop(); // SCEN-SIEGE-20261122: its own bodies and lamps (nothing at process exit)
  // The big night's hold on SARO's power, the truck's lamps and the motors is let go first, whatever else is.
  EndBigEffects();
  // At process exit the object array may already be gone: IsValid(M) itself faults there (seen in the Reyes and journey runs
@@ -2819,6 +2822,7 @@ bool FS47Happenings::Due(const FString& Id) const
 bool FS47Happenings::MayStart(const FString& Id)
 {
  if(SMan.Up())return false; // SCEN-SHADOWMAN-20261121: nothing starts on top of him
+ if(SiegeS.Holds())return false; // SCEN-SIEGE-20261122: nor on top of the siege
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
@@ -3035,7 +3039,7 @@ FString FS47Happenings::RestBlock() const
  if(Now.Id==TEXT("figure_near"))return TEXT("Not with that out there in the dark.");
  return TEXT("Not with that voice on the set.");
 }
-bool FS47Happenings::HoldsTaking() const{return !Now.Id.IsEmpty()&&Now.bDanger&&Now.Watch>Now.Age;}
+bool FS47Happenings::HoldsTaking() const{return (!Now.Id.IsEmpty()&&Now.bDanger&&Now.Watch>Now.Age)||bSiegeTaking;} // (SCEN-SIEGE-20261122: the siege's own taking is the siege's meeting)
 void FS47Happenings::MeetDanger()
 {
  if(Now.bMet||!Now.bDanger||Now.Id.IsEmpty())return;
@@ -3221,6 +3225,7 @@ void FS47Happenings::Step(double Dt)
  StepReach(); // M1-REACH-20261121 (S47M1Reach.cpp): what lies out on the land, told of to a player under a roof
  StepAmWord(); // and 1420's caller, said again by Dale at SARO
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
+ StepSiege(Dt); // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): scenario L, nights 34 to 45; the siege is the night's danger and asks for it, a taking the gate
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
@@ -7969,6 +7974,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
+ OK&=FS47Siege::SelfTest(Lines); // SCEN-SIEGE-20261122
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
  OK&=FS47SchoolYard::SelfTest(Lines); // SCEN-SCHOOLYARD-20261121
  OK&=FS47FarSigns::SelfTest(Lines); // M1-FARSIGNS-20261121

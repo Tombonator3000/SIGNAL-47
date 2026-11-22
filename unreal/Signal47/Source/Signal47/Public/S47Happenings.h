@@ -13,6 +13,7 @@
 #include "S47GeigerSurvey.h"
 #include "S47HoofPrints.h"
 #include "S47ImpactSite.h"
+#include "S47Siege.h" // SCEN-SIEGE-20261122
 #include "S47CloseEncounter.h"
 class US47Main;
 class AS47Web;
@@ -130,6 +131,20 @@ public:
  bool RoadGlimpseStanding() const;
  // For a test's log: a prop's parts as drawn (shown, where, how big) and its own beam.
  FString PropWhere(const FString& Kind) const;
+ // SCEN-SIEGE-20261122 (S47Siege.h, S47SiegePlay.cpp): scenario L, the siege at the Baca place (nights 34 to 45), its state, and for its game
+ // test (-S47SiegeTest) and F10 its place forced (empty: the seed's) and its night a siege's outside a real game. SiegeOpening: an opening of
+ // the shelter the player is in (or was last in near the place), three-space: where a figure stands at it and the point it is looked at by.
+ // SiegeFigure: where a drawn figure (slot 0 or 1) stands now. SiegeShut/SiegeSetShut: the line shack's window board (0), its door (1, the
+ // model's own: read only) and its back door plank (2), as the player's use shuts or opens them.
+ const FS47Siege& Siege() const{return SiegeS;}
+ void DevSiege(const FString& Place);
+ void DevSiegeOff(){bSiegeTest=false;SiegeDevPlace.Empty();SiegeS.Reset();SiegeStop();} // (F10: the game's own again)
+ FString SiegePlace() const;
+ FS47Siege::EShelter SiegeShelter() const;
+ bool SiegeOpening(int32 Opening,FVector& OutFoot,FVector& OutLook) const;
+ bool SiegeFigure(int32 Slot,FVector& Out) const;
+ bool SiegeShut(int32 Opening) const;
+ void SiegeSetShut(int32 Opening,bool bShut);
  // SCEN-CAIRN-20261121 (S47Cairn.h, S47CairnPlay.cpp): scenario E, the man at the cairn, its state, and for its game test
  // (-S47CairnTest) the place it is at and its night forced outside a real game. Place empty: the seed's.
  const FS47Cairn& CairnMan() const{return CMan;}
@@ -860,6 +875,14 @@ private:
  void GuardBeat(double Beat);
  void GuardProps(const FS47EventPlace& Pl,bool bSigns,double Dt);
  void GuardCrossed(bool bSeen);
+ // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): the scenario's state (saved "siege"), what is drawn of it (S47SiegePlay.cpp's own, built once),
+ // the place the test or F10 forced, and its taking under way (the same meeting: HoldsTaking).
+ FS47Siege SiegeS;
+ TSharedPtr<struct FS47SiegeWorld> SiegeW;
+ FString SiegeDevPlace;
+ bool bSiegeTest=false,bSiegeTaking=false;
+ void StepSiege(double Dt);
+ void SiegeStop();
  // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): the scenario's state (saved "cairnman"), the place the test gave it, the test's night,
  // where he stands (road-local), his body shown, and the chord on the car radio (its cursor in the signature).
  FS47Cairn CMan;
