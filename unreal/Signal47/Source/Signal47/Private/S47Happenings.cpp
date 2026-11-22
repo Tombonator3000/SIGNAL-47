@@ -3594,6 +3594,8 @@ bool FS47Happenings::RedrawForPlace(const FString& Id,const FString& Why)
  auto* F=M->Freeform.Get();
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  if(Night==1&&Id==TEXT("array_burst"))return false; // D45-20261110: the first night's burst waits at SARO, never given away
+ // The danger's forewarning lead (dogs_hush, animals_flee, or a slip-promised event) keeps its own indoor path (StepLeadIndoors, LOOP-R10A): not stolen here.
+ if(Leads.Contains(Id)||(LeadNow.IsSet()&&LeadNow.Night==Night&&LeadNow.Kind==Id))return false; // M1-WHEREIAM-20261122 review
  const double H=HourOfNight(F->Clock());
  if(H<19||H>=29.5)return false;
  if(RedrawNight!=Night){RedrawNight=Night;RedrawCount=0;}
