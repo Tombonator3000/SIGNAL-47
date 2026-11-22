@@ -5,6 +5,7 @@
 #include "S47Web.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
+#include "S47Handling.h"
 #include "S47FreeformWorld.h"
 #include "S47IndoorDread.h"
 #include "S47Walker.h"
@@ -187,12 +188,15 @@ FString US47Inter::PickTruckNear(const FVector& EyeUE, const FVector& DirUE) con
 	if (!M || !M->IsFreeform() || !M->Player || !M->Player->TruckBox || !M->World || M->World->bDriving) return FString();
 	const AS47Walker::FTruckBox& B = *M->Player->TruckBox;
 	if (B.Area != Web->Area() || B.HalfW <= 0 || B.HalfL <= 0) return FString();
-	if (!ById.Contains(TEXT("truck")) || LabelOf(TEXT("truck")).IsEmpty()) return FString();
+	// a loose thing in the hand keeps E for setting it down (the walker's phys:put), so the truck does not take the prompt
+	if (M->Freeform && M->Freeform->Handling && M->Freeform->Handling->Holding()) return FString();
+	// the cheap geometry first, the label (it walks the truck's choices) only for a view that already passes
 	double Dist = 0, Nx = 0, Nz = 0;
 	if (!TruckAimOk(EyeUE.X / 100.0, EyeUE.Y / 100.0, DirUE.X, DirUE.Y, B.X, B.Z, B.Heading, B.HalfW, B.HalfL, TruckNearM, Dist, Nx, Nz)) return FString();
 	// not through a wall: a building between the eye and the truck hides the prompt as it does for any other thing (the near point
 	// is taken at the eye's height, a metre of slack for the cab's own sides)
 	if (Occluded(EyeUE, FVector(Nx * 100.0, Nz * 100.0, EyeUE.Z), 50.0, nullptr)) return FString();
+	if (!ById.Contains(TEXT("truck")) || LabelOf(TEXT("truck")).IsEmpty()) return FString();
 	static bool bLogged = false;
 	if (!bLogged) { bLogged = true; UE_LOG(LogTemp, Display, TEXT("S47: truck near pick: %s at %.2f m"), TEXT("truck"), Dist); }
 	return TEXT("truck");
