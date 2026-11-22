@@ -17,6 +17,7 @@
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
 #include "S47MotelNight.h"
+#include "S47MesaDinerV2.h"
 #include "S47Places.h"
 #include "S47Town.h"
 #include "S47TownLayer.h"
@@ -83,6 +84,19 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 			});
 		});
 	}
+	// Tom 22 Nov: the trailer park at night (its string lights, the mist, the lived-in lots) from the lane's mouth, and the Mesa Diner's
+	// arcade cabinet on its east walk (S47DinerArcade), each at 22:00, for the pictures (-S47DevSweepGroup="Town (M4)").
+	E.AddFreeform(Group, TEXT("Trailer park at night"), TEXT("22:00, at the lane's mouth looking down it: the string lights, the mist and the lots"), [this, StandAt, Pictured]
+	{
+		StandAt(FVector2D(-20, 1906.5), FVector2D(-72, 1905), 22, 23, [this, Pictured] { Pictured(TEXT("trailers-night"), 2.5f); Tell(true, TEXT("The trailer park at night, from the lane's mouth."), 6); });
+	});
+	E.AddFreeform(Group, TEXT("Diner arcade at night"), TEXT("22:00, four metres off the cabinet on the diner's east walk, looking at its screen"), [this, StandAt, Pictured]
+	{
+		const FVector C = S47MesaDinerV2::RootOrigin() + S47MesaDinerV2::ThreeLocal(18.04, 2.0, 0);
+		const FVector O = S47Legs::ORIGINS(TEXT("diner"));
+		const FVector2D At(C.X - O.X, C.Z - O.Z);
+		StandAt(At + FVector2D(1.2, -4.0), At, 22, 23, [this, Pictured] { Pictured(TEXT("arcade-night"), 2.5f); Tell(true, TEXT("The diner's arcade cabinet at night."), 6); });
+	});
 	E.AddFreeform(Group, TEXT("Temp boxes: the town on the survey sheet"), TEXT("stands in the middle of Caliche and opens the map close in: the three boxes in ink with their names"), [this, StandAt, Pictured]
 	{
 		StandAt(FVector2D(0, 2090), FVector2D(0, 2200), 10, 16, [this, Pictured]
