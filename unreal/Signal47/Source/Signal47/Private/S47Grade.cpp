@@ -425,8 +425,8 @@ bool FS47Grade::SelfTest(TArray<FString>& Lines)
    for(int32 I=0;I<4;++I){const FVector2D H=HoleAt(Spot,A,I);bHoles&=FMath::IsNearlyEqual(FVector2D::Distance(H,Spot),HoleSide*.5*UE_DOUBLE_SQRT_2,.001);Seen.Add(int32(H.X*100)*100000+int32(H.Y*100));}
    bHoles&=Seen.Num()==4&&FMath::IsNearlyEqual(FVector2D::Distance(HoleAt(Spot,A,0),HoleAt(Spot,A,1)),HoleSide,.001);
   }
-  const double Y1=TurnToward(0,1,1.),Y2=TurnToward(0,-3.,100.);
-  Check(bFig&&bHoles&&FMath::IsNearlyEqual(Y1,FMath::DegreesToRadians(TurnDegPerSec),1e-6)&&Y2<0,TEXT("the figure stands beside it, square to the player's line and a step nearer; the four holes are the corners of a square under it; the head comes round slowly"));
+  const double Y1=TurnToward(0,1,.5),Y2=TurnToward(0,-3.,100.); // a step is held to half a second (a hitch never swings the head round)
+  Check(bFig&&bHoles&&FMath::IsNearlyEqual(Y1,FMath::DegreesToRadians(TurnDegPerSec)*.5,1e-6)&&Y2<0,TEXT("the figure stands beside it, square to the player's line and a step nearer; the four holes are the corners of a square under it; the head comes round slowly"));
  }
  const auto Base=[](int32 Night,double Hour){FIn In;In.Seed=11;In.Night=Night;In.Hour=Hour;In.bLive=true;In.bForced=true;In.PlaceM=300;In.FigureM=300;In.StakeM=400;In.bOnFoot=true;In.bDangerOk=true;In.Secs=0;return In;};
  // A night with it: comes down unseen; hums; seen once; the visor's glint once; a frame with the visor lit; the hum on tape at the stake.
