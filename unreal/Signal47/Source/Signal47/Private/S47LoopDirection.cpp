@@ -4,6 +4,7 @@
 // Nothing here is a new mechanic: slips, the dossier, the album, the field sources, the floor, the rhythm's curve and Dale's walkie
 // do the work. s47.loop.Direction 0 puts every line back as it was. See S47Freeform.h (DirectionOn) for the three pieces.
 #include "S47Freeform.h"
+#include "S47M1Follow.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
@@ -244,8 +245,8 @@ void FS47FreeformSession::StepDirection()
   if(!ErrandSayNow(H,bFree,bWithCards)){if(H>=25.)ErrandSaidNight=Night;return;}
   const FErrand E=ErrandNow();
   if(!E.IsSet()){ErrandSaidNight=Night;return;}
-  const FString Dale=bFree?E.Dale:TEXT("Get your cards in first. Then: ")+E.Dale;
-  if(bDale&&Radio->Message(TEXT("DALE: ")+Dale)){ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) on the walkie: %s"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"),*Dale);return;}
+  const FString Dale=S47M1Follow::DaleLead(*this,Night)+(bFree?E.Dale:TEXT("Get your cards in first. Then: ")+E.Dale); // M1-FOLLOW-20261122: the one ring, from the exchange
+  if(bDale&&Radio->Message(TEXT("DALE: ")+Dale)){ErrandSaidNight=Night;S47M1Follow::DaleLeadSaid(*this,Night);Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) on the walkie: %s"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"),*Dale);return;}
   if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / ERRAND: ")+(bFree?E.Full:ErrandAfterCards(E.Full)),8);ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) at OPS"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"));}
  }
 }

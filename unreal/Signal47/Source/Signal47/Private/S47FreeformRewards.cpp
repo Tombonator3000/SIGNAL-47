@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47M1Follow.h"
 #include "S47Album.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
@@ -108,10 +109,11 @@ bool FS47FreeformSession::StepMorningSheet()
  const FNightPay Was=NightPay;NightPay=FNightPay();
  // LOOP-WEEK1-20261120: the big night's outcome on its own morning's sheet, which then prints whatever the night paid
  const FString Big=BigNightSheet(Was.Night);
- if(Was.Total()<=0&&Big.IsEmpty())return false;
+ const FString Follow=S47M1Follow::SheetLines(*this,Was.Night); // M1-FOLLOW-20261122: the printer's line in the night
+ if(Was.Total()<=0&&Big.IsEmpty()&&Follow.IsEmpty())return false;
  // LOOP-LEDGER-20261120: the truck's wear so far this week on the sheet too, not first on the weekly sheet
  const FString Wear=S47LoopLedger::On()&&Care?S47LoopLedger::WearSoFarLine(Care->WeekDriven()/1000.):FString();
- const FString Text=MorningSheetText(Was)+(Big.IsEmpty()?FString():TEXT("\n")+Big)+(Wear.IsEmpty()?FString():TEXT("\n")+Wear);
+ const FString Text=MorningSheetText(Was)+(Big.IsEmpty()?FString():TEXT("\n")+Big)+(Wear.IsEmpty()?FString():TEXT("\n")+Wear)+(Follow.IsEmpty()?FString():TEXT("\n")+Follow);
  RecordEvidence(FString::Printf(TEXT("morning-sheet-%d"),Was.Night),Text);
  // FEEL-TIERS-20261117: a phase (S47Feedback): the printer runs the sheet for a second, the pay stamp, the rack and the chip
  if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);PaySoundAt=-1e9;PaySound();} // LOOP-R7A-20261117: heard at the printer
