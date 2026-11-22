@@ -7909,7 +7909,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  // the player is (not what was refused, not what is already planned), and gives nothing when nothing fits.
  {
   const uint32 Desk=S47Hap::NeedIndoors|S47Hap::NeedSaro;
-  const TArray<FString> Order=SwapOrder(2);
+  const TArray<FString> Order={TEXT("car_dies"),TEXT("eyes_window"),TEXT("dish_lights"),TEXT("horizon_figure")};
   TSet<FString> None,Skip;Skip.Add(TEXT("eyes_window"));
   const FString AtDesk=PickRedraw(Order,Desk,None),AtDesk2=PickRedraw(Order,Desk,Skip);
   Check(PlaceRefusal(TEXT("not driving"))&&PlaceRefusal(TEXT("not in the SARO building"))&&PlaceRefusal(TEXT("not at SARO with a view of the dishes"))&&PlaceRefusal(TEXT("not outside"))
