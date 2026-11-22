@@ -40,6 +40,7 @@
 #include "S47M1ViewTest.h"
 #include "S47WaterTankTest.h"
 #include "S47ExposedTest.h"
+#include "S47RedHillTest.h" // SCEN-REDHILL-20261122
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
 #include "S47SiegeTest.h"
@@ -160,6 +161,7 @@ void US47Main::Step(double Dt)
 	if (ShadowManTest) ShadowManTest->Step(Dt); // SCEN-SHADOWMAN-20261121
 	if (WaterTankTest) WaterTankTest->Step(Dt); // SCEN-WATERTANK-20261121
 	if (ExposedTest) ExposedTest->Step(Dt);
+	if (RedHillTest) RedHillTest->Step(Dt); // SCEN-REDHILL-20261122
 	if (UfoVisualTest) UfoVisualTest->Step(Dt);
 	if (ArrayOrbsTest) ArrayOrbsTest->Step(Dt);
 	if (SiegeTest) SiegeTest->Step(Dt); // SCEN-SIEGE-20261122

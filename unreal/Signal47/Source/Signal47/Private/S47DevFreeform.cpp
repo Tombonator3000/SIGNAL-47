@@ -1841,6 +1841,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddEyeGlint(E);
  AddTripoNew(E);
  AddTripo5(E);
+ AddRedHill(E); // SCEN-REDHILL-20261122
  AddReach(E);
  AddWorldFixes(E);
  AddSaroFixes(E);

@@ -64,6 +64,7 @@
 #include "S47M1ViewTest.h"
 #include "S47WaterTankTest.h"
 #include "S47ExposedTest.h"
+#include "S47RedHillTest.h" // SCEN-REDHILL-20261122
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
 #include "S47SiegeTest.h"
@@ -810,6 +811,7 @@ void AS47HUD::Start()
 		M->ShadowManTest = MakeShared<FS47ShadowManTest>(M); // SCEN-SHADOWMAN-20261121
 		M->WaterTankTest = MakeShared<FS47WaterTankTest>(M); // SCEN-WATERTANK-20261121
 		M->ExposedTest = MakeShared<FS47ExposedTest>(M); // SCEN-CE5-20261121
+		M->RedHillTest = MakeShared<FS47RedHillTest>(M); // SCEN-REDHILL-20261122
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
 		M->SiegeTest = MakeShared<FS47SiegeTest>(M); // SCEN-SIEGE-20261122

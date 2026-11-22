@@ -7,6 +7,7 @@
 #include "S47FarSigns.h"
 #include "S47ShadowMan.h"
 #include "S47Exposed.h"
+#include "S47RedHill.h" // SCEN-REDHILL-20261122
 #include "S47Json.h"
 #include "S47Obj.h"
 #include "S47RoswellWorld.h"
@@ -205,6 +206,16 @@ public:
  bool ShadowRoot(FVector& OutRoot) const;
  // The Plaza's local metres (x depth into the building, y across; the contract's frame) to the town's three-space, on the hall's floor.
  FVector ShadowWorld(const FVector& Root,const FVector2D& Local) const;
+ // SCEN-REDHILL-20261122 (S47RedHill.h, S47RedHillPlay.cpp): scenario M, the red light on the ridge. For its game test (-S47RedHillTest) and
+ // F10: the place forced (empty: the seed's), its night forced (bTest: and the night's other events kept off, as the scenario tests do).
+ // Where the top is, where the figure and the far point stand now (road-local; the far point in this area's three-space), a stripe's segment.
+ const FS47RedHill& RedHill() const{return RHill;}
+ void DevRedHill(const FString& Place,bool bTest,int32 StripeOn=0); // StripeOn: the stripe laid on that night (F10's morning line)
+ FString RedHillPlace() const;
+ bool RedHillTopAt(double& OutX,double& OutZ) const;
+ bool RedHillFigure(double& OutX,double& OutZ) const;
+ bool RedHillFarAt(FVector& Out) const;
+ bool RedHillStripeAt(int32 Seg,double& OutX,double& OutZ) const;
  // SCEN-CE5-20261121 (S47Exposed.h, S47ExposedPlay.cpp): scenario H, the lights that count, and the exposed night it starts with its
  // dread ladder. For the game test (-S47ExposedTest): the place forced (DevCe5, empty: the seed's), the night's rules live outside a
  // real game; what step of the ladder is drawn now (0 none) and where (UE-free three's world point of this area: what to look at).
@@ -985,6 +996,15 @@ private:
  void ExposedKeep(int32 Step,int32 Variant);
  void ExposedBeeps(int32 Pattern,double After);
  void ExposedMorning(double Clock);
+ // SCEN-REDHILL-20261122 (S47RedHillPlay.cpp): the scenario's state (saved "redhill"), the test's and F10's place and night, and what it
+ // keeps in the world (its mist, the camera's grade, the lamp's sag, the legs, the faint's fade: FS47RedHillWorld, made there).
+ FS47RedHill RHill;
+ FString RedHillDevPlace;
+ bool bRedHillTest=false,bRedHillForced=false;
+ TSharedPtr<struct FS47RedHillWorld> RHillW;
+ void StepRedHill(double Dt);
+ void RedHillStop();
+ bool RedHillSource(FVector& OutAt,float& OutK) const; // the counter's source at the top, in this area (FS47Happenings::DoseAt)
  // Shows the first N parts of a shown prop (the prints coming one by one); a figure's beam from a point onto it (Cd 0: off).
  void PropPartsUpTo(FProp& P,int32 N);
  void PropBeamFrom(FProp& P,const FVector& From,double Cd,double Head);
