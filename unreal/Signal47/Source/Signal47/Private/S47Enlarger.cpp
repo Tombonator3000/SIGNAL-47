@@ -1,4 +1,5 @@
 #include "S47Enlarger.h"
+#include "S47Happenings.h"
 #include "S47Album.h"
 #include "S47Darkroom.h"
 #include "S47FieldCamera.h"
@@ -161,6 +162,8 @@ FString FS47Enlarger::Developed(const FString& ShotId)
 	{
 		const FString Key = TEXT("freeform:") + Find.Claim;
 		if (Frame->Targets.ContainsByPredicate([&Key](const TPair<FString, FVector2D>& T) { return T.Key == Key; })) continue;
+		// FIRSTHOUR-20261122: the barn's hay door figure is the enlarger's to find, not the developing's (S47FirstDay.cpp)
+		if (FS47Happenings::FirstHourOn() && Find.Claim.EndsWith(FS47Happenings::FirstHourBarnTail)) continue;
 		// Paid, or as good a photograph already (PrintFind holds the rule; this spares the negative a decode).
 		if (Dir.PhotoClaims().ContainsByPredicate([&Find](const FS47FreeformDirector::FPhotoClaim& C) { return C.Id == Find.Claim && (C.bPaid || C.Quality >= Find.Size); })) continue;
 		// The enlargement the developing makes, off the negative only (the print has nothing more in it), for the light rule.

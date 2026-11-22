@@ -1819,6 +1819,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddGrade(E); // SCEN-GRADE-20261122
  AddDirector(E);
  AddArrayWork(E); // ARRAY-WORK-20261120
+ AddFirstHour(E); // FIRSTHOUR-20261122
  AddIndoors(E);
  AddIndoorQuiet(E); // INDOOR-QUIET-20261120
  AddSites(E);

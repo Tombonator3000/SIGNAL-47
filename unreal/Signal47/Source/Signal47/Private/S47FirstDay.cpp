@@ -25,6 +25,13 @@
 #include "S47FreeformWorld.h"
 #include "S47Night.h"
 #include "S47AlienInPlay.h"
+#include "S47MissionAlderete.h"
+#include "S47FreeformDirector.h"
+#include "S47FreeformCases.h"
+#include "S47LoopLedger.h"
+#include "S47Glow.h"
+#include "S47Story.h"
+#include "S47WebAudio.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FirstDay,Log,All);
@@ -89,6 +96,23 @@ namespace
 namespace
 {
  TAutoConsoleVariable<int32> CvFn1Night1(TEXT("s47.loop.Night1"),1,TEXT("Night 1 paced: 1 the first day's lessons between the script's beats (nothing longer than about four real minutes without something), a notebook line for every beat and small pay for the chores; 0 the first-day script as before."));
+ // FIRSTHOUR-20261122 (Tom 22 Nov, «Ta nr 1»): night 1 as one line (FS47Happenings::FirstHourOn, S47Happenings.h). Needs s47.loop.Night1.
+ TAutoConsoleVariable<int32> CvFirstHour(TEXT("s47.loop.FirstHour"),1,TEXT("Night 1 on one line: 1 the burst between 22:00 and 22:15 at the receiver or on the truck's radio points at the Alderete barn and opens the mission there, the radio wakes by the farm and the barn answers, a small figure only the enlarger finds, the 00:41 turn heard and seen from the control room, and at 08:00 the chores' pay slip, Ward's telex receipt and THE REPEATED INTERVAL; 0 night 1 exactly as before."));
+ const FString FhMorningKey(TEXT("firsthour-morning")); // the morning's once-flag (a finding; one string, asked each frame on day 2)
+ // A lesson's words with the first hour's addition: before Dale's "Out.", or after the line
+ FString Fn1Before(const TCHAR* Line,const TCHAR* Add)
+ {
+  const FString L=Line?Line:TEXT("");
+  if(L.IsEmpty())return L;
+  return L.EndsWith(TEXT(" Out."))?L.LeftChop(5)+TEXT(" ")+Add+TEXT(" Out."):L+TEXT(" ")+Add;
+ }
+ // FIRSTHOUR-20261122: the west branch's repair narrows tonight's line (FirstHourSpread); the drive passes the Alderete barn by the road
+ const TCHAR* Fn1FirstHourAdd(const FString& Beat)
+ {
+  if(Beat==TEXT("n1_west"))return TEXT("Every branch back narrows tonight's line.");
+  if(Beat==TEXT("n1_drive"))return TEXT("The Alderete place is on the way, a barn by the road.");
+  return nullptr;
+ }
  constexpr double Fn1Spacing=75; // Paced seconds after any beat before a lesson (lessons queued behind a long first shift come apart)
  constexpr double Fn1DayUntil=18.+55./60.; // the day's lessons wait for a long first shift until 18:55, in their order
  struct FFn1Lesson
@@ -182,6 +206,7 @@ namespace
 }
 
 bool FS47Happenings::Night1On(){return CvFn1Night1.GetValueOnGameThread()!=0;}
+bool FS47Happenings::FirstHourOn(){return CvFirstHour.GetValueOnGameThread()!=0&&Night1On();}
 const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeats(){return FirstBeatsFor(Night1On());}
 const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeatsFor(bool bNight1)
 {
@@ -270,6 +295,7 @@ void FS47Happenings::EndFirstDay()
 {
  if(FirstDay.bMotors&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->StopMotors(TEXT("firstDay"));
  FirstDay.bMotors=false;FirstDay.Later.Reset();
+ if(!IsEngineExitRequested())FirstHourBeaconsBack(); // FIRSTHOUR-20261122
 }
 
 void FS47Happenings::FirstPick(const TArray<FFirstBeat>& Beats,const TSet<FString>& Done,const FFirstTick& T,TArray<int32>& Try,TArray<int32>& Over)
@@ -315,6 +341,7 @@ void FS47Happenings::StepFirstDay()
   if(Fn)Fn();
  }
  if(FirstDay.bMotors&&Paced-FirstDay.MotorsAt>3&&!M->Web->DishesMoving()){if(M->Audio)M->Audio->StopMotors(TEXT("firstDay"));FirstDay.bMotors=false;}
+ StepFirstMorning(); // FIRSTHOUR-20261122: 08:00 on day 2
  if(Hour>=FirstFoundUntil+1.)return;
  // The clock went on a long way at once (a rest, a wait, a trip): what it passed was slept through.
  const bool bJumped=FirstDay.LastHour>=0&&Hour-FirstDay.LastHour>.5;
@@ -326,8 +353,10 @@ void FS47Happenings::StepFirstDay()
   // (PT159-NIGHT1-FIX-20261121: a lesson heard before the save is done by its note, not "not met" when its window is over)
   FirstPrime(FirstBeats(),Hour,FirstDay.bLoaded,[F](const FString& Id){return F->HasFinding(Fn1Key(Id));},FirstDay.Done);
  }
- const bool bBusy=M->OneAtATime()||!Now.Id.IsEmpty()||Uneasy.I>=0||BigLive();
- const bool bHardBusy=Now.bDanger||Uneasy.I>=0||BigLive()||S47AlienInPlay::Live(M);
+ // FIRSTHOUR-20261122 (10c): a scene of the planned mission under way (the barn's series) holds the script as a danger would: no lesson over it
+ const bool bMissionHolds=FirstHourOn()&&F->Director&&F->Director->Mission()&&F->Director->Mission()->HoldsSlot();
+ const bool bBusy=M->OneAtATime()||!Now.Id.IsEmpty()||Uneasy.I>=0||BigLive()||bMissionHolds;
+ const bool bHardBusy=Now.bDanger||Uneasy.I>=0||BigLive()||S47AlienInPlay::Live(M)||bMissionHolds;
  if(!bBusy)FirstDay.BusySince=-1;else if(FirstDay.BusySince<0)FirstDay.BusySince=Paced;
  const bool bNight1=Night1On();
  if(bNight1)StepNight1Chores(); // NIGHT1-PACE-20261120: a chore done is paid whatever else goes on
@@ -348,7 +377,8 @@ void FS47Happenings::StepFirstDay()
  for(const int32 I:Try)
  {
   const FString Id=Beats[I].Id;
-  if(FirstBeat(Id)){FirstDay.Done.Add(Id);FirstDay.LastBeatAt=Paced;UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s at %s%s"),*Id,*S47Hap::ClockText(F->Clock()),T.bTutorial?TEXT(" (in the first shift)"):bBusy?TEXT(" (past what holds the ground)"):TEXT(""));break;}
+  FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122: what the beat is, heard unless it is only words (Night1Tell, the printer away say so)
+  if(FirstBeat(Id)){FirstDay.Done.Add(Id);FirstDay.LastBeatAt=Paced;FirstHourBeat(Beats[I].Id,FhHow);UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s at %s%s"),*Id,*S47Hap::ClockText(F->Clock()),T.bTutorial?TEXT(" (in the first shift)"):bBusy?TEXT(" (past what holds the ground)"):TEXT(""));break;}
  }
 }
 
@@ -413,7 +443,9 @@ bool FS47Happenings::FirstBeat(const FString& Id)
   // LOOP-R7B-20261116: the night's last word. Dale on the walkie when it is in hand on his channel; else the OPS line in the building.
   if(M->FieldRadio&&M->FieldRadio->HearsDale()&&!M->FieldRadio->DaleSpeaking()&&!M->FieldRadio->Hailing()&&M->FieldRadio->Message(FdNightOver)){Night1Note(Id,FString());return true;}
   if(!bInside)return false;
-  Say(FdNightOverOps,0,9);
+  // FIRSTHOUR-20261122: the printer's two square beeps first, as every OPS line of the first night
+  if(FirstHourOn()){A->Beep(1320.f,.08f,.02f,0.f,TEXT("square"));A->Beep(1320.f,.08f,.02f,.18f,TEXT("square"));}else FhHow=EFirstHow::Text;
+  Say(FdNightOverOps,FirstHourOn()?.5:0,9);
   Night1Note(Id,FString());
   return true;
  }
@@ -464,7 +496,21 @@ void FS47Happenings::TurnFirstArray(bool bFound)
  const bool bBurst=SiteOf(TEXT("burst"))!=nullptr;
  if(!bFound)
  {
-  if(M->Audio&&!FirstDay.bMotors){M->Audio->StartMotors(TEXT("firstDay"));FirstDay.bMotors=true;FirstDay.MotorsAt=Paced;}
+  // FIRSTHOUR-20261122 (the judge's risk 2: the stay-home route needs the turn heard and seen from the control room, not only read): in
+  // the building the motors' hum is the equipment feedback's own (MotorHeard), no outdoor sound through the walls; the rack's relays,
+  // one for each dish that turns (nine at most, 0.15 s apart), and the red lamps on the dishes blinking as one while they swing (12 s).
+  const bool bFh=FirstHourOn(),bIn=FS47FieldRadio::InSaroBuilding(M);
+  if(bFh)
+  {
+   const FVector Rack=M->Story?M->Story->RackAt():FVector(-4,1,2);
+   const bool bThrough=!(M->Player&&W->Rect(TEXT("room.bounds")).Contains(M->Player->Pos));
+   const TWeakPtr<uint8> Guard=Alive;
+   for(int32 K=0;K<FMath::Min(Turned,9);++K)FirstDay.Later.Emplace(Paced+.15*K,[this,Guard,Rack,bThrough]{if(Guard.IsValid()&&M&&IsValid(M->Audio)){M->Audio->RelayClack(Rack,bThrough);++FhClacks;}});
+   FirstHourBeacons(Turned);
+   FirstHourBeat(TEXT("array_turn"),EFirstHow::Heard);
+   if(W->Area()==TEXT("saro"))FirstHourBeat(TEXT("array_beacons"),EFirstHow::Seen);
+  }
+  if(M->Audio&&!FirstDay.bMotors&&!(bFh&&bIn)){M->Audio->StartMotors(TEXT("firstDay"));FirstDay.bMotors=true;FirstDay.MotorsAt=Paced;}
   // Dale's set breaks up while they move; then the printer, one line by itself.
   FS47TvProgramme::JamFor(.6,9.);
   if(M->Audio){FS47Sound P;P.At=FVector(-4,1,2);P.Gain=.3f;P.When=6.f;const FS47Play Line=M->Audio->Sfx(TEXT("printer"),P);if(Line&&M->Audio->Ctx.IsValid())Line.Src->Stop(M->Audio->Ctx->CurrentTime()+8.5);}
@@ -500,10 +546,16 @@ bool FS47Happenings::Night1Tell(const FString& Dale,const FString& Ops,const FSt
  if(!Dale.IsEmpty()&&M->FieldRadio&&M->FieldRadio->HearsDale())
  {
   if(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing()||FS47FieldRadio::DaleOnAir(M))return false;
-  if(M->FieldRadio->Message(TEXT("DALE: ")+Dale))return true;
+  if(M->FieldRadio->Message(TEXT("DALE: ")+Dale)){FhHow=EFirstHow::Heard;return true;}
  }
- if(!Ops.IsEmpty()&&FS47FieldRadio::InSaroBuilding(M)){Say(Ops,0,9);return true;}
- if(!List.IsEmpty()){Say(List,0,9);return true;}
+ if(!Ops.IsEmpty()&&FS47FieldRadio::InSaroBuilding(M))
+ {
+  // FIRSTHOUR-20261122: the printer's two square beeps before the OPS line, so that it is heard before it is read
+  const bool bBeeps=FirstHourOn()&&M->Audio;
+  if(bBeeps){M->Audio->Beep(1320.f,.08f,.02f,0.f,TEXT("square"));M->Audio->Beep(1320.f,.08f,.02f,.18f,TEXT("square"));}
+  Say(Ops,bBeeps?.5:0,9);FhHow=bBeeps?EFirstHow::Heard:EFirstHow::Text;return true;
+ }
+ if(!List.IsEmpty()){Say(List,0,9);FhHow=EFirstHow::Text;return true;}
  return false;
 }
 bool FS47Happenings::Night1Ahead(const FString& Beat)
@@ -531,7 +583,8 @@ bool FS47Happenings::Night1ChoreDone(const FString& Beat)
   return N>FirstDay.ShotsAt&&!Album->Shots().Last().bUnavailable;
  }
  if(Beat==TEXT("n1_fault"))return W&&F->HasFinding(Fn1FaultDish)&&!W->HasArrayFault();
- if(Beat==TEXT("n1_drive"))return M->World&&M->World->bDriving;
+ // FIRSTHOUR-20261122: the drive is done by the Alderete place (within 150 m of its yard), so that the barn is seen in daylight
+ if(Beat==TEXT("n1_drive"))return M->World&&M->World->bDriving&&(!FirstHourOn()||(F&&F->Director&&F->Director->Mission()&&F->Director->Mission()->NearFarm(150.)));
  return Night1Ahead(Beat);
 }
 void FS47Happenings::StepNight1Chores()
@@ -543,9 +596,11 @@ void FS47Happenings::StepNight1Chores()
   const FString Key=Fn1Key(L.Beat),Done=Key+TEXT("-done");
   if(!F->HasFinding(Key)||F->HasFinding(Done)||!Night1ChoreDone(L.Beat))continue;
   F->RecordEvidence(Done,FString::Printf(TEXT("FIRST NIGHT / %s Done: %s."),*FdClock(F->Clock()),L.Teaches));
-  if(L.Pay>0)F->EarnSide(L.Pay,TEXT("first-night chore"));
+  // FIRSTHOUR-20261122: the pay waits for the morning's slip, every chore on it (StepFirstMorning); after that morning, at once as before
+  const bool bHeld=FirstHourOn()&&!F->HasFinding(FhMorningKey);
+  if(L.Pay>0&&!bHeld)F->EarnSide(L.Pay,TEXT("first-night chore"));
   Night1Tell(L.Chore,FString(),FString()); // (on the walkie when he can be heard; else the pay's own line says it)
-  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first night: chore %s done, $%d"),L.Beat,L.Pay);
+  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first night: chore %s done, $%d%s"),L.Beat,L.Pay,bHeld?TEXT(" held for the morning's slip"):TEXT(""));
   return; // one a step
  }
 }
@@ -569,9 +624,9 @@ bool FS47Happenings::Night1Beat(const FString& Id)
    FS47Sound P;P.At=FVector(-4,1,2);P.Gain=bInside?.34f:.14f;P.When=.2f;
    const FS47Play Line=A->Sfx(TEXT("printer"),P);if(Line&&A->Ctx.IsValid())Line.Src->Stop(A->Ctx->CurrentTime()+6.5);
    A->Beep(1320.f,.08f,.02f,0.f,TEXT("square"));A->Beep(1320.f,.08f,.02f,.18f,TEXT("square"));
-   Say(Text,1.,10);
+   Say(Text,1.,10);FhHow=EFirstHow::Heard;
   }
-  else if(M->UI)M->UI->Thought(Away,6);
+  else{if(M->UI)M->UI->Thought(Away,6);FhHow=EFirstHow::Text;}
  };
  if(Id==TEXT("n1_plan"))
  {
@@ -603,9 +658,9 @@ bool FS47Happenings::Night1Beat(const FString& Id)
   {
    S47SmallHints::Play(M,TEXT("rack_click"),S47SmallHints::AnchorOf(M,TEXT("rack_click")));
    A->Beep(880.f,.12f,.025f,.4f,TEXT("square"));A->Beep(880.f,.12f,.025f,.7f,TEXT("square"));
-   Say(Text,1.2,11);
+   Say(Text,1.2,11);FhHow=EFirstHow::Heard;
   }
-  else if(M->UI)M->UI->Thought(TEXT("The array's remote log prints about now, back at SARO: tomorrow's repairs."),6);
+  else{if(M->UI)M->UI->Thought(TEXT("The array's remote log prints about now, back at SARO: tomorrow's repairs."),6);FhHow=EFirstHow::Text;}
   Night1Note(Id,FString(TEXT("{at} The ARRAY PC printed its remote log: "))+Text.Mid(12));
   return true;
  }
@@ -641,6 +696,7 @@ bool FS47Happenings::Night1Beat(const FString& Id)
   // the hiss on the main beam comes up and falls back: heard at SARO (the set breaks up a little with it)
   if(bAtSaro&&!bDriving){A->Beep(210.f,3.2f,.018f,0.f,TEXT("sine"));A->Beep(231.f,2.4f,.012f,.8f,TEXT("sine"));FS47TvProgramme::JamFor(.3,4.);}
   if(!Night1Tell(L->Dale,L->Ops,L->List))return false;
+  if(bAtSaro&&!bDriving)FhHow=EFirstHow::Heard; // (the hiss itself)
   Night1Note(Id,FString());
   return true;
  }
@@ -653,14 +709,17 @@ bool FS47Happenings::Night1Beat(const FString& Id)
  }
  // Dale's lessons: in his words, shorter when it is in hand already; a returning hand who did it ahead is paid for the chore at once
  const bool bAhead=L->Ahead&&Night1Ahead(Id);
- if(!Night1Tell(bAhead?L->Ahead:L->Dale,L->Ops,L->List))return false;
+ // FIRSTHOUR-20261122: the west branch's and the drive's words say what they do for tonight's line (Fn1FirstHourAdd)
+ const TCHAR* Add=FirstHourOn()?Fn1FirstHourAdd(Id):nullptr;
+ const TCHAR* const Said=bAhead?L->Ahead:L->Dale;
+ if(!(Add?Night1Tell(Fn1Before(Said,Add),Fn1Before(L->Ops,Add),Fn1Before(L->List,Add)):Night1Tell(Said,L->Ops,L->List)))return false;
  Night1Note(Id,FString());
  if(Id==TEXT("n1_camera")){FirstDay.ShotsAt=-1;Night1ChoreDone(Id);} // (the album's frames now: the chore is a frame more)
  else if(bAhead&&L->Chore&&Night1ChoreDone(Id))
  {
-  // done ahead: paid now, and nothing more said about it
+  // done ahead: paid now, and nothing more said about it (FIRSTHOUR-20261122: the pay held for the morning's slip)
   F->RecordEvidence(Key+TEXT("-done"),FString::Printf(TEXT("FIRST NIGHT / %s Done ahead: %s."),*FdClock(F->Clock()),L->Teaches));
-  if(L->Pay>0)F->EarnSide(L->Pay,TEXT("first-night chore"));
+  if(L->Pay>0&&!(FirstHourOn()&&!F->HasFinding(FhMorningKey)))F->EarnSide(L->Pay,TEXT("first-night chore"));
  }
  return true;
 }
@@ -832,5 +891,258 @@ bool FS47Happenings::FirstDaySelfTest(TArray<FString>& Lines)
   Check(Try.IsEmpty()&&Over.IsEmpty()&&HTry.IsEmpty(),TEXT("PT159 the script as before still waits for the first shift; no lesson is said through a danger, a big night or an encounter"));
  }
  Check(S47Hap::Clean(FdWhistle)&&!FString(FdWhistle).Contains(TEXT("47"))&&FString(FdWhistle).Len()<190,TEXT("the stranger's words name nobody and fit the CB line"));
+ OK&=FirstHourSelfTest(Lines); // FIRSTHOUR-20261122
+ return OK;
+}
+
+// ---------------------------------------------------------------- FIRSTHOUR-20261122: night 1 on one line (s47.loop.FirstHour)
+// From the noon slip to the morning (S47Happenings.h, FirstHourOn). What each piece does, and where:
+//   12:28  the noon slip's bearing (S47Places)                         17:35 the drive by the Alderete barn (the chore needs the farm)
+//   14:25  Dale: every branch back narrows tonight's line              19:00 the first evening's note, heard at the OPS printer (Director)
+//   22:00-22:15  the burst at the receiver, or on the truck's radio: the mission's three pulses twice; its place is the barn, and the
+//          mission opens there (S47Happenings, array_burst; FS47Missions::OpenFromBurst), its Fix ring on the map, NOW the red circle
+//   by the farm: the truck's radio wakes with the pulses, the barn answers in threes, the night's one FLARES hit (FS47Missions)
+//   at the fence: the barn's series and a small figure in the hay door only the enlarger finds (FS47FreeformDirector, FS47Enlarger)
+//   00:41  the rack's relays, the dishes' red lamps blinking as one while they swing (TurnFirstArray)
+//   08:00  the chores' pay slip, Ward's receipt on the telex, THE REPEATED INTERVAL open with its two tests on NOW (StepFirstMorning)
+// Every hook asks FirstHourOn(); with s47.loop.FirstHour 0 none of it is there.
+void FS47Happenings::FirstHourBeat(const TCHAR* Id,EFirstHow How)
+{
+ if(!Id||!FirstHourOn()||!M||!M->Freeform)return;
+ const double Clock=M->Freeform->Clock();
+ if(FirstHourLog.Num()<64){FFirstHourRec& R=FirstHourLog.AddDefaulted_GetRef();R.Id=Id;R.Clock=Clock;R.How=How;}
+ UE_LOG(LogS47FirstDay,Display,TEXT("S47: first hour: %s at %s %s"),Id,*S47Hap::ClockText(Clock),FirstHowWord(How));
+}
+void FS47Happenings::TellFirstHour(US47Main* Main,const TCHAR* Id,EFirstHow How)
+{
+ if(Main&&Main->Freeform&&Main->Freeform->Happenings)Main->Freeform->Happenings->FirstHourBeat(Id,How);
+}
+double FS47Happenings::FirstHourSpread(int32 Branches){return FS47Places::SpreadFor(FMath::Max(0,Branches)+1);}
+int32 FS47Happenings::FirstHourBurstVia(bool bForced,bool bInBuilding,bool bDriving,bool bFirstHourNight1)
+{
+ if(bDriving&&bFirstHourNight1)return 2;      // at the wheel: through the truck's radio
+ if(bForced||(bInBuilding&&!bDriving))return 1; // at the monitor (or F10's anywhere)
+ return 0;                                      // the yard, on foot: it waits (until 01:30)
+}
+const TArray<FS47Happenings::FFirstHourWant>& FS47Happenings::FirstHourWants()
+{
+ // Hours from midnight before day 1 (night 1 is 8 to 32). Routes: 1 went out to the barn after the burst, 2 stayed at SARO, 3 both.
+ static const TArray<FFirstHourWant> W={
+  {TEXT("noon_slip"),12.,13.5,3},
+  {TEXT("n1_slip"),12.+50./60.,Fn1DayUntil,3},
+  {TEXT("n1_west"),14.+25./60.,Fn1DayUntil,3},
+  {TEXT("n1_camera"),16.,Fn1DayUntil,3},
+  {TEXT("n1_drive"),17.+35./60.,Fn1DayUntil,3},
+  {TEXT("evening_note"),19.,19.5,3},
+  {TEXT("n1_plan"),19.+55./60.,20.+35./60.,3},
+  {TEXT("n1_fault"),20.+40./60.,21.5,3},
+  {TEXT("n1_burst_cue"),21.+35./60.,22.+20./60.,3},
+  {TEXT("burst"),FirstBurstFrom,FirstBurstFrom+.5,3},
+  {TEXT("n1_burst_word"),22.+25./60.,23.25,3},
+  {TEXT("truck_radio"),FirstBurstFrom,23.5,1},
+  {TEXT("radio_dial"),FirstBurstFrom,23.5,1},
+  {TEXT("barn_answer"),FirstBurstFrom,23.5,1},
+  {TEXT("barn_series"),FirstBurstFrom,23.5,1},
+  {TEXT("shutter"),FirstBurstFrom,23.5,1},
+  {TEXT("report"),FirstBurstFrom,24.,1},
+  {TEXT("n1_dale_off"),23.+20./60.,23.+55./60.,3},
+  {TEXT("n1_log"),24.25,24.6,3},
+  {TEXT("array_turn"),FirstTurnHour,FirstTurnLive,3},
+  {TEXT("array_beacons"),FirstTurnHour,FirstTurnLive,3},
+  {TEXT("n1_array_log"),25.+10./60.,25.4,3},
+  {TEXT("night_over"),26.,26.33,3},
+  {TEXT("lab_print"),FirstBurstFrom,32.,1},
+  {TEXT("morning_slip"),32.,33.,3},
+  {TEXT("telex"),32.,33.,3},
+  {TEXT("case_open"),32.,33.,3},
+ };
+ return W;
+}
+double FS47Happenings::FirstHourLongest(const TArray<TPair<double,FString>>& Beats,FString& OutFrom,FString& OutTo)
+{
+ OutFrom.Reset();OutTo.Reset();
+ TArray<TPair<double,FString>> B=Beats;B.StableSort([](const TPair<double,FString>& A,const TPair<double,FString>& C){return A.Key<C.Key;});
+ double Gap=0;
+ for(int32 I=1;I<B.Num();++I)
+ {
+  const double G=FirstRealMinutes(B[I].Key)-FirstRealMinutes(B[I-1].Key);
+  if(G>Gap){Gap=G;OutFrom=B[I-1].Value;OutTo=B[I].Value;}
+ }
+ return Gap;
+}
+FString FS47Happenings::FirstHourTelex(const FString& BurstClock,double BurstAz,const FString& SlewText,const FString& Frame,const FString& FrameClock)
+{
+ // A receipt: what came in and what is filed, nothing said of what it shows, nothing paid (PHOTO-OWN-20261120: Ward's reading is Tom's)
+ FString P=TEXT("SARO / FIRST NIGHT / RECEIVED\n");
+ P+=BurstClock.IsEmpty()||BurstAz<0?FString(TEXT("NO BURST LOGGED\n")):FString::Printf(TEXT("BURST OFF THE MAIN BEAM %s, BEARING %03.0f\n"),*BurstClock,BurstAz);
+ P+=SlewText.IsEmpty()?FString(TEXT("NO SLEW LOGGED\n")):SlewText+TEXT("\n");
+ P+=Frame.IsEmpty()?FString(TEXT("PRINTER STRIP 00:41 FILED WITH THE CASE\n")):FString::Printf(TEXT("FRAME %s %s FILED WITH THE CASE\n"),*Frame,*FrameClock);
+ P+=TEXT("THE CASE IS OPEN AT OPS. NOTHING FURTHER.");
+ return P;
+}
+FString FS47Happenings::FirstHourCaseRow(int32 Test)
+{
+ const FS47FreeformCases::FCaseDef& D=FS47FreeformCases::Def(0);
+ if(!FS47FreeformCases::Offered(0,Test))return FString();
+ const TCHAR* How=D.Tests[Test].Condition==FS47FreeformCases::ECondition::Generator?TEXT("record the pulsar on the standby generator"):TEXT("record it with the array a little beside the source");
+ return FString::Printf(TEXT("CASE / %s: %s, %s (OPS case board)"),D.Title,*FString(D.Tests[Test].Name).ToLower(),How);
+}
+bool FS47Happenings::FirstHourSite() const
+{
+ for(const FSite& S:Sites)if(S.Kind==TEXT("burst")&&S.Night==1&&S.Variant==TEXT("firsthour"))return true;
+ return false;
+}
+bool FS47Happenings::FirstHourKeepsWedge(int32 SlipDay,double Clock) const
+{
+ if(SlipDay!=1||!FirstHourOn())return false;
+ for(const FSite& S:Sites)if(S.Kind==TEXT("burst")&&S.Night==1&&S.Variant==TEXT("firsthour")){const double At=S.Until-4*86400.;return Clock>=At&&Clock<BurstNoon(At);}
+ return false;
+}
+void FS47Happenings::FirstHourPrintCollected(const FString& ShotId)
+{
+ if(!FirstHourOn()||!M||!M->Night||!M->Night->Album||!M->UI)return;
+ const FS47AlbumShot* Shot=M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& X){return X.Id==ShotId;});
+ if(!Shot||!Shot->Targets.ContainsByPredicate([](const TPair<FString,FVector2D>& T){return T.Key.StartsWith(FS47FreeformDirector::SmallPrefix)&&T.Key.EndsWith(FirstHourBarnTail);}))return;
+ // On the print it is nothing anyone could name; the enlarger at the bench says what it is (FS47Enlarger, ClaimEnlargement)
+ M->UI->Thought(TEXT("Something small in the hay door."),6);
+ FirstHourBeat(TEXT("lab_print"),EFirstHow::Seen);
+}
+void FS47Happenings::FirstHourBeacons(int32 Turned)
+{
+ AS47Web* W=M?M->Web.Get():nullptr;
+ FS47GlowPoints* B=W?W->Glow(TEXT("ext.dishArray.beacons.points")):nullptr;
+ if(!B||B->Num()==0||Turned<=0)return;
+ FirstHourBeaconsBack();
+ // every dish that turns, at one rate and in one phase (the first one's own rate): their red lamps blink together while they swing
+ double Rate=0;
+ for(int32 I=0;I<W->DishCount()&&I<B->Num()&&FhBlinkN<FhBeaconMax;++I)
+ {
+  if(!W->DishRemoteAvailable(I)||!B->Blink.IsValidIndex(I))continue;
+  FhBlinkDish[FhBlinkN]=I;FhBlinkWas[FhBlinkN]=B->Blink[I];++FhBlinkN;
+  if(Rate<=0&&B->Blink[I].X>0)Rate=B->Blink[I].X;
+ }
+ if(Rate<=0)Rate=2.;
+ for(int32 K=0;K<FhBlinkN;++K)B->SetBlink(FhBlinkDish[K],FVector2D(Rate,0.));
+ const TWeakPtr<uint8> Guard=Alive;
+ FirstDay.Later.Emplace(Paced+12.,[this,Guard]{if(Guard.IsValid())FirstHourBeaconsBack();});
+ UE_LOG(LogS47FirstDay,Display,TEXT("S47: first hour: %d beacons held as one at %.2f for 12 s"),FhBlinkN,Rate);
+}
+void FS47Happenings::FirstHourBeaconsBack()
+{
+ if(FhBlinkN<=0)return;
+ AS47Web* W=IsValid(M)&&IsValid(M->Web.Get())?M->Web.Get():nullptr;
+ if(FS47GlowPoints* B=W?W->Glow(TEXT("ext.dishArray.beacons.points")):nullptr)for(int32 K=0;K<FhBlinkN;++K)if(B->Blink.IsValidIndex(FhBlinkDish[K]))B->SetBlink(FhBlinkDish[K],FhBlinkWas[K]);
+ FhBlinkN=0;
+}
+void FS47Happenings::FirstHourPulses(US47Main* Main,float After,bool bRadio)
+{
+ US47Audio* A=Main?Main->Audio.Get():nullptr;if(!A)return;
+ if(!bRadio||!A->Ctx.IsValid()){FS47Missions::Pulses(A,After);return;}
+ // the set needs a moment to come up: its crackle, then the pulses through its own speaker (the effects bus if it has none)
+ A->Ctx->SetTimeout(.3,[W=TWeakObjectPtr<US47Audio>(A),After]
+ {
+  US47Audio* Au=W.Get();if(!Au)return;
+  FS47Sound C;C.Dest=TEXT("radio");C.Gain=.3f;Au->Sfx(Au->Or(TEXT("radio_crackle_short"),TEXT("alienRadio")),C);
+  FS47Missions::Pulses(Au,FMath::Max(.05f,After-.3f),Au->RadioIn());
+ });
+}
+void FS47Happenings::StepFirstMorning()
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!M->World)return;
+ const double Hour=F->Clock()/3600.;
+ if(Hour<32.||!FirstHourOn()||F->HasFinding(FhMorningKey))return; // (cheap first: nothing below before 08:00 on day 2)
+ if(!FirstMorningDue(Hour,M->World->Area==TEXT("saro"),false))return;
+ // a. the chores' pay on one slip, each by what it taught, stamped FIRST NIGHT (FS47FreeformSession::OpenSlip, CloseSlip)
+ F->RecordEvidence(FhMorningKey,FString::Printf(TEXT("FIRST NIGHT / %s The night's pay slip, the office's receipt on the telex, and the first case opened at OPS."),*FdClock(F->Clock())));
+ const bool bSlip=F->OpenSlip();int32 Paid=0,Chores=0;
+ for(const FFn1Lesson& L:Fn1Lessons())if(L.Chore&&L.Pay>0&&F->HasFinding(Fn1Key(L.Beat)+TEXT("-done"))){Paid+=F->EarnSide(L.Pay,L.Teaches);++Chores;}
+ if(bSlip)F->CloseSlip(TEXT("FIRST NIGHT"));
+ if(Chores>0)FirstHourBeat(TEXT("morning_slip"),bSlip?EFirstHow::Heard:EFirstHow::Text);
+ UE_LOG(LogS47FirstDay,Display,TEXT("S47: first hour: morning, %d chores on the slip, $%d"),Chores,Paid);
+ // b. Ward's receipt: the burst, the slew, what is filed (the barn's frame, or the printer's strip)
+ FString BurstClock;double BurstAz=-1;
+ for(const FSite& S:Sites)if(S.Kind==TEXT("burst")&&S.Night==1&&S.Az>=0){BurstClock=FdClock(S.Until-4*86400.);BurstAz=S.Az;}
+ const bool bTurned=F->HasFinding(FirstTurnKey);const double TurnAz=FirstBearing();
+ const FString Slew=bTurned&&TurnAz>=0?FString::Printf(TEXT("ARRAY ON REMOTE 00:41, SLEW %03.0f, EL 4, OPERATOR NONE"),TurnAz):FString();
+ const FS47Missions* Mis=F->Director?F->Director->Mission():nullptr;
+ const FS47MissionEvidence* Photo=Mis?Mis->State().Find(TEXT("photo")):nullptr;
+ const bool bWent=Photo||(Mis&&Mis->State().Seen.Contains(TEXT("barn")));
+ const FString Frame=Photo?Photo->PhotoId:FString(),FrameAt=Photo?FdClock(Photo->Clock):FString();
+ const bool bAny=!BurstClock.IsEmpty()||bTurned;
+ const double RefClock=Photo&&Photo->Clock>0?Photo->Clock:FirstTurnHour*3600.;
+ const FString Lead=bWent?FString(TEXT("alderete.barn.n1")):FString();
+ const TWeakPtr<uint8> Guard=Alive;
+ if(bAny)FirstDay.Later.Emplace(Paced+3.,[this,Guard,BurstClock,BurstAz,Slew,Frame,FrameAt]
+ {
+  if(!Guard.IsValid()||!M||!M->Freeform)return;
+  if(M->Freeform->QueueTelex(TEXT("telex-firsthour-1"),TEXT("First night: receipt"),TEXT("DISTRICT OFFICE / DR. WARD"),FirstHourTelex(BurstClock,BurstAz,Slew,Frame,FrameAt)))FirstHourBeat(TEXT("telex"),EFirstHow::Heard);
+ });
+ // c. THE REPEATED INTERVAL opens on it, its source the frame (or the turn), the barn's observation a lead; its tests on NOW (Tasks)
+ if(bAny)FirstDay.Later.Emplace(Paced+9.,[this,Guard,RefClock,Lead]
+ {
+  if(!Guard.IsValid()||!M||!M->Freeform)return;
+  if(M->Freeform->OpenFirstHourCase(RefClock,Lead))FirstHourBeat(TEXT("case_open"),EFirstHow::Heard);
+ });
+}
+bool FS47Happenings::FirstHourSelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s first hour: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ {
+  // the burst between 22:00 and 22:15 (the same roll as before, a quarter of the span), before the burst's word at 22:25 and after the hiss
+  bool bIn=true,bOld=true;
+  for(int32 Seed=1;Seed<=400;++Seed)
+  {
+   const double H=FirstBurstHourFor(Seed,true),Old=FirstBurstHourFor(Seed,false);
+   bIn&=H>=FirstBurstFrom&&H<=FirstBurstFrom+.25&&H<22.+25./60.&&H>21.+35./60.;
+   bOld&=Old>=FirstBurstFrom&&Old<FirstBurstFrom+FirstBurstSpan&&H<=Old+1e-9;
+  }
+  Check(bIn&&bOld,TEXT("the first night's burst comes between 22:00 and 22:15 with the first hour (22:00 to 23:15 without), after the hiss and before the burst's word"));
+ }
+ Check(FirstHourSpread(0)==20.&&FirstHourSpread(1)==12.&&FirstHourSpread(2)<FirstHourSpread(1)&&FirstHourSpread(-3)==20.,TEXT("every branch back narrows the night's line: 20 degrees with none, 12 with the west branch"));
+ Check(FirstHourBurstVia(false,true,false,true)==1&&FirstHourBurstVia(false,false,true,true)==2&&FirstHourBurstVia(false,false,false,true)==0&&FirstHourBurstVia(false,false,true,false)==0
+  &&FirstHourBurstVia(false,true,false,false)==1&&FirstHourBurstVia(true,false,false,false)==1&&FirstHourBurstVia(true,false,true,true)==2,
+  TEXT("the burst at the receiver in the building, on the truck's radio at the wheel (the first night with the first hour), else it waits; F10 anywhere"));
+ {
+  // the beats each route is held to: inside night 1 and its morning, each once, the lessons where their table opens them
+  bool bWin=true,bLessons=true;TSet<FString> Seen;
+  for(const FFirstHourWant& W:FirstHourWants())
+  {
+   bWin&=W.From<W.Until&&W.From>=12.&&W.Until<=33.&&W.Routes>=1&&W.Routes<=3&&!Seen.Contains(W.Id);Seen.Add(W.Id);
+   if(FString(W.Id).StartsWith(TEXT("n1_")))bLessons&=FirstBeatsFor(true).ContainsByPredicate([&W](const FFirstBeat& B){return FCString::Strcmp(B.Id,W.Id)==0&&FMath::IsNearlyEqual(B.From,W.From,1e-6);});
+  }
+  Check(bWin&&bLessons,TEXT("the first hour's beats are inside night 1 and its morning, each once, and the lessons open where the paced night has them"));
+ }
+ {
+  // a player who stays at SARO, on an unheld clock: no stretch of more than four real minutes without something heard or seen
+  const TArray<TPair<double,FString>> Home={{12.47,TEXT("noon_slip")},{12.+50./60.,TEXT("n1_slip")},{14.+25./60.,TEXT("n1_west")},{16.,TEXT("n1_camera")},{16.5,TEXT("office_set")},
+   {17.+35./60.,TEXT("n1_drive")},{18.5,TEXT("dusk_orb")},{19.,TEXT("evening_note")},{19.+55./60.,TEXT("n1_plan")},{20.1,TEXT("dog_off")},{20.+40./60.,TEXT("n1_fault")},
+   {21.+35./60.,TEXT("n1_burst_cue")},{FirstBurstHourFor(1,true),TEXT("burst")},{22.+25./60.,TEXT("n1_burst_word")},{23.+20./60.,TEXT("n1_dale_off")},{24.25,TEXT("n1_log")},
+   {24.4,TEXT("brakes")},{FirstTurnHour,TEXT("array_turn")},{25.+10./60.,TEXT("n1_array_log")},{25.42,TEXT("phone_nobody")},{26.,TEXT("night_over")}};
+  FString From,To;const double Gap=FirstHourLongest(Home,From,To);
+  FString F2,T2;const double Two=FirstHourLongest({{20.,TEXT("a")},{19.,TEXT("b")},{19.25,TEXT("c")}},F2,T2);
+  Check(Gap<=4.&&Gap>0&&FMath::IsNearlyEqual(Two,FirstRealMinutes(20.)-FirstRealMinutes(19.25),1e-9)&&F2==TEXT("c")&&T2==TEXT("a"),
+   FString::Printf(TEXT("staying at SARO the first night has something heard or seen every four real minutes or less (longest %.1f, %s to %s); the measure sorts by the clock"),Gap,*From,*To));
+ }
+ {
+  const FString Out=FirstHourTelex(TEXT("22:07"),172.,TEXT("ARRAY ON REMOTE 00:41, SLEW 172, EL 4, OPERATOR NONE"),TEXT("album7"),TEXT("22:38"));
+  const FString Home=FirstHourTelex(TEXT("22:07"),172.,TEXT("ARRAY ON REMOTE 00:41, SLEW 172, EL 4, OPERATOR NONE"),FString(),FString());
+  Check(Out.Contains(TEXT("FRAME album7 22:38 FILED WITH THE CASE"))&&Out.Contains(TEXT("BURST OFF THE MAIN BEAM 22:07, BEARING 172"))&&Out.Contains(TEXT("00:41"))&&Home.Contains(TEXT("PRINTER STRIP 00:41 FILED WITH THE CASE"))
+   &&!Home.Contains(TEXT("FRAME "))&&!Out.Contains(TEXT("$"))&&!Out.Contains(TEXT(":47"))&&Out.Len()<600&&FirstHourTelex(FString(),-1,FString(),FString(),FString()).Contains(TEXT("NO BURST LOGGED")),
+   TEXT("Ward's receipt names the burst, the slew and the barn's frame (or the printer's strip), and pays and judges nothing"));
+ }
+ {
+  int32 Rows=0;bool bWords=true;
+  for(int32 T=0;T<FS47FreeformCases::TestCount;++T){const FString R=FirstHourCaseRow(T);if(R.IsEmpty())continue;++Rows;bWords&=R.StartsWith(TEXT("CASE / THE REPEATED INTERVAL: "))&&R.Len()<140;}
+  Check(Rows==2&&bWords&&FirstHourCaseRow(2).IsEmpty(),TEXT("the first case's NOW rows: one for each test it offers (the generator, beside the source), none for the withdrawn repeat"));
+ }
+ Check(!FirstMorningDue(31.99,true,false)&&FirstMorningDue(32.,true,false)&&!FirstMorningDue(32.5,false,false)&&!FirstMorningDue(32.5,true,true)&&!FirstMorningDue(FirstFoundUntil+1.,true,false),
+  TEXT("the first morning comes once, from 08:00 on day 2, at SARO, until the evening after"));
+ Check(FString(Fn1FirstHourAdd(TEXT("n1_west"))).Contains(TEXT("narrows"))&&FString(Fn1FirstHourAdd(TEXT("n1_drive"))).Contains(TEXT("Alderete"))&&!Fn1FirstHourAdd(TEXT("n1_camera"))
+  &&Fn1Before(TEXT("Go. Out."),TEXT("Now."))==TEXT("Go. Now. Out.")&&Fn1Before(TEXT("OPS / Go."),TEXT("Now."))==TEXT("OPS / Go. Now.")&&Fn1Before(nullptr,TEXT("Now.")).IsEmpty()
+  &&Fn1Before(Fn1Find(TEXT("n1_west"))->Dale,Fn1FirstHourAdd(TEXT("n1_west"))).Len()<260,
+  TEXT("Dale's west-branch and drive lessons say what they do for tonight's line, before his Out., within the walkie's line"));
+ Check(!FirstHourOn()||Night1On(),TEXT("the first hour only with the paced first night (s47.loop.Night1)"));
  return OK;
 }

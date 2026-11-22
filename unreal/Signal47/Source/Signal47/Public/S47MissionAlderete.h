@@ -11,6 +11,8 @@ class FS47MissionRock;
 class FS47MissionTank;
 class FS47MissionFeed;
 class FS47FirstOut;
+class US47Audio;
+class FS47AudioNode;
 struct FS47AlbumShot;
 
 // MISSION-ALDERETE-20261115 (→ M1, M3, M7): «Signalet ved Alderete», the first planned mission of the first Freeform night, on the frame in
@@ -115,6 +117,20 @@ public:
  // FARM-HORROR-20261116 (Tom, d76: «gått inn og ut av låven flere ganger, men ingenting skjedde»): the barn's light seen from inside
  // (the farm's barn_in scene): while the mission sends the player there, it counts as the barn's series seen tonight (to the report).
  void BarnInside();
+ // FIRSTHOUR-20261122 (s47.loop.FirstHour, S47FirstDay.cpp): on the first night the mission does not open at 19:45 but from the array's
+ // burst (FS47Happenings, array_burst), straight in the farm phase with the burst's log as its fix (the Fix ring at the farm, nobody's
+ // name on it), and NOW says only that the fix is the red circle on the field map until the place has been looked at. Driving by the farm
+ // (within 120 m) the truck's radio wakes with the same three pulses, once a night, and a few seconds after the barn answers in threes
+ // (the night's one FLARES hit); a small figure stands in the hay door while the barn's series runs and the player is at the fence.
+ bool OpenFromBurst(double Clock);
+ bool BarnRoad(FVector2D& Out) const{return AnchorAt(TEXT("barn"),Out);}
+ // Within Radius of the farm's yard, road-local, the truck's place when driving (no string made: the world's own area).
+ bool NearFarm(double Radius) const;
+ bool BarnAnswering() const{return AnswerT>=0;}
+ int32 RadioNightNow() const{return RadioNight;}
+ static const TCHAR* FirstHourRow();
+ // The three short pulses twice (1150 Hz, the first bearing's take), After seconds on, into Dest (unset: the effects bus).
+ static void Pulses(US47Audio* Audio,float After,const TSharedPtr<FS47AudioNode>& Dest=nullptr);
  // Tests and F10.
  const FS47MissionState& State() const{return St;}
  void ResetForTest(const FString& Phase);
@@ -139,6 +155,12 @@ private:
  int32 SeriesNo=0,Vantaged=-1,LastWait=-1;
  double Show[4]={0,0,0,0};
  double DaleOpensIn=0; // LOOP-R3A-20261116: seconds until Dale says the opening on the walkie (not saved)
+ // FIRSTHOUR-20261122: the night the truck's radio woke by the farm (saved as the var "radioNight"), the seconds since it did while the barn
+ // answers (-1: not answering), whether the answer's first blink has come, and the hay door's figure shown now.
+ int32 RadioNight=0;double AnswerT=-1;bool bAnswerLit=false,bFigureOn=false,bFigureWant=false;
+ void FirstHourRadio(double Dt);
+ bool HoldForBurst(int32 Night) const;
+ void FirstHourFigure(bool bOn);
  bool bReacted=false,bPhotoThisScene=false,bVoiced=false,bStepped[2]={false,false},bSwept=false,bToldWindow=false;
  // MISSION-LOAD-20261116: the report is filed when the player comes back into SARO's room, not where a load or a start puts them: armed
  // once the player has been outside the room since Begin (a save made at the barn loads at SARO, and must not file the report by itself).

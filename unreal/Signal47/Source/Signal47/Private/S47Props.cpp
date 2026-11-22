@@ -7,6 +7,7 @@
 #include "S47FarmV2RouteTest.h"
 #include "S47MotelV2RouteTest.h"
 #include "S47MissionAldereteTest.h"
+#include "S47FirstHourTest.h"
 #include "S47FreeformEvidenceTest.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -1142,6 +1143,7 @@ void AS47Props::Tick(float DeltaSeconds)
 	S47FarmV2RouteTest::Update(W);
 	S47MotelV2RouteTest::Update(W);
 	S47MissionAldereteTest::Update(W);
+	S47FirstHourTest::Update(W); // FIRSTHOUR-20261122
 	S47FreeformEvidenceTest::Update(W);
 	for (FSwing& S : Swings)
 	{

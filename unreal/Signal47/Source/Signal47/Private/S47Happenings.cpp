@@ -1279,6 +1279,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
+ FirstHourLog.Reset();FirstHourLog.Reserve(64);FhBlinkN=FhClacks=0;bFhFigure=false;FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122
  if(Saved.IsValid())
  {
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
@@ -1581,7 +1582,8 @@ void FS47Happenings::FillMap(FS47MapView& View) const
    const double At=S.Until-4*86400.;
    if(M&&M->Freeform&&M->Freeform->Clock()<BurstNoon(At)){FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;P.Label=TEXT("array, ")+S47Hap::ClockText(At);P.bInSector=true;View.Pins.Add(P);}
    S47FieldMap::FSlipCircle Ring;
-   if(M&&M->Freeform&&S47HapBurstCircle(SaroX,SaroZ,S.X,S.Z,S.Night,At,M->Freeform->Clock(),M->Freeform->HasFinding(BurstMarkKey(S.Night)),Ring))S47FieldMap::AddSlipCircle(View,Ring); // TOM-BURST-20261117
+   const bool bFhRing=S.Variant==TEXT("firsthour")&&FirstHourOn(); // FIRSTHOUR-20261122: the mission's own Fix circle is the ring (FS47Missions::Circle)
+   if(!bFhRing&&M&&M->Freeform&&S47HapBurstCircle(SaroX,SaroZ,S.X,S.Z,S.Night,At,M->Freeform->Clock(),M->Freeform->HasFinding(BurstMarkKey(S.Night)),Ring))S47FieldMap::AddSlipCircle(View,Ring); // TOM-BURST-20261117
   }
   // The cattle seen in a ring: where they stood and which way their heads were turned, in the player's pencil. The map can be
   // laid against a landing's bearing; nothing says they agree.
@@ -2459,6 +2461,38 @@ void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
  }
  HaulroadPhotoSubjects(Out); // SCEN-HAULROAD-20261122: the figures on the road south of Caliche (glimpse_petare)
 }
+// FIRSTHOUR-20261122 (S47FirstDay.cpp, FS47Missions::FirstHourFigure): the small figure in the Alderete barn's hay door, the first night's
+// one strange thing on film, too small for the print from the pasture fence (the enlarger's: FS47FreeformDirector::TagPhoto). A faint
+// pale of its own so that it reads on the negative; no light that lifts the barn or the ground.
+bool FS47Happenings::FirstHourFigure(bool bShow,const FVector& Foot,double Yaw)
+{
+ static const FString Kind(TEXT("glimpse_quarouble"));
+ if(!bShow)
+ {
+  if(bFhFigure)if(FProp* P=FindProp(Kind)){PropSheen(*P,0,0.f);ShowProp(*P,false);}
+  bFhFigure=false;return false;
+ }
+ FProp* P=FindProp(Kind);
+ if(!P)P=Prop(Kind);
+ if(!P){UE_LOG(LogS47Happen,Display,TEXT("S47: first hour: no figure model in this build for the hay door"));return false;}
+ PoseProp(*P,Foot,Yaw);ShowProp(*P,true);PropSheen(*P,0xc4ccd8,.16f);
+ bFhFigure=P->bShown;
+ return bFhFigure;
+}
+bool FS47Happenings::FirstHourFigureSubject(FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const
+{
+ OutBox=FBox(ForceInit);OutParts.Reset();
+ if(!bFhFigure)return false;
+ static const FString Kind(TEXT("glimpse_quarouble"));
+ const FProp* P=FindProp(Kind);if(!P||!P->bShown)return false;
+ for(const FProp::FPart& Pt:P->Parts)
+ {
+  const UStaticMeshComponent* C=Pt.C.Get();
+  if(!IsValid(C)||!C->IsRegistered()||!C->IsVisible()||C->bHiddenInGame)continue;
+  OutBox+=C->Bounds.GetBox();OutParts.Add(C);
+ }
+ return OutBox.IsValid&&OutParts.Num()>0;
+}
 void FS47Happenings::ShowProp(FProp& P,bool bOn)
 {
  if(!M||!IsValid(M->Web.Get()))return;
@@ -2678,6 +2712,16 @@ void FS47Happenings::PlanTonight(int32 Night)
  {
   BigLead(Plan,BigPlan().Hour);
   Leads.Add(TEXT("dogs_hush"));Leads.Add(TEXT("animals_flee"));
+ }
+ // FIRSTHOUR-20261122 (10a; the d165 critic's night 1: 0 started, 5 refusals: windmill_knock "the planned mission holds its place
+ // tonight", car_dies, cairn_stones and trough_birds where the player was not): the first night's one slot is the burst's.
+ if(Night==1&&FirstHourOn())
+ {
+  TArray<FString> Dropped;
+  for(auto It=Plan.CreateIterator();It;++It)if(It.Key()!=TEXT("array_burst")){Dropped.Add(It.Key());Leads.Remove(It.Key());It.RemoveCurrent();}
+  bLeadsMove=bLeadsMove&&Leads.Num()>0;
+  UE_LOG(LogS47Happen,Display,TEXT("S47: first hour: night 1 keeps only array_burst%s%s"),Dropped.IsEmpty()?TEXT(""):TEXT("; dropped "),*FString::Join(Dropped,TEXT(", ")));
+  FirstHourLog.Reset();
  }
  TArray<FString> Parts;for(const auto& KV:Plan)Parts.Add(FString::Printf(TEXT("%s %s"),*KV.Key,*S47Hap::ClockText(FMath::Fmod(KV.Value,24.)*3600.)));
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d drawn: %s; reserve %s%s; week from day %d: danger %.2f, near %.2f%s"),Night,Parts.IsEmpty()?TEXT("none"):*FString::Join(Parts,TEXT(", ")),*S47Hap::ClockText(FMath::Fmod(LateAt,24.)*3600.),bLateHush?TEXT(" (a hush)"):TEXT(""),Week.FromDay,Week.Danger,NearK,DangerAt>0?*FString::Printf(TEXT(", the danger's slot %s"),*S47Hap::ClockText(FMath::Fmod(DangerAt,24.)*3600.)):TEXT(""));
@@ -3084,7 +3128,9 @@ bool FS47Happenings::TakePointOut(FS47FreeformDirector* Director,int32 Night)
  Director->NotePointOut(Night);return true;
 }
 // D45-20261110 (D45-26): the first night's burst and unease, from the seed, the same in any Continue.
-double FS47Happenings::FirstBurstHour(int32 Seed){return FirstBurstFrom+FirstBurstSpan*FS47NightRhythm::Roll(Seed,1,0x42555253u+1u);}
+double FS47Happenings::FirstBurstHour(int32 Seed){return FirstBurstHourFor(Seed,FirstHourOn());}
+// FIRSTHOUR-20261122: with the first hour, 22:00 to 22:15 (the same roll), so that it comes before the hiss's lesson is forgotten
+double FS47Happenings::FirstBurstHourFor(int32 Seed,bool bFirstHour){return FirstBurstFrom+(bFirstHour?.25:FirstBurstSpan)*FS47NightRhythm::Roll(Seed,1,0x42555253u+1u);}
 double FS47Happenings::FirstUneaseHour(int32 Seed)
 {
  const double Burst=FirstBurstHour(Seed),Own=FirstBurstFrom+FirstBurstSpan*FS47NightRhythm::Roll(Seed,1,0x55415400u);
@@ -3094,7 +3140,8 @@ double FS47Happenings::FirstUneaseHour(int32 Seed)
 }
 bool FS47Happenings::FirstBurstOwed(int32 Night) const
 {
- if(Night!=1||PlanNight!=1||!Plan.Contains(TEXT("array_burst"))||LastDays.Contains(TEXT("array_burst"))||Now.Id==TEXT("array_burst")||!M||!M->Freeform)return false;
+ static const FString BurstId(TEXT("array_burst")); // (FIRSTHOUR-20261122: asked each frame by the mission on the first night: no string made)
+ if(Night!=1||PlanNight!=1||!Plan.Contains(BurstId)||LastDays.Contains(BurstId)||Now.Id==BurstId||!M||!M->Freeform)return false;
  return HourOfNight(M->Freeform->Clock())<FirstBurstUntil;
 }
 bool FS47Happenings::Stirred(const TArray<FStir>& Near,double X,double Z,int32 Day)
@@ -5652,8 +5699,11 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
  }
  if(Id==TEXT("array_burst"))
  {
-  // Only at the monitor: in the SARO building, not out on the farm that shares its area.
-  if(!bForced&&(bDrive||!FS47FieldRadio::InSaroBuilding(M)))return No(TEXT("not in the SARO building"));
+  // Only at the monitor: in the SARO building, not out on the farm that shares its area. FIRSTHOUR-20261122 (risk 1 of the judge: it was
+  // refused at 22:22 "not in the SARO building"): on the first night with s47.loop.FirstHour, also at the wheel, through the truck's radio.
+  const bool bFirstHour=FirstHourOn()&&FS47FreeformSession::NightOf(Clock)==1;
+  const int32 Via=FirstHourBurstVia(bForced,FS47FieldRadio::InSaroBuilding(M),bDrive,bFirstHour);
+  if(Via==0)return No(TEXT("not in the SARO building"));
   // LOOP-4-20261109: the night's one pointing-out at the land, shared with the bearing slip and a logged landing.
   const int32 PointNight=FS47FreeformSession::NightOf(Clock);
   if(!bForced&&F->Director&&!F->Director->MayPointOut(PointNight))return No(TEXT("the night has pointed out at the land already"));
@@ -5674,7 +5724,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   }
   if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet||(!S.Place.IsEmpty()&&Held.Contains(S.Place)))return No(Held.IsEmpty()?TEXT("nowhere for it to point"):TEXT("nowhere for it to point but the mission's places"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
   double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
-  const int32 B=Branches();const double Spread=B>0?FS47Places::SpreadFor(B):18.;
+  // FIRSTHOUR-20261122: on the first night every branch back narrows it (FirstHourSpread: the west branch takes 20 degrees to 12)
+  const int32 B=Branches();const double Spread=bFirstHour?FirstHourSpread(B):B>0?FS47Places::SpreadFor(B):18.;
   const double Az=bLine?FS47Places::ArcBearing(F->Seed(),SaroX,SaroZ,ToX,ToZ,Spread)
    :S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,ToX,ToZ)+(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x42525354u)-.5)*Spread);
   // ARRAY-WORK-20261120 (s47.array.Sectors): only heard where a working antenna listens; the core's cone always (the first night's line
@@ -5690,6 +5741,11 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   }
   const FString ArwHeard=F->Field?F->Field->HeardBy(Az,uint32(F->Seed())^uint32(F->Day())*977u^uint32(Serial)):FString();
   FSite S;S.Kind=TEXT("burst");S.Place=Target;S.Title=Target;S.Night=F->Day();S.Serial=Serial+1;S.X=ToX;S.Z=ToZ;S.Az=Az;S.Spread=Spread;S.Until=Clock+4*86400.;
+  // FIRSTHOUR-20261122: on the noon line, the place it points at is the Alderete barn (the mission's anchor, about 460 m out on the same
+  // bearing; the target stays the line's own), and the mission opens there from it (FS47Missions::OpenFromBurst), not at 19:45
+  FS47Missions* FhMission=bFirstHour&&bLine&&F->Director?F->Director->Mission():nullptr;
+  FVector2D FhBarn;const bool bFhBarn=FhMission&&FhMission->State().Phase.IsEmpty()&&FhMission->BarnRoad(FhBarn);
+  if(bFhBarn){S.X=FhBarn.X;S.Z=FhBarn.Y;S.Variant=TEXT("firsthour");}
   Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("burst");});Sites.Add(S);
   if(!bForced)TakePointOut(F->Director.Get(),PointNight);
   // D46-20261110 (D46-11): the place heard of on the map, the beeps, the printer, the finding and the line on the screen are the
@@ -5707,6 +5763,20 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!ArwHeard.IsEmpty())F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),FString::Printf(TEXT(" Heard on %s."),*ArwHeard));
   // D46-20261110 (D46-3): on the first night Dale's set in OPS goes to snow with it for a moment (1420's caller says so the next evening).
   if(PointNight==1)FS47TvProgramme::JamFor(.95,2.);
+  // FIRSTHOUR-20261122: the mission's three pulses twice after the script's pips (the same signal the truck and the barn give later);
+  // at the wheel the set wakes (its dial lit) and they come through its speaker, the finding says so; then the mission at the barn
+  if(Via==2)
+  {
+   S47M1::WakeCarRadio(M,7.);
+   F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),TEXT(" Heard on the truck's radio."));
+  }
+  if(bFhBarn||Via==2)FirstHourPulses(M,.85f,Via==2);
+  if(bFhBarn)FhMission->OpenFromBurst(Clock);
+  if(bFirstHour)
+  {
+   FirstHourBeat(Via==2?TEXT("burst_radio"):TEXT("burst"),EFirstHow::Heard);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: first hour: the burst %s (%.0f %.0f), %.0f degrees within %.0f, %s"),bFhBarn?TEXT("points at the Alderete barn"):TEXT("has no barn to point at"),S.X,S.Z,Az,Spread,Via==2?TEXT("on the truck's radio"):TEXT("at the receiver"));
+  }
   Arm(TEXT("array_burst"),5);
   return true;
  }
@@ -6419,16 +6489,13 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
  case 6: // the radio finds an old song by itself, and goes back
  {
   if(!bDrive)return No(TEXT("not in the truck"));
+  // FIRSTHOUR-20261122: on the first night the truck's radio is the first hour's (the burst on it, the farm's answer): no song on it
+  if(!bForced&&FirstHourOn()&&FS47FreeformSession::NightOf(Clock)==1)return No(TEXT("the first hour has the radio"));
   // M1 proof 22 Nov (s47.m1.RadioWakes): parked on the highway with the radio off, nothing small could be had in the seat (the road
   // stand's nights 1 and 5 had nothing at all): the set comes on by itself for the song, its dial lit, and goes off after the last crackle.
   const bool bWas=M->CarRadio.IsValid()&&M->CarRadio->bOn,bWake=!bWas&&M->CarRadio.IsValid()&&S47M1::RadioWakes();
   if(!bForced&&!bWas&&!bWake)return No(TEXT("the radio is off"));
-  if(bWake)
-  {
-   M->CarRadio->Set(true);
-   if(A&&A->Ctx.IsValid())A->Ctx->SetTimeout(7.2,[W=TWeakPtr<FS47Receiver>(M->CarRadio)]{if(const TSharedPtr<FS47Receiver> R=W.Pin())if(R->bOn)R->Set(false);});
-   UE_LOG(LogS47Happen,Display,TEXT("S47: unease radio_song: the truck's radio came on by itself"));
-  }
+  if(bWake&&S47M1::WakeCarRadio(M,7.2))UE_LOG(LogS47Happen,Display,TEXT("S47: unease radio_song: the truck's radio came on by itself")); // (FIRSTHOUR-20261122: factored, S47M1Reach.cpp)
   if(A)
   {
    FS47Sound C;C.Dest=TEXT("radio");C.Gain=.3f;A->Sfx(A->Or(TEXT("radio_crackle_short"),TEXT("alienRadio")),C);
