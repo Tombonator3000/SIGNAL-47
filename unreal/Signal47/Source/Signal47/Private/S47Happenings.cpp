@@ -1258,7 +1258,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;WarnFollowEvent.Reset();WarnFollowAt=-1;WarnFollowTry=0;WarnFollowNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
- Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;ReachTryAt=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;RedrawNight=RedrawCount=0;FigureNudgeAt=0; // M1-WHEREIAM-20261122
+ Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;ReachTryAt=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;RedrawNight=RedrawCount=0;FigureNudgeAt=0;SiteRefused.Reset(); // M1-WHEREIAM-20261122
  LullNight=0;LullCount=0;LullBaseH=-1;LullLastNight=0;LullLastH=-1;LullTryClock=0;LullHoldH=-1; // M1-LULL-20261122
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
@@ -3394,7 +3394,7 @@ void FS47Happenings::StepLull()
  const bool bHeardFirst=S47M1::LullHeard();
  const auto HeardHere=[Sit](const FString& Id)
  {
-  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id&&(Fit.Where&Sit)&&Fit.bHeard&&(!Fit.bReach||S47M1::Reach()))return true;
+  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id&&(Sit&Fit.Where)==Fit.Where&&Fit.bHeard&&(!Fit.bReach||S47M1::Reach()))return true;
   return false;
  };
  // A small event that fits here (SwapOrder's tonight order), by the rules of RedrawForPlace. (Small covers a calm night's rule.)
@@ -3720,18 +3720,21 @@ bool FS47Happenings::RedrawForPlace(const FString& Id,const FString& Why)
  if(Leads.Contains(Id)||(LeadNow.IsSet()&&LeadNow.Night==Night&&LeadNow.Kind==Id))return false; // M1-WHEREIAM-20261122 review
  const double H=HourOfNight(F->Clock());
  if(H<19||H>=29.5)return false;
- if(RedrawNight!=Night){RedrawNight=Night;RedrawCount=0;}
+ if(RedrawNight!=Night){RedrawNight=Night;RedrawCount=0;SiteRefused.Reset();}
  if(RedrawCount>=3)return false; // bounded: three a night
  const uint32 Sit=SituationNow();
  // the player is where it fits: the refusal is something finer than the place, it stands; but not a site that is not there at all
  // (M1 proof 22 Nov: house_lit in Caliche's street, "no empty house in sight", planned and refused all night, nights 6-8)
- if((NeedMask(Id)&Sit)&&!(S47M1::RedrawSite()&&SiteMissing(Why)))return false;
+ const bool bSite=S47M1::RedrawSite()&&SiteMissing(Why);
+ if((NeedMask(Id)&Sit)&&!bSite)return false;
+ // Review: house_lit -> phone_empty -> house_lit in the street spent the night's three redraws on sites that are not there.
+ if(bSite)SiteRefused.Add(Id);
  const bool bQuiet=F->QuietNight(Night),bAway=F->AwayOutdoorsNow();
  TSet<FString> Skip;
  for(const FString& Alt:SwapOrder(Night))
  {
   if(!(NeedMask(Alt)&Sit))continue; // only what fits here is asked: MayStart logs and keeps the rhythm's last answer (lead review)
-  bool bNo=Plan.Contains(Alt)||LastDays.FindRef(Alt)==F->Day()||(bQuiet&&!(NeedMask(Alt)&S47Hap::NeedSmall));
+  bool bNo=Plan.Contains(Alt)||SiteRefused.Contains(Alt)||LastDays.FindRef(Alt)==F->Day()||(bQuiet&&!(NeedMask(Alt)&S47Hap::NeedSmall));
   if(!bNo&&!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Alt)))bNo=!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(H,24.),Night,Ev->bEarly);
   if(!bNo)bNo=!MayStart(Alt);
   if(bNo)Skip.Add(Alt);else break; // the first that fits and may start is PickRedraw's answer
