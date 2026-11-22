@@ -212,7 +212,8 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
   if(!bOut&&!bForced)return No(TEXT("not out on foot"));
   const bool bTownPlace=Id==TEXT("school_swing")||Id==TEXT("bay_door");
   if(bTownPlace&&!bForced&&!(bWhere&&InTown(Area,Px,Pz)))return No(TEXT("not in Caliche"));
-  if(!Band(H->MinM,H->MaxM))return No(TEXT("not within earshot of its place, or too near it"));
+  // M1 proof 22 Nov (s47.m1.HeardBand): only where it counts as heard (PlaceHeardAt, half its reach); further out it played unheard and came again
+  if(!Band(H->MinM,S47M1::HeardBand()?H->MaxM*.5:H->MaxM))return No(TEXT("not within earshot of its place, or too near it"));
   if(!bForced&&NeedsStill(Id)&&!PlaceStill(WindMph))return No(TEXT("too windy tonight: it would be the wind"));
   if(Id==TEXT("bay_door"))
   {
