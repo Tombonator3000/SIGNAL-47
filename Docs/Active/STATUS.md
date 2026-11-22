@@ -6,6 +6,18 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 03:12 (d166), versjon 0.9.166
+
+M1-rettinger etter kritikerprøven på d165 (natt 1–2: natt 1 uten startede hendelser, kontrollrommet tomt i timevis, kuleforvarsel uten besøk, tekst før lyd, strømbrudd som bare tekst, ingen «bruk» ved førerdøra). Hver retting har en cvar med 1 som standard; 0 gir det gamle.
+- Hendelser der spilleren er (`s47.m1.WhereIAm`): en hendelse som avvises for stedet trekkes på nytt blant dem som passer der spilleren står (høyst 3 per natt). Kontrollrommet teller som utsyn mot parabolene, og en skikkelse på høyden legges i vindusutsynet.
+- Scenario A (`s47.m1.OrbsNight`): et forvarsel gir kulebesøk samme kveld (19:00–21:30) når spilleren er på SARO, også ute i tunet. Kulene i skumringen natt 1 er beholdt som første tegn.
+- Følger (`s47.m1.Follow`): tanke og notat kommer noen sekunder etter lyden og bare hvis spilleren kunne merke den. Tankene passer nå til lyden, uten sporlinjer. Skriverlinja havner på morgenarket, telefonringen nevnes i Dales neste samtale, og antennekniret vises på PC-linja.
+- Tomme strekk (`s47.m1.Lull`): har spilleren ikke merket noe på 75 spillminutter, kommer én liten hendelse eller uro som passer der hen er (høyst 2 per natt, fra natt 2).
+- Strømbrudd (`s47.m1.PowerFelt`): lyset sakker i to trinn, summingen på SARO dør, releet i racket klakker, og teksten kommer 1,5 s etter. Når spilleren ikke er på SARO, går strømmen rett.
+- Bilen: førerdøra og bilene fanges av den samme bredere sikteballen som dørene.
+- Fôrlageret (G): midten av butikken finnes også når møbler sperrer den, og besøket venter på sin time i stedet for å forkaste natta. Fjerne tegn E og F er flyttet nærmere (90 og 140 m).
+- Full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Første gateforsøk stoppet på regresjonstrinn 90, fordi sakkingen forsinket kuttet. Det er rettet. Prøvene for fôrlager, skolegård og M1-bilder er fortsatt røde som prøveoppsett. Ikke spilt av menneske.
+
 ## Installert 21. november kl. 23:54 (d165), versjon 0.9.165
 
 - Scenario D, Skolegården (`s47.scen.SchoolYard`): krittegninger, husken som svinger selv, skoleklokka, 2–4 små i lyset fra gårdslampa; netter i uke 2 trukket av frøet sammen med Den lave.
