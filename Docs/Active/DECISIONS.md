@@ -508,10 +508,10 @@ Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkend
 
 ## 22. november 2026 kl. 20:50: Toms svar på det samlede spørsmålsarket
 
-Tom: «Fjern nicklaus referanse, sterling Stack og Stanton må fjernes. Tar dine anbefalinger på spørsmålene, untatt ny dør til Dale ikke lag den, hunde lydene var dårlige så må finne ekte, resten ok, implementere spenningskurven.» Arket står i skiftets notater (`SPORSMAL_TIL_TOM_SAMLET_20261122`). Det betyr:
+Tom: «Fjern [golferens navn], sterling Stack og Stanton må fjernes. Tar dine anbefalinger på spørsmålene, untatt ny dør til Dale ikke lag den, hunde lydene var dårlige så må finne ekte, resten ok, implementere spenningskurven.» Arket står i skiftets notater (`SPORSMAL_TIL_TOM_SAMLET_20261122`). Det betyr:
 
 - **Stemmekloner ut:** Serling-fortelleren og stemmene `stack` og `stanton` fjernes, både filer og kodestier. Replikkene står som tekst til egne stemmer finnes. HF-cachen røres ikke.
-- **Nicklaus ut:** navnet fjernes fra radio, avis og dinerens radio («en veteran på 46»).
+- **Golferens navn ut:** navnet fjernes fra radio, avis og dinerens radio («en veteran på 46»).
 - **Spenningskurven bygges med anbefalingene:** ett ufarlig nærmøte på natt 5–7, ingen bortføring i uke 1, bortføring ute fra natt 8 og under tak og på SARO først fra natt 15; figuren på skjermen kommer oftere for hver uke.
 - **Økonomi:** vinsj, arbeidslys og 20 minutter per kort beholdes. Ingen grunnlønn på $15. Fotokreditten står ikke utenfor taket (punktet lukkes). Nattkameraets forsterkning avgjøres når Tom har sett bildet.
 - **Fotoløkka:** bonus for sammenheng (+$10 utenfor taket), betaling ved henting, smalere peiling etter to bomturer og én harmløs hendelse å kjøre ut til. Benken i mørkerommet avgjøres etter Toms prøve.
