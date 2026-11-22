@@ -73,6 +73,8 @@ public:
 	static bool PassOver(bool bSolidSight, bool bStartInside);
 	enum class EJudge : uint8 { Take, Pass, Stop };
 	static EJudge Judge(bool bUsable, bool bInReach, bool bOffers, bool bSolidSight, bool bStartInside, bool bInSight);
+	static constexpr double TruckNearM = 2.6;
+	static bool TruckAimOk(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double ReachM, double& OutDistM, double& OutNearX, double& OutNearZ);
 	static bool DoorLike(const FString& Id, bool bWebDoor);
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -84,4 +86,5 @@ private:
 	bool IsLook(const FString& Id) const;
 	bool Occluded(const FVector& EyeUE, const FVector& AtUE, double SlackCm, const UPrimitiveComponent* Target) const;
 	FString PickDoorNear(const FVector& EyeUE, const FVector& DirUE) const;
+	FString PickTruckNear(const FVector& EyeUE, const FVector& DirUE) const;
 };
