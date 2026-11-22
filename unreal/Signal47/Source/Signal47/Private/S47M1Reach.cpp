@@ -30,6 +30,10 @@ bool S47M1::Reach(){return CVarM1Reach.GetValueOnAnyThread()!=0;}
 // in view of a window while the player is in the room. 0 = as before.
 static TAutoConsoleVariable<int32> CVarM1WhereIAm(TEXT("s47.m1.WhereIAm"),1,TEXT("M1 where I am: a happening refused for its place is redrawn among those that fit where the player is, the SARO control room counts as a view of the dishes, a figure on the rise is kept in view of a control room window. 0 = as before."),ECVF_Default);
 bool S47M1::WhereIAm(){return CVarM1WhereIAm.GetValueOnAnyThread()!=0;}
+// M1-ROOM6SEEN-20261122: room 6's lit window (room6_tv) is only a point light on a wall, which from the road, 650 m off, is nothing (d164 pictures
+// R1/R2 equal the baseline). With this the window is also a card of blue additive light that grows with distance, and "seen" is counted within 700 m.
+static TAutoConsoleVariable<int32> CVarM1Room6Seen(TEXT("s47.m1.Room6Seen"),1,TEXT("M1: room 6's lit window seen from the road is a blue additive glow that grows with distance and flickers like a screen, counted as seen only within 700 m. 0 = as before (a point light on the wall, counted within 1000 m)."),ECVF_Default);
+bool S47M1::Room6Seen(){return CVarM1Room6Seen.GetValueOnAnyThread()!=0;}
 static TAutoConsoleVariable<int32> CVarM1SoftGlow(TEXT("s47.m1.SoftGlow"),1,TEXT("M1: the glow of Caliche seen from SARO is a soft additive dome of sodium light that fades to nothing (no edge), not one flat emissive ball. 0 = the old ball."),ECVF_Default);
 bool S47M1::SoftGlow(){return CVarM1SoftGlow.GetValueOnAnyThread()!=0;}
 static TAutoConsoleVariable<int32> CVarM1FarShade(TEXT("s47.m1.FarShade"),1,TEXT("M1: the far tall shade (far sign F) gets a stronger cold fill so that it reads against the dark ground at 140 m. 0 = the d166 rim."),ECVF_Default);
