@@ -45,7 +45,7 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  Path.Reset(); NextPoint=ChoiceCursor=0; bPlanningDeferred=false; TargetId.Reset(); Mode=InMode; State=EState::Idle;
  DecisionAt=Random.FRandRange(1.0f,2.3f); RepathAt=0;
  NoiseAt=Pos; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0; SearchLeft=-1; SearchTurn=0; GaveUps=0;
- StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0; bLeaving=false; LeaveFrom=Pos;
+ StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0; bLeaving=false; LeaveFrom=Pos; KnownBy=ES47From::Sight;
 }
 
 void FS47RoswellBrain::SetMode(EMode InMode)
@@ -66,6 +66,13 @@ void FS47RoswellBrain::Leave(const FVector& From)
  Mode=EMode::Curious; bLeaving=true; LeaveFrom=Finite(From)?From:Pos-Forward(Yaw)*5.;
  bContact=bStandDone=false; SearchLeft=-1; StareLooked=0; FrozenFor=CreepAge=-1; bLurePending=bGoLook=false;
  Path.Reset(); NextPoint=0; ChoiceCursor=0; Enter(EState::Flee); bAtGoal=false; RepathAt=Age;
+}
+
+void FS47RoswellBrain::Leave()
+{
+ // ALIEN-AI-CONTRACT-20261122: what it believes, not what is: a player hidden somewhere it never saw or heard is not what it leaves
+ // from (s47.alien.Contract 0 handed it the player's true feet).
+ Leave(bHasPlayerMemory?LastKnownPlayer:Pos+Forward(Yaw)*5.);
 }
 
 void FS47RoswellBrain::Enter(EState NewState)
@@ -105,16 +112,16 @@ bool FS47RoswellBrain::Watched(const FInput& In,const FWorld& World) const
   FVector::DotProduct(In.PlayerForward.GetSafeNormal(),D.GetSafeNormal())>.819 && World.Sight(In.PlayerEye,Eye());
 }
 
-TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World,bool* OutLure) const
+TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World,ES47From* OutFrom) const
 {
- if (OutLure) *OutLure=false;
+ if (OutFrom) *OutFrom=ES47From::Feet;
  if (In.Noise && (!Finite(In.Noise->At) || !FMath::IsFinite(In.Noise->Loudness) || In.Noise->Loudness<=0)) return {};
  // the wind covers what it can (WEATHER-20261108)
  const double Scale=FMath::IsFinite(In.HearScale)?FMath::Clamp(In.HearScale,.3,1.):1.;
- TOptional<FVector> Best; double BestMargin=0; bool bBestLure=false;
+ TOptional<FVector> Best; double BestMargin=0; ES47From BestFrom=ES47From::Feet;
  // PHYSICS-20261108: of the noise and the feet, the one it hears best where it stands, not the one that carries furthest: a stone
  // landing beside it is not lost to footsteps that carry nine metres from twelve metres off.
- const auto Try=[&](const FVector& At,double Reach,bool bLureSound)
+ const auto Try=[&](const FVector& At,double Reach,ES47From From)
  {
   Reach*=Scale;
   const double D=FVector::Dist(Eye(),At);
@@ -122,20 +129,41 @@ TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World,
   // A roof/wall muffles sound instead of granting a perfect through-wall view. Sound needs no clear line to a point on the ground:
   // measured to 0.3 m over where it was made, and round a kerb or a rise in the ground to a metre over it; a wall stops both.
   if (D>Reach*.42 && (!World.Sight || (!World.Sight(Eye(),At+FVector(0,.3,0)) && !World.Sight(Eye(),At+FVector(0,1.,0))))) return;
-  if (!Best || Reach-D>BestMargin) { Best=At; BestMargin=Reach-D; bBestLure=bLureSound; }
+  if (!Best || Reach-D>BestMargin) { Best=At; BestMargin=Reach-D; BestFrom=From; }
  };
  const auto TrySound=[&](const FNoise& N)
  {
   if (!Finite(N.At) || !FMath::IsFinite(N.Loudness) || N.Loudness<=0) return;
-  Try(N.At,FMath::Clamp(N.Loudness,0.,2.)*10.,!N.bOwn);
+  Try(N.At,FMath::Clamp(N.Loudness,0.,2.)*10.,N.bOwn?ES47From::Own:ES47From::Thing);
  };
  if (In.Noise) TrySound(*In.Noise);
  for (const FNoise& N:In.Sounds) TrySound(N);
  // The feet as well: 9 m walking, 18 running; a crouching walk carries much less far (S47Sneak.h).
  // Stationary input cannot generate footsteps; the adapter supplies measured speed.
- if (In.bPlayerValid && Finite(In.PlayerFeet)) Try(In.PlayerFeet,S47Sneak::StepReach(In.PlayerSpeed,In.PlayerQuiet),false);
- if (OutLure) *OutLure=Best.IsSet() && bBestLure;
+ if (In.bPlayerValid && Finite(In.PlayerFeet)) Try(In.PlayerFeet,S47Sneak::StepReach(In.PlayerSpeed,In.PlayerQuiet),ES47From::Feet);
+ if (OutFrom && Best) *OutFrom=BestFrom;
  return Best;
+}
+
+FS47RoswellBrain::FRules FS47RoswellBrain::RulesOf(const FInput& In)
+{
+ FRules R; R.bHeld=In.bHeld; R.bCanContact=In.bCanContact; R.bStareFreeze=In.bStareFreeze; R.HoldBack=In.HoldBack;
+ return R;
+}
+
+FS47Observed FS47RoswellBrain::Sense(const FInput& In,const FWorld& World) const
+{
+ // ALIEN-AI-CONTRACT-20261122: the eyes and the ears, where it stands and looks now. Here alone is the player's true place read; what
+ // comes out is what it could know: the player where it saw them, a sound where it was made, the visit's lamp or sound, a rumour.
+ FS47Observed O;
+ if (Seen(In,World)) O.Seen=S47Observe::Clue(ES47From::Sight,In.PlayerFeet,0.,&In.PlayerEye);
+ // Kept on purpose (S47AlienAIRisk pins it): it feels a look on it, though it may not see who looks. No place comes with it.
+ O.bWatched=Watched(In,World); O.bLampOnMe=O.bWatched && In.bFlashlight;
+ ES47From By=ES47From::Feet;
+ if (const TOptional<FVector> Sound=Heard(In,World,&By)) O.Heard=S47Observe::Clue(By,*Sound);
+ if (In.HoldLook.IsSet() && Finite(*In.HoldLook)) O.Held=S47Observe::Clue(In.bHoldHeard?ES47From::Visit:ES47From::Lamp,*In.HoldLook);
+ if (In.Told && Finite(In.Told->At) && FMath::IsFinite(In.Told->Age) && In.Told->Age>=0) O.Told=*In.Told;
+ return O;
 }
 
 void FS47RoswellBrain::Offer(FInput& In,TConstArrayView<FNoise> Sounds) const
@@ -188,7 +216,7 @@ bool FS47RoswellBrain::Plan(const FVector& To,const FString& Id,const FWorld& Wo
  return true;
 }
 
-bool FS47RoswellBrain::Choose(const FInput&,const FWorld& World,bool bFlee,bool bPreferCover)
+bool FS47RoswellBrain::Choose(const FWorld& World,bool bFlee,bool bPreferCover)
 {
  bPlanningDeferred=false;
  if (World.PlanningReady && !World.PlanningReady()) { bPlanningDeferred=true; return false; }
@@ -303,20 +331,31 @@ void FS47RoswellBrain::Tick(double Dt,const FInput& In,const FWorld& World)
 {
  bContact=false; bPlanningDeferred=false;
  if (In.bHeld || !FMath::IsFinite(Dt) || Dt<=0) return;
- // Bounded physical steps prevent long frames from jumping through a doorway.
+ const FRules Rules=RulesOf(In);
+ // Bounded physical steps prevent long frames from jumping through a doorway. Each step senses afresh from where it now stands.
  double Left=FMath::Min(Dt,.25);
- while (Left>1e-8) { const double StepDt=FMath::Min(Left,.05); Step(StepDt,In,World); Left-=StepDt; }
+ while (Left>1e-8) { const double StepDt=FMath::Min(Left,.05); Step(StepDt,Sense(In,World),Rules,World); Left-=StepDt; }
 }
 
-void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
+void FS47RoswellBrain::Decide(double Dt,const FS47Observed& Obs,const FRules& Rules,const FWorld& World)
 {
+ bContact=false; bPlanningDeferred=false;
+ if (Rules.bHeld || !FMath::IsFinite(Dt) || Dt<=0) return;
+ double Left=FMath::Min(Dt,.25);
+ while (Left>1e-8) { const double StepDt=FMath::Min(Left,.05); Step(StepDt,Obs,Rules,World); Left-=StepDt; }
+}
+
+void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rules,const FWorld& World)
+{
+ // ALIEN-AI-CONTRACT-20261122: from here on only Obs (what it saw, heard, is held by or was told) and Rules (what it may do): no
+ // FInput, so nothing of where the player truly is.
  Age+=Dt; StateAge+=Dt; MemoryAge+=Dt; HeardAge+=Dt; NoiseAge+=Dt; ContactCool=FMath::Max(0.,ContactCool-Dt);
- bSeesPlayer=Seen(In,World); bPlayerSeesMe=Watched(In,World);
+ bSeesPlayer=Obs.Seen.IsSet(); bPlayerSeesMe=Obs.bWatched;
  // PHYSICS-20261108: a sound from a thing somewhere (a stone, a can), as against their feet, their breath or the walkie.
  // ALIEN-AI-RISK-20261120: told by what the sound is (FNoise::bOwn). It was told by whether the player stood within two metres of
  // it, which let where an unseen, silent player stood decide whether a curious one went to look at a can.
- bool bLure=false;
- const auto Sound=Heard(In,World,&bLure);
+ const bool bLure=Obs.Heard && Obs.Heard->Lure();
+ const TOptional<FVector> Sound=Obs.Heard?TOptional<FVector>(Obs.Heard->At):TOptional<FVector>();
  if (bLure)
  {
   // The same sound heard again the next tick (S47Noise keeps one a third of a second) goes on from the place GoLook got to.
@@ -325,19 +364,25 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
  }
  if (bSeesPlayer)
  {
-  LastKnownPlayer=In.PlayerFeet; LastPlayerEye=In.PlayerEye;
-  bHasPlayerMemory=true; MemoryAge=0;
+  LastKnownPlayer=Obs.Seen->At; LastPlayerEye=Obs.Seen->Eye;
+  bHasPlayerMemory=true; MemoryAge=0; KnownBy=ES47From::Sight;
  }
  else if (Sound)
  {
   LastKnownPlayer=*Sound; LastPlayerEye=*Sound+FVector(0,1.5,0);
-  bHasPlayerMemory=true; MemoryAge=0; HeardAge=0; bLurePending=false;
+  bHasPlayerMemory=true; MemoryAge=0; HeardAge=0; bLurePending=false; KnownBy=Obs.Heard->From;
  }
  else if (bLurePending && NoiseAge<3.)
  {
   // Heard while it still had the player in view: once it does not, the newer sound wins over what it saw before.
   LastKnownPlayer=NoiseAt; LastPlayerEye=NoiseAt+FVector(0,1.5,0);
-  bHasPlayerMemory=true; MemoryAge=NoiseAge; bLurePending=false;
+  bHasPlayerMemory=true; MemoryAge=NoiseAge; bLurePending=false; KnownBy=ES47From::Thing;
+ }
+ else if (Obs.Told && Obs.Told->Age<12. && (!bHasPlayerMemory || Obs.Told->Age<=MemoryAge))
+ {
+  // ALIEN-AI-CONTRACT-20261122: told, and nothing newer of its own: where it was told, as old as the telling.
+  LastKnownPlayer=Obs.Told->At; LastPlayerEye=Obs.Told->Eye;
+  bHasPlayerMemory=true; MemoryAge=Obs.Told->Age; KnownBy=Obs.Told->From;
  }
  if (NoiseAge>=3.) bLurePending=bGoLook=false;
  if (SearchLeft>=0) MemoryAge=FMath::Min(MemoryAge,1.); // FIELD-CHASE: the ring round the last place keeps it in mind until it gives up
@@ -353,7 +398,7 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
  // hold it; seen or near it runs, else it slips off at a walk. The owner takes it away once out of the player's view.
  if (bLeaving)
  {
-  if (bSeesPlayer) LeaveFrom=In.PlayerFeet;
+  if (bSeesPlayer) LeaveFrom=Obs.Seen->At;
   const bool bRun=bPlayerSeesMe || bSeesPlayer || (bHasPlayerMemory && MemoryAge<4.);
   if (State==EState::Hide)
   {
@@ -365,28 +410,28 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
   {
    DesiredSpeed=bRun?2.25:.9; DesiredCrouch=bRun?.3:.35;
    if (bAtGoal) Enter(EState::Hide);
-   else if (Path.IsEmpty() && Age>=RepathAt) { Choose(In,World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
+   else if (Path.IsEmpty() && Age>=RepathAt) { Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
   }
   Crouch+=FMath::Clamp(DesiredCrouch-Crouch,-Dt*.9,Dt*.9);
   Move(Dt,World);
   return;
  }
  // Held by a lamp or a sound for a moment, from the visit: whatever it was doing waits, in either mode.
- if (In.HoldLook.IsSet() && Finite(*In.HoldLook) && Mode!=EMode::Stand)
+ if (Obs.Held && Mode!=EMode::Stand)
  {
-  LookTarget=*In.HoldLook; HeadYaw=Facing(Eye(),LookTarget);
-  if (In.bHoldHeard) { LastKnownPlayer=*In.HoldLook; LastPlayerEye=*In.HoldLook+FVector(0,1.5,0); bHasPlayerMemory=true; MemoryAge=0; HeardAge=0; }
+  LookTarget=Obs.Held->At; HeadYaw=Facing(Eye(),LookTarget);
+  if (Obs.Held->From==ES47From::Visit) { LastKnownPlayer=Obs.Held->At; LastPlayerEye=Obs.Held->Eye; bHasPlayerMemory=true; MemoryAge=0; HeardAge=0; KnownBy=ES47From::Visit; }
   Path.Reset(); NextPoint=0; bAtGoal=true; Velocity=FVector::ZeroVector;
   Enter(EState::Listen); DecisionAt=Age+1.; RepathAt=Age;
   Yaw=Wrap(Yaw+FMath::Clamp(Wrap(Facing(Pos,LookTarget)-Yaw),-Dt*2.4,Dt*2.4));
   Crouch+=FMath::Clamp(.22-Crouch,-Dt*.9,Dt*.9);
-  if (In.HoldBack>0)
+  if (Rules.HoldBack>0)
   {
    const FVector Away=FVector(Pos.X-LookTarget.X,0,Pos.Z-LookTarget.Z).GetSafeNormal();
    // Straight back from it, or off to either side when something stands behind.
    for (const double Turn : {0.,.7,-.7,1.4,-1.4})
    {
-    FVector To=Pos+Away.RotateAngleAxisRad(Turn,FVector(0,1,0))*In.HoldBack*Dt;
+    FVector To=Pos+Away.RotateAngleAxisRad(Turn,FVector(0,1,0))*Rules.HoldBack*Dt;
     bool bStep=true;
     if (World.GroundedStep) { const auto Grounded=World.GroundedStep(Pos,To); bStep=Grounded.IsSet()&&Finite(Grounded.GetValue()); if (bStep) To=Grounded.GetValue(); }
     const bool bStand=bStep&&World.CanStand&&World.CanStand(To),bMove=bStand&&World.CanMove&&World.CanMove(Pos,To),bFree=bMove&&!(World.Occupancy&&World.Occupancy(To)>=1.);
@@ -409,10 +454,10 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
  bStandDone=false;
  // LOOP-R10B (S47Stare): stared at too long, a meeting's body from night five freezes where it stands instead of running; at least
  // FreezeSeconds, and then only once the player looks away (a hunt, after FreezeSeconds whatever: it is a hunt). Near is still near.
- if (In.bStareFreeze)
+ if (Rules.bStareFreeze)
  {
   StareLooked=S47Stare::Look(StareLooked,bPlayerSeesMe,Dt);
-  const bool bClose=bSeesPlayer && Distance(Pos,In.PlayerFeet)<S47Stare::NearM;
+  const bool bClose=bSeesPlayer && Distance(Pos,Obs.Seen->At)<S47Stare::NearM;
   if (FrozenFor<0 && S47Stare::Caught(StareLooked) && State!=EState::Contact && !(Mode==EMode::Curious && bClose))
   { FrozenFor=0; CreepAge=-1; ++Freezes; Noticed=0; }
   if (FrozenFor>=0)
@@ -426,7 +471,7 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
     // Stock still, low, looking back at the one who looks at it.
     Path.Reset(); NextPoint=0; bAtGoal=true; Velocity=FVector::ZeroVector;
     Enter(EState::Listen); DecisionAt=Age+1.;
-    if (bSeesPlayer) LookTarget=In.PlayerEye;
+    if (bSeesPlayer) LookTarget=Obs.Seen->Eye;
     HeadYaw=Facing(Eye(),LookTarget);
     Crouch+=FMath::Clamp(.45-Crouch,-Dt*.9,Dt*.9);
     return;
@@ -437,9 +482,10 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
  // Hunt is explicit (developer control or a warned Freeform event), never an escalation of ordinary curiosity.
  if (Mode==EMode::Hunt)
  {
-  const bool Contact=In.bCanContact && bSeesPlayer && Distance(Pos,In.PlayerFeet)<.92 &&
-   FMath::Abs(Pos.Y-In.PlayerFeet.Y)<.65 && World.Sight && World.Sight(Eye(),In.PlayerEye) &&
-   World.CanMove && World.CanMove(Pos,In.PlayerFeet);
+  // (the place it sees the player at: Obs.Seen is this step's sighting)
+  const bool Contact=Rules.bCanContact && Obs.Seen && Distance(Pos,Obs.Seen->At)<.92 &&
+   FMath::Abs(Pos.Y-Obs.Seen->At.Y)<.65 && World.Sight && World.Sight(Eye(),Obs.Seen->Eye) &&
+   World.CanMove && World.CanMove(Pos,Obs.Seen->At);
   if (Contact)
   {
    Enter(EState::Contact); Path.Reset(); NextPoint=0; bAtGoal=true;
@@ -480,7 +526,7 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
    if (State==EState::Hunt || State==EState::Search || State==EState::Contact) { Enter(EState::Listen); SearchLeft=-1; }
    if (Age>=DecisionAt)
    {
-    if (Choose(In,World,false,true)) { Enter(EState::Stalk); DecisionAt=Age+3.; }
+    if (Choose(World,false,true)) { Enter(EState::Stalk); DecisionAt=Age+3.; }
     else { Enter(EState::Listen); DecisionAt=Age+(bPlanningDeferred?.05:.25); }
    }
    if (State==EState::Stalk) DesiredSpeed=.8;
@@ -490,14 +536,15 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
  {
   // Observation takes a readable moment. Being seen from behind alone does not
   // magically tell the alien where the player is; light or a perceived sound can.
-  const bool Alarm=bPlayerSeesMe && (bSeesPlayer || HeardAge<2. || In.bFlashlight);
-  Noticed=Alarm?Noticed+Dt*(In.bFlashlight?1.5:1.):FMath::Max(0.,Noticed-Dt*.5);
-  const bool TooNear=bSeesPlayer && Distance(Pos,LastKnownPlayer)<(In.bStareFreeze?S47Stare::NearM:3.);
+  // (a lit lamp counts only with the look: Obs.bLampOnMe is the look and the lamp together, as the lamp alone never raised the alarm)
+  const bool Alarm=(bPlayerSeesMe && (bSeesPlayer || HeardAge<2.)) || Obs.bLampOnMe;
+  Noticed=Alarm?Noticed+Dt*(Obs.bLampOnMe?1.5:1.):FMath::Max(0.,Noticed-Dt*.5);
+  const bool TooNear=bSeesPlayer && Distance(Pos,LastKnownPlayer)<(Rules.bStareFreeze?S47Stare::NearM:3.);
   // LOOP-R10B: under the stare rule a look does not send it off (it freezes, above); only coming near does.
-  if (Age>1.4 && ((Noticed>.65 && !In.bStareFreeze) || TooNear) && State!=EState::Flee && State!=EState::Hide)
+  if (Age>1.4 && ((Noticed>.65 && !Rules.bStareFreeze) || TooNear) && State!=EState::Flee && State!=EState::Hide)
   {
    Enter(EState::Flee); Path.Reset(); NextPoint=0; bAtGoal=false;
-   Choose(In,World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25);
+   Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25);
   }
   // PHYSICS-20261108: a stone off to the side draws it: it goes, slowly, to look where it landed, from whatever it was doing.
   // Not out of hiding or flight; it stays put there.
@@ -537,13 +584,13 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
     DesiredSpeed=2.25; DesiredCrouch=.3;
     if (bAtGoal) { Enter(EState::Hide); DesiredSpeed=0; DecisionAt=Age+Random.FRandRange(2.5f,4.5f); }
     else if (Path.IsEmpty() && Age>=RepathAt)
-    { Choose(In,World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
+    { Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
     break;
    case EState::Hide:
     DesiredCrouch=1.;
     if (Age>=DecisionAt && !bPlayerSeesMe) { Enter(EState::Idle); Noticed=0; }
     else if (bPlayerSeesMe && StateAge>1.2 && Age>=RepathAt)
-    { Enter(EState::Flee); Choose(In,World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
+    { Enter(EState::Flee); Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
     break;
    case EState::Peek:
     DesiredCrouch=bTargetWindow?FMath::Clamp(1.-StateAge/1.1,0.,1.):.18;
@@ -567,7 +614,7 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
     { Enter(EState::Listen); DecisionAt=Age+Random.FRandRange(.9f,1.5f); }
     else if (Age>=DecisionAt)
     {
-     if (Choose(In,World,false,bHasPlayerMemory)) Enter(EState::Stalk);
+     if (Choose(World,false,bHasPlayerMemory)) Enter(EState::Stalk);
      else DecisionAt=Age+(bPlanningDeferred?.05:.25);
     }
     break;
@@ -743,13 +790,13 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
  World.FindPath=[&](const FVector&,const FVector& To)
  { --Budget; ++Calls; return To.X<0?TArray<FVector>():TArray<FVector>{To}; };
  FS47RoswellBrain Fair; Fair.Start(EMode::Curious,FVector::ZeroVector,0,91);
- Check(!Fair.Choose(NoPlayer,World,false,true) && Fair.bPlanningDeferred && Calls==0,
+ Check(!Fair.Choose(World,false,true) && Fair.bPlanningDeferred && Calls==0,
   TEXT("an exhausted shared budget defers planning without consuming a candidate"));
  Budget=1;
- Check(!Fair.Choose(NoPlayer,World,false,true) && !Fair.bPlanningDeferred && Calls==1,
+ Check(!Fair.Choose(World,false,true) && !Fair.bPlanningDeferred && Calls==1,
   TEXT("one rejected cover consumes only one actual route attempt"));
  Budget=1;
- Check(Fair.Choose(NoPlayer,World,false,true) && Calls==2 && Fair.TargetId==TEXT("reachable") && !Fair.bAtGoal,
+ Check(Fair.Choose(World,false,true) && Calls==2 && Fair.TargetId==TEXT("reachable") && !Fair.bAtGoal,
   TEXT("next granted turn explores reachable ground instead of retrying blocked cover or selecting itself"));
  World.PlanningReady={};
  World.FindPath=[](const FVector&,const FVector& To) { return TArray<FVector>{To}; };

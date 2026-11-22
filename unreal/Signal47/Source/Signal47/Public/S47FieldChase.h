@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Templates/Function.h"
+#include "S47Observe.h"
 
 // FIELD-CHASE-20261114 (Tom, 14 November: «Jakt i feltet», FORBEDRINGSFORSLAG and DECISIONS «Tom 14. november»). A body at a visit
 // out in the field knows only what it saw or heard: it hunts the player while it sees them, goes to where it last saw or heard them
@@ -18,6 +19,9 @@
 // The night's limit (Tom: at most one dangerous meeting a night) is the owner's: with AllowHunt false the body may look at the player
 // but does not hunt them (ECue::Passed). No taking without a sign first: MayTake is only true in a hunt whose start was shown (the
 // thought, the sound) at least TakeAfterSign seconds ago, with the player in sight. Positions are the game's three.js metres, Y up.
+// ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the chase decides on clues (Step on FS47Observed): the player where it saw them, a sound
+// or a lamp where it heard or saw it go up. Sees and Hears are its senses and Observe packs their answers; the chase itself is never
+// handed where the player is. s47.alien.Contract 0: the owner hands the player's feet to the old Step, as before (the same answers).
 class SIGNAL47_API FS47FieldChase
 {
 public:
@@ -70,7 +74,12 @@ public:
 	/** LOOP-R3C-20261116: a chase already on (hunting or searching after a shown sign) learns where the player is now: it hunts At,
 	 *  the sign's clock and everything else as they were (no new start, no new sign). False: no chase was on (use Spot). */
 	bool Know(const FVector& At);
+	// The old read (s47.alien.Contract 0, and the older tests): the player's feet handed in, read only where it sees them.
 	ECue Step(double Dt, bool bSeen, const TOptional<FVector>& Heard, EBy HeardBy, const FVector& PlayerFeet, const FVector& BodyFeet);
+	/** ALIEN-AI-CONTRACT-20261122: the chase on what the body knows this step (Observe). It takes no rumours (FS47Observed::Told) yet. */
+	ECue Step(double Dt, const FS47Observed& Obs, const FVector& BodyFeet);
+	/** The senses' answers as clues: seen (SeenFeet, the player's feet, is read only then), a sound heard or a lamp seen go up (Heard). */
+	static FS47Observed Observe(bool bSeen, const FVector& SeenFeet, const TOptional<FVector>& Heard, EBy HeardBy);
 	void SetAllowHunt(bool bAllow) { bAllowHunt = bAllow; }
 
 	EPhase Phase() const { return Now; }
@@ -104,6 +113,9 @@ private:
 	bool bLast = false, bBegan = false, bSeenNow = false, bAllowHunt = true;
 	double Notice = 0, Unseen = 0, Left = 0, Turn = 0, RingAge = 0, SignAt = 1e6;
 	ECue Begin(const FVector& At);
+	// NotSeenAt: the place taken where nothing is seen and the chase still asks for one (no state reaches that: Unaware notices only
+	// what it sees): the old Step's player feet, else where it was drawn.
+	ECue StepOn(double Dt, const FS47Observed& Obs, const FVector& BodyFeet, const FVector& NotSeenAt);
 	void StartSearch(const FVector& At, const FVector& BodyFeet);
 	void GiveUp(const FVector& BodyFeet);
 };

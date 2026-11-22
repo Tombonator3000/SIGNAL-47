@@ -1,4 +1,5 @@
 #include "S47EyeGlint.h"
+#include "S47StrangeLight.h"
 #include "Components/SkinnedMeshComponent.h"
 #include "Engine/SkinnedAsset.h"
 #include "Components/LightComponentBase.h"
@@ -15,6 +16,8 @@ namespace S47EyeGlint
  bool bTestAlways=false;
  bool bTestStill=false;
 }
+
+bool S47StrangeSeenOn(){return S47StrangeLook::SeenOn();}
 
 namespace S47EyeGlint::Detail
 {
@@ -38,7 +41,7 @@ namespace S47EyeGlint::Detail
  // forward in the component (the Tripo skins' root bone carries the file's unit, scale 100, and every bone under it with it: a
  // unit vector of the bone's frame is a metre, and the drift of 9 November threw the dots up to 40 cm out of the head). A seed
  // shared by both eyes of one body, so that they drift and blink together.
- struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; };
+ struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; bool bSeen=false; };
  // The dot's rest in the frame of Head (component space, any scale and turn) from the eye's offset in component centimetres.
  FRest MakeRest(const FTransform& Head,const FVector& FaceFwd,const FVector& Eye)
  {
@@ -68,8 +71,12 @@ namespace S47EyeGlint::Detail
  // pixel on screen instead of vanishing under one past a few metres. Glow: the emissive at full level.
  constexpr double MinSize=.0042,PerMetre=.0018,Glow=3.;
  // The dot's size at a distance, and how far it sinks for it (world cm: the engine's sphere is 50 cm in radius at scale 1).
- double SizeAt(double Metres){return FMath::Max(MinSize,Metres*PerMetre);}
- double SinkAt(double Metres){return (SizeAt(Metres)-MinSize)*50.;}
+ // UFO-SEEN-20261122: the Pale One's and the Tall One's dots read at night: 1.6 times the size (4.2 to 6.7 mm up close, a larger
+ // share of the eye at range) and 2.3 times the glow (7 against 3), with s47.ufo.Seen on (SeenK > 1). SizeAt's second argument is that factor.
+ constexpr double SeenSize=1.6,SeenGlow=2.3;
+ double SizeAt(double Metres,double K=1.){return FMath::Max(MinSize*K,Metres*PerMetre*K);}
+ double SinkAt(double Metres,double K=1.){return (SizeAt(Metres,K)-MinSize*K)*50.;}
+ bool SeenBody(const FString& Asset){return Asset==TEXT("SK_Tripo_PaleOne")||Asset==TEXT("SK_Tripo_TallOne");}
 
  // A repeatable 0..1 number from a seed and a slot.
  double Rand01(uint32 Seed,int64 Slot,uint32 Salt){return double((HashCombineFast(HashCombineFast(Seed,GetTypeHash(Slot)),Salt*2654435761u)>>8)&0xFFFFu)/65536.;}
@@ -195,6 +202,7 @@ void S47EyeGlint::Detail::MakeDots(UObject* Outer,USceneComponent* Mesh,FName Bo
   G->SetVisibility(Mesh->GetVisibleFlag());G->SetHiddenInGame(true);
   G->RegisterComponent();
   FRest R=MakeRest(Head,FaceFwd,I?Eyes.Right:Eyes.Left);R.Seed=Seed;
+  if(const USkinnedMeshComponent* Skin=Cast<USkinnedMeshComponent>(Mesh))if(const USkinnedAsset* Asset=Skin->GetSkinnedAsset())R.bSeen=SeenBody(Asset->GetName());
   G->SetRelativeLocation(R.Base);
   G->SetWorldScale3D(FVector(MinSize));
   Out.Add(G);All.Add(G);
@@ -231,10 +239,12 @@ void S47EyeGlint::Step(const FVector& EyeUE,double Daylight)
   // bone's units (a metre on the Tripo skins).
   FVector2D D=FVector2D::ZeroVector;
   if(!bTestStill&&Metres<15.)D=Drift(R->Seed,T)*DriftCm*(1.-FMath::SmoothStep(10.,15.,Metres));
-  const FVector Place=Bone.InverseTransformPosition(PlaceWorld(Bone,*R,D,SinkAt(Metres)));
+  const bool bSeen=R->bSeen&&S47StrangeSeenOn();
+  const double K=bSeen?SeenSize:1.;
+  const FVector Place=Bone.InverseTransformPosition(PlaceWorld(Bone,*R,D,SinkAt(Metres,K)));
   if(!Place.Equals(G->GetRelativeLocation(),1e-5))G->SetRelativeLocation(Place);
-  G->SetWorldScale3D(FVector(SizeAt(Metres)));
-  if(auto* Mat=Cast<UMaterialInstanceDynamic>(G->GetMaterial(0)))Mat->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1,1,1)*float(Glow*Lit));
+  G->SetWorldScale3D(FVector(SizeAt(Metres,K)));
+  if(auto* Mat=Cast<UMaterialInstanceDynamic>(G->GetMaterial(0)))Mat->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1,1,1)*float(Glow*(bSeen?SeenGlow:1.)*Lit));
  }
 }
 
@@ -341,6 +351,16 @@ bool S47EyeGlint::SelfTest(TArray<FString>& Lines)
  double Shut=1.;for(double T=0;T<400;T+=.02)Shut=FMath::Min(Shut,Blink(7919u,T));
  int32 Blinks=0;bool bWas=true;for(double T=0;T<400;T+=.02){const bool bOpen=Blink(7919u,T)>.5;if(!bOpen&&bWas)++Blinks;bWas=bOpen;}
  Check(Shut==0.&&Blinks>=25&&Blinks<=50,TEXT("eye glint: blinks shut now and then, about once in ten seconds"));
+ Check(SeenBody(TEXT("SK_Tripo_PaleOne"))&&SeenBody(TEXT("SK_Tripo_TallOne"))&&!SeenBody(TEXT("SK_Tripo_Roswell2"))&&SizeAt(10.,SeenSize)>SizeAt(10.)&&SizeAt(.1,SeenSize)==MinSize*SeenSize&&SeenGlow>1.5&&Glow*SeenGlow<=10.,
+  TEXT("eye glint: UFO-SEEN makes the Pale One's and the Tall One's dots bigger and brighter, no other body's"));
+ {
+  const FTransform Bone(FQuat::Identity,FVector::ZeroVector,FVector(100.));
+  FRest R=MakeRest(Bone,FVector(0,1,0),FVector(0,12,0));
+  const FVector Face=Bone.TransformVector(R.Fwd).GetSafeNormal();
+  const double FrontNear=FVector::DotProduct(PlaceWorld(Bone,R,FVector2D::ZeroVector,SinkAt(2.,SeenSize))-Bone.TransformPosition(R.Base),Face)+SizeAt(2.,SeenSize)*50.;
+  const double FrontFar=FVector::DotProduct(PlaceWorld(Bone,R,FVector2D::ZeroVector,SinkAt(50.,SeenSize))-Bone.TransformPosition(R.Base),Face)+SizeAt(50.,SeenSize)*50.;
+  Check(FMath::IsNearlyEqual(FrontNear,FrontFar,.01),TEXT("eye glint: a bigger Seen dot sinks into the head as it grows, its front where the near dot's is"));
+ }
  double Most=0;for(double T=0;T<200;T+=.05)Most=FMath::Max(Most,Drift(7919u,T).GetAbsMax());
  Check(Most>.5&&Most<=1.0001,TEXT("eye glint: the drift stays inside its reach"));
  return OK;

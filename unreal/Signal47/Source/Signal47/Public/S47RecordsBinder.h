@@ -55,6 +55,7 @@ namespace S47Binder
  {
   int32 Today=1;FDateTime Day1=FDateTime(1986,4,28);
   bool bAtBinder=false; // the operator stands at the binder itself: a packet can go in
+ bool bNaming=true;    // DOSSIER-23-20261122: s47.dossier.Naming; false, UNKNOWNS is read only at the binder too (slice 2)
   FString ToFileId;     // the job whose packet the next filing puts in (FS47FreeformSession::FilePacket's choice); empty for none
   TArray<FJobIn> Jobs;TArray<FFindingIn> Findings;TArray<FCaseIn> Cases;TArray<FFileIn> Files;TArray<FUnknownIn> Unknowns;
   int32 FilesHeld=0; // station files the duty officer has not released yet
@@ -97,6 +98,7 @@ namespace S47Binder
   TArray<FEntry> Entries;FDivider Dividers[SecCount];
   int32 ToFile=-1;        // the entry of the packet in hand, -1 for none
   bool bAtBinder=false;
+  bool bNaming=true;      // DOSSIER-23-20261122: a file of the unknown can be named and filed as one here (FSource::bNaming)
   FString Date,Older,Front,Held;
   TArray<int32> Latest;   // LAST FILED: the originals in the binder, newest first, five at most
   int32 Find(const FString& Key) const;

@@ -15,12 +15,14 @@
 #include "S47Stress.h"
 #include "S47Fatigue.h"
 #include "S47Freeform.h"
+#include "S47Openings.h"
 #include "S47Three.h"
 #include "S47Weather.h"
 #include "S47WorldLife.h"
 #include "S47Sky.h"
 #include "S47Stare.h"
 #include "S47VisitShape.h"
+#include "S47Observe.h"
 #include "Components/PoseableMeshComponent.h"
 
 struct FS47RoswellGroup::FImpl
@@ -208,6 +210,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   const S47Weather::FLive& Wx=S47Weather::Live();
   const double Daylight=M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 0.;
   SightK=S47Weather::SightScale(M->Web->MoonLightNow(),Wx.bOn?Wx.Dust:0.,Daylight,Input.bFlashlight);
+  SightK=FS47YardAlarm::SightWith(M,Feet,SightK); // C4A-SECURITY-LIGHTS-20261122: stood in a lit flood's throw, seen as a full moon shows
  }
  // LOOP-R10B (S47Stare): a meeting's own body (the director's watcher and yard hunt, a field visit: bControlled) in a live Freeform
  // night from night five, in the full tier's hours, freezes under a long stare instead of running. The shy ones that come by on
@@ -319,9 +322,15 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
    switch (S47VisitShape::Step(A.Leave,bBegin,bOnScreen,bClear,FMath::Min(Dt,.25)))
    {
     case S47VisitShape::EStep::Began:
-     A.Brain.Leave(Feet);
-     UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d leaves (%s, %.0f s, %.1f m)"),A.Id,A.bNatural?TEXT("its time spent"):A.Brain.Age<S47VisitShape::VisitMax?TEXT("it ran"):TEXT("the visit's time up"),A.Brain.Age,FVector::Dist(A.Brain.Pos,Feet));
+    {
+     // ALIEN-AI-CONTRACT-20261122: away from what it knows (where it last saw, heard or was told of the player, else from what it
+     // faced), not from where the player is; s47.alien.Contract 0: from the player's true feet, as before.
+     const bool bContract=S47Observe::Contract();
+     if (bContract) A.Brain.Leave(); else A.Brain.Leave(Feet);
+     UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d leaves (%s, %.0f s, %.1f m), from %s"),A.Id,A.bNatural?TEXT("its time spent"):A.Brain.Age<S47VisitShape::VisitMax?TEXT("it ran"):TEXT("the visit's time up"),A.Brain.Age,FVector::Dist(A.Brain.Pos,Feet),
+      !bContract?TEXT("the player's feet (old read)"):A.Brain.bHasPlayerMemory?S47Observe::FromName(A.Brain.KnownBy):TEXT("what it faced (it knew nothing)"));
      break;
+    }
     case S47VisitShape::EStep::Gone:
      UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d gone (%s, %.0f s leaving)"),A.Id,!bOnScreen?(bClear?TEXT("off the screen"):TEXT("behind cover")):TEXT("leaving too long"),A.Leave.Age);
      P->Hide(A);

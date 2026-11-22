@@ -2,10 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47Observe.h"
 
 // Tom, 31 October 2026: a curious, shy Roswell is an actual moving observer,
 // not a silhouette that pops away. This controller owns no world objects or saves.
 // Positions/directions use the game's metre-based three.js coordinates, Y up.
+// ALIEN-AI-CONTRACT-20261122 (S47Observe.h): FInput is the world as it is, the player's true place with it, for the senses only.
+// Sense makes this step's clues from it (seen, heard, held, told: a place, an age, a source); Decide decides from those clues alone and
+// has no FInput to read. Tick is the two, step by step. FS47RoswellBrain is the one decision owner of each small one.
 class SIGNAL47_API FS47RoswellBrain
 {
 public:
@@ -54,7 +58,19 @@ public:
   // LOOP-R10B: the stare rule holds this body now (S47Stare::Applies, from the owner: a meeting's own body, night five on, full
   // hours). Stared at too long it freezes instead of running, and moves in again only while looked away. Off: as before.
   bool bStareFreeze = false;
+  // ALIEN-AI-CONTRACT-20261122: a rumour with a place, an age and a source (a radio or scanner report, a door found open), from its
+  // owner. Taken as where the player is when it sees and hears nothing newer. Unset: none (no owner tells one yet).
+  TOptional<FS47Clue> Told;
  };
+ // ALIEN-AI-CONTRACT-20261122: what the owner allows or asks this step, apart from what it knows: none of it is where the player is.
+ struct FRules
+ {
+  bool bHeld = false;        // paused
+  bool bCanContact = true;   // FInput::bCanContact
+  bool bStareFreeze = false; // FInput::bStareFreeze
+  double HoldBack = 0.;      // FInput::HoldBack: how fast to ease back from what holds it (FS47Observed::Held)
+ };
+ static FRules RulesOf(const FInput& In);
  struct FWorld
  {
   TArray<FPoint> Points;
@@ -80,6 +96,10 @@ public:
  S47J::FObj Save() const;
  bool Restore(const S47J::FObj& Saved);
  void Tick(double Dt, const FInput& In, const FWorld& World);
+ // ALIEN-AI-CONTRACT-20261122: its eyes and ears this step, from where it stands now: the only reader of the player's true place.
+ FS47Observed Sense(const FInput& In, const FWorld& World) const;
+ // On what it knows alone: Tick's steps (at most .05 s each, Dt capped at .25 s) on these clues, the same clues every step.
+ void Decide(double Dt, const FS47Observed& Obs, const FRules& Rules, const FWorld& World);
  // ALIEN-AI-RISK-20261120: the owner hands this tick's sounds (the walkie, breath, a thing that fell) over through here: all of
  // them, for the ears to choose among (FInput::Sounds). Before, the loudest at its source less the distance was picked here first,
  // and a loud thing behind a wall could hide a weak one that was heard (S47AlienAIRisk's test of two sounds at once).
@@ -93,6 +113,8 @@ public:
  double Age = 0, StateAge = 0, MemoryAge = 0, Noticed = 0;
  bool bHasPlayerMemory = false, bSeesPlayer = false, bPlayerSeesMe = false;
  bool bContact = false, bStandDone = false, bAtGoal = true;
+ // ALIEN-AI-CONTRACT-20261122: what its memory of the player (LastKnownPlayer) rests on now. Not saved: a restored one says sight.
+ ES47From KnownBy = ES47From::Sight;
  bool bPlanningDeferred = false;
  FString TargetId;
 
@@ -118,10 +140,13 @@ public:
  int32 Freezes = 0;
  bool Frozen() const { return FrozenFor >= 0; }
  bool Creeping() const { return CreepAge >= 0; }
- // VISIT-SHAPE-20261117 (S47VisitShape): it goes now, away from From (where the player is), cover to cover, never back to peek, no
- // stare, no lamp holds it; the owner takes it away out of the player's view. Not saved: a restored body that was leaving is let go
- // again by its owner (life spent, or the visit's release).
+ // VISIT-SHAPE-20261117 (S47VisitShape): it goes now, away from From, cover to cover, never back to peek, no stare, no lamp holds it;
+ // the owner takes it away out of the player's view. Not saved: a restored body that was leaving is let go again by its owner (life
+ // spent, or the visit's release). From is the owner's (s47.alien.Contract 0 gave the player's true feet).
  void Leave(const FVector& From);
+ // ALIEN-AI-CONTRACT-20261122: away from what it knows: where it last saw, heard or was told of the player; knowing nothing, away from
+ // what it was facing (it turns its back on what it watched). Never from where the player truly is.
+ void Leave();
  bool Leaving() const { return bLeaving; }
 private:
  bool bLeaving = false;
@@ -148,14 +173,14 @@ private:
  double SearchLeft = -1, SearchTurn = 0;
  FVector SearchCentre = FVector::ZeroVector;
 
- void Step(double Dt, const FInput& In, const FWorld& World);
+ void Step(double Dt, const FS47Observed& Obs, const FRules& Rules, const FWorld& World);
  void Enter(EState NewState);
  bool Plan(const FVector& To, const FString& Id, const FWorld& World);
- bool Choose(const FInput& In, const FWorld& World, bool bFlee, bool bPreferCover);
+ bool Choose(const FWorld& World, bool bFlee, bool bPreferCover);
  bool GoLook(const FVector& At, const FWorld& World);
  void Move(double Dt, const FWorld& World);
  bool Seen(const FInput& In, const FWorld& World) const;
  bool Watched(const FInput& In, const FWorld& World) const;
- // OutLure: what it heard best is a thing somewhere, not the player's own sound or feet.
- TOptional<FVector> Heard(const FInput& In, const FWorld& World, bool* OutLure = nullptr) const;
+ // OutFrom: what it heard best: the feet (Feet), the player's own sound (Own) or a thing somewhere (Thing: a lure).
+ TOptional<FVector> Heard(const FInput& In, const FWorld& World, ES47From* OutFrom = nullptr) const;
 };
