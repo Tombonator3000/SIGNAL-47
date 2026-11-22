@@ -3261,6 +3261,7 @@ void FS47Happenings::Step(double Dt)
    if(!Due(Id)||Paced<TryAt.FindRef(Id))continue;
    if(FString(Id)==TEXT("school_swing")&&SchoolYardHolds(F->Seed(),Night))continue; // SCEN-SCHOOLYARD-20261121: the scenario's own swing moves on its nights
    const bool bGround=!S47Hap::Background(FString(Id));
+   if(bGround&&PumpS.Up())continue; // SCEN-PUMP-20261122: nothing else takes the ground while it stands at the water
    // Nothing else, not even a word on the CB, while a danger holds the ground.
    if((bGround||Now.bDanger)&&!Now.Id.IsEmpty()){if(bGround&&SitDt>0&&Now.Id!=Id)SitHeld.FindOrAdd(FString(Id))+=SitDt;continue;}
    FString Why;

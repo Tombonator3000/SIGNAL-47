@@ -63,6 +63,7 @@ namespace S47PumpPlayLocal
 {
  // (FStrings made once: FindProp, Prop and the stock take them by reference, so that asking each frame makes no new string)
  const FString Body(TEXT("glimpse_pascagoula"));
+ const FString BodyName(TEXT("pascagoula")); // the same body as a figure happening names it (Now.Variant: S47Hap::ShadeKind, road_glimpse)
  const FString Bucket(TEXT("pump_bucket"));
  const FString Hand(TEXT("pump_hand"));
  const FString Ripple(TEXT("pump_ripple"));
@@ -143,7 +144,8 @@ void FS47Happenings::PumpStop()
   if(W.bFlicker&&M->Night&&M->Night->Flashlight)M->Night->Flashlight->Flicker(0,TEXT("pump"));
   if(IsValid(M->Web.Get()))
   {
-   if(W.bFigShown)if(FProp* P=FindProp(Body)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);if(Now.Id.IsEmpty())ShowProp(*P,false);}
+   // (hidden unless the happening on now has this same body for its own figure: one that has merely begun is no reason to leave it standing)
+   if(W.bFigShown)if(FProp* P=FindProp(Body)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);if(Now.Id.IsEmpty()||Now.Variant!=BodyName)ShowProp(*P,false);}
    const struct{bool bOn;const FString* Kind;} Drawn[]={{W.bRipple,&Ripple},{W.bHand,&Hand},{W.bBucket,&Bucket},{W.bMud,&Mud},{W.bCan,&Can}};
    for(const auto& D:Drawn)if(D.bOn)if(FProp* P=FindProp(*D.Kind))ShowProp(*P,false);
   }
@@ -171,7 +173,11 @@ void FS47Happenings::StepPump(double Dt)
    const int32 K=FS47Pump::KindOf(PumpPlace());
    FVector2D Dir(Px-Wx,Pz-Wz);const double D=Dir.Size();Dir=D>.1?Dir/D:FVector2D(0,-1);
    FVector At,Look;
-   if(D<60&&WorldOf(Wx+Dir.X*(K==1?4.1:1.15),Wz+Dir.Y*(K==1?4.1:1.15),At)&&WorldOf(Wx,Wz,Look))
+   // The tank is round, seven metres across: at its edge on the player's side. The trough is a box 3.2 long (x) and .9 wide (z) with no
+   // walk collision (FS47Places): on its broad side toward where the player stood, along it no further than it is long, a step clear of
+   // its rim, never inside it.
+   const FVector2D WakeOff=K==1?Dir*4.1:FVector2D(Dir.X*1.15,(Dir.Y<0?-1.:1.)*(.45+.8));
+   if(D<60&&WorldOf(Wx+WakeOff.X,Wz+WakeOff.Y,At)&&WorldOf(Wx,Wz,Look))
    {
     M->Player->Place(At.X,At.Z,FMath::Atan2(-(Look.X-At.X),-(Look.Z-At.Z)));M->Player->SettleOnFloor();M->Player->Pitch=-.25;
    }
@@ -196,8 +202,10 @@ void FS47Happenings::StepPump(double Dt)
  }
  const bool bSlow=W.Since>=W.SlowNext;
  if(bSlow)W.SlowNext=W.Since+SlowEvery;
- // Outside its own hours, with nothing of it under way, only the slow questions (the signs, the traces, the report) are asked.
- const bool bBusy=PumpS.Up()||PumpS.Phase()==FS47Pump::EPhase::Hum||W.bTakeOn||W.bHook||(FS47Pump::NightOpen(Night)&&FS47Pump::HourOpen(H));
+ // Outside its own hours, or on an open night that is not its own (FS47Pump::Step would refuse it at once), with nothing of it under way,
+ // only the slow questions (the signs, the traces, the report) are asked.
+ const bool bBusy=PumpS.Up()||PumpS.Phase()==FS47Pump::EPhase::Hum||W.bTakeOn||W.bHook
+  ||(FS47Pump::NightOpen(Night)&&FS47Pump::HourOpen(H)&&(W.bTest||FS47Pump::HisNight(F->Seed(),Night)));
  if(!bBusy&&!bSlow)return;
  if(W.PlaceSeed!=F->Seed()||W.Place.IsEmpty()){W.Place=W.DevPlace.IsEmpty()?FS47Pump::PlaceFor(F->Seed()):W.DevPlace;W.PlaceSeed=F->Seed();}
  const FString& PlaceId=W.Place;const int32 Kind=FS47Pump::KindOf(PlaceId);
@@ -335,8 +343,9 @@ void FS47Happenings::StepPump(double Dt)
  }
  In.bSeen=W.bSeen;In.bLit=W.bLit&&Lamp&&Lamp->bOn;
  In.bRecording=F->Tape&&F->Tape->Recording();
- // The gate is asked only when it is about to catch up (it logs and counts each question).
- if(PumpS.Phase()==FS47Pump::EPhase::Coming&&FVector2D::Distance(Player,PumpS.Pos())<=FS47Pump::CaughtM+.05&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
+ // The gate is asked only on the frame it catches up (it logs and counts each question): FS47Pump::Step's own test, the same distance from
+ // the same spot, nothing ending it first, so once a meeting. (TakeNow asks it again from nothing, as every taking does.)
+ if(PumpS.Phase()==FS47Pump::EPhase::Coming&&In.bGroundFree&&!In.bRoof&&FVector2D::Distance(In.Player,PumpS.Pos())<=FS47Pump::CaughtM&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
  const FS47Pump::EPhase Was=PumpS.Phase();
  const FS47Pump::FOut O=PumpS.Step(Dt,In);
  if(PumpS.Phase()!=Was)
@@ -445,9 +454,10 @@ void FS47Happenings::StepPump(double Dt)
   }
   else if(W.bFigShown)
   {
+   // (the usual end here is another happening beginning, which ends the meeting: hidden unless that one has this same body for its figure)
    W.bFigShown=false;
    PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);
-   if(Now.Id.IsEmpty())ShowProp(*P,false);
+   if(Now.Id.IsEmpty()||Now.Variant!=BodyName)ShowProp(*P,false);
   }
  }
  if(O.bSeenNow)
