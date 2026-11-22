@@ -50,6 +50,7 @@ void FS47FeedStoreTest::Shot(const FString& Name,double BodyM)
 void FS47FeedStoreTest::Finish(bool Good,const FString& Why)
 {
  if(bDone)return;bDone=true;
+ UE_LOG(LogTemp,Display,TEXT("S47: feed store test %s: %s (stage %d)"),Good?TEXT("PASS"):TEXT("FAIL"),*Why,Stage); // every exit says why (d166: the installed d165 exited rc 1 without a line)
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);
  S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("stage"),Stage);S47J::Set(O,TEXT("close_pictures"),Close);
  const FS47MissionFeed* T=M&&M->Freeform&&M->Freeform->Director&&M->Freeform->Director->Mission()?M->Freeform->Director->Mission()->Feed():nullptr;
@@ -163,7 +164,7 @@ void FS47FeedStoreTest::Step(double Dt)
  {
   // The Director's rest after the session's start (real seconds) would refuse the visit for the night; a player reaches 01:05 long after it.
   {FS47RhythmNow Rn;if(F.Director)F.Director->FillRhythm(Rn);if(Rn.RestLeft>=1){if(Now-At>240)Finish(false,TEXT("the Director's rest did not end within 240 s"));return;}}
-  const double Target=Night*86400.+(Night>=22?0.:3600.)+5*60.; // five past one (past midnight on night 22 and later)
+  const double Target=Night*86400.+(Night>=22?0.:3600.)+95*60.; // the visit needs their hours (the rhythm), not only one o'clock
   if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock()),TEXT("the clock moved past the wait's hour")))return;
   Stage=6;At=Now;return;
  }

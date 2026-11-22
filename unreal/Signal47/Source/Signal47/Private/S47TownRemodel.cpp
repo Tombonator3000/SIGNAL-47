@@ -1771,6 +1771,24 @@ bool DoorMiddle(const FString& Building, const FString& DoorId, FVector& OutAt)
  OutAt = B->Plan.World(Pd.X, Pd.Y, Pd.Floor);
  return true;
 }
+bool RoomSpot(const FString& Building, const FString& RoomId, FVector& OutAt)
+{
+ const FBuilt* B = FindOn(Building);
+ const FRoom* R = B ? B->Plan.Room(RoomId) : nullptr;
+ if (!R) return false;
+ const FPlan& P = B->Plan;
+ const double Cx = (R->R.X0 + R->R.X1) / 2, Cy = (R->R.Y0 + R->R.Y1) / 2;
+ double Best = 1e9, Bx = 0, By = 0;
+ for (double X = R->R.X0 + .5; X <= R->R.X1 - .5; X += .4)
+  for (double Y = R->R.Y0 + .5; Y <= R->R.Y1 - .5; Y += .4)
+  {
+   const double D = FMath::Square(X - Cx) + FMath::Square(Y - Cy);
+   if (D < Best && P.Clear(X, Y, X, Y, R->Floor, .3)) { Best = D; Bx = X; By = Y; }
+  }
+ if (Best > 1e8) return false;
+ OutAt = P.World(Bx, By, R->Floor);
+ return true;
+}
 bool SetDoor(const FString& Building, const FString& DoorId, bool bOpen)
 {
  FBuilt* B = FindOn(Building);

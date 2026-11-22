@@ -46,6 +46,7 @@ void FS47ShadowManTest::Shot(const TCHAR* Name)
 void FS47ShadowManTest::Finish(bool Good,const FString& Why)
 {
  if(bDone)return;bDone=true;
+ UE_LOG(LogTemp,Display,TEXT("S47: shadow man test %s: %s (stage %d)"),Good?TEXT("PASS"):TEXT("FAIL"),*Why,Stage);
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);
  S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("path"),Path);S47J::Set(O,TEXT("first_m"),FirstM);S47J::Set(O,TEXT("second_m"),SecondM);
  S47J::Set(O,TEXT("phases"),Phases);O->SetArrayField(TEXT("evidence"),Evidence);

@@ -41,6 +41,9 @@ public:
  // place's own bearing, but near enough to hear or see); the place's own point when it is nearer.
  static constexpr double HourOpen=1.;               // a start hour stays open this long (the player may be under a roof when it falls due)
  static constexpr double MaxApparentM=430,FlickerRoadM=1500,MinPlaceM=120;
+ // D164 (M1: horror must be seen): a figure drawn 430 m off is four pixels and no light; the pale point reads from about 90 m, the tall shade (with a cold rim) from 140.
+ static constexpr double MaxCairnM=90,MaxTankM=140;
+ static double MaxFor(EKind K){return K==EKind::Cairn?MaxCairnM:K==EKind::Tank?MaxTankM:MaxApparentM;}
  static FVector2D Apparent(const FVector2D& From,const FVector2D& To,double MaxM=MaxApparentM);
  // The bearing in words, from road-local x (east) and z (south): "north", "south-west", ...
  static FString Compass(const FVector2D& From,const FVector2D& To);

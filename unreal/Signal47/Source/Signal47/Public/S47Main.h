@@ -71,6 +71,7 @@ public:
 	TSharedPtr<class FS47ArroyoTest> ArroyoTest; // SCEN-ARROYO-20261121: -S47ArroyoTest
 	TSharedPtr<class FS47CairnTest> CairnTest; // SCEN-CAIRN-20261121: -S47CairnTest
 	TSharedPtr<class FS47SchoolYardTest> SchoolYardTest; // SCEN-SCHOOLYARD-20261121: -S47SchoolYardTest
+	TSharedPtr<class FS47M1ViewTest> M1ViewTest; // D164 picture test: -S47M1ViewTest
 	TSharedPtr<class FS47ShadowManTest> ShadowManTest; // SCEN-SHADOWMAN-20261121: -S47ShadowManTest
 	TSharedPtr<class FS47WaterTankTest> WaterTankTest; // SCEN-WATERTANK-20261121: -S47WaterTankTest
 	TSharedPtr<class FS47ExposedTest> ExposedTest; // SCEN-CE5-20261121: -S47ExposedTest

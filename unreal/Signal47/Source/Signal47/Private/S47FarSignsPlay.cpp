@@ -72,7 +72,7 @@ void FS47Happenings::StepFarSigns(double Dt)
   // Only what this kind drew, and never a body another system holds (the cairn's own man, the Shadow Man).
   const int32 Was=FarRun.Active;
   if(Was==int32(EK::Cairn)&&!CMan.Up()){if(FProp* P=FindProp(Nordic)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);ShowProp(*P,false);}}
-  if(Was==int32(EK::Tank)&&!SMan.Up()){if(FProp* P=FindProp(FString(TEXT("shade"))))ShowProp(*P,false);}
+  if(Was==int32(EK::Tank)&&!SMan.Up()){if(FProp* P=FindProp(FString(TEXT("shade")))){PropSheen(*P,0,0.f);ShowProp(*P,false);}}
   if(Was==int32(EK::Feed)&&FarRun.bRoad){if(FProp* P=FindProp(TEXT("window"))){PropLamps(*P,0.f);ShowProp(*P,false);}}
  };
  // The run under way.
@@ -186,8 +186,8 @@ void FS47Happenings::StepFarSigns(double Dt)
     const bool bShape=T>=FS47FarSigns::ShapeAt&&T<FS47FarSigns::ShapeAt+FS47FarSigns::ShapeFor&&P;
     if(P&&FarRun.Beat>=3)
     {
-     if(bShape){const FVector To=Ear-Src;PoseProp(*P,Src,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);if(Seen(Src+FVector(0,1.4,0),1500,30))FarRun.SeenFor+=Dt;}
-     else ShowProp(*P,false);
+     if(bShape){const FVector To=Ear-Src;PoseProp(*P,Src,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);PropSheen(*P,0x7f89a6,.10f);if(Seen(Src+FVector(0,1.4,0),1500,30))FarRun.SeenFor+=Dt;}
+     else{PropSheen(*P,0,0.f);ShowProp(*P,false);}
     }
     if(T>=FS47FarSigns::ShapeAt+FS47FarSigns::ShapeFor)Keep(FarRun.SeenFor>=FS47FarSigns::SeenNeeded);
     break;
@@ -262,7 +262,7 @@ void FS47Happenings::StepFarSigns(double Dt)
   if(Area==TEXT("saro")){if(FarRunDone(K,Night,false))continue;}
   else if(K==EK::Feed&&Area==TEXT("road")&&Away<=FS47FarSigns::FlickerRoadM){if(FarRunDone(K,Night,true))continue;bRoad=true;}
   else continue;
-  const FVector2D Where=bRoad?Place:FS47FarSigns::Apparent(PlayerV,Place);
+  const FVector2D Where=bRoad?Place:FS47FarSigns::Apparent(PlayerV,Place,FS47FarSigns::MaxFor(K));
   FVector Probe;if(!WorldOf(Where.X,Where.Y,Probe))continue;
   if(bRoad)FarRun.DoneRoad=Night;else FarRun.Done[I]=Night;
   FarRun.Start(K,bRoad,Where,Place);
@@ -274,4 +274,23 @@ void FS47Happenings::StepFarSigns(double Dt)
 bool FS47Happenings::FarRunDone(FS47FarSigns::EKind K,int32 Night,bool bRoad) const
 {
  return bRoad?FarRun.DoneRoad==Night:FarRun.Done[int32(K)]==Night;
+}
+
+// D164 view test: the same start as the natural one (the apparent source on the line to the place, no further than MaxApparentM), at the player's place, any hour.
+bool FS47Happenings::DevFarSign(int32 Kind,FVector& OutSrc,FString& Why)
+{
+ using EK=FS47FarSigns::EKind;
+ auto* F=M->Freeform.Get();
+ if(!F||!F->EventPlaces||Kind<0||Kind>=FS47FarSigns::Count){Why=TEXT("no session");return false;}
+ const EK K=EK(Kind);const int32 Seed=F->Seed();
+ FString Id;
+ switch(K){case EK::Arroyo:Id=FS47Arroyo::PlaceFor(Seed);break;case EK::Cairn:Id=CairnPlace();break;case EK::Tank:Id=FS47MissionTank::PlaceFor(Seed);break;default:Id=FS47MissionFeed::PlaceFor(Seed);break;}
+ const FS47EventPlace* P=F->EventPlaces->Find(Id);if(!P){Why=TEXT("no place ")+Id;return false;}
+ FVector2D Place(P->X,P->Z);double Cx=0,Cz=0;if(K==EK::Cairn&&CairnPlaceAt(Cx,Cz))Place=FVector2D(Cx,Cz);
+ double Px=0,Pz=0;if(!PlayerRoad(Px,Pz)){Why=TEXT("player not on the road frame");return false;}
+ const FVector2D Where=FS47FarSigns::Apparent(FVector2D(Px,Pz),Place,FS47FarSigns::MaxFor(K));
+ if(!WorldOf(Where.X,Where.Y,OutSrc)){Why=TEXT("source not in this area");return false;}
+ FarRun.Start(K,false,Where,Place);
+ UE_LOG(LogS47FarSigns,Display,TEXT("S47: far sign %s forced: place %s %.0f m off, source %.0f m off"),FS47FarSigns::Id(K),*Id,FVector2D::Distance(FVector2D(Px,Pz),Place),FVector2D::Distance(FVector2D(Px,Pz),Where));
+ return true;
 }
