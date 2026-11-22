@@ -20,10 +20,10 @@ namespace S47WeekCurveLocal
 {
  TAutoConsoleVariable<int32> CVarS47WeekCurve(TEXT("s47.loop.WeekCurve"),1,
   TEXT("WEEK-CURVE-20261122 (Tom 22 Nov: week 1 not silent, worse each week): unease twice a night from night 1 (the second in SARO's 00:00-02:00 hole), the figure by the antennas and the dish lights more often in week 1, the floor on night 1 and a calm second offer in week 1, 'your name' from week 2, a telex from Dr. Ward at each week's turn. 0 = the curve as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47WeekCurveGates(TEXT("s47.loop.WeekCurveGates"),0,
-  TEXT("WEEK-CURVE-20261122 (waits for Tom: changes danger from night 5): takings outdoors from night 8, under a roof or at SARO from night 15; the service yard from day 8, the lit room from day 15; a refused taking owes the night its relief. 0 (default) = as Tom decided 16-18 Nov."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47WeekCurveScreen(TEXT("s47.loop.WeekCurveScreen"),0,
-  TEXT("WEEK-CURVE-20261122 (Tom's question 3): the tall one at the screen's edge more often each week (1/8, 0.18, 0.25, 0.3). 0 (default) = one night in eight."),ECVF_Default);
+ TAutoConsoleVariable<int32> CVarS47WeekCurveGates(TEXT("s47.loop.WeekCurveGates"),1,
+  TEXT("WEEK-CURVE-20261122 (Tom 22 Nov 20:50 took the recommendation: on): takings outdoors from night 8, under a roof or at SARO from night 15; the service yard from day 8, the lit room from day 15; a refused taking owes the night its relief. 0 = as Tom decided 16-18 Nov."),ECVF_Default);
+ TAutoConsoleVariable<int32> CVarS47WeekCurveScreen(TEXT("s47.loop.WeekCurveScreen"),1,
+  TEXT("WEEK-CURVE-20261122 (Tom 22 Nov 20:50: yes): the tall one at the screen's edge more often each week (1/8, 0.18, 0.25, 0.3). 0 = one night in eight."),ECVF_Default);
  constexpr uint32 SaltHours=0x57435548u; // "WCUH"
  // A refused taking's line at most once in this many seconds of the clock (some callers ask the gate every tick: the empty car), and
  // its relief once a night (a meeting refused at its start shows nothing; the ones refused on the way have their own end as well).
