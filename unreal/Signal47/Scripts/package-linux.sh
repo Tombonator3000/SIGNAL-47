@@ -17,6 +17,10 @@ else
     echo "package-linux: media_ogg.py failed; the PCM put back, package rejected" >&2
     python3 "$(dirname "$P")/Tools/music/media_ogg.py" restore; exit 1; }
 fi
+# VOICE-CLONES-20261122 (Tom 22 November): Audio/Raw is staged whole (DefaultGame.ini), so the retired voice banks (clones of real
+# people's voices: serling, serling-intro, ensemble, ...) leave a Content tree imported before that day, and its voices.json and
+# index.json, before the cook; nothing else is touched (Scripts/audio-raw.py --prune-retired).
+python3 "$(dirname "$P")/Scripts/audio-raw.py" --prune-retired || { echo "package-linux: retired voice banks could not be pruned; package rejected" >&2; exit 1; }
 BUILD_LOG=$(mktemp "$(dirname "$P")/Saved/Logs/package-linux.XXXXXXXX.log")
 # UE 5.8's Zen oplog staging can stall after a recook. Cook loose packages for the
 # normal IoStore container writer instead; this does not change the shipped renderer.

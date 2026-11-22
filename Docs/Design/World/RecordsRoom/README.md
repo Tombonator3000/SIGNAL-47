@@ -1,6 +1,6 @@
 # SARO-arkivet: realismeløft (RECORDS-ROOM-LIFT-20261113)
 
-**Status:** Gjeldende · **Gjelder:** arkivrommet («records room») i SARO-annekset, Unreal-utgaven · **Sist kontrollert:** 13. november 2026
+**Status:** Gjeldende · **Gjelder:** arkivrommet («records room») i SARO-annekset, Unreal-utgaven · **Sist kontrollert:** 22. november 2026
 
 Tom leverte 13. november et ark med seks fotorealistiske vinkler av arkivet og et notat: bruk arket til overflater, beslag og rekvisitter; mål dører, rom og passasjer i Unreal før møbler flyttes; bevar fungerende interaksjoner; sjekk at spilleren kan gå rundt hovedbordet og bryte sikt ved reolene; avklar en mulig alternativ utgang. Dette notatet er byggegrunnlaget og resultatet. Kode: `S47RecordsRoom.cpp`. Verktøy og kilder: [Tools/recordsroom](../../../../unreal/Signal47/Tools/recordsroom/README.md).
 
@@ -18,7 +18,7 @@ Rommet er 5,00 × 3,70 m (x −6,0 til −1,0, z 6,8 til 10,5 i SARO-meter), 2,8
 | Sør for bordet (bord til arkivskap) | 0,79 m, men stolen sto 0,14 m fra skapene og den åpne skuffen ga 0,43 m: **stengt** | **0,81 m fritt** |
 | Runde rundt bordet for en spiller (radius 0,27 m) | stengt | åpen (selvtest) |
 | Sikt fra døra til plassen under veggtelefonen | åpen | brutt av reol 2 (selvtest, 3 av 3 linjer) |
-| Sikt fra døra til skjulet under bordet (1,41 m) | åpen | åpen, se under |
+| Sikt fra døra til skjulet under bordet (1,41 m) | åpen | åpen; skjulet er flyttet til nisjen bak kartoteket 22. nov, se under |
 
 ## Hva som er gjort
 
@@ -35,14 +35,16 @@ Ingen proxy, sone, hengsel eller node er flyttet eller slettet. Gamle synlige de
 |---|---|---|
 | Permen og panelet (RECORDS ROOM: PLACE … IN THE BINDER, UNKNOWNS, aprilhullet, utlånskortet) | `binder` på bokhylla (−2,32, 10,2), ståsted (−2,3, 9,45) | urørt; selvtesten sjekker ståsted og sikt forbi reol 2 |
 | Veggtelefonen `recPhone` | østveggen (−1,12, 1,42, 9,25), ståsted (−1,75, 9,3) | urørt; reol 2 slutter 13 cm nord for den |
-| Skjulet `ff:hide:annex` | under bordet, (−3,70, 8,30) | ny bordramme har ingenting lavere enn 0,69 m |
+| Skjulet `ff:hide:annex` | bak kartoteket, i nisjen under veggtelefonen (−1,27, 9,25), siden 22. nov; under bordet (−3,70, 8,30) med `s47.hide.RecordsNook 0` | samme id og regler; ny bordramme har ingenting lavere enn 0,69 m |
 | Bordet `workTable`, kartoteket `lineage`, STATION 01-boksen `fieldBox`, brannskuffen, sentralbordet, opptakeren | som før | nye hyller har samme høyder; hyllefeltet ved boksen (z 8,36 til 8,84) står tomt |
 | Døra og «CLOSE RECORDS ROOM DOOR», lysbryteren | nordveggen | urørt |
 | Jakta (SC04), prøvenes ganger og ståsteder | ti punkter og åtte ganger | selvtesten går dem mot de nye boksene |
 
 ## Skjul og sikt
 
-Reol 2 gir en plass til: ved veggtelefonen står en ute av syne fra døra, i halvmørke. Skjulet under bordet er derimot synlig fra døråpningen (1,41 m, spillet ser en som gjemmer seg fra 3,0 m). Det kan ikke skjermes uten enten å stenge utsynet til den som ligger der (en plate på bordets nordside) eller sperre gangene prøvene bruker (esker på gulvet foran). Det er målt og meldt i selvtesten, ikke endret.
+Reol 2 gir en plass til: ved veggtelefonen står en ute av syne fra døra, i halvmørke. Skjulet under bordet er derimot synlig fra døråpningen (1,41 m, spillet ser en som gjemmer seg fra 3,0 m). Det kan ikke skjermes uten enten å stenge utsynet til den som ligger der (en plate på bordets nordside) eller sperre gangene prøvene bruker (esker på gulvet foran).
+
+**Flyttet 22. november (A11, Tom: «ny dør til Dale ikke lag den»):** skjulet ligger nå bak kartoteket og reol 2, i nisjen under veggtelefonen (−1,27, 9,25). Reol 2 bryter alle tre linjene fra døråpningen dit, og nisjen er 3,5 m fra døra. Det er samme sted for spillet (`ff:hide:annex`, «Hide behind the card index») med samme regler; bare plassen er ny. `s47.hide.RecordsNook 0` gir skjulet under bordet som før. Selvtestene i `S47Hide.cpp` og `S47RecordsRoom.cpp` måler plassen og sikten. Ikke bygget eller prøvd i spillet ennå.
 
 ## Alternativ utgang
 
@@ -54,7 +56,9 @@ Nord: sørkorridoren, med branndør ut mot vest tre meter fra arkivdøra. Vest o
 | B. Ytterdør i sørveggen | Ekte flukt ut på en annen side enn branndøra | Krever trapp, ytterdør og lys ute, og tar plassen til ett arkivskap |
 | C. Ytterdør i vestveggen | Enkel å forklare | Samme fasade som branndøra tre meter unna; reolen og brannskuffen står der |
 
-**Anbefaling:** A i en egen runde, låst fra kontorsiden til kontoret er åpnet, med veggtelefonen flyttet 0,3 m sørover og Dales hylle kortet inn. B hvis Tom vil ha en flukt ut. Ingen dør er skåret i denne runden.
+**Anbefaling (13. november):** A i en egen runde, låst fra kontorsiden til kontoret er åpnet, med veggtelefonen flyttet 0,3 m sørover og Dales hylle kortet inn. B hvis Tom vil ha en flukt ut. Ingen dør er skåret i denne runden.
+
+**Avgjort av Tom 22. november:** ingen ny dør, heller ikke til Dales kontor. Arkivrommet beholder én dør, og skjulet er flyttet ut av siktlinjen fra den (se over).
 
 ## Før og etter
 

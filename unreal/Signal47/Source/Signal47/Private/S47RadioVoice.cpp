@@ -60,7 +60,9 @@ FS47RadioVoice::FS47RadioVoice(const FString& InKind) : Kind(InKind)
 
 const TArray<FString>& FS47RadioVoice::RetiredVoices()
 {
-	static const TArray<FString> Retired = { TEXT("bacall"), TEXT("price"), TEXT("lynch"), TEXT("kinski") };
+	// VOICE-CLONES-20261122 (Tom 22 November, A5): the ensemble's stack (the deputy) and stanton (the attendant), and the narrator's
+	// banks serling and serling-intro, clones of real people's voices as well, are out with the others
+	static const TArray<FString> Retired = { TEXT("bacall"), TEXT("price"), TEXT("lynch"), TEXT("kinski"), TEXT("stack"), TEXT("stanton"), TEXT("serling"), TEXT("serling-intro") };
 	return Retired;
 }
 

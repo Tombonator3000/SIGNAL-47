@@ -342,9 +342,9 @@ void SS47Settings::BuildRows()
 		break;
 	case 3: // VOICES (UI.pause's notes)
 		AddToggle(TEXT("Character voices"), &FS47PauseOpts::bCharacters, &FS47PauseOpts::OnCharacters, true,
-			TEXT("Character voices for the attendant, deputy, souvenir man, Nora and the recorded field line."));
-		AddToggle(TEXT("The Night Narrator"), &FS47PauseOpts::bSerling, &FS47PauseOpts::OnSerling, true,
-			TEXT("The Night Narrator reads descriptions and chapter transitions. Hold Zoom for a spoken closer look; V repeats a description."));
+			TEXT("Recorded voices for Dale on the walkie and the phone, and for the people who have one. Off: every line is text."));
+		// (VOICE-CLONES-20261122, Tom 22 November: no "The Night Narrator" toggle; the Serling narrator, a clone, is gone, and the
+		// attendant and the deputy, whose voices were clones too, are text)
 		// (KINSKI-READ-OUT, Tom 9 November 2026: no "Dale's voice (read-aloud)" toggle; papers are text only)
 		AddToggle(TEXT("Earl, 1420 AM (radio host)"), &FS47PauseOpts::bArtBell, &FS47PauseOpts::OnArtBell, true,
 			TEXT("Earl's voice on Night Line, AM 1420, and when you speak with him in Caliche."));
