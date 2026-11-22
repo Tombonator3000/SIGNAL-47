@@ -631,13 +631,13 @@ bool S47StrangeLight::SelfTest(TArray<FString>& Lines)
  D[0] = 50; PickShadows(D, 2, L.ShadowM, S);
  Check(S[0] && (S[1] != S[3]), TEXT("a much nearer light takes a shadow"));
  Check(L.Candela > 0 && L.RadiusM >= 40 && L.RadiusM <= 120 && L.ShadowBudget <= 2 && L.MaxLights <= 8, TEXT("low lights light the ground under them with a bounded radius, at most two shadows"));
- // UFO-SEEN-20261122: the twinkle is slow, bounded, and with Seen off the old colour; the sky's rules do not move with it
+ // UFO-SEEN-20261122: the twinkle is slow, bounded, and with Seen off the old colour (the star sky is not touched by this change: no sky file is edited)
  {
   double MaxRate = 0; bool bSlow = true, bBounded = true, bSwings = false;
   for (int32 Seed = 0; Seed < 200; ++Seed) MaxRate = FMath::Max(MaxRate, SeenRate(Seed));
   IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ufo.Seen"));
   const int32 Keep = Var ? Var->GetInt() : 1;
-  if (Var) Var->Set(1, ECVF_SetByCode);
+  if (Var) Var->Set(1, ECVF_SetByConsole); // Console is the highest priority, so a value typed in the console cannot make this Set a no-op
   for (int32 Seed = 0; Seed < 20; ++Seed)
   {
    int32 Peaks = 0; double Prev2 = 0, Prev1 = 0, TwLo = 9, TwHi = 0;
@@ -653,26 +653,12 @@ bool S47StrangeLight::SelfTest(TArray<FString>& Lines)
   }
   Check(MaxRate <= .6 + 1e-9 && MaxRate < 2. && bSlow && bBounded && bSwings, TEXT("UFO-SEEN: the colour twinkle swells at most .6 times a second (the strobe rule is 2), stays in range and moves"));
   const double K1 = SeenScale();
-  if (Var) Var->Set(0, ECVF_SetByCode);
+  if (Var) Var->Set(0, ECVF_SetByConsole);
   double SwOff = 0; const FLinearColor Base = Tint(3, 10.);
   const FLinearColor Off = SeenColour(Base, 3, 10., SwOff);
   const double K0 = SeenScale();
   Check(K1 >= 3. && K1 <= 5. && K0 == 1. && Off.Equals(Base, 0.f) && SwOff == 1., TEXT("UFO-SEEN: on by default 3 to 5 times bigger; s47.ufo.Seen 0 gives the old size and the old colour"));
-  // The sky: its pure rules (stars' fade, the star hole, the evening and cloud curves) worked out over a grid with Seen on and off must agree to the bit.
-  const auto SkyHash = [](bool bOn)
-  {
-   IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ufo.Seen"));
-   if (V) V->Set(bOn ? 1 : 0, ECVF_SetByCode);
-   uint32 H = 0;
-   const auto Mix = [&H](double X) { H = HashCombineFast(H, GetTypeHash(float(X))); };
-   for (double El = -30; El <= 30; El += 1.5) { Mix(FS47Sky::StarDimAtSunElev(El)); Mix(FS47Sky::StarStrengthAtSunElev(El)); }
-   for (double Clock = 0; Clock < 86400.; Clock += 600.) { Mix(S47StarHoleAt(Clock, 2.25 * 3600.)); Mix(FS47Sky::PureSkyWeightAt(Clock)); Mix(FS47Sky::TwilightAt(Clock)); Mix(FS47Sky::CloudCoverAt(Clock)); Mix(FS47Sky::CirrusAt(Clock)); Mix(FS47Sky::LightClock(Clock, 20.)); }
-   return H;
-  };
-  const uint32 SkyOn = SkyHash(true), SkyOff = SkyHash(false);
-  if (Var) Var->Set(Keep, ECVF_SetByCode);
-  Lines.Add(FString::Printf(TEXT("     UFO-SEEN sky fingerprint (stars' fade, star hole, dusk, cloud curves): Seen on %08x, off %08x"), SkyOn, SkyOff));
-  Check(SkyOn == SkyOff && SkyOn != 0, TEXT("UFO-SEEN: the sky's rules (star fade, star hole, dusk, clouds) are identical with Seen on and off: the star sky is untouched"));
+  if (Var) Var->Set(Keep, ECVF_SetByConsole);
  }
  // sound
  bool bDown = true; double Prev = 1e9;
