@@ -492,3 +492,10 @@ Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkend
   - Kameraet blir i fotolabben, ikke i jeepen fra start.
   - Wards ukesvar leser ukens beste fremkalte bilde i observasjonsord, uten å navngi vesen eller gi fasit (`s47.photo.WardReads`).
   - De andre valgene i PHOTO-OWN står fortsatt åpne.
+- **Scenario J–N fra uke 2 (Tom 22. nov: «Godtar fra uke 2»).** Dette erstatter regelen om at de fem Tripo-vesenene først kom etter måned 1.
+  - Uke 2: M (det røde lyset) og J (graden).
+  - Uke 3: K (pumpa ved karet), andre netter enn vannkaret.
+  - Uke 4: L (beleiringen) og N (veien for lastebilene).
+  - Uke 1 er fortsatt uten fare. Ingen av J–N tar spilleren før natt 22.
+  - Ett scenario per natt, ikke på samme sted samme natt som A–I, og stokket innenfor uka.
+  - Etter natt 30 fortsetter de som før. Gjelder bak `s47.scen.EarlyJN`, der 0 gir natt 31 og utover.
