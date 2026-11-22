@@ -177,6 +177,7 @@ void FS47M1ViewTest::Step(double Dt)
  if(Stage>=16&&!Mo){Finish(false,TEXT("no motel"));return;}
  // As far back along the road as the road's own land reaches (600 m if it does; SARO's leg ends before that).
  double Back=100.;
+ if(Mo&&Stage==16){static bool bLogged=false;if(!bLogged){bLogged=true;FString L;for(double K=0.;K<=1200.;K+=100.)L+=FString::Printf(TEXT("%.0f:%s "),K,*S47OpenLand::LegFor(TEXT("road"),Mo->X,Mo->Z-K));UE_LOG(LogTemp,Display,TEXT("S47: m1 view: motel at road %.1f,%.1f; legs back along the road %s"),Mo->X,Mo->Z,*L);}}
  if(Mo)for(double K=600.;K>=100.;K-=50.)if(S47OpenLand::LegFor(TEXT("road"),Mo->X+7.,Mo->Z-K)==TEXT("road")){Back=K;break;}
  if(Stage==16)
  {
