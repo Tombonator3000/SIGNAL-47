@@ -2008,6 +2008,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   if(SoftDome)Spec.Add({S47Hap::Plane,FVector::ZeroVector,FVector(900,1,360),0,HALF_PI,0,0,0,false});
   else Spec.Add({S47Hap::Ball,FVector::ZeroVector,FVector(320,48,320),0,0,0,0xffb878u,1.8f,false});
  }
+ // M1-SHADESEEN-20261122: (cvar s47.m1.ShadeSeen) the far tall shade's back light: one soft additive card of cold light 9 m wide and 8 m high,
+ // behind the figure (local -z; +z is the player's side), so that the dark shape stands against something paler at 140 m. Same card as the town's glow.
+ else if(Kind==TEXT("shadeglow"))
+ {
+  SoftDome=MakeTownDome(M->Web.Get(),0xa8bcff,.7f);
+  if(!SoftDome)return nullptr;
+  Spec.Add({S47Hap::Plane,FVector(0,2.2,-.8),FVector(9,1,8),0,HALF_PI,0,0,0,false});
+ }
  else if(Kind==TEXT("dome"))Lamps.Add({FVector(0,0,0),0xffd9a0,900.f,260.f});
  else if(Kind==TEXT("strip")){Spec.Add({Cube,FVector(0,.008,0),FVector(.88,.016,.03),0,0,0,0xffe2b0,30.f,false});Lamps.Add({FVector(0,.05,.12),0xffd9a8,140.f,130.f});}
  else if(Kind==TEXT("shade")){if(!Exists(S47Hap::HairyStandIn))return nullptr;Spec.Add({S47Hap::HairyStandIn,FVector::ZeroVector,FVector(1),0,0,0,0x0c0c0eu,0,false});}
@@ -2347,6 +2355,7 @@ void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
  for(const auto& P:Props)
  {
   if(!P||!P->bShown||P->Area!=M->Web->Area())continue;
+  if(P->Kind==TEXT("shadeglow"))continue; // only a backlight card for the far shade, never a subject of its own (trail camera)
   FPhotoSubject S;S.Kind=P->Kind;
   for(const FProp::FPart& Pt:P->Parts)
   {

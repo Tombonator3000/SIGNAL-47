@@ -38,6 +38,8 @@ static TAutoConsoleVariable<int32> CVarM1SoftGlow(TEXT("s47.m1.SoftGlow"),1,TEXT
 bool S47M1::SoftGlow(){return CVarM1SoftGlow.GetValueOnAnyThread()!=0;}
 static TAutoConsoleVariable<int32> CVarM1FarShade(TEXT("s47.m1.FarShade"),1,TEXT("M1: the far tall shade (far sign F) gets a stronger cold fill so that it reads against the dark ground at 140 m. 0 = the d166 rim."),ECVF_Default);
 bool S47M1::FarShade(){return CVarM1FarShade.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarM1ShadeSeen(TEXT("s47.m1.ShadeSeen"),1,TEXT("M1: the far tall shade (far sign F) stands in front of a soft card of cold backlight and has a stronger rim, so that it reads as a tall shape at 140 m at night. 0 = as with s47.m1.FarShade alone."),ECVF_Default);
+bool S47M1::ShadeSeen(){return CVarM1ShadeSeen.GetValueOnAnyThread()!=0;}
 // M1-LULL-20261122
 static TAutoConsoleVariable<int32> CVarM1Lull(TEXT("s47.m1.Lull"),1,TEXT("M1 lull: after 75 game minutes with nothing noticed (19:00-05:30, nothing on the ground) one small happening that fits where the player is, at most two a night. 0 = as before."),ECVF_Default);
 bool S47M1::Lull(){return CVarM1Lull.GetValueOnAnyThread()!=0;}
