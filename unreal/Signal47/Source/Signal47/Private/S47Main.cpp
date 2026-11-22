@@ -35,6 +35,7 @@
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
 #include "S47ShadowManTest.h"
+#include "S47M1ViewTest.h"
 #include "S47WaterTankTest.h"
 #include "S47ExposedTest.h"
 #include "S47UfoVisualTest.h"
@@ -150,6 +151,7 @@ void US47Main::Step(double Dt)
 	if (ArroyoTest) ArroyoTest->Step(Dt); // SCEN-ARROYO-20261121
 	if (CairnTest) CairnTest->Step(Dt);
 	if (SchoolYardTest) SchoolYardTest->Step(Dt);
+	if (M1ViewTest) M1ViewTest->Step(Dt);
 	if (ShadowManTest) ShadowManTest->Step(Dt); // SCEN-SHADOWMAN-20261121
 	if (WaterTankTest) WaterTankTest->Step(Dt); // SCEN-WATERTANK-20261121
 	if (ExposedTest) ExposedTest->Step(Dt);

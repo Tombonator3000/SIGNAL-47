@@ -31,7 +31,7 @@ struct FS47EventPlace;
 // M1-REACH-20261121 (S47M1Reach.cpp): the cvar s47.m1.Reach (default 1) holds every change of that round: the background sites told of to a
 // player under a roof, the small SARO sounds leaving a pencil mark, wider hours and places for the floor, humour and the AM caller kept as
 // night records, room 6 and the blackout seen from afar. 0: all as before.
-namespace S47M1{SIGNAL47_API bool Reach();}
+namespace S47M1{SIGNAL47_API bool Reach();SIGNAL47_API bool WhereIAm();SIGNAL47_API bool Lull();SIGNAL47_API bool PowerFelt();SIGNAL47_API int32 PowerSagStage(double T);constexpr double PowerToastDelay=1.5;} // WhereIAm: M1-WHEREIAM-20261122 (cvar s47.m1.WhereIAm, default 1); Lull: M1-LULL-20261122; PowerFelt: M1-POWERFELT-20261122 (cvar s47.m1.PowerFelt, default 1)
 
 // Freeform only (Tom, 8 November: NIGHT31 proposals 1 to 8, and GEIGER). What can happen out in the night, each a real event in the
 // night's rhythm (Content/Director/director.json, system "night"): asked of FS47Rhythm before it starts, counted when it does, with
@@ -153,6 +153,14 @@ public:
  const FS47ShadowMan& ShadowMan() const{return SMan;}
  void DevShadowMan(){bShadowTest=true;SMan.Reset();}
  bool ShadowFigure(FVector& Out) const;
+ // D164 view test (S47M1ViewTest.cpp): a far sign forced (0 arroyo, 1 cairn, 2 tank, 3 feed) as if the player at SARO were due it; its source in
+ // three-space; whether one runs; the town's glow forced; a road-local point in three-space.
+ bool DevFarSign(int32 Kind,FVector& OutSrc,FString& Why);
+ bool DevFarRunning() const{return FarRun.Active>=0;}
+ bool DevGlowOut(FString& Why){return BeginGlowOut(true,Why);}
+ bool DevWorldOf(double RoadX,double RoadZ,FVector& Out) const{return WorldOf(RoadX,RoadZ,Out);}
+ void DevStopFar(){FarRun.Stop();}
+ FString DevNowId() const{return FString::Printf(TEXT("%s/%s age %.1f"),*Now.Id,*Now.Variant,Now.Age);}
  bool ShadowRoot(FVector& OutRoot) const;
  // The Plaza's local metres (x depth into the building, y across; the contract's frame) to the town's three-space, on the hall's floor.
  FVector ShadowWorld(const FVector& Root,const FVector2D& Local) const;
@@ -703,6 +711,19 @@ private:
  static uint32 NeedMask(const FString& Id);
  TArray<FString> SwapOrder(int32 Night) const;
  void StepSwap();
+ // M1-WHEREIAM-20261122: a draw turned away for its PLACE (not driving, not in the building, no view) is drawn again among what fits
+ // where the player is now, at most three a night. Rhythm, day and tier refusals stand. True when it gave its place to another.
+ static bool PlaceRefusal(const FString& Why);
+ static FString PickRedraw(const TArray<FString>& Order,uint32 Sit,const TSet<FString>& Skip);
+ bool RedrawForPlace(const FString& Id,const FString& Why);
+ int32 RedrawNight=0,RedrawCount=0;double FigureNudgeAt=0;
+ // M1-LULL-20261122: the lull fill (StepLull). LullDue: 75 game minutes (LullMinutes) since the last notice, 19:00 to 05:30, under LullMax fills.
+ // LullLastNight/LullLastH: the last notice (any kind, LullNoticed); LullBaseH: where tonight's count began; LullHoldH: the last fill's hour.
+ static constexpr double LullMinutes=75.;static constexpr int32 LullMax=2;
+ static bool LullDue(double Hour,double LastNoticedHour,int32 Done);
+ void LullNoticed();
+ void StepLull();
+ int32 LullNight=0,LullCount=0,LullLastNight=0;double LullBaseH=-1,LullLastH=-1,LullHoldH=-1,LullTryClock=0;
  // LOOP-R10A: a lead the player cannot hear where they are (the dogs and the animals are out on foot only) is given, at its own hour
  // and not an hour late, to a small thing of the Director's heard indoors (S47SmallHints): the crickets stop for the dogs, taps along
  // the fence (at SARO) or the roof (elsewhere) for the animals. The night's forewarning goes with it (S47HapOmen::Forewarn).

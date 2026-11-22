@@ -41,6 +41,13 @@ public:
  static constexpr double LogHour=7.;                                        // the morning log is printed at seven
  static const TCHAR* const Places[3];
  static bool Enabled(); // s47.scen.ArrayOrbs
+ // M1-ORBS-NIGHT-20261122: s47.m1.OrbsNight (1): a forewarning leads to a visit the same evening (the owed visit below), and the
+ // Director's older dusk lights keep off the night before the scenario's first (night 1's evening appointment, around nine, stays). 0 = as before.
+ static bool OrbsNight();
+ static constexpr double OwedFromHour=19.,OwedSpanHours=2.5; // the owed visit's hour is drawn in 19:00 to 21:30 (a visit lasts 5 min at most, the window shuts 23:15)
+ static double OwedHour(int32 GameSeed,int32 Night);
+ // The Director's own dusk visit (its schedule, not the scenario's) is held on this night: the one before the scenario's first.
+ static bool HoldsOldDusk(int32 Night){return Night<FirstNight;}
  static FString PlaceFor(int32 Seed); // the array in about seven games of ten, the yard in two, the flat north in one
  static bool NightOpen(int32 Night){return Night>=FirstNight&&Night<=LastNight;}
  static bool HourOpen(double HourOfDay){return HourOfDay>=FromHour&&HourOfDay<UntilHour;}
@@ -72,6 +79,7 @@ public:
   bool bAtSaro=false;                  // the player is in SARO's area
   bool bNearCabinet=false,bRecording=false; // the field recorder runs within CabinetNearM of S-02's or S-03's cabinet
   bool bGroundFree=true;               // nothing else holds the Director's place (for the close pass)
+  int32 GameSeed=0;                    // the game's seed (the owed visit's hour)
  };
  struct FOut
  {
@@ -83,6 +91,7 @@ public:
   bool bTape=false;      // once a game: the drop-out pattern is on the tape
   bool bLog=false;       // once: the morning log after a visit nobody went out to
   bool bPass=false;      // once a game: ask the Director for the close pass now
+  bool bOwed=false;      // M1-ORBS-NIGHT-20261122: the forewarning has run to its hour with no visit yet and the player is at SARO: start tonight's visit now
  };
  FOut Step(double Dt,const FIn& In,float Roll);
  // A scenario visit began (the Director's Start): its evening's number, 1 the first. Once a night: a second visit the same night

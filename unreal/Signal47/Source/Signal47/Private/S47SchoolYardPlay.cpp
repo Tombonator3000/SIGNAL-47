@@ -305,6 +305,17 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
   const bool bAfter=SYard.VisitOn()>0&&SYard.VisitOn()==Night;
   const int32 Which=bAfter||(SYard.VisitOn()>0&&SYard.VisitOn()==Night-1)?SYard.VisitOn():Night;
   const FString K=bAfter||(SYard.VisitOn()>0&&SYard.VisitOn()==Night-1)?Key(TEXT("prints_after"),Which):Key(TEXT("prints"),Which);
+  // d166: why not found (once in a while, only near them and unfound): the prints were not found by day in the game test and nothing said why.
+  if(O.bPrints&&!F->HasFinding(K)&&SchoolYardPoint(AtPrints,Rx,Rz)&&WorldOf(Rx,Rz,At)&&AwayFrom(At)<FS47SchoolYard::PrintsFoundM+10)
+  {
+   static double LastWhy=0;const double Wall=FPlatformTime::Seconds();
+   if(Wall-LastWhy>4)
+   {
+    LastWhy=Wall;
+    UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard prints not yet found: prop %d, driving %d, away %.1f m (found within %.1f), seen %d, seenlit %d, hour %.1f"),Pr!=nullptr,Driving()?1:0,AwayFrom(At),FS47SchoolYard::PrintsFoundM,
+     Seen(At+FVector(0,.1,0),FS47SchoolYard::PrintsFoundM+2,62)?1:0,SeenLit(At+FVector(0,.1,0),FS47SchoolYard::PrintsFoundM+2,62,LitGround,TEXT("sy_prints"))?1:0,S47Hap::HourOf(F->Clock()));
+   }
+  }
   if(Pr&&O.bPrints&&!F->HasFinding(K)&&!Driving()&&SchoolYardPoint(AtPrints,Rx,Rz)&&WorldOf(Rx,Rz,At)&&AwayFrom(At)<FS47SchoolYard::PrintsFoundM&&SeenLit(At+FVector(0,.1,0),FS47SchoolYard::PrintsFoundM+2,62,LitGround,TEXT("sy_prints")))
   {
    F->RecordEvidence(K,FS47SchoolYard::PrintsRecord(Pl.Id,K.Contains(TEXT("_after_"))));

@@ -7,6 +7,8 @@
 namespace S47ArrayOrbsLocal
 {
  TAutoConsoleVariable<int32> CvArrayOrbs(TEXT("s47.scen.ArrayOrbs"),1,TEXT("Scenario A, the lights over the antennas (ALIEN_SCENARIOS_20261121): 1 nights 2 to 7, 18:30 to 23:15, the dusk orbs' visits carry the receiver's drop-outs on S-02 and S-03, the cabinets' pilots in step, Earl on 1420, the fourth light over the truck from the third evening, the tape at the cabinet, the morning log and S-03's scorch, and once from night 5 after 22 the close pass; 0 the dusk orb exactly as before."));
+ TAutoConsoleVariable<int32> CvOrbsNight(TEXT("s47.m1.OrbsNight"),1,TEXT("M1 orbs night: scenario A's forewarning always leads to a visit the same evening (seen from the yard and the control room), and the Director's older dusk lights do not come the night before the scenario's first. 0 = as before."),ECVF_Default);
+ constexpr uint32 SaltOwed=0x4f574431u;
  constexpr uint32 SaltPlace=0x414f5031u,SaltTarget=0x414f5432u,SaltDrop=0x414f4433u;
  // The words a record may not have (the brief's list, as the cattle guard's Plain).
  bool Plain(const FString& Text)
@@ -22,6 +24,12 @@ namespace S47ArrayOrbsLocal
 const TCHAR* const FS47ArrayOrbs::Places[3]={TEXT("array"),TEXT("saro_yard"),TEXT("land:flat_north")};
 
 bool FS47ArrayOrbs::Enabled(){return S47ArrayOrbsLocal::CvArrayOrbs.GetValueOnGameThread()!=0;}
+bool FS47ArrayOrbs::OrbsNight(){return S47ArrayOrbsLocal::CvOrbsNight.GetValueOnAnyThread()!=0;}
+double FS47ArrayOrbs::OwedHour(int32 GameSeed,int32 Night)
+{
+ // The seed's and the night's: a Continue draws the same hour.
+ return OwedFromHour+OwedSpanHours*FS47NightRhythm::Roll(GameSeed,Night,S47ArrayOrbsLocal::SaltOwed);
+}
 
 FString FS47ArrayOrbs::PlaceFor(int32 Seed)
 {
@@ -105,6 +113,9 @@ FS47ArrayOrbs::FOut FS47ArrayOrbs::Step(double Dt,const FIn& In,float Roll)
  LastDrop=0;
  if(!HourOpen(In.Hour)){P=PassNight>0?EPhase::Done:EPhase::Waiting;return O;}
  P=VisitNight==In.Night?EPhase::After:EPhase::Forewarning;
+ // M1-ORBS-NIGHT-20261122: the forewarning is a promise. Past the night's own hour, with the player at SARO (the yard counts), and no visit
+ // yet tonight: ask for it now. (The pure part only says when; the Director starts it and retries until the window shuts.)
+ if(P==EPhase::Forewarning&&OrbsNight()&&In.bAtSaro&&!In.bVisit&&In.Hour>=OwedHour(In.GameSeed,In.Night))O.bOwed=true;
  // Earl, the evenings after the first visit, once a game.
  if(CallerNight==0&&Evening>0&&VisitNight<In.Night&&CallerHour(In.Hour))O.bCaller=true;
  // The close pass: once a game, from night 5 after 22, after the third evening; a night's draw; never on top of anything.
@@ -263,6 +274,24 @@ bool FS47ArrayOrbs::SelfTest(TArray<FString>& Lines)
   In.Night=6;const bool bPass=G.Step(.05,In,.1f).bPass;G.PassStarted(6);In.Night=7;const bool bAfter=G.Step(.05,In,.1f).bPass;
   Check(!bBefore&&!bSame&&bNext&&!bOnce&&!bPassEarly&&!bPassHour&&!bHeld&&!bNight4&&!bMiss&&!bMissAgain&&bPass&&!bAfter&&G.Phase()==EPhase::Done,
    TEXT("Earl the evening after the first visit, once; the close pass once a game, nights 5 to 7 after 22, after the third evening, never on held ground"));
+ }
+ // M1-ORBS-NIGHT-20261122: the forewarning's owed visit: never before its hour, only with the player at SARO, once the night has its visit it is
+ // not asked again, and the older dusk lights are held only the night before the scenario's first.
+ {
+  bool bHourOk=true,bSpread=false;double Lo=99,Hi=0;
+  for(int32 Seed=1;Seed<=200;++Seed)for(int32 N=FirstNight;N<=LastNight;++N){const double H=OwedHour(Seed,N);bHourOk&=H>=OwedFromHour&&H<OwedFromHour+OwedSpanHours&&H==OwedHour(Seed,N)&&H+.1<UntilHour;Lo=FMath::Min(Lo,H);Hi=FMath::Max(Hi,H);}
+  bSpread=Hi-Lo>1.5;
+  FS47ArrayOrbs G;FIn In;In.bLive=true;In.bAtSaro=true;In.Night=3;In.GameSeed=77;
+  const double H0=OwedHour(77,3);
+  In.Hour=H0-.1;const bool bEarly=G.Step(.05,In,.9f).bOwed;
+  In.Hour=H0+.01;const bool bDue=G.Step(.05,In,.9f).bOwed&&G.Phase()==EPhase::Forewarning;
+  In.bAtSaro=false;const bool bAway=G.Step(.05,In,.9f).bOwed;In.bAtSaro=true;
+  In.Hour=23.3;const bool bShut=G.Step(.05,In,.9f).bOwed;
+  In.Hour=H0+.01;G.VisitBegan(3,3*86400.-4*3600.);In.bVisit=true;In.Age=3;const bool bUpNow=G.Step(.05,In,.9f).bOwed;
+  G.VisitEnded(3,3*86400.-3.9*3600.,true);In.bVisit=false;const bool bAfter=G.Step(.05,In,.9f).bOwed;
+  In.Night=1;In.Hour=20;FS47ArrayOrbs F;const bool bN1=F.Step(.05,In,.9f).bOwed;
+  Check(bHourOk&&bSpread&&!bEarly&&bDue&&!bAway&&!bShut&&!bUpNow&&!bAfter&&!bN1&&HoldsOldDusk(1)&&!HoldsOldDusk(2)&&!HoldsOldDusk(8),
+   TEXT("M1 orbs night: the owed visit comes from its hour (19:00 to 21:30, the seed's) with the player at SARO, never early, never after 23:15, never twice a night, never on night 1; the older dusk lights are held on night 1 only"));
  }
  // Save and load; off with the switch or outside a live game.
  {

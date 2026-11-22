@@ -448,6 +448,9 @@ private:
  bool bAOrbsTest=false,bAOrbsVisit=false,bAOrbsWasOut=false,bAOrbsTruck=false,bAOrbsTold=false,bAOrbsPass=false;
  int32 AOrbsDrop=0,AOrbsLights=0;
  double AOrbsCallTry=0,AOrbsPassTry=0,AOrbsVisitClock=-1;
+ // M1-ORBS-NIGHT-20261122: the owed visit's next try, the night its tries are counted for and how many there were (not saved).
+ double AOrbsOwedTry=0;int32 AOrbsTriesNight=0,AOrbsTries=0;
+ bool ArrayOrbsHoldsDusk() const; // the Director's own dusk visit is held tonight (the night before the scenario's first)
  bool ArrayOrbsLive() const;
  // At the start of a dusk_orb (or the flat's low lights): whether this visit is the scenario's, and where it hangs (Start's Anchor).
  bool ArrayOrbsTake(const FString& Id);
@@ -455,5 +458,5 @@ private:
  void ArrayOrbsEnded();
  void StepArrayOrbs(double Dt);
  // The flat north's evening: the low lights over land:flat_north in place of the dusk orb's visit (true: started).
- bool StartArrayOrbsFlat();
+ bool StartArrayOrbsFlat(bool bOwed=false);
 };

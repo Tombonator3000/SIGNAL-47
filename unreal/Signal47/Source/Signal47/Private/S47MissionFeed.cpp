@@ -246,6 +246,8 @@ bool FS47MissionFeed::RoomMid(const FString& Room,FVector& Out) const
  if(!S47TownRemodel::DayGraph(Building(),Ns,Es,MainIn))return false;
  const FString Want=FString::Printf(TEXT("%s:%s:mid"),*Building(),*Room);
  for(const auto& N:Ns)if(N.Id==Want){Out=FVector(N.X,FloorAtXZ(N.X,N.Z),N.Z);return true;}
+ FVector Spot; // no middle node (a counter stands on it): the nearest clear spot
+ if(S47TownRemodel::RoomSpot(Building(),Room,Spot)){Out=FVector(Spot.X,FloorAtXZ(Spot.X,Spot.Z),Spot.Z);return true;}
  return false;
 }
 bool FS47MissionFeed::BackDoor(FVector& OutOutside) const
@@ -787,7 +789,7 @@ void FS47MissionFeed::StartVisit()
  {
   FS47RhythmNow Rhythm=M->Rhythm->ReadNow();Rhythm.bNearForced=bDevForced;
   const FS47Verdict Verdict=M->Rhythm->May(TEXT("field_visit"),Rhythm);
-  if(!Verdict.bMay&&(Verdict.Why==TEXT("rest")||Verdict.Why==TEXT("spacing")||Verdict.Why.ToString().StartsWith(TEXT("slot_taken:"))))return;
+  if(!Verdict.bMay&&(Verdict.Why==TEXT("rest")||Verdict.Why==TEXT("spacing")||Verdict.Why.ToString().StartsWith(TEXT("slot_taken:"))||(Verdict.Why==TEXT("outside_hours")&&Verdict.Detail.Contains(TEXT("not yet")))))return; // (their hours open later than one: the wait goes on, it is not a refusal)
  }
  PendingVisitNight=0;
  // Refused tonight by the rhythm (a danger had tonight, or a taking under way), or no body to show: the wait comes again another night.

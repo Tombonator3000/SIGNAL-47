@@ -50,6 +50,7 @@ void FS47FeedStoreTest::Shot(const FString& Name,double BodyM)
 void FS47FeedStoreTest::Finish(bool Good,const FString& Why)
 {
  if(bDone)return;bDone=true;
+ UE_LOG(LogTemp,Display,TEXT("S47: feed store test %s: %s (stage %d)"),Good?TEXT("PASS"):TEXT("FAIL"),*Why,Stage); // every exit says why (d166: the installed d165 exited rc 1 without a line)
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);
  S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("stage"),Stage);S47J::Set(O,TEXT("close_pictures"),Close);
  const FS47MissionFeed* T=M&&M->Freeform&&M->Freeform->Director&&M->Freeform->Director->Mission()?M->Freeform->Director->Mission()->Feed():nullptr;
@@ -163,7 +164,7 @@ void FS47FeedStoreTest::Step(double Dt)
  {
   // The Director's rest after the session's start (real seconds) would refuse the visit for the night; a player reaches 01:05 long after it.
   {FS47RhythmNow Rn;if(F.Director)F.Director->FillRhythm(Rn);if(Rn.RestLeft>=1){if(Now-At>240)Finish(false,TEXT("the Director's rest did not end within 240 s"));return;}}
-  const double Target=Night*86400.+(Night>=22?0.:3600.)+5*60.; // five past one (past midnight on night 22 and later)
+  const double Target=Night*86400.+(Night>=22?0.:3600.)+95*60.; // the visit needs their hours (the rhythm), not only one o'clock
   if(!Check(Target>F.Clock()&&F.TestAdvance(Target-F.Clock()),TEXT("the clock moved past the wait's hour")))return;
   Stage=6;At=Now;return;
  }
@@ -172,6 +173,7 @@ void FS47FeedStoreTest::Step(double Dt)
   // Inside, the lamp on, in the main room, looking at the door the body comes toward.
   FVector Stand,Look;
   if(!T->WatchSpot(Stand,Look)){Finish(false,TEXT("no spot to watch from"));return;}
+  {const FString Bld=T->PlaceId()==TEXT("sheriff")?TEXT("sheriff"):TEXT("feed");for(const TCHAR* Dr:{TEXT("D3"),TEXT("D4"),TEXT("D5")})S47TownRemodel::SetDoor(Bld,Dr,true);} // the body's way to the shop stands open, so that a player watching the door sees it come (the fixture's framing)
   StandAt(Stand.X,Stand.Z,Look.X,Look.Z,1.2);if(Lamp)Lamp->bOn=true;
   if(!T->InBuilding()){if(Now-At>20)Finish(false,TEXT("the watch spot is not inside the building"));return;}
   Stage=7;At=Now;return;
