@@ -130,13 +130,14 @@ class MB:
         self.prio.append(prio)
 
     def loft(self, rings, mat, xf=I4, closed=True, mats=None, split=(), cap0=None, cap1=None, prio=1.0, cap_prio=None,
-             loop=False, end_caps=None):
+             loop=False, end_caps=None, lrings=None):
         """Quads between consecutive rings (lists of local points, equal counts). A ring is a closed loop unless closed=False.
         Rows run from ring i to i+1; with points ordered counter-clockwise about +z, rows whose rings rise face outward.
         cap0/cap1 close the first ring (facing back along the rows) and the last ring (facing forward) with an n-gon.
-        loop joins the last ring back to the first. end_caps (open rings with loop=True): n-gons over the profile at the two ends."""
+        loop joins the last ring back to the first. end_caps (open rings with loop=True): n-gons over the profile at the two ends.
+        lrings: the same rings before a deformation, stored as 'lp' (so a shader can draw on the undeformed shape)."""
         nr, nv = len(rings), len(rings[0])
-        idx = [[self.vert(p, xf) for p in ring] for ring in rings]
+        idx = [[self.vert(p, xf, local=(lrings[i][j] if lrings else None)) for j, p in enumerate(ring)] for i, ring in enumerate(rings)]
         loc = [[Vector(p) for p in ring] for ring in rings]
         nseg = nv if closed else nv - 1
         rows = [(i, i + 1) for i in range(nr - 1)] + ([(nr - 1, 0)] if loop else [])
@@ -250,7 +251,8 @@ class MB:
             uvs = [(o.x + l.vert.co[a], o.y + l.vert.co[b]) for l in f.loops]
             self.face([ids[l.vert.index] for l in f.loops], uvs, matfn(f) if matfn else mat, prio)
 
-    def build(self, mats, sharp_deg=40.0, collection=None):
+    def build(self, mats, sharp_deg=40.0, collection=None, post=None):
+        """post(bm): runs on the quads before the smoothing flags and the triangulation (local refinement, deformation)."""
         me = bpy.data.meshes.new(self.name)
         me.from_pydata([tuple(v) for v in self.v], [], self.f)
         uvl = me.uv_layers.new(name='UVMap')
@@ -270,6 +272,8 @@ class MB:
         (collection or bpy.context.scene.collection).objects.link(ob)
         bm = bmesh.new()
         bm.from_mesh(me)
+        if post:
+            post(bm)
         lim = math.radians(sharp_deg)
         for f in bm.faces:
             f.smooth = True
@@ -681,12 +685,16 @@ def to_srgb(x):
     return np.where(x <= 0.0031308, x * 12.92, 1.055 * np.power(x, 1 / 2.4) - 0.055)
 
 
-def save_png(path, rgb):
-    """rgb (h, w, 3), already encoded 0..1, bottom row first (Blender's pixel order); written 8-bit, no colour transform."""
+def save_png(path, rgb, dither=True):
+    """rgb (h, w, 3), already encoded 0..1, bottom row first (Blender's pixel order); written 8-bit, no colour transform.
+    dither: triangular (TPDF) noise of one 8-bit step before the rounding, so smooth gradients do not band (fixed seed)."""
     h, w = rgb.shape[:2]
     im = bpy.data.images.new(os.path.basename(path), w, h, alpha=False)
     im.colorspace_settings.name = 'Non-Color'
     rgba = np.ones((h, w, 4), np.float32)
+    if dither:
+        rng = np.random.default_rng(47)
+        rgb = rgb + (rng.random(rgb.shape, np.float32) - rng.random(rgb.shape, np.float32)) / 255.0
     rgba[..., :3] = np.clip(rgb, 0, 1)
     im.pixels.foreach_set(rgba.ravel())
     im.filepath_raw = path

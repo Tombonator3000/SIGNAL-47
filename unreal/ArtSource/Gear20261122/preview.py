@@ -22,12 +22,12 @@ OUT = os.path.join(HERE, 'previews')
 LIT = os.path.join(L.ASSETS, 'previews')
 VIEWS = {
     'lantern': {'dir': 'Lantern', 'fbx': ['SM_Lantern'], 'az': -112, 'el': 16, 'on': {}, 'lit': {'Bulb': 12.0, 'Globe': 3.0}},
-    'cup': {'dir': 'Cup', 'fbx': ['SM_Cup'], 'az': -118, 'el': 30, 'on': {}, 'lit': None},
+    'cup': {'dir': 'Cup', 'fbx': ['SM_Cup'], 'az': -118, 'el': 38, 'on': {}, 'lit': None},
     'cigarette': {'dir': 'Cigarette', 'fbx': ['SM_Cigarette_Pack', 'SM_Cigarette_Lighter', 'SM_Cigarette'], 'az': -100, 'el': 30,
                   'place': {'SM_Cigarette_Pack': ((0.0, 0.0, 0.0), -16), 'SM_Cigarette_Lighter': ((0.052, 0.016, 0.0), -10),
                             'SM_Cigarette': ((-0.040, -0.036, 0.0040), -8)},
                   'on': {'Ember': 6.0}, 'lit': {'Ember': 14.0}},
-    'flood': {'dir': 'Floodlight', 'fbx': ['SM_Floodlight'], 'az': 38, 'el': 14, 'wall': True, 'on': {},
+    'flood': {'dir': 'Floodlight', 'fbx': ['SM_Floodlight'], 'az': 64, 'el': 16, 'wall': True, 'on': {},
               'lit': {'LampFace_01': 10.0, 'LampFace_02': 10.0}},
 }
 
@@ -89,7 +89,8 @@ def scene_for(key, v, lit):
     grey = L.lin((0.47, 0.47, 0.47))
     bpy.ops.mesh.primitive_plane_add(size=1)
     bd = bpy.context.active_object
-    bd.data.materials.append(flat('backdrop', grey))
+    # the wall behind the flood a warmer, lighter plaster so the grey wall plate and arm read against it
+    bd.data.materials.append(flat('backdrop', L.lin((0.60, 0.57, 0.52)) if v.get('wall') else grey))
     if v.get('wall'):
         bd.rotation_euler = Euler((0, math.radians(90), 0))
         bd.location = (lo.x - 0.0005, c.y, c.z)
