@@ -88,6 +88,10 @@ namespace
  const TCHAR* const RockC=TEXT("/Game/Free/Desert/namaqualand_boulder_03/StaticMeshes/namaqualand_boulder_03.namaqualand_boulder_03"); // 2.4 x 3.1 x 1.5 m
  const TCHAR* const RockD=TEXT("/Game/Free/Desert/namaqualand_boulder_05/StaticMeshes/namaqualand_boulder_05.namaqualand_boulder_05"); // 1.4 x .7 x .5 m
  const TCHAR* const RockE=TEXT("/Game/Free/Desert/namaqualand_rocks_01/StaticMeshes/namaqualand_rocks_01.namaqualand_rocks_01");     // a spill of stones
+ // SCEN-JN-LOOK-20261122 (d173, K's pictures: «a plain white box by the trough»): the trough's block of stock salt is the farm yard's own
+ // salt lick (ArtSource/Lived/farmyard yard_props.salt_lick: the block on an old tyre, a mineral tub a metre off; its foot on the ground
+ // at its origin, true size at a scale of 1, its own materials; cooked with the farm, S47FarmDressing's lick_tank and lick_pen).
+ const TCHAR* const SaltLick=TEXT("/Game/Lived/Farmyard/SM_Yard_SaltLick.SM_Yard_SaltLick");
  bool Have(const TCHAR* Path){return FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Path)));}
  TArray<FPart> PartsOf(const FString& Kind)
  {
@@ -112,7 +116,9 @@ namespace
   }
   if(Kind==TEXT("stake"))return {{Cube,{0,.65,0},{.05,1.3,.05},Wood,0,2},{Cube,{.13,1.15,0},{.26,.13,.012},Flag,0,0},{Cube,{.6,.04,.3},{.04,.08,.04},Wood,0,0}};
   if(Kind==TEXT("shack"))return {{Cube,{0,1.2,0},{4.5,2.4,3.2},Wood,0,0},{Cube,{0,2.6,0},{5,.12,3.8},Rust,0,8},{Cube,{2.26,1,.2},{.05,2,.9},Dark,0,0},{Cube,{-2.265,1.3,0},{.03,1,1.2},Dark,0,0}}; // LAND-PLACES-FIXES-20261114: the window on the west wall (toward the highway and SARO), where shack_lamp lights it
-  if(Kind==TEXT("trough"))return {{Cube,{0,.32,0},{3.2,.64,.9},Rust,0,0},{Cube,{0,.62,0},{3,.03,.7},Dark,0,0},{Cube,{2.6,.2,.8},{.4,.4,.4},Pale,12,0},{Cube,{-3,.6,-1},{.1,1.2,.1},Wood,0,5}};
+  // (the salt: the yard's model where the build has it, else a block of trace-mineral salt, rust-brown, not the white box it was)
+  if(Kind==TEXT("trough"))return {{Cube,{0,.32,0},{3.2,.64,.9},Rust,0,0},{Cube,{0,.62,0},{3,.03,.7},Dark,0,0},
+   Have(SaltLick)?FPart{SaltLick,{2.6,0,.8},{1,1,1},0,12,0}:FPart{Cube,{2.6,.2,.8},{.4,.4,.4},0x8a5e46,12,0},{Cube,{-3,.6,-1},{.1,1.2,.1},Wood,0,5}};
   if(Kind==TEXT("cairn"))return {{Ball,{0,.3,0},{1.5,.7,1.3},Stone,0,0},{Ball,{.2,.8,.1},{1,.55,.9},Stone,40,0},{Ball,{0,1.2,0},{.6,.4,.6},Stone,10,0},{Cube,{.05,1.65,0},{.05,.7,.05},Wood,0,6}};
   // PT-SAUCER-ROCK-20261109 (Tom: at Saucer Rock and nothing there). A pillar of pale rock with a wide flat cap balanced on it, a
   // cup and saucer, seen from the track by day and as a shape against the sky at night; a ring of stones round its foot with the
