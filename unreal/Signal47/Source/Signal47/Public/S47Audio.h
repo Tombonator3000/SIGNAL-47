@@ -174,7 +174,7 @@ public:
 	void AmRadioThree(TOptional<FVector> At); // amRadio(at | null)
 	bool RadioOn() const { return Am.Out.IsValid(); }
 	FVector AmRadioPosition() const { return Am.At; }
-	void Beep(float Freq = 1200.f, float Dur = 0.08f, float Gain = 0.12f, float When = 0.f, const FString& Type = TEXT("square"));
+	void Beep(float Freq = 1200.f, float Dur = 0.08f, float Gain = 0.12f, float When = 0.f, const FString& Type = TEXT("square"), TSharedPtr<FS47AudioNode> Dest = nullptr); // FIRSTHOUR-20261122: Dest (the truck radio's speaker, RadioIn); unset: the effects bus as before
 	void HoldThunder(float Level);
 	void Thunder(float Strength = 0.6f);
 	void Gasp(float When = 0.f);

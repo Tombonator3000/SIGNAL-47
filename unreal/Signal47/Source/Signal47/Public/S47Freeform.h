@@ -153,6 +153,11 @@ public:
  bool ChargeEmergencyFeederFuse();
  bool CanRegisterPhotoEvidence() const;
  TArray<FS47Task> Tasks() const;
+ // FIRSTHOUR-20261122 (s47.loop.FirstHour, S47FirstDay.cpp): at 08:00 on day 2, THE REPEATED INTERVAL opened on the first night, its source
+ // RefClock (the barn's frame, or the 00:41 turn), the barn's observation a lead (Lead, empty: none), with the case's own message and the
+ // phase's sound; while it waits for its first test NOW has a row for each test it offers (FirstHourCaseRows). False: it was open already.
+ bool OpenFirstHourCase(double RefClock,const FString& Lead);
+ bool FirstHourCaseRows(TArray<FS47Task>& Result) const;
  void OpenOperations();
  void OpenTracking();
  void OpenBearingPlot(); // LOOP-R5A-20261117: PLOT A BEARING FROM STATION, April's figure (FS47SaroKnows::PlotBearing)

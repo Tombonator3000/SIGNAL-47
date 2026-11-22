@@ -37,7 +37,10 @@ struct FS47EventPlace;
 // M1-REACH-20261121 (S47M1Reach.cpp): the cvar s47.m1.Reach (default 1) holds every change of that round: the background sites told of to a
 // player under a roof, the small SARO sounds leaving a pencil mark, wider hours and places for the floor, humour and the AM caller kept as
 // night records, room 6 and the blackout seen from afar. 0: all as before.
-namespace S47M1{SIGNAL47_API bool Reach();SIGNAL47_API bool Room6Seen();SIGNAL47_API bool WhereIAm();SIGNAL47_API bool SoftGlow();SIGNAL47_API bool FarShade();SIGNAL47_API bool ShadeSeen();SIGNAL47_API bool Lull();SIGNAL47_API bool LullHeard();SIGNAL47_API bool RedrawSite();SIGNAL47_API bool HeardBand();SIGNAL47_API bool RadioWakes();SIGNAL47_API bool PowerFelt();SIGNAL47_API int32 PowerSagStage(double T);constexpr double PowerToastDelay=1.5;} // Room6Seen: M1-ROOM6SEEN-20261122 (cvar s47.m1.Room6Seen, default 1: the lit window of room 6 a blue additive glow card seen from the road, counted as seen only within 700 m, 0 = as d168); SoftGlow: M1-SOFTGLOW-20261122 (cvar s47.m1.SoftGlow, default 1: the town's glow a soft additive dome, 0 = the old ball); FarShade: cvar s47.m1.FarShade, default 1 (the far tall shade's cold fill, 0 = as d166); WhereIAm: M1-WHEREIAM-20261122 (cvar s47.m1.WhereIAm, default 1); Lull: M1-LULL-20261122; PowerFelt: M1-POWERFELT-20261122 (cvar s47.m1.PowerFelt, default 1)
+namespace S47M1{SIGNAL47_API bool Reach();SIGNAL47_API bool Room6Seen();SIGNAL47_API bool WhereIAm();SIGNAL47_API bool SoftGlow();SIGNAL47_API bool FarShade();SIGNAL47_API bool ShadeSeen();SIGNAL47_API bool Lull();SIGNAL47_API bool LullHeard();SIGNAL47_API bool RedrawSite();SIGNAL47_API bool HeardBand();SIGNAL47_API bool RadioWakes();SIGNAL47_API bool PowerFelt();SIGNAL47_API int32 PowerSagStage(double T);constexpr double PowerToastDelay=1.5;
+ // FIRSTHOUR-20261122: the truck's radio switched on by itself for Secs (the dial lit) and off again after, as unease 6 has it (RadioWakes);
+ // true when the set is on now (it was, or it woke). Nothing when there is no radio in the cab.
+ SIGNAL47_API bool WakeCarRadio(US47Main* Main,double Secs);} // Room6Seen: M1-ROOM6SEEN-20261122 (cvar s47.m1.Room6Seen, default 1: the lit window of room 6 a blue additive glow card seen from the road, counted as seen only within 700 m, 0 = as d168); SoftGlow: M1-SOFTGLOW-20261122 (cvar s47.m1.SoftGlow, default 1: the town's glow a soft additive dome, 0 = the old ball); FarShade: cvar s47.m1.FarShade, default 1 (the far tall shade's cold fill, 0 = as d166); WhereIAm: M1-WHEREIAM-20261122 (cvar s47.m1.WhereIAm, default 1); Lull: M1-LULL-20261122; PowerFelt: M1-POWERFELT-20261122 (cvar s47.m1.PowerFelt, default 1)
 
 // Freeform only (Tom, 8 November: NIGHT31 proposals 1 to 8, and GEIGER). What can happen out in the night, each a real event in the
 // night's rhythm (Content/Director/director.json, system "night"): asked of FS47Rhythm before it starts, counted when it does, with
@@ -587,7 +590,8 @@ public:
  static const TArray<FFirstBeat>& FirstBeatsFor(bool bNight1);
  // The longest stretch in real minutes between the sure moments of a schedule (its bSure beats and the fixed anchors from Start to
  // the night's last word), for the self-test and the timeline.
- static double Night1LongestGap(const TArray<FFirstBeat>& Beats,double Start,double End);
+ // bMission1945: the planned mission's log and Dale's line at 19:45 is one of them (not with the first hour: the burst opens it).
+ static double Night1LongestGap(const TArray<FFirstBeat>& Beats,double Start,double End,bool bMission1945=true);
  // PT159-NIGHT1-FIX-20261121 (the d159 playtest: every day lesson "not met (window over)" at 19:00). What StepFirstDay does with one
  // tick, pure, so the self-test walks the same path: the first shift (the tutorial) no longer holds the paced day back (it held
  // everything until 19:00 when the training card ran long); a sure lesson waits for something else only so long (BusyWaitFor
@@ -607,6 +611,69 @@ public:
  // Real minutes from 08:00 on day 1 to Hour on an unheld clock (daylight 13 h in 30 minutes, the dark 11 h in 45).
  static double FirstRealMinutes(double Hour);
  static bool FirstDaySelfTest(TArray<FString>& Lines);
+ // FIRSTHOUR-20261122 (s47.loop.FirstHour, 1 by default, and only with s47.loop.Night1; Tom 22 Nov: «Ta nr 1», the proposal "Night One
+ // Is One Line", ~/scratch-bm/m1-20261121/FIRST_HOUR_PROPOSAL.md). Night 1 on one line, from the noon slip to the morning: the burst
+ // between 22:00 and 22:15 at the receiver (or on the truck's radio) points at the Alderete barn and opens the mission there; the truck's
+ // radio wakes by the farm and the barn answers in threes (the night's one FLARES hit); a small figure in the hay door that only the
+ // enlarger shows; at 00:41 the dishes turn with the rack's relays and their red lamps blinking as one; at 08:00 the pay slip of the
+ // chores, Ward's receipt on the telex and THE REPEATED INTERVAL with its tests on NOW. 0: night 1 exactly as before.
+ static bool FirstHourOn();
+ // Each beat of it, for the log and the game test (-S47FirstHourTest): "S47: first hour: <id> at HH:MM <heard|seen|text>". Not saved.
+ enum class EFirstHow:uint8{Heard,Seen,Text};
+ struct FFirstHourRec{FString Id;double Clock=0;EFirstHow How=EFirstHow::Text;};
+ void FirstHourBeat(const TCHAR* Id,EFirstHow How);
+ static void TellFirstHour(US47Main* Main,const TCHAR* Id,EFirstHow How);
+ const TArray<FFirstHourRec>& FirstHourBeats() const{return FirstHourLog;}
+ static const TCHAR* FirstHowWord(EFirstHow How){return How==EFirstHow::Heard?TEXT("heard"):How==EFirstHow::Seen?TEXT("seen"):TEXT("text");}
+ // The pure rules (FirstHourSelfTest). The night-1 burst's hour (22:00 to 22:15 with the first hour, 22:00 to 23:15 without), its spread
+ // (a branch back narrows it: 20 degrees with none, 12 with the west branch), and where it may come: in the building (1), in the truck
+ // through its radio (2), or it waits (0). The beats each route is held to (Routes: 1 went out, 2 stayed home, 3 both), and the
+ // longest stretch in real minutes between heard or seen beats (FirstRealMinutes), with the beats on either side of it.
+ static double FirstBurstHourFor(int32 Seed,bool bFirstHour);
+ static double FirstHourSpread(int32 Branches);
+ static int32 FirstHourBurstVia(bool bForced,bool bInBuilding,bool bDriving,bool bFirstHourNight1);
+ struct FFirstHourWant{const TCHAR* Id;double From,Until;uint8 Routes;};
+ static const TArray<FFirstHourWant>& FirstHourWants();
+ static double FirstHourLongest(const TArray<TPair<double,FString>>& Beats,FString& OutFrom,FString& OutTo);
+ static bool FirstMorningDue(double Hour,bool bAtSaro,bool bDone){return !bDone&&bAtSaro&&Hour>=32.&&Hour<FirstFoundUntil+1.;}
+ // Ward's receipt (no judgement of the photograph and no pay: PHOTO-OWN's Ward is Tom's to decide): the burst, the 00:41 slew and what is
+ // filed with the case, the barn's frame (Frame: its id; empty for the stay-home route) or the printer's strip. Pure.
+ static FString FirstHourTelex(const FString& BurstClock,double BurstAz,const FString& SlewText,const FString& Frame,const FString& FrameClock);
+ static FString FirstHourCaseRow(int32 Test);
+ static bool FirstHourSelfTest(TArray<FString>& Lines);
+ // The night-1 burst went the first hour's way (its site at the barn, variant "firsthour"); the noon slip's wedge is kept on the map
+ // beside the burst's (its circle ticked as followed up) while the burst's lead lasts.
+ bool FirstHourSite() const;
+ bool FirstHourKeepsWedge(int32 SlipDay,double Clock) const;
+ // The small figure in the barn's hay door (glimpse_quarouble, S47Tripo5): shown (Foot in this area's three metres, facing Yaw) or
+ // hidden; its drawn parts for the camera while shown (FS47FreeformDirector::TagPhoto: claim strange.visor.n1.barn, the enlarger's only).
+ bool FirstHourFigure(bool bShow,const FVector& Foot=FVector::ZeroVector,double Yaw=0);
+ bool FirstHourFigureShown() const{return bFhFigure;}
+ bool FirstHourFigureSubject(FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const;
+ // A developed print collected at the wet bench: with the barn figure's small target on it, a thought (S47PhotoLab, the game test).
+ void FirstHourPrintCollected(const FString& ShotId);
+ static constexpr const TCHAR* FirstHourBarnTail=TEXT(".barn");
+ // The 00:41 turn's relays heard and its beacons held (the game test reads them), and the game test's paced seconds: what a hop of the
+ // clock (TestAdvance) would have been at x1, so that the lessons' spacing and the Later timers keep their real pace.
+ int32 FirstHourClacks() const{return FhClacks;}
+ bool FirstHourBeaconsHeld() const{return FhBlinkN>0;}
+ void TestPaced(double Seconds){if(FMath::IsFinite(Seconds)&&Seconds>0)Paced+=Seconds;}
+ // (Review, 22 Nov.) The schedule with the first hour (FirstBeats when it is on): the paced night and one printer line between 19:25 and
+ // 19:50 (n1_watch: the night watch opens, the dishes on remote, where a burst would print), in the hour the 19:45 opening used to fill.
+ static const TArray<FFirstBeat>& FirstBeatsFirstHour();
+ // A player who stays at SARO, from the tables (the stay-home route's FirstHourWants, the schedule's beats a player in the building gets)
+ // and the one anchor that is no table's (the dusk orb at 18:30): (hour, id), for the self-test's gap.
+ static TArray<TPair<double,FString>> FirstHourHome();
+ // Seen is a beat the player has in the picture: At (UE) projected into the middle of the view (a fifth off each side), no trace. A
+ // watch logs Id as seen the first frame it is, within Seconds (paced) of now; never looked at, it is not a beat (the log says so).
+ static bool FirstHourInView(const US47Main* Main,const FVector& AtUE);
+ void FirstHourWatch(const TCHAR* Id,const FVector* AtUE,int32 N,double Seconds);
+ static void WatchFirstHour(US47Main* Main,const TCHAR* Id,const FVector& AtUE,double Seconds);
+ // The chores whose pay waits for the morning's slip, and the morning's steps done (the slip, Ward's receipt, the case: each tried
+ // until it has gone, so that a Continue between them loses none), saved ("fhHeld", "fhMorning"). For the game test and F10.
+ static constexpr int32 FhMorningSlip=1,FhMorningTelex=2,FhMorningCase=4;
+ int32 FirstHourHeld() const{return FhHeld.Num();}
+ int32 FirstHourMorningSteps() const{return FhMorning;}
 
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp; TODO NIGHT31-20261108 and ANYWHERE-20261108, Tom 8 November: «hendelser ved gården
  // kan komme hvor som helst i verdenen»). Nine more of the night's happenings, each at one place of the catalogue beyond the farm and
@@ -1242,4 +1309,34 @@ private:
  bool Night1ChoreDone(const FString& Beat); // the lesson's chore is done now
  double FirstBearing() const;
  void TurnFirstArray(bool bFound);
+ // FIRSTHOUR-20261122 (S47FirstDay.cpp): the beats so far (reserved in Begin, cleared when night 1 is planned), how the beat now being
+ // said is perceived (set by Night1Tell and the printer), the beacons held at the 00:41 turn (which dish, its blink before; 32 at most),
+ // the relays heard and the figure shown. The morning is once a game (its steps FhMorning, its record "firsthour-morning" once the case is open).
+ TArray<FFirstHourRec> FirstHourLog;
+ EFirstHow FhHow=EFirstHow::Heard;
+ static constexpr int32 FhBeaconMax=32;
+ int32 FhBlinkDish[FhBeaconMax]={};
+ FVector2D FhBlinkWas[FhBeaconMax];
+ int32 FhBlinkN=0,FhClacks=0;
+ bool bFhFigure=false;
+ // (review) the held chores (beat ids) and the morning's steps (FhMorning bits), saved; when the morning stepped (Paced), the receipt's
+ // next try, and the morning all done (not saved: found again on a load); the Seen watches (literal ids, four places each)
+ TArray<FString> FhHeld;
+ int32 FhMorning=0;
+ double FhMorningAt=0,FhTelexTry=0;
+ bool bFhMorningOver=false;
+ struct FFhWatch{const TCHAR* Id=nullptr;FVector At[4];int32 N=0;double Until=0;};
+ static constexpr int32 FhWatchMax=4;
+ FFhWatch FhWatch[FhWatchMax];
+ bool FirstHourHolds() const;
+ int32 FirstHourPayHeld(bool& bOutSlip);
+ void StepFirstHourWatch();
+ void LoadFirstHour(const S47J::FObj& Saved);
+ void SaveFirstHour(const S47J::FObj& O) const;
+ void FirstHourBeacons(int32 Turned);
+ void FirstHourBeaconsBack();
+ void StepFirstMorning();
+ // The night-1 burst the first hour's way (BeginMore, array_burst): the three pulses twice after the script's pips, through Dest (the
+ // truck's radio speaker, or the effects bus), After seconds on.
+ static void FirstHourPulses(US47Main* Main,float After,bool bRadio);
 };

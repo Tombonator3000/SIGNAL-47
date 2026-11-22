@@ -126,7 +126,7 @@ void FS47Haulroad::SendToCover(const FIn& In,int32 I)
  if(F.bAway||F.bBolting||(F.bCover&&!F.bOut))return;
  // Low and fast for the brush, away from the player and a little to its own side.
  const FVector2D Away=DirOf(In.Player,F.At,FVector2D(SideOf(In.Place),0));
- F.Goal=F.At+Rot(Away,(I%2?.35:-.35))*CoverM;F.Speed=DashMps;F.bMoving=true;F.bCover=true;F.bOut=true;
+ F.Goal=F.At+Rot(Away,(I%2?.35:-.35))*CoverM;F.Speed=DashMps;F.bMoving=true;F.bCover=true;F.bOut=true;F.bCame=false;
 }
 void FS47Haulroad::HideAll(const FIn& In,int32 Except)
 {
@@ -265,7 +265,7 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
   {
    O.bHoodOff=true;bHoodDone=true;P=EPhase::Watching;AfterFor=0;
    // Down in front of the bumper, turned to the glass.
-   Fig[0].At=In.Hood+DirOf(In.Player,In.Hood,FVector2D(0,-1))*1.6;Fig[0].Standoff=Dist(In.Player,Fig[0].At);
+   Fig[0].At=In.Hood+DirOf(In.Player,In.Hood,FVector2D(0,-1))*1.6;Fig[0].Standoff=Dist(In.Player,Fig[0].At);Fig[0].bCame=false;
   }
   return O;
  }
@@ -287,7 +287,10 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
  if(bMoving&&NearIdx>=0&&NearM<NearMoveM)
  {
   StillFor=0;GrabFor=0;bTakeWanted=false;
-  if(!In.bInTruck&&TowardMps>=ScareMps&&NearM<=ReachM&&In.bDangerOk&&Up(NearIdx))
+  // SCEN-N-FIX4-20261122 (d175 stage 6): going for one is going at the one that came right up of itself (bCame). Walked at where one
+  // stood or held its ground (by the truck after the hood, the player out beside it), however near, it is the walk at them: they all run
+  // (the doc: «rører spilleren seg mot én, løper alle»), and the walk is not read as the lunge, the night's danger, the moment the room is open.
+  if(!In.bInTruck&&TowardMps>=ScareMps&&NearM<=ReachM&&In.bDangerOk&&Up(NearIdx)&&Fig[NearIdx].bCame)
   {
    // Went for one within reach: it gets hold of the player instead, heaves him up and drops him.
    O.bLunge=true;P=EPhase::Lift;LiftT=0;bLiftOn=true;bLungeLift=true;LiftIdx=NearIdx;LungeN=In.Night;
@@ -326,6 +329,7 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
    if(ComeNext>0)break;
    F.Standoff=FMath::Max(Floor,NowM-StepM);
    F.Goal=Ref+DirOf(Ref,F.At,FVector2D(SideOf(In.Place),0))*F.Standoff;F.Speed=CreepMps;F.bMoving=true;
+   F.bCame=!bBoldHood&&F.Standoff<=ReachM; // up to the player of itself, within reach (only GrabM's floor is: the boldest, the room)
    if(F.bCover){F.bCover=false;F.bOut=true;O.bComeOut=true;}
    TurnIdx=(I+1)%Figs;ComeNext=ComeEvery;
    break;
@@ -592,6 +596,15 @@ bool FS47Haulroad::SelfTest(TArray<FString>& Lines)
   // (straight at the boldest from 20 m, at a walk: they run before reach)
   int32 L2=0,B2=0;for(int32 I=0;I<400&&B2==0&&L2==0;++I){If.Player=Toward(If.Player,F.Pos(0),.1);const FOut O=F.Step(.05,If);L2+=O.bLunge;B2+=O.bBolt;}
   Check(L2==0&&B2==1,TEXT("walking straight at one from out of reach: they all run before he is near"));
+  // (SCEN-N-FIX4-20261122, d175 stage 6) Out of the cab, the boldest holding its ground where it stood, the player beside it within reach
+  // and the room open: walked at, it did not come up of itself, so it is the walk at them: they all run, nobody heaved up, no danger.
+  FS47Haulroad W;FIn Iw=Base(36,23);Iw.bDangerOk=true;Iw.bInTruck=true;Run(W,Iw,.2,[](const FOut&){});
+  Iw.bInTruck=false;W.Step(.05,Iw);
+  const FVector2D Bold=W.Pos(0);Iw.Player=Bold+DirOf(Bold,Iw.Player,FVector2D(-1,0))*2.5;W.Step(.05,Iw);
+  int32 L3=0,B3=0,G3=0;EEnd E3=EEnd::None;
+  for(int32 I=0;I<200&&E3==EEnd::None;++I){Iw.Player=Toward(Iw.Player,W.Pos(0),.1);const FOut O=W.Step(.05,Iw);L3+=O.bLunge;B3+=O.bBolt;G3+=O.bGrab;if(O.End!=EEnd::None)E3=O.End;}
+  Check(L3==0&&G3==0&&B3==1&&E3==EEnd::Bolted&&W.BoltScared()&&W.LungeNight()==0&&W.LiftNight()==0,
+   TEXT("walked at the boldest where it held its ground, from within reach with the night's room: a walk at them, they all run (not the lunge)"));
  }
  // In the cab, stopped: the boldest gets up on the hood, once; the truck rolling puts it off and they all run.
  {

@@ -28,7 +28,9 @@ struct FS47HaulWorld;
 //                  (GROUND). Follow the prints of the bolt: they go off together toward the east wash (GROUND and a bearing on the map),
 //                  and at the wash the holes in the bank (GROUND, a pin). Stand still out there with the night's room for a danger: the
 //                  boldest comes right up, takes hold of the trouser leg and lifts (the eye goes up and jerks, the player held a few
-//                  seconds), then lets go: the night's dangerous meeting. Go for one within reach (only then near enough): it heaves
+//                  seconds), then lets go: the night's dangerous meeting. Go for the boldest once it has come right up of itself
+//                  (only then near enough; SCEN-N-FIX4-20261122: at one that did not come up, however near, it is a walk at them and
+//                  they all run, as the doc's «rører spilleren seg mot én, løper alle»): it heaves
 //                  the player up instead and drops him: no time lost, their attention +6, the night's dangerous meeting. Taken: only
 //                  through FS47Taken::Gate (nights 22 on; this is 36 on), only when their attention is at the provoked level, the lift
 //                  that does not let go: the small ones' terms, 35 to 70 minutes.
@@ -64,7 +66,7 @@ public:
  static constexpr double HoldM=5;          // never nearer the player than this without the night's room for a danger
  static constexpr double GrabM=1.3;        // with the room, the boldest comes this near (out of the truck)
  static constexpr double GrabWait=1.6;     // at GrabM with the player still this long: it takes hold and lifts
- static constexpr double ReachM=2.8;       // going at one this near is going for it (with the night's room: the lunge)
+ static constexpr double ReachM=2.8;       // going at one this near that came up of itself (FFig::bCame) is going for it (with the night's room: the lunge)
  static constexpr double ScareMps=.8;      // toward the nearest this fast: within ReachM going for it, within ScareM they all run
  static constexpr double ScareM=18;
  static constexpr double SettleSeconds=.2; // moving this long, not at them: a movement (they go for cover)
@@ -233,6 +235,9 @@ private:
   FVector2D At=FVector2D::ZeroVector,Goal=FVector2D::ZeroVector;
   double Standoff=0,Speed=0,Gone=0;
   bool bOut=false,bCover=false,bMoving=false,bBolting=false,bAway=false;
+  // SCEN-N-FIX4-20261122: it came up to the player of itself, to within ReachM (the kept-still approach: only the boldest, only with the
+  // night's room). Only then is going at it going for it (the lunge); at one where it stood, or held its ground, it is a walk at them.
+  bool bCame=false;
  };
  FFig Fig[MaxFigures];
  EPhase P=EPhase::Off;

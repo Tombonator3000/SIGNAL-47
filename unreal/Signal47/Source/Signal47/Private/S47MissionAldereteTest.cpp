@@ -29,6 +29,7 @@
 #include "S47OpenLand.h"
 #include "SS47FieldMap.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -525,6 +526,8 @@ namespace S47MissionAldereteTest
    if(!User.StartsWith(TEXT("/tmp/"))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
    {Finish(M,TEXT("krever -S47Freeform, utviklerkjøring case 0 og en UserDir under /tmp"));return;}
    if(!FS47Missions::FarmReady()){Finish(M,TEXT("gårdens bygg er ikke inne (S47FarmBuildings): oppdraget ligger av"));return;}
+   // FIRSTHOUR-20261122: this test is the windmill's chain (the mission opening at 19:45), not the first hour's burst at the barn
+   if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.FirstHour")))V->Set(0,ECVF_SetByCode);
    S.Stage=0;S.At=Now;return;
   }
   if(!S.Pending.IsEmpty())

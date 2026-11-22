@@ -954,6 +954,8 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   const double X=FS47DuskOrb::HomeX+Shift.X,Z=FS47DuskOrb::HomeZ+Shift.Y;
   Anchor=FVector(X,US47Night::SaroFloorAt(M->Web,X,Z)+FS47DuskOrb::HomeUp,Z);
   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: dusk orb visit: %d of %d lights, %.0f s, flight seed %d, between %s (%.0f %.0f)%s"),DuskOrb.VisitLights(),FS47DuskOrb::Count,DuskOrb.VisitSeconds(),DuskOrb.VisitSeed(),*OrbPair,X,Z,bHome?TEXT(", the first spot"):TEXT(""));
+  // FIRSTHOUR-20261122 (review: seen once it is in the picture while it is there, not for being in the area)
+  if(M->Web&&M->Web->Area()==TEXT("saro")&&FS47FreeformSession::NightOf(M->Freeform->Clock())==1)FS47Happenings::WatchFirstHour(M,TEXT("dusk_orb"),S47Three::ToUE(Anchor),FMath::Max(8.,DuskOrb.VisitSeconds()));
   if(Places)FS47EventPlaces::LogPick(Id,Places->Find(TEXT("array")),FString::Printf(TEXT("over %s"),*OrbPair));
  }
  if(S47SmallHints::Is(Id))Anchor=S47SmallHints::AnchorOf(M,Id);
@@ -1718,7 +1720,9 @@ void FS47FreeformDirector::Step(double Dt)
  if(DuskOrb.Update(M->Freeform->Clock(),M->Freeform->InTutorial()))Changed();
  // D45-20261110 (D45-26): the first evening's appointment, said once as it goes on the note.
  // LOOP-R3A-20261116: EveningGap seconds after the line first holds, so that it never comes up together with FIRST SHIFT / 19:00
- if(!bEveningTold){const FString Watch=EveningLightsLine();if(Watch.IsEmpty())EveningSeenAt=-1;else if(EveningSeenAt<0)EveningSeenAt=ActiveTime;if(!Watch.IsEmpty()&&ActiveTime>=EveningSeenAt+EveningGap){bEveningTold=true;if(M->UI)M->UI->Toast(Watch,8);UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: the first evening's appointment on the note: the lights around nine"));}}
+ if(!bEveningTold){const FString Watch=EveningLightsLine();if(Watch.IsEmpty())EveningSeenAt=-1;else if(EveningSeenAt<0)EveningSeenAt=ActiveTime;if(!Watch.IsEmpty()&&ActiveTime>=EveningSeenAt+EveningGap){bEveningTold=true;if(M->UI)M->UI->Toast(Watch,8);UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: the first evening's appointment on the note: the lights around nine"));
+  // FIRSTHOUR-20261122: in the building the OPS printer's two beeps come with it, as every OPS line of the first night (heard, then read)
+  if(FS47Happenings::FirstHourOn()){const bool bIn=FS47FieldRadio::InSaroBuilding(M);if(bIn&&M->Audio){M->Audio->Beep(1320.f,.08f,.02f,0.f,TEXT("square"));M->Audio->Beep(1320.f,.08f,.02f,.18f,TEXT("square"));}FS47Happenings::TellFirstHour(M,TEXT("evening_note"),bIn?FS47Happenings::EFirstHow::Heard:FS47Happenings::EFirstHow::Text);}}}
  // What a night left out there waits for the player to come to it, on foot, by the next morning; then it is gone.
  {
   const double Clock=M->Freeform->Clock();
@@ -2364,6 +2368,18 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  // MISSION-ALDERETE-20261115: the barn's light in the frame while a planned scene shows it, the barn's frame round it (S47MissionAlderete).
  FString MissionKey,MissionTitle;
  if(Missions&&TaggedQuality<.025){double Q=0;if(Missions->TagPhoto(Shot,MissionKey,MissionTitle,Q)&&Q>=.025){TaggedQuality=Q;TaggedRegion=FBox2D(ForceInit);}else MissionKey.Empty();}
+ // FIRSTHOUR-20261122: the small figure in the hay door, whatever else the frame claims: too small for the print from the fence (about
+ // .017 of the frame), kept on the frame for the enlarger alone (strange.visor.n1.barn; the developing passes it by, FS47Enlarger::Developed)
+ const bool bFhFigure=FS47Happenings::FirstHourOn()&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->FirstHourFigureShown();
+ if(bFhFigure)
+ {
+  FBox FigBox(ForceInit);TArray<const UPrimitiveComponent*> FigParts;FVector2D FigAt(.5,.5);FBox2D FigBounds(ForceInit);
+  const double FigSize=M->Freeform->Happenings->FirstHourFigureSubject(FigBox,FigParts)?BoxSight(FigBox,FigParts,FigAt,FigBounds):0.;
+  const FString FigKey=FString::Printf(TEXT("strange.visor.n%d%s"),FS47FreeformSession::NightOf(M->Freeform->Clock()),FS47Happenings::FirstHourBarnTail);
+  const auto* FigHad=Claims.FindByPredicate([&FigKey](const FPhotoClaim& C){return C.Id==FigKey;});
+  if(FigSize>=SmallSubject&&FigSize<.025&&!(FigHad&&FigHad->bPaid))Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(FigSize*10000),*FigKey),FigAt});
+  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: first hour: the hay door's figure on frame %s, size %.3f%s"),*Shot.Id,FigSize,FigSize>=SmallSubject&&FigSize<.025?TEXT(", kept for the enlarger"):TEXT(""));
+ }
  // D48-20261110 (Tom: every photo of aliens, events and strange things pays, if it is good enough). When no incident of the
  // Director's own is in the frame, the strange things out there are: each by the same rules (in the frame, large enough, in the
  // clear, lit enough to read in Photo), one claim a group a night, the best-paying one in the frame.
@@ -2439,6 +2455,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    TArray<FS47Happenings::FPhotoSubject> Props;M->Freeform->Happenings->PhotoSubjects(Props);
    for(const auto& P:Props)
    {
+    if(bFhFigure&&P.Kind==TEXT("glimpse_quarouble"))continue; // FIRSTHOUR-20261122: the hay door's figure is the enlarger's own (above)
     const FString Group=StrangeGroupOf(P.Kind);if(Group.IsEmpty())continue;
     const bool bLamps=Group==TEXT("bigglow");
     Boxed(Group,StrangeTitleOf(Group),P.Box,P.Parts,bLamps);
