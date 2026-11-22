@@ -91,10 +91,25 @@ bool S47Unlocks::SelfTest(TArray<FString>& Lines)
   TEXT("LOOP-R12A: INVASION unlocks once the assessment letter is read, never before it, never in a developer run, once; the locked label names the assessment"));
  Check(AssessToastDue(true,false)&&!AssessToastDue(false,false)&&!AssessToastDue(true,true)&&!AssessToastDue(false,true)&&(LockRuleOn()||!AssessToastDue(LockRuleOn(),DevOpen())),
   TEXT("LOOP-R13B: the unlock is written always; its toast only with the lock rule on (release) and not opened by -S47InvasionOpen; in development none"));
+ // LOOP-R12A-20261117: the switch by its own name. s47.invasion.Lock=1 (release) turns the rule on, and then the title (US47Flow::ShowTitle,
+ // !InvasionOpenNow()) shows LockedLabel() and no INVASION until the assessment's unlock is in the file (or -S47InvasionOpen); put back after.
+ if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.invasion.Lock")))
+ {
+  const int32 Was=V->GetInt();
+  const bool bFlag=FParse::Param(FCommandLine::Get(),TEXT("S47InvasionLock"));
+  const bool bAsIs=LockRuleOn()==(Was>0||bFlag);
+  V->Set(1,ECVF_SetByConsole);
+  const bool bLocked=LockRuleOn()&&InvasionOpenNow()==(DevOpen()||Has(InvasionId()));
+  V->Set(0,ECVF_SetByConsole);
+  const bool bOpen=bFlag||InvasionOpenNow();
+  V->Set(Was,ECVF_SetByConsole);
+  Check(bAsIs&&bLocked&&bOpen&&V->GetInt()==Was,TEXT("LOOP-R12A: s47.invasion.Lock=1 hides INVASION on the title until Ward's assessment is unlocked in the file (or -S47InvasionOpen); 0 (development) shows it"));
+ }
+ else Check(false,TEXT("LOOP-R12A: the console variable s47.invasion.Lock is registered"));
  // the moment: the second round, come and gone, awake; never the first, never slept through, never F10's, never while it is on
  Check(SecondBigPassedAwake(1,10,false,false,false)&&!SecondBigPassedAwake(0,2,false,false,false)&&!SecondBigPassedAwake(1,0,false,false,false)&&!SecondBigPassedAwake(1,-1,false,false,false)
   &&!SecondBigPassedAwake(1,10,true,false,false)&&!SecondBigPassedAwake(1,10,false,true,false)&&!SecondBigPassedAwake(1,10,false,false,true)&&!SecondBigPassedAwake(2,17,false,false,false),
-  TEXT("unlocked when the second big night (round 1) has passed with the player awake; not the first, not slept through, not F10's, not while it is on"));
+  TEXT("the old proposal's moment (LOOP-R12A: it unlocks nothing now, Watch is empty): the second big night (round 1) passed with the player awake; not the first, not slept through, not F10's, not while it is on"));
  // the file: written and read back, an unknown or broken file reads as nothing
  {
   const FString File=FPaths::Combine(FPlatformProcess::UserTempDir(),FString::Printf(TEXT("S47UnlocksSelfTest-%s"),*FGuid::NewGuid().ToString(EGuidFormats::Digits)),TEXT("S47Unlocks.json")); // SAVE-SAFETY-20261116: never under Saved

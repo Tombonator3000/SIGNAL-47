@@ -925,8 +925,9 @@ void US47Flow::ShowTitle()
 			else if (!Own->IsEmpty()) { Me->ApplyPicture(*Own, false); Own->Empty(); }
 		};
 	}
-	// INVASION-UNLOCK-20261116 (S47Unlocks.h; replaces INVASION-EXTRAS' day rule): the second big night passed awake unlocks it for good
-	// (Saved/S47Unlocks.json); the rule is off unless s47.invasion.Lock=1 or -S47InvasionLock, and -S47InvasionOpen keeps it open.
+	// INVASION-UNLOCK-20261116 (S47Unlocks.h; replaces INVASION-EXTRAS' day rule): LOOP-R12A-20261117, Ward's assessment letter read
+	// unlocks it for good (Saved/S47Unlocks.json; the second big night no longer does); the rule is off unless s47.invasion.Lock=1 or
+	// -S47InvasionLock, and -S47InvasionOpen keeps it open.
 	// Locked, the title shows the line, not usable, and no LOOK or ARENA under it.
 	FS47DevWaves::bInvasionUnlocked = S47Unlocks::InvasionOpenNow();
 	O.bInvasionLocked = !FS47DevWaves::bInvasionUnlocked;

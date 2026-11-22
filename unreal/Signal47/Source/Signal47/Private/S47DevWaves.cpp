@@ -46,6 +46,7 @@
 #include "S47Three.h"
 #include "S47TripoCreature.h"
 #include "S47UI.h"
+#include "S47Unlocks.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47WeekCase.h"
@@ -877,7 +878,9 @@ namespace S47DevWavesNav
  }
 }
 
-bool FS47DevWaves::bInvasionUnlocked=true; // Tom 16 Nov: a bonus to be unlocked later; open now, no rule yet
+// LOOP-R12A-20261117: intended, not a bug: only the value until the title is built (a run that never shows it). US47Flow::ShowTitle sets it
+// from S47Unlocks::InvasionOpenNow() each time: open while s47.invasion.Lock=0 (development); with 1, locked until Ward's assessment is read.
+bool FS47DevWaves::bInvasionUnlocked=true;
 FString& FS47DevWaves::Look(){static FString L=TEXT("bodycam");return L;}
 TFunction<void(const FString&)>& FS47DevWaves::LookHook(){static TFunction<void(const FString&)> F;return F;}
 
@@ -3712,7 +3715,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
    TEXT("the shotguns are found in the crates after waves 2 and 3 and after the boss wave, the first in a later crate if those were missed"));
   Check(CarbineShown(0,false)&&CarbineShown(0,true)&&CarbineShown(1,false)&&!CarbineShown(1,true)&&!CarbineShown(3,true),
    TEXT("a shotgun whose bought mesh is not in this build is held in the carbine's body; the carbine always is"));
-  Check(Arenas().Num()>=1&&FString(Arenas()[0].Area)==TEXT("saro")&&bInvasionUnlocked&&!Look().IsEmpty()&&S47Picture::Normalize(TEXT("bodycam"))==TEXT("bodycam"),TEXT("INVASION is fought in the SARO yard (the first arena), open now, with the Bodycam look unless the title chose another"));
+  Check(Arenas().Num()>=1&&FString(Arenas()[0].Area)==TEXT("saro")&&(bInvasionUnlocked||S47Unlocks::LockRuleOn())&&!Look().IsEmpty()&&S47Picture::Normalize(TEXT("bodycam"))==TEXT("bodycam"),TEXT("INVASION is fought in the SARO yard (the first arena), open with s47.invasion.Lock=0 (LOOP-R12A: with 1 the title decides), with the Bodycam look unless the title chose another"));
   bool bWeather=true;
   for(int32 Wv=1;Wv<=8;++Wv)bWeather&=WaveDef(Wv).Weather==WeatherOf(Wv)&&WaveDef(Wv).Size==WaveSize(Wv)&&WaveDef(Wv).bUfo;
   Check(bWeather&&WaveDef(1).Music<WaveDef(5).Music,TEXT("each wave as data: its size, weather, the craft between, a harder piece as they go"));
