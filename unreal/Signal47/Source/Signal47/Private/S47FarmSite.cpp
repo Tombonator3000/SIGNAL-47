@@ -56,6 +56,7 @@
 #include "S47Weather.h"
 #include "S47Noise.h"
 #include "S47FieldChaseTest.h"
+#include "S47Observe.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -954,7 +955,9 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    if(!bTestNoticed)ChaseSees(Feet,bSeen,Heard,By);
    const bool bWasHunted=Chase.Hunted();
    Chase.SetAllowHunt(bTestNoticed||bWasHunted||ChaseAllowed());
-   const auto Cue=Chase.Step(Dt,bSeen,Heard,By,Feet,BodyAt);
+   // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the chase is given what its body saw and heard (the feet only where it saw them), not
+   // where the player is; s47.alien.Contract 0: the feet handed in, as before (the same answers either way).
+   const auto Cue=S47Observe::Contract()?Chase.Step(Dt,FS47FieldChase::Observe(bSeen,Feet,Heard,By),BodyAt):Chase.Step(Dt,bSeen,Heard,By,Feet,BodyAt);
    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();}
    if(Cue==FS47FieldChase::ECue::GaveUp||Cue==FS47FieldChase::ECue::Passed)Visit=2; // no longer hunting (FS47DoorLoop::Chased reads 3)
    if(Cue==FS47FieldChase::ECue::Passed)UE_LOG(LogTemp,Display,TEXT("S47: field chase: kind %d looks and goes: tonight's chase was night %d's"),VisitWho,ChaseNight);

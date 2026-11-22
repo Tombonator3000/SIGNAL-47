@@ -4,6 +4,7 @@
 #include "S47FieldChase.h"
 #include "S47Noise.h"
 #include "S47Sneak.h"
+#include "S47Observe.h"
 
 namespace
 {
@@ -128,6 +129,27 @@ namespace
 
 	constexpr double RiskDt = .05; // one of the brain's own steps a tick
 
+	// ALIEN-AI-CONTRACT-20261122: what the brain knew each tick (its Sense, as Tick calls it: one step a tick at RiskDt) and what it was
+	// allowed. Replayed through FS47RoswellBrain::Decide alone, with no FInput, the same seed must do the same, tick for tick.
+	struct FRiskKnew { TArray<FS47Observed> Obs; TArray<FS47RoswellBrain::FRules> Rules; };
+	bool RiskSameKnew(const FRiskKnew& A, const FRiskKnew& B)
+	{
+		if (A.Obs.Num() != B.Obs.Num()) return false;
+		for (int32 T = 0; T < A.Obs.Num(); ++T)
+		{
+			const FS47RoswellBrain::FRules &X = A.Rules[T], &Y = B.Rules[T];
+			if (!S47Observe::Same(A.Obs[T], B.Obs[T]) || X.bHeld != Y.bHeld || X.bCanContact != Y.bCanContact || X.bStareFreeze != Y.bStareFreeze || X.HoldBack != Y.HoldBack) return false;
+		}
+		return true;
+	}
+	// Feeds the brain one tick: through its senses (recording what it knew), or, replaying, from what another run knew at that tick.
+	void RiskFeed(FRiskBrain& B, int32 T, const FRiskIn& In, const FS47RoswellBrain::FWorld& W, FRiskKnew& Knew, const FRiskKnew* Replay)
+	{
+		if (Replay) { B.Decide(RiskDt, Replay->Obs[T], Replay->Rules[T], W); return; }
+		Knew.Obs.Add(B.Sense(In, W)); Knew.Rules.Add(FS47RoswellBrain::RulesOf(In));
+		B.Tick(RiskDt, In, W);
+	}
+
 	// ---------------- 1: a hidden player (a wall, the player behind it, a can landing on the near side) ----------------
 	struct FRiskHide
 	{
@@ -135,11 +157,12 @@ namespace
 		double Quiet = 0;
 		bool bCanContact = true;
 	};
-	struct FRiskWallRun { TArray<FRiskRow> Rows; bool bKnew = false, bBlind = true, bHeardCan = false; };
+	struct FRiskWallRun { TArray<FRiskRow> Rows; FRiskKnew Knew; bool bKnew = false, bBlind = true, bHeardCan = false; };
 	// One second in plain view on the near side of the wall, then gone behind it (H), still and silent; at two seconds a can lands on
 	// the near side, a metre and a half from where the hidden player may stand. bLeak (the control): the wall is glass and a sound
 	// comes from where the player is.
-	FRiskWallRun RiskWallRun(ERiskMode Mode, int32 Seed, const FRiskHide& H, bool bLeak)
+	// Replay: decide from that run's knowing alone (ALIEN-AI-CONTRACT), the player's inputs still made but never handed to the brain.
+	FRiskWallRun RiskWallRun(ERiskMode Mode, int32 Seed, const FRiskHide& H, bool bLeak, const FRiskKnew* Replay = nullptr)
 	{
 		FRiskMap Map;
 		Map.Walls.Add({ FVector2D(-40, 6), FVector2D(40, 6), -1, false });
@@ -160,7 +183,7 @@ namespace
 			if (T >= 40 && T < 46) Sounds.Add(FRiskSound{ Can, .8 });
 			if (bLeak && T >= 20) Sounds.Add(FRiskSound{ In.PlayerFeet, 2. });
 			B.Offer(In, Sounds);
-			B.Tick(RiskDt, In, W);
+			RiskFeed(B, T, In, W, Out.Knew, Replay);
 			Out.Rows.Add(RiskRowOf(B));
 			if (T == 19) Out.bKnew = B.bSeesPlayer && B.bHasPlayerMemory && B.LastKnownPlayer.Equals(Seen);
 			if (T >= 20) Out.bBlind &= !B.bSeesPlayer && !B.bPlayerSeesMe;
@@ -192,6 +215,7 @@ namespace
 	struct FRiskRouteRun
 	{
 		TArray<FRiskRow> Rows;
+		FRiskKnew Knew;
 		bool bBlind = true, bBegan = false, bHidAcross = false;
 		double Nearest = 1e9, CrossX = 1e9;
 		int32 Crossings = 0, GaveUps = 0;
@@ -201,7 +225,7 @@ namespace
 	// A hunt: the player stands in the other room, seen through the open main door, for a second. The door shuts, and the player goes
 	// off low and quiet (1.2 m/s, crouched: heard to 3.6 m) to the west (Side -1) or the east (1), ending behind that side's wall.
 	// Defer over 1: the route search is granted only every Defer-th tick (a shared budget), which is not a shut way.
-	FRiskRouteRun RiskHuntRun(bool bBack, int32 Seed, double Side, int32 Defer, bool bLeak)
+	FRiskRouteRun RiskHuntRun(bool bBack, int32 Seed, double Side, int32 Defer, bool bLeak, const FRiskKnew* Replay = nullptr)
 	{
 		FRiskMap Map = RiskTwoRooms();
 		for (FS47RoswellBrain::FPoint& P : Map.Points) P.Pos = RiskMirror(P.Pos, bBack);
@@ -231,7 +255,7 @@ namespace
 			if (bLeak && Tick >= 20) Sounds.Add(FRiskSound{ In.PlayerFeet, 2. });
 			B.Offer(In, Sounds);
 			const FVector Before = B.Pos;
-			B.Tick(RiskDt, In, W);
+			RiskFeed(B, Tick, In, W, Out.Knew, Replay);
 			Out.Rows.Add(RiskRowOf(B));
 			if (Tick >= 20) Out.bBlind &= !B.bSeesPlayer && !B.bPlayerSeesMe && FVector::Dist(B.Eye(), In.PlayerFeet) > S47Sneak::StepReach(In.PlayerSpeed, In.PlayerQuiet);
 			Out.Nearest = FMath::Min(Out.Nearest, RiskFlat(B.Pos, Last));
@@ -270,6 +294,45 @@ namespace
 			if ((Before.Z - 5.) * (B.Pos.Z - 5.) < 0) { ++Out.Crossings; Out.CrossX = B.Pos.X; }
 			if (B.State == ERiskState::Hide && (B.Pos.Z - 5.) * (Start.Z - 5.) < 0) Out.bHidAcross = true;
 		}
+		return Out;
+	}
+
+	// ---------------- ALIEN-AI-CONTRACT-20261122: a small one leaving, the player hidden west or east ----------------
+	// A yard between two long walls (x = -8 and 8), its cover round it; the player behind the west wall (Side -1) or the east (1),
+	// still and silent. bSeenFirst: first a second in plain view six metres in front of it, looking away, then gone behind that wall.
+	// At two seconds it is told to go (its time up, as FS47RoswellGroup does it): Leave() on the contract, Leave(the true feet) before.
+	struct FRiskLeaveRun { TArray<FRiskRow> Rows; bool bBlind = true, bLeft = false, bKnewSeen = false; double Went = 0, FromSeenAt = 0, FromSeenEnd = 0; };
+	FRiskLeaveRun RiskLeaveRun(int32 Seed, double Side, bool bSeenFirst, bool bContract)
+	{
+		FRiskMap Map;
+		Map.Walls.Add({ FVector2D(-8, -40), FVector2D(-8, 40), -1, false });
+		Map.Walls.Add({ FVector2D(8, -40), FVector2D(8, 40), -1, false });
+		Map.Points = { { TEXT("north-west"), FVector(-5, 0, 6), true, false, false }, { TEXT("north-east"), FVector(5, 0, 6), true, false, false },
+			{ TEXT("south-west"), FVector(-5, 0, -6), true, false, false }, { TEXT("south-east"), FVector(5, 0, -6), true, false, false },
+			{ TEXT("west"), FVector(-6, 0, 0), false, false, false }, { TEXT("east"), FVector(6, 0, 0), false, false, false }, { TEXT("south"), FVector(0, 0, -7), true, false, false } };
+		const FS47RoswellBrain::FWorld W = Map.World();
+		FRiskBrain B; B.Start(ERiskMode::Curious, FVector::ZeroVector, 0, Seed);
+		const FVector Seen(0, 0, 6), Hidden(12. * Side, 0, 2);
+		FRiskLeaveRun Out;
+		for (int32 T = 0; T < 800; ++T)
+		{
+			FRiskIn In;
+			const bool bShown = bSeenFirst && T < 20;
+			In.PlayerFeet = bShown ? Seen : Hidden; In.PlayerEye = In.PlayerFeet + FVector(0, 1.62, 0); In.PlayerForward = bShown ? FVector(0, 0, 1) : FVector(Side, 0, 0);
+			if (T == 40)
+			{
+				Out.bKnewSeen = B.bHasPlayerMemory && B.LastKnownPlayer.Equals(Seen) && B.KnownBy == ES47From::Sight;
+				Out.FromSeenAt = RiskFlat(B.Pos, Seen);
+				if (bContract) B.Leave(); else B.Leave(In.PlayerFeet);
+			}
+			const double Was = B.DistanceTravelled;
+			B.Tick(RiskDt, In, W);
+			if (T >= 40) Out.Went += B.DistanceTravelled - Was;
+			Out.Rows.Add(RiskRowOf(B));
+			if (!bShown) Out.bBlind &= !B.bSeesPlayer && !B.bPlayerSeesMe && !(B.bHasPlayerMemory && B.LastKnownPlayer.Equals(Hidden));
+		}
+		Out.bLeft = B.Leaving();
+		Out.FromSeenEnd = RiskFlat(B.Pos, Seen);
 		return Out;
 	}
 
@@ -323,7 +386,8 @@ namespace
 
 	// ---------------- a visit's chase in the field (FS47FieldChase), unseen and unheard throughout ----------------
 	struct FRiskChase { TArray<double> Trace; bool bLive = false; };
-	FRiskChase RiskChaseRun(int32 Who, const FVector& HiddenEnd)
+	// bContract (ALIEN-AI-CONTRACT): the chase is given its clues (FS47FieldChase::Observe: nothing seen, nothing heard), not the feet.
+	FRiskChase RiskChaseRun(int32 Who, const FVector& HiddenEnd, bool bContract = false)
 	{
 		FS47FieldChase C; C.Reset(Who, FVector(0, 0, 10));
 		C.Spot(FVector(0, 0, 10), true);
@@ -333,7 +397,8 @@ namespace
 		for (int32 T = 0; T < 2400; ++T)
 		{
 			const FVector Feet = FMath::Lerp(FVector(0, 0, 10), HiddenEnd, FMath::Min(1., T / 400.));
-			const FS47FieldChase::ECue Cue = C.Step(RiskDt, false, TOptional<FVector>(), FS47FieldChase::EBy::Sound, Feet, Body);
+			const FS47FieldChase::ECue Cue = bContract ? C.Step(RiskDt, FS47FieldChase::Observe(false, Feet, TOptional<FVector>(), FS47FieldChase::EBy::Sound), Body)
+				: C.Step(RiskDt, false, TOptional<FVector>(), FS47FieldChase::EBy::Sound, Feet, Body);
 			const FVector Goal = C.Goal();
 			const double Speed = C.Speed(FVector::Dist(Body, Feet));
 			FVector Step = Goal - Body; Step.Y = 0;
@@ -616,6 +681,185 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		Check(BadFlee.IsEmpty(), BadFlee.IsEmpty() ? FString(TEXT("3 two hidden routes, flight: behind the west wall or the east, where the hidden player went changes nothing (there and back, 2 seeds, 60 s)"))
 			: FString::Printf(TEXT("3 two hidden routes, flight: where it runs depends on where the hidden player went: %s"), *BadFlee));
 		Check(bLeakTold, TEXT("3 two hidden routes, control: with the walls of glass and a sound from the player's feet, west and east give two runs (the test sees a leak)"));
+	}
+
+	// ================= ALIEN-AI-CONTRACT-20261122: the same three, through the observation contract (S47Observe.h) =================
+	// The brain decides on clues only (seen, heard, held, told: a place, an age, a source). Each test holds that the senses give the same
+	// clues whatever is hidden, that the clues alone (FS47RoswellBrain::Decide, no FInput) give the same decisions, and a control that
+	// the comparison sees a difference when there is one.
+	{
+		// C1: a hidden player. The wall run of test 1, the player behind the wall here or fourteen metres off, looking and keeping low.
+		FRiskHide Far; Far.Feet = FVector(-14, 0, 11); Far.Eye = FVector(-14, 1.1, 11); Far.Forward = FVector(0, 0, -1); Far.Quiet = 1; Far.bCanContact = false;
+		bool bSameKnew = true, bReplay = true, bReplayOther = true, bLeakParts = true, bLive = true;
+		FString Note;
+		for (const ERiskMode Mode : Modes) for (const int32 Seed : Seeds)
+		{
+			const FRiskWallRun Base = RiskWallRun(Mode, Seed, FRiskHide(), false), Hidden = RiskWallRun(Mode, Seed, Far, false);
+			bLive &= Base.bKnew && Base.bHeardCan && Base.Knew.Obs.Num() == Base.Rows.Num();
+			// the rules (FInput::bCanContact) are what the owner allows, not what it knows: compare the clues; the rule is replayed as given
+			FRiskKnew HiddenClues = Hidden.Knew;
+			for (int32 T = 0; T < HiddenClues.Rules.Num() && T < Base.Knew.Rules.Num(); ++T) HiddenClues.Rules[T].bCanContact = Base.Knew.Rules[T].bCanContact;
+			bSameKnew &= RiskSameKnew(Base.Knew, HiddenClues);
+			const FRiskWallRun Again = RiskWallRun(Mode, Seed, FRiskHide(), false, &Base.Knew);
+			const FString D = RiskFirstDiff(Base.Rows, Again.Rows);
+			bReplay &= D.IsEmpty();
+			if (!D.IsEmpty() && Note.IsEmpty()) Note = FString::Printf(TEXT(" (%s, seed %d, replayed: %s)"), FRiskBrain::ModeName(Mode), Seed, *D);
+			// the hidden run's decisions are what its clues give, whatever its true inputs were
+			bReplayOther &= RiskFirstDiff(Hidden.Rows, RiskWallRun(Mode, Seed, FRiskHide(), false, &Hidden.Knew).Rows).IsEmpty();
+			bLeakParts &= !RiskSameKnew(RiskWallRun(Mode, Seed, FRiskHide(), true).Knew, RiskWallRun(Mode, Seed, Far, true).Knew);
+		}
+		Check(bLive && bSameKnew, TEXT("C1 hidden player, contract: wherever the unseen, silent player stands and looks, the senses give the same clues (seen, heard, held, told, the look), curious and hunt, 3 seeds"));
+		Check(bReplay && bReplayOther, FString::Printf(TEXT("C1 hidden player, contract: given those clues alone (FS47RoswellBrain::Decide, no FInput), the same seed does the same, tick for tick, 600 ticks%s"), *Note));
+		Check(bLeakParts, TEXT("C1 hidden player, contract, control: through glass, with a sound at the player's feet, the clues part (the comparison sees a leak)"));
+	}
+	{
+		// C1, leaving: never seen, its time up, it goes; the player hidden behind the west wall or the east.
+		bool bSame = true, bOldParts = true, bLive = true;
+		for (const int32 Seed : { 47, 61, 7 })
+		{
+			const FRiskLeaveRun West = RiskLeaveRun(Seed, -1., false, true), East = RiskLeaveRun(Seed, 1., false, true);
+			bLive &= West.bBlind && East.bBlind && West.bLeft && West.Went > 1.5;
+			bSame &= RiskFirstDiff(West.Rows, East.Rows).IsEmpty();
+			bOldParts &= !RiskFirstDiff(RiskLeaveRun(Seed, -1., false, false).Rows, RiskLeaveRun(Seed, 1., false, false).Rows).IsEmpty();
+		}
+		Check(bLive && bSame, TEXT("C1 hidden player, contract, leaving: never seen, its time up, it goes the same way wherever the player hides (FS47RoswellBrain::Leave from what it faced), 3 seeds"));
+		Check(bOldParts, TEXT("C1 hidden player, leaving, control: the old read (Leave from the true feet, s47.alien.Contract 0) goes away from the hidden player: west and east part"));
+	}
+	{
+		// C1, the field chase: unseen and unheard, the chase on its clues (no feet handed in) does what the old read did, and the same both ways.
+		bool bSame = true, bAsBefore = true;
+		for (int32 Who = 0; Who < 3; ++Who)
+		{
+			const FRiskChase West = RiskChaseRun(Who, FVector(-25, 0, 14), true), East = RiskChaseRun(Who, FVector(30, 0, -6), true);
+			bSame &= West.Trace == East.Trace && West.bLive;
+			bAsBefore &= West.Trace == RiskChaseRun(Who, FVector(-25, 0, 14), false).Trace;
+		}
+		// and a sighting is the one place the feet are read: handed nonsense feet unseen, it goes on as it went
+		FS47FieldChase C; C.Reset(1, FVector(0, 0, 10)); C.Spot(FVector(0, 0, 10), true);
+		const FVector Nowhere(NAN, NAN, NAN);
+		for (int32 T = 0; T < 40; ++T) C.Step(RiskDt, FS47FieldChase::Observe(false, Nowhere, TOptional<FVector>(), FS47FieldChase::EBy::Sound), FVector::ZeroVector);
+		const FVector G = C.Goal();
+		Check(bSame && bAsBefore && FMath::IsFinite(G.X) && FMath::IsFinite(G.Z) && C.LastKnown().Equals(FVector(0, 0, 10)),
+			TEXT("C1 hidden player, contract, field chase: on its clues (FS47FieldChase::Step on FS47Observed) it never needs the player's feet: the same west or east, the same as the old read, 3 tempers"));
+	}
+	{
+		// C1, INVASION, the named exception: Observed in INVASION is S47AlienAI::InvasionTrueReading of the owner's reading, and in Freeform
+		// a player it does not perceive is not where the reading says.
+		using namespace S47AlienAI;
+		FKnown Mem; FSense Real; Real.Dist = 31; Real.Face = .7; Real.PlayerLook = .4; Real.bCanSee = false;
+		const FSense Named = InvasionTrueReading(Real), Got = Observed(Mem, EKind::Tall, Real, FVector2D(0, 0), FVector2D(20, 20), 0, EUse::Invasion);
+		FKnown Mem2; const FSense Free = Observed(Mem2, EKind::Tall, Real, FVector2D(0, 0), FVector2D(20, 20), 0, EUse::Freeform);
+		Check(Got.Dist == Named.Dist && Got.Face == Named.Face && Got.PlayerLook == Named.PlayerLook && Named.Dist == Real.Dist && Free.Dist != Real.Dist && Free.PlayerLook == 0,
+			TEXT("C1 hidden player, contract: INVASION is the named exception (S47AlienAI::InvasionTrueReading gives the true reading); unperceived in Freeform, it has neither the place nor the look"));
+	}
+	{
+		// C2: two sounds at once, shielded differently. A wall at x = 3; a loud crate behind it (heard to 16 m, 8 m off: too far to come
+		// through), a weak can in the open (to 6 m, 4 m off) and a louder tin in the open (to 10 m, 5 m off). The player nowhere near, still.
+		const FRiskSound Crate{ FVector(8, 0, 0), 1.6 }, Can{ FVector(-4, 0, 0), .6 }, Tin{ FVector(0, 0, -5), 1. };
+		const auto Hear = [](TConstArrayView<FRiskSound> Sounds, bool bWall, FRiskBrain* Into)
+		{
+			FRiskMap Map;
+			if (bWall) Map.Walls.Add({ FVector2D(3, -40), FVector2D(3, 40), -1, false });
+			const FS47RoswellBrain::FWorld W = Map.World();
+			FRiskBrain B; B.Start(ERiskMode::Curious, FVector::ZeroVector, 0, 47);
+			FRiskIn In; In.PlayerFeet = FVector(40, 0, 30); In.PlayerEye = In.PlayerFeet + FVector(0, 1.62, 0);
+			B.Offer(In, Sounds);
+			const FS47Observed O = B.Sense(In, W);
+			if (Into)
+			{
+				*Into = B;
+				const FS47RoswellBrain::FRules Rules = FS47RoswellBrain::RulesOf(In);
+				for (int32 T = 0; T < 120; ++T) Into->Decide(RiskDt, T < 6 ? O : FS47Observed(), Rules, W);
+			}
+			return O;
+		};
+		const FRiskSound Three[] = { Crate, Can, Tin }, ThreeOther[] = { Tin, Crate, Can }, Two[] = { Crate, Can };
+		FRiskBrain Went;
+		const FS47Observed All = Hear(Three, true, &Went), AllOther = Hear(ThreeOther, true, nullptr), NoTin = Hear(Two, true, nullptr), Bare = Hear(Three, false, nullptr);
+		const bool bTin = All.Heard && All.Heard->At.Equals(Tin.At) && All.Heard->From == ES47From::Thing && All.Heard->Lure() && All.Heard->Age == 0 && All.Heard->Knew() == ES47Knew::Heard && !All.Seen;
+		Check(bTin && S47Observe::Same(All, AllOther) && NoTin.Heard && NoTin.Heard->At.Equals(Can.At) && Bare.Heard && Bare.Heard->At.Equals(Crate.At),
+			TEXT("C2 two sounds, contract: a loud crate behind the wall, a weak can and a louder tin in the open: the clue is the tin (heard, a thing, now), whatever the order; the can with no tin; with no wall, the crate"));
+		Check(Went.bHasPlayerMemory && Went.LastKnownPlayer.Equals(Tin.At) && Went.KnownBy == ES47From::Thing && FVector::Dist(Went.Pos, Tin.At) < FVector::Dist(FVector::ZeroVector, Tin.At) - .5,
+			TEXT("C2 two sounds, contract: on that clue alone (Decide) a curious one takes the tin for where to look and goes there"));
+		// The field chase's ears, the same three: Hears gives the tin, Observe makes it a sound heard (not a sighting), the chase hunts it.
+		FRiskMap Walled; Walled.Walls.Add({ FVector2D(3, -40), FVector2D(3, 40), -1, false });
+		FS47FieldChase::FSense S; S.BodyEye = FVector(0, 1., 0); S.PlayerFeet = FVector(-60, 0, 40); S.PlayerEye = S.PlayerFeet + FVector(0, 1.62, 0);
+		for (const FRiskSound& N : Three) S.Noises.Add({ N.At, N.Loudness });
+		FS47FieldChase::EBy By = FS47FieldChase::EBy::Sight;
+		const TOptional<FVector> Got = FS47FieldChase::Hears(0, S, [&Walled](const FVector& A, const FVector& B) { return !Walled.Blocked(A, B, true); }, By);
+		const FS47Observed O = FS47FieldChase::Observe(false, S.PlayerFeet, Got, By);
+		FS47FieldChase C; C.Reset(0, FVector(0, 0, 10));
+		C.Step(.1, O, FVector::ZeroVector);
+		Check(Got && Got->Equals(Tin.At) && O.Heard && O.Heard->From == ES47From::Sound && !O.Seen && C.Phase() == FS47FieldChase::EPhase::Hunt && C.LastKnown().Equals(Tin.At),
+			TEXT("C2 two sounds, contract, field chase: its ears take the tin, the clue is a sound heard there (no sighting, no feet), and the chase hunts the tin"));
+	}
+	{
+		// C3: two hidden routes with the same clues. The hunt of test 3, west or east: the clues are the same, and the clues alone do it.
+		bool bSameKnew = true, bReplay = true, bLeakParts = true;
+		for (const bool bBack : { false, true }) for (const int32 Seed : { 11, 47 }) for (const int32 Defer : { 1, 4 })
+		{
+			const FRiskRouteRun West = RiskHuntRun(bBack, Seed, -1., Defer, false), East = RiskHuntRun(bBack, Seed, 1., Defer, false);
+			bSameKnew &= RiskSameKnew(West.Knew, East.Knew);
+			bReplay &= RiskFirstDiff(East.Rows, RiskHuntRun(bBack, Seed, -1., Defer, false, &West.Knew).Rows).IsEmpty();
+			if (Defer == 1 && Seed == 11) bLeakParts &= !RiskSameKnew(RiskHuntRun(bBack, Seed, -1., 1, true).Knew, RiskHuntRun(bBack, Seed, 1., 1, true).Knew);
+		}
+		Check(bSameKnew && bReplay, TEXT("C3 two hidden routes, contract, hunt: west or east the clues are the same, and the west run's clues alone (Decide) give the east run's every decision (there and back, 2 seeds, the route search put off or not)"));
+		Check(bLeakParts, TEXT("C3 two hidden routes, contract, control: through glass with a sound at the player's feet, the two routes' clues part"));
+		// Leaving after a sighting: seen in front, then gone behind the west wall or the east. It leaves away from where it saw them, the
+		// same way both times; the old read (the true feet) sends it away from the hidden player instead, a different way each time.
+		bool bSame = true, bAway = true, bOldParts = true, bLive = true;
+		FString Note;
+		for (const int32 Seed : { 47, 61, 7 })
+		{
+			const FRiskLeaveRun West = RiskLeaveRun(Seed, -1., true, true), East = RiskLeaveRun(Seed, 1., true, true);
+			bLive &= West.bBlind && East.bBlind && West.bKnewSeen && West.bLeft && West.Went > 1.5;
+			const FString D = RiskFirstDiff(West.Rows, East.Rows);
+			bSame &= D.IsEmpty();
+			if (!D.IsEmpty() && Note.IsEmpty()) Note = FString::Printf(TEXT(" (seed %d: %s)"), Seed, *D);
+			bAway &= West.FromSeenEnd > West.FromSeenAt + 1.;
+			bOldParts &= !RiskFirstDiff(RiskLeaveRun(Seed, -1., true, false).Rows, RiskLeaveRun(Seed, 1., true, false).Rows).IsEmpty();
+		}
+		Check(bLive && bSame && bAway, FString::Printf(TEXT("C3 two hidden routes, contract, leaving: seen, then hidden west or east, it leaves the same way both times, away from where it saw the player, 3 seeds%s"), *Note));
+		Check(bOldParts, TEXT("C3 two hidden routes, leaving, control: the old read (Leave from the true feet) prefers the way away from where the player truly hid: west and east part"));
+	}
+	{
+		// Told: a rumour with a place, an age and a source (no owner tells one yet; the channel is ready). A hunting one that sees and hears
+		// nothing takes it, as old as it was told; one that saw the player more lately keeps what it saw.
+		FRiskMap Open; const FS47RoswellBrain::FWorld W = Open.World();
+		FRiskBrain B; B.Start(ERiskMode::Hunt, FVector::ZeroVector, 0, 5);
+		FRiskIn In; In.PlayerFeet = FVector(40, 0, -30); In.PlayerEye = In.PlayerFeet + FVector(0, 1.62, 0);
+		In.Told = S47Observe::Clue(ES47From::Radio, FVector(6, 0, 8), 2.);
+		B.Tick(RiskDt, In, W);
+		const bool bTook = B.bHasPlayerMemory && B.LastKnownPlayer.Equals(FVector(6, 0, 8)) && B.KnownBy == ES47From::Radio && FMath::Abs(B.MemoryAge - 2.) < 1e-9 && !B.bSeesPlayer;
+		for (int32 T = 0; T < 100; ++T) B.Tick(RiskDt, In, W);
+		const bool bWent = RiskFlat(B.Pos, FVector(6, 0, 8)) < 10. - 1.;
+		FRiskBrain Saw; Saw.Start(ERiskMode::Hunt, FVector::ZeroVector, 0, 6);
+		FRiskIn See; See.PlayerFeet = FVector(0, 0, 5); See.PlayerEye = See.PlayerFeet + FVector(0, 1.62, 0);
+		for (int32 T = 0; T < 4; ++T) Saw.Tick(RiskDt, See, W);
+		FRiskIn Gone = In; Gone.Told = S47Observe::Clue(ES47From::Scanner, FVector(-6, 0, 8), 5.);
+		for (int32 T = 0; T < 4; ++T) Saw.Tick(RiskDt, Gone, W);
+		Check(bTook && bWent && Saw.LastKnownPlayer.Equals(FVector(0, 0, 5)) && Saw.KnownBy == ES47From::Sight && S47Observe::KnewOf(ES47From::Radio) == ES47Knew::Told,
+			TEXT("C told: a radio rumour two seconds old is where a hunting one that perceives nothing takes the player to be, as old as told, and it goes there; an older scanner rumour does not overwrite a fresher sighting"));
+	}
+	{
+		// One decision owner per figure: each figure listed once, one owner each; INVASION the only named exception; the rest listed.
+		const TConstArrayView<S47Observe::FOwner> Rows = S47Observe::Owners();
+		bool bOnce = true, bOwned = true, bNamedIsInvasion = false;
+		int32 Named = 0, Behind = 0, Old = 0;
+		FString OldList;
+		for (int32 I = 0; I < Rows.Num(); ++I)
+		{
+			for (int32 J = I + 1; J < Rows.Num(); ++J) bOnce &= FCString::Strcmp(Rows[I].Figure, Rows[J].Figure) != 0;
+			bOwned &= Rows[I].Owner && *Rows[I].Owner && Rows[I].Note && *Rows[I].Note;
+			switch (Rows[I].Path)
+			{
+			case S47Observe::EPath::Named: ++Named; bNamedIsInvasion = FCString::Strfind(Rows[I].Figure, TEXT("INVASION")) != nullptr; break;
+			case S47Observe::EPath::Contract: ++Behind; break;
+			default: ++Old; OldList += (OldList.IsEmpty() ? TEXT("") : TEXT("; ")) + FString(Rows[I].Figure); break;
+			}
+		}
+		Check(bOnce && bOwned && Named == 1 && bNamedIsInvasion && Behind >= 4,
+			FString::Printf(TEXT("C owners: one decision owner per figure (%d figures, each once): %d behind the contract, INVASION the one named exception, %d on the old path: %s"), Rows.Num(), Behind, Old, *OldList));
 	}
 	return bOk;
 }

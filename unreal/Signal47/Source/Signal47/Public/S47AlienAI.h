@@ -101,6 +101,10 @@ namespace S47AlienAI
  struct FKnown { FVector2D At=FVector2D::ZeroVector; bool bHas=false; };
  SIGNAL47_API bool Perceives(EKind K, const FSense& S);
  SIGNAL47_API FSense Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use);
+ // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the one named exception to the observation contract. INVASION's figures came for the
+ // player and are given where he is, seen or not: Real, the owner's true reading, as it stands. Observed calls it for INVASION and
+ // nothing else may: every other brain knows the player only by what it saw, heard or was told.
+ SIGNAL47_API FSense InvasionTrueReading(const FSense& Real);
  SIGNAL47_API FIntent Think(FBrain& B, EKind K, const FSense& S, EUse Use, double Dt);
  // In Freeform it may never touch, whatever comes in (the self-test drives it at the player).
  SIGNAL47_API bool MayEverHurt(EUse Use);
