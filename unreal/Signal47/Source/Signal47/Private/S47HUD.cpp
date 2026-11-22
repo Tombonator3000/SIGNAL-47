@@ -247,6 +247,7 @@
 #include "TimerManager.h"
 #include "UnrealClient.h"
 #include "S47HoofPrints.h"
+#include "S47CowTracks.h"
 #include "S47ImpactSite.h"
 #include "S47GreyErrand.h"
 #include "S47SaroToilet.h"
@@ -378,6 +379,7 @@ void AS47HUD::Start()
 		bOk &= S47GreyErrand::SelfTest(Lines); // (GREY-ERRAND-20261114: the small grey ones' round: the draw, the way, what they do about the player)
 		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
 		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
+		bOk &= S47CowTracks::SelfTest(Lines); // (COW-TRACKS-20261122: the cows' trails to cast by the herd and at the waters, ten feet short of the trough, none near the tank's rim)
 		bOk &= S47ImpactSite::SelfTest(Lines); // (IMPACT-SITE-20261117: the big night's mark: fresh, cooling and cold by age, what is laid, the smoke, sparks and glow capped, the maps)
 		bOk &= S47TonightNote::SelfTest(Lines); // (TONIGHT-NOTE-20261109: the pause menu's note: the next step, done ticked, the spoiler limits)
 		bOk &= FS47DeputyRound::SelfTest(Lines);

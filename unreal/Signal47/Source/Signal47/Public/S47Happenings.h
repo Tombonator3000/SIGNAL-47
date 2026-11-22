@@ -729,6 +729,9 @@ public:
  // off the shoulder (one of the fours, or a long narrow one), the pressed feet of a landing's ring (not one the military raked),
  // the cattle's hoof prints running out of their ring. In this area's scene; the clock each is gone by is the site's own.
  void CastGround(TArray<S47Cast::FGround>& Out) const;
+ // COW-TRACKS-20261122 (S47CowTracks.h, s47.cast.CowTracks): scenario K's claw grooves in the mud where it stood, while the mud is drawn:
+ // a clawed print, filed with the clawed one's find of the mud (pump_mud_d<the night it came>; with s47.dossier.Later 0 with nobody).
+ void PumpCastGround(TArray<S47Cast::FGround>& Out) const;
 private:
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;
