@@ -8,6 +8,7 @@ class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
 class USceneComponent;
 class UPointLightComponent;
+class UMaterialInterface;
 
 // M4, NEW-PLACES-20261108 (Tom, 8 November: "Når M4, plasser temp-boks der du mener de forskjellige bygningene bør stå"). Freeform
 // only: grey boxes the size the buildings will be, each with its name on a board or a wall and "(TEMP)" after it, so that Tom can
@@ -44,6 +45,9 @@ namespace S47TownSites
 		// bShellOnly: nothing is drawn where the model is missing (a pack not cooked): no box in its place.
 		// Pitch also tips a box or cylinder about its middle (the satellite dish, a chair's back); 0: as before.
 		double Pitch = 0; bool bFoot = false; bool bShellOnly = false;
+		// TRAILERS-STRINGLIGHTS-20261122: a festoon bulb (a 7 cm sphere): dull glass by day, drawn emissive while the court's string lamps are on
+		// (FS47TownSites::StepLamps). Never solid.
+		bool bBulb = false;
 	};
 	// The trailer court's one table (S47TownSites.cpp): eight single-wide lots on a gravel lane (along x, z = 0), two cars, the water
 	// tower. Site-local metres. Shape(), the porch lights and the S47Tripo1115 self-test read it. s47.town.TrailerSpread 0 gives the
@@ -64,6 +68,15 @@ namespace S47TownSites
 	const FTrailerCourt& TrailerCourt();
 	const TArray<FTrailerLot>& TrailerLots();
 	FVector2D TrailerPorch(const FTrailerLot& Lot);   // the porch light's place, site-local
+	// TRAILERS-STRINGLIGHTS-20261122 (Tom 22 Nov, the dusk photo with festoon bulbs on sagging wires): three strings on the spread court, A to B
+	// site-local, ends HA and HB metres over the ground there (2.6 to 2.9: a roof edge at the door side, or a 3 m wooden pole), sagging Sag
+	// metres at the middle (a parabola). Two between neighbouring homes (north row, south row), one from a home across its yard to a pole.
+	// LotA: the home at A. Empty with s47.town.TrailerLights 0 and on the old straight court; read once, when the sites are first built.
+	struct FTrailerString { FVector2D A = FVector2D::ZeroVector, B = FVector2D::ZeroVector; double HA = 2.8, HB = 2.8, Sag = .5; int32 LotA = -1; bool bPole = false; };
+	const TArray<FTrailerString>& TrailerStrings();
+	FVector TrailerStringAt(const FTrailerString& S, double T);   // T 0 to 1 from A: x, z site-local and the wire's height over the ground in .Z
+	inline double TrailerStringLen(const FTrailerString& S) { return FVector2D::Distance(S.A, S.B); }
+	double TrailerStringTop();   // the highest end of any string over its ground, metres; 0 with none (the night haze's pocket tops out half a metre over it)
 
 	// Words on a board or a wall: where, which way they face (degrees clockwise from north, before the site is turned), how big.
 	struct FWords { FString Text; double X = 0, Z = 0, Up = 2, Facing = 90, Size = 1; bool bLight = false; bool bKeep = false; }; // bLight: pale paint on a dark board; bKeep: as FPart's
@@ -170,7 +183,7 @@ private:
 	// bModel: the site's real model; bByModel: a stand-in hidden for good while the model stands.
 	// PadSide: the pad's top (-1) or one of its banks (0 east, 1 west, 2 south, 3 north); -2: not the pad.
 	// bShell: the part stands as its Shell model (TRIPO-1115), not as a box.
-	struct FBuiltPart { FString Site; int32 Part = -1; bool bWords = false; int32 Words = -1; bool bModel = false, bByModel = false, bShell = false; int32 PadSide = -2, PadPiece = 0, Dress = -1; TWeakObjectPtr<USceneComponent> Comp; };
+	struct FBuiltPart { FString Site; int32 Part = -1; bool bWords = false; int32 Words = -1; bool bModel = false, bByModel = false, bShell = false; int32 PadSide = -2, PadPiece = 0, Dress = -1; bool bBulb = false; TWeakObjectPtr<USceneComponent> Comp; };
 	TArray<FBuiltPart> Parts;
 	TSet<FString> SeatedSites;
 	TSet<FString> DressedGroups; // "school:merry": the boxes a bought piece stands in for
@@ -186,8 +199,11 @@ private:
 	// The places at night (critics, round 3: the boxes were dead after dark): a porch light at the trailers until midnight, the court's
 	// yard light on its water tower and the school's over its door all night; out on a night something big came there (S47Visitors::Big).
 	// Day: the part of its lumens kept outside its hours (a school's tubes left on by day, so its rooms read); 0: off.
-	struct FLamp { FString Site; TWeakObjectPtr<UPointLightComponent> L; double From = 19, To = 24; float Lumens = 0, Day = 0; };
+	struct FLamp { FString Site; TWeakObjectPtr<UPointLightComponent> L; double From = 19, To = 24; float Lumens = 0, Day = 0; bool bString = false; };   // bString: one of a festoon string's (its bulbs glow with these)
 	TArray<FLamp> Lamps;
+	// TRAILERS-STRINGLIGHTS-20261122: the bulbs' two looks (Build) and which is on them now (-1: none set yet); swapped once per change, from StepLamps
+	TWeakObjectPtr<UMaterialInterface> BulbOn, BulbOff; int32 BulbLit = -1;
+	void SetBulbs(bool bLit);
 	TMap<FString, double> ModelFloorY; // SCHOOL-V2 stage 3: a seated model's ground floor, world Y (its lights and floors stand on it)
 	// -S47SchoolWalkTest: the walker goes through the school by itself (in at E1, the rooms, S1 down and up, out E2, in by S2 and E4, out E3 and E1).
 	TSharedPtr<struct FS47SchoolWalk> SchoolWalk;

@@ -20,6 +20,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "S47Sky.h"
+#include "S47TownSites.h"
 #include "S47Web.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
@@ -87,6 +88,10 @@ namespace S47AtmosLocal
 		TEXT("Fog pockets: the pockets' phase g (forward scattering: the beam brightest looking toward the lamp)."));
 	TAutoConsoleVariable<float> CvPocketReach(TEXT("s47.nighthaze.PocketReach"), 110.f,
 		TEXT("Fog pockets: metres from the eye within which a pocket is drawn (faded over its last 25 m)."));
+	TAutoConsoleVariable<int32> CvTrailerHaze(TEXT("s47.town.TrailerHaze"), 1,
+		TEXT("TRAILERS-HAZE-20261122: 1 a low light mist over the trailer park at night, its porch lights and festoon strings glowing in it (one local fog pocket of the NIGHTHAZE3 system, on by itself: not s47.nighthaze, not s47.nighthaze.Pockets, not PocketOnly); 0 no pocket there, as before. The sky above is never in it."));
+	TAutoConsoleVariable<float> CvTrailerHazeDensity(TEXT("s47.town.TrailerHazeDensity"), 1.f,
+		TEXT("TRAILERS-HAZE: the court's mist denser (above 1) or thinner (below), times its own fifth of s47.nighthaze.PocketDensity."));
 	TAutoConsoleVariable<FString> CvPocketOnly(TEXT("s47.nighthaze.PocketOnly"), TEXT(""),
 		TEXT("Fog pockets: only these (comma list of gas, caliche, plaza, diner, yard); empty: all."));
 	// Each pocket's anchor: a placed prop's lamps (S47Props, attached to it), or components whose name holds a word (one pocket each or
@@ -94,19 +99,28 @@ namespace S47AtmosLocal
 	// its own: its two flood pools in front of the sign are).
 	// Thick is the pocket's share of PocketDensity (NIGHTHAZE3 pictures: the canopy's broad tubes glare at more than 1; a 700 cd head
 	// 4 to 8 m up needs about three times as much air under it before its cone reads).
-	struct FPocketSpec { const TCHAR* Name; const TCHAR* Prop; const TCHAR* Word; bool bEach; float Radius, Capture, Thick; };
+	// TRAILERS-HAZE-20261122: bOwn: a pocket of its own, switched by s47.town.TrailerHaze and not by s47.nighthaze.Pockets or PocketOnly, its
+	// top fixed over the court's highest string bulb (not over its tallest lamp, the water tower's yard light), its centre the middle of
+	// its lamps' box; Radial: its share of the radial extinction (0: height mode only, a low blanket that never rises as a column: the
+	// court's pocket is 60 m round, a radial density through that would stand tens of metres into the sky).
+	struct FPocketSpec { const TCHAR* Name; const TCHAR* Prop; const TCHAR* Word; bool bEach; float Radius, Capture, Thick; bool bOwn; float Radial; };
 	const FPocketSpec PocketSpecs[] = {
-		{ TEXT("gas"), TEXT("gasCanopyTubes"), nullptr, false, 11.f, 0.f, 1.f },
-		{ TEXT("caliche"), nullptr, TEXT("S47Exterior_Caliche"), true, 6.5f, 0.f, 3.f },
-		{ TEXT("plaza"), nullptr, TEXT("S47NeonSpill_cinema"), false, 8.f, 3.f, 2.5f },
-		{ TEXT("diner"), nullptr, TEXT("S47NeonSpill_diner"), false, 6.5f, 2.5f, 2.5f },
-		{ TEXT("yard"), nullptr, TEXT("S47Exterior_Yard"), true, 5.5f, 0.f, 3.f },
+		{ TEXT("gas"), TEXT("gasCanopyTubes"), nullptr, false, 11.f, 0.f, 1.f, false, 1.f },
+		{ TEXT("caliche"), nullptr, TEXT("S47Exterior_Caliche"), true, 6.5f, 0.f, 3.f, false, 1.f },
+		{ TEXT("plaza"), nullptr, TEXT("S47NeonSpill_cinema"), false, 8.f, 3.f, 2.5f, false, 1.f },
+		{ TEXT("diner"), nullptr, TEXT("S47NeonSpill_diner"), false, 6.5f, 2.5f, 2.5f, false, 1.f },
+		{ TEXT("yard"), nullptr, TEXT("S47Exterior_Yard"), true, 5.5f, 0.f, 3.f, false, 1.f },
+		// TRAILERS-HAZE-20261122 (Tom 22 Nov, the dusk photo): the trailer court's low ground mist, all its lamps (the porch lights, the
+		// festoon strings' pools, the tower's yard light: S47FarmWorld's FS47TownSites names them S47TempLamp_trailers_N) in one pocket,
+		// light (a fifth of the other pockets' density: a mist the bulbs glow in, not a cloud) and wide (60 m round: the court's 110 by 50 m)
+		{ TEXT("trailers"), nullptr, TEXT("S47TempLamp_trailers"), false, 16.f, 0.f, .2f, true, 0.f },
 	};
 	struct FPocket
 	{
 		FString Key, Spec;
 		FVector Centre = FVector::ZeroVector; // (the ground under the anchors, Unreal cm)
-		float R = 5.f, H = 5.f, K = 0.f, Thick = 1.f; // radius and height in metres, the strength now, its share of the density
+		float R = 5.f, H = 5.f, K = 0.f, Thick = 1.f, Radial = 1.f; // radius and height in metres, the strength now, its share of the density, of the radial one
+		bool bOwn = false; // TRAILERS-HAZE: switched by s47.town.TrailerHaze alone
 		TArray<TWeakObjectPtr<ULocalLightComponent>> Lights;
 		TWeakObjectPtr<ULocalFogVolumeComponent> Fog;
 	};
@@ -401,7 +415,7 @@ namespace S47AtmosLocal
 			}
 			for (const TPair<FString, TArray<USceneComponent*>>& G : Groups)
 			{
-				FPocket P; P.Spec = S.Name; P.Key = FString(S.Name) + TEXT(":") + G.Key; P.Thick = S.Thick;
+				FPocket P; P.Spec = S.Name; P.Key = FString(S.Name) + TEXT(":") + G.Key; P.Thick = S.Thick; P.Radial = S.Radial; P.bOwn = S.bOwn;
 				FVector Sum = FVector::ZeroVector; double Top = -1e9; FBox Spread(ForceInit);
 				// (a prop's pocket stands round its first lamp, the canopy's main tube: the shop front's tubes are its lamps too)
 				const TArray<USceneComponent*> Anchors = S.Prop ? TArray<USceneComponent*>{ G.Value[0] } : G.Value;
@@ -417,9 +431,11 @@ namespace S47AtmosLocal
 				// (a prop stands on the ground: its root; the canopy's own collision is in the way of a ray from under it)
 				UStaticMeshComponent* PropMesh = S.Prop ? AS47Props::PlacedMesh(S.Prop) : nullptr;
 				Centre.Z = PropMesh ? PropMesh->GetComponentLocation().Z : GroundUnder(World, Centre);
+				// (the court's pocket: the middle of its lamps' box, and its top half a metre over the highest string bulb above the ground there)
+				if (S.bOwn) { const FVector Mid = Spread.GetCenter(); Centre.X = Mid.X; Centre.Y = Mid.Y; Centre.Z = GroundUnder(World, Centre); }
 				P.Centre = Centre;
 				P.R = S.Radius + float(FVector2D(Spread.GetExtent().X, Spread.GetExtent().Y).Size() / 100.0);
-				P.H = FMath::Max(3.f, float((Top - Centre.Z) / 100.0) + FMath::Max(0.f, CvPocketTop.GetValueOnGameThread()));
+				P.H = FMath::Max(3.f, S.bOwn ? float(S47TownSites::TrailerStringTop()) + FMath::Max(0.f, CvPocketTop.GetValueOnGameThread()) : float((Top - Centre.Z) / 100.0) + FMath::Max(0.f, CvPocketTop.GetValueOnGameThread()));
 				if (const FPocket* Was = Pockets.FindByPredicate([&P](const FPocket& O) { return O.Key == P.Key; })) { P.Fog = Was->Fog; P.K = Was->K; }
 				Found.Add(MoveTemp(P));
 			}
@@ -456,9 +472,12 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 	// the same night as the haze (in as the dusk deepens, whole by full dark, out before the dawn), outside only
 	const float Night = 1.f - float(Smooth(.05, .45, FMath::Clamp(double(Daylight), 0.0, 1.0)));
 	const float Base = bAllowed && FogTier > 0 ? FMath::Max(0.f, CvPockets.GetValueOnGameThread()) * Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
-	if (Base <= .001f && Taken.IsEmpty() && !Pockets.ContainsByPredicate([](const FPocket& P) { return P.K > 0.f; })) return;
+	// TRAILERS-HAZE: the court's own pocket runs on its own cvar; the system was never tied to s47.nighthaze (the volumetric fog is on with the
+	// graphics menu's Fog, whatever the global haze), only to s47.nighthaze.Pockets, which returned early here. Same night, same gate, same reach.
+	const float BaseOwn = bAllowed && FogTier > 0 ? (CvTrailerHaze.GetValueOnGameThread() != 0 ? 1.f : 0.f) * Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
+	if (Base <= .001f && BaseOwn <= .001f && Taken.IsEmpty() && !Pockets.ContainsByPredicate([](const FPocket& P) { return P.K > 0.f; })) return;
 	const double Now = World->GetTimeSeconds();
-	if (Base > .001f && (Now - PocketsAt > 3.0 || Now < PocketsAt)) { PocketsAt = Now; FindPockets(World); }
+	if ((Base > .001f || BaseOwn > .001f) && (Now - PocketsAt > 3.0 || Now < PocketsAt)) { PocketsAt = Now; FindPockets(World); }
 	TArray<FString> Only; CvPocketOnly.GetValueOnGameThread().ParseIntoArray(Only, TEXT(","));
 	for (FString& O : Only) O.TrimStartAndEndInline();
 	const float Reach = FMath::Max(1.f, CvPocketReach.GetValueOnGameThread());
@@ -469,7 +488,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		const double D = FVector::Dist2D(P.Centre, EyeUE) / 100.0 - P.R;
 		bool bLit = false;
 		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (const ULocalLightComponent* L = W.Get()) bLit |= L->IsVisible() && L->Intensity > 0.f;
-		P.K = Base * float(FMath::Clamp((Reach - D) / 25.0, 0.0, 1.0)) * (bLit ? 1.f : 0.f) * (Only.IsEmpty() || Only.Contains(P.Spec) ? 1.f : 0.f);
+		P.K = (P.bOwn ? BaseOwn : Base) * float(FMath::Clamp((Reach - D) / 25.0, 0.0, 1.0)) * (bLit ? 1.f : 0.f) * (P.bOwn || Only.IsEmpty() || Only.Contains(P.Spec) ? 1.f : 0.f);
 		ULocalFogVolumeComponent* F = P.Fog.Get();
 		if (P.K <= .005f) { if (F && F->IsVisible()) F->SetVisibility(false); continue; }
 		if (!F)
@@ -494,7 +513,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		F->SetWorldScale3D(FVector(Size / 5.f));
 		F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / FMath::Max(P.H, 1.f));
 		F->SetFogPhaseG(FMath::Clamp(CvPocketPhase.GetValueOnGameThread(), 0.f, .95f));
-		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()), Rd = P.K * P.Thick * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread());
+		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * (P.bOwn ? FMath::Max(0.f, CvTrailerHazeDensity.GetValueOnGameThread()) : 1.f), Rd = P.K * P.Thick * P.Radial * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread());
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
 		if (!F->IsVisible()) F->SetVisibility(true);

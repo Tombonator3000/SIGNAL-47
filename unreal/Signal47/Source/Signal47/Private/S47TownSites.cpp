@@ -61,6 +61,8 @@ namespace S47TownSitesLocal
 	constexpr uint32 Grey = 0xb4b0a6, GreyDark = 0x8e8a82, GreyLight = 0xc9c5bb, Board = 0x2b2a27, Steel = 0x8b8e8a, CarA = 0x6f4a3c, CarB = 0x4d5866;
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
+	const TCHAR* const SpherePath = TEXT("/Engine/BasicShapes/Sphere.Sphere");
+	const TCHAR* const AddPath = TEXT("/Game/Web/Base/M_Web_Unlit_Add_2S.M_Web_Unlit_Add_2S");   // the web's unlit additive two-sided (the town's glows)
 	const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
 	constexpr double StripM = 1.5, FineStripM = .25;  // FineStripM: a part turned on its own (a trailer, a car): its footprint within .25 m of its walls
 
@@ -398,6 +400,7 @@ namespace S47TownSitesLocal
 			// north end: turned half round), so the doors face east on the north row and west on the south row, by the cars.
 			// TRAILERS-SPREAD-20261122: where each stands is the one table S47TownSites::TrailerCourt() (spread out, each a little turned).
 			const FTrailerCourt& Court = TrailerCourt();
+			TArray<int32, TInlineAllocator<8>> LotPartOf;   // each lot's shell part (the strings of lights hang from them)
 			for (int32 I = 0; I < Court.Lots.Num(); ++I)
 			{
 				const FTrailerLot& L = Court.Lots[I];
@@ -405,6 +408,7 @@ namespace S47TownSitesLocal
 				P.Yaw = L.Yaw; P.Shell = S47Tripo1115::SingleWidePath(L.L); P.ShellYaw = L.ShellYaw();
 				S.Parts.Add(P);
 				const int32 LotPart = S.Parts.Num() - 1;
+				LotPartOf.Add(LotPart);
 				// TRAILERS-SPREAD-20261122 (the 1986 photo target): small weathered steps under each door, a swamp cooler on the roof and a
 				// darker skirting band on both long sides. Only on the spread court (Colour != 0). None is solid (the trailer's own
 				// footprint holds the walker at the wall), each turned with the home about its middle (Turn), so no colliders, nothing per frame.
@@ -424,6 +428,34 @@ namespace S47TownSitesLocal
 					if (TrailerLivedOn()) { FPart& Cool = S.Parts.Last(); Cool.Shell = TEXT("/Game/EastWing/Props/Extras/SM_EW_SwampCooler.SM_EW_SwampCooler"); Cool.bFoot = true; }
 					const uint32 Band = L.Colour == 0x8fc4bd ? 0x5f9a93 : 0x6f6d66;
 					for (const double Side : { -1., 1. }) AddOn(Side * 2.18, 0, .06, L.L, .6, Band, 0);
+				}
+			}
+			// TRAILERS-STRINGLIGHTS-20261122 (Tom 22 Nov, the dusk photo): three festoon strings between the homes (TrailerStrings(); none with
+			// s47.town.TrailerLights 0 or on the old court). The wire is thin dark segments about 1.5 m long, tipped to follow the sag; a 7 cm
+			// bulb hangs every .45 m (dull glass by day, emissive while the string's lamps are lit: FS47TownSites::StepLamps); a 3 m wooden pole
+			// carries the third string's far end. All of it is non-solid and tiny, lifted over the ground counted from the string's first
+			// end (its home's lowest ground, or the pole's), placed once from the one table, so nothing is made or searched per frame.
+			for (const FTrailerString& St : TrailerStrings())
+			{
+				int32 From = LotPartOf.IsValidIndex(St.LotA) ? LotPartOf[St.LotA] : -1;
+				if (St.bPole) { FPart Pole = Box(St.B.X, St.B.Y, .16, .16, 3.0, 0x6b5a45, false); Pole.bRound = true; S.Parts.Add(Pole); From = S.Parts.Num() - 1; }
+				const double Len = TrailerStringLen(St);
+				const int32 Segs = FMath::Max(2, FMath::CeilToInt(Len / 1.5)), Bulbs = FMath::Max(2, FMath::RoundToInt(Len / .45));
+				for (int32 K = 0; K < Segs; ++K)
+				{
+					const FVector P0 = TrailerStringAt(St, double(K) / Segs), P1 = TrailerStringAt(St, double(K + 1) / Segs);
+					const double Dx = P1.X - P0.X, Dz = P1.Y - P0.Y, Hor = FMath::Sqrt(Dx * Dx + Dz * Dz), Rise = P1.Z - P0.Z;
+					FPart Wire = Box((P0.X + P1.X) * .5, (P0.Y + P1.Y) * .5, FMath::Sqrt(Hor * Hor + Rise * Rise), .03, .03, 0x1e1d1b, false);
+					Wire.Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)); Wire.Pitch = FMath::RadiansToDegrees(FMath::Atan2(Rise, Hor));   // the piece's x along the wire, its +x end rising with +Pitch
+					Wire.Lift = (P0.Z + P1.Z) * .5 - .015; Wire.LiftFrom = From;
+					S.Parts.Add(Wire);
+				}
+				for (int32 K = 0; K < Bulbs; ++K)
+				{
+					const FVector P = TrailerStringAt(St, (K + .5) / Bulbs);
+					FPart Bulb = Box(P.X, P.Y, .07, .07, .07, 0xffc27a, false);   // (hangs its own radius and a socket under the wire)
+					Bulb.bBulb = true; Bulb.Lift = P.Z - .07 - .035; Bulb.LiftFrom = From;
+					S.Parts.Add(Bulb);
 				}
 			}
 			for (const FTrailerCar& Car : Court.Cars) { FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB); P.Yaw = Car.Yaw; S.Parts.Add(P); }
@@ -697,6 +729,8 @@ namespace S47TownSitesLocal
 	TAutoConsoleVariable<int32> CVarTrailerLived(TEXT("s47.town.TrailerLived"), 1,
 		TEXT("TRAILERS-LIVED: 1 the trailer park lived in (garbage cans, burn barrels, clothes lines, dog houses, propane, tyres, crates, cardboard, bottles, lawn chairs, a cooler box, a kid's bike, two C-band dishes; the real swamp cooler on each roof), all of it walked through; 0 as it was before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
 	bool TrailerLivedOn() { static const bool bOn = CVarTrailerLived.GetValueOnAnyThread() != 0; return bOn; }
+	TAutoConsoleVariable<int32> CVarTrailerLights(TEXT("s47.town.TrailerLights"), 1,
+		TEXT("TRAILERS-STRINGLIGHTS: 1 three strings of warm festoon bulbs between the trailer park's homes and a pole (lit 19:00 to 01:00 with their ground lamps, dull glass by day), 0 none, as before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
 	TAutoConsoleVariable<int32> CVarTrailerSpread(TEXT("s47.town.TrailerSpread"), 1,
 		TEXT("TRAILERS-SPREAD: 1 the trailer park grown lot by lot (unequal spacing, setbacks, each trailer and car a little turned, the water tower off the lane's axis), 0 the old straight rows. Read once, when the town sites are first built: change it before the first Freeform scene."));
 }
@@ -744,6 +778,45 @@ FVector2D S47TownSites::TrailerPorch(const FTrailerLot& Lot)
 	// turned with the trailer about its middle
 	const double Dir = Lot.bSouth ? -1. : 1.;
 	return FVector2D(Lot.X, Lot.Z) + S47TownSitesLocal::Turn(Dir * 1.4, Dir * (Lot.L * .5 - .4), Lot.Yaw);
+}
+
+const TArray<S47TownSites::FTrailerString>& S47TownSites::TrailerStrings()
+{
+	static const TArray<FTrailerString> Strings = []
+	{
+		TArray<FTrailerString> Out;
+		const FTrailerCourt& C = TrailerCourt();
+		if (S47TownSitesLocal::CVarTrailerLights.GetValueOnAnyThread() == 0 || C.Lots.Num() < 8 || C.Lots[0].Colour == 0) return Out;
+		// a point on a home's wall: U out from its axis (positive: the door side), V along it from the lane end, turned with the home
+		const auto Wall = [&C](int32 I, double U, double V)
+		{
+			const FTrailerLot& L = C.Lots[I]; const double Dir = L.bSouth ? -1. : 1.;
+			return FVector2D(L.X, L.Z) + S47TownSitesLocal::Turn(Dir * U, Dir * (L.L * .5 - V), L.Yaw);
+		};
+		const auto Add = [&Out](const FVector2D& A, const FVector2D& B, double HA, double HB, double Sag, int32 Lot, bool bPole)
+		{
+			FTrailerString S; S.A = A; S.B = B; S.HA = HA; S.HB = HB; S.Sag = Sag; S.LotA = Lot; S.bPole = bPole; Out.Add(S);
+		};
+		// 3 m in from each lane end: 9 m or more from the lane's middle, the gaps between the homes
+		Add(Wall(2, 2.15, 3.0), Wall(1, -2.15, 3.0), 2.8, 2.7, .55, 2, false);   // north row: lot 2's door side to lot 1's far wall, about 14 m
+		Add(Wall(5, -2.15, 3.0), Wall(4, 2.15, 3.0), 2.8, 2.8, .6, 5, false);     // south row: lot 5 to lot 4, about 14.7 m
+		Add(Wall(3, 2.15, 3.0), Wall(3, 2.15 + 9.0, 3.0), 2.8, 2.9, .45, 3, true);   // lot 3's roof edge on its door side across its yard to a 3 m pole, 9 m out
+		return Out;
+	}();
+	return Strings;
+}
+
+FVector S47TownSites::TrailerStringAt(const FTrailerString& S, double T)
+{
+	const FVector2D P = FMath::Lerp(S.A, S.B, T);
+	return FVector(P.X, P.Y, FMath::Lerp(S.HA, S.HB, T) - 4. * S.Sag * T * (1. - T));
+}
+
+double S47TownSites::TrailerStringTop()
+{
+	double Top = 0;
+	for (const FTrailerString& S : TrailerStrings()) Top = FMath::Max(Top, FMath::Max(S.HA, S.HB));
+	return Top;
 }
 
 namespace S47TownSitesLocal { TSet<FString> ModelsUpSet; }
@@ -930,6 +1003,24 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		const bool bExpected = TrailerLivedOn() && TrailerCourt().Lots[0].Colour != 0;
 		Check(bLived && (bExpected ? Lived >= 60 : Lived == 0), FString::Printf(TEXT("the trailer park is lived in: %d parts, none solid, none on the lane (%s)"), Lived, bExpected ? TEXT("on") : TEXT("off")));
 	}
+	// TRAILERS-STRINGLIGHTS-20261122: three festoon strings (or none with the cvar off, or on the old court): 8 to 15 m long, their ends 2.6 to
+	// 2.9 m up, a sag of .4 to .7 m, never over the lane (|z| 3.5), a bulb every .45 m and all of it non-solid; one string ends on a 3 m pole
+	{
+		const TArray<FTrailerString>& Strs = TrailerStrings();
+		const bool bExpected = S47TownSitesLocal::CVarTrailerLights.GetValueOnAnyThread() != 0 && TrailerCourt().Lots[0].Colour != 0;
+		bool bGeom = true; int32 Poles = 0, WantBulbs = 0;
+		for (const FTrailerString& St : Strs)
+		{
+			const double Len = TrailerStringLen(St);
+			bGeom &= Len >= 8. && Len <= 15. && St.HA >= 2.6 && St.HA <= 2.9 && St.HB >= 2.6 && St.HB <= 2.9 && St.Sag >= .4 && St.Sag <= .7;
+			for (double T = 0; T <= 1.0001; T += .05) bGeom &= FMath::Abs(TrailerStringAt(St, T).Y) >= 3.5;
+			Poles += St.bPole ? 1 : 0; WantBulbs += FMath::Max(2, FMath::RoundToInt(Len / .45));
+		}
+		int32 Bulbs = 0; bool bSoft = true;
+		if (const FSite* T = Find(TEXT("trailers"))) for (const FPart& P : T->Parts) if (P.bBulb) { ++Bulbs; bSoft &= !P.bSolid; }
+		Check(bExpected ? (Strs.Num() == 3 && Poles == 1 && bGeom && Bulbs == WantBulbs && bSoft) : (Strs.IsEmpty() && Bulbs == 0),
+			FString::Printf(TEXT("the trailer park's festoon strings: %d strings, %d bulbs, %d pole (%s)"), Strs.Num(), Bulbs, Poles, bExpected ? TEXT("on") : TEXT("off")));
+	}
 	// Nothing on top of what is there already: Caliche's buildings as the sheet has them (SS47FieldMap's TownBlocks), the diner and
 	// its lot, the two town signs, and the boxes not on each other.
 	static const double Built[][4] = {
@@ -1064,6 +1155,7 @@ bool FS47TownSites::Build()
 	const int32 Root = W->Handle(TEXT("world.legs.road.area.group"));
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, CubePath);
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, CylPath);
+	UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, SpherePath);   // the festoon bulbs (the cube where it is missing)
 	UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, LitPath);
 	if (Root < 0 || !Cube || !Cyl || !Lit) return false;
 	TMap<uint32, UMaterialInstanceDynamic*> Mats;
@@ -1074,6 +1166,18 @@ bool FS47TownSites::Build()
 		D->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Hex)); D->SetScalarParameterValue(TEXT("Roughness"), .9f); D->SetScalarParameterValue(TEXT("NativeLighting"), 1);
 		return Mats.Add(Hex, D);
 	};
+	// TRAILERS-STRINGLIGHTS-20261122: the festoon bulbs' two looks: dull glass (the lit opaque one) and, lit, the web's unlit additive two-sided
+	// material in 2700 K (0xffc27a, a little over 1 so the bloom takes it); where that material is missing the lit one in a bright cream.
+	{
+		UMaterialInterface* AddBase = LoadObject<UMaterialInterface>(nullptr, AddPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInstanceDynamic* On = AddBase ? UMaterialInstanceDynamic::Create(AddBase, W) : nullptr;
+		if (On)
+		{
+			On->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0xffc27a) * 2.4f);
+			On->SetScalarParameterValue(TEXT("UseMap"), 0.f); On->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
+		}
+		BulbOff = Mat(0x8c8678); BulbOn = On ? On : Mat(0xffe2b0); BulbLit = -1;
+	}
 	// CHURCH: the lot gravel S47Lived lays in front of Caliche's buildings, for a path on the land
 	const TCHAR* const GravelPath = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel");
 	UMaterialInterface* GravelDecal = FPackageName::DoesPackageExist(GravelPath) ? LoadObject<UMaterialInterface>(nullptr, *(FString(GravelPath) + TEXT(".M_Lived_LotGravel"))) : nullptr;
@@ -1168,13 +1272,13 @@ bool FS47TownSites::Build()
 			C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
 			// TRIPO-1115: the part's own model when it is here (a single-wide on its lot), its panel in the box's colour
 			UStaticMesh* Shell = P.Shell.IsEmpty() ? nullptr : S47Tripo1115::Load(*P.Shell);
-			C->SetStaticMesh(Shell ? Shell : P.bRound ? Cyl : Cube); C->SetCastShadow(true);
-			if (Shell && !P.bFoot) S47Tripo1115::TintPanel(C, P.Colour, W); else if (!Shell) C->SetMaterial(0, Mat(P.Colour));
+			C->SetStaticMesh(Shell ? Shell : P.bBulb && Ball ? Ball : P.bRound ? Cyl : Cube); C->SetCastShadow(!P.bBulb);
+			if (Shell && !P.bFoot) S47Tripo1115::TintPanel(C, P.Colour, W); else if (!Shell) C->SetMaterial(0, P.bBulb ? BulbOff.Get() : Mat(P.Colour));
 			// The view, the camera's sight and a use ray stop at a wall; the walker and the truck are held by the colliders below.
 			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
 			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 			C->RegisterComponent();
-			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)) || (P.bShellOnly && !Shell); B.bShell = Shell != nullptr; B.Comp = C; Parts.Add(B);
+			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)) || (P.bShellOnly && !Shell); B.bShell = Shell != nullptr; B.bBulb = P.bBulb; B.Comp = C; Parts.Add(B);
 			if (Shell) ++Shells;
 		}
 		if (Shells) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d boxes stand as their Tripo model (TRIPO-1115)"), *S.Id, Shells);
@@ -1642,6 +1746,15 @@ void FS47TownSites::BuildLamps()
 	// the tank and the school's over its front door, all night.
 	for (const FTrailerLot& Lot : TrailerLots()) if (Lot.bPorch) { const FVector2D Porch = TrailerPorch(Lot); Add(TEXT("trailers"), Porch.X, Porch.Y, 2.4, 260.f, 7, 19, 24); }
 	Add(TEXT("trailers"), TrailerCourt().TowerX, TrailerCourt().TowerZ + 3.6, 13.2, 900.f, 26, 19, 31);
+	// TRAILERS-STRINGLIGHTS-20261122: three warm pools under each festoon string (2700 K, 180 lm, 8 m, no shadows) from 19:00 to 01:00; the
+	// string's bulbs glow while these are lit (StepLamps). The court's night haze takes them by their names, S47TempLamp_trailers_*.
+	for (const FTrailerString& St : TrailerStrings()) for (const double T : { .22, .5, .78 })
+	{
+		const FVector P = TrailerStringAt(St, T);
+		const int32 Before = Lamps.Num();
+		Add(TEXT("trailers"), P.X, P.Y, P.Z - .25, 180.f, 8, 19, 25, FLinearColor(1.f, .76f, .48f));
+		if (Lamps.Num() > Before) Lamps.Last().bString = true;
+	}
 	if (!ModelFloorY.Contains(TEXT("school"))) Add(TEXT("school"), -18.8, 0, 3.6, 700.f, 16, 19, 31);
 }
 
@@ -1656,6 +1769,7 @@ void FS47TownSites::StepLamps()
 	double H = FMath::Fmod(F.Clock(), 86400.) / 3600.;
 	if (H < 8) H += 24; // the night's hours, 19 to 31
 	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
+	bool bStrings = false;   // any festoon string's lamp lit: its bulbs glow
 	for (const FLamp& L : Lamps)
 	{
 		UPointLightComponent* C = L.L.Get();
@@ -1663,9 +1777,22 @@ void FS47TownSites::StepLamps()
 		// Out where something big came tonight: nobody switches it on again.
 		const bool bDark = F.EventPlaces && F.EventPlaces->LastNight(L.Site) == Night && FS47Visitors::Big(F.EventPlaces->LastKind(L.Site));
 		const bool bHours = H >= L.From && H < L.To;
-		C->SetVisibility(bHere && !bDark && (bHours || L.Day > 0.f));
+		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f);
+		C->SetVisibility(bOn);
+		if (L.bString && bOn) bStrings = true;
 		if (L.Day > 0.f && L.Lumens > 0.f) C->SetIntensity(L.Lumens * (bHours ? 1.f : L.Day));
 	}
+	SetBulbs(bStrings);
+}
+
+void FS47TownSites::SetBulbs(bool bLit)
+{
+	// once per change (the lamps' hours, a big visitor's night), not per frame: the bulbs' material swapped on each bulb
+	if (BulbLit == (bLit ? 1 : 0)) return;
+	UMaterialInterface* Look = (bLit ? BulbOn : BulbOff).Get();
+	if (!Look) return;
+	BulbLit = bLit ? 1 : 0;
+	for (const FBuiltPart& B : Parts) if (B.bBulb) if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(B.Comp.Get())) C->SetMaterial(0, Look);
 }
 
 void FS47TownSites::Step(double Dt)
