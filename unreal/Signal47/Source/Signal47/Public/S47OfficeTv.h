@@ -18,7 +18,7 @@ class FS47OscillatorNode;
 // set on the shelf in Operations (S47Office.cpp, office:fieldDeck) is left on, on the late station: the programme in its hours
 // (FS47TvProgramme::OnAir, 23:30 to 03:30), snow the rest of the day. The picture, the card and the snow are drawn as the motel
 // office's set draws them (S47MotelTv: its card, its tube's scan lines and its little speaker; S47Room6: its snow), the sound from
-// the set itself, duller and quieter from the corridor. Without the local frame pack (WebData/tv/unarius.s47tv: the clip is kept
+// the set itself, duller and quieter from the corridor. Without the local frame pack (WebData/tv/cult.s47tv, the invented cult broadcast, Tools/culttv; cvar s47.tv.Programme=unarius gives the old local clip unarius.s47tv, which is kept
 // only locally, its rights not cleared) the set shows the test card in the programme's hours and snow otherwise; nothing borrowed
 // is needed. In Freeform it is dark while SARO has no power. Shared room mechanics: FS47Office steps it in both modes.
 // TV-CHANNEL-20261110 (Tom: «Dale tv må ha av på knapp, alle tver spiller av unarius på en kanal, static eller test bilde når
