@@ -1869,10 +1869,12 @@ void FS47TownSites::BuildLamps()
 			const FVector2D P = Window(I, 6.2 + .7 * (I % 3));
 			const int32 Before = Lamps.Num();
 			Add(TEXT("trailers"), P.X, P.Y, 1.4, 70.f, 4.5, 19.5, 23.5, FLinearColor(.62f, .78f, 1.f));
-			if (Lamps.Num() > Before) Lamps.Last().Flick = .15f + .1f * float((I * 37) % 9);
+			if (Lamps.Num() > Before) { Lamps.Last().Flick = .15f + .1f * float((I * 37) % 9); Lamps.Last().bLife = true; }
 		}
 		const FVector2D Rd = Window(3, 7.4);
+		const int32 BeforeRd = Lamps.Num();
 		Add(TEXT("trailers"), Rd.X, Rd.Y, 1.4, 55.f, 4.0, 19.5, 23.0, FLinearColor(1.f, .72f, .4f));
+		if (Lamps.Num() > BeforeRd) Lamps.Last().bLife = true;   // the reading lamp follows the cvar too
 	}
 	if (!ModelFloorY.Contains(TEXT("school"))) Add(TEXT("school"), -18.8, 0, 3.6, 700.f, 16, 19, 31);
 }
@@ -1898,7 +1900,7 @@ void FS47TownSites::StepLamps()
 		// Out where something big came tonight: nobody switches it on again.
 		const bool bDark = F.EventPlaces && F.EventPlaces->LastNight(L.Site) == Night && FS47Visitors::Big(F.EventPlaces->LastKind(L.Site));
 		const bool bHours = H >= L.From && H < L.To;
-		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f) && (L.Flick <= 0.f || bLifeOn);
+		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f) && (!L.bLife || bLifeOn);
 		C->SetVisibility(bOn);
 		if (L.bString && bOn) bStrings = true;
 		for (const TWeakObjectPtr<USceneComponent>& Hl : L.Halo) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bOn && bHaloOn);
@@ -1912,6 +1914,7 @@ void FS47TownSites::StepLife(double Dt)
 {
 	using namespace S47TownSites;
 	LifeT += Dt;
+	if (M && M->Freeform && DogNext > M->Freeform->Clock() + 200.) DogNext = 0;   // an earlier save or a new scene: the clock is behind the old schedule
 	const bool bWanted = S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0 && M && M->Freeform && M->Web && M->Player && TrailerCourt().Lots.Num() >= 8 && TrailerCourt().Lots[0].Colour != 0;
 	// the TVs: lit by the lamps' hours (StepLamps, once a second); their light moves here, every frame. Three slow sines, the fastest 1.3 Hz
 	// (times a home's .92 to 1.08): never more than about 1.4 swells a second, the game's strobe rule.
@@ -1950,7 +1953,10 @@ void FS47TownSites::StepLife(double Dt)
 	{
 		const double Away = FVector2D::Distance(Me, RadioRoad);
 		const bool bHours = H >= 19. && H < 24.5;
-		if (bHours && !bDark && M->Audio && (Away < (bRadioOn ? 27. : 22.)))
+		// a happening's hush (the night ambience's openness down) ducks the radio too: off below .5, back above .6
+		FS47Ambience* Nt = M->Audio ? M->Audio->Night.Get() : nullptr;
+		const bool bOpen = !Nt || Nt->Openness() > (bRadioOn ? .5 : .6);
+		if (bHours && !bDark && M->Audio && bOpen && (Away < (bRadioOn ? 27. : 22.)))
 		{
 			if (!bRadioOn)
 			{

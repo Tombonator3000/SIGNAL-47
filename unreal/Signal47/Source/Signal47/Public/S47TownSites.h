@@ -200,7 +200,7 @@ private:
 	// The places at night (critics, round 3: the boxes were dead after dark): a porch light at the trailers until midnight, the court's
 	// yard light on its water tower and the school's over its door all night; out on a night something big came there (S47Visitors::Big).
 	// Day: the part of its lumens kept outside its hours (a school's tubes left on by day, so its rooms read); 0: off.
-	struct FLamp { FString Site; TWeakObjectPtr<UPointLightComponent> L; double From = 19, To = 24; float Lumens = 0, Day = 0; bool bString = false; float Flick = 0; TArray<TWeakObjectPtr<USceneComponent>> Halo; };   // bString: one of a festoon string's (its bulbs glow with these)
+	struct FLamp { FString Site; TWeakObjectPtr<UPointLightComponent> L; double From = 19, To = 24; float Lumens = 0, Day = 0; bool bString = false; float Flick = 0; bool bLife = false; TArray<TWeakObjectPtr<USceneComponent>> Halo; };   // bString: one of a festoon string's (its bulbs glow with these)
 	TArray<FLamp> Lamps;
 	// TRAILERS-HALOS-20261122 (s47.town.TrailerHalos): the soft glow sprites along the festoon strings (the lamps' own halos and ground glows are in FLamp::Halo); made once, switched with the strings
 	TArray<TWeakObjectPtr<USceneComponent>> StringHalos;
