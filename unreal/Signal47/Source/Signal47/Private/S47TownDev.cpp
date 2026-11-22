@@ -90,6 +90,11 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 	{
 		StandAt(FVector2D(-20, 1906.5), FVector2D(-72, 1905), 22, 23, [this, Pictured] { Pictured(TEXT("trailers-night"), 2.5f); Tell(true, TEXT("The trailer park at night, from the lane's mouth."), 6); });
 	});
+	// d179: Codex' trailer-park textures (d177) close up by day, for Tom's pictures: on the lane, looking at a south-side lot and the tower.
+	E.AddFreeform(Group, TEXT("Trailer park by day, close"), TEXT("15:30, on the lane between the lots: siding, trim, skirting and the tank's steel in daylight"), [this, StandAt, Pictured]
+	{
+		StandAt(FVector2D(-34, 1906), FVector2D(-46, 1894), 15, 16, [this, Pictured] { Pictured(TEXT("trailers-day"), 2.5f); Tell(true, TEXT("The trailer park by day, close."), 6); });
+	});
 	E.AddFreeform(Group, TEXT("Diner arcade at night"), TEXT("22:00, four metres off the cabinet on the diner's east walk, looking at its screen"), [this, StandAt, Pictured]
 	{
 		const FVector C = S47MesaDinerV2::RootOrigin() + S47MesaDinerV2::ThreeLocal(18.04, 2.0, 0);

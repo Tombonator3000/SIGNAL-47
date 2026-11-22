@@ -4,6 +4,7 @@
 #include "S47Dossier.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
+#include "S47EyeGlint.h"
 #include "S47FarmSite.h"
 #include "S47FieldRadio.h"
 #include "S47Flashlight.h"
@@ -75,6 +76,20 @@ namespace S47HaulroadPlayLocal
   double E[16];S47Three::Compose(Foot,S47Three::Euler(0,Yaw,0),Size,E);
   C->SetWorldTransform(S47Three::MatToUE(E));
  }
+ // FIGURE-LIFE-20261122: a body where its life has it (the breath, the sway, the lean in its turn), and a speck turned with it (no
+ // string made for the turn, as S47Three::Euler would).
+ void PoseLifeC(UStaticMeshComponent* C,const S47FigureLife::FPose& L)
+ {
+  if(!C)return;
+  double E[16];S47Three::Compose(L.Foot,L.Turn(),L.Scale,E);
+  C->SetWorldTransform(S47Three::MatToUE(E));
+ }
+ void PoseDotC(UStaticMeshComponent* C,const FVector& At,const FQuat& Turn,double Size)
+ {
+  if(!C)return;
+  double E[16];S47Three::Compose(At,Turn,FVector(Size),E);
+  C->SetWorldTransform(S47Three::MatToUE(E));
+ }
  void ShowC(UStaticMeshComponent* C,bool bOn){if(C&&C->IsVisible()!=bOn)C->SetVisibility(bOn);}
  // A point On the figure's own frame (x across, y up, z toward its face) at its foot turned Yaw.
  FVector OnFigure(const FVector& Foot,double Yaw,const FVector& On)
@@ -137,6 +152,9 @@ struct FS47HaulWorld
  bool bLift=false;double EyeWas=1.62,MoveWas=1;
  // The hood's find near and not made (seconds), and the night its reason was last said in the log (SCEN-N-FIX2-20261122).
  double HoodTry=0;int32 HoodSaid=-1;
+ // FIGURE-LIFE-20261122 (S47FigureLife, s47.scen.Life): each one's breath and sway, its capped turn, the glide into and out of its dash with
+ // a lean, the blink of its eyeshine. Not saved: shown again it starts still.
+ S47FigureLife::FLife Life[NF];
  void ForAll(TFunctionRef<void(FC&)> Fn)
  {
   for(FC& C:Body)Fn(C);
@@ -154,7 +172,7 @@ struct FS47HaulWorld
   for(int32 I=0;I<NF;++I){EyeMat[I].Reset();EyePower[I]=-1;}
   bBuilt=bBody=false;Area.Empty();StoodPosed=TrailPosed=-1;bDenPosed=bPostPosed=bStoodNear=bTrailNear=bDenNear=bPostNear=false;
  }
- void HideAll(){ForAll([](FC& C){S47HaulroadPlayLocal::ShowC(C.Get(),false);});}
+ void HideAll(){ForAll([](FC& C){S47HaulroadPlayLocal::ShowC(C.Get(),false);});for(S47FigureLife::FLife& Lf:Life)Lf.Reset();}
  ~FS47HaulWorld(){Clear();}
  void Build(AS47Web* W)
  {
@@ -624,6 +642,7 @@ void FS47Happenings::StepHaulroad(double Dt)
  if(bWanted&&!Hw.bBuilt)Hw.Build(M->Web.Get());
  if(!Hw.bBuilt)return;
  const double EyesK=FS47Haulroad::Eyes();
+ const bool bLifeOn=S47FigureLife::Enabled(); // (FIGURE-LIFE-20261122: read once a frame)
  for(int32 I=0;I<FS47Haulroad::MaxFigures;++I)
  {
   UStaticMeshComponent* B=Hw.Body[I].Get();
@@ -643,23 +662,41 @@ void FS47Happenings::StepHaulroad(double Dt)
    }
    Hw.Was[I]=P;
   }
+  // FIGURE-LIFE-20261122: with the eye near (and s47.scen.Life), its breath and sway, the turn held to its rate (quick: it turns at once
+  // when it bolts, but never in one frame), the dash for the brush glided from still to still with a lean into it (the hood and the leg,
+  // where it is put at once, are cuts), and its eyes on its face where the face is drawn, blinking as S47EyeGlint's dots do. The body is
+  // posed when its life stepped (it moves each frame while it runs, as before). Otherwise exactly as before.
+  S47FigureLife::FLife& Lf=Hw.Life[I];
+  const uint32 LifeSeed=S47FigureLife::SeedFor(F->Seed(),S47FigureLife::EKind::Petare,I);
+  const bool bLife=bAt&&S47FigureLife::Live(bLifeOn,true,FVector::Distance(PlayerAt(),Foot));
+  bool bLifePose=false;
+  if(bLife){Lf.Use(S47FigureLife::EKind::Petare,LifeSeed);bLifePose=Lf.Step(Dt,Foot,Hw.Yaw[I]);}
+  else Lf.Reset();
+  const bool bBodyWasHidden=B&&!B->IsVisible();
   ShowC(B,bUp&&bAt);
-  if(B&&bUp&&bAt)PoseC(B,Foot,Hw.Yaw[I],FVector(1));
+  if(B&&bUp&&bAt)
+  {
+   if(bLife){if(bLifePose||bBodyWasHidden)PoseLifeC(B,Lf.Pose());}
+   else PoseC(B,Foot,Hw.Yaw[I],FVector(1));
+  }
   // The eyes: bright where a beam is on them (or on the hood, at the glass in the dash's glow), faint near, never by day.
   double Level=0;
   FVector Mid=FVector::ZeroVector;
   if(bAt&&!bDay&&EyesK>0)
   {
    const double H=Hw.BodyH;
-   Mid=OnFigure(Foot,Hw.Yaw[I],FVector(0,H*.8-(bCov?FS47Haulroad::CoverSink:0.),H*.13));
+   const double EyeUp=H*.8-(bCov?FS47Haulroad::CoverSink:0.);
+   Mid=bLife?Lf.Pose().On(FVector(0,EyeUp,H*.13)):OnFigure(Foot,Hw.Yaw[I],FVector(0,EyeUp,H*.13));
    const double D=bCam?FVector::Distance(Cam.Pos,Mid):1e9;
    const bool bLit=Haul.OnHood(I)||SeenLit(Cam,Mid,160,45,0);
    Level=EyesK*(bLit?(Haul.OnHood(I)?.8:1.):bUp&&D<16?.12:0.);
+   if(bLife)Level*=S47EyeGlint::BlinkK(LifeSeed,Lf.Pose().Clock);
    const double Size=FMath::Clamp(D*.0011,.022,.1);
    for(int32 K=0;K<2;++K)if(UStaticMeshComponent* E=Hw.Eye[I][K].Get())
    {
-    const FVector Dot=OnFigure(Foot,Hw.Yaw[I],FVector((K?1.:-1.)*H*.06,H*.8-(bCov?FS47Haulroad::CoverSink:0.),H*.13+.01));
-    PoseC(E,Dot,Hw.Yaw[I],FVector(Size));
+    const FVector DotAt((K?1.:-1.)*H*.06,EyeUp,H*.13+.01);
+    if(bLife)PoseDotC(E,Lf.Pose().On(DotAt),Lf.Pose().Turn(),Size);
+    else PoseC(E,OnFigure(Foot,Hw.Yaw[I],DotAt),Hw.Yaw[I],FVector(Size));
    }
   }
   for(int32 K=0;K<2;++K)ShowC(Hw.Eye[I][K].Get(),Level>.01);

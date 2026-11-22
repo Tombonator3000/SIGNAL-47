@@ -94,6 +94,10 @@ namespace S47TownSites
 	FVector TrailerStringAt(const FTrailerString& S, double T);   // T 0 to 1 from A: x, z site-local and the wire's height over the ground in .Z
 	inline double TrailerStringLen(const FTrailerString& S) { return FVector2D::Distance(S.A, S.B); }
 	double TrailerStringTop();   // the highest end of any string over its ground, metres; 0 with none (the night haze's pocket tops out half a metre over it)
+	// TRAILERS-LIFE-20261122: a TV's light through a window at T seconds, as a part of its lumens (0.41 to 0.99): three slow sines, the
+	// fastest 1.3 Hz times the home's .92 to 1.08 (Flick, .15 to .95, picks its own phase and pace): never more than about 1.4 swells a
+	// second, the game's strobe rule. The trailer court's TVs (StepLife) and Caliche's TV home (S47CalicheNewHomes, CALICHE-HOMELIFE).
+	SIGNAL47_API double TvFlicker(double T, float Flick);
 
 	// Words on a board or a wall: where, which way they face (degrees clockwise from north, before the site is turned), how big.
 	struct FWords { FString Text; double X = 0, Z = 0, Up = 2, Facing = 90, Size = 1; bool bLight = false; bool bKeep = false; }; // bLight: pale paint on a dark board; bKeep: as FPart's

@@ -34,6 +34,27 @@ namespace S47CalicheNewHomes
  // its own, and its windows lit exactly while the day has its owner home and awake. Lines: a summary first. Returns how many fail.
  SIGNAL47_API int32 Measure(US47Main* M, TArray<FString>& Lines);
  // No house in the road, on the power line, by a street lamp, outside the town's fence, in another house or a temporary box, on an
- // event place's spot or in an exported collider; every one of the town's people has a home to sleep in.
+ // event place's spot or in an exported collider; every one of the town's people has a home to sleep in. CALICHE-HOMELIFE: the same
+ // for the yards' sheds and car, and the building rule (AGENTS.md: investigate, sneak, hide, get away another way) for every house.
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+
+ // CALICHE-HOMELIFE-20261122 (s47.town.HomeLife, default 1; 0: the homes as they were). The town lived in by night, after Codex's three
+ // Caliche houses and his street at night (tan stucco with a roof cooler and a pickup, white clapboard with a clothesline, a dog house
+ // and an old car, a ranch with turquoise trim and a TV antenna; warm windows, one blue TV): the waitress's car by her house (H05), gone
+ // on the nights she drives to the counter (two in three, seeded: S47TownCars::WaitressDrives) only with s47.world.Life 0; while the
+ // town's cars run she drives their wagon to the Mesa on those nights (S47TownCars) and this one stays; a TV antenna on her roof; a
+ // swamp cooler on Earl's (H06); the radio woman's yard (H07) with a clothesline and wash on it and a dog house, a dog that barks by
+ // day only when one comes by, and a porch light that stays on all night while she is out on her bench; porch lights at the waitress's
+ // and Earl's while they are home; a
+ // stucco shed behind the deputy's (H02) and a clapboard one north of the radio woman's (Codex's facades, /Game/CodexArt/Facade, soft
+ // loaded, a flat colour without them), both solid: the cover a sneak needs between the houses. The regular's trailer (H08) is the TV
+ // home: its window Codex's TV picture, flickering blue (S47TownSites::TvFlicker, the trailer court's) in the evening. The pieces are
+ // built with the homes (the switch read then); the lights, the car, the TV and the dog read it live. Sounds: the trailer court's dog.
+ //
+ // The solid pieces' footprints (the two sheds, the waitress's car where it stands), road-local, for the walkers' paths and the tests;
+ // empty with bHomeLife false.
+ SIGNAL47_API TArray<FBox2D> LifeSolids(bool bHomeLife);
+ // F10, "Home life at 19:00 / 23:00": in the running world, the yards' pieces built, the porch lights, the car, the TV and the night
+ // owl as the hour has them. Lines: a summary first. Returns how many fail.
+ SIGNAL47_API int32 MeasureLife(US47Main* M, TArray<FString>& Lines);
 }

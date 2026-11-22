@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Grade.h" // SCEN-GRADE-20261122
+#include "S47FigureLife.h" // FIGURE-LIFE-20261122
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
 #include "S47SchoolYard.h"
@@ -180,6 +181,8 @@ public:
  FString SchoolYardPlace() const;
  // Road-local, where its things stand (0 swing, 1 chalk, 2 lamp, 3 bell, 4 prints, 5 bell post); false: this place has not that.
  bool SchoolYardPoint(int32 Which,double& OutX,double& OutZ) const;
+ // SCHOOLYARD-APRON-20261122: the same in the world, on what the walker stands on there (SchoolYardWorld); false: not here or no land.
+ bool SchoolYardWorldAt(int32 Which,FVector& Out) const;
  bool SchoolYardHolds(int32 Seed,int32 Night) const; // the plain school_swing happening keeps off its nights at the school
  bool SchoolYardSawBody() const{return YardSawBody;}
  int32 SchoolYardGroup() const{return YardGroupCount;}
@@ -729,6 +732,9 @@ public:
  // off the shoulder (one of the fours, or a long narrow one), the pressed feet of a landing's ring (not one the military raked),
  // the cattle's hoof prints running out of their ring. In this area's scene; the clock each is gone by is the site's own.
  void CastGround(TArray<S47Cast::FGround>& Out) const;
+ // COW-TRACKS-20261122 (S47CowTracks.h, s47.cast.CowTracks): scenario K's claw grooves in the mud where it stood, while the mud is drawn:
+ // a clawed print, filed with the clawed one's find of the mud (pump_mud_d<the night it came>; with s47.dossier.Later 0 with nobody).
+ void PumpCastGround(TArray<S47Cast::FGround>& Out) const;
 private:
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;
@@ -1000,6 +1006,7 @@ private:
  double GradeFadeLeft=0,GradeFlick=-1,GradeNeedleIn=0,GradeCallTry=0,GradeLostClock=0,GradeBodyTry=0;
  double GradeNearM=1e9;
  FString GradeLostAt;
+ S47FigureLife::FLife GradeLife; // FIGURE-LIFE-20261122: the figure's breath, sway and look (not saved: it starts still each time it stands)
  void StepGrade(double Dt);
  void GradeRelease();
  void GradeHide(bool bHoles);
@@ -1044,6 +1051,8 @@ private:
  double YardCallTry=0,YardSwingAge=0,YardSwingPrev=0,YardBellKick=0;
  void StepSchoolYard(double Dt);
  void SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYard::FOut& O,const FS47SchoolYard::FIn& In,double Dt);
+ // SCHOOLYARD-APRON-20261122: WorldOf, lifted onto a site's floor laid over the land there (the school's apron over its ground cut).
+ bool SchoolYardWorld(double RoadX,double RoadZ,FVector& Out) const;
  // M1-FARSIGNS-20261121 (S47FarSigns.h, S47FarSignsPlay.cpp): the far signs of scenarios C, E, F and G, for the player at SARO or on the road.
  FS47FarSigns::FRun FarRun;
  void StepFarSigns(double Dt);
@@ -1183,6 +1192,9 @@ private:
  static constexpr uint32 LitOwn=1,LitSky=2,LitGround=4;
  bool SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const;
  bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr,const FS47Obj* OwnObj=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several; OwnObj: a web object the thing is on (the truck under the hood's prints), not in its way either
+ // SCHOOLYARD-APRON-20261122: what stops SeenLit's line from the eye to At (the same line, the same rules), named with its owner and its web
+ // node; empty when nothing does. For a why-not-found note only (a few traces and an FString), never every frame.
+ FString SightStop(const FVector& At,const TCHAR* Own=nullptr) const;
  FVector Eye() const;
  const FSite* SiteOf(const FString& Kind) const;
  FSite* SiteOf(const FString& Kind);
@@ -1193,6 +1205,9 @@ private:
  FProp* FindProp(const FString& Kind) const;
  // Tilt: laid on the slope it stands on (the ring), identity for what stands upright.
  void PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt=FQuat::Identity);
+ // FIGURE-LIFE-20261122: a figure body with its life (S47FigureLife: the breath as Scale, the sway and lean in Tilt), posed every time it
+ // is asked; the next PoseProp poses it whole again.
+ void PoseLife(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt,const FVector& Scale);
  void Room6Card(FProp& P,bool bWindow); // M1-ROOM6SEEN-20261122 (S47Happenings.cpp)
  void ShowProp(FProp& P,bool bOn);
  // SCEN-READABLE-20261121: a figure body's own spot (FProp::FarBeam, lighting channel 1: the body alone) from From at Aim, Cd candelas,

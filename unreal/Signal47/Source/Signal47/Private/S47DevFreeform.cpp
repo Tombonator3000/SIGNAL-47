@@ -1853,6 +1853,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddSideband(E);
  AddTv(E);
  AddTownDay(E);
+ AddWorldLife(E); // WORLD-LIFE-20261114, TOWN-HUMOUR-20261122
  AddWeekCase(E);
  AddDossier(E);
  AddSiege(E); // SCEN-SIEGE-20261122

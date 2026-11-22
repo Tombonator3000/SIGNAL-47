@@ -2095,6 +2095,12 @@ void FS47TownSites::StepLamps()
 	for (const TWeakObjectPtr<USceneComponent>& Hl : StringHalos) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bStrings && bHaloOn);
 }
 
+double S47TownSites::TvFlicker(double T, float Flick)
+{
+	const double Ph = Flick * 40., Sc = .92 + .16 * Flick;
+	return .7 + .16 * FMath::Sin(2 * PI * .27 * Sc * T + Ph) + .08 * FMath::Sin(2 * PI * .71 * Sc * T + Ph * 1.7) + .05 * FMath::Sin(2 * PI * 1.3 * Sc * T + Ph * 2.3);
+}
+
 void FS47TownSites::StepLife(double Dt)
 {
 	using namespace S47TownSites;
@@ -2108,9 +2114,7 @@ void FS47TownSites::StepLife(double Dt)
 		if (L.Flick <= 0.f) continue;
 		UPointLightComponent* C = L.L.Get();
 		if (!C || !C->IsVisible()) continue;
-		const double Ph = L.Flick * 40., Sc = .92 + .16 * L.Flick;
-		const double K = .7 + .16 * FMath::Sin(2 * PI * .27 * Sc * LifeT + Ph) + .08 * FMath::Sin(2 * PI * .71 * Sc * LifeT + Ph * 1.7) + .05 * FMath::Sin(2 * PI * 1.3 * Sc * LifeT + Ph * 2.3);
-		C->SetIntensity(L.Lumens * float(K));
+		C->SetIntensity(L.Lumens * float(TvFlicker(LifeT, L.Flick)));
 	}
 	static const FString Stop(TEXT("town_trailer_radio"));
 	const auto RadioOff = [&]() { if (bRadioOn) { bRadioOn = false; if (M && M->Audio) M->Audio->Stop(Stop, .8f); } };

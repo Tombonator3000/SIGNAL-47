@@ -836,6 +836,7 @@ struct FS47Happenings::FProp
  FQuat Tilt=FQuat::Identity;
  FVector Foot=FVector::ZeroVector;double Yaw=0;bool bShown=false,bPosed=false;
  bool bRoom6Card=false; // M1-ROOM6SEEN: Parts[0] is room 6's glow card (set once where the prop is built; Room6Card poses it alone)
+ bool bLife=false;      // FIGURE-LIFE-20261122: posed last by PoseLife (its breath in it): the next PoseProp poses it again from scratch
 };
 
 namespace S47Hap
@@ -1758,6 +1759,36 @@ bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,d
  }
  return bClear;
 }
+// SCHOOLYARD-APRON-20261122 (the d178 test: the chalk seen, never seen lit, from six sides, and nothing said what was in the way): SeenLit's
+// line again (the eye GlimpseIn gives, past the glass from the cab, ending short of the point as there) with ClearSight's rules (the prop Own
+// looked past, additive and thin translucent stuff looked through, a part of an area not shown looked past), and the first thing that stops it
+// named: component, owner, web node, shown or hidden, where it was hit. Empty: the line is clear (then the light is what is wanting).
+FString FS47Happenings::SightStop(const FVector& At,const TCHAR* Own) const
+{
+ if(!M||!M->Night||!M->Web)return FString();
+ UWorld* Wd=M->Web->GetWorld();if(!Wd)return FString();
+ const FS47GlimpsesIn G=M->Night->GlimpseIn(true);const FS47Cam& Cam=G.Cam;
+ const double Dist=(At-Cam.Pos).Size();
+ const FVector From=Driving()?Cam.Pos+Cam.Forward*3.:Cam.Pos,End=At-(At-From).GetSafeNormal()*FMath::Min(1.2,Dist*.05);
+ FCollisionQueryParams Q(SCENE_QUERY_STAT(S47SightStop),true);Q.bFindInitialOverlaps=true;
+ if(Own)if(const FProp* P=FindProp(Own))for(const FProp::FPart& Pt:P->Parts)if(const UPrimitiveComponent* PC=Pt.C.Get())Q.AddIgnoredComponent(PC);
+ for(int32 K=0;K<16;++K)
+ {
+  FHitResult H;
+  if(!Wd->LineTraceSingleByChannel(H,S47Three::ToUE(From),S47Three::ToUE(End),ECC_Visibility,Q))return FString();
+  UPrimitiveComponent* C=H.GetComponent();
+  if(!C)return FString::Printf(TEXT("a hit with no component (the line from %.2f %.2f %.2f to %.2f %.2f %.2f)"),From.X,From.Y,From.Z,End.X,End.Y,End.Z);
+  Q.AddIgnoredComponent(C);
+  const UMaterialInterface* Mat=C->GetMaterial(FMath::Max<int32>(0,H.ElementIndex));float Op=1;if(Mat)Mat->GetScalarParameterValue(TEXT("Opacity"),Op);
+  if(Mat&&(Mat->GetBlendMode()==BLEND_Additive||(Mat->GetBlendMode()==BLEND_Translucent&&Op<.5f)))continue;
+  if(M->Web->OutOfArea(C))continue;
+  const int32 Node=M->Web->NodeOf(C);const FS47WebNode* N=Node>=0?M->Web->Node(Node):nullptr;
+  const FVector Hit=S47Three::ToThree(H.ImpactPoint);
+  return FString::Printf(TEXT("%s (owner %s, node %d %s, %s%s, hit at %.2f %.2f %.2f; the line from %.2f %.2f %.2f to %.2f %.2f %.2f)"),*C->GetName(),C->GetOwner()?*C->GetOwner()->GetName():TEXT("-"),
+   Node,N?*N->Name:TEXT("-"),C->IsVisible()&&!C->bHiddenInGame?TEXT("shown"):TEXT("hidden"),H.bStartPenetrating?TEXT(", the line starts inside it"):TEXT(""),Hit.X,Hit.Y,Hit.Z,From.X,From.Y,From.Z,End.X,End.Y,End.Z);
+ }
+ return TEXT("more than sixteen things on the line");
+}
 FString FS47Happenings::DirectionFrom(const FVector& From,const FVector& To) const
 {
  return S47Hap::Compass(FMath::RadiansToDegrees(FMath::Atan2(To.X-From.X,-(To.Z-From.Z))));
@@ -2417,8 +2448,9 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
 }
 void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt)
 {
- if(P.bPosed&&P.Foot.Equals(Foot,.01)&&FMath::IsNearlyEqual(P.Yaw,Yaw,.001)&&Tilt.Equals(FQuat::Identity,1e-4))return;
+ if(P.bPosed&&!P.bLife&&P.Foot.Equals(Foot,.01)&&FMath::IsNearlyEqual(P.Yaw,Yaw,.001)&&Tilt.Equals(FQuat::Identity,1e-4))return;
  P.Foot=Foot;P.Yaw=Yaw;P.Tilt=Tilt;P.bPosed=true; // (D45-20261110: the tilt kept for the coals' wisps, StepEmbers)
+ P.bLife=false; // (FIGURE-LIFE-20261122: a body PoseLife breathed in is posed whole again here, as it was)
  const FQuat Turn=Tilt*S47Three::Euler(0,Yaw,0);
  for(FProp::FPart& Pt:P.Parts)
  {
@@ -2438,6 +2470,26 @@ void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQua
   const S47Hap::FDevilPuff D=S47Hap::DevilPuff(I,Yaw);
   F->SetWorldLocation(S47Three::ToUE(Foot+Tilt.RotateVector(D.At)));F->SetWorldScale3D(FVector(D.R/5.,D.R/5.,D.H/5.));
  }
+}
+// FIGURE-LIFE-20261122 (S47FigureLife): a figure body posed with its life: Tilt about its feet (the sway, the lean, the scenario's own),
+// Scale its breath in the figure's own frame (y up: the parts' places and sizes about the feet). Always posed: the caller asks only when the
+// life's pose changed (at most S47FigureLife::Hz while it stands). No string is made (three's YXZ turn of a part is built from three axes).
+// The next PoseProp poses it whole again (bLife): a body another event takes over, or one drawn still again (s47.scen.Life 0, far off),
+// has no breath left in it.
+void FS47Happenings::PoseLife(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt,const FVector& Scale)
+{
+ P.Foot=Foot;P.Yaw=Yaw;P.Tilt=Tilt;P.bPosed=true;P.bLife=true;
+ const FQuat Turn=Tilt*S47FigureLife::Ry(Yaw);
+ for(FProp::FPart& Pt:P.Parts)
+ {
+  UStaticMeshComponent* C=Pt.C.Get();if(!IsValid(C))continue;
+  const bool bTurned=Pt.Pitch!=0||Pt.Yaw!=0||Pt.Roll!=0;
+  const FQuat Q=bTurned?Turn*(S47FigureLife::Ry(Pt.Yaw)*FQuat(FVector(1,0,0),Pt.Pitch)*FQuat(FVector(0,0,1),Pt.Roll)):Turn;
+  double E[16];S47Three::Compose(Foot+Turn.RotateVector(Pt.At*Scale),Q,(Pt.Glow?Pt.Size*P.GlowK:Pt.Size)*Scale,E);
+  C->SetWorldTransform(S47Three::MatToUE(E));
+ }
+ for(FProp::FLamp& L:P.Lamps)if(UPointLightComponent* Lc=L.L.Get())Lc->SetWorldLocation(S47Three::ToUE(Foot+Turn.RotateVector(L.At*Scale)));
+ if(UNiagaraComponent* Fx=P.Rift.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
 }
 void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
 {
@@ -2478,6 +2530,7 @@ void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
   else continue;
   Out.Add(G);
  }
+ PumpCastGround(Out); // COW-TRACKS-20261122
 }
 void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
 {
@@ -8219,6 +8272,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
+ OK&=S47FigureLife::SelfTest(Lines); // FIGURE-LIFE-20261122: J to N given life by code (s47.scen.Life)
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Siege::SelfTest(Lines); // SCEN-SIEGE-20261122
  OK&=FS47Pump::SelfTest(Lines); // SCEN-PUMP-20261122

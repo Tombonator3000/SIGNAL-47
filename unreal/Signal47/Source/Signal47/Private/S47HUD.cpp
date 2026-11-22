@@ -248,6 +248,7 @@
 #include "TimerManager.h"
 #include "UnrealClient.h"
 #include "S47HoofPrints.h"
+#include "S47CowTracks.h"
 #include "S47ImpactSite.h"
 #include "S47GreyErrand.h"
 #include "S47SaroToilet.h"
@@ -256,6 +257,9 @@
 #include "S47FxPass.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
+#include "S47TownCars.h"
+#include "S47TownHumour.h"
+#include "S47WildLife.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -379,6 +383,7 @@ void AS47HUD::Start()
 		bOk &= S47GreyErrand::SelfTest(Lines); // (GREY-ERRAND-20261114: the small grey ones' round: the draw, the way, what they do about the player)
 		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
 		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
+		bOk &= S47CowTracks::SelfTest(Lines); // (COW-TRACKS-20261122: the cows' trails to cast by the herd and at the waters, ten feet short of the trough, none near the tank's rim)
 		bOk &= S47ImpactSite::SelfTest(Lines); // (IMPACT-SITE-20261117: the big night's mark: fresh, cooling and cold by age, what is laid, the smoke, sparks and glow capped, the maps)
 		bOk &= S47TonightNote::SelfTest(Lines); // (TONIGHT-NOTE-20261109: the pause menu's note: the next step, done ticked, the spoiler limits)
 		bOk &= FS47DeputyRound::SelfTest(Lines);
@@ -394,6 +399,7 @@ void AS47HUD::Start()
 		bOk &= FS47RadioTips::SelfTest(Lines);
 		bOk &= S47GroundEdits::SelfTest(Lines);
 		bOk &= S47TownDay::SelfTest(Lines); // (NPC-DAY: Caliche's people's days, hours and habits)
+		bOk &= S47WildLife::SelfTest(Lines) & S47TownCars::SelfTest(Lines) & S47TownHumour::SelfTest(Lines); // (WORLD-LIFE-20261114: the animals' hours and the power line's wires, the town's cars by their people's days; TOWN-HUMOUR-20261122: the days and hours of the town's funny things)
 		bOk &= S47TownSites::SelfTest(Lines) & FS47TownUse::SelfTest(Lines) & FS47Townsfolk::SelfTest(Lines) & FS47Visitors::SelfTest(Lines) & FS47MotelNight::SelfTest(Lines); // (M4: the temporary boxes, Caliche's counters and its regulars)
 		bOk &= S47Neon::SelfTest(Lines); // (NEON-20261119: the tubes' shimmer, stutter and dropout stay rare and in range; off is as before)
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)

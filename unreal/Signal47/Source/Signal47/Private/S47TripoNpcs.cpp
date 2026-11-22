@@ -256,7 +256,9 @@ void FS47TripoNpcs::Update()
    if (Old && DinerInterior)
    {
     const FVector At = Old.WorldPosition() + FVector(.03,0,-2.40); const FQuat Q = S47Three::Euler(0,PI/2,0);
-    if (!Daily(Slot, At, Q, DinerInterior.Shown())) Place(Slot, At, Q, DinerInterior.Shown());
+    // CALICHE-HOMELIFE-20261122 (s47.town.WalkHome): the cook out of the diner on her way home is drawn with the town, not the diner's inside
+    const bool bArea = DinerInterior.Shown() || (TownGroup.Shown() && S47TownDay::Outdoors(TEXT("waitress")));
+    if (!Daily(Slot, At, Q, bArea)) Place(Slot, At, Q, DinerInterior.Shown());
    }
   }
   else if (R == TEXT("attendant"))

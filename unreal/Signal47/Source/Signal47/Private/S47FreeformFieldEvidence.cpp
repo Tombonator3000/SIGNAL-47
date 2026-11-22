@@ -378,7 +378,9 @@ FString FS47FreeformSession::SourceEntry(const FString& SourceId) const
  for(const FS47PlasterCasts::FCast* C:Casts.OfSource(SourceId))
  {
   const TCHAR* Stage=C->Stage==S47Cast::EStage::Shelved?TEXT("ON THE SHELF AT SARO"):C->Stage==S47Cast::EStage::AtSaro?TEXT("AT SARO"):C->Stage==S47Cast::EStage::Carried?TEXT("CARRIED"):TEXT("SETTING IN THE GROUND");
-  Add(ERow::Cast,FString::Printf(TEXT("CAST %d / %s / %s"),C->N,*S47Cast::Label(C->Shape).ToUpper(),Stage));
+  // COW-TRACKS-20261122: a hoof cast is filed as ordinary livestock, the control beside whatever else this place had that night
+  if(S47Cast::Controls(C->Shape))Add(ERow::Cast,FString::Printf(TEXT("CAST %d / %s / %s / %s"),C->N,*S47Cast::Label(C->Shape).ToUpper(),*S47Cast::ControlRow(),Stage));
+  else Add(ERow::Cast,FString::Printf(TEXT("CAST %d / %s / %s"),C->N,*S47Cast::Label(C->Shape).ToUpper(),Stage));
  }
  if(Rows.IsEmpty())return FString();
  return S47Dossier::EntryHead(S->Night,SourcePlaceTitle(*S))+TEXT("\n")+FString::Join(Rows,TEXT("\n"));
