@@ -40,6 +40,8 @@ Under utvikling gjelder «Iterer først, test tungt mot slutten» i `unreal/AGEN
 
 Start i [Docs/README.md](Docs/README.md). `Docs/Active/STATUS.md`, `TODO.md` og `DECISIONS.md` er de eneste samlede kildene til leveringsstatus, aktiv arbeidsliste og beslutninger. `unreal/OPPGAVER.md` fører koordinering, `unreal/log.md` historikk. Følg [dokumentreglene](Docs/AGENTS.md); ikke opprett parallelle «current»-filer eller kopier gamle statuspåstander inn i nye oversikter.
 
+Bruk [arbeidsflyten for konseptbilder, materialer og dekaler](Docs/Design/World/GraphicsWorkflow/ARBEIDSFLYT.md) ved grafikkarbeid på bygninger og andre steder i spillverdenen. Den dekker målgrunnlag, teksturimport, alfa og kontroll i Unreal.
+
 ## Fast regel: undersøkelse, sniking, jakt og flukt i bygg
 
 Bestemt av Tom 12. november 2026. Gjelder alle nye og reviderte plansjer og bygg i SIGNAL / 47, inkludert konsept, romplan, blokkering og ferdig miljø.
