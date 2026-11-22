@@ -7,13 +7,13 @@ En oppdiktet «kultsending» på 90 sekunder, laget av Codex' fire stillbilder (
 ## Bygge
 
 ```
-Tools/bumper/.venv/bin/python Tools/culttv/build_culttv.py \
+/home/tom/scratch-bm/bumper/.venv/bin/python Tools/culttv/build_culttv.py \
   --art /home/tom/scratch-bm/codex-art-20261122/ready \
   --out /home/tom/scratch-bm/culttv-out \
   --preview-wav /home/tom/scratch-bm/sound-to-tom-20261122/culttv_organ_preview.wav
 ```
 
-Trenger numpy, scipy, Pillow og ffmpeg (forhåndsvisningen `preview.mp4`; `--no-video` hopper over den). Bildene er `T_CultBroadcast_1..4.png` (1024x768). Skriptet gir `cult.s47tv` (640x480, 12 bilder i sekundet, 1080 bilder, ca. 90 s, sløyfen har ingen skjøt) og, med `--preview-wav`, en orgeldrone med båndsus til Tom.
+Trenger numpy, scipy, Pillow og ffmpeg (Python-miljøet over ligger utenfor repoet; bruk et annet venv med disse pakkene om det mangler; forhåndsvisningen `preview.mp4`; `--no-video` hopper over den). Bildene er `T_CultBroadcast_1..4.png` (1024x768). Skriptet gir `cult.s47tv` (640x480, 12 bilder i sekundet, 1080 bilder, ca. 90 s, sløyfen har ingen skjøt) og, med `--preview-wav`, en orgeldrone med båndsus til Tom.
 
 ## Installere pakken
 
