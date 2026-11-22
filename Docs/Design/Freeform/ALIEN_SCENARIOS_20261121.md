@@ -1,6 +1,6 @@
 # Ett scenario per vesen (Freeform)
 
-**Status:** Under arbeid. A, B og E er bygget i d161. C, F og H er bygget i d162, sammen med den utsatte natta og statiske glimt av de fem Tripo-figurene. De øvrige scenariene og egne scenarioer for J–N er fortsatt planlagt. **Gjelder:** Freeform i Unreal. **Sist kontrollert:** 21. november 2026. Se [leveringsstatus](../../Active/STATUS.md) for prøveomfang.
+**Status:** Under arbeid. A, B og E er bygget i d161. C, F og H er bygget i d162, sammen med den utsatte natta og statiske glimt av de fem Tripo-figurene. De øvrige scenariene og egne scenarioer for J–N er fortsatt planlagt. **Gjelder:** Freeform i Unreal. **Sist kontrollert:** 22. november 2026. Se [leveringsstatus](../../Active/STATUS.md) for prøveomfang.
 
 Tom skrev 21. november kl. 04:35: «Vi har nå et scenario påvirket farm som er utviklet, vi må lage et scenario for hver av alien-typene (lag liste av hver type), forslag til steder å plassere etc.»
 
@@ -10,7 +10,7 @@ Dokumentet har disse delene:
 1. Gårdsscenariet beskrevet som en mal.
 2. En liste over alle vesener og fenomener som finnes i kode, modeller og dokumenter.
 3. Scenarioene A–I, med stigende fare over måneden.
-4. Scenarioene J–N for de fem Tripo-figurene (etter måned 1).
+4. Scenarioene J–N for de fem Tripo-figurene (etter måned 1, og etter Toms beslutning 22. november også i uke 2–4).
 5. Samletabell og eskalering.
 6. De som bør bygges først, og åpne spørsmål.
 
@@ -161,10 +161,20 @@ Det er fem mapper i spillet: de små, den lave (som rommer den bleke og den kryp
 Faren skal stige gjennom måneden:
 
 - **Uke 1:** lys og glimt, aldri kontakt.
-- **Uke 2:** første nærkontakt med Roswell Grey / De små og Den lave (krabbekroppen).
-- **Uke 3:** Tall One / Den høye, Pale One inne i et bygg og svar fra Cosmic / Den som lyser.
-- **Uke 4:** Shadow Man / Skyggemannen, og to farlige møter per natt.
-- **Etter måned 1 (natt 31 og utover):** de fem Tripo-figurene (del 4).
+- **Uke 2:** første nærkontakt med Roswell Grey / De små og Den lave (krabbekroppen). Fra 22. november også M (Flatwoods, ufarlig utenom kvalmen og fargetapet) og J (Quarouble, lammelsen er nattens farlige møte, aldri bortføring).
+- **Uke 3:** Tall One / Den høye, Pale One inne i et bygg og svar fra Cosmic / Den som lyser. Fra 22. november også K (Pascagoula), aldri på nettene til vannkaret (F) når F står ved karet.
+- **Uke 4:** Shadow Man / Skyggemannen, og to farlige møter per natt. Fra 22. november også L (Kelly–Hopkinsville) og N (Petare).
+- **Etter måned 1 (natt 31 og utover):** de fem Tripo-figurene (del 4), på sine egne netter som før.
+
+**Toms beslutning 22. november:** Tom spurte «Er det greit å flette inn Romvesenscenariene J–N tidligere? Fra uke to feks». J–N veves derfor inn i uke 2–4 bak bryteren `s47.scen.EarlyJN` (standard 1). Med 0 gjelder nøyaktig de gamle vinduene, natt 31 og utover. Reglene for de tidlige ukene:
+
+- Hvert scenario får to eller tre av ukas netter. Frøet stokker dem innenfor uka, slik det gjør for A–I.
+- To av J–N kommer aldri samme natt.
+- J–N kommer aldri på en natt da et av A–I er på samme sted eller nærmere enn 350 m. Karet (`tank`) og tråget (`trough`) regnes som samme vann. A–I regnes etter sine egne trekninger: nettene deres, de åpne oppdragsvinduene og stedet frøet gir.
+- Ingen av J–N tar spilleren før natt 22, uansett hva `FS47Taken::Gate` sier.
+- Faren holder seg innenfor ukas regler: ett farlig møte per natt før natt 22, nærkontakt sjelden før kl. 22, ingenting i uke 1.
+- Etter natt 30 går de videre som før.
+- Regelen ligger i [S47EarlyJN.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47EarlyJN.cpp).
 
 Hvert scenario er bygget etter mønsteret i malen: varsel, spor, møte, valg, følger og morgen. Størrelse er S (data, tekst og eksisterende systemer), M (ny scenelogikk eller lyd og lys) eller L (ny modell, ny AI-regel eller nytt bygg).
 
@@ -418,8 +428,13 @@ Ingen av dem finnes i spillet. GLB-ene fra Tripo H3.1 ligger i [Tripo-mappa](../
 
 **Felles rammer for J–N:**
 
-- **Når:** natt 31 og utover. Månedsdelen er avgrenset av Toms beslutning om at nye vesener ikke skal komme før de fem mappene er fylt og spilt. Se spørsmål 6 og 10.
-- **Farereglene** er de samme (ett farlig møte per natt, to fra natt 22, bortføring bare gjennom `FS47Taken::Gate`, nærkontakt sjelden før kl. 22, aldri navn i spillet). Siden måneden er over, gjelder grensen på to per natt. Ingen av dem tar spilleren før kl. 22.
+- **Når:** natt 31 og utover, som før. Månedsdelen var avgrenset av Toms beslutning om at nye vesener ikke skal komme før de fem mappene er fylt og spilt (spørsmål 6 og 10). **Toms beslutning 22. november, bak `s47.scen.EarlyJN` (standard 1):** hvert scenario får også to eller tre netter i én uke i måneden:
+  - M og J i uke 2 (natt 8–14).
+  - K i uke 3 (natt 15–21), aldri på nettene til vannkaret (F) når F står ved karet. Det vil si fra natta F åpner (natt 15–17) til natt 21.
+  - L og N i uke 4 (natt 22–30).
+
+  Aldri to av J–N samme natt, og aldri samme sted som et av A–I samme natt (se del 3). Ingen bortføring før natt 22. Bryteren satt til 0 gir bare natt 31 og utover.
+- **Farereglene** er de samme (ett farlig møte per natt, to fra natt 22, bortføring bare gjennom `FS47Taken::Gate`, nærkontakt sjelden før kl. 22, aldri navn i spillet). Etter måneden gjelder grensen på to per natt. Ingen av dem tar spilleren før kl. 22, og i de tidlige ukene ingen før natt 22.
 - **Kilden er et sted og en hovedhandling**, ikke figuren som selv. Hver hovedhandling er hentet fra den virkelige beretningen og lagt til 1986 på landsbygda i New Mexico. Ingen navn på ekte personer brukes, og spillet nevner aldri hendelsesstedet.
 - **Spillet har ingen elv, jernbane eller tog.** Der beretningen krever det, brukes det som finnes: karet og den gamle traseen (`tank`), tråget (`trough`), den utlagte jernbanegraden som aldri fikk skinner, og veiene.
 - **Ingen mappe er bestemt.** Midlertidig stopper alle på MARKS, slik som Sølvmannen og Den som lyser.
@@ -441,7 +456,7 @@ Ingen av dem finnes i spillet. GLB-ene fra Tripo H3.1 ligger i [Tripo-mappa](../
   - `tank` (vannkaret og den gamle graden. Skinnene ble aldri lagt, så graden er det eneste «sporet»)
   - `stake` (oppmålingsstikka, som peker hit)
   - `land:flat_north` (flaten nord for stasjonen, der objektet kan stå synlig fra SARO)
-- **Tid:** natt 31–40, kl. 22–03. Bare fra kl. 22 (nærkontakt sjelden før).
+- **Tid:** natt 31–40, kl. 22–03. Bare fra kl. 22 (nærkontakt sjelden før). Fra 22. november (`s47.scen.EarlyJN`) også to eller tre netter i uke 2. Der er lammelsen nattens farlige møte, og den blir aldri bortføring.
 - **Møte:** et mørkt objekt står stille på graden med et mykt gulrødt lys. Figuren står ved siden av det og vender hodet mot bilen. Går spilleren nærmere enn ca. 25 m, flimrer lykta og beina nekter å følge. Dette er lammelsen: spilleren kan snu hodet og bruke kamera, men ikke gå framover i 6–8 s. Så er objektet borte.
 - **Valg og følger:**
   - *Gå nærmere.* Lammelsen. Gir tapt tid på 15–30 min og et upålitelig bilde (SHAPE med bevegelsesuskarphet).
@@ -470,7 +485,7 @@ Ingen av dem finnes i spillet. GLB-ene fra Tripo H3.1 ligger i [Tripo-mappa](../
   - `trough` (tråget, der sporene fra hjorden leder videre)
   - `tank` (vannkaret)
   - `gas` (verkstedet, `bay_door`, der pumpa og dunkene hører hjemme)
-- **Tid:** natt 33–42, kl. 22–03. Bare fra kl. 22.
+- **Tid:** natt 33–42, kl. 22–03. Bare fra kl. 22. Fra 22. november (`s47.scen.EarlyJN`) også to eller tre netter i uke 3, men aldri på vannkarets netter når F står ved karet. Vannkarets netter går fra natta oppdraget åpner (natt 15–17) til natt 21. I spill der F åpner natt 15 ved karet, får K derfor ingen natt i uke 3. Sporene kommer fra natt 13 og tallyboka fra natt 15. Den tar ingen før natt 22.
 - **Møte:** spilleren er ved vann når summingen setter inn. Figuren står på den andre siden og stirrer. Den vil ha en bestemt gjenstand (pumpa, dunken) og tar den. Bare hvis spilleren står i veien eller har lykta mot den, kommer den mot ham.
 - **Valg og følger:**
   - *Gi den gjenstanden.* Den tar den og er borte. Ingen følge, bare tapt gjenstand.
@@ -497,7 +512,7 @@ Ingen av dem finnes i spillet. GLB-ene fra Tripo H3.1 ligger i [Tripo-mappa](../
   - `baca` (Baca-gården under østkanten. Den enkleste av stedene for en beleiring, siden den er isolert)
   - `h08` (traileren forbi kokkens hus, som reserve i byen)
   - `shack` (hytta, hvis spilleren er alene ute)
-- **Tid:** natt 34–45, kl. 22–04. Bare fra kl. 22. Den siste halvtimen før lyset er farligst.
+- **Tid:** natt 34–45, kl. 22–04. Bare fra kl. 22. Den siste halvtimen før lyset er farligst. Fra 22. november (`s47.scen.EarlyJN`) også to eller tre netter i uke 4. Bacas to anrop kommer kvelden før den første av dem og kvelden etter, og der kan høyst én beleiring møtes. Etter måneden ringer han igjen som før.
 - **Møte:** spilleren er inne i huset (eller i bilen foran). Små, ørete skikkelser dukker opp ved ett vindu, så et annet. Ett individ bytter vindu mens spilleren ser en annen vei. Bacas hagle høres utenfra og inne, men uten at figuren faller. Spilleren har ikke våpen. Skuddene er bare lyd og regissert uro.
 - **Valg og følger:**
   - *Stenge og lukke alle skodder.* Hver lukket skodde tar tid. Figuren som ses på et lukket vindu, flytter seg til et annet.
@@ -526,7 +541,7 @@ Ingen av dem finnes i spillet. GLB-ene fra Tripo H3.1 ligger i [Tripo-mappa](../
   - `land:far_east` (den østlige åsen, som gir høyde og sikt)
   - `saucer_rock` (steinringen, som landemerke og sikker pause)
   - `cairn` (varden, som utsiktspunkt)
-- **Tid:** natt 35–45, kl. 22–03. Bare fra kl. 22.
+- **Tid:** natt 35–45, kl. 22–03. Bare fra kl. 22. Fra 22. november (`s47.scen.EarlyJN`) også to eller tre netter i uke 2. Der er den ufarlig utenom kvalmen og fargetapet, og midten tar ingen før natt 22.
 - **Møte:** spilleren går oppover mot lyset. Tåken tetter seg til og kvalmen øker. Figuren svever langsomt rundt landemerket og snur kragen og lyset mot spilleren før den sveiper. Den gjør ingenting mot spilleren, men skjermen mister fargene når den ser rett på ham.
 - **Valg og følger:**
   - *Fortsette opp.* Kvalmen stiger. Gir SHAPE mot lyset og et nærbilde av kragen, men spilleren må ned igjen innen 40 s eller besvime. Besvimelse gir tapt tid 20–40 min.
@@ -554,7 +569,7 @@ Ingen av dem finnes i spillet. GLB-ene fra Tripo H3.1 ligger i [Tripo-mappa](../
   - `road:pullout_south` (avkjøringslomma sør for Caliche)
   - `land:far_south` (slettene sør for byen)
   - `land:wash_east` (østvasken, der sporene fører)
-- **Tid:** natt 36–46, kl. 22–03. Bare fra kl. 22.
+- **Tid:** natt 36–46, kl. 22–03. Bare fra kl. 22. Fra 22. november (`s47.scen.EarlyJN`) også to eller tre netter i uke 4. Trailersjåføren høres da kvelden natt 22.
 - **Møte:** to eller tre figurer kommer ut av mørket, løper til nærmeste dekning når spilleren beveger seg og kommer fram igjen når han står stille. De lyser i øynene. Rører spilleren seg mot én, løper alle. Hvis spilleren er ute av bilen, forsøker en å gripe i buksa og løfte i et sekund (kameraet rykker, spilleren mister noen sekunder). Så slipper den.
 - **Valg og følger:**
   - *Bli i bilen.* Trygt. Lysende øyne i frontruta, spor på panseret.
@@ -582,21 +597,21 @@ Ingen av dem finnes i spillet. GLB-ene fra Tripo H3.1 ligger i [Tripo-mappa](../
 | Pale One | G. Fôrlageret | `feed` (`sheriff`, `oldhouse`) | Uke 3–4, natt 18–24, fra kl. 01 | L |
 | Cosmic / Den som lyser | H. Lys som teller | `land:playa` (`saucer_rock`, `array`) | Uke 3–4, natt 15–30, etter kl. 22 | M |
 | Shadow Man / Skyggemannen | I. Plaza etter siste forestilling | `cinema` (`saro`, `motel`) | Uke 4, natt 22–30, fra kl. 01 | L |
-| Quarouble | J. Linja som aldri ble lagt | `tank` (`stake`, `land:flat_north`) | Etter måned 1, natt 31–40, fra kl. 22 | L |
-| Pascagoula | K. Pumpa ved karet | `trough` (`tank`, `gas`) | Etter måned 1, natt 33–42, fra kl. 22 | L |
-| Kelly–Hopkinsville | L. Beleiringen ved Baca | `baca` (`h08`, `shack`) | Etter måned 1, natt 34–45, fra kl. 22 | L |
-| Flatwoods | M. Åsen med det røde lyset | `land:far_east` (`saucer_rock`, `cairn`) | Etter måned 1, natt 35–45, fra kl. 22 | L |
-| Petare | N. Veien for lastebilene | `road:pullout_south` (`land:far_south`, `land:wash_east`) | Etter måned 1, natt 36–46, fra kl. 22 | L |
+| Quarouble | J. Linja som aldri ble lagt | `tank` (`stake`, `land:flat_north`) | Uke 2, to–tre av natt 8–14 (Tom 22. nov., `s47.scen.EarlyJN`); etter måned 1, natt 31–40; fra kl. 22 | L |
+| Pascagoula | K. Pumpa ved karet | `trough` (`tank`, `gas`) | Uke 3, to–tre av natt 15–21, ikke på vannkarets netter (Tom 22. nov., `s47.scen.EarlyJN`); etter måned 1, natt 33–42; fra kl. 22 | L |
+| Kelly–Hopkinsville | L. Beleiringen ved Baca | `baca` (`h08`, `shack`) | Uke 4, to–tre av natt 22–30 (Tom 22. nov., `s47.scen.EarlyJN`); etter måned 1, natt 34–45; fra kl. 22 | L |
+| Flatwoods | M. Åsen med det røde lyset | `land:far_east` (`saucer_rock`, `cairn`) | Uke 2, to–tre av natt 8–14 (Tom 22. nov., `s47.scen.EarlyJN`); etter måned 1, natt 35–45; fra kl. 22 | L |
+| Petare | N. Veien for lastebilene | `road:pullout_south` (`land:far_south`, `land:wash_east`) | Uke 4, to–tre av natt 22–30 (Tom 22. nov., `s47.scen.EarlyJN`); etter måned 1, natt 36–46; fra kl. 22 | L |
 
 Alle steds-ID-ene finnes i [S47EventPlaces.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47EventPlaces.cpp), [S47Places.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47Places.cpp) eller [S47TownSites.cpp](../../../unreal/Signal47/Source/Signal47/Private/S47TownSites.cpp) (`school`, `cemetery`, `baca`). Ingen nytt sted må lages. J–N bruker bare ID-er som finnes. Det finnes ingen elv, brygge eller jernbane i verdenen (se del 4).
 
 **Faren gjennom måneden:**
 
 - I uke 1 er ingen av de nye scenarioene farlige. A og B er CE-1, CE-2 og glimt.
-- I uke 2 har C og D hvert sitt farlige møte og deler grensen på ett per natt. E er et rolig mellomspill.
-- I uke 3 kommer F og G. H er spillerens eget valg om å eskalere.
-- I uke 4 er to farlige møter per natt tillatt, og I kommer i tillegg.
-- **Etter måned 1** (natt 31 og utover) trappes det opp videre med de fem Tripo-figurene. Rekkefølgen er J (Quarouble, minst fare: lammelse og tapt tid), N (Petare, flere små og et kort løft), M (Flatwoods, miljøfare med tåke og kvalme), K (Pascagoula, tap av gjenstand og løft) og L (Kelly–Hopkinsville, en lang beleiring). To farlige møter per natt er fortsatt tak, og J–N regnes som ett hver. De kommer ikke tidligere enn månedsskiftet, fordi Tom bestemte 13. november at nye vesener ikke skal komme før de fem mappene er fylt og spilt. Det må avklares om månedsskiftet er et reelt spillskifte (spørsmål 10).
+- I uke 2 har C og D hvert sitt farlige møte og deler grensen på ett per natt. E er et rolig mellomspill. Med `s47.scen.EarlyJN` kommer M og J på noen netter. J sin lammelse deler grensen på ett per natt, og ingen av dem tar spilleren.
+- I uke 3 kommer F og G. H er spillerens eget valg om å eskalere. Med bryteren kommer K på noen netter, men aldri på vannkarets netter. K tar ingen før natt 22.
+- I uke 4 er to farlige møter per natt tillatt, og I kommer i tillegg. Med bryteren kommer L og N på noen netter.
+- **Etter måned 1** (natt 31 og utover) trappes det opp videre med de fem Tripo-figurene. Rekkefølgen er J (Quarouble, minst fare: lammelse og tapt tid), N (Petare, flere små og et kort løft), M (Flatwoods, miljøfare med tåke og kvalme), K (Pascagoula, tap av gjenstand og løft) og L (Kelly–Hopkinsville, en lang beleiring). To farlige møter per natt er fortsatt tak, og J–N regnes som ett hver. Tom bestemte 13. november at nye vesener ikke skal komme før de fem mappene er fylt og spilt. 22. november bestemte han at J–N også kan veves inn fra uke 2 (`s47.scen.EarlyJN`, se del 3). Med bryteren satt til 0 kommer de ikke før månedsskiftet. Det må avklares om månedsskiftet er et reelt spillskifte (spørsmål 10).
 
 ## 6. De tre som bør bygges først
 
@@ -629,7 +644,7 @@ Der spørsmålet hadde to valg, ble det første valget lagt til grunn. Tom presi
 3. **Rettet av Tom samme morgen:** rekkefølgen stokkes av frøet innenfor ukas farenivå, så to spill blir ulike.
 4. Skyggemannen kan gi tapt tid eller jakt.
 5. **Rettet av Tom samme morgen:** etter svar med lykta i H kommer ingen bortføring direkte; natta blir mer utsatt (oppmerksomheten stiger).
-6. J–N kommer etter måned 1 og får egne mapper.
+6. J–N kommer etter måned 1 og får egne mapper. (22. november: også i uke 2–4 bak `s47.scen.EarlyJN`, se del 3.)
 7. `LeanVisit` kobles på: nattens vesen styrer hvem som kommer på stedsbesøk.
 8. Crawler er veiformen; Den lave er Pale One i krabbeform; begge i mappa Low.
 9. `shade` og Skyggemannen er samme type.

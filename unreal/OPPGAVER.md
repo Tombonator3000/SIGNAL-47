@@ -2,6 +2,8 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+- 22. november 2026 · Codex · Trailerparken: åtte konseptbilder, ni kontrollerte 2K-materialsett og dekalark på gren **codex/trailerpark-art-20261122**. [Overlevering til Claude](../Docs/Design/World/TrailerPark/README.md).
+
 ## Feltnotatbok 18. november, Codex
 
 `claude/notebook-20261118` er testet og flettet lokalt i `claude/freeform-20261112` som `06cc0fdd4`. Videre pakking kan bruke integrasjonsgrenen. Samme hovedkopi og eksisterende Unreal-mellomfiler, ingen ny arbeidskopi.

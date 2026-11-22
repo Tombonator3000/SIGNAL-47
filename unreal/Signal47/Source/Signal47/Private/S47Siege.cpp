@@ -5,7 +5,8 @@
 // SCEN-SIEGE-20261122: the pure part of scenario L (S47Siege.h). The world's part is S47SiegePlay.cpp.
 namespace S47SiegeLocal
 {
- TAutoConsoleVariable<int32> CvSiege(TEXT("s47.scen.Siege"),1,TEXT("Scenario L, the siege at the Baca place (ALIEN_SCENARIOS_20261121): 1 from night 34 (Baca's calls the evening before, the warm light in his field, the plucked hen, the dog under the house), on the seed's nights from 22:00 to 04:00 small eared figures come to the truck's windows (or the line shack's) one after another while you look elsewhere, Baca's shotgun does nothing; shutters, lights out and still, stay till dawn, out to the truck, a flash photograph; out alone the taking's gate. 0: nothing of it, as before."));
+ int32 Bits4(uint32 V){int32 C=0;for(;V;V&=V-1)++C;return C;} // SCEN-JN-EARLY-20261122: the self-test's count of a week's nights
+ TAutoConsoleVariable<int32> CvSiege(TEXT("s47.scen.Siege"),1,TEXT("Scenario L, the siege at the Baca place (ALIEN_SCENARIOS_20261121): 1 from night 34 (with s47.scen.EarlyJN also on two or three of week four's nights; Baca's calls the evening before, the warm light in his field, the plucked hen, the dog under the house), on the seed's nights from 22:00 to 04:00 small eared figures come to the truck's windows (or the line shack's) one after another while you look elsewhere, Baca's shotgun does nothing; shutters, lights out and still, stay till dawn, out to the truck, a flash photograph; out alone the taking's gate. 0: nothing of it, as before."));
  // Salts of the seed's draws.
  constexpr uint32 SaltPlace=0x53475031u,SaltCall=0x53474331u,SaltNight=0x53474e31u,SaltGroup=0x53474731u,SaltTurn=0x53475431u;
 }
@@ -21,14 +22,35 @@ FString FS47Siege::PlaceFor(int32 Seed)
  return Places[R<.6f?0:R<.8f?1:2];
 }
 int32 FS47Siege::CallNight(int32 Seed){return FirstNight+(FS47NightRhythm::Roll(Seed,FirstNight,S47SiegeLocal::SaltCall)<.5f?0:1);}
-bool FS47Siege::SiegeNight(int32 Seed,int32 Night,int32 ForcedNight)
+bool FS47Siege::SiegeNight(int32 Seed,int32 Night,int32 ForcedNight,bool bEarly)
 {
  if(ForcedNight>0)return Night==ForcedNight;
+ // SCEN-JN-EARLY-20261122: in week four the seed's few nights (S47EarlyJN), with s47.scen.EarlyJN; after the month as before.
+ if(S47EarlyJN::InWeek(ES47Jn::Siege,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::Siege,Seed,Night);
  if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstSiege(Seed);
  if(Night<First)return false;
  if(Night==First)return true;
  return FS47NightRhythm::Roll(Seed,Night,S47SiegeLocal::SaltNight)<NightShare;
+}
+int32 FS47Siege::EarlyCall(int32 Seed)
+{
+ const int32 First=S47EarlyJN::Early()?S47EarlyJN::FirstEarly(ES47Jn::Siege,Seed):0;
+ return First>0?First-1:0;
+}
+bool FS47Siege::Season(int32 Night)
+{
+ if(Night>=FirstNight&&Night<=LastNight+1)return true;
+ return S47EarlyJN::Early()&&Night>=S47EarlyJN::WeekFrom(ES47Jn::Siege)-1&&Night<=S47EarlyJN::WeekTo(ES47Jn::Siege)+1;
+}
+bool FS47Siege::OpenFor(const FIn& In) const
+{
+ if(!Enabled()||!In.bLive)return false;
+ const bool bWeek4=S47EarlyJN::EarlyOpen(ES47Jn::Siege,In.Night);
+ if(!bWeek4&&(In.Night<FirstNight||In.Night>LastNight))return false;
+ if(In.bForced)return true;
+ const bool bRoom=BeganNight==In.Night||(bWeek4?MetWeek4<EarlyMostMet:MetCount<MostMet);
+ return bRoom&&SiegeNight(In.Seed,In.Night);
 }
 int32 FS47Siege::GroupFor(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,S47SiegeLocal::SaltGroup)<.45f?3:2;}
 int32 FS47Siege::PickOpening(uint32 OpenMask,uint32 TakenMask,int32 Looked,int32 Leave,int32 Turn)
@@ -98,9 +120,15 @@ bool FS47Siege::Has(const TCHAR* What,int32 InNight) const
 int32 FS47Siege::CallDue(int32 Seed,int32 InNight,double Hour,int32 ForcedNight) const
 {
  if(!Enabled()||Hour<CallFrom||Hour>=CallUntil)return 0;
- const int32 C=ForcedNight>0?ForcedNight-1:CallNight(Seed);
- if(Call1==0&&InNight==C)return 1;
- if(Call2==0&&InNight==C+1)return 2;
+ // The evening before the first siege and the evening of it; SCEN-JN-EARLY-20261122: in week four's (EarlyCall) and again after the month's
+ // (a call is due when it was not heard on or after that evening: with s47.scen.EarlyJN 0 exactly once each, as before).
+ const int32 Late=ForcedNight>0?ForcedNight-1:CallNight(Seed);
+ for(const int32 C:{ForcedNight>0?0:EarlyCall(Seed),Late})
+ {
+  if(C<=0)continue;
+  if(Call1<C&&InNight==C)return 1;
+  if(Call2<C+1&&InNight==C+1)return 2;
+ }
  return 0;
 }
 
@@ -140,7 +168,7 @@ FS47Siege::FOut FS47Siege::Step(double Dt,const FIn& In)
    ShelterT+=Dtc;
    if(ShelterT>=SettleSeconds)
    {
-    BeganNight=In.Night;++MetCount;Group=GroupFor(In.Seed,In.Night);ComeCount=SwapCount=0;UsedBits=0;
+    BeganNight=In.Night;if(S47EarlyJN::EarlyOpen(ES47Jn::Siege,In.Night))++MetWeek4;else ++MetCount;Group=GroupFor(In.Seed,In.Night);ComeCount=SwapCount=0;UsedBits=0;
     TurnAt=int32(FS47NightRhythm::Roll(In.Seed,In.Night,S47SiegeLocal::SaltTurn)*float(MostOpen*3));
     ComeT=ComeSeconds*.6;ShotT=ShotEvery-ShotFirst;StillT=SealedT=OutT=0;
     O.bBegin=true;
@@ -164,7 +192,7 @@ FS47Siege::FOut FS47Siege::Step(double Dt,const FIn& In)
     O.OutNear=FMath::Clamp(OutT/OutSeconds,0.,1.);
     if(OutT>=OutSeconds)
     {
-     if(In.bTakeOk){O.bTake=true;Finish(O,EEnd::Taken,In.Night);}
+     if(In.bTakeOk&&S47EarlyJN::MayTake(In.Night)){O.bTake=true;Finish(O,EEnd::Taken,In.Night);} // (never before night 22)
      else Finish(O,EEnd::Scared,In.Night); // the gate said no: they come up to the player, stop, and go back into the dark
     }
    }
@@ -304,6 +332,7 @@ S47J::FObj FS47Siege::Save() const
  if(BeganNight>0){S47J::Set(O,TEXT("began"),BeganNight);S47J::Set(O,TEXT("group"),Group);S47J::Set(O,TEXT("comes"),ComeCount);}
  if(EndNight>0){S47J::Set(O,TEXT("ended"),EndNight);S47J::Set(O,TEXT("how"),int32(EndHow));}
  if(MetCount>0)S47J::Set(O,TEXT("met"),MetCount);
+ if(MetWeek4>0)S47J::Set(O,TEXT("metEarly"),MetWeek4); // SCEN-JN-EARLY-20261122
  for(const TPair<const TCHAR*,int32>& N:{TPair<const TCHAR*,int32>(TEXT("seen"),SeenN),TPair<const TCHAR*,int32>(TEXT("shape"),ShapeN),TPair<const TCHAR*,int32>(TEXT("shot"),ShotN),
   TPair<const TCHAR*,int32>(TEXT("taped"),TapedN),TPair<const TCHAR*,int32>(TEXT("dogs"),DogsN),TPair<const TCHAR*,int32>(TEXT("glow"),GlowN),TPair<const TCHAR*,int32>(TEXT("hen"),HenN),
   TPair<const TCHAR*,int32>(TEXT("prints"),PrintsN),TPair<const TCHAR*,int32>(TEXT("hood"),HoodN)})
@@ -321,7 +350,7 @@ void FS47Siege::Load(const S47J::FObj& O)
  Reset();
  if(!O.IsValid())return;
  const auto N=[&O](const TCHAR* K){return FMath::Clamp(S47J::Int(O,K),0,1000);};
- Call1=N(TEXT("call1"));Call2=N(TEXT("call2"));BeganNight=N(TEXT("began"));EndNight=N(TEXT("ended"));MetCount=FMath::Clamp(S47J::Int(O,TEXT("met")),0,MostMet);
+ Call1=N(TEXT("call1"));Call2=N(TEXT("call2"));BeganNight=N(TEXT("began"));EndNight=N(TEXT("ended"));MetCount=FMath::Clamp(S47J::Int(O,TEXT("met")),0,MostMet);MetWeek4=FMath::Clamp(S47J::Int(O,TEXT("metEarly")),0,EarlyMostMet);
  Group=BeganNight>0?FMath::Clamp(S47J::Int(O,TEXT("group"),2),2,MostCount):0;ComeCount=FMath::Clamp(S47J::Int(O,TEXT("comes")),0,10000);
  EndHow=EndNight>0?EEnd(FMath::Clamp(S47J::Int(O,TEXT("how")),1,int32(EEnd::Scared))):EEnd::None;
  SeenN=N(TEXT("seen"));ShapeN=N(TEXT("shape"));ShotN=N(TEXT("shot"));TapedN=N(TEXT("taped"));DogsN=N(TEXT("dogs"));GlowN=N(TEXT("glow"));HenN=N(TEXT("hen"));PrintsN=N(TEXT("prints"));HoodN=N(TEXT("hood"));
@@ -459,16 +488,41 @@ bool FS47Siege::SelfTest(TArray<FString>& Lines)
   Check(Baca>Trailer&&Baca>Shack&&Trailer>40&&Shack>40&&Baca+Trailer+Shack==400&&bSame,FString::Printf(TEXT("the place is the seed's: Baca's %d, the trailer %d, the shack %d of 400"),Baca,Trailer,Shack));
  }
  // The nights: the first call on 34 or 35, the first siege the night after, always; others the seed's; none outside 34 to 45.
+ // SCEN-JN-EARLY-20261122: both modes of s47.scen.EarlyJN (0 as before; 1 also S47EarlyJN's few of week four, the call the evening before).
  {
-  bool bCall=true,bFirst=true,bOutside=true;int32 More=0,Seeds=0;
+  bool bCall=true,bFirst=true,bOutside=true,bBoth=true,bSeason=true;int32 More=0,Seeds=0;
   for(int32 Seed=1;Seed<=300;++Seed)
   {
    const int32 C=CallNight(Seed);bCall&=C==34||C==35;
-   bFirst&=SiegeNight(Seed,C+1)&&!SiegeNight(Seed,C)&&FirstSiege(Seed)==C+1;
-   for(int32 Night=1;Night<=60;++Night){const bool B=SiegeNight(Seed,Night);if(Night<FirstNight||Night>LastNight)bOutside&=!B;else if(Night>C+1)More+=B;}
+   bFirst&=SiegeNight(Seed,C+1,0,false)&&!SiegeNight(Seed,C,0,false)&&FirstSiege(Seed)==C+1;
+   for(int32 Night=1;Night<=60;++Night)
+   {
+    const bool B=SiegeNight(Seed,Night,0,false),Be=SiegeNight(Seed,Night,0,true),bWeek4=Night>=22&&Night<=30;
+    if(Night<FirstNight||Night>LastNight)bOutside&=!B;else if(Night>C+1)More+=B;
+    bBoth&=Be==(bWeek4?S47EarlyJN::EarlyNight(ES47Jn::Siege,Seed,Night):B)&&SiegeNight(Seed,Night)==SiegeNight(Seed,Night,0,S47EarlyJN::Early());
+    bSeason&=!SiegeNight(Seed,Night)||Season(Night);
+   }
+   const int32 E=EarlyCall(Seed),F1=S47EarlyJN::FirstEarly(ES47Jn::Siege,Seed);
+   bBoth&=S47EarlyJN::Early()?E==(F1>0?F1-1:0):E==0;
    ++Seeds;
   }
-  Check(bCall&&bFirst&&bOutside&&More>Seeds&&FirstNight==34&&LastNight==45,FString::Printf(TEXT("Baca calls on night 34 or 35, the first siege is the next night, %d more over 300 games, none outside 34 to 45"),More));
+  Check(bCall&&bFirst&&bOutside&&More>Seeds&&FirstNight==34&&LastNight==45,FString::Printf(TEXT("Baca calls on night 34 or 35, the first siege is the next night, %d more over 300 games, none outside 34 to 45 (s47.scen.EarlyJN 0)"),More));
+  Check(bBoth&&bSeason&&Season(34)&&Season(46)&&!Season(47)&&!Season(20)&&Season(22)==S47EarlyJN::Early(),
+   TEXT("s47.scen.EarlyJN 1: also its few of week four (S47EarlyJN's), Baca's first call the evening before the first of them; the nights after the month the same; 0: from 34 to 45 only, as before"));
+  {
+   // The calls in both windows: week four's evening before and of its first night, then again on 34 or 35 and the evening after.
+   int32 Seed=0;for(int32 S0=1;S0<=200&&!Seed;++S0)if(S47EarlyJN::FirstEarly(ES47Jn::Siege,S0)>0)Seed=S0;
+   FS47Siege Cl;const int32 Ce=EarlyCall(Seed),CLate=CallNight(Seed);
+   bool bCalls=Seed>0;
+   if(S47EarlyJN::Early()&&Seed>0)
+   {
+    bCalls&=Ce>=21&&Cl.CallDue(Seed,Ce,20.,0)==1&&Cl.CallDue(Seed,Ce+1,20.,0)==2;
+    Cl.CallHeard(1,Ce);Cl.CallHeard(2,Ce+1);
+    bCalls&=Cl.CallDue(Seed,Ce,20.,0)==0&&Cl.CallDue(Seed,Ce+1,20.,0)==0&&Cl.CallDue(Seed,Ce+2,20.,0)==0;
+   }
+   bCalls&=Cl.CallDue(Seed,CLate,20.,0)==1&&Cl.CallDue(Seed,CLate+1,20.,0)==2;
+   Check(bCalls,FString::Printf(TEXT("Baca's two calls in week four (s47.scen.EarlyJN 1: game %d, the evenings of nights %d and %d) and again after the month (%d and %d)"),Seed,Ce,Ce+1,CLate,CLate+1));
+  }
   Check(SiegeNight(1,35,35)&&!SiegeNight(1,36,35)&&SiegeNight(9,40,40),TEXT("a test's forced night is a siege's"));
  }
  {
@@ -652,6 +706,14 @@ bool FS47Siege::SelfTest(TArray<FString>& Lines)
   FS47Siege Two;for(int32 Night=35;Night<=45;++Night){FIn Tn=Cab(Night,22.5);Tn.bForced=false;Tn.Seed=11;FOut To;if(SiegeNight(11,Night)){Run(Two,Tn,20,&To);Tn.Hour=28.01;Two.Step(.1,Tn);}}
   const int32 MetN=Two.Met();
   Check(MetN>=1&&MetN<=MostMet,FString::Printf(TEXT("at most %d sieges in a game (%d met)"),MostMet,MetN));
+  // SCEN-JN-EARLY-20261122: week four's few nights and then the month after: at most EarlyMostMet in week four (none with s47.scen.EarlyJN
+  // 0), and still the sieges of its own after night 30.
+  int32 Wseed=0;for(int32 S0=1;S0<=200&&!Wseed;++S0)if(S47SiegeLocal::Bits4(S47EarlyJN::EarlyMask(ES47Jn::Siege,S0))>=2)Wseed=S0;
+  FS47Siege Wk;
+  for(int32 Night=22;Night<=45;++Night){FIn Tn=Cab(Night,22.5);Tn.bForced=false;Tn.Seed=Wseed;FOut To;if(SiegeNight(Wseed,Night)){Run(Wk,Tn,20,&To);Tn.Hour=28.01;Wk.Step(.1,Tn);}}
+  FS47Siege WkBack;WkBack.Load(S47J::Read(S47J::Write(Wk.Save())));
+  Check(Wseed>0&&(S47EarlyJN::Early()?Wk.MetEarly()==EarlyMostMet:Wk.MetEarly()==0)&&Wk.Met()>=1&&Wk.Met()<=MostMet&&WkBack.MetEarly()==Wk.MetEarly()&&WkBack.Met()==Wk.Met(),
+   FString::Printf(TEXT("game %d: %d met in week four (at most %d; s47.scen.EarlyJN 0: none), %d after the month (at most %d), kept across a Continue"),Wseed,Wk.MetEarly(),EarlyMostMet,Wk.Met(),MostMet));
  }
  // The words: what was seen and heard, where and when; never what it is, never the account's name.
  {

@@ -229,7 +229,8 @@ void FS47Happenings::StepSiege(double Dt)
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const bool bLive=bSiegeTest||(F->RulesLive()&&!F->InTutorial());
  // Nothing of it tonight: no siege's night, no call evening, no prints left from the night before (s47.scen.Siege 0: never).
- if(!bLive||!FS47Siege::Enabled()||Night<FS47Siege::FirstNight||Night>FS47Siege::LastNight+1)
+ // (SCEN-JN-EARLY-20261122: Season has week four's too, with s47.scen.EarlyJN: its call evening before it to the morning after it.)
+ if(!bLive||!FS47Siege::Enabled()||!FS47Siege::Season(Night))
  {
   bSiegeTaking=false;
   if(SiegeW&&SiegeW->bAny)SiegeStop();
@@ -528,7 +529,7 @@ void FS47Happenings::StepSiege(double Dt)
   In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->Taken&&F->Taken->Busy())&&!(F->FarmSite&&(F->FarmSite->VisitWantsGround()||F->FarmSite->FieldVisit()))&&!SMan.Up();
  }
  // The taking is asked once an outing, when it is about to be wanted (the gate logs its refusal).
- if(SiegeS.On()&&SiegeS.OutFor()>=FS47Siege::OutSeconds-.3){if(!W.bGateAsked){W.bGateAsked=true;W.bGateOk=F->Taken&&F->Taken->Gate(false);}In.bTakeOk=W.bGateOk;}
+ if(SiegeS.On()&&S47EarlyJN::MayTake(Night)&&SiegeS.OutFor()>=FS47Siege::OutSeconds-.3){if(!W.bGateAsked){W.bGateAsked=true;W.bGateOk=F->Taken&&F->Taken->Gate(false);}In.bTakeOk=W.bGateOk;}
  else W.bGateAsked=false;
  const FS47Siege::EPhase Was=SiegeS.Phase();
  const FS47Siege::FOut O=SiegeS.Step(Dt,In);

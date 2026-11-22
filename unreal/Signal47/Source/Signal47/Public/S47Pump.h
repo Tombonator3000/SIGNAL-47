@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47EarlyJN.h"
 
 // SCEN-PUMP-20261122 (ALIEN_SCENARIOS_20261121, scenario K «Pumpa ved karet»; DECISIONS, Tom 21 November: «Ja til alt», the five Tripo
 // figures after night 30, the player unarmed). The compact one with the deeply wrinkled skin and the big gripping claws (Tom's Tripo figure,
@@ -37,6 +38,10 @@
 // here with the night each was first got; the stage is OUTLINE with one kind and MARKS with three kinds from two nights, and stops there.
 // It never breaks the month's rules: nothing before night 33 but the signs; it only comes at the player when the county's tier is Full, the
 // night's danger count has room (one a night, two from night 22) and it is provoked; a taking only through FS47Taken::Gate.
+// SCEN-JN-EARLY-20261122 (Tom 22 November, s47.scen.EarlyJN 1): also two or three of week three's nights (15 to 21), the seed's, never on
+// the water tank's nights while F is at the tank (S47EarlyJN.h), the signs from two nights before (13) and the tally book from 15 (in a game
+// with such nights only); there it
+// comes at the player as the week allows (the night's one danger) and never takes anybody (from night 22 only). After night 30 as before.
 // s47.scen.Pump (1): 0 and nothing of it runs or is drawn, exactly as before. Pure: no world. FS47Happenings (S47PumpPlay.cpp) measures,
 // draws and keeps; -S47PumpTest (S47PumpTest.cpp) forces a night and drives the meeting and its choices.
 class SIGNAL47_API FS47Pump
@@ -78,11 +83,22 @@ public:
  static bool Enabled();                                       // s47.scen.Pump
  static FString PlaceFor(int32 Seed);
  static int32 KindOf(const FString& PlaceId){return PlaceId==TEXT("tank")?1:0;}
- static bool NightOpen(int32 Night){return Night>=FirstNight&&Night<=LastNight;}
+ // Its nights' window: FirstNight to LastNight, and with s47.scen.EarlyJN week three as well (bEarly: either mode, for the self-test).
+ static bool NightOpen(int32 Night){return NightOpen(Night,S47EarlyJN::Early());}
+ static bool NightOpen(int32 Night,bool bEarly){return (Night>=FirstNight&&Night<=LastNight)||(bEarly&&S47EarlyJN::InWeek(ES47Jn::Pump,Night));}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
- static bool SignsOpen(int32 Night){return Night>=SignsFrom&&Night<=LastNight;}
- // Its nights: the seed's draw, NightShare of the open nights and always one of 33 to 35.
- static bool HisNight(int32 Seed,int32 Night);
+ // The signs: from SignsFrom to LastNight; with an early week (bEarly) also from as many nights before week three to its end (13 to 21).
+ // The tally book names the water from TallyFrom; with an early week from week three's first night. The game's own (SignsFor, TallyFor):
+ // the early week only with s47.scen.EarlyJN and when it has nights of week three this game (EarlyFor), so no sign is left without it.
+ static constexpr int32 SignsLead=FirstNight-SignsFrom;
+ static bool SignsOpen(int32 Night,bool bEarly){return (Night>=SignsFrom&&Night<=LastNight)||(bEarly&&Night>=S47EarlyJN::WeekFrom(ES47Jn::Pump)-SignsLead&&Night<=S47EarlyJN::WeekTo(ES47Jn::Pump));}
+ static bool TallyOpen(int32 Night,bool bEarly){return Night>=TallyFrom||(bEarly&&Night>=S47EarlyJN::WeekFrom(ES47Jn::Pump));}
+ static bool EarlyFor(int32 Seed){return S47EarlyJN::Early()&&S47EarlyJN::EarlyMask(ES47Jn::Pump,Seed)!=0;}
+ static bool SignsFor(int32 Seed,int32 Night){return SignsOpen(Night,EarlyFor(Seed));}
+ static bool TallyFor(int32 Seed,int32 Night){return TallyOpen(Night,EarlyFor(Seed));}
+ // Its nights: the seed's draw, NightShare of the open nights and always one of 33 to 35; in week three (bEarly) S47EarlyJN's of it.
+ static bool HisNight(int32 Seed,int32 Night){return HisNight(Seed,Night,S47EarlyJN::Early());}
+ static bool HisNight(int32 Seed,int32 Night,bool bEarly);
  // The place's own measures: on foot this near the water's middle is at the water; it stands this far past the middle, across from the
  // player (the trough is narrow, the tank seven metres across).
  static double AtWaterM(int32 Kind){return Kind==1?11.:7.;}

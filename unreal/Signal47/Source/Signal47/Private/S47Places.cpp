@@ -1589,6 +1589,9 @@ bool FS47Places::ReleasePacket(const FString& Job,FString* OutPage,int32* OutDay
   const FString ExtraWhy=H.Info.bExtra?S47Dossier::ExtraToast()+TEXT(" "):FString();
   M->Freeform->RecordEvidence(FString::Printf(TEXT("bearing_d%d%s"),H.B.Day,H.Info.bExtra?TEXT("_more"):TEXT("")),ExtraWhy+FS47PlacesLocalSlipRecord(FS47PlacesLocalMended(H.Info.Branches),H.B,H.B.Clock>=0?H.B.Clock:M->Freeform->Clock()));
   if(M->UI)M->UI->Toast(ExtraWhy+TEXT("ANOMALY PACKET / Its last page is the bearing. ")+FS47PlacesLocalSlipToast(H.B,false),6);
+  // FIRSTHOUR-20261122 (d176): the first day's discrepancy brings the noon line in its packet (FirstPulseDue): the beat as at the printer
+  // (AfterRegistered), read on paper
+  if(M->Freeform->Happenings&&!H.B.bCar&&H.B.Day==1&&H.B.Target==ArcPlace(M->Freeform->Seed()))M->Freeform->Happenings->FirstHourBeat(TEXT("noon_slip"),FS47Happenings::EFirstHow::Text);
  }
  UE_LOG(LogTemp,Display,TEXT("S47: bearing held for %s released with its packet: %.0f within %.0f toward %s"),*Job,H.B.Az,H.B.Spread,*H.B.Target);
  if(M)M->RequestAutosave();

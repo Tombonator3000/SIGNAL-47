@@ -6,7 +6,7 @@
 // SCEN-REDHILL-20261122: the pure part of scenario M (S47RedHill.h). The world's part is S47RedHillPlay.cpp.
 namespace S47RedHillLocal
 {
- TAutoConsoleVariable<int32> CvRedHill(TEXT("s47.scen.RedHill"),1,TEXT("Scenario M, the red light on the ridge (ALIEN_SCENARIOS_20261121): 1 on some nights from 35 to 45, 22:00 to 03:00, a red point pulsing like a heartbeat on the high ground east of the Baca lease (or Saucer Rock, or the cairn), a stripe of dead grass up the slope, and at the top a tall hovering figure with a red face going round in a sweet sickening mist: the mist brings a sickness that puts the player down after 40 s (lost time), its middle may take them (the shared gate); 0 the scenario never runs, exactly as before."),ECVF_Default);
+ TAutoConsoleVariable<int32> CvRedHill(TEXT("s47.scen.RedHill"),1,TEXT("Scenario M, the red light on the ridge (ALIEN_SCENARIOS_20261121): 1 on some nights from 35 to 45 (and with s47.scen.EarlyJN two or three of week two), 22:00 to 03:00, a red point pulsing like a heartbeat on the high ground east of the Baca lease (or Saucer Rock, or the cairn), a stripe of dead grass up the slope, and at the top a tall hovering figure with a red face going round in a sweet sickening mist: the mist brings a sickness that puts the player down after 40 s (lost time), its middle may take them (the shared gate); 0 the scenario never runs, exactly as before."),ECVF_Default);
  TAutoConsoleVariable<int32> CvNausea(TEXT("s47.scen.RedHillNausea"),1,TEXT("Scenario M's sickness on the player while they are in the red mist: 1 on (short, and it passes when they walk out of it), 0 none: no sick tint on the picture, no breath or dark edges (the warnings too: they keep the held light and the low tone), no heavy legs. The colour going out of the picture while it looks at the player is its look, not the sickness, and stays; the rule and its time still run."),ECVF_Default);
  constexpr uint32 SaltPlace=0x52483150u,SaltNight=0x5248314eu,SaltFirst=0x52483146u,SaltDir=0x52483144u,SaltAngle=0x52483141u,SaltStripe=0x52483153u;
  const FVector2D SaroRoad(31,-281); // SARO's middle, road-local (the way the player comes from)
@@ -30,9 +30,11 @@ double FS47RedHill::OrbitFor(const FString& PlaceId)
  // Clear of Saucer Rock's cap and its ring of stones, clear of the cairn's stones; on the open bench a little wider than its height.
  return PlaceId==TEXT("saucer_rock")?9.:PlaceId==TEXT("cairn")?6.:7.;
 }
-bool FS47RedHill::ItsNight(int32 Seed,int32 Night)
+bool FS47RedHill::ItsNight(int32 Seed,int32 Night,bool bEarly)
 {
- if(!NightOpen(Night))return false;
+ // SCEN-JN-EARLY-20261122: in week two the seed's few nights (S47EarlyJN), with s47.scen.EarlyJN; after the month as before.
+ if(S47EarlyJN::InWeek(ES47Jn::RedHill,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::RedHill,Seed,Night);
+ if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47RedHillLocal::SaltFirst)*3.f));
  return Night==First||FS47NightRhythm::Roll(Seed,Night,S47RedHillLocal::SaltNight)<NightShare;
 }
@@ -245,7 +247,8 @@ FS47RedHill::FOut FS47RedHill::Step(double Dt,const FIn& In)
   {
    if(Warn==2)
    {
-    if(In.bDangerOk&&In.bTakeOk){O.bTake=true;TakenN=In.Night;Down(O,EEnd::Taken);P=EPhase::Done;}
+    // (SCEN-JN-EARLY-20261122: never a taking before night 22, whatever the gate said: in week two it goes on round)
+    if(In.bDangerOk&&In.bTakeOk&&S47EarlyJN::MayTake(In.Night)){O.bTake=true;TakenN=In.Night;Down(O,EEnd::Taken);P=EPhase::Done;}
     else{Warn=0;CoreT=0;bLetBeTonight=true;O.bLetBe=true;}
    }
    else if(In.bDangerOk){O.bFaint=true;FaintN=In.Night;SickT=0;Down(O,EEnd::Faint);P=EPhase::Done;}
@@ -359,18 +362,26 @@ bool FS47RedHill::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s red hill: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
- // Its nights only within 35 to 45, about NightShare of them, one of 35 to 37 always; 22:00 to 03:00; never in the first month.
+ // Its nights only within 35 to 45, about NightShare of them, one of 35 to 37 always; 22:00 to 03:00; never in the first month (SCEN-JN-EARLY-
+ // 20261122: with s47.scen.EarlyJN 1 also its few of week two; both modes are asked).
  {
-  bool bWindow=true,bEarly=true;int32 Its=0,Open=0;
+  bool bWindow=true,bEarly=true,bBoth=true;int32 Its=0,Open=0;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
    bool bOne=false;
-   for(int32 N=1;N<=50;++N){const bool H=ItsNight(Seed,N);bWindow&=!H||(N>=35&&N<=45);if(N>=35&&N<=45){++Open;Its+=H;}if(N>=35&&N<=37)bOne|=H;}
+   for(int32 N=1;N<=50;++N)
+   {
+    const bool H=ItsNight(Seed,N,false),He=ItsNight(Seed,N,true),bWeek2=N>=8&&N<=14;
+    bWindow&=!H||(N>=35&&N<=45);if(N>=35&&N<=45){++Open;Its+=H;}if(N>=35&&N<=37)bOne|=H;
+    bBoth&=He==(bWeek2?S47EarlyJN::EarlyNight(ES47Jn::RedHill,Seed,N):H)&&ItsNight(Seed,N)==ItsNight(Seed,N,S47EarlyJN::Early())
+     &&NightOpen(N,false)==(N>=35&&N<=45)&&NightOpen(N,true)==(bWeek2||(N>=35&&N<=45));
+   }
    bEarly&=bOne;
   }
   const float Share=float(Its)/float(FMath::Max(1,Open));
   bool bHours=true;for(double H=17;H<32;H+=.05)bHours&=HourOpen(H)==(H>=22.&&H<27.);
-  Check(bWindow&&bEarly&&bHours&&Share>.38f&&Share<.62f,FString::Printf(TEXT("its nights only from 35 to 45 (%.0f%% of them), one of 35 to 37 always; 22:00 to 03:00; none in the month"),Share*100));
+  Check(bWindow&&bEarly&&bHours&&Share>.38f&&Share<.62f,FString::Printf(TEXT("its nights after the month only from 35 to 45 (%.0f%% of them), one of 35 to 37 always; 22:00 to 03:00; s47.scen.EarlyJN 0: none in the month"),Share*100));
+  Check(bBoth,TEXT("s47.scen.EarlyJN 1: also its few of week two (S47EarlyJN's), the nights after the month the same; 0: from 35 to 45 only, as before"));
  }
  // The places: the bench under the east rim most often, the other two sometimes; the orbit clear of the rock and the cairn.
  {
@@ -431,7 +442,7 @@ bool FS47RedHill::SelfTest(TArray<FString>& Lines)
   FS47RedHill In2;FIn J=Base(36);J.bOutside=false;const FOut O=In2.Step(.1,J);
   Check(!O.bFar&&In2.Phase()==EPhase::Waiting,TEXT("under a roof nothing is drawn"));
   FS47RedHill Early;FIn E=Base(34);E.bForced=false;const FOut Z=Early.Step(.1,E);
-  Check(!Z.bFar&&!Z.bStripeLaid&&Early.Phase()==EPhase::Off,TEXT("before night 35 it is off, whatever else holds"));
+  Check(!Z.bFar&&!Z.bStripeLaid&&Early.Phase()==EPhase::Off,TEXT("before night 35 (and after week two, with s47.scen.EarlyJN) it is off, whatever else holds"));
   FS47RedHill Day;FIn Dd=Base(36);Dd.Hour=20.;const FOut Z2=Day.Step(.1,Dd);
   Check(!Z2.bFar&&Day.Phase()==EPhase::Waiting,TEXT("before 22:00 it waits"));
  }
@@ -497,6 +508,12 @@ bool FS47RedHill::SelfTest(TArray<FString>& Lines)
    for(int32 K=0;K<140&&E==EEnd::None;++K){const FOut O=S.Step(.1,I);if(O.bWarn&&O.WarnKind==2){WarnAt=K*.1;++Warns;}if(O.bTake)TakeAt=K*.1;bLet|=O.bLetBe;E=O.End;}
    if(V==0)Check(TakeAt>0&&E==EEnd::Taken&&S.TakenNight()==36&&WarnAt>8.5&&WarnAt<9.5&&TakeAt-WarnAt>1.3&&TakeAt-WarnAt<1.7,FString::Printf(TEXT("in the middle: the warning at %.1f s, taken at %.1f s (the gate and the night's danger asked)"),WarnAt,TakeAt));
    else Check(TakeAt<0&&bLet&&Warns==1&&S.TakenNight()==0&&S.Up(),V==1?TEXT("the middle with no danger left: it goes on round, once"):TEXT("the middle with the gate shut: it goes on round, once"));
+  }
+  {
+   // SCEN-JN-EARLY-20261122: on a night of week two (10), the night's danger free and the gate's yes: never taken before night 22.
+   FS47RedHill W2;FIn J=Base(10);J.TopM=3;J.FigureM=7;J.bDangerOk=true;J.bTakeOk=true;
+   bool bTook=false,bLet=false;for(int32 K=0;K<140;++K){const FOut O=W2.Step(.1,J);bTook|=O.bTake;bLet|=O.bLetBe;}
+   Check(!bTook&&bLet&&W2.TakenNight()==0&&W2.Up(),TEXT("on a night of week two the middle takes nobody, whatever the gate and the night's danger say: it goes on round"));
   }
   FS47RedHill S;FIn I=Base(36);I.TopM=3;bool bDue=false;for(int32 K=0;K<110;++K){bDue|=S.TakeDue(.1);S.Step(.1,I);}
   Check(bDue,TEXT("the gate is asked only when the warning of the middle ends"));

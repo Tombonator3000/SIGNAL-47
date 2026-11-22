@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47EarlyJN.h"
 
 // SCEN-SIEGE-20261122 (ALIEN_SCENARIOS_20261121, scenario L «Beleiringen ved Baca»; DECISIONS, Tom 21 November: J to N after night 30,
 // the player unarmed in L and the shots only Baca's sound). Small eared figures (Tom's static Tripo figure, the prop glimpse_kelly, and a
@@ -38,6 +39,10 @@
 // It never breaks the month's rules: never before night 34; the figures come only in the full tier where the player is and when near
 // contact may (S47NightTiers), the siege is the night's dangerous meeting and needs the night's count to have room, a taking only through
 // FS47Taken::Gate and only with the player out alone. s47.scen.Siege (1): 0 nothing of it, as before. -S47SiegeTest (S47SiegeTest.cpp).
+// SCEN-JN-EARLY-20261122 (Tom 22 November, s47.scen.EarlyJN 1): also two or three of week four's nights (22 to 30), the seed's, shared with
+// N's and never where one of A to I is (at the trailer in town: never on the feed store's or the Plaza's nights, S47EarlyJN.h); Baca's two
+// calls the evening before the first of them and the evening of it; at most EarlyMostMet siege met there (MetEarly, apart from the MostMet
+// after the month). After night 30 as before: its calls again on 34 or 35 and the evening after, MostMet sieges of its own.
 class SIGNAL47_API FS47Siege
 {
 public:
@@ -46,7 +51,8 @@ public:
  static constexpr double GlowFrom=21.,CallFrom=19.5,CallUntil=23.75; // the warm light from 21:00; the calls in the evening
  static constexpr double HenFrom=8.,NightEnd=29.5;
  static constexpr float NightShare=.3f;                             // of the nights after the first, about this many are a siege's
- static constexpr int32 MostMet=2;                                  // at most this many sieges met in a game
+ static constexpr int32 MostMet=2;                                  // at most this many sieges met in a game (after the month)
+ static constexpr int32 EarlyMostMet=1;                             // SCEN-JN-EARLY-20261122: and at most this many in week four
  static constexpr int32 MostOpen=5,RoofSlot=4;                     // four openings of the shelter, and the edge of Baca's roof
  static constexpr int32 MostShown=2,MostCount=4;                   // two bodies drawn at once; at most four in the group
  static constexpr double OmenM=170,ShelterM=45,LeaveM=420,OutM=70;  // metres from the place
@@ -61,7 +67,13 @@ public:
  // The evening of Baca's first call (34 or 35, the seed's); the first siege is the night after, others the seed's (NightShare).
  static int32 CallNight(int32 Seed);
  static int32 FirstSiege(int32 Seed){return CallNight(Seed)+1;}
- static bool SiegeNight(int32 Seed,int32 Night,int32 ForcedNight=0);
+ // SCEN-JN-EARLY-20261122: with s47.scen.EarlyJN the seed's few nights of week four as well (bEarly: either mode, for the self-test); the
+ // evening before the first of them Baca's first call (EarlyCall, 0: none this game or the cvar off).
+ static bool SiegeNight(int32 Seed,int32 Night,int32 ForcedNight=0){return SiegeNight(Seed,Night,ForcedNight,S47EarlyJN::Early());}
+ static bool SiegeNight(int32 Seed,int32 Night,int32 ForcedNight,bool bEarly);
+ static int32 EarlyCall(int32 Seed);
+ // The nights the world looks at it at all: from the first call evening to the morning after the last night (each window).
+ static bool Season(int32 Night);
  // How many begin: two or three, by the seed and the night.
  static int32 GroupFor(int32 Seed,int32 Night);
  static bool HourOpen(double H){return H>=FromHour&&H<UntilHour;}
@@ -125,7 +137,8 @@ public:
  FOut Step(double Dt,const FIn& In);
  // Tonight a siege's night still to be had (s47.scen.Siege on, the rules live, nights 34 to 45): the forced one, or the seed's while fewer
  // than MostMet were met (or the one begun tonight). Step's own gate; the world asks it too (Baca's kitchen lamp, the begin's questions).
- bool OpenFor(const FIn& In) const{return Enabled()&&In.bLive&&In.Night>=FirstNight&&In.Night<=LastNight&&(In.bForced||((MetCount<MostMet||BeganNight==In.Night)&&SiegeNight(In.Seed,In.Night)));}
+ // (SCEN-JN-EARLY-20261122: in week four, with s47.scen.EarlyJN, the seed's few nights while fewer than EarlyMostMet were met there.)
+ bool OpenFor(const FIn& In) const;
  // The calls: due on the evening of CallNight (1) and the next (2), until heard; heard by the world (Tip).
  int32 CallDue(int32 Seed,int32 Night,double Hour,int32 ForcedNight=0) const;
  void CallHeard(int32 Which,int32 Night){if(Which==1)Call1=Night;else if(Which==2)Call2=Night;}
@@ -142,6 +155,7 @@ public:
  void Untook(){if(EndHow==EEnd::Taken)EndHow=EEnd::Scared;}
  int32 Count() const{return Group;}
  int32 Met() const{return MetCount;}
+ int32 MetEarly() const{return MetWeek4;} // SCEN-JN-EARLY-20261122: the sieges met in week four
  int32 Swaps() const{return SwapCount;}
  int32 Comes() const{return ComeCount;}
  int32 UpAt(int32 Slot) const{return Slot>=0&&Slot<MostShown?SlotAt[Slot]:-1;}
@@ -182,7 +196,7 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 private:
  EPhase P=EPhase::Off;
- int32 StepNight=0,Call1=0,Call2=0,BeganNight=0,EndNight=0,MetCount=0,SeenN=0,ShapeN=0,ShotN=0,TapedN=0,DogsN=0,GlowN=0,HenN=0,PrintsN=0,HoodN=0;
+ int32 StepNight=0,Call1=0,Call2=0,BeganNight=0,EndNight=0,MetCount=0,MetWeek4=0,SeenN=0,ShapeN=0,ShotN=0,TapedN=0,DogsN=0,GlowN=0,HenN=0,PrintsN=0,HoodN=0;
  EEnd EndHow=EEnd::None;
  int32 Group=0,ComeCount=0,SwapCount=0,TurnAt=0;
  int32 SlotAt[MostShown]={-1,-1};

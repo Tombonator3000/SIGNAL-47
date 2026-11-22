@@ -42,7 +42,8 @@ void FS47DevFreeform::AddFirstHour(FS47DevEvents& E)
  E.AddFreeform(G,TEXT("12:28 the noon slip toward the night's line"),TEXT("the control room; the printer's slip and its wedge on the map"),[this,Room,FirstNight]
  {
   if(!FirstNight(false))return;
-  Go(Room(12.+27./60.,13.),[this]{auto* F=Session();const bool bGave=F&&F->Places&&F->Places->AfterRegistered(false);Tell(bGave,bGave?TEXT("The noon slip prints: its bearing is the night's line (M, the map)."):TEXT("No slip: one was given today already, or the day's pointing-out is spent."));});
+  // (d176: as routine work nothing prints before a branch is mended, FS47Places::Gives; the day's first pulsar card is a discrepancy)
+  Go(Room(12.+27./60.,13.),[this]{auto* F=Session();const bool bGave=F&&F->Places&&F->Places->AfterRegistered(true);Tell(bGave,bGave?TEXT("The noon slip prints: its bearing is the night's line (M, the map)."):TEXT("No slip: one was given today already, or the day's pointing-out is spent."));});
  });
  E.AddFreeform(G,TEXT("14:25 Dale: the west branch narrows tonight's line"),TEXT("the control room, the walkie in hand"),[this,Room,FirstNight]
  {
