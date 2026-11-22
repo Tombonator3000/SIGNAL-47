@@ -428,7 +428,7 @@ void FS47Taken::Apply()
   // Critic round 5: waking up there was the trace, so any filing on THE LOST HOURS counted as carried through.
   else if(!M->Freeform->HasFinding(TEXT("lost_ground")))M->Freeform->Gear->MarkPlace(WasArea,Before,Place,WakeClock);
  }
- Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Shade?TEXT("My hands are cold to the wrist, and I did not close my eyes."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):TEXT("There is dried blood under my nose, and it is not sore."),bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
+ Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Shade?TEXT("My hands are cold to the wrist, and I did not close my eyes."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):Taker==ES47Taker::Grade?FS47Grade::ComeToMark():TEXT("There is dried blood under my nose, and it is not sore."),bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
  Note[0]=FChar::ToUpper(Note[0]);
  M->Freeform->RecordEvidence(FString::Printf(TEXT("taken-%d-%d"),M->Freeform->Day(),int32(SafeClock)),Note);
  // The rest after it is the data file's (rest_after.taken), not a number of its own.
@@ -591,6 +591,7 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  Check(R.WakeMax==0&&!R.bHome&&C.WakeMin>=100&&!C.bHome&&T.bHome,TEXT("each comes to in its own place"));
  Check(R.Leaves==0&&C.Leaves==1&&T.Leaves==2,TEXT("the further off they wake, the more stays behind"));
  {const auto& Sh=Terms(ES47Taker::Shade);Check(!Sh.bLift&&Sh.WakeMax==0&&!Sh.bHome&&Sh.Leaves==0&&Sh.MinMinutes>=R.MinMinutes&&Sh.MaxMinutes<=C.MaxMinutes,TEXT("the one in the dark takes an hour or so, at once, and they come to where they stood"));} // SCEN-SHADOWMAN-20261121
+ {const auto& Gr=Terms(ES47Taker::Grade);Check(Gr.bLift&&Gr.WakeMax==0&&!Gr.bHome&&Gr.Leaves==0&&Gr.MinMinutes>=R.MinMinutes&&Gr.MaxMinutes<=C.MaxMinutes&&FCString::Strlen(FS47Grade::ComeToMark())>0&&!FString(FS47Grade::ComeToMark()).Contains(TEXT("blood")),TEXT("the short one on the grade lifts them in its warm light for an hour or two, they come to where they stood, and the morning note is its own"));} // SCEN-GRADE-20261122
  // Who comes where, from the visit's own dice: each kind can be drawn at each place, only in its hours.
  {
   int32 Farm[3]={0,0,0},Town[3]={0,0,0},Early[3]={0,0,0};

@@ -155,7 +155,8 @@ FS47Grade::FOut FS47Grade::Step(double Dt,const FIn& In)
   const double Near=FMath::Min(In.PlaceM,In.FigureM);
   if(P==EPhase::Standing)
   {
-   if(!In.bGroundFree)Down(O,EGone::Ground,In.Night);
+   // Something else under way (begun while the player was far off: HoldsM) ends it once the player comes near, not before.
+   if(!In.bGroundFree&&Near<HoldsM)Down(O,EGone::Ground,In.Night);
    else if(In.Hour>=FMath::Min(LandH+StandHours,UntilHour))Down(O,EGone::Time,In.Night);
    else
    {
@@ -352,6 +353,7 @@ FString FS47Grade::ReportText(int32 Night,int32 Got,const FString& PlaceId,int32
  if(Paid>0)T+=FString::Printf(TEXT(" $%d for the report."),Paid);
  return T;
 }
+const TCHAR* FS47Grade::ComeToMark(){return TEXT("My face is warm and tight, as if I had stood too long at a stove, and my coat smells of hot gravel.");}
 TArray<FString> FS47Grade::Words()
 {
  TArray<FString> W;
@@ -363,7 +365,7 @@ TArray<FString> FS47Grade::Words()
  W.Add(CallerLine());W.Add(EarlLine());W.Add(CbLine());W.Add(DaleLine());W.Add(CallerRecord(TEXT("21:10"),true));W.Add(CallerRecord(TEXT("21:40"),false));
  W.Add(VisorRecord(TEXT("23:20"),true));W.Add(VisorRecord(TEXT("23:21"),false));for(int32 I=1;I<=3;++I)W.Add(PhotoRecord(TEXT("23:22"),I));
  W.Add(NeedleToast(TEXT("toward the west")));W.Add(NeedleRecord(Places[0],TEXT("23:30")));W.Add(NeedleRecord(Places[1],TEXT("23:30")));W.Add(TapeRecord(TEXT("23:31"),true));W.Add(TapeRecord(TEXT("23:32"),false));
- W.Add(HeldRecord(TEXT("23:40"),TEXT("00:05"),25));W.Add(LiftedRecord(TEXT("23:41")));W.Add(LeftRecord(TEXT("23:42")));W.Add(GeigerRecord(TEXT("09:20")));
+ W.Add(HeldRecord(TEXT("23:40"),TEXT("00:05"),25));W.Add(LiftedRecord(TEXT("23:41")));W.Add(LeftRecord(TEXT("23:42")));W.Add(GeigerRecord(TEXT("09:20")));W.Add(ComeToMark());
  const bool All[4]={true,true,true,true},One[4]={true,false,false,false};W.Add(FileText(All,2));W.Add(FileText(One,1));
  return W;
 }
@@ -477,6 +479,13 @@ bool FS47Grade::SelfTest(TArray<FString>& Lines)
   const bool bTerms=[]{const FS47TakenTerms& T=FS47Taken::Terms(ES47Taker::Grade);return T.MinMinutes==60&&T.MaxMinutes==120&&T.bLift&&T.WakeMax==0&&!T.bHome;}();
   Check(bW&&A.bTake&&A.LostMinutes==0&&A.Gone==EGone::Taken&&!B.bTake&&B.LostMinutes>0&&!C.bTake&&C.LostMinutes>0&&MayTake(22,30,true)&&!MayTake(21,90,true)&&!MayTake(35,29,true)&&bTerms,
    TEXT("the time does not come back only on a night from 22, their attention at 30 or over and the gate's yes (the Grade taker: 60 to 120 minutes, lifted, they come to on the grade); otherwise 15 to 30 minutes"));
+  // Refused after all (TakeNow's no at the last moment): the report has the held legs and the minutes, never contact.
+  FS47Grade R;FIn Ir=Base(33,23.5);R.Step(.05,Ir);Ir.PlaceM=10;Ir.FigureM=10;Ir.Attention=40;Ir.bTakeOk=true;
+  bool bAsked=false;for(int32 I=0;I<300&&R.Up();++I)bAsked|=R.Step(.05,Ir).bTake;
+  const bool bWasTaken=(R.Got()&GotTaken)!=0;R.TakeRefused();
+  const FString Rt=ReportText(33,R.Got(),Places[0],0);
+  Check(bAsked&&bWasTaken&&!(R.Got()&GotTaken)&&(R.Got()&GotHeld)&&!Rt.Contains(TEXT("Contact"))&&Rt.Contains(TEXT("held where I stood"))&&FCString::Strlen(ComeToMark())>0,
+   TEXT("a taking refused after all is filed as the held legs and their minutes, never as contact"));
  }
  // Never off its nights or hours, nothing with the switch's game not live, nothing while something else holds the ground.
  {
@@ -489,7 +498,10 @@ bool FS47Grade::SelfTest(TArray<FString>& Lines)
   FS47Grade Nl;FIn In1=Base(31,23.);In1.bLive=false;Nl.Step(.05,In1);
   FS47Grade Ng;FIn In2=Base(31,23.);In2.bGroundFree=false;Ng.Step(.05,In2);
   FS47Grade Ug;FIn In3=Base(31,23.);Ug.Step(.05,In3);In3.bGroundFree=false;const FOut O3=Ug.Step(.05,In3);
-  Check(bNone&&!Nl.Up()&&Nl.Phase()==EPhase::Off&&!Ng.Up()&&O3.Gone==EGone::Ground,TEXT("only on its nights and hours, from its landing hour; nothing outside a live game or while something else holds the ground, and gone when something else comes"));
+  // Something else begun with the player far off (HoldsM): it stands on until the player comes near, then it goes.
+  FS47Grade Fg;FIn In4=Base(31,23.);Fg.Step(.05,In4);In4.bGroundFree=false;In4.PlaceM=In4.FigureM=HoldsM+100;const FOut O4=Fg.Step(.05,In4);
+  const bool bFarKeeps=O4.Gone==EGone::None&&Fg.Up();In4.PlaceM=In4.FigureM=HoldsM-50;const FOut O5=Fg.Step(.05,In4);
+  Check(bNone&&!Nl.Up()&&Nl.Phase()==EPhase::Off&&!Ng.Up()&&O3.Gone==EGone::Ground&&bFarKeeps&&O5.Gone==EGone::Ground,TEXT("only on its nights and hours, from its landing hour; nothing outside a live game or while something else holds the ground, and gone when something else comes with the player near (far off it stands on)"));
  }
  // The four holes: under it from the landing, found once by day or by the lamp on foot, the counter's climb once; they lie three nights.
  {

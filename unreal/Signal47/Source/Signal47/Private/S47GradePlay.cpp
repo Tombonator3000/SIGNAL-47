@@ -58,7 +58,10 @@ namespace S47GradePlayLocal
  const FString& Magnet(){static const FString S(TEXT("magnetometer"));return S;}
  const FString& Stake(){static const FString S(TEXT("stake"));return S;}
  const FString& Tank(){static const FString S(TEXT("tank"));return S;}
- double FigureHeight(){const S47Tripo5::FModel* T5=S47Tripo5::Find(TEXT("quarouble"));return T5?T5->HeightM:1.;}
+ // (the figures' table is fixed: looked up once, not each frame)
+ double FigureHeight(){static const double H=[]{const S47Tripo5::FModel* T5=S47Tripo5::Find(TEXT("quarouble"));return T5?T5->HeightM:1.;}();return H;}
+ // The figure is seen within this (SeenLit's reach): no camera, trace or light is asked for it farther off.
+ constexpr double FigSeenM=320;
  // The hum: the made low tone (two near notes that beat, and one an octave up) a little higher, close and dull.
  constexpr float HumRate=1.55f,HumHiRate=1.9f;
 }
@@ -97,13 +100,13 @@ bool FS47Happenings::GradeHoles(double& OutX,double& OutZ) const
 void FS47Happenings::DevGrade(const FString& Place,bool bAlone)
 {
  GradeRelease();GradeHide(true);
- bGradeForce=true;bGradeAlone=bAlone;GradeDevPlace=Place;QGrade.Reset();GradeFileKinds=0;GradeNeedleNight=0;GradeCallTry=0;
+ bGradeForce=true;bGradeAlone=bAlone;GradeDevPlace=Place;QGrade.Reset();GradeFileKinds=0;GradeNeedleNight=0;GradeCallTry=0;GradeNearM=1e9;
  UE_LOG(LogS47Grade,Display,TEXT("S47: grade: forced (%s)%s"),Place.IsEmpty()?TEXT("the seed's place"):*Place,bAlone?TEXT(", the night kept to it"):TEXT(""));
 }
 void FS47Happenings::DevGradeStop()
 {
  GradeRelease();GradeHide(true);
- bGradeForce=bGradeAlone=false;GradeDevPlace.Empty();QGrade.Reset();GradeFileKinds=0;
+ bGradeForce=bGradeAlone=false;GradeDevPlace.Empty();QGrade.Reset();GradeFileKinds=0;GradeNearM=1e9;
  UE_LOG(LogS47Grade,Display,TEXT("S47: grade: stopped and cleared"));
 }
 void FS47Happenings::GradeRelease()
@@ -176,7 +179,7 @@ void FS47Happenings::StepGrade(double Dt)
   return;
  }
  double SpX=0,SpZ=0;
- if(!GradeSpot(SpX,SpZ)){if(QGrade.Up()||bGradeHeldMove)GradeRelease();return;}
+ if(!GradeSpot(SpX,SpZ)){GradeNearM=1e9;if(QGrade.Up()||bGradeHeldMove)GradeRelease();return;}
  const int32 PlaceI=GradePlaceIndex();
  const TCHAR* const PlaceId=FS47Grade::Places[PlaceI];
  const bool bLive=bGradeForce||(F->RulesLive()&&!F->InTutorial());
@@ -218,8 +221,8 @@ void FS47Happenings::StepGrade(double Dt)
    UE_LOG(LogS47Grade,Display,TEXT("S47: grade: no 1420 in the truck: the word on the CB or by Dale, night %d"),Night);
   }
  }
- // ---- 5 the report, at SARO once it has gone ----
- if(QGrade.ReportDue(FS47FieldRadio::InSaroBuilding(M)))
+ // ---- 5 the report, at SARO once it has gone (the building asked only with something to file) ----
+ if(QGrade.Got()!=0&&!QGrade.Up()&&QGrade.ReportDue(FS47FieldRadio::InSaroBuilding(M)))
  {
   const int32 Got=QGrade.Got(),On=QGrade.GotOn();
   int32 Paid=0;FString Pay;
@@ -237,60 +240,85 @@ void FS47Happenings::StepGrade(double Dt)
   M->RequestAutosave();
  }
  // Off its hours (or not its night) with nothing standing, nothing held and no holes lying: no more work this frame.
- if(!QGrade.Up()&&!QGrade.Holding()&&!bGradeHeldMove&&!QGrade.HolesLie(Night)
-  &&!(FS47Grade::HourOpen(H)&&FS47Grade::NightOpen(Night)&&(bGradeForce||FS47Grade::HisNight(F->Seed(),Night))))
+ const bool bHisHours=FS47Grade::HourOpen(H)&&FS47Grade::NightOpen(Night)&&(bGradeForce||FS47Grade::HisNight(F->Seed(),Night));
+ if(!QGrade.Up()&&!QGrade.Holding()&&!bGradeHeldMove&&!QGrade.HolesLie(Night)&&!bHisHours)
  {
+  GradeNearM=1e9;
   if(bGradeHum||bGradeStakeHum||GradeFlick>0)GradeRelease();
   if(bGradeShown||bGradeVisorShown||bGradeHolesShown)GradeHide(true);
   return;
  }
- // ---- the measures ----
- FS47Grade::FIn In;In.Seed=F->Seed();In.Night=Night;In.Hour=H;In.Secs=M->T;In.bLive=bLive;In.bForced=bGradeForce;
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
  const FVector2D Player(Px,Pz),Spot(SpX,SpZ);
+ // The holes, while they lie with nothing standing on them: how far off they are.
+ double LieX=0,LieZ=0;
+ const double HolesD=!QGrade.Up()&&bWhere&&GradeHoles(LieX,LieZ)?FVector2D::Distance(Player,FVector2D(LieX,LieZ)):1e9;
+ const bool bMayLand=bLive&&bHisHours&&!QGrade.Up()&&QGrade.DoneNight()!=Night;
+ // Nothing standing or held, nothing more to come down tonight, the holes (if they lie: days of them) far off: nothing is measured or drawn.
+ if(!QGrade.Up()&&!QGrade.Holding()&&!bGradeHeldMove&&!bMayLand&&HolesD>=FS47Grade::HolesNearM)
+ {
+  GradeNearM=1e9;
+  if(bGradeHum||bGradeStakeHum||GradeFlick>0)GradeRelease();
+  if(bGradeShown||bGradeVisorShown||bGradeHolesShown)GradeHide(true);
+  return;
+ }
+ // ---- the measures (each only where it can matter: no camera, trace, light or count is asked for nothing) ----
+ FS47Grade::FIn In;In.Seed=F->Seed();In.Night=Night;In.Hour=H;In.Secs=M->T;In.bLive=bLive;In.bForced=bGradeForce;
  double StX=0,StZ=0;const bool bStake=GradeStake(StX,StZ);
  In.PlaceM=bWhere?FVector2D::Distance(Player,Spot):1e9;
  In.StakeM=bWhere&&bStake?FVector2D::Distance(Player,FVector2D(StX,StZ)):1e9;
  In.FigureM=bWhere&&QGrade.Up()?FVector2D::Distance(Player,QGrade.FigurePos):1e9;
- In.bInSaro=FS47FieldRadio::InSaroBuilding(M);
+ const double Near=FMath::Min(In.PlaceM,In.FigureM);
+ GradeNearM=Near;
  In.bDriving=bWhere&&Driving();
- In.bOnFoot=bWhere&&!In.bDriving&&Outdoors()&&!In.bInSaro;
+ // On foot and in the building are asked only while it stands or by its holes (Outdoors is a trace).
+ if(QGrade.Up()||HolesD<FS47Grade::HolesNearM)
+ {
+  In.bInSaro=FS47FieldRadio::InSaroBuilding(M);
+  In.bOnFoot=bWhere&&!In.bDriving&&!In.bInSaro&&Outdoors();
+ }
  In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->Taken&&F->Taken->Busy());
- FVector SpotAt=FVector::ZeroVector;const bool bSpotAt=WorldOf(Spot.X,Spot.Y,SpotAt);
- In.bSpotInView=bSpotAt&&Seen(SpotAt+FVector(0,1.5,0),2000,38);
+ // Where it stands in the world: while it stands, or when it may come down now within sight of the player (it comes down unseen).
+ const bool bLandCheck=bMayLand&&(bGradeForce||H>=FS47Grade::LandHour(F->Seed(),Night))&&In.PlaceM<=FS47Grade::AppearFarM;
+ const bool bSpotTried=QGrade.Up()||bLandCheck;
+ FVector SpotAt=FVector::ZeroVector;bool bSpotAt=bSpotTried&&WorldOf(Spot.X,Spot.Y,SpotAt);
+ In.bSpotInView=bLandCheck&&bSpotAt&&Seen(SpotAt+FVector(0,1.5,0),2000,38);
  FVector FigAt=FVector::ZeroVector;const bool bFigAt=QGrade.Up()&&WorldOf(QGrade.FigurePos.X,QGrade.FigurePos.Y,FigAt);
  const double FigH=FigureHeight();
  const FVector VisorAt=bFigAt?FigAt+FVector(FMath::Sin(QGrade.FigureYaw)*.17,FigH*.78,FMath::Cos(QGrade.FigureYaw)*.17):FVector::ZeroVector;
- if(bFigAt)
+ if(bFigAt&&In.FigureM<=FigSeenM)
  {
-  FS47Cam Cam;bool bCam=false;if(M->Night){Cam=M->Night->GlimpseIn(true).Cam;bCam=true;}
   // Seen: in the view, nothing solid between, by the thing's own light (it stands in it) or the lamp, the truck's lights, the day.
-  In.bFigureSeen=SeenLit(FigAt+FVector(0,FigH*.6,0),320,30,LitOwn|LitGround);
+  In.bFigureSeen=SeenLit(FigAt+FVector(0,FigH*.6,0),FigSeenM,30,LitOwn|LitGround);
   // A light held on its visor: the spotlight from the cab, aimed, within VisorSpotM; or the flashlight within VisorLampM, held on it.
   const FS47TruckLamp* Spot0=F->TruckLamp.Get();
   if(In.bDriving&&Spot0&&Spot0->Shining()&&In.FigureM<=FS47Grade::VisorSpotM&&Spot0->Aims(VisorAt)&&In.bFigureSeen){In.bVisorLit=true;In.bVisorSpot=true;}
   const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
-  if(!In.bVisorLit&&bCam&&Lamp&&Lamp->bOn&&!Lamp->Dead()&&In.bOnFoot)
+  if(!In.bVisorLit&&In.bFigureSeen&&In.bOnFoot&&In.FigureM<=FS47Grade::VisorLampM+3&&Lamp&&Lamp->bOn&&!Lamp->Dead())
   {
+   const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
    const FVector To=VisorAt-Cam.Pos;
    const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));
-   In.bVisorLit=To.Size()<=FS47Grade::VisorLampM&&Off<=FS47Grade::VisorDeg&&In.bFigureSeen;
+   In.bVisorLit=To.Size()<=FS47Grade::VisorLampM&&Off<=FS47Grade::VisorDeg;
   }
  }
  In.bRecording=F->Tape&&F->Tape->Recording();
  In.Shots=M->Night&&M->Night->Album?M->Night->Album->Shots().Num():0;
  In.Attention=F->Attention?F->Attention->Score():0.;
+ if(Near<FS47Grade::NearM&&In.bOnFoot&&!QGrade.Holding())
  {
-  // The night's danger count (two from night 22), the tiers out there, nobody being taken now.
-  int32 Limit=1;
-  if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
+  // Asked only as the player comes near on foot: the night's danger count against the rhythm's limit for this night (its own day and
+  // assessment: two from night 22), the tiers out there, nobody being taken now.
+  const int32 Limit=M->Rhythm?M->Rhythm->Data().DangerLimit(F->Day(),M->Rhythm->Data().AssessNow()):1;
   const int32 Tonight=F->Director?F->Director->DangerTonight():0;
   In.bDangerOk=(Limit<0||Tonight<Limit)&&S47NightTiers::AllowsAt(ES47Allowed::Full,HourOfDay,Night,true)&&!(F->Taken&&F->Taken->Busy());
  }
  // The taking is asked only when it is wanted: the legs' last moment, a night from 22, their attention over the line (the gate logs a no).
  if(QGrade.WantsTake()&&F->Taken&&FS47Grade::MayTake(Night,In.Attention,true))In.bTakeOk=F->Taken->Gate(false);
  const FS47Grade::EPhase Was=QGrade.Phase();
- const FS47Grade::FOut O=QGrade.Step(Dt,In);
+ FS47Grade::FOut O=QGrade.Step(Dt,In);
+ // Come down this step with the player farther off than it is measured from: where it stands, from now.
+ if(QGrade.Up()&&!bSpotTried)bSpotAt=WorldOf(Spot.X,Spot.Y,SpotAt);
  if(QGrade.Phase()!=Was)
   UE_LOG(LogS47Grade,Display,TEXT("S47: grade phase %s -> %s, night %d %s, at %s, the player %.0f m from it%s"),FS47Grade::PhaseName(Was),FS47Grade::PhaseName(QGrade.Phase()),Night,*Clk(Clock),PlaceId,In.PlaceM,
    In.bOnFoot?TEXT(" on foot"):In.bDriving?TEXT(" at the wheel"):TEXT(""));
@@ -353,7 +381,7 @@ void FS47Happenings::StepGrade(double Dt)
  // The four holes while they lie, where nothing stands on them.
  {
   double Hx=0,Hz=0;FVector HolesAt3;
-  const bool bHoles=!bUp&&GradeHoles(Hx,Hz)&&bWhere&&FVector2D::Distance(Player,FVector2D(Hx,Hz))<700&&WorldOf(Hx,Hz,HolesAt3);
+  const bool bHoles=!bUp&&GradeHoles(Hx,Hz)&&bWhere&&FVector2D::Distance(Player,FVector2D(Hx,Hz))<FS47Grade::HolesNearM&&WorldOf(Hx,Hz,HolesAt3);
   if(bHoles){if(FProp* P=Prop(Holes())){PoseProp(*P,HolesAt3,QGrade.HolesTurn());ShowProp(*P,true);bGradeHolesShown=true;}}
   else if(bGradeHolesShown){if(FProp* P=FindProp(Holes()))ShowProp(*P,false);bGradeHolesShown=false;}
   if(bHoles)
@@ -473,12 +501,20 @@ void FS47Happenings::StepGrade(double Dt)
   bool bTook=false;
   if(O.bTake&&F->Taken)
   {
-   // (the night's dangerous meeting was counted when the warning began: this is its end, not another)
+   // The night's dangerous meeting was counted when the warning began: this is its end, not another. While TakeNow runs HoldsTaking
+   // says so, and the rhythm's Began("taken") does not count it a second time (two would spend the whole of a night's two from 22).
+   const int32 DangerBefore=F->Director?F->Director->DangerTonight():0;
+   bGradeTaking=true;
    bTook=F->Taken->TakeNow(ES47Taker::Grade,PlaceI==1?FString(TEXT("The flat north of the station")):FString(TEXT("The old grade past the water tank")),false);
-   UE_LOG(LogS47Grade,Display,TEXT("S47: grade: the time does not come back (%s), night %d %s"),bTook?TEXT("FS47Taken::TakeNow(Grade)"):TEXT("the taking was refused: the minutes instead"),Night,*Clk(Clock));
+   bGradeTaking=false;
+   UE_LOG(LogS47Grade,Display,TEXT("S47: grade: the time does not come back (%s), night %d %s; dangerous meetings tonight %d -> %d"),bTook?TEXT("FS47Taken::TakeNow(Grade)"):TEXT("the taking was refused: the minutes instead"),Night,*Clk(Clock),
+    DangerBefore,F->Director?F->Director->DangerTonight():0);
   }
   if(!bTook)
   {
+   // Refused after all (the gate at the last moment, the director's camera, a taking already under way): the held legs and their
+   // minutes, in the night's record and the report, not contact.
+   if(O.bTake){QGrade.TakeRefused();O.Gone=FS47Grade::EGone::Held;}
    const int32 Minutes=O.LostMinutes>0?O.LostMinutes:FS47Grade::LostFor(F->Seed(),Night);
    GradeLostAt=Clk(Clock);GradeLostClock=Clock;
    F->SpendTime(Minutes*60.);

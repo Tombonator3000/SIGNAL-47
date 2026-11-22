@@ -29,7 +29,8 @@
 //                  frame was taken). This is the night's dangerous meeting (counted when the warning starts; with none left tonight it
 //                  goes as the player comes, nothing held). On a night after 22 with their attention at TakeAttention or over, and
 //                  FS47Taken::Gate letting it, the time does not come back: the taking (ES47Taker::Grade, 60 to 120 minutes, they
-//                  come to on the grade).
+//                  come to on the grade). The taking is the end of that meeting, not another (FS47Happenings::HoldsTaking while
+//                  TakeNow runs: the rhythm does not count it again); refused after all, it is the held legs and the minutes (TakeRefused).
 //                  photograph it from the truck in the spotlight: the visor's glint on film, a SHAPE (the report files complete).
 //                  record the hum (at the stake or near it): TAPE, and the place goes on the map: a bearing back to the grade.
 //                  back off and drive: nothing follows. Whatever was done, by the next morning the four holes are there.
@@ -70,6 +71,10 @@ public:
  static constexpr int32 TakeFromNight=22;                   // and only on a night from this one
  static constexpr int32 HolesNights=3;                      // the four holes lie this many nights after
  static constexpr double HolesFindM=7,GeigerM=12,GeigerSeconds=3,HoleSide=2.4;
+ static constexpr double HolesNearM=700;                    // the holes are drawn and measured with the player this near them (else nothing is done)
+ static constexpr double HoldsM=HumM;                       // while it stands no other happening starts with the player this near (where its hum
+                                                            //  is heard), nor while the legs are held; farther off the night goes on, and
+                                                            //  something else under way ends it only once the player comes this near
  static constexpr double HumCycle=13;                       // the hum's beat: one burst in each of these, 6 to 11 s long
  static constexpr int32 ReportPay=25;
  static constexpr double TurnDegPerSec=24;                  // how fast the figure's head (its body) comes round to the player
@@ -188,6 +193,8 @@ public:
  int32 Got() const{return GotBits;}
  int32 GotOn() const{return GotN;}
  bool ReportDue(bool bInSaro) const{return bInSaro&&!bUp&&GotBits!=0&&GotN>ReportedN;}
+ // The taking the step gave (bTake) was refused after all (FS47Taken::TakeNow said no): the held legs and their minutes, not contact.
+ void TakeRefused(){if(GotBits&GotTaken)GotBits=(GotBits&~GotTaken)|GotHeld;}
  void Reported(int32 Night){ReportedN=FMath::Max(Night,GotN);GotBits=0;}
  bool Paid() const{return bPaid;}
  void SetPaid(){bPaid=true;}
@@ -215,6 +222,8 @@ public:
  static FString GeigerRecord(const FString& Clock);
  static FString FileText(const bool bBox[4],int32 Stage);
  static FString ReportText(int32 Night,int32 Got,const FString& PlaceId,int32 Paid);
+ // What the morning note after the Grade taker says of the player's own body (FS47Taken::Apply): its warm light, the hot ground.
+ static const TCHAR* ComeToMark();
  static TArray<FString> Words();
  static bool SelfTest(TArray<FString>& Lines);
 private:

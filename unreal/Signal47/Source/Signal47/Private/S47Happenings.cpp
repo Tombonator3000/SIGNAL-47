@@ -1263,7 +1263,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  LullNight=0;LullCount=0;LullBaseH=-1;LullLastNight=0;LullLastH=-1;LullTryClock=0;LullHoldH=-1; // M1-LULL-20261122
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
- QGrade.Reset();GradeRelease();bGradeForce=bGradeAlone=false;GradeDevPlace.Empty();bGradeShown=bGradeVisorShown=bGradeHolesShown=false;GradeFileKinds=GradeNeedleNight=0;GradeCallTry=GradeNeedleIn=0; // SCEN-GRADE-20261122
+ QGrade.Reset();GradeRelease();bGradeForce=bGradeAlone=false;GradeDevPlace.Empty();bGradeShown=bGradeVisorShown=bGradeHolesShown=false;GradeFileKinds=GradeNeedleNight=0;GradeCallTry=GradeNeedleIn=0;GradeNearM=1e9;bGradeTaking=false; // SCEN-GRADE-20261122
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
  SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=YardSwingDir=YardSwingBeat=0;YardUp=0;YardCallTry=YardSwingAge=YardSwingPrev=YardBellKick=0; // SCEN-SCHOOLYARD-20261121
@@ -3058,7 +3058,7 @@ FString FS47Happenings::RestBlock() const
  if(Now.Id==TEXT("figure_near"))return TEXT("Not with that out there in the dark.");
  return TEXT("Not with that voice on the set.");
 }
-bool FS47Happenings::HoldsTaking() const{return !Now.Id.IsEmpty()&&Now.bDanger&&Now.Watch>Now.Age;}
+bool FS47Happenings::HoldsTaking() const{return (!Now.Id.IsEmpty()&&Now.bDanger&&Now.Watch>Now.Age)||bGradeTaking;} // (SCEN-GRADE-20261122: the grade's held legs end in its taking)
 void FS47Happenings::MeetDanger()
 {
  if(Now.bMet||!Now.bDanger||Now.Id.IsEmpty())return;

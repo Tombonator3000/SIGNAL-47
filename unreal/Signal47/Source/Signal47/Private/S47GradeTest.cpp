@@ -261,6 +261,9 @@ void FS47GradeTest::Step(double Dt)
   if(F.Taken&&F.Taken->Busy()){if(Now-At>120)Finish(false,TEXT("the taking did not end"));return;}
   if(!Check(F.TimesTaken()==TakenBefore+1&&!F.HasFinding(K(TEXT("held"),Night))&&(G.Got()&FS47Grade::GotTaken)!=0,TEXT("with their attention over the line the time did not come back: taken through the gate (its own note), no lost-minutes record")))return;
   if(!Check(M->Player->MoveScale==1,TEXT("the legs are given back after the taking")))return;
+  // The taking ends the meeting counted at the warning: still one dangerous meeting tonight, not two (the rhythm's Began did not count it again).
+  const int32 DangerNow=F.Director?F.Director->DangerTonight():0;
+  if(!Check(DangerNow==DangerBefore+1,FString::Printf(TEXT("the taking is the same dangerous meeting, not another: %d -> %d tonight"),DangerBefore,DangerNow)))return;
   Stage=12;At=Now;return;
  }
  if(Stage==12)
