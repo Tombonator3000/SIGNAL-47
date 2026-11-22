@@ -240,6 +240,10 @@ public:
  bool HaulroadAt(int32 Which,FVector2D& Out) const;
  bool HaulroadFigure(int32 I,FVector& Out) const;
  bool HaulroadHood(FVector& Out) const;
+ // SCEN-N-FIX3-20261122: a scenario's meeting holds the night (J's GradeHolds, the shadow man up, the siege, the red light's meeting,
+ // N's HaulHolds): no happening starts on top of it (MayStart), nor FS47Calm's false alarm, whose rhythm rest (90 s) would shut the
+ // meeting's room for a danger until long after it is over.
+ bool ScenarioHolds() const;
  // The step the test waits on stands where it is drawn now; the step's own clock (main's seconds since it was drawn).
  double ExposedShownFor() const;
  // Whatever is on the ground is over at once; with bSites the lasting ones go too. Test runs only.

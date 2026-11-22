@@ -382,7 +382,13 @@ void FS47HaulroadTest::Step(double Dt)
    if(!Check(FMath::Abs(M->Player->Eye-EyeBefore)<.01&&M->Player->MoveScale>.99&&!(F.Taken&&F.Taken->Busy()),TEXT("the player on his feet again (the eye and the legs as before), nobody taken")))return;
    Stage=20;At=Now;return;
   }
-  if(bOver&&S.LiftNight()!=Next){Finish(false,TEXT("kept still, they went without taking hold (no room for a danger tonight? see the log line of stage 11)"));return;}
+  if(bOver&&S.LiftNight()!=Next)
+  {
+   // SCEN-N-FIX3-20261122: the rest as it is now, too (d174: a false alarm set it again just after stage 11 ended it).
+   double RestNow=0;if(F.Director){FS47RhythmNow Rn;F.Director->FillRhythm(Rn);RestNow=Rn.RestLeft;}
+   Finish(false,FString::Printf(TEXT("kept still, they went without taking hold (no room for a danger tonight? the rhythm's rest now %.0f s; see the log line of stage 11 and the room's log lines)"),RestNow));
+   return;
+  }
   if(Now-At>80)Finish(false,TEXT("kept still, the boldest never took hold"));
   return;
  }
