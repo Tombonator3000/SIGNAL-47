@@ -1478,6 +1478,8 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
     S47FieldMap::FSlipCircle Ring;Ring.X=B.RingX;Ring.Z=B.RingZ;Ring.R=B.RingR;Ring.Label=S.Label+TEXT(", followed up");Ring.Where=SlipWhere(B);Ring.Fade=.3f;Ring.bChecked=true;
     S47FieldMap::AddSlipCircle(View,Ring);
    }
+   // FIRSTHOUR-20261122: the noon line stays drawn while the first night's burst lies along it (its B1 wedge inside this one)
+   if(!B.bCar&&M->Freeform->Happenings&&M->Freeform->Happenings->FirstHourKeepsWedge(B.Day,Now))View.Sectors.Add(S);
    continue;
   }
   // TOM-SLIPFINDS-20261117 (Tom: the red circle stayed after Saucer Rock was found): a slip whose place has been looked at is done with
@@ -1726,6 +1728,7 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  if(!HeardOn.IsEmpty())F.AppendFinding(FString::Printf(TEXT("bearing_d%d%s"),F.Day(),bExtra?TEXT("_more"):TEXT("")),FString::Printf(TEXT(" Heard on %s."),*HeardOn));
  const bool bSlip=F.QueueBearingSlip(B.Day,SlipLine(B),(bExtra?S47Dossier::ExtraSlipWords()+TEXT("\n")+SlipNote(B,Branches):SlipNote(B,Branches))+Heard,bExtra);
  if(M->UI)M->UI->Toast(ExtraWhy+FS47PlacesLocalSlipToast(B,bSlip),6);
+ if(bArc&&F.Happenings)F.Happenings->FirstHourBeat(TEXT("noon_slip"),bSlip?FS47Happenings::EFirstHow::Heard:FS47Happenings::EFirstHow::Seen); // FIRSTHOUR-20261122: the line the night comes back on
  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f within %.0f toward %s (%s), %d branches, %s, night %d; circle %.0f %.0f r%.0f, on the land %d%s"),B.Az,Spread,*Target,SlipPoints(bMarks,bTonight,true)==1?TEXT("marks"):SlipPoints(bMarks,bTonight,true)==2?(bAhead?TEXT("tonight's, still to come"):TEXT("tonight's, out there now")):bArc?TEXT("the first night's line"):SlipPoints(false,false,false,bTrace)==4?TEXT("where the morning's trace will be"):TEXT("a place not looked at"),Branches,bAnomaly?TEXT("a discrepancy"):TEXT("routine"),Night,B.RingX,B.RingZ,B.RingR,B.bRing&&S47OpenLand::InRim(B.RingX,B.RingZ,B.RingR)?1:0,bFree?TEXT("; the night's pointing-out left for the burst"):TEXT(""));
  M->RequestAutosave();
  return true;

@@ -11,11 +11,13 @@
 #include "S47NightRhythm.h"
 #include "S47Places.h"
 #include "S47Predecessor.h"
+#include "S47Radio.h"
 #include "S47Rhythm.h"
 #include "S47Seen.h"
 #include "S47Three.h"
 #include "S47Taken.h"
 #include "S47Web.h"
+#include "S47WebAudio.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47M1Reach,Log,All);
@@ -64,6 +66,17 @@ static TAutoConsoleVariable<int32> CVarM1PowerFelt(TEXT("s47.m1.PowerFelt"),1,TE
 bool S47M1::PowerFelt(){return CVarM1PowerFelt.GetValueOnAnyThread()!=0;}
 // M1-POWERFELT-20261122: the sag schedule by seconds since it began: 0 dip, 1 recovery, 2 deeper dip, 3 the cut (from 1.2 s).
 int32 S47M1::PowerSagStage(double T){return T<.35?0:T<.75?1:T<1.2?2:3;}
+// FIRSTHOUR-20261122: unease 6's own wake of the truck's radio, for the first hour's burst and the farm's answer as well (S47FirstDay.cpp,
+// S47MissionAlderete.cpp): the set comes on (its dial lit) and goes off after Secs, unless something has switched it off since.
+bool S47M1::WakeCarRadio(US47Main* Main,double Secs)
+{
+ if(!Main||!Main->CarRadio.IsValid())return false;
+ if(Main->CarRadio->bOn)return true;
+ Main->CarRadio->Set(true);
+ US47Audio* A=Main->Audio.Get();
+ if(A&&A->Ctx.IsValid()&&FMath::IsFinite(Secs)&&Secs>0)A->Ctx->SetTimeout(Secs,[W=TWeakPtr<FS47Receiver>(Main->CarRadio)]{if(const TSharedPtr<FS47Receiver> R=W.Pin())if(R->bOn)R->Set(false);});
+ return true;
+}
 
 // S47Happenings.cpp's own table of where the player is (S47Hap, the same numbers) and its text rules.
 namespace S47Hap

@@ -54,6 +54,8 @@ private:
  void AddDirector(FS47DevEvents& E);
  // ARRAY-WORK-20261120: sabotage, the three faults, the worn branches, the alarm, a burst against the sectors; S47ArrayWorkDev.cpp
  void AddArrayWork(FS47DevEvents& E);
+ // FIRSTHOUR-20261122: "First hour (M1)": a jump to each beat of night 1 on one line (s47.loop.FirstHour); S47FirstHourDev.cpp
+ void AddFirstHour(FS47DevEvents& E);
  void AddIndoors(FS47DevEvents& E);
  void AddIndoorQuiet(FS47DevEvents& E); // INDOOR-QUIET-20261120: "Indoor quiet (T)" (S47IndoorAudio.cpp)
  void AddSites(FS47DevEvents& E);

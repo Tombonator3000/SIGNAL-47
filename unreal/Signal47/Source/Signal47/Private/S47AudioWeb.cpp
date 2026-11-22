@@ -357,7 +357,7 @@ void US47Audio::SetCarrier(float Level, float PitchOffset, float StaticLevel)
 	Carrier.Stat->Gain.SetTargetAtTime(StaticLevel, T, 0.08);
 }
 
-void US47Audio::Beep(float Freq, float Dur, float Gain, float When, const FString& Type)
+void US47Audio::Beep(float Freq, float Dur, float Gain, float When, const FString& Type, TSharedPtr<FS47AudioNode> Dest)
 {
 	if (!Ctx.IsValid()) return;
 	FBatch Batch(*Ctx);
@@ -365,7 +365,7 @@ void US47Audio::Beep(float Freq, float Dur, float Gain, float When, const FStrin
 	auto O = Ctx->CreateOscillator(); O->SetType(Type); O->Frequency.SetValue(Freq);
 	auto G = Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(Gain, T + 0.005); G->Gain.SetValueAtTime(Gain, T + Dur); G->Gain.LinearRampToValueAtTime(0, T + Dur + 0.02);
 	auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(3000);
-	O->Connect(Lp); Lp->Connect(G); G->Connect(SfxBus); O->Start(T); O->Stop(T + Dur + 0.05);
+	O->Connect(Lp); Lp->Connect(G); G->Connect(Node(Dest, SfxBus)); O->Start(T); O->Stop(T + Dur + 0.05); // FIRSTHOUR-20261122: Dest, else the effects bus
 }
 
 void US47Audio::Boom(float Strength, TSharedPtr<FS47AudioNode> Dest, float When)
