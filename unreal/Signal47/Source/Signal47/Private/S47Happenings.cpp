@@ -1255,7 +1255,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;WarnFollowEvent.Reset();WarnFollowAt=-1;WarnFollowTry=0;WarnFollowNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
- Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;ReachTryAt=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
+ Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;ReachTryAt=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;RedrawNight=RedrawCount=0;FigureNudgeAt=0; // M1-WHEREIAM-20261122
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
@@ -3183,6 +3183,7 @@ void FS47Happenings::Step(double Dt)
    // Not here, not now: said once for each reason, and asked again in a few seconds of the night's pace, not every frame.
    Refused(Id,Why);
    TryAt.Add(Id,Paced+3.);
+   if(RedrawForPlace(Id,Why))break; // M1-WHEREIAM-20261122
   }
   StepLate();
   StepFloor(); // M1-FLOOR-20261112
@@ -3569,6 +3570,53 @@ void FS47Happenings::StepSwap()
   UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: %s cannot happen where the player is, so %s instead, from %s"),Night,*Stale,*Alt,*S47Hap::ClockText(F->Clock()));
   return;
  }
+}
+
+// M1-WHEREIAM-20261122 (critic d165, night 1: five refusals and nothing started while the player sat in the SARO yard and control room):
+// the refusals that are about WHERE the player is. The rhythm's, the day's and the tier's are not in this list: they stand.
+bool FS47Happenings::PlaceRefusal(const FString& Why)
+{
+ static const TCHAR* const Starts[]={TEXT("not driving"),TEXT("not in the truck"),TEXT("not in the SARO building"),TEXT("not in SARO"),TEXT("not outside"),TEXT("not indoors"),
+  TEXT("not out on foot"),TEXT("not out on the land"),TEXT("not on the highway"),TEXT("not at speed"),TEXT("not at SARO"),TEXT("not looking out of a SARO window"),
+  TEXT("no ground there"),TEXT("no open ground"),TEXT("no town here"),TEXT("no door near"),TEXT("no empty house in sight"),TEXT("no phone in an empty building near"),
+  TEXT("no CB to hear it"),TEXT("nothing to hear it on"),TEXT("indoors"),TEXT("in the truck")};
+ for(const TCHAR* S:Starts)if(Why.StartsWith(S))return true;
+ return false;
+}
+FString FS47Happenings::PickRedraw(const TArray<FString>& Order,uint32 Sit,const TSet<FString>& Skip)
+{
+ for(const FString& Alt:Order)if(!Skip.Contains(Alt)&&(NeedMask(Alt)&Sit))return Alt;
+ return FString();
+}
+bool FS47Happenings::RedrawForPlace(const FString& Id,const FString& Why)
+{
+ if(!S47M1::WhereIAm()||!PlaceRefusal(Why)||!M||!M->Freeform||!Plan.Contains(Id)||IsDanger(Id))return false;
+ auto* F=M->Freeform.Get();
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(Night==1&&Id==TEXT("array_burst"))return false; // D45-20261110: the first night's burst waits at SARO, never given away
+ // The danger's forewarning lead (dogs_hush, animals_flee, or a slip-promised event) keeps its own indoor path (StepLeadIndoors, LOOP-R10A): not stolen here.
+ if(Leads.Contains(Id)||(LeadNow.IsSet()&&LeadNow.Night==Night&&LeadNow.Kind==Id))return false; // M1-WHEREIAM-20261122 review
+ const double H=HourOfNight(F->Clock());
+ if(H<19||H>=29.5)return false;
+ if(RedrawNight!=Night){RedrawNight=Night;RedrawCount=0;}
+ if(RedrawCount>=3)return false; // bounded: three a night
+ const uint32 Sit=SituationNow();
+ if(NeedMask(Id)&Sit)return false; // the player is where it fits: the refusal is something finer than the place, it stands
+ const bool bQuiet=F->QuietNight(Night),bAway=F->AwayOutdoorsNow();
+ TSet<FString> Skip;
+ for(const FString& Alt:SwapOrder(Night))
+ {
+  if(!(NeedMask(Alt)&Sit))continue; // only what fits here is asked: MayStart logs and keeps the rhythm's last answer (lead review)
+  bool bNo=Plan.Contains(Alt)||LastDays.FindRef(Alt)==F->Day()||(bQuiet&&!(NeedMask(Alt)&S47Hap::NeedSmall));
+  if(!bNo&&!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Alt)))bNo=!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(H,24.),Night,Ev->bEarly);
+  if(!bNo)bNo=!MayStart(Alt);
+  if(bNo)Skip.Add(Alt);else break; // the first that fits and may start is PickRedraw's answer
+ }
+ const FString Alt=PickRedraw(SwapOrder(Night),Sit,Skip);
+ if(Alt.IsEmpty())return false;
+ Plan.Remove(Id);Plan.Add(Alt,H);++RedrawCount;TryAt.Remove(Alt);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening redraw %s -> %s: %s"),*Id,*Alt,*Why);
+ return true;
 }
 
 const TCHAR* FS47Happenings::LeadIndoorAlt(const FString& Id,double H,double At,uint32 Sit)
@@ -5238,7 +5286,9 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   }
   FVector Through=Fwd;
   const bool bToward=bIn&&S47HapTiers::WindowLine(M,Feet,Fwd,Through)&&FVector::DotProduct(Through,FVector(Over.X-Feet.X,0,Over.Z-Feet.Z).GetSafeNormal())>.8;
-  if(!bForced&&!(Area==TEXT("saro")&&(bOut||bToward)))return No(TEXT("not at SARO with a view of the dishes"));
+  // M1-WHEREIAM-20261122: the control room has a window toward the array: anyone sitting in it has the view (the script takes the view to the lights).
+  const bool bRoom=S47M1::WhereIAm()&&bIn&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos)&&FS47FieldRadio::InSaroBuilding(M);
+  if(!bForced&&!(Area==TEXT("saro")&&(bOut||bToward||bRoom)))return No(TEXT("not at SARO with a view of the dishes"));
   if(!Ask(TEXT("dish_lights")))return No(TEXT("the rhythm says not now"));
   if(!Prop(TEXT("lander")))return No(TEXT("nothing to draw them with"));
   Arm(TEXT("dish_lights"),7.6);Now.At=Area==TEXT("saro")?Over:Feet+Fwd*60.+FVector(0,26,0);
@@ -5521,6 +5571,24 @@ bool FS47Happenings::StepMore(double Dt)
   const FString Shade=S47Hap::ShadeKind(Now.Variant);
   FProp* P=Prop(Shade);FVector At;
   if(WorldOf(Now.X,Now.Z,At))Now.At=At;
+  // M1-WHEREIAM-20261122: from the control room it is seen through glass, so it must stand where a window shows it: while it is unseen
+  // and the player looks out of a window with the figure outside that view, it moves (every two seconds at most) onto that line, as far as before.
+  if(S47M1::WhereIAm()&&!Now.bSeen&&Now.Stage==0&&Paced>=FigureNudgeAt)
+  {
+   FigureNudgeAt=Paced+2.;
+   const FS47Cam LookCam=FS47Cam::Of(M->Player);
+   const FVector Look=FVector(LookCam.Forward.X,0,LookCam.Forward.Z).GetSafeNormal();
+   FVector Through=Look;
+   if(S47HapTiers::WindowLine(M,Feet,Look,Through))
+   {
+    const FVector Out=FVector(Now.At.X-Feet.X,0,Now.At.Z-Feet.Z);const double Far=FMath::Max(170.,Out.Size());
+    if(Out.Size()<1.||FVector::DotProduct(Out.GetSafeNormal(),Through)<.9)
+    {
+     FVector NewAt=Feet+Through*Far;double Nx=0,Nz=0;
+     if(RoadOfWorld(NewAt,Nx,Nz)&&WorldOf(Nx,Nz,NewAt)){Now.X=Nx;Now.Z=Nz;Now.At=NewAt;UE_LOG(LogS47Happen,Display,TEXT("S47: happening horizon_figure placed in view of the window the player looks out of, %.0f m"),Far);}
+    }
+   }
+  }
   const FVector To=Feet-Now.At;
   if(P){PoseProp(*P,Now.At,FMath::Atan2(To.X,To.Z));ShowProp(*P,Now.Stage==0);}
   // The lamp turned on it is the player's own doing, seen or not; seeing it is seeing it: against the sky on its rise, or lit.
@@ -7840,6 +7908,19 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   H.OtherNoticed(TEXT("visit"),TEXT("farm"));
   FS47Happenings::TellOther(nullptr,TEXT("visit"),TEXT("farm"));
   Check(H.Tally.NOther==1,TEXT("M1 measure: the same place counts again on another night; told without a game, nothing is counted"));
+ }
+ // M1-WHEREIAM-20261122: a refusal for the place is told from one for the rhythm, the hour or the day; the redraw picks what fits where
+ // the player is (not what was refused, not what is already planned), and gives nothing when nothing fits.
+ {
+  const uint32 Desk=S47Hap::NeedIndoors|S47Hap::NeedSaro;
+  const TArray<FString> Order={TEXT("car_dies"),TEXT("eyes_window"),TEXT("dish_lights"),TEXT("horizon_figure")};
+  TSet<FString> None,Skip;Skip.Add(TEXT("eyes_window"));
+  const FString AtDesk=PickRedraw(Order,Desk,None),AtDesk2=PickRedraw(Order,Desk,Skip);
+  Check(PlaceRefusal(TEXT("not driving"))&&PlaceRefusal(TEXT("not in the SARO building"))&&PlaceRefusal(TEXT("not at SARO with a view of the dishes"))&&PlaceRefusal(TEXT("not outside"))
+   &&!PlaceRefusal(TEXT("the rhythm says not now"))&&!PlaceRefusal(TEXT("too_early_day"))&&!PlaceRefusal(TEXT("not the script's hours"))&&!PlaceRefusal(TEXT("the planned mission holds its place tonight")),
+   TEXT("M1-WHEREIAM: only refusals about where the player is are redrawn; the rhythm, the hour and the day stand"));
+  Check(!AtDesk.IsEmpty()&&(NeedMask(AtDesk)&Desk)&&!IsDanger(AtDesk)&&AtDesk2!=AtDesk&&(AtDesk2.IsEmpty()||(NeedMask(AtDesk2)&Desk))&&PickRedraw(Order,0,None).IsEmpty(),
+   FString::Printf(TEXT("M1-WHEREIAM: at the desk the redraw gives something that can happen there (%s, then %s), skips what is taken, and nothing for nowhere"),*AtDesk,*AtDesk2));
  }
  // LOOP-R10A (1): a desk-stayer on a seeded slot night. The lead is drawn as PlanTonight draws it (DangerLead, BigLead) and the night
  // stepped a minute at a time indoors at SARO through StepLeadIndoors itself: the crickets stop at -1.1 h, the fence taps at -0.55 h,
