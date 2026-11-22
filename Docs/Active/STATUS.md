@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 23:30 (d180), versjon 0.9.180
+
+- **Toms svar 22. nov kl. 20:50:** Serling-fortelleren og stemmene stack, stanton og ensemble (kloner av virkelige personer) er fjernet, både filer og kodestier; replikkene står som tekst. `radiocast` beholdes (CC0-donorer og egne stemmer). Golferens navn er byttet med «a veteran of forty-six» i radio, avis og dinerens radio. «Still there? Over.» er strøket. Skjulet i arkivrommet står i nisjen bak kartoteket (`s47.hide.RecordsNook`), ingen ny dør. Den tvungne forsvinningen dag 15–20 er av (`s47.late.ForcedPost 0`). Stillhetsregelen er navngitt unntak fra sansereglene.
+- **Ekte 1986 i nyhetene** (`s47.news.Real1986`): 1420 AM leser en kort bulletin kl. 22 og 24 (Tsjernobyl, Libya, Halley, Hands Across America eller bensinpris, pluss vær); avisen følger samme bryter. Ingen ekte personer.
+- **Sølvmannen og Den som lyser bruker sine egne rigger og klipp** (`s47.alien.RigNordicCosmic`); varden (E) 48/48, lysene som teller (H) 34/34.
+- **Den blakke reisen** som egen prøve (`-S47FreeformTest -S47BrokeJourneyTest`, 48/48): fra $0 og bil i gjørma til reparert array innen ett døgn.
+- **UFO-lysene 2 ganger større** i stedet for 4 (`s47.ufo.SeenScale 2`; Tom 9. nov «litt større»).
+- Møll som synes (`s47.look.MothsSeen`), M1-tellingen teller merket uro, verktøyet for 30-natters bevis (`Tools/proof30`), Jeep 2 runde 15 i kode (lysblink på F, `s47.truck.Blink`; modellen importeres med d181), verktøy for kokelista.
+- Prøver før gate: selvtest 0 feil, «Natt én» 163/163, Haulroad 28/28. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 21:53 (d179), versjon 0.9.179
 
 - **«Natt én er én linje» står nå på** (`s47.loop.FirstHour 1`): prøven består både for den som drar ut (163/163, alle 59 hendelser) og den som blir hjemme (131/131). Dales kveldsmelding på walkien kl. 23:55 fyller den tomme strekningen.
