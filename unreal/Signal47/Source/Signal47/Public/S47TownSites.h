@@ -50,10 +50,11 @@ namespace S47TownSites
 		double Setback = 6;       // from the lane's middle to the trailer's lane end, on the trailer's axis
 		bool bSouth = false;      // south of the lane: its lane end faces north, its shell is turned 180
 		bool bPorch = false;      // a porch light at its lane end
+		uint32 Colour = 0;        // its panel's faded paint (S47Tripo1115::TintPanel); 0: the old grey alternation
 		double ShellYaw() const { return bSouth ? 180. : 0.; }
 	};
 	struct FTrailerCar { double X = 0, Z = 0, Yaw = 0; };
-	struct FTrailerCourt { TArray<FTrailerLot> Lots; FTrailerCar Cars[2]; double TowerX = -40, TowerZ = 0; };
+	struct FTrailerCourt { TArray<FTrailerLot> Lots; FTrailerCar Cars[2]; double TowerX = -40, TowerZ = 0; uint32 TankColour = 0, LegColour = 0; }; // 0: the old colours
 	const FTrailerCourt& TrailerCourt();
 	const TArray<FTrailerLot>& TrailerLots();
 	FVector2D TrailerPorch(const FTrailerLot& Lot);   // the porch light's place, site-local

@@ -205,16 +205,17 @@ namespace S47TownSitesLocal
 			for (int32 I = 0; I < Court.Lots.Num(); ++I)
 			{
 				const FTrailerLot& L = Court.Lots[I];
-				FPart P = Box(L.X, L.Z, 4.3, L.L, 3.3, ((I % 2) != 0) != L.bSouth ? GreyLight : Grey);
+				FPart P = Box(L.X, L.Z, 4.3, L.L, 3.3, L.Colour ? L.Colour : ((I % 2) != 0) != L.bSouth ? GreyLight : Grey);
 				P.Yaw = L.Yaw; P.Shell = S47Tripo1115::SingleWidePath(L.L); P.ShellYaw = L.ShellYaw();
 				S.Parts.Add(P);
 			}
 			for (const FTrailerCar& Car : Court.Cars) { FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB); P.Yaw = Car.Yaw; S.Parts.Add(P); }
 			// The water tower: four legs, a tank on them, a ladder's worth of height. Only the legs' square stops anyone.
 			const double Tx = Court.TowerX, Tz = Court.TowerZ;
-			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) S.Parts.Add(Box(Tx + Lx, Tz + Lz, .3, .3, 14, Steel, false));
+			const uint32 Legs = Court.LegColour ? Court.LegColour : Steel, TankPaint = Court.TankColour ? Court.TankColour : GreyLight;
+			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) S.Parts.Add(Box(Tx + Lx, Tz + Lz, .3, .3, 14, Legs, false));
 			{ FPart Base = Box(Tx, Tz, 4.8, 4.8, 1, Steel); Base.H = .2; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
-			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, GreyLight, false); Tank.Lift = 14; Tank.bRound = true; S.Parts.Add(Tank); }
+			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, TankPaint, false); Tank.Lift = 14; Tank.bRound = true; S.Parts.Add(Tank); }
 			// The sign by the highway: two posts and a board, end on to the road so both lanes read it.
 			S.Parts.Add(Box(58, -1.3, .14, .14, 2.8, GreyDark, false));
 			S.Parts.Add(Box(58, 1.3, .14, .14, 2.8, GreyDark, false));
@@ -476,7 +477,7 @@ const S47TownSites::FTrailerCourt& S47TownSites::TrailerCourt()
 	static const FTrailerCourt Court = []
 	{
 		FTrailerCourt C;
-		const bool bSpread = S47TownSitesLocal::CVarTrailerSpread.GetValueOnGameThread() != 0;
+		const bool bSpread = S47TownSitesLocal::CVarTrailerSpread.GetValueOnAnyThread() != 0;
 		// The lots in lane order from the highway: X, L, setback (lane middle to lane end), yaw. The south row's lengths are the north's
 		// shifted by one, as before. A lot is a hand's work: no two spaced or turned alike.
 		struct FRow { double X, L, Setback, Yaw; };
@@ -490,11 +491,17 @@ const S47TownSites::FTrailerCourt& S47TownSites::TrailerCourt()
 			FTrailerLot L; L.X = R.X; L.L = R.L; L.Setback = R.Setback; L.Yaw = R.Yaw; L.bSouth = Row == 1;
 			L.Z = (Row ? 1. : -1.) * (R.Setback + R.L * .5);
 			L.bPorch = Row == 0 || I == 0 || I == 2;   // the north row's four and two of the south row's
+			// Tom 22 Nov, after the 1986 photo target (Codex, gptref): each home its own faded paint, as bought one at a time over the
+			// sixties: turquoise, cream, butter yellow, white; salmon, pale blue, tan, pale green. Within the panel tint's reach (1.2).
+			static const uint32 Paint[2][4] = { { 0x8fc4bd, 0xcdc3a8, 0xd8c98a, 0xd6d4cc }, { 0xd4a99a, 0xa8b8cc, 0xb79c7c, 0xaabd96 } };
+			if (bSpread) L.Colour = Paint[Row][I];
 			C.Lots.Add(L);
 		}
 		C.Cars[0] = bSpread ? FTrailerCar{ 28, -11.5, 14 } : FTrailerCar{ 29, -11, 0 };
 		C.Cars[1] = bSpread ? FTrailerCar{ 11, 11, -16 } : FTrailerCar{ 11, 11, 0 };
 		C.TowerX = bSpread ? -41 : -40; C.TowerZ = bSpread ? -3 : 0;
+		// The tank's chalky paint gone tan with rust, the legs rust brown (the photo target); 0 keeps the old grey and steel.
+		if (bSpread) { C.TankColour = 0xa8957a; C.LegColour = 0x6e5140; }
 		return C;
 	}();
 	return Court;
