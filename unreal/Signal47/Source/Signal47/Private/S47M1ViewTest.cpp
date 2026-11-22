@@ -2,6 +2,7 @@
 #include "S47EventPlaces.h"
 #include "S47FarmHouse.h"
 #include "S47Flow.h"
+#include "S47OpenLand.h"
 #include "S47Freeform.h"
 #include "S47RoadTerrain.h"
 #include "S47FreeformDirector.h"
@@ -157,51 +158,52 @@ void FS47M1ViewTest::Step(double Dt)
   P.Pitch=.06;UE_LOG(LogTemp,Display,TEXT("S47: m1 view: now %s"),*H.DevNowId());Shot(TEXT("G3-glow-lit-reach1-b"));
   Stage=16;At=Now;return;
  }
- // ---- room 6 from the road at about 600 m
+ // ---- room 6 from the road at about 600 m: on foot on the road's land as the school yard test stands (its leg's area, then its spot)
+ const FS47EventPlace* Mo=F.EventPlaces?F.EventPlaces->Find(TEXT("motel")):nullptr;
+ const auto StandRoad=[&](double X,double Z,double LX,double LZ,double LY)->bool
+ {
+  const FString Leg=S47OpenLand::LegFor(TEXT("road"),X,Z);
+  const FString Want=Leg==TEXT("road")?FString(TEXT("diner")):Leg;
+  if(W.bDriving)W.StopDriving();
+  if(W.Area!=Want){if(Want==TEXT("diner"))W.PlaceTruck(Want);W.Enter(Want);return false;}
+  if(!M->Web->IsLoaded())return false;
+  const FVector Spot=S47OpenLand::FromRoad(Leg,X,Z),Target=S47OpenLand::FromRoad(Leg,LX,LZ);
+  P.bHeadMotion=false;P.Place(Spot.X,Spot.Z,0);P.SettleOnFloor();
+  double TY=P.FloorY;if(P.Floor){const double Fl=P.Floor(Target.X,Target.Z);if(FMath::IsFinite(Fl))TY=Fl;}
+  const double DX=LX-X,DZ=LZ-Z,DY=TY+LY-(P.FloorY+P.Eye);
+  P.Yaw=S47OpenLand::Turned(TEXT("road"),Leg,FMath::Atan2(-DX,-DZ));P.Pitch=FMath::Clamp(FMath::Atan2(DY,FVector2D(DX,DZ).Size()),-1.3,1.3);
+  return true;
+ };
+ if(Stage>=16&&!Mo){Finish(false,TEXT("no motel"));return;}
  if(Stage==16)
  {
   if(Now-At<16)return; // glow event out
-  const FS47EventPlace* Mo=F.EventPlaces?F.EventPlaces->Find(TEXT("motel")):nullptr;
-  if(!Mo){Finish(false,TEXT("no motel"));return;}
-  if(W.bDriving)W.StopDriving();
-  if(W.bBusy)return;
-  FS47TripOpts O;O.AtPos=FVector(8000+1.8,S47RoadTerrain::SurfaceY(1.8,Mo->Z-600.),Mo->Z-600.);O.AtHeading=0.;O.Leg=TEXT("road");
-  W.StartTrip(TEXT("road"),TEXT("diner"),O);
-  W.TestInput=[]{return FS47DriveIn();}; // the truck idles where it is put (as the natural stand's leg 6)
+  if(!StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5)){if(Now-At>90)Finish(false,TEXT("could not stand on the road: ")+W.Area);return;}
+  UE_LOG(LogTemp,Display,TEXT("S47: m1 view: on the road land, area %s, %.0f m from the motel"),*M->Web->Area(),600.);
   Stage=17;At=Now;return;
  }
  if(Stage==17)
  {
-  if(Now-At<6)return;
-  if(M->Web->Area()!=TEXT("road")){if(!W.bBusy&&!W.bDriving&&Now-At>8){UE_LOG(LogTemp,Display,TEXT("S47: m1 view: the trip did not start (area %s, world area %s), again"),*M->Web->Area(),*W.Area);Stage=16;At=Now-100;return;}if(Now-At>90)Finish(false,TEXT("not on the road: ")+M->Web->Area());return;}
-  if(W.bDriving){W.TestInput=nullptr;W.StopDriving();At=Now;return;}
-  if(Now-At<2)return;
-  const FS47EventPlace* Mo=F.EventPlaces->Find(TEXT("motel"));
-  FVector Mw;if(!H.DevWorldOf(Mo->X,Mo->Z,Mw)){Finish(false,TEXT("motel not in road frame"));return;}
-  UE_LOG(LogTemp,Display,TEXT("S47: m1 view: player at %.1f,%.1f, motel at %.1f,%.1f (three-space)"),P.Pos.X,P.Pos.Z,Mw.X,Mw.Z);
-  Face(Mw,2.);Stage=18;At=Now;return;
+  StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);
+  if(Now-At<3)return;
+  Shot(TEXT("R0-room6-baseline"));
+  Stage=18;At=Now;return;
  }
  if(Stage==18)
  {
-  if(Now-At<2)return;
-  FVector Mw;const FS47EventPlace* Mo=F.EventPlaces->Find(TEXT("motel"));H.DevWorldOf(Mo->X,Mo->Z,Mw);
-  Face(Mw,2.);
-  Shot(TEXT("R0-room6-baseline"));
+  StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);
+  if(Now-At<1.5)return;
+  FString Why;
+  if(!H.DevStart(TEXT("room6_tv"),TEXT("window"),Why)){Finish(false,TEXT("room6: ")+Why);return;}
   Stage=19;At=Now;return;
  }
  if(Stage==19)
  {
-  if(Now-At<1.5)return;
-  FString Why;
-  if(!H.DevStart(TEXT("room6_tv"),TEXT("window"),Why)){Finish(false,TEXT("room6: ")+Why);return;}
-  Stage=20;At=Now;return;
- }
- if(Stage==20)
- {
+  StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);
   if(Now-At<4)return;
-  FVector Mw;const FS47EventPlace* Mo=F.EventPlaces->Find(TEXT("motel"));H.DevWorldOf(Mo->X,Mo->Z,Mw);
-  Face(Mw,2.);Shot(TEXT("R1-room6-lit-a"));Stage=21;At=Now;return;
+  UE_LOG(LogTemp,Display,TEXT("S47: m1 view: now %s"),*H.DevNowId());
+  Shot(TEXT("R1-room6-lit-a"));Stage=20;At=Now;return;
  }
- if(Stage==21){if(Now-At<1.3)return;Shot(TEXT("R2-room6-lit-b"));Stage=22;At=Now;return;}
- if(Stage==22){if(Now-At<2)return;Finish(true,TEXT("pictures taken"));return;}
+ if(Stage==20){StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);if(Now-At<1.3)return;Shot(TEXT("R2-room6-lit-b"));Stage=21;At=Now;return;}
+ if(Stage==21){if(Now-At<2)return;Finish(true,TEXT("pictures taken"));return;}
 }
