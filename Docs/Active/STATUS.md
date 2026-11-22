@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 18:21 (d177), versjon 0.9.177
+
+- **Trailerparken med Codex' teksturer** (`s47.town.TrailerTextures`): kledning i seks falmede farger, trim, dører, sokkel, takbelegg, klinket tank og rustent tårnstål, betong og caliche-grus (32 teksturer, 15 materialer). Lit-masteren har ingen AO-inngang, så AO er bakt inn i grunnfargen før import (`bake_ao.py`).
+- **Romvesenscenariene J–N fra uke 2** (`s47.scen.EarlyJN`, Toms valg 22. nov): J og M 2–3 netter i uke 2, K i uke 3, L og N i uke 4, pluss de sene vinduene etter natt 30 som før. Ny felles regel (`S47EarlyJN`) holder dem unna hverandre og unna A–I samme natt og sted (350 m). Ingen tar spilleren før natt 22.
+- **Månedsprøven** går nå gjennom ROUTING 7, rulleteksten, Skip og Continue-siden (LOOP-R12A); INVASION-låsen har egne selvtester. Ikke kjørt som nattjobb ennå.
+- **Natt én** står fortsatt av (`s47.loop.FirstHour 0`); prøven feilet på fire punkter, rettinger ligger på grenen `claude/firsthour-fix2-20261122` til neste bygg.
+- Prøver før gate: selvtest 0 feil, Haulroad (N) 27/27, Alderete 54/54. Full gate PASS. Levering stoppet først på frysen fordi `Content/TrailerPark` ikke var i Git; mappa er sjekket inn (LFS) og leveringen kjørt på nytt. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 17:01 (d176), versjon 0.9.176
 
 - «Natt én er én linje» (`s47.loop.FirstHour`, Toms valg 22. nov) er bygget, men står AV som standard. Egenprøven viste at utbruddet kl. 22 ble holdt av kulebesøket i skumringen. Det er rettet på grenen og kommer i d177, slått på når prøven består.
