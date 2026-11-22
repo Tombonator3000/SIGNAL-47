@@ -70,6 +70,9 @@ struct FS47PumpWorld
  FVector StartEye=FVector::ZeroVector;double StartYaw=0,StartPitch=0,LiftK=0,LiftT=0;
  // A taking begun by it, until it is over (its terms then let go), and the night it was.
  bool bTakeOn=false;int32 TakeNight=0;
+ // FIGURE-LIFE-20261122 (S47FigureLife, s47.scen.Life): its breath, sway and capped turn, the glide of its step, and how far it has reared
+ // (0 to 1, eased: the rear never a jump). Not saved: shown again it starts still.
+ S47FigureLife::FLife Life;double RearK=0;
 };
 namespace S47PumpPlayLocal
 {
@@ -199,6 +202,7 @@ void FS47Happenings::PumpStop()
   if(W.bTakeOn&&M->Freeform&&M->Freeform->Taken&&!M->Freeform->Taken->Busy())M->Freeform->Taken->NextTerms.Reset();
  }
  W.bBuzz=W.bFlicker=false;W.bFigShown=W.bRipple=W.bHand=W.bBucket=W.bMud=W.bCan=false;
+ W.Life.Reset();W.RearK=0; // (FIGURE-LIFE-20261122)
 }
 
 void FS47Happenings::StepPump(double Dt)
@@ -506,8 +510,29 @@ void FS47Happenings::StepPump(double Dt)
    const FVector Target=PumpS.FacesTruck()&&In.bTruck?TruckAt3:PlayerAt();
    const FVector To=Target-FigAt;const double Yaw=FMath::Atan2(To.X,To.Z);
    FVector Foot=FigAt;FQuat Tilt=FQuat::Identity;
-   if(PumpS.Rearing()){Foot.Y+=.12;Tilt=FQuat(FQuat(FVector(0,1,0),Yaw).RotateVector(FVector(1,0,0)),-.16);}
-   PoseProp(*P,Foot,Yaw,Tilt);ShowProp(*P,true);
+   // FIGURE-LIFE-20261122: with the eye near (and s47.scen.Life), its breath and slow sway, the turn from the player to the truck over a
+   // couple of seconds (never at once), the step in a cut of the lamp a half-second lunge from still to still leaning in (a cut to the
+   // truck's side is drawn there at once), and the rear eased up and back over a third of a second. Otherwise exactly as before.
+   if(S47FigureLife::Live(S47FigureLife::Enabled(),true,FVector::Distance(Ear,FigAt)))
+   {
+    W.Life.Use(S47FigureLife::EKind::Pascagoula,S47FigureLife::SeedFor(F->Seed(),S47FigureLife::EKind::Pascagoula,0));
+    const double RearTo=PumpS.Rearing()?1.:0.;
+    if(!W.Life.Ready())W.RearK=RearTo;
+    else{const double Rs=(FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.)/.33;W.RearK=RearTo>W.RearK?FMath::Min(RearTo,W.RearK+Rs):FMath::Max(RearTo,W.RearK-Rs);}
+    const double Rk=FMath::SmoothStep(0.,1.,W.RearK);
+    // (the rear's axis is the body's own side as it is drawn, so that it rears back, not aside, while it is still turning)
+    const double FacedYaw=W.Life.Ready()?W.Life.Pose().Yaw:Yaw;
+    Foot.Y+=.12*Rk;
+    if(Rk>0)Tilt=FQuat(S47FigureLife::Ry(FacedYaw).RotateVector(FVector(1,0,0)),-.16*Rk);
+    if(W.Life.Step(Dt,Foot,Yaw,Tilt)){const S47FigureLife::FPose& L=W.Life.Pose();PoseLife(*P,L.Foot,L.Yaw,L.Tilt,L.Scale);}
+   }
+   else
+   {
+    W.Life.Reset();W.RearK=PumpS.Rearing()?1.:0.;
+    if(PumpS.Rearing()){Foot.Y+=.12;Tilt=FQuat(FQuat(FVector(0,1,0),Yaw).RotateVector(FVector(1,0,0)),-.16);}
+    PoseProp(*P,Foot,Yaw,Tilt);
+   }
+   ShowProp(*P,true);
    // Its own dim pale, on it alone (the ground and the sky untouched): a grey shape at its few metres in the dark; in the lamp, more.
    const FVector Flat=FVector(Ear.X-FigAt.X,0,Ear.Z-FigAt.Z).GetSafeNormal();
    const double Pale=Daylight(Clock)?0.:PumpS.Rearing()?1100.:380.;
@@ -518,7 +543,7 @@ void FS47Happenings::StepPump(double Dt)
   else if(W.bFigShown)
   {
    // (the usual end here is another happening beginning, which ends the meeting: hidden unless that one has this same body for its figure)
-   W.bFigShown=false;
+   W.bFigShown=false;W.Life.Reset();W.RearK=0;
    PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);
    if(Now.Id.IsEmpty()||Now.Variant!=BodyName)ShowProp(*P,false);
   }

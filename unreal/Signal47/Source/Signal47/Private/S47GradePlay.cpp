@@ -138,6 +138,7 @@ void FS47Happenings::GradeHide(bool bHoles)
  if(FProp* P=FindProp(Visor()))ShowProp(*P,false);
  if(bHoles)if(FProp* P=FindProp(Holes()))ShowProp(*P,false);
  bGradeShown=bGradeVisorShown=false;if(bHoles)bGradeHolesShown=false;
+ GradeLife.Reset(); // (FIGURE-LIFE-20261122: shown again, it starts still)
 }
 void FS47Happenings::GradeFile(int32 Night)
 {
@@ -367,18 +368,39 @@ void FS47Happenings::StepGrade(double Dt)
  {
   FProp* P=FindProp(Body());
   if(!P&&M->T>=GradeBodyTry){P=Prop(Body());if(!P)GradeBodyTry=M->T+5;}
+  // FIGURE-LIFE-20261122 (s47.scen.Life, S47FigureLife): with the eye near, its breath, a slow sway about its feet and the faint drift of
+  // its look about the player, over the grade's own turn; worked out at most 30 times a second and posed only then. 0 or far: still, as before.
+  const bool bLife=P&&S47FigureLife::Live(S47FigureLife::Enabled(),true,In.FigureM);
   if(P)
   {
    // It turns its head to the player (the truck), slowly: the whole static body comes round.
    const FVector To=PlayerAt()-FigAt;
    QGrade.FigureYaw=FS47Grade::TurnToward(QGrade.FigureYaw,FMath::Atan2(To.X,To.Z),Dt);
-   PoseProp(*P,FigAt,QGrade.FigureYaw);ShowProp(*P,true);
+   if(bLife)
+   {
+    GradeLife.Use(S47FigureLife::EKind::Quarouble,S47FigureLife::SeedFor(F->Seed(),S47FigureLife::EKind::Quarouble,0));
+    if(GradeLife.Step(Dt,FigAt,QGrade.FigureYaw)){const S47FigureLife::FPose& L=GradeLife.Pose();PoseLife(*P,L.Foot,L.Yaw,L.Tilt,L.Scale);}
+   }
+   else{GradeLife.Reset();PoseProp(*P,FigAt,QGrade.FigureYaw);}
+   ShowProp(*P,true);
    // The thing's orange light on it, from its side (lighting channel 1: the figure alone), so that it reads in the dark.
    PropBeam(*P,SpotAt+FVector(0,1.2,0),FigAt+FVector(0,FigH*.55,0),Daylight(Clock)?0.:420.,1.2);
   }
   if(FProp* G=Prop(Visor()))
   {
-   if(In.bVisorLit){PoseProp(*G,VisorAt,QGrade.FigureYaw);ShowProp(*G,true);bGradeVisorShown=true;}
+   if(In.bVisorLit&&bLife&&GradeLife.Ready())
+   {
+    // The glint on the visor where the visor is now (the head swaying with the body), swelling with its breath and wavering as the
+    // helmet's curve turns under the light: a flat glint that is never quite still (posed when the life stepped).
+    if(GradeLife.Stepped()>0||!bGradeVisorShown)
+    {
+     const S47FigureLife::FPose& L=GradeLife.Pose();
+     const double Waver=1.+.14*L.Breath+.12*FMath::Sin(L.Clock*3.7+L.Yaw*5.);
+     PoseLife(*G,L.On(FVector(0,FigH*.78,.17)),L.Yaw,L.Tilt,FVector(Waver));
+    }
+    ShowProp(*G,true);bGradeVisorShown=true;
+   }
+   else if(In.bVisorLit){PoseProp(*G,VisorAt,QGrade.FigureYaw);ShowProp(*G,true);bGradeVisorShown=true;}
    else if(bGradeVisorShown){ShowProp(*G,false);bGradeVisorShown=false;}
   }
  }

@@ -73,6 +73,8 @@ struct FS47RedHillWorld
  int32 WordNight=0;double WordTry=0;
  bool bNoBodyLogged=false; // (a build without the body says so once)
  int32 LoggedWarn=0;
+ // FIGURE-LIFE-20261122 (S47FigureLife, s47.scen.Life): its breath, its own slow bob over the float, its sway and lean, the capped turn.
+ S47FigureLife::FLife Life;
 };
 
 namespace S47RedHillPlayLocal
@@ -172,7 +174,7 @@ void FS47Happenings::RedHillStop()
  // The props, while the scene they were found in is the one there is.
  if(bM&&IsValid(M->Web.Get())&&W.CacheWeb.Get()==M->Web.Get())
   for(int32 I=0;I<FS47RedHillWorld::Slots;++I)if(W.Slot[I]&&W.bShown[I]){ShowProp(*W.Slot[I],false);W.bShown[I]=false;}
- W.bStripePosed=false;W.bFig=W.bFarW=false;
+ W.bStripePosed=false;W.bFig=W.bFarW=false;W.Life.Reset();
 }
 
 // ---------------------------------------------------------------- scenario M
@@ -388,15 +390,35 @@ void FS47Happenings::StepRedHill(double Dt)
    Foot.Y+=FS47RedHill::BobAt(RHill.Age());W.FigW=Foot;W.bFig=true;
    const double YawT=Facing(Foot,AheadW),YawP=Facing(Foot,PlayerAt());
    const double Yaw=YawT+RHill.FaceK()*FMath::UnwindRadians(YawP-YawT);
-   if(FProp* P=Get(BodySlot))
+   // FIGURE-LIFE-20261122: with the eye near (and s47.scen.Life), its breath, a slow bob of its own over the float (3 to 6 cm, another
+   // period than BobAt's), a slow sway and a small lean into its round, the turn held to its rate (its sweep turns in a second; the cap
+   // takes the jump out of the blend when the two ways cross behind it); its red face where the face is drawn, swelling a little with
+   // the breath. Worked out at most 30 times a second (it moves each frame, as before). Otherwise exactly as before.
+   FProp* Bp=Get(BodySlot);
+   const bool bLife=Bp&&S47FigureLife::Live(S47FigureLife::Enabled(),true,FVector::Distance(PlayerAt(),Foot));
+   if(bLife)W.Life.Use(S47FigureLife::EKind::Flatwoods,S47FigureLife::SeedFor(Seed,S47FigureLife::EKind::Flatwoods,0));
+   else W.Life.Reset();
+   const bool bLifePose=bLife&&W.Life.Step(Dt,Foot,Yaw);
+   if(FProp* P=Bp)
    {
-    PoseProp(*P,Foot,Yaw);Show(BodySlot,true);
+    if(bLife){if(bLifePose){const S47FigureLife::FPose& L=W.Life.Pose();PoseLife(*P,L.Foot,L.Yaw,L.Tilt,L.Scale);}}
+    else PoseProp(*P,Foot,Yaw);
+    Show(BodySlot,true);
     PropSheen(*P,0x6a1c12,float(.06+.10*O.Pulse)); // (its own red, coming and going with the light: it reads in the dark)
    }
    if(FProp* G=Get(GlowSlot))
    {
-    const FVector Face=Foot+FVector(0,FS47RedHill::FaceUpM,0)+FVector(FMath::Sin(Yaw),0,FMath::Cos(Yaw))*FS47RedHill::FaceOutM;
-    PoseProp(*G,Face,Yaw);Show(GlowSlot,true);PropLamps(*G,float(.15+1.1*O.Pulse));
+    if(bLife)
+    {
+     const S47FigureLife::FPose& L=W.Life.Pose();
+     PoseLife(*G,L.On(FVector(0,FS47RedHill::FaceUpM,FS47RedHill::FaceOutM)),L.Yaw,FQuat::Identity,FVector(1));Show(GlowSlot,true);
+     PropLamps(*G,float((.15+1.1*O.Pulse)*(1.+.1*L.Breath)));
+    }
+    else
+    {
+     const FVector Face=Foot+FVector(0,FS47RedHill::FaceUpM,0)+FVector(FMath::Sin(Yaw),0,FMath::Cos(Yaw))*FS47RedHill::FaceOutM;
+     PoseProp(*G,Face,Yaw);Show(GlowSlot,true);PropLamps(*G,float(.15+1.1*O.Pulse));
+    }
    }
    // The mist round the top: two volumes of its own, made once in this scene, set a few times a second.
    AS47Web* Wb=M->Web.Get();
@@ -434,7 +456,7 @@ void FS47Happenings::StepRedHill(double Dt)
  }
  else if(W.bFig||W.bFogShown||W.bShown[BodySlot]||W.bShown[GlowSlot])
  {
-  W.bFig=false;W.bSeen=false;
+  W.bFig=false;W.bSeen=false;W.Life.Reset();
   Show(BodySlot,false);Show(GlowSlot,false);
   for(TWeakObjectPtr<ULocalFogVolumeComponent>& Fg:W.Fog)if(ULocalFogVolumeComponent* C=Fg.Get()){C->SetVisibility(false);C->SetHiddenInGame(true);}
   W.bFogShown=false;

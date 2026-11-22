@@ -103,6 +103,12 @@ const S47EyeGlint::FEyes* S47EyeGlint::For(const FString& AssetName)
  return nullptr;
 }
 
+double S47EyeGlint::BlinkK(uint32 Seed,double Seconds)
+{
+ if(bTestStill||!FMath::IsFinite(Seconds))return 1.;
+ return FMath::Clamp(Blink(Seed,FMath::Max(0.,Seconds)),0.,1.);
+}
+
 bool S47EyeGlint::Enabled()
 {
  static const bool bOff=FParse::Param(FCommandLine::Get(),TEXT("S47EyeGlintOff"));

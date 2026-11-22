@@ -43,6 +43,9 @@ namespace S47EyeGlint
  SIGNAL47_API bool GivesNoLight(FString* Why = nullptr);
  // Off by the flag or the console variable.
  SIGNAL47_API bool Enabled();
+ // FIGURE-LIFE-20261122: the dots' blink for a light of another figure's own (the haul road's eyeshine, S47FigureLife): 1 open, 0 shut,
+ // about once in eight seconds at the seed's moment (.12 s going, .1 s shut, .18 s back), held open by the tests' bTestStill.
+ SIGNAL47_API double BlinkK(uint32 Seed, double Seconds);
  // Tests: shown by day as well (a close look against the face), and the slow drift and the blink held still, so a picture shows
  // the dot at its rest point.
  extern SIGNAL47_API bool bTestAlways;
