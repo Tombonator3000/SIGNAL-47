@@ -29,6 +29,8 @@ private:
  // The walk at them (stage 6): begun, and whether they were watching then; the clock of its first step.
  bool bWalked=false,bWalkWatching=false;
  int32 Stage=0,Checks=0,Night=36;
+ // The frames the stage has had (its placing runs for the first few whatever the clock says: a picture's hitch can eat its seconds).
+ int32 StageWas=-1,StageFrames=0;
  double Started=0,At=0,AttentionBefore=0,AttentionNext=0,EyeBefore=1.62,ClockNext=0,WalkClock=0;
  FString Root,Path,LastPhase;
  TArray<FString> Phases;
