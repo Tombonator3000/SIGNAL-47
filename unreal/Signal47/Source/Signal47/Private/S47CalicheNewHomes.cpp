@@ -154,10 +154,11 @@ namespace S47CalicheNewHomesLocal
  // CODEXART-20261122 (s47.town.LivedWindows): a house's lit window as Codex's picture of one (curtain with a lamp, or a TV's blue), one of the two by
  // the house's id, put on its glow pane (the pane is dark with the home's lamp off, and the picture shows as the lamp's level rises). False, and the pane as it was,
  // when the cvar is 0 or the picture is not in the build.
- TAutoConsoleVariable<int32> CVarLivedWindows(TEXT("s47.town.LivedWindows"), 1, TEXT("CODEXART: see the trailer park's (S47TownSites); here Caliche's new homes' lit windows show Codex's window pictures, read when the homes are built."), ECVF_Default);
+ // (the cvar s47.town.LivedWindows is registered by S47TownSites; looked up here, never made twice)
  bool Picture(UMaterialInstanceDynamic* Mid, const TCHAR* Id)
  {
-  if (!Mid || CVarLivedWindows.GetValueOnGameThread() == 0) return false;
+  static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.town.LivedWindows"));
+  if (!Mid || (Cv && Cv->GetInt() == 0)) return false;
   const bool bCurtain = (FCrc::StrCrc32(Id) & 1u) == 0;
   const TCHAR* Name = bCurtain ? TEXT("T_WindowCurtain") : TEXT("T_WindowTv");
   const FString Pkg = FString::Printf(TEXT("/Game/CodexArt/Windows/%s"), Name);
