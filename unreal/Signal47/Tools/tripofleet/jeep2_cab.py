@@ -22,6 +22,8 @@ import bmesh
 from mathutils import Euler, Matrix, Vector
 
 OUT = Path.home() / 'scratch-bm/jeep-model-20261117'
+# r15 (22 Nov): where the delivery, the stills and the saved .blend go when not under OUT (round folders: r14 is never overwritten)
+DELIVERY = STILLS = BLEND = None
 PREFIX = 'SM_Jeep2_'
 EYE = Vector((-.41, -.65, 1.70))
 HUB = Vector((-.41, -.08, 1.29))
@@ -39,6 +41,7 @@ TOGGLES = (-.013, .054, .117, .177)
 TOGGLE_Z, KEY = 1.19, (-.104, 1.172)
 LAMPS = [(-.30 + .045 * i, 1.20) for i in range(4)]
 CLOCK = dict(x=-.498, z=GAUGE_Z, w=.066, h=.034)
+BOBBLE = (-.12, .185, 1.4726)   # r15: the bobblehead's foot, Blender metres (three: -.12, 1.4726, -.185); the pad's top under it
 MATS = ['DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Glass', 'Lens',
         'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre', 'RimWhite', 'Grille', 'BarGrey', 'AuxLens', 'LampGlass']
 MI = {name: i for i, name in enumerate(MATS)}
@@ -248,17 +251,30 @@ def build_dash():
     for x in (-.60, -.20, .20, .60): box(d, (x, .100, 1.4525), (.012, .036, .036), 'Vinyl', .004, wear=1.)                              # stitched joins
     box(d, (0, .212, 1.466), (1.57, .216, .008), 'DashBlack', .003)             # top shelf to the screen
     box(d, (0, .215, 1.126), (1.55, .19, .012), 'DashBlack', .003)             # under-dash closing lip
-    for i in range(15): rivet(d, (-.735 + .105 * i, .103, 1.431), r=.004, mat='Steel')
+    for i in range(22): rivet(d, (-.756 + 1.512 * i / 21, .1025, 1.4285), r=.0052, mat='Steel', seg=8)   # r15: the rail's lap, domed rivets
+    tube(d, [(-.785, .1012, 1.4215), (0, .1012, 1.4215), (.785, .1012, 1.4215)], .0024, 6, 'DashBlack', wear=.95)                      # r15: its folded lower edge
     for x in (-.40, .40):                                                             # demister slots
         box(d, (x, .262, 1.4705), (.30, .04, .003), 'Plastic', .001)
         for i in range(10): box(d, (x - .126 + i * .028, .262, 1.4725), (.018, .03, .003), 'DashBlack', .0008)
-    for i in range(15):                                                                # the panel's screws: bright heads, visible from the seat
-        for z in (PZ0 + .011, PZ1 - .011): rivet(d, (-.745 + 1.49 * i / 14, PANEL_Y - .005, z), r=.0039, mat='Steel')
+    # r15 (JEEP2-ROUND2: "dashbordet trenger nagler og soem"): the panel's top and bottom edges are lapped seams, each a pressed bead
+    # with a row of domed rivets through it (the small screws read as dots from the seat), and the lower edge is rolled into a hem
+    for z, gap in ((PZ1 - .0105, (-.068, -.012)), (PZ0 + .0115, None)):      # (the top one runs behind the speedometer's bezel)
+        runs = [(-.770, gap[0]), (gap[1], .770)] if gap else [(-.770, .770)]
+        for x0, x1 in runs: tube(d, [(x0, PANEL_Y - .0055, z), ((x0 + x1) / 2, PANEL_Y - .0055, z), (x1, PANEL_Y - .0055, z)], .0028, 8, 'DashBlack', wear=.95)   # the pressed bead
+        for i in range(25):
+            x = -.744 + 1.488 * i / 24
+            if not gap or not gap[0] - .008 < x < gap[1] + .008: rivet(d, (x, PANEL_Y - .0072, z), r=.0056, mat='Steel', seg=8)
+    tube(d, [(-.776, PANEL_Y - .002, PZ0 - .0035), (0, PANEL_Y - .002, PZ0 - .0035), (.776, PANEL_Y - .002, PZ0 - .0035)], .0062, 10, 'DashBlack', wear=.9)   # rolled hem
     for x in (-.763, .763):
         for z in (1.20, 1.275, 1.35): rivet(d, (x, PANEL_Y - .005, z), r=.0039, mat='Steel')
     for x in (-.637, .652):                                                            # panel joins: a riveted cover strip over each seam
         plate(d, rrect(.016, PZ1 - PZ0 - .05, .003), (x, PANEL_Y - .0018, (PZ0 + PZ1) / 2), .002, 'DashBlack', .0012, wear=.9)
-        for k in range(5): rivet(d, (x, PANEL_Y - .0018, PZ0 + .045 + k * .05), r=.0036, mat='Steel')
+        for k in range(5): rivet(d, (x, PANEL_Y - .0038, PZ0 + .045 + k * .05), r=.0050, mat='Steel', seg=8)   # r15: domed, as the seams
+    # r15 (JEEP2-ROUND2: "vippehodet trenger ny plass"): the bobblehead's pad on the shelf, left of the middle in front of the
+    # speedometer's line, clear of the compass (x -.28), the wiper motor and its rods; the game stands the figure on its top (BOBBLE)
+    bx, by, bz = BOBBLE
+    lathe(d, [(.034, 0), (.034, .0016), (.031, .0026), (0, .0026)], (bx, by, bz - .0026), (0, 0, 1), 20, 'Rubber', wear=.5)
+    for k in range(3): rivet(d, (bx + .026 * math.cos(math.radians(90 + 120 * k)), by + .026 * math.sin(math.radians(90 + 120 * k)), bz), (0, 0, 1), .0034, 'Steel')
     # wiper motor on the shelf at the foot of the screen, its link rods running to the two pivots
     box(d, (.05, .262, 1.492), (.085, .05, .040), 'Plastic', .006, wear=.6)
     cyl(d, (.092, .262, 1.494), (.160, .262, 1.494), .020, 12, 'DashBlack', .003)
@@ -587,7 +603,7 @@ def build_seats():
         lathe(s, [(.022, 0), (.022, .012), (.016, .018), (0, .018)], (x + (.255 if x > 0 else -.255), -.98, .84), (1 if x > 0 else -1, 0, 0), 12, 'Plastic', wear=.5)
 
 
-def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
+def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True, scuttle=None, scuttle_back=.455):
     """Windscreen frame, cowl and bonnet; with provisional=True also stand-in slabs for the body (milestone 2 replaces them)."""
     b = Part(PREFIX + 'CabShell')
     W, H = 1.49, WS_H
@@ -602,7 +618,14 @@ def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
             f = k / steps
             if seglen < .05 and k: continue
             rivet(b, WS @ Vector((x + (nx - x) * f, -.012, H / 2 + z + (nz - z) * f)), nrm, .0046, 'Steel'); count += 1
-    box(b, (0, .385, 1.425), (1.60, .15, .11), 'Cream', .02, 3)                       # cowl
+    if scuttle is None:
+        box(b, (0, .385, 1.425), (1.60, .15, .11), 'Cream', .02, 3)                   # cowl
+    else:
+        # r15 (JEEP2-ROUND2: the cowl too high): a low scuttle level with the bonnet's back edge, and the fixed screen (its glass still
+        # starts at 1.48: wipers, mirrors and dash keep their anchors) stands on it on a deep lower rail, as a fold-down screen frame does
+        box(b, (0, (.31 + scuttle_back) / 2, (1.31 + scuttle) / 2), (1.60, scuttle_back - .31, scuttle - 1.31), 'Cream', .012, 2)
+        zl = (scuttle - .012 - 1.48) / math.cos(RAKE)                                  # the rail's foot, a centimetre into the scuttle
+        plate(b, rrect(W + .052 - .03, -zl - .004, .018), None, .030, 'Cream', .003, M=WS @ Matrix.Translation((0, -.012, (zl - .004) / 2)))
     mid, length = (.44 + nose) / 2, nose - .44; Rh = Euler((math.radians(tilt), 0, 0)); drop = math.sin(math.radians(-tilt - 1.6)) * length / 2
     if bonnet: box(b, (0, mid, 1.355 - drop), (1.50, length, .17), 'Cream', .035, 3, rot=Rh)  # bonnet (jeep2_body.py lofts its own)
     for side in (-1, 1):
@@ -614,8 +637,9 @@ def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
     if provisional: box(b, (0, -1.63, .92), (1.60, .04, .68), 'Cream', .01, 2)
     if bonnet: box(b, (0, mid, 1.438 - drop), (.52, length - .12, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
     for x in (-.5, .5) if bonnet else (): box(b, (x, .50, 1.452), (.07, .05, .012), 'Steel', .003)       # bonnet hinges
-    box(b, (0, .40, 1.481), (.56, .075, .004), 'Plastic', .001)                       # cowl vent
-    for i in range(16): box(b, (-.255 + i * .034, .40, 1.484), (.022, .06, .004), 'Cream', .001)
+    vz, vy = (1.481, .40) if scuttle is None else (scuttle + .001, .421)
+    box(b, (0, vy, vz), (.56, .075 if scuttle is None else .05, .004), 'Plastic', .001)                       # cowl vent
+    for i in range(16): box(b, (-.255 + i * .034, vy, vz + .003), (.022, .06 if scuttle is None else .04, .004), 'Cream', .001)
     for side in (-1, 1):
         if provisional:
             for i in range(6): rivet(b, (side * .774, .04 + i * .05, 1.40), (-side, 0, 0), .0048, 'Cream')
@@ -723,8 +747,9 @@ def materials():
 
     worn('DashBlack', (.011, .011, .0105), .5, edge=(.085, .08, .072), edge_metal=.5, wear=.68, chips=.5, dust=.6, bump=.35, dustcol=(.19, .145, .095), ground=.8)
     # r12: used white enamel: chipped arrises showing primer, sun-chalked upper faces, weeps under the hardware, dust thick low down
-    worn('Cream', (.80, .775, .70), .34, edge=(.20, .115, .07), wear=.9, chips=.8, dust=.2, bump=.05, bscale=500, dustcol=(.36, .27, .165), ground=2.4, vary=.055,
-         rust=.9, fade=.75, streak=.5, weep=1.)
+    # r15: cream (JEEP2-ROUND2: "lakken skal vaere kremfarget"), a warm fleet cream (sRGB about 231/220/190) instead of the cold white; the sun chalks it to ivory, not grey
+    worn('Cream', (.80, .72, .52), .34, edge=(.20, .115, .07), wear=.9, chips=.8, dust=.2, bump=.05, bscale=500, dustcol=(.36, .27, .165), ground=2.4, vary=.055,
+         rust=.9, fade=.75, streak=.5, weep=1., fadecol=(.85, .80, .66))
     worn('BarGrey', (.105, .105, .11), .55, edge=(.24, .23, .22), edge_metal=.5, wear=.55, chips=.5, dust=.36, bump=.12, dustcol=(.3, .24, .17), vary=.12, rust=.85)
     worn('RimWhite', (.78, .775, .73), .4, vary=.05, edge=(.2, .12, .07), wear=.55, chips=.55, dust=.45, bump=.12, bscale=500, dustcol=(.40, .32, .22), ground=.5, rust=.9)
     worn('Grille', (.075, .075, .08), .5, edge=(.2, .2, .2), wear=.5, chips=.4, dust=.25, bump=.15, dustcol=(.2, .17, .13))
@@ -948,7 +973,7 @@ def bake(preview=0, only=None, reuse=False, kinds=None):
 
 PROTECTED = ('M_Jeep2_Labels', 'M_Jeep2_LiveAtlas', 'M_Jeep2_LedRed', 'M_Jeep2_Decal', 'M_Jeep2_Glass', 'M_Jeep2_Lens',
              'M_Jeep2_HeadLens', 'M_Jeep2_AuxLens', 'M_Jeep2_LampGlass', 'M_Jeep2_TailRed', 'M_Jeep2_Amber', 'MI_JeepMirrorGlass_Rear', 'MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R')
-FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.76, .74, .68), .55, 0.), 'RimWhite': ((.74, .73, .68), .5, 0.), 'Grille': ((.08, .08, .085), .5, 0.), 'BarGrey': ((.15, .15, .155), .5, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
+FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.80, .72, .52), .55, 0.), 'RimWhite': ((.74, .73, .68), .5, 0.), 'Grille': ((.08, .08, .085), .5, 0.), 'BarGrey': ((.15, .15, .155), .5, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
         'Rubber': ((.02, .02, .02), .85, 0.), 'Steel': ((.33, .33, .32), .45, 1.), 'Chrome': ((.72, .72, .71), .2, 1.), 'Plastic': ((.02, .02, .02), .4, 0.), 'Tyre': ((.02, .02, .02), .85, 0.)}
 DEST = '/Game/Licensed/TripoFleet/jeep2'
 
@@ -985,7 +1010,7 @@ def deliver(rows, baked):
     import struct
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import prepare as P
-    root = OUT / 'delivery'; model = root / 'jeep2'
+    root = DELIVERY or OUT / 'delivery'; model = root / 'jeep2'
     if model.exists(): shutil.rmtree(model)
     (model / 'exports').mkdir(parents=True); (model / 'textures').mkdir()
     for image in sorted((OUT / 'textures').glob('T_Jeep2_*.png')):
@@ -1110,12 +1135,12 @@ def render(tag, extra=(), sun=2.6, setup=True, base=True, sky=False):
 def shoot(tag, extra=(), base=True):
     scene = bpy.context.scene; obj = scene.camera; cam = obj.data
     shots = [('ref', (0, -1.3, 1.52), (0, .12, 1.12), 68), ('eye-dash', tuple(EYE), (-.12, .12, 1.27), 75), ('eye-ahead', tuple(EYE), (-.41, 3., 1.62), 75)] * base + list(extra)
-    (OUT / 'stills').mkdir(exist_ok=True)
+    stills = STILLS or OUT / 'stills'; stills.mkdir(parents=True, exist_ok=True)
     for name, at, target, fov in shots:
         cam.angle = math.radians(fov); obj.location = at
         scene.view_settings.exposure = -.75 if name.startswith(('ext', 'aux', 'xd')) else 0.
         obj.rotation_euler = (Vector(target) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
-        scene.render.filepath = str(OUT / 'stills' / ('%s-%s.png' % (tag, name))); bpy.ops.render.render(write_still=True)
+        scene.render.filepath = str(stills / ('%s-%s.png' % (tag, name))); bpy.ops.render.render(write_still=True)
 
 
 def main():
@@ -1123,8 +1148,10 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--out', type=Path, default=OUT); ap.add_argument('--render', default='')
     ap.add_argument('--no-export', action='store_true'); ap.add_argument('--bake', action='store_true')
     ap.add_argument('--bake-preview', type=int, default=0, help='small bake size for a pipeline test')
+    ap.add_argument('--blend', type=Path, default=None, help='r15: save the cab here (never over the previous round)')
     opt = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
-    OUT = opt.out; LABELS.update(json.loads((OUT / 'labels.json').read_text()))
+    global BLEND
+    OUT = opt.out; BLEND = opt.blend; LABELS.update(json.loads((OUT / 'labels.json').read_text()))
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     bpy.context.scene.unit_settings.system = 'METRIC'
     mats = materials()
@@ -1134,7 +1161,7 @@ def main():
         baked = bake(opt.bake_preview)
         for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
         anchors(rows)
-    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'jeep2-cab.blend'))
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND or OUT / 'jeep2-cab.blend'))
     for image in bpy.data.images:
         if image.name.startswith('T_Jeep2_') and not image.filepath_raw: bpy.data.images.remove(image)
     cab = sum(r['triangles'] for n, r in rows.items() if not n.endswith('CabShell'))

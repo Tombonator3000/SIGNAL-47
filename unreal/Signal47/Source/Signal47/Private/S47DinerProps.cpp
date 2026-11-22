@@ -58,7 +58,8 @@ namespace
 		bBusy = true;
 		const TArray<FString> Parts = {
 			TEXT("RADIO: \"...clearing after last night's dry storms west of the Magdalenas. Cold this morning, high around seventy.\""),
-			TEXT("RADIO: \"Jack Nicklaus won the Masters yesterday. Forty-six years old, thirty on the back nine. Nobody saw it coming.\""),
+			// (A14, Tom 22 November: no real person's name; the Masters' winner is "a veteran of forty-six")
+			TEXT("RADIO: \"A veteran of forty-six won the Masters yesterday. Thirty on the back nine. Nobody saw it coming.\""),
 			TEXT("RADIO: \"And if you are up at this hour, Halley's comet is low in the south around midnight this week. Get away from town lights.\""),
 		};
 		const TWeakObjectPtr<US47Main> W = M;

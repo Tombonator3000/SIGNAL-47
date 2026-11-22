@@ -5,18 +5,18 @@
 #                         telephone) as WAVE files with index.json, and voices.json
 #                         (every voice bank's catalog), for the game's own Web Audio (Scripts/audio-raw.py)
 #                         plus bounded-stream PCM in Raw/media/{music,radio}, and the lazy voice banks
-#                         in Raw/voice (Serling's for the narrator, and the four RadioVoice
-#                         banks; outside index.sources, never all preloaded)
+#                         in Raw/voice (the RadioVoice banks; outside index.sources, never all preloaded)
 #   Content/Licensed/Raw  the same for the bought sounds, if the private clone is there
 #   /Game/Audio/Sfx       the free sounds in AudioSource/sfx (CC0 and CC BY, see unreal/THIRD_PARTY_NOTICES.md)
 #   /Game/Audio/Music     the music in AudioSource/music (CC BY, credited in the game)
 #   /Game/Audio/Radio     the radio programmes in AudioSource/radio
-#   /Game/Audio/Voice/<Bank>  the voice banks (serling, serling-intro, radiocast,
-#                         ensemble) as v_<file>, looked up through Content/Audio/Raw/voices.json
-#                         (S47_AUDIO_VOICES=0 leaves them out). KINSKI-READ-OUT, Tom 9 November
-#                         2026: the kinski bank (a clone of a real person's voice) is not imported any more.
-#                         VOICE-OUT-3, the same day: nor are the ensemble's bacall, price and lynch clips
-#                         (clones too; RETIRED_BANKS in audio-raw.py); the ensemble keeps stanton and stack
+#   /Game/Audio/Voice/<Bank>  the voice banks (radiocast) as v_<file>, looked up through
+#                         Content/Audio/Raw/voices.json (S47_AUDIO_VOICES=0 leaves them out). KINSKI-READ-OUT,
+#                         Tom 9 November 2026: the kinski bank (a clone of a real person's voice) is not imported
+#                         any more. VOICE-OUT-3, the same day: nor are the ensemble's bacall, price and lynch clips
+#                         (clones too; RETIRED_BANKS in audio-raw.py). VOICE-CLONES-20261122 (Tom 22 November):
+#                         the Serling banks (serling, serling-intro) and the rest of the ensemble (stanton, stack)
+#                         are gone from AudioSource as well; nothing of theirs is staged or imported
 #   /Game/Audio/Synth     tones the prologue still plays by file name (beep_1200 ...), made here as WAV
 #   /Game/Licensed/Sfx    the bought sounds from the private SIGNAL-47-assets clone's sfx, if it is there
 #                         (S47_LICENSED_SFX; default where it was cloned, web/src/assets/licensed/sfx, outside Git)
@@ -87,22 +87,10 @@ if [ "${S47_AUDIO_EVENING_ONLY:-0}" != 1 ]; then
   conv Radio "$SRC/radio"
   conv Licensed "$LICENSED_SFX"
   if [ "${S47_AUDIO_VOICES:-1}" != 0 ]; then
-    for bank in serling:Serling serling-intro:SerlingIntro radiocast:Radiocast ensemble:Ensemble; do
+    # VOICE-CLONES-20261122: radiocast only; serling, serling-intro and ensemble (clones of real people's voices) are gone
+    for bank in radiocast:Radiocast; do
       conv "Voice/${bank#*:}" "$SRC/voice/${bank%%:*}" '' v_
     done
-    # VOICE-OUT-3: the retired voices' clips leave the stage before the import (the catalog says whose each is)
-    python3 - "$SRC/voice/ensemble/catalog.json" "$STAGE/wav/Voice/Ensemble" <<'PY'
-import json, os, sys
-RETIRED = ('kinski', 'bacall', 'price', 'lynch')  # as audio-raw.py RETIRED_BANKS
-catalog, stage = sys.argv[1], sys.argv[2]
-gone = 0
-for clip in json.load(open(catalog, encoding='utf-8')).get('clips', []) if os.path.isfile(catalog) else []:
-    path = os.path.join(stage, 'v_' + os.path.splitext(clip['file'])[0] + '.wav')
-    if (clip.get('voice') or '').lower() in RETIRED and os.path.isfile(path):
-        os.remove(path)
-        gone += 1
-print('Voice/Ensemble: %d retired clips left out (VOICE-OUT-3), %d staged' % (gone, len(os.listdir(stage)) if os.path.isdir(stage) else 0))
-PY
   fi
   python3 "$SCRIPTS/make-synth.py" "$STAGE/wav/Synth"
   echo "Synth: $(ls "$STAGE/wav/Synth" | wc -l) files"

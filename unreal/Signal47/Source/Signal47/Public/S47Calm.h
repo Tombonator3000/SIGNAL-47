@@ -13,7 +13,7 @@ class US47Main;
 //
 // Relief: eight to ten minutes of the clock after a danger has ended (the Director's own rest after a danger holds the night meanwhile)
 // the script calm_after plays: the night sounds come back gently, a calm thought, the radio at 1420 AM finds an ordinary program if
-// the player is indoors, and Dale checks in. Once per danger, and not after the long absence of being away from SARO.
+// the player is indoors, and Dale checks in (not in calm_after_c since A15, 22 November). Once per danger, and not after the long absence of being away from SARO.
 //
 // Nothing here is saved: a restart simply asks again (the slots follow the seed and the night).
 class SIGNAL47_API FS47Calm

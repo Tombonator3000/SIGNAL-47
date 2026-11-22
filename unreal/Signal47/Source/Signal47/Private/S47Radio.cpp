@@ -70,7 +70,7 @@ TArray<TSharedPtr<FS47RadioSeg>> NIGHT_LINE()
 		Talk({FS47RadioLine(TEXT("Anybody else lose the TV a little after two? Just a hum, most of a minute. Then it came back."), TEXT("man"), TEXT("a caller")),
 		FS47RadioLine(TEXT("We lost the transmitter about then. Needle went to nothing for most of a minute. Ray, if you are listening, that one is yours."), TEXT("host"))}),
 		Music(TEXT("twostep"), 70),
-		Talk({FS47RadioLine(TEXT("Jack Nicklaus, forty-six years old, took the Masters this afternoon. Thirty on the back nine. My uncle says he called it. My uncle calls everything."), TEXT("host")),
+		Talk({FS47RadioLine(TEXT("A veteran of forty-six took the Masters this afternoon. Thirty on the back nine. My uncle says he called it. My uncle calls everything."), TEXT("host")),
 		FS47RadioLine([](double C) { return Cap(S47Radio::SayTime(C)) + FString(TEXT(". Night Line, fourteen-twenty.")); }, TEXT("host"))}),
 		Music(TEXT("waltz"), 64),
 		Talk({FS47RadioLine(TEXT("Halley's comet is low in the south this week. Get out past the last streetlight and give your eyes ten minutes."), TEXT("host"))}),

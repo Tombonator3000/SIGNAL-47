@@ -3,6 +3,7 @@
 
 class FS47Rhythm;
 class FS47TruckLamp;
+struct FS47Truck;
 
 // CLOSE-ENCOUNTERS-20261118 (Tom, 18 November: «Legg til forskjellige typer nærkontakter: 1,2,3,4 grad, les hvordan det kategoriseres»;
 // CE5 approved the same day). Docs/Design/Director/NAERKONTAKT-GRADER.md. Hynek's scale (The UFO Experience, 1972; the fourth kind added
@@ -73,6 +74,12 @@ namespace S47CloseEncounter
  SIGNAL47_API bool SpotAims(const FVector& From,const FVector& Ahead,const FVector& At);
  // The lamp the signal counts: the flashlight on, or the spotlight shining and aimed.
  inline bool SignalLamp(bool bFlashlight,bool bSpotShining,bool bSpotAims){return bFlashlight||(bSpotShining&&bSpotAims);}
+ // HEADLIGHT-BLINK-20261122 (Tom's question 18, s47.truck.Blink): F in the cab without the spotlight blinks the headlights dark for a
+ // moment (FS47Truck::Blink). Each blink is one flash of the pattern while their lights are there and the truck points roughly at them
+ // (FS47Truck::AimsAt, the spotlight's cone). Blinks is the driven truck's running count (FS47Truck::Blinks), -1 with nobody driving:
+ // a blink is counted once, and the count met on getting in (or after the lights went) is only taken as it is.
+ struct FHeadBlink{int32 Blinks=-1;bool bAims=false;};
+ SIGNAL47_API FHeadBlink HeadBlinkOf(const FS47Truck* Driven,const FVector& At);
  // The pattern's count (FS47Happenings::StepSignal): each lamp switched on is a flash; SignalGap without one ends the pattern. Step
  // returns the pattern when it ends (SignalMin to SignalMax flashes; fewer is a lamp switched on, 0), else 0.
  struct SIGNAL47_API FSignalCount
@@ -81,13 +88,16 @@ namespace S47CloseEncounter
   // The spotlight's own edge: only an F (Switches changed) lights a flash; lit again by itself (a stall over, the cab entered again
   // with it left on, the truck swung onto the lights) it is held as already lit, not a flash.
   int32 SpotSwitches=0;bool bSpotWas=false;
+  int32 HeadBlinks=-1; // HEADLIGHT-BLINK-20261122: the truck's blinks last seen (-1: none seen yet)
   void Reset(bool bLamp){Flashes=0;bWas=bLamp;}
   void Track(bool bFlashlight,bool bSpotLit,int32 Switches);
+  // The aimed blinks since the last step (0 the first time a truck is seen, or with none: the count is only taken).
+  int32 Blinked(const FHeadBlink& H);
   int32 Step(bool bLamp,double T);
  };
  // One step of the light signal's lamp (FS47Happenings::StepSignal): the flashlight, the truck spotlight (shining and aimed at At),
- // their lights there (bLights); the pattern when one ends, else 0.
- SIGNAL47_API int32 SignalStep(FSignalCount& C,bool bFlashlight,const FS47TruckLamp* Spot,const FVector& At,bool bLights,double T);
+ // the headlights' blinks (Heads, HEADLIGHT-BLINK-20261122), their lights there (bLights); the pattern when one ends, else 0.
+ SIGNAL47_API int32 SignalStep(FSignalCount& C,bool bFlashlight,const FS47TruckLamp* Spot,const FVector& At,bool bLights,double T,const FHeadBlink& Heads=FHeadBlink());
  SIGNAL47_API FString ReplyKey(int32 Night);       // "reply_d<n>": the answer on the calibration line (a night record)
  SIGNAL47_API FString ReplyNoneKey(int32 Night);   // "reply_none_d<n>": sent, nothing came back (a notebook line, no field record)
  SIGNAL47_API FString LightsKey(int32 Night);      // "lights_back_d<n>": the lights flashed the pattern back (a night record)

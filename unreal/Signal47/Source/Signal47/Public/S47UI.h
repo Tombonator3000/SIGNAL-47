@@ -41,8 +41,8 @@ struct FS47PauseOpts
 	float Volume = 0.8f, Sens = 1.f, Music = 0.7f, Radio = 1.f;
 	FString NowPlaying; // MUSIC-20261113 (Tom: which piece is that?): "Floating Cities (Kevin MacLeod)", said under the Music slider's help; empty: none
 	TFunction<void(float)> OnVolume, OnSens, OnMusic, OnRadio; FString MusicReacts = TEXT("on"), Stingers = TEXT("full"); TFunction<void(const FString&)> OnMusicReacts, OnStingers; // SIDEBAND-20261113: on | soft | off, and full | soft | off
-	bool bCharacters = true, bSerling = true, bArtBell = true, bRadioCast = true;
-	TFunction<void(bool)> OnCharacters, OnSerling, OnArtBell, OnRadioCast;
+	bool bCharacters = true, bArtBell = true, bRadioCast = true;
+	TFunction<void(bool)> OnCharacters, OnArtBell, OnRadioCast;
 	TFunction<void()> OnSave, OnLoad;     // unset: not offered
 	FString Quality = TEXT("high");       // 'ultra' | 'high' | 'low'
 	TFunction<void(const FString&)> OnQuality;
@@ -250,9 +250,10 @@ public:
 	TSharedPtr<class FS47NpcDialogue> NpcDialogue;
 
 	// ---------- the readers (core/readAloud.ts) ----------
-	// ui.narrator: the reader with the Serling bank ('serlingNarrator'); ui.earlDialogue: Earl's voice
-	// (Caliche's). Set by main.ts's wiring (S47Flow, S47Caliche), null until then. (KINSKI-READ-OUT, Tom
-	// 9 November 2026: ui.readAloud, the Kinski reader for papers and conversations, is gone.)
+	// ui.narrator: the narrator's reader, unset since VOICE-CLONES-20261122 (Tom 22 November: the Serling bank, a clone of a real
+	// person's voice, is gone; a designed voice's bank may be set here later); ui.earlDialogue: Earl's voice (Caliche's). Set by
+	// main.ts's wiring (S47Flow, S47Caliche), null until then. (KINSKI-READ-OUT, Tom 9 November 2026: ui.readAloud, the Kinski
+	// reader for papers and conversations, is gone.)
 	TSharedPtr<class FS47ReadAloud> Narrator;
 	TSharedPtr<class FS47EarlDialogue> EarlDialogue;
 	/** get descriptionReader(): the narrator when it is on, else none. */

@@ -1,4 +1,5 @@
 #include "S47Night.h"
+#include "S47Moths.h"
 #include "S47EastWing.h"
 #include "S47EastWingSound.h"
 #include "S47CameraKit.h"
@@ -50,6 +51,7 @@
 #include "S47OldRoad.h"
 #include "S47Phones.h"
 #include "S47Away.h"
+#include "S47Taken.h"
 #include "S47RoadShape.h"
 #include "S47RoadTerrain.h"
 #include "S47SaroNight.h"
@@ -312,6 +314,8 @@ void US47Night::ToggleLight()
 {
 	// In the cab, with one on the roof: F is that one.
 	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && Driving() && M->IsFreeform() && M->Freeform && M->Freeform->TruckLamp && M->Freeform->TruckLamp->Toggle()) return;
+	// HEADLIGHT-BLINK-20261122 (Tom's question 18): without one, F flashes the headlights: dark a moment, the light signal from the cab
+	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && Driving() && M->IsFreeform() && BlinkHeadlights()) return;
 	if (M->Mode != EMode::Play || Modal() || Cinematic() || Driving()) return;
 	// Freeform: an empty battery is filled with a dry cell from the store (the stock the workbench also uses), or at SARO's charger.
 	// N1110 FLASHLIGHT-BATTERY: a weak or dead lamp that is off takes a spare when F is pressed. The change takes a few seconds on the move, the lamp is dark
@@ -339,6 +343,20 @@ void US47Night::ToggleLight()
 		if (!bTold) { bTold = true; M->UI->Toast(TEXT("Lamp off first, then F again to swap the cell."), 3.5f); }
 	}
 	if (!Flashlight->Toggle()) M->UI->Toast(TEXT("No flashlight. There is one on the passenger seat of the truck."), 3);
+}
+
+bool US47Night::BlinkHeadlights()
+{
+	FS47Truck* T = M->World ? M->World->CabTruck() : nullptr;
+	const FS47DriveController* D = M->World ? M->World->CabDrive() : nullptr;
+	if (!T || !D) return false;
+	// The time away holding the truck (the story's), or Freeform's light already over the player (the flood, the lift, the time away):
+	// the headlights are not the player's then. The dread before it is: they may still flash at it. A stalled or dead engine (D->bEngine,
+	// FS47Trouble's flicker under half) and lamps switched off refuse in FS47Truck::BlinkMay; nothing is changed then.
+	const bool bHeld = (M->Away && M->Away->Holds()) || (M->Freeform && M->Freeform->Taken.IsValid() && M->Freeform->Taken->Stage() >= FS47Taken::EStage::Flood);
+	if (!T->Blink(D->bEngine, bHeld)) return false;
+	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .35f }); // the stalk's click (the spotlight's own sound, no new file)
+	return true;
 }
 
 // ---------- the deps main.ts reads ----------
@@ -803,7 +821,10 @@ void US47Night::FlashlightStep(double Dt)
 		&& M->Space == TEXT("room") && Area() == TEXT("saro") && Flashlight->BatteryLevel() < 1 && (!M->Freeform || M->Freeform->HasPowerForReactiveLight()))
 		Flashlight->Charge(Dt / FS47Flashlight::ChargeSeconds);
 	// (held: the pause menu or a panel open; the battery is not used then, as the charger above does not charge)
-	Flashlight->Update(Dt, M->T, Camera(), M->Mode != EMode::Play || Driving() || Cinematic(), M->bPausedByMenu || Modal());
+	const bool bLampOff = M->Mode != EMode::Play || Driving() || Cinematic(), bLampHeld = M->bPausedByMenu || Modal();
+	Flashlight->Update(Dt, M->T, Camera(), bLampOff, bLampHeld);
+	// MOTHS-SAME-20261115: a few moths near a lit beam drift into it; only a beam the player can see (not in the truck, a cinematic, pause or a panel)
+	S47Moths::NoteBeam(Flashlight->bOn && !bLampOff && !bLampHeld);
 	if (Flashlight->bDrains && Flashlight->TakeSwapDone())
 	{
 		// N1110: the swap ran its time: the spare is spent now, not before, and the lamp comes on
@@ -949,6 +970,7 @@ void US47Night::Restored()
 void US47Night::Leave(bool bTitle)
 {
 	if (!bTitle) { NightEvents->Reset(); bSeenQuiet = true; }
+	S47Moths::NoteBeam(false); // the beam flag is a static global: no stale lit beam after the session
 	Curve->Restore(nullptr, false);
 }
 

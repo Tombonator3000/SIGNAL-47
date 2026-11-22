@@ -1,6 +1,8 @@
 #include "S47Truck.h"
 #include "S47EveningVisual.h"
 #include "S47Atmos.h"
+#include "S47CloseEncounter.h"
+#include "HAL/IConsoleManager.h"
 
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -45,6 +47,10 @@ namespace
 	/** The compass ball on the instrument hood: where it sits, truck-local. */
 	const FVector COMPASS(-0.28, 1.343, -0.5);
 	const TCHAR* WARN[4] = { TEXT("BRAKE"), TEXT("OIL"), TEXT("VOLTS"), TEXT("BELTS") };
+	// HEADLIGHT-BLINK-20261122 (S47Truck.h, FS47Truck::Blink)
+	TAutoConsoleVariable<int32> CVarTruckBlink(TEXT("s47.truck.Blink"), 1,
+		TEXT("HEADLIGHT-BLINK-20261122 (Tom's question 18): 1 (default) F in the cab without the bought spotlight flashes the headlights, dark for 0.3 s, ")
+		TEXT("and a blink pointed at their lights counts in the CE-5 light signal; 0 as before: F does nothing in the cab without the spotlight."), ECVF_Default);
 
 	// an unlit lens: its glass colour when off, plus the lamp colour times k
 	FLinearColor Lens(uint32 Off, const FLinearColor& C, double K)
@@ -266,7 +272,7 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 		const TWeakObjectPtr<AS47Web> WeakWeb = Web;
 		HeadlightTick = FWorldDelegates::OnWorldPostActorTick.AddLambda([this, WeakWeb](UWorld* World, ELevelTick, float)
 		{
-			if (WeakWeb.IsValid() && WeakWeb->GetWorld() == World) PlaceHeadlights();
+			if (WeakWeb.IsValid() && WeakWeb->GetWorld() == World) { StepBlink(); PlaceHeadlights(); }
 		});
 	}
 	// the glow points (GlowPoints.add in the constructor: for each side the two headlamps, the
@@ -309,7 +315,7 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 	// D45-20261110 (D45-29): Tom's alien bobblehead on the dash, only on the Jeep's authored cab (whose pad it stands on);
 	// without the imported meshes nothing is added
 	Bobble.Reset();
-	if (bJeepCab) Bobble = FS47Bobblehead::Install(Web, Body, Path, DriverEye);
+	if (bJeepCab) Bobble = FS47Bobblehead::Install(Web, Body, Path, DriverEye, bJeep2);
 	// CB-IN-CAB-20261117 (Tom, d98: «CB-en må inn i bilen»): the CB the cab's calls come from, hung under the Jeep's dash
 	if (bJeepCab) InstallCbSet();
 	SetDriving(false);
@@ -408,6 +414,7 @@ void FS47Truck::CopyCab(const FS47Truck& O)
 	if (Bobble && O.Bobble) Bobble->Adopt(O.Bobble->Spring);
 	SetOdometer(O.Odometer() - S47_ODOMETER_OUT);
 	SetFrost(O.Frosted());
+	BlinkCount = O.BlinkCount; // HEADLIGHT-BLINK-20261122: the light signal's count goes on with the truck, no blink seen twice
 	Update(0, 0, O.WheelAngle);   // the needles drawn where they are now, in this frame
 }
 
@@ -528,6 +535,29 @@ void FS47Truck::SetSteer(double V)
  if(Fleet)Fleet->Steer(V);
 }
 void FS47Truck::SetHeadlights(bool bOn) { bHeadOn = bOn; ApplyLights(); }
+bool FS47Truck::BlinkEnabled() { return CVarTruckBlink.GetValueOnGameThread() != 0; }
+bool FS47Truck::BlinkMay(bool bEnabled, bool bHeadOn, double Level, bool bShown, bool bEngine, bool bHeld, bool bDark)
+{
+	// a lit pair, at half or more (a dying engine's flicker is not a signal), on a running engine, nothing holding the truck, not dark already
+	return bEnabled && bHeadOn && Level >= 0.5 && bShown && bEngine && !bHeld && !bDark;
+}
+bool FS47Truck::Blink(bool bEngine, bool bHeld)
+{
+	if (!HeadlightTick.IsValid() || !BlinkMay(BlinkEnabled(), bHeadOn, LightLevel, Group.IsValid() && Group.Shown(), bEngine, bHeld, bBlinkDark)) return false;
+	bBlinkDark = true; BlinkUntil = Now() + BlinkDark * 1000.0; ++BlinkCount;
+	ApplyLights();
+	UE_LOG(LogTemp, Display, TEXT("S47: headlights blinked (%d), dark %.1f s"), BlinkCount, BlinkDark);
+	return true;
+}
+void FS47Truck::StepBlink()
+{
+	// each frame (the headlight tick, parked or driven): lit again when the moment is over, as the switch and the light level are now
+	if (bBlinkDark && Now() >= BlinkUntil) { bBlinkDark = false; ApplyLights(); }
+}
+bool FS47Truck::AimsAt(const FVector& At) const
+{
+	return S47CloseEncounter::SpotAims(Position + FVector(0, 1, 0), FVector(-FMath::Sin(Rotation.Y), 0, -FMath::Cos(Rotation.Y)), At);
+}
 void FS47Truck::SetAuxLamps(int32 Set, bool bOwned)
 {
 	if (Set < 0 || Set >= FS47Fleet::AuxSets || bAuxLamps[Set] == bOwned) return; // asked every frame (FS47Outfit::Step): cheap when nothing changes
@@ -568,7 +598,7 @@ void FS47Truck::SetWheelDrops(const double D[4]) { for (int32 i = 0; i < 4; ++i)
 
 void FS47Truck::ApplyLights()
 {
-	const double L = LightLevel, Head = bHeadOn ? L : 0, D = DashLevel ? *DashLevel : L;
+	const double L = LightLevel, Head = HeadsLit() ? L : 0, D = DashLevel ? *DashLevel : L; // (a blink darkens the headlamps, not the tails)
 	const double Tail = L * FMath::Max(bHeadOn ? 0.5 : 0, bBrakeOn ? 1.5 : 0);
 	MHead.SetColor(Lens(0x3e3e3a, HeadColor, 1.6 * Head));
 	MPark.SetColor(Lens(0x4a3a18, AMBER, 0.8 * Head));
@@ -604,7 +634,7 @@ void FS47Truck::PlaceFloods()
 		Web->FlushFlood(CabSet);
 	}
 	if (FloodSet < 0) return;
-	const bool bOn = bHeadOn && LightLevel > 0.01;
+	const bool bOn = HeadsLit() && LightLevel > 0.01;
 	for (int32 j = 0; j < FloodSlots.Num(); ++j)
 	{
 		const FPool& F = FLOODS[j];
@@ -617,7 +647,7 @@ void FS47Truck::PlaceFloods()
 void FS47Truck::PlaceHeadlights()
 {
 	if (!Web) return;
-	const bool bOn = Group.Shown() && bHeadOn && LightLevel > 0.01;
+	const bool bOn = Group.Shown() && HeadsLit() && LightLevel > 0.01;
 	for (int32 I = 0; I < 2; ++I)
 	{
 		USpotLightComponent* L = Headlights[I].Get();
@@ -896,13 +926,13 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
  {
   const auto* L=Headlights[I].Get();const FVector P=LocalToWorld(Fleet->Headlamp(I));
   Check(L&&L->GetComponentLocation().Equals(S47Three::ToUE(P),.10),TEXT("real spotlight follows the installed vehicle's sealed-beam anchor"));
-  if(L)Check(L->IsVisible()==(Group.Shown()&&bHeadOn&&LightLevel>.01),TEXT("real spotlight visibility matches truck and headlight switch"));
+  if(L)Check(L->IsVisible()==(Group.Shown()&&HeadsLit()&&LightLevel>.01),TEXT("real spotlight visibility matches truck and headlight switch"));
  }
  // JEEP2-LAMPS-20261118: a lamp set is on the truck only when bought, and then burns with the headlights and not otherwise
  if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)
  {
   if(!Fleet->AuxLampsFitted(S))continue; // no such part on this truck (FS47Fleet::Audit fails when its mesh is imported but was not fitted)
-  const bool bOwned=bAuxLamps[S]||bAuxForced,bLit=bOwned&&Group.Shown()&&bHeadOn&&LightLevel>.01;
+  const bool bOwned=bAuxLamps[S]||bAuxForced,bLit=bOwned&&Group.Shown()&&HeadsLit()&&LightLevel>.01;
   const auto* L=AuxLights[S].Get();
   Check(Fleet->AuxLampsOwned(S)==bOwned,S==FS47Fleet::AuxRoofBar?TEXT("roof light bar on the truck only when bought"):TEXT("driving lamps on the truck only when bought"));
   Check(bLit?(L&&L->IsVisible()&&L->Intensity>0&&L->GetComponentLocation().Equals(S47Three::ToUE(LocalToWorld(Fleet->AuxLamp(S))),.10)):(!L||!L->IsVisible()),
