@@ -30,6 +30,9 @@ bool S47M1::Reach(){return CVarM1Reach.GetValueOnAnyThread()!=0;}
 // in view of a window while the player is in the room. 0 = as before.
 static TAutoConsoleVariable<int32> CVarM1WhereIAm(TEXT("s47.m1.WhereIAm"),1,TEXT("M1 where I am: a happening refused for its place is redrawn among those that fit where the player is, the SARO control room counts as a view of the dishes, a figure on the rise is kept in view of a control room window. 0 = as before."),ECVF_Default);
 bool S47M1::WhereIAm(){return CVarM1WhereIAm.GetValueOnAnyThread()!=0;}
+// M1-LULL-20261122
+static TAutoConsoleVariable<int32> CVarM1Lull(TEXT("s47.m1.Lull"),1,TEXT("M1 lull: after 75 game minutes with nothing noticed (19:00-05:30, nothing on the ground) one small happening that fits where the player is, at most two a night. 0 = as before."),ECVF_Default);
+bool S47M1::Lull(){return CVarM1Lull.GetValueOnAnyThread()!=0;}
 
 // S47Happenings.cpp's own table of where the player is (S47Hap, the same numbers) and its text rules.
 namespace S47Hap

@@ -1256,6 +1256,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
  Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();ReachAsked.Reset();ReachDueAt.Reset();ReachToldTonight=0;ReachNight=0;ReachTryAt=0;AmWordNight=0;CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;RedrawNight=RedrawCount=0;FigureNudgeAt=0; // M1-WHEREIAM-20261122
+ LullNight=0;LullCount=0;LullBaseH=-1;LullLastNight=0;LullLastH=-1;LullTryClock=0;LullHoldH=-1; // M1-LULL-20261122
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
@@ -2831,7 +2832,7 @@ void FS47Happenings::Noticed(const FString& Id,double Dist,const TCHAR* How,int3
   if(Scare>=0)M->FieldRadio->Scare(Scare,Dist<0?1.:FMath::Clamp(1.-Dist/600.,.3,1.));
  }
  const bool bForced=Ser<=0&&Now.bForced;
- if(!bForced){++Tally.NNoticed;NoticedNight=FS47FreeformSession::NightOf(M->Freeform->Clock());if(bNear)++Tally.NNear;if(Dist<1e5)Tally.Nearest=FMath::Min(Tally.Nearest,FMath::Max(0.,Dist));}
+ if(!bForced){++Tally.NNoticed;NoticedNight=FS47FreeformSession::NightOf(M->Freeform->Clock());if(bNear)++Tally.NNear;if(Dist<1e5)Tally.Nearest=FMath::Min(Tally.Nearest,FMath::Max(0.,Dist));LullNoticed();} // M1-LULL-20261122
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s noticed day %d %s %s by %s%s"),Id.IsEmpty()?*Now.Id:*Id,M->Freeform->Day(),*S47Hap::ClockText(M->Freeform->Clock()),Dist<0?TEXT("at the player"):Dist>=1e5?TEXT("far off"):*FString::Printf(TEXT("at %.0f m"),Dist),How?How:TEXT("here"),bForced?TEXT(", F10"):TEXT(""));
 }
 void FS47Happenings::CloseTally(int32 NewNight)
@@ -2861,7 +2862,7 @@ void FS47Happenings::OtherNoticed(const TCHAR* Kind,const FString& Key)
  if(!Kind||!*Kind)return;
  const FString Once=FString(Kind)+TEXT("|")+Key;
  if(Tally.OtherKeys.Contains(Once))return;
- Tally.OtherKeys.Add(Once);++Tally.NOther;
+ Tally.OtherKeys.Add(Once);++Tally.NOther;LullNoticed(); // M1-LULL-20261122
  const FString KindText(Kind);
  TPair<FString,int32>* Row=Tally.Other.FindByPredicate([&KindText](const TPair<FString,int32>& O){return O.Key==KindText;});
  if(Row)++Row->Value;
@@ -3187,6 +3188,7 @@ void FS47Happenings::Step(double Dt)
   }
   StepLate();
   StepFloor(); // M1-FLOOR-20261112
+  StepLull(); // M1-LULL-20261122
   StepCues();
   // CHAIN-5B-20261109: the word of tonight on the CB (WordOfTonight), now and then while the player sits at it and the channel is quiet.
   if(CanHearCb()&&Now.Id.IsEmpty()&&HeldTips.IsEmpty()&&WordNight!=Night&&Paced>=WordTry&&!(M->CB.IsValid()&&M->CB->bBusy)&&!FS47FieldRadio::DaleOnAir(M))
@@ -3306,6 +3308,68 @@ namespace S47HapFloor
   {TEXT("car_light"),S47Hap::NeedDrive,true},{TEXT("hitchhiker"),S47Hap::NeedDrive,false},
   {TEXT("cb_echo"),S47Hap::NeedDrive,true},{TEXT("figure_near"),S47Hap::NeedFoot,false},
  };
+}
+// M1-LULL-20261122 (critic d165, night 2, the player at the SARO desk: nothing noticed 02:44-05:48, and 00:00-02:00 but one instrument fault).
+// The floor (StepFloor) only opens once a night and only while nothing at all has been noticed; this is its sibling for the stretches in
+// between: 75 game minutes with nothing noticed (since the last notice, or since the night's own hours were first seen), between 19:00
+// and 05:30, nothing on the ground, and ONE small thing that fits where the player is, at most two a night. Same skips as RedrawForPlace:
+// the night's tier and the rhythm's own say (MayStart, asked last), a calm night only the small, not twice in a day, never a danger.
+bool FS47Happenings::LullDue(double Hour,double LastNoticedHour,int32 Done)
+{
+ return Hour>=19.&&Hour<FloorUntil&&Done<LullMax&&LastNoticedHour>=0&&Hour>=LastNoticedHour&&(Hour-LastNoticedHour)*60.>=LullMinutes;
+}
+void FS47Happenings::LullNoticed()
+{
+ if(!M||!M->Freeform)return;
+ const double Clock=M->Freeform->Clock();
+ LullLastNight=FS47FreeformSession::NightOf(Clock);LullLastH=HourOfNight(Clock);
+}
+void FS47Happenings::StepLull()
+{
+ if(!S47M1::Lull()||!M||!M->Freeform||!M->Web)return;
+ auto* F=M->Freeform.Get();
+ const double Clock=F->Clock();
+ if(Clock<LullTryClock)return;
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const double H=HourOfNight(Clock);
+ if(H<19.||H>=FloorUntil||Night<2)return;
+ // The night's first look (also after a Continue): the quiet is counted from the last notice tonight, else from here, never from before.
+ if(LullNight!=Night){LullNight=Night;LullCount=0;LullBaseH=H;LullHoldH=-1;}
+ double Last=LullBaseH;
+ if(LullLastNight==Night&&LullLastH>Last)Last=LullLastH;
+ if(LullHoldH>Last)Last=LullHoldH; // a fill's own 75 minutes, whether it was noticed or only to be seen
+ if(!LullDue(H,Last,LullCount))return;
+ LullTryClock=Clock+90;
+ const FBigPlan BigTonight=BigPlan();
+ if(FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.))return; // the big night's own night is authored
+ if(!Now.Id.IsEmpty()||Uneasy.I>=0||!FloorWarned.IsEmpty()||!Says.IsEmpty()||!HeldTips.IsEmpty())return; // one at a time
+ if(M->Rhythm&&!M->Rhythm->ReadNow().Busy.IsNone())return;
+ const uint32 Sit=SituationNow();
+ const bool bAway=F->AwayOutdoorsNow();
+ const int32 Mins=int32((H-Last)*60.+.5);
+ const FString Place=M->Web->Area();
+ const auto Done=[&](const FString& Id)
+ {
+  ++LullCount;LullHoldH=H;
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happening lull fill %s after %d min with nothing noticed, %s"),*Id,Mins,*Place);
+ };
+ // A small event that fits here (SwapOrder's tonight order), by the rules of RedrawForPlace. (Small covers a calm night's rule.)
+ for(const FString& Id:SwapOrder(Night))
+ {
+  const uint32 Need=NeedMask(Id);
+  if(!(Need&Sit)||!(Need&S47Hap::NeedSmall)||!(Need&S47Hap::NeedNear)||IsDanger(Id)||Plan.Contains(Id)||Leads.Contains(Id)||LastDays.FindRef(Id)==F->Day())continue;
+  if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Id)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(H,24.),Night,Ev->bEarly))continue;
+  if(!MayStart(Id))continue; // asked last
+  FString Why;
+  if(StartEvent(Id,FString(),false,Why)){Done(Id);return;}
+ }
+ // Or a piece of unease at the player (the printer line, the phone, a knock or tap on the wall, the radio): small, heard where one sits.
+ for(const int32 I:UneasePool)
+ {
+  if(UneaseDone.Contains(I)||I==2||I==19||!(FloorUneaseWhere(I)&Sit))continue;
+  FString Why;
+  if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Done(UneaseId(I));return;}
+ }
 }
 bool FS47Happenings::FloorHeard(const FString& Id)
 {
@@ -7921,6 +7985,15 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    TEXT("M1-WHEREIAM: only refusals about where the player is are redrawn; the rhythm, the hour and the day stand"));
   Check(!AtDesk.IsEmpty()&&(NeedMask(AtDesk)&Desk)&&!IsDanger(AtDesk)&&AtDesk2!=AtDesk&&(AtDesk2.IsEmpty()||(NeedMask(AtDesk2)&Desk))&&PickRedraw(Order,0,None).IsEmpty(),
    FString::Printf(TEXT("M1-WHEREIAM: at the desk the redraw gives something that can happen there (%s, then %s), skips what is taken, and nothing for nowhere"),*AtDesk,*AtDesk2));
+ // M1-LULL-20261122: 75 game minutes, the night's hours only, two fills a night; at the desk something small can be had (unease heard indoors).
+ {
+  int32 AtDeskUnease=0;for(int32 I=0;I<25;++I)if(I!=2&&I!=19&&(FloorUneaseWhere(I)&Desk))++AtDeskUnease;
+  Check(!LullDue(1.,25.,0)&&!LullDue(26.2,25.,0)&&LullDue(26.25,25.,0)&&LullDue(29.4,26.,0)&&!LullDue(29.6,26.,0)&&!LullDue(19.5,19.,0)&&LullDue(20.25,19.,1)&&!LullDue(28.,20.,2)&&!LullDue(23.,-1.,0)&&!LullDue(24.,25.,0),
+   TEXT("M1-LULL: due after 75 game minutes of nothing noticed, between 19:00 and 05:30, under two fills a night; not before, not past 05:30, not with no start counted"));
+  Check(AtDeskUnease>=3&&LullMinutes==75.&&LullMax==2,FString::Printf(TEXT("M1-LULL: at the desk %d pieces of unease can be had (a printer line, a knock, the radio), at most two fills a night"),AtDeskUnease));
+  FS47Happenings H(nullptr);H.LullNoticed();H.StepLull();
+  Check(H.LullCount==0&&H.LullLastH<0&&H.LullNight==0,TEXT("M1-LULL: without a game nothing is noticed and nothing is filled; Begin has the state clean"));
+ }
  }
  // LOOP-R10A (1): a desk-stayer on a seeded slot night. The lead is drawn as PlanTonight draws it (DangerLead, BigLead) and the night
  // stepped a minute at a time indoors at SARO through StepLeadIndoors itself: the crickets stop at -1.1 h, the fence taps at -0.55 h,
