@@ -23,7 +23,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47MesaDiner, Log, All);
 
 namespace
 {
- const FVector Origin(7979.95, 4.309006389843889, 1999.95);
+ const FVector Origin = S47MesaDinerV2::RootOrigin();
  // the old kit's parts V2 keeps (Tools/mesadinerv2/README «Før V1 slettes»): the D01 leaf, the neon sign, the lot, the truck
  const TCHAR* Parts[] = {TEXT("Door"),TEXT("Truck"),TEXT("Sign"),TEXT("Parking")};
  const TCHAR* Proxies[] = {TEXT("menu"),TEXT("door"),TEXT("window"),TEXT("counter"),TEXT("coffee"),TEXT("booth"),TEXT("jukebox"),TEXT("clipping"),TEXT("payphone"),TEXT("waitress"),TEXT("driver"),TEXT("sign"),TEXT("rig")};

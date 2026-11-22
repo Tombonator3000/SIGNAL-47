@@ -1,4 +1,5 @@
 #include "S47DinerProps.h"
+#include "S47DinerArcade.h"
 
 #include "Components/MeshComponent.h"
 #include "Engine/Texture.h"
@@ -103,6 +104,7 @@ namespace
 		Add(TEXT("sign"), TEXT("Sign"), Say(TEXT("MESA DINER / OPEN ALL NIGHT. One letter of the neon buzzes."), 3));
 		Add(TEXT("rig"), TEXT("Rig"), Say(TEXT("A tractor and a refrigerated trailer, the unit running. The driver's."), 3), 4.5);
 		S47DinerProps::ApplyWorld(M);
+		S47DinerArcade::Build(M, Dn);
 	}
 }
 
