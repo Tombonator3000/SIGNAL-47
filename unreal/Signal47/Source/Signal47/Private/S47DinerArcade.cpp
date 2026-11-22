@@ -170,13 +170,13 @@ void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 	UMaterialInterface* Panel = Mat(0x1b1b22, .5f);
 	// lower body between the side panels, the head over it (set back: the screen leans out of its front), the side panels over both
 	Piece(TEXT("lower"), Cube, Black, FVector(-.05, 0, .45), FVector(.75, .58, .90), 0);
-	Piece(TEXT("head"), Cube, Black, FVector(-.1625, 0, 1.35), FVector(.525, .58, .90), 0);
+	Piece(TEXT("head"), Cube, Black, FVector(-.2125, 0, 1.35), FVector(.425, .58, .90), 0);
 	Piece(TEXT("sideL"), Cube, Wood, FVector(-.425 + .425, -.31, .45), FVector(.85, .04, .90), 0);
 	Piece(TEXT("sideR"), Cube, Wood, FVector(-.425 + .425, .31, .45), FVector(.85, .04, .90), 0);
 	Piece(TEXT("headL"), Cube, Wood, FVector(-.1625, -.31, 1.35), FVector(.525, .04, .90), 0);
 	Piece(TEXT("headR"), Cube, Wood, FVector(-.1625, .31, 1.35), FVector(.525, .04, .90), 0);
-	// the slanted front: a board leaning from the control panel up under the screen
-	Piece(TEXT("slant"), Cube, Panel, FVector(.17, 0, 1.12), FVector(.04, .58, .36), -32);
+	// the slanted front: a board leaning back from the control panel up to just under the screen (positive pitch = top back)
+	Piece(TEXT("slant"), Cube, Panel, FVector(.20, 0, 1.07), FVector(.04, .58, .30), 40);
 	// control panel: a shelf out over the lower body, a stick and two buttons
 	Piece(TEXT("shelf"), Cube, Panel, FVector(.33, 0, .93), FVector(.22, .62, .05), 0);
 	Piece(TEXT("stickShaft"), Cyl, Steel, FVector(.30, -.14, .995), FVector(.016, .016, .09), 0, false);
@@ -184,12 +184,12 @@ void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 	Piece(TEXT("buttonA"), Cyl, Mat(0xd8c020, .3f), FVector(.34, .06, .96), FVector(.036, .036, .02), 0, false);
 	Piece(TEXT("buttonB"), Cyl, Mat(0xc02424, .3f), FVector(.34, .14, .96), FVector(.036, .036, .02), 0, false);
 	// coin door on the lower front, with two slots and a dim red return
-	Piece(TEXT("coinDoor"), Cube, Steel, FVector(.3775, 0, .50), FVector(.012, .15, .22), 0, false);
-	Piece(TEXT("coinSlotA"), Cube, Mat(0x050505, .6f), FVector(.386, -.035, .55), FVector(.006, .02, .06), 0, false);
-	Piece(TEXT("coinSlotB"), Cube, Mat(0x050505, .6f), FVector(.386, .035, .55), FVector(.006, .02, .06), 0, false);
-	Piece(TEXT("coinReturn"), Cube, Mat(0x601010, .5f), FVector(.386, 0, .43), FVector(.006, .06, .04), 0, false);
-	// the screen: a black bezel and the attract loop in front of it, both leaning back 12 degrees, set in at 1.38 m
-	const FVector ScreenAt(.115, 0, 1.38);
+	Piece(TEXT("coinDoor"), Cube, Steel, FVector(.3315, 0, .50), FVector(.012, .15, .22), 0, false);
+	Piece(TEXT("coinSlotA"), Cube, Mat(0x050505, .6f), FVector(.3405, -.035, .55), FVector(.006, .02, .06), 0, false);
+	Piece(TEXT("coinSlotB"), Cube, Mat(0x050505, .6f), FVector(.3405, .035, .55), FVector(.006, .02, .06), 0, false);
+	Piece(TEXT("coinReturn"), Cube, Mat(0x601010, .5f), FVector(.3405, 0, .43), FVector(.006, .06, .04), 0, false);
+	// the screen: a black bezel and the attract loop in front of it, both leaning back 12 degrees, set in at 1.38 m between the wood cheeks, behind the cheeks' front edge (x .1)
+	const FVector ScreenAt(.02, 0, 1.38);
 	const FQuat Lean = FRotator(12, 0, 0).Quaternion();
 	Piece(TEXT("bezel"), Cube, Black, ScreenAt, FVector(.045, .54, .40), 12);
 	for (int32 K = 0; K < Frames; ++K) A->Loop.Add(TStrongObjectPtr<UTexture2D>(S47Image::FromPixels(AttractFrame(K), W, H)));
