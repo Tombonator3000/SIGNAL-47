@@ -10,7 +10,8 @@ enum class ES47DialogueState : uint8 { Idle, Loading, Playing, Error };
 // core/npcDialogue.ts: roles are selected by the authored interaction, never arbitrary text. One
 // instance for the night (main.ts npcDialogue): Caliche's people share it (ui.npcDialogue). (VOICE-OUT-3,
 // Tom 9 November 2026: N. Vega in room 6, the recorded line and the souvenir man have no voice since the
-// bacall, price and lynch clones are gone, so ui.speakNora is gone too; their lines are text.)
+// bacall, price and lynch clones are gone, so ui.speakNora is gone too; their lines are text. VOICE-CLONES-20261122, Tom 22
+// November: the attendant's stanton and the deputy's stack too: no role has a voice until a designed one is added.)
 class SIGNAL47_API FS47NpcDialogue : public FS47RecordedDialogue
 {
 public:

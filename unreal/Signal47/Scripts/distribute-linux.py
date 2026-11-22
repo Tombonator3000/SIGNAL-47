@@ -16,6 +16,12 @@ staged = ''.join((args.source / m).read_text() for m in ('Manifest_UFSFiles_Linu
 present = [p for p in PRIVATE_ONLY if p in staged]
 if present:
     sys.exit('Refusing to package for distribution: private third-party content would ship: ' + ', '.join(present))
+# VOICE-CLONES-20261122 (Tom 22 November): no voice bank that is a clone of a real person's voice ships (package-linux.sh prunes them
+# from Content before the cook with Scripts/audio-raw.py --prune-retired; a package cooked before that is refused here).
+RETIRED_VOICE_DIRS = ['Content/Audio/Raw/voice/%s/' % b for b in ('serling', 'serling-intro', 'ensemble', 'kinski', 'artbell', 'artbell-town')]
+clones = [p for p in RETIRED_VOICE_DIRS if p in staged]
+if clones:
+    sys.exit('Refusing to package for distribution: retired voice clones would ship: ' + ', '.join(clones))
 WORK = args.output.resolve()
 ARCHIVES = WORK / 'archives'
 ARCHIVES.mkdir(exist_ok=True)

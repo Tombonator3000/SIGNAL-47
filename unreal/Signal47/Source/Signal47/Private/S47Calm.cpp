@@ -229,7 +229,9 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 		Check(bGood && Silence == 1 && FirstSilence == 0 && Thoughts >= 1 && LastThought >= LastSound && Other == 0 && S->Gates.Tier == ES47Allowed::Hint && S->Gates.DayFrom >= 2 && S->Gates.HourFrom >= 0,
 			Id);
 	}
-	// N1110 (pace, critic 3): three variants chosen by the day, each with its own thoughts and its own Dale line (no contractions)
+	// N1110 (pace, critic 3): three variants chosen by the day, each with its own thoughts and the first two with their own Dale line (no
+	// contractions). A15 (Tom 22 November): the third's "Still there? Over." is struck, too near the first's "You still with me? Over.",
+	// so calm_after_c has no word from Dale.
 	{
 		TSet<FString> DaleLines, Thoughts3;
 		bool bAllGood = true;
@@ -238,6 +240,7 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 			const FString Id = ReliefScript(Day);
 			const FS47EventScript* S = S47EventScript::Find(Id);
 			bool bGood = S && S->bEnabled && S47EventScript::Lint(*S).Num() == 0 && S->Gates.DayFrom == 2 && S->Gates.Tier == ES47Allowed::Hint;
+			const bool bWantDale = Day != 3; // (ReliefScript(3) is calm_after_c)
 			bool bDale = false, bThought = false, bFinding = false, bContraction = false;
 			int32 Thoughts = 0, Drive = 0, DriveInTruck = 0;
 			if (S) for (const FS47Beat& B : S->Beats)
@@ -249,11 +252,11 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 				bThought |= B.Do == ES47Beat::Thought;
 				bFinding |= B.Do == ES47Beat::Evidence || B.Do == ES47Beat::Map || B.Do == ES47Beat::CameraSnap || B.Do == ES47Beat::Silence;
 			}
-			bAllGood &= bGood && bDale && bThought && !bFinding && !bContraction && Thoughts == 3 && Drive == 1 && DriveInTruck == 1;
-			if (!bGood || !bDale || bFinding || bContraction || Thoughts != 3 || Drive != 1 || DriveInTruck != 1) Lines.Add(FString::Printf(TEXT("  (%s is not right)"), *Id));
+			bAllGood &= bGood && bDale == bWantDale && bThought && !bFinding && !bContraction && Thoughts == 3 && Drive == 1 && DriveInTruck == 1;
+			if (!bGood || bDale != bWantDale || bFinding || bContraction || Thoughts != 3 || Drive != 1 || DriveInTruck != 1) Lines.Add(FString::Printf(TEXT("  (%s is not right)"), *Id));
 		}
-		Check(bAllGood, TEXT("calm_after (three variants): night sounds, a calm thought for indoors, outdoors on foot and the truck, the long drive home only in the truck, Dale checks in without contractions; no finding, no silence, no camera"));
-		Check(FString(ReliefScript(1)) != FString(ReliefScript(2)) && FString(ReliefScript(2)) != FString(ReliefScript(3)) && FString(ReliefScript(4)) == FString(ReliefScript(1)) && DaleLines.Num() == 3 && Thoughts3.Num() == 9, TEXT("calm_after: the variant turns with the day, and the three differ in all nine thoughts and the three Dale lines"));
+		Check(bAllGood, TEXT("calm_after (three variants): night sounds, a calm thought for indoors, outdoors on foot and the truck, the long drive home only in the truck, Dale checks in without contractions in the first two and not in calm_after_c (A15); no finding, no silence, no camera"));
+		Check(FString(ReliefScript(1)) != FString(ReliefScript(2)) && FString(ReliefScript(2)) != FString(ReliefScript(3)) && FString(ReliefScript(4)) == FString(ReliefScript(1)) && DaleLines.Num() == 2 && !DaleLines.Contains(TEXT("Still there? Over.")) && Thoughts3.Num() == 9, TEXT("calm_after: the variant turns with the day, and the three differ in all nine thoughts; two Dale lines, and \"Still there? Over.\" is struck (A15)"));
 	}
 	{
 		Check(FridgeMay(2, 0) && !FridgeMay(5, 2) && !FridgeMay(8, 2) && FridgeMay(9, 2), TEXT("the refrigerator clunks once a week at most"));

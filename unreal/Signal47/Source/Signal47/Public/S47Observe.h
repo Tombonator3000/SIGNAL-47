@@ -10,8 +10,10 @@
 //          open
 // The senses read the world and the player to make them (FS47RoswellBrain::Sense, FS47FieldChase::Sees, Hears and Observe,
 // S47AlienAI::Observed); the brain decides from them alone and never reads where the player truly is. It may feel that it is looked at
-// (FS47Observed::bWatched: «they run when they are seen», S47Stare), which gives it no place. The one named exception is INVASION,
-// whose figures came for the player and are given where he is, seen or not, through S47AlienAI::InvasionTrueReading and nowhere else.
+// (FS47Observed::bWatched: «they run when they are seen», S47Stare), which gives it no place. The named exceptions are INVASION,
+// whose figures came for the player and are given where he is, seen or not, through S47AlienAI::InvasionTrueReading and nowhere else,
+// and (A17, Tom 22 November) the stillness rule's break, FS47RuleBreak: standing still in the dark is not enough against the one that
+// breaks the rule, which goes by the true distance (fair: within 6 m something notices you).
 // One decision owner per figure: Owners lists who decides for each figure, and which are not behind the contract yet.
 // s47.alien.Contract (1): 0 the old reads (a leaving small one goes away from the player's true feet; the field chase is handed them;
 // the arroyo's low one, coming on within 6 m after its rule break, Spots the chase by the true distance alone, not by its own sight).
@@ -58,7 +60,7 @@ namespace S47Observe
 
 	// Who decides for each figure, and how it knows the player.
 	//   Contract  its brain gets observations only
-	//   Named     the named exception (INVASION): the true place, through one function that says so
+	//   Named     a named exception (INVASION; the stillness rule's break, A17): the true place or distance, through one function that says so
 	//   Old       not behind the contract yet: it reads the player's true place or distance (a scripted figure staged by where the
 	//             player is, or a rule that knows on purpose); listed so that moving it is a decision
 	enum class EPath : uint8 { Contract, Named, Old };

@@ -2,11 +2,13 @@
 
 Nettutgaven (`web/`) ble fjernet fra repoet 18. november 2026 (Tom). Denne fila er flyttet derfra og gjelder lyd og bilder Unreal-utgaven fortsatt bruker: lyden ligger i `unreal/AudioSource/` (`sfx/`, `voice/<bank>/`, `music/`, `radio/`, proveniens i `provenance/`), skjermbildene i `unreal/ArtSource/ScreenArt/` med nettversjonens undermapper. Filer som ikke ble flyttet, og produksjonsmappene som nevnes under (`production/...`, manifestene ved bildene), finnes bare i Git-historikken (`22addd5e0`, under `web/`).
 
-## Original intro med syntetisk Serling, 21. oktober 2026
+## Original intro med syntetisk Serling, 21. oktober 2026 (fjernet 22. november 2026)
+
+Tom bestemte 22. november 2026 at ingen stemmeklon av en virkelig person skal være i spillet: `serling-intro/`, `serling/` og `ensemble/` er fjernet fra repoet og spillet, og finnes bare i Git-historikken. Teksten under beskriver hva de var. Proveniensen står fortsatt i `unreal/AudioSource/provenance/`.
 
 De fem filene i `unreal/AudioSource/voice/serling-intro/` leser en ny original introtekst skrevet for SIGNAL / 47. De bruker samme eksisterende Serling-parodiprofil og lokale modell som nedenfor. Ingen ny referansekilde, originalkildelyd, serieintro eller musikk fra The Twilight Zone er lagt til. Eksisterende kilde- og modellmerknader gjelder fortsatt. Manus, profilbinding, generering, filkontroll og automatisk ordkontroll står i `unreal/AudioSource/provenance/intro/`.
 
-## Seks nye syntetiske stemmer, 20. oktober 2026
+## Seks nye syntetiske stemmer, 20. oktober 2026 (fjernet 22. november 2026)
 
 `unreal/AudioSource/voice/ensemble/` inneholder nye fremføringer av spillets eksisterende replikker: Harry Dean Stanton som bensinstasjonsbetjenten og Robert Stack som visesheriffen. (Bacall, Lynch og Price er pensjonert, VOICE-OUT-3 9. november 2026, og filene deres er ikke lenger i repoet.) `unreal/AudioSource/voice/serling/` inneholder Rod Serling-parodien for fortellerbeskrivelser og mellomkapitteltekst. Navnene beskriver syntetisk rollebesetning, ikke originale fremføringer av spillets manus eller støtte fra personene.
 
@@ -16,7 +18,7 @@ Originallyd, stemmereferanser, profilfiler og modellvekter følger ikke spillpak
 
 ## Stemmegenerator og modell for de syntetiske stemmene
 
-Serling-, ensemble-, intro- og radiocast-filene over og under er laget lokalt med samme generator og modell. (Den valgfrie Kinski-opplesningen fra 19. oktober 2026 er pensjonert, KINSKI-READ-OUT 9. november 2026, og filene er ikke lenger i repoet; proveniensen står i `unreal/AudioSource/provenance/kinski/provenance.json`.)
+Radiocast-filene under (og de fjernede Serling-, ensemble- og intro-filene over) er laget lokalt med samme generator og modell. (Den valgfrie Kinski-opplesningen fra 19. oktober 2026 er pensjonert, KINSKI-READ-OUT 9. november 2026, og filene er ikke lenger i repoet; proveniensen står i `unreal/AudioSource/provenance/kinski/provenance.json`.)
 
 - Generator: VoiceStudio 0.5.6, AGPL-3.0-only, https://github.com/debpalash/VoiceStudio. Programmet distribueres ikke med spillet.
 - Modell: k2-fsa/OmniVoice ved revisjon `c5fdb5ccb189668d56333f77ba2629f4cd7535f4`, https://huggingface.co/k2-fsa/OmniVoice. Det nedlastede modellkortet oppgir Apache-2.0 for kode og CC-BY-NC for modellvektene. Modellvekter distribueres ikke med spillet; genererte lydfiler merkes ikke automatisk som CC0 eller Apache.

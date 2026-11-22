@@ -72,7 +72,9 @@ namespace
   struct FUse { const TCHAR* Id; double X, Z, Reach; };
   const FUse Uses[] = { { TEXT("binder"), -2.32, 10.2, 2.4 }, { TEXT("recPhone"), -1.12, 9.25, 2.4 }, { TEXT("lineage"), -1.3, 7.95, 2.4 },
    { TEXT("workTable"), -3.65, 8.6, 2.4 }, { TEXT("fieldBox"), -5.55, 8.6, 2.4 }, { TEXT("arc:drawer"), -6.14, 8.6, 2.6 }, { TEXT("arc:recorder"), -1.14, 10.22, 2.4 },
-   { TEXT("roomlight:records"), -4.75, 6.853, 2.2 }, { TEXT("recordsDoor"), -3.9, 6.8, 2.4 }, { TEXT("ff:hide:annex"), -3.70, 8.30, 2.4 } };
+   { TEXT("roomlight:records"), -4.75, 6.853, 2.2 }, { TEXT("recordsDoor"), -3.9, 6.8, 2.4 }, { TEXT("ff:hide:annex"), -1.27, 9.25, 2.4 } };
+  // (A11, Tom 22 November: the hiding place, ff:hide:annex, is the nook behind the card index since then, FS47Hide's
+  // s47.hide.RecordsNook 1; under the table, at Hide below, with 0)
   // Where the tests and the hunt stand and walk (S47Spine, S47FreeformEvidenceTest, S47HorrorTest, S47NightSequenceTest, S47SC04).
   const FVector2D Stands[] = { { -2.3, 9.45 }, { -1.75, 9.3 }, { -2.4, 9.4 }, { -2.32, 9.4 }, { -4.75, 7.703 }, { -3.9, 7.5 }, { -2.3, 7.6 }, { -2.2, 9.6 }, { -5.0, 7.7 }, { -5.0, 9.2 } };
   const FVector2D Walks[][2] = { { { -3.9, 7.5 }, { -2.3, 7.6 } }, { { -2.3, 7.6 }, { -2.3, 9.6 } }, { { -2.3, 9.6 }, { -2.2, 9.6 } }, { { -3.9, 7.4 }, { -2.5, 7.7 } }, { { -2.5, 7.7 }, { -2.4, 9.4 } },
@@ -80,7 +82,7 @@ namespace
   // Round the table: west aisle, south of it, east aisle, north of it.
   const FVector2D Round[] = { { -4.99, 7.72 }, { -4.99, 9.42 }, { -2.33, 9.42 }, { -2.33, 7.72 }, { -4.99, 7.72 } };
   const FVector2D Door[] = { { -4.38, 7.0 }, { -3.9, 6.9 }, { -3.42, 7.0 } };     // where one looks in from
-  const FVector2D Nook(-1.27, 9.25), Hide(-3.70, 8.30);
+  const FVector2D Nook(-1.27, 9.25), Hide(-3.70, 8.30);   // the nook behind the card index (the hiding place since A11); the table's old one
 
   bool In(const FRect& R, double X, double Z, double Grow = 0) { return X > R.X0 - Grow && X < R.X1 + Grow && Z > R.Z0 - Grow && Z < R.Z1 + Grow; }
   void Now(TArray<FRect>& Out) { Out.Reset(); Out.Append(Kept, UE_ARRAY_COUNT(Kept)); Out.Add(Table); Out.Add(Chair); Out.Add(Bay2); }
@@ -799,15 +801,16 @@ bool SelfTest(TArray<FString>& Lines)
  bool bWas = true;
  for (int32 I = 0; I + 1 < UE_ARRAY_COUNT(Lay::Round) && bWas; ++I) bWas = Lay::WalkLine(Before, Lay::Round[I], Lay::Round[I + 1]);
  Lines.Add(FString::Printf(TEXT("INFO records room: before the lift the same round was %s (the chair 0.14 m from the cabinets, the open drawer 0.43 m from the table)"), bWas ? TEXT("open") : TEXT("shut")));
- // 2. Sight: the second shelving stands between the doorway and the nook under the wall phone; the hide under the table is
+ // 2. Sight: the second shelving stands between the doorway and the nook under the wall phone, the hiding place since A11 (Tom 22
+ // November: no new door; the hiding place out of the line from the door); the old one under the table (s47.hide.RecordsNook 0) is
  // open to the doorway (its north side has no panel: a hider must see out), measured, not required.
  int32 Blocked = 0;
  for (const FVector2D& D : Lay::Door) Blocked += Lay::Crosses(Lay::Bay2, D, Lay::Nook) ? 1 : 0;
- Check(Blocked == UE_ARRAY_COUNT(Lay::Door), FString::Printf(TEXT("the second shelving breaks the line from the doorway to the nook at (%.2f, %.2f): %d of %d lines cross it"), Lay::Nook.X, Lay::Nook.Y, Blocked, int32(UE_ARRAY_COUNT(Lay::Door))));
+ Check(Blocked == UE_ARRAY_COUNT(Lay::Door), FString::Printf(TEXT("the second shelving breaks the line from the doorway to the nook at (%.2f, %.2f), the hiding place behind the card index (A11): %d of %d lines cross it"), Lay::Nook.X, Lay::Nook.Y, Blocked, int32(UE_ARRAY_COUNT(Lay::Door))));
  Check(Lay::Walkable(Boxes, Lay::Nook.X, Lay::Nook.Y), TEXT("the nook behind the second shelving is a place a walker can stand"));
  int32 HideSeen = 0;
  for (const FVector2D& D : Lay::Door) { bool bCut = false; for (const Lay::FRect& R : Boxes) bCut |= (&R != &Boxes[TableIndex]) && Lay::Crosses(R, D, Lay::Hide); HideSeen += bCut ? 0 : 1; }
- Lines.Add(FString::Printf(TEXT("INFO records room: the hide under the table (%.2f, %.2f) is in line of sight of the doorway from %d of %d points, %.2f m away (the game sees a hider from at most 3.0 m); nothing can stand between without closing the hider's own view or the tests' walks"),
+ Lines.Add(FString::Printf(TEXT("INFO records room: the old hide under the table (%.2f, %.2f; s47.hide.RecordsNook 0) is in line of sight of the doorway from %d of %d points, %.2f m away (the game sees a hider from at most 3.0 m); A11 moved the hiding place to the nook instead"),
   Lay::Hide.X, Lay::Hide.Y, HideSeen, int32(UE_ARRAY_COUNT(Lay::Door)), FVector2D::Distance(Lay::Door[1], Lay::Hide)));
  // 3. Everything the game uses in the room can still be reached: a free standing point within its reach, the second shelving not between.
  TArray<FString> Lost;

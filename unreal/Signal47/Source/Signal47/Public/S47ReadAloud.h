@@ -6,12 +6,15 @@ class US47Audio;
 class FS47AudioBuffer;
 class FS47BufferSourceNode;
 
-// web/src/core/readAloud.ts and core/narrationBanks.ts. Optional prerecorded narration: the player with
-// the Serling bank as the narrator (descriptions, the chapter cards, the opening card). (KINSKI-READ-OUT,
-// Tom 9 November 2026: the web version's Kinski reader for papers and conversations, a clone of a real
-// person's voice, is gone with its bank and its setting; papers are text only.) No running voice service is
-// needed: a text is read only when every word of it is in the bank's recordings, whole or pieced
-// together from recorded fragments, numbers, clocks and identifiers.
+// web/src/core/readAloud.ts and core/narrationBanks.ts. Optional prerecorded narration: the player for a
+// narrator's bank (descriptions, the chapter cards, the opening card). (KINSKI-READ-OUT, Tom 9 November
+// 2026: the web version's Kinski reader for papers and conversations, a clone of a real person's voice, is
+// gone with its bank and its setting; papers are text only. VOICE-CLONES-20261122, Tom 22 November (A5):
+// the Serling narrator, a clone too, is gone with its banks serling and serling-intro, its setting
+// 'serlingNarrator' and S47Reading::SerlingBank: no reader is made (US47UI::Narrator stays unset), and the
+// opening card and the chapter cards are text with their own timing until a designed voice of the game's
+// own has a bank.) No running voice service is needed: a text is read only when every word of it is in the
+// bank's recordings, whole or pieced together from recorded fragments, numbers, clocks and identifiers.
 //
 // (The recordings are the banks' catalogs, decoded into WAVE files by Scripts/audio-raw.py under
 // Content/Audio/Raw/voice/<bank>/ with the catalogs in voices.json, as the radio's banks are. Only the
@@ -32,8 +35,6 @@ namespace S47Reading
 	/** documentReadingParagraphs: UI.document draws these source markers as pencil and paper
 	 *  separators: no '~ ' before a pencil line, no line of dashes; the paragraphs, normalised. */
 	SIGNAL47_API TArray<FString> DocumentReadingParagraphs(const FString& Text);
-	/** core/narrationBanks.ts serlingBank: the Serling bank and the opening's, 'Synthetic Rod Serling parody'. */
-	SIGNAL47_API const FS47ReadingBank& SerlingBank();
 }
 
 class SIGNAL47_API FS47ReadAloud
