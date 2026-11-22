@@ -31,7 +31,7 @@ struct FS47EventPlace;
 // M1-REACH-20261121 (S47M1Reach.cpp): the cvar s47.m1.Reach (default 1) holds every change of that round: the background sites told of to a
 // player under a roof, the small SARO sounds leaving a pencil mark, wider hours and places for the floor, humour and the AM caller kept as
 // night records, room 6 and the blackout seen from afar. 0: all as before.
-namespace S47M1{SIGNAL47_API bool Reach();SIGNAL47_API bool WhereIAm();SIGNAL47_API bool Lull();SIGNAL47_API bool PowerFelt();SIGNAL47_API int32 PowerSagStage(double T);constexpr double PowerToastDelay=1.5;} // WhereIAm: M1-WHEREIAM-20261122 (cvar s47.m1.WhereIAm, default 1); Lull: M1-LULL-20261122; PowerFelt: M1-POWERFELT-20261122 (cvar s47.m1.PowerFelt, default 1)
+namespace S47M1{SIGNAL47_API bool Reach();SIGNAL47_API bool WhereIAm();SIGNAL47_API bool SoftGlow();SIGNAL47_API bool FarShade();SIGNAL47_API bool Lull();SIGNAL47_API bool LullHeard();SIGNAL47_API bool RedrawSite();SIGNAL47_API bool PowerFelt();SIGNAL47_API int32 PowerSagStage(double T);constexpr double PowerToastDelay=1.5;} // SoftGlow: M1-SOFTGLOW-20261122 (cvar s47.m1.SoftGlow, default 1: the town's glow a soft additive dome, 0 = the old ball); FarShade: cvar s47.m1.FarShade, default 1 (the far tall shade's cold fill, 0 = as d166); WhereIAm: M1-WHEREIAM-20261122 (cvar s47.m1.WhereIAm, default 1); Lull: M1-LULL-20261122; PowerFelt: M1-POWERFELT-20261122 (cvar s47.m1.PowerFelt, default 1)
 
 // Freeform only (Tom, 8 November: NIGHT31 proposals 1 to 8, and GEIGER). What can happen out in the night, each a real event in the
 // night's rhythm (Content/Director/director.json, system "night"): asked of FS47Rhythm before it starts, counted when it does, with
@@ -714,6 +714,7 @@ private:
  // M1-WHEREIAM-20261122: a draw turned away for its PLACE (not driving, not in the building, no view) is drawn again among what fits
  // where the player is now, at most three a night. Rhythm, day and tier refusals stand. True when it gave its place to another.
  static bool PlaceRefusal(const FString& Why);
+ static bool SiteMissing(const FString& Why); // M1 proof 22 Nov: the refusal says the place has nothing of its own (s47.m1.RedrawSite)
  static FString PickRedraw(const TArray<FString>& Order,uint32 Sit,const TSet<FString>& Skip);
  bool RedrawForPlace(const FString& Id,const FString& Why);
  int32 RedrawNight=0,RedrawCount=0;double FigureNudgeAt=0;

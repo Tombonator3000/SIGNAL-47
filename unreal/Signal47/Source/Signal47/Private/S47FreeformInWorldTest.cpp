@@ -427,7 +427,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==55)
  {
-  if(Age-At<.7)return;
+  if(Age-At<.7||F.PowerSagging())return; // M1-POWERFELT-20261122: the lights sag about 1.2 s before the cut
   if(!Check(!M->Audio->ReceiverMonitorOn()&&M->Audio->Carrier.Stat->Gain.Value()<.0001,TEXT("feeder power loss silences receiver monitor")))return;
   F.SetPowerFault(false);M->UI->Close(true);
   M->Player->Place(60,60,0);M->Score->Held.FaceQuiet=[] { return 47.; };
