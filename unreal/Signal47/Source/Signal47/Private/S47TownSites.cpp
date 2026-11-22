@@ -184,6 +184,7 @@ namespace S47TownSitesLocal
 		In(1400, 1500, -.7, 150.f);   // the basement corridor (dark in the first night run)
 		{ FSite::FLight L; L.X = PX(-60); L.Z = PZ(1400); L.Up = 3.0; L.Lumens = 700.f; L.Reach = 16; L.bOutside = true; S.Lights.Add(L); }
 	}
+	FVector2D Turn(double X, double Z, double YawDeg);   // (defined below)
 	// The shapes on each site's own ground, before it is turned: x east, z south from the middle given in Spots.
 	void Shape(S47TownSites::FSite& S)
 	{
@@ -208,6 +209,24 @@ namespace S47TownSitesLocal
 				FPart P = Box(L.X, L.Z, 4.3, L.L, 3.3, L.Colour ? L.Colour : ((I % 2) != 0) != L.bSouth ? GreyLight : Grey);
 				P.Yaw = L.Yaw; P.Shell = S47Tripo1115::SingleWidePath(L.L); P.ShellYaw = L.ShellYaw();
 				S.Parts.Add(P);
+				// TRAILERS-SPREAD-20261122 (the 1986 photo target): small weathered steps under each door, a swamp cooler on the roof and a
+				// darker skirting band on both long sides. Only on the spread court (Colour != 0). None is solid (the trailer's own
+				// footprint holds the walker at the wall), each turned with the home about its middle (Turn), so no colliders, nothing per frame.
+				if (L.Colour)
+				{
+					const double Dir = L.bSouth ? -1. : 1.;   // the door side: east on the north row, west on the south
+					const FVector2D Mid(L.X, L.Z);
+					const auto AddOn = [&S, &L, &Mid](double LocalX, double LocalZ, double W, double D, double H, uint32 Colour, double Lift)
+					{
+						const FVector2D At = Mid + Turn(LocalX, LocalZ, L.Yaw);
+						FPart Q = Box(At.X, At.Y, W, D, H, Colour, false); Q.Yaw = L.Yaw; Q.Lift = Lift; S.Parts.Add(Q);
+					};
+					for (const double FromEnd : { 3.7, 12.7 })   // each door's middle, from the lane end along the axis
+						AddOn(Dir * (2.15 + .4), Dir * (L.L * .5 - FromEnd), .8, 1.0, .5, 0x7a6a55, 0);
+					AddOn(Dir * .9, double((I % 3) - 1) * L.L / 12., 1.0, 1.0, .8, 0xb9b2a2, 3.3);
+					const uint32 Band = L.Colour == 0x8fc4bd ? 0x5f9a93 : 0x6f6d66;
+					for (const double Side : { -1., 1. }) AddOn(Side * 2.18, 0, .06, L.L, .6, Band, 0);
+				}
 			}
 			for (const FTrailerCar& Car : Court.Cars) { FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB); P.Yaw = Car.Yaw; S.Parts.Add(P); }
 			// The water tower: four legs, a tank on them, a ladder's worth of height. Only the legs' square stops anyone.
