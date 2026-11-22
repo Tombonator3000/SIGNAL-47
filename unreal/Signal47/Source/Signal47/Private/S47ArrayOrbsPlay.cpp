@@ -102,8 +102,9 @@ bool FS47FreeformDirector::ArrayOrbsHoldsDusk() const
 {
  // M1-ORBS-NIGHT-20261122: the Director's own dusk visit (its schedule) does not run the night before the scenario's first; the one it
  // would have had moves on to the next dusk (DuskOrb.Update), which on night 2 is inside the scenario's hours and counts as its visit.
- if(bAOrbsTest||!FS47ArrayOrbs::OrbsNight()||!ArrayOrbsLive()||!M||!M->Freeform)return false;
- return FS47ArrayOrbs::HoldsOldDusk(FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ // Lead 22 Nov: not held after all. The d165 critic's night 1 had nothing else to see, and Tom wants something every night (17 Nov):
+ // the old dusk lights stay as the first sign before the scenario. Its own nights still get their owed visit (StepArrayOrbs).
+ return false;
 }
 
 bool FS47FreeformDirector::StartArrayOrbsFlat(bool bOwed)
