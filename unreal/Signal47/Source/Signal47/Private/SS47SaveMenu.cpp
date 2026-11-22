@@ -147,7 +147,7 @@ namespace S47SaveMenuLocal
 		auto Make = [Now](const TCHAR* Kind, int32 Slot, double AgoMin, const TCHAR* Chapter, const TCHAR* Place, const TCHAR* Clock, double Play, int32 Tint, const TCHAR* Syn)
 		{
 			FS47SaveMeta M;
-			M.CaseId = 1; M.Kind = Kind; M.Slot = Slot; M.Id = S47Saves::SaveId(1, M.Kind, Slot);
+			M.CaseId = 1; M.Kind = Kind; M.Slot = Slot; M.Id = TEXT("sample-") + S47Saves::SaveId(1, M.Kind, Slot);
 			M.SavedAt = Now - AgoMin * 60000.0; M.Playtime = Play; M.Chapter = Chapter; M.Place = Place; M.Clock = Clock; M.Synopsis = Syn;
 			M.Thumb = ThumbSample(Tint);
 			return M;
@@ -159,7 +159,7 @@ namespace S47SaveMenuLocal
 			TEXT("Night 2. I was at the Alderete farm. I had noticed the animals going quiet. The case file was still open.")));
 		Out.Metas.Add(Make(TEXT("manual"), 1, 1700, TEXT("FREEFORM / DAY 3"), TEXT("Highway south"), TEXT("01:05"), 7260, 2, TEXT("")));
 		FS47SaveMeta Bad;
-		Bad.CaseId = 1; Bad.Kind = TEXT("manual"); Bad.Slot = 2; Bad.Id = S47Saves::SaveId(1, Bad.Kind, 2); Bad.SavedAt = 1; Bad.bChewed = true;
+		Bad.CaseId = 1; Bad.Kind = TEXT("manual"); Bad.Slot = 2; Bad.Id = TEXT("sample-") + S47Saves::SaveId(1, Bad.Kind, 2); Bad.SavedAt = 1; Bad.bChewed = true;
 		Out.Metas.Add(Bad);
 		Out.ActiveCase = 1;
 		Out.Archive.Reset();
@@ -230,6 +230,8 @@ void S47SaveMenu::Open(US47UI* UI, const FS47SaveMenuOpts& O)
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SaveMenuSample")) && S47Bumper::IsToolRun(FCommandLine::Get(), FApp::IsUnattended()))
 	{
 		S47SaveMenuLocal::FillSample(Shown);
+		// no callback may reach the real store: every disk action is left unwired (the menu skips a null one)
+		Shown.OnSave = nullptr; Shown.OnDelete = nullptr; Shown.OnLoad = nullptr; Shown.OnRestore = nullptr; Shown.OnRefresh = nullptr; Shown.OnNewCase = nullptr;
 	}
 	// ui.open(el, o.onBack)
 	UI->Open(SNew(SS47SaveMenu).UI(UI).Opts(Shown), O.OnBack);

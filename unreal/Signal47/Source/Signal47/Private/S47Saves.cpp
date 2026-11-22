@@ -327,8 +327,8 @@ FString S47Saves::Synopsis(const FS47SynopsisIn& In)
 	else if (In.Seen == TEXT("visitors")) Seen = TEXT("company after dark");
 	else if (In.Seen == TEXT("visit")) Seen = TEXT("a visit I had not expected");
 	else if (In.Seen == TEXT("taken")) Seen = TEXT("a gap in the night I cannot account for");
-	else if (!In.Seen.IsEmpty()) Seen = In.Seen.ToLower();
-	else if (In.bNoticed) Seen = TEXT("something out on the land");
+	else if (In.Seen == TEXT("exposed_peak")) Seen = TEXT("being watched out in the open");
+	else if (!In.Seen.IsEmpty() || In.bNoticed) Seen = TEXT("something out on the land");
 	FString Ask;
 	if (In.AskKind == TEXT("look")) Ask = TEXT("Dale wants me outside, looking.");
 	else if (In.AskKind == TEXT("map")) Ask = TEXT("Dale wants it put on the map.");

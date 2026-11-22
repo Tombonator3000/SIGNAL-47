@@ -2129,7 +2129,11 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 			M->Freeform->Happenings->SaveGlance(In.Seen, In.bNoticed);
 		}
 		In.bCaseOpen = M->Freeform->FocusedFieldCase() >= 0 || !M->Freeform->DeadlineLine().IsEmpty();
-		if (M->Freeform->DaleAsks().Num()) In.AskKind = M->Freeform->DaleAsks().Last().Kind;
+		for (int32 I = M->Freeform->DaleAsks().Num() - 1; I >= 0; --I) // the last ask still open tonight
+		{
+			const auto& A = M->Freeform->DaleAsks()[I];
+			if (!A.bDone && A.Night == In.Night) { In.AskKind = A.Kind; break; }
+		}
 		Card.Synopsis = S47Saves::Synopsis(In);
 	}
 	// the picture without what stands over you on waking (story/abduction.ts)
