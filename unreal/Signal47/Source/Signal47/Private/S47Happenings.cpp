@@ -1725,12 +1725,14 @@ bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,d
   FCollisionQueryParams Q(SCENE_QUERY_STAT(S47SeenOwn),true);Q.bFindInitialOverlaps=true;
   for(const TWeakObjectPtr<UPrimitiveComponent>& Ig:Sight.IgnoredComponents)if(const UPrimitiveComponent* C=Ig.Get())Q.AddIgnoredComponent(C);
   const FVector AtUE=S47Three::ToUE(At);
-  for(int32 K=0;K<6;++K)
+  for(int32 K=0;K<12;++K)
   {
    FHitResult H;
    if(!Wd->LineTraceSingleByChannel(H,S47Three::ToUE(From),S47Three::ToUE(End),ECC_Visibility,Q))break;
    UPrimitiveComponent* C=H.GetComponent();if(!C)break;
    Q.AddIgnoredComponent(C);
+   // (SCEN-K-FIX3-20261122: a part of an area not shown now ClearSight looks past as well: AS47Web::OutOfArea)
+   if(M->Web->OutOfArea(C))continue;
    if((!C->IsVisible()||C->bHiddenInGame)&&C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)){Sight.IgnoredComponents.Emplace(C);continue;}
    // (glass and haze ClearSight looks through itself; anything else stops the line, kept for the note below)
    const UMaterialInterface* Mat=C->GetMaterial(FMath::Max<int32>(0,H.ElementIndex));float Op=1;if(Mat)Mat->GetScalarParameterValue(TEXT("Opacity"),Op);
@@ -2910,13 +2912,17 @@ bool FS47Happenings::Due(const FString& Id) const
  const double Gone=Id==TEXT("array_burst")&&PlanNight==1?FMath::Max(Window,FirstBurstUntil):Window;
  return S47Hap::DueAt(H,Start,Gone+SitHeld.FindRef(Id))&&!(Last&&*Last==M->Freeform->Day());
 }
+bool FS47Happenings::ScenarioHolds() const
+{
+ return GradeHolds() // SCEN-GRADE-20261122: nothing starts on top of it (or in its test)
+  ||SMan.Up()        // SCEN-SHADOWMAN-20261121: nothing starts on top of him
+  ||SiegeS.Holds()   // SCEN-SIEGE-20261122: nor on top of the siege
+  ||RHill.Up()       // SCEN-REDHILL-20261122: nor on top of the red light's meeting
+  ||HaulHolds();     // SCEN-HAULROAD-20261122: nothing starts on top of them, nor in its test's night
+}
 bool FS47Happenings::MayStart(const FString& Id)
 {
- if(GradeHolds())return false; // SCEN-GRADE-20261122: nothing starts on top of it (or in its test)
- if(SMan.Up())return false; // SCEN-SHADOWMAN-20261121: nothing starts on top of him
- if(SiegeS.Holds())return false; // SCEN-SIEGE-20261122: nor on top of the siege
- if(RHill.Up())return false; // SCEN-REDHILL-20261122: nor on top of the red light's meeting
- if(HaulHolds())return false; // SCEN-HAULROAD-20261122: nothing starts on top of them, nor in its test's night
+ if(ScenarioHolds())return false; // SCEN-N-FIX3-20261122: the same list FS47Calm asks
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));

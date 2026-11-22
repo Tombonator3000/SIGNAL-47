@@ -5,6 +5,7 @@
 #include "S47Freeform.h"
 #include "S47FarmSite.h"
 #include "S47FreeformDirector.h"
+#include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47Rhythm.h"
@@ -141,7 +142,10 @@ void FS47Calm::Step(double Dt)
 	if (!bAlarmLeft && !bTubeWaits) return;
 	if (M->T < NextTry) return;
 	// N1110: not on top of a reader, a repair or any other open panel, nor a pause, a visit or anything the Director holds
-	if (F->Held() || M->ModalOpen() || M->OneAtATime() || (F->Taken && F->Taken->Busy()) || (F->FarmSite && F->FarmSite->VisitWantsGround())) { NextTry = M->T + 5.; return; }
+	// SCEN-N-FIX3-20261122 (d174, scenario N stage 12): nor on top of a scenario's meeting (FS47Happenings::ScenarioHolds, the list its
+	// MayStart asks): "just a jackrabbit" with the figures on the shoulder, and its 90 s rest shut the meeting's room for a danger.
+	if (F->Held() || M->ModalOpen() || M->OneAtATime() || (F->Taken && F->Taken->Busy()) || (F->FarmSite && F->FarmSite->VisitWantsGround())
+		|| (F->Happenings && F->Happenings->ScenarioHolds())) { NextTry = M->T + 5.; return; }
 	if (!GapOK(LastAlarm, Clock)) return;  // N1110: two alarms are at least twenty minutes of the clock apart
 	NextTry = M->T + 5.;
 	if (H > 25.5) return;
