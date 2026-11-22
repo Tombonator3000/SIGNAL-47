@@ -127,9 +127,9 @@ struct FS47NbWorkItem
 	bool bDone = false, bCanFollow = false, bEarlier = false, bFollowed = false; bool bCard = false; // bCard: a job card, folded under one line on NOW (PT-NOTEBOOK-20261109)
 };
 struct FS47NbWhat { FString Section, Name, Line, Note; }; /* NOTEBOOK-20261118: a line of WHAT on WHO & WHAT's facing page (Freeform): Section "kinds" (Name "CE-2", Line its plain definition, Note how many and when) or "places" (Name the place, Note how often and when), only from records already kept (S47Marginalia::KindsMet, PlacesMet) */ struct FS47NbGuideEntry { FString Id, Title, Text; }; struct FS47NbEvent { FString When, Place, Kind, Text; bool bOwn = false; }; // D48-20261110: one line of the EVENTS page (D46-19)
-struct FS47NbExtras
+struct FS47NbScare { int32 Night = 0; double Clock = 0; FString Kind; }; /* NOTEBOOK-NOW-20261122 (A16 b): a scare the night log met (FS47NightLog::Events: a figure, lights, sounds, time not accounted for; no hearsay, none of the player's own entries): its night (FS47FreeformSession::NightOf), its clock and its kind (S47NbUnease::ScareKind). On one line, so that the generated header's lines stay. */ struct FS47NbExtras
 {
-	bool bFreeform = false;
+	bool bFreeform = false; int32 UneaseDay = 0, UneaseNight = 0; uint32 UneaseSeed = 0; TArray<FS47NbScare> Scares; // NOTEBOOK-NOW-20261122 (A16 b, S47NotebookUnease.h): what the book's unease reads, Freeform only and nothing saved: the shift day (the week it wears with), tonight's night, the game's seed (where the stains fall) and the scares met (the margin's pencil)
 	TArray<FS47NbWorkItem> WorkItems;
 	TArray<FS47NbGuideEntry> GuideEntries;
 	TFunction<int32(const FString&)> HintLevel, RevealHint;
