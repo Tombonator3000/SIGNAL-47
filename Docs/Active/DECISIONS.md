@@ -454,7 +454,7 @@ Toms føring: «spenning og skummelt slår faste regler». En uavhengig skrekk-k
 
 ## Tom 21. november: ett scenario per vesen
 
-Tom svarte «Ja til alt» på spørsmålene i [ALIEN_SCENARIOS_20261121](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#toms-svar-21-november-ja-til-alt). Toms liste med tolv typer er den gjeldende typelista. Pale One oppreist kommer inn i Freeform. C, F og G er planlagte oppdrag; A, B, E og H er tilfeldige stedsbesøk. Rekkefølgen stokkes av frøet innenfor ukas farenivå. Nattens vesen styrer stedsbesøket (`LeanVisit`). Skyggemannen kan gi tapt tid eller jakt. Når spilleren svarer lysene med lykta (H), blir natta mer utsatt; ingen bortføring direkte. De fem Tripo-figurene (J–N) kommer etter natt 30 med egne mapper. Spilleren er fortsatt ubevæpnet.
+Tom svarte «Ja til alt» på spørsmålene i [ALIEN_SCENARIOS_20261121](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#toms-svar-21-november-ja-til-alt). Toms liste med tolv typer er den gjeldende typelista. Pale One oppreist kommer inn i Freeform. C, F og G er planlagte oppdrag; A, B, E og H er tilfeldige stedsbesøk. Rekkefølgen stokkes av frøet innenfor ukas farenivå. Nattens vesen styrer stedsbesøket (`LeanVisit`). Skyggemannen kan gi tapt tid eller jakt. Når spilleren svarer lysene med lykta (H), blir natta mer utsatt; ingen bortføring direkte. De fem Tripo-figurene (J–N) kommer etter natt 30 med egne mapper. Spilleren er fortsatt ubevæpnet. (22. nov: J–N kommer fra uke 2, se «Scenario J–N fra uke 2» nederst.)
 
 ## Økonomi, godkjent 21. nov (ECON-TUNE21-20261121)
 
@@ -475,3 +475,27 @@ Projeksjon, saldoendring per uke etter ukeregningen (regnet fra loggen: 20/18/18
 | Pult + felt, etter, østgreina reparert i uke 2 ($50 releer) | +118 | +55 | +90 | +69 | $394 |
 
 Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkende), og kostnadene gir et lite men ekte rom for feltarbeid ($16–$25 i uka mer enn ren pult; før var feltarbeid omtrent uten gevinst i penger, som i R3-kritikken). Feltarbeidets egentlige gevinst er utstyr, mysterium og alternativ til pulten, ikke penger; hvis Tom vil at felt skal betale tydeligere i penger, er neste knapp feltgodtgjørelsen ($60 → $75), ikke flere kortsatser. Selvtester: `FS47FreeformSession` (ECON-TUNE21: et forsiktig pultuke-regnestykke ligger under $150 og over null i uke 1–8, og de gamle tallene lå over $150); selvtestene som låser lønns- og tariffverdier sjekker begge bryterstillinger.
+
+## 22. november 2026: første natt og fotobeslutninger (Tom)
+
+- **«Natt én er én linje» (FIRST-HOUR-20261122):** Tom valgte forslag 1 fra designpanelet («Ta nr 1»). Første natt bindes til én peiling:
+  - middagsstrimmelens linje mot Baca-vindmølla
+  - Alderete-gården i krysset kl. 22
+  - radioen som våkner med de tre pulsene
+  - lys i låven som svarer i treer
+  - en figur som bare forstørreren finner
+  - morgenoverlevering med lønnsslipp, telex og sak
+  - for den som blir hjemme: parabolen som snur kl. 00:41
+
+  Gjelder bak `s47.loop.FirstHour`. Forslaget står i skiftets notater; gjennomføringen i STATUS når den er levert.
+- **PHOTO-OWN-20261120, to av valgene:** Tom 22. nov: «La kameraet ligge i foto lab. Ward kommenter beste bilde.»
+  - Kameraet blir i fotolabben, ikke i jeepen fra start.
+  - Wards ukesvar leser ukens beste fremkalte bilde i observasjonsord, uten å navngi vesen eller gi fasit (`s47.photo.WardReads`).
+  - De andre valgene i PHOTO-OWN står fortsatt åpne.
+- **Scenario J–N fra uke 2 (Tom 22. nov: «Godtar fra uke 2»).** Dette erstatter regelen om at de fem Tripo-vesenene først kom etter måned 1.
+  - Uke 2: M (det røde lyset) og J (graden).
+  - Uke 3: K (pumpa ved karet), andre netter enn vannkaret.
+  - Uke 4: L (beleiringen) og N (veien for lastebilene).
+  - Uke 1 er fortsatt uten fare. Ingen av J–N tar spilleren før natt 22.
+  - Ett scenario per natt, ikke på samme sted samme natt som A–I, og stokket innenfor uka.
+  - Etter natt 30 fortsetter de som før. Gjelder bak `s47.scen.EarlyJN`, der 0 gir natt 31 og utover.

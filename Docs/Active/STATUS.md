@@ -6,6 +6,60 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 18:21 (d177), versjon 0.9.177
+
+- **Trailerparken med Codex' teksturer** (`s47.town.TrailerTextures`): kledning i seks falmede farger, trim, dører, sokkel, takbelegg, klinket tank og rustent tårnstål, betong og caliche-grus (32 teksturer, 15 materialer). Lit-masteren har ingen AO-inngang, så AO er bakt inn i grunnfargen før import (`bake_ao.py`).
+- **Romvesenscenariene J–N fra uke 2** (`s47.scen.EarlyJN`, Toms valg 22. nov): J og M 2–3 netter i uke 2, K i uke 3, L og N i uke 4, pluss de sene vinduene etter natt 30 som før. Ny felles regel (`S47EarlyJN`) holder dem unna hverandre og unna A–I samme natt og sted (350 m). Ingen tar spilleren før natt 22.
+- **Månedsprøven** går nå gjennom ROUTING 7, rulleteksten, Skip og Continue-siden (LOOP-R12A); INVASION-låsen har egne selvtester. Ikke kjørt som nattjobb ennå.
+- **Natt én** står fortsatt av (`s47.loop.FirstHour 0`); prøven feilet på fire punkter, rettinger ligger på grenen `claude/firsthour-fix2-20261122` til neste bygg.
+- Prøver før gate: selvtest 0 feil, Haulroad (N) 27/27, Alderete 54/54. Full gate PASS. Levering stoppet først på frysen fordi `Content/TrailerPark` ikke var i Git; mappa er sjekket inn (LFS) og leveringen kjørt på nytt. Ikke spilt av menneske.
+
+## Installert 22. november kl. 17:01 (d176), versjon 0.9.176
+
+- «Natt én er én linje» (`s47.loop.FirstHour`, Toms valg 22. nov) er bygget, men står AV som standard. Egenprøven viste at utbruddet kl. 22 ble holdt av kulebesøket i skumringen. Det er rettet på grenen og kommer i d177, slått på når prøven består.
+- Scenario N: går spilleren mot skikkelsene, løper alle. Bare en som har kommet bort av seg selv, kan man prøve å ta.
+- Full gate PASS, pakke installert. Ikke spilt av menneske.
+
+## Installert 22. november kl. 15:44 (d175), versjon 0.9.175
+
+- To spillfeil som gjorde funn umulige, er rettet:
+  - Siktlinjer stopper ikke lenger i deler av et område som ikke vises. Den gamle Roswell-veiens skjulte bakke blokkerte sikten ved vanntråget omtrent 1 m over bakken. Skjulte vegger og bokser i området spilleren står i, blokkerer som før.
+  - Falske alarmer («bare en jakthare») venter mens et scenariomøte pågår. Før startet de en hvilepause på 90 s som varte lenger enn møtet, så skikkelsene på veiskulderen (N) aldri kom til.
+- Scenario K består nå hele prøven (27 PASS). Forhåndssjekk: selvtest 0 feil, L 21 PASS.
+- Full gate PASS, pakke installert. Ikke spilt av menneske.
+
+## Installert 22. november kl. 14:46 (d174), versjon 0.9.174
+
+- Arcadekabinettet våkner (`s47.town.ArcadeWakes`):
+  - Dineren er åpen hele natta, så kabinettet står uten strøm fra kl. 01.
+  - Én natt i uka fra natt 3, mellom 01:00 og 03:15, slår det seg på av seg selv med en melodi og en radarskjerm. Viseren peker mot peilingen spilleren jakter på, og tikkene følger signalets rytme.
+  - Bruk gir en rekordliste med spillerens egne initialer øverst.
+  - Følger: notat, Dales kommentar neste kveld og en klage på morgenarket.
+  - Melodien er laget i kode og ventet på Toms lytting (WAV sendt 22. nov).
+- Egne bevismapper for J–N (visir, klør, beleiring, rød dis, transportvei). Fotoet av hver Tripo-figur gjelder nå sin egen skapning.
+- Ward leser ukens beste fremkalte bilde i ukesvaret (`s47.photo.WardReads`, Toms beslutning 22. nov). Et godt bilde gir litt tillit. Uten bilde peker hun mot fotolabben.
+- VHS-menyen pusset: kassettrygger med vindu, ravfarget linje for kassetten i spilleren, blå VCR-skjerm med PLAY, og siste kassett med synopsis under «Continue».
+- J–N:
+  - Figuren ved Baca har egne teksturer og lys.
+  - Stripen på åsen er svidd jord og strå.
+  - Saltsteinen ved karet er gårdens modell.
+  - J venter på shaderne før bildene.
+  - K og N fikk spillfeilrettinger: mudderet i skråning, og panserets sikt forbi bilens skjulte boks.
+- Forhåndssjekk i worktree: selvtest 0 feil, J 32 PASS. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
+## Installert 22. november kl. 13:54 (d173), versjon 0.9.173
+
+- Fem nye romvesenscenarier fra natt 31 (J–N i [ALIEN_SCENARIOS](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#4-de-fem-figurene-fra-tripo-scenarier-etter-måned-1)), skrevet av Opus, hver med egen cvar og egen prøve. Farereglene gjelder som før: bortføring bare gjennom den felles porten.
+  - J, linja som aldri ble lagt (`s47.scen.Grade`): et mørkt objekt på den gamle graden med en kort figur ved siden av. Går spilleren for nær, holdes beina i 6–8 s, varslet 1,5 s før. Etterpå ligger fire hull med svidd grus der, og geigertelleren slår ut. Prøven: 30 PASS.
+  - K, pumpa ved karet (`s47.scen.Pump`): prøven består til trinn 14. Trinn 15 (sporene i gjørma om dagen) er rettet i d174.
+  - L, beleiringen ved Baca (`s47.scen.Siege`): 21 PASS.
+  - M, det røde lyset på åsen (`s47.scen.RedHill`): 22 PASS.
+  - N, veien for lastebilene (`s47.scen.Haulroad`): prøven består til trinn 4. Sporene på panseret er rettet i d174; to spillfeil hindret at spilleren kunne finne dem.
+  - De to nye fangerne (J og M) er slått sammen i den felles fanger-lista.
+- Liv i trailerparken (`s47.town.TrailerLife`): TV-flimmer i tre vinduer og en leselampe i ett. En gammel countrysang spiller lavt fra én trailer og tier når noe skal skje. En hund bjeffer ved hundehuset.
+- Verandagloriene står ute foran endeveggen, ikke inni den, og gloriene er sterkere som standard.
+- Første gateforsøk stoppet på en selvtestkontroll i J (et tidssteg). Rettet. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 12:07 (d172), versjon 0.9.172
 
 - Trailerparken om natta (`s47.town.TrailerHalos`):
