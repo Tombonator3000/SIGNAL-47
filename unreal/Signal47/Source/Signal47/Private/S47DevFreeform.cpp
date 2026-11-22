@@ -1842,6 +1842,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddTripoNew(E);
  AddTripo5(E);
  AddRedHill(E); // SCEN-REDHILL-20261122
+ AddHaulroad(E); // SCEN-HAULROAD-20261122
  AddReach(E);
  AddWorldFixes(E);
  AddSaroFixes(E);

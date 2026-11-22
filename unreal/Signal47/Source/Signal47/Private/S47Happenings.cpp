@@ -1271,6 +1271,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
  SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=YardSwingDir=YardSwingBeat=0;YardUp=0;YardCallTry=YardSwingAge=YardSwingPrev=YardBellKick=0; // SCEN-SCHOOLYARD-20261121
  SMan.Reset();bShadowShown=bShadowLoop=bShadowProj=false;ShadowTipNight=0;ShadowRaggedNext=0; // SCEN-SHADOWMAN-20261121
+ Haul.Reset();bHaulTest=false;HaulW.Reset(); // SCEN-HAULROAD-20261122
  Ce5L.Reset();ExN.Reset();bCe5Shown=false;Ce5Blink=0;Ce5Pip=0;ExShown=ExPhase=ExTimes=ExBlink=ExDish=ExVariant=0;ExArea.Empty();bExTruckLit=bExCattle=bExPrints=bExMorning=false;ExNoteClock=0; // SCEN-CE5-20261121
  RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
@@ -1284,6 +1285,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   CMan.Load(S47J::Obj(Saved,TEXT("cairnman"))); // SCEN-CAIRN-20261121 (optional: an older save has none)
   SYard.Load(S47J::Obj(Saved,TEXT("schoolyard"))); // SCEN-SCHOOLYARD-20261121 (optional)
   SMan.Load(S47J::Obj(Saved,TEXT("shadowman"))); // SCEN-SHADOWMAN-20261121 (optional)
+  Haul.Load(S47J::Obj(Saved,TEXT("haulroad"))); // SCEN-HAULROAD-20261122 (optional)
   Ce5L.Load(S47J::Obj(Saved,TEXT("ce5")));ExN.Load(S47J::Obj(Saved,TEXT("exposed"))); // SCEN-CE5-20261121 (optional)
   RHill.Load(S47J::Obj(Saved,TEXT("redhill"))); // SCEN-REDHILL-20261122 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
@@ -1427,6 +1429,7 @@ S47J::FObj FS47Happenings::Save() const
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
  if(const S47J::FObj G=SYard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("schoolyard"),G); // SCEN-SCHOOLYARD-20261121
  if(const S47J::FObj G=SMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("shadowman"),G); // SCEN-SHADOWMAN-20261121
+ if(const S47J::FObj G=Haul.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("haulroad"),G); // SCEN-HAULROAD-20261122
  if(const S47J::FObj G=Ce5L.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("ce5"),G); // SCEN-CE5-20261121
  if(const S47J::FObj G=ExN.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("exposed"),G);
  if(const S47J::FObj G=RHill.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("redhill"),G); // SCEN-REDHILL-20261122
@@ -1591,6 +1594,7 @@ void FS47Happenings::FillMap(FS47MapView& View) const
    P.bHeard=true;View.Pins.Add(P);
   }
  }
+ FillHaulroadMap(View); // SCEN-HAULROAD-20261122: the trail's bearing, the holes
 }
 
 // ---------------------------------------------------------------- the world
@@ -1676,8 +1680,12 @@ void FS47Happenings::Room6Card(FProp& P,bool bWindow)
 }
 bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
 {
- if(!M||!M->Night||!M->Freeform||!M->World||!Seen(At,Range,Deg))return false;
- const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+ return M&&M->Night&&SeenLit(M->Night->GlimpseIn(true).Cam,At,Range,Deg,How,Own);
+}
+// SCEN-HAULROAD-20261122 (review): the same with the camera the caller has read once (GlimpseIn copies the area and makes its ground each time).
+bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
+{
+ if(!M||!M->Night||!M->Freeform||!M->World||!S47Facing(Cam,At,Range,Deg))return false;
  FLightOn L;L.Hour=S47Hap::HourOf(M->Freeform->Clock());L.bOwn=(How&LitOwn)!=0;
  const FVector To=At-Cam.Pos;const double Dist=To.Size();
  const auto Off=[](const FVector& Dir,const FVector& V){return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Dir.GetSafeNormal(),V.GetSafeNormal()),-1.,1.)));};
@@ -2409,6 +2417,7 @@ void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
   for(const FProp::FLamp& L:P->Lamps)if(const UPointLightComponent* Lit=L.L.Get())if(Lit->IsRegistered()&&Lit->IsVisible()&&Lit->Intensity>0)S.Lights.Add(Lit->GetComponentLocation());
   if((S.Box.IsValid&&S.Parts.Num())||S.Lights.Num())Out.Add(MoveTemp(S));
  }
+ HaulroadPhotoSubjects(Out); // SCEN-HAULROAD-20261122: the figures on the road south of Caliche (glimpse_petare)
 }
 void FS47Happenings::ShowProp(FProp& P,bool bOn)
 {
@@ -2864,6 +2873,7 @@ bool FS47Happenings::MayStart(const FString& Id)
  if(SMan.Up())return false; // SCEN-SHADOWMAN-20261121: nothing starts on top of him
  if(SiegeS.Holds())return false; // SCEN-SIEGE-20261122: nor on top of the siege
  if(RHill.Up())return false; // SCEN-REDHILL-20261122: nor on top of the red light's meeting
+ if(HaulHolds())return false; // SCEN-HAULROAD-20261122: nothing starts on top of them, nor in its test's night
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
@@ -3273,6 +3283,7 @@ void FS47Happenings::Step(double Dt)
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
  StepShadowMan(Dt); // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): its own nights (22 to 30), hours and rules; the chase and the lost time are the night's danger and ask for it
+ StepHaulroad(Dt); // SCEN-HAULROAD-20261122 (S47HaulroadPlay.cpp): scenario N, nights 36 to 46 from 22:00; the lift and the lunge are the night's danger and ask for it
  StepCe5(Dt); // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H, its own nights and hours; its answer makes the night exposed
  StepExposed(Dt); // the exposed night and its dread ladder, until the morning's traces
  StepRedHill(Dt); // SCEN-REDHILL-20261122 (S47RedHillPlay.cpp): scenario M, nights 35 to 45, 22:00 to 03:00; its faint and its taking are the night's danger and ask for it
@@ -8031,6 +8042,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=FS47SchoolYard::SelfTest(Lines); // SCEN-SCHOOLYARD-20261121
  OK&=FS47FarSigns::SelfTest(Lines); // M1-FARSIGNS-20261121
  OK&=FS47ShadowMan::SelfTest(Lines); // SCEN-SHADOWMAN-20261121
+ OK&=FS47Haulroad::SelfTest(Lines); // SCEN-HAULROAD-20261122
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  OK&=FS47RedHill::SelfTest(Lines); // SCEN-REDHILL-20261122
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).

@@ -101,6 +101,7 @@ private:
  // SCEN-REDHILL-20261122: scenario M from F10, in "Scenarios after night 30 (J-N)": the red point from SARO's yard, the foot, the mist, the
  // stripe by daylight, each at its hour at the scenario's place (S47RedHillDev.cpp).
  void AddRedHill(FS47DevEvents& E);
+ void AddHaulroad(FS47DevEvents& E); // SCEN-HAULROAD-20261122: "Scenarios", scenario N on the road south of Caliche (S47HaulroadDev.cpp)
  // T16 (Tom's test, 7 November): how far one gets from the farm every way on foot and at the wheel, and what stops it; the sky's
  // formations and preview, the highway both ways, the Pale One, each by the menu's own line and read back; S47ReachDev.cpp.
  void AddReach(FS47DevEvents& E);
