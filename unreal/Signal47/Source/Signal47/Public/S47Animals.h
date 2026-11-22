@@ -75,6 +75,12 @@ public:
 	 *  (night only, off the towns and the buildings) a coyote 18 to 30 m off stops and stares at the player for Lead seconds, then
 	 *  runs. False with Why: no cover or room here, one is out already, not outdoors. */
 	bool Warn(bool bBirds, const FVector& Threat, double Lead, FString& Why);
+	/** TOWN-HUMOUR-20261122 (S47TownHumour, s47.town.Humour): Caliche's east-side dog gallops from FromRoad (road-local) home to its place with a
+	 *  man's hat in its mouth, and the hat lies on the ground by its place until LieUntil (the hour, 0 to 24), the area changes or a reset.
+	 *  The rigged dog only: false with Why when this build has none, or one is running already. */
+	enum class EHat : uint8 { None, Run, Lies };
+	bool HatRun(const FVector2D& FromRoad, double LieUntil, FString& Why);
+	EHat HatState() const { return Hat.Mode; }
 
 	// ---------- the pure rules (tested) ----------
 	/** Flat, away from From, from At. */
@@ -175,6 +181,11 @@ private:
 	void PlayRig(FRig& Rig, const TCHAR* Clip, double Pace);
 	void PlaceRig(FRig& Rig, const FVector& FeetThree, double YawDeg);
 	void StepDogBody(double Dt);
+	// TOWN-HUMOUR-20261122: the hat the dog runs off with (a crown and a brim), and how far along its run it is
+	struct FHat { EHat Mode = EHat::None; FVector2D From = FVector2D::ZeroVector; double T = 0, Len = 1, Until = 0, Ground = 0, GroundIn = 0, Yaw = 0; TWeakObjectPtr<UStaticMeshComponent> Crown, Brim; } Hat;
+	bool StepHat(double Dt);
+	void ShowHat(bool bOn);
+	void PutHat(const FVector& AtUE, const FRotator& Rot);
 
 	// F10: what it is to react to once it is in place
 	double DevCoveyIn = -1, DevCoyoteIn = -1, DevDogIn = -1;

@@ -99,6 +99,9 @@ struct FS47SiegeWorld
  const S47TownSites::FSite* Site=nullptr;bool bSiteLooked=false;
  FVector2D ShackSpot=FVector2D::ZeroVector;
  TSharedPtr<uint8> Alive=MakeShared<uint8>(0);
+ // FIGURE-LIFE-20261122 (S47FigureLife, s47.scen.Life): each body's breath, sway and capped turn to the eye (a move to another opening is a
+ // cut: there at once, facing in). Not saved: shown again it starts still.
+ S47FigureLife::FLife Life[NShown];
  FS47SiegeWorld(){for(int32 J=0;J<NOpen;++J){Foot[J]=Look[J]=FVector::ZeroVector;RoadFoot[J]=FVector2D::ZeroVector;}for(int32 S=0;S<NShown;++S)FigAt[S]=FVector::ZeroVector;}
 };
 namespace S47SiegePlayLocal
@@ -203,7 +206,7 @@ void FS47Happenings::SiegeStop()
  // The first body is the shared glimpse prop (Tom's figure): put away here too, or it stays at the window (the frame's own hide asks
  // only while it is drawn).
  if(W.bFig[0]&&IsValid(M)&&IsValid(M->Web.Get()))if(FProp* P=FindProp(FString(S47SiegePlayLocal::Body)))ShowProp(*P,false);
- for(int32 S=0;S<FS47Siege::MostShown;++S)W.bFig[S]=false;
+ for(int32 S=0;S<FS47Siege::MostShown;++S){W.bFig[S]=false;W.Life[S].Reset();}
  W.bAny=false;W.bOursTaking=false;
 }
 void FS47Happenings::SiegeReset()
@@ -736,6 +739,7 @@ void FS47Happenings::StepSiege(double Dt)
  for(int32 S=0;S<FS47Siege::MostShown;++S){W.Jolt[S]=FMath::Max(0.,W.Jolt[S]-Dt*2.6);W.LitK[S]=FMath::Max(0.,W.LitK[S]-Dt*.9);}
  if(W.LuredFor>=0)W.LuredFor+=Dt;
  if(O.OutNear<=0)W.bOutAt=false;
+ const bool bLifeOn=S47FigureLife::Enabled(); // (FIGURE-LIFE-20261122: read once a frame)
  for(int32 S=0;S<FS47Siege::MostShown;++S)
  {
   bool bShow=false;FVector At=FVector::ZeroVector;
@@ -770,6 +774,20 @@ void FS47Happenings::StepSiege(double Dt)
   // Facing the eye; rocked back by the shot.
   const FVector To=W.Eye-At;const double Yaw=FMath::Atan2(To.X,To.Z);
   const FQuat Tilt=W.Jolt[S]>0?FQuat(FVector(FMath::Cos(Yaw),0,-FMath::Sin(Yaw)),-.32*W.Jolt[S]):FQuat::Identity;
+  // FIGURE-LIFE-20261122: with the eye near (and s47.scen.Life), its breath and quick, small sway, its head (its whole body) coming round
+  // to the eye at the glass no faster than its own rate, and the shot's rock about the way it is drawn facing; worked out at most 30 times
+  // a second and posed only then (or while the shot rocks it). Otherwise exactly as before.
+  S47FigureLife::FLife& Lf=W.Life[S];
+  const bool bLife=bShow&&!(S==0&&W.bBodyMissing)&&S47FigureLife::Live(bLifeOn,true,FVector::Distance(W.Eye,At));
+  bool bLifePose=false;
+  if(bLife)
+  {
+   Lf.Use(S47FigureLife::EKind::Kelly,S47FigureLife::SeedFor(F->Seed(),S47FigureLife::EKind::Kelly,S));
+   const double Faced=Lf.Ready()?Lf.Pose().Yaw:Yaw;
+   const FQuat LifeTilt=W.Jolt[S]>0?FQuat(FVector(FMath::Cos(Faced),0,-FMath::Sin(Faced)),-.32*W.Jolt[S]):FQuat::Identity;
+   bLifePose=Lf.Step(Dt,At,Yaw,LifeTilt);
+  }
+  else Lf.Reset();
   const float Glow=float(PaleBase+PaleLit*W.LitK[S]);
   // Its night light (SCEN-JN-LOOK-20261122): from above, on the side of the one looking; more while a light is on it.
   const FVector KeyAt=KeyFrom(At,W.Eye),KeyAim=At+FVector(0,KeyAimUp,0);
@@ -780,7 +798,8 @@ void FS47Happenings::StepSiege(double Dt)
    FProp* P=W.bBodyMissing||(!bShow&&!W.bFig[S])?nullptr:bShow?Prop(BodyKind):FindProp(BodyKind); // (Tom's figure is private: a build without it asks no more)
    if(P)
    {
-    if(bShow)PoseProp(*P,At,Yaw,Tilt);
+    if(bShow&&bLife){if(bLifePose){const S47FigureLife::FPose& L=Lf.Pose();PoseLife(*P,L.Foot,L.Yaw,L.Tilt,L.Scale);}}
+    else if(bShow)PoseProp(*P,At,Yaw,Tilt);
     ShowProp(*P,bShow); // (hidden: its beam and its pale are put out with it)
     if(bShow){PropSheen(*P,Pale,Glow);PropBeam(*P,KeyAt,KeyAim,KeyCd,KeyRadiusM);}
    }
@@ -789,7 +808,12 @@ void FS47Happenings::StepSiege(double Dt)
   }
   else if(UStaticMeshComponent* B2=W.Body2.Get())
   {
-   if(bShow)
+   if(bShow&&bLife)
+   {
+    if(bLifePose){const S47FigureLife::FPose& L=Lf.Pose();double E[16];S47Three::Compose(L.Foot,L.Turn(),L.Scale,E);B2->SetWorldTransform(S47Three::MatToUE(E));}
+    if(UMaterialInstanceDynamic* Sh=W.Sheen2.Get())Sh->SetScalarParameterValue(TEXT("Brightness"),Glow);
+   }
+   else if(bShow)
    {
     double E[16];S47Three::Compose(At,Tilt*S47Three::Euler(0,Yaw,0),FVector(1),E);B2->SetWorldTransform(S47Three::MatToUE(E));
     if(UMaterialInstanceDynamic* Sh=W.Sheen2.Get())Sh->SetScalarParameterValue(TEXT("Brightness"),Glow);

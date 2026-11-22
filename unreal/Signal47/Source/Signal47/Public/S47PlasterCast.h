@@ -31,8 +31,9 @@ class FS47FreeformWorld;
 namespace S47Cast
 {
  // What the cast shows: the small narrow bare foot, one of the prints in fours, the long narrow one, a pressed mark (a landing's
- // foot, a farm mark), a cow's hoof.
- enum class EShape : int32 { Small=0, Low, Tall, Pad, Hoof, Count, None=-1 };
+ // foot, a farm mark), a cow's hoof. COW-TRACKS-20261122: a clawed print (the claw trail up out of the arroyo, the grooves in the mud
+ // at scenario K's water), saved by its id "claw" (an older save has none).
+ enum class EShape : int32 { Small=0, Low, Tall, Pad, Hoof, Claw, Count, None=-1 };
  // One place a cast can be poured, as a hook offers it. Ref: the print's own id, once a night ("grey_errand_d3", "road_tracks_d4");
  // Kind: what left it, as a field source's kind; Place: its title; TagKey, Who: the dossier's find of it, if it is one, and its kind
  // (the cast files it there with its source); At: where the cast lies, three-space in the scene now; Night; Until: the clock it is
@@ -98,6 +99,14 @@ namespace S47Cast
  SIGNAL47_API FString DiscardToast(int32 N,EShape Shape);
  SIGNAL47_API FString LostToast(int32 N);
  SIGNAL47_API FString RainComing(); // after the ground's prompt when rain is due before the plaster would set
+ // COW-TRACKS-20261122 (s47.cast.CowTracks): a hoof cast is filed as ordinary livestock, the control (said after its notebook line and
+ // its toast, and on its row in the file's entry); a clawed cast is filed with the unknown whose find it is (FS47FreeformSession::
+ // LiftCast tags that find when it has not been yet, so that the cast goes in its file).
+ SIGNAL47_API bool Controls(EShape Shape);   // the hoof, with the cvar on
+ SIGNAL47_API bool FilesUnknown(EShape Shape); // the clawed print, with the cvar on
+ SIGNAL47_API FString ControlNote();         // " Filed with ordinary livestock: a control. Not one of the unknowns."
+ SIGNAL47_API FString ControlRow();          // "ORDINARY LIVESTOCK, A CONTROL"
+ SIGNAL47_API FString ClawFiledToast();      // after the lifted toast of a clawed cast filed now
  // When a spoilt cast's puddle is gone (and its row with it): the print's own clock, at most twelve hours after it was poured.
  SIGNAL47_API double SpoiltGoneAt(double PouredAt,double Until);
  SIGNAL47_API TArray<FString> Words(); // every word the casts can show (S47Dossier::LintWords checks them)

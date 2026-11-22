@@ -2,6 +2,8 @@
 #include "CoreGlobals.h"
 #include "S47Ambience.h"
 #include "S47Attention.h"
+#include "S47CowTracks.h"
+#include "S47PlasterCast.h"
 #include "S47Audio.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
@@ -65,11 +67,15 @@ struct FS47PumpWorld
  bool bFigShown=false,bRipple=false,bFlicker=false,bHand=false,bBucket=false,bMud=false,bCan=false;
  bool bSightNoted=false; // (in view and not seen: logged once a meeting)
  int32 MudNoted=0;       // (the mud where it stood in view and not seen: logged once for the meeting's night)
+ FVector MudAt=FVector::ZeroVector;double MudYaw=0; // COW-TRACKS-20261122: where the mud is laid now (three-space, and its turn), for the plaster
  // The lift: the walker held, its view before, where the eye was.
  bool bHook=false;TWeakObjectPtr<AS47Walker> Hooked;TFunction<bool(double,const FVector2D&,const FVector2D&,FS47View&)> Prev;
  FVector StartEye=FVector::ZeroVector;double StartYaw=0,StartPitch=0,LiftK=0,LiftT=0;
  // A taking begun by it, until it is over (its terms then let go), and the night it was.
  bool bTakeOn=false;int32 TakeNight=0;
+ // FIGURE-LIFE-20261122 (S47FigureLife, s47.scen.Life): its breath, sway and capped turn, the glide of its step, and how far it has reared
+ // (0 to 1, eased: the rear never a jump). Not saved: shown again it starts still.
+ S47FigureLife::FLife Life;double RearK=0;
 };
 namespace S47PumpPlayLocal
 {
@@ -161,6 +167,25 @@ bool FS47Happenings::PumpWater(double& OutX,double& OutZ) const
  if(const FS47Places::FDef* D=FS47Places::Def(Id)){OutX=D->X;OutZ=D->Z;return true;}
  return false;
 }
+void FS47Happenings::PumpCastGround(TArray<S47Cast::FGround>& Out) const
+{
+ // COW-TRACKS-20261122: the four claw grooves in the mud (MudMarks' last, the patch turned toward the water as the morning draws it)
+ // (where the morning laid it: nothing asked of the land and no string made unless the player stands at it)
+ if(!PumpW||!PumpW->bMud||!M||!M->Player||!S47CowTracks::Enabled())return;
+ const int32 Met=PumpS.MetNight();
+ const FVector MudAt=PumpW->MudAt;
+ if(Met<=0||FVector2D::Distance(FVector2D(MudAt.X,MudAt.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z))>S47CowTracks::OfferM)return;
+ const FVector Grooves=MudAt+FQuat(FVector(0,1,0),PumpW->MudYaw).RotateVector(S47PumpPlayLocal::MudMarks[3]);
+ const FString Water=PumpPlace();
+ const FS47Places::FDef* D=FS47Places::Def(Water);
+ S47Cast::FGround G;
+ G.Ref=S47PumpPlayLocal::Key(TEXT("grooves"),Met);G.Kind=TEXT("pump");G.Place=D?FString(D->Title):Water;
+ if(S47Dossier::LaterOwn()){G.TagKey=S47PumpPlayLocal::Key(TEXT("mud"),Met);G.Who=S47Dossier::EKind::Claws;}
+ G.Shape=S47Cast::EShape::Claw;G.At=Grooves;G.Night=Met;
+ // gone with the mud: the morning after the last night it keeps (FS47Pump::SignsDays, the nights roll at 08:00)
+ G.Until=(Met+FS47Pump::SignsDays)*86400.+8*3600.;
+ Out.Add(G);
+}
 bool FS47Happenings::PumpFigure(double& OutX,double& OutZ) const
 {
  if(!PumpS.Up())return false;
@@ -199,6 +224,7 @@ void FS47Happenings::PumpStop()
   if(W.bTakeOn&&M->Freeform&&M->Freeform->Taken&&!M->Freeform->Taken->Busy())M->Freeform->Taken->NextTerms.Reset();
  }
  W.bBuzz=W.bFlicker=false;W.bFigShown=W.bRipple=W.bHand=W.bBucket=W.bMud=W.bCan=false;
+ W.Life.Reset();W.RearK=0; // (FIGURE-LIFE-20261122)
 }
 
 void FS47Happenings::StepPump(double Dt)
@@ -506,8 +532,29 @@ void FS47Happenings::StepPump(double Dt)
    const FVector Target=PumpS.FacesTruck()&&In.bTruck?TruckAt3:PlayerAt();
    const FVector To=Target-FigAt;const double Yaw=FMath::Atan2(To.X,To.Z);
    FVector Foot=FigAt;FQuat Tilt=FQuat::Identity;
-   if(PumpS.Rearing()){Foot.Y+=.12;Tilt=FQuat(FQuat(FVector(0,1,0),Yaw).RotateVector(FVector(1,0,0)),-.16);}
-   PoseProp(*P,Foot,Yaw,Tilt);ShowProp(*P,true);
+   // FIGURE-LIFE-20261122: with the eye near (and s47.scen.Life), its breath and slow sway, the turn from the player to the truck over a
+   // couple of seconds (never at once), the step in a cut of the lamp a half-second lunge from still to still leaning in (a cut to the
+   // truck's side is drawn there at once), and the rear eased up and back over a third of a second. Otherwise exactly as before.
+   if(S47FigureLife::Live(S47FigureLife::Enabled(),true,FVector::Distance(Ear,FigAt)))
+   {
+    W.Life.Use(S47FigureLife::EKind::Pascagoula,S47FigureLife::SeedFor(F->Seed(),S47FigureLife::EKind::Pascagoula,0));
+    const double RearTo=PumpS.Rearing()?1.:0.;
+    if(!W.Life.Ready())W.RearK=RearTo;
+    else{const double Rs=(FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.)/.33;W.RearK=RearTo>W.RearK?FMath::Min(RearTo,W.RearK+Rs):FMath::Max(RearTo,W.RearK-Rs);}
+    const double Rk=FMath::SmoothStep(0.,1.,W.RearK);
+    // (the rear's axis is the body's own side as it is drawn, so that it rears back, not aside, while it is still turning)
+    const double FacedYaw=W.Life.Ready()?W.Life.Pose().Yaw:Yaw;
+    Foot.Y+=.12*Rk;
+    if(Rk>0)Tilt=FQuat(S47FigureLife::Ry(FacedYaw).RotateVector(FVector(1,0,0)),-.16*Rk);
+    if(W.Life.Step(Dt,Foot,Yaw,Tilt)){const S47FigureLife::FPose& L=W.Life.Pose();PoseLife(*P,L.Foot,L.Yaw,L.Tilt,L.Scale);}
+   }
+   else
+   {
+    W.Life.Reset();W.RearK=PumpS.Rearing()?1.:0.;
+    if(PumpS.Rearing()){Foot.Y+=.12;Tilt=FQuat(FQuat(FVector(0,1,0),Yaw).RotateVector(FVector(1,0,0)),-.16);}
+    PoseProp(*P,Foot,Yaw,Tilt);
+   }
+   ShowProp(*P,true);
    // Its own dim pale, on it alone (the ground and the sky untouched): a grey shape at its few metres in the dark; in the lamp, more.
    const FVector Flat=FVector(Ear.X-FigAt.X,0,Ear.Z-FigAt.Z).GetSafeNormal();
    const double Pale=Daylight(Clock)?0.:PumpS.Rearing()?1100.:380.;
@@ -518,7 +565,7 @@ void FS47Happenings::StepPump(double Dt)
   else if(W.bFigShown)
   {
    // (the usual end here is another happening beginning, which ends the meeting: hidden unless that one has this same body for its figure)
-   W.bFigShown=false;
+   W.bFigShown=false;W.Life.Reset();W.RearK=0;
    PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);
    if(Now.Id.IsEmpty()||Now.Variant!=BodyName)ShowProp(*P,false);
   }
@@ -671,7 +718,7 @@ void FS47Happenings::StepPump(double Dt)
      if(FMath::IsFinite(Ev)&&FMath::IsFinite(Wv)&&FMath::IsFinite(Sv)&&FMath::IsFinite(Nv))
       MudTilt=FQuat::FindBetweenNormals(FVector(0,1,0),FVector(-(Ev-Wv)/(2*MudTiltM),1.,-(Sv-Nv)/(2*MudTiltM)).GetSafeNormal());
     }
-    PoseProp(*P,MudAt,MudYaw,MudTilt);ShowProp(*P,true);W.bMud=bMudOn=true;
+    PoseProp(*P,MudAt,MudYaw,MudTilt);ShowProp(*P,true);W.bMud=bMudOn=true;W.MudAt=MudAt;W.MudYaw=MudYaw;
     bool bMudSeen=false;
     if(!PumpS.MudFound(Met)&&!Driving()&&ToMud<5&&M->Night)
     {

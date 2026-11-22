@@ -1,4 +1,5 @@
 #include "S47Handling.h"
+#include "S47Attention.h"
 #include "S47Audio.h"
 #include "S47Fatigue.h"
 #include "S47FieldCamera.h"
@@ -8,6 +9,9 @@
 #include "S47Json.h"
 #include "S47Night.h"
 #include "S47Seen.h"
+#include "S47Sky.h"
+#include "S47Stress.h"
+#include "S47WorldLife.h"
 #include "Dom/JsonObject.h"
 #include "S47FreeformWorld.h"
 #include "S47Inter.h"
@@ -22,7 +26,9 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "CollisionShape.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -39,6 +45,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Handling, Log, All);
 
 namespace
 {
+	// SMOKE-EMBER-20261122
+	TAutoConsoleVariable<int32> CvPauseSmoke(TEXT("s47.pause.Smoke"), 1, TEXT("The cigarette's ember (Freeform): 1 at night a small orange light at the coal that flickers and flares at each draw, and outdoors in the dark a little of their attention from week two; 0 neither, as before. The smoke break's pause is the coffee's either way."));
 	const FS47Handling::FKindDef HandKinds[] = {
 		// a stone the size of a fist, a coffee can, a cardboard carton, a slatted crate
 		{ TEXT("stone"), TEXT("stone"), 0.45, FVector(5.5, 4.5, 3.8), 0x857868, .92f, .30, .45, 1.0, false },
@@ -496,7 +504,7 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 		P->SetMobility(EComponentMobility::Movable); P->SetStaticMesh(Cyl);
 		auto* Glow = Mat(0x3a1408, .9f);
 		Glow->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xff4a12));
-		P->SetMaterial(0, Glow); Coal = Glow;
+		P->SetMaterial(0, Glow); Coal = Glow; CoalPart = P; // (SMOKE-EMBER-20261122: the ember's light hangs on it)
 		P->SetCollisionEnabled(ECollisionEnabled::NoCollision); P->SetCastShadow(false);
 		P->SetupAttachment(C); P->RegisterComponent();
 		P->SetRelativeLocation(FVector(0, 0, 45)); P->SetRelativeScale3D(FVector(1.2, 1.2, .12));
@@ -785,13 +793,13 @@ void FS47Handling::Begin(const TSharedPtr<FJsonObject>& Saved)
 		SavedStubs = FMath::Clamp(S47J::Int(Saved, TEXT("ashtray"), 0), 0, 99);
 		MugPoured = SavedPoured; Stubs = SavedStubs; MugSeen = -1; MugPoll = 0;
 		bSpilled = bSpillReset = bLit = bColdSaid = bHideHand = bPauseFeet = bLastFeet = false;
-		LitAt = -1; DrawLeft = FlameLeft = PauseStill = RunFor = 0; SinceRun = 1e9;
+		LitAt = -1; DrawLeft = FlameLeft = PauseStill = RunFor = 0; SinceRun = 1e9; bDrawBegun = false;
 	}
 	// a new world (a save opened after the level came back): the old things went with it, and are made again
 	if (Items.ContainsByPredicate([](const FItem& It) { return !It.Comp.IsValid(); }))
 	{
 		Items.Reset(); bBuilt = false; bPutAdded = false; StoneCount = 0;
-		CupIndex = CigIndex = TrayIndex = CoffeePart = MugNode = TrayAsh = TrayStub0 = TrayPack = -1; bHidMug = false; Coal.Reset();
+		CupIndex = CigIndex = TrayIndex = CoffeePart = MugNode = TrayAsh = TrayStub0 = TrayPack = -1; bHidMug = false; Coal.Reset(); CoalPart.Reset(); Ember.Reset();
 	}
 	Held = -1; bDown = bPressTaken = false; DownFor = 0;
 	// what was moved goes back where it lives; a stone off the ground goes back to being the ground
@@ -842,6 +850,7 @@ void FS47Handling::Stop()
 	PocketItems.Reset(); bPocketPos = false;
 	bLit = false; PauseStill = 0;
 	if (!Live()) { bHidMug = false; return; }
+	if (UPointLightComponent* L = Ember.Get()) L->SetVisibility(false); // SMOKE-EMBER-20261122
 	for (FItem& It : Items)
 	{
 		if (UStaticMeshComponent* C = It.Comp.Get()) { C->SetVisibility(false, true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
@@ -1518,8 +1527,8 @@ bool FS47Handling::UseHeld()
 	if (K == EKind::Cup && Coffee() > 0) return Drink();
 	if (K == EKind::Cigarette && bLit)
 	{
-		// a draw: the coal flares in the picture, a breath of smoke out
-		DrawLeft = 1.5;
+		// a draw: the coal flares in the picture, a breath of smoke out (SMOKE-EMBER-20261122: and its light with it, seen in the dark)
+		DrawLeft = 1.5; bDrawBegun = true;
 		if (M->Audio) { FS47Sound S; S.Gain = .035f; S.Rate = .7f; S.Lp = 900; M->Audio->Sfx(TEXT("gust"), S); }
 		return true;
 	}
@@ -1602,6 +1611,77 @@ void FS47Handling::StepSmoke(double Dt)
 		// (a coal is small: it must be bright to read in the picture, at a draw brighter still)
 		Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(bFlame ? 140.0 * FlameLeft / .7 + 60.0 * Glow : 90.0 * Glow));
 	}
+	StepEmber(Dt, Burn);
+}
+
+void FS47Handling::StepEmber(double Dt, double Burn)
+{
+	// SMOKE-EMBER-20261122: the light at the coal, on what is held (its paper, the end), and what is seen of it out there
+	const bool bOn = SmokeOn();
+	const bool bSky = M->Life && M->Life->Sky.IsValid();
+	const double Day = bSky ? M->Life->Sky->Daylight() : 1.0, DayRule = bSky ? M->Life->Sky->DaylightGame : 1.0;
+	const UStaticMeshComponent* Root = Items.IsValidIndex(CigIndex) ? Items[CigIndex].Comp.Get() : nullptr;
+	const double Lm = bOn && bLit && Root && Root->IsVisible() ? EmberLight(CoalGlow(Burn, DrawLeft), EmberFlicker(Clock), Day) : 0.0;
+	UPointLightComponent* L = Ember.Get();
+	if (!L && Lm > 0)
+		if (UStaticMeshComponent* P = CoalPart.Get())
+		{
+			AActor* Owner = P->GetOwner();
+			UObject* Outer = Owner ? static_cast<UObject*>(Owner) : static_cast<UObject*>(P);
+			L = NewObject<UPointLightComponent>(Outer, MakeUniqueObjectName(Outer, UPointLightComponent::StaticClass(), FName(TEXT("S47CigaretteEmber"))));
+			L->SetupAttachment(P); L->SetMobility(EComponentMobility::Movable);
+			L->SetAbsolute(false, false, true); L->SetRelativeScale3D(FVector::OneVector); // (the coal's piece is scaled flat: not the light)
+			L->SetIntensityUnits(ELightUnits::Lumens); L->SetIntensity(0); L->SetLightColor(FLinearColor(1.f, .36f, .08f));
+			L->SetAttenuationRadius(float(EmberReachM * 100.0)); L->SetSourceRadius(.4f);
+			L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(0.f); L->SetAffectTranslucentLighting(false);
+			L->SetVisibility(false); L->RegisterComponent();
+			Ember = L;
+			UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the cigarette's ember light made"));
+		}
+	if (L)
+	{
+		const bool bShow = Lm > 0;
+		if (L->IsVisible() != bShow) L->SetVisibility(bShow);
+		if (bShow) { L->SetIntensity(float(Lm)); L->SetAttenuationRadius(float(EmberReach(DrawLeft) * 100.0)); }
+	}
+	// seen: outdoors in the dark, from week two, into the one number (nobody's kind)
+	if (bOn && bLit && M->Freeform && M->Freeform->RulesLive() && M->Freeform->Attention)
+	{
+		const bool bOut = M->Space == TEXT("yard") && !(M->World && M->World->bDriving);
+		const double Pts = EmberSeen(Dt, bDrawBegun, bLit, bOut, DayRule < .25, FS47FreeformSession::NightOf(M->Freeform->Clock()));
+		if (Pts > 0) M->Freeform->Attention->Add(Pts, TEXT("a cigarette's ember seen in the dark"));
+	}
+	bDrawBegun = false;
+}
+
+// ---------- SMOKE-EMBER-20261122: the rules ----------
+
+bool FS47Handling::SmokeOn() { return CvPauseSmoke.GetValueOnGameThread() != 0; }
+
+double FS47Handling::EmberSeen(double Dt, bool bDrawBegunNow, bool bLitNow, bool bOutdoors, bool bDark, int32 Night)
+{
+	if (!bLitNow || !bOutdoors || !bDark || Night < EmberFromNight || !FMath::IsFinite(Dt) || Dt < 0) return 0;
+	return EmberPerSec * Dt + (bDrawBegunNow ? EmberDraw : 0.0);
+}
+
+double FS47Handling::EmberFlicker(double T)
+{
+	if (!FMath::IsFinite(T)) return 1;
+	return FMath::Clamp(.86 + .09 * FMath::Sin(T * 13.1) + .05 * FMath::Sin(T * 37.7 + 1.3), .7, 1.0);
+}
+
+double FS47Handling::EmberLight(double Glow, double Flicker, double Daylight)
+{
+	if (!FMath::IsFinite(Glow) || Glow <= 0 || !FMath::IsFinite(Daylight) || Daylight >= EmberDark) return 0;
+	// in as the light goes, whole by the time it is properly dark
+	const double Dark = 1.0 - FMath::Clamp(Daylight / EmberDark, 0.0, 1.0);
+	return EmberLumens * FMath::Clamp(Glow, 0.0, 1.0) * FMath::Clamp(FMath::IsFinite(Flicker) ? Flicker : 1.0, 0.0, 1.0) * FMath::SmoothStep(0.0, .4, Dark);
+}
+
+double FS47Handling::EmberReach(double DrawLeft)
+{
+	const double Draw = FMath::IsFinite(DrawLeft) && DrawLeft > 0 ? FMath::Sin(FMath::Clamp(DrawLeft / 1.5, 0.0, 1.0) * UE_DOUBLE_PI) : 0.0;
+	return FMath::Lerp(EmberReachM, EmberDrawReachM, Draw);
 }
 
 void FS47Handling::StepPause(double Dt)
@@ -1621,7 +1701,7 @@ void FS47Handling::StepPause(double Dt)
 	}
 	else RunFor = 0;
 	// the pause: still at the stoop, or still with the mug or a cigarette in the hand
-	const bool bWith = Items.IsValidIndex(Held) && (Items[Held].Kind == EKind::Cup || Items[Held].Kind == EKind::Cigarette);
+	const bool bWith = Items.IsValidIndex(Held) && PausesWith(Items[Held].Kind); // SMOKE-EMBER-20261122: the mug and the cigarette alike
 	if (!bPauseFeet) { PauseFeet = Feet; bPauseFeet = true; }
 	const double Sway = FVector2D(Feet.X - PauseFeet.X, Feet.Z - PauseFeet.Z).Size();
 	if (bDriving || P->InAir() || !(bWith || AtStoop()) || Sway > HandStillSway) { PauseStill = 0; PauseFeet = Feet; }
@@ -1748,6 +1828,27 @@ bool FS47Handling::SelfTest(TArray<FString>& Lines)
 		Check(CoalGlow(.1, 0) > .2 && CoalGlow(.1, .75) > CoalGlow(.1, 0) + .3 && CoalGlow(1, 0) == 0 && CoalGlow(.9, 0) < CoalGlow(.1, 0) && CoalGlow(.5, 0) <= 1,
 			TEXT("cigarette: the coal glows while it burns, flares at a draw, dulls toward the end and is out at it"));
 		Check(PauseAfter >= 15 && PauseAfter <= 30, TEXT("pause: some twenty seconds standing still"));
+		// SMOKE-EMBER-20261122: the smoke break eases as the coffee does; the ember's light at night; seen out there from week two, a little
+		{
+			FS47StressIn In; In.PauseSeconds = PauseAfter + 1;
+			const double To = .1, Ease = FS47Stress::PauseEase(In, To);
+			const double Coffee = FS47Stress::Advance(.6, To, 30, false, 0, PausesWith(EKind::Cup) ? Ease : 1), Smoke = FS47Stress::Advance(.6, To, 30, false, 0, PausesWith(EKind::Cigarette) ? Ease : 1);
+			Check(PausesWith(EKind::Cup) && PausesWith(EKind::Cigarette) && !PausesWith(EKind::Stone) && !PausesWith(EKind::Crate) && Ease > 1 && Coffee == Smoke && Smoke < FS47Stress::Advance(.6, To, 30, false, 0, 1),
+				TEXT("smoke break: a cigarette on the steps takes the strain down as the coffee does, the same pause"));
+			const double Week1 = EmberSeen(1, true, true, true, true, EmberFromNight - 1), Week2 = EmberSeen(1, false, true, true, true, EmberFromNight);
+			const double Drawn = EmberSeen(1, true, true, true, true, EmberFromNight);
+			const bool bNot = EmberSeen(1, true, true, false, true, 12) == 0 && EmberSeen(1, true, true, true, false, 12) == 0 && EmberSeen(1, true, false, true, true, 12) == 0;
+			// a whole cigarette with a draw every twenty seconds or so
+			const double Whole = EmberSeen(SmokeFor, false, true, true, true, 12) + 9 * EmberDraw;
+			Check(Week1 == 0 && FMath::IsNearlyEqual(Week2, EmberPerSec) && FMath::IsNearlyEqual(Drawn, EmberPerSec + EmberDraw) && bNot && EmberPerSec < FS47Attention::GenPerSec
+				&& Whole < FS47Attention::GenPerSec * SmokeFor && Whole < FS47Attention::TellAt / 3,
+				TEXT("ember: seen only lit, outdoors, in the dark and from week two; a draw a little more; a whole cigarette well under the generator in the dark and under a third of the first tell"));
+			double Least = 2, Most = 0; for (int32 K = 0; K < 400; ++K) { const double F = EmberFlicker(K * .037); Least = FMath::Min(Least, F); Most = FMath::Max(Most, F); }
+			const double Idle = EmberLight(CoalGlow(.1, 0), 1, 0), AtDraw = EmberLight(CoalGlow(.1, .75), 1, 0);
+			Check(Least >= .7 && Most <= 1 && Most - Least > .15 && Idle > 2 && AtDraw > Idle * 1.8 && EmberLight(CoalGlow(.1, 0), 1, .6) == 0 && EmberLight(0, 1, 0) == 0 && EmberLight(CoalGlow(1, 0), 1, 0) == 0
+				&& FMath::IsNearlyEqual(EmberReach(0), EmberReachM) && EmberReach(.75) > .4 && EmberReach(.75) <= EmberDrawReachM + 1e-9 && FMath::IsNearlyEqual(EmberReachM, .3),
+				TEXT("ember: a small orange light at the coal by night, about 0.3 m, that flickers and flares at each draw; none by day, none unlit or smoked down"));
+		}
 		// RT-DRINK-20261115: the trigger drinks with the pad, a mug with coffee in it or a lit cigarette in the hand, the camera down; up, it is the shutter
 		Check(RtDrinks(EKind::Cup, 1, false, false, true) && RtDrinks(EKind::Cigarette, 0, true, false, true) && !RtDrinks(EKind::Cup, 1, false, true, true) && !RtDrinks(EKind::Cigarette, 0, true, true, true)
 			&& !RtDrinks(EKind::Cup, 0, false, false, true) && !RtDrinks(EKind::Cigarette, 0, false, false, true) && !RtDrinks(EKind::Stone, 1, true, false, true) && !RtDrinks(EKind::Cup, 1, false, false, false),

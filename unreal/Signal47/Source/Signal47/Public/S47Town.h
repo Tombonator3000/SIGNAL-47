@@ -21,6 +21,8 @@ public:
 	// Pilot owns one physical figure; the old town event keeps its historical flags only.
 	bool bAnomalyCutoutOwned = false, bAnomalyBaseline = false;
 	FS47Obj CutoutObject() const { return Cutout; }
+	/** WORLD-LIFE-20261114: the patrol car's node (world.town.car), for the town's cars to keep clear of and the humour's flat tyre. */
+	FS47Obj CarObject() const { return Car; }
 	void SetPilotCutout(bool bMoved);
 	void ReleasePilotCutout();
 	FVector PilotCutoutAt(bool bMoved) const;

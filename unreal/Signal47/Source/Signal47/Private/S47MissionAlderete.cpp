@@ -86,6 +86,8 @@ namespace S47MAld
  // FIRSTHOUR-20261122: the truck's radio wakes within RadioM of the yard; the barn answers AnswerAfter seconds after; the hay door's figure
  // only while the player is farther than FigureM from the barn (the pasture fence is about 70 m off it)
  constexpr double RadioM=120,AnswerAfter=4,FigureM=45;
+ // where it stands, in the barn's own metres (FS47Missions::FirstHourFigure: in the hay door's opening as the fence sees it)
+ constexpr double FigureX=2.1,FigureY=-5.35,FigureH=4.1;
  // (review) the farm's wake does not set the radio off again within RadioQuiet seconds of the burst on it; the burst holds the opening
  // until BurstHoldUntil (a night hour), then the mission opens the old way; the var the burst's opening leaves (one string, asked each
  // frame by the radio's check on the first night)
@@ -1018,8 +1020,11 @@ void FS47Missions::FirstHourFigure(bool bShow)
  if(!H){bFigureOn=false;return;}
  if(!bShow){H->FirstHourFigure(false);bFigureOn=false;return;}
  if(bFigureTried)return; // (review) not to be had this scene (no model in the build): not asked again every frame, said once
- // in the hay door over the main door, facing the pasture fence
- const FVector Foot=S47MAld::ToArea(S47MAld::Barn(1.8,-5.,4.)),To=S47MAld::ToArea(Vantage(0))-Foot;
+ // in the hay door over the main door, facing the pasture fence. (d177: at 1.8, half a metre in, the gable hid it: the fence looks in
+ // about 63 degrees off square, from the west, so through the 1.5 m opening (barn.py hay, x 1.05 to 2.55, 4.2 to 5.25 m up, the wall's
+ // face at -5.5) only x past about 2 is open at that depth; the frame measured it 0. Now on the sill line, 0.15 m in and toward the
+ // east jamb, its whole width in the opening from the fence, its feet on the sill's height.)
+ const FVector Foot=S47MAld::ToArea(S47MAld::Barn(S47MAld::FigureX,S47MAld::FigureY,S47MAld::FigureH)),To=S47MAld::ToArea(Vantage(0))-Foot;
  bFigureOn=H->FirstHourFigure(true,Foot,FMath::Atan2(To.X,To.Z));
  bFigureTried=!bFigureOn;
  if(bFigureOn)UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: something small in the hay door, watched from the fence"));

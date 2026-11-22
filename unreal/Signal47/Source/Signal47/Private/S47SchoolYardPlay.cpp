@@ -19,6 +19,7 @@
 #include "S47Story.h"
 #include "S47Tape.h"
 #include "S47TownSites.h"
+#include "S47Props.h"
 #include "S47Weather.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
@@ -30,6 +31,15 @@ static TAutoConsoleVariable<int32> CvSchoolYardChalkSight(TEXT("s47.scen.SchoolY
 // SCHOOLYARD-LAMPLIGHT-20261122 (the d178 test: the chalk seen but never "seen lit" at 21:40; the school is not under NeedTown, so LitBy
 // had no light for it): the drawings lie in the yard lamp's pool, so while that lamp is up the yard lamp lights them. 0: town light only, as before.
 static TAutoConsoleVariable<int32> CvSchoolYardLampLight(TEXT("s47.scen.SchoolYardLampLight"),1,TEXT("1: the school yard lamp lights the chalk drawings (they are found in its pool at night); 0: only the town light, as before."));
+// SCHOOLYARD-APRON-20261122 (the d178 test, after the lamp's light: the chalk still seen but never seen lit from six sides, «foot y 8.120»):
+// the drawings (site x -17, z 15.6) and the yard lamp (x -12.5, z 14.5) lie on the school's concrete apron between its south wall (z 14) and
+// the pad's edge (z 16), and under that apron the land is the school's ground cut (S47TownSites SchoolInside: GroundCuts x -21..6.6,
+// z -15..16; S47GroundEdits FCut: «whatever asks stands on Y», 8.12, the basement's level, as Content/FreeformTerrain/site_ground.json holds).
+// WorldOf asks the area's own floor (Player.floor, the land), so it put both 2.8 m down in the cut, under the apron's top at the yard's 10.92:
+// the drawings were drawn inside the concrete, and every line to them, from any side, stopped on its top. The walker stands on the site's
+// floor laid over the cut (AS47Props, the pad at the yard's level; AS47Walker::FloorAt asks that first): so do the yard's things now, where
+// such a floor lies over the land (only up, at most 6 m). 0: on the land, as before.
+static TAutoConsoleVariable<int32> CvSchoolYardOnFloor(TEXT("s47.scen.SchoolYardOnFloor"),1,TEXT("1: the school yard's chalk, lamp, bell, swing and prints stand on the floor the walker stands on there (the apron over the school's ground cut); 0: on the land under it, as before (the chalk and the lamp 2.8 m down in the cut)."),ECVF_Default);
 
 // SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h): scenario D in the world. What FS47SchoolYard says is drawn with what the happenings have:
 // props (the drawings, the prints, the moving swing, the bell and its post, the yard lamp), the radio's program for the caller, the field
@@ -85,6 +95,20 @@ bool FS47Happenings::SchoolYardPoint(int32 Which,double& OutX,double& OutZ) cons
  OutX=Pl->EntryX+Dir.X*Off+(Which==AtPrints?-Dir.Y*2.:0.);OutZ=Pl->EntryZ+Dir.Y*Off+(Which==AtPrints?Dir.X*2.:0.);
  return true;
 }
+bool FS47Happenings::SchoolYardWorld(double RoadX,double RoadZ,FVector& Out) const
+{
+ if(!WorldOf(RoadX,RoadZ,Out))return false;
+ if(CvSchoolYardOnFloor.GetValueOnGameThread()==0)return true;
+ // (SCHOOLYARD-APRON-20261122, above: the first floor laid there, from the land's height; a few rectangles, no allocation)
+ const double Fl=AS47Props::FloorAt(Out.X,Out.Z,Out.Y);
+ if(FMath::IsFinite(Fl)&&Fl>Out.Y+.05&&Fl<Out.Y+6.)Out.Y=Fl;
+ return true;
+}
+bool FS47Happenings::SchoolYardWorldAt(int32 Which,FVector& Out) const
+{
+ double X=0,Z=0;
+ return SchoolYardPoint(Which,X,Z)&&SchoolYardWorld(X,Z,Out);
+}
 
 void FS47Happenings::StepSchoolYard(double Dt)
 {
@@ -109,7 +133,7 @@ void FS47Happenings::StepSchoolYard(double Dt)
  // Nothing else holds the ground: no happening under way (a danger above all), no week's case on its place, no other visit out there.
  In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&(!Site||!(Site->VisitWantsGround()||Site->FieldVisit()));
  In.bStill=bYardTest||PlaceStill(S47Weather::Now(F->Seed(),int32(FMath::FloorToDouble(Clock/86400.))+1,FMath::Fmod(Clock,86400.)).Mph);
- FVector SwingW;const bool bSwingW=bSwingAt&&WorldOf(Sx,Sz,SwingW);
+ FVector SwingW;const bool bSwingW=bSwingAt&&SchoolYardWorld(Sx,Sz,SwingW);
  {
   const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
   In.bLampOnSwing=bSwingW&&Lamp&&Lamp->bOn&&!Lamp->Dead()&&!Driving()&&Seen(SwingW+FVector(0,.5,0),FS47SchoolYard::SwingLampM,9);
@@ -223,7 +247,7 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
  const auto Up=[this](const TCHAR* Kind,bool bWant,int32 Which,uint32 Bit,double Yaw,const FQuat& Tilt,const FVector& Lift)->FProp*
  {
   double X=0,Z=0;FVector At;
-  const bool bAt=SchoolYardPoint(Which,X,Z)&&WorldOf(X,Z,At);
+  const bool bAt=SchoolYardPoint(Which,X,Z)&&SchoolYardWorld(X,Z,At);
   FProp* P=bWant&&bAt?Prop(Kind):FindProp(Kind);
   if(!P)return nullptr;
   if(bAt)PoseProp(*P,At+Lift,Yaw,Tilt);
@@ -247,7 +271,7 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
  if(O.bBell&&M->Audio)
  {
   double Bx=0,Bz=0;FVector At;
-  if(SchoolYardPoint(AtBell,Bx,Bz)&&WorldOf(Bx,Bz,At))
+  if(SchoolYardPoint(AtBell,Bx,Bz)&&SchoolYardWorld(Bx,Bz,At))
   {
    FS47Sound S;S.Gain=.55f;S.Rate=1.9f;S.Lp=5200.f;S.At=At+FVector(0,FS47SchoolYard::BellUp,0);
    M->Audio->Sfx(M->Audio->Or(TEXT("metalTap"),TEXT("thudSoft")),S);
@@ -266,7 +290,7 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
   if(S&&O.Swing>.05&&YardSwingDir!=0&&((Rising>0)!=(YardSwingDir>0))&&M->Audio)
   {
    double Wx=0,Wz=0;FVector At;
-   if(SchoolYardPoint(AtSwing,Wx,Wz)&&WorldOf(Wx,Wz,At))
+   if(SchoolYardPoint(AtSwing,Wx,Wz)&&SchoolYardWorld(Wx,Wz,At))
    {
     const bool bOther=(YardSwingBeat++&1)!=0;
     FS47Sound C;C.Gain=float(.22*FMath::Clamp(O.Swing,0.,1.)+.05);C.Rate=bOther?1.25f:1.35f;C.Lp=2600.f;C.At=At+FVector(0,FS47SchoolYard::SwingPivotUp-.6,0);
@@ -277,7 +301,7 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
   YardSwingPrev=Angle;
   // Seen going: the swing in the player's view, in range; once a night, a record.
   double Wx=0,Wz=0;FVector At;
-  if(O.Swing>.3&&SchoolYardPoint(AtSwing,Wx,Wz)&&WorldOf(Wx,Wz,At))
+  if(O.Swing>.3&&SchoolYardPoint(AtSwing,Wx,Wz)&&SchoolYardWorld(Wx,Wz,At))
   {
    const FString K=Key(TEXT("swing"),Night);
    if(!F->HasFinding(K)&&AwayFrom(At)<75&&Seen(At+FVector(0,1,0),85,45))
@@ -300,18 +324,33 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
   double Cx=0,Cz=0;FVector At;
   const FString K=Key(TEXT("chalk"),Night);
   // Why not found (once in a while, only near them and unfound), as the prints do.
-  if(C&&O.bChalk&&!F->HasFinding(K)&&SchoolYardPoint(AtChalk,Cx,Cz)&&WorldOf(Cx,Cz,At)&&AwayFrom(At)<FS47SchoolYard::ChalkSeenM+4)
+  if(C&&O.bChalk&&!F->HasFinding(K)&&SchoolYardPoint(AtChalk,Cx,Cz)&&SchoolYardWorld(Cx,Cz,At)&&AwayFrom(At)<FS47SchoolYard::ChalkSeenM+4)
   {
    static double LastChalkWhy=0;const double Wall=FPlatformTime::Seconds();
    if(Wall-LastChalkWhy>4)
    {
     LastChalkWhy=Wall;
-    UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard chalk not yet found: away %.1f m (found within %.1f), seen %d, seenlit at 0.1 m %d, at 0.5 m %d, hour %.1f, foot y %.3f"),AwayFrom(At),FS47SchoolYard::ChalkSeenM,
+    FVector Land=At;WorldOf(Cx,Cz,Land); // (the land's own height there, for the note: SCHOOLYARD-APRON-20261122)
+    const FVector ChalkPt=At+FVector(0,ChalkSightUp,0);
+    const bool bSeenNow=Seen(ChalkPt,FS47SchoolYard::ChalkSeenM+2,62),bLitNow=SeenLit(ChalkPt,FS47SchoolYard::ChalkSeenM+2,62,ChalkLight,TEXT("sy_chalk"));
+    UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard chalk not yet found: away %.1f m (found within %.1f), seen %d, seenlit at 0.1 m %d, at 0.5 m %d, hour %.1f, foot y %.3f (the land %.3f)"),AwayFrom(At),FS47SchoolYard::ChalkSeenM,
      Seen(At+FVector(0,.5,0),FS47SchoolYard::ChalkSeenM+2,62)?1:0,SeenLit(At+FVector(0,.1,0),FS47SchoolYard::ChalkSeenM+2,62,LitGround,TEXT("sy_chalk"))?1:0,
-     SeenLit(At+FVector(0,.5,0),FS47SchoolYard::ChalkSeenM+2,62,ChalkLight,TEXT("sy_chalk"))?1:0,S47Hap::HourOf(F->Clock()),At.Y);
+     SeenLit(At+FVector(0,.5,0),FS47SchoolYard::ChalkSeenM+2,62,ChalkLight,TEXT("sy_chalk"))?1:0,S47Hap::HourOf(F->Clock()),At.Y,Land.Y);
+    // SCHOOLYARD-APRON-20261122 (the d178 test): in view but not seen lit, what stops the line, by name (FS47Happenings::SightStop); each
+    // thing once a run, four at most, so that a failed find says what is in the way even where the fix above does not reach.
+    if(bSeenNow&&!bLitNow)
+    {
+     static FString LastStop;static int32 StopsTold=0;
+     const FString Stop=SightStop(ChalkPt,TEXT("sy_chalk"));
+     if(Stop!=LastStop&&StopsTold<4)
+     {
+      LastStop=Stop;++StopsTold;
+      UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard chalk in view, not seen lit: %s"),Stop.IsEmpty()?TEXT("nothing on the line, so no light on it (LitBy)"):*Stop);
+     }
+    }
    }
   }
-  if(C&&O.bChalk&&!F->HasFinding(K)&&SchoolYardPoint(AtChalk,Cx,Cz)&&WorldOf(Cx,Cz,At)&&AwayFrom(At)<FS47SchoolYard::ChalkSeenM&&SeenLit(At+FVector(0,ChalkSightUp,0),FS47SchoolYard::ChalkSeenM+2,62,ChalkLight,TEXT("sy_chalk")))
+  if(C&&O.bChalk&&!F->HasFinding(K)&&SchoolYardPoint(AtChalk,Cx,Cz)&&SchoolYardWorld(Cx,Cz,At)&&AwayFrom(At)<FS47SchoolYard::ChalkSeenM&&SeenLit(At+FVector(0,ChalkSightUp,0),FS47SchoolYard::ChalkSeenM+2,62,ChalkLight,TEXT("sy_chalk")))
   {
    F->RecordEvidence(K,FS47SchoolYard::ChalkRecord(Pl.Id,S47Hap::ClockText(Clock)));
    F->TagEvidence(K,S47Dossier::EKind::Small,S47Dossier::EType::Shape,Night);
@@ -328,7 +367,7 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
   const int32 Which=bAfter||(SYard.VisitOn()>0&&SYard.VisitOn()==Night-1)?SYard.VisitOn():Night;
   const FString K=bAfter||(SYard.VisitOn()>0&&SYard.VisitOn()==Night-1)?Key(TEXT("prints_after"),Which):Key(TEXT("prints"),Which);
   // d166: why not found (once in a while, only near them and unfound): the prints were not found by day in the game test and nothing said why.
-  if(O.bPrints&&!F->HasFinding(K)&&SchoolYardPoint(AtPrints,Rx,Rz)&&WorldOf(Rx,Rz,At)&&AwayFrom(At)<FS47SchoolYard::PrintsFoundM+10)
+  if(O.bPrints&&!F->HasFinding(K)&&SchoolYardPoint(AtPrints,Rx,Rz)&&SchoolYardWorld(Rx,Rz,At)&&AwayFrom(At)<FS47SchoolYard::PrintsFoundM+10)
   {
    static double LastWhy=0;const double Wall=FPlatformTime::Seconds();
    if(Wall-LastWhy>4)
@@ -338,7 +377,7 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
      Seen(At+FVector(0,.5,0),FS47SchoolYard::PrintsFoundM+2,62)?1:0,SeenLit(At+FVector(0,.5,0),FS47SchoolYard::PrintsFoundM+2,62,LitGround,TEXT("sy_prints"))?1:0,S47Hap::HourOf(F->Clock()));
    }
   }
-  if(Pr&&O.bPrints&&!F->HasFinding(K)&&!Driving()&&SchoolYardPoint(AtPrints,Rx,Rz)&&WorldOf(Rx,Rz,At)&&AwayFrom(At)<FS47SchoolYard::PrintsFoundM&&SeenLit(At+FVector(0,.5,0),FS47SchoolYard::PrintsFoundM+2,62,LitGround,TEXT("sy_prints")))
+  if(Pr&&O.bPrints&&!F->HasFinding(K)&&!Driving()&&SchoolYardPoint(AtPrints,Rx,Rz)&&SchoolYardWorld(Rx,Rz,At)&&AwayFrom(At)<FS47SchoolYard::PrintsFoundM&&SeenLit(At+FVector(0,.5,0),FS47SchoolYard::PrintsFoundM+2,62,LitGround,TEXT("sy_prints")))
   {
    F->RecordEvidence(K,FS47SchoolYard::PrintsRecord(Pl.Id,K.Contains(TEXT("_after_"))));
    F->TagEvidence(K,S47Dossier::EKind::Small,S47Dossier::EType::Ground,Which);

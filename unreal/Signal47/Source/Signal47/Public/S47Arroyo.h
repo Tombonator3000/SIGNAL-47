@@ -4,6 +4,7 @@
 #include "S47HoofPrints.h"
 #include "S47Mission.h"
 class US47Main;
+namespace S47Cast{struct FGround;}
 
 // SCEN-ARROYO-20261121 (ALIEN_SCENARIOS_20261121, scenario C «Arroyoen under gruva»; DECISIONS, Tom 21 November: one scenario for each
 // of them; C, F and G are planned missions; the creatures' order shuffled by the seed within each week's danger level). The low one
@@ -96,6 +97,9 @@ public:
  // Tests: this night counts as one of the low one's (0: the seed's own), and the visit forced past the near-contact refusals.
  void TestForce(int32 Night,const FString& InPlace,bool bForceVisit){ForcedNight=Night;TestPlace=InPlace;bTestForceVisit=bForceVisit;}
  int32 PrintsShown() const{return Tracks.Shown();}
+ // COW-TRACKS-20261122 (S47CowTracks.h): the claw trail up out of the wash is a cast's ground while it is drawn: a clawed print, filed
+ // with the low one's find of it (arroyo_prints_d<the night it came>). Nothing is made unless the player is within a few metres of it.
+ void CastGround(TArray<S47Cast::FGround>& Out) const;
  int32 Outcome() const{return int32(St.Var(TEXT("outcome")));}
 private:
  US47Main* M=nullptr;

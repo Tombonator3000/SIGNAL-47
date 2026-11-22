@@ -155,6 +155,9 @@ void FS47SchoolYardTest::Step(double Dt)
   static const double CSide[6][2]={{5.,-5.6},{-5.,5.6},{5.,5.6},{-5.,-5.6},{0.,7.},{7.,0.}};
   const int32 CTry=FMath::Min(5,int32((Now-At)/4.));
   if(!StandAt(Cx+CSide[CTry][0],Cz+CSide[CTry][1],Cx,Cz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand by the drawings"));return;}
+  // SCHOOLYARD-APRON-20261122: StandAt aims at the land (Player.floor), and under the drawings the land is the school's ground cut, 2.8 m
+  // under the apron they lie on: look at them where the game draws them (as a player does), not 23 degrees under them.
+  {FVector ChalkW;if(H.SchoolYardWorldAt(1,ChalkW))LookAt(ChalkW);}
   Lamp(false);
   if(!F.HasFinding(FString::Printf(TEXT("school_yard_chalk%s"),*D))){if(Now-At>26)Finish(false,TEXT("the chalk drawings were not found by 21:40 (six sides tried)"));return;}
   if(Now-At<2.5)return;
