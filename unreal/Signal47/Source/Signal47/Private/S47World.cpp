@@ -67,6 +67,17 @@
 #include "UnrealClient.h"
 
 #include <limits>
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+	// s47.m1.TruckNear (S47Inter.cpp) also words the parked truck's prompt; found once, read as a plain int after.
+	bool TruckGetInLabel()
+	{
+		static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.TruckNear"));
+		return !Cv || Cv->GetInt() != 0;
+	}
+}
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47World, Log, All);
 
@@ -264,7 +275,8 @@ void US47World::Init(US47Main* InM)
 				// own handle, so it also answers at STATION 01, where the Freeform cargo rack is not drawn.
 				if (!bDriving && !bBusy && M->Freeform && M->Freeform->Field && !M->Freeform->Field->HasVehicleFuel())
 					return { TEXT("Tank empty / roadside return and cargo rack"), [this] { if (M->Freeform && M->Freeform->Field) M->Freeform->Field->Use(TEXT("ff:cargo")); } };
-				return { TEXT("Drive / SARO service work"), [this,Place] { Roam(Place); } };
+				// M1-TRUCKNEAR-20261122: the prompt says plainly that you get in (s47.m1.TruckNear 0: the old wording)
+				return { TruckGetInLabel() ? TEXT("Get in / SARO service work") : TEXT("Drive / SARO service work"), [this,Place] { Roam(Place); } };
 			}
 			const FS47Truck* Parked = TruckHere();
 			const bool NightTransport = M && M->Mode == US47Main::EMode::Play && M->Story && M->Story->NightSequence()
