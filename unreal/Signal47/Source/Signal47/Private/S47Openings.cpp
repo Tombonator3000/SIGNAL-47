@@ -1,4 +1,5 @@
 #include "S47Openings.h"
+#include "S47SaroClip.h"
 #include "S47LoopWeek1.h"
 #include "S47PhotoOwn.h"
 #include "S47Audio.h"
@@ -242,6 +243,26 @@ namespace S47OpeningsLocal
  constexpr float LensGlow=24.f;
  // the player moving this far between two looks (SenseEvery) is movement to a sensor (about 0.6 m/s)
  constexpr double PlayerStirs=.12;
+ // SARO's four roofs, their walls' outer faces and their tops (S47SaroClip's wall table; the self-test holds them to it). The heads'
+ // cones run on through them (the photo lab's west head's across the control room and into the annex, the service door's across
+ // the photo lab and on into the east wing), and a sensor sees through no wall: what stands under one of them is not in the yard.
+ struct FRoof{double X0,X1,Z0,Z1,Top;};
+ constexpr int32 RoofN=4;
+ constexpr FRoof Roofs[RoofN]={
+  {-6.3,6.3,-4.8,4.8,3.2},  // the control room
+  {-6.3,2.3,4.8,10.8,2.8},  // the annex (its north wall the control room's south)
+  {12.6,19.2,-6.0,1.0,3.0}, // the photo lab
+  {20.6,38.6,-5.5,5.5,3.6}, // the east wing
+ };
+ // A head's cone alone (pure): in front of its wall, within FloodThrow, inside nine tenths of its outer cone; walls not asked.
+ bool InCone(const FS47YardAlarm::FHead& H,const FVector& At)
+ {
+  const FVector D=At-H.At;const double Dist=D.Size();
+  if(Dist<.3||Dist>FS47YardAlarm::FloodThrow)return false;
+  const FVector Way=D/Dist;
+  if(FVector::DotProduct(Way,H.Out)<.05)return false; // behind or along its own wall
+  return FVector::DotProduct(Way,(H.Aim-H.At).GetSafeNormal())>=FMath::Cos(FMath::DegreesToRadians(FS47YardAlarm::FloodOuter*.9));
+ }
 }
 bool FS47YardAlarm::Lights(){return S47OpeningsLocal::CVarSecurityLights.GetValueOnGameThread()!=0;}
 const FS47YardAlarm::FHead& FS47YardAlarm::Head(int32 I){return S47OpeningsLocal::Heads[FMath::Clamp(I,0,HeadN-1)];}
@@ -251,15 +272,16 @@ bool FS47YardAlarm::PhotocellDark(double Hour)
  const double H=FMath::Fmod(FMath::Fmod(Hour,24.)+24.,24.);
  return H<6.25||H>=18.25;
 }
+bool FS47YardAlarm::InYard(const FVector& At)
+{
+ for(const S47OpeningsLocal::FRoof& R:S47OpeningsLocal::Roofs)if(At.X>R.X0&&At.X<R.X1&&At.Z>R.Z0&&At.Z<R.Z1&&At.Y<R.Top)return false;
+ return true;
+}
 bool FS47YardAlarm::InThrow(int32 I,const FVector& At)
 {
  if(I<0||I>=HeadN)return false;
- const FHead& H=Head(I);
- const FVector D=At-H.At;const double Dist=D.Size();
- if(Dist<.3||Dist>FloodThrow)return false;
- const FVector Way=D/Dist;
- if(FVector::DotProduct(Way,H.Out)<.05)return false; // behind or along its own wall
- return FVector::DotProduct(Way,(H.Aim-H.At).GetSafeNormal())>=FMath::Cos(FMath::DegreesToRadians(FloodOuter*.9));
+ // the sensors see the yard and the light falls on the yard: nobody moving or standing indoors is sensed or lit (SenseYard, SightWith)
+ return S47OpeningsLocal::InCone(Head(I),At)&&InYard(At);
 }
 double FS47YardAlarm::DrawFor(int32 Night,int32 Draws){return Night>=DrawFrom&&Draws<DrawsPerNight?FloodDraw:0.;}
 bool FS47YardAlarm::Floodlit(const FVector& At) const
@@ -619,14 +641,48 @@ bool FS47YardAlarm::SelfTest(TArray<FString>& Lines)
    bWalls&=H.At.Y>2.2&&H.At.Y+.1<H.WallTop&&FMath::IsNearlyEqual(H.Out.Size(),1.,1e-6)&&FMath::Abs(H.Out.Y)<1e-6;
    bAims&=FVector::DotProduct(Dir,H.Out)>.2&&H.Aim.Y<H.At.Y-2;
    bOwn&=InThrow(I,FVector(H.Aim.X,1.,H.Aim.Z));
-   bBehind&=!InThrow(I,H.At-H.Out*3.+FVector(0,-1.5,0));
-   bFar&=!InThrow(I,H.At+Dir*(FloodThrow+1.));
+   bBehind&=!S47OpeningsLocal::InCone(H,H.At-H.Out*3.+FVector(0,-1.5,0)); // (the cone itself: behind a wall is indoors too, InYard)
+   bFar&=!S47OpeningsLocal::InCone(H,H.At+Dir*(FloodThrow+1.));
   }
   Check(bWalls&&bAims,TEXT("C4A: five flood heads high on SARO's walls (over 2.2 m, under each wall's top), each set out and down at the yard"));
   Check(bOwn&&bBehind&&bFar,TEXT("C4A: a figure standing where a head is set is in its light; nothing behind its wall or past its throw is"));
  }
  Check(InThrow(0,FVector(9.5,1,1.6))&&InThrow(1,FVector(9.5,1,1.6))&&InThrow(2,FVector(5,1,10))&&InThrow(2,FVector(9.8,1,8))&&InThrow(4,FVector(16,1,3))&&InThrow(3,FVector(0,1,-7)),
   TEXT("C4A: the walk outside the service door is lit from both sides (two shadows), the generator's pocket and the truck pad from the annex, the way to the east wing from the lab, the north windows from over them"));
+ {
+  // indoors is not the yard: the photo lab west head's cone runs across the control room and into the annex, the service door's
+  // across the photo lab and on into the east wing, the photo lab south's into the wing's corner; in there no head senses or lights
+  const FVector Room(3,1.2,0),Annex(1,1.2,6),Lab(15,1.2,0),Wing(22,1.2,0),WingCorner(21,1.2,5);
+  const bool bCones=S47OpeningsLocal::InCone(Head(1),Room)&&S47OpeningsLocal::InCone(Head(1),Annex)&&S47OpeningsLocal::InCone(Head(0),Lab)
+   &&S47OpeningsLocal::InCone(Head(0),Wing)&&S47OpeningsLocal::InCone(Head(4),WingCorner);
+  bool bNone=true;for(const FVector& P:{Room,Annex,Lab,Wing,WingCorner}){bNone&=!InYard(P);for(int32 I=0;I<HeadN;++I)bNone&=!InThrow(I,P);}
+  // out on the walk by the door, and up on a roof, is under the sky
+  const bool bOut=InYard(FVector(9.5,1,1.6))&&InYard(FVector(6.4,1.2,1.6))&&InYard(FVector(3,3.6,0));
+  Check(bCones&&bNone&&bOut,TEXT("C4A: walking inside the control room, the annex, the photo lab or the east wing trips no flood and is lit by none, though a head's cone runs on through them"));
+ }
+ {
+  // the roofs stand where S47SaroClip's walls do: every wall under one of them, and each just its walls' reach and height
+  TArray<TPair<FString,FBox>> Slabs;S47SaroClip::Walls(Slabs);
+  FBox Spans[S47OpeningsLocal::RoofN];for(FBox& Sp:Spans)Sp=FBox(ForceInit);
+  bool bRoofs=Slabs.Num()>0;
+  for(const auto& W:Slabs)
+  {
+   int32 In=-1;
+   for(int32 R=0;R<S47OpeningsLocal::RoofN&&In<0;++R)
+   {
+    const S47OpeningsLocal::FRoof& F=S47OpeningsLocal::Roofs[R];
+    if(W.Value.Min.X>F.X0-.01&&W.Value.Max.X<F.X1+.01&&W.Value.Min.Z>F.Z0-.01&&W.Value.Max.Z<F.Z1+.01)In=R;
+   }
+   bRoofs&=In>=0;if(In>=0)Spans[In]+=W.Value;
+  }
+  for(int32 R=0;R<S47OpeningsLocal::RoofN;++R)
+  {
+   const S47OpeningsLocal::FRoof& F=S47OpeningsLocal::Roofs[R];const FBox& S=Spans[R];
+   bRoofs&=S.IsValid&&FMath::IsNearlyEqual(S.Min.X,F.X0,.01)&&FMath::IsNearlyEqual(S.Max.X,F.X1,.01)&&FMath::IsNearlyEqual(S.Min.Z,F.Z0,.01)
+    &&FMath::IsNearlyEqual(S.Max.Z,F.Z1,.01)&&FMath::IsNearlyEqual(S.Max.Y,F.Top,.01);
+  }
+  Check(bRoofs,TEXT("C4A: the yard's four roofs are S47SaroClip's buildings, wall for wall"));
+ }
  {
   const FVector H=BellAt();
   Check(H.X>5.5&&H.X+.05<6.0&&H.Z>1.1&&H.Z<2.1&&H.Y-.07>2.12&&H.Y+.07<3.2,TEXT("C4A: the horn is inside the control room, on the east wall over the service door"));
@@ -645,8 +701,10 @@ bool FS47YardAlarm::SelfTest(TArray<FString>& Lines)
   T.StepFloods(FloodHold-1.,true);const bool bHeld=T.Floods[0].bOn;
   T.StepFloods(2.,true);const bool bGone=!T.Floods[0].bOn&&!T.Floodlit(Walk);
   T.Floods[3].Hold=FloodHold;T.Floods[3].OnIn=0;T.StepFloods(.01,true);const bool bNorth=T.Floodlit(FVector(0,1,-7));
+  // the photo lab west head lit: the walk is in its light, the control room behind the service door's wall is not
+  T.Floods[1].Hold=FloodHold;T.Floods[1].OnIn=0;T.StepFloods(.01,true);const bool bIndoorsDark=T.Floods[1].bOn&&T.Floodlit(Walk)&&!T.Floodlit(FVector(3,1.2,0))&&!T.Floodlit(FVector(1,1.2,6));
   T.StepFloods(.01,false);
-  Check(bWait&&bLit&&bHeld&&bGone&&bNorth&&T.LitHeads()==0,TEXT("C4A: a clack, then the light a beat later; it holds while something moves and goes out after; dark at once by day or without power"));
+  Check(bWait&&bLit&&bHeld&&bGone&&bNorth&&bIndoorsDark&&T.LitHeads()==0,TEXT("C4A: a clack, then the light a beat later; it holds while something moves and goes out after; dark at once by day or without power; never lit indoors"));
  }
  {
   // the catalogue: $40-60 inside the month's money, and the words say that it shows something came, never what

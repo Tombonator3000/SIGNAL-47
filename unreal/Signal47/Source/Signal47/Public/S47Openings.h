@@ -92,7 +92,9 @@ private:
 //                never for the player. Outdoor sounds stay outdoors; the horn is how the yard is heard inside.
 //   the cost     light carries. From night DrawFrom (week 2: week 1 has no danger) each time the yard lights up from dark adds
 //                FloodDraw to FS47Attention's one number (at most DrawsPerNight a night), and a player standing in a lit throw is seen
-//                as far as a full moon shows (SightWith: S47Weather::SightMoonMost) by the small ones and by a visit's body.
+//                as far as a full moon shows (SightWith: S47Weather::SightMoonMost) by the small ones and by a visit's body. The
+//                sensors see the yard only, and the light falls only there: walking about inside SARO's buildings trips no head,
+//                and nobody indoors counts as floodlit (InYard).
 //   the switch   E at the alarm box switches the floods off and on (saved "floodsOff"; an older save has them on); the horn stays
 //                armed. Dead, the box wants a fuse as before, and the floods are out with the horn.
 // s47.saro.SecurityLights 0: as before (three warm lamps while it sounds, the horn a beep heard everywhere, the box only mends).
@@ -124,8 +126,12 @@ public:
  static constexpr int32 DrawFrom=8,DrawsPerNight=4;
  // The photocell (pure): dark from 18:15 to 06:15 (S47SaroYardReadable's dusk, half lit).
  static bool PhotocellDark(double Hour);
- // In head I's throw (pure): in front of its wall, within FloodThrow, and inside nine tenths of its outer cone.
+ // In head I's throw (pure): in front of its wall, within FloodThrow, inside nine tenths of its outer cone, and out in the yard
+ // (InYard): what moves or stands indoors is neither sensed nor lit, though a cone runs on through a building.
  static bool InThrow(int32 I,const FVector& At);
+ // Out under the sky at SARO (pure): not inside the control room, the annex, the photo lab or the east wing (their walls' outer
+ // faces, under their roofs; S47SaroClip's wall table, which the self-test holds them to).
+ static bool InYard(const FVector& At);
  // What a lighting from dark adds to attention (pure): nothing before DrawFrom, nothing past DrawsPerNight tonight.
  static double DrawFor(int32 Night,int32 Draws);
  // The floods may burn at all (pure): dark, station power, the alarm alive, not switched off.
