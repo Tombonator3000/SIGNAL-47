@@ -7,7 +7,7 @@
 // SCEN-GRADE-20261122: the pure part of scenario J (S47Grade.h). The world's part is S47GradePlay.cpp.
 namespace S47GradeLocal
 {
- TAutoConsoleVariable<int32> CvGrade(TEXT("s47.scen.Grade"),1,TEXT("Scenario J, the grade that was never laid (ALIEN_SCENARIOS_20261121): 1 on some nights from 31 to 40, from ten at night to three, a dark round thing comes down on the old grade west of the water tank (or the flat north of SARO) with a short, broad figure in a dark helmet beside it; 1420's caller before, a hum that stops dead, the lamp and the radio on its beat, the needle along the grade; nearer than 25 m on foot the legs are held (the night's dangerous meeting) and minutes go; four holes in the ground by morning. 0 never runs it."));
+ TAutoConsoleVariable<int32> CvGrade(TEXT("s47.scen.Grade"),1,TEXT("Scenario J, the grade that was never laid (ALIEN_SCENARIOS_20261121): 1 on some nights from 31 to 40 (and with s47.scen.EarlyJN two or three of week two), from ten at night to three, a dark round thing comes down on the old grade west of the water tank (or the flat north of SARO) with a short, broad figure in a dark helmet beside it; 1420's caller before, a hum that stops dead, the lamp and the radio on its beat, the needle along the grade; nearer than 25 m on foot the legs are held (the night's dangerous meeting) and minutes go; four holes in the ground by morning. 0 never runs it."));
  constexpr uint32 SaltPlace=0x47524131u,SaltNight=0x47524e32u,SaltFirst=0x47524633u,SaltLand=0x47524c34u,SaltHeld=0x47524835u,SaltLost=0x47524c36u,SaltHum=0x47524837u;
  // The words a record may not have (the cairn's list and this one's own): no kind of being, nothing explained, never the account it is from.
  bool Plain(const FString& Text)
@@ -29,9 +29,11 @@ int32 FS47Grade::PlaceIndex(int32 Seed)
  return FS47NightRhythm::Roll(Seed,1,S47GradeLocal::SaltPlace)<.7f?0:1;
 }
 FString FS47Grade::PlaceFor(int32 Seed){return Places[PlaceIndex(Seed)];}
-bool FS47Grade::HisNight(int32 Seed,int32 Night)
+bool FS47Grade::HisNight(int32 Seed,int32 Night,bool bEarly)
 {
- if(!NightOpen(Night))return false;
+ // SCEN-JN-EARLY-20261122: in week two the seed's few nights (S47EarlyJN), with s47.scen.EarlyJN; after the month as before.
+ if(S47EarlyJN::InWeek(ES47Jn::Grade,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::Grade,Seed,Night);
+ if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47GradeLocal::SaltFirst)*3.f));
  return Night==First||FS47NightRhythm::Roll(Seed,Night,S47GradeLocal::SaltNight)<NightShare;
 }
@@ -383,15 +385,23 @@ bool FS47Grade::SelfTest(TArray<FString>& Lines)
   Check(T>Fl&&Fl>60&&T+Fl==400&&bSame&&FMath::IsNearlyEqual(Spot.X,Tank.X-GradeOffM)&&Spot.Y==Tank.Y&&Flat==FVector2D(250,-1100),
    FString::Printf(TEXT("the place is the seed's: the grade west of the tank %d, the flat north of the station %d of 400; on the grade it stands 75 m west of the tank"),T,Fl));
  }
- // Its nights only from 31 to 40, about NightShare of them, always one of 31 to 33; its hours 22:00 to 03:00; never before the month is over.
+ // Its nights from 31 to 40, about NightShare of them, always one of 31 to 33; its hours 22:00 to 03:00. SCEN-JN-EARLY-20261122: both modes of
+ // s47.scen.EarlyJN: 0 nothing before the month is over; 1 also S47EarlyJN's few of week two (8 to 14), the same nights after the month.
  {
-  bool bWindow=true,bEarly=true;int32 His=0,Open=0;
+  bool bWindow=true,bEarly=true,bBoth=true;int32 His=0,Open=0;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
    bool bOne=false;
-   for(int32 N=1;N<=50;++N){const bool H=HisNight(Seed,N);bWindow&=!H||(N>=31&&N<=40);if(NightOpen(N)){++Open;His+=H;}if(N>=31&&N<=33)bOne|=H;}
+   for(int32 N=1;N<=50;++N)
+   {
+    const bool H=HisNight(Seed,N,false),He=HisNight(Seed,N,true),bWeek2=N>=8&&N<=14;
+    bWindow&=!H||(N>=31&&N<=40);if(N>=31&&N<=40){++Open;His+=H;}if(N>=31&&N<=33)bOne|=H;
+    bBoth&=He==(bWeek2?S47EarlyJN::EarlyNight(ES47Jn::Grade,Seed,N):H)&&HisNight(Seed,N)==HisNight(Seed,N,S47EarlyJN::Early())
+     &&NightOpen(N,false)==(N>=31&&N<=40)&&NightOpen(N,true)==(bWeek2||(N>=31&&N<=40))&&(!He||NightOpen(N,true));
+   }
    bEarly&=bOne;
   }
+  Check(bBoth,TEXT("s47.scen.EarlyJN 1: also its few of week two (S47EarlyJN's), the nights after the month the same; 0: from 31 to 40 only, as before"));
   const float Share=float(His)/float(FMath::Max(1,Open));
   bool bHours=true;for(double H=19;H<32;H+=.05)bHours&=HourOpen(H)==(H>=22&&H<27);
   bool bTimes=true;
@@ -473,9 +483,13 @@ bool FS47Grade::SelfTest(TArray<FString>& Lines)
  }
  // The taking instead of the minutes: only from night 22, with their attention at 30 or over, and the gate's yes.
  {
-  const auto Run=[&Base](double Attention,bool bGate,FOut& Out){FS47Grade G;FIn In=Base(33,23.5);G.Step(.05,In);In.PlaceM=10;In.FigureM=10;In.Attention=Attention;In.bTakeOk=bGate;
+  const auto Run=[&Base](double Attention,bool bGate,FOut& Out,int32 Night=33){FS47Grade G;FIn In=Base(Night,23.5);G.Step(.05,In);In.PlaceM=10;In.FigureM=10;In.Attention=Attention;In.bTakeOk=bGate;
    bool bWanted=false;for(int32 I=0;I<300&&G.Up();++I){bWanted|=G.WantsTake();const FOut O=G.Step(.05,In);if(O.Gone!=EGone::None)Out=O;}return bWanted;};
-  FOut A,B,C;const bool bW=Run(40,true,A);Run(10,true,B);Run(40,false,C);
+  FOut A,B,C,W2;const bool bW=Run(40,true,A);Run(10,true,B);Run(40,false,C);
+  // SCEN-JN-EARLY-20261122: in week two (night 10), their attention high and the gate's yes: the held legs and the minutes, never a taking.
+  Run(90,true,W2,10);
+  Check(!W2.bTake&&(S47EarlyJN::Early()?W2.LostMinutes>=LostMin&&W2.Gone==EGone::Held:W2.Gone==EGone::None),
+   TEXT("on a night of week two (s47.scen.EarlyJN 1) the held legs are the meeting and the minutes go with them, never a taking, whatever the gate says (0: nothing comes down then)"));
   const bool bTerms=[]{const FS47TakenTerms& T=FS47Taken::Terms(ES47Taker::Grade);return T.MinMinutes==60&&T.MaxMinutes==120&&T.bLift&&T.WakeMax==0&&!T.bHome;}();
   Check(bW&&A.bTake&&A.LostMinutes==0&&A.Gone==EGone::Taken&&!B.bTake&&B.LostMinutes>0&&!C.bTake&&C.LostMinutes>0&&MayTake(22,30,true)&&!MayTake(21,90,true)&&!MayTake(35,29,true)&&bTerms,
    TEXT("the time does not come back only on a night from 22, their attention at 30 or over and the gate's yes (the Grade taker: 60 to 120 minutes, lifted, they come to on the grade); otherwise 15 to 30 minutes"));

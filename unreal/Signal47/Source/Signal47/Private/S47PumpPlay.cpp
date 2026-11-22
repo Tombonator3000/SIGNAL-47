@@ -240,7 +240,7 @@ void FS47Happenings::StepPump(double Dt)
  const bool bLive=W.bTest||(F->RulesLive()&&!F->InTutorial());
  // Nothing of it outside the nights it has (the signs from 31, its own to 42) and the days its traces last: no question asked at all.
  const int32 Met=PumpS.MetNight();
- const bool bSignsNight=bLive&&FS47Pump::SignsOpen(Night);
+ const bool bSignsNight=bLive&&FS47Pump::SignsFor(F->Seed(),Night); // (SCEN-JN-EARLY-20261122: and week three's, in a game with its nights there)
  const bool bTraces=(Met>0&&(Night<=Met+FS47Pump::SignsDays||!PumpS.Reported(Met)))||FS47Pump::CanAtBay(Night,H,PumpS.TookNight(),PumpS.CanFound());
  if(!bLive||(!bSignsNight&&!bTraces&&!PumpS.Up()&&!W.bTakeOn))
  {
@@ -296,9 +296,9 @@ void FS47Happenings::StepPump(double Dt)
      M->RequestAutosave();
     }
    }
-   // The tally book on the kitchen table names the water twice, the same clock in two hands (from night 33).
+   // The tally book on the kitchen table names the water twice, the same clock in two hands (from night 33; SCEN-JN-EARLY-20261122: from 15).
    const FVector T=S47FarmHouseV2::KitchenTable();
-   if(Night>=FS47Pump::TallyFrom&&!PumpS.TallyRead()&&!Driving()&&FVector2D::Distance(Player,FVector2D(T.X,T.Z))<2.4
+   if(FS47Pump::TallyFor(F->Seed(),Night)&&!PumpS.TallyRead()&&!Driving()&&FVector2D::Distance(Player,FVector2D(T.X,T.Z))<2.4
     &&SeenLit(S47FarmWorld::RoadToArea(TEXT("saro"),T+FVector(0,.92,0)),3.5,40,0))
    {
     PumpS.ReadTally();
@@ -405,8 +405,9 @@ void FS47Happenings::StepPump(double Dt)
  In.bSeen=W.bSeen;In.bLit=W.bLit&&Lamp&&Lamp->bOn;
  In.bRecording=F->Tape&&F->Tape->Recording();
  // The gate is asked only on the frame it catches up (it logs and counts each question): FS47Pump::Step's own test, the same distance from
- // the same spot, nothing ending it first, so once a meeting. (TakeNow asks it again from nothing, as every taking does.)
- if(PumpS.Phase()==FS47Pump::EPhase::Coming&&In.bGroundFree&&!In.bRoof&&FVector2D::Distance(In.Player,PumpS.Pos())<=FS47Pump::CaughtM&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
+ // the same spot, nothing ending it first, so once a meeting. (TakeNow asks it again from nothing, as every taking does.) SCEN-JN-EARLY-20261122:
+ // never asked before night 22 (week three's nights): no taking then, whatever it would say.
+ if(PumpS.Phase()==FS47Pump::EPhase::Coming&&S47EarlyJN::MayTake(Night)&&In.bGroundFree&&!In.bRoof&&FVector2D::Distance(In.Player,PumpS.Pos())<=FS47Pump::CaughtM&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
  const FS47Pump::EPhase Was=PumpS.Phase();
  const FS47Pump::FOut O=PumpS.Step(Dt,In);
  if(PumpS.Phase()!=Was)

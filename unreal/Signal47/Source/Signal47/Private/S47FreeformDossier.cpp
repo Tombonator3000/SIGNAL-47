@@ -1,6 +1,7 @@
 #include "S47Freeform.h"
 #include "S47AlienKinds.h"
 #include "S47AnimalWarn.h"
+#include "S47EarlyJN.h"
 #include "S47Attention.h"
 #include "S47FieldRadio.h"
 #include "S47Grade.h"
@@ -566,8 +567,11 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=DossierHabitsFrom(R);
   // the receiver's take is the far two's from the first night (the unusual take has no week gate), past midnight's tier
   G.Take=1;
-  // SCEN-DOSSIER-JN-20261122: the five after the month from their own scenarios' first nights
-  G.Visor=FS47Grade::FirstNight;G.Claws=FS47Pump::FirstNight;G.Siege=FS47Siege::FirstNight;G.RedMist=FS47RedHill::FirstNight;G.Haul=FS47Haulroad::FirstNight;
+  // SCEN-DOSSIER-JN-20261122: the five after the month from their own scenarios' first nights (SCEN-JN-EARLY-20261122: with s47.scen.EarlyJN
+  // the first night of each one's week in the month: J and M 8, K 15, L and N 22)
+  G.Visor=S47EarlyJN::FirstOpen(ES47Jn::Grade,FS47Grade::FirstNight);G.Claws=S47EarlyJN::FirstOpen(ES47Jn::Pump,FS47Pump::FirstNight);
+  G.Siege=S47EarlyJN::FirstOpen(ES47Jn::Siege,FS47Siege::FirstNight);G.RedMist=S47EarlyJN::FirstOpen(ES47Jn::RedHill,FS47RedHill::FirstNight);
+  G.Haul=S47EarlyJN::FirstOpen(ES47Jn::Haulroad,FS47Haulroad::FirstNight);
   bool bWeek1=true,bWeek4=true,bFar=true,bLater=true;int32 FirstMarks=99;FString Nights;
   for(int32 K=0;K<int32(S47Dossier::EKind::Count);++K)
   {
@@ -577,16 +581,18 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
    if(Marks>0)FirstMarks=FMath::Min(FirstMarks,Marks);
    if(S47Dossier::Later(Kind))
    {
-    // nothing of them in the month; after it, MARKS and no further
+    // nothing of them in the month; after it, MARKS and no further. SCEN-JN-EARLY-20261122: with s47.scen.EarlyJN 1 MARKS the night after
+    // the first of its week in the month (and that the earliest), still never HABITS
     const int32 MarksAfter=S47Dossier::Earliest(Kind,S47Dossier::EStage::Marks,G,60);
-    bLater&=Marks==0&&Habits==0&&MarksAfter>30&&S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G,60)==0;
-    Nights+=FString::Printf(TEXT(" %s MARKS %d (after the month);"),S47Dossier::KindId(Kind),MarksAfter);
+    const bool bEarlyJn=S47EarlyJN::Early();
+    bLater&=Habits==0&&S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G,60)==0&&(bEarlyJn?Marks>0&&Marks<=30&&Marks==MarksAfter:Marks==0&&MarksAfter>30);
+    Nights+=FString::Printf(TEXT(" %s MARKS %d (%s);"),S47Dossier::KindId(Kind),MarksAfter,bEarlyJn?TEXT("its week in the month"):TEXT("after the month"));
     continue;
    }
    if(S47Dossier::StopsAtMarks(Kind))bFar&=Habits==0&&Marks>0;else bWeek4&=Habits>7&&Habits<=30;
    Nights+=FString::Printf(TEXT(" %s MARKS %d HABITS %d;"),S47Dossier::KindId(Kind),Marks,Habits);
   }
-  Check(G.HabitsFrom==8&&bWeek1&&bWeek4&&bFar&&bLater&&FirstMarks<=14,*FString::Printf(TEXT("slice 2 pacing (%s): nothing at HABITS in week 1 (it waits for night %d), the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d, the five after the month only after it and at MARKS at most:%s"),
+  Check(G.HabitsFrom==8&&bWeek1&&bWeek4&&bFar&&bLater&&FirstMarks<=14,*FString::Printf(TEXT("slice 2 pacing (%s): nothing at HABITS in week 1 (it waits for night %d), the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d, the five after the month only after it (s47.scen.EarlyJN 1: from their week in the month) and at MARKS at most:%s"),
    *Rules.Source(),G.HabitsFrom,FirstMarks,*Nights));
  }
  { // SCEN-DOSSIER-JN-20261122: the camera's claim of a Tripo figure and its scenario's finds go in that one's own file; an older claim stays

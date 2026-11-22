@@ -5,7 +5,7 @@
 // SCEN-HAULROAD-20261122: the pure part of scenario N (S47Haulroad.h). The world's part is S47HaulroadPlay.cpp.
 namespace S47HaulroadLocal
 {
- TAutoConsoleVariable<int32> CvHaul(TEXT("s47.scen.Haulroad"),1,TEXT("Scenario N, the road for the trucks (ALIEN_SCENARIOS_20261121): 1 on some nights from 36 to 46, from 22:00 to 03:00, two or three low bristly figures on the shoulder at the pull-off south of Caliche, their eyes shining in the lights; they run for cover when anything moves near them and come back nearer when it keeps still. The CB keys by itself on the way, the engine quits and catches, jackrabbits bolt; the boldest gets up on the hood of a truck that waits, or takes hold of a leg and lifts (the night's danger, only with its room); their prints lead to holes in the east wash. 0 as before (nothing of it)."));
+ TAutoConsoleVariable<int32> CvHaul(TEXT("s47.scen.Haulroad"),1,TEXT("Scenario N, the road for the trucks (ALIEN_SCENARIOS_20261121): 1 on some nights from 36 to 46 (and with s47.scen.EarlyJN two or three of week four), from 22:00 to 03:00, two or three low bristly figures on the shoulder at the pull-off south of Caliche, their eyes shining in the lights; they run for cover when anything moves near them and come back nearer when it keeps still. The CB keys by itself on the way, the engine quits and catches, jackrabbits bolt; the boldest gets up on the hood of a truck that waits, or takes hold of a leg and lifts (the night's danger, only with its room); their prints lead to holes in the east wash. 0 as before (nothing of it)."));
  TAutoConsoleVariable<float> CvEyes(TEXT("s47.scen.HaulroadEyes"),1.f,TEXT("SCEN-HAULROAD-20261122: the eyeshine of the figures on the road south of Caliche, times this (bright in a beam, faint out of it). 0: no eyeshine."));
  constexpr uint32 SaltNight=0x48415531u,SaltFirst=0x48414632u,SaltCount=0x48414333u,SaltSpot=0x48415334u,SaltSpot2=0x48415335u;
  // The words a record may not have (the brief's list, as the cairn man's): no kind of being, nothing explained, never the account's place.
@@ -25,9 +25,11 @@ const TCHAR* const FS47Haulroad::Places[3]={TEXT("road:pullout_south"),TEXT("lan
 bool FS47Haulroad::Enabled(){return S47HaulroadLocal::CvHaul.GetValueOnGameThread()!=0;}
 double FS47Haulroad::Eyes(){return FMath::Clamp(double(S47HaulroadLocal::CvEyes.GetValueOnGameThread()),0.,4.);}
 
-bool FS47Haulroad::TheirNight(int32 Seed,int32 Night)
+bool FS47Haulroad::TheirNight(int32 Seed,int32 Night,bool bEarly)
 {
- if(!NightOpen(Night))return false;
+ // SCEN-JN-EARLY-20261122: in week four the seed's few nights (S47EarlyJN), with s47.scen.EarlyJN; after the month as before.
+ if(S47EarlyJN::InWeek(ES47Jn::Haulroad,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::Haulroad,Seed,Night);
+ if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47HaulroadLocal::SaltFirst)*3.f));
  return Night==First||FS47NightRhythm::Roll(Seed,Night,S47HaulroadLocal::SaltNight)<NightShare;
 }
@@ -351,7 +353,7 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
   if(bAtLeg&&In.bDangerOk)
   {
    GrabFor+=Dtc;
-   bTakeWanted=In.bProvoked&&GrabFor>=GrabWait-.4;
+   bTakeWanted=In.bProvoked&&S47EarlyJN::MayTake(In.Night)&&GrabFor>=GrabWait-.4; // (SCEN-JN-EARLY-20261122: never before night 22)
    if(GrabFor>=GrabWait)
    {
     if(bTakeWanted&&In.bTakeOk){O.bTake=true;TakenN=In.Night;Finish(O,EEnd::Taken,In.Night);return O;}
@@ -480,24 +482,29 @@ bool FS47Haulroad::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s haulroad: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  const FVector2D Place(18,2650),Den(750,1100);
- // Their nights: only 36 to 46 (after the month), about NightShare of them, one of 36 to 38 always; the hours 22:00 to 03:00.
+ // Their nights: only 36 to 46 (after the month), about NightShare of them, one of 36 to 38 always; the hours 22:00 to 03:00 (and with
+ // s47.scen.EarlyJN 1 their few of week four: both modes are asked).
  {
-  bool bWindow=true,bEarly=true,bCount=true;int32 Theirs=0,Open=0;
+  bool bWindow=true,bEarly=true,bCount=true,bBoth=true;int32 Theirs=0,Open=0;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
    bool bOne=false;
    for(int32 N=1;N<=60;++N)
    {
-    const bool T=TheirNight(Seed,N);bWindow&=!T||(N>=36&&N<=46);
+    const bool T=TheirNight(Seed,N,false),Te=TheirNight(Seed,N,true),bWeek4=N>=22&&N<=30;bWindow&=!T||(N>=36&&N<=46);
     if(N>=36&&N<=46){++Open;Theirs+=T;}
     if(N>=36&&N<=38)bOne|=T;
     const int32 C=CountFor(Seed,N);bCount&=C>=2&&C<=3;
+    // SCEN-JN-EARLY-20261122: both modes of s47.scen.EarlyJN (1: also S47EarlyJN's few of week four; 0: as before)
+    bBoth&=Te==(bWeek4?S47EarlyJN::EarlyNight(ES47Jn::Haulroad,Seed,N):T)&&TheirNight(Seed,N)==TheirNight(Seed,N,S47EarlyJN::Early())
+     &&NightOpen(N,false)==(N>=36&&N<=46)&&NightOpen(N,true)==(bWeek4||(N>=36&&N<=46));
    }
    bEarly&=bOne;
   }
   const float Share=float(Theirs)/Open;
   bool bHours=true;for(double H=19;H<32;H+=.05)bHours&=HourOpen(H)==(H>=22&&H<27);
-  Check(bWindow&&bEarly&&bCount&&bHours&&Share>.38f&&Share<.65f,FString::Printf(TEXT("their nights only from 36 to 46 (%.0f%% of them), one of 36 to 38 always, two or three of them; from 22:00 to 03:00"),Share*100));
+  Check(bWindow&&bEarly&&bCount&&bHours&&Share>.38f&&Share<.65f,FString::Printf(TEXT("their nights after the month only from 36 to 46 (%.0f%% of them), one of 36 to 38 always, two or three of them; from 22:00 to 03:00"),Share*100));
+  Check(bBoth,TEXT("s47.scen.EarlyJN 1: also their few of week four (S47EarlyJN's), the nights after the month the same; 0: from 36 to 46 only, as before"));
  }
  // The spots: on the pull-off's side of the blacktop, between its edge and the pull-off, apart, in a truck's lights from 60 m up the road.
  {

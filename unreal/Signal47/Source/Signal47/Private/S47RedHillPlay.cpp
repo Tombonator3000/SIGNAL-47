@@ -278,8 +278,8 @@ void FS47Happenings::StepRedHill(double Dt)
   if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
   const int32 Tonight=F->Director?F->Director->DangerTonight():0;
   In.bDangerOk=Limit<0||Tonight<Limit;
-  // The taking's gate, only when it is due (it logs each refusal).
-  if(RHill.TakeDue(Dt)&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
+  // The taking's gate, only when it is due (it logs each refusal); SCEN-JN-EARLY-20261122: never before night 22 (week two: no taking).
+  if(RHill.TakeDue(Dt)&&S47EarlyJN::MayTake(Night)&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
  }
  const FS47RedHill::EPhase Was=RHill.Phase();
  const FS47RedHill::FOut O=RHill.Step(Dt,In);

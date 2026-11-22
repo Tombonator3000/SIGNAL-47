@@ -5,7 +5,7 @@
 // SCEN-PUMP-20261122: the pure part of scenario K (S47Pump.h). The world's part is S47PumpPlay.cpp.
 namespace S47PumpLocal
 {
- TAutoConsoleVariable<int32> CvPump(TEXT("s47.scen.Pump"),1,TEXT("Scenario K, the pump at the water (ALIEN_SCENARIOS_20261121): 1 from night 31 the bucket in the old house's kitchen and the wet hand on the trough's rim, from night 33 the tally book's two lines, and on some nights from 33 to 42, 22:00 to 03:00, at the salt lick's trough (or the tank on the old grade) on foot: the sliding hum, the water rippling with no wind, the dogs cut off, and the short broad one across the water that wants the truck's can of radiator water. The lamp on it raises their attention and can bring it on; running for the truck lifts the player for a moment; caught, the shared gate decides. 0: none of it, as before."));
+ TAutoConsoleVariable<int32> CvPump(TEXT("s47.scen.Pump"),1,TEXT("Scenario K, the pump at the water (ALIEN_SCENARIOS_20261121): 1 from night 31 the bucket in the old house's kitchen and the wet hand on the trough's rim, from night 33 the tally book's two lines, and on some nights from 33 to 42 (with s47.scen.EarlyJN also the signs from night 13 and two or three of week three), 22:00 to 03:00, at the salt lick's trough (or the tank on the old grade) on foot: the sliding hum, the water rippling with no wind, the dogs cut off, and the short broad one across the water that wants the truck's can of radiator water. The lamp on it raises their attention and can bring it on; running for the truck lifts the player for a moment; caught, the shared gate decides. 0: none of it, as before."));
  constexpr uint32 SaltPlace=0x50554d31u,SaltNight=0x50554d32u,SaltFirst=0x50554d33u,SaltBucket=0x50554d34u,SaltTally=0x50554d35u,SaltAttention=0x50554d36u;
  // The words a record may not have (the brief's list, as S47Cairn's), and the incident's own words.
  bool Plain(const FString& Text)
@@ -35,9 +35,11 @@ FString FS47Pump::PlaceFor(int32 Seed)
  // The doc's place first: the trough in three games of four, the tank on the old grade in the rest (scenario J keeps to the tank too).
  return Places[FS47NightRhythm::Roll(Seed,1,S47PumpLocal::SaltPlace)<.75f?0:1];
 }
-bool FS47Pump::HisNight(int32 Seed,int32 Night)
+bool FS47Pump::HisNight(int32 Seed,int32 Night,bool bEarly)
 {
- if(!NightOpen(Night))return false;
+ // SCEN-JN-EARLY-20261122: in week three the seed's few nights (S47EarlyJN), with s47.scen.EarlyJN; after the month as before.
+ if(S47EarlyJN::InWeek(ES47Jn::Pump,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::Pump,Seed,Night);
+ if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47PumpLocal::SaltFirst)*3.f));
  return Night==First||FS47NightRhythm::Roll(Seed,Night,S47PumpLocal::SaltNight)<NightShare;
 }
@@ -67,8 +69,10 @@ FVector2D FS47Pump::StepToward(const FVector2D& From,const FVector2D& Player)
 int32 FS47Pump::BucketSpot(int32 Seed,int32 Night)
 {
  // From the first night of the signs, each night another of the three (the seed's way round), never the same two nights running.
- int32 S=FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,SignsFrom,S47PumpLocal::SaltBucket)*3.f));
- for(int32 N=SignsFrom+1;N<=FMath::Min(Night,LastNight+40);++N)S=(S+1+(FS47NightRhythm::Roll(Seed,N,S47PumpLocal::SaltBucket)<.5f?0:1))%3;
+ // (SCEN-JN-EARLY-20261122: the signs before week three count from their own first night; those after the month as before.)
+ const int32 From=Night<SignsFrom?S47EarlyJN::WeekFrom(ES47Jn::Pump)-SignsLead:SignsFrom;
+ int32 S=FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,From,S47PumpLocal::SaltBucket)*3.f));
+ for(int32 N=From+1;N<=FMath::Min(Night,LastNight+40);++N)S=(S+1+(FS47NightRhythm::Roll(Seed,N,S47PumpLocal::SaltBucket)<.5f?0:1))%3;
  return S;
 }
 int32 FS47Pump::TallyMinutes(int32 Seed){return 70+10*FMath::Min(16,int32(FS47NightRhythm::Roll(Seed,1,S47PumpLocal::SaltTally)*17.f));}
@@ -248,7 +252,8 @@ FS47Pump::FOut FS47Pump::Step(double Dt,const FIn& In)
   ComeFor+=Dtc;if(!LiftOn())StepFor+=Dtc;
   if(ToIt<=CaughtM)
   {
-   if(In.bTakeOk){O.bTaken=true;Down(O,EGone::Caught,In.Night);}
+   // (SCEN-JN-EARLY-20261122: never a taking before night 22, whatever the gate said: in week three it shoves past)
+   if(In.bTakeOk&&S47EarlyJN::MayTake(In.Night)){O.bTaken=true;Down(O,EGone::Caught,In.Night);}
    else
    {
     if(In.bTruck&&In.bThing){TookN=In.Night;O.bTake=true;}
@@ -458,16 +463,28 @@ bool FS47Pump::SelfTest(TArray<FString>& Lines)
  }
  // Its nights only from 33 to 42 (after the month), about NightShare of them, one of 33 to 35 always; its hours 22:00 to 03:00.
  {
-  bool bWindow=true,bEarly=true;int32 His=0,Open=0;
+  // (SCEN-JN-EARLY-20261122: both modes of s47.scen.EarlyJN: 0 as before; 1 also S47EarlyJN's few of week three, the signs from 13)
+  bool bWindow=true,bEarly=true,bBoth=true;int32 His=0,Open=0;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
    bool bOne=false;
-   for(int32 N=1;N<=50;++N){const bool H=HisNight(Seed,N);bWindow&=!H||(N>=33&&N<=42);if(N>=33&&N<=42){++Open;His+=H;}if(N>=33&&N<=35)bOne|=H;}
+   for(int32 N=1;N<=50;++N)
+   {
+    const bool H=HisNight(Seed,N,false),He=HisNight(Seed,N,true),bWeek3=N>=15&&N<=21;
+    bWindow&=!H||(N>=33&&N<=42);if(N>=33&&N<=42){++Open;His+=H;}if(N>=33&&N<=35)bOne|=H;
+    bBoth&=He==(bWeek3?S47EarlyJN::EarlyNight(ES47Jn::Pump,Seed,N):H)&&HisNight(Seed,N)==HisNight(Seed,N,S47EarlyJN::Early())
+     &&NightOpen(N,false)==(N>=33&&N<=42)&&NightOpen(N,true)==(bWeek3||(N>=33&&N<=42))
+     &&SignsOpen(N,false)==(N>=31&&N<=42)&&SignsOpen(N,true)==((N>=13&&N<=21)||(N>=31&&N<=42));
+   }
    bEarly&=bOne;
   }
   const float Share=float(His)/FMath::Max(1,Open);
   bool bHours=true;for(double H=18;H<32;H+=.05)bHours&=HourOpen(H)==(H>=22&&H<27);
-  Check(bWindow&&bEarly&&bHours&&Share>.38f&&Share<.65f&&!SignsOpen(30)&&SignsOpen(31)&&!SignsOpen(43),FString::Printf(TEXT("its nights only from 33 to 42 (%.0f%% of them), one of 33 to 35 always; 22:00 to 03:00; the signs from night 31"),Share*100));
+  Check(bWindow&&bEarly&&bHours&&Share>.38f&&Share<.65f&&!SignsOpen(30,false)&&SignsOpen(31,false)&&!SignsOpen(43,false),FString::Printf(TEXT("its nights only from 33 to 42 (%.0f%% of them), one of 33 to 35 always; 22:00 to 03:00; the signs from night 31"),Share*100));
+  bool bOwn=true;
+  for(int32 Seed=1;Seed<=200;++Seed)for(int32 N=10;N<=44;++N)
+   bOwn&=SignsFor(Seed,N)==SignsOpen(N,EarlyFor(Seed))&&TallyFor(Seed,N)==TallyOpen(N,EarlyFor(Seed))&&EarlyFor(Seed)==(S47EarlyJN::Early()&&S47EarlyJN::FirstEarly(ES47Jn::Pump,Seed)>0);
+  Check(bBoth&&bOwn&&TallyOpen(TallyFrom,false)&&TallyOpen(15,true)&&!TallyOpen(15,false)&&!TallyOpen(14,true),TEXT("s47.scen.EarlyJN 1: also its few of week three (S47EarlyJN's), the bucket and the hand from night 13, the tally book from 15 (only in a game with nights of week three); the nights after the month the same; 0: as before"));
  }
  // Where it stands, the truck's side, in its way, a step.
  {
@@ -538,6 +555,16 @@ bool FS47Pump::SelfTest(TArray<FString>& Lines)
    for(const FOut& O:Outs){Come+=O.bCome;Steps+=O.bStep;bTaken|=O.bTaken;bTake|=O.bTake;if(O.Gone!=EGone::None)G=O.Gone;}
    if(bGate)Check(Come==1&&Steps>=1&&bTaken&&!bTake&&G==EGone::Caught&&S.Came(),FString::Printf(TEXT("held in the lamp with room, it comes (%d steps) and catches up: the gate says yes, the player is taken through it"),Steps));
    else Check(Come==1&&!bTaken&&bTake&&G==EGone::LetGo&&S.TookNight()==37,TEXT("caught up and the gate says no: nobody taken, it shoves past and is gone with the can"));
+  }
+  // SCEN-JN-EARLY-20261122: on a night of week three (18) caught up with the gate's yes: nobody taken before night 22, it shoves past with
+  // the can (s47.scen.EarlyJN 0: nothing of it that night).
+  {
+   FS47Pump S;FIn In=Base(18,24.5);In.bFull=true;In.bDangerOk=true;In.bTakeOk=true;Run(S,In,HumSeconds+.2);
+   In.bLit=true;TArray<FOut> Outs;Run(S,In,ClawSeconds+StepEvery*6,nullptr,&Outs);
+   int32 Come=0;bool bTaken=false,bTake=false;EGone G=EGone::None;
+   for(const FOut& O:Outs){Come+=O.bCome;bTaken|=O.bTaken;bTake|=O.bTake;if(O.Gone!=EGone::None)G=O.Gone;}
+   Check(!bTaken&&(S47EarlyJN::Early()?Come==1&&bTake&&G==EGone::LetGo&&S.TookNight()==18:Come==0&&!bTake),
+    TEXT("in week three (s47.scen.EarlyJN 1) it may come at the player as the week allows, but caught up it never takes anybody before night 22, whatever the gate says: it shoves past with the can"));
   }
  }
  // Running for the truck with room: it comes and the player is lifted (three seconds, twice at the most, apart); at the truck it is over.
@@ -612,6 +639,7 @@ bool FS47Pump::SelfTest(TArray<FString>& Lines)
   for(int32 Seed=1;Seed<=120;++Seed)
   {
    for(int32 N=SignsFrom+1;N<=LastNight;++N)bMoves&=BucketSpot(Seed,N)!=BucketSpot(Seed,N-1)&&BucketSpot(Seed,N)>=0&&BucketSpot(Seed,N)<=2;
+   for(int32 N=S47EarlyJN::WeekFrom(ES47Jn::Pump)-SignsLead+1;N<=S47EarlyJN::WeekTo(ES47Jn::Pump);++N)bMoves&=BucketSpot(Seed,N)!=BucketSpot(Seed,N-1)&&BucketSpot(Seed,N)>=0&&BucketSpot(Seed,N)<=2;
    const int32 Mi=TallyMinutes(Seed);bTallyOk&=Mi>=70&&Mi<=230&&Mi%10==0&&!ClockOf(Mi).Contains(TEXT("47"));
    for(int32 N=FirstNight;N<=LastNight;++N){const double A=AttentionFor(Seed,N);bAtt&=A>=AttentionMin&&A<=AttentionMax;}
   }

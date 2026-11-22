@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47EarlyJN.h"
 
 // SCEN-GRADE-20261122 (ALIEN_SCENARIOS_20261121, scenario J «Linja som aldri ble lagt»; Tom 21 November: «Ja til alt», the five Tripo
 // figures after night 30, the least danger of them first). The short, broad figure in the dark suit with the big helmet and the dark
@@ -44,6 +45,9 @@
 //                  glass (GROUND, by day or by the lamp); the counter climbs clearly over them (GEIGER). They lie HolesNights nights.
 // It never breaks the rules: nothing before night 31 (the month is over), nothing near before 22:00, the held meeting only with the
 // night's danger count not spent (two from night 22), any taking through FS47Taken::Gate.
+// SCEN-JN-EARLY-20261122 (Tom 22 November, s47.scen.EarlyJN 1): also two or three of week two's nights (8 to 14), the seed's, shared with
+// M's and never where one of A to I is (S47EarlyJN.h); there the held legs are the night's one dangerous meeting and never a taking (MayTake:
+// from night 22 only). After night 30 as before.
 // s47.scen.Grade (1): 0 never runs it (nothing drawn, heard or kept; the save keeps what it had). Pure: no world. FS47Happenings
 // (S47GradePlay.cpp) measures, draws and keeps; -S47GradeTest (S47GradeTest.cpp) forces night 31 and drives the meeting and its choices.
 class SIGNAL47_API FS47Grade
@@ -83,10 +87,13 @@ public:
  static bool Enabled(); // s47.scen.Grade
  static FString PlaceFor(int32 Seed);
  static int32 PlaceIndex(int32 Seed); // PlaceFor as the index into Places (no string made)
- static bool NightOpen(int32 Night){return Night>=FirstNight&&Night<=LastNight;}
+ // Its nights' window: FirstNight to LastNight, and with s47.scen.EarlyJN week two as well (bEarly: either mode, for the self-test).
+ static bool NightOpen(int32 Night){return NightOpen(Night,S47EarlyJN::Early());}
+ static bool NightOpen(int32 Night,bool bEarly){return (Night>=FirstNight&&Night<=LastNight)||(bEarly&&S47EarlyJN::InWeek(ES47Jn::Grade,Night));}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
- // His nights: the seed's draw, NightShare of the open nights and always one of 31 to 33.
- static bool HisNight(int32 Seed,int32 Night);
+ // His nights: the seed's draw, NightShare of the open nights and always one of 31 to 33; in week two (bEarly) S47EarlyJN's of it.
+ static bool HisNight(int32 Seed,int32 Night){return HisNight(Seed,Night,S47EarlyJN::Early());}
+ static bool HisNight(int32 Seed,int32 Night,bool bEarly);
  // The seed's hour it comes down on a night (night hours), how long the legs are held, the minutes that go with them.
  static double LandHour(int32 Seed,int32 Night);
  static double HeldFor(int32 Seed,int32 Night);
