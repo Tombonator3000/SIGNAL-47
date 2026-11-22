@@ -113,6 +113,26 @@ const TArray<FDocDef>& Docs()
   {TEXT("book_cairn"),TEXT("The rest of Reyes's notebook, under the cairn's top stone"),TEXT("hand"),TEXT("REYES"),
    TEXT("APRIL 12\n\n~ Saturday. Did the mine this morning. Didn't go in.\n~ Up here at six with the book. The station on one side, the old house on the other, and the back room's window looks straight at this rise. I hadn't seen that till I stood here.\n~ Laid it all side by side: the sill, the shack door, my two clocks, the vane. It doesn't line up into anything. Good. I'd rather it didn't.\n~ Shift tomorrow at six. Coffee filters. Danny's twenty.\n~ Bring the book down Monday and start a clean one.\n\n(The rest of the pages are blank.)"),
    TEXT("The rest of Reyes's notebook, under the cairn's top stone. The last page is Saturday, April 12, at six: a shift tomorrow, coffee filters, and the book to be brought down on Monday."),nullptr},
+  // ---- ROOM6-FREEFORM-20261122 (A9, Tom 22 November): room 6 at the Sierra Motor Court, Reyes's room, after night 21 (S47PredecessorRoom6.cpp).
+  // The shop man's postcard by post, and what is in the room: the outside of a life left off, never what came after it.
+  {TEXT("r6_card"),TEXT("A postcard of the dishes at sunset, by post, from Caliche"),TEXT("hand"),TEXT("POSTMARK CALICHE"),
+   TEXT("THE DISHES AT SUNSET / CALICHE, N. MEX.\n\nTo the night operator, SARO\n\nThree weeks. That is longer than most of them stay.\n\nI have had a key of the last one's in my till since April. A motel key, on a brass tag. The deputy never asked me for it, and I never knew who else to give it to.\n\nShop's open ten to five. Knock if it's shut.\n\n- the shop on Main"),
+   TEXT("The shop man on Main sent the station a postcard of the dishes: he has kept a motel key of Reyes's in his till since April, and it is for the night operator."),nullptr},
+  {TEXT("r6_bed"),TEXT("Reyes's bed, in room 6"),TEXT("typed"),TEXT("ROOM 6 / SIERRA MOTOR COURT"),
+   TEXT("THE BED\n\n~ Slept in and left. The spread thrown back to the foot, the top sheet twisted, the pillow pushed up against the headboard.\n~ A work shirt over the foot rail, folded once, the pocket buttoned.\n~ A wind-up alarm clock on the floor by the bed, run down. Its alarm hand stands at half past five."),
+   TEXT("Reyes's bed in room 6 was slept in and left, the spread thrown back. The alarm clock by it has run down, its alarm set for half past five."),nullptr},
+  {TEXT("r6_wall"),TEXT("Reyes's cards on the wall of room 6"),TEXT("hand"),TEXT("REYES"),
+   TEXT("Index cards taped to the wallpaper over the bed, in pencil, a careful hand. Lines ruled from one to the next in ballpoint.\n\nTO THE RISE\n~ tower foot, along the vane\n~ old house, the back window\n~ shack door, the way the count faces\n~ Three lines, and they meet on the rise. I walked the first as far as the fence.\n\nFROM SARO, AFTER 2\n~ AZ 026, EL 32. Every dish.\n~ Nobody sent the command.\n~ That line goes up, not out. It does not meet the others. Good."),
+   TEXT("Reyes's cards on the wall of room 6: from the windmill's tower foot, the old house's back window and the line shack's door, three lines that meet on the cairn's rise; and the array's own 026 after two in the morning, which goes up and meets none of them."),TEXT("cairn")},
+  {TEXT("r6_tally"),TEXT("A card of pencil marks on the wall of room 6"),TEXT("hand"),TEXT("REYES"),
+   TEXT("A third card beside the other two, in the same pencil.\n\nNIGHTS\nIIII  IIII  IIII  IIII  IIII  IIII  III\n(a stroke through each four)\n\n~ The last group stops at three.\n~ Under it, smaller: SHACK DOOR, and the count from the line shack's door frame, copied a mark a day. It stops at three as well.\n~ The two counts are kept side by side on purpose. Nothing on the card says why."),
+   TEXT("A tally of Reyes's nights on the wall of room 6, in fives: the last group stops at three. Beside it Reyes copied the count from the line shack's door frame, a mark a day, and it stops at three as well."),nullptr},
+  {TEXT("r6_thermos"),TEXT("A thermos on the table in room 6"),TEXT("typed"),TEXT("ROOM 6 / SIERRA MOTOR COURT"),
+   TEXT("THE THERMOS\n\n~ A steel thermos on the table by the window, SARO on label tape down its side in block capitals.\n~ Heavy. Full to the top, the cap screwed down hard, cold right through.\n~ A paper sack of coffee filters beside it, the real ones, one gone from the stack.\n~ Filled for a night shift, and set down here, and not picked up again."),
+   TEXT("Reyes's SARO thermos stands on the table in room 6, full to the top and cold, with a sack of the real coffee filters beside it: filled for a night shift, and never carried out to the truck."),nullptr},
+  {TEXT("r6_photo"),TEXT("The snapshot on the dresser in room 6"),TEXT("typed"),TEXT("ROOM 6 / SIERRA MOTOR COURT"),
+   TEXT("THE SNAPSHOT\n\n~ A drugstore print in a dime-store frame: the array from the rise at dusk, every dish on the same bearing, the station's lights small under them.\n~ On the back, in pencil: 4-12, 6 PM, from the top stone.\n~ The frame is turned toward the window, as if somebody kept comparing the two."),
+   TEXT("A snapshot on the dresser in room 6: the array from the cairn on the rise at dusk, April 12, every dish on the same bearing."),nullptr},
  };
  return Table;
 }
@@ -216,6 +236,14 @@ const TArray<FPerson>& People()
    {
     {TEXT("reyes"),TEXT("Ask if Reyes ever came in"),nullptr,TEXT("cairn"),TEXT("Reyes asked the shop man who stacked the rocks on the rise."),
      {{You,TEXT("Did Reyes from the station ever come in?")},{Man,TEXT("Bought nothing. Looked at everything. Asked me who'd been stacking the rocks on that rise out past the array.")},{Man,TEXT("I said kids. There aren't any kids.")}}},
+    // ROOM6-FREEFORM-20261122 (A9): after night 21 (Needs "r6:due", s47.motel.Room6), the key Reyes left on his counter. No note of its
+    // own: handing it over is the record (FS47Predecessor::GiveRoom6Key, as at his counter).
+    {TEXT("key"),TEXT("Ask if he has anything of Reyes's"),TEXT("r6:due"),nullptr,nullptr,
+     {{You,TEXT("Have you got anything of Reyes's?")},{TEXT(""),TEXT("He looks at you a while before he says anything.")},{Man,TEXT("Three weeks. I said to myself, if this one's still here after three weeks.")},
+      {TEXT(""),TEXT("He goes in, rings the till open, and comes back out with a key: brass, on a tag worn smooth. SIERRA MOTOR COURT. 6.")},
+      {Man,TEXT("Reyes set it on my counter the Saturday, to look at the postcards. Looked at every one. Bought none. Went out and left this.")},
+      {Man,TEXT("I kept thinking Reyes would come back for it. Then I kept thinking somebody else would. Nobody did.")},
+      {Man,TEXT("That room's had a light in the window ever since. You'll have seen it from the road. Everybody has.")}}},
    }},
   {TEXT("ward"),TEXT("SARO OPERATIONS LINE / DR. WARD"),
    {{TEXT(""),TEXT("The line clicks twice.")},{Ward,TEXT("Ward.")}},
@@ -310,6 +338,8 @@ const TArray<FBark>& Barks()
   // T16-17 (→ M3/M7): Reyes's notebook, the first page and the last.
   {TEXT("oldhouse"),TEXT("book_backroom"),2,TEXT("You were over in the old house on your break? Reyes did that. Every break. I said it was a waste of a break. That is all I said. Dale out.")},
   {TEXT("notebook"),TEXT("talk_deputy_book"),18,TEXT("The deputy says you brought him a notebook. Good. That is where it goes. Not on my bench, not in your locker. Now do the card. Dale out.")},
+  // ROOM6-FREEFORM-20261122 (A9): once the shop man has given the key to room 6 (FS47Predecessor::GiveRoom6Key, s47.motel.Room6)
+  {TEXT("room6"),TEXT("r6_key"),22,TEXT("A key to a room at the Sierra, from the shop man. Of course. You go in, you move nothing. Not one card. Verstanden? Dale out.")},
  };
  return Table;
 }

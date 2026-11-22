@@ -6311,7 +6311,8 @@ bool FS47Happenings::StepMore(double Dt)
   {
    // Room 6's window, lit blue-white and flickering, seen from the road: nothing said, nobody at it.
    Now.Stage=1;Now.bSeen=true;Noticed(TEXT("room6_tv"),AwayFrom(Now.At),TEXT("sight"));
-   F->RecordEvidence(FString::Printf(TEXT("room6_tv_d%d"),F->Day()),FString::Printf(TEXT("At %s, from the road, one window of the motel was lit blue-white and flickering, the one at room 6. Nobody came to it."),*S47Hap::ClockText(F->Clock())));
+   // ROOM6-FREEFORM-20261122 (A9, s47.motel.Room6): once the player has been in room 6, the record says whose window it is
+   F->RecordEvidence(FString::Printf(TEXT("room6_tv_d%d"),F->Day()),FS47Predecessor::Room6WindowRecord(S47Hap::ClockText(F->Clock()),FS47Predecessor::Room6On()&&F->Predecessor.IsValid()&&F->Predecessor->Room6Opened()));
    Deed(TEXT("You saw the window of room 6 flicker from the road."));
   }
   if(Now.Stage==0&&FVector2D::Distance(FVector2D(Now.At.X,Now.At.Z),FVector2D(Feet.X,Feet.Z))<12)

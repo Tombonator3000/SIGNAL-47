@@ -1771,6 +1771,12 @@ void FS47DevFreeform::AddReyes(FS47DevEvents& E)
  const auto Pred=[this]()->FS47Predecessor*{auto* F=Session();if(!F||!F->Predecessor){Tell(false,TEXT("Freeform only"));return nullptr;}F->Predecessor->TestOn();return F->Predecessor.Get();};
  E.AddFreeform(G,TEXT("Go: Reyes's locker"),TEXT("the east wing's storage room; E opens it"),[this]{GoReyes(TEXT("locker"),TEXT("Reyes's locker, in front of you. E opens it."));});
  E.AddFreeform(G,TEXT("Go: wagon 23"),TEXT("on the flat, on foot, as it stands; E on it, the radio is on"),[this]{GoReyes(TEXT("wagon"),TEXT("Wagon 23. E on it. Its radio is on, and comes back on the next day if you switch it off."));});
+ // ROOM6-FREEFORM-20261122 (A9, s47.motel.Room6): in play the shop man on Main has the key from the morning after night 21
+ E.AddFreeform(G,TEXT("Go: room 6 at the Sierra, with Reyes's key"),TEXT("the shop man's key now, whatever the day; on the walk before room 6's door, E unlocks it"),[this,Pred]
+ {
+  if(!FS47Predecessor::Room6On()){Tell(false,TEXT("s47.motel.Room6 is 0: room 6 stays shut"));return;}
+  if(auto* P=Pred()){P->TestRoom6Key();GoReyes(TEXT("room6"),TEXT("Room 6's door on the covered walk. E unlocks it with Reyes's key."));}
+ });
  for(const S47PredecessorText::FTagDef& D:S47PredecessorText::Tags())
  {
   const FString Doc=D.Doc,Place=D.Place;

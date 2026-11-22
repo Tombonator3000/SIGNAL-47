@@ -355,6 +355,9 @@ int32 FS47FreeformCases::LineForFinding(const FString& Id)
  // T16-17 (→ M3/M7): Reyes's page in the windmill's pump housing (FS47Predecessor, S47PredecessorBook.cpp): the vane turned again in
  // April and wired new, by somebody who leaves no ladder marks. A lead on the land like a thing moved at a place; never a result.
  if(Id==TEXT("reyes_book_windmill"))return LandLine;
+ // ROOM6-FREEFORM-20261122 (A9): Reyes's cards on the wall of room 6 (FS47Predecessor, S47PredecessorRoom6.cpp): three bearings to the
+ // rise and the array's own after two. A lead on the land as the windmill's page is; the room's other traces are Reyes's April.
+ if(Id==TEXT("reyes_r6_wall"))return LandLine;
  if(IsLoggerComparison(Id))return LandLine;
  return -1;
 }

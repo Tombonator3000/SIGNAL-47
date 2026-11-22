@@ -6,6 +6,7 @@
 class US47Main;
 class AS47Web;
 class USceneComponent;
+class UStaticMeshComponent;
 class UTextRenderComponent;
 struct FS47Doc;
 struct FS47MapView;
@@ -244,6 +245,30 @@ public:
  bool LateSpot(const FString& What,FString& OutArea,double& OutX,double& OutZ) const;
  // The world clock of the Sky Watch's printed minute; 0 until the bulletin is posted.
  double MinuteClock() const{return LateMinuteAt>0?LateMinuteAt:LateBulletinDay>0?double(LateBulletinDay+2)*86400.+50*60.:0;}
+ // ---- ROOM6-FREEFORM-20261122 (A9, Tom 22 November: «Rommet åpnes etter uke 3. Det er Reyes' rom med sporene hans, og du åpner det med
+ // en nøkkel fra Caliche»; S47PredecessorRoom6.cpp) ----
+ // Behind s47.motel.Room6 (1). The morning after night 21 the shop man on Main posts the station one of his postcards: he has kept a
+ // key of Reyes's in his till since April. He hands it over at his counter (FS47TownUse::OpenSouvenir, Room6ShopRows) or on his stoop
+ // (his talk "key"). It opens room 6 at the Sierra Motor Court by its own door and leaf (US47World::GoRoom6), where Reyes's traces are
+ // read as papers of the trail (ReadDoc: a field record each through RecordEvidence, the cards on the wall a lead on the land), the
+ // first visit pencils one line in the notebook, and the lit window seen from the road (s47.m1.Room6Seen) is the set left on in there.
+ // The room has a place to hide (FS47Hide, under the table by the window) and a way out besides the door (the bathroom window, onto the
+ // court's back road: US47World::LeaveRoom6To). Nothing of it counts toward Ward's review (Known). All of it is in Seen: r6_card_sent,
+ // r6_card, r6_key, r6_open and the traces' papers; an older save has none of them and is offered the key from day 22 like any game.
+ // 0: as before (room 6 shut in Freeform, N. Vega's room left as the web built it, the window lit from the road).
+ static bool Room6On();
+ static constexpr int32 Room6Day=22; // the morning after night 21: week three is over (the session's day turns at 08:00)
+ // Pure: the shop man has the key for the player today.
+ static bool Room6KeyDue(bool bOn,int32 Day,bool bHave){return bOn&&Day>=Room6Day&&!bHave;}
+ bool HasRoom6Key() const;
+ bool Room6Opened() const;
+ // The shop's counter page: the key while it is due (bManGone: he is away, and it lies on the register for the player). Back: the page again.
+ void Room6ShopRows(TArray<TSharedRef<SWidget>>& Rows,bool bManGone,TFunction<void()> Back);
+ // The field record the night's lit window at room 6 keeps (FS47Happenings, room6_tv): once the room has been opened, whose room it is.
+ static FString Room6WindowRecord(const FString& Clock,bool bOpened);
+ // F10: the key now, whatever the day (and in front of room 6's door: WorldSpot "room6").
+ void TestRoom6Key();
+ static bool Room6SelfTest(TArray<FString>& Lines);
  // "Not yet" on the letter to the next operator, as the button does it.
  void TestNotYet(){NotYet();}
  // Critic round 5: "Not yet" is given once. After it, a further stretch of lost time ends it, as her Monday note says.
@@ -349,6 +374,25 @@ private:
  bool InControlRoom() const;
  FString LateAway() const; // who in Caliche is gone now (FS47Townsfolk), empty: nobody
  int32 LateBulletinDay=0,LateThermosDay=0,LatePostDay=0,LateAwayDay=0;
+ // ROOM6-FREEFORM-20261122 (S47PredecessorRoom6.cpp). Not saved: what is saved is in Seen. The room's dressing (the cards moved to the
+ // wall and drawn, the snapshot drawn, the thermos made) is done once for each scene (Room6Web), never once a frame.
+ void StepRoom6();
+ void BindRoom6();
+ void DressRoom6(bool bFull);
+ void UndressRoom6();
+ void DrawRoom6();
+ void BuildRoom6Thermos();
+ void PlaceRoom6Cards();
+ void BindRoom6Thermos();
+ void UseRoom6Door();
+ void GiveRoom6Key();
+ void Room6Entered();
+ void Room6Left();
+ void Room6Tv(bool bOn,bool bClick);
+ bool bBoundRoom6=false,bRoom6Drawn=false,bRoom6Placed=false,bInRoom6=false,bRoom6Dressed=false;
+ TWeakObjectPtr<AS47Web> Room6Web;
+ TArray<FS47Obj> Room6Parts; // the thermos's body, band and cap, in Room6Web
+ FS47Obj Room6Thermos;
  // F10 (TestLate): the day gates let go, and the printed minute set to a clock of its own. Neither is saved.
  double LateIn=0,LateRackAt=-1,LateMinuteAt=0;
  bool bLateLoop=false,bCairnHeard=false,bLateNow=false;

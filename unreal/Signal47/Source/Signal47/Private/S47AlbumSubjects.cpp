@@ -14,6 +14,7 @@
 #include "S47DecoderDesk.h"
 #include "S47Geo.h"
 #include "S47MotelV2.h"
+#include "S47Predecessor.h"
 #include "S47Story.h"
 #include "S47Main.h"
 #include "S47Truck.h"
@@ -41,6 +42,11 @@ namespace
 	};
 	const FThing ROOM6[] = { { TEXT("tv"), TEXT("the television"), 0.5, 8, 1, nullptr }, { TEXT("walkie"), TEXT("the walkie-talkie"), 0.2, 4, 1.1, nullptr }, { TEXT("photo"), TEXT("the photograph by the bed"), 0.2, 4, 1, nullptr },
 		{ TEXT("bed"), TEXT("the bed"), 1, 8, 0.6, nullptr }, { TEXT("phone"), TEXT("the phone"), 0.2, 5, 0.8, nullptr } };
+	// ROOM6-FREEFORM-20261122 (A9, s47.motel.Room6): room 6 as Reyes's room in Freeform: N. Vega and her field radio are put away there
+	// (FS47Predecessor's dressing), and Reyes's cards are up on the wall over the bed (their proxies with them).
+	const FThing ROOM6_REYES[] = { { TEXT("tv"), TEXT("the television"), 0.5, 8, 1, nullptr }, { TEXT("photo"), TEXT("the snapshot on the dresser"), 0.2, 4, 1, nullptr },
+		{ TEXT("bed"), TEXT("the bed"), 1, 8, 0.6, nullptr }, { TEXT("phone"), TEXT("the phone"), 0.2, 5, 0.8, nullptr },
+		{ TEXT("fieldCard"), TEXT("the cards on the wall"), 0.35, 5, 1.2, nullptr }, { TEXT("correction"), TEXT("the tally on the wall"), 0.2, 4, 1.1, nullptr } };
 	const FThing DINER[] = {
 		{ TEXT("sign"), TEXT("the Mesa Diner sign"), 3, 900, 2.5, TEXT("diner") }, { TEXT("door"), TEXT("Mesa Diner"), 7, 500, 1.4, TEXT("diner") }, { TEXT("waitress"), TEXT("the waitress"), 0.4, 15, 2.5, nullptr },
 		{ TEXT("driver"), TEXT("the driver"), 0.4, 15, 2.5, nullptr }, { TEXT("counter"), TEXT("the counter"), 2, 12, 0.7, nullptr }, { TEXT("jukebox"), TEXT("the jukebox"), 0.6, 12, 1, nullptr },
@@ -159,8 +165,12 @@ namespace S47AlbumSubjects
 		}
 		else if (Area == TEXT("room6"))
 		{
-			Add(TEXT("N. Vega"), { P(Web->Obj(TEXT("world.room6.objs.noraHead"))) }, [](FS47Subject& S) { S.R = 0.35; S.Max = 8; S.W = 2.5; });
-			Things(TEXT("world.room6.proxies."), ROOM6, UE_ARRAY_COUNT(ROOM6));
+			if (FS47Predecessor::Room6On()) Things(TEXT("world.room6.proxies."), ROOM6_REYES, UE_ARRAY_COUNT(ROOM6_REYES)); // ROOM6-FREEFORM-20261122
+			else
+			{
+				Add(TEXT("N. Vega"), { P(Web->Obj(TEXT("world.room6.objs.noraHead"))) }, [](FS47Subject& S) { S.R = 0.35; S.Max = 8; S.W = 2.5; });
+				Things(TEXT("world.room6.proxies."), ROOM6, UE_ARRAY_COUNT(ROOM6));
+			}
 		}
 		else if (Area == TEXT("diner") || Area == TEXT("road"))
 		{

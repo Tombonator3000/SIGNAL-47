@@ -16,6 +16,7 @@ class UStaticMeshComponent;
 // Never while the door loop runs (its chase included: the loop's doors are the way out), never while being taken, in the truck or
 // with a menu or paper open; any of them while hidden brings the player out at once. The kitchen table of the old farmhouse is not
 // a place yet: the house has no furniture in code to hide under (add a row to Spots() when it has one).
+// ROOM6-FREEFORM-20261122 (A9): and the table by the window in room 6 at the Sierra, in that room only, with s47.motel.Room6 on.
 class SIGNAL47_API FS47Hide
 {
 public:
@@ -53,6 +54,8 @@ private:
 	double Age = 0, Tries = 0;
 	FVector2D Back = FVector2D::ZeroVector;
 	double BackYaw = 0;
+	// Where each spot is under its top (x, z): as written, or read off its proxy when the places are made (ROOM6-FREEFORM-20261122)
+	TArray<FVector2D> Pos;
 	bool Live() const;
 	void Build();
 	void Enter(int32 Spot);
