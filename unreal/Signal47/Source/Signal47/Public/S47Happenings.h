@@ -586,7 +586,8 @@ public:
  static const TArray<FFirstBeat>& FirstBeatsFor(bool bNight1);
  // The longest stretch in real minutes between the sure moments of a schedule (its bSure beats and the fixed anchors from Start to
  // the night's last word), for the self-test and the timeline.
- static double Night1LongestGap(const TArray<FFirstBeat>& Beats,double Start,double End);
+ // bMission1945: the planned mission's log and Dale's line at 19:45 is one of them (not with the first hour: the burst opens it).
+ static double Night1LongestGap(const TArray<FFirstBeat>& Beats,double Start,double End,bool bMission1945=true);
  // PT159-NIGHT1-FIX-20261121 (the d159 playtest: every day lesson "not met (window over)" at 19:00). What StepFirstDay does with one
  // tick, pure, so the self-test walks the same path: the first shift (the tutorial) no longer holds the paced day back (it held
  // everything until 19:00 when the training card ran long); a sure lesson waits for something else only so long (BusyWaitFor
@@ -653,6 +654,22 @@ public:
  int32 FirstHourClacks() const{return FhClacks;}
  bool FirstHourBeaconsHeld() const{return FhBlinkN>0;}
  void TestPaced(double Seconds){if(FMath::IsFinite(Seconds)&&Seconds>0)Paced+=Seconds;}
+ // (Review, 22 Nov.) The schedule with the first hour (FirstBeats when it is on): the paced night and one printer line between 19:25 and
+ // 19:50 (n1_watch: the night watch opens, the dishes on remote, where a burst would print), in the hour the 19:45 opening used to fill.
+ static const TArray<FFirstBeat>& FirstBeatsFirstHour();
+ // A player who stays at SARO, from the tables (the stay-home route's FirstHourWants, the schedule's beats a player in the building gets)
+ // and the one anchor that is no table's (the dusk orb at 18:30): (hour, id), for the self-test's gap.
+ static TArray<TPair<double,FString>> FirstHourHome();
+ // Seen is a beat the player has in the picture: At (UE) projected into the middle of the view (a fifth off each side), no trace. A
+ // watch logs Id as seen the first frame it is, within Seconds (paced) of now; never looked at, it is not a beat (the log says so).
+ static bool FirstHourInView(const US47Main* Main,const FVector& AtUE);
+ void FirstHourWatch(const TCHAR* Id,const FVector* AtUE,int32 N,double Seconds);
+ static void WatchFirstHour(US47Main* Main,const TCHAR* Id,const FVector& AtUE,double Seconds);
+ // The chores whose pay waits for the morning's slip, and the morning's steps done (the slip, Ward's receipt, the case: each tried
+ // until it has gone, so that a Continue between them loses none), saved ("fhHeld", "fhMorning"). For the game test and F10.
+ static constexpr int32 FhMorningSlip=1,FhMorningTelex=2,FhMorningCase=4;
+ int32 FirstHourHeld() const{return FhHeld.Num();}
+ int32 FirstHourMorningSteps() const{return FhMorning;}
 
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp; TODO NIGHT31-20261108 and ANYWHERE-20261108, Tom 8 November: «hendelser ved gården
  // kan komme hvor som helst i verdenen»). Nine more of the night's happenings, each at one place of the catalogue beyond the farm and
@@ -1290,7 +1307,7 @@ private:
  void TurnFirstArray(bool bFound);
  // FIRSTHOUR-20261122 (S47FirstDay.cpp): the beats so far (reserved in Begin, cleared when night 1 is planned), how the beat now being
  // said is perceived (set by Night1Tell and the printer), the beacons held at the 00:41 turn (which dish, its blink before; 32 at most),
- // the relays heard and the figure shown. The morning is once a game (its finding "firsthour-morning").
+ // the relays heard and the figure shown. The morning is once a game (its steps FhMorning, its record "firsthour-morning" once the case is open).
  TArray<FFirstHourRec> FirstHourLog;
  EFirstHow FhHow=EFirstHow::Heard;
  static constexpr int32 FhBeaconMax=32;
@@ -1298,6 +1315,20 @@ private:
  FVector2D FhBlinkWas[FhBeaconMax];
  int32 FhBlinkN=0,FhClacks=0;
  bool bFhFigure=false;
+ // (review) the held chores (beat ids) and the morning's steps (FhMorning bits), saved; when the morning stepped (Paced), the receipt's
+ // next try, and the morning all done (not saved: found again on a load); the Seen watches (literal ids, four places each)
+ TArray<FString> FhHeld;
+ int32 FhMorning=0;
+ double FhMorningAt=0,FhTelexTry=0;
+ bool bFhMorningOver=false;
+ struct FFhWatch{const TCHAR* Id=nullptr;FVector At[4];int32 N=0;double Until=0;};
+ static constexpr int32 FhWatchMax=4;
+ FFhWatch FhWatch[FhWatchMax];
+ bool FirstHourHolds() const;
+ int32 FirstHourPayHeld(bool& bOutSlip);
+ void StepFirstHourWatch();
+ void LoadFirstHour(const S47J::FObj& Saved);
+ void SaveFirstHour(const S47J::FObj& O) const;
  void FirstHourBeacons(int32 Turned);
  void FirstHourBeaconsBack();
  void StepFirstMorning();

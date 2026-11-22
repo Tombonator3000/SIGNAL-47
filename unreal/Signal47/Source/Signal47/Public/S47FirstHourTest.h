@@ -8,8 +8,12 @@ class US47Main;
 // dusk (18:25 to 19:10: the Director's dusk orb and the first evening's note run on its own real seconds).
 // Every beat of the first hour at its window, the burst at the barn with one Fix ring, the truck's radio and the FLARES hit, the small
 // figure on the fence frame that only the enlarger shows, the 00:41 turn heard and seen, the morning's slip, telex, case and NOW rows,
-// at most one refusal in the night's summary, and no stretch of more than four real minutes without a heard or seen beat. A line per
-// check, pictures at each stop, and last "S47 First Hour: N/M, longest X.X (A→B), route". Teleports between stops; not a playtest.
+// at most one refusal in the night's summary, and no stretch of more than four real minutes without a heard or seen beat (with enough
+// of them: the measure over too few fails). A line per check, pictures at each stop, and last "S47 First Hour: N/M, longest X.X (A→B),
+// route". Teleports between stops; not a playtest. (Review, 22 Nov:) the walkie taken by its own interaction where it lies; seen beats
+// only with the thing in the picture; more routes: =outside (on foot in the array's field at the burst's hour: the mission the old way
+// from 22:30), =radio (at the wheel by the farm at the burst: the burst on the truck's radio, the farm's wake not doubled), =nodrive
+// (the drive skipped: not on the slip), =rest (a rest from 20:00: the morning's slip, receipt and case all the same).
 namespace S47FirstHourTest
 {
  void Update(AS47Web* Web);

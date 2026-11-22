@@ -69,8 +69,13 @@ namespace S47FirstHourLocal
   FString Find(const TCHAR* What){FScopeLock L(&Lock);for(const FString& S:Lines)if(S.Contains(What))return S;return FString();}
  };
  struct FAct{FString Name;double Hour=0;TFunction<bool(US47Main*,double)> Run;double Limit=30;};
+ // (Review, 22 Nov.) The routes: went out to the barn after the burst at the receiver (Out), stayed at SARO (Home), out on foot in the
+ // array's field from 21:48 to 22:36 (Outside: the burst waits, the mission opens the old way at 22:30), at the wheel by the farm at the
+ // burst (Radio: the burst on the truck's radio, the farm's wake not doubled), the drive skipped (NoDrive), a rest from 20:00 (Rest).
+ enum class ERoute:uint8{Out,Home,Outside,Radio,NoDrive,Rest};
  struct FRun
  {
+  ERoute Route=ERoute::Out;
   bool bStarted=false,bDone=false,bHome=false,bDue=false,bKeepUi=false;
   int32 Stage=0,Index=0,Passed=0,Total=0,Shots=0;
   double Began=0,At=0,StepAt=0,ShotAt=0,Hold=0,HopAt=0;
@@ -82,7 +87,19 @@ namespace S47FirstHourLocal
  FS47Missions* Mis(US47Main* M){return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->Mission():nullptr;}
  FS47Happenings* Hap(US47Main* M){return M&&M->Freeform?M->Freeform->Happenings.Get():nullptr;}
  double Hour(US47Main* M){return M->Freeform->Clock()/3600.;}
- FString Route(){return S.bHome?TEXT("stayed home"):TEXT("went out");}
+ FString Route()
+ {
+  switch(S.Route)
+  {
+  case ERoute::Home:return TEXT("stayed home");
+  case ERoute::Outside:return TEXT("out on foot at the burst's hour");
+  case ERoute::Radio:return TEXT("at the wheel by the farm at the burst");
+  case ERoute::NoDrive:return TEXT("stayed home, the drive skipped");
+  case ERoute::Rest:return TEXT("rested from 20:00");
+  default:return TEXT("went out");
+  }
+ }
+ bool GoesOut(){return S.Route==ERoute::Out||S.Route==ERoute::Radio;}
  void Photo(const FString& Name)
  {
   FString Clean;for(const TCHAR C:Name)Clean.AppendChar(FChar::IsAlnum(C)?C:TEXT('-'));
@@ -141,7 +158,7 @@ namespace S47FirstHourLocal
   if(!Why.IsEmpty()){++S.Total;S.Results.Add(TEXT("S47 First Hour FAIL: ")+Why);UE_LOG(LogTemp,Display,TEXT("S47 First Hour FAIL: %s"),*Why);}
   // The pass rule: the heard and seen beats from noon to the night's last word, and from 08:00 to the morning's last, each stretch at most
   // four real minutes (the rest between them is a wait, not a gap).
-  double Longest=0;FString From,To;
+  double Longest=0;FString From,To;int32 Counted[2]={0,0};
   if(const FS47Happenings* H=M?Hap(M):nullptr)
   {
    double Over=26.33;for(const auto& R:H->FirstHourBeats())if(R.Id==TEXT("night_over"))Over=R.Clock/3600.;
@@ -155,17 +172,21 @@ namespace S47FirstHourLocal
     }
     FString F2,T2;const double G=FS47Happenings::FirstHourLongest(In,F2,T2);
     if(G>Longest){Longest=G;From=F2;To=T2;}
+    Counted[Part]=In.Num();
    }
   }
-  const bool bGap=Longest<=4.;
+  // (review) the measure is 0 over nothing: too few heard or seen beats is a fail of its own (the night's, the morning's)
+  const int32 NightMin=S.Route==ERoute::Rest?5:12,MorningMin=2;
+  const bool bGap=Longest<=4.&&Counted[0]>=NightMin&&Counted[1]>=MorningMin;
   ++S.Total;if(bGap)++S.Passed;
-  S.Results.Add(FString::Printf(TEXT("S47 First Hour %s: no stretch over 4.0 real minutes without a heard or seen beat (longest %.1f, %s to %s)"),bGap?TEXT("PASS"):TEXT("FAIL"),Longest,*From,*To));
+  S.Results.Add(FString::Printf(TEXT("S47 First Hour %s: no stretch over 4.0 real minutes without a heard or seen beat (longest %.1f, %s to %s), over %d heard or seen beats of the night (at least %d) and %d of the morning (at least %d)"),
+   bGap?TEXT("PASS"):TEXT("FAIL"),Longest,*From,*To,Counted[0],NightMin,Counted[1],MorningMin));
   const bool bAll=S.Total>0&&S.Passed==S.Total;
   auto O=S47J::New();S47J::Set(O,TEXT("status"),bAll?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("passed"),S.Passed);S47J::Set(O,TEXT("total"),S.Total);S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("route"),Route());
   S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);S47J::Set(O,TEXT("longest"),Longest);
   TArray<FString> Beats;if(const FS47Happenings* H=M?Hap(M):nullptr)for(const auto& R:H->FirstHourBeats())Beats.Add(FString::Printf(TEXT("%s %s %s"),*R.Id,*FS47FreeformCases::Clock(FMath::Fmod(R.Clock,86400.)),FS47Happenings::FirstHowWord(R.How)));
   S47J::Set(O,TEXT("beats"),Beats);
-  S47J::Set(O,TEXT("limits"),TEXT("API-driven: teleports between stops, the truck boarded where it was parked, the frame by the field camera's own exposure, the noon slip by the first card's registration (AfterRegistered), the clock in hops with the night's pace kept. Not a human playtest; the pictures need a look, and nothing here hears the sound."));
+  S47J::Set(O,TEXT("limits"),TEXT("API-driven: teleports between stops, the walkie and the camera taken by their own interactions where they lie, the truck put on the county road by the farm (the drive itself is not driven: the chore's check is met where the truck stands), the frame by the field camera's own exposure, the noon slip by the first card's registration (AfterRegistered), the clock in hops with the night's pace kept. Seen beats need the thing in the middle of the picture (no wall trace); heard ones are logged where the sound is played, not measured. Not a human playtest; the pictures need a look, and nothing here hears the sound."));
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   for(const FString& L:S.Results)UE_LOG(LogTemp,Display,TEXT("%s"),*L);
   UE_LOG(LogTemp,Display,TEXT("S47 First Hour: %d/%d, longest %.1f (%s→%s), %s"),S.Passed,S.Total,Longest,*From,*To,*Route());
@@ -178,6 +199,26 @@ namespace S47FirstHourLocal
  void MapPhoto(US47Main* M,const TCHAR* Name){if(M->UI){M->UI->NotebookAt(TEXT("map"));M->Flow->OpenNotebook();}S.bKeepUi=true;Photo(Name);}
  void ShutUi(US47Main* M){S.bKeepUi=false;if(M->UI&&M->UI->Modal())M->UI->Close(true);}
 
+ // (review) the walkie where it lies, by its own interaction (the hall dresser or the desk), not handed over
+ void TakeWalkie(US47Main* M)
+ {
+  if(!M->FieldRadio||M->FieldRadio->Owned())return;
+  const FVector At=M->FieldRadio->RootAt();
+  if(!At.IsZero()){M->Player->TestMove.Reset();M->Player->Place(At.X+.9,At.Z,0);}
+  M->Inter->UseId(TEXT("saroFieldRadio"));
+ }
+ // On foot in the array's field: outdoors at SARO, not in its building (the burst waits there; the mission opens the old way at 22:30)
+ void InField(US47Main* M)
+ {
+  M->Player->TestMove.Reset();
+  if(M->Web->DishCount()>0)M->Player->Place(M->Web->DishX(0)+8.,M->Web->DishZ(0)+8.,0);
+ }
+ const FS47Happenings::FFirstHourRec* BeatAfter(US47Main* M,const TCHAR* Id,double Clock)
+ {
+  const FS47Happenings* H=Hap(M);if(!H)return nullptr;
+  for(const FS47Happenings::FFirstHourRec& R:H->FirstHourBeats())if(R.Id==Id&&R.Clock>Clock)return &R;
+  return nullptr;
+ }
  void Plan()
  {
   Do(10.5,TEXT("self-tests"),[](US47Main* M)
@@ -186,9 +227,17 @@ namespace S47FirstHourLocal
    for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("%s"),*L);
    Check(M,bDay,TEXT("FirstDaySelfTest (with the first hour's pure rules) passes"));
    Check(M,FS47Happenings::FirstHourOn()&&FS47Happenings::Night1On(),TEXT("s47.loop.FirstHour and s47.loop.Night1 are on"));
-   Check(M,M->FieldRadio&&M->FieldRadio->Owned(),TEXT("the walkie is in hand, on Dale's channel"));
   });
-  // ---- the day, both routes
+  // (review) the walkie taken where it lies, as a player takes it, not handed over by the test
+  Do(10.51,TEXT("the walkie where it lies"),[](US47Main* M){TakeWalkie(M);});
+  Do(10.52,TEXT("walkie in hand"),[](US47Main* M)
+  {
+   const bool bHave=M->FieldRadio&&M->FieldRadio->Owned();
+   Check(M,bHave,FString::Printf(TEXT("the walkie taken %s by its own interaction"),M->FieldRadio?M->FieldRadio->Where():TEXT("(no set)")));
+   if(!bHave&&M->FieldRadio)M->FieldRadio->Take(); // (so that the rest of the run still means something)
+   InRoom(M);
+  });
+  // ---- the day, every route
   Do(12.+28./60.,TEXT("noon slip"),[](US47Main* M){InRoom(M);if(M->Freeform->Places)M->Freeform->Places->AfterRegistered(false);}); // (the first card's registration gives it)
   At(12.+29./60.,TEXT("noon slip checks"),[](US47Main* M,double)
   {
@@ -206,54 +255,119 @@ namespace S47FirstHourLocal
    Check(M,M->FieldCamera->bHave,TEXT("the field camera taken from the photo lab, where it lives"));
    InRoom(M);M->FieldCamera->Raise(true);M->FieldCamera->Sync();M->Night->Album->Expose();M->FieldCamera->Raise(false);if(M->UI)M->UI->Viewfinder(false);
   });
+  At(16.+6./60.,TEXT("the camera's chore held"),[](US47Main* M,double)
+  {
+   if(!M->Freeform->HasFinding(TEXT("night1-camera-done")))return false;
+   Check(M,Hap(M)->FirstHourHeld()>=1,TEXT("the camera's chore done: its pay held for the morning's slip (with a toast that says so)"));
+   return true;
+  },20);
   At(17.+36./60.,TEXT("drive lesson"),[](US47Main* M,double){return M->Freeform->HasFinding(TEXT("night1-drive"));},120);
-  Do(17.+37./60.,TEXT("board by the farm"),[](US47Main* M){S47FirstHourTest::BoardByFarm(M);});
-  At(17.+38./60.,TEXT("driving by the farm"),[](US47Main* M,double){return M->World->bDriving;},15);
-  At(17.+39./60.,TEXT("the drive's chore"),[](US47Main* M,double)
+  if(S.Route!=ERoute::NoDrive)
   {
-   if(!M->Freeform->HasFinding(TEXT("night1-drive-done")))return false;
-   Check(M,Mis(M)&&Mis(M)->NearFarm(150.),TEXT("the drive's chore is done by the Alderete place, within 150 m of its yard"));
-   Photo(TEXT("farm-by-daylight"));return true;
-  },15);
-  Do(17.+42./60.,TEXT("out of the truck"),[](US47Main* M){M->World->GetOutHere();});
-  At(17.+43./60.,TEXT("on foot"),[](US47Main* M,double){if(M->World->bDriving)return false;InRoom(M);return true;},12);
-  // ---- the evening: at the receiver
-  Do(21.8,TEXT("at the receiver"),[](US47Main* M){InRoom(M);if(M->Story)AimArea(M,M->Story->RackAt());M->Freeform->Director->TestHush(true);});
-  At(21.97,TEXT("the burst"),[](US47Main* M,double)
+   Do(17.+37./60.,TEXT("board by the farm"),[](US47Main* M){S47FirstHourTest::BoardByFarm(M);});
+   At(17.+38./60.,TEXT("driving by the farm"),[](US47Main* M,double){return M->World->bDriving;},15);
+   At(17.+39./60.,TEXT("the drive's chore"),[](US47Main* M,double)
+   {
+    if(!M->Freeform->HasFinding(TEXT("night1-drive-done")))return false;
+    Check(M,Mis(M)&&Mis(M)->NearFarm(150.),TEXT("the drive's chore is done by the Alderete place, within 150 m of its yard"));
+    Photo(TEXT("farm-by-daylight"));return true;
+   },15);
+   Do(17.+42./60.,TEXT("out of the truck"),[](US47Main* M){M->World->GetOutHere();});
+   At(17.+43./60.,TEXT("on foot"),[](US47Main* M,double){if(M->World->bDriving)return false;InRoom(M);return true;},12);
+  }
+  else Do(17.+42./60.,TEXT("the drive left undone"),[](US47Main* M){Check(M,!M->Freeform->HasFinding(TEXT("night1-drive-done")),TEXT("the drive not made: its chore is not done"));});
+  if(S.Route==ERoute::Rest)
   {
-   const auto* B=Beat(M,TEXT("burst"));if(!B)return false;
-   const FS47Missions* X=Mis(M);FS47Happenings* H=Hap(M);
-   Check(M,H&&H->FirstHourSite()&&X&&X->State().Phase==TEXT("farm"),TEXT("the burst at the receiver: its place is the Alderete barn and the mission opens there, in its farm phase"));
-   const FS47MapView V=M->Flow->MapView();
-   const TArray<S47FieldMap::FSlipCircle> Rings=S47FieldMap::SlipCircles(V);
-   int32 Fix=0,Burst=0;int32 FixAt=INDEX_NONE;
-   for(int32 I=0;I<Rings.Num();++I){if(S47FieldMap::IsBurstCircle(Rings[I]))++Burst;if(Rings[I].Label.StartsWith(TEXT("Fix, "))&&!Rings[I].bChecked){++Fix;FixAt=I;}}
-   Check(M,Fix==1&&Burst==0&&S47FieldMap::FramedCircle(Rings)==FixAt,FString::Printf(TEXT("the map: one Fix ring at the farm (%d), no Night 1 array circle (%d), and the map opens on the ring"),Fix,Burst));
-   const FS47ArrayWear& Wear=M->Freeform->Field->ArrayWear();const int32 Mended=Wear.bActive?Wear.Restored.Num():0;
-   bool bB1=false,bNoon=false;for(const FS47MapSector& Sec:V.Sectors){bB1|=Sec.Label==TEXT("B1")&&FMath::IsNearlyEqual(Sec.Spread,FS47Happenings::FirstHourSpread(Mended),.01);bNoon|=Sec.Label.StartsWith(TEXT("Day 1 slip"));}
-   Check(M,bB1&&bNoon,FString::Printf(TEXT("the B1 wedge (%.0f degrees, %d branches mended) beside the noon wedge"),FS47Happenings::FirstHourSpread(Mended),Mended));
-   const TArray<TPair<FString,bool>> Rows=M->Freeform->Director->MissionRows();
-   Check(M,Rows.ContainsByPredicate([](const TPair<FString,bool>& R){return R.Key==FS47Missions::FirstHourRow();}),TEXT("NOW: tonight's fix is the red circle on the field map, no name"));
-   Photo(TEXT("receiver"));return true;
-  },240);
-  At(21.98,TEXT("the ring"),[](US47Main* M,double){MapPhoto(M,TEXT("map-fix-ring"));return true;},5);
-  At(21.99,TEXT("ring shut"),[](US47Main* M,double){ShutUi(M);return true;},5);
-  if(!S.bHome)
+   // ---- a rest from 20:00 at the station: what the night had is slept through; the morning's slip, receipt and case as for anyone
+   Do(20.,TEXT("rest from 20:00"),[](US47Main* M)
+   {
+    InRoom(M);const bool bRested=M->Freeform->Rest();
+    Check(M,bRested,TEXT("a rest from 20:00 at the station is taken (the clock to the morning, or to what woke the player)"));
+   });
+  }
+  else
+  {
+   // ---- the evening: at the receiver, out in the field, or at the wheel by the farm
+   Do(21.8,TEXT("at the burst's hour"),[](US47Main* M)
+   {
+    if(S.Route==ERoute::Outside)InField(M);
+    else if(S.Route==ERoute::Radio)S47FirstHourTest::BoardByFarm(M);
+    else{InRoom(M);if(M->Story)AimArea(M,M->Story->RackAt());}
+    M->Freeform->Director->TestHush(true);
+   });
+   if(S.Route==ERoute::Outside)
+   {
+    At(22.+31./60.,TEXT("out on foot at 22:30"),[](US47Main* M,double Since)
+    {
+     const FS47Missions* X=Mis(M);
+     if(!(X&&!X->State().Phase.IsEmpty())&&Since<30)return false;
+     Check(M,!Beat(M,TEXT("burst"))&&!FS47FieldRadio::InSaroBuilding(M),TEXT("out on foot in the array's field the burst waits for the receiver or the truck"));
+     Check(M,X&&!X->State().Phase.IsEmpty()&&X->State().Phase!=TEXT("farm"),FString::Printf(TEXT("from 22:30 the mission opens the old way for a player who is out (phase %s), not a night with nothing until 01:30"),X?*X->State().Phase:TEXT("-")));
+     Check(M,Beat(M,TEXT("mission_opens"))!=nullptr,TEXT("its opening is a beat of the night (the log, Dale's line on the walkie)"));
+     InRoom(M);if(M->Story)AimArea(M,M->Story->RackAt());return true;
+    },60);
+    At(22.+36./60.,TEXT("the burst once in"),[](US47Main* M,double)
+    {
+     if(!Beat(M,TEXT("burst")))return false;
+     Check(M,!Hap(M)->FirstHourSite(),TEXT("in the building the burst still comes; with the mission open the old way it points at its own place, not at the barn"));
+     return true;
+    },300);
+   }
+   else
+   {
+    At(21.97,TEXT("the burst"),[](US47Main* M,double)
+    {
+     const auto* B=Beat(M,TEXT("burst"));if(!B)return false;
+     const FS47Missions* X=Mis(M);FS47Happenings* H=Hap(M);
+     Check(M,H&&H->FirstHourSite()&&X&&X->State().Phase==TEXT("farm"),S.Route==ERoute::Radio?TEXT("the burst on the truck's radio: its place is the Alderete barn and the mission opens there, in its farm phase"):TEXT("the burst at the receiver: its place is the Alderete barn and the mission opens there, in its farm phase"));
+     if(S.Route==ERoute::Radio)Check(M,M->CarRadio.IsValid()&&M->CarRadio->bOn&&M->Freeform->FindingText(TEXT("array_burst_d1")).Contains(TEXT("truck's radio")),TEXT("at the wheel the set wakes for the burst and the record says so"));
+     const FS47MapView V=M->Flow->MapView();
+     const TArray<S47FieldMap::FSlipCircle> Rings=S47FieldMap::SlipCircles(V);
+     int32 Fix=0,Burst=0;int32 FixAt=INDEX_NONE;
+     for(int32 I=0;I<Rings.Num();++I){if(S47FieldMap::IsBurstCircle(Rings[I]))++Burst;if(Rings[I].Label.StartsWith(TEXT("Fix, "))&&!Rings[I].bChecked){++Fix;FixAt=I;}}
+     Check(M,Fix==1&&Burst==0&&S47FieldMap::FramedCircle(Rings)==FixAt,FString::Printf(TEXT("the map: one Fix ring at the farm (%d), no Night 1 array circle (%d), and the map opens on the ring"),Fix,Burst));
+     const FS47ArrayWear& Wear=M->Freeform->Field->ArrayWear();const int32 Mended=Wear.bActive?Wear.Restored.Num():0;
+     bool bB1=false,bNoon=false;for(const FS47MapSector& Sec:V.Sectors){bB1|=Sec.Label==TEXT("B1")&&FMath::IsNearlyEqual(Sec.Spread,FS47Happenings::FirstHourSpread(Mended),.01);bNoon|=Sec.Label.StartsWith(TEXT("Day 1 slip"));}
+     Check(M,bB1&&bNoon,FString::Printf(TEXT("the B1 wedge (%.0f degrees, %d branches mended) beside the noon wedge"),FS47Happenings::FirstHourSpread(Mended),Mended));
+     const TArray<TPair<FString,bool>> Rows=M->Freeform->Director->MissionRows();
+     Check(M,Rows.ContainsByPredicate([](const TPair<FString,bool>& R){return R.Key==FS47Missions::FirstHourRow();}),TEXT("NOW: tonight's fix is the red circle on the field map, no name"));
+     Photo(S.Route==ERoute::Radio?TEXT("burst-on-the-radio"):TEXT("receiver"));return true;
+    },240);
+    if(S.Route==ERoute::Radio)
+    {
+     // by the farm at the burst: the barn answers the burst's own pulses; the farm's wake does not set the radio off a second time
+     At(21.971,TEXT("the barn answers the burst"),[](US47Main* M,double Since)
+     {
+      const auto* B=Beat(M,TEXT("burst"));
+      if(!B||(!Beat(M,TEXT("barn_answer"))&&Since<12))return false;
+      Check(M,Beat(M,TEXT("barn_answer"))!=nullptr,TEXT("by the farm at the burst the barn answers in threes"));
+      Check(M,!BeatAfter(M,TEXT("truck_radio"),B->Clock-1.),TEXT("the farm's wake does not set the truck's radio off again over the burst's pulses"));
+      return true;
+     },20);
+    }
+    At(21.98,TEXT("the ring"),[](US47Main* M,double){MapPhoto(M,TEXT("map-fix-ring"));return true;},5);
+    At(21.99,TEXT("ring shut"),[](US47Main* M,double){ShutUi(M);return true;},5);
+   }
+  }
+  if(GoesOut())
   {
    // ---- went out: the truck by the farm, the radio and the barn's answer, the fence, the frame, the report, the lab
-   At(21.995,TEXT("board after the burst"),[](US47Main* M,double){S47FirstHourTest::BoardByFarm(M);return true;},5);
-   At(21.996,TEXT("the truck's radio"),[](US47Main* M,double)
+   if(S.Route==ERoute::Out)
    {
-    if(!Beat(M,TEXT("truck_radio")))return false;
-    Check(M,M->CarRadio.IsValid()&&M->CarRadio->bOn,TEXT("by the farm the truck's radio switches itself on (its dial lit) with the same three pulses"));
-    Photo(TEXT("radio-dial"));return true;
-   },30);
-   At(21.997,TEXT("the barn answers"),[](US47Main* M,double Since)
-   {
-    if(!Beat(M,TEXT("barn_answer"))||(!S.Catch->Has(TEXT("FLARES moment (kind 3"))&&Since<6))return false;
-    Check(M,S.Catch->Has(TEXT("FLARES moment (kind 3")),TEXT("the barn answers in threes: the night's one FLARES hit (kind 3)")+(S.Catch->Has(TEXT("FLARES moment (kind 3"))?FString():TEXT(" [no FLARES line]")));
-    return true;
-   },20);
+    At(21.995,TEXT("board after the burst"),[](US47Main* M,double){S47FirstHourTest::BoardByFarm(M);return true;},5);
+    At(21.996,TEXT("the truck's radio"),[](US47Main* M,double)
+    {
+     if(!Beat(M,TEXT("truck_radio")))return false;
+     Check(M,M->CarRadio.IsValid()&&M->CarRadio->bOn,TEXT("by the farm the truck's radio switches itself on (its dial lit) with the same three pulses"));
+     Photo(TEXT("radio-dial"));return true;
+    },30);
+    At(21.997,TEXT("the barn answers"),[](US47Main* M,double Since)
+    {
+     if(!Beat(M,TEXT("barn_answer"))||(!S.Catch->Has(TEXT("FLARES moment (kind 3"))&&Since<6))return false;
+     Check(M,S.Catch->Has(TEXT("FLARES moment (kind 3")),TEXT("the barn answers in threes: the night's one FLARES hit (kind 3)")+(S.Catch->Has(TEXT("FLARES moment (kind 3"))?FString():TEXT(" [no FLARES line]")));
+     return true;
+    },20);
+   }
    At(21.998,TEXT("out by the farm"),[](US47Main* M,double){M->World->GetOutHere();return true;},5);
    At(21.999,TEXT("to the fence"),[](US47Main* M,double)
    {
@@ -275,6 +389,7 @@ namespace S47FirstHourLocal
     if(Kept)for(const auto& T:Kept->Targets)if(T.Key.StartsWith(FS47FreeformDirector::SmallPrefix)&&T.Key.EndsWith(FS47Happenings::FirstHourBarnTail))
     {FString Rest=T.Key.Mid(FCString::Strlen(FS47FreeformDirector::SmallPrefix));int32 C=INDEX_NONE;if(Rest.FindChar(':',C))Size=FCString::Atoi(*Rest.Left(C))/10000.;}
     Check(M,Size>=FS47FreeformDirector::SmallSubject&&Size<.025,FString::Printf(TEXT("the fence frame %s keeps the small target strange.visor.n1.barn (size %.3f)"),*S.PhotoId,Size));
+    Check(M,Beat(M,TEXT("barn_series"))&&Beat(M,TEXT("barn_series"))->How==EHow::Seen,TEXT("the barn's series is a seen beat: in the picture from the fence"));
     return true;
    },5);
    At(22.,TEXT("the series ends"),[](US47Main* M,double){const FS47Missions* X=Mis(M);return X&&X->State().Active.IsEmpty();},60);
@@ -312,24 +427,36 @@ namespace S47FirstHourLocal
    },10);
    At(22.,TEXT("back in the room"),[](US47Main* M,double){ShutUi(M);InRoom(M);return true;},5);
   }
-  // ---- 00:41, from the control room, its window toward the dishes
-  Do(24.+36./60.,TEXT("the control room at night"),[](US47Main* M){InRoom(M);if(M->Web->DishCount()>0)AimArea(M,FVector(M->Web->DishX(0),9.,M->Web->DishZ(0)));});
-  At(24.+41./60.,TEXT("the turn"),[](US47Main* M,double){return S.Catch->Has(TEXT("dishes on remote turn to"))&&Beat(M,TEXT("array_turn"))!=nullptr;},120);
-  At(24.+41./60.,TEXT("the turn checks"),[](US47Main* M,double Since)
+  if(S.Route!=ERoute::Rest)
   {
-   if(Since<2.)return false;
-   const int32 Clacks=Hap(M)->FirstHourClacks();
-   Check(M,Hap(M)->FirstHourBeaconsHeld()&&Clacks>=1&&Clacks<=9,FString::Printf(TEXT("at 00:41 the dishes turn: the rack's relays heard (%d), the red lamps blinking as one"),Clacks));
-   Photo(TEXT("control-room-window-0042"));return true;
-  },10);
+   // ---- 00:41, from the control room, its window toward the dishes
+   Do(24.+36./60.,TEXT("the control room at night"),[](US47Main* M){InRoom(M);if(M->Web->DishCount()>0)AimArea(M,FVector(M->Web->DishX(0),9.,M->Web->DishZ(0)));});
+   At(24.+41./60.,TEXT("the turn"),[](US47Main* M,double){return S.Catch->Has(TEXT("dishes on remote turn to"))&&Beat(M,TEXT("array_turn"))!=nullptr;},120);
+   At(24.+41./60.,TEXT("the turn checks"),[](US47Main* M,double Since)
+   {
+    if(Since<2.)return false;
+    const int32 Clacks=Hap(M)->FirstHourClacks();
+    Check(M,Hap(M)->FirstHourBeaconsHeld()&&Clacks>=1&&Clacks<=9,FString::Printf(TEXT("at 00:41 the dishes turn: the rack's relays heard (%d), the red lamps blinking as one"),Clacks));
+    Photo(TEXT("control-room-window-0042"));return true;
+   },10);
+   At(24.+41./60.,TEXT("the lamps seen"),[](US47Main* M,double Since)
+   {
+    const auto* B=Beat(M,TEXT("array_beacons"));
+    if(!B&&Since<12)return false;
+    Check(M,B&&B->How==EHow::Seen,TEXT("the lamps blinking as one are a seen beat: in the picture from the control room"));
+    return true;
+   },15);
+  }
   // ---- the morning
   Do(31.95,TEXT("at SARO for the morning"),[](US47Main* M){InRoom(M);});
   At(32.,TEXT("the slip"),[](US47Main* M,double)
   {
    if(!Beat(M,TEXT("morning_slip")))return false;
    const FString& Slip=M->Freeform->LastSlip;
-   bool bChores=Slip.Contains(TEXT("the camera and the photo lab"))&&Slip.Contains(TEXT("the truck and the land in daylight"));
-   Check(M,bChores&&Slip.Contains(TEXT("FIRST NIGHT")),TEXT("at 08:00 the pay slip FIRST NIGHT lists the chores done: ")+Slip.Replace(TEXT("\n"),TEXT(" / ")).Left(240));
+   const bool bCamera=Slip.Contains(TEXT("the camera and the photo lab")),bDrive=Slip.Contains(TEXT("the truck and the land in daylight"));
+   const bool bChores=bCamera&&(S.Route==ERoute::NoDrive?!bDrive:bDrive);
+   Check(M,bChores&&Slip.Contains(TEXT("FIRST NIGHT")),FString::Printf(TEXT("at 08:00 the pay slip FIRST NIGHT lists the chores done%s: "),S.Route==ERoute::NoDrive?TEXT(" (not the drive, never made)"):TEXT(""))+Slip.Replace(TEXT("\n"),TEXT(" / ")).Left(240));
+   Check(M,Hap(M)->FirstHourHeld()==0&&(Hap(M)->FirstHourMorningSteps()&FS47Happenings::FhMorningSlip),TEXT("nothing held after the slip, and the slip's step kept for a Continue"));
    Photo(TEXT("slip"));return true;
   },60);
   At(32.,TEXT("the telex and the case"),[](US47Main* M,double)
@@ -337,11 +464,13 @@ namespace S47FirstHourLocal
    if(!Beat(M,TEXT("telex"))||!Beat(M,TEXT("case_open")))return false;
    Check(M,M->Freeform->OnTelex(TEXT("telex-firsthour-1"))||M->Freeform->InTelexTray(TEXT("telex-firsthour-1")),TEXT("Ward's receipt is on the telex (telex-firsthour-1)"));
    Check(M,M->Freeform->CaseStep(0).Step==FS47FreeformSession::ECaseStep::ChooseTest,TEXT("THE REPEATED INTERVAL is open, its first test to choose"));
+   Check(M,M->Freeform->HasFinding(TEXT("firsthour-morning"))&&Hap(M)->FirstHourMorningSteps()==(FS47Happenings::FhMorningSlip|FS47Happenings::FhMorningTelex|FS47Happenings::FhMorningCase),TEXT("the morning's record kept once the case is open, each of its steps done"));
    const TArray<FS47Task> Tasks=M->Freeform->Tasks();int32 Case=0;
    for(const FS47Task& T:Tasks)Case+=T.Text.StartsWith(TEXT("CASE / THE REPEATED INTERVAL: "))?1:0;
-   // (the mission's own row: the farm's on the stay-home route; a full report filed on the night itself leaves the mission done, no row)
+   // (the mission's own row: the farm's on the stay-home route; a full report filed on the night itself leaves the mission done, no row;
+   // a rest from 20:00 never opened it)
    const int32 Mission=M->Freeform->Director->MissionRows().Num();const bool bFiled=Mis(M)&&Mis(M)->State().Phase==TEXT("done");
-   Check(M,Case==2&&(Mission>=1||(!S.bHome&&bFiled)),FString::Printf(TEXT("NOW has the case's two tests and the mission's own row (%d + %d%s)"),Case,Mission,bFiled?TEXT(", the mission filed in full"):TEXT("")));
+   Check(M,Case==2&&(Mission>=1||(GoesOut()&&bFiled)||S.Route==ERoute::Rest),FString::Printf(TEXT("NOW has the case's two tests and the mission's own row (%d + %d%s)"),Case,Mission,bFiled?TEXT(", the mission filed in full"):TEXT("")));
    if(const FS47Obj O=M->Web->Obj(TEXT("room.objs.telex"));O.IsValid())AimArea(M,O.WorldPosition());
    Photo(TEXT("telex"));return true;
   },60);
@@ -353,10 +482,13 @@ namespace S47FirstHourLocal
    if(Sum.IsEmpty()&&Since<5)return false;
    int32 Ref=-1;{const int32 At=Sum.Find(TEXT(" refusals"));if(At!=INDEX_NONE){int32 B=At;while(B>0&&FChar::IsDigit(Sum[B-1]))--B;Ref=FCString::Atoi(*Sum.Mid(B,At-B));}}
    Check(M,Ref>=0&&Ref<=1,FString::Printf(TEXT("the night 1 summary has at most one refusal (%d): %s"),Ref,*Sum.Right(160)));
-   // each beat of the route at its window
+   // each beat of the route at its window (the out-on-foot route and the rest are the fallbacks: their own checks above)
+   if(S.Route==ERoute::Outside||S.Route==ERoute::Rest)return true;
    for(const FS47Happenings::FFirstHourWant& W:FS47Happenings::FirstHourWants())
    {
-    if(!(W.Routes&(S.bHome?2:1)))continue;
+    if(!(W.Routes&(GoesOut()?1:2)))continue;
+    // (at the wheel by the farm at the burst the barn answers the burst's own pulses: no second wake of the set)
+    if(S.Route==ERoute::Radio&&(FCString::Strcmp(W.Id,TEXT("truck_radio"))==0||FCString::Strcmp(W.Id,TEXT("radio_dial"))==0))continue;
     const auto* B=Beat(M,W.Id);const double H=B?B->Clock/3600.:-1;
     Check(M,B&&H>=W.From-1e-6&&H<=W.Until+1e-6,FString::Printf(TEXT("beat %s %s"),W.Id,B?*FString::Printf(TEXT("at %s %s (window %s to %s)"),*FS47FreeformCases::Clock(FMath::Fmod(B->Clock,86400.)),FS47Happenings::FirstHowWord(B->How),*FS47FreeformCases::Clock(FMath::Fmod(W.From*3600.,86400.)),*FS47FreeformCases::Clock(FMath::Fmod(W.Until*3600.,86400.))):TEXT("never")));
    }
@@ -397,8 +529,12 @@ namespace S47FirstHourTest
   if(!S.bStarted)
   {
    FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
-   S.bStarted=true;S.Began=Now;S.bHome=Arg.Equals(TEXT("home"),ESearchCase::IgnoreCase);
-   S.Root=FPaths::ProjectSavedDir()/TEXT("FirstHourTest")/(FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"))+(S.bHome?TEXT("-home"):TEXT("-out")));IFileManager::Get().MakeDirectory(*S.Root,true);
+   S.bStarted=true;S.Began=Now;
+   // (review) -S47FirstHourTest=home, outside, radio, nodrive or rest; nothing or anything else: went out
+   S.Route=Arg.Equals(TEXT("home"),ESearchCase::IgnoreCase)?ERoute::Home:Arg.Equals(TEXT("outside"),ESearchCase::IgnoreCase)?ERoute::Outside:Arg.Equals(TEXT("radio"),ESearchCase::IgnoreCase)?ERoute::Radio
+    :Arg.Equals(TEXT("nodrive"),ESearchCase::IgnoreCase)?ERoute::NoDrive:Arg.Equals(TEXT("rest"),ESearchCase::IgnoreCase)?ERoute::Rest:ERoute::Out;
+   S.bHome=!GoesOut();
+   S.Root=FPaths::ProjectSavedDir()/TEXT("FirstHourTest")/(FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"))+TEXT("-")+(Arg.IsEmpty()?FString(TEXT("out")):Arg.ToLower()));IFileManager::Get().MakeDirectory(*S.Root,true);
    if(!User.StartsWith(TEXT("/tmp/"))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
    {Finish(M,TEXT("needs -S47Freeform, a developer run of case 0 and a UserDir under /tmp"));return;}
    if(!FS47Missions::FarmReady()){Finish(M,TEXT("the farm's buildings are not in (S47FarmBuildings): the mission lies dormant"));return;}
@@ -436,8 +572,7 @@ namespace S47FirstHourTest
    if(!M->Freeform||!M->Freeform->Director||!Mis(M)||!Hap(M)){Finish(M,TEXT("no Freeform Director, mission or happenings"));return;}
    if(M->World->Area!=Saro||M->World->bDriving){Finish(M,TEXT("the fixture does not stand on foot at SARO"));return;}
    M->Freeform->TestLiveRules();M->Freeform->TestEndFirstShift();
-   if(!M->FieldRadio->Owned())M->FieldRadio->Take();
-   ParkByFarm(M);InRoom(M);
+   ParkByFarm(M);InRoom(M); // (review: the walkie is not handed over here; the plan takes it where it lies)
    UE_LOG(LogTemp,Display,TEXT("S47 First Hour: start, %s, day %d %.2f h"),*Route(),M->Freeform->Day(),Hour(M));
    Plan();S.Stage=2;S.Index=0;S.StepAt=Now;S.bDue=false;return;
   }

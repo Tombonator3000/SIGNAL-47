@@ -1280,6 +1280,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  FirstHourLog.Reset();FirstHourLog.Reserve(64);FhBlinkN=FhClacks=0;bFhFigure=false;FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122
+ LoadFirstHour(Saved); // FIRSTHOUR-20261122 (review): the held chores' pay and the morning's steps (optional: an older save has neither)
  if(Saved.IsValid())
  {
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
@@ -1437,6 +1438,7 @@ S47J::FObj FS47Happenings::Save() const
  if(const S47J::FObj G=Ce5L.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("ce5"),G); // SCEN-CE5-20261121
  if(const S47J::FObj G=ExN.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("exposed"),G);
  if(const S47J::FObj G=RHill.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("redhill"),G); // SCEN-REDHILL-20261122
+ SaveFirstHour(O); // FIRSTHOUR-20261122 (review)
  return O;
 }
 
@@ -5771,10 +5773,10 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
    F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),TEXT(" Heard on the truck's radio."));
   }
   if(bFhBarn||Via==2)FirstHourPulses(M,.85f,Via==2);
-  if(bFhBarn)FhMission->OpenFromBurst(Clock);
+  if(bFhBarn)FhMission->OpenFromBurst(Clock,Via==2);
   if(bFirstHour)
   {
-   FirstHourBeat(Via==2?TEXT("burst_radio"):TEXT("burst"),EFirstHow::Heard);
+   FirstHourBeat(TEXT("burst"),EFirstHow::Heard); // (review: one id whichever way it came; the log line says which)
    UE_LOG(LogS47Happen,Display,TEXT("S47: first hour: the burst %s (%.0f %.0f), %.0f degrees within %.0f, %s"),bFhBarn?TEXT("points at the Alderete barn"):TEXT("has no barn to point at"),S.X,S.Z,Az,Spread,Via==2?TEXT("on the truck's radio"):TEXT("at the receiver"));
   }
   Arm(TEXT("array_burst"),5);

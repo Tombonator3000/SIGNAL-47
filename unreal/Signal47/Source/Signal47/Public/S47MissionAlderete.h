@@ -119,10 +119,12 @@ public:
  void BarnInside();
  // FIRSTHOUR-20261122 (s47.loop.FirstHour, S47FirstDay.cpp): on the first night the mission does not open at 19:45 but from the array's
  // burst (FS47Happenings, array_burst), straight in the farm phase with the burst's log as its fix (the Fix ring at the farm, nobody's
- // name on it), and NOW says only that the fix is the red circle on the field map until the place has been looked at. Driving by the farm
- // (within 120 m) the truck's radio wakes with the same three pulses, once a night, and a few seconds after the barn answers in threes
- // (the night's one FLARES hit); a small figure stands in the hay door while the barn's series runs and the player is at the fence.
- bool OpenFromBurst(double Clock);
+ // name on it), and NOW says only that the fix is the red circle on the field map until the place has been looked at. By the farm
+ // (within 120 m), that night only and in the dark after the burst, the truck's radio wakes with the same three pulses (on foot: the
+ // carried walkie), once, and a few seconds after the barn answers in threes (the night's one FLARES hit); a small figure stands in the
+ // hay door while the barn's series runs and the player is at the fence. Until 22:30 the burst holds the opening (a player out on foot
+ // then gets the mission the old way). bRadio: the burst came on the truck's radio (the farm's wake within RadioQuiet does not repeat it).
+ bool OpenFromBurst(double Clock,bool bRadio=false);
  bool BarnRoad(FVector2D& Out) const{return AnchorAt(TEXT("barn"),Out);}
  // Within Radius of the farm's yard, road-local, the truck's place when driving (no string made: the world's own area).
  bool NearFarm(double Radius) const;
@@ -156,8 +158,9 @@ private:
  double Show[4]={0,0,0,0};
  double DaleOpensIn=0; // LOOP-R3A-20261116: seconds until Dale says the opening on the walkie (not saved)
  // FIRSTHOUR-20261122: the night the truck's radio woke by the farm (saved as the var "radioNight"), the seconds since it did while the barn
- // answers (-1: not answering), whether the answer's first blink has come, and the hay door's figure shown now.
- int32 RadioNight=0;double AnswerT=-1;bool bAnswerLit=false,bFigureOn=false,bFigureWant=false;
+ // answers (-1: not answering), whether the answer's first blink has come, and the hay door's figure shown now. (Review:) the seconds
+ // since the burst woke the truck's radio (not saved), and the figure tried and not had this scene (not asked again every frame).
+ int32 RadioNight=0;double AnswerT=-1,RadioAgo=1e9;bool bAnswerLit=false,bFigureOn=false,bFigureWant=false,bFigureTried=false;
  void FirstHourRadio(double Dt);
  bool HoldForBurst(int32 Night) const;
  void FirstHourFigure(bool bOn);

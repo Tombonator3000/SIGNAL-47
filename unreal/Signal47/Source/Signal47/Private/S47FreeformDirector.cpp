@@ -954,7 +954,8 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   const double X=FS47DuskOrb::HomeX+Shift.X,Z=FS47DuskOrb::HomeZ+Shift.Y;
   Anchor=FVector(X,US47Night::SaroFloorAt(M->Web,X,Z)+FS47DuskOrb::HomeUp,Z);
   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: dusk orb visit: %d of %d lights, %.0f s, flight seed %d, between %s (%.0f %.0f)%s"),DuskOrb.VisitLights(),FS47DuskOrb::Count,DuskOrb.VisitSeconds(),DuskOrb.VisitSeed(),*OrbPair,X,Z,bHome?TEXT(", the first spot"):TEXT(""));
-  if(M->Web&&M->Web->Area()==TEXT("saro")&&FS47FreeformSession::NightOf(M->Freeform->Clock())==1)FS47Happenings::TellFirstHour(M,TEXT("dusk_orb"),FS47Happenings::EFirstHow::Seen); // FIRSTHOUR-20261122
+  // FIRSTHOUR-20261122 (review: seen once it is in the picture while it is there, not for being in the area)
+  if(M->Web&&M->Web->Area()==TEXT("saro")&&FS47FreeformSession::NightOf(M->Freeform->Clock())==1)FS47Happenings::WatchFirstHour(M,TEXT("dusk_orb"),S47Three::ToUE(Anchor),FMath::Max(8.,DuskOrb.VisitSeconds()));
   if(Places)FS47EventPlaces::LogPick(Id,Places->Find(TEXT("array")),FString::Printf(TEXT("over %s"),*OrbPair));
  }
  if(S47SmallHints::Is(Id))Anchor=S47SmallHints::AnchorOf(M,Id);

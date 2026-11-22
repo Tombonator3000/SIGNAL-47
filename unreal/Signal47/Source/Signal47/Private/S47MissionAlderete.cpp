@@ -86,6 +86,11 @@ namespace S47MAld
  // FIRSTHOUR-20261122: the truck's radio wakes within RadioM of the yard; the barn answers AnswerAfter seconds after; the hay door's figure
  // only while the player is farther than FigureM from the barn (the pasture fence is about 70 m off it)
  constexpr double RadioM=120,AnswerAfter=4,FigureM=45;
+ // (review) the farm's wake does not set the radio off again within RadioQuiet seconds of the burst on it; the burst holds the opening
+ // until BurstHoldUntil (a night hour), then the mission opens the old way; the var the burst's opening leaves (one string, asked each
+ // frame by the radio's check on the first night)
+ constexpr double RadioQuiet=20,BurstHoldUntil=22.5;
+ const FString FromBurstVar(TEXT("fromBurst"));
  const TCHAR* VantageName(int32 W){return W==0?TEXT("the pasture fence"):W==1?TEXT("the side opening of the barn"):TEXT("close by the barn");}
  const TCHAR* WhereName(const FString& Where){return VantageName(Where==TEXT("side")?1:Where==TEXT("near")?2:0);}
 
@@ -264,7 +269,7 @@ void FS47Missions::Begin(const S47J::FObj& Saved)
  St.Load(Saved,Def());bOn=true;bReportArmed=false;Miss.Empty();SeriesNo=0;Vantaged=-1;LastWait=-1;bReacted=bPhotoThisScene=bVoiced=bSwept=bToldWindow=false;bStepped[0]=bStepped[1]=false;
  for(double& S:Show)S=0;
  NearBarnFor=BarnHintFor=FarmHintFor=0;
- RadioNight=int32(St.Var(TEXT("radioNight")));AnswerT=-1;bAnswerLit=bFigureOn=bFigureWant=false; // FIRSTHOUR-20261122
+ RadioNight=int32(St.Var(TEXT("radioNight")));AnswerT=-1;RadioAgo=1e9;bAnswerLit=bFigureOn=bFigureWant=bFigureTried=false; // FIRSTHOUR-20261122
  if(Scares)Scares->Begin(S47J::Obj(Saved,TEXT("farm")));
  if(Esperanza)Esperanza->Begin(S47J::Obj(Saved,TEXT("mine"))); // MISSION-ESPERANZA-20261116 (optional, absent: not opened)
  if(Saucer)Saucer->Begin(S47J::Obj(Saved,TEXT("rock"))); // MISSION-SAUCER-20261116 (optional, absent: not opened)
@@ -409,14 +414,17 @@ void FS47Missions::Step(double Dt)
   // LOOP-R1-20261116: it opens with words (the toast, Dale on the walkie when he is heard); NOW's row and the map's mark are the phase's
   Toast(S47MAld::Say::Opens,8);
   DaleOpensIn=S47MAld::DaleAfter; // LOOP-R3A-20261116: Dale after the log's toast, not over it
+  // FIRSTHOUR-20261122 (review): on the first night this is the way back for a player out on foot at the burst's hour (HoldForBurst)
+  if(F.Night==1)FS47Happenings::TellFirstHour(M,TEXT("mission_opens"),FS47Happenings::EFirstHow::Text);
  }
  if(DaleOpensIn>0&&(DaleOpensIn-=Dt)<=0)
  {
   DaleOpensIn=0;
   // DALEHINT-20261117: said, he has a word for the windmill when called from there (how to listen, never where it goes next)
   FVector2D Mill;
-  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens)&&AnchorAt(TEXT("mill"),Mill))
-   FS47Predecessor::NoteAsk(M,FS47Predecessor::AskAt(M,TEXT("mill"),TEXT("windmill"),true,Mill.X,Mill.Y,45));
+  const bool bSaid=M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens);
+  if(bSaid&&AnchorAt(TEXT("mill"),Mill))FS47Predecessor::NoteAsk(M,FS47Predecessor::AskAt(M,TEXT("mill"),TEXT("windmill"),true,Mill.X,Mill.Y,45));
+  if(bSaid&&FS47FreeformSession::NightOf(M->Freeform->Clock())==1)FS47Happenings::TellFirstHour(M,TEXT("mission_opens"),FS47Happenings::EFirstHow::Heard); // FIRSTHOUR-20261122 (review)
  }
  switch(R)
  {
@@ -459,7 +467,7 @@ void FS47Missions::Begun(const FString& Sc)
   if(M->FieldCamera&&!M->FieldCamera->bHave&&!M->Freeform->CameraLeftOut()&&M->UI)M->UI->Thought(S47MAld::Say::NoCam,6); // LOOP-R6B (sekvenstest 6)
   // FIRSTHOUR-20261122: on the first night, watched from the pasture fence, something small stands in the hay door (Scene keeps it to
   // a player more than FigureM off; only the enlarger finds it on the film)
-  bFigureWant=FS47Happenings::FirstHourOn()&&FS47FreeformSession::NightOf(M->Freeform->Clock())==1&&Vantaged==0;
+  bFigureWant=FS47Happenings::FirstHourOn()&&FS47FreeformSession::NightOf(M->Freeform->Clock())==1&&Vantaged==0;bFigureTried=false;
  }
  if(Sc==TEXT("yard")){Voice(S47MAld::Barn(1.8,-5,3.2),3.5);bVoiced=true;Toast(S47MAld::Say::Yard,6);}
  if(Sc==TEXT("followup_mill")||Sc==TEXT("remeasure")||Sc==TEXT("followup_log"))if(M->Audio)
@@ -506,7 +514,7 @@ void FS47Missions::Ended(const FString& Sc,bool bWhole)
   Vantaged=-1;
  }
  for(double& S:Show)S=0;SeriesNo=0;M->RequestAutosave();
- bFigureWant=false;FirstHourFigure(false); // FIRSTHOUR-20261122
+ bFigureWant=false;FirstHourFigure(false);bFigureTried=false; // FIRSTHOUR-20261122
 }
 void FS47Missions::Scene(double Dt)
 {
@@ -546,7 +554,7 @@ void FS47Missions::Scene(double Dt)
  if(bReacted)return;
  if(T<S47MAld::Forewarn){Show[0]=Show[1]=Show[2]=T<.9?.35*FMath::Sin(T/.9*UE_DOUBLE_PI):0.;return;}
  const int32 K=FMath::Min(S47MAld::SeriesMax-1,int32((T-S47MAld::Forewarn)/S47MAld::SeriesLen));const double U=T-S47MAld::Forewarn-K*S47MAld::SeriesLen;
- if(K+1!=SeriesNo){SeriesNo=K+1;if(K>0)Toast(S47MAld::Say::BarnAgain,4);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: series %d from %s"),SeriesNo,S47MAld::VantageName(Vantaged));if(K==0)FS47Happenings::TellFirstHour(M,TEXT("barn_series"),FS47Happenings::EFirstHow::Seen);}
+ if(K+1!=SeriesNo){SeriesNo=K+1;if(K>0)Toast(S47MAld::Say::BarnAgain,4);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: series %d from %s"),SeriesNo,S47MAld::VantageName(Vantaged));if(K==0)FS47Happenings::WatchFirstHour(M,TEXT("barn_series"),S47Three::ToUE(S47MAld::ToArea(Light(FMath::Max(0,Vantaged),1))),S47MAld::SeriesMax*S47MAld::SeriesLen);} // (review: seen once it is in the picture)
  // A usable photograph in a series: that one runs out and the light is gone.
  if(K>0&&bPhotoThisScene&&U<.05){S47Mission::End(Def(),St,true,FS47FreeformSession::NightOf(M->Freeform->Clock()));Ended(TEXT("barn"),true);return;}
  const double Last=2*S47MAld::BlinkGap+S47MAld::BlinkOn;
@@ -976,14 +984,18 @@ void FS47Missions::Pulses(US47Audio* Audio,float After,const TSharedPtr<FS47Audi
 }
 bool FS47Missions::HoldForBurst(int32 Night) const
 {
- // the first night's burst still to come (FS47Happenings::FirstBurstOwed: drawn, not come, before 01:30)
- return Night==1&&FS47Happenings::FirstHourOn()&&M&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->FirstBurstOwed(1);
+ // the first night's burst still to come (FS47Happenings::FirstBurstOwed: drawn, not come, before 01:30). (Review:) only until 22:30: the
+ // burst waits for a player at the receiver or in the truck, and one out on foot would have had nothing from 22:00 to 01:30; from then
+ // the mission opens the old way (its log and Dale's line), and a burst that comes later points at its own place, not at the barn.
+ return Night==1&&FS47Happenings::FirstHourOn()&&M&&M->Freeform&&S47MAld::NightHour(M->Freeform->Clock())<S47MAld::BurstHoldUntil
+  &&M->Freeform->Happenings&&M->Freeform->Happenings->FirstBurstOwed(1);
 }
-bool FS47Missions::OpenFromBurst(double At)
+bool FS47Missions::OpenFromBurst(double At,bool bRadio)
 {
  if(!bOn||!M||!M->Freeform||!St.Phase.IsEmpty()||!FarmReady()||!FMath::IsFinite(At))return false;
  const int32 Night=FS47FreeformSession::NightOf(At);
- St.Phase=TEXT("farm");St.Vars.Add(TEXT("openNight"),Night);St.Vars.Add(TEXT("fromBurst"),Night);
+ St.Phase=TEXT("farm");St.Vars.Add(TEXT("openNight"),Night);St.Vars.Add(S47MAld::FromBurstVar,Night);
+ if(bRadio)RadioAgo=0; // (review) its pulses came on the truck's radio just now
  // the burst is the fix: the farm's red circle «Fix, 22:07» (Circle), the windmill's slip followed up (Followed), the report's line
  FS47MissionEvidence E;E.Id=TEXT("followup");E.Kind=TEXT("log");E.Night=Night;E.Clock=At;E.Where=TEXT("saro");St.Note(E);
  Record(TEXT("alderete-followup"),S47MAld::Say::BurstFix(Clock(At))+TEXT(" Logged at SARO; no field credit."));
@@ -1005,13 +1017,16 @@ void FS47Missions::FirstHourFigure(bool bShow)
  FS47Happenings* H=M&&M->Freeform?M->Freeform->Happenings.Get():nullptr;
  if(!H){bFigureOn=false;return;}
  if(!bShow){H->FirstHourFigure(false);bFigureOn=false;return;}
+ if(bFigureTried)return; // (review) not to be had this scene (no model in the build): not asked again every frame, said once
  // in the hay door over the main door, facing the pasture fence
  const FVector Foot=S47MAld::ToArea(S47MAld::Barn(1.8,-5.,4.)),To=S47MAld::ToArea(Vantage(0))-Foot;
  bFigureOn=H->FirstHourFigure(true,Foot,FMath::Atan2(To.X,To.Z));
+ bFigureTried=!bFigureOn;
  if(bFigureOn)UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: something small in the hay door, watched from the fence"));
 }
 void FS47Missions::FirstHourRadio(double Dt)
 {
+ RadioAgo+=FMath::Max(0.,Dt);
  // The barn's answer under way: AnswerAfter seconds after the radio, three blinks in the hay door (the series' own timing), no scene.
  if(AnswerT>=0)
  {
@@ -1024,29 +1039,52 @@ void FS47Missions::FirstHourRadio(double Dt)
    bAnswerLit=true;
    // the night's one FLARES hit, at the hint tier (FS47Sideband::MomentFor)
    if(M->FieldRadio)M->FieldRadio->Scare(int32(FS47EncounterSound::EScare::Swell),.7);
-   FS47Happenings::TellFirstHour(M,TEXT("barn_answer"),FS47Happenings::EFirstHow::Seen);
-   UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: the barn answers the radio in threes"));
+   // (review) seen with the hay door in the picture; else what reached the player is the hit
+   const bool bSeen=FS47Happenings::FirstHourInView(M,S47Three::ToUE(S47MAld::ToArea(Light(0,1))));
+   FS47Happenings::TellFirstHour(M,TEXT("barn_answer"),bSeen?FS47Happenings::EFirstHow::Seen:FS47Happenings::EFirstHow::Heard);
+   UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: the barn answers the radio in threes%s"),bSeen?TEXT(""):TEXT(" (out of the picture: the hit heard)"));
   }
   for(int32 B=0;B<3;++B)if(U>=B*S47MAld::BlinkGap&&U<B*S47MAld::BlinkGap+S47MAld::BlinkOn){const double In=(U-B*S47MAld::BlinkGap)/S47MAld::BlinkOn;const double V=FMath::Clamp(FMath::Min(In*6,(1-In)*6),0.,1.);Show[0]=Show[1]=Show[2]=FMath::Max(.12,V);}
   if(U>=2*S47MAld::BlinkGap+S47MAld::BlinkOn){for(double& S:Show)S=0;AnswerT=-1;}
   return;
  }
- // Driving by the farm the night the burst opened it, once a night: the set wakes by itself with the same three pulses, twice.
- if(!bOn||!M||!M->World||!M->World->bDriving||!M->Freeform||!St.Active.IsEmpty()||St.Phase!=TEXT("farm")||!FS47Happenings::FirstHourOn())return;
- const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
- if(RadioNight==Night||!NearFarm(S47MAld::RadioM))return;
+ // By the farm the night the burst opened it, once: the set wakes by itself with the same three pulses, twice. (Review:) only that
+ // night (night 1, "fromBurst"), in the dark after the burst: the farm phase lasts into the day and later nights, none of this then.
+ if(!bOn||!M||!M->World||!M->Freeform||!St.Active.IsEmpty()||St.Phase!=TEXT("farm")||!FS47Happenings::FirstHourOn())return;
+ const double Now=M->Freeform->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Now);
+ if(Night!=1||RadioNight==Night||!S47MAld::IsNight(Now)||S47MAld::NightHour(Now)<FS47Happenings::FirstBurstFrom)return;
+ if(int32(St.Var(S47MAld::FromBurstVar))!=Night||!NearFarm(S47MAld::RadioM))return;
  RadioNight=Night;St.Vars.Add(TEXT("radioNight"),Night);
- S47M1::WakeCarRadio(M,7.);
- if(US47Audio* A=M->Audio.Get();A&&A->Ctx.IsValid())A->Ctx->SetTimeout(.3,[W=TWeakObjectPtr<US47Audio>(A)]
+ const TCHAR* Via=TEXT("by itself (no set at hand)");
+ if(RadioAgo<S47MAld::RadioQuiet)
  {
-  US47Audio* Au=W.Get();if(!Au)return;
-  FS47Sound C;C.Dest=TEXT("radio");C.Gain=.3f;Au->Sfx(Au->Or(TEXT("radio_crackle_short"),TEXT("alienRadio")),C);
-  Pulses(Au,.35f,Au->RadioIn());
- });
+  // (review) the burst's own pulses on the truck's radio a moment ago, by the farm already: the barn answers those, no second set of them
+  Via=TEXT("to the burst's pulses on the truck's radio");
+ }
+ else if(M->World->bDriving)
+ {
+  S47M1::WakeCarRadio(M,7.);
+  if(US47Audio* A=M->Audio.Get();A&&A->Ctx.IsValid())A->Ctx->SetTimeout(.3,[W=TWeakObjectPtr<US47Audio>(A)]
+  {
+   US47Audio* Au=W.Get();if(!Au)return;
+   FS47Sound C;C.Dest=TEXT("radio");C.Gain=.3f;Au->Sfx(Au->Or(TEXT("radio_crackle_short"),TEXT("alienRadio")),C);
+   Pulses(Au,.35f,Au->RadioIn());
+  });
+  FS47Happenings::TellFirstHour(M,TEXT("truck_radio"),FS47Happenings::EFirstHow::Heard);
+  FS47Happenings::TellFirstHour(M,TEXT("radio_dial"),FS47Happenings::EFirstHow::Seen);
+  Via=TEXT("to the truck's radio");
+ }
+ else if(M->FieldRadio&&M->FieldRadio->Owned()&&!M->FieldRadio->LeftOut())
+ {
+  // (review) on foot: the carried walkie opens by itself (channel 1's squelch on nobody, when it is on it) and the pulses come in it
+  M->FieldRadio->EmptyHiss();
+  Pulses(M->Audio.Get(),.35f);
+  FS47Happenings::TellFirstHour(M,TEXT("walkie_pulses"),FS47Happenings::EFirstHow::Heard);
+  Via=TEXT("to the walkie in hand");
+ }
  AnswerT=0;bAnswerLit=false;
- FS47Happenings::TellFirstHour(M,TEXT("truck_radio"),FS47Happenings::EFirstHow::Heard);
- FS47Happenings::TellFirstHour(M,TEXT("radio_dial"),FS47Happenings::EFirstHow::Seen);
- UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: the truck's radio wakes by the farm at %s, the same three pulses"),*Clock(M->Freeform->Clock()));
+ UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: by the farm at %s the barn will answer %s, the same three pulses"),*Clock(Now),Via);
  M->RequestAutosave();
 }
 
