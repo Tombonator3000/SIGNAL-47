@@ -186,7 +186,7 @@ void FS47Happenings::StepFarSigns(double Dt)
     const bool bShape=T>=FS47FarSigns::ShapeAt&&T<FS47FarSigns::ShapeAt+FS47FarSigns::ShapeFor&&P;
     if(P&&FarRun.Beat>=3)
     {
-     if(bShape){const FVector To=Ear-Src;PoseProp(*P,Src,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);PropSheen(*P,0x7f89a6,.10f);if(Seen(Src+FVector(0,1.4,0),1500,30))FarRun.SeenFor+=Dt;}
+     if(bShape){const FVector To=Ear-Src;PoseProp(*P,Src,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);PropSheen(*P,0x7f89a6,S47M1::FarShade()?.24f:.10f);if(Seen(Src+FVector(0,1.4,0),1500,30))FarRun.SeenFor+=Dt;}
      else{PropSheen(*P,0,0.f);ShowProp(*P,false);}
     }
     if(T>=FS47FarSigns::ShapeAt+FS47FarSigns::ShapeFor)Keep(FarRun.SeenFor>=FS47FarSigns::SeenNeeded);

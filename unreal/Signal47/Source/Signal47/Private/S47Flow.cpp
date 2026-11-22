@@ -229,6 +229,9 @@ namespace
 	{
 		static const bool bAutomated = []
 		{
+			// M1 proof 22 Nov: an -unattended run nobody plays (the natural multi-night runs) sat on the pause menu at day 1 08:00 for
+			// 80 minutes after the window lost the focus; Tom's game is never started -unattended.
+			if (FApp::IsUnattended()) return true;
 			const TCHAR* S = FCommandLine::Get();
 			FString Tok;
 			while (FParse::Token(S, Tok, false))

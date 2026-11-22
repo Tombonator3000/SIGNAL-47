@@ -134,9 +134,12 @@ void FS47SchoolYardTest::Step(double Dt)
  {
   // By day: the prints in the sand, close, looking down at them.
   if(!bPrints){Finish(false,TEXT("no place for the prints"));return;}
-  if(!StandAt(Rx+2.2,Rz+1.6,Rx,Rz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand in the yard"));return;}
+  // (the sight to the sand can be shut by the fence or the wall on one side: it tries another side every four seconds)
+  static const double Side[6][2]={{2.2,1.6},{-2.2,-1.6},{2.2,-1.6},{-2.2,1.6},{0.,3.},{0.,-3.}};
+  const int32 Try=FMath::Min(5,int32((Now-At)/4.));
+  if(!StandAt(Rx+Side[Try][0],Rz+Side[Try][1],Rx,Rz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand in the yard"));return;}
   Lamp(false);
-  if(!F.HasFinding(FString::Printf(TEXT("school_yard_prints%s"),*D))){if(Now-At>25)Finish(false,TEXT("the prints in the sand were not found by day within 25 s"));return;}
+  if(!F.HasFinding(FString::Printf(TEXT("school_yard_prints%s"),*D))){if(Now-At>26)Finish(false,TEXT("the prints in the sand were not found by day within 25 s (six sides tried)"));return;}
   if(Now-At<1.5)return;
   Shot(TEXT("01-prints-by-day"));
   Check(H.SchoolYard().Phase()==FS47SchoolYard::EPhase::Signs,TEXT("by day the prints stand and are found (phase signs)"));
@@ -149,9 +152,11 @@ void FS47SchoolYardTest::Step(double Dt)
   // The dusk: the drawings on the asphalt, in the lamp's light, seen from a few steps. Stands on the far side of the chalk from the swing
   // (about 14 m from it, 7.5 m from the chalk): inside the swing's stop radius it would be cut as it began, and the night's one cut spent.
   if(!bChalk){Finish(false,TEXT("no place for the drawings"));return;}
-  if(!StandAt(Cx+5.,Cz-5.6,Cx,Cz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand by the drawings"));return;}
+  static const double CSide[6][2]={{5.,-5.6},{-5.,5.6},{5.,5.6},{-5.,-5.6},{0.,7.},{7.,0.}};
+  const int32 CTry=FMath::Min(5,int32((Now-At)/4.));
+  if(!StandAt(Cx+CSide[CTry][0],Cz+CSide[CTry][1],Cx,Cz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand by the drawings"));return;}
   Lamp(false);
-  if(!F.HasFinding(FString::Printf(TEXT("school_yard_chalk%s"),*D))){if(Now-At>25)Finish(false,TEXT("the chalk drawings were not found by 21:40"));return;}
+  if(!F.HasFinding(FString::Printf(TEXT("school_yard_chalk%s"),*D))){if(Now-At>26)Finish(false,TEXT("the chalk drawings were not found by 21:40 (six sides tried)"));return;}
   if(Now-At<2.5)return;
   Shot(TEXT("02-chalk-drawings"));
   Check(F.HasFinding(FString::Printf(TEXT("school_yard_chalk%s"),*D))&&H.SchoolYard().Runs()<=1,TEXT("the chalk drawings stand on the asphalt, found close (record kept), and the swing has not been cut"));

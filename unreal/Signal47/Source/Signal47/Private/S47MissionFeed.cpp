@@ -267,7 +267,7 @@ bool FS47MissionFeed::BackDoor(FVector& OutOutside) const
 bool FS47MissionFeed::WatchSpot(FVector& Stand,FVector& Look) const
 {
  const S47MFeed::FCfg& C=S47MFeed::CfgOf(PlaceId());
- return RoomMid(C.Main,Stand)&&S47TownRemodel::DoorMiddle(Building(),C.Look,Look);
+ return RoomMid(C.Second,Stand)&&S47TownRemodel::DoorMiddle(Building(),C.Entry,Look); // in the second room, looking at the door it comes in by (the fixture's framing: it cannot be missed there)
 }
 bool FS47MissionFeed::BodyEyeNow(FVector& Out) const
 {
