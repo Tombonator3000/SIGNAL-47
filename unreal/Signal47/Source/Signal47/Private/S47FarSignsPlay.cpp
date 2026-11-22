@@ -72,6 +72,7 @@ void FS47Happenings::StepFarSigns(double Dt)
   // Only what this kind drew, and never a body another system holds (the cairn's own man, the Shadow Man).
   const int32 Was=FarRun.Active;
   if(Was==int32(EK::Cairn)&&!CMan.Up()){if(FProp* P=FindProp(Nordic)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);ShowProp(*P,false);}}
+  if(Was==int32(EK::Tank)){if(FProp* G=FindProp(FString(TEXT("shadeglow"))))ShowProp(*G,false);} // the card belongs to the far sign alone, also when the Shadow Man holds the shade body
   if(Was==int32(EK::Tank)&&!SMan.Up()){if(FProp* P=FindProp(FString(TEXT("shade")))){PropSheen(*P,0,0.f);ShowProp(*P,false);}}
   if(Was==int32(EK::Feed)&&FarRun.bRoad){if(FProp* P=FindProp(TEXT("window"))){PropLamps(*P,0.f);ShowProp(*P,false);}}
  };
@@ -186,8 +187,10 @@ void FS47Happenings::StepFarSigns(double Dt)
     const bool bShape=T>=FS47FarSigns::ShapeAt&&T<FS47FarSigns::ShapeAt+FS47FarSigns::ShapeFor&&P;
     if(P&&FarRun.Beat>=3)
     {
-     if(bShape){const FVector To=Ear-Src;PoseProp(*P,Src,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);PropSheen(*P,0x7f89a6,S47M1::FarShade()?.24f:.10f);if(Seen(Src+FVector(0,1.4,0),1500,30))FarRun.SeenFor+=Dt;}
-     else{PropSheen(*P,0,0.f);ShowProp(*P,false);}
+     if(bShape){const FVector To=Ear-Src;PoseProp(*P,Src,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);PropSheen(*P,0x7f89a6,S47M1::ShadeSeen()?.5f:S47M1::FarShade()?.24f:.10f);
+      if(S47M1::ShadeSeen()){if(FProp* G=Prop(FString(TEXT("shadeglow")))){PoseProp(*G,Src,FMath::Atan2(To.X,To.Z));ShowProp(*G,true);}}
+      if(Seen(Src+FVector(0,1.4,0),1500,30))FarRun.SeenFor+=Dt;}
+     else{PropSheen(*P,0,0.f);ShowProp(*P,false);if(FProp* G=FindProp(FString(TEXT("shadeglow"))))ShowProp(*G,false);}
     }
     if(T>=FS47FarSigns::ShapeAt+FS47FarSigns::ShapeFor)Keep(FarRun.SeenFor>=FS47FarSigns::SeenNeeded);
     break;

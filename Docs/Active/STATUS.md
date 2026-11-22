@@ -6,6 +6,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 08:58 (d169), versjon 0.9.169
+
+- Trailerparken (`s47.town.TrailerSpread`, Tom 22. nov: «spre dem litt så det ikke ser så maskinelt ut»): de åtte Tripo-trailerne står med ulik avstand, ulikt tilbaketrekk fra veien (5,8–8,4 m) og litt dreid (−4 til +5°). Hver har sin falmede farge (turkis, krem, gul, hvit, laks, lyseblå, brun, lysegrønn). Bilene står på skrå, og vanntårnet er flyttet ut av veiens akse, med tanken brunlig av rust og beina rustbrune. Kollisjonen følger dreiningen (striper på 0,25 m). Fargene kommer fra fotomålet Codex laget i samme utsnitt. Konsept og teksturer er bestilt hos Codex ([bestilling](../Design/World/TrailerPark/BESTILLING_CODEX_20261122.md)).
+- Fjernt tegn F (`s47.m1.ShadeSeen`): den høye skyggen ved tanken står foran et mykt kaldt baklys og har sterkere kantlys.
+- Rom 6 sett fra veien (`s47.m1.Room6Seen`): det tente vinduet er en blå glødeplate som vokser med avstanden og blinker som en skjerm, og telles som sett bare innenfor 700 m.
+- Første gateforsøk stoppet på selvtesten (bilenes kollisjonsstriper sto 1,22 m utenfor). Rettet. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 07:33 (d168), versjon 0.9.168
 
 - Bilen (`s47.m1.RadioWakes`): sitter spilleren i bilen med radioen av, kan uroen der radioen finner en gammel sang slå på radioen av seg selv. Skalaen lyser, sangen spiller i seks sekunder, og radioen slår seg av igjen etter 7 s. På d166 hadde veien i parkert bil to døde netter, fordi den eneste lille tingen førersetet hadde, krevde at radioen sto på.
