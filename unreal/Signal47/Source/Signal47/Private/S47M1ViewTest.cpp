@@ -164,13 +164,15 @@ void FS47M1ViewTest::Step(double Dt)
   if(W.bDriving)W.StopDriving();
   FS47TripOpts O;O.AtPos=FVector(8000+1.8,S47RoadTerrain::SurfaceY(1.8,Mo->Z-600.),Mo->Z-600.);O.AtHeading=0.;O.Leg=TEXT("road");
   W.StartTrip(TEXT("road"),TEXT("diner"),O);
+  W.TestInput=[]{return FS47DriveIn();}; // the truck idles where it is put (as the natural stand's leg 6)
   Stage=17;At=Now;return;
  }
  if(Stage==17)
  {
-  if(Now-At<8)return;
-  if(W.bDriving){W.TestInput=nullptr;W.StopDriving();}
-  if(M->Web->Area()!=TEXT("road")){if(Now-At>30)Finish(false,TEXT("not on the road: ")+M->Web->Area());return;}
+  if(Now-At<6)return;
+  if(M->Web->Area()!=TEXT("road")){if(Now-At>60)Finish(false,TEXT("not on the road: ")+M->Web->Area());return;}
+  if(W.bDriving){W.TestInput=nullptr;W.StopDriving();At=Now;return;}
+  if(Now-At<2)return;
   const FS47EventPlace* Mo=F.EventPlaces->Find(TEXT("motel"));
   FVector Mw;if(!H.DevWorldOf(Mo->X,Mo->Z,Mw)){Finish(false,TEXT("motel not in road frame"));return;}
   UE_LOG(LogTemp,Display,TEXT("S47: m1 view: player at %.1f,%.1f, motel at %.1f,%.1f (three-space)"),P.Pos.X,P.Pos.Z,Mw.X,Mw.Z);
