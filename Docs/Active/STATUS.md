@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 07:04 (d167), versjon 0.9.167
+
+M1-rettinger etter maskinbeviset på d166. Beviset var 8 naturlige netter fra hvert av tre ståsteder i det installerte bygget. Merkede hendelser: SARO-runden 33, ingen døde netter; byen 23, ingen døde netter; veien i parkert bil 10, med natt 1 og 5 døde. Hver retting har en cvar med 1 som standard; 0 gir det gamle.
+- Lydsteder (`s47.m1.HeardBand`): vindmølla, husken, gruva og verkstedporten starter bare der lyden regnes som hørt, innenfor halve rekkevidden. På d166 startet husken tolv ganger 120–240 m unna uten å bli hørt, og startet på nytt hver gang.
+- Tomme strekk (`s47.m1.LullHeard`): fyllet prøver først det som høres der spilleren er, så uro, og til slutt det som bare kan sees. På d166 ble ei kubjelle 228 m unna valgt, og ingen hørte den.
+- Ombytting (`s47.m1.RedrawSite`): en hendelse som mangler sitt eget sted (tomt hus, telefon i tom bygning, grunn, dør) trekkes på nytt, og trekkes ikke tilbake samme natt. På d166 sto «lys i tomt hus» planlagt i gata i tre netter.
+- Byens glød (`s47.m1.SoftGlow`): myk ravfarget kuppel i horisonten i stedet for en skarp skive. Fjernt skilt F (`s47.m1.FarShade`): sterkere kald glans, men fortsatt ikke synlig på 140 m på bildene.
+- Prøvekjøringer med `-unattended` pauser ikke lenger når vinduet mister fokus. By og vei sto 80 minutter på pausemenyen i første bevisforsøk.
+- Prøveoppsett: M1-bildeprøven når veien og består; fôrlagerprøven består; skolegårdsprøven er fortsatt rød (krittet finnes ikke).
+- Full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 03:12 (d166), versjon 0.9.166
 
 M1-rettinger etter kritikerprøven på d165 (natt 1–2: natt 1 uten startede hendelser, kontrollrommet tomt i timevis, kuleforvarsel uten besøk, tekst før lyd, strømbrudd som bare tekst, ingen «bruk» ved førerdøra). Hver retting har en cvar med 1 som standard; 0 gir det gamle.
