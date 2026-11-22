@@ -21,6 +21,16 @@ class UMaterialInterface;
 // walls, the colliders, the place for events, the sheet) follows from it.
 namespace S47TownSites
 {
+	// TRAILERPARK-TEXTURES-20261122 (Codex's nine material sets, Docs/Design/World/TrailerPark; imported by Tools/trailerpark_textures): which
+	// set a box or cylinder wears in place of its flat Colour, where that set's instance (/Game/TrailerPark/Materials/MI_TP_<Set>) is in this
+	// build and s47.town.TrailerTextures is 1. None: its Colour, as always. A Tripo shell keeps its own texture.
+	enum class ETrailerTex : uint8 { None, Siding, Trim, Door, Skirting, Roof, TankSteel, TowerSteel, Concrete, Caliche };
+	// One set: its kind, its name (Codex's folder, the asset names), and the metres one tile of it covers across the texture's U and V.
+	struct FTrailerTexSet { ETrailerTex Kind; const TCHAR* Name; double TileU, TileV; };
+	// The nine in ETrailerTex order (the same table as Tools/trailerpark_textures/trailerpark_sets.py, which checks the two against Codex's manifest).
+	TConstArrayView<FTrailerTexSet> TrailerTexSets();
+	// The set's material instance as an object path ("/Game/TrailerPark/Materials/MI_TP_TankSteel.MI_TP_TankSteel"); empty for None.
+	FString TrailerTexPath(ETrailerTex Kind);
 	// One box: its middle on the site's own ground (x east, z south before the site is turned), its size, its colour.
 	struct FPart
 	{
@@ -49,7 +59,13 @@ namespace S47TownSites
 		// TRAILERS-STRINGLIGHTS-20261122: a festoon bulb (a 7 cm sphere): dull glass by day, drawn emissive while the court's string lamps are on
 		// (FS47TownSites::StepLamps). Never solid.
 		bool bBulb = false;
+		// TRAILERPARK-TEXTURES-20261122: the material set it wears where it is here (ETrailerTex above); None: its Colour.
+		ETrailerTex Tex = ETrailerTex::None;
 	};
+	// TRAILERPARK-TEXTURES-20261122: how many tiles of its set a part shows across the engine shape's 0..1 UVs, at the size it is drawn
+	// (metres: x across, y along, z tall, as the stand-in is scaled): a cylinder once round its side and up it, a slab (lower than half its
+	// narrow side) across its top, anything else along its broad side and up it. (1, 1) for None.
+	FVector2D TrailerTexTiles(const FPart& P, const FVector& Size);
 	// The trailer court's one table (S47TownSites.cpp): eight single-wide lots on a gravel lane (along x, z = 0), two cars, the water
 	// tower. Site-local metres. Shape(), the porch lights and the S47Tripo1115 self-test read it. s47.town.TrailerSpread 0 gives the
 	// old straight rows (yaw 0), 1 the grown-lot-by-lot layout; read once, when Sites() is first built.
@@ -207,6 +223,16 @@ private:
 	// TRAILERS-STRINGLIGHTS-20261122: the bulbs' two looks (Build) and which is on them now (-1: none set yet); swapped once per change, from StepLamps
 	TStrongObjectPtr<UMaterialInterface> BulbOn, BulbOff;   int32 BulbLit = -1;   // (strong: the dynamic materials have no other owner, and a GC would null them)
 	void SetBulbs(bool bLit);
+	// TRAILERPARK-TEXTURES-20261122 (s47.town.TrailerTextures, read at each Build): each set's instance looked up once (weak: the parts'
+	// materials hold it; a bit in TexMissing: not in this build, never asked again), and one dynamic instance per set and tiling, shared by
+	// the parts of that size and made only when a part is seated (Seat), never per frame. Wear: false where the set is not here (the
+	// part keeps its flat colour).
+	bool bTrailerTex = false;
+	TWeakObjectPtr<UMaterialInterface> TexSet[16];
+	uint32 TexMissing = 0;
+	TMap<uint64, TWeakObjectPtr<UMaterialInterface>> TexTiled;
+	UMaterialInterface* TrailerSet(S47TownSites::ETrailerTex Kind);
+	bool Wear(UStaticMeshComponent* C, const S47TownSites::FPart& P, const FVector& Size);
 	// TRAILERS-LIFE-20261122 (s47.town.TrailerLife): a TV's flicker in some homes' windows (FLamp::Flick, every frame), a radio low in one yard
 	// (19:00 to 00:30, heard within about 25 m) and a dog that barks now and then (within about 60 m, quiet through the night ambience's hush).
 	void StepLife(double Dt);
