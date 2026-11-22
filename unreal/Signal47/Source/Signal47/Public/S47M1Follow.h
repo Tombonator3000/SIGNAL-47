@@ -15,7 +15,8 @@ namespace S47M1Follow
  SIGNAL47_API bool Firing();                                          // true while a queued trace is being let through
  SIGNAL47_API void Step(US47Main* M,double Dt);
  SIGNAL47_API FString SheetLines(const FS47FreeformSession& F,int32 Night);   // lines for the morning sheet of that night
- SIGNAL47_API FString DaleLead(const FS47FreeformSession& F,int32 Night);     // what Dale says first on the evening call; marks it said
+ SIGNAL47_API FString DaleLead(const FS47FreeformSession& F,int32 Night);     // what Dale says first on the evening call; does not mark it said (M1-FOLLOW-20261122 review)
+ SIGNAL47_API void DaleLeadSaid(const FS47FreeformSession& F,int32 Night);      // call once the walkie message went out: marks the ring said and logs
  SIGNAL47_API FString MaintenanceNote(const FS47FreeformSession& F,int32 Night); // for the array PC's line; empty when nothing
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

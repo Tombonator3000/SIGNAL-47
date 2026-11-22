@@ -17,7 +17,7 @@ namespace
  struct FPending{TWeakObjectPtr<US47Main> Main;FString Id;double Left=0;};
  TArray<FPending> Pending;
  bool bFiring=false;
- int32 PhoneSaidNight=-1,AntennaLoggedNight=-1;
+ int32 PhoneSaidNight=-1,PhoneLeadRing=-1,AntennaLoggedNight=-1;
  FString Key(int32 Night,const TCHAR* Id){return FString::Printf(TEXT("small_trace_d%d_%s"),Night,Id);}
  // a delay, never zero or negative
  double Delay(){return FMath::Max(.5,TraceDelay);}
@@ -26,8 +26,8 @@ namespace
 void S47M1Follow::QueueSmallTrace(US47Main* M,const FString& Id)
 {
  if(!M||Id.IsEmpty())return;
- // could the player perceive it? The cue plays where the hint fits; the hints with no fit rule (the roof's steps, the empty car) are the player's by their own start
- if(S47SmallHints::Is(Id)&&M->Player&&!S47SmallHints::Fits(M,Id,M->Player->Pos,[](const FVector&){return true;}))
+ // could the player perceive it? The cue plays where the hint fits; the hints with no fit rule (the roof's steps, the empty car) and the service door (its fit rule asks the door to be shut and out of view, which Play has already changed; review 22 Nov) are the player's by their own start
+ if(Id!=TEXT("service_door_open")&&S47SmallHints::Is(Id)&&M->Player&&!S47SmallHints::Fits(M,Id,M->Player->Pos,[](const FVector&){return true;}))
  {UE_LOG(LogTemp,Display,TEXT("S47: follow trace dropped: %s could not be perceived from where the player is"),*Id);return;}
  if(Pending.ContainsByPredicate([&Id](const FPending& P){return P.Id==Id;}))return;
  if(Pending.Num()>=6)Pending.RemoveAt(0);
@@ -58,13 +58,13 @@ namespace
   if(bLog)UE_LOG(LogTemp,Display,TEXT("S47: follow printer_line -> morning sheet: a line in the night that nobody asked for (night %d)"),Night);
   return TEXT("PRINTER / ran two seconds in the night with nobody at it. One line on the roll. Not on the log.");
  }
- FString LeadOf(FHas Has,int32 Night,int32& SaidNight,bool bLog)
+ // SaidNight is the night of the last ring that was passed on; a ring is said once, never twice (review 22 Nov: it was the night after, so a night-3 ring came again on night 5)
+ FString LeadOf(FHas Has,int32 Night,int32 SaidNight,int32& RingNight)
  {
-  if(SaidNight>=Night-1)return FString();
-  for(int32 N=Night-1;N>=FMath::Max(1,Night-2);--N)if(Has(Key(N,TEXT("phone_one_ring"))))
+  RingNight=-1;
+  for(int32 N=Night-1;N>=FMath::Max(1,Night-2);--N)if(N>SaidNight&&Has(Key(N,TEXT("phone_one_ring"))))
   {
-   SaidNight=Night-1;
-   if(bLog)UE_LOG(LogTemp,Display,TEXT("S47: follow phone_one_ring -> Dale's next call: the exchange shows one ring on the station line, night %d"),N);
+   RingNight=N;
    return TEXT("The exchange shows one ring on your line. One, no call behind it. ");
   }
   return FString();
@@ -82,7 +82,16 @@ FString S47M1Follow::SheetLines(const FS47FreeformSession& F,int32 Night)
 FString S47M1Follow::DaleLead(const FS47FreeformSession& F,int32 Night)
 {
  if(!S47M1::Follow())return FString();
- return LeadOf([&F](const FString& K){return F.HasFinding(K);},Night,PhoneSaidNight,true);
+ if(PhoneSaidNight>=Night)PhoneSaidNight=-1; // a new game or Continue at an earlier night: the static is not saved
+ return LeadOf([&F](const FString& K){return F.HasFinding(K);},Night,PhoneSaidNight,PhoneLeadRing);
+}
+void S47M1Follow::DaleLeadSaid(const FS47FreeformSession& F,int32 Night)
+{
+ if(!S47M1::Follow())return;
+ int32 Ring=-1;
+ if(LeadOf([&F](const FString& K){return F.HasFinding(K);},Night,PhoneSaidNight,Ring).IsEmpty()||Ring<0)return;
+ PhoneSaidNight=Ring;
+ UE_LOG(LogTemp,Display,TEXT("S47: follow phone_one_ring -> Dale's next call: the exchange shows one ring on the station line, night %d"),Ring);
 }
 FString S47M1Follow::MaintenanceNote(const FS47FreeformSession& F,int32 Night)
 {
@@ -100,11 +109,11 @@ bool S47M1Follow::SelfTest(TArray<FString>& Lines)
  TSet<FString> None,Kept={Key(3,TEXT("printer_line")),Key(3,TEXT("phone_one_ring")),Key(3,TEXT("antenna_creak"))};
  const auto Has0=[&None](const FString& K){return None.Contains(K);};
  const auto Has1=[&Kept](const FString& K){return Kept.Contains(K);};
- int32 Said=-1;
- const FString A=LeadOf(Has1,4,Said,false),B=LeadOf(Has1,4,Said,false);
- int32 Said0=-1;
- Check(SheetOf(Has0,3,false).IsEmpty()&&LeadOf(Has0,4,Said0,false).IsEmpty()&&NoteOf(Has0,3).IsEmpty(),TEXT("M1-FOLLOW-20261122: nothing is read where nothing was noticed"));
- Check(!SheetOf(Has1,3,false).IsEmpty()&&SheetOf(Has1,2,false).IsEmpty()&&!A.IsEmpty()&&B.IsEmpty()&&NoteOf(Has1,3)==TEXT("CHECK ANTENNA MOUNT")&&!NoteOf(Has1,4).IsEmpty()&&NoteOf(Has1,5).IsEmpty(),
+ int32 Ring=-1,Ring2=-1;
+ const FString A=LeadOf(Has1,4,-1,Ring),B=LeadOf(Has1,4,Ring,Ring2),C=LeadOf(Has1,5,Ring,Ring2); // said on night 4 for the night-3 ring: not again on 4 or 5
+ int32 R0=-1;
+ Check(SheetOf(Has0,3,false).IsEmpty()&&LeadOf(Has0,4,-1,R0).IsEmpty()&&NoteOf(Has0,3).IsEmpty(),TEXT("M1-FOLLOW-20261122: nothing is read where nothing was noticed"));
+ Check(!SheetOf(Has1,3,false).IsEmpty()&&SheetOf(Has1,2,false).IsEmpty()&&!A.IsEmpty()&&Ring==3&&B.IsEmpty()&&C.IsEmpty()&&NoteOf(Has1,3)==TEXT("CHECK ANTENNA MOUNT")&&!NoteOf(Has1,4).IsEmpty()&&NoteOf(Has1,5).IsEmpty(),
   TEXT("M1-FOLLOW-20261122: a noticed printer line reaches its night's sheet, the phone ring Dale's next call once, the creak the PC's line for a day"));
  return bOk;
 }
