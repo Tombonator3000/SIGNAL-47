@@ -78,9 +78,14 @@ namespace S47WeekCurveLocal
   {
    if(bOn&&E.Id==TEXT("observer"))
    {
-    // Week 1's figure by the antennas, back to the file's own from the second week (a "later" row of its own, kept in day order).
+    // Week 1's figure by the antennas; week 2 a step down that the week's presence (0.8 against 0.5) still makes more often than the
+    // end of week 1; the file's own from the third week (days 8 and 15: "later" rows of their own, kept in day order). Both read
+    // before either is added, from the file's own rows.
     const double Was=E.PerNight>=0?E.PerNight:.5;
-    if(!E.Later.ContainsByPredicate([](const TPair<int32,double>& L){return L.Key==S47WeekCurve::CountyTakeFrom;}))E.Later.Add(TPair<int32,double>(S47WeekCurve::CountyTakeFrom,Was));
+    const auto FileOn=[&E,Was](int32 Day){double B=Was;for(const TPair<int32,double>& L:E.Later)if(Day>=L.Key)B=L.Value;return B;};
+    const auto RowAt=[&E](int32 Day,double V){if(!E.Later.ContainsByPredicate([Day](const TPair<int32,double>& L){return L.Key==Day;}))E.Later.Add(TPair<int32,double>(Day,V));};
+    const double Week2=FMath::Max(FileOn(S47WeekCurve::CountyTakeFrom),S47WeekCurve::ObserverWeek2),Week3=FileOn(S47WeekCurve::RoofTakeFrom);
+    RowAt(S47WeekCurve::CountyTakeFrom,Week2);RowAt(S47WeekCurve::RoofTakeFrom,Week3);
     E.Later.Sort([](const TPair<int32,double>& A,const TPair<int32,double>& B){return A.Key<B.Key;});
     E.PerNight=FMath::Max(Was,S47WeekCurve::ObserverWeek1);
    }
@@ -196,22 +201,46 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
  Check(FloorSecondWith(true,3,false,1,1.)&&!FloorSecondWith(true,3,false,1,.5)&&!FloorSecondWith(true,3,false,2,2.)&&!FloorSecondWith(true,3,true,1,2.)&&!FloorSecondWith(true,8,false,1,2.)
   &&!FloorSecondWith(true,1,false,1,2.)&&!FloorSecondWith(false,3,false,1,2.)&&!FloorSecondWith(true,3,false,1,-1.),
   TEXT("the floor's second: nights 2 to 7, not calm, one noticed so far, 45 minutes after it; never with the switch off"));
- // The rows: the figure by the antennas in week 1 and the file's own after; the dish lights from midnight; the gates only with their switch.
+ // The rows: the figure by the antennas in weeks 1 and 2 and the file's own after; the dish lights from midnight; the gates only with their switch.
  {
   const auto Make=[]
   {
    FS47RhythmData D;
    for(const TCHAR* Id:{TEXT("observer"),TEXT("dish_lights"),TEXT("service_presence"),TEXT("lit_room")})
-   {FS47RhythmEvent E;E.Id=FName(Id);E.PerNight=FCString::Strcmp(Id,TEXT("observer"))==0?.5:.2;E.FromDay=2;E.From=1.;E.To=4.5;E.DrawFrom=25.;E.DrawTo=28.5;D.Events.Add(E);}
+   {
+    // (the figure's row as director.json has it: a presence of the full tier from day 1, 0.5 a night)
+    FS47RhythmEvent E;E.Id=FName(Id);const bool bFigure=FCString::Strcmp(Id,TEXT("observer"))==0;
+    E.PerNight=bFigure?.5:.2;E.FromDay=bFigure?1:2;E.From=1.;E.To=4.5;E.DrawFrom=25.;E.DrawTo=28.5;
+    if(bFigure){E.Level=ES47RhythmLevel::Presence;E.Tier=ES47Allowed::Full;}
+    D.Events.Add(E);
+   }
    return D;
   };
   FS47RhythmData Off=Make(),Soft=Make(),Hard=Make(),GatesOnly=Make();
   ApplyWith(Off,false,false);ApplyWith(Soft,true,false);ApplyWith(Hard,true,true);ApplyWith(GatesOnly,false,true);
   const auto PerOn=[](const FS47RhythmData& D,const TCHAR* Id,int32 Day){const FS47RhythmEvent* E=D.Find(FName(Id));if(!E)return -1.;double B=E->PerNight;for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)B=L.Value;return Day<E->FromDay?0.:B;};
   const FS47RhythmEvent* Dish=Soft.Find(TEXT("dish_lights"));
-  Check(PerOn(Off,TEXT("observer"),3)==.5&&PerOn(Soft,TEXT("observer"),3)==ObserverWeek1&&PerOn(Soft,TEXT("observer"),8)==.5&&PerOn(Soft,TEXT("observer"),25)==.5
+  Check(PerOn(Off,TEXT("observer"),3)==.5&&PerOn(Soft,TEXT("observer"),3)==ObserverWeek1&&PerOn(Soft,TEXT("observer"),8)==ObserverWeek2&&PerOn(Soft,TEXT("observer"),14)==ObserverWeek2
+   &&PerOn(Soft,TEXT("observer"),15)==.5&&PerOn(Soft,TEXT("observer"),25)==.5&&PerOn(Off,TEXT("observer"),8)==.5
    &&Dish&&Dish->PerNight==DishLights&&Dish->From==0.&&Dish->DrawFrom==24.&&Dish->DrawTo==27.&&PerOn(Off,TEXT("dish_lights"),3)==.2,
-   TEXT("the figure by the antennas 0.9 in week 1 and the file's own from day 8; the dish lights 0.35 from midnight; off, the rows as read"));
+   TEXT("the figure by the antennas 0.9 in week 1, 0.6 in week 2 and the file's own from day 15; the dish lights 0.35 from midnight; off, the rows as read"));
+  // What a night has of the figure: its row times the week's presence (FS47Rhythm::PerNight; the embedded file's weeks, no moon or
+  // wind). Over 30 nights never rarer than the night before, with the curve never under the old; and so for the rules as the game reads them.
+  {
+   FS47Rhythm Embedded(nullptr);Embedded.UseEmbedded();
+   const TArray<FS47RhythmWeek>& FileWeeks=Embedded.Data().Weeks;
+   Off.Weeks=FileWeeks;Soft.Weeks=FileWeeks;
+   const auto Felt=[&PerOn](const FS47RhythmData& D,int32 Day){const FS47RhythmEvent* E=D.Find(TEXT("observer"));return E?FMath::Min(1.,PerOn(D,TEXT("observer"),Day)*double(D.WorthOf(*E,Day))):-1.;};
+   bool bRise=FileWeeks.Num()>=3;double PrevOff=-1,PrevSoft=-1,PrevLive=-1;FString Ladder;
+   for(int32 Night=1;Night<=30;++Night)
+   {
+    const double NowOff=Felt(Off,Night),NowSoft=Felt(Soft,Night),NowLive=double(Embedded.PerNight(TEXT("observer"),.5f,Night));
+    bRise&=NowOff>0&&NowOff>=PrevOff-1e-6&&NowSoft>=PrevSoft-1e-6&&NowLive>=PrevLive-1e-6&&NowSoft>=NowOff-1e-6;
+    PrevOff=NowOff;PrevSoft=NowSoft;PrevLive=NowLive;
+    if(Night==4||Night==7||Night==8||Night==15||Night==22)Ladder+=FString::Printf(TEXT("%snight %d %.2f"),Ladder.IsEmpty()?TEXT(""):TEXT(", "),Night,NowSoft);
+   }
+   Check(bRise,FString::Printf(TEXT("the figure by the antennas as a night has it (the row times the week's presence) never rarer than the night before over 30 nights, the curve never under the old (%s)"),*Ladder));
+  }
   Check(PerOn(Soft,TEXT("service_presence"),5)>0&&PerOn(Soft,TEXT("lit_room"),5)>0&&PerOn(Hard,TEXT("service_presence"),7)==0&&PerOn(Hard,TEXT("service_presence"),8)>0
    &&PerOn(Hard,TEXT("lit_room"),14)==0&&PerOn(Hard,TEXT("lit_room"),15)>0&&PerOn(GatesOnly,TEXT("lit_room"),14)==0&&PerOn(GatesOnly,TEXT("observer"),3)==.5,
    TEXT("the service yard and the lit room as Tom has them unless the gates are on: then the yard from day 8, the lit room from day 15"));

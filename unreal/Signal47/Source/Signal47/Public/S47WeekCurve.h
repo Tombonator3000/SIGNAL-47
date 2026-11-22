@@ -14,8 +14,10 @@ struct FS47RhythmData;
 //    two to three in week 2, three from week 3 (the caps stand: three, two on a calm night). In week 1 the second falls in SARO's
 //    quiet hole, 00:00 to 02:00, the first in the evening (21:30 to 23:15), so there is always 45 minutes or more between them; a calm
 //    night keeps one, between 23:00 and 01:30.
-//  - The figure out by the antennas (the Director's observer) nearly twice as often in week 1 (0.9 for the row, back to 0.5 from day 8),
-//    in its own hours (a body near the station is the full tier, from 02:00 at SARO: TIERS-20261109 stands).
+//  - The figure out by the antennas (the Director's observer) nearly twice as often in week 1 (0.9 for the row), 0.6 in week 2 and the
+//    file's 0.5 from day 15, in its own hours (a body near the station is the full tier, from 02:00 at SARO: TIERS-20261109 stands).
+//    The row is multiplied by the week's presence (0.35, 0.5 from day 5, 0.8 from day 8, 1.2, 1.6), so week 2's 0.6 x 0.8 = 0.48 stays
+//    above the end of week 1's 0.9 x 0.5 = 0.45 (back to 0.5 on day 8 it fell to 0.40): never rarer from one night to the next.
 //  - The lights over the dishes more often (0.35 for the row) and from midnight, the glimpse tier's own start at SARO (was 01:00).
 //  - The floor: on the first night too (was from the second), and in week 1 a second offer, calm things only, when only one thing has
 //    been noticed by two and the last notice is 45 minutes past. A calm night keeps its one; no one is woken for the second.
@@ -46,7 +48,7 @@ namespace S47WeekCurve
  // The breathing room the floor's second offer keeps after the last notice, hours.
  inline constexpr double FloorGapH=.75;
  // What the rhythm's rows are set to (Apply).
- inline constexpr double ObserverWeek1=.9,DishLights=.35,DishFromClock=0.,DishDrawFrom=24.,DishDrawTo=27.;
+ inline constexpr double ObserverWeek1=.9,ObserverWeek2=.6,DishLights=.35,DishFromClock=0.,DishDrawFrom=24.,DishDrawTo=27.;
 
  // Unease wanted tonight before the caps (FS47Happenings::UneaseWantFor clamps). Pure.
  SIGNAL47_API int32 UneaseWant(int32 Night,float Many,bool bCalm);
