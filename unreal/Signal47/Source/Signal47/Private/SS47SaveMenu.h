@@ -108,6 +108,7 @@ private:
 	TArray<int32> RackIdx;
 	TArray<float> Slide;
 	double NoiseT = -1;
+	double PlayT = -1;                 // SAVE-VHS2-20261122: seconds since a tape was chosen, for the blue PLAY screen (-1: over)
 	TArray<FText> RowLabelT, RowNumT;  // the rack's words, made when the selection or the saves change (never per frame)
 	FText SleeveT, SleeveHeadT, ScreenNoteT;
 	FString CounterS;
