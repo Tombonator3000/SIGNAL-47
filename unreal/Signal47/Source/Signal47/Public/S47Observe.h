@@ -13,7 +13,8 @@
 // (FS47Observed::bWatched: «they run when they are seen», S47Stare), which gives it no place. The one named exception is INVASION,
 // whose figures came for the player and are given where he is, seen or not, through S47AlienAI::InvasionTrueReading and nowhere else.
 // One decision owner per figure: Owners lists who decides for each figure, and which are not behind the contract yet.
-// s47.alien.Contract (1): 0 the old reads (a leaving small one goes away from the player's true feet; the field chase is handed them).
+// s47.alien.Contract (1): 0 the old reads (a leaving small one goes away from the player's true feet; the field chase is handed them;
+// the arroyo's low one, coming on within 6 m after its rule break, Spots the chase by the true distance alone, not by its own sight).
 // Plain data: no world, no allocation; the observations live on the stack for one step.
 
 // What the player is known by: the three kinds of knowing.

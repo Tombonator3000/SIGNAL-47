@@ -845,12 +845,19 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		// One decision owner per figure: each figure listed once, one owner each; INVASION the only named exception; the rest listed.
 		const TConstArrayView<S47Observe::FOwner> Rows = S47Observe::Owners();
 		bool bOnce = true, bOwned = true, bNamedIsInvasion = false;
-		int32 Named = 0, Behind = 0, Old = 0;
+		int32 Named = 0, Behind = 0, Old = 0, FieldNamed = 0, Field = 0;
 		FString OldList;
 		for (int32 I = 0; I < Rows.Num(); ++I)
 		{
 			for (int32 J = I + 1; J < Rows.Num(); ++J) bOnce &= FCString::Strcmp(Rows[I].Figure, Rows[J].Figure) != 0;
 			bOwned &= Rows[I].Owner && *Rows[I].Owner && Rows[I].Note && *Rows[I].Note;
+			// The field chase's figures sit behind the contract with the site visit's own true-place reads round them: those are named
+			// in the row, each as old, lenient or visual only (none of them takes).
+			if (Rows[I].Owner && FCString::Strcmp(Rows[I].Owner, TEXT("FS47FieldChase")) == 0)
+			{
+				++Field;
+				FieldNamed += Rows[I].Note && FCString::Strfind(Rows[I].Note, TEXT("Old, lenient or visual only")) != nullptr ? 1 : 0;
+			}
 			switch (Rows[I].Path)
 			{
 			case S47Observe::EPath::Named: ++Named; bNamedIsInvasion = FCString::Strfind(Rows[I].Figure, TEXT("INVASION")) != nullptr; break;
@@ -858,8 +865,8 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 			default: ++Old; OldList += (OldList.IsEmpty() ? TEXT("") : TEXT("; ")) + FString(Rows[I].Figure); break;
 			}
 		}
-		Check(bOnce && bOwned && Named == 1 && bNamedIsInvasion && Behind >= 4,
-			FString::Printf(TEXT("C owners: one decision owner per figure (%d figures, each once): %d behind the contract, INVASION the one named exception, %d on the old path: %s"), Rows.Num(), Behind, Old, *OldList));
+		Check(bOnce && bOwned && Named == 1 && bNamedIsInvasion && Behind >= 4 && Field == 2 && FieldNamed == Field,
+			FString::Printf(TEXT("C owners: one decision owner per figure (%d figures, each once): %d behind the contract, INVASION the one named exception, %d on the old path: %s; the field chase's %d figures name the site visit's reads round them as old, lenient or visual only (%d)"), Rows.Num(), Behind, Old, *OldList, Field, FieldNamed));
 	}
 	return bOk;
 }
