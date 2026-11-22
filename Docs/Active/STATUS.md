@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 17:01 (d176), versjon 0.9.176
+
+- «Natt én er én linje» (`s47.loop.FirstHour`, Toms valg 22. nov) er bygget, men står AV som standard. Egenprøven viste at utbruddet kl. 22 ble holdt av kulebesøket i skumringen. Det er rettet på grenen og kommer i d177, slått på når prøven består.
+- Scenario N: går spilleren mot skikkelsene, løper alle. Bare en som har kommet bort av seg selv, kan man prøve å ta.
+- Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 15:44 (d175), versjon 0.9.175
 
 - To spillfeil som gjorde funn umulige, er rettet:

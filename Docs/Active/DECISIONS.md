@@ -454,7 +454,7 @@ Toms føring: «spenning og skummelt slår faste regler». En uavhengig skrekk-k
 
 ## Tom 21. november: ett scenario per vesen
 
-Tom svarte «Ja til alt» på spørsmålene i [ALIEN_SCENARIOS_20261121](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#toms-svar-21-november-ja-til-alt). Toms liste med tolv typer er den gjeldende typelista. Pale One oppreist kommer inn i Freeform. C, F og G er planlagte oppdrag; A, B, E og H er tilfeldige stedsbesøk. Rekkefølgen stokkes av frøet innenfor ukas farenivå. Nattens vesen styrer stedsbesøket (`LeanVisit`). Skyggemannen kan gi tapt tid eller jakt. Når spilleren svarer lysene med lykta (H), blir natta mer utsatt; ingen bortføring direkte. De fem Tripo-figurene (J–N) kommer etter natt 30 med egne mapper. Spilleren er fortsatt ubevæpnet.
+Tom svarte «Ja til alt» på spørsmålene i [ALIEN_SCENARIOS_20261121](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#toms-svar-21-november-ja-til-alt). Toms liste med tolv typer er den gjeldende typelista. Pale One oppreist kommer inn i Freeform. C, F og G er planlagte oppdrag; A, B, E og H er tilfeldige stedsbesøk. Rekkefølgen stokkes av frøet innenfor ukas farenivå. Nattens vesen styrer stedsbesøket (`LeanVisit`). Skyggemannen kan gi tapt tid eller jakt. Når spilleren svarer lysene med lykta (H), blir natta mer utsatt; ingen bortføring direkte. De fem Tripo-figurene (J–N) kommer etter natt 30 med egne mapper. Spilleren er fortsatt ubevæpnet. (22. nov: J–N kommer fra uke 2, se «Scenario J–N fra uke 2» nederst.)
 
 ## Økonomi, godkjent 21. nov (ECON-TUNE21-20261121)
 
