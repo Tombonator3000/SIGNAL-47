@@ -9,7 +9,9 @@ struct FS47AlbumShot;
 //                                allowance, as close work does; the pay slip and the print say which landmark. The landmarks are kept on
 //                                the frame at the exposure as LandmarkTarget + id, by the photo tests that are there: the album's own
 //                                subjects (the dish array, only from ArrayOutM outside it; the Mesa Diner's sign) and the Director's frame
-//                                test of drawn things (the windmill on the Baca lease, the trailer park's water tower).
+//                                test of drawn things (the windmill on the Baca lease, the trailer park's water tower). Once a claim
+//                                (its own once-only pay) and once a night record (review: FS47FreeformSession::PayNightCoherence); a
+//                                later frame of the same record says the landmark went with its first print.
 //   s47.photo.PayAtPickup     1: what a print is owed (its claims and its night's field record) is registered and paid as the print is
 //                                picked up: from the fixer tray at SARO's wet bench, or over the Caliche film counter; OPS files what is left
 //                                (an older print, one picked up with this at 0). Not when it is developed.
@@ -20,8 +22,8 @@ struct FS47AlbumShot;
 //   s47.photo.DriveOut        1: once in each EveryNights nights from FromNight, a harmless thing to drive out to: two lights backing a
 //                                stock trailer up to a gate far out on the land, called in on the CB (or passed on by Dale on the walkie),
 //                                the ANYWHERE way: a vague circle on the map, a photo chance, nothing explained (S47DriveOut.cpp).
-// Saved: nothing here. The landmark is a target on the frame (saved with the album), the misses and a trip's start are the bearings'
-// (FS47Places, optional keys), the drive-out is its circle and its records. An older save reads as no misses and nothing to judge.
+// Saved: nothing here. The landmark is a target on the frame (saved with the album), the night records it was paid for the session's
+// ("minutes", optional), the misses and a trip's start are the bearings' (FS47Places, optional keys), the drive-out is its circle and its records. An older save reads as no misses and nothing to judge.
 namespace S47PhotoLoop
 {
  SIGNAL47_API bool Coherence();
@@ -50,6 +52,9 @@ namespace S47PhotoLoop
  SIGNAL47_API FString ToastLine(const FString& Id,int32 Pay);
  SIGNAL47_API FString PrintLine(const FString& Id);
  SIGNAL47_API FString ReceiptLine(const FString& Id,int32 Pay);
+ // A later frame of a night record already paid for its landmark: the slip's line and the receipt's tail (no money in either).
+ SIGNAL47_API FString SlipBeforeLine(const FString& Id);
+ SIGNAL47_API FString ReceiptBeforeLine(const FString& Id);
 
  // ---- (b) paid as it is picked up
  // The wet bench registers what its print is owed: with s47.loop.Desk (its claims, as before) or with PayAtPickup.

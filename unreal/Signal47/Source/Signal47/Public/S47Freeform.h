@@ -918,6 +918,13 @@ public:
  // from a night out there, already registered); otherwise what was paid (0 when the week's field money is used up).
  // (TOM-PHOTOCLAIM-20261117: Targets, the frame's own: a night's frame pays only with its record's subject in it, NightPhotoShows)
  int32 RegisterNightPhoto(const FString& ShotId,double ShotClock,bool bDeveloped,const FString& Title,const TArray<TPair<FString,FVector2D>>& Targets);
+ // PHOTO-LOOP-20261122 (s47.photo.Coherence; review of 22 Nov): a known landmark in a night's field record (S47PhotoLoop::LandmarkIn)
+ // pays CoherencePay outside the allowance once a night record (NightPhotoShows), with the first of its frames registered with one in
+ // it. A later frame of the same record is a field record as before, without it: OutMark is set and 0 is paid (the slip and the
+ // receipt say it went with the first print). Called for a frame RegisterNightPhoto took. OutMark empty: no landmark, a trip camera's
+ // frame, no record or the setting off. CoherencePaid keeps the records paid, newest last, only those still among NightClocks; saved
+ // under "minutes" as "coherence" (optional: an older save has none, and a record's next frame with a landmark pays it once).
+ int32 PayNightCoherence(double ShotClock,const FString& Title,const TArray<TPair<FString,FVector2D>>& Targets,FString& OutMark);
  // CHAIN-2-20261109: taken and registered on the night of tonight's lead (FS47Happenings::Lead: the night the card ran off and the slip
  // pointed out there), it pays the same-night rate, still under the week's cap. The receipt says so (SameNightMark).
  static constexpr int32 SameNightPay=4;
@@ -1587,6 +1594,7 @@ private:
  TArray<FArrayMark> ArrayMarks;
  TMap<FString,double> NightClocks;
  TArray<FString> Asked; // newest last, at most MostAsked; the YES/NO records are the lasting mark (AskedSameMinute)
+ TArray<FString> CoherencePaid; // PHOTO-LOOP-20261122 (PayNightCoherence): the night records whose landmark pay is paid, newest last
  // CRIT9: the list's chores that simply stop when done (the post, the truck, the feeder, the tank, the relay): by kind, the line last
  // open tonight, and the one gone from it since (shown ticked off until 08:00, as the note's header promises). In memory only.
  mutable TMap<FString,FString> ChoresOpen,ChoresDone;mutable int32 ChoresNight=0;mutable double ChoresClock=-1;

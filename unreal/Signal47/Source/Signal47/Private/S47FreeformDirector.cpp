@@ -2682,15 +2682,19 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  const bool bSlip=M->Freeform->OpenSlip(); // LOOP-LEDGER-20261120: one stamped pay slip
  const int32 Paid=M->Freeform->RegisterNightPhoto(Shot->Id,Shot->Clock,true,Shot->Text,Shot->Targets);
  if(Paid<0){if(bSlip)M->Freeform->SlipDepth=0;return false;} // (refused: nothing was paid, the slip is torn up unsaid)
- // PHOTO-LOOP-20261122 (s47.photo.Coherence): the night's subject is in the frame (NightPhotoShows); with a known landmark too, outside the allowance
- if(const FString Mark=S47PhotoLoop::Coherence()?S47PhotoLoop::LandmarkIn(Shot->Targets,Shot->Text.StartsWith(TEXT("Trip camera"))):FString();!Mark.IsEmpty())
+ // PHOTO-LOOP-20261122 (s47.photo.Coherence): the night's subject is in the frame (NightPhotoShows); with a known landmark too, outside the
+ // allowance, once a night record (review: FS47FreeformSession::PayNightCoherence, not once a frame of it); a later frame of the same
+ // record says on its slip and receipt that the landmark went with the first print (no toast of its own: the registration's follows)
+ FString Mark;
+ if(const int32 CoPay=M->Freeform->PayNightCoherence(Shot->Clock,Shot->Text,Shot->Targets,Mark);CoPay>0)
  {
-  const int32 CoPay=M->Freeform->EarnOutside(S47PhotoLoop::CoherencePay,TEXT("coherence"));
-  if(CoPay>0)
-  {
-   M->Freeform->AppendFinding(TEXT("field-registration.")+Shot->Id,S47PhotoLoop::ReceiptLine(Mark,CoPay));
-   if(!M->Freeform->SlipNote(S47PhotoLoop::SlipLine(Mark,CoPay))&&M->UI)M->UI->Toast(S47PhotoLoop::ToastLine(Mark,CoPay),5);
-  }
+  M->Freeform->AppendFinding(TEXT("field-registration.")+Shot->Id,S47PhotoLoop::ReceiptLine(Mark,CoPay));
+  if(!M->Freeform->SlipNote(S47PhotoLoop::SlipLine(Mark,CoPay))&&M->UI)M->UI->Toast(S47PhotoLoop::ToastLine(Mark,CoPay),5);
+ }
+ else if(!Mark.IsEmpty())
+ {
+  M->Freeform->AppendFinding(TEXT("field-registration.")+Shot->Id,S47PhotoLoop::ReceiptBeforeLine(Mark));
+  M->Freeform->SlipNote(S47PhotoLoop::SlipBeforeLine(Mark));
  }
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03
  Changed();

@@ -80,6 +80,8 @@ FString PrintLine(const FString& Mark)
  return FString::Printf(TEXT("%s is in the frame with it."),*W);
 }
 FString ReceiptLine(const FString& Mark,int32 Pay){return FString::Printf(TEXT("\nIn the frame with it: %s. $%d outside the allowance."),*LandmarkWords(Mark),Pay);}
+FString SlipBeforeLine(const FString& Mark){return FString::Printf(TEXT("%s in the frame with it again: paid once a record, with its first print"),*LandmarkWords(Mark));}
+FString ReceiptBeforeLine(const FString& Mark){return FString::Printf(TEXT("\nIn the frame with it: %s. Paid once a night record, with the first print of it."),*LandmarkWords(Mark));}
 
 // ---------------------------------------------------------------- (b)
 bool BenchPays(){return S47LoopDesk::On()||PayAtPickup();}
@@ -195,7 +197,8 @@ bool SelfTest(TArray<FString>& Lines)
    TEXT("(a) a frame pays for its landmark only with its own claim's subject in it; never a place's own photograph, a cabinet in the array for the array, a trip camera's frame, or a place merely named"));
   bool bWords=Landmarks().Num()==4;
   for(const FString& Mark:Landmarks())bWords&=!LandmarkWords(Mark).IsEmpty()&&SlipLine(Mark,CoherencePay).Contains(TEXT("$10"))&&ToastLine(Mark,CoherencePay).Contains(TEXT("outside the field allowance"))
-   &&PrintLine(Mark).Contains(TEXT("in the frame"))&&ReceiptLine(Mark,CoherencePay).Contains(LandmarkWords(Mark));
+   &&PrintLine(Mark).Contains(TEXT("in the frame"))&&ReceiptLine(Mark,CoherencePay).Contains(LandmarkWords(Mark))
+   &&SlipBeforeLine(Mark).Contains(LandmarkWords(Mark))&&!SlipBeforeLine(Mark).Contains(TEXT("$"))&&ReceiptBeforeLine(Mark).Contains(LandmarkWords(Mark))&&!ReceiptBeforeLine(Mark).Contains(TEXT("$"));
   Check(bWords&&LandmarkWords(TEXT("tank")).IsEmpty()&&PrintLine(TEXT("tank")).IsEmpty()&&LandmarkKey(TEXT("array"))==TEXT("freeform-landmark:array"),TEXT("(a) four landmarks, each named on the slip, the toast, the print and the receipt"));
   FS47AlbumShot Mark;Mark.Id=TEXT("free1@80000");Mark.Url=TEXT("data:x");Mark.Targets.Add({LandmarkKey(TEXT("diner")),FVector2D(.5,.5)});
   Check(!Mark.HasSeenTarget()&&!FrameFinds(Mark),TEXT("(a) a landmark alone raises nothing of a print's worth and is no find"));
