@@ -72,7 +72,8 @@ void FS47Happenings::StepFarSigns(double Dt)
   // Only what this kind drew, and never a body another system holds (the cairn's own man, the Shadow Man).
   const int32 Was=FarRun.Active;
   if(Was==int32(EK::Cairn)&&!CMan.Up()){if(FProp* P=FindProp(Nordic)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);ShowProp(*P,false);}}
-  if(Was==int32(EK::Tank)&&!SMan.Up()){if(FProp* P=FindProp(FString(TEXT("shade")))){PropSheen(*P,0,0.f);ShowProp(*P,false);}if(FProp* G=FindProp(FString(TEXT("shadeglow"))))ShowProp(*G,false);}
+  if(Was==int32(EK::Tank)){if(FProp* G=FindProp(FString(TEXT("shadeglow"))))ShowProp(*G,false);} // the card belongs to the far sign alone, also when the Shadow Man holds the shade body
+  if(Was==int32(EK::Tank)&&!SMan.Up()){if(FProp* P=FindProp(FString(TEXT("shade")))){PropSheen(*P,0,0.f);ShowProp(*P,false);}}
   if(Was==int32(EK::Feed)&&FarRun.bRoad){if(FProp* P=FindProp(TEXT("window"))){PropLamps(*P,0.f);ShowProp(*P,false);}}
  };
  // The run under way.

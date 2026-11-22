@@ -2323,6 +2323,7 @@ void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
  for(const auto& P:Props)
  {
   if(!P||!P->bShown||P->Area!=M->Web->Area())continue;
+  if(P->Kind==TEXT("shadeglow"))continue; // only a backlight card for the far shade, never a subject of its own (trail camera)
   FPhotoSubject S;S.Kind=P->Kind;
   for(const FProp::FPart& Pt:P->Parts)
   {
