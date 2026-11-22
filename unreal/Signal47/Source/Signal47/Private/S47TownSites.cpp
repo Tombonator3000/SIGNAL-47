@@ -1987,7 +1987,9 @@ void FS47TownSites::BuildLamps()
 		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
 		Mid->SetScalarParameterValue(TEXT("UseMap"), 1.f); Mid->SetTextureParameterValue(TEXT("Map"), Tex); Mid->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
 		Mid->SetScalarParameterValue(TEXT("Untonemapped"), 0.f);
-		Mid->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0)); Mid->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, 1, 0, 0));
+		Mid->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0));
+		// The plane's v grows along its local +Y (up the wall once stood up), the picture's top row is v = 0: flip v so the picture stands upright.
+		Mid->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, -1, 1, 0));
 		Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(.8f, .8f, .8f));
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
 		C->SetStaticMesh(Plane); C->SetMaterial(0, Mid);
@@ -1997,7 +1999,7 @@ void FS47TownSites::BuildLamps()
 		C->SetCachedMaxDrawDistance(9000.f);
 		C->SetWorldScale3D(FVector(1.2, 1.2, 1.));
 		C->RegisterComponent(); C->SetVisibility(false);
-		C->SetWorldLocationAndRotation(At, FRotationMatrix::MakeFromZX(Normal, FVector::UpVector).Rotator());
+		C->SetWorldLocationAndRotation(At, FRotationMatrix::MakeFromZY(Normal, FVector::UpVector).Rotator()); // Z out, Y up, X along the wall: the plane's u runs across it
 		Lamp.Card.Add(C);
 	};
 	StringHalos.Reset();
