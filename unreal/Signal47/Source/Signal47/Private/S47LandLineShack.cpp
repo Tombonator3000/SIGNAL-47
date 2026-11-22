@@ -27,6 +27,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
@@ -72,6 +73,19 @@ namespace S47LandLineShackLocal
  FShack Shack;
  struct FDev{bool bOn=false;double Door=DoorAjar;float Lamp=0.f;bool bPage=false;} Dev;
 
+ // LAND-PLACES-FIXES (Tom: the foundation stones a little too light, the wood too clean): the atlas materials' Tint, set per piece on
+ // a dynamic instance when the shack is built. 0 = the models as they were made. (The atlas' roughness is a baked map: left to the editor.)
+ TAutoConsoleVariable<int32> CVarTone(TEXT("s47.look.LandPlaceTone"),1,TEXT("LAND-PLACES-FIXES: 1 (default) darkens the line shack's foundation stones and weathers its wood; the windmill tank's water is smoother, with a moon glint. 0 = the old look (read when the place is built)."));
+ void Tone(UStaticMeshComponent* C,const FLinearColor& Tint)
+ {
+  if(!C)return;
+  for(int32 I=0;I<C->GetNumMaterials();++I)
+  {
+   UMaterialInterface* Mat=C->GetMaterial(I);if(!Mat)continue;
+   UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Mat,C);if(!Mid)continue;
+   Mid->SetVectorParameterValue(TEXT("Tint"),Tint);C->SetMaterial(I,Mid);
+  }
+ }
  bool Off(){static const bool bOff=FParse::Param(FCommandLine::Get(),TEXT("S47LandShackOff"));return bOff;}
  FString PackageOf(const TCHAR* Name){return FString(Folder)+Name;}
  UStaticMesh* MeshOf(const TCHAR* Name)
@@ -150,6 +164,18 @@ namespace S47LandLineShackLocal
   CanC->SetRelativeLocation(CanAt);LampC->SetRelativeLocation(LampAt);Shack.LampGlass->SetRelativeLocation(LampAt);
   Shack.Calendar->SetRelativeLocation(CalNail);Shack.Page->SetRelativeLocation(PageAt);
   Shack.GlassMat=Glowing(Shack.Glass.Get());Shack.ChimneyMat=Glowing(Shack.LampGlass.Get());
+  if(CVarTone.GetValueOnGameThread()!=0)
+  {
+   // the stones a shade down, the planks greyed and dulled by weather (no per-frame work: set once)
+   const FLinearColor StoneTint(.72f,.71f,.69f,1.f),WoodTint(.70f,.66f,.61f,1.f);
+   for(const auto& P:Shack.All)if(UStaticMeshComponent* C=P.Get())
+   {
+    if(C==Shack.Glass.Get()||C==Shack.LampGlass.Get())continue;
+    const FString N=C->GetName();
+    if(N.EndsWith(TEXT("_Stones"))||N.EndsWith(TEXT("_Step")))Tone(C,StoneTint);
+    else if(N.EndsWith(TEXT("_Walls"))||N.EndsWith(TEXT("_Floor"))||N.EndsWith(TEXT("_Roof"))||N.EndsWith(TEXT("_Door"))||N.EndsWith(TEXT("_BackDoor"))||N.EndsWith(TEXT("_Sash"))||N.EndsWith(TEXT("_Rail")))Tone(C,WoodTint);
+   }
+  }
   {
    auto* L=NewObject<UPointLightComponent>(W,TEXT("S47LandShack_LampLight"));
    L->SetupAttachment(R);L->SetMobility(EComponentMobility::Movable);

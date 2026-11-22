@@ -1,3 +1,4 @@
+#include "S47Moths.h"
 #include "S47Night.h"
 #include "S47EastWing.h"
 #include "S47EastWingSound.h"
@@ -803,7 +804,10 @@ void US47Night::FlashlightStep(double Dt)
 		&& M->Space == TEXT("room") && Area() == TEXT("saro") && Flashlight->BatteryLevel() < 1 && (!M->Freeform || M->Freeform->HasPowerForReactiveLight()))
 		Flashlight->Charge(Dt / FS47Flashlight::ChargeSeconds);
 	// (held: the pause menu or a panel open; the battery is not used then, as the charger above does not charge)
-	Flashlight->Update(Dt, M->T, Camera(), M->Mode != EMode::Play || Driving() || Cinematic(), M->bPausedByMenu || Modal());
+	const bool bLampOff = M->Mode != EMode::Play || Driving() || Cinematic(), bLampHeld = M->bPausedByMenu || Modal();
+	Flashlight->Update(Dt, M->T, Camera(), bLampOff, bLampHeld);
+	// MOTHS-SAME-20261115: a few moths near a lit beam drift into it; only a beam the player can see (not in the truck, a cinematic, pause or a panel)
+	S47Moths::NoteBeam(Flashlight->bOn && !bLampOff && !bLampHeld);
 	if (Flashlight->bDrains && Flashlight->TakeSwapDone())
 	{
 		// N1110: the swap ran its time: the spare is spent now, not before, and the lamp comes on
@@ -949,6 +953,7 @@ void US47Night::Restored()
 void US47Night::Leave(bool bTitle)
 {
 	if (!bTitle) { NightEvents->Reset(); bSeenQuiet = true; }
+	S47Moths::NoteBeam(false); // the beam flag is a static global: no stale lit beam after the session
 	Curve->Restore(nullptr, false);
 }
 
