@@ -69,6 +69,7 @@ TSharedPtr<FS47ClipBank> FS47ClipBank::For(const USkeletalMesh* Mesh,const FS47T
  return Bank;
 }
 
+const TCHAR* FS47ClipBank::FileOf(ES47Clip Clip){return Clip<ES47Clip::Num?ClipFile[int32(Clip)]:nullptr;}
 bool FS47ClipBank::Has(ES47Clip Clip) const{return Clip<ES47Clip::Num&&Clips[int32(Clip)].Seq.IsValid();}
 double FS47ClipBank::Seconds(ES47Clip Clip) const{return Has(Clip)?Clips[int32(Clip)].Length:0.;}
 
@@ -243,12 +244,14 @@ void FS47ClipMotion::Apply(FS47TripoCreature& R,FS47ClipBank& Bank,const FS47Cli
  const int32 Spine=Bone(TEXT("spine_01"));
  if(bUpperOnly&&Spine>=0)
  {
-  TArray<FTransform> Upper;
-  Bank.Sample(Now,Time,Upper);
-  for(int32 I=0;I<Local.Num();++I)for(int32 Up=I;Up>=0;Up=R.Parents[Up])if(Up==Spine){Local[I]=Upper[I];break;}
+  Bank.Sample(Now,Time,UpperWork);
+  for(int32 I=0;I<Local.Num();++I)for(int32 Up=I;Up>=0;Up=R.Parents[Up])if(Up==Spine){Local[I]=UpperWork[I];break;}
  }
  // Into component space, with the clip's travel taken out in a straight line: root and pose together give the clip's own path.
- TArray<FTransform> P=Local;
+ // (RIG-NORDIC-COSMIC-20261122: in the kept working pose, element by element: no allocation once it has its size)
+ TArray<FTransform>& P=PoseWork;
+ P.SetNum(Local.Num(),EAllowShrinking::No);
+ for(int32 I=0;I<P.Num();++I)P[I]=Local[I];
  for(int32 I=0;I<P.Num();++I)if(R.Parents[I]>=0)P[I]=P[I]*P[R.Parents[I]];
  const auto Below=[&](int32 I,int32 A){if(A<0)return false;for(int32 K=I;K>=0;K=R.Parents[K])if(K==A)return true;return false;};
  const FVector Progress=Bank.StartOffset(Base)+(BaseLength>0?Bank.Travel(Base)*(BaseTime/BaseLength):FVector::ZeroVector);
@@ -266,13 +269,19 @@ void FS47ClipMotion::Apply(FS47TripoCreature& R,FS47ClipBank& Bank,const FS47Cli
  };
 
  // Feet: on the ground in the walk they stay where they landed, whatever the root does, and let go softly.
+ // (RIG-NORDIC-COSMIC-20261122: what the lines look past is gathered only on a frame that casts one, a foot coming down: a body with
+ // more than a few parts under its parent, as the Cosmic one with its stars, would otherwise fill the query's list every frame.)
  FCollisionQueryParams Query(SCENE_QUERY_STAT(S47ClipFootPlant),true);
- TArray<USceneComponent*> Children;
- if(USceneComponent* Parent=C->GetAttachParent()){Parent->GetChildrenComponents(true,Children);if(auto* Primitive=Cast<UPrimitiveComponent>(Parent))Query.AddIgnoredComponent(Primitive);}
- for(auto* Child:Children)if(auto* Primitive=Cast<UPrimitiveComponent>(Child))Query.AddIgnoredComponent(Primitive);
- Query.AddIgnoredComponent(C);
+ bool bQuery=false;
  const auto Grounded=[&](FVector At)
  {
+  if(!bQuery)
+  {
+   bQuery=true;NearWork.Reset();
+   if(USceneComponent* Parent=C->GetAttachParent()){Parent->GetChildrenComponents(true,NearWork);if(auto* Primitive=Cast<UPrimitiveComponent>(Parent))Query.AddIgnoredComponent(Primitive);}
+   for(auto* Child:NearWork)if(auto* Primitive=Cast<UPrimitiveComponent>(Child))Query.AddIgnoredComponent(Primitive);
+   Query.AddIgnoredComponent(C);
+  }
   FHitResult Hit;
   if(C->GetWorld()&&C->GetWorld()->LineTraceSingleByChannel(Hit,FVector(At.X,At.Y,Root.Z+25),FVector(At.X,At.Y,Root.Z-35),ECC_Visibility,Query)&&FMath::Abs(Hit.ImpactPoint.Z-Root.Z)<=18)
    At.Z+=Hit.ImpactPoint.Z-Root.Z;

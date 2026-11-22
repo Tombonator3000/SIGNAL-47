@@ -5,6 +5,7 @@
 class UAnimSequence;
 class USkeletalMesh;
 class UPoseableMeshComponent;
+class USceneComponent;
 struct FS47TripoCreature;
 struct FS47PaleContacts;
 
@@ -35,6 +36,8 @@ public:
  // ANIM-TRY (Free100 on trial): for the clip names in Prefer only, a clip under PreferPrefix on the same skeleton is worn instead
  // of the one under Prefix; without it, the one under Prefix as before. Today's clips stay until the new one is approved.
  static TSharedPtr<FS47ClipBank> For(const USkeletalMesh* Mesh,const FS47TripoCreature& Creature,const TCHAR* Prefix,const TCHAR* PreferPrefix=nullptr,const TArray<FString>* Prefer=nullptr);
+ // A clip's name as imported, the part after the prefix (A_<Body>_idle ...): "idle", "walk", "look_around". Null for Num.
+ static const TCHAR* FileOf(ES47Clip Clip);
  bool Has(ES47Clip Clip) const;
  double Seconds(ES47Clip Clip) const;
  // What this bank stands in when nothing else is asked.
@@ -103,4 +106,8 @@ private:
  double ClipTime=0,GaitU=0,FadeLeft=0,LastClock=0,LookYaw=0,LookPitch=0,LookWeight=1,LookTilt=0,StillFor=1;
  FVector LastRoot=FVector::ZeroVector;
  TArray<FTransform> FadeFrom,Local;
+ // RIG-NORDIC-COSMIC-20261122: the frame's working pose, the angry act's upper body and what the feet's lines look past, kept between
+ // frames so that a body standing in its clips allocates nothing frame by frame.
+ TArray<FTransform> PoseWork,UpperWork;
+ TArray<USceneComponent*> NearWork;
 };
