@@ -1176,7 +1176,7 @@ bool FS47TownSites::Build()
 			On->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0xffc27a) * 2.4f);
 			On->SetScalarParameterValue(TEXT("UseMap"), 0.f); On->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
 		}
-		BulbOff = Mat(0x8c8678); BulbOn = On ? On : Mat(0xffe2b0); BulbLit = -1;
+		BulbOff.Reset(Mat(0x8c8678)); BulbOn.Reset(On ? static_cast<UMaterialInterface*>(On) : Mat(0xffe2b0)); BulbLit = -1;
 	}
 	// CHURCH: the lot gravel S47Lived lays in front of Caliche's buildings, for a path on the land
 	const TCHAR* const GravelPath = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel");
@@ -1701,7 +1701,7 @@ void FS47TownSites::Begin()
 {
 	if (!M || !M->IsFreeform() || !IsValid(M->Web.Get())) return;
 	// A new world (a load that built the scene again): everything is made afresh in it.
-	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); bBuilt = false; bDriveAdded = false; }
+	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); BulbOn.Reset(); BulbOff.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); bBuilt = false; bDriveAdded = false; }
 	Scene = M->Web;
 	if (!Build()) return;
 	if (!BreatherPart) BreatherPart = MakeShared<FS47Breather>(M);
@@ -1789,7 +1789,7 @@ void FS47TownSites::SetBulbs(bool bLit)
 {
 	// once per change (the lamps' hours, a big visitor's night), not per frame: the bulbs' material swapped on each bulb
 	if (BulbLit == (bLit ? 1 : 0)) return;
-	UMaterialInterface* Look = (bLit ? BulbOn : BulbOff).Get();
+	UMaterialInterface* Look = bLit ? BulbOn.Get() : BulbOff.Get();
 	if (!Look) return;
 	BulbLit = bLit ? 1 : 0;
 	for (const FBuiltPart& B : Parts) if (B.bBulb) if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(B.Comp.Get())) C->SetMaterial(0, Look);

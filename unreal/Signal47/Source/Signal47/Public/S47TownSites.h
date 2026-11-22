@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
+#include "UObject/StrongObjectPtr.h"
 class US47Main;
 class AS47Web;
 class UStaticMeshComponent;
@@ -202,7 +203,7 @@ private:
 	struct FLamp { FString Site; TWeakObjectPtr<UPointLightComponent> L; double From = 19, To = 24; float Lumens = 0, Day = 0; bool bString = false; };   // bString: one of a festoon string's (its bulbs glow with these)
 	TArray<FLamp> Lamps;
 	// TRAILERS-STRINGLIGHTS-20261122: the bulbs' two looks (Build) and which is on them now (-1: none set yet); swapped once per change, from StepLamps
-	TWeakObjectPtr<UMaterialInterface> BulbOn, BulbOff; int32 BulbLit = -1;
+	TStrongObjectPtr<UMaterialInterface> BulbOn, BulbOff;   int32 BulbLit = -1;   // (strong: the dynamic materials have no other owner, and a GC would null them)
 	void SetBulbs(bool bLit);
 	TMap<FString, double> ModelFloorY; // SCHOOL-V2 stage 3: a seated model's ground floor, world Y (its lights and floors stand on it)
 	// -S47SchoolWalkTest: the walker goes through the school by itself (in at E1, the rooms, S1 down and up, out E2, in by S2 and E4, out E3 and E1).

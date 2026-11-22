@@ -384,17 +384,20 @@ namespace S47AtmosLocal
 		return Low;
 	}
 	// Finds (again) each pocket's anchors and lamps; a pocket found before keeps its fog volume.
-	void FindPockets(UWorld* World)
+	void FindPockets(UWorld* World, bool bOnlyOwn = false)
 	{
 		AS47Web* Web = nullptr;
 		if (TActorIterator<AS47Web> It(World); It) Web = *It;
 		if (!Web) return;
 		TInlineComponentArray<USceneComponent*> Comps(Web);
 		TArray<ULocalLightComponent*> AllLights;
-		for (USceneComponent* C : Comps) if (ULocalLightComponent* L = Cast<ULocalLightComponent>(C)) AllLights.Add(L);
+		if (!bOnlyOwn) for (USceneComponent* C : Comps) if (ULocalLightComponent* L = Cast<ULocalLightComponent>(C)) AllLights.Add(L);
 		TArray<FPocket> Found;
+		// (only the own pocket wanted: the others stay as they were, with no search and no ground rays for them)
+		if (bOnlyOwn) for (const FPocket& O : Pockets) if (!O.bOwn) Found.Add(O);
 		for (const FPocketSpec& S : PocketSpecs)
 		{
+			if (bOnlyOwn && !S.bOwn) continue;
 			// the anchors' places (Unreal cm) and the lamps that come with them
 			TArray<TPair<FString, TArray<USceneComponent*>>> Groups;
 			if (S.Prop)
@@ -477,7 +480,19 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 	const float BaseOwn = bAllowed && FogTier > 0 ? (CvTrailerHaze.GetValueOnGameThread() != 0 ? 1.f : 0.f) * Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
 	if (Base <= .001f && BaseOwn <= .001f && Taken.IsEmpty() && !Pockets.ContainsByPredicate([](const FPocket& P) { return P.K > 0.f; })) return;
 	const double Now = World->GetTimeSeconds();
-	if ((Base > .001f || BaseOwn > .001f) && (Now - PocketsAt > 3.0 || Now < PocketsAt)) { PocketsAt = Now; FindPockets(World); }
+	// Search again every 3 s. With only the court's own pocket wanted (Base 0, the default) the search is that pocket's alone, and only while
+	// the eye is near the court (once found), else every 10 s: the court may not be in this area at all.
+	if (Base > .001f || BaseOwn > .001f)
+	{
+		double Every = 3.0; bool bNear = true;
+		if (Base <= .001f)
+		{
+			const FPocket* Own = Pockets.FindByPredicate([](const FPocket& P) { return P.bOwn; });
+			if (Own) bNear = FVector::Dist2D(Own->Centre, EyeUE) / 100.0 - Own->R < FMath::Max(1.f, CvPocketReach.GetValueOnGameThread()) + 30.0;
+			else Every = 10.0;
+		}
+		if (bNear && (Now - PocketsAt > Every || Now < PocketsAt)) { PocketsAt = Now; FindPockets(World, Base <= .001f); }
+	}
 	TArray<FString> Only; CvPocketOnly.GetValueOnGameThread().ParseIntoArray(Only, TEXT(","));
 	for (FString& O : Only) O.TrimStartAndEndInline();
 	const float Reach = FMath::Max(1.f, CvPocketReach.GetValueOnGameThread());
