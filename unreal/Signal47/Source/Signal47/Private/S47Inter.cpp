@@ -5,6 +5,7 @@
 #include "S47Web.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
+#include "S47Handling.h"
 #include "S47FreeformWorld.h"
 #include "S47IndoorDread.h"
 #include "S47Walker.h"
@@ -12,6 +13,8 @@
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInterface.h"
 #include "CollisionShape.h"
+#include "S47World.h"
+#include "HAL/IConsoleManager.h"
 
 FS47Interactable& US47Inter::Add(const FS47Interactable& It)
 {
@@ -154,6 +157,51 @@ bool US47Inter::Occluded(const FVector& EyeUE, const FVector& AtUE, double Slack
 	return false;
 }
 
+// M1-TRUCKNEAR-20261122 (critics d165 and d169: at the parked truck's driver door, no prompt): the hidden box proxy may have no simple
+// collision or stand off the jeep, so no trace answers. As the last fallback the eye's distance to the truck's footprint and the
+// view's turn toward it decide, with no trace. 0 = as before.
+static TAutoConsoleVariable<int32> CVarTruckNear(TEXT("s47.m1.TruckNear"), 1,
+	TEXT("M1: on foot within 2.6 m of the parked truck and looking toward it (70 degrees), the truck answers the use prompt even when no ray hits its proxy. 0 = as before."), ECVF_Default);
+
+bool US47Inter::TruckAimOk(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double ReachM, double& OutDistM, double& OutNearX, double& OutNearZ)
+{
+	// Metres, three's X/Z. The nearest point of the rotated rectangle (the walker's InVehicle frame), the distance to it, and the
+	// view's turn toward it.
+	const double C = FMath::Cos(Heading), S = FMath::Sin(Heading), Dx = EyeX - BoxX, Dz = EyeZ - BoxZ;
+	const double Lx = Dx * C - Dz * S, Lz = Dx * S + Dz * C;
+	const double Nx = FMath::Clamp(Lx, -HalfW, HalfW), Nz = FMath::Clamp(Lz, -HalfL, HalfL);
+	OutNearX = BoxX + Nx * C + Nz * S; OutNearZ = BoxZ - Nx * S + Nz * C;
+	const double Ex = OutNearX - EyeX, Ez = OutNearZ - EyeZ;
+	OutDistM = FMath::Sqrt(Ex * Ex + Ez * Ez);
+	if (OutDistM > ReachM) return false;
+	if (OutDistM < 0.01) return true; // inside the footprint: nothing to turn toward
+	const double DLen = FMath::Sqrt(DirX * DirX + DirZ * DirZ);
+	if (DLen < 1e-3) return false; // straight up or down
+	return (Ex * DirX + Ez * DirZ) / (OutDistM * DLen) >= 0.3420; // cos 70 degrees
+}
+
+FString US47Inter::PickTruckNear(const FVector& EyeUE, const FVector& DirUE) const
+{
+	// The last fallback of Pick: nothing else was picked, so this steals nothing nearer.
+	if (CVarTruckNear.GetValueOnGameThread() == 0 || !Web) return FString();
+	US47Main* M = US47Main::Get(Web);
+	if (!M || !M->IsFreeform() || !M->Player || !M->Player->TruckBox || !M->World || M->World->bDriving) return FString();
+	const AS47Walker::FTruckBox& B = *M->Player->TruckBox;
+	if (B.Area != Web->Area() || B.HalfW <= 0 || B.HalfL <= 0) return FString();
+	// a loose thing in the hand keeps E for setting it down (the walker's phys:put), so the truck does not take the prompt
+	if (M->Freeform && M->Freeform->Handling && M->Freeform->Handling->Holding()) return FString();
+	// the cheap geometry first, the label (it walks the truck's choices) only for a view that already passes
+	double Dist = 0, Nx = 0, Nz = 0;
+	if (!TruckAimOk(EyeUE.X / 100.0, EyeUE.Y / 100.0, DirUE.X, DirUE.Y, B.X, B.Z, B.Heading, B.HalfW, B.HalfL, TruckNearM, Dist, Nx, Nz)) return FString();
+	// not through a wall: a building between the eye and the truck hides the prompt as it does for any other thing (the near point
+	// is taken at the eye's height, a metre of slack for the cab's own sides)
+	if (Occluded(EyeUE, FVector(Nx * 100.0, Nz * 100.0, EyeUE.Z), 50.0, nullptr)) return FString();
+	if (!ById.Contains(TEXT("truck")) || LabelOf(TEXT("truck")).IsEmpty()) return FString();
+	static bool bLogged = false;
+	if (!bLogged) { bLogged = true; UE_LOG(LogTemp, Display, TEXT("S47: truck near pick: %s at %.2f m"), TEXT("truck"), Dist); }
+	return TEXT("truck");
+}
+
 FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDist) const
 {
 	// Interaction.pick: the first thing that can be used on the ray (6 m), if it is in its range
@@ -230,7 +278,8 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 		}
 		if (bStop) break;
 	}
-	return PickDoorNear(EyeUE, Dir);
+	const FString Door = PickDoorNear(EyeUE, Dir);
+	return Door.IsEmpty() ? PickTruckNear(EyeUE, Dir) : Door;
 }
 
 FString US47Inter::PickDoorNear(const FVector& EyeUE, const FVector& DirUE) const
@@ -316,5 +365,14 @@ bool US47Inter::SelfTest(TArray<FString>& Lines)
 		TEXT("the photo lab door and the east wing door answer a crosshair a hand's breadth off them; a keyhole, a mark and the printer do not"));
 	Check(DoorAimCm >= 10 && DoorAimCm <= 15 && DoorSlackCm > SightSlackCm && NearCm < 36,
 		TEXT("the door's aim ball is a hand's breadth, its jamb allowed for, and the reach round a target stays inside a SARO wall's thickness (36 cm)"));
+	// The parked truck's footprint (1.05 x 2.75 m half sizes), heading 0 and turned a quarter: 1 m beside it looking at it, 4 m off, looking away.
+	{
+		double D = 0, Nx = 0, Nz = 0;
+		const bool bBeside = TruckAimOk(-2.05, 0, 1, 0, 0, 0, 0, 1.05, 2.75, TruckNearM, D, Nx, Nz) && FMath::Abs(D - 1.0) < 0.01;
+		const bool bTurned = TruckAimOk(0, 2.05, 0, -1, 0, 0, HALF_PI, 1.05, 2.75, TruckNearM, D, Nx, Nz) && FMath::Abs(D - 1.0) < 0.01;
+		const bool bFar = !TruckAimOk(-5.05, 0, 1, 0, 0, 0, 0, 1.05, 2.75, TruckNearM, D, Nx, Nz);
+		const bool bAway = !TruckAimOk(-2.05, 0, -1, 0, 0, 0, 0, 1.05, 2.75, TruckNearM, D, Nx, Nz);
+		Check(bBeside && bTurned && bFar && bAway, TEXT("the parked truck answers 1 m beside its box looking at it, not from 4 m and not looking away (s47.m1.TruckNear)"));
+	}
 	return bOk;
 }
