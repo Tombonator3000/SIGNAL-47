@@ -153,6 +153,14 @@ public:
  const FS47ShadowMan& ShadowMan() const{return SMan;}
  void DevShadowMan(){bShadowTest=true;SMan.Reset();}
  bool ShadowFigure(FVector& Out) const;
+ // D164 view test (S47M1ViewTest.cpp): a far sign forced (0 arroyo, 1 cairn, 2 tank, 3 feed) as if the player at SARO were due it; its source in
+ // three-space; whether one runs; the town's glow forced; a road-local point in three-space.
+ bool DevFarSign(int32 Kind,FVector& OutSrc,FString& Why);
+ bool DevFarRunning() const{return FarRun.Active>=0;}
+ bool DevGlowOut(FString& Why){return BeginGlowOut(true,Why);}
+ bool DevWorldOf(double RoadX,double RoadZ,FVector& Out) const{return WorldOf(RoadX,RoadZ,Out);}
+ void DevStopFar(){FarRun.Stop();}
+ FString DevNowId() const{return FString::Printf(TEXT("%s/%s age %.1f"),*Now.Id,*Now.Variant,Now.Age);}
  bool ShadowRoot(FVector& OutRoot) const;
  // The Plaza's local metres (x depth into the building, y across; the contract's frame) to the town's three-space, on the hall's floor.
  FVector ShadowWorld(const FVector& Root,const FVector2D& Local) const;
