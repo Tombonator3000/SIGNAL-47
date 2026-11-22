@@ -152,7 +152,7 @@ bool S47Tripo1115::SelfTest(TArray<FString>& Lines)
    const S47TownSites::FTrailerLot& Lot=Table[I];
    const int32 Slot=I%4,Row=I/4;
    const double L=Row?Lengths[(Slot+1)%4]:Lengths[Slot];
-   const S47TownSites::FPart* P=T->Parts.FindByPredicate([&](const S47TownSites::FPart& Q){return FMath::IsNearlyEqual(Q.X,Lot.X)&&FMath::IsNearlyEqual(Q.Z,Lot.Z)&&!Q.Shell.IsEmpty();});
+   const S47TownSites::FPart* P=T->Parts.FindByPredicate([&](const S47TownSites::FPart& Q){return FMath::IsNearlyEqual(Q.X,Lot.X)&&FMath::IsNearlyEqual(Q.Z,Lot.Z)&&!Q.Shell.IsEmpty()&&Q.bSolid;});
    bool bOk=P&&Lot.bSouth==(Row==1)&&FMath::IsNearlyEqual(Lot.L,L)&&FMath::IsNearlyEqual(P->W,4.3)&&FMath::IsNearlyEqual(P->D,L)&&FMath::IsNearlyEqual(P->H,3.3)&&P->bSolid&&P->Shell==SingleWidePath(L)
     &&FMath::IsNearlyEqual(P->ShellYaw,Row?180.:0.)&&FMath::IsNearlyEqual(P->Yaw,Lot.Yaw)&&FMath::IsNearlyEqual(FMath::Abs(Lot.Z),Lot.Setback+L*.5)&&(Row?Lot.Z>0:Lot.Z<0);
    if(bSpread)
@@ -162,7 +162,8 @@ bool S47Tripo1115::SelfTest(TArray<FString>& Lines)
    }
    bLots&=bOk;Lots+=bOk?1:0;
   }
-  int32 Shells=0;for(const S47TownSites::FPart& P:T->Parts)Shells+=P.Shell.IsEmpty()?0:1;
+  // (TRAILERS-LIVED-20261122: only the single-wides count; the court's props and roof coolers carry shells too)
+  int32 Shells=0;for(const S47TownSites::FPart& P:T->Parts){bool bWide=false;for(const double Len:SingleWideLengths())bWide|=P.Shell==SingleWidePath(Len);Shells+=bWide?1:0;}
   bLots&=Shells==8;
  }
  Check(bLots,FString::Printf(TEXT("the trailer park's eight lots as the table has them (%s), each with the shell of its length and its lane end to the lane: %d of 8"),bSpread?TEXT("spread"):TEXT("straight rows"),Lots));

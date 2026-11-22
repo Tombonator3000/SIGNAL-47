@@ -21,6 +21,8 @@ class UStaticMesh;
 // back, h up from today's floor. Root-local Three: (2 - y, h, 9 - x).
 namespace S47MesaDinerV2
 {
+ // The diner's root in Three metres (BuildMesaDiner's Origin; yaw 0), for what is built on its outside from other files.
+ inline FVector RootOrigin() { return FVector(7979.95, 4.309006389843889, 1999.95); }
  // Today's kit hangs its tubes at 2.99-3.09 under a 3.105 ceiling; V2's ceiling is 2.85-2.90 and would hide them and their light.
  constexpr double Ceiling = 2.85, TubeH = 2.80;
  // Root-local Three of the pass's amber strip with V2 in: in the hatch (plan x 8.90, y 7.07), just under its 2.10 head.
