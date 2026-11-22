@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class UStaticMesh;
 struct FS47Cam;
 
 // VISIBLE-GEAR-20261114 (Tom, 14 November: «Ikke lag hender, bare bruker objekter som synes»). No hands and no arms: what the player is
@@ -72,9 +73,9 @@ namespace S47HeldView
 	/** Its package (for the log and the test). */
 	SIGNAL47_API const TCHAR* ModelPackage(EModel Which);
 	/** The model's mesh, its slots carrying the imported instances (MI_<Set>_<Slot>); null when switched off or not in this build. */
-	SIGNAL47_API class UStaticMesh* Model(EModel Which);
+	SIGNAL47_API UStaticMesh* Model(EModel Which);
 	/** A static mesh by package when this build has it (in an editor run, its build finished first so its bounds are there), else null. */
-	SIGNAL47_API class UStaticMesh* SoftMesh(const TCHAR* Package);
+	SIGNAL47_API UStaticMesh* SoftMesh(const TCHAR* Package);
 	/** Measured on the Blender build (README there; Unreal has it at x, -y, z in cm). The lantern: its globe's middle over its base, and
 	 *  the globe's half width (9.3 cm across); the cup: the coffee's level and width inside the rim, its handle along +X. The cigarette
 	 *  lies along +X from its filter end, the coal at +X. */
