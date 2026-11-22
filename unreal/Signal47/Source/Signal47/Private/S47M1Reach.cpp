@@ -37,6 +37,13 @@ bool S47M1::FarShade(){return CVarM1FarShade.GetValueOnAnyThread()!=0;}
 // M1-LULL-20261122
 static TAutoConsoleVariable<int32> CVarM1Lull(TEXT("s47.m1.Lull"),1,TEXT("M1 lull: after 75 game minutes with nothing noticed (19:00-05:30, nothing on the ground) one small happening that fits where the player is, at most two a night. 0 = as before."),ECVF_Default);
 bool S47M1::Lull(){return CVarM1Lull.GetValueOnAnyThread()!=0;}
+// M1 proof 22 Nov (d166 tour, Caliche's street, night 8): the lull's fill was cattle 228 m out, never heard or seen, and its 75 minutes went.
+static TAutoConsoleVariable<int32> CVarM1LullHeard(TEXT("s47.m1.LullHeard"),1,TEXT("M1 lull heard first: the lull's fill tries what is heard at the player where they are, then a piece of unease, and only then what is only to be seen. 0 = as before (tonight's order, seen or heard)."),ECVF_Default);
+bool S47M1::LullHeard(){return CVarM1LullHeard.GetValueOnAnyThread()!=0;}
+// M1 proof 22 Nov (d166 tour, the street on nights 6-8): a redraw put house_lit in the street, where no empty house lies 120-900 m away;
+// it fitted the place by its mask, so it was never drawn again and the street's night draw was dead.
+static TAutoConsoleVariable<int32> CVarM1RedrawSite(TEXT("s47.m1.RedrawSite"),1,TEXT("M1 redraw on a missing site: a planned happening that fits the place but finds nothing of its own there (no empty house in sight, no phone in an empty building, no ground, no door, no open ground) is drawn again like a wrong place. 0 = as before."),ECVF_Default);
+bool S47M1::RedrawSite(){return CVarM1RedrawSite.GetValueOnAnyThread()!=0;}
 // M1-POWERFELT-20261122: a power cut is felt in the room before it is read: a two-step sag (dip, brief recovery, deeper dip) about 1.2 s long,
 // then the cut with the room hum falling away and a relay clack from the rack; the toast follows about 1.5 s later. 0 = as before.
 static TAutoConsoleVariable<int32> CVarM1PowerFelt(TEXT("s47.m1.PowerFelt"),1,TEXT("M1 power felt: the feeder cut is a two-step sag of the lights, then the cut with the room hum dropping out and a relay clack in the control room, the toast 1.5 s later. 0 = as before."),ECVF_Default);

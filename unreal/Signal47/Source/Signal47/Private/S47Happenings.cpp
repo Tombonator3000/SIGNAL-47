@@ -3389,16 +3389,30 @@ void FS47Happenings::StepLull()
   ++LullCount;LullHoldH=H;
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening lull fill %s after %d min with nothing noticed, %s"),*Id,Mins,*Place);
  };
- // A small event that fits here (SwapOrder's tonight order), by the rules of RedrawForPlace. (Small covers a calm night's rule.)
- for(const FString& Id:SwapOrder(Night))
+ // M1 proof 22 Nov (s47.m1.LullHeard): what is heard at the player here (the floor's own table, S47HapFloor::Fits), then unease, then
+ // what is only to be seen; before, tonight's order took cattle 228 m out in the street, and nobody heard or saw it.
+ const bool bHeardFirst=S47M1::LullHeard();
+ const auto HeardHere=[Sit](const FString& Id)
  {
-  const uint32 Need=NeedMask(Id);
-  if(!(Need&Sit)||!(Need&S47Hap::NeedSmall)||!(Need&S47Hap::NeedNear)||IsDanger(Id)||Plan.Contains(Id)||Leads.Contains(Id)||LastDays.FindRef(Id)==F->Day())continue;
-  if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Id)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(H,24.),Night,Ev->bEarly))continue;
-  if(!MayStart(Id))continue; // asked last
-  FString Why;
-  if(StartEvent(Id,FString(),false,Why)){Done(Id);return;}
- }
+  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id&&(Fit.Where&Sit)&&Fit.bHeard&&(!Fit.bReach||S47M1::Reach()))return true;
+  return false;
+ };
+ // A small event that fits here (SwapOrder's tonight order), by the rules of RedrawForPlace. (Small covers a calm night's rule.)
+ const auto TrySmall=[&](int32 Pass)->bool // 0: all (as before), 1: heard here, 2: the rest
+ {
+  for(const FString& Id:SwapOrder(Night))
+  {
+   const uint32 Need=NeedMask(Id);
+   if(!(Need&Sit)||!(Need&S47Hap::NeedSmall)||!(Need&S47Hap::NeedNear)||IsDanger(Id)||Plan.Contains(Id)||Leads.Contains(Id)||LastDays.FindRef(Id)==F->Day())continue;
+   if(Pass&&HeardHere(Id)!=(Pass==1))continue;
+   if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Id)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(H,24.),Night,Ev->bEarly))continue;
+   if(!MayStart(Id))continue; // asked last
+   FString Why;
+   if(StartEvent(Id,FString(),false,Why)){Done(Id);return true;}
+  }
+  return false;
+ };
+ if(TrySmall(bHeardFirst?1:0))return;
  // Or a piece of unease at the player (the printer line, the phone, a knock or tap on the wall, the radio): small, heard where one sits.
  for(const int32 I:UneasePool)
  {
@@ -3406,6 +3420,7 @@ void FS47Happenings::StepLull()
   FString Why;
   if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Done(UneaseId(I));return;}
  }
+ if(bHeardFirst)TrySmall(2);
 }
 bool FS47Happenings::FloorHeard(const FString& Id)
 {
@@ -3683,6 +3698,13 @@ bool FS47Happenings::PlaceRefusal(const FString& Why)
  for(const TCHAR* S:Starts)if(Why.StartsWith(S))return true;
  return false;
 }
+// The refusals that say this place has nothing of the happening's own (a house, a phone, ground, a door), not that the moment is wrong.
+bool FS47Happenings::SiteMissing(const FString& Why)
+{
+ static const TCHAR* const Starts[]={TEXT("no empty house in sight"),TEXT("no phone in an empty building near"),TEXT("no ground there"),TEXT("no open ground"),TEXT("no door near")};
+ for(const TCHAR* S:Starts)if(Why.StartsWith(S))return true;
+ return false;
+}
 FString FS47Happenings::PickRedraw(const TArray<FString>& Order,uint32 Sit,const TSet<FString>& Skip)
 {
  for(const FString& Alt:Order)if(!Skip.Contains(Alt)&&(NeedMask(Alt)&Sit))return Alt;
@@ -3701,7 +3723,9 @@ bool FS47Happenings::RedrawForPlace(const FString& Id,const FString& Why)
  if(RedrawNight!=Night){RedrawNight=Night;RedrawCount=0;}
  if(RedrawCount>=3)return false; // bounded: three a night
  const uint32 Sit=SituationNow();
- if(NeedMask(Id)&Sit)return false; // the player is where it fits: the refusal is something finer than the place, it stands
+ // the player is where it fits: the refusal is something finer than the place, it stands; but not a site that is not there at all
+ // (M1 proof 22 Nov: house_lit in Caliche's street, "no empty house in sight", planned and refused all night, nights 6-8)
+ if((NeedMask(Id)&Sit)&&!(S47M1::RedrawSite()&&SiteMissing(Why)))return false;
  const bool bQuiet=F->QuietNight(Night),bAway=F->AwayOutdoorsNow();
  TSet<FString> Skip;
  for(const FString& Alt:SwapOrder(Night))
