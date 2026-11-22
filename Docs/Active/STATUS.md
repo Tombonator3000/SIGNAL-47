@@ -6,6 +6,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 13:54 (d173), versjon 0.9.173
+
+- Fem nye romvesenscenarier fra natt 31 (J–N i [ALIEN_SCENARIOS](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#4-de-fem-figurene-fra-tripo-scenarier-etter-måned-1)), skrevet av Opus, hver med egen cvar og egen prøve. Farereglene gjelder som før: bortføring bare gjennom den felles porten.
+  - J, linja som aldri ble lagt (`s47.scen.Grade`): et mørkt objekt på den gamle graden med en kort figur ved siden av. Går spilleren for nær, holdes beina i 6–8 s, varslet 1,5 s før. Etterpå ligger fire hull med svidd grus der, og geigertelleren slår ut. Prøven: 30 PASS.
+  - K, pumpa ved karet (`s47.scen.Pump`): prøven består til trinn 14. Trinn 15 (sporene i gjørma om dagen) er rettet i d174.
+  - L, beleiringen ved Baca (`s47.scen.Siege`): 21 PASS.
+  - M, det røde lyset på åsen (`s47.scen.RedHill`): 22 PASS.
+  - N, veien for lastebilene (`s47.scen.Haulroad`): prøven består til trinn 4. Sporene på panseret er rettet i d174; to spillfeil hindret at spilleren kunne finne dem.
+  - De to nye fangerne (J og M) er slått sammen i den felles fanger-lista.
+- Liv i trailerparken (`s47.town.TrailerLife`): TV-flimmer i tre vinduer og en leselampe i ett. En gammel countrysang spiller lavt fra én trailer og tier når noe skal skje. En hund bjeffer ved hundehuset.
+- Verandagloriene står ute foran endeveggen, ikke inni den, og gloriene er sterkere som standard.
+- Første gateforsøk stoppet på en selvtestkontroll i J (et tidssteg). Rettet. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 12:07 (d172), versjon 0.9.172
 
 - Trailerparken om natta (`s47.town.TrailerHalos`):

@@ -475,3 +475,20 @@ Projeksjon, saldoendring per uke etter ukeregningen (regnet fra loggen: 20/18/18
 | Pult + felt, etter, østgreina reparert i uke 2 ($50 releer) | +118 | +55 | +90 | +69 | $394 |
 
 Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkende), og kostnadene gir et lite men ekte rom for feltarbeid ($16–$25 i uka mer enn ren pult; før var feltarbeid omtrent uten gevinst i penger, som i R3-kritikken). Feltarbeidets egentlige gevinst er utstyr, mysterium og alternativ til pulten, ikke penger; hvis Tom vil at felt skal betale tydeligere i penger, er neste knapp feltgodtgjørelsen ($60 → $75), ikke flere kortsatser. Selvtester: `FS47FreeformSession` (ECON-TUNE21: et forsiktig pultuke-regnestykke ligger under $150 og over null i uke 1–8, og de gamle tallene lå over $150); selvtestene som låser lønns- og tariffverdier sjekker begge bryterstillinger.
+
+## 22. november 2026: første natt og fotobeslutninger (Tom)
+
+- **«Natt én er én linje» (FIRST-HOUR-20261122):** Tom valgte forslag 1 fra designpanelet («Ta nr 1»). Første natt bindes til én peiling:
+  - middagsstrimmelens linje mot Baca-vindmølla
+  - Alderete-gården i krysset kl. 22
+  - radioen som våkner med de tre pulsene
+  - lys i låven som svarer i treer
+  - en figur som bare forstørreren finner
+  - morgenoverlevering med lønnsslipp, telex og sak
+  - for den som blir hjemme: parabolen som snur kl. 00:41
+
+  Gjelder bak `s47.loop.FirstHour`. Forslaget står i skiftets notater; gjennomføringen i STATUS når den er levert.
+- **PHOTO-OWN-20261120, to av valgene:** Tom 22. nov: «La kameraet ligge i foto lab. Ward kommenter beste bilde.»
+  - Kameraet blir i fotolabben, ikke i jeepen fra start.
+  - Wards ukesvar leser ukens beste fremkalte bilde i observasjonsord, uten å navngi vesen eller gi fasit (`s47.photo.WardReads`).
+  - De andre valgene i PHOTO-OWN står fortsatt åpne.
