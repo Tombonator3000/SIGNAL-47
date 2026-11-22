@@ -344,6 +344,23 @@ void FS47Flashlight::MakeLamp()
 	USpotLightComponent* L = Spot.Get();
 	AActor* Owner = L ? L->GetOwner() : nullptr;
 	if (!Owner || !Lamp.IsEmpty()) return;
+	// GEAR-MODELS-20261115: the lantern model when s47.gear.Models is on and this build has it; else the torch of basic shapes below
+	if (UStaticMesh* Model = S47HeldView::Model(S47HeldView::EModel::Lantern))
+	{
+		auto* C = NewObject<UStaticMeshComponent>(Owner);
+		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Model);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+		C->SetCastShadow(false); C->SetCanEverAffectNavigation(false);
+		C->SetLightingChannels(true, true, false);
+		C->SetupAttachment(Owner->GetRootComponent()); C->SetVisibility(false); C->RegisterComponent();
+		// the globe (its glass and the bulb's) and the filament glow with the beam: their own instances, dark until PoseLamp lights them
+		const int32 GlobeAt = C->GetMaterialIndex(TEXT("Globe")), BulbAt = C->GetMaterialIndex(TEXT("Bulb"));
+		if (GlobeAt != INDEX_NONE) Lens = C->CreateDynamicMaterialInstance(GlobeAt);
+		if (BulbAt != INDEX_NONE) Bulb = C->CreateDynamicMaterialInstance(BulbAt);
+		Lamp.Add(C); bLantern = true; GlowSet = -1.f;
+		UE_LOG(LogS47Flashlight, Display, TEXT("S47: flashlight: the lamp in the picture is the lantern model %s (globe %d, bulb %d)"), S47HeldView::ModelPackage(S47HeldView::EModel::Lantern), GlobeAt, BulbAt);
+		return;
+	}
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	if (!Base || !Cyl) return;
@@ -380,7 +397,28 @@ void FS47Flashlight::PoseLamp(const FVector& LensUE, const FVector& Dir, bool bS
 		bLampShown = bShow;
 		for (const auto& C : Lamp) if (C.IsValid()) C->SetVisibility(bShow);
 	}
-	if (!bShow || Lamp.Num() < 3) return;
+	if (!bShow) return;
+	if (bLantern)
+	{
+		// GEAR-MODELS-20261115: the lantern hangs upright from the hand, its front (+Y in Unreal) to the eye, its globe's middle 5 cm
+		// behind where the torch's lens was: the beam's light, 4 cm in front of that point (Update), is then 9 cm out, outside the glass
+		if (UStaticMeshComponent* C = Lamp.IsEmpty() ? nullptr : Lamp[0].Get())
+		{
+			const FVector Flat = FVector(Dir.X, Dir.Y, 0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+			const FVector Globe = LensUE - Dir * (S47HeldView::LanternGlobeHalf + .35);
+			C->SetWorldLocationAndRotation(Globe - FVector(0, 0, S47HeldView::LanternGlobeUp), FRotationMatrix::MakeFromYZ(-Flat, FVector::UpVector).ToQuat());
+		}
+		// the master has no EmissivePower (read 22 Nov): the glow goes into the colour, set when it changes (the import rows' colours)
+		const float G = float(FMath::Clamp(Glow, 0.0, 2.0));
+		if (FMath::Abs(G - GlowSet) > 1e-3f)
+		{
+			GlowSet = G;
+			if (UMaterialInstanceDynamic* Glass = Lens.Get()) Glass->SetVectorParameterValue(TEXT("Emissive"), FLinearColor(1.f, .85f, .62f) * (3.f * G));
+			if (UMaterialInstanceDynamic* Wire = Bulb.Get()) Wire->SetVectorParameterValue(TEXT("Emissive"), FLinearColor(1.f, .9f, .75f) * (8.f * G));
+		}
+		return;
+	}
+	if (Lamp.Num() < 3) return;
 	// the basic cylinder is a metre tall along its own Z, half a metre round: the body 3 cm across and 14 long, the head 3.6 and 4
 	// (18 cm in all), the glass a disc at the front; all along the beam (UE centimetres)
 	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Dir);

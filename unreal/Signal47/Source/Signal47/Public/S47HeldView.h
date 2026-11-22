@@ -62,5 +62,23 @@ namespace S47HeldView
 	/** Pure, for the test: how far along the way it may stand, metres, with a hit (Hit < 0: none) this far off; the least room. */
 	SIGNAL47_API double FitDistance(double Want, double Hit);
 	static constexpr double MinRoom = .14, WallGap = .04;
+
+	// GEAR-MODELS-20261115: the Gear20261122 models of what is held (ArtSource/Gear20261122, imported by Tools/gear/import_gear.py into
+	// /Game/Gear20261122): the lantern for the lamp, the enamel cup, the cigarette (its Ember slot glows). s47.gear.Models (1, the
+	// default) uses them where this build has them; 0, or a build without the folder: today's free models and basic shapes. Read when
+	// each thing is made (the lamp at its first showing, the cup at SARO's build, the cigarette when it is first lit).
+	enum class EModel : uint8 { Lantern, Cup, Cigarette, Count };
+	SIGNAL47_API bool ModelsOn();
+	/** Its package (for the log and the test). */
+	SIGNAL47_API const TCHAR* ModelPackage(EModel Which);
+	/** The model's mesh, its slots carrying the imported instances (MI_<Set>_<Slot>); null when switched off or not in this build. */
+	SIGNAL47_API class UStaticMesh* Model(EModel Which);
+	/** A static mesh by package when this build has it (in an editor run, its build finished first so its bounds are there), else null. */
+	SIGNAL47_API class UStaticMesh* SoftMesh(const TCHAR* Package);
+	/** Measured on the Blender build (README there; Unreal has it at x, -y, z in cm). The lantern: its globe's middle over its base, and
+	 *  the globe's half width (9.3 cm across); the cup: the coffee's level and width inside the rim, its handle along +X. The cigarette
+	 *  lies along +X from its filter end, the coal at +X. */
+	static constexpr double LanternGlobeUp = 14.0, LanternGlobeHalf = 4.65, CupCoffeeUp = 7.3, CupCoffeeCm = 7.2, CupHandleDeg = 0.0;
+
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

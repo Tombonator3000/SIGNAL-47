@@ -27,6 +27,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/PackageName.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
 
@@ -275,6 +276,22 @@ namespace S47OpeningsLocal
  // a quartz-halogen white beside the walk's sodium
  const FLinearColor Halogen(1.f,.95f,.86f);
  constexpr float LensGlow=24.f;
+ // GEAR-MODELS-20261115: the floodlight model (ArtSource/Gear20261122, Tools/gear/import_gear.py) for the heads, where this build has it.
+ // Its pivot is the wall mount: the wall plate's back face at x 0 and centred on it, pointing +X, Z up; Unreal has the Blender build at
+ // (x, -y, z) in cm (README there), so its two lenses' middle is 18.4 cm out from the wall and 13.5 cm over the mount. Each head's At
+ // stands 16 cm out from its wall (the old plate's back on the wall's face).
+ static TAutoConsoleVariable<int32> CVarFloodModel(TEXT("s47.saro.FloodModel"),1,
+  TEXT("GEAR-MODELS-20261115: 1 (default) the yard floods' heads are the Gear20261122 floodlight (twin lamps on a junction box, a wall plate and arm) ")
+  TEXT("where this build has /Game/Gear20261122; 0, or a build without it: the boxes as before. Read when SARO's floods are built."),ECVF_Default);
+ const TCHAR* const FloodModelPackage=TEXT("/Game/Gear20261122/Floodlight/SM_Floodlight");
+ const FVector FloodLensMidCm(18.4,0,13.5);
+ constexpr double FloodWallOff=.16,FloodLightOut=.06;
+ UStaticMesh* FloodMesh()
+ {
+  if(!CVarFloodModel.GetValueOnGameThread()||!FPackageName::DoesPackageExist(FloodModelPackage))return nullptr;
+  UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,*(FString(FloodModelPackage)+TEXT(".")+FPackageName::GetShortName(FloodModelPackage)),nullptr,LOAD_NoWarn|LOAD_Quiet);
+  return IsValid(Mesh)?Mesh:nullptr;
+ }
  // the player moving this far between two looks (SenseEvery) is movement to a sensor (about 0.6 m/s)
  constexpr double PlayerStirs=.12;
  // SARO's four roofs, their walls' outer faces and their tops (S47SaroClip's wall table; the self-test holds them to it). The heads'
@@ -422,17 +439,19 @@ bool FS47YardAlarm::BuildFloods()
  bFloodsBuilt=true;
  // the horn over the service door, inside the control room: a small red-painted can on the wall
  Bell=M->Freeform->Field->StageBox(TEXT("S47YardAlarmHorn"),S47OpeningsLocal::HornPoint,FVector(.1,.14,.22),0x8a1c14,Parent);
+ // (GEAR-MODELS-20261115: the master's metal is "Metallic", and it has no EmissivePower (read 22 Nov, as import_gear.py does): the lens is
+ // dark in its Emissive colour until SetFlood lights it, where it was lit all the time)
  const auto Mat=[W,Base](const FLinearColor& Colour,float Rough,bool bLens)
  {
   UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Base,W);
   D->SetVectorParameterValue(TEXT("Color"),Colour);D->SetScalarParameterValue(TEXT("Roughness"),Rough);D->SetScalarParameterValue(TEXT("NativeLighting"),1);
-  D->SetScalarParameterValue(TEXT("Metalness"),bLens?0.f:.35f);
-  if(bLens)D->SetVectorParameterValue(TEXT("Emissive"),S47OpeningsLocal::Halogen);
-  D->SetScalarParameterValue(TEXT("EmissivePower"),0);
+  D->SetScalarParameterValue(TEXT("Metallic"),bLens?0.f:.35f);
+  if(bLens)D->SetVectorParameterValue(TEXT("Emissive"),FLinearColor::Black);
   return D;
  };
- UMaterialInstanceDynamic* Galv=Mat(FLinearColor(.42f,.43f,.41f),.55f,false);
- UMaterialInstanceDynamic* Can=Mat(FLinearColor(.08f,.08f,.075f),.5f,false);
+ UStaticMesh* Model=S47OpeningsLocal::FloodMesh();
+ UMaterialInstanceDynamic* Galv=Model?nullptr:Mat(FLinearColor(.42f,.43f,.41f),.55f,false);
+ UMaterialInstanceDynamic* Can=Model?nullptr:Mat(FLinearColor(.08f,.08f,.075f),.5f,false);
  int32 Made=0;
  const auto Part=[&](const TCHAR* What,int32 Index,const FVector& At,const FQuat& Turn,const FVector& Size,UMaterialInstanceDynamic* D)
  {
@@ -453,17 +472,46 @@ bool FS47YardAlarm::BuildFloods()
   const FHead& H=Head(I);
   const FVector Dir=(H.Aim-H.At).GetSafeNormal();
   const FQuat Wall=S47Three::DirToUE(H.Out).Rotation().Quaternion(),Face=S47Three::DirToUE(Dir).Rotation().Quaternion();
-  // a galvanised plate on the wall's face, an arm out of it, and two lamp cans on a short bar, set at the yard
-  Part(TEXT("Plate"),I,H.At-H.Out*.14,Wall,FVector(.04,.30,.13),Galv);
-  Part(TEXT("Arm"),I,H.At-H.Out*.07,Wall,FVector(.11,.05,.05),Galv);
-  const FVector Along=FVector::CrossProduct(H.Out,FVector(0,1,0)).GetSafeNormal();
-  Part(TEXT("Bar"),I,H.At,Face,FVector(.05,.34,.04),Galv);
-  UMaterialInstanceDynamic* Lens=Mat(FLinearColor(.86f,.85f,.8f),.2f,true);
-  for(const double Side:{-1.,1.})
+  UMaterialInstanceDynamic* Lens=nullptr;
+  FVector LightAt=H.At+Dir*.16;
+  if(Model)
   {
-   const FVector CanAt=H.At+Along*(Side*.11)+Dir*.03;
-   Part(TEXT("Can"),I,CanAt,Face,FVector(.15,.13,.13),Can);
-   Part(TEXT("Lens"),I,CanAt+Dir*.077,Face,FVector(.008,.11,.11),Lens);
+   // GEAR-MODELS-20261115: the floodlight model on the wall's face, pointing out of it (its heads cast at 8 degrees down, 4 apart: the beam
+   // keeps its aim at the yard, H.Aim); its two lenses share one instance, dark until SetFlood lights it. The light 6 cm in front of them.
+   const FVector Mount=H.At-H.Out*S47OpeningsLocal::FloodWallOff;
+   const FQuat Out=FRotationMatrix::MakeFromXZ(S47Three::DirToUE(H.Out),FVector::UpVector).ToQuat();
+   const FString Name=FString::Printf(TEXT("S47YardFloodModel%d"),I);
+   auto* C=NewObject<UStaticMeshComponent>(W,MakeUniqueObjectName(W,UStaticMeshComponent::StaticClass(),FName(*Name)));
+   C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Model);C->SetupAttachment(Holder);
+   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Ignore);
+   C->SetCastShadow(false); // (as the boxes: the housing never shades its own light)
+   C->RegisterComponent();
+   C->SetWorldLocationAndRotation(S47Three::ToUE(Mount),Out);C->SetWorldScale3D(FVector::OneVector);
+   for(const TCHAR* Slot:{TEXT("LampFace_01"),TEXT("LampFace_02")})
+   {
+    const int32 Ix=C->GetMaterialIndex(Slot);
+    if(Ix==INDEX_NONE)continue;
+    if(!Lens)Lens=C->CreateDynamicMaterialInstance(Ix);else C->SetMaterial(Ix,Lens);
+   }
+   if(Lens)Lens->SetVectorParameterValue(TEXT("Emissive"),FLinearColor::Black);
+   W->AdoptNode(C,Parent,TEXT("yardFlood:")+Name);
+   Housings.Add(C);++Made;
+   LightAt=S47Three::ToThree(S47Three::ToUE(Mount)+Out.RotateVector(S47OpeningsLocal::FloodLensMidCm))+Dir*S47OpeningsLocal::FloodLightOut;
+  }
+  else
+  {
+   // a galvanised plate on the wall's face, an arm out of it, and two lamp cans on a short bar, set at the yard
+   Part(TEXT("Plate"),I,H.At-H.Out*.14,Wall,FVector(.04,.30,.13),Galv);
+   Part(TEXT("Arm"),I,H.At-H.Out*.07,Wall,FVector(.11,.05,.05),Galv);
+   const FVector Along=FVector::CrossProduct(H.Out,FVector(0,1,0)).GetSafeNormal();
+   Part(TEXT("Bar"),I,H.At,Face,FVector(.05,.34,.04),Galv);
+   Lens=Mat(FLinearColor(.86f,.85f,.8f),.2f,true);
+   for(const double Side:{-1.,1.})
+   {
+    const FVector CanAt=H.At+Along*(Side*.11)+Dir*.03;
+    Part(TEXT("Can"),I,CanAt,Face,FVector(.15,.13,.13),Can);
+    Part(TEXT("Lens"),I,CanAt+Dir*.077,Face,FVector(.008,.11,.11),Lens);
+   }
   }
   auto* L=NewObject<USpotLightComponent>(W,MakeUniqueObjectName(W,USpotLightComponent::StaticClass(),FName(*FString::Printf(TEXT("S47YardFloodLight%d"),I))));
   L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
@@ -474,10 +522,11 @@ bool FS47YardAlarm::BuildFloods()
   // nothing in the fog and no volumetric shadow: the light stays on the ground and the walls, and the night sky stays as it is
   L->SetCastVolumetricShadow(false);L->SetVolumetricScatteringIntensity(0.f);
   L->SetVisibility(false);L->RegisterComponent();
-  L->SetWorldLocationAndRotation(S47Three::ToUE(H.At+Dir*.16),S47Three::DirToUE(Dir).Rotation());
+  L->SetWorldLocationAndRotation(S47Three::ToUE(LightAt),S47Three::DirToUE(Dir).Rotation());
   Floods[I].Light=L;Floods[I].Lens=Lens;
  }
- UE_LOG(LogTemp,Display,TEXT("S47: yard floods: %d heads on SARO's walls (%d parts), the horn over the service door at %s"),HeadN,Made,*S47OpeningsLocal::HornPoint.ToCompactString());
+ UE_LOG(LogTemp,Display,TEXT("S47: yard floods: %d heads on SARO's walls (%d parts, %s), the horn over the service door at %s"),HeadN,Made,
+  Model?S47OpeningsLocal::FloodModelPackage:TEXT("boxes"),*S47OpeningsLocal::HornPoint.ToCompactString());
  return true;
 }
 void FS47YardAlarm::Clack(int32 I,bool bOn) const
@@ -496,7 +545,8 @@ void FS47YardAlarm::SetFlood(int32 I,bool bOn)
  const bool bWasDark=LitHeads()==0;
  Fl.bOn=bOn;Fl.OnIn=-1;if(!bOn)Fl.Hold=0;
  if(auto* L=Fl.Light.Get()){L->SetIntensity(bOn?FMath::Max(0.f,S47OpeningsLocal::CVarSecurityLightsCd.GetValueOnGameThread()):0.f);L->SetVisibility(bOn);}
- if(auto* D=Fl.Lens.Get())D->SetScalarParameterValue(TEXT("EmissivePower"),bOn?S47OpeningsLocal::LensGlow:0.f);
+ // (GEAR-MODELS-20261115: the master has no EmissivePower: the glow is the lens's Emissive colour, black when off)
+ if(auto* D=Fl.Lens.Get())D->SetVectorParameterValue(TEXT("Emissive"),bOn?S47OpeningsLocal::Halogen*S47OpeningsLocal::LensGlow:FLinearColor::Black);
  if(!bOn||!bWasDark||!M||!M->Freeform)return;
  // the yard lit up from dark: it is seen from far off (from week 2, a few times a night)
  FS47FreeformSession& F=*M->Freeform;
