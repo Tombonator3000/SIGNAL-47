@@ -909,6 +909,24 @@ void AS47Web::SetVisible(int32 I, bool bOn)
 	ApplyVisibility(I, bParent);
 }
 
+// SCEN-K-FIX3-20261122 (the d174 Pump test): an area that is not shown keeps its collision (SetVisibility only; every web mesh is
+// QueryOnly and blocks Visibility), and areas lie over one another: the old Roswell road's area (oldroad, 'roswell') runs from the
+// highway across from Mesa Diner, on the road area's own map (S47OldRoad.h). Its land, N1823, stood about a metre over the road's drawn
+// ground by the trough, never drawn in the diner's or the road's area, and stopped the line from the eye to the mud where the figure stood.
+// Only what Enter hid with its area counts: a hidden proxy, a retired or a hidden part of a shown area stays as it is.
+bool AS47Web::OutOfArea(const UPrimitiveComponent* C) const
+{
+	if (!C || C->IsVisible() || HiddenAreaRoots.Num() == 0) return false;
+	const bool bExterior = CurrentArea == TEXT("saro") || CurrentArea == TEXT("road") || CurrentArea == TEXT("diner") || CurrentArea == TEXT("station01");
+	int32 I = NodeOf(C);
+	for (int32 Depth = 0; Nodes.IsValidIndex(I) && Depth < 256; ++Depth, I = Nodes[I].Parent)
+	{
+		if (bExterior && HighwaySharedNodes.Contains(I)) return false; // shown with the highway in every exterior area (ApplyVisibility)
+		if (HiddenAreaRoots.Contains(I)) return true;
+	}
+	return false;
+}
+
 void AS47Web::SetLocal(int32 I, const FVector& P, const FQuat& Q, const FVector& S)
 {
 	if (!Nodes.IsValidIndex(I)) return;
@@ -945,6 +963,9 @@ void AS47Web::Enter(const FString& Area)
 		return false;
 	};
 	for (const auto& KV : AreaRoots) for (int32 R : KV.Value) SetVisible(R, Shown(KV.Key));
+	// SCEN-K-FIX3-20261122: the roots this left hidden, for OutOfArea (as the loop left them: a root in two areas' lists is the last one's)
+	HiddenAreaRoots.Reset();
+	for (const auto& KV : AreaRoots) for (int32 R : KV.Value) if (Nodes.IsValidIndex(R) && !Nodes[R].bVis) HiddenAreaRoots.Add(R);
 	for (FLightRef& L : Lights)
 	{
 		if (!L.L.IsValid()) continue;

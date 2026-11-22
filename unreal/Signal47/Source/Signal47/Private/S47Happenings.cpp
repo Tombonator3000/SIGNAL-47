@@ -1725,12 +1725,14 @@ bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,d
   FCollisionQueryParams Q(SCENE_QUERY_STAT(S47SeenOwn),true);Q.bFindInitialOverlaps=true;
   for(const TWeakObjectPtr<UPrimitiveComponent>& Ig:Sight.IgnoredComponents)if(const UPrimitiveComponent* C=Ig.Get())Q.AddIgnoredComponent(C);
   const FVector AtUE=S47Three::ToUE(At);
-  for(int32 K=0;K<6;++K)
+  for(int32 K=0;K<12;++K)
   {
    FHitResult H;
    if(!Wd->LineTraceSingleByChannel(H,S47Three::ToUE(From),S47Three::ToUE(End),ECC_Visibility,Q))break;
    UPrimitiveComponent* C=H.GetComponent();if(!C)break;
    Q.AddIgnoredComponent(C);
+   // (SCEN-K-FIX3-20261122: a part of an area not shown now ClearSight looks past as well: AS47Web::OutOfArea)
+   if(M->Web->OutOfArea(C))continue;
    if((!C->IsVisible()||C->bHiddenInGame)&&C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)){Sight.IgnoredComponents.Emplace(C);continue;}
    // (glass and haze ClearSight looks through itself; anything else stops the line, kept for the note below)
    const UMaterialInterface* Mat=C->GetMaterial(FMath::Max<int32>(0,H.ElementIndex));float Op=1;if(Mat)Mat->GetScalarParameterValue(TEXT("Opacity"),Op);

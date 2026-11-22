@@ -93,15 +93,30 @@ namespace S47PumpPlayLocal
  const FVector MudMarks[]={FVector(0,0,0),FVector(-.32,0,-.1),FVector(.3,0,.05),FVector(.75,0,.05)};
  constexpr double MudSeenUpM=.2,MudSeenM=6,MudSeenDeg=55,MudTiltM=1;
  // What stops a line of sight, for the log (as FS47RoswellWorld::ClearSight traces it): the part and its owner, how far along, how high
- // over GroundY, and whether the eye starts inside it; Clear when nothing does.
- FString LineStops(UWorld* Wd,const FVector& From,const FVector& To,double GroundY,const TCHAR* Clear)
+ // over GroundY, and whether the eye starts inside it; Clear when nothing does. As ClearSight, it looks past the parts of an area not
+ // shown now (SCEN-K-FIX3-20261122, AS47Web::OutOfArea: in d174 this named N1823, the old road's land, never drawn by the trough).
+ bool FirstInArea(const AS47Web* Web,const FVector& From,const FVector& To,FCollisionQueryParams& Q,FHitResult& Hit,int32& Past)
  {
-  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PumpSight),true);Q.bFindInitialOverlaps=true;
-  if(!Wd||!Wd->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(To),ECC_Visibility,Q))return FString(Clear);
+  UWorld* Wd=Web?Web->GetWorld():nullptr;
+  for(int32 K=0;Wd&&K<12;++K)
+  {
+   if(!Wd->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(To),ECC_Visibility,Q))return false;
+   const UPrimitiveComponent* C=Hit.GetComponent();
+   if(!C||!Web->OutOfArea(C))return true;
+   Q.AddIgnoredComponent(C);++Past;
+  }
+  return false;
+ }
+ FString LineStops(const AS47Web* Web,const FVector& From,const FVector& To,double GroundY,const TCHAR* Clear)
+ {
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PumpSight),true);Q.bFindInitialOverlaps=true;int32 Past=0;
+  const bool bStop=FirstInArea(Web,From,To,Q,Hit,Past);
+  const FString Note=Past?FString::Printf(TEXT(" (past %d part(s) of an area not shown)"),Past):FString();
+  if(!bStop)return FString(Clear)+Note;
   const UPrimitiveComponent* By=Hit.GetComponent();
   const FVector HitAt=S47Three::ToThree(FVector(Hit.ImpactPoint));
-  return FString::Printf(TEXT("stops at %s of %s, %.1f m along, %.2f m over its ground%s"),By?*By->GetName():TEXT("?"),By&&By->GetOwner()?*By->GetOwner()->GetName():TEXT("?"),
-   FVector::Distance(From,HitAt),HitAt.Y-GroundY,Hit.bStartPenetrating?TEXT(" (the eye is inside it)"):TEXT(""));
+  return FString::Printf(TEXT("stops at %s of %s, %.1f m along, %.2f m over its ground%s%s"),By?*By->GetName():TEXT("?"),By&&By->GetOwner()?*By->GetOwner()->GetName():TEXT("?"),
+   FVector::Distance(From,HitAt),HitAt.Y-GroundY,Hit.bStartPenetrating?TEXT(" (the eye is inside it)"):TEXT(""),*Note);
  }
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("pump_%s_d%d"),What,Night);}
@@ -383,7 +398,7 @@ void FS47Happenings::StepPump(double Dt)
   {
    W.bSightNoted=true;
    // (the figure's own body has no collision: FS47Happenings::Prop)
-   const FString Why=LineStops(M->Web->GetWorld(),Cam.Pos,Mid,FigAt.Y,TEXT("is clear to its middle"));
+   const FString Why=LineStops(M->Web.Get(),Cam.Pos,Mid,FigAt.Y,TEXT("is clear to its middle"));
    UE_LOG(LogS47Pump,Display,TEXT("S47: pump: in view %.1f m off and not seen: the eye %.2f m over its ground, the line to its middle %s"),FVector::Distance(Cam.Pos,Mid),Cam.Pos.Y-FigAt.Y,*Why);
   }
  }
@@ -668,14 +683,13 @@ void FS47Happenings::StepPump(double Dt)
      if(!bMudSeen&&W.MudNoted!=Met&&S47Facing(MudCam,MudMid,MudSeenM,MudSeenDeg))
      {
       W.MudNoted=Met;
-      UWorld* Wd=M->Web->GetWorld();
       const FVector MudEnd=MudMid-(MudMid-MudCam.Pos).GetSafeNormal()*FMath::Min(1.2,FVector::Distance(MudCam.Pos,MudMid)*.05);
       FString Under(TEXT("no drawn ground within a metre of the walk floor under it"));
-      FHitResult Down;FCollisionQueryParams Dq(SCENE_QUERY_STAT(S47PumpMudGround),true);
-      if(Wd&&Wd->LineTraceSingleByChannel(Down,S47Three::ToUE(MudAt+FVector(0,1,0)),S47Three::ToUE(MudAt-FVector(0,1,0)),ECC_Visibility,Dq))
+      FHitResult Down;FCollisionQueryParams Dq(SCENE_QUERY_STAT(S47PumpMudGround),true);int32 DownPast=0;
+      if(S47PumpPlayLocal::FirstInArea(M->Web.Get(),MudAt+FVector(0,1,0),MudAt-FVector(0,1,0),Dq,Down,DownPast))
        Under=FString::Printf(TEXT("the drawn ground under it %.2f m over the walk floor (%s)"),S47Three::ToThree(FVector(Down.ImpactPoint)).Y-MudAt.Y,Down.GetComponent()?*Down.GetComponent()->GetName():TEXT("?"));
       UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the mud where it stood in view %.1f m off and not seen: the eye %.2f m over it, the line to its middle %s; %s"),
-       FVector::Distance(MudCam.Pos,MudMid),MudCam.Pos.Y-MudAt.Y,*LineStops(Wd,MudCam.Pos,MudEnd,MudAt.Y,TEXT("is clear to its end")),*Under);
+       FVector::Distance(MudCam.Pos,MudMid),MudCam.Pos.Y-MudAt.Y,*LineStops(M->Web.Get(),MudCam.Pos,MudEnd,MudAt.Y,TEXT("is clear to its end")),*Under);
      }
     }
     if(bMudSeen)

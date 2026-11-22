@@ -140,6 +140,9 @@ public:
 	void MarkUsable(int32 Node, const FString& Id);
 	FString UsableAt(const UPrimitiveComponent* C) const; // the id of what a trace hit, or empty
 	int32 NodeOf(const UPrimitiveComponent* C) const { const int32* N = CompNode.Find(C); return N ? *N : -1; }
+	// SCEN-K-FIX3-20261122: a part of an area that is not shown now (Enter hid it with its area root; the highway's shared parts
+	// in an exterior area excepted). It is not in the world the player is in, though its collision stays: no line of sight stops on it.
+	bool OutOfArea(const UPrimitiveComponent* C) const;
 	// (Unreal only) A part built here and not in the export (S47ConsoleKit.h: the page under the reel)
 	// taken in as a node under Parent, so the things to use can name it (FS47Obj, MarkUsable). Its
 	// transform stays the component's own: only its visibility follows the node's. Returns its index.
@@ -419,6 +422,7 @@ private:
 	TMap<int32, TSharedPtr<FS47GlowPoints>> Glows;
 	TMap<int32, TArray<float>> PointsRaw, PointsPh;
 	TMap<FString, TArray<int32>> AreaRoots;
+	TSet<int32> HiddenAreaRoots; // the area roots the last Enter left hidden (OutOfArea)
 	TMap<int32, FString> RootArea;
 	TMap<FString, TPair<TArray<FS47Rect>, TArray<FS47Rect>>> Walks;
 	FString CurrentArea = TEXT("saro");
