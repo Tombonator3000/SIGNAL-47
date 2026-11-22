@@ -19,6 +19,7 @@
 #include "S47ImpactSite.h"
 #include "S47Siege.h" // SCEN-SIEGE-20261122
 #include "S47CloseEncounter.h"
+#include "S47ArcadeWakes.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -252,6 +253,8 @@ public:
  FString RestBlock() const;
  // The one on the ground is a danger whose light may take the player: being taken is that same meeting (S47Taken, FS47Rhythm).
  bool HoldsTaking() const;
+ // ARCADE-WAKES-20261122 (S47ArcadeWakes.cpp): E on the diner's arcade cabinet while the night happening holds it (true: taken).
+ bool UseArcade();
  // What the player has to see something by: its own light, against the sky, or the lamp, the truck's lights or the day on it.
  // Pure, for the self-test: the hour, and how far off and how far from the middle of each light the thing is.
  struct FLightOn{double Hour=0;bool bOwn=false,bSky=false,bLamp=false,bHeadlights=false,bTown=false;double LampM=1e9,LampDeg=180,CarM=1e9,CarDeg=180,TownM=1e9;};
@@ -1039,6 +1042,17 @@ private:
  bool BeginMore(const FString& Id,const FString& Variant,bool bForced,FString& Why);
  bool StepMore(double Dt);
  void UsePhone();
+ // ARCADE-WAKES-20261122 (S47ArcadeWakes.cpp): the cabinet outside the Mesa Diner wakes. Its run is not saved: a Continue cuts it (the
+ // day is not spent unless it was noticed), and it may come again in its window. Echo: what its screen and its tune play back; Start: the
+ // loop's first beat on ArcadeNow's clock (the audio's, so the picture keeps time with the tune); Down: when it began to shut off.
+ bool BeginArcade(bool bForced,FString& Why);
+ bool StepArcade(double Dt);
+ void EndArcade(int32 Outcome);
+ void KeepArcade(int32 Outcome);
+ void PutAwayArcade();
+ double ArcadeNow() const;
+ // Cab: the cabinet it woke (compared, never read: a scene built again mid-run ends it); bRoad: Now.X and Z are the cabinet's, road-local.
+ struct FArcadeRun{S47ArcadeWakes::FEcho Echo;const FS47ArcadeLive* Cab=nullptr;double Start=0,Down=-1,ScoreUntil=-1;int32 Shown=-1,Outcome=0;bool bAudio=false,bOwn=false,bScored=false,bLoop=false,bRoad=false;FString Letters;} Arcade;
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): the nine at their places, what each does while it holds the ground, and the marks.
  bool BeginPlace(const FString& Id,bool bForced,FString& Why);
  bool StepPlace(double Dt);

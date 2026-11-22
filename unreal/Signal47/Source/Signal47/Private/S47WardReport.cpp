@@ -9,6 +9,7 @@
 #include "S47Predecessor.h"
 #include "S47Story.h"
 #include "S47UI.h"
+#include "S47WardPhoto.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WardReport, Log, All);
 
@@ -120,6 +121,7 @@ void FS47WardReport::Begin(const S47J::FObj& Saved)
 			Rep.Due = S47J::Num(*O, TEXT("due")); Rep.Sent = S47J::Num(*O, TEXT("sent"), -1); Rep.Read = S47J::Num(*O, TEXT("read"), -1);
 			Rep.Routine = uint8(FMath::Clamp(S47J::Int(*O, TEXT("routine")), 0, 31)); Rep.Delta = S47J::Int(*O, TEXT("delta"));
 			Rep.Page = S47J::Str(*O, TEXT("page")).Left(6000); Rep.Reply = S47J::Str(*O, TEXT("reply")).Left(600);
+			Rep.Photo = S47J::Str(*O, TEXT("photo")).Left(64); Rep.PhotoRead = S47J::Str(*O, TEXT("photoRead")).Left(1200); // WARD-BEST-PHOTO-20261122 (optional)
 			for (const auto& Iv : S47J::Arr(*O, TEXT("items")))
 			{
 				const TArray<TSharedPtr<FJsonValue>>* Five = nullptr;
@@ -165,6 +167,8 @@ S47J::FObj FS47WardReport::Save() const
 		S47J::Set(E, TEXT("due"), Rep.Due); S47J::Set(E, TEXT("sent"), Rep.Sent); S47J::Set(E, TEXT("read"), Rep.Read);
 		S47J::Set(E, TEXT("routine"), int32(Rep.Routine)); S47J::Set(E, TEXT("delta"), Rep.Delta);
 		S47J::Set(E, TEXT("page"), Rep.Page); S47J::Set(E, TEXT("reply"), Rep.Reply);
+		if (!Rep.Photo.IsEmpty()) S47J::Set(E, TEXT("photo"), Rep.Photo); // WARD-BEST-PHOTO-20261122 (optional)
+		if (!Rep.PhotoRead.IsEmpty()) S47J::Set(E, TEXT("photoRead"), Rep.PhotoRead);
 		TArray<TSharedPtr<FJsonValue>> ItemArr;
 		for (const FItem& It : Rep.Items)
 			ItemArr.Add(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{ MakeShared<FJsonValueNumber>(int32(It.Cat)), MakeShared<FJsonValueNumber>(It.Night), MakeShared<FJsonValueNumber>(It.Clock), MakeShared<FJsonValueString>(It.Text), MakeShared<FJsonValueBoolean>(It.bOn) }));
@@ -304,37 +308,73 @@ void FS47WardReport::Receive(double ClockNow)
 	for (FReport& Rep : Kept)
 	{
 		if (Rep.Sent < 0 || Rep.Read != -1 || ClockNow < Rep.Sent + 30 * 60) continue;
-		Rep.Read = ClockNow;
-		// What she can hold it against: the night logs she has had for the same week.
-		FString Fuller;
-		if (M->Freeform->NightLog)
-			for (const FItem& It : Rep.Items)
-			{
-				if (It.bOn || It.Cat != ECat::Seen) continue;
-				const FS47NightLog::FSheet* Sh = M->Freeform->NightLog->Sheets().FindByPredicate([&It](const FS47NightLog::FSheet& Sht) { return Sht.Night == It.Night && Sht.Sent >= 0; });
-				if (Sh) { Fuller = DateOf(Sh->Night); break; }
-			}
-		const bool bWhole = LeftOut(Rep) == 0 && LiesIn(Rep).IsEmpty();
-		Rep.Delta = bWhole ? 1 : !Fuller.IsEmpty() ? -1 : 0;
-		TrustNow = FMath::Clamp(TrustNow + Rep.Delta, -MostTrust, MostTrust);
-		const bool bSeen = Rep.Items.ContainsByPredicate([](const FItem& It) { return It.Cat == ECat::Seen && It.bOn; });
-		Rep.Reply = bWhole ? FString(TEXT("Received in full. Thank you.")) : !Fuller.IsEmpty() ? FString::Printf(TEXT("Received. Your night log of %s has more in it than this. Send what happened as it happened."), *Fuller) : FString(TEXT("Received."));
-		if (bSeen) Rep.Reply += TEXT(" Keep the originals at the station.");
-		UE_LOG(LogS47WardReport, Display, TEXT("S47: ward report: week %d read at %s, trust %+d to %d: %s"), Rep.Week, *ClockOf(ClockNow), Rep.Delta, TrustNow, *Rep.Reply);
-		// TELEX-20261109: the reply prints on the telex; the report in the notebook has it once it is torn off (Received). A full machine
-		// files it at once, as before.
-		const FString Page = FString::Printf(TEXT("DR. WARD'S OFFICE\nTO SARO NIGHT OPERATOR\nRE YOUR WEEKLY REPORT, WEEK %d\n\nRECEIVED %s. %s\n\nW."), Rep.Week, *ClockOf(Rep.Read), *Rep.Reply);
-		if (M->Freeform->QueueTelex(FString::Printf(TEXT("telex-wardreport-%d"), Rep.Week), FString::Printf(TEXT("Dr. Ward's office: your weekly report, week %d"), Rep.Week), TEXT("TELEX / READ"), Page))
-		{
-			if (M->UI) M->UI->Toast(TEXT("In the control room, the telex starts up: Dr. Ward's office, about your weekly report."), 5);
-		}
-		else
-		{
-			File(Rep);
-			if (M->UI) M->UI->Toast(TEXT("Dr. Ward's office has read your weekly report. The reply is on it."), 5);
-		}
-		M->RequestAutosave();
+		Read(Rep, ClockNow);
 	}
+}
+
+void FS47WardReport::Read(FReport& Rep, double ClockNow)
+{
+	using namespace S47WardReportLocal;
+	if (!M || !M->Freeform) return;
+	Rep.Read = ClockNow;
+	// What she can hold it against: the night logs she has had for the same week.
+	FString Fuller;
+	if (M->Freeform->NightLog)
+		for (const FItem& It : Rep.Items)
+		{
+			if (It.bOn || It.Cat != ECat::Seen) continue;
+			const FS47NightLog::FSheet* Sh = M->Freeform->NightLog->Sheets().FindByPredicate([&It](const FS47NightLog::FSheet& Sht) { return Sht.Night == It.Night && Sht.Sent >= 0; });
+			if (Sh) { Fuller = DateOf(Sh->Night); break; }
+		}
+	const bool bWhole = LeftOut(Rep) == 0 && LiesIn(Rep).IsEmpty();
+	Rep.Delta = bWhole ? 1 : !Fuller.IsEmpty() ? -1 : 0;
+	TrustNow = FMath::Clamp(TrustNow + Rep.Delta, -MostTrust, MostTrust);
+	const bool bSeen = Rep.Items.ContainsByPredicate([](const FItem& It) { return It.Cat == ECat::Seen && It.bOn; });
+	Rep.Reply = bWhole ? FString(TEXT("Received in full. Thank you.")) : !Fuller.IsEmpty() ? FString::Printf(TEXT("Received. Your night log of %s has more in it than this. Send what happened as it happened."), *Fuller) : FString(TEXT("Received."));
+	if (bSeen) Rep.Reply += TEXT(" Keep the originals at the station.");
+	// WARD-BEST-PHOTO-20261122: and the week's best print, read (s47.photo.WardReads 0: as before, nothing of it)
+	if (S47WardPhoto::On()) ReadPhoto(Rep, true);
+	UE_LOG(LogS47WardReport, Display, TEXT("S47: ward report: week %d read at %s, trust %+d to %d: %s"), Rep.Week, *ClockOf(ClockNow), Rep.Delta, TrustNow, *Rep.Reply);
+	// TELEX-20261109: the reply prints on the telex; the report in the notebook has it once it is torn off (Received). A full machine
+	// files it at once, as before.
+	const FString Page = ReplyPage(Rep);
+	if (M->Freeform->QueueTelex(FString::Printf(TEXT("telex-wardreport-%d"), Rep.Week), FString::Printf(TEXT("Dr. Ward's office: your weekly report, week %d"), Rep.Week), TEXT("TELEX / READ"), Page))
+	{
+		if (M->UI) M->UI->Toast(TEXT("In the control room, the telex starts up: Dr. Ward's office, about your weekly report."), 5);
+	}
+	else
+	{
+		File(Rep);
+		if (M->UI) M->UI->Toast(TEXT("Dr. Ward's office has read your weekly report. The reply is on it."), 5);
+	}
+	M->RequestAutosave();
+}
+
+void FS47WardReport::ReadPhoto(FReport& Rep, bool bTrust)
+{
+	bool bFilm = false;
+	const TArray<S47WardPhoto::FPrint> Prints = S47WardPhoto::Gather(M, Rep.First, Rep.Last, bFilm);
+	const int32 Pick = S47WardPhoto::Best(Prints);
+	const S47WardPhoto::FPrint* P = Prints.IsValidIndex(Pick) ? &Prints[Pick] : nullptr;
+	Rep.Photo = P ? P->Id : FString();
+	Rep.PhotoRead = S47WardPhoto::Read(P, bFilm);
+	// A good print counts with her as a whole report does: her trust, which her assessment counts (PointsFor). Once a reading.
+	int32 Gave = 0;
+	if (bTrust && P && S47WardPhoto::Good(*P))
+	{
+		const int32 Was = TrustNow;
+		TrustNow = FMath::Clamp(TrustNow + 1, -MostTrust, MostTrust);
+		Gave = TrustNow - Was; Rep.Delta += Gave;
+	}
+	UE_LOG(LogS47WardReport, Display, TEXT("S47: ward report: week %d, best print %s of %d (score %.3f%s), trust %+d: %s"), Rep.Week, P ? *P->Id : TEXT("none"), Prints.Num(),
+		P ? S47WardPhoto::Score(*P) : 0., P && S47WardPhoto::Good(*P) ? TEXT(", good") : TEXT(""), Gave, *Rep.PhotoRead);
+}
+
+FString FS47WardReport::ReplyPage(const FReport& Rep)
+{
+	using namespace S47WardReportLocal;
+	const FString Photo = Rep.PhotoRead.IsEmpty() ? FString() : TEXT("\n\n") + Rep.PhotoRead;
+	return FString::Printf(TEXT("DR. WARD'S OFFICE\nTO SARO NIGHT OPERATOR\nRE YOUR WEEKLY REPORT, WEEK %d\n\nRECEIVED %s. %s%s\n\nW."), Rep.Week, *ClockOf(Rep.Read), *Rep.Reply, *Photo);
 }
 
 void FS47WardReport::Query(const FLie& Ln)
@@ -376,7 +416,8 @@ void FS47WardReport::File(const FReport& Rep) const
 	D.Title = FString::Printf(TEXT("Weekly report to Dr. Ward, week %d"), Rep.Week);
 	D.Kind = TEXT("typed");
 	D.Stamp = Rep.Read >= 0 ? TEXT("READ") : TEXT("TELEXED");
-	D.Page = Rep.Page + (Rep.Read >= 0 ? FString::Printf(TEXT("\n\nRECEIVED %s. %s  W."), *ClockOf(Rep.Read), *Rep.Reply) : FString());
+	const FString Photo = Rep.PhotoRead.IsEmpty() ? FString() : TEXT("\n\n") + Rep.PhotoRead; // WARD-BEST-PHOTO-20261122
+	D.Page = Rep.Page + (Rep.Read >= 0 ? FString::Printf(TEXT("\n\nRECEIVED %s. %s%s  W."), *ClockOf(Rep.Read), *Rep.Reply, *Photo) : FString());
 	D.Transcript = D.Page;
 	M->Story->AddDoc(D);
 }
@@ -465,6 +506,31 @@ bool FS47WardReport::DevDue()
 	return Find(Week) != nullptr;
 }
 
+int32 FS47WardReport::DevReplyNow(FString& OutPage)
+{
+	OutPage.Reset();
+	if (!M || !M->Freeform) return 0;
+	const int32 Week = (M->Freeform->Day() - 1) / 7 + 1;
+	FReport* Rep = Find(Week);
+	// Not telexed yet: made again from the night logs as they are (DevDue) and telexed whole.
+	if (!Rep || Rep->Sent < 0)
+	{
+		if (!DevDue() || !Send(Week)) return 0;
+		Rep = Find(Week);
+	}
+	if (!Rep || Rep->Read < -1) return 0;
+	if (Rep->Read == -1) Read(*Rep, M->Freeform->Clock());
+	else
+	{
+		if (S47WardPhoto::On()) ReadPhoto(*Rep, false);
+		else { Rep->Photo.Reset(); Rep->PhotoRead.Reset(); } // s47.photo.WardReads 0: her reply as before, no paragraph left from an earlier reading
+		File(*Rep);
+		M->RequestAutosave();
+	}
+	OutPage = ReplyPage(*Rep);
+	return Week;
+}
+
 int32 FS47WardReport::DevLie(ECat Part)
 {
 	for (int32 I = Kept.Num() - 1; I >= 0; --I)
@@ -522,5 +588,23 @@ bool FS47WardReport::SelfTest(TArray<FString>& Lines)
 		Check(TrustAtReview(2, { Whole }) == 3 && TrustAtReview(2, { Part }) == 2 && TrustAtReview(2, { Done }) == 2 && TrustAtReview(MostTrust, { Whole }) == MostTrust,
 			TEXT("the last week's report, telexed whole and not yet read, counts at the assessment"));
 	}
+	{
+		// WARD-BEST-PHOTO-20261122: what her reply read of the week's print is kept, and an older save's report loads without it.
+		FS47WardReport Was(nullptr), Now(nullptr), Old(nullptr);
+		FReport Rd = Rep; Rd.Sent = 10; Rd.Read = 20; Rd.Reply = TEXT("Received in full. Thank you."); Rd.Photo = TEXT("free12@93780");
+		Rd.PhotoRead = TEXT("The best print of the week is frame 12, from night 9 at 02:14: a ring of scorched ground.");
+		Was.Kept.Add(Rd); Was.TrustNow = 2;
+		Now.Begin(S47J::Read(S47J::Write(Was.Save())));
+		const FReport* Back = Now.Kept.Num() == 1 ? &Now.Kept[0] : nullptr;
+		S47J::FObj Older = S47J::Read(S47J::Write(Was.Save()));
+		for (const auto& V : S47J::Arr(Older, TEXT("reports"))) { const S47J::FObj* O = nullptr; if (V.IsValid() && V->TryGetObject(O) && O) { (*O)->RemoveField(TEXT("photo")); (*O)->RemoveField(TEXT("photoRead")); } }
+		Old.Begin(Older);
+		const FString Printed = ReplyPage(Rd), Plain = [&Rd] { FReport X = Rd; X.PhotoRead.Empty(); return ReplyPage(X); }();
+		Check(Back && Back->Photo == Rd.Photo && Back->PhotoRead == Rd.PhotoRead && Old.Kept.Num() == 1 && Old.Kept[0].Photo.IsEmpty() && Old.Kept[0].PhotoRead.IsEmpty() && Old.Kept[0].Reply == Rd.Reply
+			&& Printed.Contains(TEXT("Thank you.\n\nThe best print of the week")) && Printed.EndsWith(TEXT("\n\nW.")) && Plain.EndsWith(TEXT("Thank you.\n\nW.")),
+			TEXT("her reading of the week's print is kept with the report and printed after her reply; an older save's report loads without one, its reply as before"));
+		Now.Stop(); Was.Stop(); Old.Stop();
+	}
+	bOk &= S47WardPhoto::SelfTest(Lines);
 	return bOk;
 }

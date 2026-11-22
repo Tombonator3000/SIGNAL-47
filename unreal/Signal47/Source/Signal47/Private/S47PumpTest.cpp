@@ -288,7 +288,19 @@ void FS47PumpTest::Step(double Dt)
  }
  if(Stage==15)
  {
-  if(!F.HasFinding(K(TEXT("mud"),Night))){if(Now-At>6)Finish(false,TEXT("by day where it stood, no prints were found in the mud"));return;}
+  if(!F.HasFinding(K(TEXT("mud"),Night)))
+  {
+   if(Now-At<=6)return;
+   // (d173: this said nothing of where the eye was; the game's log names what stopped the line, once)
+   const FS47Cam Cam=FS47Cam::Of(M->Player);
+   const FVector2D St=S.Stood();FVector St3;const bool bSt=H.DevWorldOf(St.X,St.Y,St3);
+   const FVector To=St3-Cam.Pos;
+   const double Off=bSt?FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.))):-1.;
+   FVector2D Here=FVector2D::ZeroVector;const double Away=PlayerRoad(Here)?FVector2D::Distance(Here,St):-1.;
+   Finish(false,FString::Printf(TEXT("by day where it stood, no prints were found in the mud (the player %.1f m from where it stood, %.0f degrees off the view's middle, the eye %.2f m over its ground; the game's log says what stopped the line)"),
+    Away,Off,bSt?Cam.Pos.Y-St3.Y:-1.));
+   return;
+  }
   if(Now-At<.8)return;
   if(!Check(S.Has(FS47Pump::EBox::Ground),TEXT("by day where it stood: the hand prints and the claw grooves in the mud (GROUND)")))return;
   Shot(TEXT("06-the-mud-by-day"));

@@ -131,7 +131,8 @@ namespace S47FreeformMinuteLocal
   {TEXT("array_burst"),TEXT("")},{TEXT("hood_warm"),TEXT("")},{TEXT("dogs_hush"),TEXT("")},{TEXT("geiger_landing"),TEXT("")},{TEXT("geiger_trace"),TEXT("")},
   {TEXT("geiger_sample"),TEXT("")},{TEXT("school_swing"),TEXT("")},{TEXT("bay_door"),TEXT("")},{TEXT("answer"),TEXT("")},
   {TEXT("reply"),TEXT("")},{TEXT("lights_back"),TEXT("")},{TEXT("walkie_back"),TEXT("")},
-  {TEXT("humor_car"),TEXT("")},{TEXT("humor_singer"),TEXT("")},{TEXT("humor_crossing"),TEXT("")},{TEXT("humor_pump"),TEXT("")},{TEXT("am_caller"),TEXT("")}}; // CLOSE-ENCOUNTERS-20261118 (CE-5): the answer is itself the paid record (FS47FreeformSession::AnswerLights), never paid again by photograph
+  {TEXT("humor_car"),TEXT("")},{TEXT("humor_singer"),TEXT("")},{TEXT("humor_crossing"),TEXT("")},{TEXT("humor_pump"),TEXT("")},{TEXT("am_caller"),TEXT("")},
+  {TEXT("arcade_wakes"),TEXT("")}}; // ARCADE-WAKES-20261122: the diner's cabinet is no drawn prop (S47DinerArcade), so its note is not paid by photograph. CLOSE-ENCOUNTERS-20261118 (CE-5): the answer is itself the paid record (FS47FreeformSession::AnswerLights), never paid again by photograph
  const TCHAR* NightSubjectsOf(const FString& Kind)
  {
   for(const auto& R:NightSubjects)if(Kind==R.Key)return R.Value;

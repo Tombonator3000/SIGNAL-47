@@ -32,8 +32,8 @@ struct FS47HaulWorld;
 //                  the player up instead and drops him: no time lost, their attention +6, the night's dangerous meeting. Taken: only
 //                  through FS47Taken::Gate (nights 22 on; this is 36 on), only when their attention is at the provoked level, the lift
 //                  that does not let go: the small ones' terms, 35 to 70 minutes.
-//   4 consequences the night records (haulroad_*_d<N>), the dossier's tags (the small ones' file for now: the camera claims "glimpse_petare"
-//                  as strange.roswell, TRIPO5-20261121; Tom's own folder for it waits for J to N together), the photo claim through OPS,
+//   4 consequences the night records (haulroad_*_d<N>), the dossier's tags (SCEN-DOSSIER-JN-20261122: its own kind, the one on the haul
+//                  road, as the camera's claim of "glimpse_petare" is, strange.haul; s47.dossier.Later 0: the small ones'), the photo claim through OPS,
 //                  the attention, the map's bearing and pin, the hood's prints, the leavings until the next evening (the morning page).
 // It never breaks the month's rules: no danger without the night's count (the lift and the lunge ask for it; without room they never come
 // within HoldM), every taking through the gate, nothing before 22:00, one meeting a night.

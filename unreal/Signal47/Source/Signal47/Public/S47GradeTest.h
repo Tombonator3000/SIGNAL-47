@@ -21,8 +21,10 @@ public:
 private:
  US47Main* M=nullptr;
  bool bEnabled=false,bDone=false,bTaken=false,bMoved=false,bRaised=false;
+ bool bPictureWait=false; // a stage's checks done, its picture waiting on the shaders (PictureReady)
  int32 Stage=0,Checks=0,Night=31,DangerBefore=0,TakenBefore=0,ShotsBefore=0;
- double Started=0,At=0,WarnAt=0,HeldAt=0,ClockAtHeld=0,AttentionBefore=0;
+ double Started=0,At=0,WarnAt=0,HeldAt=0,ClockAtHeld=0,AttentionBefore=0,ShaderSince=0,ShaderSaid=0;
+ uint64 QuietFrom=0;
  FVector HeldPos=FVector::ZeroVector;
  FString Root,Place,Path,LastPhase;
  TArray<FString> Phases;
@@ -31,6 +33,11 @@ private:
  void Note(const FString& Text);
  void Finish(bool Good,const FString& Why);
  void Shot(const TCHAR* Name);
+ // SCEN-JN-LOOK-20261122 (d173: 01 and 02 were black, «Preparing Shaders»): true once no shader is compiling and QuietFrames frames
+ // have been drawn since (the new land and the figure in the picture as they are), or after ShaderWaitS anyway (said in the log).
+ bool PictureReady(double Now);
+ static constexpr int32 QuietFrames=10;
+ static constexpr double ShaderWaitS=75;
  FString K(const TCHAR* What,int32 N) const{return FString::Printf(TEXT("grade_%s_d%d"),What,N);}
  // On foot at road-local (X, Z), in the area that has that ground (false: the area is being entered; ask again next frame), looking at
  // road-local (LX, LZ) at LY metres over the ground there.
