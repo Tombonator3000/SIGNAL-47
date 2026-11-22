@@ -10,9 +10,11 @@ class US47Main;
 //
 //   the attendant's   (gasPickup)     at the station all day and night, at the souvenir shop's side or on the kerb by it, by the day
 //   Earl's            (earlPickup)    at 1420 from midnight to four, home the rest (his yard, or the kerb in front, by the day)
-//   the waitress's    (streetWagon)   at the Mesa through her night shift, home on the east side by day (on the kerb by H05)
+//   the waitress's    (streetWagon)   at the Mesa through her night shift on the nights she drives (two in three, WaitressDrives; on
+//                                     the others she walks and it stays), home on the east side by day (on the kerb by H05)
 //   the bench woman's (laundryPickup) at the laundromat while she sits out on its bench, home by H07 otherwise
-//   the cook's        (dinerCar2)     at the Mesa while the kitchen is open (06 to 21), home by H04 after
+//   the cook's        (dinerCar2)     at the Mesa while she is in the kitchen (from 06 to her walk home at dusk, 19:21 to 20:00, with
+//                                     s47.town.WalkHome; to 21 without), home by H04 after
 //   the regular's     (dinerCar1)     at the Mesa in his evening there, home by the trailer the rest
 //
 // The diner's three bays are taken in an order the day draws, the home spots and the station's two by the day as well, so the town looks
@@ -24,6 +26,8 @@ class US47Main;
 // truck or the patrol car; its walk collider and the truck's obstacle go with it, and a car that is gone is out of the way of both.
 // Nothing is saved: the day's layout is the seed's and the clock's (old saves load as before). s47.world.Life 0: every car back where
 // town.json has it (S47WildLife::LifeOn).
+// The waitress has one car that goes to the Mesa: this wagon. S47CalicheNewHomes' Negotiator by her house (H05) stays parked while these
+// cars run; only with s47.world.Life 0 is it the one gone on her drive nights (the same draw, WaitressDrives).
 namespace S47TownCars
 {
  /** Every frame (S47Main). Outside Freeform play, or with s47.world.Life 0, puts every car back as town.json has it once. */
@@ -44,9 +48,13 @@ namespace S47TownCars
   *  "bench", "gas"; "" when the plan has nothing. */
  SIGNAL47_API FString PlaceAt(int32 Seed, int32 Day, int32 WeekDay, const FString& Who, double Hour);
  /** The day's draws: which home spot (0 or 1), the order the diner's bays are taken in (a permutation of 0..2 as three digits), and
-  *  whether the car is out of town for part of its owner's day at home (From and To, hours; From < 0: not today). */
- struct FDay { int32 Home = 0, DinerOrder = 12, AwayFrom = -1, AwayTo = -1; };
+  *  whether the car is out of town for part of its owner's day at home (From and To, hours; From < 0: not today). The waitress's car
+  *  only: whether she drove to the counter the night that ends this morning and drives tonight (WaitressDrives); the others always. */
+ struct FDay { int32 Home = 0, DinerOrder = 12, AwayFrom = -1, AwayTo = -1; bool bDroveLastNight = true, bDrivesTonight = true; };
  SIGNAL47_API FDay DayOf(int32 Seed, int32 Day, int32 CarIndex);
+ /** Whether the Mesa's waitress drives to the counter on the night that begins on calendar day Night (two nights in three, seeded); on
+  *  the others she walks from H05. Shared with S47CalicheNewHomes (its yard car), so the two never disagree about her night. */
+ SIGNAL47_API bool WaitressDrives(int32 Seed, int32 Night);
  inline constexpr int32 CarCount = 6;
  /** The spot (an index into Spots, INDEX_NONE: gone) each car wants at Hour, none on another's: a car already at a spot of the kind it
   *  wants keeps it, the others are taken in the cars' order. Usable: whether a spot may be used (checked in the world); Gone: whether

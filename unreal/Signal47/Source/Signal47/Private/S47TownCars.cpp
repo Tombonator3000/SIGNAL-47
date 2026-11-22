@@ -117,6 +117,8 @@ namespace S47TownCarsLocal
    Push(Pick); Push(Other); break;
   case EPlace::Diner:
   {
+   // the waitress on a night she walks to the counter (WaitressDrives): her car stays at home (before noon it is last night's walk)
+   if (!(Hour < 12 ? P.Day.bDroveLastNight : P.Day.bDrivesTonight)) { Push(Pick); Push(Other); break; }
    const int32 Order[3] = { P.Day.DinerOrder / 100 % 10, P.Day.DinerOrder / 10 % 10, P.Day.DinerOrder % 10 };
    for (const int32 O : Order) if (O >= 0 && O < 3) Push(DinerBays[O]);
    break;
@@ -430,7 +432,19 @@ S47TownCars::FDay S47TownCars::DayOf(int32 Seed, int32 Day, int32 CarIndex)
   D.AwayFrom = 9 + int32(STC::Hash(K, uint32(Day) * 5u) % 5u);
   D.AwayTo = D.AwayFrom + 3 + int32(STC::Hash(K, uint32(Day) * 5u + 1u) % 3u);
  }
+ // the night counter's car: on her walk nights it stays at home (the draws above are as they were)
+ if (STC::CarTable.IsValidIndex(CarIndex) && FCString::Strcmp(STC::CarTable[CarIndex].Who, TEXT("mesa_waitress")) == 0)
+ {
+  D.bDroveLastNight = WaitressDrives(Seed, Day - 1);
+  D.bDrivesTonight = WaitressDrives(Seed, Day);
+ }
  return D;
+}
+
+bool S47TownCars::WaitressDrives(int32 Seed, int32 Night)
+{
+ // (S47CalicheNewHomes' draw for her yard car as it was written there: the same nights)
+ return STC::Unit(uint32(Seed) ^ 0x434152u, uint32(Night + 1000)) < .67;
 }
 
 void S47TownCars::Want(int32 Seed, int32 Day, int32 WeekDay, double Hour, TFunctionRef<bool(int32)> Usable, TFunctionRef<bool(int32)> Gone,
@@ -573,8 +587,10 @@ bool S47TownCars::SelfTest(TArray<FString>& Lines)
  Want(1234, 3, 3, 12.0, All, Nobody, Now, At12);
  Want(1234, 3, 3, 20.3, All, Nobody, Now, At20);
  const auto IsBay = [](int32 I) { return I == STC::Diner1 || I == STC::Diner2 || I == STC::Diner3; };
- Check(At2[1] == STC::Radio && At2[0] >= 0 && (At2[3] == STC::Laundry || At2[3] == STC::H07Kerb) && IsBay(At2[2]) && At2[4] == STC::H04Kerb,
-  TEXT("at 02:00 Earl's car is at 1420, the waitress's at the Mesa, the cook's at home, the attendant's at the station"));
+ const auto AtHome2 = [](int32 I) { return I == STC::Street || I == STC::H05Kerb; }; // the waitress's two home spots
+ // (02:00 on day 3 is the night that began on day 2: whether she drove to the counter that night)
+ Check(At2[1] == STC::Radio && At2[0] >= 0 && (At2[3] == STC::Laundry || At2[3] == STC::H07Kerb) && (WaitressDrives(1234, 2) ? IsBay(At2[2]) : AtHome2(At2[2])) && At2[4] == STC::H04Kerb,
+  TEXT("at 02:00 Earl's car is at 1420, the waitress's at the Mesa (at home on a night she walked), the cook's at home, the attendant's at the station"));
  Check(IsBay(At12[4]) && (At12[2] == STC::Street || At12[2] == STC::H05Kerb || At12[2] == INDEX_NONE),
   TEXT("at noon the cook's car is at the Mesa and the waitress's at home (or on an errand)"));
  const auto Distinct = [](const int32 (&Set)[CarCount])
@@ -582,7 +598,26 @@ bool S47TownCars::SelfTest(TArray<FString>& Lines)
   for (int32 A = 0; A < CarCount; ++A) for (int32 B = A + 1; B < CarCount; ++B) if (Set[A] != INDEX_NONE && Set[A] == Set[B]) return false;
   return true;
  };
- Check(Distinct(At2) && Distinct(At12) && Distinct(At20) && IsBay(At20[2]) && IsBay(At20[5]) && IsBay(At20[4]), TEXT("at 20:18 the cook, the waitress and the regular take the Mesa's three bays, never two cars in one"));
+ // CALICHE-HOMELIFE (s47.town.WalkHome, 1): the cook leaves the kitchen at dusk, 19:21 to 20:00, so by 20:18 her car is home by H04
+ // (d179 self-test: this wanted her at the Mesa until 21, the day before WalkHome; the regular comes in at 19:54 to 20:12)
+ const bool bWalkHome = S47TownDay::LifeNow().bWalkHome;
+ const bool bCook20 = bWalkHome ? At20[4] == STC::H04Kerb : IsBay(At20[4]);
+ Check(Distinct(At2) && Distinct(At12) && Distinct(At20) && (WaitressDrives(1234, 3) ? IsBay(At20[2]) : AtHome2(At20[2])) && IsBay(At20[5]) && bCook20,
+  FString::Printf(TEXT("at 20:18 the waitress (on a night she drives) and the regular are in the Mesa's bays, the cook's car %s, never two cars in one"),
+   bWalkHome ? TEXT("home by H04 after her walk home") : TEXT("in the third bay until 21")));
+ // her nights: she drives two in three (the draw S47CalicheNewHomes shares), her car in a bay at 20:18 on those and at home on the others
+ {
+  int32 Drives = 0; bool bHers = true;
+  for (int32 Day = 0; Day < 30; ++Day)
+  {
+   int32 At[CarCount];
+   Want(1234, Day, Day % 7, 20.3, All, Nobody, Now, At);
+   const bool bDrives = WaitressDrives(1234, Day);
+   Drives += bDrives ? 1 : 0;
+   bHers &= bDrives ? IsBay(At[2]) : AtHome2(At[2]);
+  }
+  Check(bHers && Drives > 10 && Drives < 30, FString::Printf(TEXT("the waitress drives to the counter on %d nights of 30 (her car in a Mesa bay), walks on the others (her car stays home)"), Drives));
+ }
  // a car at a spot of the kind it wants keeps it; gone is gone; a spot that cannot be used is not taken
  {
   int32 Keep[CarCount];

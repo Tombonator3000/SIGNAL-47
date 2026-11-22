@@ -41,9 +41,11 @@ namespace S47CalicheNewHomes
  // CALICHE-HOMELIFE-20261122 (s47.town.HomeLife, default 1; 0: the homes as they were). The town lived in by night, after Codex's three
  // Caliche houses and his street at night (tan stucco with a roof cooler and a pickup, white clapboard with a clothesline, a dog house
  // and an old car, a ranch with turquoise trim and a TV antenna; warm windows, one blue TV): the waitress's car by her house (H05), gone
- // on the nights she drives to the counter (two in three, seeded); a TV antenna on her roof; a swamp cooler on Earl's (H06); the radio
- // woman's yard (H07) with a clothesline and wash on it and a dog house, a dog that barks by day only when one comes by, and a porch
- // light that stays on all night while she is out on her bench; porch lights at the waitress's and Earl's while they are home; a
+ // on the nights she drives to the counter (two in three, seeded: S47TownCars::WaitressDrives) only with s47.world.Life 0; while the
+ // town's cars run she drives their wagon to the Mesa on those nights (S47TownCars) and this one stays; a TV antenna on her roof; a
+ // swamp cooler on Earl's (H06); the radio woman's yard (H07) with a clothesline and wash on it and a dog house, a dog that barks by
+ // day only when one comes by, and a porch light that stays on all night while she is out on her bench; porch lights at the waitress's
+ // and Earl's while they are home; a
  // stucco shed behind the deputy's (H02) and a clapboard one north of the radio woman's (Codex's facades, /Game/CodexArt/Facade, soft
  // loaded, a flat colour without them), both solid: the cover a sneak needs between the houses. The regular's trailer (H08) is the TV
  // home: its window Codex's TV picture, flickering blue (S47TownSites::TvFlicker, the trailer court's) in the evening. The pieces are

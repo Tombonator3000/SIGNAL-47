@@ -8,11 +8,13 @@
 #include "S47Main.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
+#include "S47TownCars.h"
 #include "S47TownDay.h"
 #include "S47Townsfolk.h"
 #include "S47TownSites.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47WildLife.h"
 #include "S47World.h"
 #include "Engine/World.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -626,14 +628,16 @@ namespace S47CalicheNewHomesLocal
    if (UMaterialInstanceDynamic* Mid = Po.Bulb.Get()) Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(.06f, .055f, .045f) + FLinearColor(1.f, .78f, .5f) * (2.2f * K));
    if (UPointLightComponent* PL = Po.L.Get()) PL->SetIntensity(float(Po.Lumens) * K);
   }
-  // the waitress's car: gone on the nights she drives to the counter (two in three), never in the player's sight
+  // the waitress's yard car: gone on the nights she drives to the counter (two in three: S47TownCars::WaitressDrives), never in the
+  // player's sight. While the town's cars run (s47.world.Life 1) she drives the wagon S47TownCars stands in a Mesa bay on those nights,
+  // and this one stays by the house: one car of hers leaves, the one that arrives (d179: both went, only the wagon came).
   FYardCar& Car = L.Car;
   if (Car.Comp.IsValid())
   {
    IS47DriveArea* Leg = M->World ? M->World->LegArea(TEXT("road")) : nullptr;
    if (Leg != Car.Area) { Car.Area = Leg; Car.Obstacle = Leg ? Leg->Obstacles.Add(Car.bShown ? Car.Real : Far()) : -1; }
-   const bool bAway = bLife && F && S47TownDay::Active() && S47TownDay::SpotNow(Car.Who) == TEXT("diner.night") && Unit(Seed ^ 0x434152u, uint32(Night + 1000)) < .67
-    && !FS47Townsfolk::AwayNow(TEXT("waitress"));
+   const bool bAway = bLife && F && !S47WildLife::LifeOn() && S47TownDay::Active() && S47TownDay::SpotNow(Car.Who) == TEXT("diner.night")
+    && S47TownCars::WaitressDrives(int32(Seed), Night) && !FS47Townsfolk::AwayNow(TEXT("waitress"));
    const bool bShow = S47TownDay::HeldShow(Car.bShown, !bAway, Seen(M, Car.Foot.GetCenter()));
    if (bShow != Car.bShown) ShowCar(M, Car, bShow);
   }
@@ -1061,15 +1065,15 @@ int32 S47CalicheNewHomes::MeasureLife(US47Main* M, TArray<FString>& Lines)
   const bool bOk = (!bLit || (bDarkHours && (Po.bAllNight || bOwner))) && (!Po.bAllNight || !bSureDark || bLit || S47CalicheAccess::TownLampLevel() < .5);
   Note(bOk, FString::Printf(TEXT("%s porch light %s (%s; the owner's lamp %s)"), *Po.House, bLit ? TEXT("lit") : TEXT("off"), Po.bAllNight ? TEXT("left on all night") : TEXT("while home"), bOwner ? TEXT("lit") : TEXT("out")));
  }
- // the waitress's car: gone while she is at the counter on a night she drives, unless the player has been watching it
+ // the waitress's yard car: gone while she is at the counter on a night she drives, unless the player has been watching it; while the
+ // town's cars run she drives their wagon (S47TownCars) and this one stays
  if (L.Car.Comp.IsValid())
  {
   const FString Spot = S47TownDay::SpotNow(L.Car.Who);
-  const uint32 Seed = F ? uint32(F->Seed()) : 0u;
-  const bool bDrives = Unit(Seed ^ 0x434152u, uint32(Night + 1000)) < .67;
-  const bool bAway = S47TownDay::Active() && Spot == TEXT("diner.night") && bDrives && !FS47Townsfolk::AwayNow(TEXT("waitress"));
-  Note(L.Car.bShown == !bAway || Seen(M, L.Car.Foot.GetCenter()), FString::Printf(TEXT("the waitress's car %s (she is at %s; she %s tonight)"), L.Car.bShown ? TEXT("parked") : TEXT("gone"),
-   Spot.IsEmpty() ? TEXT("no day running") : *Spot, bDrives ? TEXT("drives") : TEXT("walks")));
+  const bool bDrives = S47TownCars::WaitressDrives(F ? F->Seed() : 0, Night), bWagon = S47WildLife::LifeOn();
+  const bool bAway = !bWagon && S47TownDay::Active() && Spot == TEXT("diner.night") && bDrives && !FS47Townsfolk::AwayNow(TEXT("waitress"));
+  Note(L.Car.bShown == !bAway || Seen(M, L.Car.Foot.GetCenter()), FString::Printf(TEXT("the waitress's yard car %s (she is at %s; she %s tonight%s)"), L.Car.bShown ? TEXT("parked") : TEXT("gone"),
+   Spot.IsEmpty() ? TEXT("no day running") : *Spot, bDrives ? TEXT("drives") : TEXT("walks"), bWagon ? TEXT(", in the town's wagon") : TEXT("")));
  }
  // the TV home: flickering blue while its lamp is lit from 16:00 to dawn
  for (const FWindow& Win : State.Windows)

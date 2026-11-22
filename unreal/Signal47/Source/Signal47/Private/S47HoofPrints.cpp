@@ -1,5 +1,7 @@
 #include "S47HoofPrints.h"
+#include "S47FarmHouse.h"
 #include "S47FarmSite.h"
+#include "S47FarmWorld.h"
 #include "S47OpenLand.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
@@ -102,6 +104,10 @@ bool S47HoofPrints::OnHard(double RoadX,double RoadZ)
 {
  using namespace S47RoadTerrain;
  if(FMath::Abs(RoadX)<=HWY.Shoulder&&RoadZ>=HWY.Z0&&RoadZ<=HWY.Z1)return true;
+ // SARO's core (S47OpenLand::SaroRects) is the scene's land, and it holds the Alderete farm's yard and pen as well (road x 27 to 161,
+ // z 150 to 268): that is the herd's dirt, not SARO's slab. On the farm only the house's pad is hard (the barn's floor is dirt).
+ // (d179 self-test: the pen's cow trail at the herd, 16 m east of its middle, was "hard", and the plaster refused it as concrete.)
+ if(S47FarmWorld::InRoadAccess(RoadX,RoadZ))return S47FarmHouse::OnPad(RoadX,RoadZ);
  return S47OpenLand::InSaroCore(RoadX,RoadZ);
 }
 
@@ -411,7 +417,9 @@ bool S47HoofPrints::SelfTest(TArray<FString>& Lines)
   const bool bLive=Drawn(TEXT("cattle"),false,5000,4000,false)&&Drawn(TEXT("cattle"),false,0,4000,false);
   const bool bNot=!Drawn(TEXT("cattle"),true,5000,4000,false)&&!Drawn(TEXT("cattle"),false,5000,5000,false)&&!Drawn(TEXT("cattle"),false,5000,4000,true)&&!Drawn(TEXT("landing"),false,5000,4000,false);
   const bool bHard=OnHard(0,500)&&OnHard(S47RoadTerrain::HWY.Paved*.5,1200)&&!OnHard(S47RoadTerrain::HWY.Shoulder+40,1800);
-  Check(bLive&&bNot&&bHard,TEXT("laid only while the cattle ring's cast hook is live (not done, not past its clock), never on the highway or its shoulders"));
+  // (the farm inside SARO's scene: the pen's dirt soft, the house's pad and SARO's own ground hard)
+  const bool bFarm=!OnHard(71,236)&&!OnHard(55,240)&&OnHard(98,220)&&OnHard(24,-300);
+  Check(bLive&&bNot&&bHard&&bFarm,TEXT("laid only while the cattle ring's cast hook is live (not done, not past its clock), never on the highway or its shoulders or SARO's ground; the farm's pen is soft, its house's pad hard"));
  }
  // FARM-HOOVES-20261118: the farm's cattle leave prints beside the ring, a cast's own ground, only at the farm while the marks stand
  {

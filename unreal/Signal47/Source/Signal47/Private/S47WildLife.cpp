@@ -957,8 +957,12 @@ bool S47WildLife::SelfTest(TArray<FString>& Lines)
   const int32 K = Z.IndexOfByPredicate([](double V) { return V > 2100; });
   const FVector A = WireAt(K, 1.95, 0), Mid = WireAt(K, 1.95, .5), B = WireAt(K, 1.95, 1);
   const double Ground = S47RoadTerrain::SurfaceY(16.95, Mid.Z);
-  Check(K > 0 && FMath::IsNearlyEqual(A.X, 16.95) && Mid.Y < FMath::Min(A.Y, B.Y) + .01 && Mid.Y > Ground + 8 && Mid.Y < Ground + 10,
-   FString::Printf(TEXT("a wire over Caliche sags %.2f m at its middle, %.1f m over the ground"), (A.Y + B.Y) * .5 - Mid.Y, Mid.Y - Ground));
+  // The sag is under the straight line between the two pole tops (AS47Web::BuildHighwayPower's span: the chord less 4 sag t (1 - t)).
+  // On a grade the middle is then above the lower pole's top, as on a real line: here the pole tops differ by more than twice the sag
+  // (d179: 0.85 m under the chord, 9.1 m over the ground, and only the old "lower than both ends" failed).
+  const double Sag = (A.Y + B.Y) * .5 - Mid.Y;
+  Check(K > 0 && FMath::IsNearlyEqual(A.X, 16.95) && FMath::IsNearlyEqual(Sag, SWL::WireSag, 1e-6) && Mid.Y < FMath::Max(A.Y, B.Y) && Mid.Y > Ground + 8 && Mid.Y < Ground + 10,
+   FString::Printf(TEXT("a wire over Caliche sags %.2f m at its middle under the line between the pole tops (they stand %.2f m apart in height), %.1f m over the ground"), Sag, FMath::Abs(A.Y - B.Y), Mid.Y - Ground));
  }
  // the rabbits' bound: about three landings a second, never under the ground, never higher than the event's
  int32 Lands = 0; bool bUp = true;
