@@ -828,6 +828,9 @@ struct FS47Happenings::FProp
  // RIG-NORDIC-COSMIC-20261122: the Nordic's or the Cosmic one's own rig and clips over its static body (Parts[0], undrawn under it:
  // S47FigureRig.h), stepped while shown; null without them in this build (the static body drawn as before).
  TSharedPtr<FS47FigureRig> Rig;
+ // Its rig is not made yet: the prop was built with s47.alien.RigNordicCosmic 0 (nothing of the rig loaded for the static look), and
+ // ShowProp makes it the first time the figure comes into view with it 1. Tried once.
+ bool bRigLater=false;
  // D37-LAST-20261109: the dust devil's air (S47Hap::DevilPuff), real volumetric fog in place of stacked discs; posed and shown with it.
  TArray<TWeakObjectPtr<ULocalFogVolumeComponent>> Air;
  // D45-20261110: a ring's coals ("embers"): their three materials, each with its own glow and flicker (StepEmbers), and the smoke over
@@ -2262,7 +2265,11 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  TMap<uint64,UMaterialInstanceDynamic*> Paint;
  // RIG-NORDIC-COSMIC-20261122 (S47FigureRig): the Nordic and the Cosmic one on their own rig when this build has it; the Cosmic one's
  // light then goes on the rig, and on the static body only if the rig cannot be made (or when s47.alien.RigNordicCosmic shows it).
+ // Made now only when s47.alien.RigNordicCosmic asks for it: at 0 its skin, clips and stars are not loaded for a look that hides them
+ // (the static body keeps its own light), and ShowProp makes the rig if a later showing asks for it (FProp::bRigLater).
  const bool bRigWanted=S47FigureRig::Wants(Kind,[](const TCHAR* Path){return S47Hap::Exists(Path);});
+ const bool bRigNow=bRigWanted&&S47FigureRig::On();
+ P.bRigLater=bRigWanted&&!bRigNow;
  for(const FPiece& Pc:Spec)
  {
   if(!Exists(Pc.Mesh))continue;
@@ -2311,7 +2318,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
     UE_LOG(LogS47Happen,Display,TEXT("S47: crawler eyeshine from its bounds %s .. %s"),*B.Min.ToString(),*B.Max.ToString());
    }
   // The Cosmic one's light and stars (PT-NORDIC-COSMIC-20261109), children of its body: hidden with it until it is shown.
-  if(S47TripoNew::IsCosmic(Mesh->GetName())&&!bRigWanted){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,C,Glow))P.Cosmic.Add(Glow);}
+  if(S47TripoNew::IsCosmic(Mesh->GetName())&&!bRigNow){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,C,Glow))P.Cosmic.Add(Glow);}
   FProp::FPart Part;Part.C=C;Part.At=Pc.At;Part.Size=Pc.Size;Part.Yaw=Pc.Yaw;Part.Pitch=Pc.Pitch;Part.Roll=Pc.Roll;Part.bHit=Pc.bHit&&!UseId.IsEmpty();Part.Glow=Pc.Glow>0&&Pc.Size.X==Pc.Size.Y&&Pc.Size.Y==Pc.Size.Z;
   if(Part.bHit&&Parent>=0)
   {
@@ -2342,7 +2349,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   P.FarBeam=Sp;
  }
  // RIG-NORDIC-COSMIC-20261122: the rig over the static body, made now that the body has its light channels (the far beam lights both).
- if(bRigWanted&&!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get())
+ if(bRigNow&&!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get())
  {
   P.Rig=FS47FigureRig::Make(W,Fig,Kind);
   if(!P.Rig&&S47TripoNew::IsCosmic(Fig->GetStaticMesh()->GetName())){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,Fig,Glow))P.Cosmic.Add(Glow);}
@@ -2562,6 +2569,14 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
   Fx->Activate(true);
  }
  for(const FS47Obj& H:P.Hits)if(H.W==M->Web.Get()&&H)M->Web->SetVisible(H.I,bHere);
+ // RIG-NORDIC-COSMIC-20261122: a figure built with s47.alien.RigNordicCosmic 0 gets its rig the first time it comes into view with it 1
+ // (once: if it cannot be made, the static body stays drawn with the light it was built with). Before its parts are shown, so that the
+ // rig's skin is shown with them as when it is made with the prop.
+ if(bHere&&P.bRigLater&&S47FigureRig::On())
+ {
+  P.bRigLater=false;
+  if(!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get())P.Rig=FS47FigureRig::Make(M->Web.Get(),Fig,P.Kind);
+ }
  for(FProp::FPart& Pt:P.Parts)if(UStaticMeshComponent* C=Pt.C.Get())
  {
   // With its children: the eye's dots on it (P.Glints) show and hide with the body, and S47EyeGlint::Step reads that.
