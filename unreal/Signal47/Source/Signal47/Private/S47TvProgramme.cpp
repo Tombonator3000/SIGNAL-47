@@ -2,6 +2,7 @@
 #include "S47TvProgramme.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -20,6 +21,17 @@ namespace
 	const double LOW = 250, HIGH = 4000, BOX = 1400, BOX_DB = 4, DRIVE = 1.25, SHAPE = 1.6;
 	// through a wall: duller and quieter
 	const double WALL_LP = 650, OPEN_LP = 18000, THROUGH = 0.4;
+
+	// UNARIUS-STORY-20261109: the third-party clip is replaced by an invented cult broadcast (Tools/culttv). Every set that names
+	// "unarius" (the default Pack) plays the programme this cvar names: "cult" (default) or "unarius" (the old clip, where the local
+	// pack exists). A pack that is missing is not swapped for the other: the set keeps its test card or snow as before.
+	TAutoConsoleVariable<FString> CVarProgramme(TEXT("s47.tv.Programme"), TEXT("cult"),
+		TEXT("The late programme every set shows: cult (the invented cult broadcast, default) or unarius (the old local clip, where WebData/tv/unarius.s47tv exists)."), ECVF_Default);
+	FString ResolveProgramme(const FString& Name)
+	{
+		if (Name != TEXT("unarius")) return Name;   // the Plaza's film and any other pack name themselves
+		return CVarProgramme.GetValueOnGameThread().TrimStartAndEnd().Equals(TEXT("unarius"), ESearchCase::IgnoreCase) ? TEXT("unarius") : TEXT("cult");
+	}
 
 	struct FProgramme
 	{
@@ -61,21 +73,23 @@ namespace
 			return true;
 		}
 	};
-	const FProgramme& Programme(const FString& Name = TEXT("unarius"))
+	const FProgramme& Programme(const FString& Alias = TEXT("unarius"))
 	{
+		const FString Name = ResolveProgramme(Alias);
 		static TMap<FString, TUniquePtr<FProgramme>> Packs;
 		if (const TUniquePtr<FProgramme>* Found = Packs.Find(Name)) return **Found;
 		return *Packs.Add(Name, MakeUnique<FProgramme>(Name));
 	}
 
 	// the pictures' sound (Audio/Raw/tv), read once, used only when it is as long as the pictures
-	const TSharedPtr<FS47AudioBuffer>& ProgrammeSound(const FString& Name = TEXT("unarius"))
+	const TSharedPtr<FS47AudioBuffer>& ProgrammeSound(const FString& Alias = TEXT("unarius"))
 	{
+		const FString Name = ResolveProgramme(Alias);
 		static TMap<FString, TSharedPtr<FS47AudioBuffer>> Sounds;
 		if (const TSharedPtr<FS47AudioBuffer>* Found = Sounds.Find(Name)) return *Found;
-		return Sounds.Add(Name, [&Name]
+		return Sounds.Add(Name, [&Name, &Alias]
 		{
-			const FProgramme& P = Programme(Name);
+			const FProgramme& P = Programme(Alias);
 			TArray<uint8> Bytes;
 			if (!P.Fps || !FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Audio/Raw/tv") / (Name + TEXT(".wav"))))) return TSharedPtr<FS47AudioBuffer>();
 			TSharedPtr<FS47AudioBuffer> B = S47Wa::DecodeWav(Bytes);
