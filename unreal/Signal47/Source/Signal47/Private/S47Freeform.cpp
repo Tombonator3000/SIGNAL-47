@@ -5553,6 +5553,27 @@ bool FS47FreeformSession::FirstCaseHeld()const
  // D45-20261110: a comparison retained before its chart was collected (Chart) waits for its registration the same way
  return Work.ContainsByPredicate([](const FJob& J){return J.bAnomaly&&J.bAudioReviewed&&J.CaseTest<0&&!Specialized(J.Phenomenon)&&(J.Stage==EJobStage::Chart||J.Stage==EJobStage::Recorded)&&!J.bDuplicateRejected;});
 }
+// FIRSTHOUR-20261122: the first morning opens the first case on what the first night left (S47FirstDay.cpp, StepFirstMorning)
+bool FS47FreeformSession::OpenFirstHourCase(double RefClock,const FString& Lead)
+{
+ if(!Cases.Open(0,DayNumber,FMath::Fmod(WorldClock,86400.)))return false;
+ if(RefClock>0&&FMath::IsFinite(RefClock))Cases.SetReference(0,NightOf(RefClock),FMath::Fmod(RefClock,86400.));
+ if(!Lead.IsEmpty())Cases.AddLead(0,Lead,DayNumber,FMath::Fmod(WorldClock,86400.));
+ UpdateMysteries();
+ TierSound(S47Feedback::ETier::Phase,true);
+ Changed(TEXT("New case opened: ")+FString(FS47FreeformCases::Def(0).Title)+TEXT(". The first night's signal is filed with it. Three explanations fit. Choose a test on the OPS case board."));
+ UE_LOG(LogTemp,Display,TEXT("S47: first hour: case %s opened, source %s%s"),FS47FreeformCases::Def(0).Title,*FS47FreeformCases::Clock(FMath::Fmod(FMath::Max(0.,RefClock),86400.)),Lead.IsEmpty()?TEXT(""):*(TEXT(", lead ")+Lead));
+ return true;
+}
+bool FS47FreeformSession::FirstHourCaseRows(TArray<FS47Task>& Result) const
+{
+ if(!FS47Happenings::FirstHourOn()||!HasFinding(TEXT("firsthour-morning")))return false;
+ const auto* C=Cases.Get(0);
+ if(!C||!C->bOpen||C->bConcluded||C->Planned>=0||Cases.Remaining(0)<=1)return false;
+ int32 N=0;
+ for(int32 T=0;T<FS47FreeformCases::TestCount;++T)if(FS47FreeformCases::Offered(0,T)&&!C->Results[T].bDone){const FString Row=FS47Happenings::FirstHourCaseRow(T);if(!Row.IsEmpty()){Result.Add({Row,false});++N;}}
+ return N>0;
+}
 bool FS47FreeformSession::OpenFirstCase(const FJob& J)
 {
  // Opened now, the day and clock of the registration; the SOURCE line keeps the original's own clock (SetReference).
@@ -6478,7 +6499,11 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Field&&Field->HasArrayFault()&&ServiceGuide!=1)Result.Add({ServiceFaultLine(),false});
  // The relay under the service guide is the guide's own line (ServiceGuide==2 is ticked off below): only the plain fault here.
  if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?ServiceFaultLine():FString(),FString());
- for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const FString Step=CaseStep(Line).Task;!Step.IsEmpty())Result.Add({Step,false}); // CASES-OPS-20261109
+ for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
+ {
+  if(Line==0&&FirstHourCaseRows(Result))continue; // FIRSTHOUR-20261122: the first case's tests, a row each, until one is chosen
+  if(const FString Step=CaseStep(Line).Task;!Step.IsEmpty())Result.Add({Step,false}); // CASES-OPS-20261109
+ }
  if(Director)for(const TPair<FString,bool>& Trail:Director->MysteryTrailRows())Result.Add({Trail.Key,Trail.Value}); // PT-NOTEBOOK-20261109: ticked off, not dropped
  if(M&&M->HighwayUfo){FString Row;bool bLooked=false;if(M->HighwayUfo->LookRow(Clock(),Row,bLooked))Result.Add({Row,bLooked});} // SHERIFF-AFTER-20261115: where the patrol sat, until noon
  for(const FDaleAsk& Ask:DaleAskList)if(Ask.Night==NightOf(Clock()))Result.Add({Ask.Row,Ask.bDone}); // TASKS-TEN-20261113 (change 7): ticked off once done, gone at 08:00

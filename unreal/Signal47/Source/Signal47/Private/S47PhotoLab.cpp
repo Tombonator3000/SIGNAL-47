@@ -1,5 +1,6 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
 // paths are US47Chapter1's, moved here unchanged; the Story session's go back to chapter one.
+#include "S47Happenings.h"
 #include "S47PhotoLab.h"
 
 #include "S47Album.h"
@@ -386,6 +387,7 @@ void FS47PhotoLab::UseWetBench()
 		if (Stage < 2) { UseWetBench(); return; }
 		// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
 		const FString OnPrint = M->Freeform->Enlarger ? M->Freeform->Enlarger->Developed(Id) : FString();
+		if (M->Freeform->Happenings) M->Freeform->Happenings->FirstHourPrintCollected(Id); // FIRSTHOUR-20261122: «Something small in the hay door.»
 		// LOOP-DESK-20261120 (s47.loop.Desk): the print lifted from the fixer is registered and paid here, through the same registration as
 		// OPS (its receipt, records, photographs and case board as before), its finds on the print included (Developed, above)
 		const int32 AtBench = M->Freeform->RegisterAtBench(Id);
