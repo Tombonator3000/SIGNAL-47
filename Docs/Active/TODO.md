@@ -59,6 +59,12 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 
 ## Spillsystemer, saker og hendelser
 
+- [ ] **M1-PROOF-20261122 (→ M1):** maskinbeviset på d166 (8 naturlige netter per ståsted) fant at veien i parkert bil hadde to døde netter. d168 lar radioen slå seg på av seg selv; neste bevis skal vise om det holder.
+  - **Bilen:** førersetet har ellers lite som kan merkes uten fart eller CB (frosthånden kommer bare når spilleren setter seg inn, speilet varer 0,7 s). Vurder flere små ting i en parkert bil fra det som finnes.
+  - **Synlighet:** fjernt tegn F (140 m) og lyset i rom 6 sett fra veien (600 m) syntes ikke på M1-bildene. Rettes i `claude/m1-farshade-20261122` og `claude/m1-room6view-20261122` (d169).
+  - **Prøveoppsett:** skolegårdsprøven finner ikke krittet på 7,5 m (sikten stoppes trolig av gjerde eller vegg); seks sider prøvd.
+  - **Kjør beviset på nytt** med `~/scratch-bm/m1-20261121/proof3.sh` (tour, town, road) etter hver M1-levering, og les at spillklokka går.
+
 - [ ] **ALIEN-AI:** fiende-AI-en lages som felles modul som både INVASION og Freeform bruker (bevegelse, jakt, mål, skade), i stedet for to varianter. Codex' gjennomgang 19. nov står i `Docs/Design/World/AlienAI` (LAERDOM, ANALYSE, FELLES_AI_ARKITEKTUR, ALIENPROFILER). 21. nov: med i vanlig spill fra natt 5 i fareuker, styrt av oppmerksomhet, teller som nattens farlige møte (d159, `s47.alien.InPlay`).
   - **Første steg levert (d151):** risikoprøvene ligger i selvtesten (`S47AlienAIRisk`, 28 kontroller). To lekkasjer av skjult spillerposisjon og feil lydvalg er rettet; rutevalget var rent. Ikke spilt i East Wing. Gjenstår fra prøvene: ett spill i East Wing med to lyder og ekte vegger, og om spilleren har en lesbar alternativ fluktvei der.
   - **Neste steg (forslag fra prøvene):** én observasjonskontrakt per figur (sett, hørt, fortalt, med sted, alder og kilde) slik at hjernen aldri får spillerens sanne posisjon; flytt de siste bruksstedene bak den (`Leave(Feet)`, `FieldChase::Step`, INVASION som navngitt unntak); start med Roswell på SARO eller i East Wing.

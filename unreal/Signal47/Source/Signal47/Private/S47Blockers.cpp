@@ -141,7 +141,6 @@ namespace
  // a site that does not stand square is measured one strip wider. Square sites (and the school's model walls) keep the plain pad.
  double TempStrip(const FBlocker& B)
  {
-  constexpr double StripM = 1.5;
   TArray<FString> Part;
   if (B.Kind != TEXT("walk") || !B.Id.StartsWith(TEXT("temp:"))) return 0;
   B.Id.ParseIntoArray(Part, TEXT(":"));
@@ -149,8 +148,9 @@ namespace
   for (const S47TownSites::FSite& Site : S47TownSites::Sites())
   {
    if (Site.Id != Part[1]) continue;
-   const double Turn = FMath::Fmod(FMath::Abs(Site.Yaw), 90.0);
-   return (Turn < 1e-6 || Turn > 90 - 1e-6) ? 0 : StripM;
+   // temp:<site>:<part>:<k> is a part's strip; its turn is the site's and its own (the walls and the dress take the site's)
+   if (Part[2].IsNumeric() && Site.Parts.IsValidIndex(FCString::Atoi(*Part[2]))) return S47TownSites::FootprintStrip(Site, Site.Parts[FCString::Atoi(*Part[2])]);
+   S47TownSites::FPart None; return S47TownSites::FootprintStrip(Site, None);
   }
   return 0;
  }
