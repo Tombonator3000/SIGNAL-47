@@ -85,10 +85,13 @@ namespace S47HaulroadPlayLocal
  // The bonnet's top (truck-local y, the ground 0) at truck-local Z (the nose toward -z): where the boldest crouches, its prints lie and
  // the lamp finds them. (The d173 test, 22 Nov: a flat 1.0 for the Jeeps was a third of a metre under Jeep 2's bonnet: the prints drawn
  // inside it, the figure's feet in the engine, and the find's sight line ending inside the truck, never clear.) Jeep 2: its generator's
- // bonnet (Tools/tripofleet/jeep2_body.py hood_h from Y0 to Y1: 1.445 m at the cowl, z -0.455, down to 1.22 at the rolled front edge,
- // z -1.582) and the raised centre panel 8 mm over it. The source Tripo Jeep: its hood faces above 1.31 and the grille's top at 1.43
- // (jeep_lookdev.py). The old exported truck: 1.15, as before. JEEP2-ROUND2-20261122: the round-15 body (FS47Truck::Jeep2R15, told by
- // its own size) has the four-view's lower, flatter bonnet: 1.385 m at the cowl down to 1.285 at the rolled front edge.
+ // bonnet (r14: Tools/tripofleet/jeep2_body.py at a0b03cb4e, hood_h from Y0 to Y1: 1.445 m at the cowl, z -0.455, down to 1.22 at the
+ // rolled front edge, z -1.582) and the raised centre panel 8 mm over it. The source Tripo Jeep: its hood faces above 1.31 and the
+ // grille's top at 1.43 (jeep_lookdev.py). The old exported truck: 1.15, as before. JEEP2-ROUND2-20261122: the round-15 body
+ // (FS47Truck::Jeep2R15, told by its own size) has the four-view's lower, flatter bonnet: 1.385 m at the cowl down to 1.285 at the rolled
+ // front edge (jeep2_body.py now: HOOD0, HOOD_FALL). Both exports read back (22 Nov) where the game puts things, at the prints' x +-0.1
+ // and the foot's x 0.08 over every print's z and the middle: the panel is at this height to 0.1 mm. Only the centre crease, within
+ // 1.6 cm of x 0, stands 11 to 14 mm higher, and the find's point (HoodMid with PrintLift, on x 0) is still a millimetre over it.
  constexpr double JeepCowl=.455,JeepNose=1.582;
  double HoodTop(const FS47Truck& T,double Z)
  {
