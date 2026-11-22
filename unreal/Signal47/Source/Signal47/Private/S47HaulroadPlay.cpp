@@ -135,6 +135,8 @@ struct FS47HaulWorld
  double TipTry=0,CbNext=0,ClawNext=0,RabbitAge=-1;
  FVector2D RabbitFrom=FVector2D::ZeroVector,RabbitDir=FVector2D(-1,0);
  bool bLift=false;double EyeWas=1.62,MoveWas=1;
+ // The hood's find near and not made (seconds), and the night its reason was last said in the log (SCEN-N-FIX2-20261122).
+ double HoodTry=0;int32 HoodSaid=-1;
  void ForAll(TFunctionRef<void(FC&)> Fn)
  {
   for(FC& C:Body)Fn(C);
@@ -752,9 +754,22 @@ void FS47Happenings::StepHaulroad(double Dt)
   if(bShow&&!Driving()&&Haul.HoodFound<Haul.HoodNight())
   {
    // Seen on the hood's paint by the lamp; the truck they are on is not in the way of them (its old body, retired under the Jeep and
-   // hidden, still stops a line of sight), anything else between is.
+   // hidden, still stops a line of sight; and its hidden boarding box round it, which SeenLit looks past with OwnObj), anything else is.
    const FVector Mid=Truck->LocalToWorld(HoodMid(*Truck)+FVector(0,PrintLift,0));
-   if(Near(Mid,3.)&&SeenLit(Cam,Mid,5,55,LitGround,nullptr,&Truck->Group))
+   const bool bNear=Near(Mid,3.);
+   const bool bFound=bNear&&SeenLit(Cam,Mid,5,55,LitGround,nullptr,&Truck->Group);
+   // SCEN-N-FIX2-20261122: two seconds beside the hood without the find, once a night: why (in view, the lamp on it; what stops the
+   // line SeenLit names itself, the first times).
+   Hw.HoodTry=bNear&&!bFound?Hw.HoodTry+(FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.):0.;
+   if(Hw.HoodTry>2.&&Hw.HoodSaid!=Haul.HoodNight())
+   {
+    Hw.HoodSaid=Haul.HoodNight();
+    const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;const FVector To=Mid-Cam.Pos;
+    const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));
+    UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: by the hood %.1f s and its prints not found: %.2f m off, %.0f deg from the view (%s), the lamp %s, %s, the eye %.2f m over them"),
+     Hw.HoodTry,To.Size(),Off,S47Facing(Cam,Mid,5,55)?TEXT("in view"):TEXT("NOT in view"),Lamp&&Lamp->bOn&&!Lamp->Dead()?TEXT("on"):TEXT("OFF"),bDay?TEXT("by day"):TEXT("at night"),-To.Y);
+   }
+   if(bFound)
    {
     Haul.HoodFound=Haul.HoodNight();const FString K=Key(TEXT("hoodprints"),Haul.HoodNight());
     F->RecordEvidence(K,FS47Haulroad::HoodPrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.HoodNight());
