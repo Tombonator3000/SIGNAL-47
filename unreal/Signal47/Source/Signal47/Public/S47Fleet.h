@@ -20,6 +20,12 @@ public:
  bool IsTripoJeep()const{return bTripoJeep;}
  /** JEEP2-20261117: the Jeep modelled to Tom's references (cab, body and wheels) is the one installed. */
  bool IsJeep2()const{return bJeep2;}
+ /** JEEP2-ROUND2-20261122: how far Jeep 2's body reaches from the truck's centre along the ground, metres, measured on its mesh at
+  *  install (r14: 2.23, its spare clamp past the truck's 2.12; r15: 2.11). Under R15Reach it is the round-15 body, whose lower bonnet
+  *  the game's bonnet heights follow (FS47Truck::Jeep2R15). 0: not Jeep 2. */
+ double Jeep2Reach()const{return Jeep2ReachM;}
+ static constexpr double R15Reach=2.17;
+ bool IsJeep2R15()const{return bJeep2&&Jeep2ReachM>0&&Jeep2ReachM<R15Reach;}
  /** JEEP2-LAMPS-20261118 (Tom, 18 November: "de ekstra lysene skal være modellert og kun settes på når de blir kjøpt"): Jeep 2's
   *  two bought lamp sets, each a part of its own (SM_Jeep2_RoofBar: four round lamps on the roll hoop; SM_Jeep2_DrivingLamps: two on
   *  the front bumper). Hidden on the stock truck; SetAuxLamps shows a set and lets its lens slot (M_Jeep2_AuxLens) follow the
@@ -35,6 +41,7 @@ public:
 private:
  friend class FS47TripoFleet;
  bool bTripoJeep=false,bJeepCab=false,bJeepWheels=false,bJeep2=false;
+ double Jeep2ReachM=0;
  FS47Obj JeepSteering;
  FVector JeepHeadlamps[2];
  bool bReady=false;

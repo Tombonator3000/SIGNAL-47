@@ -1,18 +1,13 @@
 // core/readAloud.ts and core/narrationBanks.ts, in the source's order.
 #include "S47ReadAloud.h"
 
-#include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Internationalization/Regex.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "S47Audio.h"
-#include "S47Docs.h"
-#include "S47Opening.h"
 #include "S47WebAudio.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47ReadAloud, Log, All);
 
@@ -21,38 +16,6 @@ namespace
 	constexpr int32 MAX_BUFFERS = 4;
 	constexpr int64 MAX_BYTES = 32 * 1024 * 1024;
 	constexpr int32 MAX_RESOLVED = 128;
-
-	// Imported URLs are the bank's WAVE files (Scripts/audio-raw.py), listed once per folder.
-	// Only the recording being read is loaded and decoded, never the whole library.
-	void LoadBank(const TCHAR* Name, FS47ReadingBank& Into)
-	{
-		const FString RawDir = FPaths::ProjectContentDir() / TEXT("Audio/Raw");
-		FString Text; TSharedPtr<FJsonObject> Voices;
-		if (!FFileHelper::LoadFileToString(Text, *(RawDir / TEXT("voices.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Voices) || !Voices) return;
-		const TSharedPtr<FJsonObject>* B = nullptr;
-		const TSharedPtr<FJsonObject>* Cat = nullptr;
-		if (!Voices->TryGetObjectField(Name, B) || !B || !*B || !(*B)->TryGetObjectField(TEXT("catalog"), Cat) || !Cat || !*Cat) return;
-		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
-		if (!(*Cat)->TryGetArrayField(TEXT("clips"), List) || !List) return;
-		// the WAVE files there (one listing of the folder, not a look for each of some 1500 files)
-		TSet<FString> Have;
-		{
-			TArray<FString> Found;
-			IFileManager::Get().FindFiles(Found, *(RawDir / TEXT("voice") / Name), TEXT("wav"));
-			for (const FString& F : Found) Have.Add(FString(TEXT("voice/")) + Name + TEXT("/") + F);
-		}
-		for (const TSharedPtr<FJsonValue>& V : *List)
-		{
-			const TSharedPtr<FJsonObject> O = V->AsObject();
-			if (!O) continue;
-			FS47ReadingClip C;
-			O->TryGetStringField(TEXT("id"), C.Id); O->TryGetStringField(TEXT("text"), C.Text);
-			O->TryGetNumberField(TEXT("duration"), C.Duration); O->TryGetStringField(TEXT("file"), C.File);
-			FString Raw;
-			if (O->TryGetStringField(TEXT("raw"), Raw) && Have.Contains(Raw)) Into.Urls.Add(C.File, RawDir / Raw);
-			Into.Clips.Add(MoveTemp(C));
-		}
-	}
 
 	FString InitialCaseAlternative(const FString& Text)
 	{
@@ -237,20 +200,6 @@ TArray<FString> S47Reading::DocumentReadingParagraphs(const FString& Text)
 	}
 	Take(Joined.Mid(From));
 	return Out;
-}
-
-const FS47ReadingBank& S47Reading::SerlingBank()
-{
-	// clips: [...clips, ...openingClips]; urls from both (the opening's last)
-	static const FS47ReadingBank B = []
-	{
-		FS47ReadingBank S;
-		S.Label = TEXT("The Night Narrator");
-		LoadBank(TEXT("serling"), S);
-		LoadBank(TEXT("serling-intro"), S);
-		return S;
-	}();
-	return B;
 }
 
 // ---------- ReadAloud ----------
@@ -604,17 +553,7 @@ bool FS47ReadAloud::SelfTest(TArray<FString>& Lines)
 	Check(S.State() == TEXT("idle") && Done == 2 && S.RunId() != Run, TEXT("stop settles the reading and starts a new run"));
 	IFileManager::Get().Delete(*Wav);
 
-	// the banks themselves, when their recordings are in this build (Scripts/audio-raw.py); what they
-	// have is written in the log as well
-	auto Info = [&Lines](const FString& S) { Lines.Add(TEXT("INFO readAloud: ") + S); UE_LOG(LogS47ReadAloud, Display, TEXT("S47: readAloud self test: %s"), *S); };
-	const FS47ReadingBank& Se = S47Reading::SerlingBank();
-	Info(FString::Printf(TEXT("Serling %d clips (%d with recordings)"), Se.Clips.Num(), Se.Urls.Num()));
-	if (Se.Urls.Num())
-	{
-		FS47ReadAloud Narrator(nullptr, Se);
-		Check(Narrator.Available(FS47Opening::Paragraphs()), TEXT("the narrator has the opening card's five paragraphs"));
-		const FS47Doc Log = S47Docs::ShiftLog();
-		Info(FString::Printf(TEXT("the shift log's transcript %s for the narrator"), Narrator.Available({ Log.Transcript }) ? TEXT("recorded") : TEXT("not recorded")));
-	}
+	// (VOICE-CLONES-20261122: no narrator's bank is in the build since the Serling clone went; a designed voice's bank, when there
+	// is one, is checked here against the opening card's five paragraphs, as the Serling bank was)
 	return bOk;
 }

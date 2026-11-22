@@ -3837,7 +3837,7 @@
   },
   {
    "id": "RA_night_line_8",
-   "text": "Jack Nicklaus, forty-six years old, took the Masters this afternoon. Thirty on the back nine. My uncle says he called it. My uncle calls everything.",
+   "text": "A veteran of forty-six took the Masters this afternoon. Thirty on the back nine. My uncle says he called it. My uncle calls everything.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:72",
    "channel": "radio",
    "pack": "story",

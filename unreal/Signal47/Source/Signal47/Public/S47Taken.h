@@ -57,6 +57,7 @@ public:
  bool Gate(bool bForced=false);
  const class FS47FreeformSession* GateSession=nullptr;
  int32 GateAsked=0,GateRefused=0;
+ int32 GateOpenNight=-1; // the night whose open gate is already logged (Gate is asked every tick by some callers); reset when a taking begins
  // SCEN-PUMP-20261122: a caller's own terms for the taking it is about to begin (TakeNow), used once when the time goes (Apply) and then
  // let go; unset, the taker's own (Terms). The caller lets go of what it set when its taking was refused or is over.
  TOptional<FS47TakenTerms> NextTerms;

@@ -1,7 +1,7 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
 // paths are US47Chapter1's, moved here unchanged; the Story session's go back to chapter one.
-#include "S47Happenings.h"
 #include "S47PhotoLab.h"
+#include "S47Happenings.h"
 
 #include "S47Album.h"
 #include "S47PhotoOwn.h"

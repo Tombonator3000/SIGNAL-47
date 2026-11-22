@@ -122,8 +122,10 @@ void FS47Happenings::StepCe5(double Dt)
  FVector FigAt=FVector::ZeroVector;const bool bFigAt=Ce5L.Up()&&WorldOf(Ce5AtX,Ce5AtZ,FigAt);
  In.bSeen=bFigAt&&FindProp(Body)&&SeenLit(FigAt+FVector(0,1.4,0),FS47Ce5Lights::SeenM,30,LitOwn,Body);
  In.bRecording=F->Tape&&F->Tape->Recording();
- // The flashlight's pattern while it stands (the truck's spotlight too, aimed at it): the same count as the lights over the dishes.
- In.Flashes=S47CloseEncounter::SignalStep(Ce5Signal,M->Night->Flashlight&&M->Night->Flashlight->bOn&&!M->Night->Flashlight->Dead(),F->TruckLamp.Get(),FigAt,Ce5L.Up()&&bFigAt&&In.bSeen,M->T);
+ // The flashlight's pattern while it stands (the truck's spotlight too, aimed at it, and the headlights blinked at it from the cab:
+ // HEADLIGHT-BLINK-20261122): the same count as the lights over the dishes.
+ const FS47Truck* Driven=Driving()&&M->World?M->World->CabTruck():nullptr;
+ In.Flashes=S47CloseEncounter::SignalStep(Ce5Signal,M->Night->Flashlight&&M->Night->Flashlight->bOn&&!M->Night->Flashlight->Dead(),F->TruckLamp.Get(),FigAt,Ce5L.Up()&&bFigAt&&In.bSeen,M->T,S47CloseEncounter::HeadBlinkOf(Driven,FigAt));
  const FS47Ce5Lights::EPhase Was=Ce5L.Phase();
  const FS47Ce5Lights::FOut O=Ce5L.Step(Dt,In);
  if(Ce5L.Phase()!=Was)

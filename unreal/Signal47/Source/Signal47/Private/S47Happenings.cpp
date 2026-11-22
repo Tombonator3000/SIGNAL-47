@@ -104,6 +104,8 @@
 #include "S47Unlocks.h"
 #include "S47CloseEncounter.h"
 #include "S47Openings.h"
+#include "S47FigureRig.h"
+#include "Components/MaterialBillboardComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -823,6 +825,12 @@ struct FS47Happenings::FProp
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Glints;
  // PT-NORDIC-COSMIC-20261109: the Cosmic one's light on a part that is its body (S47TripoNew::AddCosmicGlow), stepped while shown.
  TArray<S47TripoNew::FCosmicGlow> Cosmic;
+ // RIG-NORDIC-COSMIC-20261122: the Nordic's or the Cosmic one's own rig and clips over its static body (Parts[0], undrawn under it:
+ // S47FigureRig.h), stepped while shown; null without them in this build (the static body drawn as before).
+ TSharedPtr<FS47FigureRig> Rig;
+ // Its rig is not made yet: the prop was built with s47.alien.RigNordicCosmic 0 (nothing of the rig loaded for the static look), and
+ // ShowProp makes it the first time the figure comes into view with it 1. Tried once.
+ bool bRigLater=false;
  // D37-LAST-20261109: the dust devil's air (S47Hap::DevilPuff), real volumetric fog in place of stacked discs; posed and shown with it.
  TArray<TWeakObjectPtr<ULocalFogVolumeComponent>> Air;
  // D45-20261110: a ring's coals ("embers"): their three materials, each with its own glow and flicker (StepEmbers), and the smoke over
@@ -2286,6 +2294,13 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  const int32 Parent=Here==TEXT("saro")||Here==TEXT("motel")?W->Handle(TEXT("ext.group")):Here==TEXT("road")||Here==TEXT("diner")?W->Handle(TEXT("world.legs.road.area.group")):-1;
  auto Made=MakeUnique<FProp>();FProp& P=*Made;P.Kind=Kind;P.Area=Here;P.UseId=UseId;
  TMap<uint64,UMaterialInstanceDynamic*> Paint;
+ // RIG-NORDIC-COSMIC-20261122 (S47FigureRig): the Nordic and the Cosmic one on their own rig when this build has it; the Cosmic one's
+ // light then goes on the rig, and on the static body only if the rig cannot be made (or when s47.alien.RigNordicCosmic shows it).
+ // Made now only when s47.alien.RigNordicCosmic asks for it: at 0 its skin, clips and stars are not loaded for a look that hides them
+ // (the static body keeps its own light), and ShowProp makes the rig if a later showing asks for it (FProp::bRigLater).
+ const bool bRigWanted=S47FigureRig::Wants(Kind,[](const TCHAR* Path){return S47Hap::Exists(Path);});
+ const bool bRigNow=bRigWanted&&S47FigureRig::On();
+ P.bRigLater=bRigWanted&&!bRigNow;
  for(const FPiece& Pc:Spec)
  {
   if(!Exists(Pc.Mesh))continue;
@@ -2334,7 +2349,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
     UE_LOG(LogS47Happen,Display,TEXT("S47: crawler eyeshine from its bounds %s .. %s"),*B.Min.ToString(),*B.Max.ToString());
    }
   // The Cosmic one's light and stars (PT-NORDIC-COSMIC-20261109), children of its body: hidden with it until it is shown.
-  if(S47TripoNew::IsCosmic(Mesh->GetName())){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,C,Glow))P.Cosmic.Add(Glow);}
+  if(S47TripoNew::IsCosmic(Mesh->GetName())&&!bRigNow){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,C,Glow))P.Cosmic.Add(Glow);}
   FProp::FPart Part;Part.C=C;Part.At=Pc.At;Part.Size=Pc.Size;Part.Yaw=Pc.Yaw;Part.Pitch=Pc.Pitch;Part.Roll=Pc.Roll;Part.bHit=Pc.bHit&&!UseId.IsEmpty();Part.Glow=Pc.Glow>0&&Pc.Size.X==Pc.Size.Y&&Pc.Size.Y==Pc.Size.Z;
   if(Part.bHit&&Parent>=0)
   {
@@ -2363,6 +2378,12 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   Sp->SetLightingChannels(false,true,false);Sp->SetCastShadows(false);Sp->SetIndirectLightingIntensity(0);Sp->SetVolumetricScatteringIntensity(0);
   Sp->SetAffectTranslucentLighting(false);Sp->SetLightColor(FLinearColor(1.f,.9f,.72f));Sp->SetVisibility(false);Sp->RegisterComponent();
   P.FarBeam=Sp;
+ }
+ // RIG-NORDIC-COSMIC-20261122: the rig over the static body, made now that the body has its light channels (the far beam lights both).
+ if(bRigNow&&!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get())
+ {
+  P.Rig=FS47FigureRig::Make(W,Fig,Kind);
+  if(!P.Rig&&S47TripoNew::IsCosmic(Fig->GetStaticMesh()->GetName())){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,Fig,Glow))P.Cosmic.Add(Glow);}
  }
  // D37-LAST-20261109: the dust devil is air, not discs. Dust coloured, dense in the middle and soft at the rim, no height fog (so the
  // puffs keep their own shape), a faint glow of their own like the farm's ground fog so that it reads against the land without a lamp.
@@ -2601,6 +2622,14 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
   Fx->Activate(true);
  }
  for(const FS47Obj& H:P.Hits)if(H.W==M->Web.Get()&&H)M->Web->SetVisible(H.I,bHere);
+ // RIG-NORDIC-COSMIC-20261122: a figure built with s47.alien.RigNordicCosmic 0 gets its rig the first time it comes into view with it 1
+ // (once: if it cannot be made, the static body stays drawn with the light it was built with). Before its parts are shown, so that the
+ // rig's skin is shown with them as when it is made with the prop.
+ if(bHere&&P.bRigLater&&S47FigureRig::On())
+ {
+  P.bRigLater=false;
+  if(!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get())P.Rig=FS47FigureRig::Make(M->Web.Get(),Fig,P.Kind);
+ }
  for(FProp::FPart& Pt:P.Parts)if(UStaticMeshComponent* C=Pt.C.Get())
  {
   // With its children: the eye's dots on it (P.Glints) show and hide with the body, and S47EyeGlint::Step reads that.
@@ -2616,6 +2645,21 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
  {
   PropBeam(P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);
   PropSheen(P,0,0.f);
+ }
+ // RIG-NORDIC-COSMIC-20261122 (S47FigureRig): a figure on its own rig comes in the look s47.alien.RigNordicCosmic asks for now, posed
+ // before it is drawn (never a frame in its rest pose); put away, it comes fresh the next time. The static body's own light is made
+ // when the static body is the one drawn, and its stars are hidden under the rig.
+ if(P.Rig)
+ {
+  if(bHere)
+  {
+   const bool bRig=S47FigureRig::On();
+   P.Rig->Use(bRig);
+   if(!bRig&&P.Cosmic.IsEmpty()&&!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get()){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(M->Web.Get(),Fig,Glow))P.Cosmic.Add(Glow);}
+   for(const S47TripoNew::FCosmicGlow& G:P.Cosmic)for(const TWeakObjectPtr<UMaterialBillboardComponent>& Star:G.Stars)if(UMaterialBillboardComponent* B=Star.Get())B->SetHiddenInGame(bRig);
+   if(bRig)P.Rig->Step(0.,P.Yaw,P.Foot,FS47Cam::Of(M->Player).Pos,true);
+  }
+  else P.Rig->Hide();
  }
 }
 void FS47Happenings::PropBeam(FProp& P,const FVector& From,const FVector& Aim,double Cd,double Radius)
@@ -2635,6 +2679,8 @@ void FS47Happenings::PropBeam(FProp& P,const FVector& From,const FVector& Aim,do
 void FS47Happenings::PropSheen(FProp& P,uint32 Colour,float Brightness)
 {
  const float B=FMath::IsFinite(Brightness)?FMath::Clamp(Brightness,0.f,4.f):0.f;
+ // RIG-NORDIC-COSMIC-20261122: on a figure's own rig the pale goes onto its skin's emissive (the overlay is not made for a skin).
+ if(P.Rig)P.Rig->SetSheen(Colour,B);
  if(B<=.001f&&P.SheenNow<=.001f)return;
  UMaterialInstanceDynamic* D=P.Sheen.Get();
  if(!D&&B>.001f)
@@ -2667,6 +2713,7 @@ FString FS47Happenings::PropWhere(const FString& Kind) const
    for(const USceneComponent* K:C->GetAttachChildren())if(K)Out+=FString::Printf(TEXT(" {child %s vis %d at %s}"),*K->GetName(),K->IsVisible()?1:0,*K->GetComponentLocation().ToString());
   }
  if(const USpotLightComponent* Sp=P->FarBeam.Get())Out+=FString::Printf(TEXT(" beam vis %d %.0f cd at %s"),Sp->IsVisible()?1:0,Sp->Intensity,*Sp->GetComponentLocation().ToString());
+ if(P->Rig)Out+=TEXT(" ")+P->Rig->Describe(); // RIG-NORDIC-COSMIC-20261122
  return Out;
 }
 // NIGHT31-PLACES-20261114: a prop's lamps at K of their strength (a lamp that sways, a flare that sputters), while it is shown.
@@ -3537,6 +3584,16 @@ void FS47Happenings::Step(double Dt)
  // N1110 (rhythm): a false alarm in the evening, the ease eight to ten minutes after a danger
  if(!Calm)Calm=MakeShared<FS47Calm>(M);
  Calm->Step(Dt);
+ // RIG-NORDIC-COSMIC-20261122: the Nordic and the Cosmic one on their own clips while shown (S47FigureRig), last, after every scenario
+ // has posed its props this frame: turned to where the prop is turned, the head first, walking or running only when it really goes.
+ {
+  bool bEye=false;FVector EyeAt=FVector::ZeroVector;
+  for(const auto& P:Props)if(P&&P->bShown&&P->Rig&&P->Rig->Drawn())
+  {
+   if(!bEye){bEye=true;EyeAt=FS47Cam::Of(M->Player).Pos;}
+   P->Rig->Step(Dt,P->Yaw,P->Foot,EyeAt,false);
+  }
+ }
 }
 
 // Tom, 8 November: something every night, also between eleven and one. If nothing has come by half past twelve, the best of these that
@@ -3711,7 +3768,7 @@ void FS47Happenings::StepLull()
  {
   if(UneaseDone.Contains(I)||I==2||I==19||!(FloorUneaseWhere(I)&Sit))continue;
   FString Why;
-  if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Done(UneaseId(I));return;}
+  if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),S47M1::UneaseNoticed()?UneaseSerial:++Serial);Done(UneaseId(I));return;}
  }
  if(bHeardFirst)TrySmall(2);
 }
@@ -3863,7 +3920,7 @@ void FS47Happenings::StepFloor()
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
   FString Why;
   bFloorTry=true;const bool bWent=FireUnease(I,false,Why);bFloorTry=false;
-  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));LeaveFloorTrace(UneaseId(I));return;}
+  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),S47M1::UneaseNoticed()?UneaseSerial:++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));LeaveFloorTrace(UneaseId(I));return;}
   Tried.Add(FString::Printf(TEXT("unease %d: %s"),I+1,*Why));
  }
  for(;K<Order.Num();++K)if(TryEvent(Order[K]))return;
@@ -6176,7 +6233,8 @@ bool FS47Happenings::StepMore(double Dt)
    double Yaw=0;FVector Next;
    if(bStand){const FVector To=PlayerAt()-At;Yaw=FMath::Atan2(To.X,To.Z);}
    else if(WorldOf(X-Glimpse.Side*Right,Now.Z+Now.Yaw*FMath::Abs(PaceV)*S47RoadGlimpse::RunOutSeconds(Glimpse)/S47RoadGlimpse::EdgeM,Next))Yaw=FMath::Atan2(Next.X-At.X,Next.Z-At.Z);
-   PoseProp(*P,At+FVector(0,S47RoadGlimpse::Bob(Glimpse,Now.Age),0),Yaw);
+   // (RIG-NORDIC-COSMIC-20261122: on its own rig its steps are its run's, not the drawn bob's)
+   PoseProp(*P,At+FVector(0,P->Rig&&P->Rig->Drawn()?0.:S47RoadGlimpse::Bob(Glimpse,Now.Age),0),Yaw);
   }
   if(P)ShowProp(*P,bShow);
   // In the truck's lights (their near throw, or the far reach straight ahead): its far beam, from the lamps, the pair's 2 x 4200 cd
@@ -6806,7 +6864,8 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
  }
  if(bLasting)Uneasy=U;
  if(!bForced){UneaseDone.AddUnique(I);UneaseLast.Add(I,FS47FreeformSession::NightOf(Clock));UneaseClock=Clock;if(I==2||I==19)UneaseOnce.AddUnique(Id);}
- Noticed();
+ if(!bForced&&S47M1::UneaseNoticed()){UneaseSerial=++Serial;Noticed(Id,-1,TEXT("unease"),UneaseSerial);} // M1-UNEASENOTICED-20261122
+ else Noticed();
  // Counted as a start, and followed by the short rest like anything else (one that lasts, when it is over: EndUneasy).
  if(M->Rhythm){M->Rhythm->Began(TEXT("unease"));if(!bLasting&&!bForced)M->Rhythm->Ended(TEXT("unease"));}
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d %s day %d %s in %s%s, %d tonight"),I+1,*Id,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area(),bForced?TEXT(", F10"):TEXT(""),UneaseDone.Num());
@@ -8271,6 +8330,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   Check(bFull&&bNone&&bPart,TEXT("CRIT6: the pickup's reward, the geiger jar and the stuck rig say what they paid, and past the week's cap say so with no dollar promised"));
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
+ OK&=S47FigureRig::SelfTest(Lines); // (RIG-NORDIC-COSMIC-20261122: the Nordic's and the Cosmic one's clips by name, the turn, the gait, the fallback)
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
  OK&=S47FigureLife::SelfTest(Lines); // FIGURE-LIFE-20261122: J to N given life by code (s47.scen.Life)
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
@@ -8551,7 +8611,9 @@ void FS47Happenings::StepSignal()
   return;
  }
  // SPOTLIGHT-CE5-20261118: or the truck's hand spotlight, shining from the cab and pointed roughly at the lights (S47CloseEncounter::SpotAims)
- if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T))
+ // HEADLIGHT-BLINK-20261122: or the headlights blinked from the cab, the truck pointed at them (FS47Truck::Blink, s47.truck.Blink)
+ const FS47Truck* Driven=M->World&&M->World->bDriving?M->World->CabTruck():nullptr;
+ if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T,S47CloseEncounter::HeadBlinkOf(Driven,Now.At)))
   if(M->Freeform->AnswerLights(Flashes,Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title)){SignalBack=Flashes*2;SignalNext=M->T+1.2;}
 }
 
