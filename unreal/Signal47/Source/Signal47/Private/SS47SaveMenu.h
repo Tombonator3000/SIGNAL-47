@@ -53,6 +53,14 @@ namespace S47SaveMenu
 	// SAVE-SAFETY-20261117: "CASE 2 (DAY 4)" (the newest save's day, else its chapter), and the question NEW GAME asks over a case
 	FString CaseLabel(int32 CaseId, const TArray<FS47SaveMeta>& Metas);
 	FString ArchiveQuestion(int32 CaseId, const TArray<FS47SaveMeta>& Metas);
+	// SAVE-VHS-20261122: the tape rack's words. The spine's label ("NIGHT 4 · SARO · 02:14"; the chapter for an old save), the sleeve's
+	// synopsis (the save's own, else a line from its chapter and date), the tape counter ("0:42:17": the play time, else the clock),
+	// and whether a save reads as a chewed tape (nothing in it is readable: it cannot be played).
+	FString TapeLabel(const FS47SaveMeta& M, bool bCasePrefix = false);
+	FString SynopsisOf(const FS47SaveMeta& M);
+	FString Counter(const FS47SaveMeta& M);
+	bool Chewed(const FS47SaveMeta& M);
+	bool Vhs();                                       // s47.ui.SaveVhs (0: the old cards exactly)
 }
 
 class SS47SaveMenu : public SCompoundWidget
@@ -94,6 +102,24 @@ private:
 	TArray<FS47SaveMeta> CardMetas(int32 C) const;
 	const FS47SaveMeta* Shown(int32 C) const;          // the save the card shows: the one chosen in it, else its newest
 	void Render();
+	// SAVE-VHS-20261122: the tape rack. RackIdx: the rack's rows as indexes into Metas (INDEX_NONE: a blank tape), rebuilt when a card or the
+	// saves change (never per frame); Slide: each tape's eased offset out of the rack; NoiseT: seconds since the selection moved (-1: still).
+	bool bVhs = false;
+	TArray<int32> RackIdx;
+	TArray<float> Slide;
+	double NoiseT = -1;
+	TArray<FText> RowLabelT, RowNumT;  // the rack's words, made when the selection or the saves change (never per frame)
+	FText SleeveT, SleeveHeadT, ScreenNoteT;
+	FString CounterS;
+	const FSlateBrush* ThumbBrush = nullptr;
+	bool StackNav() const { return bVhs && O.Mode != TEXT("load"); } // save and new: the rack is the slots (the cases), up and down choose
+	void Rebuild();
+	int32 SelIdx() const;
+	const FS47SaveMeta* TapeMeta(int32 I) const;
+	const FS47SaveMeta* SelMeta() const { return TapeMeta(SelIdx()); }
+	TSharedRef<SWidget> VhsBody();
+	TSharedRef<SWidget> TapeRow(int32 I);
+	void PlayTape(const TCHAR* Name, float Gain, float Rate);
 	TSharedRef<SWidget> CardWidget(int32 C);
 	void Pick(int32 C, int32 R);
 	void Activate();

@@ -2119,6 +2119,23 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	Card.Place = PlaceName();
 	Card.Clock = M->Evening && M->Evening->Commute() ? FString(TEXT("Late afternoon")) : bPrologue ? FString(M->Story && M->Story->bEveningTimeline ? TEXT("00:13") : TEXT("02:13")) : S47Text::ClockText(M->Story ? M->Story->Clock() : 0, false);
 	Card.Playtime = M->Playtime;
+	// SAVE-VHS-20261122: the sleeve's few lines, from what the game holds now (Freeform only; a story save gets its line from its chapter)
+	if (M->IsFreeform() && M->Freeform)
+	{
+		FS47SynopsisIn In;
+		In.Night = M->Freeform->Day(); In.Place = Card.Place; In.Clock = Card.Clock;
+		if (M->Freeform->Happenings)
+		{
+			M->Freeform->Happenings->SaveGlance(In.Seen, In.bNoticed);
+		}
+		In.bCaseOpen = M->Freeform->FocusedFieldCase() >= 0 || !M->Freeform->DeadlineLine().IsEmpty();
+		for (int32 I = M->Freeform->DaleAsks().Num() - 1; I >= 0; --I) // the last ask still open tonight
+		{
+			const auto& A = M->Freeform->DaleAsks()[I];
+			if (!A.bDone && A.Night == In.Night) { In.AskKind = A.Kind; break; }
+		}
+		Card.Synopsis = S47Saves::Synopsis(In);
+	}
 	// the picture without what stands over you on waking (story/abduction.ts)
 	const bool bOver = M->Away && M->Away->HideOver(true);
 	const double ThumbNow = FPlatformTime::Seconds();
