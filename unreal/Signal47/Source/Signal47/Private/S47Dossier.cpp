@@ -20,9 +20,9 @@ namespace Tables
  // DOSSIER-23-20261122 (lane C1): slice 3's consequences, each back to before with 0, and the stamp that says what a find did (S47Dossier.h)
  TAutoConsoleVariable<int32> CvNaming(TEXT("s47.dossier.Naming"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file of the unknown is named, and two are filed as one (and taken out again until 08:00), at the binder in the records room. 0 as before (slice 2): the UNKNOWNS divider is read only there too. Names and filings a save already has are kept, shown and counted either way."));
  TAutoConsoleVariable<int32> CvFiledPay(TEXT("s47.dossier.FiledPay"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file FILED (named, at HABITS) gives the $5 field allowance once, under the week's cap. 0 as before: no allowance for it (none is owed later either way: a file is paid when it is filed while this is 1)."));
- TAutoConsoleVariable<int32> CvWardCount(TEXT("s47.dossier.WardCount"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 Dr. Ward's review gives one point for two of the near three filed each in a file of its own, two for all three, with her line on it. 0 as before: the files filed count for nothing with her."));
+ TAutoConsoleVariable<int32> CvWardCount(TEXT("s47.dossier.WardCount"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 Dr. Ward's review gives one point for two of the near three filed each in a file of its own, two for all three, with her line on it. 0 as before: the files filed count for nothing with her, and no slip, stamp or sheet says a file filed goes to her review (DOSSIER-23-20261122)."));
  TAutoConsoleVariable<int32> CvHabitThoughts(TEXT("s47.dossier.HabitThoughts"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file at HABITS comes to mind as the player's own thought, once a night a file (its dark hour coming up on a night out; the lamp raised near one whose answer to the lamp it holds). 0 as before: no such thought."));
- TAutoConsoleVariable<int32> CvLoudStamp(TEXT("s47.dossier.LoudStamp"),1,TEXT("DOSSIER-23-20261122: 1 the stamp where evidence is logged also says when the find has put its file beside another (\"Kept beside UNKNOWN 1 now.\") and when it has filed a file already named (\"Filed under its name. It goes to Dr. Ward's review.\"). 0 the stamp as before: the file's number, the kind of evidence and the stage."));
+ TAutoConsoleVariable<int32> CvLoudStamp(TEXT("s47.dossier.LoudStamp"),1,TEXT("DOSSIER-23-20261122: 1 the stamp where evidence is logged also says when the find has put its file beside another (\"Kept beside UNKNOWN 1 now.\") and when it has filed a file already named (\"Filed under its name. It goes to Dr. Ward's review.\", the last sentence only with s47.dossier.WardCount 1). 0 the stamp as before: the file's number, the kind of evidence and the stage."));
  const TCHAR* const TypeIds[TypeN]={TEXT("shape"),TEXT("tape"),TEXT("ground"),TEXT("lamp"),TEXT("geiger"),TEXT("animals")};
  const TCHAR* const TypeLabels[TypeN]={TEXT("SHAPE"),TEXT("TAPE"),TEXT("GROUND"),TEXT("LAMP"),TEXT("GEIGER"),TEXT("ANIMALS")};
  const TCHAR* const StageWords[4]={TEXT(""),TEXT("OUTLINE"),TEXT("MARKS"),TEXT("HABITS")};
@@ -181,6 +181,9 @@ namespace Slice3
  // REVIEW (14 Nov, felt): that a file filed goes to Dr. Ward's review, and nothing more (never whether it counts)
  const TCHAR* const SheetFiled=TEXT("FILED UNDER ITS NAME AT HABITS. IT GOES TO DR. WARD'S REVIEW.");
  const TCHAR* const FiledSlip=TEXT("FILED UNDER ITS NAME. IT GOES TO DR. WARD'S REVIEW.");
+ // DOSSIER-23-20261122: s47.dossier.WardCount 0, her review counts nothing filed, so the line says the filing only
+ const TCHAR* const SheetFiledNoWard=TEXT("FILED UNDER ITS NAME AT HABITS.");
+ const TCHAR* const FiledSlipNoWard=TEXT("FILED UNDER ITS NAME.");
  const TCHAR* const SheetUnnamed=TEXT("AT HABITS. A NAME WRITTEN ON IT HERE FILES IT.");
  const TCHAR* const SheetUnnamedAway=TEXT("AT HABITS. A NAME WRITTEN ON IT AT THE BINDER IN THE RECORDS ROOM FILES IT."); // the reading copy
 }
@@ -362,14 +365,15 @@ int32 ShownNight(int32 Night)
  while(FString::FromInt(N).Contains(TEXT("47")))++N;
  return N;
 }
-FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder,bool bNaming)
+FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder,bool bNaming,bool bWard)
 {
  // slice 3: the player's own name for it, typed as he wrote it, and whether that files it
  FString Out=File.Name.IsEmpty()?FString():FString(Slice3::SheetName)+File.Name.ToUpper()+TEXT("\n");
  Out+=FString::Printf(TEXT("STAGE     %s\n"),*File.Stage);
  if(!File.Gave.IsEmpty())Out+=TEXT("          ")+File.Gave+TEXT("\n"); // LOOP-DOSSIER-GIVES-20261113: what the stage gave, under it
  // DOSSIER-23-20261122: with naming off (s47.dossier.Naming 0) nothing says that a name would file it; one filed already says so
- if(File.Stage==StageWord(EStage::Habits)&&(File.bFiled||bNaming))Out+=FString(TEXT("          "))+(File.bFiled?Slice3::SheetFiled:bAtBinder?Slice3::SheetUnnamed:Slice3::SheetUnnamedAway)+TEXT("\n");
+ // and (s47.dossier.WardCount 0) a file filed does not say it goes to Dr. Ward's review, which counts nothing then
+ if(File.Stage==StageWord(EStage::Habits)&&(File.bFiled||bNaming))Out+=FString(TEXT("          "))+(File.bFiled?(bWard?Slice3::SheetFiled:Slice3::SheetFiledNoWard):bAtBinder?Slice3::SheetUnnamed:Slice3::SheetUnnamedAway)+TEXT("\n");
  Out+=FString::Printf(TEXT("NIGHTS    %d / FIRST DAY %02d / LAST DAY %02d\n"),ShownNight(File.Nights),ShownNight(File.Opened),ShownNight(File.Latest));
  for(const FBox& One:File.Boxes)
  {
@@ -435,15 +439,15 @@ TArray<FString> Words()
  for(const FString& W:SuggestWords())Out.Add(W);
  for(int32 H=0;H<24;++H)Out.Add(HabitHourThought(H));
  for(const Slice3::FWord& W:Slice3::LampThoughts)Out.Add(W.Said);
- for(const TCHAR* W:{Slice3::NameRowWords,Slice3::Away,Slice3::Hint,Slice3::WhyShort,Slice3::WhyLetters,Slice3::WhyWords,Slice3::SheetName,Slice3::SheetFiled,Slice3::SheetUnnamed,Slice3::SheetUnnamedAway,Slice3::FiledSlip})Out.Add(W);
+ for(const TCHAR* W:{Slice3::NameRowWords,Slice3::Away,Slice3::Hint,Slice3::WhyShort,Slice3::WhyLetters,Slice3::WhyWords,Slice3::SheetName,Slice3::SheetFiled,Slice3::SheetUnnamed,Slice3::SheetUnnamedAway,Slice3::FiledSlip,Slice3::SheetFiledNoWard,Slice3::FiledSlipNoWard})Out.Add(W);
  for(int32 N=1;N<=MaxFiles;++N){Out.Add(MergeRow(N,true));Out.Add(MergeRow(N,false));Out.Add(TakeOutRow(N));Out.Add(MergeSlip(1,N));Out.Add(TakeOutSlip(1,N));}
  Out.Add(NameSlip(Titled(3,TEXT("Bare feet"))));Out.Add(MergedLine(TArray<int32>{2,MaxFiles}));
  // DOSSIER-23-20261122: the loud stamp, every way it can read (beside a numbered file and a named one, and filed)
- for(int32 N=1;N<=MaxFiles;++N)Out.Add(LoudStampOf(Stamp(N,EType::Tape,false,false,EStage::Marks),TArray<FString>{Titled(N,FString()),Titled(1,TEXT("Bare feet"))},true,true));
+ for(int32 N=1;N<=MaxFiles;++N)for(const bool bWard:{true,false})Out.Add(LoudStampOf(Stamp(N,EType::Tape,false,false,EStage::Marks),TArray<FString>{Titled(N,FString()),Titled(1,TEXT("Bare feet"))},true,true,bWard));
  {
   FFile Filed;Filed.Title=Titled(1,FString());Filed.Name=TEXT("Bare feet");Filed.Named=Titled(1,Filed.Name);Filed.Stage=StageWord(EStage::Habits);Filed.bFiled=true;
   Filed.Merged={3};Filed.MergedNight={12};Filed.Boxes.SetNum(TypeN);
-  Out.Add(Sheet(Filed,TArray<FString>()));
+  Out.Add(Sheet(Filed,TArray<FString>()));Out.Add(Sheet(Filed,TArray<FString>(),true,true,false)); // DOSSIER-23: s47.dossier.WardCount 0
   Out.Add(StampOf(Filed.Named,EType::Ground,false,false,EStage::Habits));Out.Add(HoursLineOf(Filed.Named,TArray<int32>{23,1}));
   Filed.bFiled=false;Out.Add(Sheet(Filed,TArray<FString>()));Out.Add(Sheet(Filed,TArray<FString>(),false));
   // REVIEW (14 Nov): a long game's nights, every way the sheet prints one (Lint: no number reads 47)
@@ -1375,7 +1379,7 @@ FString NameSlip(const FString& Title){return FString::Printf(TEXT("WRITTEN ON T
 FString MergeSlip(int32 Into,int32 From){return FString::Printf(TEXT("FILED AS ONE: UNKNOWN %d GOES IN UNKNOWN %d. IT CAN COME OUT AGAIN UNTIL 08:00."),From,Into);}
 FString TakeOutSlip(int32 Into,int32 From){return FString::Printf(TEXT("OUT AGAIN: UNKNOWN %d STANDS ON ITS OWN, BESIDE UNKNOWN %d."),From,Into);}
 FString AwayWords(){return Slice3::Away;}
-FString FiledWords(){return Slice3::FiledSlip;}
+FString FiledWords(bool bWard){return bWard?Slice3::FiledSlip:Slice3::FiledSlipNoWard;}
 FString NameHint(){return Slice3::Hint;}
 FString MergedLine(const TArray<int32>& Numbers)
 {
@@ -1390,13 +1394,13 @@ bool WardCountOn(){return Tables::CvWardCount.GetValueOnAnyThread()!=0;}
 bool HabitThoughtsOn(){return Tables::CvHabitThoughts.GetValueOnAnyThread()!=0;}
 bool LoudStampOn(){return Tables::CvLoudStamp.GetValueOnAnyThread()!=0;}
 FString BesideStamp(const FString& Title){return Title.IsEmpty()?FString():FString::Printf(TEXT(" Kept beside %s now."),*Title);}
-FString FiledStamp(){return TEXT(" Filed under its name. It goes to Dr. Ward's review.");}
-FString LoudStampOf(const FString& Stamp,const TArray<FString>& Beside,bool bFiledNow,bool bLoud)
+FString FiledStamp(bool bWard){return bWard?TEXT(" Filed under its name. It goes to Dr. Ward's review."):TEXT(" Filed under its name.");}
+FString LoudStampOf(const FString& Stamp,const TArray<FString>& Beside,bool bFiledNow,bool bLoud,bool bWard)
 {
  if(!bLoud||Stamp.IsEmpty())return Stamp;
  FString Out=Stamp;
  for(const FString& Title:Beside)Out+=BesideStamp(Title);
- if(bFiledNow)Out+=FiledStamp();
+ if(bFiledNow)Out+=FiledStamp(bWard);
  return Out;
 }
 // ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry, in the binder's typed words ----------
@@ -1784,6 +1788,11 @@ bool SelfTest(TArray<FString>& Lines)
   FFile Done=Unnamed;Done.bFiled=true;
   Check(Sheet(Done,TArray<FString>()).Contains(TEXT("FILED UNDER ITS NAME AT HABITS. IT GOES TO DR. WARD'S REVIEW."))&&FiledWords().Contains(TEXT("DR. WARD'S REVIEW"))&&!FiledWords().Contains(TEXT("COUNT")),
    TEXT("review (felt): a file filed says, on its sheet and on the slip, that it goes to Dr. Ward's review, and never whether it counts"));
+  // DOSSIER-23-20261122: s47.dossier.WardCount 0, her review counts nothing filed: the sheet and the slip say the filing only
+  const FString DoneNoWard=Sheet(Done,TArray<FString>(),true,true,false);
+  Check(DoneNoWard.Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n"))&&!DoneNoWard.Contains(TEXT("DR. WARD"))&&FiledWords(false)==TEXT("FILED UNDER ITS NAME.")
+   &&Sheet(Done,TArray<FString>(),false,true,false).Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n"))&&Sheet(Done,TArray<FString>(),true,false,false).Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n")),
+   TEXT("DOSSIER-23: with Dr. Ward's count off (s47.dossier.WardCount 0) a file filed says on its sheet and its slip that it is filed under its name, and nothing of her review"));
   Check(Here.Contains(TEXT(" HERE FILES IT."))&&!Away.Contains(TEXT(" HERE "))&&Away.Contains(TEXT("AT THE BINDER IN THE RECORDS ROOM")),
    TEXT("review: a file at HABITS with no name says where a name files it: here at the binder, or on the reading copy, at the binder in the records room"));
  }
@@ -2012,6 +2021,11 @@ bool SelfTest(TArray<FString>& Lines)
    &&LoudStampOf(Plain,Named,false,true)==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now.")&&LoudStampOf(Plain,TArray<FString>(),true,true)==Plain+FiledStamp()
    &&Loud==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now.")+FiledStamp()&&LoudStampOf(FString(),Named,true,true).IsEmpty()&&LintWords(TArray<FString>{Loud}).IsEmpty(),
    TEXT("DOSSIER-23: the loud stamp adds only that the file was put beside another (by its title) and that a named file was filed, in plain words; 0 gives the stamp as before"));
+  // s47.dossier.WardCount 0: the filing is stamped, without her review (it counts nothing then); LoudStamp 0 as before either way
+  Check(FiledStamp(false)==TEXT(" Filed under its name.")&&LoudStampOf(Plain,TArray<FString>(),true,true,false)==Plain+TEXT(" Filed under its name.")
+   &&LoudStampOf(Plain,Named,true,true,false)==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now. Filed under its name.")&&LoudStampOf(Plain,Named,true,false,false)==Plain
+   &&LoudStampOf(Plain,Named,false,true,false)==LoudStampOf(Plain,Named,false,true,true)&&FiledStamp(true).Contains(TEXT("Dr. Ward's review")),
+   TEXT("DOSSIER-23: with Dr. Ward's count off (s47.dossier.WardCount 0) the stamp says a named file is filed, and nothing of her review"));
   // a sheet at HABITS says that a name files it only while naming is on; one filed says so either way
   FFile AtHabits;AtHabits.Title=Titled(1,FString());AtHabits.Named=AtHabits.Title;AtHabits.Stage=StageWord(EStage::Habits);AtHabits.Boxes.SetNum(TypeN);
   const bool bSheetOn=Sheet(AtHabits,TArray<FString>(),true,true).Contains(Slice3::SheetUnnamed)&&!Sheet(AtHabits,TArray<FString>(),true,false).Contains(Slice3::SheetUnnamed)

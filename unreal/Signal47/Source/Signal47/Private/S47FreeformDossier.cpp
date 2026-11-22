@@ -92,7 +92,7 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
  for(const FIntPoint& Pair:Unknowns.Beside())
   if((Pair.X==Number||Pair.Y==Number)&&!PairsBefore.Contains(Pair))NowBeside.Add(Unknowns.TitleOf(Pair.X==Number?Pair.Y:Pair.X));
  const bool bFiledNow=Unknowns.Filed(Number)&&!(FiledBefore.IsValidIndex(Number-1)&&FiledBefore[Number-1]);
- LastDossierStamp=S47Dossier::LoudStampOf(Plain,NowBeside,bFiledNow,S47Dossier::LoudStampOn());
+ LastDossierStamp=S47Dossier::LoudStampOf(Plain,NowBeside,bFiledNow,S47Dossier::LoudStampOn(),S47Dossier::WardCountOn()); // WardCount 0: not "her review"
  const FString& Said=LastDossierStamp;
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: %s is %s in file %d (%s, opened by %s): %s"),*Key,S47Dossier::TypeId(Type),Number,S47Dossier::KindId(Kind),S47Dossier::KindId(Opener),*Said);
  if(M&&M->UI&&!bHoldStamp)M->UI->Toast(Said,Said.Len()>Plain.Len()?7.f:5.f); // PHOTO-OWN-20261120: held at the shutter
@@ -211,6 +211,7 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
  const TArray<FIntPoint> Pairs=Unknowns.Beside();
  const int32 Tonight=NightOf(Clock());
  Src.bNaming=S47Dossier::NamingOn(); // DOSSIER-23-20261122: s47.dossier.Naming 0, the divider is read only at the binder too (slice 2)
+ const bool bWard=S47Dossier::WardCountOn(); // DOSSIER-23-20261122: s47.dossier.WardCount 0, no sheet says a file filed goes to her review
  for(const S47Dossier::FFile& File:All)
  {
   // The photographs in the file, by the print each claim stands on now (the album's own id, as the OPS receipt names it).
@@ -233,7 +234,7 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
   }
   for(const FString& SourceId:File.Sources){const FString Entry=SourceEntry(SourceId);if(!Entry.IsEmpty())Typed.Entries.Add(Entry);}
   S47Binder::FUnknownIn Sheet;Sheet.Number=File.Number;Sheet.Title=File.Title;Sheet.Stage=File.Stage;Sheet.Opened=File.Opened;Sheet.Latest=File.Latest;Sheet.bAtMarks=File.bAtMarks;
-  Sheet.Body=S47Dossier::Sheet(Typed,PhotoLines,Src.bAtBinder,Src.bNaming); // REVIEW (14 Nov): the reading copy says where a name is written
+  Sheet.Body=S47Dossier::Sheet(Typed,PhotoLines,Src.bAtBinder,Src.bNaming,bWard); // REVIEW (14 Nov): the reading copy says where a name is written
   // slice 3: its name and the suggestion; the files it could be filed as one with (those kept beside it first); what can come out again
   Sheet.Name=File.Name;Sheet.Suggest=S47Dossier::Suggest(File);Sheet.bFiled=File.bFiled;
   for(const bool bBeside:{true,false})for(const S47Dossier::FFile& Other:All)
@@ -258,7 +259,7 @@ bool FS47FreeformSession::DossierName(int32 Number,const FString& Typed,FString&
  Unknowns.SetName(Number,Clean,DayNumber);
  Words=S47Dossier::NameSlip(Unknowns.TitleOf(Number));
  const int32 Paid=DossierPayFiled();
- if(Unknowns.Filed(Number))Words+=TEXT(" ")+S47Dossier::FiledWords(); // REVIEW (14 Nov, felt): it goes to Dr. Ward's review
+ if(Unknowns.Filed(Number))Words+=TEXT(" ")+S47Dossier::FiledWords(S47Dossier::WardCountOn()); // REVIEW (14 Nov, felt): it goes to Dr. Ward's review (WardCount 0: filed only)
  if(Paid>0)Words+=FString::Printf(TEXT(" $%d CREDITED."),Paid);
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: file %d named '%s' (filed %d, paid %d)"),Number,*Clean,Unknowns.Filed(Number)?1:0,Paid);
  return true;
@@ -274,7 +275,7 @@ bool FS47FreeformSession::DossierFileAsOne(int32 A,int32 B,FString& Words,bool b
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: file %d filed in file %d as one, night %d (%s; stage %s)"),From,Into,Night,Unknowns.WrongMerge(Into)?TEXT("not one kind"):TEXT("one kind"),S47Dossier::StageWord(Unknowns.StageOfFile(Into)));
  Words=S47Dossier::MergeSlip(Into,From);
  const int32 Paid=DossierPayFiled();
- if(Unknowns.Filed(Into))Words+=TEXT(" ")+S47Dossier::FiledWords();
+ if(Unknowns.Filed(Into))Words+=TEXT(" ")+S47Dossier::FiledWords(S47Dossier::WardCountOn());
  if(Paid>0)Words+=FString::Printf(TEXT(" $%d CREDITED."),Paid);
  return true;
 }
@@ -750,6 +751,22 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   }
   Switch(TEXT("s47.dossier.Naming"),WasNaming);
   const bool bBackOn=S47Dossier::NamingOn()&&Ro.BinderSource().bNaming&&Ro.BinderSource().Unknowns[0].Body.Contains(TEXT("A NAME WRITTEN ON IT"));
+  // s47.dossier.WardCount 0: her review counts nothing filed, so no stamp, slip or sheet says a file filed goes to it
+  const int32 WasWardWords=Switch(TEXT("s47.dossier.WardCount"),0);
+  FS47FreeformSession Wd(nullptr);Wd.Begin(nullptr);
+  for(int32 Night=2;Night<=4;++Night)Wd.Unknowns.Tag(FString::Printf(TEXT("wd-shape-%d"),Night),Small,Shape,Night,2);
+  Wd.Unknowns.Tag(TEXT("wd-ground"),Small,Ground,2,2);Wd.Unknowns.Tag(TEXT("wd-tape"),Small,Tape,3,2);
+  FString WdWords;
+  const bool bWdStamp=!S47Dossier::WardCountOn()&&Wd.DossierName(1,TEXT("Big head"),WdWords,true)&&!Wd.Unknowns.Filed(1)
+   &&Wd.TagEvidenceAt(TEXT("wd-lamp"),Small,Lamp,4,2,nullptr)&&Wd.Unknowns.Filed(1)
+   &&Wd.LastDossierStamp==FString(TEXT("UNKNOWN 1 (Big head) / LAMP. The file is at HABITS now."))+S47Dossier::FiledStamp(false);
+  const bool bWdSlip=Wd.DossierName(1,TEXT("Big head again"),WdWords,true)&&WdWords.Contains(S47Dossier::FiledWords(false))&&!WdWords.Contains(TEXT("DR. WARD"));
+  const S47Binder::FSource WdSrc=Wd.BinderSource();
+  const bool bWdSheet=WdSrc.Unknowns.Num()==1&&WdSrc.Unknowns[0].bFiled&&WdSrc.Unknowns[0].Body.Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n"))&&!WdSrc.Unknowns[0].Body.Contains(TEXT("DR. WARD"));
+  Switch(TEXT("s47.dossier.WardCount"),WasWardWords);
+  Wd.Stop();
+  Check(bWdStamp&&bWdSlip&&bWdSheet&&S47Dossier::WardCountOn(),
+   *FString::Printf(TEXT("DOSSIER-23: with Dr. Ward's count off (s47.dossier.WardCount 0) a file filed is stamped, slipped and typed as filed under its name, and nothing of her review (stamp %d, slip %d, sheet %d)"),bWdStamp?1:0,bWdSlip?1:0,bWdSheet?1:0));
   // the other two: Dr. Ward's count and the habits as thoughts each switch off and back
   const int32 WasWard=Switch(TEXT("s47.dossier.WardCount"),0),WasHabits=Switch(TEXT("s47.dossier.HabitThoughts"),0);
   const bool bOthersOff=!S47Dossier::WardCountOn()&&!S47Dossier::HabitThoughtsOn();
