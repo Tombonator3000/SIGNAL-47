@@ -338,6 +338,12 @@ public:
  FString TestNameDossier();   // F10: every file named by its suggestion, as at the binder
  FString TestMergeDossier();  // F10: the first pair kept side by side filed as one, or taken out again tonight
  FString TestFillDossier(); // F10: sample evidence for three files; what it says
+ // DOSSIER-23-20261122 (lane C1). The stamp the last tag was given, as it was or would have been said (not saved; the self-test reads
+ // it). F10: the five after the month (J to N) each over two nights in its own file at MARKS; the files as they stand checked against
+ // their own rules (FS47Dossier::Audit, with the switches' state), each line in the log; what it says.
+ FString LastDossierStamp;
+ FString TestFillLaterDossier();
+ FString TestCheckDossier();
  static bool DossierSelfTest(TArray<FString>& Lines);
  // FIELD-SOURCES-20261114 trinn 3 (S47FieldPay.h, S47FieldSamples.h; the session's part is S47FreeformFieldEvidence.cpp).
  // EarnFieldFor: field money once a Ref (a field source's id) and Type (the kind of evidence), through EarnSide and so under the

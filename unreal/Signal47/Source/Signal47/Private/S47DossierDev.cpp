@@ -15,6 +15,8 @@
 // F10, "Evidence dossier (M3)" (EVIDENCE-DOSSIER-20261113): sample evidence for the files of the unknown, for a quick look at the stamp,
 // the notebook's THEM page and the binder's UNKNOWNS divider without playing the nights that would fill them; what is in the files now,
 // with the code's working names (here and in the log only: the game never shows them); and (slice 2) the pacing from the gates.
+// DOSSIER-23-20261122: the five after the month (J to N) by their own line, and "Dossier: check the files now (M3)", which reads the files
+// as they stand against their own rules (FS47Dossier::Audit). -S47DevSweepGroup="Evidence dossier (M3)" runs the group in turn.
 void FS47DevFreeform::AddDossier(FS47DevEvents& E)
 {
  static const TCHAR* const DossierGroup=TEXT("Evidence dossier (M3)");
@@ -25,6 +27,16 @@ void FS47DevFreeform::AddDossier(FS47DevEvents& E)
   if(!F){Tell(false,TEXT("Freeform only"));return;}
   const FString Said=F->TestFillDossier();
   UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier: %s"),*Said);
+  Tell(true,Said,16);
+ });
+ // DOSSIER-23-20261122 (lane C1): the five after the month (SCEN-DOSSIER-JN), each in a file of its own
+ E.AddFreeform(DossierGroup,TEXT("Dossier: fill the five after the month, J to N"),
+  TEXT("the one with the visor, the clawed one, the small ones at the siege, the tall one in the red mist and the one on the haul road, each over two nights at a place of its own: five files at MARKS that stay open (never HABITS, never Dr. Ward's count), each with its own suggested name. The last one's stamp is on the screen"),[this]
+ {
+  FS47FreeformSession* F=Session();
+  if(!F){Tell(false,TEXT("Freeform only"));return;}
+  const FString Said=F->TestFillLaterDossier();
+  UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier J to N: %s"),*Said);
   Tell(true,Said,16);
  });
  E.AddFreeform(DossierGroup,TEXT("Dossier: what is in the files now"),TEXT("each file's number, the working name of what opened it (shown here only), stage, kinds of evidence, nights, the files kept beside it; every tag in the log"),[this]
@@ -87,6 +99,16 @@ void FS47DevFreeform::AddDossier(FS47DevEvents& E)
   if(Said.IsEmpty())Said=TEXT("No file at HABITS yet: nothing comes to mind.");
   UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier habit: %s"),*Said);
   Tell(true,Said,12);
+ });
+ // DOSSIER-23-20261122 (lane C1): the quick look in the game the TODO asks for, as one line that reads and says PASS or FAIL
+ E.AddFreeform(DossierGroup,TEXT("Dossier: check the files now (M3)"),
+  TEXT("reads only: the files as they stand against their own rules (stages, the far two and the five after the month stopping at MARKS, the names, the word check, a save and a load, Dr. Ward's count, the pairs, the allowance for a file FILED), PASS or FAIL a line in the log, the FAILs here; and how the s47.dossier switches stand"),[this]
+ {
+  FS47FreeformSession* F=Session();
+  if(!F){Tell(false,TEXT("Freeform only"));return;}
+  const FString Said=F->TestCheckDossier();
+  UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier check: %s"),*Said);
+  Tell(Said.Contains(TEXT(" PASS, 0 FAIL")),Said,16);
  });
  E.AddFreeform(DossierGroup,TEXT("Dossier: the pacing from the gates (slice 2)"),TEXT("from director.json as the game has it now: the first night each kind can be at MARKS and at HABITS in the best case (0: never; the five after the month counted on to night 60), and the night HABITS waits for"),[this]
  {

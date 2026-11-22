@@ -17,6 +17,12 @@ namespace Tables
  // SCEN-DOSSIER-JN-20261122: the five after the month by the scenarios' own words (never the accounts they are from).
  const TCHAR* const KindIds[KindN]={TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("nordic"),TEXT("cosmic"),TEXT("visor"),TEXT("claws"),TEXT("siege"),TEXT("redmist"),TEXT("haul")};
  TAutoConsoleVariable<int32> CvLater(TEXT("s47.dossier.Later"),1,TEXT("SCEN-DOSSIER-JN-20261122: 1 the five figures after the month (J the short one with the visor, K the clawed one, L the small ones at the siege, M the tall one in the red mist, N the one on the haul road) each have a dossier kind of their own: what the player gets of each in its scenario (SHAPE, TAPE, GROUND, LAMP, GEIGER, ANIMALS) goes in that one's file, which stops at MARKS, and the camera claims each figure under its own group. 0 as before: the scenarios keep their finds in their own records only, the haul road's go in the small ones' file, and the camera files the four small figures under the small ones and the red one under the tall figure. A save that has the five keeps them either way."));
+ // DOSSIER-23-20261122 (lane C1): slice 3's consequences, each back to before with 0, and the stamp that says what a find did (S47Dossier.h)
+ TAutoConsoleVariable<int32> CvNaming(TEXT("s47.dossier.Naming"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file of the unknown is named, and two are filed as one (and taken out again until 08:00), at the binder in the records room. 0 as before (slice 2): the UNKNOWNS divider is read only there too. Names and filings a save already has are kept, shown and counted either way."));
+ TAutoConsoleVariable<int32> CvFiledPay(TEXT("s47.dossier.FiledPay"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file FILED (named, at HABITS) gives the $5 field allowance once, under the week's cap. 0 as before: no allowance for it (none is owed later either way: a file is paid when it is filed while this is 1)."));
+ TAutoConsoleVariable<int32> CvWardCount(TEXT("s47.dossier.WardCount"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 Dr. Ward's review gives one point for two of the near three filed each in a file of its own, two for all three, with her line on it. 0 as before: the files filed count for nothing with her."));
+ TAutoConsoleVariable<int32> CvHabitThoughts(TEXT("s47.dossier.HabitThoughts"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file at HABITS comes to mind as the player's own thought, once a night a file (its dark hour coming up on a night out; the lamp raised near one whose answer to the lamp it holds). 0 as before: no such thought."));
+ TAutoConsoleVariable<int32> CvLoudStamp(TEXT("s47.dossier.LoudStamp"),1,TEXT("DOSSIER-23-20261122: 1 the stamp where evidence is logged also says when the find has put its file beside another (\"Kept beside UNKNOWN 1 now.\") and when it has filed a file already named (\"Filed under its name. It goes to Dr. Ward's review.\"). 0 the stamp as before: the file's number, the kind of evidence and the stage."));
  const TCHAR* const TypeIds[TypeN]={TEXT("shape"),TEXT("tape"),TEXT("ground"),TEXT("lamp"),TEXT("geiger"),TEXT("animals")};
  const TCHAR* const TypeLabels[TypeN]={TEXT("SHAPE"),TEXT("TAPE"),TEXT("GROUND"),TEXT("LAMP"),TEXT("GEIGER"),TEXT("ANIMALS")};
  const TCHAR* const StageWords[4]={TEXT(""),TEXT("OUTLINE"),TEXT("MARKS"),TEXT("HABITS")};
@@ -356,13 +362,14 @@ int32 ShownNight(int32 Night)
  while(FString::FromInt(N).Contains(TEXT("47")))++N;
  return N;
 }
-FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder)
+FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder,bool bNaming)
 {
  // slice 3: the player's own name for it, typed as he wrote it, and whether that files it
  FString Out=File.Name.IsEmpty()?FString():FString(Slice3::SheetName)+File.Name.ToUpper()+TEXT("\n");
  Out+=FString::Printf(TEXT("STAGE     %s\n"),*File.Stage);
  if(!File.Gave.IsEmpty())Out+=TEXT("          ")+File.Gave+TEXT("\n"); // LOOP-DOSSIER-GIVES-20261113: what the stage gave, under it
- if(File.Stage==StageWord(EStage::Habits))Out+=FString(TEXT("          "))+(File.bFiled?Slice3::SheetFiled:bAtBinder?Slice3::SheetUnnamed:Slice3::SheetUnnamedAway)+TEXT("\n");
+ // DOSSIER-23-20261122: with naming off (s47.dossier.Naming 0) nothing says that a name would file it; one filed already says so
+ if(File.Stage==StageWord(EStage::Habits)&&(File.bFiled||bNaming))Out+=FString(TEXT("          "))+(File.bFiled?Slice3::SheetFiled:bAtBinder?Slice3::SheetUnnamed:Slice3::SheetUnnamedAway)+TEXT("\n");
  Out+=FString::Printf(TEXT("NIGHTS    %d / FIRST DAY %02d / LAST DAY %02d\n"),ShownNight(File.Nights),ShownNight(File.Opened),ShownNight(File.Latest));
  for(const FBox& One:File.Boxes)
  {
@@ -431,6 +438,8 @@ TArray<FString> Words()
  for(const TCHAR* W:{Slice3::NameRowWords,Slice3::Away,Slice3::Hint,Slice3::WhyShort,Slice3::WhyLetters,Slice3::WhyWords,Slice3::SheetName,Slice3::SheetFiled,Slice3::SheetUnnamed,Slice3::SheetUnnamedAway,Slice3::FiledSlip})Out.Add(W);
  for(int32 N=1;N<=MaxFiles;++N){Out.Add(MergeRow(N,true));Out.Add(MergeRow(N,false));Out.Add(TakeOutRow(N));Out.Add(MergeSlip(1,N));Out.Add(TakeOutSlip(1,N));}
  Out.Add(NameSlip(Titled(3,TEXT("Bare feet"))));Out.Add(MergedLine(TArray<int32>{2,MaxFiles}));
+ // DOSSIER-23-20261122: the loud stamp, every way it can read (beside a numbered file and a named one, and filed)
+ for(int32 N=1;N<=MaxFiles;++N)Out.Add(LoudStampOf(Stamp(N,EType::Tape,false,false,EStage::Marks),TArray<FString>{Titled(N,FString()),Titled(1,TEXT("Bare feet"))},true,true));
  {
   FFile Filed;Filed.Title=Titled(1,FString());Filed.Name=TEXT("Bare feet");Filed.Named=Titled(1,Filed.Name);Filed.Stage=StageWord(EStage::Habits);Filed.bFiled=true;
   Filed.Merged={3};Filed.MergedNight={12};Filed.Boxes.SetNum(TypeN);
@@ -1177,6 +1186,80 @@ int32 FS47Dossier::HabitLampFile(S47Dossier::EKind Near,const TMap<int32,int32>&
   if(StageOfFile(Number)==S47Dossier::EStage::Habits&&Came.FindRef(Number)!=Night&&BoxSign(Number-1,S47Dossier::EType::Lamp)==Want)return Number;
  return 0;
 }
+int32 FS47Dossier::Audit(TArray<FString>& Lines,bool bPay) const
+{
+ // DOSSIER-23-20261122 (lane C1): the files as they stand against their own rules; reads only (F10 and the self-test)
+ int32 Failed=0;
+ const auto Check=[&Failed,&Lines](bool bGood,const FString& What){Failed+=bGood?0:1;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("dossier check: ")+What);};
+ const TArray<S47Dossier::FFile> All=Files();
+ FString Bad;
+ // every file at a stage; none with anything of the far two or the five after the month in it past MARKS
+ for(const S47Dossier::FFile& File:All)
+ {
+  const S47Dossier::EStage Stage=StageOfFile(File.Number);
+  if(Stage==S47Dossier::EStage::NoFile||File.Stage.IsEmpty())Bad+=FString::Printf(TEXT(" %d has no stage;"),File.Number);
+  bool bStops=false;
+  for(const FTag& One:Kept)bStops|=IsIn(One,File.Number-1)&&S47Dossier::StopsAtMarks(One.Kind);
+  if(bStops&&Stage==S47Dossier::EStage::Habits)Bad+=FString::Printf(TEXT(" %d is at HABITS with one in it that stops at MARKS;"),File.Number);
+ }
+ Check(Bad.IsEmpty(),FString::Printf(TEXT("%d files, each at OUTLINE, MARKS or HABITS, none past MARKS with the far two or the five after the month in it%s"),All.Num(),*Bad));
+ // every name one the binder would write as it stands
+ Bad.Reset();
+ for(const S47Dossier::FFile& File:All)
+ {
+  if(File.Name.IsEmpty())continue;
+  FString Clean,Why;
+  if(!S47Dossier::CleanName(File.Name,Clean,Why)||Clean!=File.Name)Bad+=FString::Printf(TEXT(" %d;"),File.Number);
+ }
+ Check(Bad.IsEmpty(),FString::Printf(TEXT("every name on a file is one the binder would write%s"),*Bad));
+ // every sheet (at the binder and the reading copy), suggestion, title and hours line through the word check
+ {
+  TArray<FString> Said;
+  for(const S47Dossier::FFile& File:All)
+  {
+   Said.Add(S47Dossier::Sheet(File,TArray<FString>(),true));Said.Add(S47Dossier::Sheet(File,TArray<FString>(),false));
+   Said.Add(S47Dossier::Suggest(File));Said.Add(File.Named);Said.Add(S47Dossier::HoursLineOf(File.Named,File.Hours));
+  }
+  Said.RemoveAll([](const FString& W){return W.IsEmpty();});
+  const FString Why=S47Dossier::LintWords(Said);
+  Check(Why.IsEmpty(),FString::Printf(TEXT("every sheet, suggestion, title and hours line passes the word check%s%s"),Why.IsEmpty()?TEXT(""):TEXT(": "),*Why.Left(300)));
+ }
+ // a save and a load give the same files
+ {
+  FS47Dossier Copy;Copy.SetHabitsFrom(HabitsFrom);
+  Copy.Load(S47J::Read(S47J::Write(Save())));
+  const TArray<S47Dossier::FFile> Back=Copy.Files();
+  bool bSame=Back.Num()==All.Num()&&Copy.KindsFiled()==KindsFiled()&&Copy.Beside()==Beside();
+  for(int32 At=0;bSame&&At<All.Num();++At)
+  {
+   const S47Dossier::FFile& A=All[At];const S47Dossier::FFile& B=Back[At];
+   bSame&=A.Number==B.Number&&A.Named==B.Named&&A.Stage==B.Stage&&A.bFiled==B.bFiled&&A.Merged==B.Merged&&A.Beside==B.Beside&&A.Boxes.Num()==B.Boxes.Num();
+   for(int32 T=0;bSame&&T<A.Boxes.Num();++T)bSame&=A.Boxes[T].bFilled==B.Boxes[T].bFilled&&A.Boxes[T].Sign==B.Boxes[T].Sign&&A.Boxes[T].Struck==B.Boxes[T].Struck;
+  }
+  for(int32 N=1;bSame&&N<=Sequence.Num();++N)bSame&=Copy.Paid(N)==Paid(N);
+  Check(bSame,TEXT("a save and a load give the same files: numbers, names, stages, FILED, what is filed as one, the pairs, every box and the allowances paid"));
+ }
+ // Dr. Ward's count: of the near three only
+ {
+  const int32 Count=KindsFiled();
+  bool bNear=Count>=0&&Count<=3;
+  for(int32 N=1;N<=Sequence.Num();++N)if(Filed(N)){const S47Dossier::EKind Kind=KindOfFile(N);bNear&=Kind==S47Dossier::EKind::None||!S47Dossier::StopsAtMarks(Kind);}
+  Check(bNear,FString::Printf(TEXT("Dr. Ward counts the near three only: %d filed each to itself, %d points"),Count,S47Dossier::WardPoints(Count)));
+ }
+ // the pairs side by side: two files as they stand, the lower first
+ Bad.Reset();
+ const TArray<FIntPoint> Pairs=Beside();
+ for(const FIntPoint& Pair:Pairs)if(!IsFile(Pair.X)||!IsFile(Pair.Y)||Pair.X>=Pair.Y)Bad+=FString::Printf(TEXT(" %d and %d;"),Pair.X,Pair.Y);
+ Check(Bad.IsEmpty(),FString::Printf(TEXT("%d pairs side by side, each two files as they stand%s"),Pairs.Num(),*Bad));
+ // with the allowance on: every file FILED has had it
+ if(bPay)
+ {
+  Bad.Reset();
+  for(int32 N=1;N<=Sequence.Num();++N)if(Filed(N)&&!Paid(N))Bad+=FString::Printf(TEXT(" %d;"),N);
+  Check(Bad.IsEmpty(),FString::Printf(TEXT("every file FILED has had its allowance%s%s"),Bad.IsEmpty()?TEXT(""):TEXT(", not:"),*Bad));
+ }
+ return Failed;
+}
 
 namespace S47Dossier
 {
@@ -1299,6 +1382,22 @@ FString MergedLine(const TArray<int32>& Numbers)
  TArray<FString> Said;
  for(const int32 N:Numbers)Said.Add(FString::Printf(TEXT("UNKNOWN %d"),N));
  return Said.IsEmpty()?FString():FString(TEXT("Filed in it as one: "))+FString::Join(Said,TEXT(", "))+TEXT(".");
+}
+// ---------- DOSSIER-23-20261122 (lane C1): the switches, and the stamp that says what a find did ----------
+bool NamingOn(){return Tables::CvNaming.GetValueOnAnyThread()!=0;}
+bool FiledPayOn(){return Tables::CvFiledPay.GetValueOnAnyThread()!=0;}
+bool WardCountOn(){return Tables::CvWardCount.GetValueOnAnyThread()!=0;}
+bool HabitThoughtsOn(){return Tables::CvHabitThoughts.GetValueOnAnyThread()!=0;}
+bool LoudStampOn(){return Tables::CvLoudStamp.GetValueOnAnyThread()!=0;}
+FString BesideStamp(const FString& Title){return Title.IsEmpty()?FString():FString::Printf(TEXT(" Kept beside %s now."),*Title);}
+FString FiledStamp(){return TEXT(" Filed under its name. It goes to Dr. Ward's review.");}
+FString LoudStampOf(const FString& Stamp,const TArray<FString>& Beside,bool bFiledNow,bool bLoud)
+{
+ if(!bLoud||Stamp.IsEmpty())return Stamp;
+ FString Out=Stamp;
+ for(const FString& Title:Beside)Out+=BesideStamp(Title);
+ if(bFiledNow)Out+=FiledStamp();
+ return Out;
 }
 // ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry, in the binder's typed words ----------
 namespace Entry
@@ -1904,6 +2003,42 @@ bool SelfTest(TArray<FString>& Lines)
   const bool bWords=Typed.Contains(NextOpen)&&Typed.Contains(Note(Jv,Ground))&&!Typed.Contains(NextStops)&&S47Script::LintText(Typed).IsEmpty()&&!S47Marginalia::NamesKind(Typed)&&LintWords(TArray<FString>{Typed}).IsEmpty()
    &&StampOf(Back.TitleOf(4),Ground,false,false,EStage::NoFile)==TEXT("UNKNOWN 4 / GROUND.");
   Check(bGrade&&bApart&&bMarks&&bStops&&bClaim&&bKept&&bWords,TEXT("SCEN-DOSSIER-JN: each of the five after the month has its own file, apart from the others got at the same place and night; it stops at MARKS (its bearing given, never HABITS or Dr. Ward's count) and is kept across a Continue"));
+ }
+ { // DOSSIER-23-20261122: the loud stamp says the tie and the filing, never more; off, the stamp as it was
+  const FString Plain=Stamp(3,Tape,false,false,EStage::Marks);
+  const TArray<FString> Named={Titled(1,TEXT("Big head"))};
+  const FString Loud=LoudStampOf(Plain,Named,true,true);
+  Check(Plain==TEXT("UNKNOWN 3 / TAPE. The file is at MARKS now.")&&LoudStampOf(Plain,Named,true,false)==Plain&&LoudStampOf(Plain,TArray<FString>(),false,true)==Plain
+   &&LoudStampOf(Plain,Named,false,true)==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now.")&&LoudStampOf(Plain,TArray<FString>(),true,true)==Plain+FiledStamp()
+   &&Loud==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now.")+FiledStamp()&&LoudStampOf(FString(),Named,true,true).IsEmpty()&&LintWords(TArray<FString>{Loud}).IsEmpty(),
+   TEXT("DOSSIER-23: the loud stamp adds only that the file was put beside another (by its title) and that a named file was filed, in plain words; 0 gives the stamp as before"));
+  // a sheet at HABITS says that a name files it only while naming is on; one filed says so either way
+  FFile AtHabits;AtHabits.Title=Titled(1,FString());AtHabits.Named=AtHabits.Title;AtHabits.Stage=StageWord(EStage::Habits);AtHabits.Boxes.SetNum(TypeN);
+  const bool bSheetOn=Sheet(AtHabits,TArray<FString>(),true,true).Contains(Slice3::SheetUnnamed)&&!Sheet(AtHabits,TArray<FString>(),true,false).Contains(Slice3::SheetUnnamed)
+   &&!Sheet(AtHabits,TArray<FString>(),false,false).Contains(Slice3::SheetUnnamedAway);
+  AtHabits.bFiled=true;AtHabits.Name=TEXT("Big head");
+  Check(bSheetOn&&Sheet(AtHabits,TArray<FString>(),true,false).Contains(Slice3::SheetFiled),TEXT("DOSSIER-23: with naming off (s47.dossier.Naming 0) no sheet says a name would file it; a file already filed still says it goes to Dr. Ward"));
+ }
+ { // DOSSIER-23-20261122: the check of the files as they stand (F10 "Dossier: check the files now (M3)")
+  FS47Dossier Au;
+  for(int32 Night=2;Night<=4;++Night)for(const EType T:{Shape,Night==2?Ground:Night==3?Tape:Lamp})Au.Tag(FString::Printf(TEXT("au-%d-%d"),Night,int32(T)),Small,T,Night,2);
+  Au.Tag(TEXT("au-low"),Low,Shape,4,1);Au.Tag(TEXT("au-low2"),Low,Ground,4,1);Au.Tag(TEXT("au-low3"),Low,Tape,4,1);
+  Au.Tag(TEXT("au-far"),Silver,Shape,3,1);Au.Tag(TEXT("au-later"),EKind::Visor,Shape,31,23);
+  const bool bBuilt=Au.Files().Num()==4&&Au.StageOfFile(1)==EStage::Habits&&Au.SetName(1,TEXT("Big head"),4)&&Au.Filed(1)&&!Au.Paid(1);
+  TArray<FString> Said;
+  const int32 UnpaidOn=Au.Audit(Said,true),UnpaidOff=Au.Audit(Said,false);
+  Au.MarkPaid(1);
+  Said.Reset();
+  const int32 Clean=Au.Audit(Said,true);const int32 CleanLines=Said.Num();
+  bool bAllPass=true;for(const FString& Line:Said)bAllPass&=Line.StartsWith(TEXT("PASS dossier check: "));
+  // filed as one with the low one (a wrong one): still sound, its stage from what agrees, not FILED any more; out again: sound
+  const bool bMerged=Au.Merge(1,2,5)&&!Au.Filed(1)&&Au.WrongMerge(1);
+  Said.Reset();const int32 AfterMerge=Au.Audit(Said,true);
+  const bool bOut=Au.TakeOut(1,2,5)&&Au.Filed(1);
+  Said.Reset();const int32 AfterOut=Au.Audit(Said,true);
+  Check(bBuilt&&UnpaidOn==1&&UnpaidOff==0&&Clean==0&&CleanLines==7&&bAllPass&&bMerged&&AfterMerge==0&&bOut&&AfterOut==0,
+   *FString::Printf(TEXT("DOSSIER-23: the check of the files finds a FILED file not yet paid (%d with the allowance on, %d off), passes all seven lines once it is (%d, %d lines), and stays sound filed as one wrongly (%d) and taken out again (%d)"),
+    UnpaidOn,UnpaidOff,Clean,CleanLines,AfterMerge,AfterOut));
  }
  return bOk;
 }

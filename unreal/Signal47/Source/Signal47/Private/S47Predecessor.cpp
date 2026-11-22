@@ -186,7 +186,7 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
  if(F.Tape)C.Tapes=F.Tape->OddHeardCount();
  // The last week's report counts if it went whole, read or not (M7: it is due the day before she assesses).
  if(F.WardReport)C.Trust=F.WardReport->TrustAtReview();
- C.Archived=F.Unknowns.KindsFiled(); // EVIDENCE-DOSSIER slice 3
+ C.Archived=S47Dossier::WardCountOn()?F.Unknowns.KindsFiled():0; // EVIDENCE-DOSSIER slice 3 (DOSSIER-23-20261122: s47.dossier.WardCount 0, none)
  C.Trust+=OrdersDone; // LOOP-R4A-20261117: what she asked for and got
  C.bWhole=F.Field&&F.Field->ArrayWear().bActive&&F.Field->ArrayWear().IsRestored(TEXT("far"))&&F.Field->ArrayWear().DownCount()==0;
  // Prints made in the camera: an enlargement is the same frame again, and is not counted twice (M7).
