@@ -1840,6 +1840,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddEyeGlint(E);
  AddTripoNew(E);
  AddTripo5(E);
+ AddHaulroad(E); // SCEN-HAULROAD-20261122
  AddReach(E);
  AddWorldFixes(E);
  AddSaroFixes(E);

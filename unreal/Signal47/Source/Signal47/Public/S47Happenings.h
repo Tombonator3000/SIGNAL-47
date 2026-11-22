@@ -5,6 +5,7 @@
 #include "S47SchoolYard.h"
 #include "S47FarSigns.h"
 #include "S47ShadowMan.h"
+#include "S47Haulroad.h" // SCEN-HAULROAD-20261122
 #include "S47Exposed.h"
 #include "S47Json.h"
 #include "S47Obj.h"
@@ -177,6 +178,13 @@ public:
  int32 ExposedShown() const{return bExMorning&&(ExShown==7||ExN.IsDone(7))?7:ExPhase>0?ExShown:0;}
  bool ExposedLit() const{return ExLit;} // the step's thing is lit or shown now (a blink's bright half)
  bool ExposedShownAt(FVector& Out) const{if(ExShown<=0)return false;Out=ExAt;return true;}
+ // SCEN-HAULROAD-20261122 (S47Haulroad.h, S47HaulroadPlay.cpp): scenario N, the road for the trucks, its state, and for its game test
+ // (-S47HaulroadTest) and F10 its nights forced outside a real game. HaulroadAt: road-local, 0 the pull-off, 1 the den, 2 the trail's end,
+ // 3 the post, 4+ where each stood, 10+ each now; HaulroadFigure: where one stands now (Three, this area).
+ const FS47Haulroad& Haulroad() const{return Haul;}
+ void DevHaulroad(bool bOn,bool bMet=false); // bMet: as if they had been met once (F10's den line)
+ bool HaulroadAt(int32 Which,FVector2D& Out) const;
+ bool HaulroadFigure(int32 I,FVector& Out) const;
  // The step the test waits on stands where it is drawn now; the step's own clock (main's seconds since it was drawn).
  double ExposedShownFor() const;
  // Whatever is on the ground is over at once; with bSites the lasting ones go too. Test runs only.
@@ -889,6 +897,10 @@ private:
  int32 ShadowTipNight=0;
  double ShadowRaggedNext=0;
  void StepShadowMan(double Dt);
+ // SCEN-HAULROAD-20261122 (S47HaulroadPlay.cpp): scenario N's state (saved "haulroad"), its drawn parts and timers, its test's night.
+ FS47Haulroad Haul;TSharedPtr<FS47HaulWorld> HaulW;bool bHaulTest=false;
+ void StepHaulroad(double Dt);bool HaulHolds() const;
+ void FillHaulroadMap(FS47MapView& View) const;void HaulroadPhotoSubjects(TArray<FPhotoSubject>& Out) const;
  // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H's state (saved "ce5"), the exposed night's (saved "exposed"), the test's place,
  // where the one who shines stands (road-local), its lights' answer blinking (dark and bright steps still to come at Ce5BlinkNext),
  // its pattern counter, and the ladder's step drawn now (ExShown, ExAt in this area, ExT main's seconds it began; ExPhase its own

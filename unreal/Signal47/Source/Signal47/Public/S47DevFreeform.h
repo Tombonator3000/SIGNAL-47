@@ -97,6 +97,7 @@ private:
  // all five in a row; S47Tripo5Dev.cpp. Tripo5Clear puts them away when another line starts.
  void AddTripo5(FS47DevEvents& E);
  TFunction<void()> Tripo5Clear;
+ void AddHaulroad(FS47DevEvents& E); // SCEN-HAULROAD-20261122: "Scenarios", scenario N on the road south of Caliche (S47HaulroadDev.cpp)
  // T16 (Tom's test, 7 November): how far one gets from the farm every way on foot and at the wheel, and what stops it; the sky's
  // formations and preview, the highway both ways, the Pale One, each by the menu's own line and read back; S47ReachDev.cpp.
  void AddReach(FS47DevEvents& E);
