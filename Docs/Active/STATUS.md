@@ -13,7 +13,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
   - Til høyre vises bildet på en CRT med PLAY ▶ og båndteller, og sporingsstøy når du bytter kassett.
   - Under står en synopsis på omslaget, laget når spillet lagrer: natt, sted, siste merkede hendelse, åpen sak og Dales siste ønske. Eldre lagringer får en linje fra kapittel og dato.
   - Handlingene heter Play, Record over, Erase og Eject. En ødelagt lagring vises som oppspist bånd.
-  - Gamle lagringer leses som før, og den nye feltet er valgfritt. Eksempelkassetter (`-S47SaveMenuSample`) finnes bare i prøvekjøringer og kan ikke røre disken.
+  - Gamle lagringer leses som før, og det nye feltet er valgfritt. Eksempelkassetter (`-S47SaveMenuSample`) finnes bare i prøvekjøringer og kan ikke røre disken.
 - F10 «Town (M4)»: nattbilder av trailerparken og arcadekabinettet.
 - Full gate PASS, pakke installert. Ikke spilt av menneske.
 
