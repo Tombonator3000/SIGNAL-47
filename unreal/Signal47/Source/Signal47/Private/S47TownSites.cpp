@@ -735,7 +735,7 @@ namespace S47TownSitesLocal
 		TEXT("TRAILERS-STRINGLIGHTS: 1 three strings of warm festoon bulbs between the trailer park's homes and a pole (lit 19:00 to 01:00 with their ground lamps, dull glass by day), 0 none, as before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
 	TAutoConsoleVariable<int32> CVarTrailerHalos(TEXT("s47.town.TrailerHalos"), 1,
 		TEXT("TRAILERS-HALOS: 1 a soft warm halo in the air at each lit porch light, the yard light and along the festoon strings, and a faint lit mist on the ground under each string lamp and porch light (additive, switched with the lamps, never by day), 0 none, as before. Only on the spread court. Made when the lamps are first built: change it before the first Freeform scene; 0 later hides them."));
-	TAutoConsoleVariable<float> CVarTrailerHaloGain(TEXT("s47.town.TrailerHaloGain"), 1.f, TEXT("Trailer court halos: strength of the soft spot round each lamp and bulb group (read when the court's lamps are built)."));
+	TAutoConsoleVariable<float> CVarTrailerHaloGain(TEXT("s47.town.TrailerHaloGain"), 2.f, TEXT("Trailer court halos: strength of the soft spot round each lamp and bulb group (read when the court's lamps are built)."));
 	TAutoConsoleVariable<float> CVarTrailerMistGain(TEXT("s47.town.TrailerMistGain"), 1.f, TEXT("Trailer court halos: strength of the warm ground mist in each light pool (read when the court's lamps are built)."));
 	// A soft radial spot as an additive unlit material (the same gradient and parameters as the town's glow dome, S47Happenings MakeTownDome).
 	UMaterialInstanceDynamic* MakeSpot(UObject* Outer, uint32 Tint, float Gain, double Core)
@@ -1827,7 +1827,11 @@ void FS47TownSites::BuildLamps()
 		const FVector2D Porch = TrailerPorch(Lot);
 		const int32 Before = Lamps.Num();
 		Add(TEXT("trailers"), Porch.X, Porch.Y, 2.4, 260.f, 7, 19, 24);
-		if (bHalos && Lamps.Num() > Before) { Lamps.Last().Halo.Add(Sprite(Where(Porch.X, Porch.Y, 2.4), .9)); Lamps.Last().Halo.Add(Mist(Where(Porch.X, Porch.Y, .06), 4.)); }
+		// The halo half a metre out in front of the lane-end wall (the lamp itself stands .4 m inside it, and a halo there was cut in half
+		// by the wall on the pictures of 22 Nov); smaller, so it stays clear of the wall.
+		const double PDir = Lot.bSouth ? -1. : 1.;
+		const FVector2D Out = FVector2D(Lot.X, Lot.Z) + S47TownSitesLocal::Turn(PDir * 1.4, PDir * (Lot.L * .5 + .5), Lot.Yaw);
+		if (bHalos && Lamps.Num() > Before) { Lamps.Last().Halo.Add(Sprite(Where(Out.X, Out.Y, 2.35), .7)); Lamps.Last().Halo.Add(Mist(Where(Out.X, Out.Y, .06), 4.)); }
 	}
 	{
 		const int32 Before = Lamps.Num();
