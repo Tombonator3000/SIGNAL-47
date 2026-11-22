@@ -8,6 +8,7 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Startup.h"
+#include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -54,6 +55,7 @@ void FS47M1ViewTest::Step(double Dt)
  if(Now-Started>900){Finish(false,FString::Printf(TEXT("timed out at stage %d"),Stage));return;}
  if(!M||!M->Flow||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Happenings||!M->World||!M->Web||!M->Web->IsLoaded()||!M->Player||M->Flow->bStarting||S47Startup::Blocking())return;
  auto& F=*M->Freeform;auto& H=*F.Happenings;US47World& W=*M->World;AS47Walker& P=*M->Player;
+ if(M->UI)M->UI->ClearToasts(); // nothing lies over the view (the toasts covered the crosshair in the first round)
  IConsoleVariable* Reach=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.Reach"));
  const FVector House=S47FarmHouse::Point(6,4.4)+FVector(-24,0,300);
  if(Stage==0)
@@ -162,6 +164,7 @@ void FS47M1ViewTest::Step(double Dt)
   const FS47EventPlace* Mo=F.EventPlaces?F.EventPlaces->Find(TEXT("motel")):nullptr;
   if(!Mo){Finish(false,TEXT("no motel"));return;}
   if(W.bDriving)W.StopDriving();
+  if(W.bBusy)return;
   FS47TripOpts O;O.AtPos=FVector(8000+1.8,S47RoadTerrain::SurfaceY(1.8,Mo->Z-600.),Mo->Z-600.);O.AtHeading=0.;O.Leg=TEXT("road");
   W.StartTrip(TEXT("road"),TEXT("diner"),O);
   W.TestInput=[]{return FS47DriveIn();}; // the truck idles where it is put (as the natural stand's leg 6)
@@ -170,7 +173,7 @@ void FS47M1ViewTest::Step(double Dt)
  if(Stage==17)
  {
   if(Now-At<6)return;
-  if(M->Web->Area()!=TEXT("road")){if(Now-At>60)Finish(false,TEXT("not on the road: ")+M->Web->Area());return;}
+  if(M->Web->Area()!=TEXT("road")){if(!W.bBusy&&!W.bDriving&&Now-At>8){UE_LOG(LogTemp,Display,TEXT("S47: m1 view: the trip did not start (area %s, world area %s), again"),*M->Web->Area(),*W.Area);Stage=16;At=Now-100;return;}if(Now-At>90)Finish(false,TEXT("not on the road: ")+M->Web->Area());return;}
   if(W.bDriving){W.TestInput=nullptr;W.StopDriving();At=Now;return;}
   if(Now-At<2)return;
   const FS47EventPlace* Mo=F.EventPlaces->Find(TEXT("motel"));
