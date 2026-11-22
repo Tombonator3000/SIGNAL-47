@@ -44,6 +44,8 @@ public:
  // N1110 (N1110-7): who is looking and at what place, for the door loop's chase to hand back to (TakeNow).
  ES47Taker Who() const{return Taker;}
  const FString& PlaceNow() const{return Place;}
+ // The last clock the player is sure of (the note's «Last time I am sure of»): the gap runs from here to the waking.
+ double SafeAt() const{return SafeClock;}
  bool Busy() const{return Now!=EStage::None;}
  // From the first sign. Under a roof it begins overhead; in the open the light comes straight away.
  bool Begin(ES47Taker Who,const FString& Title,bool bOnlyDread=false,bool bForced=false);
@@ -53,10 +55,13 @@ public:
  bool BeginOver(ES47Taker Who,const FString& Title,const FVector& Over,bool bForced=false);
  // CLOSE-ENCOUNTERS-20261118: the one gate every taking asks first (Begin, BeginOver, TakeNow from nothing): S47CloseEncounter::TakingMay
  // on the game's night and hour, where the night's own rules run. Refused, the caller's meeting ends as a scare, nobody taken.
+ // WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates, 0 by default): out in the county from night 8, under a roof or at
+ // SARO from night 15; such a refusal owes the night its relief (FS47Calm::OweRelief).
  // GateSession: a test's session in place of the game's; GateAsked and GateRefused count the questions (the self-test's proof).
  bool Gate(bool bForced=false);
  const class FS47FreeformSession* GateSession=nullptr;
  int32 GateAsked=0,GateRefused=0;
+ int32 GateOpenNight=-1; // the night whose open gate is already logged (Gate is asked every tick by some callers); reset when a taking begins
  // SCEN-PUMP-20261122: a caller's own terms for the taking it is about to begin (TakeNow), used once when the time goes (Apply) and then
  // let go; unset, the taker's own (Terms). The caller lets go of what it set when its taking was refused or is over.
  TOptional<FS47TakenTerms> NextTerms;

@@ -129,6 +129,7 @@
 #include "S47WardReport.h"
 #include "SS47Ending.h"
 #include "SS47Notebook.h"
+#include "S47NotebookUnease.h"
 #include "SS47SaveMenu.h"
 
 // SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
@@ -332,14 +333,12 @@ void US47Flow::Init(US47Main* InM)
 	if (FParse::Value(FCommandLine::Get(), TEXT("S47Quality="), QualityOverride)) Graphics = FS47GraphicsSettings::ForPreset(QualityOverride);
 	Quality = Graphics.LegacyQuality();
 	bArtBell = S47J::Bool(Store, TEXT("artBellRadioHost"), true);
-	bSerling = S47J::Bool(Store, TEXT("serlingNarrator"), true);
 	bCharacters = S47J::Bool(Store, TEXT("characterVoices"), true);
 	if (M->Audio) M->Audio->bCharacterVoices = bCharacters;
-	// main.ts: the reader (core/readAloud.ts): the narrator, Serling's, on unless switched off; ui.narrator.
-	// (KINSKI-READ-OUT, Tom 9 November 2026: no Kinski reader for papers and conversations, and the old
-	// 'kinskiReadAloud' setting is ignored)
-	M->UI->Narrator = MakeShared<FS47ReadAloud>(M->Audio, S47Reading::SerlingBank());
-	M->UI->Narrator->SetEnabled(bSerling);
+	// main.ts: the reader (core/readAloud.ts): ui.narrator. (KINSKI-READ-OUT, Tom 9 November 2026: no Kinski reader for papers
+	// and conversations, and the old 'kinskiReadAloud' setting is ignored. VOICE-CLONES-20261122, Tom 22 November (A5): no Serling
+	// narrator either, a clone of a real person's voice: its banks are gone, ui.narrator stays unset, the opening card and the
+	// chapter cards are text with their own timing, and an old 'serlingNarrator' setting is ignored.)
 	// stopNarration(except): every voice but the one about to speak; onReadingStart, and the phone's call
 	// (the character voices' and Earl's starts are wired with them: Chapter4's, TownLayer's)
 	M->UI->OnReadingStart = [this](FS47ReadAloud* Reader)
@@ -1662,8 +1661,6 @@ FS47PauseOpts US47Flow::Settings()
 	FS47PauseOpts O;
 	O.bCharacters = bCharacters;
 	O.OnCharacters = [this](bool V) { bCharacters = V; if (M->TownLayer && M->TownLayer->Caliche->NpcDialogue) M->TownLayer->Caliche->NpcDialogue->SetEnabled(V); if (M->Observing) M->Observing->SetCharacterVoicesEnabled(V); if (M->Audio) { M->Audio->bCharacterVoices = V; if (!V) M->Audio->StopPhoneCalls(); } StoreSet(TEXT("characterVoices"), V); };
-	O.bSerling = bSerling;
-	O.OnSerling = [this](bool V) { bSerling = V; if (M->UI->Narrator.IsValid()) M->UI->Narrator->SetEnabled(V); StoreSet(TEXT("serlingNarrator"), V); };
 	O.bArtBell = bArtBell;
 	O.OnArtBell = [this](bool V) { bArtBell = V; if (M->TownLayer && M->TownLayer->Caliche->EarlDialogue) M->TownLayer->Caliche->EarlDialogue->SetEnabled(V); if (M->Radio) M->Radio->SetHostVoice(V); StoreSet(TEXT("artBellRadioHost"), V); };
 	O.bRadioCast = bRadioCast;
@@ -2473,7 +2470,16 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			X.EventKinds = FS47NightLog::EventKinds(); X.EventPhrases = FS47NightLog::EventPhrases();
 			X.EventPlace = M->Freeform->NightLog->PlaceNow(); X.EventNow = S47TonightNote::HourMinute(M->Freeform->Clock());
 			X.OnLogEvent = [Mw](int32 Kind, int32 Phrase) { return Mw.IsValid() && Mw->Freeform && Mw->Freeform->NightLog && Mw->Freeform->NightLog->LogOwn(Kind, Phrase); };
+			// NOTEBOOK-NOW-20261122 (A16 b): the scares the night log has met so far, for the margin's pencil (S47NbUnease::Make draws those
+			// of tonight and last night): only what the player met, not hearsay, not the player's own entries
+			for (const FS47NightLog::FEvent& E : M->Freeform->NightLog->Events())
+				if (!E.bOwn && !E.bHearsay && E.Clock <= M->Freeform->Clock())
+					if (const FString Kind = S47NbUnease::ScareKind(E.Kind, E.Text); !Kind.IsEmpty()) X.Scares.Add({ FS47FreeformSession::NightOf(E.Clock), E.Clock, Kind });
 		}
+		// NOTEBOOK-NOW-20261122 (A16 b): the week the book has worn to, tonight's night, and the game's seed for where its stains fall
+		X.UneaseDay = M->Freeform->Day();
+		X.UneaseNight = FS47FreeformSession::NightOf(M->Freeform->Clock());
+		X.UneaseSeed = uint32(M->Freeform->Seed());
 	}
 	else X.People = PeopleItems();
 	US47Flow* Self = const_cast<US47Flow*>(this);

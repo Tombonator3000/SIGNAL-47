@@ -6,6 +6,28 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 21:53 (d179), versjon 0.9.179
+
+- **«Natt én er én linje» står nå på** (`s47.loop.FirstHour 1`): prøven består både for den som drar ut (163/163, alle 59 hendelser) og den som blir hjemme (131/131). Dales kveldsmelding på walkien kl. 23:55 fyller den tomme strekningen.
+- **J–N lever:** pust, svai, dreining mot det de ser på, Flatwoods svever, Kelly bytter vindu i kutt, Petare glir i løpet (`s47.scen.Life`). Alle fem scenarioprøvene består (J 35, K 30, L 24, M 28, N 28).
+- **Caliche om kvelden** (`s47.town.WalkHome`, `HomeLife`): folk går hjem i skumringen, vinduene tennes etter at de er inne, TV-lys, klessnor, hund som bare bjeffer om dagen, lysene slukkes ett og ett, én nattugle.
+- **Liv i verden** (`s47.world.Life`, `s47.town.Humour`): bilene står der eierne er, harer i skumringen, fugler på ledningen, flaggermus ved lysene, prærieulvøyne i lyset; fem humorhendelser i byen om dagen.
+- **Kuspor til gipsavstøpning og røykepausen med glød** (`s47.cast.CowTracks`, `s47.pause.Smoke`).
+- **TV:** UNARIUS er standard som Tom bestemte; den oppdiktede kultsendingen ligger bak `s47.tv.Programme cult`.
+- **Skolegården:** krittet, lampa og klokka sto 2,8 m nede i betongen under plassen; de står nå på dekket (`s47.scen.SchoolYardOnFloor`), og krittet blir funnet. Ett senere steg i skolegårdsprøven er fortsatt rødt.
+- Prøver før gate: selvtest 0 feil, redningsreisen 83/83. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
+## Installert 22. november kl. 20:14 (d178), versjon 0.9.178
+
+- **Økonomi (ECON-FOLLOW, Toms ja 21. nov):** vinsj ($95 fra uke 3; løs på 6 min, men lyden bærer), arbeidslys på veltebøylen ($35, L i førerhuset, gjør deg synlig), og 20 minutter ved pulten per kort (`s47.econ.FollowWinch`, `FollowWorkLights`, `FollowCardTime`). Gjørme ved vannkaret og trauet.
+- **UFO-lysene 3–5 ganger større med langsomt fargeflimmer** (`s47.ufo.Seen`), øyeglimt på Pale One og Den høye. Stjernehimmelen uendret.
+- **Bevismappene trinn 2–3** (koden fra 14. nov) med Wards poeng av; selvtester.
+- **Fiende-AI-en: observasjonskontrakten** (`s47.alien.Contract`): Roswell og feltjakten handler bare på det de ser, hører eller får høre, aldri på spillerens sanne plass. INVASION er eneste navngitte unntak. Risikoprøvene er 44.
+- **SARO:** lyskastere med bevegelsessensor og alarmhorn (kjøpet til $60 utvidet; lys trekker oppmerksomhet fra uke 2), feltsenga og motellrommet som merkbare hvileplasser.
+- **Codex-kunst:** krittegninger i skolegården, klo- og hovspor, opplyste vinduer i trailerparken og Caliche, fototeksturer på låve, trafo og motellbasseng (`Content/CodexArt`, `Content/PhotoTex2`).
+- Lane D1: trafostolpen står på vist bakke, J–N holder seg unna Saucer Rock og Esperanza.
+- Prøver før gate: feltjakten 4/4, fôrlageret 19/19, J 35/35; skolegården og redningsreisen rettet til d179. Full gate PASS. Leveringen stoppet to ganger (et bygg i køen startet mellom gate og pakking; mappenavnet `CodexArt/Windows` er sperret ved pakking og er nå tillatt i `DefaultGame.ini`) og ble kjørt på nytt. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 18:21 (d177), versjon 0.9.177
 
 - **Trailerparken med Codex' teksturer** (`s47.town.TrailerTextures`): kledning i seks falmede farger, trim, dører, sokkel, takbelegg, klinket tank og rustent tårnstål, betong og caliche-grus (32 teksturer, 15 materialer). Lit-masteren har ingen AO-inngang, så AO er bakt inn i grunnfargen før import (`bake_ao.py`).
@@ -243,7 +265,7 @@ Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installer
 | d129 | 0.9.129 | 18. nov 16:03 | rask | Notatboka, kritikerrunde 2: tastehjelpen på kartet går ikke over ringene, kontrollsiden får plass, riktige fanenavn og taster i Kit og Guide, Album sier hvor kameraet ligger, WHERE viser «SARO / TRACKING (right PC)», luft på bevisarket. |
 | d130 | 0.9.130 | 18. nov 16:18 | rask | Notatboka: Events-skjemaet har tegnede avkrysningsbokser og blå RECORD OBSERVATION-knapp; Kit-siden har tittel øverst og tegningen under. |
 
-- **Stemmer:** ingen stemmeklon av en virkelig person ligger lenger i spillet eller pakka for Earl. `serling`, `stack` og `stanton` er fortsatt importert; Tom avgjør (TODO).
+- **Stemmer:** ingen stemmeklon av en virkelig person ligger lenger i spillet eller pakka for Earl. `serling`, `stack` og `stanton` var fortsatt importert i disse byggene. Tom bestemte 22. november (A5) at de skal ut: `serling`, `serling-intro` og `ensemble` (med `stack` og `stanton`) er fjernet (kodet, ikke bygget); `radiocast` beholdes.
 
 ## Tidligere: installert 18. november kl. 06:43 (d115): versjon 0.9.115, `151d3b4c` på `claude/freeform-20261112`
 

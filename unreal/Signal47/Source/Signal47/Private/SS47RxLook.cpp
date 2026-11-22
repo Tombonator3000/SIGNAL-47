@@ -6,6 +6,7 @@
 #include "SS47Widgets.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Rendering/DrawElements.h"
+#include "HAL/IConsoleManager.h"
 
 // RX-LOOK-20261113 (-> M3, M6): see SS47RxLook.h.
 namespace
@@ -21,6 +22,13 @@ namespace
 	const FS47RxLive& S47RxLRead(const TSharedPtr<FS47RxFeed>& Feed) { static const FS47RxLive Empty; return Feed.IsValid() ? Feed->Now() : Empty; }
 	// the station's name as the gate sign has it, three lines of the header
 	const TCHAR* const S47RxLHeaderName[3] = { TEXT("SOUTHWEST ASTRONOMICAL"), TEXT("RESEARCH OBSERVATORY"), TEXT("NEW MEXICO") };
+	// REAL-1986-20261108 / DECISIONS 8a (Kortere mottakeroverskrift): the header's station block in two versions. A: the gate sign's three
+	// lines, as it has always been. B: the short block, two plain lines in the 1420 news style, a third narrower. Cvar s47.rx.Headline (A or
+	// B, default A: Tom has not decided). The cvar's callback keeps the choice in a bool, so painting reads no string.
+	bool GRxHeadlineShort = false;
+	TAutoConsoleVariable<FString> CvRxHeadline(TEXT("s47.rx.Headline"), TEXT("A"), TEXT("The receiver's header block: A the gate sign's three lines (SOUTHWEST ASTRONOMICAL / RESEARCH OBSERVATORY / NEW MEXICO), B the shorter two lines (OBSERVATORY / NEW MEXICO). Default A."),
+		FConsoleVariableDelegate::CreateLambda([](IConsoleVariable* Var) { GRxHeadlineShort = Var->GetString().StartsWith(TEXT("B"), ESearchCase::IgnoreCase); }));
+	const TCHAR* const S47RxLHeaderShort[2] = { TEXT("OBSERVATORY"), TEXT("NEW MEXICO") };
 
 	// The tube's pen for one widget's paint. A bright stroke is drawn as the beam leaves it: a wide faint pass, a middle one and
 	// the thin bright core; a bright word has the same word faintly round it.
@@ -183,8 +191,9 @@ int32 SS47RxHeader::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 	const float BarA = 72 + S47RxLWide(Now.Name.Len(), 54) + 12, RuleFoot = Sz.Y - 12;
 	Pen.Line({ FVector2f(BarA, 6), FVector2f(BarA, RuleFoot) }, S47RxLLine, 1.5f);
 	constexpr float Pitch = 20.f;
-	for (int32 I = 0; I < 3; ++I) Pen.Text(S47RxLHeaderName[I], BarA + 12, 1 + Pitch * I, S47RxLSmall, S47RxLFade(S47RxLGreen, .92f));
-	const float BarB = BarA + 12 + S47RxLWide(22, S47RxLSmall) + 12;
+	if (GRxHeadlineShort) { for (int32 I = 0; I < 2; ++I) Pen.Text(S47RxLHeaderShort[I], BarA + 12, 1 + Pitch * (I + .5f), S47RxLSmall, S47RxLFade(S47RxLGreen, .92f)); }
+	else for (int32 I = 0; I < 3; ++I) Pen.Text(S47RxLHeaderName[I], BarA + 12, 1 + Pitch * I, S47RxLSmall, S47RxLFade(S47RxLGreen, .92f));
+	const float BarB = BarA + 12 + S47RxLWide(GRxHeadlineShort ? 11 : 22, S47RxLSmall) + 12;
 	Pen.Line({ FVector2f(BarB, 6), FVector2f(BarB, RuleFoot) }, S47RxLLine, 1.5f);
 	float TermEnd = BarB + 12;
 	{

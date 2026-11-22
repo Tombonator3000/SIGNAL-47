@@ -27,6 +27,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -114,6 +115,15 @@ namespace S47LandWindmillLocal
   Mill.Tank=Make(W,R,TEXT("Tank"),Name(TEXT("Tank")),true);
   Mill.Float=Make(W,Mill.Tank.Get(),TEXT("Float"),Name(TEXT("Float")),false);
   Mill.Water=Make(W,Mill.Tank.Get(),TEXT("Water"),Name(TEXT("Water")),false,false);
+  // LAND-PLACES-FIXES: the moon in the tank. The water material (M_LP_MillWater: Color, Roughness, Specular) already takes the sky; mirror-smooth and full
+  // specular lets the moon's disc and the stars read in it. s47.look.LandPlaceTone 0 = the water as it was made (read at build).
+  if(auto* C=Mill.Water.Get())
+  {
+   static const auto* CVarTone=IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("s47.look.LandPlaceTone"));
+   if(!CVarTone||CVarTone->GetValueOnGameThread()!=0)
+    if(UMaterialInterface* Mat=C->GetMaterial(0))if(UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Mat,C))
+    {Mid->SetScalarParameterValue(TEXT("Roughness"),.012f);Mid->SetScalarParameterValue(TEXT("Specular"),1.f);Mid->SetVectorParameterValue(TEXT("Color"),FLinearColor(.006f,.009f,.008f,1.f));C->SetMaterial(0,Mid);}
+  }
   if(!Mill.bFarm)
   {
    Mill.Page=Make(W,Mill.Housing.Get(),TEXT("Page"),Name(TEXT("Page")),true,false);

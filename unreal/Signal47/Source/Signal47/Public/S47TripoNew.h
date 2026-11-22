@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 class UMaterialBillboardComponent;
 class UMaterialInstanceDynamic;
+class UMeshComponent;
 class UStaticMeshComponent;
 
 // Tom's nine Tripo models of 9 November (TRIPO-NEW-20261108), made on his paid Tripo plan: private, under /Game/Licensed/TripoNew,
@@ -43,11 +44,14 @@ namespace S47TripoNew
  // and a translucent overlay gives Lumen no light to bounce). An overlay on its own material, and a few star points on the body.
  struct FCosmicGlow
  {
-  TWeakObjectPtr<UStaticMeshComponent> Body;
+  TWeakObjectPtr<UMeshComponent> Body;
   TWeakObjectPtr<UMaterialInstanceDynamic> Skin;
   TArray<TWeakObjectPtr<UMaterialBillboardComponent>> Stars;
   TArray<FVector> StarAt;  // each star's home on the body, the mesh's own centimetres
   TArray<float> Phase;
+  // RIG-NORDIC-COSMIC-20261122: on a rig the stars are children of a bone; this is that bone's rest in the body's frame (identity:
+  // children of the body itself, as on the static one).
+  FTransform BoneInBody=FTransform::Identity;
   double Age=0;
  };
  // Whether this asset is the Cosmic one's body (the glow is for it alone: the Nordic gets nothing).
@@ -55,6 +59,14 @@ namespace S47TripoNew
  // On a drawn body (its parts registered): the overlay and the stars, children of Body, so they show and hide with it. False: not
  // the Cosmic one, or this build has nothing to draw it with.
  SIGNAL47_API bool AddCosmicGlow(UObject* Outer,UStaticMeshComponent* Body,FCosmicGlow& Out);
+ // RIG-NORDIC-COSMIC-20261122 (S47FigureRig): the same on the Cosmic one's own rig. Box: its body in the skin's own centimetres (where
+ // the stars may be); the stars children of Bone (BoneInBody its rest in the skin's frame), so they sway with it. The star field's
+ // overlay only where its material may be drawn on a skin (in this build it is not): the rig's own material then carries the glow
+ // (CosmicSkinEmissive). False: nothing could be added.
+ SIGNAL47_API bool AddCosmicGlowSkinned(UObject* Outer,UMeshComponent* Body,const FBox& Box,FName Bone,const FTransform& BoneInBody,FCosmicGlow& Out);
+ // The glow a skin's emissive gives in place of the star field's overlay at Age: about the field's mean at the overlay's strength,
+ // breathing as it does (linear colour).
+ SIGNAL47_API FLinearColor CosmicSkinEmissive(double Age);
  // Each frame it is shown: the breath, the drift and the twinkle.
  SIGNAL47_API void StepCosmicGlow(FCosmicGlow& Glow,double Dt);
  // The pure part, for the self test: its brightness at Age (a slow breath, never off) and one star's at Age.

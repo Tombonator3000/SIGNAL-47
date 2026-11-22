@@ -328,6 +328,7 @@ FString S47Saves::Synopsis(const FS47SynopsisIn& In)
 	else if (In.Seen == TEXT("visit")) Seen = TEXT("a visit I had not expected");
 	else if (In.Seen == TEXT("taken")) Seen = TEXT("a gap in the night I cannot account for");
 	else if (In.Seen == TEXT("exposed_peak")) Seen = TEXT("being watched out in the open");
+	else if (In.Seen == TEXT("small sound")) Seen = TEXT("a small sound I could not place"); // WEEK-CURVE-20261122 (C4: S47M1Reach.cpp)
 	else if (!In.Seen.IsEmpty() || In.bNoticed) Seen = TEXT("something out on the land");
 	FString Ask;
 	if (In.AskKind == TEXT("look")) Ask = TEXT("Dale wants me outside, looking.");

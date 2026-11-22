@@ -1,0 +1,57 @@
+# FORSLAG, IKKE VERIFISERT (SHIP-04, 22. nov 2026). Aldri bygd eller kjørt. Se Docs/Research/Distribution/FLATPAK_SPIKE_20261122.md.
+# app-id er en plassholder; Tom velger en ekte id. Runtime-versjon og GL.nvidia-utvidelsen må kontrolleres før et første bygg.
+app-id: com.example.Signal47
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: signal47.sh
+
+finish-args:
+  # grafikk: Vulkan/OpenGL via DRI, Nvidia-driveren fra GL.nvidia-utvidelsen
+  - --device=dri
+  # vindu: Wayland først, X11 som reserve
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  # lyd: PulseAudio-protokollen (PipeWire-pulse på verten)
+  - --socket=pulseaudio
+  # inndata: mus, tastatur og gamepad (evdev/joydev). Smalere --device=input kan prøves hvis Flatpak-versjonen støtter det.
+  - --device=all
+  # ingen nettbruk, ingen hjemmemappetilgang (bare appens egen data under ~/.var/app/<id>/)
+  - --unshare=network
+  # Saved skrives under appens egen data
+  - --env=XDG_DATA_HOME=/var/data
+  - --persist=.
+
+# Nvidia: Flatpak legger inn org.freedesktop.Platform.GL.nvidia-<gren> som matcher vertens driver.
+# Utvidelsespunktet må deklareres slik at flatpak-builder tar det med i bygget (verifiseres):
+add-extensions:
+  org.freedesktop.Platform.GL:
+    version: '1.4'
+    directory: lib/GL
+    add-ld-path: lib
+    merge-dirs: vulkan/icd.d;glvnd/egl_vendor.d;OpenCL/vendors;lib/dri;lib/d3d;vulkan/explicit_layer.d;vulkan/implicit_layer.d
+    download-if: active-gl-driver
+    enable-if: active-gl-driver
+    autodelete: false
+
+modules:
+  - name: signal47
+    buildsystem: simple
+    build-commands:
+      # det ferdige, verifiserte pakkebygget kopieres inn; ingenting bygges her
+      - mkdir -p /app/signal47
+      - cp -a Linux/. /app/signal47/
+      - install -Dm755 signal47.sh /app/bin/signal47.sh
+    sources:
+      # kilde: katalog med det verifiserte pakkebygget (aldri fra Git; store filer og kjøpte assets). Sti justeres ved første bygg.
+      - type: dir
+        path: ../../build/flatpak-input/Linux
+        dest: Linux
+      - type: script
+        dest-filename: signal47.sh
+        commands:
+          # Unreal skriver Saved under HOME/XDG-data; hold den i appens egen mappe
+          - export HOME=/var/data
+          - cd /app/signal47
+          - exec ./Signal47.sh "$@"

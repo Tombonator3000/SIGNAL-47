@@ -6,8 +6,9 @@
 class FS47ReadAloud;
 
 // core/Opening.ts: the opening card before a new night, a title-screen choice and not a running
-// night. Begin always remains a real gesture. The narrator (the Serling bank, core/readAloud.ts) reads
-// the five paragraphs while it is on; off, the state goes straight to 'ready'.
+// night. Begin always remains a real gesture. A narrator (core/readAloud.ts) reads the five paragraphs
+// while it is on; without one, the state goes straight to 'ready'. (VOICE-CLONES-20261122: there is none
+// since the Serling bank, a clone, went; the card is text.)
 struct FS47OpeningChoice { int32 CaseId = 0; bool bReplace = false; };
 
 struct FS47OpeningHooks

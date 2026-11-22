@@ -499,3 +499,32 @@ Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkend
   - Uke 1 er fortsatt uten fare. Ingen av J–N tar spilleren før natt 22.
   - Ett scenario per natt, ikke på samme sted samme natt som A–I, og stokket innenfor uka.
   - Etter natt 30 fortsetter de som før. Gjelder bak `s47.scen.EarlyJN`, der 0 gir natt 31 og utover.
+
+## 22. november 2026 kveld: spenningskurve, TV-klippet og egne teksturer (Tom)
+
+- **Spenningen øker uke for uke (QUIET-WEEK1-20261109 besvart):** Tom kl. 19:45: «Første uke i spillet skal ikke være ekstremt stille uten at noe skjer, men gradvis økning og verre og verre for hver uke i spenning.» Uke 1 får merkbare, ufarlige hendelser hver natt, og hver uke blir tydelig verre enn den forrige. Reglene står: ingen fare i uke 1, nærkontakt sjelden før kl. 22 og fra natt 5, høyst ett farlig møte per natt (to fra natt 22), bortføring bare gjennom `FS47Taken::Gate`. Planen står i skiftets notater (`SPENNINGSKURVE_PLAN_20261122`); gjennomføringen føres i STATUS når den er levert.
+- **TV-klippet:** UNARIUS-klippet blir standard på TV-ene, som bestemt 9. november. Den oppdiktede kultsendingen fra 22. november blir liggende i spillet bak `s47.tv.Programme cult`, klar til en delt utgave. Tom: «Greit la det nye tv klippet være og la unarius ligge.»
+- **Egne teksturer:** Tom: «texturer du lager kan byttes ut senere med codex texturer eller lignende.» Claude kan lage teksturer selv (prosedyrisk eller i Blender) når Codex ikke er tilgjengelig; de skal kunne byttes ut senere uten kodeendring.
+
+## 22. november 2026 kl. 20:50: Toms svar på det samlede spørsmålsarket
+
+Tom: «Fjern [golferens navn], sterling Stack og Stanton må fjernes. Tar dine anbefalinger på spørsmålene, untatt ny dør til Dale ikke lag den, hunde lydene var dårlige så må finne ekte, resten ok, implementere spenningskurven.» Arket står i skiftets notater (`SPORSMAL_TIL_TOM_SAMLET_20261122`). Det betyr:
+
+- **Stemmekloner ut:** Serling-fortelleren og stemmene `stack` og `stanton` fjernes, både filer og kodestier. Replikkene står som tekst til egne stemmer finnes. HF-cachen røres ikke.
+- **Golferens navn ut:** navnet fjernes fra radio, avis og dinerens radio («en veteran på 46»).
+- **Spenningskurven bygges med anbefalingene:** ett ufarlig nærmøte på natt 5–7, ingen bortføring i uke 1, bortføring ute fra natt 8 og under tak og på SARO først fra natt 15; figuren på skjermen kommer oftere for hver uke.
+- **Økonomi:** vinsj, arbeidslys og 20 minutter per kort beholdes. Ingen grunnlønn på $15. Fotokreditten står ikke utenfor taket (punktet lukkes). Nattkameraets forsterkning avgjøres når Tom har sett bildet.
+- **Fotoløkka:** bonus for sammenheng (+$10 utenfor taket), betaling ved henting, smalere peiling etter to bomturer og én harmløs hendelse å kjøre ut til. Benken i mørkerommet avgjøres etter Toms prøve.
+- **Sene saker:** ja, ja, nei (ingen tvungen forsvinning), ja, ja.
+- **Lagring:** bare på SARO i 1.0, ingen feltlagring.
+- **Etter dag 3–4:** penger og reparasjon åpner utstyr som gir nye kilder og steder; en bortføring koster tid og penger, ikke utstyr.
+- **Rom 6:** åpnes etter uke 3 med en nøkkel fra Caliche; det er Reyes' rom med sporene hans (bare hint).
+- **Skrekkideer:** nr. 11 først (flyttede møbler og åpne skap på SARO), så nr. 10; nr. 12 strykes.
+- **Arkivrommet:** ingen ny dør til Dales kontor. Skjulet flyttes ut av siktlinjen.
+- **Jeep-blink:** lysene av i 0,3 sekunder.
+- **Lyskulesporet:** bare et spor i saken, ingen nattlønn hos Ward.
+- **Dales walkie-replikker:** godkjent, men «Still there? Over.» strykes.
+- **Notatboka:** NOW med ett stort «gjør dette», og uro i boka utover uka (kafferinger, skjelven skrift).
+- **Stillhetsregelen:** godtas som navngitt unntak fra sansereglene (innenfor 6 m merker de deg).
+- **SIDEBAND:** tre lag beholdes.
+- **Lyd:** klør på tak og blikk, dobbelt hjerteslag og død CB kan inn i spillet. Hundeklynkene var for dårlige; det skal finnes ekte opptak (CC0 eller eid).

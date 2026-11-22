@@ -15,6 +15,7 @@
 #include "S47Glimpses.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
+#include "S47WeekCurve.h"
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
 #include "S47Main.h"
@@ -249,6 +250,7 @@ static void WidenRhythm(FS47RhythmData& D)
  // ARCADE-WAKES-20261122 (S47ArcadeWakes.h): the cabinet outside the diner has its row in code until director.json has one (nothing with
  // s47.town.ArcadeWakes 0, nor when the file has it). Not on an override file, which is taken as written.
  S47ArcadeWakes::AddRow(D);
+ S47WeekCurve::Apply(D); // WEEK-CURVE-20261122 (S47WeekCurve.h): week 1's figure by the antennas, the dish lights from midnight, the gates' rows; nothing with s47.loop.WeekCurve 0
  if(!RhythmWidened())return;
  const auto Hours=[](FS47RhythmEvent& E,double To,double DrawTo){E.To=To;E.DrawTo=DrawTo;};
  for(FS47RhythmEvent& E:D.Events)

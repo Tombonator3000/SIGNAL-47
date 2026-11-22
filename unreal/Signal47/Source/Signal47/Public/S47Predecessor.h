@@ -50,7 +50,8 @@ public:
  // LOOP-R11A-20261117 (critic: days 15 and 22 crowded, 27 to 29 empty): the inspector writes on day 25 (was 22).
  static constexpr double CleanQuality=.6;
  // M7, weeks three and four (S47PredecessorLate.cpp): the late cases from LateCaseDay, somebody gone from a post in town between
- // PostFrom and PostUntil when nobody has gone since AwayRest days, the Sky Watch's bulletin from LateCaseDay (from BulletinBy
+ // PostFrom and PostUntil when nobody has gone since AwayRest days (only with s47.late.ForcedPost 1: Tom said no to a forced
+ // disappearance on 22 November, A6 (3)), the Sky Watch's bulletin from LateCaseDay (from BulletinBy
  // whatever the van saw), wagon 23's trip meter from LateTripDay, and the thermos's letter ThermosReplyDays after it went.
  // M7-SPREAD-20261113 (M7): the bulletin by day 13 (its minute the night of day 15, not 17); LOOP-R11A-20261117 (the month's critic: day
  // 15 is crowded since week two's round moved to 11 to 14) by day 15 again, its minute the night of day 17; and a late case nobody has gone to see

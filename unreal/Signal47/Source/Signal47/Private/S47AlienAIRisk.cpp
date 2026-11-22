@@ -842,9 +842,10 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 			TEXT("C told: a radio rumour two seconds old is where a hunting one that perceives nothing takes the player to be, as old as told, and it goes there; an older scanner rumour does not overwrite a fresher sighting"));
 	}
 	{
-		// One decision owner per figure: each figure listed once, one owner each; INVASION the only named exception; the rest listed.
+		// One decision owner per figure: each figure listed once, one owner each; INVASION and the stillness rule's break (A17, Tom 22
+		// November) the named exceptions, and no other; the rest listed.
 		const TConstArrayView<S47Observe::FOwner> Rows = S47Observe::Owners();
-		bool bOnce = true, bOwned = true, bNamedIsInvasion = false;
+		bool bOnce = true, bOwned = true, bNamedInvasion = false, bNamedStill = false, bNamedOther = false;
 		int32 Named = 0, Behind = 0, Old = 0, FieldNamed = 0, Field = 0;
 		FString OldList;
 		for (int32 I = 0; I < Rows.Num(); ++I)
@@ -860,13 +861,20 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 			}
 			switch (Rows[I].Path)
 			{
-			case S47Observe::EPath::Named: ++Named; bNamedIsInvasion = FCString::Strfind(Rows[I].Figure, TEXT("INVASION")) != nullptr; break;
+			case S47Observe::EPath::Named:
+			{
+				++Named;
+				const bool bInv = FCString::Strfind(Rows[I].Figure, TEXT("INVASION")) != nullptr;
+				const bool bStill = FCString::Strfind(Rows[I].Owner, TEXT("FS47RuleBreak")) != nullptr && FCString::Strfind(Rows[I].Note, TEXT("A17")) != nullptr;
+				bNamedInvasion |= bInv; bNamedStill |= bStill; bNamedOther |= !bInv && !bStill;
+				break;
+			}
 			case S47Observe::EPath::Contract: ++Behind; break;
 			default: ++Old; OldList += (OldList.IsEmpty() ? TEXT("") : TEXT("; ")) + FString(Rows[I].Figure); break;
 			}
 		}
-		Check(bOnce && bOwned && Named == 1 && bNamedIsInvasion && Behind >= 4 && Field == 2 && FieldNamed == Field,
-			FString::Printf(TEXT("C owners: one decision owner per figure (%d figures, each once): %d behind the contract, INVASION the one named exception, %d on the old path: %s; the field chase's %d figures name the site visit's reads round them as old, lenient or visual only (%d)"), Rows.Num(), Behind, Old, *OldList, Field, FieldNamed));
+		Check(bOnce && bOwned && Named == 2 && bNamedInvasion && bNamedStill && !bNamedOther && Behind >= 4 && Field == 2 && FieldNamed == Field,
+			FString::Printf(TEXT("C owners: one decision owner per row (%d rows, each once): %d behind the contract, INVASION and the stillness rule's break (A17) the two named exceptions, %d on the old path: %s; the field chase's %d figures name the site visit's reads round them as old, lenient or visual only (%d)"), Rows.Num(), Behind, Old, *OldList, Field, FieldNamed));
 	}
 	return bOk;
 }

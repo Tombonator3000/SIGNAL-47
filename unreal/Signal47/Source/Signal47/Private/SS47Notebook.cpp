@@ -1,13 +1,17 @@
 #include "SS47Notebook.h"
 #include "S47Keys.h"
+#include "S47NotebookUnease.h"
 #include "S47UiSound.h"
+#include "S47Truck.h"
 #include "S47Gamepad.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Internationalization/Regex.h"
+#include "Fonts/FontMeasure.h"
 #include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
 #include "S47GameStyle.h"
 #include "S47Freeform.h"
 #include "S47FieldSamples.h"
@@ -352,12 +356,24 @@ namespace
 		}
 	};
 
+	// NOTEBOOK-NOW-20261122 (A16 b, s47.notebook.Unease): how unsteady the hand is on the pages being built (S47NbUnease::FLook::Shake,
+	// set by Build and BuildRight from the book's look): each line of the hand tilted and slanted a hair by its own words
+	// (S47NbUnease::ShakeOf, about its left end), set once as the line is made; the layout keeps the line's own box
+	float GNbHandShake = 0.f;
+	TSharedRef<STextBlock> NbShaken(const TSharedRef<STextBlock>& T, const FString& Words, float Part = 1.f)
+	{
+		if (GNbHandShake * Part <= 0.f) return T;
+		T->SetRenderTransformPivot(FVector2D(0.f, .5f));
+		T->SetRenderTransform(TOptional<FSlateRenderTransform>(S47NbUnease::ShakeOf(GNbHandShake * Part, Words)));
+		return T;
+	}
+
 	// a page's heading in the hand and the line under it (.ph, .ph2)
 	TSharedRef<SWidget> Head(const FString& Title, const FString& Line)
 	{
 		using namespace S47Game;
 		TSharedRef<SVerticalBox> B = SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MinDesiredHeight(P(56))[SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(48)).ColorAndOpacity(InkBlue())]];
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MinDesiredHeight(P(56))[NbShaken(SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(48)).ColorAndOpacity(InkBlue()), Title, .6f)]];
 		// NOTEBOOK-R2-20261119: the line under the heading in dark ink at 18 (was a small red 16)
 		if (!Line.IsEmpty()) B->AddSlot().AutoHeight().Padding(P(2), 0, 0, 0)[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(18, 1)).AutoWrapText(true).ColorAndOpacity(DarkInk())];
 		return B;
@@ -367,7 +383,7 @@ namespace
 	TSharedRef<STextBlock> Inked(const FString& S, float Px = 30.f, const FLinearColor& Col = S47Game::InkBlue())
 	{
 		using namespace S47Game;
-		return SNew(STextBlock).Text(FText::FromString(S)).Font(Hand(Px)).ColorAndOpacity(Col).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 34));
+		return NbShaken(SNew(STextBlock).Text(FText::FromString(S)).Font(Hand(Px)).ColorAndOpacity(Col).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 34)), S);
 	}
 	TSharedRef<STextBlock> Typed(const FString& S, float Px = 19.f, const FLinearColor& Col = TypedInk(), float Pitch = 34.f)
 	{
@@ -510,6 +526,8 @@ namespace
 				{ TEXT("Mouse"), TEXT("Look around the cab.") },
 				{ KeysSaid(TEXT("radio")) + TEXT(", or click the radio"), TEXT("The radio: on, the next station, off.") },
 				{ First(TEXT("use")) + TEXT(", stopped"), TEXT("Get out. Engine dead: turn the key.") } } };
+			// HEADLIGHT-BLINK-20261122 (s47.truck.Blink): F in the cab flashes the headlights, or works the spotlight once it is fitted
+			Truck.Rows.Add({ KeysSaid(TEXT("light")), FS47Truck::BlinkEnabled() ? TEXT("Flash the headlights. The roof spotlight, once fitted.") : TEXT("The roof spotlight, once fitted.") });
 			// SNEAK-20261108 and WALKIE-USE-20261108
 			FCtlGroup Low = { TEXT("Walkie and keeping low"), {
 				{ KeysSaid(TEXT("crouch")), TEXT("Keep low or stand: slower, quieter, harder to see.") },
@@ -1061,6 +1079,8 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 	Tasks = InArgs._Tasks;
 	Notes = InArgs._Notes;
 	X = InArgs._Extras;
+	// NOTEBOOK-NOW-20261122 (A16 b): the book's unease as it opens (clean outside Freeform, in week 1, or with s47.notebook.Unease 0)
+	Unease = MakeShared<const S47NbUnease::FLook>(S47NbUnease::Make(X));
 	if (X.bFreeform) OnBoard = nullptr; // D46-20261110: no pinboard in Freeform: no B key, tab or action for it
 	Album = X.Album;
 	static const FRegexPattern Pnn(TEXT("^p\\d\\d$"));
@@ -1191,12 +1211,15 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 					[
 						SNew(SOverlay)
 						+ SOverlay::Slot()[SNew(SS47GamePage).bLeft(true).Paper(PagePaper).SpineInset(bBookArt ? FS47NbArt::SpineInL : 0.f)]
+						// NOTEBOOK-NOW-20261122 (A16 b): the coffee rings and the margin's pencil, on the paper and under the words
+						+ SOverlay::Slot()[S47NbUnease::PageLayer(Unease, true, bBookArt ? FS47NbArt::SpineInL : 0.f)]
 						+ SOverlay::Slot()[SNew(SOverlay) + SOverlay::Slot()[SAssignNew(LeftSlot, SBox)] + SOverlay::Slot().VAlign(VAlign_Top).Padding(P(84), P(10), P(20), 0)[SAssignNew(SectionSlot, SBox)]]
 					]
 					+ SCanvas::Slot().Position(P2(RightAt.X, RightAt.Y)).Size(P2(620, 734))
 					[
 						SNew(SOverlay)
 						+ SOverlay::Slot()[SNew(SS47GamePage).bLeft(false).Margin(0).Paper(PagePaper).SpineInset(bBookArt ? FS47NbArt::SpineInR : 0.f)]
+						+ SOverlay::Slot()[S47NbUnease::PageLayer(Unease, false, bBookArt ? FS47NbArt::SpineInR : 0.f)]
 						+ SOverlay::Slot()[SAssignNew(RightSlot, SBox)]
 					]
 					+ SCanvas::Slot().Position(P2(Book.X + 638, Book.Y + 40)).Size(P2(24, 690))[SNew(SRings).Visibility(bBookArt ? EVisibility::Collapsed : EVisibility::HitTestInvisible)]
@@ -1444,6 +1467,7 @@ int32 SS47Notebook::Columns() const
 void SS47Notebook::Build()
 {
 	using namespace S47Game;
+	GNbHandShake = Unease.IsValid() ? Unease->Shake : 0.f; // NOTEBOOK-NOW-20261122 (A16 b): the hand as unsteady as the week has made it
 	if (Reading.IsValid() && Reading->bActive) Reading->Stop();
 	Reading.Reset();
 	Entries.Reset();
@@ -1532,10 +1556,32 @@ void SS47Notebook::Build()
 		TSharedRef<SVerticalBox> L = SNew(SVerticalBox);
 		FString Group;
 		const float Px = bLarge ? 30.f : 27.f;
+		// NOTEBOOK-NOW-20261122 (Tom 22 November, A16 a; s47.notebook.DoThis): the next step as the page's one "do this", over the week's
+		// goal and the list (Top: drawn first, chosen and followed as its row; S47NbUnease::DoThisLine)
+		const bool bDoThis = X.bFreeform && S47NbUnease::DoThisOn();
+		TSharedRef<SVerticalBox> Top = SNew(SVerticalBox);
+		L->AddSlot().AutoHeight()[Top];
+		// NOTEBOOK-NOW-20261122 (A16 b): the week's false starts, struck out before the same few of NOW's lines each time the book opens
+		// (never the next step, a line done, or one of what was met)
+		TSet<int32> Struck;
+		if (Unease.IsValid() && Unease->Struck > 0)
+		{
+			TArray<FString> Keys;
+			TArray<int32> Rows;
+			for (int32 I = 0; I < NowRows.Num(); ++I)
+			{
+				if (!X.Now.IsValidIndex(NowRows[I].Line)) continue;
+				const FS47NbNowLine& N = X.Now[NowRows[I].Line];
+				if (N.bDone || N.Group == TEXT("next") || N.Group == TEXT("met") || N.Group == TEXT("done") || S47NbUnease::FalseStart(N.Text).IsEmpty()) continue;
+				Keys.Add(N.Key.IsEmpty() ? N.Text : N.Key);
+				Rows.Add(I);
+			}
+			for (const int32 K : S47NbUnease::StruckRows(*Unease, Keys)) Struck.Add(Rows[K]);
+		}
 		// N1110 (N1110-9): the three goals over the list, tonight, this week, the question (S47GoalLine.h; Freeform fills X.Goals)
 		for (const FString& Goal : X.Goals)
 		{
-			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(4))[SNew(STextBlock).Text(FText::FromString(Goal)).Font(Hand(Px - 2.f)).ColorAndOpacity(InkBlue()).AutoWrapText(true)];
+			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(4))[NbShaken(SNew(STextBlock).Text(FText::FromString(Goal)).Font(Hand(Px - 2.f)).ColorAndOpacity(InkBlue()).AutoWrapText(true), Goal)];
 			Read.Add(Goal);
 		}
 		for (int32 I = 0; I < NowRows.Num(); ++I)
@@ -1552,7 +1598,7 @@ void SS47Notebook::Build()
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(8), P(10), 0)[SNew(SBox).WidthOverride(P(26))
 						[SNew(SBox).WidthOverride(P(16)).HeightOverride(P(16))[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, DoneInk, 1.5f)).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0)
 							[SNew(STextBlock).Text(FText::FromString(TEXT("x"))).Font(Term(16)).ColorAndOpacity(DoneInk)]]]]
-					+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Text(FText::FromString(DoneLine)).TextStyle(&DoneSt).LineHeightPercentage(LinePercent(Hand(Px), 32))])];
+					+ SHorizontalBox::Slot().FillWidth(1.f)[NbShaken(SNew(STextBlock).Text(FText::FromString(DoneLine)).TextStyle(&DoneSt).LineHeightPercentage(LinePercent(Hand(Px), 32)), DoneLine)])];
 				Group = TEXT("done");
 				Read.Add(DoneLine);
 				continue;
@@ -1567,7 +1613,7 @@ void SS47Notebook::Build()
 				const FString MoreLine = bOpen ? FString::Printf(TEXT("- %d more, open below"), R.More) : FString::Printf(TEXT("+ %d more: %s"), R.More, *FString::Join(Heads, TEXT(", ")));
 				L->AddSlot().AutoHeight().Padding(0, P(I ? 12 : 0), 0, P(6))[Entry(I, SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(4), P(10), 0)[SNew(SBox).WidthOverride(P(26))[SNew(STextBlock).Text(FText::FromString(bOpen ? TEXT("v") : TEXT(">"))).Font(Term(22)).ColorAndOpacity(InkBlue())]]
-					+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Text(FText::FromString(MoreLine)).Font(Hand(Px)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 32))])];
+					+ SHorizontalBox::Slot().FillWidth(1.f)[NbShaken(SNew(STextBlock).Text(FText::FromString(MoreLine)).Font(Hand(Px)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 32)), MoreLine)])];
 				Group = FString();
 				Read.Add(MoreLine);
 				continue;
@@ -1588,6 +1634,37 @@ void SS47Notebook::Build()
 				if (const FString Hd = NowHead(Group); !Hd.IsEmpty()) L->AddSlot().AutoHeight().Padding(0, P(I ? 12 : 2), 0, P(2))[SNew(STextBlock).Text(FText::FromString(Hd)).Font(Term(19, 2)).ColorAndOpacity(Ph2Red())];
 			}
 			const bool bDone = N.bDone, bNext = N.Group == TEXT("next");
+			const bool bFresh = N.bNew && !bDone;
+			// NOTEBOOK-NOW-20261122 (A16 a): the next step written large at the top as a note to self in the hand, from its own words, and
+			// underlined twice in red pencil; who gives it, its window and its worth under it. It is the row (Entry I): chosen first, Enter
+			// follows it and F2 pins it as before. A row with no words for a note stays as it was.
+			if (bNext && !bDone && bDoThis)
+			{
+				const FString Note = S47NbUnease::DoThisLine(N);
+				if (!Note.IsEmpty())
+				{
+					const float NotePx = Px * 1.75f, Indent = N.bPinned ? 26.f : 2.f;
+					// the underline as long as the words, a line of the page at most
+					float LineW = P(470.f - Indent);
+					if (FSlateApplication::IsInitialized() && FSlateApplication::Get().GetRenderer())
+						LineW = FMath::Clamp(float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Note, Hand(NotePx)).X), P(60.f), LineW);
+					TSharedRef<SHorizontalBox> Words = SNew(SHorizontalBox);
+					if (N.bPinned) Words->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(6), P(8), 0)[SNew(STextBlock).Text(FText::FromString(TEXT("*"))).Font(Term(30)).ColorAndOpacity(Ph2Red())];
+					Words->AddSlot().FillWidth(1.f)[NbShaken(SNew(STextBlock).Text(FText::FromString(Note)).Font(Hand(NotePx)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(NotePx), 48.f)), Note, .5f)];
+					const TSharedRef<SWidget> Block = SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[Words]
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(P(Indent), 0, 0, 0)[SNew(SBox).WidthOverride(LineW)[S47NbUnease::Underline(GetTypeHash(Note), StampRed())]]
+						+ SVerticalBox::Slot().AutoHeight().Padding(P(Indent), P(4), 0, 0)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, bFresh ? P(8) : 0.f, 0)[NewStamp(bFresh ? EVisibility::Visible : EVisibility::Collapsed)]
+							+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[SNew(STextBlock).Visibility(N.Tag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(N.Tag)).Font(Term(20.f, 1)).AutoWrapText(true).ColorAndOpacity(DarkInk())]
+						];
+					Top->AddSlot().AutoHeight().Padding(0, 0, 0, P(12))[Entry(I, SNew(SBox).Padding(FMargin(P(10), P(2), P(4), P(6)))[Block])];
+					Read.Insert((bFresh ? TEXT("New. ") + Note : Note) + (N.Tag.IsEmpty() ? FString() : TEXT(". ") + N.Tag), 0);
+					continue;
+				}
+			}
 			const FLinearColor Ink = bDone ? C(0x6d7895) : InkBlue();
 			// NOTEBOOK-R2-20261119 (critic round 2: NOW one instruction): the next step about twice the size of the rest
 			const float RowPx = bNext ? Px * 1.7f : Px;
@@ -1604,14 +1681,18 @@ void SS47Notebook::Build()
 			else if (N.Group == TEXT("also") || N.bSummary) Mark = SNew(STextBlock).Text(FText::FromString(N.Fold.IsEmpty() ? TEXT("-") : OpenFolds.Contains(N.Fold) ? TEXT("v") : TEXT(">"))).Font(Term(22)).ColorAndOpacity(Ink);
 			else Mark = SNew(SBox).WidthOverride(P(16)).HeightOverride(P(16))[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, Ink, 1.5f)).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0)
 				[SNew(STextBlock).Text(FText::FromString(bDone ? TEXT("x") : N.Group == TEXT("first") || (N.Rank == 0 && N.Group != TEXT("next")) ? TEXT("!") : TEXT(" "))).Font(Term(16)).ColorAndOpacity(bDone ? Ink : N.Group == TEXT("first") || N.Rank == 0 ? Ph2Red() : Ink)]];
-			const bool bFresh = N.bNew && !bDone;
+			TSharedRef<SWidget> Words = NbShaken(SNew(STextBlock).Text(FText::FromString(N.Text)).TextStyle(&St).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(RowPx), bNext ? 50.f : 32.f)), N.Text);
+			// NOTEBOOK-NOW-20261122 (A16 b): the week's false start, begun and struck out before the line
+			if (Struck.Contains(I)) Words = SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, 0, P(8), 0)[S47NbUnease::StruckWord(S47NbUnease::FalseStart(N.Text), Hand(RowPx), Ink, GetTypeHash(N.Text), LinePercent(Hand(RowPx), 32.f))]
+				+ SHorizontalBox::Slot().FillWidth(1.f)[Words];
 			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(6))[Entry(I, SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(8), P(10), 0)[SNew(SBox).WidthOverride(P(bNext && N.bPinned ? 40 : 26))[Mark]]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(9), bFresh ? P(8) : 0.f, 0)[NewStamp(bFresh ? EVisibility::Visible : EVisibility::Collapsed)]
 				+ SHorizontalBox::Slot().FillWidth(1.f)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(N.Text)).TextStyle(&St).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(RowPx), bNext ? 50.f : 32.f))]
+					+ SVerticalBox::Slot().AutoHeight()[Words]
 					// TASKS-TEN-20261113 (change 9): who gives it, its window, what it is worth, in the fixed short form (NOTEBOOK-R2-20261119: dark
 					// ink at 18, 20 under the next step; was a small red 16)
 					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(N.Tag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(N.Tag)).Font(Term(bNext ? 20.f : 18.f, 1)).AutoWrapText(true).ColorAndOpacity(bDone ? Ink : DarkInk())]
@@ -2158,6 +2239,7 @@ void SS47Notebook::Build()
 void SS47Notebook::BuildRight()
 {
 	using namespace S47Game;
+	GNbHandShake = Unease.IsValid() ? Unease->Shake : 0.f; // NOTEBOOK-NOW-20261122 (A16 b)
 	const bool bLarge = UI.IsValid() && UI->bLargeText;
 	const int32 I = Chosen();
 	TArray<TTuple<FString, FString, TFunction<void()>>> Acts;
@@ -3106,6 +3188,7 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		bOk &= bPass;
 	};
 	bOk &= S47Holdings::SelfTest(Lines); // INVENTORY-VIEW-20261114: the kit page's groups (pure)
+	bOk &= S47NbUnease::SelfTest(Lines); // NOTEBOOK-NOW-20261122 (A16): the note to self's words and the book's unease (pure)
 	// (no Slate application, as in a run without a window: the widget checks are skipped, as the field map's and the HUDs' are)
 	if (!FSlateApplication::IsInitialized()) { Lines.Add(TEXT("NOTE notebook: no Slate application here: the widget checks are skipped")); return bOk; }
 	FS47Doc Log; Log.Id = TEXT("log"); Log.Title = TEXT("Dale's shift log"); Log.Kind = TEXT("hand"); Log.Page = TEXT("Kid,");
@@ -3394,6 +3477,37 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 			const FString FlatEvent = Flatten(TEXT("The east door was tried from outside, twice."));
 			Check(TEXT("Freeform (R2): an EVENTS line found again in a field record (the same facts) is matched, another is not"),
 				Echoes(FlatEvent, Flatten(TEXT("At 23:10 the east door was tried from outside, twice"))) && !Echoes(FlatEvent, Flatten(TEXT("Dr. Ward on the phone: the weekly sheet by Friday"))) && !Echoes(Flatten(TEXT("Off.")), Flatten(TEXT("Off watch 22:00"))));
+		}
+		// NOTEBOOK-NOW-20261122 (A16): NOW's next step as the note to self at the top is that row (chosen first, as many rows to choose as
+		// before); the book worn to week 4 after a scare builds every page with its rings, its pencil and its false starts, and adds
+		// nothing to choose; Story's book and week 1 stay clean
+		{
+			FS47NbExtras Ux = Fx;
+			Ux.Now = { Line(TEXT("next"), TEXT("BEARING SLIP: New circle on your map.")), Line(TEXT("work"), TEXT("PHOTO LAB: Develop your exposed film.")),
+				Line(TEXT("follow"), TEXT("WORTH A LOOK: The remote feeder on the county road.")), Line(TEXT("follow"), TEXT("REPORTED: Lights over the north ridge.")), Line(TEXT("done"), TEXT("OPS: One job card filed."), true) };
+			Ux.Now[0].Why = TEXT("BEARING SLIP / New circle on your map, 1.2 miles south-southwest of SARO. Drive out and look before noon.");
+			Ux.Now[0].Where = TEXT("1.2 miles south-southwest of SARO"); Ux.Now[0].Tag = TEXT("THE LAND / until noon / unknown"); Ux.Now[0].Key = TEXT("a16:slip");
+			Ux.Now[1].Key = TEXT("a16:lab"); Ux.Now[2].Key = TEXT("a16:feeder"); Ux.Now[3].Key = TEXT("a16:ridge");
+			FS47NbExtras Clean = Ux;
+			Ux.UneaseDay = Ux.UneaseNight = 25; Ux.UneaseSeed = 47u;
+			FS47NbScare Fright; Fright.Night = 25; Fright.Clock = 24 * 86400. + (26. + 14. / 60.) * 3600.; Fright.Kind = TEXT("figure");
+			Ux.Scares = { Fright };
+			const auto Worn = SNew(SS47Notebook).Docs(All).Extras(Ux);
+			const auto Fresh = SNew(SS47Notebook).Docs(All).Extras(Clean);
+			Worn->Show(TEXT("tasks")); Fresh->Show(TEXT("tasks"));
+			Check(TEXT("NOW (A16): the note to self is the next step's own row, chosen first; nothing to choose added or lost"),
+				Worn->Count() == Fresh->Count() && Worn->Entries.Num() == Worn->Count() && Fresh->Entries.Num() == Fresh->Count() && Worn->Chosen() == 0
+				&& Worn->X.Now[Worn->NowRows[0].Line].Group == TEXT("next") && !S47NbUnease::DoThisLine(Worn->X.Now[Worn->NowRows[0].Line]).IsEmpty(),
+				FString::Printf(TEXT("%d %d %d"), Worn->Count(), Fresh->Count(), Worn->Entries.Num()));
+			const bool bWorn = !S47NbUnease::UneaseOn() || (Worn->Unease.IsValid() && Worn->Unease->Rings.Num() >= 1 && Worn->Unease->Marks.Num() >= 1 && Worn->Unease->Struck >= 1);
+			const TSharedRef<SS47Notebook> StoryBook = SNew(SS47Notebook).Docs(All).Extras(FS47NbExtras());
+			const bool bWeekOne = S47NbUnease::Make(5, 5, 47u, {}).IsClean();
+			Check(TEXT("NOW (A16): week 4 after a scare: rings, the hour in the margin and false starts; week 1 and Story clean"),
+				bWorn && bWeekOne && Fresh->Unease.IsValid() && StoryBook->Unease.IsValid() && StoryBook->Unease->IsClean());
+			FString Last;
+			for (const FString& Page : Worn->Order) { Worn->Show(Page); Worn->BuildRight(); Last = Worn->Tab; }
+			Check(TEXT("NOW (A16): the worn book opens every page"), Last == Worn->Order.Last() && Worn->LeftSlot.IsValid(), Last);
+			GNbHandShake = 0.f;
 		}
 		bool bLint = true;
 		for (const FS47NbNowLine& N : Fx.Now) bLint &= S47Script::LintText(N.Text).IsEmpty();

@@ -191,7 +191,7 @@ void FS47FreeformWorld::Begin(const S47J::FObj& O)
 {
  Stop(); Logger.Load(S47J::Obj(O,TEXT("fieldlogger")));Crafting.Load(S47J::Obj(O,TEXT("workshop")));bWorkshopResume=false;Wear.Load(S47J::Obj(O,TEXT("arrayWear")));
  // Tests written for the full array keep it; only their own explicit fixture wears it down.
- if(!O&&(!(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformEvidenceTest")))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayWearTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayMiniTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))Wear.Start();
+ if(!O&&(!(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformEvidenceTest")))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayWearTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayMiniTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47BrokeJourneyTest"))))Wear.Start(); // (GAMEPLAY-03's broke journey: the worn station)
 bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Service=Feeder=LastFaultDay=EmergencyDay=Payload=0;Item.Empty();Contents.Reset();BenchJob.Empty();
  ServiceTarget=TEXT("S-03");OrdinaryServiceSerial=0;
  PowerFaultSerial=EmergencyFuseFault=0;bTrackedPowerFault=false;

@@ -103,8 +103,11 @@
 #include "NiagaraComponent.h"
 #include "S47PlasterCast.h"
 #include "S47Unlocks.h"
+#include "S47WeekCurve.h"
 #include "S47CloseEncounter.h"
 #include "S47Openings.h"
+#include "S47FigureRig.h"
+#include "Components/MaterialBillboardComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -858,6 +861,12 @@ struct FS47Happenings::FProp
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Glints;
  // PT-NORDIC-COSMIC-20261109: the Cosmic one's light on a part that is its body (S47TripoNew::AddCosmicGlow), stepped while shown.
  TArray<S47TripoNew::FCosmicGlow> Cosmic;
+ // RIG-NORDIC-COSMIC-20261122: the Nordic's or the Cosmic one's own rig and clips over its static body (Parts[0], undrawn under it:
+ // S47FigureRig.h), stepped while shown; null without them in this build (the static body drawn as before).
+ TSharedPtr<FS47FigureRig> Rig;
+ // Its rig is not made yet: the prop was built with s47.alien.RigNordicCosmic 0 (nothing of the rig loaded for the static look), and
+ // ShowProp makes it the first time the figure comes into view with it 1. Tried once.
+ bool bRigLater=false;
  // D37-LAST-20261109: the dust devil's air (S47Hap::DevilPuff), real volumetric fog in place of stacked discs; posed and shown with it.
  TArray<TWeakObjectPtr<ULocalFogVolumeComponent>> Air;
  // D45-20261110: a ring's coals ("embers"): their three materials, each with its own glow and flicker (StepEmbers), and the smoke over
@@ -2326,6 +2335,13 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  const int32 Parent=Here==TEXT("saro")||Here==TEXT("motel")?W->Handle(TEXT("ext.group")):Here==TEXT("road")||Here==TEXT("diner")?W->Handle(TEXT("world.legs.road.area.group")):-1;
  auto Made=MakeUnique<FProp>();FProp& P=*Made;P.Kind=Kind;P.Area=Here;P.UseId=UseId;
  TMap<uint64,UMaterialInstanceDynamic*> Paint;
+ // RIG-NORDIC-COSMIC-20261122 (S47FigureRig): the Nordic and the Cosmic one on their own rig when this build has it; the Cosmic one's
+ // light then goes on the rig, and on the static body only if the rig cannot be made (or when s47.alien.RigNordicCosmic shows it).
+ // Made now only when s47.alien.RigNordicCosmic asks for it: at 0 its skin, clips and stars are not loaded for a look that hides them
+ // (the static body keeps its own light), and ShowProp makes the rig if a later showing asks for it (FProp::bRigLater).
+ const bool bRigWanted=S47FigureRig::Wants(Kind,[](const TCHAR* Path){return S47Hap::Exists(Path);});
+ const bool bRigNow=bRigWanted&&S47FigureRig::On();
+ P.bRigLater=bRigWanted&&!bRigNow;
  for(const FPiece& Pc:Spec)
  {
   if(!Exists(Pc.Mesh))continue;
@@ -2374,7 +2390,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
     UE_LOG(LogS47Happen,Display,TEXT("S47: crawler eyeshine from its bounds %s .. %s"),*B.Min.ToString(),*B.Max.ToString());
    }
   // The Cosmic one's light and stars (PT-NORDIC-COSMIC-20261109), children of its body: hidden with it until it is shown.
-  if(S47TripoNew::IsCosmic(Mesh->GetName())){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,C,Glow))P.Cosmic.Add(Glow);}
+  if(S47TripoNew::IsCosmic(Mesh->GetName())&&!bRigNow){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,C,Glow))P.Cosmic.Add(Glow);}
   FProp::FPart Part;Part.C=C;Part.At=Pc.At;Part.Size=Pc.Size;Part.Yaw=Pc.Yaw;Part.Pitch=Pc.Pitch;Part.Roll=Pc.Roll;Part.bHit=Pc.bHit&&!UseId.IsEmpty();Part.Glow=Pc.Glow>0&&Pc.Size.X==Pc.Size.Y&&Pc.Size.Y==Pc.Size.Z;
   if(Part.bHit&&Parent>=0)
   {
@@ -2403,6 +2419,12 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   Sp->SetLightingChannels(false,true,false);Sp->SetCastShadows(false);Sp->SetIndirectLightingIntensity(0);Sp->SetVolumetricScatteringIntensity(0);
   Sp->SetAffectTranslucentLighting(false);Sp->SetLightColor(FLinearColor(1.f,.9f,.72f));Sp->SetVisibility(false);Sp->RegisterComponent();
   P.FarBeam=Sp;
+ }
+ // RIG-NORDIC-COSMIC-20261122: the rig over the static body, made now that the body has its light channels (the far beam lights both).
+ if(bRigNow&&!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get())
+ {
+  P.Rig=FS47FigureRig::Make(W,Fig,Kind);
+  if(!P.Rig&&S47TripoNew::IsCosmic(Fig->GetStaticMesh()->GetName())){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(W,Fig,Glow))P.Cosmic.Add(Glow);}
  }
  // D37-LAST-20261109: the dust devil is air, not discs. Dust coloured, dense in the middle and soft at the rim, no height fog (so the
  // puffs keep their own shape), a faint glow of their own like the farm's ground fog so that it reads against the land without a lamp.
@@ -2641,6 +2663,14 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
   Fx->Activate(true);
  }
  for(const FS47Obj& H:P.Hits)if(H.W==M->Web.Get()&&H)M->Web->SetVisible(H.I,bHere);
+ // RIG-NORDIC-COSMIC-20261122: a figure built with s47.alien.RigNordicCosmic 0 gets its rig the first time it comes into view with it 1
+ // (once: if it cannot be made, the static body stays drawn with the light it was built with). Before its parts are shown, so that the
+ // rig's skin is shown with them as when it is made with the prop.
+ if(bHere&&P.bRigLater&&S47FigureRig::On())
+ {
+  P.bRigLater=false;
+  if(!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get())P.Rig=FS47FigureRig::Make(M->Web.Get(),Fig,P.Kind);
+ }
  for(FProp::FPart& Pt:P.Parts)if(UStaticMeshComponent* C=Pt.C.Get())
  {
   // With its children: the eye's dots on it (P.Glints) show and hide with the body, and S47EyeGlint::Step reads that.
@@ -2656,6 +2686,21 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
  {
   PropBeam(P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);
   PropSheen(P,0,0.f);
+ }
+ // RIG-NORDIC-COSMIC-20261122 (S47FigureRig): a figure on its own rig comes in the look s47.alien.RigNordicCosmic asks for now, posed
+ // before it is drawn (never a frame in its rest pose); put away, it comes fresh the next time. The static body's own light is made
+ // when the static body is the one drawn, and its stars are hidden under the rig.
+ if(P.Rig)
+ {
+  if(bHere)
+  {
+   const bool bRig=S47FigureRig::On();
+   P.Rig->Use(bRig);
+   if(!bRig&&P.Cosmic.IsEmpty()&&!P.Parts.IsEmpty())if(UStaticMeshComponent* Fig=P.Parts[0].C.Get()){S47TripoNew::FCosmicGlow Glow;if(S47TripoNew::AddCosmicGlow(M->Web.Get(),Fig,Glow))P.Cosmic.Add(Glow);}
+   for(const S47TripoNew::FCosmicGlow& G:P.Cosmic)for(const TWeakObjectPtr<UMaterialBillboardComponent>& Star:G.Stars)if(UMaterialBillboardComponent* B=Star.Get())B->SetHiddenInGame(bRig);
+   if(bRig)P.Rig->Step(0.,P.Yaw,P.Foot,FS47Cam::Of(M->Player).Pos,true);
+  }
+  else P.Rig->Hide();
  }
 }
 void FS47Happenings::PropBeam(FProp& P,const FVector& From,const FVector& Aim,double Cd,double Radius)
@@ -2675,6 +2720,8 @@ void FS47Happenings::PropBeam(FProp& P,const FVector& From,const FVector& Aim,do
 void FS47Happenings::PropSheen(FProp& P,uint32 Colour,float Brightness)
 {
  const float B=FMath::IsFinite(Brightness)?FMath::Clamp(Brightness,0.f,4.f):0.f;
+ // RIG-NORDIC-COSMIC-20261122: on a figure's own rig the pale goes onto its skin's emissive (the overlay is not made for a skin).
+ if(P.Rig)P.Rig->SetSheen(Colour,B);
  if(B<=.001f&&P.SheenNow<=.001f)return;
  UMaterialInstanceDynamic* D=P.Sheen.Get();
  if(!D&&B>.001f)
@@ -2707,6 +2754,7 @@ FString FS47Happenings::PropWhere(const FString& Kind) const
    for(const USceneComponent* K:C->GetAttachChildren())if(K)Out+=FString::Printf(TEXT(" {child %s vis %d at %s}"),*K->GetName(),K->IsVisible()?1:0,*K->GetComponentLocation().ToString());
   }
  if(const USpotLightComponent* Sp=P->FarBeam.Get())Out+=FString::Printf(TEXT(" beam vis %d %.0f cd at %s"),Sp->IsVisible()?1:0,Sp->Intensity,*Sp->GetComponentLocation().ToString());
+ if(P->Rig)Out+=TEXT(" ")+P->Rig->Describe(); // RIG-NORDIC-COSMIC-20261122
  return Out;
 }
 // NIGHT31-PLACES-20261114: a prop's lamps at K of their strength (a lamp that sways, a flare that sputters), while it is shown.
@@ -3578,6 +3626,16 @@ void FS47Happenings::Step(double Dt)
  // N1110 (rhythm): a false alarm in the evening, the ease eight to ten minutes after a danger
  if(!Calm)Calm=MakeShared<FS47Calm>(M);
  Calm->Step(Dt);
+ // RIG-NORDIC-COSMIC-20261122: the Nordic and the Cosmic one on their own clips while shown (S47FigureRig), last, after every scenario
+ // has posed its props this frame: turned to where the prop is turned, the head first, walking or running only when it really goes.
+ {
+  bool bEye=false;FVector EyeAt=FVector::ZeroVector;
+  for(const auto& P:Props)if(P&&P->bShown&&P->Rig&&P->Rig->Drawn())
+  {
+   if(!bEye){bEye=true;EyeAt=FS47Cam::Of(M->Player).Pos;}
+   P->Rig->Step(Dt,P->Yaw,P->Foot,EyeAt,false);
+  }
+ }
 }
 
 // Tom, 8 November: something every night, also between eleven and one. If nothing has come by half past twelve, the best of these that
@@ -3642,7 +3700,7 @@ void FS47Happenings::StepLate()
 // is, by the event's own conditions; the rhythm gives way only on its cooldowns, budgets and draws (FS47Rhythm::Loosens).
 bool FS47Happenings::FloorOpen(double Hour,int32 Night,bool bNoticedTonight,int32 FloorDone,bool bAuthored)
 {
- return !bAuthored&&Night>=2&&FloorDone!=Night&&!bNoticedTonight&&Hour>=FloorFrom&&Hour<FloorUntil;
+ return !bAuthored&&Night>=S47WeekCurve::FloorFirstNight()&&FloorDone!=Night&&!bNoticedTonight&&Hour>=FloorFrom&&Hour<FloorUntil; // (WEEK-CURVE-20261122: the first night too)
 }
 namespace S47HapFloor
 {
@@ -3752,7 +3810,7 @@ void FS47Happenings::StepLull()
  {
   if(UneaseDone.Contains(I)||I==2||I==19||!(FloorUneaseWhere(I)&Sit))continue;
   FString Why;
-  if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Done(UneaseId(I));return;}
+  if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),S47M1::UneaseNoticed()?UneaseSerial:++Serial);Done(UneaseId(I));return;}
  }
  if(bHeardFirst)TrySmall(2);
 }
@@ -3804,7 +3862,7 @@ double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnigh
 double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
 {
  // CALM-SLEEP-20261117: a calm night is left in peace; nobody is woken for its floor.
- if(!bRulesLive||bTutorial||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
+ if(!bRulesLive||bTutorial||bQuiet||bBigLive||Night<2||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1; // (WEEK-CURVE-20261122: the first night's floor wakes nobody)
  // FLOOR-BIG-20261117 (review): the big night's own night opens to the floor at its cut, as StepFloor has it; asleep, from then.
  return bBigOwns?FMath::Max(FloorFrom,FloorBigCut(BigHour)):FloorFrom;
 }
@@ -3850,7 +3908,11 @@ void FS47Happenings::StepFloor()
  const FBigPlan BigTonight=BigPlan();
  const bool bAuthored=FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
- if(!FloorOpen(H,Night,bNoticed,FloorNight,bAuthored)||Clock<FloorTryClock)return;
+ // WEEK-CURVE-20261122 (S47WeekCurve.h): in the first week one thing noticed is not yet enough: a second, calm offer, 45 minutes after
+ // the last notice or piece of unease (a calm night keeps its one; sleep is still broken only for a night with nothing, FloorWakeRule)
+ const bool bSecond=bNoticed&&S47WeekCurve::FloorSecond(Night,F->QuietNight(Night),Tally.Night==Night?Tally.NNoticed+Tally.NOther:1,
+  FMath::Min(LullLastNight==Night?H-LullLastH:99.,(Clock-UneaseClock)/3600.));
+ if(!FloorOpen(H,Night,bNoticed&&!bSecond,FloorNight,bAuthored)||Clock<FloorTryClock)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.
  FloorTryClock=Clock+90;
  // Critic 12 Nov: the one the animals went ahead of is no longer waiting (a load, a reset): the floor may offer again.
@@ -3866,7 +3928,7 @@ void FS47Happenings::StepFloor()
  const uint32 Sit=SituationNow();
  // FLOOR-DANGER-20261117: some nights, by the week's danger, the floor first asks the dangers that fit here; refused, the calm order.
  const bool bQuiet=F->QuietNight(Night);
- const bool bDangerFirst=M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
+ const bool bDangerFirst=!bSecond&&M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
  const TArray<FString> Order=FloorOrder(Sit,bQuiet,F->Seed(),Night,bDangerFirst,bEcho);
  TArray<FString> Tried;
@@ -3904,7 +3966,7 @@ void FS47Happenings::StepFloor()
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
   FString Why;
   bFloorTry=true;const bool bWent=FireUnease(I,false,Why);bFloorTry=false;
-  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));LeaveFloorTrace(UneaseId(I));return;}
+  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),S47M1::UneaseNoticed()?UneaseSerial:++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));LeaveFloorTrace(UneaseId(I));return;}
   Tried.Add(FString::Printf(TEXT("unease %d: %s"),I+1,*Why));
  }
  for(;K<Order.Num();++K)if(TryEvent(Order[K]))return;
@@ -6229,7 +6291,8 @@ bool FS47Happenings::StepMore(double Dt)
    double Yaw=0;FVector Next;
    if(bStand){const FVector To=PlayerAt()-At;Yaw=FMath::Atan2(To.X,To.Z);}
    else if(WorldOf(X-Glimpse.Side*Right,Now.Z+Now.Yaw*FMath::Abs(PaceV)*S47RoadGlimpse::RunOutSeconds(Glimpse)/S47RoadGlimpse::EdgeM,Next))Yaw=FMath::Atan2(Next.X-At.X,Next.Z-At.Z);
-   PoseProp(*P,At+FVector(0,S47RoadGlimpse::Bob(Glimpse,Now.Age),0),Yaw);
+   // (RIG-NORDIC-COSMIC-20261122: on its own rig its steps are its run's, not the drawn bob's)
+   PoseProp(*P,At+FVector(0,P->Rig&&P->Rig->Drawn()?0.:S47RoadGlimpse::Bob(Glimpse,Now.Age),0),Yaw);
   }
   if(P)ShowProp(*P,bShow);
   // In the truck's lights (their near throw, or the far reach straight ahead): its far beam, from the lamps, the pair's 2 x 4200 cd
@@ -6445,6 +6508,8 @@ void FS47Happenings::PlanUnease(int32 Night)
  // D45-20261110 (D45-26): the first night's one before midnight, between 22:00 and 23:15 and not on top of the burst
  // (FirstUneaseHour), so that an operator who keeps indoors meets it; the later nights as before.
  if(Night==1&&UneaseWant==1)UneaseAt.Add(FirstUneaseHour(Seed));
+ // WEEK-CURVE-20261122: in the first week the evening's and one in SARO's quiet hole (00:00 to 02:00), a calm night's in 23:00 to 01:30
+ else if(S47WeekCurve::UneaseHours(Seed,Night,UneaseWant,F->QuietNight(Night),Night==1?FirstUneaseHour(Seed):-1.,UneaseAt)){}
  else for(int32 K=0;K<UneaseWant;++K)UneaseAt.Add(20.5+(K+.2+.6*FS47NightRhythm::Roll(Seed,Night,0x55415400u+uint32(K)))*9./UneaseWant);
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: %d wanted, first %.2f h, done already %d"),Night,UneaseWant,UneaseAt.Num()?FMath::Fmod(UneaseAt[0],24.):-1.,UneaseDone.Num());
  // UNEASE-WARN-20261117: now and then one of them goes ahead of a real event drawn tonight (DrawUneaseWarn).
@@ -6574,7 +6639,7 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
   if(Since<300+300*FS47NightRhythm::Roll(F->Seed(),int32(Clock/600.),0x55475031u)){Why=TEXT("something else began a moment ago");return false;}
   // The strong ones (your name, the note) not before the third week (M7: they were the same from the sixth night as on the last)
   // unless the player has been taken, and only in a quiet stretch.
-  if((I==2||I==19)&&FS47FreeformSession::NightOf(Clock)<15&&F->TimesTaken()<=0){Why=TEXT("too early in the game for that one");return false;}
+  if((I==2||I==19)&&FS47FreeformSession::NightOf(Clock)<S47WeekCurve::StrongUneaseFrom(I==2)&&F->TimesTaken()<=0){Why=TEXT("too early in the game for that one");return false;} // (WEEK-CURVE-20261122: your name from week 2)
   if((I==2||I==19)&&Since<20*60){Why=TEXT("not quiet enough for that one");return false;}
   // Not just after a danger, nor on top of one, nor just before their hours begin.
   if(DangerSeen>0&&Clock-DangerClock<20*60){Why=TEXT("too soon after a danger");return false;}
@@ -6860,7 +6925,8 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
  }
  if(bLasting)Uneasy=U;
  if(!bForced){UneaseDone.AddUnique(I);UneaseLast.Add(I,FS47FreeformSession::NightOf(Clock));UneaseClock=Clock;if(I==2||I==19)UneaseOnce.AddUnique(Id);}
- Noticed();
+ if(!bForced&&S47M1::UneaseNoticed()){UneaseSerial=++Serial;Noticed(Id,-1,TEXT("unease"),UneaseSerial);} // M1-UNEASENOTICED-20261122
+ else Noticed();
  // Counted as a start, and followed by the short rest like anything else (one that lasts, when it is over: EndUneasy).
  if(M->Rhythm){M->Rhythm->Began(TEXT("unease"));if(!bLasting&&!bForced)M->Rhythm->Ended(TEXT("unease"));}
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d %s day %d %s in %s%s, %d tonight"),I+1,*Id,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area(),bForced?TEXT(", F10"):TEXT(""),UneaseDone.Num());
@@ -7010,6 +7076,8 @@ bool FS47Happenings::EchoUnease(FString& Why)
 // UNEASE-20261114: URO.md's rules by themselves (FireUnease asks them of every piece but F10's).
 int32 FS47Happenings::UneaseWantFor(int32 Night,float Many,bool bCalm)
 {
+ // WEEK-CURVE-20261122 (S47WeekCurve.h): two a night from the first, rising by the week; the caps as below
+ if(S47WeekCurve::On())return FMath::Clamp(S47WeekCurve::UneaseWant(Night,Many,bCalm),1,bCalm?UneaseMostCalm:UneaseMost);
  // M7, the rhythm review: one a night in the first week, two in the second, then more toward the end, never past the cap.
  const int32 Want=1+(Night>=8?1:0)+(Night>=15&&Many>.4f?1:0)+(Night>=22&&Many>.7f?1:0);
  return FMath::Clamp(Want,1,bCalm?UneaseMostCalm:UneaseMost);
@@ -7085,9 +7153,11 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
  for(int32 Night=1;Night<=31;++Night)for(const float Many:{0.f,.5f,.8f,1.f})
  {
   const int32 W=UneaseWantFor(Night,Many,false),C=UneaseWantFor(Night,Many,true);
-  bCap&=W>=1&&W<=UneaseMost&&C>=1&&C<=UneaseMostCalm&&C<=W&&(Night>=8||W==1);
+  // WEEK-CURVE-20261122 (s47.loop.WeekCurve): two a night in the first week, a calm night's one (S47WeekCurve's own test has the ladder)
+  bCap&=W>=1&&W<=UneaseMost&&C>=1&&C<=UneaseMostCalm&&C<=W&&(S47WeekCurve::On()?(Night>=8||(W==2&&C==1)):(Night>=8||W==1));
  }
- Check(bCap&&UneaseWantFor(25,1.f,false)==3&&UneaseWantFor(25,1.f,true)==2&&UneaseWantFor(9,0.f,false)==2,TEXT("URO.md: one a night in the first week, never more than three (it was four in the fourth week), two on a calm night"));
+ Check(bCap&&UneaseWantFor(25,1.f,false)==3&&UneaseWantFor(25,1.f,true)==2&&UneaseWantFor(9,0.f,false)==2,S47WeekCurve::On()?TEXT("URO.md with the week curve: two a night in the first week (a calm night one), never more than three, two on a calm night later")
+  :TEXT("URO.md: one a night in the first week, never more than three (it was four in the fourth week), two on a calm night"));
  const double Clock=5*86400.+23*3600.;
  FString Why;
  Check(UneaseMayCome(6,0,false,0,-1e9,Clock)&&UneaseMayCome(6,2,false,4,-1e9,Clock)&&!UneaseMayCome(6,3,false,0,-1e9,Clock,&Why)&&!Why.IsEmpty()&&!UneaseMayCome(6,2,true,0,-1e9,Clock),
@@ -7635,8 +7705,8 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
  const uint32 SaroIn=S47Hap::NeedIndoors|S47Hap::NeedSaro,InTruck=S47Hap::NeedDrive,OnFoot=S47Hap::NeedFoot,InTown=S47Hap::NeedFoot|S47Hap::NeedTown;
  const auto FitsHere=[](const FString& Id,uint32 Where){for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id&&(Where&Fit.Where)==Fit.Where)return true;return false;};
  Check(!FloorOpen(25.99,5,false,0,false)&&FloorOpen(26.,5,false,0,false)&&FloorOpen(29.4,5,false,0,false)&&!FloorOpen(29.5,5,false,0,false),TEXT("it opens at 02:00 on the night's clock (M1-FLOOR-20261113: was 03:00) and closes at half past five"));
- Check(!FloorOpen(27.5,5,true,0,false)&&!FloorOpen(27.5,5,false,5,false)&&FloorOpen(27.5,5,false,4,false)&&!FloorOpen(27.5,5,false,0,true)&&!FloorOpen(27.5,1,false,0,false),
-  TEXT("not on a night with something noticed, not twice in a night, not on an authored night (Story, the big night) nor the first"));
+ Check(!FloorOpen(27.5,5,true,0,false)&&!FloorOpen(27.5,5,false,5,false)&&FloorOpen(27.5,5,false,4,false)&&!FloorOpen(27.5,5,false,0,true)&&FloorOpen(27.5,1,false,0,false)==S47WeekCurve::On()&&FloorWakeRule(true,false,false,1,0,false,false,0.,false)<0,
+  TEXT("not on a night with something noticed, not twice in a night, not on an authored night (Story, the big night), nor the first unless the week curve is on (WEEK-CURVE-20261122), and the first night's wakes nobody"));
  Check(FloorFrom>=S47NightTiers::FullHour(2)&&FloorFrom>=S47NightTiers::FullHour(S47NightTiers::LateFromNight),TEXT("it never opens before the night's full tier, in any week"));
  // Where the player is decides what it offers; nothing in it is a danger, a scare at the window or in the beam, humour or the crossing.
  {
@@ -8325,6 +8395,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   Check(bFull&&bNone&&bPart,TEXT("CRIT6: the pickup's reward, the geiger jar and the stuck rig say what they paid, and past the week's cap say so with no dollar promised"));
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
+ OK&=S47FigureRig::SelfTest(Lines); // (RIG-NORDIC-COSMIC-20261122: the Nordic's and the Cosmic one's clips by name, the turn, the gait, the fallback)
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
  OK&=S47FigureLife::SelfTest(Lines); // FIGURE-LIFE-20261122: J to N given life by code (s47.scen.Life)
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
@@ -8349,6 +8420,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=PlaceSelfTest(Lines);
  OK&=ReachSelfTest(Lines); // M1-REACH-20261121 (S47M1Reach.cpp)
  OK&=S47ArcadeWakes::SelfTest(Lines); // ARCADE-WAKES-20261122
+ OK&=S47WeekCurve::SelfTest(Lines); // WEEK-CURVE-20261122: the week-by-week rise (S47WeekCurve.h)
  // ANYWHERE-20261108: a landing is drawn from the shared place list to open ground out on the land, the same for the same seed and
  // night, at more than a few places over a month; and a call from out there (a landing called in, a driver stuck) reaches the player
  // only where it can be heard: the CB in the truck, or Dale on the walkie in hand. On foot without the walkie: not tonight.
@@ -8605,7 +8677,9 @@ void FS47Happenings::StepSignal()
   return;
  }
  // SPOTLIGHT-CE5-20261118: or the truck's hand spotlight, shining from the cab and pointed roughly at the lights (S47CloseEncounter::SpotAims)
- if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T))
+ // HEADLIGHT-BLINK-20261122: or the headlights blinked from the cab, the truck pointed at them (FS47Truck::Blink, s47.truck.Blink)
+ const FS47Truck* Driven=M->World&&M->World->bDriving?M->World->CabTruck():nullptr;
+ if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T,S47CloseEncounter::HeadBlinkOf(Driven,Now.At)))
   if(M->Freeform->AnswerLights(Flashes,Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title)){SignalBack=Flashes*2;SignalNext=M->T+1.2;}
 }
 

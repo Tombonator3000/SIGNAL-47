@@ -42,7 +42,7 @@ namespace S47KeysLocal
 			A(TEXT("alt"), TEXT("Second choice / takeaway"), Foot, TEXT("Manage takeaway on foot: set down, stow, take out or discard. At a prompt, choose the other action; in the truck, get out while Use turns the key."), EKeys::Q),
 			A(TEXT("zoom"), TEXT("Closer look"), Foot, TEXT("Hold for a closer look at what the crosshair is on."), EKeys::RightMouseButton),
 			A(TEXT("describe"), TEXT("Read description"), Foot, TEXT("Read the current or last description. Press again to stop."), EKeys::V),
-			A(TEXT("light"), TEXT("Flashlight"), Foot, TEXT("The flashlight, once you have it."), EKeys::F),
+			A(TEXT("light"), TEXT("Flashlight"), Foot, TEXT("The flashlight, once you have it. In the truck: the roof spotlight once it is fitted, else a flash of the headlights."), EKeys::F),
 			A(TEXT("camera"), TEXT("Field camera"), Foot, TEXT("Raise or lower the field camera."), EKeys::C),
 			A(TEXT("shutter"), TEXT("Shutter"), Foot, TEXT("Take the picture, with the camera raised."), EKeys::SpaceBar),
 			A(TEXT("radio"), TEXT("Truck radio"), Truck, TEXT("The radio in the cab: on, the next station, off."), EKeys::R),

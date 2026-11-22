@@ -141,6 +141,9 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
    bool Retain=false;for(int32 K:Keep)Retain|=Within(W,O.I,K);if(!Retain)Old.AddUnique(O.I);
   });
   auto F=MakeUnique<FS47Fleet>();F->Web=W;F->RetiredNodes=Old;F->bTripoJeep=true;F->bJeep2=true;
+  // JEEP2-ROUND2-20261122: which body this is, from its own size (FS47Fleet::Jeep2Reach): its farthest point along the ground from the
+  // truck's centre, whichever way the import laid the mesh. r14's spare clamp stood at 2.23 m, past the truck's 2.12; r15's tail ends at 2.11.
+  {const FBox B=BodyMesh->GetBoundingBox();F->Jeep2ReachM=FMath::Max(FMath::Max(FMath::Abs(B.Min.X),FMath::Abs(B.Max.X)),FMath::Max(FMath::Abs(B.Min.Y),FMath::Abs(B.Max.Y)))/100.;}
   auto Fail=[&](){for(auto& Made:F->NativeParts)if(Made.IsValid())Made->DestroyComponent();return TUniquePtr<FS47Fleet>();};
   auto* C=Part(W,BodyMesh,T.Body.I,TEXT("jeep2:body:")+T.Path);if(!C)return {};
   F->NativeParts.Add(C);
@@ -188,7 +191,7 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
   T.FitJeepCab(true);F->Steer(0);
   F->bReady=true;
   if(T.Path==TEXT("world.saroTruck"))PreserveSideTruck(W);
-  UE_LOG(LogS47TripoFleet,Display,TEXT("S47: Jeep 2 installed %s: modelled cab and dashboard, body, four wheels on the 2.2 m wheelbase; %d legacy meshes retired; bought lamp sets fitted roof=%d driving=%d (hidden until owned)"),*T.Path,Old.Num(),F->AuxLampsFitted(FS47Fleet::AuxRoofBar)?1:0,F->AuxLampsFitted(FS47Fleet::AuxDriving)?1:0);
+  UE_LOG(LogS47TripoFleet,Display,TEXT("S47: Jeep 2 installed %s: modelled cab and dashboard, body, four wheels on the 2.2 m wheelbase; %d legacy meshes retired; bought lamp sets fitted roof=%d driving=%d (hidden until owned); body reach %.3f m (%s)"),*T.Path,Old.Num(),F->AuxLampsFitted(FS47Fleet::AuxRoofBar)?1:0,F->AuxLampsFitted(FS47Fleet::AuxDriving)?1:0,F->Jeep2ReachM,F->IsJeep2R15()?TEXT("r15: low bonnet, the tail within 2.12"):TEXT("r14 or older"));
   return F;
  }
 }

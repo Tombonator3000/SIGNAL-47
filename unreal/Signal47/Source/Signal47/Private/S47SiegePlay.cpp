@@ -2,6 +2,7 @@
 #include "S47Album.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47ScenSounds.h"
 #include "S47Dossier.h"
 #include "S47CalicheAccess.h"
 #include "S47Drive.h"
@@ -608,13 +609,33 @@ void FS47Happenings::StepSiege(double Dt)
   if(!bAt)bAt=At3(bBaca?SiteRoad(-8.,0.):Place,bBaca?RoofUp+.1:bShack?ShackRoofUp:3.,At);
   if(bAt)
   {
+   // SCEN-SOUNDS-20261122: its own claws on the roof (a drag and the weight of it), and on tin (the cab's roof, the shack's sheets) the tin
+   // drag with it; heard inside as well, which is the point of it. s47.scen.OwnSounds 0: the gravel steps and the ring as before.
+   const FString Own=S47ScenSounds::Own(A,TEXT("scenRoofScrape")),OwnTin=S47ScenSounds::Own(A,TEXT("scenTinScrape"));
+   if(!Own.IsEmpty())
+   {
+    FS47Sound S;S.At=At;S.Gain=.8f;S.Rate=.92f+.16f*float(FMath::Fmod(M->T*3.,1.));S.Lp=4200;A->Sfx(Own,S);
+    if(SiegeS.On()&&W.bFrame&&!OwnTin.IsEmpty()){FS47Sound T;T.At=At;T.Gain=.5f;T.Rate=1.f;T.Lp=5200;T.When=.35f;T.Dur=.7f;A->Sfx(OwnTin,T);}
+   }
+   else
+   {
    const int32 Steps=3+int32(FMath::Fmod(M->T*7.,3.));
    for(int32 I=0;I<Steps;++I)Snd(Gravel[(I+int32(M->T))%5],At+FVector(.35*I-.5,0,.15*I),float(.42-.05*I),1.75f+.08f*I,2600,float(.11*I));
    if(SiegeS.On()&&W.bFrame)Snd(TEXT("metalTap"),At,.12f,2.2f,3400,.05f);
+   }
   }
  }
  // Claws on the glass where one stands: three and three.
- if(O.Tap>=0&&W.bFrame&&(W.Exists&(1u<<O.Tap)))for(int32 I=0;I<3;++I)Snd(TEXT("metalTap"),W.Look[O.Tap],.22f,2.7f+.15f*(I%2),5200,float(.17*I));
+ if(O.Tap>=0&&W.bFrame&&(W.Exists&(1u<<O.Tap)))
+ {
+  // SCEN-SOUNDS-20261122: three short drags of claws on the tin or the glass's frame (three pieces of the one tin cue); s47.scen.OwnSounds 0: three taps.
+  const FString OwnTin=S47ScenSounds::Own(A,TEXT("scenTinScrape"));
+  for(int32 I=0;I<3;++I)
+  {
+   if(!OwnTin.IsEmpty()&&A){FS47Sound S;S.At=W.Look[O.Tap];S.Gain=.45f;S.Rate=1.1f+.1f*(I%2);S.Lp=5200;S.From=.12f*I;S.Dur=.32f;S.When=float(.3*I);A->Sfx(OwnTin,S);}
+   else Snd(TEXT("metalTap"),W.Look[O.Tap],.22f,2.7f+.15f*(I%2),5200,float(.17*I));
+  }
+ }
  // ---- the siege ----
  if(O.bBegin)
  {

@@ -60,6 +60,10 @@ bool S47M1::HeardBand(){return CVarM1HeardBand.GetValueOnAnyThread()!=0;}
 // the radio finding an old song, needed the radio on.
 static TAutoConsoleVariable<int32> CVarM1RadioWakes(TEXT("s47.m1.RadioWakes"),1,TEXT("M1 radio wakes: in the truck with the radio off, the unease of the radio finding an old song switches the set on by itself (dial lit) and off again 7 s later. 0 = as before (only with the radio on)."),ECVF_Default);
 bool S47M1::RadioWakes(){return CVarM1RadioWakes.GetValueOnAnyThread()!=0;}
+// M1-UNEASENOTICED-20261122: an unease the player heard or saw where they sit (the regular path, not only the floor's) counts as noticed, as the
+// other events do (the d172 road proof: night 1's radio at 23:42 was heard and counted for nothing). 0 = as before.
+static TAutoConsoleVariable<int32> CVarM1UneaseNoticed(TEXT("s47.m1.UneaseNoticed"),1,TEXT("M1 unease noticed: a piece of unease that fired at the player counts as noticed (tally, lull, late-night near count). 0 = as before (only the floor's unease counted)."),ECVF_Default);
+bool S47M1::UneaseNoticed(){return CVarM1UneaseNoticed.GetValueOnAnyThread()!=0;}
 // M1-POWERFELT-20261122: a power cut is felt in the room before it is read: a two-step sag (dip, brief recovery, deeper dip) about 1.2 s long,
 // then the cut with the room hum falling away and a relay clack from the rack; the toast follows about 1.5 s later. 0 = as before.
 static TAutoConsoleVariable<int32> CVarM1PowerFelt(TEXT("s47.m1.PowerFelt"),1,TEXT("M1 power felt: the feeder cut is a two-step sag of the lights, then the cut with the room hum dropping out and a relay clack in the control room, the toast 1.5 s later. 0 = as before."),ECVF_Default);
@@ -264,6 +268,12 @@ bool FS47Happenings::HumorHourFits(const FString& Kind,double HourOfNightNow)
 }
 
 // ---------------------------------------------------------------- gap 2: a small sound at SARO leaves a pencil mark and a line
+// WEEK-CURVE-20261122 (C4, measurement first; ~/scratch-bm/m1-20261121/SPENNINGSKURVE_PLAN_20261122.md): a small sound the follow lets
+// through (the player could perceive it where they were, S47M1Follow) is counted in the night's tally as its own kind, "small sound"
+// (OtherNoticed: once a night for each of the eleven), so that the proof counts SARO's small sounds and can still compare like for like
+// without that kind. Only with s47.m1.Follow on (without it nothing says the player could have heard it). 0 = as before (not counted).
+static TAutoConsoleVariable<int32> CVarM1SmallTally(TEXT("s47.m1.SmallTally"),1,TEXT("M1 small tally: a small SARO sound the follow lets through (s47.m1.Follow: the player could perceive it) is counted in the night's tally as 'small sound'. 0 = as before (not counted)."),ECVF_Default);
+static bool M1SmallTally(){return CVarM1SmallTally.GetValueOnAnyThread()!=0;}
 bool FS47Happenings::IsSmallTraceId(const FString& Id)
 {
  static const TCHAR* const L[]={TEXT("roof_steps"),TEXT("fence_tap"),TEXT("antenna_creak"),TEXT("rack_click"),TEXT("printer_line"),TEXT("phone_one_ring"),TEXT("radio_crackle"),TEXT("service_door_open"),TEXT("night_hush"),TEXT("roof_tick"),TEXT("empty_car")};
@@ -276,6 +286,7 @@ void FS47Happenings::SmallTrace(US47Main* Main,const FString& Id,bool bForced)
  // M1-FOLLOW-20261122: the line, the pencil mark and the thought come a few seconds after the cue, and only if the player could perceive it
  if(S47M1::Follow()&&!S47M1Follow::Firing()){S47M1Follow::QueueSmallTrace(Main,Id);return;}
  Main->Freeform->Happenings->LeaveFloorTrace(Id);
+ if(S47M1::Follow()&&M1SmallTally())TellOther(Main,TEXT("small sound"),Id); // WEEK-CURVE-20261122 (C4): perceived, so counted
 }
 
 // ---------------------------------------------------------------- gap 8: the town's glow going out, seen from SARO

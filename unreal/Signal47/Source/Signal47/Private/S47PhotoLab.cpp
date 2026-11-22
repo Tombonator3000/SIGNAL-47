@@ -1,7 +1,7 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
 // paths are US47Chapter1's, moved here unchanged; the Story session's go back to chapter one.
-#include "S47Happenings.h"
 #include "S47PhotoLab.h"
+#include "S47Happenings.h"
 
 #include "S47Album.h"
 #include "S47PhotoOwn.h"
@@ -26,6 +26,7 @@
 #include "S47Panels.h"
 #include "S47Story.h"
 #include "S47T02Photo.h"
+#include "S47TakenGlimpse.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -384,6 +385,8 @@ void FS47PhotoLab::UseWetBench()
 		if (US47Audio* A = Au()) A->PourThree(Y->WetPrint.WorldPosition());
 		Toast(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.")
 			: S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f); // PT160-LOOPS-20261121
+		// HORROR-IDEAS-20261106-10: after a taking, one frame more out of the tank than was exposed (FS47TakenGlimpse)
+		if (FS47TakenGlimpse* G = Stage == 0 ? FS47TakenGlimpse::Of(M) : nullptr) { FString More; if (G->Tank(Id, More)) Toast(More, 5.f); }
 		M->RequestAutosave();
 		if (Stage < 2) { UseWetBench(); return; }
 		// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
@@ -403,6 +406,7 @@ void FS47PhotoLab::UseWetBench()
 		// PHOTO-OWN-20261120: what the print shows is said here, once it is in the hand (not at the shutter)
 		// SHUTTER-QUIET-20261120: or that nothing came out, plainly
 		if (const FString Shows = !M->Freeform->Director ? FString() : M->Freeform->Director->PrintEmpty(Id) ? S47PhotoOwn::EmptyLine(1, 1) : M->Freeform->Director->PrintLine(Id); !Shows.IsEmpty()) Done.Add(S47Kit::Text(Shows));
+		if (const FS47TakenGlimpse* G = FS47TakenGlimpse::Of(M)) if (const FString Unknown = G->BenchLine(Id); !Unknown.IsEmpty()) Done.Add(S47Kit::Text(Unknown)); // HORROR-IDEAS-20261106-10
 		if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
 		// LOOP-DESK-20261120: with the bench registering, OPS is not where this print's claim goes
 		Done.Add(S47Kit::Text(!S47PhotoLoop::BenchPays() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")

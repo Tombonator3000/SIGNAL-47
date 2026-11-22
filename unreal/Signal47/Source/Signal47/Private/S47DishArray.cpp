@@ -21,16 +21,17 @@ namespace
 	const double LAMPS[11][2] = { { 30, -30 }, { -10, -42 }, { -40, -56 }, { 12, -78 }, { 48, -86 }, { -70, -94 }, { -33, -100 }, { 60, -146 }, { -52, -158 }, { -4, -190 }, { 94, -110 } };
 
 	/** Dish.matrices: the elevation level's transform of a point in the dish's own terms. root at
-	 *  (x, 0, z) scaled; az = root * T(0, 7.8, 0) * Ry(-az); el = az * T(0, 4.6, 0) * Rx(-(90 - el)). */
-	FVector OnElevation(const FS47Dish& D, double Az, double El, const FVector& P)
+	 *  (x, 0, z) scaled; az = root * T(0, 7.8, 0) * Ry(-az); el = az * T(0, 4.6, 0) * Rx(-(90 - el)).
+	 *  (7.8 and 4.6: the authored array's; AS47Web::DishRig has the dish actually drawn.) */
+	FVector OnElevation(const FS47Dish& D, double Az, double El, const FVector& P, double AzY = 7.8, double ElRise = 4.6)
 	{
 		const double Ax = -(90 - El) * DEG, Ay = -Az * DEG;
 		// Rx
 		FVector Q(P.X, P.Y * FMath::Cos(Ax) - P.Z * FMath::Sin(Ax), P.Y * FMath::Sin(Ax) + P.Z * FMath::Cos(Ax));
-		Q.Y += 4.6;
+		Q.Y += ElRise;
 		// Ry
 		Q = FVector(Q.X * FMath::Cos(Ay) + Q.Z * FMath::Sin(Ay), Q.Y, -Q.X * FMath::Sin(Ay) + Q.Z * FMath::Cos(Ay));
-		Q.Y += 7.8;
+		Q.Y += AzY;
 		return FVector(D.X, 0, D.Z) + Q * D.Scale;
 	}
 }
@@ -46,6 +47,7 @@ FS47DishArray::FS47DishArray(AS47Web* InWeb) : Web(InWeb)
 	{
 		FS47Dish D;
 		D.Id = InWeb->DishId(I); D.X = InWeb->DishX(I); D.Z = InWeb->DishZ(I); D.Scale = InWeb->DishScale(I);
+		D.Axle = InWeb->DishRig().AzY + InWeb->DishRig().ElRise;
 		D.Phase = Bg && Bg->Blink.IsValidIndex(I) && Bg->Blink[I].X > 0 ? Bg->Blink[I].Y : FMath::FRand() * 6;
 		Dishes.Add(D);
 	}
@@ -70,7 +72,10 @@ int32 FS47DishArray::IndexOf(const FString& Id) const { return Dishes.IndexOfByP
 
 FVector FS47DishArray::BeaconAt(int32 I) const
 {
-	return Dishes.IsValidIndex(I) ? OnElevation(Dishes[I], CurAz(I), CurEl(I), BEACON) : FVector::ZeroVector;
+	if (!Dishes.IsValidIndex(I)) return FVector::ZeroVector;
+	// the lamp on the feed of the dish drawn (the authored array's BEACON unless s47.look.AnyDish)
+	const AS47Web::FDishRig Rig = Web.IsValid() ? Web->DishRig() : AS47Web::FDishRig();
+	return OnElevation(Dishes[I], CurAz(I), CurEl(I), FVector(0, Rig.Beacon, 0), Rig.AzY, Rig.ElRise);
 }
 
 FS47GlowPoints* FS47DishArray::BeaconGlow() const

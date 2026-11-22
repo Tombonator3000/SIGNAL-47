@@ -124,4 +124,9 @@ namespace S47GreyErrand
  SIGNAL47_API S47J::FObj SaveTraces(const TArray<FKeptTrace>& In);
  SIGNAL47_API TArray<FKeptTrace> LoadTraces(const S47J::FObj& Saved);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+ // HORROR-IDEAS-20261106-11 (S47SaroMoved): the same small bare print, shared with the dusty prints indoors at SARO. The map is
+ // PrintMapW x PrintMapH texels over a card PrintCardWideM x PrintCardLongM, the toes toward -v; rgb a shade (1 the ground), alpha the print.
+ inline constexpr int32 PrintMapW=48,PrintMapH=96;
+ inline constexpr double PrintCardWideM=.10,PrintCardLongM=.20;
+ SIGNAL47_API FColor BarePrintTexel(double U,double V);
 }

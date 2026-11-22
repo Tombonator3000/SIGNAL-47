@@ -1,6 +1,7 @@
 #include "S47Happenings.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47ScenSounds.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FieldCamera.h"
@@ -468,7 +469,10 @@ void FS47Happenings::StepRedHill(double Dt)
  if(O.bThump&&A&&In.TopM<260.)
  {
   const float G=float(.055*(1.-In.TopM/260.));
-  A->Beep(46.f,.16f,G,0.f,TEXT("sine"));A->Beep(46.f,.12f,G*.6f,.26f,TEXT("sine"));
+  // SCEN-SOUNDS-20261122: the double heartbeat of the approved scenario pack, low-passed so it is felt (nearer, stronger); s47.scen.OwnSounds 0: the two sine beats.
+  const FString Own=S47ScenSounds::Own(A,TEXT("scenHeartbeatPair"));
+  if(!Own.IsEmpty()){FS47Sound S;S.Gain=float(.9*(1.-In.TopM/260.));S.Rate=1.f;S.Lp=420;A->Sfx(Own,S);}
+  else{A->Beep(46.f,.16f,G,0.f,TEXT("sine"));A->Beep(46.f,.12f,G*.6f,.26f,TEXT("sine"));}
  }
  // ---- 4 the choices and what they leave ----
  if(O.bSeenNow)
@@ -493,7 +497,14 @@ void FS47Happenings::StepRedHill(double Dt)
  if(O.bWarn)
  {
   // 1.5 s before: the light stops beating and holds (FOut::Pulse), a low tone under it, the edges close in (below; not with the sickness switched off).
-  if(A){A->Beep(55.f,float(FS47RedHill::WarnSeconds),.07f,0.f,TEXT("sine"));A->Beep(110.f,float(FS47RedHill::WarnSeconds),.035f,0.f,TEXT("sine"));}
+  // SCEN-SOUNDS-20261122: the low tone stays; over it the pack's rising warning (1.6 s, as long as the warning) in place of the 110 Hz sine; s47.scen.OwnSounds 0: both sines as before.
+  if(A)
+  {
+   A->Beep(55.f,float(FS47RedHill::WarnSeconds),.07f,0.f,TEXT("sine"));
+   const FString Own=S47ScenSounds::Own(A,TEXT("scenWarningRise"));
+   if(!Own.IsEmpty()){FS47Sound S;S.Gain=.7f;S.Rate=1.f;A->Sfx(Own,S);}
+   else A->Beep(110.f,float(FS47RedHill::WarnSeconds),.035f,0.f,TEXT("sine"));
+  }
   UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the warning (%s), %.1f s in the mist"),O.WarnKind==2?TEXT("the middle"):TEXT("the sickness"),RHill.Dose());
  }
  if(O.bWarnOff)UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: out of it in time, the warning called off"));

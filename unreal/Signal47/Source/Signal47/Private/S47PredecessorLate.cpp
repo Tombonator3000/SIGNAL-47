@@ -12,13 +12,16 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "HAL/IConsoleManager.h"
 
 // M7, weeks three and four (9 November: "innholdet tar slutt rundt dag 10-14"). What the late cases (FS47FreeformCases' PostLine,
 // MinuteLine and RakedLine) have out in the world, and the rest of Reyes's trail after wagon 23:
 //   THE EMPTY POST      somebody in Caliche gone from their post (FS47Townsfolk): their place in town, where a telephone or a radio
 //                       goes on to nobody, and the station's receiver log of that night, which the printer at the rack runs off by
-//                       itself. Nobody gone between day 15 and 20, and nobody for a week: the night's events take somebody, in the
-//                       morning, while the player is at the station (FS47Townsfolk::Vanish).
+//                       itself. LATE-CASES (Tom 22 November, A6 (3): "nei"): nobody is made to go. Somebody goes only as the night's
+//                       events take them (FS47Townsfolk::Step) or from F10; nobody gone between day 15 and 20, no case. (The old
+//                       rule, s47.late.ForcedPost 1: nobody gone then and nobody for a week, the night took somebody, in the
+//                       morning, while the player was at the station, FS47Townsfolk::Vanish.)
 //   THE PRINTED MINUTE  the Socorro Sky Watch (FS47Visitors' van) sends the station its bulletin: something at ten to one on the third
 //                       night from the postmark, to be seen from the cairn. At that minute the receiver has a burst; the chart keeps
 //                       it, and the cairn has something too, for a day and a half.
@@ -28,6 +31,9 @@
 // place gives the answer away. The evening is left to its small hints, and nothing here comes near the far side of Story.
 namespace
 {
+ // LATE-CASES-20261109, A6 (3), Tom 22 November: no forced disappearance on days 15 to 20 ("En tvungen forsvinning uten grunn er juks
+ // mot spilleren"). 1 brings the old rule back.
+ TAutoConsoleVariable<int32> CvForcedPost(TEXT("s47.late.ForcedPost"),0,TEXT("LATE-CASES A6 (3), Tom 22 November: 0 nobody is made to vanish from their post in Caliche; THE EMPTY POST opens only when somebody went as the night's events took them (FS47Townsfolk::Step) or from F10. 1 the old rule: nobody gone on days 15 to 20 and nobody for a week, the night takes somebody from their post in the morning."));
  const TCHAR* const LateKey=TEXT("late-place");
  const FVector Rack(-3,1,1); // the receiver rack in the control room, SARO's terms (FS47FreeformDirector's)
  constexpr double PostHear=45,PostReach=9,CairnHear=40,CairnReach=10,MinuteLive=180,ChartKeeps=2*86400.,CairnKeeps=35*3600.;
@@ -96,9 +102,9 @@ void FS47Predecessor::StepLatePost(int32 Today,double Hour)
  const int32 Line=FS47FreeformCases::PostLine;
  const FString Who=LateAway();
  const auto* K=F.CaseFile().Get(Line);const bool bOpen=K&&K->bOpen;
- // Nobody gone in the third week and nobody for a week before it: the night's events take somebody from their post, found in the
- // morning, while the player is at the station and not on the street to see it.
- if(Who.IsEmpty()&&!bOpen&&LatePostDay==0&&Today>=PostFrom&&Today<=PostUntil&&Today-LateAwayDay>=AwayRest&&Hour>=8&&Hour<12&&F.Townsfolk&&F.RulesLive()&&M->Web&&M->Web->Area()==TEXT("saro"))
+ // (s47.late.ForcedPost 1 only, the old rule: off since Tom's answer to A6 (3), 22 November) Nobody gone in the third week and nobody
+ // for a week before it: the night's events take somebody from their post, found in the morning, while the player is at the station.
+ if(CvForcedPost.GetValueOnGameThread()!=0&&Who.IsEmpty()&&!bOpen&&LatePostDay==0&&Today>=PostFrom&&Today<=PostUntil&&Today-LateAwayDay>=AwayRest&&Hour>=8&&Hour<12&&F.Townsfolk&&F.RulesLive()&&M->Web&&M->Web->Area()==TEXT("saro"))
  {
   const TArray<FString>& People=FS47Townsfolk::People();
   if(People.IsEmpty())return;

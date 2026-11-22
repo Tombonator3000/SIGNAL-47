@@ -455,10 +455,11 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   {FS47AlbumShot P;P.Id=TEXT("bench1");P.Clock=22.6*3600.;P.LabStage=3;Shots.Add(P);}
   {FS47AlbumShot P;P.Id=TEXT("town1");P.Clock=23*3600.;P.LabStage=3;P.bTownDev=true;Shots.Add(P);}
   {FS47AlbumShot P;P.Id=TEXT("wet1");P.Clock=23.5*3600.;P.LabStage=1;Shots.Add(P);}
+  {FS47AlbumShot P;P.Id=TEXT("extra1");P.Clock=23.2*3600.;P.LabStage=3;P.bExtraFrame=true;Shots.Add(P);} // HORROR-IDEAS-20261106-10
   const FString Chem=BenchChemicals(Shots,TEXT("bench1"),8,true);
   Check(Chem==S47LoopLedger::ChemicalsLine(1)&&Chem.Contains(TEXT("-$2 on the weekly sheet"))&&BenchChemicals(Shots,TEXT("town1"),8,true).IsEmpty()&&BenchChemicals(Shots,TEXT("wet1"),8,true).IsEmpty()
-   &&BenchChemicals(Shots,TEXT("bench1"),15,true).IsEmpty()&&BenchChemicals(Shots,TEXT("bench1"),8,false).IsEmpty()&&WeekPrintsIn(Shots,1)==1,
-   *FString::Printf(TEXT("PT160: the night 1 print collected at the wet bench says \"%s\"; a town print, one still wet, a week already reviewed: nothing"),*Chem));
+   &&BenchChemicals(Shots,TEXT("bench1"),15,true).IsEmpty()&&BenchChemicals(Shots,TEXT("bench1"),8,false).IsEmpty()&&BenchChemicals(Shots,TEXT("extra1"),8,true).IsEmpty()&&WeekPrintsIn(Shots,1)==1,
+   *FString::Printf(TEXT("PT160: the night 1 print collected at the wet bench says \"%s\"; a town print, one still wet, a week already reviewed, the frame nobody exposed: nothing"),*Chem));
  }
  { // 4: NOW's TONIGHT row: Ward's reply when nothing is out there; first in Tasks()
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;

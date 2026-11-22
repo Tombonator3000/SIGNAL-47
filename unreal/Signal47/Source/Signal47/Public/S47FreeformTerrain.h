@@ -30,6 +30,10 @@ namespace S47FreeformTerrain
 	/** The range's material while it stands, for the same day tone at its foot. Null with the mesas. */
 	UMaterialInstanceDynamic* RangeMid(const AS47Web* Web);
 	UMaterialInstanceDynamic* CorridorMid(const AS47Web* Web);
+	/** The world's area now, for what lies on the ground under the farm in each area's terms (S47TerrainOwned). S47FarmWorld::Reconcile. */
+	void FollowArea(AS47Web* Web);
+	/** T16-02: the big owned rock at the range's foot nearest a road-local point (its road-local foot and height in metres), for F10. */
+	bool OwnedFootRock(const AS47Web* Web, double RoadX, double RoadZ, FVector& OutRoad, double& OutHeightM);
 	/** What moved and what could not, one line each. */
 	void Report(const AS47Web* Web, TArray<FString>& Lines);
 }

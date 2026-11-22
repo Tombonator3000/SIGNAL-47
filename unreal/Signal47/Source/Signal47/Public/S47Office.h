@@ -32,6 +32,10 @@ public:
  bool MigrateRestoredPose(FVector& P, double Radius);
  bool Use(const FString& Id);
  FS47Obj Object(const FString& Id) const;
+ // HORROR-IDEAS-20261106-11 (S47SaroMoved): the hall's service drawer pulled open with nobody at it. Never shut or locked by this: the
+ // spare is still the player's to take, and Use shuts it as always. False: not built, or open already. Saved as "drawerOpen", as ever.
+ bool OpenDrawerUnseen();
+ bool DrawerOpen() const { return bReady && bDrawerTarget; }
  // Read means the actual text was opened; browsing the private folder is not a read.
  bool ReadLibraryDocument(const FString& Id);
  bool DocumentRead(const FString& Id) const;

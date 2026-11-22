@@ -1,6 +1,7 @@
 #include "S47Happenings.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47ScenSounds.h"
 #include "S47Dossier.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
@@ -100,13 +101,21 @@ namespace S47HaulroadPlayLocal
  // The bonnet's top (truck-local y, the ground 0) at truck-local Z (the nose toward -z): where the boldest crouches, its prints lie and
  // the lamp finds them. (The d173 test, 22 Nov: a flat 1.0 for the Jeeps was a third of a metre under Jeep 2's bonnet: the prints drawn
  // inside it, the figure's feet in the engine, and the find's sight line ending inside the truck, never clear.) Jeep 2: its generator's
- // bonnet (Tools/tripofleet/jeep2_body.py hood_h from Y0 to Y1: 1.445 m at the cowl, z -0.455, down to 1.22 at the rolled front edge,
- // z -1.582) and the raised centre panel 8 mm over it. The source Tripo Jeep: its hood faces above 1.31 and the grille's top at 1.43
- // (jeep_lookdev.py). The old exported truck: 1.15, as before.
+ // bonnet (r14: Tools/tripofleet/jeep2_body.py at a0b03cb4e, hood_h from Y0 to Y1: 1.445 m at the cowl, z -0.455, down to 1.22 at the
+ // rolled front edge, z -1.582) and the raised centre panel 8 mm over it. The source Tripo Jeep: its hood faces above 1.31 and the
+ // grille's top at 1.43 (jeep_lookdev.py). The old exported truck: 1.15, as before. JEEP2-ROUND2-20261122: the round-15 body
+ // (FS47Truck::Jeep2R15, told by its own size) has the four-view's lower, flatter bonnet: 1.385 m at the cowl down to 1.285 at the rolled
+ // front edge (jeep2_body.py now: HOOD0, HOOD_FALL). Both exports read back (22 Nov) where the game puts things, at the prints' x +-0.1
+ // and the foot's x 0.08 over every print's z and the middle: the panel is at this height to 0.1 mm. Only the centre crease, within
+ // 1.6 cm of x 0, stands 11 to 14 mm higher, and the find's point (HoodMid with PrintLift, on x 0) is still a millimetre over it.
  constexpr double JeepCowl=.455,JeepNose=1.582;
  double HoodTop(const FS47Truck& T,double Z)
  {
-  if(T.Jeep2Cab()){const double Back=FMath::Clamp(-Z,JeepCowl,JeepNose);return 1.445-.225*(Back-JeepCowl)/(JeepNose-JeepCowl)+.008;}
+  if(T.Jeep2Cab())
+  {
+   const double Back=FMath::Clamp(-Z,JeepCowl,JeepNose),K=(Back-JeepCowl)/(JeepNose-JeepCowl);
+   return (T.Jeep2R15()?1.385-.10*K:1.445-.225*K)+.008;
+  }
   return T.TripoJeep()?1.44:1.15;
  }
  // Where the hood's prints run, truck-local z, the I-th of N from the glass toward the nose (on a Jeep, short of its rolled front edge).
@@ -471,9 +480,21 @@ void FS47Happenings::StepHaulroad(double Dt)
   // Short broken presses, five or six at a time, under the dash; nearer, closer together.
   const int32 Clicks=5+(int32(Paced*7.)%2);
   FS47Sound S;S.At=Cam.Pos+Cam.Forward.GetSafeNormal()*.45-FVector(0,.35,0);S.Lp=3400;
+  // SCEN-SOUNDS-20261122: its own dead keying (a click, the carrier's hiss, the release and the squelch, no voice) once a press, louder and
+  // oftener the nearer; s47.scen.OwnSounds 0: the short broken clicks as before.
+  const FString OwnKey=S47ScenSounds::Own(A,TEXT("scenCbKeyup"));
+  if(!OwnKey.IsEmpty())
+  {
+   S.Gain=float(.35+.5*O.Cb);S.Rate=1.f;
+   A->Sfx(OwnKey,S);
+   Hw.CbNext=Paced+2.6+FMath::Lerp(3.,1.,FMath::Clamp(O.Cb,0.,1.)); // (the cue's own 2.6 s, then a pause)
+  }
+  else
+  {
   const FString Click=A->Or(TEXT("radio_crackle_short"),TEXT("click"));
   for(int32 K=0;K<Clicks;++K){S.When=float(K*.09+(K%2)*.025);S.Gain=float(.16+.3*O.Cb);S.Rate=float(1.2+.12*(K%3));A->Sfx(Click,S);}
   Hw.CbNext=Paced+FMath::Lerp(3.4,1.1,FMath::Clamp(O.Cb,0.,1.));
+  }
   if(O.Cb>.4&&!F->HasFinding(Key(TEXT("cb"),Night)))
   {
    F->RecordEvidence(Key(TEXT("cb"),Night),FS47Haulroad::CbRecord(Clk()));
@@ -574,7 +595,11 @@ void FS47Happenings::StepHaulroad(double Dt)
  {
   // Claws shifting on the metal, a breath at the glass.
   const FVector Glass=Truck->LocalToWorld(FVector(0,HoodY+.5,HoodZ*.6));
-  FS47Sound S;S.At=Glass;S.Gain=.25f;S.Rate=1.2f;A->Sfx(TEXT("metalTap"),S);
+  // SCEN-SOUNDS-20261122: the claws drag on the hood's tin (a piece of the tin cue, another each time); s47.scen.OwnSounds 0: the tap as before.
+  const FString OwnTin=S47ScenSounds::Own(A,TEXT("scenTinScrape"));
+  FS47Sound S;S.At=Glass;S.Gain=.25f;S.Rate=1.2f;
+  if(!OwnTin.IsEmpty()){S.Gain=.5f;S.Rate=1.f;S.From=float(.15*(int32(Paced)%4));S.Dur=.45f;A->Sfx(OwnTin,S);}
+  else A->Sfx(TEXT("metalTap"),S);
   if(int32(Paced)%2){FS47Sound B;B.At=Glass;B.Gain=.22f;B.Rate=.55f;B.Lp=1500;A->Sfx(Synth(TEXT("whisper")),B);}
   Hw.ClawNext=Paced+1.4+.5*FMath::Abs(FMath::Sin(Paced));
  }

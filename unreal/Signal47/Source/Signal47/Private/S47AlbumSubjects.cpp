@@ -126,13 +126,15 @@ namespace S47AlbumSubjects
 		{
 			// the array, and the near antennas by their numbers (only the most prominent is named)
 			TArray<TOptional<FVector>> All;
-			for (int32 I = 0; I < Web->DishCount(); ++I) All.Add(FVector(Web->DishX(I), 9 * Web->DishScale(I), Web->DishZ(I)));
+			// (DishRig: 9 m and 6 m for the authored array; the AnyMachine dish is framed by its axle and its own size)
+			const double SubjectY = Web->DishRig().Subject, SubjectR = 6 * Web->DishRig().Radius / 9;
+			for (int32 I = 0; I < Web->DishCount(); ++I) All.Add(FVector(Web->DishX(I), SubjectY * Web->DishScale(I), Web->DishZ(I)));
 			Add(TEXT("the antennas"), All, [](FS47Subject& S) { S.R = 7; S.Max = 900; S.W = 1.2; S.Group = TEXT("array"); });
 			for (int32 I = 0; I < Web->DishCount(); ++I)
 			{
-				const FVector Pt(Web->DishX(I), 9 * Web->DishScale(I), Web->DishZ(I));
+				const FVector Pt(Web->DishX(I), SubjectY * Web->DishScale(I), Web->DishZ(I));
 				const double Sc = Web->DishScale(I);
-				if (FVector::Dist(Pt, Cam) < 60) Add(Web->DishId(I), { Pt }, [Sc](FS47Subject& S) { S.R = 6 * Sc; S.Max = 60; S.W = 1.25; S.Group = TEXT("array"); });
+				if (FVector::Dist(Pt, Cam) < 60) Add(Web->DishId(I), { Pt }, [Sc, SubjectR](FS47Subject& S) { S.R = SubjectR * Sc; S.Max = 60; S.W = 1.25; S.Group = TEXT("array"); });
 			}
 			if (bOpen)
 			{
