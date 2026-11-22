@@ -12,6 +12,7 @@
 #include "S47RoadGlimpse.h"
 #include "S47GeigerSurvey.h"
 #include "S47HoofPrints.h"
+#include "S47Pump.h"
 #include "S47ImpactSite.h"
 #include "S47CloseEncounter.h"
 class US47Main;
@@ -147,6 +148,17 @@ public:
  bool SchoolYardHolds(int32 Seed,int32 Night) const; // the plain school_swing happening keeps off its nights at the school
  bool SchoolYardSawBody() const{return YardSawBody;}
  int32 SchoolYardGroup() const{return YardGroupCount;}
+ // SCEN-PUMP-20261122 (S47Pump.h, S47PumpPlay.cpp): scenario K, the pump at the water, its state; for its game test (-S47PumpTest) and F10 the
+ // place forced (empty: the seed's) and its night forced outside a real game (MetNight: as if it had met the player that night, bTook: and
+ // carried off the can, for the morning's traces); the water's middle, where it stands now and the can's spot by the gas station's bay
+ // door (road-local; false: none).
+ const FS47Pump& PumpScene() const{return PumpS;}
+ void DevPump(const FString& Place,int32 MetNight=0,bool bTook=false);
+ bool PumpTest() const;
+ FString PumpPlace() const;
+ bool PumpWater(double& OutX,double& OutZ) const;
+ bool PumpFigure(double& OutX,double& OutZ) const;
+ bool PumpCanSpot(double& OutX,double& OutZ) const;
  // SCEN-SHADOWMAN-20261121 (S47ShadowMan.h, S47ShadowManPlay.cpp): scenario I, the Shadow Man in the Plaza's hall, its state, and for its
  // game test (-S47ShadowManTest) its night forced outside a real game. ShadowFigure: where he stands now, three-space of the town's area
  // (false: he does not). ShadowRoot: the Plaza's frame (false: the building does not stand in this world).
@@ -882,6 +894,11 @@ private:
  FS47FarSigns::FRun FarRun;
  void StepFarSigns(double Dt);
  bool FarRunDone(FS47FarSigns::EKind K,int32 Night,bool bRoad) const;
+ // SCEN-PUMP-20261122 (S47PumpPlay.cpp): the scenario's state (saved "pump"), and what is drawn and heard for it and the lift's hold on the
+ // view (not saved); PumpStop lets all of that go.
+ FS47Pump PumpS;TSharedPtr<struct FS47PumpWorld> PumpW;
+ void StepPump(double Dt);
+ void PumpStop();
  // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): the scenario's state (saved "shadowman"), the test's night, his body drawn, the projector's
  // loop and the forced show, the light's flicker next at, the forewarning told tonight, the chase's record waiting for its end.
  FS47ShadowMan SMan;

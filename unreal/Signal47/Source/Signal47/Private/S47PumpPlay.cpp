@@ -1,0 +1,637 @@
+#include "S47Happenings.h"
+#include "CoreGlobals.h"
+#include "S47Ambience.h"
+#include "S47Attention.h"
+#include "S47Audio.h"
+#include "S47EventPlaces.h"
+#include "S47FarmHouseV2.h"
+#include "S47FarmSite.h"
+#include "S47FarmWorld.h"
+#include "S47FieldRadio.h"
+#include "S47Flashlight.h"
+#include "S47Freeform.h"
+#include "S47Glimpses.h"
+#include "S47FreeformDirector.h"
+#include "S47Main.h"
+#include "S47Night.h"
+#include "S47NightTiers.h"
+#include "S47OrbBuzz.h"
+#include "S47Places.h"
+#include "S47Pump.h"
+#include "S47Rhythm.h"
+#include "S47Seen.h"
+#include "S47Taken.h"
+#include "S47Tape.h"
+#include "S47Walker.h"
+#include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
+#include "S47Web.h"
+#include "S47World.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47Pump,Log,All);
+
+// SCEN-PUMP-20261122 (S47Pump.h): scenario K in the world. What FS47Pump says is drawn and heard with what the game has: Tom's Tripo figure
+// (the static prop glimpse_pascagoula, S47Tripo5; a photograph of it is the camera's own claim by its look), the orbs' electrical hum
+// (FS47OrbBuzz) and a sliding low tone (US47Audio::Beep) for the transformer's hum, the land's trough and tank (FS47Places), rings drawn on
+// the trough's water, the dogs' own barks cut short and the night's ambience hushed, the lamp's flicker (FS47Flashlight) for its cuts, the
+// truck's kit (the can of radiator water, "water"), the attention, the night's danger count (FS47FreeformDirector), the walker's held view
+// for the lift and FS47Taken (asked through its gate) for the lost hours. No new sound or model on disk: the dogs' whimper the doc asks for
+// has no recording yet (TODO SCEN-PUMP-WHIMPER), so the dogs are heard only as barks cut off and then the silence.
+namespace S47Hap
+{
+ FString ClockText(double Clock);
+ double HourOf(double Clock);
+}
+// What is drawn and heard for it, and the lift's hold on the view (not saved: on a Continue the meeting is over, as every visit is).
+struct FS47PumpWorld
+{
+ bool bTest=false;FString DevPlace;
+ // The place, worked out once for the seed (or the test's), so that nothing is made up again each frame.
+ FString Place;int32 PlaceSeed=-1;
+ // The slower questions (who sees what, the tiers, the danger count, the signs, the morning) are asked a few times a second, not each frame.
+ double SeeNext=0,SlowNext=0;bool bSeen=false,bLit=false,bGlimpse=false,bFull=false,bDangerOk=false;
+ TSharedPtr<FS47OrbBuzz> Buzz;bool bBuzz=false;
+ double ToneNext=0,RippleNext=0,KnockNext=0,Since=0;int32 RippleN=0;
+ bool bFigShown=false,bRipple=false,bFlicker=false,bHand=false,bBucket=false,bMud=false,bCan=false;
+ // The lift: the walker held, its view before, where the eye was.
+ bool bHook=false;TWeakObjectPtr<AS47Walker> Hooked;TFunction<bool(double,const FVector2D&,const FVector2D&,FS47View&)> Prev;
+ FVector StartEye=FVector::ZeroVector;double StartYaw=0,StartPitch=0,LiftK=0,LiftT=0;
+ // A taking begun by it, until it is over (its terms then let go), and the night it was.
+ bool bTakeOn=false;int32 TakeNight=0;
+};
+namespace S47PumpPlayLocal
+{
+ // (FStrings made once: FindProp, Prop and the stock take them by reference, so that asking each frame makes no new string)
+ const FString Body(TEXT("glimpse_pascagoula"));
+ const FString Bucket(TEXT("pump_bucket"));
+ const FString Hand(TEXT("pump_hand"));
+ const FString Ripple(TEXT("pump_ripple"));
+ const FString Mud(TEXT("pump_mud"));
+ const FString Can(TEXT("pump_can"));
+ const FString ThingId(TEXT("water"));
+ const FString TroughId(TEXT("trough"));
+ const FString RoomBounds(TEXT("room.bounds"));
+ constexpr double SeeEvery=.1,SlowEvery=.25;
+ bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
+ FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("pump_%s_d%d"),What,Night);}
+ // The bucket's three spots by the old house's kitchen table (road-local offsets, Y over the floor of plan 01): on the table top (the
+ // tally book's table, h .90), on the floor by its corner, on the floor under the window by the bench.
+ FVector BucketOff(int32 Spot){return Spot==0?FVector(-.35,.9,.12):Spot==1?FVector(.85,0,.75):FVector(-.9,0,.7);}
+ // The lost time's own terms (FS47Taken::NextTerms): lifted in the light, ninety minutes to three hours, they come to where they were (at
+ // the water: S47PumpPlay puts them at its edge), cold white-green, the set left on the ground.
+ FS47TakenTerms Terms(){FS47TakenTerms T;T.MinMinutes=FS47Pump::MinutesMin;T.MaxMinutes=FS47Pump::MinutesMax;T.bLift=true;T.WakeMin=T.WakeMax=0;T.bHome=false;T.Light=FLinearColor(.78f,.92f,.86f);T.Leaves=1;return T;}
+}
+
+void FS47Happenings::DevPump(const FString& Place,int32 MetNight,bool bTook)
+{
+ if(!PumpW)PumpW=MakeShared<FS47PumpWorld>();
+ PumpW->bTest=true;PumpW->DevPlace=Place;PumpS.Reset();
+ const int32 Seed=M&&M->Freeform?M->Freeform->Seed():0;
+ PumpW->Place=Place.IsEmpty()?FS47Pump::PlaceFor(Seed):Place;PumpW->PlaceSeed=Seed;
+ double Wx=0,Wz=0;
+ if(MetNight>0&&PumpWater(Wx,Wz))
+ {
+  // Where it would have stood for a player come from the south (as F10 and the test stand them): across the water.
+  const FVector2D W(Wx,Wz);
+  PumpS.DevMet(MetNight,bTook,FS47Pump::StandAt(W,W+FVector2D(0,6),FS47Pump::KindOf(PumpW->Place)));
+ }
+}
+bool FS47Happenings::PumpTest() const{return PumpW.IsValid()&&PumpW->bTest;}
+FString FS47Happenings::PumpPlace() const
+{
+ if(PumpW.IsValid()&&!PumpW->DevPlace.IsEmpty())return PumpW->DevPlace;
+ return M&&M->Freeform?FS47Pump::PlaceFor(M->Freeform->Seed()):FString(FS47Pump::Places[0]);
+}
+bool FS47Happenings::PumpWater(double& OutX,double& OutZ) const
+{
+ // (the place kept for the seed when there is one: no string made each frame)
+ const bool bKept=PumpW.IsValid()&&!PumpW->Place.IsEmpty();
+ const FString Fresh=bKept?FString():PumpPlace();
+ const FString& Id=bKept?PumpW->Place:Fresh;
+ // The trough drifts (FS47Places::Stand): where it stands today; the tank is where it always is.
+ if(M&&M->Freeform&&M->Freeform->Places&&M->Freeform->Places->Spot(Id,OutX,OutZ))return true;
+ if(const FS47Places::FDef* D=FS47Places::Def(Id)){OutX=D->X;OutZ=D->Z;return true;}
+ return false;
+}
+bool FS47Happenings::PumpFigure(double& OutX,double& OutZ) const
+{
+ if(!PumpS.Up())return false;
+ OutX=PumpS.Pos().X;OutZ=PumpS.Pos().Y;return true;
+}
+bool FS47Happenings::PumpCanSpot(double& OutX,double& OutZ) const
+{
+ // By the gas station's service bay: a metre out from its door onto the concrete, a little to the side.
+ if(!M||!M->Freeform||!M->Freeform->EventPlaces)return false;
+ const FS47EventPlace* G=M->Freeform->EventPlaces->Find(FS47Pump::Home);if(!G)return false;
+ FVector2D Out(G->X-G->EntryX,G->Z-G->EntryZ);Out=Out.Size()>.1?Out/Out.Size():FVector2D(1,0);
+ const FVector2D Side(-Out.Y,Out.X);
+ OutX=G->EntryX+Out.X*1.1+Side.X*.6;OutZ=G->EntryZ+Out.Y*1.1+Side.Y*.6;return true;
+}
+void FS47Happenings::PumpStop()
+{
+ // Whatever it held is let go: the view, the hum, the drawn things; a taking it began keeps its own terms until it is over. At process
+ // exit only the plain state (the object array may be gone, as FS47Happenings::Stop says).
+ using namespace S47PumpPlayLocal;
+ if(!PumpW)return;
+ FS47PumpWorld& W=*PumpW;
+ const bool bExit=IsEngineExitRequested()||GExitPurge;
+ if(W.bHook&&!bExit)if(AS47Walker* Wk=W.Hooked.Get())Wk->CameraOverride=W.Prev;
+ W.Prev=nullptr;W.Hooked.Reset();W.bHook=false;
+ if(!bExit&&IsValid(M))
+ {
+  if(W.Buzz)W.Buzz->Stop(.2);
+  if(W.bFlicker&&M->Night&&M->Night->Flashlight)M->Night->Flashlight->Flicker(0,TEXT("pump"));
+  if(IsValid(M->Web.Get()))
+  {
+   if(W.bFigShown)if(FProp* P=FindProp(Body)){PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);if(Now.Id.IsEmpty())ShowProp(*P,false);}
+   const struct{bool bOn;const FString* Kind;} Drawn[]={{W.bRipple,&Ripple},{W.bHand,&Hand},{W.bBucket,&Bucket},{W.bMud,&Mud},{W.bCan,&Can}};
+   for(const auto& D:Drawn)if(D.bOn)if(FProp* P=FindProp(*D.Kind))ShowProp(*P,false);
+  }
+  if(W.bTakeOn&&M->Freeform&&M->Freeform->Taken&&!M->Freeform->Taken->Busy())M->Freeform->Taken->NextTerms.Reset();
+ }
+ W.bBuzz=W.bFlicker=false;W.bFigShown=W.bRipple=W.bHand=W.bBucket=W.bMud=W.bCan=false;
+}
+
+void FS47Happenings::StepPump(double Dt)
+{
+ using namespace S47PumpPlayLocal;
+ auto* F=M->Freeform.Get();
+ if(!F||!M->World||!M->Web||!M->Player)return;
+ if(!PumpW)PumpW=MakeShared<FS47PumpWorld>();
+ FS47PumpWorld& W=*PumpW;
+ const double Dtc=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.25):0.;
+ W.Since+=Dtc;
+ // A taking it began, over: its terms let go; the player is at the water, soaked to the knee (the record).
+ if(W.bTakeOn&&F->Taken&&!F->Taken->Busy())
+ {
+  W.bTakeOn=false;F->Taken->NextTerms.Reset();
+  double Wx=0,Wz=0,Px=0,Pz=0;
+  if(PumpWater(Wx,Wz)&&PlayerRoad(Px,Pz)&&!Driving())
+  {
+   const int32 K=FS47Pump::KindOf(PumpPlace());
+   FVector2D Dir(Px-Wx,Pz-Wz);const double D=Dir.Size();Dir=D>.1?Dir/D:FVector2D(0,-1);
+   FVector At,Look;
+   if(D<60&&WorldOf(Wx+Dir.X*(K==1?4.1:1.15),Wz+Dir.Y*(K==1?4.1:1.15),At)&&WorldOf(Wx,Wz,Look))
+   {
+    M->Player->Place(At.X,At.Z,FMath::Atan2(-(Look.X-At.X),-(Look.Z-At.Z)));M->Player->SettleOnFloor();M->Player->Pitch=-.25;
+   }
+   F->RecordEvidence(Key(TEXT("taken"),W.TakeNight),FS47Pump::TakenRecord(S47Hap::ClockText(F->Clock()),K));
+   Deed(TEXT("You came to standing in the water's mud."));
+   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the lost time is over (night %d); the player at the water's edge, %.0f m from it before"),W.TakeNight,D);
+   M->RequestAutosave();
+  }
+ }
+ if(!FS47Pump::Enabled()){PumpStop();return;}
+ const double Clock=F->Clock(),H=HourOfNight(Clock);
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const bool bLive=W.bTest||(F->RulesLive()&&!F->InTutorial());
+ // Nothing of it outside the nights it has (the signs from 31, its own to 42) and the days its traces last: no question asked at all.
+ const int32 Met=PumpS.MetNight();
+ const bool bSignsNight=bLive&&FS47Pump::SignsOpen(Night);
+ const bool bTraces=(Met>0&&(Night<=Met+FS47Pump::SignsDays||!PumpS.Reported(Met)))||FS47Pump::CanAtBay(Night,H,PumpS.TookNight(),PumpS.CanFound());
+ if(!bLive||(!bSignsNight&&!bTraces&&!PumpS.Up()&&!W.bTakeOn))
+ {
+  if(W.bBuzz||W.bFigShown||W.bRipple||W.bHand||W.bBucket||W.bMud||W.bCan||W.bHook)PumpStop();
+  return;
+ }
+ const bool bSlow=W.Since>=W.SlowNext;
+ if(bSlow)W.SlowNext=W.Since+SlowEvery;
+ // Outside its own hours, with nothing of it under way, only the slow questions (the signs, the traces, the report) are asked.
+ const bool bBusy=PumpS.Up()||PumpS.Phase()==FS47Pump::EPhase::Hum||W.bTakeOn||W.bHook||(FS47Pump::NightOpen(Night)&&FS47Pump::HourOpen(H));
+ if(!bBusy&&!bSlow)return;
+ if(W.PlaceSeed!=F->Seed()||W.Place.IsEmpty()){W.Place=W.DevPlace.IsEmpty()?FS47Pump::PlaceFor(F->Seed()):W.DevPlace;W.PlaceSeed=F->Seed();}
+ const FString& PlaceId=W.Place;const int32 Kind=FS47Pump::KindOf(PlaceId);
+ double Wx=0,Wz=0;
+ if(!PumpWater(Wx,Wz))return;
+ double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
+ const FVector2D Player(Px,Pz),Water(Wx,Wz);
+ // Far from the water with nothing of it under way: the slow questions only (the kitchen, the bay and SARO are a long way off).
+ if(!bSlow&&!PumpS.Up()&&PumpS.Phase()!=FS47Pump::EPhase::Hum&&!W.bTakeOn&&!W.bHook&&(!bWhere||FVector2D::Distance(Player,Water)>200))return;
+ const auto Clk=[Clock]{return S47Hap::ClockText(Clock);}; // (made only when something is kept)
+ FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
+ US47Audio* A=IsValid(M->Audio)?M->Audio.Get():nullptr;
+ // The water's own height (the seated ground of the trough or the tank), for what is drawn on it.
+ double WaterY=0;bool bWaterY=false;
+ {
+  FVector Sw;bool bSeated=false;
+  if(F->Places&&F->Places->Stand(PlaceId,Sw,bSeated)){WaterY=Sw.Y;bWaterY=true;}
+ }
+ // ---------------------------------------------------------------- 1 the signs, from night 31
+ if(bSignsNight&&bWhere&&bSlow)
+ {
+  // The bucket in the old house's kitchen (V2 with its furniture, drawn where the house is: SARO's ground), somewhere else each night.
+  bool bBucketOn=false;
+  if(M->Web->Area()==TEXT("saro")&&S47FarmHouseV2::Has()&&S47FarmHouseV2::FurnitureHere())
+  {
+   const int32 Spot=FS47Pump::BucketSpot(F->Seed(),Night);
+   const FVector Road=S47FarmHouseV2::KitchenTable()+BucketOff(Spot);
+   const double ToTable=FVector2D::Distance(Player,FVector2D(Road.X,Road.Z));
+   if(ToTable<45)if(FProp* P=Prop(Bucket))
+   {
+    const FVector At=S47FarmWorld::RoadToArea(TEXT("saro"),Road);
+    PoseProp(*P,At,.7+Spot*1.9);ShowProp(*P,true);W.bBucket=bBucketOn=true;
+    if(PumpS.BucketSeen()!=Night&&!Driving()&&ToTable<3.2&&SeenLit(At+FVector(0,.2,0),4,45,0))
+    {
+     const bool bAgain=PumpS.BucketSeen()>0&&F->HasFinding(TEXT("pump_bucket"));
+     if(bAgain)F->AppendFinding(TEXT("pump_bucket"),FS47Pump::BucketRecord(Clk(),Spot,true));
+     else F->RecordEvidence(TEXT("pump_bucket"),FS47Pump::BucketRecord(Clk(),Spot,false));
+     PumpS.SawBucket(Night);
+     if(!bAgain)Deed(TEXT("You found a bucket in the old house's kitchen with its handle bent flat."));
+     UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the bucket seen in the kitchen (spot %d, night %d)%s"),Spot,Night,bAgain?TEXT(", moved again"):TEXT(""));
+     M->RequestAutosave();
+    }
+   }
+   // The tally book on the kitchen table names the water twice, the same clock in two hands (from night 33).
+   const FVector T=S47FarmHouseV2::KitchenTable();
+   if(Night>=FS47Pump::TallyFrom&&!PumpS.TallyRead()&&!Driving()&&FVector2D::Distance(Player,FVector2D(T.X,T.Z))<2.4
+    &&SeenLit(S47FarmWorld::RoadToArea(TEXT("saro"),T+FVector(0,.92,0)),3.5,40,0))
+   {
+    PumpS.ReadTally();
+    F->RecordEvidence(TEXT("pump_tally"),FS47Pump::TallyRecord(Kind,FS47Pump::TallyMinutes(F->Seed())));
+    Deed(TEXT("You read the last lines of the tally book on the kitchen table."));
+    if(F->Places&&FS47Places::Def(PlaceId))F->Places->Hear(PlaceId);
+    UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the tally book names %s twice at %s"),*PlaceId,*FS47Pump::ClockOf(FS47Pump::TallyMinutes(F->Seed())));
+    M->RequestAutosave();
+   }
+  }
+  if(!bBucketOn&&W.bBucket){W.bBucket=false;if(FProp* P=FindProp(Bucket))ShowProp(*P,false);}
+  // The wet hand on the trough's rim (the trough wherever the meeting is: its water is where they come for).
+  double Tx=0,Tz=0;bool bHandOn=false;
+  if(F->Places&&F->Places->Spot(TroughId,Tx,Tz))
+  {
+   const double ToTrough=FVector2D::Distance(Player,FVector2D(Tx,Tz));
+   FVector RimAt;
+   if(ToTrough<90&&WorldOf(Tx,Tz+.4,RimAt))if(FProp* P=Prop(Hand))
+   {
+    FVector Sw;bool bSeated=false;
+    if(F->Places->Stand(TroughId,Sw,bSeated))RimAt.Y=Sw.Y;
+    RimAt.Y+=.645;
+    PoseProp(*P,RimAt,0);ShowProp(*P,true);W.bHand=bHandOn=true;
+    if(!PumpS.HandFound()&&!Driving()&&ToTrough<4.2&&SeenLit(RimAt+FVector(0,.05,0),5,50,0))
+    {
+     PumpS.FoundHand();
+     F->RecordEvidence(TEXT("pump_hand"),FS47Pump::HandRecord(Clk()));
+     PumpS.Box(FS47Pump::EBox::Ground,Night);
+     Deed(TEXT("You found the wet print of a broad hand on the trough's rim."));
+     UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the hand on the trough's rim found (night %d)"),Night);
+     M->RequestAutosave();
+    }
+   }
+  }
+  if(!bHandOn&&W.bHand){W.bHand=false;if(FProp* P=FindProp(Hand))ShowProp(*P,false);}
+ }
+ else if(!bSignsNight||!bWhere)
+ {
+  if(W.bBucket){W.bBucket=false;if(FProp* P=FindProp(Bucket))ShowProp(*P,false);}
+  if(W.bHand){W.bHand=false;if(FProp* P=FindProp(Hand))ShowProp(*P,false);}
+ }
+ // ---------------------------------------------------------------- 2 to 5 the hum, the meeting and the choices
+ FS47Pump::FIn In;In.Seed=F->Seed();In.Night=Night;In.Hour=H;In.bForced=W.bTest;In.bLive=bLive;In.Kind=Kind;
+ In.Player=bWhere?Player:FVector2D(1e9,1e9);In.Water=Water;
+ const bool bIndoors=!Outdoors();
+ In.bOnFoot=bWhere&&!Driving()&&!bIndoors&&!FS47FieldRadio::InSaroBuilding(M);
+ // Nothing else holds the ground (the test's night keeps the night's own events from refusing it: the Happenings' own draws still run).
+ In.bGroundFree=(Now.Id.IsEmpty()||W.bTest)&&!(F->Taken&&F->Taken->Busy())&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->FarmSite&&F->FarmSite->VisitWantsGround());
+ // The county's tiers where the player stands (S47NightTiers::AtPlace: seen from Glimpse, near from Full), the night's danger count (its
+ // coming at the player is the night's dangerous meeting; the week may allow two), who sees what: asked SeeEvery, kept between.
+ const bool bSee=W.Since>=W.SeeNext;
+ if(bSee)
+ {
+  W.SeeNext=W.Since+SeeEvery;
+  const double HourOfDay=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
+  const bool bAway=S47NightTiers::AwayOutdoors(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,Driving(),[bIndoors]{return bIndoors;});
+  const ES47Allowed Tier=S47NightTiers::AtPlace(HourOfDay,Night,bAway);
+  W.bGlimpse=uint8(Tier)>=uint8(ES47Allowed::Glimpse);W.bFull=Tier==ES47Allowed::Full;
+  int32 Limit=1;
+  if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
+  const int32 Tonight=F->Director?F->Director->DangerTonight():0;
+  W.bDangerOk=Limit<0||Tonight<Limit;
+ }
+ In.bGlimpse=W.bGlimpse;In.bFull=W.bFull;In.bDangerOk=W.bDangerOk;
+ // The truck standing in this area, near the water, with the can in its kit.
+ FVector TruckAt3=FVector::ZeroVector;
+ if(FS47Truck* T=M->World->TruckHere();T&&!Driving())
+ {
+  double Tx=0,Tz=0;
+  if(RoadOfWorld(T->Position,Tx,Tz)&&FVector2D::Distance(FVector2D(Tx,Tz),Water)<=FS47Pump::TruckM){In.bTruck=true;In.Truck=FVector2D(Tx,Tz);TruckAt3=T->Position;}
+ }
+ In.bThing=F->InventoryCount(ThingId)>0;
+ // Running, at the truck's door is under its roof: the player is in it a moment later.
+ In.bRoof=Driving()||bIndoors||(PumpS.Ran()&&In.bTruck&&FVector2D::Distance(Player,In.Truck)<2.6);
+ // Seen: in the view, nothing between (its own dim pale reads in the dark at its few metres, below); the lamp held on it.
+ FVector FigAt=FVector::ZeroVector;
+ const bool bFig=PumpS.Up()&&WorldOf(PumpS.Pos().X,PumpS.Pos().Y,FigAt);
+ if(!bFig){W.bSeen=W.bLit=false;}
+ else if(bSee&&FindProp(Body)&&M->Night)
+ {
+  W.bSeen=SeenLit(FigAt+FVector(0,.9,0),25,34,LitOwn);W.bLit=false;
+  if(Lamp&&Lamp->bOn&&!Lamp->Dead()&&W.bSeen)
+  {
+   const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+   const FVector To=FigAt+FVector(0,.9,0)-Cam.Pos;
+   const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));
+   W.bLit=To.Size()<=FS47Pump::LampM&&Off<=FS47Pump::LampDeg;
+  }
+ }
+ In.bSeen=W.bSeen;In.bLit=W.bLit&&Lamp&&Lamp->bOn;
+ In.bRecording=F->Tape&&F->Tape->Recording();
+ // The gate is asked only when it is about to catch up (it logs and counts each question).
+ if(PumpS.Phase()==FS47Pump::EPhase::Coming&&FVector2D::Distance(Player,PumpS.Pos())<=FS47Pump::CaughtM+.05&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
+ const FS47Pump::EPhase Was=PumpS.Phase();
+ const FS47Pump::FOut O=PumpS.Step(Dt,In);
+ if(PumpS.Phase()!=Was)
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump phase %s -> %s, night %d %s, at %s, the player %.0f m from the water%s%s"),FS47Pump::PhaseName(Was),FS47Pump::PhaseName(PumpS.Phase()),Night,*Clk(),*PlaceId,
+   FVector2D::Distance(Player,Water),In.bGlimpse?(In.bFull?TEXT(" (tier full)"):TEXT(" (tier glimpse)")):TEXT(" (tier hint)"),In.bDangerOk?TEXT(""):TEXT(" (the night's danger spent)"));
+ if(O.bAppear||O.bStep||O.bAtTruck)W.SeeNext=0; // (where it stands has changed: seen or not is asked again at once)
+ const bool bFigNow=PumpS.Up()&&WorldOf(PumpS.Pos().X,PumpS.Pos().Y,FigAt);
+ const FVector Ear=PlayerAt()+FVector(0,M->Player->Eye,0);
+ // ---- 2 the hum: the orbs' electrical hum where it is (or over the water), and a low tone that slides ----
+ {
+  FVector Src=Ear;
+  if(bFigNow)Src=FigAt+FVector(0,1.,0);
+  else if(WorldOf(Wx,Wz,Src)){if(bWaterY)Src.Y=WaterY;Src.Y+=1.;}
+  if(O.bHumOn&&A)
+  {
+   if(!W.Buzz)W.Buzz=MakeShared<FS47OrbBuzz>();
+   W.Buzz->Frame(A,true,Src,Ear,O.Hum,Dtc);W.bBuzz=true;
+   if(W.Since>=W.ToneNext&&FVector::Distance(Src,Ear)<40)
+   {
+    W.ToneNext=W.Since+.78;
+    const float Hz=float(88.+46.*O.Pitch);
+    A->Beep(Hz,1.f,float(.045*O.Hum),0.f,TEXT("sine"));A->Beep(Hz*2.f,.9f,float(.016*O.Hum),.05f,TEXT("sine"));
+   }
+   if(Lamp&&!W.bFlicker){W.bFlicker=true;Lamp->Flicker(.35,TEXT("pump"));}
+  }
+  else if(W.bBuzz){W.bBuzz=false;if(W.Buzz)W.Buzz->Stop(.6);if(Lamp&&W.bFlicker){W.bFlicker=false;Lamp->Flicker(0,TEXT("pump"));}}
+  // The water moving with no wind: rings on the trough's skin, one ring more each beat; the tank knocks inside.
+  const bool bNearWater=bWhere&&FVector2D::Distance(Player,Water)<45;
+  if(O.bHumOn&&bNearWater&&Kind==0)
+  {
+   FVector Skin;
+   if(WorldOf(Wx,Wz,Skin))if(FProp* P=Prop(Ripple))
+   {
+    if(bWaterY)Skin.Y=WaterY;
+    PoseProp(*P,Skin+FVector(0,.636,0),0);ShowProp(*P,true);
+    if(!W.bRipple){W.bRipple=true;W.RippleN=0;W.RippleNext=0;}
+    if(W.Since>=W.RippleNext){W.RippleNext=W.Since+.42;W.RippleN=(W.RippleN+1)%(FS47Pump::RippleRings+1);PropPartsUpTo(*P,W.RippleN*FS47Pump::RippleSegs);}
+   }
+  }
+  else if(W.bRipple){W.bRipple=false;if(FProp* P=FindProp(Ripple))ShowProp(*P,false);}
+  if(O.bHumOn&&bNearWater&&Kind==1&&A&&W.Since>=W.KnockNext)
+  {
+   W.KnockNext=W.Since+1.5+FMath::FRand();
+   FVector Wall;
+   if(WorldOf(Wx,Wz,Wall))
+   {
+    FVector2D Dir(Px-Wx,Pz-Wz);Dir=Dir.Size()>.1?Dir/Dir.Size():FVector2D(1,0);
+    FS47Sound S;S.At=Wall+FVector(Dir.X*3.4,.6,Dir.Y*3.4);S.Gain=.32f;S.Rate=.55f+.1f*FMath::FRand();S.Lp=1300;
+    A->Sfx(TEXT("metalTap"),S);
+   }
+  }
+ }
+ if(O.bHumStart)
+ {
+  F->RecordEvidence(Key(TEXT("hum"),Night),FS47Pump::HumRecord(Clk(),Kind,false));
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the hum begins at %s (night %d %s)%s"),*PlaceId,Night,*Clk(),In.bGlimpse?TEXT(""):TEXT(", before the glimpse tier: only the hum"));
+  M->RequestAutosave();
+ }
+ if(O.bDogs)
+ {
+  // The far dogs, barking and cut off mid-bark; then the night goes quiet. (Their whimper has no recording yet: TODO SCEN-PUMP-WHIMPER.)
+  if(A)
+  {
+   FVector2D Away(Px-Wx,Pz-Wz);Away=Away.Size()>.1?Away/Away.Size():FVector2D(0,-1);
+   const FVector Far=Ear+FVector(Away.X*150.,0,Away.Y*150.);
+   FS47Sound S;S.At=Far;S.Gain=.34f;S.Rate=.95f;S.Lp=2200;A->Sfx(TEXT("dog0"),S);
+   FS47Sound C;C.At=Far+FVector(18,0,-9);C.Gain=.38f;C.Rate=1.02f;C.Lp=2200;C.When=.75f;C.Dur=.3f;A->Sfx(TEXT("dog1"),C);
+   if(A->Night.IsValid())A->Night->Hush(14,.04,.6,4);
+  }
+  F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Pump::DogsRecord(Clk()));
+  PumpS.Box(FS47Pump::EBox::Animals,Night);
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the far dogs cut off, the night hushed (night %d %s)"),Night,*Clk());
+ }
+ if(O.bTape)
+ {
+  F->RecordEvidence(Key(TEXT("tape"),Night),FS47Pump::TapeRecord(Clk()));
+  PumpS.Box(FS47Pump::EBox::Tape,Night);
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the hum on the field recorder (night %d)"),Night);
+  M->RequestAutosave();
+ }
+ // ---- 3 the meeting: it stands in a cut of the lamp, across the water ----
+ if(O.bAppear)
+ {
+  if(Lamp){Lamp->Flicker(.7,TEXT("pump"));W.bFlicker=true;Lamp->FlickerOut(.55);}
+  if(A)A->Beep(42.f,.6f,.2f,0.f,TEXT("sine"));
+  const bool bBody=Prop(Body)!=nullptr;
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it stands across the water at %.1f %.1f, %.1f m from the player%s"),PumpS.Pos().X,PumpS.Pos().Y,FVector2D::Distance(Player,PumpS.Pos()),
+   bBody?TEXT(""):TEXT(": no body for it in this build (Tom's Tripo5 figures are private), nothing is drawn"));
+ }
+ if(FProp* P=FindProp(Body))
+ {
+  if(PumpS.Up()&&bFigNow)
+  {
+   // Facing the player, or the truck once it wants the can; rearing back and up with its claws in the lamp.
+   const FVector Target=PumpS.FacesTruck()&&In.bTruck?TruckAt3:PlayerAt();
+   const FVector To=Target-FigAt;const double Yaw=FMath::Atan2(To.X,To.Z);
+   FVector Foot=FigAt;FQuat Tilt=FQuat::Identity;
+   if(PumpS.Rearing()){Foot.Y+=.12;Tilt=FQuat(FQuat(FVector(0,1,0),Yaw).RotateVector(FVector(1,0,0)),-.16);}
+   PoseProp(*P,Foot,Yaw,Tilt);ShowProp(*P,true);
+   // Its own dim pale, on it alone (the ground and the sky untouched): a grey shape at its few metres in the dark; in the lamp, more.
+   const FVector Flat=FVector(Ear.X-FigAt.X,0,Ear.Z-FigAt.Z).GetSafeNormal();
+   const double Pale=Daylight(Clock)?0.:PumpS.Rearing()?1100.:380.;
+   PropBeam(*P,FigAt+Flat*3.5+FVector(0,4.,0),FigAt+FVector(0,.8,0),Pale,1.2);
+   PropSheen(*P,0x8f9488,Daylight(Clock)?0.f:.06f);
+   W.bFigShown=true;
+  }
+  else if(W.bFigShown)
+  {
+   W.bFigShown=false;
+   PropBeam(*P,FVector::ZeroVector,FVector::ZeroVector,0.,0.);PropSheen(*P,0,0.f);
+   if(Now.Id.IsEmpty())ShowProp(*P,false);
+  }
+ }
+ if(O.bSeenNow)
+ {
+  const double Away=FVector2D::Distance(Player,PumpS.Pos());
+  F->RecordEvidence(Key(TEXT("seen"),Night),FS47Pump::SeenRecord(Clk(),Kind,Away));
+  PumpS.Box(FS47Pump::EBox::Shape,Night);
+  Deed(TEXT("You saw something short and broad standing across the water."));
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: seen at %.1f m (%d times in the game)"),Away,PumpS.Sightings());
+  M->RequestAutosave();
+ }
+ if(O.bTurn)
+ {
+  F->AppendFinding(Key(TEXT("seen"),Night),FS47Pump::TurnLine());
+  if(A&&bFigNow){FS47Sound S;S.At=FigAt+FVector(0,.3,0);S.Gain=.5f;S.Rate=.55f;S.Lp=900;A->Sfx(TEXT("thudSoft"),S);}
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it turns from the player to the truck (the can: %d in the kit)"),F->InventoryCount(ThingId));
+ }
+ if(O.bAtTruck)
+ {
+  if(Lamp)Lamp->FlickerOut(.45);
+  if(A&&In.bTruck)
+  {
+   FS47Sound S;S.At=TruckAt3+FVector(0,1.,0);S.Gain=.42f;S.Rate=1.35f;S.Lp=3000;A->Sfx(TEXT("metalTap"),S);
+   FS47Sound S2=S;S2.When=.22f;S2.Rate=1.1f;A->Sfx(TEXT("metalTap"),S2);
+   FS47Sound S3=S;S3.When=.5f;S3.Gain=.3f;S3.Rate=1.5f;A->Sfx(TEXT("doorMetal"),S3);
+  }
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it is at the truck's side, the rack rattles"));
+ }
+ // ---- 4 the choices ----
+ if(O.bClaws)
+ {
+  const double Away=FVector2D::Distance(Player,PumpS.Pos());
+  F->RecordEvidence(Key(TEXT("claws"),Night),FS47Pump::ClawsRecord(Clk(),Away));
+  PumpS.Box(FS47Pump::EBox::Shape,Night);
+  const double Points=FS47Pump::AttentionFor(F->Seed(),Night);
+  const double Before=F->Attention?F->Attention->Score():0.;
+  if(F->Attention)F->Attention->Add(Points,TEXT("pump: the lamp on it"));
+  if(A&&bFigNow)
+  {
+   for(int32 I=0;I<3;++I){FS47Sound S;S.At=FigAt+FVector(0,1.1,0);S.Gain=.38f;S.Rate=2.1f+.2f*I;S.Lp=4200;S.When=.07f*I;A->Sfx(TEXT("metalTap"),S);}
+   A->Beep(64.f,.8f,.16f,0.f,TEXT("sine"));
+  }
+  if(Lamp){Lamp->Flicker(.85,TEXT("pump"));W.bFlicker=true;}
+  Deed(TEXT("You put the lamp on it."));
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the lamp on it at %.1f m: it rears, the claws up; their attention %.1f -> %.1f (+%.1f)"),Away,Before,F->Attention?F->Attention->Score():0.,Points);
+  M->RequestAutosave();
+ }
+ if(O.bCome)
+ {
+  if(F->Director)F->Director->NoteDanger(); // the night's dangerous meeting
+  if(F->Attention)F->Attention->Add(1.5,TEXT("pump: it came"));
+  F->RecordEvidence(Key(TEXT("came"),Night),FS47Pump::CameRecord(Clk()));
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it comes at the player, counted as tonight's dangerous meeting (%d tonight)"),F->Director?F->Director->DangerTonight():0);
+ }
+ if(O.bStep)
+ {
+  if(Lamp)Lamp->FlickerOut(.32);
+  if(A&&bFigNow){FS47Sound S;S.At=FigAt+FVector(0,.2,0);S.Gain=.55f;S.Rate=.5f;S.Lp=800;A->Sfx(TEXT("thudSoft"),S);}
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: a step nearer, %.1f m from the player"),FVector2D::Distance(Player,PumpS.Pos()));
+ }
+ if(O.bLift)
+ {
+  const FString K=Key(TEXT("lift"),Night);
+  if(!F->HasFinding(K))F->RecordEvidence(K,FS47Pump::LiftRecord(Clk(),1));
+  else F->AppendFinding(K,TEXT(" It happened twice."));
+  if(A)A->Beep(34.f,1.6f,.26f,0.f,TEXT("sine"));
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: running, the player is lifted (%d of %d)"),PumpS.Lifts(),FS47Pump::MostLifts);
+ }
+ // The lift's hold on the view: the eye up a hand's breadth, the look held, the legs gone, for LiftSeconds.
+ W.LiftT=PumpS.LiftAge();
+ if(PumpS.LiftOn()&&!W.bHook&&!(F->Taken&&F->Taken->Busy()))
+ {
+  AS47Walker* Wk=M->Player.Get();
+  W.Prev=Wk->CameraOverride;W.Hooked=Wk;W.bHook=true;
+  W.StartEye=FVector(Wk->Pos.X,Wk->FloorY,Wk->Pos.Z)+FVector(0,Wk->Eye,0);W.StartYaw=Wk->Yaw;W.StartPitch=Wk->Pitch;
+  const TWeakPtr<FS47PumpWorld> Weak=PumpW;
+  Wk->CameraOverride=[Weak,Prev=W.Prev](double StepDt,const FVector2D& Move,const FVector2D& Look,FS47View& Out)->bool
+  {
+   const TSharedPtr<FS47PumpWorld> S=Weak.Pin();
+   if(!S.IsValid()||!S->bHook)return Prev?Prev(StepDt,Move,Look,Out):false;
+   const double T=S->LiftT,Up=FMath::Clamp(T/.45,0.,1.)*FMath::Clamp((FS47Pump::LiftSeconds-T)/.4,0.,1.);
+   Out.Eye=S->StartEye+FVector(0,FS47Pump::LiftM*Up,0);
+   Out.Yaw=S->StartYaw+.035*FMath::Sin(T*2.1);Out.Pitch=S->StartPitch+.07*Up;Out.Roll=.025*FMath::Sin(T*1.7);
+   return true;
+  };
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the view held for the lift"));
+ }
+ else if(!PumpS.LiftOn()&&W.bHook)
+ {
+  if(AS47Walker* Wk=W.Hooked.Get())Wk->CameraOverride=W.Prev;
+  W.Prev=nullptr;W.Hooked.Reset();W.bHook=false;
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the lift lets go of the view"));
+ }
+ if(O.bTake)
+ {
+  // It is gone with the can: out of the truck's kit (the truck's care and the cargo rack read it); back at the bay the next morning.
+  const bool bShoved=O.Gone==FS47Pump::EGone::LetGo;
+  const bool bHad=F->Consume(ThingId);
+  F->RecordEvidence(Key(TEXT("took"),Night),FS47Pump::TookRecord(Clk(),bShoved));
+  Deed(bShoved?TEXT("It shoved past you to the truck."):TEXT("You let it have the can."));
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: gone with the truck's can of radiator water (%s; %d left in the kit)"),bHad?TEXT("out of the kit"):TEXT("none was there"),F->InventoryCount(ThingId));
+  M->RequestAutosave();
+ }
+ if(O.bTaken)
+ {
+  // Caught, and the gate said yes: the time goes, on its own terms; they come to at the water.
+  if(W.bHook){if(AS47Walker* Wk=W.Hooked.Get())Wk->CameraOverride=W.Prev;W.Prev=nullptr;W.Hooked.Reset();W.bHook=false;}
+  bool bTook=false;
+  if(F->Taken)
+  {
+   F->Taken->NextTerms=Terms();
+   bTook=F->Taken->TakeNow(ES47Taker::Roswell,FS47Pump::PlaceWords(Kind),false);
+   if(!bTook)F->Taken->NextTerms.Reset();
+  }
+  if(bTook){W.bTakeOn=true;W.TakeNight=Night;}
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: caught up (night %d %s): %s"),Night,*Clk(),bTook?TEXT("FS47Taken::TakeNow, 90 to 180 minutes"):TEXT("the taking was refused: nothing taken"));
+  M->RequestAutosave();
+ }
+ if(O.Gone!=FS47Pump::EGone::None)
+ {
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump gone (%s), night %d %s"),FS47Pump::GoneName(O.Gone),Night,*Clk());
+  if(O.Gone==FS47Pump::EGone::Hint)F->AppendFinding(Key(TEXT("hum"),Night),TEXT(" Then it faded, and the water lay still."));
+  if(Lamp&&W.bFlicker){W.bFlicker=false;Lamp->Flicker(0,TEXT("pump"));}
+  if(O.Gone!=FS47Pump::EGone::Hint)M->RequestAutosave();
+ }
+ // ---------------------------------------------------------------- 6 the morning
+ {
+  // Where it stood: the hand prints and the claw grooves in the mud, from its going for three nights (by the lamp or by day).
+  bool bMudOn=W.bMud;
+  const bool bAfter=Met>0&&Night<=Met+FS47Pump::SignsDays&&(Night>Met||PumpS.Phase()==FS47Pump::EPhase::Done||H>=FS47Pump::MorningFrom);
+  if(bSlow)bMudOn=false;
+  if(bSlow&&bAfter&&bWhere&&!PumpS.Up())
+  {
+   const FVector2D St=PumpS.Stood();const double ToMud=FVector2D::Distance(Player,St);
+   FVector MudAt;
+   if(ToMud<70&&WorldOf(St.X,St.Y,MudAt))if(FProp* P=Prop(Mud))
+   {
+    const FVector2D In2=Water-St;
+    PoseProp(*P,MudAt,FMath::Atan2(In2.X,In2.Y));ShowProp(*P,true);W.bMud=bMudOn=true;
+    if(!PumpS.MudFound(Met)&&!Driving()&&ToMud<5&&SeenLit(MudAt+FVector(0,.05,0),6,55,0))
+    {
+     PumpS.FoundMud(Met);
+     F->RecordEvidence(Key(TEXT("mud"),Met),FS47Pump::MudRecord(Clk(),Kind,Daylight(Clock)));
+     PumpS.Box(FS47Pump::EBox::Ground,Night);
+     Deed(TEXT("You found prints and claw marks in the mud where it stood."));
+     UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the mud where it stood found (met night %d, now night %d %s)"),Met,Night,*Clk());
+     M->RequestAutosave();
+    }
+   }
+  }
+  if(!bMudOn&&W.bMud){W.bMud=false;if(FProp* P=FindProp(Mud))ShowProp(*P,false);}
+  // The can at the gas station's bay door from the morning after it was carried off, until it is found (back in the truck's kit).
+  bool bCanOn=W.bCan&&!bSlow;
+  double Cx=0,Cz=0;
+  if(bSlow&&FS47Pump::CanAtBay(Night,H,PumpS.TookNight(),PumpS.CanFound())&&bWhere&&PumpCanSpot(Cx,Cz))
+  {
+   const double ToCan=FVector2D::Distance(Player,FVector2D(Cx,Cz));
+   FVector CanAt;
+   if(ToCan<90&&WorldOf(Cx,Cz,CanAt))if(FProp* P=Prop(Can))
+   {
+    PoseProp(*P,CanAt,.4);ShowProp(*P,true);W.bCan=bCanOn=true;
+    if(!Driving()&&ToCan<2.6&&SeenLit(CanAt+FVector(0,.25,0),4,50,0))
+    {
+     const int32 Took=PumpS.TookNight();
+     PumpS.FoundCan(Night);
+     F->AddItem(ThingId,1);
+     F->RecordEvidence(Key(TEXT("can"),Took),FS47Pump::CanRecord(Clk()));
+     PumpS.Box(FS47Pump::EBox::Ground,Night);
+     Deed(TEXT("You found the truck's can of radiator water by the gas station's bay door."));
+     UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the can found at the bay door (carried off night %d, found night %d %s); back in the truck's kit (%d)"),Took,Night,*Clk(),F->InventoryCount(ThingId));
+     M->RequestAutosave();
+     bCanOn=false;ShowProp(*P,false);W.bCan=false;
+    }
+   }
+  }
+  if(!bCanOn&&W.bCan){W.bCan=false;if(FProp* P=FindProp(Can))ShowProp(*P,false);}
+  // At SARO's control room after the meeting: the night's field note, with what the player has of it.
+  if(Met>0&&!PumpS.Reported(Met)&&!PumpS.Up()&&(Night>Met||PumpS.Phase()==FS47Pump::EPhase::Done)&&bSlow&&M->Web->Area()==TEXT("saro")&&M->Web->Rect(RoomBounds).Contains(M->Player->Pos))
+  {
+   PumpS.Report(Met);
+   F->RecordEvidence(Key(TEXT("report"),Met),FS47Pump::ReportRecord(Met,Kind,PumpS));
+   Deed(TEXT("You wrote up the night at the water."));
+   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: the field note of night %d filed at SARO (%s, %d kinds)"),Met,FS47Pump::StageName(PumpS.Stage()),PumpS.Kinds());
+   M->RequestAutosave();
+  }
+ }
+}

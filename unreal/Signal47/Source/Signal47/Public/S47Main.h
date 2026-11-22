@@ -68,6 +68,7 @@ public:
 	TSharedPtr<class FS47HighwayUfo> HighwayUfo; // shared, saved road encounter; no player driving override
 	TSharedPtr<class FS47HighwayUfoTest> HighwayUfoTest;
 	TSharedPtr<class FS47CattleGuardTest> CattleGuardTest; // SCEN-CATTLEGUARD-20261121: -S47CattleGuardTest
+	TSharedPtr<class FS47PumpTest> PumpTest; // SCEN-PUMP-20261122: -S47PumpTest
 	TSharedPtr<class FS47ArroyoTest> ArroyoTest; // SCEN-ARROYO-20261121: -S47ArroyoTest
 	TSharedPtr<class FS47CairnTest> CairnTest; // SCEN-CAIRN-20261121: -S47CairnTest
 	TSharedPtr<class FS47SchoolYardTest> SchoolYardTest; // SCEN-SCHOOLYARD-20261121: -S47SchoolYardTest
