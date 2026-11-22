@@ -56,6 +56,7 @@
 #include "S47HighwayUfoTest.h"
 #include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
+#include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
@@ -801,6 +802,7 @@ void AS47HUD::Start()
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
 		M->GradeTest = MakeShared<FS47GradeTest>(M); // SCEN-GRADE-20261122
 		M->CattleGuardTest = MakeShared<FS47CattleGuardTest>(M);
+		M->PumpTest = MakeShared<FS47PumpTest>(M); // SCEN-PUMP-20261122
 		M->ArroyoTest = MakeShared<FS47ArroyoTest>(M); // SCEN-ARROYO-20261121
 		M->CairnTest = MakeShared<FS47CairnTest>(M);
 		M->SchoolYardTest = MakeShared<FS47SchoolYardTest>(M); // SCEN-SCHOOLYARD-20261121

@@ -32,6 +32,7 @@
 #include "S47HighwayUfoTest.h"
 #include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
+#include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
@@ -151,6 +152,7 @@ void US47Main::Step(double Dt)
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
 	if (GradeTest) GradeTest->Step(Dt); // SCEN-GRADE-20261122
 	if (CattleGuardTest) CattleGuardTest->Step(Dt);
+	if (PumpTest) PumpTest->Step(Dt); // SCEN-PUMP-20261122
 	if (ArroyoTest) ArroyoTest->Step(Dt); // SCEN-ARROYO-20261121
 	if (CairnTest) CairnTest->Step(Dt);
 	if (SchoolYardTest) SchoolYardTest->Step(Dt);

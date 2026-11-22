@@ -379,7 +379,7 @@ void FS47Taken::Unhook()
 void FS47Taken::Apply()
 {
  if(!M||!M->Freeform||!M->Player)return;
- const FS47TakenTerms& T=Terms(Taker);
+ const FS47TakenTerms T=NextTerms.Get(Terms(Taker));NextTerms.Reset(); // SCEN-PUMP-20261122: a caller's own terms, once
  const double Minutes=FMath::FRandRange(float(T.MinMinutes),float(T.MaxMinutes));
  Seconds=Minutes*60;
  // Once, and whole: the clock, the place and the note together, before anything can be saved in between.

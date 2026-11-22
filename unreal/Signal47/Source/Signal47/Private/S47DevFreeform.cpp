@@ -1853,6 +1853,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddWeekCase(E);
  AddDossier(E);
  AddSiege(E); // SCEN-SIEGE-20261122
+ AddPump(E); // SCEN-PUMP-20261122
  // DEV TOY (Tom, 13 November): "Wave shooter (dev toy)", start and stop (S47DevWaves.h).
  Waves=MakeShared<FS47DevWaves>(M);
  Waves->AddEntries(E);

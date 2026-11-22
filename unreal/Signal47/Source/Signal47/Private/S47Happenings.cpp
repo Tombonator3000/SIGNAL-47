@@ -1267,6 +1267,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  CGuard.Reset();bGuardStart=bGuardLive=bGuardHiss=false;GuardBeatAt=GuardTry=GuardCallTry=0;CoyAge=-1;GuardRefusedNight=0; // SCEN-CATTLEGUARD-20261121
  SiegeS.Load(S47J::Obj(Saved,TEXT("siege")));bSiegeTaking=false; // SCEN-SIEGE-20261122 (optional: an older save, or none, starts it afresh)
  SiegeReset(); // SCEN-SIEGE-20261122: its try-timers run on Paced, begun again at 0 above
+ PumpStop();PumpS.Reset();PumpW.Reset(); // SCEN-PUMP-20261122
  CMan.Reset();bCairnShown=bCairnChord=false;CairnAtX=CairnAtZ=CairnChordAt=0; // SCEN-CAIRN-20261121
  SYard.Reset();bYardEnded=YardSawBody=false;YardGroupNight=YardGroupCount=YardSwingDir=YardSwingBeat=0;YardUp=0;YardCallTry=YardSwingAge=YardSwingPrev=YardBellKick=0; // SCEN-SCHOOLYARD-20261121
  SMan.Reset();bShadowShown=bShadowLoop=bShadowProj=false;ShadowTipNight=0;ShadowRaggedNext=0; // SCEN-SHADOWMAN-20261121
@@ -1278,6 +1279,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
   QGrade.Load(S47J::Obj(Saved,TEXT("grade")));GradeFileKinds=QGrade.Kinds(); // SCEN-GRADE-20261122 (optional: an older save has none)
   CGuard.Load(S47J::Obj(Saved,TEXT("cguard"))); // SCEN-CATTLEGUARD-20261121 (optional: an older save has none)
+  PumpS.Load(S47J::Obj(Saved,TEXT("pump"))); // SCEN-PUMP-20261122 (optional: an older save has none)
   CMan.Load(S47J::Obj(Saved,TEXT("cairnman"))); // SCEN-CAIRN-20261121 (optional: an older save has none)
   SYard.Load(S47J::Obj(Saved,TEXT("schoolyard"))); // SCEN-SCHOOLYARD-20261121 (optional)
   SMan.Load(S47J::Obj(Saved,TEXT("shadowman"))); // SCEN-SHADOWMAN-20261121 (optional)
@@ -1419,6 +1421,7 @@ S47J::FObj FS47Happenings::Save() const
  if(const S47J::FObj G=QGrade.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("grade"),G); // SCEN-GRADE-20261122
  if(const S47J::FObj G=CGuard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cguard"),G); // SCEN-CATTLEGUARD-20261121
  if(const S47J::FObj G=SiegeS.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("siege"),G); // SCEN-SIEGE-20261122
+ if(const S47J::FObj G=PumpS.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("pump"),G); // SCEN-PUMP-20261122
  if(const S47J::FObj G=CMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("cairnman"),G); // SCEN-CAIRN-20261121
  if(const S47J::FObj G=SYard.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("schoolyard"),G); // SCEN-SCHOOLYARD-20261121
  if(const S47J::FObj G=SMan.Save();G.IsValid()&&G->Values.Num()>0)S47J::Set(O,TEXT("shadowman"),G); // SCEN-SHADOWMAN-20261121
@@ -1431,6 +1434,7 @@ void FS47Happenings::Stop()
 {
  CallGen=S47Hap::NextCallGen(); // ANYWHERE-20261108: no call still on its way is heard by what follows
  Life.Reset();
+ PumpStop(); // SCEN-PUMP-20261122: the lift's hold on the view and the hum do not outlive the run
  // SCEN-SHADOWMAN: a forewarning under way (the projector's loop, the Plaza's forced show) does not outlive the run that began it.
  if(!IsEngineExitRequested()&&!GExitPurge){if(bShadowLoop&&IsValid(M)&&IsValid(M->Audio))M->Audio->Stop(TEXT("shadowProjector"),.3f);if(bShadowProj)S47TownRemodel::SetShowForced(TEXT("cinema"),false);bShadowLoop=bShadowProj=false;}
  SiegeStop(); // SCEN-SIEGE-20261122: its own bodies and lamps (nothing at process exit)
@@ -2075,6 +2079,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("cg_cows"))Spec=S47Hap::StareParts(); // SCEN-CATTLEGUARD-20261121: along the fence, every head to the road
  else if(Kind==TEXT("cg_coyotes"))Spec=S47Hap::CoyoteParts();
  else if(Kind==TEXT("cg_strand"))Spec=S47Hap::StrandParts();
+ // SCEN-PUMP-20261122 (S47Pump.h): the bucket, the hand on the rim, the rings on the water, the mud where it stood, the can at the bay.
+ else if(Kind.StartsWith(TEXT("pump_"))){for(const FS47Pump::FPart& Pt:FS47Pump::PartsOf(Kind))Spec.Add({Pt.Shape==1?Cyl:Pt.Shape==2?S47Hap::Ball:Cube,Pt.At,Pt.Size,Pt.Yaw,Pt.Pitch,Pt.Roll,Pt.Colour,Pt.Glow,false});if(Spec.IsEmpty())return nullptr;}
  // SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h): the chalk drawings, the prints in the sand, the swing, the bell and its post, the yard lamp.
  else if(Kind==TEXT("sy_chalk"))Spec=S47Hap::YardChalkParts();
  else if(Kind==TEXT("sy_prints"))Spec=S47Hap::YardPrintParts();
@@ -3252,6 +3258,7 @@ void FS47Happenings::Step(double Dt)
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepSiege(Dt); // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): scenario L, nights 34 to 45; the siege is the night's danger and asks for it, a taking the gate
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
+ StepPump(Dt); // SCEN-PUMP-20261122 (S47PumpPlay.cpp): its own nights (33 to 42), hours and tiers; its coming at the player is the night's danger and asks for it
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
  StepShadowMan(Dt); // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): its own nights (22 to 30), hours and rules; the chase and the lost time are the night's danger and ask for it
@@ -3284,6 +3291,7 @@ void FS47Happenings::Step(double Dt)
    if(!Due(Id)||Paced<TryAt.FindRef(Id))continue;
    if(FString(Id)==TEXT("school_swing")&&SchoolYardHolds(F->Seed(),Night))continue; // SCEN-SCHOOLYARD-20261121: the scenario's own swing moves on its nights
    const bool bGround=!S47Hap::Background(FString(Id));
+   if(bGround&&PumpS.Up())continue; // SCEN-PUMP-20261122: nothing else takes the ground while it stands at the water
    // Nothing else, not even a word on the CB, while a danger holds the ground.
    if((bGround||Now.bDanger)&&!Now.Id.IsEmpty()){if(bGround&&SitDt>0&&Now.Id!=Id)SitHeld.FindOrAdd(FString(Id))+=SitDt;continue;}
    FString Why;
@@ -8003,6 +8011,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
  OK&=FS47CattleGuard::SelfTest(Lines); // SCEN-CATTLEGUARD-20261121
  OK&=FS47Siege::SelfTest(Lines); // SCEN-SIEGE-20261122
+ OK&=FS47Pump::SelfTest(Lines); // SCEN-PUMP-20261122
  OK&=FS47Cairn::SelfTest(Lines); // SCEN-CAIRN-20261121
  OK&=FS47SchoolYard::SelfTest(Lines); // SCEN-SCHOOLYARD-20261121
  OK&=FS47FarSigns::SelfTest(Lines); // M1-FARSIGNS-20261121
