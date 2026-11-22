@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47M1Follow.h"
 #include "S47Audio.h"
 #include "S47CB.h"
 #include "S47Drive.h"
@@ -220,6 +221,8 @@ bool FS47Happenings::IsSmallTraceId(const FString& Id)
 void FS47Happenings::SmallTrace(US47Main* Main,const FString& Id,bool bForced)
 {
  if(!S47M1::Reach()||bForced||!Main||!Main->IsFreeform()||!Main->Freeform||!Main->Freeform->Happenings||!IsSmallTraceId(Id))return;
+ // M1-FOLLOW-20261122: the line, the pencil mark and the thought come a few seconds after the cue, and only if the player could perceive it
+ if(S47M1::Follow()&&!S47M1Follow::Firing()){S47M1Follow::QueueSmallTrace(Main,Id);return;}
  Main->Freeform->Happenings->LeaveFloorTrace(Id);
 }
 

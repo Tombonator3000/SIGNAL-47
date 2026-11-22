@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47M1Follow.h"
 #include "HAL/IConsoleManager.h"
 #include "S47ArrayWork.h"
 #include "S47CloseEncounter.h"
@@ -3180,10 +3181,11 @@ FString FS47FreeformSession::MaintenanceLine()const
  if(!Field)return TEXT("MAINTENANCE / NO OPEN FAULTS");
  const auto& Wear=Field->ArrayWear();const bool bRelay=Field->HasArrayFault()||ServiceGuide==1;
  int32 Open=bRelay?1:0;if(Wear.bActive)Open+=Wear.Ordered().Num();
- if(Open==0)return TEXT("MAINTENANCE / NO OPEN FAULTS");
+ const FString AntNote=S47M1Follow::MaintenanceNote(*this,NightOf(WorldClock)); // M1-FOLLOW-20261122: an antenna that creaked is to be looked at
+ if(Open==0)return AntNote.IsEmpty()?FString(TEXT("MAINTENANCE / NO OPEN FAULTS")):TEXT("MAINTENANCE / NO OPEN FAULTS / ")+AntNote;
  const auto* Next=Wear.NextBranch();
  const FString Unit=bRelay&&(!Next||(ServiceGuide==1&&bGuideFocus))?Field->ServiceDishId():FString(Next->Junction);
- return FString::Printf(TEXT("MAINTENANCE / %d FAULT%s / NEXT %s"),Open,Open==1?TEXT(""):TEXT("S"),*Unit);
+ return FString::Printf(TEXT("MAINTENANCE / %d FAULT%s / NEXT %s"),Open,Open==1?TEXT(""):TEXT("S"),*Unit)+(AntNote.IsEmpty()?FString():TEXT(" / ")+AntNote);
 }
 TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
 {

@@ -4,6 +4,7 @@
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
+#include "S47M1Follow.h"
 #include "S47UI.h"
 #include "S47Weather.h"
 #include "S47World.h"
@@ -76,6 +77,8 @@ namespace
    R.Add(TEXT("three"),{TEXT("Three o'clock. Just me and the hum."),TEXT("Nobody for miles. Just me."),TEXT("The whole valley's asleep but me.")});
    R.Add(TEXT("rain"),{TEXT("Rain. Out here. Would you believe it."),TEXT("Smell that? Rain on the dirt."),TEXT("The roads are going to be soup.")});
    R.Add(TEXT("walkie_quiet"),{TEXT("Dale's been quiet a long while."),TEXT("Nothing on the walkie. Not a word."),TEXT("Is this thing even on?")});
+   // M1-FOLLOW-20261122: what a small sound at SARO (a tap, a ring, a creak, a hush) leaves in the player's head once it has been written down: no marks, a sound
+   R.Add(TEXT("heard_small"),{TEXT("Noted. Whatever that was."),TEXT("Not the wind. Pencil it in."),TEXT("Nobody there. I'd still swear to it.")});
    R.Add(TEXT("trace_first"),{TEXT("Fresh. Those weren't here yesterday."),TEXT("Those marks are new. Real new."),TEXT("Something was here tonight.")});
    return R;
   }();
@@ -187,7 +190,7 @@ namespace S47Thoughts
  }
  bool Ambient(const FString& Key)
  {
-  static const TSet<FString> A={TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first")};
+  static const TSet<FString> A={TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first"),TEXT("heard_small")};
   return A.Contains(Key);
  }
  bool MayKind(bool bAmbient,double NowReal,double LastAny,double LastAmbient){return May(NowReal,LastAny)&&(!bAmbient||NowReal-LastAmbient>=AmbientGap);}
@@ -204,6 +207,8 @@ namespace S47Thoughts
  {
   const FString Key=FindKey(Id);
   if(Key.IsEmpty())return;
+  // M1-FOLLOW-20261122: a small sound's own line is a sound, never "fresh marks": its own thought, a couple of seconds after the line
+  if(S47M1::Follow()&&Id.StartsWith(TEXT("small_trace_d"))){Later(TEXT("heard_small"),2.);return;}
   if(!ThoughtWatch.bTraceSaid&&Id.Contains(TEXT("_trace"))){ThoughtWatch.bTraceSaid=true;Later(TEXT("trace_first"));return;}
   Later(Key);
  }
@@ -216,6 +221,7 @@ namespace S47Thoughts
  void Step(US47Main* M,double Dt)
  {
   if(!IsValid(M)||!FMath::IsFinite(Dt)||Dt<=0)return;
+  S47M1Follow::Step(M,Dt); // M1-FOLLOW-20261122: a small sound's line and mark, a few seconds after its cue
   const bool bFree=M->IsFreeform()&&M->Freeform;
   if(bFree)
   {
@@ -345,6 +351,10 @@ namespace S47Thoughts
   }
   Check(bApart&&Ways.Num()==8,FString::Printf(TEXT("UI-1112: the drift goes a new way each time, at least %.0f degrees from the last, all round (%d of 8 ways in 200)"),DriftApart,Ways.Num()));
   Check(bNear&&DriftPx<=60&&DriftSecs>=1.&&DriftSecs<=2.,TEXT("UI-1112: the drift is short and smooth, and none with reduced motion"));
+  // M1-FOLLOW-20261122: a small sound's thought is its own, a sound, and passes the same word check
+  Check(Pool(TEXT("heard_small")).Num()>=3&&Ambient(TEXT("heard_small"))&&S47Dossier::LintWords(Pool(TEXT("heard_small"))).IsEmpty()&&!Pool(TEXT("heard_small")).ContainsByPredicate([](const FString& L){return Pool(TEXT("trace_first")).Contains(L)||L.Contains(TEXT("mark"));}),
+   TEXT("M1-FOLLOW-20261122: a small sound has its own thought pool, no trace line, no marks"));
+  bOk&=S47M1Follow::SelfTest(Lines);
   return bOk;
  }
 }
