@@ -175,23 +175,26 @@ void FS47M1ViewTest::Step(double Dt)
   return true;
  };
  if(Stage>=16&&!Mo){Finish(false,TEXT("no motel"));return;}
+ // As far back along the road as the road's own land reaches (600 m if it does; SARO's leg ends before that).
+ double Back=100.;
+ if(Mo)for(double K=600.;K>=100.;K-=50.)if(S47OpenLand::LegFor(TEXT("road"),Mo->X+7.,Mo->Z-K)==TEXT("road")){Back=K;break;}
  if(Stage==16)
  {
   if(Now-At<16)return; // glow event out
-  if(!StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5)){if(Now-At>90)Finish(false,TEXT("could not stand on the road: ")+W.Area);return;}
-  UE_LOG(LogTemp,Display,TEXT("S47: m1 view: on the road land, area %s, %.0f m from the motel"),*M->Web->Area(),600.);
+  if(!StandRoad(Mo->X+7.,Mo->Z-Back,Mo->X,Mo->Z,2.5)){if(Now-At>90)Finish(false,TEXT("could not stand on the road: ")+W.Area);return;}
+  UE_LOG(LogTemp,Display,TEXT("S47: m1 view: on the road land, area %s, %.0f m from the motel"),*M->Web->Area(),Back);
   Stage=17;At=Now;return;
  }
  if(Stage==17)
  {
-  StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);
+  StandRoad(Mo->X+7.,Mo->Z-Back,Mo->X,Mo->Z,2.5);
   if(Now-At<3)return;
   Shot(TEXT("R0-room6-baseline"));
   Stage=18;At=Now;return;
  }
  if(Stage==18)
  {
-  StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);
+  StandRoad(Mo->X+7.,Mo->Z-Back,Mo->X,Mo->Z,2.5);
   if(Now-At<1.5)return;
   FString Why;
   if(!H.DevStart(TEXT("room6_tv"),TEXT("window"),Why)){Finish(false,TEXT("room6: ")+Why);return;}
@@ -199,11 +202,11 @@ void FS47M1ViewTest::Step(double Dt)
  }
  if(Stage==19)
  {
-  StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);
+  StandRoad(Mo->X+7.,Mo->Z-Back,Mo->X,Mo->Z,2.5);
   if(Now-At<4)return;
   UE_LOG(LogTemp,Display,TEXT("S47: m1 view: now %s"),*H.DevNowId());
   Shot(TEXT("R1-room6-lit-a"));Stage=20;At=Now;return;
  }
- if(Stage==20){StandRoad(Mo->X+7.,Mo->Z-600.,Mo->X,Mo->Z,2.5);if(Now-At<1.3)return;Shot(TEXT("R2-room6-lit-b"));Stage=21;At=Now;return;}
+ if(Stage==20){StandRoad(Mo->X+7.,Mo->Z-Back,Mo->X,Mo->Z,2.5);if(Now-At<1.3)return;Shot(TEXT("R2-room6-lit-b"));Stage=21;At=Now;return;}
  if(Stage==21){if(Now-At<2)return;Finish(true,TEXT("pictures taken"));return;}
 }

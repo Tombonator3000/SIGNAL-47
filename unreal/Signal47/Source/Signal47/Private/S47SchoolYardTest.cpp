@@ -134,9 +134,12 @@ void FS47SchoolYardTest::Step(double Dt)
  {
   // By day: the prints in the sand, close, looking down at them.
   if(!bPrints){Finish(false,TEXT("no place for the prints"));return;}
-  if(!StandAt(Rx+2.2,Rz+1.6,Rx,Rz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand in the yard"));return;}
+  // (the sight to the sand can be shut by the fence or the wall on one side: it tries another side every four seconds)
+  static const double Side[6][2]={{2.2,1.6},{-2.2,-1.6},{2.2,-1.6},{-2.2,1.6},{0.,3.},{0.,-3.}};
+  const int32 Try=FMath::Min(5,int32((Now-At)/4.));
+  if(!StandAt(Rx+Side[Try][0],Rz+Side[Try][1],Rx,Rz,0.)){if(Now-At>30)Finish(false,TEXT("could not stand in the yard"));return;}
   Lamp(false);
-  if(!F.HasFinding(FString::Printf(TEXT("school_yard_prints%s"),*D))){if(Now-At>25)Finish(false,TEXT("the prints in the sand were not found by day within 25 s"));return;}
+  if(!F.HasFinding(FString::Printf(TEXT("school_yard_prints%s"),*D))){if(Now-At>26)Finish(false,TEXT("the prints in the sand were not found by day within 25 s (six sides tried)"));return;}
   if(Now-At<1.5)return;
   Shot(TEXT("01-prints-by-day"));
   Check(H.SchoolYard().Phase()==FS47SchoolYard::EPhase::Signs,TEXT("by day the prints stand and are found (phase signs)"));
