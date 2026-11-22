@@ -6261,8 +6261,18 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
   U.Len=22;bLasting=true;break;
  }
  case 6: // the radio finds an old song by itself, and goes back
+ {
   if(!bDrive)return No(TEXT("not in the truck"));
-  if(!bForced&&!(M->CarRadio&&M->CarRadio->bOn))return No(TEXT("the radio is off"));
+  // M1 proof 22 Nov (s47.m1.RadioWakes): parked on the highway with the radio off, nothing small could be had in the seat (the road
+  // stand's nights 1 and 5 had nothing at all): the set comes on by itself for the song, its dial lit, and goes off after the last crackle.
+  const bool bWas=M->CarRadio.IsValid()&&M->CarRadio->bOn,bWake=!bWas&&M->CarRadio.IsValid()&&S47M1::RadioWakes();
+  if(!bForced&&!bWas&&!bWake)return No(TEXT("the radio is off"));
+  if(bWake)
+  {
+   M->CarRadio->Set(true);
+   if(A&&A->Ctx.IsValid())A->Ctx->SetTimeout(7.2,[W=TWeakPtr<FS47Receiver>(M->CarRadio)]{if(const TSharedPtr<FS47Receiver> R=W.Pin())if(R->bOn)R->Set(false);});
+   UE_LOG(LogS47Happen,Display,TEXT("S47: unease radio_song: the truck's radio came on by itself"));
+  }
   if(A)
   {
    FS47Sound C;C.Dest=TEXT("radio");C.Gain=.3f;A->Sfx(A->Or(TEXT("radio_crackle_short"),TEXT("alienRadio")),C);
@@ -6270,6 +6280,7 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
    FS47Sound B=C;B.When=6.5f;A->Sfx(A->Or(TEXT("radio_crackle_short"),TEXT("alienRadio")),B);
   }
   break;
+ }
  case 7: // the phone, and breathing on the line
  {
   if(!(bIn&&bSaro)&&!bForced)return No(TEXT("not in SARO"));
