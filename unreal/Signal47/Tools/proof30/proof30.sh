@@ -27,7 +27,10 @@ while :; do
   grep -q "natural run COMPLETE" "$O/run$K.log" 2>/dev/null && break
   [ "${CHAIN:-0}" = 1 ] || break
   LAST=$(grep -ho "natural night [0-9]* summary" "$O/run$K.log" | tail -1 | grep -o "[0-9]*")
-  [ -n "$LAST" ] || break
+  # a death exits at once without that night's summary: continue after the dead night, not on it
+  DEADN=$(grep -ho "natural night [0-9]*: DEAD" "$O/run$K.log" | tail -1 | grep -o "[0-9]*")
+  [ -n "$LAST" ] || [ -n "$DEADN" ] || break
+  LAST=${LAST:-0}; [ -n "$DEADN" ] && [ "$DEADN" -gt "$LAST" ] && LAST=$DEADN
   FROM=$((LAST+1)); K=$((K+1)); [ "$FROM" -gt "$N" ] && break; [ "$K" -gt 6 ] && break
 done
 python3 "$HERE/proof30_report.py" --nights "$N" "${LOGS[@]}" > "$O/report.txt" 2>&1; RC=$?

@@ -13,8 +13,8 @@ Log lines used (all from the game):
   S47: happenings night N summary: ..., K dangers met, ...
   S47: taken: gate open | gate bypassed | not tonight ...  S47: taken away for M minutes, WHERE      the gate and the takings
   S47: predecessor: assessment day D: ...  /  assessment read   Ward's assessment
-Rules (PASS/FAIL): no dead nights (a night with nothing felt); nobody died; cash never below 0 and at each week end (7, 14, 21, 28) within
-$0-150; dangerous meetings at most 1 a night, 2 from night 22; every taking asked at the gate (a 'gate open' line before it, none bypassed);
+Rules (PASS/FAIL): no dead nights (a night with nothing felt); nobody died; cash never below 0 and the cash change per week (7, 14, 21, 28) within
+$0-150; dangerous meetings none on nights 1-4, at most 1 a night, 2 from night 22; every taking asked at the gate (a 'gate open' line before it, none bypassed);
 Ward's assessment reached on day 30; the run reached the last night.
 Exit status 0 on PASS, 1 on FAIL.
 """
@@ -69,7 +69,7 @@ def parse(paths):
         if m := P_SUM.search(line):
             n = int(m.group(1)); d = N[n]
             d.update(cash=int(m.group(2)), delta=int(m.group(3)), loan=int(m.group(4)), attention=float(m.group(5)), taken_total=int(m.group(7)), taken_delta=int(m.group(8)))
-            d['dead'] = d['dead'] or m.group(9) == 'yes'; cur = n + 1; continue
+            d['dead'] = d['dead'] or m.group(9) == 'yes'; d['run'] = len(info['files']); cur = n + 1; continue
         if m := P_DEAD.search(line):
             N[int(m.group(1))]['dead'] = True; continue
         if m := P_HSUM.search(line):
@@ -116,19 +116,27 @@ def main():
     def rule(ok, text): results.append((ok, text))
     out = {'nights': {}}
     if not o.json: print(f'logs: {", ".join(os.path.basename(x) for x in info["files"])}; nights summarised {len(summarised)} of {o.nights}\n')
-    dead_nights = []; deaths = []; bad_danger = []; ungated = []; neg = []; week_bad = []
+    dead_nights = []; deaths = []; bad_danger = []; ungated = []; neg = []; week_bad = []; week_chg = []; week_skip = []
     for n in full:
         d = N[n]
         felt_n = sum(len(v) for v in d['felt'].values())
         have = n in seen
         dangers = d['dangers'] if d['dangers'] is not None else d['rhythm_danger']
-        limit = 1 if n < 22 else 2
+        limit = 0 if n < 5 else (1 if n < 22 else 2)   # DECISIONS: dangerous from night 5; nights 1-4 say no
         if have and felt_n == 0: dead_nights.append(n)
         if d['dead']: deaths.append(n)
         if dangers is not None and dangers > limit: bad_danger.append((n, dangers, limit))
         if d['cash'] is not None:
             if d['cash'] < 0: neg.append((n, d['cash']))
-            if n % 7 == 0 and not (0 <= d['cash'] <= 150): week_bad.append((n, d['cash']))
+            # the 0-150 target is the change per week (ECON-TUNE21: cash accumulates), not the balance
+            if n % 7 == 0:
+                if n == 7: before = (N[1]['cash'] - N[1]['delta']) if N[1]['cash'] is not None and N[1]['delta'] is not None else None; same_run = d.get('run') == N[1].get('run')
+                else: before = N[n - 7]['cash']; same_run = N[n - 7].get('run') == d.get('run')
+                if before is not None and same_run:
+                    wk = d['cash'] - before
+                    week_chg.append((n, wk))
+                    if not (0 <= wk <= 150): week_bad.append((n, wk))
+                else: week_skip.append(n)
         for t in d['takings']:
             if t['gate'] != 'open': ungated.append((n, t))
         out['nights'][n] = {'felt': {p: [i for _, i in v] for p, v in d['felt'].items()}, 'felt_count': felt_n, 'dead_night': have and felt_n == 0,
@@ -154,8 +162,8 @@ def main():
     rule(not dead_nights, f'no dead nights, nights 1-{o.nights}' + (f': dead {dead_nights}' if dead_nights else ''))
     rule(not deaths, 'player never died' + (f': died on nights {deaths}' if deaths else ''))
     rule(not neg, 'cash never below $0' + (f': {neg}' if neg else ''))
-    rule(not week_bad, 'cash at each week end (7, 14, 21, 28) within $0-150' + (f': outside {week_bad}' if week_bad else ''))
-    rule(not bad_danger, 'dangerous meetings at most 1 a night, 2 from night 22' + (f': over on {[(n, k, l) for n, k, l in bad_danger]} (night, met, limit)' if bad_danger else ''))
+    rule(not week_bad, 'cash change per week (week ends 7, 14, 21, 28) within $0-150' + (f': outside {week_bad}' if week_bad else '') + (f' (not tested across a chunk restart or missing summary: {week_skip})' if week_skip else ''))
+    rule(not bad_danger, 'dangerous meetings none on nights 1-4, at most 1 a night from night 5, 2 from night 22' + (f': over on {[(n, k, l) for n, k, l in bad_danger]} (night, met, limit)' if bad_danger else ''))
     n_tak = sum(len(N[n]['takings']) for n in full)
     rule(not ungated, f'every abduction asked FS47Taken::Gate ({n_tak} taking(s))' + (f': without an open gate line {[(n, t["where"], t["gate"]) for n, t in ungated]}' if ungated else ''))
     d30 = [a for a in info['assess'] if a[0] == 30]
