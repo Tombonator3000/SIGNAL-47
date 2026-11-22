@@ -79,7 +79,8 @@ namespace S47TownCarsLocal
   if (Place == TEXT("gas")) return EPlace::Gas;
   return EPlace::None;
  }
- struct FRowC { double From = 0, To = 0; EPlace Place = EPlace::None; };
+ // bAwake: a home row they are up in (S47TownDay::HomeAwake, the lamp lit), not asleep in the house.
+ struct FRowC { double From = 0, To = 0; EPlace Place = EPlace::None; bool bAwake = false; };
  struct FPlanC { TArray<FRowC> Rows; S47TownCars::FDay Day; };
  void BuildPlans(int32 Seed, int32 Day, int32 WeekDay, FPlanC (&Out)[CarCount])
  {
@@ -87,14 +88,15 @@ namespace S47TownCarsLocal
   {
    FPlanC& P = Out[C];
    P.Rows.Reset();
-   for (const S47TownDay::FRow& R : S47TownDay::Plan(Seed, Day, WeekDay, CarTable[C].Who)) P.Rows.Add({ R.From, R.To, PlaceCode(S47TownDay::PlaceOf(R.Spot)) });
+   for (const S47TownDay::FRow& R : S47TownDay::Plan(Seed, Day, WeekDay, CarTable[C].Who))
+    P.Rows.Add({ R.From, R.To, PlaceCode(S47TownDay::PlaceOf(R.Spot)), S47TownDay::HomeAwake(R.Spot) });
    P.Day = S47TownCars::DayOf(Seed, Day, C);
   }
  }
- EPlace PlaceIn(const FPlanC& P, double Hour)
+ const FRowC* RowIn(const FPlanC& P, double Hour)
  {
-  for (const FRowC& R : P.Rows) if (Hour >= R.From && Hour < R.To) return R.Place;
-  return EPlace::None;
+  for (const FRowC& R : P.Rows) if (Hour >= R.From && Hour < R.To) return &R;
+  return nullptr;
  }
  // The spots a car may take now, best first (none: it is not in town).
  int32 Candidates(int32 C, const FPlanC& P, double Hour, int32 (&Out)[4])
@@ -104,13 +106,14 @@ namespace S47TownCarsLocal
   const FCar& Car = CarTable[C];
   const int32 H0 = SpotIndex(Car.Home0), H1 = SpotIndex(Car.Home1);
   const int32 Pick = P.Day.Home == 1 && H1 != INDEX_NONE ? H1 : H0, Other = Pick == H0 ? H1 : H0;
-  const EPlace Where = C == 0 ? EPlace::Gas : PlaceIn(P, Hour);
+  const FRowC* Row = C == 0 ? nullptr : RowIn(P, Hour);
+  const EPlace Where = C == 0 ? EPlace::Gas : Row ? Row->Place : EPlace::None;
   switch (Where)
   {
   case EPlace::Gas: Push(Pick); Push(Other); break;
   case EPlace::Home:
-   // an errand out of town in the hours they would be at home
-   if (P.Day.AwayFrom >= 0 && Hour >= P.Day.AwayFrom && Hour < P.Day.AwayTo) break;
+   // an errand out of town in the hours they would be up at home (never while they sleep in the house, the lamp out: the car stays)
+   if (Row && Row->bAwake && P.Day.AwayFrom >= 0 && Hour >= P.Day.AwayFrom && Hour < P.Day.AwayTo) break;
    Push(Pick); Push(Other); break;
   case EPlace::Diner:
   {
@@ -158,6 +161,8 @@ namespace S47TownCarsLocal
   FTransform Rel0 = FTransform::Identity;
   FVector P0 = FVector::ZeroVector, S0 = FVector::OneVector;
   FQuat Q0 = FQuat::Identity;
+  // the three-space height it stood at on its own place when the world was found (town.json's, grounded by AS47Props)
+  double Y0 = 0;
   FS47Rect Rect0;
   bool bRect = false, bShown = true, bTold = false;
   int32 Own = INDEX_NONE, Cur = INDEX_NONE;
@@ -237,6 +242,13 @@ namespace S47TownCarsLocal
    }
   }
   return Y;
+ }
+ // The ground of one of the cars' own places (the Mesa's two are taken by the other diner cars too): as high as its owner's car stands
+ // there, so another car taking it stands on the lot, not under it; traced as the kerbs are if that car never came.
+ double OwnGround(US47Main* M, int32 I)
+ {
+  for (const FCarRt& R : S.Cars) if (R.Own == I && R.C.IsValid()) return R.Y0;
+  return Ground(M, SpotTable[I]);
  }
  void FindObstacles(US47Main* M, FCarRt& R)
  {
@@ -340,6 +352,7 @@ namespace S47TownCarsLocal
    R.C = Comp; R.Node = AS47Props::PlacedNode(CarTable[C].Prop);
    if (const FS47WebNode* N = W->Node(R.Node)) { R.Parent = N->Parent; R.P0 = N->P; R.Q0 = N->Q; R.S0 = N->S; }
    R.Rel0 = Comp->GetRelativeTransform();
+   R.Y0 = S47Three::ToThree(Comp->GetComponentLocation()).Y;
    const FString Id = FString(TEXT("prop:")) + CarTable[C].Prop;
    for (const FS47Rect& Rc : W->CollidersMutable(TEXT("diner"))) if (Rc.Id == Id) { R.Rect0 = Rc; R.bRect = true; break; }
    ++Found;
@@ -357,7 +370,8 @@ namespace S47TownCarsLocal
    FString Why;
    const bool bOk = CheckSpot(M, I, Why);
    S.Usable[I] = bOk ? 1 : 0;
-   if (bOk && !SpotTable[I].bOwn) S.GroundY[I] = Ground(M, SpotTable[I]);
+   // (every usable spot's: another car than its owner's stands on an own place at this height, Place)
+   if (bOk) S.GroundY[I] = SpotTable[I].bOwn ? OwnGround(M, I) : Ground(M, SpotTable[I]);
    UE_LOG(LogS47TownCars, Display, TEXT("S47: town cars: spot %s %s%s"), SpotTable[I].Id, bOk ? TEXT("usable") : TEXT("left out: "), *Why);
   }
   return S.Usable[I] > 0;
@@ -581,6 +595,20 @@ bool S47TownCars::SelfTest(TArray<FString>& Lines)
   Want(1234, 3, 3, 20.45, [](int32 I) { return I != STC::Diner3; }, Nobody, Now, NoBay3);
   bool bNoBay3 = true; for (int32 C = 0; C < CarCount; ++C) bNoBay3 &= NoBay3[C] != STC::Diner3;
   Check(Keep[2] == At20[2] && Keep[4] == At20[4] && Gone[0] == INDEX_NONE && bNoBay3, TEXT("a car keeps its bay, the attendant's is gone while he is, an unusable bay is never taken"));
+ }
+ // an errand only while the owner is up at home: at 10:30 Earl, the waitress and the bench woman sleep in their houses and their cars
+ // stay, every day; at 14:00 Earl is up, and on the days of his errand his car is out of town
+ {
+  bool bAsleepStays = true; int32 Errands = 0;
+  for (int32 Day = 0; Day < 30; ++Day)
+  {
+   int32 At10[CarCount], At14[CarCount];
+   Want(1234, Day, Day % 7, 10.5, All, Nobody, Now, At10);
+   Want(1234, Day, Day % 7, 14.0, All, Nobody, Now, At14);
+   for (int32 C = 1; C <= 3; ++C) bAsleepStays &= At10[C] != INDEX_NONE;
+   Errands += At14[1] == INDEX_NONE ? 1 : 0;
+  }
+  Check(bAsleepStays && Errands > 0, FString::Printf(TEXT("an errand only while the owner is up: no car gone at 10:30 while its owner sleeps; Earl's out of town at 14:00 on %d days of 30"), Errands));
  }
  return bOk;
 }

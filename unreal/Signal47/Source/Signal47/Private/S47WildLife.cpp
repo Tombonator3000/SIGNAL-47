@@ -949,7 +949,8 @@ bool S47WildLife::SelfTest(TArray<FString>& Lines)
  auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s wild life: %s"), bCond ? TEXT("PASS") : TEXT("FAIL"), *What)); bOk &= bCond; };
  // the line: poles every 65 m or so from the SARO source south past Caliche, the wires over the ground with their sag
  const TArray<double>& Z = PoleZ();
- bool bSpaced = Z.Num() > 60;
+ // (82 every 65 m from -1900 to 3365, less the 25 north of the SARO source: 57)
+ bool bSpaced = Z.Num() > 50;
  for (int32 K = 0; K + 1 < Z.Num(); ++K) bSpaced &= Z[K + 1] > Z[K] + 20 && Z[K + 1] < Z[K] + 110;
  Check(bSpaced && FMath::Abs(Z[0] + 281.4) < 4 && Z.Last() > 3300, FString::Printf(TEXT("the power line's %d poles from the SARO source (z %.0f) to %.0f, 20 to 110 m apart"), Z.Num(), Z.Num() ? Z[0] : 0., Z.Num() ? Z.Last() : 0.));
  {
