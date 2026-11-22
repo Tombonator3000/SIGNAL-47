@@ -15,6 +15,8 @@
 #include "Components/DecalComponent.h"
 #include "S47Legs.h"
 #include "S47Main.h"
+#include "S47Audio.h"
+#include "S47Ambience.h"
 #include "S47OpenLand.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
@@ -735,6 +737,8 @@ namespace S47TownSitesLocal
 		TEXT("TRAILERS-STRINGLIGHTS: 1 three strings of warm festoon bulbs between the trailer park's homes and a pole (lit 19:00 to 01:00 with their ground lamps, dull glass by day), 0 none, as before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
 	TAutoConsoleVariable<int32> CVarTrailerHalos(TEXT("s47.town.TrailerHalos"), 1,
 		TEXT("TRAILERS-HALOS: 1 a soft warm halo in the air at each lit porch light, the yard light and along the festoon strings, and a faint lit mist on the ground under each string lamp and porch light (additive, switched with the lamps, never by day), 0 none, as before. Only on the spread court. Made when the lamps are first built: change it before the first Freeform scene; 0 later hides them."));
+	TAutoConsoleVariable<int32> CVarTrailerLife(TEXT("s47.town.TrailerLife"), 1,
+		TEXT("TRAILERS-LIFE: 1 people live at the trailer park at night: a TV flickering blue-white behind the windows of three homes (19:30 to 23:30, slow, at most 1.5 swells a second) and a warm steady reading lamp in one, a radio playing low in one yard (19:00 to 00:30, heard within about 25 m, outdoors only) and a dog at one home that barks now and then within about 60 m (quiet in a happening's hush). 0 none, as before. Only on the spread court, at night, outdoors. The lights are made with the lamps (change it before the first Freeform scene; 0 later hides them); the radio and the dog read it live."));
 	TAutoConsoleVariable<float> CVarTrailerHaloGain(TEXT("s47.town.TrailerHaloGain"), 1.f, TEXT("Trailer court halos: strength of the soft spot round each lamp and bulb group (read when the court's lamps are built)."));
 	TAutoConsoleVariable<float> CVarTrailerMistGain(TEXT("s47.town.TrailerMistGain"), 1.f, TEXT("Trailer court halos: strength of the warm ground mist in each light pool (read when the court's lamps are built)."));
 	// A soft radial spot as an additive unlit material (the same gradient and parameters as the town's glow dome, S47Happenings MakeTownDome).
@@ -1742,6 +1746,7 @@ void FS47TownSites::Begin()
 void FS47TownSites::Stop()
 {
 	if (BreatherPart) BreatherPart->Stop();
+	if (bRadioOn) { bRadioOn = false; if (M && M->Audio) M->Audio->Stop(TEXT("town_trailer_radio"), .3f); }
 	if (!bActive) return;
 	bActive = false;
 	if (!IsValid(Scene.Get())) return;
@@ -1849,6 +1854,26 @@ void FS47TownSites::BuildLamps()
 		const int32 Count = FMath::Max(1, FMath::FloorToInt(float(TrailerStringLen(St) / 1.5)));
 		for (int32 K = 0; K < Count; ++K) { const FVector P = TrailerStringAt(St, (K + .5) / Count); StringHalos.Add(Sprite(Where(P.X, P.Y, P.Z - .12), .5)); }
 	}
+	// TRAILERS-LIFE-20261122: a small light just inside a window of a few homes, 1.4 m up and .3 m in from the wall on the door side, no
+	// shadows: a TV (cool blue-white, flickering slowly in StepLife) in the north row's second home and the south row's second and third,
+	// from 19:30 to 23:30, and a warm steady one (someone reading) in the north row's fourth until 23:00. Seeded by the lot's index.
+	if (S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0 && TrailerCourt().Lots.Num() >= 8 && TrailerCourt().Lots[0].Colour != 0)
+	{
+		const auto Window = [&](int32 I, double AlongFromLaneEnd)
+		{
+			const FTrailerLot& L = TrailerCourt().Lots[I]; const double Dir = L.bSouth ? -1. : 1.;
+			return FVector2D(L.X, L.Z) + S47TownSitesLocal::Turn(Dir * (2.15 - .3), Dir * (L.L * .5 - AlongFromLaneEnd), L.Yaw);
+		};
+		for (const int32 I : { 1, 5, 6 })
+		{
+			const FVector2D P = Window(I, 6.2 + .7 * (I % 3));
+			const int32 Before = Lamps.Num();
+			Add(TEXT("trailers"), P.X, P.Y, 1.4, 70.f, 4.5, 19.5, 23.5, FLinearColor(.62f, .78f, 1.f));
+			if (Lamps.Num() > Before) Lamps.Last().Flick = .15f + .1f * float((I * 37) % 9);
+		}
+		const FVector2D Rd = Window(3, 7.4);
+		Add(TEXT("trailers"), Rd.X, Rd.Y, 1.4, 55.f, 4.0, 19.5, 23.0, FLinearColor(1.f, .72f, .4f));
+	}
 	if (!ModelFloorY.Contains(TEXT("school"))) Add(TEXT("school"), -18.8, 0, 3.6, 700.f, 16, 19, 31);
 }
 
@@ -1864,6 +1889,7 @@ void FS47TownSites::StepLamps()
 	if (H < 8) H += 24; // the night's hours, 19 to 31
 	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
 	bool bStrings = false;   // any festoon string's lamp lit: its bulbs glow
+	const bool bLifeOn = S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0;   // (TRAILERS-LIFE: the TVs follow the cvar)
 	const bool bHaloOn = S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0;   // (TRAILERS-HALOS: the glows follow their lamps)
 	for (const FLamp& L : Lamps)
 	{
@@ -1872,7 +1898,7 @@ void FS47TownSites::StepLamps()
 		// Out where something big came tonight: nobody switches it on again.
 		const bool bDark = F.EventPlaces && F.EventPlaces->LastNight(L.Site) == Night && FS47Visitors::Big(F.EventPlaces->LastKind(L.Site));
 		const bool bHours = H >= L.From && H < L.To;
-		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f);
+		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f) && (L.Flick <= 0.f || bLifeOn);
 		C->SetVisibility(bOn);
 		if (L.bString && bOn) bStrings = true;
 		for (const TWeakObjectPtr<USceneComponent>& Hl : L.Halo) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bOn && bHaloOn);
@@ -1880,6 +1906,86 @@ void FS47TownSites::StepLamps()
 	}
 	SetBulbs(bStrings);
 	for (const TWeakObjectPtr<USceneComponent>& Hl : StringHalos) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bStrings && bHaloOn);
+}
+
+void FS47TownSites::StepLife(double Dt)
+{
+	using namespace S47TownSites;
+	LifeT += Dt;
+	const bool bWanted = S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0 && M && M->Freeform && M->Web && M->Player && TrailerCourt().Lots.Num() >= 8 && TrailerCourt().Lots[0].Colour != 0;
+	// the TVs: lit by the lamps' hours (StepLamps, once a second); their light moves here, every frame. Three slow sines, the fastest 1.3 Hz
+	// (times a home's .92 to 1.08): never more than about 1.4 swells a second, the game's strobe rule.
+	for (const FLamp& L : Lamps)
+	{
+		if (L.Flick <= 0.f) continue;
+		UPointLightComponent* C = L.L.Get();
+		if (!C || !C->IsVisible()) continue;
+		const double Ph = L.Flick * 40., Sc = .92 + .16 * L.Flick;
+		const double K = .7 + .16 * FMath::Sin(2 * PI * .27 * Sc * LifeT + Ph) + .08 * FMath::Sin(2 * PI * .71 * Sc * LifeT + Ph * 1.7) + .05 * FMath::Sin(2 * PI * 1.3 * Sc * LifeT + Ph * 2.3);
+		C->SetIntensity(L.Lumens * float(K));
+	}
+	const FString Stop = TEXT("town_trailer_radio");
+	const auto RadioOff = [&]() { if (bRadioOn) { bRadioOn = false; if (M && M->Audio) M->Audio->Stop(Stop, .8f); } };
+	if (!bWanted) { RadioOff(); return; }
+	const FSite* S = Find(TEXT("trailers"));
+	if (!S) { RadioOff(); return; }
+	if (!bLifeSet)
+	{
+		// the radio on the first home's cooler box by its chairs; the dog at the third home's dog house (the same pieces as DressTrailerCourt's)
+		const auto Lot = [&](int32 I, double U, double V) { const FTrailerLot& L = TrailerCourt().Lots[I]; const double Dir = L.bSouth ? -1. : 1.; return ToRoad(*S, L.X, L.Z) + S47TownSitesLocal::Turn(Dir * U, Dir * (L.L * .5 - V), L.Yaw); };
+		RadioRoad = Lot(0, 5.3, 8.3); DogRoad = Lot(2, -5.0, 6.5);
+		bLifeSet = true;
+	}
+	const FString Area = M->Web->Area();
+	const bool bOut = Area == TEXT("road") && M->Space == TEXT("yard") && !(M->World && M->World->bDriving);
+	double RX = 0, RZ = 0;
+	if (!bOut || !S47OpenLand::RoadOf(Area, M->Player->Pos.X, M->Player->Pos.Z, RX, RZ)) { RadioOff(); if (DogNext > 0 && M->Freeform->Clock() >= DogNext) DogNext = M->Freeform->Clock() + FMath::FRandRange(10.f, 60.f); return; }
+	const FS47FreeformSession& F = *M->Freeform;
+	double H = FMath::Fmod(F.Clock(), 86400.) / 3600.;
+	if (H < 8) H += 24;
+	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
+	const bool bDark = F.EventPlaces && F.EventPlaces->LastNight(TEXT("trailers")) == Night && FS47Visitors::Big(F.EventPlaces->LastKind(TEXT("trailers")));
+	const FVector2D Me(RX, RZ);
+	// the radio: music through the outdoor bus (so a building's walls take it), within about 25 m of its home (starts inside 22, stops past 27)
+	{
+		const double Away = FVector2D::Distance(Me, RadioRoad);
+		const bool bHours = H >= 19. && H < 24.5;
+		if (bHours && !bDark && M->Audio && (Away < (bRadioOn ? 27. : 22.)))
+		{
+			if (!bRadioOn)
+			{
+				const FVector At = S47OpenLand::FromRoad(Area, RadioRoad.X, RadioRoad.Y);
+				FS47Sound O; O.Gain = .6f; O.Dest = TEXT("outdoor"); O.Lp = 2600.f;
+				O.At = FVector(At.X, S47FarmWorld::FloorRoad(RadioRoad.X, RadioRoad.Y) + .8, At.Z);
+				if (M->Audio->LoopSfx(Stop, TEXT("titleMusic"), O)) bRadioOn = true;
+			}
+		}
+		else RadioOff();
+	}
+	// the dog: a burst of two to four barks every one to three minutes of game time, within about 60 m, at night, outdoors, not in a hush
+	{
+		const double Now = F.Clock();
+		if (DogNext <= 0) DogNext = Now + FMath::FRandRange(20.f, 90.f);
+		const bool bHours = H >= 19.5 && H < 29.;
+		if (Now >= DogNext)
+		{
+			FS47Ambience* N = M->Audio ? M->Audio->Night.Get() : nullptr;
+			if (bHours && !bDark && N && N->Openness() > .5 && FVector2D::Distance(Me, DogRoad) < 60.)
+			{
+				const FVector At = S47OpenLand::FromRoad(Area, DogRoad.X, DogRoad.Y);
+				const FVector Home(At.X, S47FarmWorld::FloorRoad(DogRoad.X, DogRoad.Y) + .6, At.Z);
+				const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
+				double When = 0;
+				for (int32 K = 0, Barks = FMath::RandRange(2, 4); K < Barks; ++K)
+				{
+					N->PlayAt(FMath::RandBool() ? TEXT("dog0") : TEXT("dog1"), Eye, Home, .85, FMath::FRandRange(.95f, 1.05f), 35, When);
+					When += FMath::FRandRange(.5f, 1.0f);
+				}
+				DogNext = Now + FMath::FRandRange(60.f, 180.f);
+			}
+			else DogNext = Now + FMath::FRandRange(10.f, 60.f);
+		}
+	}
 }
 
 void FS47TownSites::SetBulbs(bool bLit)
@@ -1901,6 +2007,7 @@ void FS47TownSites::Step(double Dt)
 	if (!bDriveAdded) SetDrive(true);
 	if (BreatherPart) BreatherPart->Step(Dt); // (N1110: every frame: the draft's level follows the player)
 	if (Hidden.IsEmpty() && PlantTries < 6 && (PlantIn -= Dt) <= 0) { PlantIn = 5; ++PlantTries; HidePlants(true); }
+	StepLife(Dt);
 	SeatIn -= Dt;
 	if (SeatIn > 0 || !M->Player || !M->Web) return;
 	SeatIn = 1;
