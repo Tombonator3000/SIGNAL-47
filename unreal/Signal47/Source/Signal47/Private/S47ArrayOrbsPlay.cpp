@@ -98,13 +98,21 @@ bool FS47FreeformDirector::DevArrayOrbsVisit()
  return Start(TEXT("dusk_orb"),true);
 }
 
-bool FS47FreeformDirector::StartArrayOrbsFlat()
+bool FS47FreeformDirector::ArrayOrbsHoldsDusk() const
+{
+ // M1-ORBS-NIGHT-20261122: the Director's own dusk visit (its schedule) does not run the night before the scenario's first; the one it
+ // would have had moves on to the next dusk (DuskOrb.Update), which on night 2 is inside the scenario's hours and counts as its visit.
+ if(bAOrbsTest||!FS47ArrayOrbs::OrbsNight()||!ArrayOrbsLive()||!M||!M->Freeform)return false;
+ return FS47ArrayOrbs::HoldsOldDusk(FS47FreeformSession::NightOf(M->Freeform->Clock()));
+}
+
+bool FS47FreeformDirector::StartArrayOrbsFlat(bool bOwed)
 {
  // The flat north's evening: when a visit would come now (the dusk's or the night's own), the low lights over the flat take its place.
  if(!Event.IsEmpty()||!ArrayOrbsLive()||ArrayOrbsPlace()!=TEXT("land:flat_north")||!M->Freeform||M->Freeform->InTutorial())return false;
  const double Clock=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Clock);
  if(!FS47ArrayOrbs::NightOpen(Night)||!FS47ArrayOrbs::HourOpen(S47ArrayOrbsPlayLocal::HourOfDay(Clock)))return false;
- const bool bDue=bAOrbsTest||DuskOrb.Ready(Clock)||((bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(M->Freeform->Day())))&&DuskOrb.ReadyNight(Clock));
+ const bool bDue=bAOrbsTest||bOwed||DuskOrb.Ready(Clock)||((bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(M->Freeform->Day())))&&DuskOrb.ReadyNight(Clock));
  if(!bDue)return false;
  NextLightPlace=TEXT("land:flat_north");
  if(!Start(TEXT("farm_lights"),bAOrbsTest)){NextLightPlace.Empty();return false;} // (refused, before dark or on a held night: the visit comes at the array)
@@ -167,6 +175,7 @@ void FS47FreeformDirector::StepArrayOrbs(double Dt)
   if(!Cab.IsNearlyZero()&&In.bOutside&&FVector2D::Distance(FVector2D(Cab.X,Cab.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z))<=FS47ArrayOrbs::CabinetNearM)In.bNearCabinet=true;
  }
  In.bRecording=F.Tape&&F.Tape->Recording();
+ In.GameSeed=F.Seed();
  In.bGroundFree=Event.IsEmpty()&&!FS47WeekCase::Holds(M)&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(Missions&&Missions->HoldsSlot())&&!bDriving&&!F.PowerFault()&&!(F.Taken&&F.Taken->Busy());
  if(In.bVisit&&In.bOutside)bAOrbsWasOut=true;
  const FS47ArrayOrbs::EPhase Was=AOrbs.Phase();
@@ -174,8 +183,27 @@ void FS47FreeformDirector::StepArrayOrbs(double Dt)
  const FS47ArrayOrbs::FOut O=AOrbs.Step(Dt,In,bAOrbsTest?0.f:FS47NightRhythm::Roll(F.Seed(),Night,0x414f5354u));
  if(AOrbs.Phase()!=Was)
   UE_LOG(LogS47ArrayOrbs,Display,TEXT("S47: array orbs phase %s -> %s, night %d %s, at %s, evening %d%s"),FS47ArrayOrbs::PhaseName(Was),FS47ArrayOrbs::PhaseName(AOrbs.Phase()),Night,*ClockText(Clock),*ArrayOrbsPlace(),AOrbs.Evenings(),
-   In.bOutside?TEXT(", the player out on the ground"):In.bAtSaro?TEXT(", the player inside"):TEXT(", the player away"));
+   In.bOutside?TEXT(", the player out on the ground at SARO"):In.bAtSaro?TEXT(", the player inside at SARO"):TEXT(", the player away from SARO"));
+ // M1-ORBS-NIGHT-20261122: an evening that closes with no visit says why (it was the critic's night 2).
+ if(AOrbs.Phase()!=Was&&Was==FS47ArrayOrbs::EPhase::Forewarning&&AOrbs.LastVisitNight()!=Night)
+  UE_LOG(LogS47ArrayOrbs,Display,TEXT("S47: array orbs: night %d's forewarning closed with no visit, %d tries to start it, %s"),Night,AOrbsTriesNight==Night?AOrbsTries:0,
+   In.bAtSaro?TEXT("the player was at SARO"):TEXT("the player was away from SARO at the end (a visit needs the player at SARO)"));
  AOrbsDrop=O.Drop;
+ // M1-ORBS-NIGHT-20261122: the forewarning's promise. Its hour is come, the player is at SARO (yard or inside) and no visit has been tonight: start
+ // it, as the schedule would (not forced: the save block, a held place and the rest are asked), and ask again every ten seconds until the
+ // window shuts. Over S-02 and S-03 (or the flat's low lights), seen from the yard and the control room window.
+ if(AOrbs.Phase()==FS47ArrayOrbs::EPhase::Forewarning&&AOrbsTriesNight!=Night){AOrbsTriesNight=Night;AOrbsTries=0;}
+ if(O.bOwed&&Event.IsEmpty()&&ActiveTime>=AOrbsOwedTry)
+ {
+  AOrbsOwedTry=ActiveTime+10;++AOrbsTries;
+  bool bOk=false;
+  if(ArrayOrbsPlace()==TEXT("land:flat_north"))bOk=StartArrayOrbsFlat(true);
+  if(!bOk&&Event.IsEmpty())bOk=Start(TEXT("dusk_orb"),false);
+  if(AOrbsTries==1||bOk)
+   UE_LOG(LogS47ArrayOrbs,Display,TEXT("S47: array orbs: night %d %s the forewarning's visit is owed (hour %.2f) %s"),Night,*ClockText(Clock),FS47ArrayOrbs::OwedHour(F.Seed(),Night),
+    bOk?TEXT("and starts now, over the dishes, seen from the yard and the control room"):TEXT("and the Director refused it for now; asked again every ten seconds until 23:15"));
+  if(bOk)Changed();
+ }
  // 1: the drop-out: a relay click and a short crackle in that dish's cabinet (the field recorder hears it there), the pilot dark and the
  // PC's NO SIGNAL for as long as it lasts (FS47FreeformWorld reads AOrbsDrop). From inside, the first one of a visit is said.
  if(O.bDropStart&&M->Audio&&F.Field)
