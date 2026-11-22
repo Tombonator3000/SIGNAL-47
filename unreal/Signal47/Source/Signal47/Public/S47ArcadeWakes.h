@@ -72,6 +72,7 @@ namespace S47ArcadeWakes
  SIGNAL47_API FString DeedOf(int32 Outcome);
  SIGNAL47_API FString Thought(bool bOwn,bool bAgain);
  SIGNAL47_API FString SheetLines(const FS47FreeformSession& F,int32 Night);   // the morning sheet of that night: the owner's call
+ SIGNAL47_API FString SheetToast(int32 Night); // 08:00's toast for a sheet that paid nothing and has the owner's call: the call, no pay, no stamp
  SIGNAL47_API FString DaleLead(const FS47FreeformSession& F,int32 Night);     // what Dale says first on the evening's errand call
  SIGNAL47_API void DaleLeadSaid(const FS47FreeformSession& F,int32 Night);      // once his message went out: said, once
  // The morning sheet is printed for a night that paid nothing, too, once the cabinet's note is kept (FS47FreeformSession::NightPay).

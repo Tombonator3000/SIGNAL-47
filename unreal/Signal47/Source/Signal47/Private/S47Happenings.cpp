@@ -7679,6 +7679,8 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   for(const FString& Id:Ids())
   {
    const FS47RhythmEvent* E=D.Find(FName(*Id));
+   // ARCADE-WAKES review: with s47.town.ArcadeWakes at 0 AddRow adds no row for the cabinet, and a feature switched off is not missing
+   if(!E&&Id==S47ArcadeWakes::Id&&!S47ArcadeWakes::On())continue;
    if(!E){bAll=false;Missing+=Id+TEXT(" ");continue;}
    bSystem&=E->System==TEXT("night");
    bDanger&=(E->Level==ES47RhythmLevel::Danger)==IsDanger(Id)&&(!IsDanger(Id)||E->FromDay>=2);

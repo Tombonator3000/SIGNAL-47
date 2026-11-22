@@ -176,7 +176,9 @@ namespace
   for(int32 N=Night-1;N>=FMath::Max(1,Night-2);--N)if(N>SaidNight&&Has(Key(N)))
   {
    OutNight=N;
-   return TEXT("The diner rang me this morning, me, about that game machine of theirs: ran half the night with the plug out, she says. I fix antennas. ");
+   // the owner phones the morning after its night: this morning for last night's, yesterday morning for the one before (no call heard)
+   return N==Night-1?FString(TEXT("The diner rang me this morning, me, about that game machine of theirs: ran half the night with the plug out, she says. I fix antennas. "))
+    :FString(TEXT("The diner rang me yesterday morning, me, about that game machine of theirs: ran half the night with the plug out, she says. I fix antennas. "));
   }
   return FString();
  }
@@ -333,6 +335,10 @@ FString S47ArcadeWakes::SheetLines(const FS47FreeformSession& F,int32 Night)
  const FString Line=SheetOf([&F](const FString& K){return F.HasFinding(K);},Night);
  if(!Line.IsEmpty())UE_LOG(LogS47ArcadeWakes,Display,TEXT("S47: arcade_wakes -> morning sheet: the diner's owner on the phone (night %d)"),Night);
  return Line;
+}
+FString S47ArcadeWakes::SheetToast(int32 Night)
+{
+ return FString::Printf(TEXT("08:00. The morning sheet for night %d: the Mesa Diner phoned about the arcade machine out front. It is in your notebook."),FMath::Max(1,Night));
 }
 FString S47ArcadeWakes::DaleLead(const FS47FreeformSession& F,int32 Night)
 {
@@ -710,9 +716,9 @@ bool S47ArcadeWakes::SelfTest(TArray<FString>& Lines)
   TSet<FString> Kept={Key(4)};
   const auto Has0=[](const FString&){return false;};
   const auto Has1=[&Kept](const FString& K){return Kept.Contains(K);};
-  int32 Was=-1,Was2=-1,Was0=-1;
-  const FString Sheet=SheetOf(Has1,4),Lead=LeadOf(Has1,5,-1,Was),Again=LeadOf(Has1,6,Was,Was2);
-  Said.Add(Sheet);Said.Add(Lead);Said.Add(Thought(false,false));Said.Add(Thought(true,false));
+  int32 Was=-1,Was2=-1,Was0=-1,WasLate=-1;
+  const FString Sheet=SheetOf(Has1,4),Lead=LeadOf(Has1,5,-1,Was),Again=LeadOf(Has1,6,Was,Was2),Late=LeadOf(Has1,6,-1,WasLate);
+  Said.Add(Sheet);Said.Add(Lead);Said.Add(Late);Said.Add(SheetToast(4));Said.Add(Thought(false,false));Said.Add(Thought(true,false));
   FString Bad;bool bAll=true;
   for(const FString& T:Said)
   {
@@ -723,6 +729,9 @@ bool S47ArcadeWakes::SelfTest(TArray<FString>& Lines)
   Check(bAll&&Record(TEXT("01:40"),0,true,false).StartsWith(TEXT("At 01:40 ")),TEXT("every record, deed and line passes the lint, names nothing and starts with its clock ")+Bad);
   Check(SheetOf(Has0,4).IsEmpty()&&LeadOf(Has0,5,-1,Was0).IsEmpty()&&!Sheet.IsEmpty()&&SheetOf(Has1,5).IsEmpty()&&!Lead.IsEmpty()&&Was==4&&Again.IsEmpty(),
    TEXT("the morning sheet has the owner's call for its night, Dale says it once on the next evening's call, nothing when it was not noticed"));
+  // ARCADE-WAKES review: a call he could not pass on the next evening is yesterday morning's the evening after, not this morning's
+  Check(Lead.Contains(TEXT("this morning"))&&WasLate==4&&Late.Contains(TEXT("yesterday morning"))&&!Late.Contains(TEXT("this morning"))&&SheetToast(4).Contains(TEXT("night 4"))&&!SheetToast(4).Contains(TEXT("$")),
+   TEXT("Dale's word says this morning the evening after, yesterday morning the evening after that; a sheet with only the call on it names the call, no pay"));
  }
  return OK;
 }
