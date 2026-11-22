@@ -13,6 +13,7 @@ A generator asks surface(key, old=...) and keeps its painted texture when that r
 numpy only; Pillow or Blender's bpy reads the picture, whichever is there. Outside Blender:
   /home/tom/stable-diffusion-webui-forge/venv/bin/python3 photo_tex.py saro [dir]    (the SARO textures without a generator hook; dir: lived_tex.py's output folder, for the east wing's wall)
   /home/tom/stable-diffusion-webui-forge/venv/bin/python3 photo_tex.py town <dir>    (Caliche: texture sets and town-photo.json for photo_town_import.py)
+  /home/tom/stable-diffusion-webui-forge/venv/bin/python3 photo_tex.py pt2 <dir>     (the second round: farm, substation, motel, school, road, door; pt2.json for photo_tex2_import.py)
   /home/tom/stable-diffusion-webui-forge/venv/bin/python3 photo_tex.py check         (what each picture's seams and grid look like)
 S47_PHOTO_DIR moves the picture folder; S47_PHOTO_OFF=1 gives the painted textures again.
 """
@@ -91,6 +92,36 @@ SURFACES = {
                          fade=(True, False), limit=2.3, match=0.0, rough=(0.88, 0.98), relief=0.0012),
     'Town_HomeCream': dict(file='homes/stucco_cream.png', crop=None, span=(3.0, 3.0), uv=(3.0, 3.0), size=2048, grid=None,
                            fade=(True, False), limit=2.3, match=0.0, rough=(0.86, 0.97), relief=0.0010),
+    # ---- The second round (TEXTURES-PHOTO-20261112 groups 3 and 4, `photo_tex.py pt2 <dir>`, photo_tex2_import.py, S47PhotoTex2): farm, substation,
+    # motel, school, road, door. Each is baked once over its own span (uv = span: one repeat, seam-faded where it does not already tile); the material
+    # instance's MapU/MapV (PT2 below) repeat it over the old mesh's UV unit, so a wrong guess of that is a number in the instance, not a new bake.
+    #        keep_aspect: a picture that is not square (chalkboard 2:1, door 1:2) stays so
+    'PT2_BarnWood': dict(file='farm/barn_wood.png', crop=None, span=(2.0, 2.0), uv=(2.0, 2.0), size=2048, grid=(8, None),
+                         limit=1.8, match=0.0, rough=(0.78, 0.96), relief=0.0040, grain=0.5),
+    'PT2_PlankFloor': dict(file='farm/plank_floor.png', crop=None, span=(2.0, 2.0), uv=(2.0, 2.0), size=2048, grid=(16, None),
+                           limit=1.8, match=0.0, rough=(0.55, 0.85), relief=0.0020, grain=0.5),
+    'PT2_PlasterInt': dict(file='farm/plaster_int.png', crop=None, span=(3.0, 3.0), uv=(3.0, 3.0), size=2048, grid=None,
+                           limit=1.8, match=0.0, rough=(0.86, 0.97), relief=0.0008),
+    'PT2_Linoleum': dict(file='farm/linoleum.png', crop=None, span=(1.2, 1.2), uv=(1.2, 1.2), size=2048, grid=None,
+                         limit=1.8, match=0.0, contrast=0.7, rough=(0.40, 0.70), relief=0.00005),
+    'PT2_SubPad': dict(file='substation/concrete_pad.png', crop=None, span=(3.0, 3.0), uv=(3.0, 3.0), size=2048, grid=None,
+                       limit=1.8, match=0.0, rough=(0.70, 0.93), relief=0.0015),
+    'PT2_SubGravel': dict(file='substation/gravel.png', crop=None, span=(1.0, 1.0), uv=(1.0, 1.0), size=2048, grid=None,
+                          limit=1.8, match=0.0, rough=(0.84, 0.98), relief=0.0100),
+    'PT2_RoadAsphalt': dict(file='road/asphalt.png', crop=None, span=(3.0, 3.0), uv=(3.0, 3.0), size=2048, grid=None,
+                            limit=1.8, match=0.0, rough=(0.78, 0.94), relief=0.0020),
+    'PT2_RoadParking': dict(file='road/parking.png', crop=None, span=(3.0, 3.0), uv=(3.0, 3.0), size=2048, grid=None,
+                            limit=1.8, match=0.0, rough=(0.80, 0.95), relief=0.0025),
+    'PT2_MotelStucco': dict(file='motel/stucco.png', crop=None, span=(2.0, 2.0), uv=(2.0, 2.0), size=2048, grid=None,
+                            limit=1.8, match=0.0, rough=(0.86, 0.97), relief=0.0010),
+    'PT2_MotelPoolDeck': dict(file='motel/pool_deck.png', crop=None, span=(2.0, 2.0), uv=(2.0, 2.0), size=2048, grid=None,
+                              limit=1.8, match=0.0, rough=(0.72, 0.93), relief=0.0020),
+    'PT2_SchoolVct': dict(file='school/vct_school.png', crop=None, span=(1.2, 1.2), uv=(1.2, 1.2), size=2048, grid=(4, 4),
+                          limit=1.8, match=0.0, rough=(0.45, 0.75), relief=0.0004, grain=0.3),
+    'PT2_SchoolChalkboard': dict(file='school/chalkboard.png', crop=None, span=(2.0, 1.0), uv=(2.0, 1.0), size=2048, grid=None, keep_aspect=True,
+                                 limit=1.8, match=0.0, rough=(0.80, 0.95), relief=0.00015),
+    'PT2_DoorWood': dict(file='doors/wood_door.png', crop=None, span=(1.0, 2.0), uv=(1.0, 2.0), size=2048, grid=None, keep_aspect=True,
+                         limit=1.8, match=0.0, rough=(0.70, 0.93), relief=0.0010),
 }
 # Kept painted, on purpose (12 Nov): M_Lived_VCTFloor (vct_floor.py). The control room's floor is one picture of the whole
 # 12 x 9 m room with its walked lanes, caster arcs, burns and coffee; a repeating photo would lose all of it.
@@ -290,7 +321,9 @@ def surface(key, old=None, size=None, green=1.0):
             a = np.clip(a - blur_plain(a, s['flat']) + a.reshape(-1, 3).mean(0), 0, 1)
         a = seamless(a, s.get('grid'), *s.get('fade', (True, True)), limit=s.get('limit', 1.8))
         reps = (max(1, round(s['uv'][0] / s['span'][0])), max(1, round(s['uv'][1] / s['span'][1])))
-        a = resample(np.tile(a, (reps[1], reps[0], 1)), N, N)
+        tiled = np.tile(a, (reps[1], reps[0], 1))
+        NH = max(1, int(round(N * tiled.shape[0] / tiled.shape[1]))) if s.get('keep_aspect') else N
+        a = resample(tiled, NH, N)
     a = np.clip(match_mean(a, s.get('target', old), s.get('match', 0)), 0, 1)
     if s.get('contrast'):
         m = a.reshape(-1, 3).mean(0)
@@ -407,6 +440,46 @@ def town(out):
     return man
 
 
+# The second round's instances. set: the surface (SURFACES key); old: the materials S47PhotoTex2 puts the instance on ('' wired: none yet, the row is
+# baked and imported so that a mesh or a material can take it later); uvm: metres one UV unit of the old mesh covers (u, v), the instance repeats the
+# picture uvm / span times over it. Guesses are marked ~ and are a number in the instance (MapU, MapV), not a new bake.
+PT2 = [
+    dict(set='PT2_BarnWood', name='BarnWood', old=['/Game/FarmBuildings/Materials/M_Farm_Board'], uvm=(2.4, 2.4), note='farmbuildings fbkit.TILE Board = 2.4 m per UV unit'),
+    dict(set='PT2_SubPad', name='SubPad', old=['/Game/Substation/Materials/M_Substation_Concrete'], uvm=(3.0, 3.0), note='~ make_textures.py row .33 per metre'),
+    dict(set='PT2_SubGravel', name='SubGravel', old=['/Game/Substation/Materials/M_Substation_Gravel'], uvm=(2.1, 2.1), note='~ make_textures.py row .48 per metre'),
+    dict(set='PT2_MotelPoolDeck', name='MotelPoolDeck', old=['/Game/MotelV2/Materials/M_MotelV2_PoolDeck'], uvm=(2.0, 2.0), note='~ Blender export UVs unknown'),
+    dict(set='PT2_MotelStucco', name='MotelStucco', old=[], uvm=(2.0, 2.0), note='no single stand-in material found: the rooms and office carry baked atlases'),
+    dict(set='PT2_PlankFloor', name='PlankFloor', old=[], uvm=(1.6, 1.6), note='the farm house floor is M_Farm_Wood, shared with posts and trim: not wired'),
+    dict(set='PT2_PlasterInt', name='PlasterInt', old=[], uvm=(3.0, 3.0), note='no farm interior plaster material'),
+    dict(set='PT2_Linoleum', name='Linoleum', old=[], uvm=(1.2, 1.2), note='no farm kitchen floor material'),
+    dict(set='PT2_SchoolVct', name='SchoolVct', old=[], uvm=(1.2, 1.2), note='the school V2 floors are in the web/TownRemodel pipeline: not found as a material'),
+    dict(set='PT2_SchoolChalkboard', name='SchoolChalkboard', old=[], uvm=(2.0, 1.0), note='the classroom board: not found as a material'),
+    dict(set='PT2_DoorWood', name='DoorWood', old=[], uvm=(1.0, 2.0), note='doors are DoorSet / M_Town_DarkWood tints: not wired'),
+    dict(set='PT2_RoadAsphalt', name='RoadAsphalt', old=[], uvm=(3.0, 3.0), note='superseded 19 Nov: Tom, FAB asphalt everywhere (S47Fab1116)'),
+    dict(set='PT2_RoadParking', name='RoadParking', old=[], uvm=(3.0, 3.0), note='superseded 19 Nov: Tom, FAB asphalt everywhere (S47Fab1116)'),
+]
+
+
+def pt2(out):
+    """T_PT2_<Name>_base_color/roughness/normal.png and pt2.json into `out` (outside Git), for photo_tex2_import.py."""
+    import json
+    out = Path(out); out.mkdir(parents=True, exist_ok=True)
+    man = []
+    for r in PT2:
+        P = surface(r['set'])
+        if P is None:
+            continue
+        s = SURFACES[r['set']]
+        files = {}
+        for role, a in (('base_color', P['base']), ('roughness', P['rough']), ('normal', P['normal'])):
+            files[role] = str(out / ('T_PT2_%s_%s.png' % (r['name'], role))); save(files[role], a)
+        man.append(dict(r, files=files, picture=s['file'], span=list(s['uv']), map_u=round(r['uvm'][0] / s['uv'][0], 4),
+                        map_v=round(r['uvm'][1] / s['uv'][1], 4), size=list(P['base'].shape[1::-1])))
+        print('S47PHOTO pt2', r['name'], s['file'], 'MapU %.3f MapV %.3f' % (man[-1]['map_u'], man[-1]['map_v']), 'old', r['old'] or 'not wired')
+    (out / 'pt2.json').write_text(json.dumps(man, indent=1))
+    return man
+
+
 if __name__ == '__main__':
     what = sys.argv[1] if len(sys.argv) > 1 else 'check'
     if what == 'saro':
@@ -415,6 +488,8 @@ if __name__ == '__main__':
             print('shell:', shell_masonry(sys.argv[2]))
     elif what == 'town':
         town(sys.argv[2])
+    elif what == 'pt2':
+        pt2(sys.argv[2])
     else:
         for key, s in SURFACES.items():
             p = PHOTO_DIR / s['file']

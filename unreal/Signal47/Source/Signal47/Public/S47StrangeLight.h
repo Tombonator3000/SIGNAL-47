@@ -86,6 +86,17 @@ namespace S47StrangeLook
  SIGNAL47_API void PickShadows(const TArray<double>& Dist, int32 Budget, double RangeM, TArray<bool>& InOut);
  // The point light's place round the light's centre: a slow wander of up to a metre and a half (Low) so the shadows it throws move.
  SIGNAL47_API FVector Wander(double Time, int32 Seed, double Metres);
+ // UFO-SEEN-20261122 (Tom, 9 November: "UFO lights bigger with colour twinkle"; the critics found the lights too weak to notice).
+ // s47.ufo.Seen (default 1; 0 is the old look) draws every strange light and every sky light SeenScale times as big (s47.ufo.SeenScale,
+ // default 4, clamped 1 to 5), with a slow colour twinkle. Only the lights' own sprites, Niagara and point lights are touched: the
+ // sky dome, the stars and every sky parameter are not read or written here (the self-test holds the sky's rules equal with Seen on and off).
+ SIGNAL47_API bool SeenOn();
+ SIGNAL47_API double SeenScale();       // 1 with Seen off
+ // The twinkle's rate in swells a second for a seed: .25 to .6, never past the strobe rule's 2.
+ SIGNAL47_API double SeenRate(int32 Seed);
+ // The light's colour now: Base drifting towards a partner (cold blue for the warm ones, pale amber for the cold ones) and back.
+ // Base itself with Seen off. Swell: a brightness factor, .85 to 1.15, on the same slow wave.
+ SIGNAL47_API FLinearColor SeenColour(const FLinearColor& Base, int32 Seed, double Time, double& Swell);
 }
 
 class SIGNAL47_API FS47StrangeLights

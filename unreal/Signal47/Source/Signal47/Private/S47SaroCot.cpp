@@ -14,6 +14,9 @@
 #include "S47World.h"
 #include "S47OpenLand.h"
 #include "S47Script.h"
+#include "S47MotelNight.h"
+#include "S47MotelV2.h"
+#include "HAL/IConsoleManager.h"
 #include "CollisionShape.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -23,6 +26,11 @@
 #include "UObject/GarbageCollection.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroCot, Log, All);
+
+// C4B-FIELD-COT-20261122 (S47SaroCot.h)
+static TAutoConsoleVariable<int32> CVarSaroFieldCot(TEXT("s47.saro.FieldCot"), 1,
+	TEXT("C4B-FIELD-COT-20261122: 1 (default) the field cot stands at SARO (a start item) and the truck's field cot rests as it does (the creak, the dark and back); ")
+	TEXT("0 no cot at SARO (rest at OPS) and the truck's cot rests at once, as before."), ECVF_Default);
 
 namespace
 {
@@ -48,6 +56,8 @@ namespace
 }
 
 FS47SaroCot::~FS47SaroCot() { Life.Reset(); }
+
+bool FS47SaroCot::Enabled() { return CVarSaroFieldCot.GetValueOnGameThread() != 0; }
 
 double FS47SaroCot::MorningAfter(double Clock)
 {
@@ -78,7 +88,7 @@ FString FS47SaroCot::RestLine(const FString& InRoom, const FString& InWay)
 
 FString FS47SaroCot::RestTask(double Clock) const
 {
-	return Built() && RestDue(Clock) ? RestLine(Room(), Way()) : FString();
+	return Built() && Enabled() && RestDue(Clock) ? RestLine(Room(), Way()) : FString();
 }
 
 bool FS47SaroCot::MapSpot(double& OutRoadX, double& OutRoadZ) const
@@ -90,7 +100,7 @@ void FS47SaroCot::FillMap(FS47MapView& V) const
 {
 	// PT159-N2: the cot on the survey sheet, at SARO, in ink like the station's own (not a place heard of)
 	double X = 0, Z = 0, SaroX = 0, SaroZ = 0;
-	if (!MapSpot(X, Z) || !S47OpenLand::RoadOf(TEXT("saro"), 9, 0, SaroX, SaroZ)) return;
+	if (!Enabled() || !MapSpot(X, Z) || !S47OpenLand::RoadOf(TEXT("saro"), 9, 0, SaroX, SaroZ)) return;
 	FS47MapPin P; P.East = X; P.South = Z - SaroZ; P.Label = TEXT("cot: ") + Room(); P.bHeard = false;
 	V.Pins.Add(P);
 }
@@ -265,10 +275,10 @@ void FS47SaroCot::Build()
 	I.Range = 2.4;
 	I.Label = [this, Guard]() -> FString
 	{
-		if (!Guard.IsValid() || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active()) return FString();
+		if (!Guard.IsValid() || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || !Enabled()) return FString();
 		return TEXT("Lie down on the cot");
 	};
-	I.Use = [this, Guard] { if (Guard.IsValid()) OpenMenu(); };
+	I.Use = [this, Guard] { if (Guard.IsValid() && Enabled()) OpenMenu(); };
 	I.Examine = [Guard]() -> FString { return Guard.IsValid() ? FString(TEXT("An army folding cot, olive canvas on aluminum, a wool blanket folded at the foot. Somebody has slept on it before you; the canvas sags in the middle.")) : FString(); };
 	M->Inter->Add(I);
 	bShown = true;
@@ -317,18 +327,21 @@ void FS47SaroCot::Stop()
 void FS47SaroCot::Step(double Dt)
 {
 	if (!Live() || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active()) return;
-	if (!bBuilt)
+	// C4B-FIELD-COT-20261122: with s47.saro.FieldCot 0 it is not put up, and one put up is put away
+	if (!bBuilt && Enabled())
 	{
 		// a moment for the rooms to be furnished (the console kit, the east wing) before it is measured against them
 		Wait -= Dt;
 		if (Wait <= 0) Build();
 	}
-	if (bBuilt && Spot >= 0) Show(M->Web->Area() == TEXT("saro"));
+	if (bBuilt && Spot >= 0) Show(M->Web->Area() == TEXT("saro") && Enabled());
 	if (FadeLeft >= 0)
 	{
 		FadeLeft -= Dt;
 		if (FadeLeft < 0)
 		{
+			// C4B-MOTEL-ROOM-20261122: while the screen is still dark, out at the room's door on the walk
+			if (bLetOut) { bLetOut = false; LetOutAtRoom(); }
 			if (M->UI) { M->UI->Fade(false); if (!After.IsEmpty()) M->UI->Toast(After, 6); }
 			After.Empty();
 		}
@@ -355,6 +368,38 @@ bool FS47SaroCot::Sleep(double Hours)
 	FadeLeft = 1.8; After = Said;
 	UE_LOG(LogS47SaroCot, Display, TEXT("S47: cot: slept to clock %.0f: %s"), F->Clock(), *Said);
 	return true;
+}
+
+void FS47SaroCot::LieDownAway(bool bMotel, const FString& Said)
+{
+	if (!Live() || !M->UI || !AwayShown(bMotel, Enabled(), FS47MotelNight::RoomOn())) return;
+	const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+	if (M->Audio)
+	{
+		// the room's door shut behind you; out on the land the canvas, as the station's cot
+		FS47Sound S; S.At = Feet + FVector(0., bMotel ? 1. : .4, 0.);
+		if (bMotel) { S.Gain = .5f; S.Rate = .95f; M->Audio->Sfx(TEXT("doorClose"), S); }
+		else { S.Gain = .3f; S.Rate = .55f; M->Audio->Sfx(TEXT("doorCreak0"), S); }
+	}
+	M->UI->Fade(true);
+	FadeLeft = 1.8; After = Said;
+	bLetOut = bMotel; LayAt = Feet;
+	UE_LOG(LogS47SaroCot, Display, TEXT("S47: %s: the dark and back%s"), bMotel ? TEXT("a room at the motel") : TEXT("the truck's field cot"), bMotel ? TEXT(", out at the room's door") : TEXT(""));
+}
+
+void FS47SaroCot::LetOutAtRoom()
+{
+	if (!Live()) return;
+	const FVector2D Door = FS47MotelNight::RoomDoor();
+	const double Moved = FVector2D::Distance(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(LayAt.X, LayAt.Z));
+	const double Floor = FS47MotelV2::FloorAt(Door.X, Door.Y);
+	if (!LetOut(M->Web->Area() == TEXT("saro"), Moved) || !FMath::IsFinite(Floor))
+	{
+		UE_LOG(LogS47SaroCot, Display, TEXT("S47: motel room: not let out at room %d's door (area %s, moved %.1f m, walk floor %s)"), FS47MotelNight::RoomNumber, *M->Web->Area(), Moved, FMath::IsFinite(Floor) ? TEXT("there") : TEXT("missing"));
+		return;
+	}
+	M->Player->Place(Door.X, Door.Y, FS47MotelNight::RoomYaw);
+	UE_LOG(LogS47SaroCot, Display, TEXT("S47: motel room: out at room %d's door on the walk, %.1f %.1f"), FS47MotelNight::RoomNumber, Door.X, Door.Y);
 }
 
 void FS47SaroCot::OpenMenu()
@@ -424,5 +469,15 @@ bool FS47SaroCot::SelfTest(TArray<FString>& Lines)
 	const bool bRoad = S47OpenLand::RoadOf(TEXT("saro"), First.X, First.Z, RoadX, RoadZ) && S47OpenLand::RoadOf(TEXT("saro"), 9, 0, SaroX, SaroZ);
 	Check(bRoad && FMath::Abs(RoadX - SaroX) < 40 && FMath::Abs(RoadZ - SaroZ) < 40,
 		*FString::Printf(TEXT("the cot's map mark stands at SARO on the survey sheet (%.0f m east, %.0f m south of the station's mark)"), RoadX - SaroX, RoadZ - SaroZ));
+	// ---- C4B-20261122 ----
+	Check(AwayShown(false, true, false) && !AwayShown(false, false, true) && AwayShown(true, false, true) && !AwayShown(true, true, false),
+		TEXT("C4B: the truck's field cot rests in the dark and back by s47.saro.FieldCot, a motel room by s47.motel.Room, each on its own"));
+	Check(LetOut(true, 0) && LetOut(true, PlaceSlack - .1) && !LetOut(true, PlaceSlack + .1) && !LetOut(false, 0),
+		TEXT("C4B: out at the motel room's door only on SARO's ground, and only from about where the player lay down"));
+	{
+		FS47SaroCot NoWorld(nullptr);
+		NoWorld.LieDownAway(true, TEXT("words")); NoWorld.LieDownAway(false, TEXT("words"));
+		Check(!NoWorld.bLetOut && NoWorld.FadeLeft < 0 && NoWorld.After.IsEmpty(), TEXT("C4B: without a world nothing goes dark and nobody is moved"));
+	}
 	return bOk;
 }

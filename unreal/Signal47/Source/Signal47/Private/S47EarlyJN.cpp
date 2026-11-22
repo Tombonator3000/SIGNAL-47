@@ -9,6 +9,8 @@
 #include "S47Grade.h"
 #include "S47Haulroad.h"
 #include "S47MissionFeed.h"
+#include "S47MissionMine.h"
+#include "S47MissionRock.h"
 #include "S47MissionTank.h"
 #include "S47NightRhythm.h"
 #include "S47Pump.h"
@@ -21,6 +23,7 @@
 namespace S47EarlyJNLocal
 {
  TAutoConsoleVariable<int32> CvEarly(TEXT("s47.scen.EarlyJN"),1,TEXT("SCEN-JN-EARLY-20261122 (Tom 22 Nov): 1 the five Tripo figures' scenarios also come in the month, each on the seed's two or three nights of one week: M (the red light on the ridge) and J (the grade) in week two, K (the pump at the water) in week three and never on the water tank's nights, L (the siege at Baca) and N (the haul road) in week four; never two of them on one night, never at a place one of A to I has that night, no taking by any of them before night 22; after night 30 each as before. 0 exactly as before: nights 31 and on only."));
+ TAutoConsoleVariable<int32> CvChain(TEXT("s47.scen.EarlyJNChain"),1,TEXT("D1 22 Nov: 1 J to N never fall on a night when Esperanza or Saucer Rock (the Alderete chain) holds a place within 350 m of theirs, by the missions' own first nights (Esperanza OpenNight, Saucer Rock night 9) and four nights from them; 0 as before."),ECVF_Default);
  constexpr uint32 SaltOrder=0x454a4e4fu,SaltWant=0x454a4e57u,SaltPick=0x454a4e50u;
  constexpr int32 JnNum=int32(ES47Jn::Num);
  struct FPlan{int32 Seed=0;bool bValid=false;uint32 Mask[JnNum]={0,0,0,0,0};};
@@ -60,6 +63,7 @@ namespace S47EarlyJNLocal
 }
 
 bool S47EarlyJN::Early(){return S47EarlyJNLocal::CvEarly.GetValueOnGameThread()!=0;}
+bool S47EarlyJN::Chain(){return S47EarlyJNLocal::CvChain.GetValueOnGameThread()!=0;}
 
 uint32 S47EarlyJN::EarlyMask(ES47Jn S,int32 Seed)
 {
@@ -102,6 +106,17 @@ const TCHAR* S47EarlyJN::Clash(int32 Seed,int32 Night,const FString& Place)
  if(Night>=FS47MissionFeed::OpenNight(Seed)&&Night<=FS47MissionFeed::LastNight&&Near(Place,FS47MissionFeed::PlaceFor(Seed)))return TEXT("G");
  if(FS47Ce5Lights::ItsNight(Seed,Night)&&Near(Place,FS47Ce5Lights::PlaceFor(Seed)))return TEXT("H");
  if(FS47ShadowMan::HisNight(Seed,Night)&&Near(Place,FS47ShadowMan::PlaceFor(Seed)))return TEXT("I");
+ return Chain()?ChainClash(Seed,Night,Place):nullptr;
+}
+
+const TCHAR* S47EarlyJN::ChainClash(int32 Seed,int32 Night,const FString& Place)
+{
+ // Esperanza: from the seed's night 3 to 5 (OpenNight), its places the shack and the mine (Def). Saucer Rock: from night 9, the cairn and the rock.
+ // Both from their Def's own place lists, for ChainNights nights; the chain's later missions are the player's pace, which a pure draw cannot know.
+ const auto Holds=[&Place](const FS47MissionDef& D){for(const FS47MissionPlace& P:D.Places)if(Near(Place,P.Id))return true;return false;};
+ const int32 Esp=FS47MissionMine::OpenNight(Seed);
+ if(Night>=Esp&&Night<Esp+ChainNights&&Holds(FS47MissionMine::Def()))return TEXT("Esp");
+ if(Night>=FS47MissionRock::FirstNight&&Night<FS47MissionRock::FirstNight+ChainNights&&Holds(FS47MissionRock::Def()))return TEXT("Rock");
  return nullptr;
 }
 
@@ -169,6 +184,24 @@ bool S47EarlyJN::SelfTest(TArray<FString>& Lines)
   const auto Is=[](const TCHAR* Got,const TCHAR* Want){return Got&&FCString::Strcmp(Got,Want)==0;};
   Check(TankSeed>0&&Is(Clash(TankSeed,Open,TEXT("trough")),TEXT("F"))&&Is(Clash(TankSeed,21,TEXT("tank")),TEXT("F"))&&!Clash(TankSeed,Open-1,TEXT("trough"))&&bAfter,
    FString::Printf(TEXT("the water tank's mission holds the water from its opening night (game %d: night %d) to 21; after the month none of A to I holds anything"),TankSeed,Open));
+ }
+ // The Alderete chain: Saucer Rock holds the cairn and the rock from night 9 for ChainNights nights, Esperanza the shack and the mine from its
+ // seed's night; M (the red light, at the rock or the cairn in two games of three) never falls on them, and with the cvar off nothing holds.
+ {
+  const auto Is=[](const TCHAR* Got,const TCHAR* Want){return Got&&FCString::Strcmp(Got,Want)==0;};
+  const int32 Esp=FS47MissionMine::OpenNight(7);
+  bool bNone=true;for(int32 Seed=1;Seed<=40;++Seed)for(int32 Night=15;Night<=46;++Night)for(const TCHAR* Id:{TEXT("saucer_rock"),TEXT("cairn"),TEXT("mine"),TEXT("shack")})bNone&=ChainClash(Seed,Night,FString(Id))==nullptr;
+  bool bM=true,bAny=false;
+  for(int32 Seed=1;Seed<=400;++Seed)
+  {
+   const FString Place=PlaceOf(ES47Jn::RedHill,Seed);
+   for(int32 Night=8;Night<=14;++Night){if(ChainClash(Seed,Night,Place))bAny=true;if(EarlyNight(ES47Jn::RedHill,Seed,Night))bM&=!Chain()||ChainClash(Seed,Night,Place)==nullptr;}
+  }
+  Check(Is(ChainClash(7,FS47MissionRock::FirstNight,TEXT("saucer_rock")),TEXT("Rock"))&&Is(ChainClash(7,FS47MissionRock::FirstNight+ChainNights-1,TEXT("cairn")),TEXT("Rock"))&&!ChainClash(7,FS47MissionRock::FirstNight+ChainNights,TEXT("saucer_rock"))
+   &&!ChainClash(7,FS47MissionRock::FirstNight-1,TEXT("saucer_rock"))&&Is(ChainClash(7,Esp,TEXT("mine")),TEXT("Esp"))&&Is(ChainClash(7,Esp,TEXT("shack")),TEXT("Esp"))&&!ChainClash(7,Esp-1,TEXT("mine"))
+   &&!ChainClash(7,FS47MissionRock::FirstNight,TEXT("land:flat_north"))&&bNone&&bAny&&bM,
+   FString::Printf(TEXT("the chain: Saucer Rock holds its cairn and rock (and what is within 350 m) from night %d for %d nights, Esperanza its shack and mine from its seed's night (game 7: %d); not the nights around them, not the flat north; no M night falls on them (s47.scen.EarlyJNChain %d)"),
+    FS47MissionRock::FirstNight,ChainNights,Esp,Chain()?1:0));
  }
  // Over 400 games: each in its own week only, at most EarlyMax nights, never two of them on one night, never where one of A to I is that
  // night, K never on the water tank's nights when F is at the tank, the same answer every time, and most games have each of them.

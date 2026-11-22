@@ -38,6 +38,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Math/RotationMatrix.h"
+#include "Engine/Texture2D.h"
 #include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownSites, Log, All);
@@ -768,6 +770,9 @@ namespace S47TownSitesLocal
 		D->SetScalarParameterValue(TEXT("UseMap"), 1.f); D->SetTextureParameterValue(TEXT("Map"), Tex); D->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
 		return D;
 	}
+	// CODEXART-20261122: the lit windows of the trailer park (the court's TV homes and the reading lamp) get Codex's window card on the wall, switched with their lamp.
+	TAutoConsoleVariable<int32> CVarLivedWindows(TEXT("s47.town.LivedWindows"), 1,
+		TEXT("CODEXART: 1 a lit window at night in the trailer park (a TV's blue, a curtain's lamp) and in Caliche's new homes shows Codex's picture of one (/Game/CodexArt/Windows, one per house, seeded), as the glow of a lamp behind the glass; 0 the plain glow, as before. The trailer park's cards are made with the lamps (read then; 0 later hides them); Caliche's are read when the homes are built."));
 	TAutoConsoleVariable<int32> CVarTrailerSpread(TEXT("s47.town.TrailerSpread"), 1,
 		TEXT("TRAILERS-SPREAD: 1 the trailer park grown lot by lot (unequal spacing, setbacks, each trailer and car a little turned, the water tower off the lane's axis), 0 the old straight rows. Read once, when the town sites are first built: change it before the first Freeform scene."));
 	TAutoConsoleVariable<int32> CVarTrailerTextures(TEXT("s47.town.TrailerTextures"), 1,
@@ -1961,6 +1966,42 @@ void FS47TownSites::BuildLamps()
 		C->RegisterComponent(); C->SetVisibility(false); C->SetWorldLocation(P);
 		return C;
 	};
+	// CODEXART-20261122: one lit-window card on a trailer's wall (Dir x 2.18 m out from its axis, the Along metres from the lane end, 1.4 m up), 1.2 m across,
+	// standing up and facing out, unlit and warm or cool as the picture is; hidden until its lamp is lit (StepLamps). bCurtain picks the curtain picture,
+	// else the TV's. Nothing is made when the cvar is 0 or the picture is not in the build.
+	const auto WindowCard = [&](FLamp& Lamp, int32 LotIndex, double Along, bool bCurtain)
+	{
+		if (S47TownSitesLocal::CVarLivedWindows.GetValueOnAnyThread() == 0 || !TrailerCourt().Lots.IsValidIndex(LotIndex)) return;
+		const TCHAR* Name = bCurtain ? TEXT("T_WindowCurtain") : TEXT("T_WindowTv");
+		const FString Pkg = FString::Printf(TEXT("/Game/CodexArt/Windows/%s"), Name);
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Base || !Plane || !FPackageName::DoesPackageExist(Pkg)) return;
+		UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s.%s"), *Pkg, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Tex) return;
+		const FTrailerLot& L = TrailerCourt().Lots[LotIndex]; const double Dir = L.bSouth ? -1. : 1.;
+		const FVector2D P = FVector2D(L.X, L.Z) + S47TownSitesLocal::Turn(Dir * 2.18, Dir * (L.L * .5 - Along), L.Yaw);
+		const FVector2D Out2 = S47TownSitesLocal::Turn(Dir * 1., 0., L.Yaw);
+		const FVector At = Where(P.X, P.Y, 1.4);
+		const FVector Normal = (Where(P.X + Out2.X, P.Y + Out2.Y, 1.4) - At).GetSafeNormal();
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
+		Mid->SetScalarParameterValue(TEXT("UseMap"), 1.f); Mid->SetTextureParameterValue(TEXT("Map"), Tex); Mid->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
+		Mid->SetScalarParameterValue(TEXT("Untonemapped"), 0.f);
+		Mid->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0));
+		// The plane's v grows along its local +Y (up the wall once stood up), the picture's top row is v = 0: flip v so the picture stands upright.
+		Mid->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, -1, 1, 0));
+		Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(.8f, .8f, .8f));
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+		C->SetStaticMesh(Plane); C->SetMaterial(0, Mid);
+		C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false);
+		C->bVisibleInRayTracing = false; C->bVisibleInReflectionCaptures = false; C->bVisibleInRealTimeSkyCaptures = false;
+		C->SetCachedMaxDrawDistance(9000.f);
+		C->SetWorldScale3D(FVector(1.2, 1.2, 1.));
+		C->RegisterComponent(); C->SetVisibility(false);
+		C->SetWorldLocationAndRotation(At, FRotationMatrix::MakeFromZY(Normal, FVector::UpVector).Rotator()); // Z out, Y up, X along the wall: the plane's u runs across it
+		Lamp.Card.Add(C);
+	};
 	StringHalos.Reset();
 	// The trailers' porch lights at the lane ends (north row, and two of the south row), until midnight; the court's yard light under
 	// the tank and the school's over its front door, all night.
@@ -2010,11 +2051,13 @@ void FS47TownSites::BuildLamps()
 			const int32 Before = Lamps.Num();
 			Add(TEXT("trailers"), P.X, P.Y, 1.4, 70.f, 4.5, 19.5, 23.5, FLinearColor(.62f, .78f, 1.f));
 			if (Lamps.Num() > Before) { Lamps.Last().Flick = .15f + .1f * float((I * 37) % 9); Lamps.Last().bLife = true; }
+			if (Lamps.Num() > Before) WindowCard(Lamps.Last(), I, 6.2 + .7 * (I % 3), false);   // (a TV home: the blue TV window)
 		}
 		const FVector2D Rd = Window(3, 7.4);
 		const int32 BeforeRd = Lamps.Num();
 		Add(TEXT("trailers"), Rd.X, Rd.Y, 1.4, 55.f, 4.0, 19.5, 23.0, FLinearColor(1.f, .72f, .4f));
 		if (Lamps.Num() > BeforeRd) Lamps.Last().bLife = true;   // the reading lamp follows the cvar too
+		if (Lamps.Num() > BeforeRd) WindowCard(Lamps.Last(), 3, 7.4, true);
 	}
 	if (!ModelFloorY.Contains(TEXT("school"))) Add(TEXT("school"), -18.8, 0, 3.6, 700.f, 16, 19, 31);
 }
@@ -2033,6 +2076,7 @@ void FS47TownSites::StepLamps()
 	bool bStrings = false;   // any festoon string's lamp lit: its bulbs glow
 	const bool bLifeOn = S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0;   // (TRAILERS-LIFE: the TVs follow the cvar)
 	const bool bHaloOn = S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0;   // (TRAILERS-HALOS: the glows follow their lamps)
+	const bool bCardsOn = S47TownSitesLocal::CVarLivedWindows.GetValueOnAnyThread() != 0;   // (CODEXART: the window cards follow the cvar)
 	for (const FLamp& L : Lamps)
 	{
 		UPointLightComponent* C = L.L.Get();
@@ -2044,6 +2088,7 @@ void FS47TownSites::StepLamps()
 		C->SetVisibility(bOn);
 		if (L.bString && bOn) bStrings = true;
 		for (const TWeakObjectPtr<USceneComponent>& Hl : L.Halo) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bOn && bHaloOn);
+		for (const TWeakObjectPtr<USceneComponent>& Cd : L.Card) if (USceneComponent* Sc = Cd.Get()) Sc->SetVisibility(bOn && bCardsOn);
 		if (L.Day > 0.f && L.Lumens > 0.f) C->SetIntensity(L.Lumens * (bHours ? 1.f : L.Day));
 	}
 	SetBulbs(bStrings);

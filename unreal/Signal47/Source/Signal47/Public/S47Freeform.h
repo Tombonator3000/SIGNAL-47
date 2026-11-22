@@ -338,6 +338,12 @@ public:
  FString TestNameDossier();   // F10: every file named by its suggestion, as at the binder
  FString TestMergeDossier();  // F10: the first pair kept side by side filed as one, or taken out again tonight
  FString TestFillDossier(); // F10: sample evidence for three files; what it says
+ // DOSSIER-23-20261122 (lane C1). The stamp the last tag was given, as it was or would have been said (not saved; the self-test reads
+ // it). F10: the five after the month (J to N) each over two nights in its own file at MARKS; the files as they stand checked against
+ // their own rules (FS47Dossier::Audit, with the switches' state), each line in the log; what it says.
+ FString LastDossierStamp;
+ FString TestFillLaterDossier();
+ FString TestCheckDossier();
  static bool DossierSelfTest(TArray<FString>& Lines);
  // FIELD-SOURCES-20261114 trinn 3 (S47FieldPay.h, S47FieldSamples.h; the session's part is S47FreeformFieldEvidence.cpp).
  // EarnFieldFor: field money once a Ref (a field source's id) and Type (the kind of evidence), through EarnSide and so under the
@@ -688,6 +694,8 @@ public:
  // A night at the Sierra Motor Court, and its own dangers; not filed until back at SARO (MOTEL-SLEEP-20261108): S47MotelNight.h.
  TSharedPtr<class FS47MotelNight> MotelNight;
  TSharedPtr<class FS47TruckLamp> TruckLamp;
+ // ECON-FOLLOW-20261122: the work lights on the roll bar, their switch in the cab, and what they do (S47EconFollow.h; s47.econ.FollowWorkLights).
+ TSharedPtr<class FS47WorkLights> WorkLights;
  // M7 (Tom, 9 November): the truck's upgrades and the field gear that opens the night, as bought (S47Outfit.h).
  TSharedPtr<class FS47Outfit> Outfit;
  TSharedPtr<class FS47YardAlarm> YardAlarm;
@@ -1464,6 +1472,8 @@ private:
  // M7 (Tom, 9 November): the week the side money was counted for (1-based), what it has paid that week, and repairs for the next sheet.
  int32 SideWeek=0,SidePaid=0,Repairs=0;
  FString DeskLine;
+ // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): the write-up's own sentence of the last card paid (S47EconFollow::CardTimeLine), empty for none.
+ FString PaperLine;
  int32 DeskNight=0,DeskCards=0;
  void DeskWork(const FJob& J);
  TSet<FString> Kit;

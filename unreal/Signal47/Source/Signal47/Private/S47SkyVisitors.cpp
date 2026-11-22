@@ -136,7 +136,10 @@ namespace
   if (!B || B->Elements.Num() < G::Sprites) return;
   const bool bPlain = G::Plain();
   const double Breath = bPlain ? 1. : G::Breath(Time, Light);
-  const FLinearColor Tint = bPlain ? Hue : G::Tint(Time, Light, Hue);
+  // UFO-SEEN-20261122: a slow colour twinkle (at most .6 swells a second) and its own swell in the power, with s47.ufo.Seen on.
+  double SeenSwell = 1.;
+  const FLinearColor Tint = bPlain ? Hue : S47StrangeLook::SeenColour(G::Tint(Time, Light, Hue), Light, Time, SeenSwell);
+  Power *= SeenSwell;
   const double Haze = G::Strength(GlintElevation(Cam.Pos, At));
   double HaloK = 0, HaloGain = 0, StreakK = 0, StreakGain = 0;
   G::Looks(Haze, Power * Breath, HaloK, HaloGain, StreakK, StreakGain);
@@ -896,7 +899,7 @@ void FS47SkyVisitors::DrawFormation(double Dt, const FString& Area)
   B->SetVisibility(bClearWeather); if (!bClearWeather) continue;
   double Swell = 1; const FVector Glint = DrawGlint(M, I, Cam.Pos, At, Swell);
   // SKY-FX-20261115: going out (or coming) a light shrinks with its level, it does not only dim.
-  const float Half = float(S47StrangeLook::LeaveSize(FMath::Min(1., Level)) * DiscPixels * Swell * FMath::Tan(FMath::DegreesToRadians(Cam.Fov) / 2) * FVector::Dist(Cam.Pos, At) / FMath::Max(1., Size.Y) * 100);
+  const float Half = float(S47StrangeLook::SeenScale() * S47StrangeLook::LeaveSize(FMath::Min(1., Level)) * DiscPixels * Swell * FMath::Tan(FMath::DegreesToRadians(Cam.Fov) / 2) * FVector::Dist(Cam.Pos, At) / FMath::Max(1., Size.Y) * 100);
   // D48-20261110 (D46-26): a core with a halo and glare, not a disc; the third light of each three pale amber, the rest blue-white.
   DressLight(B, I, GlintTime(M), Cam, At, Half, S47Three::Hex(I % 3 == 2 ? 0xffdfb4 : 0xe3f2ff), Level * 4. * Boost, Glint);
   const FVector P = Cam.Project(At);
@@ -1032,7 +1035,7 @@ void FS47SkyVisitors::DrawTrack(const FS47SkyVisitorState& Track, const FVector&
   const FVector At = WorldPosition(FS47SkyVisitorState::MapPosition(Track.Stage, I, Track.Elapsed), M->World->Area) + Shift;
   // World location and depth remain physical; only the distant glow keeps size.
   double Swell = 1; const FVector Glint = DrawGlint(M, I + 16, Cam.Pos, At, Swell);
-  const float Half = float(DiscPixels * Swell * FMath::Tan(FMath::DegreesToRadians(Cam.Fov) / 2) * FVector::Dist(Cam.Pos, At) / FMath::Max(1., Size.Y) * 100);
+  const float Half = float(S47StrangeLook::SeenScale() * DiscPixels * Swell * FMath::Tan(FMath::DegreesToRadians(Cam.Fov) / 2) * FVector::Dist(Cam.Pos, At) / FMath::Max(1., Size.Y) * 100);
   // D48-20261110 (D46-26): the same four sprites as the formation's; the wander is drawn, the observation keeps At.
   DressLight(B, I + 16, GlintTime(M), Cam, At, Half, S47Three::Hex(I % 3 == 2 ? 0xffdfb4 : 0xe3f2ff), Fade * 4.0 * Boost, Glint);
  }

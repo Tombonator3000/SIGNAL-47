@@ -169,7 +169,7 @@ TArray<FRow> FModel::Rows(int32 Section,const FString& PickId) const
   for(const int32 At:Dividers[SecUnknowns].Entries)
   {
    const FEntry& E=Entries[At];Out.Add(LineOf(At));
-   if(!bAtBinder||E.Unknown<1||(PickId!=E.Key&&!PickId.StartsWith(E.Key+TEXT(">"))))continue;
+   if(!bAtBinder||!bNaming||E.Unknown<1||(PickId!=E.Key&&!PickId.StartsWith(E.Key+TEXT(">"))))continue; // DOSSIER-23: naming off, read only
    const auto Child=[&Out,&E,At](const FString& Do,const FString& Words)
    {
     FRow R;R.Entry=At;R.Id=E.Key+TEXT(">")+Do;R.Indent=1;R.Mid=Words;R.Do=Do;R.Act=Words;Out.Add(R);
@@ -209,7 +209,7 @@ TArray<FRow> FModel::Rows(int32 Section,const FString& PickId) const
 FModel Build(const FSource& In)
 {
  using namespace S47BinderLocal;
- FModel Out;Out.bAtBinder=In.bAtBinder;Out.Date=DateOf(In,In.Today);Out.Older=In.Older;
+ FModel Out;Out.bAtBinder=In.bAtBinder;Out.bNaming=In.bNaming;Out.Date=DateOf(In,In.Today);Out.Older=In.Older;
  for(int32 S=0;S<SecCount;++S){Out.Dividers[S].Tab=Tabs[S];Out.Dividers[S].Title=Titles[S];Out.Dividers[S].Empty=Empties[S];}
  TMap<int32,const FCaseIn*> ByLine;for(const FCaseIn& K:In.Cases)ByLine.Add(K.Line,&K);
  TMap<int32,TArray<FString>> Kids;
@@ -314,7 +314,7 @@ FModel Build(const FSource& In)
   // slice 3: by the player's name beside its number, once it has one
   E.Kind=UnknownKind;E.What=U.Name.IsEmpty()?U.Title:S47Dossier::Titled(U.Number,U.Name);E.Showed=E.What;E.DayLine=DateOf(In,U.Opened);
   E.When=FString(TEXT("OPENED "))+E.DayLine+(U.Latest>U.Opened?FString(TEXT(" / LAST ENTRY "))+DateOf(In,U.Latest):FString());
-  E.Status=U.Stage;E.StatusLine=U.Stage+(U.bFiled?TEXT(" / FILED UNDER ITS NAME"):TEXT(""))+(In.bAtBinder?TEXT(""):TEXT(" / READ ONLY"));
+  E.Status=U.Stage;E.StatusLine=U.Stage+(U.bFiled?TEXT(" / FILED UNDER ITS NAME"):TEXT(""))+(In.bAtBinder&&In.bNaming?TEXT(""):TEXT(" / READ ONLY")); // DOSSIER-23: naming off, as slice 2
   E.Tone=U.bAtMarks||U.bFiled?1:0;E.TodayGroup=U.Latest>0&&U.Latest==In.Today?2:-1;
   E.Unknown=U.Number;E.NameNow=U.Name;E.NameSuggest=U.Suggest;E.Others=U.Others;E.OthersBeside=U.OthersBeside;E.TakeOut=U.TakeOut;
   E.Pages=Paginate(U.Body,SheetWide,SheetLines);

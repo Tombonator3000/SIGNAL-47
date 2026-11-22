@@ -162,7 +162,7 @@ FString FS47FreeformSession::CloseSlip(const FString& Title,const FString& Tail,
 // ---------- the catalog opened ----------
 bool FS47FreeformSession::KitOpenedByField(const FString& Id)
 {
- for(const TCHAR* F:{TEXT("cot"),TEXT("magnetometer"),TEXT("film"),TEXT("geiger_tube"),TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine"),TEXT("truck_lamps"),TEXT("truck_lightbar"),TEXT("field_recorder"),TEXT("night_camera"),TEXT("rdf")})
+ for(const TCHAR* F:{TEXT("cot"),TEXT("magnetometer"),TEXT("film"),TEXT("geiger_tube"),TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine"),TEXT("truck_lamps"),TEXT("truck_lightbar"),TEXT("field_recorder"),TEXT("night_camera"),TEXT("rdf"),TEXT("truck_worklights"),TEXT("truck_winch")}) // (ECON-FOLLOW-20261122: the last two)
   if(Id==F)return true;
  return false;
 }

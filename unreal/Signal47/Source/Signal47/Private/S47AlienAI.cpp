@@ -61,10 +61,16 @@ bool S47AlienAI::Perceives(EKind K, const FSense& S)
  return S.Dist < Sight || (S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.)) || S.bStruck;
 }
 
+S47AlienAI::FSense S47AlienAI::InvasionTrueReading(const FSense& Real)
+{
+ // They came for him (Begin: aware from the start). Named, so that a search for the exception finds it here and only here.
+ return Real;
+}
+
 S47AlienAI::FSense S47AlienAI::Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use)
 {
- // INVASION: they came for the player and know where he is (Begin), seen or not. The true reading, on purpose.
- if (Use == EUse::Invasion) return Real;
+ // INVASION: they came for the player and know where he is (Begin), seen or not. The true reading, on purpose: the named exception.
+ if (Use == EUse::Invasion) return InvasionTrueReading(Real);
  if (Perceives(K, Real)) { Mem.At = Player; Mem.bHas = true; return Real; }
  // Freeform, and it neither sees nor hears the player now: it goes by where it last did, and cannot tell whether it is looked at.
  // With nothing to go on yet, the player is nowhere (far off, the way it happens to face). The lamp on it (Light) it still feels.

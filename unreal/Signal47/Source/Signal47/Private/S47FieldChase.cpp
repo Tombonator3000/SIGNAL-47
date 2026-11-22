@@ -131,10 +131,35 @@ void FS47FieldChase::GiveUp(const FVector& BodyFeet)
 	Away = BodyFeet + Off.GetSafeNormal() * 40.;
 }
 
+FS47Observed FS47FieldChase::Observe(bool bSeen, const FVector& SeenFeet, const TOptional<FVector>& Heard, EBy HeardBy)
+{
+	FS47Observed O;
+	if (bSeen && Finite(SeenFeet)) O.Seen = S47Observe::Clue(ES47From::Sight, SeenFeet);
+	if (Heard.IsSet() && Finite(*Heard)) O.Heard = S47Observe::Clue(HeardBy == EBy::Light ? ES47From::Lamp : ES47From::Sound, *Heard);
+	return O;
+}
+
 FS47FieldChase::ECue FS47FieldChase::Step(double Dt, bool bSeen, const TOptional<FVector>& Heard, EBy HeardBy, const FVector& PlayerFeet, const FVector& BodyFeet)
+{
+	// The feet as handed in, finite or not, as the old Step took them.
+	FS47Observed O = Observe(false, PlayerFeet, Heard, HeardBy);
+	if (bSeen) { FS47Clue C; C.From = ES47From::Sight; C.At = C.Eye = PlayerFeet; O.Seen = C; }
+	return StepOn(Dt, O, BodyFeet, PlayerFeet);
+}
+
+FS47FieldChase::ECue FS47FieldChase::Step(double Dt, const FS47Observed& Obs, const FVector& BodyFeet)
+{
+	return StepOn(Dt, Obs, BodyFeet, Drawn);
+}
+
+FS47FieldChase::ECue FS47FieldChase::StepOn(double Dt, const FS47Observed& Obs, const FVector& BodyFeet, const FVector& NotSeenAt)
 {
 	if (!FMath::IsFinite(Dt) || Dt <= 0) return ECue::None;
 	const FTemper& T = Temper(Who);
+	// ALIEN-AI-CONTRACT-20261122: the player is where it sees them (Obs.Seen), else nowhere it knows.
+	const bool bSeen = Obs.Seen.IsSet();
+	const FVector PlayerFeet = bSeen ? Obs.Seen->At : NotSeenAt;
+	const TOptional<FVector> Heard = Obs.Heard ? TOptional<FVector>(Obs.Heard->At) : TOptional<FVector>();
 	SignAt += Dt; bSeenNow = bSeen;
 	const bool bHeard = Heard.IsSet() && Finite(*Heard);
 	switch (Now)
@@ -149,7 +174,7 @@ FS47FieldChase::ECue FS47FieldChase::Step(double Dt, bool bSeen, const TOptional
 		}
 		if (Notice >= T.NoticeSeconds) return Begin(PlayerFeet);
 		// Heard, not seen: it knows where, not who. It hunts that place.
-		if (bHeard) { const ECue Cue = Begin(*Heard); bSeenNow = false; (void)HeardBy; return Cue; }
+		if (bHeard) { const ECue Cue = Begin(*Heard); bSeenNow = false; return Cue; }
 		if (Flat(BodyFeet, Drawn) < Reached) { StartSearch(Drawn, BodyFeet); return ECue::Searching; }
 		return ECue::None;
 	case EPhase::Hunt:

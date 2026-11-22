@@ -1,4 +1,5 @@
 #include "S47RoadEdge.h"
+#include "S47PhotoTex2.h"
 #include "S47Fab1116.h"
 #include "S47FreeformTerrain.h"
 #include "S47GrassWind.h"
@@ -375,6 +376,7 @@ namespace S47RoadEdge
 		if (bOn && !EdgeRun.bTried) EdgeBuild(W);
 		S47Fab1116::ShowRoadDecals(bOn); // (FAB-1116: none without the Megascans decals)
 		S47Fab1116::DressSurfaces(W); // FAB-WORLD-20261119: the old asphalt on meshes takes the scan, everywhere
+		S47PhotoTex2::Dress(W); // TEXTURES-PHOTO-20261112, second round (s47.look.PhotoTex2): barn boards, substation pad and gravel, motel pool deck
 		if (EdgeRun.Nodes.IsEmpty()) return;
 		if (bOn != EdgeRun.bShown)
 		{

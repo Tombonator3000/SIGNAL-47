@@ -20,11 +20,13 @@ namespace S47EarlyJN
 {
  inline constexpr int32 TakeFromNight=22;  // no taking by any of J to N before this night (FS47Taken::Gate or not)
  inline constexpr int32 EarlyMin=2,EarlyMax=3; // how many of its week's nights each has (the seed's), fewer only where the others hold them
+ inline constexpr int32 ChainNights=4;      // the Alderete chain's missions (Esperanza, Saucer Rock) hold their places this many nights from their own first night
  inline constexpr double ClashM=350;       // two places this near (road metres, as planned in FS47EventPlaces) are one place to the rule
  inline int32 WeekFrom(ES47Jn S){return S==ES47Jn::Grade||S==ES47Jn::RedHill?8:S==ES47Jn::Pump?15:22;}
  inline int32 WeekTo(ES47Jn S){return S==ES47Jn::Grade||S==ES47Jn::RedHill?14:S==ES47Jn::Pump?21:30;}
  inline bool InWeek(ES47Jn S,int32 Night){return Night>=WeekFrom(S)&&Night<=WeekTo(S);}
  SIGNAL47_API bool Early(); // s47.scen.EarlyJN
+ SIGNAL47_API bool Chain(); // s47.scen.EarlyJNChain
  inline bool EarlyOpen(ES47Jn S,int32 Night){return InWeek(S,Night)&&Early();}
  inline bool MayTake(int32 Night){return Night>=TakeFromNight;}
  // Its own nights in its early week (the seed's, whatever the cvar: the callers ask Early() or pass it), as a mask (bit 0 = WeekFrom),
@@ -36,7 +38,11 @@ namespace S47EarlyJN
  inline int32 FirstOpen(ES47Jn S,int32 LateFirst,bool bEarly){return bEarly?WeekFrom(S):LateFirst;}
  inline int32 FirstOpen(ES47Jn S,int32 LateFirst){return FirstOpen(S,LateFirst,Early());}
  // The rule itself: which of A to I is on this night at Place or near it (its letter), nullptr for none. And the nearness it uses.
+ // D1, 22 Nov: and which of the Alderete chain's missions (Esperanza "Esp", Saucer Rock "Rock") holds a place within ClashM of Place
+ // that night: their opening depends on the player's reports, so the pure rule holds their places from their own first night (Esperanza's
+ // seed draw OpenNight, Rock's FirstNight 9) for ChainNights nights, as long as s47.scen.EarlyJNChain is on. A to I come first.
  SIGNAL47_API const TCHAR* Clash(int32 Seed,int32 Night,const FString& Place);
+ SIGNAL47_API const TCHAR* ChainClash(int32 Seed,int32 Night,const FString& Place);
  SIGNAL47_API bool Near(const FString& A,const FString& B);
  // Its place for the seed (its own PlaceFor), and its letter.
  SIGNAL47_API FString PlaceOf(ES47Jn S,int32 Seed);

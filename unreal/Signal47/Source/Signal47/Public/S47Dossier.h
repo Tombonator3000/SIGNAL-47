@@ -199,7 +199,9 @@ namespace S47Dossier
  SIGNAL47_API int32 ShownNight(int32 Night);
  // The file typed for the binder: the stage, the six boxes, the photographs as the session names them, the pencil notes.
  // bAtBinder: typed at the binder in the records room; false, the reading copy away from it (REVIEW 14 Nov: says where a name is written).
- SIGNAL47_API FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder=true);
+ // bNaming (DOSSIER-23-20261122, s47.dossier.Naming): false, no line says that a name files it (the divider is read only).
+ // bWard (DOSSIER-23-20261122, s47.dossier.WardCount): false, a file filed says it is filed under its name, not that it goes to her review.
+ SIGNAL47_API FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder=true,bool bNaming=true,bool bWard=true);
  // Every word the dossier can show, and what is wrong with any of it (empty: nothing): Freeform's spoiler limits
  // (S47Script::LintText), no word for what they are (S47Marginalia::NamesKind), none of Freeform's banned words.
  SIGNAL47_API TArray<FString> Words();
@@ -242,9 +244,32 @@ namespace S47Dossier
  SIGNAL47_API FString MergeSlip(int32 Into,int32 From);
  SIGNAL47_API FString TakeOutSlip(int32 Into,int32 From);
  SIGNAL47_API FString AwayWords();                       // the reading copy: where naming and filing as one are done
- SIGNAL47_API FString FiledWords();                      // the slip's line when a file is FILED: it goes to Dr. Ward's review
+ SIGNAL47_API FString FiledWords(bool bWard=true);       // the slip's line when a file is FILED: it goes to Dr. Ward's review (bWard false: filed only)
  SIGNAL47_API FString NameHint();                        // the empty field's hint
  SIGNAL47_API FString MergedLine(const TArray<int32>& Numbers); // THEM: "Filed in it as one: UNKNOWN 3."; empty for none
+
+ // ---------- DOSSIER-23-20261122 (lane C1): slice 3's consequences each behind its own switch, and a stamp that says what a find did ----------
+ // Each console variable is 1 as now and 0 as before. The session reads them (FS47FreeformSession, FS47Predecessor::Count); the pure
+ // rules here take the setting as an argument, so the self-test holds them whatever the console says. Nothing of it is saved: a save
+ // loads the same either way, and what it already holds (names, filings, allowances paid) is kept and shown.
+ //   s47.dossier.Naming        a file is named, and two are filed as one (and taken out again until 08:00), at the binder in the records
+ //                             room; 0 the UNKNOWNS divider is read only there too, as in slice 2
+ //   s47.dossier.FiledPay      the field allowance once for a file FILED (FS47FreeformSession::FiledAllowance, under the week's cap); 0 none
+ //   s47.dossier.WardCount     Dr. Ward's point for two of the near three filed each to itself, two for all three, and her line; 0 none
+ //   s47.dossier.HabitThoughts a file at HABITS comes to mind as the player's own thought (its hour coming up, the lamp); 0 none
+ //   s47.dossier.LoudStamp     the stamp where evidence is logged also says when the find has put its file beside another, and when it
+ //                             has filed a file already named (the player sees the tie and the filing as they happen); 0 the stamp as before
+ SIGNAL47_API bool NamingOn();
+ SIGNAL47_API bool FiledPayOn();
+ SIGNAL47_API bool WardCountOn();
+ SIGNAL47_API bool HabitThoughtsOn();
+ SIGNAL47_API bool LoudStampOn();
+ // The stamp with what the find did: Beside, the titles of the files it was put beside just now; bFiledNow, it brought a named file to
+ // HABITS (FILED). bLoud false: Stamp as it was. Never what is alike, never whether it is right. Pure.
+ // bWard (s47.dossier.WardCount): false, the filing is stamped without "It goes to Dr. Ward's review." (it counts nothing with her then).
+ SIGNAL47_API FString LoudStampOf(const FString& Stamp,const TArray<FString>& Beside,bool bFiledNow,bool bLoud,bool bWard=true);
+ SIGNAL47_API FString BesideStamp(const FString& Title); // " Kept beside UNKNOWN 1 now."
+ SIGNAL47_API FString FiledStamp(bool bWard=true);       // " Filed under its name. It goes to Dr. Ward's review."; bWard false, " Filed under its name."
 
  // ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry ----------
  // The entry's head ("FROM ONE PLACE AND NIGHT / NIGHT 03 / THE DRY WASH") and a row of it ("SAMPLE      JAR 2 / ..."): What one of
@@ -352,6 +377,11 @@ public:
  // coming up (OutHour), or whose lamp box holds what Near does in the lamp; 0: none.
  int32 HabitHourFile(double Clock,const TMap<int32,int32>& Came,int32 Night,int32& OutHour) const;
  int32 HabitLampFile(S47Dossier::EKind Near,const TMap<int32,int32>& Came,int32 Night) const;
+ // DOSSIER-23-20261122: the files as they stand, checked against their own rules (F10 "Dossier: check the files now (M3)", and the
+ // self-test): every stage a stage; none with the far two or the five after the month in it past MARKS; every name one the binder would
+ // take; every sheet and suggestion through the word check; a save and a load give the same files; Dr. Ward's count of the near three
+ // only; the pairs side by side files as they stand; with bPay, every file FILED paid. One PASS or FAIL line each; the FAILs counted.
+ int32 Audit(TArray<FString>& Lines,bool bPay) const;
 
  // ---------- FIELD-SOURCES-20261114 trinn 3 ----------
  // The source a find was got at: set once it is known (false: no such tag, an id too long, or the same already); the sources of a
