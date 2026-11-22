@@ -23,14 +23,16 @@ namespace
 	const double WALL_LP = 650, OPEN_LP = 18000, THROUGH = 0.4;
 
 	// UNARIUS-STORY-20261109: the third-party clip is replaced by an invented cult broadcast (Tools/culttv). Every set that names
-	// "unarius" (the default Pack) plays the programme this cvar names: "cult" (default) or "unarius" (the old clip, where the local
-	// pack exists). A pack that is missing is not swapped for the other: the set keeps its test card or snow as before.
-	TAutoConsoleVariable<FString> CVarProgramme(TEXT("s47.tv.Programme"), TEXT("cult"),
-		TEXT("The late programme every set shows: cult (the invented cult broadcast, default) or unarius (the old local clip, where WebData/tv/unarius.s47tv exists)."), ECVF_Default);
+	// "unarius" (the default Pack) plays the programme this cvar names: "unarius" (default, Tom's choice 9 Nov: the clip on every set,
+	// local only, DECISIONS.md:342) or "cult" (the invented cult broadcast, ready for before the game is shared; Tom 22 Nov: nobody asked
+	// to replace UNARIUS, so it stays the default until he says so). A pack that is missing is not swapped for the other: the set keeps
+	// its test card or snow as before.
+	TAutoConsoleVariable<FString> CVarProgramme(TEXT("s47.tv.Programme"), TEXT("unarius"),
+		TEXT("The late programme every set shows: unarius (the local clip, default, Tom's choice) or cult (the invented cult broadcast, for a shared build)."), ECVF_Default);
 	FString ResolveProgramme(const FString& Name)
 	{
 		if (Name != TEXT("unarius")) return Name;   // the Plaza's film and any other pack name themselves
-		return CVarProgramme.GetValueOnGameThread().TrimStartAndEnd().Equals(TEXT("unarius"), ESearchCase::IgnoreCase) ? TEXT("unarius") : TEXT("cult");
+		return CVarProgramme.GetValueOnGameThread().TrimStartAndEnd().Equals(TEXT("cult"), ESearchCase::IgnoreCase) ? TEXT("cult") : TEXT("unarius");
 	}
 
 	struct FProgramme
