@@ -229,14 +229,24 @@ void FS47HaulroadTest::Step(double Dt)
  {
   if(S.Phase()==FS47Haulroad::EPhase::Bolt||S.Phase()==FS47Haulroad::EPhase::Done)
   {
+   // (review 22 Nov) Their run must be the walk's: begun after the walk at them, while they were watching, and by their rule of being gone
+   // at (BoltScared), not the meeting running out (AfterSeconds after the hood, MeetMax) or anything else ending it.
+   if(!bWalked){Finish(false,FString::Printf(TEXT("they had gone before the walk at them (%s): the meeting ran out while the lamp and the hood's prints were looked to"),S.Phase()==FS47Haulroad::EPhase::Done?FS47Haulroad::EndName(S.LastEnd()):TEXT("running already")));return;}
    if(S.Phase()!=FS47Haulroad::EPhase::Done){if(Now-At>15)Finish(false,TEXT("they ran but it did not end"));return;}
-   if(!Check(S.TrailNight()==Night&&Danger()==0&&!(F.Taken&&F.Taken->Busy()),TEXT("walked at them, they all ran toward the east wash; nothing dangerous counted all night, nobody taken")))return;
+   if(!Check(bWalkWatching&&S.LastEnd()==FS47Haulroad::EEnd::Bolted&&S.BoltScared()&&S.TrailNight()==Night&&Danger()==0&&!(F.Taken&&F.Taken->Busy()),
+    FString::Printf(TEXT("walked at them while they watched, they all ran toward the east wash from it (%s, %s; %.0f s of the clock after the first step); nothing dangerous counted all night, nobody taken"),
+     FS47Haulroad::EndName(S.LastEnd()),S.BoltScared()?TEXT("sent by the walk"):TEXT("NOT by the walk"),F.Clock()-WalkClock)))return;
    Stage=7;At=Now;return;
   }
   FVector2D Me;if(!PlayerRoad(Me))return;
   FVector2D To=Me;double Best=1e9;
   for(int32 I=0;I<S.Count();++I){FVector2D P;if(H.HaulroadAt(10+I,P)&&FVector2D::Distance(Me,P)<Best){Best=FVector2D::Distance(Me,P);To=P;}}
   if(Best>=1e9){Finish(false,TEXT("none of them left to walk at"));return;}
+  if(!bWalked)
+  {
+   bWalked=true;bWalkWatching=S.Phase()==FS47Haulroad::EPhase::Watching;WalkClock=F.Clock();
+   UE_LOG(LogTemp,Display,TEXT("S47: haulroad test: the walk at them begins %.1f m from the nearest, phase %s (stage %d)"),Best,FS47Haulroad::PhaseName(S.Phase()),Stage);
+  }
   WalkAt(To,2.,Dt);
   if(Now-At>20)Finish(false,TEXT("walking at them, they did not run"));
   return;
@@ -306,11 +316,14 @@ void FS47HaulroadTest::Step(double Dt)
   FVector Look;if(Ground(Pl.X,Pl.Y,Look))Aim(Look+FVector(0,.5,0));
   EyeBefore=M->Player->Eye;
   {
+   // The Director is stopped (stage 0): its active time does not run, so a rest left from anything before would never end (TestEndRest).
+   double Rest=0;
+   if(F.Director){FS47RhythmNow Rn;F.Director->FillRhythm(Rn);Rest=Rn.RestLeft;F.Director->TestEndRest();}
    int32 Limit=1;
-   if(F.Director&&M->Rhythm){FS47RhythmNow Rn;F.Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
+   if(F.Director&&M->Rhythm){FS47RhythmNow Rn;Rn.Day=F.Day();Rn.AssessDay=M->Rhythm->Data().AssessNow();F.Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
    const bool bTier=S47NightTiers::AllowsAt(ES47Allowed::Full,FMath::Fmod(F.Clock(),86400.)/3600.,Next,F.AwayOutdoorsNow());
-   UE_LOG(LogTemp,Display,TEXT("S47: haulroad test: night %d on foot at the pull-off, still; the night's danger limit %d, %d tonight, close contact %s; attention %.1f, path %s (stage %d)"),
-    Next,Limit,Danger(),bTier?TEXT("allowed"):TEXT("not allowed"),AttentionNext,*Path,Stage);
+   UE_LOG(LogTemp,Display,TEXT("S47: haulroad test: night %d on foot at the pull-off, still; the night's danger limit %d, %d tonight, close contact %s, the rhythm's rest %.0f s (ended for the test); attention %.1f, path %s (stage %d)"),
+    Next,Limit,Danger(),bTier?TEXT("allowed"):TEXT("not allowed"),Rest,AttentionNext,*Path,Stage);
   }
   Stage=12;At=Now;return;
  }

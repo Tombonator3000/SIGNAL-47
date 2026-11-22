@@ -132,10 +132,10 @@ void FS47Haulroad::HideAll(const FIn& In,int32 Except)
 {
  for(int32 I=0;I<Figs;++I)if(I!=Except)SendToCover(In,I);
 }
-void FS47Haulroad::StartBolt(const FIn& In,FOut& O)
+void FS47Haulroad::StartBolt(const FIn& In,FOut& O,bool bAtThem)
 {
  using namespace S47HaulroadLocal;
- P=EPhase::Bolt;BoltFor=0;bTakeWanted=false;
+ P=EPhase::Bolt;BoltFor=0;bTakeWanted=false;bScared=bAtThem;
  FVector2D Sum=FVector2D::ZeroVector;int32 N=0;
  for(int32 I=0;I<Figs;++I)if(!Fig[I].bAway){Sum+=Fig[I].At;++N;}
  BoltAt=N>0?Sum/N:In.Place;
@@ -151,7 +151,7 @@ void FS47Haulroad::StartBolt(const FIn& In,FOut& O)
 }
 void FS47Haulroad::Finish(FOut& O,EEnd Why,int32 Night)
 {
- O.End=Why;P=EPhase::Done;DoneN=Night;bTakeWanted=false;
+ O.End=Why;EndWas=Why;P=EPhase::Done;DoneN=Night;bTakeWanted=false;
  for(int32 I=0;I<Figs;++I){Fig[I].bAway=true;Fig[I].bOut=false;Fig[I].bMoving=false;}
  // They left the way they came whatever ended it: the prints go off from where they were (not once they were never out).
  if(TrailN!=Night&&Why!=EEnd::Taken&&StoodN==Night){TrailN=Night;TrailAt=BoltAt.IsZero()?StoodSpot[0]:BoltAt;}
@@ -168,7 +168,7 @@ void FS47Haulroad::Appear(const FIn& In,FOut& O)
   StoodSpot[I]=Fig[I].At;
  }
  P=EPhase::Watching;MeetFor=StillFor=ComeNext=HeldFor=LitFor=BoldFor=HoodFor=AfterFor=GrabFor=BoltFor=LiftT=0;
- bLiftOn=bLungeLift=bTakeWanted=false;LiftIdx=0;TurnIdx=0;BoltAt=FVector2D::ZeroVector;
+ bLiftOn=bLungeLift=bTakeWanted=bScared=false;EndWas=EEnd::None;LiftIdx=0;TurnIdx=0;BoltAt=FVector2D::ZeroVector;
  ++MetCount;if(FirstMetNight==0)FirstMetNight=In.Night;
  StoodN=In.Night;StoodCount=Figs;bWasInTruck=In.bInTruck;
  O.bAppear=true;
@@ -182,7 +182,7 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
  if(In.Night!=StepNight)
  {
   // A new night: what was once a night may come again (the finds, the leavings and the counts carry on).
-  StepNight=In.Night;bStalled=bFled=bHoodDone=false;TapeFor=0;Figs=0;bLiftOn=false;bTakeWanted=false;
+  StepNight=In.Night;bStalled=bFled=bHoodDone=false;TapeFor=0;Figs=0;bLiftOn=false;bTakeWanted=bScared=false;EndWas=EEnd::None;
   if(P!=EPhase::Off)P=EPhase::Waiting;
  }
  // The lift goes on to its end whatever else (the player is put down).
@@ -293,7 +293,7 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
    O.bLunge=true;P=EPhase::Lift;LiftT=0;bLiftOn=true;bLungeLift=true;LiftIdx=NearIdx;LungeN=In.Night;
    return O;
   }
-  if(!In.bInTruck&&TowardMps>=ScareMps&&NearM<=ScareM){BoltWhy=EEnd::Bolted;StartBolt(In,O);return O;}
+  if(!In.bInTruck&&TowardMps>=ScareMps&&NearM<=ScareM){BoltWhy=EEnd::Bolted;StartBolt(In,O,true);return O;}
   // A first step is not yet a movement (it may be at them): settled, it sends them for the brush.
   if(MoveFor<SettleSeconds)return O;
   bool bAny=false;
@@ -364,7 +364,12 @@ S47J::FObj FS47Haulroad::Save() const
 {
  auto O=S47J::New();
  const auto Put=[&O](const TCHAR* K,int32 V){if(V>0)S47J::Set(O,K,V);};
- Put(TEXT("met"),MetCount);Put(TEXT("first"),FirstMetNight);Put(TEXT("tip"),TipN);Put(TEXT("done"),DoneN);Put(TEXT("hood"),HoodN);Put(TEXT("lift"),LiftN);Put(TEXT("lunge"),LungeN);
+ // A meeting under way (the autosave at the sight of them, the lift let go while they run): saved as over, as Finish would have it, so
+ // that a Continue does not begin it again that night (Appear, a second danger out of one meeting). Their prints lead off from there.
+ const bool bOpen=Active()&&StepNight>0;
+ int32 TrailOut=TrailN;FVector2D TrailOutAt=TrailAt;
+ if(bOpen&&TrailN!=StepNight&&StoodN==StepNight){TrailOut=StepNight;TrailOutAt=BoltAt.IsZero()?StoodSpot[0]:BoltAt;}
+ Put(TEXT("met"),MetCount);Put(TEXT("first"),FirstMetNight);Put(TEXT("tip"),TipN);Put(TEXT("done"),bOpen?StepNight:DoneN);Put(TEXT("hood"),HoodN);Put(TEXT("lift"),LiftN);Put(TEXT("lunge"),LungeN);
  Put(TEXT("taken"),TakenN);Put(TEXT("face"),FaceN);Put(TEXT("tape"),TapeN);Put(TEXT("seen"),SeenN);
  Put(TEXT("fprints"),PrintsFound);Put(TEXT("fhood"),HoodFound);Put(TEXT("ftrail"),TrailFound);Put(TEXT("fhair"),HairFound);Put(TEXT("fden"),DenFound);
  if(StoodN>0&&StoodCount>0)
@@ -373,7 +378,7 @@ S47J::FObj FS47Haulroad::Save() const
   TArray<double> Xz;for(int32 I=0;I<StoodCount;++I){Xz.Add(StoodSpot[I].X);Xz.Add(StoodSpot[I].Y);}
   S47J::Set(O,TEXT("spots"),Xz);
  }
- if(TrailN>0){S47J::Set(O,TEXT("trail"),TrailN);S47J::Set(O,TEXT("tx"),TrailAt.X);S47J::Set(O,TEXT("tz"),TrailAt.Y);}
+ if(TrailOut>0){S47J::Set(O,TEXT("trail"),TrailOut);S47J::Set(O,TEXT("tx"),TrailOutAt.X);S47J::Set(O,TEXT("tz"),TrailOutAt.Y);}
  return O;
 }
 void FS47Haulroad::Load(const S47J::FObj& O)
@@ -550,7 +555,7 @@ bool FS47Haulroad::SelfTest(TArray<FString>& Lines)
    In.Player=Toward(In.Player,To,.1);const FOut O=H.Step(.05,In);Bolts+=O.bBolt;if(O.End!=EEnd::None)End=O.End;
   }
   const double TrailAz=Az(H.TrailStart(),Den),Want=Az(Place,Den);
-  Check(Appears==1&&H.Count()>=2&&Later<First-3&&Later>=HoldM-.1&&Hides>=1&&Hidden>=1&&Outs>=1&&Bolts==1&&End==EEnd::Bolted&&H.TrailNight()==36&&FMath::Abs(TrailAz-Want)<20&&H.Phase()==EPhase::Done,
+  Check(Appears==1&&H.Count()>=2&&Later<First-3&&Later>=HoldM-.1&&Hides>=1&&Hidden>=1&&Outs>=1&&Bolts==1&&End==EEnd::Bolted&&H.LastEnd()==EEnd::Bolted&&H.BoltScared()&&H.TrailNight()==36&&FMath::Abs(TrailAz-Want)<20&&H.Phase()==EPhase::Done,
    FString::Printf(TEXT("kept still they come nearer (%.1f -> %.1f m, never within %.0f without the room), moved near they run for the brush, back out when still; at one, all run toward the wash"),First,Later,HoldM));
   // Once a night: not again tonight; again another night.
   FIn Next=Base(36,23.5);int32 Again=0;Run(H,Next,1,[&Again](const FOut& O){Again+=O.bAppear;});
@@ -596,7 +601,11 @@ bool FS47Haulroad::SelfTest(TArray<FString>& Lines)
   FS47Haulroad R;FIn Ir=In;bool bOn=false;int32 Bolts=0;
   for(double T=0;T<60&&!bOn;T+=.05){R.Step(.05,Ir);bOn=R.Phase()==EPhase::Hood&&R.OnHood(0);}
   Ir.TruckMps=3;int32 Off2=0;for(int32 I=0;I<20;++I){const FOut O=R.Step(.05,Ir);Off2+=O.bHoodOff;Bolts+=O.bBolt;}
-  Check(bAfter&&bOn&&Off2==1&&Bolts==1&&H.Phase()!=EPhase::Lift&&R.LiftNight()==0,TEXT("in the cab, stopped, the boldest gets up on the hood once and off again; the truck rolling puts it off and they run; nothing takes hold in the cab"));
+  Check(bAfter&&bOn&&Off2==1&&Bolts==1&&!R.BoltScared()&&H.Phase()!=EPhase::Lift&&R.LiftNight()==0,TEXT("in the cab, stopped, the boldest gets up on the hood once and off again; the truck rolling puts it off and they run; nothing takes hold in the cab"));
+  // (review 22 Nov) Left waiting in the cab after the hood they go of themselves: they ran, but not from the player (the game test's walk
+  // at them asks for BoltScared, so that this end never passes for it).
+  Run(H,In,MeetMax+BoltSeconds+1,[](const FOut&){});
+  Check(H.Phase()==EPhase::Done&&H.LastEnd()==EEnd::Bolted&&!H.BoltScared()&&H.TrailNight()==36,TEXT("waited out after the hood they go of themselves: the end kept (they ran) and that it was not the player who sent them"));
  }
  // Out of the cab in the middle of it: the others run for the brush, the boldest holds its ground; the lamp on it close is its face.
  {
@@ -612,6 +621,17 @@ bool FS47Haulroad::SelfTest(TArray<FString>& Lines)
   In.Player=Place+FVector2D(0,-LeaveM-10);EEnd End=EEnd::None;Run(H,In,.2,[&End](const FOut& O){if(O.End!=EEnd::None)End=O.End;});
   FS47Haulroad L;FIn Il=Base(36,26.9);Run(L,Il,.2,[](const FOut&){});Il.Hour=27.05;EEnd E2=EEnd::None;Run(L,Il,.1,[&E2](const FOut& O){if(O.End!=EEnd::None)E2=O.End;});
   Check(End==EEnd::Left&&H.TrailNight()==36&&E2==EEnd::Ground&&!L.Active(),TEXT("the player leaving, they are gone (their prints go off from there); at three it stops where it is"));
+ }
+ // (review 22 Nov) Saved in the middle of a meeting (the lift: the autosave at the sight of them, or as it lets go): after a Continue that
+ // night's meeting is over, never begun a second time (no second danger from one meeting); their prints lead off from where they stood.
+ {
+  FS47Haulroad H;FIn In=Base(38,23);In.bDangerOk=true;bool bLifted=false;
+  for(double T=0;T<40&&!bLifted;T+=.05)bLifted=H.Step(.05,In).bGrab;
+  const bool bOpen=H.Active()&&H.DoneNight()!=38;
+  FS47Haulroad L;L.Load(S47J::Read(S47J::Write(H.Save())));
+  int32 Again=0;Run(L,In,2,[&Again](const FOut& O){Again+=O.bAppear;});
+  Check(bLifted&&bOpen&&Again==0&&L.Phase()==EPhase::Done&&L.DoneNight()==38&&L.Met()==1&&L.LiftNight()==38&&L.TrailNight()==38&&Dist(L.TrailStart(),H.StoodAt(0))<.01,
+   TEXT("saved in the middle of a meeting: after a Continue that night's meeting is over and not begun again; their prints lead off from where they stood"));
  }
  // The leavings until the next evening, the trail toward the den, the bearing; all of it kept across a Continue.
  {

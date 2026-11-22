@@ -102,8 +102,13 @@ struct FS47HaulWorld
  FC Post[S47HaulroadPlayLocal::PostParts];
  // Where the leavings were posed (world, Three), so that the finds need no lookup each frame; and for which night.
  FVector StoodAt[NF]={FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector};
- FVector TrailEnd=FVector::ZeroVector,DenAt=FVector::ZeroVector,HairAt=FVector::ZeroVector;
+ FVector TrailEnd=FVector::ZeroVector,DenAt=FVector::ZeroVector,HairAt=FVector::ZeroVector,TrailFrom=FVector::ZeroVector,PostBase=FVector::ZeroVector;
  int32 StoodPosed=-1,TrailPosed=-1;bool bDenPosed=false,bPostPosed=false,bStoodNear=false,bTrailNear=false,bDenNear=false,bPostNear=false;
+ // The catalogue's two places, found once by name (its list is fixed once built and its pointers stay good: S47EventPlaces.h); found
+ // again only if that list is another. Not cleared with the parts.
+ const FS47EventPlace* PlacePl=nullptr;const FS47EventPlace* DenPl=nullptr;const FS47EventPlace* PlacesData=nullptr;int32 PlacesNum=-1;
+ // The night's room for a danger, read twice a second while they are out (not each frame), and the last answer said in the log.
+ double RoomIn=0;bool bRoom=false;int8 RoomSaid=-1;
  FVector2D Was[NF]={FVector2D::ZeroVector,FVector2D::ZeroVector,FVector2D::ZeroVector};
  double Yaw[NF]={0,0,0};
  double TipTry=0,CbNext=0,ClawNext=0,RabbitAge=-1;
@@ -225,7 +230,7 @@ bool FS47Happenings::HaulroadAt(int32 Which,FVector2D& Out) const
  case 0:Out=Place;return true;
  case 1:Out=Den;return true;
  case 2:if(Haul.TrailNight()<=0)return false;Out=FS47Haulroad::TrailPoint(Haul.TrailStart(),Den,FS47Haulroad::TrailPrints-1);return true;
- case 3:Out=Place+FVector2D(-FS47Haulroad::SideOf(Place)*4.,7.);return true;
+ case 3:Out=FS47Haulroad::PostFor(Place);return true;
  default:break;
  }
  if(Which>=4&&Which<4+Haul.Stood()){Out=Haul.StoodAt(Which-4);return true;}
@@ -280,84 +285,135 @@ void FS47Happenings::StepHaulroad(double Dt)
  using namespace S47HaulroadPlayLocal;
  auto* F=M->Freeform.Get();
  if(!F||!F->EventPlaces||!M->World||!M->Web||!M->Player||!M->Web->IsLoaded())return;
- const FS47EventPlace* Pl=F->EventPlaces->Find(FS47Haulroad::Places[0]);
- if(!Pl)return;
- if(!HaulW.IsValid())HaulW=MakeShared<FS47HaulWorld>();
- FS47HaulWorld& Hw=*HaulW;
- const FS47EventPlace* DenPl=F->EventPlaces->Find(FS47Haulroad::Places[2]);
- const FVector2D Place(Pl->X,Pl->Z),Den=DenPl?FVector2D(DenPl->X,DenPl->Z):FVector2D(750,1100);
  const double Clock=F->Clock(),Hr=HourOfNight(Clock);
  const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const bool bOn=FS47Haulroad::Enabled();
+ // Review 22 Nov: what it measures (the camera, the road's frame, the truck, the CB, the night's room, the gate) only in its hours on
+ // its own nights (or the test's and F10's), in the trucker's evening until he is heard, in a meeting, or while the lift or the jackrabbits
+ // run; what it draws only while its leavings are (the den for good once met). Without either nothing more is read off the world this
+ // frame: every other night and day of a game. (Its Step, not asked between, takes up a new night when next asked: S47Haulroad.cpp.)
+ const bool bRunning=HaulW.IsValid()&&(HaulW->bLift||HaulW->RabbitAge>=0);
+ const bool bTheirs=bOn&&FS47Haulroad::NightOpen(Night)&&(bHaulTest||FS47Haulroad::TheirNight(F->Seed(),Night));
+ const bool bMeasure=Haul.Active()||bRunning||(bTheirs&&FS47Haulroad::HourOpen(Hr))||(bOn&&Haul.TipDue(Night,Hr));
+ const bool bLeft=bOn&&(Haul.StoodNow(Clock)||Haul.TrailNow(Clock)||Haul.HoodNow(Clock)||Haul.DenThere());
+ if(!bMeasure&&!bLeft)
+ {
+  if(HaulW.IsValid()&&HaulW->bBuilt)HaulW->Clear(); // nothing of it wanted now (switched off, or F10's reset): its parts go
+  return;
+ }
+ if(!HaulW.IsValid())HaulW=MakeShared<FS47HaulWorld>();
+ FS47HaulWorld& Hw=*HaulW;
+ {
+  const TArray<FS47EventPlace>& Listed=F->EventPlaces->All();
+  if(Hw.PlacesData!=Listed.GetData()||Hw.PlacesNum!=Listed.Num())
+  {
+   Hw.PlacesData=Listed.GetData();Hw.PlacesNum=Listed.Num();
+   Hw.PlacePl=F->EventPlaces->Find(FS47Haulroad::Places[0]);Hw.DenPl=F->EventPlaces->Find(FS47Haulroad::Places[2]);
+  }
+ }
+ const FS47EventPlace* Pl=Hw.PlacePl;
+ if(!Pl)return;
+ const FS47EventPlace* DenPl=Hw.DenPl;
+ const FVector2D Place(Pl->X,Pl->Z),Den=DenPl?FVector2D(DenPl->X,DenPl->Z):FVector2D(750,1100);
  const bool bLive=bHaulTest||(F->RulesLive()&&!F->InTutorial());
- const FString Here=M->Web->Area();
+ // (the area as FS47Happenings::Step has just read it, LastArea, rather than another copy of it each frame)
+ const FString& Here=LastArea;
  const bool bGround=OnRoadGround(Here);
  if(Hw.bBuilt&&Hw.Area!=Here)Hw.Clear(); // another area: its parts go, and are made again where they are wanted
  const bool bDay=Daylight(Clock);
  US47Audio* A=M->Audio?M->Audio.Get():nullptr;
- // ---- 1 the trucker's word on nineteen, the evenings of the open nights, once a game (Dale passes the gist on away from a CB) ----
- if(bLive&&FS47Haulroad::Enabled()&&!bHaulTest&&Haul.TipDue(Night,Hr)&&Paced>=Hw.TipTry&&Now.Id.IsEmpty())
- {
-  Hw.TipTry=Paced+900;
-  const TWeakPtr<uint8> Guard=Alive;
-  Tip({FS47Haulroad::TipLine()},TEXT("man"),FS47Haulroad::TipPassed(),[this,Guard,Night]{if(Guard.IsValid()){Haul.TipHeard(Night);UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the trucker's word heard, night %d"),Night);}});
-  UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the trucker's word on nineteen, night %d"),Night);
- }
- // ---- what the scenario measures ----
- FS47Haulroad::FIn In;In.Seed=F->Seed();In.Night=Night;In.Hour=Hr;In.bLive=bLive;In.bForced=bHaulTest;In.Place=Place;In.Den=Den;
- {double Px=0,Pz=0;In.bWhere=PlayerRoad(Px,Pz);In.Player=FVector2D(Px,Pz);}
- In.bInTruck=Driving();
- const FS47DriveController* Cab=In.bInTruck?M->World->CabDrive():nullptr;
- In.TruckMps=Cab?Cab->Speed:0.;
- In.bOutside=In.bWhere&&(In.bInTruck||(Outdoors()&&!FS47FieldRadio::InSaroBuilding(M)));
- In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->Taken&&F->Taken->Busy())&&!SMan.Up()&&!CMan.Up()
-  &&!(F->FarmSite&&F->FarmSite->VisitWantsGround());
- FS47Truck* Truck=In.bInTruck?M->World->CabTruck():M->World->TruckHere();
+ // The camera once (as GlimpseIn has it, without the copies it makes), for the lamp, the CB's place and every SeenLit of this step.
+ const bool bCam=M->Night!=nullptr;
+ const FS47Cam Cam=FS47Cam::Of(M->Player);
+ // The truck: the cab's or the one here (for the hood and its prints).
+ FS47Truck* Truck=bMeasure||Haul.HoodNow(Clock)?(Driving()?M->World->CabTruck():M->World->TruckHere()):nullptr;
  const double HoodY=Truck&&Truck->TripoJeep()?1.:1.15,HoodZ=Truck?-Truck->HalfLength()*.5:-1.2;
- if(In.bInTruck&&Truck){double Hx=0,Hz=0;if(RoadOfWorld(Truck->LocalToWorld(FVector(0,0,HoodZ)),Hx,Hz)){In.bHood=true;In.Hood=FVector2D(Hx,Hz);}}
- FS47Cam Cam;bool bCam=false;
- if(M->Night){Cam=M->Night->GlimpseIn(true).Cam;bCam=true;}
  const auto FigureFoot=[&](int32 I,FVector& Out)
  {
   if(Haul.OnHood(I)&&Truck){Out=Truck->LocalToWorld(FVector(.08,HoodY,HoodZ));return true;}
   const FVector2D P=Haul.Pos(I);return WorldOf(P.X,P.Y,Out);
  };
+ FS47Haulroad::FIn In;
+ FS47Haulroad::FOut O;
+ if(bMeasure)
  {
-  // Seen (in view, lit, a clear line) and the lamp held on one, near.
-  const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
-  const bool bLampOn=Lamp&&Lamp->bOn&&!Lamp->Dead()&&!In.bInTruck;
-  double Best=1e9;
-  for(int32 I=0;I<Haul.Count()&&bGround;++I)
+  // ---- 1 the trucker's word on nineteen, the evenings of the open nights, once a game (Dale passes the gist on away from a CB) ----
+  if(bLive&&bOn&&!bHaulTest&&Haul.TipDue(Night,Hr)&&Paced>=Hw.TipTry&&Now.Id.IsEmpty())
   {
-   FVector Foot;if(!Haul.Up(I)||!FigureFoot(I,Foot))continue;
-   const FVector Chest=Foot+FVector(0,Hw.BodyH*.6,0);
-   if(Haul.OnHood(I)||SeenLit(Chest,140,34,0))In.SeenMask|=uint8(1u<<I);
-   if(bLampOn&&bCam)
+   Hw.TipTry=Paced+900;
+   const TWeakPtr<uint8> Guard=Alive;
+   Tip({FS47Haulroad::TipLine()},TEXT("man"),FS47Haulroad::TipPassed(),[this,Guard,Night]{if(Guard.IsValid()){Haul.TipHeard(Night);UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the trucker's word heard, night %d"),Night);}});
+   UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the trucker's word on nineteen, night %d"),Night);
+  }
+  // ---- what the scenario measures ----
+  In.Seed=F->Seed();In.Night=Night;In.Hour=Hr;In.bLive=bLive;In.bForced=bHaulTest;In.Place=Place;In.Den=Den;
+  {double Px=0,Pz=0;In.bWhere=PlayerRoad(Px,Pz);In.Player=FVector2D(Px,Pz);}
+  In.bInTruck=Driving();
+  const FS47DriveController* Cab=In.bInTruck?M->World->CabDrive():nullptr;
+  In.TruckMps=Cab?Cab->Speed:0.;
+  In.bOutside=In.bWhere&&(In.bInTruck||(Outdoors()&&!FS47FieldRadio::InSaroBuilding(M)));
+  In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->Taken&&F->Taken->Busy())&&!SMan.Up()&&!CMan.Up()
+   &&!(F->FarmSite&&F->FarmSite->VisitWantsGround());
+  if(In.bInTruck&&Truck){double Hx=0,Hz=0;if(RoadOfWorld(Truck->LocalToWorld(FVector(0,0,HoodZ)),Hx,Hz)){In.bHood=true;In.Hood=FVector2D(Hx,Hz);}}
+  {
+   // Seen (in view, lit, a clear line) and the lamp held on one, near.
+   const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
+   const bool bLampOn=Lamp&&Lamp->bOn&&!Lamp->Dead()&&!In.bInTruck;
+   double Best=1e9;
+   for(int32 I=0;I<Haul.Count()&&bGround;++I)
    {
-    const FVector To=Chest-Cam.Pos;const double D=To.Size();
-    const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));
-    if(D<=FS47Haulroad::LampM&&Off<=12&&D<Best&&SeenLit(Chest,FS47Haulroad::LampM+2,14,0)){Best=D;In.LitFig=I;}
+    FVector Foot;if(!Haul.Up(I)||!FigureFoot(I,Foot))continue;
+    const FVector Chest=Foot+FVector(0,Hw.BodyH*.6,0);
+    if(Haul.OnHood(I)||SeenLit(Cam,Chest,140,34,0))In.SeenMask|=uint8(1u<<I);
+    if(bLampOn&&bCam)
+    {
+     const FVector To=Chest-Cam.Pos;const double D=To.Size();
+     const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));
+     if(D<=FS47Haulroad::LampM&&Off<=12&&D<Best&&SeenLit(Cam,Chest,FS47Haulroad::LampM+2,14,0)){Best=D;In.LitFig=I;}
+    }
    }
   }
+  // The night's room for a danger: its count against the week's limit (today's row: from night 22, two), close contact allowed here and
+  // now (the tiers), and the rhythm's own rules for a danger (review 22 Nov): no rest running after the last meeting or a taking (rest_after),
+  // and not on a night something humorous came. Read while they are out (it is read only then), twice a second.
+  if(Haul.Active())
+  {
+   Hw.RoomIn-=FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.;
+   if(Hw.RoomIn<=0)
+   {
+    Hw.RoomIn=.5;
+    int32 Limit=1;double Rest=0;
+    if(F->Director&&M->Rhythm)
+    {
+     FS47RhythmNow Rn;Rn.Day=F->Day();Rn.AssessDay=M->Rhythm->Data().AssessNow();F->Director->FillRhythm(Rn);
+     Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);Rest=Rn.RestLeft;
+    }
+    const int32 Tonight=F->Director?F->Director->DangerTonight():0;
+    const bool bTier=S47NightTiers::AllowsAt(ES47Allowed::Full,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,Night,F->AwayOutdoorsNow());
+    const bool bHumor=HumorTonight();
+    Hw.bRoom=(Limit<0||Tonight<Limit)&&bTier&&Rest<=0&&!bHumor;
+    if(int8(Hw.bRoom)!=Hw.RoomSaid)
+    {
+     Hw.RoomSaid=int8(Hw.bRoom);
+     UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the night's room for a danger %s (%d of %d tonight, close contact %s, the rhythm's rest %.0f s%s)"),Hw.bRoom?TEXT("open"):TEXT("shut"),
+      Tonight,Limit,bTier?TEXT("allowed"):TEXT("not yet"),Rest,bHumor?TEXT(", a humorous night"):TEXT(""));
+    }
+   }
+   In.bDangerOk=Hw.bRoom;
+  }
+  else{Hw.RoomIn=0;Hw.RoomSaid=-1;}
+  In.bProvoked=F->Attention&&F->Attention->Score()>=FS47Attention::ProvokedAt;
+  // The taking asked only now (each logs a refusal): FS47Taken's gate, and the rhythm's "taken" as FS47Taken::Begin asks it (review 22 Nov:
+  // TakeNow from nothing does not): its ground, its rest after a taking or a danger, the night's limit.
+  if(Haul.TakeWanted()&&F->Taken)In.bTakeOk=F->Taken->Gate(false)&&(!M->Rhythm||M->Rhythm->Allow(TEXT("taken")));
+  In.bRecording=F->Tape&&F->Tape->Recording()&&(In.bInTruck||(Truck&&AwayFrom(Truck->Position)<6));
+  In.bCbNear=CanHearCb();
+  const FS47Haulroad::EPhase Was=Haul.Phase();
+  O=Haul.Step(Dt,In);
+  if(Haul.Phase()!=Was)
+   UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad phase %s -> %s, night %d %s, the player %.0f m from the pull-off%s%s"),FS47Haulroad::PhaseName(Was),FS47Haulroad::PhaseName(Haul.Phase()),Night,*S47Hap::ClockText(Clock),
+    In.bWhere?FVector2D::Distance(In.Player,Place):-1.,In.bInTruck?TEXT(", in the truck"):TEXT(", on foot"),In.bDangerOk?TEXT(", the night has room for a danger"):TEXT(""));
  }
- // The night's room for a danger: its count against the week's limit, and close contact allowed here and now (the tiers). Asked only
- // while they are out (it is read only then).
- if(Haul.Active())
- {
-  int32 Limit=1;
-  if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
-  const int32 Tonight=F->Director?F->Director->DangerTonight():0;
-  const bool bTier=S47NightTiers::AllowsAt(ES47Allowed::Full,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,Night,F->AwayOutdoorsNow());
-  In.bDangerOk=(Limit<0||Tonight<Limit)&&bTier;
- }
- In.bProvoked=F->Attention&&F->Attention->Score()>=FS47Attention::ProvokedAt;
- if(Haul.TakeWanted()&&F->Taken)In.bTakeOk=F->Taken->Gate(false); // asked only now (the gate logs a refusal)
- In.bRecording=F->Tape&&F->Tape->Recording()&&(In.bInTruck||(Truck&&AwayFrom(Truck->Position)<6));
- In.bCbNear=CanHearCb();
- const FS47Haulroad::EPhase Was=Haul.Phase();
- const FS47Haulroad::FOut O=Haul.Step(Dt,In);
- if(Haul.Phase()!=Was)
-  UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad phase %s -> %s, night %d %s, the player %.0f m from the pull-off%s%s"),FS47Haulroad::PhaseName(Was),FS47Haulroad::PhaseName(Haul.Phase()),Night,*S47Hap::ClockText(Clock),
-   In.bWhere?FVector2D::Distance(In.Player,Place):-1.,In.bInTruck?TEXT(", in the truck"):TEXT(", on foot"),In.bDangerOk?TEXT(", the night has room for a danger"):TEXT(""));
  const auto Clk=[Clock]{return S47Hap::ClockText(Clock);};
  const auto Tag=[F,Night](const FString& K,S47Dossier::EType Type){F->TagEvidence(K,Folder,Type,Night);};
  // ---- 1 the way there: the CB's dead keying, the stall, the jackrabbits ----
@@ -411,7 +467,7 @@ void FS47Happenings::StepHaulroad(double Dt)
    if(bAt)PoseProp(*R,Foot+FVector(0,.22*FMath::Abs(FMath::Sin(Hw.RabbitAge*9.)),0),FMath::Atan2(Hw.RabbitDir.X,Hw.RabbitDir.Y));
    if(bRun||Now.Id.IsEmpty())ShowProp(*R,bRun&&bAt);
   }
-  if(R&&bRun&&bAt&&!F->HasFinding(Key(TEXT("animals"),Night))&&SeenLit(Foot+FVector(0,.3,0),130,40,LitGround,TEXT("rabbits")))
+  if(R&&bRun&&bAt&&!F->HasFinding(Key(TEXT("animals"),Night))&&SeenLit(Cam,Foot+FVector(0,.3,0),130,40,LitGround,TEXT("rabbits")))
   {
    F->RecordEvidence(Key(TEXT("animals"),Night),FS47Haulroad::AnimalsRecord(Clk()));Tag(Key(TEXT("animals"),Night),S47Dossier::EType::Animals);
    Deed(TEXT("You saw jackrabbits bolt off the shoulder below Caliche."));
@@ -510,6 +566,9 @@ void FS47Happenings::StepHaulroad(double Dt)
   const FString K=Key(bLunge?TEXT("grabbed"):TEXT("lifted"),Night);
   F->RecordEvidence(K,bLunge?FS47Haulroad::LungeRecord(Clk()):FS47Haulroad::LiftRecord(Clk()));
   Deed(bLunge?TEXT("You went for one of them on the road south of Caliche."):TEXT("One of them on the road south of Caliche took hold of you."));
+  // The rest after a danger met, for everyone after it (as FS47Rhythm::Ended gives a danger: the scenario has no row of its own in the
+  // rhythm's file to be begun and ended by; its count is the NoteDanger above).
+  if(F->Director&&F->RulesLive())F->Director->RestFor((M->Rhythm?M->Rhythm->Data().RestDanger:170.)*(ExposedNow()?FS47Exposed::RestScale:1.));
   UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: let go, the player down (%s)"),bLunge?TEXT("the lunge"):TEXT("the lift"));
   M->RequestAutosave();
  }
@@ -521,7 +580,7 @@ void FS47Happenings::StepHaulroad(double Dt)
   UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: the lift does not let go (%s), night %d %s"),bTook?TEXT("FS47Taken::TakeNow, the small ones' terms"):TEXT("the taking was refused: nothing taken"),Night,*Clk());
   M->RequestAutosave();
  }
- if(O.bBolt)UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: they all run, toward the east wash (their prints from %.0f %.0f)"),Haul.BoltFrom().X,Haul.BoltFrom().Y);
+ if(O.bBolt)UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: they all run, toward the east wash (their prints from %.0f %.0f)%s"),Haul.BoltFrom().X,Haul.BoltFrom().Y,Haul.BoltScared()?TEXT(", sent by the player going at them"):TEXT(""));
  if(O.End!=FS47Haulroad::EEnd::None)
  {
   UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad: over (%s), night %d %s"),FS47Haulroad::EndName(O.End),Night,*Clk());
@@ -529,7 +588,7 @@ void FS47Happenings::StepHaulroad(double Dt)
  }
  // ---- the drawing: the figures and their eyes ----
  // (s47.scen.Haulroad 0: nothing of it is drawn, not even what an older save remembers.)
- if(!FS47Haulroad::Enabled()){if(Hw.bBuilt)Hw.HideAll();return;}
+ if(!bOn){if(Hw.bBuilt)Hw.HideAll();return;}
  const bool bWanted=bGround&&(Haul.Active()||Haul.StoodNow(Clock)||Haul.TrailNow(Clock)||Haul.HoodNow(Clock)||Haul.DenThere());
  if(bWanted&&!Hw.bBuilt)Hw.Build(M->Web.Get());
  if(!Hw.bBuilt)return;
@@ -563,7 +622,7 @@ void FS47Happenings::StepHaulroad(double Dt)
    const double H=Hw.BodyH;
    Mid=OnFigure(Foot,Hw.Yaw[I],FVector(0,H*.8-(bCov?FS47Haulroad::CoverSink:0.),H*.13));
    const double D=bCam?FVector::Distance(Cam.Pos,Mid):1e9;
-   const bool bLit=Haul.OnHood(I)||SeenLit(Mid,160,45,0);
+   const bool bLit=Haul.OnHood(I)||SeenLit(Cam,Mid,160,45,0);
    Level=EyesK*(bLit?(Haul.OnHood(I)?.8:1.):bUp&&D<16?.12:0.);
    const double Size=FMath::Clamp(D*.0011,.022,.1);
    for(int32 K=0;K<2;++K)if(UStaticMeshComponent* E=Hw.Eye[I][K].Get())
@@ -580,17 +639,18 @@ void FS47Happenings::StepHaulroad(double Dt)
   }
  }
  // ---- 4 what they leave: the prints where they stood, the trail, the hood, the post and its hair, the holes in the wash ----
+ // Each is posed where it is wanted, and again once the player first comes near (the ground under them measured then); between, where it
+ // was posed is where it is near, so that the ground is not looked up each frame (review 22 Nov).
  const auto Lay=[this](const FVector2D& At2,FVector& Out){return WorldOf(At2.X,At2.Y,Out);};
  const FVector Me=PlayerAt();
  const auto Near=[&Me](const FVector& P,double M2){return FVector2D::Distance(FVector2D(Me.X,Me.Z),FVector2D(P.X,P.Z))<M2;};
  {
   const bool bShow=bGround&&Haul.StoodNow(Clock);
-  const FVector2D First=Haul.Stood()>0?Haul.StoodAt(0):Place;
-  FVector Anchor;const bool bAnchor=bShow&&Lay(First,Anchor);
-  const bool bClose=bAnchor&&Near(Anchor,300);
-  if(bShow&&(Hw.StoodPosed!=Haul.StoodNight()||(bClose&&!Hw.bStoodNear)))
+  const bool bPosed=Hw.StoodPosed==Haul.StoodNight();
+  const bool bClose=bShow&&bPosed&&Near(Hw.StoodAt[0],300);
+  if(bShow&&(!bPosed||(bClose&&!Hw.bStoodNear)))
   {
-   Hw.StoodPosed=Haul.StoodNight();Hw.bStoodNear=bClose;
+   Hw.StoodPosed=Haul.StoodNight();
    for(int32 S=0;S<FS47HaulWorld::NF;++S)
    {
     const bool bHas=S<Haul.Stood();FVector C0;
@@ -605,11 +665,12 @@ void FS47Happenings::StepHaulroad(double Dt)
      PoseC(C,P,Yw+(K%2?.12:-.12),FVector(.12,.018,.19));
     }
    }
+   Hw.bStoodNear=Near(Hw.StoodAt[0],300);
   }
   for(int32 I=0;I<FS47HaulWorld::NF*StoodPrints;++I)ShowC(Hw.Stood[I].Get(),bShow&&I/StoodPrints<Haul.Stood());
   // Found close by the lamp or by day, on foot.
   if(bShow&&!Driving()&&Haul.PrintsFound<Haul.StoodNight())
-   for(int32 S=0;S<Haul.Stood();++S)if(Near(Hw.StoodAt[S],FS47Haulroad::FoundM)&&SeenLit(Hw.StoodAt[S]+FVector(0,.05,0),FS47Haulroad::FoundM+2,50,LitGround))
+   for(int32 S=0;S<Haul.Stood();++S)if(Near(Hw.StoodAt[S],FS47Haulroad::FoundM)&&SeenLit(Cam,Hw.StoodAt[S]+FVector(0,.05,0),FS47Haulroad::FoundM+2,50,LitGround))
    {
     Haul.PrintsFound=Haul.StoodNight();const FString K=Key(TEXT("prints"),Haul.StoodNight());
     F->RecordEvidence(K,FS47Haulroad::PrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.StoodNight());
@@ -620,11 +681,12 @@ void FS47Happenings::StepHaulroad(double Dt)
  }
  {
   const bool bShow=bGround&&Haul.TrailNow(Clock);
-  FVector Anchor;const bool bAnchor=bShow&&Lay(Haul.TrailStart(),Anchor);
-  const bool bClose=bAnchor&&Near(Anchor,300);
-  if(bShow&&(Hw.TrailPosed!=Haul.TrailNight()||(bClose&&!Hw.bTrailNear)))
+  const bool bPosed=Hw.TrailPosed==Haul.TrailNight();
+  const bool bClose=bShow&&bPosed&&Near(Hw.TrailFrom,300);
+  if(bShow&&(!bPosed||(bClose&&!Hw.bTrailNear)))
   {
-   Hw.TrailPosed=Haul.TrailNight();Hw.bTrailNear=bClose;
+   Hw.TrailPosed=Haul.TrailNight();
+   if(!Lay(Haul.TrailStart(),Hw.TrailFrom))Hw.TrailFrom=FVector::ZeroVector;
    for(int32 I=0;I<FS47Haulroad::TrailPrints;++I)
    {
     double Yw=0;const FVector2D P2=FS47Haulroad::TrailPoint(Haul.TrailStart(),Den,I,&Yw);
@@ -632,9 +694,10 @@ void FS47Happenings::StepHaulroad(double Dt)
     if(I==FS47Haulroad::TrailPrints-1)Hw.TrailEnd=P;
     PoseC(Hw.Trail[I].Get(),P+FVector(0,.005,0),Yw,FVector(.12,.018,.19));
    }
+   Hw.bTrailNear=Near(Hw.TrailFrom,300);
   }
   for(int32 I=0;I<FS47Haulroad::TrailPrints;++I)ShowC(Hw.Trail[I].Get(),bShow);
-  if(bShow&&!Driving()&&Haul.TrailFound<Haul.TrailNight()&&!Hw.TrailEnd.IsZero()&&Near(Hw.TrailEnd,FS47Haulroad::TrailFoundM)&&SeenLit(Hw.TrailEnd+FVector(0,.05,0),FS47Haulroad::TrailFoundM+3,50,LitGround))
+  if(bShow&&!Driving()&&Haul.TrailFound<Haul.TrailNight()&&!Hw.TrailEnd.IsZero()&&Near(Hw.TrailEnd,FS47Haulroad::TrailFoundM)&&SeenLit(Cam,Hw.TrailEnd+FVector(0,.05,0),FS47Haulroad::TrailFoundM+3,50,LitGround))
   {
    Haul.TrailFound=Haul.TrailNight();const FString K=Key(TEXT("trail"),Haul.TrailNight());
    F->RecordEvidence(K,FS47Haulroad::TrailRecord(Clk(),WayWord(FS47Haulroad::Az(Haul.TrailStart(),Den)),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.TrailNight());
@@ -659,7 +722,7 @@ void FS47Happenings::StepHaulroad(double Dt)
   if(bShow&&!Driving()&&Haul.HoodFound<Haul.HoodNight())
   {
    const FVector Mid=Truck->LocalToWorld(FVector(0,HoodY,HoodZ));
-   if(Near(Mid,3.)&&SeenLit(Mid,5,55,LitGround))
+   if(Near(Mid,3.)&&SeenLit(Cam,Mid,5,55,LitGround))
    {
     Haul.HoodFound=Haul.HoodNight();const FString K=Key(TEXT("hoodprints"),Haul.HoodNight());
     F->RecordEvidence(K,FS47Haulroad::HoodPrintsRecord(Clk(),bDay));F->TagEvidence(K,Folder,S47Dossier::EType::Ground,Haul.HoodNight());
@@ -672,19 +735,18 @@ void FS47Happenings::StepHaulroad(double Dt)
  {
   // The reflector post at the pull-off's edge, a tuft of their hair on its bolt at knee height, once they have been met.
   const bool bShow=bGround&&Haul.Met()>0;
-  FVector2D PostAt2;HaulroadAt(3,PostAt2);
-  FVector Base;const bool bBase=bShow&&Lay(PostAt2,Base);
-  const bool bClose=bBase&&Near(Base,300);
-  if(bBase&&(!Hw.bPostPosed||(bClose&&!Hw.bPostNear)))
+  const bool bClose=bShow&&Hw.bPostPosed&&Near(Hw.PostBase,300);
+  FVector Base;
+  if(bShow&&(!Hw.bPostPosed||(bClose&&!Hw.bPostNear))&&Lay(FS47Haulroad::PostFor(Place),Base))
   {
-   Hw.bPostPosed=true;Hw.bPostNear=bClose;
+   Hw.bPostPosed=true;Hw.PostBase=Base;Hw.bPostNear=Near(Base,300);
    PoseC(Hw.Post[0].Get(),Base+FVector(0,.55,0),0,FVector(.06,.55,.06));
    PoseC(Hw.Post[1].Get(),Base+FVector(0,1.0,.035),0,FVector(.05,.07,.012));
    Hw.HairAt=Base+FVector(0,.45,.04);
    for(int32 I=2;I<PostParts;++I)PoseC(Hw.Post[I].Get(),Hw.HairAt+FVector((I-3)*.018,-.02*(I%2),0),.4*(I-3),FVector(.012,.07,.012));
   }
-  for(int32 I=0;I<PostParts;++I)ShowC(Hw.Post[I].Get(),bShow&&bBase);
-  if(bShow&&bBase&&!Driving()&&Haul.HairFound==0&&Near(Hw.HairAt,3.5)&&SeenLit(Hw.HairAt,5,45,LitGround))
+  for(int32 I=0;I<PostParts;++I)ShowC(Hw.Post[I].Get(),bShow&&Hw.bPostPosed);
+  if(bShow&&Hw.bPostPosed&&!Driving()&&Haul.HairFound==0&&Near(Hw.HairAt,3.5)&&SeenLit(Cam,Hw.HairAt,5,45,LitGround))
   {
    Haul.HairFound=Night;const FString K=Key(TEXT("hair"),Night);
    F->RecordEvidence(K,FS47Haulroad::HairRecord(Clk()));Tag(K,S47Dossier::EType::Ground);
@@ -696,11 +758,11 @@ void FS47Happenings::StepHaulroad(double Dt)
  {
   // The holes in the east wash's cut bank where their prints lead: there for good once they have been met.
   const bool bShow=bGround&&Haul.DenThere();
-  FVector Mid;const bool bMid=bShow&&Lay(Den,Mid);
-  const bool bClose=bMid&&Near(Mid,300);
-  if(bMid&&(!Hw.bDenPosed||(bClose&&!Hw.bDenNear)))
+  const bool bClose=bShow&&Hw.bDenPosed&&Near(Hw.DenAt,300);
+  FVector Mid;
+  if(bShow&&(!Hw.bDenPosed||(bClose&&!Hw.bDenNear))&&Lay(Den,Mid))
   {
-   Hw.bDenPosed=true;Hw.bDenNear=bClose;Hw.DenAt=Mid;
+   Hw.bDenPosed=true;Hw.DenAt=Mid;Hw.bDenNear=Near(Mid,300);
    // In a row across the way they came (their faces to the pull-off), each a dark mouth low in the bank with its dirt fanned out.
    const double Yw=FMath::Atan2(Place.X-Den.X,Place.Y-Den.Y);
    for(int32 I=0;I<DenHoles;++I)
@@ -711,8 +773,8 @@ void FS47Happenings::StepHaulroad(double Dt)
    }
    for(int32 I=DenHoles*2;I<DenParts;++I)PoseC(Hw.Den[I].Get(),OnFigure(Mid,Yw,FVector(-.18+.36*(I-DenHoles*2),.3,.28)),.5*I,FVector(.012,.08,.012));
   }
-  for(int32 I=0;I<DenParts;++I)ShowC(Hw.Den[I].Get(),bShow&&bMid);
-  if(bShow&&bMid&&!Driving()&&Haul.DenFound==0&&Near(Hw.DenAt,FS47Haulroad::DenFoundM)&&SeenLit(Hw.DenAt+FVector(0,.3,0),FS47Haulroad::DenFoundM+4,45,LitGround))
+  for(int32 I=0;I<DenParts;++I)ShowC(Hw.Den[I].Get(),bShow&&Hw.bDenPosed);
+  if(bShow&&Hw.bDenPosed&&!Driving()&&Haul.DenFound==0&&Near(Hw.DenAt,FS47Haulroad::DenFoundM)&&SeenLit(Cam,Hw.DenAt+FVector(0,.3,0),FS47Haulroad::DenFoundM+4,45,LitGround))
   {
    Haul.DenFound=Night;
    F->RecordEvidence(TEXT("haulroad_den"),FS47Haulroad::DenRecord(Clk()));F->TagEvidence(TEXT("haulroad_den"),Folder,S47Dossier::EType::Ground,Night);

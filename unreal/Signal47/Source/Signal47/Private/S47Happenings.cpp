@@ -1664,8 +1664,12 @@ void FS47Happenings::Room6Card(FProp& P,bool bWindow)
 }
 bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
 {
- if(!M||!M->Night||!M->Freeform||!M->World||!Seen(At,Range,Deg))return false;
- const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+ return M&&M->Night&&SeenLit(M->Night->GlimpseIn(true).Cam,At,Range,Deg,How,Own);
+}
+// SCEN-HAULROAD-20261122 (review): the same with the camera the caller has read once (GlimpseIn copies the area and makes its ground each time).
+bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
+{
+ if(!M||!M->Night||!M->Freeform||!M->World||!S47Facing(Cam,At,Range,Deg))return false;
  FLightOn L;L.Hour=S47Hap::HourOf(M->Freeform->Clock());L.bOwn=(How&LitOwn)!=0;
  const FVector To=At-Cam.Pos;const double Dist=To.Size();
  const auto Off=[](const FVector& Dir,const FVector& V){return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Dir.GetSafeNormal(),V.GetSafeNormal()),-1.,1.)));};

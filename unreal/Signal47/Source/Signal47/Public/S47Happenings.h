@@ -999,6 +999,7 @@ private:
  // How: what light it can be seen by, LitOwn / LitSky / LitGround. Own: the prop kind that is the thing, not in the way of itself.
  static constexpr uint32 LitOwn=1,LitSky=2,LitGround=4;
  bool SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const;
+ bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several
  FVector Eye() const;
  const FSite* SiteOf(const FString& Kind) const;
  FSite* SiteOf(const FString& Kind);

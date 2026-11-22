@@ -98,6 +98,8 @@ public:
  static int32 CountFor(int32 Seed,int32 Night);
  // The dark side of the highway at the place: +1 east, -1 west (the pull-off's own side).
  static double SideOf(const FVector2D& Place){return Place.X<0?-1.:1.;}
+ // The reflector post at the pull-off's edge (its hair), road-local.
+ static FVector2D PostFor(const FVector2D& Place){return Place+FVector2D(-SideOf(Place)*4.,7.);}
  // Where the Index-th stands first, road-local: on the shoulder between the blacktop and the pull-off, in the lights' throw.
  static FVector2D SpotFor(int32 Seed,int32 Night,int32 Index,const FVector2D& Place);
  // From A toward B, Metres along (never past B).
@@ -169,6 +171,10 @@ public:
  // The gate is asked only now: the boldest at the player's leg, the player still, provoked, the night's room for it.
  bool TakeWanted() const{return bTakeWanted;}
  FVector2D BoltFrom() const{return BoltAt;}
+ // How the last meeting ended (None while one is under way or none yet tonight), and whether their run was from the player going at
+ // them (within ScareM at ScareMps: the walk at them), not of themselves (AfterSeconds, MeetMax, the hood, the lift let go).
+ EEnd LastEnd() const{return EndWas;}
+ bool BoltScared() const{return bScared;}
  // The game's leavings and finds.
  int32 Met() const{return MetCount;}
  int32 FirstMet() const{return FirstMetNight;}
@@ -198,6 +204,8 @@ public:
  void EndTonight(int32 Night){DoneN=Night;}
  // F10: as if they had been met once (their holes in the wash and the post's hair are there).
  void DevMet(int32 Night){if(MetCount==0)MetCount=1;if(FirstMetNight==0)FirstMetNight=Night;}
+ // A meeting under way is saved over (review 22 Nov): after a Continue that night's meeting is done, and their prints lead off from where
+ // they were, as Finish has it; it is never begun a second time the same night.
  S47J::FObj Save() const;
  void Load(const S47J::FObj& O);
  void Reset(){*this=FS47Haulroad();}
@@ -233,14 +241,15 @@ private:
  FVector2D TrailAt=FVector2D::ZeroVector,BoltAt=FVector2D::ZeroVector,PlayerWas=FVector2D::ZeroVector;
  double MeetFor=0,StillFor=0,ComeNext=0,HeldFor=0,LitFor=0,BoldFor=0,HoodFor=0,AfterFor=0,LiftT=0,GrabFor=0,TapeFor=0,BoltFor=0,PlayerMps=0,TowardMps=0,NearestWas=-1,MoveFor=0;
  FVector2D Vel=FVector2D::ZeroVector; // the player's own velocity on the ground, smoothed (road-local m/s)
- bool bStalled=false,bFled=false,bHoodDone=false,bWasInTruck=false,bPlayerWas=false,bLungeLift=false,bTakeWanted=false,bLitOne=false;
+ bool bStalled=false,bFled=false,bHoodDone=false,bWasInTruck=false,bPlayerWas=false,bLungeLift=false,bTakeWanted=false,bLitOne=false,bScared=false;
+ EEnd EndWas=EEnd::None;
  int32 NearIdx=-1,LiftIdx=0,TurnIdx=0;
  bool bLiftOn=false,bCabWas=false;
  EEnd BoltWhy=EEnd::Bolted;
  void Appear(const FIn& In,FOut& O);
  void HideAll(const FIn& In,int32 Except);
  void SendToCover(const FIn& In,int32 I);
- void StartBolt(const FIn& In,FOut& O);
+ void StartBolt(const FIn& In,FOut& O,bool bAtThem=false);
  void Finish(FOut& O,EEnd Why,int32 Night);
  void Move(FFig& F,double Dt);
 };

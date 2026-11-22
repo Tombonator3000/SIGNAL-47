@@ -26,8 +26,10 @@ public:
 private:
  US47Main* M=nullptr;
  bool bEnabled=false,bDone=false,bShotEyes=false,bShotLift=false,bBraking=false,bNextUp=false;
+ // The walk at them (stage 6): begun, and whether they were watching then; the clock of its first step.
+ bool bWalked=false,bWalkWatching=false;
  int32 Stage=0,Checks=0,Night=36;
- double Started=0,At=0,AttentionBefore=0,AttentionNext=0,EyeBefore=1.62,ClockNext=0;
+ double Started=0,At=0,AttentionBefore=0,AttentionNext=0,EyeBefore=1.62,ClockNext=0,WalkClock=0;
  FString Root,Path,LastPhase;
  TArray<FString> Phases;
  TArray<TSharedPtr<FJsonValue>> Evidence;
