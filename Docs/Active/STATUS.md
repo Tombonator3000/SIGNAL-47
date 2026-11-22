@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 22. november kl. 21:53 (d179), versjon 0.9.179
+
+- **«Natt én er én linje» står nå på** (`s47.loop.FirstHour 1`): prøven består både for den som drar ut (163/163, alle 59 hendelser) og den som blir hjemme (131/131). Dales kveldsmelding på walkien kl. 23:55 fyller den tomme strekningen.
+- **J–N lever:** pust, svai, dreining mot det de ser på, Flatwoods svever, Kelly bytter vindu i kutt, Petare glir i løpet (`s47.scen.Life`). Alle fem scenarioprøvene består (J 35, K 30, L 24, M 28, N 28).
+- **Caliche om kvelden** (`s47.town.WalkHome`, `HomeLife`): folk går hjem i skumringen, vinduene tennes etter at de er inne, TV-lys, klessnor, hund som bare bjeffer om dagen, lysene slukkes ett og ett, én nattugle.
+- **Liv i verden** (`s47.world.Life`, `s47.town.Humour`): bilene står der eierne er, harer i skumringen, fugler på ledningen, flaggermus ved lysene, prærieulvøyne i lyset; fem humorhendelser i byen om dagen.
+- **Kuspor til gipsavstøpning og røykepausen med glød** (`s47.cast.CowTracks`, `s47.pause.Smoke`).
+- **TV:** UNARIUS er standard som Tom bestemte; den oppdiktede kultsendingen ligger bak `s47.tv.Programme cult`.
+- **Skolegården:** krittet, lampa og klokka sto 2,8 m nede i betongen under plassen; de står nå på dekket (`s47.scen.SchoolYardOnFloor`), og krittet blir funnet. Ett senere steg i skolegårdsprøven er fortsatt rødt.
+- Prøver før gate: selvtest 0 feil, redningsreisen 83/83. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 20:14 (d178), versjon 0.9.178
 
 - **Økonomi (ECON-FOLLOW, Toms ja 21. nov):** vinsj ($95 fra uke 3; løs på 6 min, men lyden bærer), arbeidslys på veltebøylen ($35, L i førerhuset, gjør deg synlig), og 20 minutter ved pulten per kort (`s47.econ.FollowWinch`, `FollowWorkLights`, `FollowCardTime`). Gjørme ved vannkaret og trauet.
