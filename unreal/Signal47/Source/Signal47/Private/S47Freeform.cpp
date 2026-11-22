@@ -4999,6 +4999,10 @@ bool FS47FreeformSession::RestAt(double Target,ERest Where,bool bPaid)
  const bool bGood=WaitUntil(Target);
  if(bGood&&Where==ERest::Motel&&Room>0){Cash-=Room;Changed(FString::Printf(TEXT("A night at the Sierra Motor Court, $%d."),Room));}
  UE_LOG(LogTemp,Display,TEXT("S47: rest away from the station, kind %d: %s"),int32(Where),bGood?TEXT("slept"):TEXT("refused"));
+ // C4B-20261122: a rest had away from the station shows as the station's cot does (the creak or the room's door, the dark and back; at
+ // the motel, out at the room's door on the walk): FS47SaroCot::LieDownAway, by s47.saro.FieldCot and s47.motel.Room. The sleep and its
+ // rules are WaitUntil's, unchanged. (At the motel the night's own panel tells the rest: no words after the dark.)
+ if(bGood&&Cot&&Where!=ERest::Station)Cot->LieDownAway(Where==ERest::Motel,Where==ERest::Motel?FString():Feedback);
  RestPlace=ERest::Station;return bGood;
 }
 bool FS47FreeformSession::LiveFlow()const{return M&&M->Flow&&!M->Flow->bDevRun;}

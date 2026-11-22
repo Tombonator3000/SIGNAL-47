@@ -15,6 +15,7 @@
 #include "S47Stress.h"
 #include "S47Fatigue.h"
 #include "S47Freeform.h"
+#include "S47Openings.h"
 #include "S47Three.h"
 #include "S47Weather.h"
 #include "S47WorldLife.h"
@@ -209,6 +210,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   const S47Weather::FLive& Wx=S47Weather::Live();
   const double Daylight=M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 0.;
   SightK=S47Weather::SightScale(M->Web->MoonLightNow(),Wx.bOn?Wx.Dust:0.,Daylight,Input.bFlashlight);
+  SightK=FS47YardAlarm::SightWith(M,Feet,SightK); // C4A-SECURITY-LIGHTS-20261122: stood in a lit flood's throw, seen as a full moon shows
  }
  // LOOP-R10B (S47Stare): a meeting's own body (the director's watcher and yard hunt, a field visit: bControlled) in a live Freeform
  // night from night five, in the full tier's hours, freezes under a long stare instead of running. The shy ones that come by on

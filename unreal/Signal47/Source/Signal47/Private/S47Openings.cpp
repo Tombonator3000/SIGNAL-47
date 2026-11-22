@@ -1,4 +1,5 @@
 #include "S47Openings.h"
+#include "S47SaroClip.h"
 #include "S47LoopWeek1.h"
 #include "S47EconFollow.h"
 #include "S47PhotoOwn.h"
@@ -18,8 +19,14 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47Attention.h"
+#include "S47Weather.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "HAL/IConsoleManager.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
 
@@ -116,7 +123,17 @@ bool FS47Openings::ByMail(const FString& Id)
 }
 bool FS47Openings::InTown(const FString& Id){return Id==TEXT("flash");}
 // PHOTO-OWN-20261120: what an offer says of itself; the flash's without its pay unless s47.photo.LateTitle is 0
-const TCHAR* FS47Openings::WhatOf(const FS47KitOffer& O){return O.Id&&FCString::Strcmp(O.Id,TEXT("flash"))==0?S47PhotoOwn::FlashBlurb(S47PhotoOwn::LateTitle()):O.What;}
+// C4A-SECURITY-LIGHTS-20261122: the yard alarm's as it is with s47.saro.SecurityLights on: what the floods do, and what they cost
+namespace S47OpeningsLocal
+{
+ const TCHAR* const AlarmFloodsWhat=TEXT("Floodlights high on the station's walls, each on its own motion sensor, and an alarm horn over the control room's service door. After dark the floods throw a hard white light on whatever moves in the yard, you too, and they can be seen from a long way off; a switch at the alarm box puts them out. The horn goes for anything within fifty yards of the station. It warns you and stops nothing. Sometimes it goes dead in the middle of an alarm; a fuse at its box fixes it.");
+}
+const TCHAR* FS47Openings::WhatOf(const FS47KitOffer& O)
+{
+ if(O.Id&&FCString::Strcmp(O.Id,TEXT("flash"))==0)return S47PhotoOwn::FlashBlurb(S47PhotoOwn::LateTitle());
+ if(O.Id&&FCString::Strcmp(O.Id,TEXT("alarm"))==0&&FS47YardAlarm::Lights())return S47OpeningsLocal::AlarmFloodsWhat;
+ return O.What;
+}
 bool FS47Openings::CameraKit(const FString& Id){return Id==TEXT("zoom_lens")||Id==TEXT("flash");}
 namespace S47OpeningsLocal
 {
@@ -234,19 +251,114 @@ void FS47TruckLamp::Step(double Dt)
 }
 
 // ---------- the yard alarm
+namespace S47OpeningsLocal
+{
+ // C4A-SECURITY-LIGHTS-20261122 (S47Openings.h)
+ static TAutoConsoleVariable<int32> CVarSecurityLights(TEXT("s47.saro.SecurityLights"),1,
+  TEXT("C4A-SECURITY-LIGHTS-20261122: 1 (default) the yard alarm's floodlights on motion sensors over SARO's yard (they light what moves, the player too, ")
+  TEXT("and draw attention from week 2) and its horn inside the control room; 0 as before: three warm lamps while the horn sounds everywhere."),ECVF_Default);
+ static TAutoConsoleVariable<float> CVarSecurityLightsCd(TEXT("s47.saro.SecurityLightsCd"),8000.f,
+  TEXT("C4A-SECURITY-LIGHTS-20261122: each flood head's light, candela (a pair of 150 W PAR38 floods; the walk's sodium heads are 700). 0: they click but give no light."),ECVF_Default);
+ // The heads, in SARO's three metres on S47SaroClip's walls: the control room 3.2 m high (x -6.3..6.3, z -4.8..4.8; the service door in
+ // its east wall at z 1.1..2.1, the window band in its north wall to 2.75 m), the photo lab 3.0 m (x 12.6..19.2, z -6..1, its door in the
+ // west wall at z -1.7..-0.7), the annex 2.8 m (its east wall at x 2.3, z 4.8..10.8, the generator's pocket beyond it). Each is set out and
+ // down at the yard: the walk outside the service door is lit from both sides, so a figure there throws two shadows.
+ const FS47YardAlarm::FHead Heads[FS47YardAlarm::HeadN]={
+  {TEXT("service door"),FVector(6.46,2.95,.4),FVector(1,0,0),FVector(10.5,0,2.5),3.2},
+  {TEXT("photo lab west"),FVector(12.44,2.75,.5),FVector(-1,0,0),FVector(8.5,0,1.5),3.0},
+  {TEXT("annex east"),FVector(2.46,2.55,9.8),FVector(1,0,0),FVector(9.0,0,11.0),2.8},
+  {TEXT("control room north"),FVector(0,2.95,-4.96),FVector(0,0,-1),FVector(0,0,-9.0),3.2},
+  {TEXT("photo lab south"),FVector(18.4,2.75,1.16),FVector(0,0,1),FVector(17.5,0,6.0),3.0},
+ };
+ // the horn: inside the control room, on the east wall over the service door (the wall's inner face at x 6.0, the door's head at 2.12)
+ const FVector HornPoint(5.94,2.42,1.6);
+ // a quartz-halogen white beside the walk's sodium
+ const FLinearColor Halogen(1.f,.95f,.86f);
+ constexpr float LensGlow=24.f;
+ // the player moving this far between two looks (SenseEvery) is movement to a sensor (about 0.6 m/s)
+ constexpr double PlayerStirs=.12;
+ // SARO's four roofs, their walls' outer faces and their tops (S47SaroClip's wall table; the self-test holds them to it). The heads'
+ // cones run on through them (the photo lab's west head's across the control room and into the annex, the service door's across
+ // the photo lab and on into the east wing), and a sensor sees through no wall: what stands under one of them is not in the yard.
+ struct FRoof{double X0,X1,Z0,Z1,Top;};
+ constexpr int32 RoofN=4;
+ constexpr FRoof Roofs[RoofN]={
+  {-6.3,6.3,-4.8,4.8,3.2},  // the control room
+  {-6.3,2.3,4.8,10.8,2.8},  // the annex (its north wall the control room's south)
+  {12.6,19.2,-6.0,1.0,3.0}, // the photo lab
+  {20.6,38.6,-5.5,5.5,3.6}, // the east wing
+ };
+ // A head's cone alone (pure): in front of its wall, within FloodThrow, inside nine tenths of its outer cone; walls not asked.
+ bool InCone(const FS47YardAlarm::FHead& H,const FVector& At)
+ {
+  const FVector D=At-H.At;const double Dist=D.Size();
+  if(Dist<.3||Dist>FS47YardAlarm::FloodThrow)return false;
+  const FVector Way=D/Dist;
+  if(FVector::DotProduct(Way,H.Out)<.05)return false; // behind or along its own wall
+  return FVector::DotProduct(Way,(H.Aim-H.At).GetSafeNormal())>=FMath::Cos(FMath::DegreesToRadians(FS47YardAlarm::FloodOuter*.9));
+ }
+}
+bool FS47YardAlarm::Lights(){return S47OpeningsLocal::CVarSecurityLights.GetValueOnGameThread()!=0;}
+const FS47YardAlarm::FHead& FS47YardAlarm::Head(int32 I){return S47OpeningsLocal::Heads[FMath::Clamp(I,0,HeadN-1)];}
+FVector FS47YardAlarm::BellAt(){return S47OpeningsLocal::HornPoint;}
+bool FS47YardAlarm::PhotocellDark(double Hour)
+{
+ const double H=FMath::Fmod(FMath::Fmod(Hour,24.)+24.,24.);
+ return H<6.25||H>=18.25;
+}
+bool FS47YardAlarm::InYard(const FVector& At)
+{
+ for(const S47OpeningsLocal::FRoof& R:S47OpeningsLocal::Roofs)if(At.X>R.X0&&At.X<R.X1&&At.Z>R.Z0&&At.Z<R.Z1&&At.Y<R.Top)return false;
+ return true;
+}
+bool FS47YardAlarm::InThrow(int32 I,const FVector& At)
+{
+ if(I<0||I>=HeadN)return false;
+ // the sensors see the yard and the light falls on the yard: nobody moving or standing indoors is sensed or lit (SenseYard, SightWith)
+ return S47OpeningsLocal::InCone(Head(I),At)&&InYard(At);
+}
+double FS47YardAlarm::DrawFor(int32 Night,int32 Draws){return Night>=DrawFrom&&Draws<DrawsPerNight?FloodDraw:0.;}
+bool FS47YardAlarm::Floodlit(const FVector& At) const
+{
+ for(int32 I=0;I<HeadN;++I)if(Floods[I].bOn&&InThrow(I,At))return true;
+ return false;
+}
+int32 FS47YardAlarm::LitHeads() const
+{
+ int32 N=0;for(const FFlood& Fl:Floods)N+=Fl.bOn?1:0;return N;
+}
+double FS47YardAlarm::SightWith(const US47Main* Main,const FVector& Feet,double Sight)
+{
+ if(!Main||!Main->Freeform||!Main->Freeform->YardAlarm||!Lights())return Sight;
+ if(FS47FreeformSession::NightOf(Main->Freeform->Clock())<DrawFrom)return Sight; // week 1 has no danger
+ return Main->Freeform->YardAlarm->Floodlit(Feet+FVector(0,1.,0))?FMath::Max(Sight,S47Weather::SightMoonMost):Sight;
+}
 void FS47YardAlarm::Begin(const S47J::FObj& Saved)
 {
  Stop();Life=MakeShared<uint8>(0);bDead=Saved.IsValid()&&S47J::Bool(Saved,TEXT("dead"));bNear=false;RingLeft=HornIn=0;
- if(M&&IsValid(M->Web.Get())&&Scene.Get()!=M->Web.Get()){bBuilt=false;Lamps.Reset();Box=FS47Obj();}
+ // C4A-SECURITY-LIGHTS-20261122: the floods' switch (an older save: on); tonight's draws and the sensors start again
+ bFloodsOff=Saved.IsValid()&&S47J::Bool(Saved,TEXT("floodsOff"));DrawNight=DrawsTonight=0;SenseIn=0;bPlayerSensed=false;BellNode.Reset();
+ if(M&&IsValid(M->Web.Get())&&Scene.Get()!=M->Web.Get())
+ {
+  bBuilt=false;Lamps.Reset();Box=FS47Obj();
+  bFloodsBuilt=false;bHousingsHidden=false;Housings.Reset();Bell=FS47Obj();for(FFlood& Fl:Floods){Fl.Light.Reset();Fl.Lens.Reset();}
+ }
 }
 void FS47YardAlarm::Stop()
 {
- Life.Reset();RingLeft=0;
- if(!IsEngineExitRequested()&&!IsGarbageCollecting())for(auto& L:Lamps)if(auto* C=L.Get())C->SetVisibility(false);
+ Life.Reset();RingLeft=0;BellNode.Reset();
+ for(FFlood& Fl:Floods){Fl.bOn=false;Fl.OnIn=-1;Fl.Hold=0;}
+ if(IsEngineExitRequested()||IsGarbageCollecting())return;
+ for(auto& L:Lamps)if(auto* C=L.Get())C->SetVisibility(false);
+ for(FFlood& Fl:Floods)
+ {
+  if(auto* L=Fl.Light.Get()){L->SetIntensity(0);L->SetVisibility(false);}
+  if(auto* D=Fl.Lens.Get())D->SetScalarParameterValue(TEXT("EmissivePower"),0);
+ }
 }
 S47J::FObj FS47YardAlarm::Save() const
 {
- auto O=S47J::New();if(bDead)S47J::Set(O,TEXT("dead"),true);return O;
+ auto O=S47J::New();if(bDead)S47J::Set(O,TEXT("dead"),true);if(bFloodsOff)S47J::Set(O,TEXT("floodsOff"),true);return O;
 }
 bool FS47YardAlarm::Build()
 {
@@ -263,8 +375,15 @@ bool FS47YardAlarm::Build()
  Scene=M->Web;
  const TWeakPtr<uint8> Guard=Life;
  FS47Interactable I;I.Id=TEXT("ff:alarm");I.Object=Box;I.Range=2.4;
- I.Label=[this,Guard]{if(!Guard.IsValid()||!M->Freeform||!M->Freeform->HasKit(TEXT("alarm")))return FString();return bDead?FString(TEXT("Yard alarm / dead. Fit a fuse")):FString(TEXT("Yard alarm / armed"));};
- I.Use=[this,Guard]{if(Guard.IsValid())Mend();};I.Examine=I.Label;
+ I.Label=[this,Guard]
+ {
+  if(!Guard.IsValid()||!M->Freeform||!M->Freeform->HasKit(TEXT("alarm")))return FString();
+  if(bDead)return FString(TEXT("Yard alarm / dead. Fit a fuse"));
+  // C4A-SECURITY-LIGHTS-20261122: the floods' switch is here
+  if(!Lights())return FString(TEXT("Yard alarm / armed"));
+  return bFloodsOff?FString(TEXT("Yard alarm / armed, floods off. Switch them on")):FString(TEXT("Yard alarm / armed, floods on. Switch them off"));
+ };
+ I.Use=[this,Guard]{if(Guard.IsValid())UseBox();};I.Examine=I.Label;
  M->Inter->Add(I);M->Web->MarkUsable(Box.I,I.Id);
  bBuilt=true;return true;
 }
@@ -275,6 +394,181 @@ void FS47YardAlarm::Mend()
  bDead=false;if(M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f});
  if(M->UI)M->UI->Toast(TEXT("New fuse. The yard alarm's lamp comes back on."),4);
  UE_LOG(LogTemp,Display,TEXT("S47: yard alarm mended"));M->RequestAutosave();
+}
+void FS47YardAlarm::UseBox()
+{
+ // dead, it wants a fuse (as before); armed, with the floods, E switches them (C4A-SECURITY-LIGHTS-20261122)
+ if(bDead||!Lights()){Mend();return;}
+ if(!M||!M->Freeform)return;
+ bFloodsOff=!bFloodsOff;
+ if(M->Audio)M->Audio->Sfx(M->Audio->Or(TEXT("rack_switch"),TEXT("switch")),FS47Sound{.Gain=.5f,.Rate=1.1f});
+ if(M->UI)M->UI->Toast(bFloodsOff?TEXT("Floods off. The horn still goes for anything near the station; you will not see what it was.")
+  :TEXT("Floods on. After dark they light whatever moves in the yard, you too, and they can be seen from a long way off."),5);
+ UE_LOG(LogTemp,Display,TEXT("S47: yard floods switched %s at the alarm box"),bFloodsOff?TEXT("off"):TEXT("on"));
+ M->RequestAutosave();
+}
+bool FS47YardAlarm::BuildFloods()
+{
+ if(bFloodsBuilt)return true;
+ if(!bBuilt||!M||!IsValid(M->Web.Get())||M->Web->Area()!=TEXT("saro")||!M->Freeform||!M->Freeform->Field)return false;
+ AS47Web* W=M->Web.Get();
+ const int32 Parent=W->Handle(TEXT("ext.group"));
+ const FS47WebNode* Node=W->Node(Parent);
+ // (the node array grows as parts are adopted below: the parent's component is taken once, here)
+ USceneComponent* Holder=Node?Node->Comp.Get():nullptr;
+ auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+ auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ if(Parent<0||!Holder||!Base||!Cube)return false;
+ bFloodsBuilt=true;
+ // the horn over the service door, inside the control room: a small red-painted can on the wall
+ Bell=M->Freeform->Field->StageBox(TEXT("S47YardAlarmHorn"),S47OpeningsLocal::HornPoint,FVector(.1,.14,.22),0x8a1c14,Parent);
+ const auto Mat=[W,Base](const FLinearColor& Colour,float Rough,bool bLens)
+ {
+  UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Base,W);
+  D->SetVectorParameterValue(TEXT("Color"),Colour);D->SetScalarParameterValue(TEXT("Roughness"),Rough);D->SetScalarParameterValue(TEXT("NativeLighting"),1);
+  D->SetScalarParameterValue(TEXT("Metalness"),bLens?0.f:.35f);
+  if(bLens)D->SetVectorParameterValue(TEXT("Emissive"),S47OpeningsLocal::Halogen);
+  D->SetScalarParameterValue(TEXT("EmissivePower"),0);
+  return D;
+ };
+ UMaterialInstanceDynamic* Galv=Mat(FLinearColor(.42f,.43f,.41f),.55f,false);
+ UMaterialInstanceDynamic* Can=Mat(FLinearColor(.08f,.08f,.075f),.5f,false);
+ int32 Made=0;
+ const auto Part=[&](const TCHAR* What,int32 Index,const FVector& At,const FQuat& Turn,const FVector& Size,UMaterialInstanceDynamic* D)
+ {
+  const FString Name=FString::Printf(TEXT("S47YardFlood%s%d"),What,Index);
+  auto* C=NewObject<UStaticMeshComponent>(W,MakeUniqueObjectName(W,UStaticMeshComponent::StaticClass(),FName(*Name)));
+  C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Cube);C->SetMaterial(0,D);
+  C->SetupAttachment(Holder);
+  C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Ignore);
+  // the light sits in front of the lens: the housing never shades its own light
+  C->SetCastShadow(false);
+  C->RegisterComponent();
+  C->SetWorldLocationAndRotation(S47Three::ToUE(At),Turn);C->SetWorldScale3D(Size); // a 1 m cube: its scale is the size in metres (x along Turn)
+  W->AdoptNode(C,Parent,TEXT("yardFlood:")+Name);
+  Housings.Add(C);++Made;
+ };
+ for(int32 I=0;I<HeadN;++I)
+ {
+  const FHead& H=Head(I);
+  const FVector Dir=(H.Aim-H.At).GetSafeNormal();
+  const FQuat Wall=S47Three::DirToUE(H.Out).Rotation().Quaternion(),Face=S47Three::DirToUE(Dir).Rotation().Quaternion();
+  // a galvanised plate on the wall's face, an arm out of it, and two lamp cans on a short bar, set at the yard
+  Part(TEXT("Plate"),I,H.At-H.Out*.14,Wall,FVector(.04,.30,.13),Galv);
+  Part(TEXT("Arm"),I,H.At-H.Out*.07,Wall,FVector(.11,.05,.05),Galv);
+  const FVector Along=FVector::CrossProduct(H.Out,FVector(0,1,0)).GetSafeNormal();
+  Part(TEXT("Bar"),I,H.At,Face,FVector(.05,.34,.04),Galv);
+  UMaterialInstanceDynamic* Lens=Mat(FLinearColor(.86f,.85f,.8f),.2f,true);
+  for(const double Side:{-1.,1.})
+  {
+   const FVector CanAt=H.At+Along*(Side*.11)+Dir*.03;
+   Part(TEXT("Can"),I,CanAt,Face,FVector(.15,.13,.13),Can);
+   Part(TEXT("Lens"),I,CanAt+Dir*.077,Face,FVector(.008,.11,.11),Lens);
+  }
+  auto* L=NewObject<USpotLightComponent>(W,MakeUniqueObjectName(W,USpotLightComponent::StaticClass(),FName(*FString::Printf(TEXT("S47YardFloodLight%d"),I))));
+  L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
+  L->SetIntensityUnits(ELightUnits::Candelas);L->SetIntensity(0);L->SetLightColor(S47OpeningsLocal::Halogen);
+  L->SetInnerConeAngle(float(FloodInner));L->SetOuterConeAngle(float(FloodOuter));L->SetAttenuationRadius(float(FloodReachCm));
+  // a small hard source: crisp, long shadows across the yard
+  L->SetSourceRadius(4.f);L->SetSoftSourceRadius(0.f);L->SetCastShadows(true);
+  // nothing in the fog and no volumetric shadow: the light stays on the ground and the walls, and the night sky stays as it is
+  L->SetCastVolumetricShadow(false);L->SetVolumetricScatteringIntensity(0.f);
+  L->SetVisibility(false);L->RegisterComponent();
+  L->SetWorldLocationAndRotation(S47Three::ToUE(H.At+Dir*.16),S47Three::DirToUE(Dir).Rotation());
+  Floods[I].Light=L;Floods[I].Lens=Lens;
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: yard floods: %d heads on SARO's walls (%d parts), the horn over the service door at %s"),HeadN,Made,*S47OpeningsLocal::HornPoint.ToCompactString());
+ return true;
+}
+void FS47YardAlarm::Clack(int32 I,bool bOn) const
+{
+ if(!M||!M->Audio||I<0||I>=HeadN)return;
+ // a relay at the head (the rack's switch, slowed) and the lamp can's knock as it strikes, out in the yard: on the outdoor bus, so it is
+ // not heard indoors (S47IndoorAudio); going out, only a lighter click
+ FS47Sound R;R.At=Head(I).At;R.Dest=TEXT("outdoor");R.Gain=bOn?.9f:.4f;R.Rate=bOn?.62f:.95f;
+ M->Audio->Sfx(M->Audio->Or(TEXT("rack_switch"),TEXT("switch")),R);
+ if(bOn){FS47Sound K=R;K.Gain=.4f;K.Rate=1.4f;K.When=.03f;M->Audio->Sfx(TEXT("thudSoft"),K);}
+}
+void FS47YardAlarm::SetFlood(int32 I,bool bOn)
+{
+ if(I<0||I>=HeadN)return;
+ FFlood& Fl=Floods[I];
+ const bool bWasDark=LitHeads()==0;
+ Fl.bOn=bOn;Fl.OnIn=-1;if(!bOn)Fl.Hold=0;
+ if(auto* L=Fl.Light.Get()){L->SetIntensity(bOn?FMath::Max(0.f,S47OpeningsLocal::CVarSecurityLightsCd.GetValueOnGameThread()):0.f);L->SetVisibility(bOn);}
+ if(auto* D=Fl.Lens.Get())D->SetScalarParameterValue(TEXT("EmissivePower"),bOn?S47OpeningsLocal::LensGlow:0.f);
+ if(!bOn||!bWasDark||!M||!M->Freeform)return;
+ // the yard lit up from dark: it is seen from far off (from week 2, a few times a night)
+ FS47FreeformSession& F=*M->Freeform;
+ const int32 Night=FS47FreeformSession::NightOf(F.Clock());
+ if(DrawNight!=Night){DrawNight=Night;DrawsTonight=0;}
+ const double Draw=DrawFor(Night,DrawsTonight);
+ UE_LOG(LogTemp,Display,TEXT("S47: yard floods on at the %s head (night %d)%s"),Head(I).Name,Night,Draw>0?TEXT(": the light carries, attention"):TEXT(""));
+ if(Draw>0&&F.Attention){++DrawsTonight;F.Attention->Add(Draw,TEXT("the yard floods lit"));}
+}
+void FS47YardAlarm::FloodsOut()
+{
+ for(int32 I=0;I<HeadN;++I)
+ {
+  FFlood& Fl=Floods[I];
+  const bool bWas=Fl.bOn;
+  Fl.OnIn=-1;Fl.Hold=0;
+  if(bWas)SetFlood(I,false);
+ }
+}
+bool FS47YardAlarm::SenseYard(bool& bOutYard,bool bMay)
+{
+ bOutYard=false;
+ if(!M||!M->Web||M->Web->Area()!=TEXT("saro")||!M->Freeform)return false;
+ // what moves out there, at a chest's height: the small ones (one copy of their list a look) and a visit's body
+ TArray<FVector,TInlineAllocator<8>> Moving;
+ if(M->Night&&M->Night->Glimpses)for(const auto& G:M->Night->Glimpses->Individuals())Moving.Add(G.Pos+FVector(0,.9,0));
+ if(M->Freeform->FarmSite)if(const auto Eye=M->Freeform->FarmSite->VisitBodyEye())Moving.Add(*Eye);
+ // the horn: anything within its reach of the station, as before (never the player)
+ const FVector2D Station(9,0);
+ for(const FVector& B:Moving)if(FVector2D::Distance(FVector2D(B.X,B.Z),Station)<Reach){bOutYard=true;break;}
+ // the floods' sensors see movement: theirs, and the player's on foot or at the wheel while the player stirs (stood still, it goes out)
+ if(M->Player)
+ {
+  const FVector Chest(M->Player->Pos.X,M->Player->FloorY+1.2,M->Player->Pos.Z);
+  if(bPlayerSensed&&FVector::Dist(Chest,PlayerSensedAt)>S47OpeningsLocal::PlayerStirs)Moving.Add(Chest);
+  PlayerSensedAt=Chest;bPlayerSensed=true;
+ }
+ if(!bMay)return true;
+ int32 Stagger=0;
+ for(int32 I=0;I<HeadN;++I)
+ {
+  bool bMoves=false;for(const FVector& B:Moving)if(InThrow(I,B)){bMoves=true;break;}
+  if(!bMoves)continue;
+  FFlood& Fl=Floods[I];Fl.Hold=FloodHold;
+  if(!Fl.bOn&&Fl.OnIn<0){Fl.OnIn=OnDelay+OnStagger*Stagger++;Clack(I,true);}
+ }
+ return true;
+}
+void FS47YardAlarm::StepFloods(double Dt,bool bMay)
+{
+ if(!bMay)
+ {
+  // the photocell, the power, the switch, the box put out, or away from SARO: dark at once, without a click
+  bool bAny=false;for(const FFlood& Fl:Floods)bAny|=Fl.bOn||Fl.OnIn>=0;
+  if(bAny)FloodsOut();
+  return;
+ }
+ for(int32 I=0;I<HeadN;++I)
+ {
+  FFlood& Fl=Floods[I];
+  if(Fl.OnIn>=0){Fl.OnIn-=Dt;if(Fl.OnIn<0)SetFlood(I,true);}
+  else if(Fl.bOn){Fl.Hold-=Dt;if(Fl.Hold<=0){SetFlood(I,false);Clack(I,false);}}
+ }
+}
+void FS47YardAlarm::Horn()
+{
+ if(!M||!M->Audio)return;
+ // C4A-SECURITY-LIGHTS-20261122: the same two tones, from the horn over the service door inside: heard through the building, full
+ // within BellRef (one placed node for the whole alarm). Without the floods, or without a sound graph for it, as before: everywhere.
+ if(Lights()&&!BellNode.IsValid())BellNode=M->Audio->Spatial(BellAt(),float(BellRef));
+ if(!Lights()||!BellNode.IsValid()){M->Audio->Beep(420.f,.5f,.16f);M->Audio->Beep(560.f,.4f,.12f,.5f);return;}
+ M->Audio->Beep(420.f,.5f,.3f,0.f,TEXT("square"),BellNode);M->Audio->Beep(560.f,.4f,.22f,.5f,TEXT("square"),BellNode);
 }
 namespace S47OpeningsLocal
 {
@@ -297,7 +591,8 @@ bool FS47YardAlarm::BodyNear() const
 }
 void FS47YardAlarm::Show()
 {
- const bool bRing=RingLeft>0&&!bDead;
+ // (the three warm lamps are the old alarm's: with the floods they stay dark)
+ const bool bRing=RingLeft>0&&!bDead&&!Lights();
  for(auto& L:Lamps)if(auto* C=L.Get()){C->SetVisibility(bRing);C->SetIntensity(bRing?6000.f:0.f);}
 }
 void FS47YardAlarm::Step(double Dt)
@@ -306,13 +601,32 @@ void FS47YardAlarm::Step(double Dt)
  auto& F=*M->Freeform;
  if(!F.HasKit(TEXT("alarm")))return;
  if(!Build())return;
- const bool bYard=BodyNear();
- const bool bField=!bYard&&F.HasKit(TEXT("array_alarm"))&&S47OpeningsLocal::AmongDishes(M);
+ // C4A-SECURITY-LIGHTS-20261122: the floods (built once at SARO; with the switch off, put away)
+ const bool bFloodsOn=Lights();
+ const bool bAtSaro=M->Web&&M->Web->Area()==TEXT("saro");
+ if(bFloodsOn)BuildFloods();
+ // with s47.saro.SecurityLights 0 the heads are put away (every frame: the area's own showing must not bring them back), and shown
+ // again at SARO when it is 1 again
+ if(!bFloodsOn&&bFloodsBuilt){FloodsOut();bHousingsHidden=true;for(const auto& Part:Housings)if(auto* C=Part.Get())C->SetVisibility(false);}
+ else if(bFloodsOn&&bHousingsHidden&&bAtSaro&&bFloodsBuilt){bHousingsHidden=false;for(const auto& Part:Housings)if(auto* C=Part.Get())C->SetVisibility(true);}
+ const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
+ // put out, they burn until the horn stops (as the old lamps did)
+ const bool bMay=bFloodsOn&&bFloodsBuilt&&bAtSaro&&FloodsMay(PhotocellDark(Hour),F.HasPowerForReactiveLight(),bDead&&RingLeft<=0,bFloodsOff);
+ // what has come: as before every frame; with the floods a few times a second (the figures' list is a copy each time)
+ bool bSensed=true,bYard=false;
+ if(bFloodsOn){SenseIn-=Dt;bSensed=SenseIn<=0||bTestTrip;if(bSensed){SenseIn=SenseEvery;SenseYard(bYard,bMay);}}
+ else bYard=BodyNear();
+ const bool bField=bSensed&&!bYard&&F.HasKit(TEXT("array_alarm"))&&S47OpeningsLocal::AmongDishes(M);
  const bool bHere=bYard||bField;
- const bool bTrip=(bHere&&!bNear)||bTestTrip;bNear=bHere;bTestTrip=false;
+ const bool bForced=bTestTrip;
+ const bool bTrip=(bSensed&&bHere&&!bNear)||bForced;
+ if(bSensed)bNear=bHere;
+ bTestTrip=false;
+ // a test's trip is felt by every head (F10: as if something crossed the whole yard)
+ if(bForced&&bMay)for(int32 I=0,Stagger=0;I<HeadN;++I){FFlood& Fl=Floods[I];Fl.Hold=FloodHold;if(!Fl.bOn&&Fl.OnIn<0){Fl.OnIn=OnDelay+OnStagger*Stagger++;Clack(I,true);}}
  if(bTrip&&!bDead&&F.HasPowerForReactiveLight())
  {
-  RingLeft=RingSeconds;HornIn=0;
+  RingLeft=RingSeconds;HornIn=0;BellNode.Reset(); // (the horn's placed node made again for each alarm, on the sound graph there is now)
   const int32 S=int32(FMath::Fmod(F.Clock(),86400.));
   F.RecordEvidence(FString::Printf(TEXT("alarm-day%d"),F.Day()),bField?FString::Printf(TEXT("The trip wires along the antenna field set the yard alarm off at %02d:%02d. Something was out among the dishes. It does not say what."),S/3600,(S/60)%60)
    :FString::Printf(TEXT("The yard alarm went off at %02d:%02d. Something was within its reach. It does not say what."),S/3600,(S/60)%60));
@@ -330,10 +644,11 @@ void FS47YardAlarm::Step(double Dt)
  if(RingLeft>0)
  {
   RingLeft-=Dt;HornIn-=Dt;
-  if(HornIn<=0&&M->Audio){HornIn=1.1;M->Audio->Beep(420.f,.5f,.16f);M->Audio->Beep(560.f,.4f,.12f,.5f);}
-  for(auto& L:Lamps)if(auto* C=L.Get()){C->SetVisibility(true);C->SetIntensity(6000.f);}
+  if(HornIn<=0&&M->Audio){HornIn=1.1;Horn();}
+  if(!bFloodsOn)for(auto& L:Lamps)if(auto* C=L.Get()){C->SetVisibility(true);C->SetIntensity(6000.f);}
   if(RingLeft<=0){if(bDead&&M->UI)M->UI->Toast(TEXT("The horn stops in the middle of a note. The yard lights are out."),5);Show();}
  }
+ if(bFloodsOn)StepFloods(Dt,bMay);
 }
 bool FS47YardAlarm::SelfTest(TArray<FString>& Lines)
 {
@@ -341,5 +656,96 @@ bool FS47YardAlarm::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s yard alarm: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  FS47YardAlarm A(nullptr);A.Begin(nullptr);Check(!A.Dead()&&A.Save()->Values.Num()==0,TEXT("an older save has none, and an alarm in order writes nothing"));
  auto O=S47J::New();S47J::Set(O,TEXT("dead"),true);FS47YardAlarm B(nullptr);B.Begin(S47J::Read(S47J::Write(O)));Check(B.Dead()&&S47J::Bool(B.Save(),TEXT("dead")),TEXT("put out stays put out after a Continue"));
+ // ---- C4A-SECURITY-LIGHTS-20261122 ----
+ {
+  auto Off=S47J::New();S47J::Set(Off,TEXT("floodsOff"),true);FS47YardAlarm Switched(nullptr);Switched.Begin(S47J::Read(S47J::Write(Off)));
+  Check(!A.FloodsOff()&&!A.Save()->HasField(TEXT("floodsOff"))&&Switched.FloodsOff()&&S47J::Bool(Switched.Save(),TEXT("floodsOff"))&&!Switched.Dead(),
+   TEXT("C4A: the floods' switch is kept over a Continue; an older save has them on, and on writes nothing"));
+ }
+ Check(PhotocellDark(22)&&PhotocellDark(2)&&PhotocellDark(6.1)&&!PhotocellDark(6.5)&&!PhotocellDark(12)&&!PhotocellDark(18)&&PhotocellDark(18.5)&&PhotocellDark(26)&&!PhotocellDark(-12),
+  TEXT("C4A: the photocell: dark from 18:15 to 06:15, nothing by day"));
+ Check(FloodsMay(true,true,false,false)&&!FloodsMay(false,true,false,false)&&!FloodsMay(true,false,false,false)&&!FloodsMay(true,true,true,false)&&!FloodsMay(true,true,false,true),
+  TEXT("C4A: the floods burn only after dark, on station power, with the alarm alive and not switched off at its box"));
+ {
+  bool bWalls=true,bAims=true,bOwn=true,bBehind=true,bFar=true;
+  for(int32 I=0;I<HeadN;++I)
+  {
+   const FHead& H=Head(I);
+   const FVector Dir=(H.Aim-H.At).GetSafeNormal();
+   bWalls&=H.At.Y>2.2&&H.At.Y+.1<H.WallTop&&FMath::IsNearlyEqual(H.Out.Size(),1.,1e-6)&&FMath::Abs(H.Out.Y)<1e-6;
+   bAims&=FVector::DotProduct(Dir,H.Out)>.2&&H.Aim.Y<H.At.Y-2;
+   bOwn&=InThrow(I,FVector(H.Aim.X,1.,H.Aim.Z));
+   bBehind&=!S47OpeningsLocal::InCone(H,H.At-H.Out*3.+FVector(0,-1.5,0)); // (the cone itself: behind a wall is indoors too, InYard)
+   bFar&=!S47OpeningsLocal::InCone(H,H.At+Dir*(FloodThrow+1.));
+  }
+  Check(bWalls&&bAims,TEXT("C4A: five flood heads high on SARO's walls (over 2.2 m, under each wall's top), each set out and down at the yard"));
+  Check(bOwn&&bBehind&&bFar,TEXT("C4A: a figure standing where a head is set is in its light; nothing behind its wall or past its throw is"));
+ }
+ Check(InThrow(0,FVector(9.5,1,1.6))&&InThrow(1,FVector(9.5,1,1.6))&&InThrow(2,FVector(5,1,10))&&InThrow(2,FVector(9.8,1,8))&&InThrow(4,FVector(16,1,3))&&InThrow(3,FVector(0,1,-7)),
+  TEXT("C4A: the walk outside the service door is lit from both sides (two shadows), the generator's pocket and the truck pad from the annex, the way to the east wing from the lab, the north windows from over them"));
+ {
+  // indoors is not the yard: the photo lab west head's cone runs across the control room and into the annex, the service door's
+  // across the photo lab and on into the east wing, the photo lab south's into the wing's corner; in there no head senses or lights
+  const FVector Room(3,1.2,0),Annex(1,1.2,6),Lab(15,1.2,0),Wing(22,1.2,0),WingCorner(21,1.2,5);
+  const bool bCones=S47OpeningsLocal::InCone(Head(1),Room)&&S47OpeningsLocal::InCone(Head(1),Annex)&&S47OpeningsLocal::InCone(Head(0),Lab)
+   &&S47OpeningsLocal::InCone(Head(0),Wing)&&S47OpeningsLocal::InCone(Head(4),WingCorner);
+  bool bNone=true;for(const FVector& P:{Room,Annex,Lab,Wing,WingCorner}){bNone&=!InYard(P);for(int32 I=0;I<HeadN;++I)bNone&=!InThrow(I,P);}
+  // out on the walk by the door, and up on a roof, is under the sky
+  const bool bOut=InYard(FVector(9.5,1,1.6))&&InYard(FVector(6.4,1.2,1.6))&&InYard(FVector(3,3.6,0));
+  Check(bCones&&bNone&&bOut,TEXT("C4A: walking inside the control room, the annex, the photo lab or the east wing trips no flood and is lit by none, though a head's cone runs on through them"));
+ }
+ {
+  // the roofs stand where S47SaroClip's walls do: every wall under one of them, and each just its walls' reach and height
+  TArray<TPair<FString,FBox>> Slabs;S47SaroClip::Walls(Slabs);
+  FBox Spans[S47OpeningsLocal::RoofN];for(FBox& Sp:Spans)Sp=FBox(ForceInit);
+  bool bRoofs=Slabs.Num()>0;
+  for(const auto& W:Slabs)
+  {
+   int32 In=-1;
+   for(int32 R=0;R<S47OpeningsLocal::RoofN&&In<0;++R)
+   {
+    const S47OpeningsLocal::FRoof& F=S47OpeningsLocal::Roofs[R];
+    if(W.Value.Min.X>F.X0-.01&&W.Value.Max.X<F.X1+.01&&W.Value.Min.Z>F.Z0-.01&&W.Value.Max.Z<F.Z1+.01)In=R;
+   }
+   bRoofs&=In>=0;if(In>=0)Spans[In]+=W.Value;
+  }
+  for(int32 R=0;R<S47OpeningsLocal::RoofN;++R)
+  {
+   const S47OpeningsLocal::FRoof& F=S47OpeningsLocal::Roofs[R];const FBox& S=Spans[R];
+   bRoofs&=S.IsValid&&FMath::IsNearlyEqual(S.Min.X,F.X0,.01)&&FMath::IsNearlyEqual(S.Max.X,F.X1,.01)&&FMath::IsNearlyEqual(S.Min.Z,F.Z0,.01)
+    &&FMath::IsNearlyEqual(S.Max.Z,F.Z1,.01)&&FMath::IsNearlyEqual(S.Max.Y,F.Top,.01);
+  }
+  Check(bRoofs,TEXT("C4A: the yard's four roofs are S47SaroClip's buildings, wall for wall"));
+ }
+ {
+  const FVector H=BellAt();
+  Check(H.X>5.5&&H.X+.05<6.0&&H.Z>1.1&&H.Z<2.1&&H.Y-.07>2.12&&H.Y+.07<3.2,TEXT("C4A: the horn is inside the control room, on the east wall over the service door"));
+ }
+ Check(DrawFor(1,0)==0&&DrawFor(DrawFrom-1,0)==0&&DrawFor(DrawFrom,0)==FloodDraw&&DrawFor(DrawFrom+9,DrawsPerNight-1)==FloodDraw&&DrawFor(DrawFrom,DrawsPerNight)==0
+  &&DrawFrom==8&&FloodDraw*DrawsPerNight<FS47Attention::WarnAt,
+  TEXT("C4A: the lit yard draws them only from week 2 (week 1 has no danger), a few times a night, never on its own as far as a warning"));
+ Check(SightWith(nullptr,FVector::ZeroVector,.9)==.9&&S47Weather::SightMoonMost>=1.,TEXT("C4A: without a lit throw the sight is as it was; in one, as a full moon shows"));
+ {
+  // the lamps' rhythm, without a world: the clack, the light a beat later, held while things move, out after; dark at once when it may not burn
+  FS47YardAlarm T(nullptr);T.Begin(nullptr);
+  const FVector Walk(9.5,1,1.6);
+  T.Floods[0].Hold=FloodHold;T.Floods[0].OnIn=OnDelay;
+  T.StepFloods(.05,true);const bool bWait=!T.Floods[0].bOn&&!T.Floodlit(Walk);
+  T.StepFloods(.1,true);const bool bLit=T.Floods[0].bOn&&T.LitHeads()==1&&T.Floodlit(Walk)&&!T.Floodlit(FVector(0,1,-7));
+  T.StepFloods(FloodHold-1.,true);const bool bHeld=T.Floods[0].bOn;
+  T.StepFloods(2.,true);const bool bGone=!T.Floods[0].bOn&&!T.Floodlit(Walk);
+  T.Floods[3].Hold=FloodHold;T.Floods[3].OnIn=0;T.StepFloods(.01,true);const bool bNorth=T.Floodlit(FVector(0,1,-7));
+  // the photo lab west head lit: the walk is in its light, the control room behind the service door's wall is not
+  T.Floods[1].Hold=FloodHold;T.Floods[1].OnIn=0;T.StepFloods(.01,true);const bool bIndoorsDark=T.Floods[1].bOn&&T.Floodlit(Walk)&&!T.Floodlit(FVector(3,1.2,0))&&!T.Floodlit(FVector(1,1.2,6));
+  T.StepFloods(.01,false);
+  Check(bWait&&bLit&&bHeld&&bGone&&bNorth&&bIndoorsDark&&T.LitHeads()==0,TEXT("C4A: a clack, then the light a beat later; it holds while something moves and goes out after; dark at once by day or without power; never lit indoors"));
+ }
+ {
+  // the catalogue: $40-60 inside the month's money, and the words say that it shows something came, never what
+  const auto* Def=FS47Openings::Def(TEXT("alarm"));const FString What=Def?FString(FS47Openings::WhatOf(*Def)):FString();
+  bool bNoNames=true;for(const TCHAR* Name:{TEXT("alien"),TEXT("small one"),TEXT("tall"),TEXT("pale"),TEXT("crawler"),TEXT("Roswell")})bNoNames&=!What.Contains(Name);
+  Check(Def&&Def->Price>=40&&Def->Price<=60&&Def->Week<=1&&bNoNames&&(Lights()?What==S47OpeningsLocal::AlarmFloodsWhat&&What.Contains(TEXT("long way off")):What==Def->What),
+   TEXT("C4A: the yard lights and horn cost $40-60 from week 1, and the catalogue says what the floods show and cost, never what came"));
+ }
  return OK;
 }
