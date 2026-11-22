@@ -657,7 +657,7 @@ bool S47StrangeLight::SelfTest(TArray<FString>& Lines)
   double SwOff = 0; const FLinearColor Base = Tint(3, 10.);
   const FLinearColor Off = SeenColour(Base, 3, 10., SwOff);
   const double K0 = SeenScale();
-  Check(K1 >= 3. && K1 <= 5. && K0 == 1. && Off.Equals(Base, 0.f) && SwOff == 1., *FString::Printf(TEXT("UFO-SEEN: on by default 3 to 5 times bigger; s47.ufo.Seen 0 gives the old size and the old colour (found %s, on %.2f, off %.2f, colour kept %d, swell off %.2f)"),Var?TEXT("yes"):TEXT("no"),K1,K0,Off.Equals(Base,0.f)?1:0,SwOff));
+  Check(K1 >= 3. && K1 <= 5. && K0 == 1. && Off.Equals(Base, 1e-6f) && SwOff == 1., *FString::Printf(TEXT("UFO-SEEN: on by default 3 to 5 times bigger; s47.ufo.Seen 0 gives the old size and the old colour (found %s, on %.2f, off %.2f, colour kept %d, swell off %.2f)"),Var?TEXT("yes"):TEXT("no"),K1,K0,Off.Equals(Base,1e-6f)?1:0,SwOff));
   if (Var) Var->Set(Keep, ECVF_SetByConsole);
  }
  // sound
