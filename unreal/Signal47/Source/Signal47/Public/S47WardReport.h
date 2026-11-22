@@ -15,6 +15,8 @@ class SWidget;
 // array's own record a false "work on schedule" when a dish was down; time and equipment may come out later, or not. A report sent
 // whole raises her trust; a lie found out lowers it twice as far; a week with no report lowers it a little. Trust counts in her
 // assessment (FS47Predecessor). She never says what anything was. Freeform only, saved under "wardReport".
+// WARD-BEST-PHOTO-20261122 (S47WardPhoto.h, s47.photo.WardReads): her reply also reads the week's best developed print, or says in one
+// line that there was none; a good print raises her trust by one.
 class FS47WardReport
 {
 public:
@@ -46,6 +48,9 @@ public:
 		uint8 Routine = 0;   // parts written as "in order" (bit per ECat) though something happened
 		FString Page, Reply;
 		int32 Delta = 0;     // what reading it did to her trust
+		// WARD-BEST-PHOTO-20261122 (S47WardPhoto.h): the print her reply read (its album id; empty: none, or the setting off) and what
+		// she wrote of it, after the reply. Saved as "photo" and "photoRead", only when set; an older save's reports have neither.
+		FString Photo, PhotoRead;
 	};
 	struct FLie { int32 Week = 0; ECat Cat = ECat::Time; double CatchAt = -1; bool bCaught = false; FString Proof; };
 	const TArray<FReport>& Reports() const { return Kept; }
@@ -66,6 +71,10 @@ public:
 
 	// F10
 	bool DevDue();
+	// WARD-BEST-PHOTO-20261122: this week's report telexed whole now if it is not yet, and read by her office now whatever the hour,
+	// her reply reading the best of the prints there are now. A week read already is read again: its paragraph made anew from the
+	// prints now, her trust not touched twice. The week (0: nothing to read); OutPage: the reply as it prints.
+	int32 DevReplyNow(FString& OutPage);
 	// The newest unsent report: leave out every item of a part and write it as in order. Its week, or 0.
 	int32 DevLie(ECat Part);
 	void DevCatchNow();
@@ -79,6 +88,10 @@ private:
 	FReport* Find(int32 Week);
 	void Make(int32 Week);
 	void Receive(double ClockNow);
+	void Read(FReport& Rep, double ClockNow);
+	// WARD-BEST-PHOTO-20261122: the week's best developed print read into Rep (S47WardPhoto); bTrust: a good one raises her trust.
+	void ReadPhoto(FReport& Rep, bool bTrust);
+	static FString ReplyPage(const FReport& Rep);
 	void File(const FReport& R) const;
 	void Query(const FLie& L);
 	FString DateOf(int32 Night) const;
