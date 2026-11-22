@@ -801,9 +801,11 @@ int32 S47CalicheNewHomes::Measure(US47Main* M, TArray<FString>& Lines)
   const bool bHome = S47TownDay::Active() && S47TownDay::HomeAwake(Spot);
   const double Level = S47CalicheAccess::LampLevel(H.Id);
   // CALICHE-HOMELIFE: the day's own reckoning of the lamp (WalkHome: a minute after one is in, "waiting" until then; HomeLife: the night
-  // owl's lit asleep), which must be what the house shows, and lit only for one who is in or the owl
+  // owl's lit asleep), which must be what the house shows, and lit only for one who is in or the owl; dark at a home spot only while
+  // waiting, away or still on the walk there (SpotNow is the walk's target)
   FString Why; const bool bWant = S47TownDay::LampNow(H.Who, &Why);
-  const bool bLampOk = !S47TownDay::Active() || ((Level > .5) == bWant && (!bWant || Why == TEXT("in") || Why == TEXT("owl")) && (bWant || !bHome || Why == TEXT("waiting") || Why == TEXT("away")));
+  const bool bLampOk = !S47TownDay::Active() || ((Level > .5) == bWant && (!bWant || Why == TEXT("in") || Why == TEXT("owl"))
+   && (bWant || !bHome || Why == TEXT("waiting") || Why == TEXT("away") || Why == TEXT("on the way")));
   Note(bBuilt && In.IsEmpty() && bLampOk, FString::Printf(TEXT("%s (%s, %s): %s%s; %s, lamp %.2f (%s)"), H.Id, H.Who, H.bTrailer ? TEXT("trailer") : TEXT("house"),
    bBuilt ? TEXT("built") : TEXT("NOT BUILT"), In.IsEmpty() ? TEXT("") : *(TEXT(", in ") + In), Spot.IsEmpty() ? TEXT("no day running") : *Spot, Level, *Why));
  }
