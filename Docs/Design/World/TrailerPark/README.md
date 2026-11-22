@@ -14,6 +14,9 @@
 | [Detaljer](Konsept/06_Detaljer.jpg) | Øverst i leseretning vises dør med trinn og metallmarkise, skyvevindu med gardin og fordampingskjøler. Nederst vises sokkel, propanflaske og vinduskarm med vannflekker. |
 | [Vanntårn på skrå](Konsept/07_Vanntarn_Skra.jpg) og [riss med fotplan](Konsept/08_Vanntarn_Riss.jpg) | Klinket tank, kjegletak med lufting, gangring, bur rundt stigen og rustent fagverk. I venstre riss ligger bakre bein bak de fremre. Risset til høyre vrir visningen 18° så alle fire bein og føtter kan leses. |
 
+
+**Arbeidsrekkefølge.** Match først kameraet ved riksveiskulderen i dagens scene. Bruk dagsbildet for plassering, silhuetter, grus og materialfarge. Bruk samme kamera i skumring for å vurdere verandalys, gardinvinduer og om grusveien fortsatt er lesbar. Ta mål og åpninger fra rissene. Bruk skråbildene og detaljarket til takkant, sokkel, markise, trinn og slitasje. JPG-ene brukes som visuelle referanser i sammenligningen.
+
 ## Mål og ferdsel
 
 - Trailerlengder 16,50 / 18,30 / 19,20 / 20,10 m. Bredde 4,30 m og høyde 3,30 m til møne fra bakken. Kjøleren kommer over taket. Referanserisset viser 18,30 m. Sokkel til gulv er 0,57 m i risset.
@@ -40,6 +43,22 @@ Alle kart er 2048 × 2048 PNG. Hvert materialsett har BaseColor, tangentnormal i
 | Concrete | 1,25 × 1,25. Betongføttene. |
 | Caliche | 3,00 × 3,00. Støvete grusvei og kjørespor. |
 
+### Importer ett materialsett og prøv det på én flate
+
+| Fil | Import i Unreal | Inngang i materialet |
+| --- | --- | --- |
+| BaseColor | sRGB på, fargekomprimering. | Base Color. |
+| Normal | Normalmap-komprimering, sRGB av, Flip Green Channel av. Kartet er allerede DirectX. | Normal, i tangentrom. |
+| Roughness | Lineær gråtone, sRGB av. | Roughness, les R. |
+| AO | Lineær gråtone, sRGB av. | Ambient Occlusion, les R. Behold Base Color separat. |
+| Height | Behold 16-bit lineær kilde. | Valgfritt høydegrunnlag for videre baking eller godkjent høydeeffekt. Bruk Normal for relieff i første pass. |
+
+Gjenbruk prosjektets grunnmateriale der det støtter kartene. Test en materialinstans på én trailer og tårntanken. For lakk, rust, støv og grus brukes dielektrisk respons som utgangspunkt. Dersom en flate har synlig bart metall, bruk en egen maske for de områdene. Pakken har ingen Metallic-fil. [Epic om teksturinnstillinger](https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-asset-editor-in-unreal-engine)
+
+Bruk samme UV-er for alle kart i et sett og Wrap i begge akser. Når en UV-øy dekker 0–1, sett repetisjon per akse til fysisk lengde delt på flismålet. En kledningsflate på 6,0 × 2,4 m bruker for eksempel 5 × 2 repetisjoner. Legg ribbene vannrett og sokkelbølgene loddrett. På tanken bruker UV-ene åtte repetisjoner rundt og to i høyden, med den loddrette UV-skjøten vendt vekk fra riksveien.
+
+Sjekk Tripo-skallets materialslotter og UV-er før du bytter kart. Der fasaden har egnet slot eller maske, tildel grunnfarge og fargebånd fra samme palett i fargearket. Del normal, ruhet og AO mellom fargene. Hvis en enkelt bakt atlasflate også dekker vinduer, karmer og dører, behold den på plass og prøv lokal tint via en presis fasademaske eller projiserte dekaler. Bruk egne slotter der tårntank, stag, føtter eller grus allerede er separert.
+
 [Dekalarket](Textures/Decals/Decals_BaseColor.png) har rett alfa og fire felt med gjennomsiktige marger. UV-koordinatene er målt fra øvre venstre bildekant. Klipp til ett felt om gangen og behold margen i mippene.
 
 | Felt | U | V | Plassering og startmål |
@@ -48,6 +67,14 @@ Alle kart er 2048 × 2048 PNG. Hvert materialsett har BaseColor, tangentnormal i
 | Øverst til høyre | 0,5–1 | 0–0,5 | Calichestøv ved nedre veggkant. 1,40 × 0,55 m. |
 | Nederst til venstre | 0–0,5 | 0,5–1 | Mineralrenner under vinduskarm. 0,85 × 0,65 m. |
 | Nederst til høyre | 0,5–1 | 0,5–1 | Skitt rundt håndtak. 0,30 × 0,30 m. |
+
+### Bruk alfa på hvert merke
+
+1. Klipp gjerne ut ett 1024 × 1024 RGBA-felt per merke med hele den gjennomsiktige margen intakt. Bruk pikselgrensene 0, 1024 og 2048 i begge akser. Importer utsnittene som fargeteksturer med sRGB på, Clamp i U og V, og **Compress Without Alpha av**. Se på A-kanalen i Texture Editor før du kobler materialet.
+2. Gjenbruk prosjektets projiserte decal-oppsett. For denne fargepakken brukes materialdomene **Deferred Decal** og **Translucent**. Koble RGB til **Base Color** og A × en justerbar styrke til **Opacity**. Alfakanalen er rett alfa. La Normal og Roughness på mottakerflaten stå som før. Sjekk at mottakeren har **Receives Decals** på og at **Decal Response** inkluderer Color. Ved egen DBuffer-blanding følger du mottakermaterialets eksisterende oppsett. [Epic om decal-materialer](https://dev.epicgames.com/documentation/en-us/unreal-engine/decal-materials-in-unreal-engine)
+3. Hvis du bruker hele arket i ett materiale, la en materialinstans velge feltet med `AtlasUV = LocalUV * 0.5 + Offset`. Bruk offset `(0, 0)`, `(0.5, 0)`, `(0, 0.5)` og `(0.5, 0.5)` i leseretning. Bruk de separate utsnittene hvis et nabomerke blør inn ved lavere mipnivåer.
+4. Rett projeksjonen inn mot flaten og gjør boksen grunn. Størrelsene over er hel bredde × høyde. For prosjektets `UDecalComponent` angis `DecalSize` som **halvdybde, halvbredde, halvhøyde i cm**. Vindusdekalet på 0,85 × 0,65 m kan starte med `(4, 42.5, 32.5)`. Hold det under karmen og utenfor glasset. La håndtaksmerket følge dørbladet dersom døra kan åpnes. [East Wing-oppsettet i repoet](../../../../unreal/Signal47/Source/Signal47/Private/S47EastWing.cpp)
+5. Prøv fra riksveien, langs veggen og tett på. Slå av og på dekalene i samme lys. Sjekk at markeringsboksene er usynlige, at rust og vann renner nedover, og at merkene holder seg på riktig flate i skrålys og på avstand. Sammenlign deretter hele tunet mot dag- og skumringsbildet fra samme kamera.
 
 ## Kontroll og opphav
 
