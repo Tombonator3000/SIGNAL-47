@@ -7,6 +7,13 @@
 // county's front-page stories are not repeated in the briefs, and items that belong to one story share a thread.
 namespace S47LedgerText{using S47Ledger::ETopic;}
 
+#include "HAL/IConsoleManager.h"
+namespace
+{
+ TAutoConsoleVariable<int32> CvReal1986(TEXT("s47.news.Real1986"),1,TEXT("REAL-1986-20261108: the real news of 1986 (Chernobyl from 28 April, Halley's comet, the Libya raid from 15 April, Challenger, Hands Across America to 25 May, gas prices, the local weather) in the paper's wire briefs and in 1420's news bulletins at ten and at midnight, each only on its own dates. 0: none of it, as before."));
+}
+bool S47LedgerText::Real1986On(){return CvReal1986.GetValueOnAnyThread()!=0;}
+
 bool S47LedgerText::InWindow(int32 First,int32 Last,const FDateTime& Date)
 {
  const int32 On=Date.GetMonth()*100+Date.GetDay();

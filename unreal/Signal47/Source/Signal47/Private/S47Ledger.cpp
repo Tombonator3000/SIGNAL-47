@@ -66,7 +66,14 @@ namespace S47LedgerLocal
  {
   struct FPot{TArray<FPotItem> Items;TArray<int32> Index,Ord;TSet<int32> Printed;int32 Per=1;TArray<int32> FPlanned::* Into=nullptr;};
   TArray<FPot> Pots;Pots.SetNum(4);
-  for(int32 I=0;I<X::Locals().Num();++I){const X::FItemDef& D=X::Locals()[I];Pots[0].Items.Add({D.Thread?FString(D.Thread):FString(),D.First,D.Last});Pots[0].Index.Add(I);}
+  // REAL-1986-20261108: with s47.news.Real1986 at 0 the briefs naming a real event of 1986 have no window at all (never printed).
+  const bool bReal=X::Real1986On();
+  for(int32 I=0;I<X::Locals().Num();++I)
+  {
+   const X::FItemDef& D=X::Locals()[I];int32 RF=0,RL=0;
+   const bool bOff=!bReal&&X::RealWindow(D.Text,RF,RL);
+   Pots[0].Items.Add({D.Thread?FString(D.Thread):FString(),bOff?99999:D.First,D.Last});Pots[0].Index.Add(I);
+  }
   for(int32 I=0;I<X::Ads().Num();++I)if(!X::Ads()[I].Coupon){const X::FAdDef& D=X::Ads()[I];Pots[1].Items.Add({FString(),D.First,D.Last});Pots[1].Index.Add(I);}
   for(int32 I=0;I<X::Letters().Num();++I){const X::FLetterDef& D=X::Letters()[I];FPot& P=Pots[D.Lead?2:3];P.Items.Add({D.Thread?FString(D.Thread):FString(),D.First,D.Last});P.Index.Add(I);}
   const uint32 Salts[]={101u,104u,106u,107u};const int32 Pers[]={LocalsPer,PlainAdsPer,1,1};

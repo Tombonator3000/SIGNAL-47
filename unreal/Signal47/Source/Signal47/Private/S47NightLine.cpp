@@ -530,6 +530,55 @@ namespace
   return I;
  }
 
+
+ // REAL-1986-20261108 (22 November): the news at ten and at midnight, as Earl reads it off the wire. Real events of 1986 only as
+ // news: no name of a person, no quote, no make or brand, and every date in words (the numeral 47 is never on the air). Each item
+ // has the window it may be read in (First to Last as month*100+day, 0 open) on top of S47LedgerText::RealSayable, so nothing is
+ // read before it happened, and what is still to come is not read after. Sources in Docs/Research/REAL_1986_KILDER.md.
+ // Cvar s47.news.Real1986 at 0: no bulletin (S47LedgerText::Real1986On).
+ struct FNews{const TCHAR* Text;int32 First,Last;};
+ const FNews NEWS[]={
+  {TEXT("The Soviet Union says there has been an accident at a nuclear power plant in the Ukraine, and that a reactor was damaged. Sweden says it has measured more radiation in the air than normal. That is all that is known at this hour."),428,429},
+  {TEXT("Federal officials say they are watching the air for any trace of the accident at the nuclear power plant in the Ukraine, and that there is no danger to people in this country."),430,510},
+  {TEXT("The Soviet government says thousands of people have been moved out of the area around the nuclear power plant in the Ukraine, where crews are still at work."),506,531},
+  {TEXT("Officials in Washington say American planes struck targets in Libya in the night, an answer to a bombing at a nightclub in West Berlin. Libya says civilians were killed."),415,417},
+  {TEXT("Security is tight at airports and American embassies abroad since the air raid on Libya in the middle of April, officials say."),418,531},
+  {TEXT("Halley's comet came closest to the earth this month, about sixty-three million miles. Astronomers say it is fading now, and can be found low in the south before dawn on a dark night."),412,531},
+  {TEXT("The country is still mourning the seven crew members lost when the space shuttle Challenger broke apart after liftoff on January twenty-eighth."),128,215},
+  {TEXT("The space shuttle fleet is still grounded since the Challenger accident in January, and a commission is still at work on what went wrong. No new launch date has been set."),216,608},
+  {TEXT("The commission has made its report on the Challenger accident. NASA says the shuttles will not fly again until what went wrong is fixed."),609,0},
+  {TEXT("Organizers say millions of people will join hands in a line across the country on Sunday, May twenty-fifth, to raise money for the hungry and homeless. The line is to cross New Mexico."),401,524},
+  {TEXT("It is Sunday, and people are lining up along the route to join hands across the country and raise money for the hungry and homeless."),525,525},
+  {TEXT("Regular gasoline is selling for about ninety cents a gallon, down sharply from a year ago, as oil prices fall."),0,0},
+  {TEXT("Pump prices keep falling. Regular is down to about ninety cents a gallon at most stations in the state."),0,0},
+ };
+ bool NewsOn(const FNews& E,int32 MonthDay)
+ {
+  const bool bDate=MonthDay<=0||((E.First<=0||MonthDay>=E.First)&&(E.Last<=0||MonthDay<=E.Last));
+  return bDate&&S47LedgerText::RealSayable(E.Text,MonthDay);
+ }
+ // The bulletin: the call, one item off the wire (in the seed's order, one a bulletin, none twice in a row) and the weather desk's line.
+ FItem News(const FS47NightLineIn& In,int32 Hour)
+ {
+  FItem I;
+  if(!S47LedgerText::Real1986On())return I;
+  TArray<int32,TInlineAllocator<16>> Ok;
+  for(int32 N=0;N<UE_ARRAY_COUNT(NEWS);++N)if(NewsOn(NEWS[N],In.MonthDay))Ok.Add(N);
+  if(Ok.IsEmpty())return I;
+  const int32 Slot=Hour>=24?1:0;
+  const int32 At=Ok[(FMath::Max(1,In.Night)*2+Slot+int32(Mix(uint32(In.Seed),0x4e455753u)%97u))%Ok.Num()];
+  const S47Weather::FDay Next=S47Weather::Forecast(In.Seed,FMath::Max(1,In.Night),FMath::Max(1,In.Night)+1);
+  FString Wx=FString::Printf(TEXT("And the weather desk in Socorro says tomorrow %s in the county, high near %s"),*Sky(Next.CloudPm,false),*Number(Next.HighF));
+  if(Next.bDust)Wx+=TEXT(", with blowing sand in the afternoon");
+  else if(Next.bShower)Wx+=TEXT(", and a stray shower late in the day");
+  Wx+=TEXT(".");
+  I.Id=FString::Printf(TEXT("nw%02d.%d"),At,Slot);
+  I.Lines.Add(Line(Slot?TEXT("The midnight news, off the wire."):TEXT("The ten o'clock news, off the wire."),TEXT("host")));
+  I.Lines.Add(Line(NEWS[At].Text,TEXT("host")));
+  I.Lines.Add(Line(Wx,TEXT("host")));
+  return I;
+ }
+
  // RADIO-CONTENT-20261118: a sponsor's card, and the station between the records.
  FItem Ad(const FS47NightLineIn& In,int32 K)
  {
@@ -671,6 +720,8 @@ TArray<TSharedPtr<FS47RadioSeg>> S47NightLine::Hour(const FS47NightLineIn& In,in
  }
  else{const int32 V=int32(Mix(Seed^0x43414c4cu,uint32(Night*32+Hour))%UE_ARRAY_COUNT(CALLS));Talk.Add(HostAt(FString::Printf(TEXT("op%d"),V),CALLS[V]));}
  Talk.Append(Answering(In,Hour));
+ // REAL-1986-20261108: the news at ten and at midnight (nothing with s47.news.Real1986 at 0).
+ if(Hour==22||Hour==24){const FItem Bulletin=News(In,Hour);if(!Bulletin.Lines.IsEmpty())Talk.Add(Bulletin);}
  switch(Hour)
  {
   // RADIO-CONTENT-20261118: a sponsor at ten and at midnight, Earl and a third caller at eleven, the station between the records at
@@ -818,6 +869,35 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
   for(const FRecord& R:RECORDS)for(const TCHAR* I:INTROS)if(!Plain(FString(I).Replace(TEXT("{title}"),R.Title).Replace(TEXT("{artist}"),R.Artist))){bAll=false;Bad=R.Title;}
   for(int32 N=0;N<110;++N)bAll&=!Number(N).Contains(TEXT("forty-seven"));
   Check(bAll,FString(TEXT("the text filter lets through every written line, notice, road, record and number"))+(bAll?TEXT(""):*(TEXT(": ")+Bad)));
+ }
+
+ // REAL-1986-20261108: the bulletins. Plain words and no numeral, each item only on its own dates (with the real windows too), a
+ // bulletin at ten and at midnight, the weather desk's line in it, and nothing at all with the cvar at 0.
+ {
+  bool bWords=true,bDates=true,bBoth=true,bOff=true;FString Why;
+  for(const FNews& E:NEWS){if(!Plain(E.Text)){bWords=false;Why=FString(E.Text).Left(60);}for(const TCHAR C:FString(E.Text))if(FChar::IsDigit(C)){bWords=false;Why=FString(E.Text).Left(60);}}
+  for(const int32 Md:{0,413,415,420,429,505,525,526,601,610})for(int32 Night=1;Night<=6;++Night)
+  {
+   FS47NightLineIn In;In.Night=Night;In.Seed=1986;In.MonthDay=Md;
+   TArray<FString> A,B;Hour(In,22,&A);Hour(In,24,&B);
+   bBoth&=A.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("nw"));})&&B.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("nw"));});
+   for(const int32 H:{22,24})
+   {
+    const FItem Item=News(In,H);
+    if(Item.Lines.Num()!=3||!Item.Lines[2].At(0).StartsWith(TEXT("And the weather desk"))){bBoth=false;continue;}
+    const FString Said=Item.Lines[1].At(0);
+    for(const FNews& E:NEWS)if(Said==E.Text&&!NewsOn(E,Md)){bDates=false;Why=FString::Printf(TEXT("%d: %s"),Md,*Said.Left(50));}
+    bDates&=S47LedgerText::RealSayable(Said,Md);
+   }
+  }
+  if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.news.Real1986")))
+  {
+   const int32 Was=Cv->GetInt();Cv->Set(0,ECVF_SetByCode);
+   FS47NightLineIn In;In.Night=3;In.Seed=1986;In.MonthDay=505;
+   TArray<FString> A;Hour(In,22,&A);bOff=News(In,22).Lines.IsEmpty()&&!A.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("nw"));});
+   Cv->Set(Was,ECVF_SetByCode);
+  }
+  Check(bWords&&bDates&&bBoth&&bOff,FString(TEXT("REAL-1986: the news at ten and at midnight (Chernobyl from 28 April, the Libya raid from 15 April, the comet, Challenger, Hands Across America to 25 May, gas prices, the weather desk) in plain words and each only on its dates; none with s47.news.Real1986 at 0"))+((bWords&&bDates&&bBoth&&bOff)?TEXT(""):*FString::Printf(TEXT(": words %d, dates %d, both %d, off %d %s"),bWords,bDates,bBoth,bOff,*Why)));
  }
  // CRIT9: Earl's recorded cold line never against the weather of its hour, the comet never under a mostly cloudy night.
  {
