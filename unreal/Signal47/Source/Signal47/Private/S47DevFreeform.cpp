@@ -1816,6 +1816,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  Menu=&E;
  AddRunNight(E);
  AddTimePlace(E);
+ AddGrade(E); // SCEN-GRADE-20261122
  AddDirector(E);
  AddArrayWork(E); // ARRAY-WORK-20261120
  AddIndoors(E);
@@ -1840,6 +1841,8 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddEyeGlint(E);
  AddTripoNew(E);
  AddTripo5(E);
+ AddRedHill(E); // SCEN-REDHILL-20261122
+ AddHaulroad(E); // SCEN-HAULROAD-20261122
  AddReach(E);
  AddWorldFixes(E);
  AddSaroFixes(E);
@@ -1851,6 +1854,8 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddTownDay(E);
  AddWeekCase(E);
  AddDossier(E);
+ AddSiege(E); // SCEN-SIEGE-20261122
+ AddPump(E); // SCEN-PUMP-20261122
  // DEV TOY (Tom, 13 November): "Wave shooter (dev toy)", start and stop (S47DevWaves.h).
  Waves=MakeShared<FS47DevWaves>(M);
  Waves->AddEntries(E);

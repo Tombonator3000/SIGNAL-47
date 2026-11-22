@@ -1,18 +1,23 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Grade.h" // SCEN-GRADE-20261122
 #include "S47CattleGuard.h"
 #include "S47Cairn.h"
 #include "S47SchoolYard.h"
 #include "S47FarSigns.h"
 #include "S47ShadowMan.h"
+#include "S47Haulroad.h" // SCEN-HAULROAD-20261122
 #include "S47Exposed.h"
+#include "S47RedHill.h" // SCEN-REDHILL-20261122
 #include "S47Json.h"
 #include "S47Obj.h"
 #include "S47RoswellWorld.h"
 #include "S47RoadGlimpse.h"
 #include "S47GeigerSurvey.h"
 #include "S47HoofPrints.h"
+#include "S47Pump.h"
 #include "S47ImpactSite.h"
+#include "S47Siege.h" // SCEN-SIEGE-20261122
 #include "S47CloseEncounter.h"
 class US47Main;
 class AS47Web;
@@ -116,6 +121,19 @@ public:
  // condition asked as the night itself would ask it: the rhythm, the tier, the player's situation. Why: what stopped it.
  bool Request(const FString& Id,FString& Why){return StartEvent(Id,FString(),false,Why);}
  int32 DangersMet() const{return MetTotal;}
+ // SCEN-GRADE-20261122 (S47Grade.h, S47GradePlay.cpp): scenario J on the old grade, its state; for its game test (-S47GradeTest) and F10
+ // its night forced (Place empty: the seed's; bAlone: the night kept to it, the test's); where it stands, the figure, the stake and the
+ // four holes (road-local; false: not now); GradeHolds: nothing else starts while it stands with the player within FS47Grade::HoldsM of it,
+ // nor while the legs are (about to be) held, nor in its test; farther off the night's other things go on.
+ const FS47Grade& Grade() const{return QGrade;}
+ void DevGrade(const FString& Place,bool bAlone);
+ void DevGradeStop();
+ FString GradePlace() const;
+ bool GradeSpot(double& OutX,double& OutZ) const;
+ bool GradeFigure(double& OutX,double& OutZ) const;
+ bool GradeStake(double& OutX,double& OutZ) const;
+ bool GradeHoles(double& OutX,double& OutZ) const;
+ bool GradeHolds() const{return QGrade.Holding()||bGradeAlone||(QGrade.Up()&&GradeNearM<FS47Grade::HoldsM);}
  // SCEN-CATTLEGUARD-20261121 (S47CattleGuard.h, S47CattleGuardPlay.cpp): scenario B at the cattle guard, its state, and for its game test
  // (-S47CattleGuardTest) the place it is at and its rules live outside a real game. Place empty: the seed's.
  const FS47CattleGuard& CattleGuard() const{return CGuard;}
@@ -130,6 +148,20 @@ public:
  bool RoadGlimpseStanding() const;
  // For a test's log: a prop's parts as drawn (shown, where, how big) and its own beam.
  FString PropWhere(const FString& Kind) const;
+ // SCEN-SIEGE-20261122 (S47Siege.h, S47SiegePlay.cpp): scenario L, the siege at the Baca place (nights 34 to 45), its state, and for its game
+ // test (-S47SiegeTest) and F10 its place forced (empty: the seed's) and its night a siege's outside a real game. SiegeOpening: an opening of
+ // the shelter the player is in (or was last in near the place), three-space: where a figure stands at it and the point it is looked at by.
+ // SiegeFigure: where a drawn figure (slot 0 or 1) stands now. SiegeShut/SiegeSetShut: the line shack's window board (0), its door (1, the
+ // model's own: read only) and its back door plank (2), as the player's use shuts or opens them.
+ const FS47Siege& Siege() const{return SiegeS;}
+ void DevSiege(const FString& Place);
+ void DevSiegeOff(){bSiegeTest=false;SiegeDevPlace.Empty();SiegeS.Reset();SiegeStop();} // (F10: the game's own again)
+ FString SiegePlace() const;
+ FS47Siege::EShelter SiegeShelter() const;
+ bool SiegeOpening(int32 Opening,FVector& OutFoot,FVector& OutLook) const;
+ bool SiegeFigure(int32 Slot,FVector& Out) const;
+ bool SiegeShut(int32 Opening) const;
+ void SiegeSetShut(int32 Opening,bool bShut);
  // SCEN-CAIRN-20261121 (S47Cairn.h, S47CairnPlay.cpp): scenario E, the man at the cairn, its state, and for its game test
  // (-S47CairnTest) the place it is at and its night forced outside a real game. Place empty: the seed's.
  const FS47Cairn& CairnMan() const{return CMan;}
@@ -147,6 +179,17 @@ public:
  bool SchoolYardHolds(int32 Seed,int32 Night) const; // the plain school_swing happening keeps off its nights at the school
  bool SchoolYardSawBody() const{return YardSawBody;}
  int32 SchoolYardGroup() const{return YardGroupCount;}
+ // SCEN-PUMP-20261122 (S47Pump.h, S47PumpPlay.cpp): scenario K, the pump at the water, its state; for its game test (-S47PumpTest) and F10 the
+ // place forced (empty: the seed's) and its night forced outside a real game (MetNight: as if it had met the player that night, bTook: and
+ // carried off the can, for the morning's traces); the water's middle, where it stands now and the can's spot by the gas station's bay
+ // door (road-local; false: none).
+ const FS47Pump& PumpScene() const{return PumpS;}
+ void DevPump(const FString& Place,int32 MetNight=0,bool bTook=false);
+ bool PumpTest() const;
+ FString PumpPlace() const;
+ bool PumpWater(double& OutX,double& OutZ) const;
+ bool PumpFigure(double& OutX,double& OutZ) const;
+ bool PumpCanSpot(double& OutX,double& OutZ) const;
  // SCEN-SHADOWMAN-20261121 (S47ShadowMan.h, S47ShadowManPlay.cpp): scenario I, the Shadow Man in the Plaza's hall, its state, and for its
  // game test (-S47ShadowManTest) its night forced outside a real game. ShadowFigure: where he stands now, three-space of the town's area
  // (false: he does not). ShadowRoot: the Plaza's frame (false: the building does not stand in this world).
@@ -164,6 +207,16 @@ public:
  bool ShadowRoot(FVector& OutRoot) const;
  // The Plaza's local metres (x depth into the building, y across; the contract's frame) to the town's three-space, on the hall's floor.
  FVector ShadowWorld(const FVector& Root,const FVector2D& Local) const;
+ // SCEN-REDHILL-20261122 (S47RedHill.h, S47RedHillPlay.cpp): scenario M, the red light on the ridge. For its game test (-S47RedHillTest) and
+ // F10: the place forced (empty: the seed's), its night forced (bTest: and the night's other events kept off, as the scenario tests do).
+ // Where the top is, where the figure and the far point stand now (road-local; the far point in this area's three-space), a stripe's segment.
+ const FS47RedHill& RedHill() const{return RHill;}
+ void DevRedHill(const FString& Place,bool bTest,int32 StripeOn=0); // StripeOn: the stripe laid on that night (F10's morning line)
+ FString RedHillPlace() const;
+ bool RedHillTopAt(double& OutX,double& OutZ) const;
+ bool RedHillFigure(double& OutX,double& OutZ) const;
+ bool RedHillFarAt(FVector& Out) const;
+ bool RedHillStripeAt(int32 Seg,double& OutX,double& OutZ) const;
  // SCEN-CE5-20261121 (S47Exposed.h, S47ExposedPlay.cpp): scenario H, the lights that count, and the exposed night it starts with its
  // dread ladder. For the game test (-S47ExposedTest): the place forced (DevCe5, empty: the seed's), the night's rules live outside a
  // real game; what step of the ladder is drawn now (0 none) and where (UE-free three's world point of this area: what to look at).
@@ -177,6 +230,15 @@ public:
  int32 ExposedShown() const{return bExMorning&&(ExShown==7||ExN.IsDone(7))?7:ExPhase>0?ExShown:0;}
  bool ExposedLit() const{return ExLit;} // the step's thing is lit or shown now (a blink's bright half)
  bool ExposedShownAt(FVector& Out) const{if(ExShown<=0)return false;Out=ExAt;return true;}
+ // SCEN-HAULROAD-20261122 (S47Haulroad.h, S47HaulroadPlay.cpp): scenario N, the road for the trucks, its state, and for its game test
+ // (-S47HaulroadTest) and F10 its nights forced outside a real game. HaulroadAt: road-local, 0 the pull-off, 1 the den, 2 the trail's end,
+ // 3 the post, 4+ where each stood, 10+ each now; HaulroadFigure: where one stands now (Three, this area); HaulroadHood: the middle of
+ // the hood of the truck here, on its paint, where its prints are looked for (Three, this area; false in the cab or without a truck).
+ const FS47Haulroad& Haulroad() const{return Haul;}
+ void DevHaulroad(bool bOn,bool bMet=false); // bMet: as if they had been met once (F10's den line)
+ bool HaulroadAt(int32 Which,FVector2D& Out) const;
+ bool HaulroadFigure(int32 I,FVector& Out) const;
+ bool HaulroadHood(FVector& Out) const;
  // The step the test waits on stands where it is drawn now; the step's own clock (main's seconds since it was drawn).
  double ExposedShownFor() const;
  // Whatever is on the ground is over at once; with bSites the lasting ones go too. Test runs only.
@@ -850,6 +912,25 @@ private:
  // CLOSE-ENCOUNTERS-20261118 (CE-5): the flashlight's flashes at lights over a place (not saved: a pattern is seconds long), and the
  // lights' answer, blinked back (SignalBack: dark and bright steps still to come, at SignalNext, main's seconds).
  void StepSignal();
+ // SCEN-GRADE-20261122 (S47GradePlay.cpp): the scenario's state (saved "grade"), the place and the night F10 or the test forced, the night
+ // kept to it (the test's), what is drawn and heard (the thing, the figure, the glint, the holes; the hum at it and at the stake, high in
+ // the warning), the legs held (the walker's MoveScale is this scenario's while so), the fade after the lost minutes, the lamp's flicker,
+ // the needle's next toast, when 1420 or the CB may be tried, and the place's index (no string made each frame). GradeNearM: the player's
+ // road metres from it at the last step (GradeHolds); bGradeTaking: only while its taking's FS47Taken::TakeNow runs (HoldsTaking: the
+ // held legs' meeting, already counted, ends in it).
+ FS47Grade QGrade;
+ FString GradeDevPlace;
+ bool bGradeForce=false,bGradeAlone=false,bGradeShown=false,bGradeHum=false,bGradeHumHi=false,bGradeStakeHum=false,bGradeHeldMove=false,bGradeVisorShown=false,bGradeHolesShown=false;
+ bool bGradeTaking=false;
+ int32 GradeNeedleNight=0,GradeFileKinds=0;
+ double GradeFadeLeft=0,GradeFlick=-1,GradeNeedleIn=0,GradeCallTry=0,GradeLostClock=0,GradeBodyTry=0;
+ double GradeNearM=1e9;
+ FString GradeLostAt;
+ void StepGrade(double Dt);
+ void GradeRelease();
+ void GradeHide(bool bHoles);
+ void GradeFile(int32 Night);
+ int32 GradePlaceIndex() const;
  // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): the scenario's state (saved "cguard"), the place F10 or the test gave it, its rules
  // live for the test, the crossing it asked for (bGuardStart while StartEvent runs; bGuardLive while that road glimpse is under way),
  // where and from which side, the radio's beat, the coyotes running, and when a refused crossing may be asked again.
@@ -862,6 +943,15 @@ private:
  void GuardBeat(double Beat);
  void GuardProps(const FS47EventPlace& Pl,bool bSigns,double Dt);
  void GuardCrossed(bool bSeen);
+ // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): the scenario's state (saved "siege"), what is drawn of it (S47SiegePlay.cpp's own, built once),
+ // the place the test or F10 forced, and its taking under way (the same meeting: HoldsTaking).
+ FS47Siege SiegeS;
+ TSharedPtr<struct FS47SiegeWorld> SiegeW;
+ FString SiegeDevPlace;
+ bool bSiegeTest=false,bSiegeTaking=false;
+ void StepSiege(double Dt);
+ void SiegeStop();
+ void SiegeReset(); // (Begin: the world side's try-timers and per-run state; the built things stay)
  // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): the scenario's state (saved "cairnman"), the place the test gave it, the test's night,
  // where he stands (road-local), his body shown, and the chord on the car radio (its cursor in the signature).
  FS47Cairn CMan;
@@ -884,6 +974,11 @@ private:
  FS47FarSigns::FRun FarRun;
  void StepFarSigns(double Dt);
  bool FarRunDone(FS47FarSigns::EKind K,int32 Night,bool bRoad) const;
+ // SCEN-PUMP-20261122 (S47PumpPlay.cpp): the scenario's state (saved "pump"), and what is drawn and heard for it and the lift's hold on the
+ // view (not saved); PumpStop lets all of that go.
+ FS47Pump PumpS;TSharedPtr<struct FS47PumpWorld> PumpW;
+ void StepPump(double Dt);
+ void PumpStop();
  // SCEN-SHADOWMAN-20261121 (S47ShadowManPlay.cpp): the scenario's state (saved "shadowman"), the test's night, his body drawn, the projector's
  // loop and the forced show, the light's flicker next at, the forewarning told tonight, the chase's record waiting for its end.
  FS47ShadowMan SMan;
@@ -891,6 +986,10 @@ private:
  int32 ShadowTipNight=0;
  double ShadowRaggedNext=0;
  void StepShadowMan(double Dt);
+ // SCEN-HAULROAD-20261122 (S47HaulroadPlay.cpp): scenario N's state (saved "haulroad"), its drawn parts and timers, its test's night.
+ FS47Haulroad Haul;TSharedPtr<FS47HaulWorld> HaulW;bool bHaulTest=false;
+ void StepHaulroad(double Dt);bool HaulHolds() const;
+ void FillHaulroadMap(FS47MapView& View) const;void HaulroadPhotoSubjects(TArray<FPhotoSubject>& Out) const;
  // SCEN-CE5-20261121 (S47ExposedPlay.cpp): scenario H's state (saved "ce5"), the exposed night's (saved "exposed"), the test's place,
  // where the one who shines stands (road-local), its lights' answer blinking (dark and bright steps still to come at Ce5BlinkNext),
  // its pattern counter, and the ladder's step drawn now (ExShown, ExAt in this area, ExT main's seconds it began; ExPhase its own
@@ -913,6 +1012,15 @@ private:
  void ExposedKeep(int32 Step,int32 Variant);
  void ExposedBeeps(int32 Pattern,double After);
  void ExposedMorning(double Clock);
+ // SCEN-REDHILL-20261122 (S47RedHillPlay.cpp): the scenario's state (saved "redhill"), the test's and F10's place and night, and what it
+ // keeps in the world (its mist, the camera's grade, the lamp's sag, the legs, the faint's fade: FS47RedHillWorld, made there).
+ FS47RedHill RHill;
+ FString RedHillDevPlace;
+ bool bRedHillTest=false,bRedHillForced=false;
+ TSharedPtr<struct FS47RedHillWorld> RHillW;
+ void StepRedHill(double Dt);
+ void RedHillStop();
+ bool RedHillSource(FVector& OutAt,float& OutK) const; // the counter's source at the top, in this area (FS47Happenings::DoseAt)
  // Shows the first N parts of a shown prop (the prints coming one by one); a figure's beam from a point onto it (Cd 0: off).
  void PropPartsUpTo(FProp& P,int32 N);
  void PropBeamFrom(FProp& P,const FVector& From,double Cd,double Head);
@@ -989,6 +1097,7 @@ private:
  // How: what light it can be seen by, LitOwn / LitSky / LitGround. Own: the prop kind that is the thing, not in the way of itself.
  static constexpr uint32 LitOwn=1,LitSky=2,LitGround=4;
  bool SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const;
+ bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr,const FS47Obj* OwnObj=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several; OwnObj: a web object the thing is on (the truck under the hood's prints), not in its way either
  FVector Eye() const;
  const FSite* SiteOf(const FString& Kind) const;
  FSite* SiteOf(const FString& Kind);

@@ -12,9 +12,13 @@ class FS47OutsideLight;
 
 // Who takes the player decides how: how long is gone, and where they come to. Different bodies are different in kind,
 // not stronger versions of one thing.
-enum class ES47Taker : uint8 { Roswell, Crab, Tall, Shade };
+enum class ES47Taker : uint8 { Roswell, Crab, Tall, Shade, Grade, Ridge };
 // (Shade: SCEN-SHADOWMAN-20261121, the one in the dark of a hall. Never in the farm's or the door's dice, which draw 0 to 2: only FS47Happenings'
 // shadow man takes with it, by TakeNow after the gate. Dark at once, no light, an hour or so, and they come to where they stood.)
+// (Grade: SCEN-GRADE-20261122, the short one on the old grade (S47Grade.h): only after its held legs, by TakeNow after the gate. Lifted in its
+// warm light, an hour or two, and they come to on the grade where they stood.)
+// (Ridge: SCEN-REDHILL-20261122, the one in the red mist on the high ground. Never in the dice either: only FS47Happenings' red light takes
+// with it, by TakeNow after the gate. Lifted in a red light, an hour and a half to two and a half, and they come to where they stood.)
 
 struct FS47TakenTerms
 {
@@ -53,6 +57,9 @@ public:
  bool Gate(bool bForced=false);
  const class FS47FreeformSession* GateSession=nullptr;
  int32 GateAsked=0,GateRefused=0;
+ // SCEN-PUMP-20261122: a caller's own terms for the taking it is about to begin (TakeNow), used once when the time goes (Apply) and then
+ // let go; unset, the taker's own (Terms). The caller lets go of what it set when its taking was refused or is over.
+ TOptional<FS47TakenTerms> NextTerms;
  static constexpr double OverWarnSeconds=8;
  // Reached by a body: past the warning.
  bool TakeNow(ES47Taker Who,const FString& Title,bool bForced=false);
