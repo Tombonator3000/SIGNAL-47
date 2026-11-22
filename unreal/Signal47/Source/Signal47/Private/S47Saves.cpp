@@ -314,6 +314,31 @@ void FS47SaveMeta::Write(const S47J::FObj& O) const
 	S47J::Set(O, TEXT("version"), Version);
 	S47J::Set(O, TEXT("rev"), Rev);
 	S47J::Set(O, TEXT("build"), Build);
+	if (!Synopsis.IsEmpty()) S47J::Set(O, TEXT("synopsis"), Synopsis); // SAVE-VHS-20261122: optional; an older build ignores it
+}
+
+FString S47Saves::Synopsis(const FS47SynopsisIn& In)
+{
+	// the notebook's voice: past tense, first person, plain words, no answers
+	FString Seen;
+	if (In.Seen == TEXT("animal warning")) Seen = TEXT("the animals going quiet");
+	else if (In.Seen == TEXT("highway ufo")) Seen = TEXT("lights over the highway");
+	else if (In.Seen == TEXT("idle lure")) Seen = TEXT("a sound that should not have been there");
+	else if (In.Seen == TEXT("visitors")) Seen = TEXT("company after dark");
+	else if (In.Seen == TEXT("visit")) Seen = TEXT("a visit I had not expected");
+	else if (In.Seen == TEXT("taken")) Seen = TEXT("a gap in the night I cannot account for");
+	else if (!In.Seen.IsEmpty()) Seen = In.Seen.ToLower();
+	else if (In.bNoticed) Seen = TEXT("something out on the land");
+	FString Ask;
+	if (In.AskKind == TEXT("look")) Ask = TEXT("Dale wants me outside, looking.");
+	else if (In.AskKind == TEXT("map")) Ask = TEXT("Dale wants it put on the map.");
+	else if (In.AskKind == TEXT("log")) Ask = TEXT("Dale wants a line in the night log.");
+	FString Out = In.Night > 0 ? FString::Printf(TEXT("Night %d."), In.Night) : FString(TEXT("The night."));
+	if (!In.Place.IsEmpty()) Out += FString::Printf(TEXT(" I was at %s%s."), *In.Place, In.Clock.IsEmpty() ? TEXT("") : *(FString(TEXT(", ")) + In.Clock));
+	Out += Seen.IsEmpty() ? FString(TEXT(" Nothing out of the ordinary yet.")) : FString::Printf(TEXT(" I had noticed %s."), *Seen);
+	if (!Ask.IsEmpty()) Out += TEXT(" ") + Ask;
+	else if (In.bCaseOpen) Out += TEXT(" The case file was still open.");
+	return Out;
 }
 
 FS47SaveMeta FS47SaveMeta::Read(const S47J::FObj& O)
@@ -333,6 +358,7 @@ FS47SaveMeta FS47SaveMeta::Read(const S47J::FObj& O)
 	M.Version = S47J::Int(O, TEXT("version"), 2);
 	M.Rev = S47J::Int(O, TEXT("rev"), 0);
 	M.Build = S47J::Str(O, TEXT("build"));
+	M.Synopsis = S47J::Str(O, TEXT("synopsis"));
 	return M;
 }
 
@@ -1015,7 +1041,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 	}
 	Meta.Rev = S47Saves::FORMAT_REV; Meta.Build = S47Saves::BuildVersion();
 	Meta.CaseId = CaseId; Meta.Kind = Kind; Meta.Slot = Slot; Meta.SavedAt = Now();
-	Meta.Playtime = FMath::RoundHalfFromZero(Card.Playtime); Meta.Chapter = Card.Chapter; Meta.Place = Card.Place; Meta.Clock = Card.Clock; Meta.Thumb = Card.Thumb;
+	Meta.Playtime = FMath::RoundHalfFromZero(Card.Playtime); Meta.Chapter = Card.Chapter; Meta.Place = Card.Place; Meta.Clock = Card.Clock; Meta.Thumb = Card.Thumb; Meta.Synopsis = Card.Synopsis;
 	for (const FString& K : Keys) Meta.Photos.AddUnique(K);
 	const S47J::FObj Record = S47J::New();
 	Meta.Write(Record);

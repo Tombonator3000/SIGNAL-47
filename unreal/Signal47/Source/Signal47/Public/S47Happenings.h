@@ -306,6 +306,8 @@ public:
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
  void OtherNoticed(const TCHAR* Kind,const FString& Key);
+ // SAVE-VHS-20261122: for a save's synopsis: the last kind of other thing noticed tonight (empty: none) and whether anything was noticed at all.
+ void SaveGlance(FString& OutKind,bool& bOutNoticed) const{OutKind=Tally.Other.Num()?Tally.Other.Last().Key:FString();bOutNoticed=Tally.NNoticed>0||Tally.NOther>0;}
  // The same from anywhere with a game: Freeform with happenings only, nothing otherwise.
  static void TellOther(US47Main* M,const TCHAR* Kind,const FString& Key);
 

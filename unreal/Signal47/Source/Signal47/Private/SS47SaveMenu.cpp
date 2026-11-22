@@ -6,6 +6,14 @@
 #include "S47Theme.h"
 #include "S47UI.h"
 #include "S47Feedback.h"
+#include "S47Main.h"
+#include "S47Audio.h"
+#include "S47Bumper.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Rendering/DrawElements.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -31,6 +39,71 @@ FString S47SaveMenu::KindName(const FS47SaveMeta& M)
 	return M.Kind == TEXT("auto") ? FString::Printf(TEXT("AUTOSAVE %d"), M.Slot + 1) : FString::Printf(TEXT("SAVE %d"), M.Slot + 1);
 }
 
+// SAVE-VHS-20261122: s47.ui.SaveVhs: the tape rack (1, default) or the old three cards exactly (0)
+static TAutoConsoleVariable<int32> CVarSaveVhs(TEXT("s47.ui.SaveVhs"), 1, TEXT("Save and load menus: 1 the tape rack with a CRT preview and a synopsis on the sleeve, 0 the old case cards exactly."), ECVF_Default);
+
+bool S47SaveMenu::Vhs() { return CVarSaveVhs.GetValueOnGameThread() != 0; }
+
+namespace S47SaveMenuLocal
+{
+	// "FREEFORM / DAY 4" -> 4; 0 when the chapter has no day
+	int32 DayOf(const FString& Chapter)
+	{
+		const int32 At = Chapter.Find(TEXT("DAY "), ESearchCase::IgnoreCase);
+		return At == INDEX_NONE ? 0 : FCString::Atoi(*Chapter.Mid(At + 4));
+	}
+	// "SARO Operations office" -> "SARO"; any other place as it is, in capitals
+	FString PlaceShort(const FString& Place)
+	{
+		if (Place.StartsWith(TEXT("SARO"))) return TEXT("SARO");
+		return Place.ToUpper();
+	}
+}
+
+bool S47SaveMenu::Chewed(const FS47SaveMeta& M)
+{
+	return M.bChewed || (M.Place.IsEmpty() && M.Clock.IsEmpty() && M.Chapter.IsEmpty() && M.SavedAt <= 0);
+}
+
+FString S47SaveMenu::TapeLabel(const FS47SaveMeta& M, bool bCasePrefix)
+{
+	if (Chewed(M)) return TEXT("CHEWED TAPE");
+	if (M.Newer()) return FString::Printf(TEXT("NEWER BUILD (%s)"), *(M.Build.IsEmpty() ? FString(TEXT("?")) : M.Build));
+	TArray<FString> Parts;
+	if (bCasePrefix) Parts.Add(FString::Printf(TEXT("CASE %d"), M.CaseId));
+	const int32 Day = S47SaveMenuLocal::DayOf(M.Chapter);
+	if (Day > 0) Parts.Add(FString::Printf(TEXT("NIGHT %d"), Day));
+	else { const FString Ch = S47Theme::ChapterLine(M.Chapter).Key; if (!Ch.IsEmpty()) Parts.Add(Ch); }
+	if (!M.Place.IsEmpty()) Parts.Add(S47SaveMenuLocal::PlaceShort(M.Place));
+	if (!M.Clock.IsEmpty()) Parts.Add(M.Clock.ToUpper());
+	return FString::Join(Parts, TEXT(" \u00B7 "));
+}
+
+FString S47SaveMenu::SynopsisOf(const FS47SaveMeta& M)
+{
+	if (Chewed(M)) return TEXT("The tape is chewed. Whatever was on it cannot be played back.");
+	if (!M.Synopsis.IsEmpty()) return M.Synopsis;
+	// an older save: a line from its chapter, place and date
+	const int32 Day = S47SaveMenuLocal::DayOf(M.Chapter);
+	FString Out = Day > 0 ? FString::Printf(TEXT("Night %d."), Day) : S47Theme::ChapterLine(M.Chapter).Key;
+	if (!Out.IsEmpty() && !Out.EndsWith(TEXT("."))) Out += TEXT(".");
+	if (!M.Place.IsEmpty()) Out += FString::Printf(TEXT(" I was at %s%s."), *M.Place, M.Clock.IsEmpty() ? TEXT("") : *(FString(TEXT(", ")) + M.Clock));
+	if (M.SavedAt > 0) Out += TEXT(" Saved ") + S47Theme::SavedWhen(M.SavedAt) + TEXT(".");
+	return Out.TrimStart();
+}
+
+FString S47SaveMenu::Counter(const FS47SaveMeta& M)
+{
+	if (M.Playtime > 0)
+	{
+		const int64 T = int64(M.Playtime);
+		return FString::Printf(TEXT("%d:%02d:%02d"), int32(T / 3600), int32((T / 60) % 60), int32(T % 60));
+	}
+	int32 H = 0, Mi = 0;
+	if (M.Clock.Len() >= 4 && M.Clock.Contains(TEXT(":"))) { FString L, R; M.Clock.Split(TEXT(":"), &L, &R); H = FCString::Atoi(*L); Mi = FCString::Atoi(*R); }
+	return FString::Printf(TEXT("%d:%02d:00"), H, Mi);
+}
+
 FString S47SaveMenu::CaseLabel(int32 CaseId, const TArray<FS47SaveMeta>& Metas)
 {
 	const FS47SaveMeta* Newest = nullptr;
@@ -46,12 +119,121 @@ FString S47SaveMenu::ArchiveQuestion(int32 CaseId, const TArray<FS47SaveMeta>& M
 	return FString::Printf(TEXT("This archives %s. It can be restored from LOAD CASE \u2192 ARCHIVE."), *CaseLabel(CaseId, Metas));
 }
 
+namespace S47SaveMenuLocal
+{
+	FString ThumbSample(int32 Tint)
+	{
+		// a plain generated picture: a dusk sky over a dark ground, one lit window
+		const int32 W = 192, H = 108;
+		TArray<FColor> Px;
+		Px.SetNumUninitialized(W * H);
+		for (int32 Y = 0; Y < H; ++Y)
+			for (int32 X = 0; X < W; ++X)
+			{
+				const float Sky = 1.f - float(Y) / 62.f;
+				const bool bGround = Y >= 62;
+				const float R = bGround ? 14.f : 20.f + 50.f * Sky * (Tint == 0 ? 1.f : 0.5f);
+				const float G = bGround ? 12.f : 24.f + 40.f * Sky * (Tint == 1 ? 1.4f : 1.f);
+				const float B = bGround ? 10.f : 44.f + 60.f * Sky * (Tint == 2 ? 1.3f : 1.f);
+				const bool bWindow = X > 92 && X < 104 && Y > 48 && Y < 58;
+				Px[Y * W + X] = bWindow ? FColor(236, 190, 110, 255) : FColor(uint8(FMath::Clamp(R, 0.f, 255.f)), uint8(FMath::Clamp(G, 0.f, 255.f)), uint8(FMath::Clamp(B, 0.f, 255.f)), 255);
+			}
+		return S47Image::ToDataUrl(Px, W, H, true, 72);
+	}
+
+	void FillSample(FS47SaveMenuOpts& Out)
+	{
+		const double Now = (FDateTime::UtcNow() - FDateTime(1970, 1, 1)).GetTotalMilliseconds();
+		auto Make = [Now](const TCHAR* Kind, int32 Slot, double AgoMin, const TCHAR* Chapter, const TCHAR* Place, const TCHAR* Clock, double Play, int32 Tint, const TCHAR* Syn)
+		{
+			FS47SaveMeta M;
+			M.CaseId = 1; M.Kind = Kind; M.Slot = Slot; M.Id = S47Saves::SaveId(1, M.Kind, Slot);
+			M.SavedAt = Now - AgoMin * 60000.0; M.Playtime = Play; M.Chapter = Chapter; M.Place = Place; M.Clock = Clock; M.Synopsis = Syn;
+			M.Thumb = ThumbSample(Tint);
+			return M;
+		};
+		Out.Metas.Reset();
+		Out.Metas.Add(Make(TEXT("auto"), 0, 3, TEXT("FREEFORM / DAY 4"), TEXT("SARO Operations office"), TEXT("02:14"), 2537, 0,
+			TEXT("Night 4. Lights over the dishes, then a long drive out to the cattle guard. Dale wants the bearing by morning.")));
+		Out.Metas.Add(Make(TEXT("manual"), 0, 600, TEXT("FREEFORM / DAY 2"), TEXT("Alderete farm"), TEXT("23:48"), 5400, 1,
+			TEXT("Night 2. I was at the Alderete farm. I had noticed the animals going quiet. The case file was still open.")));
+		Out.Metas.Add(Make(TEXT("manual"), 1, 1700, TEXT("FREEFORM / DAY 3"), TEXT("Highway south"), TEXT("01:05"), 7260, 2, TEXT("")));
+		FS47SaveMeta Bad;
+		Bad.CaseId = 1; Bad.Kind = TEXT("manual"); Bad.Slot = 2; Bad.Id = S47Saves::SaveId(1, Bad.Kind, 2); Bad.SavedAt = 1; Bad.bChewed = true;
+		Out.Metas.Add(Bad);
+		Out.ActiveCase = 1;
+		Out.Archive.Reset();
+	}
+
+	// the CRT's wear over the picture: a dark edge (a vignette from a few thin frames, no allocation) and tracking noise, one or two white
+	// bands moving down for a moment when the selection moves; a chewed tape keeps its bands rolling
+	class SS47TapeFx : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SS47TapeFx) {}
+			SLATE_ATTRIBUTE(float, Noise)   // 0..1 across the burst, below 0: none
+			SLATE_ATTRIBUTE(bool, bChewed)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs) { Noise = InArgs._Noise; bChewed = InArgs._bChewed; SetCanTick(false); ForceVolatile(true); }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Sz = G.GetLocalSize();
+			const float W = Sz.X, H = Sz.Y;
+			const FLinearColor Dark(0.f, 0.f, 0.f, 0.1f);
+			for (int32 K = 1; K <= 4; ++K)
+			{
+				const float T = K * H * 0.02f;
+				S47Theme::Fill(Out, Layer, G, FVector2f(0, 0), FVector2f(W, T), Dark);
+				S47Theme::Fill(Out, Layer, G, FVector2f(0, H - T), FVector2f(W, T), Dark);
+				S47Theme::Fill(Out, Layer, G, FVector2f(0, 0), FVector2f(T * 1.4f, H), Dark);
+				S47Theme::Fill(Out, Layer, G, FVector2f(W - T * 1.4f, 0), FVector2f(T * 1.4f, H), Dark);
+			}
+			auto Band = [&](float Y, float Hh, float A)
+			{
+				const float Y0 = FMath::Max(0.f, Y), Y1 = FMath::Min(H, Y + Hh);
+				if (Y1 > Y0) S47Theme::Fill(Out, Layer + 1, G, FVector2f(0, Y0), FVector2f(W, Y1 - Y0), FLinearColor(1.f, 1.f, 1.f, A));
+			};
+			if (bChewed.Get(false))
+			{
+				const float T = float(Args.GetCurrentTime());
+				S47Theme::Fill(Out, Layer + 1, G, FVector2f(0, 0), Sz, FLinearColor(1.f, 1.f, 1.f, 0.06f));
+				Band(FMath::Frac(T * 0.55f) * H * 1.2f - 0.1f * H, H * 0.08f, 0.26f);
+				Band(FMath::Frac(T * 0.55f + 0.37f) * H * 1.2f - 0.1f * H, H * 0.03f, 0.34f);
+				Band(FMath::Frac(T * 0.9f + 0.7f) * H * 1.2f - 0.1f * H, H * 0.015f, 0.4f);
+			}
+			else
+			{
+				const float P = Noise.Get(-1.f);
+				if (P >= 0.f && P <= 1.f)
+				{
+					const float Fade = 1.f - 0.5f * P;
+					S47Theme::Fill(Out, Layer + 1, G, FVector2f(0, 0), Sz, FLinearColor(1.f, 1.f, 1.f, 0.05f * (1.f - P)));
+					Band(P * H * 1.3f - 0.15f * H, H * 0.07f, 0.22f * Fade);
+					Band(P * H * 1.3f - 0.45f * H, H * 0.025f, 0.32f * Fade);
+				}
+			}
+			return Layer + 1;
+		}
+
+	private:
+		TAttribute<float> Noise;
+		TAttribute<bool> bChewed;
+	};
+}
+
 void S47SaveMenu::Open(US47UI* UI, const FS47SaveMenuOpts& O)
 {
 	if (!UI) return;
+	// SAVE-VHS-20261122: -S47SaveMenuSample (a tool or test run only): four saves in memory, nothing on disk
+	FS47SaveMenuOpts Shown = O;
+	if (FParse::Param(FCommandLine::Get(), TEXT("S47SaveMenuSample")) && S47Bumper::IsToolRun(FCommandLine::Get(), FApp::IsUnattended()))
+	{
+		S47SaveMenuLocal::FillSample(Shown);
+	}
 	// ui.open(el, o.onBack)
-	UI->Open(SNew(SS47SaveMenu).UI(UI).Opts(O), O.OnBack);
-	UE_LOG(LogS47SaveMenu, Display, TEXT("S47: case menu %s, %d saves"), *O.Mode, O.Metas.Num());
+	UI->Open(SNew(SS47SaveMenu).UI(UI).Opts(Shown), O.OnBack);
+	UE_LOG(LogS47SaveMenu, Display, TEXT("S47: case menu %s, %d saves"), *Shown.Mode, Shown.Metas.Num());
 }
 
 namespace S47SaveMenuLocal
@@ -104,6 +286,9 @@ void SS47SaveMenu::Construct(const FArguments& InArgs)
 		if (!CardMetas(Card).Num()) for (int32 C = 0; C < 3; ++C) if (CardMetas(C).Num()) { Card = C; break; }
 	}
 	Archive = O.Archive;
+	bVhs = S47SaveMenu::Vhs();
+	Slide.SetNumZeroed(8);
+	Rebuild();
 	if (O.Mode == TEXT("new") && O.AskCase >= 1 && O.AskCase <= 3)
 	{
 		// SAVE-SAFETY-20261117: NEW GAME over a case with saves asks first (they are archived, never deleted)
@@ -136,6 +321,287 @@ const FS47SaveMeta* SS47SaveMenu::Shown(int32 C) const
 	if (!L.Num()) return nullptr;
 	const FString Id = L[C == Card ? FMath::Clamp(Row, 0, L.Num() - 1) : 0].Id;
 	return Metas.FindByPredicate([&Id](const FS47SaveMeta& M) { return M.Id == Id; });
+}
+
+// ---------- SAVE-VHS-20261122: the tape rack ----------
+
+void SS47SaveMenu::Rebuild()
+{
+	RackIdx.Reset();
+	if (Saving())
+	{
+		const int32 Cs = SaveCase();
+		for (int32 Slot = 0; Slot < S47Saves::MANUAL; ++Slot)
+			RackIdx.Add(Metas.IndexOfByPredicate([Cs, Slot](const FS47SaveMeta& M) { return M.CaseId == Cs && M.Kind == TEXT("manual") && M.Slot == Slot; }));
+	}
+	else if (O.Mode == TEXT("new"))
+	{
+		for (int32 C = 0; C < S47Saves::CASES; ++C)
+		{
+			int32 Newest = INDEX_NONE;
+			for (int32 K = 0; K < Metas.Num(); ++K) if (Metas[K].CaseId == C + 1 && (Newest == INDEX_NONE || Metas[K].SavedAt > Metas[Newest].SavedAt)) Newest = K;
+			RackIdx.Add(Newest);
+		}
+	}
+	else
+	{
+		for (int32 K = 0; K < Metas.Num(); ++K) if (Metas[K].CaseId == Card + 1) RackIdx.Add(K);
+		RackIdx.StableSort([this](int32 A, int32 B) { return Metas[A].SavedAt > Metas[B].SavedAt; });
+		if (!RackIdx.Num()) RackIdx.Add(INDEX_NONE);
+	}
+	// the words on the tapes, the sleeve and the screen
+	RowLabelT.SetNum(8); RowNumT.SetNum(8);
+	for (int32 I = 0; I < 8; ++I)
+	{
+		const FS47SaveMeta* M = TapeMeta(I);
+		RowLabelT[I] = M ? FText::FromString(S47SaveMenu::TapeLabel(*M, O.Mode == TEXT("new"))) : FText::GetEmpty();
+		RowNumT[I] = M ? FText::FromString(FString::FromInt(O.Mode == TEXT("new") ? M->CaseId : M->Slot + 1)) : (RackIdx.IsValidIndex(I) ? FText::FromString(FString::FromInt(I + 1)) : FText::GetEmpty());
+	}
+	const FS47SaveMeta* Sel = SelMeta();
+	const bool bBad = Sel && S47SaveMenu::Chewed(*Sel);
+	ThumbBrush = Sel && !bBad && !Sel->Thumb.IsEmpty() ? S47SaveMenuLocal::Thumb(Sel) : nullptr;
+	CounterS = Sel && !bBad ? S47SaveMenu::Counter(*Sel) : FString(TEXT("-:--:--"));
+	ScreenNoteT = bBad ? FText::FromString(TEXT("TRACKING LOST")) : !Sel ? FText::FromString(Saving() ? TEXT("BLANK TAPE") : TEXT("NO TAPE")) : Sel->Thumb.IsEmpty() ? FText::FromString(TEXT("NO PICTURE")) : FText::GetEmpty();
+	if (!Sel) { SleeveHeadT = FText::FromString(Saving() ? TEXT("BLANK TAPE") : TEXT("NO TAPE")); SleeveT = FText::FromString(Saving() ? TEXT("Nothing recorded here. Record the night on it.") : TEXT("There is nothing on this tape.")); }
+	else
+	{
+		SleeveHeadT = FText::FromString(bBad ? FString(TEXT("UNREADABLE")) : S47SaveMenu::KindName(*Sel) + TEXT(" \u00B7 ") + S47Theme::SavedWhen(Sel->SavedAt));
+		SleeveT = FText::FromString(S47SaveMenu::SynopsisOf(*Sel));
+	}
+}
+
+int32 SS47SaveMenu::SelIdx() const
+{
+	const int32 N = RackIdx.Num();
+	return N ? FMath::Clamp(O.Mode == TEXT("load") ? Row : Card, 0, N - 1) : 0;
+}
+
+const FS47SaveMeta* SS47SaveMenu::TapeMeta(int32 I) const
+{
+	if (!RackIdx.IsValidIndex(I) || !Metas.IsValidIndex(RackIdx[I])) return nullptr;
+	return &Metas[RackIdx[I]];
+}
+
+void SS47SaveMenu::PlayTape(const TCHAR* Name, float Gain, float Rate)
+{
+	// existing sound buffers only: "thudSoft" (the clunk of a tape chosen) and "click" (Play, Record)
+	if (!UI.IsValid()) return;
+	US47Main* M = US47Main::Get(UI.Get());
+	if (!M || !IsValid(M->Audio) || !M->Audio->Ctx.IsValid()) return;
+	FS47Sound S; S.Gain = Gain; S.Rate = Rate;
+	M->Audio->Sfx(Name, S);
+}
+
+TSharedRef<SWidget> SS47SaveMenu::TapeRow(int32 I)
+{
+	S47_USING_THEME
+	using S47SaveMenuLocal::SS47Pick;
+	const FSlateBrush* SpineOn = Box(Css(0x0b0b0d), Amber(0.85f), 1.5f, 3.f);
+	const FSlateBrush* SpineOff = Box(Css(0x0b0b0d), Css(0x2c2c31), 1.f, 3.f);
+	const FSlateBrush* LabelBlank = Box(Css(0x17171a), Css(0x303035), 1.f, 2.f);
+	const FSlateBrush* LabelOn = Box(Css(0xf3ead2), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* LabelOff = Box(Css(0xb0a68c), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* LabelBad = Box(Css(0x9a8a6c), Css(0x6b2d22), 1.f, 2.f);
+	const FSlateBrush* WinBrush = Box(Css(0x15171b), Css(0x3a3c43), 1.f, 3.f);
+	const FSlateBrush* StickRed = Box(Css(0xc4372c), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* StickNum = Box(Css(0xdcd2a6), Css(0x85795a), 1.f, 10.f);
+	const FLinearColor InkOn = Ink(), InkOff = Css(0x4a4638), InkBad = Css(0x7a2a1e);
+	auto IsSel = [this, I] { return SelIdx() == I && !Ask.IsSet(); };
+	auto Choose = [this, I] { if (StackNav()) Pick(I, 0); else Pick(Card, I); };
+
+	return SNew(SS47Pick).OnHover(Choose).OnClick([this, Choose] { if (!Ask) { Choose(); Activate(); } })
+		.Visibility_Lambda([this, I] { return RackIdx.IsValidIndex(I) ? EVisibility::Visible : EVisibility::Collapsed; })
+		[
+			SNew(SBox).HeightOverride(52 * U)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(SBox).WidthOverride_Lambda([this, I] { return FOptionalSize(Slide.IsValidIndex(I) ? Slide[I] : 0.f); })
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.f)
+				[
+					SNew(SBorder).Padding(Pad(8, 6, 8, 6)).BorderImage_Lambda([IsSel, SpineOn, SpineOff] { return IsSel() ? SpineOn : SpineOff; })
+					[
+						SNew(SHorizontalBox)
+						// the spine's little window, with the slot's number on a blank tape
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8 * U, 0)
+						[
+							SNew(SBox).WidthOverride(34 * U).HeightOverride(24 * U)
+							[
+								SNew(SBorder).BorderImage(WinBrush).Padding(0).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Font(Term(18)).ColorAndOpacity(Mute()).Text_Lambda([this, I] { return TapeMeta(I) ? FText::GetEmpty() : (RowNumT.IsValidIndex(I) ? RowNumT[I] : FText::GetEmpty()); })
+								]
+							]
+						]
+						// the paper label (blank tape: no label)
+						+ SHorizontalBox::Slot().FillWidth(1.f)
+						[
+							SNew(SBorder).Padding(Pad(10, 0, 8, 0)).VAlign(VAlign_Center)
+							.BorderImage_Lambda([this, I, IsSel, LabelBlank, LabelOn, LabelOff, LabelBad]
+							{
+								const FS47SaveMeta* M = TapeMeta(I);
+								return !M ? LabelBlank : S47SaveMenu::Chewed(*M) ? LabelBad : IsSel() ? LabelOn : LabelOff;
+							})
+							[
+								SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)
+								[
+									SNew(STextBlock).Font(Hand(30)).Text_Lambda([this, I] { return RowLabelT.IsValidIndex(I) ? RowLabelT[I] : FText::GetEmpty(); })
+									.ColorAndOpacity_Lambda([this, I, IsSel, InkOn, InkOff, InkBad]
+									{
+										const FS47SaveMeta* M = TapeMeta(I);
+										return FSlateColor(M && S47SaveMenu::Chewed(*M) ? InkBad : IsSel() ? InkOn : InkOff);
+									})
+								]
+							]
+						]
+						// the stickers: a small red AUTO, or the manual save's hand-written number
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8 * U, 0, 0, 0)
+						[
+							SNew(SOverlay)
+							+ SOverlay::Slot()
+							[
+								SNew(SBorder).BorderImage(StickRed).Padding(Pad(6, 1, 6, 1))
+								.Visibility_Lambda([this, I] { const FS47SaveMeta* M = TapeMeta(I); return M && !S47SaveMenu::Chewed(*M) && M->Kind == TEXT("auto") ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+								[
+									SNew(STextBlock).Text(FText::FromString(TEXT("AUTO"))).Font(Term(18, 1)).ColorAndOpacity(Css(0xfff3e0))
+								]
+							]
+							+ SOverlay::Slot()
+							[
+								SNew(SBorder).BorderImage(StickNum).Padding(Pad(8, 0, 8, 0))
+								.Visibility_Lambda([this, I] { const FS47SaveMeta* M = TapeMeta(I); return M && !S47SaveMenu::Chewed(*M) && M->Kind != TEXT("auto") ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+								[
+									SNew(STextBlock).Font(Hand(26)).ColorAndOpacity(Css(0x2a2a6a)).Text_Lambda([this, I] { return RowNumT.IsValidIndex(I) ? RowNumT[I] : FText::GetEmpty(); })
+								]
+							]
+						]
+					]
+				]
+			]
+		];
+}
+
+TSharedRef<SWidget> SS47SaveMenu::VhsBody()
+{
+	S47_USING_THEME
+	using S47SaveMenuLocal::SS47Pick;
+	using S47SaveMenuLocal::SS47TapeFx;
+
+	// the rack's head: the cases to choose from (load), or what the rack holds
+	TSharedPtr<SWidget> Head_;
+	if (O.Mode == TEXT("load"))
+	{
+		TSharedRef<SHorizontalBox> Tabs_ = SNew(SHorizontalBox);
+		for (int32 C = 0; C < S47Saves::CASES; ++C)
+		{
+			Tabs_->AddSlot().AutoWidth().Padding(C ? 22 * U : 0.f, 0, 0, 0)
+			[
+				SNew(SS47Pick).OnHover([this, C] { Pick(C, 0); }).OnClick([this, C] { Pick(C, 0); })
+				[
+					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("CASE %d"), C + 1))).Font(Term(30, 3))
+					.ColorAndOpacity_Lambda([this, C] { return FSlateColor(Card == C ? Amber() : Arrow()); })
+				]
+			];
+		}
+		Head_ = Tabs_;
+	}
+	else
+	{
+		Head_ = SNew(STextBlock).Text(FText::FromString(Saving() ? FString::Printf(TEXT("CASE %d \u00B7 BLANK TAPES AND RECORDINGS"), SaveCase()) : FString(TEXT("CHOOSE A CASE TO REPLACE")))).Font(Term(26, 2)).ColorAndOpacity(Amber());
+	}
+
+	TSharedRef<SVerticalBox> Rack = SNew(SVerticalBox);
+	const int32 Rows = O.Mode == TEXT("load") ? 8 : 3;
+	for (int32 I = 0; I < Rows; ++I) Rack->AddSlot().AutoHeight().Padding(0, 0, 0, 5 * U)[TapeRow(I)];
+
+	const FSlateBrush* Bezel = Box(Css(0x17181c), Css(0x3b3d44), 2.f, 16.f);
+	const FSlateBrush* Sleeve = Box(Css(0xe6dcc0), Css(0x8a7e62), 1.f, 2.f);
+	const FSlateBrush* RecDot = Box(Css(0xe0301f), FLinearColor::Transparent, 0.f, 8.f);
+
+	TSharedRef<SWidget> Crt = SNew(SBox).WidthOverride(620 * U).HeightOverride(364 * U)
+		[
+			SNew(SBorder).BorderImage(Bezel).Padding(Pad(22, 20, 22, 24))
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[SNew(SBorder).BorderImage(Box(Css(0x020306))).Padding(0)]
+				+ SOverlay::Slot().Padding(1)
+				[
+					SNew(SImage).Image_Lambda([this] { return ThumbBrush; })
+					.Visibility_Lambda([this] { return ThumbBrush ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Term(30, 3)).ColorAndOpacity(Css(0x6a655a)).Text_Lambda([this] { return ScreenNoteT; })
+					.Visibility_Lambda([this] { return ScreenNoteT.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+				]
+				+ SOverlay::Slot()
+				[
+					SNew(SS47TapeFx)
+					.Noise_Lambda([this] { return NoiseT >= 0.0 ? float(NoiseT / 0.4) : -1.f; })
+					.bChewed_Lambda([this] { const FS47SaveMeta* M = SelMeta(); return M && S47SaveMenu::Chewed(*M); })
+				]
+				+ SOverlay::Slot()[Scanlines(0.3f)]
+				// the VCR's on-screen display: PLAY (load), REC with its red dot (save), STOP (nothing to play)
+				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(16, 12, 0, 0))
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()
+					[
+						SNew(SS47Osd).Px(30).Text(FString(TEXT("PLAY"))).bPlay(true)
+						.Visibility_Lambda([this] { const FS47SaveMeta* M = SelMeta(); return !Saving() && M && !S47SaveMenu::Chewed(*M) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					]
+					+ SOverlay::Slot()
+					[
+						SNew(SHorizontalBox)
+						.Visibility_Lambda([this] { return Saving() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8 * U, 0)[SNew(SBox).WidthOverride(14 * U).HeightOverride(14 * U)[SNew(SBorder).BorderImage(RecDot).Padding(0)]]
+						+ SHorizontalBox::Slot().AutoWidth()[SNew(SS47Osd).Px(30).Text(FString(TEXT("REC")))]
+					]
+					+ SOverlay::Slot()
+					[
+						SNew(SS47Osd).Px(30).Text(FString(TEXT("STOP")))
+						.Visibility_Lambda([this] { const FS47SaveMeta* M = SelMeta(); return !Saving() && (!M || S47SaveMenu::Chewed(*M)) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					]
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Pad(0, 0, 16, 10))
+				[
+					SNew(SS47Osd).Px(26).Text_Lambda([this] { return CounterS; })
+				]
+			]
+		];
+
+	// the sleeve under the screen: the synopsis in the notebook's hand
+	TSharedRef<SWidget> Sleeve_ = SNew(SBox).WidthOverride(620 * U).HeightOverride(150 * U).Clipping(EWidgetClipping::ClipToBounds)
+		[
+			SNew(SBorder).BorderImage(Sleeve).Padding(Pad(18, 10, 18, 8))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Font(Term(20, 2)).ColorAndOpacity(Css(0x5a5140)).Text_Lambda([this] { return SleeveHeadT; })
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2 * U, 0, 0)
+				[
+					SNew(STextBlock).Font(Hand(30)).ColorAndOpacity(Css(0x1e2430)).AutoWrapText(true).Text_Lambda([this] { return SleeveT; })
+				]
+			]
+		];
+
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Top)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12 * U)[Head_.ToSharedRef()]
+			+ SVerticalBox::Slot().AutoHeight()[Rack]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(36 * U, 0, 0, 0)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Crt]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12 * U, 0, 0)[Sleeve_]
+		];
 }
 
 void SS47SaveMenu::Close(bool bSilent)
@@ -271,13 +737,18 @@ void SS47SaveMenu::Render()
 	S47_USING_THEME
 	const FString TitleText = Saving() ? TEXT("SAVE CASE") : O.Mode == TEXT("new") ? (O.bNewFreeform ? TEXT("NEW FREEFORM / CHOOSE CASE") : TEXT("NEW NIGHT")) : bArchive ? TEXT("LOAD CASE / ARCHIVE") : TEXT("LOAD CASE");
 	const FString Id = Saving() ? FString::Printf(TEXT("CASE %d // MANUAL SAVES"), SaveCase()) : O.Mode == TEXT("new") ? TEXT("EVERY CASE IS IN USE // CHOOSE ONE TO REPLACE") : TEXT("CASE FILES // SARO ARCHIVE");
+	if (bVhs) Rebuild();
 	TArray<S47Theme::FHint> Keys;
 	// SAVE-SARO-20261108: a Freeform menu that cannot save offers no SAVE (the station rule); the Story's keeps its keys as they were
-	if (Saving() && O.bFreeform && !O.Block.IsEmpty()) Keys.Add(S47Theme::FHint{ TEXT("ESC"), TEXT("BACK"), [this] { Close(); } });
+	if (Saving() && O.bFreeform && !O.Block.IsEmpty()) Keys.Add(S47Theme::FHint{ TEXT("ESC"), bVhs ? TEXT("EJECT") : TEXT("BACK"), [this] { Close(); } });
+	else if (Saving() && bVhs) Keys = { { TEXT("UP DOWN"), TEXT("TAPE"), nullptr }, { TEXT("ENTER"), TEXT("RECORD"), [this] { Activate(); } }, { TEXT("ESC"), TEXT("EJECT"), [this] { Close(); } } };
+	else if (O.Mode == TEXT("new") && bVhs) Keys = { { TEXT("UP DOWN"), TEXT("CASE"), nullptr }, { TEXT("ENTER"), TEXT("REPLACE"), [this] { Activate(); } }, { TEXT("ESC"), TEXT("EJECT"), [this] { Close(); } } };
 	else if (Saving()) Keys = { { TEXT("LEFT RIGHT"), TEXT("SLOT"), nullptr }, { TEXT("ENTER"), TEXT("SAVE"), [this] { Activate(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
 	else if (O.Mode == TEXT("new")) Keys = { { TEXT("LEFT RIGHT"), TEXT("CASE"), nullptr }, { TEXT("ENTER"), TEXT("REPLACE"), [this] { Activate(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
 	else if (bArchive) Keys = { { TEXT("UP DOWN"), TEXT("CASE"), nullptr }, { TEXT("ENTER"), TEXT("RESTORE"), [this] { Restore(); } },
 		{ TEXT("TAB"), TEXT("CASES"), [this] { ToggleArchive(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
+	else if (bVhs) Keys = { { TEXT("LEFT RIGHT"), TEXT("CASE"), nullptr }, { TEXT("UP DOWN"), TEXT("TAPE"), nullptr }, { TEXT("ENTER"), TEXT("PLAY"), [this] { Activate(); } },
+		{ TEXT("DEL"), TEXT("ERASE"), [this] { Erase(); } }, { TEXT("TAB"), TEXT("ARCHIVE"), [this] { ToggleArchive(); } }, { TEXT("ESC"), TEXT("EJECT"), [this] { Close(); } } };
 	else Keys = { { TEXT("LEFT RIGHT"), TEXT("CASE"), nullptr }, { TEXT("UP DOWN"), TEXT("SAVE"), nullptr }, { TEXT("ENTER"), TEXT("LOAD"), [this] { Activate(); } },
 		{ TEXT("DEL"), TEXT("ERASE"), [this] { Erase(); } }, { TEXT("TAB"), TEXT("ARCHIVE"), [this] { ToggleArchive(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
 
@@ -295,7 +766,7 @@ void SS47SaveMenu::Render()
 		[
 			SNew(STextBlock).Text(FText::FromString(Id)).Font(Term(22, 2)).ColorAndOpacity(Sage())
 		]
-		+ SOverlay::Slot().VAlign(VAlign_Top).Padding(Pad(110, 170, 110, 0))[bArchive ? ArchiveWidget() : TSharedRef<SWidget>(Cards)]
+		+ SOverlay::Slot().VAlign(VAlign_Top).Padding(Pad(110, 170, 110, 0))[bArchive ? ArchiveWidget() : bVhs ? VhsBody() : TSharedRef<SWidget>(Cards)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Pad(110, 0, 110, 70))
 		[
 			SNew(STextBlock).Text_Lambda([this] { return FText::FromString(Status); }).Font(Term(22, 1)).AutoWrapText(true)
@@ -316,7 +787,17 @@ void SS47SaveMenu::Render()
 					SNew(SBox).Padding(Pad(36, 28, 36, 26))
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Id)).Font(Term(22, 2)).ColorAndOpacity(Sage())]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(SHorizontalBox)
+							// SAVE-VHS-20261122: recording over a tape carries the VCR's small red REC dot
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8 * U, 0)
+							[
+								SNew(SBox).WidthOverride(12 * U).HeightOverride(12 * U).Visibility(bVhs && Ask->Yes == TEXT("RECORD OVER") ? EVisibility::HitTestInvisible : EVisibility::Collapsed)
+								[SNew(SBorder).BorderImage(Box(Css(0xe0301f), FLinearColor::Transparent, 0.f, 6.f)).Padding(0)]
+							]
+							+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text(FText::FromString(Id)).Font(Term(22, 2)).ColorAndOpacity(Sage())]
+						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 10 * U, 0, 22 * U)
 						[
 							SNew(STextBlock).Text(FText::FromString(Ask->Text)).Font(Heading(30, 1)).ColorAndOpacity(Head()).AutoWrapText(true)
@@ -341,13 +822,28 @@ void SS47SaveMenu::Tick(const FGeometry& G, const double InCurrentTime, const fl
 {
 	SCompoundWidget::Tick(G, InCurrentTime, InDeltaTime);
 	S47Theme::KeepFocus(SharedThis(this));
+	if (bVhs)
+	{
+		// the chosen tape slides out of the rack a little, eased; the tracking noise runs 0.4 s
+		const int32 Sel = SelIdx();
+		for (int32 I = 0; I < Slide.Num(); ++I) Slide[I] = FMath::FInterpTo(Slide[I], (I == Sel && !Ask.IsSet()) ? 24.f * S47Theme::U : 0.f, InDeltaTime, 14.f);
+		if (NoiseT >= 0.0) { NoiseT += InDeltaTime; if (NoiseT > 0.4) NoiseT = -1; }
+	}
 }
 
 void SS47SaveMenu::Pick(int32 C, int32 R)
 {
 	if (Ask) return;
+	const int32 WasCard = Card, WasRow = Row;
 	Card = FMath::Clamp(C, 0, 2);
 	Row = FMath::Clamp(R, 0, FMath::Max(0, CardMetas(Card).Num() - 1));
+	if (bVhs && (WasCard != Card || WasRow != Row))
+	{
+		// SAVE-VHS-20261122: another tape: the rack and the words are made again, the picture tracks for a moment, the tape clunks
+		Rebuild();
+		NoiseT = 0;
+		PlayTape(TEXT("thudSoft"), 0.22f, 1.6f);
+	}
 }
 
 void SS47SaveMenu::Confirm(const FString& Text, const FString& Yes, TFunction<void()> Act, bool bYesFirst)
@@ -384,13 +880,14 @@ void SS47SaveMenu::Activate()
 				Metas.RemoveAll([&](const FS47SaveMeta& X) { return X.Id == M->Id; });
 				Metas.Add(*M);
 				Status = FString::Printf(TEXT("Saved to save %d."), S + 1); bStatusWarn = false;
+				if (bVhs) PlayTape(TEXT("click"), 0.5f, 0.8f);
 				// FEEL-TIERS-20261117: a small quiet receipt, seen when the menu is left (an autosave says nothing)
 				if (UI.IsValid()) UI->Toast(S47Feedback::SavedLine(true), S47Feedback::SavedSecs);
 			}
 			else { Status = Err.IsEmpty() ? TEXT("The save failed. Your earlier saves are unchanged.") : Err; bStatusWarn = true; }
 			Render();
 		};
-		if (L.Num()) Confirm(FString::Printf(TEXT("Overwrite save %d?"), S + 1), TEXT("OVERWRITE"), Go);
+		if (L.Num()) Confirm(FString::Printf(TEXT("Overwrite save %d?"), S + 1), bVhs ? TEXT("RECORD OVER") : TEXT("OVERWRITE"), Go);
 		else Go();
 		return;
 	}
@@ -407,17 +904,20 @@ void SS47SaveMenu::Activate()
 	const FS47SaveMeta* M = Shown(Card);
 	if (!M) { Status = FString::Printf(TEXT("There is no tape in case %d."), Card + 1); bStatusWarn = false; return; }
 	if (M->Newer()) { Status = FString::Printf(TEXT("Saved by a newer build (%s). Not opened."), *(M->Build.IsEmpty() ? FString(TEXT("unknown")) : M->Build)); bStatusWarn = true; return; }
+	// SAVE-VHS-20261122: a chewed tape cannot be played
+	if (bVhs && S47SaveMenu::Chewed(*M)) { Status = TEXT("The tape is chewed. It cannot be played. ERASE it, or eject."); bStatusWarn = true; return; }
 	const FS47SaveMeta Chosen = *M;
 	auto Go = [this, Chosen]
 	{
 		Ask.Reset();
+		if (bVhs) PlayTape(TEXT("click"), 0.6f, 0.9f);
 		TFunction<void(const FS47SaveMeta&)> Fn = O.OnLoad;
 		Close(true);
 		if (Fn) Fn(Chosen);
 	};
 	// PT159-INPUT-20261121 (playtest of 0.9.159: one click loaded a save over the night being played): with a game in progress the
 	// load asks first, CANCEL chosen
-	if (O.bConfirmLoad) { Confirm(FString::Printf(TEXT("Load %s? Unsaved progress since the last save is lost."), *S47SaveMenu::KindName(Chosen)), TEXT("LOAD"), Go, false); return; }
+	if (O.bConfirmLoad) { Confirm(FString::Printf(TEXT("Load %s? Unsaved progress since the last save is lost."), *S47SaveMenu::KindName(Chosen)), bVhs ? TEXT("PLAY") : TEXT("LOAD"), Go, false); return; }
 	Go();
 }
 
@@ -484,7 +984,7 @@ void SS47SaveMenu::Erase()
 	const FS47SaveMeta* Found = Shown(Card);
 	if (!Found) return;
 	const FS47SaveMeta M = *Found;
-	Confirm(FString::Printf(TEXT("Delete %s?"), *S47SaveMenu::KindName(M).ToLower()), TEXT("DELETE"), [this, M]
+	Confirm(FString::Printf(TEXT("Delete %s?"), *S47SaveMenu::KindName(M).ToLower()), bVhs ? TEXT("ERASE") : TEXT("DELETE"), [this, M]
 	{
 		FString Err;
 		if (O.OnDelete && !O.OnDelete(M, Err)) { Status = Err.IsEmpty() ? TEXT("That save could not be deleted.") : Err; bStatusWarn = true; return; } // (a failed delete leaves the question up)
@@ -514,8 +1014,8 @@ FReply SS47SaveMenu::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (bArchive && (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down)) { ArcRow = FMath::Clamp(ArcRow + 1, 0, FMath::Max(0, Archive.Num() - 1)); return FReply::Handled(); }
 	if (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left) { Pick(Card - 1, 0); return FReply::Handled(); }
 	if (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right) { Pick(Card + 1, 0); return FReply::Handled(); }
-	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { Pick(Card, Row - 1); return FReply::Handled(); }
-	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Pick(Card, Row + 1); return FReply::Handled(); }
+	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { if (StackNav()) Pick(Card - 1, 0); else Pick(Card, Row - 1); return FReply::Handled(); }
+	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { if (StackNav()) Pick(Card + 1, 0); else Pick(Card, Row + 1); return FReply::Handled(); }
 	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Activate(); return FReply::Handled(); }
 	if (K == EKeys::Delete || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Left) { Erase(); return FReply::Handled(); }
 	// main.ts: Escape or P with a menu open closes it (back to where it was opened from)
@@ -543,8 +1043,8 @@ FNavigationReply SS47SaveMenu::OnNavigation(const FGeometry& G, const FNavigatio
 	{
 	case EUINavigation::Left: Pick(Card - 1, 0); break;
 	case EUINavigation::Right: Pick(Card + 1, 0); break;
-	case EUINavigation::Up: Pick(Card, Row - 1); break;
-	case EUINavigation::Down: Pick(Card, Row + 1); break;
+	case EUINavigation::Up: if (StackNav()) Pick(Card - 1, 0); else Pick(Card, Row - 1); break;
+	case EUINavigation::Down: if (StackNav()) Pick(Card + 1, 0); else Pick(Card, Row + 1); break;
 	default: break;
 	}
 	return FNavigationReply::Stop();
