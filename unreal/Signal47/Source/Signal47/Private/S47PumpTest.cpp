@@ -10,6 +10,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47OpenLand.h"
+#include "S47Seen.h"
 #include "S47Startup.h"
 #include "S47Taken.h"
 #include "S47Tripo5.h"
@@ -132,6 +133,15 @@ void FS47PumpTest::Step(double Dt)
  const auto FaceIt=[&]{if(bFig)FaceWorld(Fig3+FVector(0,.9,0));};
  const auto Danger=[&F]{return F.Director?F.Director->DangerTonight():0;};
  const double Edge=Place==TEXT("tank")?7.5:4.5;
+ // Where the player stands (Me, on SARO's side of the water) and the truck (TruckRoad), from where the water is.
+ const auto SetWater=[&](const FVector2D& Wt)
+ {
+  Water=Wt;
+  const FVector2D D=FVector2D(31,-281)-Water;Out=D.Size()>1?D/D.Size():FVector2D(0,1);Side=FVector2D(-Out.Y,Out.X);
+  Me=Water+Out*Edge;
+  // The truck: off to the side for the can (not in its way), straight behind the player for the run.
+  TruckRoad=Path==TEXT("give")?Water+Out*10.+Side*12.:Water+Out*(Edge+9.5)+Side*3.;
+ };
  if(Stage==0)
  {
   if(Now-Started<3)return;
@@ -148,11 +158,7 @@ void FS47PumpTest::Step(double Dt)
   H.DevPump(Place);
   double Wx=0,Wz=0;
   if(!Check(H.PumpWater(Wx,Wz),TEXT("the water is on the land: ")+Place))return;
-  Water=FVector2D(Wx,Wz);
-  const FVector2D D=FVector2D(31,-281)-Water;Out=D.Size()>1?D/D.Size():FVector2D(0,1);Side=FVector2D(-Out.Y,Out.X);
-  Me=Water+Out*Edge;
-  // The truck: off to the side for the can (not in its way), straight behind the player for the run.
-  TruckRoad=Path==TEXT("give")?Water+Out*10.+Side*12.:Water+Out*(Edge+9.5)+Side*3.;
+  SetWater(FVector2D(Wx,Wz));
   if(F.InventoryCount(TEXT("water"))<1)F.AddItem(TEXT("water"),1);
   WaterBefore=F.InventoryCount(TEXT("water"));
   Lamp(false);
@@ -167,6 +173,18 @@ void FS47PumpTest::Step(double Dt)
  }
  if(Stage==2)
  {
+  // The trough drifts with the days (FS47Places::Drifts): moving the clock to night N moves it the next frame, after stage 0 read it (d173:
+  // "place trough has shifted 3.4 m" one frame later; the player stood 3.3 m from the real water on its corner, not on SARO's side). Read
+  // again here, in its area, and stand by where it is.
+  {
+   double Wx=0,Wz=0;
+   if(H.PumpWater(Wx,Wz)&&FVector2D::Distance(FVector2D(Wx,Wz),Water)>.1&&Restands<3)
+   {
+    ++Restands;
+    UE_LOG(LogTemp,Display,TEXT("S47: pump test: the water is at %.1f %.1f now, %.1f m from where it was read (the place drifts): standing by it again"),Wx,Wz,FVector2D::Distance(FVector2D(Wx,Wz),Water));
+    SetWater(FVector2D(Wx,Wz));Stage=1;At=Now;return;
+   }
+  }
   if(!Check(M->Web->Area()==TEXT("diner"),TEXT("the water is on the road's open land (the truck can stand there)")))return;
   FVector T3;
   if(!Check(H.DevWorldOf(TruckRoad.X,TruckRoad.Y,T3),TEXT("ground for the truck by the water")))return;
@@ -196,7 +214,18 @@ void FS47PumpTest::Step(double Dt)
   if(Now-At<1.2)return;
   double Fx=0,Fz=0;H.PumpFigure(Fx,Fz);
   const double Away=FVector2D::Distance(Me,FVector2D(Fx,Fz));
-  if(!Check(F.HasFinding(K(TEXT("seen"),Night)),TEXT("it stands across the water and is seen: the record kept")))return;
+  // (turned to it, the game asks ten times a second; it stares StareSeconds before it turns: up to 3 s for the record)
+  if(!F.HasFinding(K(TEXT("seen"),Night)))
+  {
+   if(Now-At<3.&&S.Phase()==FS47Pump::EPhase::Stare)return;
+   const FS47Cam Cam=FS47Cam::Of(M->Player);
+   const FVector To=Fig3+FVector(0,.9,0)-Cam.Pos;
+   const double Off=bFig?FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.))):-1.;
+   Check(false,FString::Printf(TEXT("it stands across the water and is seen: the record kept (it %.1f m off, %.0f degrees off the view's middle, the eye %.2f m over its ground; the game's log says what stopped the line)"),
+    bFig?To.Size():-1.,Off,bFig?Cam.Pos.Y-Fig3.Y:-1.));
+   return;
+  }
+  if(!Check(true,TEXT("it stands across the water and is seen: the record kept")))return;
   if(!Check(Away>=3&&Away<=16&&FVector2D::Distance(Water,FVector2D(Fx,Fz))<FVector2D::Distance(Me,FVector2D(Fx,Fz)),FString::Printf(TEXT("across the water from the player, %.1f m off"),Away)))return;
   if(!Check(F.HasFinding(K(TEXT("dogs"),Night))&&S.Has(FS47Pump::EBox::Animals)&&S.Has(FS47Pump::EBox::Shape),TEXT("the far dogs cut off (ANIMALS) and the shape seen (SHAPE) in its own file")))return;
   Shot(TEXT("02-across-the-water"));

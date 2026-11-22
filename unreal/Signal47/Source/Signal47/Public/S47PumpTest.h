@@ -26,7 +26,7 @@ public:
 private:
  US47Main* M=nullptr;
  bool bEnabled=false,bDone=false,bShotA=false,bShotB=false;
- int32 Stage=0,Checks=0,Night=34,WaterBefore=0,DangerBefore=0;
+ int32 Stage=0,Checks=0,Night=34,WaterBefore=0,DangerBefore=0,Restands=0;
  double Started=0,At=0,Clock0=0,AttentionBefore=0,LitAt=0;
  FString Root,Path,Place,LastPhase;
  FVector2D Water=FVector2D::ZeroVector,Out=FVector2D(0,1),Side=FVector2D(1,0),Me=FVector2D::ZeroVector,TruckRoad=FVector2D::ZeroVector;

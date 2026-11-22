@@ -22,11 +22,18 @@
 #include "S47Seen.h"
 #include "S47Taken.h"
 #include "S47Tape.h"
+#include "S47Three.h"
+#include "S47Tripo5.h"
 #include "S47Walker.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "CollisionQueryParams.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/HitResult.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Pump,Log,All);
 
@@ -53,6 +60,7 @@ struct FS47PumpWorld
  TSharedPtr<FS47OrbBuzz> Buzz;bool bBuzz=false;
  double ToneNext=0,RippleNext=0,KnockNext=0,Since=0;int32 RippleN=0;
  bool bFigShown=false,bRipple=false,bFlicker=false,bHand=false,bBucket=false,bMud=false,bCan=false;
+ bool bSightNoted=false; // (in view and not seen: logged once a meeting)
  // The lift: the walker held, its view before, where the eye was.
  bool bHook=false;TWeakObjectPtr<AS47Walker> Hooked;TFunction<bool(double,const FVector2D&,const FVector2D&,FS47View&)> Prev;
  FVector StartEye=FVector::ZeroVector;double StartYaw=0,StartPitch=0,LiftK=0,LiftT=0;
@@ -73,6 +81,9 @@ namespace S47PumpPlayLocal
  const FString TroughId(TEXT("trough"));
  const FString RoomBounds(TEXT("room.bounds"));
  constexpr double SeeEvery=.1,SlowEvery=.25;
+ // Seen: this near, this far off the view's middle; at its middle or its head (parts of its height, foot pivot on the ground: S47Tripo5).
+ constexpr double PumpSeenM=25,PumpSeenDeg=34,PumpMidK=.6,PumpHeadK=.88;
+ double PumpFigureH(){const S47Tripo5::FModel* Fm=S47Tripo5::Find(BodyName);return Fm?Fm->HeightM:1.5;}
  bool Daylight(double Clock){const double H=S47Hap::HourOf(Clock);return H>=6.2&&H<19.6;}
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("pump_%s_d%d"),What,Night);}
  // The bucket's three spots by the old house's kitchen table (road-local offsets, Y over the floor of plan 01): on the table top (the
@@ -327,18 +338,38 @@ void FS47Happenings::StepPump(double Dt)
  // Running, at the truck's door is under its roof: the player is in it a moment later.
  In.bRoof=Driving()||bIndoors||(PumpS.Ran()&&In.bTruck&&FVector2D::Distance(Player,In.Truck)<2.6);
  // Seen: in the view, nothing between (its own dim pale reads in the dark at its few metres, below); the lamp held on it.
+ // (d173 test, 22 November: "it stands across the water and is seen" failed, the player 5.9 m off and turned to it, by its own light,
+ // nothing drawn on the line: the trough's rim half a metre under it, its post and salt block metres to the side. One point .9 m up a 1.5 m
+ // figure was the whole question.) Its middle or its head: either clear is the figure seen, as a player sees a short, broad shape over a
+ // trough's rim or the brush; its own body is named as not in its own way, as every other figure's is.
  FVector FigAt=FVector::ZeroVector;
  const bool bFig=PumpS.Up()&&WorldOf(PumpS.Pos().X,PumpS.Pos().Y,FigAt);
  if(!bFig){W.bSeen=W.bLit=false;}
  else if(bSee&&FindProp(Body)&&M->Night)
  {
-  W.bSeen=SeenLit(FigAt+FVector(0,.9,0),25,34,LitOwn);W.bLit=false;
+  const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+  const double FigH=PumpFigureH();
+  const FVector Mid=FigAt+FVector(0,FigH*PumpMidK,0),Head=FigAt+FVector(0,FigH*PumpHeadK,0);
+  W.bSeen=SeenLit(Cam,Mid,PumpSeenM,PumpSeenDeg,LitOwn,*Body)||SeenLit(Cam,Head,PumpSeenM,PumpSeenDeg,LitOwn,*Body);W.bLit=false;
   if(Lamp&&Lamp->bOn&&!Lamp->Dead()&&W.bSeen)
   {
-   const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
-   const FVector To=FigAt+FVector(0,.9,0)-Cam.Pos;
+   const FVector To=Mid-Cam.Pos;
    const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)));
    W.bLit=To.Size()<=FS47Pump::LampM&&Off<=FS47Pump::LampDeg;
+  }
+  // In view and not seen, once a meeting: what stopped the line, in the log (the d173 FAIL said nothing of why).
+  if(!W.bSeen&&!W.bSightNoted&&S47Facing(Cam,Mid,PumpSeenM,PumpSeenDeg))
+  {
+   W.bSightNoted=true;
+   // (as FS47RoswellWorld::ClearSight traces it; the figure's own body has no collision: FS47Happenings::Prop)
+   FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PumpSight),true);Q.bFindInitialOverlaps=true;
+   UWorld* Wd=M->Web->GetWorld();
+   const bool bHit=Wd&&Wd->LineTraceSingleByChannel(Hit,S47Three::ToUE(Cam.Pos),S47Three::ToUE(Mid),ECC_Visibility,Q);
+   const UPrimitiveComponent* By=bHit?Hit.GetComponent():nullptr;
+   const FVector HitAt=bHit?S47Three::ToThree(FVector(Hit.ImpactPoint)):Mid;
+   const FString Why=bHit?FString::Printf(TEXT("stops at %s of %s, %.1f m along, %.2f m over its ground%s"),By?*By->GetName():TEXT("?"),By&&By->GetOwner()?*By->GetOwner()->GetName():TEXT("?"),
+    FVector::Distance(Cam.Pos,HitAt),HitAt.Y-FigAt.Y,Hit.bStartPenetrating?TEXT(" (the eye is inside it)"):TEXT("")):FString(TEXT("is clear to its middle"));
+   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: in view %.1f m off and not seen: the eye %.2f m over its ground, the line to its middle %s"),FVector::Distance(Cam.Pos,Mid),Cam.Pos.Y-FigAt.Y,*Why);
   }
  }
  In.bSeen=W.bSeen;In.bLit=W.bLit&&Lamp&&Lamp->bOn;
@@ -429,6 +460,7 @@ void FS47Happenings::StepPump(double Dt)
  // ---- 3 the meeting: it stands in a cut of the lamp, across the water ----
  if(O.bAppear)
  {
+  W.bSightNoted=false;
   if(Lamp){Lamp->Flicker(.7,TEXT("pump"));W.bFlicker=true;Lamp->FlickerOut(.55);}
   if(A)A->Beep(42.f,.6f,.2f,0.f,TEXT("sine"));
   const bool bBody=Prop(Body)!=nullptr;
