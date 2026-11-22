@@ -111,7 +111,7 @@ FS47Siege::FOut FS47Siege::Step(double Dt,const FIn& In)
  // A new night: what is done once a night may come again (not the calls, not a siege that was had).
  if(In.Night!=StepNight){StepNight=In.Night;ClearNight();}
  const bool bOn=Enabled()&&In.bLive;
- const bool bOpen=bOn&&In.Night>=FirstNight&&In.Night<=LastNight&&(In.bForced||((MetCount<MostMet||BeganNight==In.Night)&&SiegeNight(In.Seed,In.Night)));
+ const bool bOpen=OpenFor(In);
  // What a siege left: the prints where they stood, from its end until the next evening.
  const auto Prints=[&]{return bOn&&EndNight>0&&UsedBits!=0&&(In.Night==EndNight||(In.Night==EndNight+1&&In.Hour<GlowFrom));};
  if(!bOpen)

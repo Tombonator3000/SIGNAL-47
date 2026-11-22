@@ -88,6 +88,8 @@ struct FS47SiegeWorld
  bool bShotLoaded=false,bAny=false;
  // What is looked up once, not every frame: the place (the seed's, or the one forced), Baca's site, where the shack stands tonight.
  FString PlaceNow,PlaceDev;int32 PlaceSeed=-1,SpotNight=-1;bool bPlaceSet=false;
+ // The place's catalogue entry, found once for the catalogue it is in (FS47EventPlaces keeps its entries where they are: they only move).
+ const FS47EventPlace* Pl=nullptr;TWeakPtr<FS47EventPlaces> PlOf;
  const S47TownSites::FSite* Site=nullptr;bool bSiteLooked=false;
  FVector2D ShackSpot=FVector2D::ZeroVector;
  TSharedPtr<uint8> Alive=MakeShared<uint8>(0);
@@ -165,8 +167,24 @@ void FS47Happenings::SiegeStop()
  for(TWeakObjectPtr<UStaticMeshComponent>& C:W.Prints)Off(C.Get());
  for(UPointLightComponent* L:{W.Glow.Get(),W.Kitchen.Get(),W.Muzzle.Get()})if(IsValid(L)){L->SetVisibility(false);L->SetIntensity(0.f);}
  // (the board and the plank belong to the shack's room: they are hidden with the road's own area, and stay where they were put)
+ // The first body is the shared glimpse prop (Tom's figure): put away here too, or it stays at the window (the frame's own hide asks
+ // only while it is drawn).
+ if(W.bFig[0]&&IsValid(M)&&IsValid(M->Web.Get()))if(FProp* P=FindProp(FString(S47SiegePlayLocal::Body)))ShowProp(*P,false);
  for(int32 S=0;S<FS47Siege::MostShown;++S)W.bFig[S]=false;
  W.bAny=false;W.bOursTaking=false;
+}
+void FS47Happenings::SiegeReset()
+{
+ // A run begun (a save loaded, a new game): what the world side keeps of the last run goes, the built things stay. Its try-timers run on
+ // Paced, which starts again at 0 (FS47Happenings::Begin), so the calls and Baca's word are not held back by the old run's clock.
+ if(!SiegeW)return;
+ FS47SiegeWorld& W=*SiegeW;
+ W.CallTry=W.WordTry=0;W.WordNight=W.IdleNight=0;W.Shots=-1;
+ W.bBoardWant=W.bPlankWant=false;W.BoardK=W.PlankK=0;W.LuredFor=W.MuzzleAge=W.SecondIn=-1;
+ W.bOutAt=W.bGateAsked=W.bGateOk=W.bOursTaking=W.bHadLast=W.bAny=false;
+ W.Kind=W.LastKind=W.FrameKind=FS47Siege::EShelter::None;W.bFrame=false;W.Exists=W.Sees=0;
+ W.bPlaceSet=false;W.SpotNight=-1;W.Pl=nullptr;W.PlOf.Reset();
+ for(int32 S=0;S<FS47Siege::MostShown;++S){W.bFig[S]=false;W.Jolt[S]=W.LitK[S]=0;}
 }
 
 void FS47Happenings::StepSiege(double Dt)
@@ -187,9 +205,11 @@ void FS47Happenings::StepSiege(double Dt)
  if(!SiegeW)SiegeW=MakeShared<FS47SiegeWorld>();
  FS47SiegeWorld& W=*SiegeW;
  // (looked up when the seed or the forced place changes, not every frame)
- if(!W.bPlaceSet||W.PlaceSeed!=F->Seed()||W.PlaceDev!=SiegeDevPlace){W.PlaceNow=SiegePlace();W.PlaceDev=SiegeDevPlace;W.PlaceSeed=F->Seed();W.bPlaceSet=true;W.SpotNight=-1;}
+ if(!W.bPlaceSet||W.PlaceSeed!=F->Seed()||W.PlaceDev!=SiegeDevPlace){W.PlaceNow=SiegePlace();W.PlaceDev=SiegeDevPlace;W.PlaceSeed=F->Seed();W.bPlaceSet=true;W.SpotNight=-1;W.Pl=nullptr;}
  const FString& PlaceId=W.PlaceNow;
- const FS47EventPlace* Pl=F->EventPlaces->Find(PlaceId);if(!Pl)return;
+ // (and its catalogue entry with it: found again only for another catalogue, a new game's)
+ if(!W.Pl||W.PlOf.Pin().Get()!=F->EventPlaces.Get()){W.PlOf=F->EventPlaces;W.Pl=F->EventPlaces->Find(PlaceId);}
+ const FS47EventPlace* Pl=W.Pl;if(!Pl)return;
  const bool bBaca=FS47Siege::HasBaca(PlaceId),bShack=PlaceId==TEXT("shack");
  if(!W.bSiteLooked){W.bSiteLooked=true;W.Site=S47TownSites::Find(TEXT("baca"));}
  const S47TownSites::FSite* Site=bBaca?W.Site:nullptr;
@@ -205,6 +225,9 @@ void FS47Happenings::StepSiege(double Dt)
  const int32 Forced=bSiegeTest?Night:0;
  // The clock as the records have it ("23:05"), made only when something is kept.
  const auto ClkText=[Clock]{return S47Hap::ClockText(Clock);};
+ // The night's danger limit as the rhythm's own question has it (FS47Rhythm::May, with ReadNow's shift day and assessment day: two from
+ // night 22); -1 none; one without a director or rules.
+ const auto DangerLimitNow=[this,F]()->int32{if(!F->Director||!M->Rhythm)return 1;const FS47RhythmData& Rd=M->Rhythm->Data();return Rd.DangerLimit(F->Day(),Rd.AssessNow());};
  // ---- 1: the calls, in the evening before and the evening of the first siege: on the CB in the caller's words, or Dale passing it on ----
  if(const int32 Due=SiegeS.CallDue(F->Seed(),Night,H,Forced);Due>0&&Paced>=W.CallTry&&Now.Id.IsEmpty())
  {
@@ -381,6 +404,8 @@ void FS47Happenings::StepSiege(double Dt)
  // ---- the inputs ----
  FS47Siege::FIn In;In.Seed=F->Seed();In.Night=Night;In.Hour=H;In.bLive=bLive;In.bForced=bSiegeTest;In.bBaca=bBaca;
  In.PlaceM=PlaceM;In.Shelter=W.Kind;In.bOnFoot=!Driving();
+ // A siege's night still to be had (the pure step's own gate): what only such a night has (Baca's kitchen lamp, the begin's questions).
+ const bool bOpenTonight=SiegeS.OpenFor(In);
  // The openings open: the cab's always; the shack's window and back door unless boarded or barred, its doorway unless the door is to.
  if(W.bFrame)
  {
@@ -409,10 +434,14 @@ void FS47Happenings::StepSiege(double Dt)
  }
  FS47Truck* Idle=M->World->IdleTruckNow();
  double IdleM=1e9;if(Idle){double Ix=0,Iz=0;if(RoadOfWorld(Idle->Position,Ix,Iz))IdleM=FVector2D::Distance(FVector2D(Ix,Iz),Place);}
- const bool bKitchen=bBaca&&SiegeS.Ended()!=Night&&H>=FS47Siege::GlowFrom&&H<FS47Siege::UntilHour;
+ // Baca's kitchen lamp: only on a siege's night still to be had, from the evening until it is over, and only while he is at home (left
+ // to them, he is gone and his door stands open: FS47Visitors::BacaGone, as the game's own kitchen light has it).
+ const bool bBacaHome=bBaca&&!(F->Visitors&&F->Visitors->BacaGone());
+ const bool bKitchen=bBacaHome&&bOpenTonight&&SiegeS.Ended()!=Night&&H>=FS47Siege::GlowFrom&&H<FS47Siege::UntilHour;
  // (and a few seconds more once they have gone to it: then Baca puts it out)
- const bool bKitchenLit=bKitchen||(bBaca&&W.LuredFor>=0&&W.LuredFor<6.&&H<FS47Siege::UntilHour+.5);
- In.bLure=bKitchen||(W.Kind==EShelter::Room&&Idle&&IdleM<70&&M->World->IdleBeam()>.1)||(SiegeS.On()&&W.Kind!=EShelter::None&&PlaceId==TEXT("h08")&&S47CalicheAccess::LampLevel(TEXT("H08"))>.05);
+ const bool bKitchenLit=bKitchen||(bBacaHome&&W.LuredFor>=0&&W.LuredFor<6.&&H<FS47Siege::UntilHour+.5);
+ // A light in another room draws them only while the siege is on (the pure step asks it only then).
+ In.bLure=SiegeS.On()&&(bKitchen||(W.Kind==EShelter::Room&&Idle&&IdleM<70&&M->World->IdleBeam()>.1)||(W.Kind!=EShelter::None&&PlaceId==TEXT("h08")&&S47CalicheAccess::LampLevel(TEXT("H08"))>.05));
  In.bIdleLure=Idle&&IdleM<70;
  // A frame just taken with one of them in it, and whether it was lit (the flash, the truck's lights on the one over the hood, the lamp).
  if(const FS47Album* Al=M->Night?M->Night->Album.Get():nullptr)
@@ -447,18 +476,17 @@ void FS47Happenings::StepSiege(double Dt)
   }
  }
  In.bRecording=F->Tape&&F->Tape->Recording();
+ // The begin's questions (the tiers and near contact, the night's danger count, the ground) are asked only where the pure step reads
+ // them: in the shelter at the place, in the siege's hours, on a siege's night not yet had (its default no to the first two holds it).
+ if(bOpenTonight&&SiegeS.Began()!=Night&&SiegeS.Ended()!=Night&&W.Kind!=EShelter::None&&PlaceM<=FS47Siege::ShelterM&&FS47Siege::HourOpen(H))
  {
   const double HourOfDay=FMath::Fmod(Clock,86400.)/3600.;
   const float WeekDanger=M->Rhythm?M->Rhythm->Data().Week(Night).Danger:1.f;
   In.bMayNear=S47NightTiers::AllowsAt(ES47Allowed::Full,HourOfDay,Night,F->AwayOutdoorsNow())&&S47NightTiers::NearContactMay(HourOfDay,Night,WeekDanger,F->Seed());
- }
- {
-  int32 Limit=1;
-  if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
-  const int32 Tonight=F->Director?F->Director->DangerTonight():0;
+  const int32 Limit=DangerLimitNow(),Tonight=F->Director?F->Director->DangerTonight():0;
   In.bDangerOk=Limit<0||Tonight<Limit;
+  In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->Taken&&F->Taken->Busy())&&!(F->FarmSite&&(F->FarmSite->VisitWantsGround()||F->FarmSite->FieldVisit()))&&!SMan.Up();
  }
- In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M)&&!(F->Taken&&F->Taken->Busy())&&!(F->FarmSite&&(F->FarmSite->VisitWantsGround()||F->FarmSite->FieldVisit()))&&!SMan.Up();
  // The taking is asked once an outing, when it is about to be wanted (the gate logs its refusal).
  if(SiegeS.On()&&SiegeS.OutFor()>=FS47Siege::OutSeconds-.3){if(!W.bGateAsked){W.bGateAsked=true;W.bGateOk=F->Taken&&F->Taken->Gate(false);}In.bTakeOk=W.bGateOk;}
  else W.bGateAsked=false;
@@ -635,7 +663,7 @@ void FS47Happenings::StepSiege(double Dt)
   {
    case EEnd::Dawn:
     // Safe, and the night is over: what it had of danger is spent (nothing dangerous comes after it tonight).
-    if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);const int32 Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);for(int32 I=0;I<4&&Limit>=0&&F->Director->DangerTonight()<Limit;++I)F->Director->NoteDanger();}
+    if(F->Director&&M->Rhythm){const int32 Limit=DangerLimitNow();for(int32 I=0;I<4&&Limit>=0&&F->Director->DangerTonight()<Limit;++I)F->Director->NoteDanger();}
     Deed(TEXT("You sat out the night where you were until they were gone."));break;
    case EEnd::Passed:case EEnd::Sealed:if(F->Attention)F->Attention->Ease(How==EEnd::Passed?1800.:1200.);Deed(How==EEnd::Passed?TEXT("You kept dark and still until they went by."):TEXT("You shut everything until there was only the roof."));break;
    case EEnd::Lured:W.LuredFor=0;Deed(TEXT("You kept dark and still, and they went to the light in the other room."));break;

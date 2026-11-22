@@ -122,6 +122,9 @@ public:
   EEnd End=EEnd::None;              // once: how it ended
  };
  FOut Step(double Dt,const FIn& In);
+ // Tonight a siege's night still to be had (s47.scen.Siege on, the rules live, nights 34 to 45): the forced one, or the seed's while fewer
+ // than MostMet were met (or the one begun tonight). Step's own gate; the world asks it too (Baca's kitchen lamp, the begin's questions).
+ bool OpenFor(const FIn& In) const{return Enabled()&&In.bLive&&In.Night>=FirstNight&&In.Night<=LastNight&&(In.bForced||((MetCount<MostMet||BeganNight==In.Night)&&SiegeNight(In.Seed,In.Night)));}
  // The calls: due on the evening of CallNight (1) and the next (2), until heard; heard by the world (Tip).
  int32 CallDue(int32 Seed,int32 Night,double Hour,int32 ForcedNight=0) const;
  void CallHeard(int32 Which,int32 Night){if(Which==1)Call1=Night;else if(Which==2)Call2=Night;}

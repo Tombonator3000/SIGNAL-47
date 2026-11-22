@@ -16,6 +16,7 @@
 #include "S47Night.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "S47Rhythm.h"
 #include "S47RoadTerrain.h"
 #include "S47Startup.h"
 #include "S47Taken.h"
@@ -336,8 +337,10 @@ void FS47SiegeTest::Step(double Dt)
   if(Stage==31)
   {
    if(S.Ended()!=Night){if(Now-At>6)Finish(false,TEXT("at 04:00 the siege was not over"));return;}
-   const int32 Limit=F.Director?F.Director->DangerTonight():0;
-   if(!Check(S.How()==FS47Siege::EEnd::Dawn&&S.Shown()==0&&Limit>=DangerAtBegin,FString::Printf(TEXT("stayed in the truck till 04:00: they are gone, the night's danger spent (%d counted)"),Limit)))return;
+   // Spent: the count at the rhythm's own limit for the day (FS47Rhythm::May's, two from night 22), not merely no lower than at the begin.
+   const int32 Tonight=F.Director?F.Director->DangerTonight():0;
+   const int32 Limit=M->Rhythm?M->Rhythm->Data().DangerLimit(F.Day(),M->Rhythm->Data().AssessNow()):1;
+   if(!Check(S.How()==FS47Siege::EEnd::Dawn&&S.Shown()==0&&Tonight>=DangerAtBegin&&(Limit<0||Tonight>=Limit),FString::Printf(TEXT("stayed in the truck till 04:00: they are gone, the night's danger spent (%d counted, the night's limit %d)"),Tonight,Limit)))return;
    Stage=32;At=Now;return;
   }
   if(Stage==32)

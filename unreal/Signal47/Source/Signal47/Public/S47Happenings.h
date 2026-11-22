@@ -883,6 +883,7 @@ private:
  bool bSiegeTest=false,bSiegeTaking=false;
  void StepSiege(double Dt);
  void SiegeStop();
+ void SiegeReset(); // (Begin: the world side's try-timers and per-run state; the built things stay)
  // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): the scenario's state (saved "cairnman"), the place the test gave it, the test's night,
  // where he stands (road-local), his body shown, and the chord on the car radio (its cursor in the signature).
  FS47Cairn CMan;

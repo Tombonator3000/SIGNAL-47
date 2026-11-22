@@ -86,7 +86,8 @@ void FS47Happenings::StepShadowMan(double Dt)
  // The night's danger count: the chase and the lost time are the night's dangerous meeting, and the week may allow two.
  {
   int32 Limit=1;
-  if(F->Director&&M->Rhythm){FS47RhythmNow Rn;F->Director->FillRhythm(Rn);Limit=M->Rhythm->Data().DangerLimit(Rn.Day,Rn.AssessDay);}
+  // (with the shift's day and the assessment's, as FS47Rhythm::ReadNow has them: the Director's FillRhythm sets neither)
+  if(F->Director&&M->Rhythm){const FS47RhythmData& Rd=M->Rhythm->Data();Limit=Rd.DangerLimit(F->Day(),Rd.AssessNow());}
   const int32 Tonight=F->Director?F->Director->DangerTonight():0;
   In.bDangerOk=Limit<0||Tonight<Limit;
  }
