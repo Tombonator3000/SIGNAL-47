@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 16:37 (d193), versjon 0.9.193
+
+- **Glass uten kollisjon:** skolens klare glass og persienner og Grange-hallens glass og lampeglass stopper ikke lenger sikt- og bruksstråler (`Tools/freemodels`: `no_collision_materials` per modell). Glassblokkene og det matte glasset på skolens toaletter stopper fortsatt innsyn (PLAN 7.4). Begge modellene er importert på nytt.
+- **Grange:** det døde lysrøret over vestenden lyser ikke lenger; røret over bingobordene flimrer om natta.
+- **`credits.py`** oppdaterer bare sine egne avsnitt i `CREDITS.txt` (det slettet 88 linjer ved hver import); `python3 -I credits.py --check` prøver det.
+- I F10 «Grange hall (M4)» (på d192) besto alle gangrutene og alle åtte gjemmestedene.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 15:58 (d192), versjon 0.9.192
 
 - **Grange-hallen er en ekte bygning (Tom 23. nov: «Grange må få runder i Blender»):** tre Blender-runder med to kritikere hver, mot bilder av Grange-haller fra Colorado, Kansas og Idaho. Hallen er 21 × 7,8 m med hvit kledning som flasser mest på sør- og vestsiden, galvanisert blikktak med rust ved takfoten, steinmur, inngangsparti med dobbeltdør, scene, kjøkkenfløy og fire utganger. Skiltet sier CALICHE GRANGE No. 61. Gjemmestedene og rutene følger byggeregelen; TEMP-boksene er borte (`s47.place.GrangeV2`, 0 gir boksene).
