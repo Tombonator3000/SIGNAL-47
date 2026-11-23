@@ -3,6 +3,7 @@
 #include "S47ReceiverTexture.h"
 #include "S47RxSearch.h"
 #include "S47SignalBasis.h"
+#include "S47SignalInstrument.h"
 
 void US47Audio::ReceiverTextureStop(FReceiverTextureGraph& G)
 {
@@ -49,6 +50,8 @@ void US47Audio::ReceiverTextureFrame(FReceiverTextureGraph& G,const FString& Id,
 // tuning AND physical reception improve. Story's carrier/signature stay separate.
 void US47Audio::MonitorReceiver(const FS47Rx& Rx,const FS47Profile& Profile,const FString& SourceId,double Reception,int32 TextureVersion)
 {
+ // SIGNAL-EXT-03 (S47SignalInstrument.h): the session's frame for this monitor, taken every call so that it never outlives its frame
+ const S47SignalInstrument::FMonitor Shape=S47SignalInstrument::TakeMonitor();
  const double Quality=Rx.Quality(Profile)*FMath::Clamp(Reception,0.,1.);
  if((TextureVersion!=1&&TextureVersion!=2)||!Ctx||!Rx.bPowered||!FMath::IsFinite(Reception)||!FMath::IsFinite(Quality)||!FMath::IsFinite(Rx.Frequency)||!FMath::IsFinite(Rx.Gain)||!FMath::IsFinite(Rx.Bandwidth)){ReceiverMonitorOff();return;}
  bReceiverMonitor=true;
@@ -62,7 +65,11 @@ void US47Audio::MonitorReceiver(const FS47Rx& Rx,const FS47Profile& Profile,cons
  // SIGNAL-EXT-02: a card source's own rhythm (S47SignalBasis) is what swells now, from the session (its beats and Swell on the
  // reception it passes in): the old .84 s swell, the same for every source, gives way to a steady lift as the search closes on it.
  const double Swell=S47SignalBasis::On()&&S47SignalBasis::SourceOfId(SourceId)>=0?1.+.35*Near:1.+1.1*Near*FMath::Pow(.5+.5*FMath::Sin(T*2.*PI/.84),3.);
- ReceiverTextureFrame(ReceiverTexture,SourceId,Rx.Gain,Rx.Bandwidth,Quality,-1,TextureVersion,Swell,Scrape);
+ // SIGNAL-EXT-03: a card source's monitor as the dials shape it (the band's own hiss, the clipping's grit, the cut source, the filter
+ // opening as it clips) and as far off as it is heard (the TRACKING desk); without the session's frame, or with the switch off, as before
+ const bool bShaped=Shape.bSet&&S47SignalInstrument::On()&&S47SignalBasis::SourceOfId(SourceId)>=0;
+ const double Far=bShaped?FMath::Clamp(Shape.Far,0.,1.):1.;
+ ReceiverTextureFrame(ReceiverTexture,SourceId,Rx.Gain*Far,bShaped&&Shape.Bandwidth>=0?Shape.Bandwidth:Rx.Bandwidth,Quality,-1,TextureVersion,bShaped?Swell*Shape.SignalMul:Swell,bShaped?Scrape*Shape.NoiseMul:Scrape);
  const int64 Slot=int64(FMath::FloorToDouble(T/6.));
  if(Slot!=ReceiverStationSlot)
  {
@@ -70,7 +77,7 @@ void US47Audio::MonitorReceiver(const FS47Rx& Rx,const FS47Profile& Profile,cons
   if(Hash(double(Slot))<.5&&Quality<.97)
   {
    // Well away from the 820/1240 Hz measured pulses.
-   const float Freq=float(470.+290.*Hash(Slot*1.7));const float Level=float(.016*(1.-.7*Near));float At=0;
+   const float Freq=float(470.+290.*Hash(Slot*1.7));const float Level=float(.016*(1.-.7*Near)*Far);float At=0;
    const int32 Marks=3+int32(5.*Hash(Slot*2.3));
    for(int32 I=0;I<Marks;++I){const float Len=Hash(Slot+I*3.1)<.4?.27f:.09f;Beep(Freq,Len,Level,At,TEXT("sine"));At+=Len+.09f;}
   }
