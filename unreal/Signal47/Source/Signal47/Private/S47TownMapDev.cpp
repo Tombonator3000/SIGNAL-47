@@ -48,6 +48,8 @@ namespace S47TownMapDevLocal
 		FString CacheArea;
 		double AreaCheck = 0;
 		FTSTicker::FDelegateHandle Tick;
+		bool bMarkersBack = false;   // PCG-LOOK-20261123: a shot hid the markers; they come back after its picture
+		int32 ShotGen = 0;           // the shot now (a later shot's picture is not spoiled by an earlier one's restore)
 	};
 	FState& St() { static FState S; return S; }
 
@@ -254,7 +256,65 @@ namespace S47TownMapDevLocal
 		F->TestAdvance(FMath::Fmod(Hour * 3600.0 - Now + 86400.0, 86400.0));
 	}
 
-	struct FShotSpot { FVector2D Eye = FVector2D::ZeroVector, Look = FVector2D::ZeroVector; bool bOk = false; FString Name; };
+	struct FShotSpot { FVector2D Eye = FVector2D::ZeroVector, Look = FVector2D::ZeroVector; bool bOk = false; FString Name; double Pitch = -0.04; };
+
+	// PCG-LOOK-20261123: where one may stand for a picture: not in or within a metre of a building, not on a wall's line, and on the
+	// map's land one walks (a road, a lot, a terrace) or on ground that is not steeper than one climbs (a rise of 0.6 in a metre).
+	bool Walkable(const FS47TownPlan& P, const FVector2D& E)
+	{
+		for (const FS47MapBuilding& B : P.Map.Buildings)
+			if (B.Footprint.Num() >= 3 && (S47TownMap::PointInPolygon(B.Footprint, E.X, E.Y) || S47TownMap::DistToPolygonEdge(B.Footprint, E.X, E.Y) < 1.0)) return false;
+		for (const FS47MapWall& W : P.Map.Walls)
+			for (int32 I = 0; I + 1 < W.Points.Num() + (W.bClosed ? 1 : 0); ++I)
+			{
+				const FVector2D A = W.Points[I].XZ(), B = W.Points[(I + 1) % W.Points.Num()].XZ(), AB = B - A;
+				const double T = AB.SizeSquared() > 0 ? FMath::Clamp(FVector2D::DotProduct(E - A, AB) / AB.SizeSquared(), 0., 1.) : 0.;
+				if (FVector2D::Distance(E, A + AB * T) < 0.8) return false;
+			}
+		for (const FS47MapTerrace& T : P.Map.Terraces) if (S47TownMap::PointInPolygon(T.Polygon, E.X, E.Y)) return S47TownMap::DistToPolygonEdge(T.Polygon, E.X, E.Y) > 0.5;
+		for (const FS47MapLot& L : P.Map.Lots) if (S47TownMap::PointInPolygon(L.Polygon, E.X, E.Y)) return true;
+		for (const FS47MapRoad& R : P.Map.Roads) if (P.RoadNearest(R.Id, E.X, E.Y).Dist <= P.RoadHalf(R.Id)) return true;
+		const double G = P.GroundY(E.X, E.Y);
+		for (const FVector2D& D : { FVector2D(1, 0), FVector2D(-1, 0), FVector2D(0, 1), FVector2D(0, -1) })
+			if (FMath::Abs(P.GroundY(E.X + D.X, E.Y + D.Y) - G) > 0.6) return false;
+		return FMath::IsFinite(G);
+	}
+	// The height one stands at there: a terrace's or a lot's level, a road's, else the ground.
+	double StandY(const FS47TownPlan& P, const FVector2D& E)
+	{
+		for (const FS47MapTerrace& T : P.Map.Terraces) if (S47TownMap::PointInPolygon(T.Polygon, E.X, E.Y)) return P.OnY(T.Id, E.X, E.Y);
+		for (const FS47MapLot& L : P.Map.Lots) if (S47TownMap::PointInPolygon(L.Polygon, E.X, E.Y)) return P.OnY(L.Id, E.X, E.Y);
+		for (const FS47MapRoad& R : P.Map.Roads) if (P.RoadNearest(R.Id, E.X, E.Y).Dist <= P.RoadHalf(R.Id)) return P.OnY(R.Id, E.X, E.Y);
+		return P.GroundY(E.X, E.Y);
+	}
+	// The eye that sees a whole element: its plan points Pts and its heights YLo..YHi fitted into a 60 degree view with 15 % margin,
+	// standing back from it toward Toward (the road side). The direction to the road first, then turned up to 60 degrees either way,
+	// then a little nearer, until the spot is walkable (Walkable). The pitch looks at the element's middle height. False: none found.
+	bool FitView(const FS47TownPlan& P, const TArray<FVector2D>& Pts, double YLo, double YHi, const FVector2D& Toward, FShotSpot& S)
+	{
+		if (Pts.IsEmpty()) return false;
+		const FBox2D Bx = S47TownMap::Bounds(Pts);
+		const FVector2D C = Bx.GetCenter();
+		const FVector2D T0 = Toward.IsNearlyZero() ? FVector2D(-1, 0) : Toward.GetSafeNormal();
+		constexpr double TanHalf = 0.5773502691896258, Margin = 1.15, EyeH = 1.62;   // tan(30 degrees)
+		for (const double Near : { 1.0, 0.85, 0.7 })
+			for (const double Deg : { 0., 20., -20., 40., -40., 60., -60. })
+			{
+				const double R = FMath::DegreesToRadians(Deg);
+				const FVector2D Dir(T0.X * FMath::Cos(R) - T0.Y * FMath::Sin(R), T0.X * FMath::Sin(R) + T0.Y * FMath::Cos(R)), Side(-Dir.Y, Dir.X);
+				double Across = 0, Depth = 0;
+				for (const FVector2D& Q : Pts) { Across = FMath::Max(Across, FMath::Abs(FVector2D::DotProduct(Q - C, Side))); Depth = FMath::Max(Depth, FVector2D::DotProduct(Q - C, Dir)); }
+				const double HalfH = FMath::Max(YHi - YLo, 0.) * .5;
+				const double D = FMath::Clamp((Depth + FMath::Max(Across, HalfH) * Margin / TanHalf) * Near, 6.0, 70.0);
+				const FVector2D E = C + Dir * D;
+				if (!Walkable(P, E)) continue;
+				const double Ey = StandY(P, E) + EyeH;
+				S.Eye = E; S.Look = C;
+				S.Pitch = FMath::Clamp(FMath::Atan2((YLo + YHi) * .5 - Ey, D), -0.35, 0.35);
+				return true;
+			}
+		return false;
+	}
 
 	FShotSpot ShotSpot(const FS47TownPlan& P, int32 Which)
 	{
@@ -302,21 +362,45 @@ namespace S47TownMapDevLocal
 		case 4:
 			if (P.Map.Buildings.IsEmpty()) break;
 			{
-				const FVector2D C = Middle(P.Map.Buildings[0].Footprint);
+				// PCG-LOOK-20261123: back far enough to see the whole building (it stood 14 m from the middle: one flat wall filled the frame)
+				const FS47MapBuilding& B = P.Map.Buildings[0];
+				const FVector2D C = Middle(B.Footprint);
 				FVector2D Road;
 				if (!NearRoad(C, Road)) break;
-				const FVector2D Back = (Road - C).GetSafeNormal();
-				S.Eye = FVector2D::Distance(Road, C) > 14.0 ? C + Back * 14.0 : Road;
-				S.Look = C; S.Name = TEXT("building"); S.bOk = true;
+				const FS47MapStyle* St0 = P.Style(TEXT("buildings"), B.Style);
+				double Lo = P.GroundY(C.X, C.Y);
+				if (!B.On.IsEmpty()) { const double Y = P.OnY(B.On, C.X, C.Y); if (FMath::IsFinite(Y)) Lo = Y; }
+				const double Hi = Lo + (St0 ? St0->N(TEXT("plinth"), .25) : .25) + FMath::Clamp(B.Floors, 1, 6) * (St0 ? St0->N(TEXT("floor_h"), 3.0) : 3.0)
+					+ (St0 ? St0->N(TEXT("parapet"), .6) : .6);
+				S.Name = TEXT("building");
+				S.bOk = FitView(P, B.Footprint, Lo, Hi, Road - C, S);
+				if (!S.bOk) { S.Eye = FVector2D::Distance(Road, C) > 14.0 ? C + (Road - C).GetSafeNormal() * 14.0 : Road; S.Look = C; S.bOk = true; }
 			}
 			break;
 		default:
 			if (P.Map.Walls.IsEmpty() || P.Map.Walls[0].Points.Num() < 2) break;
 			{
+				// PCG-LOOK-20261123: the whole wall (a yard wall's whole ring) in view, from the road side (it stood 6 m off its middle)
 				const FS47MapWall& W = P.Map.Walls[0];
-				const FVector2D A = W.Points[0].XZ(), B = W.Points.Last().XZ(), Mid = (A + B) * 0.5;
-				const FVector2D Dir = (B - A).GetSafeNormal(), Side(-Dir.Y, Dir.X);
-				S.Eye = Mid + Side * 6.0; S.Look = Mid; S.Name = TEXT("wall"); S.bOk = true;
+				TArray<FVector2D> Pts; for (const FS47MapPt& Q : W.Points) Pts.Add(Q.XZ());
+				const FVector2D C = S47TownMap::Bounds(Pts).GetCenter();
+				double Lo = TNumericLimits<double>::Max();
+				for (const FS47MapPt& Q : W.Points)
+				{
+					double Y = !W.On.IsEmpty() ? P.OnY(W.On, Q.X, Q.Z) : (Q.bHasY ? Q.Y : P.GroundY(Q.X, Q.Z));
+					if (!FMath::IsFinite(Y)) Y = P.GroundY(Q.X, Q.Z);
+					Lo = FMath::Min(Lo, Y);
+				}
+				FVector2D Road;
+				const FVector2D Toward = NearRoad(C, Road) ? Road - C : FVector2D(-1, 0);
+				S.Name = TEXT("wall");
+				S.bOk = FitView(P, Pts, Lo, Lo + FMath::Max(W.Height, .3), Toward, S);
+				if (!S.bOk)
+				{
+					const FVector2D A = Pts[0], B = Pts.Last(), Mid = (A + B) * 0.5;
+					const FVector2D Dir = (B - A).GetSafeNormal(), Side(-Dir.Y, Dir.X);
+					S.Eye = Mid + Side * 6.0; S.Look = Mid; S.bOk = true;
+				}
 			}
 			break;
 		}
@@ -330,6 +414,9 @@ namespace S47TownMapDevLocal
 		FString Why;
 		FS47TownPlan* P = Current(M, Why);
 		if (!P) { Tell(M, false, Why); return; }
+		// PCG-LOOK-20261123: the magenta markers out of the picture (back after it, if they were on)
+		const int32 Gen = ++St().ShotGen;
+		if (St().bMarkers) { St().bMarkersBack = true; SetMarkers(M, false); }
 		// Not on the place's land yet: walk there first (the F10 sweep starts at SARO), then shoot.
 		if (!bStaged && Stager() && M->Web && M->Web->Area() != TEXT("diner") && P->Map.Area == TEXT("road"))
 		{
@@ -348,13 +435,27 @@ namespace S47TownMapDevLocal
 		const FVector Eye = S47OpenLand::FromRoad(AreaNow, S.Eye.X, S.Eye.Y), Look = S47OpenLand::FromRoad(AreaNow, S.Look.X, S.Look.Y);
 		const FVector2D D(Look.X - Eye.X, Look.Z - Eye.Z);
 		M->Player->Place(Eye.X, Eye.Z, FMath::Atan2(-D.X, -D.Y));
-		M->Player->Pitch = -0.04;
+		M->Player->Pitch = S.Pitch;
 		const FString Name = FString::Printf(TEXT("townmap-%s-%s-%s"), *P->Map.Place, *S.Name, bNight ? TEXT("night") : TEXT("day"));
 		FString SweepDir;
-		if (FParse::Value(FCommandLine::Get(), TEXT("-S47DevSweep="), SweepDir) && !SweepDir.IsEmpty())
+		const bool bSweep = FParse::Value(FCommandLine::Get(), TEXT("-S47DevSweep="), SweepDir) && !SweepDir.IsEmpty();
+		if (bSweep)
 		{
 			const FString Path = SweepDir / (Name + TEXT(".png"));
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Path](float) { FScreenshotRequest::RequestScreenshot(Path, true, false); return false; }), 2.5f);
+		}
+		// the markers back after the picture (a second after it is taken; 8 s when no sweep takes one), unless another shot came since
+		if (St().bMarkersBack)
+		{
+			const TWeakObjectPtr<US47Main> Wm(M);
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Wm, Gen](float)
+			{
+				FState& S = St();
+				if (S.ShotGen != Gen || !S.bMarkersBack) return false;
+				S.bMarkersBack = false;
+				if (US47Main* Mm = Wm.Get()) SetMarkers(Mm, true);
+				return false;
+			}), bSweep ? 3.5f : 8.f);
 		}
 		Tell(M, true, FString::Printf(TEXT("%s: %s, %s, from x %.1f z %.1f toward x %.1f z %.1f"), *P->Map.Place, *S.Name, bNight ? TEXT("23:00") : TEXT("15:30"), S.Eye.X, S.Eye.Y, S.Look.X, S.Look.Y), 8.f);
 	}
@@ -619,6 +720,7 @@ void Add(FS47DevEvents& E, US47Main* M)
 	{
 		FString Why;
 		if (!St().bMarkers && !Current(M, Why)) { Tell(M, false, Why); return; }
+		St().bMarkersBack = false;
 		SetMarkers(M, !St().bMarkers);
 		Tell(M, true, FString::Printf(TEXT("markers %s"), St().bMarkers ? TEXT("on") : TEXT("off")), 3.f);
 	});
