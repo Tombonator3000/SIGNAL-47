@@ -235,7 +235,7 @@ All optional; contracts without them read as before. `check_contract.py` accepts
 
 Exterior lights (`room` `outside:*`) give 0.25 of their lumens in mode 1 (`exterior_share`). `-S47TownRemodelLightMode=0` gives the old flat shares for a before picture.
 Generated steps (`ground_links` steps): risers of at most 18 cm; a flight of three or more risers gets a 20 cm cheek wall on each side (in the walk too).
-Cinema: the two poster prints hang on `poster_n` / `poster_s` (the runtime places them; FS47CinemaPosters binds only to the old shell).
+Cinema: the two poster prints hang on `poster_n` / `poster_s` (the runtime places them; FS47CinemaPosters no longer exists).
 
 ## 4d. Look lift round 2 (19 Nov, integration): also honoured
 
@@ -251,5 +251,5 @@ Cinema: the two poster prints hang on `poster_n` / `poster_s` (the runtime place
 ## 5. What the runtime does with it (so you know what matters)
 
 - `parts` -> static meshes at the root; `doors.leaves` -> swinging leaves with use prompts and saved state; `walls`/`furniture` -> walk colliders with height bands; `rooms`/`platforms`/`stairs` -> stacked floors; `ground_links` -> steps or ramp to the terrain, walkable; `lights` -> real lights on the game's schedule (old lights of the lot removed); `glow` -> emissive on/off; `use_spots`/`npc_spots`/`anchors` -> the existing counters (radio board, feed counter), NPC day spots, event places (door visits, peeks at `windows.peek`), cinema posters, review cameras.
-- The old building of the lot is retired only while the remodel of that building is ON (`-S47TownRemodel=<ids>|all`). Missing contract or mesh: old building stays.
+- The four rebuilt buildings always stand; the old buildings and the `-S47TownRemodel` switch are gone (REFACTOR-C, 19 Nov).
 - Not yours: old merged-mesh trims (lead/runtime), mast, existing parked cars, street lamps, the gas station (untouched, incl. FILM COUNTER / CALICHE DRUG PHOTO AGENCY), the star sky.
