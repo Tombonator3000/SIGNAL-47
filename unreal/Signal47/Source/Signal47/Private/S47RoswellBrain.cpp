@@ -47,6 +47,88 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  NoiseAt=Pos; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0; SearchLeft=-1; SearchTurn=0; GaveUps=0;
  StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0; bLeaving=false; LeaveFrom=Pos; KnownBy=ES47From::Sight;
  StartleAge=1e6; FearHold=0; StartleAt=Pos; bStartleLamp=false; QuietFor=1e6; FearBeat=0; LastSoundAt=Pos; bLampBefore=bFearGo=false;
+ Unsticks=TurnBacks=0; ResetDoorway();
+}
+
+void FS47RoswellBrain::ResetDoorway()
+{
+ bFreeing=bTurnBack=false; FreeTo=BlockedAt=Pos; Trail=TrailMark=Pos;
+ FreeCheckAt=FreeAge=FlinchLeft=0; BlockedLast=-10; Blocked=0;
+}
+
+TOptional<FVector> FS47RoswellBrain::NearestFree(const FVector& At,double BackYaw,double Reach,
+ TFunctionRef<TOptional<FVector>(const FVector&)> Planted,TFunctionRef<bool(const FVector&,const FVector&)> ClearWay)
+{
+ // PLAY-31-19: rings 8 cm apart out to Reach, sixteen ways round each, the way back first and then turning off it to either side;
+ // the first place taken wins. A shut leaf lies across the doorway: the side the body's middle is on is always the nearer ring, and
+ // with its middle in the leaf the way back wins the tie (it turns back; it goes on through only when it is most of the way through).
+ if (!Finite(At) || !FMath::IsFinite(BackYaw) || !FMath::IsFinite(Reach) || Reach<=0) return {};
+ constexpr int32 Ways=16;
+ for (double Ring=.08; Ring<=Reach+1e-6; Ring+=.08)
+  for (int32 K=0; K<Ways; ++K)
+  {
+   const double Turn=(K%2?1.:-1.)*double((K+1)/2)*(2.*PI/Ways);
+   const TOptional<FVector> Feet=Planted(At+Forward(BackYaw+Turn)*Ring);
+   if (Feet.IsSet() && Finite(*Feet) && ClearWay(At,*Feet)) return Feet;
+  }
+ return {};
+}
+
+bool FS47RoswellBrain::FreeStep(double Dt,const FWorld& World)
+{
+ FlinchLeft=FMath::Max(0.,FlinchLeft-Dt);
+ if (!bFreeDoorways) { bFreeing=bTurnBack=false; Blocked=0; return false; }
+ if (!bFreeing)
+ {
+  // Asked now and then (FreeCheckEvery), and at once after a refused step (Move): does it still stand where a body may stand?
+  if (Age<FreeCheckAt || !World.FreeFrom || !World.CanStand) return false;
+  FreeCheckAt=Age+FreeCheckEvery;
+  if (World.CanStand(Pos)) return false;
+  // The way out is a search of its own (a few hundred places, up to a route's query budget): it waits its turn in the shared frame
+  // budget like a route (FS47RoswellGroup: one a body, two a frame), and asks again on its next step when it is deferred.
+  if (World.PlanningReady && !World.PlanningReady()) { FreeCheckAt=Age; return false; }
+  const TOptional<FVector> Out=World.FreeFrom(Pos,Wrap(Yaw+PI));
+  // Nowhere near enough: it stays (as before) and asks again in a second; the door may open again.
+  if (!Out.IsSet() || !Finite(*Out) || Distance(Pos,*Out)>FreeReachM+.05 || FMath::Abs(Out->Y-Pos.Y)>.3) { FreeCheckAt=Age+1.; return false; }
+  bFreeing=true; FreeTo=*Out; FreeAge=0; ++Unsticks;
+  Path.Reset(); NextPoint=0; bAtGoal=false; bTurnBack=false; Blocked=0;
+ }
+ // Out of the door: low and quick, in steps of its own pace (never one jump), no route asked of where nothing may stand.
+ FreeAge+=Dt;
+ const FVector Before=Pos;
+ const FVector Way(FreeTo.X-Pos.X,0,FreeTo.Z-Pos.Z);
+ const double Left=Way.Size();
+ if (Left>1e-4)
+ {
+  const double Stride=FMath::Min(Left,FreeSpeed*Dt);
+  Pos+=Way/Left*Stride; Pos.Y=Before.Y+(FreeTo.Y-Before.Y)*(Stride/Left);
+  DistanceTravelled+=FVector::Dist(Pos,Before);
+  Yaw=Wrap(Yaw+FMath::Clamp(Wrap(Facing(Before,FreeTo)-Yaw),-Dt*7.,Dt*7.));
+ }
+ Velocity=(Pos-Before)/FMath::Max(Dt,1e-6);
+ Crouch+=FMath::Clamp(.55-Crouch,-Dt*2.5,Dt*2.5);
+ if (Distance(Pos,FreeTo)<.01 || FreeAge>2.)
+ {
+  // Out: it cowers a moment by the door (the owner plays its fright), then goes on as it was; a hunt looks again where it knew.
+  bFreeing=false; FlinchLeft=FlinchSeconds; Trail=TrailMark=Pos; RepathAt=Age+.3;
+  if (Mode==EMode::Hunt) Enter(EState::Search);
+  else if (!bLeaving && Mode!=EMode::Stand) { Enter(EState::Hide); DecisionAt=Age+1.6; }
+ }
+ return true;
+}
+
+bool FS47RoswellBrain::TurnBackStep(const FWorld& World)
+{
+ // PLAY-31-19: pressed against a doorway it cannot pass, it turns back to where it was a few metres before, and only after a while
+ // tries that way again (a hunt) or goes its own ways from there (a curious one).
+ if (!bTurnBack) return false;
+ bTurnBack=false;
+ if (Distance(Trail,Pos)<.6) return false;
+ if (!Plan(Trail,TEXT("turn-back"),World)) { bTurnBack=bPlanningDeferred; return false; }
+ ++TurnBacks; bTargetCover=bTargetRoof=bTargetWindow=false;
+ if (Mode==EMode::Hunt) { Enter(EState::Search); RepathAt=Age+3.; }
+ else if (!bLeaving && State!=EState::Flee) { Enter(EState::Stalk); DecisionAt=Age+3.; }
+ return true;
 }
 
 void FS47RoswellBrain::SetMode(EMode InMode)
@@ -327,12 +409,21 @@ void FS47RoswellBrain::Move(double Dt,const FWorld& World)
   // A door can close after planning. Stop here; never snap to the route's end
   // or report that a blocked destination was reached.
   Path.Reset(); NextPoint=0; bAtGoal=false; RepathAt=Age+.65;
+  if (bFreeDoorways)
+  {
+   // PLAY-31-19: a door may have shut on it (asked at once, FreeStep), and refused here three times running it turns back.
+   Blocked=(Distance(Pos,BlockedAt)<.4 && Age-BlockedLast<4.)?Blocked+1:1;
+   BlockedAt=Pos; BlockedLast=Age; FreeCheckAt=Age;
+   if (Blocked>=TurnBackAfter) { bTurnBack=true; Blocked=0; }
+  }
   if (State==EState::Hunt) Enter(EState::Search);
   else if (State==EState::Stalk) { Enter(EState::Listen); DecisionAt=Age+1.; }
   return;
  }
  const FVector Before=Pos; Pos=To;
  const double Travel=FVector::Dist(Pos,Before); DistanceTravelled+=Travel;
+ if (Distance(Pos,TrailMark)>TrailM) { Trail=TrailMark; TrailMark=Pos; } // PLAY-31-19: where it was a few metres back
+ if (Distance(Pos,BlockedAt)>.6) Blocked=0;
  Velocity=(Pos-Before)/FMath::Max(Dt,1e-6);
  if (Travel>1e-6)
  {
@@ -426,6 +517,10 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
  // A curious one turns its head to a fresh sound, whatever it was watching.
  if (Mode==EMode::Curious && NoiseAge<1.5) LookTarget=NoiseAt+FVector(0,.3,0);
  HeadYaw=Facing(Eye(),LookTarget);
+
+ // PLAY-31-19: a door shut on it, or a leaf swung over it: out of the doorway first, whatever it was doing (FreeStep).
+ if (FreeStep(Dt,World)) return;
+ TurnBackStep(World);
 
  DesiredSpeed=DesiredCrouch=0;
  // VISIT-SHAPE-20261117: going. Cover to cover away from the player, a short crouch at each, never a peek back, a stare or a lamp to
@@ -1075,6 +1170,78 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
     TEXT("visit shape: no small one's body comes while the big night is on or on its night"));
   }
  }
+ {
+  // PLAY-31-19 (picture 17: the figure stood in the closed entrance door). A door shut across a doorway at z 0, its leaf 45 mm thick,
+  // the opening 1.2 m wide: a body (radius .22) may not stand within .2425 of the leaf's middle there. It came from -z (facing +z).
+  const auto Shut=[](const FVector& P){ return Finite(P) && !(FMath::Abs(P.X)<.6 && FMath::Abs(P.Z)<.2425); };
+  const auto Plant=[Shut](const FVector& P)->TOptional<FVector>{ return Shut(P)?TOptional<FVector>(FVector(P.X,0,P.Z)):TOptional<FVector>(); };
+  const auto Open=[](const FVector&,const FVector&){ return true; };
+  const auto None=[](const FVector&)->TOptional<FVector>{ return {}; };
+  const TOptional<FVector> Back=NearestFree(FVector(0,0,-.05),PI,FreeReachM,Plant,Open);
+  const TOptional<FVector> Through=NearestFree(FVector(0,0,.08),PI,FreeReachM,Plant,Open);
+  const TOptional<FVector> Middle=NearestFree(FVector(0,0,0),PI,FreeReachM,Plant,Open);
+  const TOptional<FVector> Walled=NearestFree(FVector(0,0,0),PI,FreeReachM,None,Open);
+  const TOptional<FVector> Crossed=NearestFree(FVector(0,0,-.05),PI,FreeReachM,Plant,[](const FVector&,const FVector& To){ return To.Z>0; });
+  Check(Back && Back->Z<-.24 && Back->Z>-.45 && Through && Through->Z>.24 && Through->Z<.45 && Middle && Middle->Z<-.24 && !Walled && Crossed && Crossed->Z>.24,
+   TEXT("PLAY-31-19: caught in a shut door the nearest free place is on the side its middle is on, the way back on a tie, none when walled in, and never where the way out is not clear"));
+  FWorld Door; Door.CanStand=Shut; Door.CanMove=[Shut](const FVector& A,const FVector& B){ return Shut(A) && Shut(B); };
+  Door.FindPath=[](const FVector&,const FVector& To){ return TArray<FVector>{To}; }; Door.Sight=[](const FVector&,const FVector&){ return false; };
+  Door.FreeFrom=[Plant](const FVector& At,double BackYaw){ return NearestFree(At,BackYaw,FreeReachM,Plant,[](const FVector&,const FVector&){ return true; }); };
+  FInput Nobody; Nobody.bPlayerValid=false;
+  const auto Run=[&](FS47RoswellBrain& Body,const FWorld& W,int32 Ticks,double& MaxJump,bool& bOtherSide,double Side)
+  {
+   FVector Last=Body.Pos; MaxJump=0; bOtherSide=false;
+   for (int32 I=0; I<Ticks; ++I) { Body.Tick(.1,Nobody,W); MaxJump=FMath::Max(MaxJump,FVector::Dist(Body.Pos,Last)); bOtherSide|=Body.Pos.Z*Side>.2; Last=Body.Pos; }
+  };
+  double Jump=0; bool bOther=false;
+  FS47RoswellBrain Caught; Caught.Start(EMode::Curious,FVector(0,0,-.05),0,71); Caught.bFreeDoorways=true;
+  Run(Caught,Door,3,Jump,bOther,1.);
+  const bool bCowers=Caught.Flinching() && Caught.State==EState::Hide;
+  const double FirstJump=Jump; const bool bFirstOther=bOther;
+  Run(Caught,Door,17,Jump,bOther,1.);
+  Jump=FMath::Max(Jump,FirstJump); bOther|=bFirstOther;
+  Check(Caught.Unsticks==1 && Shut(Caught.Pos) && Caught.Pos.Z<-.24 && !bOther && Jump>.05 && Jump<=FreeSpeed*.1+1e-6 && bCowers && !Caught.Freeing(),
+   *FString::Printf(TEXT("PLAY-31-19: a door shut on a small one: it backs out the way it came at its own pace (%.2f m a tenth at most, never one jump), cowers by the door, and stands free"),Jump));
+  FS47RoswellBrain Most; Most.Start(EMode::Hunt,FVector(0,0,.08),0,72); Most.bFreeDoorways=true;
+  Run(Most,Door,10,Jump,bOther,-1.);
+  Check(Most.Unsticks==1 && Shut(Most.Pos) && Most.Pos.Z>.24 && !bOther,
+   TEXT("PLAY-31-19: most of the way through when the door shut, it goes on through"));
+  FS47RoswellBrain Old; Old.Start(EMode::Curious,FVector(0,0,-.05),0,73);
+  Run(Old,Door,20,Jump,bOther,1.);
+  FWorld Tight=Door; Tight.FreeFrom=[None](const FVector& At,double BackYaw){ return NearestFree(At,BackYaw,FreeReachM,None,[](const FVector&,const FVector&){ return true; }); };
+  FS47RoswellBrain Boxed; Boxed.Start(EMode::Curious,FVector(0,0,-.05),0,74); Boxed.bFreeDoorways=true;
+  Run(Boxed,Tight,20,Jump,bOther,1.);
+  Check(Old.Pos.Equals(FVector(0,0,-.05)) && Old.Unsticks==0 && Boxed.Pos.Equals(FVector(0,0,-.05)) && Boxed.Unsticks==0,
+   TEXT("PLAY-31-19: switched off it stands as before, and with nowhere free near it is never put somewhere (no teleport)"));
+  // Its way out is a search of its own: while the shared frame budget is spent it waits (no search, no step out), and the step it is
+  // granted it goes.
+  bool bOutGranted=false; int32 OutSearches=0;
+  FWorld Queue=Door; Queue.PlanningReady=[&bOutGranted]{ return bOutGranted; };
+  Queue.FreeFrom=[&OutSearches,Plant](const FVector& At,double BackYaw){ ++OutSearches; return NearestFree(At,BackYaw,FreeReachM,Plant,[](const FVector&,const FVector&){ return true; }); };
+  FS47RoswellBrain Queued; Queued.Start(EMode::Curious,FVector(0,0,-.05),0,76); Queued.bFreeDoorways=true;
+  for (int32 I=0; I<10; ++I) Queued.Tick(.1,Nobody,Queue);
+  const bool bWaited=OutSearches==0 && Queued.Unsticks==0 && !Queued.Freeing();
+  bOutGranted=true; Queued.Tick(.05,Nobody,Queue);
+  Check(bWaited && OutSearches==1 && Queued.Unsticks==1 && Queued.Freeing(),
+   TEXT("PLAY-31-19: its way out of a doorway waits its turn in the shared frame budget like a route (no search while it is spent), and goes the step it is granted"));
+  // Pressed against a doorway it cannot pass (something stands in it: its steps there are refused, its route is not), a hunt turns
+  // back to where it was a few metres before instead of standing in it; switched off it stays pressed there.
+  FWorld Jam; Jam.CanStand=[](const FVector& P){ return Finite(P); }; Jam.CanMove=[](const FVector&,const FVector&){ return true; };
+  Jam.FindPath=[](const FVector&,const FVector& To){ return TArray<FVector>{To}; }; Jam.Sight=[](const FVector&,const FVector&){ return true; };
+  Jam.Occupancy=[](const FVector& P){ return P.Z>-.3 && P.Z<.3?1.:0.; };
+  FInput Beyond; Beyond.PlayerFeet=FVector(0,0,6); Beyond.PlayerEye=FVector(0,1.62,6); Beyond.PlayerForward=FVector(0,0,1);
+  const auto Press=[&](bool bOn,double& Farthest,bool& bInDoor)
+  {
+   FS47RoswellBrain H; H.Start(EMode::Hunt,FVector(0,0,-4),0,75); H.bFreeDoorways=bOn; Farthest=-1e9; bInDoor=false;
+   double Low=0;
+   for (int32 I=0; I<60; ++I) { H.Tick(.1,Beyond,Jam); bInDoor|=H.Pos.Z>-.3; if (I>15) Low=FMath::Min(Low,H.Pos.Z); }
+   Farthest=Low; return H.TurnBacks;
+  };
+  double BackTo=0,StayLow=0; bool bIn=false,bInOld=false;
+  const int32 Turned=Press(true,BackTo,bIn), Never=Press(false,StayLow,bInOld);
+  Check(Turned>=1 && BackTo<-1.5 && !bIn && Never==0 && StayLow>-1. && !bInOld,
+   *FString::Printf(TEXT("PLAY-31-19: refused three times at a doorway a hunt turns back %.1f m to where it was (switched off it stays pressed at %.1f m)"),BackTo,StayLow));
+ }
  bOk&=FS47FieldChase::SelfTest(Lines);
  return bOk;
 }
@@ -1110,5 +1277,5 @@ bool FS47RoswellBrain::Restore(const S47J::FObj& O)
  bTargetCover=S47J::Bool(O,TEXT("targetCover"));bTargetRoof=S47J::Bool(O,TEXT("targetRoof"));bTargetWindow=S47J::Bool(O,TEXT("targetWindow"));
  TargetId=S47J::Str(O,TEXT("target"));Path.Reset();for(int32 I=0;I<R.Num();I+=3)Path.Add(FVector(R[I],R[I+1],R[I+2]));NextPoint=FMath::Clamp(S47J::Int(O,TEXT("next")),0,Path.Num());ChoiceCursor=S47J::Int(O,TEXT("choice"));
  bPlanningDeferred=false;bPlayerSeesMe=bSeesPlayer=false;NoiseAge=1e6;bLurePending=bGoLook=false;LookTry=0;SearchLeft=-1;GaveUps=0;StareLooked=0;FrozenFor=CreepAge=-1;bLeaving=false;
- StartleAge=1e6;FearHold=0;StartleAt=Pos;bStartleLamp=false;QuietFor=1e6;FearBeat=0;LastSoundAt=Pos;bLampBefore=bFearGo=false;return true;
+ StartleAge=1e6;FearHold=0;StartleAt=Pos;bStartleLamp=false;QuietFor=1e6;FearBeat=0;LastSoundAt=Pos;bLampBefore=bFearGo=false;Unsticks=TurnBacks=0;ResetDoorway();return true;
 }

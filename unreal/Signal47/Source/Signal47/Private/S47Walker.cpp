@@ -105,6 +105,7 @@ void AS47Walker::Place(double X, double Z, double InYaw)
 	// (put down somewhere: on its feet, not in the air, and standing)
 	bAir = false; Lift = LiftV = 0; LandT = -1;
 	bCrouch = false; CrouchK = 0; bHideLock = false; HideK = 0;
+	Bank = FS47WalkBank(); // (SLOPE-STOP-20261123: not slipping)
 }
 
 void AS47Walker::SetCrouch(bool bOn)
@@ -427,9 +428,23 @@ void AS47Walker::Tick(float DeltaSeconds)
 		// Alderete's stue; below 10 fps the walk slows down instead of jumping.
 		const double MoveDt = FMath::Min(Dt, 0.1);
 		const double Vx = (Mx * C + Mz * S) * Sp * MoveDt, Vz = (-Mx * S + Mz * C) * Sp * MoveDt;
+		// SLOPE-STOP-20261123 (s47.drive.SlopeFeel 2): towards a bank too steep to climb the walk slows over its last metres, and where it
+		// cannot go on it slips back a little with a dip of the eye and a scuffed step, then tries again; without a bank, as before
+		const double Asked = FMath::Sqrt(Vx * Vx + Vz * Vz);
+		const double BankDist = BankAhead && Asked > 1e-9 && !bAir ? BankAhead(Pos.X, Pos.Z, Vx / Asked, Vz / Asked) : 1e9;
+		const double BankK = Bank.Pace(BankDist);
 		const FVector Before = Pos;
-		MoveBy(Vx,Vz);
+		MoveBy(Vx * BankK, Vz * BankK);
 		const double Moved = FMath::Sqrt(FMath::Square(Pos.X - Before.X) + FMath::Square(Pos.Z - Before.Z));
+		if (Bank.Stepped(BankDist, Asked * BankK, Moved))
+		{
+			BankBack = FVector2D(-Vx / Asked, -Vz / Asked);
+			LandT = 0; LandK = 0.6;
+			bChestStep = true;
+			if (OnStep) OnStep();
+			UE_LOG(LogS47Walker, Display, TEXT("S47: slipped at the foot of a bank too steep to climb at %.2f %.2f"), Pos.X, Pos.Z);
+		}
+		if (const double Back = Bank.Slip(MoveDt); Back > 0) MoveBy(BankBack.X * Back, BankBack.Y * Back);
 		// (no bob and no footsteps in the air)
 		if (Moved > 0.0005 && !bAir)
 		{

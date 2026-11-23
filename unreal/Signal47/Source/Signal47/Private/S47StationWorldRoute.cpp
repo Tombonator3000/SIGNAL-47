@@ -2,6 +2,7 @@
 #include "S47StationWorldRoute.h"
 #include "S47HighwayLandscape.h"
 #include "S47StationPhone.h"
+#include "S47StationSeam.h"
 #include "S47Web.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
@@ -126,6 +127,9 @@ namespace S47StationWorldRoute
    bool Gate=false;for(const auto& Z:W->ZonesMutable(TEXT("station01")))if(Z.Id==TEXT("walkThrough"))Gate=Z.bEnabled;
    if(!Check(M,Parts==5&&Gate,TEXT("all five actual native hut parts and Freeform walk-through gate are available")))return;
    if(!StationFlora(M,W))return;
+   // WORLD-01: 2-4 m east of the gate pad, across the track, the ground is the seam apron, not the trench 0.7 m under it (S47StationSeam)
+   {double Seam=0;const bool Covered=S47StationSeam::FloorAt(-25.,8042.,Seam)&&Seam>S47Legs::StationGroundAt(-25.,8042.)+.3;
+    if(!Check(M,Covered,TEXT("the ground east of the gate pad is whole, not the open trench round the road's piece: ")+S47StationSeam::Describe()))return;}
    Photo(TEXT("station-yard"));Path({{-22.315,8029.},{-22.315,8023.4},{-22.315,8019.},{-10.05,8006.},{-10.05,8003.8}});Go(2);return;
   }
   if(State.Stage==2)

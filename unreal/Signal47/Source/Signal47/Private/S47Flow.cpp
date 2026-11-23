@@ -552,6 +552,67 @@ void US47Flow::Boot()
 		}));
 		return;
 	}
+	// D181: a bare -S47SaveCompatTest (no file, as a test chain gives it beside -S47Freeform -S47Relaunched) was not read at all: the run
+	// was a plain developer game that never quit (d181 pregate: rc 124 after 2100 s, idle at SARO until 20:08). Now it makes its own
+	// Story-era save: a developer Freeform game plays 8 s (240 frames), its save state (GameState, through the JSON text a save file is)
+	// gets the fields a save written while Story code existed had (NEW STORY's storyDirector, the spine's SC04/SC08/SC11), and is opened
+	// as Continue opens it (LeavePlay, StartGame). It must come up as Freeform and play 8 s more, and its next save drops storyDirector
+	// and keeps the old spine as it was (G2-20261119). A FAIL quits with 1 within 240 s a stage; it never hangs. An old Story session's
+	// own save still needs the file (=<file.json>).
+	if (FParse::Param(FCommandLine::Get(), TEXT("S47SaveCompatTest")))
+	{
+		FString User; FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User);
+		if (!User.StartsWith(TEXT("/tmp/"))) { UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: a bare -S47SaveCompatTest runs only with -UserDir under /tmp")); FPlatformMisc::RequestExitWithStatus(false, 1); return; }
+		FStart S; S.bDev = true; S.bFreeform = true;
+		StartGame(S);
+		struct FRun { int32 Stage = 0; double PlayFor = 0; int32 Frames = 0; double Until = 0; };
+		const TSharedRef<FRun> R = MakeShared<FRun>();
+		R->Until = FPlatformTime::Seconds() + 240;
+		const TWeakObjectPtr<US47Flow> Self = this;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, R](float Dt)
+		{
+			if (!Self.IsValid() || !Self->M) return false;
+			const auto Fail = [](const FString& Why) { UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: %s"), *Why); FPlatformMisc::RequestExitWithStatus(false, 1); return false; };
+			if (FPlatformTime::Seconds() > R->Until)
+				return Fail(FString::Printf(TEXT("not in play for 8 s within 240 s (%s, mode %d)"), R->Stage == 0 ? TEXT("the developer game") : TEXT("the save opened"), int32(Self->M->Mode)));
+			if (Self->M->Mode == EMode::Play && !Self->bStarting) { R->PlayFor += FMath::Min(Dt, .1f); ++R->Frames; }
+			if (R->PlayFor < 8 || R->Frames < 240) return true;
+			const FString Clock = Self->M->Story ? Self->M->Story->ClockText(false) : FString(TEXT("?"));
+			const FString Area = Self->M->World ? Self->M->World->Area : FString(TEXT("?"));
+			if (R->Stage == 0)
+			{
+				const S47J::FObj State = S47J::Read(S47J::Write(Self->GameState()));
+				if (!State.IsValid() || !Self->M->IsFreeform() || S47J::Str(State, TEXT("sessionMode")) != TEXT("freeform"))
+					return Fail(TEXT("the developer game gave no Freeform save state"));
+				const S47J::FObj Director = S47J::New();
+				S47J::Set(Director, TEXT("v"), 1); S47J::Set(Director, TEXT("act"), TEXT("arrival")); S47J::Set(Director, TEXT("flags"), TArray<FString>{ TEXT("dale_call") });
+				S47J::Set(State, TEXT("storyDirector"), Director);
+				const S47J::FObj Spine = S47J::New();
+				S47J::Set(Spine, TEXT("v"), 1); S47J::Set(Spine, TEXT("sc04"), 2); S47J::Set(Spine, TEXT("sc08"), 1); S47J::Set(Spine, TEXT("sc11"), 0);
+				S47J::Set(State, TEXT("spine"), Spine);
+				UE_LOG(LogS47Flow, Display, TEXT("S47: save compat: the developer game's save at %s in %s, with storyDirector and spine as a Story-era save had them, opened as Continue opens it"), *Clock, *Area);
+				Self->LeavePlay();
+				FStart Open; Open.bDev = true; Open.State = State;
+				Self->StartGame(Open);
+				// StartGame keeps what it opened in Carry; a save it refused leaves the developer game's (which has no spine)
+				if (!S47J::Obj(Self->Carry, TEXT("spine")).IsValid()) return Fail(TEXT("the save with Story-era fields was refused"));
+				R->Stage = 1; R->PlayFor = 0; R->Frames = 0; R->Until = FPlatformTime::Seconds() + 240;
+				return true;
+			}
+			const S47J::FObj Next = Self->GameState();
+			const S47J::FObj Spine = S47J::Obj(Next, TEXT("spine"));
+			const bool bFreeform = Self->M->IsFreeform() && S47J::Str(Next, TEXT("sessionMode")) == TEXT("freeform");
+			const bool bNoDirector = Next.IsValid() && !Next->HasField(TEXT("storyDirector"));
+			const bool bSpineKept = S47J::Int(Spine, TEXT("sc04"), -1) == 2 && S47J::Int(Spine, TEXT("sc08"), -1) == 1 && S47J::Int(Spine, TEXT("sc11"), -1) == 0;
+			if (!bFreeform || !bNoDirector || !bSpineKept)
+				return Fail(FString::Printf(TEXT("the save with Story-era fields played, but freeform %d, storyDirector dropped %d, spine kept %d"), int32(bFreeform), int32(bNoDirector), int32(bSpineKept)));
+			UE_LOG(LogS47Flow, Display, TEXT("S47: save compat PASS: a Freeform save with Story-era fields (storyDirector, spine) opened and played, area %s, clock %s, %d frames; its next save drops storyDirector and keeps the spine"),
+				*Area, *Clock, R->Frames);
+			FPlatformMisc::RequestExit(false, TEXT("S47SaveCompatTest"));
+			return false;
+		}));
+		return;
+	}
  if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47Freeform")))
  {
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);

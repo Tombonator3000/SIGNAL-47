@@ -6,6 +6,37 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 03:22 (d182), versjon 0.9.182
+
+- **Romvesen fast i døra (PLAY-31-19):** en dør som lukkes eller åpnes over en liten figur gjorde stedet den sto på ugyldig, og den kom seg aldri løs. Nå rykker den ut av døråpningen, krøker seg redd et øyeblikk og går videre; blokkert i en åpning snur den (`s47.alien.DoorUnstick`). SARO-veggene som forsvant før hvile (WORLD-04) var trolig rettet 1. nov; ny logging peker ut syndebukken om det skjer igjen.
+- **Skolegården:** prøven består for første gang siden 21. nov (20/20).
+- **Station01 (WORLD-01, SURVEY-01):** bakken er hel rundt stasjonen, og ruten virker i Freeform.
+- **Utstyrsmodellene** (lykt, kopp, sigarettsett, lyskaster) er koblet inn i koden; modellene importeres til d183. Parabolen består QA.
+- **Økonomi:** kusporenes avstøpning tjente $10 utenfor taket hver natt uten risiko; en kontrollavstøpning gir ikke lenger «arbeid tett på» (`s47.econ.ControlCloseWork 0`).
+- Prøver før gate: selvtest 0 feil, romvesener i spill 4/4, gipsavstøpning 11/11, gamle lagringer 4/4, skolegården 20/20, feltjakten 4/4. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
+## Installert 23. november kl. 02:18 (d181), versjon 0.9.181
+
+- **Spenningskurven (Toms beslutning 22. nov):** uke 1 får to tegn hver natt på SARO også i det tomme tidsrommet 00:00–02:00, lys over parabolene og figuren ved antennene oftere; på morgenen dag 8, 15 og 22 kommer et telex fra Ward. Bortføring ute først fra natt 8, under tak og på SARO først fra natt 15; en nektet bortføring ender i lettelse. Figuren i skjermkanten oftere for hver uke (`s47.loop.WeekCurve`, `WeekCurveGates`, `WeekCurveScreen`, alle på).
+- **Fotoløkka:** +$10 for sammenheng (motiv og kjent landemerke, én gang per natteark), betaling ved henting, smalere peiling etter to bomturer, og en harmløs hendelse å kjøre ut til (`s47.photo.*`).
+- **Rom 6** på motellet åpner etter uke 3 med en nøkkel fra Caliche; Reyes' rom med sporene hans, bare hint (`s47.motel.Room6`).
+- **Skrekkidé 11 og 10:** på SARO er noe flyttet når du kommer tilbake (stol, skuff, svake fotspor), aldri mens du ser; etter en bortføring kan én ekstra, utydelig ramme komme ut av fremkallingstanken, eller et glimt i søvnen (`s47.horror.Moved`, `Glimpse`).
+- **Notatboka:** NOW har ett stort «gjør dette», og boka blir mer urolig utover uka (kafferinger, skjelven skrift) (`s47.notebook.DoThis`, `Unease`).
+- **Lyd:** klør på tak og blikk, dobbelt hjerteslag og død CB i scenario L, M og N (Toms ja 22. nov).
+- **Fjell og bakke med egne eiendeler:** FAB-steiner og palett ved fjellfoten. Bakkematerialet ved gården kompilerte ikke og er tatt ut til skriptet er rettet.
+- Parabolen (AnyMachine) er bygget men står av til Tom avgjør størrelsen; Jeep 2 runde 15 er importert.
+- Prøver før gate: selvtest 0 feil, «Natt én» 163/163, feltjakten, stillhet inne 54/54, gården 28/28, vannkaret 22/22. Prøven av romvesener i spill og gipsavstøpningen rettet til d182. Full gate PASS. Leveringen stoppet to ganger (et bakkemateriale som ikke kompilerte; for lite disk etter det) og ble kjørt på nytt. Ikke spilt av menneske.
+
+## Installert 22. november kl. 23:30 (d180), versjon 0.9.180
+
+- **Toms svar 22. nov kl. 20:50:** Serling-fortelleren og stemmene stack, stanton og ensemble (kloner av virkelige personer) er fjernet, både filer og kodestier; replikkene står som tekst. `radiocast` beholdes (CC0-donorer og egne stemmer). Golferens navn er byttet med «a veteran of forty-six» i radio, avis og dinerens radio. «Still there? Over.» er strøket. Skjulet i arkivrommet står i nisjen bak kartoteket (`s47.hide.RecordsNook`), ingen ny dør. Den tvungne forsvinningen dag 15–20 er av (`s47.late.ForcedPost 0`). Stillhetsregelen er navngitt unntak fra sansereglene.
+- **Ekte 1986 i nyhetene** (`s47.news.Real1986`): 1420 AM leser en kort bulletin kl. 22 og 24 (Tsjernobyl, Libya, Halley, Hands Across America eller bensinpris, pluss vær); avisen følger samme bryter. Ingen ekte personer.
+- **Sølvmannen og Den som lyser bruker sine egne rigger og klipp** (`s47.alien.RigNordicCosmic`); varden (E) 48/48, lysene som teller (H) 34/34.
+- **Den blakke reisen** som egen prøve (`-S47FreeformTest -S47BrokeJourneyTest`, 48/48): fra $0 og bil i gjørma til reparert array innen ett døgn.
+- **UFO-lysene 2 ganger større** i stedet for 4 (`s47.ufo.SeenScale 2`; Tom 9. nov «litt større»).
+- Møll som synes (`s47.look.MothsSeen`), M1-tellingen teller merket uro, verktøyet for 30-natters bevis (`Tools/proof30`), Jeep 2 runde 15 i kode (lysblink på F, `s47.truck.Blink`; modellen importeres med d181), verktøy for kokelista.
+- Prøver før gate: selvtest 0 feil, «Natt én» 163/163, Haulroad 28/28. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 21:53 (d179), versjon 0.9.179
 
 - **«Natt én er én linje» står nå på** (`s47.loop.FirstHour 1`): prøven består både for den som drar ut (163/163, alle 59 hendelser) og den som blir hjemme (131/131). Dales kveldsmelding på walkien kl. 23:55 fyller den tomme strekningen.

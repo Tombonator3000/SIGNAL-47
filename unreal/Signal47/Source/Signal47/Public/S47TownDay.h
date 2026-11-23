@@ -58,10 +58,13 @@ namespace S47TownDay
  //   back and down the west side of the street to her door (no wall crossed: the day's known paths). A home's window lights 40 to 90
  //   game seconds after its owner is in (about a minute), not as the door shuts.
  //  s47.town.HomeLife: the windows go dark one by one, 22:06 to 00:00 (the three who sleep in town in a seeded order, then the
- //   regular, then Earl off to the studio); one home a night (seeded: the deputy's, the souvenir man's, the cook's or the regular's
+ //   regular, then Earl off to the studio; with s47.town.EarlNightLine he has gone at eight); one home a night (seeded: the deputy's, the souvenir man's, the cook's or the regular's
  //   trailer) is the night owl, its lamp lit through the night; the woman with the radio, sent home by the weather after 00:30, goes
  //   to bed (dark) instead of sitting up with the lamp. The yard life is S47CalicheNewHomes'.
- struct FLife { bool bWalkHome = true, bHomeLife = true; };
+ // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine, read live): Earl in the 1420 studio's chair for Freeform's Night Line, which is his
+ // from eight (S47NightLine::OnFrom: the programme, its callers and his recorded voice), a few minutes before it to four; off: midnight
+ // to four, as on 14 November (the old evening studio card). The rest of his day is as it was.
+ struct FLife { bool bWalkHome = true, bHomeLife = true, bEarlNightLine = true; };
  SIGNAL47_API FLife LifeNow();
  // The day: rows from 0 to 24 hours for calendar day Day (0: the first), WeekDay 0 Monday to 6 Sunday. Prev: the night that ends
  // this morning; Tonight: the one that starts this evening. Life: the two switches above (null: as the cvars are now).
@@ -121,7 +124,7 @@ namespace S47TownDay
  SIGNAL47_API FString HabitAt(const FString& Who, double Hour, FString* OutPlace = nullptr);
  // NPC-DAY-FOLLOW-20261109 (14 November, Freeform only, never on a Story night). The bodies drawn by others are there only while
  // their own plan has them there: the Mesa's waitress (the MetaHuman, S47Waitress: "diner.night"), Earl in the 1420 studio
- // (FS47TripoNpcs: "radio.air", midnight to four as the studio's card says) and the woman on the laundromat bench (FS47Town's
+ // (FS47TripoNpcs: "radio.air", midnight to four as the studio's card says; from just before eight with s47.town.EarlNightLine) and the woman on the laundromat bench (FS47Town's
  // woman: "bench", not in a shower or blowing sand). A change is held while the player could see it (the walkers' own rule, Seen),
  // so nobody pops in or out in view. Present: false when the day is not running here (Story, -S47TownDayOff): keep your own rule.
  SIGNAL47_API bool Present(const FString& Who, bool& bOut);
@@ -137,6 +140,21 @@ namespace S47TownDay
  // Eloy Baca has no body and no plan above: where Routine has him at Hour, "baca" (his porch, his door) or "feed" (noon, in town at
  // the Feed & Seed counter: S47TownUse, S47Visitors::OpenBaca).
  SIGNAL47_API FString EloyAt(double Hour);
+ // NPC-DAY-FOLLOW-20261123. Where the night's events find people: by their own plan, never at a place they are not.
+ // Pure: the event place (FS47EventPlaces' id) a spot of Who's plan is: "sheriff", "diner", "gas", "souvenir", "radio", "laundry" (the
+ // bench in front of it), their house ("h02" to "h08"); "" out on the county roads (the deputy's patrol) or no place.
+ SIGNAL47_API FString EventPlaceOf(const FString& Who, const FString& SpotId);
+ // The running game: where Who (a day key, or FS47Townsfolk's "waitress", the Mesa's) was by their plan at game clock Clock, the
+ // county's rounds and the evening's walks home in it. False when no day runs (out of Freeform, -S47TownDayOff): keep your own rule.
+ SIGNAL47_API bool WhereAt(US47Main* M, const FString& Who, double Clock, FString& OutPlace);
+ // Whether Earl is at 1420 now by the running day (his plan: in the studio's chair). False when no day runs.
+ SIGNAL47_API bool EarlIn(bool& bOut);
+ // s47.town.EarlNightLine as it is now.
+ SIGNAL47_API bool EarlNightLine();
+ // s47.town.DeputyEvening: the deputy at home and up in the evening answers a knock at his own front door (H02) with the day's word
+ // the office door used to have. S47CalicheAccess asks these first for a room's door: true when the day has the door's prompt or use.
+ SIGNAL47_API bool DoorLabel(const FString& RoomId, FString& OutLabel);
+ SIGNAL47_API bool DoorUse(const FString& RoomId);
  // WORLD-LIFE-20261114 (S47TownCars, S47TownHumour): whether a box (three-space x and z, metres) comes within Pad of any path the day's
  // people walk (the graph as it stands now) or of a spot one of them stands or sits at.
  SIGNAL47_API bool InTheWay(const FBox2D& Box, double Pad);

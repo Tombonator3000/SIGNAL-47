@@ -112,7 +112,8 @@ private:
 	double Hour() const;
 	int32 Night() const;
 	bool InTown() const;
-	FString TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone);
+	// bTape: the request line got Earl's machine (TOWN-USE-20261123): what he left for SARO is a second message on the tape.
+	FString TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone, bool bTape = false);
 	void SellRows(TArray<TSharedRef<SWidget>>& Rows);
 	bool SellCopy(const FString& PhotoId);
 	bool Tour();

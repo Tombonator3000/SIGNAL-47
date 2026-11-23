@@ -54,6 +54,8 @@ namespace S47Legs
 	/** World/Station01.ts groundAt: the station's terrain grid (flat round the hut and the pad, the
 	 *  road's land further out), world terms. */
 	SIGNAL47_API double StationGroundAt(double X, double Z);
+	/** The lines of that grid, station-local metres, the same both ways (fine round the station, wider out): S47StationSeam. */
+	SIGNAL47_API const TArray<double>& StationGridAxis();
 	/** World/Grounds.ts floorAt, as far as SaroDrive asks it: the pad and the truck ramp. */
 	SIGNAL47_API double SaroFloorAt(double X, double Z);
 }

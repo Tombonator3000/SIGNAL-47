@@ -30,6 +30,8 @@
 #include "S47Web.h"
 #include "S47StreetLamps.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -372,6 +374,9 @@ static TAutoConsoleVariable<float> CvHazeGlow(TEXT("s47.haze.Glow"),.045f,TEXT("
 static TAutoConsoleVariable<float> CvHazeExtra(TEXT("s47.haze.Extra"),.18f,TEXT("SARO's rooms at night: extinction per metre on top of the day's."));
 static TAutoConsoleVariable<float> CvHazeStart(TEXT("s47.haze.Start"),150.f,TEXT("r.LocalFogVolume.GlobalStartDistance in cm for someone out in the yard at night."));
 static TAutoConsoleVariable<float> CvHazeIndoors(TEXT("s47.haze.Indoors"),.2f,TEXT("SARO's rooms at night: how much of the glow is left for someone inside."));
+// T16-13, third round (23 Nov): seen from the yard, the lit rooms' air stands out a little more behind the glass, and only there.
+static TAutoConsoleVariable<float> CvSaroHaze(TEXT("s47.look.SaroHaze"),1.f,TEXT("T16-13: SARO's rooms' night haze, seen from outside: its glow and density raised by this (1: the glow 1.7 times, the extra density 1.4 times), each room only while its own lamps are lit (the East Wing's by its tubes, no longer lit for having no switch of SARO's), full from the yard and round the buildings, fading out by s47.look.SaroHaze.Reach and none in other areas; while the massive light is in at the windows the rooms' glow gives way to it. 0: as before (d181)."));
+static TAutoConsoleVariable<float> CvSaroHazeReach(TEXT("s47.look.SaroHaze.Reach"),110.f,TEXT("T16-13: metres from a room at which its glow is gone (full to two fifths of it). Its volume is put away past twice this."));
 
 void FS47FarmNight::BuildHaze()
 {
@@ -411,7 +416,9 @@ void FS47FarmNight::StepHaze(double Dt,bool bNight)
  HazeIn=.25;
  const FS47Taken* Tk=M->Freeform->Taken.Get();
  const bool bHere=bNight&&!(Tk&&Tk->Busy())&&M->Freeform->HasPowerForReactiveLight()&&!(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out());
- const double Want=!bHere?0.:Tk&&Tk->Indoors()?CvHazeIndoors.GetValueOnGameThread():1.;
+ const float Look=FMath::Clamp(CvSaroHaze.GetValueOnGameThread(),0.f,4.f);
+ // (T16-13, s47.look.SaroHaze: while the massive light is in at the windows, the air is lit by it alone; the glow would veil its shafts)
+ const double Want=!bHere||(Look>0.f&&FS47OutsideLight::AnyShown())?0.:Tk&&Tk->Indoors()?CvHazeIndoors.GetValueOnGameThread():1.;
  HazeGlow=FMath::FInterpConstantTo(HazeGlow,Want,.25,.6);
  // Each time round, for new volumes and for a switch thrown; the setters do nothing when nothing changes.
  // The engine holds local fog 10 m off the eye: from the yard the room behind the glass would have no air in it. Only for
@@ -419,19 +426,43 @@ void FS47FarmNight::StepHaze(double Dt,bool bNight)
  if(!FS47OutsideLight::AnyShown())HazeNear(bNight&&Tk&&!Tk->Busy()&&!Tk->Indoors());
  const FLinearColor Colour=FLinearColor(1.f,.9f,.72f)*float(HazeGlow*CvHazeGlow.GetValueOnGameThread());
  const float Thicker=float(HazeGlow*CvHazeExtra.GetValueOnGameThread());
+ // T16-13 (s47.look.SaroHaze): the eye, for each room's reach; SARO's area only (in another the volumes stand at SARO's numbers in its frame).
+ FVector EyeUE=FVector::ZeroVector;bool bEye=false;
+ if(Look>0.f)if(UWorld* World=M->Web->GetWorld())if(APlayerController* PC=World->GetFirstPlayerController())if(PC->PlayerCameraManager){EyeUE=PC->PlayerCameraManager->GetCameraLocation();bEye=true;}
+ const bool bSaro=M->Web->Area()==TEXT("saro");
+ const double Reach=FMath::Max(10.,double(CvSaroHazeReach.GetValueOnGameThread()));
+ const float GlowBoost=Look>0.f?1.f+.7f*Look:1.f,ThickBoost=Look>0.f?1.f+.4f*Look:1.f;
  TInlineComponentArray<ULocalFogVolumeComponent*> Fogs(M->Web.Get());
  for(ULocalFogVolumeComponent* F:Fogs)
  {
   const FString Name=F->GetName();
-  const bool bOurs=Name.StartsWith(TEXT("EastWingHaze_"))||(Name.StartsWith(TEXT("S47Haze_"))&&!Name.EndsWith(TEXT("OldHouse")));
+  const bool bWing=Name.StartsWith(TEXT("EastWingHaze_"));
+  const bool bOurs=bWing||(Name.StartsWith(TEXT("S47Haze_"))&&!Name.EndsWith(TEXT("OldHouse")));
   if(!bOurs)continue;
   // A room with its switch off has nothing to glow with.
   const TCHAR* Switch=Name.EndsWith(TEXT("_Control"))?TEXT("control"):Name.EndsWith(TEXT("_Corridor"))?TEXT("corridor"):Name.EndsWith(TEXT("_Records"))?TEXT("records"):nullptr;
   const bool bLit=!Switch||!M->RoomLights||M->RoomLights->RoomEnabled(Switch);
+  float Lit=bLit?1.f:0.f,Near=1.f;
+  if(Look>0.f)
+  {
+   // The wing's four rooms by their own tubes, lit while they are (before, lit for having no switch of SARO's). On or off, as SARO's
+   // switches are: sampled four times a second, a tube's flicker would only make the air stutter.
+   if(bWing&&M->EastWing)
+   {
+    const int32 Room=Name.EndsWith(TEXT("_Lab"))?0:Name.EndsWith(TEXT("_Store"))?1:Name.EndsWith(TEXT("_Cal"))?2:Name.EndsWith(TEXT("_Garage"))?3:-1;
+    const float K=Room>=0?M->EastWing->RoomLight(Room):-1.f;
+    if(K>=0.f)Lit=K>.2f?1.f:0.f;
+   }
+   const double Dist=bEye?FVector::Dist(EyeUE,F->GetComponentLocation())/100.:0.;
+   Near=bSaro?float(1.-FMath::SmoothStep(Reach*.4,Reach,Dist)):0.f;
+   // Ours put away where nobody sees them: another area, or past twice the reach (the wing's own are the wing's to show).
+   if(!bWing){const bool bShow=bSaro&&Dist<Reach*2.;if(F->IsVisible()!=bShow)F->SetVisibility(bShow);}
+  }
+  else if(!bWing&&!F->IsVisible())F->SetVisibility(true);
   // (FOG6: no glow in the lab's pocket while the lab is lit for its beam: the glow veils the dark that the beam stands against)
-  F->SetFogEmissive(bLit?(Name==TEXT("EastWingHaze_Lab")?Colour*(1.f-FS47EastWing::LabMood()):Colour):FLinearColor::Black);
+  F->SetFogEmissive(Lit>0.f?(Name==TEXT("EastWingHaze_Lab")?Colour*(1.f-FS47EastWing::LabMood()):Colour)*(Lit*Near*GlowBoost):FLinearColor::Black);
   // (FOG5: the lab's pocket keeps the density the East Wing's own switches ask for, while they do: S47EastWing.cpp)
-  if(!(Name==TEXT("EastWingHaze_Lab")&&FS47EastWing::OwnsLabFogDensity()))F->SetRadialFogExtinction(.35f+(bLit?Thicker:0.f));
+  if(!(Name==TEXT("EastWingHaze_Lab")&&FS47EastWing::OwnsLabFogDensity()))F->SetRadialFogExtinction(.35f+Thicker*Lit*(Look>0.f?ThickBoost*Near:1.f));
  }
 }
 

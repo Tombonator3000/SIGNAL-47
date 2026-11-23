@@ -228,6 +228,9 @@ namespace
 		const FString Spot = S47TownDay::SpotNow(TEXT("deputy"));
 		if (Spot.StartsWith(TEXT("diner."))) return TEXT("Locked. A card in the frame, in ballpoint: AT LUNCH. BACK BY 1.");
 		if (Spot == TEXT("patrol")) return TEXT("Locked. A card in the frame: OUT ON PATROL. EMERGENCIES CALL COUNTY DISPATCH.");
+		// NPC-DAY-FOLLOW-20261123 (s47.town.DeputyEvening): home and up, he answers his own door (S47TownDay::DoorLabel), and the card says where
+		FString Knock;
+		if (S47TownDay::DoorLabel(TEXT("H02"), Knock)) return TEXT("Locked. The hours on a card in the frame: 8 TO 5 WEEKDAYS, SATURDAY 9 TO 1. Under them, in pencil: AFTER HOURS, MY HOUSE ACROSS FROM THE PLAZA. KNOCK.");
 		return TEXT("Locked. The hours on a card in the frame: 8 TO 5 WEEKDAYS, SATURDAY 9 TO 1. AFTER HOURS CALL COUNTY DISPATCH.");
 	}
 	FString DayWindow()
@@ -303,15 +306,17 @@ void FS47Caliche::BindTown()
 		I.ExamineRange = FMath::Max(8., Range + 2); M->Inter->Add(I);
 	};
 	auto Say = [this](const FString& T, double S = 3.6) -> TFunction<void()> { return [this, T, S] { M->UI->Toast(T, S); }; };
-	auto Flyer = [this]
+	// NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): Freeform's Night Line is Earl's from eight (S47NightLine), and the flyer says so.
+	const auto Hours = [this](bool bUpper) { const bool bEight = M->IsFreeform() && S47TownDay::EarlNightLine(); return bUpper ? FString(bEight ? TEXT("EIGHT TO FOUR") : TEXT("MIDNIGHT TO FOUR")) : FString(bEight ? TEXT("eight to four") : TEXT("midnight to four")); };
+	auto Flyer = [this, Hours]
 	{
-		Once(TEXT("flyer"), TEXT("Caliche, the gas station door: a flyer, SEEN LIGHTS? CALL THE NIGHT LINE, 1420 AM, midnight to four."));
+		Once(TEXT("flyer"), TEXT("Caliche, the gas station door: a flyer, SEEN LIGHTS? CALL THE NIGHT LINE, 1420 AM, ") + Hours(false) + TEXT("."));
 		// N1110 (Caliche history, approved by Tom 10 November): the cave tour leaflet in the rack by the door.
 		Once(TEXT("leaflet"), TEXT("Caliche, the gas station door: a rack with a leaflet. SEE THE BREATHER! Caliche's own cave, right under Main Street. Guided tours Saturday and Sunday, 10 to 3. Adults $3, children $1. Constant 54 degrees all year. The cave breathes in by day and out by night, as many caves do. On the rare day it does otherwise, the tour is canceled and your money is refunded. Ask at the Trujillo house. On the back: Please stay with your guide. Please do not call out names in the lower room. The echo is unusual. Flash pictures are allowed."));
 	};
 	// Unreal only (Tom, 23.10): the station is walked into now, its door (S47Props) opens; where the
 	// model is not there the door is locked as in the web version
-	Add(TEXT("gasDoor"), [] { return AS47Props::IsDoorOpen(TEXT("gasDoor")) ? TEXT("Close the door") : TEXT("Gas station door"); }, [this, Flyer] { if (AS47Props::UseDoor(TEXT("gasDoor"))) { Flyer(); return; } M->UI->Toast(TEXT("Locked, with a night window and a bell. The attendant looks up, sees you are not a car, and goes back to his magazine. Taped inside the glass: SEEN LIGHTS? CALL THE NIGHT LINE."), 5.4); Flyer(); }, [Flyer] { Flyer(); return TEXT("SEEN LIGHTS? CALL THE NIGHT LINE. 1420 AM, MIDNIGHT TO FOUR. Typed, copied, and copied again."); });
+	Add(TEXT("gasDoor"), [] { return AS47Props::IsDoorOpen(TEXT("gasDoor")) ? TEXT("Close the door") : TEXT("Gas station door"); }, [this, Flyer] { if (AS47Props::UseDoor(TEXT("gasDoor"))) { Flyer(); return; } M->UI->Toast(TEXT("Locked, with a night window and a bell. The attendant looks up, sees you are not a car, and goes back to his magazine. Taped inside the glass: SEEN LIGHTS? CALL THE NIGHT LINE."), 5.4); Flyer(); }, [Flyer, Hours] { Flyer(); return TEXT("SEEN LIGHTS? CALL THE NIGHT LINE. 1420 AM, ") + Hours(true) + TEXT(". Typed, copied, and copied again."); });
 	Add(TEXT("gasWindow"), [] { return TEXT("Night window"); }, [this] { Talk(TEXT("attendant")); }, [] { return TEXT("Oil cans in rows, a calendar still on April, the register. Behind the counter a man in a pressed shirt turns a page. He has not looked at the clock once."); });
 	Add(TEXT("pumps"), [] { return TEXT("Pumps"); }, Say(TEXT("Regular, 89.9. It has come down all spring. The nozzles are padlocked for the night."), 3.8), [] { return TEXT("Two pumps on a concrete island. The counters stand at zero."); });
 	// SC03 (revision 3): the report and the missing-person call go through FS47Horror's world call;
@@ -342,10 +347,13 @@ void FS47Caliche::BindTown()
 	Add(TEXT("cinema"), [] { return TEXT("The Plaza"); }, Say(TEXT("Closed. The doors are chained. The posters behind the glass have faded to the same blue."), 3.8), [] { return TEXT("A box office with its blind down, and a card: CLOSED."); });
 	Add(TEXT("marquee"), [] { return FString(); }, [] {}, [] { return TEXT("CLOSED. THANK YOU CALICHE. FOR 31 YEARS. A letter has fallen out of the last line."); }, 4);
 	Add(TEXT("feed"), [] { return TEXT("Feed store"); }, Say(TEXT("FEED & SEED. Sacks on a pallet on the dock, a bulb over the door with moths around it.")), {}, 3);
-	auto OnAir = [this] { return S47Timeline::LocalOnAir(Day()); };
-	auto EarlHere = [this] { return S47Timeline::EarlOnDuty(Day()); };
-	Add(TEXT("studio"), [] { return TEXT("Studio window"); }, [this, OnAir] { if (Day() >= 18 * 3600) { M->UI->Toast(TEXT("The evening DJ at the microphone. A record plays. The red ON AIR light is on; Earl starts the Night Line at midnight."), 4.6); return; } M->UI->Toast(OnAir() ? TEXT("The Night Line, through the glass: the host at the microphone with his headphones on, the red ON AIR light. He does not look up.") : TEXT("The studio is empty and the red light is off. Through the wall, the carrier: a hum with nothing in it."), 4.6); }, [OnAir] { return OnAir() ? TEXT("Reels turning on the deck behind him. A coffee can of pencils, a phone with its line light blinking.") : TEXT("His chair pushed back. The phone's line light still blinking."); });
-	Add(TEXT("amDoor"), [this, EarlHere] { return FString(EarlHere() ? TEXT("Buzzer") : TEXT("Door")); }, [this, EarlHere] { if (EarlHere()) Talk(TEXT("host")); else if (Day() >= 18 * 3600) M->UI->Toast(TEXT("The evening DJ waves from behind the glass. A card: NIGHT LINE / EARL / MIDNIGHT TO FOUR."), 4.2); else M->UI->Toast(TEXT("1420 AM. A buzzer and a card: STUDIO IN USE, PLEASE WAIT. Nobody comes. Through the door, the carrier."), 4.2); });
+	// NPC-DAY-FOLLOW-20261123: in Freeform with the town's day running, Earl is where his own day has him (S47TownDay::EarlIn) and the
+	// Night Line is his, from eight with s47.town.EarlNightLine: no evening DJ before him there.
+	const auto DayEarl = [this](bool& bIn) { return M->IsFreeform() && S47TownDay::EarlIn(bIn); };
+	auto OnAir = [this, DayEarl] { bool bIn = false; return DayEarl(bIn) ? bIn : S47Timeline::LocalOnAir(Day()); };
+	auto EarlHere = [this, DayEarl] { bool bIn = false; return DayEarl(bIn) ? bIn : S47Timeline::EarlOnDuty(Day()); };
+	Add(TEXT("studio"), [] { return TEXT("Studio window"); }, [this, OnAir, DayEarl] { bool bDayIn = false; if (!DayEarl(bDayIn) && Day() >= 18 * 3600) { M->UI->Toast(TEXT("The evening DJ at the microphone. A record plays. The red ON AIR light is on; Earl starts the Night Line at midnight."), 4.6); return; } M->UI->Toast(OnAir() ? TEXT("The Night Line, through the glass: the host at the microphone with his headphones on, the red ON AIR light. He does not look up.") : TEXT("The studio is empty and the red light is off. Through the wall, the carrier: a hum with nothing in it."), 4.6); }, [OnAir] { return OnAir() ? TEXT("Reels turning on the deck behind him. A coffee can of pencils, a phone with its line light blinking.") : TEXT("His chair pushed back. The phone's line light still blinking."); });
+	Add(TEXT("amDoor"), [this, EarlHere] { return FString(EarlHere() ? TEXT("Buzzer") : TEXT("Door")); }, [this, EarlHere, DayEarl, Hours] { bool bDayIn = false; if (EarlHere()) Talk(TEXT("host")); else if (DayEarl(bDayIn)) M->UI->Toast(TEXT("1420 AM. A buzzer and a card: NIGHT LINE / EARL / ") + Hours(true) + TEXT(". Nobody comes. Through the door, the carrier."), 4.2); else if (Day() >= 18 * 3600) M->UI->Toast(TEXT("The evening DJ waves from behind the glass. A card: NIGHT LINE / EARL / MIDNIGHT TO FOUR."), 4.2); else M->UI->Toast(TEXT("1420 AM. A buzzer and a card: STUDIO IN USE, PLEASE WAIT. Nobody comes. Through the door, the carrier."), 4.2); });
 	Add(TEXT("souvenir"), [] { return TEXT("Shop window"); }, [this] { M->UI->Toast(M->TownSeen.Contains(TEXT("ev:cutout")) && !Town->bCutoutOut ? TEXT("The cardboard alien is back in the window. There is dew on it, and grit from the road along its feet.") : TEXT("A cardboard alien, life size if they come in that size. A rubber mask. Bags of crumpled foil, a dollar each: GENUINE DEBRIS."), 4.6); }, [] { return TEXT("The foil has been crumpled by hand. There is a price sticker on the alien too."); });
 	Add(TEXT("souvenirSign"), [] { return TEXT("Sign"); }, Say(TEXT("SAUCER CRASH 1947. TOURS. ASK INSIDE. Painted by hand, and painted over at least once."), 3.8), {}, 3.4);
 	Add(TEXT("souvenirDoor"), [] { return TEXT("Door"); }, Say(TEXT("CLOSED. The hours are on a card faded white."), 3));

@@ -1,5 +1,6 @@
 #include "S47RoswellWorld.h"
 #include "S47FarmSite.h"
+#include "S47RoswellBrain.h"
 #include "S47Freeform.h"
 
 #include "Components/PrimitiveComponent.h"
@@ -330,6 +331,44 @@ bool FS47RoswellWorld::MoveAllowed(const FVector& From, const FVector& To) const
   Previous = Next;
  }
  return true;
+}
+
+TOptional<FVector> FS47RoswellWorld::FreeFrom(const FVector& At, double BackYaw, double Reach, TFunctionRef<bool(const FVector&)> Extra) const
+{
+ if (!M || !M->Web || !M->Web->GetWorld() || !Finite(At)) return {};
+ // The same bounded scope as a route: its caches and its query budget (a body walled in asks a few hundred places, once a second).
+ PlanningSupport.Reset(); PlanningStand.Reset(); PlanningQueries = 0; bPlanningExhausted = false;
+ TGuardValue<bool> PlanningScope(bPlanning, true);
+ const TArray<FS47Rect> Obstacles = Blocks(RoofLayer(At));
+ const auto Planted = [this, &At, &Extra](const FVector& P) -> TOptional<FVector>
+ {
+  if (bPlanningExhausted) return {};
+  FVector Feet = P; Feet.Y = At.Y;
+  const auto Y = Floor(Feet);
+  if (!Y.IsSet() || FMath::Abs(Y.GetValue() - At.Y) > MaxStep) return {};
+  Feet.Y = Y.GetValue();
+  if (!IsStandable(Feet) || !Extra(Feet)) return {};
+  return Feet;
+ };
+ const auto ClearWay = [this, &Obstacles](const FVector& From, const FVector& To)
+ {
+  // No walk box crossed on the way out but the ones it stands in now (the leaf it is caught in).
+  const FVector2D A = Flat(From), B = Flat(To);
+  const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(A, B) / .04));
+  for (const FS47Rect& R : Obstacles)
+  {
+   if (Inside(R, From, Radius)) continue;
+   for (int32 I = 1; I <= Steps; ++I) { const FVector2D P = FMath::Lerp(A, B, double(I) / Steps); if (Inside(R, FVector(P.X, From.Y, P.Y), 0)) return false; }
+  }
+  // Nothing solid between, short of what touches it where it stands (a shut leaf across it lies within its radius).
+  if (!NativeQueryAllowed()) return false;
+  FHitResult H;
+  const FVector Lift(0, Height * .5, 0);
+  if (M->Web->GetWorld()->LineTraceSingleByChannel(H, S47Three::ToUE(To + Lift), S47Three::ToUE(From + Lift), ECC_Visibility, Query(IgnoredComponents)))
+   if (FVector2D::Distance(Flat(S47Three::ToThree(H.ImpactPoint)), A) > Radius + .05) return false;
+  return true;
+ };
+ return FS47RoswellBrain::NearestFree(At, BackYaw, Reach, Planted, ClearWay);
 }
 
 TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) const

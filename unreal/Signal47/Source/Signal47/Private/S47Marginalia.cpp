@@ -7,6 +7,7 @@
 #include "S47RoadGlimpse.h"
 #include "S47Script.h"
 #include "S47Townsfolk.h"
+#include "S47TownDay.h"
 #include "S47UI.h"
 #include "S47Visitors.h"
 
@@ -16,6 +17,7 @@ namespace S47Marginalia
 {
 namespace
 {
+ const TCHAR* const EarlEightLine = TEXT("On the air eight to four, the Night Line. Afternoons his lamp is lit at home and a ball game is on loud.");
  constexpr ES47Allowed Hint = ES47Allowed::Hint, Glimpse = ES47Allowed::Glimpse, Full = ES47Allowed::Full;
  constexpr ESide People = ESide::People, Them = ESide::Them;
  constexpr EFollow NoFollow = EFollow::None, ToMap = EFollow::Map; // D46-20261110: no pinboard in Freeform; a scribble points on to the map or nowhere
@@ -203,6 +205,8 @@ void Fill(const FFacts& Facts, TArray<FS47NbScribble>& Out)
   FS47NbScribble S;
   S.Side = R.Side == People ? TEXT("people") : TEXT("them");
   S.Box = R.Box; S.Role = R.Role; S.Text = R.Text; S.bStruck = Struck[N];
+  // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): Earl's hours as his day has them now, the Night Line his from eight
+  if (FCString::Strcmp(R.Id, TEXT("earl_hours")) == 0 && S47TownDay::EarlNightLine()) S.Text = EarlEightLine;
   // A guess proved wrong points nowhere any more.
   if (!S.bStruck && R.Follow != NoFollow) { S.Follow = TEXT("map"); S.FollowText = R.FollowText; }
   Out.Add(S);
@@ -299,6 +303,7 @@ bool SelfTest(TArray<FString>& Lines)
   bLint &= S47Script::LintText(Whole(R)).IsEmpty();
   for (const TCHAR* W : { TEXT("taken"), TEXT("took"), TEXT("abduct"), TEXT("lifted"), TEXT("beam"), TEXT("Tomas"), TEXT("1947"), TEXT("cable") }) bLint &= !Whole(R).Contains(W);
  }
+ bLint &= S47Script::LintText(EarlEightLine).IsEmpty(); // NPC-DAY-FOLLOW-20261123: the Night Line hours' line too
  Check(bLint, TEXT("every scribble keeps to Freeform's spoiler limits (S47Script::LintText), and none says how anyone went"));
  // Wrong guesses: there until a find says otherwise, then struck through, pointing nowhere.
  {

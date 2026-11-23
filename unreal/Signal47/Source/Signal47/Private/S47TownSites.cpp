@@ -5,6 +5,7 @@
 #include "S47GroundEdits.h"
 #include "S47FreeformTerrain.h"
 #include "S47Breather.h"
+#include "S47CemeteryV2.h"
 #include "S47EventPlaces.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
@@ -668,19 +669,27 @@ namespace S47TownSitesLocal
 					for (const double Up : { .22, .6, .98 }) Add(Mx, Mz, bAlongX ? L : .04, bAlongX ? .04 : L, .04, Iron, Up == .6, Up);
 				}
 			};
-			Run(X0, Z0, X0, -GateHalf); Run(X0, GateHalf, X0, Z1);       // west, the gate between
-			Run(X1, Z0, X1, -GateHalf); Run(X1, GateHalf, X1, Z1);       // east, the gap to the open land
-			Run(X0, Z0, NorthA, Z0); Run(NorthB, Z0, X1, Z0);            // north, a panel gone
-			Run(X0, Z1, X1, Z1);                                         // south, whole (the neighbour's yard)
-			// The gate: two taller posts with a bar over them, both leaves standing open into the plot.
-			for (const double Gz : { -GateHalf, GateHalf })
+			// CHURCH-CEMETERY-20261113 (s47.place.CemeteryV2): the adobe wall and its pillars, the iron arch, the wire fence with its three low
+			// places, the lamp's pole and the lived detail from code-made parts (S47CemeteryV2, which also hangs the gate and lights the lamp);
+			// 0: the pipe rail and the open gate of boxes, as before. The paths below are the same either way.
+			const bool bV2 = S47CemeteryV2::On();
+			if (bV2) S47CemeteryV2::Shape(S);
+			else
 			{
-				Add(X0, Gz, .1, .1, 2.35, Iron, false, 0);
-				const double Lz = Gz + (Gz < 0 ? .04 : -.04);
-				for (const double Up : { .2, .98 }) Add(X0 + .55, Lz, 1.0, .03, .03, Iron, false, Up);
-				for (const double Lx : { X0 + .3, X0 + .55, X0 + .8, X0 + 1.05 }) Add(Lx, Lz, .03, .03, .81, Iron, false, .2);
+				Run(X0, Z0, X0, -GateHalf); Run(X0, GateHalf, X0, Z1);       // west, the gate between
+				Run(X1, Z0, X1, -GateHalf); Run(X1, GateHalf, X1, Z1);       // east, the gap to the open land
+				Run(X0, Z0, NorthA, Z0); Run(NorthB, Z0, X1, Z0);            // north, a panel gone
+				Run(X0, Z1, X1, Z1);                                         // south, whole (the neighbour's yard)
+				// The gate: two taller posts with a bar over them, both leaves standing open into the plot.
+				for (const double Gz : { -GateHalf, GateHalf })
+				{
+					Add(X0, Gz, .1, .1, 2.35, Iron, false, 0);
+					const double Lz = Gz + (Gz < 0 ? .04 : -.04);
+					for (const double Up : { .2, .98 }) Add(X0 + .55, Lz, 1.0, .03, .03, Iron, false, Up);
+					for (const double Lx : { X0 + .3, X0 + .55, X0 + .8, X0 + 1.05 }) Add(Lx, Lz, .03, .03, .81, Iron, false, .2);
+				}
+				Add(X0, 0, .05, 2 * GateHalf, .05, Iron, false, 2.3);
 			}
-			Add(X0, 0, .05, 2 * GateHalf, .05, Iron, false, 2.3);
 			// The paths: gravel from the church's south-east corner along its rear wall, in at the gate and through to the east gap;
 			// a trodden footpath from the gap in the north side. Short pieces, so each lies on the land.
 			const int32 Path0 = S.Parts.Num();
@@ -693,9 +702,12 @@ namespace S47TownSitesLocal
 			if (!bConvent) for (double Pz = 1.2; Pz < 5.6; Pz += 1.4) Add(X0 - 1.5, Pz, 1.8, 3.0, .03, Gravel, false, 0);
 			for (double Pz = Z0 - .6; Pz < -1.5; Pz += 1.3) Add((NorthA + NorthB) * .5, Pz, 1.3, 2.8, .02, Dirt, false, 0);
 			for (int32 I = Path0; I < S.Parts.Num(); ++I) S.Parts[I].bGround = true;
-			// The name, on a board on the fence north of the gate, read from the church's side.
-			Add(X0 - .04, -2.2, .03, 1.5, .5, Board, false, .7);
-			S.Words.Add({ TEXT("SAN ISIDRO\nCEMETERY"), X0 - .07, -2.2, .95, 270, .12, true });
+			// The name, on a board on the fence north of the gate, read from the church's side (V2: on the arch over the gate).
+			if (!bV2)
+			{
+				Add(X0 - .04, -2.2, .03, 1.5, .5, Board, false, .7);
+				S.Words.Add({ TEXT("SAN ISIDRO\nCEMETERY"), X0 - .07, -2.2, .95, 270, .12, true });
+			}
 			S.DressFile = TEXT("church_cosmos.json");
 		}
 		else if (S.Id == TEXT("grange"))
@@ -1247,6 +1259,7 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		Check(C->bLandmark && Ways == 3 && bHeld && Yard.Min.X > 35.5 && Yard.Max.Y < 2108,
 			FString::Printf(TEXT("the cemetery: behind the church (road x %.1f to %.1f, z %.1f to %.1f), %d ways through its fence (the gate, the east gap, the north gap), the rest of it whole"), Yard.Min.X, Yard.Max.X, Yard.Min.Y, Yard.Max.Y, Ways));
 	}
+	bAll &= S47CemeteryV2::SelfTest(Lines);   // CHURCH-CEMETERY-20261113: the gate, the low places, the lamp, the lived detail
 	bAll &= S47Breather::SelfTest(Lines);
 	return bAll;
 }
@@ -1399,6 +1412,7 @@ bool FS47TownSites::Build()
 			// The view, the camera's sight and a use ray stop at a wall; the walker and the truck are held by the colliders below.
 			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
 			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+			if (P.Cull > 0) C->SetCachedMaxDrawDistance(P.Cull * 100.f);   // (CHURCH-CEMETERY: small lived detail only near)
 			C->RegisterComponent();
 			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)) || (P.bShellOnly && !Shell); B.bShell = Shell != nullptr; B.bBulb = P.bBulb; B.Comp = C; Parts.Add(B);
 			if (Shell) ++Shells;
@@ -1644,6 +1658,8 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 	}
 	if (Wanted) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d of %d parts in Codex's material sets (TRAILERPARK-TEXTURES, %d tilings)%s"), *Site, Worn, Wanted, TexTiled.Num(),
 		Worn < Wanted ? TEXT("; the rest keep their colours (their sets are not in this build: Tools/trailerpark_textures)") : TEXT(""));
+	// CHURCH-CEMETERY-20261113: the gate's leaves and the lamp's head on the same ground as the site's parts (S47CemeteryV2; nothing with V2 off)
+	if (Site == TEXT("cemetery")) S47CemeteryV2::Seat([this, bWithFloor](double RoadX, double RoadZ) { return Ground(RoadX, RoadZ, bWithFloor); });
 	if (bWithFloor) SeatedSites.Add(Site);
 }
 
@@ -1896,6 +1912,12 @@ void FS47TownSites::Begin()
 	if (!Build()) return;
 	if (!BreatherPart) BreatherPart = MakeShared<FS47Breather>(M);
 	BreatherPart->Begin(M->Web.Get(), UseNodes);
+	// CHURCH-CEMETERY-20261113 (s47.place.CemeteryV2): the cemetery's gate, its lamp and the looks at its flowers, flag and lamp
+	S47CemeteryV2::Begin(M, UseNodes);
+	{
+		const bool bFloor = SeatedSites.Contains(TEXT("cemetery"));
+		S47CemeteryV2::Seat([this, bFloor](double RoadX, double RoadZ) { return Ground(RoadX, RoadZ, bFloor); });
+	}
 	ShowAll(true); SetColliders(true); HidePlants(true);
 	bActive = true; SeatIn = 0;
 	SetDrive(true);
@@ -1904,6 +1926,7 @@ void FS47TownSites::Begin()
 void FS47TownSites::Stop()
 {
 	if (BreatherPart) BreatherPart->Stop();
+	S47CemeteryV2::Stop(M);   // (CHURCH-CEMETERY-20261113: the gate and the lamp out of the way, the hum quiet)
 	if (bRadioOn) { bRadioOn = false; if (M && M->Audio) M->Audio->Stop(TEXT("town_trailer_radio"), .3f); }
 	if (!bActive) return;
 	bActive = false;
@@ -2222,6 +2245,7 @@ void FS47TownSites::Step(double Dt)
 	if (BreatherPart) BreatherPart->Step(Dt); // (N1110: every frame: the draft's level follows the player)
 	if (Hidden.IsEmpty() && PlantTries < 6 && (PlantIn -= Dt) <= 0) { PlantIn = 5; ++PlantTries; HidePlants(true); }
 	StepLife(Dt);
+	S47CemeteryV2::Step(M, Dt);   // (CHURCH-CEMETERY-20261113: the gate's swing every frame, its lamp four times a second)
 	SeatIn -= Dt;
 	if (SeatIn > 0 || !M->Player || !M->Web) return;
 	SeatIn = 1;

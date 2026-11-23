@@ -17,6 +17,7 @@
 #include "S47UI.h"
 #include "S47World.h"
 #include "Misc/Crc.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Audio.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
@@ -765,6 +766,18 @@ bool FS47RadioTips::StepTipped(FS47Station& Station)
  return false;
 }
 
+namespace S47RadioTipsLocal
+{
+ // TOWN-USE-20261123
+ TAutoConsoleVariable<int32> CVarNotePays(TEXT("s47.townuse.TipNotePays"),1,
+  TEXT("TOWN-USE: 1 a tip Earl read on the air while nobody at SARO was listening is still paid: its $5 (the day's small change cap as ever) is in the envelope with his note on the lobby's spike or said on the request line; 0 as before (paid only when heard in the truck)."));
+}
+bool FS47RadioTips::NotesWaiting() const
+{
+ if(!M||!M->Freeform)return false;
+ const int32 Today=M->Freeform->Day();
+ return Tipped.ContainsByPredicate([Today](const FGiven& G){return G.Stage<2&&Today>=G.Day+2;});
+}
 FString FS47RadioTips::TakeNotes()
 {
  if(!M||!M->Freeform)return FString();
@@ -775,9 +788,15 @@ FString FS47RadioTips::TakeNotes()
   // Read on the air or not, by the second day the call-back has come in; nobody heard it in the truck, so it is on Earl's spike.
   if(G.Stage>=2||Today<G.Day+2)continue;
   const bool bWasRead=G.Stage==1;
+  // TOWN-USE-20261123 (s47.townuse.TipNotePays): read with nobody listening, it was read all the same, and the station pays for it
+  // (FS47FreeformSession::EarnOdd: inside the day's small change, as a tip heard in the truck)
+  int32 Paid=-1;
+  if(!bWasRead&&S47RadioTipsLocal::CVarNotePays.GetValueOnGameThread()!=0){Paid=M->Freeform->EarnOdd(TipPay,TEXT("1420 tip"));UE_LOG(LogTemp,Display,TEXT("S47: 1420 tip %s read with nobody listening: $%d with the note"),*G.Place,Paid);}
   Back(G);
   // Earl's own words, with the caller's inside them in single quotes; one paragraph a tip (S47TownUse frames them).
-  Notes.Add(FString::Printf(TEXT("%sSomebody called back, said '%s'"),bWasRead?TEXT(""):TEXT("Read your note on the air. "),*G.Back));
+  // (what the cap let through, plainly: a smaller sum, or no envelope at all)
+  const FString Pay=Paid>0?FString::Printf(TEXT(" $%d in the envelope for it."),Paid):FString();
+  Notes.Add(FString::Printf(TEXT("%sSomebody called back, said '%s'%s"),bWasRead?TEXT(""):TEXT("Read your note on the air. "),*G.Back,*Pay));
  }
  return FString::Join(Notes,TEXT("\n\n"));
 }

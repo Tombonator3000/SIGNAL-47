@@ -45,6 +45,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Handling, Log, All);
 
 namespace
 {
+	// GEAR-MODELS-20261115: the Gear20261122 cigarette's ember (its Ember slot; the master has no EmissivePower, so the glow is its colour)
+	TAutoConsoleVariable<float> CvGearEmber(TEXT("s47.gear.EmberGlow"), 8.f, TEXT("GEAR-MODELS-20261115: the Gear20261122 cigarette's ember (s47.gear.Models): its emissive at a fresh coal at rest; a draw about twice that, the lighter's flame more. 8 as the import rows start it. 0: dark."));
+	const FLinearColor GearFlameTint(1.f, 1.4f, 2.f); // the lighter's flame catching: yellower than the coal's own orange (its map)
 	// SMOKE-EMBER-20261122
 	TAutoConsoleVariable<int32> CvPauseSmoke(TEXT("s47.pause.Smoke"), 1, TEXT("The cigarette's ember (Freeform): 1 at night a small orange light at the coal that flickers and flares at each draw, and outdoors in the dark a little of their attention from week two; 0 neither, as before. The smoke break's pause is the coffee's either way."));
 	const FS47Handling::FKindDef HandKinds[] = {
@@ -390,9 +393,12 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	FRandomStream R(4701 + 31 * Items.Num());
 	FVector Scale = D.Half / 50.0;
 	uint32 Colour = D.Colour;
-	// GEAR-MESHES-20261114: the free model for the mug, the cigarette and the ashtray when this build has it; its box from its bounds
-	UStaticMesh* Free = Kind == EKind::Cup ? HandFree(HandCupModel) : Kind == EKind::Cigarette ? HandFree(HandCigModel) : Kind == EKind::Ashtray ? HandFree(HandTrayModel) : nullptr;
-	if (Free && Kind == EKind::Cup) Scale = (HandCupMax - HandCupMin) * .5 / 50.0;
+	// GEAR-MESHES-20261114: the free model for the mug, the cigarette and the ashtray when this build has it; its box from its bounds.
+	// GEAR-MODELS-20261115: before it, the Gear20261122 enamel cup and cigarette (s47.gear.Models), the cup's box from its own bounds
+	UStaticMesh* Gear = Kind == EKind::Cup ? S47HeldView::Model(S47HeldView::EModel::Cup) : Kind == EKind::Cigarette ? S47HeldView::Model(S47HeldView::EModel::Cigarette) : nullptr;
+	const FBox GearBox = Gear ? Gear->GetBoundingBox() : FBox(ForceInit);
+	UStaticMesh* Free = Gear ? Gear : Kind == EKind::Cup ? HandFree(HandCupModel) : Kind == EKind::Cigarette ? HandFree(HandCigModel) : Kind == EKind::Ashtray ? HandFree(HandTrayModel) : nullptr;
+	if (Free && Kind == EKind::Cup) Scale = (Gear ? GearBox.GetExtent() : (HandCupMax - HandCupMin) * .5) / 50.0;
 	if (Free && Kind == EKind::Ashtray) Scale = HandTrayHalf / 50.0;
 	if (Kind == EKind::Stone)
 	{
@@ -423,6 +429,8 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	It.Half = Scale * 50.0;
 	It.Scale0 = Scale;
 	It.bModel = Free != nullptr;
+	It.bGear = Gear != nullptr;
+	if (Gear) It.GearMid = GearBox.GetCenter();
 	if (It.bModel) C->SetHiddenInGame(true); // only its box: for the hand, the throw and the eye's ray
 	// the parts that make it read as what it is, riding on it (no collision of their own)
 	auto Part = [&](UStaticMesh* PMesh, const FVector& Rel, const FVector& RelScale, uint32 Hex, float Rough)
@@ -478,11 +486,12 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	}
 	else if (Kind == EKind::Cup && Free)
 	{
-		// the free model, its base on the box's bottom; the coffee in its rim (ShowCoffee)
-		const FVector Mid = (HandCupMin + HandCupMax) * .5;
+		// the free model (or the Gear20261122 cup), its base on the box's bottom; the coffee in its rim (ShowCoffee)
+		const FVector Mid = Gear ? It.GearMid : (HandCupMin + HandCupMax) * .5;
 		ModelPart(Free, -Mid, 0);
 		CoffeePart = It.Parts.Num();
-		PartCm(Cyl, HandCupRim - Mid, FVector(HandCupRimCm, HandCupRimCm, .1), 0x24140a, .12f);
+		if (Gear) PartCm(Cyl, FVector(0, 0, S47HeldView::CupCoffeeUp) - Mid, FVector(S47HeldView::CupCoffeeCm, S47HeldView::CupCoffeeCm, .1), 0x24140a, .12f);
+		else PartCm(Cyl, HandCupRim - Mid, FVector(HandCupRimCm, HandCupRimCm, .1), 0x24140a, .12f);
 	}
 	else if (Kind == EKind::Cup)
 	{
@@ -504,7 +513,10 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 		P->SetMobility(EComponentMobility::Movable); P->SetStaticMesh(Cyl);
 		auto* Glow = Mat(0x3a1408, .9f);
 		Glow->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xff4a12));
-		P->SetMaterial(0, Glow); Coal = Glow; CoalPart = P; // (SMOKE-EMBER-20261122: the ember's light hangs on it)
+		P->SetMaterial(0, Glow); CoalPart = P; // (SMOKE-EMBER-20261122: the ember's light hangs on it)
+		// GEAR-MODELS-20261115: the Gear20261122 cigarette glows in its own Ember slot (CigaretteModel): the piece only holds the light
+		if (Gear) P->SetHiddenInGame(true);
+		else Coal = Glow;
 		P->SetCollisionEnabled(ECollisionEnabled::NoCollision); P->SetCastShadow(false);
 		P->SetupAttachment(C); P->RegisterComponent();
 		P->SetRelativeLocation(FVector(0, 0, 45)); P->SetRelativeScale3D(FVector(1.2, 1.2, .12));
@@ -683,6 +695,36 @@ void FS47Handling::CigaretteModel(FItem& It, bool bEnd)
 {
 	UStaticMeshComponent* Mdl = It.Model.Get();
 	if (!Mdl) return;
+	if (It.bGear)
+	{
+		// GEAR-MODELS-20261115: the Gear20261122 cigarette lies along its own +X from the filter end, the coal at +X: turned to the box's up,
+		// its middle at the box's middle. Its end: the free stub where the build has one, else the same model shortened as the box is.
+		UStaticMesh* Stub = bEnd ? HandFree(HandStubModel) : nullptr;
+		UStaticMesh* Mesh = Stub ? Stub : S47HeldView::SoftMesh(S47HeldView::ModelPackage(S47HeldView::EModel::Cigarette));
+		if (Mesh && Mdl->GetStaticMesh() != Mesh) { Mdl->SetStaticMesh(Mesh); Mdl->EmptyOverrideMaterials(); }
+		if (Stub)
+		{
+			const FQuat Along = FQuat::FindBetweenNormals(HandStubAxis.GetSafeNormal(), FVector::UpVector);
+			It.ModelRel = FTransform(Along, -Along.RotateVector(HandStubMid));
+		}
+		else
+		{
+			const double K = bEnd ? HandEndShort : 1.0;
+			const FQuat Along = FQuat::FindBetweenNormals(FVector::ForwardVector, FVector::UpVector);
+			It.ModelRel = FTransform(Along, -Along.RotateVector(It.GearMid * FVector(K, 1, 1)), FVector(K, 1, 1));
+			// the coal is the model's Ember slot, in its own instance (StepSmoke sets its glow); made again after the stub had the part
+			const int32 Slot = Mdl->GetMaterialIndex(TEXT("Ember"));
+			if (Slot != INDEX_NONE)
+			{
+				UMaterialInstanceDynamic* D = Coal.Get();
+				if (!D || !bCoalGear) { D = Mdl->CreateDynamicMaterialInstance(Slot); Coal = D; }
+				else if (Mdl->GetMaterial(Slot) != D) Mdl->SetMaterial(Slot, D);
+				bCoalGear = D != nullptr;
+			}
+		}
+		Apply(It);
+		return;
+	}
 	UStaticMesh* Mesh = bEnd ? HandFree(HandStubModel) : HandFree(HandCigModel);
 	if (Mesh && Mdl->GetStaticMesh() != Mesh) Mdl->SetStaticMesh(Mesh);
 	const bool bStub = bEnd && Mesh;
@@ -749,6 +791,10 @@ void FS47Handling::BuildGear()
 	const FWhich Which[] = { { TEXT("mug"), HandCupModel }, { TEXT("cigarette"), HandCigModel }, { TEXT("cigarette end"), HandStubModel },
 		{ TEXT("bent end"), HandBentModel }, { TEXT("ashtray"), HandTrayModel }, { TEXT("ash"), HandAshModel }, { TEXT("pack"), HandPackModel } };
 	for (const FWhich& Wh : Which) UE_LOG(LogS47Handling, Display, TEXT("S47: handling: gear mesh %s: %s"), Wh.What, HandWhich(Wh.Package));
+	// GEAR-MODELS-20261115: and the Gear20261122 models, which go before the free ones
+	for (const S47HeldView::EModel G : { S47HeldView::EModel::Cup, S47HeldView::EModel::Cigarette })
+		UE_LOG(LogS47Handling, Display, TEXT("S47: handling: gear model %s: %s"), G == S47HeldView::EModel::Cup ? TEXT("cup") : TEXT("cigarette"),
+			S47HeldView::Model(G) ? S47HeldView::ModelPackage(G) : S47HeldView::ModelsOn() ? TEXT("not in this build (the free model or the basic shape)") : TEXT("switched off (s47.gear.Models 0)"));
 }
 
 void FS47Handling::Place(FItem& It, const FVector& Bottom, double YawRad)
@@ -799,7 +845,7 @@ void FS47Handling::Begin(const TSharedPtr<FJsonObject>& Saved)
 	if (Items.ContainsByPredicate([](const FItem& It) { return !It.Comp.IsValid(); }))
 	{
 		Items.Reset(); bBuilt = false; bPutAdded = false; StoneCount = 0;
-		CupIndex = CigIndex = TrayIndex = CoffeePart = MugNode = TrayAsh = TrayStub0 = TrayPack = -1; bHidMug = false; Coal.Reset(); CoalPart.Reset(); Ember.Reset();
+		CupIndex = CigIndex = TrayIndex = CoffeePart = MugNode = TrayAsh = TrayStub0 = TrayPack = -1; bHidMug = false; Coal.Reset(); CoalPart.Reset(); Ember.Reset(); bCoalGear = false;
 	}
 	Held = -1; bDown = bPressTaken = false; DownFor = 0;
 	// what was moved goes back where it lives; a stone off the ground goes back to being the ground
@@ -968,6 +1014,33 @@ bool FS47Handling::TakeOut()
 	const bool bOk = PickUp(Index);
 	bFromPocket = false;
 	if (!bOk) { It.Area = HandPocketArea; Show(It); PocketItems.Add(Index); return false; }
+	return true;
+}
+
+bool FS47Handling::HasLandStone() const
+{
+	if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Stone && Items[Held].bLoose) return true;
+	for (const int32 I : PocketItems) if (Items.IsValidIndex(I) && Items[I].Kind == EKind::Stone && Items[I].bLoose) return true;
+	return false;
+}
+
+bool FS47Handling::GiveLandStone()
+{
+	if (!Live()) return false;
+	int32 Index = -1;
+	if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Stone && Items[Held].bLoose) { Index = Held; Held = -1; Release(true); }
+	else for (int32 K = PocketItems.Num() - 1; K >= 0 && Index < 0; --K)
+	{
+		const int32 I = PocketItems[K];
+		if (Items.IsValidIndex(I) && Items[I].Kind == EKind::Stone && Items[I].bLoose) { Index = I; PocketItems.RemoveAt(K, EAllowShrinking::No); }
+	}
+	if (Index < 0) return false;
+	// (the shelf draws its own: this one is the ground again, out of the way of the eye's traces, as a stone off the ground left behind)
+	FItem& It = Items[Index];
+	It.State = EState::Rest; It.Vel = It.Spin = FVector::ZeroVector; It.Air = It.Far = 0; It.Area = TEXT("none");
+	It.Loc = FVector(0, 0, -1.0e6); Apply(It);
+	Collide(It, false); Show(It);
+	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: a stone off the land given up to the shelf (%s)"), *PocketLine(PocketItems.Num()));
 	return true;
 }
 
@@ -1303,7 +1376,7 @@ void FS47Handling::StepHeld(FItem& It, double Dt)
 	const double Roll = FMath::Clamp(FVector::DotProduct(Acc, Right) * .0016, -14.0, 14.0);
 	FQuat Want = FRotator(bArms ? Roll : Pitch, Yaw, bArms ? -Pitch : Roll).Quaternion();
 	// VISIBLE-GEAR-20261114: the mug upright with its handle toward the hand; a cigarette pointing out ahead and a little in, its coal away
-	if (It.Kind == EKind::Cup) Want = FRotator(Pitch, Yaw + (It.bModel ? 120.0 - HandCupHandleDeg : 30.0), Roll).Quaternion();
+	if (It.Kind == EKind::Cup) Want = FRotator(Pitch, Yaw + (It.bGear ? 120.0 - S47HeldView::CupHandleDeg : It.bModel ? 120.0 - HandCupHandleDeg : 30.0), Roll).Quaternion();
 	else if (It.Kind == EKind::Cigarette) Want = FRotator(Pitch - 78.0, Yaw - 18.0, Roll).Quaternion();
 	It.Q = FQuat::Slerp(It.Q, Want, float(FMath::Min(1.0, Dt * W0 * .55))).GetNormalized();
 	It.Area = M->Web->Area();
@@ -1607,9 +1680,20 @@ void FS47Handling::StepSmoke(double Dt)
 	{
 		const double Glow = bLit ? CoalGlow(Burn, DrawLeft) : 0.0;
 		const bool bFlame = bLit && FlameLeft > 0;
-		Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(bFlame ? 0xffc46a : 0xff4a12));
 		// (a coal is small: it must be bright to read in the picture, at a draw brighter still)
-		Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(bFlame ? 140.0 * FlameLeft / .7 + 60.0 * Glow : 90.0 * Glow));
+		const double Power = bFlame ? 140.0 * FlameLeft / .7 + 60.0 * Glow : 90.0 * Glow;
+		if (bCoalGear)
+		{
+			// GEAR-MODELS-20261115: the model's Ember slot. Its map is the glow's own orange (no tint over it), and the master has no
+			// EmissivePower (read 22 Nov): the power goes into the colour, a fresh coal at rest (CoalGlow .45) at s47.gear.EmberGlow
+			const float K = float(Power / (90.0 * .45)) * FMath::Max(0.f, CvGearEmber.GetValueOnGameThread());
+			Mid->SetVectorParameterValue(TEXT("Emissive"), (bFlame ? GearFlameTint : FLinearColor::White) * K);
+		}
+		else
+		{
+			Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(bFlame ? 0xffc46a : 0xff4a12));
+			Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(Power));
+		}
 	}
 	StepEmber(Dt, Burn);
 }
