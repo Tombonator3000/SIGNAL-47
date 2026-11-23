@@ -725,8 +725,8 @@ TOptional<FS47SaveMeta> FS47SaveStore::ContinueSave() const
 }
 
 // STORY-OUT-20261123: a NEW STORY night (a Freeform session with a storyDirector) has opened as plain Freeform since G2-20261119 (the
-// director's field is read as nothing; -S47SaveCompatTest proves it), so it is offered as the Freeform save it is. 0: hidden as before.
-static TAutoConsoleVariable<int32> CVarNewStoryAsFreeform(TEXT("s47.save.NewStoryAsFreeform"), 1,
+// director's field is read as nothing; -S47SaveCompatTest proves it), so with 1 it is offered as the Freeform save it is. Default 0, hidden as before, until Tom decides (DECISIONS 19 Nov).
+static TAutoConsoleVariable<int32> CVarNewStoryAsFreeform(TEXT("s47.save.NewStoryAsFreeform"), 0,
 	TEXT("Saves: 1 a NEW STORY night's save (Freeform with a storyDirector) is listed and continued as the Freeform save it opens as; 0 it is hidden with the Story saves, as before."), ECVF_Default);
 
 bool FS47SaveStore::IsStorySave(const FString& Id) const
