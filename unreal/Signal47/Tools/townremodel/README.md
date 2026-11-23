@@ -23,8 +23,8 @@ python3 ~/.claude/skills/signal47-nattskift/scripts/q.py sh -c 'python3 Scripts/
 ```
 
    Rapporten (`~/scratch-bm/townremodel/import-<id>-<klokke>.json`) skal ende `"status": "PASS"`. `-InterchangeImport=False` erstatter ikke ini-flagget.
-3. Bygg spillet som vanlig. Bryteren er av som standard: `-S47TownRemodel=cinema,radio,feed,sheriff` (eller `all`), eller
-   `s47.TownRemodel=cinema,radio` under `[ConsoleVariables]`. `-S47TownRemodelOff` slår alt av. Mangler kontrakt eller en del, eller
+3. Bygg spillet som vanlig. De fire ombygde byggene står alltid; det finnes ingen bryter
+   (`-S47TownRemodel=...`, `s47.TownRemodel` og `-S47TownRemodelOff` er fjernet). Mangler kontrakt eller en del, eller
    feiler kontrakten reglene, står det gamle bygget og loggen sier hvorfor én gang (`S47: town remodel <id> asked for, the old building stays: ...`).
    `-S47TownRemodelForce` setter bygget opp selv om reglene feiler (bare til bilder). En kontrakt som feiler reglene kommer aldri
    i `Config/TownRemodel`: tvunget import (`S47_TOWNREMODEL_FORCE=1`) legger den i `~/scratch-bm/townremodel/forced/<id>.json` og
@@ -48,5 +48,5 @@ python3 ~/.claude/skills/signal47-nattskift/scripts/q.py sh -c 'python3 Scripts/
   Dagens folk holder seg i første etasje: ingen sendes opp en trapp (kinoens maskinrom er bare spillerens), og høyden deres er alltid
   første etasjes gulv. Spilleren får riktig etasje fra byggets egne gulv (AS47Props, spurt først med føttenes høyde).
 - Diskene (S47TownUse): 1420-tavla henger der `radio_board` ser, Feed-tavla på ankeret `price_board`.
-- Kinoplakatene (FS47CinemaPosters) flyttes ikke: nye plakatskap er bygget til dem (ankrene `poster_n`/`poster_s`).
+- Kinoplakatene: klassen FS47CinemaPosters finnes ikke lenger; runtime henger plakatene på ankrene `poster_n`/`poster_s`.
 - Ikke rørt: bensinstasjonen (FILM COUNTER / CALICHE DRUG PHOTO AGENCY), stjernehimmelen, masta, gatelyktene, parkerte biler.
