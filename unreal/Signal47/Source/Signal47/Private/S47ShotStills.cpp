@@ -471,11 +471,14 @@ namespace S47ShotStillsLocal
    FShotSheet Sh;
    Sh.Number=++Number;Sh.Action=I;Sh.At=A.At;Sh.Secs=A.Secs;Sh.Fov=A.Fov;Sh.Fov2=A.Fov2>0?A.Fov2:A.Fov;Sh.bHasEye2=A.Path.Num()>1;
    FS47ShotSpec Spec;
-   const bool bSpec=!A.Path.IsEmpty()&&A.Point.bSet;
-   if(!bSpec){Sh.bPlays=false;Sh.Why=TEXT("no eye or no point (the script player skips it)");}
+   bool bSpec=!A.Path.IsEmpty()&&A.Point.bSet;
+   // DIRECTOR-MODE-01, step 3: a shot in a room of its own (room 6) is that room's own metres, seen only from in there
+   if(bSpec&&!A.Room.IsEmpty()&&FS47ScriptPlayer::RoomOf(M)!=A.Room){bSpec=false;Sh.bPlays=false;Sh.Why=FString::Printf(TEXT("in %s, and the player is not (the script player skips it there)"),*A.Room);}
+   else if(!bSpec){Sh.bPlays=false;Sh.Why=TEXT("no eye or no point (the script player skips it)");}
    else
    {
-    Spec.EyeA=FS47ScriptPlayer::WorldOfRoad(M,A.Path[0]);Spec.EyeB=Sh.bHasEye2?FS47ScriptPlayer::WorldOfRoad(M,A.Path[1]):Spec.EyeA;Spec.Target=FS47ScriptPlayer::WorldOfRoad(M,A.Point);
+    const auto At=[M,&A](const FS47ScriptPoint& P){return A.Room.IsEmpty()?FS47ScriptPlayer::WorldOfRoad(M,P):FVector(P.X,P.Up,P.Z);};
+    Spec.EyeA=At(A.Path[0]);Spec.EyeB=Sh.bHasEye2?At(A.Path[1]):Spec.EyeA;Spec.Target=At(A.Point);
     Spec.FovA=A.Fov;Spec.FovB=Sh.Fov2;
     Spec.Secs=FMath::Min(A.Secs,S47Shot::MaxSecs);Spec.In=A.In;Spec.Out=A.Out;
     Spec.bMove=Sh.bHasEye2||Spec.FovB!=Spec.FovA;

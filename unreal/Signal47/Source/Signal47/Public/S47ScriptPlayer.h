@@ -70,6 +70,26 @@ public:
  // WorldOf for anyone: a road-local point in the area the player is in now, three-space, Up over its ground.
  static FVector WorldOfRoad(US47Main* InM,const FS47ScriptPoint& P);
 
+ // DIRECTOR-MODE-01, step 3 (Tom 11 November: "shot settes der man står og ser"; the unsolved points indoors). A shot's points in the
+ // frame the player is in, exactly as they were seen: on the land road-local (Room empty) with Up the height over the land's ground
+ // there (S47FarmWorld::FloorRoad) as it is, a little under it too where a floor indoors lies under that line (SARO's own ground, a
+ // cellar); in a room of its own (S47Script::Rooms: room 6) that room's scene metres, Room set (FS47ScriptAction::Room).
+ // RoomOf: the room of its own the player is in, empty on the land (and with no world).
+ static FString RoomOf(const US47Main* InM);
+ // A scene point (three-space metres) as such a point. False: the area is neither on the land nor a room of its own.
+ static bool PointOfWorld(US47Main* InM,const FVector& Three,FS47ScriptPoint& Out,FString& OutRoom);
+ // Back again: the scene point of P in Room. False when the player is not in that frame now (a room's point while not in the room, a
+ // land point while in a room): there is nothing to show it at.
+ static bool WorldOfPoint(US47Main* InM,const FS47ScriptPoint& P,const FString& Room,FVector& Out);
+ // The first thing the view from Eye (scene metres) along Yaw and Pitch (radians, the walker's) meets within 400 m. False: nothing.
+ static bool RayHit(US47Main* InM,const FVector& Eye,double Yaw,double Pitch,FVector& Hit);
+ // Where the player stands and looks, exactly, in the frame they are in (Room): Feet the floor under them, Eye their eye as it is now
+ // (crouched, on a stair, upstairs, on a porch: whatever the feet stand on, the town's floors and SARO's rooms as the walker has them),
+ // Look what the crosshair is on (bHit, LookDist metres off) or 20 m along the view; Fov the vertical lens they see through, degrees.
+ // False with Why: no player, at the wheel, or neither on the land nor in a room of its own.
+ struct FStand{FS47ScriptPoint Feet,Eye,Look;FString Room;double Fov=70,LookDist=0;bool bHit=false;};
+ bool Stand(FStand& Out,FString& Why) const;
+
  // CALMGATE-20261117 (Tom, d98: a cow at the fence heard from the control room): the conditions indoors and outdoors. World.indoors
  // knows the hut, the motel room and the diner only, never SARO's own rooms; the acoustic space (US47Main::Space, the control room,
  // the annex, the restroom, the office, the photo lab) does, at SARO only: elsewhere it tests SARO's rects in another area's terms

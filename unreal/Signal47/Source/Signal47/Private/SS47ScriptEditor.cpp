@@ -40,11 +40,31 @@ namespace S47ScriptEditorLocal
  using S47ScriptEditor::HaveDraft;
  using S47ScriptEditor::Dirty;
  FString NumText(double V){FString S=FString::SanitizeFloat(FMath::RoundToDouble(V*100)/100);if(S.EndsWith(TEXT(".0")))S.LeftChopInline(2);return S;}
- FString PointText(const FS47ScriptPoint& P){return P.bSet?FString::Printf(TEXT("(%.0f, %.0f%s)"),P.X,P.Z,P.Up>.05?*FString::Printf(TEXT(" +%.1f m"),P.Up):TEXT("")):FString(TEXT("(no point)"));}
+ // (DIRECTOR-MODE-01, step 3: a point under the land's line, indoors, shows its minus)
+ FString PointText(const FS47ScriptPoint& P){return P.bSet?FString::Printf(TEXT("(%.0f, %.0f%s)"),P.X,P.Z,FMath::Abs(P.Up)>.05?*FString::Printf(TEXT(" %+.1f m"),P.Up):TEXT("")):FString(TEXT("(no point)"));}
  FString CaseOption(int32 L){return FString::Printf(TEXT("%d %s"),L,FS47FreeformCases::Def(L).Title);}
- // SHOT-BEAT-01: HERE stores the player's standing point (HereRoad has no height), so a shot's eye set from it is put at eye height
- // over that ground; LOOK puts it at eye height over what is looked at (a roof keeps its height).
+ // SHOT-BEAT-01: LOOK puts a shot's eye at eye height over what is looked at (a roof keeps its height). DIRECTOR-MODE-01, step 3: HERE
+ // puts it at the player's own eye, exactly (FS47ScriptPlayer::Stand), on any floor and in room 6.
  constexpr double ShotEyeUp=1.7;
+ // DIRECTOR-MODE-01, step 3: one of shot I's points from where the player stands, in the frame they stand in (Room: the land, or room
+ // 6): Which 0 or 1 an eye, -1 what it looks at. A shot whose other points are in another frame is not moved into this one. Said: what
+ // was done, or why not.
+ bool SetShotPoint(int32 I,int32 Which,const FS47ScriptPoint& Pt,const FString& Room,FString& Said)
+ {
+  if(!Draft().Actions.IsValidIndex(I)){Said=TEXT("no such shot");return false;}
+  FS47ScriptAction& A=Draft().Actions[I];
+  bool bOthers=Which!=-1&&A.Point.bSet;
+  for(int32 K=0;K<A.Path.Num();++K)bOthers|=K!=Which&&A.Path[K].bSet;
+  const auto Frame=[](const FString& R){return R.IsEmpty()?FString(TEXT("on the land")):TEXT("in ")+R;};
+  if(Room!=A.Room&&bOthers){Said=FString::Printf(TEXT("this shot is %s and you are %s: + SHOT makes one here"),*Frame(A.Room),*Frame(Room));return false;}
+  if(Which<0)A.Point=Pt;
+  else if(Which>A.Path.Num()){Said=TEXT("a second eye only after a first");return false;}
+  else if(Which==A.Path.Num())A.Path.Add(Pt);
+  else A.Path[Which]=Pt;
+  A.Room=Room;
+  Said=FString::Printf(TEXT("%s set %s: (%.0f, %.0f) %+.2f m"),Which<0?TEXT("what it looks at"):Which==0?TEXT("its eye"):TEXT("its second eye"),*Frame(Room),Pt.X,Pt.Z,Pt.Up);
+  return true;
+ }
 }
 
 void S47ScriptEditor::Open(US47Main* M)
@@ -92,7 +112,7 @@ void SS47ScriptEditor::Construct(const FArguments& InArgs)
    +SVerticalBox::Slot().AutoHeight().Padding(Pad(0,4,0,8))
    [
     SNew(STextBlock).AutoWrapText(true).Font(Term(18)).ColorAndOpacity(Mute())
-    .Text(FText::FromString(FString::Printf(TEXT("Developer only. Points are road-local metres: walk there, open F10 again and press HERE or LOOK. Saved to %s. Escape closes; the draft stays."),*FS47ScriptPlayer::WriteDir())))
+    .Text(FText::FromString(FString::Printf(TEXT("Developer only. Points are road-local metres: walk there, open F10 again and press HERE or LOOK. A shot is set as you see it (+ SHOT, or F10 > Director mode > Shot from where you stand): your eye, your lens, the crosshair, indoors too; in room 6 in the room's own metres. Saved to %s. Escape closes; the draft stays."),*FS47ScriptPlayer::WriteDir())))
    ]
    +SVerticalBox::Slot().FillHeight(1)
    [
@@ -404,7 +424,8 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildAction(int32 I)
  if(bShot)
  {
   const FString Lens=A.Fov2>0&&A.Fov2!=A.Fov?FString::Printf(TEXT("fov %s to %s"),*NumText(A.Fov),*NumText(A.Fov2)):FString::Printf(TEXT("fov %s"),*NumText(A.Fov));
-  const FString Sum=FString::Printf(TEXT("shot %d: from %s s for %s s, %s, %s"),S47DirectorCam::ShotNumber(Draft().Actions,I),*NumText(A.At),*NumText(A.Secs),*Lens,A.Path.Num()>1?TEXT("moves to eye 2"):TEXT("one eye"));
+  const FString Sum=FString::Printf(TEXT("shot %d: from %s s for %s s, %s, %s%s"),S47DirectorCam::ShotNumber(Draft().Actions,I),*NumText(A.At),*NumText(A.Secs),*Lens,A.Path.Num()>1?TEXT("moves to eye 2"):TEXT("one eye"),
+   A.Room.IsEmpty()?TEXT(""):*(TEXT(", in ")+A.Room)); // DIRECTOR-MODE-01, step 3: a room of its own
   Head->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12,0,6,0)[Words(Sum,19,bPicked?1:2)];
   Head->AddSlot().AutoWidth()[Btn(bPicked?TEXT("SELECTED"):TEXT("SELECT"),[this,I]{S47ScriptEditor::SelectShot(I);Say(TEXT("selected: the director's camera works on this shot (F7)"));Rebuild();})];
   Head->AddSlot().AutoWidth()[Btn(TEXT("PREVIEW FROM HERE"),[this,I]
@@ -500,29 +521,44 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildAction(int32 I)
   Add(Words(TEXT("in"),19,2));Add(Num(TEXT("s"),A.In,[Act](double X){if(auto* P=Act())P->In=FMath::Clamp(X,.3,3.);},50));
   Add(Words(TEXT("out"),19,2));Add(Num(TEXT("s"),A.Out,[Act](double X){if(auto* P=Act())P->Out=FMath::Clamp(X,.3,3.);},50));
   V->AddSlot().AutoHeight().Padding(24,0,0,0)[H];
+  // DIRECTOR-MODE-01, step 3: each point from where you stand and look, exactly and in the frame you stand in (FS47ScriptPlayer::Stand):
+  // HERE your eye (on any floor, crouched as you are), LOOK what the crosshair is on (an eye there at eye height over it); and what it
+  // looks at: HERE your feet, LOOK the crosshair.
+  const auto Stood=[this](FS47ScriptPlayer::FStand& St)->bool
+  {
+   FString Why;
+   if(Player()&&Player()->Stand(St,Why))return true;
+   Say(TEXT("not set: ")+(Why.IsEmpty()?FString(TEXT("no script player")):Why),true);Rebuild();
+   return false;
+  };
+  const auto Put=[this,I](int32 Which,const FS47ScriptPoint& Pt,const FString& Room)
+  {
+   FString Said;
+   const bool bOk=SetShotPoint(I,Which,Pt,Room,Said);
+   Say(Said,!bOk);
+   if(bOk)Changed();else Rebuild();
+  };
   for(int32 Which=0;Which<2;++Which)
   {
    const bool bHas=A.Path.IsValidIndex(Which);
    if(Which==1&&A.Path.IsEmpty())break; // a second eye only after a first
-   // Sets eye Which (the first, or the second once there is a first); false when there is no such place in the path.
-   const auto SetEye=[I,Which](const FS47ScriptPoint& Pt)
-   {
-    if(!Draft().Actions.IsValidIndex(I))return false;
-    TArray<FS47ScriptPoint>& Eyes=Draft().Actions[I].Path;
-    if(Which>Eyes.Num())return false;
-    if(Which==Eyes.Num())Eyes.Add(Pt);else Eyes[Which]=Pt;
-    return true;
-   };
    V->AddSlot().AutoHeight().Padding(24,0,0,0)
    [
     SNew(SHorizontalBox)
     +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,0)[Words((Which==0?FString(TEXT("EYE ")):FString(TEXT("EYE 2, moves there (optional) ")))+PointText(bHas?A.Path[Which]:FS47ScriptPoint()),19,2)]
-    +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("HERE"),[this,SetEye]{FS47ScriptPoint Pt;if(Player()&&Player()->HereRoad(Pt)){Pt.Up=ShotEyeUp;if(SetEye(Pt))Changed();}else Say(TEXT("no player on the land here"),true);})]
-    +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("LOOK"),[this,SetEye]{FS47ScriptPoint Pt;if(Player()&&Player()->LookRoad(Pt)){Pt.Up+=ShotEyeUp;if(SetEye(Pt))Changed();}else Say(TEXT("nothing in view to set a point on"),true);})]
+    +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("HERE"),[Stood,Put,Which]{FS47ScriptPlayer::FStand St;if(Stood(St))Put(Which,St.Eye,St.Room);})]
+    +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("LOOK"),[Stood,Put,Which]{FS47ScriptPlayer::FStand St;if(Stood(St)){FS47ScriptPoint Pt=St.Look;Pt.Up+=ShotEyeUp;Put(Which,Pt,St.Room);}})]
     +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("CLEAR"),[this,I,Which]{if(Draft().Actions.IsValidIndex(I)&&Draft().Actions[I].Path.IsValidIndex(Which))Draft().Actions[I].Path.RemoveAt(Which);Changed();})]
    ];
   }
-  Point(TEXT("LOOKS AT"));
+  V->AddSlot().AutoHeight().Padding(24,0,0,0)
+  [
+   SNew(SHorizontalBox)
+   +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,0)[Words(TEXT("LOOKS AT ")+PointText(A.Point),19,2)]
+   +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("HERE"),[Stood,Put]{FS47ScriptPlayer::FStand St;if(Stood(St))Put(-1,St.Feet,St.Room);})]
+   +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("LOOK"),[Stood,Put]{FS47ScriptPlayer::FStand St;if(Stood(St))Put(-1,St.Look,St.Room);})]
+   +SHorizontalBox::Slot().AutoWidth()[Btn(TEXT("CLEAR"),[this,I]{if(Draft().Actions.IsValidIndex(I))Draft().Actions[I].Point=FS47ScriptPoint();Changed();})]
+  ];
   return V;
  }
  default:break;
@@ -553,12 +589,18 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildAdd()
    case ES47ScriptAct::Evidence:A.Kind=TEXT("script_")+D.Id;break;
    case ES47ScriptAct::Look:A.Secs=1.5;if(Player())Player()->LookRoad(A.Point);break;
    case ES47ScriptAct::Wait:A.Secs=5;break;
-   case ES47ScriptAct::Shot: // SHOT-BEAT-01: from where the player stands, at eye height, onto what they look at
+   case ES47ScriptAct::Shot: // SHOT-BEAT-01: from where the player stands onto what they look at
    {
+    // DIRECTOR-MODE-01, step 3: exactly as they see it (S47DirectorCam::StandShotNow): their own eye on whatever floor they stand,
+    // what the crosshair is on, their own lens, and room 6 as well. Not there: a bare shot to fill in, and why.
     A.Secs=6;
-    FS47ScriptPoint Eye;
-    if(Player()&&Player()->HereRoad(Eye)){Eye.Up=S47ScriptEditorLocal::ShotEyeUp;A.Path.Add(Eye);}
-    if(Player())Player()->LookRoad(A.Point);
+    FS47ScriptAction Seen;FString Why,Looks;
+    if(S47DirectorCam::StandShotNow(M,A.At,A.Secs,Seen,Why,&Looks))
+    {
+     A=Seen;
+     Say(FString::Printf(TEXT("a shot from where you stand, through your lens (%.0f degrees), onto %s%s"),A.Fov,*Looks,A.Room.IsEmpty()?TEXT(""):*(TEXT(", in ")+A.Room)));
+    }
+    else Say(TEXT("a shot to fill in: not from where you stand, ")+Why,true);
     break;
    }
    default:break;
