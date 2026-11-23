@@ -6,6 +6,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 13:49 (d190), versjon 0.9.190
+
+- **FAB A-lista synes nå:** klippene står nærmere riksveien og er større (XL02 48–66 m, XL14 26–36 m), playaen er større, lysere og har tydelige sprekker, grusen har sterkere struktur, og kaktusene står på siden mot veien. Gjørma ved vannkaret legges også i F10-kjøringer.
+- **F10 «FAB 23 Nov (M6)»:** hvert kamera står 10–25 m fra tingene, før- og etterbilde tas fra samme kamera, og loggen sier SEES IT eller MISSES. Alle sju så tingene.
+- Funnet på bildene og rettes i d191: gjørma er for oransje, og den høye grenkaktusen er en saguaro, som ikke vokser i New Mexico.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 13:08 (d189), versjon 0.9.189
 
 - **FAB-eiendelene, B-lista (`s47.look.Fab1123B`):** kontorinventar og pynt i sheriffkontoret (stol, vifte, radiokabel, lampe, filer, kart, kalender, oppslagstavle, radiator, søppelkasse, brannalarm, presenning), i Feed & Seed (radiator, stol, verktøykasse og håndverktøy, kabelrull, strømkabel, sementsekker, avis og boks, postkasse, el-skap), et el-skap ved transformatorstasjonen, et rustent hjul bak bensinstasjonen og en oppslagstavle på SARO. Ingenting står i veien for ruter eller gjemmesteder. Arkivskapene venter til Tom har prøvd gjemmestedet i arkivrommet. FAB-pumpa ligger bak en avslått bryter (`s47.look.Fab1123Pump 0`); Toms Tripo-pumpe står.
