@@ -17,8 +17,9 @@ class UStaticMesh;
 //  - the KEEP OUT sign at SARO's walk gate and the HIGH VOLTAGE sign on the substation's fence, catalogue rows (Config/Props) placed by
 //    S47Props (load-if-present: without the pack there is no sign);
 //  - cactus medium 11 again (the 16 Nov mesh never came in) and the large branch cactus round RouteNature's seven outcrops.
-// s47.look.Fab1123: 1 (default) all of it, 0 as before, at once either way. -S47Fab1123Off: as if nothing were imported (nothing is
-// loaded). Whatever is not in the build leaves what stood there. The star sky is not touched.
+// s47.look.Fab1123: 1 (default) all of it, 0 as before, at once either way. -S47Fab1123Off: as if nothing were imported (no mesh or
+// material of it is loaded here; a sign S47Props stood from the catalogue is hidden). Whatever is not in the build leaves what stood
+// there. The star sky is not touched.
 namespace S47Fab1123
 {
 	enum class EMesh : uint8 { CliffXL02, CliffXL06, CliffXL14, Cactus11, BranchCactus, SignKeepOut, SignHighVoltage, Count };
