@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 14:33 (d191), versjon 0.9.191
+
+- **Gjørma ved vannkaret** er nå mørk og våt i stedet for oransje (fargen settes i spillet, ingen ny import).
+- **Saguaroen er tatt ut** (`s47.look.Fab1123Saguaro 0`): den vokser ikke i New Mexico. Plassene har fått den lille kaktusen, og prøven av modellnavn avviser «saguaro» som den avviser «joshua».
+- **FAB B:** sementsekkene står i lyset i lageret (`s47.look.Fab1123BCementLit`), og oppslagstavla på SARO er skjult (`s47.look.Fab1123BSaroOff`), fordi veggmalingen lå foran filten og det ikke var ledig plass å flytte den til.
+- **Megaplants klart (`s47.look.Megaplants 0`):** spillet finner Greasewood, Dry Common Reed og Utah Juniper når Tom har lagt dem inn med Fab-pluginen, og sprer dem først når de er slått på etter en ytelsesmåling. Oppskrift for Tom: `~/scratch-bm/fab-20261123/MEGAPLANTS_TOM.md`.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 13:49 (d190), versjon 0.9.190
 
 - **FAB A-lista synes nå:** klippene står nærmere riksveien og er større (XL02 48–66 m, XL14 26–36 m), playaen er større, lysere og har tydelige sprekker, grusen har sterkere struktur, og kaktusene står på siden mot veien. Gjørma ved vannkaret legges også i F10-kjøringer.
