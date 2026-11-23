@@ -4,7 +4,8 @@ without the bought packs. Run once with python3 -I on Tom's model source, then r
   python3 -I gas_station_standins_patch.py /home/tom/Assets/signal47-free/own/gas_station/src
   blender -b -P src/gas_station.py   (when nobody plays)
   bash unreal/Signal47/Tools/freemodels/import_free.sh   (S47_FREE_ONLY=gas_station)
-Idempotent: refuses if already applied."""
+Idempotent: an already patched source is left as it is (exit 0).
+GAS-BAY-DOOR-20261113 adds one more part, RollUp (bottom bar, handle, hasp, padlock), edited straight in gas_station.py."""
 import os
 import sys
 
@@ -18,7 +19,9 @@ def rep(s, a, b, n=1):
 
 p = os.path.join(src, 'gs_interior.py')
 s = open(p).read()
-assert "Mesh('Brewer')" not in s, 'already applied'
+if "Mesh('Brewer')" in s:   # applied before (the source already has Brewer and NightChair): nothing to do, so a scripted run goes on
+    print('already applied: Brewer and NightChair are parts of their own; nothing changed')
+    sys.exit(0)
 s = rep(s, "IT = Mesh('InsideTubes')\n",
         "IT = Mesh('InsideTubes')\n"
         "BR = Mesh('Brewer')       # PROPS-REUSE-20261113: the old brewer, its own part: the game shows it only without the bought coffee machine\n"
