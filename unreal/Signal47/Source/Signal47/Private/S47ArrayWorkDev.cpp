@@ -14,6 +14,7 @@
 #include "S47Observing.h"
 #include "S47SignalBasis.h"
 #include "S47SignalInstrument.h"
+#include "S47SignalKept.h"
 #include "S47Rx.h"
 #include "S47Story.h"
 
@@ -207,5 +208,58 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
   Tell(true,bOnIt?FString::Printf(TEXT("Back on the card's %.3f MHz: the neighbour's key leaves the speaker and keeps spiking on the zoom past the band."),P->F)
    :FString::Printf(TEXT("On the neighbour station at %.3f MHz: its key on the speaker and its spike on the zoom (and its dash on the waterfall) come and go together."),Neighbour),8);
   UE_LOG(LogTemp,Display,TEXT("S47: signal instrument: dial %s the neighbour at %.3f MHz (card %.3f)"),bOnIt?TEXT("off"):TEXT("on"),Neighbour,P->F);
+ });
+ // SIGNAL-EXT-04 (S47SignalKept.h): the take kept as the receiver heard it, on and off; what the selected take kept; the dials thrown off
+ // the card (the reel must not change); and a kept take by ear. Read or synthesized; nothing here is saved by itself.
+ static const TCHAR* const GK=TEXT("Signal kept as heard (EXT-04)");
+ E.AddFreeform(GK,TEXT("Kept as heard: on / off (s47.signal.KeptAsHeard)"),TEXT("anywhere; 1 each take keeps what the receiver heard and the reel deck plays and draws it so, 0 as before"),[this]
+ {
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.KeptAsHeard"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
+  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
+  Tell(true,To?TEXT("s47.signal.KeptAsHeard 1: a take keeps what the receiver heard while it was written; the reel deck, its trace and the kept marks play and show it so, whatever the dials say later."):TEXT("s47.signal.KeptAsHeard 0: the reel as before (the take's saved quality, unshaped). Records already kept stay in the save."),7);
+ });
+ E.AddFreeform(GK,TEXT("What the selected take kept"),TEXT("with a recorded job; its stretches, clarity as heard and what the whole take and the marked stretch held"),[this]
+ {
+  auto* F=Session();const FS47FreeformSession::FJob* J=F?F->CurrentJob():nullptr;
+  if(!J){Tell(false,TEXT("no job selected"));return;}
+  const S47SignalKept::FTake& K=J->AsHeard;
+  if(!K.Kept()){Tell(true,FString::Printf(TEXT("%s keeps nothing as heard (a take from before, not yet recorded, or recorded with the switch off): the reel plays it as before."),*J->Id),7);return;}
+  const FString Whole=S47SignalKept::Stretch(K,0.,K.Length),Marked=J->MarkStart>=0&&J->MarkEnd>=J->MarkStart?S47SignalKept::Stretch(K,J->MarkStart,J->MarkEnd):FString();
+  const FString Said=FString::Printf(TEXT("%s: %d of %d stretches kept, as heard %.2f. Whole take: %s.%s"),*J->Id,K.KeptCount(),S47SignalKept::Bins,K.Mean(0.f),*Whole,Marked.IsEmpty()?TEXT(""):*(FString(TEXT(" Marked: "))+Marked+TEXT(".")));
+  Tell(true,Said,10);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal kept: %s"),*Said);
+ });
+ E.AddFreeform(GK,TEXT("Throw the dials off the card, or back"),TEXT("with a job; GAIN past the card's top and the band past its widest: play the kept take at the reel deck, it must not change; again: the card's middle"),[this]
+ {
+  auto* F=Session();const FS47Profile* P=F?F->ConsoleProfile():nullptr;
+  if(!P||!M||!M->Story){Tell(false,TEXT("no job selected"));return;}
+  FS47Rx& Rx=M->Story->Rx;
+  const double Hot=FMath::Min(100.,P->Gain[1]+FMath::Max(4.,(P->Gain[1]-P->Gain[0])*.5)),Wide=FMath::Min(100.,P->Bw[1]+1.5*(P->Bw[1]-P->Bw[0])*.5+6.);
+  const bool bOff=FMath::Abs(Rx.Gain-Hot)<.01;
+  if(bOff){Rx.Gain=FMath::RoundToDouble((P->Gain[0]+P->Gain[1])*.5);Rx.Bandwidth=FMath::RoundToDouble((P->Bw[0]+P->Bw[1])*.5);}
+  else{Rx.Gain=Hot;Rx.Bandwidth=Wide;}
+  Tell(true,bOff?TEXT("The dials back at the card's middle. The kept take plays as it did before and after."):TEXT("GAIN past the card's top, the band past its widest: the live monitor clips and drowns. Play the kept take at the reel deck: it sounds and draws exactly as it was heard."),8);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal kept: dials %s (gain %.1f, band %.1f kHz)"),bOff?TEXT("back on the card"):TEXT("off the card"),Rx.Gain,Rx.Bandwidth);
+ });
+ E.AddFreeform(GK,TEXT("Hear a kept take: level HIGH 6-9 s, LOW 12-13.5 s"),TEXT("anywhere; the selected job's source (else the pulsar), 18 s as the reel plays a take kept with the level let wander: clipped, then sunk"),[this]
+ {
+  if(!M||!IsValid(M->Audio)){Tell(false,TEXT("no sound"));return;}
+  auto* F=Session();const FS47FreeformSession::FJob* J=F?F->CurrentJob():nullptr;
+  const int32 Src=J&&S47SignalBasis::Known(J->Source)?J->Source:1;
+  const FS47Profile& P=FS47Observing::Runs()[Src].P;
+  FS47Rx Card;Card.bPowered=true;Card.Frequency=P.F;Card.Gain=(P.Gain[0]+P.Gain[1])*.5;Card.Bandwidth=(P.Bw[0]+P.Bw[1])*.5;Card.Azimuth=(P.Az[0]+P.Az[1])*.5;
+  S47SignalKept::FTake K;K.Begin(Src,18.);
+  for(int32 Fr=0;Fr<1080;++Fr)
+  {
+   const double T=Fr/60.,Drift=T>=6.&&T<9.?1.:T>=12.&&T<13.5?-1.:0.;
+   const S47SignalInstrument::FHeard H=S47SignalInstrument::Dials(Card,P,Drift);
+   K.Add(T,FMath::Min(18.,T+1./60.),S47SignalInstrument::Clear(1.f,H,S47SignalInstrument::FMotion()),1.,Card.Gain,H.Bandwidth,H);
+  }
+  US47Audio* A=M->Audio;
+  S47SignalKept::Sounds(K,0.,18.,18.,1.f,[A](const S47SignalBasis::FSound& X){A->Beep(X.Hz,X.Len,X.Gain,float(X.At),X.Wave);});
+  for(const double At:{9.30,11.40,12.60})S47SignalKept::Tick(K,At,1.f,[A,At](const S47SignalBasis::FSound& X){A->Beep(X.Hz,X.Len,X.Gain,float(At+X.At),X.Wave);});
+  const FString Said=FString::Printf(TEXT("%s, as the reel plays a take kept with the level let wander: %s."),FS47Observing::Runs()[Src].Source,*S47SignalKept::Stretch(K,0.,18.));
+  Tell(true,Said,10);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal kept: a kept take scheduled, 18 s: %s"),*Said);
  });
 }

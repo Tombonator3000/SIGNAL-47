@@ -4,6 +4,7 @@
 #include "S47RxSearch.h"
 #include "S47SignalBasis.h"
 #include "S47SignalInstrument.h"
+#include "S47SignalKept.h"
 
 void US47Audio::ReceiverTextureStop(FReceiverTextureGraph& G)
 {
@@ -92,8 +93,12 @@ void US47Audio::ReceiverMonitorOff()
 }
 void US47Audio::MonitorReceiverRecording(const FString& SourceId,double Gain,double Bandwidth,double Quality,double Cursor,int32 TextureVersion)
 {
+ // SIGNAL-EXT-04 (S47SignalKept.h): the session's frame for the tape, a take kept as heard (the source's and the static's share at that
+ // stretch), taken every call so that it never outlives its frame; without it, or with the switch off, as before
+ double SignalMul=1.,NoiseMul=1.;
+ const bool bKept=S47SignalKept::TakeTape(SignalMul,NoiseMul)&&S47SignalKept::On()&&S47SignalBasis::SourceOfId(SourceId)>=0;
  if(Cursor<0){ReceiverRecordingOff();return;}
- ReceiverTextureFrame(ReceiverTape,SourceId,Gain,Bandwidth,Quality,Cursor,TextureVersion);
+ ReceiverTextureFrame(ReceiverTape,SourceId,Gain,Bandwidth,Quality,Cursor,TextureVersion,bKept?SignalMul:1.,bKept?NoiseMul:1.);
 }
 void US47Audio::ReceiverRecordingOff(){ReceiverTextureStop(ReceiverTape);}
 
