@@ -843,7 +843,7 @@ void FS47Attention::StepShafts(double Dt)
  const FVector From=ShaftFrom+FVector(0,16.*Rise,0);
  FS47OutsideLight::FFrame Frame;
  Frame.Aim=Chest;Frame.From=FS47OutsideLight::Swept(From,Chest,ShaftT);
- Frame.Color=FMath::Lerp(Own,FLinearColor(.95f,.96f,1.f),float(.35+.2*FMath::Sin(ShaftT*.7)));
+ Frame.Color=FS47OutsideLight::ColdFor(Chest,FMath::Lerp(Own,FLinearColor(.95f,.96f,1.f),float(.35+.2*FMath::Sin(ShaftT*.7))));
  Frame.K=ShaftsK(ShaftT,ShaftLiftT)*Strength;Frame.Seconds=ShaftT;Frame.bKeepLamps=true;
  Shafts->Show(Frame);
  // The air it shows in: thin and pale round them, over the rooms' own haze (as when being taken under a roof).

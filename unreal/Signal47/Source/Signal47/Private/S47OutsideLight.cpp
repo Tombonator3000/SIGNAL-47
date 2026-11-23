@@ -1,5 +1,6 @@
 #include "S47OutsideLight.h"
 #include "S47CalicheAccess.h"
+#include "S47FarmHouseV2.h"
 #include "S47Main.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
@@ -49,6 +50,9 @@ namespace
  TAutoConsoleVariable<int32> CvDouse(TEXT("s47.flood.Douse"),1,TEXT("The room's own lamps go out while it lasts."));
  TAutoConsoleVariable<float> CvOutsideShafts(TEXT("s47.look.OutsideShafts"),1.f,TEXT("T16-14: the massive light at SARO's windows in play, its strength: a visit held off with the lights on looks in at the windows first (S47Attention), and the big night seen from inside comes in at the windows that face it (S47BigNight), its shafts in the rooms' haze. 0: none, as before (d181)."));
 
+ TAutoConsoleVariable<float> CvCinemaCold(TEXT("s47.flood.CinemaCold"),1.f,TEXT("T16-14 v3: how much colder the massive light is inside the Plaza cinema (0 to 1): steel blue, red and green pulled down. 0: the same pale blue-white as everywhere (d181)."));
+ TAutoConsoleVariable<float> CvWindowReach(TEXT("s47.flood.WindowReach"),7.f,TEXT("T16-14: the old farmhouse's windows (V2, 0.9 m wide) are tried first, by a ray from the player through each glass, when the player is within this many metres of one. 0: only the ring's search, as before."));
+
  constexpr double DustHalfX=5.5,DustHalfY=1.5,DustHalfZ=5.5;
  constexpr double LampReachM=14,DustRoomM=14;
  constexpr int32 DustTracesPerFrame=40;
@@ -79,11 +83,45 @@ FVector FS47OutsideLight::Swept(const FVector& From,const FVector& Aim,double Se
  return From+Side*(Reach*FMath::Sin(Seconds*.42))+FVector(0,1,0)*(Reach*.35*FMath::Sin(Seconds*.29+1.));
 }
 
+FLinearColor FS47OutsideLight::ColdFor(const FVector& Chest,const FLinearColor& Base)
+{
+ const float K=FMath::Clamp(CvCinemaCold.GetValueOnGameThread(),0.f,1.f);
+ FString Id;FVector Here,Cinema;
+ if(K<=0.f||!S47CalicheAccess::RoomAt(Chest,Id)||!S47CalicheAccess::RoomMiddle(Id,Here)||!S47CalicheAccess::RoomMiddle(TEXT("Cinema"),Cinema)||FVector::DistSquared(Here,Cinema)>1.)return Base;
+ const FLinearColor Cold(Base.R*.62f,Base.G*.8f,FMath::Min(1.f,Base.B*1.08f),Base.A);
+ return FMath::Lerp(Base,Cold,K);
+}
+
 bool FS47OutsideLight::FindWayIn(US47Main* Main,const FVector& Chest,FVector& OutFrom)
 {
  if(!Main||!Main->Web||!Main->Web->GetWorld())return false;
  UWorld* World=Main->Web->GetWorld();
  const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47OutsideLightWayIn),true);
+ // The old farmhouse since its model swap (V2): its windows are 0.9 m wide, which the ring's 15 degree steps miss at 14 m (v1's were 1.8 m
+ // and the old box's plan was what the search was tried on). So a ray from the chest through each real glass on its own storey first, the
+ // source out along it, aimed through the glass's upper part so the shaft comes down a little.
+ const float WinReach=CvWindowReach.GetValueOnGameThread();
+ if(WinReach>0.f&&Main->Web->Area()==TEXT("saro")&&S47FarmHouseV2::Has())
+ {
+  const FVector Frame(-24,0,300); // the house's place in the SARO area (S47FarmHouse.cpp SaroFrame)
+  for(const FString& Name:S47FarmHouseV2::WindowNames())
+  {
+   S47FarmHouseV2::FWindowSpot Sp;
+   if(!S47FarmHouseV2::WindowSpot(Name,Sp)||!Sp.bReal)continue;
+   const FVector Glass=Sp.Glass+Frame;
+   if(FMath::Abs(Glass.Y-Chest.Y)>2.2||FVector2D::Distance(FVector2D(Glass.X,Glass.Z),FVector2D(Chest.X,Chest.Z))>WinReach)continue;
+   const FVector Through=Glass+FVector(0,Sp.Height*.3,0);
+   const FVector Dir=(Through-Chest).GetSafeNormal();
+   if(FVector::DotProduct(Dir,Sp.Outward)<.3)continue;
+   for(const double Dist:{14.,20.,28.})
+   {
+    const FVector Try=Through+Dir*Dist;
+    if(Try.Y<Chest.Y+.8||!ClearLine(World,Query,Try,Chest))continue;
+    OutFrom=Try;
+    return true;
+   }
+  }
+ }
  for(const double Dist:{20.,14.,28.})for(const double Up:{7.,4.5,2.5,10.})for(int32 I=0;I<24;++I)
  {
   const double A=I*UE_DOUBLE_PI/12+.13;
