@@ -477,20 +477,31 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
  // F10 of d188 (Tom's «teatralsk»): at their scanned size (1 m and 1.2 m) anywhere round the outcrop, 40 to 60 m off the road, they were
  // ten pixels in a picture from the road. Now on the outcrop's side toward the road (within 75 degrees of it), cactus 11 at 1.1 to 1.5
  // times its size (1.1 to 1.5 m), the branch cactus at 1.4 to 1.9 (1.6 to 2.2 m), five and three round each, 4 to 12 m out.
+ // F10 of d190 (Tom's pictures): the branch cactus is a saguaro, which grows only in the Sonoran desert (Arizona), not in New Mexico, as
+ // no Joshua tree (MODELLER.md). It is not loaded or stood unless s47.look.Fab1123Saguaro is 1 as the world begins; its three spots round
+ // each outcrop go to cactus 11 at cactus 11's size (S47Fab1123::OutcropCactus), from the same draws, so nothing else moves.
  FFamily Fab23[]={{TEXT("Fab1123_Cactus11"),9000,false},{TEXT("Fab1123_BranchCactus"),9000,false}};
  {
+  const bool bSaguaro=S47Fab1123::Saguaro();
   Fab23[0].Mesh=S47Fab1116::Mesh(S47Fab1116::EMesh::Cactus)?nullptr:S47Fab1123::Mesh(S47Fab1123::EMesh::Cactus11);
-  Fab23[1].Mesh=S47Fab1123::Mesh(S47Fab1123::EMesh::BranchCactus);
-  const struct { int32 Family,Count; float From,To,Small,Large; } Plan23[]={{0,5,4.f,11.f,1.1f,1.5f},{1,3,5.f,12.f,1.4f,1.9f}};
+  Fab23[1].Mesh=bSaguaro?S47Fab1123::Mesh(S47Fab1123::EMesh::BranchCactus):nullptr;
+  const struct { S47Fab1123::EMesh Plant; int32 Count; float From,To,Small,Large; } Plan23[]={
+   {S47Fab1123::EMesh::Cactus11,5,4.f,11.f,1.1f,1.5f},{S47Fab1123::EMesh::BranchCactus,3,5.f,12.f,1.4f,1.9f}};
   for(int32 I=0;I<UE_ARRAY_COUNT(Clusters);++I)
   {
    const auto& C=Clusters[I];FRandomStream FabR(47261123+I*977);
    const double Toward=C.X<0?0.:PI; // the road (x 0) as seen from the outcrop
-   for(const auto& Step:Plan23)for(int32 N=0;N<Step.Count;++N)
+   for(const auto& Step:Plan23)
    {
-    const double A=Toward+FabR.FRandRange(-1.3f,1.3f),D=FabR.FRandRange(Step.From,Step.To),S=FabR.FRandRange(Step.Small,Step.Large),Yaw=FabR.FRandRange(0.f,360.f);
-    const double X=C.X+FMath::Cos(A)*D,Z=C.Z+FMath::Sin(A)*D;
-    Place(Fab23[Step.Family],X,Z,S,Yaw,Families,X<0?-1.:1.);
+    // (the plant that stands in this row's spots, at the size of its own row)
+    const int32 Kind=S47Fab1123::OutcropCactus(Step.Plant,bSaguaro)==S47Fab1123::EMesh::BranchCactus?1:0;
+    const auto& Sized=Plan23[Kind];
+    for(int32 N=0;N<Step.Count;++N)
+    {
+     const double A=Toward+FabR.FRandRange(-1.3f,1.3f),D=FabR.FRandRange(Step.From,Step.To),S=FabR.FRandRange(Sized.Small,Sized.Large),Yaw=FabR.FRandRange(0.f,360.f);
+     const double X=C.X+FMath::Cos(A)*D,Z=C.Z+FMath::Sin(A)*D;
+     Place(Fab23[Kind],X,Z,S,Yaw,Families,X<0?-1.:1.);
+    }
    }
   }
  }
