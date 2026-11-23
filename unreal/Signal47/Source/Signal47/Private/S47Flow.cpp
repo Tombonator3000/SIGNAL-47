@@ -646,7 +646,6 @@ void US47Flow::Boot()
 	// the station behind it is as the night begins (the Prologue's constructor resets it)
 	if (M->Audio) M->Audio->Stop(TEXT("room"), 0.f);
 	if (M->RoomLights) M->RoomLights->Stop();
-	if (M->Observing) M->Observing->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -1113,7 +1112,6 @@ void US47Flow::StartGame(const FStart& O)
  bDeathShown=false;
 	bStarting = true;
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
-	if (M->Observing) M->Observing->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -1279,7 +1277,6 @@ void US47Flow::StartGame(const FStart& O)
  }
  if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
  // Before SC01: its normal round counts the evening schedule as part of the work.
- if (!bFreeform && M->Observing) M->Observing->Begin(S47J::Obj(O.State,TEXT("observing")),!O.State.IsValid() && O.Jump.IsEmpty());
  if (!bFreeform && M->Horror) M->Horror->Begin(S47J::Obj(O.State,TEXT("horror")),!O.State.IsValid() && O.Jump.IsEmpty());
 
  S47FarmWorld::Reconcile(M);
@@ -1357,7 +1354,6 @@ void US47Flow::LeavePlay()
 	if (M->Away) M->Away->Leave(false);
 	// motelTv, roadside, townEvents (S47TownLayer)
 	if (M->TownLayer) M->TownLayer->Leave(false);
-	if (M->Observing) M->Observing->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -1393,7 +1389,6 @@ void US47Flow::ToTitle()
 	if (M->Away) M->Away->Leave(true);
 	// motelTv, roadside (S47TownLayer)
 	if (M->TownLayer) M->TownLayer->Leave(true);
-	if (M->Observing) M->Observing->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -1689,7 +1684,7 @@ FS47PauseOpts US47Flow::Settings()
 {
 	FS47PauseOpts O;
 	O.bCharacters = bCharacters;
-	O.OnCharacters = [this](bool V) { bCharacters = V; if (M->TownLayer && M->TownLayer->Caliche->NpcDialogue) M->TownLayer->Caliche->NpcDialogue->SetEnabled(V); if (M->Observing) M->Observing->SetCharacterVoicesEnabled(V); if (M->Audio) { M->Audio->bCharacterVoices = V; if (!V) M->Audio->StopPhoneCalls(); } StoreSet(TEXT("characterVoices"), V); };
+	O.OnCharacters = [this](bool V) { bCharacters = V; if (M->TownLayer && M->TownLayer->Caliche->NpcDialogue) M->TownLayer->Caliche->NpcDialogue->SetEnabled(V); if (M->Audio) { M->Audio->bCharacterVoices = V; if (!V) M->Audio->StopPhoneCalls(); } StoreSet(TEXT("characterVoices"), V); };
 	O.bArtBell = bArtBell;
 	O.OnArtBell = [this](bool V) { bArtBell = V; if (M->TownLayer && M->TownLayer->Caliche->EarlDialogue) M->TownLayer->Caliche->EarlDialogue->SetEnabled(V); if (M->Radio) M->Radio->SetHostVoice(V); StoreSet(TEXT("artBellRadioHost"), V); };
 	O.bRadioCast = bRadioCast;
@@ -2110,7 +2105,7 @@ S47J::FObj US47Flow::GameState()
 	{
 		State->SetField(TEXT("meteorPassage"), M->Life->PassageSave());
 	}
-	if (M->Observing && M->Observing->Enabled()) S47J::Set(State,TEXT("observing"),M->Observing->Save()); else State->RemoveField(TEXT("observing"));
+	State->RemoveField(TEXT("observing")); // STORY-OUT-20261123: the Story evening's observing schedule is gone; an old save's field is dropped, as Freeform always did
 	// G2-20261119: the spine (SC04, SC08, SC11) is gone; an old save's "spine" is kept as it was (read by nothing).
  // Otherwise retain Carry's exact unknown JSON value; disabling an unsupported version must not erase it.
 	if (M->Horror && M->Horror->Enabled()) S47J::Set(State,TEXT("horror"),M->Horror->Save());

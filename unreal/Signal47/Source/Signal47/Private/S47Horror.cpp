@@ -19,7 +19,6 @@
 #include "S47Album.h"
 #include "S47Night.h"
 #include "S47Substation.h"
-#include "S47Observing.h"
 #include "Framework/Application/SlateApplication.h"
 
 namespace
@@ -122,9 +121,8 @@ void FS47Horror::Begin(const S47J::FObj& Saved,bool bNewCase)
 }
 bool FS47Horror::NormalComplete() const
 {
- // A new evening's schedule is part of the normal work: the window is not armed before 23:00.
  return bEnabled && M && M->FieldCamera && M->FieldCamera->bHave && !ReferencePhoto.IsEmpty() && bEast && bCorridor && bBaseline &&
-  Visual && Visual->LampChangeChecked() && Visual->ScreenChecked() && !(M->Observing && M->Observing->Pending());
+  Visual && Visual->LampChangeChecked() && Visual->ScreenChecked();
 }
 // The SC02 meeting holds the night's older events (abduction, truck taking) while the player is at the site.
 bool FS47Horror::Busy() const {return bEnabled && Visual && (Visual->WindowPhase()==1 || bWorldCall || Pack.CurrentScene() || (SC02==ESC02::Encounter && AtSite()) || (SC03 && SC03->Busy()));}
@@ -403,8 +401,6 @@ FString FS47Horror::Objective() const
   return TEXT("CALICHE JUNCTION // KEEP SOLID COVER BETWEEN YOU AND THE BODY. REACH THE SERVICE TRUCK OUTSIDE THE FENCE AND DRIVE");
  }
  if(!M->FieldCamera || !M->FieldCamera->bHave)return TEXT("EVENING ROUND // COLLECT THE CAMERA BESIDE THE EAST DOOR");
- // The scheduled SARO work precedes the later window/door round.
- if(M->Observing && M->Observing->Active())return M->Observing->Objective();
  if(!bEast || !bCorridor)
  {
   // A door left open (a save, or opened from outside) gives no inside opening; say what to do (FIX-06).
@@ -438,7 +434,6 @@ TArray<FS47Task> FS47Horror::Tasks() const
  TArray<FS47Task> Out={{TEXT("Collect the field camera"),M->FieldCamera && M->FieldCamera->bHave},
  {TEXT("Open the service door and the visitor entrance from inside"),bEast && bCorridor},
  {TEXT("Check the normal receiver reference"),bBaseline}};
- if(M->Observing && bBaseline)Out.Append(M->Observing->Tasks());
  Out.Append({{TEXT("Take an instant-back reference of the marked lamp"),!ReferencePhoto.IsEmpty()},
  {TEXT("Switch the lamp off and on through the glass, then check it behind the shade"),Visual->LampChangeChecked() && Visual->ScreenChecked()},
  {TEXT("Check the window and its outside marks"),Visual->MarksChecked()}});

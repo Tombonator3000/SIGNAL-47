@@ -46,7 +46,6 @@
 #include "S47ArrayOrbsTest.h"
 #include "S47SiegeTest.h"
 #include "S47Horror.h"
-#include "S47Observing.h"
 #include "S47DevEvents.h"
 #include "S47Rhythm.h"
 #include "S47Evening.h"
@@ -150,7 +149,6 @@ void US47Main::Step(double Dt)
 	S47Thoughts::Step(this, Dt); S47LocationCards::Step(this, Dt); // UI-20261112 (Tom): the thoughts that wait and 02:00; the location card of a place just come to
 	if (!bFree && Evening) Evening->Step(Dt);
 	if (Office) Office->Step(Dt); // Doors, drawers and room visibility also update in Freeform.
-	if (!bFree && Observing) Observing->Step(Dt);
 	if (!bFree && Horror) Horror->Step(Dt);
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);

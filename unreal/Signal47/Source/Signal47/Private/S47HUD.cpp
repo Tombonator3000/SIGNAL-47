@@ -832,7 +832,6 @@ void AS47HUD::Start()
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
 		M->SiegeTest = MakeShared<FS47SiegeTest>(M); // SCEN-SIEGE-20261122
-		M->Observing = MakeShared<FS47Observing>(M);
 		M->Horror = MakeShared<FS47Horror>(M);
 		M->FreeformInWorldTest = MakeShared<FS47FreeformInWorldTest>(M);
 		M->FreeformTest = MakeShared<FS47FreeformTest>(M);
@@ -927,7 +926,7 @@ void AS47HUD::Use(const FString& Id)
 	if (Modal.IsValid()) return;
 	UE_LOG(LogS47HUD, Display, TEXT("S47: used %s"), *Id);
 	S47PlayLog::Use(US47Main::Get(this), Id); // PLAYLOG-20261115
-	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Observing && M->Observing->Use(Id)) && !(M->Horror && M->Horror->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
+	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Horror && M->Horror->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
 	else if (Story.IsValid()) Story->Use(Id);
 }
 

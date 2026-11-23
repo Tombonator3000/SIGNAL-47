@@ -23,7 +23,6 @@
 #include "S47Walker.h"
 #include "S47Geo.h"
 #include "Containers/Ticker.h"
-#include "S47Observing.h"
 #include "S47UI.h"
 #include "S47Web.h"
 #include "S47Yard.h"
@@ -101,15 +100,12 @@ FS47DecoderDesk::FS47DecoderDesk(FS47DecoderDeskDeps InD) : D(MoveTemp(InD))
 			if (!Life.IsValid()) return FString();
 			if (const auto* M = US47Main::Get(D.Room.Get()); M && M->IsFreeform() && M->Freeform)
 				if (const FString L = M->Freeform->Label(TEXT("decoder")); !L.IsEmpty()) return L;
-			if (const auto* M = US47Main::Get(D.Room.Get()); M && M->Observing)
-				if (const FString L = M->Observing->Label(TEXT("decoder")); !L.IsEmpty()) return L;
 			return Label();
 		};
 		I.Use = [this, Life]
 		{
 			if (!Life.IsValid()) return;
 			if (const auto* M = US47Main::Get(D.Room.Get()); M && M->IsFreeform() && M->Freeform && M->Freeform->Use(TEXT("decoder"))) return;
-			if (const auto* M = US47Main::Get(D.Room.Get()); M && M->Observing && M->Observing->Use(TEXT("decoder"))) return;
 			Use();
 		};
 		// (Unreal: the closer look at the bought unit, not story/looks.ts's deck behind smoked plastic)
@@ -291,9 +287,8 @@ UTexture* FS47DecoderDesk::CanvasMap() const
 void FS47DecoderDesk::Update(double Dt)
 {
 	const auto* Main = US47Main::Get(D.Room.Get());
-	const auto* Obs = Main && Main->Observing ? Main->Observing.Get() : nullptr;
 	const auto* Free = Main && Main->IsFreeform() && Main->Freeform ? Main->Freeform.Get() : nullptr;
-	const bool bObservingAudio = (Free && !Free->AudioDisplay().IsEmpty()) || (Obs && !Obs->AudioDisplay().IsEmpty());
+	const bool bObservingAudio = Free && !Free->AudioDisplay().IsEmpty();
 	if (Player.IsValid()) Player->Update();
 	// (Unreal only) the answer's timeline and the developer's run of it; the bought unit's needles, display
 	// and page, whoever has the deck
@@ -312,7 +307,7 @@ void FS47DecoderDesk::Update(double Dt)
 	{
 		const double Mine = Player.IsValid() ? Player->TakeLevel() : 0.0;
 		const double Reel047 = D.ReelLevel ? D.ReelLevel() : 0.0;
-		const double ObservingLevel = Free ? Free->AudioLevel() : bObservingAudio ? Obs->AudioLevel() : 0.0;
+		const double ObservingLevel = Free ? Free->AudioLevel() : 0.0;
 		KitPtr->Update(Dt, FMath::Max3(Mine, Reel047, ObservingLevel), CanvasMap());
 		KitPtr->ShowPage(PageThere());
 		// (the developer's runs: the level and the needles in the log, for the meters' calibration)
@@ -336,8 +331,6 @@ FString FS47DecoderDesk::ScreenLine() const
 {
 	if (const auto* M = US47Main::Get(D.Room.Get()); M && M->IsFreeform() && M->Freeform)
 		if (const FString Line = M->Freeform->AudioDisplay(); !Line.IsEmpty()) return Line;
-	if (const auto* M = US47Main::Get(D.Room.Get()); M && M->Observing)
-		if (const FString Line = M->Observing->AudioDisplay(); !Line.IsEmpty()) return Line;
 	if (!(D.Locked && D.Locked())) return TEXT("NO TAPE");
 	// (Unreal only) the answer as it comes back, then the wire off the end of tape B
 	if (Answering()) return AnswerT < Ans.Wire() ? TEXT("ANSWER") : AnswerT < Ans.Cut() ? TEXT("TAPE A 1947") : TEXT("TAPE A  ----");
@@ -353,12 +346,6 @@ void FS47DecoderDesk::DrawScreen()
 	Pic.Line = ScreenLine();
 	// (Unreal: a key's note lights its bar while nothing plays, S47Decoder.h Key)
 	Pic.Cur = Player.IsValid() && !(Answering() && AnswerT >= Ans.Wire()) ? Player->Current : -1;
-	if (const auto* M = US47Main::Get(D.Room.Get()); M && M->Observing && !M->Observing->AudioDisplay().IsEmpty())
-	{
-		Pic.bLocked = true;
-		const double Level = M->Observing->AudioLevel();
-		Pic.Cur = Level > .01 ? FMath::Clamp(FMath::RoundToInt(Level * 10), 0, 10) : -1;
-	}
 	if (const auto* M = US47Main::Get(D.Room.Get()); M && M->IsFreeform() && M->Freeform && !M->Freeform->AudioDisplay().IsEmpty())
 	{ Pic.bLocked=true; const double Level=M->Freeform->AudioLevel(); Pic.Cur=Level>.01?FMath::Clamp(FMath::RoundToInt(Level*10),0,10):-1; }
 	Widget->P = Pic;

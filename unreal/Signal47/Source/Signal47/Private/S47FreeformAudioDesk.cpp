@@ -2,7 +2,6 @@
 #include "S47Script.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
-#include "S47Observing.h"
 #include "S47Story.h"
 #include "S47Main.h"
 #include "S47Web.h"
@@ -44,10 +43,9 @@ bool FS47FreeformAudioDesk::SelfTest(TArray<FString>& Lines)
  // review 14 Nov (B3): one name for the station's tape in each flow, on the key, the readout and the toast that sends the player to it
  const bool bNames=FString(SourceName(0,true))==TEXT("ORIGINAL")&&FString(SourceName(0,false))==TEXT("ORIGINAL")&&FString(SourceName(1,true))==TEXT("REFERENCE")&&FString(SourceName(1,false))==TEXT("CONTROL");
  const bool bKeys=FString(Captions[0])==SourceName(0,false)&&FString(Captions[1])==SourceName(1,false)&&FString(Actions[1])==TEXT("control");
- const FString Toast=FS47Observing::DeckToast();
- const bool bToast=Toast.Contains(FString(TEXT("ORIGINAL / "))+SourceName(1,false))&&Toast.Contains(TEXT("wall table"))&&!Toast.Contains(TEXT("telephone"))&&!Toast.Contains(TEXT("REFERENCE"));
- Lines.Add(FString::Printf(TEXT("%s audio desk: the station's tape is REFERENCE in Freeform's plain anomaly flow and CONTROL in Story's, on the key (built as %s, renamed per flow), the readout and Story's toast (\"%s\")"),bNames&&bKeys&&bToast?TEXT("PASS"):TEXT("FAIL"),Captions[1],*Toast));
- return bNames&&bKeys&&bToast;
+ // (STORY-OUT-20261123: Story's toast for the deck went with its observing schedule)
+ Lines.Add(FString::Printf(TEXT("%s audio desk: the station's tape is REFERENCE in Freeform's plain anomaly flow and CONTROL otherwise, on the key (built as %s, renamed per flow) and the readout"),bNames&&bKeys?TEXT("PASS"):TEXT("FAIL"),Captions[1]));
+ return bNames&&bKeys;
 }
 TSharedPtr<FS47FreeformAudioDesk> FS47FreeformAudioDesk::Shared(US47Main* Main)
 {
@@ -62,7 +60,7 @@ bool FS47FreeformAudioDesk::Live()const
 bool FS47FreeformAudioDesk::Ready()const
 {
  if(!bActive||!bBuilt||!Live())return false;
- return M->IsFreeform()?M->Freeform&&M->Freeform->Active():M->Observing&&M->Observing->WorkEnabled()&&M->Observing->Active();
+ return M->IsFreeform()&&M->Freeform&&M->Freeform->Active(); // (STORY-OUT-20261123: the Story evening's work order had it too)
 }
 bool FS47FreeformAudioDesk::Powered()const
 {
@@ -200,7 +198,7 @@ FString FS47FreeformAudioDesk::Label(const FString& Id)const
  if(I==7)return TEXT("Select next listening reference");
  if(I==8)return Reference&&Reference->Playing()?TEXT("Stop reference playback"):TEXT("Play selected listening reference");
  if(I==9)return TEXT("Stop reference playback");
- if(I==2)return (M->IsFreeform()?M->Freeform->AudioPlaying():M->Observing->AudioPlaying())?TEXT("Stop tape playback"):TEXT("Play selected recording");
+ if(I==2)return M->Freeform->AudioPlaying()?TEXT("Stop tape playback"):TEXT("Play selected recording");
  if(I==1&&PlainNow())return TEXT("Select the station reference"); // review 14 Nov (B3)
  static const TCHAR* Labels[]={TEXT("Select original recording"),TEXT("Select independent control"),TEXT("Play selected recording"),TEXT("Rewind selected tape"),TEXT("Mark start on the original"),TEXT("Mark end on the original"),TEXT("Retain measured comparison / then register at OPS")};
  return Labels[I];
@@ -217,7 +215,6 @@ bool FS47FreeformAudioDesk::Use(const FString& Id)
   // Reference playback has its own transport; comparison cursors, marks, heard
   // coverage and retained conclusions remain owned by the original/control deck.
   if(Free){if(M->Freeform->AudioPlaying()||M->Freeform->AudioPreparing())M->Freeform->AudioAction(TEXT("pause"));}
-  else if(M->Observing->AudioPlaying())M->Observing->AudioAction(TEXT("pause"));
   if(!Reference&&M->Audio)Reference=MakeShared<FS47ReceiverSound>(M->Audio,M->Audio->Spatial(Anchor+FVector(0,.12,0),.65));
   bReferenceView=true;
   if(Reference)
@@ -228,14 +225,14 @@ bool FS47FreeformAudioDesk::Use(const FString& Id)
   return true;
  }
  if(Reference)Reference->Stop();bReferenceView=false;
- if(Free)M->Freeform->OpenAudio();else M->Observing->OpenAudioComparison();
- const bool Playing=Free?(M->Freeform->AudioPlaying()||M->Freeform->AudioPreparing()):M->Observing->AudioPlaying();
+ if(Free)M->Freeform->OpenAudio();
+ const bool Playing=Free&&(M->Freeform->AudioPlaying()||M->Freeform->AudioPreparing());
  const FString Action=I==2?(Playing?TEXT("pause"):TEXT("play")):I==6?TEXT("confirm"):Actions[I];
  if(I==3&&Free)M->Freeform->SeekAudio(0);
- else Accepted=Free?M->Freeform->AudioAction(Action):M->Observing->AudioAction(I==3?TEXT("rewind"):Action);
+ else Accepted=Free&&M->Freeform->AudioAction(Action);
  if(IsValid(M->UI))
  {
-  const FString Feedback=Free?M->Freeform->FeedbackText():M->Observing->AudioFeedbackText();
+  const FString Feedback=Free?M->Freeform->FeedbackText():FString();
   if(!Accepted)M->UI->Toast(Feedback.IsEmpty()?(Free?TEXT("Nothing unusual on tape yet. An unusual take is recorded at the receiver first."):TEXT("Retain an anomalous original and complete its independent control before comparing.")):Feedback,4);
   // (Freeform's RETAIN says its one next step itself, FS47FreeformSession::AudioAction; REEL-DIRECT-20261114: it registers a plain anomaly there)
  }
@@ -245,7 +242,7 @@ void FS47FreeformAudioDesk::Step(double Dt)
 {
  if(!bActive||!Live()){if(Reference)Reference->Stop();return;}
  if(!bBuilt){if(!Build())return;BindControls();}
- const bool EvidencePlaying=M->IsFreeform()?M->Freeform&&M->Freeform->AudioPlaying():M->Observing&&M->Observing->AudioPlaying();
+ const bool EvidencePlaying=M->IsFreeform()&&M->Freeform&&M->Freeform->AudioPlaying();
  if(Reference)Reference->Step(ListeningPosition()&&!EvidencePlaying&&!M->bPausedByMenu&&(!M->ModalOpen()||(M->IsFreeform()&&M->Freeform&&M->Freeform->TapePanelOpen()))&&M->Story&&!M->Story->IsCinematic(),M->Audio&&M->Audio->Ctx?M->Audio->Ctx->CurrentTime():0);
  const bool Shown=Ready()&&M->Web->Area()==TEXT("saro");Show(Shown);if(!Shown)return;
  if(DueMat.IsValid())
@@ -263,10 +260,6 @@ void FS47FreeformAudioDesk::Step(double Dt)
  {
   const auto& F=*M->Freeform;const auto* J=F.CurrentJob();Source=F.AudioSource();Cursor=F.AudioPosition();Playing=F.AudioPlaying();
   if(J){HeardO=J->OriginalCovered;HeardC=J->ControlCovered;MarkIn=J->MarkStart;MarkOut=J->MarkEnd;Control=J->ControlAt;Reviewed=J->bAudioReviewed;Original=J->bAnomaly&&J->Stage>=FS47FreeformSession::EJobStage::Chart;} // D45-20261110: on tape from the end of the take
- }
- else
- {
-  const auto& O=*M->Observing;Source=O.AudioSource();Cursor=O.AudioPosition();Playing=O.AudioPlaying();Reviewed=O.AudioReviewed();HeardO=O.AudioHeard(0);HeardC=O.AudioHeard(1);MarkIn=O.AudioMarkedStart();MarkOut=O.AudioMarkedEnd();Control=O.ControlElapsed();Original=O.LoopStage()>=FS47Observing::ELoopStage::Rack;
  }
  FString Line=Powered()?FString::Printf(TEXT("%s / %s / %s s\nHEARD TAKE %s/18  REF %s/8\nMARK %s - %s / %s"),SourceName(Source,false),Playing&&ListeningPosition()?TEXT("PLAY"):TEXT("STOP"),*S47Script::TapeSeconds(Cursor,1,true,true),*S47Script::TapeSeconds(HeardO,1,true),*S47Script::TapeSeconds(HeardC,1,true),*(MarkIn<0?FString(TEXT("--.-")):S47Script::TapeSeconds(MarkIn)),*(MarkOut<0?FString(TEXT("--.-")):S47Script::TapeSeconds(MarkOut)),Reviewed?TEXT("RETAINED"):TEXT("COMPARE")):TEXT("NO POWER\nRESTORE FEEDER OR GENERATOR");
  if(Powered()&&!Original)Line=TEXT("NO RETAINED ANOMALOUS ORIGINAL\nCOLLECT ITS CHART AT THE PRINTER\nTHEN RECORD A RACK CONTROL");

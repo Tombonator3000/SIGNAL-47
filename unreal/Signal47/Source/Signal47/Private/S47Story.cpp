@@ -1,7 +1,6 @@
 #include "S47Story.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
-#include "S47Observing.h"
 #include "S47Horror.h"
 #include "S47HorrorSC03.h"
 #include "S47Evening.h"
@@ -348,9 +347,6 @@ FString AS47Story::Label(const FString& Id) const
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform)
 		if (const FString L = Main->Freeform->Label(Id); !L.IsEmpty()) return L;
-	// SARO evening work borrows the rack and terminals before the ordinary labels return.
-	if (const auto* M = US47Main::Get(this); M && M->Observing)
-		if (const FString L = M->Observing->Label(Id); !L.IsEmpty()) return L;
 	if (Id == TEXT("logbook")) if (const auto* M=US47Main::Get(this); M && M->Anomaly && M->Evening && M->Evening->Enabled() && M->Evening->Pack.Flag(TEXT("handover_done"))) return TEXT("Shift folder / compare local records");
 	if (Id == TEXT("logbook")) return bLogRead ? TEXT("Read the shift log") : TEXT("Read Dale's shift log");
 	if (Id == TEXT("workOrder")) return TEXT("Read the work order");
@@ -577,10 +573,6 @@ void AS47Story::PowerUp(bool bInstant)
 void AS47Story::ConsoleAzimuth()
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform()) return;
-	// Scheduled workstation observations own physical pointing at the tracking
-	// terminal. Receiver tuning must not overwrite their source elevation.
-	const US47Main* M = US47Main::Get(this);
-	if (M && M->Observing && M->Observing->WorkEnabled() && M->Observing->Active()) return;
 	PointDishes(Rx.Azimuth, SurveyEl, 9);
 }
 
@@ -588,7 +580,6 @@ const FS47Profile& AS47Story::ConsoleProfile() const
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform)
 		if (const auto* P = Main->Freeform->ConsoleProfile()) return *P;
-	if (const auto* M = US47Main::Get(this); M && M->Observing) if (const FS47Profile* P = M->Observing->ConsoleProfile()) return *P;
 	return Rx.Profile();
 }
 
@@ -599,7 +590,6 @@ void AS47Story::ConsoleAction()
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform) { Main->Freeform->StartAcquisition(); return; }
  if (FeederOutage()) { Rx.Status = TEXT("FEEDER OUT / K3 OPEN / ARRAY DRIVE DEAD"); return; }
 
-	if (const auto* M = US47Main::Get(this); M && M->Observing && M->Observing->ConsoleAction()) return;
 	if (!Rx.Pass()) { Rx.Status = TEXT("NO LOCK  /  ADJUST PARAMETERS"); return; }
 	StagePassed();
 }
