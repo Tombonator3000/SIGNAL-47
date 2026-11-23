@@ -60,6 +60,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Text/STextBlock.h"
+#include "S47TownMapDev.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47DevFreeform,Log,All);
 
@@ -1921,6 +1922,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddOmens(E);
  AddMapLog(E);
  AddTown(E);
+ S47TownMapDev::Add(E, M); // PCG-CALICHE-20261123: F10 "Town map (M4)"
  AddWeather(E);
  AddPhysics(E);
  AddLooks(E);
