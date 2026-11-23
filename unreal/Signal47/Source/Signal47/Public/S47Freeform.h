@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47CaptureSound.h"
+#include "S47SignalKept.h"
 #include "S47Journal.h"
 #include "S47Rx.h"
 #include "S47FreeformJobs.h"
@@ -43,6 +44,11 @@ public:
   S47CaptureSound::FTrack CaptureOriginal,CaptureControl;
   int32 RecordingSoundVersion=0;
   double RecordingGain=0,RecordingBandwidth=0,RecordingQuality=0;
+  // SIGNAL-EXT-04 (S47SignalKept.h): the take as the receiver heard it while it was written, stretch by stretch (how clearly, the dials'
+  // shaping, the texture's levels), for every card source: the reel deck, its trace, needles and spectrogram and the kept marks play and
+  // show it so, whatever the dials say later. Saved as "asHeard" (optional: a take from before, or written with s47.signal.KeptAsHeard 0,
+  // has none and plays as before).
+  S47SignalKept::FTake AsHeard;
   double ChartFeed=0, PacketFeed=0, DuplicateFeed=0; // Physical printer seconds; retained across Continue.
   TArray<double> TraceTicks;
   bool bLegacyTrace=false;
