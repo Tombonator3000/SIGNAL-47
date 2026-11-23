@@ -54,23 +54,35 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
   const bool bOn = FS47StationLook::ToggleExposure();
   Tell(true, bOn ? TEXT("Gas station shop: the tubes down, whiter, their glow and the cooler's softer.") : TEXT("Gas station shop: the light as before."), 4);
  });
+ // GAS-COOL-20261123 (GAS-STATION-LIFT-02): the shop's cool tubes and its own photograph drawn at last (S47StationLook.h FCool), on and
+ // off in a group of its own
+ E.AddFreeform(TEXT("Gas cool"), TEXT("Gas station shop cool: on / off"), TEXT("the tubes cool white and the shop's own grade drawn (the sky kept), or exactly as d184 (s47.look.GasCool 1/0; .Light .Grade 0..1 in the console); nothing saved"), [this]
  {
+  const bool bOn = FS47StationLook::ToggleCool();
+  Tell(true, bOn ? TEXT("Gas station shop: cool white tubes, the shop's own photograph drawn (the star sky kept).") : TEXT("Gas station shop: the light and picture as d184."), 4);
+ });
+ {
+  // Each view three times: before both (d184's before), d184's after (the exposure only) and GAS-COOL's (the exposure and the cool), so
+  // the sweep gives aisles 000-002 and counter 003-005 and ends on both on (the defaults).
   static const TCHAR* const GasGroup = TEXT("Gas station shop (M6)");
-  struct FGasView { const TCHAR* Label; const TCHAR* Note; double X, Z, Yaw, Pitch; double Exposure; };
+  struct FGasView { const TCHAR* Label; const TCHAR* Note; double X, Z, Yaw, Pitch; double Exposure, Cool; };
   static const FGasView GasViews[] = {
-   { TEXT("Gas shop, the aisles: before"), TEXT("02:00 inside the door, looking over the aisles to the back (Tom's target_room); s47.look.GasExposure 0"), 7982.3, 2067.3, 2.19, -0.12, 0 },
-   { TEXT("Gas shop, the aisles: after"), TEXT("the same, s47.look.GasExposure 1"), 7982.3, 2067.3, 2.19, -0.12, 1 },
-   { TEXT("Gas shop, the counter: before"), TEXT("02:00 behind the aisles, looking at the counter and the night window (Tom's target_counter); s47.look.GasExposure 0"), 7980.7, 2076.6, -0.32, -0.2, 0 },
-   { TEXT("Gas shop, the counter: after"), TEXT("the same, s47.look.GasExposure 1"), 7980.7, 2076.6, -0.32, -0.2, 1 },
+   { TEXT("Gas shop, the aisles: before"), TEXT("02:00 inside the door, looking over the aisles to the back (Tom's target_room); s47.look.GasExposure 0, s47.look.GasCool 0"), 7982.3, 2067.3, 2.19, -0.12, 0, 0 },
+   { TEXT("Gas shop, the aisles: after"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 0 (d184's after)"), 7982.3, 2067.3, 2.19, -0.12, 1, 0 },
+   { TEXT("Gas shop, the aisles: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1 (GAS-STATION-LIFT-02)"), 7982.3, 2067.3, 2.19, -0.12, 1, 1 },
+   { TEXT("Gas shop, the counter: before"), TEXT("02:00 behind the aisles, looking at the counter and the night window (Tom's target_counter); s47.look.GasExposure 0, s47.look.GasCool 0"), 7980.7, 2076.6, -0.32, -0.2, 0, 0 },
+   { TEXT("Gas shop, the counter: after"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 0 (d184's after)"), 7980.7, 2076.6, -0.32, -0.2, 1, 0 },
+   { TEXT("Gas shop, the counter: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1 (GAS-STATION-LIFT-02)"), 7980.7, 2076.6, -0.32, -0.2, 1, 1 },
   };
   for (const FGasView& V : GasViews)
    E.AddFreeform(GasGroup, V.Label, V.Note, [this, &V]
    {
     FS47StationLook::SetExposureMaster(V.Exposure);
+    FS47StationLook::SetCoolMaster(V.Cool);
     FStage S; S.From = 2; S.To = 3.5; S.Area = TEXT("diner"); S.Yaw = V.Yaw; S.Pitch = V.Pitch;
     const FVector2D At(V.X, V.Z);
     S.Where = [At] { return At; };
-    Go(S, [this, &V] { After(1.2, [this, &V] { Tell(true, FString::Printf(TEXT("%s (s47.look.GasExposure %.0f)"), V.Label, V.Exposure), 8); }); });
+    Go(S, [this, &V] { After(1.2, [this, &V] { Tell(true, FString::Printf(TEXT("%s (s47.look.GasExposure %.0f, s47.look.GasCool %.0f)"), V.Label, V.Exposure, V.Cool), 8); }); });
    });
  }
  static const TCHAR* const Group = TEXT("Looks (M6)");
