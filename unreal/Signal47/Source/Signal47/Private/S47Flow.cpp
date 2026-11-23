@@ -27,7 +27,6 @@
 #include "S47MailBox.h"
 #include "S47HighwayUfo.h"
 #include "S47FarmWorld.h"
-#include "S47Horror.h"
 #include "S47Observing.h"
 #include "SS47Dev.h"
 #include "S47DevEvents.h"
@@ -597,15 +596,6 @@ void US47Flow::Boot()
 		if (FParse::Value(FCommandLine::Get(),TEXT("S47EveningRoute="),RouteGuard)) CaseId=0; // route controls never mutate a real case
 
 		bDevRun = CaseId == 0;
-		// Opt-in arrival acceptance uses the ordinary new-night lifecycle, including
-		// its SC content cohort. Old developer fixtures retain their original route.
-		FString HorrorArrivalRoute;
-		if (FParse::Param(FCommandLine::Get(),TEXT("S47HorrorArrival")) &&
-		 FParse::Value(FCommandLine::Get(),TEXT("S47EveningRoute="),HorrorArrivalRoute) &&
-		 (HorrorArrivalRoute==TEXT("direct") || HorrorArrivalRoute==TEXT("burger")))
-		{
-		 FStart Start;Start.CaseId=0;Start.bDev=true;StartGame(Start);return;
-		}
 		if (CaseId) Saves.SetActive(CaseId);
 		M->Mode = EMode::Play;
 		M->Playtime = 0;
@@ -648,7 +638,6 @@ void US47Flow::Boot()
 	if (M->RoomLights) M->RoomLights->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Horror) M->Horror->Stop();
 	if (M->Evening) M->Evening->Stop();
 	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
@@ -1114,7 +1103,6 @@ void US47Flow::StartGame(const FStart& O)
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Horror) M->Horror->Stop();
 	if (M->Evening) M->Evening->Stop();
 	const bool bEveningTimeline = !bFreeform && ((!O.State.IsValid() && O.Jump.IsEmpty()) || S47J::Int(O.State,TEXT("timelineVersion"),1)==2);
 	const auto EveningSaved = S47J::Obj(O.State,TEXT("evening"));
@@ -1276,8 +1264,6 @@ void US47Flow::StartGame(const FStart& O)
   M->FieldCamera->bHave=O.State.IsValid()?S47J::Bool(O.State,TEXT("freeformCameraOwned"),true):false;
  }
  if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
- // Before SC01: its normal round counts the evening schedule as part of the work.
- if (!bFreeform && M->Horror) M->Horror->Begin(S47J::Obj(O.State,TEXT("horror")),!O.State.IsValid() && O.Jump.IsEmpty());
 
  S47FarmWorld::Reconcile(M);
 	// put the player back where they stood, if the restored world lets them stand there
@@ -1356,7 +1342,6 @@ void US47Flow::LeavePlay()
 	if (M->TownLayer) M->TownLayer->Leave(false);
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Horror) M->Horror->Stop();
 	if (M->Evening) M->Evening->Stop();
 	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
@@ -1391,7 +1376,6 @@ void US47Flow::ToTitle()
 	if (M->TownLayer) M->TownLayer->Leave(true);
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Horror) M->Horror->Stop();
 	if (M->Evening) M->Evening->Stop();
 	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
@@ -1852,7 +1836,6 @@ void US47Flow::Activation(bool bActive)
 void US47Flow::DoorChanged(const FString& Id, bool bOpen)
 {
 	// Prologue.doorChanged (the chapters that remembered the doors went in G2-20261119)
-	if (!M->IsFreeform() && M->Horror) M->Horror->DoorChanged(Id,bOpen);
 	if (M->Mode == EMode::Play && !bRestoringNow) RequestAutosave(false);
 }
 
@@ -2108,7 +2091,6 @@ S47J::FObj US47Flow::GameState()
 	State->RemoveField(TEXT("observing")); // STORY-OUT-20261123: the Story evening's observing schedule is gone; an old save's field is dropped, as Freeform always did
 	// G2-20261119: the spine (SC04, SC08, SC11) is gone; an old save's "spine" is kept as it was (read by nothing).
  // Otherwise retain Carry's exact unknown JSON value; disabling an unsupported version must not erase it.
-	if (M->Horror && M->Horror->Enabled()) S47J::Set(State,TEXT("horror"),M->Horror->Save());
 	if (Checkpoint == TEXT("freeform") || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService"))
 	{
 		const S47J::FObj Routine = M->Story->SaveRoutine();

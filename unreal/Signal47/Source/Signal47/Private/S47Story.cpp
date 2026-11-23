@@ -1,8 +1,6 @@
 #include "S47Story.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
-#include "S47Horror.h"
-#include "S47HorrorSC03.h"
 #include "S47Evening.h"
 #include "S47Anomaly.h"
 #include "S47Walker.h"
@@ -321,7 +319,6 @@ TArray<FS47Task> AS47Story::Tasks() const
    {TEXT("Answer Dale on the control-room phone"),P.Flag(TEXT("handover_done"))}};
  }
 
- if (const auto* M=US47Main::Get(this); M && M->Horror && M->Horror->HasTasks()) return M->Horror->Tasks(); // SC01, then SC02's meeting
  if (const auto* M=US47Main::Get(this); M && M->Evening && M->Evening->ServicePending()) return M->Evening->ServiceTasks();
 	TArray<FS47Task> T;
 	T.Add({ TEXT("Read Dale's shift log"), bLogRead });
@@ -330,8 +327,7 @@ TArray<FS47Task> AS47Story::Tasks() const
 		T.Add({ TEXT("Power up RX bank 3"), bPowered });
 		T.Add({ TEXT("Calibrate on 1419.900 MHz"), Rx.Stage >= 1 });
 		T.Add({ TEXT("Notch the highway relay near 1420.1"), Rx.Stage >= 2 });
-		if (const auto* M = US47Main::Get(this); bEveningTimeline && M && M->Horror && M->Horror->SC03 && M->Horror->SC03->Facts().bLocalOrder) T.Add({ TEXT("The 06:00 series is suspended (Ward)"), true });
-		else T.Add({ TEXT("Babysit the survey until 06:00"), At(ES47Phase::Residual) });
+		T.Add({ TEXT("Babysit the survey until 06:00"), At(ES47Phase::Residual) });
 		T.Add({ TEXT("Coffee (optional)"), Coffee != ECoffee::None });
 	}
 	if (At(ES47Phase::Residual)) T.Add({ TEXT("Find the residual near 1420.4"), Rx.Stage >= 3 });
@@ -601,8 +597,6 @@ void AS47Story::StagePassed()
  if (S == 1 && bEveningTimeline)
  {
   const US47Main* Main = US47Main::Get(this);
-  if (Main && Main->Horror && Main->Horror->Enabled() && !Main->Horror->Complete())
-  {Rx.Status=TEXT("FINISH THE EVENING ROUND BEFORE THE UNATTENDED SURVEY");Toast(Main->Horror->Objective(),5);return;}
   if (Main && Main->Evening && !Main->Evening->NightSequence() && Main->Evening->ServicePending())
   {
    // Local calibration remains usable. Only the unattended overnight survey waits for T01.
@@ -611,7 +605,6 @@ void AS47Story::StagePassed()
    return;
   }
  }
-	if (S==0) if (const auto* Main=US47Main::Get(this); Main && Main->Horror) Main->Horror->CalibrationChecked();
 	Note(S47Signal::Profiles()[FMath::Min(S, 2)].Note);
 	Rx.Advance();
 	PointDishes(Rx.Azimuth, SurveyEl, 6);

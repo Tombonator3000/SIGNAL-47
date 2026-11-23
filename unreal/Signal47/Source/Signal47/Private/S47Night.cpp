@@ -16,7 +16,6 @@
 #include "S47HighwayUfo.h"
 // main.ts: the night's layer (the seen log, the curve, the night's events, the calls, the glimpses,
 // the flashlight, the album), in the order main.ts builds and steps them
-#include "S47Horror.h"
 #include "S47MotelV2.h"
 #include "S47Evening.h"
 #include "S47Keys.h"
@@ -226,7 +225,7 @@ void US47Night::Init(US47Main* InM)
 		// (Caliche's own ground by the diner's lot, world/Town.ts floorAt, is the town's: the road's ground here)
 		return G.Ground;
 	};
-	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->Horror)Self->M->Horror->TagPhoto(Shot); } };
+	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->TagPhoto(Shot); } };
 	// TRAIL-CAM-20261114: a trail camera's frame is registered as any frame is (its claim once an incident), quietly: the player is not there.
 	A.Remote = [Self](const FS47AlbumShot& Shot)
 	{
@@ -246,7 +245,6 @@ void US47Night::Init(US47Main* InM)
 		if (!Self.IsValid()) return;
 		US47Main* Mn = Self->M;
 		if (!Mn->IsFreeform() && Mn->Anomaly) Mn->Anomaly->Photo(Shot);
-		if (Mn->Horror) Mn->Horror->Photo(Shot);
 		if (Mn->IsFreeform() && Mn->Freeform && Mn->Freeform->Director) Mn->Freeform->Director->Photo(Shot);
 		if (Mn->Audio) Mn->Audio->Shutter();
 		Mn->UI->ShutterFlash();
@@ -472,7 +470,6 @@ FString US47Night::SurfaceAt() const
 
 bool US47Night::OneAtATime() const
 {
-	if (M && M->Horror && M->Horror->Busy()) return true;
 	if (M && M->Evening && M->Evening->MealBusy()) return true;
 	if (M && M->AnomalyWorld && M->AnomalyWorld->Busy()) return true;
 	// one of the night's things is going: nothing else starts (the one-at-a-time rule; each of them

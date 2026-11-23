@@ -63,7 +63,6 @@ public:
 	TSharedPtr<class FS47GraphicsTest> GraphicsTest; // opt-in isolated settings contract
 	TSharedPtr<class FS47TripoNpcs> TripoNpcs; // temporary static Tripo roster, existing story anchors
 	TSharedPtr<class FS47SkyVisitors> SkyVisitors; // optional world-space sky progression, separately saved
-	TSharedPtr<class FS47Horror> Horror;
 	TSharedPtr<class FS47FreeformSession> Freeform;
 	TSharedPtr<class FS47HighwayUfo> HighwayUfo; // shared, saved road encounter; no player driving override
 	TSharedPtr<class FS47HighwayUfoTest> HighwayUfoTest;

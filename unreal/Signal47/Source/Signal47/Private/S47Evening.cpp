@@ -2,7 +2,6 @@
 #include "S47EveningVisual.h"
 #include "S47Takeaway.h"
 #include "S47Substation.h"
-#include "S47Horror.h"
 #include "S47Anomaly.h"
 #include "S47Office.h"
 #include "S47Main.h"
@@ -193,7 +192,6 @@ void FS47Evening::NightStep()
  if (M->ModalOpen() || M->Story->IsCinematic()) return;
  if (!bFeederFailed)
  {
-  if (M->Horror && M->Horror->BaselineChecked()) M->Story->AdvanceClockTo(S47Timeline::Calibration, TEXT("receiver reference complete"));
   return;
  }
  if (FeederOutage() && !bFeederCallAnswered && M->World->Area == TEXT("saro") && !bRing && M->T >= RingAt)
@@ -660,11 +658,9 @@ void FS47Evening::Step(double Dt)
  if (bResumeRequested && !M->ModalOpen() && !M->World->bBusy) { bResumeRequested=false; ShowDialogue(); }
 
  Context(); NightStep();
- // SC02's active meeting at Caliche owns the objective line until contact is broken.
- if (M->Horror && M->Horror->SC02Meeting()) {}
- else if (ServicePending() && !M->World->bDriving) M->UI->Objective(ServiceObjective());
+ if (ServicePending() && !M->World->bDriving) M->UI->Objective(ServiceObjective());
  else if (NightSequence() && bFeederRestored && M->World->Area == TEXT("saro") && !M->World->bDriving &&
-          (!M->Horror || !M->Horror->HasTasks()) && M->Story->Phase() == ES47Phase::Residual)
+          M->Story->Phase() == ES47Phase::Residual)
   M->UI->Objective(TEXT("CONTROL ROOM // TRACK THE UNLOGGED RESIDUAL NEAR 1420.4 MHz"));
  else if (bEnabled && bServiceRoute && bServiceFiled && M->Story->bEveningTimeline && !M->World->bDriving)
  {
