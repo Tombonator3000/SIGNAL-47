@@ -245,6 +245,7 @@
 #include "S47MesaDinerV2.h"
 #include "S47Tripo1115.h"
 #include "S47Fab1116.h"
+#include "S47Fab1123.h"
 #include "SS47ScreenView.h"
 #include "SS47Widgets.h"
 #include "S47UiSound.h"
@@ -523,6 +524,7 @@ void AS47HUD::Start()
 		bOk &= S47Tripo5::SelfTest(Lines); // (TRIPO5-20261121: Tom's five figures of the encounter sheets, private, glimpse_<id> props)
 		bOk &= S47MesaDinerV2::SelfTest(Lines); // (MESA-DINER-V2: the plan's openings, aisles and routes; today's diner when the parts are missing)
 		bOk &= S47Fab1116::SelfTest(Lines); // (FAB-1116: Tom's Megascans asphalt, ground and nature of 16 November, today's when missing)
+		bOk &= S47Fab1123::SelfTest(Lines); // (FAB-1123: Tom's Megascans of 23 November, list A; as before when missing)
 		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)
 		bOk &= FS47TruckCare::SelfTest(Lines);
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
