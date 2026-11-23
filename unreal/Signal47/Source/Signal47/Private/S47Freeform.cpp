@@ -1106,8 +1106,9 @@ void FS47FreeformSession::Step(double Dt)
   const bool Listen=Job&&Powered&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==1&&M->World&&M->World->Area==TEXT("saro");
   // SIGNAL-EXT-03 (S47SignalInstrument.h): the monitor carries to the TRACKING desk, a little further off, so that a sweep of the array
   // away from the source and back (the cross, the beams, a slew) is heard where it is made, once the array is sent to the job's source
-  // (while the plot is hunted it stays quiet, as before). The captured take stays the receiver's own.
-  const bool ListenFar=!Listen&&S47SignalInstrument::On()&&Job&&Job->Stage>=EJobStage::Pointed&&Powered&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==2&&M->World&&M->World->Area==TEXT("saro");
+  // (while the plot is hunted it stays quiet, as before). The captured take stays the receiver's own. Only a source the shared basis
+  // knows carries there, as the instrument's frame (TrackingFar, the dials) is only for it: without the basis TRACKING is silent, as before.
+  const bool ListenFar=!Listen&&S47SignalInstrument::On()&&Job&&Basis(Job->Source)&&Job->Stage>=EJobStage::Pointed&&Powered&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==2&&M->World&&M->World->Area==TEXT("saro");
   if(LiveCapture)LiveCapture->Audible(Listen);
   if(LiveCapture&&LiveCapture->Pending())
   {

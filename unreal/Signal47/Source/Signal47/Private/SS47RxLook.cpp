@@ -326,10 +326,11 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 	if (!Now.Scope.bPowered) { Pen.Text(TEXT("RECEIVER OFF"), P0.X + Plot.X * .5f - S47RxLWide(12, S47RxLSmall) * .5f, P0.Y + Plot.Y * .5f - 12, S47RxLSmall, S47RxLAmber, 1); return L + 2; }
 	FS47RxLFall& Fall = S47RxLFallState();
 	// SIGNAL-EXT-05: the rows written now carry what the monitor plays: the line kicks on its beats (S47SignalInstrument::Kick over the row,
-	// on the monitor's clock and as clear as it hears them) and the neighbour's key leaves its dash where it keys
+	// on the monitor's clock and as clear as it hears them) and the neighbour's key leaves its dash where it keys. With Calm flashes
+	// both stand down, as the TUNE zoom's do: the rows as before
 	FS47RxLFallHeard Heard;
 	S47SignalInstrument::FNow Monitor;
-	const bool bHeard = S47SignalInstrument::On() && S47SignalInstrument::HeardNow(Monitor);
+	const bool bHeard = !Now.bCalm && S47SignalInstrument::On() && S47SignalInstrument::HeardNow(Monitor);
 	if (bHeard)
 	{
 		Heard.Kick = S47SignalInstrument::Kick(Monitor.Source, Monitor.Clock, Monitor.Clarity, S47RxLFallSeconds);
