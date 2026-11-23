@@ -28,6 +28,7 @@
 #include "S47Audio.h"
 #include "S47Bumper.h"
 #include "S47Main.h"
+#include "S47Pointer.h"
 #include "S47Theme.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -302,6 +303,9 @@ void S47Startup::Initialize()
 	}
 #endif
 	PreserveWindowedStartupSize();
+	// FULLSCREEN-MOUSE-20261123: a saved FULLSCREEN from 0.9.185 or before is read as a borderless window on Linux, before the engine
+	// makes the game window from it (S47Pointer.h; s47.display.LinuxExclusive 1 keeps it exclusive)
+	S47Pointer::HealSavedMode();
 	AllowPointerCaptureWhileInactive();
 	// MoviePlayer keeps the same terminal visible during synchronous world construction. The
 	// viewport copy then covers the rendered warmup, so no unfinished world frame is exposed.
@@ -320,6 +324,7 @@ void S47Startup::Initialize()
 void S47Startup::Shutdown()
 {
 	S47Bumper::Shutdown();
+	S47Pointer::Unwatch();
 	GRequestedWindowSize.Reset();
 	if (GPreLoadMap.IsValid()) FCoreUObjectDelegates::PreLoadMap.Remove(GPreLoadMap);
 	GPreLoadMap.Reset();

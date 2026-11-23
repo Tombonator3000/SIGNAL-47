@@ -1,6 +1,7 @@
 #include "S47Flow.h"
 #include "S47Atmos.h"
 #include "S47Startup.h"
+#include "S47Pointer.h"
 #include "S47FieldLife.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
@@ -470,6 +471,25 @@ void US47Flow::Init(US47Main* InM)
 
 	// the window put away (main.ts visibilitychange and the lost pointer lock)
 	if (FSlateApplication::IsInitialized()) ActivationHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddUObject(this, &US47Flow::Activation);
+	// FULLSCREEN-MOUSE-20261123: what the game shows, for the pointer's input set again after a display change and on the window's
+	// return (S47Pointer.h): a panel takes the keys as AS47HUD::SetModal gives them, the title takes them itself, play has the game's
+	TWeakObjectPtr<US47Flow> Self = this;
+	S47Pointer::Watch([Self](TSharedPtr<SWidget>& Keys)
+	{
+		US47Main* Mn = Self.IsValid() ? Self->M.Get() : nullptr;
+		if (!Mn) return S47Pointer::EWants::Leave;
+		if (Mn->Hud && Mn->Hud->HasModal())
+		{
+			Keys = S47Kit::FocusTargetIn(Mn->Hud->ModalWidget().ToSharedRef());
+			return S47Pointer::EWants::Menu;
+		}
+		if (Mn->Mode == EMode::Title)
+		{
+			Keys = Self->TitleEl;
+			return Keys.IsValid() ? S47Pointer::EWants::Menu : S47Pointer::EWants::Leave;
+		}
+		return Mn->Mode == EMode::Play ? S47Pointer::EWants::Play : S47Pointer::EWants::Leave;
+	});
 }
 
 void US47Flow::BeginDestroy()
@@ -1828,7 +1848,10 @@ void US47Flow::Activation(bool bActive)
 	// main.ts: the tab put away (a phone may close it in the background) or the pointer lock lost:
 	// save, and pause. (Not in the automated runs, where the window may never have the focus, or loses it to
 	// whoever uses the computer meanwhile: AutomatedRun.)
-	if (bActive || !M || M->Mode != EMode::Play) return;
+	// FULLSCREEN-MOUSE-20261123: on the window's return the game's view may take the pointer back under the pause this opened
+	// (FSceneViewport::OnViewportActivated): the input the menu or the walk wants is set again after the engine's own events
+	if (bActive) { S47Pointer::Resync(TEXT("focus regained")); return; }
+	if (!M || M->Mode != EMode::Play) return;
 	if (SmokeTest() || AutomatedRun()) { UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus; no pause in an automated run")); return; }
 	UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus: autosave and pause"));
 	// M7-E: away from SARO it only pauses; the routine autosave waits until the player is back inside

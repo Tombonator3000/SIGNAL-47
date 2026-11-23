@@ -9,6 +9,7 @@
 #include "S47Gamepad.h"
 #include "S47HudGauges.h"
 #include "S47Picture.h"
+#include "S47Pointer.h"
 #include "S47Theme.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -233,18 +234,22 @@ void SS47Settings::BuildRows()
 			[this](int32 I)
 			{
 				Shown.Mode = I;
-				// borderless covers the screen at its own size
-				if (I == 1) if (UGameUserSettings* GS = GEngine ? GEngine->GetGameUserSettings() : nullptr) Shown.Res = GS->GetDesktopResolution();
+				// borderless covers the screen at its own size (FULLSCREEN-MOUSE-20261123: on Linux so does FULLSCREEN, S47Pointer.h)
+				if (S47Pointer::ModeFor(I) == EWindowMode::WindowedFullscreen) if (UGameUserSettings* GS = GEngine ? GEngine->GetGameUserSettings() : nullptr) Shown.Res = GS->GetDesktopResolution();
 			}, 0,
-			Says(TEXT("Display mode")), Says(TEXT("Fullscreen has the screen to itself. Borderless is a window as large as the screen, quick to leave. Windowed is a window you can move. Choose, then APPLY.")));
+			Says(TEXT("Display mode")), Says(S47Pointer::ModeFor(0) == EWindowMode::WindowedFullscreen
+				? TEXT("Fullscreen covers the whole screen. On Linux it is a borderless window as large as the screen, the same as Borderless, so the mouse keeps working. Windowed is a window you can move. Choose, then APPLY.")
+				: TEXT("Fullscreen has the screen to itself. Borderless is a window as large as the screen, quick to leave. Windowed is a window you can move. Choose, then APPLY.")));
 		Display(Rows.Last());
 		{
 			TArray<FString> Names;
 			for (const FIntPoint& R : Resolutions) Names.Add(FString::Printf(TEXT("%d × %d"), R.X, R.Y));
 			AddChoice(TEXT("Resolution"), Names, [this] { return FMath::Max(0, Resolutions.IndexOfByKey(Shown.Res)); },
 				[this](int32 I) { if (Resolutions.IsValidIndex(I)) Shown.Res = Resolutions[I]; }, FMath::Max(0, Resolutions.Num() - 1),
-				Says(TEXT("Resolution")), Says(TEXT("The picture's size in pixels, from the sizes this screen offers. Borderless always takes the screen's own. Choose, then APPLY.")));
-			Rows.Last().Usable = [this] { return Shown.Mode != 1; };
+				Says(TEXT("Resolution")), Says(S47Pointer::ModeFor(0) == EWindowMode::WindowedFullscreen
+					? TEXT("The picture's size in pixels, from the sizes this screen offers. Fullscreen and Borderless always take the screen's own. Choose, then APPLY.")
+					: TEXT("The picture's size in pixels, from the sizes this screen offers. Borderless always takes the screen's own. Choose, then APPLY.")));
+			Rows.Last().Usable = [this] { return S47Pointer::ModeFor(Shown.Mode) != EWindowMode::WindowedFullscreen; };
 			Display(Rows.Last());
 		}
 		AddChoice(TEXT("Frame limit"), { TEXT("30 FPS"), TEXT("60 FPS"), TEXT("90 FPS"), TEXT("120 FPS"), TEXT("144 FPS"), TEXT("UNLIMITED") },
@@ -862,8 +867,8 @@ void SS47Settings::ReadDisplay()
 	UGameUserSettings* GS = GEngine ? GEngine->GetGameUserSettings() : nullptr;
 	if (GS)
 	{
-		const EWindowMode::Type M = GS->GetFullscreenMode();
-		Applied.Mode = M == EWindowMode::Fullscreen ? 0 : M == EWindowMode::WindowedFullscreen ? 1 : 2;
+		// (FULLSCREEN-MOUSE-20261123: a borderless window is FULLSCREEN or BORDERLESS by what was chosen, where the two are one mode)
+		Applied.Mode = S47Pointer::ChoiceFor(GS->GetFullscreenMode());
 		Applied.Res = GS->GetScreenResolution();
 		Applied.Fps = GS->GetFrameRateLimit();
 		Applied.bVSync = GS->IsVSyncEnabled();
@@ -872,8 +877,7 @@ void SS47Settings::ReadDisplay()
 	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->GetWindow().IsValid())
 	{
 		const TSharedPtr<SWindow> W = GEngine->GameViewport->GetWindow();
-		const EWindowMode::Type M = W->GetWindowMode();
-		Applied.Mode = M == EWindowMode::Fullscreen ? 0 : M == EWindowMode::WindowedFullscreen ? 1 : 2;
+		Applied.Mode = S47Pointer::ChoiceFor(W->GetWindowMode());
 		FVector2D Size(0, 0);
 		GEngine->GameViewport->GetViewportSize(Size);
 		if (Size.X > 0 && Size.Y > 0) Applied.Res = FIntPoint(FMath::RoundToInt32(Size.X), FMath::RoundToInt32(Size.Y));
@@ -916,7 +920,13 @@ bool SS47Settings::ApplyDisplay(const FDisplay& D)
 		UE_LOG(LogS47Settings, Warning, TEXT("S47: display change unavailable: GameUserSettings missing"));
 		return false;
 	}
-	GS->SetFullscreenMode(D.Mode == 0 ? EWindowMode::Fullscreen : D.Mode == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+	// FULLSCREEN-MOUSE-20261123 (S47Pointer.h): the engine resizes from Slate's window origin and the display GameUserSettings names, so
+	// both are set to where the window is first; FULLSCREEN is the mode this platform applies for it (borderless on Linux, as a rule)
+	FString Origin;
+	if (S47Pointer::SyncOrigin(&Origin)) UE_LOG(LogS47Settings, Display, TEXT("S47: before the display change: %s"), *Origin);
+	S47Pointer::PinDisplay(GS);
+	GS->SetFullscreenMode(S47Pointer::ModeFor(D.Mode));
+	S47Pointer::RememberChoice(D.Mode);
 	GS->SetScreenResolution(D.Res);
 	GS->SetFrameRateLimit(D.Fps);
 	GS->SetVSyncEnabled(D.bVSync);
@@ -926,6 +936,8 @@ bool SS47Settings::ApplyDisplay(const FDisplay& D)
 	// Restore this device's independent graphics choices after both Apply and rollback.
 	if (O->OnReapplyGraphics) O->OnReapplyGraphics();
 	Applied = D;
+	// the pointer's input set again for the menu, after the engine's own events for the new mode or size (S47Pointer::Resync)
+	S47Pointer::Resync(TEXT("display change"));
 	return true;
 }
 
@@ -933,11 +945,15 @@ void SS47Settings::Apply()
 {
 	if (Shown == Applied) { Status = TEXT("No display changes to apply. Other settings are saved automatically."); return; }
 	Before = Applied;
-	const bool bAsk = Shown.Mode != Applied.Mode || Shown.Res != Applied.Res;
+	// (a change of label between two choices that are one window mode changes nothing on the screen: nothing to keep or go back from)
+	const bool bAsk = S47Pointer::ModeFor(Shown.Mode) != S47Pointer::ModeFor(Applied.Mode) || Shown.Res != Applied.Res;
 	if (!ApplyDisplay(Shown)) return;
 	ConfirmLeft = bAsk ? 10.f : -1.f;
 	Status = bAsk ? FString() : TEXT("Display settings applied.");
-	UE_LOG(LogS47Settings, Display, TEXT("S47: display applied: %s %dx%d, frame limit %.0f, v-sync %s%s"), S47SettingsLocal::ModeNames[Shown.Mode], Shown.Res.X, Shown.Res.Y, Shown.Fps, Shown.bVSync ? TEXT("on") : TEXT("off"), bAsk ? TEXT(", to keep or go back") : TEXT(""));
+	const EWindowMode::Type Applies = S47Pointer::ModeFor(Shown.Mode);
+	UE_LOG(LogS47Settings, Display, TEXT("S47: display applied: %s %dx%d (%s), frame limit %.0f, v-sync %s%s"), S47SettingsLocal::ModeNames[Shown.Mode], Shown.Res.X, Shown.Res.Y,
+		Applies == EWindowMode::Fullscreen ? TEXT("exclusive fullscreen") : Applies == EWindowMode::WindowedFullscreen ? TEXT("borderless window") : TEXT("window"),
+		Shown.Fps, Shown.bVSync ? TEXT("on") : TEXT("off"), bAsk ? TEXT(", to keep or go back") : TEXT(""));
 }
 
 void SS47Settings::Keep()
