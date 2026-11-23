@@ -115,6 +115,9 @@ public:
  void TestFlat(){bFlat=true;}
  void TestWater(double Value){WaterLeft=Value;}
  void TestLeg(double Driven){LegMetres=Driven;}
+ // F10 (S47WorldFixesDev, FAB 23 Nov's stock tank mud): the sand and the mud by the player laid now, as Step lays them each frame of a
+ // game; Step waits for the game's rules (RulesLive), and a developer run has none. Nothing else of Step is done.
+ void DevLayGround(){ReadWaters();ShowSand();}
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;

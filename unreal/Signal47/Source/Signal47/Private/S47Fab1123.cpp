@@ -3,6 +3,7 @@
 #include "S47Fab1123B.h"
 #include "S47PropCatalogue.h"
 #include "S47Props.h"
+#include "S47RoadTerrain.h"
 #include "S47Web.h"
 #include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -55,6 +56,7 @@ namespace S47Fab1123Local
 	// What the gravel lots wore (S47Lived's lots and the town sites' paths) and the outline they keep.
 	const TCHAR* const OldLotGravel = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel.M_Lived_LotGravel");
 	const TCHAR* const LotShape = TEXT("/Game/Lived/Town/Materials/Textures/T_M_Lived_LotGravel.T_M_Lived_LotGravel");
+	constexpr float LotSpanM = 2.5f;
 
 	bool bDevBefore = false;
 	bool OffFlag() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("S47Fab1123Off")); return b; }
@@ -157,6 +159,14 @@ namespace S47Fab1123Local
 		Mid = Base ? UMaterialInstanceDynamic::Create(Base, W) : nullptr;
 		if (!Mid) return nullptr;
 		if (UTexture* Shape = LoadObject<UTexture>(nullptr, LotShape, nullptr, LOAD_NoWarn | LOAD_Quiet)) Mid->SetTextureParameterValue(TEXT("Shape"), Shape);
+		// F10 of d188 (Tom's «teatralsk»): on the scan's own values the feed store's lot read from 12 m as one flat beige, sRGB 192 168 136
+		// with p10 to p90 within 11, between the old pale sand and the soil: no gravel to be seen. Stones a quarter bigger (2.5 m to the
+		// scan), its hollows at full depth and its relief stronger, and a little greyer (the gravel's own mean, .19 .15 .12 linear, comes out
+		// about sRGB 170 158 140 by day).
+		Mid->SetScalarParameterValue(TEXT("SpanM"), LotSpanM);
+		Mid->SetScalarParameterValue(TEXT("AOStrength"), 1.f);
+		Mid->SetScalarParameterValue(TEXT("NormalStrength"), 1.25f);
+		Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(.96f, 1.f, 1.08f, 1.f));
 		// (the low mips of a scan read paler than the full texture, S47MesaRock: a lot would open white)
 		Mid->SetForceMipLevelsToBeResident(true, true, -1.f);
 		S.LotMid = Mid;
@@ -347,6 +357,14 @@ bool S47Fab1123::NearestCliff(double RoadX, double RoadZ, FCliff& Out)
 	return !All.IsEmpty();
 }
 
+const TArray<S47Fab1123::FCliff>& S47Fab1123::AllCliffs() { return S47Fab1123Local::State().Cliffs; }
+
+double S47Fab1123::HighwayM(double RoadX, double RoadZ)
+{
+	const double Along = FMath::Clamp(RoadZ, S47RoadTerrain::HWY.Z0, S47RoadTerrain::HWY.Z1);
+	return FMath::Sqrt(FMath::Square(RoadX) + FMath::Square(RoadZ - Along));
+}
+
 S47Fab1123::FPlaya S47Fab1123::Playa() { return FPlaya(); }
 
 TArray<FVector2D> S47Fab1123::PlayaTiles(double Tile)
@@ -371,6 +389,31 @@ TArray<FVector2D> S47Fab1123::PlayaTiles(double Tile)
 		if (bIn) Out.Add(FVector2D(X0 + Tile / 2, Z0 + Tile / 2));
 	}
 	return Out;
+}
+
+void S47Fab1123::Pieces(EPieces Which, TArray<FVector>& OutWorld)
+{
+	using namespace S47Fab1123Local;
+	const FState& S = State();
+	if (Which == EPieces::Lots)
+	{
+		for (const FLot& L : S.Lots) if (const UDecalComponent* D = L.Decal.Get()) OutWorld.Add(D->GetComponentLocation());
+		return;
+	}
+	if (Which == EPieces::Mud)
+	{
+		if (const UInstancedStaticMeshComponent* Mud = S.Mud.Get())
+			for (int32 I = 0; I < Mud->GetInstanceCount(); ++I) { FTransform T; if (Mud->GetInstanceTransform(I, T, true)) OutWorld.Add(T.GetLocation()); }
+		return;
+	}
+	// the cacti: the held instanced plants (the signs are single meshes)
+	for (const FHeld& H : S.Held)
+		if (const UInstancedStaticMeshComponent* C = Cast<UInstancedStaticMeshComponent>(H.C.Get()))
+		{
+			const UStaticMesh* Plant = C->GetStaticMesh();
+			const FVector Middle = Plant ? Plant->GetBoundingBox().GetCenter() : FVector::ZeroVector;
+			for (int32 I = 0; I < C->GetInstanceCount(); ++I) { FTransform T; if (C->GetInstanceTransform(I, T, true)) OutWorld.Add(T.TransformPosition(Middle)); }
+		}
 }
 
 void S47Fab1123::Report(TArray<FString>& Lines)
@@ -447,6 +490,19 @@ bool S47Fab1123::SelfTest(TArray<FString>& Lines)
 	for (int32 I = 0; I < T1.Num() && bTiles; ++I) bTiles &= T1[I] == T2[I] && FVector2D::Distance(T1[I], FVector2D(P.X, P.Z)) < FMath::Max(P.RadiusX, P.RadiusZ) + P.TearM + 30;
 	Check(bTiles && P.X == 900 && P.Z == 500 && FMath::Min(P.RadiusX, P.RadiusZ) > 40 && PlayaTiles(0).IsEmpty(),
 		FString::Printf(TEXT("the playa: %d tiles of 30 m round land:playa (900, 500), %.0f by %.0f m, the same each time"), T1.Num(), P.RadiusX * 2, P.RadiusZ * 2));
+	// F10 of d188: it reads from the player's height (the scan at 6 m or more, so its cracks are 30 cm or more across; paler and less red
+	// than the scan; a solid middle over half its radius), and Reach says middle, solid, edge and outside as the region does.
+	const double Solid = P.Solid(), Along = P.RadiusX * .5;
+	const double Cx = FMath::Cos(FMath::DegreesToRadians(P.TurnDeg)), Sx = FMath::Sin(FMath::DegreesToRadians(P.TurnDeg));
+	const bool bReach = P.Reach(P.X, P.Z) < 1e-9 && FMath::IsNearlyEqual(P.Reach(P.X + Cx * Along, P.Z + Sx * Along), .5, 1e-6)
+		&& FMath::IsNearlyEqual(P.Reach(P.X - Sx * P.RadiusZ, P.Z + Cx * P.RadiusZ), 1., 1e-6) && P.Reach(P.X + 2 * P.RadiusX, P.Z) > 1;
+	Check(bReach && P.SpanM >= 6 && P.AOStrength >= 1 && P.NormalStrength > 1 && P.Tint.B > P.Tint.G && P.Tint.G > P.Tint.R && Solid > .5,
+		FString::Printf(TEXT("the playa reads: cracks on a %.0f m scan, relief %.1f, hollows %.1f, the scan greyed toward pale (tint %.2f %.2f %.2f), solid to %.0f %% of its radius"),
+			P.SpanM, P.NormalStrength, P.AOStrength, P.Tint.R, P.Tint.G, P.Tint.B, Solid * 100));
+	// The highway the cliffs go nearest: x 0 between its ends, the ends' distance past them.
+	const bool bHighway = FMath::IsNearlyEqual(HighwayM(-30, 900), 30., 1e-9) && FMath::IsNearlyEqual(HighwayM(0, S47RoadTerrain::HWY.Z1 + 40), 40., 1e-9)
+		&& FMath::IsNearlyEqual(HighwayM(30, S47RoadTerrain::HWY.Z0 - 40), 50., 1e-9) && HighwayM(0, 0) == 0;
+	Check(bHighway, TEXT("the cliffs' distance to the highway: across it between its ends, to its end past them"));
 	// Here or not: either way a pass, the line says which. What is here must be whole, though: the game refuses an asset that is not
 	// (a half import, a material without the usage it needs) and stands as before, which only the log would say. Not asked with
 	// -S47Fab1123Off (nothing of it is used then).
