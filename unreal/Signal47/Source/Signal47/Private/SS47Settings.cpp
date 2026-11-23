@@ -10,6 +10,7 @@
 #include "S47HudGauges.h"
 #include "S47Picture.h"
 #include "S47Theme.h"
+#include "S47VramGuard.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -447,8 +448,10 @@ void SS47Settings::BuildRows()
 			if (P->Graphics == G) return;
 			P->Graphics = G;
 			if (P->OnGraphics) P->OnGraphics(G);
-			Status = TEXT("Applied. Saved automatically.");
+			// VRAM-GUARD-20261123: the guard's notice (S47VramGuard): a level that runs as a lighter one, caps that show, a card short of memory
+			Status = S47VramGuard::Notice().IsEmpty() ? FString(TEXT("Applied. Saved automatically.")) : S47VramGuard::Notice();
 		};
+		if (Status.IsEmpty()) Status = S47VramGuard::Notice();
 		auto GraphicsChoice = [&](const FString& Label, int32 FS47GraphicsSettings::*Field, int32 Min,
 			TArray<FString> Names, const FString& Help)
 		{
@@ -937,6 +940,7 @@ void SS47Settings::Apply()
 	if (!ApplyDisplay(Shown)) return;
 	ConfirmLeft = bAsk ? 10.f : -1.f;
 	Status = bAsk ? FString() : TEXT("Display settings applied.");
+	if (!bAsk && !S47VramGuard::Notice().IsEmpty()) Status += TEXT("\n") + S47VramGuard::Notice(); // VRAM-GUARD-20261123
 	UE_LOG(LogS47Settings, Display, TEXT("S47: display applied: %s %dx%d, frame limit %.0f, v-sync %s%s"), S47SettingsLocal::ModeNames[Shown.Mode], Shown.Res.X, Shown.Res.Y, Shown.Fps, Shown.bVSync ? TEXT("on") : TEXT("off"), bAsk ? TEXT(", to keep or go back") : TEXT(""));
 }
 
@@ -944,6 +948,7 @@ void SS47Settings::Keep()
 {
 	ConfirmLeft = -1.f;
 	Status = TEXT("Display settings applied.");
+	if (!S47VramGuard::Notice().IsEmpty()) Status += TEXT("\n") + S47VramGuard::Notice(); // VRAM-GUARD-20261123: a new size the level does not fit
 }
 
 void SS47Settings::Revert()

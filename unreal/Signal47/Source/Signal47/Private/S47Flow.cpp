@@ -142,6 +142,7 @@ static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseLists
 #include "Sound/SoundBase.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
+#include "S47VramGuard.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
 
@@ -1744,7 +1745,10 @@ void US47Flow::ApplyGraphics(const FS47GraphicsSettings& Settings, bool bSave)
 	Graphics = Settings;
 	Graphics.Normalize();
 	Quality = Graphics.LegacyQuality();
-	if (M && M->Web) M->Web->ApplyGraphicsSettings(Graphics);
+	// VRAM-GUARD-20261123: the renderer gets the level that fits the driver's video memory budget at this output size (S47VramGuard,
+	// at the start, on each graphics change and after each display change); the choice itself (Graphics, the store, the menu) stays as
+	// chosen, and the Graphics tab says so when the two differ
+	if (M && M->Web) M->Web->ApplyGraphicsSettings(S47VramGuard::Choose(Graphics, AutomatedRun()));
 	if (bSave && !SmokeTest())
 	{
 		// One settings write keeps all choices together. Film, input and case saves stay separate.
