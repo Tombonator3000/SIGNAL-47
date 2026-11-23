@@ -950,11 +950,14 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 	FS47DriveController* Dc = Tk ? M->World->CabDrive() : nullptr;
 	const bool bLoose = Tk && Dc && Dc->Surface.Kind != ES47SurfaceKind::Asphalt;
 	const double Sp = Tk && Dc ? FMath::Abs(Dc->Speed) : 0;
-	const double Want = bLoose ? FMath::Clamp(Sp / 10, 0.0, 1.0) : 0;
+	// SLOPE-STOP-20261123 (s47.drive.SlopeFeel): wheels spinning on a bank too steep to climb throw dirt as if driven (the tread's speed),
+	// and it hangs thick in the beam; with nothing spinning Tread is Sp and all is as before
+	const double Tread = Tk && Dc ? Dc->WheelSpeed() : 0, Spun = Tk && Dc ? Dc->Spin() : 0;
+	const double Want = bLoose ? FMath::Clamp(Tread / 10, 0.0, 1.0) : 0;
 	Specks += (Want - Specks) * FMath::Min(1.0, Dt * (Want > Specks ? 0.8 : 0.3));
 	const double Slowing = Dt > 0 && Tk ? FMath::Max(0.0, LastSpeed - Sp) : 0;
 	LastSpeed = Sp;
-	Cloud = FMath::Clamp(Cloud + (bLoose ? Slowing * 0.11 * FMath::Min(1.0, Specks * 1.5 + 0.3) : 0) - Dt * 0.09 * (0.4 + Cloud), 0.0, 1.0);
+	Cloud = FMath::Clamp(Cloud + (bLoose ? Slowing * 0.11 * FMath::Min(1.0, Specks * 1.5 + 0.3) + (Spun > 0 ? Spun * Dt * 0.3 : 0.0) : 0) - Dt * 0.09 * (0.4 + Cloud), 0.0, 1.0);
 	if (!Tk) Cloud = 0;
 	// NIAGARA-PASS-20261116: the exhaust while the truck is driven, and the dust off its back wheels on dirt (world space: it hangs
 	// behind the truck and drifts off, lit by what lights the land)
@@ -978,7 +981,7 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 			const FQuat Gq = Tk->Group.WorldQuaternion();
 			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0, 0.15, 1.7))));
 			const FVector Back = S47Three::DirToUE(Gq.RotateVector(FVector(0, 0, 1)));
-			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::Gravel(Sp, true, Back, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M))));
+			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::Gravel(Tread, true, Back, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M))));
 			if (!C->IsActive()) C->Activate(true);
 		}
 		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }

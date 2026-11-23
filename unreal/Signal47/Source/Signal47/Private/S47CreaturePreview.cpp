@@ -115,8 +115,8 @@ void S47CreaturePreview::Start(US47Main* M)
   }));
   return;
  }
- Fixture->Style=Style==TEXT("pale")?4:Style==TEXT("roswell")?3:Style==TEXT("crab")?2:Style==TEXT("tall")?1:0;
- if(Fixture->Style==3)Fixture->Body.CreatureAsset=S47KindBody::Roswell;
+ Fixture->Style=Style==TEXT("roswellfear")?5:Style==TEXT("pale")?4:Style==TEXT("roswell")?3:Style==TEXT("crab")?2:Style==TEXT("tall")?1:0;
+ if(Fixture->Style==3||Fixture->Style==5)Fixture->Body.CreatureAsset=S47KindBody::Roswell;
  if(Fixture->Style==2)Fixture->Body.CreatureAsset=S47KindBody::Crab;
  if(Fixture->Style==4)Fixture->Body.CreatureAsset=S47KindBody::Pale;
  if(Fixture->Style==1){Fixture->Body.CreatureAsset=S47KindBody::Tall;Fixture->Body.Style=ES47PaleStyle::Tall;}
@@ -139,6 +139,72 @@ void S47CreaturePreview::Start(US47Main* M)
   }
   Fixture->T+=FMath::Min(double(Dt),.1);
   const double T=Fixture->T;
+  if(Fixture->Style==5)
+  {
+   // ROSWELL-SNEAK-20261106-09: the afraid sneak (S47SneakFear) for Tom's eye, in one 29.5 s capture. It stands, sneaks in short spells
+   // with hesitations, freezes at a sound to its side with its head snapped round (9 s), sneaks on, flinches and freezes as a lamp
+   // passes over it (16 s), sneaks on. With s47.alien.SneakFear 0 the same path at the old pace (the brain's .81 m/s, 6.5 s on and
+   // 1.8 s still) with no flinch or freeze: the before beside the after. -S47CreatureCam=side|player moves the camera. No AI.
+   const double Sd=FMath::Min(double(Dt),.1);
+   auto& Worn=Fixture->Body.Creature;
+   const bool bClips=Worn.Clips.IsValid();
+   const bool bFear=bClips&&S47SneakFear::On(),bSpells=bFear&&S47SneakFear::Pace()>0,bStartle=bFear&&S47SneakFear::Startle();
+   static constexpr double Spells[8][2]={{1.5,3.3},{4.1,6.1},{6.7,9.},{10.6,13.8},{14.5,16.},{17.6,21.},{21.8,24.6},{25.4,29.}};
+   bool bGo=false;
+   for(const auto& Spell:Spells)bGo|=T>=Spell[0]&&T<Spell[1];
+   const double Pace=bClips?Worn.Clips->GaitSpeedMps(ES47Clip::Sneak):.8;
+   const double V=bSpells?(bGo?Pace*S47SneakFear::Pace():0.):T>=1.5?(FMath::Fmod(T-1.5,8.3)<6.5?.81:.018):0.;
+   const int32 St=T<1.5?0:T<9?1:T<12?2:T<16?3:T<19?4:5;
+   Fixture->X+=FMath::Cos(Fixture->Yaw)*V*Sd;Fixture->Z+=FMath::Sin(Fixture->Yaw)*V*Sd;Fixture->Travelled+=V*Sd;
+   const FVector At(Fixture->X,S47RoadTerrain::SurfaceY(Fixture->X-8000,Fixture->Z),Fixture->Z);
+   if(UBoxComponent* Box=Fixture->Body.RootComp.Get())Box->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(0,FMath::RadiansToDegrees(Fixture->Yaw),0));
+   Worn.Mesh->SetVisibility(true,true);
+   FS47RoswellPose Pose;Pose.SpeedMps=V;Pose.DistanceTravelled=Fixture->Travelled;Pose.Crouch=V>.03?.35:.22;
+   Pose.Mode=V>.03?ES47RoswellMotion::Stalk:ES47RoswellMotion::Listen;
+   Pose.HeadYaw=.2*FMath::Sin(T*.7);
+   if(bFear)
+   {
+    Pose.Fear=1.;
+    const bool bSound=T>=9.&&T<16.,bLamp=T>=16.;
+    if(bStartle&&(bSound||bLamp))
+    {
+     Pose.StartleAge=T-(bLamp?16.:9.);Pose.bStartleLamp=bLamp;
+     Pose.bFreeze=Pose.StartleAge<.9;
+    }
+    if(bSound&&T<11.5&&S47SneakFear::Look()){Pose.HeadYaw=-.9;Pose.bSnapLook=T<9.6;}
+   }
+   const auto Stepped=Fixture->RoswellMotion.Apply(Worn,Pose,Sd);
+   Fixture->Contacts+=int32(Stepped.bLeft)+int32(Stepped.bRight);
+   if(bClips)
+   {
+    Fixture->MaxPlantError=FMath::Max(Fixture->MaxPlantError,Worn.Contacts.MaxPlantErrorCm);
+    Fixture->StageError=FMath::Max(Fixture->StageError,Worn.Contacts.MaxPlantErrorCm);
+   }
+   if(St!=Fixture->Last&&Fixture->Last>=0)UE_LOG(LogTemp,Display,TEXT("S47: creature preview roswellfear stage %d done, worst planted %.2f cm"),Fixture->Last,Fixture->StageError);
+   if(St!=Fixture->Last)Fixture->StageError=0;
+   if(T>=Fixture->NextLog&&Worn.Mesh.IsValid())
+   {
+    Fixture->NextLog=T+.25;
+    const FVector Hips=Worn.Mesh->GetBoneLocationByName(TEXT("pelvis"),EBoneSpaces::WorldSpace),Ground=S47Three::ToUE(At);
+    UE_LOG(LogTemp,Display,TEXT("S47: creature preview roswellfear t=%.2f stage=%d v=%.2f fear=%d freeze=%d startle=%.2f hips=%.1f cm over the ground"),
+     T,St,V,int32(bFear),int32(Pose.bFreeze),FMath::Min(Pose.StartleAge,99.),Hips.Z-Ground.Z);
+   }
+   if(T>=29.4&&!Fixture->bReported)
+   {
+    Fixture->bReported=true;
+    UE_LOG(LogTemp,Display,TEXT("S47: creature preview COMPLETE roswellfear: fear %d (spells %d, startle %d), %d steps, %.2f m, worst planted error %.3f cm, skin rendered %d, clips %d"),
+     int32(bFear),int32(bSpells),int32(bStartle),Fixture->Contacts,Fixture->Travelled,Fixture->MaxPlantError,Fixture->Body.Rendered(),bClips);
+   }
+   static const FString Lens=[]{FString V2;FParse::Value(FCommandLine::Get(),TEXT("S47CreatureCam="),V2);return V2;}();
+   const bool bSide=Lens==TEXT("side"),bPlayer=Lens==TEXT("player");
+   const double Cam=Fixture->Yaw+(bSide?PI/2:bPlayer?.35:.8),Dist=bSide?3.:bPlayer?4.5:2.6,Height=bSide?.75:bPlayer?1.62:1.5;
+   const FVector Eye(At.X+FMath::Cos(Cam)*Dist,At.Y+Height,At.Z+FMath::Sin(Cam)*Dist),To(At.X,At.Y+(bSide?.45:.5),At.Z);
+   const FVector D=To-Eye;
+   Main->Player->Place(Eye.X,Eye.Z,FMath::Atan2(-D.X,-D.Z));Main->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+   if(bSide||bPlayer)Main->Player->Eye=Eye.Y-Main->Player->FloorY;
+   Fixture->Last=St;
+   return true;
+  }
   if(Fixture->Style==3)
   {
    // Small Roswell: stand, sneak with its stops, listen, sneak on, run, duck and stop. With its own clips, then also

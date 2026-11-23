@@ -102,6 +102,12 @@ bool FS47RoadArea::Blocked(double X, double Z)
 {
 	// Freeform's open land ends at the rim's fence, in reach of the truck's nose.
 	if (S47OpenLand::Live() && !S47OpenLand::InRim(X - Origin.X, Z - Origin.Z, HILL_REACH)) return true;
+	return TooSteep(X, Z);
+}
+
+bool FS47RoadArea::TooSteep(double X, double Z) const
+{
+	// SLOPE-STOP-20261123: the hills' part of Blocked, felt ahead by the controller (bSlopeFeel) so the truck bogs down on the bank
 	return !bInHill && S47Relief::HillStops(X - Origin.X, Z - Origin.Z, HILL_REACH);
 }
 

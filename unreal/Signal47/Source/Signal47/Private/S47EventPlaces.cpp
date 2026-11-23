@@ -132,6 +132,8 @@ void FS47EventPlaces::Begin(const S47J::FObj& Saved)
  {
   const S47J::FObj* O=nullptr;if(!Pair.Value.IsValid()||!Pair.Value->TryGetObject(O)||!O)continue;
   FUse Use;Use.Night=FMath::Clamp(S47J::Int(*O,TEXT("night")),0,100000);Use.Count=FMath::Clamp(S47J::Int(*O,TEXT("count")),0,100000);Use.Kind=S47J::Str(*O,TEXT("kind")).Left(64);
+  // NPC-DAY-FOLLOW-20261123: the clock it was used at; an older save has none (-1: FS47Townsfolk goes by the night alone, as before)
+  Use.Clock=S47J::Num(*O,TEXT("clock"),-1.);if(!FMath::IsFinite(Use.Clock)||Use.Clock<0||Use.Clock>1e9)Use.Clock=-1;
   if(Use.Night>0)Uses.Add(FString(*Pair.Key).Left(64),Use);
  }
 }
@@ -142,7 +144,7 @@ S47J::FObj FS47EventPlaces::Save() const
  if(Uses.IsEmpty())return O;
  auto U=S47J::New();
  TArray<FString> Keys;Uses.GetKeys(Keys);Keys.Sort();
- for(const FString& K:Keys){const FUse& Use=Uses[K];auto E=S47J::New();S47J::Set(E,TEXT("night"),Use.Night);S47J::Set(E,TEXT("count"),Use.Count);if(!Use.Kind.IsEmpty())S47J::Set(E,TEXT("kind"),Use.Kind);S47J::Set(U,*K,E);}
+ for(const FString& K:Keys){const FUse& Use=Uses[K];auto E=S47J::New();S47J::Set(E,TEXT("night"),Use.Night);S47J::Set(E,TEXT("count"),Use.Count);if(!Use.Kind.IsEmpty())S47J::Set(E,TEXT("kind"),Use.Kind);if(Use.Clock>=0)S47J::Set(E,TEXT("clock"),FMath::RoundToDouble(Use.Clock));S47J::Set(U,*K,E);}
  S47J::Set(O,TEXT("used"),U);
  return O;
 }
@@ -406,6 +408,7 @@ void FS47EventPlaces::Used(const FString& Id,const FString& Kind)
  if(Id.IsEmpty()||!Find(Id))return;
  const int32 Night=M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
  FUse& U=Uses.FindOrAdd(Id);U.Night=Night;U.Count=FMath::Min(U.Count+1,100000);U.Kind=Kind.Left(64);
+ U.Clock=M&&M->Freeform?M->Freeform->Clock():-1.; // NPC-DAY-FOLLOW-20261123
  if(M)M->RequestAutosave();
 }
 
@@ -461,6 +464,13 @@ bool FS47EventPlaces::SelfTest(TArray<FString>& Lines)
  FS47EventPlaces S(nullptr);FS47EventPlaces::FUse U;U.Night=4;U.Count=2;U.Kind=TEXT("town_lights");S.Uses.Add(TEXT("church"),U);
  FS47EventPlaces R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));
  Check(R.LastNight(TEXT("church"))==4&&R.TimesUsed(TEXT("church"))==2&&R.PickFor(N,5,4,At,FVector2D::ZeroVector).Id==S.PickFor(N,5,4,At,FVector2D::ZeroVector).Id,TEXT("event places: what was used survives Continue, and the draw after it is the same"));
+ // NPC-DAY-FOLLOW-20261123: the hour a place was used survives a Continue (FS47Townsfolk asks who was there then); a save from before has none
+ {
+  FS47EventPlaces Kept(nullptr);FS47EventPlaces::FUse KeptUse;KeptUse.Night=4;KeptUse.Count=1;KeptUse.Clock=3.*86400.+2*3600.+17;Kept.Uses.Add(TEXT("h02"),KeptUse);Kept.Uses.Add(TEXT("church"),U);
+  FS47EventPlaces KeptBack(nullptr);KeptBack.Begin(S47J::Read(S47J::Write(Kept.Save())));
+  Check(FMath::IsNearlyEqual(KeptBack.LastClock(TEXT("h02")),KeptUse.Clock,.5)&&KeptBack.LastClock(TEXT("church"))<0&&KeptBack.LastClock(TEXT("gas"))<0&&KeptBack.LastNight(TEXT("h02"))==4,
+   TEXT("event places: the hour a place was used survives a Continue; one saved before the hour was kept has none"));
+ }
  // A need nothing fits gives nothing, not the farm.
  FS47PlaceNeed None;None.Kind=TEXT("selftest");None.All=ES47PlaceTrait::Door|ES47PlaceTrait::Array;
  Check(!C.PickFor(None,47,3,At,FVector2D::ZeroVector).IsSet(),TEXT("event places: a need nothing fits draws nothing"));

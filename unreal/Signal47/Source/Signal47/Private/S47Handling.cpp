@@ -1017,6 +1017,33 @@ bool FS47Handling::TakeOut()
 	return true;
 }
 
+bool FS47Handling::HasLandStone() const
+{
+	if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Stone && Items[Held].bLoose) return true;
+	for (const int32 I : PocketItems) if (Items.IsValidIndex(I) && Items[I].Kind == EKind::Stone && Items[I].bLoose) return true;
+	return false;
+}
+
+bool FS47Handling::GiveLandStone()
+{
+	if (!Live()) return false;
+	int32 Index = -1;
+	if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Stone && Items[Held].bLoose) { Index = Held; Held = -1; Release(true); }
+	else for (int32 K = PocketItems.Num() - 1; K >= 0 && Index < 0; --K)
+	{
+		const int32 I = PocketItems[K];
+		if (Items.IsValidIndex(I) && Items[I].Kind == EKind::Stone && Items[I].bLoose) { Index = I; PocketItems.RemoveAt(K, EAllowShrinking::No); }
+	}
+	if (Index < 0) return false;
+	// (the shelf draws its own: this one is the ground again, out of the way of the eye's traces, as a stone off the ground left behind)
+	FItem& It = Items[Index];
+	It.State = EState::Rest; It.Vel = It.Spin = FVector::ZeroVector; It.Air = It.Far = 0; It.Area = TEXT("none");
+	It.Loc = FVector(0, 0, -1.0e6); Apply(It);
+	Collide(It, false); Show(It);
+	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: a stone off the land given up to the shelf (%s)"), *PocketLine(PocketItems.Num()));
+	return true;
+}
+
 void FS47Handling::EmptyPocket()
 {
 	for (const int32 I : PocketItems)

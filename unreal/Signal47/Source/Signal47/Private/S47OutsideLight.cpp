@@ -47,12 +47,22 @@ namespace
  TAutoConsoleVariable<int32> CvDust(TEXT("s47.flood.Dust"),420,TEXT("Motes in the air round the eye. Lit by the same light, so they only show in the shafts. 0: none."));
  TAutoConsoleVariable<float> CvDustSize(TEXT("s47.flood.DustSize"),.9f,TEXT("A mote's side in cm."));
  TAutoConsoleVariable<int32> CvDouse(TEXT("s47.flood.Douse"),1,TEXT("The room's own lamps go out while it lasts."));
+ TAutoConsoleVariable<float> CvOutsideShafts(TEXT("s47.look.OutsideShafts"),1.f,TEXT("T16-14: the massive light at SARO's windows in play, its strength: a visit held off with the lights on looks in at the windows first (S47Attention), and the big night seen from inside comes in at the windows that face it (S47BigNight), its shafts in the rooms' haze. 0: none, as before (d181)."));
 
  constexpr double DustHalfX=5.5,DustHalfY=1.5,DustHalfZ=5.5;
  constexpr double LampReachM=14,DustRoomM=14;
  constexpr int32 DustTracesPerFrame=40;
 
  double Wrap(double V,double Half){const double Span=Half*2;return V-Span*FMath::FloorToDouble((V+Half)/Span);}
+ // Nothing solid between, either way (a window's glass has no collision; a pane seen from one side only is still found from the other).
+ bool ClearLine(UWorld* World,const FCollisionQueryParams& Query,const FVector& Try,const FVector& Chest)
+ {
+  const FVector Start=S47Three::ToUE(Try),End=S47Three::ToUE(Chest);
+  FHitResult Hit;
+  if(World->LineTraceSingleByChannel(Hit,Start,End,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)return false;
+  if(World->LineTraceSingleByChannel(Hit,End,Start,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)return false;
+  return true;
+ }
  bool LiveEnough(US47Main* Main){return !IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(Main)&&!Main->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);}
 }
 
@@ -78,15 +88,37 @@ bool FS47OutsideLight::FindWayIn(US47Main* Main,const FVector& Chest,FVector& Ou
  {
   const double A=I*UE_DOUBLE_PI/12+.13;
   const FVector Try=Chest+FVector(FMath::Cos(A)*Dist,Up,FMath::Sin(A)*Dist);
-  const FVector Start=S47Three::ToUE(Try),End=S47Three::ToUE(Chest);
-  FHitResult Hit;
-  if(World->LineTraceSingleByChannel(Hit,Start,End,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)continue;
-  if(World->LineTraceSingleByChannel(Hit,End,Start,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)continue;
+  if(!ClearLine(World,Query,Try,Chest))continue;
   OutFrom=Try;
   return true;
  }
  return false;
 }
+
+bool FS47OutsideLight::FindWayInToward(US47Main* Main,const FVector& Chest,const FVector& Toward,double MaxOffDeg,double Far,FVector& OutFrom)
+{
+ if(!Main||!Main->Web||!Main->Web->GetWorld())return false;
+ const FVector Level(Toward.X,0,Toward.Z);
+ if(Level.SizeSquared()<1e-8)return FindWayIn(Main,Chest,OutFrom);
+ UWorld* World=Main->Web->GetWorld();
+ const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47OutsideLightWayIn),true);
+ const double A0=FMath::Atan2(Level.Z,Level.X),Dist0=FMath::Max(8.,Far);
+ constexpr double StepDeg=7.5;
+ const int32 Steps=FMath::Clamp(FMath::FloorToInt(FMath::Max(0.,MaxOffDeg)/StepDeg),0,24);
+ // Straight that way first, then a step to either side and further: the windows that face it, nearest the true bearing first.
+ for(const double Dist:{Dist0,Dist0*.75,Dist0*1.25})for(const double Up:{6.,3.5,9.})for(int32 I=0;I<=2*Steps;++I)
+ {
+  const int32 Off=(I+1)/2*(I%2?1:-1);
+  const double A=A0+FMath::DegreesToRadians(StepDeg*Off);
+  const FVector Try=Chest+FVector(FMath::Cos(A)*Dist,Up,FMath::Sin(A)*Dist);
+  if(!ClearLine(World,Query,Try,Chest))continue;
+  OutFrom=Try;
+  return true;
+ }
+ return false;
+}
+
+float FS47OutsideLight::OutsideShafts(){return FMath::Clamp(CvOutsideShafts.GetValueOnGameThread(),0.f,4.f);}
 
 void FS47OutsideLight::Hold(const TCHAR* Name,float Want)
 {
@@ -97,8 +129,9 @@ void FS47OutsideLight::Hold(const TCHAR* Name,float Want)
  V->Set(Want,ECVF_SetByGameOverride);
 }
 
-void FS47OutsideLight::Acquire(const FVector& Aim)
+void FS47OutsideLight::Acquire(const FFrame& Frame)
 {
+ const FVector& Aim=Frame.Aim;
  ++ShownNow;
  Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),CvAirStart.GetValueOnGameThread());
  if(M->Web&&M->Web->GetGraphicsSettings().Fog==2)
@@ -109,7 +142,9 @@ void FS47OutsideLight::Acquire(const FVector& Aim)
  if(CvHistory.GetValueOnGameThread()>=0)Hold(TEXT("r.VolumetricFog.HistoryWeight"),CvHistory.GetValueOnGameThread());
  GS47FloodFogDistance=CvFogDistance.GetValueOnGameThread();GS47FloodFogPhase=CvFogPhase.GetValueOnGameThread();bFogAsked=true;
  if(M->Web)M->Web->RefreshFog();
- if(CvDouse.GetValueOnGameThread()==0)return;
+ // T16-14: a visit held off with the lights on, or the big night with its own power: the lamps are not this light's to put out.
+ if(CvDouse.GetValueOnGameThread()==0||Frame.bKeepLamps)return;
+ bDoused=true;
  S47CalicheAccess::SetLampLevel(0);
  if(M->SaroNight&&M->SaroNight->Power&&M->Web&&M->Web->Area()==TEXT("saro")&&!M->SaroNight->Power->Out()){M->SaroNight->Power->Cut();bPowerCut=true;}
  // Whatever is lit near the room by its own lamp, however it is driven: the flashlight stays with the player.
@@ -133,7 +168,8 @@ void FS47OutsideLight::Release()
  if(bFogAsked){GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;bFogAsked=false;if(M&&M->Web)M->Web->RefreshFog();}
  for(const auto& Weak:Doused)if(ULightComponent* L=Weak.Get()){L->bAffectsWorld=true;L->MarkRenderStateDirty();}
  Doused.Reset();
- if(CvDouse.GetValueOnGameThread()!=0)S47CalicheAccess::SetLampLevel(1);
+ if(bDoused)S47CalicheAccess::SetLampLevel(1);
+ bDoused=false;
  if(bPowerCut&&M&&M->SaroNight&&M->SaroNight->Power)M->SaroNight->Power->Restore();
  bPowerCut=false;
 }
@@ -200,7 +236,7 @@ bool FS47OutsideLight::EnsureParts()
 
 void FS47OutsideLight::StepCore(const FFrame& Frame)
 {
- const double Radius=CvCore.GetValueOnGameThread();
+ const double Radius=Frame.bNoCore?0.:CvCore.GetValueOnGameThread();
  const float K=float(FMath::Clamp(Frame.K,0.,1.5));
  const FVector At=S47Three::ToUE(Frame.From);
  FVector Eye=At+FVector(1000,0,-500);
@@ -281,7 +317,7 @@ void FS47OutsideLight::Show(const FFrame& Frame)
  if(!bShown)
  {
   bShown=true;
-  Acquire(Frame.Aim);
+  Acquire(Frame);
  }
  USpotLightComponent* L=Spot.Get();
  const FVector FromUE=S47Three::ToUE(Frame.From),AimUE=S47Three::ToUE(Frame.Aim);
@@ -344,5 +380,5 @@ void FS47OutsideLight::Stop()
  }
  else{bShown=false;GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;}
  Spot.Reset();Air.Reset();Core.Reset();Halo.Reset();Dust.Reset();CoreMid.Reset();HaloMid.Reset();DustMid.Reset();
- DustSeed.Reset();DustMoved.Reset();DustLit.Reset();HeldCvars.Reset();Doused.Reset();bPartsTried=false;bPowerCut=false;bFogAsked=false;
+ DustSeed.Reset();DustMoved.Reset();DustLit.Reset();HeldCvars.Reset();Doused.Reset();bPartsTried=false;bPowerCut=false;bFogAsked=false;bDoused=false;
 }

@@ -44,6 +44,8 @@ public:
 	virtual double Height(double X, double Z) const override;
 	/** Freeform's hills stop the truck at their foot (S47Relief). One already in them, parked on what was open land, drives out. */
 	virtual bool Blocked(double X, double Z) override;
+	/** SLOPE-STOP-20261123: the hills' part of Blocked (a bank too steep or too high to climb), as the controller feels for it ahead. */
+	virtual bool TooSteep(double X, double Z) const override;
 	/** Every frame while the area is shown: the cattle guard rattles while the front axle is on it. */
 	void Update(double Dt, double T, const FVector& TruckPos);
 

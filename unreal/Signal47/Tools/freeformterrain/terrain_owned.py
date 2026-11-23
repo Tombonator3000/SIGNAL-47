@@ -19,8 +19,19 @@ Tom 22 Nov: «Har vi ikke masse fjell og bakke texturer fra fab, Cosmos assets, 
   texture's own last mip. The normals stay the range's (T_FF_RangeRock_N). The default (1) uses the sandstone where its UVs hold, on the
   scanned rocks S47TerrainOwned stands on the range's foot, and needs nothing from here.
 
-Run it (the editor closed, no game, no other engine job):
-  cd unreal/Signal47/Tools/freeformterrain
+Why d181's cook rejected M_S47_FarmGroundPatch ("vector swizzle 'w' / 'zw' is out of bounds", Material.ush, also in the ray-tracing decal
+shaders): a VectorParameter's unnamed output pin is RGB, a float3. PatchRegion and PatchYard went into PATCH_HLSL on it and the code reads
+Region.w and Yard.zw. They now go through an AppendVector of the colour and its 'A' pin (vec4 below), a real float4. M_S47_FreeformRangeOwned
+was checked the same way: every vector-parameter input there is read .rgb only, its textures' alpha comes on the 'RGBA' pin; unchanged.
+The material stays a deferred decal (the patch is projected, it needs the domain); there is no per-material switch for the ray-tracing
+decal permutations, and they compile fine now that the swizzle is right.
+L.recompile_material returns nothing (the old script's 'errors' was always empty), so finish() now fails loudly in two ways: lint() reads
+every Custom node's code against the channel count of what is wired into each input (from the connections made in this run), and the
+editor log is read from where the run began for 'Failed to compile Material' / errors on the material, after the shaders are finished.
+(With -NullRHI the shader compile may not run; the lint is then what catches it. The cook is the final proof.)
+
+Run it (the editor closed, no game, no other engine job), exact command:
+  cd ~/SIGNAL-47/unreal/Signal47/Tools/freeformterrain   # or the same folder in the worktree that holds this script
   python3 ~/.claude/skills/signal47-nattskift/scripts/q.py ~/.local/opt/UnrealEngine-5.8.4/Engine/Binaries/Linux/UnrealEditor-Cmd \\
     ~/SIGNAL-47/unreal/Signal47/Signal47.uproject -run=pythonscript -script=$PWD/terrain_owned.py \\
     -unattended -nop4 -nosplash -NullRHI -NoSound
@@ -127,8 +138,100 @@ def vector(mat, name, value, x, y):
     return G.node(mat, unreal.MaterialExpressionVectorParameter, x, y, parameter_name=name, default_value=unreal.LinearColor(*value))
 
 
+CONN = {}        # (destination expression name, input pin) -> (source expression, output pin), for what this run wired
+LOG_START = {}
+DEST_NODES = {}  # destination expression name -> expression
+_connect0 = L.connect_material_expressions
+
+
+def _recording_connect(a, out, b, pin):
+    ok = _connect0(a, out, b, pin)
+    if ok:
+        CONN[(b.get_name(), str(pin))] = (a, str(out))
+        DEST_NODES[b.get_name()] = b
+    return ok
+
+
+try:
+    L.connect_material_expressions = staticmethod(_recording_connect)
+except Exception:   # the lint then reports 'unavailable'; the log check still runs
+    pass
+
+CUSTOM_WIDTH = {F1: 1, F2: 2, F3: 3}
+SWIZZLE = re.compile(r'\b([A-Za-z_]\w*)\.([xyzwrgba]{1,4})\b')
+
+
+def width(expr, out):
+    """How many channels the given output pin carries; None when not known (then it is not checked)."""
+    t, out = type(expr).__name__, str(out)
+    if out in ('R', 'G', 'B', 'A'):
+        return 1
+    if out == 'RGB':
+        return 3
+    if out == 'RGBA':
+        return 4
+    if t in ('MaterialExpressionScalarParameter', 'MaterialExpressionConstant'):
+        return 1
+    if t == 'MaterialExpressionVectorParameter':
+        return 3                 # the unnamed pin is RGB
+    if t.startswith('MaterialExpressionTextureSample'):
+        return 3 if out == '' else None
+    if t == 'MaterialExpressionVertexColor':
+        return 4 if out == '' else None
+    if t in ('MaterialExpressionWorldPosition', 'MaterialExpressionCameraPositionWS'):
+        return 3
+    if t == 'MaterialExpressionTextureCoordinate':
+        return 2
+    if t == 'MaterialExpressionCustom':
+        return CUSTOM_WIDTH.get(expr.get_editor_property('output_type'))
+    if t == 'MaterialExpressionAppendVector':
+        a, b = (CONN.get((expr.get_name(), p)) for p in ('A', 'B'))
+        wa, wb = (width(*x) if x else None for x in (a, b))
+        return wa + wb if wa and wb else None
+    return None
+
+
+def lint(mat):
+    """Every .xyzw/.rgba a Custom node's code reads on an input, against the channels wired into it. Returns the problems."""
+    problems = []
+    for n in list(DEST_NODES.values()):
+        if not isinstance(n, unreal.MaterialExpressionCustom):
+            continue
+        code = str(n.get_editor_property('code'))
+        for name, sw in SWIZZLE.findall(code):
+            src = CONN.get((n.get_name(), name))
+            w = width(*src) if src else None
+            if w is None:
+                continue
+            top = max('xyzw'.find(c) if c in 'xyzw' else 'rgba'.find(c) for c in sw)
+            if top >= w:
+                problems.append('%s: %s.%s reads channel %d of a %d-channel input (%s)' % (n.get_name(), name, sw, top, w, type(src[0]).__name__))
+    return problems
+
+
+def log_errors(mat, path):
+    log = Path(unreal.Paths.project_log_dir()) / (unreal.SystemLibrary.get_game_name() + '.log')
+    if not log.exists():
+        return []
+    with log.open('rb') as f:
+        f.seek(LOG_START.get('pos', 0))
+        text = f.read().decode('utf-8', 'replace')
+    short = path.rsplit('/', 1)[-1]
+    return [l.strip() for l in text.splitlines()
+            if short in l and ('Failed to compile Material' in l or ': error' in l or 'out of bounds' in l)]
+
+
 def finish(mat, path, out):
-    errors = [str(e) for e in (L.recompile_material(mat) or [])]
+    L.recompile_material(mat)    # returns nothing: the checks below are what fail
+    try:
+        unreal.AssetCompilingManager.get().finish_all_compilation()
+    except Exception:
+        pass
+    errors = lint(mat)
+    out['lint_connections'] = len(CONN)   # 0 means the recorder did not attach: only the log check ran
+    CONN.clear()
+    DEST_NODES.clear()   # the next material starts clean
+    errors += log_errors(mat, path)
     out['compile_errors'] = errors
     if errors:
         raise RuntimeError(path + ' failed to compile: ' + '; '.join(errors))
@@ -137,6 +240,14 @@ def finish(mat, path, out):
         raise RuntimeError('could not save ' + path)
     out['path'] = mat.get_path_name()
     out['status'] = 'PASS'
+
+
+def vec4(mat, vec, x, y):
+    """A VectorParameter as a float4: its unnamed output pin is RGB only, so Custom code reading .w would not compile."""
+    a = G.node(mat, unreal.MaterialExpressionAppendVector, x, y)
+    G.wire(vec, '', a, 'A')
+    G.wire(vec, 'A', a, 'B')
+    return a
 
 
 def build_farm(report):
@@ -191,8 +302,8 @@ def build_farm(report):
     tex = G.node(mat, unreal.MaterialExpressionTextureObject, 200, -400, texture=noise, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     opacity = G.custom(mat, PATCH_HLSL, dict(
         World=wp, Noise=tex, Origin=origin,
-        Region=vector(mat, 'PatchRegion', (30., 80., 330., 400.), 200, -300),
-        Yard=vector(mat, 'PatchYard', (104., 128., 204., 292.), 200, -200),
+        Region=vec4(mat, vector(mat, 'PatchRegion', (30., 80., 330., 400.), 0, -300), 200, -300),
+        Yard=vec4(mat, vector(mat, 'PatchYard', (104., 128., 204., 292.), 0, -200), 200, -200),
         Fade=scalar(mat, 'PatchFade', 40., 200, -100), YardFade=scalar(mat, 'PatchYardFade', 16., 200, 0),
         Span=scalar(mat, 'PatchSpanM', 170., 200, 100), Seed=scalar(mat, 'PatchSeed', 1., 200, 200),
         Threshold=scalar(mat, 'PatchThreshold', .5, 200, 300), Soft=scalar(mat, 'PatchSoft', .06, 200, 400),
@@ -270,6 +381,8 @@ def main():
     path = Path(os.environ.get('S47_TO_REPORT', str(Path.home() / 'scratch-bm/terrain-owned-report.json')))
     only = os.environ.get('S47_TO_ONLY', '')
     try:
+        log = Path(unreal.Paths.project_log_dir()) / (unreal.SystemLibrary.get_game_name() + '.log')
+        LOG_START['pos'] = log.stat().st_size if log.exists() else 0
         if not E.does_directory_exist(DEST):
             E.make_directory(DEST)
         if only in ('', 'farm'):
