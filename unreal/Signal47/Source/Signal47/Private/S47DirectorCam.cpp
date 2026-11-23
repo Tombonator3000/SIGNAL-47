@@ -12,8 +12,10 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include <limits>
 #include "S47Abduction.h"
 #include "S47Attention.h"
+#include "S47Audio.h"
 #include "S47Away.h"
 #include "S47DevEvents.h"
 #include "S47DirectorMarks.h"
@@ -58,6 +60,9 @@ namespace S47DirectorCamLocal
   FString Shown,Last;  // the text on the screen now; the last thing placed, or why nothing was
   TOptional<FVector> TestInput; // the contract's keys instead of the real ones: x right, y rise, z back
   FString MarkKind=TEXT("place"); // the kind of the next mark (key 0; S47DirectorMarks::Kinds), kept while the game runs
+  // Step 3: the frame the camera places in, the room of its own the player stands in (FS47ScriptPlayer::RoomOf) or empty on the land;
+  // taken on entering (the body stays where it is while the camera flies), so the drawing asks nothing each frame.
+  FString Room;
  };
  FState& St(){static FState S;return S;}
 
@@ -153,27 +158,79 @@ namespace S47DirectorCamLocal
   return IsShotAt(Acts,I)?FString::Printf(TEXT("shot %d of %d"),S47DirectorCam::ShotNumber(Acts,I),ShotCount(Acts)):FString(TEXT("no shot"));
  }
 
- // The camera's eye as a shot's eye: on the land, 0 to 300 m over it (the lint's). False with Said: nothing to store.
- bool EyeHere(US47Main* M,FS47ScriptPoint& Eye,FString& Said)
+ bool UpFits(double Up){return Up>=S47Script::ShotLeastUp&&Up<=S47Script::ShotMostUp;}
+ FString FrameName(const FString& Room){return Room.IsEmpty()?FString(TEXT("on the land")):TEXT("in ")+Room;}
+
+ // Step 3: a floor of its own under an eye, within a standing eye's height and a little (a room's floor, a cellar's, a porch's): what
+ // lets an eye under the land's line through. Under the ground there is nothing below to meet.
+ bool FloorUnder(US47Main* M,const FVector& Eye)
+ {
+  UWorld* World=M&&M->Web?M->Web->GetWorld():nullptr;
+  if(!World)return false;
+  FHitResult R;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47DirectorFloor),true);
+  if(M->Player)Q.AddIgnoredActor(M->Player.Get());
+  return World->LineTraceSingleByChannel(R,S47Three::ToUE(Eye),S47Three::ToUE(Eye-FVector(0,2.5,0)),ECC_Visibility,Q);
+ }
+
+ // The camera's eye as a shot's eye, in the frame the player stands in (Room; FS47ScriptPlayer::PointOfWorld): on the land up to 300 m
+ // over it, and under its line (to ShotLeastUp) only over a floor of its own (indoors); in room 6 its height in the room. Step 3: indoors
+ // too, where it was refused before. False with Said: nothing to store.
+ bool EyeHere(US47Main* M,FS47ScriptPoint& Eye,FString& Room,FString& Said)
  {
   const FState& S=St();
-  if(!FS47ScriptPlayer::RoadOfWorld(M,S.Fly.Eye,Eye)){Said=TEXT("the camera is not over the land of this area (indoors?)");return false;}
-  if(!(Eye.Up>=0&&Eye.Up<=300)){Said=FString::Printf(TEXT("the camera is %.1f m over the ground, not 0 to 300"),Eye.Up);return false;}
+  if(!FS47ScriptPlayer::PointOfWorld(M,S.Fly.Eye,Eye,Room)){Said=TEXT("the camera is neither over the land of this area nor in a room of its own");return false;}
+  if(!UpFits(Eye.Up)){Said=FString::Printf(TEXT("the camera is %.1f m over the ground, not %.0f to %.0f"),Eye.Up,S47Script::ShotLeastUp,S47Script::ShotMostUp);return false;}
+  if(Room.IsEmpty()&&Eye.Up<0&&!FloorUnder(M,S.Fly.Eye)){Said=FString::Printf(TEXT("the camera is %.1f m under the ground with no floor under it"),-Eye.Up);return false;}
   Eye.Up=FMath::RoundToDouble(Eye.Up*100)/100;
   return true;
  }
 
- // What the crosshair is on (or a point 20 m ahead), as what a shot looks at. False with Said: nothing fit to look at.
+ // What the crosshair is on, exactly (step 3: a desk indoors is not lifted to the land's line), in the camera's frame; with nothing hit
+ // within 400 m, as before: where the view meets the ground's height, or a point 20 m ahead. False with Said: nothing fit to look at.
  bool AimHere(US47Main* M,FS47ScriptPoint& At,FString& Said)
  {
   const FState& S=St();
-  if(!FS47ScriptPlayer::RayRoad(M,S.Fly.Eye,S.Fly.Yaw,S.Fly.Pitch,At))
+  FVector Hit;
+  FString Room;
+  if(FS47ScriptPlayer::RayHit(M,S.Fly.Eye,S.Fly.Yaw,S.Fly.Pitch,Hit))
   {
-   if(!FS47ScriptPlayer::RoadOfWorld(M,S.Fly.Eye+Forward(S.Fly)*20.,At)){Said=TEXT("nothing on the land ahead to look at");return false;}
-   At.Up=FMath::Clamp(FMath::RoundToDouble(At.Up*10)/10,0.,300.);
+   if(!FS47ScriptPlayer::PointOfWorld(M,Hit,At,Room)){Said=TEXT("what the crosshair is on is neither on the land nor in a room of its own");return false;}
+   At.Up=FMath::RoundToDouble(At.Up*100)/100;
+   if(!UpFits(At.Up)){Said=FString::Printf(TEXT("what the crosshair is on is %.1f m over the ground, not %.0f to %.0f"),At.Up,S47Script::ShotLeastUp,S47Script::ShotMostUp);return false;}
   }
-  if(!(FVector::Dist(FS47ScriptPlayer::WorldOfRoad(M,At),S.Fly.Eye)>=S47Shot::LeastReach)){Said=TEXT("the crosshair is on something right at the camera");return false;}
+  else
+  {
+   Room=S.Room;
+   if(!Room.IsEmpty()||!FS47ScriptPlayer::RayRoad(M,S.Fly.Eye,S.Fly.Yaw,S.Fly.Pitch,At))
+   {
+    Hit=S.Fly.Eye+Forward(S.Fly)*20.;
+    if(!FS47ScriptPlayer::PointOfWorld(M,Hit,At,Room)){Said=TEXT("nothing on the land ahead to look at");return false;}
+    At.Up=Room.IsEmpty()?FMath::Clamp(FMath::RoundToDouble(At.Up*10)/10,0.,300.):FMath::RoundToDouble(At.Up*100)/100;
+   }
+   if(!FS47ScriptPlayer::WorldOfPoint(M,At,Room,Hit)){Said=TEXT("nothing ahead to look at here");return false;}
+  }
+  if(!(FVector::Dist(Hit,S.Fly.Eye)>=S47Shot::LeastReach)){Said=TEXT("the crosshair is on something right at the camera");return false;}
   return true;
+ }
+
+ // Step 3: one script, one frame (S47Script::Lint): a new shot in Room only when the draft's other shots are there too. Said: why not.
+ bool FrameFits(const FString& Room,FString& Said)
+ {
+  if(!S47ScriptEditor::HaveDraft())return true;
+  const FS47Script& D=S47ScriptEditor::Draft();
+  const bool bAny=D.Actions.ContainsByPredicate([](const FS47ScriptAction& X){return X.Do==ES47ScriptAct::Shot;});
+  const FString Has=S47Script::ShotRoom(D);
+  if(!bAny||Has==Room)return true;
+  Said=FString::Printf(TEXT("this script's shots are %s and you are %s: one script, one room (the script editor's NEW SCRIPT for here)"),*FrameName(Has),*FrameName(Room));
+  return false;
+ }
+
+ // Step 3: a shot set is seen to be taken: the field camera's shutter, its click and its flash (US47Audio::Shutter, US47UI::ShutterFlash).
+ void Cue(US47Main* M)
+ {
+  if(!M)return;
+  if(M->Audio)M->Audio->Shutter();
+  if(M->UI)M->UI->ShutterFlash();
  }
 
  // Keys 7 and 8 (DIRECTOR-MODE-01, marks; S47DirectorMarks.h): a mark of the kind 0 picked, where the camera is and what it looks at,
@@ -214,21 +271,19 @@ namespace S47DirectorCamLocal
  bool PlaceShot(US47Main* M,FString& Said)
  {
   FS47ScriptPoint Eye,At;
-  FString Why;
-  if(!EyeHere(M,Eye,Why)){Said=TEXT("no shot: ")+Why;return false;}
+  FString Why,Room;
+  if(!EyeHere(M,Eye,Room,Why)){Said=TEXT("no shot: ")+Why;return false;}
   if(!AimHere(M,At,Why)){Said=TEXT("no shot: ")+Why;return false;}
+  if(!FrameFits(Room,Why)){Said=TEXT("no shot: ")+Why;return false;}
   EnsureDraft();
   FS47Script& D=S47ScriptEditor::Draft();
-  FS47ScriptAction A;
-  A.Do=ES47ScriptAct::Shot;
-  A.At=D.Actions.Num()?FMath::RoundToDouble(D.Length()*10)/10:0.;
-  A.Path.Add(Eye);
-  A.Point=At;
-  A.Fov=55;A.Secs=5;
+  // (lens 55, 5 s: the free camera's own, as before)
+  const FS47ScriptAction A=S47DirectorCam::StandShot(Eye,At,55,Room,D.Actions.Num()?FMath::RoundToDouble(D.Length()*10)/10:0.,5);
   D.Actions.Add(A);
   S47ScriptEditor::SelectShot(D.Actions.Num()-1);
   S47ScriptEditor::Dirty()=true;
-  Said=FString::Printf(TEXT("%s at %.1f s from (%.0f, %.0f) +%.1f m"),*ShotName(D.Actions.Num()-1),A.At,Eye.X,Eye.Z,Eye.Up);
+  Said=FString::Printf(TEXT("%s at %.1f s from (%.0f, %.0f) %+.1f m%s"),*ShotName(D.Actions.Num()-1),A.At,Eye.X,Eye.Z,Eye.Up,Room.IsEmpty()?TEXT(""):*(TEXT(" in ")+Room));
+  Cue(M);
   return true;
  }
 
@@ -242,14 +297,18 @@ namespace S47DirectorCamLocal
   FS47ScriptAction& A=S47ScriptEditor::Draft().Actions[I];
   if(A.Path.IsEmpty()){Said=FString::Printf(TEXT("%s has no first eye"),*ShotName(I));return false;}
   FS47ScriptPoint Eye;
-  FString Why;
-  if(!EyeHere(M,Eye,Why)){Said=TEXT("no move: ")+Why;return false;}
-  const double Apart=FVector::Dist(FS47ScriptPlayer::WorldOfRoad(M,A.Path[0]),S.Fly.Eye);
+  FString Why,Room;
+  if(!EyeHere(M,Eye,Room,Why)){Said=TEXT("no move: ")+Why;return false;}
+  // step 3: both eyes in one frame (the land, or the one room)
+  if(Room!=A.Room){Said=FString::Printf(TEXT("no move: %s is %s, the camera %s"),*ShotName(I),*FrameName(A.Room),*FrameName(Room));return false;}
+  FVector First,Looked;
+  if(!FS47ScriptPlayer::WorldOfPoint(M,A.Path[0],A.Room,First)){Said=FString::Printf(TEXT("no move: %s's first eye is not where the player is"),*ShotName(I));return false;}
+  const double Apart=FVector::Dist(First,S.Fly.Eye);
   if(!(Apart<=S47Shot::MostTravel)){Said=FString::Printf(TEXT("no move: %.0f m from the first eye, more than %.0f"),Apart,S47Shot::MostTravel);return false;}
-  if(A.Point.bSet&&!(FVector::Dist(FS47ScriptPlayer::WorldOfRoad(M,A.Point),S.Fly.Eye)>=S47Shot::LeastReach)){Said=TEXT("no move: on the point the shot looks at");return false;}
+  if(A.Point.bSet&&FS47ScriptPlayer::WorldOfPoint(M,A.Point,A.Room,Looked)&&!(FVector::Dist(Looked,S.Fly.Eye)>=S47Shot::LeastReach)){Said=TEXT("no move: on the point the shot looks at");return false;}
   if(A.Path.Num()<2)A.Path.Add(Eye);else A.Path[1]=Eye;
   S47ScriptEditor::Dirty()=true;
-  Said=FString::Printf(TEXT("%s moves %.0f m to (%.0f, %.0f) +%.1f m"),*ShotName(I),Apart,Eye.X,Eye.Z,Eye.Up);
+  Said=FString::Printf(TEXT("%s moves %.0f m to (%.0f, %.0f) %+.1f m"),*ShotName(I),Apart,Eye.X,Eye.Z,Eye.Up);
   return true;
  }
 
@@ -261,20 +320,36 @@ namespace S47DirectorCamLocal
   const int32 I=S47ScriptEditor::SelectedShot();
   if(I==INDEX_NONE){Said=TEXT("no shot selected: [ or ] picks one, 1 places one");return false;}
   FS47ScriptPoint Eye,At;
-  FString Why;
-  if(!EyeHere(M,Eye,Why)){Said=TEXT("not moved: ")+Why;return false;}
+  FString Why,Room;
+  if(!EyeHere(M,Eye,Room,Why)){Said=TEXT("not moved: ")+Why;return false;}
   if(!AimHere(M,At,Why)){Said=TEXT("not moved: ")+Why;return false;}
   FS47ScriptAction& A=S47ScriptEditor::Draft().Actions[I];
+  if(Room!=A.Room)
+  {
+   // step 3: one script, one frame: into another only when no other shot of the draft stays behind
+   const TArray<FS47ScriptAction>& All=S47ScriptEditor::Draft().Actions;
+   for(int32 K=0;K<All.Num();++K)if(K!=I&&All[K].Do==ES47ScriptAct::Shot&&All[K].Room!=Room)
+   {
+    Said=FString::Printf(TEXT("not moved: another shot of this script is %s and you are %s (one script, one room)"),*FrameName(All[K].Room),*FrameName(Room));
+    return false;
+   }
+  }
   if(A.Path.Num()>1&&A.Path[1].bSet)
   {
-   const double Apart=FVector::Dist(FS47ScriptPlayer::WorldOfRoad(M,A.Path[1]),S.Fly.Eye);
+   // step 3: a second eye keeps the shot in its frame; without one the shot goes wherever it is shot again
+   if(Room!=A.Room){Said=FString::Printf(TEXT("not moved: its second eye is %s, the camera %s (6 deletes it)"),*FrameName(A.Room),*FrameName(Room));return false;}
+   FVector Second,Looked;
+   if(!FS47ScriptPlayer::WorldOfPoint(M,A.Path[1],A.Room,Second)||!FS47ScriptPlayer::WorldOfPoint(M,At,Room,Looked)){Said=TEXT("not moved: its second eye is not where the player is");return false;}
+   const double Apart=FVector::Dist(Second,S.Fly.Eye);
    if(!(Apart<=S47Shot::MostTravel)){Said=FString::Printf(TEXT("not moved: %.0f m from its second eye, more than %.0f"),Apart,S47Shot::MostTravel);return false;}
-   if(!(FVector::Dist(FS47ScriptPlayer::WorldOfRoad(M,A.Path[1]),FS47ScriptPlayer::WorldOfRoad(M,At))>=S47Shot::LeastReach)){Said=TEXT("not moved: its second eye would be on the point it looks at");return false;}
+   if(!(FVector::Dist(Second,Looked)>=S47Shot::LeastReach)){Said=TEXT("not moved: its second eye would be on the point it looks at");return false;}
   }
   if(A.Path.IsEmpty())A.Path.Add(Eye);else A.Path[0]=Eye;
   A.Point=At;
+  A.Room=Room;
   S47ScriptEditor::Dirty()=true;
-  Said=FString::Printf(TEXT("%s now from (%.0f, %.0f) +%.1f m onto the crosshair"),*ShotName(I),Eye.X,Eye.Z,Eye.Up);
+  Said=FString::Printf(TEXT("%s now from (%.0f, %.0f) %+.1f m%s onto the crosshair"),*ShotName(I),Eye.X,Eye.Z,Eye.Up,Room.IsEmpty()?TEXT(""):*(TEXT(" in ")+Room));
+  Cue(M);
   return true;
  }
 
@@ -342,8 +417,8 @@ namespace S47DirectorCamLocal
   const FString Walk=KeyOf(TEXT("forward"))+KeyOf(TEXT("left"))+KeyOf(TEXT("back"))+KeyOf(TEXT("right"));
   const int32 Sel=S47ScriptEditor::SelectedShot();
   const FString Picked=Sel==INDEX_NONE?FString(TEXT("no shot selected")):ShotName(Sel)+TEXT(" selected");
-  return FString::Printf(TEXT("DIRECTOR MODE: %s, %s. 1 a new shot from here, [ ] pick a shot, 2 it moves to here, 5 its eye here looking at the crosshair, 6 delete it, 3 the trigger's point, 4 preview, %s back. Marks (%d): 0 kind (%s), 7 mark here, 8 mark and picture, 9 take back the last. %s fly, %s up, %s down, %s fast.%s%s"),
-   *Name,*Picked,*KeyOf(TEXT("director")),S47DirectorMarks::Known().Num(),*S.MarkKind,*Walk,*KeyOf(TEXT("jump")),*KeyOf(TEXT("crouch")),*KeyOf(TEXT("run")),S.Last.IsEmpty()?TEXT(""):TEXT(" Last: "),*S.Last);
+  return FString::Printf(TEXT("DIRECTOR MODE: %s%s%s, %s. 1 a new shot from here, [ ] pick a shot, 2 it moves to here, 5 its eye here looking at the crosshair, 6 delete it, 3 the trigger's point, 4 preview, %s back. Marks (%d): 0 kind (%s), 7 mark here, 8 mark and picture, 9 take back the last. %s fly, %s up, %s down, %s fast.%s%s"),
+   *Name,S.Room.IsEmpty()?TEXT(""):TEXT(", shots in "),*S.Room,*Picked,*KeyOf(TEXT("director")),S47DirectorMarks::Known().Num(),*S.MarkKind,*Walk,*KeyOf(TEXT("jump")),*KeyOf(TEXT("crouch")),*KeyOf(TEXT("run")),S.Last.IsEmpty()?TEXT(""):TEXT(" Last: "),*S.Last);
  }
 
  // One steady block of text: a caption held on a clock that stands still while it is director mode's text now, and runs out at once
@@ -372,8 +447,12 @@ namespace S47DirectorCamLocal
   if(!M||!World||!S47ScriptEditor::HaveDraft())return;
   const FS47Script& D=S47ScriptEditor::Draft();
   const auto At=[M](const FS47ScriptPoint& P){return S47Three::ToUE(FS47ScriptPlayer::WorldOfRoad(M,P));};
+  // Step 3: the frame the camera is in (taken on entering): the land, or a room of its own, whose points are its own scene metres. The
+  // trigger is the land's, and so is any shot not in this frame: those are left out (they are not here to be drawn).
+  const FString& Here=St().Room;
+  const auto Scene=[M,&Here](const FS47ScriptPoint& P){return Here.IsEmpty()?FS47ScriptPlayer::WorldOfRoad(M,P):FVector(P.X,P.Up,P.Z);};
   const FS47ScriptTrigger& T=D.Trigger;
-  if(T.Point.bSet)
+  if(T.Point.bSet&&Here.IsEmpty())
   {
    static FS47ScriptPoint Logged;
    if(Logged.X!=T.Point.X||Logged.Z!=T.Point.Z){Logged=T.Point;const FVector C=At(T.Point);UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director mode draws the trigger at %.0f %.0f %.0f (UE cm), %d outline points"),C.X,C.Y,C.Z,S47Script::Outline(T,32).Num());}
@@ -404,29 +483,29 @@ namespace S47DirectorCamLocal
    const FS47ScriptAction& A=D.Actions[I];
    if(A.Do!=ES47ScriptAct::Shot)continue;
    ++Number;
-   if(A.Path.IsEmpty()||!A.Path[0].bSet)continue;
+   if(A.Path.IsEmpty()||!A.Path[0].bSet||A.Room!=Here)continue;
    const bool bSel=I==Sel;
    const FColor Tint=bSel?FColor::Yellow:FColor::Cyan,Tint2=bSel?FColor::Yellow:FColor::White;
    const float Thick=bSel?6.f:3.f;
-   const FVector Eye=At(A.Path[0]);
+   const FVector Eye=S47Three::ToUE(Scene(A.Path[0]));
    const bool bEyeFar=Far(Eye);
    if(bEyeFar)
    {
     DrawDebugSphere(World,Eye,bSel?45.f:35.f,10,Tint,false,-1.f,0,Thick);
     DrawDebugString(World,Eye+FVector(0,0,70),FString::Printf(TEXT("%s%d"),bSel?TEXT("> "):TEXT(""),Number),nullptr,Tint,0.f,true,bSel?1.6f:1.2f);
-    if(A.Point.bSet)DrawDebugLine(World,Eye,At(A.Point),Tint,false,-1.f,0,Thick);
+    if(A.Point.bSet)DrawDebugLine(World,Eye,S47Three::ToUE(Scene(A.Point)),Tint,false,-1.f,0,Thick);
    }
-   if(A.Point.bSet)DrawDebugPoint(World,At(A.Point),bSel?20.f:14.f,Tint,false,-1.f);
+   if(A.Point.bSet)DrawDebugPoint(World,S47Three::ToUE(Scene(A.Point)),bSel?20.f:14.f,Tint,false,-1.f);
    if(A.Path.Num()<2||!A.Path[1].bSet)continue;
-   const FVector Eye2=At(A.Path[1]);
+   const FVector Eye2=S47Three::ToUE(Scene(A.Path[1]));
    if(Far(Eye2))
    {
     DrawDebugSphere(World,Eye2,bSel?45.f:35.f,10,Tint2,false,-1.f,0,Thick);
     DrawDebugString(World,Eye2+FVector(0,0,70),FString::Printf(TEXT("%d end"),Number),nullptr,Tint2,0.f,true,bSel?1.4f:1.f);
    }
    FS47ShotSpec Spec;
-   Spec.EyeA=FS47ScriptPlayer::WorldOfRoad(M,A.Path[0]);Spec.EyeB=FS47ScriptPlayer::WorldOfRoad(M,A.Path[1]);
-   Spec.Target=A.Point.bSet?FS47ScriptPlayer::WorldOfRoad(M,A.Point):Spec.EyeB;
+   Spec.EyeA=Scene(A.Path[0]);Spec.EyeB=Scene(A.Path[1]);
+   Spec.Target=A.Point.bSet?Scene(A.Point):Spec.EyeB;
    Spec.FovA=A.Fov;Spec.FovB=A.Fov2>0?A.Fov2:A.Fov;
    Spec.Secs=A.Secs>0?A.Secs:1.;Spec.In=A.In;Spec.Out=A.Out;Spec.bMove=true;
    constexpr int32 Samples=12;
@@ -449,6 +528,7 @@ namespace S47DirectorCamLocal
   FState& S=St();
   AS47Walker* W=M->Player.Get();
   S.bOn=true;S.Owner=M;S.Walker=W;S.HookFrame=GFrameCounter;S.Shown.Reset();S.Last.Reset();S.TestInput.Reset();
+  S.Room=FS47ScriptPlayer::RoomOf(M); // step 3: the frame it places in (the body stays in its area while the camera flies)
   // from the player's eye and view (the actor is the eye on foot)
   S.Fly.Eye=S47Three::ToThree(W->GetActorLocation());
   S.Fly.Yaw=W->Yaw;
@@ -540,6 +620,75 @@ FS47Script FromTime(const FS47Script& S,double From)
  return O;
 }
 
+// ---- step 3: a shot set where one stands and looks ----
+
+FS47ScriptAction StandShot(const FS47ScriptPoint& Eye,const FS47ScriptPoint& Look,double Fov,const FString& Room,double At,double Secs)
+{
+ FS47ScriptAction A;
+ A.Do=ES47ScriptAct::Shot;
+ A.At=FMath::Max(0.,At);
+ A.Path.Add(Eye);
+ A.Point=Look;
+ A.Fov=FMath::IsFinite(Fov)?FMath::Clamp(FMath::RoundToDouble(Fov),S47Shot::FovMin,S47Shot::FovMax):55.;
+ A.Secs=Secs;
+ A.Room=Room;
+ return A;
+}
+
+bool StandShotNow(US47Main* M,double At,double Secs,FS47ScriptAction& Out,FString& Why,FString* Looks)
+{
+ Why.Reset();
+ if(!M||!FS47ScriptPlayer::DevAllowed(M)){Why=TEXT("not a developer's run");return false;}
+ const FS47ScriptPlayer* P=FS47ScriptPlayer::Of(M);
+ if(!M->IsFreeform()||!P){Why=TEXT("Freeform only");return false;}
+ FS47ScriptPlayer::FStand Here;
+ if(!P->Stand(Here,Why))return false;
+ if(!S47DirectorCamLocal::UpFits(Here.Eye.Up)){Why=FString::Printf(TEXT("your eye is %.1f m over the land's ground, not %.0f to %.0f"),Here.Eye.Up,S47Script::ShotLeastUp,S47Script::ShotMostUp);return false;}
+ if(!S47DirectorCamLocal::UpFits(Here.Look.Up)){Why=FString::Printf(TEXT("what you look at is %.1f m over the land's ground, not %.0f to %.0f"),Here.Look.Up,S47Script::ShotLeastUp,S47Script::ShotMostUp);return false;}
+ if(!(Here.LookDist>=S47Shot::LeastReach)){Why=TEXT("the crosshair is on something right at your eye: step back from it");return false;}
+ Out=StandShot(Here.Eye,Here.Look,Here.Fov,Here.Room,At,Secs);
+ if(Looks)*Looks=Here.bHit?FString::Printf(TEXT("what the crosshair is on, %.1f m off"),Here.LookDist):FString(TEXT("a point 20 m along your view (nothing under the crosshair within 400 m)"));
+ return true;
+}
+
+bool ShotHere(US47Main* M,FString& Said)
+{
+ using namespace S47DirectorCamLocal;
+ Said.Reset();
+ FString Why,Looks;
+ FS47ScriptAction A;
+ bool bOk=false;
+ if(!M)Why=TEXT("no game");
+ else if(On(M))Why=TEXT("the director's camera is flying: 1 places a shot from it");
+ else
+ {
+  const bool bAny=S47ScriptEditor::HaveDraft()&&S47ScriptEditor::Draft().Actions.Num()>0;
+  const double At=bAny?FMath::RoundToDouble(S47ScriptEditor::Draft().Length()*10)/10:0.;
+  bOk=StandShotNow(M,At,5,A,Why,&Looks)&&FrameFits(A.Room,Why);
+ }
+ if(!bOk)
+ {
+  Said=TEXT("no shot: ")+Why;
+  UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director shot where you stand: %s"),*Said);
+  if(M&&M->UI)M->UI->Toast(TEXT("Director: ")+Said+TEXT("."),4);
+  return false;
+ }
+ EnsureDraft();
+ FS47Script& D=S47ScriptEditor::Draft();
+ D.Actions.Add(A);
+ const int32 I=D.Actions.Num()-1;
+ S47ScriptEditor::SelectShot(I);
+ S47ScriptEditor::Dirty()=true;
+ const FS47ScriptPoint& Eye=A.Path[0];
+ Said=FString::Printf(TEXT("%s at %.1f s, from where you stand (%.0f, %.0f) %+.2f m%s through your lens (%.0f degrees) onto %s"),
+  *ShotName(I),A.At,Eye.X,Eye.Z,Eye.Up,A.Room.IsEmpty()?TEXT(""):*(TEXT(" in ")+A.Room),A.Fov,*Looks);
+ UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director shot where you stand: %s (draft %s)"),*Said,*D.Id);
+ // seen to be taken: the field camera's click and flash, and what was kept
+ Cue(M);
+ if(M->UI)M->UI->Toast(FString::Printf(TEXT("SHOT TAKEN: %s. %s flies to it; F10 > Director scripts > Script editor plays and edits it."),*Said,*KeyOf(TEXT("director"))),6);
+ return true;
+}
+
 bool SelfTest(TArray<FString>& Lines)
 {
  bool bAll=true;
@@ -610,6 +759,29 @@ bool SelfTest(TArray<FString>& Lines)
   const FS47Script From5=FromTime(Sc,5),From0=FromTime(Sc,0);
   Check4(From5.Actions.Num()==3&&From5.Actions[0].Do==ES47ScriptAct::Shot&&From5.Actions[0].At==0&&From5.Actions[1].At==2&&From5.Actions[2].At==4,TEXT("preview from a shot leaves out what comes before it and starts the shot at 0"));
   Check4(From0.Actions.Num()==Acts.Num()&&From0.Actions[4].At==9,TEXT("preview from 0 is the whole script as it is"));
+ }
+ // DIRECTOR-MODE-01, step 3: the shot where one stands and looks.
+ {
+  const auto Check5=[&](bool bOk,const FString& What){bAll&=bOk;Lines.Add(FString::Printf(TEXT("%s DIRECTOR-5: %s"),bOk?TEXT("PASS"):TEXT("FAIL"),*What));};
+  const auto Pt=[](double X,double Z,double Up){FS47ScriptPoint P;P.X=X;P.Z=Z;P.Up=Up;P.bSet=true;return P;};
+  const FS47ScriptPoint Eye=Pt(-310.4,1220.7,1.62),Look=Pt(-325,1204.2,.8);
+  const FS47ScriptAction A=StandShot(Eye,Look,70.4,FString(),12.5,5);
+  Check5(A.Do==ES47ScriptAct::Shot&&A.Path.Num()==1&&A.Path[0].X==Eye.X&&A.Path[0].Z==Eye.Z&&A.Path[0].Up==Eye.Up&&A.Point.X==Look.X&&A.Point.Up==Look.Up&&A.At==12.5&&A.Secs==5&&A.Room.IsEmpty(),
+   TEXT("a shot where you stand: its one eye is yours, it looks where you look, on the timeline where it was put, on the land"));
+  Check5(A.Fov==70&&StandShot(Eye,Look,12,FString(),0,5).Fov==S47Shot::FovMin&&StandShot(Eye,Look,140,FString(),0,5).Fov==S47Shot::FovMax&&StandShot(Eye,Look,std::numeric_limits<double>::quiet_NaN(),FString(),0,5).Fov==55,
+   TEXT("through your lens, to the whole degree, held within 20 to 90 (55 when it is not a number)"));
+  Check5(FMath::IsNearlyEqual(A.In,.6)&&FMath::IsNearlyEqual(A.Out,.8)&&A.Fov2==0&&StandShot(Eye,Look,60,FString(),-3,5).At==0,TEXT("it eases in and out as any shot, keeps one lens, and never starts before 0"));
+  FS47Script S;S.Id=TEXT("test_stand");S.Name=TEXT("Where I stand");S.Actions.Add(A);
+  Check5(S47Script::Lint(S).Num()==0,TEXT("the lint takes it as it is")+(S47Script::Lint(S).Num()?TEXT(": ")+S47Script::Lint(S)[0]:FString()));
+  // Indoors: a floor under the land's line (SARO's own ground, a cellar) is let through a little; deeper, or a room the game lacks, not.
+  FS47Script Low=S;Low.Actions[0].Path[0].Up=-2.1;Low.Actions[0].Point.Up=-2.9;
+  FS47Script Deep=S;Deep.Actions[0].Path[0].Up=S47Script::ShotLeastUp-1;
+  Check5(S47Script::Lint(Low).Num()==0&&S47Script::Lint(Deep).Num()>0,FString::Printf(TEXT("indoors under the land's line: an eye 2.1 m under it plays, one %.0f m under is refused"),-(S47Script::ShotLeastUp-1)));
+  FS47Script Room=S;Room.Actions[0]=StandShot(Pt(-1.8,-7997.3,1.62),Pt(1.1,-8001.7,1.1),70,TEXT("room6"),0,5);
+  FS47Script Odd=Room;Odd.Actions[0].Room=TEXT("room9");
+  FS47Script Mixed=Room;Mixed.Actions.Add(StandShot(Eye,Look,60,FString(),8,5));
+  Check5(S47Script::Lint(Room).Num()==0&&S47Script::ShotRoom(Room)==TEXT("room6")&&S47Script::Lint(Odd).Num()>0&&S47Script::Lint(Mixed).Num()>0,
+   TEXT("in room 6 a shot keeps its room; a room the game lacks, or one script's shots in two places, are refused"));
  }
  // DIRECTOR-MODE-01, marks (S47DirectorMarks.h): "MARKS:" lines.
  bAll&=S47DirectorMarks::SelfTest(Lines);
@@ -711,6 +883,10 @@ void AddDevLine(US47Main* M)
  M->DevEvents->AddFreeform(S47DirectorCamLocal::DevGroup,TEXT("Fly the director's camera"),
   FString::Printf(TEXT("DIRECTOR-MODE-01: a free camera through the world; 1 a shot, [ ] pick a shot, 2 its move, 5 its eye here, 6 delete it, 3 the trigger's point, 4 preview, 7 or 8 a mark, 9 takes it back, 0 its kind; %s comes back. The night waits."),*S47DirectorCamLocal::KeyOf(TEXT("director"))),
   [M]{FString Why;Toggle(M,Why);});
+ // Step 3: the shot where you stand and look, as you see it (indoors too, room 6 as well).
+ M->DevEvents->AddFreeform(S47DirectorCamLocal::DevGroup,TEXT("Shot from where you stand"),
+  TEXT("DIRECTOR-MODE-01 step 3: a new shot in the script being edited, from your own eye onto what the crosshair is on, through your lens; indoors too. Look first, then pick this line."),
+  [M]{FString Said;ShotHere(M,Said);});
 }
 
 bool Contract(US47Main* M,double Dt)
@@ -750,6 +926,25 @@ bool Contract(US47Main* M,double Dt)
    return false;
   }
   R.Pos=W->Pos;
+  // Step 3: first a shot from where the player stands (the F10 line's own function), before the camera flies: its eye the player's
+  // own to 5 cm, their lens, the last shot of the draft and the selected one.
+  {
+   const int32 Had=S47ScriptEditor::HaveDraft()?S47ScriptEditor::Draft().Actions.Num():0;
+   const FVector EyeWas=S47Three::ToThree(W->GetActorLocation());
+   const double LensWas=FMath::Clamp(FMath::RoundToDouble(double(W->Fov*W->FovScale)),S47Shot::FovMin,S47Shot::FovMax);
+   FString Said;
+   if(!ShotHere(M,Said))return Finish(false,TEXT("(i) ")+Said);
+   const FS47Script& D=S47ScriptEditor::Draft();
+   if(D.Actions.Num()!=Had+1||D.Actions.Last().Do!=ES47ScriptAct::Shot||D.Actions.Last().Path.Num()!=1||!D.Actions.Last().Point.bSet)return Finish(false,TEXT("(i) the draft has no new shot with one eye and a point"));
+   const FS47ScriptAction& A=D.Actions.Last();
+   FVector EyeAt;
+   if(!FS47ScriptPlayer::WorldOfPoint(M,A.Path[0],A.Room,EyeAt))return Finish(false,TEXT("(i) the shot's eye is not in the frame the player is in"));
+   const double Off=FVector::Dist(EyeAt,EyeWas);
+   if(Off>.05)return Finish(false,FString::Printf(TEXT("(i) the shot's eye is %.3f m off the player's"),Off));
+   if(A.Fov!=LensWas)return Finish(false,FString::Printf(TEXT("(i) the shot's lens is %.0f, the player's %.0f"),A.Fov,LensWas));
+   if(S47ScriptEditor::SelectedShot()!=D.Actions.Num()-1)return Finish(false,TEXT("(i) the new shot is not the selected one"));
+   UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director mode contract: shot where you stand: %s (eye %.3f m off, lens %.0f)"),*Said,Off,A.Fov);
+  }
   FString Why;
   if(!Toggle(M,Why)||!On(M))return Finish(false,TEXT("not entered: ")+Why);
   // forward along the view and up, through the test hook (not the keys)

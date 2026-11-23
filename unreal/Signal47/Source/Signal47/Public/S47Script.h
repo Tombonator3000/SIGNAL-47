@@ -86,8 +86,14 @@ struct FS47ScriptAction
  //   look      Point; Secs the turn takes
  //   wait      Secs; bFlag: until the player looks at Point instead, at most Secs
  //   shot      SHOT-BEAT-01 (S47Shot.h): Path[0] the eye, Path[1] a second eye it moves to (optional); Point what it looks at; Fov
- //             degrees, Fov2 at the end (0: the same); Secs held, In and Out the ease from and back onto the player's view
+ //             degrees, Fov2 at the end (0: the same); Secs held, In and Out the ease from and back onto the player's view; Room
+ //             (DIRECTOR-MODE-01, step 3) a room of its own its eyes and point are in (S47Script::Rooms), empty: on the land
  FString Kind,Who,Text,Title;
+ // DIRECTOR-MODE-01, step 3 (a shot set where one stands and looks, indoors too): a shot's room of its own, an area that is not on the
+ // land (S47Script::Rooms: room 6 at the motor court), its eyes and point then in that room's own scene metres (x east, z south, Up the
+ // height in the room's scene, whose floor is at 0). Empty: on the land, road-local as every other point. Written ("room") only when set
+ // and only for a shot: every older file reads and writes as before.
+ FString Room;
  TArray<FS47ScriptPoint> Path;
  FS47ScriptPoint Point;
  double Secs=0,Speed=1,Gain=1,Az=26,El=40,Slew=9;
@@ -138,6 +144,9 @@ struct FS47ScriptNow
  double Held=0;                // seconds the mode's test has held, continuously, up to now
  bool bWasInside=false;        // leave: the player has been inside the volume since it was last watched from the start
  TFunction<bool(const FString&)> HasStoryFlag; // story_flag, no_story_flag; unset: no Story night's director (no flag is set)
+ // DIRECTOR-MODE-01, step 3: the room of its own the player is in (S47Script::Rooms; FS47ScriptPlayer::RoomOf), empty on the land. A
+ // script whose shots are in a room starts only there (Ready); nothing else reads it.
+ FString Room;
  double Hour() const{return FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;}
 };
 
@@ -173,6 +182,16 @@ namespace S47Script
  SIGNAL47_API const TArray<FString>& WeatherWords();
  // A few recordings the game has, for the editor's sound menu (any name the game's sound knows works).
  SIGNAL47_API const TArray<FString>& SoundPresets();
+ // DIRECTOR-MODE-01, step 3: the rooms of their own a shot can be in (FS47ScriptAction::Room): areas the player stands in in Freeform
+ // that are not on the land (S47OpenLand::RoadOf does not know them). Only "room6" (ROOM6-FREEFORM-20261122) today.
+ SIGNAL47_API const TArray<FString>& Rooms();
+ // The room a script's shots are in (the first shot that has one), empty when they are all on the land. Pure.
+ SIGNAL47_API FString ShotRoom(const FS47Script& S);
+ // How far a shot's eyes and point may be over or under the land's ground (S47FarmWorld::FloorRoad), metres. Indoors a floor can lie
+ // under that line (SARO's own ground is up to 2.4 m off the road's; a cellar; a room dug into the slope), so a little under it is let
+ // through; the director's camera lets an eye under the line only over a floor of its own (S47DirectorCam). In a room of its own the
+ // same numbers hold its scene height.
+ inline constexpr double ShotLeastUp=-10,ShotMostUp=300;
 
  SIGNAL47_API S47J::FObj ToJson(const FS47Script& S);
  // False with Why when it is not a script of this version; what it does not know is left out.

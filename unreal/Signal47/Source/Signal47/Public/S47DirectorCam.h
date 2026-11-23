@@ -20,6 +20,10 @@ class US47Main;
 // the one before or after, 2 gives the selected shot its second eye here, 5 puts its eye here and its look on the crosshair, 6
 // deletes it. Marks (S47DirectorMarks.h): 0 picks the kind of the next mark, 7 drops one here, 8 drops one with a picture, 9 takes back
 // the last one of this session.
+// Step 3 (Tom 11 November: "shot settes der man står og ser"): on foot, a shot from where one stands and looks (ShotHere: F10 > Director
+// mode > Shot from where you stand, and the script editor's + SHOT), through one's own lens; and the points indoors, for the free
+// camera too: exact on any floor, a little under the land's line only over a floor of its own (S47Script::ShotLeastUp), and in room 6,
+// which is not on the land, in the room's own metres (FS47ScriptAction::Room). A shot set gives the shutter's click and flash.
 namespace S47DirectorCam
 {
  // The camera's pose: the eye in scene metres (three-space: x east, y up, z south), yaw and pitch in radians as the walker's.
@@ -43,9 +47,23 @@ namespace S47DirectorCam
  // The script as played from From seconds on its timeline (PREVIEW FROM HERE): the actions that start before From left out, the
  // rest From earlier. From 0 or less: the script as it is. Pure.
  SIGNAL47_API FS47Script FromTime(const FS47Script& S,double From);
+ // DIRECTOR-MODE-01, step 3 (Tom 11 November: "shot settes der man står og ser"): a shot set where one stands and looks, indoors too.
+ // StandShot: the shot action for an eye, what it looks at and the lens seen through: Path {Eye}, Point Look, Fov rounded to a whole
+ // degree and held within S47Shot's 20 to 90 (55 when it is not a number), held Secs, at At seconds on the timeline, in Room (empty:
+ // the land; FS47ScriptAction::Room). Pure.
+ SIGNAL47_API FS47ScriptAction StandShot(const FS47ScriptPoint& Eye,const FS47ScriptPoint& Look,double Fov,const FString& Room,double At,double Secs=5);
+ // On foot, the shot from where the player stands now (FS47ScriptPlayer::Stand: their own eye, onto what the crosshair is on, through
+ // their own lens, in the frame they stand in), at At for Secs; not added anywhere. False with Why: not a developer's run, not in
+ // Freeform, no player on foot, an area off the land, or the crosshair on something at the eye. Looks: what it looks at, in words.
+ SIGNAL47_API bool StandShotNow(US47Main* M,double At,double Secs,FS47ScriptAction& Out,FString& Why,FString* Looks=nullptr);
+ // F10 > Director mode > "Shot from where you stand": StandShotNow at the end of the script editor's draft (made as NEW SCRIPT when
+ // there is none), selected, and the shutter's click and flash with a line on the screen, so it is seen to be taken. False with Said:
+ // why not (also on the screen). Logged "S47: director shot where you stand: ...".
+ SIGNAL47_API bool ShotHere(US47Main* M,FString& Said);
  // DIRECTOR-MODE-01, marks: what the camera marks and their file, MarkToShot and MarkToTrigger are in S47DirectorMarks.h (the keys
  // 7, 8, 9 and 0 here call it; its "MARKS:" self-test lines are part of SelfTest below).
- // Lines "PASS/FAIL DIRECTOR-2: ..." for flying and "DIRECTOR-4: ..." for the selected shot (-S47SelfTest, from the HUD's).
+ // Lines "PASS/FAIL DIRECTOR-2: ..." for flying, "DIRECTOR-4: ..." for the selected shot and "DIRECTOR-5: ..." for the shot where
+ // one stands (-S47SelfTest, from the HUD's).
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
  // Director mode is on: asked by everything that must wait while it is.
  SIGNAL47_API bool On(const US47Main* M);
@@ -59,8 +77,9 @@ namespace S47DirectorCam
  SIGNAL47_API void Tick(US47Main* M,double Dt);
  // The F10 group "Director mode" (only in a developer's run): a line that turns it on. Added once; the menu outlives a session.
  SIGNAL47_API void AddDevLine(US47Main* M);
- // -S47Freeform -S47Director -S47DevEventsContract=/tmp/dir -S47DevEventsGroup="Director mode" (FS47DevEvents::ControlTest): enters
- // director mode, flies forward and up for two seconds through a test hook, checks the hold, the still player, the night held and a
+ // -S47Freeform -S47Director -S47DevEventsContract=/tmp/dir -S47DevEventsGroup="Director mode" (FS47DevEvents::ControlTest): first a
+ // shot from where the player stands (ShotHere: its eye on the player's within 5 cm, the player's lens, the last shot and selected), then
+ // enters director mode, flies forward and up for two seconds through a test hook, checks the hold, the still player, the night held and a
  // shot placed at the camera, flies a little to the right and gives that shot its second eye (checking it is the selected shot), drops one mark into
  // <dir>/director-marks.json (never Saved/Director/marks.json) and reads it back (one mark, its camera point within 0.5 m), takes
  // director-mode-fly.png, leaves and checks everything is given back. True once it is over (it has asked the game to exit).

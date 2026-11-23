@@ -284,7 +284,10 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    {TEXT("out 4 s"),[](FS47ScriptAction& X){X.Out=4;}},
    {TEXT("an eye on the point"),[](FS47ScriptAction& X){X.Path[1]=X.Point;X.Path[1].X+=.2;}},
    {TEXT("eyes 250 m apart"),[](FS47ScriptAction& X){X.Path[1].X=X.Path[0].X+250;}},
-   {TEXT("an eye under the ground"),[](FS47ScriptAction& X){X.Path[0].Up=-1;}},
+   // (DIRECTOR-MODE-01, step 3: a floor indoors may lie a little under the land's line, so "under the ground" is past ShotLeastUp)
+   {TEXT("an eye under the ground"),[](FS47ScriptAction& X){X.Path[0].Up=ShotLeastUp-1;}},
+   {TEXT("a point under the ground"),[](FS47ScriptAction& X){X.Point.Up=ShotLeastUp-.5;}},
+   {TEXT("a room the game lacks"),[](FS47ScriptAction& X){X.Room=TEXT("room9");}},
    {TEXT("a point 301 m up"),[](FS47ScriptAction& X){X.Point.Up=301;}}};
   FString Let;
   for(const FRule& Rule:Rules){FS47Script B=Two;Rule.Spoil(B.Actions[0]);if(Lint(B).Num()==0)Let+=FString(Rule.What)+TEXT(" | ");}
@@ -296,6 +299,27 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
   const FString W1=Write(O1);
   Check(bOld&&Write(O2)==W1&&!W1.Contains(TEXT("\"fov\""))&&!W1.Contains(TEXT("\"eye\""))&&!W1.Contains(TEXT("\"in\""))&&!W1.Contains(TEXT("\"out\""))&&!Write(Sample()).Contains(TEXT("\"fov\""))
    &&O1.Actions.Num()==2&&FMath::IsNearlyEqual(O1.Actions[0].Secs,1.5)&&FMath::IsNearlyEqual(O1.Length(),6.),TEXT("SHOT: an older file without a shot reads and writes as before, with nothing of the shot's in it"));
+  // DIRECTOR-MODE-01, step 3: a shot in room 6 (its own area, not on the land) keeps its room through the file; one on the land
+  // writes none; the script then starts only while the player is in that room, and a preview elsewhere says its shots are left out.
+  {
+   FS47Script InRoom=One;InRoom.Id=TEXT("test_room");InRoom.bEnabled=true;InRoom.Actions[0].Room=TEXT("room6");
+   FS47Script R3;
+   const FString T3=Write(InRoom);
+   const bool bR3=Read(T3,R3,Why);
+   Check(bR3&&Write(R3)==T3&&R3.Actions[0].Room==TEXT("room6")&&ShotRoom(R3)==TEXT("room6")&&T3.Contains(TEXT("\"room\""))&&!T1.Contains(TEXT("\"room\""))&&ShotRoom(One).IsEmpty()&&Lint(InRoom).Num()==0,
+    TEXT("DIRECTOR-5: a shot in room 6 keeps its room through the file; a shot on the land writes none"));
+   FS47ScriptMemory Mem;
+   FS47ScriptNow Land=NightAt(23.75);Land.bHasRoad=false;
+   FS47ScriptNow Room6=Land;Room6.Room=TEXT("room6");
+   const bool bWaits=!Ready(InRoom,Land,Mem,Why)&&Why.Contains(TEXT("room6"));
+   const bool bStarts=Ready(InRoom,Room6,Mem,Why);
+   const bool bPreview=Ready(InRoom,Land,Mem,Why,true)&&Why.Contains(TEXT("left out"));
+   FS47Script OnLand=One;OnLand.Id=TEXT("test_land");OnLand.bEnabled=true;
+   Check(bWaits&&bStarts&&bPreview&&Ready(OnLand,Land,Mem,Why)&&Ready(OnLand,Room6,Mem,Why),TEXT("DIRECTOR-5: a script with its shots in room 6 starts only there (a preview elsewhere says they are left out); one on the land is not held by it"));
+   TArray<FString> Warn;
+   FS47Script Where=InRoom;Where.Trigger.Place=TEXT("farm");
+   Check(Lint(Where,&Warn).Num()==0&&Warn.ContainsByPredicate([](const FString& W){return W.Contains(TEXT("never play"));}),TEXT("DIRECTOR-5: shots in room 6 with a trigger on the land get the warning that it will never play"));
+  }
   // The example that comes with the game: there, and switched off.
   const FString Example=FPaths::ProjectContentDir()/TEXT("Director/scripted/example_shot_array.json");
   FString Text;
