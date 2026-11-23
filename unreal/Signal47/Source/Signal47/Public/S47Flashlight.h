@@ -119,9 +119,12 @@ private:
 	double SwapT = 0;
 	bool bSwapDone = false;
 	bool bSaidLow = false, bSaidDead = false;
-	// VISIBLE-GEAR-20261114: the lamp in the picture (body, head, lens), made the first time it is wanted
+	// VISIBLE-GEAR-20261114: the lamp in the picture (body, head, lens), made the first time it is wanted. GEAR-MODELS-20261115: or the
+	// Gear20261122 lantern (s47.gear.Models), one part, its globe and bulb glowing with the beam (Lens, Bulb); GlowSet the glow last set.
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> Lamp;
-	TWeakObjectPtr<class UMaterialInstanceDynamic> Lens;
+	TWeakObjectPtr<class UMaterialInstanceDynamic> Lens, Bulb;
+	bool bLantern = false;
+	float GlowSet = -1.f;
 	double InViewAt = -1e9;
 	bool bInView = false, bShowInView = false, bViewNow = false, bLampShown = false, bClearInView = true;
 	void MakeLamp();

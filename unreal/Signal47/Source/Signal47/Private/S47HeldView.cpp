@@ -15,6 +15,12 @@
 #include "Engine/World.h"
 #include "S47Three.h"
 #include "S47World.h"
+#include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/PackageName.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
 
 namespace S47HeldViewLocal
 {
@@ -37,7 +43,33 @@ namespace S47HeldViewLocal
 	};
 	static_assert(UE_ARRAY_COUNT(Spots) == int32(S47HeldView::EGear::Count), "one place for each thing");
 	double SideSign(S47HeldView::ESlot S) { return S == S47HeldView::ESlot::Left ? -1.0 : 1.0; }
+	// GEAR-MODELS-20261115
+	TAutoConsoleVariable<int32> CvGearModels(TEXT("s47.gear.Models"), 1,
+		TEXT("GEAR-MODELS-20261115: 1 (default) the held lamp, cup and cigarette are the Gear20261122 models (the lantern, the enamel cup, the cigarette ")
+		TEXT("with its glowing ember) where this build has /Game/Gear20261122; 0, or a build without it: today's free models and basic shapes. ")
+		TEXT("Read when each is made: the lamp at its first showing, the cup at SARO's build, the cigarette when it is first lit."));
+	const TCHAR* const ModelPackages[] = { TEXT("/Game/Gear20261122/Lantern/SM_Lantern"), TEXT("/Game/Gear20261122/Cup/SM_Cup"),
+		TEXT("/Game/Gear20261122/Cigarette/SM_Cigarette") };
+	static_assert(UE_ARRAY_COUNT(ModelPackages) == int32(S47HeldView::EModel::Count), "a package for each model");
 }
+
+bool S47HeldView::ModelsOn() { return S47HeldViewLocal::CvGearModels.GetValueOnGameThread() != 0; }
+
+const TCHAR* S47HeldView::ModelPackage(EModel Which) { return S47HeldViewLocal::ModelPackages[FMath::Clamp(int32(Which), 0, int32(EModel::Count) - 1)]; }
+
+UStaticMesh* S47HeldView::SoftMesh(const TCHAR* Package)
+{
+	// (as S47Handling's free models, GEAR-MODELS-20261115: in an editor run a mesh just loaded may still be building on a worker; its
+	// build is finished here, so its bounds are read right; a cooked game has nothing to build)
+	if (!Package || !FPackageName::DoesPackageExist(Package)) return nullptr;
+	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(FString(Package) + TEXT(".") + FPackageName::GetShortName(Package)), nullptr, LOAD_NoWarn | LOAD_Quiet);
+#if WITH_EDITOR
+	if (Mesh && Mesh->IsCompiling()) { TArray<UStaticMesh*> Pending = { Mesh }; FStaticMeshCompilingManager::Get().FinishCompilation(Pending); }
+#endif
+	return IsValid(Mesh) && !Mesh->IsCompiling() ? Mesh : nullptr;
+}
+
+UStaticMesh* S47HeldView::Model(EModel Which) { return ModelsOn() && Which != EModel::Count ? SoftMesh(ModelPackage(Which)) : nullptr; }
 
 const S47HeldView::FSpot& S47HeldView::Spot(EGear G) { return S47HeldViewLocal::Spots[FMath::Clamp(int32(G), 0, int32(EGear::Count) - 1)]; }
 
@@ -190,6 +222,18 @@ bool S47HeldView::SelfTest(TArray<FString>& Lines)
 				&& FMath::RadiansToDegrees(FMath::Atan2(L.Side, Fwd)) < 40.0;
 		}
 		Check(bLamp, TEXT("the lamp has a place in the picture: its lens and head in the lower left, inside the view, clear of the near clip"));
+	}
+	{
+		// GEAR-MODELS-20261115: the three models are the Gear20261122 import's meshes (import_rows.py), one each; the lantern's globe sits
+		// above its body, and the coffee inside the cup's rim (8 cm across, 8.5 tall)
+		bool bPk = true;
+		for (int32 I = 0; I < int32(EModel::Count); ++I)
+		{
+			const FString P = ModelPackage(EModel(I));
+			bPk &= P.StartsWith(TEXT("/Game/Gear20261122/")) && FPackageName::GetShortName(P).StartsWith(TEXT("SM_"));
+		}
+		Check(bPk && FString(ModelPackage(EModel::Cup)) != ModelPackage(EModel::Cigarette) && LanternGlobeUp > 10 && LanternGlobeUp < 20 && LanternGlobeHalf < 5
+			&& CupCoffeeUp < 8.5 && CupCoffeeCm < 8.0, TEXT("the gear models are the Gear20261122 meshes, the lantern's globe and the cup's coffee where the models have them"));
 	}
 	return bOk;
 }
