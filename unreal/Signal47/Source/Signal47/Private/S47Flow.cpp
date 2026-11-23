@@ -2080,7 +2080,11 @@ S47J::FObj US47Flow::GameState()
 	S47J::Set(State,TEXT("journal"),Journal.Save());
 	S47J::Set(State,TEXT("timelineVersion"),M->Story && M->Story->bEveningTimeline ? 2 : 1);
 	if (M->Evening && M->Evening->Enabled()) S47J::Set(State,TEXT("evening"),M->Evening->Save());
-	if (M->Anomaly) S47J::Set(State,TEXT("anomaly"),M->Anomaly->Save());
+	// STORY-OUT-20261123 (slice 4): Freeform never begins the Story anomaly pilot (StartGame: FS47Anomaly::Begin only for Story), so its
+	// "anomaly" object here was the pilot's defaults, read by nothing. Not written in Freeform now, and an old Freeform save's copy is
+	// dropped as "observing" is; a Story save keeps it.
+	if (M->IsFreeform()) State->RemoveField(TEXT("anomaly"));
+	else if (M->Anomaly) S47J::Set(State,TEXT("anomaly"),M->Anomaly->Save());
 	if (M->Substation) S47J::Set(State,TEXT("substation"),M->Substation->Save());
 	if (M->Office) S47J::Set(State,TEXT("office"),M->Office->Save());
  if (M->RoomLights) S47J::Set(State,TEXT("roomLights"),M->RoomLights->Save());
