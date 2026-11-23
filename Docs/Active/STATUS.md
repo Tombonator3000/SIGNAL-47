@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 13:08 (d189), versjon 0.9.189
+
+- **FAB-eiendelene, B-lista (`s47.look.Fab1123B`):** kontorinventar og pynt i sheriffkontoret (stol, vifte, radiokabel, lampe, filer, kart, kalender, oppslagstavle, radiator, søppelkasse, brannalarm, presenning), i Feed & Seed (radiator, stol, verktøykasse og håndverktøy, kabelrull, strømkabel, sementsekker, avis og boks, postkasse, el-skap), et el-skap ved transformatorstasjonen, et rustent hjul bak bensinstasjonen og en oppslagstavle på SARO. Ingenting står i veien for ruter eller gjemmesteder. Arkivskapene venter til Tom har prøvd gjemmestedet i arkivrommet. FAB-pumpa ligger bak en avslått bryter (`s47.look.Fab1123Pump 0`); Toms Tripo-pumpe står.
+- **Kinoen og de andre ombygde husene lastes i bakgrunnen** fra kartet starter (`s47.startup.AsyncTown`), så byen venter mindre ved oppstart.
+- **Oppvarming ved inngang til verden (`s47.startup.Warmup`):** de første bildene etter Ny/Fortsett skjules kort mens skyggeleggere og teksturer lastes, og loggen sier hva som tok tid.
+- TODO er synket med leveringene d183–d188.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 12:17 (d188), versjon 0.9.188
 
 - **Toms nye FAB-eiendeler, A-lista (`s47.look.Fab1123`, `-S47Fab1123Off`):** tre store klippeformasjoner ved fjellfoten (18 stykker), sprukken leire på playaen (28 fliser), grov gjørme ved vannkaret der bilen setter seg fast, grus på 33 plasser i Caliche, skiltene DANGER KEEP OUT ved SARO-porten og CAUTION HIGH VOLTAGE ved transformatorstasjonen, og kaktuser rundt klippeutspringene langs ruten (36). Alt ligger i `Content/Licensed/Fab20261123`, utenfor Git. På F10-bildene synes bare skiltene; kameraene rettes i neste levering.
