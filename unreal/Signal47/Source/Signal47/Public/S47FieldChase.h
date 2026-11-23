@@ -46,8 +46,11 @@ public:
 		double ReacquireK = .5;      // NoticeSeconds times this to find them again while it searches
 		bool bFreezesInLamp = false;
 	};
-	/** 0 the small ones, 1 the low one (the crab), 2 the tall one; anything else the small ones. */
+	/** 0 the small ones, 1 the low one (the crab), 2 the tall one; anything else the small ones. ALIEN-PROFILE-20261123: the figure's
+	 *  card's legs (S47AlienProfile::OfVisit(Who).Legs); with s47.alien.Profiles 0 its own, OwnTemper (the same numbers today). */
 	static const FTemper& Temper(int32 Who);
+	/** The tempers as they stood on 23 November, kept here: the old path (s47.alien.Profiles 0), and what the cards are held to. */
+	static const FTemper& OwnTemper(int32 Who);
 
 	struct FSense
 	{

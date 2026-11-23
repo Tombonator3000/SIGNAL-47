@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47Observe.h"
 #include "S47AlienAI.h"
+#include "S47AlienProfile.h"
 
 // ALIEN-OWNER-20261123 (TODO ALIEN-AI, «Deretter: én beslutningseier per figur»; Codex' FELLES_AI_ARKITEKTUR, step 1; the observation
 // contract, S47Observe.h). The Tall One's one decision owner. Every use of the figure where it acts on its own asks FS47TallOne what it
@@ -26,6 +27,9 @@
 // brain itself. Chosen as each visit begins. With s47.alien.Contract 0 the owner decides on the true reading (TrueReading), as the
 // contract's own old read does. s47.alien.TallOwnerSay (1): the player's thought when a sitter has not noticed them near it, and when
 // one gets up because it has (with its weight shifting: the water tank's low synthesised sound, no new file); 0 silent.
+// ALIEN-PROFILE-20261123 (S47AlienProfile.h): the numbers it acts by at a visit are its card's (Numbers: the Tall One's card in the
+// figures' one table, with its legs, FS47FieldChase::Temper(2)); the constants below are its own of 23 November, the old path
+// (s47.alien.Profiles 0), and the cards are held to them by the self-test.
 // Pure: no world, no allocation; the owner's visit state lives one a visit, and nothing of it is saved (a saved visit is over on Continue).
 class SIGNAL47_API FS47TallOne
 {
@@ -51,15 +55,19 @@ public:
 	// The old read (s47.alien.Contract 0): the player's true feet, as if always seen.
 	static FKnow TrueReading(const FVector& PlayerFeet, const FVector& BodyFeet);
 
-	// ---- the visit (FS47FarmSite kind 2): its numbers, as the site had them ----
+	// ---- the visit (FS47FarmSite kind 2): its numbers, as the site had them (its own, s47.alien.Profiles 0) ----
 	static constexpr double StandsSeconds = 12;  // it stands this long, to be found: not walking, not its light
 	static constexpr double SitBeyond = 26;      // a sitter stays down while it knows the player no nearer (just past a lamp's 25 m)
 	static constexpr double ShhWithin = 12;      // the finger to its mouth, in a lamp this near
 	static constexpr double SitChance = .5;      // the visits it sits
 	static constexpr double ShhChance = .4;      // of those that could, the ones that do
 	static constexpr double LookTurn = 34;       // its long turns when it stands: observe 13 s, look about 13 s, idle
+	static constexpr double ObserveSeconds = 13, LookAboutSeconds = 13;
 	static constexpr double LightReach = 26, LightReachLamp = 14, LightReachAgain = 10, TakeReach = 1.5;
 	static constexpr int32 MaxRounds = 2;        // lights a visit
+	// What it reads: its card's (S47AlienProfile::Card(EKind::Tall).Visit), or, with s47.alien.Profiles 0, the numbers above (its
+	// WaitSeconds StandsSeconds, its RoofWithin SitBeyond).
+	static const S47AlienProfile::FVisit& Numbers();
 	struct FBodyIn
 	{
 		double Clock = 0;            // seconds it has been out, this step's
@@ -95,9 +103,9 @@ public:
 	};
 	bool Lights(const FKnow& K, const FReachIn& R) const;
 	// bMayTake: on foot, and its chase lets it (FS47FieldChase::MayTake), or a test says it has the player.
-	bool Takes(const FKnow& K, bool bMayTake) const { return bMayTake && K.Near < TakeReach; }
+	bool Takes(const FKnow& K, bool bMayTake) const { return bMayTake && K.Near < Numbers().TakeReach; }
 	// Near enough to bring its light over a roof (the site asks this once it has stood its first seconds).
-	static bool RoofNear(const FKnow& K) { return K.Near < SitBeyond; }
+	static bool RoofNear(const FKnow& K) { return K.Near < Numbers().RoofWithin; }
 	// The camera's flash holds it a moment (FS47FarmSite::FlashSeen): its freeze, at least that long.
 	void Hold(double Seconds) { if (FMath::IsFinite(Seconds) && Seconds > 0) FreezeLeft = FMath::Max(FreezeLeft, Seconds); }
 	bool Sitting() const { return bSits; }

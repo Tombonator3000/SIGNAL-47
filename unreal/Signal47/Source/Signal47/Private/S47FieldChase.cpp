@@ -1,5 +1,6 @@
 #include "S47FieldChase.h"
 #include "S47Sneak.h"
+#include "S47AlienProfile.h"
 
 // FIELD-CHASE-20261114: see S47FieldChase.h.
 namespace
@@ -13,6 +14,12 @@ namespace
 }
 
 const FS47FieldChase::FTemper& FS47FieldChase::Temper(int32 Who)
+{
+	// ALIEN-PROFILE-20261123 (S47AlienProfile.h): the legs are the figure's card's; s47.alien.Profiles 0 its own, as they were.
+	return S47AlienProfile::On() ? S47AlienProfile::OfVisit(Who).Legs : OwnTemper(Who);
+}
+
+const FS47FieldChase::FTemper& FS47FieldChase::OwnTemper(int32 Who)
 {
 	// The small ones: curious, a short look round where it lost the player, then it lets it go (FS47RoswellBrain moves them).
 	static const FTemper Small = [] { FTemper T; T.SeeReach = 24; T.ViewDot = .34; T.HearK = 1; T.NoticeSeconds = .6; T.MemorySeconds = 6; T.SearchSeconds = 10; T.SearchRadius = 3.5;
