@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47Observe.h"
+#include "S47AlienProfile.h"
 
 // Tom, 31 October 2026: a curious, shy Roswell is an actual moving observer,
 // not a silhouette that pops away. This controller owns no world objects or saves.
@@ -145,6 +146,18 @@ public:
  FVector StartleAt = FVector::ZeroVector;
  bool bStartleLamp = false;
  bool Fearful() const { return bSneakFear && Mode == EMode::Curious && !bLeaving; }
+ // ALIEN-GOALS-20261124 (S47AlienProfile.h, the small ones' card: investigate, show, observe). Set by its owner every tick
+ // (FS47SmallOne::Tick, s47.alien.Goals), as bSteadySneak is; off, it does exactly as before. On, a curious one picks its next intent
+ // from its card's goals on what it knows (its memory: LastKnownPlayer, how old, by what; whether it feels looked at), at the two
+ // places it chooses: where to go next (Choose: observing, it keeps ObserveM off where it knows the player, hidden from there better
+ // still; investigating a fresh sound, as before) and as it comes to its cover (Show: now and then, unwatched, it stands up plain to
+ // see there for ShowSeconds instead of its low peek, then slips away to other cover: its flight). GoalNow: the last choice (tests,
+ // the log). Not saved: a restored one chooses again.
+ bool bGoals = false;
+ S47AlienProfile::EGoal GoalNow = S47AlienProfile::EGoal::Num;
+ int32 Shows = 0;
+ bool Showing() const { return bShowing; }
+ S47AlienProfile::FGoalIn GoalIn() const;
  // FIELD-CHASE-20261114 (S47FieldChase.h): a hunt that has lost the player looks round the last place it saw or heard them, in a
  // ring of SearchRadius, for SearchFor seconds, and then lets them go (GaveUps counts it; it is the owner's to end the hunt). 0: as
  // before, a short look at the last place and back to stalking. Set by the owner with the mode; not saved, as a visit is not.
@@ -220,6 +233,9 @@ private:
  double QuietFor = 1e6, FearBeat = 0;
  FVector LastSoundAt = FVector::ZeroVector;
  bool bLampBefore = false, bFearGo = false;
+ // ALIEN-GOALS-20261124: since it last saw the player (its own eyes) and last showed itself; showing now.
+ double SeenAge = 1e6, SinceShow = 1e6;
+ bool bShowing = false;
 
  void Step(double Dt, const FS47Observed& Obs, const FRules& Rules, const FWorld& World);
  void Enter(EState NewState);

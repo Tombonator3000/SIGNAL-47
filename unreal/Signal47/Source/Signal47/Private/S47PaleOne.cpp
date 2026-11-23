@@ -39,6 +39,7 @@ FS47PaleOne::FKnow FS47PaleOne::Know(const FS47Observed& Obs, const FVector& Bod
 	if (K.bHas) K.Near = FVector::Dist(BodyFeet, K.At);
 	if (!FMath::IsFinite(K.Near)) { K = FKnow(); }
 	K.bHeard = Obs.Heard.IsSet() && FMath::IsFinite(Obs.Heard->At.X) && FMath::IsFinite(Obs.Heard->At.Y) && FMath::IsFinite(Obs.Heard->At.Z);
+	if (K.bHeard) K.HeardAt = Obs.Heard->At;
 	return K;
 }
 
@@ -82,6 +83,41 @@ FS47PaleOne::FBodyDo FS47PaleOne::StepBody(double Dt, const FKnow& K, const FBod
 	}
 	Do.bListening = ListenLeft > 0;
 	Do.HeadOff = Do.bListening ? FMath::Sin(ListenClock * L.SweepRate) * L.Sweep : 0.;
+	return Do;
+}
+
+S47AlienProfile::FGoalIn FS47PaleOne::GoalIn(const FVector& BodyFeet) const
+{
+	S47AlienProfile::FGoalIn In;
+	In.Body = BodyFeet;
+	In.SeenAge = SeenAge; In.SeenAt = SeenAt; In.bSeen = SeenAge <= 0;
+	In.bHasBefore = bHasBefore; In.SeenBefore = SeenBefore;
+	In.HeardAge = HeardAge; In.HeardAt = HeardAt;
+	return In;
+}
+
+S47AlienProfile::FGoalDo FS47PaleOne::Pursue(double Dt, const FKnow& K, FS47FieldChase& Chase, FS47FieldChase::ECue Cue, const FVector& BodyFeet, bool bMay)
+{
+	if (!S47AlienProfile::GoalsOn()) return S47AlienProfile::FGoalDo();
+	Dt = FMath::IsFinite(Dt) ? FMath::Max(0., Dt) : 0.;
+	// What it knows, from K alone: seen (or its lamp held on it), a sound heard. Never where the player truly is.
+	SeenAge = FMath::Min(1e9, SeenAge + Dt); HeardAge = FMath::Min(1e9, HeardAge + Dt);
+	if (K.bHas)
+	{
+		// The way the player was going: a trail point that follows its sightings on a lead of TrailM (the first sighting to begin with).
+		constexpr double TrailM = 1.5;
+		if (SeenAge >= 1e8) { SeenBefore = K.At; bHasBefore = false; }
+		else
+		{
+			FVector Lead = K.At - SeenBefore; Lead.Y = 0;
+			if (Lead.SizeSquared() > TrailM * TrailM) { SeenBefore = K.At - Lead.GetSafeNormal() * TrailM; bHasBefore = true; }
+		}
+		SeenAt = K.At; SeenAge = 0;
+	}
+	if (K.bHeard) { HeardAt = K.HeardAt; HeardAge = 0; }
+	if (Cue != FS47FieldChase::ECue::Searching || !bMay) return S47AlienProfile::FGoalDo();
+	const S47AlienProfile::FGoalDo Do = S47AlienProfile::NextGoal(S47AlienProfile::Card(S47AlienAI::EKind::Pale), GoalIn(BodyFeet));
+	if (Do.Goal == S47AlienProfile::EGoal::Refind && Do.Act == S47AlienProfile::EAct::Search) Chase.Recentre(Do.Where, BodyFeet);
 	return Do;
 }
 

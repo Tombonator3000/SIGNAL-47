@@ -320,7 +320,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   In.bStareFreeze=bStare;
   W.FreeFrom=MoveTemp(A.FreeFrom); // PLAY-31-19: lent for this tick (FS47RoswellBrain::FreeStep), and taken back
   // ALIEN-OWNER-20261123 (S47SmallOne.h): the small one's one decision owner, its Roswell role (the same step); s47.alien.SmallOwner 0: here
-  if (FS47SmallOne::On()) FS47SmallOne::Tick(A.Brain,Dt,In,W); else A.Brain.Tick(Dt,In,W);
+  if (FS47SmallOne::On()) FS47SmallOne::Tick(A.Brain,Dt,In,W); else { A.Brain.bGoals=false; A.Brain.Tick(Dt,In,W); } // (ALIEN-GOALS-20261124: the goals are its owner's)
   A.FreeFrom=MoveTemp(W.FreeFrom);
   if (A.Brain.Freezes!=A.LoggedFreezes)
   {

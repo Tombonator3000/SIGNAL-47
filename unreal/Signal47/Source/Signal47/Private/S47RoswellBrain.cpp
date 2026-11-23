@@ -49,6 +49,19 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0; bLeaving=false; LeaveFrom=Pos; KnownBy=ES47From::Sight;
  StartleAge=1e6; FearHold=0; StartleAt=Pos; bStartleLamp=false; QuietFor=1e6; FearBeat=0; LastSoundAt=Pos; bLampBefore=bFearGo=false;
  Unsticks=TurnBacks=0; ResetDoorway();
+ SeenAge=SinceShow=1e6; bShowing=false; GoalNow=S47AlienProfile::EGoal::Num; Shows=0; // ALIEN-GOALS-20261124
+}
+
+S47AlienProfile::FGoalIn FS47RoswellBrain::GoalIn() const
+{
+ // ALIEN-GOALS-20261124: what it knows, for its card's goals: its memory of the player (by sight, or a sound or a telling), whether it
+ // feels looked at, whether it stands at the cover it went to. Nothing of where the player truly is.
+ S47AlienProfile::FGoalIn G;
+ G.Body=Pos; G.bSeen=bSeesPlayer; G.bWatched=bPlayerSeesMe; G.SinceShow=SinceShow;
+ G.bAtCover=bAtGoal && (bTargetCover || bTargetWindow);
+ if (bHasPlayerMemory && KnownBy==ES47From::Sight) { G.SeenAge=FMath::Min(SeenAge,MemoryAge); G.SeenAt=LastKnownPlayer; }
+ else if (bHasPlayerMemory) { G.HeardAge=MemoryAge; G.HeardAt=LastKnownPlayer; }
+ return G;
 }
 
 void FS47RoswellBrain::ResetDoorway()
@@ -316,6 +329,16 @@ bool FS47RoswellBrain::Choose(const FWorld& World,bool bFlee,bool bPreferCover)
  const FVector Known=bLeaving?LeaveFrom:bHasPlayerMemory?LastKnownPlayer:Pos+Forward(Yaw)*5.;
  const FVector KnownEye=bLeaving?LeaveFrom+FVector(0,1.6,0):bHasPlayerMemory?LastPlayerEye:Eye()+Forward(Yaw)*5.;
  const int32 Limit=FMath::Min(World.Points.Num(),48);
+ // ALIEN-GOALS-20261124: a curious one observing (or about to show itself) keeps its card's distance and its cover hidden from the
+ // player better still; investigating, or with goals off, as before (7 m, 3 m).
+ double Keep=7.,TooNear=3.,Hidden=1.5;
+ if (bGoals && Mode==EMode::Curious && !bLeaving && !bFlee)
+ {
+  const S47AlienProfile::FCard& Card=S47AlienProfile::Card(S47AlienAI::EKind::Small);
+  GoalNow=S47AlienProfile::NextGoal(Card,GoalIn()).Goal;
+  if ((GoalNow==S47AlienProfile::EGoal::Observe || GoalNow==S47AlienProfile::EGoal::Show) && Card.Pursuit.ObserveM>0)
+  { Keep=Card.Pursuit.ObserveM; TooNear=Keep*.5; Hidden=3.; }
+ }
  for (int32 I=0; I<Limit; ++I)
  {
   const FPoint& P=World.Points[I];
@@ -336,9 +359,9 @@ bool FS47RoswellBrain::Choose(const FWorld& World,bool bFlee,bool bPreferCover)
    Score+=Distance(P.Pos,Known)*.42+(Concealed?7.:0.)+(P.bCover?3.:0.);
   else
   {
-   Score+=(bPreferCover && P.bCover?3.:0.)+(Concealed?1.5:0.)+(P.bWindow?1.6:0.);
-   if (bHasPlayerMemory) Score-=FMath::Abs(Distance(P.Pos,Known)-7.)*.19;
-   if (bHasPlayerMemory && Distance(P.Pos,Known)<3.) Score-=8.;
+   Score+=(bPreferCover && P.bCover?3.:0.)+(Concealed?Hidden:0.)+(P.bWindow?1.6:0.);
+   if (bHasPlayerMemory) Score-=FMath::Abs(Distance(P.Pos,Known)-Keep)*.19;
+   if (bHasPlayerMemory && Distance(P.Pos,Known)<TooNear) Score-=8.;
    if (D<.5) Score-=3.;
   }
   Candidates.Add({P,Score});
@@ -466,6 +489,8 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
  // FInput, so nothing of where the player truly is.
  Age+=Dt; StateAge+=Dt; MemoryAge+=Dt; HeardAge+=Dt; NoiseAge+=Dt; ContactCool=FMath::Max(0.,ContactCool-Dt);
  bSeesPlayer=Obs.Seen.IsSet(); bPlayerSeesMe=Obs.bWatched;
+ SeenAge=bSeesPlayer?0.:SeenAge+Dt; SinceShow+=Dt; // ALIEN-GOALS-20261124
+ if (State!=EState::Peek) bShowing=false;
  // PHYSICS-20261108: a sound from a thing somewhere (a stone, a can), as against their feet, their breath or the walkie.
  // ALIEN-AI-RISK-20261120: told by what the sound is (FNoise::bOwn). It was told by whether the player stood within two metres of
  // it, which let where an unseen, silent player stood decide whether a curious one went to look at a can.
@@ -728,7 +753,11 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
     break;
    case EState::Peek:
     DesiredCrouch=bTargetWindow?FMath::Clamp(1.-StateAge/1.1,0.,1.):.18;
-    if (Age>=DecisionAt) { Enter(EState::Hide); DecisionAt=Age+2.5; }
+    // ALIEN-GOALS-20261124 (Show): upright, plain to see, then away to other cover (its flight), not back down into this one.
+    if (bShowing) DesiredCrouch=0.;
+    if (Age>=DecisionAt && bShowing)
+    { bShowing=false; Enter(EState::Flee); Path.Reset(); NextPoint=0; bAtGoal=false; Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
+    else if (Age>=DecisionAt) { Enter(EState::Hide); DecisionAt=Age+2.5; }
     break;
    case EState::Stalk:
     DesiredSpeed=bHasPlayerMemory?.65:.9; DesiredCrouch=bTargetRoof?.58:.35;
@@ -736,6 +765,14 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
     {
      Enter((bTargetCover || bTargetWindow)?EState::Peek:EState::Listen);
      if (State==EState::Listen) DecisionAt=Age+Random.FRandRange(1.8f,3.2f);
+     else if (bGoals)
+     {
+      // ALIEN-GOALS-20261124: come to its cover, it chooses: now and then, unwatched, it shows itself here a moment (Show).
+      const S47AlienProfile::FCard& Card=S47AlienProfile::Card(S47AlienAI::EKind::Small);
+      const S47AlienProfile::FGoalDo Do=S47AlienProfile::NextGoal(Card,GoalIn());
+      GoalNow=Do.Goal;
+      if (Do.bShow) { bShowing=true; SinceShow=0; ++Shows; DecisionAt=FMath::Min(DecisionAt,Age+Card.Pursuit.ShowSeconds); }
+     }
     }
     else if (Path.IsEmpty() && Age>=RepathAt) { Enter(EState::Listen); DecisionAt=Age+1.; }
     break;

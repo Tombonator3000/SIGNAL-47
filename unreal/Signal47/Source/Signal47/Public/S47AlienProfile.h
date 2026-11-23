@@ -75,6 +75,53 @@ namespace S47AlienProfile
 		FPaleListen Pale;            // zero but on the Pale One's card
 	};
 
+	// ALIEN-GOALS-20261124 (TODO ALIEN-AI, «profiler som skiller seg på mål ... mål per figur gjenstår»): how it pursues. Its owner picks
+	// its next intent from its card's goals (NextGoal) and maps it onto a state its legs or brain already have; no new mechanic:
+	//   Investigate  a sound it took for the player, newer than its last sighting: it goes to that place (its chase's or brain's own way)
+	//   Refind       lost from sight: it searches where the player most likely went, past its last sighting the way they were going
+	//   Hold         lost from sight: it does not ring the place; it stands where it lost them, or beside the truck left idling near
+	//                there (a place the scene gives, never the player), and watches, for its search's time
+	//   Press        in sight: it comes on at its own pace (the Tall One's slow one)
+	//   Observe      from cover, at a distance it keeps (further than a plain curious look)
+	//   Show         now and then, unwatched, at its cover: upright and plain to see a moment, then it slips away (its flight)
+	// Act is the state it maps onto. Every input is a clue (seen, heard, felt looked at) or the scene's (the anchor), never where the
+	// player truly is: FGoalIn has no such field. s47.alien.Goals (1): 0 the owners act as before, the same answers tick for tick.
+	enum class EAct : uint8 { None, Search, Approach, Hold, Peek, Withdraw, Num };
+	struct FPursuit
+	{
+		EGoal Order[3] = { EGoal::Num, EGoal::Num, EGoal::Num }; // its goals, the first that applies wins (Num: none)
+		double InvestigateFor = 0;   // Investigate: a sound this fresh at most (s)
+		double KnownFor = 0;         // Refind and Show: a sighting (Show: any clue) this fresh at most (s)
+		double RefindAheadM = 0;     // Refind: this far past its last sighting, the way the player was going
+		double HoldAnchorM = 0;      // Hold: the anchor this near where it lost the player is where it holds; else where it lost them
+		double HoldShortM = 0;       // Hold at the anchor: this far out from it, toward where it lost the player
+		double ObserveM = 0;         // Observe: the distance it keeps from where it knows the player
+		double ShowEvery = 0, ShowSeconds = 0; // Show: once in so long at most, upright this long
+	};
+	struct FGoalIn
+	{
+		FVector Body = FVector::ZeroVector;
+		bool bSeen = false;                          // in sight this step (or the lamp held on it: the player's own light)
+		double SeenAge = 1e9;                        // since its last sighting (1e9: none)
+		FVector SeenAt = FVector::ZeroVector;
+		bool bHasBefore = false;                     // a sighting before that one, apart from it: the way the player was going
+		FVector SeenBefore = FVector::ZeroVector;
+		double HeardAge = 1e9;                       // since the last sound it took for the player (1e9: none)
+		FVector HeardAt = FVector::ZeroVector;
+		bool bWatched = false;                       // it feels looked at (no place)
+		bool bAtCover = false;                       // stands at cover or a window it went to
+		double SinceShow = 1e9;
+		bool bHasAnchor = false;                     // the scene's place to hold (the truck left idling): never the player
+		FVector Anchor = FVector::ZeroVector;
+	};
+	struct FGoalDo
+	{
+		EGoal Goal = EGoal::Num;                     // Num: no goal applies (as before)
+		EAct Act = EAct::None;
+		FVector Where = FVector::ZeroVector;         // where it goes, searches, holds; or looks, peeking
+		bool bShow = false;
+	};
+
 	struct FCard
 	{
 		const TCHAR* Id = TEXT("");
@@ -89,6 +136,7 @@ namespace S47AlienProfile
 		const TCHAR* Owner = TEXT("");                        // its one decision owner
 		FS47FieldChase::FTemper Legs;                         // only with a visit (VisitWho 0 to 2)
 		FVisit Visit;                                         // zero for the small ones: their visit is their group's
+		FPursuit Pursuit;                                     // ALIEN-GOALS-20261124: how it pursues (NextGoal)
 		bool HasLegs() const { return VisitWho >= 0; }
 		const S47AlienAI::FProfile& Brain() const { return S47AlienAI::Profile(Kind); }
 	};
@@ -117,6 +165,24 @@ namespace S47AlienProfile
 	private:
 		int32 WasForce = -1;
 		const FCard* WasTuned = nullptr;
+	};
+
+	// ---- ALIEN-GOALS-20261124 ----
+	SIGNAL47_API bool GoalsOn(); // s47.alien.Goals
+	// Its next intent from its card's goals, in their order, on what it knows (In): pure, no world, no allocation, the same answer for
+	// the same clues. It does not read s47.alien.Goals: its owners ask it only with GoalsOn().
+	SIGNAL47_API FGoalDo NextGoal(const FCard& C, const FGoalIn& In);
+	SIGNAL47_API const TCHAR* ActName(EAct Act);
+	// For the self-test only, on the game thread: while one lives, GoalsOn() is bOn (whatever s47.alien.Goals says).
+	class SIGNAL47_API FGoalsHold
+	{
+	public:
+		explicit FGoalsHold(bool bOn);
+		~FGoalsHold();
+		FGoalsHold(const FGoalsHold&) = delete;
+		FGoalsHold& operator=(const FGoalsHold&) = delete;
+	private:
+		int32 Was = -1;
 	};
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

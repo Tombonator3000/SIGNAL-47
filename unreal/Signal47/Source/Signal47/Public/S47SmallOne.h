@@ -37,7 +37,9 @@ public:
 	static bool Owns(S47AlienAI::EKind Kind) { return Kind == S47AlienAI::EKind::Small; }
 
 	// ---- Roswell: one step of its brain, as FS47RoswellGroup asks it (its senses read In; its decision only their clues) ----
-	static void Tick(FS47RoswellBrain& Brain, double Dt, const FS47RoswellBrain::FInput& In, const FS47RoswellBrain::FWorld& World) { Brain.Tick(Dt, In, World); }
+	// ALIEN-GOALS-20261124: its card's goals (FS47RoswellBrain::bGoals, s47.alien.Goals), handed to it each step as the group hands it
+	// its sneak; 0 the brain's own step, exactly as before.
+	static void Tick(FS47RoswellBrain& Brain, double Dt, const FS47RoswellBrain::FInput& In, const FS47RoswellBrain::FWorld& World) { Brain.bGoals = S47AlienProfile::GoalsOn(); Brain.Tick(Dt, In, World); }
 
 	// ---- the lesson at a small ones' visit: Out of them out now, Seeing of those that see the player with their own eyes ----
 	// The player's stillness is passing them: someone is out, and none of them sees the player. (The old read: someone is out.)

@@ -45,6 +45,13 @@
 // (INVASION keeps the true reading); a visit's lesson "lamp off and still, they pass" is taught only while none of them sees the player;
 // the owners' list has the small ones under FS47SmallOne in their three roles, their staged scenes on the old path.
 //
+// ALIEN-GOALS-20261124 (S47AlienProfile.h, NextGoal), lines "alien-ai-risk: G...": each figure's owner picks its next intent from its
+// card's goals. G1 the same clues give each figure its own choice (lost from sight: the small ones show themselves, the Pale One searches
+// past its sighting the way the player went, the Tall One holds, beside the idling truck when it is near; a newer sound: the Pale One
+// investigates it; in sight: the Tall One presses on). G2 no goal reads the hidden player: the Pale One's and the Tall One's visits, and
+// the small ones through their owner, with their goals on, do the same tick for tick wherever the unseen player is, and the controls
+// (the hidden place fed in) part. G3 s47.alien.Goals 0 is the old choice, tick for tick, and with the goals on the same visits part.
+//
 // Kept on purpose, and pinned here so that changing them is a decision: a figure knows when it is looked at though it does not see
 // the player (FS47RoswellBrain::bPlayerSeesMe: «they run when they are seen», S47Stare), and INVASION's figures know where the player
 // is (S47AlienAI::Begin: they came for him).

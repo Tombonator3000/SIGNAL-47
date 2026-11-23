@@ -59,6 +59,7 @@ public:
 		FVector At = FVector::ZeroVector;
 		double Near = Nowhere;           // from its feet to there (Nowhere: it does not know where the player is now)
 		bool bHeard = false;             // a sound it heard this step (its chase goes there; a listen ends)
+		FVector HeardAt = FVector::ZeroVector; // where (ALIEN-GOALS-20261124: the sound it may investigate)
 		ES47From From = ES47From::Sight;
 	};
 	// From the clues alone: Seen, else Held when it is a lamp; Heard only sends it, and ends a listen.
@@ -111,6 +112,16 @@ public:
 	bool Listening() const { return ListenLeft > 0; }
 	int32 Listens() const { return NListens; }
 
+	// ---- ALIEN-GOALS-20261124 (S47AlienProfile.h, its card's goals: investigate, then find again) ----
+	// Once a frame at a visit, after its chase's step and its listen (FS47FarmSite::StepVisit): it keeps what it knows (its last two
+	// sightings, its last sound, from K alone) and, as its chase begins a search (Cue Searching) where the scene lets it (bMay: as its
+	// listen's), picks its next intent: a sound newer than its last sighting it investigates, and its chase searches there as it
+	// would; else it finds again: its chase's search looks round the place past its last sighting the way the player was going
+	// (FS47FieldChase::Recentre). Returns that choice (Goal Num: none, as before). With s47.alien.Goals 0 it does nothing at all.
+	S47AlienProfile::FGoalDo Pursue(double Dt, const FKnow& K, FS47FieldChase& Chase, FS47FieldChase::ECue Cue, const FVector& BodyFeet, bool bMay);
+	// What it knows for its goals now (its memory, as Pursue keeps it): no field of it is where the player truly is.
+	S47AlienProfile::FGoalIn GoalIn(const FVector& BodyFeet) const;
+
 	// ---- Watch and Invasion (FS47DevWaves): the shared brain for the Pale One, on what its role lets it know ----
 	static S47AlienAI::FIntent Think(S47AlienAI::FBrain& B, S47AlienAI::FKnown& Mem, const S47AlienAI::FSense& Real, const FVector2D& Body,
 		const FVector2D& Player, double BodyYaw, S47AlienAI::EUse Use, double Dt);
@@ -118,4 +129,8 @@ public:
 private:
 	double HeldLeft = 0, ListenLeft = 0, ListenClock = 0;
 	int32 NListens = 0;
+	// ALIEN-GOALS-20261124: its last sighting and a trail point 1.5 m behind its sightings (the way the player was going), its last sound, and their ages.
+	FVector SeenAt = FVector::ZeroVector, SeenBefore = FVector::ZeroVector, HeardAt = FVector::ZeroVector;
+	double SeenAge = 1e9, HeardAge = 1e9;
+	bool bHasBefore = false;
 };
