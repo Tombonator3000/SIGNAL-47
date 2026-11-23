@@ -1,8 +1,8 @@
 #pragma once
-
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "S47Bodycam.h"
+#include "S47Drive.h"
 #include "S47Walker.generated.h"
 
 class UCameraComponent;
@@ -88,6 +88,9 @@ public:
 	TFunction<bool(double X, double Z)> OpenLand;
 	// The ground's height on that open land (NaN off it, or in a zone: the area's Floor as before).
 	TFunction<double(double X, double Z)> LandFloor;
+	// SLOPE-STOP-20261123 (s47.drive.SlopeFeel 2): how far the walk goes from X, Z this way (a unit vector) before a bank too steep to
+	// climb stops it, in metres, large where none (US47World: Freeform's hills, as OnLand stops them). Unset or large: the walk as ever.
+	TFunction<double(double X, double Z, double DirX, double DirZ)> BankAhead;
 	// The player's truck standing in an area, as it is turned (US47World::ParkAt). The walk lists keep
 	// the box round it (a collider with the id 'truck', Player.ts's only way), which is far bigger
 	// than the truck when it stands at an angle; the walker keeps to the truck itself instead.
@@ -140,6 +143,8 @@ private:
 	float Settle = 0.f;
 	bool bAir = false;
 	double LiftV = 0, AirT = 0, Top = 0, LandT = -1, LandK = 0;
+	FS47WalkBank Bank;                            // SLOPE-STOP-20261123: slowing at a bank too steep to climb, and the slip back
+	FVector2D BankBack = FVector2D::ZeroVector;   // the way the slip goes (back the way the walk came)
 	void Land(bool bSilent);
 	void Resolve(bool bX, double Old);
 	bool Inside(double MinX, double MaxX, double MinZ, double MaxZ, double X, double Z) const;

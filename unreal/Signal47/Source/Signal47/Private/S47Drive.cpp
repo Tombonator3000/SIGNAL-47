@@ -46,9 +46,96 @@ namespace
 	double U01(uint32 X) { return double(KnockHash(X) & 0xffffffU) / double(0x1000000); }
 	TAutoConsoleVariable<int32> CVarHandling(TEXT("s47.Handling"), 1,
 		TEXT("1: the fuller handling for the player's own driving (slides, slopes, softer springs). 0: as the web version drives."));
+
+	// ---------- SLOPE-STOP-20261123: a bank too steep to climb (bSlopeFeel; not in Drive.ts) ----------
+	// REACH-HUMAN-20261109 (T16-01): the truck stopped dead at the foot of Freeform's hills, as against an unseen wall. Where it may not
+	// go stays the area's Blocked; only the way it gets there changes.
+	constexpr double BANK_NONE = 1e9;                  // no bank within reach
+	constexpr double BANK_MARGIN = 0.3;                // m, the truck comes to rest this far short of where Blocked would stop it
+	constexpr double BANK_FEEL_M = 5;                  // m, from this far the wheels begin to spin and the engine to labour
+	constexpr double BANK_GRAB = 0.8;                  // of the pull lost to the spinning wheels at the line
+	constexpr double BANK_AMIN = 2.5, BANK_AMAX = 10;  // m/s^2, the bog-down's deceleration, at least and at most (about 1 g)
+	constexpr double BANK_JERK = 60, BANK_EASE = 40;   // m/s^3, how fast it bites, and lets go at a crawl
+	constexpr double BANK_ONSET = 0.12;                // s of the way given to the bite
+	constexpr double BANK_CREEP_V = 0.3;               // m/s, slower than this it creeps on to the line
+	constexpr double BANK_CLAMP_V = 0.6;               // m/s, at most this fast it is held at the line (faster: Blocked's knock, as ever)
+	constexpr double BANK_REST = 0.12;                 // m, at the line
+	constexpr double BANK_SLIDE_V = 0.9, BANK_SLIDE_S = 1.3; // m/s at most, and seconds, of the slide back (2 V S / pi: about 0.75 m)
+	constexpr double BANK_SPIN_MS = 8;                 // m/s the tread runs at, spinning freely
+	constexpr double BANK_SPIN_RPM = 2300;             // revs over idle the engine runs up to with the wheels spinning
+	constexpr double BANK_SHUDDER = 0.012;             // m, the body's shudder at full spin
+	constexpr double BANK_SHAKE = 0.7;                 // the road vibration in the eye at full spin, as at this much of full speed
+	constexpr double BANK_STEP = 1, BANK_REACH_MAX = 36; // m between the probes ahead (then narrowed), and the furthest
+	// on foot (FS47WalkBank): the last metres slow to this pace; a slip back of 2 V S / pi (about 0.21 m), then a while before the next
+	constexpr double WALKBANK_FEEL_M = 2.5, WALKBANK_MIN = 0.3, WALKBANK_TOUCH = 0.03;
+	constexpr double WALKBANK_SLIP_V = 0.75, WALKBANK_SLIP_S = 0.45, WALKBANK_COOL = 1.3;
+	double BankEase01(double X) { X = FMath::Clamp(X, 0.0, 1.0); return X * X * (3 - 2 * X); }
+	TAutoConsoleVariable<int32> CVarSlopeFeel(TEXT("s47.drive.SlopeFeel"), 3,
+		TEXT("SLOPE-STOP-20261123, a bank too steep to climb at the foot of Freeform's hills. 3 (default): the truck bogs down (wheels spin, ")
+		TEXT("the engine labours, it slows over a second or two and slides back a little) and the walk slows and slips; 1: only the truck; ")
+		TEXT("2: only on foot; 0: both stop dead against its foot as before. The limit itself is the same."));
 }
 
 bool S47Drive::HandlingOn() { return CVarHandling.GetValueOnGameThread() != 0; }
+bool S47Drive::SlopeFeelTruck() { return (CVarSlopeFeel.GetValueOnGameThread() & 1) != 0; }
+bool S47Drive::SlopeFeelOnFoot() { return (CVarSlopeFeel.GetValueOnGameThread() & 2) != 0; }
+
+double S47Drive::BankDecel(double Speed)
+{
+	// a firm, even bog-down: from walking pace in a little over a second, from 40 mph in about two
+	const double V = FMath::Abs(Speed);
+	return FMath::Clamp(V / FMath::Clamp(0.9 + 0.06 * V, 1.0, 2.0), BANK_AMIN, BANK_AMAX);
+}
+
+double S47Drive::BankLook(double Speed)
+{
+	const double V = FMath::Abs(Speed);
+	return V * V / (2 * BankDecel(V)) + V * BANK_ONSET + BANK_REST;
+}
+
+double S47Drive::FirstAlong(TFunctionRef<bool(double)> Hits, double Reach, double Step)
+{
+	if (!(Reach > 0) || !(Step > 0) || Hits(0)) return BANK_NONE;
+	double Clear = 0;
+	for (int32 I = 1; I <= 400; ++I)
+	{
+		const double At = FMath::Min(I * Step, Reach);
+		if (Hits(At))
+		{
+			double Hi = At;
+			for (int32 K = 0; K < 6; ++K) { const double Mid = (Clear + Hi) / 2; if (Hits(Mid)) Hi = Mid; else Clear = Mid; }
+			return Hi;
+		}
+		Clear = At;
+		if (At >= Reach) break;
+	}
+	return BANK_NONE;
+}
+
+double FS47WalkBank::Pace(double Dist) const
+{
+	if (T >= 0) return 0;
+	if (!(Dist < WALKBANK_FEEL_M)) return 1;
+	return WALKBANK_MIN + (1 - WALKBANK_MIN) * BankEase01(Dist / WALKBANK_FEEL_M);
+}
+
+bool FS47WalkBank::Stepped(double Dist, double Asked, double Moved)
+{
+	if (T >= 0 || Cool > 0 || !(Asked > 1e-6) || !(Dist <= Asked + WALKBANK_TOUCH) || Moved >= 0.6 * Asked) return false;
+	T = 0;
+	return true;
+}
+
+double FS47WalkBank::Slip(double Dt)
+{
+	if (T < 0) { Cool = FMath::Max(0.0, Cool - Dt); return 0; }
+	// v = V sin(pi t / S): from standing, back, and still again; the metres of this frame are its integral
+	const double T0 = T, W = UE_DOUBLE_PI / WALKBANK_SLIP_S;
+	T = FMath::Min(T + FMath::Max(0.0, Dt), WALKBANK_SLIP_S);
+	const double Back = WALKBANK_SLIP_V / W * (FMath::Cos(W * T0) - FMath::Cos(W * T));
+	if (T >= WALKBANK_SLIP_S) { T = -1; Cool = WALKBANK_COOL; }
+	return Back;
+}
 
 const TCHAR* S47SurfaceName(ES47SurfaceKind K)
 {
@@ -77,6 +164,19 @@ double FS47DriveController::Slip() const
 	return FMath::Clamp(FMath::Abs(Lat) / (SLIDE * FMath::Max(1.0, FMath::Abs(Speed))), 0.0, 1.0);
 }
 
+double FS47DriveController::WheelSpeed() const
+{
+	return FMath::Abs(Speed + BankDir * BankSpin * BANK_SPIN_MS);
+}
+
+double FS47DriveController::BankAhead(double Toward, double Reach) const
+{
+	if (!Area) return BANK_NONE;
+	const double Fx = -FMath::Sin(Heading) * Toward, Fz = -FMath::Cos(Heading) * Toward, Px = Pos.X, Pz = Pos.Z;
+	const IS47DriveArea* Ar = Area;
+	return S47Drive::FirstAlong([Ar, Fx, Fz, Px, Pz](double At) { return Ar->TooSteep(Px + Fx * At, Pz + Fz * At); }, Reach, BANK_STEP);
+}
+
 FS47DriveController::FS47DriveController(FS47Truck* InTruck, IS47DriveArea* InArea)
 	: Rpm(IDLE), Truck(InTruck), Area(InArea), Pitch(PITCH0)
 {
@@ -102,6 +202,7 @@ void FS47DriveController::Place(const FVector& P, double InHeading)
 	Heading = InHeading;
 	Speed = 0; Steer = 0; bReverse = false; Gear = 1; Accel = 0; YawRate = 0;
 	Lat = 0; LatG = 0; YawSm = 0; Odo = 0; KnockCell = 0; ScrapeT = 1; HeadX = 0; HeadZ = 0; TurnLook = 0;
+	BankState = EBank::Free; BankFrom = 0; BankA = 0; BankT = 0; BankSpin = 0; BankDir = 0; BankSlides = 0;
 	Yaw = 0; Pitch = PITCH0; bArrived = false; bEngine = true; Power = 1; Held = 0; GripScale = 1; LookBox.Reset();
 	const FGround G = Ground();
 	Body = FBody();
@@ -116,7 +217,7 @@ void FS47DriveController::Adopt(const FS47DriveController& O, double X, double Z
 	Place(FVector(X, 0, Z), InHeading);
 	Speed = O.Speed; Steer = O.Steer; bReverse = O.bReverse; Gear = O.Gear; Rpm = O.Rpm; Load = O.Load;
 	Accel = O.Accel; YawRate = O.YawRate; Yaw = O.Yaw; Pitch = O.Pitch; Idle = O.Idle; T = O.T; bEngine = O.bEngine; Power = O.Power;
-	bHandling = O.bHandling; Lat = O.Lat; LatG = O.LatG; YawSm = O.YawSm; Odo = O.Odo; KnockCell = O.KnockCell; ScrapeT = O.ScrapeT;
+	bHandling = O.bHandling; bSlopeFeel = O.bSlopeFeel; Lat = O.Lat; LatG = O.LatG; YawSm = O.YawSm; Odo = O.Odo; KnockCell = O.KnockCell; ScrapeT = O.ScrapeT;
 	HeadX = O.HeadX; HeadZ = O.HeadZ; TurnLook = O.TurnLook;
 	// the body sits on its springs as it did: the same give over the new ground
 	const FGround Og = O.Ground();
@@ -177,12 +278,29 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 	const double Go = Throttle * Dir;                 // > 0: pull in the selected direction (D or R)
 	const bool bPulling = bEngine && Go > 0;
 	const bool bBraking = bEngine ? Go < 0 : Throttle < 0;
+	// SLOPE-STOP-20261123 (bSlopeFeel): a bank too steep to climb (the area's TooSteep), felt ahead the way the truck goes, or standing
+	// the way it pulls. BankLeft is the metres to the line it comes to rest at, BANK_MARGIN short of where Blocked would stop it.
+	const double Toward = !bSlopeFeel ? 0.0 : FMath::Abs(V) > 0.05 ? Sign(V) : bPulling ? Dir : 0.0;
+	double BankLeft = BANK_NONE;
+	if (!bSlopeFeel) { BankState = EBank::Free; BankA = 0; BankSpin = 0; BankDir = 0; }
+	else if (Toward != 0 && BankState != EBank::Sliding)
+	{
+		const double Reach = FMath::Min(BANK_REACH_MAX, FMath::Max3(S47Drive::BankLook(V), BANK_FEEL_M, BankState == EBank::Bogging ? BankFrom + 1 : 0.0) + BANK_MARGIN);
+		const double Ahead = BankAhead(Toward, Reach);
+		if (Ahead < BANK_NONE) BankLeft = Ahead - BANK_MARGIN;
+	}
+	const bool bPushing = bPulling && BankLeft < BANK_NONE && Dir == Toward;
+	// how near: 0 far off, 1 at the line (over the bog-down's whole length once it has bitten)
+	const double BankNear = BankLeft < BANK_NONE ? BankEase01(1 - BankLeft / FMath::Max(BANK_FEEL_M, BankState == EBank::Bogging ? BankFrom : 0.0)) : 0.0;
+	if (bPushing) BankDir = int32(Toward);
 	double A = 0;
 	if (bPulling)
 	{
 		// the pull fades towards 1.19 x top, where it just matches drag at `top`
 		const double Top = (bReverse ? REVERSE : S.Top) * 1.19;
 		A = Dir * ACCEL * FMath::Clamp(PullScale, 0.5, 2.0) * Go * Power * (0.55 + 0.45 * S.Grip) * FMath::Max(0.0, 1 - FMath::Square(FMath::Abs(V) / Top));
+		// (SLOPE-STOP-20261123: on the bank the pull goes into spinning wheels)
+		if (bPushing) A *= 1 - BANK_GRAB * BankNear;
 	}
 	else if (bBraking)
 	{
@@ -201,8 +319,55 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 	if (FMath::Abs(V) > S.Top) Drag += (FMath::Abs(V) - S.Top) * 0.45;
 	A -= Sign(V) * Drag;
 	// (bHandling, not in Drive.ts: a slope pulls the truck back uphill and on downhill; a truck at
-	// a stop with no throttle stays where it is, as on its brake)
-	if (bHandling && (bPulling || FMath::Abs(V) > 0.5)) A -= SLOPE_G * FMath::Sin(Ground().Pitch);
+	// a stop with no throttle stays where it is, as on its brake. SLOPE-STOP-20261123: one pushed at a bank digs in rather than wallows)
+	if (bHandling && (bPulling || FMath::Abs(V) > 0.5) && !(bPushing && BankNear > 0) && BankState != EBank::Sliding && BankState != EBank::Dug)
+		A -= SLOPE_G * FMath::Sin(Ground().Pitch);
+	// ---------- SLOPE-STOP-20261123: the bog-down, the slide back, dug in (bSlopeFeel) ----------
+	bool bBankHeld = false;          // the bank's deceleration holds it this frame: it stops the truck and never pushes it back
+	bool bBankSlide = false;         // sliding back: the speed is the slide's, and the wheels do not steer it
+	double BankRoom = BANK_NONE;     // metres it may still crawl before the line
+	if (bSlopeFeel)
+	{
+		const double Along = V * Toward; // m/s towards the bank
+		// at the line, at a crawl: it slides back a little, as off a bank of loose dirt
+		if (BankState != EBank::Sliding && BankLeft <= BANK_REST && FMath::Abs(V) <= BANK_CREEP_V + 0.05 && (Along >= 0 || bPushing))
+		{
+			BankState = EBank::Sliding; BankT = 0; BankA = 0; BankDir = int32(Toward); ++BankSlides;
+			UE_LOG(LogTemp, Display, TEXT("S47: truck at a bank too steep to climb at %.1f %.1f (heading %.2f): slides back (%d)"), Pos.X, Pos.Z, Heading, BankSlides);
+		}
+		if (BankState == EBank::Free && BankLeft < BANK_NONE && Along > 0.02 && BankLeft <= S47Drive::BankLook(V))
+		{
+			BankState = EBank::Bogging; BankFrom = FMath::Max(BankLeft, BANK_REST); BankDir = int32(Toward); BankA = -BANK_AMAX;
+		}
+		else if (BankState == EBank::Bogging && (BankLeft >= BANK_NONE || Along < -0.02 || int32(Toward) != BankDir)) { BankState = EBank::Free; BankA = 0; }
+		else if (BankState == EBank::Dug && (!(bPulling && Dir == BankDir) || FMath::Abs(Want) >= 0.3)) BankState = EBank::Free;
+		if (BankState == EBank::Bogging)
+		{
+			// a firm, even deceleration to rest at the line (v^2 / 2s): BankA caps what the truck does towards the bank, starting from
+			// what it does now, biting in at BANK_JERK and letting go at BANK_EASE (and at a crawl, to creep on to the line)
+			const double Free = A * Toward;
+			BankA = FMath::Max(BankA, -FMath::Max(Free, 0.0));
+			if (Along > BANK_CREEP_V) BankA = FMath::Clamp(FMath::Min(BANK_AMAX, Along * Along / (2 * FMath::Max(BankLeft, 0.05))), BankA - BANK_EASE * Dt, BankA + BANK_JERK * Dt);
+			else BankA = FMath::Max(-BANK_AMAX, BankA - BANK_EASE * Dt);
+			if (Free > -BankA) A = -Toward * BankA;
+			bBankHeld = BankA > 0;
+		}
+		else if (BankState == EBank::Sliding)
+		{
+			// v = V sin(pi t / S), as this frame's mean: from where it stopped, back down the bank and still again
+			const double T0 = BankT, W = UE_DOUBLE_PI / BANK_SLIDE_S;
+			BankT = FMath::Min(BankT + FMath::Max(0.0, Dt), BANK_SLIDE_S);
+			const double Mean = Dt > 0 ? BANK_SLIDE_V / W * (FMath::Cos(W * T0) - FMath::Cos(W * BankT)) / Dt : 0.0;
+			Speed = -BankDir * Mean; A = 0; Lat = 0; bBankSlide = true;
+		}
+		else if (BankState == EBank::Dug) { Speed = 0; A = 0; } // it sits there, pushed at the bank, the wheels spinning
+		if (BankLeft < BANK_NONE && BankState != EBank::Sliding) BankRoom = FMath::Max(0.0, BankLeft);
+		// the wheels spin as the pull goes into the bank: more over the bog-down, all out sliding back under throttle and dug in
+		const bool bAtBank = bPulling && Dir == BankDir && (BankState == EBank::Sliding || BankState == EBank::Dug);
+		const double SpinWant = bAtBank ? Go : bPushing ? Go * BankNear : 0.0;
+		BankSpin += (SpinWant - BankSpin) * (1 - FMath::Exp(-Dt * (SpinWant > BankSpin ? 5.0 : 3.0)));
+		if (SpinWant == 0 && BankSpin < 1e-3) BankSpin = 0;
+	}
 	Accel = A;
 	const int32 Ki = FMath::Clamp(int32(S.Kind), 0, 2);
 	const double Tau = TAU[Ki], Relax = RELAX[Ki];
@@ -217,6 +382,14 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 		Speed += A * H;
 		// brakes and drag stop the truck; they never push it the other way
 		if (!bPulling && Before != 0 && Sign(Speed) != Sign(Before)) { Speed = 0; A = 0; }
+		// (SLOPE-STOP-20261123: nor does the bank, the slide back does that; at a crawl the truck is held at the line, and faster than
+		// that it goes on to Blocked's knock, the limit as ever)
+		if (bBankHeld && Before != 0 && Sign(Speed) != Sign(Before)) { Speed = 0; A = 0; }
+		bool bAtLine = false;
+		if (BankRoom < BANK_NONE && Speed * Toward > 0 && FMath::Abs(Speed) <= BANK_CLAMP_V && Speed * Toward * H >= BankRoom)
+		{
+			Speed = Toward * BankRoom / H; bAtLine = true;
+		}
 		const double Beta = FMath::Atan(LR / WHEELBASE * FMath::Tan(Steer * WheelLock(Speed, S.Grip)));
 		const double Ox = Pos.X, Oz = Pos.Z, Oh = Heading;
 		if (!bHandling) YawRate = -Speed / LR * FMath::Sin(Beta);
@@ -243,11 +416,14 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 			Lat = NewLat; LatG = Fy;
 			Speed -= Sign(Speed) * FMath::Min(FMath::Abs(Speed), SLIDE_DRAG * FMath::Abs(Lat) * H);
 		}
+		if (bBankSlide) { YawRate = 0; Lat = 0; } // (SLOPE-STOP-20261123: sliding back, not rolling: the wheel does not turn it)
 		Heading += YawRate * H;
 		// the centre moves a little to the inside of the heading (the slip angle beta)
 		Pos.X -= FMath::Sin(Heading - Beta) * Speed * H;
 		Pos.Z -= FMath::Cos(Heading - Beta) * Speed * H;
 		if (bHandling) { Pos.X += FMath::Cos(Heading) * Lat * H; Pos.Z -= FMath::Sin(Heading) * Lat * H; }
+		if (BankRoom < BANK_NONE) BankRoom = FMath::Max(0.0, BankRoom - Speed * Toward * H);
+		if (bAtLine) { Speed = 0; Lat = 0; }
 		if (bHandling && Hit())
 		{
 			// (not in Drive.ts) A glancing knock slides along the wall: the move is kept along
@@ -296,6 +472,8 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 			break;
 		}
 	}
+	// (SLOPE-STOP-20261123: the slide over, it sits dug in while pushed at the bank, else free)
+	if (bBankSlide && BankT >= BANK_SLIDE_S) { Speed = 0; BankState = bPulling && Dir == BankDir ? EBank::Dug : EBank::Free; }
 	BumpT -= Dt;
 	ScrapeT = bTouch ? 0 : ScrapeT + Dt;
 	if (bHandling)
@@ -314,8 +492,10 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 	const double WheelRpm = FMath::Abs(Speed) * 60 / (2 * UE_DOUBLE_PI * 0.37);
 	const double Coupled = WheelRpm * (bReverse ? 2.08 : RATIOS[Gear - 1]) * FINAL;
 	const double SlipRpm = (IDLE + Pull * 1500) * FMath::Max(0.0, 1 - FMath::Abs(Speed) / 7); // the converter slipping
+	// (SLOPE-STOP-20261123: the wheels spinning on a bank, the engine runs up and labours, the revs hunting as the tyres catch and lose)
+	const double SpinRpm = BankSpin > 0 ? (IDLE + Pull * BANK_SPIN_RPM * BankSpin) * (1 + 0.05 * BankSpin * FMath::Sin(T * 7.3)) : 0.0;
 	// a misfire drags the revs down with the pull
-	const double Target = bEngine ? FMath::Max3(IDLE * (0.55 + 0.45 * Power), Coupled, SlipRpm * Power) : 0;
+	const double Target = bEngine ? FMath::Max(FMath::Max3(IDLE * (0.55 + 0.45 * Power), Coupled, SlipRpm * Power), SpinRpm * Power) : 0;
 	Rpm += (Target - Rpm) * (1 - FMath::Exp(-Dt * (bEngine ? 6 : 1.6)));
 	Load = bEngine ? Pull * Power : 0;
 	// ---------- arrival ----------
@@ -428,9 +608,11 @@ void FS47DriveController::Pose(double Dt, double WheelAngle, bool bSettle)
 	const double Tt = T;
 	// bumps: a few unrelated sines, scaled by surface and speed (bHandling, not in Drive.ts: by the
 	// metres rolled rather than the clock, so a stopped truck is still and the ground sets the beat)
-	const double Bump = !bHandling
+	const double Bump = (!bHandling
 		? Rough * Fast * 0.025 * (FMath::Sin(Tt * 13.1) * 0.5 + FMath::Sin(Tt * 21.7 + 1.1) * 0.3 + FMath::Sin(Tt * 34.3 + 2.3) * 0.2)
-		: Rough * Fast * 0.025 * (FMath::Sin(Odo * 1.7) * 0.5 + FMath::Sin(Odo * 2.9 + 1.1) * 0.3 + FMath::Sin(Odo * 4.6 + 2.3) * 0.2);
+		: Rough * Fast * 0.025 * (FMath::Sin(Odo * 1.7) * 0.5 + FMath::Sin(Odo * 2.9 + 1.1) * 0.3 + FMath::Sin(Odo * 4.6 + 2.3) * 0.2))
+		// (SLOPE-STOP-20261123: the body shudders while the wheels spin on a bank; nothing when they do not)
+		+ (BankSpin > 0 ? BankSpin * BANK_SHUDDER * (FMath::Sin(Tt * 29.0) * 0.6 + FMath::Sin(Tt * 41.3 + 0.4) * 0.4) : 0.0);
 	// positive in a right turn: the body leans left (bHandling: what the tyres actually pull)
 	const double LatAcc = bHandling ? LatG : -Speed * YawRate;
 	// (bHandling, not in Drive.ts: a high CJ-7 squats, dives and leans a little more)
@@ -501,11 +683,12 @@ void FS47DriveController::Pose(double Dt, double WheelAngle, bool bSettle)
 		double Drops[4];
 		for (int32 i = 0; i < 4; ++i) Drops[i] = G.At[i] - (B.Y + ((i % 2) ? TRACK : -TRACK) * Sr - (i < 2 ? -LF : LR) * Sp);
 		Truck->SetWheelDrops(Drops);
-		Truck->Update(Dt, Speed, WheelAngle);
+		// (SLOPE-STOP-20261123: the wheels turn at the tread's speed, spinning on a bank while the truck stands or slides back)
+		Truck->Update(Dt, BankSpin > 0 ? Speed + BankDir * BankSpin * BANK_SPIN_MS : Speed, WheelAngle);
 	}
-	// camera: the eye, a little engine shake and road vibration
+	// camera: the eye, a little engine shake and road vibration (SLOPE-STOP-20261123: and the shudder of wheels spinning on a bank)
 	const double Eng = bCameraMotion && Rpm > 50 ? (0.0004 + 0.0008 * FMath::Min(1.0, Rpm / 3000)) * (0.5 + Load) : 0;
-	const double Road = bCameraMotion ? (Rough * 0.01 + 0.001) * Fast : 0;
+	const double Road = bCameraMotion ? (Rough * 0.01 + 0.001) * (BankSpin > 0 ? FMath::Max(Fast, BANK_SHAKE * BankSpin) : Fast) : 0;
 	FVector V = Truck ? Truck->DriverEye : FVector(-0.42, 1.48, 0.2);
 	V.Y += FMath::Sin(Tt * 47.3) * Eng + FMath::Sin(Tt * 17.9 + 0.7) * Road * 0.5;
 	V.X += FMath::Sin(Tt * 23.1 + 2.1) * Road * 0.3;
@@ -673,6 +856,126 @@ bool S47Drive::SelfTest(TArray<FString>& Lines)
 		Lines.Add(FString::Printf(TEXT("     handling: 0.5 s after a 20 degree knock at 12 m/s, %.3f m/s and %.2f m on with it, %.3f m/s without"), On.Speed, -On.Pos.Z, Off.Speed));
 		Check(On.Speed >= 6 && -On.Pos.Z > 3 && On.Pos.X < 3 && Bumps == 1 && Off.Speed <= 1.2,
 			TEXT("handling: a glancing knock slides along the wall and keeps at least half the speed (head-on still stops)"));
+	}
+	// ---------- SLOPE-STOP-20261123 (REACH-HUMAN-20261109): a bank too steep to climb (bSlopeFeel) ----------
+	{
+		// the curve: a firm, even bog-down of a second or two, never harder than about 1 g, bitten into over a little way
+		bool bCurve = true;
+		double LastDecel = 0;
+		for (double V = 0; V <= 30; V += 0.5)
+		{
+			const double Dc = S47Drive::BankDecel(V), Secs = V / Dc;
+			bCurve &= Dc >= BANK_AMIN && Dc <= BANK_AMAX && Dc >= LastDecel - 1e-9 && S47Drive::BankLook(V) >= V * V / (2 * Dc) + BANK_REST - 1e-9;
+			if (V >= 4 && V <= 20) bCurve &= Secs >= 1.0 && Secs <= 2.2;
+			LastDecel = Dc;
+		}
+		Lines.Add(FString::Printf(TEXT("     slope feel: bog-down %.1f m/s^2 over %.2f s from 6 m/s, %.1f over %.2f s from 12, %.1f over %.2f s from 18; it begins %.1f / %.1f / %.1f m out"),
+			S47Drive::BankDecel(6), 6 / S47Drive::BankDecel(6), S47Drive::BankDecel(12), 12 / S47Drive::BankDecel(12), S47Drive::BankDecel(18), 18 / S47Drive::BankDecel(18),
+			S47Drive::BankLook(6), S47Drive::BankLook(12), S47Drive::BankLook(18)));
+		Check(bCurve, TEXT("slope feel: the bog-down's curve rises with the speed, stays within 2.5..10 m/s^2, stops from 4 to 20 m/s in 1 to 2.2 s, and begins far enough out for it"));
+		const double Found = S47Drive::FirstAlong([](double At) { return At >= 7.3; }, 20, 1);
+		Check(FMath::Abs(Found - 7.3) < 0.03 && S47Drive::FirstAlong([](double At) { return At >= 30; }, 20, 1) >= 1e8 && S47Drive::FirstAlong([](double) { return true; }, 20, 1) >= 1e8,
+			FString::Printf(TEXT("slope feel: the probe finds a bank 7.3 m ahead at %.3f m, none past its reach, and none when it starts in one"), Found));
+	}
+	{
+		// A bank whose line is z = -40 (heading 0 runs towards -Z): the centre may not pass it, Blocked there as Freeform's hills are
+		// (FS47RoadArea::TooSteep), with a fan rising 1 in 5 over the last 12 m. Full throttle at it all the way, from three speeds.
+		struct FBank : IS47DriveArea
+		{
+			virtual FS47Surface Surface(double, double) const override { return { ES47SurfaceKind::Gravel, 0.75, 20, 0.4 }; }
+			virtual bool HasHeight() const override { return true; }
+			virtual double Height(double, double Z) const override { return Z < -28 ? 0.2 * (-28 - Z) : 0; }
+			virtual bool Blocked(double, double Z) override { return Z <= -40; }
+			virtual bool TooSteep(double, double Z) const override { return Z <= -40; }
+		} Bank;
+		struct FBankRun { double Bite = -1, Rest = -1, PeakA = 0, Jerk = 0, Furthest = 0, Back = 0, Spin = 0, Rpm = 0, Load = 0, Wheels = 0, Away = 0; int32 Knocks = 0, Slides = 0; bool bStop = false; };
+		auto RunAt = [&Bank](double V0, bool bFeel)
+		{
+			FBankRun R;
+			FS47DriveController D(nullptr, &Bank);
+			D.bHandling = true; D.bSlopeFeel = bFeel;
+			D.OnBump = [&R](double) { R.Knocks++; };
+			// four metres to run before the bog-down may begin at this speed
+			D.Place(FVector(0, 0, -(40 - BANK_MARGIN - S47Drive::BankLook(V0) - 4)), 0);
+			D.Speed = V0;
+			const double Step = 1. / 60;
+			double LastA = 0, Clock = 0;
+			for (int32 I = 0; I < 60 * 7; ++I)
+			{
+				D.Update(Step, { 0, 1 }, FVector2D::ZeroVector);
+				Clock += Step;
+				R.Furthest = FMath::Max(R.Furthest, -D.Pos.Z);
+				if (R.Bite < 0 && D.LongAccel() < -1) R.Bite = Clock;
+				if (R.Bite >= 0 && R.Rest < 0 && D.Speed >= 0 && D.Speed < BANK_CREEP_V + .05) R.Rest = Clock;
+				if (R.Bite >= 0 && R.Rest < 0) { R.PeakA = FMath::Max(R.PeakA, -D.LongAccel()); R.Jerk = FMath::Max(R.Jerk, FMath::Abs(D.LongAccel() - LastA)); }
+				LastA = D.LongAccel();
+			}
+			R.Back = R.Furthest + D.Pos.Z;
+			R.Spin = D.Spin(); R.Rpm = D.Rpm; R.Load = D.Load; R.Wheels = D.WheelSpeed(); R.Slides = D.BankSlides; R.bStop = !D.LastStop.IsEmpty();
+			// and off it again: S held, it changes into reverse and backs away
+			const double Was = -D.Pos.Z;
+			for (int32 I = 0; I < 60 * 3; ++I) D.Update(Step, { 0, -1 }, FVector2D::ZeroVector);
+			R.Away = Was + D.Pos.Z;
+			return R;
+		};
+		const double Speeds[] = { 6, 12, 18 };
+		bool bAll = true;
+		for (const double V0 : Speeds)
+		{
+			const FBankRun On = RunAt(V0, true), Off = RunAt(V0, false);
+			Lines.Add(FString::Printf(TEXT("     slope feel from %.0f m/s: bites at %.2f s, at rest %.2f s later, at most %.1f m/s^2 (%.2f a frame), %.2f m short of the limit, slid back %.2f m; ")
+				TEXT("then spin %.2f, %.0f rpm, load %.2f, tread %.1f m/s; %d knocks; backed off %.1f m. Without it: %d knock(s), %.2f m short"),
+				V0, On.Bite, On.Rest - On.Bite, On.PeakA, On.Jerk, 40 - On.Furthest, On.Back, On.Spin, On.Rpm, On.Load, On.Wheels, On.Knocks, On.Away, Off.Knocks, 40 - Off.Furthest));
+			bAll &= On.Bite > 0 && On.Rest > On.Bite && On.Rest - On.Bite >= 0.8 && On.Rest - On.Bite <= 2.6 && On.PeakA <= BANK_AMAX + 0.05 && On.Jerk <= 1.5
+				&& On.Furthest < 40 && On.Furthest > 40 - BANK_MARGIN - 0.15 && On.Back > 0.4 && On.Back < 1.1 && On.Knocks == 0 && !On.bStop && On.Slides == 1
+				&& On.Spin > 0.8 && On.Rpm > 2400 && On.Load > 0.99 && On.Wheels > 5 && On.Away > 2
+				&& Off.Knocks >= 1 && Off.bStop && Off.Furthest < 40 && Off.Furthest - On.Furthest >= -0.05 && Off.Furthest - On.Furthest < 0.5;
+		}
+		Check(bAll, TEXT("slope feel: at a bank too steep to climb the truck bogs down over a second or two, rests just short of the same limit Blocked keeps, slides back a little and sits with its wheels spinning and the engine labouring, then backs off; without it, it knocks"));
+	}
+	{
+		// away from any bank the feel changes nothing: the same 5 s of throttle, steering and brake over uneven ground, with it and without
+		struct FRough : IS47DriveArea
+		{
+			virtual FS47Surface Surface(double, double) const override { return { ES47SurfaceKind::Dirt, 0.55, 12, 0.8 }; }
+			virtual bool HasHeight() const override { return true; }
+			virtual double Height(double X, double Z) const override { return .25 * FMath::Sin(X * .9) + .18 * FMath::Sin(Z * .47); }
+		} Rough;
+		FS47DriveController With(nullptr, &Rough), Without(nullptr, &Rough);
+		With.bHandling = Without.bHandling = true; With.bSlopeFeel = true;
+		With.Place(FVector::ZeroVector, 0.3); Without.Place(FVector::ZeroVector, 0.3);
+		bool bSame = true;
+		for (int32 I = 1; I <= 300; ++I)
+		{
+			FS47DriveIn In; In.Throttle = I < 180 ? 1 : I < 240 ? 0 : -1; In.Steer = I > 60 && I < 150 ? 0.6 : I >= 150 && I < 200 ? -0.8 : 0;
+			With.Update(1. / 60, In, FVector2D::ZeroVector); Without.Update(1. / 60, In, FVector2D::ZeroVector);
+			bSame &= With.Pos == Without.Pos && With.Speed == Without.Speed && With.Heading == Without.Heading && With.Rpm == Without.Rpm && With.CamPos == Without.CamPos && With.Spin() == 0;
+		}
+		Check(bSame && With.Pos.Size() > 10, TEXT("slope feel: away from a bank the truck drives exactly as without it"));
+	}
+	{
+		// on foot: walking (1.9 m/s) at a bank whose foot is 8 m ahead, where a step into the steep is not taken (US47World::OnLand)
+		FS47WalkBank W;
+		const double Foot = 8, Step = 1. / 60;
+		double X = 0, Furthest = 0, Slowest = 1, Clock = 0, First = -1, LastSlip = -10, Gap = 1e9, SlipFrom = 0, SlipMost = 0, SlipLeast = 1e9;
+		int32 Slips = 0;
+		for (int32 I = 0; I < 60 * 10; ++I)
+		{
+			Clock += Step;
+			const double Dist = Foot - X, Asked = 1.9 * Step, K = W.Pace(Dist), Go = Asked * K, Moved = Go < Dist ? Go : 0;
+			X += Moved;
+			if (Dist < 0.5 && K > 0) Slowest = FMath::Min(Slowest, K);
+			if (W.Stepped(Dist, Go, Moved)) { ++Slips; if (First < 0) First = Clock; Gap = FMath::Min(Gap, Clock - LastSlip); LastSlip = Clock; SlipFrom = X; }
+			const bool bWas = W.Slipping();
+			X -= W.Slip(Step);
+			if (bWas && !W.Slipping()) { SlipMost = FMath::Max(SlipMost, SlipFrom - X); SlipLeast = FMath::Min(SlipLeast, SlipFrom - X); }
+			Furthest = FMath::Max(Furthest, X);
+		}
+		Lines.Add(FString::Printf(TEXT("     slope feel on foot: at the foot %.3f m short after %.2f s, %.0f%% of the pace in its last half metre, %d slips of %.2f..%.2f m at least %.2f s apart"),
+			Foot - Furthest, First, Slowest * 100, Slips, SlipLeast, SlipMost, Gap));
+		Check(Furthest < Foot && Furthest > Foot - 0.05 && Slowest < 0.5 && First > 0 && First < Foot / 1.9 + 2.5 && Slips >= 2 && Gap >= 1.2 && SlipLeast > 0.12 && SlipMost < 0.35
+			&& W.Pace(1e9) == 1.0 && W.Pace(WALKBANK_FEEL_M) == 1.0,
+			TEXT("slope feel on foot: the walk slows over its last metres to the foot of the steep, never past it, slips back a little there and, pushed on, again now and then; away from it the pace is as before"));
 	}
 	{
 		// SteerFor is the inverse of the step: the curvature it asks for is the curvature driven
