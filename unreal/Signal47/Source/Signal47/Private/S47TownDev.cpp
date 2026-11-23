@@ -13,6 +13,7 @@
 #include "S47Places.h"
 #include "S47RadioTips.h"
 #include "S47TownSites.h"
+#include "S47CemeteryV2.h"
 #include "S47TownUse.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
@@ -102,6 +103,111 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		const FVector2D At(C.X - O.X, C.Z - O.Z);
 		StandAt(At + FVector2D(1.2, -4.0), At, 22, 23, [this, Pictured] { Pictured(TEXT("arcade-night"), 2.5f); Tell(true, TEXT("The diner's arcade cabinet at night."), 6); });
 	});
+	// CHURCH-CEMETERY-20261113 (S47CemeteryV2, s47.place.CemeteryV2): the shot list for Claude (S47CemeteryV2.h), a picture each with
+	// -S47DevSweep=<dir> "-S47DevSweepGroup=Cemetery (M4)", and the walker against the gate and the low fence (no picture: a line each).
+	{
+		const TCHAR* const Cem = TEXT("Cemetery (M4)");
+		// The cemetery's own metres (x east, z south of its spot) in the road's, and back.
+		const auto CemRoad = [](double X, double Z)
+		{
+			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("cemetery"));
+			return S ? S47TownSites::ToRoad(*S, X, Z) : FVector2D(49 + X, 2095.5 + Z);
+		};
+		// Gate: -1 left as it is, 0 shut, 1 open (both put there quietly), 2 shut, then opened with E a second after arriving.
+		struct FCemShot { const TCHAR* Name; const TCHAR* Say; double EyeX, EyeZ, LookX, LookZ, Hour; int32 Gate; };
+		static const FCemShot Shots[] = {
+			{ TEXT("cem-gate-day"), TEXT("15:30, north-west of the gate by the church's back: the adobe wall, the pillars, the arch and its sign, the shut gate, the pole and its head"), -13.5, -6.5, -10.75, -.5, 15.5, 0 },
+			{ TEXT("cem-gate-open"), TEXT("15:30, at the gate from the church's side: E, and the two leaves swing in (the picture 3 s after)"), -12.1, .25, -9.0, 0, 15.5, 2 },
+			{ TEXT("cem-lamp-night"), TEXT("23:00, the same corner after dark: the yard light's cold pool on the gate and the path, its lens and halo"), -13.5, -6.5, -10.75, -.5, 23, 0 },
+			{ TEXT("cem-inside-night"), TEXT("23:00, inside on the path looking back at the shut gate: the pickets' shadows on the path, the lamp beyond it"), -4.0, .4, -10.75, 0, 23, 0 },
+			{ TEXT("cem-flowers-day"), TEXT("16:00, inside by the middle row: the plastic flowers by the stones and the faded flag"), 3.2, .5, 1.4, 4.0, 16, -1 },
+			{ TEXT("cem-east-day"), TEXT("16:00, outside the east side: the wire pushed down to knee height, the way out to the open land"), 15.5, -3.5, 11, 0, 16, -1 },
+			{ TEXT("cem-south-day"), TEXT("16:00, outside the south side by the waitress's yard: the broken post and the stile stones"), 4.0, 12.6, 7.4, 10, 16, -1 },
+		};
+		for (const FCemShot& Sh : Shots)
+		{
+			const FCemShot* Shot = &Sh;
+			E.AddFreeform(Cem, FString::Printf(TEXT("Cemetery: %s"), Shot->Name), Shot->Say, [this, StandAt, Pictured, CemRoad, Shot]
+			{
+				if (!S47CemeteryV2::On()) { Tell(false, TEXT("s47.place.CemeteryV2 is 0: the old boxes stand")); return; }
+				if (Shot->Gate >= 0) S47CemeteryV2::SetGateOpen(Shot->Gate == 1, true);
+				StandAt(CemRoad(Shot->EyeX, Shot->EyeZ), CemRoad(Shot->LookX, Shot->LookZ), Shot->Hour, Shot->Hour + 1, [this, Shot, Pictured]
+				{
+					if (Shot->Gate == 2) After(1.0, [this] { if (M && M->Inter) M->Inter->UseId(TEXT("cemetery:gate")); });
+					Pictured(Shot->Name, Shot->Gate == 2 ? 4.f : 2.5f);
+					Tell(true, FString::Printf(TEXT("%s. %s"), Shot->Name, *S47CemeteryV2::DevState()), 8);
+				});
+			});
+		}
+		// The routes, with the walker's own keys (TestMove): held by the shut gate, through it opened with E, out over each low place,
+		// held by the wire and the wall. Each step: put there, walk on for a few seconds, then where it got to (the cemetery's metres).
+		struct FCemWalk { const TCHAR* Name; double FX, FZ, TX, TZ, Secs; bool bOpen; int32 Axis; double Bound; bool bPast; };
+		static const FCemWalk Walks[] = {
+			{ TEXT("held by the shut gate"), -12.4, 0, -9, 0, 2.5, false, 0, -10.95, false },
+			{ TEXT("through the gate opened with E"), -12.4, 0, -6, 0, 4.0, true, 0, -8.5, true },
+			{ TEXT("out over the east low place"), 9.2, 0, 14, 0, 2.5, false, 0, 11.3, true },
+			{ TEXT("held by the wire on the south side"), 9.6, 8.6, 9.6, 13, 2.5, false, 1, 9.8, false },
+			{ TEXT("out over the south stile"), 7.4, 8.6, 7.4, 13, 2.5, false, 1, 10.3, true },
+			{ TEXT("out through the north gap"), 3.9, -9.5, 3.9, -14, 2.5, false, 1, -11.3, false },
+			{ TEXT("held by the adobe wall"), -9.3, -3.5, -14, -3.5, 2.5, false, 0, -10.95, true },
+		};
+		E.AddFreeform(Cem, TEXT("Cemetery walk: the gate and the low fence"), TEXT("15:00, the walker itself: held by the shut gate, through it opened with E, out over the east, south and north low places, held by the wire and the adobe wall"), [this, StandAt, CemRoad]
+		{
+			if (!S47CemeteryV2::On()) { Tell(false, TEXT("s47.place.CemeteryV2 is 0: the old boxes stand")); return; }
+			S47CemeteryV2::SetGateOpen(false, true);
+			StandAt(CemRoad(Walks[0].FX, Walks[0].FZ), CemRoad(Walks[0].TX, Walks[0].TZ), 15, 16, [this, CemRoad]
+			{
+				struct FRun { int32 I = 0; int32 Bad = 0; FString Said; TFunction<void()> Step; };
+				const TSharedRef<FRun> Run = MakeShared<FRun>();
+				const TWeakPtr<FRun> Weak = Run;
+				Run->Step = [this, Weak, CemRoad]
+				{
+					const TSharedPtr<FRun> R = Weak.Pin();
+					AS47Walker* P = M ? M->Player.Get() : nullptr;
+					if (!R || !P || !M->Web) return;
+					if (R->I >= int32(UE_ARRAY_COUNT(Walks)))
+					{
+						P->TestMove.Reset(); P->bTestRun = false;
+						const FString Text = FString::Printf(TEXT("CEMETERY-WALK: %s. %s"), R->Bad ? TEXT("FAIL") : TEXT("PASS"), *R->Said);
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: %s"), *Text);
+						Tell(R->Bad == 0, Text.Left(400), 14);
+						return;
+					}
+					const FCemWalk* Wk = &Walks[R->I];
+					const auto Walk = [this, R, Wk, CemRoad]
+					{
+						AS47Walker* Pw = M ? M->Player.Get() : nullptr;
+						if (!Pw) return;
+						const FVector O = S47Legs::ORIGINS(TEXT("diner"));
+						const FVector2D From = CemRoad(Wk->FX, Wk->FZ), To = CemRoad(Wk->TX, Wk->TZ);
+						Pw->Place(O.X + From.X, O.Z + From.Y, YawToward(From, To));
+						Pw->TestMove = FVector2D(0, -1); Pw->bTestRun = false;
+						After(Wk->Secs, [this, R, Wk, CemRoad]
+						{
+							AS47Walker* Pe = M ? M->Player.Get() : nullptr;
+							if (Pe) Pe->TestMove.Reset();
+							double X = 0, Z = 0;
+							const bool bWhere = Pe && M->Web && S47OpenLand::RoadOf(M->Web->Area(), Pe->Pos.X, Pe->Pos.Z, X, Z);
+							const FVector2D Origin = CemRoad(0, 0);
+							const double V = Wk->Axis ? Z - Origin.Y : X - Origin.X;
+							const bool bOk = bWhere && ((V > Wk->Bound) == Wk->bPast);
+							R->Bad += bOk ? 0 : 1;
+							R->Said += FString::Printf(TEXT("%s%s %s (%s %.2f)"), R->Said.IsEmpty() ? TEXT("") : TEXT("; "), bOk ? TEXT("PASS") : TEXT("FAIL"), Wk->Name, Wk->Axis ? TEXT("z") : TEXT("x"), V);
+							UE_LOG(LogS47TownDev, Display, TEXT("S47: cemetery walk: %s %s, at the cemetery's x %.2f z %.2f"), bOk ? TEXT("PASS") : TEXT("FAIL"), Wk->Name, X - Origin.X, Z - Origin.Y);
+							++R->I;
+							if (R->Step) R->Step();
+						});
+					};
+					S47CemeteryV2::SetGateOpen(false, true);
+					if (!Wk->bOpen) { Walk(); return; }
+					// (E on the gate as the player would, then the swing's time before walking)
+					if (M->Inter) M->Inter->UseId(TEXT("cemetery:gate"));
+					After(S47CemeteryV2::Swing + .6, Walk);
+				};
+				Run->Step();
+			});
+		});
+	}
 	E.AddFreeform(Group, TEXT("Temp boxes: the town on the survey sheet"), TEXT("stands in the middle of Caliche and opens the map close in: the three boxes in ink with their names"), [this, StandAt, Pictured]
 	{
 		StandAt(FVector2D(0, 2090), FVector2D(0, 2200), 10, 16, [this, Pictured]
