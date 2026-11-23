@@ -17,12 +17,19 @@ namespace
 		TEXT("and a level that still does not fit runs as the next preset that does (logged, and said on the Graphics tab; the choice is kept). ")
 		TEXT("Automated runs only log it. 0 off: the 0.9.185 values. 2 on in automated runs too. Read at the start and at each graphics or display change."));
 
-	// The model, in MB, anchored to the Vulkan memory dump at Tom's crash (23 Nov, 0.9.185, SARO, 2560x1440) and the 20 Nov High
-	// session's peak (6202 MB). Every term is an upper estimate: the guard is there so the game never meets the budget's wall.
-	// The scene's own memory whatever the level: vertex 594 + index 91 + other storage buffers 105, Nanite's page buffer 576 (its 512 MB
-	// pool and the root pages), textures that are not streamed or are made at run time 800, the dump's rest (uniform, staging and
-	// descriptor buffers) 370, and 250 the driver keeps inside the budget (swap chain, pipelines, shader code) that UE does not count.
-	constexpr int32 SceneMB = 594 + 91 + 105 + 576 + 800 + 370 + 250;
+	// The model, in MB, anchored to the Vulkan memory dump at Tom's crash (23 Nov, 0.9.185, SARO, 2560x1440). Every term is an upper
+	// estimate: the guard is there so the game never meets the budget's wall.
+	// The dump came at the heap's peak of the whole session (Peak = Total, 6094 MB with 526 MB of it free inside UE's own blocks), after
+	// 14 minutes of High at its 0.9.185 values with no failed allocation and with Ultra's first parts on top: 5568 MB in use, 1850 MB of
+	// buffers and 3718 MB of images, and the driver counted 5573 MB for the game against its 6243 MB budget. (Review of 4137b6d55: the
+	// first model put High alone at 6272 MB, above that whole peak, and capped High on Tom's card although it fits.) So:
+	// - every buffer the game had, the ray-tracing geometry with them, came to 1850 MB: the scene's buffers (vertex, index, storage,
+	//   Nanite's 512 MB page pool and root pages, uniform and descriptor buffers) are those 1850 less the 470 MB of referenced ray
+	//   geometry, which the ray term counts with its pool (the first model's per-kind sum, 1736 MB beside the ray pool, counted it twice);
+	// - textures that are not streamed or are made at run time 800 (the dump's images other than render targets, 2017 MB, less the
+	//   1229 MB the streamer held);
+	// - nothing on top for the driver: its own count for the game was the dump's in-use memory to 5 MB (the first model added 250).
+	constexpr int32 SceneMB = (1850 - 470) + 800;
 	constexpr double RefPixels = 2560. * 1440.;
 	constexpr double StreamedDemandMB = 1229.;   // streamed textures wanted at 2560x1440 without a mip bias (the probe at 08:16:13)
 	constexpr double PoolOvershoot = 1.23;       // the streamer held 1229 MiB against its 1000 MB pool
@@ -89,6 +96,7 @@ namespace
 
 	// The parts a change makes again at a new size: the old ones stay resident for a few frames while the new are made (the 08:17:45
 	// crash had High's VSM pool, Lumen atlases and targets still in memory). Parts that only appear or go cost nothing extra.
+	// (Plan counts it only for a move to a heavier level: a level that ran fit, and a lighter one is no reason to hold back.)
 	int32 SwitchShare(const FS47VramRunning& Before, const FS47GraphicsSettings& G, FIntPoint Output, const FS47VramPlan& P)
 	{
 		FS47GraphicsSettings B = Before.Settings; B.Normalize();
@@ -103,12 +111,46 @@ namespace
 		if (Before.Output != Output) Share += Old.Output;
 		return FMath::CeilToInt32(Share);
 	}
+
+	int32 RunningMB(const FS47VramRunning& R) { return S47VramGuard::EstimateMB(R.Settings, R.Output, R.Plan); }
+
+	// the decision from the switch's point of view (Before: what runs now; null: steady state, a cold start)
+	FS47VramDecision DecideFrom(const FS47GraphicsSettings& InChosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before)
+	{
+		using namespace S47VramGuard;
+		FS47VramDecision D;
+		D.Chosen = InChosen; D.Chosen.Normalize();
+		D.Applied = D.Chosen; D.Output = Output; D.BudgetMB = BudgetMB;
+		const int32 Usable = UsableMB(BudgetMB);
+		D.Plan = D.ChosenPlan = Plan(D.Chosen, Output, Usable, Before);
+		if (D.Plan.bFits) return D;
+		// the presets no heavier than the chosen level at its lightest, from the top down: the first that fits runs
+		const int32 Lightest = Plan(D.Chosen, Output, 1, nullptr).EstimateMB;
+		for (const TCHAR* Id : { TEXT("ultra"), TEXT("high"), TEXT("medium"), TEXT("low"), TEXT("verylow") })
+		{
+			const FS47GraphicsSettings Next = FS47GraphicsSettings::ForPreset(Id);
+			if (Next == D.Chosen || Plan(Next, Output, 1, nullptr).EstimateMB > Lightest) continue;
+			const FS47VramPlan P = Plan(Next, Output, Usable, Before);
+			if (P.bFits) { D.Applied = Next; D.Plan = P; D.bClamped = true; return D; }
+		}
+		// nothing fits: the lightest preset with every cap, if it is lighter than the choice
+		const FS47GraphicsSettings VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow"));
+		if (VeryLow != D.Chosen && Plan(VeryLow, Output, 1, nullptr).EstimateMB < Lightest)
+		{
+			D.Applied = VeryLow; D.Plan = Plan(VeryLow, Output, Usable, Before); D.bClamped = true;
+		}
+		return D;
+	}
 }
 
 FString FS47VramPlan::CapText() const
 {
-	return FString::Printf(TEXT("texture pool %d MB, ray geometry %d MB, shadow pages %d, Lumen atlas %d, TSR history %d%%"),
-		TexturePoolMB, RayGeometryPoolMB, ShadowPages, LumenAtlas, TsrHistoryPercent);
+	// the retention pool keeps unreferenced geometry only: what the frame references stays resident above it (RayTracingGeometryManager
+	// evicts only unreferenced geometry), so a 400 MB pool holds about 470 MB in SARO; the line says what it holds in effect
+	const FString Ray = RayResidentMB > RayGeometryPoolMB ? FString::Printf(TEXT("ray geometry %d MB (about %d MB resident: the referenced geometry stays)"), RayGeometryPoolMB, RayResidentMB)
+		: FString::Printf(TEXT("ray geometry %d MB"), RayGeometryPoolMB);
+	return FString::Printf(TEXT("texture pool %d MB, %s, shadow pages %d, Lumen atlas %d, TSR history %d%%"),
+		TexturePoolMB, *Ray, ShadowPages, LumenAtlas, TsrHistoryPercent);
 }
 
 int32 S47VramGuard::UsableMB(int32 BudgetMB)
@@ -145,8 +187,13 @@ FS47VramPlan S47VramGuard::Plan(const FS47GraphicsSettings& In, FIntPoint Output
 	FS47VramPlan P = Legacy(G, G.Detail >= 1 && HardwareRays(G));
 	P.UsableMB = FMath::Max(0, Usable);
 	P.bLegacy = P.UsableMB <= 0;
+	// Review of 4137b6d55: the switch share only for a move to a heavier level than the one running (at its values, at this size).
+	// The level that runs fit; a lighter one keeps less of everything, and counting the old level's parts against it pushed a move
+	// down (Ultra to High) further down still.
+	if (Before && EstimateMB(G, Output, P) <= RunningMB(*Before)) Before = nullptr;
 	auto Measure = [&]
 	{
+		P.RayResidentMB = HardwareRays(G) ? FMath::Max(P.RayGeometryPoolMB, RayGeometryReferencedMB) : 0;
 		P.EstimateMB = EstimateMB(G, Output, P);
 		P.SwitchMB = Before ? SwitchShare(*Before, G, Output, P) : 0;
 		P.bFits = P.UsableMB <= 0 || P.NeedMB() <= P.UsableMB;
@@ -170,29 +217,20 @@ FS47VramPlan S47VramGuard::Plan(const FS47GraphicsSettings& In, FIntPoint Output
 
 FS47VramDecision S47VramGuard::Decide(const FS47GraphicsSettings& InChosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before)
 {
-	FS47VramDecision D;
-	D.Chosen = InChosen; D.Chosen.Normalize();
-	D.Applied = D.Chosen; D.Output = Output; D.BudgetMB = BudgetMB;
-	const int32 Usable = UsableMB(BudgetMB);
-	D.Plan = D.ChosenPlan = Plan(D.Chosen, Output, Usable, Before);
-	if (D.Plan.bFits) return D;
-	D.bSwitchOnly = Before && Plan(D.Chosen, Output, Usable, nullptr).bFits;
-	// the presets no heavier than the chosen level at its lightest, from the top down: the first that fits runs
-	const int32 Lightest = Plan(D.Chosen, Output, 1, nullptr).EstimateMB;
-	for (const TCHAR* Id : { TEXT("ultra"), TEXT("high"), TEXT("medium"), TEXT("low"), TEXT("verylow") })
+	FS47VramDecision D = DecideFrom(InChosen, Output, BudgetMB, Before);
+	// held lighter (a lighter preset, or caps) only because of the switch's share: in steady state the choice runs fuller, and the
+	// guard checks it again once the old level's parts are gone (Settle)
+	if (Before && (D.bClamped || D.Plan.Caps > 0 || !D.Plan.bFits))
 	{
-		const FS47GraphicsSettings Next = FS47GraphicsSettings::ForPreset(Id);
-		if (Next == D.Chosen || Plan(Next, Output, 1, nullptr).EstimateMB > Lightest) continue;
-		const FS47VramPlan P = Plan(Next, Output, Usable, Before);
-		if (P.bFits) { D.Applied = Next; D.Plan = P; D.bClamped = true; return D; }
-	}
-	// nothing fits: the lightest preset with every cap, if it is lighter than the choice
-	const FS47GraphicsSettings VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow"));
-	if (VeryLow != D.Chosen && Plan(VeryLow, Output, 1, nullptr).EstimateMB < Lightest)
-	{
-		D.Applied = VeryLow; D.Plan = Plan(VeryLow, Output, Usable, Before); D.bClamped = true;
+		const FS47VramDecision Steady = DecideFrom(InChosen, Output, BudgetMB, nullptr);
+		D.bSwitchOnly = Steady.Plan.bFits && EstimateMB(Steady.Applied, Output, Steady.Plan) > EstimateMB(D.Applied, Output, D.Plan);
 	}
 	return D;
+}
+
+bool S47VramGuard::MovesUp(const FS47VramDecision& D, const FS47VramRunning& Running)
+{
+	return D.Plan.bFits && !D.Plan.bLegacy && EstimateMB(D.Applied, D.Output, D.Plan) > RunningMB(Running);
 }
 
 FString S47VramGuard::LevelName(const FS47GraphicsSettings& G)
@@ -219,16 +257,20 @@ FString S47VramGuard::NoticeText(const FS47VramDecision& D)
 		if (D.Plan.bLegacy || Smaller.IsEmpty()) return FString();
 		const FString Last = Smaller.Pop();
 		const FString What = Smaller.IsEmpty() ? Last : FString::Join(Smaller, TEXT(", ")) + TEXT(" and ") + Last;
-		return FString::Printf(TEXT("Video memory: %s runs at %dx%d with a smaller %s, to fit the %.1f GB the graphics card has free for the game."),
-			*LevelName(D.Applied), D.Output.X, D.Output.Y, *What, D.BudgetMB / 1024.);
+		const TCHAR* While = !D.bSwitchOnly ? TEXT("") : D.bSettled ? TEXT(" until the next start") : TEXT(" while the switch settles");
+		return FString::Printf(TEXT("Video memory: %s runs at %dx%d with a smaller %s%s, to fit the %.1f GB the graphics card has free for the game."),
+			*LevelName(D.Applied), D.Output.X, D.Output.Y, *What, While, D.BudgetMB / 1024.);
 	}
 	// what the chosen level needs with every cap, and the margin, against what the driver gives the game
 	const double Need = (D.ChosenPlan.NeedMB() + Margin) / 1024.;
 	const double Free = D.BudgetMB / 1024.;
 	const FString Chosen = LevelName(D.Chosen), Running = LevelName(D.Applied);
-	if (D.bSwitchOnly)
+	if (D.bSwitchOnly && D.bSettled)
 		return FString::Printf(TEXT("Video memory: switching to %s during play needs about %.1f GB at %dx%d, and the graphics card has %.1f GB free for the game. %s runs for now. Your choice is kept and applies at the next start."),
 			*Chosen, Need, D.Output.X, D.Output.Y, Free, *Running);
+	if (D.bSwitchOnly)
+		return FString::Printf(TEXT("Video memory: switching to %s during play needs about %.1f GB at %dx%d for a moment, and the graphics card has %.1f GB free for the game. %s runs while the switch settles, and %s follows in a few seconds if it fits. Your choice is kept."),
+			*Chosen, Need, D.Output.X, D.Output.Y, Free, *Running, *Chosen);
 	return FString::Printf(TEXT("Video memory: %s needs about %.1f GB at %dx%d, and the graphics card has %.1f GB free for the game. %s runs instead. Your choice is kept and returns when it fits."),
 		*Chosen, Need, D.Output.X, D.Output.Y, Free, *Running);
 }
@@ -240,6 +282,11 @@ namespace
 	TOptional<FS47VramRunning> GRunning; // what the last Choose sent to the renderer
 	FString GNotice;
 	bool GActive = false;                // the last Choose planned (on, not an automated run, a budget known)
+	// a level held lighter only by a switch: checked again this long after (the old level's targets, pools and transient heaps are
+	// released a few frames after the switch; the RHI's deferred deletion and the render target pool's unused-frame trim)
+	constexpr double SettleSeconds = 3.;
+	double GSettleAt = 0.;               // 0: nothing waits
+	FS47VramDecision GLast;              // the decision that holds the level lighter, for the notice once it is checked
 
 	struct FMachine { int32 BudgetMB = 0, DedicatedMB = 0, UsedMB = 0; FIntPoint Output = FIntPoint(1920, 1080); const TCHAR* Source = TEXT("unknown"); };
 
@@ -293,6 +340,14 @@ namespace
 		const FS47VramPlan Old = LegacyForEngine(A);
 		P.TexturePoolMB = FMath::Min(P.TexturePoolMB, Old.TexturePoolMB);
 		P.RayGeometryPoolMB = FMath::Min(P.RayGeometryPoolMB, Old.RayGeometryPoolMB);
+		if (P.RayResidentMB > 0) P.RayResidentMB = FMath::Max(P.RayGeometryPoolMB, RayGeometryReferencedMB);
+	}
+
+	FString Verdict(const FS47VramDecision& D)
+	{
+		const TCHAR* Again = D.bSwitchOnly ? TEXT(" while switching, checked again in 3 s") : TEXT("");
+		return D.bClamped ? FString::Printf(TEXT("clamped to %s%s"), *D.Applied.PresetId(), Again)
+			: D.Plan.bFits ? (D.bSwitchOnly ? FString(TEXT("fits with caps")) + Again : FString(TEXT("fits"))) : FString(TEXT("does not fit, nothing lighter"));
 	}
 }
 
@@ -307,6 +362,7 @@ FS47GraphicsSettings S47VramGuard::Choose(const FS47GraphicsSettings& InChosen, 
 	const FString Level = Chosen.PresetId();
 	const FIntPoint O = Mach.Output;
 	GNotice.Reset();
+	GSettleAt = 0.;
 	if (Mode <= 0 || Mach.BudgetMB <= 0)
 	{
 		GActive = false;
@@ -317,25 +373,61 @@ FS47GraphicsSettings S47VramGuard::Choose(const FS47GraphicsSettings& InChosen, 
 	}
 	FS47VramDecision D = Decide(Chosen, O, Mach.BudgetMB, Before);
 	KeepUnderLegacy(D.Plan, D.Applied);
-	const FString Verdict = D.bClamped ? FString::Printf(TEXT("clamped to %s%s"), *D.Applied.PresetId(), D.bSwitchOnly ? TEXT(" while switching") : TEXT(""))
-		: D.Plan.bFits ? FString(TEXT("fits")) : FString(TEXT("does not fit, nothing lighter"));
 	if (Mode == 1 && bAutomatedRun)
 	{
 		GActive = false;
 		UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard: %d MB, level %s at %dx%d %s (need %d of %d MB usable); automated run: level and 0.9.185 values kept"),
-			Mach.BudgetMB, *Level, O.X, O.Y, *Verdict, D.Plan.NeedMB(), D.Plan.UsableMB);
+			Mach.BudgetMB, *Level, O.X, O.Y, *Verdict(D), D.Plan.NeedMB(), D.Plan.UsableMB);
 		GRunning = FS47VramRunning{ Chosen, O, LegacyForEngine(Chosen) };
 		return Chosen;
 	}
 	GActive = true;
 	GNotice = NoticeText(D);
 	UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard: %d MB, level %s at %dx%d %s (need %d MB = %d + %d switching, of %d MB usable; %s; %s, dedicated %d MB, in use %d MB; %d caps: %s)"),
-		Mach.BudgetMB, *Level, O.X, O.Y, *Verdict, D.Plan.NeedMB(), D.Plan.EstimateMB, D.Plan.SwitchMB, D.Plan.UsableMB,
+		Mach.BudgetMB, *Level, O.X, O.Y, *Verdict(D), D.Plan.NeedMB(), D.Plan.EstimateMB, D.Plan.SwitchMB, D.Plan.UsableMB,
 		D.bClamped ? *FString::Printf(TEXT("%s would need %d MB"), *Level, D.ChosenPlan.NeedMB()) : TEXT("as chosen"),
 		Mach.Source, Mach.DedicatedMB, Mach.UsedMB, D.Plan.Caps, *D.Plan.CapText());
 	if (!GNotice.IsEmpty()) UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard notice: %s"), *GNotice);
 	GRunning = FS47VramRunning{ D.Applied, O, D.Plan };
+	// review of 4137b6d55: a level held lighter only by the switch does not stay so for the session; it is checked again shortly
+	if (D.bSwitchOnly) { GLast = D; GSettleAt = FPlatformTime::Seconds() + SettleSeconds; }
 	return D.Applied;
+}
+
+bool S47VramGuard::SettleDue(double NowSeconds) { return GSettleAt > 0. && NowSeconds >= GSettleAt; }
+
+bool S47VramGuard::Settle(FS47GraphicsSettings& OutApplied)
+{
+	GSettleAt = 0.;
+	if (!GActive || !GRunning.IsSet()) return false;
+	const FMachine Mach = ReadMachine();
+	if (Mach.BudgetMB <= 0) return false;
+	const FS47VramRunning Held = GRunning.GetValue();
+	const FIntPoint O = Mach.Output;
+	// The old level's parts have gone; the switch share from them with it. The chosen level is planned again from what runs now: a move
+	// up counts what it resizes from here, so it never repeats a switch that did not fit (High to Ultra on a card where only a cold
+	// start has room), and goes up as soon as it fits (High with a ray-pool cap to High as chosen: nothing is made again).
+	FS47VramDecision D = Decide(GLast.Chosen, O, Mach.BudgetMB, &Held);
+	KeepUnderLegacy(D.Plan, D.Applied);
+	if (!MovesUp(D, Held))
+	{
+		GLast.bSettled = true;
+		GNotice = NoticeText(GLast);
+		UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard settle: %d MB, level %s at %dx%d stays %s (%s from it needs %d MB of %d usable; the choice applies at the next start)"),
+			Mach.BudgetMB, *GLast.Chosen.PresetId(), O.X, O.Y, *Held.Settings.PresetId(), *GLast.Chosen.PresetId(), D.ChosenPlan.NeedMB(), D.Plan.UsableMB);
+		if (!GNotice.IsEmpty()) UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard notice: %s"), *GNotice);
+		return false;
+	}
+	GNotice = NoticeText(D);
+	UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard settle: %d MB, level %s at %dx%d up from %s to %s (need %d MB = %d + %d switching, of %d MB usable; %d caps: %s)"),
+		Mach.BudgetMB, *GLast.Chosen.PresetId(), O.X, O.Y, *Held.Settings.PresetId(), *Verdict(D), D.Plan.NeedMB(), D.Plan.EstimateMB, D.Plan.SwitchMB,
+		D.Plan.UsableMB, D.Plan.Caps, *D.Plan.CapText());
+	if (!GNotice.IsEmpty()) UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard notice: %s"), *GNotice);
+	GRunning = FS47VramRunning{ D.Applied, O, D.Plan };
+	// still short of the choice, but higher: one more check (each step runs fuller, so this ends)
+	if (D.bSwitchOnly) { GLast = D; GSettleAt = FPlatformTime::Seconds() + SettleSeconds; }
+	OutApplied = D.Applied;
+	return true;
 }
 
 FS47VramPlan S47VramGuard::PlanForApply(const FS47GraphicsSettings& InApplied)
@@ -364,10 +456,11 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 	const int32 Tom = 6243;                      // the 3080's heap-0 budget at the crash (6334.7 MB at launch)
 	auto Est = [&](const FS47GraphicsSettings& G, const FS47VramPlan& P) { return EstimateMB(G, Q, P); };
 
-	// the model against the dump: High at 2560x1440 is at Tom's ceiling, Ultra over it, the lower levels well under
+	// the model against the dump: High at 2560x1440 at or over what the driver counted at the session's peak (5573 MB, after 14 minutes
+	// of High and with Ultra's first parts on top) and under Tom's budget with the reserve; Ultra over it by more than a GB
 	const int32 HighMB = Est(High, Legacy(High, true)), UltraMB = Est(Ultra, Legacy(Ultra, true)), MediumMB = Est(Medium, Legacy(Medium, false));
-	Check(HighMB >= 6000 && HighMB <= 6500, FString::Printf(TEXT("High's 0.9.185 estimate at 2560x1440 is %d MB, at the 6.2 GB measured (6202 MB peak plus the driver's)"), HighMB));
-	Check(UltraMB >= 7600 && UltraMB <= 8400, FString::Printf(TEXT("Ultra's 0.9.185 estimate is %d MB, over Tom's 6243 MB budget by more than a GB"), UltraMB));
+	Check(HighMB >= 5573 && HighMB <= UsableMB(Tom) && HighMB < 6094, FString::Printf(TEXT("High's 0.9.185 estimate at 2560x1440 is %d MB: over the 5573 MB the driver counted at 23 Nov's peak, under the heap's 6094 MB there and Tom's %d MB usable"), HighMB, UsableMB(Tom)));
+	Check(UltraMB > Tom + 1000 && UltraMB <= 8400, FString::Printf(TEXT("Ultra's 0.9.185 estimate is %d MB, over Tom's 6243 MB budget by more than a GB"), UltraMB));
 	Check(MediumMB < HighMB - 1000 && Est(VeryLow, Legacy(VeryLow, false)) < MediumMB, FString::Printf(TEXT("Medium (%d MB) and Very Low sit well under High"), MediumMB));
 	Check(EstimateMB(High, Hd, Legacy(High, true)) < HighMB - 300 && EstimateMB(High, FIntPoint(3840, 2160), Legacy(High, true)) > HighMB + 500, TEXT("the output size moves the estimate both ways"));
 	auto Scaled = High; Scaled.RenderScale = 100;
@@ -387,46 +480,85 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 		&& Legacy(Ultra, true).LumenAtlas == 4096 && Legacy(High, true).LumenAtlas == 3584 && Legacy(Ultra, true).TsrHistoryPercent == 200 && Legacy(High, true).TsrHistoryPercent == 100
 		&& Legacy(High, true, 3).TexturePoolMB == 1000 && Legacy(High, true, 2).TexturePoolMB == 800, TEXT("the 0.9.185 values: ray pool, shadow pages, surface cache, TSR history, texture group"));
 
-	// Tom's machine: High and his custom fit with caps, Medium unchanged, Ultra runs as High with a notice, his choice kept
+	// Tom's machine (6243 MB budget, 5806 usable, 2560x1440): High and his custom fit as they were, every 0.9.185 value kept; Medium
+	// unchanged; Ultra runs as that same High with a notice, his choice kept
+	const FS47VramPlan HighOld = Legacy(High, true);
+	auto AsBefore = [&](const FS47VramPlan& P) { return P.Caps == 0 && P.TexturePoolMB == 1000 && P.LumenAtlas == 3584 && P.RayGeometryPoolMB == 640 && P.CapText() == HighOld.CapText(); };
 	const FS47VramDecision H = Decide(High, Q, Tom, nullptr), C = Decide(TomCustom, Q, Tom, nullptr), Md = Decide(Medium, Q, Tom, nullptr), U = Decide(Ultra, Q, Tom, nullptr);
-	Check(!H.bClamped && H.Plan.bFits && H.Applied == High && H.Plan.Caps > 0 && H.Plan.NeedMB() <= UsableMB(Tom) && H.Plan.TexturePoolMB >= 700,
-		FString::Printf(TEXT("High fits Tom's 6243 MB at 2560x1440 with caps (%d MB of %d; %s)"), H.Plan.NeedMB(), UsableMB(Tom), *H.Plan.CapText()));
-	Check(!C.bClamped && C.Applied == TomCustom, TEXT("Tom's custom High with finer clouds runs as chosen"));
+	Check(!H.bClamped && H.Plan.bFits && H.Applied == High && AsBefore(H.Plan) && H.Plan.NeedMB() <= UsableMB(Tom),
+		FString::Printf(TEXT("High on Tom's card runs exactly as before: %d MB of %d usable (6243 MB budget), %s"), H.Plan.NeedMB(), UsableMB(Tom), *H.Plan.CapText()));
+	Check(!C.bClamped && C.Applied == TomCustom && C.Plan.Caps == 0, TEXT("Tom's custom High with finer clouds runs as chosen, nothing capped"));
 	Check(!Md.bClamped && Md.Plan.Caps == 0 && Md.Plan.CapText() == Legacy(Medium, false).CapText(), TEXT("Medium is under Tom's budget and keeps its look exactly"));
-	Check(U.bClamped && U.Applied == High && U.Chosen == Ultra && !U.bSwitchOnly && U.ChosenPlan.NeedMB() > UsableMB(Tom), TEXT("Ultra on Tom's card runs as High"));
+	Check(U.bClamped && U.Applied == High && U.Chosen == Ultra && !U.bSwitchOnly && AsBefore(U.Plan) && U.ChosenPlan.NeedMB() > UsableMB(Tom),
+		FString::Printf(TEXT("Ultra on Tom's card is clamped to High with High's 0.9.185 values (Ultra needs %d MB with every cap, %d without; %d usable)"), U.ChosenPlan.NeedMB(), UltraMB, UsableMB(Tom)));
 	const FString Note = NoticeText(U);
 	Check(Note.Contains(TEXT("ULTRA")) && Note.Contains(TEXT("HIGH")) && Note.Contains(TEXT("2560x1440")) && Note.Contains(TEXT("6.1 GB free")) && Note.Contains(TEXT("kept")),
 		TEXT("the clamp's notice names the choice, what runs, the size and the free memory"));
-	const FString CapNote = NoticeText(H);
-	Check(CapNote.Contains(TEXT("HIGH runs at 2560x1440 with a smaller texture pool and Lumen surface cache")) && !CapNote.Contains(TEXT("instead")) && NoticeText(Md).IsEmpty()
-		&& NoticeText(Decide(High, Q, 20000, nullptr)).IsEmpty(), TEXT("High's caps on Tom's card are said too; nothing is said when nothing that shows was capped"));
+	// caps that show are said (a 5.8 GB budget: High keeps its level with a smaller texture pool and surface cache)
+	const FS47VramDecision Tight = Decide(High, Q, 5800, nullptr);
+	const FString CapNote = NoticeText(Tight);
+	Check(!Tight.bClamped && Tight.Plan.Caps > 0 && CapNote.Contains(TEXT("HIGH runs at 2560x1440 with a smaller texture pool and Lumen surface cache")) && !CapNote.Contains(TEXT("instead"))
+		&& NoticeText(H).IsEmpty() && NoticeText(Md).IsEmpty() && NoticeText(Decide(High, Q, 20000, nullptr)).IsEmpty(),
+		FString::Printf(TEXT("caps that show are said (High at a 5.8 GB budget: %s); nothing is said on Tom's card at High"), *Tight.Plan.CapText()));
+	Check(Tight.Plan.CapText().Contains(TEXT("ray geometry 400 MB (about 470 MB resident")), TEXT("a capped ray pool is logged with what it holds in effect (the referenced geometry stays above the pool)"));
 
 	// 23 Nov's clicks with the guard (VERY LOW, LOW, MEDIUM, HIGH, ULTRA from the custom High), each switch from the last: never over
 	{
 		FS47VramRunning Run{ TomCustom, Q, C.Plan };
-		bool bUnder = true, bHighRuns = false, bUltraHeld = false;
+		bool bUnder = true, bHighRuns = false, bUltraHeld = false, bDownFree = true;
 		for (const auto& Step : { VeryLow, Low, Medium, High, Ultra })
 		{
 			const FS47VramDecision S = Decide(Step, Q, Tom, &Run);
 			bUnder &= S.Plan.bFits && S.Plan.NeedMB() <= UsableMB(Tom);
-			if (Step == High) bHighRuns = !S.bClamped;
-			if (Step == Ultra) bUltraHeld = S.bClamped && S.Applied == High && S.Plan.SwitchMB == 0;
+			if (Step == VeryLow || Step == Medium) bDownFree &= S.Plan.SwitchMB == 0 && !S.bClamped;
+			if (Step == High) bHighRuns = !S.bClamped && AsBefore(S.Plan);
+			if (Step == Ultra) bUltraHeld = S.bClamped && S.Applied == High && S.Plan.SwitchMB == 0 && !S.bSwitchOnly && AsBefore(S.Plan);
 			Run = FS47VramRunning{ S.Applied, Q, S.Plan };
 		}
-		Check(bUnder && bHighRuns && bUltraHeld, TEXT("23 Nov's preset clicks stay under the budget: High runs as High, Ultra stays High with nothing to switch"));
+		Check(bUnder && bDownFree && bHighRuns && bUltraHeld, TEXT("23 Nov's preset clicks stay under the budget: the moves down count no switch, High runs exactly as before, Ultra stays that High"));
 	}
 
-	// a 10 GB card with a light desktop (8.3 GB budget): Ultra from a cold start fits with caps, switching to it from High does not
+	// review of 4137b6d55, A: High windowed at 1920x1080 to full screen at 2560x1440 on Tom's card. The old size's targets count for a
+	// few frames; once they are gone High returns exactly as before, not held lighter for the session.
 	{
-		const int32 Lean = 8300;
+		const FS47VramDecision Win = Decide(High, Hd, Tom, nullptr);
+		const FS47VramRunning Windowed{ High, Hd, Win.Plan };
+		const FS47VramDecision Full = Decide(High, Q, Tom, &Windowed);
+		const FS47VramRunning Held{ Full.Applied, Q, Full.Plan };
+		const FS47VramDecision Settled = Decide(High, Q, Tom, &Held);
+		const bool bAlready = !Full.bClamped && AsBefore(Full.Plan);
+		Check(Win.Plan.Caps == 0 && Full.Plan.bFits && Full.Plan.NeedMB() <= UsableMB(Tom)
+			&& (bAlready || (Full.bSwitchOnly && MovesUp(Settled, Held) && !Settled.bClamped && Settled.Applied == High && AsBefore(Settled.Plan) && !Settled.bSwitchOnly)),
+			FString::Printf(TEXT("High 1920x1080 to 2560x1440 on Tom's card: %s while switching (%d MB = %d + %d of %d), then High exactly as before (%d MB)"),
+				*(Full.Applied.PresetId() + (Full.Plan.Caps ? FString::Printf(TEXT(" with %d cap"), Full.Plan.Caps) : FString())), Full.Plan.NeedMB(), Full.Plan.EstimateMB, Full.Plan.SwitchMB,
+				UsableMB(Tom), Settled.Plan.NeedMB()));
+		Check(NoticeText(Full).IsEmpty() || NoticeText(Full).Contains(TEXT("settles")), TEXT("a switch that holds the level lighter says it settles, never that it waits for the next start"));
+	}
+
+	// review of 4137b6d55, B: Ultra running (as 0.9.185 set it), High chosen: a lighter move counts none of Ultra's parts and runs as chosen
+	{
+		const FS47VramRunning UltraRuns{ Ultra, Q, Legacy(Ultra, true) };
+		const FS47VramDecision Down = Decide(High, Q, Tom, &UltraRuns);
+		Check(!Down.bClamped && Down.Applied == High && Down.Plan.SwitchMB == 0 && AsBefore(Down.Plan),
+			TEXT("Ultra to High on Tom's card: no switch share for a move down; High exactly as before"));
+	}
+
+	// a 10 GB card with a light desktop (7.8 GB budget): Ultra from a cold start fits with caps; switching to it from High does not,
+	// and the check after the switch does not repeat that switch (High to Ultra resizes the same parts): Ultra applies at the next start
+	{
+		const int32 Lean = 7800;
 		const FS47VramDecision Cold = Decide(Ultra, Q, Lean, nullptr);
 		Check(!Cold.bClamped && Cold.Plan.Caps > 0 && Cold.Plan.NeedMB() <= UsableMB(Lean) && Cold.Plan.ShadowPages >= 3072 && Cold.Plan.LumenAtlas >= 3584,
-			FString::Printf(TEXT("Ultra fits an 8.3 GB budget from a cold start (%d MB; %s)"), Cold.Plan.NeedMB(), *Cold.Plan.CapText()));
+			FString::Printf(TEXT("Ultra fits a 7.8 GB budget from a cold start (%d MB; %s)"), Cold.Plan.NeedMB(), *Cold.Plan.CapText()));
 		const FS47VramDecision HighThere = Decide(High, Q, Lean, nullptr);
 		const FS47VramRunning Run{ High, Q, HighThere.Plan };
 		const FS47VramDecision Hot = Decide(Ultra, Q, Lean, &Run);
-		Check(Hot.Plan.bFits && Hot.Plan.NeedMB() <= UsableMB(Lean) && (Hot.bClamped ? Hot.bSwitchOnly && Hot.Applied == High && NoticeText(Hot).Contains(TEXT("next start")) : Hot.Plan.SwitchMB > 0),
+		Check(Hot.Plan.bFits && Hot.Plan.NeedMB() <= UsableMB(Lean) && (Hot.bClamped ? Hot.bSwitchOnly && Hot.Applied == High && NoticeText(Hot).Contains(TEXT("follows in a few seconds if it fits")) : Hot.Plan.SwitchMB > 0),
 			FString::Printf(TEXT("switching High to Ultra counts what High keeps a moment (%d MB) and never plans past the budget"), Hot.ChosenPlan.SwitchMB));
+		const FS47VramRunning HeldHigh{ Hot.Applied, Q, Hot.Plan };
+		FS47VramDecision Stays = Hot; Stays.bSettled = true;
+		Check(!Hot.bClamped || (!MovesUp(Decide(Ultra, Q, Lean, &HeldHigh), HeldHigh) && NoticeText(Stays).Contains(TEXT("next start"))),
+			TEXT("the check after the switch never repeats a move up that did not fit: Ultra waits for the next start there"));
 		Check(HighThere.Plan.Caps == 0 && HighThere.Plan.RayGeometryPoolMB == 640, TEXT("High on the 10 GB card keeps every 0.9.185 value"));
 	}
 

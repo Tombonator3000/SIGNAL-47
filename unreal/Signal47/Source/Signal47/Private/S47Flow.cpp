@@ -675,6 +675,13 @@ void US47Flow::Boot()
 void US47Flow::Step(double Dt)
 {
  StoryTitleTest(Dt);
+	// VRAM-GUARD-20261123 (review of 4137b6d55): a level the guard held lighter only for a switch's few frames is checked again a few
+	// seconds after (a time compare each frame), and the renderer gets the chosen level back when the move up fits
+	if (S47VramGuard::SettleDue(FPlatformTime::Seconds()))
+	{
+		FS47GraphicsSettings Up;
+		if (S47VramGuard::Settle(Up) && M && M->Web) M->Web->ApplyGraphicsSettings(Up);
+	}
 	if (M->Mode == EMode::Title)
 	{
 		TitleCam(M->T);

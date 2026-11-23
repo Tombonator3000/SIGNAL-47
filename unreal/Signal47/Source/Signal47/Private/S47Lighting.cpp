@@ -497,8 +497,10 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	const bool HighHardware = Graphics.Detail >= 1 && GI > 0 && Graphics.bHardwareRayTracing;
 	const int32 GeometryPool = Vram.RayGeometryPoolMB;
 	Cvar(TEXT("r.RayTracing.ResidentGeometryMemoryPoolSizeInMB"), GeometryPool);
-	UE_LOG(LogTemp, Display, TEXT("S47: ray geometry retention pool %d MiB, dedicated VRAM %lld MiB, High HWRT %d; warning threshold unchanged"),
-		GeometryPool, static_cast<long long>(Memory.DedicatedVideoMemory >= 0 ? Memory.DedicatedVideoMemory / (1024 * 1024) : -1), HighHardware ? 1 : 0);
+	// (a pool under the referenced set holds that set in effect: the manager evicts only unreferenced geometry; the line says so)
+	UE_LOG(LogTemp, Display, TEXT("S47: ray geometry retention pool %d MiB%s, dedicated VRAM %lld MiB, High HWRT %d; warning threshold unchanged"),
+		GeometryPool, Vram.RayResidentMB > GeometryPool ? *FString::Printf(TEXT(" (about %d MiB resident: the referenced geometry stays)"), Vram.RayResidentMB) : TEXT(""),
+		static_cast<long long>(Memory.DedicatedVideoMemory >= 0 ? Memory.DedicatedVideoMemory / (1024 * 1024) : -1), HighHardware ? 1 : 0);
 	// the engine's texture group would set 1000 MB, the GI group the surface cache and the AA group the TSR history; set them here,
 	// after those groups, so the plan's values hold (a display ApplySettings resets the groups, and OnReapplyGraphics comes back here)
 	Cvar(TEXT("r.Streaming.PoolSize"), Vram.TexturePoolMB);
