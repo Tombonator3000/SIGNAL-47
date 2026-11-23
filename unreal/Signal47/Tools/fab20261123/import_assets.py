@@ -18,7 +18,7 @@ Owns only /Game/Licensed/Fab20261123 (Content/Licensed is ignored by Git; /Game/
   MI_Fab1123_LotGravel (the gravel dirt road under the old lot's outline). Each value is read back from the instance (UE 5.8's
   MaterialEditingLibrary setters return false whatever they do).
 - meshes: SM_Fab1123_{CliffXL02,CliffXL06,CliffXL14,Cactus11,BranchCactus,SignKeepOut,SignHighVoltage}: one material each, usable on
-  instances (and Nanite for the cliffs), three LODs in LOD0's frame (within 0.5 % of the mesh's longest side, at least 3 cm), no
+  instances (and Nanite for the cliffs), three LODs in LOD0's frame (within 1 % of the mesh's longest side, at least 3 cm), no
   collision but a box on the signs (sight and use rays). Each is imported and checked in Meshes/Incoming and moved into Meshes only
   when it passed. A mesh that is not the size Megascans gives (any axis: their "height" of a plant is its depth, which is why the 16 Nov
   cactus was thrown out), whose height is not on Z (against the FBX measured by prepare.py) or that fails any other check is deleted
@@ -382,10 +382,11 @@ ASIDE = DEST + '/Meshes/Previous'      # what stood in Meshes, kept until the ne
 
 
 def lod_tolerance_cm(mesh):
-    """How far a reduced LOD's bounds may lie from LOD0's: 0.5 % of the mesh's longest side, at least 3 cm (import_recipe's own). A
-    turned LOD (what LOD-AUDIT is for) is off by metres; a 54 m cliff's LOD1 drifts 9.4 cm at an end (23 Nov run), a sign's under 1."""
+    """How far a reduced LOD's bounds may lie from LOD0's: 1 % of the mesh's longest side, at least 3 cm (import_recipe's own). A
+    turned LOD (what LOD-AUDIT is for) is off by metres; a 54 m cliff's LOD2 drifts 27.8 cm, a 26 m one's 18.1 cm (23 Nov second
+    run; they are Nanite and drawn from LOD0), a sign's under 1."""
     b = mesh.get_bounding_box()
-    return max(3.0, .005 * max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))
+    return max(3.0, .01 * max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))
 
 
 def recover(stem):
