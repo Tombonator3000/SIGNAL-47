@@ -883,8 +883,12 @@ void S47PlasterCastLocal::StepTest(US47Main* M,FState& St,FS47FreeformSession* F
    const int32 Cash=F->Budget(),Firsts=F->FirstKindsPaid(); // LOOP-R2A-20261116: the first of its kind pays outside the allowance
    const bool bFirst=F->ShelveCast(Words);const int32 Paid1=F->Casts.Find(St.TestN)->Paid;
    const bool bSecond=bTwo&&F->ShelveCast(Words);const int32 Paid2=bTwo?F->Casts.Find(St.TestN2)->Paid:-1;
-   UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test: shelf pay %d then %d (budget %d -> %d)"),Paid1,Paid2,Cash,F->Budget());
-   Say(bTwo&&bFirst&&bSecond&&Paid1>=0&&Paid2==0&&F->Budget()==Cash+Paid1+(F->FirstKindsPaid()-Firsts)&&F->FieldPaidFor(FirstSrc,S47Cast::PayType),TEXT("both on the shelf; the source and the kind cast paid once"));
+   // ECON-R3-20261117: the first cast was poured while its source was live (from when it was first met), so its shelf pay brings close
+   // work with it, CloseWorkPay outside the allowance, once (the second, paid before, brings none); the shelf self-test counts it too
+   const FS47PlasterCasts::FCast* C1=F->Casts.Find(St.TestN);const FS47FieldSources::FSource* Src=F->FieldSources.Find(FirstSrc);
+   const int32 Close=C1&&Src&&FS47FreeformSession::CloseWork(Src->From,Src->Until,C1->PouredAt,false)?int32(FS47FreeformSession::CloseWorkPay):0;
+   UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test: shelf pay %d then %d, close work %d (budget %d -> %d)"),Paid1,Paid2,Close,Cash,F->Budget());
+   Say(bTwo&&bFirst&&bSecond&&Paid1>=0&&Paid2==0&&F->Budget()==Cash+Paid1+Close+(F->FirstKindsPaid()-Firsts)&&F->FieldPaidFor(FirstSrc,S47Cast::PayType),TEXT("both on the shelf; the source and the kind cast paid once, close work with the first"));
    St.Test=3;St.TestSince=St.TestT;return;
   }
   case 3:
