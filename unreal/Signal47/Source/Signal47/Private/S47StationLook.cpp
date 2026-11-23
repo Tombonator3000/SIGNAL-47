@@ -52,6 +52,9 @@ namespace S47StationLookLocal
 		TEXT("GAS-COOL: every ceiling tube of the gas station (the shop's and the bay's) shines the file's cool white and its glow is tinted to it (1), or as before (0), 0..1."));
 	TAutoConsoleVariable<float> CvGasCoolGrade(TEXT("s47.look.GasCool.Grade"), 1.f,
 		TEXT("GAS-COOL: the shop's grade drawn at the file's cool values (1: its box given a query-only body so the engine finds the eye in it), or not drawn, as in d184 (0), 0..1."));
+	// LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the forecourt's sphere drawn at last (S47StationLook.h); 0: as before, never drawn
+	TAutoConsoleVariable<int32> CvPPForecourt(TEXT("s47.look.PPForecourt"), 1,
+		TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Caliche gas station's forecourt grade (Config/Props/gas_look.json \"exterior\": a warm 1980s photograph round the canopy, a 24 m sphere with an 8 m blend) is drawn, its sphere given a query-only body that answers no channel, the star sky kept (SkyKeep); 0: as before (no body: never drawn since UE 5.8). Freeform only."));
 	// (an FString made once: the step asks for the tubes every frame)
 	const FString& TubesId() { static const FString Id(TEXT("gasInsideTubes")); return Id; }
 	const TCHAR* CoolerName = TEXT("CoolerLit"); // the station model's M_CoolerLit (gas_station.py): the reach-in cooler on the back wall
@@ -216,6 +219,55 @@ namespace SSL = S47StationLookLocal;
 static TWeakObjectPtr<UMaterialInstanceDynamic> GS47LookMid;
 static double GS47LookBuiltAt = -1.0;
 static bool GS47LookReported = false;
+// LOOK-VOLUMES-20261123: the forecourt's volume as last built, for F10 and the self-test (FS47StationLook::Forecourt)
+static TWeakObjectPtr<UPostProcessComponent> GS47OutVolume;
+static TWeakObjectPtr<USphereComponent> GS47OutSphere;
+static TWeakObjectPtr<UMaterialInstanceDynamic> GS47OutMid;
+static bool GS47OutAlive = false;
+
+void FS47StationLook::GiveBody(UPrimitiveComponent* Shape, bool bBody)
+{
+	if (!Shape) return;
+	// (GAS-COOL-20261123's fix, shared: S47StationLook.h's note on UE 5.8's EncompassesPoint)
+	const ECollisionEnabled::Type Want = bBody ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision;
+	if (Shape->GetCollisionEnabled() == Want) return;
+	Shape->SetCanEverAffectNavigation(false);
+	Shape->SetGenerateOverlapEvents(false);
+	Shape->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Shape->SetCollisionEnabled(Want);
+	Shape->RecreatePhysicsState();
+}
+
+FS47StationLook::FVolumeState FS47StationLook::StateOf(UPostProcessComponent* P, const UPrimitiveComponent* Shape, const UMaterialInstanceDynamic* Mid, const FVector& EyeUE)
+{
+	FVolumeState S;
+	S.bBuilt = P && Shape;
+	if (!S.bBuilt) return S;
+	S.bBody = Shape->BodyInstance.IsValidBodyInstance();
+	float Keep = 0.f;
+	if (Mid && Mid->GetScalarParameterValue(FName(TEXT("SkyKeep")), Keep)) S.SkyKeep = Keep;
+	float Dist = -1.f;
+	S.bEyeIn = P->EncompassesPoint(EyeUE, 0.f, &Dist) && Dist <= 0.f;
+	S.Distance = Dist;
+	return S;
+}
+
+void FS47StationLook::SetForecourt(bool bAlive)
+{
+	SSL::CvPPForecourt.AsVariable()->Set(bAlive ? 1 : 0, ECVF_SetByConsole);
+}
+
+bool FS47StationLook::ForecourtWanted()
+{
+	return SSL::CvPPForecourt.GetValueOnGameThread() != 0;
+}
+
+FS47StationLook::FVolumeState FS47StationLook::Forecourt(const FVector& EyeUE)
+{
+	FVolumeState S = StateOf(GS47OutVolume.Get(), GS47OutSphere.Get(), GS47OutMid.Get(), EyeUE);
+	S.bAlive = S.bBuilt && GS47OutAlive;
+	return S;
+}
 
 FS47StationLook::FExposureK FS47StationLook::ExposureStrength()
 {
@@ -323,6 +375,7 @@ bool FS47StationLook::ReadFile(FLook& Out, FOutside& Outside, FString* Error, FE
 		SSL::Vec(*Ext, TEXT("centre"), O.Centre);
 		O.RadiusM = SSL::Num(*Ext, TEXT("radius_m"), O.RadiusM);
 		O.BlendM = SSL::Num(*Ext, TEXT("blend_m"), O.BlendM);
+		O.SkyKeep = SSL::Num(*Ext, TEXT("sky_keep"), O.SkyKeep); // LOOK-VOLUMES-20261123
 		Outside = O;
 	}
 	const TSharedPtr<FJsonObject>* Ex = nullptr;
@@ -373,6 +426,8 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 	if (AActor* Old = OutActor.Get()) Old->Destroy();
 	Actor = nullptr; OutActor = nullptr;
 	Volume = nullptr; OutVolume = nullptr;
+	OutSphere = nullptr; OutMid = nullptr; ForecourtApplied = -1; ForecourtFor = nullptr; bEyeInOut = false; // LOOK-VOLUMES-20261123
+	GS47OutVolume = nullptr; GS47OutSphere = nullptr; GS47OutMid = nullptr; GS47OutAlive = false;
 	bOn = true;
 
 	FLook L;
@@ -383,6 +438,7 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 	if (!ReadFile(L, Out, &Error, &Exposure, &Cool)) UE_LOG(LogS47StationLook, Warning, TEXT("S47: station look: %s, the defaults stand"), *Error);
 	// GAS-COOL-20261123: the file's own grade (given back to the material at strength 0) and the cool grade, drawn at the next step (StepCool)
 	FileGrade = L;
+	Outside = Out; // LOOK-VOLUMES-20261123: its SkyKeep, given at the next step (StepForecourt)
 	LookBox = nullptr; LookMid = nullptr;
 	CoolGradeApplied = -1; CoolFor = nullptr; bEyeIn = false;
 	{
@@ -434,10 +490,12 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 		Sphere->SetSphereRadius(float(Out.RadiusM * 100.0), false);
 		UPostProcessComponent* P = SSL::Volume(A, Sphere, Station, Centre, L.Priority - 1, Out.BlendM * 100.0);
 		SSL::Grade(P->Settings, Out.Grade, false);
-		const UMaterialInstanceDynamic* Mid = SSL::LookMaterial(A, P->Settings, Out.Grade);
+		UMaterialInstanceDynamic* Mid = SSL::LookMaterial(A, P->Settings, Out.Grade);
 		P->RegisterComponent();
 		OutActor = A;
 		OutVolume = P;
+		OutSphere = Sphere; OutMid = Mid; // LOOK-VOLUMES-20261123: its body and sky given at the next step (StepForecourt)
+		GS47OutVolume = P; GS47OutSphere = Sphere; GS47OutMid = Mid;
 		UE_LOG(LogS47StationLook, Display,
 			TEXT("S47: station look outside: saturation %.2f contrast %.2f gamma %s gain %s shadows +%s highlights %s grain %.2f vignette %.2f (bloom as the game has it), sphere %.0f m round (%.0f %.0f %.0f) cm from the station's pivot, blend %.0f m, priority %.0f; %s"),
 			Out.Grade.Saturation, Out.Grade.Contrast, *SSL::V3(Out.Grade.Gamma), *SSL::V3(Out.Grade.Gain), *SSL::V3(Out.Grade.OffsetShadows), *SSL::V3(Out.Grade.GainHighlights),
@@ -536,15 +594,7 @@ void FS47StationLook::StepCool(bool bFree)
 		{
 			// The engine finds the eye in the box only through a body (S47StationLook.h): one that only answers queries, and answers no
 			// channel, so no trace, sweep, overlap, step or walk ever meets it; none at 0, as d184 had it (nothing drawn).
-			const ECollisionEnabled::Type Want = bDraw ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision;
-			if (B->GetCollisionEnabled() != Want)
-			{
-				B->SetCanEverAffectNavigation(false);
-				B->SetGenerateOverlapEvents(false);
-				B->SetCollisionResponseToAllChannels(ECR_Ignore);
-				B->SetCollisionEnabled(Want);
-				B->RecreatePhysicsState();
-			}
+			GiveBody(B, bDraw);
 			// The grade on the look material: the cool one at this strength with the sky kept, or the file's back as it was
 			if (UMaterialInstanceDynamic* D = LookMid.Get()) SSL::WriteLook(D, bDraw ? CoolGradeAt(Cool, K) : FileGrade, bDraw ? Cool.SkyKeep : 0.0);
 			// The game's bloom (none; M_WebTone draws it only in Bodycam) while drawn, the file's override back at 0
@@ -577,6 +627,48 @@ void FS47StationLook::StepCool(bool bFree)
 	else bEyeIn = false;
 }
 
+void FS47StationLook::StepForecourt(bool bFree)
+{
+	// Cheap every frame: one cvar and the volume; the work only when one of them changed (LOOK-VOLUMES-20261123)
+	UPostProcessComponent* P = OutVolume.Get();
+	USphereComponent* Sphere = OutSphere.Get();
+	UMaterialInstanceDynamic* Mid = OutMid.Get();
+	// (drawn only with its look material, which keeps the star sky: without one the engine's own grade is not drawn either, M_WebTone)
+	const int32 Want = bFree && P && Sphere && Mid && ForecourtWanted() ? 1 : 0;
+	if (Want != ForecourtApplied || P != ForecourtFor.Get())
+	{
+		ForecourtApplied = Want;
+		ForecourtFor = P;
+		GS47OutAlive = Want != 0;
+		if (P && Sphere)
+		{
+			GiveBody(Sphere, Want != 0);
+			// the sky as it came in while drawn (the material's own 0 at 0: as before, when nothing was drawn)
+			if (Mid) Mid->SetScalarParameterValue(TEXT("SkyKeep"), Want ? float(Outside.SkyKeep) : 0.f);
+			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look forecourt %s (s47.look.PPForecourt %d): a %.0f m sphere with a %.0f m blend round the canopy, the sphere %s a body, SkyKeep %.0f%s"),
+				Want ? TEXT("drawn") : TEXT("not drawn, as before"), ForecourtWanted() ? 1 : 0, Outside.RadiusM, Outside.BlendM, Sphere->BodyInstance.IsValidBodyInstance() ? TEXT("has") : TEXT("has no"),
+				Want ? Outside.SkyKeep : 0.0, Mid ? TEXT("") : TEXT("; no look material: nothing to draw"));
+		}
+	}
+	// The eye's way into the sphere and out, logged while it is drawn (for the F10 pictures)
+	AS47Web* W = M ? M->Web.Get() : nullptr;
+	if (Want && Sphere && W && W->GetWorld())
+	{
+		const APlayerController* PC = W->GetWorld()->GetFirstPlayerController();
+		if (PC && PC->PlayerCameraManager)
+		{
+			const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
+			const bool bIn = FVector::DistSquared(Eye, Sphere->GetComponentLocation()) <= FMath::Square(double(Sphere->GetScaledSphereRadius()));
+			if (bIn != bEyeInOut)
+			{
+				bEyeInOut = bIn;
+				UE_LOG(LogS47StationLook, Display, TEXT("S47: station look forecourt: the eye %s the sphere at %s"), bIn ? TEXT("came into") : TEXT("left"), *Eye.ToString());
+			}
+		}
+	}
+	else bEyeInOut = false;
+}
+
 void FS47StationLook::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
@@ -587,6 +679,7 @@ void FS47StationLook::Step()
 	SetOn(bFree);
 	StepExposure(BuiltFor.Get(), bFree);
 	StepCool(bFree);
+	StepForecourt(bFree);
 	if (!GS47LookReported && GS47LookBuiltAt > 0 && FPlatformTime::Seconds() - GS47LookBuiltAt > 25.0)
 	{
 		GS47LookReported = true;
@@ -604,6 +697,11 @@ void FS47StationLook::Step()
 			Mid ? TEXT("here") : TEXT("missing"), bReady ? TEXT("ready") : TEXT("NOT ready"), bBusy ? TEXT("compiling or errored") : TEXT("not compiling"),
 			Base && Base->MaterialDomain == MD_PostProcess ? TEXT("yes") : TEXT("no"), Base ? int32(Base->BlendableLocation.GetValue()) : -1,
 			P ? TEXT("here") : TEXT("missing"), *Eye.ToString(), bIn ? TEXT("inside") : TEXT("outside"), Dist, P && P->bEnabled ? TEXT("yes") : TEXT("no"), P ? P->Settings.WeightedBlendables.Array.Num() : 0);
+		// LOOK-VOLUMES-20261123: and the forecourt's, as the engine finds the eye in it
+		const FVolumeState F = Forecourt(Eye);
+		UE_LOG(LogS47StationLook, Display, TEXT("S47: station look check, forecourt: %s, %s (s47.look.PPForecourt %d), the sphere %s a body, SkyKeep %.0f, eye %s (distance %.0f cm)"),
+			F.bBuilt ? TEXT("built") : TEXT("not built"), F.bAlive ? TEXT("drawn") : TEXT("not drawn"), ForecourtWanted() ? 1 : 0, F.bBody ? TEXT("has") : TEXT("has no"), F.SkyKeep,
+			F.bEyeIn ? TEXT("inside") : TEXT("outside"), F.Distance);
 	}
 }
 
@@ -648,6 +746,29 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 			Out.Grade.Saturation, Out.Grade.Grain, Out.Grade.Vignette, Out.RadiusM, *SSL::V3(Out.Centre), Out.BlendM) : TEXT("the forecourt's values out of range or stronger than the shop's"));
 	}
 	else Lines.Add(TEXT("PASS station look: the forecourt's grade off"));
+	// LOOK-VOLUMES-20261123: the forecourt drawn at last (s47.look.PPForecourt 1). Through M_StationLook's own HLSL (FS47Look86::Shade):
+	// white under the top and hardly dimmed (nothing blown), black lifted no more than Tom's target_exterior has it (about 12 of 255);
+	// the star sky kept; the sphere on the forecourt and the road, out to 32 m (1420 AM's nearest corner across the street is 32.4 m
+	// from its middle, the sheriff's office 42.8 m); a vignette that does not swing the frame's corners as one drives through it
+	if (Out.Grade.bEnabled)
+	{
+		FS47Look86::FParams P;
+		P.Saturation = Out.Grade.Saturation; P.Contrast = Out.Grade.Contrast; P.Gamma = Out.Grade.Gamma; P.Gain = Out.Grade.Gain;
+		P.OffsetShadows = Out.Grade.OffsetShadows; P.GainHighlights = Out.Grade.GainHighlights;
+		const FVector White = FS47Look86::Shade(P, FVector::OneVector), Black = FS47Look86::Shade(P, FVector::ZeroVector);
+		const double WhiteLum = White.X * .299 + White.Y * .587 + White.Z * .114;
+		const double Reach = Out.RadiusM + Out.BlendM;
+		Check(White.GetMax() <= .99 && WhiteLum >= .8 && Black.GetMax() <= 16.0 / 255 && Black.GetMin() >= 0 && Out.SkyKeep >= 100 && Reach <= 32 && Out.Grade.Vignette <= .25,
+			FString::Printf(TEXT("forecourt drawn (LOOK-VOLUMES): white %.0f %.0f %.0f of 255 (nothing blown), black %.0f %.0f %.0f (as Tom's target_exterior, about 12), SkyKeep %.0f (the star sky kept), out to %.0f m (%.0f m and %.0f m of blend: not into 1420 AM or the sheriff's), vignette %.2f"),
+				White.X * 255, White.Y * 255, White.Z * 255, Black.X * 255, Black.Y * 255, Black.Z * 255, Out.SkyKeep, Reach, Out.RadiusM, Out.BlendM, Out.Grade.Vignette));
+	}
+	// ... the switch, and in this world once the station stands: a body and the sky kept while drawn, no body (as before) at 0
+	{
+		const FVolumeState V = Forecourt(FVector::ZeroVector);
+		if (!V.bBuilt) Lines.Add(FString::Printf(TEXT("SKIP station look: the forecourt's volume is not built in this run (s47.look.PPForecourt %d; it is built when the station stands in Freeform)"), ForecourtWanted() ? 1 : 0));
+		else Check(V.bAlive ? V.bBody && V.SkyKeep >= 100 : !V.bBody, FString::Printf(TEXT("the forecourt's volume %s (s47.look.PPForecourt %d): its sphere %s a body, SkyKeep %.0f"),
+			V.bAlive ? TEXT("drawn") : TEXT("not drawn, as before"), ForecourtWanted() ? 1 : 0, V.bBody ? TEXT("has") : TEXT("has no"), V.SkyKeep));
+	}
 	// GAS-EXPOSURE-20261123: the room brought down by its light, never up, and the tube colour a light colour
 	{
 		const bool bDown = In(E.Lamps, .2, 1) && In(E.Glow, .1, 1) && In(E.Cooler, .1, 1) && VecIn(E.TubeColour, .3, 1) && E.TubeColour.GetMax() >= .9;

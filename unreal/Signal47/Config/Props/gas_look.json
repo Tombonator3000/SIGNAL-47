@@ -16,18 +16,19 @@
  "priority": 10,
  "material": "/Game/Signal47/Look/M_StationLook.M_StationLook",
  "exterior": {
-  "_doc": "The forecourt's own, much milder grade: a sphere round the canopy (centre: town metres from the station's pivot; radius_m) with a wide blend (blend_m) so no edge is ever seen; priority one under the shop's box, above the global volume. bloom is not overridden here. Off unless enabled.",
+  "_doc": "The forecourt's own, much milder grade: a sphere round the canopy (centre: town metres from the station's pivot; radius_m) with a blend (blend_m); priority one under the shop's box, above the global volume. bloom is not overridden here. Off unless enabled. LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): drawn at last with s47.look.PPForecourt 1 (its sphere given a query-only body that answers no channel; 0: as before, never drawn since UE 5.8). Looked at again now that it draws: the warm gain and the lifted black (about 12 of 255) follow Tom's target_exterior and stay; sky_keep added (M_StationLook's SkyKeep, as the shop's: without it the lifted black and the warm gain would grey and yellow the star sky); radius_m 42 -> 24 and blend_m 28 -> 8 (out to 70 m it graded 1420 AM across the street and the sheriff's office; 32 m keeps it on the forecourt and the road); vignette 0.32 -> 0.2 (it swung the frame's corners as one drove through).",
   "enabled": true,
   "centre": [6.4, 0.0, -9.9],
-  "radius_m": 42,
-  "blend_m": 28,
+  "radius_m": 24,
+  "blend_m": 8,
   "saturation": 0.88,
   "contrast": 0.94,
   "gain": [1.0, 0.94, 0.82],
   "offset_shadows": [0.008, 0.008, 0.007],
   "gain_highlights": [0.95, 0.95, 0.95],
   "grain": 0.25,
-  "vignette": 0.32,
+  "vignette": 0.2,
+  "sky_keep": 1000,
   "material": "/Game/Signal47/Look/M_StationLook.M_StationLook"
  },
  "exposure": {

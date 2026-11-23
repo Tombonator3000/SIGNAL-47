@@ -6,6 +6,8 @@ class AActor;
 class UBoxComponent;
 class UMaterialInstanceDynamic;
 class UPostProcessComponent;
+class UPrimitiveComponent;
+class USphereComponent;
 class US47Main;
 class UStaticMeshComponent;
 
@@ -37,6 +39,14 @@ class UStaticMeshComponent;
 // (nothing). The game's camera exposure is manual and fixed (S47Web.cpp: AEM_Manual, no eye adaptation), so the room's exposure
 // holds by itself; what the shop needs is its own fixed trim, which is the grade's gain and shoulder after the tone pass, with the
 // sky dome kept (SkyKeep): no exposure bias (pre-exposure would dim the star sky through the window).
+//
+// LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja», the dead volumes turned on): the forecourt's sphere is given the same body
+// (s47.look.PPForecourt 1, the default; 0 exactly as before: no body, never drawn). Drawn at last, its file values were looked at
+// again (Config/Props/gas_look.json "exterior"): the warm grade and the lifted black follow Tom's target_exterior and stay; the
+// star sky is kept (its "sky_keep", 1000, as the shop's: without it the lifted black and the warm gain would grey and yellow the
+// night sky); the sphere is pulled in from 42 m with a 28 m blend (to 70 m: into 1420 AM across the street and the sheriff's
+// office) to 24 m with an 8 m blend, on the forecourt and the road; the vignette from 0.32 to 0.2, as it comes and goes with the
+// sphere. The town remodel's exposure boxes use GiveBody too (S47TownRemodel, s47.look.PPCinema, PPFeed, PPSheriff).
 class SIGNAL47_API FS47StationLook
 {
 public:
@@ -67,6 +77,7 @@ public:
 		FLook Grade;                            // its own defaults (set in ReadFile); Grade.Bloom is not overridden
 		FVector Centre = FVector(6.4, 0, -9.9); // town metres from the station's pivot: the canopy's middle
 		double RadiusM = 42, BlendM = 28;
+		double SkyKeep = 1000;                  // LOOK-VOLUMES-20261123: M_StationLook's SkyKeep while drawn ("sky_keep"; see FCool)
 	};
 	/** GAS-EXPOSURE-20261123 (GAS-STATION-LIFT-01: the room overexposed against Tom's targets): the shop brought down by its own
 	 *  light, not by the camera. The game's exposure is left as it is: a bias in the shop's volume would dim the star sky seen through
@@ -121,6 +132,20 @@ public:
 	/** s47.look.GasCool set (0..1; F10's lines), and turned between 0 and 1: true when now on. Nothing saved. */
 	static void SetCoolMaster(double V);
 	static bool ToggleCool();
+	/** LOOK-VOLUMES-20261123: the forecourt's sphere alive (s47.look.PPForecourt 1, the default) or as before (0: never drawn), set
+	 *  for F10's before and after lines; nothing saved. Wanted: the switch as it stands. */
+	static void SetForecourt(bool bAlive);
+	static bool ForecourtWanted();
+	/** What a look volume is now, for F10 and the self-tests: built, alive, with a body, its look material's SkyKeep, and whether the
+	 *  engine finds this eye in it (UPostProcessComponent::EncompassesPoint, 0 cm inside) and how far out it is. */
+	struct FVolumeState { bool bBuilt = false, bAlive = false, bBody = false, bEyeIn = false; double SkyKeep = 0; float Distance = -1; };
+	static FVolumeState Forecourt(const FVector& EyeUE);
+	/** The state of any bounded look volume: its shape's body, the SkyKeep of its look material (Mid, may be null), the eye in it. */
+	static FVolumeState StateOf(UPostProcessComponent* P, const UPrimitiveComponent* Shape, const UMaterialInstanceDynamic* Mid, const FVector& EyeUE);
+	/** UE 5.8: a bounded post-process volume is found by the engine only through its shape's body. True: a body that answers queries
+	 *  and no channel (no trace, sweep, overlap, step or walk ever meets it); false: none (the volume is never drawn, as before). The
+	 *  physics state is remade only when the collision setting changes. */
+	static void GiveBody(UPrimitiveComponent* Shape, bool bBody);
 	/** The grade drawn at a strength: the identity (Unreal's neutral, M_StationLook's defaults) at 0, Cool.Grade at 1. */
 	static FLook CoolGradeAt(const FCool& C, double K);
 	/** Config/Props/gas_look.json read over the defaults: the flat keys are the shop's grade, "exterior" the forecourt's, "exposure"
@@ -169,4 +194,15 @@ private:
 	bool bEyeIn = false;
 	/** Every frame, cheap: the drawn grade when s47.look.GasCool.Grade or the volume changed; the eye's way in and out logged. */
 	void StepCool(bool bFree);
+
+	// LOOK-VOLUMES-20261123: the forecourt's sphere and its look material, the file's outside block (read at the build), what was
+	// given last and to which volume, and whether the eye was in the sphere (logged when it changes)
+	FOutside Outside;
+	TWeakObjectPtr<USphereComponent> OutSphere;
+	TWeakObjectPtr<UMaterialInstanceDynamic> OutMid;
+	int32 ForecourtApplied = -1;
+	TWeakObjectPtr<UPostProcessComponent> ForecourtFor;
+	bool bEyeInOut = false;
+	/** Every frame, cheap: the forecourt's body and its sky kept when s47.look.PPForecourt or the volume changed. */
+	void StepForecourt(bool bFree);
 };
