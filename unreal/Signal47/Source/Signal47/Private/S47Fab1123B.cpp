@@ -364,7 +364,10 @@ void S47Fab1123B::Reconcile(AS47Web* W)
 {
 	using namespace S47Fab1123BLocal;
 	UWorld* World = W ? W->GetWorld() : nullptr;
-	if (!World || OffFlag()) return;
+	// (-S47Fab1123Off is no reason to stop here: S47Props stands every catalogue row whose mesh is here, Off or not, so only this hides
+	// them and takes their walk boxes out. On() is false with it, so they go as with s47.look.Fab1123B 0; PumpOn() is false too and
+	// LoadWhole gives nothing, so the pump stays Tom's Tripo pump, found all the same for F10's aim.)
+	if (!World) return;
 	FState& S = State();
 	const double Now = FPlatformTime::Seconds();
 	if (S.World.Get() != World)
@@ -381,7 +384,7 @@ void S47Fab1123B::Reconcile(AS47Web* W)
 		S.Applied = OnNow;
 		for (const FHeld& H : S.Held) Show(H, bOn);
 		const int32 Boxes = WalkBoxes(W, bOn, S.Found);
-		UE_LOG(LogS47Fab1123B, Display, TEXT("S47: Fab 23 Nov B: %s (%d pieces held, %d walk boxes %s)"), bOn ? TEXT("on") : TEXT("off, as before"), S.Held.Num(), Boxes, bOn ? TEXT("in") : TEXT("out"));
+		UE_LOG(LogS47Fab1123B, Display, TEXT("S47: Fab 23 Nov B: %s (%d pieces held, %d walk boxes %s)"), bOn ? TEXT("on") : OffFlag() ? TEXT("off, -S47Fab1123Off: as if never imported") : TEXT("off, as before"), S.Held.Num(), Boxes, bOn ? TEXT("in") : TEXT("out"));
 	}
 	// The pieces: S47Props stands them as the world begins; asked of its list every 4 s in a world's first ten minutes until all are
 	// held, then never again (none in a build without the pack).
