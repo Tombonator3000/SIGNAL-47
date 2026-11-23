@@ -158,6 +158,7 @@
 #include "S47StationLook.h"
 #include "S47TownDay.h"
 #include "S47PropCatalogue.h"
+#include "S47PropsReuse.h"
 #include "S47CookCoverage.h"
 #include "S47SaroFixes.h"
 #include "S47Ops.h"
@@ -330,6 +331,7 @@ void AS47HUD::Start()
 		bOk &= S47LandWindmill::SelfTest(Lines); // (LAND-PLACES-WINDMILL-20261114: the model's walk boxes, its hooks, what moves, its seat; with or without the assets)
 		bOk &= S47LandLineShack::SelfTest(Lines); // (LAND-PLACES-LINESHACK-20261114: two ways out, the walk boxes, the seat, the hooks, the lamp's window; with or without the assets)
 		bOk &= S47PropCatalogue::SelfTest(Lines); // (PROPS-REUSE-20261113: the shared real models: ids, paths, sizes, fronts; with or without the assets)
+		bOk &= S47PropsReuse::SelfTest(Lines); // (PROPS-REUSE-20261113: the set dressing's table: each piece on its surface, beside the doorways, the lanterns' hours; with or without the assets)
 		bOk &= S47StreetLamps::SelfTest(Lines); // (STREETLAMP-GLOW: every LOD's lens, no WorldGrid slot, the spot in the head, the glow on and off)
 		// D37-SARO-EMPTY-20261109: the fleet cars keep their paint; no parked staff cars at SARO, no S-03 text on any car.
 		bOk &= S47CarPaint::SelfTest(Lines);
