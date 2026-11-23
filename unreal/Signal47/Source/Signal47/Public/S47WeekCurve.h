@@ -37,11 +37,41 @@ struct FS47RhythmData;
 //
 // The rhythm's rows are set as the rules are read (FS47Rhythm, WidenRhythm): a switch changed during a game takes effect on the next
 // load. No save changes.
+//
+// LOOP-CURVE-20261123 (the 30-night proof of 0.9.193, proof30-final: felt a night w1 7.9, w2 7.6, w3 9.9, w4 7.6). The plan grows by
+// the week (drawn 6, 10, 12 and 15 a night) but what reaches the player stays flat: unease (capped), the lull and the director's small
+// ones. Week 4 fell because its field visits came at 22:00 sharp (near contact free, the week's danger 0.85) on foot in Caliche's street
+// and never resolved: six of nine nights the visit held the rhythm's ground (slot_taken:field_visit, 47 refusals) to its three-hour
+// clock cap, 22:00 to 01:00, the night's best hours; week 2 lost the first week's extras and had one farm visit held 00:30 to 03:45.
+// Three switches, each 0 for the behaviour before:
+// s47.loop.FieldVisitHours (1.5): a field visit that has not taken the player lets go after this many hours of the clock (was the
+//    three hours of FS47FarmSite::MaxVisitHours, which stands for the marks' own visits and for a mission's planned visit,
+//    FS47FarmSite::PlannedVisit). 0: three hours.
+// s47.loop.WeekRise (1): the second week's unease three a night on most nights (Many over 0.2; was over 0.5); the lull fill (FS47Happenings::
+//    StepLull) sooner and more often in the late weeks (75 minutes and two a night in weeks 1-2, 60 and three in week 3, 45 and four in
+//    week 4), and from week 3 a stronger thing at the player first (a window, the dishes, a figure, the phone, a knock: never a danger,
+//    never on a calm night), the small ones after it.
+// s47.loop.WeekRiseQuiet (1): the director's small budget (night_hush, roof_steps, the printer line...) one fewer a day in weeks 3 and 4,
+//    never under two.
 namespace S47WeekCurve
 {
  SIGNAL47_API bool On();
  SIGNAL47_API bool Gates();
  SIGNAL47_API bool Screen();
+ // LOOP-CURVE-20261123
+ SIGNAL47_API bool Rise();
+ SIGNAL47_API bool RiseQuiet();
+ // The field visit's own clock cap, hours; <=0: none of its own (FS47FarmSite::MaxVisitHours holds).
+ SIGNAL47_API double FieldVisitHours();
+ // A field visit begun at Start, over by Usual (FS47FarmSite::VisitDeadline): over by Hours after its start if that is sooner (Hours <=0: Usual). Pure.
+ SIGNAL47_API double FieldVisitUntil(double Start,double Usual,double Hours);
+ // The lull fill's wait (minutes) and its most a night, tonight (Usual: FS47Happenings::LullMinutes, LullMax). Pure but for the switch.
+ SIGNAL47_API double LullMinutesFor(int32 Night,double Usual);
+ SIGNAL47_API int32 LullMaxFor(int32 Night,int32 Usual);
+ // Whether tonight's lull tries a stronger thing at the player before the small ones.
+ SIGNAL47_API bool LullStrongFirst(int32 Night,bool bCalm);
+ // The director's small budget for the day (Usual: as drawn).
+ SIGNAL47_API int32 MinorBudgetFor(int32 Day,int32 Usual);
  inline constexpr int32 CountyTakeFrom=8,RoofTakeFrom=15;
  // "Your name, behind you" (unease 3) with the switch: from the second week (else, as the note, from the third).
  inline constexpr int32 NameFrom=8,StrongFrom=15;

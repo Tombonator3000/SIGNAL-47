@@ -870,7 +870,8 @@ private:
  // M1-LULL-20261122: the lull fill (StepLull). LullDue: 75 game minutes (LullMinutes) since the last notice, 19:00 to 05:30, under LullMax fills.
  // LullLastNight/LullLastH: the last notice (any kind, LullNoticed); LullBaseH: where tonight's count began; LullHoldH: the last fill's hour.
  static constexpr double LullMinutes=75.;static constexpr int32 LullMax=2;
- static bool LullDue(double Hour,double LastNoticedHour,int32 Done);
+ // LOOP-CURVE-20261123 (s47.loop.WeekRise): Minutes and Most by the week (S47WeekCurve::LullMinutesFor, LullMaxFor); the defaults as before.
+ static bool LullDue(double Hour,double LastNoticedHour,int32 Done,double Minutes=LullMinutes,int32 Most=LullMax);
  void LullNoticed();
  void StepLull();
  int32 LullNight=0,LullCount=0,LullLastNight=0;double LullBaseH=-1,LullLastH=-1,LullHoldH=-1,LullTryClock=0;

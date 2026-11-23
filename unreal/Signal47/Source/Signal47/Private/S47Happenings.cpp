@@ -3742,9 +3742,9 @@ namespace S47HapFloor
 // between: 75 game minutes with nothing noticed (since the last notice, or since the night's own hours were first seen), between 19:00
 // and 05:30, nothing on the ground, and ONE small thing that fits where the player is, at most two a night. Same skips as RedrawForPlace:
 // the night's tier and the rhythm's own say (MayStart, asked last), a calm night only the small, not twice in a day, never a danger.
-bool FS47Happenings::LullDue(double Hour,double LastNoticedHour,int32 Done)
+bool FS47Happenings::LullDue(double Hour,double LastNoticedHour,int32 Done,double Minutes,int32 Most)
 {
- return Hour>=19.&&Hour<FloorUntil&&Done<LullMax&&LastNoticedHour>=0&&Hour>=LastNoticedHour&&(Hour-LastNoticedHour)*60.>=LullMinutes;
+ return Hour>=19.&&Hour<FloorUntil&&Done<Most&&LastNoticedHour>=0&&Hour>=LastNoticedHour&&(Hour-LastNoticedHour)*60.>=Minutes;
 }
 void FS47Happenings::LullNoticed()
 {
@@ -3766,7 +3766,7 @@ void FS47Happenings::StepLull()
  double Last=LullBaseH;
  if(LullLastNight==Night&&LullLastH>Last)Last=LullLastH;
  if(LullHoldH>Last)Last=LullHoldH; // a fill's own 75 minutes, whether it was noticed or only to be seen
- if(!LullDue(H,Last,LullCount))return;
+ if(!LullDue(H,Last,LullCount,S47WeekCurve::LullMinutesFor(Night,LullMinutes),S47WeekCurve::LullMaxFor(Night,LullMax)))return; // (LOOP-CURVE-20261123: sooner and more often in weeks 3-4)
  LullTryClock=Clock+90;
  const FBigPlan BigTonight=BigPlan();
  if(FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.))return; // the big night's own night is authored
@@ -3790,13 +3790,21 @@ void FS47Happenings::StepLull()
   return false;
  };
  // A small event that fits here (SwapOrder's tonight order), by the rules of RedrawForPlace. (Small covers a calm night's rule.)
- const auto TrySmall=[&](int32 Pass)->bool // 0: all (as before), 1: heard here, 2: the rest
+ // LOOP-CURVE-20261123 (s47.loop.WeekRise, pass 3): from week 3 a stronger thing at the player first: not a small one, never a danger, one
+ // that is at the player by its own need (NeedNear: the phone in an empty building, room 6, the mine's knock, the flare) or by sight
+ // from where one stands (the eyes at a SARO window, the lights over the dishes, the figure in the beam, the one on the horizon).
+ const auto Strong=[](const FString& Id,uint32 Need)
+ {
+  return !(Need&S47Hap::NeedSmall)&&((Need&S47Hap::NeedNear)||Id==TEXT("eyes_window")||Id==TEXT("dish_lights")||Id==TEXT("beam_figure")||Id==TEXT("horizon_figure"));
+ };
+ const auto TrySmall=[&](int32 Pass)->bool // 0: all (as before), 1: heard here, 2: the rest, 3: a stronger one (LOOP-CURVE-20261123)
  {
   for(const FString& Id:SwapOrder(Night))
   {
    const uint32 Need=NeedMask(Id);
-   if(!(Need&Sit)||!(Need&S47Hap::NeedSmall)||!(Need&S47Hap::NeedNear)||IsDanger(Id)||Plan.Contains(Id)||Leads.Contains(Id)||LastDays.FindRef(Id)==F->Day())continue;
-   if(Pass&&HeardHere(Id)!=(Pass==1))continue;
+   const bool bKind=Pass==3?Strong(Id,Need):((Need&S47Hap::NeedSmall)&&(Need&S47Hap::NeedNear));
+   if(!(Need&Sit)||!bKind||IsDanger(Id)||Plan.Contains(Id)||Leads.Contains(Id)||LastDays.FindRef(Id)==F->Day())continue;
+   if((Pass==1||Pass==2)&&HeardHere(Id)!=(Pass==1))continue;
    if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Id)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(H,24.),Night,Ev->bEarly))continue;
    if(!MayStart(Id))continue; // asked last
    FString Why;
@@ -3804,6 +3812,7 @@ void FS47Happenings::StepLull()
   }
   return false;
  };
+ if(S47WeekCurve::LullStrongFirst(Night,F->QuietNight(Night))&&TrySmall(3))return; // LOOP-CURVE-20261123
  if(TrySmall(bHeardFirst?1:0))return;
  // Or a piece of unease at the player (the printer line, the phone, a knock or tap on the wall, the radio): small, heard where one sits.
  for(const int32 I:UneasePool)
