@@ -455,7 +455,12 @@ def import_mesh(R, S, path, fbx, slots, build_row, instances):
     desc = mesh.get_static_mesh_description(0)
     tris = desc.get_triangle_count() if desc else -1
     require(name + ' triangles', abs(tris - build_row['tris']) <= max(2, build_row['tris'] // 200), {'unreal': tris, 'build': build_row['tris']})
-    hulls = S.get_convex_collision_count(mesh)
+    # d183: the subsystem can be None in a commandlet; read the hulls off the body setup then
+    if S is not None:
+        hulls = S.get_convex_collision_count(mesh)
+    else:
+        bs = mesh.get_editor_property('body_setup')
+        hulls = len(bs.get_editor_property('agg_geom').get_editor_property('convex_elems')) if bs else 0
     require(name + ' UCX hulls as collision', hulls == len(build_row['ucx']), {'unreal': hulls, 'fbx': [u['name'] for u in build_row['ucx']]})
     box = mesh.get_bounding_box()
     lo_ue = [box.min.x, box.min.y, box.min.z]
