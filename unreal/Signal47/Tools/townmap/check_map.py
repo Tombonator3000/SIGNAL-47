@@ -13,6 +13,14 @@ Freeform start and in "s47.townmap.Check <place>":
   - stair ends reach what they stand on, and the pitch is 40 degrees or less;
   - every door reaches a road, lot or terrace within 6 m of its outside;
   - every building has two exits (doors 2 m or more apart).
+Two rules of the C++ tools are checked here too, so that a map that passes here is not stopped in the game:
+  - each building's facade grammar (its "grammar", else its style's in styles.json, else the default) parses with the
+    modules of S47TownFacade::Parse: Corner, Wall, Win (Window), Door, Buttress (S47TownFacade "facade: grammar: ...");
+  - the walk graph (S47TownWalk "walk/connected"): the ground joins every road, a lot its road, a stair its from_on and
+    to_on (empty: the ground), a building with doors its front (else what it stands on, else the ground); every lot,
+    terrace and building with a door must be reached from the ground. A terrace is reached by a stair only: its edge
+    holds feet that are more than 35 cm under it, so a road that ends at a terrace needs a stair onto it.
+styles.json is read from the map's folder (or --styles).
 Heights: a point's y, a terrace's numeric top, or (with --relief) an estimate of the ground from the relief data
 (Content/FreeformTerrain relief.bin + range_foot.bin, without the base grid: good to a metre or two over a hamlet).
 Without heights a stair's pitch is not checked here (it says so); the C++ check always measures it.
@@ -29,6 +37,47 @@ import sys
 STEP_RISE, STEPS_PER_FLIGHT, MAX_STAIR_DEG = 0.18, 12, 40.0
 MIN_ROAD_W, MAX_ROAD_W, MIN_STAIR_W, MAX_STAIR_W, MIN_DOOR_W = 3.0, 14.0, 0.9, 4.0, 0.8
 DOOR_REACH = 6.0
+MODULES = {'corner': 'Corner', 'wall': 'Wall', 'win': 'Win', 'window': 'Win', 'door': 'Door', 'buttress': 'Buttress'}   # S47TownFacade NameToModule
+DEFAULT_GRAMMAR = '[Corner][Wall|Win]*[Door][Wall|Win]*[Corner]'
+
+
+def parse_grammar(g):
+    """S47TownFacade::Parse: a list of (choices, repeat), or raises ValueError with the same reason."""
+    out, i, n = [], 0, len(g)
+    while i < n:
+        c = g[i]
+        if c.isspace():
+            i += 1
+            continue
+        if c != '[':
+            raise ValueError(f"grammar: '{c}' at {i} (a term starts with '[')")
+        close = g.find(']', i + 1)
+        if close < 0:
+            raise ValueError(f"grammar: the '[' at {i} is not closed")
+        body = g[i + 1:close]
+        if '[' in body:
+            raise ValueError(f"grammar: '[' inside the term at {i}")
+        choices = []
+        for nm in body.split('|'):
+            if not nm.strip():
+                raise ValueError(f'grammar: an empty choice in the term at {i}')
+            m = MODULES.get(nm.strip().lower())
+            if not m:
+                raise ValueError(f"grammar: unknown module '{nm.strip()}' (Corner, Wall, Win, Door, Buttress)")
+            if m not in choices:
+                choices.append(m)
+        i = close + 1
+        while i < n and g[i].isspace():
+            i += 1
+        rep = i < n and g[i] == '*'
+        if rep:
+            i += 1
+            if 'Door' in choices:
+                raise ValueError('grammar: a door cannot repeat ([Door]* ): doors come from the map')
+        out.append((choices, rep))
+    if not out:
+        raise ValueError('grammar: empty')
+    return out
 
 
 # ---------------------------------------------------------------- geometry (mirrors S47TownMap.cpp)
@@ -168,8 +217,9 @@ class Relief:
 
 # ---------------------------------------------------------------- the check
 class Check:
-    def __init__(self, m, ground=None):
+    def __init__(self, m, ground=None, styles=None):
         self.m, self.ground, self.fails, self.notes = m, ground, [], []
+        self.styles = styles or {}
         self.place = m.get('place', '?')
         self.roads = {r.get('id', ''): r for r in m.get('roads', [])}
         self.lots = {l.get('id', ''): l for l in m.get('lots', [])}
@@ -374,7 +424,51 @@ class Check:
                     exits.append(mid)
             if len(exits) < 2:
                 self.fail(bid, f'{len(exits)} exit(s), every building needs two (doors 2 m or more apart)')
+            if not b.get('remodel'):
+                st = self.styles.get('buildings', {}).get(b.get('style') or 'adobe_flat', {})
+                g = b.get('grammar') or st.get('grammar') or DEFAULT_GRAMMAR
+                try:
+                    parse_grammar(g)
+                except ValueError as e:
+                    self.fail(bid, f'facade: {e}')
+        self.walk_graph()
         return self.fails
+
+    def walk_graph(self):
+        """S47TownWalk's 'connected' rule on the map alone (the links the tools write: lot drives, stairs, doors to the front)."""
+        m, ground = self.m, '~ground'
+        node = lambda i: ground if not i or i == 'ground' else i
+        g = {}
+
+        def edge(a, b):
+            if a and b and a != b:
+                g.setdefault(a, set()).add(b)
+                g.setdefault(b, set()).add(a)
+        for rid in self.roads:
+            edge(rid, ground)
+        for lid, l in self.lots.items():
+            if l.get('road'):
+                edge(lid, l['road'])
+        for s in m.get('stairs', []):
+            edge(node(s.get('from_on', '')), node(s.get('to_on', '')))
+        for b in m.get('buildings', []):
+            if b.get('doors'):
+                edge(b.get('id', ''), node(b.get('front') or b.get('on') or ''))
+        seen, todo = {ground}, [ground]
+        while todo:
+            for n in g.get(todo.pop(), ()):
+                if n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        for lid in self.lots:
+            if lid not in seen:
+                self.fail(lid, 'walk/connected: lot is not on the walk graph: no road, link or stair reaches it')
+        for tid in self.terraces:
+            if tid not in seen:
+                self.fail(tid, 'walk/connected: terrace is not on the walk graph: no stair or link reaches it')
+        for b in m.get('buildings', []):
+            if b.get('doors') and b.get('id', '') not in seen:
+                self.fail(b['id'], 'walk/connected: building is not on the walk graph: its front reaches no road')
 
     def clear(self, occupied, clear_m):
         """Nothing of the map within clear_m of an occupied point, apart from where a road joins (its first point)."""
@@ -418,6 +512,9 @@ CASES = [
     ('twice an id', '"id": "w"', '"id": "b"', 'id used twice'),
     ('missing ref', '"to_on": "t"', '"to_on": "t_gone"', 'not in the map'),
     ('opening off the wall', '"at": 10,', '"at": 30,', 'opening at'),
+    ('unknown module', '"grammar": null', '"grammar": "[Corner][Tower]*[Door][Corner]"', "unknown module 'Tower'"),
+    ('repeating door', '"grammar": null', '"grammar": "[Corner][Door]*[Corner]"', 'a door cannot repeat'),
+    ('terrace island', '"from_on": "r", "to_on": "t"', '"from_on": "t", "to_on": "t"', 'terrace is not on the walk graph'),
 ]
 
 
@@ -436,6 +533,17 @@ def selftest():
         errs.append(f'spline: Catmull-Rom strays {off:.2f} m')
     if not is_simple([(0, 0), (4, 0), (4, 4), (0, 4)]) or is_simple([(0, 0), (4, 4), (4, 0), (0, 4)]):
         errs.append('poly: bow tie not caught')
+    try:
+        church = parse_grammar('[Buttress][Wall]*[Door][Wall]*[Buttress]')
+        if church[0] != (['Buttress'], False) or church[1] != (['Wall'], True) or parse_grammar(' [ corner ] [ wall | window ] * ')[1] != (['Wall', 'Win'], True):
+            errs.append(f'grammar: parsed {church}')
+    except ValueError as e:
+        errs.append(f'grammar: the church grammar is refused: {e}')
+    gs = json.loads(GOOD)
+    gs['stairs'][0]['from_on'] = ''
+    c = Check(gs, slope)
+    if any('walk graph' in f for f in c.run()):
+        errs.append('walk: a stair from the ground (from_on empty) does not join the ground: ' + '; '.join(c.fails))
     c = Check(json.loads(GOOD), slope)
     if c.run():
         errs.append('rules: the good map fails: ' + '; '.join(c.fails))
@@ -460,6 +568,7 @@ def main():
     ap.add_argument('map', nargs='?')
     ap.add_argument('--relief', help='folder with relief.json/.bin and range_foot.json/.bin (Content/FreeformTerrain) for a ground estimate')
     ap.add_argument('--clear', help='occupied.json: points that must stay clear of the map')
+    ap.add_argument('--styles', help="styles.json (default: the one in the map's folder)")
     ap.add_argument('-v', '--verbose', action='store_true')
     ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
@@ -476,7 +585,20 @@ def main():
         print(f'TOWNMAP LOAD FAIL: {a.map}: needs "version": 1 and a "place"')
         return 2
     ground = Relief(a.relief) if a.relief else None
-    c = Check(m, ground)
+    sp = a.styles or os.path.join(os.path.dirname(os.path.abspath(a.map)), 'styles.json')
+    styles = None
+    if os.path.exists(sp):
+        try:
+            styles = json.load(open(sp))
+        except ValueError as e:
+            print(f'TOWNMAP LOAD FAIL: {sp}: {e}')
+            return 2
+    elif a.styles:
+        print(f'TOWNMAP LOAD FAIL: {sp}: not found')
+        return 2
+    c = Check(m, ground, styles)
+    if styles is None:
+        c.notes.append(f'no styles.json at {sp}: the facade grammars are checked against the default only')
     c.run()
     if a.clear:
         occ = json.load(open(a.clear))

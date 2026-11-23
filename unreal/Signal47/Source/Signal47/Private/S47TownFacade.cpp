@@ -23,6 +23,7 @@ namespace S47TownFacadeLocal
 		else if (L == TEXT("wall")) Out = EModule::Wall;
 		else if (L == TEXT("win") || L == TEXT("window")) Out = EModule::Win;
 		else if (L == TEXT("door")) Out = EModule::Door;
+		else if (L == TEXT("buttress")) Out = EModule::Buttress;
 		else return false;
 		return true;
 	}
@@ -41,7 +42,8 @@ namespace S47TownFacadeLocal
 		return T.Choices[FMath::Min(int32(U * T.Choices.Num()), T.Choices.Num() - 1)];
 	}
 
-	double WidthOf(EModule M, const FEdgeIn& In) { return M == EModule::Corner ? In.CornerW : In.ModuleW; }
+	double ButtressW(const FEdgeIn& In) { return In.ButtressW > 0 ? In.ButtressW : In.CornerW; }
+	double WidthOf(EModule M, const FEdgeIn& In) { return M == EModule::Corner ? In.CornerW : M == EModule::Buttress ? ButtressW(In) : In.ModuleW; }
 
 	// One bay [A, B] between corners or doors: the fixed terms at their width, the repeating ones as many as fit, stretched to whole.
 	void FillBay(const TArray<FTerm>& Terms, double A, double B, int32 Bay, const FEdgeIn& In, TArray<FSlot>& Out)
@@ -131,7 +133,7 @@ namespace S47TownFacade
 {
 	const TCHAR* ModuleName(EModule M)
 	{
-		switch (M) { case EModule::Corner: return TEXT("Corner"); case EModule::Wall: return TEXT("Wall"); case EModule::Win: return TEXT("Win"); default: return TEXT("Door"); }
+		switch (M) { case EModule::Corner: return TEXT("Corner"); case EModule::Wall: return TEXT("Wall"); case EModule::Win: return TEXT("Win"); case EModule::Buttress: return TEXT("Buttress"); default: return TEXT("Door"); }
 	}
 
 	const TCHAR* DefaultGrammar() { return TEXT("[Corner][Wall|Win]*[Door][Wall|Win]*[Corner]"); }
@@ -155,7 +157,7 @@ namespace S47TownFacade
 			{
 				EModule M;
 				if (Nm.TrimStartAndEnd().IsEmpty()) { Err = FString::Printf(TEXT("grammar: an empty choice in the term at %d"), I); return false; }
-				if (!S47TownFacadeLocal::NameToModule(Nm, M)) { Err = FString::Printf(TEXT("grammar: unknown module '%s' (Corner, Wall, Win, Door)"), *Nm.TrimStartAndEnd()); return false; }
+				if (!S47TownFacadeLocal::NameToModule(Nm, M)) { Err = FString::Printf(TEXT("grammar: unknown module '%s' (Corner, Wall, Win, Door, Buttress)"), *Nm.TrimStartAndEnd()); return false; }
 				T.Choices.AddUnique(M);
 			}
 			if (T.Choices.IsEmpty()) { Err = FString::Printf(TEXT("grammar: an empty term at %d"), I); return false; }
@@ -182,7 +184,9 @@ namespace S47TownFacade
 		TArray<int32> Order; for (int32 I = 0; I < In.DoorAt.Num(); ++I) Order.Add(I);
 		Order.StableSort([&In](int32 X, int32 Y) { return In.DoorAt[X] < In.DoorAt[Y]; });
 		TArray<FD> Ds;
-		const double Lo = FMath::Min(In.CornerW, L * .25), Hi = L - Lo;
+		// (the end modules' width: a grammar with a [Buttress] keeps its doors clear of the wider one)
+		const bool bButtress = TermsIn.ContainsByPredicate([](const FTerm& T) { return T.Choices.Contains(EModule::Buttress); });
+		const double Lo = FMath::Min(bButtress ? FMath::Max(In.CornerW, ButtressW(In)) : In.CornerW, L * .25), Hi = L - Lo;
 		for (const int32 I : Order)
 		{
 			const double W = In.DoorW.IsValidIndex(I) ? In.DoorW[I] : In.ModuleW;
@@ -253,6 +257,7 @@ namespace S47TownFacade
 			S.DoorH = FMath::Clamp(M->N(TEXT("door_h"), S.DoorH), 1.9, S.FloorH - .2); S.Parapet = FMath::Max(M->N(TEXT("parapet"), S.Parapet), 0.);
 			S.Plinth = FMath::Max(M->N(TEXT("plinth"), S.Plinth), 0.); S.WinShare = FMath::Clamp(M->N(TEXT("win_share"), S.WinShare), 0., 1.);
 			S.VigaStep = FMath::Max(M->N(TEXT("viga_step"), S.VigaStep), .4);
+			S.ButtressW = FMath::Clamp(M->N(TEXT("buttress_w"), S.ButtressW), .3, 3.); S.ButtressOut = FMath::Clamp(M->N(TEXT("buttress_out"), S.ButtressOut), .1, 3.);
 			S.Wall = S47TownKit::StyleColour(M, TEXT("colour"), S.Wall); S.Trim = S47TownKit::StyleColour(M, TEXT("trim_colour"), S.Trim);
 			S.Plinth_ = S47TownKit::StyleColour(M, TEXT("plinth_colour"), S.Plinth_); S.Roof = S47TownKit::StyleColour(M, TEXT("roof_colour"), S.Roof);
 			S.Door = S47TownKit::StyleColour(M, TEXT("door_colour"), S.Door); S.Glass = S47TownKit::StyleColour(M, TEXT("glass_colour"), S.Glass);
@@ -336,7 +341,7 @@ namespace S47TownFacade
 			{
 				const FEdge& Ed = E[I];
 				if (Ed.L < .05) continue;
-				FEdgeIn In; In.Length = Ed.L; In.ModuleW = St.ModuleW; In.CornerW = St.CornerW; In.DoorAt = Ed.DoorAt; In.DoorW = Ed.DoorW;
+				FEdgeIn In; In.Length = Ed.L; In.ModuleW = St.ModuleW; In.CornerW = St.CornerW; In.ButtressW = St.ButtressW; In.DoorAt = Ed.DoorAt; In.DoorW = Ed.DoorW;
 				In.bDoorsAsWindows = F > 0; In.WinShare = St.WinShare; In.Seed = Mix(BSeed, uint32(F * 97 + I));
 				TArray<FSlot> Slots; FString XErr;
 				if (!Expand(Terms, In, Slots, XErr) && F == 0) Plan.Fail(B.Id, FString::Printf(TEXT("facade: edge %d: %s"), I, *XErr));
@@ -396,6 +401,21 @@ namespace S47TownFacade
 							const FVector2D Hg = Ed.A + Ed.D * (Sl.S0 + DoorFrame + .01) - Ed.N * (T * .5);
 							Lf.Hinge = FVector(Hg.X, Y0, Hg.Y); Lf.OpenDir = -Ed.N;   // swings in
 							Draw->Leaves.Add(Lf);
+						}
+						continue;
+					}
+					if (Sl.Kind == EModule::Buttress)
+					{
+						// the wall in its slot, as a corner's, and on the ground floor its battered mass out of the face, up to most of the wall
+						const double Out = St.ButtressOut;
+						if (F == 0) Col(Ed.A + Ed.D * Sl.S0 + Ed.N * (Out * .5), Ed.A + Ed.D * Sl.S1 + Ed.N * (Out * .5), Out, FString(), true, false);
+						if (!Draw) continue;
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Sl.S0, Sl.S1, Y0, Y1, In0 + .04, T + .08, S47TownKit::Shade(St.Wall, Sd + 1), St.Adobe() ? TEXT("AdobeCorner") : TEXT("StuccoCorner")));
+						if (F == 0)
+						{
+							const double H = RoofY - FloorY, Inset = FMath::Min(.12, W * .1);
+							Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Sl.S0, Sl.S1, GLo - .2, FloorY + H * .5, Out * .5, Out, S47TownKit::Shade(St.Wall, Sd + 2), TEXT("Buttress")));
+							Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Sl.S0 + Inset, Sl.S1 - Inset, FloorY + H * .5, FloorY + H * (.78 + ((Sd >> 4) % 4) * .03), Out * .3, Out * .6, S47TownKit::Shade(St.Wall, Sd + 3), TEXT("Buttress")));
 						}
 						continue;
 					}
@@ -611,6 +631,18 @@ namespace S47TownFacade
 			const FSlot* Dr = S.FindByPredicate([](const FSlot& X) { return X.Kind == EModule::Door; });
 			Check(bX && Contiguous(S, 10) && Dr && FMath::IsNearlyEqual((Dr->S0 + Dr->S1) * .5, 3.), TEXT("a grammar without a door term still takes the map's door at its place"));
 		}
+		{
+			// the adobe church's grammar: a buttress at each end, ButtressW wide, the door at its place between them
+			TArray<FTerm> Ch; FString E;
+			const bool bP = Parse(TEXT("[Buttress][Wall]*[Door][Wall]*[Buttress]"), Ch, E);
+			FEdgeIn A = In; A.Length = 12; A.ButtressW = 1.1; A.DoorAt = { 6 }; A.DoorW = { 2.04 };
+			TArray<FSlot> S;
+			const bool bX = bP && Expand(Ch, A, S, E);
+			const FSlot* Dr = S.FindByPredicate([](const FSlot& X) { return X.Kind == EModule::Door; });
+			Check(bX && Contiguous(S, 12) && S.Num() > 2 && S[0].Kind == EModule::Buttress && S.Last().Kind == EModule::Buttress && FMath::IsNearlyEqual(S[0].S1, 1.1)
+				&& Dr && FMath::IsNearlyEqual((Dr->S0 + Dr->S1) * .5, 6.) && FString(ModuleName(EModule::Buttress)) == TEXT("Buttress"),
+				TEXT("[Buttress][Wall]*[Door][Wall]*[Buttress] parses; a 12 m edge: a 1.1 m buttress at each end, the door at 6 m"));
+		}
 		// a building on a slope (test ground y = 0.1 x): 10 by 8 m, two floors of adobe, the front door on edge 0, a back door on edge 2
 		const auto House = [](const TCHAR* Style)
 		{
@@ -655,6 +687,17 @@ namespace S47TownFacade
 			const bool bBuilt = BuildBuilding(Plan, House(TEXT("stucco_flat")), &D);
 			TSet<FName> Mods; for (const S47TownKit::FKitBox& K : D.Boxes) Mods.Add(K.Module);
 			Check(bBuilt && Mods.Contains(TEXT("Plaster")) && Mods.Contains(TEXT("Cornice")) && !Mods.Contains(TEXT("Viga")), TEXT("stucco: plaster panels and a cornice, no vigas"));
+		}
+		{
+			// a church: buttresses drawn and holding the walker just outside each end of each wall, its doors still open
+			FS47TownPlan Plan; Plan.Map.Place = TEXT("selftest"); Plan.TestGround = [](double, double) { return 0.; };
+			FS47MapBuilding B = House(TEXT("adobe_flat")); B.Floors = 1; B.Grammar = TEXT("[Buttress][Wall]*[Door][Wall]*[Buttress]");
+			S47TownKit::FKitDraw D;
+			const bool bBuilt = BuildBuilding(Plan, B, &D);
+			int32 Buttresses = 0; for (const S47TownKit::FKitBox& K : D.Boxes) Buttresses += K.Module == FName(TEXT("Buttress"));
+			const auto Held = [&Plan](double X, double Z) { for (const FS47PlanBox& C : Plan.Colliders) if (C.bEnabled && X >= C.MinX && X <= C.MaxX && Z >= C.MinZ && Z <= C.MaxZ) return true; return false; };
+			Check(bBuilt && Plan.Fails.IsEmpty() && Plan.Doors.Num() == 2 && Buttresses == 16 && Held(.5, -.4) && !Held(5, -.4),
+				FString::Printf(TEXT("a buttressed building: two doors, 8 buttresses of two parts each (%d), their feet hold the walker out of the face, the doorway does not"), Buttresses));
 		}
 		{
 			FS47TownPlan Plan; Plan.Map.Place = TEXT("selftest"); Plan.TestGround = [](double, double) { return 0.; };

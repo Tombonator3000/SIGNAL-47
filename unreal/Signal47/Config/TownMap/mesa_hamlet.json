@@ -3,7 +3,7 @@
   "place": "mesa_hamlet",
   "name": "Ladera",
   "area": "road",
-  "note": "PCG-CALICHE-20261123 M4: Ladera, a fictional slope hamlet in the bay under the south-east mesa (road-local metres, x east, z south). Hand-drawn, no real place data. It stands about 380 m east of the highway, 440 m from the haul pull-off (18, 2650), 590 m from Caliche's school and 250 m from the open-land point far_south (300, 3000); the bay floor is near the land's height, the slope rises north-east to the mesa face at x 570+. Three terraces: the church plaza on the bay floor, the garden bench to the north-west (about 3 m up), and the hermitage perch on the mesa shoulder (about 22 m up), reached by the long stair st_upper (about 23 degrees, landings every 12 steps). One gravel road winds in from the highway's east shoulder at z 2590 (inside the drive's south end, z 2700). Built only with s47.townmap.Enable 1 and s47.townmap.Place.mesa_hamlet 1.",
+  "note": "PCG-CALICHE-20261123 M4: Ladera, a fictional slope hamlet in the bay under the south-east mesa (road-local metres, x east, z south). Hand-drawn, no real place data. It stands about 380 m east of the highway, 440 m from the haul pull-off (18, 2650), 590 m from Caliche's school and 250 m from the open-land point far_south (300, 3000); the bay floor is near the land's height, the slope rises north-east to the mesa face at x 570+. Three terraces: the church plaza on the bay floor, the garden bench to the north-west (about 3 m up), and the hermitage perch on the mesa shoulder (about 22 m up), reached by the long stair st_upper (about 23 degrees, landings every 12 steps). One gravel road winds in from the highway's east shoulder at z 2590 (inside the drive's south end, z 2700) and ends at the plaza's west edge, where the plaza (about 0.4 m over the road, more than a foot can step and the terrace edge holds) is reached by the short wide stair st_plaza; the bench by st_mid from the road. Built only with s47.townmap.Enable 1 and s47.townmap.Place.mesa_hamlet 1.",
   "bounds": [[338, 2625], [560, 2765]],
   "roads": [
     {"id": "main", "kind": "gravel", "width": 4.5, "shoulder": 1.0, "curb": 0.0, "joins": "highway", "smooth": true,
@@ -20,6 +20,7 @@
     {"id": "t_upper", "polygon": [[532, 2664], [550, 2664], [550, 2678], [532, 2678]], "top": "auto", "wall": "stone", "rail": true}
   ],
   "stairs": [
+    {"id": "st_plaza", "from": [452, 2724], "to": [455.6, 2724], "width": 2.4, "from_on": "main",  "to_on": "t_plaza"},
     {"id": "st_mid",   "from": [430, 2714], "to": [430, 2680], "width": 1.6, "from_on": "main",    "to_on": "t_mid"},
     {"id": "st_upper", "from": [500, 2714], "to": [540, 2678], "width": 1.4, "from_on": "t_plaza", "to_on": "t_upper"}
   ],

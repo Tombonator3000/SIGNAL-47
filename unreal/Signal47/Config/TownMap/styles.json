@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "PCG-CALICHE-20261123: the town tools' style table. Map fields kind (roads), surface (lots), wall/kind (terraces, walls) and style (buildings) look up here. Generic descriptive names only: no real places, people or brands. Lengths in metres. Module paths are under /Game/Free/TownKit (own or free and lawful); every tool falls back to boxes when a module is missing.",
+  "note": "PCG-CALICHE-20261123: the town tools' style table. Map fields kind (roads), surface (lots), wall/kind (terraces, walls) and style (buildings) look up here. Generic descriptive names only: no real places, people or brands. Lengths in metres. Module paths are under /Game/Free/TownKit (own or free and lawful); every tool falls back to boxes when a module is missing. Facade modules: Corner, Wall, Win, Door, Buttress (buttress_w wide, its foot buttress_out out of the face).",
   "roads": {
     "gravel":   {"material": "/Game/Free/TownKit/M_TK_Gravel", "max_grade": 0.12, "crown": 0.06, "rut_depth": 0.04, "shoulder_material": "/Game/Free/TownKit/M_TK_Soil", "colour": "#9c8a70"},
     "dirt":     {"material": "/Game/Free/TownKit/M_TK_Soil", "max_grade": 0.15, "crown": 0.03, "rut_depth": 0.07, "colour": "#8a7458"},
@@ -23,7 +23,7 @@
   },
   "buildings": {
     "adobe_flat":   {"floor_h": 3.0, "parapet": 0.5, "wall_t": 0.45, "grammar": "[Corner][Wall|Win]*[Door][Wall|Win]*[Corner]", "vigas": 1, "viga_every": 0.9, "canales": 2, "plaster": "/Game/Free/TownKit/M_TK_AdobePlaster", "colour": "#b48a64"},
-    "adobe_church": {"floor_h": 6.5, "parapet": 0.8, "wall_t": 0.9, "grammar": "[Buttress][Wall]*[Door][Wall]*[Buttress]", "vigas": 1, "viga_every": 1.2, "canales": 2, "bell_gable": 1, "plaster": "/Game/Free/TownKit/M_TK_AdobePlaster", "colour": "#c09a72"},
+    "adobe_church": {"floor_h": 6.5, "parapet": 0.8, "wall_t": 0.9, "grammar": "[Buttress][Wall]*[Door][Wall]*[Buttress]", "buttress_w": 1.1, "buttress_out": 1.0, "vigas": 1, "viga_every": 1.2, "canales": 2, "bell_gable": 1, "plaster": "/Game/Free/TownKit/M_TK_AdobePlaster", "colour": "#c09a72"},
     "stucco_shop":  {"floor_h": 3.4, "parapet": 0.9, "wall_t": 0.3, "grammar": "[Corner][Win][Door][Win]*[Corner]", "false_front": 1, "awning": 1, "plaster": "/Game/Free/TownKit/M_TK_StuccoWorn", "colour": "#d2c4a8"},
     "stone_house":  {"floor_h": 2.8, "parapet": 0.3, "wall_t": 0.55, "grammar": "[Corner][Wall|Win]*[Door][Wall]*[Corner]", "vigas": 1, "viga_every": 1.0, "canales": 1, "plaster": "/Game/Free/TownKit/M_TK_DryStone", "colour": "#958878"},
     "tin_shed":     {"floor_h": 2.6, "parapet": 0.0, "wall_t": 0.1, "grammar": "[Corner][Wall]*[Door][Wall]*[Corner]", "roof": "corrugated_shed", "plaster": "/Game/Free/TownKit/M_TK_TinRust", "colour": "#7f776c"}

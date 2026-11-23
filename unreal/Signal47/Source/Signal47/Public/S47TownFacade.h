@@ -13,6 +13,9 @@ namespace S47TownKit { struct FKitDraw; }
 // Upper floors put windows where the ground floor has doors. A fixed seed per building id picks the windows and the wear.
 //   adobe   (style kind "adobe"): thick walls, vigas (beam ends) under the roof, canales (spouts) through the parapet, a stepped parapet.
 //   stucco  (style kind "stucco"): thinner walls, plaster panels a shade apart, a cornice and a base band.
+// Modules: Corner, Wall, Win (Window), Door, Buttress. A Buttress is an end module like Corner, ButtressW wide (style "buttress_w"),
+// with a battered mass stood out of the face ButtressOut metres (style "buttress_out") up to most of the wall's height: the adobe
+// church's buttress. Its mass is a collider (it holds the walker) and is drawn as boxes, or SM_TK_Buttress where the build has it.
 // Every building stands on its level (LevelY of "on", or the highest ground under it), on a plinth; its inside floor, its walls (with
 // the doorways open) and its doors go into the plan: each door a plan door with a door-state collider (S47TownKit::SetOpen), a link to
 // its front and the place's hides ("hides": inside_back, inside_corner, behind; else the middle). A building with "remodel" draws
@@ -20,7 +23,7 @@ namespace S47TownKit { struct FKitDraw; }
 // is changed (the fixed rule). Boxes always; a module's own mesh /Game/Free/TownKit/SM_TK_<Module> only where this build has it.
 namespace S47TownFacade
 {
-	enum class EModule : uint8 { Corner, Wall, Win, Door };
+	enum class EModule : uint8 { Corner, Wall, Win, Door, Buttress };
 	SIGNAL47_API const TCHAR* ModuleName(EModule M);
 
 	/** One grammar term: one module of these choices, or as many as fit (bRepeat). */
@@ -30,7 +33,8 @@ namespace S47TownFacade
 		bool bRepeat = false;
 		bool HasDoor() const { return Choices.Contains(EModule::Door); }
 	};
-	/** "[Corner][Wall|Win]*[Door][Wall|Win]*[Corner]" into terms (spaces ignored, names any case, "Window" = "Win"). False and Err
+	/** "[Corner][Wall|Win]*[Door][Wall|Win]*[Corner]" into terms (spaces ignored, names any case, "Window" = "Win"; the modules
+	 *  Corner, Wall, Win, Door, Buttress; Tools/townmap/check_map.py knows the same names). False and Err
 	 *  on an unknown name, an unclosed bracket, an empty term or a stray character. */
 	SIGNAL47_API bool Parse(const FString& Grammar, TArray<FTerm>& Out, FString& Err);
 	/** The default grammar ("[Corner][Wall|Win]*[Door][Wall|Win]*[Corner]"). */
@@ -41,6 +45,7 @@ namespace S47TownFacade
 	{
 		double Length = 0;
 		double ModuleW = 1.6, CornerW = 0.6;
+		double ButtressW = 0;            // a [Buttress]'s width (0: CornerW)
 		TArray<double> DoorAt;           // metres along the edge to each door's middle (any order)
 		TArray<double> DoorW;            // each door's slot width (the opening plus its frame)
 		bool bDoorsAsWindows = false;    // an upper floor: a window where the door is below
@@ -65,6 +70,7 @@ namespace S47TownFacade
 		FString Id = TEXT("adobe_flat"), Kind = TEXT("adobe"), Grammar;
 		double FloorH = 3.0, WallT = 0.45, ModuleW = 1.6, CornerW = 0.6, WinW = 0.9, WinH = 1.1, Sill = 0.9, DoorH = 2.15;
 		double Parapet = 0.6, Plinth = 0.25, WinShare = 0.55, VigaStep = 0.9;
+		double ButtressW = 1.0, ButtressOut = 0.9;   // a [Buttress]: its width along the wall and how far its foot stands out of the face
 		uint32 Wall = 0xb08a68, Trim = 0x5a4632, Glass = 0x1c2226, Plinth_ = 0x8d7357, Roof = 0x7c6a58, Door = 0x5d4a37;
 		bool Adobe() const { return Kind == TEXT("adobe"); }
 	};

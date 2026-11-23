@@ -391,7 +391,8 @@ TArray<FRuleResult> Check(const FS47TownPlan& P)
 	{
 		FRuleResult& R = Rule(TEXT("connected"));
 		TMap<FString, TArray<FString>> G;
-		const auto Node = [](const FString& Id) { return Id.IsEmpty() ? FString(Ground) : Id; };
+		// the ground: an empty id here, "ground" in the links the stairs, walls and facades write (FromOn/ToOn, On or Front empty)
+		const auto Node = [](const FString& Id) { return Id.IsEmpty() || Id == TEXT("ground") ? FString(Ground) : Id; };
 		for (const FS47MapRoad& Rd : P.Map.Roads) Edge(G, Rd.Id, Ground);
 		for (const FS47PlanLink& L : P.Links) Edge(G, Node(L.From), Node(L.To));
 		for (const FS47MapLot& L : P.Map.Lots) Edge(G, L.Id, L.Road);
@@ -400,8 +401,8 @@ TArray<FRuleResult> Check(const FS47TownPlan& P)
 			for (const FS47PlanDoor* D : Exterior(B.Id))
 			{
 				bool bLinked = false;
-				for (const FS47PlanLink& L : P.Links) if (L.Via == D->Id) { Edge(G, B.Id, L.From == B.Id ? L.To : L.From); bLinked = true; }
-				if (!bLinked) Edge(G, B.Id, B.Front.IsEmpty() ? FString(Ground) : B.Front);
+				for (const FS47PlanLink& L : P.Links) if (L.Via == D->Id) { Edge(G, B.Id, Node(L.From == B.Id ? L.To : L.From)); bLinked = true; }
+				if (!bLinked) Edge(G, B.Id, Node(B.Front.IsEmpty() ? B.On : B.Front));
 			}
 		TSet<FString> Seen;
 		TArray<FString> Open;
@@ -594,6 +595,9 @@ bool SelfTest(TArray<FString>& Lines)
 		Check1(!Broken(Check(P), TEXT("connected"), TEXT("t1")), TEXT("a terrace joined to the ground by a stair is on the walk graph"));
 		P.Map.Stairs.Reset();
 		Check1(Broken(Check(P), TEXT("connected"), TEXT("t1")), TEXT("a terrace with no stair or link breaks 'connected' with its id t1"));
+		P.AddLink({ TEXT("ground"), TEXT("t1"), TEXT("st1") });   // as the stairs tool writes a stair whose from_on is empty
+		Check1(!Broken(Check(P), TEXT("connected"), TEXT("t1")), TEXT("a link from \"ground\" (the stairs, walls and facades' name for it) joins the walk graph's ground"));
+		P.Links.Pop();
 		FS47TownPlan Q;
 		Make(Q);
 		FS47MapTerrace T2;
