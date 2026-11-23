@@ -7,6 +7,7 @@
 #include "S47Rx.h"
 #include "S47Observing.h"
 #include "S47SignalBasis.h"
+#include "S47SignalInstrument.h"
 #include "S47Web.h"
 #include "S47Three.h"
 #include "Dom/JsonObject.h"
@@ -418,6 +419,63 @@ bool US47Audio::RenderSoundWorkshop(const FString& BankPath)
 		Result->SetNumberField(TEXT("off_tail_peak"),TailPeak);Result->SetBoolField(TEXT("ok"),Saved);
 		Results.Add(MakeShared<FJsonValueObject>(Result));
 		UE_LOG(LogS47SoundWorkshop,Display,TEXT("S47: receiver workshop %s basis peak %.5f rms %.5f off %.9f %s"),*Id,Peak,Rms,TailPeak,Saved?TEXT("PASS"):TEXT("FAIL"));
+		Receiver->Ctx->Close();Receiver->RemoveFromRoot();
+	}
+	// SIGNAL-EXT-03 (S47SignalInstrument.h): each card source with its dials swept by ear, through the receiver's monitor and the shaping
+	// the session gives it, for listening: on its card 0-4 s; the frequency off and back 4-10 s (the beats slide up and come home); too
+	// narrow a band 10-14 s (smeared); the gain past the top 14-18 s (clipping); too wide a band 18-22 s (drowned; the pulsar's widest is
+	// its own card's, so it stays clean there); on its card again 22-26 s; off 26-28 s. Only with s47.signal.Instrument 1.
+	if(S47SignalInstrument::On()&&S47SignalBasis::On())for (int32 Source=0; Source<S47SignalBasis::Count; ++Source)
+	{
+		US47Audio* Receiver=NewObject<US47Audio>(GetTransientPackage());
+		Receiver->AddToRoot();Receiver->Unlock(false,false);
+		const FS47Profile& Profile=FS47Observing::Runs()[Source].P;
+		const FString Id=FString::Printf(TEXT("freeform-source-%d"),Source);
+		FS47Rx Card;Card.bPowered=true;Card.Frequency=Profile.F;Card.Gain=(Profile.Gain[0]+Profile.Gain[1])*.5;
+		Card.Bandwidth=(Profile.Bw[0]+Profile.Bw[1])*.5;Card.Azimuth=(Profile.Az[0]+Profile.Az[1])*.5;
+		TArray<float> Samples;Samples.SetNumZeroed(48000*28*2);
+		double Was=-1;
+		for (int32 F=0; F<48000*28; F+=800)
+		{
+			const double T=F/48000.;
+			FS47Rx Rx=Card;
+			if(T>=4&&T<10)Rx.Frequency=Profile.F+Profile.FTol*(1.+3.*FMath::Sin(UE_DOUBLE_PI*(T-4.)/6.));
+			else if(T>=10&&T<14)Rx.Bandwidth=FMath::Max(1.,Profile.Bw[0]-((Profile.Bw[1]-Profile.Bw[0])*.5+3.));
+			else if(T>=14&&T<18)Rx.Gain=FMath::Min(100.,Profile.Gain[1]+.8*FMath::Max(4.,(Profile.Gain[1]-Profile.Gain[0])*.5));
+			else if(T>=18&&T<22)Rx.Bandwidth=FMath::Min(100.,Profile.Bw[1]+1.5*(Profile.Bw[1]-Profile.Bw[0])*.5+6.);
+			if(T<26)
+			{
+				const S47SignalInstrument::FHeard H=S47SignalInstrument::Dials(Rx,Profile);
+				const double Now=Receiver->Ctx->CurrentTime();
+				const float C=S47SignalInstrument::Clear(S47SignalBasis::Clarity(Rx.Quality(Profile)),H,S47SignalInstrument::FMotion());
+				if(Was>=0)S47SignalBasis::Sounds(Source,Was,Now,0,C,[Receiver,Source,&H](const S47SignalBasis::FSound& X){S47SignalBasis::FSound Y=X;S47SignalInstrument::Shape(Y,Source,H);Receiver->Beep(Y.Hz,Y.Len,Y.Gain,0,Y.Wave);});
+				Was=Now;
+				S47SignalInstrument::FMonitor Shape;Shape.bSet=true;Shape.SignalMul=H.Signal;Shape.NoiseMul=H.Noise;Shape.Bandwidth=H.Bandwidth;Shape.bOwnNeighbour=true;
+				S47SignalInstrument::SetMonitor(Shape);
+				Receiver->MonitorReceiver(Rx,Profile,Id,S47SignalBasis::Swell(Source,Now,C),2);
+			}
+			else if(F==48000*26){Rx.bPowered=false;Receiver->MonitorReceiver(Rx,Profile,Id,1.,2);Receiver->ReceiverMonitorOff();}
+			Receiver->Ctx->Render(Samples.GetData()+F*2,800,2);Receiver->Ctx->Tick(1./60.);
+		}
+		bool Finite=true;double Peak=0,Energy=0,TailPeak=0;
+		for(int32 I=0;I<Samples.Num();++I)
+		{
+			const double V=Samples[I];Finite&=FMath::IsFinite(V);Energy+=V*V;
+			Peak=FMath::Max(Peak,FMath::Abs(V));
+			if(I>=48000*55)TailPeak=FMath::Max(TailPeak,FMath::Abs(V)); // Last half second.
+		}
+		const double Rms=FMath::Sqrt(Energy/Samples.Num());
+		const FString File=FString::Printf(TEXT("receiver_source_%d_instrument_card_detune_narrow_hot_wide_card_off.wav"),Source);
+		const bool Valid=Finite&&Rms>1e-6&&Peak<.95&&TailPeak<1e-7; // (the clipping is the front end's sound, never the file's)
+		const bool Saved=Valid&&SaveWave(Output/File,Samples);bOk&=Saved;
+		auto Result=MakeShared<FJsonObject>();Result->SetStringField(TEXT("name"),Id+TEXT("-instrument"));
+		Result->SetStringField(TEXT("source"),FS47Observing::Runs()[Source].Source);Result->SetStringField(TEXT("pattern"),S47SignalBasis::Words(Source,1.f,true));
+		Result->SetBoolField(TEXT("human_listening_verified"),false);Result->SetStringField(TEXT("file"),File);
+		Result->SetStringField(TEXT("graph"),TEXT("MonitorReceiver + S47SignalInstrument: on the card 0-4, frequency off and back 4-10, band too narrow 10-14, gain past the top 14-18, band too wide 18-22, on the card 22-26, off 26-28 seconds"));
+		Result->SetNumberField(TEXT("peak"),Peak);Result->SetNumberField(TEXT("rms"),Rms);
+		Result->SetNumberField(TEXT("off_tail_peak"),TailPeak);Result->SetBoolField(TEXT("ok"),Saved);
+		Results.Add(MakeShared<FJsonValueObject>(Result));
+		UE_LOG(LogS47SoundWorkshop,Display,TEXT("S47: receiver workshop %s instrument peak %.5f rms %.5f off %.9f %s"),*Id,Peak,Rms,TailPeak,Saved?TEXT("PASS"):TEXT("FAIL"));
 		Receiver->Ctx->Close();Receiver->RemoveFromRoot();
 	}
 	for (const FString& Error : Errors) UE_LOG(LogS47SoundWorkshop, Display, TEXT("S47: sound workshop: %s"), *Error);
