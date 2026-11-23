@@ -531,6 +531,68 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
   // Filled again into the same timeline: nothing of the one before is left.
   S47Script::Timeline(T,LS);
   Check(LS.Spans.Num()==T.Actions.Num()&&LS.Rows.Num()==7&&!LS.bInOrder&&LS.Clashes==2,TEXT("DIRECTOR-6: a timeline filled again has nothing of the one before"));
+  // DIRECTOR-MODE-01, step 5: this script, unsorted, played from 10 s: what is joined is named by its own rows
+  FS47ScriptCue Q;
+  S47Script::CueAt(T,10,Q);
+  TArray<int32> Joined;for(const FS47ScriptCue::FJoin& J:Q.Join)Joined.Add(J.Action);
+  Check(Joined==TArray<int32>({5,3,0,4})&&Q.Next==7&&Near2(Q.T,5)&&Near2(Q.Waited,5)&&Q.Wait==INDEX_NONE,
+   TEXT("DIRECTOR-7: played from a moment, what is under way is named by its own row (written out of order), the next step by its place in playing order"));
+ }
+ // DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): a preview played from a moment, as the
+ // script player puts it there (S47Script::CueAt), and a figure part way along its path (S47Script::FigureAt).
+ {
+  FS47Script C;C.Id=TEXT("test_cue");C.Name=TEXT("From a moment");
+  const auto Add=[&C](ES47ScriptAct Do,double At)->FS47ScriptAction&{FS47ScriptAction A;A.Do=Do;A.At=At;return C.Actions.Add_GetRef(A);};
+  const auto Pt=[](double X,double Z,double Up){FS47ScriptPoint P;P.X=X;P.Z=Z;P.Up=Up;P.bSet=true;return P;};
+  const FS47ScriptPoint Near=Pt(10,10,0),Far=Pt(20,10,2),Eye=Pt(10,10,1.7);
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Sound,0);A.Text=TEXT("thudSoft");A.Who=TEXT("here");}             // 0: at 0
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Figure,1);A.Kind=TEXT("pale");A.Path={Near,Far};A.Speed=1;A.Secs=6;} // 1: walks 10 m, 1 to 11, stands to 17
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Wait,2);A.Secs=5;}                                                // 2: holds 2 to 7
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,2);A.Path={Eye};A.Point=Far;A.Secs=6;A.In=.6;A.Out=.8;}      // 3: 7 to 14.4
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Toast,3);A.Text=TEXT("Wind.");A.Secs=4;}                          // 4: 8 to 12
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Dish,4);A.Az=200;A.El=12;A.Secs=0;}                               // 5: at 9, and it stays
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Fault,4);A.Kind=TEXT("power");}                                   // 6: at 9, the feeder cut
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Line,5);A.Who=TEXT("dale");A.Text=TEXT("Over.");}                 // 7: at 10
+  const auto Near2=[](double A,double B){return FMath::IsNearlyEqual(A,B,1e-9);};
+  FS47ScriptCue Q;
+  S47Script::CueAt(C,0,Q);
+  Check(Q.Next==0&&Q.T==0&&Q.Waited==0&&Q.Join.IsEmpty()&&Q.Wait==INDEX_NONE&&Q.At==0,TEXT("DIRECTOR-7: from 0 the run starts as it always has: nothing joined, the first step next"));
+  S47Script::CueAt(C,4,Q);
+  Check(Q.Wait==2&&Near2(Q.HoldLeft,3)&&Near2(Q.HoldStart,2)&&Near2(Q.T,2)&&Near2(Q.Waited,5)&&Q.Next==3&&Q.Join.Num()==1&&Q.Join[0].Action==1&&Near2(Q.Join[0].Into,3)&&!Q.Join[0].bLasting,
+   TEXT("DIRECTOR-7: from inside a wait it holds for what it has left (3 of 5 s), the figure out since 1 s is joined 3 s in, and the shot after the wait comes next"));
+  S47Script::CueAt(C,10,Q);
+  TArray<int32> Joined;for(const FS47ScriptCue::FJoin& J:Q.Join)Joined.Add(J.Action);
+  const bool bJoins=Joined==TArray<int32>({1,3,4,5,6})&&Near2(Q.Join[0].Into,9)&&Near2(Q.Join[1].Into,3)&&Near2(Q.Join[2].Into,2)&&!Q.Join[1].bLasting&&Q.Join[3].bLasting&&Q.Join[4].bLasting;
+  Check(bJoins&&Q.Next==7&&Near2(Q.T,5)&&Q.Wait==INDEX_NONE,
+   TEXT("DIRECTOR-7: from 10 s the figure (9 s in), the shot (3 s) and the line on the screen (2 s) are joined, the array turned for good and the feeder cut are put, the sound at 0 is not played again, and the line said at 10 s comes next"));
+  S47Script::CueAt(C,40,Q);
+  Joined.Reset();for(const FS47ScriptCue::FJoin& J:Q.Join)Joined.Add(J.Action);
+  Check(Near2(Q.At,17)&&Joined==TArray<int32>({5,6})&&Q.Next==8&&Near2(Q.T,12),TEXT("DIRECTOR-7: past its end it is held at its end (17 s): only what lasts is put, nothing is left to come"));
+  S47Script::CueAt(C,-3,Q);
+  Check(Q.At==0&&Q.Next==0&&Q.Join.IsEmpty(),TEXT("DIRECTOR-7: before 0 is 0"));
+  Check(Lasting(C.Actions[5])&&Lasting(C.Actions[6])&&!Lasting(C.Actions[4])&&!Lasting(C.Actions[3])&&[&]{FS47ScriptAction D=C.Actions[5];D.Secs=30;FS47ScriptAction O=C.Actions[6];O.Kind=TEXT("omen");return !Lasting(D)&&!Lasting(O);}(),
+   TEXT("DIRECTOR-7: what lasts once it has fired: the array turned with nothing to hold it (it stays) and the feeder cut, not an array held for its seconds nor a sign"));
+  {
+   // review of step 5: taken back to a moment, the feeder stands cut only from its Fault power on (before it, Seek gives back a cut the preview made)
+   bool bCut[5]={};const double Moment[5]={0,4,9,10,40};
+   for(int32 I=0;I<5;++I){S47Script::CueAt(C,Moment[I],Q);bCut[I]=FS47ScriptPlayer::CutsFeeder(C,Q);}
+   Check(!bCut[0]&&!bCut[1]&&!bCut[2]&&bCut[3]&&bCut[4],
+    TEXT("DIRECTOR-7: taken back to 0, 4 or 9 s the feeder cut at 9 s is still to come (the preview's own cut is given back), from 10 s and past the end it stands"));
+  }
+  // the figure: 10 m at 1 m/s from (10, 10) to (20, 10), rising 2 m, then 6 s standing
+  const FS47ScriptAction& Fig=C.Actions[1];
+  FS47ScriptPoint On;int32 Seg=0;double Left=0;
+  S47Script::FigureAt(Fig,3,On,Seg,Left);
+  const bool bWalking=Near2(On.X,13)&&Near2(On.Z,10)&&Near2(On.Up,.6)&&Seg==1&&Near2(Left,6);
+  S47Script::FigureAt(Fig,13,On,Seg,Left);
+  const bool bStanding=Near2(On.X,20)&&Near2(On.Up,2)&&Seg==2&&Near2(Left,3);
+  S47Script::FigureAt(Fig,0,On,Seg,Left);
+  const bool bStart=Near2(On.X,10)&&Seg==1&&Near2(Left,6);
+  S47Script::FigureAt(Fig,30,On,Seg,Left);
+  const bool bGone=Seg==2&&Left==0;
+  FS47ScriptAction Fast=Fig;Fast.Speed=10;
+  S47Script::FigureAt(Fast,1,On,Seg,Left);
+  Check(bWalking&&bStanding&&bStart&&bGone&&Near2(On.X,16),TEXT("DIRECTOR-7: a figure joined part way is where its walk has it (13 m along at 3 s, 0.6 m up), at its end standing what it has left (3 of 6 s at 13 s), gone once that is over, at most 6 m/s"));
  }
  return bAll;
 }

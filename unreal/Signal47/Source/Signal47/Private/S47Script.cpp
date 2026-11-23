@@ -278,6 +278,71 @@ double TickEvery(double Secs)
  return 600;
 }
 
+// ---- DIRECTOR-MODE-01, step 5: playing from a moment ----
+
+bool Lasting(const FS47ScriptAction& A)
+{
+ return (A.Do==ES47ScriptAct::Dish&&!(A.Secs>0))||(A.Do==ES47ScriptAct::Fault&&A.Kind==TEXT("power"));
+}
+
+void CueAt(const FS47Script& S,double At,FS47ScriptCue& Out)
+{
+ Out.Join.Reset();
+ Out.Next=0;Out.T=0;Out.Waited=0;Out.Wait=INDEX_NONE;Out.HoldLeft=0;Out.HoldStart=0;
+ FS47ScriptTimeline L;
+ Timeline(S,L);
+ const double P=FMath::Clamp(FMath::IsFinite(At)?At:0.,0.,L.End);
+ Out.At=P;
+ constexpr double Eps=1e-6;
+ // Each step whose moment has come by P (the timeline's Starts only grow in playing order): a wait is the player's to hold, what is
+ // still on is joined part way, what lasts is put as it is, and the rest is over and not played again.
+ int32 K=0;
+ for(;K<L.Spans.Num();++K)
+ {
+  const FS47ScriptSpan& Sp=L.Spans[K];
+  if(Sp.Start>=P-Eps)break; // still to come: the player fires it when its moment comes, as in any run
+  const FS47ScriptAction& A=S.Actions[Sp.Action];
+  if(A.Do==ES47ScriptAct::Wait)
+  {
+   Out.Waited+=FMath::Max(0.,A.Secs);
+   if(Sp.End>P+Eps){Out.Wait=Sp.Action;Out.HoldLeft=Sp.End-P;Out.HoldStart=Sp.Start;}
+   continue;
+  }
+  const bool bOn=Sp.End>P+Eps,bLast=!bOn&&Lasting(A);
+  if(bOn||bLast)Out.Join.Add({Sp.Action,P-Sp.Start,bLast});
+ }
+ Out.Next=K;
+ // The player's clock stands while a wait holds (at the wait's own At); otherwise it is the moment less every wait before it, so
+ // that the next step fires exactly at its Start.
+ Out.T=Out.Wait!=INDEX_NONE?S.Actions[Out.Wait].At:FMath::Max(0.,P-Out.Waited);
+}
+
+void FigureAt(const FS47ScriptAction& A,double Into,FS47ScriptPoint& At,int32& Seg,double& StandLeft)
+{
+ At=A.Path.Num()?A.Path[0]:FS47ScriptPoint();
+ Seg=A.Path.Num()?1:0;
+ StandLeft=FMath::Max(0.,A.Secs);
+ if(A.Path.IsEmpty())return;
+ const double Mps=FMath::Clamp(A.Speed,.2,6.); // as FS47ScriptPlayer::Fire holds it
+ double Way=Mps*FMath::Max(0.,FMath::IsFinite(Into)?Into:0.);
+ for(;Seg<A.Path.Num();++Seg)
+ {
+  const FS47ScriptPoint& From=A.Path[Seg-1];
+  const FS47ScriptPoint& To=A.Path[Seg];
+  const double Len=FVector2D::Distance(From.Road(),To.Road());
+  if(Way<Len)
+  {
+   const double K=Way/Len;
+   At=From;At.X=FMath::Lerp(From.X,To.X,K);At.Z=FMath::Lerp(From.Z,To.Z,K);At.Up=FMath::Lerp(From.Up,To.Up,K);
+   return;
+  }
+  Way-=Len;
+ }
+ // at its path's end, standing: what is left of the time is the time it has stood
+ At=A.Path.Last();
+ StandLeft=FMath::Max(0.,A.Secs-Way/Mps);
+}
+
 S47J::FObj ToJson(const FS47Script& S)
 {
  using namespace S47ScriptLocal;
