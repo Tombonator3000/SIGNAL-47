@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
+#include "S47Photo86.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 // D45-20261110 (D45-19): see S47Bodycam.h.
@@ -100,11 +101,15 @@ bool FS47Bodycam::HasGlow()
 	return Mpc && Mpc->GetVectorParameterByName(TEXT("BodyGlow"));
 }
 
-void FS47Bodycam::Write(UWorld* World, const FLinearColor& Lens, const FLinearColor& Cam, const FLinearColor& StampV, const FLinearColor& Glow)
+void FS47Bodycam::Write(UWorld* World, const FLinearColor& Lens, const FLinearColor& Cam, const FLinearColor& StampV, const FLinearColor& InGlow)
 {
 	static TWeakObjectPtr<UWorld> LastWorld;
 	static FLinearColor LastLens(0, 0, 0, 0), LastCam(0, 0, 0, 0), LastStamp(0, 0, 0, 0), LastGlow(0, 0, 0, 0);
 	if (!World) return;
+	// NOEDGEHALO-20261123 (S47Photo86.h): BodyGlow.y, every picture mode: M_WebTone reads the picture through its own mapping by day
+	// (the day grade's amount with s47.look.NoEdgeHalo 1); 0 at night, so the night is read exactly as before.
+	FLinearColor Glow = InGlow;
+	Glow.G = FS47Photo86::EdgeAlign();
 	if (LastWorld.Get() == World && Lens == LastLens && Cam == LastCam && StampV == LastStamp && Glow == LastGlow) return;
 	UMaterialParameterCollectionInstance* I = Collection() ? World->GetParameterCollectionInstance(Collection()) : nullptr;
 	if (!I) return;

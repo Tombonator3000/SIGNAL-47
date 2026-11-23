@@ -19,6 +19,17 @@ class AS47Web;
 // Switches: s47.look.Photo86 (default 1: the new day grade; 0: the picture exactly as before), s47.look.Photo86.Dev for trying values
 // without a rebuild ("Sat=1.3,Grain=.2,Tone1=.26": the table's names), s47.look.Photo86.Haze / .Bounce (the daylight's far haze and the
 // indoor bounce that go with the grade, S47Lighting.cpp; both follow the same Amount, so the night is as before).
+//
+// NOEDGEHALO-20261123 (Tom, 23 November 2026, playing 0.9.185: «er også blitt en omriss rundt fjell formasjoner og objekter litt
+// unna spiller»): a pale rim a few pixels wide where the ridges, dishes and poles meet the graded day sky. The material splits the
+// sky from the land by the scene depth, but the picture it grades did not lie on that depth: M_WebTone (film_tone.hlsl) read TSR's
+// output-resolution picture through the render-resolution scene buffer's mapping, so the picture was drawn 0.1-0.8 % too large
+// from the top-left corner (measured 0.993 across and 0.998 down at 1600 x 900 and 60 %: the render view 961 of a 968 buffer;
+// expected 1537/1544 across and 865/872 down at 2560 x 1440, 6 px at the horizon). Along every silhouette against the day sky a
+// strip of sky took the land branch (left pale and grey against the deep blue) and a strip of the object the sky's.
+// s47.look.NoEdgeHalo (default 1) has M_WebTone read the picture through its own mapping while the day grade is drawn, faded with
+// its amount (MPC_Body BodyGlow.y, written by FS47Bodycam::Write); 0: as in 0.9.185. At night the amount is 0: the picture and the
+// star sky are read exactly as before.
 struct SIGNAL47_API FS47Photo86
 {
 	struct FTable
@@ -44,6 +55,9 @@ struct SIGNAL47_API FS47Photo86
 	static float Bounce();
 	static float Leak();
 	static float Haze();
+	/** NOEDGEHALO-20261123: how far M_WebTone reads the picture through its own mapping, 0..1 (MPC_Body BodyGlow.y): the drawn amount
+	 *  with s47.look.NoEdgeHalo 1, otherwise 0. Exactly 0 at night. */
+	static float EdgeAlign();
 	/** Every frame from AS47Web::SetSkyLighting. */
 	static void Step(AS47Web* W, double Daylight);
 };
