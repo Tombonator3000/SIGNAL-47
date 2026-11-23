@@ -4,6 +4,7 @@
 
 class AActor;
 class UBoxComponent;
+class UMaterialInstanceDynamic;
 class UPostProcessComponent;
 class US47Main;
 class UStaticMeshComponent;
@@ -57,9 +58,33 @@ public:
 		FVector Centre = FVector(6.4, 0, -9.9); // town metres from the station's pivot: the canopy's middle
 		double RadiusM = 42, BlendM = 28;
 	};
-	/** Config/Props/gas_look.json read over the defaults: the flat keys are the shop's grade, "exterior" the forecourt's. False when
-	 *  it does not read (both keep the defaults; the forecourt off). */
-	static bool ReadFile(FLook& Out, FOutside& Outside, FString* Error = nullptr);
+	/** GAS-EXPOSURE-20261123 (GAS-STATION-LIFT-01: the room overexposed against Tom's targets): the shop brought down by its own
+	 *  light, not by the camera. The game's exposure is left as it is: a bias in the shop's volume would dim the star sky seen through
+	 *  the window with the room (Tom: «Ikke endre stjernehimmelen punktum»), and the game keeps its exposure fixed (FILMLOOK_OPPSKRIFT:
+	 *  a room too bright is fixed with its lamps). In the file's "exposure" object; the defaults are its values:
+	 *    Lamps: the ceiling tubes' lumens (gasInsideTubes' lamps in the shop's box shining down) times this;
+	 *    TubeColour: the colour those tubes shine (the file's [1, .88, .64] was more orange than the tubes' own glow);
+	 *    Glow: the tubes' own emissive (every tube of gasInsideTubes, the bay's too, as they share one material) times this;
+	 *    Cooler: the back wall cooler's glow (the station model's M_CoolerLit) and its lamp, times this.
+	 *  The bay's lamps, the storefront's spill on the pavement and every light outside keep the file's values. */
+	struct FExposure
+	{
+		double Lamps = .6, Glow = .4, Cooler = .5;
+		FVector TubeColour = FVector(1, .94, .78);
+	};
+	/** How much of FExposure is drawn now, 0..1 each: s47.look.GasExposure times s47.look.GasExposure.Lamps, .Colour and .Glow. */
+	struct FExposureK
+	{
+		double Lamps = 0, Colour = 0, Glow = 0;
+		bool operator==(const FExposureK& O) const { return Lamps == O.Lamps && Colour == O.Colour && Glow == O.Glow; }
+	};
+	static FExposureK ExposureStrength();
+	/** s47.look.GasExposure set (0..1; F10's before and after lines), and turned between 0 and 1: true when now on. Nothing saved. */
+	static void SetExposureMaster(double V);
+	static bool ToggleExposure();
+	/** Config/Props/gas_look.json read over the defaults: the flat keys are the shop's grade, "exterior" the forecourt's, "exposure"
+	 *  the shop's light (when asked for). False when it does not read (all keep the defaults; the forecourt off). */
+	static bool ReadFile(FLook& Out, FOutside& Outside, FString* Error = nullptr, FExposure* Exposure = nullptr);
 	/** The box in the station model's terms (Unreal cm, relative to the station's pivot) for a look: its min and max corners. */
 	static void BoxOf(const FLook& L, FVector& Min, FVector& Max);
 	/** The file reads (or the defaults stand, said so); every value in a sane range; the box inside the shop, pulled in from the
@@ -77,4 +102,16 @@ private:
 	int32 Builds = 0;
 	void Build(UStaticMeshComponent* Station);
 	void SetOn(bool bEnable);
+
+	// GAS-EXPOSURE-20261123: the file's exposure (read at the build), what was given to the lamps last and to which tubes, the cooler's
+	// own material instance on the station and its glow as imported
+	FExposure Exposure;
+	FExposureK Applied;
+	bool bAppliedOnce = false;
+	TWeakObjectPtr<UStaticMeshComponent> TubesFor, StationFor;
+	TWeakObjectPtr<UMaterialInstanceDynamic> CoolerMid;
+	FLinearColor CoolerBase = FLinearColor::Black;
+	int32 CoolerSlot = INDEX_NONE;
+	/** Every frame, cheap: gives the lamps and the cooler the look when the strength or the tubes changed (in Story, none). */
+	void StepExposure(UStaticMeshComponent* Station, bool bFree);
 };

@@ -8,6 +8,7 @@
 #include "S47Look86.h"
 #include "S47Main.h"
 #include "S47SaroClip.h"
+#include "S47StationLook.h"
 #include "S47StationSeam.h"
 #include "S47StreetLamps.h"
 #include "S47Walker.h"
@@ -45,6 +46,33 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
   const bool bOn = S47FabFactory::Toggle();
   Tell(true, bOn ? TEXT("FAB props on: the diesel generator, drums, cables, panels, pallet jack, wheelbarrow, crate and Caliche's dressing.") : S47FabFactory::PackPresent() ? TEXT("FAB props off: the old look.") : TEXT("FAB pack not here: the old look either way."), 4);
  });
+ // GAS-EXPOSURE-20261123 (GAS-STATION-LIFT-01): the gas station's shop brought down by its own light (S47StationLook.h FExposure), on and
+ // off in a group of its own; and the two framings of Tom's 1980s targets (town.json's gas-in-shop-night and gas-in-counter-night, 02:00)
+ // before and after, in that order, so -S47DevSweep=<dir> -S47DevSweepGroup="Gas station shop (M6)" gives the pairs and ends on.
+ E.AddFreeform(TEXT("Gas exposure"), TEXT("Gas station shop exposure: on / off"), TEXT("the shop's ceiling tubes, their glow and the cooler brought down, or as before (s47.look.GasExposure 1/0; .Lamps .Colour .Glow 0..1 in the console); nothing saved"), [this]
+ {
+  const bool bOn = FS47StationLook::ToggleExposure();
+  Tell(true, bOn ? TEXT("Gas station shop: the tubes down, whiter, their glow and the cooler's softer.") : TEXT("Gas station shop: the light as before."), 4);
+ });
+ {
+  static const TCHAR* const GasGroup = TEXT("Gas station shop (M6)");
+  struct FGasView { const TCHAR* Label; const TCHAR* Note; double X, Z, Yaw, Pitch; double Exposure; };
+  static const FGasView GasViews[] = {
+   { TEXT("Gas shop, the aisles: before"), TEXT("02:00 inside the door, looking over the aisles to the back (Tom's target_room); s47.look.GasExposure 0"), 7982.3, 2067.3, 2.19, -0.12, 0 },
+   { TEXT("Gas shop, the aisles: after"), TEXT("the same, s47.look.GasExposure 1"), 7982.3, 2067.3, 2.19, -0.12, 1 },
+   { TEXT("Gas shop, the counter: before"), TEXT("02:00 behind the aisles, looking at the counter and the night window (Tom's target_counter); s47.look.GasExposure 0"), 7980.7, 2076.6, -0.32, -0.2, 0 },
+   { TEXT("Gas shop, the counter: after"), TEXT("the same, s47.look.GasExposure 1"), 7980.7, 2076.6, -0.32, -0.2, 1 },
+  };
+  for (const FGasView& V : GasViews)
+   E.AddFreeform(GasGroup, V.Label, V.Note, [this, &V]
+   {
+    FS47StationLook::SetExposureMaster(V.Exposure);
+    FStage S; S.From = 2; S.To = 3.5; S.Area = TEXT("diner"); S.Yaw = V.Yaw; S.Pitch = V.Pitch;
+    const FVector2D At(V.X, V.Z);
+    S.Where = [At] { return At; };
+    Go(S, [this, &V] { After(1.2, [this, &V] { Tell(true, FString::Printf(TEXT("%s (s47.look.GasExposure %.0f)"), V.Label, V.Exposure), 8); }); });
+   });
+ }
  static const TCHAR* const Group = TEXT("Looks (M6)");
  const auto Log = [](const TArray<FString>& Lines) { for (const FString& L : Lines) UE_LOG(LogS47Looks, Display, TEXT("S47: M6 %s"), *L); };
  // Stand at a place given in the road's terms (as the relief probe's views are), at an hour, and look at another, Lift metres over the eye.
