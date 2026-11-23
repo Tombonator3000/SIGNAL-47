@@ -595,7 +595,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 	struct FB { const TCHAR* Name; const TCHAR* Label; const TCHAR* What; const TCHAR* Area; double Hour, FeetX, FeetZ, LookX, LookUp, LookZ; float Close; const TCHAR* Told; };
 	static const FB Lines23B[] = {
 		{ TEXT("fab23b-dispatch"), TEXT("Sheriff's dispatch: chair, fan, cable (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's dispatch room, looking at the spare chair by the north wall, the fan on the credenza and the cable by the radio rack: now and as before"),
-			TEXT("diner"), 11, 7981.6, 2110.3, 7977.75, -.9, 2109.05, 40.f, TEXT("the sheriff's dispatch: a spare chair, the fan on the credenza, a radio cable by the rack") },
+			TEXT("diner"), 11, 7981.6, 2110.3, 7977.5, -1.0, 2111.5, 40.f, TEXT("the sheriff's dispatch: a spare chair, the fan on the credenza, a radio cable by the rack") },
 		{ TEXT("fab23b-lobby"), TEXT("Sheriff's lobby: lamp, files, map roll, calendar (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's lobby, looking at the clerk desk and the file cabinets behind it: now and as before"),
 			TEXT("diner"), 11, 7982.4, 2101.6, 7978.9, -.7, 2100.0, 30.f, TEXT("the sheriff's lobby: a jointed lamp and files on the clerk desk, a map roll and a calendar block on the cabinets") },
 		{ TEXT("fab23b-corridor"), TEXT("Sheriff's corridor: pinboard (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's corridor, looking at the felt pinboard on its north wall: now and as before"),
@@ -603,7 +603,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 		{ TEXT("fab23b-radiator"), TEXT("Sheriff's corridor: radiator (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's corridor, looking east at the radiator under the street window: now and as before"),
 			TEXT("diner"), 11, 7980.6, 2106.2, 7983.58, -1.2, 2106.55, 30.f, TEXT("the sheriff's corridor: a cast-iron radiator under the street window") },
 		{ TEXT("fab23b-sheriff-front"), TEXT("Sheriff's front: trash can, call box (FAB 23 Nov B)"), TEXT("11:00 on the street in front of the sheriff's, looking at the stoop and the fire alarm call box: now and as before"),
-			TEXT("diner"), 11, 7991.0, 2103.0, 7986.0, -1.0, 2099.5, 35.f, TEXT("the sheriff's front: a trash can on the stoop, a fire alarm call box on the sidewalk") },
+			TEXT("diner"), 11, 7994.5, 2104.0, 7988.0, -1.0, 2099.5, 35.f, TEXT("the sheriff's front: a trash can on the stoop, a fire alarm call box on the sidewalk") },
 		{ TEXT("fab23b-sheriff-yard"), TEXT("Sheriff's back yard: tarp (FAB 23 Nov B)"), TEXT("16:00 in the sheriff's back yard, looking at the tarp on the ground: now and as before"),
 			TEXT("diner"), 16, 7966.0, 2109.0, 7966.0, -1.6, 2113.2, 40.f, TEXT("the sheriff's back yard: a wrinkled tarp spread on the ground") },
 		{ TEXT("fab23b-feed-office"), TEXT("Feed & Seed office: radiator, chair (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's office, looking at the radiator under the north window and the chair by the street wall: now and as before"),
@@ -611,7 +611,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 		{ TEXT("fab23b-feed-packing"), TEXT("Feed & Seed packing table: toolbox, tools, spool (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's packing room, looking at the packing table: now and as before"),
 			TEXT("diner"), 11, 7977.0, 2200.6, 7977.0, -.7, 2198.65, 35.f, TEXT("the Feed & Seed's packing table: a toolbox, hand tools laid out, a spool of wire") },
 		{ TEXT("fab23b-feed-store"), TEXT("Feed & Seed store and bay: cement, cable (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's store, looking at the cement sacks in the corner by the shop door: now and as before"),
-			TEXT("diner"), 11, 7972.5, 2211.0, 7974.45, -1.2, 2213.3, 35.f, TEXT("the Feed & Seed's store: cement sacks in the corner (the power cable is on the bay's pallets)") },
+			TEXT("diner"), 11, 7973.4, 2211.8, 7974.45, -1.2, 2213.3, 35.f, TEXT("the Feed & Seed's store: cement sacks in the corner (the power cable is on the bay's pallets)") },
 		{ TEXT("fab23b-feed-front"), TEXT("Feed & Seed front: mailbox, newspaper, can (FAB 23 Nov B)"), TEXT("11:00 on the street in front of the Feed & Seed, looking at the collection mailbox and the veranda: now and as before"),
 			TEXT("diner"), 11, 7992.0, 2204.0, 7987.5, -.8, 2202.0, 35.f, TEXT("the Feed & Seed's front: a blue collection mailbox, a newspaper and a can on the veranda") },
 		{ TEXT("fab23b-feed-back"), TEXT("Feed & Seed back wall: electrical box (FAB 23 Nov B)"), TEXT("16:00 behind the Feed & Seed, looking at the electrical box on the store's back wall: now and as before"),
