@@ -1,4 +1,5 @@
 #include "S47Night.h"
+#include "S47SaroWallWatch.h"
 #include "S47Moths.h"
 #include "S47EastWing.h"
 #include "S47EastWingSound.h"
@@ -1077,5 +1078,11 @@ bool US47Night::SelfTest(TArray<FString>& Lines)
 		TEXT("D45: the flashlight's toasts say where it charges (the hall dresser's charger) and where dry cells are sold"));
 	bOk &= S47FilmFace::SelfTest(Lines);
 	bOk &= FS47Album::SelfTest(Lines);
+	{
+		// WORLD-04 (22 November): the wall watch's comparison and Bilde16's hole (finishes drawn without the room's paint), by name
+		FString Why;
+		const bool bWatch = S47SaroWallWatch::SelfTest(Why);
+		Check(bWatch, bWatch ? FString(TEXT("WORLD-04: the SARO wall watch sees a change across Rest and calls Bilde16's hole by what hides it")) : TEXT("WORLD-04: SARO wall watch: ") + Why);
+	}
 	return bOk;
 }

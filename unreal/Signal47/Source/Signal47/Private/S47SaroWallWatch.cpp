@@ -10,13 +10,16 @@ namespace
  struct FPiece
  {
   FString Name, Mesh;
+  // WORLD-04 (22 November): the nearest node, itself or one over it, whose own flag hides it ("" when none): the culprit by name.
+  FString HiddenBy;
   bool bExists = false, bNode = false, bShown = false, bVisible = false, bHidden = false, bRegistered = false, bRender = false;
   int32 Triangles = 0, Materials = 0, NullMaterials = 0, Radius = 0;
   FString Line() const
   {
    if (!bExists) return Name + TEXT(": absent");
-   return FString::Printf(TEXT("%s: node %d shown %d visible %d hiddenInGame %d registered %d render %d tris %d materials %d null %d radius %dcm mesh %s"),
-    *Name, bNode, bShown, bVisible, bHidden, bRegistered, bRender, Triangles, Materials, NullMaterials, Radius, *Mesh);
+   return FString::Printf(TEXT("%s: node %d shown %d visible %d hiddenInGame %d registered %d render %d tris %d materials %d null %d radius %dcm mesh %s%s"),
+    *Name, bNode, bShown, bVisible, bHidden, bRegistered, bRender, Triangles, Materials, NullMaterials, Radius, *Mesh,
+    HiddenBy.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" hiddenBy %s"), *HiddenBy));
   }
   bool Same(const FPiece& O) const { return Line() == O.Line(); }
  };
@@ -30,7 +33,9 @@ namespace
   if (!W || !W->IsLoaded()) return S;
   S.Area = W->Area();
   const FS47Obj Annex = W->Obj(TEXT("annex.group"));
-  for (const TCHAR* Key : {TEXT("office:authoredRoom"), TEXT("saro:rooms:corridorFinishes"), TEXT("office:partitionRecordsWest"), TEXT("office:partitionRecords")})
+  // WORLD-04 (22 November): the operations room's own root too: the room's lower paint and both records partitions (Bilde16's hole)
+  // hang from it, the corridor finishes over the dado do not (FS47Office::Apply against FS47SaroRooms::Step).
+  for (const TCHAR* Key : {TEXT("office:authoredRoom"), TEXT("saro:rooms:corridorFinishes"), TEXT("office:partitionRecordsWest"), TEXT("office:partitionRecords"), TEXT("operations:room")})
   {
    FPiece P; P.Name = Key;
    const FS47Obj Obj = Annex ? Annex.Find(Key) : FS47Obj();
@@ -39,6 +44,13 @@ namespace
    if (N)
    {
     P.bNode = N->bVis; P.bShown = Obj.Shown();
+    for (int32 I = Obj.I, Depth = 0; Depth < 64; ++Depth)
+    {
+     const FS47WebNode* Up = W->Node(I);
+     if (!Up) break;
+     if (!Up->bVis) { P.HiddenBy = Up->Name.IsEmpty() ? FString::Printf(TEXT("N%d"), I) : Up->Name; break; }
+     I = Up->Parent;
+    }
     if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get()))
     {
      P.bVisible = C->IsVisible(); P.bHidden = C->bHiddenInGame; P.bRegistered = C->IsRegistered(); P.bRender = C->IsRenderStateCreated();
@@ -50,6 +62,18 @@ namespace
    S.Pieces.Add(P);
   }
   return S;
+ }
+ // WORLD-04 (Bilde16, 1 November 23:49): the finishes over the dado drawn while the room's lower paint or a records partition behind
+ // it is not, at SARO: the hole Tom saw. Empty when not so, otherwise what is missing and what hides it.
+ FString Hole(const FSnap& S)
+ {
+  const FPiece* Finish = S.Pieces.FindByPredicate([](const FPiece& P) { return P.Name == TEXT("saro:rooms:corridorFinishes"); });
+  if (S.Area != TEXT("saro") || !Finish || !Finish->bExists || !Finish->bShown) return FString();
+  FString Out;
+  for (const FPiece& P : S.Pieces)
+   if (P.bExists && P.Name != Finish->Name && P.Name != TEXT("operations:room") && !P.bShown)
+    Out += FString::Printf(TEXT("%s (hidden by %s) "), *P.Name, P.HiddenBy.IsEmpty() ? TEXT("its component") : *P.HiddenBy);
+  return Out;
  }
  // Empty when nothing changed, otherwise what.
  FString Diff(const FSnap& A, const FSnap& B)
@@ -69,6 +93,8 @@ namespace S47SaroWallWatch
   const FSnap Now = Take(Main);
   if (Now.Pieces.IsEmpty()) return;
   for (const FPiece& P : Now.Pieces) UE_LOG(LogTemp, Display, TEXT("S47: SARO wall watch %s (area %s) %s"), Phase, *Now.Area, *P.Line());
+  if (const FString Missing = Hole(Now); !Missing.IsEmpty())
+   UE_LOG(LogTemp, Warning, TEXT("S47: SARO wall watch %s: WORLD-04's hole: the corridor finishes drawn without %s"), Phase, *Missing);
   const TWeakObjectPtr<US47Main> Key(Main);
   if (FCString::Strcmp(Phase, TEXT("before rest")) == 0) { Before.FindOrAdd(Key) = Now; return; }
   if (const FSnap* Was = Before.Find(Key))
@@ -86,7 +112,7 @@ namespace S47SaroWallWatch
   Mark(Main, TEXT("F10 check"));
   FString Bad;
   for (const FPiece& P : Now.Pieces)
-   if (P.bExists && P.bNode && (!P.bVisible || P.bHidden || !P.bRegistered || !P.bRender || P.Triangles == 0 || P.NullMaterials > 0)) Bad += P.Name + TEXT(" ");
+   if (P.bExists && P.bNode && P.Name != TEXT("operations:room") && (!P.bVisible || P.bHidden || !P.bRegistered || !P.bRender || P.Triangles == 0 || P.NullMaterials > 0)) Bad += P.Name + TEXT(" ");
   FString Why;
   const bool bTest = SelfTest(Why);
   return (Bad.IsEmpty() ? FString(TEXT("SARO walls: every piece that should draw does")) : TEXT("SARO walls: NOT drawing: ") + Bad) + (bTest ? TEXT("; self-test ok") : TEXT("; self-test FAILED: ") + Why);
@@ -102,6 +128,15 @@ namespace S47SaroWallWatch
   if (Diff(A, B).IsEmpty()) { Why = TEXT("a hidden room was not noticed"); return false; }
   B = A; B.Pieces[0].Triangles = 40;
   if (Diff(A, B).IsEmpty()) { Why = TEXT("a mesh swap was not noticed"); return false; }
+  // WORLD-04: the finishes shown and the room's paint under a hidden root is the hole, named by what hides it; all shown is none.
+  FSnap H; H.Area = TEXT("saro");
+  FPiece Fin; Fin.Name = TEXT("saro:rooms:corridorFinishes"); Fin.bExists = Fin.bNode = Fin.bShown = true; H.Pieces.Add(Fin);
+  FPiece Room = P; Room.bShown = false; Room.HiddenBy = TEXT("operations:room"); H.Pieces.Add(Room);
+  if (!Hole(H).Contains(TEXT("hidden by operations:room"))) { Why = TEXT("the finishes without the room's paint were not called the hole"); return false; }
+  H.Pieces[1].bShown = true; H.Pieces[1].HiddenBy.Reset();
+  if (!Hole(H).IsEmpty()) { Why = TEXT("a whole wall was called a hole"); return false; }
+  H.Area = TEXT("road"); H.Pieces[1].bShown = false;
+  if (!Hole(H).IsEmpty()) { Why = TEXT("SARO hidden with its area was called a hole"); return false; }
   return true;
  }
 }
