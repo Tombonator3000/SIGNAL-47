@@ -87,11 +87,12 @@ private:
  };
  struct FShelfPart{TWeakObjectPtr<UStaticMeshComponent> C;TWeakObjectPtr<UMaterialInstanceDynamic> Mat;};
  static constexpr int32 BitsPerSpot=4;
- // the shelf: its place (Where -1 not tried, 0 the control room, 1 the cot), the board and brackets, the unseen box E is aimed at,
- // the parts each place shows
+ // the shelf: its place (Where -1 not placed yet, 0 the control room, 1 the cot), RoomTries the control room's measurements that found
+ // no clear wall (MaxTries of them hand it on to the cot, while there is one; without a cot the control room is measured again), Tries
+ // the cot's (MaxTries of them: no shelf), the board and brackets, the unseen box E is aimed at, the parts each place shows
  struct FShelfRig
  {
-  int32 Where=-1,Tries=0;bool bPlaced=false;
+  int32 Where=-1,RoomTries=0,Tries=0;bool bPlaced=false;
   FVector At=FVector::ZeroVector,N=FVector(1,0,0);
   FString Room;
   FS47Obj Pick;

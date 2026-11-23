@@ -642,30 +642,39 @@ bool FS47RoomDecor::PlaceShelf()
 {
  if(Rig.bPlaced)return true;
  // the control room first, over the filing cabinets; else at the head of the field cot
- FVector From,Toward;double Reach=0,Top=0;const TCHAR* Parent=nullptr;FString Room;
- if(Rig.Where<=0)
+ // (the control room is measured MaxTries times while it is drawn, a round apart (TryPlace, 1.5 s), before the cot is tried: a first
+ // measurement in the seconds after a load can meet a loose prop on the line or a collider not in yet; and while there is no cot to
+ // stand it by, the control room again)
+ FVector From,Toward,Along;double Reach=0,Top=0;
+ const bool bCot=Rig.RoomTries>=MaxTries&&CotWall(From,Toward,Reach,Along);
+ const TCHAR* const Parent=bCot?TEXT("ext.group"):TEXT("room.group");
+ const FString Room=bCot?TEXT("field cot's corner"):TEXT("control room");
+ if(bCot)
  {
-  Parent=TEXT("room.group");Room=TEXT("control room");
-  From=FVector(ShelfX,ShelfTopY+.15,ShelfZ);Toward=FVector(-1,0,0);Reach=ShelfReach;Top=ShelfTopY;
- }
- else
- {
-  FVector Along;
-  if(!CotWall(From,Toward,Reach,Along))return false;
-  Parent=TEXT("ext.group");Room=TEXT("field cot's corner");
   const double Floor=From.Y-CotFrameY;
   From-=Along*CotShelfBack;From.Y=Floor+CotShelfTop+.15;Top=Floor+CotShelfTop;
  }
+ else{From=FVector(ShelfX,ShelfTopY+.15,ShelfZ);Toward=FVector(-1,0,0);Reach=ShelfReach;Top=ShelfTopY;}
  const int32 P=ParentNode(Parent);
  if(P<0||!M->Web->ObjAt(P).Shown())return false;
  FVector At,N;FString Why;
  if(!Measure(From,Toward,Reach,ShelfW*.5-.02,.11,At,N,Why))
  {
-  UE_LOG(LogTemp,Display,TEXT("S47: room decor: no shelf in the %s: %s"),*Room,*Why);
-  if(Rig.Where<=0)Rig.Where=1; else ++Rig.Tries;
+  if(bCot)
+  {
+   // the cot's tries end it (TryPlace stops at MaxTries), as a frame's do
+   if(++Rig.Tries>=MaxTries){UE_LOG(LogTemp,Warning,TEXT("S47: room decor: no shelf at SARO, the control room and the %s tried: %s"),*Room,*Why);}
+   else{UE_LOG(LogTemp,Display,TEXT("S47: room decor: no shelf in the %s: %s"),*Room,*Why);}
+  }
+  else if(Rig.RoomTries<MaxTries)
+  {
+   // (said for the first MaxTries; after them, while there is no cot, the control room is measured again without a word)
+   ++Rig.RoomTries;
+   UE_LOG(LogTemp,Display,TEXT("S47: room decor: no shelf in the %s (%d of %d): %s"),*Room,Rig.RoomTries,MaxTries,*Why);
+  }
   return false;
  }
- if(Rig.Where<0)Rig.Where=0;
+ Rig.Where=bCot?1:0;
  At.Y=Top;Rig.At=At;Rig.N=N;Rig.Room=Room;
  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,CubePath);if(!Cube)return false;
  const FVector A=AlongOf(N),Up(0,1,0);
@@ -686,9 +695,9 @@ bool FS47RoomDecor::PlaceShelf()
  Rig.Board=Board;
  for(const double S:{-1.,1.})
  {
-  const FVector Side=A*(S*(ShelfW*.5-.08));
-  Fixed(S<0?TEXT("BracketWallL"):TEXT("BracketWallR"),At+Side+N*.006-Up*(ShelfT+.08),FVector(.012,.025,.16),0x30302e,.5f);
-  Fixed(S<0?TEXT("BracketArmL"):TEXT("BracketArmR"),At+Side+N*(ShelfD*.45)-Up*(ShelfT+.006),FVector(ShelfD*.85,.025,.012),0x30302e,.5f);
+  const FVector Side=A*(S*(ShelfW*.5-.08)); // (A is the viewer's left: S<0 the right-hand bracket)
+  Fixed(S<0?TEXT("BracketWallR"):TEXT("BracketWallL"),At+Side+N*.006-Up*(ShelfT+.08),FVector(.012,.025,.16),0x30302e,.5f);
+  Fixed(S<0?TEXT("BracketArmR"):TEXT("BracketArmL"),At+Side+N*(ShelfD*.45)-Up*(ShelfT+.006),FVector(ShelfD*.85,.025,.012),0x30302e,.5f);
  }
  // what E is aimed at: a box round the board and the things on it, never drawn
  UMaterialInstanceDynamic* PickMat=nullptr;
@@ -750,7 +759,9 @@ void FS47RoomDecor::ApplyShelf()
  {
   const FString& K=Shelf[I];
   if(K.IsEmpty())continue;
-  const FVector Base=Rig.At+Rig.N*.10+A*((I-1)*SpotStep); // on the board's top, its middle
+  // on the board's top, its middle; place 0 at the viewer's left as they face the wall (A, AlongOf, is their left), so the panel's
+  // LEFT / MIDDLE / RIGHT are where the things stand, and the first thing set down goes on the left
+  const FVector Base=Rig.At+Rig.N*.10+A*((1-I)*SpotStep);
   FShelfPart* Bits=Rig.Bits[I];
   if(K==TEXT("stone"))
   {
