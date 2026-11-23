@@ -1,4 +1,5 @@
 #include "S47FarmSite.h"
+#include "S47WeekCurve.h"
 #include "S47EconFollow.h"
 #include "S47Arroyo.h"
 #include "S47AnimalWarn.h"
@@ -495,7 +496,9 @@ void FS47FarmSite::Step(double Dt)
  if(Visit>=1&&Visit<=3)
  {
   const double Now=M->Freeform->Clock();
-  if(VisitUntil<=0)VisitUntil=VisitDeadline(Now);
+  // LOOP-CURVE-20261123 (s47.loop.FieldVisitHours, S47WeekCurve.h): a field visit (where the player walked out to) lets go sooner; in the
+  // 30-night proof of 0.9.193 week 4's in Caliche's street held the ground 22:00 to 01:00 and never came to anything. The marks' own as before.
+  if(VisitUntil<=0)VisitUntil=bField?S47WeekCurve::FieldVisitUntil(Now,VisitDeadline(Now),S47WeekCurve::FieldVisitHours()):VisitDeadline(Now);
   else if(Now>=VisitUntil)
   {
    const auto Tk=M->Freeform->Taken;

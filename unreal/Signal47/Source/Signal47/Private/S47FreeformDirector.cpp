@@ -1,4 +1,5 @@
 #include "S47FreeformDirector.h"
+#include "S47WeekCurve.h"
 #include "S47PhotoLoop.h"
 #include "S47TownSites.h"
 #include "S47Tripo5.h"
@@ -1705,7 +1706,7 @@ void FS47FreeformDirector::Step(double Dt)
  if(M->SkyVisitors)M->SkyVisitors->Step(Dt);
  const int32 Day=M->Freeform->Day();
  const bool bNight=Night();if(ExpireNightChoices(Day,bNight))Changed();
- if(SeenDay!=Day){SeenDay=Day;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;MinorLeft=MinorBudget=FMath::Min(Random.RandRange(R.MinorMin,R.MinorMax),4);int32 InvLo=R.InvestMin,InvHi=R.InvestMax;if(M->Freeform->RulesLive())R.InvestRange(Day,InvLo,InvHi);InvestLeft=FMath::Min(Random.RandRange(InvLo,InvHi),2);}SkyLeft=(Random.GetCurrentSeed()>>3)&1;NextAt=FMath::Max(ActiveTime+60,RestUntil);Changed();}
+ if(SeenDay!=Day){SeenDay=Day;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;MinorLeft=MinorBudget=FMath::Min(Random.RandRange(R.MinorMin,R.MinorMax),4);if(M->Freeform->RulesLive())MinorLeft=MinorBudget=S47WeekCurve::MinorBudgetFor(Day,MinorBudget); /* LOOP-CURVE-20261123 (s47.loop.WeekRiseQuiet): one small one fewer a day in weeks 3-4 */int32 InvLo=R.InvestMin,InvHi=R.InvestMax;if(M->Freeform->RulesLive())R.InvestRange(Day,InvLo,InvHi);InvestLeft=FMath::Min(Random.RandRange(InvLo,InvHi),2);}SkyLeft=(Random.GetCurrentSeed()>>3)&1;NextAt=FMath::Max(ActiveTime+60,RestUntil);Changed();}
  // The first shift's end is not a cue: what comes first after the routine job waits an ordinary interval from then, so that it does
  // not land in the same second as the payment, and does not race whatever the shift's last minute held (the normal journey's
  // S-03). A run whose fixture has just reset the scheduler (NextAt 0, TestLightsTonight) or a developer run is left as it is.
