@@ -422,9 +422,9 @@ void AS47HUD::Start()
 		// D45-20261110 (D45-14): the array fence's panel layout (counts, stretch within 10 %), and the fence as built when the kit is imported.
 		bOk &= S47ArrayFence::SelfTest(Lines);
 		if (Saro.IsValid() && S47ArrayFence::Audit(Saro.Get(), Lines) > 0) bOk = false;
-		// STORY-OUT-20261123: the Story evening's own fixtures (its pack, the personal car's bays and door, the takeaway); they need no
-		// prologue (none of these checks does: they all run before Boot) and go with FS47Evening. Its transport save (US47World) and the
-		// service truck's park pose are shared and move to a Freeform-side check first. Observing's are the four sources' table Freeform uses.
+		// STORY-OUT-20261123: the Story evening's own fixtures (its pack's scenarios, the personal car's bays, door and transport save, the
+		// takeaway); they need no prologue (none of these checks does: they all run before Boot) and go with FS47Evening. Its one check of
+		// shared code (a parked truck stands level) is also in S47Drive::SelfTest. Observing's are the four sources' table Freeform uses.
 		bOk &= FS47Evening::SelfTest(Lines);
 		bOk &= FS47Observing::SelfTest(Lines);
 		bOk &= FS47FreeformSession::SelfTest(Lines);
