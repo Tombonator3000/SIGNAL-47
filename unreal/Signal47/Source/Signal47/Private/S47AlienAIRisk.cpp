@@ -7,6 +7,7 @@
 #include "S47Observe.h"
 #include "S47TallOne.h"
 #include "S47PaleOne.h"
+#include "S47SmallOne.h"
 
 namespace
 {
@@ -145,11 +146,12 @@ namespace
 		return true;
 	}
 	// Feeds the brain one tick: through its senses (recording what it knew), or, replaying, from what another run knew at that tick.
-	void RiskFeed(FRiskBrain& B, int32 T, const FRiskIn& In, const FS47RoswellBrain::FWorld& W, FRiskKnew& Knew, const FRiskKnew* Replay)
+	// bOwner (ALIEN-OWNER-20261123): the step through the small one's one decision owner (FS47SmallOne::Tick), as FS47RoswellGroup asks it.
+	void RiskFeed(FRiskBrain& B, int32 T, const FRiskIn& In, const FS47RoswellBrain::FWorld& W, FRiskKnew& Knew, const FRiskKnew* Replay, bool bOwner = false)
 	{
 		if (Replay) { B.Decide(RiskDt, Replay->Obs[T], Replay->Rules[T], W); return; }
 		Knew.Obs.Add(B.Sense(In, W)); Knew.Rules.Add(FS47RoswellBrain::RulesOf(In));
-		B.Tick(RiskDt, In, W);
+		if (bOwner) FS47SmallOne::Tick(B, RiskDt, In, W); else B.Tick(RiskDt, In, W);
 	}
 
 	// ---------------- 1: a hidden player (a wall, the player behind it, a can landing on the near side) ----------------
@@ -164,7 +166,7 @@ namespace
 	// the near side, a metre and a half from where the hidden player may stand. bLeak (the control): the wall is glass and a sound
 	// comes from where the player is.
 	// Replay: decide from that run's knowing alone (ALIEN-AI-CONTRACT), the player's inputs still made but never handed to the brain.
-	FRiskWallRun RiskWallRun(ERiskMode Mode, int32 Seed, const FRiskHide& H, bool bLeak, const FRiskKnew* Replay = nullptr)
+	FRiskWallRun RiskWallRun(ERiskMode Mode, int32 Seed, const FRiskHide& H, bool bLeak, const FRiskKnew* Replay = nullptr, bool bOwner = false)
 	{
 		FRiskMap Map;
 		Map.Walls.Add({ FVector2D(-40, 6), FVector2D(40, 6), -1, false });
@@ -185,7 +187,7 @@ namespace
 			if (T >= 40 && T < 46) Sounds.Add(FRiskSound{ Can, .8 });
 			if (bLeak && T >= 20) Sounds.Add(FRiskSound{ In.PlayerFeet, 2. });
 			B.Offer(In, Sounds);
-			RiskFeed(B, T, In, W, Out.Knew, Replay);
+			RiskFeed(B, T, In, W, Out.Knew, Replay, bOwner);
 			Out.Rows.Add(RiskRowOf(B));
 			if (T == 19) Out.bKnew = B.bSeesPlayer && B.bHasPlayerMemory && B.LastKnownPlayer.Equals(Seen);
 			if (T >= 20) Out.bBlind &= !B.bSeesPlayer && !B.bPlayerSeesMe;
@@ -342,8 +344,8 @@ namespace
 	struct FRiskAiRow { S47AlienAI::EState State = S47AlienAI::EState::Lurk; double Heading = 0, Pace = 0, Low = 0, Shown = 1; bool bRun = false; FVector2D At = FVector2D::ZeroVector; };
 	// Four seconds in plain view twelve metres off (lamp on, not stared at), then sixteen with nothing between them to see by: the
 	// player at Hidden, looking along Gaze (radians). bLeak (the control): it can see the player all along.
-	// bOwner (ALIEN-OWNER-20261123): the Tall One through its one decision owner (FS47TallOne::Think), and the Pale One through its own
-	// (FS47PaleOne::Think), as FS47DevWaves calls them now.
+	// bOwner (ALIEN-OWNER-20261123): the Tall One through its one decision owner (FS47TallOne::Think), the Pale One and the small one
+	// through theirs (FS47PaleOne::Think, FS47SmallOne::Think), as FS47DevWaves calls them now.
 	TArray<FRiskAiRow> RiskAiRun(S47AlienAI::EKind K, int32 Night, const FVector2D& Hidden, double Gaze, S47AlienAI::EUse Use, bool bLeak, bool bOwner = false)
 	{
 		using namespace S47AlienAI;
@@ -366,7 +368,8 @@ namespace
 			S.bCanSee = bPlain || bLeak;
 			S.Night = Night;
 			const FIntent I = bOwner && K == EKind::Tall ? FS47TallOne::Think(B, Mem, S, At, Player, Yaw, Use, Dt)
-				: bOwner && FS47PaleOne::Owns(K) ? FS47PaleOne::Think(B, Mem, S, At, Player, Yaw, Use, Dt) : Think(B, K, Observed(Mem, K, S, At, Player, Yaw, Use), Use, Dt);
+				: bOwner && FS47PaleOne::Owns(K) ? FS47PaleOne::Think(B, Mem, S, At, Player, Yaw, Use, Dt)
+				: bOwner && FS47SmallOne::Owns(K) ? FS47SmallOne::Think(B, Mem, S, At, Player, Yaw, Use, Dt) : Think(B, K, Observed(Mem, K, S, At, Player, Yaw, Use), Use, Dt);
 			Yaw = I.Heading;
 			At += FVector2D(FMath::Cos(I.Heading), FMath::Sin(I.Heading)) * I.Pace * Profile(K).Pace * 2. * Dt;
 			Rows.Add({ B.State, I.Heading, I.Pace, I.Low, I.Shown, I.bRun, At });
@@ -1057,8 +1060,8 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 	}
 	{
 		// One decision owner per figure: each figure listed once, one owner each; INVASION and the stillness rule's break (A17, Tom 22
-		// November) the named exceptions, and no other (INVASION in three rows since ALIEN-OWNER-20261123: the Tall One's and the Pale One's,
-		// each through its owner, and the other kinds'); the rest listed.
+		// November) the named exceptions, and no other (INVASION in four rows since ALIEN-OWNER-20261123: the Tall One's, the Pale One's and
+		// the small ones', each through its owner, and the other kinds'); the rest listed.
 		const TConstArrayView<S47Observe::FOwner> Rows = S47Observe::Owners();
 		bool bOnce = true, bOwned = true, bNamedInvasion = false, bNamedStill = false, bNamedOther = false;
 		int32 Named = 0, Behind = 0, Old = 0, FieldNamed = 0, Field = 0;
@@ -1088,8 +1091,8 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 			default: ++Old; OldList += (OldList.IsEmpty() ? TEXT("") : TEXT("; ")) + FString(Rows[I].Figure); break;
 			}
 		}
-		Check(bOnce && bOwned && Named == 4 && bNamedInvasion && bNamedStill && !bNamedOther && Behind >= 6 && Field == 2 && FieldNamed == Field,
-			FString::Printf(TEXT("C owners: one decision owner per row (%d rows, each once): %d behind the contract, INVASION (its three rows) and the stillness rule's break (A17) the two named exceptions, %d on the old path: %s; the site visit's %d figures name the visit's reads round them as old, lenient or visual only (%d)"), Rows.Num(), Behind, Old, *OldList, Field, FieldNamed));
+		Check(bOnce && bOwned && Named == 5 && bNamedInvasion && bNamedStill && !bNamedOther && Behind >= 7 && Field == 2 && FieldNamed == Field,
+			FString::Printf(TEXT("C owners: one decision owner per row (%d rows, each once): %d behind the contract, INVASION (its four rows) and the stillness rule's break (A17) the two named exceptions, %d on the old path: %s; the site visit's %d figures name the visit's reads round them as old, lenient or visual only (%d)"), Rows.Num(), Behind, Old, *OldList, Field, FieldNamed));
 	}
 
 	// ================= ALIEN-OWNER-20261123: one decision owner per figure, the Tall One first (FS47TallOne) =================
@@ -1393,6 +1396,70 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bOne && Roles == 3 && bVisit && bWatch && bInvasion && Staged >= 1 && bStagedOld && bStill,
 			FString::Printf(TEXT("P owners: the Pale One has one decision owner (FS47PaleOne) in its %d roles (a visit %d and the watcher %d behind the contract, INVASION %d the named exception); its %d mission figure on the old path; the stillness rule's break still named %d"), Roles, bVisit ? 1 : 0, bWatch ? 1 : 0, bInvasion ? 1 : 0, Staged, bStill ? 1 : 0));
+	}
+
+	// ================= ALIEN-OWNER-20261123: the small one's one decision owner (FS47SmallOne) =================
+	{
+		// S1 its Roswell role through its owner: FS47SmallOne::Tick is the brain's own step, tick for tick (test 1's wall run: curious and
+		// hunting, three seeds, the player hidden behind the wall and in plain view, and the glass control).
+		FString Bad;
+		for (const ERiskMode Mode : Modes) for (const int32 Seed : Seeds) for (const bool bLeak : { false, true })
+		{
+			const FString D = RiskFirstDiff(RiskWallRun(Mode, Seed, FRiskHide(), bLeak).Rows, RiskWallRun(Mode, Seed, FRiskHide(), bLeak, nullptr, true).Rows);
+			if (!D.IsEmpty() && Bad.IsEmpty()) Bad = FString::Printf(TEXT("%s, seed %d, glass %d: %s"), FRiskBrain::ModeName(Mode), Seed, bLeak ? 1 : 0, *D);
+		}
+		Check(Bad.IsEmpty(), Bad.IsEmpty() ? FString(TEXT("S1 the small one's Roswell role through its owner (FS47SmallOne::Tick): the same answers as the brain's own step, tick for tick (curious and hunting, 3 seeds, wall and glass)"))
+			: FString::Printf(TEXT("S1 the small one's owner parts from its Roswell brain's own step: %s"), *Bad));
+	}
+	{
+		// S2 its watcher and INVASION roles through the same owner: FS47SmallOne::Think is S47AlienAI::Think on S47AlienAI::Observed, tick for
+		// tick; the watcher still cannot tell where the unseen player is, and INVASION's figure still can (the named exception).
+		using namespace S47AlienAI;
+		const FVector2D WestAt(-6, 10), EastAt(15, -9);
+		FString Bad;
+		for (const int32 Night : { 3, 6 }) for (const FVector2D& At : { WestAt, EastAt })
+		{
+			const FString D = RiskAiFirstDiff(RiskAiRun(EKind::Small, Night, At, 1., EUse::Freeform, false, false), RiskAiRun(EKind::Small, Night, At, 1., EUse::Freeform, false, true));
+			if (!D.IsEmpty() && Bad.IsEmpty()) Bad = FString::Printf(TEXT("watcher, night %d: %s"), Night, *D);
+		}
+		for (const FVector2D& At : { WestAt, EastAt })
+		{
+			const FString D = RiskAiFirstDiff(RiskAiRun(EKind::Small, 0, At, 1., EUse::Invasion, false, false), RiskAiRun(EKind::Small, 0, At, 1., EUse::Invasion, false, true));
+			if (!D.IsEmpty() && Bad.IsEmpty()) Bad = FString::Printf(TEXT("INVASION: %s"), *D);
+		}
+		const bool bWatcherBlind = RiskAiFirstDiff(RiskAiRun(EKind::Small, 6, WestAt, 1., EUse::Freeform, false, true), RiskAiRun(EKind::Small, 6, EastAt, 1., EUse::Freeform, false, true)).IsEmpty();
+		const bool bInvasionKnows = !RiskAiFirstDiff(RiskAiRun(EKind::Small, 0, WestAt, 1., EUse::Invasion, false, true), RiskAiRun(EKind::Small, 0, EastAt, 1., EUse::Invasion, false, true)).IsEmpty();
+		Check(Bad.IsEmpty() && bWatcherBlind && bInvasionKnows && FS47SmallOne::Owns(EKind::Small) && !FS47SmallOne::Owns(EKind::Pale)
+			&& FS47SmallOne::RoleOf(EUse::Invasion) == FS47SmallOne::ERole::Invasion && FS47SmallOne::RoleOf(EUse::Freeform) == FS47SmallOne::ERole::Watch,
+			Bad.IsEmpty() ? FString::Printf(TEXT("S2 the small one's watcher and INVASION roles through its owner: the same answers tick for tick; the watcher blind to the unseen player %d, INVASION's named exception still knows %d"), bWatcherBlind ? 1 : 0, bInvasionKnows ? 1 : 0)
+				: FString::Printf(TEXT("S2 the small one's owner parts from the shared brain's own call: %s"), *Bad));
+	}
+	{
+		// S3 the lesson at a small ones' visit: the player's stillness passes them only while someone is out and none of them sees the player
+		// (one looking straight at them: not taught); the old read was someone out, whatever they saw.
+		Check(FS47SmallOne::PassesStill(2, 0) && FS47SmallOne::PassesStill(1, 0) && !FS47SmallOne::PassesStill(2, 1) && !FS47SmallOne::PassesStill(1, 1) && !FS47SmallOne::PassesStill(0, 0),
+			TEXT("S3 the small ones' lesson (lamp off and still, they pass) is taught only while one is out and none of them sees the player with its own eyes"));
+	}
+	{
+		// S owners: every row for the small ones where they decide for themselves is FS47SmallOne's, one for each of its roles (its Roswell
+		// role and the watcher behind the contract, INVASION the named exception); its staged scenes on the old path, not its owner's; no
+		// other row names FS47SmallOne.
+		const TConstArrayView<S47Observe::FOwner> Rows = S47Observe::Owners();
+		bool bOne = true, bRoswell = false, bWatch = false, bInvasion = false, bStagedOld = true;
+		int32 Roles = 0, Staged = 0;
+		for (const S47Observe::FOwner& R : Rows)
+		{
+			const FString Figure(R.Figure), Owner(R.Owner);
+			const bool bSmall = Figure.StartsWith(TEXT("the small one")), bSmallOwner = Owner.StartsWith(TEXT("FS47SmallOne"));
+			if (!bSmall) { bOne &= !bSmallOwner; continue; }
+			if (R.Path == S47Observe::EPath::Old) { ++Staged; bStagedOld &= !bSmallOwner; continue; }
+			++Roles; bOne &= bSmallOwner;
+			if (Figure.Contains(TEXT("(Roswell)"))) bRoswell = R.Path == S47Observe::EPath::Contract;
+			else if (Figure.Contains(TEXT("watcher"))) bWatch = R.Path == S47Observe::EPath::Contract;
+			else if (Figure.Contains(TEXT("INVASION"))) bInvasion = R.Path == S47Observe::EPath::Named;
+		}
+		Check(bOne && Roles == 3 && bRoswell && bWatch && bInvasion && Staged >= 3 && bStagedOld,
+			FString::Printf(TEXT("S owners: the small ones have one decision owner (FS47SmallOne) in their %d roles (Roswell %d and the watcher %d behind the contract, INVASION %d the named exception); their %d staged scenes on the old path"), Roles, bRoswell ? 1 : 0, bWatch ? 1 : 0, bInvasion ? 1 : 0, Staged));
 	}
 	return bOk;
 }

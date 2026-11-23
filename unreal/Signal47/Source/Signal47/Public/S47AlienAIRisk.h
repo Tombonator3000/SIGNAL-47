@@ -40,6 +40,11 @@
 // brain's own call (INVASION keeps the true reading); the owners' list has the Pale One under FS47PaleOne in its three roles, the feed
 // store's on the old path, and the stillness rule's break still its own named exception.
 //
+// ALIEN-OWNER-20261123 (S47SmallOne.h), lines "alien-ai-risk: S...": the small ones' owner (FS47SmallOne). Its Roswell role through it is
+// the brain's own step, tick for tick (test 1's wall run); as Freeform's watcher and in INVASION it is the shared brain's own call
+// (INVASION keeps the true reading); a visit's lesson "lamp off and still, they pass" is taught only while none of them sees the player;
+// the owners' list has the small ones under FS47SmallOne in their three roles, their staged scenes on the old path.
+//
 // Kept on purpose, and pinned here so that changing them is a decision: a figure knows when it is looked at though it does not see
 // the player (FS47RoswellBrain::bPlayerSeesMe: «they run when they are seen», S47Stare), and INVASION's figures know where the player
 // is (S47AlienAI::Begin: they came for him).

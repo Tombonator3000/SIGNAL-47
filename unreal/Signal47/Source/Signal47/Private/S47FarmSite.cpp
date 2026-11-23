@@ -15,6 +15,7 @@
 #include "S47TrailCamera.h"
 #include "S47Aftermath.h"
 #include "S47PaleBody.h"
+#include "S47SmallOne.h"
 #include "S47Three.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
@@ -936,7 +937,16 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    }
   }
   // N1110 (N1110-6): the rule, taught once: lamp off and still, and the small one loses the player and looks past (the field record is the proof it was learned)
-  StillHeld=bNothingToGoOn&&Visit==2&&!G->Individuals().IsEmpty()?StillHeld+Dt:0.;
+  // ALIEN-OWNER-20261123 (S47SmallOne.h): taught only while none of them sees the player with its own eyes («it is looking past me» is
+  // then true); s47.alien.SmallOwner 0: by the player's stillness alone, someone out
+  bool bStillPasses=false;
+  if(bNothingToGoOn&&Visit==2)
+  {
+   const auto V=G->Individuals();
+   int32 Seeing=0;for(const auto& I:V)Seeing+=I.bSees?1:0;
+   bStillPasses=FS47SmallOne::On()?FS47SmallOne::PassesStill(V.Num(),Seeing):!V.IsEmpty();
+  }
+  StillHeld=bStillPasses?StillHeld+Dt:0.;
   if(StillHeld>=5.&&M->Freeform&&!M->Freeform->HasFinding(TEXT("rule-still-held")))
   {
    if(M->UI)M->UI->Thought(TEXT("It has lost me. The lamp is off, I am standing still, and it is looking past me."),5.f);
