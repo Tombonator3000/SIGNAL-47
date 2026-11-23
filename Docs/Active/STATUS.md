@@ -6,6 +6,18 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 02:18 (d181), versjon 0.9.181
+
+- **Spenningskurven (Toms beslutning 22. nov):** uke 1 får to tegn hver natt på SARO også i det tomme tidsrommet 00:00–02:00, lys over parabolene og figuren ved antennene oftere; på morgenen dag 8, 15 og 22 kommer et telex fra Ward. Bortføring ute først fra natt 8, under tak og på SARO først fra natt 15; en nektet bortføring ender i lettelse. Figuren i skjermkanten oftere for hver uke (`s47.loop.WeekCurve`, `WeekCurveGates`, `WeekCurveScreen`, alle på).
+- **Fotoløkka:** +$10 for sammenheng (motiv og kjent landemerke, én gang per natteark), betaling ved henting, smalere peiling etter to bomturer, og en harmløs hendelse å kjøre ut til (`s47.photo.*`).
+- **Rom 6** på motellet åpner etter uke 3 med en nøkkel fra Caliche; Reyes' rom med sporene hans, bare hint (`s47.motel.Room6`).
+- **Skrekkidé 11 og 10:** på SARO er noe flyttet når du kommer tilbake (stol, skuff, svake fotspor), aldri mens du ser; etter en bortføring kan én ekstra, utydelig ramme komme ut av fremkallingstanken, eller et glimt i søvnen (`s47.horror.Moved`, `Glimpse`).
+- **Notatboka:** NOW har ett stort «gjør dette», og boka blir mer urolig utover uka (kafferinger, skjelven skrift) (`s47.notebook.DoThis`, `Unease`).
+- **Lyd:** klør på tak og blikk, dobbelt hjerteslag og død CB i scenario L, M og N (Toms ja 22. nov).
+- **Fjell og bakke med egne eiendeler:** FAB-steiner og palett ved fjellfoten. Bakkematerialet ved gården kompilerte ikke og er tatt ut til skriptet er rettet.
+- Parabolen (AnyMachine) er bygget men står av til Tom avgjør størrelsen; Jeep 2 runde 15 er importert.
+- Prøver før gate: selvtest 0 feil, «Natt én» 163/163, feltjakten, stillhet inne 54/54, gården 28/28, vannkaret 22/22. Prøven av romvesener i spill og gipsavstøpningen rettet til d182. Full gate PASS. Leveringen stoppet to ganger (et bakkemateriale som ikke kompilerte; for lite disk etter det) og ble kjørt på nytt. Ikke spilt av menneske.
+
 ## Installert 22. november kl. 23:30 (d180), versjon 0.9.180
 
 - **Toms svar 22. nov kl. 20:50:** Serling-fortelleren og stemmene stack, stanton og ensemble (kloner av virkelige personer) er fjernet, både filer og kodestier; replikkene står som tekst. `radiocast` beholdes (CC0-donorer og egne stemmer). Golferens navn er byttet med «a veteran of forty-six» i radio, avis og dinerens radio. «Still there? Over.» er strøket. Skjulet i arkivrommet står i nisjen bak kartoteket (`s47.hide.RecordsNook`), ingen ny dør. Den tvungne forsvinningen dag 15–20 er av (`s47.late.ForcedPost 0`). Stillhetsregelen er navngitt unntak fra sansereglene.
