@@ -138,7 +138,7 @@ void FS47IndoorDread::AfterTaken()
  TakenGlimpse->Taken(); // HORROR-IDEAS-20261106-10
 }
 
-void FS47IndoorDread::Slept(double Seconds){TakenGlimpse->Slept(Seconds);} // HORROR-IDEAS-20261106-10
+void FS47IndoorDread::Slept(double Seconds){TakenGlimpse->Slept(Seconds);MovedThings->Slept();} // HORROR-IDEAS-20261106-10; -11: what a visit owed, laid while the player slept (S47SaroDisturbed)
 
 void FS47IndoorDread::SurvivedFlood(const FVector& At,const FString& Area,int32 Who,const FString& Title)
 {
