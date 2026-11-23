@@ -40,6 +40,38 @@ def z_back(r):
     return z_front(r) - SHELL
 
 
+# The reflector as built: a 48-segment lathe of these rings (front, rolled lip, back). Its faces are
+# flat chords of the paraboloid (up to 5 mm off it), so parts on the back follow the faceted surface.
+SHELL_SEGS = 48
+RINGS = (0.0, 0.35, 0.70, 1.05, 1.40, 1.70, 2.0)
+LIP = ((2.035, RIM_Z + 0.004), (2.04, RIM_Z - 0.035), (1.985, RIM_Z - 0.04))   # top, outer, back curl
+BACK = [(r, z_back(r)) for r in RINGS[:-1]] + [LIP[2]]                        # back face, centre to curl
+# How far parts sit into the 12 mm panel: no light gap behind them, never through the front. Two
+# depths, so the tops of crossing parts are never coplanar (QA z-fight eps is 1 mm).
+EMBED_RIB = 0.003      # the 16 radial ribs
+EMBED_DEEP = 0.006     # the ring rib and the hub drum (both cross the radial ribs)
+
+
+def profile_z(prof, r):
+    """z of an (r, z) polyline with rising r, clamped at the ends."""
+    for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
+        if r <= r1:
+            return z0 + (z1 - z0) * max(0.0, r - r0) / (r1 - r0)
+    return prof[-1][1]
+
+
+def back_z(x, y):
+    """Height of the reflector's faceted back at (x, y). Each lathe segment is a flat trapezoid, so its
+    height follows the distance along the segment's bisector (scaled to the profile's ring radius)."""
+    rho = math.hypot(x, y)
+    if rho < 1e-9:
+        return BACK[0][1]
+    da = 2 * math.pi / SHELL_SEGS
+    a = math.atan2(y, x) % (2 * math.pi)
+    mid = (math.floor(a / da) + 0.5) * da
+    return profile_z(BACK, rho * math.cos(a - mid) / math.cos(da / 2))
+
+
 def pose(az_deg, el_deg):
     """The game's Dish.matrices in Blender terms: base, azimuth and elevation frames."""
     base = Matrix.Identity(4)
@@ -312,15 +344,16 @@ def build(seed=1986):
         p = Vector((x, y, 0.335))
         nut(base, p, (0, 0, 1), 0.028, 0.03, 'bolt', rng)
         cylinder(base, p, p + Vector((0, 0, 0.055)), 0.013, 6, 'bolt', drop=True)
-    v, f, _ = lathe([(0, 0.335), (0.50, 0.335), (0.50, 0.36), (0.44, 0.36), (0.44, 0.58),
-                     (0.47, 0.58), (0.47, 0.62), (0, 0.62)], 20)
+    v, f, _ = lathe([(0, 0.333), (0.50, 0.333), (0.50, 0.36), (0.44, 0.36), (0.44, 0.58),
+                     (0.47, 0.58), (0.47, 0.62), (0, 0.62)], 20)   # drum bottom 2 mm into the plate
     base.add(v, f, 'steel_grey')
     for k in range(8):   # gussets from plate to drum
         a = math.radians(22.5 + 45 * k)
         d = Vector((math.cos(a), math.sin(a), 0))
         s = Vector((-d.y, d.x, 0)) * 0.006
         p_in, p_out = d * 0.43, d * 0.58
-        pts = [p_in + Vector((0, 0, 0.335)), p_out + Vector((0, 0, 0.335)), p_in + Vector((0, 0, 0.55))]
+        # foot 4 mm into the plate, 2 mm below the drum's bottom (was coplanar with it at 0.335: QA z-fight)
+        pts = [p_in + Vector((0, 0, 0.331)), p_out + Vector((0, 0, 0.331)), p_in + Vector((0, 0, 0.55))]
         verts = [tuple(p - s) for p in pts] + [tuple(p + s) for p in pts]
         base.add(verts, [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], 'steel_grey')
     # azimuth drive (fixed): gearbox on the drum's east side, pinion up into the turning ring gear
@@ -332,8 +365,9 @@ def build(seed=1986):
     cylinder(base, (0.61, -0.36, 0.49), (0.61, -0.39, 0.49), 0.058, 12, 'steel_grey')   # brake
     box(base, (0.57, -0.26, 0.555), (0.65, -0.16, 0.60), 'motor_grey', drop=True)        # terminal box
     box(base, (0.44, 0.09, 0.56), (0.50, 0.15, 0.61), 'junction_grey', drop=True)       # limit switch
-    # conduit: out of the drum on the west side, over the foot and down into the ground
-    tube(base, [(-0.43, 0.15, 0.44), (-0.58, 0.15, 0.44), (-0.70, 0.15, 0.40), (-0.78, 0.15, 0.345),
+    # conduit: out of the drum on the west side, over the foot and down into the ground; it starts 4 cm
+    # into the drum (from 1 cm, which LOD1's decimation lost: the conduit hung loose)
+    tube(base, [(-0.40, 0.15, 0.44), (-0.58, 0.15, 0.44), (-0.70, 0.15, 0.40), (-0.78, 0.15, 0.345),
                 (-0.86, 0.15, 0.33), (-0.905, 0.15, 0.28), (-0.91, 0.15, 0.15), (-0.91, 0.15, -0.20)],
          circle(0.022, 8), 'conduit')
     cylinder(base, (-0.425, 0.15, 0.44), (-0.465, 0.15, 0.44), 0.034, 8, 'conduit', drop=True)  # gland
@@ -358,7 +392,8 @@ def build(seed=1986):
         beam(azim, (sx * 0.30, 0, 1.28), (sx * 1.10, 0, zc - 0.31), 0.22, 0.08, 'steel_grey', up=(0, 0, 1))
         # broad cheek plates under the bearings (the sheet's yoke ears), clear of the reflector's sweep
         box(azim, (min(sx * 1.08, sx * 1.22), -0.16, zc - 0.36), (max(sx * 1.08, sx * 1.22), 0.16, zc - 0.13), 'steel_grey')
-        box(azim, (min(sx * 1.07, sx * 1.23), -0.13, zc - 0.14), (max(sx * 1.07, sx * 1.23), 0.13, zc - 0.085), 'steel_grey')
+        # cap 5 mm inside the bearing's ends each side (its ends were coplanar with the bearing's: z-fight on the ears)
+        box(azim, (min(sx * 1.075, sx * 1.225), -0.13, zc - 0.14), (max(sx * 1.075, sx * 1.225), 0.13, zc - 0.085), 'steel_grey')
         # bearing: a tube the axle runs through (bore 72 mm, axle 65 mm)
         v, f, _ = lathe([(0.072, 0.0), (0.11, 0.0), (0.11, 0.16), (0.072, 0.16), (0.072, 0.0)], 14)
         azim.add(v, f, 'steel_grey', frame((sx * 1.07, 0, zc), (sx * 1.23, 0, zc)))
@@ -381,8 +416,9 @@ def build(seed=1986):
     ly = -0.42
     for sx in (-1, 1):
         box(azim, (sx * 0.20 - 0.006, ly - 0.03, 0.08), (sx * 0.20 + 0.006, ly + 0.03, 1.62), 'steel_grey')
-        for zz in (0.20, 1.10):
-            box(azim, (sx * 0.20 - 0.02, ly + 0.03, zz - 0.02), (sx * 0.20 + 0.02, -0.29, zz + 0.02), 'steel_grey')
+        for zz in (0.20, 1.10):   # standoffs clamp round the stile (they only met its face: LOD1 came loose);
+            # 5 cm tall, so their faces clear the 4 cm cage band that starts inside them at 1.10
+            box(azim, (sx * 0.20 - 0.02, ly - 0.01, zz - 0.025), (sx * 0.20 + 0.02, -0.29, zz + 0.025), 'steel_grey')
     for k in range(5):
         zz = 0.30 + 0.27 * k
         cylinder(azim, (-0.20, ly, zz), (0.20, ly, zz), 0.012, 6, 'steel_grey')
@@ -398,13 +434,16 @@ def build(seed=1986):
         tube(azim, [(x, y, 0.62), (x, y, 1.55)], rect(0.008, 0.035), 'steel_grey', up=(x, y - ly, 0))
     # junction box on the column's west face, its conduit down into the drum (cable wrap)
     box(azim, (-0.47, -0.14, 0.35), (-0.31, 0.14, 0.73), 'junction_grey')
-    box(azim, (-0.478, -0.125, 0.365), (-0.47, 0.125, 0.715), 'junction_grey')
+    # door: an 8 mm slab the LOD1 decimation flattened into a loose sliver 4 mm off the box (QA floating), so LOD1 drops it
+    box(azim, (-0.478, -0.125, 0.365), (-0.47, 0.125, 0.715), 'junction_grey', drop=True)
     for zz in (0.42, 0.66):
         cylinder(azim, (-0.476, 0.132, zz - 0.03), (-0.476, 0.132, zz + 0.03), 0.009, 6, 'steel_grey', drop=True)
     box(azim, (-0.49, -0.12, 0.52), (-0.478, -0.08, 0.57), 'steel_grey', drop=True)
-    tube(azim, [(-0.40, 0.0, 0.35), (-0.40, 0.0, 0.20), (-0.385, 0.0, 0.14), (-0.355, 0.0, 0.11), (-0.35, 0.0, 0.08)],
+    # conduit and gland start inside the box at two heights (their top caps were coplanar with each other
+    # and the box's bottom at 0.35: QA z-fight)
+    tube(azim, [(-0.40, 0.0, 0.37), (-0.40, 0.0, 0.20), (-0.385, 0.0, 0.14), (-0.355, 0.0, 0.11), (-0.35, 0.0, 0.08)],
          circle(0.018, 8), 'conduit')
-    cylinder(azim, (-0.40, 0.0, 0.35), (-0.40, 0.0, 0.32), 0.026, 8, 'conduit', drop=True)
+    cylinder(azim, (-0.40, 0.0, 0.355), (-0.40, 0.0, 0.32), 0.026, 8, 'conduit', drop=True)
     # signal cable: out of the west axle end, a slack loop, down the arm and column into the box
     tube(azim, [(-1.312, 0.0, zc), (-1.33, 0.02, zc - 0.06), (-1.31, 0.06, zc - 0.20), (-1.22, 0.10, zc - 0.31),
                 (-1.10, 0.13, zc - 0.36), (-0.70, 0.13, zc - 0.55), (-0.48, 0.13, 1.34), (-0.48, 0.13, 1.20),
@@ -425,22 +464,26 @@ def build(seed=1986):
     cylinder(elev, (1.265, 0, 0), (1.305, 0, 0), 0.11, 14, 'steel_grey')                  # sector hub
 
     # ------------------------------------------------ Dish: reflector, ribs, hub, feed, lamp, cable
-    rings = [0.0, 0.35, 0.70, 1.05, 1.40, 1.70, 2.0]
+    rings = list(RINGS)
     prof = [(r, z_front(r)) for r in rings]
-    prof += [(2.035, RIM_Z + 0.004), (2.04, RIM_Z - 0.035), (1.985, RIM_Z - 0.04)]
+    prof += list(LIP)
     prof += [(r, z_back(r)) for r in reversed(rings[:-1])]
-    v, f, seg = lathe(prof, 48, 0.0)
+    v, f, seg = lathe(prof, SHELL_SEGS, 0.0)
     looks = ['reflector' if s < len(rings) - 1 or s >= len(rings) + 2 else 'paint_white' for s in seg]
     dish.add(v, f, looks)
-    # ribs behind the 16 panel seams
+    # ribs behind the 16 panel seams (on the lathe's meridians). Stations on the panel rings, tops
+    # EMBED_RIB into the faceted back: the old tops (2 mm under the true paraboloid, 5 stations) left a
+    # 4 mm light gap at every station and dipped into the panel between them.
     for k in range(16):
         a = 2 * math.pi * k / 16
         d, s = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)) * 0.025
-        rs = [0.32, 0.75, 1.20, 1.60, 1.975]
+        rs = [0.32] + rings[1:-1] + [1.975]
         verts, faces = [], []
         for r in rs:
             depth = 0.15 - (0.10 * (r - 0.32) / (1.975 - 0.32))
-            top, bot = d * r + Vector((0, 0, z_back(r) - 0.002)), d * r + Vector((0, 0, z_back(r) - depth))
+            c = d * r
+            zt = back_z(*(c + s).xy) + EMBED_RIB     # the same on both sides (mirror about the meridian)
+            top, bot = Vector((c.x, c.y, zt)), Vector((c.x, c.y, zt - depth))
             verts += [tuple(top - s), tuple(top + s), tuple(bot + s), tuple(bot - s)]
         for i in range(len(rs) - 1):
             a0, b0 = 4 * i, 4 * (i + 1)
@@ -450,31 +493,37 @@ def build(seed=1986):
         faces.append((e, e + 1, e + 2, e + 3))
         faces.append((3, 2, 1, 0))
         dish.add(verts, faces, 'paint_white')
-    # ring rib at 1.15 m
+    # ring rib at 1.15 m: corners on the lathe's meridians, so each segment runs parallel to its panel
+    # face at a constant EMBED_DEEP (it hung 6-8 mm under the panels all round, a ring of light)
     verts, faces = [], []
-    n = 48
+    n = SHELL_SEGS
     for j in range(n):
-        a = 2 * math.pi * (j + 0.5) / n
+        a = 2 * math.pi * j / n
         d = Vector((math.cos(a), math.sin(a), 0))
-        for r, dz in ((1.125, 0.0), (1.175, 0.0), (1.175, -0.10), (1.125, -0.10)):
-            p = d * r + Vector((0, 0, z_back(r) - 0.002 + dz))
+        for r, dz in ((1.125, 0.0), (1.175, 0.0), (1.175, -0.09), (1.125, -0.09)):
+            p = d * r + Vector((0, 0, profile_z(BACK, r) + EMBED_DEEP + dz))
             verts.append(tuple(p))
     for j in range(n):
         a0, b0 = 4 * j, 4 * ((j + 1) % n)
         faces += [(a0 + 0, a0 + 3, b0 + 3, b0 + 0), (a0 + 1, b0 + 1, b0 + 2, a0 + 2), (a0 + 3, a0 + 2, b0 + 2, b0 + 3),
                   (a0 + 0, b0 + 0, b0 + 1, a0 + 1)]
     dish.add(verts, faces, 'paint_white')
-    # hub drum and its bolt circle
-    v, f, _ = lathe([(0, 0.365), (0.33, 0.365), (0.33, z_back(0.33) - 0.003), (0, z_back(0.33) - 0.003)], 24)
+    # hub drum and its bolt circle. The top is a cone EMBED_DEEP into the back (a flat top at the rim's
+    # height left a 4 mm gap at the edge and came 3 mm through the reflector's face in the middle).
+    v, f, _ = lathe([(0, 0.365), (0.33, 0.365), (0.33, profile_z(BACK, 0.33) + EMBED_DEEP), (0, BACK[0][1] + EMBED_DEEP)], 24)
     dish.add(v, f, 'paint_white')
-    for k in range(12):   # bolt circle round the hub's side flange
+    for k in range(12):   # bolt circle round the hub's side flange, 4 mm into it (as far out as before)
         a = 2 * math.pi * (k + 0.5) / 12
-        nut(dish, (0.33 * math.cos(a), 0.33 * math.sin(a), 0.47), (math.cos(a), math.sin(a), 0), 0.014, 0.012, 'bolt', rng)
-    # rim bolts on the lip (they read at array distance as a dotted edge)
+        nut(dish, (0.326 * math.cos(a), 0.326 * math.sin(a), 0.47), (math.cos(a), math.sin(a), 0), 0.014, 0.016, 'bolt', rng)
+    # rim bolts on the lip (they read at array distance as a dotted edge). They stood 2-3 mm off the
+    # lip (QA: 18 floating parts); now 4 mm into it and 9 mm proud, on the lathe's meridians.
+    z_b = RIM_Z - 0.018
+    (r_t, z_t), (r_o, z_o) = LIP[0], LIP[1]
+    r_lip = r_t + (r_o - r_t) * (z_t - z_b) / (z_t - z_o)     # the lip's outer face at the bolts' height
     for k in range(24):
         a = 2 * math.pi * (k + 0.5) / 24
-        p = Vector((2.041 * math.cos(a), 2.041 * math.sin(a), RIM_Z - 0.018))
-        nut(dish, p, (math.cos(a), math.sin(a), 0), 0.010, 0.008, 'bolt', rng)
+        u = Vector((math.cos(a), math.sin(a), 0))
+        nut(dish, u * (r_lip - 0.004) + Vector((0, 0, z_b)), tuple(u), 0.010, 0.013, 'bolt', rng)
     # feed horn (mouth towards the reflector), collar, three struts, LNA box, red lamp
     horn = [(0.0, 2.19), (0.045, 2.19), (0.145, 1.975), (0.152, 1.975), (0.160, 1.985), (0.055, 2.20),
             (0.055, 2.26), (0.085, 2.26), (0.085, 2.28), (0.0, 2.28)]
@@ -503,9 +552,9 @@ def build(seed=1986):
         p = (d * 0.17 + Vector((0, 0, z_col))).lerp(d * 2.0 + Vector((0, 0, RIM_Z - 0.01)), t)
         pts.append(p + Vector((0.035, 0, 0.02)))
     pts += [Vector((0.04, -2.06, RIM_Z - 0.02)), Vector((0.045, -2.0, RIM_Z - 0.09))]
-    for r in (1.85, 1.55, 1.25, 0.95, 0.65, 0.40):
-        pts.append(Vector((0.045, -r, z_back(r) - 0.03)))
-    pts.append(Vector((0.045, -0.33, 0.40)))
+    for r in (1.85, 1.55, 1.25, 0.95, 0.65, 0.40):   # against the rib's side (it hung 1 cm off it)
+        pts.append(Vector((0.033, -r, back_z(0.033, -r) - 0.03)))
+    pts.append(Vector((0.033, -0.31, 0.40)))           # ends inside the hub's side
     tube(dish, pts, circle(0.010, 6), 'cable')
     for t in (0.35, 0.75):   # clips on the strut
         p = (d * 0.17 + Vector((0, 0, z_col))).lerp(d * 2.0 + Vector((0, 0, RIM_Z - 0.01)), t)
