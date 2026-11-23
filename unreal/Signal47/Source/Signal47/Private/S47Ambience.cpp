@@ -1,5 +1,6 @@
 // web/src/core/ambience.ts
 #include "S47Ambience.h"
+#include "S47DogReal.h"
 #include "S47Weather.h"
 #include "S47IndoorAudio.h"
 #include "Misc/FileHelper.h"
@@ -480,6 +481,8 @@ TSharedRef<FS47GainNode> FS47Ambience::Echo(const TSharedPtr<FS47AudioNode>& Int
 void FS47Ambience::Far(const FString& Name, const FVector& At, double Gain, double Rate)
 {
 	const TSharedPtr<FS47AudioBuffer>* B = Buf->Find(Name);
+	// DOG-REAL-20261123: the far dog is a real recording (s47.audio.DogReal 0: the old dog0 and dog1)
+	TSharedPtr<FS47AudioBuffer> Real; if (Name.Len() == 4 && Name.StartsWith(TEXT("dog"))) { Real = S47DogReal::For(*Buf, Name); if (Real.IsValid()) B = &Real; }
 	if (!B || !B->IsValid()) return;
 	FS47AudioContext::FBatch Batch(*Ctx);
 	const double D = Rnd(30, 60);
@@ -794,6 +797,8 @@ TSharedRef<FS47GainNode> FS47Ambience::Placed(const FVector& Listener, const FVe
 TSharedPtr<FS47BufferSourceNode> FS47Ambience::PlayAt(const FString& Name, const FVector& Listener, const FVector& Where, double Gain, double Pitch, double Near, double When)
 {
 	const TSharedPtr<FS47AudioBuffer>* Rec = Buf->Find(Name);
+	// DOG-REAL-20261123: the dog at a window or a ranch is a real recording (s47.audio.DogReal 0: the old dog0 and dog1)
+	TSharedPtr<FS47AudioBuffer> Real; if (Name.Len() == 4 && Name.StartsWith(TEXT("dog"))) { Real = S47DogReal::For(*Buf, Name); if (Real.IsValid()) Rec = &Real; }
 	if (!Rec || !Rec->IsValid()) return nullptr;
 	return PlayBufferAt(*Rec, Listener, Where, Gain, Pitch, Near, When);
 }

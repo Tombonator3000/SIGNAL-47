@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47DogReal.h"
 #include "S47Album.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
@@ -597,7 +598,9 @@ void FS47Happenings::StepSiege(double Dt)
  if(O.bDogs)
  {
   FVector At;
-  if(At3(bBaca?SiteRoad(DogX,DogZ):Place,.2,At)){Snd(TEXT("dog1"),At,.75f,1.55f,0,0);Snd(TEXT("dog0"),At,.28f,1.3f,900,1.3f);Snd(TEXT("dog0"),At,.18f,1.4f,700,3.4f);}
+  if(At3(bBaca?SiteRoad(DogX,DogZ):Place,.2,At)){const FString W1=A?S47DogReal::Whimper(A->Buf,TEXT("dog0")):FString(TEXT("dog0")),W2=A?S47DogReal::Whimper(A->Buf,TEXT("dog0")):FString(TEXT("dog0")); // DOG-REAL-20261123: real whimpers under the house; s47.audio.DogReal 0: dog0 as before
+   const bool bReal=W1!=TEXT("dog0");
+   Snd(TEXT("dog1"),At,.75f,1.55f,0,0);Snd(*W1,At,.28f,bReal?1.f:1.3f,900,1.3f);Snd(*W2,At,.18f,bReal?.95f:1.4f,700,3.4f);}
   F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Siege::DogsRecord(PlaceId,ClkText()));S47SiegePlayLocal::DossierTag(F,Key(TEXT("dogs"),Night),S47Dossier::EType::Animals,Night);
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege: the dog yelps and goes under the house (night %d %s)"),Night,*ClkText());
  }
