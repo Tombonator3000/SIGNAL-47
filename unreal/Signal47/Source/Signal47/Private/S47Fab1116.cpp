@@ -383,6 +383,32 @@ int32 S47Fab1116::AddRoadDecals(AS47Web* W,int32 Parent,double Z0,double Z1)
  return Laid;
 }
 
+int32 S47Fab1116::LayRoadDecals(AS47Web* W,int32 Parent,const TArray<FRoadDecal>& Plan,TArray<TWeakObjectPtr<UDecalComponent>>& Out)
+{
+ using namespace S47Fab1116Local;
+ const FS47WebNode* N=W?W->Node(Parent):nullptr;
+ USceneComponent* Under=N?N->Comp.Get():nullptr;
+ if(!Under||Plan.IsEmpty())return 0;
+ UMaterialInterface* Mats[UE_ARRAY_COUNT(Kinds)];
+ for(int32 K=0;K<UE_ARRAY_COUNT(Kinds);++K)Mats[K]=Material(Kinds[K].Path,MD_DeferredDecal);
+ int32 Laid=0;
+ for(const FRoadDecal& D:Plan)
+ {
+  const int32 K=FMath::Clamp(D.Kind,0,int32(UE_ARRAY_COUNT(Kinds))-1);
+  if(!Mats[K])continue;
+  // (HwyLift: the crown on the asphalt, the shoulder's fall, 0 on the verge)
+  const double Y=S47RoadShape::HLow(D.X,D.Z)+S47RoadShape::HwyLift(FMath::Abs(D.X));
+  if(UDecalComponent* C=Lay(Under,Mats[K],Kinds[K],D.Length,D.Yaw,S47Three::ToUE(D.X,Y,D.Z)))
+  {
+   C->SetVisibility(false);
+   Out.Add(C);
+   ++Laid;
+  }
+ }
+ UE_LOG(LogS47Fab1116,Display,TEXT("S47: Fab 16 Nov: %d decals where cars pull off the highway (road edge 2)"),Laid);
+ return Laid;
+}
+
 void S47Fab1116::ShowRoadDecals(bool bOn)
 {
  for(const TWeakObjectPtr<UDecalComponent>& Weak:S47Fab1116Local::RoadDecals())
