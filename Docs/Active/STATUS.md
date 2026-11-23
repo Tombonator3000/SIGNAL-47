@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 00:26 (d196), versjon 0.9.196
+
+- **Ladera, runde 2:** farmmaterialene tegnet seg som motorens grå rutenett. De mangler flagget for instanserte modeller, så murer og hus lages nå som egne modeller med varme adobefarger. Kirken har lys kalket leirpuss, klokkegavl, klokke og kors. Torg og tomter har grus og caliche-jord, og veien flytter seg ikke lenger når stedet bygges på nytt.
+- **En bortføring koster penger (T16-17 punkt 7, Tom 22. nov):** batteriet og lyktene på bilen er svidd, eller lommelykt og opptaker hvis bilen ikke var i lyset. Regningen er $8–12 og kommer som egen linje på neste ukeregning, innenfor taket på $12 for reparasjoner (`s47.taken.RepairBill`). Vinsjens tekst i butikken sier hvilken gjørme den er til for (`s47.econ.WinchSaysWhere`).
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 23:37 (d195), versjon 0.9.195
 
 - **Ladera, runde 1 (PCG-CALICHE):** pusset gårdsmateriale på murer og hus. Tolv varme dørlamper uten skygge er tent fra kl. 19; kirken og trappestolpene lyser hele natta. Det vokser ikke lenger planter på vei, tomter, terrasser og trapper (`SetBare`, bare med `s47.townmap.Enable 1`). Bildene i F10 tas på avstand, utviklermerkene skjules, og en F10-runde skriver aldri om kartfila.
