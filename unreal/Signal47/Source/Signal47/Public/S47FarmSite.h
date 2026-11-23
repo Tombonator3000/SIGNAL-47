@@ -309,6 +309,9 @@ private:
  bool PaleOwned() const{return bPaleOwned&&VisitWho==1;}
  // The hold on the body out now that keeps its attention from stepping: the Tall One's freeze, the Pale One's flash hold, or the site's.
  double HoldLeftNow() const{return TallOwned()?Tall.FreezeSecondsLeft():PaleOwned()?Pale.HeldSecondsLeft():FreezeLeft;}
+ // ALIEN-PROFILE-20261123 (S47AlienProfile.h): how long the body out waits before its legs go or its light comes (the Tall One stands
+ // to be found, the low one gathers itself): its owner's number, from its card (s47.alien.Profiles), or the site's own on the old path.
+ double BodyWaitSeconds() const{return TallOwned()?FS47TallOne::Numbers().WaitSeconds:PaleOwned()?FS47PaleOne::Numbers().WaitSeconds:VisitWho==2?TallStands:1.6;}
  FS47PaleOne::FKnow PaleKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const;
  // Its listen, stepped once a frame with the chase's cue (None with the chase off); true when it said the player's thought for it, in
  // place of the chase's own line.

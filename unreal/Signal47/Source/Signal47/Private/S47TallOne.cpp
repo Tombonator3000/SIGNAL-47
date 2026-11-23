@@ -11,6 +11,21 @@ namespace S47TallOneLocal
 bool FS47TallOne::On() { return S47TallOneLocal::CvOwner.GetValueOnGameThread() != 0; }
 bool FS47TallOne::SayOn() { return S47TallOneLocal::CvSay.GetValueOnGameThread() != 0; }
 
+const S47AlienProfile::FVisit& FS47TallOne::Numbers()
+{
+	// ALIEN-PROFILE-20261123: its card's; with s47.alien.Profiles 0 its own of 23 November, as they were.
+	static const S47AlienProfile::FVisit Own = []
+	{
+		S47AlienProfile::FVisit V;
+		V.WaitSeconds = StandsSeconds; V.RoofWithin = SitBeyond; V.TakeReach = TakeReach;
+		V.Tall.SitBeyond = SitBeyond; V.Tall.SitChance = SitChance; V.Tall.ShhWithin = ShhWithin; V.Tall.ShhChance = ShhChance;
+		V.Tall.LookTurn = LookTurn; V.Tall.ObserveSeconds = ObserveSeconds; V.Tall.LookAboutSeconds = LookAboutSeconds;
+		V.Tall.LightReach = LightReach; V.Tall.LightReachLamp = LightReachLamp; V.Tall.LightReachAgain = LightReachAgain; V.Tall.MaxRounds = MaxRounds;
+		return V;
+	}();
+	return S47AlienProfile::On() ? S47AlienProfile::Card(S47AlienAI::EKind::Tall).Visit : Own;
+}
+
 const TCHAR* FS47TallOne::RoleName(ERole Role)
 {
 	switch (Role) { case ERole::Visit: return TEXT("visit"); case ERole::Watch: return TEXT("watcher"); default: return TEXT("INVASION"); }
@@ -51,13 +66,14 @@ FS47TallOne::FBodyDo FS47TallOne::StepBody(double Dt, const FKnow& K, const FBod
 {
 	FBodyDo Do;
 	Dt = FMath::IsFinite(Dt) ? FMath::Max(0., Dt) : 0.;
+	const S47AlienProfile::FTallWait& W = Numbers().Tall;
 	// Far off it watches, looks about, and waits, in long turns.
-	const double Turn = FMath::Fmod(FMath::Max(0., In.Clock), LookTurn);
-	Do.Stand = Turn < 13 ? ES47Clip::Observe : Turn < 26 ? ES47Clip::LookAround : ES47Clip::Idle;
+	const double Turn = W.LookTurn > 0 ? FMath::Fmod(FMath::Max(0., In.Clock), W.LookTurn) : 0.;
+	Do.Stand = Turn < W.ObserveSeconds ? ES47Clip::Observe : Turn < W.ObserveSeconds + W.LookAboutSeconds ? ES47Clip::LookAround : ES47Clip::Idle;
 	// Sitting while it lets itself be found, too far off for any lamp to show there is nothing under it (a planned one inside the lamp's
 	// reach, to RiseM): it stays down while its legs are still and it perceives the player no nearer than that. Once up it stays up.
 	const bool bWasSitting = bSits;
-	const double Rise = In.bPlannedSit ? In.RiseM : SitBeyond;
+	const double Rise = In.bPlannedSit ? In.RiseM : W.SitBeyond;
 	bSits = bSits && In.Pace <= 0 && K.Stir >= Rise;
 	if (bSits) Do.Stand = ES47Clip::Sit;
 	Do.bRose = bWasSitting && !bSits;
@@ -70,11 +86,11 @@ FS47TallOne::FBodyDo FS47TallOne::StepBody(double Dt, const FKnow& K, const FBod
 	}
 	// Held in a lamp close by, once a visit and not often, a finger to its mouth; it stands for as long as that takes.
 	ShhLeft = FMath::Max(0., ShhLeft - Dt);
-	if (!bShhTried && FreezeLeft <= 0 && In.bLampOnIt && K.Near < ShhWithin && In.bDrawn && In.bShhClip)
+	if (!bShhTried && FreezeLeft <= 0 && In.bLampOnIt && K.Near < W.ShhWithin && In.bDrawn && In.bShhClip)
 	{
 		bShhTried = true;
 		const float Roll = In.ShhRoll >= 0 ? In.ShhRoll : FMath::FRand();
-		if (Roll < ShhChance) { ShhLeft = FMath::Max(0., In.ShhSeconds); Do.bShh = ShhLeft > 0; }
+		if (Roll < W.ShhChance) { ShhLeft = FMath::Max(0., In.ShhSeconds); Do.bShh = ShhLeft > 0; }
 	}
 	Do.Pace = ShhLeft > 0 || FreezeLeft > 0 ? 0. : In.Pace;
 	Do.Act = ShhLeft > 0 ? ES47Clip::Shh : FreezeLeft > 0 ? ES47Clip::Freeze : ES47Clip::Num;
@@ -86,9 +102,10 @@ bool FS47TallOne::Lights(const FKnow& K, const FReachIn& R) const
 {
 	// Its light goes before it, once it has stood its first seconds, and not while it freezes. A lamp reaches 25 m: before its first
 	// freeze, with the player's lamp on, it waits until nearer, so that it gets to freeze before their light comes on, not under it.
-	if (R.Clock < StandsSeconds || R.Rounds >= MaxRounds || !R.bMayLight || FreezeLeft > 0) return false;
+	const S47AlienProfile::FVisit& V = Numbers();
+	if (R.Clock < V.WaitSeconds || R.Rounds >= V.Tall.MaxRounds || !R.bMayLight || FreezeLeft > 0) return false;
 	const bool bLampFirst = !bFreezeTried && R.bLampOn;
-	return K.Near < (R.Rounds == 0 ? (bLampFirst ? LightReachLamp : LightReach) : LightReachAgain);
+	return K.Near < (R.Rounds == 0 ? (bLampFirst ? V.Tall.LightReachLamp : V.Tall.LightReach) : V.Tall.LightReachAgain);
 }
 
 S47AlienAI::FIntent FS47TallOne::Think(S47AlienAI::FBrain& B, S47AlienAI::FKnown& Mem, const S47AlienAI::FSense& Real, const FVector2D& Body,
