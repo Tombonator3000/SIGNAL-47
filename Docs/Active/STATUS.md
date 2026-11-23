@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 12:17 (d188), versjon 0.9.188
+
+- **Toms nye FAB-eiendeler, A-lista (`s47.look.Fab1123`, `-S47Fab1123Off`):** tre store klippeformasjoner ved fjellfoten (18 stykker), sprukken leire på playaen (28 fliser), grov gjørme ved vannkaret der bilen setter seg fast, grus på 33 plasser i Caliche, skiltene DANGER KEEP OUT ved SARO-porten og CAUTION HIGH VOLTAGE ved transformatorstasjonen, og kaktuser rundt klippeutspringene langs ruten (36). Alt ligger i `Content/Licensed/Fab20261123`, utenfor Git. På F10-bildene synes bare skiltene; kameraene rettes i neste levering.
+- **Omrisset rundt fjerne fjell (NOEDGEHALO):** tonematerialet er bygget på nytt, så rettingen virker nå (`s47.look.NoEdgeHalo`).
+- **Bensinstasjonen:** kjølig lys og butikkens gradering som i d186, nå bekreftet på bilde.
+- Leveringen stoppet tre ganger etter bestått port: Blender-jobber (byggrundene og forberedelsen av FAB B-lista) startet mens pakken ble laget. Køen kjenner nå igjen Blender bak `timeout`, og Blender ble sperret under fjerde forsøk.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 11:25 (d187), versjon 0.9.187
 
 - **Musa etter FULLSCREEN (Tom 09:20):** på Linux gir FULLSCREEN nå kantløs fullskjerm, slik at musa virker i menyer og i spillet; en lagret FULLSCREEN fra før leses riktig ved oppstart (`s47.display.LinuxExclusive 0`). Etter et bytte av skjermmodus eller når vinduet får fokus tilbake, henter spillet pekeren og klikkene tilbake. Årsaken var at motoren flyttet Slates vindusposisjon til 0,0 mens vinduet sto på høyre skjerm.
