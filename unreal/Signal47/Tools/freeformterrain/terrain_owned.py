@@ -229,6 +229,8 @@ def finish(mat, path, out):
         pass
     errors = lint(mat)
     out['lint_connections'] = len(CONN)   # 0 means the recorder did not attach: only the log check ran
+    CONN.clear()
+    DEST_NODES.clear()   # the next material starts clean
     errors += log_errors(mat, path)
     out['compile_errors'] = errors
     if errors:
