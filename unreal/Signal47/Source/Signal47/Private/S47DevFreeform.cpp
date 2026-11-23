@@ -43,6 +43,7 @@
 #include "S47SkyVisitors.h"
 #include "S47SmallHints.h"
 #include "S47Taken.h"
+#include "S47TakenWake.h"
 #include "S47Theme.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -681,10 +682,59 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    {
     auto* F=Session();if(!F||!F->Taken)return;
     const auto& Terms=FS47Taken::Terms(ES47Taker(Who));
+    // FF-FARM-MISSING-TIME-01: the span Apply will write, by the week (s47.taken.WeekLength), not the kind's bare one.
+    const double Scale=S47TakenWake::LengthScale(ES47Taker(Who),FS47FreeformSession::NightOf(F->Clock()));
     if(!F->Taken->TakeNow(ES47Taker(Who),TEXT("the yard"),true)){Tell(false,TEXT("being taken already"));return;}
-    Tell(true,FString::Printf(TEXT("Taken now by the %s: %.0f to %.0f minutes gone."),*Name,Terms.MinMinutes,Terms.MaxMinutes));
+    Tell(true,FString::Printf(TEXT("Taken now by the %s: %.0f to %.0f minutes gone."),*Name,Terms.MinMinutes*Scale,Terms.MaxMinutes*Scale));
    });
   });
+ }
+ // FF-FARM-MISSING-TIME-01 (S47TakenWake.h, its shot list): taken on the street in front of the Plaza at 03:12, forced past the gate, the
+ // night counted as the line says; the picture a moment after the screen comes back, while they are still on the ground.
+ {
+  static const TCHAR* const GW=TEXT("Taken: waking in town");
+  struct FWakeLine{const TCHAR* Label;const TCHAR* Hint;int32 Who;int32 Place;int32 Night;};
+  static const FWakeLine WakeLines[]={
+   {TEXT("Caliche, week 2: the floor of the nearest"),TEXT("03:12, in front of the Plaza, night 10, the small ones"),0,int32(S47TakenWake::EPlace::Floor),10},
+   {TEXT("Caliche, week 3: a back room"),TEXT("03:12, in front of the Plaza, night 17, the small ones"),0,int32(S47TakenWake::EPlace::Back),17},
+   {TEXT("Caliche, week 4: the cemetery"),TEXT("03:12, in front of the Plaza, night 24, the small ones"),0,int32(S47TakenWake::EPlace::Cemetery),24},
+   {TEXT("Caliche, week 4: room 6 at the Sierra"),TEXT("03:12, in front of the Plaza, night 24; the graves where room 6 is not here"),0,int32(S47TakenWake::EPlace::Motel),24},
+   {TEXT("Caliche, the crab: the cemetery"),TEXT("03:12, in front of the Plaza, night 12, the crab, the week's own draw"),1,-1,12},
+  };
+  for(const FWakeLine& L:WakeLines)
+  {
+   const FWakeLine Line=L;
+   E.AddFreeform(GW,Line.Label,Line.Hint,[this,Line]
+   {
+    FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=TEXT("diner");
+    // On the street in front of the Plaza (the place list's own front for it), facing its doors.
+    const auto Front=[this](bool bDoor)->FVector
+    {
+     auto* F=Session();FVector At=S47OpenLand::FromRoad(TEXT("road"),bDoor?-15.:-9.,bDoor?2164.6:2164.);
+     if(F&&F->EventPlaces){FVector P=FVector::ZeroVector;if(bDoor)F->EventPlaces->EntryNow(TEXT("cinema"),P);else F->EventPlaces->AtNow(TEXT("cinema"),P);if(!P.IsZero()&&!P.ContainsNaN())At=P;}
+     return At;
+    };
+    Stage.Where=[Front]{const FVector At=Front(false);return FVector2D(At.X,At.Z);};
+    {const FVector At=Front(false),Door=Front(true);Stage.Yaw=FMath::Atan2(-(Door.X-At.X),-(Door.Z-At.Z));}
+    Go(Stage,[this,Line]
+    {
+     auto* F=Session();if(!F||!F->Taken){Tell(false,TEXT("Freeform only"));return;}
+     FS47Taken& Tk=*F->Taken;
+     const FString Was=Tk.LastNote();
+     Tk.DevNight=Line.Night;
+     if(Line.Place>=0)Tk.DevWake=uint8(Line.Place);else Tk.DevWake.Reset();
+     if(!Tk.TakeNow(ES47Taker(Line.Who),TEXT("The street in front of the Plaza"),true)){Tk.DevWake.Reset();Tk.DevNight=0;Tell(false,TEXT("being taken already"));return;}
+     WaitFor([this,Was]{auto* G=Session();return G&&G->Taken&&!G->Taken->Busy()&&G->Taken->LastNote()!=Was;},40,[this]
+     {
+      After(1.4,[this]
+      {
+       auto* G=Session();const FString W=G&&G->Taken?G->Taken->WokeIn():FString();
+       Tell(!W.IsEmpty(),W.IsEmpty()?FString(TEXT("came to where they stood: none of the four, the graves or room 6 to be had here")):TEXT("came to ")+W);
+      });
+     },[this]{Tell(false,TEXT("the taking did not end within 40 s"));});
+    });
+   });
+  }
  }
 }
 

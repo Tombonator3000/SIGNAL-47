@@ -29,6 +29,7 @@
 #include "S47Night.h"
 #include "S47Flashlight.h"
 #include "S47WeekCurve.h"
+#include "S47TakenWake.h"
 #include "S47UfoPresentation.h"
 #include "S47OutsideLight.h"
 #include "S47FloodProbe.h"
@@ -47,6 +48,8 @@
 namespace
 {
  constexpr double DreadSeconds=13,FloodSeconds=20,TakenAfter=5,LiftSeconds=6.5;
+ // FF-FARM-MISSING-TIME-01: coming to on the ground in town: still this long, then up to the eye's height by GetUpSeconds.
+ constexpr double GetUpStill=.8,GetUpSeconds=3.4;
  const FS47TakenTerms RoswellTerms{35,70,true,0,0,false,FLinearColor(1.f,.60f,.24f),0};
  const FS47TakenTerms CrabTerms{120,240,false,150,300,false,FLinearColor(1.f,.36f,.12f),1};
  const FS47TakenTerms TallTerms{300,420,true,0,0,true,FLinearColor(.80f,.84f,1.f),2};
@@ -361,6 +364,7 @@ void FS47Taken::White(TOptional<double> K)
 
 void FS47Taken::Lift()
 {
+ EndRise(); // FF-FARM-MISSING-TIME-01: its hook is not the one to keep under this one
  Now=EStage::Lift;Age=0;
  if(!M||!M->Player)return;
  auto* W=M->Player.Get();
@@ -389,8 +393,14 @@ void FS47Taken::Unhook()
 void FS47Taken::Apply()
 {
  if(!M||!M->Freeform||!M->Player)return;
+ const bool bOwnTerms=NextTerms.IsSet();
  const FS47TakenTerms T=NextTerms.Get(Terms(Taker));NextTerms.Reset(); // SCEN-PUMP-20261122: a caller's own terms, once
- const double Minutes=FMath::FRandRange(float(T.MinMinutes),float(T.MaxMinutes));
+ // FF-FARM-MISSING-TIME-01 (S47TakenWake.h): the night it began counts for the week's length and its waking place; an F10 line's own, once.
+ const int32 Night=DevNight>0?DevNight:FS47FreeformSession::NightOf(SafeClock);
+ const TOptional<S47TakenWake::EPlace> DevPlace=DevWake.IsSet()?TOptional<S47TakenWake::EPlace>(S47TakenWake::EPlace(FMath::Min<uint8>(DevWake.GetValue(),uint8(S47TakenWake::EPlace::Motel)))):TOptional<S47TakenWake::EPlace>();
+ DevWake.Reset();DevNight=0;
+ const double Scale=bOwnTerms?1.:S47TakenWake::LengthScale(Taker,Night); // s47.taken.WeekLength: week 2 short, week 4 long
+ const double Minutes=FMath::FRandRange(float(T.MinMinutes),float(T.MaxMinutes))*Scale;
  Seconds=Minutes*60;
  // Once, and whole: the clock, the place and the note together, before anything can be saved in between.
  const FString WasArea=M->Web?M->Web->Area():FString();
@@ -402,12 +412,25 @@ void FS47Taken::Apply()
  if(M->Freeform->Aftermath)M->Freeform->Aftermath->AfterTaken(int32(Taker),SafeClock);
  const FVector Before=Feet();
  FString Where=TEXT("where I had been standing");
+ // FF-FARM-MISSING-TIME-01 (s47.taken.TownWake): taken in Caliche, they come to somewhere else in town by the week. A scenario's own terms
+ // (the pump) or its own waking place (the siege's porch, which it puts them on itself) stand; the tall one takes them home as ever.
+ S47TakenWake::FWake Wake;
+ const bool bSiege=M->Freeform->Happenings&&M->Freeform->Happenings->SiegeTakes();
+ const bool bTown=!bOwnTerms&&!bSiege&&!T.bHome&&S47TakenWake::Find(M,Taker,Night,M->Freeform->Seed(),SafeClock,Before,DevPlace,Wake);
+ Woke.Empty();RiseKind=0;
  if(T.bHome&&M->World)
  {
   M->World->PlaceTruck(TEXT("saro"));
   if(M->Web->Area()!=TEXT("saro"))M->World->Enter(TEXT("saro"));
   M->Player->Place(9.2,1.2,0);M->Player->Pitch=-.1;
   Where=TEXT("in the yard at SARO. The truck is on its pad and I did not drive it there");
+ }
+ else if(bTown&&S47TakenWake::Put(M,Wake))
+ {
+  Where=Wake.Words+Wake.After;Woke=Wake.Words;
+  RiseKind=Wake.bOnBack?2:Wake.bLie?1:0;
+  // The crab's own, in town as on open ground: the lamp off.
+  if(Taker==ES47Taker::Crab&&M->Night&&M->Night->Flashlight)M->Night->Flashlight->bOn=false;
  }
  else if(T.WakeMax>0)
  {
@@ -443,7 +466,9 @@ void FS47Taken::Apply()
  M->Freeform->RecordEvidence(FString::Printf(TEXT("taken-%d-%d"),M->Freeform->Day(),int32(SafeClock)),Note);
  // The rest after it is the data file's (rest_after.taken), not a number of its own.
  if(M->Freeform->Director)M->Freeform->Director->RestFor(M->Rhythm?M->Rhythm->Data().RestTaken:1800.);
- UE_LOG(LogTemp,Display,TEXT("S47: taken away for %.0f minutes, %s"),Minutes,*Where); GateOpenNight=-1;
+ // FF-FARM-MISSING-TIME-01 (s47.taken.WakeSound): coming to is heard, from the dark, wherever it is.
+ S47TakenWake::ComeTo(M,Feet());
+ UE_LOG(LogTemp,Display,TEXT("S47: taken away for %.0f minutes (night %d, week %d, %.2f of the span), %s"),Minutes,Night,S47TakenWake::WeekOf(Night),Scale,*Where); GateOpenNight=-1;
 }
 
 void FS47Taken::Finish()
@@ -452,10 +477,48 @@ void FS47Taken::Finish()
  if(M&&M->UI)
  {
   M->UI->Fade(false);
-  if(Seconds>0&&M->Freeform)M->UI->Toast(FString::Printf(TEXT("%s by your watch. Noted in your field records (%s)."),*ClockText(M->Freeform->Clock()),*S47Keys::Said(TEXT("notebook"))),7);
+  // FF-FARM-MISSING-TIME-01: woken somewhere else in town, the place first.
+  const FString Came=Woke.IsEmpty()?FString():TEXT("You come to ")+Woke+TEXT(". ");
+  if(Seconds>0&&M->Freeform)M->UI->Toast(FString::Printf(TEXT("%s%s by your watch. Noted in your field records (%s)."),*Came,*ClockText(M->Freeform->Clock()),*S47Keys::Said(TEXT("notebook"))),Came.IsEmpty()?7:9);
  }
  Seconds=0;
+ BeginRise(); // FF-FARM-MISSING-TIME-01: on the ground in town, getting up (nothing when Apply found none)
  if(M)M->RequestAutosave();
+}
+
+void FS47Taken::BeginRise()
+{
+ const uint8 Kind=RiseKind;RiseKind=0;
+ if(!Kind||!M||!M->Player)return;
+ EndRise();
+ AS47Walker* W=M->Player.Get();
+ bRising=true;bRiseOnBack=Kind==2;RiseAge=0;
+ RiseBefore=W->CameraOverride;RiseHooked=W;
+ const TWeakPtr<bool> Guard=Alive;
+ auto Prev=RiseBefore;
+ W->CameraOverride=[this,Guard,Prev](double Dt,const FVector2D& Move,const FVector2D& Look,FS47View& Out)
+ {
+  if(!Guard.IsValid()||!bRising)return Prev?Prev(Dt,Move,Look,Out):false;
+  const AS47Walker* P=RiseHooked.Get();
+  if(!P)return Prev?Prev(Dt,Move,Look,Out):false;
+  // Still a moment on the ground (on the side, the room tipped over; or on the back, the sky over the graves), then up to the eye's own
+  // height, the head righting itself, to the walker's own view: given back there, nothing jumps.
+  const double U=FMath::Clamp((RiseAge-GetUpStill)/(GetUpSeconds-GetUpStill),0.,1.),E=U*U*(3-2*U);
+  Out.Eye=FVector(P->Pos.X,P->FloorY+FMath::Lerp(bRiseOnBack?.25:.3,P->Eye,E),P->Pos.Z);
+  Out.Yaw=P->Yaw+(1-E)*(bRiseOnBack?0.:.35);
+  Out.Pitch=FMath::Lerp(bRiseOnBack?1.05:-.12,P->Pitch,E);
+  Out.Roll=(1-E)*(bRiseOnBack?.08:1.3);
+  return true;
+ };
+ UE_LOG(LogTemp,Display,TEXT("S47: taken: coming to on the ground (%s), getting up over %.1f s"),bRiseOnBack?TEXT("on the back"):TEXT("on the side"),GetUpSeconds);
+}
+
+void FS47Taken::EndRise()
+{
+ if(!bRising)return;
+ bRising=false;RiseAge=0;
+ if(AS47Walker* W=RiseHooked.Get())W->CameraOverride=RiseBefore;
+ RiseBefore=nullptr;RiseHooked.Reset();
 }
 
 void FS47Taken::GiveUp()
@@ -473,9 +536,10 @@ void FS47Taken::Stop()
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);
  Alive=MakeShared<bool>(true);
  Now=EStage::None;Age=0;Seconds=0;bOverPlace=false;
+ RiseKind=0;DevWake.Reset();DevNight=0; // FF-FARM-MISSING-TIME-01
  if(bLive)
  {
-  Unhook();HideLight();White(TOptional<double>());
+  EndRise();Unhook();HideLight();White(TOptional<double>());
   if(auto* L=Spot.Get())L->DestroyComponent();
   if(auto* B=Fill.Get())B->DestroyComponent();
   if(Rig)Rig->Stop();
@@ -483,12 +547,15 @@ void FS47Taken::Stop()
   if(Ufo)Ufo->Hide();
  }
  Ufo.Reset();Overlay.Reset();bOverlay=false;Spot.Reset();Fill.Reset();Rig.Reset();MistK=0;
+ bRising=false;RiseBefore=nullptr;RiseHooked.Reset();
 }
 
 void FS47Taken::Step(double Dt)
 {
  if(!M||!M->Player||!M->Freeform||!M->Audio||Dt<=0)return;
  StepMist(Dt);
+ // FF-FARM-MISSING-TIME-01: getting up off the ground in town, held with the game behind a menu; anything new under way ends it.
+ if(bRising){if(Now!=EStage::None)EndRise();else if(!(M->bPausedByMenu||M->ModalOpen())&&(RiseAge+=Dt)>=GetUpSeconds)EndRise();}
  if(Now==EStage::None)return;
  if(M->Freeform->Dead()){GiveUp();return;}
  // Held with the game: a menu or a panel is no time spent in the light.
@@ -635,5 +702,6 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  }
  OK&=FS47IndoorDread::SelfTest(Lines);
  OK&=FS47Aftermath::SelfTest(Lines);
+ OK&=S47TakenWake::SelfTest(Lines); // FF-FARM-MISSING-TIME-01
  return OK;
 }
