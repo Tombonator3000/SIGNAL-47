@@ -682,8 +682,10 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    {
     auto* F=Session();if(!F||!F->Taken)return;
     const auto& Terms=FS47Taken::Terms(ES47Taker(Who));
+    // FF-FARM-MISSING-TIME-01: the span Apply will write, by the week (s47.taken.WeekLength), not the kind's bare one.
+    const double Scale=S47TakenWake::LengthScale(ES47Taker(Who),FS47FreeformSession::NightOf(F->Clock()));
     if(!F->Taken->TakeNow(ES47Taker(Who),TEXT("the yard"),true)){Tell(false,TEXT("being taken already"));return;}
-    Tell(true,FString::Printf(TEXT("Taken now by the %s: %.0f to %.0f minutes gone."),*Name,Terms.MinMinutes,Terms.MaxMinutes));
+    Tell(true,FString::Printf(TEXT("Taken now by the %s: %.0f to %.0f minutes gone."),*Name,Terms.MinMinutes*Scale,Terms.MaxMinutes*Scale));
    });
   });
  }
