@@ -6,6 +6,7 @@
 #include "S47CameraKit.h"
 #include "S47AlienAIRisk.h"
 #include "S47AlienProfile.h"
+#include "S47AlienSense.h"
 #include "S47SaroSeam.h"
 #include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
@@ -1068,6 +1069,7 @@ bool US47Night::SelfTest(TArray<FString>& Lines)
 	bOk &= FS47Glimpses::SelfTest(Lines);
 	bOk &= S47AlienAIRisk::SelfTest(Lines); // ALIEN-AI-RISK-20261120: a hidden player, two sounds at once, two hidden routes
 	bOk &= S47AlienProfile::SelfTest(Lines); // ALIEN-PROFILE-20261123: the figures' one profile table, the same play on the cards
+	bOk &= S47AlienSense::SelfTest(Lines); // ALIEN-SENSE-20261123: the shared perception tick, the owners' own senses to the bit
 	bOk &= FS47Flashlight::SelfTest(Lines);
 	// M7 (C): the lamp's battery is a pressure: half a night lit (FS47FreeformSession's night is 2700 s), a quarter hour on the charger
 	Check(FS47Flashlight::RunSeconds >= 1200 && FS47Flashlight::RunSeconds <= 1500 && FS47Flashlight::ChargeSeconds >= 600 && FS47Flashlight::ChargeSeconds <= 1200,

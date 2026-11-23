@@ -60,6 +60,7 @@
 #include "S47Noise.h"
 #include "S47FieldChaseTest.h"
 #include "S47Observe.h"
+#include "S47AlienSense.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -1197,6 +1198,14 @@ bool FS47FarmSite::ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>&
  S.HearScale=Wx.bOn?1.-.5*FMath::Clamp(Wx.Wind,0.,1.):1.;
  // FIELD-HEAR-20261120: every fresh one, not the loudest at its source: a can it can hear is not lost under a crate behind a wall.
  for(const S47Noise::FNoise& Fell:S47Noise::Fresh(.4))if(Fell.What!=FS47IdleLure::NoiseName)S.Noises.Add({Fell.At,Fell.Loudness});
+ // ALIEN-SENSE-20261123 (S47AlienSense.h): the shared perception tick senses for the body (its card's senses by the legs' rules, the same
+ // lines in the same order) and keeps what it knows in the figures' one table; s47.alien.SharedSense 0: its legs' own senses, as before.
+ if(S47AlienSense::On())
+ {
+  const S47AlienSense::FLegsSensed Got=S47AlienSense::Legs(VisitWho,S,Clear,Chase.Alert(),&S47AlienSense::Live(),this);
+  bSeen=Got.bSeen;Heard=Got.Heard;By=Got.By;
+  return true;
+ }
  bSeen=FS47FieldChase::Sees(VisitWho,S,Clear,Chase.Alert());
  Heard=FS47FieldChase::Hears(VisitWho,S,Clear,By);
  if(bSeen&&By!=FS47FieldChase::EBy::Light)By=FS47FieldChase::EBy::Sight;
