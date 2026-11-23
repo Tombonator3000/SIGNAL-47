@@ -768,6 +768,8 @@ void FS47TownUse::OpenFeed()
 		Rows.Add(S47Kit::Button(TEXT("Walk out with Eloy Baca"), [Visitors] { if (Visitors) Visitors->OpenBaca(true); }));
 	}
 	BasketRows(Feed, FeedWares(), Rows, [this] { OpenFeed(); });
+	// ROOM-DECOR-20261106-03 (s47.room.Decor): the comet poster by the register, for a frame at SARO
+	if (M->Freeform->Decor) M->Freeform->Decor->ShopRows(Feed, Rows, [this] { OpenFeed(); });
 	Rows.Add(S47Kit::Small(TEXT("He sells spades, jacks and lug wrenches too. SARO's set rides behind your seat already. A lantern takes the same cells.")));
 	Rows.Add(S47Kit::Button(TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
 	M->UI->Open(S47Kit::Shell(M->UI, TitleOf(Feed), S47Kit::Col(Rows), 900));
@@ -929,6 +931,8 @@ void FS47TownUse::OpenSouvenir()
 		S47Kit::Button(TEXT("Five postcards / $1"), [this] { if (M->Freeform->Spend(1)) { Postcards += 5; Note(TEXT("postcard")); M->RequestAutosave(); } OpenSouvenir(); }, false, F.Budget() >= 1), .7f, .3f));
 	Rows.Add(S47Kit::Two(S47Kit::Small(Seen(TEXT("spaceman")) ? TEXT("The rubber spaceman rides on your dash now, by the compass. People notice.") : TEXT("A rubber spaceman with a suction cup, gray, big eyes. For the dash.")),
 		S47Kit::Button(TEXT("A rubber spaceman / $3"), [this] { if (M->Freeform->Spend(3)) Note(TEXT("spaceman")); OpenSouvenir(); }, false, !Seen(TEXT("spaceman")) && F.Budget() >= 3), .7f, .3f));
+	// ROOM-DECOR-20261106-03 (s47.room.Decor): the Plaza's one-sheets for the frames at SARO, and a nodding spaceman for its shelf
+	if (F.Decor) F.Decor->ShopRows(Souvenir, Rows, [this] { OpenSouvenir(); });
 	Rows.Add(S47Kit::Section(TEXT("FILM")));
 	BasketRows(Souvenir, SouvenirWares(), Rows, [this] { OpenSouvenir(); });
 	SellRows(Rows);

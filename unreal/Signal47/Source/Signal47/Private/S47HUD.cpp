@@ -231,6 +231,7 @@
 #include "S47World.h"
 #include "S47Mirrors.h"
 #include "S47Bobblehead.h"
+#include "S47RoomDecor.h"
 #include "S47WorldLife.h"
 #include "S47Walker.h"
 #include "SS47Crt.h"
@@ -302,6 +303,7 @@ void AS47HUD::Start()
 		bOk &= S47Drive::SelfTest(Lines);
 		bOk &= FS47Mirrors::SelfTest(Lines); // (the Jeep's live mirrors: switch, captures in the cab only, their render targets)
 		bOk &= FS47BobbleSpring::SelfTest(Lines); // (D45-20261110, D45-29: the dashboard bobblehead's head on its spring, and its place on the Jeep's dash)
+		bOk &= FS47RoomDecor::SelfTest(Lines); // (ROOM-DECOR-20261106-03: the posters, the kept things, the words, the save)
 		bOk &= US47FieldCamera::SelfTest(Lines) & S47Drawings::SelfTest(Lines); // (G2-20261119: from chapter one's self-test)
 		bOk &= US47CaseBoard::SelfTest(Lines);
 		bOk &= US47Night::SelfTest(Lines); // (the seen log, the lines, the curve, the night's events, the calls, the glimpses, the flashlight, the film's face, the album)
