@@ -1001,6 +1001,22 @@ void US47World::LeaveRoom6()
 	});
 }
 
+void US47World::LeaveRoom6To(double X, double Z, double Yaw)
+{
+	// ROOM6-FREEFORM-20261122: as LeaveRoom6, to a place of the caller's on SARO's ground (room 6's bathroom window: the back road)
+	if (bBusy || !M || !M->Story || !FMath::IsFinite(X) || !FMath::IsFinite(Z) || !FMath::IsFinite(Yaw)) return;
+	Hold(true);
+	Fade(true);
+	M->Story->After(0.6, [this, X, Z, Yaw]
+	{
+		Enter(TEXT("saro"));
+		Place(X, Z, Yaw);
+		if (OnLeaveRoom6) OnLeaveRoom6();
+		Hold(false);
+		Fade(false);
+	});
+}
+
 // ---------- the drives ----------
 
 void US47World::DriveOut(bool bOnTheRoad)

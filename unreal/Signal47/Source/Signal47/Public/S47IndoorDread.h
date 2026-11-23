@@ -10,6 +10,8 @@ class US47Main;
 class AS47Web;
 class USceneComponent;
 struct FS47Cam;
+class FS47SaroMoved;
+class FS47TakenGlimpse;
 
 // Freeform only, and only in their hours (FS47FarmSite::TheirHours): what can happen to a player who is indoors at night.
 //
@@ -32,8 +34,15 @@ public:
  // FS47Taken: the light went out with the player still here. Three-space feet, where the light first found them.
  void SurvivedFlood(const FVector& At,const FString& Area,int32 Who,const FString& Title);
 
- // Taken after all: the room's long rest starts over, so one follows the other only after days.
+ // Taken after all: the room's long rest starts over, so one follows the other only after days. HORROR-IDEAS-20261106-10: and a
+ // smeared frame on the next film or a picture in the next sleep may be owed (FS47TakenGlimpse).
  void AfterTaken();
+ // HORROR-IDEAS-20261106-10: a rest of Seconds was had (FS47FreeformSession::WaitUntil).
+ void Slept(double Seconds);
+ // HORROR-IDEAS-20261106-11: what is not as the player left it in a SARO room (FS47SaroMoved), and -10: the glimpses after a taking
+ // (FS47TakenGlimpse). Saved under "moved" and "glimpse".
+ FS47SaroMoved* Moved() const{return MovedThings.Get();}
+ FS47TakenGlimpse* Glimpse() const{return TakenGlimpse.Get();}
  static constexpr double FloodRestSeconds=3*86400.;
  bool HasFloodRoom() const{return !FloodArea.IsEmpty();}
  double FloodRoomClock() const{return FloodClock;}
@@ -119,6 +128,8 @@ private:
  FS47RoswellWorld Sight;
  bool bBodyFailed=false;
  TSharedPtr<FS47DoorVisit> DoorVisit;
+ TSharedPtr<FS47SaroMoved> MovedThings;     // HORROR-IDEAS-20261106-11
+ TSharedPtr<FS47TakenGlimpse> TakenGlimpse; // HORROR-IDEAS-20261106-10
 
  // The peek under way.
  EStage Stage=EStage::None;

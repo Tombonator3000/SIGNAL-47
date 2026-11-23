@@ -759,6 +759,11 @@ namespace S47GreyErrandLocal
  }
 }
 
+// HORROR-IDEAS-20261106-11: the print's map for SARO's floors (S47SaroMoved), one drawing for both.
+static_assert(S47GreyErrand::PrintMapW==S47GreyErrandLocal::PrintW&&S47GreyErrand::PrintMapH==S47GreyErrandLocal::PrintH,"one print map");
+static_assert(S47GreyErrand::PrintCardWideM==S47GreyErrandLocal::PrintWideM&&S47GreyErrand::PrintCardLongM==S47GreyErrandLocal::PrintLongM,"one print card");
+FColor S47GreyErrand::BarePrintTexel(double U,double V){return S47GreyErrandLocal::PrintTexel(U,V);}
+
 void S47GreyErrand::CastGround(const US47Main* M,TArray<S47Cast::FGround>& Out)
 {
  using namespace S47GreyErrandLocal;

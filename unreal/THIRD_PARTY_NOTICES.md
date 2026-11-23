@@ -203,3 +203,7 @@ Fem korte lyder i `unreal/AudioSource/sfx/obs_*.mp3` brukes av arbeidet ved arra
 - `obs_chart_printer.mp3`: Priwo, Star LC-10 matriseskriver, Wikimedia Commons, frigitt til public domain av opphaveren.
 
 Rulleteksten i spillet krediterer de fire opphaverne.
+
+## Egenproduserte scenariolyder, 22. november 2026
+
+Fem korte lyder i `unreal/AudioSource/sfx/scen_*.wav` (48 kHz, 16 bit, mono) brukes av scenario L (beleiringen: `scen_roof_scrape`, `scen_tin_scrape`), M (den røde bakken: `scen_heartbeat_pair`, `scen_warning_rise`) og N (grusveien: `scen_cb_keyup`). Alle er syntetisert i Python (wave og math, seed 47) av Claude, uten opptak og uten tredjepartsrettigheter (egenprodusert). Tom godkjente lydene 22. november 2026 («resten ok»). Kilde: `unreal/AudioSource/provenance/scenario-pack/gen_scenario_pack.py` (hele pakken, K til N), utsnittene lages av `cut_scenario_cues.py` samme sted (varselstigningen er gjengitt alene med samme formel fordi pakkens M har hjerteslag under). Hundene (K) er ikke godkjent og ikke med. Slås av med `s47.scen.OwnSounds 0`.

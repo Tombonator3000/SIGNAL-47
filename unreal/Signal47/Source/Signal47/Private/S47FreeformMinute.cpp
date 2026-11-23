@@ -16,6 +16,7 @@
 #include "S47NightLog.h"
 #include "S47Places.h"
 #include "S47CloseEncounter.h"
+#include "S47PhotoLoop.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FreeformMinute, Log, All);
 
@@ -122,6 +123,7 @@ namespace S47FreeformMinuteLocal
   {TEXT("eyes_window"),TEXT("eyes,window")},{TEXT("cemetery_lamp"),TEXT("lantern")},{TEXT("shack_lamp"),TEXT("shacklamp")},{TEXT("road_flare"),TEXT("flare")},
   {TEXT("carcass"),TEXT("carcass,deadcow*")},{TEXT("cattle_ring"),TEXT("cattle")},{TEXT("rv"),TEXT("rv")},{TEXT("missing"),TEXT("pickup")},
   {TEXT("house_lit"),TEXT("litwin")},{TEXT("cinema_film"),TEXT("cinemalight")},
+  {TEXT("drive_out"),TEXT("driveout_*")}, // PHOTO-LOOP-20261122 (S47DriveOut.cpp): the rig by the gate, its reverse lamps or the gate itself
   {TEXT("cairn_stones"),TEXT("cairnring,place:cairn")},{TEXT("trough_birds"),TEXT("deadbirds,place:trough")},
   {TEXT("windmill_knock"),TEXT("place:windmill")},{TEXT("mine_knock"),TEXT("place:mine")},
   {TEXT("road_tracks"),TEXT("roadtracks*")},{TEXT("truck_tracks"),TEXT("tracks,roadtracks*")},
@@ -305,9 +307,27 @@ int32 FS47FreeformSession::RegisterNightPhoto(const FString& ShotId,double ShotC
  UE_LOG(LogS47FreeformMinute,Display,TEXT("S47: field record %s registered at OPS (%s), $%d"),*ShotId,bTrip?TEXT("trip camera"):*From,Paid);
  return Paid;
 }
+// PHOTO-LOOP-20261122 (s47.photo.Coherence; review of 22 Nov): the landmark pays once a night record, not once a frame of it (each frame
+// of a record within NightPhotoNear is a field record of its own, and EarnOutside is not under the cap)
+int32 FS47FreeformSession::PayNightCoherence(double ShotClock,const FString& Title,const TArray<TPair<FString,FVector2D>>& Targets,FString& OutMark)
+{
+ OutMark.Reset();
+ if(!S47PhotoLoop::Coherence())return 0;
+ const FString Mark=S47PhotoLoop::LandmarkIn(Targets,Title.StartsWith(TEXT("Trip camera")));
+ const FString Rec=Mark.IsEmpty()?FString():NightPhotoShows(ShotClock,Targets);
+ if(Rec.IsEmpty())return 0;
+ OutMark=Mark;
+ if(CoherencePaid.Contains(Rec))return 0;
+ // (a record gone from NightClocks is claimed by no frame again, so the list is never longer than they are)
+ CoherencePaid.RemoveAll([this](const FString& R){return !NightClocks.Contains(R);});
+ CoherencePaid.Add(Rec);
+ while(CoherencePaid.Num()>MostNightClocks)CoherencePaid.RemoveAt(0);
+ UE_LOG(LogS47FreeformMinute,Display,TEXT("S47: coherence %s on night record %s"),*Mark,*Rec);
+ return EarnOutside(S47PhotoLoop::CoherencePay,TEXT("coherence"));
+}
 void FS47FreeformSession::LoadMinutes(const S47J::FObj& Saved)
 {
- ArrayMarks.Reset();NightClocks.Reset();Asked.Reset();AskLook=-1;PrimeBefore=-1;
+ ArrayMarks.Reset();NightClocks.Reset();Asked.Reset();CoherencePaid.Reset();AskLook=-1;PrimeBefore=-1;
  const S47J::FObj O=S47J::Obj(Saved,TEXT("minutes"));
  if(!O)
  {
@@ -327,6 +347,8 @@ void FS47FreeformSession::LoadMinutes(const S47J::FObj& Saved)
   const FString Key(*KV.Key);double C=0;if(KV.Value.IsValid()&&KV.Value->TryGetNumber(C)&&FMath::IsFinite(C)&&C>=0&&!Key.IsEmpty()&&Key.Len()<=160&&NightClocks.Num()<MostNightClocks)NightClocks.Add(Key,C);
  }
  for(const FString& A:S47J::Strs(O,TEXT("asked")))if(!A.IsEmpty()&&A.Len()<=160&&!Asked.Contains(A)&&Asked.Num()<MostAsked)Asked.Add(A);
+ // PHOTO-LOOP-20261122 (PayNightCoherence): optional; only the records still among the night's clocks
+ for(const FString& C:S47J::Strs(O,TEXT("coherence")))if(NightClocks.Contains(C)&&!CoherencePaid.Contains(C)&&CoherencePaid.Num()<MostNightClocks)CoherencePaid.Add(C);
 }
 void FS47FreeformSession::SaveMinutes(const S47J::FObj& Out) const
 {
@@ -337,6 +359,7 @@ void FS47FreeformSession::SaveMinutes(const S47J::FObj& Out) const
  if(!L.IsEmpty()){S47J::Set(O,TEXT("log"),L);S47J::Set(O,TEXT("kinds"),K);}
  if(!NightClocks.IsEmpty()){auto N=S47J::New();for(const auto& KV:NightClocks)S47J::Set(N,*KV.Key,FMath::RoundToDouble(KV.Value));S47J::Set(O,TEXT("night"),N);}
  if(!Asked.IsEmpty())S47J::Set(O,TEXT("asked"),Asked);
+ if(!CoherencePaid.IsEmpty())S47J::Set(O,TEXT("coherence"),CoherencePaid); // PHOTO-LOOP-20261122
  S47J::Set(Out,TEXT("minutes"),O);
 }
 
@@ -394,6 +417,26 @@ bool FS47FreeformSession::MinuteSelfTest(TArray<FString>& Lines)
   Check(bRockRefused&&Paid==5&&S.Budget()==Cash0+5&&S.SidePaid==FS47FreeformSession::SideCap&&S.NightPhotoRegistered(TEXT("F-0012"))&&S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"),Lander)==-1
    &&S.RegisterNightPhoto(TEXT("F-0020"),Night4+12*3600.,true,TEXT("Kodak"),Lander)==-1&&S.RegisterNightPhoto(TEXT("F-0021"),Shot,false,TEXT("Kodak"),Lander)==-1&&S.RegisterNightPhoto(TEXT("F-0022"),Shot+60,true,TEXT("Kodak"),Lander)==0,
    TEXT("a night photograph registered at OPS pays once, under the week's $60 cap (then nothing); undeveloped, from no night out there or without its subject in the frame it is refused"));
+  {
+   // PHOTO-LOOP-20261122 (review of 22 Nov): the landmark in a night's field record pays once a record, outside the allowance (used up
+   // here): two frames of the landing with the dish array in them pay it once, the second only says so; a frame without a landmark, a
+   // trip camera's or one of no record pays none; a Continue keeps it paid. With s47.photo.Coherence 0, none at all.
+   TArray<TPair<FString,FVector2D>> Marked=Lander;Marked.Add({S47PhotoLoop::LandmarkKey(TEXT("array")),Mid});
+   const int32 CoCash=S.Budget();FString MarkA,MarkB,MarkC,MarkD,MarkE,MarkF;
+   const int32 CoFirst=S.PayNightCoherence(Shot+60,TEXT("Kodak"),Marked,MarkA);
+   const int32 CoSecond=S.PayNightCoherence(Shot+120,TEXT("Kodak"),Marked,MarkB);
+   const int32 CoBare=S.PayNightCoherence(Shot+60,TEXT("Kodak"),Lander,MarkC);
+   const int32 CoTrip=S.PayNightCoherence(Shot+60,TEXT("Trip camera, read in the morning"),Marked,MarkD);
+   const int32 CoDay=S.PayNightCoherence(Night4+12*3600.,TEXT("Kodak"),Marked,MarkE);
+   FS47FreeformSession Co(nullptr);Co.Begin(S47J::Read(S47J::Write(S.Save())));
+   const int32 CoAgain=Co.PayNightCoherence(Shot+180,TEXT("Kodak"),Marked,MarkF);
+   const bool bOn=S47PhotoLoop::Coherence();
+   Check(bOn?CoFirst==S47PhotoLoop::CoherencePay&&MarkA==TEXT("array")&&CoSecond==0&&MarkB==TEXT("array")&&S.Budget()==CoCash+S47PhotoLoop::CoherencePay&&CoAgain==0&&MarkF==TEXT("array")
+     &&CoBare==0&&MarkC.IsEmpty()&&CoTrip==0&&MarkD.IsEmpty()&&CoDay==0&&MarkE.IsEmpty()
+    :CoFirst==0&&CoSecond==0&&CoAgain==0&&MarkA.IsEmpty()&&S.Budget()==CoCash,
+    TEXT("PHOTO-LOOP: a landmark in a night's field record pays once a record outside the allowance; a second frame of it only says so, also after a Continue"));
+   Co.Stop();
+  }
   S.Stop();R.Stop();
  }
  {

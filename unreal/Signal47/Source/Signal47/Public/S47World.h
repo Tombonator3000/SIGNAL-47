@@ -144,6 +144,9 @@ public:
 	void GoDiner(const FString& At = TEXT("arrive"));
 	void GoRoom6();
 	void LeaveRoom6();
+	/** ROOM6-FREEFORM-20261122: out of room 6 another way than its door (FS47Predecessor: the bathroom window, onto the court's back
+	 *  road), the same fade as LeaveRoom6, to SARO's x and z facing Yaw (the walker's: forward is (-sin, -cos)). */
+	void LeaveRoom6To(double X, double Z, double Yaw);
 	/** How the sky is turned in the current area (the station's terms are the road's turned a quarter round). */
 	double SkyYaw() const;
 	/** The places the truck any time can reach, as the story stands (main.ts, every frame). */

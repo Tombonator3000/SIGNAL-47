@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
 #include "S47AlienVoice.h"
 #include "S47HeldView.h"
@@ -102,6 +103,7 @@
 #include "NiagaraComponent.h"
 #include "S47PlasterCast.h"
 #include "S47Unlocks.h"
+#include "S47WeekCurve.h"
 #include "S47CloseEncounter.h"
 #include "S47Openings.h"
 #include "S47FigureRig.h"
@@ -266,6 +268,7 @@ const TCHAR* const NightKeys[]={TEXT("cattle_ring_d"),TEXT("car_dies_d"),TEXT("c
  TEXT("eyes_window_d"),TEXT("beam_figure_d"),TEXT("dish_lights_d"), // N1110 (N1110-3): the camera moments' findings
  TEXT("windmill_knock_d"),TEXT("school_swing_d"),TEXT("mine_knock_d"),TEXT("bay_door_d"),TEXT("cemetery_lamp_d"),TEXT("shack_lamp_d"),TEXT("road_flare_d"),TEXT("cairn_stones_d"),TEXT("trough_birds_d"), // NIGHT31-PLACES-20261114
  TEXT("arcade_wakes_d"), // ARCADE-WAKES-20261122: the cabinet outside the diner (S47ArcadeWakes::KeyPrefix)
+ TEXT("drive_out_d"), // PHOTO-LOOP-20261122: the two lights by a far gate, seen (S47PhotoLoop::RecordKey; its call's note is no night record)
  TEXT("reply_d"),TEXT("lights_back_d"),TEXT("walkie_back_d"), // (WALKIE-CE5-20261118: channel 3's answer) CLOSE-ENCOUNTERS-20261118: CE-5, an answer to the player's own signal (S47CloseEncounter.h)
  TEXT("answer_d"), // LOOP-3-20261109: the answer on the monitor channel (S47Answer) is a night record of OUT ON THE LAND too
  // M1-REACH-20261121: humour's notes (each of its own kind) and the AM caller's are night records too: a note at OPS, a kind for the week's count
@@ -748,6 +751,39 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
    Out.Add({Ball,C,FVector(.07,.045,.12),Yaw,0,0,Belly,0,false});
    Out.Add({Ball,C+FVector(0,.012,.07*FMath::Cos(Yaw)),FVector(.045,.04,.045),Yaw,0,0,Body,0,false});
    if(I%3==0)Out.Add({Cube,C+FVector(.07,-.02,0),FVector(.13,.006,.05),Yaw+.6,0,0,Wing,0,false});
+  }
+  return Out;
+ }
+ // PHOTO-LOOP-20261122 (S47DriveOut.cpp, s47.photo.DriveOut): the harmless thing out by a far gate. A pickup and the slatted stock trailer
+ // it backs, of basic shapes (local +z the pickup's nose, the trailer's tail at z -7.3): its headlamps, and the two red lamps the caller saw.
+ TArray<FPiece> DriveOutRigParts()
+ {
+  TArray<FPiece> Out;const uint32 Body=0x2c4a7au,Under=0x1a1b1du,Tire=0x101012u,Alu=0x8b8e8fu,Slat=0x34363au,Chrome=0xb8bcbeu,Glass=0x1c262eu;
+  Out.Add({Cube,FVector(0,.52,.45),FVector(1.86,.26,5.2),0,0,0,Under,0,true});    // the frame under it all
+  Out.Add({Cube,FVector(0,.98,2.3),FVector(1.86,.62,1.5),0,0,0,Body,0,true});      // the hood
+  Out.Add({Cube,FVector(0,1.32,.95),FVector(1.86,1.24,1.25),0,0,0,Body,0,true});   // the cab
+  Out.Add({Cube,FVector(0,1.66,1.585),FVector(1.7,.5,.02),0,0,0,Glass,0,false});   // the windshield
+  Out.Add({Cube,FVector(0,.98,-1.0),FVector(1.86,.7,2.4),0,0,0,Body,0,true});      // the bed
+  Out.Add({Cube,FVector(0,.68,3.08),FVector(1.9,.22,.12),0,0,0,Chrome,0,false});   // the bumper
+  for(const double Wx:{-.93,.93})for(const double Wz:{2.0,-1.3})Out.Add({Cyl,FVector(Wx,.38,Wz),FVector(.76,.24,.76),0,0,HALF_PI,Tire,0,false});
+  Out.Add({Cube,FVector(0,.5,-2.55),FVector(.14,.12,1.1),0,0,0,Under,0,true});     // the trailer's tongue
+  Out.Add({Cube,FVector(0,1.33,-5.0),FVector(2.0,1.66,4.6),0,0,0,Alu,0,true});      // the stock trailer
+  for(const double Sy:{1.05,1.45,1.85})for(const double Sx:{-1.012,1.012})Out.Add({Cube,FVector(Sx,Sy,-5.0),FVector(.02,.1,4.4),0,0,0,Slat,0,false});
+  for(const double Wx:{-1.02,1.02})for(const double Wz:{-4.55,-5.45})Out.Add({Cyl,FVector(Wx,.36,Wz),FVector(.72,.22,.72),0,0,HALF_PI,Tire,0,false});
+  for(const double Lx:{-.85,.85})Out.Add({Ball,FVector(Lx,.95,-7.32),FVector(.16),0,0,0,0xff2a18u,60.f,false}); // the two red lamps
+  for(const double Lx:{-.62,.62})Out.Add({Ball,FVector(Lx,1.0,3.06),FVector(.17),0,0,0,0xfff0d2u,50.f,false}); // the headlamps
+  return Out;
+ }
+ // The pipe gate it backs up to (local x across it), its two posts, and the wire of the fence running off either side to the next post.
+ TArray<FPiece> DriveOutGateParts()
+ {
+  TArray<FPiece> Out;const uint32 Post=0x4e4234u,Pipe=0x8f918cu,Wire=0x3a3a38u;
+  for(const double Px:{-2.45,2.45})Out.Add({Cyl,FVector(Px,.75,0),FVector(.16,1.5,.16),0,0,0,Post,0,true});
+  for(const double Ry:{.42,.78,1.14})Out.Add({Cube,FVector(0,Ry,0),FVector(4.7,.06,.06),0,0,0,Pipe,0,false});
+  for(const double Side:{-1.,1.})
+  {
+   for(const double Wy:{.55,.95,1.3})Out.Add({Cube,FVector(Side*8.45,Wy,0),FVector(12.,.02,.02),0,0,0,Wire,0,false});
+   Out.Add({Cyl,FVector(Side*14.45,.6,0),FVector(.1,1.2,.1),0,0,0,Post,0,false});
   }
   return Out;
  }
@@ -2167,6 +2203,11 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==TEXT("rabbits"))Spec=S47Hap::RabbitParts();
  else if(Kind==TEXT("devil"))Spec=S47Hap::DevilParts();
  else if(Kind==TEXT("tracks"))Spec=S47Hap::TrackParts();
+ // PHOTO-LOOP-20261122 (S47DriveOut.cpp): the rig with its headlamps and the two red lamps (they light the ground under them), the white
+ // reverse lamps apart (lit only while it backs), the gate apart (it stays where it is while the rig moves)
+ else if(Kind==S47PhotoLoop::RigKind){Spec=S47Hap::DriveOutRigParts();Lamps.Add({FVector(0,.9,4.6),0xfff0d2,5200.f,2600.f});for(const double Lx:{-.85,.85})Lamps.Add({FVector(Lx,.95,-7.7),0xff2412,1100.f,650.f});}
+ else if(Kind==S47PhotoLoop::ReverseKind){for(const double Lx:{-.55,.55})Spec.Add({S47Hap::Ball,FVector(Lx,.95,-7.34),FVector(.09),0,0,0,0xfff6e8u,30.f,false});Lamps.Add({FVector(0,.9,-8.),0xfff2e0,900.f,700.f});}
+ else if(Kind==S47PhotoLoop::GateKind)Spec=S47Hap::DriveOutGateParts();
  else if(Kind==TEXT("pickup")){if(!Exists(S47Hap::PickupModel))return nullptr;Spec.Add({S47Hap::PickupModel,FVector::ZeroVector,FVector(1),0,0,0,0x2c4a7au,0,true});UseId=TEXT("ff:hap:missing");}
  else if(Kind==TEXT("chair"))Spec=S47Hap::ChairParts();
  // M7, the big night (S47BigNight.cpp): what stands out there for a few seconds, and what it leaves.
@@ -3515,6 +3556,7 @@ void FS47Happenings::Step(double Dt)
  StepCattleGuard(Dt); // SCEN-CATTLEGUARD-20261121 (S47CattleGuardPlay.cpp): it keeps to its own nights, hours and rules
  StepSiege(Dt); // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): scenario L, nights 34 to 45; the siege is the night's danger and asks for it, a taking the gate
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
+ StepDriveOut(Dt); // PHOTO-LOOP-20261122 (S47DriveOut.cpp): once in four nights, two lights by a far gate, called in; harmless
  StepPump(Dt); // SCEN-PUMP-20261122 (S47PumpPlay.cpp): its own nights (33 to 42), hours and tiers; its coming at the player is the night's danger and asks for it
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
@@ -3658,7 +3700,7 @@ void FS47Happenings::StepLate()
 // is, by the event's own conditions; the rhythm gives way only on its cooldowns, budgets and draws (FS47Rhythm::Loosens).
 bool FS47Happenings::FloorOpen(double Hour,int32 Night,bool bNoticedTonight,int32 FloorDone,bool bAuthored)
 {
- return !bAuthored&&Night>=2&&FloorDone!=Night&&!bNoticedTonight&&Hour>=FloorFrom&&Hour<FloorUntil;
+ return !bAuthored&&Night>=S47WeekCurve::FloorFirstNight()&&FloorDone!=Night&&!bNoticedTonight&&Hour>=FloorFrom&&Hour<FloorUntil; // (WEEK-CURVE-20261122: the first night too)
 }
 namespace S47HapFloor
 {
@@ -3820,7 +3862,7 @@ double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnigh
 double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
 {
  // CALM-SLEEP-20261117: a calm night is left in peace; nobody is woken for its floor.
- if(!bRulesLive||bTutorial||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
+ if(!bRulesLive||bTutorial||bQuiet||bBigLive||Night<2||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1; // (WEEK-CURVE-20261122: the first night's floor wakes nobody)
  // FLOOR-BIG-20261117 (review): the big night's own night opens to the floor at its cut, as StepFloor has it; asleep, from then.
  return bBigOwns?FMath::Max(FloorFrom,FloorBigCut(BigHour)):FloorFrom;
 }
@@ -3866,7 +3908,11 @@ void FS47Happenings::StepFloor()
  const FBigPlan BigTonight=BigPlan();
  const bool bAuthored=FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
- if(!FloorOpen(H,Night,bNoticed,FloorNight,bAuthored)||Clock<FloorTryClock)return;
+ // WEEK-CURVE-20261122 (S47WeekCurve.h): in the first week one thing noticed is not yet enough: a second, calm offer, 45 minutes after
+ // the last notice or piece of unease (a calm night keeps its one; sleep is still broken only for a night with nothing, FloorWakeRule)
+ const bool bSecond=bNoticed&&S47WeekCurve::FloorSecond(Night,F->QuietNight(Night),Tally.Night==Night?Tally.NNoticed+Tally.NOther:1,
+  FMath::Min(LullLastNight==Night?H-LullLastH:99.,(Clock-UneaseClock)/3600.));
+ if(!FloorOpen(H,Night,bNoticed&&!bSecond,FloorNight,bAuthored)||Clock<FloorTryClock)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.
  FloorTryClock=Clock+90;
  // Critic 12 Nov: the one the animals went ahead of is no longer waiting (a load, a reset): the floor may offer again.
@@ -3882,7 +3928,7 @@ void FS47Happenings::StepFloor()
  const uint32 Sit=SituationNow();
  // FLOOR-DANGER-20261117: some nights, by the week's danger, the floor first asks the dangers that fit here; refused, the calm order.
  const bool bQuiet=F->QuietNight(Night);
- const bool bDangerFirst=M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
+ const bool bDangerFirst=!bSecond&&M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
  const TArray<FString> Order=FloorOrder(Sit,bQuiet,F->Seed(),Night,bDangerFirst,bEcho);
  TArray<FString> Tried;
@@ -4965,9 +5011,15 @@ void FS47Happenings::CallHeard(int32 Ser,uint32 Gen)
  const bool bAtSaro=M->Web&&M->Web->Area()==TEXT("saro");
  // LOOP-4: at SARO a landing's bearing on the map is the night's one pointing-out at the land; with none left it is only heard.
  const bool bPin=bFresh&&CallPins(bLanding,bAtSaro,bLanding&&bAtSaro&&!S->bKnown&&!BigOwns(Night)&&TakePointOut(F->Director.Get(),Night));
- const bool bMapped=CallMarks(*S,bFresh,bPin,FVector2D(SaroX,SaroZ),FS47NightRhythm::Roll(F->Seed(),S->Night,0x43414c4cu^uint32(Ser)),CallSpread);
+ // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): after two trips out that brought nothing back, a landing called in is a step narrower,
+ // never under S47PhotoLoop::CallFloor (DECISIONS, ANYWHERE: at least 15 either way); spent once it is on the map that narrow
+ const bool bNarrow=bLanding&&F->Places&&F->Places->NarrowDue();
+ const double Wide=bNarrow?S47PhotoLoop::Narrower(CallSpread,S47PhotoLoop::CallFloor):CallSpread;
+ const bool bMapped=CallMarks(*S,bFresh,bPin,FVector2D(SaroX,SaroZ),FS47NightRhythm::Roll(F->Seed(),S->Night,0x43414c4cu^uint32(Ser)),Wide);
+ const bool bTighter=bMapped&&bNarrow&&S->Spread<CallSpread-.5;
+ if(bTighter)F->Places->NarrowSpent(TEXT("a landing called in"));
  if(bFresh)Noticed(bLanding?TEXT("landing"):TEXT("cb_stranded"),1e6,TEXT("the radio"),Ser);
- if(bMapped)Say(bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),3,5);
+ if(bMapped)Say((bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()))+(bTighter?S47PhotoLoop::NarrowSaid():FString()),3,5);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s at %s: the call was heard%s"),bLanding?TEXT("landing"):TEXT("cb_stranded"),*S->Place,!bFresh?TEXT(" after its night: nothing on the map"):bMapped?TEXT(", on the map"):TEXT(", nothing on the map (the night's pointing-out is spent)"));
  M->RequestAutosave();
 }
@@ -5895,7 +5947,11 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet||(!S.Place.IsEmpty()&&Held.Contains(S.Place)))return No(Held.IsEmpty()?TEXT("nowhere for it to point"):TEXT("nowhere for it to point but the mission's places"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
   double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
   // FIRSTHOUR-20261122: on the first night every branch back narrows it (FirstHourSpread: the west branch takes 20 degrees to 12)
-  const int32 B=Branches();const double Spread=bFirstHour?FirstHourSpread(B):B>0?FS47Places::SpreadFor(B):18.;
+  const int32 B=Branches();double Spread=bFirstHour?FirstHourSpread(B):B>0?FS47Places::SpreadFor(B):18.;
+  // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): after two trips out that brought nothing back, a step narrower (never the first
+  // night's line or the first hour's, which keep their own); spent once it is heard and kept, below
+  const bool bMiss=!bLine&&!bFirstHour&&F->Places&&F->Places->NarrowDue()&&S47PhotoLoop::Narrower(Spread,4.)<Spread;
+  if(bMiss)Spread=S47PhotoLoop::Narrower(Spread,4.);
   const double Az=bLine?FS47Places::ArcBearing(F->Seed(),SaroX,SaroZ,ToX,ToZ,Spread)
    :S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,ToX,ToZ)+(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x42525354u)-.5)*Spread);
   // ARRAY-WORK-20261120 (s47.array.Sectors): only heard where a working antenna listens; the core's cone always (the first night's line
@@ -5920,6 +5976,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(bFhBarn){S.X=FhBarn.X;S.Z=FhBarn.Y;S.Variant=TEXT("firsthour");}
   Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("burst");});Sites.Add(S);
   if(!bForced)TakePointOut(F->Director.Get(),PointNight);
+  if(bMiss)F->Places->NarrowSpent(TEXT("the array's burst")); // PHOTO-LOOP-20261122
   // D46-20261110 (D46-11): the place heard of on the map, the beeps, the printer, the finding and the line on the screen are the
   // event's script (Content/Director/Events/array_burst.json, built in the same: S47EventScript.h); here only its words.
   FS47EventCtx Beats;
@@ -5933,6 +5990,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!S47PhotoOwn::QuietBurst())S47EventScript::Play(M,TEXT("array_burst_told"),Beats); // PHOTO-OWN-20261120: the old line and thought
   // ARRAY-WORK-20261120: the printout names the dish that heard it
   if(!ArwHeard.IsEmpty())F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),FString::Printf(TEXT(" Heard on %s."),*ArwHeard));
+  if(bMiss)F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),S47PhotoLoop::NarrowRecordWords(Spread)); // PHOTO-LOOP-20261122: the printout says why
   // D46-20261110 (D46-3): on the first night Dale's set in OPS goes to snow with it for a moment (1420's caller says so the next evening).
   if(PointNight==1)FS47TvProgramme::JamFor(.95,2.);
   // FIRSTHOUR-20261122: the mission's three pulses twice after the script's pips (the same signal the truck and the barn give later);
@@ -6316,7 +6374,8 @@ bool FS47Happenings::StepMore(double Dt)
   {
    // Room 6's window, lit blue-white and flickering, seen from the road: nothing said, nobody at it.
    Now.Stage=1;Now.bSeen=true;Noticed(TEXT("room6_tv"),AwayFrom(Now.At),TEXT("sight"));
-   F->RecordEvidence(FString::Printf(TEXT("room6_tv_d%d"),F->Day()),FString::Printf(TEXT("At %s, from the road, one window of the motel was lit blue-white and flickering, the one at room 6. Nobody came to it."),*S47Hap::ClockText(F->Clock())));
+   // ROOM6-FREEFORM-20261122 (A9, s47.motel.Room6): once the player has been in room 6, the record says whose window it is
+   F->RecordEvidence(FString::Printf(TEXT("room6_tv_d%d"),F->Day()),FS47Predecessor::Room6WindowRecord(S47Hap::ClockText(F->Clock()),FS47Predecessor::Room6On()&&F->Predecessor.IsValid()&&F->Predecessor->Room6Opened()));
    Deed(TEXT("You saw the window of room 6 flicker from the road."));
   }
   if(Now.Stage==0&&FVector2D::Distance(FVector2D(Now.At.X,Now.At.Z),FVector2D(Feet.X,Feet.Z))<12)
@@ -6449,6 +6508,8 @@ void FS47Happenings::PlanUnease(int32 Night)
  // D45-20261110 (D45-26): the first night's one before midnight, between 22:00 and 23:15 and not on top of the burst
  // (FirstUneaseHour), so that an operator who keeps indoors meets it; the later nights as before.
  if(Night==1&&UneaseWant==1)UneaseAt.Add(FirstUneaseHour(Seed));
+ // WEEK-CURVE-20261122: in the first week the evening's and one in SARO's quiet hole (00:00 to 02:00), a calm night's in 23:00 to 01:30
+ else if(S47WeekCurve::UneaseHours(Seed,Night,UneaseWant,F->QuietNight(Night),Night==1?FirstUneaseHour(Seed):-1.,UneaseAt)){}
  else for(int32 K=0;K<UneaseWant;++K)UneaseAt.Add(20.5+(K+.2+.6*FS47NightRhythm::Roll(Seed,Night,0x55415400u+uint32(K)))*9./UneaseWant);
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: %d wanted, first %.2f h, done already %d"),Night,UneaseWant,UneaseAt.Num()?FMath::Fmod(UneaseAt[0],24.):-1.,UneaseDone.Num());
  // UNEASE-WARN-20261117: now and then one of them goes ahead of a real event drawn tonight (DrawUneaseWarn).
@@ -6578,7 +6639,7 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
   if(Since<300+300*FS47NightRhythm::Roll(F->Seed(),int32(Clock/600.),0x55475031u)){Why=TEXT("something else began a moment ago");return false;}
   // The strong ones (your name, the note) not before the third week (M7: they were the same from the sixth night as on the last)
   // unless the player has been taken, and only in a quiet stretch.
-  if((I==2||I==19)&&FS47FreeformSession::NightOf(Clock)<15&&F->TimesTaken()<=0){Why=TEXT("too early in the game for that one");return false;}
+  if((I==2||I==19)&&FS47FreeformSession::NightOf(Clock)<S47WeekCurve::StrongUneaseFrom(I==2)&&F->TimesTaken()<=0){Why=TEXT("too early in the game for that one");return false;} // (WEEK-CURVE-20261122: your name from week 2)
   if((I==2||I==19)&&Since<20*60){Why=TEXT("not quiet enough for that one");return false;}
   // Not just after a danger, nor on top of one, nor just before their hours begin.
   if(DangerSeen>0&&Clock-DangerClock<20*60){Why=TEXT("too soon after a danger");return false;}
@@ -7015,6 +7076,8 @@ bool FS47Happenings::EchoUnease(FString& Why)
 // UNEASE-20261114: URO.md's rules by themselves (FireUnease asks them of every piece but F10's).
 int32 FS47Happenings::UneaseWantFor(int32 Night,float Many,bool bCalm)
 {
+ // WEEK-CURVE-20261122 (S47WeekCurve.h): two a night from the first, rising by the week; the caps as below
+ if(S47WeekCurve::On())return FMath::Clamp(S47WeekCurve::UneaseWant(Night,Many,bCalm),1,bCalm?UneaseMostCalm:UneaseMost);
  // M7, the rhythm review: one a night in the first week, two in the second, then more toward the end, never past the cap.
  const int32 Want=1+(Night>=8?1:0)+(Night>=15&&Many>.4f?1:0)+(Night>=22&&Many>.7f?1:0);
  return FMath::Clamp(Want,1,bCalm?UneaseMostCalm:UneaseMost);
@@ -7090,9 +7153,11 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
  for(int32 Night=1;Night<=31;++Night)for(const float Many:{0.f,.5f,.8f,1.f})
  {
   const int32 W=UneaseWantFor(Night,Many,false),C=UneaseWantFor(Night,Many,true);
-  bCap&=W>=1&&W<=UneaseMost&&C>=1&&C<=UneaseMostCalm&&C<=W&&(Night>=8||W==1);
+  // WEEK-CURVE-20261122 (s47.loop.WeekCurve): two a night in the first week, a calm night's one (S47WeekCurve's own test has the ladder)
+  bCap&=W>=1&&W<=UneaseMost&&C>=1&&C<=UneaseMostCalm&&C<=W&&(S47WeekCurve::On()?(Night>=8||(W==2&&C==1)):(Night>=8||W==1));
  }
- Check(bCap&&UneaseWantFor(25,1.f,false)==3&&UneaseWantFor(25,1.f,true)==2&&UneaseWantFor(9,0.f,false)==2,TEXT("URO.md: one a night in the first week, never more than three (it was four in the fourth week), two on a calm night"));
+ Check(bCap&&UneaseWantFor(25,1.f,false)==3&&UneaseWantFor(25,1.f,true)==2&&UneaseWantFor(9,0.f,false)==2,S47WeekCurve::On()?TEXT("URO.md with the week curve: two a night in the first week (a calm night one), never more than three, two on a calm night later")
+  :TEXT("URO.md: one a night in the first week, never more than three (it was four in the fourth week), two on a calm night"));
  const double Clock=5*86400.+23*3600.;
  FString Why;
  Check(UneaseMayCome(6,0,false,0,-1e9,Clock)&&UneaseMayCome(6,2,false,4,-1e9,Clock)&&!UneaseMayCome(6,3,false,0,-1e9,Clock,&Why)&&!Why.IsEmpty()&&!UneaseMayCome(6,2,true,0,-1e9,Clock),
@@ -7640,8 +7705,8 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
  const uint32 SaroIn=S47Hap::NeedIndoors|S47Hap::NeedSaro,InTruck=S47Hap::NeedDrive,OnFoot=S47Hap::NeedFoot,InTown=S47Hap::NeedFoot|S47Hap::NeedTown;
  const auto FitsHere=[](const FString& Id,uint32 Where){for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id&&(Where&Fit.Where)==Fit.Where)return true;return false;};
  Check(!FloorOpen(25.99,5,false,0,false)&&FloorOpen(26.,5,false,0,false)&&FloorOpen(29.4,5,false,0,false)&&!FloorOpen(29.5,5,false,0,false),TEXT("it opens at 02:00 on the night's clock (M1-FLOOR-20261113: was 03:00) and closes at half past five"));
- Check(!FloorOpen(27.5,5,true,0,false)&&!FloorOpen(27.5,5,false,5,false)&&FloorOpen(27.5,5,false,4,false)&&!FloorOpen(27.5,5,false,0,true)&&!FloorOpen(27.5,1,false,0,false),
-  TEXT("not on a night with something noticed, not twice in a night, not on an authored night (Story, the big night) nor the first"));
+ Check(!FloorOpen(27.5,5,true,0,false)&&!FloorOpen(27.5,5,false,5,false)&&FloorOpen(27.5,5,false,4,false)&&!FloorOpen(27.5,5,false,0,true)&&FloorOpen(27.5,1,false,0,false)==S47WeekCurve::On()&&FloorWakeRule(true,false,false,1,0,false,false,0.,false)<0,
+  TEXT("not on a night with something noticed, not twice in a night, not on an authored night (Story, the big night), nor the first unless the week curve is on (WEEK-CURVE-20261122), and the first night's wakes nobody"));
  Check(FloorFrom>=S47NightTiers::FullHour(2)&&FloorFrom>=S47NightTiers::FullHour(S47NightTiers::LateFromNight),TEXT("it never opens before the night's full tier, in any week"));
  // Where the player is decides what it offers; nothing in it is a danger, a scare at the window or in the beam, humour or the crossing.
  {
@@ -8355,6 +8420,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=PlaceSelfTest(Lines);
  OK&=ReachSelfTest(Lines); // M1-REACH-20261121 (S47M1Reach.cpp)
  OK&=S47ArcadeWakes::SelfTest(Lines); // ARCADE-WAKES-20261122
+ OK&=S47WeekCurve::SelfTest(Lines); // WEEK-CURVE-20261122: the week-by-week rise (S47WeekCurve.h)
  // ANYWHERE-20261108: a landing is drawn from the shared place list to open ground out on the land, the same for the same seed and
  // night, at more than a few places over a month; and a call from out there (a landing called in, a driver stuck) reaches the player
  // only where it can be heard: the CB in the truck, or Dale on the walkie in hand. On foot without the walkie: not tonight.

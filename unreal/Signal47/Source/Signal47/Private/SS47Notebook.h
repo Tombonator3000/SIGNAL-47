@@ -13,6 +13,7 @@ struct FSlateBrush;
 struct FS47NbArt; // FIELDNOTEBOOK-ART-20261118: the notebook's pictures (SS47Notebook.cpp), or none
 class SS47FieldMap;
 struct FS47ReadingAction;
+namespace S47NbUnease { struct FLook; } // NOTEBOOK-NOW-20261122 (S47NotebookUnease.h)
 
 // The journal (ui/UI.ts notebook) as the approved mockup has it (mock/notebook.html): a leather
 // notebook open over the blurred game, two lined pages on a spiral, and coloured paper tabs down
@@ -69,6 +70,10 @@ private:
 	// ArtOverride to pictures of their own.
 	TSharedPtr<const FS47NbArt> Art;
 	static TSharedPtr<const FS47NbArt> ArtOverride;
+	// NOTEBOOK-NOW-20261122 (Tom 22 November, A16 b; S47NotebookUnease.h): the book's unease as it opened: the coffee rings and the
+	// margin's pencil under the pages, the hand's tremor, the false starts on NOW. Clean in week 1, in Story and with
+	// s47.notebook.Unease 0. (A16 a, the note to self at the top of NOW, is drawn in Build from NOW's next row.)
+	TSharedPtr<const S47NbUnease::FLook> Unease;
 	const FSlateBrush* TabBrush(const FString& Id, const FLinearColor& Paper) const; // the tab's sheet: dark blue when it is the open one
 	FLinearColor TabTint(const FString& Id) const;
 	UTexture2D* KitPicture(const FS47KitItem& K, bool* bIcon = nullptr) const;     // its drawing by stable id, else the old kit drawing

@@ -85,6 +85,7 @@ namespace S47WardPhotoLocal
   {TEXT("cattle"),TEXT("cattle standing in a ring")},
   {TEXT("rv"),TEXT("a camper standing off the road")},
   {TEXT("pickup"),TEXT("a pickup standing empty")},
+  {TEXT("driveout*"),TEXT("a pickup and a stock trailer backed up to a gate")}, // PHOTO-LOOP-20261122 (S47DriveOut.cpp): what is in it, nothing more
   {TEXT("litwin"),TEXT("a lit window")},
   {TEXT("cinemalight"),TEXT("light from the cinema")},
   {TEXT("cairnring"),TEXT("stones set out in a ring")},

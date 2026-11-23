@@ -1,6 +1,7 @@
 // core/album.ts
 #include "S47Album.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoLoop.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -193,6 +194,30 @@ FS47AlbumShot FS47Album::Expose()
 		Shot.Targets.RemoveAll([&X](const TPair<FString, FVector2D>& T) { return T.Key == X.S->Target; });
 		Shot.Targets.Add(TPair<FString, FVector2D>(X.S->Target, FVector2D(Q.U, Q.V)));
 	}
+	// PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.Coherence): a known landmark in the frame keeps its target even when the caption had no
+	// room to name it (two names at most, one of a group): in the frame, legible (MIN_SCORE) and in the clear, as InFrame asks of what it
+	// names; its three likeliest points at most are traced, once a frame (never every frame).
+	if (F && S47PhotoLoop::Coherence())
+		for (const FS47Subject& S : List)
+		{
+			if (!S.Target.StartsWith(S47PhotoLoop::LandmarkTarget) || Shot.Targets.ContainsByPredicate([&S](const TPair<FString, FVector2D>& T) { return T.Key == S.Target; })) continue;
+			int32 Tried = 0;
+			for (const FVector& P : S.At)
+			{
+				if (Tried >= 3) break;
+				const double Dist = FVector::Dist(P, Cam.Pos);
+				if (Dist > S.Max.Get(120) * S47CameraKit::Reach(F->Zoom) || Dist < 0.25) continue;
+				const FS47Projection Q = F->Project(P);
+				if (!Q.bFront || Q.U < 0.01 || Q.U > 0.99 || Q.V < 0.01 || Q.V > 0.99) continue;
+				const double Ang = S.Ang ? *S.Ang : FMath::RadiansToDegrees(FMath::Atan(S.R.Get(1) / Dist));
+				const double Off = FMath::Min(1.0, FMath::Sqrt(FMath::Square((Q.U - 0.5) * US47FieldCamera::PHOTO_W / US47FieldCamera::PHOTO_H) + FMath::Square(Q.V - 0.5)) / 0.9);
+				if (S.W.Get(1) * FMath::Min(1.0, Ang / 8) * (1 - 0.5 * Off) < MIN_SCORE) continue;
+				++Tried;
+				if (Blocked(Cam.Pos, P, S.R.Get(1), S.bSky ? 1500 : 1e30)) continue;
+				Shot.Targets.Add(TPair<FString, FVector2D>(S.Target, FVector2D(Q.U, Q.V)));
+				break;
+			}
+		}
 	if (D.Tag && Snap.bRendered) D.Tag(Shot);
 	Data.Shots.Add(Shot);
 	// The saves have room for so many negatives: the oldest give theirs up.
@@ -427,6 +452,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			// TRAIL-CAM-20261114 (optional; absent in an older save: not in the camera). Only exposed film, not away, can be in it.
 			S.bInTrail = S.LabStage == 0 && !S.IsAway() && S47J::Bool(*O, TEXT("trailCam"));
 			S.bTownDev = S.LabStage == 3 && S47J::Bool(*O, TEXT("townDev")); // LOOP-LEDGER-20261120 (optional)
+			S.bExtraFrame = S47J::Bool(*O, TEXT("extraFrame")); // HORROR-IDEAS-20261106-10 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
 				for (const auto& KV : T->Values)
@@ -466,6 +492,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.IsAway()) S47J::Set(J, TEXT("townLab"), S.TownUntil); // TOWN-LAB-20261118 (optional)
 		if (S.bInTrail && S.LabStage == 0) S47J::Set(J, TEXT("trailCam"), true); // TRAIL-CAM-20261114 (optional)
 		if (S.bTownDev && S.LabStage == 3) S47J::Set(J, TEXT("townDev"), true); // LOOP-LEDGER-20261120 (optional)
+		if (S.bExtraFrame) S47J::Set(J, TEXT("extraFrame"), true); // HORROR-IDEAS-20261106-10 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -757,6 +784,12 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 	auto Recovered=Reloaded.SaveData(); S47J::Arr(Recovered,TEXT("shots"))[0]->AsObject()->RemoveField(TEXT("unavailable"));
 	Reloaded.Restore(Recovered);
 	Check(!Reloaded.Shots()[0].bUnavailable, TEXT("successfully recovered original clears missing marker on restore"));
+	{ // HORROR-IDEAS-20261106-10: the frame nobody exposed stays unpaid after a Continue; an older save has none
+		FS47Album Extra(Deps); Extra.Restore(V); const bool bNoneOld = !Extra.Shots()[0].bExtraFrame;
+		Extra.Data.Shots[0].bExtraFrame = true;
+		FS47Album ExtraBack(Deps); ExtraBack.Restore(S47J::Read(S47J::Write(Extra.SaveData())));
+		Check(bNoneOld && ExtraBack.Shots()[0].bExtraFrame && !ExtraBack.Shots()[1].bExtraFrame, TEXT("a frame nobody exposed is still marked unpaid after a reload; an older save's frames are not"));
+	}
 	FS47Album Extended(Deps); Extended.Restore(V);
 	Check(Extended.FilmCapacity() == ROLL && !Extended.SaveData()->HasField(TEXT("filmCapacity")), TEXT("old Story save keeps its 36-frame roll and unchanged wire shape"));
 	const FString FirstId = Extended.Shots()[0].Id, FirstUrl = Extended.Shots()[0].Url;

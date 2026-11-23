@@ -263,6 +263,7 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
 void FS47Predecessor::Stop()
 {
  Life.Reset();bRinging=false;bBound=bBoundLand=false;
+ bBoundRoom6=false; // ROOM6-FREEFORM-20261122: bound again by the next game's Step (its dressing is kept for the scene: Room6Web)
  BackTo.Empty();LateRackAt=-1;bCairnHeard=false;
  if(Ending.IsValid()){Ending->Dispose();Ending.Reset();} // LOOP-R12A-20261117: no credits rolling on into the title
  bContinuePage=false;
@@ -282,6 +283,7 @@ void FS47Predecessor::Stop()
   for(auto& R:M->Web->CollidersMutable(TEXT("saro")))if(R.Id==TEXT("ff:reyes-lockers"))R.bEnabled=false;
   for(const TCHAR* A:{TEXT("road"),TEXT("diner")})if(M->Web->HasWalkArea(A))for(auto& R:M->Web->CollidersMutable(A))if(R.Id==TEXT("ff:wagon23"))R.bEnabled=false;
  }
+ UndressRoom6(); // ROOM6-FREEFORM-20261122: room 6 as the web built it until the next game dresses it again
 }
 S47J::FObj FS47Predecessor::Save() const
 {
@@ -375,6 +377,7 @@ void FS47Predecessor::Step(double Dt)
  StepClosing();
  StepKept(Dt);
  StepAfterAssess(); // LOOP-R12A-20261117
+ StepRoom6(); // ROOM6-FREEFORM-20261122 (A9): also while held, so the walk in and out of room 6 (its fades hold the world) is seen
  if(F.Held())return;
  StepNews(Dt);
  StepLate(Dt);
@@ -518,6 +521,8 @@ bool FS47Predecessor::Meets(const TCHAR* Needs) const
  // D46-20261110 (D46-3): the first night's array found turned (its field record), said on the second or third day and not after.
  if(Need==TEXT("turned1"))return F.HasFinding(FS47Happenings::FirstTurnKey)&&F.Day()>=2&&F.Day()<=3;
  if(Need==TEXT("assess7"))return Outcome==EOutcome::None&&AssessDay-F.Day()<=7&&AssessDay-F.Day()>3;
+ // ROOM6-FREEFORM-20261122 (A9): the shop man has Reyes's key for the player, the morning after night 21 (s47.motel.Room6)
+ if(Need==TEXT("r6:due"))return Room6KeyDue(Room6On(),F.Day(),HasRoom6Key());
  return Seen.Contains(Need);
 }
 const S47PredecessorText::FBark* FS47Predecessor::NextBark(bool bSecondToday) const
@@ -1940,6 +1945,8 @@ bool FS47Predecessor::WorldSpot(const FString& Id,FString& OutArea,double& OutX,
 {
  if(Id==TEXT("locker")){OutArea=TEXT("saro");OutX=LockerA.X+1.2;OutZ=LockerA.Z;return true;}
  if(Id==TEXT("keys")){OutArea=TEXT("saro");OutX=BoardAt.X+1.3;OutZ=BoardAt.Z;return true;}
+ // ROOM6-FREEFORM-20261122: on the covered walk at the motel, before room 6's door (S47MotelV2RouteTest: the aisle x -41.9, room 6 at z 705)
+ if(Id==TEXT("room6")){OutArea=TEXT("saro");OutX=-41.9;OutZ=705.;return true;}
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
  const FSpot* P=Id==WagonId?&WagonSpot:Land.FindByPredicate([&](const FSpot& Q){return Q.Id==Id;});
  if(!P)return false;
@@ -2551,6 +2558,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const FString Why=FString::Printf(TEXT("LOOP-R10A: on the big night his empty channel at the desk once, %d of %d games at -0.75 h (worst %.1f min off; %s); away from the desk not at all"),Right,Games,Worst*60.,*First);
   Check(Right==Games,*Why);
  }
+ OK&=Room6SelfTest(Lines); // ROOM6-FREEFORM-20261122 (A9): room 6 at the Sierra (S47PredecessorRoom6.cpp)
  return OK;
 }
 

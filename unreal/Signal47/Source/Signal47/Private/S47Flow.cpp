@@ -129,6 +129,7 @@
 #include "S47WardReport.h"
 #include "SS47Ending.h"
 #include "SS47Notebook.h"
+#include "S47NotebookUnease.h"
 #include "SS47SaveMenu.h"
 
 // SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
@@ -2469,7 +2470,16 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			X.EventKinds = FS47NightLog::EventKinds(); X.EventPhrases = FS47NightLog::EventPhrases();
 			X.EventPlace = M->Freeform->NightLog->PlaceNow(); X.EventNow = S47TonightNote::HourMinute(M->Freeform->Clock());
 			X.OnLogEvent = [Mw](int32 Kind, int32 Phrase) { return Mw.IsValid() && Mw->Freeform && Mw->Freeform->NightLog && Mw->Freeform->NightLog->LogOwn(Kind, Phrase); };
+			// NOTEBOOK-NOW-20261122 (A16 b): the scares the night log has met so far, for the margin's pencil (S47NbUnease::Make draws those
+			// of tonight and last night): only what the player met, not hearsay, not the player's own entries
+			for (const FS47NightLog::FEvent& E : M->Freeform->NightLog->Events())
+				if (!E.bOwn && !E.bHearsay && E.Clock <= M->Freeform->Clock())
+					if (const FString Kind = S47NbUnease::ScareKind(E.Kind, E.Text); !Kind.IsEmpty()) X.Scares.Add({ FS47FreeformSession::NightOf(E.Clock), E.Clock, Kind });
 		}
+		// NOTEBOOK-NOW-20261122 (A16 b): the week the book has worn to, tonight's night, and the game's seed for where its stains fall
+		X.UneaseDay = M->Freeform->Day();
+		X.UneaseNight = FS47FreeformSession::NightOf(M->Freeform->Clock());
+		X.UneaseSeed = uint32(M->Freeform->Seed());
 	}
 	else X.People = PeopleItems();
 	US47Flow* Self = const_cast<US47Flow*>(this);

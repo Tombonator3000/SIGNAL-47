@@ -16,6 +16,7 @@
 #include "S47Night.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "S47Predecessor.h"
 #include "S47RadioTips.h"
 #include "S47Outfit.h"
 #include "S47RoomDecor.h"
@@ -857,6 +858,8 @@ void FS47TownUse::OpenSouvenir()
 		: TEXT("SAUCER CRASH 1947. Postcards on a wire rack, rubber spacemen in a bin, a hand-drawn map under the glass. The man from the stoop is behind the counter in the daytime, in the same hat.")));
 	// His one thing today, or who minds the register while he is gone (S47Townsfolk).
 	if (F.Townsfolk) { const FString Said = F.Townsfolk->CounterLine(TEXT("souvenir_man")); if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said)); }
+	// ROOM6-FREEFORM-20261122 (A9, s47.motel.Room6): after night 21, the key Reyes left on this counter, until it is taken.
+	if (F.Predecessor) F.Predecessor->Room6ShopRows(Rows, bGone, [this] { OpenSouvenir(); });
 	// The map of saucer sites: once.
 	if (!bMap)
 		Rows.Add(S47Kit::Two(S47Kit::Small(TEXT("A map of the saucer sites, drawn by hand. Some of them are out there. He will not say which.")),

@@ -91,6 +91,10 @@ struct FS47AlbumShot
 	/** LOOP-LEDGER-20261120: developed by the town lab ($3 a roll at the counter), not with SARO's chemicals: the weekly sheet's $2 a
 	 *  print is not charged for it (FS47FreeformSession::WeekCosts). Saved as "townDev", only when set; an older save's are charged as before. */
 	bool bTownDev = false;
+	/** HORROR-IDEAS-20261106-10: a frame nobody exposed, put on the strip after a taking (FS47TakenGlimpse::Tank): never paid for, so
+	 *  the weekly sheet charges no chemicals or film for it (FS47FreeformSession::WeekPrintsIn, BenchChemicals). Saved as "extraFrame",
+	 *  only when set; an older save has none. */
+	bool bExtraFrame = false;
 	/** TRAIL-CAM-20261114: exposed on the trail camera's roll (FS47TrailCamera) and still in the camera out at its post: not at the wet
 	 *  bench, not for the town lab, not in the notebook until the roll is collected (FS47Album::TakeFromTrail). Saved as "trailCam",
 	 *  only while set; only exposed film can be in it. */
@@ -102,7 +106,8 @@ struct FS47AlbumShot
 	// on the print: it must not raise the print's worth or keep it from being thrown away, or the print gives the secret away.
 	// TOM-PHOTOCLAIM-20261117: "freeform-night:", "freeform-place:" and "freeform-read" (FS47FreeformDirector::TagPhoto) only say what OPS reads the frame
 	// as (its night record, its PLACE); they change nothing of a print's worth or whether it may be thrown away.
-	bool HasSeenTarget() const { for (const TPair<FString, FVector2D>& SeenT : Targets) { if (!SeenT.Key.StartsWith(TEXT("freeform-small:")) && !SeenT.Key.StartsWith(TEXT("freeform-night:")) && !SeenT.Key.StartsWith(TEXT("freeform-place:")) && SeenT.Key != TEXT("freeform-read")) { return true; } } return false; }
+	// PHOTO-LOOP-20261122: nor does "freeform-landmark:" (S47PhotoLoop::LandmarkTarget): a known landmark in the frame, for the coherence pay only.
+	bool HasSeenTarget() const { for (const TPair<FString, FVector2D>& SeenT : Targets) { if (!SeenT.Key.StartsWith(TEXT("freeform-small:")) && !SeenT.Key.StartsWith(TEXT("freeform-night:")) && !SeenT.Key.StartsWith(TEXT("freeform-place:")) && !SeenT.Key.StartsWith(TEXT("freeform-landmark:")) && SeenT.Key != TEXT("freeform-read")) { return true; } } return false; }
 };
 /** The print with the face: which one, whether the game has said it has come up, and whether it
  *  has been looked at closely since. */

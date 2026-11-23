@@ -75,7 +75,8 @@ namespace
 		// Dish.ts: elevation pivot at 7.8+4.6; the 9 m reflector's circular rim lies at
 		// local y=1.1+9^2/(4*7.2). Transform its centre through the actual pointing pose.
 		const FVector Normal(FMath::Cos(El) * FMath::Sin(Az), FMath::Sin(El), -FMath::Cos(El) * FMath::Cos(Az));
-		return FVector(W.DishX(I), 12.4 * Scale, W.DishZ(I)) + Normal * ((1.1 + 81.0 / 28.8) * Scale);
+		// (AS47Web::DishRig: 12.4 and 1.1 + 81/28.8 for the authored array; the AnyMachine dish's with s47.look.AnyDish)
+		return FVector(W.DishX(I), W.DishAxle(I), W.DishZ(I)) + Normal * (W.DishRig().Bowl * Scale);
 	}
 	FVector ArrayBowlTarget(const AS47Web& W, int32 Slot) { return DishBowlTarget(W, ArrayDishes[Slot]); }
 	void Cvar(const TCHAR* Name, int32 Value)
