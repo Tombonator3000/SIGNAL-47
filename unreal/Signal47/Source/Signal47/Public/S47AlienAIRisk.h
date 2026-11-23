@@ -30,6 +30,16 @@
 // As Freeform's watcher and in INVASION it is the shared brain's own call, tick for tick (INVASION keeps the true reading), and the
 // owners' list has the Tall One under FS47TallOne in each of its three roles, its staged scenes on the old path.
 //
+// ALIEN-OWNER-20261123 (S47PaleOne.h), lines "alien-ai-risk: P...": the Pale One's owner (FS47PaleOne), its legs a real chase. At a visit,
+// unseen and unheard wherever the player stands, it does the same tick for tick: to where it was drawn, a listen there (still, its head
+// turning both ways), the search, giving up, and no light over a roof or reach though granted; the old read of the true distance parts
+// (the control), and with its listen off it searches at once at its legs' pace. Seen it may bring the light over a roof within 14 m and
+// take within 1.9 m only when the scene lets it; a lamp held on it is the player's place; a step heard is no place to light, take or rush
+// by. Its listen begins where it finds nobody and ends at once when it sees or hears the player; twice a visit at most; a flash holds it
+// and lets it go. Fed the true reading it decides as the site's old reads did. As Freeform's watcher and in INVASION it is the shared
+// brain's own call (INVASION keeps the true reading); the owners' list has the Pale One under FS47PaleOne in its three roles, the feed
+// store's on the old path, and the stillness rule's break still its own named exception.
+//
 // Kept on purpose, and pinned here so that changing them is a decision: a figure knows when it is looked at though it does not see
 // the player (FS47RoswellBrain::bPlayerSeesMe: «they run when they are seen», S47Stare), and INVASION's figures know where the player
 // is (S47AlienAI::Begin: they came for him).

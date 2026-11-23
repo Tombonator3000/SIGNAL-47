@@ -646,7 +646,8 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
  const FVector FaceAt=bHeldNow?Attention.LookAt():LureFace?*LureFace:ChaseGoal?*ChaseGoal:Feet;
  if(bHeldNow)Speed=Attention.BackSpeed();
  const double Face=FMath::Atan2(FaceAt.Z-BodyAt.Z,FaceAt.X-BodyAt.X);
- if(!((VisitWho==1||VisitWho==2)&&RuleBreak.Facing()))BodyYaw+=FMath::UnwindRadians(Face-BodyYaw)*FMath::Min(1.,Dt*2.5); // (N1110-6: stopped, it faces away until it turns)
+ // (ALIEN-OWNER-20261123: the Pale One listening keeps its body still and turns only its head, below)
+ if(!((VisitWho==1||VisitWho==2)&&RuleBreak.Facing())&&!(PaleOwned()&&Pale.Listening()))BodyYaw+=FMath::UnwindRadians(Face-BodyYaw)*FMath::Min(1.,Dt*2.5); // (N1110-6: stopped, it faces away until it turns)
  // EVIDENCE-DOSSIER slice 2: what the lamp does to this one, once in the game, kept beside the two rules and tagged like them. Only
  // when it was seen in the lamp (the attention's Watch, rendered): stopped dead in the first of the light.
  const auto TallFrozeRecord=[this]
@@ -734,7 +735,8 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
  VisitBody->Act=TallShhLeft()>0?ES47Clip::Shh:TallFreezeLeft()>0?ES47Clip::Freeze:ES47Clip::Num; // (ALIEN-OWNER-20261123: the owner's, for its Tall One)
  // SCEN-ARROYO-20261121: lowered before each sprint, plainly (FS47Arroyo::StageLow)
  const double Crouch=PlanNow.bStages&&bPlanBegan&&VisitWho==1&&BodyClock>=1.6?FS47Arroyo::StageLow(BodyClock-1.6)*FS47Arroyo::CrouchM:0.;
- if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt-FVector(0,Crouch,0),BodyYaw,Face,BodyClock,BodyClock/1.6,Speed>2.);
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): listening, its head turns one way and the other off its still body (FS47PaleOne::FBodyDo::HeadOff)
+ if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt-FVector(0,Crouch,0),BodyYaw,PaleOwned()&&Pale.Listening()?BodyYaw+PaleDo.HeadOff:Face,BodyClock,BodyClock/1.6,Speed>2.);
  else VisitBody->Apply(true,BodyAt,BodyYaw,Face,Speed>0?.85:0.,BodyClock*3,BodyClock,FS47PaleBody::EPose::Walk);
  {const bool bSeenBefore=bVisitSeen;bVisitSeen|=VisitBody->Rendered();if(!bSeenBefore&&bVisitSeen&&!bTestNoticed)FS47Happenings::TellOther(M,TEXT("visit"),Place);} // M1-MEASURE-20261113
 }
@@ -800,6 +802,10 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // stands as the visit begins (what the visit was told), not where they will stand when it comes out
   bTallOwned=VisitWho==2&&FS47TallOne::On();Tall.BeginVisit(bSitsFar);TallKnow=FS47TallOne::FKnow();TallDrawn=Feet;bTallSaidUnseen=false;
   if(VisitWho==2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's decisions are %s"),bTallOwned?TEXT("its owner's (FS47TallOne)"):TEXT("the site's old reads (s47.alien.TallOwner 0)"));
+  // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's owner for the whole visit, or the old reads (s47.alien.PaleOwner 0); drawn, as the
+  // Tall One is, to where the player stands as the visit begins (what the visit was told)
+  bPaleOwned=VisitWho==1&&FS47PaleOne::On();Pale.BeginVisit();PaleKnow=FS47PaleOne::FKnow();PaleDo=FS47PaleOne::FBodyDo();PaleDrawn=Feet;bPaleSaidListen=false;
+  if(VisitWho==1)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
   VisitRounds=0;VisitHunt=0;VisitPatience=120;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
   RadioSeen=M->FieldRadio?M->FieldRadio->MessagesHeard():0;
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
@@ -812,7 +818,8 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  // over a roof: the tall one within 26 m (where it is on its feet), the crab within 14. The small ones come from cover, as before.
  // Shut in where no body can be put in sight at all (18 s of the visit and still none out), the light comes over the roof as it did.
  // ALIEN-OWNER-20261123: the Tall One's owner by where it knew the player last frame (TallKnow), not by the true distance.
- const bool bRoofNear=VisitWho==0||(bBodyOut&&BodyClock>=(VisitWho==2?TallStands:1.6)&&(TallOwned()?FS47TallOne::RoofNear(TallKnow):FVector::Dist(BodyAt,Feet)<(VisitWho==2?SitBeyond:14.)))
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's the same way, by its owner (PaleKnow, last frame's).
+ const bool bRoofNear=VisitWho==0||(bBodyOut&&BodyClock>=(VisitWho==2?TallStands:FS47PaleOne::GatherSeconds)&&(TallOwned()?FS47TallOne::RoofNear(TallKnow):PaleOwned()?FS47PaleOne::RoofNear(PaleKnow):FVector::Dist(BodyAt,Feet)<(VisitWho==2?SitBeyond:14.)))
   ||(Visit==1&&!bBodyOut&&VisitAge>=18.);
  // FIELD-CHASE-20261114 (review): a low or tall body out with its chase on brings the light only in a hunt that may take (the sign
  // stood three seconds, the player in sight): never after it looked and went, nor while it searches or goes away.
@@ -847,7 +854,12 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   if(VisitAge<6)return;
   if(bAway||Dist>80){EndVisit(false);return;}
   // Out in the open there may be no cover for the small ones to come from. Something else comes instead.
-  if(VisitWho==0&&bField&&VisitAge>12){VisitWho=1;UE_LOG(LogTemp,Display,TEXT("S47: field visit: no cover near, the crab instead"));}
+  if(VisitWho==0&&bField&&VisitAge>12)
+  {
+   VisitWho=1;UE_LOG(LogTemp,Display,TEXT("S47: field visit: no cover near, the crab instead"));
+   // ALIEN-OWNER-20261123: the low one that comes instead is the Pale One's owner's too (drawn where the visit began, PaleDrawn)
+   bPaleOwned=FS47PaleOne::On();UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
+  }
   if(VisitWho==0)
   {
    if(FMath::Fmod(VisitAge,1.)>Dt)return; // tried about once a second
@@ -861,8 +873,9 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   {
    Visit=2;VisitAge=.001;UE_LOG(LogTemp,Display,TEXT("S47: site visit: kind %d is here, %.0f m off"),VisitWho,FVector::Dist(BodyAt,Feet));
    // FIELD-CHASE-20261114: it came for where the player stands; it knows them only once it sees or hears them (a test may say it has).
-   // ALIEN-OWNER-20261123: the Tall One came for where the player stood as the visit began (TallDrawn: what it was told).
-   Chase.Reset(VisitWho,TallOwned()?TallDrawn:Feet);
+   // ALIEN-OWNER-20261123: the Tall One came for where the player stood as the visit began (TallDrawn: what it was told), and so did
+   // the Pale One (PaleDrawn), but on a planned visit (SCEN-ARROYO's), staged by its mission, told where the player stands as it comes out.
+   Chase.Reset(VisitWho,TallOwned()?TallDrawn:PaleOwned()&&!(bPlanBegan&&PlanNow.Who>=0)?PaleDrawn:Feet);
    if(bTestNoticed||(bTestSpotted&&ChaseAllowed()))
    {
     const auto Cue=Chase.Spot(Feet,bTestNoticed);
@@ -998,10 +1011,12 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   const bool bChaseOn=!bTestHoldHunt&&bBodyOut;
   // ALIEN-OWNER-20261123 (S47TallOne.h): what the Tall One knows this frame, for its owner: its body's senses, read once here and shared
   // with its chase's step below (a test that counts the player noticed has them seen), and the lamp held on it.
-  if(TallOwned())
+  // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's the same way, for its owner (PaleKnow).
+  if(TallOwned()||PaleOwned())
   {
    if(bChaseOn&&!bTestNoticed&&!bChaseSensed){ChaseSees(Feet,bChaseSeen,ChaseHeard,ChaseBy);bChaseSensed=true;}
-   TallKnow=TallKnowNow(Feet,bChaseSeen,ChaseHeard,ChaseBy);
+   if(TallOwned())TallKnow=TallKnowNow(Feet,bChaseSeen,ChaseHeard,ChaseBy);
+   else PaleKnow=PaleKnowNow(Feet,bChaseSeen,ChaseHeard,ChaseBy);
   }
   double Speed=(VisitWho==1?(BodyClock<1.6?0.:To<13?3.2:1.2):(BodyClock<TallStands?0.:To>30?1.35:.75));
   ChaseGoal.Reset();
@@ -1017,11 +1032,13 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();}
    if(Cue==FS47FieldChase::ECue::GaveUp||Cue==FS47FieldChase::ECue::Passed)Visit=2; // no longer hunting (FS47DoorLoop::Chased reads 3)
    if(Cue==FS47FieldChase::ECue::Passed)UE_LOG(LogTemp,Display,TEXT("S47: field chase: kind %d looks and goes: tonight's chase was night %d's"),VisitWho,ChaseNight);
-   SayChase(Cue,By,BodyAt);
+   // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's listen where it found nobody; seen to, its thought in place of the chase's line
+   const bool bPaleSaid=PaleOwned()&&StepPaleListen(Dt,Cue,true);
+   SayChase(Cue,By,BodyAt,!bPaleSaid);
    const FVector Goal=Chase.Goal();
    ChaseGoal=Goal;
    // The tall one stands its first seconds to be found and the low one gathers itself, whatever it knows; then the chase's pace.
-   Speed=BodyClock<(VisitWho==2?TallStands:1.6)?0.:FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Goal.X,Goal.Z))<.5?0.:Chase.Speed(TallOwned()?TallKnow.Near:To); // (read only while it sees the player)
+   Speed=BodyClock<(VisitWho==2?TallStands:1.6)?0.:FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Goal.X,Goal.Z))<.5?0.:Chase.Speed(TallOwned()?TallKnow.Near:PaleOwned()?FS47PaleOne::RushFrom(PaleKnow):To); // (read only while it sees the player)
    // The tall one freezes in a lamp: while the beam is on it, it does not come on.
    if(FS47FieldChase::Temper(VisitWho).bFreezesInLamp&&bBeamOnBody&&Chase.Phase()==FS47FieldChase::EPhase::Hunt)Speed=0;
    // Given up: it goes, and the visit is over once it is out of sight (or after a while, wherever it is).
@@ -1031,6 +1048,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     if(ChaseLostFor>12||(ChaseLostFor>4&&!(VisitBody&&VisitBody->Rendered()))){UE_LOG(LogTemp,Display,TEXT("S47: field chase: kind %d is gone, %.0f m off"),VisitWho,To);EndVisit(false);return;}
    }
   }
+  else if(PaleOwned())StepPaleListen(Dt,FS47FieldChase::ECue::None,false); // (the chase off: a test's held hunt; its hold still runs out)
   Speed*=S47Sneak::ApproachPace(LowK,bLampLit);
   // SCEN-WATERTANK-20261121: the planned tall one keeps its seat while the player keeps off (StepBody lets it rise once it moves)
   // ALIEN-OWNER-20261123: its owner's: while it does not perceive the player within RiseM, however near they truly are
@@ -1062,6 +1080,9 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   }
   // IDLE-LURE-20261112: at the truck it walks to where the lure wants it, at a curious walk, and stands there.
   if(Lure.Active())Speed=LureGoal&&FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(LureGoal->X,LureGoal->Z))>FS47IdleLure::Reached*.6?FS47IdleLure::WalkMps*(Lure.Part()==FS47IdleLure::EPart::Drawn?1.4:1.):0.;
+  // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's own holds, last before its legs move: still while it listens or a flash holds it
+  // (never over the stillness rule's break: the named exception keeps its own pace)
+  if(PaleOwned()&&!RuleBreak.Active())Speed=Pale.Pace(Speed);
   StepBody(Dt,Speed);
   // ALIEN-OWNER-20261123 (theatrical, s47.alien.TallOwnerSay): sitting, unaware of the player nearer than it would let them come (low,
   // dark and quiet, out of its eye): once a visit the player sees that it stays down. The site's own reading, for the player's thought.
@@ -1086,9 +1107,10 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   }
   else if(VisitWho==2&&BodyClock>=TallStands&&VisitRounds<2&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())&&!Tk->Busy()&&!RuleBreak.Active()&&FreezeLeft<=0&&To<(VisitRounds==0?(bLampFirst?14.:26.):10.)&&Tk->Begin(Who,Title))++VisitRounds;
   // FIELD-CHASE-20261114: only in a hunt whose start was shown a few seconds ago, with the player in its sight: never out of nowhere.
-  // ALIEN-OWNER-20261123: the Tall One's reach is its owner's, by where it sees the player (FS47TallOne::Takes).
+  // ALIEN-OWNER-20261123: the Tall One's reach is its owner's, by where it sees the player (FS47TallOne::Takes); the Pale One's its
+  // owner's (FS47PaleOne::Takes, within 1.9 m).
   const bool bMayReach=!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake());
-  if(TallOwned()?Tall.Takes(TallKnow,bMayReach):To<(VisitWho==1?1.9:1.5)&&bMayReach){HideBody();if(Tk->TakeNow(Who,Title))bVisitTaken=true;else EndVisit(false);return;} // CLOSE-ENCOUNTERS-20261118: refused, gone, nobody taken
+  if(TallOwned()?Tall.Takes(TallKnow,bMayReach):PaleOwned()?Pale.Takes(PaleKnow,bMayReach):To<(VisitWho==1?1.9:1.5)&&bMayReach){HideBody();if(Tk->TakeNow(Who,Title))bVisitTaken=true;else EndVisit(false);return;} // CLOSE-ENCOUNTERS-20261118: refused, gone, nobody taken
  }
  // Away from the place, it lets go.
  if(bAway||Dist>80||VisitPatience<=0)EndVisit(false);
@@ -1109,12 +1131,13 @@ bool FS47FarmSite::ChaseAllowed() const
  return M&&M->Freeform&&FS47FieldChase::MayHuntTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),ChaseNight);
 }
 
-void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At)
+void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At,bool bThought)
 {
  using ECue=FS47FieldChase::ECue;
  if(Cue==ECue::None||!M)return;
  ChaseSaidAt=VisitAge;
- const FString Line=FS47FieldChase::CueThought(Cue,VisitWho,By);
+ // (bThought false, ALIEN-OWNER-20261123: the Pale One's listen said its own line for this cue; the sound and the log are as always)
+ const FString Line=bThought?FS47FieldChase::CueThought(Cue,VisitWho,By):FString();
  if(M->UI&&!Line.IsEmpty())M->UI->Thought(Line,Cue==ECue::GaveUp||Cue==ECue::Passed?5.f:4.f);
  if(M->Audio)
  {
@@ -1180,6 +1203,45 @@ FS47TallOne::FKnow FS47FarmSite::TallKnowNow(const FVector& Feet,bool bSeen,cons
  return FS47TallOne::Know(O,BodyAt);
 }
 
+// ALIEN-OWNER-20261123 (S47PaleOne.h): what the Pale One knows this frame, for its owner, as the Tall One's (TallKnowNow): its body's senses
+// as clues and the lamp held on it; s47.alien.Contract 0: the true reading, as the contract's own old read.
+FS47PaleOne::FKnow FS47FarmSite::PaleKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const
+{
+ if(!S47Observe::Contract())return FS47PaleOne::TrueReading(Feet,BodyAt);
+ FS47Observed O=FS47FieldChase::Observe(bSeen,Feet,Heard,By);
+ if(Attention.Doing()==FS47VisitAttention::EDo::Watch)
+ {
+  const FVector Lamp=Attention.LookAt();
+  O.Held=S47Observe::Clue(ES47From::Lamp,Lamp-FVector(0,1.5,0),0,&Lamp);O.bLampOnMe=true;
+ }
+ return FS47PaleOne::Know(O,BodyAt);
+}
+
+// ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's listen, once a frame. Come to the place it went for and nobody there (the chase's
+// Searching cue), it stops dead, holds its breath (VisitBodyHoldsBreath: FS47FieldRadio gives it no voice while) and turns its head, then
+// searches; seen, heard or held, it stops listening at once. Theatrical (s47.alien.PaleOwnerSay): the first time a visit, seen by the
+// player, their thought says it; true then, so that the chase's own line for that cue is not said over it.
+bool FS47FarmSite::StepPaleListen(double Dt,FS47FieldChase::ECue Cue,bool bChaseOn)
+{
+ FS47PaleOne::FBodyIn In;
+ In.bArrived=bChaseOn&&Cue==FS47FieldChase::ECue::Searching;
+ In.bSearching=bChaseOn&&Chase.Phase()==FS47FieldChase::EPhase::Search;
+ In.bMay=bBodyOut&&!RuleBreak.Active()&&!Lure.Active()&&!Attention.Holding()&&!(bPlanBegan&&PlanNow.Who>=0); // (a planned visit keeps its mission's pace)
+ In.bListenOn=FS47PaleOne::ListenOn();
+ PaleDo=Pale.StepBody(Dt,PaleKnow,In);
+ if(!M)return false;
+ const FVector Feet=M->Player?FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z):BodyAt;
+ const double TrueM=FVector::Dist(BodyAt,Feet); // (for the log only)
+ if(PaleDo.bEnded)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one stops listening, %.0f m off: %s"),TrueM,PaleDo.bEndedKnowing?(PaleKnow.bHas?TEXT("it has the player in sight or in its lamp"):TEXT("it heard something")):Chase.Phase()==FS47FieldChase::EPhase::Search?TEXT("it searches now"):TEXT("its chase went on"));
+ if(!PaleDo.bBegan)return false;
+ const bool bSeenBy=VisitBody&&VisitBody->Rendered();
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one stops where it lost the player and listens, its breath held (%d of %d, %.0f m off, seen %d)"),Pale.Listens(),FS47PaleOne::ListensPerVisit,TrueM,bSeenBy?1:0);
+ if(bPaleSaidListen||!bSeenBy||!FS47PaleOne::SayOn()||!M->UI)return false;
+ bPaleSaidListen=true;
+ M->UI->Thought(TEXT("It has stopped where I was. It has gone quiet. It is listening."),4.5f);
+ return true;
+}
+
 void FS47FarmSite::StepAttention(double Dt,bool bDriving,bool& bNothingToGoOn)
 {
  auto G=M->Night?M->Night->Glimpses:TSharedPtr<FS47Glimpses>();auto Lamp=M->Night?M->Night->Flashlight:TSharedPtr<FS47Flashlight>();
@@ -1226,7 +1288,7 @@ void FS47FarmSite::StepAttention(double Dt,bool bDriving,bool& bNothingToGoOn)
  bWasRunning=bRunning;bWasDriving=bDriving;RadioSeen=RadioNow;
  const auto Before=Attention.Doing();
  // Frozen, it is still only looking: what comes after the look waits until it can move again.
- if(TallFreezeLeft()<=0)Attention.Step(Dt,See,AttentionRoll>=0?AttentionRoll:FMath::FRand()); // (ALIEN-OWNER-20261123: the owner's freeze, for its Tall One)
+ if(HoldLeftNow()<=0)Attention.Step(Dt,See,AttentionRoll>=0?AttentionRoll:FMath::FRand()); // (ALIEN-OWNER-20261123: the owner's freeze, for its Tall One; the flash's hold, for its Pale One)
  Lamp->Flicker(Attention.BlinkLevel(bCalm),TEXT("attention"));
  if(Attention.Doing()!=Before)
  {
