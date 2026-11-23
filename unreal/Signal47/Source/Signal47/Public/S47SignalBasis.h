@@ -11,7 +11,8 @@
 //              second beat never quite on time; 3C 286 is the one that never wavers), and how an extra tick looks and sounds on it
 //              (Tick, TickTrace, TickSpectro): every extra tick stays ONE tick at its own time, only its colour is the source's.
 // Poor reception hides it (Clarity): beats drop out and go quiet, the texture stops swelling, the trace and the spectrogram fill with
-// noise, and an extra tick is the plain old click. Good reception shows all of it.
+// noise, and an extra tick is the plain old click. Good reception shows all of it. The pulsar keeps perfect time: on any take that
+// reads it loses no pulse (they only go quiet, and its second strike fades); only a recording that does not read breaks it up.
 //
 // Pure: no world, no audio, no Slate, no allocation. The receiver monitor and the take (S47Freeform.cpp StepWork, Step), the reel deck
 // (StepAudio, AudioLevel), the captured pulsar tape (S47CaptureSound.cpp), the trace and the reels (SS47TapeScope) and the DATA page's
@@ -56,7 +57,7 @@ namespace S47SignalBasis
 	SIGNAL47_API float TakeClarity(int32 SoundVersion, double RecordingQuality);
 
 	// The K-th beat (K from 1) of the source's rhythm, and its pair's second; its level 0..1 at clarity C (0: not heard: it is under the
-	// noise). The same for the same source, K and C everywhere.
+	// noise; never the pulsar's above C 0). The same for the same source, K and C everywhere.
 	SIGNAL47_API double BeatAt(int32 Source, int32 K);
 	SIGNAL47_API double SecondAt(int32 Source, int32 K);
 	SIGNAL47_API float BeatLevel(int32 Source, int32 K, float C);

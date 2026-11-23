@@ -33,6 +33,9 @@ namespace S47SignalBasisLocal
 	const S47SignalBasis::FIdentity Nothing = { TEXT(""), TEXT(""), 1., 0., 0.f, 0.f, 0.f, 0.f, TEXT("sine"), 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, .1f, .5f };
 	// The plain old extra tick (S47Freeform.cpp, S47CaptureSound.cpp): 1240 Hz square, 8 ms, .1.
 	const S47SignalBasis::FSound PlainTick = { 0., 1240.f, .008f, .1f, TEXT("square") };
+	// The pair's second beat against the first. The pulsar's faint second strike fades as its take thins (the pulse itself stays,
+	// BeatLevel); the other sources' pairs keep their share.
+	float Share(int32 Source, float C) { const float S = S47SignalBasis::Of(Source).SecondShare; return Source == 1 ? S * Clamp01(C) : S; }
 	// The beats of the source near T, for the trace, the swell, the level and the spectrogram: K from Kc-1 to Kc+1 about T's own.
 	template <typename F> void Near(int32 Source, double T, float C, F&& Each)
 	{
@@ -44,7 +47,7 @@ namespace S47SignalBasisLocal
 			const float L = S47SignalBasis::BeatLevel(Source, K, C);
 			if (L <= 0.f) continue;
 			Each(S47SignalBasis::BeatAt(Source, K), L, false);
-			if (I.Second > 0.) Each(S47SignalBasis::SecondAt(Source, K), L * I.SecondShare, true);
+			if (const float L2 = L * Share(Source, C); I.Second > 0. && L2 > 0.f) Each(S47SignalBasis::SecondAt(Source, K), L2, true);
 		}
 	}
 }
@@ -82,8 +85,12 @@ float S47SignalBasis::BeatLevel(int32 Source, int32 K, float C)
 	using namespace S47SignalBasisLocal;
 	if (!Known(Source) || K < 1) return 0.f;
 	C = Clamp01(C);
-	// Under the noise: at full clarity every beat comes through; below it fewer and fewer, the same ones for the same take.
-	if (C < 1.f && Unit(Key(Source, K, 0x2f1d3a5bu)) >= .15 + .85 * double(C)) return 0.f;
+	// Under the noise: at full clarity every beat comes through; below it fewer and fewer, the same ones for the same take. The pulsar
+	// keeps perfect time (its catalogue period, the PulsarTiming control's reference, S47Observing): on any take that reads, from
+	// HiddenBelow (PoorRecordQuality) up, every pulse is there, only fainter and with less of its second strike (Share), so a clean
+	// take (CleanRecordQuality .6) never shows holes beside the 8 s control. It breaks up only where the recording does not read (C 0).
+	const bool bKeepsTime = Source == 1 && C > 0.f;
+	if (!bKeepsTime && C < 1.f && Unit(Key(Source, K, 0x2f1d3a5bu)) >= .15 + .85 * double(C)) return 0.f;
 	const double Wander = 1. - double(Of(Source).Wander) * Unit(Key(Source, K, 0x77a1c3e5u));
 	return float((.2 + .8 * double(C)) * Wander);
 }
@@ -92,6 +99,7 @@ void S47SignalBasis::Sounds(int32 Source, double From, double To, double Length,
 {
 	if (!Known(Source) || !FMath::IsFinite(From) || !FMath::IsFinite(To) || !(To > From) || To <= 0.) return;
 	const FIdentity& I = Of(Source);
+	const float Second = S47SignalBasisLocal::Share(Source, C);
 	const double Late = I.Second + I.Jitter;
 	const int32 K1 = int32(FMath::Min(FMath::FloorToDouble(To / I.Period), 2.e9));
 	const int32 K0 = FMath::Max3(1, int32(FMath::Max(FMath::FloorToDouble((From - Late) / I.Period), -1.)), K1 - 4096);
@@ -103,10 +111,10 @@ void S47SignalBasis::Sounds(int32 Source, double From, double To, double Length,
 		const float Hz = I.Hz + I.Drift * float((K - 1) % 8);
 		const double A = BeatAt(Source, K);
 		if (A > From && A <= To && (Length <= 0. || A < Length)) Out(FSound{ A, Hz, I.Len, I.Gain * L, I.Wave });
-		if (I.Second > 0.)
+		if (I.Second > 0. && Second > 0.f)
 		{
 			const double B = SecondAt(Source, K);
-			if (B > From && B <= To && (Length <= 0. || B < Length)) Out(FSound{ B, I.SecondHz + I.Drift * float((K - 1) % 8), I.SecondLen, I.Gain * I.SecondShare * L, I.Wave });
+			if (B > From && B <= To && (Length <= 0. || B < Length)) Out(FSound{ B, I.SecondHz + I.Drift * float((K - 1) % 8), I.SecondLen, I.Gain * Second * L, I.Wave });
 		}
 	}
 }
@@ -332,12 +340,15 @@ bool S47SignalBasis::SelfTest(TArray<FString>& Lines)
 	}
 	// ---- poor reception hides the pattern ----
 	{
+		// a poor take: just above the line that does not read; the pulsar's is the recording that does not read (above it the pulsar
+		// keeps every pulse, checked below)
+		const float PoorC[Count] = { .05f, 0.f, .05f, .05f };
 		bool Fewer = true, Quiet = true, Flat = true;
 		for (int32 S = 0; S < Count; ++S)
 		{
 			int32 Clear = 0, Poor = 0; float Loud = 0;
 			Sounds(S, 0., 120., 120., 1.f, [&](const FSound&) { ++Clear; });
-			Sounds(S, 0., 120., 120., .05f, [&](const FSound& X) { ++Poor; Loud = FMath::Max(Loud, X.Gain); });
+			Sounds(S, 0., 120., 120., PoorC[S], [&](const FSound& X) { ++Poor; Loud = FMath::Max(Loud, X.Gain); });
 			Fewer &= Poor * 2 < Clear;
 			Quiet &= Loud <= Of(S).Gain * .3f;
 			for (int32 I = 0; I < 300; ++I) Flat &= Swell(S, I * .05, 0.f) == 1.;
@@ -362,7 +373,7 @@ bool S47SignalBasis::SelfTest(TArray<FString>& Lines)
 			double Seen[2] = { 0, 0 }, Read[2] = { 0, 0 };
 			for (int32 Pass = 0; Pass < 2; ++Pass)
 			{
-				const float C = Pass == 0 ? 1.f : .05f;
+				const float C = Pass == 0 ? 1.f : PoorC[S];
 				Env.Reset(); Line.Reset();
 				for (int32 F = 0; F < 1200; ++F) // 60 s in frames of 50 ms
 				{
@@ -391,6 +402,30 @@ bool S47SignalBasis::SelfTest(TArray<FString>& Lines)
 		for (int32 S = 0; S < Count; ++S) Lost &= Words(S, .1f, true).Contains(TEXT("LOST")) && !Words(S, 1.f, false).Contains(TEXT("LOST")) && Words(S, 1.f, true).Contains(Of(S).OddWords);
 		Lost &= FCString::Strcmp(State(.1f), TEXT("PATTERN LOST IN THE NOISE")) == 0 && FCString::Strcmp(State(Clarity(.95)), TEXT("ITS OWN PATTERN, CLEAR")) == 0;
 		Check(TickPlain && Lost, TEXT("SIGNAL-EXT-02: poor reception: an extra tick is drawn plain, and the DATA page says the pattern is lost"));
+	}
+	{
+		// the pulsar keeps perfect time: on any take that reads, from just over the poor line through a clean .6 and up, every pulse is
+		// at its period, none missing; a thinner take is fainter, and its second strike fainter still. Only a recording that does not
+		// read (under PoorRecordQuality) loses pulses.
+		constexpr int32 Beats = 200;
+		bool None = true, Fainter = true; int32 Broken = 0;
+		double WasPulse = 0, WasStrike = 0, WasShare = 0;
+		for (const double Q : { .301, .4, .5, .6, .7, .79, .9 })
+		{
+			const float C = Clarity(Q); double Pulse = 0, Strike = 0; int32 N = 0;
+			for (int32 K = 1; K <= Beats; ++K) None &= BeatLevel(1, K, C) > 0.f;
+			Sounds(1, 0., Beats * PulsarPeriod + .5, 0., C, [&](const FSound& X)
+			{
+				if (X.Hz == Of(1).Hz) { ++N; Pulse = FMath::Max(Pulse, double(X.Gain)); }
+				else Strike = FMath::Max(Strike, double(X.Gain));
+			});
+			None &= N == Beats;
+			const double Ratio = Pulse > 0 ? Strike / Pulse : 0.;
+			Fainter &= Pulse > WasPulse && Strike > WasStrike && Ratio > WasShare;
+			WasPulse = Pulse; WasStrike = Strike; WasShare = Ratio;
+		}
+		for (int32 K = 1; K <= Beats; ++K) Broken += BeatLevel(1, K, 0.f) <= 0.f ? 1 : 0;
+		Check(None && Fainter && Broken * 2 > Beats, TEXT("SIGNAL-EXT-02: the pulsar keeps perfect time: on any take that reads (a clean .6 too) every pulse is there, fainter and with less of its second strike as the take thins; only a recording that does not read loses pulses"));
 	}
 	{
 		// the same everywhere: the tape's samples are the sounds the receiver plays, and the trace peaks where they are heard
