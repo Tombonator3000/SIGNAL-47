@@ -353,6 +353,14 @@ void US47World::Init(US47Main* InM)
 		// (its ground as it is drawn there; in the zones the area's floor as before: Grounds.floorAt,
 		// Town.floorAt, or read off the world at STATION 01)
 		M->Player->LandFloor = [Self](double X, double Z) { return Self.IsValid() ? Self->LandY(X, Z) : std::numeric_limits<double>::quiet_NaN(); };
+		// SLOPE-STOP-20261123 (s47.drive.SlopeFeel 2): how far the walk goes this way before OnLand's hill stops it (the road's land,
+		// Freeform's relief), for the walk's slowing and its slip at the foot. One already standing in a hill walks out, as OnLand lets it.
+		M->Player->BankAhead = [Self](double X, double Z, double Dx, double Dz)
+		{
+			if (!Self.IsValid() || !Self->M || !Self->M->Player || Self->Area != TEXT("diner") || !S47Relief::Active() || !S47Drive::SlopeFeelOnFoot()) return 1e9;
+			const double R = Self->M->Player->Radius, Rx = X - ROAD_ORIGIN.X;
+			return S47Drive::FirstAlong([R, Rx, Z, Dx, Dz](double At) { return S47Relief::HillStops(Rx + Dx * At, Z + Dz * At, R); }, 3.0, 0.25);
+		};
 	}
 	// a jump on foot (Tom 22 October 2026): not in the truck, not with a panel open or the story holding
 	// the player, not with the field camera raised (Space is its shutter then)
@@ -2394,7 +2402,8 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	if (bDriving && !bModal && !bBusy && !(M->Story && M->Story->IsCinematic()))
 	{
 		const FLegRec* KeyLeg = Leg.IsEmpty() ? nullptr : Legs.Find(Leg);
-		const double Spd = KeyLeg && KeyLeg->Drive ? FMath::Abs(KeyLeg->Drive->Speed) : 99.;
+		// (SLOPE-STOP-20261123: dug in at a bank with the wheels spinning it is still being driven, not stopped)
+		const double Spd = KeyLeg && KeyLeg->Drive ? (KeyLeg->Drive->Spin() > .3 ? 99. : FMath::Abs(KeyLeg->Drive->Speed)) : 99.;
 		if (Spd > 2.) { StoppedFor = 0; bStopHintSaid = false; }
 		else if (Spd < .3 && !bStopHintSaid && StopHints < 4 && (StoppedFor += Dt) > 1.5)
 		{
@@ -2432,6 +2441,8 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 		// autopilot, tests and chapter input drive as the web version does)
 		const bool bOwnHands = !(C && C->Input) && !Autopilot && !TestInput;
 		L->Drive->bHandling = bOwnHands && S47Drive::HandlingOn();
+		// SLOPE-STOP-20261123 (s47.drive.SlopeFeel 1): with it, a bank too steep to climb bogs the truck down instead of stopping it dead
+		L->Drive->bSlopeFeel = L->Drive->bHandling && S47Drive::SlopeFeelTruck();
 		// a stick: finer near the centre, full lock at the end (keys give -1, 0 or 1 and are unchanged)
 		if (L->Drive->bHandling && S47Gamepad::UsingGamepad()) In.Steer = FMath::Sign(In.Steer) * (0.4 * FMath::Abs(In.Steer) + 0.6 * FMath::Square(In.Steer));
 		L->Drive->bCameraMotion = !M->Player || M->Player->bHeadMotion;
@@ -2443,7 +2454,8 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	FS47DriveController& D = *N->Drive;
 	// trouble with the truck, on the story's trips and the player's own (not chapter six's road)
 	if (bDriving && Trip && Id != TEXT("roswell")) Trouble.Step(Dt, D, *N->Truck, Engine.Get(), !bCommuteVehicle && TroubleOk ? TroubleOk() : false);
-	if (Engine) { Engine->Set(D.Rpm, D.Load); Engine->Tyres(D.Surface.Kind, FMath::Abs(D.Speed), D.Slip()); }
+	// (SLOPE-STOP-20261123: wheels spinning on a bank scrabble at the tread's speed; with nothing spinning, as before)
+	if (Engine) { Engine->Set(D.Rpm, D.Load); Engine->Tyres(D.Surface.Kind, D.WheelSpeed(), FMath::Max(D.Slip(), D.Spin())); }
 	// the odometer turns with the miles driven (not on a free drive)
 	if (bDriving && !bCommuteVehicle && !(Trip && Trip->bFree) && Free.IsEmpty()) OdoM += FMath::Abs(D.Speed) * Dt;
 	DashT -= Dt;
