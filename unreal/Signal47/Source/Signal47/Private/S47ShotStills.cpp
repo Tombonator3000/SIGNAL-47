@@ -430,6 +430,7 @@ namespace S47ShotStillsLocal
   {
    S47ScriptEditor::Draft()=R.Draft;S47ScriptEditor::HaveDraft()=R.bHadDraft;S47ScriptEditor::Dirty()=R.bWasDirty;
    S47ScriptEditor::SelectShot(R.Selected);
+   S47ScriptEditor::SelectStep(R.Selected); // DIRECTOR-MODE-01, step 4: the timeline's picked step, as the shot was
    R.bDraftSwapped=false;
   }
  }
@@ -679,7 +680,7 @@ bool Step(US47Main* M,double Dt)
    // (director mode draws a trigger by its point: a place's middle as one)
    if(const FS47EventPlace* Pl=M->Freeform->EventPlaces->Find(Drawn.Trigger.Place)){Drawn.Trigger.Point.X=Pl->X;Drawn.Trigger.Point.Z=Pl->Z;Drawn.Trigger.Point.Up=0;Drawn.Trigger.Point.bSet=true;Drawn.Trigger.Place.Reset();}
   }
-  S47ScriptEditor::Draft()=Drawn;S47ScriptEditor::HaveDraft()=true;S47ScriptEditor::Dirty()=false;S47ScriptEditor::SelectShot(INDEX_NONE);
+  S47ScriptEditor::Draft()=Drawn;S47ScriptEditor::HaveDraft()=true;S47ScriptEditor::Dirty()=false;S47ScriptEditor::SelectShot(INDEX_NONE);S47ScriptEditor::SelectStep(INDEX_NONE);
   R.Stage=1;R.At=R.T;R.NextTry=R.T;
   return false;
  }

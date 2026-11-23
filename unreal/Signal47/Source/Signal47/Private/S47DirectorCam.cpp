@@ -146,6 +146,7 @@ namespace S47DirectorCamLocal
   N.Trigger.HourFrom=23;N.Trigger.HourTo=4;
   S47ScriptEditor::Draft()=N;S47ScriptEditor::HaveDraft()=true;S47ScriptEditor::Dirty()=true;
   S47ScriptEditor::SelectShot(INDEX_NONE);
+  S47ScriptEditor::SelectStep(INDEX_NONE); // DIRECTOR-MODE-01, step 4
  }
 
  bool IsShotAt(const TArray<FS47ScriptAction>& Acts,int32 I){return Acts.IsValidIndex(I)&&Acts[I].Do==ES47ScriptAct::Shot;}
@@ -281,6 +282,7 @@ namespace S47DirectorCamLocal
   const FS47ScriptAction A=S47DirectorCam::StandShot(Eye,At,55,Room,D.Actions.Num()?FMath::RoundToDouble(D.Length()*10)/10:0.,5);
   D.Actions.Add(A);
   S47ScriptEditor::SelectShot(D.Actions.Num()-1);
+  S47ScriptEditor::SelectStep(D.Actions.Num()-1); // step 4: and the step picked on the editor's timeline
   S47ScriptEditor::Dirty()=true;
   Said=FString::Printf(TEXT("%s at %.1f s from (%.0f, %.0f) %+.1f m%s"),*ShotName(D.Actions.Num()-1),A.At,Eye.X,Eye.Z,Eye.Up,Room.IsEmpty()?TEXT(""):*(TEXT(" in ")+Room));
   Cue(M);
@@ -294,6 +296,7 @@ namespace S47DirectorCamLocal
   const int32 I=S47ScriptEditor::HaveDraft()?S47DirectorCam::ShotOrLast(S47ScriptEditor::Draft().Actions,S47ScriptEditor::SelectedShot()):INDEX_NONE;
   if(I==INDEX_NONE){Said=TEXT("no shot to move: place one with 1 first");return false;}
   S47ScriptEditor::SelectShot(I);
+  S47ScriptEditor::SelectStep(I); // step 4
   FS47ScriptAction& A=S47ScriptEditor::Draft().Actions[I];
   if(A.Path.IsEmpty()){Said=FString::Printf(TEXT("%s has no first eye"),*ShotName(I));return false;}
   FS47ScriptPoint Eye;
@@ -360,8 +363,10 @@ namespace S47DirectorCamLocal
   if(I==INDEX_NONE){Said=TEXT("no shot selected to delete");return false;}
   const FString Was=ShotName(I);
   TArray<FS47ScriptAction>& Acts=S47ScriptEditor::Draft().Actions;
+  const int32 WasStep=S47ScriptEditor::SelectedStep();
   Acts.RemoveAt(I);
   S47ScriptEditor::SelectShot(S47DirectorCam::AfterRemove(Acts,I,I));
+  S47ScriptEditor::SelectStep(S47DirectorCam::StepAfterRemove(WasStep,I)); // step 4
   S47ScriptEditor::Dirty()=true;
   Said=Was+TEXT(" deleted; selected now: ")+ShotName(S47ScriptEditor::SelectedShot());
   return true;
@@ -374,6 +379,7 @@ namespace S47DirectorCamLocal
   const int32 I=S47DirectorCam::CycleShot(S47ScriptEditor::Draft().Actions,S47ScriptEditor::SelectedShot(),Dir);
   if(I==INDEX_NONE){Said=TEXT("no shots yet: 1 places one");return false;}
   S47ScriptEditor::SelectShot(I);
+  S47ScriptEditor::SelectStep(I); // step 4
   const FS47ScriptAction& A=S47ScriptEditor::Draft().Actions[I];
   Said=FString::Printf(TEXT("selected %s, at %.1f s for %.1f s%s"),*ShotName(I),A.At,A.Secs,A.Path.Num()>1?TEXT(", moves"):TEXT(""));
   return true;
@@ -598,6 +604,12 @@ int32 AfterRemove(const TArray<FS47ScriptAction>& After,int32 Sel,int32 Removed)
 
 int32 AfterSwap(int32 Sel,int32 A,int32 B){return Sel==A?B:Sel==B?A:Sel;}
 
+int32 StepAfterRemove(int32 Sel,int32 Removed)
+{
+ if(Sel==INDEX_NONE||Sel==Removed)return INDEX_NONE;
+ return Sel>Removed?Sel-1:Sel;
+}
+
 int32 ShotNumber(const TArray<FS47ScriptAction>& Acts,int32 I)
 {
  if(!S47DirectorCamLocal::IsShotAt(Acts,I))return 0;
@@ -681,6 +693,7 @@ bool ShotHere(US47Main* M,FString& Said)
  D.Actions.Add(A);
  const int32 I=D.Actions.Num()-1;
  S47ScriptEditor::SelectShot(I);
+ S47ScriptEditor::SelectStep(I); // DIRECTOR-MODE-01, step 4
  S47ScriptEditor::Dirty()=true;
  const FS47ScriptPoint& Eye=A.Path[0];
  Said=FString::Printf(TEXT("%s at %.1f s, from where you stand (%.0f, %.0f) %+.2f m%s through your lens (%.0f degrees) onto %s"),
@@ -756,6 +769,8 @@ bool SelfTest(TArray<FString>& Lines)
   One.RemoveAt(1);
   Check4(AfterRemove(One,1,1)==INDEX_NONE&&AfterRemove(Without(1),INDEX_NONE,1)==INDEX_NONE,TEXT("deleting the only shot leaves none selected, and none stays none"));
   Check4(AfterSwap(2,2,1)==1&&AfterSwap(1,2,1)==2&&AfterSwap(4,2,1)==4,TEXT("UP and DOWN take the selection with the shot"));
+  // DIRECTOR-MODE-01, step 4: the step picked on the timeline, any kind, when a row goes
+  Check4(StepAfterRemove(3,3)==INDEX_NONE&&StepAfterRemove(5,2)==4&&StepAfterRemove(1,4)==1&&StepAfterRemove(INDEX_NONE,0)==INDEX_NONE,TEXT("a deleted row takes the timeline's picked step with it; a later one moves a place up"));
  }
  {
   FS47Script Sc;Sc.Actions=Acts;
@@ -963,6 +978,16 @@ bool Contract(US47Main* M,double Dt)
    if(Off>.05)return Finish(false,FString::Printf(TEXT("(i) the shot's eye is %.3f m off the player's"),Off));
    if(A.Fov!=LensWas)return Finish(false,FString::Printf(TEXT("(i) the shot's lens is %.0f, the player's %.0f"),A.Fov,LensWas));
    if(S47ScriptEditor::SelectedShot()!=D.Actions.Num()-1)return Finish(false,TEXT("(i) the new shot is not the selected one"));
+   // Step 4: the editor's timeline has it, picked, from its At (and the waits before it) for its ease in, hold and ease out.
+   {
+    FS47ScriptTimeline T;
+    S47Script::Timeline(D,T);
+    const int32 Last=D.Actions.Num()-1;
+    const FS47ScriptSpan* X=T.Spans.FindByPredicate([Last](const FS47ScriptSpan& S){return S.Action==Last;});
+    if(!X||!FMath::IsNearlyEqual(X->Start,A.At+X->Waited,1e-6)||!FMath::IsNearlyEqual(X->End-X->Start,A.In+A.Secs+A.Out,1e-6))return Finish(false,TEXT("(i) the timeline does not have the new shot from its At for its in, hold and out"));
+    if(S47ScriptEditor::SelectedStep()!=Last)return Finish(false,TEXT("(i) the new shot is not the step picked on the timeline"));
+    UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director mode contract: timeline: %d steps, %.1f s as played; the shot where you stand plays %.1f to %.1f s"),T.Spans.Num(),T.End,X->Start,X->End);
+   }
    UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director mode contract: shot where you stand: %s (eye %.3f m off, lens %.0f)"),*Said,Off,A.Fov);
   }
   FString Why;

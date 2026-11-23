@@ -109,20 +109,14 @@ ES47Allowed FS47Script::Need() const
 
 double FS47Script::Length() const
 {
+ // DIRECTOR-MODE-01, step 4: each action's own time is S47Script::OnFor (the same numbers as before, shared with the timeline); a wait
+ // adds its seconds at the end, as it always has.
  double End=0,Waits=0;
  for(const FS47ScriptAction& A:Actions)
  {
-  double Hold=0;
-  switch(A.Do)
-  {
-  case ES47ScriptAct::Figure:{double Way=0;for(int32 I=1;I<A.Path.Num();++I)Way+=FVector2D::Distance(A.Path[I-1].Road(),A.Path[I].Road());Hold=Way/FMath::Max(.2,A.Speed)+A.Secs;break;}
-  case ES47ScriptAct::Sky:Hold=A.Who==TEXT("fast")?24:95;break;
-  case ES47ScriptAct::Wait:Waits+=A.Secs;break;
-  case ES47ScriptAct::Fault:case ES47ScriptAct::Dish:case ES47ScriptAct::Look:case ES47ScriptAct::Toast:Hold=A.Secs;break;
-  case ES47ScriptAct::Shot:Hold=A.In+A.Secs+A.Out;break; // SHOT-BEAT-01: in, held, back
-  default:break;
-  }
-  End=FMath::Max(End,A.At+Hold);
+  const bool bWait=A.Do==ES47ScriptAct::Wait;
+  if(bWait)Waits+=A.Secs;
+  End=FMath::Max(End,A.At+(bWait?0.:S47Script::OnFor(A)));
  }
  return End+Waits;
 }
@@ -177,6 +171,111 @@ FString ShotRoom(const FS47Script& S)
 {
  for(const FS47ScriptAction& A:S.Actions)if(A.Do==ES47ScriptAct::Shot&&!A.Room.IsEmpty())return A.Room;
  return FString();
+}
+
+// ---- DIRECTOR-MODE-01, step 4: the timeline ----
+
+double OnFor(const FS47ScriptAction& A)
+{
+ switch(A.Do)
+ {
+ case ES47ScriptAct::Figure:{double Way=0;for(int32 I=1;I<A.Path.Num();++I)Way+=FVector2D::Distance(A.Path[I-1].Road(),A.Path[I].Road());return Way/FMath::Max(.2,A.Speed)+A.Secs;}
+ case ES47ScriptAct::Sky:return A.Who==TEXT("fast")?24:95;
+ case ES47ScriptAct::Wait:case ES47ScriptAct::Fault:case ES47ScriptAct::Dish:case ES47ScriptAct::Look:case ES47ScriptAct::Toast:return A.Secs;
+ case ES47ScriptAct::Shot:return A.In+A.Secs+A.Out; // SHOT-BEAT-01: in, held, back
+ default:return 0;
+ }
+}
+
+void Timeline(const FS47Script& S,FS47ScriptTimeline& Out)
+{
+ Out.Spans.Reset();Out.Rows.Reset();Out.End=0;Out.bInOrder=true;Out.Clashes=0;
+ // In the order they play: FS47ScriptPlayer::Start's stable sort by At (the same At keeps the order written).
+ for(int32 I=0;I<S.Actions.Num();++I)
+ {
+  FS47ScriptSpan& Sp=Out.Spans.AddDefaulted_GetRef();
+  Sp.Action=I;Sp.Do=S.Actions[I].Do;Sp.At=S.Actions[I].At;
+ }
+ Out.Spans.StableSort([](const FS47ScriptSpan& X,const FS47ScriptSpan& Y){return X.At<Y.At;});
+ // Each one after the waits before it (FS47ScriptPlayer::Advance: a wait holds the timeline for its seconds, at most as many when it
+ // waits for a look), on for its own time. Shots and figures as the player takes them: a shot while another is on is skipped
+ // (FS47ShotCamera::Start, "a shot is on"), and a body that is out already is refused (Fire, "that body is already out").
+ double Shift=0,ShotUntil=-1;
+ int32 ShotBy=INDEX_NONE;
+ struct FOut{const FString* Kind=nullptr;double Until=0;int32 By=INDEX_NONE;};
+ TArray<FOut,TInlineAllocator<4>> BodiesOut; // each body that has been out: until when, and by which step
+ for(int32 K=0;K<Out.Spans.Num();++K)
+ {
+  FS47ScriptSpan& Sp=Out.Spans[K];
+  const FS47ScriptAction& A=S.Actions[Sp.Action];
+  Out.bInOrder&=Sp.Action==K;
+  Sp.Waited=Shift;
+  Sp.Start=Sp.At+Shift;
+  Sp.End=Sp.Start+FMath::Max(0.,OnFor(A));
+  if(A.Do==ES47ScriptAct::Wait){Shift+=FMath::Max(0.,A.Secs);Sp.bUpTo=A.bFlag&&A.Point.bSet;}
+  else if(A.Do==ES47ScriptAct::Shot&&!A.Path.IsEmpty()&&A.Point.bSet)
+  {
+   if(Sp.Start<ShotUntil-1e-6)Sp.Clash=ShotBy;
+   else{ShotUntil=Sp.End;ShotBy=Sp.Action;}
+  }
+  else if(A.Do==ES47ScriptAct::Figure&&!A.Path.IsEmpty()&&Bodies().Contains(A.Kind))
+  {
+   FOut* Was=BodiesOut.FindByPredicate([&A](const FOut& O){return *O.Kind==A.Kind;});
+   if(Was&&Sp.Start<Was->Until-1e-6)Sp.Clash=Was->By;
+   else if(Was){Was->Until=Sp.End;Was->By=Sp.Action;}
+   else BodiesOut.Add({&A.Kind,Sp.End,Sp.Action});
+  }
+  Out.Clashes+=Sp.Clash!=INDEX_NONE?1:0;
+  Out.End=FMath::Max(Out.End,Sp.End);
+ }
+ // The rows: one for each kind the script has, the camera's on top as an editor's picture track, then what is seen, heard and kept,
+ // and the waits last; a kind's steps that would overlap on the screen (what is at once drawn at least a fortieth of the run wide)
+ // go on more rows of their own.
+ static constexpr ES47ScriptAct Order[]={ES47ScriptAct::Shot,ES47ScriptAct::Figure,ES47ScriptAct::Sky,ES47ScriptAct::Look,ES47ScriptAct::Sound,ES47ScriptAct::Line,
+  ES47ScriptAct::Dish,ES47ScriptAct::Fault,ES47ScriptAct::Toast,ES47ScriptAct::Note,ES47ScriptAct::Evidence,ES47ScriptAct::Wait};
+ static_assert(UE_ARRAY_COUNT(Order)==int32(ES47ScriptAct::Count),"every kind has its row");
+ const double Least=FMath::Max(.25,Out.End/40.);
+ for(const ES47ScriptAct Kind:Order)
+ {
+  TArray<double,TInlineAllocator<8>> Free; // each of this kind's rows: where its last step ends on the screen
+  const int32 Base=Out.Rows.Num();
+  for(FS47ScriptSpan& Sp:Out.Spans)
+  {
+   if(Sp.Do!=Kind)continue;
+   int32 R=0;
+   while(R<Free.Num()&&Free[R]>Sp.Start+1e-6)++R;
+   if(R==Free.Num())Free.Add(0.);
+   Free[R]=FMath::Max(Sp.End,Sp.Start+Least);
+   Sp.Row=Base+R;
+  }
+  for(int32 R=0;R<Free.Num();++R)Out.Rows.Add(Kind);
+ }
+}
+
+double AtForStart(const FS47Script& S,int32 I,double Start)
+{
+ if(!S.Actions.IsValidIndex(I))return 0;
+ const auto Tenth=[](double X){return FMath::Max(0.,FMath::RoundToDouble(X*10)/10);};
+ FS47ScriptTimeline T;
+ Timeline(S,T);
+ double Shift=0;
+ for(const FS47ScriptSpan& Sp:T.Spans)
+ {
+  if(Sp.Do!=ES47ScriptAct::Wait||Sp.Action==I)continue;
+  const double Hold=FMath::Max(0.,S.Actions[Sp.Action].Secs);
+  const double Begins=Sp.At+Shift; // this wait's start with the moved step's own wait (if it is one) left out
+  if(Start<=Begins+1e-6)break;
+  if(Start<Begins+Hold-1e-6)return Tenth(Start-Begins<Hold*.5?Sp.At-.1:Sp.At+.1); // nothing starts while a wait holds the timeline
+  Shift+=Hold;
+ }
+ return Tenth(Start-Shift);
+}
+
+double TickEvery(double Secs)
+{
+ static constexpr double Steps[]={.5,1,2,5,10,15,30,60,120,300,600};
+ for(const double Step:Steps)if(Secs/Step<=10)return Step;
+ return 600;
 }
 
 S47J::FObj ToJson(const FS47Script& S)

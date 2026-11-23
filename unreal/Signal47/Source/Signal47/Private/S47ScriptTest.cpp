@@ -485,5 +485,52 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    Check(bOnEdges,TEXT("DIRECTOR-3: a turned box's outline is closed, has the points asked for (24, 9, 5) and every one on an edge"));
   }
  }
+ // DIRECTOR-MODE-01, step 4 (Tom 11 November: "tidslinje med alle steg"): every step on one timeline as the player plays it.
+ {
+  FS47Script T;T.Id=TEXT("test_timeline");T.Name=TEXT("Timeline");
+  const auto Add=[&T](ES47ScriptAct Do,double At)->FS47ScriptAction&{FS47ScriptAction A;A.Do=Do;A.At=At;return T.Actions.Add_GetRef(A);};
+  FS47ScriptPoint Eye;Eye.X=10;Eye.Z=10;Eye.Up=1.7;Eye.bSet=true;
+  FS47ScriptPoint Far=Eye;Far.X=20;Far.Up=0;
+  FS47ScriptPoint Near=Eye;Near.Up=0;
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Toast,3);A.Text=TEXT("Wind.");A.Secs=4;}                          // 0: plays 8 to 12
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Wait,2);A.Secs=5;}                                                // 1: holds 2 to 7
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Sound,0);A.Text=TEXT("thudSoft");A.Who=TEXT("here");}             // 2: at 0
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,2);A.Path={Eye};A.Point=Far;A.Secs=6;A.In=.6;A.Out=.8;}      // 3: after the wait, 7 to 14.4
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,4);A.Path={Eye};A.Point=Far;A.Secs=6;A.In=.6;A.Out=.8;}      // 4: 9, while 3 is on
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Figure,1);A.Kind=TEXT("pale");A.Path={Near,Far};A.Speed=1;A.Secs=6;} // 5: walks 10 m, stands 6: 1 to 17
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Figure,10);A.Kind=TEXT("pale");A.Path={Near};A.Secs=2;}           // 6: 15, while 5 is out
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,0);A.Secs=6;A.In=.6;A.Out=.8;}                               // 7: no eye, skipped in play
+  FS47ScriptTimeline L;
+  S47Script::Timeline(T,L);
+  const auto Of=[&L](int32 Action)->const FS47ScriptSpan*{return L.Spans.FindByPredicate([Action](const FS47ScriptSpan& X){return X.Action==Action;});};
+  TArray<int32> Played;for(const FS47ScriptSpan& S:L.Spans)Played.Add(S.Action);
+  Check(Played==TArray<int32>({2,7,5,1,3,0,4,6})&&!L.bInOrder,TEXT("DIRECTOR-6: the timeline plays in the order of At, the same At keeping the order written, and says the rows are not in that order"));
+  const auto Near2=[](double A,double B){return FMath::IsNearlyEqual(A,B,1e-9);};
+  const FS47ScriptSpan* S0=Of(0);const FS47ScriptSpan* S1=Of(1);const FS47ScriptSpan* S3=Of(3);const FS47ScriptSpan* S5=Of(5);
+  Check(S0&&S1&&S3&&S5&&Near2(S1->Start,2)&&Near2(S1->End,7)&&Near2(S3->Start,7)&&Near2(S3->End,14.4)&&Near2(S0->Start,8)&&Near2(S0->End,12)&&Near2(S0->Waited,5)&&Near2(S5->Start,1)&&Near2(S5->End,17)&&Near2(L.End,17),
+   TEXT("DIRECTOR-6: a wait holds what comes after it (8 s for a toast written at 3 behind a 5 s wait), while a figure already out walks on (1 to 17 s)"));
+  const FS47ScriptSpan* S2=Of(2);const FS47ScriptSpan* S4=Of(4);const FS47ScriptSpan* S6=Of(6);const FS47ScriptSpan* S7=Of(7);
+  const bool bAllEight=S0&&S1&&S2&&S3&&S4&&S5&&S6&&S7;
+  Check(bAllEight&&S4->Clash==3&&S6->Clash==5&&S7->Clash==INDEX_NONE&&S3->Clash==INDEX_NONE&&L.Clashes==2,
+   TEXT("DIRECTOR-6: a shot while another is on, and the pale body while it is out, are the steps the game refuses; a shot with no eye takes no room"));
+  Check(L.Rows==TArray<ES47ScriptAct>({ES47ScriptAct::Shot,ES47ScriptAct::Shot,ES47ScriptAct::Figure,ES47ScriptAct::Figure,ES47ScriptAct::Sound,ES47ScriptAct::Toast,ES47ScriptAct::Wait})
+   &&bAllEight&&S7->Row==0&&S3->Row==1&&S4->Row==0&&S5->Row==2&&S6->Row==3&&S2->Row==4&&S0->Row==5&&S1->Row==6,
+   TEXT("DIRECTOR-6: a row for each kind it has, the shots on top and the waits last, and more rows where steps of a kind overlap"));
+  Check(Near2(T.Length(),22)&&Near2(S47Script::OnFor(T.Actions[3]),7.4)&&Near2(S47Script::OnFor(T.Actions[5]),16)&&Near2(S47Script::OnFor(T.Actions[2]),0),
+   TEXT("DIRECTOR-6: Length is as it was (the last At and what it holds, then every wait: 22 s), each step's own time shared with the timeline"));
+  Check(Near2(AtForStart(T,0,20),15)&&Near2(AtForStart(T,0,1),1)&&Near2(AtForStart(T,0,3),1.9)&&Near2(AtForStart(T,0,6.5),2.1)&&Near2(AtForStart(T,1,4),4)&&Near2(AtForStart(T,0,-3),0)&&AtForStart(T,99,5)==0,
+   TEXT("DIRECTOR-6: dragged to a moment of the run, a step gets the At that starts it there: the waits before it taken off, inside a wait to its nearer side"));
+  Check(Near2(TickEvery(17),2)&&Near2(TickEvery(3),.5)&&Near2(TickEvery(95),10)&&Near2(TickEvery(0),.5)&&Near2(TickEvery(4000),600),TEXT("DIRECTOR-6: the ruler's step gives at most ten marks"));
+  // The sample, written in the order it plays: its wait until looked at holds at most its seconds.
+  FS47ScriptTimeline LS;
+  S47Script::Timeline(Sample(),LS);
+  const FS47ScriptSpan* W=LS.Spans.FindByPredicate([](const FS47ScriptSpan& X){return X.Do==ES47ScriptAct::Wait;});
+  const FS47ScriptSpan* After=LS.Spans.FindByPredicate([](const FS47ScriptSpan& X){return X.Do==ES47ScriptAct::Toast;});
+  Check(LS.bInOrder&&LS.Clashes==0&&W&&W->bUpTo&&Near2(W->End-W->Start,10)&&After&&Near2(After->Start,20)&&Near2(After->Waited,10),
+   TEXT("DIRECTOR-6: a script written in order reads in order; a wait until looked at is drawn at its most, and what follows waits behind it"));
+  // Filled again into the same timeline: nothing of the one before is left.
+  S47Script::Timeline(T,LS);
+  Check(LS.Spans.Num()==T.Actions.Num()&&LS.Rows.Num()==7&&!LS.bInOrder&&LS.Clashes==2,TEXT("DIRECTOR-6: a timeline filled again has nothing of the one before"));
+ }
  return bAll;
 }
