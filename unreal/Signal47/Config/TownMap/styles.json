@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "note": "PCG-CALICHE-20261123: the town tools' style table. Map fields kind (roads), surface (lots), wall/kind (terraces, walls) and style (buildings) look up here. Generic descriptive names only: no real places, people or brands. Lengths in metres. Module paths are under /Game/Free/TownKit (own or free and lawful); every tool falls back to boxes when a module is missing.",
+  "roads": {
+    "gravel":   {"material": "/Game/Free/TownKit/M_TK_Gravel", "max_grade": 0.12, "crown": 0.06, "rut_depth": 0.04, "shoulder_material": "/Game/Free/TownKit/M_TK_Soil", "colour": "#9c8a70"},
+    "dirt":     {"material": "/Game/Free/TownKit/M_TK_Soil", "max_grade": 0.15, "crown": 0.03, "rut_depth": 0.07, "colour": "#8a7458"},
+    "packed":   {"material": "/Game/Free/TownKit/M_TK_Packed", "max_grade": 0.10, "crown": 0.04, "rut_depth": 0.02, "colour": "#a39276"},
+    "asphalt":  {"material": "/Game/Free/TownKit/M_TK_AsphaltOld", "max_grade": 0.08, "crown": 0.08, "rut_depth": 0.0, "curb_module": "/Game/Free/TownKit/SM_TK_CurbConcrete", "colour": "#4a4744"}
+  },
+  "surfaces": {
+    "gravel":   {"material": "/Game/Free/TownKit/M_TK_Gravel", "pad_lip": 0.05, "colour": "#9c8a70"},
+    "packed":   {"material": "/Game/Free/TownKit/M_TK_Packed", "pad_lip": 0.03, "colour": "#a39276"},
+    "garden":   {"material": "/Game/Free/TownKit/M_TK_DryGarden", "pad_lip": 0.10, "dress": "dry_garden", "colour": "#7d6b4e"},
+    "flagstone":{"material": "/Game/Free/TownKit/M_TK_Flagstone", "pad_lip": 0.08, "colour": "#8f857a"}
+  },
+  "walls": {
+    "adobe":    {"module": "/Game/Free/TownKit/SM_TK_AdobeWall_2m", "module_len": 2.0, "thickness": 0.45, "cap": "/Game/Free/TownKit/SM_TK_AdobeCap", "batter": 0.04, "colour": "#b48a64"},
+    "stone":    {"module": "/Game/Free/TownKit/SM_TK_DryStone_2m", "module_len": 2.0, "thickness": 0.6, "batter": 0.08, "colour": "#8a7f72"},
+    "picket":   {"module": "/Game/Free/TownKit/SM_TK_Picket_2m", "module_len": 2.0, "thickness": 0.06, "post_every": 2.0, "colour": "#7a6a55"},
+    "barbwire": {"module": "/Game/Free/TownKit/SM_TK_Barbwire_3m", "module_len": 3.0, "thickness": 0.05, "post_every": 3.0, "colour": "#5e554b"},
+    "gate":     {"module": "/Game/Free/TownKit/SM_TK_PlankGate", "module_len": 1.2, "thickness": 0.08, "swing_deg": 95, "colour": "#6b5640"},
+    "rail":     {"module": "/Game/Free/TownKit/SM_TK_PipeRail_2m", "module_len": 2.0, "height": 0.95, "colour": "#55534f"}
+  },
+  "buildings": {
+    "adobe_flat":   {"floor_h": 3.0, "parapet": 0.5, "wall_t": 0.45, "grammar": "[Corner][Wall|Win]*[Door][Wall|Win]*[Corner]", "vigas": 1, "viga_every": 0.9, "canales": 2, "plaster": "/Game/Free/TownKit/M_TK_AdobePlaster", "colour": "#b48a64"},
+    "adobe_church": {"floor_h": 6.5, "parapet": 0.8, "wall_t": 0.9, "grammar": "[Buttress][Wall]*[Door][Wall]*[Buttress]", "vigas": 1, "viga_every": 1.2, "canales": 2, "bell_gable": 1, "plaster": "/Game/Free/TownKit/M_TK_AdobePlaster", "colour": "#c09a72"},
+    "stucco_shop":  {"floor_h": 3.4, "parapet": 0.9, "wall_t": 0.3, "grammar": "[Corner][Win][Door][Win]*[Corner]", "false_front": 1, "awning": 1, "plaster": "/Game/Free/TownKit/M_TK_StuccoWorn", "colour": "#d2c4a8"},
+    "stone_house":  {"floor_h": 2.8, "parapet": 0.3, "wall_t": 0.55, "grammar": "[Corner][Wall|Win]*[Door][Wall]*[Corner]", "vigas": 1, "viga_every": 1.0, "canales": 1, "plaster": "/Game/Free/TownKit/M_TK_DryStone", "colour": "#958878"},
+    "tin_shed":     {"floor_h": 2.6, "parapet": 0.0, "wall_t": 0.1, "grammar": "[Corner][Wall]*[Door][Wall]*[Corner]", "roof": "corrugated_shed", "plaster": "/Game/Free/TownKit/M_TK_TinRust", "colour": "#7f776c"}
+  }
+}
