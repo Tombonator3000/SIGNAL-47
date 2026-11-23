@@ -190,13 +190,8 @@ void US47Main::Step(double Dt)
 	// main.ts, after game.update: the walk gap to STATION 01 from chapter three, the old road's barricades
 	// open from chapter five's road (World.setStoryPlaces)
 	if (bFree && Mode == EMode::Play && World) World->SetStoryPlaces(true, true);
-	if (!bFree && Mode == EMode::Play && World && Story)
-	{
-		const bool bRoad = false; // (chapter five's road; the chapters are gone, G2-20261119)
-		// (game.at: the chapter the story is in, by its key)
-		auto At = [this](const TCHAR* Ch) { const FString K = Story->ChapterKey; return K.StartsWith(TEXT("ch")) && FCString::Atoi(*K.Mid(2)) >= FCString::Atoi(Ch + 2); };
-		World->SetStoryPlaces(At(TEXT("ch3")), At(TEXT("ch6")) || bRoad);
-	}
+	// (the old Story night: both shut, as they opened in chapters three and six; STORY-OUT-20261123)
+	if (!bFree && Mode == EMode::Play && World && Story) World->SetStoryPlaces(false, false);
 	if (Mode == EMode::End)
 	{
 		if (TownLayer) TownLayer->Leave(true);

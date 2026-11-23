@@ -64,8 +64,7 @@ public:
 	S47J::FObj GameState();                    // the GameState a save holds (writeSave)
 
 	// ---------- the case (story/Prologue.ts) ----------
-	S47J::FObj ComposeCase() const;            // SavedCase: s, ch2..ch5, ns, notes, clock, board
-	S47J::FObj SnapshotCase() const;           // null in the prologue, which keeps no case
+	S47J::FObj SnapshotCase() const;           // null: only the chapters kept a case (STORY-OUT-20261123)
 	FString CheckpointName() const;            // 'start' | 'residual' | 'chapter1' ...
 	FString GameSaveBlock() const;             // Prologue.saveBlock
  int32 JournalHintLevel(const FString& Id) const;

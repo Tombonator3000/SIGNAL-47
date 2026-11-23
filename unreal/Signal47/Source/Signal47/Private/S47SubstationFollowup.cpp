@@ -68,9 +68,8 @@ TArray<FS47Obj> FS47Substation::FollowupOccluders() const
 
 bool FS47Substation::FollowupAvailable() const
 {
- return bReady && bFollowupBuilt && M && M->Story && M->Evening && M->Evening->Enabled() &&
-  (M->Story->ChapterKey == TEXT("ch3") || M->Story->ChapterKey == TEXT("ch4")) &&
-  M->Office && M->Office->HasFieldSheet() && M->Evening->Pack.Flag(TEXT("office_evidence_taken"));
+ // It was open in chapters three and four of the old Story evening only; the chapters went in G2-20261119 (STORY-OUT-20261123).
+ return false;
 }
 
 bool FS47Substation::FollowupCameraContext() const

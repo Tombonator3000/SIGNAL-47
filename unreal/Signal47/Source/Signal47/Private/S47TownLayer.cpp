@@ -380,7 +380,6 @@ void US47TownLayer::TestFlags()
 		if (bTown)
 		{
 			const bool bSecond = TownEv == TEXT("phone2") || TownEv == TEXT("answer2");
-			if (bSecond) M->Story->ChapterKey = TEXT("ch5"); // Developer context: the return call follows Room 6.
 			M->World->Enter(TEXT("diner")); M->Story->SetClock(TownEv == TEXT("car") ? 3 * 3600 + 20 * 60 : bSecond ? 5 * 3600 + 10 * 60 : TownEv == TEXT("lamps") ? 3 * 3600 + 10 * 60 : 3 * 3600);
 			if (TownEv == TEXT("stop"))
 			{

@@ -320,19 +320,18 @@ void FS47Evening::Begin(const S47J::FObj& Saved, bool bPastOpening)
 void FS47Evening::Context()
 {
  if (!bEnabled || !M->Story) return;
- const FString K = M->Story->ChapterKey;
  Pack.SetExternal(TEXT("ctx_signal_present"),M->Story->bResidualVisible && M->Story->bEveningTimeline);
  // (chapters two, four and five set these; they went in G2-20261119, STORY-OUT-20261123)
  Pack.SetExternal(TEXT("ctx_archive_open"),false);
  Pack.SetExternal(TEXT("ctx_nora_contacted"),false);
- Pack.SetExternal(TEXT("ctx_all_night_active"),K == TEXT("ch5"));
+ Pack.SetExternal(TEXT("ctx_all_night_active"),false);
  Pack.SetExternal(TEXT("ctx_power_available"),M->Story->bPowered && !M->Story->bDark);
  Pack.SetExternal(TEXT("ctx_room_quiet"),!M->ModalOpen() && !M->Story->IsCinematic());
  Pack.SetExternal(TEXT("ctx_map_solved"),false);
  // Transformer ctx_* remain false until its actual world controller supplies the results.
  if (!Opening() && !Pack.CurrentScene())
  {
-  Pack.SetPhase(K==TEXT("ch5")||K==TEXT("ch6")?TEXT("all_night"):K==TEXT("ch3")||K==TEXT("ch4")?TEXT("field"):K==TEXT("ch2")?TEXT("archive"):M->Story->bResidualVisible?TEXT("signal"):TEXT("early_shift"));
+  Pack.SetPhase(M->Story->bResidualVisible?TEXT("signal"):TEXT("early_shift")); // (all_night, field and archive were the chapters')
  }
 }
 void FS47Evening::BeginInvestigation(const S47J::FObj& Saved)

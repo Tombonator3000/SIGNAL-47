@@ -57,7 +57,6 @@ AS47Story::AS47Story()
 		V.bEveningTimeline = bEveningTimeline;
 		V.SolveAt = NS.SolveAt;
 		V.Log = NS.Log;
-		V.bFuture = ChapterKey == TEXT("ch5"); // future: this.phase === 'ch5' (All Night: RUN860414_0529.DAT)
 		return V;
 	});
 }
@@ -297,12 +296,7 @@ void AS47Story::SetLeds(bool bOn)
 FString AS47Story::ChapterTitle() const
 {
 	if (const auto* M=US47Main::Get(this); M && M->Evening && M->Evening->Opening()) return TEXT("Evening Shift");
-	// main.ts chapterTitle()
-	static const TMap<FString, FString> Titles = {
-		{ TEXT("ch1"), TEXT("The Second Exposure") }, { TEXT("ch2"), TEXT("The Amended Record") },
-		{ TEXT("ch3"), TEXT("The Survey Station") }, { TEXT("ch4"), TEXT("Room 6") },
-		{ TEXT("ch5"), TEXT("All Night") }, { TEXT("ch6"), TEXT("Roswell Road") } };
-	if (const FString* T = Titles.Find(ChapterKey)) return *T;
+	// main.ts chapterTitle() (the chapters' own titles went with them, STORY-OUT-20261123)
 	return TEXT("Prologue: Night Shift");
 }
 
@@ -472,14 +466,6 @@ void AS47Story::Use(const FString& Id)
 	}
 	if (Id == TEXT("phone"))
 	{
-		// phases 'ch3' to 'ch5': the supervisor line is quiet, and where to go instead
-		if (ChapterKey == TEXT("ch3") || ChapterKey == TEXT("ch4") || ChapterKey == TEXT("ch5"))
-		{
-			Toast(ChapterKey == TEXT("ch3") ? TEXT("The supervisor line is quiet. Ward wants a field record, not a phone call.")
-				: ChapterKey == TEXT("ch4") ? TEXT("The supervisor line is quiet. N. Vega is waiting across the road.")
-				: TEXT("The supervisor line is quiet. Ward will be up by now; there is a payphone at the diner."));
-			return;
-		}
 		if (bRinging) { Answer(); return; }
 		if (bAnswered) Toast(TEXT("Dead line. Not even a dial tone."));
 		else Toast(TEXT("Internal line and one outside line. Nobody calls out here after midnight."));
