@@ -3761,10 +3761,10 @@ void FS47Happenings::StepLull()
  const double Clock=F->Clock();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double H=HourOfNight(Clock);
- // TAPE-LULL-20261124 (s47.loop.TapeLull): when the field recorder began running, seen every step (before the retry wait), so the
- // tape's twelve minutes count from the recording itself; stopped, or switched off, nothing is counted.
- const bool bTapeRuns=TapeLullOn()&&F->Tape.IsValid()&&F->Tape->Recording();
- if(!bTapeRuns)TapeFromH=-1;else if(TapeFromH<0||TapeFromH>H)TapeFromH=H;
+ // TAPE-LULL-20261124 (s47.loop.TapeLull): the tape's twelve minutes count from the running take's own start (FS47Tape::RecordingSince),
+ // not from when this step first saw it, so a stop and a new start while this step was held back count from the new take.
+ const bool bTapeRuns=TapeLullOn()&&F->Tape.IsValid()&&F->Tape->Recording()&&F->Tape->RecordingSince()>=0;
+ TapeFromH=bTapeRuns?FMath::Min(HourOfNight(F->Tape->RecordingSince()),H):-1.;
  if(Clock<LullTryClock)return;
  if(H<19.||H>=FloorUntil||Night<2)return;
  // The night's first look (also after a Continue): the quiet is counted from the last notice tonight, else from here, never from before.
@@ -3829,6 +3829,7 @@ void FS47Happenings::StepLull()
  for(const int32 I:UneasePool)
  {
   if(UneaseDone.Contains(I)||I==2||I==19||!(FloorUneaseWhere(I)&Sit))continue;
+  if(bTape&&!UneaseHeard(I))continue; // TAPE-LULL-20261124 review: the tape's fill only by ear, so it is on the cassette
   FString Why;
   if(FireUnease(I,false,Why)){Noticed(UneaseId(I),-1,TEXT("unease"),S47M1::UneaseNoticed()?UneaseSerial:++Serial);Done(UneaseId(I));return;}
  }
@@ -3837,6 +3838,10 @@ void FS47Happenings::StepLull()
 // TAPE-LULL-20261124 (S47Happenings.h): the tape's fill.
 static TAutoConsoleVariable<int32> CVarS47TapeLull(TEXT("s47.loop.TapeLull"),1,
  TEXT("T16-17 (15) TAPE-LULL-20261124: while the field recorder runs, the lull fill may come after 12 game minutes of tape with nothing noticed, once a night on a draw (0.5 week 1, 0.7 week 2, 0.85 from week 3), one over the night's lull count, only what is heard at the player. 0 = as before."),ECVF_Default);
+bool FS47Happenings::UneaseHeard(int32 I)
+{
+ switch(I){case 0:case 1:case 3:case 4:case 5:case 6:case 7:case 8:case 9:return true;default:return false;}
+}
 bool FS47Happenings::TapeLullOn(){return CVarS47TapeLull.GetValueOnAnyThread()!=0;}
 bool FS47Happenings::TapeLullDue(int32 Night,double Hour,double LastNoticedHour,double RecFromH,int32 Done,int32 Most,int32 TapeDone,float Roll)
 {
@@ -8595,8 +8600,11 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   const bool bDraw=W1>0&&W1<N1&&W2*N1>W1*N2;
   FS47Happenings H(nullptr);H.StepLull();
   const bool bClean=H.TapeLullDone==0&&H.TapeFromH<0&&H.TapeLullNight==0;
-  Check(bDue&&bWait&&bOnce&&bGate&&bRise&&bDraw&&bClean&&TapeLullMinutes==12.&&TapeLullMost==1,
-   FString::Printf(TEXT("TAPE-LULL: a fill after 12 min of tape with nothing noticed, once a night, one over the lull's most, on night 2+ in 19:00-05:30 only; the draw %d/%d in week 1, %d/%d in week 2; nothing without a game"),W1,N1,W2,N2));
+  // review: the tape's unease is heard only; every heard piece can be had somewhere, the shadow under the door, the lamps and the birds not
+  bool bHeard=!UneaseHeard(13)&&!UneaseHeard(22)&&!UneaseHeard(24)&&!UneaseHeard(2)&&!UneaseHeard(19)&&!UneaseHeard(-1)&&!UneaseHeard(UneaseCount());
+  for(int32 I=0;I<UneaseCount();++I)if(UneaseHeard(I))bHeard&=FloorUneaseFits(I);
+  Check(bHeard&&bDue&&bWait&&bOnce&&bGate&&bRise&&bDraw&&bClean&&TapeLullMinutes==12.&&TapeLullMost==1,
+   FString::Printf(TEXT("TAPE-LULL: a fill after 12 min of tape with nothing noticed (from the take's own start), heard unease only, once a night, one over the lull's most, on night 2+ in 19:00-05:30 only; the draw %d/%d in week 1, %d/%d in week 2; nothing without a game"),W1,N1,W2,N2));
  }
  }
  // LOOP-R10A (1): a desk-stayer on a seeded slot night. The lead is drawn as PlanTonight draws it (DangerLead, BigLead) and the night

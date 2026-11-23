@@ -888,6 +888,9 @@ private:
  // fills tonight; Roll: tonight's draw (FS47NightRhythm::Roll with SaltTapeLull); Most: tonight's lull most (LullMaxFor).
  static bool TapeLullDue(int32 Night,double Hour,double LastNoticedHour,double RecFromH,int32 Done,int32 Most,int32 TapeDone,float Roll);
  int32 TapeLullNight=0,TapeLullDone=0;double TapeFromH=-1;
+ // TAPE-LULL-20261124 review: the pieces of unease that are a sound at the player (the alarm, knocks, steps, the dog, the tap, the radio,
+ // the phone, the laugh, the hum stopping), the only ones the tape's fill may use; not the shadow under the door, the lamps or the birds.
+ static bool UneaseHeard(int32 I);
  // LOOP-R10A: a lead the player cannot hear where they are (the dogs and the animals are out on foot only) is given, at its own hour
  // and not an hour late, to a small thing of the Director's heard indoors (S47SmallHints): the crickets stop for the dogs, taps along
  // the fence (at SARO) or the roof (elsewhere) for the animals. The night's forewarning goes with it (S47HapOmen::Forewarn).
