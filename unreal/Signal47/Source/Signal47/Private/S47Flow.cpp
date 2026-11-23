@@ -1199,8 +1199,9 @@ void US47Flow::StartGame(const FStart& O)
 	if (!bFreeform && M->Substation) M->Substation->Begin(S47J::Obj(O.State, TEXT("substation")));
 	if (Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) M->Story->RestoreRoutine(S47J::Obj(O.State,TEXT("routine")));
  // Both restored systems now belong to this case; validate T01 filing against its actual record.
- if (M->Evening) M->Evening->ValidateServiceRestore();
- if (M->Evening) M->Evening->ValidateInvestigationRestore();
+ // STORY-OUT-20261123 (slice 5): a Story game's only. A Freeform game stopped the evening host above (Stop) and never begins it, so
+ // both returned at once there (ValidateServiceRestore: no night sequence and no service route; ValidateInvestigationRestore: not on).
+ if (!bFreeform && M->Evening) { M->Evening->ValidateServiceRestore(); M->Evening->ValidateInvestigationRestore(); }
 	if (!bFreeform && M->Anomaly) M->Anomaly->Begin(S47J::Obj(O.State,TEXT("anomaly")));
 	if (!bFreeform && M->AnomalyWorld) M->AnomalyWorld->Begin();
 	if (bFreeform && M->Freeform)

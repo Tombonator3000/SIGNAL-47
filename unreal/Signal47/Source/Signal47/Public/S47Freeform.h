@@ -739,6 +739,10 @@ public:
  // STORY-OUT-20261123: the SARO room's doors, radio, wall clock, map, Dale's card, poster, jacket, mug and pot, which came from the Story
  // host's fallback before (S47SaroRoomThings.h). Its radio and jacket are saved in the case's routine, as the host's were.
  TSharedPtr<class FS47SaroRoomThings> SaroRoom;
+ // STORY-OUT-20261123 (slice 5): Dale's eleven office papers, which Freeform's office opened from the Story evening's host
+ // (M->Evening->Pack) before: the same papers from the same pack data, under the same ids (S47OfficePapers.h). Made with the
+ // session, filled on the first paper asked for. Nothing saved.
+ TSharedPtr<class FS47OfficePapers> OfficePapers;
  // Loose things in the hand, carried and thrown, and what hears them land (PHYSICS-20261108): S47Handling.h. Saved: only the mug's place and the ashtray (VISIBLE-GEAR-20261114).
  TSharedPtr<class FS47Handling> Handling;
  // The cot at SARO, the same rest as OPS (SARO-COT): S47SaroCot.h.
