@@ -24,6 +24,7 @@
 #include "S47Stare.h"
 #include "S47VisitShape.h"
 #include "S47Observe.h"
+#include "S47AlienSense.h"
 #include "Components/PoseableMeshComponent.h"
 #include "HAL/IConsoleManager.h"
 
@@ -260,6 +261,8 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   }
  }
  P->IgnoreBodies(); P->PlansThisFrame=0;
+ // ALIEN-SENSE-20261123 (S47AlienSense.h): while its bodies step, what each small one senses is kept in the figures' one table
+ const S47AlienSense::FLiveScope SenseScope;
  const int32 First=P->Actors.IsEmpty()?0:P->DecisionTurn++%P->Actors.Num();
  for (int32 Index=0;Index<P->Actors.Num();++Index)
  {

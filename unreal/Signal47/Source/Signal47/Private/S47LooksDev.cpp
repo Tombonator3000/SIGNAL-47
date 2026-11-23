@@ -7,6 +7,7 @@
 #include "S47FarmWorld.h"
 #include "S47Look86.h"
 #include "S47Main.h"
+#include "S47TownRemodel.h"
 #include "S47SaroClip.h"
 #include "S47StationLook.h"
 #include "S47StationSeam.h"
@@ -23,6 +24,9 @@
 #include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Looks, Log, All);
 
@@ -54,23 +58,125 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
   const bool bOn = FS47StationLook::ToggleExposure();
   Tell(true, bOn ? TEXT("Gas station shop: the tubes down, whiter, their glow and the cooler's softer.") : TEXT("Gas station shop: the light as before."), 4);
  });
+ // GAS-COOL-20261123 (GAS-STATION-LIFT-02): the shop's cool tubes and its own photograph drawn at last (S47StationLook.h FCool), on and
+ // off in a group of its own
+ E.AddFreeform(TEXT("Gas cool"), TEXT("Gas station shop cool: on / off"), TEXT("the tubes cool white and the shop's own grade drawn (the sky kept), or exactly as d184 (s47.look.GasCool 1/0; .Light .Grade 0..1 in the console); nothing saved"), [this]
  {
+  const bool bOn = FS47StationLook::ToggleCool();
+  Tell(true, bOn ? TEXT("Gas station shop: cool white tubes, the shop's own photograph drawn (the star sky kept).") : TEXT("Gas station shop: the light and picture as d184."), 4);
+ });
+ {
+  // Each view three times: before both (d184's before), d184's after (the exposure only) and GAS-COOL's (the exposure and the cool), so
+  // the sweep gives aisles 000-002 and counter 003-005 and ends on both on (the defaults). (LOOK-VOLUMES-20261123: the forecourt's
+  // sphere reaches into the shop; it is off in the two d184 lines, on in the cool one, as the defaults are. FORECOURT-HANDOVER-20261123:
+  // in the cool line the forecourt hands over to the shop's box, so the room is the shop's grade alone, as Tom's targets; each line says
+  // what the engine weighs at the eye, PASS when that is as the switches say: in the cool line the shop's box 1 and the forecourt drawn
+  // 0, in d184's two the forecourt not drawn. With GasCool 0 the shop's box has no body, so the forecourt would be whole in the room:
+  // d184's lines keep it off.)
   static const TCHAR* const GasGroup = TEXT("Gas station shop (M6)");
-  struct FGasView { const TCHAR* Label; const TCHAR* Note; double X, Z, Yaw, Pitch; double Exposure; };
+  struct FGasView { const TCHAR* Label; const TCHAR* Note; double X, Z, Yaw, Pitch; double Exposure, Cool; };
   static const FGasView GasViews[] = {
-   { TEXT("Gas shop, the aisles: before"), TEXT("02:00 inside the door, looking over the aisles to the back (Tom's target_room); s47.look.GasExposure 0"), 7982.3, 2067.3, 2.19, -0.12, 0 },
-   { TEXT("Gas shop, the aisles: after"), TEXT("the same, s47.look.GasExposure 1"), 7982.3, 2067.3, 2.19, -0.12, 1 },
-   { TEXT("Gas shop, the counter: before"), TEXT("02:00 behind the aisles, looking at the counter and the night window (Tom's target_counter); s47.look.GasExposure 0"), 7980.7, 2076.6, -0.32, -0.2, 0 },
-   { TEXT("Gas shop, the counter: after"), TEXT("the same, s47.look.GasExposure 1"), 7980.7, 2076.6, -0.32, -0.2, 1 },
+   { TEXT("Gas shop, the aisles: before"), TEXT("02:00 inside the door, looking over the aisles to the back (Tom's target_room); s47.look.GasExposure 0, s47.look.GasCool 0, s47.look.PPForecourt 0"), 7982.3, 2067.3, 2.19, -0.12, 0, 0 },
+   { TEXT("Gas shop, the aisles: after"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 0, s47.look.PPForecourt 0 (d184's after)"), 7982.3, 2067.3, 2.19, -0.12, 1, 0 },
+   { TEXT("Gas shop, the aisles: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1, s47.look.PPForecourt 1: the defaults (GAS-STATION-LIFT-02), the forecourt handed over to the shop at the door, the shop's grade alone"), 7982.3, 2067.3, 2.19, -0.12, 1, 1 },
+   { TEXT("Gas shop, the counter: before"), TEXT("02:00 behind the aisles, looking at the counter and the night window (Tom's target_counter); s47.look.GasExposure 0, s47.look.GasCool 0, s47.look.PPForecourt 0"), 7980.7, 2076.6, -0.32, -0.2, 0, 0 },
+   { TEXT("Gas shop, the counter: after"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 0, s47.look.PPForecourt 0 (d184's after)"), 7980.7, 2076.6, -0.32, -0.2, 1, 0 },
+   { TEXT("Gas shop, the counter: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1, s47.look.PPForecourt 1: the defaults (GAS-STATION-LIFT-02), the forecourt handed over to the shop at the door, the shop's grade alone"), 7980.7, 2076.6, -0.32, -0.2, 1, 1 },
   };
   for (const FGasView& V : GasViews)
    E.AddFreeform(GasGroup, V.Label, V.Note, [this, &V]
    {
     FS47StationLook::SetExposureMaster(V.Exposure);
+    FS47StationLook::SetCoolMaster(V.Cool);
+    FS47StationLook::SetForecourt(V.Cool > 0);
     FStage S; S.From = 2; S.To = 3.5; S.Area = TEXT("diner"); S.Yaw = V.Yaw; S.Pitch = V.Pitch;
     const FVector2D At(V.X, V.Z);
     S.Where = [At] { return At; };
-    Go(S, [this, &V] { After(1.2, [this, &V] { Tell(true, FString::Printf(TEXT("%s (s47.look.GasExposure %.0f)"), V.Label, V.Exposure), 8); }); });
+    Go(S, [this, &V] { After(1.2, [this, &V]
+    {
+     // FORECOURT-HANDOVER-20261123: what the engine weighs at the eye (S47StationLook.h FHandOver)
+     const FVector Eye = M->Player ? M->Player->EyeUE() : FVector::ZeroVector;
+     const FS47StationLook::FHandOver H = FS47StationLook::HandOver(Eye);
+     const bool bFore = FS47StationLook::ForecourtWanted();
+     const bool bQuiet = H.ForecourtDrawn <= 1e-4;
+     const bool bAsSaid = M->Player && H.Shop + H.ForecourtDrawn <= 1 + 1e-4
+      && (V.Cool > 0 ? bFore && H.bShop && H.bForecourt && H.Shop >= .999 && bQuiet : !bFore && bQuiet);
+     const FString Said = FString::Printf(TEXT("%s (s47.look.GasExposure %.0f, s47.look.GasCool %.0f, s47.look.PPForecourt %d): the shop's box %.2f, the forecourt %.2f times its look's %.2f, drawn %.2f%s"),
+      V.Label, V.Exposure, V.Cool, bFore ? 1 : 0, H.Shop, H.Forecourt, H.Share, H.ForecourtDrawn,
+      V.Cool <= 0 ? TEXT(" (the forecourt off, as d184)") : bQuiet ? TEXT(" (handed over: the shop's grade alone)") : TEXT(" (NOT handed over: the forecourt drawn over the shop's grade)"));
+     UE_LOG(LogS47Looks, Display, TEXT("S47: M6 gas shop: %s%s"), *Said, bAsSaid ? TEXT("") : TEXT(" (NOT as the switches say)"));
+     Tell(bAsSaid, Said, 8);
+    }); });
+   });
+ }
+ // LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the four post-process volumes UE 5.8 never drew (the forecourt's sphere, the cinema's,
+ // the Feed & Seed's and the sheriff's exposure boxes), each the same view with its switch 0 (before: as it has been, never drawn) and
+ // then 1 (after: drawn), so -S47DevSweep=<dir> -S47DevSweepGroup="Look volumes (M6)" gives the pairs 000-007 and ends with each on (the
+ // defaults). Each line says what the engine finds there: the volume's body, the eye in it (UPostProcessComponent::EncompassesPoint),
+ // the sky kept; PASS when that is as the switch says.
+ {
+  static const TCHAR* const LookGroup = TEXT("Look volumes (M6)");
+  // Building: the town remodel's id (none: the forecourt); View: the picture tour's contract view to stand in (S47TownRemodel::TourViews)
+  struct FLookView { const TCHAR* Label; const TCHAR* Note; const TCHAR* Cvar; const TCHAR* Building; const TCHAR* View; double Hour; int32 On; };
+  static const FLookView LookViews[] = {
+   { TEXT("Forecourt: before"), TEXT("02:00 on the road south-east of the gas station, looking at the canopy and the shop (as Tom's target_exterior); s47.look.PPForecourt 0: as before, never drawn"), TEXT("s47.look.PPForecourt"), nullptr, nullptr, 2, 0 },
+   { TEXT("Forecourt: after"), TEXT("the same, s47.look.PPForecourt 1: the forecourt's warm 1980s grade drawn (24 m round the canopy, 8 m blend), the star sky kept"), TEXT("s47.look.PPForecourt"), nullptr, nullptr, 2, 1 },
+   { TEXT("Cinema hall: before"), TEXT("21:00, the house open, from the hall's door (the contract's view hall-from-door); s47.look.PPCinema 0: as before, never drawn"), TEXT("s47.look.PPCinema"), TEXT("cinema"), TEXT("cinema-view-hall-from-door-day"), 21, 0 },
+   { TEXT("Cinema hall: after"), TEXT("the same, s47.look.PPCinema 1: the hall's +0.3 EV drawn (a gamma after the tone pass: the mids up, black and white held), the sky kept"), TEXT("s47.look.PPCinema"), TEXT("cinema"), TEXT("cinema-view-hall-from-door-day"), 21, 1 },
+   { TEXT("Feed & Seed: before"), TEXT("11:00, open, from the door to the counter (the contract's view counter-from-door); s47.look.PPFeed 0: as before, never drawn"), TEXT("s47.look.PPFeed"), TEXT("feed"), TEXT("feed-view-counter-from-door-day"), 11, 0 },
+   { TEXT("Feed & Seed: after"), TEXT("the same, s47.look.PPFeed 1: the building's +0.3 EV drawn (a gamma after the tone pass), the sky through the windows kept"), TEXT("s47.look.PPFeed"), TEXT("feed"), TEXT("feed-view-counter-from-door-day"), 11, 1 },
+   { TEXT("Sheriff's office: before"), TEXT("22:00 in the lobby (the contract's view sheriff-lobby); s47.look.PPSheriff 0: as before, never drawn"), TEXT("s47.look.PPSheriff"), TEXT("sheriff"), TEXT("sheriff-view-sheriff-lobby-day"), 22, 0 },
+   { TEXT("Sheriff's office: after"), TEXT("the same, s47.look.PPSheriff 1: the building's -0.2 EV drawn (a gain after the tone pass: white and the mids down, black kept), the sky through the windows kept"), TEXT("s47.look.PPSheriff"), TEXT("sheriff"), TEXT("sheriff-view-sheriff-lobby-day"), 22, 1 },
+  };
+  for (const FLookView& V : LookViews)
+   E.AddFreeform(LookGroup, V.Label, V.Note, [this, &V]
+   {
+    if (IConsoleVariable* Sw = IConsoleManager::Get().FindConsoleVariable(V.Cvar)) Sw->Set(V.On, ECVF_SetByConsole);
+    // where to stand and what to look at (three-space, the diner's area: Caliche); the forecourt's from the road, the rooms' the contract's
+    FVector Feet(8000, 0, 2040), Look(7988, 0, 2058);
+    bool bFloor = false, bLookY = false;
+    if (V.Building)
+    {
+     const TArray<S47TownRemodel::FTourView> Tour = S47TownRemodel::TourViews();
+     const S47TownRemodel::FTourView* T = Tour.FindByPredicate([&V](const S47TownRemodel::FTourView& O) { return O.Name == V.View; });
+     if (!T) { Tell(false, FString::Printf(TEXT("%s: the %s does not stand in this world (no view %s)"), V.Label, V.Building, V.View)); return; }
+     Feet = T->Feet; Look = T->Look; bFloor = FMath::IsFinite(Feet.Y); bLookY = true;
+    }
+    FStage S; S.From = V.Hour; S.To = V.Hour + 1.5; S.Area = TEXT("diner");
+    S.Where = [Feet] { return FVector2D(Feet.X, Feet.Z); };
+    Go(S, [this, &V, Feet, Look, bFloor, bLookY]
+    {
+     if (!M->Player) { Tell(false, TEXT("no player")); return; }
+     if (bFloor) { M->Player->FloorY = Feet.Y; M->Player->Place(Feet.X, Feet.Z, 0); }
+     AimAt(bLookY ? Look : FVector(Look.X, M->Player->FloorY + M->Player->Eye + .6, Look.Z));
+     After(1.2, [this, &V]
+     {
+      if (!M->Player) { Tell(false, TEXT("no player")); return; }
+      const FVector Eye = M->Player->EyeUE();
+      FString Said; bool bAsSaid = false;
+      if (!V.Building)
+      {
+       const FS47StationLook::FVolumeState F = FS47StationLook::Forecourt(Eye);
+       bAsSaid = F.bBuilt && (V.On ? F.bAlive && F.bBody && F.bEyeIn && F.SkyKeep >= 100 : !F.bBody);
+       Said = FString::Printf(TEXT("%s (%s %d): the volume %s, %s; the sphere %s a body, the eye %s it (%.0f cm), SkyKeep %.0f"), V.Label, V.Cvar, V.On,
+        F.bBuilt ? TEXT("built") : TEXT("NOT built"), F.bAlive ? TEXT("drawn") : TEXT("not drawn"), F.bBody ? TEXT("has") : TEXT("has no"), F.bEyeIn ? TEXT("in") : TEXT("not in"), F.Distance, F.SkyKeep);
+      }
+      else
+      {
+       Said = FString::Printf(TEXT("%s (%s %d): no exposure box"), V.Label, V.Cvar, V.On);
+       for (const S47TownRemodel::FLookVolume& L : S47TownRemodel::LookVolumes(Eye))
+        if (L.Building == V.Building)
+        {
+         bAsSaid = V.On ? L.bAlive && L.bBody && L.bEyeIn && L.SkyKeep >= 100 && !L.bBias : !L.bBody;
+         Said = FString::Printf(TEXT("%s (%s %d): the box in %s %+.2f EV %s (gain %.3f, gamma %.3f); %s a body, the eye %s it (%.0f cm), SkyKeep %.0f"), V.Label, V.Cvar, V.On, *L.Room, L.Ev,
+          L.bAlive ? TEXT("drawn") : TEXT("not drawn"), L.Gain, L.Gamma, L.bBody ? TEXT("has") : TEXT("has no"), L.bEyeIn ? TEXT("in") : TEXT("not in"), L.Distance, L.SkyKeep);
+         if (L.bEyeIn || !V.On) break;
+        }
+      }
+      UE_LOG(LogS47Looks, Display, TEXT("S47: M6 look volumes: %s%s"), *Said, bAsSaid ? TEXT("") : TEXT(" (NOT as the switch says)"));
+      Tell(bAsSaid, Said, 10);
+     });
+    });
    });
  }
  static const TCHAR* const Group = TEXT("Looks (M6)");

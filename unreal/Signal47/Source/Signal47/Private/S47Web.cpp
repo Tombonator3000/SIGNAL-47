@@ -12,7 +12,6 @@
 #include "S47Audio.h"
 #include "Components/BoxComponent.h"
 #include "S47RadioWoman.h"
-#include "S47RadioWomanContract.h"
 #include "S47GraphicsReview.h"
 #include "S47RenderAudit.h"
 #include "S47Picture.h"
@@ -863,9 +862,8 @@ void AS47Web::BeginPlay()
 	S47BeginTownRemodelViews(this); // TOWN-REMODEL-20261118: -S47TownRemodelViews
 	S47BeginTownRemodelTest(this); // TOWN-REMODEL-20261118: -S47TownRemodelTest
 	S47Neon::BeginViews(this); // NEON-20261119: -S47NeonViews
-	BeginCalicheHomesContract();
-	StartFarmAccessContract();
-	S47BeginRadioWomanContract(this);
+	// STORY-OUT-20261123 (slice 4): the ENV02/ENV04/HUM01 contracts (-S47CalicheHomesContract, -S47FarmAccessContract,
+	// -S47RadioWomanContract) are gone; each needed the Story evening (-S47Evening=commute) and no script or gate ran them.
 	UE_LOG(LogS47Web, Display, TEXT("S47: web world ready, %s"), *Summary());
 }
 
@@ -874,14 +872,6 @@ void AS47Web::RadioWomanAfterTownStep()
  if (RadioWoman) RadioWoman->AfterTownStep();
 }
 
-bool AS47Web::AuditRadioWoman(TArray<FString>& Lines) const
-{
-	return RadioWoman.IsValid() && RadioWoman->Audit(Lines);
-}
-TSharedPtr<FJsonObject> AS47Web::RadioWomanReadback() const
-{
-	return RadioWoman.IsValid() ? RadioWoman->Readback() : MakeShared<FJsonObject>();
-}
 
 // ---------- visibility and transforms ----------
 

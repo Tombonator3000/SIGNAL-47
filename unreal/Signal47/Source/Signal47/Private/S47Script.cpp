@@ -109,20 +109,14 @@ ES47Allowed FS47Script::Need() const
 
 double FS47Script::Length() const
 {
+ // DIRECTOR-MODE-01, step 4: each action's own time is S47Script::OnFor (the same numbers as before, shared with the timeline); a wait
+ // adds its seconds at the end, as it always has.
  double End=0,Waits=0;
  for(const FS47ScriptAction& A:Actions)
  {
-  double Hold=0;
-  switch(A.Do)
-  {
-  case ES47ScriptAct::Figure:{double Way=0;for(int32 I=1;I<A.Path.Num();++I)Way+=FVector2D::Distance(A.Path[I-1].Road(),A.Path[I].Road());Hold=Way/FMath::Max(.2,A.Speed)+A.Secs;break;}
-  case ES47ScriptAct::Sky:Hold=A.Who==TEXT("fast")?24:95;break;
-  case ES47ScriptAct::Wait:Waits+=A.Secs;break;
-  case ES47ScriptAct::Fault:case ES47ScriptAct::Dish:case ES47ScriptAct::Look:case ES47ScriptAct::Toast:Hold=A.Secs;break;
-  case ES47ScriptAct::Shot:Hold=A.In+A.Secs+A.Out;break; // SHOT-BEAT-01: in, held, back
-  default:break;
-  }
-  End=FMath::Max(End,A.At+Hold);
+  const bool bWait=A.Do==ES47ScriptAct::Wait;
+  if(bWait)Waits+=A.Secs;
+  End=FMath::Max(End,A.At+(bWait?0.:S47Script::OnFor(A)));
  }
  return End+Waits;
 }
@@ -171,6 +165,118 @@ const TArray<FString>& Voices(){static const TArray<FString> L={TEXT("dale"),TEX
 const TArray<FString>& CondKinds(){static const TArray<FString> L={TEXT("finding"),TEXT("no_finding"),TEXT("case_open"),TEXT("case_closed"),TEXT("case_none"),TEXT("weather"),TEXT("moon_min"),TEXT("moon_max"),TEXT("moon_up"),TEXT("indoors"),TEXT("outdoors"),TEXT("in_truck"),TEXT("on_foot"),TEXT("near"),TEXT("far"),TEXT("story_flag"),TEXT("no_story_flag")};return L;}
 const TArray<FString>& WeatherWords(){static const TArray<FString> L={TEXT("clear"),TEXT("cloudy"),TEXT("windy"),TEXT("calm"),TEXT("dust"),TEXT("shower"),TEXT("storm")};return L;}
 const TArray<FString>& SoundPresets(){static const TArray<FString> L={TEXT("thudSoft"),TEXT("doorCreak0"),TEXT("doorCreak1"),TEXT("doorMetal"),TEXT("gust"),TEXT("phoneRing"),TEXT("switch"),TEXT("engineIdle"),TEXT("printer")};return L;}
+// DIRECTOR-MODE-01, step 3: room 6 at the motor court is its own area (US47World::GoRoom6), not on the land (S47OpenLand::RoadOf).
+const TArray<FString>& Rooms(){static const TArray<FString> L={TEXT("room6")};return L;}
+FString ShotRoom(const FS47Script& S)
+{
+ for(const FS47ScriptAction& A:S.Actions)if(A.Do==ES47ScriptAct::Shot&&!A.Room.IsEmpty())return A.Room;
+ return FString();
+}
+
+// ---- DIRECTOR-MODE-01, step 4: the timeline ----
+
+double OnFor(const FS47ScriptAction& A)
+{
+ switch(A.Do)
+ {
+ case ES47ScriptAct::Figure:{double Way=0;for(int32 I=1;I<A.Path.Num();++I)Way+=FVector2D::Distance(A.Path[I-1].Road(),A.Path[I].Road());return Way/FMath::Max(.2,A.Speed)+A.Secs;}
+ case ES47ScriptAct::Sky:return A.Who==TEXT("fast")?24:95;
+ case ES47ScriptAct::Wait:case ES47ScriptAct::Fault:case ES47ScriptAct::Dish:case ES47ScriptAct::Look:case ES47ScriptAct::Toast:return A.Secs;
+ case ES47ScriptAct::Shot:return A.In+A.Secs+A.Out; // SHOT-BEAT-01: in, held, back
+ default:return 0;
+ }
+}
+
+void Timeline(const FS47Script& S,FS47ScriptTimeline& Out)
+{
+ Out.Spans.Reset();Out.Rows.Reset();Out.End=0;Out.bInOrder=true;Out.Clashes=0;
+ // In the order they play: FS47ScriptPlayer::Start's stable sort by At (the same At keeps the order written).
+ for(int32 I=0;I<S.Actions.Num();++I)
+ {
+  FS47ScriptSpan& Sp=Out.Spans.AddDefaulted_GetRef();
+  Sp.Action=I;Sp.Do=S.Actions[I].Do;Sp.At=S.Actions[I].At;
+ }
+ Out.Spans.StableSort([](const FS47ScriptSpan& X,const FS47ScriptSpan& Y){return X.At<Y.At;});
+ // Each one after the waits before it (FS47ScriptPlayer::Advance: a wait holds the timeline for its seconds, at most as many when it
+ // waits for a look), on for its own time. Shots and figures as the player takes them: a shot while another is on is skipped
+ // (FS47ShotCamera::Start, "a shot is on"), and a body that is out already is refused (Fire, "that body is already out").
+ double Shift=0,ShotUntil=-1;
+ int32 ShotBy=INDEX_NONE;
+ struct FOut{const FString* Kind=nullptr;double Until=0;int32 By=INDEX_NONE;};
+ TArray<FOut,TInlineAllocator<4>> BodiesOut; // each body that has been out: until when, and by which step
+ for(int32 K=0;K<Out.Spans.Num();++K)
+ {
+  FS47ScriptSpan& Sp=Out.Spans[K];
+  const FS47ScriptAction& A=S.Actions[Sp.Action];
+  Out.bInOrder&=Sp.Action==K;
+  Sp.Waited=Shift;
+  Sp.Start=Sp.At+Shift;
+  Sp.End=Sp.Start+FMath::Max(0.,OnFor(A));
+  if(A.Do==ES47ScriptAct::Wait){Shift+=FMath::Max(0.,A.Secs);Sp.bUpTo=A.bFlag&&A.Point.bSet;}
+  else if(A.Do==ES47ScriptAct::Shot&&!A.Path.IsEmpty()&&A.Point.bSet)
+  {
+   if(Sp.Start<ShotUntil-1e-6)Sp.Clash=ShotBy;
+   else{ShotUntil=Sp.End;ShotBy=Sp.Action;}
+  }
+  else if(A.Do==ES47ScriptAct::Figure&&!A.Path.IsEmpty()&&Bodies().Contains(A.Kind))
+  {
+   FOut* Was=BodiesOut.FindByPredicate([&A](const FOut& O){return *O.Kind==A.Kind;});
+   if(Was&&Sp.Start<Was->Until-1e-6)Sp.Clash=Was->By;
+   else if(Was){Was->Until=Sp.End;Was->By=Sp.Action;}
+   else BodiesOut.Add({&A.Kind,Sp.End,Sp.Action});
+  }
+  Out.Clashes+=Sp.Clash!=INDEX_NONE?1:0;
+  Out.End=FMath::Max(Out.End,Sp.End);
+ }
+ // The rows: one for each kind the script has, the camera's on top as an editor's picture track, then what is seen, heard and kept,
+ // and the waits last; a kind's steps that would overlap on the screen (what is at once drawn at least a fortieth of the run wide)
+ // go on more rows of their own.
+ static constexpr ES47ScriptAct Order[]={ES47ScriptAct::Shot,ES47ScriptAct::Figure,ES47ScriptAct::Sky,ES47ScriptAct::Look,ES47ScriptAct::Sound,ES47ScriptAct::Line,
+  ES47ScriptAct::Dish,ES47ScriptAct::Fault,ES47ScriptAct::Toast,ES47ScriptAct::Note,ES47ScriptAct::Evidence,ES47ScriptAct::Wait};
+ static_assert(UE_ARRAY_COUNT(Order)==int32(ES47ScriptAct::Count),"every kind has its row");
+ const double Least=FMath::Max(.25,Out.End/40.);
+ for(const ES47ScriptAct Kind:Order)
+ {
+  TArray<double,TInlineAllocator<8>> Free; // each of this kind's rows: where its last step ends on the screen
+  const int32 Base=Out.Rows.Num();
+  for(FS47ScriptSpan& Sp:Out.Spans)
+  {
+   if(Sp.Do!=Kind)continue;
+   int32 R=0;
+   while(R<Free.Num()&&Free[R]>Sp.Start+1e-6)++R;
+   if(R==Free.Num())Free.Add(0.);
+   Free[R]=FMath::Max(Sp.End,Sp.Start+Least);
+   Sp.Row=Base+R;
+  }
+  for(int32 R=0;R<Free.Num();++R)Out.Rows.Add(Kind);
+ }
+}
+
+double AtForStart(const FS47Script& S,int32 I,double Start)
+{
+ if(!S.Actions.IsValidIndex(I))return 0;
+ const auto Tenth=[](double X){return FMath::Max(0.,FMath::RoundToDouble(X*10)/10);};
+ FS47ScriptTimeline T;
+ Timeline(S,T);
+ double Shift=0;
+ for(const FS47ScriptSpan& Sp:T.Spans)
+ {
+  if(Sp.Do!=ES47ScriptAct::Wait||Sp.Action==I)continue;
+  const double Hold=FMath::Max(0.,S.Actions[Sp.Action].Secs);
+  const double Begins=Sp.At+Shift; // this wait's start with the moved step's own wait (if it is one) left out
+  if(Start<=Begins+1e-6)break;
+  if(Start<Begins+Hold-1e-6)return Tenth(Start-Begins<Hold*.5?Sp.At-.1:Sp.At+.1); // nothing starts while a wait holds the timeline
+  Shift+=Hold;
+ }
+ return Tenth(Start-Shift);
+}
+
+double TickEvery(double Secs)
+{
+ static constexpr double Steps[]={.5,1,2,5,10,15,30,60,120,300,600};
+ for(const double Step:Steps)if(Secs/Step<=10)return Step;
+ return 600;
+}
 
 S47J::FObj ToJson(const FS47Script& S)
 {
@@ -239,6 +345,7 @@ S47J::FObj ToJson(const FS47Script& S)
    if(A.Point.bSet)S47J::Set(J,TEXT("point"),PointJson(A.Point));
    S47J::Set(J,TEXT("fov"),A.Fov);if(A.Fov2>0)S47J::Set(J,TEXT("fov2"),A.Fov2);
    S47J::Set(J,TEXT("secs"),A.Secs);S47J::Set(J,TEXT("in"),A.In);S47J::Set(J,TEXT("out"),A.Out);
+   if(!A.Room.IsEmpty())S47J::Set(J,TEXT("room"),A.Room); // DIRECTOR-MODE-01, step 3: only when it is in a room of its own
    break;
   default:break;
   }
@@ -322,6 +429,7 @@ bool FromJson(const S47J::FObj& O,FS47Script& Out,FString& Why)
    if(Eye.bSet){A.Path.Add(Eye);const FS47ScriptPoint Eye2=PointFrom(S47J::Obj(J,TEXT("eye2")));if(Eye2.bSet)A.Path.Add(Eye2);}
    A.Fov=S47J::Num(J,TEXT("fov"),60);A.Fov2=S47J::Num(J,TEXT("fov2"),0);
    A.Secs=S47J::Num(J,TEXT("secs"),6);A.In=S47J::Num(J,TEXT("in"),.6);A.Out=S47J::Num(J,TEXT("out"),.8);
+   A.Room=S47J::Str(J,TEXT("room")); // DIRECTOR-MODE-01, step 3 (read as written: the lint judges it)
    break;
   }
   default:break;
@@ -471,11 +579,19 @@ TArray<FString> Lint(const FS47Script& S,TArray<FString>* Warnings)
    if(!(A.Secs>=1&&A.Secs<=30))E.Add(Where+TEXT(": held 1 to 30 s"));
    if(!(A.Fov>=20&&A.Fov<=90)||!(A.Fov2==0||(A.Fov2>=20&&A.Fov2<=90)))E.Add(Where+TEXT(": a lens is 20 to 90 degrees (fov2 0: the same)"));
    if(!(A.In>=.3&&A.In<=3&&A.Out>=.3&&A.Out<=3))E.Add(Where+TEXT(": in and out 0.3 to 3 s"));
-   const auto Up=[](const FS47ScriptPoint& P){return P.Up>=0&&P.Up<=300;};
+   // DIRECTOR-MODE-01, step 3: a little under the land's line too (ShotLeastUp), for a floor indoors that lies under it.
+   const auto Up=[](const FS47ScriptPoint& P){return P.Up>=ShotLeastUp&&P.Up<=ShotMostUp;};
    const auto At=[](const FS47ScriptPoint& P){return FVector(P.X,P.Up,P.Z);};
    bool bUp=!A.Point.bSet||Up(A.Point);
    for(const FS47ScriptPoint& P:A.Path)bUp&=Up(P);
-   if(!bUp)E.Add(Where+TEXT(": up 0 to 300 m"));
+   if(!bUp)E.Add(Where+FString::Printf(TEXT(": up %.0f to %.0f m"),ShotLeastUp,ShotMostUp));
+   // DIRECTOR-MODE-01, step 3: a room of its own is one the game has, and every shot of a script is in the same one (or all on the land):
+   // the script starts only in that room (Ready), where the land's points are not.
+   if(!A.Room.IsEmpty()&&!Rooms().Contains(A.Room))E.Add(Where+FString::Printf(TEXT(": \"%s\" is not a room of its own (%s)"),*A.Room,*FString::Join(Rooms(),TEXT(", "))));
+   {
+    const FString First=ShotRoom(S);
+    if(A.Room!=First)E.Add(Where+FString::Printf(TEXT(": in %s, but another shot is in %s (one script, one room)"),A.Room.IsEmpty()?TEXT("the land"):*A.Room,First.IsEmpty()?TEXT("the land"):*First));
+   }
    if(A.Point.bSet&&A.Path.ContainsByPredicate([&At,&A](const FS47ScriptPoint& P){return !(FVector::Dist(At(P),At(A.Point))>=.5);}))E.Add(Where+TEXT(": an eye on the point it looks at (0.5 m at least)"));
    if(A.Path.Num()>1&&!(FVector::Dist(At(A.Path[0]),At(A.Path[1]))<=200))E.Add(Where+TEXT(": the two eyes 200 m apart at most"));
    break;
@@ -506,6 +622,17 @@ TArray<FString> Lint(const FS47Script& S,TArray<FString>* Warnings)
    :FString::Printf(TEXT("tier %s and no figure: everything it does waits for %s"),S47NightTiers::Name(S.Tier),*When));
   if(!S.bTierSet&&!S.HasFigure()&&S.HasSky())Warnings->Add(FString::Printf(TEXT("no tier set, but a light in the sky is a glimpse at least: it waits for %s"),*When));
   if(!S.bEnabled)Warnings->Add(TEXT("switched off: it plays only from PREVIEW"));
+  // DIRECTOR-MODE-01, step 3: a script with its shots in a room of its own starts only in that room, where the land's points are not.
+  if(const FString Room=ShotRoom(S);!Room.IsEmpty())
+  {
+   Warnings->Add(FString::Printf(TEXT("its shots are in %s: it starts only while the player is there"),*Room));
+   if(T.HasWhere())Warnings->Add(FString::Printf(TEXT("its trigger's place or point is on the land, never in %s: it will never play (leave WHERE anywhere)"),*Room));
+   const bool bLandPoints=S.Actions.ContainsByPredicate([](const FS47ScriptAction& X)
+   {
+    return X.Do!=ES47ScriptAct::Shot&&(X.Do==ES47ScriptAct::Figure||(X.Do==ES47ScriptAct::Sound&&X.Who==TEXT("placed"))||((X.Do==ES47ScriptAct::Fault||X.Do==ES47ScriptAct::Look||(X.Do==ES47ScriptAct::Wait&&X.bFlag))&&X.Point.bSet));
+   });
+   if(bLandPoints)Warnings->Add(FString::Printf(TEXT("its figures, placed sounds, looks and waits are on the land, not in %s"),*Room));
+  }
  }
  return E;
 }
@@ -570,10 +697,14 @@ bool Ready(const FS47Script& S,const FS47ScriptNow& Now,const FS47ScriptMemory& 
  const double From=FigureFrom(S,Now.Night);
  // CRIT6-20261109: what a script needs is its Need (a figure, a tier set, a light in the sky); a plain hint at any hour.
  const bool bAlienHours=S.Need()==ES47Allowed::Hint||InHours(Now.Hour(),From,AlienUntil);
+ // DIRECTOR-MODE-01, step 3: shots in a room of its own (room 6) are seen only from in there.
+ const FString Room=ShotRoom(S);
+ const bool bRoomHere=Room.IsEmpty()||Now.Room==Room;
  if(bPreview)
  {
   if(!bAlienHours)Why=FString::Printf(TEXT("in play this waits for %s (%s, %s)"),*HourText(From),S.HasFigure()?TEXT("a figure"):TEXT("its tier"),S47NightTiers::Name(S.Need()));
   if(Now.bBigEvent)Why+=(Why.IsEmpty()?FString():FString(TEXT("; ")))+TEXT("in play this waits: ")+Now.BigWhy;
+  if(!bRoomHere)Why+=(Why.IsEmpty()?FString():FString(TEXT("; ")))+FString::Printf(TEXT("its shots are in %s, so here they are left out"),*Room);
   return true;
  }
  if(!S.bEnabled){Why=TEXT("switched off");return false;}
@@ -588,6 +719,7 @@ bool Ready(const FS47Script& S,const FS47ScriptNow& Now,const FS47ScriptMemory& 
  if(T.NightTo>0&&Now.Night>T.NightTo){Why=TEXT("its nights are over");return false;}
  if(!InHours(Now.Hour(),T.HourFrom,T.HourTo)){Why=TEXT("outside its hours");return false;}
  if(!bAlienHours){Why=FString::Printf(TEXT("%s (%s) waits for %s"),S.HasFigure()?TEXT("a figure"):TEXT("its tier"),S47NightTiers::Name(S.Need()),*HourText(From));return false;}
+ if(!bRoomHere){Why=FString::Printf(TEXT("its shots are in %s, the player is not"),*Room);return false;}
  if(T.HasWhere())
  {
   // DIRECTOR-MODE-01 (slice 3): the volume's mode (the plain circle entered: within Radius, as before), then how long it has held.

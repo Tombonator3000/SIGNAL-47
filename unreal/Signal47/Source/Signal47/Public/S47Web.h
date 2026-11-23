@@ -128,8 +128,6 @@ public:
 	// D37-SARO-EMPTY-20261109: SARO's staff corner is empty (no parked staff cars), false with a SKIP line when it was not built.
 	bool AuditStaffFleet(TArray<FString>& Lines) const;
 	void RadioWomanAfterTownStep();
-	bool AuditRadioWoman(TArray<FString>& Lines) const;
-	TSharedPtr<FJsonObject> RadioWomanReadback() const;
 	TArray<FString> PathsUnder(const FString& Prefix) const;
 	// what FS47Obj and FS47Mat use
 	TArray<class UMaterialInstanceDynamic*> NodeMids(int32 Node);
@@ -395,8 +393,6 @@ private:
 	TSharedPtr<FS47RouteNature> RouteNature;
 	TSharedPtr<FS47RadioWoman> RadioWoman;
 	void BeginProductionViews();
-	void BeginCalicheHomesContract();
-	void StartFarmAccessContract();
 	void UpdateHighwayLandscape();
 	TSharedPtr<FS47HighwayRanch> HighwayRanch;
 	TWeakObjectPtr<USceneComponent> HighwayLandscapeRoot;

@@ -1017,7 +1017,8 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 	for (FLit::FGlow& G : L.Glows)
 	{
 		if (!G.Mid.IsValid() || (!bChange && !(G.bFlicker && K > 0))) continue;
-		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Factor * (K * L.Gain * L.GlowGain * (G.bFlicker ? Tube : 1.f)));
+		// (GlowTint white, as every lit prop has it unless SetLitLook says otherwise: the factor exactly as before, x * 1 being x)
+		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), (G.Factor * L.GlowTint) * (K * L.Gain * L.GlowGain * (G.bFlicker ? Tube : 1.f)));
 	}
 	for (FLit::FLamp& P : L.Lamps)
 	{
@@ -1028,13 +1029,17 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 	}
 }
 
-bool AS47Props::SetLitLook(const FString& Id, float Glow, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp)
+bool AS47Props::SetLitLook(const FString& Id, float Glow, const FLinearColor& GlowTint, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp)
 {
 	AS47Props* P = Instance.Get();
 	FLit* L = P ? P->Lits.FindByPredicate([&Id](const FLit& X) { return X.Id == Id && X.Comp.IsValid(); }) : nullptr;
 	if (!L) return false;
 	const float G = FMath::IsFinite(Glow) ? FMath::Max(0.f, Glow) : 1.f;
 	if (L->GlowGain != G) { L->GlowGain = G; L->bDirty = true; }
+	// GAS-COOL-20261123: the glow's tint, rgb (alpha kept 1); one not finite or under 0 is white, the file's
+	const bool bTint = FMath::IsFinite(GlowTint.R) && FMath::IsFinite(GlowTint.G) && FMath::IsFinite(GlowTint.B) && GlowTint.R >= 0.f && GlowTint.G >= 0.f && GlowTint.B >= 0.f;
+	const FLinearColor T = bTint ? FLinearColor(GlowTint.R, GlowTint.G, GlowTint.B, 1.f) : FLinearColor::White;
+	if (L->GlowTint != T) { L->GlowTint = T; L->bDirty = true; }
 	for (FLit::FLamp& Lp : L->Lamps)
 	{
 		URectLightComponent* R = Lp.Light.Get();

@@ -4,6 +4,7 @@
 #include "S47Script.h"
 class US47Main;
 class SBox;
+class SScrollBox;
 class FS47ScriptPlayer;
 
 // DIRECTOR-TOOL-20261109: the director's panel, behind F10 > Director scripts > Script editor, in a developer's run only
@@ -11,6 +12,9 @@ class FS47ScriptPlayer;
 // trigger (days, nights, hours, a place from the list or a point where you stand or look, conditions) and the actions on their
 // timeline, added from a row of buttons. SAVE writes it (after the lint), PREVIEW plays it now, STOP ends it. What is being edited
 // stays when the panel is closed, so one can walk to the next point and open it again. HUD D's colours (S47HudGauges::Palette).
+// DIRECTOR-MODE-01, step 4 (Tom 11 November: "tidslinje med alle steg"): over the rows, every step of the draft on one timeline as
+// the game plays it (S47Script::Timeline): a row for each kind, the waits holding what comes after them, the steps the game will
+// refuse marked; a click picks a step (its row is shown, a shot is selected for the camera), a drag moves it in time.
 namespace S47ScriptEditor
 {
  void Open(US47Main* M);
@@ -23,6 +27,12 @@ namespace S47ScriptEditor
  // checked on every ask (INDEX_NONE without a draft, or when it is not a shot action there). SelectShot keeps it only if it is one.
  int32 SelectedShot();
  void SelectShot(int32 I);
+ // DIRECTOR-MODE-01, step 4: the step picked on the timeline, any kind: an index into Draft().Actions, checked on every ask
+ // (INDEX_NONE without a draft or past its end). Picking a shot also selects it (SelectShot).
+ int32 SelectedStep();
+ void SelectStep(int32 I);
+ // The timeline over the actions: on unless s47.director.Timeline is 0 (the editor as it was before step 4).
+ bool TimelineOn();
 }
 
 class SS47ScriptEditor : public SCompoundWidget
@@ -39,6 +49,18 @@ private:
  TSharedPtr<SBox> ListSlot, BodySlot;
  FString Status;
  bool bStatusBad = false;
+ // DIRECTOR-MODE-01, step 4: the timeline over the rows (BuildTimeline), the draft's timeline as the rows were last built (Timed), the
+ // rows' scroll, and the picked step's row, scrolled to once after a pick on the timeline.
+ TSharedPtr<SBox> TimelineSlot;
+ TSharedPtr<SScrollBox> BodyScroll;
+ TSharedPtr<SWidget> StepRow;
+ bool bScrollToStep = false;
+ FS47ScriptTimeline Timed;
+ TSharedRef<SWidget> BuildTimeline();
+ void PickStep(int32 I);
+ void MoveStep(int32 I, double Start);
+ void NudgeStep(double By);
+ void SortByTime();
  FS47ScriptPlayer* Player() const;
  void Rebuild();
  TSharedRef<SWidget> BuildList();

@@ -16,18 +16,19 @@
  "priority": 10,
  "material": "/Game/Signal47/Look/M_StationLook.M_StationLook",
  "exterior": {
-  "_doc": "The forecourt's own, much milder grade: a sphere round the canopy (centre: town metres from the station's pivot; radius_m) with a wide blend (blend_m) so no edge is ever seen; priority one under the shop's box, above the global volume. bloom is not overridden here. Off unless enabled.",
+  "_doc": "The forecourt's own, much milder grade: a sphere round the canopy (centre: town metres from the station's pivot; radius_m) with a blend (blend_m); priority one under the shop's box, above the global volume. bloom is not overridden here. Off unless enabled. LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): drawn at last with s47.look.PPForecourt 1 (its sphere given a query-only body that answers no channel; 0: as before, never drawn since UE 5.8). Looked at again now that it draws: the warm gain and the lifted black (about 12 of 255) follow Tom's target_exterior and stay; sky_keep added (M_StationLook's SkyKeep, as the shop's: without it the lifted black and the warm gain would grey and yellow the star sky); radius_m 42 -> 24 and blend_m 28 -> 8 (out to 70 m it graded 1420 AM across the street and the sheriff's office; 32 m keeps it on the forecourt and the road); vignette 0.32 -> 0.2 (it swung the frame's corners as one drove through).",
   "enabled": true,
   "centre": [6.4, 0.0, -9.9],
-  "radius_m": 42,
-  "blend_m": 28,
+  "radius_m": 24,
+  "blend_m": 8,
   "saturation": 0.88,
   "contrast": 0.94,
   "gain": [1.0, 0.94, 0.82],
   "offset_shadows": [0.008, 0.008, 0.007],
   "gain_highlights": [0.95, 0.95, 0.95],
   "grain": 0.25,
-  "vignette": 0.32,
+  "vignette": 0.2,
+  "sky_keep": 1000,
   "material": "/Game/Signal47/Look/M_StationLook.M_StationLook"
  },
  "exposure": {
@@ -36,5 +37,20 @@
   "tube_colour": [1.0, 0.94, 0.78],
   "glow": 0.4,
   "cooler": 0.5
+ },
+ "cool": {
+  "_doc": "GAS-COOL-20261123 (GAS-STATION-LIFT-02: d184's tubes and ceiling still warm yellow-orange against Tom's targets, the ceiling by the tubes blown, the before and after pictures nearly alike). Two findings: the camera's exposure is manual and fixed (no eye adaptation brightens the room back); and the shop's grade above has never drawn in UE 5.8 (a bounded volume whose box has no collision is never found by the engine: d184's shop pictures hold pure 0 and 255, which this grade cannot write). s47.look.GasCool 0..1 (0: exactly as d184) and .Light, .Grade 0..1 each. tube_colour: the colour every ceiling tube of gasInsideTubes shines (the shop's and the bay's; the cooler and the storefront's spill keep theirs): cool white fluorescent as daylight film sees it, near white with the mercury green; the exposure block's lumens stay. glow_tint: per channel over the tubes' own glow (town.json's emissive_tint [1, 0.94, 0.74] times this is about [0.92, 1.0, 0.96]). The rest is the shop's grade, drawn through the look material on the shop's box (now given a query-only body that answers no channel): the room's own fixed exposure trim after the tone pass (gain, warm in the mids as daylight film under tubes and old paint; gain_highlights, a neutral shoulder: white about 210 of 255, nothing blown), lifted blacks, less colour and contrast, a little grain and vignette. Fitted on d184's two pictures against the two targets (their middle and 95th percentile within a few units). sky_keep: M_StationLook's SkyKeep (over 0.5 leaves the sky dome exactly as it came in; large so the sky is kept across the box's whole soft edge, where Unreal blends the parameters from the material's 0). No exposure bias: it would dim the star sky through the window. Read when the station is built; every key optional (the code's defaults are these).",
+  "tube_colour": [0.92, 1.0, 0.90],
+  "glow_tint": [0.92, 1.064, 1.297],
+  "saturation": 0.88,
+  "contrast": 0.92,
+  "gamma": [1.04, 1.04, 1.04],
+  "gain": [1.0, 0.99, 0.95],
+  "offset_shadows": [0.010, 0.010, 0.008],
+  "gain_highlights": [0.86, 0.87, 0.90],
+  "grain": 0.35,
+  "grain_size": 1.5,
+  "vignette": 0.15,
+  "sky_keep": 1000
  }
 }

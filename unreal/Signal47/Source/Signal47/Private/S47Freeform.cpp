@@ -132,6 +132,7 @@
 #include "S47UiSound.h"
 #include "S47StrikeField.h"
 #include "S47SignalBasis.h"
+#include "S47SignalInstrument.h"
 
 namespace
 {
@@ -147,8 +148,36 @@ namespace
  void BasisSounds(US47Audio& A,int32 Source,double From,double To,double Length,float C)
  {S47SignalBasis::Sounds(Source,From,To,Length,C,[&A](const S47SignalBasis::FSound& S){BasisBeep(A,S);});}
  void BasisTick(US47Audio& A,int32 Source,float C){S47SignalBasis::Tick(Source,C,[&A](const S47SignalBasis::FSound& S){BasisBeep(A,S,S.At);});}
- struct FBasisEar{double Was=-1;int32 Source=-1;uint32 Told=0;const void* Session=nullptr;};
+ // SIGNAL-EXT-03 (S47SignalInstrument.h): the ear also keeps the dishes' last angles (their speed: the fringes), the source's own share
+ // of the array (an off-source control, a source not where the card says) and what the receiver has said of the dials this job.
+ struct FBasisEar
+ {
+  double Was=-1;int32 Source=-1;uint32 Told=0;const void* Session=nullptr;
+  S47SignalInstrument::FMotion Motion;double DishAz[32]={},DishEl[32]={};int32 Dishes=0;uint64 MotionFrame=0;double Share=1;
+  int32 FaultWas=0;double FaultFor=0;uint32 FaultTold=0;FString FaultJob;
+  double AudioWas=-1; // SIGNAL-EXT-05: the monitor's clock a frame ago, for the neighbour station's key
+ };
  FBasisEar BasisEar;
+ // SIGNAL-EXT-03: the card source's beats as the dials shape them (pitch, smear, clipping, level), as far off as they are heard (Far: the
+ // TRACKING desk); the extra ticks keep their sound and only come as far. Never a sound added or moved (S47SignalInstrument::Shape).
+ void InstrumentSounds(US47Audio& A,int32 Source,double From,double To,double Length,float C,const S47SignalInstrument::FHeard& H,double Far)
+ {S47SignalBasis::Sounds(Source,From,To,Length,C,[&A,Source,&H,Far](const S47SignalBasis::FSound& S){S47SignalBasis::FSound X=S;S47SignalInstrument::Shape(X,Source,H);X.Gain*=float(Far);BasisBeep(A,X);});}
+ void InstrumentTick(US47Audio& A,int32 Source,float C,double Far)
+ {S47SignalBasis::Tick(Source,C,[&A,Far](const S47SignalBasis::FSound& S){S47SignalBasis::FSound X=S;X.Gain*=float(Far);BasisBeep(A,X,X.At);});}
+ // The job's card without a copy (FS47FreeformSession::EffectiveProfile's own, by reference: the monitor asks every frame).
+ const FS47Profile& CardOf(const FS47FreeformSession::FJob& J){return J.bGenerated?J.Card.Receiver:FS47Observing::Runs()[FMath::Clamp(J.Source,0,3)].P;}
+ // SIGNAL-EXT-03: the source's own bearing from where the array is sent for it (TargetAz), degrees: an off-source case test sends the
+ // array OffSourceDegrees past the source, and a wrong_source take's source stands half a degree east of the card's bearing (BeamLevel,
+ // StartAcquisition). Nothing new is decided: the case test and the take's decided phenomenon say it.
+ double TrueOffDeg(const FS47FreeformSession::FJob& J)
+ {
+  using EStage=FS47FreeformSession::EJobStage;
+  double Off=0;
+  if(J.CaseTest>=0&&FS47FreeformCases::Def(J.CaseLine).Tests[FMath::Clamp(J.CaseTest,0,FS47FreeformCases::TestCount-1)].Condition==FS47FreeformCases::ECondition::OffSource)Off-=FS47FreeformCases::OffSourceDegrees;
+  const FString* Phen=J.Stage>=EStage::Integrating?&J.Phenomenon:J.Stage==EStage::Pointed&&J.TakeDecided>=0?&J.TakePhen:nullptr;
+  if(Phen&&*Phen==TEXT("wrong_source"))Off+=.5;
+  return Off;
+ }
  bool UseCapturedSound(const S47CaptureSound::FTrack* Capture,bool NoSound) { return !NoSound&&Capture&&Capture->Playable(); }
  double SafeNum(const S47J::FObj& O,const TCHAR* K,double D=0) { const double V=S47J::Num(O,K,D);return FMath::IsFinite(V)?V:D; }
  int32 SafeInt(const S47J::FObj& O,const TCHAR* K,int32 D=0) { return int32(FMath::Clamp(SafeNum(O,K,D),-100000000.,100000000.)); }
@@ -164,7 +193,14 @@ namespace
  uint32 TakeSeed(const FS47FreeformSession::FJob& J,int32 Tape){return HashCombine(GetTypeHash(J.Id),GetTypeHash(Tape*7919+J.Day));}
  // SIGNAL-EXT-02: how much of its source's pattern a retained take shows, from its saved quality (RecordingQuality); stable across
  // later tuning and Continue. The control tape is the station's own reference: no source on it (-1).
- float TakeClarity(const FS47FreeformSession::FJob& J){return S47SignalBasis::TakeClarity(J.RecordingSoundVersion,J.RecordingQuality);}
+ // SIGNAL-EXT-05 (S47SignalInstrument.h): and as clearly as the array was on the source's own bearing: an off-source control, or a take
+ // whose source stood off the card's bearing, keeps little of the source's own pattern (its extra ticks stay as they were). From what the
+ // job saved (its case test, its phenomenon), never from today's dials; a legacy take, and the switch off, as before.
+ float TakeClarity(const FS47FreeformSession::FJob& J)
+ {
+  if(S47SignalInstrument::On()&&J.RecordingSoundVersion>=1)if(const double Off=TrueOffDeg(J);Off!=0.)return S47SignalBasis::Clarity(J.RecordingQuality*S47SignalInstrument::TapeShare(Off));
+  return S47SignalBasis::TakeClarity(J.RecordingSoundVersion,J.RecordingQuality);
+ }
  int32 TapeSource(const FS47FreeformSession::FJob* J,bool bControl){return J&&!bControl&&S47SignalBasis::On()?J->Source:-1;}
  double BeamLevel(double ActualAz,double SourceAz)
  {return .08+.92*FMath::Exp(-FMath::Square(FMath::FindDeltaAngleDegrees(ActualAz,SourceAz)/.35));}
@@ -1068,25 +1104,98 @@ void FS47FreeformSession::Step(double Dt)
  {
   const FJob* Job=CurrentJob();
   const bool Listen=Job&&Powered&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==1&&M->World&&M->World->Area==TEXT("saro");
+  // SIGNAL-EXT-03 (S47SignalInstrument.h): the monitor carries to the TRACKING desk, a little further off, so that a sweep of the array
+  // away from the source and back (the cross, the beams, a slew) is heard where it is made, once the array is sent to the job's source
+  // (while the plot is hunted it stays quiet, as before). The captured take stays the receiver's own. Only a source the shared basis
+  // knows carries there, as the instrument's frame (TrackingFar, the dials) is only for it: without the basis TRACKING is silent, as before.
+  const bool ListenFar=!Listen&&S47SignalInstrument::On()&&Job&&Basis(Job->Source)&&Job->Stage>=EJobStage::Pointed&&Powered&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==2&&M->World&&M->World->Area==TEXT("saro");
   if(LiveCapture)LiveCapture->Audible(Listen);
-  if(LiveCapture&&LiveCapture->Pending())M->Audio->ReceiverMonitorOff();
-  // D45-20261110: what is heard fades in over the slew instead of stepping in at lock (the capture keeps ReceiverReception)
-  else if(Listen)
+  if(LiveCapture&&LiveCapture->Pending())
   {
+   M->Audio->ReceiverMonitorOff();
+   // SIGNAL-EXT-05: the captured take is the pulsar's own pulse on the take's clock, as clear as each frame was captured (S47CaptureSound):
+   // the displays kick on the same pulses
+   if(Listen&&S47SignalInstrument::On()&&Basis(Job->Source))
+    S47SignalInstrument::Heard(Job->Source,Job->Elapsed,S47SignalBasis::Clarity(M->Story->Rx.Quality(CardOf(*Job))*ReceiverReception()*DeskTone()),M->Audio->Ctx.IsValid()?M->Audio->Ctx->CurrentTime():0.,S47SignalInstrument::NeighbourMhz(CardOf(*Job)));
+   else S47SignalInstrument::Unheard();
+  }
+  // D45-20261110: what is heard fades in over the slew instead of stepping in at lock (the capture keeps ReceiverReception)
+  else if(Listen||ListenFar)
+  {
+   const FS47Profile& RxCard=CardOf(*Job);
    double Heard=FMath::Max(ReceiverReception(),ReceiverApproach()*.6)*DeskTone(); // LOOP-DESK-20261120: thinner as the take level wanders
+   S47SignalInstrument::FMonitor Shape; // SIGNAL-EXT-03: unset, the monitor as before, unless the instrument shapes it
    // SIGNAL-EXT-02 (S47SignalBasis.h): the card source's own rhythm comes up out of the hiss as the dial and the array close on it: its
    // beats on the open monitor before and after the take (the take's own are StepWork's, on its clock), the texture swelling on them,
    // both as clear as what the monitor hears. The first time a session hears a source clearly, the receiver says so (once a source).
    if(Basis(Job->Source))
    {
     if(BasisEar.Session!=this){BasisEar=FBasisEar();BasisEar.Session=this;}
-    const float C=S47SignalBasis::Clarity(M->Story->Rx.Quality(EffectiveProfile(*Job))*Heard);
+    const bool bInstrument=S47SignalInstrument::On();
+    S47SignalInstrument::FHeard Dial;
+    if(bInstrument)
+    {
+     // SIGNAL-EXT-03: the array as it really is: its dishes' speed (fringes while they move, gone as they settle) and the source's own
+     // bearing (an off-source control loses it, a source east of the card's bearing is faint there and strong on the east beam)
+     const int32 Count=FMath::Min(M->Web->DishCount(),32);
+     const bool bLast=BasisEar.MotionFrame+1==GFrameCounter&&BasisEar.Dishes==Count;
+     double Swept=0;int32 Answering=0;
+     for(int32 I=0;I<Count;++I)
+     {
+      const double Az=M->Web->DishAz(I),El=M->Web->DishEl(I);
+      if(bLast&&M->Web->DishRemoteAvailable(I)){Swept+=FMath::Abs(FMath::FindDeltaAngleDegrees(BasisEar.DishAz[I],Az))+FMath::Abs(El-BasisEar.DishEl[I]);++Answering;}
+      BasisEar.DishAz[I]=Az;BasisEar.DishEl[I]=El;
+     }
+     BasisEar.Dishes=Count;BasisEar.MotionFrame=GFrameCounter;
+     S47SignalInstrument::Track(BasisEar.Motion,Answering>0?Swept/Answering/D:0.,D);
+     BasisEar.Share=S47SignalInstrument::TrueShare(Count,[this](int32 I,double& Az,double& El){if(!M->Web->DishRemoteAvailable(I))return false;Az=M->Web->DishAz(I);El=M->Web->DishEl(I);return true;},TargetAz(),TargetEl(),TrueOffDeg(*Job));
+     Heard=FMath::Min(1.,Heard*BasisEar.Share*S47SignalInstrument::Fringe(BasisEar.Motion));
+     // the dials as the ear takes them (the take level's drift too: HIGH clips, LOW sinks), and the monitor's frame from them
+     Dial=S47SignalInstrument::Dials(M->Story->Rx,RxCard,DeskShown()?S47SignalInstrument::NeedleDrift(DeskNeedle(*Job),S47LoopDesk::Tolerance(RxCard),S47LoopDesk::Range(RxCard)):0.);
+     Shape.bSet=true;Shape.Far=Listen?1.:S47SignalInstrument::TrackingFar;Shape.SignalMul=Dial.Signal;Shape.NoiseMul=Dial.Noise;Shape.Bandwidth=Dial.Bandwidth;
+     // SIGNAL-EXT-05: the neighbour station's key, at its own frequency past the card's window: heard as far as the band reaches it (so
+     // never on a take), the same marks the zoom and the waterfall draw. The monitor's own random key gives way to it (bOwnNeighbour).
+     const double AudioNow=M->Audio->Ctx.IsValid()?M->Audio->Ctx->CurrentTime():0.;
+     if(BasisEar.AudioWas>=0&&AudioNow>BasisEar.AudioWas&&AudioNow-BasisEar.AudioWas<.5)
+     {
+      const float InBand=S47SignalInstrument::NeighbourInBand(M->Story->Rx,S47SignalInstrument::NeighbourMhz(RxCard));
+      if(InBand>0.f)
+      {
+       const float KeyGain=InBand*float(1.-.7*FMath::SmoothStep(.55,1.,M->Story->Rx.Quality(RxCard)*Heard))*float(Shape.Far)*Dial.Level;
+       S47SignalInstrument::NeighbourMarks(BasisEar.AudioWas,AudioNow,[this,KeyGain](const S47SignalBasis::FSound& X){M->Audio->Beep(X.Hz,X.Len,X.Gain*KeyGain,0,X.Wave);});
+      }
+     }
+     BasisEar.AudioWas=AudioNow;Shape.bOwnNeighbour=true;
+    }
+    const float Plain=S47SignalBasis::Clarity(M->Story->Rx.Quality(RxCard)*Heard);
+    const float C=bInstrument?S47SignalInstrument::Clear(Plain,Dial,BasisEar.Motion):Plain;
     const bool bTake=Job->Stage==EJobStage::Integrating;
     const double Clock=bTake?Job->Elapsed:M->Audio->Ctx.IsValid()?M->Audio->Ctx->CurrentTime():0.;
-    if(!bTake&&BasisEar.Source==Job->Source&&BasisEar.Was>=0&&Clock>BasisEar.Was&&Clock-BasisEar.Was<.5)BasisSounds(*M->Audio,Job->Source,BasisEar.Was,Clock,0,C);
+    if(!bTake&&BasisEar.Source==Job->Source&&BasisEar.Was>=0&&Clock>BasisEar.Was&&Clock-BasisEar.Was<.5)
+    {
+     if(bInstrument)InstrumentSounds(*M->Audio,Job->Source,BasisEar.Was,Clock,0,C,Dial,Shape.Far);
+     else BasisSounds(*M->Audio,Job->Source,BasisEar.Was,Clock,0,C);
+    }
     BasisEar.Was=bTake?-1.:Clock;BasisEar.Source=Job->Source;
+    // SIGNAL-EXT-05: what the monitor plays this frame, on its own clock and as clear as it hears it: the TUNE zoom and the waterfall
+    // kick on these beats and draw this neighbour, and nothing else
+    if(bInstrument)S47SignalInstrument::Heard(Job->Source,Clock,C,BasisEar.AudioWas,S47SignalInstrument::NeighbourMhz(RxCard));
+    if(bInstrument)
+    {
+     // SIGNAL-EXT-03: what is wrong by ear, said once a job on the TUNE page, where the dials are: it has to have held a moment, and the
+     // source has to be there to be heard (no word for a dial still far off). During the take the TAKE LEVEL readout says it.
+     if(BasisEar.FaultJob!=Job->Id){BasisEar.FaultJob=Job->Id;BasisEar.FaultTold=0;BasisEar.FaultWas=0;BasisEar.FaultFor=0;}
+     const S47SignalInstrument::EFault Wrong=S47SignalInstrument::Fault(Dial);const int32 FaultKind=int32(Wrong);
+     BasisEar.FaultFor=FaultKind==BasisEar.FaultWas?BasisEar.FaultFor+D:0.;BasisEar.FaultWas=FaultKind;
+     if(FaultKind>0&&Listen&&!bTake&&ReceiverTab==1&&Plain>=.25f&&BasisEar.FaultFor>=.8&&!(BasisEar.FaultTold&(1u<<uint32(FaultKind)))&&M->UI)
+     {
+      BasisEar.FaultTold|=1u<<uint32(FaultKind);
+      M->UI->Toast(S47SignalInstrument::Toast(Wrong,RxCard),6);
+      UE_LOG(LogTemp,Display,TEXT("S47: signal instrument: %s, fault %d (through %.2f, smear %.2f, flood %.2f, overload %.2f, under %.2f, pitch %+.0f Hz)"),*Job->Id,FaultKind,Dial.Through,Dial.Smear,Dial.Flood,Dial.Overload,Dial.Under,Dial.Pitch);
+     }
+    }
     const uint32 Bit=1u<<uint32(Job->Source);
-    if(!bTake&&C>=.9f&&!(BasisEar.Told&Bit)&&M->UI)
+    if(Listen&&!bTake&&C>=.9f&&!(BasisEar.Told&Bit)&&M->UI)
     {
      BasisEar.Told|=Bit;
      M->UI->Toast(FString::Printf(TEXT("RECEIVER / %s: %s. Its own pattern: you will know it again."),FS47Observing::Runs()[Job->Source].Source,S47SignalBasis::Of(Job->Source).Rhythm),6);
@@ -1094,9 +1203,10 @@ void FS47FreeformSession::Step(double Dt)
     }
     Heard*=S47SignalBasis::Swell(Job->Source,Clock,C);
    }
-   M->Audio->MonitorReceiver(M->Story->Rx,EffectiveProfile(*Job),FString::Printf(TEXT("freeform-source-%d"),Job->Source),Heard);
+   if(Shape.bSet)S47SignalInstrument::SetMonitor(Shape);
+   M->Audio->MonitorReceiver(M->Story->Rx,RxCard,FString::Printf(TEXT("freeform-source-%d"),Job->Source),Heard);
   }
-  else M->Audio->ReceiverMonitorOff();
+  else {M->Audio->ReceiverMonitorOff();S47SignalInstrument::Unheard();}
  }
  StepRxSearch(D); // RX-SEARCH-SOUND-20261113: Tom's search layer, heard where the monitor is (S47FreeformSky.cpp)
  // M7-HUD-20261109: the card gets the short line; the pause menu and the notebook keep the whole of it
@@ -1270,10 +1380,27 @@ void FS47FreeformSession::StepWork(double Dt)
    // receiver's monitor) and the extra ticks keep their times in the source's own colour, all as clear as the take's reception
    if(Basis(J->Source)&&M->Audio&&!Captured)
    {
-    const float C=S47SignalBasis::Clarity(CaptureInput.Quality);
+    float C=S47SignalBasis::Clarity(CaptureInput.Quality);
     const bool bEar=HasPower()&&M->Story&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==1&&M->World&&M->World->Area==TEXT("saro");
-    if(J->Source==1||bEar)BasisSounds(*M->Audio,J->Source,Was,J->Elapsed,SourceSeconds(),C);
-    if(J->Source==1||PlainAnomaly(*J))for(double At:J->TraceTicks)if(Was<At&&J->Elapsed>=At)BasisTick(*M->Audio,J->Source,C);
+    // SIGNAL-EXT-03 (S47SignalInstrument.h): at the receiver, and from the TRACKING desk a little further off, the take's beats as the
+    // dials and the take level shape them, as clear as the source's own bearing and the dishes' stillness let them be (the monitor's
+    // reading of the array, Step); the extra ticks keep their times and their sound. Elsewhere the pulsar's beat as before.
+    const bool bFar=!bEar&&S47SignalInstrument::On()&&HasPower()&&M->Story&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==2&&M->World&&M->World->Area==TEXT("saro");
+    if(S47SignalInstrument::On()&&(bEar||bFar))
+    {
+     const FS47Profile& TakeCard=CardOf(*J);
+     const S47SignalInstrument::FHeard Dial=S47SignalInstrument::Dials(M->Story->Rx,TakeCard,DriftLive(*J)?S47SignalInstrument::NeedleDrift(DeskNeedle(*J),S47LoopDesk::Tolerance(TakeCard),S47LoopDesk::Range(TakeCard)):0.);
+     const bool bEarKnown=BasisEar.Session==this;
+     C=S47SignalInstrument::Clear(S47SignalBasis::Clarity(FMath::Min(1.,CaptureInput.Quality*(bEarKnown?BasisEar.Share:1.))),Dial,bEarKnown?BasisEar.Motion:S47SignalInstrument::FMotion());
+     const double Far=bEar?1.:S47SignalInstrument::TrackingFar;
+     InstrumentSounds(*M->Audio,J->Source,Was,J->Elapsed,SourceSeconds(),C,Dial,Far);
+     if(J->Source==1||PlainAnomaly(*J))for(double At:J->TraceTicks)if(Was<At&&J->Elapsed>=At)InstrumentTick(*M->Audio,J->Source,C,Far);
+    }
+    else
+    {
+     if(J->Source==1||bEar)BasisSounds(*M->Audio,J->Source,Was,J->Elapsed,SourceSeconds(),C);
+     if(J->Source==1||PlainAnomaly(*J))for(double At:J->TraceTicks)if(Was<At&&J->Elapsed>=At)BasisTick(*M->Audio,J->Source,C);
+    }
    }
    else if((J->Source==1||PlainAnomaly(*J))&&M->Audio&&!Captured)
    {
@@ -2130,11 +2257,18 @@ void FS47FreeformSession::StepAudio(double Dt)
   {
    if(Was<.5&&AudioCursor>=.5)TapePasses.FindOrAdd(J->Id)++;
    if(TapePasses.FindRef(J->Id)==2&&!TapeGhostDone.Contains(J->Id))
-    for(double At:{14.2,14.75,15.4})if(Was<At&&AudioCursor>=At)
+   {
+    // SIGNAL-EXT-05 (S47SignalInstrument.h): with the instrument the knocks fall on the take's own extra ticks (the first, the next
+    // group's first, the last), so that the horror adds no event the take does not hold; without it at their old times after them
+    double Knocks[3]={14.2,14.75,15.4};
+    const int32 Count=S47SignalInstrument::On()?S47SignalInstrument::GhostKnocks(J->TraceTicks,Knocks):3;
+    for(int32 K=0;K<Count;++K)if(Was<Knocks[K]&&AudioCursor>=Knocks[K])
     {
-     M->Audio->Play(TEXT("thud_soft"),At>15.?.16f:.2f,FVector::ZeroVector,At>15.?.7f:.8f);
-     if(At>15.){TapeGhostDone.Add(J->Id);UE_LOG(LogTemp,Display,TEXT("S47: reel ghost: three knocks on the second pass of %s"),*J->Id);}
+     const bool bLastKnock=K==Count-1;
+     M->Audio->Play(TEXT("thud_soft"),bLastKnock?.16f:.2f,FVector::ZeroVector,bLastKnock?.7f:.8f);
+     if(bLastKnock){TapeGhostDone.Add(J->Id);UE_LOG(LogTemp,Display,TEXT("S47: reel ghost: %d knocks on the second pass of %s"),Count,*J->Id);}
     }
+   }
   }
  }
  if(AudioCursor>=Duration){bAudioPlaying=false;Changed();}
@@ -3458,7 +3592,10 @@ void FS47FreeformSession::OpenReceiver()
   // RX-LOOK-20261113: the zoomed spectrum stays the main thing here; the waterfall stands beside it (the same window, centred on the
   // dial, so the line slides to the middle as the dial comes onto the card), and the next step is the frame's own line.
   Rows.Add(SNew(SBox).HeightOverride(232)[SNew(SHorizontalBox)
-   +SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[T::RxPanel(TEXT("FINE TUNING (MHz)"),T::TuneZoom([this]{return M->Story->Rx;},[this]{return EffectiveProfile(*CurrentJob());},Quality,206),
+   +SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[T::RxPanel(TEXT("FINE TUNING (MHz)"),T::TuneZoom([this]{return M->Story->Rx;},[this]{return EffectiveProfile(*CurrentJob());},
+    // SIGNAL-EXT-05 (S47SignalInstrument.h): the zoom's peak kicks on the beats the monitor plays, on its clock and as clear as it hears
+    // them (with Calm flashes it stands); CARRIER LOCK keeps the steady lock
+    [this,Quality]{S47SignalInstrument::FNow Now;const double Q=Quality();if(!S47SignalInstrument::On()||(M&&M->Flow&&M->Flow->bCalmFlash)||!S47SignalInstrument::HeardNow(Now))return Q;return Q*double(S47SignalInstrument::Kick(Now.Source,Now.Clock,Now.Clarity));},206),
     FString::Printf(TEXT("TARGET %s +/- %s  |  GAIN %s-%s  |  BW %s-%s kHz"),*S47RxLook::Num(P.F,3),*S47RxLook::Num(P.FTol,3),*S47RxLook::Num(P.Gain[0]),*S47RxLook::Num(P.Gain[1]),*S47RxLook::Num(P.Bw[0]),*S47RxLook::Num(P.Bw[1])))]
    +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(300)[T::RxPanel(TEXT("SIGNAL WATERFALL"),SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[SNew(SS47RxFall).Feed(Feed)],
     TAttribute<FString>::CreateLambda([Feed]{return FString::Printf(TEXT("+/- %s kHz"),*S47RxLook::Num(1000.*S47RxLook::HalfSpan(Feed->Now().Scope.FTol)));}))]]]);
@@ -3479,7 +3616,20 @@ void FS47FreeformSession::OpenReceiver()
   Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl()||BigTakeOpen();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
   Start=T::HoldRoom(Start); // PT160 (playtest d160, 382->383): the grey key's reason going at the lock no longer moves the page and its keys
   Rows.Add(T::Split({
-   {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([Quality]{const int32 Percent=S47Signal::CarrierPercent(Quality());return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING"));}))},
+   {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([this,Quality]
+   {
+    const int32 Percent=S47Signal::CarrierPercent(Quality());
+    const TCHAR* Said=Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING");
+    // SIGNAL-EXT-03 (S47SignalInstrument.h): what is wrong by ear where it is one (CLIPPING, SMEARING, NOISY, GAIN LOW, FADING), in the
+    // old word's place; the percent and the lock are the carrier's as before
+    if(const FJob* J=CurrentJob();J&&S47SignalInstrument::On()&&Basis(J->Source)&&M&&M->Story)
+    {
+     const FS47Profile& WordCard=CardOf(*J);
+     const double Drift=DeskShown()?S47SignalInstrument::NeedleDrift(DeskNeedle(*J),S47LoopDesk::Tolerance(WordCard),S47LoopDesk::Range(WordCard)):0.;
+     if(const TCHAR* Own=S47SignalInstrument::Word(S47SignalInstrument::Fault(S47SignalInstrument::Dials(M->Story->Rx,WordCard,Drift)),Percent>=100))Said=Own;
+    }
+    return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Said);
+   }))},
    // LOOP-DESK-20261120: while a drifting take is written, the same place reads TAKE LEVEL (CENTRED, HIGH +n, LOW -n) over the share held
    {.9f,SNew(SOverlay)
     +SOverlay::Slot()[SNew(SBox).Visibility(TAttribute<EVisibility>::CreateLambda([this]{return DeskShown()?EVisibility::Collapsed:EVisibility::Visible;}))
@@ -6783,6 +6933,26 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  }
  OK&=SS47TapeScope::SelfTest(Lines); // D45-20261110: each take's own look on the reel deck's displays
  OK&=S47SignalBasis::SelfTest(Lines); // SIGNAL-EXT-02: each card source's own rhythm, sound and deviation in all three views; poor reception hides it
+ OK&=S47SignalInstrument::SelfTest(Lines); // SIGNAL-EXT-03: the dials and the array heard, the card's own setting unchanged
+ { // SIGNAL-EXT-03: the source's own bearing for the takes that have one of their own; every other take is pointed at its source
+  FJob Plain;Plain.Source=1;Plain.Stage=EJobStage::Integrating;
+  FJob Wrong=Plain;Wrong.Phenomenon=TEXT("wrong_source");
+  FJob Decided=Plain;Decided.Stage=EJobStage::Pointed;Decided.TakeDecided=1;Decided.TakePhen=TEXT("wrong_source");
+  FJob Undecided=Decided;Undecided.TakeDecided=-1;
+  int32 OffLine=-1,OffTest=-1;
+  for(int32 Ln=0;Ln<FS47FreeformCases::CaseCount&&OffLine<0;++Ln)for(int32 Ts=0;Ts<FS47FreeformCases::TestCount;++Ts)if(FS47FreeformCases::Def(Ln).Tests[Ts].Condition==FS47FreeformCases::ECondition::OffSource){OffLine=Ln;OffTest=Ts;break;}
+  FJob OffSource=Plain;OffSource.CaseLine=FMath::Max(0,OffLine);OffSource.CaseTest=OffTest;
+  Check(TrueOffDeg(Plain)==0.&&TrueOffDeg(Wrong)==.5&&TrueOffDeg(Decided)==.5&&TrueOffDeg(Undecided)==0.&&(OffTest<0||TrueOffDeg(OffSource)==-FS47FreeformCases::OffSourceDegrees)&&&CardOf(Plain)==&FS47Observing::Runs()[1].P,
+   TEXT("SIGNAL-EXT-03: a wrong_source take's source half a degree east of the card's bearing (from its decided take on), an off-source control's at the card's own; every other take's where the array is sent"));
+  // SIGNAL-EXT-05: the tape agrees: an off-source control's retained take shows little of its source's own pattern, a take on its source
+  // as before, a legacy one whole (switch on); the switch off, every take as before
+  FJob TakeOn=Plain;TakeOn.Stage=EJobStage::Recorded;TakeOn.RecordingSoundVersion=2;TakeOn.RecordingQuality=.95;
+  FJob TakeOff=TakeOn;TakeOff.CaseLine=OffSource.CaseLine;TakeOff.CaseTest=OffSource.CaseTest;
+  FJob TakeOld=TakeOff;TakeOld.RecordingSoundVersion=0;
+  const bool bOn=S47SignalInstrument::On();
+  Check(TakeClarity(TakeOn)==1.f&&TakeClarity(TakeOld)==1.f&&(OffTest<0||(TakeClarity(TakeOff)==0.f)==bOn)&&(bOn||TakeClarity(TakeOff)==1.f),
+   TEXT("SIGNAL-EXT-05: an off-source control's retained take keeps little of its source's pattern (its ticks stay); a take on its source and a legacy take as before"));
+ }
  { // SIGNAL-EXT-02: a take's clarity is its saved quality's, never today's tuning; the control tape and the cvar off carry no source
   FJob Take;Take.Source=3;Take.RecordingSoundVersion=2;Take.RecordingQuality=.95;
   FJob Thin=Take;Thin.RecordingQuality=.2;FJob Legacy=Take;Legacy.RecordingSoundVersion=0;Legacy.RecordingQuality=0;

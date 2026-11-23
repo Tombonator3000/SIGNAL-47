@@ -240,6 +240,7 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
  if(N.bHasRoad&&M->Player)N.FloorUp=M->Player->FloorY-S47FarmWorld::FloorRoad(Here.X,Here.Z);
  if(M->Player&&M->World)N.bIndoors=IndoorsOf(M->World->Indoors(M->Player->Pos),M->Space,M->World->bDriving,M->World->Area); // CALMGATE-20261117
  N.bInTruck=M->World&&M->World->bDriving;
+ N.Room=RoomOf(M); // DIRECTOR-MODE-01, step 3: only a script whose shots are in a room reads it
  N.bAwayOutdoors=F->AwayOutdoorsNow(); // DARK-OUT-20261117
  // The weather and the moon as the world shows them now (SkyNow): the calendar day's, not the shift day's.
  SkyNow(F->Seed(),N.Clock,N.Day,F->DateOfDay(CalendarDayOf(N.Clock)),N);
@@ -397,6 +398,96 @@ FVector FS47ScriptPlayer::WorldOfRoad(US47Main* InM,const FS47ScriptPoint& P)
  FVector At=S47OpenLand::FromRoad(InM->Web->Area(),P.X,P.Z);
  At.Y=S47FarmWorld::FloorRoad(P.X,P.Z)+P.Up;
  return At;
+}
+
+// ---- DIRECTOR-MODE-01, step 3: where one stands and looks, as a shot keeps it ----
+
+FString FS47ScriptPlayer::RoomOf(const US47Main* InM)
+{
+ if(!InM||!InM->Web)return FString();
+ // the world's own area (US47World::Area, as IndoorsOf reads it): read, not copied; a copy only when it is a room of its own
+ if(InM->World){for(const FString& R:S47Script::Rooms())if(InM->World->Area==R)return R;return FString();}
+ const FString Area=InM->Web->Area();
+ return S47Script::Rooms().Contains(Area)?Area:FString();
+}
+
+bool FS47ScriptPlayer::PointOfWorld(US47Main* InM,const FVector& Three,FS47ScriptPoint& Out,FString& OutRoom)
+{
+ OutRoom=RoomOf(InM);
+ if(!OutRoom.IsEmpty())
+ {
+  // a room of its own: its own scene metres, its floor at 0 (Config/Props/room6.json stands the bed there)
+  Out=FS47ScriptPoint();Out.X=Three.X;Out.Z=Three.Z;Out.Up=Three.Y;Out.bSet=FMath::IsFinite(Three.X)&&FMath::IsFinite(Three.Y)&&FMath::IsFinite(Three.Z);
+  return Out.bSet;
+ }
+ // on the land: as RoadOfWorld, Up as it is (WorldOfRoad gives the same scene point back)
+ return RoadOfWorld(InM,Three,Out);
+}
+
+bool FS47ScriptPlayer::WorldOfPoint(US47Main* InM,const FS47ScriptPoint& P,const FString& Room,FVector& Out)
+{
+ if(!InM||!InM->Web||!P.bSet)return false;
+ if(RoomOf(InM)!=Room)return false;
+ if(!Room.IsEmpty()){Out=FVector(P.X,P.Up,P.Z);return true;}
+ // on the land only where the area is one of its legs (S47OpenLand::RoadOf knows it)
+ double X=0,Z=0;
+ if(!S47OpenLand::RoadOf(InM->Web->Area(),0,0,X,Z))return false;
+ Out=WorldOfRoad(InM,P);
+ return true;
+}
+
+bool FS47ScriptPlayer::RayHit(US47Main* InM,const FVector& Eye,double Yaw,double Pitch,FVector& Hit)
+{
+ if(!InM||!InM->Web||!InM->Web->GetWorld())return false;
+ const FVector Dir(-FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch));
+ FHitResult R;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47ScriptStand),true);
+ if(InM->Player)Q.AddIgnoredActor(InM->Player.Get());
+ if(!InM->Web->GetWorld()->LineTraceSingleByChannel(R,S47Three::ToUE(Eye),S47Three::ToUE(Eye+Dir*400.),ECC_Visibility,Q))return false;
+ Hit=S47Three::ToThree(R.ImpactPoint);
+ return true;
+}
+
+bool FS47ScriptPlayer::Stand(FStand& Out,FString& Why) const
+{
+ Out=FStand();
+ const AS47Walker* W=M?M->Player.Get():nullptr;
+ if(!W||!M->Web){Why=TEXT("no player here");return false;}
+ if(M->World&&M->World->bDriving){Why=TEXT("at the wheel: step out first");return false;}
+ // The eye as it is drawn now (the walker is its own eye on foot: crouched, hiding, on a stair); while something else holds the
+ // camera, the standing eye over the floor.
+ const FVector Eye=W->bCameraHeld?EyeNow():S47Three::ToThree(W->GetActorLocation());
+ const FVector Feet(W->Pos.X,W->FloorY,W->Pos.Z);
+ const double Yaw=W->Yaw,Pitch=W->Pitch;
+ const FVector Dir(-FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch));
+ FVector Hit=Eye+Dir*NoHitAhead;
+ Out.bHit=RayHit(M,Eye,Yaw,Pitch,Hit);
+ FString Room;
+ const auto NotHere=[this,&Why]{Why=FString::Printf(TEXT("the area here (%s) is neither on the land nor a room of its own"),*M->Web->Area());return false;};
+ if(!PointOfWorld(M,Eye,Out.Eye,Out.Room)||!PointOfWorld(M,Feet,Out.Feet,Room))return NotHere();
+ // Review of step 3: with nothing hit within 400 m (the sky, land past what has collision) as the free camera's crosshair (AimHere)
+ // and RayRoad have it, where the view meets the ground's height or 20 m along it, and never under the land's line: a point 20 m
+ // along a view that looks down was left metres under the ground, and one past ShotLeastUp refused the shot.
+ if(!Out.bHit)Hit=NoHitLook(Eye,Out.Eye.Up,Dir,!Out.Room.IsEmpty(),Out.bGround);
+ if(!PointOfWorld(M,Hit,Out.Look,Room))return NotHere();
+ if(!Out.bHit)
+ {
+  const double Was=Out.Look.Up;
+  Out.Look.Up=NoHitUp(Was);
+  Hit.Y+=Out.Look.Up-Was; // the scene point the same height up (Up is the height over the line, or over the room's floor)
+ }
+ Out.LookDist=FVector::Dist(Hit,Eye);
+ // to the centimetre: what the file keeps (PointJson writes x and z to the decimetre)
+ const auto Cm=[](FS47ScriptPoint& P){P.Up=FMath::RoundToDouble(P.Up*100)/100;};
+ Cm(Out.Eye);Cm(Out.Feet);Cm(Out.Look);
+ Out.Fov=double(W->Fov*W->FovScale);
+ return true;
+}
+
+FVector FS47ScriptPlayer::NoHitLook(const FVector& Eye,double EyeUp,const FVector& Dir,bool bRoom,bool& bGround)
+{
+ // RayRoad's: looking down from over the land's line, where the view meets that height under the eye (within 400 m)
+ bGround=!bRoom&&Dir.Y<-.02&&EyeUp>0;
+ return bGround?Eye+Dir*FMath::Min(400.,EyeUp/-Dir.Y):Eye+Dir*NoHitAhead;
 }
 
 FVector FS47ScriptPlayer::WorldOf(const FS47ScriptPoint& P) const
@@ -697,7 +788,15 @@ void FS47ScriptPlayer::Fire(const FS47ScriptAction& A)
   // player is never moved. A refused shot is one line and the timeline goes on.
   if(A.Path.IsEmpty()||!A.Point.bSet){UE_LOG(LogS47Script,Display,TEXT("S47: script shot skipped (no eye or no point)"));break;}
   FS47ShotSpec Spec;
-  Spec.EyeA=WorldOf(A.Path[0]);Spec.EyeB=A.Path.Num()>1?WorldOf(A.Path[1]):Spec.EyeA;Spec.Target=WorldOf(A.Point);
+  if(!A.Room.IsEmpty())
+  {
+   // DIRECTOR-MODE-01, step 3: a shot set in a room of its own (room 6) is that room's own scene metres, seen only from in there.
+   const FString Here=RoomOf(M);
+   if(Here!=A.Room){UE_LOG(LogS47Script,Display,TEXT("S47: script shot skipped (it is in %s, the player is %s)"),*A.Room,Here.IsEmpty()?TEXT("on the land"):*(TEXT("in ")+Here));break;}
+   const auto In=[](const FS47ScriptPoint& P){return FVector(P.X,P.Up,P.Z);};
+   Spec.EyeA=In(A.Path[0]);Spec.EyeB=A.Path.Num()>1?In(A.Path[1]):Spec.EyeA;Spec.Target=In(A.Point);
+  }
+  else{Spec.EyeA=WorldOf(A.Path[0]);Spec.EyeB=A.Path.Num()>1?WorldOf(A.Path[1]):Spec.EyeA;Spec.Target=WorldOf(A.Point);}
   Spec.FovA=A.Fov;Spec.FovB=A.Fov2>0?A.Fov2:A.Fov;
   Spec.Secs=A.Secs;Spec.In=A.In;Spec.Out=A.Out;
   Spec.bMove=A.Path.Num()>1||Spec.FovB!=Spec.FovA;

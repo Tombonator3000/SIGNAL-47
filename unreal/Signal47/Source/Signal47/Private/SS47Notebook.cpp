@@ -67,6 +67,10 @@ static TAutoConsoleVariable<int32> CVarNbSharpArt(TEXT("s47.notebook.SharpArt"),
 	TEXT("NOTEBOOK-2-20261123: the notebook's pictures (book, paper, tabs, sheets, kit drawings) get a clamped bilinear filter and no down-streaming, so the spread reads clean at 1440p and 4K. 0: as before."));
 // NOTEBOOK-2-20261123 («samme fakta i NOW, Events og Knowledge ryddes»): an EVENTS line that KNOWLEDGE already holds in full is set small, in
 // one clipped line of the typed hand with the blue ALSO IN KNOWLEDGE under it, not written out a second time in the big hand. 0: the line in full.
+// NOTEBOOK-ICONS-20261123: the Kit drawings and the flashlight as graphite pencil sketches (pencil_<name>.png beside the old files in
+// WebData/art); 1 uses a sketch where one is staged and the old drawing otherwise, 0 is the old look
+static TAutoConsoleVariable<int32> CVarNbPencilIcons(TEXT("s47.notebook.PencilIcons"), 1,
+	TEXT("1 draws the notebook's Kit items and flashlight as pencil sketches where pencil_*.png is staged, 0 keeps the clean drawings."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarNbOneFact(TEXT("s47.notebook.OneFact"), 1,
 	TEXT("NOTEBOOK-2-20261123: an EVENTS line that KNOWLEDGE holds as well is shown as one short typed line plus ALSO IN KNOWLEDGE, not in full in the big hand. 0: in full as before."));
 static UTexture2D* NbSharpen(UTexture2D* T)
@@ -97,19 +101,21 @@ struct FS47NbArt
 	static constexpr float SpineInL = 792.f - (X + LeftW - (Cut - RingL) * K) + 2.f, SpineInR = (X + LeftW + (RingR - Cut) * K) - 808.f + 2.f;
 	static_assert(RingL > Cut - 70.f && RingR < Cut + 70.f, "the rings must lie in the halves' unscaled spine slices (BookLB/BookRB margins)");
 	UTexture2D *BookL = nullptr, *BookR = nullptr, *Paper = nullptr, *Tab = nullptr, *TabOn = nullptr, *Evidence = nullptr, *Note = nullptr,
-		*PostIt = nullptr, *Tape = nullptr, *Clip = nullptr, *Flashlight = nullptr;
+		*PostIt = nullptr, *Tape = nullptr, *Clip = nullptr, *Flashlight = nullptr, *FlashlightPencil = nullptr;
 	FSlateBrush BookLB, BookRB, PaperB, TabB, TabOnB, EvidenceB, NoteB, PostItB, TapeB, ClipB;
 	FString Dir;
 	bool Book() const { return BookL && BookR; }
 	// a Kit item's drawing by its stable id (field_notebook_<id>.png, ':' as '_'), loaded the first time it is asked for; a miss is kept too
 	UTexture2D* Icon(const FString& Id) const
 	{
-		if (Id.IsEmpty() || NoIcon.Contains(Id)) return nullptr;
-		if (const TWeakObjectPtr<UTexture2D>* Have = Icons.Find(Id); Have && Have->IsValid()) return Have->Get();
-		UTexture2D* T = NbSharpen(S47Image::FromFile(Dir / (TEXT("field_notebook_") + Id.Replace(TEXT(":"), TEXT("_")) + TEXT(".png"))));
-		if (T) Icons.Add(Id, T); else NoIcon.Add(Id);
-		return T;
+		if (Id.IsEmpty()) return nullptr;
+		// NOTEBOOK-ICONS-20261123: the pencil sketch first when the cvar is on (own cache, so a switch at runtime is honoured)
+		if (CVarNbPencilIcons.GetValueOnGameThread() != 0)
+			if (UTexture2D* P = Cached(Id, true)) return P;
+		return Cached(Id, false);
 	}
+	// the flashlight drawn large: the pencil sketch when it is wanted and staged, else the old drawing
+	UTexture2D* Lamp() const { return FlashlightPencil && CVarNbPencilIcons.GetValueOnGameThread() != 0 ? FlashlightPencil : Flashlight; }
 	static TSharedRef<const FS47NbArt> Load(const FString& InDir)
 	{
 		using S47Game::P;
@@ -147,6 +153,7 @@ struct FS47NbArt
 		A->Clip = Get(TEXT("nb_clip"));
 		Brush(A->ClipB, A->Clip, ESlateBrushDrawType::Image, FMargin(0), P2(24, 24 / FMath::Max(0.1f, Ratio(A->Clip))));
 		A->Flashlight = Get(TEXT("nb_flashlight"));
+		A->FlashlightPencil = Get(TEXT("pencil_nb_flashlight"));
 		return A;
 	}
 	// the build's pictures, loaded the first time a notebook opens
@@ -157,6 +164,15 @@ struct FS47NbArt
 		return One.ToSharedRef();
 	}
 private:
+	UTexture2D* Cached(const FString& Id, bool bPencil) const
+	{
+		const FString Key = bPencil ? TEXT("pencil/") + Id : Id;
+		if (NoIcon.Contains(Key)) return nullptr;
+		if (const TWeakObjectPtr<UTexture2D>* Have = Icons.Find(Key); Have && Have->IsValid()) return Have->Get();
+		UTexture2D* T = NbSharpen(S47Image::FromFile(Dir / (FString(bPencil ? TEXT("pencil_") : TEXT("")) + TEXT("field_notebook_") + Id.Replace(TEXT(":"), TEXT("_")) + TEXT(".png"))));
+		if (T) Icons.Add(Key, T); else NoIcon.Add(Key);
+		return T;
+	}
 	mutable TMap<FString, TWeakObjectPtr<UTexture2D>> Icons;
 	mutable TSet<FString> NoIcon;
 };
@@ -2401,7 +2417,7 @@ void SS47Notebook::BuildRight()
 		UTexture2D* Pic = KitPicture(K, &bIcon);
 		FString Lead, Rest;
 		SplitNote(KitNote(K), Lead, Rest);
-		if (IsLamp(K) && Art->Flashlight)
+		if (IsLamp(K) && Art->Lamp())
 		{
 			// FIELDNOTEBOOK-ART-20261118 (DESIGN.md, Konsepter/kit.png): the flashlight drawn large (lommelykt.png), its name, where it is,
 			// its switch and its battery as the game has them while the page is open, the note's first sentence in the hand and the
@@ -2427,7 +2443,7 @@ void SS47Notebook::BuildRight()
 			Rt->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Hand(28)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(28), 30))];
 			RightSlot->SetContent(SNew(SCanvas)
 				+ SCanvas::Slot().Position(P2(60, 50)).Size(P2(520, 230))[Rt]
-				+ SCanvas::Slot().Position(P2(60, 282)).Size(P2(520, 206))[SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)[Drawing(Art->Flashlight, 470, 196, 8.f, 0.3f)]]
+				+ SCanvas::Slot().Position(P2(60, 282)).Size(P2(520, 206))[SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)[Drawing(Art->Lamp(), 470, 196, 8.f, 0.3f)]]
 				+ SCanvas::Slot().Position(P2(60, 494)).Size(P2(516, 158))[SNew(SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.52f))) + SScrollBox::Slot()[Typed(Rest)]]);
 		}
 		else
@@ -3604,7 +3620,7 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		};
 		bool bWrote = true;
 		for (const TCHAR* N : { TEXT("nb_paper"), TEXT("nb_tab"), TEXT("nb_tab_on"), TEXT("nb_evidence"), TEXT("nb_note"), TEXT("nb_postit"), TEXT("nb_tape"), TEXT("nb_clip"),
-			TEXT("nb_flashlight"), TEXT("field_notebook_flashlight"), TEXT("field_notebook_kit_truck_tires") })
+			TEXT("nb_flashlight"), TEXT("field_notebook_flashlight"), TEXT("field_notebook_kit_truck_tires"), TEXT("pencil_nb_flashlight"), TEXT("pencil_field_notebook_flashlight") })
 			bWrote &= WritePng(HaveDir / N + TEXT(".png"), 16, 8);
 		bWrote &= WritePng(HaveDir / TEXT("nb_book_left.png"), 74, 100) && WritePng(HaveDir / TEXT("nb_book_right.png"), 74, 100);
 		bWrote &= WritePng(OddDir / TEXT("nb_book_left.png"), 50, 50) && WritePng(OddDir / TEXT("nb_book_right.png"), 50, 50);
@@ -3624,6 +3640,20 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		Check(TEXT("art: a book in other proportions is left out"), !OtherBook->Book());
 		UTexture2D* Tires = Present->Icon(TEXT("kit:truck_tires"));
 		Check(TEXT("art: Kit drawings by stable id, kept, a miss is none"), Tires && Present->Icon(TEXT("kit:truck_tires")) == Tires && Present->Icon(TEXT("flashlight")) && !Present->Icon(TEXT("no_such_thing")) && !Present->Icon(FString()));
+
+		{
+			// NOTEBOOK-ICONS-20261123: PencilIcons 1 picks the pencil sketch where one is staged, falls back to the old drawing where not; 0 is the old look
+			IConsoleVariable* Pencil = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.notebook.PencilIcons"));
+			const int32 Was = Pencil ? Pencil->GetInt() : 1;
+			if (Pencil) Pencil->Set(1, ECVF_SetByCode);
+			UTexture2D* LampOn = Present->Lamp(); UTexture2D* LampSketch = Present->FlashlightPencil;
+			UTexture2D* IconOn = Present->Icon(TEXT("flashlight")); UTexture2D* IconTires = Present->Icon(TEXT("kit:truck_tires"));
+			if (Pencil) Pencil->Set(0, ECVF_SetByCode);
+			UTexture2D* LampOff = Present->Lamp(); UTexture2D* IconOff = Present->Icon(TEXT("flashlight"));
+			if (Pencil) Pencil->Set(Was, ECVF_SetByCode);
+			Check(TEXT("art: PencilIcons 1 draws the sketch where staged, the old drawing where not, 0 is the old look"), Pencil && LampSketch && LampOn == LampSketch && LampOff == Present->Flashlight
+				&& IconOn && IconOff && IconOn != IconOff && IconTires == Tires && Absent->Lamp() == nullptr);
+		}
 
 		FS47NbExtras Ax; Ax.bFreeform = true;
 		FS47KitItem Lamp{ TEXT("Flashlight"), TEXT("From the seat. F switches it."), TEXT("Off / 80%"), TEXT("flashlight"), FString() }; Lamp.Group = TEXT("ON ME"); Lamp.Id = TEXT("flashlight");
