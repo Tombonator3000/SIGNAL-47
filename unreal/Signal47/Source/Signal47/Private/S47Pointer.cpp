@@ -36,17 +36,55 @@ namespace S47PointerLocal
 	constexpr int32 PassCount = UE_ARRAY_COUNT(PassAt);
 	// more than any window border, less than any monitor
 	constexpr double OriginSlack = 64.0;
+	// how long a new size or origin must hold before it counts, and how long after a new mode SDL's origin is not believed (Wayland's
+	// configure and SDL's own position come a frame or more after the mode)
+	constexpr double SettleTime = 0.3;
+
+	// The window as Slate has it, frame by frame: a new mode is a reason at once; a new size, or (covering the screen) a new origin, only
+	// once it has held for SettleTime, so a drag or a resize, which change them each frame, is one reason at its end.
+	struct FWindowSettle
+	{
+		bool bSeen = false;
+		EWindowMode::Type Mode = EWindowMode::Windowed;
+		FVector2D Size = FVector2D::ZeroVector, Origin = FVector2D::ZeroVector;         // the last acted on
+		FVector2D LastSize = FVector2D::ZeroVector, LastOrigin = FVector2D::ZeroVector; // the last frame's
+		double MovedAt = 0, ModeAt = -1e9;
+
+		const TCHAR* Step(EWindowMode::Type NowMode, const FVector2D& NowSize, const FVector2D& NowOrigin, double Now)
+		{
+			if (!bSeen)
+			{
+				bSeen = true;
+				Mode = NowMode;
+				Size = LastSize = NowSize;
+				Origin = LastOrigin = NowOrigin;
+				MovedAt = Now;
+				return nullptr;
+			}
+			if (!NowSize.Equals(LastSize, 1.0) || !NowOrigin.Equals(LastOrigin, 1.0)) { LastSize = NowSize; LastOrigin = NowOrigin; MovedAt = Now; }
+			if (NowMode != Mode) { Mode = NowMode; ModeAt = Now; Size = NowSize; Origin = NowOrigin; return TEXT("window mode change"); }
+			if (Now - MovedAt < SettleTime) return nullptr;
+			const TCHAR* Why = !NowSize.Equals(Size, 1.0) ? TEXT("window size change")
+				: NowMode != EWindowMode::Windowed && !NowOrigin.Equals(Origin, 1.0) ? TEXT("window origin change") : nullptr;
+			Size = NowSize;
+			Origin = NowOrigin;
+			return Why;
+		}
+		// an origin the game set itself (SyncOrigin) is not a change of the window's
+		void Took(const FVector2D& NowOrigin) { Origin = LastOrigin = NowOrigin; }
+		// SDL's origin believed again once a new mode has held this long
+		bool OriginSettled(double Now) const { return Now - ModeAt >= SettleTime; }
+	};
 
 	struct FPointerWatch
 	{
 		FTSTicker::FDelegateHandle Ticker;
-		TFunction<S47Pointer::EWants(TSharedPtr<SWidget>&)> WhatWants;
+		TFunction<S47Pointer::EWants(S47Pointer::FKeys&)> WhatWants;
 		FString Reason;
 		double StartedAt = 0;
 		int32 Pass = 0;
-		bool bPending = false, bSeen = false;
-		EWindowMode::Type SeenMode = EWindowMode::Windowed;
-		FVector2D SeenSize = FVector2D::ZeroVector, SeenOrigin = FVector2D::ZeroVector;
+		bool bPending = false;
+		FWindowSettle Settle;
 	};
 	FPointerWatch GWatch;
 
@@ -80,25 +118,14 @@ namespace S47PointerLocal
 
 	bool RunPass(int32 Pass);
 
-	// The window as Slate has it, each frame: a new mode, size or (covering the screen) origin is a reason to set the input again.
+	// The window as Slate has it, each frame: a new mode, or a new size or (covering the screen) origin that has held (FWindowSettle), is
+	// a reason to set the input again.
 	void Observe()
 	{
 		const TSharedPtr<SWindow> Window = GameWindow();
 		if (!Window.IsValid()) return;
-		const EWindowMode::Type Mode = Window->GetWindowMode();
-		const FVector2D Size = Window->GetSizeInScreen(), Origin = Window->GetPositionInScreen();
-		const TCHAR* Why = nullptr;
-		if (GWatch.bSeen)
-		{
-			if (Mode != GWatch.SeenMode) Why = TEXT("window mode change");
-			else if (!Size.Equals(GWatch.SeenSize, 1.0)) Why = TEXT("window size change");
-			else if (Mode != EWindowMode::Windowed && !Origin.Equals(GWatch.SeenOrigin, 1.0)) Why = TEXT("window origin change");
-		}
-		GWatch.bSeen = true;
-		GWatch.SeenMode = Mode;
-		GWatch.SeenSize = Size;
-		GWatch.SeenOrigin = Origin;
-		if (Why) S47Pointer::Resync(Why);
+		if (const TCHAR* Why = GWatch.Settle.Step(Window->GetWindowMode(), Window->GetSizeInScreen(), Window->GetPositionInScreen(), FPlatformTime::Seconds()))
+			S47Pointer::Resync(Why);
 	}
 
 	bool TickWatch(float)
@@ -134,15 +161,12 @@ namespace S47PointerLocal
 		FSlateApplication& App = FSlateApplication::Get();
 		TArray<FString> Did;
 
+		// (not in the first SettleTime after a new mode, when SDL may still give the old origin: SyncOrigin waits, the later passes take it)
 		FString Origin;
-		if (SyncOrigin(&Origin))
-		{
-			Did.Add(Origin);
-			GWatch.SeenOrigin = Window->GetPositionInScreen(); // (not a change of its own for Observe)
-		}
+		if (SyncOrigin(&Origin)) Did.Add(Origin);
 
-		TSharedPtr<SWidget> Keys;
-		const EWants Wants = GWatch.WhatWants ? GWatch.WhatWants(Keys) : (PC->bShowMouseCursor ? EWants::Menu : EWants::Leave);
+		FKeys Keys;
+		const EWants Wants = GWatch.WhatWants ? GWatch.WhatWants(Keys) : EWants::Leave;
 		const TSharedPtr<FSlateUser> User = App.GetCursorUser();
 		const TSharedPtr<SWidget> Captor = User.IsValid() ? User->GetCursorCaptor() : nullptr;
 		const TSharedPtr<SWidget> Focused = App.GetKeyboardFocusedWidget();
@@ -164,15 +188,20 @@ namespace S47PointerLocal
 		if (Fix & (FixMenuInput | FixMenuKeys))
 		{
 			// the menus' own input (the title's and the loading screen's): the pointer free over the window, no capture, the keys on the menu
-			const bool bKeys = (Fix & FixMenuKeys) && Keys.IsValid() && Keys->SupportsKeyboardFocus();
+			const bool bKeys = (Fix & FixMenuKeys) && Keys.Widget.IsValid() && Keys.Widget->SupportsKeyboardFocus();
 			FInputModeUIOnly MenuInput;
 			MenuInput.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-			if (bKeys) MenuInput.SetWidgetToFocus(Keys);
+			if (bKeys) MenuInput.SetWidgetToFocus(Keys.Widget);
 			PC->SetInputMode(MenuInput);
 			PC->bShowMouseCursor = true;
-			if (bKeys) App.SetAllUserFocus(Keys, EFocusCause::SetDirectly);
+			// (the title takes them its own way, SS47Title::FocusMenu, as US47Flow::Step gives them back)
+			if (bKeys)
+			{
+				if (Keys.Give) Keys.Give();
+				else App.SetAllUserFocus(Keys.Widget, EFocusCause::SetDirectly);
+			}
 			if (Fix & FixMenuInput) Did.Add(TEXT("menu input set again (pointer shown and free, no capture)"));
-			if (Fix & FixMenuKeys) Did.Add(bKeys ? FString::Printf(TEXT("keys given back to %s"), *Keys->GetTypeAsString()) : FString(TEXT("keys lost and no menu key to give them to")));
+			if (Fix & FixMenuKeys) Did.Add(bKeys ? FString::Printf(TEXT("keys given back to %s"), *Keys.Widget->GetTypeAsString()) : FString(TEXT("keys lost and no menu key to give them to")));
 		}
 		if (Fix & FixPlayInput)
 		{
@@ -188,33 +217,32 @@ namespace S47PointerLocal
 
 		const FVector2D WinAt = Window->GetPositionInScreen(), WinSize = Window->GetSizeInScreen();
 		const FVector2D Cursor = App.GetCursorPos();
-		FString Where = TEXT("inside");
-		if (Wants == EWants::Menu)
+		const EWindowMode::Type WinMode = Window->GetWindowMode();
+		FString Where = ClampInto(Cursor, WinAt, WinSize).Equals(Cursor, 0.5) ? TEXT("inside") : TEXT("outside the window, the player's");
+		// (only where the window covers its monitor: a window's pointer on its title bar is a drag, ClampWanted)
+		if (Wants == EWants::Menu && ClampWanted(WinMode, Cursor, WinAt, WinSize))
 		{
-			const FVector2D Inside = ClampInto(Cursor, WinAt, WinSize);
-			if (!Inside.Equals(Cursor, 0.5))
+			if (PointerCanBeMoved() && Seen.bActive)
 			{
-				if (PointerCanBeMoved() && Seen.bActive)
-				{
-					App.SetCursorPos(Inside);
-					Where = FString::Printf(TEXT("moved in from %.0f,%.0f"), Cursor.X, Cursor.Y);
-					Did.Add(TEXT("pointer moved into the window"));
-				}
-				else Where = TEXT("outside, left where it is (this platform cannot move it)");
+				App.SetCursorPos(ClampInto(Cursor, WinAt, WinSize));
+				Where = FString::Printf(TEXT("moved in from %.0f,%.0f"), Cursor.X, Cursor.Y);
+				Did.Add(TEXT("pointer moved into the window"));
 			}
+			else Where = TEXT("outside, left where it is (this platform cannot move it)");
 		}
 
-		if (Pass == 0 || Did.Num() > 0)
-		{
-			const FVector2D Now = App.GetCursorPos();
-			const TCHAR* State = Wants == EWants::Menu ? TEXT("menu") : Wants == EWants::Play ? TEXT("play") : TEXT("left as it is");
-			const FString After = Pass == 0 ? FString() : FString::Printf(TEXT(" (+%.1f s)"), PassAt[Pass]);
-			UE_LOG(LogS47Pointer, Display, TEXT("S47: pointer re-synced after %s%s: mode %s (%s), cursor %s at %.0f,%.0f (%s), capture %s (viewport %s, lock %s, keys %s), window at %.0f,%.0f size %.0fx%.0f, active %d; %s"),
-				*GWatch.Reason, *After, State, WindowModeName(Window->GetWindowMode()), PC->bShowMouseCursor ? TEXT("shown") : TEXT("hidden"), Now.X, Now.Y, *Where,
-				Captor.IsValid() ? *Captor->GetTypeAsString() : TEXT("none"), *StaticEnum<EMouseCaptureMode>()->GetNameStringByValue(int64(CaptureMode)),
-				*StaticEnum<EMouseLockMode>()->GetNameStringByValue(int64(LockMode)), Focused.IsValid() ? *Focused->GetTypeAsString() : TEXT("none"),
-				WinAt.X, WinAt.Y, WinSize.X, WinSize.Y, int32(Seen.bActive), Did.Num() ? *(FString(TEXT("fixed: ")) + FString::Join(Did, TEXT("; "))) : TEXT("nothing to fix"));
-		}
+		// a pass that set nothing says nothing (a line only with -LogCmds="LogS47Pointer Verbose", once per re-sync)
+		if (Did.Num() == 0 && Pass != 0) return true;
+		const FVector2D Now = App.GetCursorPos();
+		const TCHAR* State = Wants == EWants::Menu ? TEXT("menu") : Wants == EWants::Play ? TEXT("play") : TEXT("left as it is");
+		const FString After = Pass == 0 ? FString() : FString::Printf(TEXT(" (+%.1f s)"), PassAt[Pass]);
+		const FString Line = FString::Printf(TEXT("S47: pointer re-synced after %s%s: mode %s (%s), cursor %s at %.0f,%.0f (%s), capture %s (viewport %s, lock %s, keys %s), window at %.0f,%.0f size %.0fx%.0f, active %d; %s"),
+			*GWatch.Reason, *After, State, WindowModeName(WinMode), PC->bShowMouseCursor ? TEXT("shown") : TEXT("hidden"), Now.X, Now.Y, *Where,
+			Captor.IsValid() ? *Captor->GetTypeAsString() : TEXT("none"), *StaticEnum<EMouseCaptureMode>()->GetNameStringByValue(int64(CaptureMode)),
+			*StaticEnum<EMouseLockMode>()->GetNameStringByValue(int64(LockMode)), Focused.IsValid() ? *Focused->GetTypeAsString() : TEXT("none"),
+			WinAt.X, WinAt.Y, WinSize.X, WinSize.Y, int32(Seen.bActive), Did.Num() ? *(FString(TEXT("fixed: ")) + FString::Join(Did, TEXT("; "))) : TEXT("nothing to fix"));
+		if (Did.Num() > 0) { UE_LOG(LogS47Pointer, Display, TEXT("%s"), *Line); }
+		else { UE_LOG(LogS47Pointer, Verbose, TEXT("%s"), *Line); }
 		return true;
 	}
 }
@@ -290,6 +318,8 @@ bool S47Pointer::SyncOrigin(FString* Did)
 	// FLinuxApplication places the pointer at the SDL window's origin plus the local position; Slate hit-tests against its own cached
 	// origin. They must be the same; FLinuxWindow::GetRestoredDimensions is SDL_GetWindowPosition.
 	if (GIsEditor || !FSlateApplication::IsInitialized()) return false;
+	// (in the first SettleTime after a new mode SDL may still give the old origin: a later pass of Resync takes it)
+	if (!S47PointerLocal::GWatch.Settle.OriginSettled(FPlatformTime::Seconds())) return false;
 	const TSharedPtr<SWindow> Window = S47PointerLocal::GameWindow();
 	const TSharedPtr<FGenericWindow> Native = Window.IsValid() ? Window->GetNativeWindow() : nullptr;
 	if (!Native.IsValid() || Native->IsMinimized()) return false;
@@ -299,6 +329,7 @@ bool S47Pointer::SyncOrigin(FString* Did)
 	if (!OriginWrong(Was, FIntPoint(X, Y))) return false;
 	// (the platform's own message, as a native move would send it)
 	FSlateApplication::Get().OnMovedWindow(Native.ToSharedRef(), X, Y);
+	S47PointerLocal::GWatch.Settle.Took(Window->GetPositionInScreen()); // (not a change of the window's for Observe)
 	if (Did) *Did = FString::Printf(TEXT("window origin %.0f,%.0f -> %d,%d (the native window's)"), Was.X, Was.Y, X, Y);
 	return true;
 #else
@@ -309,6 +340,8 @@ bool S47Pointer::SyncOrigin(FString* Did)
 
 void S47Pointer::PinDisplay(UGameUserSettings* GS)
 {
+#if PLATFORM_LINUX
+	// (Linux only, as SyncOrigin: elsewhere the display GameUserSettings names is the engine's own choice, as before)
 	if (!GS || !GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport || !FSlateApplication::IsInitialized()) return;
 	// (FSceneViewport::GetCurrentMonitorIndex: the monitor whose origin is the window's display's, as SDL knows it)
 	const int32 Index = GEngine->GameViewport->Viewport->GetCurrentMonitorIndex();
@@ -318,6 +351,7 @@ void S47Pointer::PinDisplay(UGameUserSettings* GS)
 	if (GS->GetDisplayID() == Id && GS->GetDisplayIndex() == Index) return;
 	UE_LOG(LogS47Pointer, Display, TEXT("S47: display set to the monitor the window is on: %s (%d), was %s (%d)"), *Id, Index, *GS->GetDisplayID(), GS->GetDisplayIndex());
 	GS->SetDisplayProperties(Id, Index);
+#endif
 }
 
 // ---------- the input after a change ----------
@@ -325,7 +359,8 @@ void S47Pointer::PinDisplay(UGameUserSettings* GS)
 void S47Pointer::Resync(const TCHAR* Reason)
 {
 	using namespace S47PointerLocal;
-	if (GIsEditor || !FApp::CanEverRender() || !Reason) return;
+	// (nothing while nothing watches: the editor, and an automated run, which keeps its own input state; US47Flow::Init)
+	if (GIsEditor || !FApp::CanEverRender() || !Reason || !GWatch.WhatWants) return;
 	if (!GWatch.bPending || GWatch.Reason.IsEmpty()) GWatch.Reason = Reason;
 	else if (!GWatch.Reason.Contains(Reason)) GWatch.Reason += FString(TEXT(" and ")) + Reason;
 	GWatch.bPending = true;
@@ -334,12 +369,12 @@ void S47Pointer::Resync(const TCHAR* Reason)
 	EnsureTicker();
 }
 
-void S47Pointer::Watch(TFunction<EWants(TSharedPtr<SWidget>& OutKeys)> WhatWants)
+void S47Pointer::Watch(TFunction<EWants(FKeys& OutKeys)> WhatWants)
 {
 	using namespace S47PointerLocal;
 	GWatch.WhatWants = MoveTemp(WhatWants);
-	GWatch.bSeen = false;
-	if (!GIsEditor) EnsureTicker();
+	GWatch.Settle = FWindowSettle();
+	if (!GIsEditor && GWatch.WhatWants) EnsureTicker();
 }
 
 void S47Pointer::Unwatch()
@@ -372,6 +407,11 @@ FVector2D S47Pointer::ClampInto(const FVector2D& Cursor, const FVector2D& Origin
 {
 	if (Size.X < 1 || Size.Y < 1) return Cursor;
 	return FVector2D(FMath::Clamp(Cursor.X, Origin.X, Origin.X + Size.X - 1), FMath::Clamp(Cursor.Y, Origin.Y, Origin.Y + Size.Y - 1));
+}
+
+bool S47Pointer::ClampWanted(EWindowMode::Type Mode, const FVector2D& Cursor, const FVector2D& Origin, const FVector2D& Size)
+{
+	return (Mode == EWindowMode::Fullscreen || Mode == EWindowMode::WindowedFullscreen) && !ClampInto(Cursor, Origin, Size).Equals(Cursor, 0.5);
 }
 
 // ---------- held by -S47SelfTest ----------
@@ -435,6 +475,43 @@ bool S47Pointer::SelfTest(TArray<FString>& Lines)
 	Check(FMath::IsNearlyEqual(Clamped.X, 2559.0) && FMath::IsNearlyEqual(Clamped.Y, 601.4), TEXT("a pointer a monitor to the right comes in at the window's edge"));
 	Check(ClampInto(FVector2D(3911, 700), FVector2D(2560, 0), FVector2D(2560, 1440)).Equals(FVector2D(3911, 700)) && ClampInto(FVector2D(-5, 2000), FVector2D(0, 0), FVector2D(2560, 1440)).Equals(FVector2D(0, 1439)),
 		TEXT("one inside stays; one off two edges comes to the corner"));
+	// only where the window covers its monitor (review of 78da4d528: a window's title bar dragged had the pointer warped into it)
+	const FVector2D Win(640, 400), WinSize(1280, 720), Monitor(0, 0), MonitorSize(2560, 1440);
+	Check(!ClampWanted(EWindowMode::Windowed, FVector2D(900, 380), Win, WinSize) && !ClampWanted(EWindowMode::Windowed, FVector2D(1918, 1120), Win, WinSize),
+		TEXT("a window's pointer on its title bar or its border (a drag, a resize) is left where it is"));
+	Check(!ClampWanted(EWindowMode::Windowed, FVector2D(4983, 601), Monitor, MonitorSize), TEXT("a window's pointer a monitor away is the player's too"));
+	Check(ClampWanted(EWindowMode::WindowedFullscreen, FVector2D(4983, 601), Monitor, MonitorSize) && ClampWanted(EWindowMode::Fullscreen, FVector2D(4983, 601), Monitor, MonitorSize),
+		TEXT("a borderless or exclusive window brings a menu's pointer in from the next monitor"));
+	Check(!ClampWanted(EWindowMode::WindowedFullscreen, FVector2D(1200, 700), Monitor, MonitorSize) && !ClampWanted(EWindowMode::Fullscreen, FVector2D(2559, 1439), Monitor, MonitorSize),
+		TEXT("and leaves one inside it"));
+	// a new size or origin counts once it has held, a new mode at once; the origin is not taken just after a new mode
+	{
+		using S47PointerLocal::FWindowSettle;
+		using S47PointerLocal::SettleTime;
+		auto Is = [](const TCHAR* Why, const TCHAR* Want) { return Why && FCString::Strcmp(Why, Want) == 0; };
+		FWindowSettle W;
+		const FVector2D Small(1280, 720), Big(2560, 1440), Left(0, 0), Right(2560, 0);
+		bool bQuiet = !W.Step(EWindowMode::Windowed, Small, Left, 10.0);
+		for (int32 F = 1; F <= 30; ++F) bQuiet &= !W.Step(EWindowMode::Windowed, Small + FVector2D(F * 10, F * 5), Left + FVector2D(F * 3, F * 3), 10.0 + F / 60.0);
+		Check(bQuiet, TEXT("a window dragged and resized for half a second, a new size each frame, is no reason while it changes"));
+		const double End = 10.0 + 30 / 60.0;
+		const FVector2D EndSize = Small + FVector2D(300, 150), EndAt = Left + FVector2D(90, 90);
+		Check(!W.Step(EWindowMode::Windowed, EndSize, EndAt, End + SettleTime * 0.5), TEXT("nor once it has held less than 0.3 s"));
+		Check(Is(W.Step(EWindowMode::Windowed, EndSize, EndAt, End + SettleTime + 0.01), TEXT("window size change")), TEXT("once it has held 0.3 s: one size change"));
+		Check(!W.Step(EWindowMode::Windowed, EndSize, EndAt, End + 1.0), TEXT("and only the one"));
+		bQuiet = !W.Step(EWindowMode::Windowed, EndSize, Right, End + 1.1);
+		bQuiet &= !W.Step(EWindowMode::Windowed, EndSize, Right, End + 1.6);
+		Check(bQuiet, TEXT("a window moved, not resized, is no reason (its origin is the player's)"));
+		Check(Is(W.Step(EWindowMode::WindowedFullscreen, Big, Right, 20.0), TEXT("window mode change")), TEXT("a new mode is a reason at once"));
+		Check(!W.OriginSettled(20.0) && !W.OriginSettled(20.0 + SettleTime * 0.5) && W.OriginSettled(20.0 + SettleTime + 0.01),
+			TEXT("SDL's origin is not taken in the first 0.3 s after a new mode"));
+		Check(S47PointerLocal::PassAt[0] < SettleTime && S47PointerLocal::PassAt[1] >= SettleTime, TEXT("the first pass leaves the origin, the pass at +0.3 s takes it"));
+		Check(!W.Step(EWindowMode::WindowedFullscreen, Big, Right, 20.5), TEXT("the size the new mode came with is no second reason"));
+		Check(!W.Step(EWindowMode::WindowedFullscreen, Big, Left, 21.0) && Is(W.Step(EWindowMode::WindowedFullscreen, Big, Left, 21.0 + SettleTime + 0.01), TEXT("window origin change")),
+			TEXT("a borderless window's origin moved a monitor (23 Nov) is a reason once it has held"));
+		W.Took(Right);
+		Check(!W.Step(EWindowMode::WindowedFullscreen, Big, Right, 22.0) && !W.Step(EWindowMode::WindowedFullscreen, Big, Right, 23.0), TEXT("the origin the game set itself is no change"));
+	}
 	// this build
 	const EW Here = ModeFor(0);
 	Check(Here == (PLATFORM_LINUX && !LinuxExclusive() ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen), TEXT("this build's FULLSCREEN follows its platform and s47.display.LinuxExclusive"));

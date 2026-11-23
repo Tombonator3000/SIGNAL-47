@@ -253,6 +253,18 @@ namespace
 		return bAutomated;
 	}
 
+	// FULLSCREEN-MOUSE-20261123 (review of 78da4d528): the pointer's input is not watched or set again in an automated run, which keeps
+	// its own input state (the -S47MenuPointer... runs set and read it themselves; -S47MenuPointerPauseQuit= also runs alone, a name
+	// AutomatedRun does not know)
+	bool PointerSpared()
+	{
+		if (SmokeTest() || AutomatedRun()) return true;
+		const TCHAR* S = FCommandLine::Get();
+		FString Tok;
+		while (FParse::Token(S, Tok, false)) if (Tok.StartsWith(TEXT("-S47MenuPointer"), ESearchCase::CaseSensitive)) return true;
+		return false;
+	}
+
 	// SAVE-SARO-20261108 / M7-E: a Freeform case that could be saved at all (not a developer run, not a contact, whose own words come
 	// first) and the player not inside SARO: nothing but the departure is filed (S47SaroSave::StationBlock)
 	bool CaseInPlay(const US47Main* M, int32 CaseId, bool bDevRun)
@@ -472,24 +484,30 @@ void US47Flow::Init(US47Main* InM)
 	// the window put away (main.ts visibilitychange and the lost pointer lock)
 	if (FSlateApplication::IsInitialized()) ActivationHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddUObject(this, &US47Flow::Activation);
 	// FULLSCREEN-MOUSE-20261123: what the game shows, for the pointer's input set again after a display change and on the window's
-	// return (S47Pointer.h): a panel takes the keys as AS47HUD::SetModal gives them, the title takes them itself, play has the game's
-	TWeakObjectPtr<US47Flow> Self = this;
-	S47Pointer::Watch([Self](TSharedPtr<SWidget>& Keys)
+	// return (S47Pointer.h): a panel takes the keys as AS47HUD::SetModal gives them, the title takes them itself, play has the game's.
+	// Not in an automated run (PointerSpared), which keeps its own input state.
+	if (!PointerSpared())
 	{
-		US47Main* Mn = Self.IsValid() ? Self->M.Get() : nullptr;
-		if (!Mn) return S47Pointer::EWants::Leave;
-		if (Mn->Hud && Mn->Hud->HasModal())
+		TWeakObjectPtr<US47Flow> Self = this;
+		S47Pointer::Watch([Self](S47Pointer::FKeys& Keys)
 		{
-			Keys = S47Kit::FocusTargetIn(Mn->Hud->ModalWidget().ToSharedRef());
-			return S47Pointer::EWants::Menu;
-		}
-		if (Mn->Mode == EMode::Title)
-		{
-			Keys = Self->TitleEl;
-			return Keys.IsValid() ? S47Pointer::EWants::Menu : S47Pointer::EWants::Leave;
-		}
-		return Mn->Mode == EMode::Play ? S47Pointer::EWants::Play : S47Pointer::EWants::Leave;
-	});
+			US47Main* Mn = Self.IsValid() ? Self->M.Get() : nullptr;
+			if (!Mn) return S47Pointer::EWants::Leave;
+			if (Mn->Hud && Mn->Hud->HasModal())
+			{
+				Keys.Widget = S47Kit::FocusTargetIn(Mn->Hud->ModalWidget().ToSharedRef());
+				return S47Pointer::EWants::Menu;
+			}
+			if (Mn->Mode == EMode::Title)
+			{
+				// (the title's own FocusMenu, as Step gives the keys back to it)
+				Keys.Widget = Self->TitleEl;
+				Keys.Give = [Self] { if (Self.IsValid() && Self->TitleEl.IsValid()) StaticCastSharedPtr<SS47Title>(Self->TitleEl)->FocusMenu(); };
+				return Keys.Widget.IsValid() ? S47Pointer::EWants::Menu : S47Pointer::EWants::Leave;
+			}
+			return Mn->Mode == EMode::Play ? S47Pointer::EWants::Play : S47Pointer::EWants::Leave;
+		});
+	}
 }
 
 void US47Flow::BeginDestroy()
@@ -1850,7 +1868,8 @@ void US47Flow::Activation(bool bActive)
 	// whoever uses the computer meanwhile: AutomatedRun.)
 	// FULLSCREEN-MOUSE-20261123: on the window's return the game's view may take the pointer back under the pause this opened
 	// (FSceneViewport::OnViewportActivated): the input the menu or the walk wants is set again after the engine's own events
-	if (bActive) { S47Pointer::Resync(TEXT("focus regained")); return; }
+	// (not in an automated run, as the pause below: PointerSpared)
+	if (bActive) { if (!PointerSpared()) S47Pointer::Resync(TEXT("focus regained")); return; }
 	if (!M || M->Mode != EMode::Play) return;
 	if (SmokeTest() || AutomatedRun()) { UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus; no pause in an automated run")); return; }
 	UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus: autosave and pause"));
