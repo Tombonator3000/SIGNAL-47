@@ -36,9 +36,15 @@
 #include "S47Room6.h"
 #include "S47Station.h"
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Story, Log, All);
+
+// STORY-OUT-20261123: the wall clock in SARO's control room said the old Story night's line in Freeform too ("Six hours and change to
+// go": 23:41 to the 06:00 series). In Freeform it says the time; 1 adds the old line again, as before.
+static TAutoConsoleVariable<int32> CVarWallClockStoryLine(TEXT("s47.saro.WallClockStoryLine"), 0,
+	TEXT("SARO wall clock in Freeform: 0 says only the time, 1 adds the old Story night's line (\"Six hours and change to go.\"), as before."), ECVF_Default);
 
 namespace
 {
@@ -471,7 +477,11 @@ void AS47Story::Use(const FString& Id)
 		else Toast(TEXT("Internal line and one outside line. Nobody calls out here after midnight."));
 		return;
 	}
-	if (Id == TEXT("clock")) { Toast(FString::Printf(TEXT("%s. %s"), *ClockText(false), At(ES47Phase::Residual) ? TEXT("Where did the night go?") : TEXT("Six hours and change to go."))); return; }
+	if (Id == TEXT("clock"))
+	{
+		if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && CVarWallClockStoryLine.GetValueOnGameThread() == 0) { Toast(ClockText(false) + TEXT(".")); return; }
+		Toast(FString::Printf(TEXT("%s. %s"), *ClockText(false), At(ES47Phase::Residual) ? TEXT("Where did the night go?") : TEXT("Six hours and change to go."))); return;
+	}
 	if (Id == TEXT("map")) { Toast(TEXT("SARO is the red X on the plains. Somebody drew a ring around Roswell and a question mark.")); return; }
 	if (Id == TEXT("excBinder")) { const FS47Doc D = S47Docs::Binder(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("serviceRecord")) { const FS47Doc D = S47Docs::ServiceRecord(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
