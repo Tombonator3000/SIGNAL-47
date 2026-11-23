@@ -1044,7 +1044,7 @@ bool FS47RoomDecor::SelfTest(TArray<FString>& Lines)
    bAll&=!Ids.Contains(P.Id)&&(P.Asset||P.Art)&&(P.Counter?(P.Price>0&&!P.Found&&(FString(P.Counter)==TEXT("souvenir")||FString(P.Counter)==TEXT("feed"))):(P.Found&&P.Price==0));
    Ids.Add(P.Id);
   }
-  Check(bAll&&Posters().Num()==4&&PosterOf(TEXT("halley"))&&!PosterOf(TEXT("nothing")),TEXT("four posters, each sold at the souvenir shop or the Feed & Seed or found at a place, each with its picture"));
+  Check(bAll&&Posters().Num()==6&&PosterOf(TEXT("halley"))&&PosterOf(TEXT("listen"))&&PosterOf(TEXT("skywatch"))&&!PosterOf(TEXT("nothing")),TEXT("six posters (halley, listen, skywatch among them), each sold at the souvenir shop or the Feed & Seed or found at a place, each with its picture"));
  }
  // the words: Freeform's check, as the casts' and the counters' are
  {
