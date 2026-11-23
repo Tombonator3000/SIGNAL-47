@@ -1071,25 +1071,12 @@ void FS47EastWing::DriveTest()
   for(const FString& Line:DriveChecks)UE_LOG(LogS47EastWing,Display,TEXT("%s"),*Line);
   auto Result=S47J::New();S47J::Set(Result,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(Result,TEXT("reason"),Why);
   S47J::Set(Result,TEXT("method"),TEXT("Explicit approach fixtures; production Walker movement and owned Jeep input; Story chapter1 fixture only, no progression injection. Not normal menu input."));
-  if(FParse::Param(FCommandLine::Get(),TEXT("S47StoryAccessAfterFreeform")))
-  {
-   S47J::Set(Result,TEXT("method"),TEXT("Freeform source, explicit chapter1 transition, verified Story disk/title Continue, then unchanged three Walker entrance attempts and owned Jeep driving sequence. Explicit approach/Jeep fixtures; no ordinary save-menu or process-restart claim."));
-   S47J::Set(Result,TEXT("storyContinueHandoff"),M&&M->FreeformTest&&M->FreeformTest->StoryAccessReady());
-   S47J::Set(Result,TEXT("sourceFreeformCamera"),FParse::Param(FCommandLine::Get(),TEXT("S47StoryCameraUnowned"))?TEXT("unowned"):TEXT("owned"));
-  }
   S47J::Set(Result,TEXT("story"),M&&!M->IsFreeform());S47J::Set(Result,TEXT("checks"),FString::Join(DriveChecks,TEXT("\n")));
   FFileHelper::SaveStringToFile(S47J::Write(Result,true),*(Dir/TEXT("result.json")));
   FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
  };
- if(FParse::Param(FCommandLine::Get(),TEXT("S47StoryAccessAfterFreeform")))
- {
-  if(!FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest"))||!FParse::Param(FCommandLine::Get(),TEXT("S47StoryCameraRegression"))||!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")))
-  {Finish(false,TEXT("Story-after-Freeform access requires camera pickup/regression and Freeform harness flags"));return;}
-  if(DriveWaitStarted==0)DriveWaitStarted=Now;
-  if(!M||!M->FreeformTest||!M->FreeformTest->StoryAccessReady())
-  {if(Now-DriveWaitStarted>240)Finish(false,TEXT("bounded wait for verified Story disk Continue handoff"));return;}
-  if(M->IsFreeform()){Finish(false,TEXT("verified Story handoff must not return to Freeform"));return;}
- }
+ // STORY-OUT-20261123: the Story-after-Freeform handoff (-S47StoryAccessAfterFreeform) waited for a Story Continue that nothing gave any more
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47StoryAccessAfterFreeform"))){Finish(false,TEXT("the Story-after-Freeform handoff went with Story mode"));return;}
  if(DriveStarted==0){DriveStarted=Now;return;}
  if(Now-DriveStarted>160){DriveChecks.Add(FString::Printf(TEXT("MEASURE / timeout at stage %d busy=%d driving=%d door=%.2f moving=%d"),DriveStage,W&&W->bBusy,W&&W->bDriving,DoorOpen,bDoorMoving));Finish(false,TEXT("bounded actual Jeep integration timeout"));return;}
  if(S47Startup::Blocking()||!bBuilt||!M||!W||!M->Player||M->Mode!=US47Main::EMode::Play||W->Area!=TEXT("saro"))return;

@@ -469,7 +469,6 @@ namespace S47RadioWomanContract
   }
  };
 }
-void S47BeginRadioWomanConversationContract(AS47Web* Web);
 
 void S47BeginRadioWomanContract(AS47Web* Web)
 {
@@ -486,7 +485,6 @@ void S47BeginRadioWomanContract(AS47Web* Web)
   Web->GetWorldTimerManager().SetTimer(S->Timer,[S]{S->Tick();},.1f,true);
   UE_LOG(LogS47RadioWomanContract,Display,TEXT("S47: RadioBenchDiagnostic armed; wait diner/Play and5 settled seconds, timeout20 evidence=%s"),*S->Root);return;
  }
- if(FParse::Param(FCommandLine::Get(),TEXT("S47RadioWomanConversation"))){S47BeginRadioWomanConversationContract(Web);return;}
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47RadioWomanContract")))return;
  FString UserDir,Evening;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir);
  bool Conflict=false;for(const TCHAR* P:{TEXT("S47ProductionViews"),TEXT("S47FarmAccessContract"),TEXT("S47CalicheHomesContract"),TEXT("S47MotelV2RouteTest"),TEXT("S47Title"),TEXT("S47SmokeTest"),TEXT("S47HorrorArrival"),TEXT("S47HorrorContract")})Conflict|=FParse::Param(FCommandLine::Get(),P);
