@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 11:25 (d187), versjon 0.9.187
+
+- **Musa etter FULLSCREEN (Tom 09:20):** på Linux gir FULLSCREEN nå kantløs fullskjerm, slik at musa virker i menyer og i spillet; en lagret FULLSCREEN fra før leses riktig ved oppstart (`s47.display.LinuxExclusive 0`). Etter et bytte av skjermmodus eller når vinduet får fokus tilbake, henter spillet pekeren og klikkene tilbake. Årsaken var at motoren flyttet Slates vindusposisjon til 0,0 mens vinduet sto på høyre skjerm.
+- **Introfilmen (VHS-logoen) stopper ikke lenger i 10 s (Tom 09:10):** tapen spilles videre av Unreals lastetråd mens verden bygges (`s47.startup.BumperCover`). Byggingen er like tung som før, så filmen kan rykke litt.
+- **Grafikkminnet (krasjet på Ultra, Tom 09:20):** vakten leser hvor mye minne driveren faktisk gir spillet (rundt 6,2 GB av 10 på Toms kort). Et nivå som ikke får plass, kappes med en melding i stedet for å krasje. High er uendret på Toms kort; Ultra kjører som High der (`s47.display.VramGuard`). Rutinelagringer har minst 10 s mellomrom.
+- **Omrisset rundt fjerne fjell (Tom 09:15):** koden er med (`s47.look.NoEdgeHalo`), men tonematerialet må bygges på nytt før den virker. Det kommer i d188.
+- **SIGNAL-EXT-04, opptak som hørt (`s47.signal.KeptAsHeard`):** tilbake; prøven var gal, ikke opptaket.
+- **Grange:** stedet er klart for den nye modellen (`s47.place.GrangeV2`), og boksene står til den er importert. **Story-ut skive 5:** kontorpapirene har fått en Freeform-eier. **Regissørmodus trinn 5:** spill av fra et valgt punkt, pause og tilbake.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 10:16 (d186), versjon 0.9.186
 
 - **Toms svar 23. nov 08:00:** gamle NEW STORY-lagringer vises og åpnes som Freeform (`s47.save.NewStoryAsFreeform 1`). AnyMachine-parabolen står på, 15 m (`s47.look.AnyDish 1`, `AnyDishMetres 15`; modellen importert). De døde etterbehandlingsvolumene lever: forplassen ved bensinstasjonen, kinoen, fôrbutikken og sheriffkontoret (`s47.look.PPForecourt`, `PPCinema`, `PPFeed`, `PPSheriff`), med stjernehimmelen urørt og forplassens gradering overlatt til butikkens inne i butikken.
