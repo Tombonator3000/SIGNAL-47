@@ -32,8 +32,9 @@ struct FS47RoswellPose
  ES47Clip Act=ES47Clip::Num; // only for a body with its own clips
  // ROSWELL-SNEAK-20261106-09: 1 a shy one afraid (S47SneakFear), set by FS47RoswellGroup only; every other owner leaves it 0, as
  // before. StartleAge: seconds since a fright (FS47RoswellBrain::StartleAge); bFreeze: it stands stock still now.
+ // bSnapLook: its head snaps to HeadYaw (a fresh sound).
  double Fear=0, StartleAge=1e6;
- bool bFreeze=false, bStartleLamp=false;
+ bool bFreeze=false, bStartleLamp=false, bSnapLook=false;
 };
 
 struct FS47RoswellContacts

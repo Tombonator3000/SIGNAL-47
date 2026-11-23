@@ -131,9 +131,9 @@ public:
  bool bSteadySneak = false;
  // ROSWELL-SNEAK-20261106-09 (S47SneakFear): set by the owner every tick, as bSteadySneak is. bSneakFear: a shy one (curious, not
  // leaving: Fearful) sneaks afraid. SneakPace (m/s, 0 none): it sneaks no faster, a few steps at a time with a hesitation between, in
- // place of the steady pace. bFearStartle: a fresh sound (after a quiet spell, or from somewhere else) or a lamp coming on it startles
- // it: StartleAge goes to 0 (StartleAt where the sound was heard, the heard clue's place; a lamp gives none) and it stands stock still
- // for FearHold seconds, unless it runs. The body (FS47RoswellMotion) shows it. Not saved: a fright lasts a moment.
+ // place of the steady pace. A fresh sound (after a quiet spell, or from somewhere else) or a lamp coming on it startles it: StartleAge
+ // goes to 0 (StartleAt where the sound was heard, the heard clue's place; a lamp gives none), and with bFearStartle it stands stock
+ // still for FearHold seconds, unless it runs. The body (FS47RoswellMotion) shows it. Not saved: a fright lasts a moment.
  bool bSneakFear = false, bFearStartle = false;
  double SneakPace = 0;
  double StartleAge = 1e6, FearHold = 0;

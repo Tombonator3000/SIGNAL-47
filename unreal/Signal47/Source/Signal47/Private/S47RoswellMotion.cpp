@@ -57,7 +57,7 @@ FS47RoswellContacts FS47RoswellMotion::Apply(FS47TripoCreature& R,const FS47Rosw
    Clip.Fear.Weight=FMath::Clamp(In.Fear,0.,1.); Clip.Fear.Stride=S47SneakFear::Stride(); Clip.Fear.LowCm=S47SneakFear::LowCm();
    Clip.Fear.Flatten=S47SneakFear::Flatten(); Clip.Fear.Hands=S47SneakFear::Hands();
    Clip.Fear.StartleAge=In.StartleAge; Clip.Fear.bStartleLamp=In.bStartleLamp; Clip.Fear.bFreeze=In.bFreeze;
-   Clip.Fear.bSnapLook=S47SneakFear::Look() && !In.bStartleLamp && In.StartleAge<.6;
+   Clip.Fear.bSnapLook=In.bSnapLook;
   }
   R.PlayClips(Clip);
   if (R.Contacts.bValid)

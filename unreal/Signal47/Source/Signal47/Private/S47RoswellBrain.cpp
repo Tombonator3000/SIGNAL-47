@@ -411,11 +411,12 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
   const bool bFresh=Obs.Heard && (QuietFor>1.2 || Distance(Obs.Heard->At,LastSoundAt)>2.);
   if (Obs.Heard) { QuietFor=0; LastSoundAt=Obs.Heard->At; } else QuietFor+=Dt;
   const bool bLampOn=Obs.bLampOnMe && !bLampBefore; bLampBefore=Obs.bLampOnMe;
-  if (Fearful() && bFearStartle && (bFresh || bLampOn) && State!=EState::Flee && State!=EState::Hide)
+  // (a second sound within a second of the first, two sources heard by turns, does not start it again; a lamp always does)
+  if (Fearful() && ((bFresh && StartleAge>1.) || bLampOn) && State!=EState::Flee && State!=EState::Hide)
   {
    StartleAge=0; bStartleLamp=!bFresh; if (bFresh) StartleAt=Obs.Heard->At;
    // .65 to 1.05 s, pseudo-random from its age, so that the brain's own random draws stay as they were
-   FearHold=FMath::Max(FearHold,bStartleLamp?.9:.65+.4*FMath::Frac(FMath::Sin(Age*12.9898)*43758.5453));
+   if (bFearStartle) FearHold=FMath::Max(FearHold,bStartleLamp?.9:.65+.4*FMath::Frac(FMath::Sin(Age*12.9898)*43758.5453));
   }
  }
  if (SearchLeft>=0) MemoryAge=FMath::Min(MemoryAge,1.); // FIELD-CHASE: the ring round the last place keeps it in mind until it gives up

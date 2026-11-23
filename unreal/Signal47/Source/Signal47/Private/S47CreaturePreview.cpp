@@ -171,7 +171,7 @@ void S47CreaturePreview::Start(US47Main* M)
      Pose.StartleAge=T-(bLamp?16.:9.);Pose.bStartleLamp=bLamp;
      Pose.bFreeze=Pose.StartleAge<.9;
     }
-    if(bSound&&T<11.5&&S47SneakFear::Look())Pose.HeadYaw=-.9;
+    if(bSound&&T<11.5&&S47SneakFear::Look()){Pose.HeadYaw=-.9;Pose.bSnapLook=T<9.6;}
    }
    const auto Stepped=Fixture->RoswellMotion.Apply(Worn,Pose,Sd);
    Fixture->Contacts+=int32(Stepped.bLeft)+int32(Stepped.bRight);

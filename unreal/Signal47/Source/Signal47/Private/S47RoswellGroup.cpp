@@ -312,12 +312,15 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   // seizing and leaving as before.
   if (A.Brain.Fearful() && A.Brain.State!=E::Flee && A.Brain.State!=E::Contact)
   {
-   Pose.Fear=1.; Pose.StartleAge=A.Brain.StartleAge; Pose.bStartleLamp=A.Brain.bStartleLamp; Pose.bFreeze=A.Brain.FearHold>0;
+   Pose.Fear=1.; Pose.bFreeze=A.Brain.FearHold>0;
+   // the flinch with s47.alien.SneakFearStartle, the head with s47.alien.SneakFearLook, each on its own
+   if (A.Brain.bFearStartle) { Pose.StartleAge=A.Brain.StartleAge; Pose.bStartleLamp=A.Brain.bStartleLamp; }
    if (S47SneakFear::Look() && !A.Brain.bStartleLamp && A.Brain.StartleAge<2.5)
    {
     const FVector Ear=A.Brain.Eye();
     const double ToSound=FMath::Atan2(A.Brain.StartleAt.X-Ear.X,A.Brain.StartleAt.Z-Ear.Z);
     Pose.HeadYaw=-FMath::Clamp(FMath::UnwindRadians(ToSound-A.Brain.Yaw),-1.,1.);
+    Pose.bSnapLook=A.Brain.StartleAge<.6;
    }
   }
   const auto Contact=A.Motion.Apply(*A.Body,Pose,Dt);
