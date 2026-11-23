@@ -45,7 +45,6 @@ public:
 	void SetVane(double YawDeg);
 	void SetWorkLamp(double Level);
 	// Drawn on the motor bus inspection glass.
-	void DrawBus(double Az, int32 Commands, bool bWarn, double T);
 	UTextureRenderTarget2D* BusTarget() const { return Bus; }
 
 	// the parts of Content/WebData/manifest.json the port reads beside AS47Web (the flood pools and

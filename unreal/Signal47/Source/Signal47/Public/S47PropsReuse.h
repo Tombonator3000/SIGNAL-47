@@ -34,7 +34,6 @@ namespace S47PropsReuse
 	void Stop(US47Main* M);
 	/** How many pieces stand now, and how many lanterns are lit. */
 	SIGNAL47_API int32 PlacedCount();
-	SIGNAL47_API int32 LitCount();
 	/** The table: each row on its place's surface (inside the table top, the cooler lid, the step, the porch plinth beside the
 	 *  doorway, the ramp), clear of what stands there already, a model chain for each kind, the hours of each lantern. */
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

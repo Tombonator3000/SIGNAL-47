@@ -188,7 +188,6 @@ public:
  bool ReadGeiger(int32 Night,double Dt,bool bOut,double Metres);
  // ---- its own file (and the dossier's Visor kind, S47GradePlay.cpp): SHAPE, TAPE, GROUND, GEIGER; MARKS at three kinds from two nights, and no further ----
  enum class EBox : uint8 { Shape, Tape, Ground, Geiger, Count };
- static const TCHAR* BoxLabel(EBox B);
  bool Box(EBox B,int32 Night); // true when the box is newly filled
  bool HasBox(EBox B) const{return BoxN[int32(B)]>0;}
  int32 Kinds() const;

@@ -580,20 +580,6 @@ TArray<FS47Task> FS47Substation::FollowupTasks() const
   {TEXT("File this follow-up once in SARO's control-room shift folder; STATION 01 and Nora remain available"), FollowupFiled()}};
 }
 
-FString FS47Substation::FollowupObjective() const
-{
- if (!Here() || !FollowupAvailable()) return FString();
- if (FollowupFiled()) return FiledResolution == TEXT("verified") ? TEXT("T02 // CONTROLLED FOLLOW-UP FILED. CONTINUE THE STATION 01 CASE") : TEXT("T02 // UNRESOLVED CARD FILED. THE MAIN CASE CONTINUES; A NEW PHYSICAL COMPARISON REMAINS OPTIONAL");
- if (!HasNormalResult()) return TEXT("CALICHE JUNCTION // READ THE JOURNAL, RUN THE ORDINARY CHECK AND COMPARE THE MARKED LAMP FOR A DATED BASELINE");
- if (!ReferenceMatched()) return TEXT("T02 // STAND ON THE WHITE MARK BY THE CULVERT AND MATCH DALE'S SHEET TO THE BANDS, POLE, OUTER CONDUCTORS AND FENCE CORNER");
- if (!bIsolated) return TEXT("T02 // RUN THE ENCLOSED ISOLATION CONTROL AND WATCH ITS INDEPENDENT RESPONSE");
- if (!bBackupExcluded) return TEXT("T02 // TEST THE SEPARATE AUXILIARY FEED; WATCH ITS PULSE RETURN DARK");
- if (!bIndicatorCompared) return TEXT("T02 // COMPARE THE PANEL WINDOW WITH THE INDEPENDENT ISOLATION FLAG");
- if (!bLampObserved) return TEXT("T02 // RETURN TO THE REFERENCE MARK AND OBSERVE THE MARKED LAMP'S SLOW SEQUENCE");
- if (!FollowupVerified()) return TEXT("T02 // EXPOSE ITS OWN REFERENCE PHOTOGRAPH, OR KEEP THE COMPARISON UNRESOLVED");
- return TEXT("T02 // REVIEW THE LOCAL COMPARISON, THEN FILE ITS CARD AND ORIGINAL PHOTOGRAPH AT SARO");
-}
-
 bool FS47Substation::FollowupSelfTest(TArray<FString>& Lines)
 {
  // Pure save-contract fixtures. These do not claim world traversal, observed pixels or exposure.

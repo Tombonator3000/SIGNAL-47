@@ -56,7 +56,6 @@ public:
 	FLinearColor BandColor() const { return BandC; }
 	/** World points along the band across the back and at the two sleeves, a little towards `eye`: five
 	 *  along the chest, then the left and right sleeve. */
-	TArray<FVector> BandPoints(const FVector& Eye) const;
 	/** Where its head is (world). */
 	FVector Head() const;
 

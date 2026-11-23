@@ -344,8 +344,6 @@ public:
 	// TOM-LOCKS-20261117 (S47SaroLocks): the node that swings with the leaf (its hinge), and whether it is swinging now
 	int32 DoorHingeNode(const FString& ItemId) const { const FDoor* D = DoorByItem(ItemId); return D && D->MovedNodes.Num() ? D->MovedNodes[0] : -1; }
 	bool IsDoorSwinging(const FString& ItemId) const { const FDoor* D = DoorByItem(ItemId); return D && D->T0 >= 0; }
-	bool IsDoorLeafSwinging(const UPrimitiveComponent* Part) const; // part of a door leaf still animating
-	bool IsDoorPickProxy(const UPrimitiveComponent* Part) const; // a door's invisible, unmoving pick mesh, not its leaf
 	void CloseAllDoors();
 	TFunction<void(const FString&, bool, const FVector&, bool)> OnDoor; // id, open, where (UE), heavy
 	// Doors.states / restore / set by the door's own id ('east', 'south', 'lab', 'exit', 'records'),

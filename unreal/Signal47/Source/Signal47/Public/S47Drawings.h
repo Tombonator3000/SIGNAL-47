@@ -31,7 +31,6 @@ namespace S47Drawings
 	// The transit record E09A behind the glass at STATION 01: the 1947 plan around the transit,
 	// laid out from where A's footing, B and C's stakes really are at the built station (metres
 	// from the transit, x east and z south; C is only a direction).
-	SIGNAL47_API FString TransitRecord(const FVector2D& A, const FVector2D& B, const FVector2D& C);
 
 	constexpr uint32 PAPER = 0xefe8d6, INK = 0x22372e;
 
@@ -56,7 +55,6 @@ namespace S47Drawings
 	};
 	SIGNAL47_API const FServiceMap& SERVICE_MAP();
 	// E14, the service map as a picture for the case file (a PNG data URL)
-	SIGNAL47_API FString ServiceMap();
 	// serviceMapCanvas: the service map painted on a canvas of SERVICE_MAP's size, for the overlay at
 	// the diner (SS47MapOverlay)
 	SIGNAL47_API void ServiceMapCanvas(FS47Canvas& G);

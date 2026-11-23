@@ -675,13 +675,6 @@ int32 S47PropsReuse::PlacedCount()
 	return N;
 }
 
-int32 S47PropsReuse::LitCount()
-{
-	int32 N = 0;
-	for (const S47PropsReuseLocal::FLamp& L : S47PropsReuseLocal::State.Lamps) N += L.Shown == 1 ? 1 : 0;
-	return N;
-}
-
 bool S47PropsReuse::SelfTest(TArray<FString>& Lines)
 {
 	using namespace S47PropsReuseLocal;
