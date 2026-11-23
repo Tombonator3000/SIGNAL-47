@@ -207,8 +207,9 @@ namespace S47TownSitesLocal
 		S.Parts.Add(Box(0, 0, 28, 15, 6, Grey));                 // x -54 to -26, z 2264.5 to 2279.5
 		S.Words.Add({ S.Sign, 14.06, 0, 4.2, 90, .9 });
 	}
-	// The light over the bingo tables (plan X 1127, Y 522: the sixth of GrangeInside's tubes) that breathes at night (BuildLamps).
-	constexpr int32 GrangeFlickTube = 5;
+	// The light over the bingo tables (plan X 1127, Y 522: the fourth of GrangeInside's tubes, Px outer and Py inner) that breathes at
+	// night (BuildLamps).
+	constexpr int32 GrangeFlickTube = 3;
 	// The hall's inside from its plan, as the school's (SchoolInside): the walker's walls with the doors as gaps, its floors, the
 	// stage and its stairs, the steps and the ramp, the pad, the lights. Site metres; the model stands square (ModelYaw 0: the plan's
 	// +X is the site's +x, its +Y the site's -z). The walls and floors are pasted from the plan's generator, never typed by hand:
