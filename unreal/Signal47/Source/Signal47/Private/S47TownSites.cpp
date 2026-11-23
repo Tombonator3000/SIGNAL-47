@@ -1071,7 +1071,9 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 	for (const FSite& S : Sites())
 	{
 		// (N1110: a landmark is there for good, and says so nowhere.)
-		bNamed &= S.bLandmark ? !S.Sign.Contains(TEXT("TEMP")) && !S.MapName.Contains(TEXT("temp")) && !S.Words.IsEmpty() : S.Sign.EndsWith(TEXT("(TEMP)")) && S.MapName.EndsWith(TEXT("(temp)")) && !S.Words.IsEmpty();
+		// The cemetery V2 hangs its name on the arch itself (S47CemeteryV2, its own text), not in S.Words.
+		const bool bOwnSign = S.Id == TEXT("cemetery") && S47CemeteryV2::On();
+		bNamed &= S.bLandmark ? !S.Sign.Contains(TEXT("TEMP")) && !S.MapName.Contains(TEXT("temp")) && (bOwnSign || !S.Words.IsEmpty()) : S.Sign.EndsWith(TEXT("(TEMP)")) && S.MapName.EndsWith(TEXT("(temp)")) && !S.Words.IsEmpty();
 		bTitled &= !S.Title.IsEmpty() && FChar::IsLower(S.Title[0]) && S.Title.StartsWith(TEXT("the "));
 		for (const FWords& W : S.Words) bWords &= S.bLandmark ? !W.Text.Contains(TEXT("TEMP")) : W.Text.Contains(TEXT("(TEMP)"));
 		for (const FPart& P : S.Parts)
