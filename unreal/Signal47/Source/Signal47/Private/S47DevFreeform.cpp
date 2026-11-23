@@ -1,4 +1,5 @@
 #include "S47DevFreeform.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Aftermath.h"
 #include "S47CalicheAccess.h"
 #include "S47CaseFieldTests.h"
@@ -1399,6 +1400,7 @@ void FS47DevFreeform::StepNatural(double Dt)
 
 // FLERNATT-LENGRE-20261120: the night's line at 08:00, when the night count moves on (FS47FreeformSession::NightOf). The happenings'
 // own "summary" line (what came and was noticed) is written at the same turn; this one adds what the night left the player with.
+static TAutoConsoleVariable<int32> CVarDevSummaryAfterReview(TEXT("s47.dev.SummaryAfterReview"),1,TEXT("LOOP-CASH-20261123: 1 (default): a natural run's night line waits for the session's 08:00 step, so a weekly sheet is in the week it bills. 0: written at the turn at once, as before."));
 void FS47DevFreeform::StepNightSummary()
 {
  auto* F=Session();if(!F)return;
@@ -1412,6 +1414,11 @@ void FS47DevFreeform::StepNightSummary()
  }
  if(ExitAt>0){if(FPlatformTime::Seconds()>=ExitAt){ExitAt=0;FPlatformMisc::RequestExitWithStatus(false,0);}return;}
  if(Now==SummaryNight)return;
+ {
+  const double WaitNow=FPlatformTime::Seconds();if(SummaryWaitFrom<0)SummaryWaitFrom=WaitNow;
+  if(SummaryWaits(CVarDevSummaryAfterReview.GetValueOnGameThread()!=0,F->RulesLive(),F->Day(),F->NextReviewDay(),WaitNow-SummaryWaitFrom))return;
+  SummaryWaitFrom=-1;
+ }
  const int32 Cash=F->Budget(),Taken=F->TimesTaken();
  const double Att=F->Attention?F->Attention->Score():-1.;
  const int32 Tier=F->Attention?F->Attention->Tier():-1;
@@ -1967,6 +1974,8 @@ bool FS47DevFreeform::SelfTest(TArray<FString>& Lines)
  Check(!PutsDownUnread(true,false,true),TEXT("Natural rhythm turned on from F10: an open F10 menu or sheet stays open (Tom 12 Nov)"));
  Check(PutsDownUnread(true,true,true)&&!PutsDownUnread(true,true,false),TEXT("a run nobody plays (-S47NaturalNight) still puts an open sheet down"));
  Check(!PutsDownUnread(false,true,true)&&!PutsDownUnread(false,false,true),TEXT("without Natural rhythm nothing is put down"));
+ Check(SummaryWaits(true,true,8,8,0)&&!SummaryWaits(true,true,8,15,0)&&!SummaryWaits(false,true,8,8,0)&&!SummaryWaits(true,false,8,8,0)&&!SummaryWaits(true,true,8,8,SummaryWaitMax),
+  TEXT("LOOP-CASH: the night line waits for the weekly sheet the 08:00 turn owes (day 8, sheet due day 8), not once it is paid, not with s47.dev.SummaryAfterReview 0 or no rules, and never past its limit"));
  bOk&=FS47DevWaves::SelfTest(Lines); // DEV TOY: the wave shooter's rules ("devWaves:")
  return bOk;
 }
