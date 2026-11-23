@@ -18,6 +18,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "S47Look86.h"
 #include "S47Main.h"
 #include "S47Props.h"
 #include "S47StationDressing.h"
@@ -44,6 +45,13 @@ namespace S47StationLookLocal
 	TAutoConsoleVariable<float> CvGasGlow(TEXT("s47.look.GasExposure.Glow"), 1.f,
 		TEXT("GAS-EXPOSURE: the tubes' own glow and the cooler's at the file's (1) or as before (0), 0..1."));
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
+	// GAS-COOL-20261123 (GAS-STATION-LIFT-02, S47StationLook.h FCool): the shop's cool light and its own photograph, drawn at last
+	TAutoConsoleVariable<float> CvGasCool(TEXT("s47.look.GasCool"), 1.f,
+		TEXT("GAS-COOL-20261123 (GAS-STATION-LIFT-02): the Caliche gas station's shop toward Tom's 1980s photographs: cool white fluorescent tubes and glow, and the shop's own grade drawn at last (a fixed exposure trim and shoulder after the tone pass, less colour, lifted blacks; Config/Props/gas_look.json \"cool\"), 0..1; 0: exactly as d184. Freeform only; the star sky is never graded (SkyKeep) and the camera's exposure is not touched."));
+	TAutoConsoleVariable<float> CvGasCoolLight(TEXT("s47.look.GasCool.Light"), 1.f,
+		TEXT("GAS-COOL: every ceiling tube of the gas station (the shop's and the bay's) shines the file's cool white and its glow is tinted to it (1), or as before (0), 0..1."));
+	TAutoConsoleVariable<float> CvGasCoolGrade(TEXT("s47.look.GasCool.Grade"), 1.f,
+		TEXT("GAS-COOL: the shop's grade drawn at the file's cool values (1: its box given a query-only body so the engine finds the eye in it), or not drawn, as in d184 (0), 0..1."));
 	// (an FString made once: the step asks for the tubes every frame)
 	const FString& TubesId() { static const FString Id(TEXT("gasInsideTubes")); return Id; }
 	const TCHAR* CoolerName = TEXT("CoolerLit"); // the station model's M_CoolerLit (gas_station.py): the reach-in cooler on the back wall
@@ -120,6 +128,22 @@ namespace S47StationLookLocal
 		S.bOverride_VignetteIntensity = true; S.VignetteIntensity = float(L.Vignette);
 		if (bBloom) { S.bOverride_BloomIntensity = true; S.BloomIntensity = float(L.Bloom); }
 	}
+
+	// GAS-COOL-20261123: a grade written to the look material's instance, with the sky kept or not (M_StationLook's SkyKeep, 0 its default)
+	void WriteLook(UMaterialInstanceDynamic* Mid, const FS47StationLook::FLook& L, double SkyKeep)
+	{
+		Mid->SetScalarParameterValue(TEXT("Saturation"), float(L.Saturation));
+		Mid->SetScalarParameterValue(TEXT("Contrast"), float(L.Contrast));
+		Mid->SetVectorParameterValue(TEXT("Gamma"), FLinearColor(L.Gamma));
+		Mid->SetVectorParameterValue(TEXT("Gain"), FLinearColor(L.Gain));
+		Mid->SetVectorParameterValue(TEXT("OffsetShadows"), FLinearColor(L.OffsetShadows));
+		Mid->SetVectorParameterValue(TEXT("GainHighlights"), FLinearColor(L.GainHighlights));
+		Mid->SetScalarParameterValue(TEXT("Grain"), float(L.Grain));
+		Mid->SetScalarParameterValue(TEXT("GrainSize"), float(L.GrainSize));
+		Mid->SetScalarParameterValue(TEXT("Vignette"), float(L.Vignette));
+		Mid->SetScalarParameterValue(TEXT("SkyKeep"), float(SkyKeep));
+	}
+	FLinearColor Lin(const FVector& V) { return FLinearColor(float(V.X), float(V.Y), float(V.Z), 1.f); }
 
 	// The look material, if here: a post-process material after the tone pass with the grade's values as parameters.
 	UMaterialInstanceDynamic* LookMaterial(UObject* Owner, FPostProcessSettings& S, const FS47StationLook::FLook& L)
@@ -215,7 +239,62 @@ bool FS47StationLook::ToggleExposure()
 	return bOn;
 }
 
-bool FS47StationLook::ReadFile(FLook& Out, FOutside& Outside, FString* Error, FExposure* Exposure)
+// GAS-COOL-20261123: the cool block's grade (gas_look.json "cool"; these are its values). Fitted on d184's two pictures against Tom's
+// two targets (the pictures taken back through Carpenter and M_WebTone's ACES fit to the scene's light, the tubes' colour changed, then
+// this grade, with M_StationLook's own HLSL): the middle about (122-131, 94-96, 63-68) against the targets' (130-134, 93-103, 61-80),
+// the 95th percentile about (200-206, 188-193, 163-172) against (200-223, 186-208, 175-197), white no higher than about 215.
+FS47StationLook::FLook FS47StationLook::FCool::Defaults()
+{
+	FLook L;
+	L.Saturation = .88; L.Contrast = .92;
+	L.Gamma = FVector(1.04);
+	L.Gain = FVector(1, .99, .95);               // warm in the mids, as daylight film under tubes and old paint
+	L.OffsetShadows = FVector(.010, .010, .008);  // lifted blacks, a little warm
+	L.GainHighlights = FVector(.86, .87, .90);    // the shoulder: white about .86 of itself and neutral (the tubes white, nothing blown)
+	L.Grain = .35; L.GrainSize = 1.5; L.Vignette = .15; L.Bloom = 0;
+	L.Material.Empty(); // (the shop's volume keeps the file's material; this grade is written to it)
+	return L;
+}
+
+FS47StationLook::FCoolK FS47StationLook::CoolStrength()
+{
+	const double Master = SSL::Unit(SSL::CvGasCool.GetValueOnGameThread());
+	FCoolK K;
+	K.Light = Master * SSL::Unit(SSL::CvGasCoolLight.GetValueOnGameThread());
+	K.Grade = Master * SSL::Unit(SSL::CvGasCoolGrade.GetValueOnGameThread());
+	return K;
+}
+
+void FS47StationLook::SetCoolMaster(double V)
+{
+	SSL::CvGasCool.AsVariable()->Set(float(FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0), ECVF_SetByConsole);
+}
+
+bool FS47StationLook::ToggleCool()
+{
+	const bool bOn = SSL::Unit(SSL::CvGasCool.GetValueOnGameThread()) <= 0;
+	SetCoolMaster(bOn ? 1.0 : 0.0);
+	return bOn;
+}
+
+FS47StationLook::FLook FS47StationLook::CoolGradeAt(const FCool& C, double K)
+{
+	// from the identity (M_StationLook's defaults: nothing changed) to the cool grade
+	const double T = FMath::IsFinite(K) ? FMath::Clamp(K, 0.0, 1.0) : 0.0;
+	const FLook& G = C.Grade;
+	FLook L = G;
+	L.Saturation = FMath::Lerp(1.0, G.Saturation, T);
+	L.Contrast = FMath::Lerp(1.0, G.Contrast, T);
+	L.Gamma = FMath::Lerp(FVector::OneVector, G.Gamma, T);
+	L.Gain = FMath::Lerp(FVector::OneVector, G.Gain, T);
+	L.OffsetShadows = G.OffsetShadows * T;
+	L.GainHighlights = FMath::Lerp(FVector::OneVector, G.GainHighlights, T);
+	L.Grain = G.Grain * T;
+	L.Vignette = G.Vignette * T;
+	return L;
+}
+
+bool FS47StationLook::ReadFile(FLook& Out, FOutside& Outside, FString* Error, FExposure* Exposure, FCool* Cool)
 {
 	auto Fail = [&](const FString& Why) { if (Error) *Error = Why; return false; };
 	// the forecourt's defaults, off until the file says so
@@ -256,6 +335,16 @@ bool FS47StationLook::ReadFile(FLook& Out, FOutside& Outside, FString* Error, FE
 		SSL::Vec(*Ex, TEXT("tube_colour"), E.TubeColour);
 		*Exposure = E;
 	}
+	const TSharedPtr<FJsonObject>* Co = nullptr;
+	if (Cool && J->TryGetObjectField(TEXT("cool"), Co) && Co && Co->IsValid())
+	{
+		FCool C; // the defaults under what the file has
+		SSL::Vec(*Co, TEXT("tube_colour"), C.TubeColour);
+		SSL::Vec(*Co, TEXT("glow_tint"), C.GlowTint);
+		SSL::ReadGrade(*Co, C.Grade);
+		C.SkyKeep = SSL::Num(*Co, TEXT("sky_keep"), C.SkyKeep);
+		*Cool = C;
+	}
 	return true;
 }
 
@@ -290,7 +379,18 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 	FOutside Out;
 	FString Error;
 	Exposure = FExposure();
-	if (!ReadFile(L, Out, &Error, &Exposure)) UE_LOG(LogS47StationLook, Warning, TEXT("S47: station look: %s, the defaults stand"), *Error);
+	Cool = FCool();
+	if (!ReadFile(L, Out, &Error, &Exposure, &Cool)) UE_LOG(LogS47StationLook, Warning, TEXT("S47: station look: %s, the defaults stand"), *Error);
+	// GAS-COOL-20261123: the file's own grade (given back to the material at strength 0) and the cool grade, drawn at the next step (StepCool)
+	FileGrade = L;
+	LookBox = nullptr; LookMid = nullptr;
+	CoolGradeApplied = -1; CoolFor = nullptr; bEyeIn = false;
+	{
+		const FCoolK C = CoolStrength();
+		const FLook& G = Cool.Grade;
+		UE_LOG(LogS47StationLook, Display, TEXT("S47: station look cool: the ceiling tubes shine %s, their glow tinted %s; the shop's grade drawn: saturation %.2f contrast %.2f gamma %s gain %s shadows +%s highlights %s grain %.2f vignette %.2f, the sky kept (SkyKeep %.0f); drawn at light %.2f grade %.2f (s47.look.GasCool)"),
+			*SSL::V3(Cool.TubeColour), *SSL::V3(Cool.GlowTint), G.Saturation, G.Contrast, *SSL::V3(G.Gamma), *SSL::V3(G.Gain), *SSL::V3(G.OffsetShadows), *SSL::V3(G.GainHighlights), G.Grain, G.Vignette, Cool.SkyKeep, C.Light, C.Grade);
+	}
 	// GAS-EXPOSURE-20261123: given to this station's lamps and cooler at the next step (StepExposure)
 	bAppliedOnce = false;
 	{
@@ -315,6 +415,7 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 		P->RegisterComponent();
 		Actor = A;
 		Volume = P;
+		LookBox = Box; LookMid = Mid; // GAS-COOL-20261123
 		GS47LookMid = Mid;
 		GS47LookBuiltAt = FPlatformTime::Seconds();
 		GS47LookReported = false;
@@ -348,13 +449,16 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 {
 	// Cheap every frame: the strength (four cvars) and the tubes' mesh; the work only when one of them, or the station, changed.
 	const FExposureK K = bFree ? ExposureStrength() : FExposureK();
+	// GAS-COOL-20261123: and the cool light's strength (s47.look.GasCool times .Light)
+	const double CoolK = bFree ? CoolStrength().Light : 0.0;
 	UStaticMeshComponent* Tubes = AS47Props::PlacedMesh(SSL::TubesId());
 	// (and whether the cooler's instance is still the one on the station: another system may set that slot's material later)
 	const UMaterialInstanceDynamic* Own = CoolerMid.Get();
 	const bool bCoolerKept = !Own || !Station || (CoolerSlot != INDEX_NONE && Station->GetMaterial(CoolerSlot) == Own);
-	if (bAppliedOnce && K == Applied && Tubes == TubesFor.Get() && Station == StationFor.Get() && bCoolerKept) return;
+	if (bAppliedOnce && K == Applied && CoolK == CoolLightApplied && Tubes == TubesFor.Get() && Station == StationFor.Get() && bCoolerKept) return;
 	bAppliedOnce = true;
 	Applied = K;
+	CoolLightApplied = CoolK;
 	TubesFor = Tubes;
 	StationFor = Station;
 
@@ -363,15 +467,23 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 	const float Lamp = G.Lamp, CoolerLamp = G.CoolerLamp, Glow = G.Glow, CoolerGlow = G.CoolerGlow, ColourK = G.ColourK;
 	const FLinearColor Tube(float(E.TubeColour.X), float(E.TubeColour.Y), float(E.TubeColour.Z));
 	const FBox Room = SSL::Room();
-	int32 NTubes = 0, NCooler = 0, NKept = 0;
+	// GAS-COOL-20261123: every ceiling tube (the shop's and the bay's, one glow material between them) toward the cool white, the glow
+	// tinted to it; at 0 the colour each had before and the glow white (the file's)
+	const float CoolF = float(CoolK);
+	const FLinearColor CoolTube = SSL::Lin(Cool.TubeColour);
+	const FLinearColor GlowTint = CoolF > 0.f ? FLinearColor::White + (SSL::Lin(Cool.GlowTint) - FLinearColor::White) * CoolF : FLinearColor::White;
+	int32 NTubes = 0, NCooler = 0, NKept = 0, NBay = 0;
 	// The shop's lamps: the ceiling tubes down and toward the tubes' own colour, the cooler's lamp with its glow; the bay's lamps and
-	// the storefront's spill on the pavement as the file has them
-	const bool bTubes = Tubes && AS47Props::SetLitLook(SSL::TubesId(), Glow,
+	// the storefront's spill on the pavement as the file has them (the bay's tubes cool with the shop's, under GasCool)
+	const bool bTubes = Tubes && AS47Props::SetLitLook(SSL::TubesId(), Glow, GlowTint,
 		[&](const FVector& At, const FVector& Facing, const FLinearColor& File, float& Gain, FLinearColor& Colour)
 		{
-			if (!Room.IsInsideOrOn(At)) { ++NKept; return; }
-			if (SSL::Down(Facing)) { Gain = Lamp; Colour = File + (Tube - File) * ColourK; ++NTubes; }
-			else { Gain = CoolerLamp; ++NCooler; }
+			const bool bRoom = Room.IsInsideOrOn(At), bDown = SSL::Down(Facing);
+			if (!bRoom && !bDown) { ++NKept; return; }
+			if (!bDown) { Gain = CoolerLamp; ++NCooler; return; }
+			if (bRoom) { Gain = Lamp; Colour = File + (Tube - File) * ColourK; ++NTubes; }
+			else ++NBay;
+			if (CoolF > 0.f) { Colour = Colour + (CoolTube - Colour) * CoolF; Colour.A = 1.f; }
 		});
 	// The cooler's glow on the station's own mesh (its imported material, made a dynamic instance only once it is needed: at strength
 	// 0 the station keeps its own material untouched)
@@ -400,10 +512,69 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 		}
 	}
 	if (D) D->SetVectorParameterValue(TEXT("EmissiveFactor"), CoolerBase * CoolerGlow);
-	UE_LOG(LogS47StationLook, Display, TEXT("S47: station look exposure given: lamps %.2f colour %.2f glow %.2f; %d ceiling tubes at %.2f of their lumens, %.2f of the way to %s, %d cooler lamp at %.2f, %d kept as the file has them (bay, storefront); the tubes' glow %.2f, the cooler's %.2f (%s)%s"),
-		K.Lamps, K.Colour, K.Glow, NTubes, Lamp, ColourK, *SSL::V3(E.TubeColour), NCooler, CoolerLamp, NKept, Glow, CoolerGlow,
+	UE_LOG(LogS47StationLook, Display, TEXT("S47: station look exposure given: lamps %.2f colour %.2f glow %.2f; %d ceiling tubes at %.2f of their lumens, %.2f of the way to %s, %d cooler lamp at %.2f, %d bay tubes and %d storefront lamps at the file's lumens; the tubes' glow %.2f, the cooler's %.2f (%s); cool light %.2f: every tube %.2f of the way to %s, the glow tinted %s (s47.look.GasCool)%s"),
+		K.Lamps, K.Colour, K.Glow, NTubes, Lamp, ColourK, *SSL::V3(E.TubeColour), NCooler, CoolerLamp, NBay, NKept, Glow, CoolerGlow,
 		D ? TEXT("its own instance") : CoolerGlow != 1.f ? TEXT("NOT found on the station") : TEXT("its own material"),
+		CoolK, CoolK, *SSL::V3(Cool.TubeColour), *FString::Printf(TEXT("%.3f %.3f %.3f"), GlowTint.R, GlowTint.G, GlowTint.B),
 		bTubes ? TEXT("") : Tubes ? TEXT("; gasInsideTubes is not lit") : TEXT("; no gasInsideTubes yet"));
+}
+
+void FS47StationLook::StepCool(bool bFree)
+{
+	// Cheap every frame: the strength (three cvars) and the volume; the work only when one of them changed.
+	const double K = bFree ? CoolStrength().Grade : 0.0;
+	UPostProcessComponent* P = Volume.Get();
+	UBoxComponent* B = LookBox.Get();
+	if (K != CoolGradeApplied || P != CoolFor.Get())
+	{
+		// (drawn before on this very volume: what to give back at 0; a new volume has the file's grade and no body already)
+		const bool bWasOn = CoolGradeApplied > 0 && P && P == CoolFor.Get();
+		CoolGradeApplied = K;
+		CoolFor = P;
+		const bool bDraw = K > 0;
+		if (P && B && (bDraw || bWasOn))
+		{
+			// The engine finds the eye in the box only through a body (S47StationLook.h): one that only answers queries, and answers no
+			// channel, so no trace, sweep, overlap, step or walk ever meets it; none at 0, as d184 had it (nothing drawn).
+			const ECollisionEnabled::Type Want = bDraw ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision;
+			if (B->GetCollisionEnabled() != Want)
+			{
+				B->SetCanEverAffectNavigation(false);
+				B->SetGenerateOverlapEvents(false);
+				B->SetCollisionResponseToAllChannels(ECR_Ignore);
+				B->SetCollisionEnabled(Want);
+				B->RecreatePhysicsState();
+			}
+			// The grade on the look material: the cool one at this strength with the sky kept, or the file's back as it was
+			if (UMaterialInstanceDynamic* D = LookMid.Get()) SSL::WriteLook(D, bDraw ? CoolGradeAt(Cool, K) : FileGrade, bDraw ? Cool.SkyKeep : 0.0);
+			// The game's bloom (none; M_WebTone draws it only in Bodycam) while drawn, the file's override back at 0
+			P->Settings.bOverride_BloomIntensity = !bDraw;
+			const FLook L = CoolGradeAt(Cool, K);
+			UE_LOG(LogS47StationLook, Display, TEXT("S47: station look cool grade %.2f: %s; saturation %.2f contrast %.2f gamma %s gain %s shadows +%s highlights %s grain %.2f vignette %.2f, SkyKeep %.0f; the box %s a body (%s)"),
+				K, bDraw ? TEXT("drawn in the shop") : TEXT("not drawn, as d184"), L.Saturation, L.Contrast, *SSL::V3(L.Gamma), *SSL::V3(L.Gain), *SSL::V3(L.OffsetShadows), *SSL::V3(L.GainHighlights),
+				L.Grain, L.Vignette, bDraw ? Cool.SkyKeep : 0.0, B->BodyInstance.IsValidBodyInstance() ? TEXT("has") : TEXT("has no"), LookMid.IsValid() ? TEXT("look material on") : TEXT("no look material: nothing to draw"));
+		}
+	}
+	// The eye's way into the box and out, logged while the grade is drawn (for the F10 pictures): the eye in the box's own terms
+	AS47Web* W = M ? M->Web.Get() : nullptr;
+	if (K > 0 && B && W)
+	{
+		const APlayerController* PC = W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr;
+		if (PC && PC->PlayerCameraManager)
+		{
+			const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
+			const FVector Local = B->GetComponentTransform().InverseTransformPosition(Eye);
+			const FVector Ext = B->GetUnscaledBoxExtent();
+			const bool bIn = FMath::Abs(Local.X) <= Ext.X && FMath::Abs(Local.Y) <= Ext.Y && FMath::Abs(Local.Z) <= Ext.Z;
+			if (bIn != bEyeIn)
+			{
+				bEyeIn = bIn;
+				UE_LOG(LogS47StationLook, Display, TEXT("S47: station look cool: the eye %s the shop's box at %s (the grade drawn at %.2f there, the box %s a body)"),
+					bIn ? TEXT("came into") : TEXT("left"), *Eye.ToString(), K, B->BodyInstance.IsValidBodyInstance() ? TEXT("with") : TEXT("WITHOUT"));
+			}
+		}
+	}
+	else bEyeIn = false;
 }
 
 void FS47StationLook::Step()
@@ -415,6 +586,7 @@ void FS47StationLook::Step()
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSL::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetOn(bFree);
 	StepExposure(BuiltFor.Get(), bFree);
+	StepCool(bFree);
 	if (!GS47LookReported && GS47LookBuiltAt > 0 && FPlatformTime::Seconds() - GS47LookBuiltAt > 25.0)
 	{
 		GS47LookReported = true;
@@ -493,6 +665,7 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 	// ... and the lamps it picks in town.json's gasInsideTubes: on the station's own pivot (so the room's box is in their terms), the
 	// ceiling tubes in the room shining down, one lamp in the room shining out (the cooler's), the rest (the bay, the storefront's
 	// spill on the pavement) outside it and kept
+	FVector FileTint(1, .94, .74); // (GAS-COOL-20261123: the tubes' emissive_tint, read below)
 	{
 		FString Town;
 		TSharedPtr<FJsonObject> T;
@@ -513,6 +686,7 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 		const TArray<TSharedPtr<FJsonValue>>* Lamps = nullptr;
 		if (Tubes.IsValid() && Tubes->TryGetObjectField(TEXT("lit"), Lit) && Lit && Lit->IsValid() && (*Lit)->TryGetArrayField(TEXT("lights"), Lamps))
 		{
+			SSL::Vec(*Lit, TEXT("emissive_tint"), FileTint);
 			const FBox Room = SSL::Room();
 			for (const TSharedPtr<FJsonValue>& V : *Lamps)
 			{
@@ -527,6 +701,36 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bPivot && NTubes >= 4 && NCooler == 1 && NKept >= 2, FString::Printf(TEXT("exposure picks in town.json's gasInsideTubes (%s the station's pivot): %d ceiling tubes in the shop, %d cooler lamp, %d kept (bay, storefront)"),
 			bPivot ? TEXT("on") : TEXT("NOT on"), NTubes, NCooler, NKept));
+	}
+	// GAS-COOL-20261123: the tubes' light near white with the mercury green on top; their glow over the file's tint near white too; the
+	// drawn grade sane, the identity at strength 0, white under the shoulder and neutral (nothing blown), black lifted a little (through
+	// M_StationLook's own HLSL, FS47Look86::Shade), and the sky kept across the whole of the box's soft edge
+	{
+		FLook L2;
+		FOutside O2;
+		FCool C;
+		const bool bCool = ReadFile(L2, O2, nullptr, nullptr, &C);
+		const FVector& T = C.TubeColour;
+		Check(bCool && VecIn(T, .8, 1) && T.Y >= T.X && T.Y >= T.Z && FMath::Abs(T.X - T.Z) <= .08,
+			FString::Printf(TEXT("cool: the ceiling tubes shine %s (near white, green on top, red and blue within .08: cool white fluorescent as daylight film sees it)"), *SSL::V3(T)));
+		const FVector Glow = FileTint * C.GlowTint;
+		const double GMax = FMath::Max(Glow.GetMax(), 1e-6);
+		Check(VecIn(C.GlowTint, .5, 1.6) && Glow.GetMin() / GMax >= .85 && Glow.Y >= Glow.X && Glow.Y >= Glow.Z,
+			FString::Printf(TEXT("cool: the tubes' glow %s over town.json's emissive_tint %s gives %s (near white, green on top)"), *SSL::V3(C.GlowTint), *SSL::V3(FileTint), *SSL::V3(Glow)));
+		const FLook G = CoolGradeAt(C, 1), Z = CoolGradeAt(C, 0);
+		Check(Sane(G) && Z.Saturation == 1 && Z.Contrast == 1 && Z.Gamma == FVector::OneVector && Z.Gain == FVector::OneVector && Z.OffsetShadows.IsZero()
+			&& Z.GainHighlights == FVector::OneVector && Z.Grain == 0 && Z.Vignette == 0,
+			FString::Printf(TEXT("cool: the drawn grade sane (saturation %.2f contrast %.2f gain %s highlights %s grain %.2f vignette %.2f), the identity at strength 0"),
+				G.Saturation, G.Contrast, *SSL::V3(G.Gain), *SSL::V3(G.GainHighlights), G.Grain, G.Vignette));
+		FS47Look86::FParams P;
+		P.Saturation = G.Saturation; P.Contrast = G.Contrast; P.Gamma = G.Gamma; P.Gain = G.Gain; P.OffsetShadows = G.OffsetShadows; P.GainHighlights = G.GainHighlights;
+		const FVector White = FS47Look86::Shade(P, FVector::OneVector), Black = FS47Look86::Shade(P, FVector::ZeroVector);
+		Check(White.GetMax() <= .92 && White.GetMin() >= .75 && White.GetMax() - White.GetMin() <= .03 && Black.GetMin() >= .02 && Black.GetMax() <= .12,
+			FString::Printf(TEXT("cool: white drawn %.0f %.0f %.0f of 255 (under the shoulder, neutral: nothing blown), black %.0f %.0f %.0f (lifted a little)"),
+				White.X * 255, White.Y * 255, White.Z * 255, Black.X * 255, Black.Y * 255, Black.Z * 255));
+		Check(C.SkyKeep >= 100, FString::Printf(TEXT("cool: SkyKeep %.0f: the sky dome left as it came in down to a blend weight of %.4f (the star sky never graded)"), C.SkyKeep, .5 / FMath::Max(C.SkyKeep, 1e-6)));
+		const FCoolK K = CoolStrength();
+		Check(In(K.Light, 0, 1) && In(K.Grade, 0, 1), FString::Printf(TEXT("cool drawn now at light %.2f grade %.2f (s47.look.GasCool and its two, 0..1)"), K.Light, K.Grade));
 	}
 	// load-if-present: either way is a pass; the line says which
 	Lines.Add(FString::Printf(TEXT("PASS station look: look material %s"), L.Material.IsEmpty() ? TEXT("not named (Unreal's settings only)")

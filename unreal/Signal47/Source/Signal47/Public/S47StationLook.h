@@ -27,6 +27,16 @@ class UStaticMeshComponent;
 // effect the day the tonemapper runs, or through a look material (gas_look.json "material", a post-process material after the
 // tone pass; loaded only if present and given the same values as parameters). The volume, the box and the data are the same
 // either way; the log says which case it is.
+//
+// GAS-COOL-20261123 (GAS-STATION-LIFT-02), found in d184's pictures (pure 0 and 255 in the shop, where this grade cannot write
+// them) and in the engine (UE 5.8 PostProcessComponent.cpp EncompassesPoint): a bounded volume whose shape has no collision is
+// never drawn. Its parent's GetAllPhysicsObjects gives one null entry, not none, so the distance is FLT_MAX (the 25 s check's
+// "distance 340282346638528859811704183484516925440 cm") and World.cpp DoPostProcessVolume weighs it 0. The shop's grade and the
+// forecourt's have not drawn since UE 5.8 (the town remodel's exposure boxes neither). s47.look.GasCool's Grade gives the shop's box
+// a query-only body that answers no channel, so the engine finds the eye in it; at 0 the box has none, exactly as d184 drew it
+// (nothing). The game's camera exposure is manual and fixed (S47Web.cpp: AEM_Manual, no eye adaptation), so the room's exposure
+// holds by itself; what the shop needs is its own fixed trim, which is the grade's gain and shoulder after the tone pass, with the
+// sky dome kept (SkyKeep): no exposure bias (pre-exposure would dim the star sky through the window).
 class SIGNAL47_API FS47StationLook
 {
 public:
@@ -82,9 +92,41 @@ public:
 	/** s47.look.GasExposure set (0..1; F10's before and after lines), and turned between 0 and 1: true when now on. Nothing saved. */
 	static void SetExposureMaster(double V);
 	static bool ToggleExposure();
+	/** GAS-COOL-20261123 (GAS-STATION-LIFT-02: the tubes and the ceiling still warm yellow-orange against Tom's targets, the ceiling
+	 *  by the tubes blown, the d184 pictures nearly unchanged): the shop's cool fluorescent light and its own photograph, in the
+	 *  file's "cool" object; the defaults are its values.
+	 *    TubeColour: the colour every ceiling tube of gasInsideTubes shines (the shop's and the bay's; the cooler and the storefront's
+	 *      spill keep theirs): cool white fluorescent as daylight film sees it, near white with the mercury green;
+	 *    GlowTint: per channel over the tubes' own glow (the file's emissive_tint [1, .94, .74] times this, about [.92, 1, .96]);
+	 *    Grade: the shop's grade drawn at last (see the note above): a film tint warm in the mids and neutral at the top, the shoulder
+	 *      under white (no blown ceiling), lifted blacks, less colour and contrast, a little grain and vignette;
+	 *    SkyKeep: M_StationLook's SkyKeep, which leaves the sky dome exactly as it came in when over 0.5. Unreal blends a volume's
+	 *      material parameters from the material's defaults (SkyKeep 0) by the blend weight, so it is large: the sky is kept down to a
+	 *      weight of 1/(2 SkyKeep) at the box's soft edge, where the rest of the grade is all but gone. */
+	struct FCool
+	{
+		FVector TubeColour = FVector(.92, 1, .90);
+		FVector GlowTint = FVector(.92, 1.064, 1.297);
+		FLook Grade = Defaults();
+		double SkyKeep = 1000;
+		static FLook Defaults();
+	};
+	/** How much of FCool is drawn now, 0..1 each: s47.look.GasCool times s47.look.GasCool.Light and .Grade. */
+	struct FCoolK
+	{
+		double Light = 0, Grade = 0;
+		bool operator==(const FCoolK& O) const { return Light == O.Light && Grade == O.Grade; }
+	};
+	static FCoolK CoolStrength();
+	/** s47.look.GasCool set (0..1; F10's lines), and turned between 0 and 1: true when now on. Nothing saved. */
+	static void SetCoolMaster(double V);
+	static bool ToggleCool();
+	/** The grade drawn at a strength: the identity (Unreal's neutral, M_StationLook's defaults) at 0, Cool.Grade at 1. */
+	static FLook CoolGradeAt(const FCool& C, double K);
 	/** Config/Props/gas_look.json read over the defaults: the flat keys are the shop's grade, "exterior" the forecourt's, "exposure"
-	 *  the shop's light (when asked for). False when it does not read (all keep the defaults; the forecourt off). */
-	static bool ReadFile(FLook& Out, FOutside& Outside, FString* Error = nullptr, FExposure* Exposure = nullptr);
+	 *  the shop's light, "cool" its cool light and drawn grade (when asked for). False when it does not read (all keep the defaults;
+	 *  the forecourt off). */
+	static bool ReadFile(FLook& Out, FOutside& Outside, FString* Error = nullptr, FExposure* Exposure = nullptr, FCool* Cool = nullptr);
 	/** The box in the station model's terms (Unreal cm, relative to the station's pivot) for a look: its min and max corners. */
 	static void BoxOf(const FLook& L, FVector& Min, FVector& Max);
 	/** The file reads (or the defaults stand, said so); every value in a sane range; the box inside the shop, pulled in from the
@@ -114,4 +156,17 @@ private:
 	int32 CoolerSlot = INDEX_NONE;
 	/** Every frame, cheap: gives the lamps and the cooler the look when the strength or the tubes changed (in Story, none). */
 	void StepExposure(UStaticMeshComponent* Station, bool bFree);
+
+	// GAS-COOL-20261123: the file's cool block and its grade (read at the build), the shop's box, its material and the file's own grade
+	// (given back at strength 0), what was drawn last and for which volume, and whether the eye was in the box (logged when it changes)
+	FCool Cool;
+	FLook FileGrade;
+	TWeakObjectPtr<UBoxComponent> LookBox;
+	TWeakObjectPtr<UMaterialInstanceDynamic> LookMid;
+	double CoolLightApplied = 0;
+	double CoolGradeApplied = -1;
+	TWeakObjectPtr<UPostProcessComponent> CoolFor;
+	bool bEyeIn = false;
+	/** Every frame, cheap: the drawn grade when s47.look.GasCool.Grade or the volume changed; the eye's way in and out logged. */
+	void StepCool(bool bFree);
 };
