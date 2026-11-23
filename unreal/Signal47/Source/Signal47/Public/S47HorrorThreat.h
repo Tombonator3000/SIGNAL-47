@@ -64,7 +64,6 @@ public:
  static const TArray<TPair<int32, int32>>& Edges();
  static const TCHAR* StateName(EState In);
  static bool SelfTest(TArray<FString>& Lines);
- bool NativeSelfTest(TArray<FString>& Lines); // opt-in isolated native collision/bounds probe
 
 private:
  struct FParts;

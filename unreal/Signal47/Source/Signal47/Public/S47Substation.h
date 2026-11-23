@@ -56,7 +56,6 @@ public:
  FS47Doc FollowupDocument(bool bIncludePhoto = false) const;
  FS47Doc FiledFollowupDocument(bool bIncludePhoto = false) const;
  TArray<FS47Task> FollowupTasks() const;
- FString FollowupObjective() const;
  // SC02 arc at the bus-support insulators (S47SubstationArc.cpp, unreal/NIAGARA_FORSLAG.md). Runtime only, never saved.
  struct FArcGate { bool bMeeting = false, bThreatActive = false, bAppeared = false, bWasAppeared = false, bSeen = false, bNormalResult = false, bChecking = false, bFollowup = false, bSpent = false; };
  static constexpr double ArcDuration = 1.2;

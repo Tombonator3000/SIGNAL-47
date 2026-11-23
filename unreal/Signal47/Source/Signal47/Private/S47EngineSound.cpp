@@ -291,25 +291,6 @@ void FS47EngineSound::Crank(double Secs)
 	if (Audio) Audio->EngineCrank(float(Secs));
 }
 
-void FS47EngineSound::Solenoid(const TArray<double>& Secs, double K)
-{
-	const double T = Now();
-	Out.CancelScheduledValues(T);
-	Out.SetTargetAtTime(Master(), T, 0.02);
-	if (!Audio || !Audio->Ctx.IsValid() || !Audio->SfxBus.IsValid() || !Audio->NoiseBuffer().IsValid()) return;
-	FS47AudioContext::FBatch B(*Audio->Ctx);
-	if (!SolenoidOut.IsValid())
-	{
-		SolenoidOut = Audio->Ctx->CreateGain();
-		SolenoidOut->Connect(Audio->SfxBus);
-	}
-	SolenoidOut->Gain.SetValue(Out.Value(T));
-	const double At = Audio->Ctx->CurrentTime();
-	TArray<double> Times;
-	for (const double S : Secs) Times.Add(At + S);
-	S47EngineSound::SolenoidClicks(Audio->Ctx.ToSharedRef(), SolenoidOut, Audio->NoiseBuffer(), Times, K);
-}
-
 void FS47EngineSound::Restart()
 {
 	if (!bEng) { Start(); return; }

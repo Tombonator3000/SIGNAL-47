@@ -126,21 +126,6 @@ void FS47ThirdFigure::Light(const FLinearColor& Lit, const FLinearColor& Amb, co
 
 void FS47ThirdFigure::SetFade(double K) { FadeK = FMath::Clamp(K, 0.0, 1.0); Show(); }
 
-TArray<FVector> FS47ThirdFigure::BandPoints(const FVector& Eye) const
-{
-	static const double Local[7][2] = { { -0.2, 1.2 }, { -0.1, 1.2 }, { 0, 1.2 }, { 0.1, 1.2 }, { 0.2, 1.2 }, { -0.32, 1.18 }, { 0.32, 1.18 } };
-	const FQuat Q = S47Three::Euler(0, YawV, 0);
-	TArray<FVector> Out;
-	for (const auto& L : Local)
-	{
-		FVector P = Q.RotateVector(FVector(L[0], L[1], 0.16)) + Pos;
-		FVector V = Eye - P; V.Y = 0;
-		P += V.GetSafeNormal() * 0.14;
-		Out.Add(P);
-	}
-	return Out;
-}
-
 FVector FS47ThirdFigure::Head() const { return S47Three::Euler(0, YawV, 0).RotateVector(FVector(0, 1.6, 0)) + Pos; }
 
 // ---------- FRAME 03 ----------

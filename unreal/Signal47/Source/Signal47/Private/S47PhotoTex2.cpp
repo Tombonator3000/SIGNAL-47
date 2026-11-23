@@ -51,8 +51,6 @@ namespace S47PhotoTex2Local
 }
 
 int32 S47PhotoTex2::RowCount() { return UE_ARRAY_COUNT(S47PhotoTex2Local::Rows); }
-const TCHAR* S47PhotoTex2::OldPath(int32 Row) { return S47PhotoTex2Local::Rows[Row].Old; }
-const TCHAR* S47PhotoTex2::NewPath(int32 Row) { return S47PhotoTex2Local::Rows[Row].New; }
 
 int32 S47PhotoTex2::Dress(AS47Web* W)
 {

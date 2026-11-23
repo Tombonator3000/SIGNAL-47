@@ -83,7 +83,6 @@ public:
 	/** The starter turning the engine over for secs (it is dead). */
 	void Crank(double Secs = 1.2);
 	/** The key with the engine dead and the battery gone with it: only the solenoid's clicks. */
-	void Solenoid(const TArray<double>& Secs, double K = 1);
 	/** It catches after a stall: the engine note comes back with a little surge. */
 	void Restart();
 	/** Every frame: rolling noise for the surface under the truck, the speed in m/s and the

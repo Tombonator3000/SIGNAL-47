@@ -14,6 +14,4 @@ namespace S47PhotoTex2
 	SIGNAL47_API int32 Dress(AS47Web* W);
 	// The old material path and the instance that replaces it (the table, for the self-test and the report).
 	SIGNAL47_API int32 RowCount();
-	SIGNAL47_API const TCHAR* OldPath(int32 Row);
-	SIGNAL47_API const TCHAR* NewPath(int32 Row);
 }
