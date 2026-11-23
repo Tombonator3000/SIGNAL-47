@@ -314,6 +314,14 @@
   "full_uv": true,
   "complex_collision": true
  },
+ "caliche_grange": {
+  "category": "Town",
+  "own": "caliche_grange/s47_caliche_grange.glb",
+  "title": "Caliche Grange hall",
+  "nanite": false,
+  "full_uv": true,
+  "complex_collision": true
+ },
  "gas_station": {
   "category": "Town",
   "own": "gas_station/s47_gas_station.glb",
