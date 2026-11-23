@@ -2,6 +2,11 @@
 
 **Status:** Under arbeid · **Gjelder:** Caliche og nye steder i Freeform, Unreal-utgaven · **Sist kontrollert:** 23. november 2026
 
+
+## Fast regel (Tom 23. nov kl. 21:20): ingen eksisterende bygninger slettes
+
+Verktøyene lager bare nytt: tomme tomter, gater og murer mellom husene, og nye steder som Ladera. Alle bygg som står i dag (kinoen, radiostasjonen, Feed & Seed, sheriffkontoret, bensinstasjonen, motellet, kirken, skolen, Grange, husene i Caliche) står urørt. Alt ligger bak `s47.townmap.Enable` (0 = byen som i 0.9.193). Skal et eksisterende bygg en dag lages av verktøyene, skjer det ett om gangen, bare når Tom sier ja, og det gamle ligger bak en bryter.
+
 ## Målet
 
 Tom 23. nov kl. 21: lag verktøy for byen slik Epic beskriver Mont-Saint-Michel-prosjektet, og gjennomfør planen i natt til 08:00. I artikkelen modellerte ikke AI-en scenen. Den hjalp til med å lage en verktøysamling (veier, terrasser, trapper, bygg med fasadegrammatikk, murer med åpninger) som styres av linjer fra et vektorkart. Designeren flytter en gangvei, hever en terrasse eller kobler om en trapp og spiller med en gang, uten ny modellering eller import. «Gi den mer å gjøre enn du tror den klarer.»
