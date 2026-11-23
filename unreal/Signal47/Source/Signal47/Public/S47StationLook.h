@@ -47,6 +47,17 @@ class UStaticMeshComponent;
 // night sky); the sphere is pulled in from 42 m with a 28 m blend (to 70 m: into 1420 AM across the street and the sheriff's
 // office) to 24 m with an 8 m blend, on the forecourt and the road; the vignette from 0.32 to 0.2, as it comes and goes with the
 // sphere. The town remodel's exposure boxes use GiveBody too (S47TownRemodel, s47.look.PPCinema, PPFeed, PPSheriff).
+//
+// FORECOURT-HANDOVER-20261123 (review of ef3dcc78d): the shop's box lies inside the forecourt's sphere, and UE 5.8 adds the look
+// material of every volume the eye is in (World.cpp DoPostProcessVolume, the lower priority first; Priority orders them, it does not
+// pick one). Two instances of one blendable material at one blendable location and priority are drawn as one, the later lerping the
+// earlier's parameters by its weight (MaterialInstance.cpp FindExistingBlendablePostProcessNode), so with M_StationLook on both the
+// shop's weight 1 did overwrite the forecourt's values; with any other material on either they would stack (the forecourt's warm
+// gain, lifted black, grain and vignette over the shop's cool grade, and Tom's target_room lost). So the forecourt now hands over by
+// itself: every frame its look material's weight is 1 less the shop's box's own weight for the eye, as the engine finds it
+// (EngineWeight: the same EncompassesPoint distance and blend), so in the shop only the shop's grade is drawn, at the door the two
+// cross over within the shop's blend with no pop, and the two weights never sum over 1. Without the shop's body (s47.look.GasCool 0,
+// or its .Grade 0) the shop's weight is 0 and the forecourt is drawn as before; at s47.look.PPForecourt 0 its weight stays 1, unused.
 class SIGNAL47_API FS47StationLook
 {
 public:
@@ -146,6 +157,19 @@ public:
 	 *  and no channel (no trace, sweep, overlap, step or walk ever meets it); false: none (the volume is never drawn, as before). The
 	 *  physics state is remade only when the collision setting changes. */
 	static void GiveBody(UPrimitiveComponent* Shape, bool bBody);
+	/** FORECOURT-HANDOVER-20261123: the weight UE 5.8 gives a post-process volume for an eye, as World.cpp DoPostProcessVolume finds it:
+	 *  0 when off (bEnabled, ShouldRender), its BlendWeight when unbound, else its BlendWeight inside its shape, down to 0 over its
+	 *  BlendRadius outside, 0 when the engine finds no distance (no body). Null: 0. Our code allocates nothing (the engine's own
+	 *  EncompassesPoint makes the one small array it makes for its own pass, and only within the blend's reach). */
+	static double EngineWeight(UPostProcessComponent* P, const FVector& EyeUE);
+	/** The same for a bounded volume from its parts, Distance as EncompassesPoint gives it (FLT_MAX without a body). */
+	static double EngineWeightAt(double BlendWeight, double BlendRadius, double Distance);
+	/** The forecourt's look material's weight for the shop's box's weight for the eye: 1 less it (1 with no shop, 0 in it). */
+	static double ForecourtShare(double ShopWeight);
+	/** For F10 and the self-test: this eye's engine weight of the shop's box and of the forecourt's sphere (EngineWeight), the forecourt's
+	 *  look material's weight as the last step gave it, and the forecourt as drawn (its weight times that). */
+	struct FHandOver { bool bShop = false, bForecourt = false; double Shop = 0, Forecourt = 0, Share = 1, ForecourtDrawn = 0; };
+	static FHandOver HandOver(const FVector& EyeUE);
 	/** The grade drawn at a strength: the identity (Unreal's neutral, M_StationLook's defaults) at 0, Cool.Grade at 1. */
 	static FLook CoolGradeAt(const FCool& C, double K);
 	/** Config/Props/gas_look.json read over the defaults: the flat keys are the shop's grade, "exterior" the forecourt's, "exposure"
@@ -203,6 +227,10 @@ private:
 	int32 ForecourtApplied = -1;
 	TWeakObjectPtr<UPostProcessComponent> ForecourtFor;
 	bool bEyeInOut = false;
-	/** Every frame, cheap: the forecourt's body and its sky kept when s47.look.PPForecourt or the volume changed. */
+	// FORECOURT-HANDOVER-20261123: where the hand-over to the shop stood last (0 the forecourt whole, 1 crossing over, 2 the shop alone;
+	// logged when it changes)
+	int32 HandOverState = 0;
+	/** Every frame, cheap: the forecourt's body and its sky kept when s47.look.PPForecourt or the volume changed; and its look
+	 *  material's weight handed over to the shop's box for the eye (FORECOURT-HANDOVER-20261123). */
 	void StepForecourt(bool bFree);
 };

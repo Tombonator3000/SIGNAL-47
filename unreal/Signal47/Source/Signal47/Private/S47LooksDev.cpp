@@ -68,16 +68,20 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  {
   // Each view three times: before both (d184's before), d184's after (the exposure only) and GAS-COOL's (the exposure and the cool), so
   // the sweep gives aisles 000-002 and counter 003-005 and ends on both on (the defaults). (LOOK-VOLUMES-20261123: the forecourt's
-  // sphere reaches into the shop; it is off in the two d184 lines, on in the cool one, as the defaults are.)
+  // sphere reaches into the shop; it is off in the two d184 lines, on in the cool one, as the defaults are. FORECOURT-HANDOVER-20261123:
+  // in the cool line the forecourt hands over to the shop's box, so the room is the shop's grade alone, as Tom's targets; each line says
+  // what the engine weighs at the eye, PASS when that is as the switches say: in the cool line the shop's box 1 and the forecourt drawn
+  // 0, in d184's two the forecourt not drawn. With GasCool 0 the shop's box has no body, so the forecourt would be whole in the room:
+  // d184's lines keep it off.)
   static const TCHAR* const GasGroup = TEXT("Gas station shop (M6)");
   struct FGasView { const TCHAR* Label; const TCHAR* Note; double X, Z, Yaw, Pitch; double Exposure, Cool; };
   static const FGasView GasViews[] = {
    { TEXT("Gas shop, the aisles: before"), TEXT("02:00 inside the door, looking over the aisles to the back (Tom's target_room); s47.look.GasExposure 0, s47.look.GasCool 0, s47.look.PPForecourt 0"), 7982.3, 2067.3, 2.19, -0.12, 0, 0 },
    { TEXT("Gas shop, the aisles: after"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 0, s47.look.PPForecourt 0 (d184's after)"), 7982.3, 2067.3, 2.19, -0.12, 1, 0 },
-   { TEXT("Gas shop, the aisles: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1, s47.look.PPForecourt 1 (GAS-STATION-LIFT-02)"), 7982.3, 2067.3, 2.19, -0.12, 1, 1 },
+   { TEXT("Gas shop, the aisles: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1, s47.look.PPForecourt 1: the defaults (GAS-STATION-LIFT-02), the forecourt handed over to the shop at the door, the shop's grade alone"), 7982.3, 2067.3, 2.19, -0.12, 1, 1 },
    { TEXT("Gas shop, the counter: before"), TEXT("02:00 behind the aisles, looking at the counter and the night window (Tom's target_counter); s47.look.GasExposure 0, s47.look.GasCool 0, s47.look.PPForecourt 0"), 7980.7, 2076.6, -0.32, -0.2, 0, 0 },
    { TEXT("Gas shop, the counter: after"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 0, s47.look.PPForecourt 0 (d184's after)"), 7980.7, 2076.6, -0.32, -0.2, 1, 0 },
-   { TEXT("Gas shop, the counter: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1, s47.look.PPForecourt 1 (GAS-STATION-LIFT-02)"), 7980.7, 2076.6, -0.32, -0.2, 1, 1 },
+   { TEXT("Gas shop, the counter: cool"), TEXT("the same, s47.look.GasExposure 1, s47.look.GasCool 1, s47.look.PPForecourt 1: the defaults (GAS-STATION-LIFT-02), the forecourt handed over to the shop at the door, the shop's grade alone"), 7980.7, 2076.6, -0.32, -0.2, 1, 1 },
   };
   for (const FGasView& V : GasViews)
    E.AddFreeform(GasGroup, V.Label, V.Note, [this, &V]
@@ -88,7 +92,21 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
     FStage S; S.From = 2; S.To = 3.5; S.Area = TEXT("diner"); S.Yaw = V.Yaw; S.Pitch = V.Pitch;
     const FVector2D At(V.X, V.Z);
     S.Where = [At] { return At; };
-    Go(S, [this, &V] { After(1.2, [this, &V] { Tell(true, FString::Printf(TEXT("%s (s47.look.GasExposure %.0f, s47.look.GasCool %.0f)"), V.Label, V.Exposure, V.Cool), 8); }); });
+    Go(S, [this, &V] { After(1.2, [this, &V]
+    {
+     // FORECOURT-HANDOVER-20261123: what the engine weighs at the eye (S47StationLook.h FHandOver)
+     const FVector Eye = M->Player ? M->Player->EyeUE() : FVector::ZeroVector;
+     const FS47StationLook::FHandOver H = FS47StationLook::HandOver(Eye);
+     const bool bFore = FS47StationLook::ForecourtWanted();
+     const bool bQuiet = H.ForecourtDrawn <= 1e-4;
+     const bool bAsSaid = M->Player && H.Shop + H.ForecourtDrawn <= 1 + 1e-4
+      && (V.Cool > 0 ? bFore && H.bShop && H.bForecourt && H.Shop >= .999 && bQuiet : !bFore && bQuiet);
+     const FString Said = FString::Printf(TEXT("%s (s47.look.GasExposure %.0f, s47.look.GasCool %.0f, s47.look.PPForecourt %d): the shop's box %.2f, the forecourt %.2f times its look's %.2f, drawn %.2f%s"),
+      V.Label, V.Exposure, V.Cool, bFore ? 1 : 0, H.Shop, H.Forecourt, H.Share, H.ForecourtDrawn,
+      V.Cool <= 0 ? TEXT(" (the forecourt off, as d184)") : bQuiet ? TEXT(" (handed over: the shop's grade alone)") : TEXT(" (NOT handed over: the forecourt drawn over the shop's grade)"));
+     UE_LOG(LogS47Looks, Display, TEXT("S47: M6 gas shop: %s%s"), *Said, bAsSaid ? TEXT("") : TEXT(" (NOT as the switches say)"));
+     Tell(bAsSaid, Said, 8);
+    }); });
    });
  }
  // LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the four post-process volumes UE 5.8 never drew (the forecourt's sphere, the cinema's,
