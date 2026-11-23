@@ -13,7 +13,7 @@ struct FS47PlanBox;
 //    and hands it to the plan (FS47TownPlan::SetRoadProfile, read back by RoadY(id, s) and by the lots and stairs tools);
 //  - builds a ribbon along the line as a runtime mesh by the method of S47RoadEdge (a grid of rows along the road and columns across it:
 //    skirt, shoulder, the curb's foot, its top, the driven surface with a small crown), material from styles.json "roads/<kind>";
-//  - gives S47GroundEdits level pads along the road (fill only, no cuts) under the id "tm:<place>:<road>:pads";
+//  - gives S47GroundEdits level pads along the road (1 m of arc each, small bank; fill where the land is low, and levelled across the road, so a cross slope also cuts its high side) under the id "tm:<place>:<road>:pads";
 //  - lays the road's walk zones as 1.5 m strips (S47TownMap::STRIP, as S47TownSites::Footprint does for turned parts) in the plan's Zones,
 //    ids tm:<place>:<road>:<n>;
 //  - keeps the road's edge polylines for the lots and stairs tools (Edges below).
@@ -56,7 +56,7 @@ namespace S47TownRoad
 	/** The axis-aligned strips (Strip metres wide across the road's main direction) that cover the road ribbon of half width Half. */
 	SIGNAL47_API void StripBoxes(const TArray<FVector2D>& Line, double Half, double Strip, TArray<FBox2D>& Out);
 
-	/** Level pads along the road at heights Y, only where the road is above the ground by more than MinFill (Ground at the middle and both edges). */
+	/** Level pads along the road at heights Y, only where the road is above the ground by more than MinFill (Ground at the middle and both edges). Step is metres of arc along Line (not points). */
 	SIGNAL47_API void MakePads(const TArray<FVector2D>& Line, const TArray<double>& Y, double Half, double Step, double Bank, double MinFill,
 		TFunctionRef<double(double, double)> Ground, TArray<S47GroundEdits::FPad>& Out);
 

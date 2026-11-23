@@ -290,23 +290,27 @@ void S47TownRoad::MakePads(const TArray<FVector2D>& Line, const TArray<double>& 
 {
 	const int32 N = FMath::Min(Line.Num(), Y.Num());
 	if (N < 2 || Step <= 0) return;
-	const int32 Stride = FMath::Max(1, FMath::RoundToInt32(Step));   // the loader samples about every metre
-	for (int32 I = 0; I + 1 < N; I += Stride)
+	// The span of a pad is by arc length along the line (not by point count): the first point at least Step metres on from the pad's start.
+	for (int32 I = 0; I + 1 < N;)
 	{
-		const int32 J = FMath::Min(I + Stride, N - 1);
+		int32 J = I + 1;
+		double Arc = (Line[J] - Line[I]).Size();
+		while (J + 1 < N && Arc < Step) { Arc += (Line[J + 1] - Line[J]).Size(); ++J; }
+		const int32 Next = J;
 		const FVector2D A = Line[I], B = Line[J], Mid = (A + B) * 0.5, D = B - A;
 		const double Len = D.Size();
-		if (Len < 1e-6) continue;
+		if (Len < 1e-6) { I = Next; continue; }
 		const FVector2D T = D / Len, Nrm = Across(T);
 		const double Ym = 0.5 * (Y[I] + Y[J]);
 		double Fill = Ym - Ground(Mid.X, Mid.Y);
 		for (const double Side : { -Half, Half }) { const FVector2D E = Mid + Nrm * Side; Fill = FMath::Max(Fill, Ym - Ground(E.X, E.Y)); }
-		if (Fill <= MinFill) continue;   // the land already carries it
+		if (Fill <= MinFill) { I = Next; continue; }   // the land already carries it
 		S47GroundEdits::FPad Pad;
 		Pad.R.X = Mid.X; Pad.R.Z = Mid.Y; Pad.R.HalfX = Len * 0.5 + 0.1; Pad.R.HalfZ = Half;
 		Pad.R.Yaw = FMath::RadiansToDegrees(FMath::Atan2(T.Y, T.X));   // GroundEdits' U axis is (cos, sin) of Yaw in (x, z)
 		Pad.Y = Ym; Pad.Bank = Bank;
 		Out.Add(Pad);
+		I = Next;
 	}
 }
 
@@ -368,13 +372,16 @@ namespace
 					else Plan.Note(FString::Printf(TEXT("road %s: ribbon not built (no node or mesh)"), *Road.Id));
 				}
 			}
-			// ---- ground pads: fill only ----
+			// ---- ground pads: a level bed per metre; fill where the land is low, levelled across the road on a cross slope ----
 			if (bGround)
 			{
 				const FString PadId = FString::Printf(TEXT("tm:%s:%s:pads"), *Place, *Road.Id);
 				S47GroundEdits::Set(PadId, {}, {});   // ... so the pads read below are the land without this road's own
 				TArray<S47GroundEdits::FPad> List;
-				MakePads(Road.Line, Y, Half, 1.5, Style ? Style->N(TEXT("bank"), 2.5) : 2.5, 0.03, GroundFn, List);
+				// Short pads (1 m of arc) and a small bank (at most 0.5 m): each pad is level, the road a slope, so a wide bank would let every pad
+				// pull the land inside its neighbours toward its own height. The pad is also level across the road, so on a cross slope it levels
+				// both ways (the high side is cut too): that is the road's bed, not fill only.
+				MakePads(Road.Line, Y, Half, 1.0, FMath::Min(0.5, Style ? Style->N(TEXT("bank"), 0.5) : 0.5), 0.03, GroundFn, List);
 				if (!List.IsEmpty()) { S47GroundEdits::Set(PadId, List, {}); Built.Pads.Add(PadId); Pads += List.Num(); }
 			}
 			// ---- walk zones: strips of 1.5 m ----
@@ -543,18 +550,30 @@ bool S47TownRoad::SelfTest(TArray<FString>& Errs)
 		StripBoxes({ FVector2D(0, 0) }, 4, S47TownMap::STRIP, None);
 		Check(None.IsEmpty(), TEXT("strips: one point makes none"));
 	}
-	// ---- 5. pads: fill only ----
+	// ---- 5. pads ----
 	{
 		const TArray<FVector2D> L = Straight(0, 0, 60, 0, 1.0);
 		TArray<double> Y; Y.Init(10.0, L.Num());
 		TArray<S47GroundEdits::FPad> Pads;
-		MakePads(L, Y, 4.65, 1.5, 2.5, 0.03, [](double, double) { return 10.0; }, Pads);
+		MakePads(L, Y, 4.65, 1.0, 0.5, 0.03, [](double, double) { return 10.0; }, Pads);
 		Check(Pads.IsEmpty(), TEXT("pads: none where the land carries the road"));
-		MakePads(L, Y, 4.65, 1.5, 2.5, 0.03, [](double X, double) { return X < 30 ? 9.0 : 10.0; }, Pads);
-		Check(Pads.Num() > 10 && Pads.Num() < 25, FString::Printf(TEXT("pads: %d pads on 30 m of fill"), Pads.Num()));
+		MakePads(L, Y, 4.65, 1.0, 0.5, 0.03, [](double X, double) { return X < 30 ? 9.0 : 10.0; }, Pads);
+		Check(Pads.Num() > 25 && Pads.Num() < 40, FString::Printf(TEXT("pads: %d pads on 30 m of fill"), Pads.Num()));
 		bool bAllLevel = true, bAllOnFill = true;
 		for (const S47GroundEdits::FPad& P : Pads) { bAllLevel &= FMath::IsNearlyEqual(P.Y, 10.0, 1e-9); bAllOnFill &= P.R.X < 31.5; }
 		Check(bAllLevel && bAllOnFill, TEXT("pads: at the road's height and only over the fill"));
+		// by arc length: about 1 m long on a 1 m line, and on a 10 % grade neighbours differ by about 0.1 m, not more
+		TArray<FVector2D> L2 = Straight(0, 0, 40, 0, 0.5);   // points every 0.5 m: a count-based span would give 0.5 or 1 m
+		TArray<double> Y2; for (int32 K = 0; K < L2.Num(); ++K) Y2.Add(0.1 * L2[K].X);
+		TArray<S47GroundEdits::FPad> P2;
+		MakePads(L2, Y2, 4.65, 1.0, 0.5, 0.03, [](double, double) { return -5.0; }, P2);
+		bool bLen = P2.Num() > 30, bStep = true;
+		for (int32 K = 0; K < P2.Num(); ++K)
+		{
+			bLen &= FMath::IsNearlyEqual(2.0 * (P2[K].R.HalfX - 0.1), 1.0, 0.01);
+			if (K > 0) bStep &= FMath::Abs(P2[K].Y - P2[K - 1].Y) < 0.1 * 1.0 + 1e-6 && P2[K].Bank <= 0.5;
+		}
+		Check(bLen && bStep, FString::Printf(TEXT("pads: %d pads of 1 m on a 10 %% grade, steps within 0.1 m"), P2.Num()));
 	}
 	// ---- 6. the plan: ids, profile, zones (no world, no pads, no mesh) ----
 	{
