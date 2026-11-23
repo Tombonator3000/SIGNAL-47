@@ -178,6 +178,9 @@ namespace S47TownSites
 	FBox2D ModelRect(const FSite& S, const FSite::FWall& R);
 	// All of them, for the survey sheet.
 	TArray<FBox2D> SolidFootprints();
+	/** PCG-TOWN-BARE: a late site (S47TownMap's roads, lots, terraces, stairs) has registered bare ground (S47GroundEdits::SetBare): the plants
+	 *  already standing there are to be hidden again, on the next Step. */
+	void PlantsStale();
 	// The catalogue's entries for these sites (S47EventPlaces appends them to its own list); a landmark is not one.
 	TArray<FS47EventPlace> EventPlaces();
 	/** A site's DressFile read (Config/Props): false when it is there and does not read. */

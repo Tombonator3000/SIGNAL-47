@@ -1,4 +1,5 @@
 #include "S47TownSites.h"
+#include <atomic>
 #include "HAL/IConsoleManager.h"
 #include "S47Convent.h"
 #include "S47PropCatalogue.h"
@@ -1446,6 +1447,9 @@ bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ)
 	return false;
 }
 
+namespace { std::atomic<bool> GPlantsStale{ false }; }
+void S47TownSites::PlantsStale() { GPlantsStale = true; }
+
 TArray<FBox2D> S47TownSites::SolidFootprints()
 {
 	TArray<FBox2D> Out;
@@ -2497,7 +2501,8 @@ void FS47TownSites::HidePlants(bool bHide)
 			if (!C->GetInstanceTransform(I, T, true)) continue;
 			const FVector L = T.GetLocation();
 			const FVector2D At(L.X / 100.0 - Road.X, L.Y / 100.0 - Road.Z);
-			if (!Under.ContainsByPredicate([&At](const FBox2D& B) { return B.IsInside(At); })) continue;
+			// PCG-TOWN-BARE: ground a late site keeps bare without moving the land (the town map's road, lots, terraces, stairs: S47GroundEdits::SetBare)
+			if (!Under.ContainsByPredicate([&At](const FBox2D& B) { return B.IsInside(At); }) && !S47GroundEdits::Clears(At.X, At.Y, .5)) continue;
 			FHidden H; H.Comp = C; H.Index = I; H.Was = T; Hidden.Add(H);
 			FTransform Gone = T; Gone.SetScale3D(FVector(.0001));
 			C->UpdateInstanceTransform(I, Gone, true, false, true);
@@ -2869,6 +2874,8 @@ void FS47TownSites::Step(double Dt)
 	// The truck's list is made once the world has its legs, which may be after the session began.
 	if (!bDriveAdded) SetDrive(true);
 	if (BreatherPart) BreatherPart->Step(Dt); // (N1110: every frame: the draft's level follows the player)
+	// PCG-TOWN-BARE: a site came after the first pass: take the plants back and hide them again where the ground is bare now
+	if (GPlantsStale.exchange(false)) { HidePlants(false); HidePlants(true); }
 	if (Hidden.IsEmpty() && PlantTries < 6 && (PlantIn -= Dt) <= 0) { PlantIn = 5; ++PlantTries; HidePlants(true); }
 	StepLife(Dt);
 	S47CemeteryV2::Step(M, Dt);   // (CHURCH-CEMETERY-20261113: the gate's swing every frame, its lamp four times a second)

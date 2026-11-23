@@ -1,6 +1,8 @@
 #include "S47TownLots.h"
 
 #include "S47Fab1116.h"
+#include "S47GroundEdits.h"
+#include "S47TownSites.h"
 #include "S47Fab1123.h"
 #include "S47Legs.h"
 #include "S47Props.h"
@@ -547,6 +549,35 @@ bool S47TownLots::Run(FS47TownPlan& Plan, AS47Web* Web)
 		Dd.Y = (D.Y0 + D.Y1) * 0.5;
 		Decals.Add(Dd);
 		Drives.Add(D);
+	}
+
+	// Bare ground: no desert plant on a lot, a terrace or a drive (a metre round them), whether or not the land is under them
+	if (Web)
+	{
+		TArray<S47GroundEdits::FRect> LotBare, TerraceBare;
+		const auto Add = [](const TArray<FVector2D>& Poly, TArray<S47GroundEdits::FRect>& Out)
+		{
+			TArray<FBox2D> Bands;
+			S47TownLots::BandStrips(Poly, 4.0, Bands);   // the polygon as boxes (a lot may be an L or a triangle)
+			for (const FBox2D& B : Bands)
+			{
+				S47GroundEdits::FRect R;
+				R.X = B.GetCenter().X; R.Z = B.GetCenter().Y; R.HalfX = B.GetExtent().X + 1.0; R.HalfZ = B.GetExtent().Y + 1.0;
+				Out.Add(R);
+			}
+		};
+		for (const FPad& Pad : Pads) Add(Pad.Poly, Pad.bLot ? LotBare : TerraceBare);
+		for (const FDrive& D : Drives)
+		{
+			S47GroundEdits::FRect R;
+			const FVector2D M = D.Low + D.Dir * (D.Length * 0.5);
+			R.X = M.X; R.Z = M.Y; R.HalfX = D.Length * 0.5 + 1.0; R.HalfZ = D.Width * 0.5 + 1.0;
+			R.Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.Dir.Y, D.Dir.X));
+			LotBare.Add(R);
+		}
+		S47GroundEdits::SetBare(FString::Printf(TEXT("tm:%s:lots:bare"), *Place), LotBare);   // (a place built again replaces its own)
+		S47GroundEdits::SetBare(FString::Printf(TEXT("tm:%s:terraces:bare"), *Place), TerraceBare);
+		S47TownSites::PlantsStale();
 	}
 
 	// The walker's floors, in world terms (the walk tool takes the plan's boxes; the floors are laid here, once, under one tag).
