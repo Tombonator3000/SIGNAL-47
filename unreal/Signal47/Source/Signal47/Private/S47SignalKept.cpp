@@ -420,8 +420,14 @@ bool S47SignalKept::SelfTest(TArray<FString>& Lines)
 				FBin B; K.Get(I, B);
 				S47SignalBasis::Sounds(S, K.BinStart(I), FMath::Min(Take, K.BinStart(I + 1)), Take, B.Clarity, [&](const S47SignalBasis::FSound& X) { Basis.Add({ X.At, X.Hz, X.Len, X.Gain, X.Wave }); });
 			}
-			Times &= Reel.Num() >= 5 && Same(Reel, Basis, true);
-			for (int32 I = 0; I < Reel.Num(); ++I)
+			// and not an empty comparison: every beat the basis has in the stretches heard clean (at clarity 1 every beat comes through) is
+			// on the reel. Not a fixed count: HI's slow 3.3 s beat has five in the 18 s, and the stretch heard sinking (clarity .55) hides
+			// the one at 13.2 s, in the basis and on the reel alike, as poor reception should.
+			const double CleanParts[][2] = { { 0., 6. }, { 9., 12. }, { 13.5, Take } }; // (Drifted: clipping 6-9 s, sinking 12-13.5 s)
+			int32 CleanBeats = 0;
+			for (const auto& R : CleanParts) S47SignalBasis::Sounds(S, R[0], R[1], Take, 1.f, [&](const S47SignalBasis::FSound&) { ++CleanBeats; });
+			Times &= CleanBeats > 0 && Reel.Num() >= CleanBeats && Same(Reel, Basis, true);
+			for (int32 I = 0; I < FMath::Min(Reel.Num(), Basis.Num()); ++I)
 			{
 				const FOnset& R = Reel[I];
 				if (R.At >= 6.1 && R.At < 8.9) AsHeard &= FCString::Strcmp(R.Wave, TEXT("square")) == 0 && R.Len > Basis[I].Len;
