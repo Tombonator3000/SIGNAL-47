@@ -61,6 +61,9 @@ namespace S47TownSites
 		bool bBulb = false;
 		// TRAILERPARK-TEXTURES-20261122: the material set it wears where it is here (ETrailerTex above); None: its Colour.
 		ETrailerTex Tex = ETrailerTex::None;
+		// PHOTO-LOOP-20261122 (S47PhotoLoop.h): one of the trailer court's water tower (its legs, its tank): a known landmark for a photograph
+		// (FS47TownSites::TowerPhotoBody, FS47FreeformDirector::TagPhoto). Nothing else changes for it.
+		bool bTower = false;
 	};
 	// TRAILERPARK-TEXTURES-20261122: how many tiles of its set a part shows across the engine shape's 0..1 UVs, at the size it is drawn
 	// (metres: x across, y along, z tall, as the stand-in is scaled): a cylinder once round its side and up it, a slab (lower than half its
@@ -196,6 +199,9 @@ public:
 	bool Seated(const FString& Id) const;
 	// N1110: the Breather's draft, words and night (S47Breather.h), on the pieces of its row.
 	class FS47Breather* Breather() const { return BreatherPart.Get(); }
+	// PHOTO-LOOP-20261122 (S47PhotoLoop.h, s47.photo.Coherence): the trailer court's water tower as it is drawn (its bTower parts, shown),
+	// the box round them (UE) and the parts, for the photograph's frame test. False before the sites are built, or with none shown.
+	bool TowerPhotoBody(FBox& OutBox, TArray<const class UPrimitiveComponent*>& OutParts) const;
 private:
 	TSharedPtr<class FS47Breather> BreatherPart;
 	TMap<FString, int32> UseNodes; // a use's id to the first node of a part that carries it

@@ -1134,6 +1134,17 @@ private:
  double ArcadeNow() const;
  // Cab: the cabinet it woke (compared, never read: a scene built again mid-run ends it); bRoad: Now.X and Z are the cabinet's, road-local.
  struct FArcadeRun{S47ArcadeWakes::FEcho Echo;const FS47ArcadeLive* Cab=nullptr;double Start=0,Down=-1,ScoreUntil=-1;int32 Shown=-1,Outcome=0;bool bAudio=false,bOwn=false,bScored=false,bLoop=false,bRoad=false;FString Letters;} Arcade;
+ // PHOTO-LOOP-20261122 (S47DriveOut.cpp, S47PhotoLoop.h, s47.photo.DriveOut): the harmless thing to drive out to, beside the night's
+ // happenings (it holds no ground, is no danger and asks nothing of the rhythm). On its night (S47PhotoLoop::Tonight) its call comes once
+ // the ANYWHERE way (Tip: a stranger's own words on the CB, or Dale's gist on the walkie); heard on its night (DriveOutHeard) it is a note
+ // and a vague circle on the map (FS47Places::CallCircle, its To the gate). The rig stands at the gate while the circle is live in the dark,
+ // or while the player is still by it (StepDriveOutRig), backs the last metres as the player comes, and once seen is a night record (made out
+ // near, the record says so). Not saved here: after a Continue the rig stands again from its circle, and the call is never made twice.
+ void StepDriveOut(double Dt);
+ void StepDriveOutRig(double Dt);
+ void DriveOutHeard(int32 Night,uint32 Gen,const FString& Place,const FString& Title,double X,double Z);
+ void HideDriveOut();
+ double DriveOutTry=0,DriveOutAge=-1,DriveOutSeeIn=0;int32 DriveOutCalled=0,DriveOutNear=0,DriveOutKeyDay=0;bool bDriveOutShown=false;FString DriveOutKey;
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): the nine at their places, what each does while it holds the ground, and the marks.
  bool BeginPlace(const FString& Id,bool bForced,FString& Why);
  bool StepPlace(double Dt);

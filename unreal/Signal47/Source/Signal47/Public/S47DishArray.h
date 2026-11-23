@@ -29,6 +29,9 @@ struct SIGNAL47_API FS47Dish
 {
 	FString Id;
 	double X = 0, Z = 0, Scale = 1;
+	/** The elevation axle over the root, in root units (times Scale): AS47Web's dish rig (12.4 for
+	 *  the authored array; the AnyMachine dish's with s47.look.AnyDish 1). */
+	double Axle = 12.4;
 	/** Its red lamp's place in its blink (Math.random() * 6). */
 	double Phase = 0;
 	/** Driven by nothing on the console (story/dishesFollow.ts): it moves by itself, and how fast it

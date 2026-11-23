@@ -1528,6 +1528,8 @@ bool AS47Web::DishesMoving() const
 void AS47Web::DrawDishes()
 {
 	// Dish.matrices: root at (x, 0, z) scaled; az = root * T(0, 7.8, 0) * Ry(-az); el = az * T(0, 4.6, 0) * Rx(-(90 - el))
+	// (7.8 and 4.6 are DishRigNow's defaults; the AnyMachine dish brings its own axes and a mesh scale)
+	const FDishRig& DishGeo = DishRigNow;
 	for (const FDishPart& P : DishParts)
 	{
 		UInstancedStaticMeshComponent* I = P.Node >= 0 ? Cast<UInstancedStaticMeshComponent>(Nodes[P.Node].Comp.Get()) : nullptr;
@@ -1536,22 +1538,28 @@ void AS47Web::DrawDishes()
 		{
 			if (!Dishes.IsValidIndex(P.DishIdx[k])) continue;
 			const FDish& D = Dishes[P.DishIdx[k]];
-			double Root[16], Az[16], El[16], T[16], R[16];
+			double Root[16], Az[16], El[16], T[16], R[16], Sized[16];
 			Compose(FVector(D.X, 0, D.Z), FQuat::Identity, FVector(D.Scale), Root);
 			double* Out = Root;
 			if (P.Level >= 1)
 			{
-				Compose(FVector(0, 7.8, 0), FQuat::Identity, FVector::OneVector, T);
+				Compose(FVector(0, DishGeo.AzY, 0), FQuat::Identity, FVector::OneVector, T);
 				Compose(FVector::ZeroVector, Euler(0, -D.CurAz * DEG, 0), FVector::OneVector, R);
 				Multiply(Root, T, Az); Multiply(Az, R, Az);
 				Out = Az;
 			}
 			if (P.Level >= 2)
 			{
-				Compose(FVector(0, 4.6, 0), FQuat::Identity, FVector::OneVector, T);
+				Compose(FVector(0, DishGeo.ElRise, 0), FQuat::Identity, FVector::OneVector, T);
 				Compose(FVector::ZeroVector, Euler(-(90 - D.CurEl) * DEG, 0, 0), FVector::OneVector, R);
 				Multiply(Az, T, El); Multiply(El, R, El);
 				Out = El;
+			}
+			if (DishGeo.MeshScale != 1)
+			{
+				Compose(FVector::ZeroVector, FQuat::Identity, FVector(DishGeo.MeshScale), T);
+				Multiply(Out, T, Sized);
+				Out = Sized;
 			}
 			I->UpdateInstanceTransform(k, MatToUE(Out), false, k == P.DishIdx.Num() - 1, true);
 		}
@@ -1564,13 +1572,13 @@ void AS47Web::DrawDishes()
 			const FDish& D = Dishes[i];
 			double Root[16], T[16], R[16], Az[16], El[16];
 			Compose(FVector(D.X, 0, D.Z), FQuat::Identity, FVector(D.Scale), Root);
-			Compose(FVector(0, 7.8, 0), FQuat::Identity, FVector::OneVector, T);
+			Compose(FVector(0, DishGeo.AzY, 0), FQuat::Identity, FVector::OneVector, T);
 			Compose(FVector::ZeroVector, Euler(0, -D.CurAz * DEG, 0), FVector::OneVector, R);
 			Multiply(Root, T, Az); Multiply(Az, R, Az);
-			Compose(FVector(0, 4.6, 0), FQuat::Identity, FVector::OneVector, T);
+			Compose(FVector(0, DishGeo.ElRise, 0), FQuat::Identity, FVector::OneVector, T);
 			Compose(FVector::ZeroVector, Euler(-(90 - D.CurEl) * DEG, 0, 0), FVector::OneVector, R);
 			Multiply(Az, T, El); Multiply(El, R, El);
-			const double Y = 1.1 + 7.2 + 0.9; // Dish.ts BEACON: APEX_Y + 0.9, APEX_Y = 1.1 + F
+			const double Y = DishGeo.Beacon; // Dish.ts BEACON: APEX_Y + 0.9, APEX_Y = 1.1 + F (the AnyMachine dish: its feed lamp)
 			B->SetPosition(i, FVector(El[4] * Y + El[12], El[5] * Y + El[13], El[6] * Y + El[14]));
 		}
 	}

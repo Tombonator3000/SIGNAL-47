@@ -15,6 +15,7 @@
 #include "S47Glimpses.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
+#include "S47WeekCurve.h"
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
 #include "S47Main.h"
@@ -249,6 +250,7 @@ static void WidenRhythm(FS47RhythmData& D)
  // ARCADE-WAKES-20261122 (S47ArcadeWakes.h): the cabinet outside the diner has its row in code until director.json has one (nothing with
  // s47.town.ArcadeWakes 0, nor when the file has it). Not on an override file, which is taken as written.
  S47ArcadeWakes::AddRow(D);
+ S47WeekCurve::Apply(D); // WEEK-CURVE-20261122 (S47WeekCurve.h): week 1's figure by the antennas, the dish lights from midnight, the gates' rows; nothing with s47.loop.WeekCurve 0
  if(!RhythmWidened())return;
  const auto Hours=[](FS47RhythmEvent& E,double To,double DrawTo){E.To=To;E.DrawTo=DrawTo;};
  for(FS47RhythmEvent& E:D.Events)
@@ -887,9 +889,11 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  Check(!Parse(TEXT("{"),Bad,Why)&&!Parse(TEXT("{\"version\":2}"),Bad,Why),TEXT("a broken file or a new version is turned away"));
  Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"native_body\""),TEXT("\"no_such_need\"")),Bad,Why),TEXT("an unknown need is turned away"));
  // May's order, on a grid of what it reads.
- FS47RhythmNow N;N.Area=TEXT("saro");N.Day=5;N.Clock=4*86400.+3*3600.;N.bTheirHours=true;N.MinorLeft=2;N.InvestLeft=1;N.SkyLeft=1;
+ // (WEEK-CURVE-20261122: with the gates on the service yard starts on day 8, so the grid stands on its first day, 5 or 8)
+ const FS47RhythmEvent* SpRow=D.Find(TEXT("service_presence"));const int32 SpDay=FMath::Max(5,SpRow?SpRow->FromDay:5);
+ FS47RhythmNow N;N.Area=TEXT("saro");N.Day=SpDay;N.Clock=(SpDay-1)*86400.+3*3600.;N.bTheirHours=true;N.MinorLeft=2;N.InvestLeft=1;N.SkyLeft=1;
  const auto Says=[&](const TCHAR* Id,const FS47RhythmNow& At){return R.May(Id,At).Why;};
- Check(R.May(TEXT("service_presence"),N).bMay,TEXT("service_presence may at 03:00 on day 5"));
+ Check(R.May(TEXT("service_presence"),N).bMay,FString::Printf(TEXT("service_presence may at 03:00 on day %d"),SpDay));
  {FS47RhythmNow A=N;A.bFreeform=false;Check(Says(TEXT("service_presence"),A)==TEXT("off"),TEXT("off outside Freeform"));}
  {FS47RhythmNow A=N;A.bTutorial=true;Check(Says(TEXT("service_presence"),A)==TEXT("tutorial"),TEXT("not in the first shift"));}
  {FS47RhythmNow A=N;A.Day=1;Check(Says(TEXT("service_presence"),A)==TEXT("too_early_day"),TEXT("not before its day"));}
@@ -943,7 +947,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   {FS47RhythmNow A=Out(10,.5);A.bTheirHours=false;Check(Says(TEXT("service_presence"),A)==TEXT("outside_hours")&&Says(TEXT("service_presence"),Out(10,1.5))==TEXT("tier")&&[&]{FS47RhythmNow B=Out(3,.5);B.Area=TEXT("road");return R.May(TEXT("feeder_presence"),B).bMay;}()&&HeldToSaro(D.Find(TEXT("observer")))&&!HeldToSaro(D.Find(TEXT("figure_near"))),
    TEXT("what the file holds to SARO (its yard) keeps SARO's hours and tier with the player out at the array; the feeder line out on the road does not"));}
  }
- {FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),5);Check(Says(TEXT("service_presence"),A)==TEXT("cooldown"),TEXT("not on the day it was last"));A.LastDays.Add(TEXT("service_presence"),1);Check(R.May(TEXT("service_presence"),A).bMay,TEXT("and may four days on"));}
+ {FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),SpDay);Check(Says(TEXT("service_presence"),A)==TEXT("cooldown"),TEXT("not on the day it was last"));A.LastDays.Add(TEXT("service_presence"),SpDay-4);Check(R.May(TEXT("service_presence"),A).bMay,TEXT("and may four days on"));}
  {FS47RhythmNow A=N;A.Busy=TEXT("door_visit");Check(Says(TEXT("service_presence"),A)==TEXT("slot_taken:door_visit"),TEXT("one on the ground at a time"));Check(R.May(TEXT("sky_formation"),A).bMay==(A.Clock>=0&&InWindow(HourOf(A.Clock),21.5,5.5)),TEXT("the sky may run under it"));}
  {FS47RhythmNow A=N;A.RestLeft=100;Check(Says(TEXT("door_visit"),A)==TEXT("rest"),TEXT("no one comes during rest"));}
  {FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.MinorLeft=0;Check(Says(TEXT("flyover"),A)==TEXT("budget"),TEXT("the day's small budget stops a small one"));}
@@ -951,7 +955,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  {FS47RhythmNow A=N;A.Draws.Add(TEXT("pendingThreatNight"),0);Check(Says(TEXT("service_presence"),A)==TEXT("not_drawn_tonight"),TEXT("a draw lost tonight says so"));}
  {
   // Critic 12 Nov (M1-FLOOR): asked loosened, the cooldown is let go and what holds the ground still holds it.
-  FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),5);
+  FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),N.Day);
   const bool bCoolOnly=Says(TEXT("service_presence"),A)==TEXT("cooldown")&&R.May(TEXT("service_presence"),A,nullptr,true).bMay;
   A.Busy=TEXT("door_visit");A.RestLeft=100;
   const FS47Verdict Held=R.May(TEXT("service_presence"),A,nullptr,true);
@@ -1308,9 +1312,9 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   bool bShort=true;FString Long;
   for(const FString& Id:S47SmallHints::Ids()){const auto* E=D.Find(FName(*Id));if(!E||E->CoolMin<0||E->CoolMax>2){bShort=false;Long+=Id+TEXT(" ");}}
   Check(bShort,TEXT("every small thing comes back within two days ")+Long);
-  FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.LastDays.Add(TEXT("roof_tick"),5);
+  FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.LastDays.Add(TEXT("roof_tick"),N.Day);
   Check(R.May(TEXT("roof_tick"),A).bMay,TEXT("the roof can tick twice in one night"));
-  A.LastDays.Add(TEXT("flyover"),5);Check(Says(TEXT("flyover"),A)==TEXT("cooldown"),TEXT("a light in the sky keeps its days"));
+  A.LastDays.Add(TEXT("flyover"),N.Day);Check(Says(TEXT("flyover"),A)==TEXT("cooldown"),TEXT("a light in the sky keeps its days"));
  }
  {
   // Tom, 8 November: someone out on open ground every night meets something about every second or third night, never the first.

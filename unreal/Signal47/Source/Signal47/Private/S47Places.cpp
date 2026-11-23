@@ -1,4 +1,7 @@
 #include "S47Places.h"
+#include "S47PhotoLoop.h"
+#include "S47Album.h"
+#include "S47Night.h"
 #include "S47LoopLedger.h"
 #include "S47ArrayWork.h"
 #include "S47FreeformWorld.h"
@@ -446,6 +449,7 @@ int32 FS47Places::ResolveWith(const FString& Id,double Now,const FS47FreeformSes
   const bool bTraceOpen=TraceOpen(B,Id,F);
   if(!ResolvesAt(B,Id,Now,Followed(B),bTraceOpen)){if(OutWaiting&&bTraceOpen&&ResolvesAt(B,Id,Now,Followed(B),false))++*OutWaiting;continue;}
   B.bResolved=B.bVisited=true;++N;
+  if(B.VisitAt<0&&!B.bCar)B.VisitAt=Now; // PHOTO-LOOP-20261122: a trip to its place, judged when it is over (StepSlips)
   UE_LOG(LogTemp,Display,TEXT("S47: slip of day %d resolved at %s"),B.Day,*Id);
  }
  return N;
@@ -542,7 +546,9 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  if(!FMath::IsFinite(B.Until)||B.Until<0||(B.Clock>=0&&B.Until<=B.Clock))B.Until=-1;
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
  B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
- {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip)
+ {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare||Why==NoteCall)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip) (PHOTO-LOOP-20261122: NoteCall)
+ // PHOTO-LOOP-20261122 (all optional: an older save has none)
+ {const double V=S47J::Num(O,TEXT("visitAt"),-1);B.VisitAt=FMath::IsFinite(V)&&V>=0?V:-1;B.bJudged=B.VisitAt>=0&&S47J::Bool(O,TEXT("judged"));B.bNarrowed=S47J::Bool(O,TEXT("narrowed"));}
  B.bResolved=!B.bCar&&S47J::Bool(O,TEXT("resolved")); // TOM-SLIPFINDS-20261117 (absent: not yet)
  if(B.bCar)
  {
@@ -568,6 +574,9 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
  if(!B.SourceId.IsEmpty())S47J::Set(X,TEXT("src"),B.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
  if(!B.Why.IsEmpty())S47J::Set(X,TEXT("why"),B.Why); // LOOP-R2-NOTE-20261116 (optional)
  if(B.bResolved)S47J::Set(X,TEXT("resolved"),true); // TOM-SLIPFINDS-20261117 (optional)
+ if(B.VisitAt>=0)S47J::Set(X,TEXT("visitAt"),FMath::RoundToDouble(B.VisitAt)); // PHOTO-LOOP-20261122 (optional)
+ if(B.bJudged)S47J::Set(X,TEXT("judged"),true);
+ if(B.bNarrowed)S47J::Set(X,TEXT("narrowed"),true);
  if(B.bCar){S47J::Set(X,TEXT("car"),true);S47J::Set(X,TEXT("from"),TArray<double>{FMath::RoundToDouble(B.FromX*10)/10,FMath::RoundToDouble(B.FromZ*10)/10});}
  // D45-20261110: new keys, written only when there is something (an older save reads as before)
  if(B.bTo)S47J::Set(X,TEXT("to"),TArray<double>{FMath::RoundToDouble(B.ToX*10)/10,FMath::RoundToDouble(B.ToZ*10)/10});
@@ -578,6 +587,7 @@ void FS47Places::Begin(const S47J::FObj& Saved)
 {
  Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();
  bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideKey.Reset();WideIn=0; // PLAYTEST-20261115
+ MissCount=FMath::Clamp(S47J::Int(Saved,TEXT("misses")),0,S47PhotoLoop::MostMisses); // PHOTO-LOOP-20261122 (an older save: none)
  for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(Def(H))HeardOf.Add(H);
  {
   // The player's own marks on the map: x and z, two numbers each, inside the rim.
@@ -637,6 +647,7 @@ S47J::FObj FS47Places::Save() const
   O->SetArrayField(TEXT("held"),List);
  }
  if(bWideSaid)S47J::Set(O,TEXT("wideSaid"),true); // PLAYTEST-20261115
+ if(MissCount>0)S47J::Set(O,TEXT("misses"),MissCount); // PHOTO-LOOP-20261122 (optional)
  if(!Marks.IsEmpty()){TArray<double> Xz;for(const FVector2D& Mk:Marks){Xz.Add(FMath::RoundToDouble(Mk.X*10)/10);Xz.Add(FMath::RoundToDouble(Mk.Y*10)/10);}S47J::Set(O,TEXT("marks"),Xz);}
  return O;
 }
@@ -960,6 +971,7 @@ void FS47Places::StepSlips(double Dt)
   if(!B.bCar&&B.bRing&&!B.bVisited&&FS47PlacesLocalCircleOnSheet(B,Now,Checked(B))&&!Followed(B)&&FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.RingX,B.RingZ))<B.RingR)
   {
    B.bVisited=true;
+   if(B.VisitAt<0)B.VisitAt=Now; // PHOTO-LOOP-20261122: the trip into it starts; judged when it is over (below)
    if(M->UI)M->UI->Toast(TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."),5);
    UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: the player is inside its circle at %.0f %.0f"),B.Day,Px,Pz);
    M->RequestAutosave();
@@ -967,6 +979,13 @@ void FS47Places::StepSlips(double Dt)
    // R9A-20261117: or, toward a place not found or heard of, in the plotter's guess on the map (WideSays): once per slip, as this is
    if(B.RingR>=WideRing&&B.bTo&&WideSays(Def(B.Target)&&!AtSaro(B.Target)&&!bHasFound(B.Target)&&!HeardOf.Contains(B.Target),bWideSaid)!=0){WideKey=WideKeyOf(B);WideIn=WideSearch;}
   }
+ // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): a trip into a circle is over once the player is back at SARO, its window has gone by
+ // or its slip has gone cold (TripOver); then it is set against what came back (JudgeTrip): a miss, or a find that clears them.
+ {
+  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
+  const bool bBack=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(SaroX,SaroZ))<S47PhotoLoop::BackAtSaroM;
+  for(FBearing& B:Fixes)if(!B.bCar&&B.VisitAt>=0&&!B.bJudged&&TripOver(B,Now,bBack)){B.bJudged=true;JudgeTrip(B,Now);}
+ }
  // PLAYTEST-20261115 (Tom: nothing tells him the circle shrinks with a better bearing): searched a while inside a wide circle and never
  // near its place, the player thinks it once. Leaving the circle, or coming near the place, ends the search without a word.
  // R9A-20261117 (review): the search follows its slip by what the slip is (WideKeyOf), never by its place in Fixes, which the
@@ -1340,7 +1359,8 @@ FString FS47Places::SlipNote(const FBearing& B,int32 Branches)
   // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the circle is drawn from the give or take (RingFor)
   // R8D-20261117: a slip logged after noon says the next day's noon
   +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK %s.\nTHE CIRCLE IS AS WIDE AS THE BEARING IS UNSURE. A NARROWER BEARING DRAWS A SMALLER CIRCLE."),*Map,*SlipWhere(B).ToUpper(),*NoonWords(B.Until,B.Clock).ToUpper())
-   :FString::Printf(TEXT("THE DIRECTION IS PENCILED ON YOUR MAP (%s) UNTIL NOON%s."),*Map,NoonWords(B.Until,B.Clock).EndsWith(TEXT("tomorrow"))?TEXT(" TOMORROW"):TEXT("")));
+   :FString::Printf(TEXT("THE DIRECTION IS PENCILED ON YOUR MAP (%s) UNTIL NOON%s."),*Map,NoonWords(B.Until,B.Clock).EndsWith(TEXT("tomorrow"))?TEXT(" TOMORROW"):TEXT("")))
+  +(B.bNarrowed?TEXT("\n")+S47PhotoLoop::NarrowSlipWords(B.Spread):FString()); // PHOTO-LOOP-20261122: given a step narrower after two empty trips
 }
 FString FS47Places::NoonWords(double Until,double Now)
 {
@@ -1686,8 +1706,12 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  // search one step each, on the mended branches' own ladder (SpreadFor, and with it RingFor and RingOf), never past the narrowest.
  const bool bPacket=Packet&&!Packet->Job.IsEmpty();
  const int32 Steps=bPacket?StepsTaken(Branches,CarefulSteps(Packet->bHandFix,Packet->bTightMarks)):0;
- const double Spread=SpreadFor(Branches+Steps);
- FBearing B=StationFix(F.Day(),Now,Branches+Steps,SaroX,SaroZ,ToX,ToZ,FS47NightRhythm::Roll(F.Seed(),F.Day(),bExtra?0x4245415bu:0x4245415au),Target,FS47NightRhythm::Roll(F.Seed(),F.Day(),bExtra?0x52494e48u:0x52494e47u));
+ // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): after two trips out that brought nothing back, one step more on the same ladder (never
+ // past the narrowest; not the first night's line, which keeps its own); spent below, once the bearing is given
+ const int32 Miss=!bArc&&NarrowDue()&&Branches+Steps<4?1:0;
+ const double Spread=SpreadFor(Branches+Steps+Miss);
+ FBearing B=StationFix(F.Day(),Now,Branches+Steps+Miss,SaroX,SaroZ,ToX,ToZ,FS47NightRhythm::Roll(F.Seed(),F.Day(),bExtra?0x4245415bu:0x4245415au),Target,FS47NightRhythm::Roll(F.Seed(),F.Day(),bExtra?0x52494e48u:0x52494e47u));
+ B.bNarrowed=Miss>0;
  // FIELD-SOURCES-20261114 trinn 1: a slip at what is out there tonight names its source (the take's, when it was odd because of it)
  if(bTonight){B.SourceId=F.SourceFor(Night,TonightEvent,Target,TonightX,TonightZ);F.SourceLink(B.SourceId,TEXT("bearing"),Target);
   if(bPacket&&Packet->bOut&&!Packet->SourceId.IsEmpty()&&Packet->SourceId!=B.SourceId)UE_LOG(LogTemp,Display,TEXT("S47: bearing toward %s names source %s, the take of %s had %s"),*Target,*B.SourceId,*Packet->Job,*Packet->SourceId);}
@@ -1706,6 +1730,7 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  const FString HeardOn=F.Field?F.Field->HeardBy(B.Az,uint32(F.Seed())^uint32(F.Day())*7919u):FString();
  // The night's pointing-out is spent here, at the registration, as ever (LOOP-SLIP-IN-PACKET-20261113: a slip held for its packet too).
  LastFixDay=F.Day();
+ if(Miss>0)NarrowSpent(TEXT("a slip from SARO")); // PHOTO-LOOP-20261122: given, the narrower step is spent
  if(F.Director&&!bFree&&!bExtra)F.Director->NotePointOut(Night);
  if(bExtra)F.DossierSpendExtra(Night); // once: it is printed
  if(bAhead)F.Happenings->PointedTonight(Night);
@@ -1745,10 +1770,14 @@ bool FS47Places::PointAt(const FString& Target,double ToX,double ToZ)
  const double Now=F.Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
  if(F.Director?!F.Director->MayPointOut(Night):LastFixDay==F.Day())return false;
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
- const double Spread=SpreadFor(Branches);
- const FBearing B=StationFix(F.Day(),Now,Branches,SaroX,SaroZ,ToX,ToZ,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x5745454bu),Target,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x52494e47u));
+ // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): after two empty trips, one step more on the same ladder, spent as it is given
+ const int32 Miss=NarrowDue()&&Branches<4?1:0;
+ const double Spread=SpreadFor(Branches+Miss);
+ FBearing B=StationFix(F.Day(),Now,Branches+Miss,SaroX,SaroZ,ToX,ToZ,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x5745454bu),Target,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x52494e47u));
+ B.bNarrowed=Miss>0;
  Fixes.Add(B);while(Fixes.Num()>MaxFixes)Fixes.RemoveAt(0);
  LastFixDay=F.Day();
+ if(Miss>0)NarrowSpent(TEXT("the week's case"));
  // FIELD-SOURCES-20261114 trinn 2: with a cap of more than one a night, the week's case still has its night to itself (no slip after it)
  if(F.Director)F.Director->FillPointOuts(Night);
  F.RecordEvidence(FString::Printf(TEXT("bearing_d%d"),F.Day()),FS47PlacesLocalSlipRecord(TEXT("Tonight the array picked up something on its own, away from where the dishes were pointed"),B,Now));
@@ -1778,10 +1807,55 @@ bool FS47Places::HasNote(const FString& Why,int32 Day) const
 {
  return Fixes.ContainsByPredicate([&](const FBearing& B){return B.Why==Why&&(Day<0||B.Day==Day);});
 }
+// ---- PHOTO-LOOP-20261122 (S47PhotoLoop.h): a circle from a call, and the trips ----
+bool FS47Places::CallCircle(const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double AzOff,float RingRoll,double LiveFor)
+{
+ if(Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!FMath::IsFinite(Spread)||!FMath::IsFinite(AzOff)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(NoteCall,FMath::Max(1,Day)))return false;
+ double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
+ // ANYWHERE: where he saw it from is not where it is: off the true line (AzOff), the circle round it but not on it (RingOf)
+ FBearing B;B.Day=FMath::Max(1,Day);B.Spread=FMath::Clamp(Spread,4.,40.);B.Az=Whole(AzimuthOf(SaroX,SaroZ,ToX,ToZ)+AzOff);B.Target=Target.Left(64);B.Why=NoteCall;
+ B.Clock=FMath::Max(0.,Clock);B.Until=B.Clock+FMath::Clamp(LiveFor,1800.,86400.);B.FromX=SaroX;B.FromZ=SaroZ;
+ B.bTo=true;B.ToX=ToX;B.ToZ=ToZ;
+ RingOf(B,FMath::Clamp(RingRoll,0.f,1.f));
+ Fixes.Add(B);while(Fixes.Num()>MaxFixes)Fixes.RemoveAt(0);
+ UE_LOG(LogTemp,Display,TEXT("S47: called-in circle toward %s, day %d: %03.0f degrees give or take %.0f, circle %.0f %.0f r%.0f, live %.0f min"),*B.Target,B.Day,B.Az,B.Spread,B.RingX,B.RingZ,B.RingR,(B.Until-B.Clock)/60.);
+ if(M)M->RequestAutosave();
+ return true;
+}
+bool FS47Places::NarrowDue() const{return S47PhotoLoop::NarrowAfterMiss()&&MissCount>=S47PhotoLoop::MissesToNarrow;}
+void FS47Places::NarrowSpent(const TCHAR* What)
+{
+ if(MissCount<=0)return;
+ UE_LOG(LogTemp,Display,TEXT("S47: bearings: %s given a step narrower after %d empty trips; the misses are spent"),What?What:TEXT("a bearing"),MissCount);
+ MissCount=0;
+ if(M)M->RequestAutosave();
+}
+bool FS47Places::TripOver(const FBearing& B,double Now,bool bBackAtSaro)
+{
+ if(B.bCar||B.VisitAt<0||!FMath::IsFinite(Now))return false;
+ return (bBackAtSaro&&Now>B.VisitAt+S47PhotoLoop::TripLeadS)||Now>=B.VisitAt+S47PhotoLoop::TripWindowS||!Live(B,Now);
+}
+void FS47Places::JudgeTrip(FBearing& B,double Now)
+{
+ if(!M||!M->Freeform)return;
+ const FS47FreeformSession& F=*M->Freeform;
+ // what came back: a frame with something on it from the trip, the slip's find at its place, the drive-out's lights seen
+ const bool bFrames=M->Night&&M->Night->Album&&S47PhotoLoop::TripFound(M->Night->Album->Shots(),B.VisitAt,Now);
+ const FString Find=SlipFindKey(B.Target,B.Day);
+ const bool bFind=Def(B.Target)&&(F.HasFinding(Find)||F.HasFinding(Find+TEXT("_heard")));
+ const bool bLights=B.Why==NoteCall&&F.HasFinding(FString::Printf(TEXT("%s%d"),S47PhotoLoop::RecordKey,B.Day));
+ const bool bFound=bFrames||bFind||bLights;
+ const int32 Was=MissCount;
+ MissCount=S47PhotoLoop::MissesAfter(MissCount,bFound);
+ UE_LOG(LogTemp,Display,TEXT("S47: bearings: the trip into the circle of day %d toward %s is over: %s (misses %d -> %d)"),B.Day,*B.Target,bFound?(bFrames?TEXT("a frame came back"):bFind?TEXT("its find was taken"):TEXT("the lights were seen")):TEXT("nothing came back"),Was,MissCount);
+ if(!bFound&&MissCount==S47PhotoLoop::MissesToNarrow&&Was<MissCount&&S47PhotoLoop::NarrowAfterMiss()&&M->UI)M->UI->Toast(S47PhotoLoop::MissToast(),6);
+ M->RequestAutosave();
+}
 FString FS47Places::NoteRow(const FBearing& B)
 {
  if(B.Why==NoteFile)return FString::Printf(TEXT("APRIL'S FILE / The last line gives a bearing, %03.0f. Circled on your map, %s."),Whole(B.Az),*SlipWhere(B));
  if(B.Why==NoteCare)return S47LoopLedger::CareRow(SlipWhere(B)); // LOOP-LEDGER-20261120
+ if(B.Why==NoteCall)return S47PhotoLoop::NowRow(SlipWhere(B)); // PHOTO-LOOP-20261122 (S47DriveOut.cpp)
  return FString::Printf(TEXT("SIDE LOG / Apart from the ticks, a faint return off the main beam. Circled on your map, %s. Drive out and look."),*SlipWhere(B));
 }
 FString FS47Places::CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef)

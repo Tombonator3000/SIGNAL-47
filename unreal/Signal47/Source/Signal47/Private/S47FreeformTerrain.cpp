@@ -6,6 +6,7 @@
 #include "S47Main.h"
 #include "S47OpenLand.h"
 #include "S47Relief.h"
+#include "S47TerrainOwned.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -42,6 +43,8 @@ struct FS47FreeformTerrainState
 	TWeakObjectPtr<UStaticMeshComponent> Corridor;
 	TArray<TStrongObjectPtr<UMaterialInterface>> CorridorFlat;
 	TArray<FString> Notes;
+	// T16-02 / T16-03 with owned assets (S47TerrainOwned): the rocks at the range's foot, its palette and skin, the farm's ground patches
+	TSharedPtr<FS47TerrainOwnedState> Owned;
 	int32 Instances = 0, Segments = 0;
 	bool bPrepared = false, bFailed = false, bOn = false;
 };
@@ -504,12 +507,27 @@ namespace S47FreeformTerrain
 		{
 			// Whoever sets a material on the ground later must not take it back to the flat land's.
 			for (const auto& G : S.Grounds) if (UStaticMeshComponent* C = G.C.Get()) if (C->GetMaterial(0) != S.Mid.Get()) C->SetMaterial(0, S.Mid.Get());
-			if (UStaticMeshComponent* C = S.Range.C.Get()) if (C->GetMaterial(0) != S.RangeMid.Get()) C->SetMaterial(0, S.RangeMid.Get());
+			// (the range's own MID, or the owned skin while s47.look.RangeOwned 3 has it on)
+			UMaterialInterface* RangeWant = S47TerrainOwned::RangeSkin(S.Owned.Get());
+			if (!RangeWant) RangeWant = S.RangeMid.Get();
+			if (UStaticMeshComponent* C = S.Range.C.Get()) if (C->GetMaterial(0) != RangeWant) C->SetMaterial(0, RangeWant);
 			if (UStaticMeshComponent* C = S.Corridor.Get()) if (C->GetMaterial(0) != S.CorridorMid.Get()) C->SetMaterial(0, S.CorridorMid.Get());
 		}
+		// T16-02 / T16-03 (s47.look.RangeOwned, s47.look.FarmGround): built once the land is on, then shown, hidden and toned; no allocation.
+		UStaticMeshComponent* RangeOn = S.Range.C.Get();
+		if (RangeOn && RangeOn->GetStaticMesh() != S.Range.Range.Get()) RangeOn = nullptr;
+		S47TerrainOwned::Reconcile(W, S.Owned, S.bOn, RangeOn, S.RangeMid.Get(), S.Mid.Get());
 		return S.bOn;
 	}
 	void SitesChanged(AS47Web* Web) { if (Web && IsOn(Web)) HideOldSoil(Web, true); }
+	void FollowArea(AS47Web* Web)
+	{
+		if (Web && Web->FreeformTerrain.IsValid()) S47TerrainOwned::FollowArea(Web->FreeformTerrain->Owned, Web->Area());
+	}
+	bool OwnedFootRock(const AS47Web* Web, double RoadX, double RoadZ, FVector& OutRoad, double& OutHeightM)
+	{
+		return IsOn(Web) && S47TerrainOwned::NearestFootRock(Web->FreeformTerrain->Owned.Get(), RoadX, RoadZ, OutRoad, OutHeightM);
+	}
 	bool IsOn(const AS47Web* Web) { return Web && Web->FreeformTerrain.IsValid() && Web->FreeformTerrain->bOn; }
 	bool IsRelief(const AS47Web* Web, const UStaticMesh* Mesh)
 	{
@@ -525,7 +543,12 @@ namespace S47FreeformTerrain
 		return Component && (Web->FreeformTerrain->Range.C.Get() == Component || Web->FreeformTerrain->Corridor.Get() == Component);
 	}
 	UMaterialInstanceDynamic* GroundMid(const AS47Web* Web) { return IsOn(Web) ? Web->FreeformTerrain->Mid.Get() : nullptr; }
-	UMaterialInstanceDynamic* RangeMid(const AS47Web* Web) { return IsOn(Web) ? Web->FreeformTerrain->RangeMid.Get() : nullptr; }
+	UMaterialInstanceDynamic* RangeMid(const AS47Web* Web)
+	{
+		if (!IsOn(Web)) return nullptr;
+		if (UMaterialInstanceDynamic* Skin = S47TerrainOwned::RangeSkin(Web->FreeformTerrain->Owned.Get())) return Skin;
+		return Web->FreeformTerrain->RangeMid.Get();
+	}
 	UMaterialInstanceDynamic* CorridorMid(const AS47Web* Web) { return IsOn(Web) ? Web->FreeformTerrain->CorridorMid.Get() : nullptr; }
 	void Report(const AS47Web* Web, TArray<FString>& Lines)
 	{
@@ -535,5 +558,6 @@ namespace S47FreeformTerrain
 		const UStaticMeshComponent* RangeC = S.Range.C.Get();
 		Lines.Add(FString::Printf(TEXT("range: %s, on the mesas' node: %s"), RangeC ? TEXT("installed") : TEXT("not in use"), RangeC && RangeC->GetStaticMesh() ? *RangeC->GetStaticMesh()->GetName() : TEXT("-")));
 		Lines.Append(S.Notes);
+		S47TerrainOwned::Report(S.Owned.Get(), Lines);
 	}
 }

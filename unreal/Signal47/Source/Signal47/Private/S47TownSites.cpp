@@ -475,9 +475,9 @@ namespace S47TownSitesLocal
 			const uint32 Legs = Court.LegColour ? Court.LegColour : Steel, TankPaint = Court.TankColour ? Court.TankColour : GreyLight;
 			// (TRAILERPARK-TEXTURES-20261122: the legs in Codex's rusted tower steel, the footing in his concrete, the tank in his riveted tank
 			// steel, 8 tiles round it and 2 up, as he made it for this tank; their colours where the sets are not here)
-			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) { FPart Leg = Box(Tx + Lx, Tz + Lz, .3, .3, 14, Legs, false); Leg.Tex = ETrailerTex::TowerSteel; S.Parts.Add(Leg); }
+			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) { FPart Leg = Box(Tx + Lx, Tz + Lz, .3, .3, 14, Legs, false); Leg.Tex = ETrailerTex::TowerSteel; Leg.bTower = true; S.Parts.Add(Leg); }
 			{ FPart Base = Box(Tx, Tz, 4.8, 4.8, 1, Steel); Base.H = .2; Base.Tex = ETrailerTex::Concrete; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
-			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, TankPaint, false); Tank.Lift = 14; Tank.bRound = true; Tank.Tex = ETrailerTex::TankSteel; S.Parts.Add(Tank); }
+			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, TankPaint, false); Tank.Lift = 14; Tank.bRound = true; Tank.Tex = ETrailerTex::TankSteel; Tank.bTower = true; S.Parts.Add(Tank); } // (PHOTO-LOOP-20261122: bTower, a landmark)
 			// The sign by the highway: two posts and a board, end on to the road so both lanes read it.
 			S.Parts.Add(Box(58, -1.3, .14, .14, 2.8, GreyDark, false));
 			S.Parts.Add(Box(58, 1.3, .14, .14, 2.8, GreyDark, false));
@@ -1714,6 +1714,23 @@ int32 FS47TownSites::ColliderCount() const
 }
 
 bool FS47TownSites::Seated(const FString& Id) const { return SeatedSites.Contains(Id); }
+// PHOTO-LOOP-20261122 (S47PhotoLoop.h): the water tower's drawn parts, shown, for the photograph's frame test (FS47FreeformDirector::TagPhoto).
+bool FS47TownSites::TowerPhotoBody(FBox& OutBox, TArray<const UPrimitiveComponent*>& OutParts) const
+{
+	OutBox = FBox(ForceInit); OutParts.Reset();
+	if (!bBuilt) return false;
+	const TArray<S47TownSites::FSite>& All = S47TownSites::Sites();
+	for (const FBuiltPart& B : Parts)
+	{
+		if (B.bWords || B.Part < 0 || B.Site != TEXT("trailers")) continue;
+		const S47TownSites::FSite* Site = All.FindByPredicate([&B](const S47TownSites::FSite& X) { return X.Id == B.Site; });
+		if (!Site || !Site->Parts.IsValidIndex(B.Part) || !Site->Parts[B.Part].bTower) continue;
+		const UPrimitiveComponent* C = Cast<UPrimitiveComponent>(B.Comp.Get());
+		if (!IsValid(C) || !C->IsRegistered() || !C->IsVisible()) continue;
+		OutBox += C->Bounds.GetBox(); OutParts.Add(C);
+	}
+	return OutParts.Num() > 0;
+}
 
 void FS47TownSites::SetColliders(bool bOn)
 {

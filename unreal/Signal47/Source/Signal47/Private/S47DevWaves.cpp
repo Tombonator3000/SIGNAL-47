@@ -2939,6 +2939,7 @@ void FS47DevWaves::EndInPlay(const TCHAR* Why,bool bConsequence)
 // acceptance: the clock is put forward night by night. Nights 1 to 4 at 02:30 in the yard with their attention at 60: nothing may
 // come, and the gate must say why. Night 5 at 02:30, the same: the night's draw is taken as drawn (the only rule passed) and the
 // gate's wait is two seconds; it must come by itself, out of sight, and the player then looks at it, looks away, and walks at it.
+// A paper the clock's jump brings up (the mid-week sheet's ACCOUNT LOW on day 5) is put down, as a player puts it down.
 // Logged as it goes ("S47: alien in-play test"); the run ends PASS (0) or FAIL (1).
 struct FS47AlienInPlayTest
 {
@@ -2963,9 +2964,24 @@ void FS47DevWaves::StepPlayTest(double Dt)
   FPlatformMisc::RequestExitWithStatus(false,bGood?0:1);
  };
  const auto Go=[&T](int32 Next){T.Stage=Next;T.StageAge=0;T.Tick=0;T.bIn=false;};
- if(T.Age>900){Finish(false,FString::Printf(TEXT("bounded 900 s timeout at stage %d (the gate: %s)"),T.Stage,*PlayWhy));return;}
+ if(T.Age>900)
+ {
+  // the gate asked now, and what the night's own gate said last (PlayWhy: StepPlayGate does not ask while a panel is open)
+  const FVerdict V=May(ReadPlayGate());
+  Finish(false,FString::Printf(TEXT("bounded 900 s timeout at stage %d (the gate now: %s; last asked: %s%s)"),T.Stage,V.bMay?TEXT("may"):V.Why,*PlayWhy,
+   M->ModalOpen()?TEXT("; a panel is open"):TEXT("")));
+  return;
+ }
  FS47FreeformSession* F=M->Freeform.Get();
  AS47Walker* W=M->Player.Get();
+ // A panel holds the walker (AS47HUD::SetModal) and the night's gate (StepPlayGate), and nobody in this run reads it: the clock's jump
+ // over 08:00 on day 5 brings up the mid-week sheet, which this run, earning nothing in week 1, gets with ACCOUNT LOW stamped across
+ // it (FS47FreeformSession::StepMidWeekSheet). Put down, as a player puts it down; the night goes on.
+ if(T.Stage>=1&&M->UI&&M->ModalOpen()&&M->Mode==US47Main::EMode::Play)
+ {
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: a panel was open at stage %d, night %d: put down"),T.Stage,F?FS47FreeformSession::NightOf(F->Clock()):0);
+  M->UI->Close(true);
+ }
  if(!F||!F->Active()||!W||!W->IsActive()||!M->Web||!M->Web->IsLoaded()||M->Mode!=US47Main::EMode::Play)return;
  if(M->bPausedByMenu&&M->UI)M->UI->Close(true);
  // 02:30 of night N is the next day's (a night runs from 08:00 to 08:00)

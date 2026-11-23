@@ -319,6 +319,15 @@ public:
 	double DishX(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].X : 0; }
 	double DishZ(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].Z : 0; }
 	double DishScale(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].Scale : 1; }
+	// ANYMACHINE-20261120: the dishes' pivots and feed in root units (times each dish's scale): the
+	// azimuth bearing (AzY), the elevation axle over it (ElRise), the red lamp and the bowl's centre
+	// along the boresight from the axle, the reflector's radius, the point the album frames a dish by,
+	// and the meshes' own scale. The authored VLA-style array's by default; s47.look.AnyDish 1 sets
+	// the AnyMachine dish's once its meshes are imported (S47AuthoredArray.cpp).
+	struct FDishRig { double AzY = 7.8, ElRise = 4.6, Beacon = 1.1 + 7.2 + 0.9, Bowl = 1.1 + 81.0 / 28.8, Radius = 9, Subject = 9, MeshScale = 1; };
+	const FDishRig& DishRig() const { return DishRigNow; }
+	/** A dish's elevation axle over the ground, in metres. */
+	double DishAxle(int32 I) const { return (DishRigNow.AzY + DishRigNow.ElRise) * DishScale(I); }
 	// one dish (Dish.snap: story/arrayBack.ts and story/dishesFollow.ts turn them one by one); drawn
 	// with the next frame's
 	void SnapDish(int32 I, double Az, double El);
@@ -618,6 +627,7 @@ private:
 	bool bWorkMotionPaused = false;
 	struct FDishPart { int32 Node = -1; int32 Level = 0; TArray<int32> DishIdx; };
 	TArray<FDishPart> DishParts;
+	FDishRig DishRigNow;
 	void DrawDishes();
 	bool bDishesDirty = false;
 	float HemiK = 1.f;
