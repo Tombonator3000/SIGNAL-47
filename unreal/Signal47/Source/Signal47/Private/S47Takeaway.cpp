@@ -290,8 +290,7 @@ bool FS47Takeaway::CanEat() const
 {
 	if (!Free() || !M->Story || !M->World || M->World->Area != TEXT("saro") || !Pack.Flag(TEXT("handover_done"))
 		|| !Pack.Flag(TEXT("food_bought")) || !Pack.Flag(TEXT("food_taken")) || Pack.Flag(TEXT("food_eaten"))
-		|| !(Carried() || Mode == EMode::Placed) || M->OneAtATime() || (M->Audio && M->Audio->PhonePlaying())
-		|| M->Story->ChapterKey == TEXT("ch6")) return false;
+		|| !(Carried() || Mode == EMode::Placed) || M->OneAtATime() || (M->Audio && M->Audio->PhonePlaying())) return false;
 	if (Mode == EMode::Placed && Spot != TEXT("desk") && Spot != TEXT("annex")) return false;
 	if (const auto* Scene = Pack.CurrentScene(); Scene && (Scene->Channel == TEXT("phone") || Scene->Channel == TEXT("walkie"))) return false;
 	const ES47Phase P = M->Story->Phase();

@@ -67,7 +67,6 @@
 #include "Misc/Paths.h"
 #include "S47Audio.h"
 #include "S47CB.h"
-#include "S47Chapter.h"
 #include "S47FieldCamera.h"
 #include "S47HUD.h"
 #include "S47HudGauges.h"
@@ -134,6 +133,9 @@
 
 // SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
+// STORY-OUT-20261123: the pause menu's LOAD listed every save, so an old Story save (hidden on the title since 16 Nov) could still be opened
+// there into the old Story night at 23:41. Now it lists what the title's LOAD CASE lists; 1 lists every save again, as before.
+static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseListsStory"), 0, TEXT("Pause menu LOAD: 0 lists the saves the title's LOAD CASE lists (no old Story saves), 1 every save, as before."), ECVF_Default);
 #include "SS47Screens.h"
 #include "SS47Settings.h"
 #include "SS47Widgets.h"
@@ -265,12 +267,6 @@ namespace
 		if (!M) return;
 		if (M->UI) M->UI->Filed(S47SaroSave::NotFiledLine());
 		if (M->Audio) M->Audio->Sfx(TEXT("thudSoft"), FS47Sound{ .Gain = .4f, .Rate = 1.35f, .Lp = 1600.f });
-	}
-
-	// the chapter in play counts as Prologue.at('chN'): ch1 < ch2 < ... < ch6
-	int32 ChapterNo(const AS47Story* S)
-	{
-		return S && S->ChapterKey.StartsWith(TEXT("ch")) ? FCString::Atoi(*S->ChapterKey.Mid(2)) : 0;
 	}
 
 	// ---------- SARO's places, until the world's modules are ported ----------
@@ -428,40 +424,10 @@ void US47Flow::Init(US47Main* InM)
 	H.Dismissed = [this] { if (M->Audio) M->Audio->Silence(false); if (M->Mode == EMode::Title) MenuMusic(); };
 	Opening = MakeShared<FS47Opening>(M->UI->Narrator, MoveTemp(H));
 
-	// the host's hooks: Prologue deps loadCase, and game.onCheckpoint (a new safe point, 02:13 or a
-	// new chapter, starts a new autosave generation); the chapters' saveCase is M->RequestAutosave()
-	if (AS47Story* Host = M->Story)
-	{
-		Host->LoadCase = [this] { return Restoring.IsValid() ? S47J::Obj(Restoring, TEXT("case")) : S47J::FObj(); };
-		Host->OnCheckpoint = [this](const FString&) { RequestAutosave(true); };
-		// main.ts chapterBreak, once the next chapter has begun behind the black: the card with what was
-		// closed and the night's clock. It ends with the host's 6.4 s, the black with it; read by the
-		// narrator, not before the reading has ended and the title has had 3.2 s of its own (finish)
-		Host->OnChapterCard = [this](const AS47Story::FBreak& B)
-		{
-			FS47ChapterCardOpts C;
-			C.Closed = B.Closed; C.Recap = B.Recap; C.Next = B.Next.StartsWith(TEXT("CHAPTER "), ESearchCase::IgnoreCase) ? FString() : B.Next; C.Title = B.Title;
-			C.Clock = S47Text::ClockText(M->Story->Clock(), false);
-			M->UI->Fade(true, FString());
-			struct FCardRun { bool bSpoken = false, bTitleWaiting = false, bTitleReady = false; };
-			const TSharedRef<FCardRun> Run = MakeShared<FCardRun>();
-			M->UI->ChapterCard(&C, [Run] { Run->bSpoken = true; });
-			M->Story->ChapterCardDone = [this, Run]
-			{
-				const FString& Stage = M->UI->ChapterStage;
-				if ((Stage == TEXT("b") || Stage == TEXT("text-b") || Stage == TEXT("error-b")) && !Run->bTitleWaiting)
-				{
-					Run->bTitleWaiting = true;
-					M->Story->After(3.2, [Run] { Run->bTitleReady = true; });
-				}
-				if (!Run->bSpoken || (Run->bTitleWaiting && !Run->bTitleReady)) return false;
-				UE_LOG(LogS47Flow, Display, TEXT("S47: chapter card done (stage %s)"), *Stage);
-				M->UI->ChapterCard(nullptr);
-				return true;
-			};
-		};
-	}
-	// doors.onChange: the chapters that care remember them, and the change is saved
+	// the host's hook: game.onCheckpoint (a new safe point, 02:13 in the old Story night, starts a new autosave generation).
+	// STORY-OUT-20261123: the chapter card (OnChapterCard, ChapterCardDone) and the chapters' loadCase went with the chapters.
+	if (AS47Story* Host = M->Story) Host->OnCheckpoint = [this](const FString&) { RequestAutosave(true); };
+	// doors.onChange: the change is saved (and SC01 to SC03 hear it in the old Story night)
 	if (M->Web) M->Web->OnDoorChanged = [this](const FString& Id, bool bOpen) { DoorChanged(Id, bOpen); };
 
 	// main.ts input.onKey (with no panel open; the panels answer their own keys)
@@ -663,7 +629,6 @@ void US47Flow::Boot()
 		if (M->Away) M->Away->Restored();
 		if (M->TownLayer) M->TownLayer->Refile(S47J::FObj());
 		if (M->Night) M->Night->Restored();
-		if (M->Evening && !M->Evening->Enabled() && M->Story->Begun.Contains(TEXT("ch2"))) M->Evening->BeginInvestigation();
 		if (M->Office) M->Office->Begin(nullptr, M->Story->bEveningTimeline && M->Evening && M->Evening->Opening());
 		if (M->RoomLights) M->RoomLights->Begin();
 		if (M->SkyVisitors) M->SkyVisitors->Begin(nullptr, M->Story->bEveningTimeline);
@@ -1229,7 +1194,6 @@ void US47Flow::StartGame(const FStart& O)
 		if (A.bValid) M->Player->Place(A.X, A.Z, A.Yaw);
 	}
 	if (bEveningTimeline && M->Evening) M->Evening->Begin(EveningSaved,!bOpening);
-	else if (M->Evening && M->Story->Begun.Contains(TEXT("ch2"))) M->Evening->BeginInvestigation(EveningSaved);
 	if (bFreeform) { if(M->Office)M->Office->Begin(S47J::Obj(O.State,TEXT("office")),false); if(M->SkyVisitors)M->SkyVisitors->Begin(nullptr,false); if(M->AnomalyWorld)M->AnomalyWorld->Reset(); }
 	if (!bFreeform && M->Office) M->Office->Begin(S47J::Obj(O.State, TEXT("office")), !O.State.IsValid() && O.Jump.IsEmpty());
  if (M->RoomLights) M->RoomLights->Begin(S47J::Obj(O.State,TEXT("roomLights")));
@@ -1487,9 +1451,11 @@ void US47Flow::OpenPause()
 	O.OnLoad = [this, Resume]
 	{
 		FS47SaveMenuOpts S;
+		const bool bHideStory = CVarPauseListsStory.GetValueOnGameThread() == 0;
 		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = CaseId; S.bFallback = Saves.bFallback;
+		if (bHideStory) S.Metas.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
 		S.bConfirmLoad = true; // PT159-INPUT-20261121: a night is being played; the load asks first
-		AddArchive(S);
+		AddArchive(S, bHideStory);
 		S.OnLoad = [this, Resume](const FS47SaveMeta& Mt) { Resume(); OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
 		S.OnBack = [this] { M->bPausedByMenu = false; OpenPause(); };
@@ -1512,7 +1478,6 @@ void US47Flow::RequestTitle(TFunction<void()> Resume)
 		? (bAway ? S47SaroSave::QuitAwayText(Last->Chapter, Last->Place, Last->Clock)
 			: FString::Printf(TEXT("Continue returns to %s, %s (%s). Progress since that save must be repeated."), *Last->Chapter, *Last->Place, *Last->Clock))
 		: FString(TEXT("This night has no saved checkpoint. Leaving now loses this night's progress."));
-	if (M->Story && M->Story->ChapterKey == TEXT("ch6")) ReturnTo += TEXT(" The last drive and the ending must be played again from the diner.");
 	UE_LOG(LogS47Flow, Display, TEXT("S47: quit warning: %s / %s"), *Reason, *ReturnTo);
 	TWeakObjectPtr<US47Flow> Self = this;
 	const TSharedRef<bool> Leaving = MakeShared<bool>(false);
@@ -1695,7 +1660,6 @@ FS47PauseOpts US47Flow::PauseStatus(FS47PauseOpts O) const
 	// tonight's card: the chapter's objective, the tasks not done, the latest note
 	if (S)
 	{
-		if (const US47Chapter* C = S->Chapter(S->ChapterKey); C && C->bActive) O.Objective = C->Objective();
 		if (M->IsFreeform() && M->Freeform) O.Objective=M->Freeform->Objective();
 		const TArray<FS47Task> Tasks = S->Tasks();
 		for (const FS47Task& T : Tasks) if (!T.bDone) O.OpenTasks.Add(T.Text);
@@ -1888,11 +1852,7 @@ void US47Flow::Activation(bool bActive)
 
 void US47Flow::DoorChanged(const FString& Id, bool bOpen)
 {
-	// Prologue.doorChanged: chapters one, two and four remember the doors
-	if (M->Story)
-	{
-		for (const TCHAR* K : { TEXT("ch1"), TEXT("ch2"), TEXT("ch4") }) if (US47Chapter* C = M->Story->Chapter(K)) C->DoorChanged(Id, bOpen);
-	}
+	// Prologue.doorChanged (the chapters that remembered the doors went in G2-20261119)
 	if (!M->IsFreeform() && M->Horror) M->Horror->DoorChanged(Id,bOpen);
 	if (M->Mode == EMode::Play && !bRestoringNow) RequestAutosave(false);
 }
@@ -2094,11 +2054,16 @@ void US47Flow::AutosaveFailed(const FString& Err)
 	if (M && M->UI) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
 }
 
-void US47Flow::AddArchive(FS47SaveMenuOpts& S)
+void US47Flow::AddArchive(FS47SaveMenuOpts& S, bool bHideStory)
 {
 	S.Archive = Saves.ListArchive();
 	S.OnRestore = [this](const FS47ArchivedCase& A, int32& Into, FString& Err) { return Saves.RestoreArchived(A.Dir, Into, Err); };
-	S.OnRefresh = [this](TArray<FS47SaveMeta>& Metas, TArray<FS47ArchivedCase>& Archive) { Metas = Saves.List(); Archive = Saves.ListArchive(); };
+	S.OnRefresh = [this, bHideStory](TArray<FS47SaveMeta>& Metas, TArray<FS47ArchivedCase>& Archive)
+	{
+		Metas = Saves.List();
+		if (bHideStory) Metas.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
+		Archive = Saves.ListArchive();
+	};
 }
 
 bool US47Flow::AutosaveNow(FString* OutError)
@@ -2317,12 +2282,6 @@ FString US47Flow::CheckpointName() const
 	if (!S) return TEXT("start");
 	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift) return TEXT("routine");
  if (S->NightSequence() && S->ChapterKey == TEXT("prologue") && S->At(ES47Phase::Residual)) return TEXT("nightService");
-	const FString& K = S->ChapterKey;
-	if (K == TEXT("ch5") || K == TEXT("ch6")) return TEXT("chapter5");
-	if (K == TEXT("ch4")) return TEXT("chapter4");
-	if (K == TEXT("ch3")) return TEXT("chapter3");
-	if (K == TEXT("ch2")) return TEXT("chapter2");
-	if (K == TEXT("ch1")) return TEXT("chapter1");
 	return S->At(ES47Phase::Residual) ? TEXT("residual") : TEXT("start");
 }
 
@@ -2338,71 +2297,14 @@ FString US47Flow::GameSaveBlock() const
  if (S->NightSequence() && S->Phase() == ES47Phase::Residual && !S->bResidualVisible)
   return TEXT("Let the signal transient and emergency switchover finish before saving.");
 	if (S->IsCinematic()) return TEXT("Not right now. Let the moment finish first.");
-	if (S->At(ES47Phase::Ringing) && ChapterNo(S) == 0) return TEXT("Not during the call and what follows it. The game saves again when the night moves on.");
-	for (const TCHAR* K : { TEXT("ch3"), TEXT("ch4"), TEXT("ch5"), TEXT("ch6") })
-	{
-		if (S->ChapterKey == K) { const US47Chapter* C = S->Chapter(K); return C ? C->SaveBlock() : FString(); }
-	}
+	if (S->At(ES47Phase::Ringing)) return TEXT("Not during the call and what follows it. The game saves again when the night moves on.");
 	return FString();
 }
 
 S47J::FObj US47Flow::SnapshotCase() const
 {
-	// the case as it stands, for a save: null in the prologue, which keeps no case
-	return ChapterNo(M->Story) >= 1 ? ComposeCase() : S47J::FObj();
-}
-
-S47J::FObj US47Flow::ComposeCase() const
-{
-	// One saved case for every chapter: a later chapter's state rides along once it has begun.
-	const AS47Story* S = M->Story;
-	const S47J::FObj Was = S47J::Obj(Carry, TEXT("case")); // as it was opened, for the parts not ported yet
-	const S47J::FObj C = S47J::New();
-	auto Part = [&](const TCHAR* Key, const TCHAR* Field, bool bAlways)
-	{
-		if (const US47Chapter* Ch = S ? S->Chapter(Key) : nullptr)
-		{
-			if (bAlways || S->Begun.Contains(Key)) { const S47J::FObj St = Ch->SaveState(); if (St.IsValid()) C->SetObjectField(Field, St); }
-		}
-		else if (Was.IsValid() && Was->HasField(Field)) C->SetField(Field, Was->TryGetField(Field));
-	};
-	Part(TEXT("ch1"), TEXT("s"), true);
-	Part(TEXT("ch2"), TEXT("ch2"), false);
-	Part(TEXT("ch3"), TEXT("ch3"), false);
-	Part(TEXT("ch4"), TEXT("ch4"), false);
-	Part(TEXT("ch5"), TEXT("ch5"), false);
-	// ns: Night Shift's papers, relay K3, the console log and the jacket (NightShiftState), the array's
-	// tries (story/arrayBack.ts) and Hondo's telex (story/saroDark.ts); the threads (ln) as the opened
-	// case had them until they are ported
-	const S47J::FObj WasNs = S47J::Obj(Was, TEXT("ns"));
-	const S47J::FObj Ns = S47J::New();
-	if (S)
-	{
-		const FS47NightState& N = S->Night();
-		S47J::Set(Ns, TEXT("papers"), N.Papers);
-		S47J::Set(Ns, TEXT("k3Open"), N.bK3Open);
-		TArray<TSharedPtr<FJsonValue>> Log;
-		for (const FS47LogLine& L : N.Log) Log.Add(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{ MakeShared<FJsonValueNumber>(L.Clock), MakeShared<FJsonValueString>(L.Text) }));
-		Ns->SetArrayField(TEXT("log"), Log);
-		if (N.SolveAt) S47J::Set(Ns, TEXT("solveAt"), *N.SolveAt); else S47J::SetNull(Ns, TEXT("solveAt"));
-		if (N.LockAt) S47J::Set(Ns, TEXT("lockAt"), *N.LockAt);
-		if (N.PrintoutAt) S47J::Set(Ns, TEXT("printoutAt"), *N.PrintoutAt); else S47J::SetNull(Ns, TEXT("printoutAt"));
-		S47J::Set(Ns, TEXT("jacket"), N.bJacket);
-		// array: copyArraySave(this.ns.array); hondo: this.ns.hondo
-		if (const TOptional<FS47ArraySave> A = FS47ArraySave::Copy(N.Array)) Ns->SetObjectField(TEXT("array"), A->ToJson());
-		if (N.Hondo) S47J::Set(Ns, TEXT("hondo"), *N.Hondo);
-		// (Unreal only, Tom's request: T. Vega's seven keyed on the processor, TAPE A given up; S47DecoderDesk.h)
-		if (N.bTapeA) S47J::Set(Ns, TEXT("tapeA"), true);
-	}
-	S47J::Set(Ns, TEXT("ln"), M->Away ? M->Away->Ln : S47J::Strs(WasNs, TEXT("ln")));
-	S47J::Set(C, TEXT("ns"), Ns);
-	S47J::Set(C, TEXT("notes"), S ? S->Notes() : TArray<FString>());
-	S47J::Set(C, TEXT("clock"), S ? S->Clock() : 0.0);
-	// where the cards lie on the case board
-	S47J::FObj Board = SaveBoard ? SaveBoard() : S47J::Obj(Was, TEXT("board"));
-	if (!Board.IsValid()) { Board = S47J::New(); S47J::Set(Board, TEXT("pos"), S47J::New()); }
-	S47J::Set(C, TEXT("board"), Board);
-	return C;
+	// the case as it stands, for a save: null, as only the chapters kept one (ComposeCase went with them, STORY-OUT-20261123)
+	return S47J::FObj();
 }
 
 // ---------- the notebook ----------
@@ -2811,7 +2713,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		const auto Tasks = M->Story->Tasks();
 		for (int32 I = 0; I < Tasks.Num(); ++I)
 		{
-			FS47NbWorkItem W; W.Id = FString::Printf(TEXT("story/%d/%08x"), ChapterNo(M->Story), FCrc::StrCrc32(*Tasks[I].Text));
+			FS47NbWorkItem W; W.Id = FString::Printf(TEXT("story/0/%08x"), FCrc::StrCrc32(*Tasks[I].Text)); // (0: the prologue's, as the chapters' numbers went)
 			W.Title = Tasks[I].Text; W.bDone = Tasks[I].bDone; W.Status = W.bDone ? TEXT("Complete") : TEXT("Open");
 			W.NextAction = W.bDone ? TEXT("Already completed.") : Tasks[I].Text;
 			if (!W.bDone) W.Hints = { TEXT("Read the current task and the most recent retained note together."), TEXT("Documents contains the original records. Knowledge keeps your notes and the people already known to this case."), TEXT("Use only places and records already named in your task. The case board can compare retained evidence.") };
@@ -2883,8 +2785,7 @@ FS47MapView US47Flow::MapView() const
 		S47FieldMap::GatherJobs(M, V);
 		return V;
 	}
-	V.bStation = ChapterNo(S) >= 3;
-	V.bOldRoad = ChapterNo(S) >= 5;
+	// (STATION 01 from chapter three, the old road from five and line C from six: the chapters went in G2-20261119)
 	for (const FS47TownMark& Mk : S47TownMarks(M->TownSeen))
 	{
 		FS47MapMark Mark; Mark.Kind = Mk.Kind; Mark.Clock = Mk.Clock; Mark.Line = S47Lines::LineOfMark(Mk.Kind);
@@ -2895,8 +2796,6 @@ FS47MapView US47Flow::MapView() const
 	// the times away (S47Away), then all by the clock
 	if (M->Away) V.Marks.Append(M->Away->MapMarks());
 	V.Marks.Sort([](const FS47MapMark& A, const FS47MapMark& B) { return A.Clock < B.Clock; });
-	const US47Chapter* Ch5 = S ? S->Chapter(TEXT("ch5")) : nullptr;
-	V.bLineC = (Ch5 && S->Begun.Contains(TEXT("ch5")) && S47J::Bool(Ch5->SaveState(), TEXT("p13"))) || ChapterNo(S) >= 6;
 	return V;
 }
 
@@ -2944,7 +2843,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	const FString TruckAt = bDriving ? TEXT("Driving") : Truck ? TEXT("Parked / ") + S47J::Str(Truck, TEXT("area")) : TEXT("No retained vehicle position");
 	const TArray<FString> Town = TownSeen();
 	const bool bFree = M->IsFreeform() && M->Freeform;
-	const bool bCh1 = M->IsFreeform() || ChapterNo(S) >= 1;
+	const bool bCh1 = M->IsFreeform();
 	const bool bOut = bFree && !M->Freeform->AtSaroNow();
 	TArray<FS47KitItem> Kit;
 	TArray<S47Holdings::FLine> Meta; // (Freeform) each one's id, whether it is usable now, and where it is when it says so itself
@@ -3107,18 +3006,8 @@ TArray<FS47PersonCard> US47Flow::PeopleItems() const
 {
 	// main.ts peopleItems: the people in the case as the night meets them, with their faces where
 	// the portraits are (core/portraits.ts: Content/WebData/art/portrait_<id>)
-	const AS47Story* S = M->Story;
-	auto State = [S](const TCHAR* Key) { const US47Chapter* C = S ? S->Chapter(Key) : nullptr; return C && S->Begun.Contains(Key) ? C->SaveState() : S47J::FObj(); };
 	TArray<FS47PersonCard> P;
 	P.Add({ TEXT("Dale"), TEXT("SARO, the shift before"), TEXT("Left the shift log on the desk and went home. \"Don't break anything. D.\""), TEXT("portrait_dale") });
-	if (ChapterNo(S) >= 2) P.Add({ TEXT("Dr. Evelyn Ward"), TEXT("SARO, duty officer"), TEXT("On the line from the main site. Wants the run checked and logged by the book."), TEXT("portrait_ward") });
-	if (S47J::Bool(State(TEXT("ch2")), TEXT("called")) || ChapterNo(S) >= 3) P.Add({ TEXT("N. Vega"), TEXT("Sierra Motor Court, room 6"), TEXT("Key holder for STATION 01. Signed both versions of the 1947 record."), TEXT("portrait_nora") });
-	if (S47J::Bool(S47J::Obj(State(TEXT("ch4")), TEXT("topics")), TEXT("tomas"))) P.Add({ TEXT("Tomás Vega"), TEXT("Survey crew, 1947"), TEXT("Her brother. Walked out to the closing point with the last reading."), TEXT("portrait_tomas_1947") });
-	if (S47J::Bool(State(TEXT("ch5")), TEXT("arrived")))
-	{
-		P.Add({ TEXT("The waitress"), TEXT("Mesa Diner, all night"), TEXT("Has watched the lights over the mesa since she was eleven."), TEXT("portrait_waitress") });
-		P.Add({ TEXT("The driver"), TEXT("Mesa Diner, at the counter"), TEXT("His engine died on the old road last October."), TEXT("portrait_driver") });
-	}
 	P.Append(FS47Caliche::TownPeople(M->TownSeen));
 	return P;
 }
@@ -3153,14 +3042,6 @@ bool US47Flow::OpenTestView(const FString& View)
 		S.bConfirmLoad = M->Mode == EMode::Play; // PT159-INPUT-20261121
 		if (View == TEXT("load")) AddArchive(S);
 		S47SaveMenu::Open(M->UI, S);
-		return true;
-	}
-	if (View == TEXT("card") && M->Story)
-	{
-		// the prologue's card, as the night goes on into chapter one
-		M->Story->ChapterBreak({ TEXT("NIGHT SHIFT // EVERY DISH AT AZ 026"),
-			TEXT("The array moved without a command. The phone played the room before it happened. The night is not over."),
-			TEXT("CHAPTER ONE"), TEXT("THE SECOND EXPOSURE"), [] {} });
 		return true;
 	}
 	return false;
@@ -3427,7 +3308,7 @@ bool US47Flow::ValidJournalHint(const FString& Id)const
  if(!M||!M->Story)return false;
  // Story task keys identify the current chapter and visible task, never future facts.
  const auto Tasks=M->Story->Tasks();
- for(int32 I=0;I<Tasks.Num();++I)if(Id==FString::Printf(TEXT("story/%d/%08x"),ChapterNo(M->Story),FCrc::StrCrc32(*Tasks[I].Text)))return true;
+ for(int32 I=0;I<Tasks.Num();++I)if(Id==FString::Printf(TEXT("story/0/%08x"),FCrc::StrCrc32(*Tasks[I].Text)))return true;
  return false;
 }
 bool US47Flow::ValidJournalEntry(const FString& Id)const

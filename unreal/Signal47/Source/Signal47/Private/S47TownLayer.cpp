@@ -6,7 +6,6 @@
 #include "S47Ambience.h"
 #include "S47Caliche.h"
 #include "S47CalicheAccess.h"
-#include "S47Chapter.h"
 #include "S47Curve.h"
 #include "S47Cutouts.h"
 #include "S47Diner.h"
@@ -222,8 +221,8 @@ void US47TownLayer::NinthStep(double Dt, bool bModal)
 }
 FS47MorningIn US47TownLayer::MorningIn(bool bModal) const
 {
-	FS47MorningIn S; S.bArea = Area() == TEXT("diner") && Diner->Group.IsValid(); const US47Chapter* Ch = M->Story->Chapter(TEXT("ch5")); const auto State = Ch ? Ch->SaveState() : S47J::FObj();
-	S.bHere = M->Mode == US47Main::EMode::Play && S.bArea && Phase() == TEXT("ch5") && Ch && Ch->bActive && S47J::Bool(State, TEXT("arrived")) && !Driving() && M->World->Indoors(M->Player->Pos);
+	FS47MorningIn S; S.bArea = Area() == TEXT("diner") && Diner->Group.IsValid();
+	S.bHere = false; // (chapter five's arrival at the diner; the chapters went in G2-20261119, STORY-OUT-20261123)
 	S.bFree = !M->OneAtATime() && !M->Audio->PhonePlaying() && !(M->Phones && Is(M->Phones->CbBusy)) && !Cinematic(); S.bPanel = bModal; S.Clock = Clock(); return S;
 }
 void US47TownLayer::MorningStep(double Dt, bool bModal)
@@ -381,7 +380,6 @@ void US47TownLayer::TestFlags()
 		if (bTown)
 		{
 			const bool bSecond = TownEv == TEXT("phone2") || TownEv == TEXT("answer2");
-			if (bSecond) M->Story->ChapterKey = TEXT("ch5"); // Developer context: the return call follows Room 6.
 			M->World->Enter(TEXT("diner")); M->Story->SetClock(TownEv == TEXT("car") ? 3 * 3600 + 20 * 60 : bSecond ? 5 * 3600 + 10 * 60 : TownEv == TEXT("lamps") ? 3 * 3600 + 10 * 60 : 3 * 3600);
 			if (TownEv == TEXT("stop"))
 			{

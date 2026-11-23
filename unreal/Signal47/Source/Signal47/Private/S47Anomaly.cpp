@@ -192,7 +192,7 @@ void FS47Anomaly::Step(double Dt)
  {
   auto& P=M->Evening->Pack;
   const bool Quiet=!M->ModalOpen() && !M->Story->IsCinematic() && !M->OneAtATime();
-  const bool AllNight=M->Story->ChapterKey==TEXT("ch5");
+  const bool AllNight=false; // (chapter five's All Night went with the chapters, STORY-OUT-20261123)
   P.SetExternal(TEXT("ctx_room_quiet"),Quiet);
   P.SetExternal(TEXT("ctx_all_night_active"),AllNight);
   bool Mirrored=false;

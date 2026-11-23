@@ -20,8 +20,8 @@ struct FS47FreeShots { TFunction<int32()> Left; TFunction<void()> Expose; };
 // Moved out of US47Chapter1 (which made the camera, the yard and the keys in main.ts's part of its
 // constructor) so the Story chapters can go without touching Freeform. US47Main owns it; the HUD makes it
 // before the chapters. The camera, the yard and the keys keep their order (the chapters come after).
-// While Story code exists, chapter one fills Story: the lab hands the Story session's camera and bench to
-// it (outside Freeform only). Behaviour in Freeform is the chapter's Freeform path, line for line.
+// Behaviour in Freeform is the chapter's Freeform path, line for line; outside Freeform (the old Story night that
+// developer test runs still start) the camera and the bench do nothing, as chapter one's hooks went with it.
 class SIGNAL47_API FS47PhotoLab : public TSharedFromThis<FS47PhotoLab>
 {
 public:
@@ -45,13 +45,8 @@ public:
 	FS47FreeShots Free;          // the album's free frames (US47Night)
 	TFunction<bool()> Dark;      // SARO has no power (US47SaroNight)
 
-	// Story's chapter one, while it exists (set by US47Chapter1::Register; used only outside Freeform).
-	struct FStory
-	{
-		TFunction<void()> Toggle, Shutter, Restore;
-		TFunction<FString()> CameraLabel, BenchLabel;
-		TFunction<void()> CameraUse, BenchUse;
-	} Story;
+	// (Story's chapter one set its own camera, bench and shutter hooks here; they went with it, STORY-OUT-20261123:
+	// outside Freeform the camera and the bench do nothing.)
 
 private:
 	US47Main* M = nullptr;

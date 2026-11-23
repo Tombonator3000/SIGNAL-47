@@ -82,8 +82,8 @@ struct FS47PauseOpts
 	TArray<FString> OpenTasks;            // tonight's tasks not done yet
 	FString LastNote; S47TonightNote::FNote Note; // the latest note in the notebook; TONIGHT-NOTE-20261109: tonight's plan (S47TonightNote)
 };
-// UI.chapterCard
-struct FS47ChapterCardOpts { FString Closed, Recap, Next, Title, Clock; };
+// (UI.chapterCard, the card on the black between two chapters, and its options went with the chapters:
+// STORY-OUT-20261123)
 // the notebook's map (ui/areaMap.ts MapView), kit (KitItem) and people (PersonCard)
 struct FS47MapAt { FString Spot; double T = 0, M = 0, Mi = 0; bool bT = false, bM = false, bMi = false; };
 struct FS47MapMark { FString Kind; double Clock = 0; FString Line; TOptional<FS47MapAt> At; };
@@ -232,12 +232,6 @@ public:
 	void Pause(const FS47PauseOpts& O);
 	void SettingsAt(const FString& Tab) { SettingsTab = Tab; }
 	FString SettingsTab;
-	// UI.chapterCard / chapterCut: the card on the black between two chapters; null takes it away.
-	// With the narrator on, it reads the card (the closed line and its recap, then the next chapter, its
-	// title and the clock: ChapterStage 'a', then 'b'); OnSpoken comes when that reading has settled (at
-	// once without the narrator), as the promise chapterCard returns does.
-	void ChapterCard(const FS47ChapterCardOpts* O, TFunction<void()> OnSpoken = nullptr);
-	FString ChapterStage = TEXT("idle");        // 'idle' | 'a' | 'b' | 'text-b' | 'error-b' | 'cancelled'
 	// UI.notebook / notebookAt: the journal in its tabs; the last tab used is kept
 	void Notebook(const TArray<FS47Task>& Tasks, const TArray<FString>& Notes, const TArray<FS47Doc>& Docs, TFunction<void(const FS47Doc&)> OnDoc,
 		const FString& Heading = TEXT("Tonight"), TFunction<void()> OnBoard = nullptr, const FS47NbExtras& Extras = FS47NbExtras());
@@ -289,8 +283,6 @@ private:
 	// the pause menu at a line, and the settings over it (back to the pause) or over the title
 	void PauseScreen(const TSharedRef<FS47PauseOpts>& O, int32 Sel);
 	void SettingsScreen(const TSharedRef<FS47PauseOpts>& O, const FString& Tab, TFunction<void()> OnClose);
-	TSharedPtr<class SS47ChapterCard> CardEl;
-	int32 CardGeneration = 0;
 	// examine(): the closer look's words, and its description read once the zoom has held them a moment
 	FString ExamineText;
 	bool bExamineActive = false, bDescriptionActive = false;

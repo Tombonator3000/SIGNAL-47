@@ -77,8 +77,6 @@ public:
 	bool CbBlocked() const;
 	/** ch3.third(cam): the third one on FRAME 03 (unset: none this time). */
 	TOptional<FS47FilmShot> ThirdShot(const FS47Cam& Cam);
-	/** ch3.onBand: the band on FRAME 03, looked at closely: written down once. */
-	void ThirdNoticed();
 	/** abductIn(ok) (main.ts). */
 	FS47AbductIn AbductIn(bool bOk) const;
 	/** The warning's seconds (abduction.warn?.t). */

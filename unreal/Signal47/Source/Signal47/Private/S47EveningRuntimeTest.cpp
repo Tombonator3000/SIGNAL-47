@@ -248,7 +248,7 @@ void FS47Evening::ControlTest(double Dt)
 		if (M->World->bDriving || M->World->bBusy || M->Story->IsCinematic()) return;
 		if (bRouteArrived) { Stage(9,2); return; }
 		if (RouteName == TEXT("direct") || M->World->TruckAt != TEXT("diner") || !M->World->TruckOnLot()) { Fail(TEXT("drive stopped outside the expected diner/SARO parking zone")); return; }
-		if (Pack.Flag(TEXT("handover_done")) || M->Story->Begun.Contains(TEXT("ch5"))) { Fail(TEXT("early diner started later story")); return; }
+		if (Pack.Flag(TEXT("handover_done"))) { Fail(TEXT("early diner started later story")); return; }
 		DinerWalk(false);
 		if (RouteWalk.Num() != 3) { Fail(TEXT("diner walking anchors unavailable")); return; }
 		Stage(3); return;

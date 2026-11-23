@@ -684,7 +684,6 @@ FString FS47Score::MusicWant() const
 {
 	if (!M || !M->World) return FString();
 	const bool Free = M->IsFreeform();
-	if (!Free && M->Story && M->Story->ChapterKey == TEXT("ch6")) return FString();
 	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
 	const double Clock = Free && M->Freeform ? M->Freeform->Clock() : M->Story ? M->Story->Clock() : 0;
 	const double Hour = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400, 86400.0) / 3600;

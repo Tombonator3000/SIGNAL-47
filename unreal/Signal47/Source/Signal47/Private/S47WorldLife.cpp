@@ -195,8 +195,6 @@ void US47WorldLife::Init(US47Main* InM)
 	FParse::Value(FCommandLine::Get(), TEXT("S47Clock="), ClockTest);
 	// -S47Meteor[=seconds]: a shooting star then (three seconds in); with -S47MeteorAim where the camera looks
 	if (!FParse::Value(FCommandLine::Get(), TEXT("S47Meteor="), MeteorAt) && FParse::Param(FCommandLine::Get(), TEXT("S47Meteor"))) MeteorAt = 3;
-	// -S47MeteorPassageContract (with -S47Jump=event): FX-01's targeted runtime check (S47MeteorPassageTest.cpp)
-	if (FParse::Param(FCommandLine::Get(), TEXT("S47MeteorPassageContract"))) PassageTest = MakePassageContract();
 	UE_LOG(LogS47Life, Display, TEXT("S47: the world's own life: live sky %s, %d flora patches, %d cones, haze %s, %d window lights, %d glow sets"),
 		Sky->IsLive() ? TEXT("on") : TEXT("off"), Flora.Num(), Cones.Num(), Haze.IsValid() ? TEXT("yes") : TEXT("no"), Windows.Num(), int32(L.IsValid()));
 }
@@ -472,9 +470,6 @@ void US47WorldLife::Step(double Dt)
 		F->SetWind(Wd.Dir);
 		F->Follow(Cam.Pos, Quality == TEXT("low"));
 	}
-	// The opt-in contract observes this frame's applied component visibility, not the
-	// previous Draw. Its next-frame fixtures must not interrupt the production update.
-	if (PassageTest) PassageTest(Dt);
 }
 
 void US47WorldLife::AirStep(double Dt, double T)
