@@ -48,6 +48,22 @@ namespace S47TownLotsLocal
 
 	FVector2D Perp(const FVector2D& U) { return FVector2D(-U.Y, U.X); }
 
+	/** Where the ray C + Dir*t leaves the polygon for the last time: the largest t >= 0 on its edges (0 if it meets none).
+	 *  A drive starts here, not at the furthest corner along Dir, which on a turned lot, a triangle or an L lies past the pad's edge. */
+	double RayExit(const TArray<FVector2D>& Poly, const FVector2D& C, const FVector2D& Dir)
+	{
+		double Best = 0;
+		for (int32 I = 0, N = Poly.Num(); I < N; ++I)
+		{
+			const FVector2D P = Poly[I], E = Poly[(I + 1) % N] - P, W = P - C;
+			const double Den = FVector2D::CrossProduct(Dir, E);
+			if (FMath::Abs(Den) < 1e-12) continue;   // parallel: its ends are met by the edges beside it
+			const double T = FVector2D::CrossProduct(W, E) / Den, U = FVector2D::CrossProduct(W, Dir) / Den;
+			if (U >= -1e-9 && U <= 1 + 1e-9 && T > Best) Best = T;
+		}
+		return Best;
+	}
+
 	TArray<FVector2D> Clean(const TArray<FVector2D>& Poly)
 	{
 		TArray<FVector2D> Out;
@@ -508,12 +524,14 @@ bool S47TownLots::Run(FS47TownPlan& Plan, AS47Web* Web)
 		Dc.HalfAlong = (A1 - A0) * 0.5; Dc.HalfAcross = (B1 - B0) * 0.5; Dc.Y = Pad.Top; Dc.bAsphalt = IsAsphalt(Pad.Style); Dc.Material = Mat;
 		Decals.Add(Dc);
 		if (NearDist < 0) continue;
-		const double Edge = NearDist - Plan.RoadHalf(L->Road), Gap = Edge - A1;
+		// the centre line's own exit from the pad (A1, the furthest corner, overshoots it on a turned lot, a triangle or an L)
+		const double Exit = RayExit(Pad.Poly, C, Out);
+		const double Edge = NearDist - Plan.RoadHalf(L->Road), Gap = Edge - Exit;
 		if (Gap < -1.0) { Plan.Fail(Pad.Id, FString::Printf(TEXT("the lot reaches %.1f m into road \"%s\""), -Gap, *L->Road)); bOk = false; }
 		Plan.AddLink({ Pad.Id, L->Road, Pad.Id + TEXT(":drive") });
 		if (Gap <= 0.3) continue;
 		FDrive D; D.Id = Pad.Id; D.Dir = Out; D.Surface = Pad.Style;
-		D.Low = C + Out * (A1 - 0.3); D.Length = Gap + 0.6; D.Width = FMath::Clamp(B1 - B0, 3.0, 5.0);
+		D.Low = C + Out * (Exit - 0.3); D.Length = Gap + 0.6; D.Width = FMath::Clamp(B1 - B0, 3.0, 5.0);
 		D.Y0 = Pad.Top; D.Y1 = Plan.RoadY(L->Road, NearS);
 		if (FMath::IsNaN(D.Y1)) D.Y1 = Plan.GroundY(D.Low.X + Out.X * D.Length, D.Low.Y + Out.Y * D.Length);
 		TArray<S47TownStairs::FCell> Cells;
@@ -795,6 +813,17 @@ bool S47TownLots::SelfTest(TArray<FString>& Lines)
 		Check(bOne && bTight, TEXT("an edge square to x is pieces of 1.5 m; a slanted one shorter pieces that stand no more than ~0.25 m off it"));
 	}
 
+	// a drive starts where the centre line leaves the pad, not at the furthest corner
+	{
+		const double R = FMath::DegreesToRadians(15.0);
+		const FVector2D Dir(FMath::Cos(R), FMath::Sin(R)), C(5, 5);
+		double A1 = -TNumericLimits<double>::Max();
+		for (const FVector2D& P : Sq) A1 = FMath::Max(A1, FVector2D::DotProduct(P - C, Dir));
+		const double Ex = S47TownLotsLocal::RayExit(Sq, C, Dir);
+		Check(Near(Ex, 5.0 / FMath::Cos(R), 1e-6) && Ex < A1 - 0.9 && Near(S47TownLotsLocal::RayExit(Ell, FVector2D(2, 2), FVector2D(1, 0)), 8, 1e-6),
+			TEXT("drive start: a lot turned 15 deg to its road is left at 5.18 m along the line, not at its far corner (6.12 m); the L at its far edge"));
+	}
+
 	// top: auto
 	{
 		const auto Plane = [](double X, double Z) { return 0.1 * X + 0.02 * Z; };
@@ -806,7 +835,8 @@ bool S47TownLots::SelfTest(TArray<FString>& Lines)
 		Check(bFill, TEXT("top: auto never lies under the ground anywhere inside (fill only)"));
 		const auto Hill = [](double X, double Z) { return FMath::Max(0.0, 3.0 - FVector2D::Distance(FVector2D(X, Z), FVector2D(5, 5))); };
 		Check(Near(TopAuto(Sq, Hill), 3.05), TEXT("top: auto finds a hump inside the polygon, not only its corners (3.05)"));
-		Check(Near(TopAuto(Ell, Hill, TERRACE_LIFT), Hill(4, 4) + TERRACE_LIFT), TEXT("top: auto on the L takes the hill where the L is, not its bounding box"));
+		// the L comes within 1 m of the peak at (5,4) and (4,5): 2.05, where its bounding box would give 3.05
+		Check(Near(TopAuto(Ell, Hill, TERRACE_LIFT), Hill(5, 4) + TERRACE_LIFT) && Near(Hill(5, 4) + TERRACE_LIFT, 2.05), TEXT("top: auto on the L takes the hill where the L is, not its bounding box (2.05, not 3.05)"));
 	}
 
 	// a small plan on test ground: levels, floors, colliders where the edge falls, ids
