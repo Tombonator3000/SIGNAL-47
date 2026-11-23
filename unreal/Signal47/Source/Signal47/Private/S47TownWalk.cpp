@@ -257,9 +257,10 @@ bool SetDoorOpen(const FS47TownPlan& P, AS47Web* Web, const FString& DoorId, boo
 		if (D.Id != DoorId) continue;
 		if (D.ColliderId.IsEmpty()) return true;     // a gap or an opening: always open
 		if (!Web) return false;
-		bool bFound = false;
-		for (FS47Rect& R : Web->CollidersMutable(AreaOf(P))) if (R.Id == D.ColliderId) { R.bEnabled = !bOpen; bFound = true; }
-		for (const FS47PlanBox& B : P.Colliders) if (B.Id == D.ColliderId) bFound = true;
+		const FString Area = AreaOf(P);
+		if (!Web->HasWalkArea(Area)) return false;   // CollidersMutable would add an empty area
+		bool bFound = false;   // only a rect in the web's own list counts: the plan's box is not the world's collider
+		for (FS47Rect& R : Web->CollidersMutable(Area)) if (R.Id == D.ColliderId) { R.bEnabled = !bOpen; bFound = true; }
 		return bFound;
 	}
 	return false;

@@ -39,7 +39,9 @@ namespace S47TownMapDevLocal
 	{
 		TWeakObjectPtr<US47Main> Main;
 		FString Place;
-		bool bMarkers = false, bHaveSel = false, bDirty = false, bStale = true;
+		bool bMarkers = false, bHaveSel = false, bStale = true;
+		TSet<FString> Dirty;   // places with edits not yet written: kept per place, so walking to another place does not drop them
+		bool IsDirty(const FString& P) const { return Dirty.Contains(P); }
 		FPoint Sel;
 		TSet<FString> BackedUp;
 		TArray<FDraw> Cache;
@@ -94,7 +96,7 @@ namespace S47TownMapDevLocal
 		const FString Place = ChoosePlace(M);
 		FS47TownPlan* P = Place.IsEmpty() ? nullptr : S47TownMap::Plan(Place);
 		if (!P) { Why = TEXT("no place is built (s47.townmap.Place.<id> 0, or its map did not load: see the S47 TOWNMAP lines)"); return nullptr; }
-		if (St().Place != Place) { St().Place = Place; St().bHaveSel = false; St().bDirty = false; St().bStale = true; }
+		if (St().Place != Place) { St().Place = Place; St().bHaveSel = false; St().bStale = true; }
 		return P;
 	}
 
@@ -185,7 +187,7 @@ namespace S47TownMapDevLocal
 		TArray<FPoint> Pts;
 		ListPoints(P->Map, Pts);
 		for (const FPoint& Pt : Pts) if (Pt.Kind == St().Sel.Kind && Pt.Id == St().Sel.Id && Pt.Index == St().Sel.Index) { St().Sel = Pt; break; }
-		St().bDirty = true;
+		St().Dirty.Add(St().Place);
 		St().bStale = true;
 		Tell(M, true, FString::Printf(TEXT("%s moved to x %.2f z %.2f. \"Regenerate place\" builds it."), *St().Sel.Label, St().Sel.X, St().Sel.Z), 5.f);
 	}
@@ -196,7 +198,7 @@ namespace S47TownMapDevLocal
 		if (!Editable(M, P) || !Selected(M, P)) return;
 		FString Said;
 		if (!RaiseLevel(P->Map, St().Sel, DY, Said)) { Tell(M, false, Said); return; }
-		St().bDirty = true;
+		St().Dirty.Add(St().Place);
 		St().bStale = true;
 		Tell(M, true, Said + TEXT(". \"Regenerate place\" builds it."), 5.f);
 	}
@@ -551,7 +553,7 @@ bool WriteMap(US47Main* M, const FString& Place, FString& Said)
 	const FString Tmp = File + TEXT(".tmp");
 	if (!FFileHelper::SaveStringToFile(Out, *Tmp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) { Said = FString::Printf(TEXT("cannot write %s"), *Tmp); return false; }
 	if (!IFileManager::Get().Move(*File, *Tmp, true, true)) { Said = FString::Printf(TEXT("cannot replace %s"), *File); return false; }
-	if (S.Place == Place) S.bDirty = false;
+	S.Dirty.Remove(Place);
 	Said = FString::Printf(TEXT("%s written to %s"), *Place, *File);
 	UE_LOG(LogS47TownMapDev, Display, TEXT("S47 TOWNMAP: %s"), *Said);
 	return true;
@@ -567,13 +569,13 @@ bool Regen(US47Main* M, const FString& PlaceIn, FString& Said)
 	if (!S47TownMap::Enabled()) { Said = TEXT("s47.townmap.Enable is 0: the town is as in 0.9.193"); return false; }
 	if (!S47TownMap::PlaceEnabled(Place)) { Said = FString::Printf(TEXT("s47.townmap.Place.%s is 0"), *Place); return false; }
 	FString Wrote;
-	if (S.bDirty && S.Place == Place && Dev(M) && !WriteMap(M, Place, Wrote)) { Said = FString::Printf(TEXT("the edits could not be written first (%s): not built"), *Wrote); return false; }
+	if (S.IsDirty(Place) && Dev(M) && !WriteMap(M, Place, Wrote)) { Said = FString::Printf(TEXT("the edits could not be written first (%s): not built"), *Wrote); return false; }
 	FS47TownPlan* P = S47TownMap::BuildPlace(M->Web, Place);
 	if (!P) { Said = FString::Printf(TEXT("%s did not build: see the S47 TOWNMAP lines"), *Place); return false; }
 	if (M->Player) M->Player->SettleOnFloor();   // she stays where she stands; only the floor under her is read again
 	S.Place = Place;
 	S.bStale = true;
-	Said = FString::Printf(TEXT("%s built again%s: %d boxes, %d floors, %d hides, %d fails"), *Place, S.bDirty ? TEXT("") : (Wrote.IsEmpty() ? TEXT("") : TEXT(" from the edited map")), P->Zones.Num() + P->Colliders.Num(), P->Floors.Num(), P->Hides.Num(), P->Fails.Num());
+	Said = FString::Printf(TEXT("%s built again%s: %d boxes, %d floors, %d hides, %d fails"), *Place, S.IsDirty(Place) ? TEXT("") : (Wrote.IsEmpty() ? TEXT("") : TEXT(" from the edited map")), P->Zones.Num() + P->Colliders.Num(), P->Floors.Num(), P->Hides.Num(), P->Fails.Num());
 	UE_LOG(LogS47TownMapDev, Display, TEXT("S47 TOWNMAP: regen %s"), *Said);
 	return true;
 }
@@ -590,7 +592,7 @@ void Add(FS47DevEvents& E, US47Main* M)
 		const FState& S = St();
 		Tell(M, true, FString::Printf(TEXT("%s: %d roads, %d lots, %d terraces, %d stairs, %d walls, %d buildings; %d boxes, %d floors, %d hides, %d fails. Picked: %s. Edits not written: %s. Markers %s."),
 			*P->Map.Place, P->Map.Roads.Num(), P->Map.Lots.Num(), P->Map.Terraces.Num(), P->Map.Stairs.Num(), P->Map.Walls.Num(), P->Map.Buildings.Num(),
-			P->Zones.Num() + P->Colliders.Num(), P->Floors.Num(), P->Hides.Num(), P->Fails.Num(), S.bHaveSel ? *S.Sel.Label : TEXT("none"), S.bDirty ? TEXT("yes") : TEXT("no"), S.bMarkers ? TEXT("on") : TEXT("off")), 12.f);
+			P->Zones.Num() + P->Colliders.Num(), P->Floors.Num(), P->Hides.Num(), P->Fails.Num(), S.bHaveSel ? *S.Sel.Label : TEXT("none"), S.IsDirty(S.Place) ? TEXT("yes") : TEXT("no"), S.bMarkers ? TEXT("on") : TEXT("off")), 12.f);
 	});
 	Line(TEXT("Build Ladera now"), TEXT("developer run: s47.townmap.Enable 1 and s47.townmap.Place.ladera 1, then the place built where it stands"), [M]
 	{
