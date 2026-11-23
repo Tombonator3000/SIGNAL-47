@@ -1,8 +1,11 @@
 #include "S47DevFreeform.h"
 #include "S47DevEvents.h"
+#include "S47EconFollow.h"
+#include "S47Fab1123.h"
 #include "S47FarmWorld.h"
 #include "S47FreeformTerrain.h"
 #include "S47Main.h"
+#include "S47Places.h"
 #include "S47RoadTerrain.h"
 #include "S47RouteNature.h"
 #include "S47Sky.h"
@@ -113,6 +116,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 		FS47Sky::DevMoon = FS47Sky::FDevMoon();
 		if (FS47RouteNature* R = FS47RouteNature::Live()) { R->DevBefore(false); R->DevRayTracing(true); }
 		S47TerrainOwned::DevBefore(false);
+		S47Fab1123::DevBefore(false);
 		if (M && M->Player && SavedFov > 0) { M->Player->Fov = SavedFov; SavedFov = -1; }
 	};
 	// A picture with this name, in a sweep only (its own directory).
@@ -402,4 +406,162 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 			});
 		});
 	}
+	// ---- FAB 23 Nov (M6): Tom's Megascans of 23 November, list A (S47Fab1123.h), each where it is used: now, then as before ----
+	// The before picture is S47Fab1123::DevBefore (as s47.look.Fab1123 0), given back after. -S47DevSweep=dir "-S47DevSweepGroup=FAB 23 Nov (M6)"
+	// takes them all in turn, fab23-<line>-<now|before>.png. Nothing here is saved.
+	static const TCHAR* const Fab23 = TEXT("FAB 23 Nov (M6)");
+	const auto Fab23Report = [this](const FString& What, bool bTerrain)
+	{
+		TArray<FString> Lines;
+		S47Fab1123::Report(Lines);
+		if (bTerrain && M && M->Web) S47FreeformTerrain::Report(M->Web.Get(), Lines);
+		for (const FString& Line : Lines) UE_LOG(LogS47WorldFixes, Display, TEXT("S47: FAB 23 Nov %s: %s"), *What, *Line);
+	};
+	// A view: stand, look, and the pictures now (wide, then close with a narrower view) and before (close, then wide).
+	const auto Fab23Steps = [Steps, Zoom](const FString& N, TFunction<void()> Aim, float CloseDeg, TFunction<void()> Done)
+	{
+		Steps({
+			{ N + TEXT("-now-wide"), Aim },
+			{ N + TEXT("-now-close"), [Zoom, Aim, CloseDeg] { Zoom(CloseDeg); Aim(); } },
+			{ N + TEXT("-before-close"), [] { S47Fab1123::DevBefore(true); } },
+			{ N + TEXT("-before-wide"), [Zoom] { Zoom(-1.f); } },
+			{ FString(), [] { S47Fab1123::DevBefore(false); } },
+		}, Done);
+	};
+	E.AddFreeform(Fab23, TEXT("Cliffs at the range's foot (FAB 23 Nov)"), TEXT("17:30 on the highway, looking at the FAB 23 Nov cliff nearest the farm: wide, close, then as before (s47.look.Fab1123 0)"), [this, Fab23Steps, Fab23Report]
+	{
+		S47Fab1123::FCliff Cliff;
+		if (!S47Fab1123::NearestCliff(150, 210, Cliff))
+		{
+			Tell(false, TEXT("no FAB 23 Nov cliff stands at the range's foot (the pack not imported, s47.look.RangeOwned 0 or the land flat; -S47Fab1123Off)"));
+			return;
+		}
+		const FString Area = TEXT("diner");
+		const FVector At = S47FarmWorld::RoadToArea(Area, FVector(Cliff.Road.X < 0 ? -3. : 3., 0, FMath::Clamp(Cliff.Road.Z, -1500., 3000.)));
+		const FVector Look = S47FarmWorld::RoadToArea(Area, FVector(Cliff.Road.X, Cliff.Road.Y + Cliff.Height * .45, Cliff.Road.Z));
+		FStage S; S.From = 17.5; S.To = 18; S.Area = Area; S.Where = [At] { return FVector2D(At.X, At.Z); };
+		Go(S, [this, Look, Cliff, Fab23Steps, Fab23Report]
+		{
+			const auto Aim = [this, Look] { AimAt(Look); };
+			Aim();
+			Fab23Steps(TEXT("fab23-cliffs"), Aim, 10.f, [this, Cliff, Fab23Report]
+			{
+				Fab23Report(TEXT("cliffs"), true);
+				Tell(true, FString::Printf(TEXT("FAB 23 Nov: a %.0f m layered cliff on the range's foot, %.0f m off the highway at road z %.0f: now and as before"), Cliff.Height, FMath::Abs(Cliff.Road.X), Cliff.Road.Z), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23, TEXT("Playa: dry cracked mud (FAB 23 Nov)"), TEXT("11:00 at the playa east of the Baca lease (land:playa), looking across it: now and as before"), [this, Fab23Steps, Fab23Report]
+	{
+		const S47Fab1123::FPlaya P = S47Fab1123::Playa();
+		const FString Area = TEXT("road");
+		const FVector At = S47FarmWorld::RoadToArea(Area, FVector(P.X - P.RadiusX - 14, 0, P.Z - 10));
+		const FVector Across = S47FarmWorld::RoadToArea(Area, FVector(P.X + P.RadiusX * .4, 0, P.Z));
+		FStage S; S.From = 11; S.To = 11.5; S.Area = Area; S.Where = [At] { return FVector2D(At.X, At.Z); };
+		Go(S, [this, Across, Fab23Steps, Fab23Report]
+		{
+			// a little down onto the land, across the playa
+			const auto Aim = [this, Across] { if (M && M->Player) AimAt(FVector(Across.X, M->Player->FloorY + M->Player->Eye - 5, Across.Z)); };
+			Aim();
+			Fab23Steps(TEXT("fab23-playa"), Aim, 20.f, [this, Fab23Report]
+			{
+				Fab23Report(TEXT("playa"), true);
+				Tell(true, TEXT("FAB 23 Nov: the playa's cracked mud by day, now and as before"), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23, TEXT("Stock tank mud at dusk (FAB 23 Nov)"), TEXT("18:30 by the water tank on the old grade, looking at the churned mud round it: now and as before (the mud is the winch's, s47.econ.FollowWinch)"), [this, Fab23Steps, Fab23Report]
+	{
+		const FS47Places::FDef* Tank = FS47Places::Def(TEXT("tank"));
+		if (!Tank) { Tell(false, TEXT("no tank place")); return; }
+		if (!S47EconFollow::Winch()) { Tell(false, TEXT("s47.econ.FollowWinch is 0: no mud at the tank, nothing to show")); return; }
+		const FString Area = TEXT("diner");
+		const FVector Water = S47FarmWorld::RoadToArea(Area, FVector(Tank->X, 0, Tank->Z));
+		const FVector At = S47FarmWorld::RoadToArea(Area, FVector(Tank->X + 15, 0, Tank->Z - 7));
+		FStage S; S.From = 18.5; S.To = 19; S.Area = Area; S.Where = [At] { return FVector2D(At.X, At.Z); };
+		Go(S, [this, Water, Fab23Steps, Fab23Report]
+		{
+			const auto Aim = [this, Water] { if (M && M->Player) AimAt(FVector(Water.X, M->Player->FloorY + .2, Water.Z)); };
+			Aim();
+			Fab23Steps(TEXT("fab23-tankmud"), Aim, 25.f, [this, Fab23Report]
+			{
+				Fab23Report(TEXT("tank mud"), false);
+				Tell(true, TEXT("FAB 23 Nov: the mud round the stock tank at dusk, now and as before (the same patches as the mud the truck sinks in)"), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23, TEXT("Caliche gravel lot: the feed store (FAB 23 Nov)"), TEXT("11:00 on the highway's shoulder in Caliche, looking at the feed store's gravel lot: now and as before"), [this, Fab23Steps, Fab23Report]
+	{
+		const FString Area = TEXT("diner");
+		const FVector At = S47FarmWorld::RoadToArea(Area, FVector(-3.5, 0, 2192));
+		const FVector Lot = S47FarmWorld::RoadToArea(Area, FVector(-10, 0, 2202));
+		FStage S; S.From = 11; S.To = 11.5; S.Area = Area; S.Where = [At] { return FVector2D(At.X, At.Z); };
+		Go(S, [this, Lot, Fab23Steps, Fab23Report]
+		{
+			const auto Aim = [this, Lot] { if (M && M->Player) AimAt(FVector(Lot.X, M->Player->FloorY, Lot.Z)); };
+			Aim();
+			Fab23Steps(TEXT("fab23-gravellot"), Aim, 30.f, [this, Fab23Report]
+			{
+				Fab23Report(TEXT("gravel lot"), false);
+				Tell(true, TEXT("FAB 23 Nov: a Caliche gravel lot on the gravel road scan, under its old ragged outline; now and as before"), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23, TEXT("SARO walk gate: KEEP OUT (FAB 23 Nov)"), TEXT("11:00 in SARO's yard, looking at the sign on the fence beside the walk gate to the array: now and as before"), [this, Fab23Steps, Fab23Report]
+	{
+		FStage S; S.From = 11; S.To = 11.5; S.Area = TEXT("saro"); S.Where = [] { return FVector2D(1.6, -14.5); };
+		Go(S, [this, Fab23Steps, Fab23Report]
+		{
+			const auto Aim = [this] { if (M && M->Player) AimAt(FVector(1.0, M->Player->FloorY + 1.33, -19.95)); };
+			Aim();
+			Fab23Steps(TEXT("fab23-keepout"), Aim, 18.f, [this, Fab23Report]
+			{
+				Fab23Report(TEXT("KEEP OUT"), false);
+				Tell(true, TEXT("FAB 23 Nov: DANGER / KEEP OUT on the fence beside SARO's walk gate, now and as before (no sign)"), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23, TEXT("Substation fence: HIGH VOLTAGE (FAB 23 Nov)"), TEXT("11:00 outside the Caliche Junction substation, looking at the sign on its front fence: now and as before"), [this, Fab23Steps, Fab23Report]
+	{
+		FStage S; S.From = 11; S.To = 11.5; S.Area = TEXT("road"); S.Where = [] { return FVector2D(7894, 523.4); };
+		Go(S, [this, Fab23Steps, Fab23Report]
+		{
+			const auto Aim = [this] { AimAt(FVector(7895.7, .26, 528.96)); };
+			Aim();
+			Fab23Steps(TEXT("fab23-highvoltage"), Aim, 18.f, [this, Fab23Report]
+			{
+				Fab23Report(TEXT("HIGH VOLTAGE"), false);
+				Tell(true, TEXT("FAB 23 Nov: CAUTION HIGH VOLTAGE on the substation's front fence, now and as before (no sign)"), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23, TEXT("Cacti round outcrop 5 (FAB 23 Nov)"), TEXT("16:30 on the road's edge by the outcrop on the middle highway, looking at the ground round it: now and as before"), [this, Fab23Steps, Fab23Report]
+	{
+		FS47RouteNature* R = FS47RouteNature::Live();
+		if (!R) { Tell(false, TEXT("no route nature (the private kit is not in this build)")); return; }
+		FVector RoadAt = FVector::ZeroVector; double Side = 0; bool bFound = false;
+		for (const FS47RouteNature::FRock& K : R->Rocks()) if (K.Cluster == 4 && !bFound) { RoadAt = K.Road; Side = K.Side; bFound = true; }
+		if (!bFound) { Tell(false, TEXT("no rock in outcrop 5 (the clearances took it)")); return; }
+		const FString Area = TEXT("diner");
+		const FVector At = S47FarmWorld::RoadToArea(Area, FVector(Side * 3.5, 0, RoadAt.Z - 22));
+		const FVector Rock = S47FarmWorld::RoadToArea(Area, FVector(RoadAt.X, 0, RoadAt.Z));
+		FStage S; S.From = 16.5; S.To = 17; S.Area = Area; S.Where = [At] { return FVector2D(At.X, At.Z); };
+		Go(S, [this, Rock, Fab23Steps, Fab23Report]
+		{
+			const auto Aim = [this, Rock] { if (M && M->Player) AimAt(FVector(Rock.X, M->Player->FloorY + .6, Rock.Z)); };
+			Aim();
+			Fab23Steps(TEXT("fab23-cacti"), Aim, 22.f, [this, Fab23Report]
+			{
+				Fab23Report(TEXT("cacti"), false);
+				Tell(true, TEXT("FAB 23 Nov: cactus medium 11 and the branch cactus round outcrop 5, now and as before"), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23, TEXT("FAB 23 Nov: what is in this build"), TEXT("which of the meshes and materials are here, and what wears them now (the list in LogS47WorldFixes)"), [this, Fab23Report]
+	{
+		TArray<FString> Lines;
+		S47Fab1123::Report(Lines);
+		Fab23Report(TEXT("report"), true);
+		Tell(true, Lines.IsEmpty() ? FString(TEXT("FAB 23 Nov")) : Lines[0], 10);
+	});
 }
