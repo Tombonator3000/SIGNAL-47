@@ -134,7 +134,8 @@ namespace
 	}
 
 	// ---- what stands between runs: the nodes of a place's roads (hidden when it is built again), and the edges ----
-	struct FBuilt { TWeakObjectPtr<AS47Web> Web; TArray<int32> Nodes; TArray<FString> Pads; TArray<FString> Bare; };
+	// PCG-LOOK2-20261124: Lists keeps each pad id's pads, so LiftPads can take them off the land for a rebuild's loader and RestorePads put them back.
+	struct FBuilt { TWeakObjectPtr<AS47Web> Web; TArray<int32> Nodes; TArray<FString> Pads; TArray<FString> Bare; TMap<FString, TArray<S47GroundEdits::FPad>> Lists; bool bLifted = false; };
 	TMap<FString, FBuilt> BuiltByPlace;
 	TMap<FString, S47TownRoad::FEdgeLines> EdgesByRoad;   // "<place>/<road>"
 
@@ -438,7 +439,7 @@ namespace
 				// pull the land inside its neighbours toward its own height. The pad is also level across the road, so on a cross slope it levels
 				// both ways (the high side is cut too): that is the road's bed, not fill only.
 				MakePads(Road.Line, Y, Half, 1.0, FMath::Min(0.5, Style ? Style->N(TEXT("bank"), 0.5) : 0.5), 0.03, GroundFn, List);
-				if (!List.IsEmpty()) { S47GroundEdits::Set(PadId, List, {}); Built.Pads.Add(PadId); Pads += List.Num(); }
+				if (!List.IsEmpty()) { S47GroundEdits::Set(PadId, List, {}); Built.Pads.Add(PadId); Pads += List.Num(); Built.Lists.Add(PadId, List); }
 			}
 			// ---- bare ground: no desert plant on the road's footprint (a pad exists only where the road is above the land, so most of it has none) ----
 			if (bGround)
@@ -472,6 +473,24 @@ namespace
 }
 
 bool S47TownRoad::Run(FS47TownPlan& Plan, AS47Web* Web) { return RunRoad(Plan, Web, Web != nullptr, Web != nullptr); }
+
+int32 S47TownRoad::LiftPads(const FString& Place)
+{
+	FBuilt* B = BuiltByPlace.Find(Place);
+	if (!B || B->bLifted) return 0;
+	int32 N = 0;
+	for (const TPair<FString, TArray<S47GroundEdits::FPad>>& L : B->Lists) { S47GroundEdits::Set(L.Key, {}, {}); N += L.Value.Num(); }
+	B->bLifted = N > 0;
+	return N;
+}
+
+void S47TownRoad::RestorePads(const FString& Place)
+{
+	FBuilt* B = BuiltByPlace.Find(Place);
+	if (!B || !B->bLifted) return;
+	for (const TPair<FString, TArray<S47GroundEdits::FPad>>& L : B->Lists) S47GroundEdits::Set(L.Key, L.Value, {});
+	B->bLifted = false;
+}
 
 const S47TownRoad::FEdgeLines* S47TownRoad::Edges(const FString& Place, const FString& RoadId)
 {

@@ -3,6 +3,8 @@
 #include "S47Three.h"
 #include "S47Web.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "StaticMeshResources.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -25,7 +27,8 @@ namespace S47TownKitLocal
 
 	struct FComp { TWeakObjectPtr<UInstancedStaticMeshComponent> C; FBox Bounds = FBox(FVector(-50), FVector(50)); };
 	struct FLeafRt { FString DoorId; TWeakObjectPtr<UInstancedStaticMeshComponent> C; int32 Index = -1; FTransform Shut, Open; };
-	struct FPlaceKit { TWeakObjectPtr<AS47Web> Web; TMap<FString, FComp> Comps; TArray<FLeafRt> Leaves; };
+	// PCG-LOOK2-20261124: Meshes, the surfaced boxes merged into one code-made mesh per material (see Draw): destroyed and made anew on each draw
+	struct FPlaceKit { TWeakObjectPtr<AS47Web> Web; TMap<FString, FComp> Comps; TArray<FLeafRt> Leaves; TArray<TWeakObjectPtr<UStaticMeshComponent>> Meshes; };
 	// "<place>|<owner>": what Draw made for it (weak: the Web owns the components)
 	TMap<FString, FPlaceKit>& Kits() { static TMap<FString, FPlaceKit> K; return K; }
 	TMap<uint32, TWeakObjectPtr<UMaterialInstanceDynamic>>& Mats() { static TMap<uint32, TWeakObjectPtr<UMaterialInstanceDynamic>> M; return M; }
@@ -65,20 +68,113 @@ namespace S47TownKitLocal
 		return M;
 	}
 	// The surface's instance for a tint and a foot: Tint = the colour over the map's mean (linear, per channel), FootCm the foot in world cm.
-	UMaterialInterface* SurfaceMat(AS47Web* Web, const S47TownKit::FKitBox& B, double FootCm)
+	UMaterialInterface* SurfaceMat(AS47Web* Web, const FString& Path, uint32 Colour, uint32 Mean, double FootCm)
 	{
-		UMaterialInterface* Base = SurfaceBase(B.Surface);
+		UMaterialInterface* Base = SurfaceBase(Path);
 		if (!Base) return nullptr;
-		const FString K = FString::Printf(TEXT("%s|%06x|%06x|%d"), *B.Surface, B.Colour & 0xffffff, B.SurfaceMean & 0xffffff, FMath::RoundToInt(FootCm));
+		const FString K = FString::Printf(TEXT("%s|%06x|%06x|%d"), *Path, Colour & 0xffffff, Mean & 0xffffff, FMath::RoundToInt(FootCm));
 		if (const TWeakObjectPtr<UMaterialInstanceDynamic>* Had = SurfMats().Find(K)) if (Had->IsValid() && Had->Get()->GetOuter() == Web) return Had->Get();
 		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, Web);
 		if (!D) return nullptr;
-		const FLinearColor C = S47Three::Hex(B.Colour), Mn = S47Three::Hex(B.SurfaceMean ? B.SurfaceMean : KnownMean(B.Surface));
+		const FLinearColor C = S47Three::Hex(Colour), Mn = S47Three::Hex(Mean ? Mean : KnownMean(Path));
 		const auto Ch = [](float A, float M) { return FMath::Clamp(A / FMath::Max(M, .004f), .2f, 2.4f); };
 		D->SetVectorParameterValue(TEXT("Tint"), FLinearColor(Ch(C.R, Mn.R), Ch(C.G, Mn.G), Ch(C.B, Mn.B), 1.f));
 		D->SetScalarParameterValue(TEXT("FootCm"), float(FootCm));
 		SurfMats().Add(K, D);
 		return D;
+	}
+	UMaterialInterface* SurfaceMat(AS47Web* Web, const S47TownKit::FKitBox& B, double FootCm) { return SurfaceMat(Web, B.Surface, B.Colour, B.SurfaceMean, FootCm); }
+
+	// PCG-LOOK2-20261124: why the town's adobe read as cold grey concrete. The farm's world materials (M_Farm_WorldStucco/Wood/Roof,
+	// Tools/farmbuildings/import_oldhouse.py) were made for the farmhouse's plain static mesh components and are not flagged
+	// bUsedWithInstancedStaticMeshes (their uassets carry no such property; M_Web_Lit_Opaque, the flat boxes' material, does). A cooked
+	// game has no shader for them on an instanced component, so every surfaced kit box drew with the engine's default material: the
+	// grey world grid. The material cannot be rebuilt here (an editor run, and it is the farm's), so the surfaced boxes are drawn as
+	// one code-made static mesh per material (the method of S47TownRoad's ribbon and S47TownLots' pads: the local vertex factory,
+	// which every surface material has). The instanced cube stays for the boxes' collision only, hidden.
+	struct FBoxBatch { UMaterialInterface* Mat = nullptr; bool bShadow = true; TArray<FTransform> At; };
+	UStaticMeshComponent* MakeBoxMesh(AS47Web* Web, const FString& Name, const FBoxBatch& B, const FBox& CubeBounds)
+	{
+		const int32 NB = B.At.Num();
+		if (!IsValid(Web) || !B.Mat || NB == 0) return nullptr;
+		const uint32 Count = uint32(NB) * 24;
+		auto Data = MakeUnique<FStaticMeshRenderData>();
+		Data->AllocateLODResources(1); Data->ScreenSize[0].Default = 1; Data->NumInlinedLODs = 1;
+		FStaticMeshLODResources& L = Data->LODResources[0];
+		L.VertexBuffers.PositionVertexBuffer.Init(Count, true);
+		FStaticMeshVertexBuffer& T = L.VertexBuffers.StaticMeshVertexBuffer;
+		T.SetUseFullPrecisionUVs(true);
+		T.Init(Count, 1, true);
+		TArray<FColor> Colors; Colors.Init(FColor::White, Count);
+		TArray<uint32> Idx; Idx.Reserve(NB * 36);
+		FBox Bounds(ForceInit);
+		const FVector Lo = CubeBounds.Min, Hi = CubeBounds.Max;
+		uint32 V = 0;
+		for (const FTransform& X : B.At)
+		{
+			// six faces: the local axis out of it, and two axes in its plane
+			for (int32 Ax = 0; Ax < 3; ++Ax)
+				for (const double Sg : { -1.0, 1.0 })
+				{
+					const int32 A1 = (Ax + 1) % 3, A2 = (Ax + 2) % 3;
+					FVector Nl(0); Nl[Ax] = Sg;
+					FVector P[4];
+					for (int32 C = 0; C < 4; ++C)
+					{
+						FVector Q;
+						Q[Ax] = Sg > 0 ? Hi[Ax] : Lo[Ax];
+						Q[A1] = (C == 1 || C == 2) ? Hi[A1] : Lo[A1];
+						Q[A2] = (C >= 2) ? Hi[A2] : Lo[A2];
+						P[C] = X.TransformPosition(Q);
+					}
+					const FVector Nw = X.TransformVectorNoScale(Nl).GetSafeNormal();
+					FVector Tx = (P[1] - P[0]).GetSafeNormal();
+					if (Tx.IsNearlyZero()) Tx = FVector::CrossProduct(FMath::Abs(Nw.Z) < .9 ? FVector::UpVector : FVector::ForwardVector, Nw).GetSafeNormal();
+					const FVector Ty = FVector::CrossProduct(Nw, Tx);
+					for (int32 C = 0; C < 4; ++C)
+					{
+						Bounds += P[C];
+						L.VertexBuffers.PositionVertexBuffer.VertexPosition(V + C) = FVector3f(P[C]);
+						T.SetVertexTangents(V + C, FVector3f(Tx), FVector3f(Ty), FVector3f(Nw));
+						// (the world materials read their maps from world position; a UV in metres for any other)
+						T.SetVertexUV(V + C, 0, FVector2f(float(FVector::DotProduct(P[C], Tx) / 100.), float(FVector::DotProduct(P[C], Ty) / 100.)));
+					}
+					// the engine draws a triangle whose (B - A) x (C - A) points away from its normal (as S47TownLots' Tri)
+					const bool bSwap = FVector::DotProduct(FVector::CrossProduct(P[1] - P[0], P[2] - P[0]), Nw) > 0;
+					if (bSwap) Idx.Append({ V, V + 2, V + 1, V, V + 3, V + 2 });
+					else Idx.Append({ V, V + 1, V + 2, V, V + 2, V + 3 });
+					V += 4;
+				}
+		}
+		L.VertexBuffers.ColorVertexBuffer.InitFromColorArray(Colors);
+		FStaticMeshSection Sec;
+		Sec.MaterialIndex = 0; Sec.FirstIndex = 0; Sec.NumTriangles = uint32(Idx.Num() / 3); Sec.MinVertexIndex = 0; Sec.MaxVertexIndex = Count - 1;
+		Sec.bEnableCollision = false; Sec.bCastShadow = B.bShadow;
+		L.Sections.Add(Sec);
+		L.bHasColorVertexData = true; L.bBuffersInlined = true; L.bIsOptionalLOD = false; L.MaxDeviation = 0; L.SourceMeshBounds = FBoxSphereBounds(Bounds);
+		L.IndexBuffer.SetIndices(Idx, EIndexBufferStride::Force32Bit);
+		auto* Mesh = NewObject<UStaticMesh>(Web, MakeUniqueObjectName(Web, UStaticMesh::StaticClass(), FName(*(Name + TEXT("_Mesh")))), RF_Transient);
+		Mesh->NeverStream = true; Mesh->bSupportRayTracing = false;
+		FStaticMaterial Slot(B.Mat);
+		Slot.UVChannelData = FMeshUVChannelInfo(1.f);
+		Mesh->GetStaticMaterials().Add(Slot);
+		Data->Bounds = FBoxSphereBounds(Bounds); Data->CurrentFirstLODIdx = 0; Data->bReadyForStreaming = false;
+		Mesh->SetRenderData(MoveTemp(Data));
+		Mesh->SetExtendedBounds(FBoxSphereBounds(Bounds));
+		Mesh->InitResources();
+		auto* C = NewObject<UStaticMeshComponent>(Web, MakeUniqueObjectName(Web, UStaticMeshComponent::StaticClass(), FName(*Name)));
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetupAttachment(Web->GetRootComponent());
+		C->SetStaticMesh(Mesh);
+		C->SetMaterial(0, B.Mat);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);   // the hidden instanced cubes keep the boxes' collision
+		C->SetGenerateOverlapEvents(false);
+		C->SetCanEverAffectNavigation(false);
+		C->SetCastShadow(B.bShadow); C->SetCastContactShadow(false);
+		C->bVisibleInRayTracing = false;
+		C->RegisterComponent();
+		C->SetWorldTransform(FTransform::Identity);
+		return C;
 	}
 
 	// ---- lamps
@@ -228,9 +324,19 @@ namespace S47TownKit
 
 	uint32 IdTint(uint32 Colour, const FString& Id)
 	{
-		const double F = .94 + double((Seed(Id, 0x71) >> 9) % 7) * .02;
-		const auto C = [F](uint32 V) { return uint32(FMath::Clamp(FMath::RoundToInt(double(V) * F), 0, 255)); };
-		return (C((Colour >> 16) & 0xff) << 16) | (C((Colour >> 8) & 0xff) << 8) | C(Colour & 0xff);
+		// PCG-LOOK2-20261124: lighter or darker (seven steps, 0.94 to 1.06) and warmer or cooler (five steps: red up to 4 % more or less, blue
+		// the other way half again as much), each by the fixed seed: one mud is ochre, the next pinker, as each house was plastered from its own pit
+		const uint32 S = Seed(Id, 0x71);
+		const double F = .94 + double((S >> 9) % 7) * .02, W = (double((S >> 17) % 5) - 2.) * .02;
+		const auto C = [](uint32 V, double K) { return uint32(FMath::Clamp(FMath::RoundToInt(double(V) * K), 0, 255)); };
+		return (C((Colour >> 16) & 0xff, F * (1. + W)) << 16) | (C((Colour >> 8) & 0xff, F) << 8) | C(Colour & 0xff, F * (1. - 1.5 * W));
+	}
+
+	UMaterialInterface* SurfaceMaterial(AS47Web* Web, const FKitSurface& Surface, uint32 Colour, double FootCm)
+	{
+		using namespace S47TownKitLocal;
+		if (!IsValid(Web) || !Surface.IsSet()) return nullptr;
+		return SurfaceMat(Web, Surface.Path, Colour, Surface.Mean, double(FMath::RoundToInt(FootCm / 25.0)) * 25.0);   // a quarter metre, as FootQ
 	}
 
 	int32 MakeLamps(AS47Web* Web, const FS47TownPlan& Plan, const TArray<FKitLamp>& Lamps)
@@ -321,6 +427,8 @@ namespace S47TownKit
 		if (!K) return;
 		for (TPair<FString, FComp>& C : K->Comps) if (UInstancedStaticMeshComponent* I = C.Value.C.Get()) I->ClearInstances();
 		K->Leaves.Reset();
+		for (const TWeakObjectPtr<UStaticMeshComponent>& M : K->Meshes) if (UStaticMeshComponent* C = M.Get()) C->DestroyComponent();
+		K->Meshes.Reset();
 	}
 
 	int32 Draw(AS47Web* Web, const FS47TownPlan& Plan, const TCHAR* Owner, const FKitDraw& D)
@@ -331,33 +439,31 @@ namespace S47TownKit
 		if (!Cube) return 0;
 		Clear(Plan.Map.Place, Owner);
 		FPlaceKit& K = Kits().FindOrAdd(Key(Plan.Map.Place, Owner));
-		if (K.Web.Get() != Web) { K.Comps.Reset(); K.Leaves.Reset(); K.Web = Web; }   // a new world: the old components went with the old Web
+		if (K.Web.Get() != Web) { K.Comps.Reset(); K.Leaves.Reset(); K.Meshes.Reset(); K.Web = Web; }   // a new world: the old components went with the old Web
 		const FString Area = Plan.Map.Area.IsEmpty() ? FString(TEXT("road")) : Plan.Map.Area;
 		const FVector Origin = S47Legs::ORIGINS(Area);
 		const int32 Group = Web->Handle(FString::Printf(TEXT("world.legs.%s.area.group"), *Area));
-		const auto CompFor = [&](const FKitBox& B, bool bLeaf) -> FComp*
+		// PCG-LOOK2-20261124: bHidden, a cube that only holds a surfaced box's collision (its look is in the merged mesh, MakeBoxMesh above;
+		// hidden in game too, so the Web's node visibility never shows it over the mesh)
+		const auto CompFor = [&](const FKitBox& B, bool bLeaf, bool bHidden = false) -> FComp*
 		{
-			UStaticMesh* Mesh = ModuleMesh(B.Module, Cube);
-			// (PCG-LOOK-20261123: a box with a surface is bucketed by it and its foot too; its own mesh keeps the mesh's materials)
-			const bool bSurf = Mesh == Cube && !B.Surface.IsEmpty() && SurfaceBase(B.Surface) != nullptr;
-			const double FootCm = bSurf ? S47Three::ToUE(Origin + FVector(0, FootQ(B.FootY), 0)).Z : 0.;
-			const FString CK = FString::Printf(TEXT("%s|%06x|%d%d%d|%s|%06x|%d"), *Mesh->GetPathName(), B.Colour & 0xffffff, B.bSolid ? 1 : 0, B.bShadow ? 1 : 0, bLeaf ? 1 : 0,
-				bSurf ? *B.Surface : TEXT(""), bSurf ? B.SurfaceMean & 0xffffff : 0u, bSurf ? FMath::RoundToInt(FootCm) : 0);
+			UStaticMesh* Mesh = bHidden ? Cube : ModuleMesh(B.Module, Cube);
+			// (PCG-LOOK2-20261124: a surface never goes on an instanced cube, which has no shader for the farm's world materials in a cooked
+			// game; a moving leaf keeps its flat colour, a module's own mesh its own materials)
+			const FString CK = bHidden ? FString(TEXT("hidden-collider")) : FString::Printf(TEXT("%s|%06x|%d%d%d"), *Mesh->GetPathName(), B.Colour & 0xffffff, B.bSolid ? 1 : 0, B.bShadow ? 1 : 0, bLeaf ? 1 : 0);
 			FComp& C = K.Comps.FindOrAdd(CK);
 			if (C.C.IsValid()) return &C;
 			const FName Name = MakeUniqueObjectName(Web, UInstancedStaticMeshComponent::StaticClass(), FName(*FString::Printf(TEXT("S47TownKit_%s_%s"), *Plan.Map.Place, Owner)));
 			UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Web, Name);
 			I->SetMobility(EComponentMobility::Movable); I->SetupAttachment(Web->GetRootComponent()); I->SetStaticMesh(Mesh);
 			if (Mesh == Cube)
-			{
-				UMaterialInterface* Mt = bSurf ? SurfaceMat(Web, B, FootCm) : nullptr;
-				if (!Mt) Mt = Mat(Web, B.Colour);   // the box fallback: the flat colour
-				if (Mt) I->SetMaterial(0, Mt);
-			}
+				if (UMaterialInterface* Mt = Mat(Web, B.Colour)) I->SetMaterial(0, Mt);   // the box fallback: the flat colour
 			// the view, the camera's sight and a use ray stop at a wall (as S47TownSites' boxes); the walker is held by the plan's colliders
-			I->SetCollisionEnabled(B.bSolid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); I->SetCollisionResponseToAllChannels(ECR_Ignore);
-			if (B.bSolid) { I->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); I->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block); }
-			I->SetCastShadow(B.bShadow); I->SetCastContactShadow(false);
+			const bool bSolid = bHidden || B.bSolid;
+			I->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); I->SetCollisionResponseToAllChannels(ECR_Ignore);
+			if (bSolid) { I->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); I->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block); }
+			I->SetCastShadow(B.bShadow && !bHidden); I->SetCastContactShadow(false);
+			if (bHidden) { I->SetVisibility(false); I->SetHiddenInGame(true); I->bAffectDistanceFieldLighting = false; I->bAffectDynamicIndirectLighting = false; }
 			I->RegisterComponent();
 			I->SetWorldTransform(FTransform::Identity);
 			if (Group >= 0) Web->AdoptNode(I, Group, I->GetName());
@@ -365,8 +471,32 @@ namespace S47TownKit
 			return &C;
 		};
 		int32 N = 0;
+		const FBox CubeBounds = Cube->GetBoundingBox();
+		TMap<FString, FBoxBatch> Batches;   // "<material>|<shadow>"
 		for (const FKitBox& B : D.Boxes)
+		{
+			// a box with a surface and no module mesh of its own: into its material's merged mesh, its collision on a hidden cube
+			UMaterialInterface* Sm = nullptr;
+			if (!B.Surface.IsEmpty() && ModuleMesh(B.Module, Cube) == Cube && SurfaceBase(B.Surface) != nullptr)
+				Sm = SurfaceMat(Web, B, S47Three::ToUE(Origin + FVector(0, FootQ(B.FootY), 0)).Z);
+			if (Sm)
+			{
+				FBoxBatch& Bt = Batches.FindOrAdd(FString::Printf(TEXT("%s|%d"), *Sm->GetPathName(), B.bShadow ? 1 : 0));
+				Bt.Mat = Sm; Bt.bShadow = B.bShadow;
+				Bt.At.Add(Place(B, Origin, CubeBounds));
+				if (B.bSolid) if (FComp* C = CompFor(B, false, true)) C->C->AddInstance(Place(B, Origin, C->Bounds), true);
+				++N;
+				continue;
+			}
 			if (FComp* C = CompFor(B, false)) { C->C->AddInstance(Place(B, Origin, C->Bounds), true); ++N; }
+		}
+		int32 Mi = 0;
+		for (const TPair<FString, FBoxBatch>& Bt : Batches)
+			if (UStaticMeshComponent* M = MakeBoxMesh(Web, FString::Printf(TEXT("S47TownKitMesh_%s_%s_%d"), *Plan.Map.Place, Owner, Mi++), Bt.Value, CubeBounds))
+			{
+				if (Group >= 0) Web->AdoptNode(M, Group, M->GetName());
+				K.Meshes.Add(M);
+			}
 		for (const FKitLeaf& L : D.Leaves)
 		{
 			FComp* C = CompFor(L.Box, true);
@@ -940,9 +1070,9 @@ namespace S47TownWalls
 				const int32 Nd = S47TownKit::Dress(Bx, 1, { TEXT("AdobeWall") }, Sf, 2.5, 0x123456, true);
 				const bool bDress = !bOn || (Nd == 1 && Bx[0].Surface.IsEmpty() && Bx[1].Surface.IsEmpty() && Bx[2].Surface == Sf.Path && Bx[2].Colour == 0x123456 && FMath::IsNearlyEqual(Bx[2].FootY, 2.5));
 				const uint32 T1 = S47TownKit::IdTint(0xb48a64, TEXT("b_church")), T2 = S47TownKit::IdTint(0xb48a64, TEXT("b_church"));
-				const double R = double((T1 >> 16) & 0xff) / double(0xb4);
-				Check(bPath && bDress && !None.IsSet() && T1 == T2 && R > .93 && R < 1.07,
-					FString::Printf(TEXT("surfaces: a style's material path made whole with its mean, only the named modules from the given index dressed, one fixed tint per id within 6 %% (%s)"), bOn ? TEXT("on") : TEXT("s47.townmap.Surfaces 0: not set")));
+				const double R = double((T1 >> 16) & 0xff) / double(0xb4), Bl = double(T1 & 0xff) / double(0x64);
+				Check(bPath && bDress && !None.IsSet() && T1 == T2 && R > .89 && R < 1.11 && Bl > .85 && Bl < 1.15,
+					FString::Printf(TEXT("surfaces: a style's material path made whole with its mean, only the named modules from the given index dressed, one fixed tint per id within 11 %% red, 15 %% blue (%s)"), bOn ? TEXT("on") : TEXT("s47.townmap.Surfaces 0: not set")));
 			}
 			const FKind Wk = Kind(Plan, TEXT("wire")), Uk = Kind(Plan, TEXT("nonsense"));
 			Check(Wk.bSeeThrough && !Wk.bSolid && FMath::IsNearlyEqual(Wk.Module, 3.) && Uk.Id == TEXT("adobe"), TEXT("kinds without styles.json: wire 3 m and see-through, an unknown kind stands as adobe"));

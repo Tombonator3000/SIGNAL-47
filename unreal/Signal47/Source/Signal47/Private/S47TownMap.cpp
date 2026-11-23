@@ -1,6 +1,7 @@
 #include "S47TownMap.h"
 
 #include "S47RoadTerrain.h"
+#include "S47TownRoad.h"
 #include "Algo/BinarySearch.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/FileManager.h"
@@ -605,14 +606,19 @@ namespace S47TownMap
 		if (!PlaceEnabled(Place)) return nullptr;
 		TUniquePtr<FS47TownPlan> P = MakeUnique<FS47TownPlan>();
 		FString Err;
+		// PCG-LOOK2-20261124: built again, the place's own road pads come off the land first, so the loader's ground (the roads'
+		// profiles, the terraces' tops) is the land the first build read, not the last build's pads (the pads drifted on each rebuild)
+		S47TownRoad::LiftPads(Place);
 		if (!LoadPlace(Place, *P, Err))
 		{
+			S47TownRoad::RestorePads(Place);
 			UE_LOG(LogS47TownMap, Warning, TEXT("S47 TOWNMAP FAIL: %s <load> %s"), *Place, *Err);
 			return nullptr;
 		}
 		const int32 Bad = CheckMap(*P);
 		if (Bad > 0 && CvStrict.GetValueOnGameThread() != 0)
 		{
+			S47TownRoad::RestorePads(Place);
 			UE_LOG(LogS47TownMap, Warning, TEXT("S47 TOWNMAP: %s not built, %d rule(s) broken (s47.townmap.Strict 0 builds it anyway)"), *Place, Bad);
 			return nullptr;
 		}
