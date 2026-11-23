@@ -25,6 +25,7 @@
 #include "S47LoopDesk.h"
 #include "S47FarmSite.h"
 #include "S47Taken.h"
+#include "S47TakenBill.h"
 #include "S47DeputyRound.h"
 #include "S47NightLog.h"
 #include "S47Tape.h"
@@ -304,7 +305,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
  DriveCheckAt=-1;DriveCheckDay=DriveCheckDish=DriveCheckTone=0;DriveCheckResult.Reset();TutorialJobId.Empty();FieldFocus=-1;bMailboxStart=false;bStationLocked=bDarkTold=false;
- DayNumber=1;WorldClock=8*3600;Cash=StartCash;BillWarnedDay=0;Loan=0;Selected=AudioSourceIndex=SelectedDish=0;WokenNight=RousedNight=FloorWokeNight=0;WakeClock=0;ReviewWeek=Carried=StandbyTotal=0;LastPay=20;SideWeek=SidePaid=Repairs=0;OddDay=OddPaid=0;CloseTail=0;
+ DayNumber=1;WorldClock=8*3600;Cash=StartCash;BillWarnedDay=0;Loan=0;Selected=AudioSourceIndex=SelectedDish=0;WokenNight=RousedNight=FloorWokeNight=0;WakeClock=0;ReviewWeek=Carried=StandbyTotal=0;LastPay=20;SideWeek=SidePaid=Repairs=0;OddDay=OddPaid=0;CloseTail=0;TakenRep=0;TakenRepWhat.Empty();
  Settle=CrossSample=AudioCursor=AutosaveAt=IntegrationPulse=0;CrossPoint=0;bCrossRunning=false;ArrayJob.Empty();
  SkyFix.Reset();SkyFixJob.Empty();SkyTabKey.Empty();SkyHandAt=-1; // RX-ACQUIRE-SKY-20261113: no chart, page or hand-over carried from another game
  if(!Saved&&bOneNight){Tutorial=0;WorldClock=17*3600+20*60;} // Story's one night: day 1, from the drive to SARO at 17:20 (Tom 12 Nov: like the old Story; at SARO about 18:00), nothing to teach
@@ -330,7 +331,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
   WorldClock=FMath::Clamp(SafeNum(Saved,TEXT("clock"),8*3600),0.,3153600000.);
   // Older saves have no review behind them: nothing is charged for weeks already played.
   ReviewWeek=FMath::Max(0,SafeInt(Saved,TEXT("reviewWeek"),-1));Carried=FMath::Clamp(SafeInt(Saved,TEXT("carried")),0,int32(ArrearsCap));StandbyTotal=FMath::Max(0,SafeInt(Saved,TEXT("standbyPaid")));
-  SideWeek=FMath::Max(0,SafeInt(Saved,TEXT("sideWeek")));SidePaid=FMath::Clamp(SafeInt(Saved,TEXT("sidePaid")),0,int32(SideCap));OddDay=FMath::Max(0,SafeInt(Saved,TEXT("oddDay")));OddPaid=FMath::Clamp(SafeInt(Saved,TEXT("oddPaid")),0,int32(OddCap));Repairs=FMath::Clamp(SafeInt(Saved,TEXT("repairs")),0,int32(RepairCap));
+  SideWeek=FMath::Max(0,SafeInt(Saved,TEXT("sideWeek")));SidePaid=FMath::Clamp(SafeInt(Saved,TEXT("sidePaid")),0,int32(SideCap));OddDay=FMath::Max(0,SafeInt(Saved,TEXT("oddDay")));OddPaid=FMath::Clamp(SafeInt(Saved,TEXT("oddPaid")),0,int32(OddCap));Repairs=FMath::Clamp(SafeInt(Saved,TEXT("repairs")),0,int32(RepairCap));TakenRep=FMath::Clamp(SafeInt(Saved,TEXT("takenRepairs")),0,Repairs);TakenRepWhat=TakenRep>0?S47J::Str(Saved,TEXT("takenRepairWhat")).Left(40):FString(); // T16-POWER-20261124
   WokenNight=FMath::Max(0,SafeInt(Saved,TEXT("wokenNight")));RousedNight=FMath::Max(0,SafeInt(Saved,TEXT("rousedNight")));FloorWokeNight=FMath::Max(0,SafeInt(Saved,TEXT("floorWokeNight"))); // FLOOR-SLEEP-20261117 (review): a Continue the same night is not woken for the floor twice
   if(!FMath::IsFinite(WorldClock)) {bActive=false;return;}
   DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600)/SecondsPerDay))+1);
@@ -5079,6 +5080,18 @@ int32 FS47FreeformSession::EarnOdd(int32 Amount,const TCHAR* Kind)
  OddPaid+=Pay;PayAs=EPayAs::Outside;Earn(Pay);PayAs=EPayAs::Desk;
  return Pay;
 }
+int32 FS47FreeformSession::TakenRepair(bool bTruck,int32 Week)
+{
+ // T16-POWER-20261124 (S47TakenBill.h): the light's repair, into the week's repairs under the approved cap; nothing is lost or taken away
+ if(!S47TakenBill::On()||!RulesLive())return 0;
+ const int32 Fee=FMath::Min(S47TakenBill::Fee(bTruck,Week),int32(RepairCap)-Repairs);
+ if(Fee<=0){UE_LOG(LogTemp,Display,TEXT("S47: taken bill: the week's repairs are already at $%d"),Repairs);return 0;}
+ Repairs+=Fee;TakenRep=FMath::Min(Repairs,TakenRep+Fee);
+ TakenRepWhat=TakenRepWhat.IsEmpty()||TakenRepWhat==S47TakenBill::SheetWhat(bTruck)?FString(S47TakenBill::SheetWhat(bTruck)):FString(TEXT("TRUCK AND GEAR"));
+ UE_LOG(LogTemp,Display,TEXT("S47: taken bill: %s, $%d on the sheet (%d due, %d of it from takings)"),S47TakenBill::SheetWhat(bTruck),Fee,Repairs,TakenRep);
+ Changed();
+ return Fee;
+}
 void FS47FreeformSession::BreakGear(const FString& What,int32 Fee)
 {
  Fee=FMath::Clamp(Fee,0,int32(RepairCap));if(Fee<=0)return;
@@ -5167,11 +5180,12 @@ void FS47FreeformSession::StepWeeklyReview()
   Cash-=Paid;Carried=FMath::Min(ArrearsCap,Bill-Paid);
   const int32 Forgiven=Bill-Paid-Carried; // LOOP-R8B-20261117: named on the sheet, no longer dropped without a word
   if(Care)Care->WeekBilled();
-  Repairs=0;
+  const int32 TakenPart=FMath::Min(TakenRep,X.Repairs);const FString TakenWhat=TakenRepWhat; // T16-POWER-20261124
+  Repairs=0;TakenRep=0;TakenRepWhat.Empty();
   FString Running=FString::Printf(TEXT("\nTRUCK: TIRES, OIL AND WEAR, %.0f KM $%d\nFILM AND DARKROOM CHEMICALS, %d %s $%d"),X.Km,X.Wear,X.Prints,X.Prints==1?TEXT("PRINT"):TEXT("PRINTS"),X.Film);
   Running+=FString::Printf(TEXT("\nFIELD ALLOWANCE FROM THE UNIVERSITY, FIXED AT $%d A WEEK, NOT A DOLLAR MORE. RECEIVED $%d THIS WEEK"),int32(SideCap),SideWeek==ReviewWeek?SidePaid:0); // CHAIN-5-20261109
   if(X.Tapes>0)Running+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),X.Tapes,X.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),X.Tape);
-  if(X.Repairs>0)Running+=FString::Printf(TEXT("\nREPAIRS TO GEAR DAMAGED IN THE FIELD $%d"),X.Repairs);
+  Running+=S47TakenBill::SheetLines(X.Repairs,TakenPart,TakenWhat); // T16-POWER-20261124: the lost hours' own line, the field's as before
   if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. TUNE BEFORE YOU RECORD."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
   RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d%s\nFUEL AND STORES ACCOUNT $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount())-UpkeepRamp(ReviewWeek),*UpkeepLine(ReviewWeek),ReviewFuel,*Running,Bill-Before,Tune21()&&ReviewWeek==1?*FString::Printf(TEXT("\nTHE STATION'S UPKEEP IS A LINE OF ITS OWN FROM THIS SHEET: IT STARTS AT $%d AND RISES $15 A WEEK, AT MOST $70, WHATEVER THE ARRAY DOES."),UpkeepRampFor(1,true)):TEXT(""),Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
   // The statement comes by post as well (FS47Mail): the same figures, on paper.
@@ -6908,7 +6922,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
 TSet<FString>& FS47FreeformSession::KnownSaveKeys(){static TSet<FString> Known=ListedSaveKeys();return Known;}
 S47J::FObj FS47FreeformSession::Save()const
 {
- auto O=S47J::New();if(bStationLocked)S47J::Set(O,TEXT("stationLocked"),true);if(bMailboxStart)S47J::Set(O,TEXT("mailboxStart"),true);if(DriveCheckDay>0&&DriveCheckAt<0){auto Drive=S47J::New();S47J::Set(Drive,TEXT("day"),DriveCheckDay);S47J::Set(Drive,TEXT("tone"),DriveCheckTone);S47J::Set(Drive,TEXT("result"),DriveCheckResult);S47J::Set(O,TEXT("driveCheck"),Drive);}S47J::Set(O,TEXT("fieldFocus"),FieldFocus);S47J::Set(O,TEXT("tutorial"),Tutorial);S47J::Set(O,TEXT("tutorialJobId"),TutorialJobId);S47J::Set(O,TEXT("jobSeed"),JobSeed);S47J::Set(O,TEXT("serviceGuide"),ServiceGuide);S47J::Set(O,TEXT("guideServiceBaseline"),GuideServiceBaseline);S47J::Set(O,TEXT("guideSupplyBaseline"),GuideSupplyBaseline);S47J::Set(O,TEXT("guideSupply"),bGuideSupply);S47J::Set(O,TEXT("guideFocus"),bGuideFocus);S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("clock"),WorldClock);if(WokenNight>0)S47J::Set(O,TEXT("wokenNight"),WokenNight);if(RousedNight>0)S47J::Set(O,TEXT("rousedNight"),RousedNight);if(FloorWokeNight>0)S47J::Set(O,TEXT("floorWokeNight"),FloorWokeNight);if(RulesLive()||ReviewWeek>0)S47J::Set(O,TEXT("reviewWeek"),ReviewWeek);if(Carried>0)S47J::Set(O,TEXT("carried"),Carried);if(StandbyTotal>0)S47J::Set(O,TEXT("standbyPaid"),StandbyTotal);if(SideWeek>0)S47J::Set(O,TEXT("sideWeek"),SideWeek);if(SidePaid>0)S47J::Set(O,TEXT("sidePaid"),SidePaid);if(OddDay>0)S47J::Set(O,TEXT("oddDay"),OddDay);if(OddPaid>0)S47J::Set(O,TEXT("oddPaid"),OddPaid);if(Repairs>0)S47J::Set(O,TEXT("repairs"),Repairs);S47J::Set(O,TEXT("cash"),Cash);S47J::Set(O,TEXT("loan"),Loan);S47J::Set(O,TEXT("lethal"),bDeadly);S47J::Set(O,TEXT("dead"),bDead);S47J::Set(O,TEXT("powerFault"),bPowerFault);if(bPowerFault&&SkyFaultUntil>0)S47J::Set(O,TEXT("skyFaultUntil"),SkyFaultUntil);{TArray<FString> Seen;for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(StationFilesSeen&(1u<<I))Seen.Add(S47StationFiles::Get(I).Key);S47J::Set(O,TEXT("stationFilesSeen"),Seen);}S47J::Set(O,TEXT("anomaly"),bAnomaly);S47J::Set(O,TEXT("phenomenon"),PhenomenonId);
+ auto O=S47J::New();if(bStationLocked)S47J::Set(O,TEXT("stationLocked"),true);if(bMailboxStart)S47J::Set(O,TEXT("mailboxStart"),true);if(DriveCheckDay>0&&DriveCheckAt<0){auto Drive=S47J::New();S47J::Set(Drive,TEXT("day"),DriveCheckDay);S47J::Set(Drive,TEXT("tone"),DriveCheckTone);S47J::Set(Drive,TEXT("result"),DriveCheckResult);S47J::Set(O,TEXT("driveCheck"),Drive);}S47J::Set(O,TEXT("fieldFocus"),FieldFocus);S47J::Set(O,TEXT("tutorial"),Tutorial);S47J::Set(O,TEXT("tutorialJobId"),TutorialJobId);S47J::Set(O,TEXT("jobSeed"),JobSeed);S47J::Set(O,TEXT("serviceGuide"),ServiceGuide);S47J::Set(O,TEXT("guideServiceBaseline"),GuideServiceBaseline);S47J::Set(O,TEXT("guideSupplyBaseline"),GuideSupplyBaseline);S47J::Set(O,TEXT("guideSupply"),bGuideSupply);S47J::Set(O,TEXT("guideFocus"),bGuideFocus);S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("clock"),WorldClock);if(WokenNight>0)S47J::Set(O,TEXT("wokenNight"),WokenNight);if(RousedNight>0)S47J::Set(O,TEXT("rousedNight"),RousedNight);if(FloorWokeNight>0)S47J::Set(O,TEXT("floorWokeNight"),FloorWokeNight);if(RulesLive()||ReviewWeek>0)S47J::Set(O,TEXT("reviewWeek"),ReviewWeek);if(Carried>0)S47J::Set(O,TEXT("carried"),Carried);if(StandbyTotal>0)S47J::Set(O,TEXT("standbyPaid"),StandbyTotal);if(SideWeek>0)S47J::Set(O,TEXT("sideWeek"),SideWeek);if(SidePaid>0)S47J::Set(O,TEXT("sidePaid"),SidePaid);if(OddDay>0)S47J::Set(O,TEXT("oddDay"),OddDay);if(OddPaid>0)S47J::Set(O,TEXT("oddPaid"),OddPaid);if(Repairs>0)S47J::Set(O,TEXT("repairs"),Repairs);if(TakenRep>0){S47J::Set(O,TEXT("takenRepairs"),TakenRep);S47J::Set(O,TEXT("takenRepairWhat"),TakenRepWhat);}S47J::Set(O,TEXT("cash"),Cash);S47J::Set(O,TEXT("loan"),Loan);S47J::Set(O,TEXT("lethal"),bDeadly);S47J::Set(O,TEXT("dead"),bDead);S47J::Set(O,TEXT("powerFault"),bPowerFault);if(bPowerFault&&SkyFaultUntil>0)S47J::Set(O,TEXT("skyFaultUntil"),SkyFaultUntil);{TArray<FString> Seen;for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(StationFilesSeen&(1u<<I))Seen.Add(S47StationFiles::Get(I).Key);S47J::Set(O,TEXT("stationFilesSeen"),Seen);}S47J::Set(O,TEXT("anomaly"),bAnomaly);S47J::Set(O,TEXT("phenomenon"),PhenomenonId);
  S47J::Set(O,TEXT("journal"),Journal.Save());SaveNotePlan(O);S47J::Set(O,TEXT("economyRevision"),2);
  SaveBinder(O); // RECORDS-BINDER: "binderFiled", only when a packet has gone in
  SaveDossier(O); // EVIDENCE-DOSSIER: "dossier", only once something is tagged

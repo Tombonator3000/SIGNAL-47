@@ -649,6 +649,11 @@ public:
  static constexpr int32 RepairCap=12; // a week's sheet at most
  void BreakGear(const FString& What,int32 Fee);
  int32 RepairsDue() const{return Repairs;}
+ // T16-POWER-20261124 (S47TakenBill.h, s47.taken.RepairBill): being taken puts the light's repair on the same pot, under RepairCap, with its own
+ // line on the sheet. bTruck: the truck was in the light (S47TakenBill::TruckInLight); Week: the week the taking fell in. Returns what was
+ // added (0 with the switch off, the rules not live, or the week's repairs already at the cap).
+ int32 TakenRepair(bool bTruck,int32 Week);
+ int32 TakenRepairsDue() const{return TakenRep;}
  // The running costs on the weekly sheet besides power and stores (critic, 8 November; Claude's numbers, kept low): truck wear per
  // two kilometres driven, film and darkroom chemicals per print developed, and Ward's re-check of a recording nobody can read.
  static constexpr int32 WearPerTwoKm=1,WearCap=15,FilmPerPrint=2,FilmCap=10,PoorRecordFee=3,FeeCap=15;
@@ -1507,6 +1512,8 @@ private:
  int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20;
  // M7 (Tom, 9 November): the week the side money was counted for (1-based), what it has paid that week, and repairs for the next sheet.
  int32 SideWeek=0,SidePaid=0,Repairs=0;
+ // T16-POWER-20261124: of Repairs, what a taking left (TakenRepair) and the sheet's word for it; saved as "takenRepairs", "takenRepairWhat".
+ int32 TakenRep=0;FString TakenRepWhat;
  FString DeskLine;
  // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): the write-up's own sentence of the last card paid (S47EconFollow::CardTimeLine), empty for none.
  FString PaperLine;

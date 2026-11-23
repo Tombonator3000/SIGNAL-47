@@ -30,6 +30,8 @@
 #include "S47Flashlight.h"
 #include "S47WeekCurve.h"
 #include "S47TakenWake.h"
+#include "S47TakenBill.h"
+#include "S47Truck.h"
 #include "S47UfoPresentation.h"
 #include "S47OutsideLight.h"
 #include "S47FloodProbe.h"
@@ -404,8 +406,17 @@ void FS47Taken::Apply()
  Seconds=Minutes*60;
  // Once, and whole: the clock, the place and the note together, before anything can be saved in between.
  const FString WasArea=M->Web?M->Web->Area():FString();
+ // T16-POWER-20261124 (S47TakenBill.h, s47.taken.RepairBill): whether the truck stood in the light, read before anything moves it
+ bool bTruckLit=false;
+ {
+  const FVector Stood=Feet();const FS47Truck* Tr=M->World?M->World->TruckHere():nullptr;
+  bTruckLit=S47TakenBill::TruckInLight(T.bHome,M->World&&M->World->bDriving,Tr!=nullptr,Tr?FVector2D(Tr->Position.X-Stood.X,Tr->Position.Z-Stood.Z).Size():1e9);
+ }
  M->Freeform->TakenAway(Seconds);
- const FString Costs=M->Freeform->TakenCosts(SafeClock);
+ FString Costs=M->Freeform->TakenCosts(SafeClock);
+ // T16-POWER-20261124: the light's repair on the next sheet, in the note with the rest of what it cost, and in the waking toast (Finish)
+ BillFee=M->Freeform->TakenRepair(bTruckLit,S47TakenWake::WeekOf(Night));
+ Costs+=S47TakenBill::NoteLine(bTruckLit,BillFee);
  const double WakeClock=M->Freeform->Clock();
  if(M->Freeform->FarmSite)M->Freeform->FarmSite->SetCalm(WakeClock+3600);
  if(M->Freeform->IndoorDread)M->Freeform->IndoorDread->AfterTaken();
@@ -479,9 +490,9 @@ void FS47Taken::Finish()
   M->UI->Fade(false);
   // FF-FARM-MISSING-TIME-01: woken somewhere else in town, the place first.
   const FString Came=Woke.IsEmpty()?FString():TEXT("You come to ")+Woke+TEXT(". ");
-  if(Seconds>0&&M->Freeform)M->UI->Toast(FString::Printf(TEXT("%s%s by your watch. Noted in your field records (%s)."),*Came,*ClockText(M->Freeform->Clock()),*S47Keys::Said(TEXT("notebook"))),Came.IsEmpty()?7:9);
+  if(Seconds>0&&M->Freeform)M->UI->Toast(FString::Printf(TEXT("%s%s by your watch.%s Noted in your field records (%s)."),*Came,*ClockText(M->Freeform->Clock()),*S47TakenBill::ToastLine(BillFee),*S47Keys::Said(TEXT("notebook"))),Came.IsEmpty()&&BillFee<=0?7:9); // T16-POWER-20261124: the repair's sum
  }
- Seconds=0;
+ Seconds=0;BillFee=0;
  BeginRise(); // FF-FARM-MISSING-TIME-01: on the ground in town, getting up (nothing when Apply found none)
  if(M)M->RequestAutosave();
 }
@@ -703,5 +714,6 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  OK&=FS47IndoorDread::SelfTest(Lines);
  OK&=FS47Aftermath::SelfTest(Lines);
  OK&=S47TakenWake::SelfTest(Lines); // FF-FARM-MISSING-TIME-01
+ OK&=S47TakenBill::SelfTest(Lines); // T16-POWER-20261124
  return OK;
 }
