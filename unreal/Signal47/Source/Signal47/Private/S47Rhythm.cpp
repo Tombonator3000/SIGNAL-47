@@ -955,7 +955,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  {FS47RhythmNow A=N;A.Draws.Add(TEXT("pendingThreatNight"),0);Check(Says(TEXT("service_presence"),A)==TEXT("not_drawn_tonight"),TEXT("a draw lost tonight says so"));}
  {
   // Critic 12 Nov (M1-FLOOR): asked loosened, the cooldown is let go and what holds the ground still holds it.
-  FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),5);
+  FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),N.Day);
   const bool bCoolOnly=Says(TEXT("service_presence"),A)==TEXT("cooldown")&&R.May(TEXT("service_presence"),A,nullptr,true).bMay;
   A.Busy=TEXT("door_visit");A.RestLeft=100;
   const FS47Verdict Held=R.May(TEXT("service_presence"),A,nullptr,true);
@@ -1312,9 +1312,9 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   bool bShort=true;FString Long;
   for(const FString& Id:S47SmallHints::Ids()){const auto* E=D.Find(FName(*Id));if(!E||E->CoolMin<0||E->CoolMax>2){bShort=false;Long+=Id+TEXT(" ");}}
   Check(bShort,TEXT("every small thing comes back within two days ")+Long);
-  FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.LastDays.Add(TEXT("roof_tick"),5);
+  FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.LastDays.Add(TEXT("roof_tick"),N.Day);
   Check(R.May(TEXT("roof_tick"),A).bMay,TEXT("the roof can tick twice in one night"));
-  A.LastDays.Add(TEXT("flyover"),5);Check(Says(TEXT("flyover"),A)==TEXT("cooldown"),TEXT("a light in the sky keeps its days"));
+  A.LastDays.Add(TEXT("flyover"),N.Day);Check(Says(TEXT("flyover"),A)==TEXT("cooldown"),TEXT("a light in the sky keeps its days"));
  }
  {
   // Tom, 8 November: someone out on open ground every night meets something about every second or third night, never the first.
