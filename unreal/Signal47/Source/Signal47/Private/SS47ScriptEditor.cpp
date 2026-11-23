@@ -47,6 +47,7 @@ void S47ScriptEditor::SelectShot(int32 I){S47ScriptEditorLocal::SelectedRaw()=Ha
 int32 S47ScriptEditor::SelectedStep(){const int32 I=S47ScriptEditorLocal::StepRaw();return HaveDraft()&&Draft().Actions.IsValidIndex(I)?I:INDEX_NONE;}
 void S47ScriptEditor::SelectStep(int32 I){S47ScriptEditorLocal::StepRaw()=HaveDraft()&&Draft().Actions.IsValidIndex(I)?I:INDEX_NONE;}
 bool S47ScriptEditor::TimelineOn(){return S47ScriptEditorLocal::CvTimeline.GetValueOnGameThread()!=0;}
+double& S47ScriptEditor::Playhead(){static double H=0;return H;} // DIRECTOR-MODE-01, step 5
 
 namespace S47ScriptEditorLocal
 {
@@ -114,6 +115,7 @@ namespace S47ScriptEditorLocal
 
  using FPickFn=TFunction<void(int32)>;
  using FMoveFn=TFunction<void(int32,double)>;
+ using FHeadFn=TFunction<void(double)>; // DIRECTOR-MODE-01, step 5: a click off the steps, the moment it is at
 
  // The strip, painted: the ruler in seconds of the run, a row for each kind (FS47ScriptTimeline::Rows), each step a bar from its
  // Start to its End (what is at once a narrow one), the waits a dark band across every row (the timeline is held there), the picked
@@ -123,13 +125,15 @@ namespace S47ScriptEditorLocal
  class SS47ScriptTimelineStrip:public SLeafWidget
  {
  public:
-  SLATE_BEGIN_ARGS(SS47ScriptTimelineStrip){}
+  SLATE_BEGIN_ARGS(SS47ScriptTimelineStrip):_Main(nullptr){}
    SLATE_ARGUMENT(FPickFn,OnPick)
    SLATE_ARGUMENT(FMoveFn,OnMove)
+   SLATE_ARGUMENT(FHeadFn,OnHead)
+   SLATE_ARGUMENT(US47Main*,Main)
   SLATE_END_ARGS()
   void Construct(const FArguments& InArgs)
   {
-   OnPick=InArgs._OnPick;OnMove=InArgs._OnMove;
+   OnPick=InArgs._OnPick;OnMove=InArgs._OnMove;OnHead=InArgs._OnHead;Main=InArgs._Main;
    Small=S47Theme::Term(15);
    Refresh(true);
   }
@@ -140,6 +144,9 @@ namespace S47ScriptEditorLocal
   virtual void Tick(const FGeometry& G,const double Now,const float Dt) override
   {
    if(Refresh(false))Invalidate(EInvalidateWidgetReason::Layout);
+   // DIRECTOR-MODE-01, step 5: the playhead's seconds, made again only when it moves
+   const double H=S47ScriptEditor::Playhead();
+   if(H!=HeadAt||HeadText.IsEmpty()){HeadAt=H;HeadText=NumText(H)+TEXT(" s");}
   }
   virtual int32 OnPaint(const FPaintArgs& Args,const FGeometry& G,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bParentEnabled) const override
   {
@@ -187,6 +194,18 @@ namespace S47ScriptEditorLocal
      Words(Out,Layer+6,G,Numbers[K],Pos+FVector2f(Px(3),0),Paper());
     }
    }
+   // DIRECTOR-MODE-01, step 5: the playhead (where PLAY FROM plays from), its seconds in a flag on the ruler, and while a preview of
+   // this draft is under way, where it stands now (a white line)
+   if(FS47ScriptPlayer::TransportOn())
+   {
+    const float Hx=XOf(G,FMath::Clamp(S47ScriptEditor::Playhead(),0.,Axis));
+    Fill(Out,Layer+6,G,FVector2f(Hx-Px(1),0),FVector2f(Px(2),Sz.Y),Css(Pal.Clock,.95f));
+    Fill(Out,Layer+6,G,FVector2f(Hx+Px(1),0),FVector2f(Px(44),RulerH()-Px(2)),Night(.92f));
+    Words(Out,Layer+7,G,HeadText,FVector2f(Hx+Px(4),0),Css(Pal.Clock,1.f));
+    const FS47ScriptPlayer* P=Main?FS47ScriptPlayer::Of(Main):nullptr;
+    if(P&&S47ScriptEditor::HaveDraft()&&P->PreviewOf(S47ScriptEditor::Draft().Id))
+     Fill(Out,Layer+6,G,FVector2f(XOf(G,FMath::Clamp(P->Head(),0.,Axis))-Px(.75f),RulerH()),FVector2f(Px(1.5f),Sz.Y-RulerH()),Paper());
+   }
    // a drag: where the step goes, and the moment of the run it starts at
    if(bDrag&&Cache.Spans.IsValidIndex(Pressed))
    {
@@ -201,7 +220,16 @@ namespace S47ScriptEditorLocal
    if(E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();
    const FVector2f At(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
    const int32 K=SpanAt(G,At);
-   if(K==INDEX_NONE)return FReply::Unhandled();
+   if(K==INDEX_NONE)
+   {
+    // DIRECTOR-MODE-01, step 5: a click off the steps puts the playhead there (to a tenth, within the timeline); the editor builds its
+    // rows again, this strip among them: the call is the last thing done here, from a copy
+    if(!FS47ScriptPlayer::TransportOn()||At.X<Gutter())return FReply::Unhandled();
+    const double Moment=FMath::Clamp(FMath::RoundToDouble(double(At.X-Gutter())*PerPx(G)*10)/10,0.,FMath::Max(0.,Cache.End));
+    const FHeadFn Fn=OnHead;
+    if(Fn)Fn(Moment);
+    return FReply::Handled();
+   }
    Pressed=K;PressX=At.X;bDrag=false;DragBy=0;
    return FReply::Handled().CaptureMouse(SharedThis(this));
   }
@@ -249,6 +277,9 @@ namespace S47ScriptEditorLocal
  private:
   FPickFn OnPick;
   FMoveFn OnMove;
+  FHeadFn OnHead;           // DIRECTOR-MODE-01, step 5
+  US47Main* Main=nullptr;   // (the script player, for where a preview stands)
+  double HeadAt=-1;FString HeadText;
   FSlateFontInfo Small;
   // the draft's timeline as last built, and what is drawn with it (made when it is built, not while painting)
   FS47ScriptTimeline Cache;
@@ -399,7 +430,7 @@ void SS47ScriptEditor::Construct(const FArguments& InArgs)
    [
     SNew(STextBlock).AutoWrapText(true).Font(Term(18)).ColorAndOpacity(Mute())
     .Text(FText::FromString(FString::Printf(TEXT("Developer only. Points are road-local metres: walk there, open F10 again and press HERE or LOOK. A shot is set as you see it (+ SHOT, or F10 > Director mode > Shot from where you stand): your eye, your lens, the crosshair, indoors too; in room 6 in the room's own metres.%s Saved to %s. Escape closes; the draft stays."),
-     S47ScriptEditor::TimelineOn()?TEXT(" The timeline shows every step as it plays: click one to pick it, drag it to move it in time."):TEXT(""),*FS47ScriptPlayer::WriteDir())))
+     S47ScriptEditor::TimelineOn()?(FS47ScriptPlayer::TransportOn()?TEXT(" The timeline shows every step as it plays: click one to pick it, drag it to move it in time, click off the steps for the playhead and PLAY FROM there; in play 4 pauses, [ goes back."):TEXT(" The timeline shows every step as it plays: click one to pick it, drag it to move it in time.")):TEXT(""),*FS47ScriptPlayer::WriteDir())))
    ]
    +SVerticalBox::Slot().FillHeight(1)
    [
@@ -455,7 +486,8 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildTimeline()
   V->AddSlot().AutoHeight().Padding(0,4,0,0)[Words(TEXT("no steps yet: add them under ACTIONS (+ SHOT, + SOUND ...), and they line up here as the game plays them"),18,2)];
   return V;
  }
- V->AddSlot().AutoHeight().Padding(0,4,0,4)[SNew(SS47ScriptTimelineStrip).OnPick([this](int32 I){PickStep(I);}).OnMove([this](int32 I,double Start){MoveStep(I,Start);})];
+ V->AddSlot().AutoHeight().Padding(0,4,0,4)[SNew(SS47ScriptTimelineStrip).Main(M).OnPick([this](int32 I){PickStep(I);}).OnMove([this](int32 I,double Start){MoveStep(I,Start);})
+  .OnHead([this](double At){SetHead(At);})];
  // the picked step: when it is written and when it plays, moved by a tenth or a second, and its row
  const int32 Pick=S47ScriptEditor::SelectedStep();
  if(const FS47ScriptSpan* X=SpanOf(Timed,Pick))
@@ -469,7 +501,84 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildTimeline()
  else V->AddSlot().AutoHeight()[Words(TEXT("click a step to pick it, drag it to move it in time; a dark band is a wait, which holds everything after it"),18,2)];
  // what the game will refuse when it plays
  for(const FS47ScriptSpan& X:Timed.Spans)if(X.Clash!=INDEX_NONE)V->AddSlot().AutoHeight()[Words(ClashText(D,Timed,X),18,3)];
+ // DIRECTOR-MODE-01, step 5: the playhead, what plays from it, and a preview of this draft as it stands
+ if(FS47ScriptPlayer::TransportOn())V->AddSlot().AutoHeight().Padding(0,6,0,0)[BuildTransport()];
  return V;
+}
+
+TSharedRef<SWidget> SS47ScriptEditor::BuildTransport()
+{
+ S47_USING_THEME
+ using namespace S47ScriptEditorLocal;
+ const double At=FMath::Clamp(S47ScriptEditor::Playhead(),0.,FMath::Max(0.,Timed.End));
+ TSharedRef<SVerticalBox> V=SNew(SVerticalBox);
+ TSharedRef<SHorizontalBox> Row=SNew(SHorizontalBox)
+  +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[Words(FString::Printf(TEXT("PLAYHEAD %s s"),*NumText(At)),20,1)];
+ Row->AddSlot().AutoWidth()[Btn(TEXT("0 s"),[this]{SetHead(0);})];
+ for(const double By:{-1.,1.})Row->AddSlot().AutoWidth()[Btn(FString::Printf(TEXT("%s%s s"),By>0?TEXT("+"):TEXT(""),*NumText(By)),[this,By]{SetHead(S47ScriptEditor::Playhead()+By);})];
+ Row->AddSlot().AutoWidth().Padding(8,0,0,0)[Btn(FString::Printf(TEXT("PLAY FROM %s S"),*NumText(At)),[this]{PlayFrom(S47ScriptEditor::Playhead());},true)];
+ V->AddSlot().AutoHeight()[Row];
+ // A preview of this draft under way (held while this panel is open): where it stands, and the keys it answers in play as buttons.
+ const FS47ScriptPlayer* P=Player();
+ if(P&&HaveDraft()&&P->PreviewOf(Draft().Id))
+ {
+  const bool bPaused=P->Paused();
+  TSharedRef<SHorizontalBox> Live=SNew(SHorizontalBox)
+   +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[Words(FString::Printf(TEXT("PREVIEW AT %s s OF %s s, %s, played from %s s"),*NumText(P->Head()),*NumText(P->TimedEnd()),
+    bPaused?TEXT("PAUSED"):TEXT("held while this panel is open"),*NumText(P->FromAt())),19,bPaused?1:2)];
+  Live->AddSlot().AutoWidth()[Btn(bPaused?TEXT("PLAY ON"):TEXT("PAUSE"),[this,bPaused]
+  {
+   FS47ScriptPlayer* Q=Player();
+   FString Why;
+   if(!Q||!Q->SetPaused(!bPaused,Why)){Say(TEXT("not done: ")+(Why.IsEmpty()?FString(TEXT("no preview")):Why),true);Rebuild();return;}
+   if(bPaused){CloseIt();return;} // plays on once the panel has gone
+   Say(FString::Printf(TEXT("paused at %s s: it stands, and so does the night, until PLAY ON (or 4 in play)"),*NumText(Q->Head())));
+   Rebuild();
+  },true)];
+  const auto Back=[this](bool bToFrom)
+  {
+   FS47ScriptPlayer* Q=Player();
+   FString Why;
+   if(!Q||!(bToFrom?Q->BackToFrom(Why):Q->Back(FS47ScriptPlayer::BackSecs,Why))){Say(TEXT("not done: ")+(Why.IsEmpty()?FString(TEXT("no preview")):Why),true);Rebuild();return;}
+   Say(FString::Printf(TEXT("taken back to %s s%s"),*NumText(Q->Head()),Q->Paused()?TEXT(", paused"):TEXT(": it plays on once the panel has gone")));
+   Rebuild();
+  };
+  Live->AddSlot().AutoWidth()[Btn(FString::Printf(TEXT("BACK %s S"),*NumText(FS47ScriptPlayer::BackSecs)),[Back]{Back(false);})];
+  Live->AddSlot().AutoWidth()[Btn(FString::Printf(TEXT("BACK TO %s S"),*NumText(P->FromAt())),[Back]{Back(true);})];
+  Live->AddSlot().AutoWidth()[Btn(TEXT("PLAYHEAD HERE"),[this]{if(const FS47ScriptPlayer* Q=Player())SetHead(Q->Head());})];
+  V->AddSlot().AutoHeight().Padding(0,2,0,0)[Live];
+ }
+ else V->AddSlot().AutoHeight().Padding(0,2,0,0)
+ [
+  SNew(STextBlock).AutoWrapText(true).Font(Term(18)).ColorAndOpacity(Mute())
+  .Text(FText::FromString(FString::Printf(TEXT("PLAY FROM plays the draft from the playhead (a click on the timeline off the steps puts it there, a picked step at its start); what is under way then is joined part way. While it plays: 4 pauses it (the night waits too), [ takes it back %s s, Backspace back to where it was played from."),*NumText(FS47ScriptPlayer::BackSecs))))
+ ];
+ return V;
+}
+
+void SS47ScriptEditor::SetHead(double At)
+{
+ using namespace S47ScriptEditorLocal;
+ S47ScriptEditor::Playhead()=FMath::Clamp(FMath::RoundToDouble((FMath::IsFinite(At)?At:0.)*10)/10,0.,FMath::Max(0.,Timed.End));
+ Say(FString::Printf(TEXT("the playhead at %s s: PLAY FROM plays the draft from there"),*NumText(S47ScriptEditor::Playhead())));
+ Rebuild();
+}
+
+void SS47ScriptEditor::PlayFrom(double At)
+{
+ using namespace S47ScriptEditorLocal;
+ FS47ScriptPlayer* P=Player();
+ if(!P||!HaveDraft()){Say(TEXT("no script player"),true);Rebuild();return;}
+ // a preview of this draft under way is played again from here (another script playing is not cut off: the player says so)
+ if(P->PreviewOf(Draft().Id))P->StopRun(TEXT("played again from the playhead"));
+ FString Why;
+ if(!P->PreviewFrom(Draft(),At,Why)){Say(TEXT("not played: ")+Why,true);Rebuild();return;}
+ UE_LOG(LogS47ScriptEditor,Display,TEXT("S47: director timeline %s: played from %.1f s (the playhead)"),*Draft().Id,At);
+ // The game has to run for it to play: the panel goes, the draft stays. (The player's own line says where it plays from.)
+ US47Main* Main=M;
+ const FString Note=Why.IsEmpty()?FString():TEXT("Preview: ")+Draft().Name+TEXT(" (")+Why+TEXT(")");
+ CloseIt();
+ if(!Note.IsEmpty()&&Main&&Main->UI)Main->UI->Toast(Note,4);
 }
 
 void SS47ScriptEditor::PickStep(int32 I)
@@ -479,6 +588,7 @@ void SS47ScriptEditor::PickStep(int32 I)
  S47ScriptEditor::SelectStep(I);
  if(Draft().Actions[I].Do==ES47ScriptAct::Shot)S47ScriptEditor::SelectShot(I); // the director's camera works on it (F7)
  const FS47ScriptSpan* X=SpanOf(Timed,I);
+ if(X&&FS47ScriptPlayer::TransportOn())S47ScriptEditor::Playhead()=X->Start; // DIRECTOR-MODE-01, step 5: PLAY FROM plays from it
  Say(FString::Printf(TEXT("picked %s: %s"),*StepName(Draft(),I),X?*WhenText(*X):TEXT("")));
  bScrollToStep=true;
  Rebuild();
@@ -855,6 +965,18 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildAction(int32 I)
   {
    if(!Draft().Actions.IsValidIndex(I))return;
    S47ScriptEditor::SelectShot(I);
+   // DIRECTOR-MODE-01, step 5: from the moment it plays (the waits before it included), what is under way then joined part way;
+   // s47.director.Transport 0: from its written At with what comes before it left out, as before
+   if(FS47ScriptPlayer::TransportOn())
+   {
+    S47ScriptEditor::SelectStep(I);
+    FS47ScriptTimeline Played; // (as the draft is now: a number typed into a row does not build the rows again)
+    S47Script::Timeline(Draft(),Played);
+    const FS47ScriptSpan* X=SpanOf(Played,I);
+    S47ScriptEditor::Playhead()=X?X->Start:Draft().Actions[I].At;
+    PlayFrom(S47ScriptEditor::Playhead());
+    return;
+   }
    PreviewIt(Draft().Actions[I].At);
   })];
  }
@@ -1072,6 +1194,7 @@ void SS47ScriptEditor::Select(const FString& Id)
  Draft()=*S;HaveDraft()=true;Dirty()=false;
  S47ScriptEditor::SelectShot(INDEX_NONE);
  S47ScriptEditor::SelectStep(INDEX_NONE); // DIRECTOR-MODE-01, step 4
+ S47ScriptEditor::Playhead()=0; // step 5
  const FString* Why=P->Refused().Find(Id);
  Say(Why?TEXT("this one will not play: ")+*Why:TEXT("opened ")+Id,Why!=nullptr);
 }
@@ -1087,6 +1210,7 @@ void SS47ScriptEditor::NewScript()
  Draft()=S;HaveDraft()=true;Dirty()=true;
  S47ScriptEditor::SelectShot(INDEX_NONE);
  S47ScriptEditor::SelectStep(INDEX_NONE); // DIRECTOR-MODE-01, step 4
+ S47ScriptEditor::Playhead()=0; // step 5
  Say(TEXT("a new script: give it a name, a trigger and actions, then SAVE"));
 }
 

@@ -8,6 +8,7 @@
 #include "S47Observing.h"
 #include "S47SignalBasis.h"
 #include "S47SignalInstrument.h"
+#include "S47SignalKept.h"
 #include "S47Web.h"
 #include "S47Three.h"
 #include "Dom/JsonObject.h"
@@ -476,6 +477,78 @@ bool US47Audio::RenderSoundWorkshop(const FString& BankPath)
 		Result->SetNumberField(TEXT("off_tail_peak"),TailPeak);Result->SetBoolField(TEXT("ok"),Saved);
 		Results.Add(MakeShared<FJsonValueObject>(Result));
 		UE_LOG(LogS47SoundWorkshop,Display,TEXT("S47: receiver workshop %s instrument peak %.5f rms %.5f off %.9f %s"),*Id,Peak,Rms,TailPeak,Saved?TEXT("PASS"):TEXT("FAIL"));
+		Receiver->Ctx->Close();Receiver->RemoveFromRoot();
+	}
+	// SIGNAL-EXT-04 (S47SignalKept.h): each card source's take heard live and then from the reel, for listening: the take 0-18 s through
+	// the receiver's monitor on its card with the take level let wander (HIGH 6-9 s: clipping; LOW 12-13.5 s: sinking) and the extra ticks
+	// at their times, kept as it is heard; silence 18-20 s; the kept take from the reel 20-38 s, from its record alone (no dial is asked:
+	// it must sound as it was heard, whatever the receiver says now); off 38-40 s. Only with s47.signal.KeptAsHeard 1.
+	if(S47SignalKept::On()&&S47SignalInstrument::On()&&S47SignalBasis::On())for (int32 Source=0; Source<S47SignalBasis::Count; ++Source)
+	{
+		US47Audio* Receiver=NewObject<US47Audio>(GetTransientPackage());
+		Receiver->AddToRoot();Receiver->Unlock(false,false);
+		const FS47Profile& Profile=FS47Observing::Runs()[Source].P;
+		const FString Id=FString::Printf(TEXT("freeform-source-%d"),Source);
+		FS47Rx Card;Card.bPowered=true;Card.Frequency=Profile.F;Card.Gain=(Profile.Gain[0]+Profile.Gain[1])*.5;
+		Card.Bandwidth=(Profile.Bw[0]+Profile.Bw[1])*.5;Card.Azimuth=(Profile.Az[0]+Profile.Az[1])*.5;
+		const double TakeTicks[]={9.30,9.48,9.66,9.84,11.40,11.60,11.80,12.00,12.20,12.40,12.60};
+		S47SignalKept::FTake Kept;Kept.Begin(Source,18.);
+		TArray<float> Samples;Samples.SetNumZeroed(48000*40*2);
+		double Was=-1;
+		for (int32 F=0; F<48000*40; F+=800)
+		{
+			const double T=F/48000.,Next=(F+800)/48000.;
+			if(T<18.)
+			{
+				const double Drift=T>=6.&&T<9.?1.:T>=12.&&T<13.5?-1.:0.;
+				const S47SignalInstrument::FHeard H=S47SignalInstrument::Dials(Card,Profile,Drift);
+				const float C=S47SignalInstrument::Clear(S47SignalBasis::Clarity(Card.Quality(Profile)),H,S47SignalInstrument::FMotion());
+				Kept.Add(T,FMath::Min(18.,Next),C,Card.Quality(Profile),Card.Gain,H.Bandwidth,H);
+				if(Was>=0)
+				{
+					S47SignalBasis::Sounds(Source,Was,T,18.,C,[Receiver,Source,&H](const S47SignalBasis::FSound& X){S47SignalBasis::FSound Y=X;S47SignalInstrument::Shape(Y,Source,H);Receiver->Beep(Y.Hz,Y.Len,Y.Gain,0,Y.Wave);});
+					for(const double At:TakeTicks)if(Was<At&&T>=At)S47SignalBasis::Tick(Source,C,[Receiver](const S47SignalBasis::FSound& X){Receiver->Beep(X.Hz,X.Len,X.Gain,float(X.At),X.Wave);});
+				}
+				Was=T;
+				S47SignalInstrument::FMonitor Shape;Shape.bSet=true;Shape.SignalMul=H.Signal;Shape.NoiseMul=H.Noise;Shape.Bandwidth=H.Bandwidth;Shape.bOwnNeighbour=true;
+				S47SignalInstrument::SetMonitor(Shape);
+				Receiver->MonitorReceiver(Card,Profile,Id,S47SignalBasis::Swell(Source,T,C),2);
+			}
+			else if(F==48000*18){FS47Rx Off=Card;Off.bPowered=false;Receiver->MonitorReceiver(Off,Profile,Id,1.,2);Receiver->ReceiverMonitorOff();Was=-1;}
+			else if(T>=20.&&T<38.)
+			{
+				const double Cursor=T-20.;
+				S47SignalKept::FTexture Tex;
+				if(S47SignalKept::Texture(Kept,Cursor,Tex)){S47SignalKept::SetTape(Tex.SignalMul,Tex.NoiseMul);Receiver->MonitorReceiverRecording(Id,Tex.Gain,Tex.Bandwidth,Tex.Quality*S47SignalBasis::Swell(Source,Cursor,Kept.ClarityAt(Cursor,1.f)),Cursor,2);}
+				if(Was>=0)
+				{
+					S47SignalKept::Sounds(Kept,Was,Cursor,18.,1.f,[Receiver](const S47SignalBasis::FSound& X){Receiver->Beep(X.Hz,X.Len,X.Gain,0,X.Wave);});
+					for(const double At:TakeTicks)if(Was<At&&Cursor>=At)S47SignalKept::Tick(Kept,At,1.f,[Receiver](const S47SignalBasis::FSound& X){Receiver->Beep(X.Hz,X.Len,X.Gain,float(X.At),X.Wave);});
+				}
+				Was=Cursor;
+			}
+			else if(F==48000*38)Receiver->ReceiverRecordingOff();
+			Receiver->Ctx->Render(Samples.GetData()+F*2,800,2);Receiver->Ctx->Tick(1./60.);
+		}
+		bool Finite=true;double Peak=0,Energy=0,TailPeak=0;
+		for(int32 I=0;I<Samples.Num();++I)
+		{
+			const double V=Samples[I];Finite&=FMath::IsFinite(V);Energy+=V*V;
+			Peak=FMath::Max(Peak,FMath::Abs(V));
+			if(I>=48000*79)TailPeak=FMath::Max(TailPeak,FMath::Abs(V)); // Last half second.
+		}
+		const double Rms=FMath::Sqrt(Energy/Samples.Num());
+		const FString File=FString::Printf(TEXT("receiver_source_%d_kept_live_high_low_then_reel.wav"),Source);
+		const bool Valid=Finite&&Rms>1e-6&&Peak<.95&&TailPeak<1e-7&&Kept.KeptCount()==S47SignalKept::Bins;
+		const bool Saved=Valid&&SaveWave(Output/File,Samples);bOk&=Saved;
+		auto Result=MakeShared<FJsonObject>();Result->SetStringField(TEXT("name"),Id+TEXT("-kept"));
+		Result->SetStringField(TEXT("source"),FS47Observing::Runs()[Source].Source);Result->SetStringField(TEXT("kept"),S47SignalKept::Stretch(Kept,0.,18.));
+		Result->SetBoolField(TEXT("human_listening_verified"),false);Result->SetStringField(TEXT("file"),File);
+		Result->SetStringField(TEXT("graph"),TEXT("MonitorReceiver + S47SignalInstrument live 0-18 (take level HIGH 6-9, LOW 12-13.5, extra ticks 9.3-12.6), silence 18-20, MonitorReceiverRecording + S47SignalKept from the kept record 20-38, off 38-40 seconds"));
+		Result->SetNumberField(TEXT("peak"),Peak);Result->SetNumberField(TEXT("rms"),Rms);
+		Result->SetNumberField(TEXT("off_tail_peak"),TailPeak);Result->SetBoolField(TEXT("ok"),Saved);
+		Results.Add(MakeShared<FJsonValueObject>(Result));
+		UE_LOG(LogS47SoundWorkshop,Display,TEXT("S47: receiver workshop %s kept peak %.5f rms %.5f off %.9f %s (%s)"),*Id,Peak,Rms,TailPeak,Saved?TEXT("PASS"):TEXT("FAIL"),*S47SignalKept::Stretch(Kept,0.,18.));
 		Receiver->Ctx->Close();Receiver->RemoveFromRoot();
 	}
 	for (const FString& Error : Errors) UE_LOG(LogS47SoundWorkshop, Display, TEXT("S47: sound workshop: %s"), *Error);

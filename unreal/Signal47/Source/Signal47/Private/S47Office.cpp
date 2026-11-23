@@ -2,11 +2,13 @@
 #include "S47SaroFixes.h"
 #include "S47Evening.h"
 #include "S47Flow.h"
+#include "S47Freeform.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47SaroInterior.h"
 #include "S47SaroDoorDetail.h"
 #include "S47OfficeOwned.h"
+#include "S47OfficePapers.h"
 #include "SS47Dev.h"
 #include "S47OfficeTv.h"
 #include "S47OfficeWindow.h"
@@ -639,9 +641,23 @@ bool FS47Office::WantsDeparture() const
 bool FS47Office::DepartureReleased() const
 { return (!M || !M->IsFreeform()) && bDeparted && HasFieldSheet(); }
 
+namespace
+{
+ // STORY-OUT-20261123 (slice 5): where Dale's papers come from. In Freeform, Freeform's own holder (FS47FreeformSession::OfficePapers,
+ // S47OfficePapers.h: the same eleven from the same pack data, under the same ids); the old Story evening, its host's pack as before.
+ const FS47EveningDocument* DalePaper(US47Main* Main, const FString& Id)
+ {
+  if (!Main) return nullptr;
+  if (Main->IsFreeform()) return Main->Freeform && Main->Freeform->OfficePapers ? Main->Freeform->OfficePapers->Find(Id) : nullptr;
+  return Main->Evening ? Main->Evening->Pack.FindDocument(Id) : nullptr;
+ }
+ bool HasPapers(const US47Main* Main)
+ { return Main && (Main->IsFreeform() ? Main->Freeform && Main->Freeform->OfficePapers : Main->Evening.IsValid()); }
+}
+
 void FS47Office::RefileReadDocuments()
 {
- if (!bReady || !bEntered || !WasUnlocked() || !M || !M->Story || !M->Evening) return;
+ if (!bReady || !bEntered || !WasUnlocked() || !M || !M->Story || !HasPapers(M)) return;
  // Opening saves have no chapter/routine document store. Rebuild only paper that
  // this office controller actually read or copied; do not advance D02 or open UI.
  TArray<TPair<bool, FString>> Read = {
@@ -654,7 +670,7 @@ void FS47Office::RefileReadDocuments()
  for (const auto& Paper : Read)
  {
   if (!Paper.Key || M->Story->Docs().ContainsByPredicate([&](const FS47Doc& D) { return D.Id == Paper.Value; })) continue;
-  if (const FS47EveningDocument* Source = M->Evening->Pack.FindDocument(Paper.Value))
+  if (const FS47EveningDocument* Source = DalePaper(M, Paper.Value))
   {
    FS47Doc Copy; Copy.Id = Source->Id; Copy.Title = Source->Title; Copy.Kind = Source->Kind; Copy.Stamp = Source->Stamp;
    Copy.Page = FString::Join(Source->Body, TEXT("\n\n")); Copy.Transcript = Copy.Page; M->Story->AddDoc(Copy);
@@ -669,12 +685,12 @@ bool FS47Office::OpenDocument(const FString& Id)
  const bool bLibrary = LibraryDocumentIds().Contains(Id);
  // New private pages always show their registered text, even when an older saved
  // notebook copy is blank/corrupt. The original seven papers retain historical copies.
- if (bLibrary && (!M->Evening || !M->Evening->Pack.FindDocument(Id))) return false;
+ if (bLibrary && !DalePaper(M, Id)) return false;
  // Physical paper retrieval remains useful if an authored scene is currently occupied.
  // Filing this actual paper is independent of granting Pack scene/route facts.
- if ((!Doc || bLibrary) && M->Evening)
+ if (!Doc || bLibrary)
  {
-  if (const FS47EveningDocument* Source = M->Evening->Pack.FindDocument(Id))
+  if (const FS47EveningDocument* Source = DalePaper(M, Id))
   {
    FS47Doc Copy; Copy.Id = Source->Id; Copy.Title = Source->Title; Copy.Kind = Source->Kind; Copy.Stamp = Source->Stamp;
    Copy.Page = FString::Join(Source->Body, TEXT("\n\n")); Copy.Transcript = Copy.Page; M->Story->AddDoc(Copy);
@@ -699,13 +715,13 @@ bool FS47Office::DocumentRead(const FString& Id) const
 
 void FS47Office::OpenLibrary()
 {
- if (!M || !M->UI || !M->Evening) return;
+ if (!M || !M->UI || !HasPapers(M)) return;
  TArray<S47Kit::FW> Rows;
  Rows.Add(S47Kit::Text(TEXT("Personal copies. Choose a page to read; you can leave with the field sheet at any time.")));
  for (const FString& Id : LibraryDocumentIds())
  {
   if (Id == TEXT("EV_DALE_ARRAY_SERVICE")) continue;
-  const auto* Source = M->Evening->Pack.FindDocument(Id); if (!Source) continue;
+  const auto* Source = DalePaper(M, Id); if (!Source) continue;
   Rows.Add(S47Kit::Card(Source->Title, DocumentRead(Id) ? TEXT("Read / retained in notebook") : TEXT("Unread"), [this, Id]
   {
    if (!M || !M->UI) return;
@@ -1097,15 +1113,9 @@ bool FS47Office::SelfTest(TArray<FString>& Lines)
  auto Unknown = S47J::Clone(Actual); S47J::Set(Unknown, TEXT("readDocuments"), TArray<FString>{TEXT("VHS_DALE_FIELD_01")}); B.Begin(Unknown);
  Check(!B.DocumentRead(TEXT("VHS_DALE_FIELD_01")), TEXT("a film ID cannot be acknowledged as an opened paper"));
  Check(LibraryDocumentIds().Num() == 7 && !LibraryDocumentIds().Contains(TEXT("EV_DALE_INDEX")), TEXT("six optional texts and separate service appendix preserve T02 index identity"));
- // STORY-OUT-20261123 (slice 3): Freeform's office opens Dale's papers from the evening pack (M->Evening->Pack in OpenDocument, OpenLibrary
- // and the notebook copies put back). All of them are in a pack made on its own, so the pack can outlive the Story evening's host (FS47Evening).
- {
-  FS47EveningPack Papers; FString PackError;
-  bool bAllThere = Papers.Initialize(PackError);
-  for (const TCHAR* Desk : {TEXT("EV_DALE_INDEX"), TEXT("EV_DALE_CLIPPINGS"), TEXT("EV_DALE_NOTE"), TEXT("EV_DALE_CONTACT")}) bAllThere &= Papers.FindDocument(Desk) != nullptr;
-  for (const FString& Page : LibraryDocumentIds()) bAllThere &= Papers.FindDocument(Page) != nullptr;
-  Check(bAllThere, TEXT("every paper Freeform's office opens (the four on the desk, the seven private ones) is in an evening pack of its own"));
- }
+ // STORY-OUT-20261123: Freeform's office opens Dale's papers from Freeform's own holder now (slice 5, S47OfficePapers.h), no longer from
+ // the evening host's pack; its check replaces slice 3's (that all eleven are in an evening pack of its own).
+ Ok &= FS47OfficePapers::SelfTest(Lines);
  // No world/renderer required: the production step still animates the physical
  // targets in Freeform, while even a permissive chapter callback cannot depart.
  US47Main* ModeHost=NewObject<US47Main>();ModeHost->SessionMode=ES47SessionMode::Freeform;

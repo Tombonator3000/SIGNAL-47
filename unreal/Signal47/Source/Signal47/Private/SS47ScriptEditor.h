@@ -15,6 +15,8 @@ class FS47ScriptPlayer;
 // DIRECTOR-MODE-01, step 4 (Tom 11 November: "tidslinje med alle steg"): over the rows, every step of the draft on one timeline as
 // the game plays it (S47Script::Timeline): a row for each kind, the waits holding what comes after them, the steps the game will
 // refuse marked; a click picks a step (its row is shown, a shot is selected for the camera), a drag moves it in time.
+// DIRECTOR-MODE-01, step 5 ("spill av fra valgt punkt, pause og tilbake"): on the timeline a playhead to play the draft from, and while a
+// preview of it is under way where it stands, with PAUSE / PLAY ON, BACK 5 S and BACK TO its start (FS47ScriptPlayer::PreviewFrom).
 namespace S47ScriptEditor
 {
  void Open(US47Main* M);
@@ -33,6 +35,11 @@ namespace S47ScriptEditor
  void SelectStep(int32 I);
  // The timeline over the actions: on unless s47.director.Timeline is 0 (the editor as it was before step 4).
  bool TimelineOn();
+ // DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): the playhead, seconds of the draft's run
+ // as played (S47Script::Timeline's), where PLAY FROM plays it from: a click on the timeline off the steps puts it there, a picked
+ // step at its start. Kept with the draft while the panel is closed; 0 for a draft opened or made. Only with s47.director.Transport on
+ // (FS47ScriptPlayer::TransportOn).
+ double& Playhead();
 }
 
 class SS47ScriptEditor : public SCompoundWidget
@@ -58,6 +65,11 @@ private:
  FS47ScriptTimeline Timed;
  TSharedRef<SWidget> BuildTimeline();
  void PickStep(int32 I);
+ // DIRECTOR-MODE-01, step 5: the playhead put (to a tenth, within the timeline), the draft played from a moment (the panel goes; a
+ // preview of it under way is played again from there), and the playhead's row with a preview's own buttons under the timeline.
+ void SetHead(double At);
+ void PlayFrom(double At);
+ TSharedRef<SWidget> BuildTransport();
  void MoveStep(int32 I, double Start);
  void NudgeStep(double By);
  void SortByTime();

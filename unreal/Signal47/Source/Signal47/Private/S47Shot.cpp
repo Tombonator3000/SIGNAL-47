@@ -1,4 +1,5 @@
 #include "S47Shot.h"
+#include "CoreGlobals.h"
 #include "UnrealClient.h"
 #include "Misc/CommandLine.h"
 #include "S47CameraMoment.h"
@@ -42,6 +43,14 @@ FS47ArrayShot::FPose PoseAt(const FS47ShotSpec& S,double T)
 
 double Weight(double T,double In,double Secs,double Out){return S47CameraMoment::Curve(T,In,Secs,Out);}
 
+double JoinWeight(double T,double Skip,double In,double Secs,double Out,bool bCut)
+{
+ const double K=Weight(T,In,Secs,Out);
+ if(!(Skip>0)||bCut)return K;
+ // DIRECTOR-MODE-01, step 5: from the live view onto the shot where it was joined, as a shot eases in from its start
+ return FMath::Min(K,S47ShotLocal::Ease((T-Skip)/FMath::Max(In,LeastFade)));
+}
+
 FS47ShotSpec Reduced(const FS47ShotSpec& S)
 {
  FS47ShotSpec R=S;
@@ -66,7 +75,7 @@ bool Sane(const FS47ShotSpec& S,FString& Why)
 
 TSharedPtr<FS47ShotCamera> FS47ShotCamera::LastStarted(){return S47ShotLocal::Last().Pin();}
 
-bool FS47ShotCamera::Start(const FS47ShotSpec& S,FString& Why)
+bool FS47ShotCamera::Start(const FS47ShotSpec& S,FString& Why,double Skip,bool bCut)
 {
  using namespace S47Shot;
  AS47Walker* W=M?M->Player.Get():nullptr;
@@ -76,13 +85,16 @@ bool FS47ShotCamera::Start(const FS47ShotSpec& S,FString& Why)
  if(bLive){Why=TEXT("a shot is on");return false;}
  if(M->Flow&&!M->Flow->bCameraMoments){Why=TEXT("Camera moments is off");return false;}
  if(M->World&&M->World->bDriving){Why=TEXT("at the wheel");return false;}
- if(W->bCameraHeld){Why=TEXT("the camera is held by something else");return false;}
+ // (DIRECTOR-MODE-01, step 5: its own hold, let go by Stop in this very frame, is not something else's)
+ if(W->bCameraHeld&&!(GaveBackFrame==GFrameCounter&&GaveBack.Get()==W)){Why=TEXT("the camera is held by something else");return false;}
  FS47ShotSpec Use=S;
  Use.Secs=FMath::Min(Use.Secs,MaxSecs);
  if(!Sane(Use,Why))return false;
  const bool bReduced=M->Flow&&!M->Flow->bHeadMotion;
  if(bReduced)Use=Reduced(Use);
  Spec=Use;Fov0=W->Fov;T=0;bLive=true;Hooked=W;
+ // DIRECTOR-MODE-01, step 5: joined part way (a preview played from a moment the shot is under way), never past its end
+ JoinedAt=FMath::Clamp(FMath::IsFinite(Skip)?Skip:0.,0.,Use.In+Use.Secs+Use.Out);T=JoinedAt;bJoinCut=bCut;bHeld=false;
  // The walker's camera, held as the array shot holds it; whatever held it before (nothing, as Start asks) has it back after.
  Before=W->CameraOverride;
  TFunction<bool(double,const FVector2D&,const FVector2D&,FS47View&)> Prev=Before;
@@ -96,13 +108,14 @@ bool FS47ShotCamera::Start(const FS47ShotSpec& S,FString& Why)
  UE_LOG(LogS47Shot,Display,TEXT("S47: director shot from %.1f %.1f %.1f%s at %.1f %.1f %.1f: %.0f to %.0f degrees, in %.2f s, held %.1f s, out %.2f s%s"),
   Spec.EyeA.X,Spec.EyeA.Y,Spec.EyeA.Z,Spec.bMove?*FString::Printf(TEXT(" to %.1f %.1f %.1f"),Spec.EyeB.X,Spec.EyeB.Y,Spec.EyeB.Z):TEXT(""),
   Spec.Target.X,Spec.Target.Y,Spec.Target.Z,Spec.FovA,Spec.FovB,Spec.In,Spec.Secs,Spec.Out,bReduced?TEXT(" (reduced motion)"):TEXT(""));
+ if(JoinedAt>0)UE_LOG(LogS47Shot,Display,TEXT("S47: director shot joined %.1f s into its own time%s"),JoinedAt,bJoinCut?TEXT(", at once (paused)"):TEXT(", eased in from the live view"));
  return true;
 }
 
 void FS47ShotCamera::Stop()
 {
- if(bLive)if(AS47Walker* W=Hooked.Get())W->Fov=float(Fov0);
- bLive=false;
+ if(bLive)if(AS47Walker* W=Hooked.Get()){W->Fov=float(Fov0);GaveBack=W;GaveBackFrame=GFrameCounter;}
+ bLive=false;bHeld=false;
  Unhook();
 }
 
@@ -131,7 +144,7 @@ bool FS47ShotCamera::Frame(double Dt,FS47View& Out)
 {
  AS47Walker* W=Hooked.Get();
  if(!bLive||!W)return false;
- T+=FMath::Max(0.,Dt);
+ T+=bHeld?0.:FMath::Max(0.,Dt); // DIRECTOR-MODE-01, step 5: held, it stands where it is
  if(T>=Spec.In+Spec.Secs+Spec.Out)
  {
   // The walker's own from this frame on (Tick puts its camera back in its hands).
@@ -140,7 +153,7 @@ bool FS47ShotCamera::Frame(double Dt,FS47View& Out)
   UE_LOG(LogS47Shot,Display,TEXT("S47: director shot over after %.1f s"),T);
   return false;
  }
- const double K=S47Shot::Weight(T,Spec.In,Spec.Secs,Spec.Out);
+ const double K=S47Shot::JoinWeight(T,JoinedAt,Spec.In,Spec.Secs,Spec.Out,bJoinCut); // (Weight's, for a shot from its start)
  const FS47ArrayShot::FPose P=FS47ArrayShot::Blend(LiveView(),S47Shot::PoseAt(Spec,T-Spec.In),K,0.);
  Out.Eye=P.Eye;Out.Yaw=P.Yaw;Out.Pitch=P.Pitch;Out.Roll=P.Roll;
  W->Fov=float(P.Fov);
@@ -200,6 +213,17 @@ bool S47Shot::SelfTest(TArray<FString>& Lines)
   Check(Refused([](FS47ShotSpec& X){X.EyeB=X.EyeA+FVector(250,0,0);})&&Refused([](FS47ShotSpec& X){X.Target.X=std::numeric_limits<double>::quiet_NaN();}),TEXT("eyes 250 m apart, or a point that is not a number, are refused"));
   FS47ShotSpec Far=S;Far.bMove=false;Far.EyeB=Far.EyeA+FVector(500,0,0);
   Check(Sane(Far,Why),TEXT("without a move the second eye is not asked about"));
+ }
+ // ---- DIRECTOR-MODE-01, step 5: joined part way (a preview played from a moment the shot is under way) ----
+ {
+  // joined 3 s into a shot of 0.6 in, 6 held, 0.8 out: the live view at first, eased onto the shot over its way in, then its own
+  bool bUp=true;double Last=-1;
+  for(double X=3;X<=3.6+1e-9;X+=.01){const double K=JoinWeight(X,3,.6,6,.8);bUp&=K>=Last-1e-12;Last=K;}
+  Check(JoinWeight(3,3,.6,6,.8)==0&&JoinWeight(3.01,3,.6,6,.8)<.01&&bUp&&FMath::IsNearlyEqual(JoinWeight(3.6,3,.6,6,.8),1.,1e-9)&&JoinWeight(5,3,.6,6,.8)==1&&JoinWeight(7.4,3,.6,6,.8)==0,
+   TEXT("joined part way: from the live view, eased onto the shot over its way in (never a cut), then its own hold and way out"));
+  Check(JoinWeight(4,0,.6,6,.8)==Weight(4,.6,6,.8)&&JoinWeight(.3,0,.6,6,.8)==Weight(.3,.6,6,.8)&&JoinWeight(3,3,.6,6,.8,true)==1,
+   TEXT("from its start as every shot before; joined while the preview is paused, at once, to be looked at as it stands"));
+  Check(FMath::IsNearlyEqual(JoinWeight(3.15,3,.1,6,.8),S47ShotLocal::Ease(.5),1e-9),TEXT("a way in shorter than 0.3 s is joined over 0.3 s"));
  }
  return bAll;
 }
