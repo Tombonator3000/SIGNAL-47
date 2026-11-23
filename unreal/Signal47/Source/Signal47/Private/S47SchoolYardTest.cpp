@@ -10,6 +10,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47OpenLand.h"
+#include "S47Props.h"
 #include "S47RoswellGroup.h"
 #include "S47Startup.h"
 #include "S47Taken.h"
@@ -51,6 +52,7 @@ void FS47SchoolYardTest::Finish(bool Good,const FString& Why)
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);
  S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("place"),M&&M->Freeform&&M->Freeform->Happenings?M->Freeform->Happenings->SchoolYardPlace():Place);
  S47J::Set(O,TEXT("nearest_m"),NearestM);S47J::Set(O,TEXT("far_shot_m"),FarShotM);S47J::Set(O,TEXT("near_shot_m"),NearShotM);
+ S47J::Set(O,TEXT("nearest_out_m"),NearestOutM);S47J::Set(O,TEXT("small_drawn"),bSawSmall);S47J::Set(O,TEXT("lamp_refilled"),bLampRefilled); // SCHOOL-STAGE7-20261122
  if(M&&M->Player){M->Player->TestMove.Reset();M->Player->bTestRun=false;}
  S47J::Set(O,TEXT("phases"),Phases);O->SetArrayField(TEXT("evidence"),Evidence);
  if(M&&M->Freeform&&M->Freeform->Happenings){S47J::Set(O,TEXT("state"),M->Freeform->Happenings->SchoolYard().Save());S47J::Set(O,TEXT("group"),M->Freeform->Happenings->SchoolYardGroup());}
@@ -73,6 +75,10 @@ bool FS47SchoolYardTest::StandAt(double X,double Z,double LX,double LZ,double LY
  AS47Walker& P=*M->Player;
  P.bHeadMotion=false;P.Place(Spot.X,Spot.Z,0);P.SettleOnFloor();
  double TY=P.FloorY;if(P.Floor){const double Fl=P.Floor(Target.X,Target.Z);if(FMath::IsFinite(Fl))TY=Fl;}
+ // SCHOOL-STAGE7-20261122: Player.floor is the land, and inside the school's ground cut that lies 2.8 m under the apron laid over it
+ // (S47SchoolYardPlay.cpp, SCHOOLYARD-APRON-20261122): stage 5's look at the yard by the south wall went down into the concrete. The floor
+ // laid over the land there is what the eye meets, as the yard's things stand on it (only up, at most 6 m).
+ {const double Laid=AS47Props::FloorAt(Target.X,Target.Z,TY);if(FMath::IsFinite(Laid)&&Laid>TY+.05&&Laid<TY+6.)TY=Laid;}
  const double DX=LX-X,DZ=LZ-Z,DY=TY+LY-(P.FloorY+P.Eye);
  P.Yaw=S47OpenLand::Turned(TEXT("road"),Leg,FMath::Atan2(-DX,-DZ));P.Pitch=FMath::Clamp(FMath::Atan2(DY,FVector2D(DX,DZ).Size()),-1.3,1.3);
  return true;
@@ -87,6 +93,21 @@ void FS47SchoolYardTest::LookAt(const FVector& T)
 void FS47SchoolYardTest::Lamp(bool bOn)
 {
  if(M&&M->Night&&M->Night->Flashlight){M->Night->Flashlight->bHave=true;M->Night->Flashlight->bOn=bOn;}
+}
+void FS47SchoolYardTest::KeepLampLit()
+{
+ // SCHOOL-STAGE7-20261122 (the d179 test: «The flashlight goes hot in your hand and dies» six seconds into the visit, the night's gear roll
+ // near something, S47Outfit): Lamp(true) put bOn back on a dead cell, so the small ones' pictures were to be «under the lit lamp» with no
+ // light in it. A fresh cell, as a player swaps in a spare, once said.
+ FS47Flashlight* L=M&&M->Night?M->Night->Flashlight.Get():nullptr;
+ if(!L)return;
+ if(L->Dead())
+ {
+  L->Refill();
+  if(!bLampRefilled)UE_LOG(LogTemp,Display,TEXT("S47: school yard test: the lamp's cell gave out near the visit (the gear's roll); a fresh one put in, so that the pictures are under a lit lamp"));
+  bLampRefilled=true;
+ }
+ L->bHave=true;L->bOn=true;
 }
 void FS47SchoolYardTest::Step(double Dt)
 {
@@ -206,7 +227,7 @@ void FS47SchoolYardTest::Step(double Dt)
  if(Stage==6)
  {
   // The marks and the planned visit, then the small ones (two to four) out of cover.
-  Lamp(true);
+  KeepLampLit();
   if(H.SchoolYard().ArmedOn()!=Night){if(Now-At>40)Finish(false,TEXT("the marks were not laid for the visit within 40 s (not out of doors, on foot, near, the ground free?)"));return;}
   if(!Site||!Site->PlanBegun()){if(Now-At>200)Finish(false,TEXT("the planned visit did not begin within 200 s"));return;}
   Stage=7;At=Now;return;
@@ -215,26 +236,59 @@ void FS47SchoolYardTest::Step(double Dt)
  {
   auto G=M->Night?M->Night->Glimpses:TSharedPtr<FS47Glimpses>();
   if(!G){Finish(false,TEXT("no glimpses"));return;}
+  // SCHOOL-STAGE7-20261122 (the d179 test: «the visit ended (1) and the small ones were never in view», three of them out, two staring at the
+  // player from 10.2 and 16.6 m, the visit's own «seen 1»): FView::Distance is how far a body has walked (FS47RoswellBrain::DistanceTravelled),
+  // not how far it is from the player. The «nearest» was the one that had walked least, and one standing still (their freeze) never came to the
+  // 7 m the picture asked for; and «never in view» was only the last frame, with them gone. The distance is the player's own on the ground now
+  // (as FS47Happenings::AwayFrom); the player looks at the nearest drawn one, or turns to the nearest of them when none is drawn yet (as one
+  // turns to steps in the dark); the pictures still want it drawn and within 8 to 25 m, under a lamp that is lit.
+  KeepLampLit();
+  const FVector Me=M->Player->Pos;
+  const auto Away=[&Me](const FS47RoswellGroup::FView& V){return FVector2D::Distance(FVector2D(V.Pos.X,V.Pos.Z),FVector2D(Me.X,Me.Z));};
   const TArray<FS47RoswellGroup::FView> Views=G->Individuals();
-  const FS47RoswellGroup::FView* Nearest=nullptr;
-  for(const FS47RoswellGroup::FView& V:Views)if(V.bRendered&&(!Nearest||V.Distance<Nearest->Distance))Nearest=&V;
-  if(Nearest){NearestM=FMath::Min(NearestM,Nearest->Distance);LookAt(Nearest->Pos+FVector(0,.6,0));Lamp(true);}
-  if(Site&&Site->PlanEnded()>0&&!Nearest){Finish(false,FString::Printf(TEXT("the visit ended (%d) and the small ones were never in view"),Site->PlanEnded()));return;}
-  if(!Nearest){if(Now-At>150)Finish(false,TEXT("no small one came into view within 150 s of the visit's beginning"));return;}
-  if(!bShotFar&&Nearest->Distance<=FS47SchoolYard::SmallMaxM&&Nearest->Distance>=FS47SchoolYard::SmallMinM-1.)
+  const FS47RoswellGroup::FView* Nearest=nullptr;const FS47RoswellGroup::FView* Drawn=nullptr;
+  double NearM=1e9,DrawnM=1e9;
+  for(const FS47RoswellGroup::FView& V:Views)
   {
-   Shot(TEXT("05-small-ones-in-the-yard"));bShotFar=true;FarShotM=Nearest->Distance;
-   Check(Nearest->bRendered&&Nearest->Distance>=FS47SchoolYard::SmallMinM-1.&&Nearest->Distance<=FS47SchoolYard::SmallMaxM&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,FString::Printf(TEXT("the small ones are plain in the yard: %d out, nearest %.1f m rendered and under the lit lamp (%.0f to %.0f m wanted)"),Views.Num(),Nearest->Distance,FS47SchoolYard::SmallMinM,FS47SchoolYard::SmallMaxM));
+   const double Dm=Away(V);
+   if(Dm<NearM){NearM=Dm;Nearest=&V;}
+   if(V.bRendered&&Dm<DrawnM){DrawnM=Dm;Drawn=&V;}
   }
-  if(bShotFar&&!bShotNear&&Nearest->Distance<=14.)
+  if(Nearest)NearestOutM=FMath::Min(NearestOutM,NearM);
+  if(Drawn){bSawSmall=true;NearestM=FMath::Min(NearestM,DrawnM);}
+  if(const FS47RoswellGroup::FView* Look=Drawn?Drawn:Nearest)LookAt(Look->Pos+FVector(0,.6,0));
+  // where they are, every five seconds while out (a failed visit says whether they were behind the school's walls or only off the screen)
+  if(Nearest&&Now-ViewsSaid>5)
   {
-   Shot(TEXT("06-small-one-close-lit"));bShotNear=true;NearShotM=Nearest->Distance;
+   ViewsSaid=Now;
+   UE_LOG(LogTemp,Display,TEXT("S47: school yard test: %d out, the nearest %.1f m off at %s (%s, state %d, walked %.1f m), the nearest drawn %s"),Views.Num(),NearM,*Nearest->Pos.ToCompactString(),
+    Nearest->bRendered?TEXT("drawn"):TEXT("not drawn"),int32(Nearest->State),Nearest->Distance,Drawn?*FString::Printf(TEXT("%.1f m"),DrawnM):TEXT("none"));
+  }
+  if(Site&&Site->PlanEnded()>0)
+  {
+   // Over before the near picture: the far one is enough to go on to the dark (stage 9 checks it); without it, what was seen and how near.
+   if(bShotFar){Lamp(false);At=Now;Stage=8;return;}
+   const FString Drew=bSawSmall?FString::Printf(TEXT("one drawn on screen at %.1f m at the nearest"),NearestM):FString(TEXT("none ever drawn on screen"));
+   Finish(false,FString::Printf(TEXT("the visit ended (%d) before a picture of the small ones within %.0f to %.0f m: %s, the nearest of them %.1f m off"),Site->PlanEnded(),FS47SchoolYard::SmallMinM,FS47SchoolYard::SmallMaxM,*Drew,NearestOutM));
+   return;
+  }
+  if(!Drawn){if(Now-At>150)Finish(false,FString::Printf(TEXT("no small one drawn on screen within 150 s of the visit's beginning (%d out, the nearest %.1f m off)"),Views.Num(),NearestOutM));return;}
+  const FS47Flashlight* L=M->Night?M->Night->Flashlight.Get():nullptr;
+  const bool bLit=L&&L->bOn&&!L->Dead();
+  if(!bShotFar&&DrawnM<=FS47SchoolYard::SmallMaxM&&DrawnM>=FS47SchoolYard::SmallMinM-1.)
+  {
+   Shot(TEXT("05-small-ones-in-the-yard"));bShotFar=true;FarShotM=DrawnM;
+   Check(Drawn->bRendered&&bLit,FString::Printf(TEXT("the small ones are plain in the yard: %d out, the nearest drawn %.1f m off, under the lit lamp (%.0f to %.0f m wanted)"),Views.Num(),DrawnM,FS47SchoolYard::SmallMinM,FS47SchoolYard::SmallMaxM));
+  }
+  if(bShotFar&&!bShotNear&&DrawnM<=14.)
+  {
+   Shot(TEXT("06-small-one-close-lit"));bShotNear=true;NearShotM=DrawnM;
   }
   if(bShotNear||(bShotFar&&Now-At>60))
   {
    Lamp(false);At=Now;Stage=8;return;
   }
-  if(Now-At>150)Finish(false,TEXT("the small ones did not come within 25 m while the lamp was on them"));
+  if(Now-At>150)Finish(false,FString::Printf(TEXT("the small ones did not come within %.0f m while the lamp was on them (the nearest drawn %.1f m off)"),FS47SchoolYard::SmallMaxM,NearestM));
   return;
  }
  if(Stage==8)
