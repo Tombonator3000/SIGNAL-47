@@ -55,7 +55,6 @@ public:
  void ControlEntranceTest(double Dt);
  void ControlServiceTest(double Dt);
  void ControlServiceDriveTest(double Dt);
- void ControlNightSequenceTest(double Dt);
  S47J::FObj Save() const;
  FS47EveningPack Pack;
  // The diner waitress speaking now: take id and seconds into it on the audio clock.
@@ -67,8 +66,6 @@ private:
  TSharedPtr<FEntranceTest> EntranceTest;
  struct FServiceTest;
  struct FServiceDriveTest;
- struct FNightSequenceTest;
- TSharedPtr<FNightSequenceTest> NightSequenceTest;
  TSharedPtr<FServiceTest> ServiceTest;
  TSharedPtr<FServiceDriveTest> ServiceDriveTest;
  FS47EveningPack RadioPack;
