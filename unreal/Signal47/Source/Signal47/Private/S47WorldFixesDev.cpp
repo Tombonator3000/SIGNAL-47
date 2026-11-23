@@ -846,7 +846,8 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 				Fab23Steps(TEXT("fab23-cacti"), Aim, 25.f, Seen, [this, Verdict, Round, Fab23Report]
 				{
 					Fab23Report(TEXT("cacti"), false);
-					Tell(true, FString::Printf(TEXT("FAB 23 Nov: cactus medium 11 and the branch cactus round outcrop 5 (%d of them), now and as before; %s"), Round, **Verdict), 9);
+					Tell(true, FString::Printf(TEXT("FAB 23 Nov: %s round outcrop 5 (%d of them), now and as before; %s"),
+						S47Fab1123::Saguaro() ? TEXT("cactus medium 11 and the branch cactus (a saguaro: s47.look.Fab1123Saguaro 1)") : TEXT("cactus medium 11, no saguaro"), Round, **Verdict), 9);
 				});
 			});
 		});
@@ -901,8 +902,10 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 			TEXT("diner"), 11, 7982.0, 2202.0, 7983.0, -.9, 2198.8, 40.f, TEXT("the Feed & Seed's office: a radiator under the window, a visitor's chair") },
 		{ TEXT("fab23b-feed-packing"), TEXT("Feed & Seed packing table: toolbox, tools, spool (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's packing room, looking at the packing table: now and as before"),
 			TEXT("diner"), 11, 7977.0, 2200.6, 7977.0, -.7, 2198.65, 35.f, TEXT("the Feed & Seed's packing table: a toolbox, hand tools laid out, a spool of wire") },
-		{ TEXT("fab23b-feed-store"), TEXT("Feed & Seed store and bay: cement, cable (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's store, looking at the cement sacks in the corner by the shop door: now and as before"),
-			TEXT("diner"), 11, 7973.4, 2211.8, 7974.45, -1.2, 2213.3, 35.f, TEXT("the Feed & Seed's store: cement sacks in the corner (the power cable is on the bay's pallets)") },
+		// (the cement's spot since 23 November: against the store's east wall by the drums, under its lamp, s47.look.Fab1123BCementLit 1;
+		// seen from the aisle between the store's two islands, bx -12.9, by -7.0)
+		{ TEXT("fab23b-feed-store"), TEXT("Feed & Seed store and bay: cement, cable (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's store, looking at the cement sacks against the east wall by the drums: now and as before"),
+			TEXT("diner"), 11, 7972.1, 2209.0, 7974.55, -1.2, 2209.29, 35.f, TEXT("the Feed & Seed's store: cement sacks against the east wall by the drums, under the store's lamp (s47.look.Fab1123BCementLit 0: the dark corner of 0.9.189; the power cable is on the bay's pallets)") },
 		{ TEXT("fab23b-feed-front"), TEXT("Feed & Seed front: mailbox, newspaper, can (FAB 23 Nov B)"), TEXT("11:00 on the street in front of the Feed & Seed, looking at the collection mailbox and the veranda: now and as before"),
 			TEXT("diner"), 11, 7992.0, 2204.0, 7987.5, -.8, 2202.0, 35.f, TEXT("the Feed & Seed's front: a blue collection mailbox, a newspaper and a can on the veranda") },
 		{ TEXT("fab23b-feed-back"), TEXT("Feed & Seed back wall: electrical box (FAB 23 Nov B)"), TEXT("16:00 behind the Feed & Seed, looking at the electrical box on the store's back wall: now and as before"),
@@ -911,8 +914,8 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 			TEXT("road"), 11, 7896.0, 523.4, 7897.97, -.6, 530.04, 30.f, TEXT("the substation: an old electrical cabinet inside the fence beside the HIGH VOLTAGE sign") },
 		{ TEXT("fab23b-gasback"), TEXT("Gas station's back: rusty wheel (FAB 23 Nov B)"), TEXT("16:00 behind the gas station, looking at the wheel on the ground: now and as before"),
 			TEXT("diner"), 16, 7968.5, 2075.5, 7970.8, -1.5, 2073.8, 35.f, TEXT("behind the gas station: a rusty wheel lying past the cone") },
-		{ TEXT("fab23b-saro"), TEXT("SARO corridor: pinboard (FAB 23 Nov B)"), TEXT("11:00 in SARO's corridor, looking at the felt pinboard on its north wall: now and as before"),
-			TEXT("saro"), 11, .45, 6.2, .45, -.2, 4.84, 30.f, TEXT("SARO's corridor: an empty felt pinboard opposite the bay") },
+		{ TEXT("fab23b-saro"), TEXT("SARO corridor: pinboard (FAB 23 Nov B)"), TEXT("11:00 in SARO's corridor, looking at its north wall where 0.9.189 hung the felt pinboard (not hung by default since 23 November): now and as before"),
+			TEXT("saro"), 11, .45, 6.2, .45, -.2, 4.84, 30.f, TEXT("SARO's corridor: no pinboard (s47.look.Fab1123BSaroOff 1: the corridor's paint stood in front of its felt; 0 hangs it as in 0.9.189)") },
 	};
 	for (const FB& Line23B : Lines23B)
 	{

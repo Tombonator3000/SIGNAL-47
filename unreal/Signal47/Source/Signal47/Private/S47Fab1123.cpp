@@ -1,6 +1,7 @@
 #include "S47Fab1123.h"
 // FAB-1123: Tom's Fab/Megascans of 23 November 2026, list A (S47Fab1123.h has what and where).
 #include "S47Fab1123B.h"
+#include "S47Megaplants.h"
 #include "S47PropCatalogue.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
@@ -28,7 +29,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Fab1123, Log, All);
 namespace S47Fab1123Local
 {
 	TAutoConsoleVariable<int32> CvLook(TEXT("s47.look.Fab1123"), 1,
-		TEXT("FAB 23 Nov (Tom's Megascans, list A, M6): 1 the three layered cliffs at the range's foot, the cracked mud on the playa, the wet coarse mud round the stock tank and the trough, the gravel road scan on Caliche's gravel lots, the KEEP OUT sign at SARO's walk gate and the HIGH VOLTAGE sign on the substation's fence, and the two cacti round the roadside outcrops (each where /Game/Licensed/Fab20261123 has it); 0 all as before. At once, either way. -S47Fab1123Off: as if nothing were imported."),
+		TEXT("FAB 23 Nov (Tom's Megascans, list A, M6): 1 the three layered cliffs at the range's foot, the cracked mud on the playa, the dark wet coarse mud round the stock tank and the trough, the gravel road scan on Caliche's gravel lots, the KEEP OUT sign at SARO's walk gate and the HIGH VOLTAGE sign on the substation's fence, and cactus medium 11 round the roadside outcrops (each where /Game/Licensed/Fab20261123 has it); 0 all as before. At once, either way. -S47Fab1123Off: as if nothing were imported."),
+		ECVF_Default);
+	// F10 of d190 (Tom's pictures, fab23-cacti-now-close): the large branch cactus is a saguaro, which grows only in the Sonoran desert
+	// (Arizona and Sonora), not in New Mexico: the same mistake as a Joshua tree (MODELLER.md; S47Props' region rule). Off by default.
+	constexpr int32 SaguaroDefault = 0;
+	TAutoConsoleVariable<int32> CvSaguaro(TEXT("s47.look.Fab1123Saguaro"), SaguaroDefault,
+		TEXT("FAB 23 Nov: 1 the large branch cactus (a saguaro) stands round the roadside outcrops again, three round each, shown with s47.look.Fab1123 1; 0 (the default) none: a saguaro grows only in the Sonoran desert (Arizona), not in New Mexico (as no Joshua tree, MODELLER.md), and its spots go to cactus medium 11 at its own size. Read when the roadside nature is built, as the world begins."),
 		ECVF_Default);
 
 	// As Tools/fab20261123/import_assets.py puts them.
@@ -57,6 +64,30 @@ namespace S47Fab1123Local
 	const TCHAR* const OldLotGravel = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel.M_Lived_LotGravel");
 	const TCHAR* const LotShape = TEXT("/Game/Lived/Town/Materials/Textures/T_M_Lived_LotGravel.T_M_Lived_LotGravel");
 	constexpr float LotSpanM = 2.5f;
+
+	// The stock tank's mud. F10 of d190 (Tom's pictures, fab23-tankmud-now-close): on MI_Fab1123_StockMud's own values (tint .62 .54 .47,
+	// roughness the scan's times .55 less .04, about .41) the patches read as bright orange-red discs, sRGB 209 119 84 against the soil's
+	// 154 114 82 round them: the coarse mud scan is a red clay (T_Fab1123_MudCoarse_BaseColor's mean .333 .117 .065 linear, MudScan), and
+	// a tint that only darkens it keeps it orange. Churned mud round a tank, wet enough to bog the truck, is darker, browner and greyer than
+	// the dry soil, and shines: a tint that takes the red out (the scan's mean comes to about .046 .035 .025 linear, sRGB 61 53 44 before
+	// the light), the hollows at full depth, the clods' relief a little stronger, and the scan's roughness (.76 to .91, mean .82) brought to
+	// .21 to .40 (mean .28), a wet sheen. Set on a dynamic instance of the FAB instance when the look comes on (MudMid): no re-import, and
+	// MI_Fab1123_StockMud keeps its values. The parameters are M_Fab1123_WorldSurface's (Tools/fab20261123/import_assets.py layer):
+	// colour times Tint times lerp(1, AO, AOStrength); roughness saturate(R * RoughnessScale + RoughnessAdd); SpanM stays the scan's 2 m.
+	struct FMudLook
+	{
+		FLinearColor Tint = FLinearColor(.15f, .325f, .42f, 1.f);
+		float AOStrength = 1.f, NormalStrength = 1.15f, RoughnessScale = 1.2f, RoughnessAdd = -.7f;
+		double Rough(double Scan) const { return FMath::Clamp(Scan * RoughnessScale + RoughnessAdd, 0., 1.); }
+	};
+	// T_Fab1123_MudCoarse measured (2K, as imported): the colour's mean (linear), the ORH roughness's least, mean and most, its AO's mean.
+	struct FMudScan { double R = .333, G = .117, B = .065, RoughMin = .761, Rough = .816, RoughMax = .914, AO = .919; };
+	// The scan's mean colour under a tint, with the hollows (linear albedo, before the light; pure).
+	FLinearColor MudAlbedo(const FMudScan& Scan, const FMudLook& L)
+	{
+		const double AO = FMath::Lerp(1., Scan.AO, FMath::Clamp(double(L.AOStrength), 0., 1.));
+		return FLinearColor(float(Scan.R * L.Tint.R * AO), float(Scan.G * L.Tint.G * AO), float(Scan.B * L.Tint.B * AO), 1.f);
+	}
 
 	bool bDevBefore = false;
 	bool OffFlag() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("S47Fab1123Off")); return b; }
@@ -130,9 +161,10 @@ namespace S47Fab1123Local
 		TWeakObjectPtr<UInstancedStaticMeshComponent> Mud;
 		FWas MudWas;
 		int32 MudOn = -1;
-		// Asked once each time the look comes on (Material() builds its key: not every frame). Not kept over a time off: nothing holds
-		// the scan while the old mud is on, the collector may take it, and a weak pointer asked once would leave the mud old for good.
-		TWeakObjectPtr<UMaterialInterface> MudFab;
+		// The scan, dark and wet (FMudLook): asked once each time the look comes on (Material() builds its key: not every frame), made
+		// only when there is none on this world's actor. Nothing holds it while the old mud is on, so the collector may take it then; asked
+		// again when the look comes back, it is made again only if it went.
+		TWeakObjectPtr<UMaterialInstanceDynamic> MudMid;
 		bool bMudFabAsked = false;
 		TArray<FLot> Lots;                        // every gravel lot DressLot was given (S47Lived, S47TownSites), worn or not
 		TWeakObjectPtr<UMaterialInstanceDynamic> LotMid;
@@ -170,6 +202,24 @@ namespace S47Fab1123Local
 		// (the low mips of a scan read paler than the full texture, S47MesaRock: a lot would open white)
 		Mid->SetForceMipLevelsToBeResident(true, true, -1.f);
 		S.LotMid = Mid;
+		return Mid;
+	}
+	// The stock tank's mud: one dynamic instance of MI_Fab1123_StockMud with FMudLook's values, on the world's actor (as LotMid), made
+	// when the look comes on and there is none; null without the pack. Never asked per frame (Reconcile's bMudFabAsked).
+	UMaterialInstanceDynamic* MudMid(AS47Web* W, FState& S)
+	{
+		UMaterialInstanceDynamic* Mid = S.MudMid.Get();
+		if (Mid && Mid->GetOuter() == W) return Mid;
+		UMaterialInterface* Base = S47Fab1123::Material(S47Fab1123::EMat::StockMud);
+		Mid = Base ? UMaterialInstanceDynamic::Create(Base, W) : nullptr;
+		if (!Mid) return nullptr;
+		const FMudLook L;
+		Mid->SetVectorParameterValue(TEXT("Tint"), L.Tint);
+		Mid->SetScalarParameterValue(TEXT("AOStrength"), L.AOStrength);
+		Mid->SetScalarParameterValue(TEXT("NormalStrength"), L.NormalStrength);
+		Mid->SetScalarParameterValue(TEXT("RoughnessScale"), L.RoughnessScale);
+		Mid->SetScalarParameterValue(TEXT("RoughnessAdd"), L.RoughnessAdd);
+		S.MudMid = Mid;
 		return Mid;
 	}
 	// One lot to the look: the scan on it while it wears the old gravel (bOn), the old gravel back while it wears the scan (!bOn); a
@@ -264,6 +314,13 @@ bool S47Fab1123::On()
 
 void S47Fab1123::DevBefore(bool bBefore) { S47Fab1123Local::bDevBefore = bBefore; }
 
+bool S47Fab1123::Saguaro() { return S47Fab1123Local::CvSaguaro.GetValueOnGameThread() != 0; }
+
+S47Fab1123::EMesh S47Fab1123::OutcropCactus(EMesh Planned, bool bSaguaro)
+{
+	return Planned == EMesh::BranchCactus && !bSaguaro ? EMesh::Cactus11 : Planned;
+}
+
 void S47Fab1123::Hold(UPrimitiveComponent* C)
 {
 	using namespace S47Fab1123Local;
@@ -305,23 +362,24 @@ void S47Fab1123::Reconcile(AS47Web* W)
 		// (what this world made before its first frame here stays: S47Lived's lots and RouteNature's cacti may come first)
 		S.Lots.RemoveAll([World](const FLot& L) { const UDecalComponent* D = L.Decal.Get(); return !D || D->GetWorld() != World; });
 		S.Held.RemoveAll([World](const FHeld& H) { const UPrimitiveComponent* C = H.C.Get(); return !C || C->GetWorld() != World; });
-		S.Mud.Reset(); S.MudWas = FWas(); S.MudOn = -1; S.MudFab.Reset(); S.bMudFabAsked = false;
+		S.Mud.Reset(); S.MudWas = FWas(); S.MudOn = -1; S.MudMid.Reset(); S.bMudFabAsked = false;
 	}
 	// The stock tank's mud: FS47TruckCare makes its patches once a world (an instanced dome, "ff:mud", on the world's actor) and never
-	// sets their material again, so only the material changes here, and back.
+	// sets their material again, so only the material changes here, and back. It wears our dynamic instance of the scan (MudMid,
+	// FMudLook: dark and wet), made when the look comes on, never per frame.
 	static const FName MudName(TEXT("ff:mud"));
 	if (UInstancedStaticMeshComponent* Mud = FindObjectFast<UInstancedStaticMeshComponent>(W, MudName))
 	{
 		if (S.Mud.Get() != Mud) { S.Mud = Mud; S.MudWas = Remember(Mud->GetMaterial(0)); S.MudOn = -1; }
-		if (bOn && !S.bMudFabAsked) { S.bMudFabAsked = true; S.MudFab = Material(EMat::StockMud); }
-		UMaterialInterface* Fab = bOn && S.MudWas.bKnown ? S.MudFab.Get() : nullptr;
+		if (bOn && !S.bMudFabAsked) { S.bMudFabAsked = true; MudMid(W, S); }
+		UMaterialInterface* Fab = bOn && S.MudWas.bKnown ? S.MudMid.Get() : nullptr;
 		const int32 Want = Fab ? 1 : 0;
 		// (as before: nothing to do until ours went on)
 		if (Want != S.MudOn && (Want || S.MudOn == 1))
 		{
 			UMaterialInterface* Was = Want ? nullptr : Recall(S.MudWas, W);
 			if (Fab || Was) Mud->SetMaterial(0, Fab ? Fab : Was);
-			UE_LOG(LogS47Fab1123, Display, TEXT("S47: Fab 23 Nov: the stock tank's mud %s"), Fab ? TEXT("wears the coarse mud scan, wet") : Was ? TEXT("as before") : TEXT("left on the scan (its old material would not come back)"));
+			UE_LOG(LogS47Fab1123, Display, TEXT("S47: Fab 23 Nov: the stock tank's mud %s"), Fab ? TEXT("wears the coarse mud scan, dark and wet") : Was ? TEXT("as before") : TEXT("left on the scan (its old material would not come back)"));
 		}
 		S.MudOn = Want;
 	}
@@ -331,7 +389,7 @@ void S47Fab1123::Reconcile(AS47Web* W)
 		S.Applied = OnNow;
 		for (FHeld& H : S.Held) Show(H, bOn);
 		const int32 Lots = DressLots(W, S, bOn);
-		if (!bOn) { S.bMudFabAsked = false; S.MudFab.Reset(); }   // (asked again when the look comes back: FState's note)
+		if (!bOn) S.bMudFabAsked = false;   // (asked again when the look comes back, made again only if it went: FState's note)
 		UE_LOG(LogS47Fab1123, Display, TEXT("S47: Fab 23 Nov: %s (%d held parts, %d of %d gravel lots changed)"), bOn ? TEXT("on") : TEXT("off, as before"), S.Held.Num(), Lots, S.Lots.Num());
 	}
 	// The signs: S47Props stands them as the world begins; asked of its list every 4 s in a world's first ten minutes until both are
@@ -425,12 +483,17 @@ void S47Fab1123::Report(TArray<FString>& Lines)
 	for (int32 I = 0; I < int32(EMat::Count); ++I) MatsHere += Material(EMat(I)) ? 1 : 0;
 	Lines.Add(FString::Printf(TEXT("FAB 23 Nov (s47.look.Fab1123 %d%s%s): %d of %d meshes and %d of %d materials in this build"), CvLook.GetValueOnGameThread(),
 		OffFlag() ? TEXT(", -S47Fab1123Off") : TEXT(""), bDevBefore ? TEXT(", F10 before") : TEXT(""), MeshesHere, int32(EMesh::Count), MatsHere, int32(EMat::Count)));
-	Lines.Add(FString::Printf(TEXT("  stock tank mud: %s"), !S.Mud.IsValid() ? TEXT("no patches laid yet in this world") : S.MudOn == 1 ? TEXT("the coarse mud scan, wet") : TEXT("as before")));
+	const FMudLook Look;
+	const FMudScan Scan;
+	Lines.Add(FString::Printf(TEXT("  stock tank mud: %s (tint %.3f %.3f %.3f, roughness %.2f to %.2f)"), !S.Mud.IsValid() ? TEXT("no patches laid yet in this world") : S.MudOn == 1 ? TEXT("the coarse mud scan, dark and wet") : TEXT("as before"),
+		Look.Tint.R, Look.Tint.G, Look.Tint.B, Look.Rough(Scan.RoughMin), Look.Rough(Scan.RoughMax)));
+	Lines.Add(FString::Printf(TEXT("  the large branch cactus (a saguaro, Sonoran, not New Mexico): %s"), Saguaro() ? TEXT("stands round the outcrops (s47.look.Fab1123Saguaro 1)") : TEXT("none, its spots to cactus 11 (s47.look.Fab1123Saguaro 0)")));
 	int32 Lots = 0, Dressed = 0;
 	for (const FLot& L : S.Lots) if (const UDecalComponent* D = L.Decal.Get()) { ++Lots; Dressed += S.LotMid.IsValid() && D->GetDecalMaterial() == S.LotMid.Get() ? 1 : 0; }
 	Lines.Add(FString::Printf(TEXT("  gravel lots on the gravel road scan: %d of %d"), Dressed, Lots));
 	Lines.Add(FString::Printf(TEXT("  held with the look (cacti, signs): %d, of them signs %d"), S.Held.Num(), FMath::CountBits(S.SignsHeld)));
 	Lines.Add(FString::Printf(TEXT("  cliffs at the range's foot: %d"), S.Cliffs.Num()));
+	S47Megaplants::Report(Lines);   // (MEGAPLANTS-20261123: USE_PLAN section 3, s47.look.Megaplants)
 }
 
 bool S47Fab1123::SelfTest(TArray<FString>& Lines)
@@ -499,6 +562,47 @@ bool S47Fab1123::SelfTest(TArray<FString>& Lines)
 	Check(bReach && P.SpanM >= 6 && P.AOStrength >= 1 && P.NormalStrength > 1 && P.Tint.B > P.Tint.G && P.Tint.G > P.Tint.R && Solid > .5,
 		FString::Printf(TEXT("the playa reads: cracks on a %.0f m scan, relief %.1f, hollows %.1f, the scan greyed toward pale (tint %.2f %.2f %.2f), solid to %.0f %% of its radius"),
 			P.SpanM, P.NormalStrength, P.AOStrength, P.Tint.R, P.Tint.G, P.Tint.B, Solid * 100));
+	// F10 of d190: the stock tank's mud reads dark and wet, not orange (FMudLook on the scan's measured mean): its albedo dark but not black,
+	// brown rather than grey (red over green over blue), much less saturated than the red clay of the scan, and a sheen that is no mirror.
+	{
+		const FMudScan Scan;
+		const FMudLook Look;
+		const FLinearColor A = MudAlbedo(Scan, Look);
+		const double Luma = A.R * .2126 + A.G * .7152 + A.B * .0722;
+		const double Sat = (A.R - A.B) / FMath::Max(double(A.R), 1e-6), ScanSat = (Scan.R - Scan.B) / Scan.R;
+		const double Rough = Look.Rough(Scan.Rough), RoughLo = Look.Rough(Scan.RoughMin), RoughHi = Look.Rough(Scan.RoughMax);
+		Check(Luma > .025 && Luma < .06 && A.R > A.G && A.G > A.B && Sat > .2 && Sat < ScanSat * .6 && Rough > .2 && Rough < .35 && RoughLo > .15 && RoughHi < .45
+			&& Look.AOStrength >= 1 && Look.NormalStrength >= 1,
+			FString::Printf(TEXT("the stock tank's mud reads dark and wet: the scan's mean comes to albedo %.3f %.3f %.3f (luminance %.3f; saturation %.0f %%, the scan's %.0f %%), roughness %.2f (%.2f to %.2f)"),
+				A.R, A.G, A.B, Luma, Sat * 100, ScanSat * 100, Rough, RoughLo, RoughHi));
+		// (MudMid sets them by name, and a name the material lacks would be passed over without a word)
+		UMaterialInterface* Mi = OffFlag() ? nullptr : Material(EMat::StockMud);
+		bool bNames = true;
+		if (Mi)
+		{
+			float Value = 0;
+			FLinearColor Colour;
+			bNames = Mi->GetVectorParameterValue(FName(TEXT("Tint")), Colour);
+			for (const TCHAR* Name : { TEXT("AOStrength"), TEXT("NormalStrength"), TEXT("RoughnessScale"), TEXT("RoughnessAdd"), TEXT("SpanM") })
+				bNames &= Mi->GetScalarParameterValue(FName(Name), Value);
+		}
+		Check(bNames, FString::Printf(TEXT("the stock tank's mud: %s"), Mi ? TEXT("MI_Fab1123_StockMud has Tint, AOStrength, NormalStrength, RoughnessScale, RoughnessAdd and SpanM, which MudMid sets")
+			: TEXT("MI_Fab1123_StockMud not used here (not in this build, or -S47Fab1123Off): the mud stands as before")));
+	}
+	// F10 of d190: no saguaro round the outcrops by default (it grows only in the Sonoran desert, not in New Mexico, as no Joshua tree): the
+	// switch is off unless asked, the plan gives its spots to cactus 11, and nothing held in this world draws the branch cactus while off.
+	{
+		const UStaticMesh* Branch = FindObject<UStaticMesh>(nullptr, Meshes[int32(EMesh::BranchCactus)]);
+		int32 Standing = 0;
+		for (const FHeld& H : State().Held)
+			if (const UInstancedStaticMeshComponent* C = Cast<UInstancedStaticMeshComponent>(H.C.Get()))
+				Standing += Branch && C->GetStaticMesh() == Branch ? C->GetInstanceCount() : 0;
+		const bool bPlan = OutcropCactus(EMesh::BranchCactus, false) == EMesh::Cactus11 && OutcropCactus(EMesh::Cactus11, false) == EMesh::Cactus11
+			&& OutcropCactus(EMesh::BranchCactus, true) == EMesh::BranchCactus && OutcropCactus(EMesh::Cactus11, true) == EMesh::Cactus11;
+		Check(SaguaroDefault == 0 && bPlan && (Saguaro() || Standing == 0),
+			FString::Printf(TEXT("no saguaro round the outcrops by default (Sonoran, not New Mexico): s47.look.Fab1123Saguaro %d (default %d), its spots to cactus 11, %d standing in this world"),
+				CvSaguaro.GetValueOnGameThread(), SaguaroDefault, Standing));
+	}
 	// The highway the cliffs go nearest: x 0 between its ends, the ends' distance past them.
 	const bool bHighway = FMath::IsNearlyEqual(HighwayM(-30, 900), 30., 1e-9) && FMath::IsNearlyEqual(HighwayM(0, S47RoadTerrain::HWY.Z1 + 40), 40., 1e-9)
 		&& FMath::IsNearlyEqual(HighwayM(30, S47RoadTerrain::HWY.Z0 - 40), 50., 1e-9) && HighwayM(0, 0) == 0;

@@ -11,6 +11,8 @@ public class Signal47 : ModuleRules
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "UEOgg", "Vorbis", "VorbisFile");
 		// Opt-in developer finale capture; ordinary screenshots retain their existing path.
 		PrivateDependencyModuleNames.Add("ImageWriteQueue");
+		// MEGAPLANTS-20261123: the runtime asset registry finds Tom's Fab plants by name (S47Megaplants), in the game too
+		PrivateDependencyModuleNames.Add("AssetRegistry");
 		if (Target.bBuildEditor)
 		{
 			// HUM01 pose conversion and read-only cinema material mapping are editor-only.

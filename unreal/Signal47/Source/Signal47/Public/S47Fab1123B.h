@@ -12,7 +12,7 @@ class UStaticMesh;
 //    and files on the clerk desk, a map roll and a calendar block on the file cabinets), its corridor (a felt pinboard, a radiator under
 //    the street window), its front stoop (a trash can), the sidewalk (a fire alarm call box) and its back yard (a tarp); the Feed &
 //    Seed's office (a radiator under the window, a visitor's chair), packing table (toolbox, hand tools, wire spool), bay (a power cable
-//    on the pallets), store (cement sacks), veranda (a newspaper, a crushed can), street (a collection mailbox) and back wall (an
+//    on the pallets), store (cement sacks by the drums), veranda (a newspaper, a crushed can), street (a collection mailbox) and back wall (an
 //    electrical box); an electrical cabinet inside the substation's fence; a rusty wheel behind the gas station; a pinboard in SARO's
 //    corridor. Each spot was checked against the building's contract (no door's way, loop, furniture, hide, use or NPC spot), and
 //    SelfTest checks the same. The filing cabinet and the drawer unit wait for Tom's try of the records room's hide; the desk, the
@@ -21,6 +21,9 @@ class UStaticMesh;
 //    the Tripo pump hidden from sight (its collision and the meters, the use and the sale stay as they are); 0 (the default, Tom's
 //    choice) leaves the Tripo pump.
 // s47.look.Fab1123B: 1 (default) every piece shows and its walk box blocks, 0 hidden and out of the walk, at once either way.
+// The B list's pictures from 0.9.189 (23 November), each behind its own switch, 0 as in 0.9.189: s47.look.Fab1123BSaroOff 1 (default)
+// hangs no pinboard in SARO's corridor (its felt stood behind the corridor's paint at z 4.835); s47.look.Fab1123BCementLit 1 (default)
+// stands the cement sacks against the store's east wall by the drums, under its lamp, not in the dark corner by the shop door.
 // -S47Fab1123Off (list A's flag): as if nothing of the batch were imported. Old saves load: nothing here is saved. The star sky is not
 // touched.
 namespace S47Fab1123B

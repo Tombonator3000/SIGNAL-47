@@ -1255,7 +1255,8 @@ bool AS47Props::SelfTest(TArray<FString>& Lines)
 		if (!J) { Lines.Add(FString::Printf(TEXT("props: FAIL %s does not read"), *F)); bOk = false; continue; }
 		if (Str(J, TEXT("area")).IsEmpty()) { Lines.Add(FString::Printf(TEXT("props: FAIL %s has no area"), *F)); bOk = false; continue; }
 		TSet<FString> Ids;
-		// a model the manifest knows (or an engine shape by its path); no Joshua trees in New Mexico (MODELLER.md)
+		// a model the manifest knows (or an engine shape by its path); no Joshua trees in New Mexico (MODELLER.md), and no saguaros either
+		// (F10 of d190: a saguaro grows only in the Sonoran desert, Arizona and Sonora)
 		auto CheckModel = [&](const FString& Id, const FString& Model)
 		{
 			if (Model.IsEmpty()) { Lines.Add(FString::Printf(TEXT("props: FAIL %s %s: no model"), *F, *Id)); bOk = false; return; }
@@ -1267,6 +1268,7 @@ bool AS47Props::SelfTest(TArray<FString>& Lines)
 			}
 			if (bManifest && !Model.StartsWith(TEXT("/")) && !Known.Contains(Model)) { Lines.Add(FString::Printf(TEXT("props: FAIL %s %s: %s is not in free_models.json"), *F, *Id, *Model)); bOk = false; }
 			if (Model.Contains(TEXT("joshua"))) { Lines.Add(FString::Printf(TEXT("props: FAIL %s %s: no Joshua trees in New Mexico"), *F, *Id)); bOk = false; }
+			if (Model.Contains(TEXT("saguaro"))) { Lines.Add(FString::Printf(TEXT("props: FAIL %s %s: no saguaros in New Mexico (Sonoran desert only)"), *F, *Id)); bOk = false; }
 		};
 		auto CheckId = [&](const FString& Id)
 		{

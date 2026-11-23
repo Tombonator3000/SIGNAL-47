@@ -12,12 +12,14 @@ class UStaticMesh;
 //  - three layered cliffs (XL 02, 14 and the long low ledge XL 06) at the range's foot: rows of S47TerrainOwned's own, placed after the
 //    old ones so nothing old moves;
 //  - the dry cracked mud over the playa east of the Baca lease (land:playa): S47TerrainOwned's 30 m ground tiles, in a soft region;
-//  - the coarse mud scan, darker and wet, on the churned mud round the stock tank and the trough (FS47TruckCare's "ff:mud" patches:
-//    the same patches as the mud the truck sinks in, only their material);
+//  - the coarse mud scan, dark and wet, on the churned mud round the stock tank and the trough (FS47TruckCare's "ff:mud" patches:
+//    the same patches as the mud the truck sinks in, only their material: a dynamic instance of MI_Fab1123_StockMud that takes the
+//    scan's red out and wets it, F10 of d190);
 //  - the gravel dirt road scan on Caliche's gravel lots (S47Lived's and the town sites' M_Lived_LotGravel decals), under the old outline;
 //  - the KEEP OUT sign at SARO's walk gate and the HIGH VOLTAGE sign on the substation's fence, catalogue rows (Config/Props) placed by
 //    S47Props (load-if-present: without the pack there is no sign);
-//  - cactus medium 11 again (the 16 Nov mesh never came in) and the large branch cactus round RouteNature's seven outcrops.
+//  - cactus medium 11 again (the 16 Nov mesh never came in) round RouteNature's seven outcrops. The large branch cactus is a saguaro,
+//    which grows only in the Sonoran desert, not in New Mexico: it stands only with s47.look.Fab1123Saguaro 1 (F10 of d190).
 // s47.look.Fab1123: 1 (default) all of it, 0 as before, at once either way. -S47Fab1123Off: as if nothing were imported (no mesh or
 // material of it is loaded here; a sign S47Props stood from the catalogue is hidden). Whatever is not in the build leaves what stood
 // there. The star sky is not touched.
@@ -38,6 +40,12 @@ namespace S47Fab1123
 	SIGNAL47_API bool On();
 	/** F10 before pictures: as with s47.look.Fab1123 0, whatever the cvar says. Not saved. */
 	SIGNAL47_API void DevBefore(bool bBefore);
+	/** s47.look.Fab1123Saguaro (default 0): the large branch cactus is a saguaro, which grows only in the Sonoran desert (Arizona), not
+	 *  in New Mexico (as no Joshua tree, MODELLER.md); 1 stands it round the outcrops again. RouteNature reads it when it builds. */
+	SIGNAL47_API bool Saguaro();
+	/** Which cactus stands in a spot RouteNature planned for Planned (Cactus11 or BranchCactus): the branch cactus's spots go to
+	 *  cactus 11 unless bSaguaro (pure). */
+	SIGNAL47_API EMesh OutcropCactus(EMesh Planned, bool bSaguaro);
 	/** Every frame (S47RoadEdge::Reconcile): the stock tank's mud, the gravel lots, the signs and the cacti follow On(), at once when it
 	 *  changes. No object scan: the mud is found by its name on W, the lots are given by DressLot as they are made, the signs are asked
 	 *  of S47Props' own list (AS47Props::PlacedMesh) every 4 s for a young world's first ten minutes until both are held. No allocation
