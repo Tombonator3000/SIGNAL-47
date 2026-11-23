@@ -3,8 +3,6 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
 
-namespace S47SignalKept { struct FTake; }
-
 // The reel deck's instrument display: the whole tape as a signal trace with its time axis,
 // marks and tape head, over a segmented band display that follows playback. Picture only;
 // the recording and its evidence are owned by the Freeform session.
@@ -35,9 +33,6 @@ public:
   // rhythm and its extra ticks' colour are drawn instead of the bare pulse, and the hiss rises as the clarity falls.
   SLATE_ATTRIBUTE(int32,Source)
   SLATE_ATTRIBUTE(float,Clarity)
-  // SIGNAL-EXT-04 (S47SignalKept.h): the take as the receiver heard it while it was written (nullptr: none, as before): each stretch is
-  // drawn at its own clarity and as its dials shaped it (clipped tops squared off, a sunk stretch lower, the hiss of its band)
-  SLATE_ATTRIBUTE(const S47SignalKept::FTake*,AsHeard)
  SLATE_END_ARGS()
  void Construct(const FArguments& Args);
  virtual FVector2D ComputeDesiredSize(float) const override{return FVector2D(640,430);}
@@ -67,7 +62,6 @@ private:
  // D45-20261110: the take's look, the band display's live state (peak-hold dots, the pass of this playback) and the retain run
  TAttribute<uint32> Seed;TAttribute<bool> Recording,Retained;TAttribute<double> Period;TAttribute<FString> Caption;bool bPhosphor=false;
  TAttribute<int32> Source;TAttribute<float> Clarity; // SIGNAL-EXT-02
- TAttribute<const S47SignalKept::FTake*> AsHeard; // SIGNAL-EXT-04
  mutable FTakeLook Look;mutable bool bLook=false,bWasRun=false,bWasRetained=false,bPrimed=false;
  mutable TArray<FVector2f> Heard,Ahead; // FIX10-10: kept between frames (Reset keeps the capacity), not allocated at every paint
  mutable float PeakHold[7]={0,0,0,0,0,0,0};mutable double LastPaint=0,RetainAt=-10;mutable uint32 Pass=0;
@@ -98,7 +92,6 @@ public:
   SLATE_ARGUMENT(bool,Phosphor)
   SLATE_ATTRIBUTE(int32,Source)   // SIGNAL-EXT-02: as SS47TapeScope: the needles kick on the source's own beats
   SLATE_ATTRIBUTE(float,Clarity)
-  SLATE_ATTRIBUTE(const S47SignalKept::FTake*,AsHeard) // SIGNAL-EXT-04: as SS47TapeScope: the needles as the take was heard
  SLATE_END_ARGS()
  void Construct(const FArguments& Args);
  virtual FVector2D ComputeDesiredSize(float) const override{return FVector2D(420,168);}
@@ -113,7 +106,6 @@ private:
  // D45-20261110: see the arguments; ThreadAt: a tape change threads the new tape in; RetainAt: the counter's RETAINED blink
  TAttribute<uint32> Seed;TAttribute<bool> Recording,Retained;TAttribute<double> Period,MarkIn,MarkOut;TAttribute<FString> Caption;bool bPhosphor=false;
  TAttribute<int32> Source;TAttribute<float> Clarity; // SIGNAL-EXT-02
- TAttribute<const S47SignalKept::FTake*> AsHeard; // SIGNAL-EXT-04
  mutable double ThreadAt=-10,RetainAt=-10;mutable bool bWasControl=false,bWasRetained=false,bPrimed=false;
 };
 
