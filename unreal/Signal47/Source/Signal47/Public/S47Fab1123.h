@@ -48,16 +48,42 @@ namespace S47Fab1123
 	SIGNAL47_API void DressLot(AS47Web* W, UDecalComponent* Lot);
 	/** A component drawn only with the new look (RouteNature's cacti; the signs are found by their placement). Hidden in game otherwise. */
 	SIGNAL47_API void Hold(UPrimitiveComponent* C);
-	/** The cliffs S47TerrainOwned stood at the range's foot (road-local foot, height in metres, which mesh), for F10 and the report. */
-	struct FCliff { FVector Road = FVector::ZeroVector; double Height = 0; int32 Mesh = 0; };
+	/** The cliffs S47TerrainOwned stood at the range's foot (road-local foot, height and half-width in metres, which mesh), for F10 and
+	 *  the report. */
+	struct FCliff { FVector Road = FVector::ZeroVector; double Height = 0, Radius = 0; int32 Mesh = 0; };
 	SIGNAL47_API void NoteCliffs(const TArray<FCliff>& Cliffs);
 	SIGNAL47_API bool NearestCliff(double RoadX, double RoadZ, FCliff& Out);
+	SIGNAL47_API const TArray<FCliff>& AllCliffs();
+	/** How far a road-local point is from the highway the player drives (x 0, S47RoadTerrain::HWY's z -2000 to 3400), in metres: where
+	 *  the cliffs go first (pure). */
+	SIGNAL47_API double HighwayM(double RoadX, double RoadZ);
 	/** The playa's cracked mud, road-local metres: its middle (the event place land:playa), its radii and turn, how soft and how torn
-	 *  its edge is. */
-	struct FPlaya { double X = 900, Z = 500, RadiusX = 64, RadiusZ = 42, TurnDeg = 24, FadeM = 14, TearM = 16, TearSpanM = 60; };
+	 *  its edge is; and its look on the scan (SpanM the scan's size, its relief, its hollows, its colour), set on the decals' instance.
+	 *  F10 of d188 (Tom's «teatralsk»): at 128 by 84 m with a 14 m fade, the scan's 2 m and its own red-brown it read from 100 m off as
+	 *  a faint orange band, sRGB 219 139 88 against the soil's 158 114 81, with no crack to be seen. Now 152 by 100 m with a 9 m edge,
+	 *  cracks about 40 cm across (8 m to the scan), relief and hollows at their strongest, and the tint (linear, on the scan's mean .24
+	 *  .11 .07) that makes it a pale grey dry lake bed, about sRGB 196 178 158 by day against the soil's 165 130 105. */
+	struct FPlaya
+	{
+		double X = 900, Z = 500, RadiusX = 76, RadiusZ = 50, TurnDeg = 24, FadeM = 9, TearM = 12, TearSpanM = 60;
+		double SpanM = 8, NormalStrength = 1.4, AOStrength = 1;
+		FLinearColor Tint = FLinearColor(.74f, 1.29f, 1.76f, 1.f);
+		/** Where a road-local point lies in it: 0 its middle, 1 its edge (before the tear); solid up to Solid(). */
+		double Reach(double RoadX, double RoadZ) const
+		{
+			const double C = FMath::Cos(FMath::DegreesToRadians(TurnDeg)), S = FMath::Sin(FMath::DegreesToRadians(TurnDeg));
+			const double Dx = RoadX - X, Dz = RoadZ - Z;
+			return FMath::Sqrt(FMath::Square((Dx * C + Dz * S) / RadiusX) + FMath::Square((-Dx * S + Dz * C) / RadiusZ));
+		}
+		double Solid() const { return 1 - FadeM / FMath::Min(RadiusX, RadiusZ); }
+	};
 	SIGNAL47_API FPlaya Playa();
 	/** The middles of the Tile-metre ground tiles that the playa reaches (pure: S47TerrainOwned lays a decal on each). */
 	SIGNAL47_API TArray<FVector2D> PlayaTiles(double Tile);
+	/** F10 (S47WorldFixesDev): where this world's pieces of a use stand now, in Unreal's world (cm): the gravel lots' decals, the
+	 *  stock tank's mud patches, the cacti (each instance's middle). The cliffs and the playa are road-local (AllCliffs, Playa). */
+	enum class EPieces : uint8 { Lots, Mud, Cacti };
+	SIGNAL47_API void Pieces(EPieces Which, TArray<FVector>& OutWorld);
 	SIGNAL47_API void Report(TArray<FString>& Lines);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

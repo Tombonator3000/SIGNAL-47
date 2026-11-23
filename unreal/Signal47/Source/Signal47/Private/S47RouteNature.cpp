@@ -470,21 +470,25 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
    }
   }
  }
- // FAB-1123 (Tom, 23 November: «bruk dem»): cactus medium 11 again, as the 16 Nov plan had it (four round each outcrop, 5 to 15 m), while
- // the 16 Nov mesh is missing (Megascans give a plant's depth as its "height", and that import threw the mesh out), and his large branch
- // cactus, two round each, from a stream of their own and after everything above, so nothing above moves. No collision (sight goes
- // through a plant, so no hiding place comes of them); drawn only with s47.look.Fab1123 1 (S47Fab1123::Hold). None without the pack.
+ // FAB-1123 (Tom, 23 November: «bruk dem»): cactus medium 11 again, as the 16 Nov plan had it, while the 16 Nov mesh is missing (Megascans
+ // give a plant's depth as its "height", and that import threw the mesh out), and his large branch cactus, from a stream of their own and
+ // after everything above, so nothing above moves. No collision (sight goes through a plant, so no hiding place comes of them, and no way
+ // is shut); drawn only with s47.look.Fab1123 1 (S47Fab1123::Hold). None without the pack.
+ // F10 of d188 (Tom's «teatralsk»): at their scanned size (1 m and 1.2 m) anywhere round the outcrop, 40 to 60 m off the road, they were
+ // ten pixels in a picture from the road. Now on the outcrop's side toward the road (within 75 degrees of it), cactus 11 at 1.1 to 1.5
+ // times its size (1.1 to 1.5 m), the branch cactus at 1.4 to 1.9 (1.6 to 2.2 m), five and three round each, 4 to 12 m out.
  FFamily Fab23[]={{TEXT("Fab1123_Cactus11"),9000,false},{TEXT("Fab1123_BranchCactus"),9000,false}};
  {
   Fab23[0].Mesh=S47Fab1116::Mesh(S47Fab1116::EMesh::Cactus)?nullptr:S47Fab1123::Mesh(S47Fab1123::EMesh::Cactus11);
   Fab23[1].Mesh=S47Fab1123::Mesh(S47Fab1123::EMesh::BranchCactus);
-  const struct { int32 Family,Count; float From,To; } Plan23[]={{0,4,5.f,15.f},{1,2,6.f,16.f}};
+  const struct { int32 Family,Count; float From,To,Small,Large; } Plan23[]={{0,5,4.f,11.f,1.1f,1.5f},{1,3,5.f,12.f,1.4f,1.9f}};
   for(int32 I=0;I<UE_ARRAY_COUNT(Clusters);++I)
   {
    const auto& C=Clusters[I];FRandomStream FabR(47261123+I*977);
+   const double Toward=C.X<0?0.:PI; // the road (x 0) as seen from the outcrop
    for(const auto& Step:Plan23)for(int32 N=0;N<Step.Count;++N)
    {
-    const double A=FabR.FRandRange(0.f,2*PI),D=FabR.FRandRange(Step.From,Step.To),S=FabR.FRandRange(.85f,1.15f),Yaw=FabR.FRandRange(0.f,360.f);
+    const double A=Toward+FabR.FRandRange(-1.3f,1.3f),D=FabR.FRandRange(Step.From,Step.To),S=FabR.FRandRange(Step.Small,Step.Large),Yaw=FabR.FRandRange(0.f,360.f);
     const double X=C.X+FMath::Cos(A)*D,Z=C.Z+FMath::Sin(A)*D;
     Place(Fab23[Step.Family],X,Z,S,Yaw,Families,X<0?-1.:1.);
    }
