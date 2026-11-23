@@ -250,8 +250,9 @@ bool FS47FarmSite::FlashSeen(const FVector& Eye, double Yaw)
 		bSeen = true; SeenAt = BodyAt; Visit = 3;
 		// one in the flash's cone is held by it a moment before it comes (INVASION's cone); once a visit
 		const double Hold = bFlashHeld ? 0. : S47CameraKit::Held(Eye, Yaw, BodyAt);
-		// (ALIEN-OWNER-20261123: the Tall One's freeze is its owner's, FS47TallOne::Hold)
-		if (Hold > 0) { if (TallOwned()) Tall.Hold(Hold); else FreezeLeft = FMath::Max(FreezeLeft, Hold); bFlashHeld = true; }
+		// (ALIEN-OWNER-20261123: the Tall One's freeze is its owner's, FS47TallOne::Hold; the Pale One's hold its owner's, FS47PaleOne::Hold,
+		// which lets it go again: the site's own FreezeLeft never ran out for the low one, and its attention stood still for the visit)
+		if (Hold > 0) { if (TallOwned()) Tall.Hold(Hold); else if (PaleOwned()) Pale.Hold(Hold); else FreezeLeft = FMath::Max(FreezeLeft, Hold); bFlashHeld = true; }
 	}
 	ChaseNight = Night; ChaseSaidAt = VisitAge; M->RequestAutosave();
 	UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash: kind %d saw it %.0f m off and hunts (night %d)"), VisitWho, FVector::Dist(Eye, SeenAt), Night);

@@ -571,6 +571,17 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
     Tell(true,FString::Printf(TEXT("Stay at %s for 12 seconds, on foot, in the dark. Who comes is the rule's own draw."),*Name),8);
    });
   });
+  // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One as in play, not told the player is noticed (the Visit entries above count them
+  // noticed): it knows only what it sees and hears, goes to where they stood as the visit began, and listens where it finds nobody.
+  E.AddFreeform(G,FString::Printf(TEXT("Visit at %s: the Pale One, as in play (it listens)"),*Name),TEXT("03:12, at the marks; 12 seconds, then the low one, knowing only what it sees and hears"),[this,ToMarks,Id,Name]
+  {
+   ToMarks(Id,[this,Name]
+   {
+    auto* F=Session();if(!F||!F->FarmSite)return;
+    F->FarmSite->TestRollWho(0.f);F->FarmSite->TestReadyVisit(); // (a roll of 0 is the low one at every place, FS47FarmSite::PickWho)
+    Tell(true,FString::Printf(TEXT("Stay at %s for 12 seconds, on foot, in the dark; then, in the warning, walk off 15 m and crouch, lamp off. It goes to where you stood, stops and listens."),*Name),10);
+   });
+  });
  }
  E.AddFreeform(G,TEXT("Second call: the radio about the marks"),TEXT("marks at the farm stand; the radio says so"),[this,ToMarks]
  {

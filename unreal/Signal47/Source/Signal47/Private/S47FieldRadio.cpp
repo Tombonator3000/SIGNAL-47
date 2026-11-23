@@ -891,7 +891,9 @@ TArray<FS47FieldRadio::FPresence> FS47FieldRadio::Nearby() const
    // ALIEN-VOICES-20261118: the visit's kind (0 the small ones, 1 the crab, 2 the Tall One) is its voice
    const int32 Kind=M->Freeform->FarmSite->VisitKind();
    const ES47Appearance Who=Kind==1?ES47Appearance::FarmPale:Kind==2?ES47Appearance::FarmTall:ES47Appearance::FarmRoswell;
-   if(auto At=M->Freeform->FarmSite->VisitBodyEye()) Add(*At,M->Freeform->FarmSite->VisitBodyComing(),true,Who);
+   // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One holding its breath while it listens is there for the set and the music, not
+   // heard breathing (no voice for that while: its rasp fades out and comes back)
+   if(auto At=M->Freeform->FarmSite->VisitBodyEye()) Add(*At,M->Freeform->FarmSite->VisitBodyComing(),true,M->Freeform->FarmSite->VisitBodyHoldsBreath()?ES47Appearance::Num:Who);
    // No body yet: it breaks up on the place itself. Heard, never seen.
    if(auto At=M->Freeform->FarmSite->VisitWarningAt()) Add(*At,false,false,Who);
   }

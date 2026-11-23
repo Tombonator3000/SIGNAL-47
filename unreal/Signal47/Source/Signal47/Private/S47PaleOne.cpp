@@ -1,0 +1,81 @@
+#include "S47PaleOne.h"
+#include "HAL/IConsoleManager.h"
+
+// ALIEN-OWNER-20261123: see the header. Held by S47AlienAIRisk's self-test (lines "alien-ai-risk: P...").
+namespace S47PaleOneLocal
+{
+	TAutoConsoleVariable<int32> CvOwner(TEXT("s47.alien.PaleOwner"), 1, TEXT("ALIEN-OWNER-20261123 (TODO ALIEN-AI: one decision owner per figure; the Tall One was first, s47.alien.TallOwner): 1 the Pale One's one decision owner (FS47PaleOne) decides for it wherever it acts on its own: at a site or field visit (the low one, kind 1) its light over a roof, its reach to take and its rush come from what it knows (seen, or a lamp held on it; a sound heard only sends it), unaware it walks to where the player stood when the visit began, a camera flash holds it a moment and lets it go again, and it listens where it lost the player (s47.alien.PaleListen); as Freeform's watcher and in INVASION it goes through the same owner to the shared brain (INVASION keeps its named exception, the true reading). 0 the old path: the site's own reads by the player's true distance, the body walking to where the player stands as it comes out, the flash's hold the site's, FS47DevWaves calling the shared brain itself. Chosen as each visit begins."));
+	TAutoConsoleVariable<int32> CvListen(TEXT("s47.alien.PaleListen"), 1, TEXT("ALIEN-OWNER-20261123: with s47.alien.PaleOwner 1, the Pale One at a visit, come to the place it last knew of the player (or was drawn to) and finding nobody, stops dead for 3.2 s, holds its breath (its rasp goes quiet) and turns its head one way and the other before it searches, twice a visit at most; seen, heard or held by a lamp or a sound, it stops listening at once. Gives the player a moment to keep still or slip away. 0 it searches at once, as before."));
+	TAutoConsoleVariable<int32> CvSay(TEXT("s47.alien.PaleOwnerSay"), 1, TEXT("ALIEN-OWNER-20261123: 1 the player's thought, once a visit, when the Pale One is seen to stop and listen where they were (in place of the chase's \"It is looking where I was.\"); 0 the chase's own line, as before."));
+}
+
+bool FS47PaleOne::On() { return S47PaleOneLocal::CvOwner.GetValueOnGameThread() != 0; }
+bool FS47PaleOne::ListenOn() { return S47PaleOneLocal::CvListen.GetValueOnGameThread() != 0; }
+bool FS47PaleOne::SayOn() { return S47PaleOneLocal::CvSay.GetValueOnGameThread() != 0; }
+
+const TCHAR* FS47PaleOne::RoleName(ERole Role)
+{
+	switch (Role) { case ERole::Visit: return TEXT("visit"); case ERole::Watch: return TEXT("watcher"); default: return TEXT("INVASION"); }
+}
+
+FS47PaleOne::FKnow FS47PaleOne::Know(const FS47Observed& Obs, const FVector& BodyFeet)
+{
+	FKnow K;
+	if (Obs.Seen) { K.bHas = true; K.At = Obs.Seen->At; K.From = Obs.Seen->From; }
+	else if (Obs.Held && Obs.Held->From == ES47From::Lamp) { K.bHas = true; K.At = Obs.Held->At; K.From = ES47From::Lamp; }
+	if (K.bHas) K.Near = FVector::Dist(BodyFeet, K.At);
+	if (!FMath::IsFinite(K.Near)) { K = FKnow(); }
+	K.bHeard = Obs.Heard.IsSet() && FMath::IsFinite(Obs.Heard->At.X) && FMath::IsFinite(Obs.Heard->At.Y) && FMath::IsFinite(Obs.Heard->At.Z);
+	return K;
+}
+
+FS47PaleOne::FKnow FS47PaleOne::TrueReading(const FVector& PlayerFeet, const FVector& BodyFeet)
+{
+	// As the site read it before the contract: the player's feet, always.
+	FKnow K;
+	K.bHas = true; K.At = PlayerFeet; K.From = ES47From::Sight;
+	K.Near = FVector::Dist(BodyFeet, PlayerFeet);
+	if (!FMath::IsFinite(K.Near)) K = FKnow();
+	return K;
+}
+
+void FS47PaleOne::BeginVisit()
+{
+	*this = FS47PaleOne();
+}
+
+FS47PaleOne::FBodyDo FS47PaleOne::StepBody(double Dt, const FKnow& K, const FBodyIn& In)
+{
+	FBodyDo Do;
+	Dt = FMath::IsFinite(Dt) ? FMath::Max(0., Dt) : 0.;
+	HeldLeft = FMath::Max(0., HeldLeft - Dt);
+	const bool bKnows = K.bHas || K.bHeard;
+	if (ListenLeft > 0)
+	{
+		// Seen or heard, held by a lamp or a sound, or its chase no longer searching (found, drawn to a sound, a flash): it stops
+		// listening at once, and its chase does the rest.
+		if (bKnows || !In.bSearching || !In.bMay || !In.bListenOn) { ListenLeft = 0; Do.bEnded = true; Do.bEndedKnowing = bKnows; }
+		else
+		{
+			ListenClock += Dt; ListenLeft = FMath::Max(0., ListenLeft - Dt);
+			if (ListenLeft <= 0) Do.bEnded = true;
+		}
+	}
+	else if (In.bArrived && In.bListenOn && In.bMay && !bKnows && HeldLeft <= 0 && NListens < ListensPerVisit)
+	{
+		// Come to the place it last knew of the player, and nobody there: still, its breath held, its head turning, before it chooses.
+		ListenLeft = ListenSeconds; ListenClock = 0; ++NListens; Do.bBegan = true;
+	}
+	Do.bListening = ListenLeft > 0;
+	Do.HeadOff = Do.bListening ? FMath::Sin(ListenClock * ListenSweepRate) * ListenSweep : 0.;
+	return Do;
+}
+
+S47AlienAI::FIntent FS47PaleOne::Think(S47AlienAI::FBrain& B, S47AlienAI::FKnown& Mem, const S47AlienAI::FSense& Real, const FVector2D& Body,
+	const FVector2D& Player, double BodyYaw, S47AlienAI::EUse Use, double Dt)
+{
+	// What its role lets it know (S47AlienAI::Observed: in INVASION the named exception, InvasionTrueReading; as a watcher what it saw
+	// and heard), and the shared brain's Pale on that. The same answers as FS47DevWaves's own call, held tick for tick.
+	using namespace S47AlienAI;
+	return S47AlienAI::Think(B, EKind::Pale, Observed(Mem, EKind::Pale, Real, Body, Player, BodyYaw, Use), Use, Dt);
+}
