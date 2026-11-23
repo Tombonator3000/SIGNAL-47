@@ -22,11 +22,11 @@ class FS47Opening; struct FS47SaveMenuOpts;
 // back in), leaving a night (leavePlay, toTitle), the pause menu and the settings it shares
 // with the title (openPause, settings(), the store), the saves (requestAutosave, flushAutosave,
 // writeSave, autosaveNow, saveBlock, placeName, captureThumb), the notebook's keys and its map,
-// kit and people, and the chapter card (chapterBreak's card).
+// kit and people (the chapter card went with the chapters, STORY-OUT-20261123).
 //
 // The parts of story/Prologue.ts that belong to saving are here as well (composeCase, the saved
 // case's shape, checkpointName, saveBlock, snapshotCase, openNotebook), as they read the host
-// (AS47Story) from outside; the host keeps its LoadCase and OnCheckpoint hooks, which this sets.
+// (AS47Story) from outside; the host keeps its OnCheckpoint hook, which this sets.
 //
 // What main.ts saves for the night's systems that are not in the Unreal version yet (the truck,
 // the time away, the odometer, and in the case the threads, the array and Hondo's telex) is kept

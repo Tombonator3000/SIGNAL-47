@@ -15,7 +15,6 @@
 #include "S47ArrayShot.h"
 #include "S47Audio.h"
 #include "S47HUD.h"
-#include "S47Chapter.h"
 #include "S47DecoderDesk.h"
 #include "S47Ambience.h"
 #include "S47ArrayBack.h"
@@ -330,7 +329,6 @@ TArray<FS47Task> AS47Story::Tasks() const
 
  if (const auto* M=US47Main::Get(this); M && M->Horror && M->Horror->HasTasks()) return M->Horror->Tasks(); // SC01, then SC02's meeting
  if (const auto* M=US47Main::Get(this); M && M->Evening && M->Evening->ServicePending()) return M->Evening->ServiceTasks();
-	if (const US47Chapter* C = Chapter(ChapterKey); C && C->bActive) return C->Tasks();
 	TArray<FS47Task> T;
 	T.Add({ TEXT("Read Dale's shift log"), bLogRead });
 	if (bLogRead || At(ES47Phase::Residual))
@@ -918,150 +916,12 @@ void AS47Story::Finish()
 {
 	if (Shot.IsValid()) Shot->Stop();
 	if (Audio.IsValid()) { Audio->SetCarrier(0, 0, 0); Audio->SignalOff(); }
-	// main.ts game.onFinish: the night is not over
-	if (Chapter(TEXT("ch1")))
-	{
-		ChapterBreak({ TEXT("NIGHT SHIFT // EVERY DISH AT AZ 026"),
-			TEXT("The array moved without a command. The phone played the room before it happened. The night is not over."),
-			TEXT("CHAPTER ONE"), TEXT("THE SECOND EXPOSURE"), [this] { BeginChapter(TEXT("ch1")); } });
-		return;
-	}
+	// main.ts game.onFinish: the prologue's end card (the chapters after it went in G2-20261119)
 	if (Hud.IsValid()) Hud->Fade(true, TEXT(""));
 	After(1.6, [this]
 	{
 		bCinematic = true;
 		if (Hud.IsValid()) Hud->EndCard({ TEXT("PROLOGUE: NIGHT SHIFT"), TEXT(""), TEXT("Chapter 1, The Second Exposure, is not in the Unreal version yet."), TEXT("The web version plays on from here.") });
-	});
-}
-
-// ---------- the chapters ----------
-
-void AS47Story::AfterPrologue(const TSharedPtr<FJsonObject>& Saved)
-{
-	// Prologue.afterPrologue
- // Restore the actual event before building any fixture fallback. Existing photos keep their own saved clocks.
- const auto SavedNs = S47J::Obj(Saved, TEXT("ns"));
- EventClock = S47J::Num(S47J::Obj(Saved, TEXT("s")), TEXT("eventClock"), EventClock);
-	bLogRead = true; bAnswered = true;
-	PowerUp(true);
-	Rx.Advance(); Rx.Advance(); Rx.Advance();
-	Rx.bSolved = true;
-	bResidualVisible = true;
-	ClockSec = S47J::Has(Saved, TEXT("clock")) ? S47J::Num(Saved, TEXT("clock")) : EventClock + 70;
-	DocsList = { S47Docs::ShiftLog(bEveningTimeline), RestorePrintout(SavedNs, EventClock - 60, Saved.IsValid()) };
-	NotesList.Empty();
-	for (const FString& N : { FString(S47Signal::Profiles()[0].Note), FString(S47Signal::Profiles()[1].Note),
-		FString(TEXT("02:13:47. Unlogged residual on the spectrum near 1420.4. Survey schedule says nothing should be there.")),
-		NS.LockAt ? LockStamp() + TEXT(". Pulse group: four, a gap, seven. Repeats every 5.2 seconds. Not the relay. Not anything in the schedule.") : FString(TEXT("02:14. Pulse group: four, a gap, seven. Repeats every 5.2 seconds. Not the relay. Not anything in the schedule.")),
-		FString(TEXT("Direction solve: RA 05h 17m, Dec -05. Somewhere in Orion.")),
-		FString(TEXT("Source distance on the solve: -39 light years. A negative distance. The solver cannot produce that.")),
-		FString(TEXT("Outside line. No voice. Room tone, a printer, a heavy thud, a gasp, something ceramic breaking. Then nothing.")),
-		FString(TEXT("Every dish moved to az 026, el 32. Console shows no control command.")),
-		FString(TEXT("All dishes left their scheduled track and aligned together.")) }) Note(TimelineText(N));
-	if (Saro.IsValid())
-	{
-		Saro->SetVisible(Saro->Handle(TEXT("room.mug")), false);
-		Saro->SetPrinterPaper(-1.f);
-		Saro->SnapDishes(EventAz, EventEl);
-	}
-	// Night Shift's papers, relay K3 and the console log: as saved, or as the night left them
-	const S47J::FObj Ns = S47J::Obj(Saved, TEXT("ns"));
-	const double E = S47J::Has(S47J::Obj(Saved, TEXT("s")), TEXT("eventClock")) ? S47J::Num(S47J::Obj(Saved, TEXT("s")), TEXT("eventClock")) : EventClock;
-	NS = FS47NightState();
-	if (Ns.IsValid())
-	{
-		NS.Papers = S47J::Strs(Ns, TEXT("papers"));
-		NS.bK3Open = S47J::Bool(Ns, TEXT("k3Open"));
-		for (const TSharedPtr<FJsonValue>& L : S47J::Arr(Ns, TEXT("log")))
-		{
-			const TArray<TSharedPtr<FJsonValue>>& A = L->AsArray();
-			if (A.Num() >= 2) NS.Log.Add({ A[0]->AsNumber(), A[1]->AsString() });
-		}
-		if (S47J::Has(Ns, TEXT("solveAt"))) NS.SolveAt = S47J::Num(Ns, TEXT("solveAt"));
-		if (S47J::Has(Ns, TEXT("lockAt"))) NS.LockAt = S47J::Num(Ns, TEXT("lockAt"));
-		NS.bJacket = S47J::Bool(Ns, TEXT("jacket"));
-		double PrintoutAt = 0;
-		if (Ns->TryGetNumberField(TEXT("printoutAt"), PrintoutAt) && FMath::IsFinite(PrintoutAt)) NS.PrintoutAt = PrintoutAt;
-		// array: copyArraySave(saved.ns.array) (story/arrayBack.ts reads it through its store, which
-		// copies it); hondo: Number.isFinite(saved.ns.hondo) ? saved.ns.hondo : undefined
-		NS.Array = S47J::Obj(Ns, TEXT("array")).IsValid() ? S47J::Clone(S47J::Obj(Ns, TEXT("array"))) : nullptr;
-		double Hondo = 0;
-		if (Ns->TryGetNumberField(TEXT("hondo"), Hondo) && FMath::IsFinite(Hondo)) NS.Hondo = Hondo;
-		NS.bTapeA = S47J::Bool(Ns, TEXT("tapeA")); // (Unreal only: the tones' answer, S47DecoderDesk.h)
-	}
-	else
-	{
-		NS.SolveAt = E - 60;
-		NS.Log = { { bEveningTimeline ? 1 * 3600 + 52 * 60 : TimelineTime(23 * 3600 + 44 * 60), TEXT("RX BANK 3  K3 CLOSED") }, { E - 60, TEXT("SOLVE  RANGE NEGATIVE") },
-			{ E - 47, TEXT("STATION CLOCK  WWVB REFERENCE LOST") }, { E - 7, TEXT("RX BANK 3  K3 OPEN") }, { E, TEXT("LINE POWER  DIP 1.2 S") },
-			{ E, TEXT("STATION CLOCK  WWVB REFERENCE RESTORED  HOLDOVER 00:00:47") }, { E + 3, TEXT("ARRAY  S-01 TO S-27 MOTION  NO COMMAND") }, { E + 70, TEXT("RX BANK 3  K3 CLOSED") } };
-	}
-	// Prologue.paperById
-	for (const FString& Id : NS.Papers)
-	{
-		if (Id == TEXT("binder")) DocsList.Add(S47Docs::Binder());
-		else if (Id == TEXT("service")) DocsList.Add(S47Docs::ServiceRecord());
-		else if (Id == TEXT("rfiCard")) DocsList.Add(S47Docs::InterferenceCard(Rx.Stage >= 3));
-		else if (Id == TEXT("halley")) DocsList.Add(S47Docs::HalleyPoster());
-		else if (Id == TEXT("telex")) DocsList.Add(S47Docs::Telex(TelexRoll(), bEveningTimeline));
-		// (Unreal only: T. Vega's page and TAPE A, S47DecoderDesk.h)
-		else if (const TOptional<FS47Doc> Pd = FS47DecoderDesk::PaperById(Id)) DocsList.Add(Id == TEXT("tapeA") ? FS47DecoderDesk::TapeDoc(LockStamp()) : *Pd);
-	}
-	ApplyK3(NS.bK3Open);
-	// (room.setTelexRoll: the telex is not ported yet)
-	if (Saro.IsValid()) Saro->SetJacketVisible(!NS.bJacket);
-	CurrentPhase = ES47Phase::End;
-}
-
-void AS47Story::DoorChanged(const FString& Id, bool bOpen)
-{
-	for (US47Chapter* C : Chapters) if (C) C->DoorChanged(Id, bOpen);
-}
-
-US47Chapter* AS47Story::Chapter(const FString& Key) const
-{
-	for (US47Chapter* C : Chapters) if (C && C->Key() == Key) return C;
-	return nullptr;
-}
-
-void AS47Story::BeginChapter(const FString& Key, const TSharedPtr<FJsonObject>& Saved)
-{
-	US47Chapter* C = Chapter(Key);
-	if (!C) { UE_LOG(LogTemp, Warning, TEXT("S47: no chapter %s"), *Key); return; }
-	for (US47Chapter* O : Chapters) if (O && O != C) O->bActive = false;
-	ChapterKey = Key;
-	Begun.Add(Key);
-	// Prologue.beginChapterN: the chapter's phase, no cinematic, nothing from before may fire inside it
-	CurrentPhase = ES47Phase::Ch1;
-	bCinematic = false;
-	LookAssist = 0;
-	Timers.Empty();
-	C->bActive = true;
-	C->Begin(Saved);
-	UE_LOG(LogTemp, Display, TEXT("S47: chapter %s begins"), *Key);
-	// beginChapterN ends on onCheckpoint('chapterN'), a new autosave generation (not chapter six)
-	if (OnCheckpoint && Key != TEXT("ch6")) OnCheckpoint(TEXT("chapter") + Key.Mid(2));
-}
-
-void AS47Story::ChapterBreak(const FBreak& B)
-{
-	bCinematic = true;
-	if (Hud.IsValid()) { Hud->CloseModal(); Hud->Fade(true, TEXT("")); }
-	After(1.3, [this, B]
-	{
-		if (B.Begin) B.Begin();
-		bCinematic = true;
-		if (OnChapterCard) OnChapterCard(B);
-		else if (Hud.IsValid()) Hud->Fade(true, B.Next.StartsWith(TEXT("CHAPTER "), ESearchCase::IgnoreCase) ? B.Title : B.Next + TEXT("\n") + B.Title);
-		// the card stays at least 6.4 s from the break (the narrator may hold it longer: finish)
-		const TSharedRef<TFunction<void()>> Finish = MakeShared<TFunction<void()>>();
-		*Finish = [this, Weak = TWeakPtr<TFunction<void()>>(Finish)]
-		{
-			if (ChapterCardDone && !ChapterCardDone()) { if (const TSharedPtr<TFunction<void()>> F = Weak.Pin()) After(0.1, [F] { (*F)(); }); return; }
-			if (Hud.IsValid()) Hud->Fade(false, TEXT(""));
-			bCinematic = false;
-		};
-		After(6.4, [Finish] { (*Finish)(); });
 	});
 }
 
@@ -1126,10 +986,8 @@ void AS47Story::ResetAll()
 	bResidualVisible = false;
 	// Prologue.reset: the chapters too (ch1.reset() ... ch6.reset()); the night is the prologue's again
 	if (US47Main* Main = US47Main::Get(this); Main && Main->PhotoLab) Main->PhotoLab->Reset(); // the camera and the yard (chapter one did it)
-	for (US47Chapter* C : Chapters) if (C) { C->Reset(); C->bActive = false; }
 	ResetSharedWorld(US47Main::Get(this));
 	ChapterKey = TEXT("prologue");
-	Begun.Empty();
 	if (Saro.IsValid())
 	{
 		for (int32 i = 0; i < 3; ++i) Saro->SetCrtPowered(i, false);
@@ -1239,12 +1097,6 @@ void AS47Story::Start()
 void AS47Story::Jump(const FString& Target)
 {
 	ResetAll();
-	if (const TFunction<void()>* J = Jumps.Find(Target))
-	{
-		(*J)();
-		UE_LOG(LogS47Story, Display, TEXT("S47: jumped to %s"), *Target);
-		return;
-	}
 	static const TCHAR* Steps[] = { TEXT("shift"), TEXT("residual"), TEXT("locked"), TEXT("printed"), TEXT("countdown"), TEXT("event") };
 	int32 Idx = -1;
 	for (int32 i = 0; i < 6; ++i) if (Target == Steps[i]) Idx = i;
@@ -1309,9 +1161,7 @@ void AS47Story::Tick(float DeltaSeconds)
 	{
 		GameTime += Dt;
 		// Activity drives ordinary time; finishing the diner case holds the deadline rather than rewinding it.
-        // Chapter six owns a distance-based clock, so waiting/reversing there cannot move it backwards.
-        const US47Chapter* C6 = Chapter(TEXT("ch6"));
-        if (!bFreeform && !bOpeningHeld && !(bEveningTimeline && C6 && C6->bActive))
+		if (!bFreeform && !bOpeningHeld)
             ClockSec = bEveningTimeline ? S47Timeline::AdvanceStoryClock(ClockSec, Dt, int32(CurrentPhase) < int32(ES47Phase::Residual)) : ClockSec + Dt;
 		TArray<FTimer> Due;
 		for (int32 i = Timers.Num() - 1; i >= 0; --i)
@@ -1329,13 +1179,6 @@ void AS47Story::Tick(float DeltaSeconds)
 		return;
 	}
 	if (bOpeningHeld) return; // travel transitions still use the game-time timers above
-	// Prologue.update: the chapters (ch1 runs in every chapter: the viewfinder, the wet print)
-	for (US47Chapter* C : Chapters)
-	{
-		if (!C) continue;
-		const bool bCh1Along = C->Key() == TEXT("ch1") && (ChapterKey.StartsWith(TEXT("ch")) || bEveningTimeline);
-		if (C->bActive || bCh1Along) C->Update(bPaused ? 0.0 : Dt, GameTime);
-	}
 	if (Decoder.IsValid()) { Decoder->Duck(VoicesDuck()); Decoder->Update(Dt); }
 	if (!Saro.IsValid()) return;
 	Saro->SetClock(ClockSec);

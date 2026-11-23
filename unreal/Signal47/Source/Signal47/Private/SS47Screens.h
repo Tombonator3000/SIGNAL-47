@@ -145,27 +145,3 @@ private:
 	void Move(int32 Dir);
 };
 
-// .chapter-card: what was just closed and its line, then the next chapter's title and the clock,
-// on the black over the game (the night does not stop for it)
-class SS47ChapterCard : public SCompoundWidget
-{
-public:
-	SLATE_BEGIN_ARGS(SS47ChapterCard) {}
-		SLATE_ARGUMENT(FS47ChapterCardOpts, Opts)
-	SLATE_END_ARGS()
-	void Construct(const FArguments& InArgs);
-	virtual void Tick(const FGeometry& G, const double InCurrentTime, const float InDeltaTime) override;
-	void Out(bool bCut) { bOut = true; bCutOut = bCut; OutT = 0.f; }
-	bool Gone() const { return bOut && OutT >= (bCutOut ? 0.1f : 0.8f); }
-	/** .voiced[data-voice-phase]: the narrator reads it, so the halves come as the reading reaches them
-	 *  ('a' the closed line and recap, 'b' the next chapter), not on the animations' times. */
-	void Voice(const FString& Phase) { VoicePhase = Phase; }
-
-private:
-	FString VoicePhase;
-	float T = 0.f, OutT = 0.f;
-	bool bOut = false, bCutOut = false;
-	float AlphaA() const;
-	float AlphaB() const;
-	float AlphaOut() const { return bOut ? FMath::Clamp(1.f - OutT / (bCutOut ? 0.1f : 0.8f), 0.f, 1.f) : 1.f; }
-};

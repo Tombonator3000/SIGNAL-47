@@ -2,7 +2,6 @@
 // fieldBook, sameThread, looks, the closer look), in the order main.ts builds and steps them
 #include "S47Phones.h"
 #include "S47PlayLog.h"
-#include "S47Chapter.h"
 #include "S47CameraKit.h"
 #include "S47FieldCamera.h"
 #include "S47SaroInterior.h"
@@ -355,10 +354,8 @@ FS47OfficePhoneIn US47Phones::OfficeIn(bool bModal) const
 	const bool bCourt = bFoot && AtMotel(P);
 	FS47OfficePhoneIn S;
 	S.bOk = !bModal && !Cinematic() && !M->OneAtATime() && !(M->Audio && M->Audio->PhonePlaying()) && !Is(CbBusy);
-	// (ch4.s.stage: read off chapter four's saved state, its own field names)
-	const US47Chapter* C4 = Phase() == TEXT("ch4") && M->Story ? M->Story->Chapter(TEXT("ch4")) : nullptr;
-	const FString Stage = C4 && C4->bActive ? S47J::Str(C4->SaveState(), TEXT("stage")) : FString();
-	S.bOpen = Stage == TEXT("to-motel") || Stage == TEXT("room");
+	// (it was open in chapter four's walk to the motel and room 6; the chapters went in G2-20261119, STORY-OUT-20261123)
+	S.bOpen = false;
 	S.bNear = bFoot && (InSaro(TEXT("world.motel.zones[2]")) || Door < 22 || bCourt);
 	S.bHere = bFoot && (Door < 45 || bCourt);
 	S.Pos = P; S.Clock = Clock();

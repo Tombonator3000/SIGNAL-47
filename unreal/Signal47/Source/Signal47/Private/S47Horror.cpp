@@ -14,7 +14,6 @@
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47Kit.h"
-#include "S47Chapter.h"
 #include "S47RecordedDialogue.h"
 #include "S47RadioVoice.h"
 #include "S47Album.h"
