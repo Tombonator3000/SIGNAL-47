@@ -584,6 +584,9 @@ void US47Flow::Boot()
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
   if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
+  // STORY-OUT-20261123 (slice 3): refused here, a test run goes on below into the old Story prologue; said, so that a self check asked to
+  // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one
+  if (!bTitle) { UE_LOG(LogS47Flow, Warning, TEXT("S47: a Freeform test start needs -UserDir under /tmp or -S47Relaunched (UserDir %s); this run plays the old Story prologue"), User.IsEmpty() ? TEXT("not given") : *User); }
  }
 	if (HasTestFlag() && !bTitle)
 	{
