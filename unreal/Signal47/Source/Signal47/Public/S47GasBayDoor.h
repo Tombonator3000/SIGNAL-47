@@ -13,7 +13,8 @@ struct FS47Rect;
 // So that slot is drawn invisible and a leaf of the same material is drawn in code over the opening, with its bottom bar and handle
 // (a hair bigger than the baked ones, so shut it looks as it did) and a pull strap that hangs from the bar while it is up. The
 // baked bottom bar, handle, hasp and padlock (M_Galv, M_SteelDark, M_Brass, shared with other parts) are a part of their own in the
-// model, gas_station_RollUp (town.json gasRollUp, Tools/freemodels/gas_station_rollup_patch.py), lifted with the leaf's foot; the
+// model, gas_station_RollUp (Tools/freemodels/gas_station_rollup_patch.py; town.json gasRollUp is added with the re-import, the
+// props self-test refuses a placement whose model is not yet in free_models.json), lifted with the leaf's foot; the
 // code's own bar and handle are then not drawn. With a model import from before that split (no gasRollUp part found) they are
 // still baked into Station: raised, they stay at the foot of the opening, and the code's bar and handle are drawn as before.
 //
