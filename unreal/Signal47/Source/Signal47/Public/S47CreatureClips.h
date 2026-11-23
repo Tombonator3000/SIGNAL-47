@@ -90,6 +90,9 @@ private:
   // ROSWELL-SNEAK-20261106-09: per bone, what takes the last frame onto the first (rotation, and translation; the hips' along the
   // ground is the clip's travel and is left as it is), measured once on its first sample.
   TArray<FRow> Seam;
+  // and how much quicker each bone turns as the clip begins than as it ends (radians a frame, as a rotation vector): eased out over
+  // the first and the last half second, so that across the seam it turns at one speed (no hitch).
+  TArray<FVector3f> SeamSpin;
   bool bSeamRead=false;
   double SeamDz=0; // the hips' share of it, component cm up
  };

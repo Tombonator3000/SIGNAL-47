@@ -15,7 +15,7 @@ namespace S47SneakFear
  bool On();          // s47.alien.SneakFear (1): any of it, in Freeform, for a shy one (curious, not leaving) on its own clips
  double Pace();      // s47.alien.SneakFearPace (.8): its sneak's speed, times the pace the clip's steps were made for, in spells
                      //   with hesitations between; 0 the old steady pace (6.5 s on, 1.8 s still)
- double Stride();    // s47.alien.SneakFearStride (.7): its steps, times their length in the clip; 1 as they are
+ double Stride();    // s47.alien.SneakFearStride (.6): its steps, times their length in the clip; 1 as they are
  double LowCm();     // s47.alien.SneakFearLow (6): this much lower on bent legs, sneaking and standing; 0 as the clip
  double Flatten();   // s47.alien.SneakFearFlat (.8): of its steps' rise and fall, this much taken out (no bounce); 0 as the clip
  double Hands();     // s47.alien.SneakFearHands (.7): how far its hands are drawn in to its belly; 0 as the clip

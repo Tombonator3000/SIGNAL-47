@@ -13,7 +13,7 @@
 
 namespace S47CreatureClipsLocal
 {
- TAutoConsoleVariable<int32> CvLoopFix(TEXT("s47.alien.ClipLoopFix"),1,TEXT("ROSWELL-SNEAK-20261106-09: 1 the small Roswell's looping clips (its sneak, walk, run and what it stands in) end as they begin: what Tripo's clip leaves over at the seam (a pose that does not meet its first frame: a pop every round) is spread over the whole clip, and its sneak, which drifts sideways as it goes, has its feet's track put straight ahead as the root goes; 0 the clips as imported. Read on every sample; other bodies' clips are never touched."));
+ TAutoConsoleVariable<int32> CvLoopFix(TEXT("s47.alien.ClipLoopFix"),1,TEXT("ROSWELL-SNEAK-20261106-09: 1 the small Roswell's looping clips (its sneak, walk, run and what it stands in) end as they begin: what Tripo's clip leaves over at the seam (a pose that does not meet its first frame: a pop every round; the sneak's was 21 degrees and 11 cm at a foot) is spread over the whole clip, each bone turns as fast leaving the seam as it came into it (eased over the first and last half second: no hitch), and its sneak, which drifts sideways as it goes, has its feet's track put straight ahead as the root goes; 0 the clips as imported. Read on every sample; other bodies' clips are never touched."));
 }
 
 bool FS47ClipBank::LoopFixOn(){return S47CreatureClipsLocal::CvLoopFix.GetValueOnGameThread()!=0;}
@@ -116,6 +116,10 @@ void FS47ClipBank::Sample(ES47Clip Clip,double Time,TArray<FTransform>& Out)
  const int32 A=FMath::FloorToInt(Position);
  const float Alpha=float(Position-A);
  const float Mend=bMend?float(FMath::Clamp(Position/double(C.Frames-1),0.,1.)):0.f;
+ // The turn of speed across the seam, eased in over the first and the last frames of the clip (zero in between).
+ const double SpinFrames=FMath::Min(12.,(C.Frames-1)/4.);
+ const auto SeamEase=[SpinFrames](double X){return X>=0&&X<SpinFrames?X*FMath::Square(1.-X/SpinFrames):0.;};
+ const float Spin=bMend?float(-.5*(SeamEase(Position)+SeamEase(double(C.Frames-1)-Position))):0.f;
  const FRow* RowA=RowsAt(C,A);
  const FRow* RowB=RowsAt(C,A+1);
  for(int32 B=0;B<Bones;++B)
@@ -124,9 +128,10 @@ void FS47ClipBank::Sample(ES47Clip Clip,double Time,TArray<FTransform>& Out)
   if(Parents[B]<0){Out[B]=Rest[B];continue;}
   FQuat4f Q=FQuat4f::FastLerp(RowA[B].Q,RowB[B].Q,Alpha).GetNormalized();
   FVector3f T=FMath::Lerp(RowA[B].T,RowB[B].T,Alpha);
-  if(Mend>0.f&&C.Seam.Num()==Bones)
+  if(bMend&&C.Seam.Num()==Bones&&C.SeamSpin.Num()==Bones)
   {
    Q=(FQuat4f::Slerp(FQuat4f::Identity,C.Seam[B].Q,Mend)*Q).GetNormalized();
+   if(Spin!=0.f)Q=(FQuat4f::MakeFromRotationVector(C.SeamSpin[B]*Spin)*Q).GetNormalized();
    T+=C.Seam[B].T*Mend;
   }
   Out[B]=FTransform(FQuat(Q),FVector(T));
@@ -147,6 +152,20 @@ void FS47ClipBank::ReadSeam(FClip& C)
   FQuat4f Q=(First[B].Q*Last[B].Q.Inverse()).GetNormalized();
   if(Q.W<0)Q=FQuat4f(-Q.X,-Q.Y,-Q.Z,-Q.W);
   C.Seam[B].Q=Q;C.Seam[B].T=First[B].T-Last[B].T;
+ }
+ // Each bone's turn over the first frame and over the last, both with the seam's difference spread in: the difference between them is
+ // eased out at both ends (Sample), so that the clip turns as fast leaving the seam as it came into it.
+ C.SeamSpin.SetNum(Bones);
+ const FRow* Second=RowsAt(C,1);
+ const FRow* BeforeLast=RowsAt(C,C.Frames-2);
+ const float Step=1.f/float(C.Frames-1);
+ const auto Turn=[](const FQuat4f& From,const FQuat4f& To){FQuat4f D=(To*From.Inverse()).GetNormalized();if(D.W<0)D=FQuat4f(-D.X,-D.Y,-D.Z,-D.W);return D.ToRotationVector();};
+ for(int32 B=0;B<Bones;++B)
+ {
+  const FQuat4f& Q=C.Seam[B].Q;
+  const FQuat4f A0=First[B].Q,A1=FQuat4f::Slerp(FQuat4f::Identity,Q,Step)*Second[B].Q;
+  const FQuat4f Z0=FQuat4f::Slerp(FQuat4f::Identity,Q,1.f-Step)*BeforeLast[B].Q,Z1=Q*Last[B].Q;
+  C.SeamSpin[B]=Turn(A0,A1)-Turn(Z0,Z1);
  }
  C.SeamDz=0;
  if(PelvisBone>=0)
