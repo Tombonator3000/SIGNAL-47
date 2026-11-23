@@ -36,6 +36,7 @@
 #include "S47SaroKnows.h"
 #include "S47SaroLocks.h"
 #include "S47SaroRoomThings.h"
+#include "S47OfficePapers.h"
 #include "S47PinBoard.h"
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
@@ -288,7 +289,7 @@ double FS47FreeformSession::AdvanceClock(double Clock,double ActiveSeconds)
  const double NewTime=P<BeforeDawn?P*NightRate:P<BeforeDawn+RealDay?Dawn+(P-BeforeDawn)*DayRate:Dusk+(P-BeforeDawn-RealDay)*NightRate;
  return (Days+ExtraDays)*SecondsPerDay+NewTime;
 }
-FS47FreeformSession::FS47FreeformSession(US47Main* Main):M(Main) {}
+FS47FreeformSession::FS47FreeformSession(US47Main* Main):M(Main) { OfficePapers=MakeShared<FS47OfficePapers>(); } // STORY-OUT-20261123 (slice 5): before any office begins
 FS47FreeformSession::~FS47FreeformSession() { Stop(); }
 
 void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNight)
