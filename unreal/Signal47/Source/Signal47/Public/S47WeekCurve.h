@@ -45,7 +45,8 @@ struct FS47RhythmData;
 // clock cap, 22:00 to 01:00, the night's best hours; week 2 lost the first week's extras and had one farm visit held 00:30 to 03:45.
 // Three switches, each 0 for the behaviour before:
 // s47.loop.FieldVisitHours (1.5): a field visit that has not taken the player lets go after this many hours of the clock (was the
-//    three hours of FS47FarmSite::MaxVisitHours, which stands for the marks' own visits). 0: three hours.
+//    three hours of FS47FarmSite::MaxVisitHours, which stands for the marks' own visits and for a mission's planned visit,
+//    FS47FarmSite::PlannedVisit). 0: three hours.
 // s47.loop.WeekRise (1): the second week's unease three a night on most nights (Many over 0.2; was over 0.5); the lull fill (FS47Happenings::
 //    StepLull) sooner and more often in the late weeks (75 minutes and two a night in weeks 1-2, 60 and three in week 3, 45 and four in
 //    week 4), and from week 3 a stronger thing at the player first (a window, the dishes, a figure, the phone, a knock: never a danger,

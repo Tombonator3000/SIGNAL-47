@@ -497,8 +497,10 @@ void FS47FarmSite::Step(double Dt)
  {
   const double Now=M->Freeform->Clock();
   // LOOP-CURVE-20261123 (s47.loop.FieldVisitHours, S47WeekCurve.h): a field visit (where the player walked out to) lets go sooner; in the
-  // 30-night proof of 0.9.193 week 4's in Caliche's street held the ground 22:00 to 01:00 and never came to anything. The marks' own as before.
-  if(VisitUntil<=0)VisitUntil=bField?S47WeekCurve::FieldVisitUntil(Now,VisitDeadline(Now),S47WeekCurve::FieldVisitHours()):VisitDeadline(Now);
+  // 30-night proof of 0.9.193 week 4's in Caliche's street held the ground 22:00 to 01:00 and never came to anything. The marks' own as before,
+  // and a mission's planned visit (PlannedVisit: the water tank, the arroyo) too, bField as it is: its sitting and rising beats keep the three hours.
+  const bool bDrawnField=bField&&!(bPlanBegan&&PlanNow.Who>=0);
+  if(VisitUntil<=0)VisitUntil=bDrawnField?S47WeekCurve::FieldVisitUntil(Now,VisitDeadline(Now),S47WeekCurve::FieldVisitHours()):VisitDeadline(Now);
   else if(Now>=VisitUntil)
   {
    const auto Tk=M->Freeform->Taken;
