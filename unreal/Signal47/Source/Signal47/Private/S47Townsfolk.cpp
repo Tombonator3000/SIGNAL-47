@@ -18,11 +18,15 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Townsfolk, Log, All);
 
 namespace S47TownsfolkLocal
 {
+	// NPC-DAY-FOLLOW-20261123
+	TAutoConsoleVariable<int32> CVarTakenByPlan(TEXT("s47.town.TakenByPlan"), 1,
+		TEXT("NPC-DAY-FOLLOW: 1 a night's event at one of the four's places (where they work, their house) takes them only if their own day had them there at the hour it came (the deputy out on the county's round is not taken from his house; the souvenir man not from his shop after he has walked home); a place used in an older save, with no hour kept, goes by the night as before. 0 by the night alone (the deputy and the souvenir man at home, the attendant and the waitress at work). Read live."));
 	// Whoever is gone in the running game (one game at a time).
 	TSet<FString> GAway;
 	const TCHAR* const Weekdays[] = { TEXT("Monday"), TEXT("Tuesday"), TEXT("Wednesday"), TEXT("Thursday"), TEXT("Friday"), TEXT("Saturday"), TEXT("Sunday") };
@@ -202,6 +206,28 @@ FString FS47Townsfolk::TakenAfter(int32 Seed, int32 Night, TFunctionRef<int32(co
 	for (const FString& Who : People()) if (LastNightOf(NightPlaceOf(Who)) == Night && TakenBy(Seed, Night, Who)) return Who;
 	return FString();
 }
+FString FS47Townsfolk::TakenWhere(int32 Seed, int32 Night, TFunctionRef<int32(const FString&)> LastNightOf, TFunctionRef<double(const FString&)> LastClockOf,
+	TFunctionRef<bool(const FString& Who, double Clock, FString& OutPlace)> PlaceAt, FString* OutPlace)
+{
+	for (const FString& Who : People())
+	{
+		if (!TakenBy(Seed, Night, Who)) continue;
+		// Their places: where they work and their house (the attendant lives at his station). (The Mesa's waitress is the day's "mesa_waitress".)
+		const FString Home = S47TownDay::HomeOf(Who == TEXT("waitress") ? FString(TEXT("mesa_waitress")) : Who).ToLower();
+		for (const FString& Place : { WorksAt(Who), Home })
+		{
+			if (Place.IsEmpty() || LastNightOf(Place) != Night) continue;
+			const double Clock = LastClockOf(Place);
+			FString Was;
+			const bool bThere = Clock >= 0 && PlaceAt(Who, Clock, Was) ? Was == Place : Place == NightPlaceOf(Who);
+			if (!bThere) continue;
+			if (OutPlace) *OutPlace = Place;
+			return Who;
+		}
+	}
+	return FString();
+}
+bool FS47Townsfolk::TakenByPlan() { return S47TownsfolkLocal::CVarTakenByPlan.GetValueOnGameThread() != 0; }
 FString FS47Townsfolk::Talk(const FString& Kind)
 {
 	const auto Any = [&Kind](std::initializer_list<const TCHAR*> Words) { for (const TCHAR* W : Words) if (Kind.Contains(W)) return true; return false; };
@@ -355,10 +381,17 @@ void FS47Townsfolk::Step(double Dt)
 	for (int32 N = From; N <= Done; ++N)
 	{
 		if (!Gone.IsEmpty() || Today - LastVanishDay < RestDays) break;
-		const FString Who = TakenAfter(F.Seed(), N, [&F](const FString& Id) { return F.EventPlaces->LastNight(Id); });
+		// NPC-DAY-FOLLOW-20261123 (s47.town.TakenByPlan): by the hour of the event, where their own day had them (S47TownDay::WhereAt)
+		FString Where;
+		const auto LastOf = [&F](const FString& Id) { return F.EventPlaces->LastNight(Id); };
+		const FString Who = TakenByPlan()
+			? TakenWhere(F.Seed(), N, LastOf, [&F](const FString& Id) { return F.EventPlaces->LastClock(Id); },
+				[this](const FString& Each, double At, FString& Out) { return S47TownDay::WhereAt(M, Each, At, Out); }, &Where)
+			: TakenAfter(F.Seed(), N, LastOf);
 		if (Who.IsEmpty()) continue;
-		UE_LOG(LogS47Townsfolk, Display, TEXT("S47: townsfolk: night %d settled in the morning: %s taken"), N, *Who);
-		Vanish(Who, NightPlaceOf(Who));
+		if (Where.IsEmpty()) Where = NightPlaceOf(Who);
+		UE_LOG(LogS47Townsfolk, Display, TEXT("S47: townsfolk: night %d settled in the morning: %s taken at %s"), N, *Who, *Where);
+		Vanish(Who, Where);
 		break;
 	}
 }
@@ -736,6 +769,25 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		const bool bSlept = FS47FreeformSession::NightOf(At8) == N + 1 && FS47FreeformSession::NightsOver(At8) == N && FS47FreeformSession::NightsOver(At8 + 86400.) == N + 1;
 		Check(N < 400 && bNotYet && bSlept && TakenAfter(47, N, Home) == TEXT("deputy") && TakenAfter(47, N + 1, Home).IsEmpty() && (!bDay || TakenAfter(47, N, Office).IsEmpty()),
 			FString::Printf(TEXT("night %d's event at the deputy's house, slept through to 08:00: settled that morning, and the deputy is taken; one at the empty substation takes nobody"), N));
+		// NPC-DAY-FOLLOW-20261123: by the hour. At two he was asleep at home: taken there. On the county's round at two: not taken from his
+		// house. An older save's use with no hour: by the night as before. The substation at two, with him at home: nobody.
+		const auto HomeAt2 = [](const FString& Id) { return Id == TEXT("h02") ? 2 * 3600. : -1.; };
+		const auto NoClock = [](const FString&) { return -1.; };
+		const auto AtHome = [](const FString& Who, double, FString& Out) { Out = Who == TEXT("deputy") ? TEXT("h02") : FString(); return true; };
+		const auto OnRound = [](const FString&, double, FString& Out) { Out.Empty(); return true; };
+		const auto NoDay = [](const FString&, double, FString&) { return false; };
+		const auto Both = [N](const FString& Id) { return Id == TEXT("h02") || Id == TEXT("sheriff") ? N : 0; };
+		const auto UsedHome = [N](const FString& Id) { return Id == TEXT("h02") ? N : 0; };
+		const auto AllAt2 = [](const FString&) { return 2 * 3600.; };
+		FString Where;
+		const bool bAtHome = TakenWhere(47, N, UsedHome, HomeAt2, AtHome, &Where) == TEXT("deputy") && Where == TEXT("h02");
+		const bool bRound = TakenWhere(47, N, UsedHome, HomeAt2, OnRound).IsEmpty();
+		// (with -S47TownDayOff the night rule has him at the substation, so his house by the night alone takes nobody)
+		const FString Old = bDay ? FString(TEXT("deputy")) : FString();
+		const bool bOld = TakenWhere(47, N, UsedHome, NoClock, OnRound) == Old && TakenWhere(47, N, UsedHome, HomeAt2, NoDay) == Old;
+		const bool bOffice = TakenWhere(47, N, Both, AllAt2, AtHome, &Where) == TEXT("deputy") && Where == TEXT("h02") && TakenWhere(47, N, Office, AllAt2, AtHome).IsEmpty();
+		Check(bAtHome && bRound && bOld && bOffice,
+			TEXT("NPC-DAY-FOLLOW: a night's event takes the deputy only where his day had him at its hour: at home asleep, yes; out on the county's round, not from his house; from the substation with him at home, never; an older save's place by the night as before"));
 	}
 	Check(Talk(TEXT("farm_lights")) == TEXT("lights") && Talk(TEXT("site_visit")) == TEXT("lights") && Talk(TEXT("door_visit")) == TEXT("doors") && Talk(TEXT("figure_near")) == TEXT("figure") && Talk(TEXT("cattle_ring")) == TEXT("stock") && Talk(TEXT("motel_night")).IsEmpty(),
 		TEXT("talk follows what kind of thing it was; a night at the motel is not the town's"));

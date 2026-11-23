@@ -588,7 +588,11 @@ void FS47Visitors::Step(double Dt)
 void FS47Visitors::Settle(int32 Night)
 {
 	FS47FreeformSession& F = *M->Freeform;
-	if (Night > BacaCheckedNight && BacaBack == 0 && F.EventPlaces->LastNight(TEXT("baca")) == Night && FS47NightRhythm::Roll(F.Seed(), Night, 0x42414341u) < .34f)
+	// NPC-DAY-FOLLOW-20261123 (s47.town.TakenByPlan): only if he was there at the hour it came (S47TownDay::EloyAt: at noon he is at the
+	// Feed & Seed counter in town); an older save's use, with no hour kept, by the night as before
+	const double UsedAt = F.EventPlaces->LastClock(TEXT("baca"));
+	const bool bHome = UsedAt < 0 || !FS47Townsfolk::TakenByPlan() || S47TownDay::EloyAt(FMath::Fmod(UsedAt, 86400.) / 3600.) == TEXT("baca");
+	if (Night > BacaCheckedNight && BacaBack == 0 && bHome && F.EventPlaces->LastNight(TEXT("baca")) == Night && FS47NightRhythm::Roll(F.Seed(), Night, 0x42414341u) < .34f)
 	{
 		UE_LOG(LogS47Visitors, Display, TEXT("S47: visitors: night %d settled: Baca taken"), Night);
 		VanishBaca();

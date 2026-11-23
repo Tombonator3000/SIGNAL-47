@@ -3,6 +3,7 @@
 #include "S47Convent.h"
 #include "S47CalicheNewHomes.h"
 #include "S47TownRemodel.h"
+#include "S47TownDay.h"
 #include <limits>
 #include "S47Main.h"
 #include "S47Web.h"
@@ -216,6 +217,8 @@ void Init(US47Main* M)
   It.Label=[Id]
   {
    const FString Visit=Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread?Main->Freeform->IndoorDread->DoorLabel(TEXT("access:")+Id):FString();
+   // NPC-DAY-FOLLOW-20261123 (s47.town.DeputyEvening): a house whose owner is in and up answers a knock (S47TownDay::DoorLabel)
+   FString Day;if(Visit.IsEmpty()&&S47TownDay::DoorLabel(Id,Day))return Day;
    return !Visit.IsEmpty()?Visit:IsOpen(Id)?FString(TEXT("Close door")):S47TownRemodel::MainDoorLocked(Id)?FString(TEXT("Locked")):FString(TEXT("Open door"));
   };
   It.Use=[Id]
@@ -224,6 +227,7 @@ void Init(US47Main* M)
    if(Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread&&Main->Freeform->IndoorDread->DoorPressed(TEXT("access:")+Id))return;
    // N1110 (N1110-7): a room's door while something is after the player, or the door loop's chase running: it leads back inside.
    if(Main.IsValid()&&Main->Freeform&&Main->Freeform->DoorLoop&&Main->Freeform->DoorLoop->Use(TEXT("access:")+Id))return;
+   if(S47TownDay::DoorUse(Id))return; // NPC-DAY-FOLLOW-20261123: knocked at, and answered
    UseDoor(Id);
   };
   M->Inter->Add(It);
