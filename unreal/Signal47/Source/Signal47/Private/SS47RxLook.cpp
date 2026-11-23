@@ -7,6 +7,7 @@
 #include "Brushes/SlateColorBrush.h"
 #include "Rendering/DrawElements.h"
 #include "HAL/IConsoleManager.h"
+#include "S47SignalInstrument.h"
 
 // RX-LOOK-20261113 (-> M3, M6): see SS47RxLook.h.
 namespace
@@ -97,19 +98,24 @@ namespace
 	constexpr int32 S47RxLFallMost = 72;
 	constexpr float S47RxLFallRowHigh = 2.f;
 	constexpr double S47RxLFallSeconds = .22;
-	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; };
+	// SIGNAL-EXT-05 (S47SignalInstrument.h): each row also keeps the neighbour station's key as it was when the row was written (where it
+	// stood in the window, 0..1, and whether it keyed), beside Rows, a fixed array so that no row costs an allocation
+	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; FVector2f Key[S47RxLFallMost]; };
+	// What the monitor heard as a row is written: the beats' kick over the row (the line brighter on a beat, fainter between) and the
+	// neighbour's key. Null: the rows as before.
+	struct FS47RxLFallHeard { float Kick = 1.f, KeyAt = -1.f, KeyDown = 0.f; };
 	FS47RxLFall& S47RxLFallState() { static FS47RxLFall S; return S; }
 	// How many rows a plot so high shows.
 	int32 S47RxLFallRows(float PlotHigh) { return FMath::Clamp(int32(PlotHigh / S47RxLFallRowHigh), 8, S47RxLFallMost); }
 	// One step of the waterfall's clock: rows written since the last, each as the receiver was when it was written. A tick of the
 	// take is marked in the row that was written as the tape passed it, and only while the take is being recorded.
-	void S47RxLFallStep(FS47RxLFall& F, const FS47RxLive& Live, double T)
+	void S47RxLFallStep(FS47RxLFall& F, const FS47RxLive& Live, double T, const FS47RxLFallHeard* Heard = nullptr)
 	{
 		if (F.Rows.Num() < S47RxLFallMost || T - F.At > 2.5 || T < F.At)
 		{
 			// first sight, or the terminal was away: the whole picture as the receiver is now
 			F.Rows.Reset();
-			for (int32 I = 0; I < S47RxLFallMost; ++I) F.Rows.Add(S47RxLook::FallRow(Live.Scope, F.Next++, false));
+			for (int32 I = 0; I < S47RxLFallMost; ++I) { F.Rows.Add(S47RxLook::FallRow(Live.Scope, F.Next++, false)); F.Key[I] = FVector2f(-1.f, 0.f); }
 			F.At = T; F.ElapsedWas = Live.Elapsed;
 			return;
 		}
@@ -119,7 +125,11 @@ namespace
 			if (Live.bRecording) for (const double Tick : Live.Ticks) bTick |= Tick > F.ElapsedWas && Tick <= Live.Elapsed;
 			F.ElapsedWas = Live.Elapsed;
 			F.Rows.RemoveAt(0);
-			F.Rows.Add(S47RxLook::FallRow(Live.Scope, F.Next++, bTick));
+			S47RxLook::FFallRow Row = S47RxLook::FallRow(Live.Scope, F.Next++, bTick);
+			if (Heard) Row.Strength *= FMath::Clamp(Heard->Kick, 0.f, 1.f);
+			F.Rows.Add(Row);
+			for (int32 I = 0; I + 1 < S47RxLFallMost; ++I) F.Key[I] = F.Key[I + 1];
+			F.Key[S47RxLFallMost - 1] = Heard && Heard->KeyDown > 0.f ? FVector2f(Heard->KeyAt, Heard->KeyDown) : FVector2f(-1.f, 0.f);
 			F.At += S47RxLFallSeconds;
 		}
 	}
@@ -315,7 +325,18 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 	Pen.Rect(P0 - FVector2f(1, 1), Plot + FVector2f(2, 2), S47RxLDim, 1.f);
 	if (!Now.Scope.bPowered) { Pen.Text(TEXT("RECEIVER OFF"), P0.X + Plot.X * .5f - S47RxLWide(12, S47RxLSmall) * .5f, P0.Y + Plot.Y * .5f - 12, S47RxLSmall, S47RxLAmber, 1); return L + 2; }
 	FS47RxLFall& Fall = S47RxLFallState();
-	S47RxLFallStep(Fall, Now, T);
+	// SIGNAL-EXT-05: the rows written now carry what the monitor plays: the line kicks on its beats (S47SignalInstrument::Kick over the row,
+	// on the monitor's clock and as clear as it hears them) and the neighbour's key leaves its dash where it keys
+	FS47RxLFallHeard Heard;
+	S47SignalInstrument::FNow Monitor;
+	const bool bHeard = S47SignalInstrument::On() && S47SignalInstrument::HeardNow(Monitor);
+	if (bHeard)
+	{
+		Heard.Kick = S47SignalInstrument::Kick(Monitor.Source, Monitor.Clock, Monitor.Clarity, S47RxLFallSeconds);
+		Heard.KeyAt = float(.5 + (Monitor.NeighbourMhz - Now.Scope.Tuned) / (2. * S47RxLook::HalfSpan(Now.Scope.FTol)));
+		Heard.KeyDown = S47SignalInstrument::NeighbourKeyedOver(Monitor.Audio - S47RxLFallSeconds, Monitor.Audio);
+	}
+	S47RxLFallStep(Fall, Now, T, bHeard ? &Heard : nullptr);
 	const int32 Rows = FMath::Min(S47RxLFallRows(Plot.Y), Fall.Rows.Num());
 	const float Ch = Plot.Y / FMath::Max(Rows, 1);
 	const FLinearColor Core = FMath::Lerp(S47RxLAmber, S47RxLHot, .55f);
@@ -330,6 +351,13 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 			const FLinearColor Tint = Kind == 0 ? S47RxLFade(S47RxLGreen, .06f + .95f * Level) : Kind == S47RxLook::FallLineSteps ? S47RxLFade(Core, Level) : S47RxLFade(S47RxLAmber, Level);
 			Pen.Box(FVector2f(P0.X + From * Plot.X, Y), FVector2f((To - From) * Plot.X + .4f, Ch + .3f), Tint, Kind == 0 ? 0 : 1);
 		});
+		// SIGNAL-EXT-05: the neighbour's key in this row, a short dash in the tick's amber where it stood
+		const int32 KeyRow = Fall.Rows.Num() - 1 - R;
+		if (KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Key[KeyRow].Y > 0.f && Fall.Key[KeyRow].X >= 0.f && Fall.Key[KeyRow].X <= 1.f)
+		{
+			const float Left = FMath::Max(0.f, Fall.Key[KeyRow].X - .018f), Right = FMath::Min(1.f, Fall.Key[KeyRow].X + .018f);
+			if (Right > Left) Pen.Box(FVector2f(P0.X + Left * Plot.X, Y), FVector2f((Right - Left) * Plot.X + .4f, Ch + .3f), S47RxLFade(S47RxLAmber, .8f * Fall.Key[KeyRow].Y), 1);
+		}
 	}
 	// the dial's place (the middle of the window), and how far back the picture goes
 	Pen.Line({ P0 + FVector2f(Plot.X * .5f, -1), P0 + FVector2f(Plot.X * .5f, 4) }, S47RxLAmber, 1.5f, 1);

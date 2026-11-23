@@ -74,7 +74,9 @@ void US47Audio::MonitorReceiver(const FS47Rx& Rx,const FS47Profile& Profile,cons
  if(Slot!=ReceiverStationSlot)
  {
   ReceiverStationSlot=Slot;
-  if(Hash(double(Slot))<.5&&Quality<.97)
+  // SIGNAL-EXT-05 (S47SignalInstrument.h): with the session's neighbour (its own frequency, heard as far as the band reaches it and drawn
+  // where it keys) this random key, which no display showed, gives way to it
+  if(!(bShaped&&Shape.bOwnNeighbour)&&Hash(double(Slot))<.5&&Quality<.97)
   {
    // Well away from the 820/1240 Hz measured pulses.
    const float Freq=float(470.+290.*Hash(Slot*1.7));const float Level=float(.016*(1.-.7*Near)*Far);float At=0;

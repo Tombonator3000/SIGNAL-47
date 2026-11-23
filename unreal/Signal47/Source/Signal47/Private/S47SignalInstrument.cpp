@@ -1,11 +1,13 @@
 #include "S47SignalInstrument.h"
 #include "HAL/IConsoleManager.h"
+#include "CoreGlobals.h"
 #include "S47Rx.h"
 #include "S47RxLook.h"
 #include "S47Observing.h"
 #include "S47FreeformJobs.h"
 
-// SIGNAL-EXT-03: see S47SignalInstrument.h. What each dial and the array do to what is heard, on the shared signal basis.
+// SIGNAL-EXT-03 and -05: see S47SignalInstrument.h. What each dial and the array do to what is heard, on the shared signal basis, and the
+// one record of what the monitor heard that the displays draw from.
 namespace S47SignalInstrumentLocal
 {
 	TAutoConsoleVariable<int32> CVarInstrument(TEXT("s47.signal.Instrument"), 1, TEXT("SIGNAL-EXT-03/05: the receiver's dials and the array heard on the monitor (the beats slide off frequency, smear in too narrow a band, drown in too wide a one, clip on too much gain; the source's own bearing; fringes while the dishes move; heard at TRACKING too). 1 on, 0 as before."));
@@ -13,6 +15,25 @@ namespace S47SignalInstrumentLocal
 	double Fin(double V, double D = 0.) { return FMath::IsFinite(V) ? V : D; }
 	// the session's frame for the receiver's monitor, taken by US47Audio::MonitorReceiver the same frame
 	S47SignalInstrument::FMonitor Frame;
+	// SIGNAL-EXT-05: what the monitor heard this frame (the TUNE zoom and the waterfall draw from it)
+	S47SignalInstrument::FNow Now;
+	// The neighbour's key keeps the old monitor's own hash and slots (S47ReceiverMonitor.cpp): a run of three to seven marks in about
+	// half the six-second slots, 470 to 760 Hz, each .09 s or .27 s with .09 s between.
+	double KeyHash(double N) { const double V = FMath::Sin(N * 12.9898) * 43758.5453; return V - FMath::FloorToDouble(V); }
+	constexpr double KeySlot = 6.;
+	template <typename F> void KeyMarks(int64 Slot, F&& Each)
+	{
+		if (Slot < 0 || KeyHash(double(Slot)) >= .5) return;
+		const float Hz = float(470. + 290. * KeyHash(Slot * 1.7));
+		const int32 Marks = 3 + int32(5. * KeyHash(Slot * 2.3));
+		double At = double(Slot) * KeySlot;
+		for (int32 I = 0; I < Marks; ++I)
+		{
+			const double Len = KeyHash(Slot + I * 3.1) < .4 ? .27 : .09;
+			Each(At, Len, Hz);
+			At += Len + .09;
+		}
+	}
 }
 
 bool S47SignalInstrument::On() { return S47SignalInstrumentLocal::CVarInstrument.GetValueOnAnyThread() != 0; }
@@ -147,6 +168,103 @@ float S47SignalInstrument::Clear(float BasisClarity, const FHeard& H, const FMot
 
 void S47SignalInstrument::SetMonitor(const FMonitor& Shape) { S47SignalInstrumentLocal::Frame = Shape; S47SignalInstrumentLocal::Frame.bSet = true; }
 S47SignalInstrument::FMonitor S47SignalInstrument::TakeMonitor() { const FMonitor Out = S47SignalInstrumentLocal::Frame; S47SignalInstrumentLocal::Frame = FMonitor(); return Out; }
+
+// ---- SIGNAL-EXT-05 ----
+void S47SignalInstrument::Heard(int32 Source, double Clock, float Clarity, double Audio, double NeighbourMhz)
+{
+	FNow& N = S47SignalInstrumentLocal::Now;
+	N.Source = Source; N.Clock = Clock; N.Clarity = FMath::IsFinite(Clarity) ? FMath::Clamp(Clarity, 0.f, 1.f) : 0.f; N.Audio = Audio; N.NeighbourMhz = NeighbourMhz;
+	N.Frame = GFrameCounter; N.bSet = true;
+}
+void S47SignalInstrument::Unheard() { S47SignalInstrumentLocal::Now = FNow(); }
+bool S47SignalInstrument::HeardNow(FNow& Out)
+{
+	const FNow& N = S47SignalInstrumentLocal::Now;
+	if (!N.bSet || N.Frame + 3 < GFrameCounter) return false; // (a few frames: the displays paint after the session's step)
+	Out = N;
+	return true;
+}
+
+float S47SignalInstrument::Kick(int32 Source, double Clock, float C, double Span)
+{
+	C = FMath::IsFinite(C) ? FMath::Clamp(C, 0.f, 1.f) : 0.f;
+	if (!S47SignalBasis::Known(Source) || C <= 0.f || !FMath::IsFinite(Clock) || !FMath::IsFinite(Span)) return 1.f;
+	// the beat's own kick (S47SignalBasis::Level: what the deck's needle reads), at its fullest over the Span back (a waterfall row)
+	const int32 Steps = Span > 0. ? FMath::Clamp(int32(FMath::CeilToDouble(Span / .02)), 1, 32) : 0;
+	double Beat = 0.;
+	for (int32 I = 0; I <= Steps; ++I) Beat = FMath::Max(Beat, double(S47SignalBasis::Level(Source, Clock - (Steps > 0 ? Span * I / Steps : 0.), C)));
+	const double Full = .2 + .8 * double(C);
+	return float(1. - KickDepth * double(C) * (1. - FMath::Min(1., Beat / Full)));
+}
+
+double S47SignalInstrument::NeighbourMhz(const FS47Profile& Card)
+{
+	using namespace S47SignalInstrumentLocal;
+	const double Key = FMath::IsFinite(Card.F) ? Card.F * 1000. : 0.;
+	// past the widest band the card allows, its tolerance and the take's last rounding of the lock, by 12 to 20 kHz more
+	const double Off = FMath::Max(Card.Bw[0], Card.Bw[1]) / 2000. + Card.FTol + .012 + .008 * KeyHash(Key + 7.1);
+	double Side = KeyHash(Key) < .5 ? -1. : 1.;
+	if (Card.F - Off < S47Signal::FMin + .01) Side = 1.;
+	else if (Card.F + Off > S47Signal::FMax - .01) Side = -1.;
+	return Card.F + Side * Off;
+}
+
+void S47SignalInstrument::NeighbourMarks(double From, double To, TFunctionRef<void(const S47SignalBasis::FSound&)> Out)
+{
+	using namespace S47SignalInstrumentLocal;
+	if (!FMath::IsFinite(From) || !FMath::IsFinite(To) || !(To > From) || To < 0. || To - From > 3600.) return;
+	const int64 First = int64(FMath::FloorToDouble(FMath::Max(0., From) / KeySlot)), Last = int64(FMath::FloorToDouble(To / KeySlot));
+	for (int64 Slot = First; Slot <= Last; ++Slot)
+		KeyMarks(Slot, [&](double At, double Len, float Hz) { if (At > From && At <= To) Out(S47SignalBasis::FSound{ At, Hz, float(Len), .016f, TEXT("sine") }); });
+}
+float S47SignalInstrument::NeighbourKeyedOver(double From, double To)
+{
+	using namespace S47SignalInstrumentLocal;
+	if (!FMath::IsFinite(From) || !FMath::IsFinite(To) || To < From || To < 0. || To - From > 3600.) return 0.f;
+	bool bDown = false;
+	const int64 First = int64(FMath::FloorToDouble(FMath::Max(0., From) / KeySlot)), Last = int64(FMath::FloorToDouble(To / KeySlot));
+	for (int64 Slot = First; Slot <= Last && !bDown; ++Slot) KeyMarks(Slot, [&](double At, double Len, float) { bDown |= At <= To && At + Len > From; });
+	return bDown ? 1.f : 0.f;
+}
+float S47SignalInstrument::NeighbourKeyed(double T) { return NeighbourKeyedOver(T, T); }
+
+float S47SignalInstrument::NeighbourInBand(const FS47Rx& Rx, double NeighbourAt)
+{
+	if (!FMath::IsFinite(Rx.Frequency) || !FMath::IsFinite(Rx.Bandwidth) || !FMath::IsFinite(NeighbourAt)) return 0.f;
+	// the passband's half (MHz) against how far off the neighbour stands, with a soft edge of 3 kHz
+	const double Half = FMath::Max(0., Rx.Bandwidth) / 2000., Off = FMath::Abs(NeighbourAt - Rx.Frequency);
+	return float(S47SignalInstrumentLocal::Smooth((Half - Off) / .003 + .5));
+}
+
+double S47SignalInstrument::TapeShare(double OffDeg)
+{
+	if (!FMath::IsFinite(OffDeg) || FMath::Abs(OffDeg) < 1e-9) return 1.;
+	// TrueShare's, with every dish where the take was sent
+	return (Beam(OffDeg, 0.) + .15) / (1. + .15);
+}
+
+int32 S47SignalInstrument::GhostKnocks(const TArray<double>& Ticks, double (&Out)[3])
+{
+	// the first tick, the one after the widest gap (the next group's first) and the last; no copy (the deck asks every frame)
+	int32 FirstAt = INDEX_NONE, LastAt = INDEX_NONE, GapAt = INDEX_NONE;
+	double Widest = 0.;
+	for (int32 I = 0; I < Ticks.Num(); ++I)
+	{
+		const double T = Ticks[I];
+		if (!FMath::IsFinite(T)) continue;
+		if (FirstAt == INDEX_NONE || T < Ticks[FirstAt]) FirstAt = I;
+		if (LastAt == INDEX_NONE || T > Ticks[LastAt]) LastAt = I;
+		double Before = -1.;
+		for (const double U : Ticks) if (FMath::IsFinite(U) && U < T) Before = FMath::Max(Before, U);
+		if (Before >= 0. && T - Before > Widest) { Widest = T - Before; GapAt = I; }
+	}
+	if (FirstAt == INDEX_NONE) return 0;
+	int32 N = 0;
+	Out[N++] = Ticks[FirstAt];
+	if (GapAt != INDEX_NONE && Ticks[GapAt] > Out[0] && Ticks[GapAt] < Ticks[LastAt]) Out[N++] = Ticks[GapAt];
+	if (Ticks[LastAt] > Out[N - 1]) Out[N++] = Ticks[LastAt];
+	return N;
+}
 
 bool S47SignalInstrument::SelfTest(TArray<FString>& Lines)
 {
@@ -321,6 +439,98 @@ bool S47SignalInstrument::SelfTest(TArray<FString>& Lines)
 		const FMonitor Got = TakeMonitor(), Again = TakeMonitor();
 		if (Before.bSet) SetMonitor(Before);
 		Check(Said && Got.bSet && Got.Far == TrackingFar && !Again.bSet && Again.Far == 1., TEXT("SIGNAL-EXT-03: the receiver's words keep Freeform's text rule and the readout's width; the monitor's frame is taken once, the same frame"));
+	}
+	// ==== SIGNAL-EXT-05: sound and display agree on the evidence ====
+	{
+		// one list of events for each source, its beats as the monitor plays them: the displays' kick rises on each of them (in a waterfall
+		// row too) and nowhere else, the same every time; where the pattern is hidden they stand still
+		bool Lifts = true, OnlyThere = true, Hidden = true, Same = true;
+		const float Base = float(1. - KickDepth);
+		for (int32 S = 0; S < S47SignalBasis::Count; ++S)
+		{
+			TArray<double> Onsets;
+			S47SignalBasis::Sounds(S, 0., 30., 30., 1.f, [&](const S47SignalBasis::FSound& X) { Onsets.Add(X.At); });
+			const double Fall = FMath::Max(.3, double(S47SignalBasis::Of(S).HumpWide));
+			for (const double At : Onsets) Lifts &= Kick(S, At + .002, 1.f) > Base + .15f && Kick(S, At + .2, 1.f, .22) > Base + .15f;
+			for (int32 I = 0; I < 3000; ++I)
+			{
+				const double T = I * .01;
+				const float K = Kick(S, T, 1.f);
+				if (K > Base + .02f) { bool Beat = false; for (const double At : Onsets) Beat |= T >= At - 1e-9 && T - At < Fall + 1e-6; OnlyThere &= Beat; }
+				Hidden &= Kick(S, T, 0.f) == 1.f;
+				Same &= K == Kick(S, T, 1.f);
+			}
+			Lifts &= Onsets.Num() >= 8;
+		}
+		Check(Lifts && OnlyThere && Hidden && Same, TEXT("SIGNAL-EXT-05: the TUNE zoom and the waterfall kick on the beats the monitor plays and nowhere else, the same every time; where the pattern is hidden they stand still"));
+	}
+	{
+		// the neighbour: past every card's window, so never in the band a take is written with; let in by the dial on it (or a band wide
+		// enough); inside the zoom's window, so that what is heard is drawn; its key the same marks wherever it is asked
+		bool Outside = true, LetIn = true, InZoom = true;
+		for (const FS47Profile& P : Cards)
+		{
+			const double At = NeighbourMhz(P), Side = At > P.F ? 1. : -1., Off = FMath::Abs(At - P.F);
+			InZoom &= Off < FMath::Max(.04, P.FTol * 5.) * .95 && Off > FMath::Max(P.Bw[0], P.Bw[1]) / 2000. + P.FTol + .011 && At > S47Signal::FMin && At < S47Signal::FMax;
+			FS47Rx Rx = Middle(P);
+			for (int32 Fs = 0; Fs <= 40; ++Fs) for (int32 Bs = 0; Bs <= 24; ++Bs)
+			{
+				Rx.Frequency = P.F + Side * (P.FTol + .012) * Fs / 40.; Rx.Bandwidth = P.Bw[0] + (P.Bw[1] + 2. - P.Bw[0]) * Bs / 24.;
+				if (Rx.Pass(P)) Outside &= NeighbourInBand(Rx, At) == 0.f;
+			}
+			Rx = Middle(P); Rx.Frequency = At; LetIn &= NeighbourInBand(Rx, At) == 1.f;
+		}
+		struct FMark { double At, Len; };
+		TArray<FMark> Marks;
+		bool Kept = true;
+		NeighbourMarks(-1., 120., [&](const S47SignalBasis::FSound& X)
+		{
+			Kept &= X.Hz >= 470.f && X.Hz <= 760.f && (X.Len == .27f || X.Len == .09f) && X.Gain == .016f;
+			Kept &= FMath::FloorToDouble(X.At / 6.) == FMath::FloorToDouble((X.At + X.Len) / 6.); // a run stays in its slot
+			Marks.Add({ X.At, double(X.Len) });
+		});
+		int32 Split = 0; // the same marks asked a frame at a time
+		for (int32 I = 0; I <= 7200; ++I) NeighbourMarks((I - 1) / 60., I / 60., [&](const S47SignalBasis::FSound&) { ++Split; });
+		bool Agree = Split == Marks.Num() && Marks.Num() >= 9;
+		for (int32 I = 0; I < 12000; ++I)
+		{
+			const double T = I * .01 + .005;
+			bool Down = false, Over = false;
+			for (const FMark& K : Marks) { Down |= K.At <= T && T < K.At + K.Len; Over |= K.At <= T && K.At + K.Len > T - .22; }
+			Agree &= (NeighbourKeyed(T) == 1.f) == Down && (NeighbourKeyedOver(T - .22, T) == 1.f) == Over;
+		}
+		Check(Outside && LetIn && InZoom, TEXT("SIGNAL-EXT-05: the neighbour station stands past every card's window, inside the zoom: never in the band a take is written with, let in by the dial on it"));
+		Check(Kept && Agree, TEXT("SIGNAL-EXT-05: the neighbour's key is the same marks for the ear and the displays, asked at once or a frame at a time"));
+	}
+	{
+		// the off-source control: pointed off the source, a retained take's own pattern sinks under the noise and its extra ticks stay;
+		// pointed at it, the same take shows its pattern clean
+		const float Off = S47SignalBasis::Clarity(.95 * TapeShare(-FMath::Abs(.6))), On = S47SignalBasis::Clarity(.95 * TapeShare(0.));
+		int32 Ticked = 0; S47SignalBasis::Tick(1, Off, [&](const S47SignalBasis::FSound&) { ++Ticked; });
+		Check(TapeShare(0.) == 1. && TapeShare(.5) < .3 && TapeShare(-.6) < .2 && Off == 0.f && On == 1.f && Ticked >= 1,
+			TEXT("SIGNAL-EXT-05: an off-source control: the source's own pattern sinks under the noise while the extra ticks stay; on the source the same take shows it clean"));
+	}
+	{
+		// the reel deck's ghost knocks: on the take's own extra ticks, never at a time of their own
+		const TArray<double> Std = { 9.30, 9.48, 9.66, 9.84, 11.40, 11.60, 11.80, 12.00, 12.20, 12.40, 12.60 };
+		double K3[3] = { 0., 0., 0. }, K0[3] = { 0., 0., 0. }, K1[3] = { 0., 0., 0. }, K2[3] = { 0., 0., 0. }, KM[3] = { 0., 0., 0. };
+		const int32 N = GhostKnocks(Std, K3);
+		bool Knocks = N == 3 && K3[0] == 9.30 && K3[1] == 11.40 && K3[2] == 12.60 && GhostKnocks(TArray<double>(), K0) == 0;
+		Knocks &= GhostKnocks(TArray<double>{ 5. }, K1) == 1 && K1[0] == 5.;
+		Knocks &= GhostKnocks(TArray<double>{ 6., 5. }, K2) == 2 && K2[0] == 5. && K2[1] == 6.;
+		Knocks &= GhostKnocks(TArray<double>{ 12.6, 9.3, 11.4, 9.48 }, KM) == 3 && KM[0] == 9.3 && KM[1] == 11.4 && KM[2] == 12.6;
+		for (int32 I = 0; I < N; ++I) Knocks &= Std.Contains(K3[I]);
+		Check(Knocks, TEXT("SIGNAL-EXT-05: the reel deck's ghost knocks fall on the take's own extra ticks (the first, the next group's first, the last), never at a time of their own"));
+	}
+	{
+		// the one record of what the monitor heard: read back as written, gone when unheard (and put back as it was)
+		FNow Was; const bool bWas = HeardNow(Was);
+		Heard(2, 3.3, .8f, 10., 1420.43);
+		FNow Got; const bool bGot = HeardNow(Got);
+		Unheard(); FNow Gone; const bool bGone = HeardNow(Gone);
+		if (bWas) Heard(Was.Source, Was.Clock, Was.Clarity, Was.Audio, Was.NeighbourMhz);
+		Check(bGot && Got.Source == 2 && Got.Clock == 3.3 && Got.Clarity == .8f && Got.Audio == 10. && Got.NeighbourMhz == 1420.43 && !bGone,
+			TEXT("SIGNAL-EXT-05: the displays read the monitor's own frame: source, clock, clarity and the neighbour, nothing once it is not heard"));
 	}
 	return OK;
 }

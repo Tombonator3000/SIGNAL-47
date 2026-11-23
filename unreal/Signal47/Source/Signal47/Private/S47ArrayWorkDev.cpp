@@ -195,4 +195,17 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
   Tell(true,(Toast.IsEmpty()?FString(TEXT("Nothing wrong by ear: the card's own setting. ")):Toast+TEXT(" "))+Said,10);
   UE_LOG(LogTemp,Display,TEXT("S47: signal instrument now: %s"),*Said);
  });
+ // SIGNAL-EXT-05: the dial onto the card's neighbour station and back, to see and hear that the zoom's spike and the key are the same
+ // marks (about every other six seconds); on the card again the key is gone from the ear and stays on the zoom beside the band
+ E.AddFreeform(GI,TEXT("Tune onto the neighbour station, or back to the card"),TEXT("with a job; RECEIVER, TUNE: its key heard and spiking on the zoom together; again: back on the card's frequency"),[this]
+ {
+  auto* F=Session();const FS47Profile* P=F?F->ConsoleProfile():nullptr;
+  if(!P||!M||!M->Story){Tell(false,TEXT("no job selected"));return;}
+  const double Neighbour=S47SignalInstrument::NeighbourMhz(*P);
+  const bool bOnIt=FMath::Abs(M->Story->Rx.Frequency-Neighbour)<.0005;
+  M->Story->Rx.Frequency=bOnIt?P->F:Neighbour;
+  Tell(true,bOnIt?FString::Printf(TEXT("Back on the card's %.3f MHz: the neighbour's key leaves the speaker and keeps spiking on the zoom past the band."),P->F)
+   :FString::Printf(TEXT("On the neighbour station at %.3f MHz: its key on the speaker and its spike on the zoom (and its dash on the waterfall) come and go together."),Neighbour),8);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal instrument: dial %s the neighbour at %.3f MHz (card %.3f)"),bOnIt?TEXT("off"):TEXT("on"),Neighbour,P->F);
+ });
 }

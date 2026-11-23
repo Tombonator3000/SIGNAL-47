@@ -19,8 +19,15 @@ class FS47Rx;
 //              fringes that slow and stop as they settle. Fewer dishes and the settle are the reception's own (ReceiverReception).
 // The monitor is heard at TRACKING too, a little further off, so that a sweep of the array away and back is heard where it is made.
 //
-// Pure apart from one one-frame record (the session writes it, the receiver's monitor reads it the same frame; nothing is saved). No
-// world, no audio, no Slate, no allocation. s47.signal.Instrument 1 (the default) on, 0 everything as before.
+// SIGNAL-EXT-05 (TODO «lyd og visning må være enige om bevisene»): what is heard and what is shown build on the same events. The TUNE
+// zoom and the waterfall kick on the beats the monitor plays, on its clock and as clearly as it hears them (Heard, Kick). The neighbour
+// station's key, which the monitor used to let in now and then at random, is a neighbour at its own frequency, past every card's window:
+// drawn on the zoom and the waterfall whenever it keys, heard only when the band reaches it, never on a take. The reel deck's ghost
+// knocks fall on the take's own extra ticks, never at a time of their own. A retained take shows its source as clearly as the array was
+// on the source's own bearing (TapeShare): pointed off it, the source's pattern sinks and whatever stays (the ticks) was not the sky's.
+//
+// Pure apart from two one-frame records (the session writes them, the receiver's monitor and displays read them the same frame;
+// nothing is saved). No world, no audio, no Slate, no allocation. s47.signal.Instrument 1 (the default) on, 0 everything as before.
 namespace S47SignalInstrument
 {
 	SIGNAL47_API bool On();
@@ -67,6 +74,31 @@ namespace S47SignalInstrument
 	struct FMonitor { bool bSet = false, bOwnNeighbour = false; double Far = 1, SignalMul = 1, NoiseMul = 1, Bandwidth = -1; };
 	SIGNAL47_API void SetMonitor(const FMonitor& Shape);
 	SIGNAL47_API FMonitor TakeMonitor(); // and clears it
+
+	// ---- what the monitor heard this frame (EXT-05: the displays read it) ----
+	struct FNow { int32 Source = -1; double Clock = 0, Audio = 0, NeighbourMhz = 0; float Clarity = 0.f; uint64 Frame = 0; bool bSet = false; };
+	SIGNAL47_API void Heard(int32 Source, double Clock, float Clarity, double Audio, double NeighbourMhz);
+	SIGNAL47_API void Unheard();
+	SIGNAL47_API bool HeardNow(FNow& Out); // false: nothing heard in the last frames
+	// The displays' lift on the beats: 1 on a beat, 1 - KickDepth * C between them (1 everywhere at C 0); the most of it over Span s back.
+	constexpr double KickDepth = .45;
+	SIGNAL47_API float Kick(int32 Source, double Clock, float C, double Span = 0.);
+
+	// ---- the neighbour station (EXT-05) ----
+	// Its frequency for a card: past the card's window (its widest band, its tolerance and a margin) on one side, inside the zoom's window.
+	SIGNAL47_API double NeighbourMhz(const FS47Profile& Card);
+	// Its key on the monitor's clock (seconds): the marks whose onset is in (From, To], and whether it is down at T or in [From, To].
+	SIGNAL47_API void NeighbourMarks(double From, double To, TFunctionRef<void(const S47SignalBasis::FSound&)> Out);
+	SIGNAL47_API float NeighbourKeyed(double T);
+	SIGNAL47_API float NeighbourKeyedOver(double From, double To);
+	// How much of it the dials' passband lets through (0 wherever a card's take may run).
+	SIGNAL47_API float NeighbourInBand(const FS47Rx& Rx, double NeighbourAt);
+
+	// ---- the tape (EXT-05) ----
+	// A retained take's share of its source, pointed where it was sent with the source Off degrees from there: 1 for Off 0.
+	SIGNAL47_API double TapeShare(double OffDeg);
+	// The reel deck's ghost knocks on the take's own extra ticks (the first, the first of the next group, the last): how many (0 to 3).
+	SIGNAL47_API int32 GhostKnocks(const TArray<double>& Ticks, double (&Out)[3]);
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

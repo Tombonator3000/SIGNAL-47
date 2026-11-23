@@ -1,6 +1,7 @@
 #include "S47FreeformTerminal.h"
 #include "S47Kit.h"
 #include "S47RxLook.h"
+#include "S47SignalInstrument.h"
 #include "S47Gamepad.h"
 #include "SS47Widgets.h"
 #include "Fonts/FontMeasure.h"
@@ -866,13 +867,18 @@ namespace S47FreeformTerminal
    const float Bw=FMath::Clamp(float(R.Bandwidth/1000./(2*Half)*W),2.f,W);
    const float B0=FMath::Clamp(Tune-Bw*.5f,X0,X0+W),B1=FMath::Clamp(Tune+Bw*.5f,X0,X0+W);
    if(B1>B0)FSlateDrawElement::MakeBox(Out,L+1,G.ToPaintGeometry(FVector2f(B1-B0,H),FSlateLayoutTransform(FVector2f(B0,Y0))),Fill(),ESlateDrawEffect::None,FLinearColor(.1f,.5f,.2f,.12f));
+   // SIGNAL-EXT-05 (S47SignalInstrument.h): the neighbour station at its own frequency, a narrow spike while it keys on the monitor's
+   // clock (the same marks the monitor plays when the band reaches it); with Calm flashes it stands down, as the rest does
+   S47SignalInstrument::FNow Heard;
+   const bool bKey=!CalmNow()&&S47SignalInstrument::On()&&S47SignalInstrument::HeardNow(Heard)&&S47SignalInstrument::NeighbourKeyed(Heard.Audio)>0.f;
+   const double KeyX=bKey?Fx(Heard.NeighbourMhz):-1e9,KeyAmp=bKey?70.*H/200.:0.,KeySigma=FMath::Max(2.5,double(Sigma)*.35);
    TArray<FVector2f> Trace;Trace.Reserve(241);
    for(int32 I=0;I<=240;++I)
    {
     const double X=X0+W*I/240.,Noise=(FMath::Sin(X*.31+T*5)*2+FMath::Sin(X*.97+T*9)*3+FMath::Sin(I*12.9898+T*13)*1.5)*(R.Bandwidth/35+.2)*H/220;
     // The peak is what the dishes hear, so it follows the lock; a dial far off it hardly shows, one on it stands up.
     const double Amp=(8+130*Quality*(.35+.65*R.Gain/100))*H/200;
-    const double Y=Y0+H*.82-Noise-Amp*FMath::Exp(-FMath::Square((X-Peak)/Sigma));
+    const double Y=Y0+H*.82-Noise-Amp*FMath::Exp(-FMath::Square((X-Peak)/Sigma))-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);
