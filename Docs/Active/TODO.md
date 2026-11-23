@@ -56,6 +56,7 @@ Bygget og levert; det som gjenstår er at Tom spiller eller lytter. Når han har
 
 ## Tom avgjør
 
+- [ ] **LOOP-CASH-20261123 (Tom avgjør, → M7):** 30-netters prøven av 0.9.193 beholdt $164 av uke 1 etter arket mot $90 i uke 2. To brytere ligger klare, begge av som standard fordi de endrer godkjente verdier: `s47.econ.FirstSheet40` 1 gir stasjonsvedlikehold $40 på første ark (ECON-TUNE21 sier $25, så $40, $55, $70), og `s47.econ.CaseTestsUnpaid` 1 lar sakstester betale saken og ikke penger (13. nov-føringen gir dem lønn). Med begge på regner selvtesten uke 1 til $90–130. Svarer Tom ja, settes standarden til 1 og ECON-TUNE21-tabellen i [DECISIONS](DECISIONS.md) oppdateres.
 - [ ] **DARKROOM-BENCH-20261122 (Tom avgjør etter prøven):** benken i mørkerommet som ett trykk (Spørsmål E, DECISIONS 22. nov). Tom prøver fotolabben, og avgjør etterpå om bevegelsene (fremkalling, stopp, fiksering) beholdes eller blir ett trykk. Ingen kode før svaret.
 - [ ] **LOOK86-FEEDBACK-20261118 (Tom):** Toms vurdering av look86-styrken (av som standard); justeres etter hans svar.
 - [ ] **SHERIFF-CAR-CHOICE-20261109 (Tom avgjør):** c9edb0fd bytter sheriffbilen fra Tripo-politibilen (svart og hvit STATE POLICE, avvik fra D-18) til Fairheaven LT '80 i fylkets brune og hvite lakk. Tripo-bilen kommer tilbake med `-S47TripoPatrol`. Årsaken til de grå bilene avgjøres av logglinjene `S47 CARPAINT:` etter bygg.
