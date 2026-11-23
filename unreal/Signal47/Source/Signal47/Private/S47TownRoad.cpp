@@ -1,5 +1,7 @@
 #include "S47TownRoad.h"
 #include "S47TownMap.h"
+#include "S47GroundEdits.h"
+#include "S47TownSites.h"
 #include "S47Fab1116.h"
 #include "S47Fab1123.h"
 #include "S47Three.h"
@@ -132,7 +134,7 @@ namespace
 	}
 
 	// ---- what stands between runs: the nodes of a place's roads (hidden when it is built again), and the edges ----
-	struct FBuilt { TWeakObjectPtr<AS47Web> Web; TArray<int32> Nodes; TArray<FString> Pads; };
+	struct FBuilt { TWeakObjectPtr<AS47Web> Web; TArray<int32> Nodes; TArray<FString> Pads; TArray<FString> Bare; };
 	TMap<FString, FBuilt> BuiltByPlace;
 	TMap<FString, S47TownRoad::FEdgeLines> EdgesByRoad;   // "<place>/<road>"
 
@@ -340,6 +342,31 @@ void S47TownRoad::MakePads(const TArray<FVector2D>& Line, const TArray<double>& 
 	}
 }
 
+void S47TownRoad::BareRects(const TArray<FVector2D>& Line, double Half, double Step, TArray<S47GroundEdits::FRect>& Out)
+{
+	const int32 N = Line.Num();
+	if (N < 2 || Step <= 0) return;
+	for (int32 I = 0; I + 1 < N;)
+	{
+		int32 J = I + 1;
+		double Arc = (Line[J] - Line[I]).Size();
+		while (J + 1 < N && Arc < Step) { Arc += (Line[J + 1] - Line[J]).Size(); ++J; }
+		const FVector2D A = Line[I], B = Line[J], D = B - A;
+		const double Len = D.Size();
+		if (Len > 1e-6)
+		{
+			// the chord of a bend leaves the line by at most the sagitta: the rectangle takes it on its half width
+			double Sag = 0;
+			for (int32 K = I + 1; K < J; ++K) Sag = FMath::Max(Sag, FMath::Abs((Line[K].X - A.X) * D.Y - (Line[K].Y - A.Y) * D.X) / Len);
+			S47GroundEdits::FRect R;
+			R.X = (A.X + B.X) * 0.5; R.Z = (A.Y + B.Y) * 0.5; R.HalfX = Len * 0.5 + 0.5; R.HalfZ = Half + Sag;
+			R.Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));   // as MakePads
+			Out.Add(R);
+		}
+		I = J;
+	}
+}
+
 // ---------------------------------------------------------------- the tool
 
 namespace
@@ -354,6 +381,7 @@ namespace
 		{
 			if (AS47Web* W = Old->Web.Get()) for (const int32 Node : Old->Nodes) W->SetVisible(Node, false);
 			if (bGround) for (const FString& Id : Old->Pads) S47GroundEdits::Set(Id, {}, {});
+			if (bGround) for (const FString& Id : Old->Bare) S47GroundEdits::SetBare(Id, {});
 			BuiltByPlace.Remove(Place);
 		}
 		FBuilt Built; Built.Web = Web;
@@ -412,6 +440,15 @@ namespace
 				MakePads(Road.Line, Y, Half, 1.0, FMath::Min(0.5, Style ? Style->N(TEXT("bank"), 0.5) : 0.5), 0.03, GroundFn, List);
 				if (!List.IsEmpty()) { S47GroundEdits::Set(PadId, List, {}); Built.Pads.Add(PadId); Pads += List.Num(); }
 			}
+			// ---- bare ground: no desert plant on the road's footprint (a pad exists only where the road is above the land, so most of it has none) ----
+			if (bGround)
+			{
+				const FString BareId = FString::Printf(TEXT("tm:%s:%s:bare"), *Place, *Road.Id);
+				TArray<S47GroundEdits::FRect> Bare;
+				BareRects(Road.Line, Half + 1.0, 8.0, Bare);
+				S47GroundEdits::SetBare(BareId, Bare);
+				if (!Bare.IsEmpty()) { Built.Bare.Add(BareId); }
+			}
 			// ---- walk zones: strips of 1.5 m ----
 			TArray<FBox2D> Boxes;
 			StripBoxes(Road.Line, Half, S47TownMap::STRIP, Boxes);
@@ -425,6 +462,7 @@ namespace
 			Strips += Boxes.Num();
 		}
 		BuiltByPlace.Add(Place, MoveTemp(Built));
+		if (bGround) S47TownSites::PlantsStale();   // (also after a rebuild: plants hidden under the old footprint come back, the new one's go)
 		Plan.Note(FString::Printf(TEXT("road tool: %d roads, %d ribbons, %d pads, %d strips"), Plan.Map.Roads.Num(), Ribbons, Pads, Strips));
 		UE_LOG(LogS47TownRoad, Display, TEXT("S47 TOWNROAD: %s %d roads, %d ribbons, %d pads, %d strips"), *Place, Plan.Map.Roads.Num(), Ribbons, Pads, Strips);
 		return bOk;

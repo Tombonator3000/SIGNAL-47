@@ -7,6 +7,11 @@
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Containers/Ticker.h"
+#include "S47Freeform.h"
+#include "S47Main.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownWalls, Log, All);
 
@@ -29,6 +34,91 @@ namespace S47TownKitLocal
 	TSet<FName>& MeshMissing() { static TSet<FName> S; return S; }
 
 	FString Key(const FString& Place, const TCHAR* Owner) { return Place + TEXT("|") + Owner; }
+
+	// PCG-LOOK-20261123: the world-aligned surfaces (S47TownKit::SurfaceOf) and the place's lamps (S47TownKit::MakeLamps)
+	TAutoConsoleVariable<int32> CvSurfaces(TEXT("s47.townmap.Surfaces"), 1,
+		TEXT("Town map (PCG-LOOK-20261123): 1 the town tools' walls and facades wear the world-aligned materials their styles name (styles.json \"surface\", \"trim_surface\", \"roof_surface\": the farm's stucco, wood and tin, always cooked), tinted per style and a little per id, with the stucco's splash band from the ground; 0 the flat coloured boxes, as before. Read when a place is built (s47.townmap.Regen)."));
+	TAutoConsoleVariable<int32> CvLamps(TEXT("s47.townmap.Lamps"), 1,
+		TEXT("Town map (PCG-LOOK-20261123): 1 a place's porch and stair lamps (warm, dim, no shadows, at most s47.townmap.LampBudget point lights) are made and lit by the clock; 0 none (as before). Read when a place is built."));
+	// the farm's world materials (Tools/farmbuildings/import_oldhouse.py): the mean colour of each one's map (textures.py), sRGB
+	uint32 KnownMean(const FString& Path)
+	{
+		if (Path.Contains(TEXT("M_Farm_WorldStucco"))) return 0xa48b71;
+		if (Path.Contains(TEXT("M_Farm_WorldWood"))) return 0x6c6054;
+		if (Path.Contains(TEXT("M_Farm_WorldRoof"))) return 0x827a70;
+		if (Path.Contains(TEXT("M_Farm_WorldPaint"))) return 0x5f9c96;
+		return 0xa0a0a0;
+	}
+	TMap<FString, TWeakObjectPtr<UMaterialInterface>>& SurfBase() { static TMap<FString, TWeakObjectPtr<UMaterialInterface>> M; return M; }
+	TSet<FString>& SurfMissing() { static TSet<FString> S; return S; }
+	TMap<FString, TWeakObjectPtr<UMaterialInstanceDynamic>>& SurfMats() { static TMap<FString, TWeakObjectPtr<UMaterialInstanceDynamic>> M; return M; }
+	double FootQ(double Y) { return FMath::RoundToDouble(Y * 4.0) / 4.0; }   // a quarter metre: few instances of a material per place
+
+	UMaterialInterface* SurfaceBase(const FString& Path)
+	{
+		if (Path.IsEmpty() || SurfMissing().Contains(Path)) return nullptr;
+		if (const TWeakObjectPtr<UMaterialInterface>* Had = SurfBase().Find(Path)) if (Had->IsValid()) return Had->Get();
+		const FString Pkg = FPackageName::ObjectPathToPackageName(Path);
+		UMaterialInterface* M = FPackageName::DoesPackageExist(Pkg) ? LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		if (!M) { SurfMissing().Add(Path); UE_LOG(LogS47TownWalls, Warning, TEXT("S47 TOWNMAP: surface %s is not in this build: its boxes keep their flat colour"), *Path); return nullptr; }
+		SurfBase().Add(Path, M);
+		return M;
+	}
+	// The surface's instance for a tint and a foot: Tint = the colour over the map's mean (linear, per channel), FootCm the foot in world cm.
+	UMaterialInterface* SurfaceMat(AS47Web* Web, const S47TownKit::FKitBox& B, double FootCm)
+	{
+		UMaterialInterface* Base = SurfaceBase(B.Surface);
+		if (!Base) return nullptr;
+		const FString K = FString::Printf(TEXT("%s|%06x|%06x|%d"), *B.Surface, B.Colour & 0xffffff, B.SurfaceMean & 0xffffff, FMath::RoundToInt(FootCm));
+		if (const TWeakObjectPtr<UMaterialInstanceDynamic>* Had = SurfMats().Find(K)) if (Had->IsValid() && Had->Get()->GetOuter() == Web) return Had->Get();
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, Web);
+		if (!D) return nullptr;
+		const FLinearColor C = S47Three::Hex(B.Colour), Mn = S47Three::Hex(B.SurfaceMean ? B.SurfaceMean : KnownMean(B.Surface));
+		const auto Ch = [](float A, float M) { return FMath::Clamp(A / FMath::Max(M, .004f), .2f, 2.4f); };
+		D->SetVectorParameterValue(TEXT("Tint"), FLinearColor(Ch(C.R, Mn.R), Ch(C.G, Mn.G), Ch(C.B, Mn.B), 1.f));
+		D->SetScalarParameterValue(TEXT("FootCm"), float(FootCm));
+		SurfMats().Add(K, D);
+		return D;
+	}
+
+	// ---- lamps
+	struct FLampRt
+	{
+		TWeakObjectPtr<UPointLightComponent> L;
+		TWeakObjectPtr<UMaterialBillboardComponent> Glow;
+		double From = 19, To = 25;
+	};
+	struct FPlaceLamps { TWeakObjectPtr<AS47Web> Web; FString Area; TArray<FLampRt> Lamps; int32 Lit = -1; };
+	TMap<FString, FPlaceLamps>& LampSets() { static TMap<FString, FPlaceLamps> M; return M; }
+	FTSTicker::FDelegateHandle& LampTick() { static FTSTicker::FDelegateHandle H; return H; }
+
+	bool StepLamps(float)
+	{
+		bool bAny = false;
+		for (TPair<FString, FPlaceLamps>& P : LampSets())
+		{
+			FPlaceLamps& S = P.Value;
+			AS47Web* W = S.Web.Get();
+			if (!IsValid(W)) { S.Lamps.Reset(); S.Lit = -1; continue; }
+			bAny = true;
+			const US47Main* M = US47Main::Get(W);
+			const FString Here = W->Area();
+			const bool bHere = Here == S.Area || (S.Area == TEXT("road") && Here == TEXT("diner"));
+			double H = -1;
+			if (M && M->Freeform.IsValid()) { H = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.; if (H < 8) H += 24; }   // the night's hours, 19 to 32
+			int32 Lit = 0;
+			for (const FLampRt& L : S.Lamps)
+			{
+				const bool bOn = bHere && H >= 0 && H >= L.From && H < L.To;
+				Lit += bOn;
+				if (UPointLightComponent* C = L.L.Get()) if (C->GetVisibleFlag() != bOn) C->SetVisibility(bOn);
+				if (UMaterialBillboardComponent* G = L.Glow.Get()) if (G->GetVisibleFlag() != bOn) G->SetVisibility(bOn);
+			}
+			S.Lit = Lit;
+		}
+		if (!bAny) LampTick().Reset();
+		return bAny;
+	}
 
 	UStaticMesh* ModuleMesh(FName Module, UStaticMesh* Cube)
 	{
@@ -108,6 +198,102 @@ namespace S47TownKit
 		return N >= 0 && N <= double(0xffffff) ? uint32(N) : Def;
 	}
 
+	FKitSurface SurfaceOf(const FS47MapStyle* S, const TCHAR* Key)
+	{
+		using namespace S47TownKitLocal;
+		FKitSurface Out;
+		if (!S || CvSurfaces.GetValueOnAnyThread() == 0) return Out;
+		FString P = S->T(Key).TrimStartAndEnd();
+		if (P.IsEmpty() || !P.StartsWith(TEXT("/"))) return Out;
+		if (!P.Contains(TEXT("."))) P += TEXT(".") + FPackageName::GetShortName(P);   // "/Game/A/M_X" is "/Game/A/M_X.M_X"
+		Out.Path = P;
+		Out.Mean = StyleColour(S, *(FString(Key) + TEXT("_mean")), KnownMean(P));
+		return Out;
+	}
+
+	int32 Dress(TArray<FKitBox>& Boxes, int32 From, const TArray<FName>& Modules, const FKitSurface& Surface, double FootY, uint32 Tint, bool bTint)
+	{
+		if (!Surface.IsSet()) return 0;
+		int32 N = 0;
+		for (int32 I = FMath::Max(From, 0); I < Boxes.Num(); ++I)
+		{
+			FKitBox& B = Boxes[I];
+			if (!Modules.Contains(B.Module)) continue;
+			B.Surface = Surface.Path; B.SurfaceMean = Surface.Mean; B.FootY = FootY;
+			if (bTint) B.Colour = Tint;
+			++N;
+		}
+		return N;
+	}
+
+	uint32 IdTint(uint32 Colour, const FString& Id)
+	{
+		const double F = .94 + double((Seed(Id, 0x71) >> 9) % 7) * .02;
+		const auto C = [F](uint32 V) { return uint32(FMath::Clamp(FMath::RoundToInt(double(V) * F), 0, 255)); };
+		return (C((Colour >> 16) & 0xff) << 16) | (C((Colour >> 8) & 0xff) << 8) | C(Colour & 0xff);
+	}
+
+	int32 MakeLamps(AS47Web* Web, const FS47TownPlan& Plan, const TArray<FKitLamp>& Lamps)
+	{
+		using namespace S47TownKitLocal;
+		FPlaceLamps& S = LampSets().FindOrAdd(Plan.Map.Place);
+		// anew: what an earlier build of this place made goes first
+		for (const FLampRt& L : S.Lamps)
+		{
+			if (UPointLightComponent* C = L.L.Get()) C->DestroyComponent();
+			if (UMaterialBillboardComponent* G = L.Glow.Get()) G->DestroyComponent();
+		}
+		S.Lamps.Reset(); S.Lit = -1;
+		if (!IsValid(Web) || !S47TownMap::PlaceEnabled(Plan.Map.Place) || CvLamps.GetValueOnAnyThread() == 0 || Lamps.IsEmpty()) return 0;
+		S.Web = Web; S.Area = Plan.Map.Area.IsEmpty() ? FString(TEXT("road")) : Plan.Map.Area;
+		const FVector Origin = S47Legs::ORIGINS(S.Area);
+		// the glow: the street lamps' soft spot (additive, unlit, camera-facing), a warm 2700 K, kept low (a dim 1980s porch, not a flood)
+		UMaterialInstanceDynamic* GlowMat = nullptr;
+		if (UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			GlowMat = UMaterialInstanceDynamic::Create(GlowBase, Web);
+			GlowMat->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0xffc27a) * .9f); GlowMat->SetScalarParameterValue(TEXT("Brightness"), 1.f);
+		}
+		int32 Made = 0;
+		for (const FKitLamp& L : Lamps)
+		{
+			FLampRt R; R.From = L.From; R.To = L.To;
+			const FVector At = S47Three::ToUE(Origin + L.At);
+			if (L.bLight)
+			{
+				UPointLightComponent* C = NewObject<UPointLightComponent>(Web, MakeUniqueObjectName(Web, UPointLightComponent::StaticClass(), FName(*FString::Printf(TEXT("S47TownLamp_%s"), *Plan.Map.Place))));
+				C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(Web->GetRootComponent());
+				C->SetIntensityUnits(ELightUnits::Lumens); C->SetIntensity(L.Lumens); C->SetAttenuationRadius(float(L.Reach * 100.));
+				C->SetLightColor(FLinearColor(1.f, .74f, .46f)); C->SetCastShadows(false); C->SetSourceRadius(3.f);
+				C->RegisterComponent(); C->SetVisibility(false); C->SetWorldLocation(At);
+				R.L = C; ++Made;
+			}
+			if (GlowMat)
+			{
+				UMaterialBillboardComponent* B = NewObject<UMaterialBillboardComponent>(Web);
+				B->SetupAttachment(Web->GetRootComponent()); B->SetMobility(EComponentMobility::Movable);
+				const float Half = L.bLight ? 22.f : 15.f;   // half a width, cm: a bulb's glow, not a flare
+				B->AddElement(GlowMat, nullptr, false, Half, Half, nullptr);
+				B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
+				B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
+				B->SetCachedMaxDrawDistance(12000.f);
+				B->RegisterComponent(); B->SetVisibility(false); B->SetWorldLocation(At);
+				R.Glow = B;
+			}
+			S.Lamps.Add(R);
+		}
+		if (!LampTick().IsValid()) LampTick() = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&StepLamps), 1.f);
+		StepLamps(0.f);
+		UE_LOG(LogS47TownWalls, Display, TEXT("S47 TOWNMAP: %s lamps: %d, %d with a point light (no shadows)"), *Plan.Map.Place, Lamps.Num(), Made);
+		return Made;
+	}
+
+	int32 LampsLit(const FString& Place)
+	{
+		const S47TownKitLocal::FPlaceLamps* S = S47TownKitLocal::LampSets().Find(Place);
+		return S ? S->Lit : -1;
+	}
+
 	TArray<FBox2D> Strips(const FVector2D& A, const FVector2D& B, double Thick, double Strip)
 	{
 		TArray<FBox2D> Out;
@@ -152,13 +338,22 @@ namespace S47TownKit
 		const auto CompFor = [&](const FKitBox& B, bool bLeaf) -> FComp*
 		{
 			UStaticMesh* Mesh = ModuleMesh(B.Module, Cube);
-			const FString CK = FString::Printf(TEXT("%s|%06x|%d%d%d"), *Mesh->GetPathName(), B.Colour & 0xffffff, B.bSolid ? 1 : 0, B.bShadow ? 1 : 0, bLeaf ? 1 : 0);
+			// (PCG-LOOK-20261123: a box with a surface is bucketed by it and its foot too; its own mesh keeps the mesh's materials)
+			const bool bSurf = Mesh == Cube && !B.Surface.IsEmpty() && SurfaceBase(B.Surface) != nullptr;
+			const double FootCm = bSurf ? S47Three::ToUE(Origin + FVector(0, FootQ(B.FootY), 0)).Z : 0.;
+			const FString CK = FString::Printf(TEXT("%s|%06x|%d%d%d|%s|%06x|%d"), *Mesh->GetPathName(), B.Colour & 0xffffff, B.bSolid ? 1 : 0, B.bShadow ? 1 : 0, bLeaf ? 1 : 0,
+				bSurf ? *B.Surface : TEXT(""), bSurf ? B.SurfaceMean & 0xffffff : 0u, bSurf ? FMath::RoundToInt(FootCm) : 0);
 			FComp& C = K.Comps.FindOrAdd(CK);
 			if (C.C.IsValid()) return &C;
 			const FName Name = MakeUniqueObjectName(Web, UInstancedStaticMeshComponent::StaticClass(), FName(*FString::Printf(TEXT("S47TownKit_%s_%s"), *Plan.Map.Place, Owner)));
 			UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(Web, Name);
 			I->SetMobility(EComponentMobility::Movable); I->SetupAttachment(Web->GetRootComponent()); I->SetStaticMesh(Mesh);
-			if (Mesh == Cube) { if (UMaterialInterface* Mt = Mat(Web, B.Colour)) I->SetMaterial(0, Mt); }
+			if (Mesh == Cube)
+			{
+				UMaterialInterface* Mt = bSurf ? SurfaceMat(Web, B, FootCm) : nullptr;
+				if (!Mt) Mt = Mat(Web, B.Colour);   // the box fallback: the flat colour
+				if (Mt) I->SetMaterial(0, Mt);
+			}
 			// the view, the camera's sight and a use ray stop at a wall (as S47TownSites' boxes); the walker is held by the plan's colliders
 			I->SetCollisionEnabled(B.bSolid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); I->SetCollisionResponseToAllChannels(ECR_Ignore);
 			if (B.bSolid) { I->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); I->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block); }
@@ -567,12 +762,58 @@ namespace S47TownWalls
 		return true;
 	}
 
+	int32 DressWall(const FS47TownPlan& Plan, const FS47MapWall& W, S47TownKit::FKitDraw& Draw, int32 From, int32 LeafFrom)
+	{
+		using namespace S47TownKit;
+		const FS47MapStyle* St = Plan.Style(TEXT("walls"), W.Kind);
+		const FKitSurface Body = SurfaceOf(St, TEXT("surface"));
+		FKitSurface Trim = SurfaceOf(St, TEXT("trim_surface"));
+		if (!Trim.IsSet()) Trim = SurfaceOf(Plan.Style(TEXT("walls"), TEXT("gate")), TEXT("surface"));
+		if (!Body.IsSet() && !Trim.IsSet()) return 0;
+		const FKind K = Kind(Plan, W.Kind);
+		// the splash band from the wall's own foot: its level, else the lowest ground under its points
+		double Foot = TNumericLimits<double>::Max();
+		for (const FS47MapPt& P : W.Points)
+		{
+			double Y = !W.On.IsEmpty() ? Plan.OnY(W.On, P.X, P.Z) : (P.bHasY ? P.Y : Plan.GroundY(P.X, P.Z));
+			if (!FMath::IsFinite(Y)) Y = Plan.GroundY(P.X, P.Z);
+			Foot = FMath::Min(Foot, Y);
+		}
+		if (!FMath::IsFinite(Foot) || Foot > 1e8) Foot = 0;
+		int32 N = 0;
+		if (K.bSolid)
+		{
+			// one tint for the whole wall (a little apart per id); the courses' own shades would read as patches on a textured wall
+			N += Dress(Draw.Boxes, From, { TEXT("AdobeWall"), TEXT("StoneWall") }, Body, Foot, IdTint(K.Colour, W.Id), true);
+			N += Dress(Draw.Boxes, From, { TEXT("AdobeCap"), TEXT("StoneCap"), TEXT("Rubble") }, Body, Foot, IdTint(K.CapColour, W.Id), true);
+		}
+		else if (K.Id == TEXT("picket"))
+			N += Dress(Draw.Boxes, From, { TEXT("Picket"), TEXT("PicketRail"), TEXT("PicketPost") }, Body.IsSet() ? Body : Trim, Foot);
+		// a gate's leaf: the wall's wood (a picket's own, an adobe or stone wall's plank gate)
+		const FKitSurface Leaf = K.Id == TEXT("picket") && Body.IsSet() ? Body : Trim;
+		if (Leaf.IsSet())
+			for (int32 I = FMath::Max(LeafFrom, 0); I < Draw.Leaves.Num(); ++I)
+			{
+				FKitBox& B = Draw.Leaves[I].Box;
+				if (B.Module != FName(TEXT("GateLeaf"))) continue;
+				B.Surface = Leaf.Path; B.SurfaceMean = Leaf.Mean; B.FootY = Foot; ++N;
+			}
+		return N;
+	}
+
 	bool Run(FS47TownPlan& Plan, AS47Web* Web)
 	{
 		S47TownKit::FKitDraw Draw;
 		bool bOk = true;
-		for (const FS47MapWall& W : Plan.Map.Walls) bOk &= BuildWall(Plan, W, &Draw);
+		int32 Dressed = 0;
+		for (const FS47MapWall& W : Plan.Map.Walls)
+		{
+			const int32 From = Draw.Boxes.Num(), LeafFrom = Draw.Leaves.Num();
+			bOk &= BuildWall(Plan, W, &Draw);
+			Dressed += DressWall(Plan, W, Draw, From, LeafFrom);
+		}
 		const int32 N = S47TownKit::Draw(Web, Plan, TEXT("walls"), Draw);
+		if (Dressed) UE_LOG(LogS47TownWalls, Display, TEXT("S47 TOWNMAP: %s walls: %d parts wear their style's surface"), *Plan.Map.Place, Dressed);
 		UE_LOG(LogS47TownWalls, Display, TEXT("S47 TOWNMAP: %s walls: %d walls, %d parts and %d leaves planned, %d drawn%s"), *Plan.Map.Place, Plan.Map.Walls.Num(),
 			Draw.Boxes.Num(), Draw.Leaves.Num(), N, bOk ? TEXT("") : TEXT(" (FAIL: see above)"));
 		return bOk;
@@ -687,6 +928,21 @@ namespace S47TownWalls
 				const FVector2D Want = At == 0. ? FVector2D(0, 0) : FVector2D(0, .1);
 				Check(bSeamBuilt && bWide && Ps.Doors[0].At.Equals(Want, 1e-6),
 					FString::Printf(TEXT("a 1.2 m gate at %.1f m on a 20 m ring's seam stays 1.2 m wide (got %.2f m, %d fails)"), At, Ps.Doors.Num() ? Ps.Doors[0].Width : 0., Ps.Fails.Num()));
+			}
+			// PCG-LOOK-20261123: a style's surface (the short path made whole, the farm stucco's mean known), dressing and the id's tint
+			{
+				FS47MapStyle Sty; Sty.Id = TEXT("adobe"); Sty.Group = TEXT("walls");
+				Sty.Str.Add(TEXT("surface"), TEXT("/Game/FarmBuildings/Materials/M_Farm_WorldStucco"));
+				const S47TownKit::FKitSurface Sf = S47TownKit::SurfaceOf(&Sty, TEXT("surface")), None = S47TownKit::SurfaceOf(&Sty, TEXT("trim_surface"));
+				const bool bOn = S47TownKitLocal::CvSurfaces.GetValueOnAnyThread() != 0;
+				const bool bPath = !bOn || (Sf.Path == TEXT("/Game/FarmBuildings/Materials/M_Farm_WorldStucco.M_Farm_WorldStucco") && Sf.Mean == 0xa48b71);
+				TArray<S47TownKit::FKitBox> Bx; Bx.SetNum(3); Bx[0].Module = TEXT("AdobeWall"); Bx[1].Module = TEXT("Glass"); Bx[2].Module = TEXT("AdobeWall");
+				const int32 Nd = S47TownKit::Dress(Bx, 1, { TEXT("AdobeWall") }, Sf, 2.5, 0x123456, true);
+				const bool bDress = !bOn || (Nd == 1 && Bx[0].Surface.IsEmpty() && Bx[1].Surface.IsEmpty() && Bx[2].Surface == Sf.Path && Bx[2].Colour == 0x123456 && FMath::IsNearlyEqual(Bx[2].FootY, 2.5));
+				const uint32 T1 = S47TownKit::IdTint(0xb48a64, TEXT("b_church")), T2 = S47TownKit::IdTint(0xb48a64, TEXT("b_church"));
+				const double R = double((T1 >> 16) & 0xff) / double(0xb4);
+				Check(bPath && bDress && !None.IsSet() && T1 == T2 && R > .93 && R < 1.07,
+					FString::Printf(TEXT("surfaces: a style's material path made whole with its mean, only the named modules from the given index dressed, one fixed tint per id within 6 %% (%s)"), bOn ? TEXT("on") : TEXT("s47.townmap.Surfaces 0: not set")));
 			}
 			const FKind Wk = Kind(Plan, TEXT("wire")), Uk = Kind(Plan, TEXT("nonsense"));
 			Check(Wk.bSeeThrough && !Wk.bSolid && FMath::IsNearlyEqual(Wk.Module, 3.) && Uk.Id == TEXT("adobe"), TEXT("kinds without styles.json: wire 3 m and see-through, an unknown kind stands as adobe"));

@@ -1,0 +1,87 @@
+#include "S47SaroDisturbed.h"
+#include "S47Attention.h"
+#include "S47Freeform.h"
+#include "S47IndoorDread.h"
+#include "S47Main.h"
+#include "S47SaroMoved.h"
+#include "HAL/IConsoleManager.h"
+
+// HORROR-IDEAS-20261106-11 (S47SaroDisturbed.h): SARO found disturbed the night after a visit, and what it costs.
+static TAutoConsoleVariable<int32> CVarHorrorDisturbed(TEXT("s47.horror.Disturbed"),1,TEXT("HORROR-IDEAS-11: after a visit at SARO, the next time you come back or wake there a room is not as you left it (a console chair turned, the hall's drawer open, a short track of bare prints in the dust to the console), never while you look, never before night 4, never two nights running, every few nights rising in weeks 3-4; put back by the next evening. Noticed: a creak, a notebook line every time, a little more of their attention. 1 on, 0 the d181 behaviour (s47.horror.Moved alone)."),ECVF_Default);
+
+namespace S47SaroDisturbed
+{
+bool On(){return CVarHorrorDisturbed.GetValueOnAnyThread()!=0;}
+
+int32 GapFor(int32 Week){return Week<=2?4:Week==3?3:2;}
+double ChanceFor(int32 Week){return Week<=1?.5:Week==2?.6:Week==3?.75:.9;}
+bool NotTwiceRunning(int32 N,int32 Last){return Last<=0||N>Last+1;}
+bool AnyMay(int32 N,int32 Last){return N>=FirstNight&&NotTwiceRunning(N,Last);}
+bool MayAfter(int32 N,int32 Last){return AnyMay(N,Last)&&(Last<=0||N-Last>=GapFor(FS47SaroMoved::WeekOf(N)));}
+bool After(int32 Seed,int32 VisitNight,int32 N,int32 Last)
+{
+ if(VisitNight<1||N<VisitNight||N>VisitNight+1||!MayAfter(N,Last))return false;
+ // one draw per visit (by its night), so the night it is laid on does not draw again
+ return FS47SaroMoved::Roll(Seed,VisitNight,21)<ChanceFor(FS47SaroMoved::WeekOf(N));
+}
+int32 LastOf(const TArray<int32>& Nights){int32 L=0;for(const int32 X:Nights)L=FMath::Max(L,X);return L;}
+double RestoreAt(double Placed)
+{
+ const double Day=86400.,Up=Placed+MinHoursUp*3600.;
+ double At=FMath::FloorToDouble(FMath::Max(0.,Placed)/Day)*Day+RestoreHour*3600.;
+ while(At<Up)At+=Day;
+ return At;
+}
+FString NoteKey(int32 N){return FString::Printf(TEXT("saro_disturbed_d%d"),N);}
+
+FString DevNow(US47Main* M)
+{
+ if(!M||!M->Freeform||!M->Freeform->IndoorDread||!M->Freeform->IndoorDread->Moved())return TEXT("Freeform only");
+ return M->Freeform->IndoorDread->Moved()->DevDisturb();
+}
+
+bool SelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s saro disturbed: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ // The worst case: a visit at SARO every night of five weeks, each laid the night it came.
+ constexpr int32 Games=400;
+ int32 Most[6]={0,0,0,0,0,0};double Sum[6]={0,0,0,0,0,0};bool bEarly=false,bRunning=false,bGap=true;
+ for(int32 G=0;G<Games;++G)
+ {
+  const int32 Seed=G*7919+29;TArray<int32> Nights;int32 Per[6]={0,0,0,0,0,0};
+  for(int32 N=1;N<=35;++N)
+  {
+   const int32 Last=LastOf(Nights);
+   if(!After(Seed,N,N,Last))continue;
+   bEarly|=N<FirstNight;bRunning|=Last>0&&N==Last+1;
+   bGap&=Last<=0||N-Last>=GapFor(FS47SaroMoved::WeekOf(N));
+   Nights.Add(N);++Per[FMath::Min(FS47SaroMoved::WeekOf(N),5)];
+  }
+  for(int32 W=1;W<=5;++W){Most[W]=FMath::Max(Most[W],Per[W]);Sum[W]+=Per[W];}
+ }
+ Check(!bEarly,TEXT("never before night 4"));
+ Check(!bRunning,TEXT("never two nights running"));
+ Check(bGap,TEXT("after a visit at least 4 nights apart in weeks 1-2, 3 in week 3, 2 from week 4"));
+ Check(Most[1]<=1&&Most[2]<=2&&Most[3]<=3&&Most[4]<=4,FString::Printf(TEXT("at most 1, 2, 3, 4 in weeks 1 to 4 even with a visit every night (most %d %d %d %d)"),Most[1],Most[2],Most[3],Most[4]));
+ const double A1=Sum[1]/Games,A2=Sum[2]/Games,A3=Sum[3]/Games,A4=Sum[4]/Games;
+ Check(A2>A1&&A3>A2&&A4>A3,FString::Printf(TEXT("rising week by week, most in weeks 3-4 (on average %.2f %.2f %.2f %.2f)"),A1,A2,A3,A4));
+ // Owed for the visit's night and the next only; the next night's draw is the visit's own.
+ {
+  int32 Seed=1;while(Seed<5000&&!After(Seed,20,20,0))++Seed;
+  Check(Seed<5000&&After(Seed,20,21,0)&&!After(Seed,20,22,0)&&!After(Seed,20,19,0),TEXT("a visit's one is owed that night and the next, no later, and draws once"));
+  Check(!After(Seed,20,21,20)&&!MayAfter(9,8)&&MayAfter(12,8)&&!MayAfter(10,8)&&MayAfter(24,22)&&!AnyMay(3,0)&&AnyMay(4,0)&&!AnyMay(6,5)&&AnyMay(7,5),
+   TEXT("the gaps hold whichever way the last one came (a room left, or a visit)"));
+ }
+ // Put back by the next evening.
+ {
+  const double D=86400.,H=3600.;
+  const double Night5At3=4*D+27*H; // night 5, 03:00 on day 6
+  Check(FMath::IsNearlyEqual(RestoreAt(Night5At3),5*D+18*H)&&FMath::IsNearlyEqual(RestoreAt(5*D+10*H),5*D+18*H)&&FMath::IsNearlyEqual(RestoreAt(5*D+14*H),6*D+18*H)
+   &&FMath::IsNearlyEqual(RestoreAt(5*D+20*H),6*D+18*H),TEXT("put back at the first 18:00 at least six hours on"));
+ }
+ Check(NoteKey(9)==TEXT("saro_disturbed_d9")&&NoteKey(9)!=NoteKey(10),TEXT("one notebook line a night it is noticed"));
+ Check(AttentionPoints>0&&AttentionPoints<FS47Attention::WarnAt,TEXT("the attention it adds is small (below the first warning's 18 on its own)"));
+ return OK;
+}
+}

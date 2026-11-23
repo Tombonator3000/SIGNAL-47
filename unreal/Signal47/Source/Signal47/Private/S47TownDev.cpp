@@ -424,6 +424,296 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 			});
 		});
 	}
+	// SCHOOL-F10-GROUP (SCHOOL-V2, round 3, d192): the Caliche school as its model, as "Grange hall (M4)" does for the hall. Plan
+	// centimetres throughout (room_graph.json, school_plan.py, the critics' shots of school_shots.py): X east, Y north, the ground floor
+	// at 0, the basement at -340, the yard at -60. The critic cameras by day and (the front, the portal, the east side, the corridor and the
+	// basement corridor) at night, a picture each with -S47DevSweep=<dir> "-S47DevSweepGroup=School (M4)"; the walker itself through every
+	// door, the stair S1 and the outside stair S2, also with the main entrance E1 and the main stair S1 shut (those walks never use
+	// them: in by E2, E3 or S2 and round by the corridor and the rooms' other doors, SCHOOL-V2's two ways out of every room), and at each
+	// hiding place at night. A PASS or FAIL line each ("S47: school walk:", "S47: school hide", SCHOOL-WALK, SCHOOL-HIDES).
+	{
+		const TCHAR* const School = TEXT("School (M4)");
+		// A plan point (cm) in the road's metres (the model turned a quarter on the site: plan Y is the site's x, plan X its z), and back.
+		const auto ScRoad = [](double Px, double Py)
+		{
+			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("school"));
+			return S ? S47TownSites::ToRoad(*S, S->ModelX + (Py - 1200) * .01, S->ModelZ + (Px - 1400) * .01) : FVector2D(48 - 8 + (Py - 1200) * .01, 2245 + (Px - 1400) * .01);
+		};
+		const auto ScPlan = [](double RoadX, double RoadZ)
+		{
+			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("school"));
+			const double X = RoadX - (S ? S->X : 48), Z = RoadZ - (S ? S->Z : 2245), Mx = S ? S->ModelX : -8, Mz = S ? S->ModelZ : 0;
+			return FVector2D((Z - Mz) * 100 + 1400, (X - Mx) * 100 + 1200);
+		};
+		const auto ScState = []() -> FString
+		{
+			return S47TownSites::ModelsUp().Contains(TEXT("school")) ? FString(TEXT("the model stands")) : FString(TEXT("the school's model is not standing: the grey boxes stand"));
+		};
+		// The ground floor's height in the world: the first of the walker's floors in the corridor (the stairs' rectangles lie further
+		// north); NaN while the model is not seated
+		const auto ScFloor = [ScRoad]
+		{
+			const FVector O = S47Legs::ORIGINS(TEXT("road"));
+			const FVector2D H = ScRoad(1400, 600);
+			return AS47Props::FloorAt(O.X + H.X, O.Z + H.Y, 1e9);
+		};
+		constexpr double G = 0, Yd = -.6, B = -3.4;
+		// The critic cameras (school_shots.SHOTS, the ones a standing player can have): eye and target in plan cm, Z over the ground floor
+		// (a standing eye outside is 100, over a floor 160); FloorRel the floor under an inside eye.
+		struct FScShot { const TCHAR* Id; double EX, EY, EZ, AX, AY, AZ; bool bInside; double FloorRel; bool bNight; const TCHAR* What; };
+		static const FScShot Shots[] = {
+			{ TEXT("r1_front"), 3300, -1500, 100, 900, 0, 230, false, 0, true, TEXT("front three-quarter from the highway: wing length, parapet, portal, window bands, flagpole") },
+			{ TEXT("r2_class1_window"), -650, 1200, 100, 0, 1200, 250, false, 0, false, TEXT("class 1's window band head-on from the west yard") },
+			{ TEXT("r3_east_E3"), 3900, 1500, 100, 2800, 2150, 260, false, 0, true, TEXT("the east side: E3's canopy, deck and steps, S2 beyond") },
+			{ TEXT("r4_plaza"), -1700, -2600, 100, 1400, 300, 200, false, 0, false, TEXT("wide front-left over the plaza: entrance, apron, west facade") },
+			{ TEXT("r5_portal"), 1400, -1400, 100, 1400, 0, 330, false, 0, true, TEXT("the portal head-on: letters, lamp over E1, transom") },
+			{ TEXT("in_corridor_E1"), 1400, 80, 160, 1400, 1700, 140, true, 0, true, TEXT("the corridor from the front door: frames and tubes") },
+			{ TEXT("in_class1_K3"), 1150, 1100, 160, 100, 1250, 150, true, 0, false, TEXT("class 1 from K3: the window band inside, the bookcase screen") },
+			{ TEXT("in_stair_top"), 1450, 1880, 160, 1350, 2350, -120, true, 0, false, TEXT("S1 from its top landing: the well, the rail, the flights") },
+			{ TEXT("in_basement_corr"), 1400, 1250, -180, 1400, 1850, -200, true, B, true, TEXT("the basement corridor: frames and strip lights") },
+			{ TEXT("in_class1_desks"), 330, 1540, 160, 420, 900, 40, true, 0, false, TEXT("class 1 from D3: desks and chairs, the window wall") },
+			{ TEXT("in_class1_closet"), 760, 1120, 160, 1160, 860, 90, true, 0, false, TEXT("class 1 from between the bookcases: the closet (H), the coat rail, D2") },
+		};
+		for (const FScShot& Sh : Shots)
+		{
+			const FScShot* Shot = &Sh;
+			for (const bool bNight : { false, true })
+			{
+				if (bNight && !Shot->bNight) continue;
+				E.AddFreeform(School, FString::Printf(TEXT("School: %s %s"), Shot->Id, bNight ? TEXT("at night") : TEXT("by day")),
+					FString::Printf(TEXT("%s, %s"), bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What), [this, Shot, bNight, ScRoad, ScFloor, ScState, Pictured]
+				{
+					const FVector2D Eye = ScRoad(Shot->EX, Shot->EY), Look = ScRoad(Shot->AX, Shot->AY);
+					const double Yaw = S47TownDevLocal::YawToward(Eye, Look), Pitch = FMath::Atan2((Shot->AZ - Shot->EZ) * .01, FVector2D::Distance(Eye, Look));
+					const double Hour = bNight ? 22 : 15.5;
+					const FVector Origin = S47Legs::ORIGINS(TEXT("diner"));
+					FStage Stage; Stage.Area = TEXT("diner"); Stage.From = Hour; Stage.To = Hour + 1;
+					Stage.Where = [Eye, Origin] { return FVector2D(Origin.X + Eye.X, Origin.Z + Eye.Y); };
+					Stage.Yaw = Yaw; Stage.Pitch = Pitch;
+					Go(Stage, [this, Shot, bNight, Eye, Origin, Yaw, Pitch, ScFloor, ScState, Pictured]
+					{
+						// Inside: put down on the model's own floor once the school is seated (a moment after arriving), not on the land under it.
+						const auto Shoot = [this, Shot, bNight, ScState, Pictured]
+						{
+							Pictured(*FString::Printf(TEXT("school-%s-%s"), Shot->Id, bNight ? TEXT("night") : TEXT("day")), 2.5f);
+							Tell(true, FString::Printf(TEXT("School %s, %s: %s. %s"), Shot->Id, bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What, *ScState()), 8);
+						};
+						if (!Shot->bInside) { Shoot(); return; }
+						After(1.2, [this, Shot, Eye, Origin, Yaw, Pitch, ScFloor, Shoot]
+						{
+							AS47Walker* P = M ? M->Player.Get() : nullptr;
+							const double Ground = ScFloor();
+							if (P && FMath::IsFinite(Ground))
+							{
+								const double F = AS47Props::FloorAt(Origin.X + Eye.X, Origin.Z + Eye.Y, Ground + Shot->FloorRel + .5);
+								if (FMath::IsFinite(F)) { P->FloorY = F; P->Place(Origin.X + Eye.X, Origin.Z + Eye.Y, Yaw); P->Pitch = Pitch; }
+							}
+							Shoot();
+						});
+					});
+				});
+			}
+		}
+		// The walks: each leg put at its first point with its feet on that floor (metres over the ground floor), walked by the walker's own
+		// keys (TestMove) from point to point; PASS where it got to the last point on the floor it should be on, or (a hold) was kept from
+		// it on its own floor. Plan cm; the steering is looked at ten times a second. (The stairs' points are -S47SchoolWalkTest's.)
+		struct FScLeg { const TCHAR* Name; double Feet0; int32 N; double Pts[8][2]; double Want; bool bHold; };
+		static const FScLeg WalkFront[] = {
+			{ TEXT("in at E1 from the yard and up the corridor"), Yd, 4, { { 1560, -450 }, { 1400, -150 }, { 1400, 120 }, { 1400, 1100 } }, G, false },
+			{ TEXT("down S1: top landing, the upper flight, the mid landing, the lower flight, S1b"), G, 8, { { 1400, 1700 }, { 1400, 1890 }, { 1285, 1890 }, { 1285, 2300 }, { 1500, 2300 }, { 1500, 1900 }, { 1400, 1890 }, { 1400, 1700 } }, B, false },
+			{ TEXT("up S1 again to the corridor"), B, 8, { { 1400, 1700 }, { 1400, 1890 }, { 1500, 1900 }, { 1500, 2300 }, { 1285, 2300 }, { 1285, 1890 }, { 1400, 1890 }, { 1400, 1700 } }, G, false },
+			{ TEXT("held by the rail over the stair well"), G, 2, { { 1400, 1890 }, { 1500, 2080 } }, G, true },
+			{ TEXT("out through E1 to the yard"), G, 4, { { 1400, 1700 }, { 1400, 120 }, { 1400, -150 }, { 1560, -450 } }, Yd, false },
+		};
+		static const FScLeg WalkWest[] = {
+			{ TEXT("E1 and S1 shut: in from the west yard through E2 into class 3"), Yd, 3, { { -320, 2100 }, { -90, 2100 }, { 150, 2100 } }, G, false },
+			{ TEXT("class 3 through K4, the corridor, K3 into class 1"), G, 5, { { 150, 2100 }, { 1000, 1700 }, { 1400, 1700 }, { 1400, 1100 }, { 1000, 1100 } }, G, false },
+			{ TEXT("class 1 through D3 to class 3"), G, 3, { { 1000, 1100 }, { 300, 1400 }, { 300, 1750 } }, G, false },
+			{ TEXT("class 3 out through E2 to the west yard"), G, 4, { { 300, 1750 }, { 150, 2100 }, { -90, 2100 }, { -320, 2100 } }, Yd, false },
+		};
+		static const FScLeg WalkEast[] = {
+			{ TEXT("E1 and S1 shut: in at E3 up its steps into class 4"), Yd, 3, { { 2880, 1820 }, { 2880, 2090 }, { 2600, 2100 } }, G, false },
+			{ TEXT("class 4 through D4 to class 2, K7 to the corridor"), G, 5, { { 2600, 2100 }, { 2400, 1700 }, { 2400, 1450 }, { 1800, 1100 }, { 1400, 1100 } }, G, false },
+			{ TEXT("the corridor through K8 into class 4"), G, 3, { { 1400, 1100 }, { 1400, 1700 }, { 1800, 1700 } }, G, false },
+			{ TEXT("class 4 out through E3 and down its steps"), G, 4, { { 1800, 1700 }, { 2600, 2100 }, { 2880, 2090 }, { 2880, 1820 } }, Yd, false },
+			{ TEXT("held by E3's deck rail"), G, 2, { { 2880, 2090 }, { 3100, 2090 } }, G, true },
+		};
+		static const FScLeg WalkRooms[] = {
+			{ TEXT("E1 and S1 shut: the corridor, the office through K1, D1 to the staff room, D2 to class 1, K3"), G, 8, { { 1400, 200 }, { 1000, 200 }, { 300, 250 }, { 300, 550 }, { 800, 700 }, { 800, 950 }, { 1000, 1100 }, { 1400, 1100 } }, G, false },
+			{ TEXT("the toilets through K5 and K6, one at a time"), G, 6, { { 1400, 200 }, { 2000, 200 }, { 1400, 200 }, { 1400, 600 }, { 2000, 600 }, { 1400, 600 } }, G, false },
+			{ TEXT("held by the wall between the toilets"), G, 2, { { 2000, 300 }, { 2000, 520 } }, G, true },
+		};
+		static const FScLeg WalkBasement[] = {
+			{ TEXT("S1 shut: down S2 from the yard behind the school"), Yd, 2, { { 2900, 2690 }, { 2900, 2100 } }, B, false },
+			{ TEXT("in at E4, the archive, D6 to the workshop, K11 to the basement corridor"), B, 6, { { 2900, 2100 }, { 2600, 2100 }, { 2400, 1700 }, { 2400, 1450 }, { 1800, 1400 }, { 1400, 1400 } }, B, false },
+			{ TEXT("the storage through K9, D5 to the boiler room, K10 back"), B, 6, { { 1400, 1400 }, { 1000, 1400 }, { 300, 1450 }, { 300, 1750 }, { 1000, 1700 }, { 1400, 1700 } }, B, false },
+			{ TEXT("held by the basement's south wall"), B, 2, { { 1400, 1400 }, { 1400, 1000 } }, B, true },
+			{ TEXT("the archive through K12, out E4 and up S2 to the yard"), B, 5, { { 1400, 1700 }, { 1800, 1700 }, { 2600, 2100 }, { 2900, 2100 }, { 2900, 2690 } }, Yd, false },
+		};
+		static const FScLeg WalkOutside[] = {
+			{ TEXT("the way round: west yard, behind the school, the east yard"), Yd, 3, { { -320, 2100 }, { -300, 2600 }, { 2900, 2690 } }, Yd, false },
+			{ TEXT("held by the rail of a light well"), Yd, 2, { { -320, 1800 }, { -40, 1800 } }, Yd, true },
+		};
+		const auto Walk = [this, ScRoad, ScPlan, ScState, ScFloor, StandAt](const TCHAR* Title, TConstArrayView<FScLeg> Legs)
+		{
+			if (!S47TownSites::ModelsUp().Contains(TEXT("school"))) { Tell(false, FString::Printf(TEXT("%s: %s"), Title, *ScState())); return; }
+			StandAt(ScRoad(Legs[0].Pts[0][0], Legs[0].Pts[0][1]), ScRoad(Legs[0].Pts[1][0], Legs[0].Pts[1][1]), 15, 16, [this, Title, Legs, ScRoad, ScPlan, ScFloor, ScState]
+			{
+				struct FRun { int32 Leg = 0, Pt = 0, Bad = 0; double T = 0, Limit = 0; FString Said; TFunction<void()> Tick; };
+				const TSharedRef<FRun> Run = MakeShared<FRun>();
+				const TWeakPtr<FRun> Weak = Run;
+				Run->Tick = [this, Weak, Title, Legs, ScRoad, ScPlan, ScFloor, ScState]
+				{
+					const TSharedPtr<FRun> R = Weak.Pin();
+					AS47Walker* P = M ? M->Player.Get() : nullptr;
+					if (!R || !P) return;
+					const auto World = [ScRoad](double Px, double Py) { const FVector Or = S47Legs::ORIGINS(TEXT("road")); const FVector2D Rd = ScRoad(Px, Py); return FVector2D(Or.X + Rd.X, Or.Z + Rd.Y); };
+					const double Ground = ScFloor();
+					if (!FMath::IsFinite(Ground))
+					{
+						// (the school is not seated under the walker yet: wait for it, a quarter minute at most)
+						R->T += .1;
+						if (R->T > 15) { P->TestMove.Reset(); P->bTestRun = false; Tell(false, FString::Printf(TEXT("%s: the school's floors are not laid (%s)"), Title, *ScState())); return; }
+						After(.1, [R] { if (R->Tick) R->Tick(); });
+						return;
+					}
+					if (R->Leg >= Legs.Num())
+					{
+						P->TestMove.Reset(); P->bTestRun = false;
+						const FString Text = FString::Printf(TEXT("SCHOOL-WALK %s: %s. %s"), Title, R->Bad ? TEXT("FAIL") : TEXT("PASS"), *R->Said);
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: %s"), *Text);
+						Tell(R->Bad == 0, Text.Left(400), 14);
+						return;
+					}
+					const FScLeg& L = Legs[R->Leg];
+					const FScLeg* Lp = &L;   // (a static row: kept for the leg's end)
+					if (R->Pt == 0)
+					{
+						const FVector2D From = World(L.Pts[0][0], L.Pts[0][1]), To = World(L.Pts[1][0], L.Pts[1][1]);
+						P->FloorY = Ground + L.Feet0;
+						P->Place(From.X, From.Y, S47TownDevLocal::YawToward(From, To));
+						R->Pt = 1; R->T = 0; R->Limit = FVector2D::Distance(From, To) / 1.4 + 3;
+					}
+					const FVector2D To = World(L.Pts[R->Pt][0], L.Pts[R->Pt][1]);
+					const double Dx = To.X - P->Pos.X, Dz = To.Y - P->Pos.Z, D = FMath::Sqrt(Dx * Dx + Dz * Dz);
+					R->T += .1;
+					if (D < .3 && R->Pt + 1 < L.N)
+					{
+						const FVector2D Next = World(L.Pts[R->Pt + 1][0], L.Pts[R->Pt + 1][1]);
+						R->Limit = FVector2D::Distance(To, Next) / 1.4 + 3; R->T = 0; ++R->Pt;
+					}
+					else if (D < .3 || R->T > R->Limit)
+					{
+						// the leg ends: settled a moment, then where it got to and on which floor
+						P->TestMove.Reset();
+						After(.6, [this, R, Lp, World, ScPlan, ScFloor]
+						{
+							const FScLeg& L = *Lp;
+							AS47Walker* Pw = M ? M->Player.Get() : nullptr;
+							if (!Pw) return;
+							const FVector Ow = S47Legs::ORIGINS(TEXT("road"));
+							const FVector2D Last = World(L.Pts[L.N - 1][0], L.Pts[L.N - 1][1]);
+							const double Off = FVector2D::Distance(Last, FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - ScFloor();
+							const FVector2D At = ScPlan(Pw->Pos.X - Ow.X, Pw->Pos.Z - Ow.Z);
+							const bool bOk = L.bHold ? Off > .45 && FMath::Abs(Rel - L.Feet0) < .2 : Off < .5 && FMath::Abs(Rel - L.Want) < .2;
+							R->Bad += bOk ? 0 : 1;
+							R->Said += FString::Printf(TEXT("%s%s %s"), R->Said.IsEmpty() ? TEXT("") : TEXT("; "), bOk ? TEXT("PASS") : TEXT("FAIL"), L.Name);
+							UE_LOG(LogS47TownDev, Display, TEXT("S47: school walk: %s %s: at plan %.0f %.0f, floor %+.2f (%s %+.2f), %.2f m from its last point"),
+								bOk ? TEXT("PASS") : TEXT("FAIL"), L.Name, At.X, At.Y, Rel, L.bHold ? TEXT("held, on") : TEXT("want"), L.bHold ? L.Feet0 : L.Want, Off);
+							++R->Leg; R->Pt = 0; R->T = 0;
+							if (R->Tick) R->Tick();
+						});
+						return;
+					}
+					P->Yaw = FMath::Atan2(-Dx, -Dz); P->TestMove = FVector2D(0, -1); P->bTestRun = false;
+					After(.1, [R] { if (R->Tick) R->Tick(); });
+				};
+				Run->Tick();
+			});
+		};
+		E.AddFreeform(School, TEXT("School walk: the front door, S1 down and up, the stair well's rail"), TEXT("15:00, the walker itself: in at E1, the corridor, S1 to the basement corridor and back, held by the well's rail, out again"), [Walk] { Walk(TEXT("E1, S1"), MakeArrayView(WalkFront)); });
+		E.AddFreeform(School, TEXT("School walk: E1 and S1 shut, the west wing"), TEXT("15:00, the walker itself: in at E2, class 3, K4, the corridor, K3, class 1, D3 and out E2 again"), [Walk] { Walk(TEXT("west wing, E1 and S1 shut"), MakeArrayView(WalkWest)); });
+		E.AddFreeform(School, TEXT("School walk: E1 and S1 shut, the east wing"), TEXT("15:00, the walker itself: in at E3, class 4, D4, class 2, K7, the corridor, K8 and out E3 again, held by the deck's rail"), [Walk] { Walk(TEXT("east wing, E1 and S1 shut"), MakeArrayView(WalkEast)); });
+		E.AddFreeform(School, TEXT("School walk: E1 and S1 shut, the office, the staff room and the toilets"), TEXT("15:00, the walker itself: K1, D1, D2 and K3 through the office, the staff room and class 1; K5 and K6; held by the toilets' wall"), [Walk] { Walk(TEXT("office, staff room, toilets"), MakeArrayView(WalkRooms)); });
+		E.AddFreeform(School, TEXT("School walk: S1 shut, the basement by S2 and E4"), TEXT("15:00, the walker itself: down S2, in at E4, the archive, D6, the workshop, K11, K9, D5, K10, K12 and up S2 again, held by the south wall"), [Walk] { Walk(TEXT("basement by S2, S1 shut"), MakeArrayView(WalkBasement)); });
+		E.AddFreeform(School, TEXT("School walk: the way round outside"), TEXT("15:00, the walker itself: the west yard, behind the school and the east yard (the outside way round), held by a light well's rail"), [Walk] { Walk(TEXT("outside way round"), MakeArrayView(WalkOutside)); });
+		// The hiding places (the plan's H marks: the bookcase screens, the closets and teachers' kneeholes in the classrooms, the staff
+		// room's nook and the basement's shelves and boiler) at 22:00, in turn: put there on their floor (low where one crouches), looking
+		// toward the corridor, a picture of each; PASS where the walker stands within 0.35 m of it on its floor.
+		struct FScHide { const TCHAR* Id; const TCHAR* Room; double X, Y, Floor; const TCHAR* How; const TCHAR* What; };
+		static const FScHide Hides[] = {
+			{ TEXT("H1"), TEXT("class 1"), 775, 1150, G, TEXT("stand"), TEXT("between the staggered bookcases") },
+			{ TEXT("H2"), TEXT("class 1"), 870, 1495, G, TEXT("crouch"), TEXT("under the teacher's desk") },
+			{ TEXT("H3"), TEXT("class 1"), 1156, 870, G, TEXT("stand"), TEXT("in the coat closet") },
+			{ TEXT("H4"), TEXT("class 2"), 2025, 1150, G, TEXT("stand"), TEXT("between the staggered bookcases") },
+			{ TEXT("H5"), TEXT("class 2"), 1930, 1495, G, TEXT("crouch"), TEXT("under the teacher's desk") },
+			{ TEXT("H6"), TEXT("class 2"), 1644, 870, G, TEXT("stand"), TEXT("in the coat closet") },
+			{ TEXT("H7"), TEXT("class 3"), 280, 2050, G, TEXT("stand"), TEXT("between the bookcases by E2") },
+			{ TEXT("H8"), TEXT("class 3"), 1045, 2220, G, TEXT("crouch"), TEXT("under the teacher's desk") },
+			{ TEXT("H9"), TEXT("class 4"), 2520, 2050, G, TEXT("stand"), TEXT("between the bookcases by E3") },
+			{ TEXT("H10"), TEXT("class 4"), 1755, 2220, G, TEXT("crouch"), TEXT("under the teacher's desk") },
+			{ TEXT("H11"), TEXT("staff room"), 1040, 700, G, TEXT("stand"), TEXT("the cloak nook behind the lockers") },
+			{ TEXT("H12"), TEXT("storage"), 740, 1390, B, TEXT("stand"), TEXT("between the two shelf rows") },
+			{ TEXT("H13"), TEXT("boiler room"), 90, 2300, B, TEXT("stand"), TEXT("the gap behind the boiler") },
+			{ TEXT("H14"), TEXT("workshop"), 2120, 1520, B, TEXT("stand"), TEXT("behind the free shelf") },
+			{ TEXT("H15"), TEXT("archive"), 2100, 2050, B, TEXT("stand"), TEXT("between the staggered document shelves") },
+		};
+		E.AddFreeform(School, TEXT("School: each hiding place at night"), TEXT("22:00: H1-H3 class 1, H4-H6 class 2, H7-H8 class 3, H9-H10 class 4, H11 the staff room's nook, H12 the storage, H13 the boiler, H14 the workshop, H15 the archive"), [this, ScRoad, ScPlan, ScState, ScFloor, StandAt, Pictured]
+		{
+			if (!S47TownSites::ModelsUp().Contains(TEXT("school"))) { Tell(false, FString::Printf(TEXT("the hiding places: %s"), *ScState())); return; }
+			StandAt(ScRoad(1560, -450), ScRoad(1400, 0), 22, 23, [this, ScRoad, ScPlan, ScState, ScFloor, Pictured]
+			{
+				struct FRun { int32 I = 0, Bad = 0, Waited = 0; FString Said; TFunction<void()> Next; };
+				const TSharedRef<FRun> Run = MakeShared<FRun>();
+				const TWeakPtr<FRun> Weak = Run;
+				Run->Next = [this, Weak, ScRoad, ScPlan, ScState, ScFloor, Pictured]
+				{
+					const TSharedPtr<FRun> R = Weak.Pin();
+					AS47Walker* P = M ? M->Player.Get() : nullptr;
+					if (!R || !P) return;
+					const double Ground = ScFloor();
+					if (!FMath::IsFinite(Ground))
+					{
+						// (not seated under the walker yet: wait for it, a quarter minute at most)
+						if (++R->Waited > 150) { Tell(false, FString::Printf(TEXT("the hiding places: the school's floors are not laid (%s)"), *ScState())); return; }
+						After(.1, [R] { if (R->Next) R->Next(); });
+						return;
+					}
+					if (R->I >= UE_ARRAY_COUNT(Hides))
+					{
+						P->SetCrouch(false);
+						const FString Text = FString::Printf(TEXT("SCHOOL-HIDES: %s. %s"), R->Bad ? TEXT("FAIL") : TEXT("PASS"), *R->Said);
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: %s"), *Text);
+						Tell(R->Bad == 0, Text.Left(400), 14);
+						return;
+					}
+					const FScHide& H = Hides[R->I];
+					const FVector O = S47Legs::ORIGINS(TEXT("road"));
+					const FVector2D Rd = ScRoad(H.X, H.Y), Look = ScRoad(1400, H.Y);
+					P->SetCrouch(FCString::Strcmp(H.How, TEXT("crouch")) == 0);
+					P->FloorY = Ground + H.Floor;
+					P->Place(O.X + Rd.X, O.Z + Rd.Y, S47TownDevLocal::YawToward(Rd, Look));
+					const FScHide* Hp = &H;   // (a static row)
+					After(.8, [this, R, Hp, O, Rd, ScPlan, ScFloor, Pictured]
+					{
+						const FScHide& H = *Hp;
+						AS47Walker* Pw = M ? M->Player.Get() : nullptr;
+						if (!Pw) return;
+						const double Off = FVector2D::Distance(FVector2D(O.X + Rd.X, O.Z + Rd.Y), FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - ScFloor();
+						const bool bOk = Off < .35 && FMath::Abs(Rel - H.Floor) < .15;
+						const FVector2D At = ScPlan(Pw->Pos.X - O.X, Pw->Pos.Z - O.Z);
+						R->Bad += bOk ? 0 : 1;
+						R->Said += FString::Printf(TEXT("%s%s %s"), R->Said.IsEmpty() ? TEXT("") : TEXT("; "), bOk ? TEXT("PASS") : TEXT("FAIL"), H.Id);
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: school hide %s %s (%s, %s, %s): at plan %.0f %.0f, %.2f m off, floor %+.2f (want %+.2f)"), bOk ? TEXT("PASS") : TEXT("FAIL"), H.Id, H.Room, H.What, H.How, At.X, At.Y, Off, Rel, H.Floor);
+						Pictured(*FString::Printf(TEXT("school-hide-%s"), H.Id), .2f);
+						++R->I;
+						After(1.0, [R] { if (R->Next) R->Next(); });
+					});
+				};
+				Run->Next();
+			});
+		});
+	}
 	E.AddFreeform(Group, TEXT("Temp boxes: the town on the survey sheet"), TEXT("stands in the middle of Caliche and opens the map close in: the three boxes in ink with their names"), [this, StandAt, Pictured]
 	{
 		StandAt(FVector2D(0, 2090), FVector2D(0, 2200), 10, 16, [this, Pictured]

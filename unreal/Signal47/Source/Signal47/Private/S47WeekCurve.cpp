@@ -24,6 +24,19 @@ namespace S47WeekCurveLocal
   TEXT("WEEK-CURVE-20261122 (Tom 22 Nov 20:50 took the recommendation: on): takings outdoors from night 8, under a roof or at SARO from night 15; the service yard from day 8, the lit room from day 15; a refused taking owes the night its relief. 0 = as Tom decided 16-18 Nov."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47WeekCurveScreen(TEXT("s47.loop.WeekCurveScreen"),1,
   TEXT("WEEK-CURVE-20261122 (Tom 22 Nov 20:50: yes): the tall one at the screen's edge more often each week (1/8, 0.18, 0.25, 0.3). 0 = one night in eight."),ECVF_Default);
+ // LOOP-CURVE-20261123 (S47WeekCurve.h)
+ TAutoConsoleVariable<float> CVarS47FieldVisitHours(TEXT("s47.loop.FieldVisitHours"),1.5f,
+  TEXT("LOOP-CURVE-20261123 (proof30 of 0.9.193: week 4's field visits in Caliche's street held the ground 22:00-01:00 and never resolved): a field visit that has not taken the player lets go after this many hours of the clock. 0 = the three hours of FS47FarmSite::MaxVisitHours."),ECVF_Default);
+ TAutoConsoleVariable<int32> CVarS47WeekRise(TEXT("s47.loop.WeekRise"),1,
+  TEXT("LOOP-CURVE-20261123: unease three a night on most second-week nights; the lull fill sooner and more often in weeks 3-4 (60 min/3, 45 min/4) and a stronger thing at the player first from week 3. 0 = as WEEK-CURVE-20261122 left it."),ECVF_Default);
+ TAutoConsoleVariable<int32> CVarS47WeekRiseQuiet(TEXT("s47.loop.WeekRiseQuiet"),1,
+  TEXT("LOOP-CURVE-20261123: the director's small budget one fewer a day in weeks 3-4 (never under two): fewer filler small sounds late. 0 = as drawn."),ECVF_Default);
+ constexpr double LullW3=60.,LullW4=45.;constexpr int32 LullMostW3=3,LullMostW4=4,MinorFloor=2;
+ constexpr float Week2Third=.2f;
+ double LullMinutesWith(bool bRise,int32 Night,double Usual){const int32 W=S47NightTiers::WeekOf(Night);return !bRise||W<3?Usual:FMath::Min(Usual,W>=4?LullW4:LullW3);}
+ int32 LullMaxWith(bool bRise,int32 Night,int32 Usual){const int32 W=S47NightTiers::WeekOf(Night);return !bRise||W<3?Usual:FMath::Max(Usual,W>=4?LullMostW4:LullMostW3);}
+ bool LullStrongWith(bool bRise,int32 Night,bool bCalm){return bRise&&!bCalm&&S47NightTiers::WeekOf(Night)>=3;}
+ int32 MinorBudgetWith(bool bQuiet,int32 Day,int32 Usual){return !bQuiet||S47NightTiers::WeekOf(Day)<3||Usual<=MinorFloor?Usual:FMath::Max(MinorFloor,Usual-1);}
  constexpr uint32 SaltHours=0x57435548u; // "WCUH"
  // A refused taking's line at most once in this many seconds of the clock (some callers ask the gate every tick: the empty car), and
  // its relief once a night (a meeting refused at its start shows nothing; the ones refused on the way have their own end as well).
@@ -41,6 +54,13 @@ namespace S47WeekCurveLocal
   if(Night<S47WeekCurve::CountyTakeFrom)return 2;
   if(Night<S47WeekCurve::StrongFrom)return Many>.5f?3:2;
   return 3;
+ }
+ // LOOP-CURVE-20261123 (s47.loop.WeekRise): the second week three on most nights (proof30: its unease wanted 2.4 a night against week
+ // 1's 2.0 and its extras); a calm night and the other weeks as above.
+ int32 UneaseWantRiseWith(bool bRise,int32 Night,float Many,bool bCalm)
+ {
+  if(bRise&&!bCalm&&Night>=S47WeekCurve::CountyTakeFrom&&Night<S47WeekCurve::StrongFrom)return Many>Week2Third?3:2;
+  return UneaseWantWith(Night,Many,bCalm);
  }
  bool HoursWith(bool bOn,int32 Seed,int32 Night,int32 Want,bool bCalm,double FirstHour,TArray<double>& Out)
  {
@@ -113,7 +133,15 @@ namespace S47WeekCurveLocal
 bool S47WeekCurve::On(){return S47WeekCurveLocal::CVarS47WeekCurve.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Gates(){return S47WeekCurveLocal::CVarS47WeekCurveGates.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Screen(){return S47WeekCurveLocal::CVarS47WeekCurveScreen.GetValueOnAnyThread()!=0;}
-int32 S47WeekCurve::UneaseWant(int32 Night,float Many,bool bCalm){return S47WeekCurveLocal::UneaseWantWith(Night,Many,bCalm);}
+int32 S47WeekCurve::UneaseWant(int32 Night,float Many,bool bCalm){return S47WeekCurveLocal::UneaseWantRiseWith(Rise(),Night,Many,bCalm);} // (LOOP-CURVE-20261123)
+bool S47WeekCurve::Rise(){return S47WeekCurveLocal::CVarS47WeekRise.GetValueOnAnyThread()!=0;}
+bool S47WeekCurve::RiseQuiet(){return S47WeekCurveLocal::CVarS47WeekRiseQuiet.GetValueOnAnyThread()!=0;}
+double S47WeekCurve::FieldVisitHours(){return double(S47WeekCurveLocal::CVarS47FieldVisitHours.GetValueOnAnyThread());}
+double S47WeekCurve::LullMinutesFor(int32 Night,double Usual){return S47WeekCurveLocal::LullMinutesWith(Rise(),Night,Usual);}
+int32 S47WeekCurve::LullMaxFor(int32 Night,int32 Usual){return S47WeekCurveLocal::LullMaxWith(Rise(),Night,Usual);}
+bool S47WeekCurve::LullStrongFirst(int32 Night,bool bCalm){return S47WeekCurveLocal::LullStrongWith(Rise(),Night,bCalm);}
+double S47WeekCurve::FieldVisitUntil(double Start,double Usual,double Hours){return Hours>0.&&FMath::IsFinite(Hours)?FMath::Min(Usual,FMath::Max(0.,Start)+Hours*3600.):Usual;}
+int32 S47WeekCurve::MinorBudgetFor(int32 Day,int32 Usual){return S47WeekCurveLocal::MinorBudgetWith(RiseQuiet(),Day,Usual);}
 bool S47WeekCurve::UneaseHours(int32 Seed,int32 Night,int32 Want,bool bCalm,double FirstHour,TArray<double>& Out){return S47WeekCurveLocal::HoursWith(On(),Seed,Night,Want,bCalm,FirstHour,Out);}
 int32 S47WeekCurve::StrongUneaseFrom(bool bName){return bName&&On()?NameFrom:StrongFrom;}
 int32 S47WeekCurve::FloorFirstNight(){return On()?1:2;}
@@ -183,6 +211,40 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
   }
   const double A1=Sum[1]/N[1],A2=Sum[2]/N[2],A3=Sum[3]/N[3],A4=Sum[4]/N[4];
   Check(bFloor&&bCalmLow&&A1<A2&&A2<A3&&A3<=A4&&UneaseWantWith(1,0.f,false)==2,FString::Printf(TEXT("unease two to three a night, rising by the week (%.2f, %.2f, %.2f, %.2f), a calm night always fewer, the first night two"),A1,A2,A3,A4));
+ }
+ // LOOP-CURVE-20261123 (s47.loop.WeekRise): the second week three on most nights, still under the third; off, the ladder above.
+ {
+  double Sum[5]={0,0,0,0,0},Was2=0;int32 N[5]={0,0,0,0,0};bool bSame=true,bOthers=true,bCaps=true;
+  for(int32 Night=1;Night<=30;++Night)for(const float Many:{0.f,.25f,.5f,.75f,1.f})for(const bool bCalm:{false,true})
+  {
+   const int32 Old=UneaseWantWith(Night,Many,bCalm),New=UneaseWantRiseWith(true,Night,Many,bCalm),Wk=S47NightTiers::WeekOf(Night);
+   bSame&=UneaseWantRiseWith(false,Night,Many,bCalm)==Old;
+   bOthers&=(Wk==2&&!bCalm)||New==Old;
+   bCaps&=New>=Old&&New<=3&&(!bCalm||New<=2);
+   if(!bCalm){Sum[Wk]+=New;++N[Wk];if(Wk==2)Was2+=Old;}
+  }
+  const double A1=Sum[1]/N[1],A2=Sum[2]/N[2],A3=Sum[3]/N[3],A4=Sum[4]/N[4];Was2/=N[2];
+  Check(bSame&&bOthers&&bCaps&&A1<A2&&A2<A3&&A3<=A4&&A2>Was2&&UneaseWantRiseWith(true,9,0.f,false)==2,
+   FString::Printf(TEXT("WeekRise: the second week's unease %.2f a night (was %.2f), under the third's %.2f; the first, third and fourth weeks and a calm night as before; off, the old ladder"),A2,Was2,A3));
+ }
+ // LOOP-CURVE-20261123: the lull sooner and more often late, a stronger one first from week 3, the director's small ones fewer late,
+ // the field visit's own cap; each off as before, week 1 and 2 as before.
+ {
+  bool bOff=true,bEarly=true,bLadder=true;double PrevMin=1e9;int32 PrevMax=-1;
+  for(int32 Night=1;Night<=30;++Night)
+  {
+   const int32 Wk=S47NightTiers::WeekOf(Night);
+   const double Min=LullMinutesWith(true,Night,75.);const int32 Most=LullMaxWith(true,Night,2);
+   bOff&=LullMinutesWith(false,Night,75.)==75.&&LullMaxWith(false,Night,2)==2&&!LullStrongWith(false,Night,false)&&MinorBudgetWith(false,Night,4)==4&&MinorBudgetWith(false,Night,3)==3;
+   bEarly&=Wk>=3||(Min==75.&&Most==2&&!LullStrongWith(true,Night,false)&&MinorBudgetWith(true,Night,3)==3&&MinorBudgetWith(true,Night,4)==4);
+   bLadder&=Min<=PrevMin&&Most>=PrevMax&&!LullStrongWith(true,Night,true)&&(Wk<3||(LullStrongWith(true,Night,false)&&MinorBudgetWith(true,Night,4)==3&&MinorBudgetWith(true,Night,3)==2&&MinorBudgetWith(true,Night,2)==2&&MinorBudgetWith(true,Night,1)==1));
+   PrevMin=Min;PrevMax=Most;
+  }
+  Check(bOff&&bEarly&&bLadder&&LullMinutesWith(true,16,75.)==60.&&LullMaxWith(true,16,2)==3&&LullMinutesWith(true,22,75.)==45.&&LullMaxWith(true,22,2)==4,
+   TEXT("WeekRise: the lull 75 min and two a night in weeks 1-2, 60 and three in week 3, 45 and four in week 4, never later or fewer than the night before; a stronger one first from week 3 (never on a calm night); the director's small budget one fewer in weeks 3-4, never under two; off, all as before"));
+  const double Start=22*3600.,Usual=25*3600.;
+  Check(FieldVisitUntil(Start,Usual,1.5)==Start+1.5*3600.&&FieldVisitUntil(Start,Usual,0.)==Usual&&FieldVisitUntil(Start,Usual,-1.)==Usual&&FieldVisitUntil(Start,Usual,5.)==Usual&&FieldVisitUntil(Start,Start+600.,1.5)==Start+600.,
+   TEXT("FieldVisitHours: a field visit over 1.5 hours after it began, or by its own deadline if sooner (dawn); 0 the three hours as before"));
  }
  // Their hours in the first week: ascending, at least 45 minutes apart, the second in SARO's hole (00:00 to 02:00), a calm one there too.
  {

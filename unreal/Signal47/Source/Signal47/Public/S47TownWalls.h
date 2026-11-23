@@ -34,7 +34,29 @@ namespace S47TownKit
 		FName Module = NAME_None;
 		bool bSolid = true;          // the view, the camera's sight and a use ray stop on it (QueryOnly); the walker is held by plan colliders
 		bool bShadow = true;
+		// PCG-LOOK-20261123: a world-aligned material for the cube (FKitSurface; empty: the flat Colour, as before). It reads its maps from
+		// where the box stands, so a stretched cube keeps the map's own size in metres; Colour is then its tint over the map's own mean
+		// colour, FootY (three metres) the foot of its splash band where the material has one ("FootCm").
+		FString Surface;
+		uint32 SurfaceMean = 0;
+		double FootY = 0;
 	};
+
+	/** PCG-LOOK-20261123: a world-aligned material committed in the game (and always cooked): its object path and the mean colour of
+	 *  its maps (sRGB), so that a style's colour can be given as the colour it should look. */
+	struct FKitSurface
+	{
+		FString Path;
+		uint32 Mean = 0xa0a0a0;
+		bool IsSet() const { return !Path.IsEmpty(); }
+	};
+	/** A style's surface: Str "<Key>" the material's object path, "<Key>_mean" its maps' mean colour (else the kit's own table for the
+	 *  farm's world materials, else grey). Unset when the style gives none or s47.townmap.Surfaces is 0 (the flat boxes, as before). */
+	SIGNAL47_API FKitSurface SurfaceOf(const FS47MapStyle* S, const TCHAR* Key);
+	/** Boxes[From..] whose Module is one of Modules get Surface and FootY (and with bTint, Colour = Tint). Returns how many. */
+	SIGNAL47_API int32 Dress(TArray<FKitBox>& Boxes, int32 From, const TArray<FName>& Modules, const FKitSurface& Surface, double FootY, uint32 Tint = 0, bool bTint = false);
+	/** A colour a little apart per id (seven steps from 0.94 to 1.06 by the fixed seed): one tint for a whole wall or building. */
+	SIGNAL47_API uint32 IdTint(uint32 Colour, const FString& Id);
 
 	/** A part that moves (a gate's or a door's leaf): drawn shut (Box, its along axis across the opening, from the hinge) or open
 	 *  (turned about the hinge so that its along axis is OpenDir), switched by SetOpen. */
@@ -56,6 +78,24 @@ namespace S47TownKit
 		TArray<FKitLeaf> Leaves;
 		void Add(const FKitBox& B) { Boxes.Add(B); }
 	};
+
+	/** PCG-LOOK-20261123: a warm lamp of the place (a porch lamp at an exterior door, a post lamp at a stair's end), three metres.
+	 *  bLight: it has a dynamic point light (the place keeps to s47.townmap.LampBudget of them, none casts a shadow); else only its glow. */
+	struct FKitLamp
+	{
+		FString Id, Owner;
+		FVector At = FVector::ZeroVector;     // the bulb
+		float Lumens = 220.f;
+		double Reach = 7.0;
+		double From = 19.0, To = 25.0;        // lit from .. to o'clock (past midnight as 24 + hours)
+		bool bLight = true;
+	};
+	/** Make (or make anew) a place's lamps in Web: a point light each that has bLight (warm, Lumens, Reach, no shadow), and a small
+	 *  glow sprite on every bulb (M_WebGlow, as S47TownSites' porch halos), all hidden until lit: once a second the game's clock (From
+	 *  .. To) and the area (road or diner, as S47TownSites::StepLamps) switch them. Returns the number of point lights made. */
+	SIGNAL47_API int32 MakeLamps(AS47Web* Web, const FS47TownPlan& Plan, const TArray<FKitLamp>& Lamps);
+	/** How many of a place's lamps are lit now (-1: none made). */
+	SIGNAL47_API int32 LampsLit(const FString& Place);
 
 	/** A colour shaded by a fixed seed (wear): one of three shades, 0.9, 1 and 1.07 of it, so the instance buckets stay few. */
 	SIGNAL47_API uint32 Shade(uint32 Colour, uint32 Seed);
@@ -115,6 +155,10 @@ namespace S47TownWalls
 	/** One wall into the plan (colliders, zones, doors, links, hides) and its parts into Draw (may be null). False: the wall fails
 	 *  (fewer than two points, zero length); a skipped opening is a Plan.Fail but the wall still stands. */
 	SIGNAL47_API bool BuildWall(FS47TownPlan& Plan, const FS47MapWall& W, S47TownKit::FKitDraw* Draw);
+	/** PCG-LOOK-20261123: the parts BuildWall added to Draw (Boxes[From..], Leaves[LeafFrom..]) dressed in the wall style's surfaces:
+	 *  "surface" on an adobe or stone body and cap (one tint per id, the splash band from the wall's foot), on a picket's wood; a gate's
+	 *  leaf in "trim_surface" (else the "gate" style's surface). Returns how many parts. Nothing without surfaces (the flat boxes). */
+	SIGNAL47_API int32 DressWall(const FS47TownPlan& Plan, const FS47MapWall& W, S47TownKit::FKitDraw& Draw, int32 From, int32 LeafFrom);
 	/** The tool (registered at S47TownMap::Walls): every map wall, then the draw. */
 	SIGNAL47_API bool Run(FS47TownPlan& Plan, AS47Web* Web);
 

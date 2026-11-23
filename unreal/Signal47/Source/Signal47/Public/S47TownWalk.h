@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "S47TownMap.h"
+#include "S47TownWalls.h"
 
 class AS47Web;
 
@@ -30,6 +31,9 @@ class AS47Web;
 //   hides      every building has a hide of its own or one within 25 m
 //   wall_exit  a closed wall has an opening; every wall opening has its walk door or gap
 //   connected  every lot, terrace and building is on the walk graph from the roads (links, stairs, lots on their road, doors on their front)
+//
+//   4. lamps      (PCG-LOOK-20261123) with a web: PlanLamps, their fixtures drawn (S47TownKit owner "lamps") and their lights made
+//                 (S47TownKit::MakeLamps: warm, dim, no shadows, at most s47.townmap.LampBudget point lights, lit by the clock).
 namespace S47TownWalk
 {
 	struct FRuleResult
@@ -54,6 +58,13 @@ namespace S47TownWalk
 	SIGNAL47_API bool Run(FS47TownPlan& Plan, AS47Web* Web);
 	/** A door shut or open: the plan door's collider is switched (an always-open gap has none). False: no such door, or no walk area. */
 	SIGNAL47_API bool SetDoorOpen(const FS47TownPlan& Plan, AS47Web* Web, const FString& DoorId, bool bOpen);
+
+	/** PCG-LOOK-20261123, the "lit" rule made real: the place's lamps, in this order of need: a porch lamp over each building's front
+	 *  door (its style's "lit" 0: none), a post lamp at each stair end on a terrace or lot (the plaza and the benches), one beside each
+	 *  gate in a solid wall, then a smaller lamp over each back door. A lamp within 4.5 m of an earlier one is left out (one pool, not
+	 *  two). The first Budget have a point light; the others only their bulb's glow. Their fixtures (a housing and a bulb, a post) go
+	 *  into Draw (may be null). Pure: the walk tool makes them (S47TownKit::MakeLamps) when it has a web. */
+	SIGNAL47_API TArray<S47TownKit::FKitLamp> PlanLamps(const FS47TownPlan& Plan, int32 Budget, S47TownKit::FKitDraw* Draw);
 
 	/** Self-tests (pure, no engine objects: rules, hides, gather with no web, a feature-off run). Lines "PASS/FAIL TOWNWALK: ...". Console s47.townmap.WalkTest. */
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

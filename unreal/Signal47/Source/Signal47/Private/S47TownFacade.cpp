@@ -538,12 +538,53 @@ namespace S47TownFacade
 		return true;
 	}
 
+	int32 DressBuilding(const FS47TownPlan& Plan, const FS47MapBuilding& B, S47TownKit::FKitDraw& Draw, int32 From, int32 LeafFrom)
+	{
+		using namespace S47TownKit;
+		if (!B.Remodel.IsEmpty() || B.Footprint.Num() < 3) return 0;
+		const FS47MapStyle* M = Plan.Style(TEXT("buildings"), B.Style.IsEmpty() ? FString(TEXT("adobe_flat")) : B.Style);
+		const FKitSurface Body = SurfaceOf(M, TEXT("surface"));
+		const FKitSurface Trim = SurfaceOf(M, TEXT("trim_surface"));
+		FKitSurface Roof = SurfaceOf(M, TEXT("roof_surface"));
+		if (!Roof.IsSet()) Roof = Body;
+		if (!Body.IsSet() && !Trim.IsSet()) return 0;
+		const FStyle St = Style(Plan, B.Style);
+		// the splash band from where it stands: its level, else the lowest ground under it (the plinth stands down to there)
+		FVector2D C(0, 0); for (const FVector2D& Q : B.Footprint) C += Q; C /= B.Footprint.Num();
+		double Foot = Plan.GroundY(C.X, C.Y);
+		for (const FVector2D& Q : B.Footprint) Foot = FMath::Min(Foot, Plan.GroundY(Q.X, Q.Y));
+		if (!B.On.IsEmpty()) { const double Y = Plan.OnY(B.On, C.X, C.Y); if (FMath::IsFinite(Y)) Foot = Y; }
+		int32 N = 0;
+		// the walls, corners, buttresses and parapets in one tint per building (a little apart per id); the stucco's panels keep their shade
+		N += Dress(Draw.Boxes, From, { TEXT("AdobeFacadeWall"), TEXT("StuccoFacadeWall"), TEXT("AdobeCorner"), TEXT("StuccoCorner"), TEXT("Buttress"), TEXT("Parapet") },
+			Body, Foot, IdTint(St.Wall, B.Id), true);
+		N += Dress(Draw.Boxes, From, { TEXT("Plaster") }, Body, Foot);
+		N += Dress(Draw.Boxes, From, { TEXT("Plinth"), TEXT("Step"), TEXT("BaseBand") }, Body, Foot, IdTint(St.Plinth_, B.Id), true);
+		N += Dress(Draw.Boxes, From, { TEXT("Roof") }, Roof, Foot);
+		N += Dress(Draw.Boxes, From, { TEXT("Lintel"), TEXT("Sill"), TEXT("Viga"), TEXT("Canale"), TEXT("Cornice"), TEXT("Boards") }, Trim, Foot);
+		if (Trim.IsSet())
+			for (int32 I = FMath::Max(LeafFrom, 0); I < Draw.Leaves.Num(); ++I)
+			{
+				FKitBox& L = Draw.Leaves[I].Box;
+				if (L.Module != FName(TEXT("DoorLeaf"))) continue;
+				L.Surface = Trim.Path; L.SurfaceMean = Trim.Mean; L.FootY = Foot; ++N;
+			}
+		return N;
+	}
+
 	bool Run(FS47TownPlan& Plan, AS47Web* Web)
 	{
 		S47TownKit::FKitDraw Draw;
 		bool bOk = true;
-		for (const FS47MapBuilding& B : Plan.Map.Buildings) bOk &= BuildBuilding(Plan, B, &Draw);
+		int32 Dressed = 0;
+		for (const FS47MapBuilding& B : Plan.Map.Buildings)
+		{
+			const int32 From = Draw.Boxes.Num(), LeafFrom = Draw.Leaves.Num();
+			bOk &= BuildBuilding(Plan, B, &Draw);
+			Dressed += DressBuilding(Plan, B, Draw, From, LeafFrom);
+		}
 		const int32 N = S47TownKit::Draw(Web, Plan, TEXT("facade"), Draw);
+		if (Dressed) UE_LOG(LogS47TownFacade, Display, TEXT("S47 TOWNMAP: %s facade: %d parts wear their style's surfaces"), *Plan.Map.Place, Dressed);
 		UE_LOG(LogS47TownFacade, Display, TEXT("S47 TOWNMAP: %s facade: %d buildings, %d parts and %d leaves planned, %d drawn%s"), *Plan.Map.Place, Plan.Map.Buildings.Num(),
 			Draw.Boxes.Num(), Draw.Leaves.Num(), N, bOk ? TEXT("") : TEXT(" (FAIL: see above)"));
 		return bOk;
