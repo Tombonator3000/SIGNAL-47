@@ -55,6 +55,9 @@
 #include "S47StationInsects.h"
 #include "S47Weather.h"
 #include "S47Flow.h"
+#include "S47Look86.h"
+#include "S47StationLook.h"
+#include "Misc/PackageName.h"
 #include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodel, Log, All);
@@ -87,6 +90,13 @@ static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemod
  TEXT("TOWN-LOOK2-20261119: a rebuilt building's room lights cast shadows only with the player within this many metres of it (inside, at a door or a window; 0: always). Measured 19 Nov: the sheriff's six from the street at noon cost 1.2 ms."));
 static TAutoConsoleVariable<int32> CVarTownRemodelGround(TEXT("s47.TownRemodelGround"), 1,
  TEXT("TOWN-LOOK2-20261119: 1 (default) the rebuilt buildings stand in a strip of the town's gravel and the street lot is moved under the new front; 0 as before. Read when a building stands."));
+// LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the exposure boxes drawn at last, one switch per place (S47TownRemodel.h FLookVolume)
+static TAutoConsoleVariable<int32> CVarPPCinema(TEXT("s47.look.PPCinema"), 1,
+ TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Plaza cinema's exposure box (Config/TownRemodel/_look.json exposure.cinema: the hall +0.3 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (the box has no body and is never drawn). Live."));
+static TAutoConsoleVariable<int32> CVarPPFeed(TEXT("s47.look.PPFeed"), 1,
+ TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Feed & Seed's exposure box (_look.json exposure.feed: the building +0.3 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (never drawn). Live."));
+static TAutoConsoleVariable<int32> CVarPPSheriff(TEXT("s47.look.PPSheriff"), 1,
+ TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the sheriff's substation's exposure box (_look.json exposure.sheriff: the building -0.2 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (never drawn). Live."));
 
 namespace S47TownRemodel
 {
@@ -114,6 +124,9 @@ namespace
  // (NEON-20261119: a sign's halo and spill, fed by the neon glows of its part)
  struct FNeonRt { S47Neon::FSign Sign; TArray<int32> Glows; TWeakObjectPtr<UStaticMeshComponent> Part; };
  struct FFloorRt { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0, Y0 = 0, Y1 = 0; bool bAxisZ = false; };
+ // (LOOK-VOLUMES-20261123: an exposure box: its room ("*" the footprint), its EV, the box, its volume and trim material, and whether it
+ // was given its body last: -1 not yet)
+ struct FExposureRt { FString Room; double Ev = 0; TWeakObjectPtr<UBoxComponent> Box; TWeakObjectPtr<UPostProcessComponent> Pp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; int32 Alive = -1; };
  struct FBuilt
  {
   FPlan Plan;
@@ -143,6 +156,7 @@ namespace
   TWeakObjectPtr<ULocalFogVolumeComponent> Haze; // look2: the night's ground haze round it
   TArray<FNeonRt> Neon;              // NEON-20261119: the halos and spills of its neon signs
   bool bLookLights = false;          // look4: _look.json's light overrides and practicals applied to Plan
+  TArray<FExposureRt> Exposure;      // LOOK-VOLUMES-20261123: its exposure boxes
  };
  TMap<FString, FBuilt> Built;
  TWeakObjectPtr<US47Main> Main;
@@ -156,6 +170,34 @@ namespace
   return D ? Built.Find(D->Id) : nullptr;
  }
  FBuilt* FindOn(const FString& Id) { FBuilt* B = Find(Id); return B && B->bOn ? B : nullptr; }
+
+ // LOOK-VOLUMES-20261123: a room's EV drawn after the tone pass on M_StationLook (display values, about the 2.2nd root of the scene's
+ // light): darker by a gain (white and the mids down together, black stays black), lighter by a gamma through the mid grey (the mids
+ // up, black and white held: nothing blown). Clamped to one EV either way. SkyKeep leaves the sky dome as it came in (make_look.py).
+ struct FTrim { double Gain = 1, Gamma = 1; };
+ constexpr double TrimSkyKeep = 1000, TrimMid = .42, TrimMaxEv = 1;
+ FTrim TrimOf(double Ev)
+ {
+  FTrim T;
+  const double K = FMath::Pow(2.0, FMath::Clamp(FMath::IsFinite(Ev) ? Ev : 0.0, -TrimMaxEv, TrimMaxEv) / 2.2);
+  if (K < 1) T.Gain = K;
+  else if (K > 1) T.Gamma = FMath::Loge(TrimMid) / FMath::Loge(FMath::Min(TrimMid * K, .9));
+  return T;
+ }
+ // M_StationLook, if it is here and keeps the sky (a material built before SkyKeep would grade the star sky: then nothing is drawn)
+ UMaterialInterface* TrimMaterial()
+ {
+  const FString Path(TEXT("/Game/Signal47/Look/M_StationLook.M_StationLook"));
+  if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path))) return nullptr;
+  UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+  float Keep = 0.f;
+  return Mat && Mat->GetScalarParameterValue(FName(TEXT("SkyKeep")), Keep) ? Mat : nullptr;
+ }
+ // The switch for a building's boxes (null: none, as the radio station)
+ TAutoConsoleVariable<int32>* PPSwitch(const FString& Id)
+ {
+  return Id == TEXT("cinema") ? &CVarPPCinema : Id == TEXT("feed") ? &CVarPPFeed : Id == TEXT("sheriff") ? &CVarPPSheriff : nullptr;
+ }
 
  FString MeshPath(const FPlan& P, const FString& Part) { return FString::Printf(TEXT("/Game/TownRemodel/%s%s/%s.%s"), P.bSide ? TEXT("_Forced_") : TEXT(""), P.D->Access, *Part, *Part); }
 
@@ -1261,6 +1303,10 @@ namespace
   }
   // ---- look2: interior exposure (LUMEN.md 3, exposure only: no grade, grain or vignette): _look.json exposure.<building>.<room or *>
   // in EV over the game's own bias, a box per room (or the footprint inset 0.3 m) with a 0.7 m blend. s47.TownRemodelExposure 0: none.
+  // LOOK-VOLUMES-20261123: never drawn until now (the box had no body); with M_StationLook here, the EV is a trim after the tone pass
+  // with the sky kept instead of the bias (no exposure trim: still no grade, grain or vignette), drawn while its place's switch is on
+  // (s47.look.PPCinema, PPFeed, PPSheriff; Update gives the box its body). Without the material the box keeps the bias and stays dead.
+  B.Exposure.Reset();
   if (CVarTownRemodelExposure.GetValueOnGameThread() != 0)
    if (const TSharedPtr<FJsonObject> Ex = S47J::Obj(S47J::Obj(Look(), TEXT("exposure")), *P.Id))
    {
@@ -1281,8 +1327,23 @@ namespace
      UPostProcessComponent* Pp = NewObject<UPostProcessComponent>(W, *FString::Printf(TEXT("TownRemodelExposure_%s_%s"), *P.Id, *Key));
      Pp->SetupAttachment(Box); Pp->bUnbound = false; Pp->bEnabled = true; Pp->Priority = Rm ? 11.f : 10.f; Pp->BlendRadius = 70.f; Pp->BlendWeight = 1.f;
      Pp->Settings.bOverride_AutoExposureBias = true; Pp->Settings.AutoExposureBias = Global + float(Ev);
+     FExposureRt& X = B.Exposure.AddDefaulted_GetRef();
+     X.Room = Key; X.Ev = Ev; X.Box = Box; X.Pp = Pp;
+     const FTrim T = TrimOf(Ev);
+     if (UMaterialInterface* Mat = PPSwitch(P.Id) ? TrimMaterial() : nullptr)
+     {
+      UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Mat, W);
+      Mid->SetVectorParameterValue(TEXT("Gain"), FLinearColor(float(T.Gain), float(T.Gain), float(T.Gain)));
+      Mid->SetVectorParameterValue(TEXT("Gamma"), FLinearColor(float(T.Gamma), float(T.Gamma), float(T.Gamma)));
+      Mid->SetScalarParameterValue(TEXT("SkyKeep"), float(TrimSkyKeep));
+      Pp->Settings.bOverride_AutoExposureBias = false;
+      Pp->Settings.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, Mid));
+      X.Mid = Mid;
+     }
      Pp->RegisterComponent();
-     UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: exposure %+.2f EV in %s (over the game's %.2f)"), *P.Id, Ev, *Key, Global);
+     UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: exposure %+.2f EV in %s (over the game's %.2f)%s"), *P.Id, Ev, *Key, Global,
+      X.Mid.IsValid() ? *FString::Printf(TEXT("; drawn as a trim after the tone pass (gain %.3f, gamma %.3f, SkyKeep %.0f) while %s is 1"), T.Gain, T.Gamma, TrimSkyKeep, LookVolumeCvar(P.Id))
+       : PPSwitch(P.Id) ? TEXT("; M_StationLook with SkyKeep is not here: never drawn, as before") : TEXT("; no switch for this building: never drawn, as before"));
     }
    }
   const int32 Strips = CVarTownRemodelGround.GetValueOnGameThread() ? GroundStrips(W, P, ParentComp) : 0;
@@ -1838,6 +1899,22 @@ void Update(US47Main* M)
   FBuilt& B = Pair.Value;
   if (!B.bOn) continue;
   bAny = true;
+  // LOOK-VOLUMES-20261123: its exposure boxes drawn while their place's switch is on (a body only then; changed on the change only)
+  if (!B.Exposure.IsEmpty())
+  {
+   const TAutoConsoleVariable<int32>* Sw = PPSwitch(B.Plan.Id);
+   const bool bWant = Sw && Sw->GetValueOnGameThread() != 0;
+   for (FExposureRt& X : B.Exposure)
+   {
+    const int32 Alive = bWant && X.Mid.IsValid() && X.Pp.IsValid() ? 1 : 0;
+    if (Alive == X.Alive) continue;
+    X.Alive = Alive;
+    UBoxComponent* Box = X.Box.Get();
+    FS47StationLook::GiveBody(Box, Alive != 0);
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the exposure box in %s %s (%s %d): %+.2f EV, the box %s a body"), *B.Plan.Id, *X.Room,
+     Alive ? TEXT("drawn") : TEXT("not drawn, as before"), LookVolumeCvar(B.Plan.Id), bWant ? 1 : 0, X.Ev, Box && Box->BodyInstance.IsValidBodyInstance() ? TEXT("has") : TEXT("has no"));
+   }
+  }
   // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
   if (!B.bLotMoved && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
@@ -2025,6 +2102,27 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
   // The day's walk inside (S47TownDay): each NPC spot reached from its node in a straight clear line, each edge clear of walls.
   DayCheck(P, Check);
   Lines.Add(FString::Printf(TEXT("town remodel test: %s (contract %s): %d rooms, %d flights, %d landings, %d spots, %d doors tried"), *P.Id, *P.Revision, P.Rooms.Num(), P.Flights.Num(), P.Landings.Num(), P.Spots.Num(), B.Doors.Num()));
+ }
+ // LOOK-VOLUMES-20261123: each exposure box as its switch has it: on, a body, the engine finds its own middle in it (0 cm: the volume
+ // draws there), the sky kept and no exposure bias; off, no body (as before). Its switch turned and turned back: the change follows.
+ Update(M);
+ for (FLookVolume V : LookVolumes(FVector::ZeroVector))
+ {
+  const FS47StationLook::FVolumeState Mid = [&] { FBuilt* B = Find(V.Building); FExposureRt* X = B ? B->Exposure.FindByPredicate([&V](const FExposureRt& E) { return E.Room == V.Room; }) : nullptr;
+   return X ? FS47StationLook::StateOf(X->Pp.Get(), X->Box.Get(), X->Mid.Get(), V.Centre) : FS47StationLook::FVolumeState(); }();
+  Check(V.bAlive == V.bWanted && (V.bAlive ? V.bBody && Mid.bEyeIn && V.SkyKeep >= 100 && !V.bBias : !V.bBody),
+   FString::Printf(TEXT("%s's exposure box in %s (%s %d): drawn %d, a body %d, its middle found in it %d (%.0f cm), SkyKeep %.0f, exposure bias %d"),
+    *V.Building, *V.Room, *V.Cvar, V.bWanted ? 1 : 0, V.bAlive ? 1 : 0, V.bBody ? 1 : 0, Mid.bEyeIn ? 1 : 0, Mid.Distance, V.SkyKeep, V.bBias ? 1 : 0));
+  if (IConsoleVariable* Sw = V.Cvar.IsEmpty() ? nullptr : IConsoleManager::Get().FindConsoleVariable(*V.Cvar))
+  {
+   const int32 Was = Sw->GetInt();
+   Sw->Set(Was ? 0 : 1, ECVF_SetByConsole); Update(M);
+   const bool bTurned = LookVolumes(FVector::ZeroVector).ContainsByPredicate([&V, Was](const FLookVolume& O) { return O.Building == V.Building && O.Room == V.Room && O.bBody == (Was == 0) && O.bAlive == (Was == 0); });
+   Sw->Set(Was, ECVF_SetByConsole); Update(M);
+   const bool bBack = LookVolumes(FVector::ZeroVector).ContainsByPredicate([&V](const FLookVolume& O) { return O.Building == V.Building && O.Room == V.Room && O.bBody == V.bBody && O.bAlive == V.bAlive; });
+   Check(bTurned && bBack, FString::Printf(TEXT("%s's exposure box in %s: %s turned to %d and back, its body follows (%d, %d)"), *V.Building, *V.Room, *V.Cvar, Was ? 0 : 1, bTurned ? 1 : 0, bBack ? 1 : 0));
+  }
+  Lines.Add(FString::Printf(TEXT("town remodel test: look volume %s %s %+.2f EV (gain %.3f, gamma %.3f): %s"), *V.Building, *V.Room, V.Ev, V.Gain, V.Gamma, V.bAlive ? TEXT("drawn") : TEXT("not drawn")));
  }
  Lines.Add(FString::Printf(TEXT("%s town remodel test: %d checks, %d failed"), Bad ? TEXT("FAIL") : TEXT("PASS"), Checks, Bad));
  return Bad == 0;
@@ -2308,6 +2406,39 @@ TArray<FTourView> TourViews()
  return Out;
 }
 
+const TCHAR* LookVolumeCvar(const FString& Building)
+{
+ const TAutoConsoleVariable<int32>* Sw = PPSwitch(Building);
+ return Sw == &CVarPPCinema ? TEXT("s47.look.PPCinema") : Sw == &CVarPPFeed ? TEXT("s47.look.PPFeed") : Sw == &CVarPPSheriff ? TEXT("s47.look.PPSheriff") : TEXT("");
+}
+
+TArray<FLookVolume> LookVolumes(const FVector& EyeUE)
+{
+ TArray<FLookVolume> Out;
+ for (const auto& Pair : Built)
+ {
+  const FBuilt& B = Pair.Value;
+  if (!B.bOn) continue;
+  const TAutoConsoleVariable<int32>* Sw = PPSwitch(B.Plan.Id);
+  for (const FExposureRt& X : B.Exposure)
+  {
+   FLookVolume V;
+   V.Building = B.Plan.Id; V.Room = X.Room; V.Cvar = LookVolumeCvar(B.Plan.Id); V.Ev = X.Ev;
+   const FTrim T = TrimOf(X.Ev);
+   V.Gain = T.Gain; V.Gamma = T.Gamma;
+   V.bWanted = Sw && Sw->GetValueOnGameThread() != 0;
+   V.bAlive = X.Alive == 1;
+   UPostProcessComponent* Pp = X.Pp.Get();
+   const FS47StationLook::FVolumeState St = FS47StationLook::StateOf(Pp, X.Box.Get(), X.Mid.Get(), EyeUE);
+   V.bBody = St.bBody; V.bEyeIn = St.bEyeIn; V.Distance = St.Distance; V.SkyKeep = St.SkyKeep;
+   V.bBias = Pp && Pp->Settings.bOverride_AutoExposureBias;
+   if (const UBoxComponent* Box = X.Box.Get()) V.Centre = Box->GetComponentLocation();
+   Out.Add(V);
+  }
+ }
+ return Out;
+}
+
 bool SelfTest(TArray<FString>& Lines)
 {
  bool bAll = true;
@@ -2321,6 +2452,35 @@ bool SelfTest(TArray<FString>& Lines)
   const bool bHooks = FMath::IsNearlyEqual(GroupMul(Fake, TEXT("open"), TEXT("hall"), 20, 0), .25) && GroupMul(Fake, TEXT("open"), TEXT("foyer"), 20, 0) == 1
    && GroupMul(Fake, TEXT("open"), TEXT("foyer"), 5, 0) == 0 && GroupMul(Fake, TEXT("always"), TEXT("foyer"), 5, 0) == 1;
   Check(bCurves && bHooks, TEXT("look2: flicker curves in 0..1 and deterministic; a group's level, a blackout sparing the battery lamps"));
+ }
+ // LOOK-VOLUMES-20261123: each exposure in _look.json drawn as its trim (through M_StationLook's own HLSL, FS47Look86::Shade): black
+ // stays black, white under the top and not dimmed past 0.85 (nothing blown, nothing crushed), the mid grey moved the EV's way by about
+ // its 2.2nd root; the sky kept (SkyKeep); every building with an exposure has its switch, and each switch reads 0 or 1
+ {
+  int32 N = 0, Bad = 0; FString Worst;
+  const TSharedPtr<FJsonObject> Ex = S47J::Obj(Look(), TEXT("exposure"));
+  if (Ex.IsValid())
+   for (const auto& Bld : Ex->Values)
+   {
+    const FString BKey(Bld.Key);
+    const TSharedPtr<FJsonObject> Rooms = Bld.Value.IsValid() ? Bld.Value->AsObject() : nullptr;
+    if (!Rooms.IsValid()) continue;
+    for (const auto& Rm : Rooms->Values)
+    {
+     const FString RKey(Rm.Key);
+     const double Ev = Rm.Value.IsValid() ? Rm.Value->AsNumber() : 0;
+     const FTrim T = TrimOf(Ev);
+     FS47Look86::FParams Pr; Pr.Gain = FVector(T.Gain); Pr.Gamma = FVector(T.Gamma);
+     const double Black = FS47Look86::Shade(Pr, FVector::ZeroVector).GetMax(), White = FS47Look86::Shade(Pr, FVector::OneVector).GetMin(), Mid = FS47Look86::Shade(Pr, FVector(TrimMid)).X;
+     const double Want = TrimMid * FMath::Pow(2.0, FMath::Clamp(Ev, -TrimMaxEv, TrimMaxEv) / 2.2);
+     const bool bOk = Black <= 1.0 / 255 && White <= 1 && White >= .85 && FMath::Abs(Mid - Want) <= .02 && PPSwitch(BKey) != nullptr;
+     ++N; if (!bOk) { ++Bad; if (Worst.IsEmpty()) Worst = FString::Printf(TEXT(" (not: %s %s %+.2f EV: black %.3f white %.3f mid %.3f for %.3f, switch %s)"), *BKey, *RKey, Ev, Black, White, Mid, Want, PPSwitch(BKey) ? TEXT("yes") : TEXT("none")); }
+    }
+   }
+  bool bSwitches = true;
+  for (const TAutoConsoleVariable<int32>* Sw : { &CVarPPCinema, &CVarPPFeed, &CVarPPSheriff }) { const int32 V = Sw->GetValueOnGameThread(); bSwitches &= V == 0 || V == 1; }
+  Check(N > 0 && Bad == 0 && bSwitches && TrimSkyKeep >= 100, FString::Printf(TEXT("look volumes: %d exposures in _look.json drawn as trims (darker by a gain, lighter by a gamma: black kept, white not blown), SkyKeep %.0f (the star sky kept); s47.look.PPCinema %d, PPFeed %d, PPSheriff %d%s"),
+   N, TrimSkyKeep, CVarPPCinema.GetValueOnGameThread(), CVarPPFeed.GetValueOnGameThread(), CVarPPSheriff.GetValueOnGameThread(), *Worst));
  }
  // The decided frames agree with what the old town has there: each new facade on the old front wall's line.
  for (const FString& Id : Ids())
@@ -2377,6 +2537,16 @@ bool SelfTest(TArray<FString>& Lines)
    Check(bRoom && bFloor, FString::Printf(TEXT("%s stands: its room and main door answer in S47CalicheAccess as %s, its floor is under the feet inside the door"), *Pair.Key, B.Plan.D->Access));
   }
   else Lines.Add(FString::Printf(TEXT("SKIP town remodel: %s does not stand (%s)"), *Pair.Key, *B.Why));
+ }
+ // LOOK-VOLUMES-20261123, in this world: each exposure box given its body and the sky kept while its switch is on, none (as before) at 0
+ // (Update gives it the next frame: a box not yet given is skipped)
+ for (const FLookVolume& V : LookVolumes(FVector::ZeroVector))
+ {
+  const FBuilt* B = Find(V.Building);
+  const FExposureRt* X = B ? B->Exposure.FindByPredicate([&V](const FExposureRt& E) { return E.Room == V.Room; }) : nullptr;
+  if (!X || X->Alive < 0) { Lines.Add(FString::Printf(TEXT("SKIP town remodel: %s's exposure box in %s not given its body yet"), *V.Building, *V.Room)); continue; }
+  Check(V.bAlive ? V.bBody && V.SkyKeep >= 100 && !V.bBias : !V.bBody, FString::Printf(TEXT("look volumes: %s's exposure box in %s %s (%s %d): %s a body, SkyKeep %.0f, %s"),
+   *V.Building, *V.Room, V.bAlive ? TEXT("drawn") : TEXT("not drawn, as before"), *V.Cvar, V.bWanted ? 1 : 0, V.bBody ? TEXT("has") : TEXT("has no"), V.SkyKeep, V.bBias ? TEXT("an exposure bias") : TEXT("no exposure bias")));
  }
  return bAll;
 }
