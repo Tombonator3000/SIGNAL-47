@@ -1,6 +1,29 @@
 #include "S47RoswellMotion.h"
 #include "S47TripoCreature.h"
 #include "Components/PoseableMeshComponent.h"
+#include "HAL/IConsoleManager.h"
+
+// ROSWELL-SNEAK-20261106-09: see S47SneakFear in the header. Read every tick; nothing of it is saved.
+namespace S47SneakFearLocal
+{
+ TAutoConsoleVariable<int32> CvOn(TEXT("s47.alien.SneakFear"),1,TEXT("ROSWELL-SNEAK-20261106-09 (Tom 22 November: keep it if it reads as fear, not comedy): 1 in Freeform a shy small Roswell (curious, not leaving) on its own clips sneaks afraid: lower and slower, a few short steps and a hesitation, no bob, its hands drawn in, its head snapping to a fresh sound, a flinch and a moment stock still when a sound or a lamp comes on it (each part has its s47.alien.SneakFear* variable); 0 the sneak as before."));
+ TAutoConsoleVariable<float> CvPace(TEXT("s47.alien.SneakFearPace"),.8f,TEXT("ROSWELL-SNEAK-20261106-09: an afraid small one's sneak, times the speed the clip's steps were made for (about .54 m/s), in spells of 1.2 to 2.5 s with hesitations of .45 to 1.2 s between; 0 the old steady pace (up to .81 m/s, 6.5 s on and 1.8 s still)."));
+ TAutoConsoleVariable<float> CvStride(TEXT("s47.alien.SneakFearStride"),.6f,TEXT("ROSWELL-SNEAK-20261106-09: an afraid small one's steps, times their length in the sneak clip (Tripo's sneak lunges up to 85 cm a step on 40 cm legs, 29 cm on average): shorter and quicker for the same ground (.35 to 1; 1 as the clip)."));
+ TAutoConsoleVariable<float> CvLow(TEXT("s47.alien.SneakFearLow"),6.f,TEXT("ROSWELL-SNEAK-20261106-09: an afraid small one keeps this many cm lower on bent knees, sneaking and standing between steps, and stands no higher than it sneaks (0 to 15; 0 as the clip)."));
+ TAutoConsoleVariable<float> CvFlat(TEXT("s47.alien.SneakFearFlat"),.8f,TEXT("ROSWELL-SNEAK-20261106-09: of an afraid small one's rise and fall in its sneak, this much is taken out, so that it does not bounce (0 to 1; 0 as the clip)."));
+ TAutoConsoleVariable<float> CvHands(TEXT("s47.alien.SneakFearHands"),.7f,TEXT("ROSWELL-SNEAK-20261106-09: how far an afraid small one's hands are drawn in to its belly, elbows in against the ribs (0 to 1; 0 as the clip)."));
+ TAutoConsoleVariable<int32> CvLook(TEXT("s47.alien.SneakFearLook"),1,TEXT("ROSWELL-SNEAK-20261106-09: 1 an afraid small one's head snaps round to a fresh sound it heard (the observation contract's heard clue: where the sound was, never where the player is) and holds there 2.5 s, up to 57 degrees; 0 its head as before."));
+ TAutoConsoleVariable<int32> CvStartle(TEXT("s47.alien.SneakFearStartle"),1,TEXT("ROSWELL-SNEAK-20261106-09: 1 a fresh sound (after 1.2 s of quiet, or from somewhere else) or a lamp coming on it startles an afraid small one: a flinch (a quick duck, the back hunched, the hands up; stronger for a lamp) and .65 to 1.05 s stock still, trembling (a lamp .9 s, unless it runs); 0 none."));
+}
+
+bool S47SneakFear::On() { return S47SneakFearLocal::CvOn.GetValueOnGameThread()!=0; }
+double S47SneakFear::Pace() { return FMath::Clamp(double(S47SneakFearLocal::CvPace.GetValueOnGameThread()),0.,1.5); }
+double S47SneakFear::Stride() { return FMath::Clamp(double(S47SneakFearLocal::CvStride.GetValueOnGameThread()),.35,1.); }
+double S47SneakFear::LowCm() { return FMath::Clamp(double(S47SneakFearLocal::CvLow.GetValueOnGameThread()),0.,15.); }
+double S47SneakFear::Flatten() { return FMath::Clamp(double(S47SneakFearLocal::CvFlat.GetValueOnGameThread()),0.,1.); }
+double S47SneakFear::Hands() { return FMath::Clamp(double(S47SneakFearLocal::CvHands.GetValueOnGameThread()),0.,1.); }
+bool S47SneakFear::Look() { return S47SneakFearLocal::CvLook.GetValueOnGameThread()!=0; }
+bool S47SneakFear::Startle() { return S47SneakFearLocal::CvStartle.GetValueOnGameThread()!=0; }
 
 namespace
 {
@@ -28,6 +51,14 @@ FS47RoswellContacts FS47RoswellMotion::Apply(FS47TripoCreature& R,const FS47Rosw
   Clip.Stand=ES47Clip::Listen;
   // A curious body hurrying along upright is walking, whatever its crouch says; a quiet one sneaks.
   Clip.Move=In.Mode==ES47RoswellMotion::Run?ES47Clip::Run:In.Mode==ES47RoswellMotion::Stalk&&In.SpeedMps<.95?ES47Clip::Sneak:ES47Clip::Walk;
+  // ROSWELL-SNEAK-20261106-09 (S47SneakFear): afraid, as its owner asks; each part as its console variable has it.
+  if (In.Fear>0)
+  {
+   Clip.Fear.Weight=FMath::Clamp(In.Fear,0.,1.); Clip.Fear.Stride=S47SneakFear::Stride(); Clip.Fear.LowCm=S47SneakFear::LowCm();
+   Clip.Fear.Flatten=S47SneakFear::Flatten(); Clip.Fear.Hands=S47SneakFear::Hands();
+   Clip.Fear.StartleAge=In.StartleAge; Clip.Fear.bStartleLamp=In.bStartleLamp; Clip.Fear.bFreeze=In.bFreeze;
+   Clip.Fear.bSnapLook=In.bSnapLook;
+  }
   R.PlayClips(Clip);
   if (R.Contacts.bValid)
   {

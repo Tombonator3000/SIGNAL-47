@@ -101,6 +101,17 @@ int32 FS47EastWing::RoomAt(double X,double Z)
  return -1;
 }
 int32 FS47EastWing::RoomOfPlayer() const{return bBuilt&&bShown&&M&&M->Player?RoomAt(M->Player->Pos.X,M->Player->Pos.Z):-1;}
+float FS47EastWing::RoomLight(int32 Room) const
+{
+ if(!bBuilt||!bShown)return -1.f;
+ float Most=0.f;
+ for(int32 I=0;I<Tubes.Num()&&I<TubeKNow.Num();++I)if(const URectLightComponent* L=Tubes[I].Get())
+ {
+  const FVector At=S47Three::ToThree(L->GetComponentLocation());
+  if(RoomAt(At.X,At.Z)==Room)Most=FMath::Max(Most,TubeKNow[I]);
+ }
+ return Most;
+}
 
 FBox2D FS47EastWing::Room(int32 I)
 {

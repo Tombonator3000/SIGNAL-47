@@ -291,6 +291,10 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   W.Occupancy=[this,&A](const FVector& At){return P->Occupied(At,&A);};
   A.Brain.bFreeDoorways=S47RoswellGroupLocal::CvRoswellDoorUnstick.GetValueOnGameThread()!=0;
   A.Brain.bSteadySneak=A.Body->Clips.IsValid();
+  // ROSWELL-SNEAK-20261106-09 (S47SneakFear): in Freeform a shy one on its own clips sneaks afraid (FS47RoswellBrain::Fearful).
+  const bool bFear=A.Brain.bSteadySneak && M->IsFreeform() && S47SneakFear::On();
+  A.Brain.bSneakFear=bFear; A.Brain.bFearStartle=bFear && S47SneakFear::Startle();
+  A.Brain.SneakPace=bFear?A.Body->Clips->GaitSpeedMps(ES47Clip::Sneak)*S47SneakFear::Pace():0.;
   FS47RoswellBrain::FInput In; In.bHeld=Held; In.bCanContact=!(M->World&&M->World->bDriving); In.PlayerFeet=Feet; In.PlayerEye=Input.Cam.Pos;
   In.PlayerForward=Input.Cam.Forward; In.PlayerSpeed=Speed; In.bFlashlight=Input.bFlashlight;
   // SNEAK-20261108: a crouching player is seen and heard from less far; the walkie in their hand is a noise of its own.
@@ -340,7 +344,25 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   // A lamp on it, and it stands: it cowers. Told to back away it goes back on its steps instead.
   if (In.HoldLook.IsSet() && !In.bHoldHeard && Pose.SpeedMps<=.03) Pose.Act=ES47Clip::Afraid;
   // PLAY-31-19: just out of a door that shut on it, it cowers there a moment, plainly (the player sees what the door did)
-  if (A.Brain.Flinching() && Pose.SpeedMps<=.03) Pose.Act=ES47Clip::Afraid;
+  const bool bDoorCower=A.Brain.Flinching() && Pose.SpeedMps<=.03;
+  if (bDoorCower) Pose.Act=ES47Clip::Afraid;
+  // ROSWELL-SNEAK-20261106-09 (S47SneakFear): afraid, the body low and drawn in, a flinch and a freeze at a fright, and its head round to
+  // a fresh sound where it heard it (its own heard clue, never where the player is), wider than it looks about otherwise. Running,
+  // seizing and leaving as before. The doorway comes first (PLAY-31-19): while it gets out of a door that shut on it and while it
+  // cowers by it, the door's pose is shown and none of this; it is for its own going about.
+  if (A.Brain.Fearful() && A.Brain.State!=E::Flee && A.Brain.State!=E::Contact && !A.Brain.Freeing() && !bDoorCower)
+  {
+   Pose.Fear=1.; Pose.bFreeze=A.Brain.FearHold>0;
+   // the flinch with s47.alien.SneakFearStartle, the head with s47.alien.SneakFearLook, each on its own
+   if (A.Brain.bFearStartle) { Pose.StartleAge=A.Brain.StartleAge; Pose.bStartleLamp=A.Brain.bStartleLamp; }
+   if (S47SneakFear::Look() && !A.Brain.bStartleLamp && A.Brain.StartleAge<2.5)
+   {
+    const FVector Ear=A.Brain.Eye();
+    const double ToSound=FMath::Atan2(A.Brain.StartleAt.X-Ear.X,A.Brain.StartleAt.Z-Ear.Z);
+    Pose.HeadYaw=-FMath::Clamp(FMath::UnwindRadians(ToSound-A.Brain.Yaw),-1.,1.);
+    Pose.bSnapLook=A.Brain.StartleAge<.6;
+   }
+  }
   const auto Contact=A.Motion.Apply(*A.Body,Pose,Dt);
   A.Contacts+=(Contact.bLeft?1:0)+(Contact.bRight?1:0);
   FS47RoswellFoley Surface; Surface.bHeld=Held; Surface.bRoof=A.bRoof; Surface.bMetal=false;

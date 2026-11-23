@@ -54,6 +54,7 @@
 #include "S47StrikeField.h"
 #include "S47Dossier.h"
 #include "S47FieldPay.h"
+#include "S47RoomDecor.h"
 
 // CRIT9: the key that opens the notebook at its map, as the player has it (the pad's button with a gamepad, a rebound key), never a
 // fixed one; the notebook's own key when the map has none.
@@ -1057,6 +1058,8 @@ void FS47Places::Panel(const FDef& D,bool bFirst,const FString& Extra)
  auto* F=M->Freeform.Get();
  // T16-17 (→ M3/M7): a page of Reyes's notebook left here, when its turn has come (S47PredecessorBook.cpp).
  if(F->Predecessor)F->Predecessor->PlaceRows(D.Id,Rows);
+ // ROOM-DECOR-20261106-03 (s47.room.Decor): a poster to take home for a frame at SARO (the back room's, by its window)
+ if(F->Decor)F->Decor->PlaceRows(D.Id,Rows);
  const double Next=(FMath::FloorToDouble((F->Clock()-8*3600)/86400.)+1)*86400.+8*3600;
  if(FString(D.Id)==Motel)
  {

@@ -53,7 +53,7 @@ namespace S47AtmosLocal
 		TEXT("Night haze: the moon's volumetric scattering is multiplied by this while the haze is on (1: as before; the moonlit haze is the faint blue)."));
 	// ATMOS2: only the chosen beam lights scatter in the haze (OPPSKRIFT.md: one beam per place, the rest at 0). A light is a beam when it
 	// carries the component tag S47Beam (the flashlight, the truck's headlights) or its name holds one of these words (comma list).
-	TAutoConsoleVariable<FString> CvBeams(TEXT("s47.nighthaze.Beams"), TEXT("EastWingBeam,S47Exterior_Yard02,S47Exterior_WestSouth,S47FarmLightYardLight,S47TownLight_feed_porch_door,S47TownLight_sheriff_lamp_e1"),
+	TAutoConsoleVariable<FString> CvBeams(TEXT("s47.nighthaze.Beams"), TEXT("EastWingBeam,S47Exterior_Yard02,S47Exterior_WestSouth,S47FarmLightYardLight,S47TownLight_feed_porch_door,S47TownLight_sheriff_lamp_e1,S47CemeteryLampSpot"),
 		TEXT("Night haze: names (parts of) of the lamps that keep a beam in the haze besides the flashlight and the headlights; every other light scatters 0 while the haze is on."));
 	TAutoConsoleVariable<float> CvLampBeam(TEXT("s47.nighthaze.LampBeam"), 1.2f,
 		TEXT("Night haze: the volumetric scattering of a chosen beam lamp (s47.nighthaze.Beams) while the haze is on."));

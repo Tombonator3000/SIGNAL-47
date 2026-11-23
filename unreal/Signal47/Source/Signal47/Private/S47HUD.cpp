@@ -158,6 +158,7 @@
 #include "S47StationLook.h"
 #include "S47TownDay.h"
 #include "S47PropCatalogue.h"
+#include "S47PropsReuse.h"
 #include "S47CookCoverage.h"
 #include "S47SaroFixes.h"
 #include "S47Ops.h"
@@ -231,6 +232,7 @@
 #include "S47World.h"
 #include "S47Mirrors.h"
 #include "S47Bobblehead.h"
+#include "S47RoomDecor.h"
 #include "S47WorldLife.h"
 #include "S47Walker.h"
 #include "SS47Crt.h"
@@ -302,6 +304,7 @@ void AS47HUD::Start()
 		bOk &= S47Drive::SelfTest(Lines);
 		bOk &= FS47Mirrors::SelfTest(Lines); // (the Jeep's live mirrors: switch, captures in the cab only, their render targets)
 		bOk &= FS47BobbleSpring::SelfTest(Lines); // (D45-20261110, D45-29: the dashboard bobblehead's head on its spring, and its place on the Jeep's dash)
+		bOk &= FS47RoomDecor::SelfTest(Lines); // (ROOM-DECOR-20261106-03: the posters, the kept things, the words, the save)
 		bOk &= US47FieldCamera::SelfTest(Lines) & S47Drawings::SelfTest(Lines); // (G2-20261119: from chapter one's self-test)
 		bOk &= US47CaseBoard::SelfTest(Lines);
 		bOk &= US47Night::SelfTest(Lines); // (the seen log, the lines, the curve, the night's events, the calls, the glimpses, the flashlight, the film's face, the album)
@@ -328,6 +331,7 @@ void AS47HUD::Start()
 		bOk &= S47LandWindmill::SelfTest(Lines); // (LAND-PLACES-WINDMILL-20261114: the model's walk boxes, its hooks, what moves, its seat; with or without the assets)
 		bOk &= S47LandLineShack::SelfTest(Lines); // (LAND-PLACES-LINESHACK-20261114: two ways out, the walk boxes, the seat, the hooks, the lamp's window; with or without the assets)
 		bOk &= S47PropCatalogue::SelfTest(Lines); // (PROPS-REUSE-20261113: the shared real models: ids, paths, sizes, fronts; with or without the assets)
+		bOk &= S47PropsReuse::SelfTest(Lines); // (PROPS-REUSE-20261113: the set dressing's table: each piece on its surface, beside the doorways, the lanterns' hours; with or without the assets)
 		bOk &= S47StreetLamps::SelfTest(Lines); // (STREETLAMP-GLOW: every LOD's lens, no WorldGrid slot, the spot in the head, the glow on and off)
 		// D37-SARO-EMPTY-20261109: the fleet cars keep their paint; no parked staff cars at SARO, no S-03 text on any car.
 		bOk &= S47CarPaint::SelfTest(Lines);

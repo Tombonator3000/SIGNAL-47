@@ -64,6 +64,9 @@ namespace S47TownSites
 		// PHOTO-LOOP-20261122 (S47PhotoLoop.h): one of the trailer court's water tower (its legs, its tank): a known landmark for a photograph
 		// (FS47TownSites::TowerPhotoBody, FS47FreeformDirector::TagPhoto). Nothing else changes for it.
 		bool bTower = false;
+		// CHURCH-CEMETERY-20261113 (S47CemeteryV2): small lived detail drawn only within this many metres (a flower, a stone, a strand of
+		// wire); 0: always, as before.
+		float Cull = 0;
 	};
 	// TRAILERPARK-TEXTURES-20261122: how many tiles of its set a part shows across the engine shape's 0..1 UVs, at the size it is drawn
 	// (metres: x across, y along, z tall, as the stand-in is scaled): a cylinder once round its side and up it, a slab (lower than half its

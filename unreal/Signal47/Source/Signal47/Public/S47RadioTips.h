@@ -60,6 +60,8 @@ public:
  const TArray<FGiven>& Given() const{return Tipped;}
  // What came back while nobody was listening, as Earl's note at the lobby; the place it points at is heard of as it is read. Empty: none.
  FString TakeNotes();
+ // TOWN-USE-20261123: whether TakeNotes has something waiting (the lobby board says so; nothing is taken).
+ bool NotesWaiting() const;
  // Earl's words for a tip, and what a caller says back (a place the player has not heard of, by the game's seed; else nobody saw a thing).
  static FString OnAirLine(const FString& Title);
  // OutVoice: whose voice says it ("woman", "man", "old"), bound to the words (a woman's husband, the baby, "ma'am").

@@ -21,6 +21,7 @@
 #include "S47Image.h"
 #include "S47FreeformAudioDesk.h"
 #include "S47RoomDecor.h"
+#include "S47PropsReuse.h"
 #include "S47LoopDesk.h"
 #include "S47FarmSite.h"
 #include "S47Taken.h"
@@ -439,6 +440,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!Tips)Tips=MakeShared<FS47RadioTips>(M);Tips->Begin(S47J::Obj(Saved,TEXT("tips")));
  if(!TownUse)TownUse=MakeShared<FS47TownUse>(M);TownUse->Begin(S47J::Obj(Saved,TEXT("townUse")));
  if(!TownSites)TownSites=MakeShared<FS47TownSites>(M);TownSites->Begin();
+ S47PropsReuse::Begin(M); // PROPS-REUSE-20261113: the lanterns, cups, packs and ashtrays where people live and work (s47.look.PropsReuse)
  if(!Townsfolk)Townsfolk=MakeShared<FS47Townsfolk>(M);Townsfolk->Begin(S47J::Obj(Saved,TEXT("townsfolk")));
  if(!Visitors)Visitors=MakeShared<FS47Visitors>(M);Visitors->Begin(S47J::Obj(Saved,TEXT("visitors")));
  if(!MotelNight)MotelNight=MakeShared<FS47MotelNight>(M);MotelNight->Begin(S47J::Obj(Saved,TEXT("motelNight")));
@@ -506,7 +508,7 @@ void FS47FreeformSession::Stop()
  if(Scripts&&bCanRestore)Scripts->Stop();
  // CRIT6-20261109: the cab's controller is in the world, which the purge may already have taken.
  if(Outfit&&bCanRestore)Outfit->Stop();
- if(bCanRestore){if(TownUse)TownUse->Stop();if(TownSites)TownSites->Stop();}
+ if(bCanRestore){if(TownUse)TownUse->Stop();if(TownSites)TownSites->Stop();S47PropsReuse::Stop(M);}
  // At exit or in the purge the town's figures may already be gone: only the plain list of who is away is cleared then.
  if(Townsfolk){if(bCanRestore)Townsfolk->Stop();else Townsfolk->ResetAway();}
  if(Visitors&&bCanRestore)Visitors->Stop();
@@ -958,7 +960,7 @@ void FS47FreeformSession::Step(double Dt)
  if(!ArrayMotionHeld())StepWork(D);
  StepSkyFix(); // RX-ACQUIRE-SKY-20261113: a lock on the sky chart becomes the job's fix, and the page goes over to TUNE
  if(AudioDesk)AudioDesk->Step(D);
- if(Decor)Decor->Step();
+ if(Decor)Decor->Step(D); // ROOM-DECOR-20261106-03: the rooms' frames and the shelf placed as their rooms are drawn, the spaceman's nod
  if(FarmSite)FarmSite->Step(D);
  if(Taken)Taken->Step(D);
  if(Aftermath)Aftermath->Step(D);
