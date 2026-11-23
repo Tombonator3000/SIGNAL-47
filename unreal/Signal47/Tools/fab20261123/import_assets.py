@@ -15,11 +15,14 @@ Owns only /Game/Licensed/Fab20261123 (Content/Licensed is ignored by Git; /Game/
   for instanced and Nanite meshes, the game refuses it otherwise) and M_Fab1123_SurfaceDecal (the same as a deferred decal: a Shape
   picture on the decal's own UV, a soft region in road-local metres torn by noise, none on a face that stands).
 - instances: MI_Fab1123_StockMud (the mud coarse scan, darker and wetter), MI_Fab1123_Playa (the dry cracked mud),
-  MI_Fab1123_LotGravel (the gravel dirt road under the old lot's outline).
+  MI_Fab1123_LotGravel (the gravel dirt road under the old lot's outline). Each value is read back from the instance (UE 5.8's
+  MaterialEditingLibrary setters return false whatever they do).
 - meshes: SM_Fab1123_{CliffXL02,CliffXL06,CliffXL14,Cactus11,BranchCactus,SignKeepOut,SignHighVoltage}: one material each, usable on
-  instances (and Nanite for the cliffs), three LODs in LOD0's frame, no collision but a box on the signs (sight and use rays). A mesh
-  that is not the size Megascans gives (any axis: their "height" of a plant is its depth, which is why the 16 Nov cactus was thrown out)
-  or whose height is not on Z (against the FBX measured by prepare.py) is deleted again, and what stood before stays.
+  instances (and Nanite for the cliffs), three LODs in LOD0's frame (within 0.5 % of the mesh's longest side, at least 3 cm), no
+  collision but a box on the signs (sight and use rays). Each is imported and checked in Meshes/Incoming and moved into Meshes only
+  when it passed. A mesh that is not the size Megascans gives (any axis: their "height" of a plant is its depth, which is why the 16 Nov
+  cactus was thrown out), whose height is not on Z (against the FBX measured by prepare.py) or that fails any other check is deleted
+  from Incoming, and what stood in Meshes before (an earlier run's) stays.
 """
 from pathlib import Path
 import importlib.util
@@ -284,13 +287,30 @@ def instance(name, parent_path, textures, scalars, vectors):
     parent = E.load_asset(parent_path)
     require('parent ' + parent_path, isinstance(parent, unreal.Material))
     L.set_material_instance_parent(mi, parent)
+    # Every name one the parent has (a misspelt one would be set on the instance and do nothing).
+    names = {'texture': {str(n) for n in L.get_texture_parameter_names(parent)}, 'scalar': {str(n) for n in L.get_scalar_parameter_names(parent)},
+             'vector': {str(n) for n in L.get_vector_parameter_names(parent)}}
+    for kind, given in (('texture', textures), ('scalar', scalars), ('vector', vectors)):
+        require(name + ' ' + kind + ' parameters on ' + parent.get_name(), set(given) <= names[kind], sorted(set(given) - names[kind]))
+    # The setters are not asked: in UE 5.8 MaterialEditingLibrary's SetMaterialInstance*ParameterValue return false whatever happens
+    # (bResult is never set; the 23 Nov run stopped on the first one). What the instance reads back is the check.
     for k, v in textures.items():
-        require(name + ' texture ' + k, L.set_material_instance_texture_parameter_value(mi, k, v))
+        L.set_material_instance_texture_parameter_value(mi, k, v)
     for k, v in scalars.items():
-        require(name + ' scalar ' + k, L.set_material_instance_scalar_parameter_value(mi, k, float(v)))
+        L.set_material_instance_scalar_parameter_value(mi, k, float(v))
     for k, v in vectors.items():
-        require(name + ' vector ' + k, L.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v)))
+        L.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v))
     L.update_material_instance(mi)
+    for k, v in textures.items():
+        got = L.get_material_instance_texture_parameter_value(mi, k)
+        require(name + ' texture ' + k + ' reads back', got is not None and got.get_path_name() == v.get_path_name(), got.get_path_name() if got else None)
+    for k, v in scalars.items():
+        got = L.get_material_instance_scalar_parameter_value(mi, k)
+        require(name + ' scalar ' + k + ' reads back', abs(got - float(v)) < 1e-4, {'want': float(v), 'got': got})
+    for k, v in vectors.items():
+        got = L.get_material_instance_vector_parameter_value(mi, k)
+        have = [got.r, got.g, got.b, got.a]
+        require(name + ' vector ' + k + ' reads back', all(abs(a - float(b)) < 1e-4 for a, b in zip(have, v)), {'want': list(v), 'got': have})
     E.set_metadata_tag(mi, 'S47Owner', OWNER)
     require(name + ' saved', E.save_loaded_asset(mi, only_if_is_dirty=False))
     return mi.get_path_name()
@@ -357,15 +377,69 @@ def catalogue():
     return {}, None
 
 
+INCOMING = DEST + '/Meshes/Incoming'   # a mesh is imported and checked here, and moved into Meshes only when it passed
+ASIDE = DEST + '/Meshes/Previous'      # what stood in Meshes, kept until the new one is in its place
+
+
+def lod_tolerance_cm(mesh):
+    """How far a reduced LOD's bounds may lie from LOD0's: 0.5 % of the mesh's longest side, at least 3 cm (import_recipe's own). A
+    turned LOD (what LOD-AUDIT is for) is off by metres; a 54 m cliff's LOD1 drifts 9.4 cm at an end (23 Nov run), a sign's under 1."""
+    b = mesh.get_bounding_box()
+    return max(3.0, .005 * max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))
+
+
+def recover(stem):
+    """A run that stopped between moving the old mesh aside and the new one in: the old one back. Leftovers in Incoming go."""
+    final, aside, staged = DEST + '/Meshes/' + stem, ASIDE + '/' + stem, INCOMING + '/' + stem
+    if E.does_asset_exist(aside):
+        there = E.load_asset(final) if E.does_asset_exist(final) else None
+        if there is None:
+            require('the mesh set aside by an earlier run back in ' + final, E.rename_asset(aside, final))
+        elif there.get_path_name().split('.')[0] == final:
+            E.delete_asset(aside)   # (the new one got in; only the old copy's delete was cut short)
+        else:   # (a redirector in Meshes to the copy set aside: left for a person to look at, nothing deleted)
+            require('a mesh, not a redirector, in ' + final, False, there.get_path_name())
+    if E.does_asset_exist(staged):
+        require('an earlier run\'s unchecked ' + staged + ' cleared', E.delete_asset(staged))
+
+
+def settle(stem):
+    """The checked mesh from Incoming into Meshes. What stood there is moved aside first and deleted only once the new one is in; if
+    the new one does not go in, the old one goes back."""
+    final, aside, staged = DEST + '/Meshes/' + stem, ASIDE + '/' + stem, INCOMING + '/' + stem
+    had = E.does_asset_exist(final)
+    if had:
+        require('what stood in ' + final + ' set aside', E.rename_asset(final, aside) and not E.does_asset_exist(final))
+    if not E.rename_asset(staged, final):
+        back = had and E.rename_asset(aside, final)
+        require('the new mesh into ' + final, False, {'before': 'back in place' if back else ('left at ' + aside + ' (the next run puts it back)' if had else 'none')})
+    if had:
+        E.delete_asset(aside)
+    mesh = E.load_asset(final)
+    require(stem + ' in its place', isinstance(mesh, unreal.StaticMesh) and E.save_loaded_asset(mesh, only_if_is_dirty=False), final)
+    return mesh
+
+
+def empty_dir(path):
+    if E.does_directory_exist(path) and not E.list_assets(path, recursive=True, include_folder=False):
+        E.delete_directory(path)
+
+
 def meshes(m):
     out = REPORT['parts'].setdefault('meshes', {})
     cat, cat_file = catalogue()
     REPORT['catalogue'] = {'file': cat_file, 'rows': {}, 'ok': True}
     for row in m['meshes']:
         role = row['role']
-        mesh = R.import_mesh(ROOT / 'prepared' / row['fbx'], DEST + '/Meshes')
-        path = mesh.get_path_name().split('.')[0]
+        fbx = ROOT / 'prepared' / row['fbx']
+        stem = fbx.stem
+        staged = INCOMING + '/' + stem
         try:
+            # (a rerun that fails leaves the mesh an earlier run put in Meshes: the import, every check and the save are on a copy in
+            # Incoming, and only a mesh that passed takes its place; 23 Nov: the old loop imported over it and deleted it on a failure)
+            recover(stem)
+            mesh = R.import_mesh(fbx, INCOMING)
+            require(role + ' imported as ' + staged, mesh.get_path_name().split('.')[0] == staged, mesh.get_path_name())
             textures = {k: str(ROOT / 'prepared' / v) for k, v in row['files'].items() if k in ('base_color', 'normal', 'roughness', 'metallic')}
             material = R.material({'name': 'M_Fab1123_' + role, 'roughness': .8, 'metallic': 0., 'specular': .5, 'normal_strength': 1.,
                                    'textures': textures}, DEST + '/Meshes/Materials', ROOT / 'prepared')
@@ -392,8 +466,9 @@ def meshes(m):
                 levels.append(s)
             options.set_editor_property('reduction_settings', levels)
             require(role + ' LODs', R.S.set_lods(mesh, options) == 3)
+            tolerance = lod_tolerance_cm(mesh)
             try:
-                R.check_lod_frames(mesh, role)   # LOD-AUDIT: every LOD in LOD0's frame
+                R.check_lod_frames(mesh, role, tolerance)   # LOD-AUDIT: every LOD in LOD0's frame (the reduced LODs, before Nanite)
             except AttributeError as missing:     # (the reading API not in this editor: the report says so)
                 REPORT.setdefault('notes', []).append('%s: LOD frames not read (%s)' % (role, missing))
             nanite = False
@@ -417,9 +492,10 @@ def meshes(m):
             mapping, err = mapping_of(row, lo, hi)
             E.set_metadata_tag(mesh, 'S47Owner', OWNER)
             require(role + ' saved', E.save_loaded_asset(mesh, only_if_is_dirty=False))
+            mesh = settle(stem)   # (passed: into Meshes, where the game looks)
             out[role] = {'mesh': mesh.get_path_name(), 'size_cm': [round(v, 2) for v in size], 'lods': mesh.get_num_lods(),
                          'triangles': [mesh.get_num_triangles(i) for i in range(mesh.get_num_lods())], 'nanite': nanite,
-                         'fbx_to_ue': mapping, 'fbx_to_ue_error_cm': round(err, 2)}
+                         'fbx_to_ue': mapping, 'fbx_to_ue_error_cm': round(err, 2), 'lod_frame_tolerance_cm': round(tolerance, 2)}
             if row['kind'] == 'cliff' and 'open_fbx' in row:
                 (ax, sx), (ay, sy) = UE_MAPS[mapping]
                 o = row['open_fbx']
@@ -435,10 +511,13 @@ def meshes(m):
                                                     'in_catalogue': have, 'same': same}
                 REPORT['catalogue']['ok'] &= same
         except Exception as error:
-            # A mesh that is not right is not left for the game to find: what stood there before stays.
-            E.delete_asset(path)
-            out[role] = {'error': str(error)}
+            # A mesh that is not right is not left for the game to find: only the unchecked copy goes, what stood in Meshes stays.
+            if E.does_asset_exist(staged):
+                E.delete_asset(staged)
+            out[role] = {'error': str(error), 'kept_from_before': E.does_asset_exist(DEST + '/Meshes/' + stem)}
             REPORT.setdefault('failed', []).append(role)
+    for d in (INCOMING, ASIDE):
+        empty_dir(d)
 
 
 def main():

@@ -4,6 +4,7 @@
 #include "S47FarmHouseV2.h"
 #include "S47RoadTerrain.h"
 #include "S47Fab1116.h"
+#include "S47Fab1123.h"
 #include "S47Main.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
@@ -297,6 +298,7 @@ namespace
    W->AddInstanceComponent(D);D->RegisterComponent();++Lots;
    // FAB-WORLD-20261119 (Tom: «bruk fab asfalt så det blir likt over alt med fab»): the asphalt lots take the Megascans scan.
    if(Mat==Asphalt)S47Fab1116::DressLot(W,D);
+   else S47Fab1123::DressLot(W,D); // FAB-1123 (s47.look.Fab1123): the gravel lots take the gravel road scan, given here as they are made
    // A concrete curb down each side, from the steps out to the shoulder, sitting on the land a segment at a time.
    // N1110: gravel lots run out into the dirt with no kerb; only the old asphalt lots keep one, and a low, worn one (12 cm).
    const bool bKerb=KerbWanted(Mat==Asphalt,bHouse);

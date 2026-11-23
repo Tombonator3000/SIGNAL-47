@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 class AS47Web;
+class UDecalComponent;
 class UMaterialInterface;
 class UPrimitiveComponent;
 class UStaticMesh;
@@ -37,10 +38,15 @@ namespace S47Fab1123
 	SIGNAL47_API bool On();
 	/** F10 before pictures: as with s47.look.Fab1123 0, whatever the cvar says. Not saved. */
 	SIGNAL47_API void DevBefore(bool bBefore);
-	/** Every frame (S47RoadEdge::Reconcile): the stock tank's mud, the gravel lots, the signs and the cacti follow On(). It looks for the
-	 *  lots and the signs every few seconds while a world is young, then seldom; at once when On() changes. No allocation per frame. */
+	/** Every frame (S47RoadEdge::Reconcile): the stock tank's mud, the gravel lots, the signs and the cacti follow On(), at once when it
+	 *  changes. No object scan: the mud is found by its name on W, the lots are given by DressLot as they are made, the signs are asked
+	 *  of S47Props' own list (AS47Props::PlacedMesh) every 4 s for a young world's first ten minutes until both are held. No allocation
+	 *  per frame. */
 	SIGNAL47_API void Reconcile(AS47Web* W);
-	/** A component drawn only with the new look (RouteNature's cacti; the signs are found by their mesh). Hidden in game otherwise. */
+	/** A gravel lot just made (S47Lived's and S47TownSites' M_Lived_LotGravel decals): it wears the gravel road scan while On(), the old
+	 *  gravel otherwise, and follows the look from then on. Nothing with -S47Fab1123Off or without the pack, or for another decal. */
+	SIGNAL47_API void DressLot(AS47Web* W, UDecalComponent* Lot);
+	/** A component drawn only with the new look (RouteNature's cacti; the signs are found by their placement). Hidden in game otherwise. */
 	SIGNAL47_API void Hold(UPrimitiveComponent* C);
 	/** The cliffs S47TerrainOwned stood at the range's foot (road-local foot, height in metres, which mesh), for F10 and the report. */
 	struct FCliff { FVector Road = FVector::ZeroVector; double Height = 0; int32 Mesh = 0; };
