@@ -6,6 +6,18 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 10:16 (d186), versjon 0.9.186
+
+- **Toms svar 23. nov 08:00:** gamle NEW STORY-lagringer vises og åpnes som Freeform (`s47.save.NewStoryAsFreeform 1`). AnyMachine-parabolen står på, 15 m (`s47.look.AnyDish 1`, `AnyDishMetres 15`; modellen importert). De døde etterbehandlingsvolumene lever: forplassen ved bensinstasjonen, kinoen, fôrbutikken og sheriffkontoret (`s47.look.PPForecourt`, `PPCinema`, `PPFeed`, `PPSheriff`), med stjernehimmelen urørt og forplassens gradering overlatt til butikkens inne i butikken.
+- **Bensinstasjonens butikk (GAS-STATION-LIFT-02, `s47.look.GasCool`):** kjølige hvite rør, og butikkens gradering tegnes nå. Den hadde aldri virket i UE 5.8, fordi boksen manglet en fysisk kropp.
+- **Story-koden videre ut (STORY-OUT 14–21):** selvtesten sier hvilken økt den spilte og kan kjøres i Freeform. ENV-kontraktene som aldri kjørte, Story-knappene på utviklerskjermen og det tomme anomaly-feltet i lagringer er fjernet.
+- **Romvesenene:** én profiltabell for alle figurene (`s47.alien.Profiles`) og én felles sansing (`s47.alien.SharedSense`), med dagens tall.
+- **Mottakeren (SIGNAL-EXT-03/05, `s47.signal.Instrument`):** frekvens, båndbredde og forsterkning høres; lyd og visning bygger på samme pulser.
+- **Ekte hunder (`s47.audio.DogReal 1`):** elleve CC0-klipp i stedet for de syntetiske.
+- **Regissørmodus trinn 3–4:** bilde der du står (også inne og i rom 6), og trinn 4. **Notatboka:** blyantikoner (`s47.notebook.PencilIcons`). Garasjeportens rulledel venter på modellen.
+- SIGNAL-EXT-04 (opptak som hørt) ble tatt ut etter at selvtesten feilet; prøven var gal, og den kommer i d187.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 08:50 (d185), versjon 0.9.185
 
 Inneholder det som var samlet som d185 og d186; første forsøk stoppet i porten (en plassering av rulleporten før modellen var importert, og så en kompilering stoppet av en av Claudes egne vakter).
