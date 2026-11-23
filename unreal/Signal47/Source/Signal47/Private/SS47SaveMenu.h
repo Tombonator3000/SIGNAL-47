@@ -5,6 +5,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 class US47UI;
+class SOverlay;
 struct FSlateBrush;
 
 // ui/SaveMenu.ts: the case menus. Load a save, save to one of the case's manual slots, or pick a
@@ -61,6 +62,14 @@ namespace S47SaveMenu
 	FString Counter(const FS47SaveMeta& M);
 	bool Chewed(const FS47SaveMeta& M);
 	bool Vhs();                                       // s47.ui.SaveVhs (0: the old cards exactly)
+	// SAVE-VHS-POLISH-20261123: s47.ui.SaveVhsPolish (1: the tape rack made to read at 1080p: white spine labels in marker, the chosen
+	// tape pulled out with its shadow, green VCR OSD and scan lines, the synopsis in the notebook's pen, a red AUTO sticker, a chewed tape
+	// with its tape spilling out and snow on the screen; 0: the rack exactly as d174)
+	bool VhsPolish();
+	// the polished spine label's room for words in mockup pixels at 16:9: the rack's 724 (1600 less the margins, the CRT and the gap) less
+	// its frame (2 x 12), the slide's room (56), the ribs (2 x 16), the sticker with its gaps (88), the label's padding (18) and its tilt (5)
+	constexpr float PolishLabelW = 490.f;
+	constexpr float PolishLabelPx = 40.f;             // the spine's marker hand
 }
 
 class SS47SaveMenu : public SCompoundWidget
@@ -120,6 +129,16 @@ private:
 	const FS47SaveMeta* SelMeta() const { return TapeMeta(SelIdx()); }
 	TSharedRef<SWidget> VhsBody();
 	TSharedRef<SWidget> TapeRow(int32 I);
+	// SAVE-VHS-POLISH-20261123: the polished rack (s47.ui.SaveVhsPolish, read when the menu is drawn). The rack is an overlay of fixed rows so
+	// the chosen tape can be painted last, its shadow over the tape under it (RaiseTape moves its row to the top when the choice moves, not per
+	// frame); CounterT: the counter's words, made with the others
+	bool bPolish = false, bRaise = false;
+	FText CounterT;
+	TSharedPtr<SOverlay> RackOv;
+	TArray<TSharedPtr<SWidget>> RowW;
+	TSharedRef<SWidget> PolishBody(const TSharedRef<SWidget>& HeadW);
+	TSharedRef<SWidget> PolishTape(int32 I);
+	void RaiseTape();
 	void PlayTape(const TCHAR* Name, float Gain, float Rate);
 	TSharedRef<SWidget> CardWidget(int32 C);
 	void Pick(int32 C, int32 R);
