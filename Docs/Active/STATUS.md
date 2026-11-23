@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 06:57 (d184), versjon 0.9.184
+
+- **VHS-lagringene (SAVE-VHS-POLISH, `s47.ui.SaveVhsPolish`):** kassettene står i en mørk trehylle med riflede rygger og hvit etikett skrevet med tusj (natt, sted, klokke), og valgt kassett glir ut. AUTO har et rødt klistremerke, og en grønn VCR-visning viser PLAY, REC eller STOP med teller. Omslaget er en notatbokside med blå penn. En ødelagt kassett har tape som henger ut, rødt kryss, snø og TRACKING LOST. Lagringsformatet er uendret.
+- **Tapt tid i byen (FF-FARM-MISSING-TIME-01):** etter en bortføring i Caliche kan du våkne i et rom i byen, du hører at du kommer til deg selv, og den tapte tiden blir lengre uke for uke. F10 «Taken: waking in town».
+- **Bensinstasjonen (GAS-STATION-LIFT-01):** butikken er mørkere fordi lysene inne er skrudd ned. Kameraets eksponering er uendret, og rørene er hvite i stedet for oransje. F10 «Gas station shop (M6)» tar bildene i Toms to utsnitt.
+- **Veikant 2 (`s47.look.RoadEdge2`):** sandtunger inn over asfalten, ingen skulderstripe, dekkspor.
+- Prøver før gate: selvtest 0 feil, romvesener i spill 4/4, redningsreisen 83/83. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 06:06 (d183), versjon 0.9.183
 
 - **Caliche om natta (NPC-DAY, TOWN-USE):** Earl står i døra på bensinstasjonen til ut på natta (`s47.town.EarlNightLine`), visesheriffen kjører en kveldsrunde, og den som blir tatt i byen, blir tatt etter planen og ikke tilfeldig (`TakenByPlan`).
