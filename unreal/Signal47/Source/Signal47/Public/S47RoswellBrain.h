@@ -129,6 +129,17 @@ public:
  // The body's sneak is a clip with its own rhythm of steps, set by the owner every tick: it goes steadily at the same
  // pace as the steps and stops, and stops now and then to listen, in place of StalkPulse.
  bool bSteadySneak = false;
+ // ROSWELL-SNEAK-20261106-09 (S47SneakFear): set by the owner every tick, as bSteadySneak is. bSneakFear: a shy one (curious, not
+ // leaving: Fearful) sneaks afraid. SneakPace (m/s, 0 none): it sneaks no faster, a few steps at a time with a hesitation between, in
+ // place of the steady pace. bFearStartle: a fresh sound (after a quiet spell, or from somewhere else) or a lamp coming on it startles
+ // it: StartleAge goes to 0 (StartleAt where the sound was heard, the heard clue's place; a lamp gives none) and it stands stock still
+ // for FearHold seconds, unless it runs. The body (FS47RoswellMotion) shows it. Not saved: a fright lasts a moment.
+ bool bSneakFear = false, bFearStartle = false;
+ double SneakPace = 0;
+ double StartleAge = 1e6, FearHold = 0;
+ FVector StartleAt = FVector::ZeroVector;
+ bool bStartleLamp = false;
+ bool Fearful() const { return bSneakFear && Mode == EMode::Curious && !bLeaving; }
  // FIELD-CHASE-20261114 (S47FieldChase.h): a hunt that has lost the player looks round the last place it saw or heard them, in a
  // ring of SearchRadius, for SearchFor seconds, and then lets them go (GaveUps counts it; it is the owner's to end the hunt). 0: as
  // before, a short look at the last place and back to stalking. Set by the owner with the mode; not saved, as a visit is not.
@@ -172,6 +183,11 @@ private:
  // FIELD-CHASE-20261114: the ring round the last place, while it lasts (SearchLeft under 0: not searching).
  double SearchLeft = -1, SearchTurn = 0;
  FVector SearchCentre = FVector::ZeroVector;
+ // ROSWELL-SNEAK-20261106-09: how long nothing has been heard, and where the last sound was; whether a lamp was on it the step before;
+ // an afraid sneak's spell (bFearGo: stepping, else hesitating) and what is left of it.
+ double QuietFor = 1e6, FearBeat = 0;
+ FVector LastSoundAt = FVector::ZeroVector;
+ bool bLampBefore = false, bFearGo = false;
 
  void Step(double Dt, const FS47Observed& Obs, const FRules& Rules, const FWorld& World);
  void Enter(EState NewState);

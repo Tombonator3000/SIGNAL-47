@@ -46,6 +46,7 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  DecisionAt=Random.FRandRange(1.0f,2.3f); RepathAt=0;
  NoiseAt=Pos; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0; SearchLeft=-1; SearchTurn=0; GaveUps=0;
  StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0; bLeaving=false; LeaveFrom=Pos; KnownBy=ES47From::Sight;
+ StartleAge=1e6; FearHold=0; StartleAt=Pos; bStartleLamp=false; QuietFor=1e6; FearBeat=0; LastSoundAt=Pos; bLampBefore=bFearGo=false;
 }
 
 void FS47RoswellBrain::SetMode(EMode InMode)
@@ -57,7 +58,7 @@ void FS47RoswellBrain::SetMode(EMode InMode)
  bTargetCover=bTargetRoof=bTargetWindow=false; TargetId.Reset();
  LastListenAt=Age-10.; HeardAge=1e6; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0;
  State=EState::Idle; StateAge=0; ChoiceCursor=0; bPlanningDeferred=false; DecisionAt=Age+1.; RepathAt=Age;
- StareLooked=0; FrozenFor=CreepAge=-1; bLeaving=false;
+ StareLooked=0; FrozenFor=CreepAge=-1; bLeaving=false; FearHold=0; FearBeat=0; bFearGo=false;
 }
 
 void FS47RoswellBrain::Leave(const FVector& From)
@@ -291,8 +292,26 @@ void FS47RoswellBrain::Move(double Dt,const FWorld& World)
  const FVector D=Path[NextPoint]-Pos;
  // Unhurried, it goes in steps and stops between them.
  const bool bSneaking=DesiredSpeed<1.3&&(State==EState::Stalk||State==EState::Search||Crouch>.2);
- const double Pulse=!bSneaking?1.:bSteadySneak?(FMath::Fmod(Age,8.3)<6.5?.9:.02):S47Roswell::StalkPulse(Age);
- const double Speed=FMath::Min(DesiredSpeed*Pulse,OldSpeed+Dt*3.8);
+ double Pulse=!bSneaking?1.:bSteadySneak?(FMath::Fmod(Age,8.3)<6.5?.9:.02):S47Roswell::StalkPulse(Age);
+ // ROSWELL-SNEAK-20261106-09 (S47SneakFear): afraid, no faster than its steps were made for, and a few of them at a time: spells of
+ // 1.2 to 2.5 s stepping and .45 to 1.2 s hesitating, each pseudo-random from its age (the brain's random draws stay as they were).
+ // Startled, it stands stock still for FearHold, unless it runs.
+ const bool bFearSneak=bSneaking && Fearful() && SneakPace>0;
+ if (bFearSneak)
+ {
+  FearBeat-=Dt;
+  if (FearBeat<=0)
+  {
+   bFearGo=!bFearGo;
+   const double Draw=FMath::Frac(FMath::Sin(Age*78.233+(bFearGo?.5:1.7))*43758.5453);
+   FearBeat=bFearGo?1.2+1.3*Draw:.45+.75*Draw;
+  }
+  Pulse=bFearGo?1.:0.;
+ }
+ if (FearHold>0 && Fearful() && State!=EState::Flee) Pulse=0.;
+ const double Want=bFearSneak?FMath::Min(DesiredSpeed,SneakPace):DesiredSpeed;
+ const double Speed=FMath::Min(Want*Pulse,OldSpeed+Dt*3.8);
+ if (Speed<=1e-5) return; // stands where it is, its way kept
 
  FVector To=Pos+D.GetSafeNormal()*FMath::Min(D.Size(),Speed*Dt);
  bool bGrounded=true;
@@ -385,6 +404,20 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
   bHasPlayerMemory=true; MemoryAge=Obs.Told->Age; KnownBy=Obs.Told->From;
  }
  if (NoiseAge>=3.) bLurePending=bGoLook=false;
+ // ROSWELL-SNEAK-20261106-09 (S47SneakFear): what startles a shy one: a sound after a quiet spell or from somewhere new (the heard
+ // clue, where it was heard), a lamp coming on it (the feeling of it, no place). It freezes a moment; its body flinches.
+ StartleAge+=Dt; FearHold=FMath::Max(0.,FearHold-Dt);
+ {
+  const bool bFresh=Obs.Heard && (QuietFor>1.2 || Distance(Obs.Heard->At,LastSoundAt)>2.);
+  if (Obs.Heard) { QuietFor=0; LastSoundAt=Obs.Heard->At; } else QuietFor+=Dt;
+  const bool bLampOn=Obs.bLampOnMe && !bLampBefore; bLampBefore=Obs.bLampOnMe;
+  if (Fearful() && bFearStartle && (bFresh || bLampOn) && State!=EState::Flee && State!=EState::Hide)
+  {
+   StartleAge=0; bStartleLamp=!bFresh; if (bFresh) StartleAt=Obs.Heard->At;
+   // .65 to 1.05 s, pseudo-random from its age, so that the brain's own random draws stay as they were
+   FearHold=FMath::Max(FearHold,bStartleLamp?.9:.65+.4*FMath::Frac(FMath::Sin(Age*12.9898)*43758.5453));
+  }
+ }
  if (SearchLeft>=0) MemoryAge=FMath::Min(MemoryAge,1.); // FIELD-CHASE: the ring round the last place keeps it in mind until it gives up
  if (MemoryAge>(Mode==EMode::Hunt?16.:12.)) bHasPlayerMemory=false;
  if (bHasPlayerMemory) LookTarget=LastPlayerEye;
@@ -1075,5 +1108,6 @@ bool FS47RoswellBrain::Restore(const S47J::FObj& O)
  bHasPlayerMemory=S47J::Bool(O,TEXT("memory"));bContact=S47J::Bool(O,TEXT("contact"));bStandDone=S47J::Bool(O,TEXT("standDone"));bAtGoal=S47J::Bool(O,TEXT("atGoal"));
  bTargetCover=S47J::Bool(O,TEXT("targetCover"));bTargetRoof=S47J::Bool(O,TEXT("targetRoof"));bTargetWindow=S47J::Bool(O,TEXT("targetWindow"));
  TargetId=S47J::Str(O,TEXT("target"));Path.Reset();for(int32 I=0;I<R.Num();I+=3)Path.Add(FVector(R[I],R[I+1],R[I+2]));NextPoint=FMath::Clamp(S47J::Int(O,TEXT("next")),0,Path.Num());ChoiceCursor=S47J::Int(O,TEXT("choice"));
- bPlanningDeferred=false;bPlayerSeesMe=bSeesPlayer=false;NoiseAge=1e6;bLurePending=bGoLook=false;LookTry=0;SearchLeft=-1;GaveUps=0;StareLooked=0;FrozenFor=CreepAge=-1;bLeaving=false;return true;
+ bPlanningDeferred=false;bPlayerSeesMe=bSeesPlayer=false;NoiseAge=1e6;bLurePending=bGoLook=false;LookTry=0;SearchLeft=-1;GaveUps=0;StareLooked=0;FrozenFor=CreepAge=-1;bLeaving=false;
+ StartleAge=1e6;FearHold=0;StartleAt=Pos;bStartleLamp=false;QuietFor=1e6;FearBeat=0;LastSoundAt=Pos;bLampBefore=bFearGo=false;return true;
 }

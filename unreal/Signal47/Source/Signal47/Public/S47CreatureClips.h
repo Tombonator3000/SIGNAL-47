@@ -13,6 +13,21 @@ struct FS47PaleContacts;
 // are the Tall One's, Angry and Frustrated the Pale One's, Afraid the small one's. Num: none.
 enum class ES47Clip : uint8 { Idle, Walk, Climb, JumpDown, Angry, Frustrated, Sneak, Listen, Run, Fall, Afraid, Observe, LookAround, Relax, Shh, Sit, Jump, Freeze, Num };
 
+// ROSWELL-SNEAK-20261106-09 (S47SneakFear, from FS47RoswellMotion): how a body afraid wears its sneak and its standing clip. All
+// as given here (Weight 0, Stride 1) is the clips as they are, as for every body but a shy small one in Freeform.
+struct FS47ClipFear
+{
+ double Weight=0;    // 0 .. 1, eased in by the motion; a walk, a run and an act take none of it
+ double Stride=1;    // its sneak's steps, times their length in the clip: shorter and quicker for the same ground
+ double LowCm=0;     // this much lower on bent legs; standing, never higher than its sneak goes
+ double Flatten=0;   // of its sneak's rise and fall, this much taken out
+ double Hands=0;     // how far its hands are drawn in to its belly, elbows in
+ // Seconds since a fright (a fresh sound, a lamp coming on it): a flinch, stronger for a lamp; bSnapLook: the head snaps to HeadYaw.
+ double StartleAge=1e6;
+ bool bStartleLamp=false, bSnapLook=false;
+ bool bFreeze=false; // stock still: the standing clip held where it is, a tremble, quick shallow breaths
+};
+
 // One clip-wearing body's request for this frame. Where the root is moved stays with whoever moves it, as for the
 // procedural motions: a gait's phase is read from how far the root has really gone, so its feet cannot glide.
 struct FS47ClipPose
@@ -24,6 +39,7 @@ struct FS47ClipPose
  ES47Clip Stand=ES47Clip::Num,Move=ES47Clip::Num;
  // Plays over either.
  ES47Clip Act=ES47Clip::Num;
+ FS47ClipFear Fear;
 };
 
 // A body's clips, shared by every creature wearing that mesh, read out frame by frame as they are first needed so that
@@ -55,16 +71,27 @@ public:
  double GaitSpeedMps(ES47Clip Clip) const;
  // Is this foot (0 left, 1 right) on the ground at this point (0..1) of the gait?
  bool GaitStance(ES47Clip Clip,int32 Foot,double U) const;
+ // ROSWELL-SNEAK-20261106-09: how high its hips go on average over a gait, in component cm (FS47ClipFear flattens towards it).
+ double PelvisMeanZ(ES47Clip Clip) const;
+ // ROSWELL-SNEAK-20261106-09 (s47.alien.ClipLoopFix): a bank whose loops are mended (the small one's): each looping clip (its gaits,
+ // what it stands in) ends as it begins, what is left over at the seam spread over the whole clip. Read on every sample.
+ bool bMendLoops=false;
+ static bool LoopFixOn();
 private:
  struct FRow { FQuat4f Q; FVector3f T; };
  struct FClip
  {
   TStrongObjectPtr<UAnimSequence> Seq;
-  double Length=0,Cycle=0;
+  double Length=0,Cycle=0,PelvisMeanZ=0;
   int32 Frames=0;
   TArray<FRow> Rows;
   TBitArray<> Filled;
   TArray<bool> Stance[2];
+  // ROSWELL-SNEAK-20261106-09: per bone, what takes the last frame onto the first (rotation, and translation; the hips' along the
+  // ground is the clip's travel and is left as it is), measured once on its first sample.
+  TArray<FRow> Seam;
+  bool bSeamRead=false;
+  double SeamDz=0; // the hips' share of it, component cm up
  };
  FClip Clips[int32(ES47Clip::Num)];
  TArray<int32> SkeletonIndex,Parents;
@@ -75,6 +102,8 @@ private:
  const FRow* RowsAt(FClip& Clip,int32 Frame);
  FVector BoneAt(FClip& Clip,int32 Frame,int32 Bone);
  void ReadGait(ES47Clip Which);
+ void ReadSeam(FClip& Clip);
+ bool Loops(ES47Clip Clip) const { return IsGait(Clip)||Clip==Standing(); }
 };
 
 // Plays a bank on a poseable body, in place: the clip's travel is taken out of the pose and stands for the root's.
@@ -104,6 +133,8 @@ private:
  ES47Clip Now=ES47Clip::Num;
  bool bInit=false,bActDone=false;
  double ClipTime=0,GaitU=0,FadeLeft=0,LastClock=0,LookYaw=0,LookPitch=0,LookWeight=1,LookTilt=0,StillFor=1;
+ // ROSWELL-SNEAK-20261106-09: how afraid it is shown now (eased towards FS47ClipFear::Weight).
+ double FearShown=0;
  FVector LastRoot=FVector::ZeroVector;
  TArray<FTransform> FadeFrom,Local;
  // RIG-NORDIC-COSMIC-20261122: the frame's working pose, the angry act's upper body and what the feet's lines look past, kept between
