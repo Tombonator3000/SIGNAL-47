@@ -226,7 +226,7 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		{
 			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("grange"));
 			const double X = RoadX - (S ? S->X : -40), Z = RoadZ - (S ? S->Z : 2272);
-			return FVector2D((X + 6.0) * 100.0, (4.5 - Z) * 100.0);
+			return FVector2D((X + 9.0) * 100.0, (3.9 - Z) * 100.0);   // (S47GrangePlan::SiteXZ the other way: round 3)
 		};
 		const auto State = []() -> FString
 		{
@@ -238,7 +238,7 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		const auto HallFloor = [GrRoad]
 		{
 			const FVector O = S47Legs::ORIGINS(TEXT("road"));
-			const FVector2D H = GrRoad(1000, 450);
+			const FVector2D H = GrRoad(1000, 390);
 			return AS47Props::FloorAt(O.X + H.X, O.Z + H.Y, 1e9);
 		};
 		for (const S47GrangePlan::FShot& Sh : S47GrangePlan::Shots())
@@ -278,25 +278,26 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		// (a hold) was kept from it on its own floor. Plan cm; the steering is looked at ten times a second.
 		struct FGrLeg { const TCHAR* Name; double Feet0; int32 N; double Pts[6][2]; double Want; bool bHold; };
 		constexpr double Yd = S47GrangePlan::Yard;
+		// (round 3, 23 Nov: the plan's points for the hall 21 x 7.8 m, the front at plan X 2100, the axis at Y 390, the wing 6 x 3.6 m)
 		static const FGrLeg WalkA[] = {
-			{ TEXT("in at E1 from the lot, through the anteroom and the wicket door K1 to the hall"), Yd, 4, { { 2150, 450 }, { 1900, 450 }, { 1700, 450 }, { 1450, 450 } }, 0, false },
-			{ TEXT("up S1 onto the stage"), 0, 3, { { 700, 190 }, { 380, 190 }, { 200, 190 } }, .9, false },
-			{ TEXT("out the stage door E3 and down its stair to the land"), .9, 4, { { 200, 450 }, { -65, 450 }, { -65, 600 }, { -65, 900 } }, Yd, false },
-			{ TEXT("held by the stage's front from the hall floor"), 0, 2, { { 700, 450 }, { 200, 450 } }, 0, true },
+			{ TEXT("in at E1 from the lot, through the anteroom and the wicket door K1 to the hall"), Yd, 4, { { 2450, 390 }, { 2200, 390 }, { 2000, 390 }, { 1750, 390 } }, 0, false },
+			{ TEXT("up S1 onto the stage"), 0, 3, { { 700, 180 }, { 380, 180 }, { 200, 180 } }, .9, false },
+			{ TEXT("out the stage door E3 and down its stair to the land"), .9, 4, { { 200, 390 }, { -65, 390 }, { -65, 550 }, { -65, 820 } }, Yd, false },
+			{ TEXT("held by the stage's front from the hall floor"), 0, 2, { { 700, 390 }, { 200, 390 } }, 0, true },
 		};
 		static const FGrLeg WalkB[] = {
-			{ TEXT("round the back to the north yard and in at the fire exit E4"), Yd, 6, { { -65, 950 }, { 300, 1250 }, { 1260, 1250 }, { 1260, 1100 }, { 1260, 960 }, { 1260, 800 } }, 0, false },
-			{ TEXT("the hall into the kitchen through K2, out the screen door E2 and down its steps"), 0, 5, { { 520, 150 }, { 520, -150 }, { 640, -300 }, { 640, -500 }, { 650, -720 } }, Yd, false },
-			{ TEXT("held by the hall's north wall"), 0, 2, { { 800, 700 }, { 800, 1050 } }, 0, true },
+			{ TEXT("round the back to the north yard and in at the fire exit E4"), Yd, 6, { { -65, 850 }, { 300, 1100 }, { 1350, 1100 }, { 1350, 1000 }, { 1350, 860 }, { 1350, 680 } }, 0, false },
+			{ TEXT("the hall into the kitchen through K2, out the screen door E2 and down its steps"), 0, 5, { { 450, 150 }, { 450, -150 }, { 420, -280 }, { 420, -440 }, { 420, -680 } }, Yd, false },
+			{ TEXT("held by the hall's north wall"), 0, 2, { { 800, 600 }, { 800, 950 } }, 0, true },
 		};
 		static const FGrLeg WalkC[] = {
-			{ TEXT("up the ramp to E2, through the kitchen and D6 to the back room"), Yd, 6, { { -215, -490 }, { 520, -490 }, { 640, -470 }, { 640, -350 }, { 450, -260 }, { 250, -260 } }, 0, false },
-			{ TEXT("up the back room's stair and through D5 onto the stage"), 0, 4, { { 320, -60 }, { 100, -55 }, { 90, 60 }, { 150, 250 } }, .9, false },
-			{ TEXT("held by the porch's cheek wall from the yard"), Yd, 2, { { 1870, 120 }, { 1870, 420 } }, Yd, true },
+			{ TEXT("up the ramp to E2, through the kitchen and D6 to the back room"), Yd, 6, { { -285, -430 }, { 300, -430 }, { 420, -430 }, { 420, -330 }, { 400, -280 }, { 200, -280 } }, 0, false },
+			{ TEXT("up the back room's stair and through D5 onto the stage"), 0, 5, { { 75, -300 }, { 75, -180 }, { 75, -55 }, { 90, 60 }, { 150, 250 } }, .9, false },
+			{ TEXT("held by the porch's cheek wall from the yard"), Yd, 2, { { 2170, 140 }, { 2170, 440 } }, Yd, true },
 		};
 		static const FGrLeg WalkD[] = {
-			{ TEXT("the anteroom, the secretary's room through D1, the hall through D2"), 0, 4, { { 1680, 450 }, { 1680, 150 }, { 1500, 135 }, { 1300, 135 } }, 0, false },
-			{ TEXT("the hall, the cloak room through D4, the anteroom through D3"), 0, 4, { { 1300, 765 }, { 1500, 765 }, { 1680, 765 }, { 1680, 450 } }, 0, false },
+			{ TEXT("the anteroom, the secretary's room through D1, the hall through D2"), 0, 4, { { 1980, 390 }, { 1980, 115 }, { 1760, 115 }, { 1560, 115 } }, 0, false },
+			{ TEXT("the hall, the cloak room through D4, the anteroom through D3"), 0, 4, { { 1560, 665 }, { 1760, 665 }, { 1980, 665 }, { 1980, 390 } }, 0, false },
 		};
 		const auto Walk = [this, GrRoad, GrPlan, State, HallFloor, StandAt](const TCHAR* Title, TConstArrayView<FGrLeg> Legs)
 		{
@@ -373,10 +374,10 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 		E.AddFreeform(Grange, TEXT("Grange walk: the front rooms' two loops"), TEXT("15:00, the walker itself: the anteroom, the secretary's room and the cloak room, in and out by both their doors"), [Walk] { Walk(TEXT("front rooms"), MakeArrayView(WalkD)); });
 		// The eight hiding places (room_graph.json) at 22:00, in turn: put there on its floor (low where one crouches), looking toward the
 		// hall (from the privy, out of its door), a picture of each; PASS where the walker stands within 0.35 m of it on its floor.
-		E.AddFreeform(Grange, TEXT("Grange: each hiding place at night"), TEXT("22:00: H1 behind the curtain, H2 the stage's wing, H3 the flats, H4 the work table, H5 the chair carts, H6 the coats, H7 the tank, H8 the privy"), [this, GrRoad, GrPlan, State, HallFloor, StandAt, Pictured]
+		E.AddFreeform(Grange, TEXT("Grange: each hiding place at night"), TEXT("22:00: H1 behind the curtain, H2 the stage's wing, H3 the flats, H4 the work table, H5 the cabinet, H6 the coats, H7 the tank, H8 the privy"), [this, GrRoad, GrPlan, State, HallFloor, StandAt, Pictured]
 		{
 			if (!S47TownSites::ModelsUp().Contains(TEXT("grange")) || !FMath::IsFinite(HallFloor())) { Tell(false, FString::Printf(TEXT("the hiding places: %s"), *State())); return; }
-			StandAt(GrRoad(2150, 450), GrRoad(1800, 450), 22, 23, [this, GrRoad, GrPlan, HallFloor, Pictured]
+			StandAt(GrRoad(2450, 390), GrRoad(2100, 390), 22, 23, [this, GrRoad, GrPlan, HallFloor, Pictured]
 			{
 				struct FRun { int32 I = 0, Bad = 0; FString Said; TFunction<void()> Next; };
 				const TSharedRef<FRun> Run = MakeShared<FRun>();
@@ -397,7 +398,7 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 					}
 					const S47GrangePlan::FHide& H = Hides[R->I];
 					const FVector O = S47Legs::ORIGINS(TEXT("road"));
-					const FVector2D Rd = GrRoad(H.X, H.Y), Look = FCString::Strcmp(H.Id, TEXT("H8")) == 0 ? GrRoad(-900, 700) : GrRoad(900, 450);
+					const FVector2D Rd = GrRoad(H.X, H.Y), Look = FCString::Strcmp(H.Id, TEXT("H8")) == 0 ? GrRoad(-1000, 630) : GrRoad(900, 390);
 					P->SetCrouch(FCString::Strcmp(H.How, TEXT("crouch")) == 0);
 					P->FloorY = HallFloor() + H.Floor;
 					P->Place(O.X + Rd.X, O.Z + Rd.Y, S47TownDevLocal::YawToward(Rd, Look));
