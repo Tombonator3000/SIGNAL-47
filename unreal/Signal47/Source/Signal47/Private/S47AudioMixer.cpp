@@ -6,6 +6,7 @@
 #include "S47ReceiverSound.h"
 #include "S47Rx.h"
 #include "S47Observing.h"
+#include "S47SignalBasis.h"
 #include "S47Web.h"
 #include "S47Three.h"
 #include "Dom/JsonObject.h"
@@ -366,6 +367,57 @@ bool US47Audio::RenderSoundWorkshop(const FString& BankPath)
 		Result->SetNumberField(TEXT("off_tail_peak"),TailPeak);Result->SetBoolField(TEXT("ok"),Saved);
 		Results.Add(MakeShared<FJsonValueObject>(Result));
 		UE_LOG(LogS47SoundWorkshop,Display,TEXT("S47: receiver workshop %s peak %.5f rms %.5f off %.9f %s"),*Id,Peak,Rms,TailPeak,Saved?TEXT("PASS"):TEXT("FAIL"));
+		Receiver->Ctx->Close();Receiver->RemoveFromRoot();
+	}
+	// SIGNAL-EXT-02: each card source as the shared basis plays it on the receiver's monitor (S47SignalBasis), for listening by ear:
+	// searched 0-2 s, tuned 2-6 s, clear 6-14 s with one extra tick in its colour at 10 s, the reception thin 14-18 s (.45: the pattern
+	// under the noise), off 18-20 s. The same beats and swell as S47Freeform.cpp's open monitor; only with s47.signal.SharedBasis 1.
+	if(S47SignalBasis::On())for (int32 Source=0; Source<S47SignalBasis::Count; ++Source)
+	{
+		US47Audio* Receiver=NewObject<US47Audio>(GetTransientPackage());
+		Receiver->AddToRoot();Receiver->Unlock(false,false);
+		const FS47Profile& Profile=FS47Observing::Runs()[Source].P;
+		const FString Id=FString::Printf(TEXT("freeform-source-%d"),Source);
+		FS47Rx Rx;Rx.bPowered=true;Rx.Gain=(Profile.Gain[0]+Profile.Gain[1])*.5;
+		Rx.Bandwidth=(Profile.Bw[0]+Profile.Bw[1])*.5;Rx.Azimuth=(Profile.Az[0]+Profile.Az[1])*.5;
+		TArray<float> Samples;Samples.SetNumZeroed(48000*20*2);
+		double Was=-1;bool bTicked=false;
+		for (int32 F=0; F<48000*20; F+=800)
+		{
+			const double T=F/48000.;
+			const double Tune=FMath::Clamp((T-2.)/4.,0.,1.);
+			Rx.Frequency=Profile.F+Profile.FTol*4.*(1.-Tune);
+			if(T<18)
+			{
+				const double Reception=(.08+.92*Tune)*(T>=14?.45:1.),Now=Receiver->Ctx->CurrentTime();
+				const float C=S47SignalBasis::Clarity(Rx.Quality(Profile)*Reception);
+				if(Was>=0)S47SignalBasis::Sounds(Source,Was,Now,0,C,[Receiver](const S47SignalBasis::FSound& X){Receiver->Beep(X.Hz,X.Len,X.Gain,0,X.Wave);});
+				if(!bTicked&&T>=10){bTicked=true;S47SignalBasis::Tick(Source,C,[Receiver](const S47SignalBasis::FSound& X){Receiver->Beep(X.Hz,X.Len,X.Gain,float(X.At),X.Wave);});}
+				Was=Now;
+				Receiver->MonitorReceiver(Rx,Profile,Id,Reception*S47SignalBasis::Swell(Source,Now,C),2);
+			}
+			else if(F==48000*18){Rx.bPowered=false;Receiver->MonitorReceiver(Rx,Profile,Id,1.,2);Receiver->ReceiverMonitorOff();}
+			Receiver->Ctx->Render(Samples.GetData()+F*2,800,2);Receiver->Ctx->Tick(1./60.);
+		}
+		bool Finite=true;double Peak=0,Energy=0,TailPeak=0;
+		for(int32 I=0;I<Samples.Num();++I)
+		{
+			const double V=Samples[I];Finite&=FMath::IsFinite(V);Energy+=V*V;
+			Peak=FMath::Max(Peak,FMath::Abs(V));
+			if(I>=48000*39)TailPeak=FMath::Max(TailPeak,FMath::Abs(V)); // Last half second.
+		}
+		const double Rms=FMath::Sqrt(Energy/Samples.Num());
+		const FString File=FString::Printf(TEXT("receiver_source_%d_basis_tuned_clear_thin_off.wav"),Source);
+		const bool Valid=Finite&&Rms>1e-6&&Peak<.6&&TailPeak<1e-7;
+		const bool Saved=Valid&&SaveWave(Output/File,Samples);bOk&=Saved;
+		auto Result=MakeShared<FJsonObject>();Result->SetStringField(TEXT("name"),Id+TEXT("-basis"));
+		Result->SetStringField(TEXT("source"),FS47Observing::Runs()[Source].Source);Result->SetStringField(TEXT("pattern"),S47SignalBasis::Words(Source,1.f,true));
+		Result->SetBoolField(TEXT("human_listening_verified"),false);Result->SetStringField(TEXT("file"),File);
+		Result->SetStringField(TEXT("graph"),TEXT("MonitorReceiver + S47SignalBasis: search 0-2, tuning 2-6, clear 6-14 (extra tick at 10), thin reception 14-18, off 18-20 seconds"));
+		Result->SetNumberField(TEXT("peak"),Peak);Result->SetNumberField(TEXT("rms"),Rms);
+		Result->SetNumberField(TEXT("off_tail_peak"),TailPeak);Result->SetBoolField(TEXT("ok"),Saved);
+		Results.Add(MakeShared<FJsonValueObject>(Result));
+		UE_LOG(LogS47SoundWorkshop,Display,TEXT("S47: receiver workshop %s basis peak %.5f rms %.5f off %.9f %s"),*Id,Peak,Rms,TailPeak,Saved?TEXT("PASS"):TEXT("FAIL"));
 		Receiver->Ctx->Close();Receiver->RemoveFromRoot();
 	}
 	for (const FString& Error : Errors) UE_LOG(LogS47SoundWorkshop, Display, TEXT("S47: sound workshop: %s"), *Error);

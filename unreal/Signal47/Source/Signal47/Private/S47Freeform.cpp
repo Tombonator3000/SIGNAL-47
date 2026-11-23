@@ -130,12 +130,24 @@
 #include "Brushes/SlateColorBrush.h"
 #include "S47UiSound.h"
 #include "S47StrikeField.h"
+#include "S47SignalBasis.h"
 
 namespace
 {
  const TCHAR* const MotorKey=TEXT("freeform"); // PT-DISHMOTOR-20261117: this session's own request on the shared motor voice
  constexpr double SecondsPerDay=86400., RealDay=1800., RealNight=2700.;
  constexpr double PulsarPeriod=1.1879;
+ static_assert(PulsarPeriod==S47SignalBasis::PulsarPeriod,"SIGNAL-EXT-02: the shared basis keeps the pulsar's period");
+ // SIGNAL-EXT-02 (S47SignalBasis.h): the card source's own rhythm and extra ticks, played where they were heard before; a take's
+ // clarity from its saved quality (a legacy take shows the whole pattern). The listener: what the open monitor last played to, so
+ // that its beats (while tuning, before the take) follow the audio clock without a skip. Not saved: it is only where the ear is.
+ bool Basis(int32 Source){return S47SignalBasis::On()&&S47SignalBasis::Known(Source);}
+ void BasisBeep(US47Audio& A,const S47SignalBasis::FSound& S,double Delay=0){A.Beep(S.Hz,S.Len,S.Gain,float(FMath::Clamp(Delay,0.,.25)),S.Wave);}
+ void BasisSounds(US47Audio& A,int32 Source,double From,double To,double Length,float C)
+ {S47SignalBasis::Sounds(Source,From,To,Length,C,[&A](const S47SignalBasis::FSound& S){BasisBeep(A,S);});}
+ void BasisTick(US47Audio& A,int32 Source,float C){S47SignalBasis::Tick(Source,C,[&A](const S47SignalBasis::FSound& S){BasisBeep(A,S,S.At);});}
+ struct FBasisEar{double Was=-1;int32 Source=-1;uint32 Told=0;const void* Session=nullptr;};
+ FBasisEar BasisEar;
  bool UseCapturedSound(const S47CaptureSound::FTrack* Capture,bool NoSound) { return !NoSound&&Capture&&Capture->Playable(); }
  double SafeNum(const S47J::FObj& O,const TCHAR* K,double D=0) { const double V=S47J::Num(O,K,D);return FMath::IsFinite(V)?V:D; }
  int32 SafeInt(const S47J::FObj& O,const TCHAR* K,int32 D=0) { return int32(FMath::Clamp(SafeNum(O,K,D),-100000000.,100000000.)); }
@@ -149,6 +161,10 @@ namespace
  // D45-20261110 (Tom: compare and retain looked the same every time): one tape's own look on the displays. The same tape keeps its
  // trace; another job, day or tape (original 0, control 1) has another one. Nothing of it is saved: it follows from the job.
  uint32 TakeSeed(const FS47FreeformSession::FJob& J,int32 Tape){return HashCombine(GetTypeHash(J.Id),GetTypeHash(Tape*7919+J.Day));}
+ // SIGNAL-EXT-02: how much of its source's pattern a retained take shows, from its saved quality (RecordingQuality); stable across
+ // later tuning and Continue. The control tape is the station's own reference: no source on it (-1).
+ float TakeClarity(const FS47FreeformSession::FJob& J){return S47SignalBasis::TakeClarity(J.RecordingSoundVersion,J.RecordingQuality);}
+ int32 TapeSource(const FS47FreeformSession::FJob* J,bool bControl){return J&&!bControl&&S47SignalBasis::On()?J->Source:-1;}
  double BeamLevel(double ActualAz,double SourceAz)
  {return .08+.92*FMath::Exp(-FMath::Square(FMath::FindDeltaAngleDegrees(ActualAz,SourceAz)/.35));}
  FString InstrumentConclusion(const FString& Id)
@@ -1052,7 +1068,31 @@ void FS47FreeformSession::Step(double Dt)
   if(LiveCapture)LiveCapture->Audible(Listen);
   if(LiveCapture&&LiveCapture->Pending())M->Audio->ReceiverMonitorOff();
   // D45-20261110: what is heard fades in over the slew instead of stepping in at lock (the capture keeps ReceiverReception)
-  else if(Listen)M->Audio->MonitorReceiver(M->Story->Rx,EffectiveProfile(*Job),FString::Printf(TEXT("freeform-source-%d"),Job->Source),FMath::Max(ReceiverReception(),ReceiverApproach()*.6)*DeskTone()); // LOOP-DESK-20261120: thinner as the take level wanders
+  else if(Listen)
+  {
+   double Heard=FMath::Max(ReceiverReception(),ReceiverApproach()*.6)*DeskTone(); // LOOP-DESK-20261120: thinner as the take level wanders
+   // SIGNAL-EXT-02 (S47SignalBasis.h): the card source's own rhythm comes up out of the hiss as the dial and the array close on it: its
+   // beats on the open monitor before and after the take (the take's own are StepWork's, on its clock), the texture swelling on them,
+   // both as clear as what the monitor hears. The first time a session hears a source clearly, the receiver says so (once a source).
+   if(Basis(Job->Source))
+   {
+    if(BasisEar.Session!=this){BasisEar=FBasisEar();BasisEar.Session=this;}
+    const float C=S47SignalBasis::Clarity(M->Story->Rx.Quality(EffectiveProfile(*Job))*Heard);
+    const bool bTake=Job->Stage==EJobStage::Integrating;
+    const double Clock=bTake?Job->Elapsed:M->Audio->Ctx.IsValid()?M->Audio->Ctx->CurrentTime():0.;
+    if(!bTake&&BasisEar.Source==Job->Source&&BasisEar.Was>=0&&Clock>BasisEar.Was&&Clock-BasisEar.Was<.5)BasisSounds(*M->Audio,Job->Source,BasisEar.Was,Clock,0,C);
+    BasisEar.Was=bTake?-1.:Clock;BasisEar.Source=Job->Source;
+    const uint32 Bit=1u<<uint32(Job->Source);
+    if(!bTake&&C>=.9f&&!(BasisEar.Told&Bit)&&M->UI)
+    {
+     BasisEar.Told|=Bit;
+     M->UI->Toast(FString::Printf(TEXT("RECEIVER / %s: %s. Its own pattern: you will know it again."),FS47Observing::Runs()[Job->Source].Source,S47SignalBasis::Of(Job->Source).Rhythm),6);
+     UE_LOG(LogTemp,Display,TEXT("S47: signal basis: %s heard clear on the monitor (clarity %.2f)"),FS47Observing::Runs()[Job->Source].Source,C);
+    }
+    Heard*=S47SignalBasis::Swell(Job->Source,Clock,C);
+   }
+   M->Audio->MonitorReceiver(M->Story->Rx,EffectiveProfile(*Job),FString::Printf(TEXT("freeform-source-%d"),Job->Source),Heard);
+  }
   else M->Audio->ReceiverMonitorOff();
  }
  StepRxSearch(D); // RX-SEARCH-SOUND-20261113: Tom's search layer, heard where the monitor is (S47FreeformSky.cpp)
@@ -1223,7 +1263,16 @@ void FS47FreeformSession::StepWork(double Dt)
     }
    }
    // LOOP-ANOMALY-ANY-CARD-20261113: the extra ticks are heard live on whichever card carries them; the pulsar's own beat on the pulsar's
-   if((J->Source==1||PlainAnomaly(*J))&&M->Audio&&!Captured)
+   // SIGNAL-EXT-02: with the shared basis every card source beats its own rhythm (the pulsar's heard as before, the others at the
+   // receiver's monitor) and the extra ticks keep their times in the source's own colour, all as clear as the take's reception
+   if(Basis(J->Source)&&M->Audio&&!Captured)
+   {
+    const float C=S47SignalBasis::Clarity(CaptureInput.Quality);
+    const bool bEar=HasPower()&&M->Story&&M->Story->Rx.bPowered&&!Held()&&TerminalOnGlass()&&ActiveTerminal==1&&M->World&&M->World->Area==TEXT("saro");
+    if(J->Source==1||bEar)BasisSounds(*M->Audio,J->Source,Was,J->Elapsed,SourceSeconds(),C);
+    if(J->Source==1||PlainAnomaly(*J))for(double At:J->TraceTicks)if(Was<At&&J->Elapsed>=At)BasisTick(*M->Audio,J->Source,C);
+   }
+   else if((J->Source==1||PlainAnomaly(*J))&&M->Audio&&!Captured)
    {
     for(double At:J->TraceTicks)if(Was<At&&J->Elapsed>=At)M->Audio->Beep(1240,.008f,.1f,0,TEXT("square"));
     if(J->Source==1)for(double At=PulsarPeriod;At<=SourceSeconds();At+=PulsarPeriod)if(Was<At&&J->Elapsed>=At)M->Audio->Beep(820,.012f,.16f,0,TEXT("square"));
@@ -2056,10 +2105,21 @@ void FS47FreeformSession::StepAudio(double Dt)
    Captured=TapeCapture->Play(Capture,AudioCursor);if(Captured){TapeCapture->Audible(true);M->Audio->ReceiverRecordingOff();}
   }
   if(!Captured&&TapeCapture)TapeCapture->Stop();
-  if(!Captured&&(J->RecordingSoundVersion==1||J->RecordingSoundVersion==2))M->Audio->MonitorReceiverRecording(FString::Printf(TEXT("freeform-source-%d"),J->Source),J->RecordingGain,J->RecordingBandwidth,J->RecordingQuality,AudioCursor,J->RecordingSoundVersion);
+  // SIGNAL-EXT-02: the original plays its card source's own rhythm and extra ticks (S47SignalBasis), as clear as the take was
+  // recorded (its saved quality, never today's tuning), the texture swelling on the beats; the control keeps the station's reference
+  const int32 Src=TapeSource(J,AudioSourceIndex!=0);const bool bBasis=S47SignalBasis::Known(Src);const float Clear=TakeClarity(*J);
+  if(!Captured&&(J->RecordingSoundVersion==1||J->RecordingSoundVersion==2))M->Audio->MonitorReceiverRecording(FString::Printf(TEXT("freeform-source-%d"),J->Source),J->RecordingGain,J->RecordingBandwidth,J->RecordingQuality*(bBasis?S47SignalBasis::Swell(Src,AudioCursor,Clear):1.),AudioCursor,J->RecordingSoundVersion);
   else M->Audio->ReceiverRecordingOff(); // Legacy evidence keeps its original beep-only reconstruction.
-  if(!Captured)for(double At=PulsarPeriod;At<=Duration;At+=PulsarPeriod)if(Was<At&&AudioCursor>=At)M->Audio->Beep(820,.012f,.16f,0,TEXT("square"));
-  if(!Captured&&AudioSourceIndex==0)for(double At:J->TraceTicks)if(Was<At&&AudioCursor>=At)M->Audio->Beep(1240,.008f,.1f,0,TEXT("square"));
+  if(!Captured&&bBasis)
+  {
+   BasisSounds(*M->Audio,Src,Was,AudioCursor,Duration,Clear);
+   for(double At:J->TraceTicks)if(Was<At&&AudioCursor>=At)BasisTick(*M->Audio,Src,Clear);
+  }
+  else
+  {
+   if(!Captured)for(double At=PulsarPeriod;At<=Duration;At+=PulsarPeriod)if(Was<At&&AudioCursor>=At)M->Audio->Beep(820,.012f,.16f,0,TEXT("square"));
+   if(!Captured&&AudioSourceIndex==0)for(double At:J->TraceTicks)if(Was<At&&AudioCursor>=At)M->Audio->Beep(1240,.008f,.1f,0,TEXT("square"));
+  }
   // REEL-GHOST-20261114 (critics, Tom «spenning slår faste regler»; it bends «a modal panel is a quiet room», S47HorrorVisual.cpp):
   // on the second pass of a plain anomaly's original, three dull knocks on the tape that were not there the first time, and are not
   // there the third. Once per take; never evidence, never a mark, never a stop, nothing the comparison reads.
@@ -2079,7 +2139,10 @@ void FS47FreeformSession::StepAudio(double Dt)
 double FS47FreeformSession::AudioLevel()const
 {
  if(!bAudioPlaying)return .05;double L=.08;
- for(double At=PulsarPeriod;At<=18;At+=PulsarPeriod)L=FMath::Max(L,FMath::Max(0.,1-FMath::Abs(AudioCursor-At)/.06));
+ // SIGNAL-EXT-02: the original's needle kicks on its own source's beats (S47SignalBasis::Level), the control's on the reference's
+ const int32 Src=TapeSource(CurrentJob(),AudioSourceIndex!=0);
+ if(S47SignalBasis::Known(Src))L=FMath::Max(L,double(S47SignalBasis::Level(Src,AudioCursor,TakeClarity(*CurrentJob()))));
+ else for(double At=PulsarPeriod;At<=18;At+=PulsarPeriod)L=FMath::Max(L,FMath::Max(0.,1-FMath::Abs(AudioCursor-At)/.06));
  if(AudioSourceIndex==0&&CurrentJob())for(double At:CurrentJob()->TraceTicks)L=FMath::Max(L,FMath::Max(0.,.8-FMath::Abs(AudioCursor-At)/.05));return L;
 }
 FString FS47FreeformSession::AudioDisplay()const{const FString Status=AudioCaptureStatus(),Note=Status.IsEmpty()?FString():TEXT(" / ")+Status;return FString::Printf(TEXT("%s %s/%02d %s"),AudioSourceIndex==0?TEXT("ORG"):TEXT("REF"),*S47Script::TapeSeconds(AudioCursor,1,true,true),AudioSourceIndex==0?18:8,CaptureStartStage?TEXT("LOADING TAPE"):bAudioPlaying?TEXT("PLAY"):CurrentJob()&&CurrentJob()->bLegacyTrace?TEXT("PAUSE / LEGACY RECONSTRUCTION"):TEXT("PAUSE"))+Note;}
@@ -3432,11 +3495,14 @@ void FS47FreeformSession::OpenReceiver()
   auto TapeTicks=[this,OnControl]{const auto* J=CurrentJob();return J&&!OnControl()?J->TraceTicks:TArray<double>();};
   auto TapeKey=[this,OnControl]{const auto* J=CurrentJob();return J?TakeSeed(*J,OnControl()?1:0):0u;};
   auto TapePulse=[this]{const auto* J=CurrentJob();return J&&J->Source==1?PulsarPeriod:0.;};
+  // SIGNAL-EXT-02: the trace draws the card source's own rhythm and extra ticks, as clear as the take reads (S47SignalBasis)
+  auto TapeSrc=[this,OnControl]{return TapeSource(CurrentJob(),OnControl());};
+  auto TapeClear=[this]{const auto* J=CurrentJob();return J?TakeClarity(*J):1.f;};
   auto TapeName=[this,OnControl]{const auto* J=CurrentJob();return !J?FString():OnControl()?FString(TEXT("CONTROL / ANTENNAS OUT, THE STATION'S OWN REFERENCE")):TEXT("TAKE ")+J->Id+TEXT(" / WHAT THE ANTENNAS HEAR");};
   const TAttribute<EVisibility> StripShown=TAttribute<EVisibility>::CreateLambda([this,Writing]{const auto* J=CurrentJob();return J&&(Writing()||(J->bAnomaly&&!Specialized(J->Phenomenon)&&(J->Stage==EJobStage::Chart||J->Stage==EJobStage::Recorded)))?EVisibility::Visible:EVisibility::Collapsed;});
   Rows.Add(SNew(SBox).Visibility(StripShown).HeightOverride(78)[T::Columns({ // D45: 120 ran 37 over the glass (InternalControlEarly)
-   {1.f,SNew(SS47TapeReels).Phosphor(true).Recording_Lambda(Writing).Playing_Lambda(Rolling).Control_Lambda(OnControl).Cursor_Lambda(TapeAt).Length_Lambda(TapeSpan).Ticks_Lambda(TapeTicks).Seed_Lambda(TapeKey).Period_Lambda(TapePulse)},
-   {1.35f,SNew(SS47TapeScope).Phosphor(true).Recording(true).Playing_Lambda(Rolling).Control_Lambda(OnControl).Cursor_Lambda(TapeAt).Length_Lambda(TapeSpan).Ticks_Lambda(TapeTicks).Seed_Lambda(TapeKey).Period_Lambda(TapePulse).Caption_Lambda(TapeName)}},10)]);
+   {1.f,SNew(SS47TapeReels).Phosphor(true).Recording_Lambda(Writing).Playing_Lambda(Rolling).Control_Lambda(OnControl).Cursor_Lambda(TapeAt).Length_Lambda(TapeSpan).Ticks_Lambda(TapeTicks).Seed_Lambda(TapeKey).Period_Lambda(TapePulse).Source_Lambda(TapeSrc).Clarity_Lambda(TapeClear)},
+   {1.35f,SNew(SS47TapeScope).Phosphor(true).Recording(true).Playing_Lambda(Rolling).Control_Lambda(OnControl).Cursor_Lambda(TapeAt).Length_Lambda(TapeSpan).Ticks_Lambda(TapeTicks).Seed_Lambda(TapeKey).Period_Lambda(TapePulse).Source_Lambda(TapeSrc).Clarity_Lambda(TapeClear).Caption_Lambda(TapeName)}},10)]);
   // RX-LOOK-20261113: in the tape strip's place while nothing is being written: the in-phase and quadrature traces (noise until the
   // carrier locks, two clean sines a quarter turn apart once it has). The same height, so the page stands still either way.
   const TAttribute<EVisibility> TracesShown=TAttribute<EVisibility>::CreateLambda([StripShown]{return StripShown.Get()==EVisibility::Visible?EVisibility::Collapsed:EVisibility::Visible;});
@@ -3483,12 +3549,14 @@ void FS47FreeformSession::OpenReceiver()
   auto TapeAt=[this]{const auto* X=CurrentJob();return !X?0.:X->Stage>=EJobStage::Chart||X->Stage==EJobStage::Integrating?X->Elapsed:0.;};
   auto TapeKey=[this]{const auto* X=CurrentJob();return X?TakeSeed(*X,0):0u;};
   auto TapePulse=[this]{const auto* X=CurrentJob();return X&&X->Source==1?PulsarPeriod:0.;};
+  auto TapeSrc=[this]{return TapeSource(CurrentJob(),false);}; // SIGNAL-EXT-02: the original's own source, as above
+  auto TapeClear=[this]{const auto* X=CurrentJob();return X?TakeClarity(*X):1.f;};
   // RX-ANOMALY-FLOW-20261113: the strip writes the take while it records here (the anomaly is recorded on this page)
   auto Writing=[this]{const auto* X=CurrentJob();return X&&X->Stage==EJobStage::Integrating;};
   auto Rolling=[this]{const auto* X=CurrentJob();return X&&X->Stage==EJobStage::Integrating&&PointReady()&&Settle>=1&&M&&M->Story&&M->Story->Rx.Pass(EffectiveProfile(*X));};
   Rows.Add(SNew(SBox).HeightOverride(78)[T::Columns({
-   {1.f,SNew(SS47TapeReels).Phosphor(true).Recording_Lambda(Writing).Playing_Lambda(Rolling).Control(OnCtl).Cursor_Lambda(TapeAt).Length_Lambda([this]{return SourceSeconds();}).Ticks_Lambda([this]{const auto* X=CurrentJob();return X?X->TraceTicks:TArray<double>();}).Seed_Lambda(TapeKey).Period_Lambda(TapePulse)},
-   {1.35f,SNew(SS47TapeScope).Phosphor(true).Recording_Lambda(Writing).Playing_Lambda(Rolling).Control(OnCtl).Cursor_Lambda(TapeAt).Length_Lambda([this]{return SourceSeconds();}).Ticks_Lambda([this]{const auto* X=CurrentJob();return X?X->TraceTicks:TArray<double>();}).Seed_Lambda(TapeKey).Period_Lambda(TapePulse).Caption_Lambda([this]{const auto* X=CurrentJob();return X?FString(TEXT("TAKE "))+X->Id+TEXT(" / ON TAPE"):FString();})}},10)]);
+   {1.f,SNew(SS47TapeReels).Phosphor(true).Recording_Lambda(Writing).Playing_Lambda(Rolling).Control(OnCtl).Cursor_Lambda(TapeAt).Length_Lambda([this]{return SourceSeconds();}).Ticks_Lambda([this]{const auto* X=CurrentJob();return X?X->TraceTicks:TArray<double>();}).Seed_Lambda(TapeKey).Period_Lambda(TapePulse).Source_Lambda(TapeSrc).Clarity_Lambda(TapeClear)},
+   {1.35f,SNew(SS47TapeScope).Phosphor(true).Recording_Lambda(Writing).Playing_Lambda(Rolling).Control(OnCtl).Cursor_Lambda(TapeAt).Length_Lambda([this]{return SourceSeconds();}).Ticks_Lambda([this]{const auto* X=CurrentJob();return X?X->TraceTicks:TArray<double>();}).Seed_Lambda(TapeKey).Period_Lambda(TapePulse).Source_Lambda(TapeSrc).Clarity_Lambda(TapeClear).Caption_Lambda([this]{const auto* X=CurrentJob();return X?FString(TEXT("TAKE "))+X->Id+TEXT(" / ON TAPE"):FString();})}},10)]);
   // RX-ANOMALY-FLOW-20261113 (Tom 13 November: from the receiver's RECORD tab to the sound confirmed at the reel deck, with a reference):
   // from ANOMALY DETECTED until it is retained, this page holds the extra-tick take: START RECORDING, the take written on the strip,
   // then RETAIN TAKE, which keeps the original page and records the 8-second station reference. It stands where the levels and the
@@ -3580,7 +3648,10 @@ void FS47FreeformSession::OpenReceiver()
   {
    const auto* J=CurrentJob();if(!J)return 0.f;
    if(At*SourceSeconds()>J->Elapsed)return 0.f; // not recorded yet
-   float V=FS47ReceiverSound::Signature(J->Source==1?6:5,At,Pitch);
+   // SIGNAL-EXT-02: with the shared basis the take shows its own source (its rhythm as lines or bands, the hydrogen line creeping up),
+   // as clear as it reads, and its extra ticks in the source's colour; the hidden cause's marks below are as they were
+   const bool bBasis=Basis(J->Source);const float Clear=bBasis?TakeClarity(*J):1.f;const double HalfCol=.5*SourceSeconds()/56.;
+   float V=bBasis?S47SignalBasis::Spectro(J->Source,At*SourceSeconds(),SourceSeconds(),Pitch,Clear,HalfCol):FS47ReceiverSound::Signature(J->Source==1?6:5,At,Pitch);
    const bool bOdd=J->bAnomaly&&!J->TraceTicks.IsEmpty();
    if(bOdd)
    {
@@ -3588,7 +3659,8 @@ void FS47FreeformSession::OpenReceiver()
     const auto* C=Cases.Get(0);const int32 Cause=C?C->Truth:2;
     if(Cause==0)V=FMath::Max(V,.6f*FS47ReceiverSound::Signature(8,At,Pitch));
     else if(Cause==1)V=FMath::Max(V,.6f*FS47ReceiverSound::Signature(TakeSeed(*J,0)%2?9:7,At,Pitch));
-    for(const double Tick:J->TraceTicks)if(FMath::Abs(At*SourceSeconds()-Tick)<.5*SourceSeconds()/56.)V=FMath::Max(V,.95f);
+    if(bBasis)for(const double Tick:J->TraceTicks)V=FMath::Max(V,S47SignalBasis::TickSpectro(J->Source,At*SourceSeconds()-Tick,Pitch,Clear,HalfCol));
+    else for(const double Tick:J->TraceTicks)if(FMath::Abs(At*SourceSeconds()-Tick)<.5*SourceSeconds()/56.)V=FMath::Max(V,.95f);
    }
    return V;
   };
@@ -3597,10 +3669,13 @@ void FS47FreeformSession::OpenReceiver()
   auto RefShown=[this]{return FString::Printf(TEXT("%s / %s"),FS47ReceiverSound::NameOf(DataRef),FS47ReceiverSound::KindOf(DataRef)==1?TEXT("MAN-MADE"):TEXT("NATURAL"));};
   auto Odd=[this]{const auto* J=CurrentJob();return J&&J->bAnomaly&&!J->TraceTicks.IsEmpty()&&J->Stage>=EJobStage::Chart;};
   const TArray<S47Kit::FW> Left={T::Paper(JobLine(*CurrentJob())),T::Paper(P.Card)};
+  // SIGNAL-EXT-02: over the take's spectrogram, how much of its source's own pattern it shows (S47SignalBasis::State)
+  const FJob* DataJob=CurrentJob();
+  const FString TakeTitle=DataJob&&Basis(DataJob->Source)&&DataJob->Elapsed>0?FString(TEXT("LAST TAKE / "))+S47SignalBasis::State(TakeClarity(*DataJob)):FString(TEXT("LAST TAKE / FREQUENCY OVER TIME"));
   Rows.Add(T::Columns({
    {.8f,T::Panel(TEXT("WORK CARD"),S47Kit::Col(Left))},
    {1.2f,T::Panel(FString(),S47Kit::Col({
-    T::TitleRow(TEXT("LAST TAKE / FREQUENCY OVER TIME"),S47RxLook::Num(SourceSeconds())+TEXT(" s")),T::Spectrogram(TakeLook,HasTake,128), // RX-LOOK-20261113: 150 and 110, lower for the frame's body (round 2: 128 and 92, the body is 8 lower)
+    T::TitleRow(TakeTitle,S47RxLook::Num(SourceSeconds())+TEXT(" s")),T::Spectrogram(TakeLook,HasTake,128), // RX-LOOK-20261113: 150 and 110, lower for the frame's body (round 2: 128 and 92, the body is 8 lower)
     T::TitleRow(TEXT("KNOWN SOURCE FOR COMPARISON"),TAttribute<FString>::CreateLambda(RefShown)),T::Spectrogram(RefLook,[]{return true;},92)}))}},10));
   Rows.Add(T::Note(TAttribute<FString>::CreateLambda([this]{return FString(FS47ReceiverSound::BlurbOf(DataRef));}),20,TAttribute<FLinearColor>(S47Kit::Css(0x8cffa4))));
   Rows.Add(T::Columns({
@@ -3739,12 +3814,15 @@ void FS47FreeformSession::OpenTapePanel()
  auto TakeKey=[this]{const auto* J=CurrentJob();return J?TakeSeed(*J,AudioSourceIndex):0u;};
  auto Kept=[this]{const auto* J=CurrentJob();return J&&J->bAudioReviewed;};
  auto Pulse=[this]{const auto* J=CurrentJob();return J&&J->Source==1?PulsarPeriod:0.;};
+ // SIGNAL-EXT-02: the original's own source and its clarity on the deck's trace and needles; the control is the station's reference
+ auto DeckSrc=[this]{return TapeSource(CurrentJob(),AudioSourceIndex!=0);};
+ auto DeckClear=[this]{const auto* J=CurrentJob();return J?TakeClarity(*J):1.f;};
  Rows.Add(SNew(SBox).HeightOverride(200)[SNew(SS47TapeReels)
   .Cursor_Lambda([this]{return AudioCursor;}).Length_Lambda([this]{return AudioSourceIndex==0?18.:8.;})
   .Playing_Lambda([this]{return bAudioPlaying&&!CaptureStartStage;}).Loading_Lambda([this]{return CaptureStartStage!=0;})
   .Control_Lambda([this]{return AudioSourceIndex!=0;})
   .Ticks_Lambda([this]{const auto* J=CurrentJob();return J&&AudioSourceIndex==0?J->TraceTicks:TArray<double>();})
-  .Seed_Lambda(TakeKey).Retained_Lambda(Kept).Period_Lambda(Pulse)
+  .Seed_Lambda(TakeKey).Retained_Lambda(Kept).Period_Lambda(Pulse).Source_Lambda(DeckSrc).Clarity_Lambda(DeckClear)
   .MarkIn_Lambda([this]{const auto* J=CurrentJob();return J?J->MarkStart:-1.;}).MarkOut_Lambda([this]{const auto* J=CurrentJob();return J?J->MarkEnd:-1.;})
   .Caption_Lambda([this]{const auto* J=CurrentJob();return !J?FString():FString::Printf(TEXT("TAKE %s / %s"),*J->Id,AudioSourceIndex==0?TEXT("ORIGINAL 18 s"):TEXT("CONTROL 8 s"));})]);
  const auto Scope=SNew(SS47TapeScope)
@@ -3752,7 +3830,7 @@ void FS47FreeformSession::OpenTapePanel()
   .Control_Lambda([this]{return AudioSourceIndex!=0;}).Playing_Lambda([this]{return bAudioPlaying&&!CaptureStartStage;})
   .MarkIn_Lambda([this]{const auto* J=CurrentJob();return J&&AudioSourceIndex==0?J->MarkStart:-1.;}).MarkOut_Lambda([this]{const auto* J=CurrentJob();return J&&AudioSourceIndex==0?J->MarkEnd:-1.;})
   .Ticks_Lambda([this]{const auto* J=CurrentJob();return J&&AudioSourceIndex==0?J->TraceTicks:TArray<double>();})
-  .Seed_Lambda(TakeKey).Retained_Lambda(Kept).Period_Lambda(Pulse)
+  .Seed_Lambda(TakeKey).Retained_Lambda(Kept).Period_Lambda(Pulse).Source_Lambda(DeckSrc).Clarity_Lambda(DeckClear)
   .CanMark(Marking).OnMark([this](double At){MarkAudioAt(At);});
  Rows.Add(SNew(SBox).HeightOverride(240)[Scope]);
  // D: one row of transport keys with a lamp over each (lit: the tape loaded, playing, a mark set, the comparison retained).
@@ -6701,6 +6779,13 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Kept.Stop();
  }
  OK&=SS47TapeScope::SelfTest(Lines); // D45-20261110: each take's own look on the reel deck's displays
+ OK&=S47SignalBasis::SelfTest(Lines); // SIGNAL-EXT-02: each card source's own rhythm, sound and deviation in all three views; poor reception hides it
+ { // SIGNAL-EXT-02: a take's clarity is its saved quality's, never today's tuning; the control tape and the cvar off carry no source
+  FJob Take;Take.Source=3;Take.RecordingSoundVersion=2;Take.RecordingQuality=.95;
+  FJob Thin=Take;Thin.RecordingQuality=.2;FJob Legacy=Take;Legacy.RecordingSoundVersion=0;Legacy.RecordingQuality=0;
+  Check(TakeClarity(Take)==1.f&&TakeClarity(Thin)==0.f&&TakeClarity(Legacy)==1.f&&TapeSource(&Take,true)==-1&&TapeSource(nullptr,false)==-1&&(TapeSource(&Take,false)==3)==S47SignalBasis::On(),
+   TEXT("SIGNAL-EXT-02: a clean take shows its source's pattern on tape, a thin one (under .3) hides it, a legacy one shows it whole; the control carries none"));
+ }
  OK&=FS47Attention::SelfTest(Lines); // N1110: the attention curve, its thresholds, sabotage and the visit
  OK&=S47SaroLocks::SelfTest(Lines); // TOM-LOCKS-20261117: the locks turn at the keyhole only, the key outside, the thumb-turn inside, saved per door
  OK&=FS47DoorLoop::SelfTest(Lines); // N1110 (N1110-6): the door loop's steps, cap, reset and words
