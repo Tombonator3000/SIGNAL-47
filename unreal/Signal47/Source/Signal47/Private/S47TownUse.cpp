@@ -2,6 +2,7 @@
 #include "S47TownRemodel.h"
 #include "S47TrailCamera.h"
 #include "S47Album.h"
+#include "S47Audio.h"
 #include "S47CalicheAccess.h"
 #include "S47EventPlaces.h"
 #include "S47Freeform.h"
@@ -36,6 +37,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Crc.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownUse, Log, All);
 
@@ -96,6 +98,20 @@ namespace S47TownUseLocal
 		TEXT("He drives you out in his own station wagon with the air on high. The fence where the rancher found the foil, he says (it is a fence). The arroyo where the bodies were laid out (it is an arroyo). The rock that was scorched (he has painted the scorch back on since)."),
 		TEXT("Two hours in the wagon, with a tape of his own voice playing the parts he gets tired of saying. Mostly fence lines and a cattle guard. He stops for a long time at a place where nothing is and says nothing, and that part is not on the tape."),
 		TEXT("He has a pointer from a schoolroom and uses it out the window. Most of it is the book's story, told well. At the turnaround he gets out and stands with his back to you, looking a long while at nothing in particular.") };
+	// TOWN-USE-20261123: following a player through the three counters.
+	TAutoConsoleVariable<int32> CVarWhoIsIn(TEXT("s47.townuse.WhoIsIn"), 1,
+		TEXT("TOWN-USE: 1 the counters go by who is there by the town's day (S47TownDay): 1420's request line is Earl while he is at the station and his taped machine the rest of the day (a tip still goes on the tape), the lobby's studio glass shows him or the dark studio with the parts shelf on the honor system; the souvenir man comes in off his stoop to serve, and after closing, while he is still out front with a smoke, OR KNOCK on his card lets you in. 0 as before (Earl answers at any hour). Read live."));
+	TAutoConsoleVariable<int32> CVarFelt(TEXT("s47.townuse.Felt"), 1,
+		TEXT("TOWN-USE: 1 the counters are felt: the receipt book's tear when a parcel is paid for, the slot's paper when a tip goes in, and the 1420 board's prompt says when Earl has left a note on the spike for you; 0 as before. Read live."));
+	bool WhoIsIn() { return CVarWhoIsIn.GetValueOnGameThread() != 0; }
+	bool Felt() { return CVarFelt.GetValueOnGameThread() != 0; }
+	// A paper sound of the game's own (no new recordings): the receipt, the slot.
+	void Paper(US47Main* M, const TCHAR* Name, float Gain)
+	{
+		if (!Felt() || !M || !M->Audio) return;
+		FS47Sound S; S.Gain = Gain; S.Rate = FMath::FRandRange(.95f, 1.05f);
+		M->Audio->Sfx(Name, S);
+	}
 	bool CleanWords(const FString& Said, FString& Bad)
 	{
 		FString Word;
@@ -485,7 +501,13 @@ bool FS47TownUse::Build()
 		if (!Guard.IsValid() || !bLive || !M || !M->IsFreeform()) return FString();
 		const bool bOpen = OpenAt(Counter, Hour());
 		const FString Name = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM / tips and requests") : Counter == S47TownUseLocal::Feed ? TEXT("Feed & Seed / the hardware counter") : TEXT("Souvenirs / the counter");
-		return bOpen ? Name : Name + TEXT(" (closed)");
+		// TOWN-USE-20261123 (s47.townuse.Felt): a call-back about a tip of yours waits on Earl's spike
+		const bool bNote = bOpen && Counter == S47TownUseLocal::Radio && S47TownUseLocal::Felt() && M->Freeform && M->Freeform->Tips && M->Freeform->Tips->NotesWaiting();
+		// (and after closing, while the souvenir man is still out front: knock)
+		static const FString Man(TEXT("souvenir_man"));
+		const bool bOutFront = !bOpen && Counter == S47TownUseLocal::Souvenir && S47TownUseLocal::WhoIsIn() && !(M->Freeform && M->Freeform->Townsfolk && M->Freeform->Townsfolk->Away(Man))
+			&& S47TownDay::SpotNow(Man) == TEXT("souv.evening");
+		return bOpen ? (bNote ? Name + TEXT(" / a note for you on the spike") : Name) : bOutFront ? Name + TEXT(" (closed: he is out front, knock)") : Name + TEXT(" (closed)");
 	};
 	for (const FString& Counter : { FString(Radio), FString(Feed), FString(Souvenir) })
 	{
@@ -637,6 +659,7 @@ bool FS47TownUse::Pay(const FString& Counter, const TArray<FWare>& Wares)
 	}
 	UE_LOG(LogS47TownUse, Display, TEXT("S47: town: paid $%d at %s for %d kinds of supply"), Total, *Counter, Basket.Num());
 	if (M->UI) M->UI->Toast(FString::Printf(TEXT("Paid $%d. The parcel is in your hands: load it in the truck and unpack it at SARO."), Total), 5);
+	S47TownUseLocal::Paper(M, TEXT("paper1"), .5f); // TOWN-USE-20261123: the receipt torn out of the book
 	Basket.Reset();
 	M->RequestAutosave();
 	return true;
@@ -644,14 +667,17 @@ bool FS47TownUse::Pay(const FString& Counter, const TArray<FWare>& Wares)
 
 // ---------- 1420 AM ----------
 
-FString FS47TownUse::TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone)
+FString FS47TownUse::TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone, bool bTape)
 {
 	FS47FreeformSession& F = *M->Freeform;
 	FS47RadioTips* Tips = F.Tips.Get();
 	if (!Tips) return FString();
 	const FString Notes = Tips->TakeNotes();
 	// Earl's words in double quotes, the caller's in single ones inside them (critics, round 3: no quotes inside quotes of the same kind).
-	if (!Notes.IsEmpty()) Rows.Add(S47Kit::Paper(bPhone ? TEXT("Before you can get a word in, Earl says: \"") + Notes.Replace(TEXT("\n\n"), TEXT(" And another. ")) + TEXT("\"") : TEXT("A note on the spike with your name on it:\n\n") + Notes + TEXT("\n\nE.")));
+	// (TOWN-USE-20261123: on his machine, what he left for SARO is a second message on the tape)
+	if (!Notes.IsEmpty()) Rows.Add(S47Kit::Paper(bTape ? TEXT("Before the tone, a second message, taped for SARO in the same voice: \"") + Notes.Replace(TEXT("\n\n"), TEXT(" And another. ")) + TEXT("\"")
+		: bPhone ? TEXT("Before you can get a word in, Earl says: \"") + Notes.Replace(TEXT("\n\n"), TEXT(" And another. ")) + TEXT("\"") : TEXT("A note on the spike with your name on it:\n\n") + Notes + TEXT("\n\nE.")));
+	if (!Notes.IsEmpty() && !bPhone) S47TownUseLocal::Paper(M, TEXT("paper0"), .4f);
 	Rows.Add(S47Kit::Section(TEXT("A TIP FOR THE AIR"), TEXT("one a day")));
 	// What the player can tell of: places found on the land, and places where something went on in the last three nights.
 	TArray<TPair<FString, FString>> Can;
@@ -667,10 +693,11 @@ FString FS47TownUse::TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone)
 		for (int32 I = 0; I < FMath::Min(Can.Num(), 8); ++I)
 		{
 			const FString Id = Can[I].Key, Title = Can[I].Value;
-			Rows.Add(S47Kit::Button(FString::Printf(TEXT("Something going on out by %s"), *Title), [this, Id, Title, bPhone]
+			Rows.Add(S47Kit::Button(FString::Printf(TEXT("Something going on out by %s"), *Title), [this, Id, Title, bPhone, bTape]
 			{
 				if (!M || !M->Freeform || !M->Freeform->Tips || !M->Freeform->Tips->Give(Id)) return;
-				if (M->UI) { M->UI->Close(); M->UI->Toast(bPhone ? TEXT("\"Got it. Tonight, if the phones let me.\" Earl hangs up first.") : TEXT("Into the slot. Earl reads them out at night, on 1420."), 5); }
+				if (M->UI) { M->UI->Close(); M->UI->Toast(bTape ? TEXT("On Earl's tape, after the tone. He plays the tape back before the show and reads what is on it on 1420.") : bPhone ? TEXT("\"Got it. Tonight, if the phones let me.\" Earl hangs up first.") : TEXT("Into the slot. Earl reads them out at night, on 1420."), 5); }
+				S47TownUseLocal::Paper(M, bPhone ? TEXT("click") : TEXT("paper0"), bPhone ? .35f : .45f); // TOWN-USE-20261123: the slot, or the receiver put down
 			}));
 		}
 	}
@@ -694,11 +721,22 @@ void FS47TownUse::OpenRadio(bool bPhone)
 		M->UI->Open(S47Kit::Shell(M->UI, TEXT("1420 AM / LOBBY"), S47Kit::Col(Rows), 760));
 		return;
 	}
-	Rows.Add(S47Kit::Paper(bPhone ? TEXT("The request line rings a long time. Then Earl, eating something: \"Fourteen-twenty, you're on. No, you're not. Go ahead.\"")
-		: TEXT("1420 AM. A cork board by the studio glass: lost dogs, a hay baler for sale, the church supper. A slot in a box marked TIPS & REQUESTS, and a card: USED RADIO PARTS & BATTERIES, ASK EARL.")));
+	// TOWN-USE-20261123 (s47.townuse.WhoIsIn): who is at 1420 now, by Earl's own day (S47TownDay::EarlIn: in the studio's chair); with
+	// no day running, Earl at any hour as before. Away from it the request line is his machine, the lobby's studio dark.
+	bool bEarl = true;
+	if (WhoIsIn()) { bool bIn = false; if (S47TownDay::EarlIn(bIn)) bEarl = bIn; }
+	const bool bTape = bPhone && !bEarl;
+	Rows.Add(S47Kit::Paper(bTape ? FString::Printf(TEXT("The request line rings four times and a machine picks up: Earl's own voice, taped, the board humming under it. \"Fourteen-twenty. The Night Line's on at %s. Leave your tip after the tone and I'll read it on the air.\""), S47TownDay::EarlNightLine() ? TEXT("eight") : TEXT("midnight"))
+		: bPhone ? FString(TEXT("The request line rings a long time. Then Earl, eating something: \"Fourteen-twenty, you're on. No, you're not. Go ahead.\""))
+		: FString(TEXT("1420 AM. A cork board by the studio glass: lost dogs, a hay baler for sale, the church supper. A slot in a box marked TIPS & REQUESTS, and a card: USED RADIO PARTS & BATTERIES, ASK EARL."))));
+	if (!bPhone && WhoIsIn())
+		Rows.Add(S47Kit::Text(bEarl ? TEXT("Through the studio glass Earl, headphones on, lifts two fingers off the board without looking up. A record is going round.")
+			: TEXT("The studio is dark behind the glass, his chair pushed in. The parts shelf is on the honor system: a coffee can on it, PAY HERE. E.")));
 	// CHAIN-5B-20261109: on the request line at night, once a night, what a caller told Earl about tonight (FS47Happenings::WordOfTonight).
-	if (bPhone && M->Freeform->Happenings) { const FString Word = M->Freeform->Happenings->WordOfTonight(TEXT("earl")); if (!Word.IsEmpty()) Rows.Add(S47Kit::Paper(Word)); }
-	TipRows(Rows, bPhone);
+	// (TOWN-USE-20261123: Earl's own word, so only from Earl: never from the tape)
+	if (bPhone && !bTape && M->Freeform->Happenings) { const FString Word = M->Freeform->Happenings->WordOfTonight(TEXT("earl")); if (!Word.IsEmpty()) Rows.Add(S47Kit::Paper(Word)); }
+	if (bTape) S47TownUseLocal::Paper(M, TEXT("click"), .3f); // the machine picking up
+	TipRows(Rows, bPhone, bTape);
 	if (!bPhone)
 	{
 		Rows.Add(S47Kit::Section(TEXT("USED RADIO PARTS AND BATTERIES")));
@@ -847,14 +885,26 @@ void FS47TownUse::OpenSouvenir()
 	if (!M || !M->UI || !M->Freeform) return;
 	FS47FreeformSession& F = *M->Freeform;
 	TArray<TSharedRef<SWidget>> Rows;
-	if (!OpenAt(Souvenir, Hour()))
+	const bool bGone = F.Townsfolk && F.Townsfolk->Away(TEXT("souvenir_man"));
+	// TOWN-USE-20261123 (s47.townuse.WhoIsIn): where his own day has him (S47TownDay). After closing, while he is still out front with a
+	// smoke (CALICHE-HOMELIFE's souv.evening), the card's OR KNOCK lets you in; later, knocking is heard up the street.
+	const FString Spot = WhoIsIn() && !bGone ? S47TownDay::SpotNow(TEXT("souvenir_man")) : FString();
+	const bool bAfter = !OpenAt(Souvenir, Hour()) && Spot == TEXT("souv.evening");
+	if (!OpenAt(Souvenir, Hour()) && !bAfter)
 	{
 		Rows.Add(S47Kit::Paper(FString::Printf(TEXT("SAUCER CRASH 1947. CLOSED. The hours on the card in the door: %s. Under them, in pen: OR KNOCK."), *HoursOf(Souvenir).ToUpper())));
+		if (Spot.StartsWith(TEXT("sleep.")))
+			Rows.Add(S47Kit::Text(TEXT("You knock anyway. Nothing. Whoever wrote OR KNOCK is home in bed.")));
+		else if (Spot.StartsWith(TEXT("home.")) && Hour() >= 12)
+			Rows.Add(S47Kit::Text(TEXT("You knock anyway. Up the street a porch light comes on at the third house on the east side, and a man in a hat looks out a long while. Then the light goes off again.")));
+		else if (Spot.StartsWith(TEXT("home.")))
+			Rows.Add(S47Kit::Text(TEXT("You knock anyway. Nobody yet. The clock over the register, through the glass, says it is not ten.")));
 		M->UI->Open(S47Kit::Shell(M->UI, TEXT("SAUCER CRASH 1947"), S47Kit::Col(Rows), 760));
 		return;
 	}
-	const bool bGone = F.Townsfolk && F.Townsfolk->Away(TEXT("souvenir_man"));
 	Rows.Add(S47Kit::Paper(bGone ? TEXT("SAUCER CRASH 1947. Postcards on a wire rack, rubber spacemen in a bin, a hand-drawn map under the glass. His hat is on its hook behind the counter, and he is not under it.")
+		: bAfter ? TEXT("SAUCER CRASH 1947. He was out front with a smoke and lets you in himself: \"For the dishes, five minutes.\" He puts the light on behind the counter and keeps his hat on.")
+		: Spot == TEXT("souv.stoop") ? TEXT("SAUCER CRASH 1947. Postcards on a wire rack, rubber spacemen in a bin, a hand-drawn map under the glass. The bell over the door goes, and the man from the stoop comes in after you, pinching out his cigarette, in the same hat.")
 		: TEXT("SAUCER CRASH 1947. Postcards on a wire rack, rubber spacemen in a bin, a hand-drawn map under the glass. The man from the stoop is behind the counter in the daytime, in the same hat.")));
 	// His one thing today, or who minds the register while he is gone (S47Townsfolk).
 	if (F.Townsfolk) { const FString Said = F.Townsfolk->CounterLine(TEXT("souvenir_man")); if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said)); }

@@ -1,12 +1,15 @@
 #include "S47TownDay.h"
 #include "S47CalicheAccess.h"
+#include "S47Audio.h"
 #include "S47CalicheNewHomes.h"
 #include "S47Caliche.h"
 #include "S47DeputyRound.h"
+#include "S47EventPlaces.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47NightLine.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
@@ -312,6 +315,11 @@ namespace S47TownDayLocal
   TEXT("CALICHE-HOMELIFE: 1 Caliche's people walk home at dusk along the street (the souvenir man up the east side 18:30 to 19:18 after a smoke by his shop's door, the cook out of the diner's back and down the west side 19:21 to 20:00) and a home's window lights about a minute (40 to 90 game seconds) after its owner is in; 0 as before (the cook gone out of the kitchen at 20:45, the shop shut and him home at 17:10, the lamp as the door shuts). Read live."));
  TAutoConsoleVariable<int32> CVarHomeLife(TEXT("s47.town.HomeLife"), 1,
   TEXT("CALICHE-HOMELIFE: 1 Caliche lived in by night: the windows go dark one by one from 22:06 to midnight, one seeded home a night keeps its lamp on all night (the night owl), the woman with the radio goes to bed in the small hours' weather; and the yards (S47CalicheNewHomes): a car that is gone some nights, a clothesline and a dog house, a dog that barks by day only, porch lights (the radio woman's on all night), a TV antenna, a roof cooler, two sheds and the trailer's TV flickering blue. 0 the town as before. The yards are built when the homes are (change it before the first Freeform scene); the rest reads it live."));
+ // NPC-DAY-FOLLOW-20261123: Earl's hours and the deputy's evening door (S47TownDay.h: FLife, DoorLabel).
+ TAutoConsoleVariable<int32> CVarEarlNightLine(TEXT("s47.town.EarlNightLine"), 1,
+  TEXT("NPC-DAY-FOLLOW: 1 Earl sits in the 1420 studio's chair for Freeform's Night Line, his from eight (the programme, its callers and his recorded voice): his car at 1420 and the ON AIR light from about 19:50 to 04:05, his lamp at home lit from noon until he goes; 0 midnight to four as on 14 November (the evening before it at home). Read live."));
+ TAutoConsoleVariable<int32> CVarDeputyEvening(TEXT("s47.town.DeputyEvening"), 1,
+  TEXT("NPC-DAY-FOLLOW: 1 with the deputy at home and up (evenings, and before work), his own front door (H02) says Knock, and he answers it on the chain with the day's word the office door had; 0 the door as any other. Read live."));
  // REVIEW (14 Nov): the cook pours through the hatch only once there: at the range or the hatch (a diner spot, not out the back),
  // arrived and not on the way (Counter), and not away
  bool CookPours(const FString& Target, const FString& Arrived, bool bOnTheWay, bool bAway)
@@ -558,8 +566,23 @@ const TArray<S47TownDay::FHabit>& S47TownDay::Routine()
   { TEXT("cook"), 6, 14, TEXT("diner"), TEXT("The kitchen light is on at six and the smell of grease is out the door by half past.") },
   { TEXT("cook"), 15, 15.3, TEXT("diner"), TEXT("The cook smokes behind the diner at three, a hand on the wall, for about as long as one cigarette takes.") },
  };
- return T;
+ // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): the same table, Earl's rows as his Night Line from eight has them (the few minutes
+ // before eight he is on his way: no row).
+ static const TArray<FHabit> Eve = []
+ {
+  TArray<FHabit> Out;
+  for (const FHabit& H : T) if (FCString::Strcmp(H.Who, TEXT("earl")) != 0) Out.Add(H);
+  Out.Append({
+   { TEXT("earl"), 0, 4, TEXT("radio"), TEXT("The 1420 window is lit and the mast light blinks over the roof. He is on the air.") },
+   { TEXT("earl"), 4, 5, TEXT("home"), TEXT("The station goes dark and his car goes down the road home.") },
+   { TEXT("earl"), 5, 11, TEXT("home"), TEXT("His car is in the yard of the sixth house, under a blanket of dust. The curtains are shut.") },
+   { TEXT("earl"), 11, 19.5, TEXT("home"), TEXT("His lamp is lit in the afternoon, and through the screen door a ball game on the radio, loud.") },
+   { TEXT("earl"), 20, 24, TEXT("radio"), TEXT("His car pulls up at 1420 just before eight, and the red light over the studio door comes on with him.") } });
+  return Out;
+ }();
+ return EarlNightLine() ? Eve : T;
 }
+bool S47TownDay::EarlNightLine() { return S47TownDayLocal::CVarEarlNightLine.GetValueOnGameThread() != 0; }
 FString S47TownDay::HabitAt(const FString& Who, double Hour, FString* OutPlace)
 {
  for (const FHabit& H : Routine()) if (Who == H.Who && Hour >= H.From && Hour < H.To) { if (OutPlace) *OutPlace = H.Place; return H.Seen; }
@@ -580,6 +603,94 @@ FString S47TownDay::EloyAt(double Hour)
  FString Place;
  HabitAt(TEXT("eloy"), FMath::Fmod(FMath::Fmod(Hour, 24.) + 24., 24.), &Place);
  return Place.IsEmpty() ? FString(TEXT("baca")) : Place; // (before six he is at home, asleep)
+}
+// NPC-DAY-FOLLOW-20261123: where the night's events find people, by their own plan.
+FString S47TownDay::EventPlaceOf(const FString& Who, const FString& SpotId)
+{
+ const FString Place = PlaceOf(SpotId);
+ if (Place == TEXT("office")) return TEXT("sheriff");
+ if (Place == TEXT("diner") || Place == TEXT("gas") || Place == TEXT("souvenir") || Place == TEXT("radio")) return Place;
+ if (Place == TEXT("bench")) return TEXT("laundry"); // (the bench under the laundromat's window)
+ if (Place == TEXT("home")) return HomeOf(Who).ToLower();
+ return FString(); // the county's roads (the deputy's patrol), or no place at all
+}
+bool S47TownDay::WhereAt(US47Main* M, const FString& InWho, double Clock, FString& OutPlace)
+{
+ if (FParse::Param(FCommandLine::Get(), TEXT("S47TownDayOff")) || !M || !M->IsFreeform() || !M->Freeform || !FMath::IsFinite(Clock) || Clock < 0) return false;
+ // (FS47Townsfolk's "waitress" is the Mesa's, the day's "mesa_waitress"; the day's own keys as they are)
+ const FString Who = InWho == TEXT("waitress") ? FString(TEXT("mesa_waitress")) : InWho;
+ if (!People().Contains(Who)) return false;
+ FS47FreeformSession& F = *M->Freeform;
+ const int32 CalDay = FMath::FloorToInt(Clock / 86400.);
+ const double H = FMath::Fmod(Clock, 86400.) / 3600.;
+ // As Step makes the day's plans: the weekday, the night that ends that morning and the one that starts that evening (the rounds).
+ const int32 WeekDay = int32(F.DateOfDay(CalDay + 1).GetDayOfWeek());
+ const auto RoundOf = [&F](int32 N) { FNight R; R.bRound = N >= 1 && F.DeputyOnRoute() && FS47DeputyRound::Comes(F.Seed(), N, F.SheriffTrust()); R.Due = FS47DeputyRound::DueHour(F.Seed(), N); return R; };
+ OutPlace = EventPlaceOf(Who, SpotIn(Plan(F.Seed(), CalDay, WeekDay, Who, RoundOf(CalDay), RoundOf(CalDay + 1)), H));
+ return true;
+}
+bool S47TownDay::EarlIn(bool& bOut)
+{
+ using namespace S47TownDayLocal;
+ // (asked by prompts every frame: no string made, no plan copied)
+ static const FString EarlKey(TEXT("earl"));
+ const TArray<FRow>* Rows = bActive ? Plans.Find(EarlKey) : nullptr;
+ if (!Rows || Rows->IsEmpty()) return false;
+ const FRow* Now = Rows->FindByPredicate([](const FRow& R) { return Hour >= R.From && Hour < R.To; });
+ bOut = (Now ? Now->Spot : Rows->Last().Spot) == TEXT("radio.air");
+ return true;
+}
+namespace S47TownDayLocal
+{
+ // The deputy in his own house and up (home.sheriff, there and not on the way), not gone, his front door shut.
+ bool DeputyUpAtHome()
+ {
+  // (a door's prompt asks it every frame: no string made)
+  static const FString Deputy(TEXT("deputy")), House(TEXT("H02"));
+  if (!bActive || CVarDeputyEvening.GetValueOnGameThread() == 0) return false;
+  const FWalker* W = Walkers.Find(Deputy);
+  return W && W->Target == TEXT("home.sheriff") && W->Arrived == W->Target && W->Path.IsEmpty() && !FS47Townsfolk::AwayNow(Deputy) && !S47CalicheAccess::IsOpen(House);
+ }
+ // The knock at his front door: three on the wood (the door loop's recorded knocks), the porch light, the chain; today's word, the one
+ // the office door had in the evening before he kept his hours (FS47Townsfolk::Gossip: one new thing a day), and the office for files.
+ void OpenEvening(US47Main* M)
+ {
+  if (!M || !M->UI) return;
+  if (M->Audio)
+  {
+   FVector Mid, Normal; const bool bAt = S47CalicheAccess::DoorAt(TEXT("H02"), Mid, Normal);
+   for (int32 K = 0; K < 3; ++K)
+   {
+    FS47Sound S; S.Gain = .5f; S.Rate = FMath::FRandRange(.96f, 1.03f); S.When = .32f * K; if (bAt) S.At = Mid;
+    M->Audio->Sfx(M->Audio->Recorded(TEXT("knock"), TEXT("thudSoft")), S);
+   }
+  }
+  const bool bMorning = Hour < 12, bDay = !bMorning && Hour < 18; // (a Sunday, a Saturday afternoon: at home by day)
+  TArray<S47Kit::FW> Rows;
+  Rows.Add(S47Kit::Paper(bMorning ? TEXT("THE DEPUTY'S HOUSE. A radio goes off inside. He opens the door on the chain, shaved and in his uniform shirt, a coffee cup in his hand.")
+   : bDay ? TEXT("THE DEPUTY'S HOUSE. A ball game goes quiet inside. He opens the door on the chain in his shirtsleeves, reading glasses pushed up on his head.")
+   : TEXT("THE DEPUTY'S HOUSE. The television inside goes quiet. The porch light comes on, and he opens the door on the chain in his shirtsleeves, a napkin still in one hand.")));
+  const FString Said = M->Freeform && M->Freeform->Townsfolk ? M->Freeform->Townsfolk->Gossip(TEXT("deputy")) : FString();
+  if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said));
+  Rows.Add(S47Kit::Text(bMorning ? TEXT("THE DEPUTY: Office opens at eight. Bring it by then if it's for a file.") : bDay ? TEXT("THE DEPUTY: That's what I know today. Anything for a file, bring it by the office on a weekday.")
+   : TEXT("THE DEPUTY: That's what I know tonight. Anything for a file, the office opens at eight.")));
+  const TWeakObjectPtr<US47Main> Weak(M);
+  Rows.Add(S47Kit::Button(TEXT("Let him get back to it"), [Weak] { if (US47Main* Run = Weak.Get()) if (Run->UI) Run->UI->Close(); }));
+  M->UI->Open(S47Kit::Shell(M->UI, TEXT("CALICHE / THE DEPUTY'S DOOR"), S47Kit::Col(Rows), 820));
+  UE_LOG(LogS47TownDay, Display, TEXT("S47: town day: the deputy answers his own door at %.2f%s"), Hour, Said.IsEmpty() ? TEXT("") : TEXT(", with the day's word"));
+ }
+}
+bool S47TownDay::DoorLabel(const FString& RoomId, FString& OutLabel)
+{
+ if (RoomId != TEXT("H02") || !S47TownDayLocal::DeputyUpAtHome()) return false;
+ OutLabel = TEXT("Knock");
+ return true;
+}
+bool S47TownDay::DoorUse(const FString& RoomId)
+{
+ if (RoomId != TEXT("H02") || !S47TownDayLocal::DeputyUpAtHome()) return false;
+ S47TownDayLocal::OpenEvening(S47TownDayLocal::Main.Get());
+ return true;
 }
 bool S47TownDay::Present(const FString& Who, bool& bOut)
 {
@@ -642,6 +753,7 @@ S47TownDay::FLife S47TownDay::LifeNow()
  FLife L;
  L.bWalkHome = S47TownDayLocal::CVarWalkHome.GetValueOnGameThread() != 0;
  L.bHomeLife = S47TownDayLocal::CVarHomeLife.GetValueOnGameThread() != 0;
+ L.bEarlNightLine = S47TownDayLocal::CVarEarlNightLine.GetValueOnGameThread() != 0;
  return L;
 }
 bool S47TownDay::LampLit(bool bHomeAwake, double SinceIn, double Delay, bool bOwlAsleep)
@@ -790,8 +902,12 @@ TArray<S47TownDay::FRow> S47TownDay::Plan(int32 Seed, int32 Day, int32 WeekDay, 
   // the evening man has the air before), home to sleep it off. NPC-DAY-FOLLOW-20261109: no longer "on the air" from seven, which
   // the card, the studio window and his body in the chair (FS47TripoNpcs, by midnight) all said otherwise of.
   const double Off = J(4.0, 4.15), Bed = J(4.6, 5.0), Up = J(11.3, 11.9);
+  // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): Freeform's Night Line is his from eight (S47NightLine::OnFrom: the programme
+  // has him at the board, the callers ask for him by name, his recorded voice), so he is in the chair four to ten minutes before it
+  // (its own stream: R's draws are as they were). Off: midnight, as on 14 November.
+  const double Go = L.bEarlNightLine ? S47NightLine::OnFrom / 3600. - (4. + 6. * Unit(Key(Seed, Day, Who), 0x4e4c494eu)) / 60. : 24.;
   Add(Rows, 0, Off, TEXT("radio.air")); Add(Rows, Off, Bed, TEXT("home.earl")); Add(Rows, Bed, Up, TEXT("sleep.earl"));
-  Add(Rows, Up, 24, TEXT("home.earl"));
+  Add(Rows, Up, Go, TEXT("home.earl")); Add(Rows, Go, 24, TEXT("radio.air"));
  }
  else if (Who == TEXT("bench_woman"))
  {
@@ -1215,6 +1331,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
   // time (the body drawn where the plan has it is never also at home with the lamp lit); the swap held in sight; Eloy in town only
   // in the Feed & Seed's hours; Earl on the air only in the Night Line's; the bench empty in the weather.
   bool bEvery = true, bOne = true, bEloy = true, bEarl = true, bWeather = true, bDry = false, bWet = false; FString Bad;
+  const bool bEve = EarlNightLine();
   for (int32 Seed : Seeds) for (int32 Day = 0; Day < 14; ++Day)
   {
    for (const TCHAR* Who : { TEXT("earl"), TEXT("bench_woman"), TEXT("mesa_waitress"), TEXT("cook") })
@@ -1225,7 +1342,13 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
      const FString S = SpotIn(Rows, H);
      if (PlaceOf(S).IsEmpty()) { bEvery = false; Bad = FString::Printf(TEXT("%s at %.2f"), Who, H); }
      if (BodyAt(Who, S) && (HomeAwake(S) || PlaceOf(S) == TEXT("home"))) bOne = false;
-     if (FString(Who) == TEXT("earl")) bEarl &= !BodyAt(Who, S) && !S47Timeline::EarlOnDuty(H * 3600.);
+     if (FString(Who) == TEXT("earl"))
+     {
+      // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): in the chair whenever the Night Line is his (from eight), besides only in the
+      // minutes before it; off, never in these hours (midnight to four only, as on 14 November)
+      if (bEve) bEarl &= (BodyAt(Who, S) == (H >= 20.)) || (H >= 19.8 && H < 20.);
+      else bEarl &= !BodyAt(Who, S) && !S47Timeline::EarlOnDuty(H * 3600.);
+     }
     }
     for (double H = 0; H < 4; H += .25) if (FString(Who) == TEXT("earl")) bEarl &= BodyAt(Who, SpotIn(Rows, H)) && S47Timeline::EarlOnDuty(H * 3600.);
    }
@@ -1264,13 +1387,31 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
    }
    if (!bDrawn || !bHome) { bOne = false; Bad = FString::Printf(TEXT("%s never %s"), Who, bDrawn ? TEXT("at home awake") : TEXT("drawn")); }
   }
-  Check(bOne && bEarl, TEXT("never two places at once: a body drawn where its plan has it is never at home too (and each is both, at their hours); Earl in the studio's chair only midnight to four"));
+  Check(bOne && bEarl, bEve ? TEXT("never two places at once: a body drawn where its plan has it is never at home too (and each is both, at their hours); Earl in the studio's chair for his Night Line, from just before eight to four")
+   : TEXT("never two places at once: a body drawn where its plan has it is never at home too (and each is both, at their hours); Earl in the studio's chair only midnight to four"));
   // REVIEW (14 Nov): coffee through the hatch only once the cook is there, not while he walks in
   Check(CookPours(TEXT("diner.range"), TEXT("diner.range"), false, false) && !CookPours(TEXT("diner.range"), TEXT("home.cook"), true, false) && !CookPours(TEXT("diner.range"), TEXT("diner.range"), true, false)
    && !CookPours(TEXT("diner.back"), TEXT("diner.back"), false, false) && !CookPours(TEXT("diner.range"), TEXT("diner.range"), false, true),
    TEXT("the cook pours at the hatch only when he has got there: not on the way in, not out the back, not away"));
   Check(bEloy, TEXT("Eloy Baca on his porch in the morning and at the Feed & Seed counter at noon, inside its hours, home again by half past one"));
   Check(bWeather && bDry && bWet, TEXT("the bench woman is on her bench on a dry evening and at home in a shower or blowing sand (both seen in these seeds)"));
+  {
+   // NPC-DAY-FOLLOW-20261123: the place a night's event finds each of them at is the plan's: the office by day, his house at night, nowhere
+   // in town on the county's round; the bench is the laundromat's; every answer one of FS47EventPlaces' own.
+   const TArray<FString> Known = FS47EventPlaces::Ids();
+   bool bWhere = EventPlaceOf(TEXT("deputy"), TEXT("off.desk")) == TEXT("sheriff") && EventPlaceOf(TEXT("deputy"), TEXT("sleep.sheriff")) == TEXT("h02")
+    && EventPlaceOf(TEXT("deputy"), TEXT("patrol")).IsEmpty() && EventPlaceOf(TEXT("bench_woman"), TEXT("bench")) == TEXT("laundry")
+    && EventPlaceOf(TEXT("bench_woman"), TEXT("home.bench_woman")) == TEXT("h07") && EventPlaceOf(TEXT("mesa_waitress"), TEXT("diner.night")) == TEXT("diner")
+    && EventPlaceOf(TEXT("earl"), TEXT("radio.air")) == TEXT("radio") && EventPlaceOf(TEXT("souvenir_man"), TEXT("souv.evening")) == TEXT("souvenir")
+    && EventPlaceOf(TEXT("cook"), TEXT("home.cookdoor")) == TEXT("h04") && EventPlaceOf(TEXT("attendant"), TEXT("gas.smoke")) == TEXT("gas");
+   FString Odd;
+   for (const FString& Who : People()) for (const FSpot& Sp : Graph().Spots) { const FString E = EventPlaceOf(Who, Sp.Id); if (!E.IsEmpty() && !Known.Contains(E)) { bWhere = false; Odd = Who + TEXT(" ") + Sp.Id + TEXT(" ") + E; } }
+   FNight Round; Round.bRound = true; Round.Due = 23.0;
+   const TArray<FRow> S = Plan(47, 3, 2, TEXT("deputy"), FNight(), Round);
+   bWhere &= EventPlaceOf(TEXT("deputy"), SpotIn(S, 23.)).IsEmpty() && EventPlaceOf(TEXT("deputy"), SpotIn(S, 21.)) == TEXT("h02");
+   Check(bWhere, TEXT("a night's event finds each where the plan has them: the deputy at the office by day, at home at night, nowhere in town on his round; the bench woman at the laundromat")
+    + (Odd.IsEmpty() ? FString() : TEXT(" (not an event place: ") + Odd + TEXT(")")));
+  }
   Check(HeldShow(true, false, true) && !HeldShow(false, true, true) && !HeldShow(true, false, false) && HeldShow(false, true, false),
    TEXT("a body is never swapped in the player's sight: seen, it stays as it was; unseen, it goes by the plan"));
   // Out of the day nobody is held.
@@ -1544,9 +1685,10 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
      Offs.Add(Bed);
     }
     {
-     // Earl: home and up until he leaves for the studio at midnight
+     // Earl: home and up until he leaves for the studio at midnight (NPC-DAY-FOLLOW-20261123: with s47.town.EarlNightLine he is gone
+     // at eight, before the town's windows go dark, and is not one of them)
      const TArray<FRow> Earl = Plan(Seed, Day, Day % 7, TEXT("earl"), FNight(), FNight(), &On);
-     Offs.Add(HomeAwake(SpotIn(Earl, 23.99)) ? 24. : -1.);
+     if (HomeAwake(SpotIn(Earl, 23.99))) Offs.Add(24.);
     }
     Offs.Sort();
     for (int32 I = 1; I < Offs.Num(); ++I) if (Offs[I] - Offs[I - 1] < .09) { bOneByOne = false; Bad = FString::Printf(TEXT("two windows dark at %.2f and %.2f (seed %d day %d)"), Offs[I - 1], Offs[I], Seed, Day); }

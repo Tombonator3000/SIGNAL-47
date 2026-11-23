@@ -74,6 +74,14 @@ public:
 	// whose roll says so.
 	// LastNightOf: the night a catalogue place was last used (FS47EventPlaces::LastNight).
 	static FString TakenAfter(int32 Seed, int32 Night, TFunctionRef<int32(const FString&)> LastNightOf);
+	// NPC-DAY-FOLLOW-20261123 (s47.town.TakenByPlan): the same by the hour of the event. A place of theirs (where they work, their
+	// house) used that night takes them only if their day had them there at the clock it was used at (PlaceAt: S47TownDay::WhereAt;
+	// false, no day running). A place whose clock is not known (LastClockOf -1: an older save) goes by NightPlaceOf as before.
+	// OutPlace: where it took them.
+	static FString TakenWhere(int32 Seed, int32 Night, TFunctionRef<int32(const FString&)> LastNightOf, TFunctionRef<double(const FString&)> LastClockOf,
+		TFunctionRef<bool(const FString& Who, double Clock, FString& OutPlace)> PlaceAt, FString* OutPlace = nullptr);
+	// s47.town.TakenByPlan as it is now (FS47Visitors asks it for Eloy Baca too).
+	static bool TakenByPlan();
 	// What the town makes of a night's event by its kind (FS47EventPlaces::LastKind), for talk: "lights" (seen from far off),
 	// "doors" (somebody at a door or a window), "figure" (somebody out walking), "stock" (cattle). Empty: nothing anybody talks of.
 	static FString Talk(const FString& Kind);

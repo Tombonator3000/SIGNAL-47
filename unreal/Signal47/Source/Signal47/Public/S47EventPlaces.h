@@ -95,6 +95,9 @@ public:
  // Something happened there tonight: the place is weighted down for a few nights, the farm like anywhere else. Saved.
  void Used(const FString& Id,const FString& Kind);
  int32 LastNight(const FString& Id) const; // 0: never
+ // NPC-DAY-FOLLOW-20261123: the game clock it was last used at (-1: not known, as in a save from before it was kept). FS47Townsfolk
+ // asks it: who was there then, by their day (S47TownDay::WhereAt).
+ double LastClock(const FString& Id) const{const FUse* U=Uses.Find(Id);return U?U->Clock:-1.;}
  int32 TimesUsed(const FString& Id) const;
  // What used it last (the event's kind, as Used was told): "site_visit", "landing_trace". Empty: never. (S47Visitors' military)
  FString LastKind(const FString& Id) const{const FUse* U=Uses.Find(Id);return U?U->Kind:FString();}
@@ -126,7 +129,7 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
- struct FUse{int32 Night=0;int32 Count=0;FString Kind;};
+ struct FUse{int32 Night=0;int32 Count=0;FString Kind;double Clock=-1;};
  TMap<FString,FUse> Uses;
  float Weight(const FS47EventPlace& P,const FS47PlaceNeed& Need,int32 Night,const FVector2D& From,const FVector2D& Ahead,bool bFar) const;
  // Built once from the table, then seated on the land and measured against the world when it can be.
