@@ -35,6 +35,10 @@ class FS47CameraMoment;
 //
 // s47.horror.Moved: 1 (default) as above; 0 off (one shown is put back); 2 every night, after five seconds out of the room, any hour
 // of the dark (for a look). Saved under the indoor dread's "moved" (optional: an older save has none).
+//
+// HORROR-IDEAS-20261106-11, second half (S47SaroDisturbed.h, s47.horror.Disturbed): the same things, owed by a visit at SARO and laid
+// when the player comes back or wakes; a creak when seen, a notebook line every time, a little attention; never before night 4 and
+// never two nights running.
 class FS47SaroMoved
 {
 public:
@@ -47,6 +51,10 @@ public:
  // then, but what was moved can still be seen.
  void Step(double Dt,TFunctionRef<bool()> QuietNow,bool bBusy);
  S47J::FObj Save() const;
+ // S47SaroDisturbed: a rest of the player's at SARO is over (FS47IndoorDread::Slept): what a visit owed may be laid while they slept.
+ void Slept();
+ // S47SaroDisturbed's F10 line: one owed tonight past the rarity, laid now if it can be. What is said back.
+ FString DevDisturb();
 
  static bool On();
  static bool EveryNight();
@@ -74,6 +82,8 @@ public:
  static FString SeenText(EKind K,int32 C,ERoom R);
  static FString NoteText(EKind K,int32 C,ERoom R,const FString& Clock);
  static const TCHAR* ThoughtOf(EKind K);
+ // S47SaroDisturbed: the notebook's line for one owed by a visit.
+ static FString AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock);
  static bool SelfTest(TArray<FString>& Lines);
 
  // Read (tests, the log).
@@ -81,6 +91,9 @@ public:
  int32 PlacedNight() const{return Night;}
  bool PlacedSeen() const{return bSeen;}
  const TArray<int32>& DoneNights() const{return Done;}
+ bool PlacedAfter() const{return bAfter;}
+ double PlacedUntil() const{return Until;}
+ int32 OwedNight() const{return Owed;}
 
 private:
  struct FPrint{FVector At=FVector::ZeroVector;double Heading=0,Fade=.4,Long=1;};
@@ -117,6 +130,13 @@ private:
  bool bCardsShown=false;
  double TryT=0,LookT=0,SeenFor=0,EnsureT=0;
  TSharedPtr<FS47CameraMoment> Snap;
+ // S47SaroDisturbed: what a visit at SARO owes (its night; 0 none), the visits counted so far (-1: not yet read), the one standing laid
+ // after a visit and when it is put back, how long the player has been at SARO out of its rooms.
+ int32 Owed=0,SeenVisits=-1;
+ bool bAfter=false,bOwedDev=false;
+ double Until=0,OutFor=0,OwedT=0;
+ void StepOwed(double Dt,bool bBusy);
+ bool TryOwed(bool bAsleep);
 
  bool Live() const;
  void CacheScene();
@@ -129,7 +149,7 @@ private:
  bool Lit() const;
  FVector ChairAt(int32 I) const;
  FVector PointOf() const;
- bool TryPlace(int32 R,int32 Seed,int32 N);
+ bool TryPlace(int32 R,int32 Seed,int32 N,bool bUnseen=false); // bUnseen: the player asleep (no look to keep out of)
  void Place(EKind K,int32 R,int32 N);
  void StepSeen(double Dt);
  void Noticed();

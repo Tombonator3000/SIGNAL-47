@@ -1,9 +1,11 @@
 #include "S47TownStairs.h"
 
+#include "S47GroundEdits.h"
 #include "S47Legs.h"
 #include "S47Props.h"
 #include "S47TownLots.h"
 #include "S47TownMap.h"
+#include "S47TownSites.h"
 #include "S47Web.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownStairs, Log, All);
@@ -331,6 +333,21 @@ bool S47TownStairs::Run(FS47TownPlan& Plan, AS47Web* Web)
 		const FVector O = S47Legs::ORIGINS(Plan.Map.Area);
 		AS47Props::RemoveFloors(Tag);
 		for (const FS47PlanFloor& F : Floors) AS47Props::AddFloor(O.X + F.MinX, O.X + F.MaxX, O.Z + F.MinZ, O.Z + F.MaxZ, O.Y + F.Y0, O.Y + F.Y1, F.Axis, true, Tag);
+		// Bare ground under and a metre round each stair, rails included (no desert plant through a flight)
+		{
+			TArray<S47GroundEdits::FRect> Bare;
+			for (const FLaid& L : Laid)
+			{
+				const double Run = L.S.Run;
+				const FVector2D M = L.At(Run * 0.5);
+				S47GroundEdits::FRect R;
+				R.X = M.X; R.Z = M.Y; R.HalfX = Run * 0.5 + 1.0; R.HalfZ = L.S.Width * 0.5 + 1.0;
+				R.Yaw = FMath::RadiansToDegrees(FMath::Atan2(L.Dir.Y, L.Dir.X));
+				Bare.Add(R);
+			}
+			S47GroundEdits::SetBare(FString::Printf(TEXT("tm:%s:stairs:bare"), *Place), Bare);   // (a place built again replaces its own)
+			S47TownSites::PlantsStale();
+		}
 		S47TownLots::Draw::FKit K;
 		if (S47TownLots::Draw::Begin(Web, Plan.Map.Area, TEXT("stairs:") + Place, K))
 		{

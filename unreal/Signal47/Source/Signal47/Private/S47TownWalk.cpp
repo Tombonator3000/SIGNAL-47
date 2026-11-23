@@ -19,6 +19,9 @@ namespace S47TownWalkLocal
 
 	const TCHAR* const Ground = TEXT("~ground");
 
+	TAutoConsoleVariable<int32> CvLampBudget(TEXT("s47.townmap.LampBudget"), 12,
+		TEXT("Town map (PCG-LOOK-20261123): how many of a place's lamps have a dynamic point light (front doors first, then the stairs' ends, wall gates, back doors); the rest only glow. No shadows on any. Read when a place is built."));
+
 	FString Tag(const FString& Place) { return FString::Printf(TEXT("tm:%s"), *Place); }
 	FString AreaOf(const FS47TownPlan& P) { return P.Map.Area.IsEmpty() ? FString(TEXT("road")) : P.Map.Area; }
 
@@ -425,10 +428,113 @@ TArray<FRuleResult> Check(const FS47TownPlan& P)
 	return Out;
 }
 
+TArray<S47TownKit::FKitLamp> PlanLamps(const FS47TownPlan& P, int32 Budget, S47TownKit::FKitDraw* Draw)
+{
+	using S47TownKit::FKitBox;
+	using S47TownKit::FKitLamp;
+	TArray<FKitLamp> Out;
+	constexpr double Apart = 4.5;
+	const auto Free = [&Out](const FVector& At) { for (const FKitLamp& L : Out) if (FVector2D::Distance(FVector2D(L.At.X, L.At.Z), FVector2D(At.X, At.Z)) < Apart) return false; return true; };
+	const auto Part = [Draw](const FVector& Mid, const FVector& Size, const FVector2D& Dir, uint32 Colour, const TCHAR* Module, bool bSolid)
+	{
+		if (!Draw) return;
+		FKitBox B; B.Mid = Mid; B.Size = Size; B.Dir = Dir.IsNearlyZero() ? FVector2D(1, 0) : Dir.GetSafeNormal(); B.Colour = Colour; B.Module = Module;
+		B.bSolid = bSolid; B.bShadow = bSolid;
+		Draw->Add(B);
+	};
+	// a porch lamp on the wall over a door: a dark housing on the face, the bulb under its hood, the light just in front
+	const auto Porch = [&](const FS47PlanDoor& D, float Lumens, double Reach, double To)
+	{
+		const FVector2D Out2 = D.Out.IsNearlyZero() ? FVector2D(1, 0) : D.Out.GetSafeNormal(), Along(-Out2.Y, Out2.X);
+		const double Y = D.Y + 2.45;
+		const FVector Bulb(D.At.X + Out2.X * .2, Y, D.At.Y + Out2.Y * .2);
+		if (!Free(Bulb)) return;
+		FKitLamp L; L.Id = D.Id + TEXT(".lamp"); L.Owner = D.Owner; L.At = FVector(D.At.X + Out2.X * .26, Y - .04, D.At.Y + Out2.Y * .26);
+		L.Lumens = Lumens; L.Reach = Reach; L.From = 19; L.To = To;
+		Out.Add(L);
+		Part(FVector(D.At.X + Out2.X * .08, Y + .06, D.At.Y + Out2.Y * .08), FVector(.2, .16, .16), Along, 0x34302b, TEXT("LampHousing"), true);
+		Part(Bulb, FVector(.09, .1, .09), Along, 0xf2dcb4, TEXT("LampBulb"), false);
+	};
+	// a post lamp standing at (X, Z) on its level Y: a timber post, an arm and the bulb under it
+	const auto Post = [&](const FString& Id, const FString& Owner, const FVector2D& At, const FVector2D& Arm, double Y, float Lumens, double Reach)
+	{
+		if (!FMath::IsFinite(Y)) return;
+		const FVector2D A = Arm.IsNearlyZero() ? FVector2D(1, 0) : Arm.GetSafeNormal();
+		const FVector Bulb(At.X + A.X * .45, Y + 2.45, At.Y + A.Y * .45);
+		if (!Free(Bulb)) return;
+		FKitLamp L; L.Id = Id; L.Owner = Owner; L.At = Bulb - FVector(0, .06, 0); L.Lumens = Lumens; L.Reach = Reach; L.From = 19; L.To = 30.5;   // all night, to 06:30
+		Out.Add(L);
+		Part(FVector(At.X, Y + 1.0, At.Y), FVector(.12, 2.9, .12), A, 0x5a4a3a, TEXT("LampPost"), true);       // 0.4 m in the ground, 2.5 m over it
+		Part(FVector(At.X + A.X * .25, Y + 2.58, At.Y + A.Y * .25), FVector(.55, .06, .06), A, 0x34302b, TEXT("LampArm"), true);
+		Part(FVector(Bulb.X, Bulb.Y + .05, Bulb.Z), FVector(.22, .1, .22), A, 0x34302b, TEXT("LampHousing"), true);
+		Part(Bulb, FVector(.09, .1, .09), A, 0xf2dcb4, TEXT("LampBulb"), false);
+	};
+	const auto Lit = [&P](const FS47MapBuilding* B) { const FS47MapStyle* St = B ? P.Style(TEXT("buildings"), B->Style) : nullptr; return B && B->Remodel.IsEmpty() && !(St && St->N(TEXT("lit"), 1) == 0); };
+	// 1. each building's front door (its first exterior door that is not a back door)
+	for (const FS47MapBuilding& B : P.Map.Buildings)
+	{
+		if (!Lit(&B)) continue;
+		const FS47PlanDoor* Front = nullptr;
+		for (const FS47PlanDoor& D : P.Doors) if (D.Owner == B.Id && D.bExterior && D.Kind != TEXT("back")) { Front = &D; break; }
+		if (!Front) for (const FS47PlanDoor& D : P.Doors) if (D.Owner == B.Id && D.bExterior) { Front = &D; break; }
+		if (Front) Porch(*Front, B.Style.Contains(TEXT("church")) ? 240.f : 200.f, 7.0, B.Style.Contains(TEXT("church")) ? 30.5 : 25.0);
+	}
+	// 2. the stairs' ends on a terrace or a lot (the plaza and the benches): a post beside the stair, a little onto the level
+	for (const FS47MapStair& S : P.Map.Stairs)
+	{
+		const FVector2D D = (S.To - S.From).GetSafeNormal(), N(-D.Y, D.X);
+		if (D.IsNearlyZero()) continue;
+		const auto OnLevel = [&P](const FString& Id) { return !Id.IsEmpty() && (P.FindTerrace(Id) || P.FindLot(Id)); };
+		const double Side = S.Width * .5 + .45;
+		if (OnLevel(S.ToOn)) { const FVector2D At = S.To + N * Side + D * .5; Post(S.Id + TEXT(".top"), S.Id, At, -N, P.OnY(S.ToOn, At.X, At.Y), 260.f, 8.0); }
+		if (OnLevel(S.FromOn)) { const FVector2D At = S.From + N * Side - D * .5; Post(S.Id + TEXT(".foot"), S.Id, At, -N, P.OnY(S.FromOn, At.X, At.Y), 260.f, 8.0); }
+	}
+	// 3. a gate in a solid wall: a post outside it, beside the opening
+	for (const FS47PlanDoor& D : P.Doors)
+	{
+		if (D.Kind != TEXT("gate")) continue;
+		const FS47MapWall* W = WallOf(P, D.Owner);
+		if (!W || W->Kind == TEXT("picket") || W->Kind == TEXT("wire") || W->Kind == TEXT("barbwire")) continue;
+		FVector2D O = D.Out.IsNearlyZero() ? FVector2D(1, 0) : D.Out.GetSafeNormal();
+		if (W->bClosed && W->Points.Num() >= 3)
+		{
+			// a yard wall's opening faces either way: the post stands outside the ring, where one comes to the gate
+			FVector2D Mid = FVector2D::ZeroVector; for (const FS47MapPt& Q : W->Points) Mid += Q.XZ(); Mid /= double(W->Points.Num());
+			if (FVector2D::DotProduct(D.At - Mid, O) < 0) O = -O;
+		}
+		const FVector2D Along(-O.Y, O.X);
+		const FVector2D At = D.At + Along * (D.Width * .5 + .35) + O * (WallThick(P, W->Kind) * .5 + .3);
+		Post(D.Id + TEXT(".lamp"), D.Owner, At, -Along, W->On.IsEmpty() ? P.GroundY(At.X, At.Y) : P.OnY(W->On, At.X, At.Y), 220.f, 7.0);
+	}
+	// 4. the back doors: smaller, out at midnight
+	for (const FS47MapBuilding& B : P.Map.Buildings)
+	{
+		if (!Lit(&B)) continue;
+		bool bFirst = true;
+		for (const FS47PlanDoor& D : P.Doors)
+		{
+			if (D.Owner != B.Id || !D.bExterior) continue;
+			if (bFirst && D.Kind != TEXT("back")) { bFirst = false; continue; }   // the front door has its lamp
+			if (D.Kind == TEXT("back")) Porch(D, 150.f, 6.0, 24.0);
+		}
+	}
+	for (int32 I = 0; I < Out.Num(); ++I) Out[I].bLight = I < FMath::Max(Budget, 0);
+	return Out;
+}
+
 bool Run(FS47TownPlan& P, AS47Web* Web)
 {
 	const int32 Hides = AddHides(P);
 	const int32 Laid = Gather(P, Web);
+	// PCG-LOOK-20261123: the lamps (only where there is a world to light; the pure runs and the self-tests make none)
+	if (Web)
+	{
+		S47TownKit::FKitDraw Fix;
+		const TArray<S47TownKit::FKitLamp> Lamps = PlanLamps(P, CvLampBudget.GetValueOnAnyThread(), &Fix);
+		S47TownKit::Draw(Web, P, TEXT("lamps"), Fix);
+		const int32 Lights = S47TownKit::MakeLamps(Web, P, Lamps);
+		P.Note(FString::Printf(TEXT("walk: %d lamps, %d with a point light (budget %d)"), Lamps.Num(), Lights, CvLampBudget.GetValueOnAnyThread()));
+	}
 	int32 Broken = 0;
 	for (const FRuleResult& R : Check(P))
 		for (int32 I = 0; I < R.Ids.Num(); ++I) { P.Fail(R.Ids[I], FString::Printf(TEXT("walk/%s: %s"), *R.Rule, *R.Whys[I])); ++Broken; }
@@ -610,6 +716,18 @@ bool SelfTest(TArray<FString>& Lines)
 		Q.Map.Stairs.Add(S2);
 		AddHides(Q);
 		Check1(CountKind(Q, TEXT("under_stair")) == 0, TEXT("a stair rising 0.5 m has no hide under it"));
+	}
+	// PCG-LOOK-20261123: the lamps: the front door's first (with its light), the back door's after it, over the budget only a glow
+	{
+		FS47TownPlan P;
+		Make(P);
+		S47TownKit::FKitDraw D;
+		const TArray<S47TownKit::FKitLamp> L = PlanLamps(P, 1, &D);
+		const bool bOrder = L.Num() == 2 && L[0].Id == TEXT("tm:t:b1:0.lamp") && L[1].Id == TEXT("tm:t:b1:1.lamp") && L[0].bLight && !L[1].bLight;
+		const bool bPlace = L.Num() == 2 && L[0].At.X < 10 && FMath::IsNearlyEqual(L[0].At.Z, 43.) && L[0].At.Y > 2 && L[1].At.X > 16;
+		Check1(bOrder && bPlace && D.Boxes.Num() == 4, FString::Printf(TEXT("lamps: front door then back door, outside each, over the door; budget 1 gives one light (%d lamps, %d parts)"), L.Num(), D.Boxes.Num()));
+		const TArray<S47TownKit::FKitLamp> L2 = PlanLamps(P, 12, nullptr);
+		Check1(L2.Num() == 2 && L2[1].bLight && P.Notes.IsEmpty(), TEXT("lamps: within the budget every lamp has its light; the plan is not changed"));
 	}
 	// feature off or meshes missing: no web, nothing laid, a clean place stays clean
 	{

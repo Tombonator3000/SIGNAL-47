@@ -13,7 +13,7 @@ struct FS47PlanBox;
 //    and hands it to the plan (FS47TownPlan::SetRoadProfile, read back by RoadY(id, s) and by the lots and stairs tools);
 //  - builds a ribbon along the line as a runtime mesh by the method of S47RoadEdge (a grid of rows along the road and columns across it:
 //    skirt, shoulder, the curb's foot, its top, the driven surface with a small crown), material from styles.json "roads/<kind>";
-//  - gives S47GroundEdits level pads along the road (1 m of arc each, small bank; fill where the land is low, and levelled across the road, so a cross slope also cuts its high side) under the id "tm:<place>:<road>:pads";
+//  - gives S47GroundEdits level pads along the road (1 m of arc each, small bank; fill where the land is low, and levelled across the road, so a cross slope also cuts its high side) under the id "tm:<place>:<road>:pads", and keeps the road's footprint (half width + 1 m) bare of plants with S47GroundEdits::SetBare under "tm:<place>:<road>:bare";
 //  - lays the road's walk zones as 1.5 m strips (S47TownMap::STRIP, as S47TownSites::Footprint does for turned parts) in the plan's Zones,
 //    ids tm:<place>:<road>:<n>;
 //  - keeps the road's edge polylines for the lots and stairs tools (Edges below).
@@ -59,6 +59,9 @@ namespace S47TownRoad
 	/** Level pads along the road at heights Y, only where the road is above the ground by more than MinFill (Ground at the middle and both edges). Step is metres of arc along Line (not points). */
 	SIGNAL47_API void MakePads(const TArray<FVector2D>& Line, const TArray<double>& Y, double Half, double Step, double Bank, double MinFill,
 		TFunctionRef<double(double, double)> Ground, TArray<S47GroundEdits::FPad>& Out);
+
+	/** Rectangles of half width Half along the line, about Step metres of arc each (a chord's bend taken on the half width): ground to keep bare of plants. */
+	SIGNAL47_API void BareRects(const TArray<FVector2D>& Line, double Half, double Step, TArray<S47GroundEdits::FRect>& Out);
 
 	// ---- the tool ----
 	/** The tool, as registered at S47TownMap::Road. Web may be null (no mesh and no ground pads are made: for tests). */

@@ -161,6 +161,12 @@ private:
  // -S47NaturalUntil=N: an unattended run ends by itself, cleanly, once night N is summed up (a long run was cut by the wall clock).
  void StepNightSummary();
  int32 SummaryNight=0,SummaryCash=0,SummaryTaken=0,UntilNight=0;bool bSummaryDead=false;double ExitAt=0;
+ // LOOP-CASH-20261123 (s47.dev.SummaryAfterReview, 1 = new, 0 = at once as before): the night's line waits for the session's own 08:00
+ // step, so that the weekly sheet the turn charges is in the week it bills (0.9.193 wrote night 7 one frame before the week-1 sheet, so the
+ // proof's week one had no sheet and week two two). It waits at most SummaryWaitMax real seconds (a held clock, no rules).
+ static bool SummaryWaits(bool bOn,bool bLive,int32 Day,int32 NextReviewDay,double Waited){return bOn&&bLive&&Day>=NextReviewDay&&Waited<SummaryWaitMax;}
+ static constexpr double SummaryWaitMax=3.;
+ double SummaryWaitFrom=-1;
  // -S47NaturalStand=house|field|town|road (town: Caliche's street and the gas station's shop in turns every 90 game minutes; road: the truck idling on the highway, then rolling a short way, in turns): where the player stands each night from 21:00, as a player might choose to; nothing is started.
  void StepStand();
  FString StandPlace;
