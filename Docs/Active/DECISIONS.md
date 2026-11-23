@@ -528,3 +528,13 @@ Tom: «Fjern [golferens navn], sterling Stack og Stanton må fjernes. Tar dine a
 - **Stillhetsregelen:** godtas som navngitt unntak fra sansereglene (innenfor 6 m merker de deg).
 - **SIDEBAND:** tre lag beholdes.
 - **Lyd:** klør på tak og blikk, dobbelt hjerteslag og død CB kan inn i spillet. Hundeklynkene var for dårlige; det skal finnes ekte opptak (CC0 eller eid).
+
+## 23. november 2026 kl. 08:00–09:15: Toms svar og nye bestillinger
+
+- **Gamle NEW STORY-lagringer:** «ja». De vises i Continue og åpnes som Freeform (`s47.save.NewStoryAsFreeform 1`). Gamle kapittellagringer fra Story er fortsatt skjult.
+- **Ekte hunder:** begge klynkene (A og B) høres bra ut og beholdes (`s47.audio.DogReal 1`, CC0-opptak).
+- **AnyMachine-parabolen:** 15 m og på som standard (`s47.look.AnyDish 1`, `s47.look.AnyDishMetres 15`).
+- **Døde etterbehandlingsvolumer:** «ja». Forplassen ved bensinstasjonen, kinoen, fôrbutikken og sheriffkontoret slås på, hvert med egen bryter (`s47.look.PPForecourt`, `PPCinema`, `PPFeed`, `PPSheriff`) og før/etter i F10. Stjernehimmelen holdes urørt (SkyKeep).
+- **Skolen og Grange:** skal få runder i Blender med referansebilder av skoler og Grange-haller fra 1980-tallet. Referansene med lisens ligger utenfor Git (`~/scratch-bm/refs/school-grange-20261123`). Grange får sin første ekte modell i stedet for TEMP-boksene.
+- **Nye FAB-eiendeler (Desktop/SIGNAL 47/FAB, 23. nov):** de skal tas i bruk, og duplikater fjernes. Alt importeres til `Content/Licensed` (aldri Git), og hver utskifting har en bryter tilbake til det gamle utseendet. Megaplants (som dry common reed) kan bare legges inn fra Unreal-editorens Fab-plugin. Tom gjør det i editoren, og Claude sprer dem etterpå med vegetasjonskoden.
+- **Feil Tom så i 0.9.185:** introfilmen (VHS-logoen) stopper i rundt 10 sekunder mens verden bygges, og fjerne fjell og objekter har et lyst omriss mot himmelen. Begge skal rettes, med bryter tilbake.
