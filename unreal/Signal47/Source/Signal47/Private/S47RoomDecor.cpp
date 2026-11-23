@@ -113,6 +113,16 @@ const TArray<FS47RoomDecor::FPoster>& FS47RoomDecor::Posters()
   {TEXT("saro"),TEXT("THE OBSERVATORY"),nullptr,TEXT("saro"),nullptr,TEXT("backroom"),0,
    TEXT("Tacked to the wall beside the north window, curling at the corners: the observatory's own poster, the dish drawn in white on black. The paper over the dish is worn shiny, as if a thumb was pressed to it, over and over."),
    TEXT("SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY, the dish drawn in white on black. It hung for years by the window in the old house's back room, the one that looks this way.")},
+  // ART-01 / ROOM-DECOR-03 (23 Nov): two more to find, both made without image generation. "listen" is SARO's own staff print (the same art as the
+  // one on the control room's west wall, ScreenArt runtime/poster_listen); "skywatch" is a 1984 stencil-copied flyer typeset with the project's own
+  // fonts (ScreenArt/tools/typeset_skywatch.py; its text is PROP_CONTACT_FLYER_1984). Neither is sold: they are on the walls of the old house's
+  // kitchen and the line shack, the same take-down button as the observatory's. A missing image only leaves the frame empty, as for any poster.
+  {TEXT("listen"),TEXT("LISTEN. RECORD. ANALYZE. UNDERSTAND."),nullptr,TEXT("listen"),nullptr,TEXT("kitchen"),0,
+   TEXT("Rolled up behind the icebox with a rubber band round it, a spare of the staff print that hangs in the control room: LISTEN, RECORD, ANALYZE, UNDERSTAND, and the dish under a low moon."),
+   TEXT("The observatory's staff print: four words, a dish and a low moon. Somebody printed more than the building has walls for.")},
+  {TEXT("skywatch"),TEXT("KEEP WATCH. KEEP NOTES."),nullptr,TEXT("skywatch1984"),nullptr,TEXT("shack"),0,
+   TEXT("Tacked beside the calendar, a purple stencil copy gone soft: SKY WATCH, AN OPEN EVENING, MAY 18, 1984. Below, in typewriter type, a note on how to look at the sky without climbing anything."),
+   TEXT("A stencil-copied flyer for a public talk on distant lights, May 1984. It says in plain words that nothing confirmed will be presented.")},
  };
  return P;
 }
