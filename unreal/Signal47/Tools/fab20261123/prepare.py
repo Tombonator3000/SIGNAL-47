@@ -3,6 +3,14 @@
 import (import_assets.py). Without Unreal and without Blender.
 
     uv run --no-project --with numpy --with pillow --with scipy python -I prepare.py          # unzip, prepare, measure, manifest
+    uv run --no-project --with numpy --with pillow --with scipy python -I prepare.py B        # list B (below): manifest-b.json
+    uv run --no-project --with numpy --with pillow --with scipy python -I prepare.py B --views   # and views-b/<Role>/ pictures
+
+List B (USE_PLAN.md: the office kit, the dressing and the gas station's pump; Tom 23 Nov): meshes only, into the same
+prepared/meshes/<Role>/ (the roles are their own), manifest-b.json and inventory-b.md; manifest.json (list A) is not touched. Two of
+them need Blender (blender_b.py, headless; S47_BLENDER overrides the binary): the hand tools pack, whose seven tools all lie at the
+origin on top of one another, is laid out side by side as one mesh; the mailbox, sold only as .glb, is written as FBX with a Megascans
+FBX's own axes (checked here) and its maps taken out of the .glb. Without Blender those two are listed missing.
 
 Sources: the zips in S47_FAB_1123_SRC (default ~/Desktop/SIGNAL 47/FAB), only read. Out: S47_FAB_1123_OUT (default
 ~/Assets/fab-20261123), outside Git (Fab licence):
@@ -15,10 +23,14 @@ Sources: the zips in S47_FAB_1123_SRC (default ~/Desktop/SIGNAL 47/FAB), only re
 The functions that read and write the maps are fab20261116/prepare.py's own, loaded from its file and not changed.
 """
 import importlib.util
+import io
 import json
 import math
 import os
 import re
+import shutil
+import struct
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -326,5 +338,225 @@ def prepare():
     return manifest
 
 
+# ---------------------------------------------------------------- list B
+
+# USE_PLAN.md, list B (Tom 23 November: the office kit for SARO, the sheriff's and the Grange hall, the dressing, and the gas station's
+# pump behind a switch that is off): zip key -> (role, how it collides, where it goes). Collision 'box': one simple box for sight and use
+# rays (the walk is the placement's own, S47Props "collide"); 'none': cables, paper and small things (USE_PLAN section 2).
+USE_B = {
+    'urban_office_equipment_desk_wood_large_01': ('Desk', 'box', 'office kit; waits for the Grange round 2 (the hall model has its own desk)'),
+    'urban_office_equipment_cabinet_metal_medium_02': ('FilingCabinet', 'box', 'records room: waits until Tom has tried the hide behind the card index'),
+    'urban_office_equipment_chair_mixed_old_01': ('Chair', 'box', "the sheriff's dispatch, the Feed & Seed office"),
+    'urban_office_equipment_drawer_metal_old_01': ('DrawerUnit', 'none', 'records room: waits as the filing cabinet does'),
+    'urban_office_equipment_map_paper_old': ('MapRoll', 'none', "rolled up on the sheriff's lobby files"),
+    'urban_office_equipment_pinboard_felt_old_01': ('Pinboard', 'box', "SARO's corridor, the sheriff's corridor"),
+    'urban_office_equipment_shelf_wood_old_01': ('Shelf', 'box', 'office kit; no free wall long enough that keeps the routes (README)'),
+    'urban_office_equipment_calendar_paper_old_01': ('Calendar', 'none', "a block of old pages on the sheriff's corner files"),
+    'urban_office_equipment_file_paper_stacked_01': ('FilePapers', 'none', "the sheriff's clerk desk"),
+    'urban_office_equipment_fan_metal_rusty': ('Fan', 'none', "the sheriff's dispatch credenza"),
+    'urban_office_equipment_lamp_metal_old': ('Lamp', 'none', "the sheriff's clerk desk"),
+    'urban_office_equipment_radiator_metal_weathered': ('Radiator', 'box', "under a window: the sheriff's lobby, the Feed & Seed office"),
+    'electrical_box': ('ElectricalBox', 'box', "on the Feed & Seed's back wall"),
+    'industrial_abandonedfactory_box_electrical_l': ('ElectricalCabinet', 'box', "inside the substation's fence"),
+    'power_cable': ('PowerCable', 'none', "coiled on the Feed & Seed bay's pallets"),
+    'radio_equipment_cable': ('RadioCable', 'none', "coiled by the sheriff's radio rack"),
+    'fire_alarm_call_box': ('FireAlarmBox', 'box', "on the sidewalk by the sheriff's"),
+    'hand_tools_pack': ('HandTools', 'none', 'laid out on the Feed & Seed packing table'),
+    'metal_table': ('MetalTable', 'box', 'no free 3.4 m wall that keeps the routes (README)'),
+    'metal_toolbox': ('Toolbox', 'none', 'the Feed & Seed packing table'),
+    'industrial_construction_supplies_bag_cement_stack_01': ('CementBags', 'box', "the Feed & Seed store's corner by the shop door"),
+    'trash_can': ('TrashCan', 'box', "the sheriff's front stoop"),
+    'mailbox': ('Mailbox', 'box', "the street's collection box by the Feed & Seed veranda"),
+    'urban_trash_newspaper_crumpled_01': ('Newspaper', 'none', 'the Feed & Seed veranda by the news box'),
+    'urban_trash_container_can_metal_crumpled_01': ('CrushedCan', 'none', 'the Feed & Seed veranda'),
+    'wrinkled_tarp': ('Tarp', 'none', "spread on the ground in the sheriff's back yard"),
+    'old_wire_spool': ('WireSpool', 'none', 'the Feed & Seed packing table'),
+    'rusty_wheel': ('RustyWheel', 'none', 'lying behind the gas station'),
+    'urban_gas_station_pump_metal_weathered': ('GasPump', 'box', "the gas station's REGULAR pump, behind s47.look.Fab1123Pump (0: Tom's Tripo pump)"),
+}
+# Which way each front looks in Unreal's axes of the imported mesh (the catalogue's "front"), read off the views (prepare.py B --views,
+# blender_b.py) on 23 November: the chair's seat, the desk's drawers (the side one sits at), the drawer unit's handle, the fan's guard,
+# the pinboard's green felt (its cork-brown back goes on the wall), the radiator's and the electrical box's lid, the call box's door, the
+# pump's window, the mailbox's pull-down chute: +Y. The filing cabinet's four drawers: +X. The lamp's shade reaches along -X from its
+# base plate at +X. The rest lie or stand the same all round (+Y, the catalogue's rule).
+FRONTS_B = {'Lamp': '-X', 'FilingCabinet': '+X'}
+# Written by Blender (blender_b.py): the hand tools laid out side by side, the mailbox from its .glb (the only file it comes as).
+BLENDER_B = {'HandTools': 'layout'}
+GLB_B = {'Mailbox': 'mailbox_uhcjaisfa_low.glb'}
+MEGASCANS_FBX_AXES = {'up': 1, 'up_sign': 1, 'front': 2, 'front_sign': 1, 'coord': 0, 'coord_sign': 1}
+
+
+def blender():
+    for b in (os.environ.get('S47_BLENDER'), shutil.which('blender'), str(Path.home() / '.local/bin/blender')):
+        if b and Path(b).is_file():
+            return b
+    return None
+
+
+def run_blender(job, src, out, tex=None):
+    """blender_b.py headless: its BLENDER_B line read, or None and why (no Blender, the job failed)."""
+    exe = blender()
+    if not exe:
+        return None, 'no blender (S47_BLENDER)'
+    cmd = [exe, '-b', '-noaudio', '--factory-startup', '-P', str(HERE / 'blender_b.py'), '--', job, str(src), str(out)] + ([str(tex)] if tex else [])
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    for line in p.stdout.splitlines():
+        if line.startswith('BLENDER_B '):
+            return json.loads(line[len('BLENDER_B '):]), None
+    return None, 'blender %s failed (rc %d): %s' % (job, p.returncode, (p.stdout + p.stderr)[-600:])
+
+
+def glb_parts(path):
+    """A .glb's JSON and binary chunks (standard library only)."""
+    data = path.read_bytes()
+    if data[:4] != b'glTF':
+        raise ValueError('not a glb: %s' % path)
+    off, js, binc = 12, None, b''
+    while off + 8 <= len(data):
+        ln, typ = struct.unpack_from('<II', data, off)
+        off += 8
+        chunk = data[off:off + ln]
+        off += ln
+        if typ == 0x4E4F534A:
+            js = json.loads(chunk)
+        elif typ == 0x004E4942:
+            binc = chunk
+    return js, binc
+
+
+def glb_maps(path):
+    """The .glb's material maps as prepare's arrays (0-1, 2K at most): the base colour as it is (sRGB), the normal made DirectX (a glTF
+    normal is OpenGL by the standard: its green flipped), roughness and metalness from the metallicRoughness map (G and B, glTF's rule)."""
+    js, binc = glb_parts(path)
+    mat = (js.get('materials') or [{}])[0]
+    pbr = mat.get('pbrMetallicRoughness', {})
+
+    def image(info):
+        if not info:
+            return None
+        src = js['textures'][info['index']]['source']
+        bv = js['bufferViews'][js['images'][src]['bufferView']]
+        raw = binc[bv.get('byteOffset', 0): bv.get('byteOffset', 0) + bv['byteLength']]
+        im = Image.open(io.BytesIO(raw)).convert('RGB')
+        if im.size[0] > 2048:
+            im = im.resize((2048, int(2048 * im.size[1] / im.size[0])), Image.LANCZOS)
+        return np.asarray(im, np.float32) / 255
+
+    maps = {}
+    base = image(pbr.get('baseColorTexture'))
+    if base is None:
+        raise ValueError('no base colour in %s' % path.name)
+    maps['base_color'] = base
+    n = image(mat.get('normalTexture'))
+    if n is not None:
+        n = n.copy()
+        n[..., 1] = 1 - n[..., 1]
+        maps['normal'] = n
+    mr = image(pbr.get('metallicRoughnessTexture'))
+    if mr is not None:
+        maps['roughness'] = mr[..., 1] * float(pbr.get('roughnessFactor', 1.))
+        if float(pbr.get('metallicFactor', 1.)) > 0:
+            maps['metallic'] = mr[..., 2] * float(pbr.get('metallicFactor', 1.))
+    return maps
+
+
+def prepare_b(views=False):
+    """List B: each mesh's FBX (as it came, or as blender_b.py wrote it), its 2K maps, Megascans' sizes, the FBX measured with Z up and
+    what that is in Unreal's axes, its front and collision: manifest-b.json and inventory-b.md."""
+    prepared = OUT / 'prepared'
+    manifest = {'list': 'B', 'source': str(SRC), 'out': str(OUT), 'dest': DEST, 'owner': 'S47Fab1123_v1',
+                'ue_axes_from_fbx': '(x, y, z) -> (x, -y, z): import_recipe.import_mesh, yaw 90 baked; measured on list A 23 Nov (0 cm off on all seven)',
+                'meshes': []}
+    missing = []
+    for key, (role, collision, where) in USE_B.items():
+        out = prepared / 'meshes' / role
+        out.mkdir(parents=True, exist_ok=True)
+        fbx_path = out / ('SM_Fab1123_%s.fbx' % role)
+        entry = {'key': key, 'role': role, 'kind': 'prop', 'collision': collision, 'where': where, 'nanite': False,
+                 'front_ue': FRONTS_B.get(role, '+Y'), 'front_how': 'read off the views (blender_b.py views) 23 Nov',
+                 'fbx': 'meshes/%s/SM_Fab1123_%s.fbx' % (role, role)}
+        if role in GLB_B:
+            glb = SRC / GLB_B[role]
+            got, why = run_blender('glb', glb, fbx_path) if glb.is_file() else (None, 'no %s' % glb)
+            if not got:
+                print('MANGLER', key, why)
+                missing.append(key)
+                continue
+            maps = glb_maps(glb)
+            entry.update(zip=glb.name, name=role, green='opengl (the glTF rule; flipped to DirectX)', blender=got, megascans_size_m=[])
+        else:
+            zpath = zip_for(key)
+            if not zpath:
+                print('MANGLER', key)
+                missing.append(key)
+                continue
+            raw = unpack(zpath)
+            z = zipfile.ZipFile(zpath)
+            d = P.info(z)
+            meta = meta_of(d)
+            convention, measured = P.green_convention(z)
+            fbx = [n for n in z.namelist() if n.lower().endswith('.fbx')][0]
+            if role in BLENDER_B:
+                got, why = run_blender(BLENDER_B[role], raw / fbx, fbx_path)
+                if not got:
+                    print('MANGLER', key, why)
+                    missing.append(key)
+                    continue
+                entry['blender'] = got
+            else:
+                fbx_path.write_bytes(z.read(fbx))
+            maps = {'base_color': P.load(z, P.member(z, 'BaseColor')), 'normal': P.normal_dx(z, convention),
+                    'roughness': P.load(z, P.member(z, 'Roughness'), 'L')}
+            if P.member(z, 'Metalness'):
+                maps['metallic'] = P.load(z, P.member(z, 'Metalness'), 'L')
+            entry.update(zip=zpath.name, raw=str(raw), name=d.get('name') or key.replace('_', ' ').title(), green=convention, green_measured=measured,
+                         megascans_size_m=[v for v in (metres(meta.get('length')), metres(meta.get('width')), metres(meta.get('height'))) if v is not None])
+        files = {k: P.save(out / (k + '.png'), v) for k, v in maps.items()}
+        entry['files'] = {k: 'meshes/%s/%s' % (role, v) for k, v in files.items()}
+        m = FBX.measure(str(fbx_path))
+        m.pop('faces')
+        m.pop('uv_polys', None)
+        # (what Blender wrote must have a Megascans FBX's axes and unit, or the import's measured mapping does not hold for it)
+        if m['axes'] != MEGASCANS_FBX_AXES or abs(m['unit_cm'] - 1.) > 1e-6:
+            print('MANGLER', key, "FBX axes or unit not a Megascans FBX's", m['axes'], m['unit_cm'])
+            missing.append(key)
+            continue
+        lo, hi = to_ue(m['min_m']), to_ue(m['max_m'])
+        entry.update(fbx_min_m=m['min_m'], fbx_max_m=m['max_m'], fbx_size_m=m['size_m'], fbx_axes=m['axes'], fbx_unit_cm=m['unit_cm'],
+                     ue_min_cm=[round(min(a, b) * 100, 2) for a, b in zip(lo, hi)], ue_max_cm=[round(max(a, b) * 100, 2) for a, b in zip(lo, hi)],
+                     ue_size_cm=[round(v * 100, 1) for v in m['size_m']])
+        # The size the import holds each mesh to: Megascans' three for a pack as it came; what was written for the hand tools laid out
+        # and the mailbox from its .glb (Blender's own bounds, which the FBX read back must agree with to 1 cm).
+        if 'blender' in entry:
+            b = entry['blender']
+            bsize = [b['max_m'][k] - b['min_m'][k] for k in range(3)]
+            if any(abs(a - c) > .01 for a, c in zip(bsize, m['size_m'])):
+                print('MANGLER', key, 'the FBX read back is not what Blender wrote', bsize, m['size_m'])
+                missing.append(key)
+                continue
+            entry['size_m'] = [round(v, 4) for v in m['size_m']]
+        else:
+            entry['size_m'] = entry['megascans_size_m']
+        if views:
+            got, why = run_blender('views', fbx_path, OUT / 'views-b' / role, out / files['base_color'])
+            entry['views'] = str(OUT / 'views-b' / role) if got else why
+        manifest['meshes'].append(entry)
+        print(key, role, entry['ue_size_cm'], entry['front_ue'], collision)
+    manifest['missing'] = missing
+    (OUT / 'manifest-b.json').write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + '\n')
+    lines = ['| Rolle | Megascans l x b x h (m) | I Unreal x y z (cm) | Front | Kollisjon | Hvor |', '|---|---|---|---|---|---|']
+    for r in manifest['meshes']:
+        lines.append('| %s | %s | %s | %s | %s | %s |' % (r['role'], ' x '.join('%.2f' % v for v in (r.get('megascans_size_m') or r['size_m'])),
+                                                     ' x '.join('%.1f' % v for v in r['ue_size_cm']), r['front_ue'], r['collision'], r['where']))
+    (OUT / 'inventory-b.md').write_text('# Fab 23. november: B-lista forberedt\n\n' + '\n'.join(lines) + '\n' +
+                                        ('\nMangler: ' + ', '.join(missing) + '\n' if missing else ''))
+    print('\n'.join(lines))
+    print('manifest', OUT / 'manifest-b.json', 'missing', missing)
+    return manifest
+
+
 if __name__ == '__main__':
-    prepare()
+    if len(sys.argv) > 1 and sys.argv[1].upper() == 'B':
+        prepare_b(views='--views' in sys.argv)
+    else:
+        prepare()

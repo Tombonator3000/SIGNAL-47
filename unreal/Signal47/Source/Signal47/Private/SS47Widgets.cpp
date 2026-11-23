@@ -47,6 +47,7 @@
 #include "S47DevWaves.h"
 #include "S47Story.h"
 #include "S47Theme.h"
+#include "S47Warmup.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
@@ -341,7 +342,9 @@ namespace
 	};
 }
 
-bool SS47Hud::Playing() const { const US47Main* M = Main(); return !M || M->Mode == US47Main::EMode::Play; }
+// WARMUP-20261123: not while the tape tracks at the world's entry (S47Warmup.h): the task's card, the place card and the toasts wait
+// for the picture, as they wait for a panel
+bool SS47Hud::Playing() const { const US47Main* M = Main(); return (!M || M->Mode == US47Main::EMode::Play) && !S47Warmup::Blocking(); }
 FVector2f SS47Hud::EdgeInset(const FGeometry& G)
 {
 	const FVector2f S = FVector2f(G.GetLocalSize());

@@ -1,6 +1,6 @@
-# Toms Fab/Megascans 23. november: A-lista
+# Toms Fab/Megascans 23. november: A- og B-lista
 
-**Status:** Under arbeid (forberedelse kjørt 23. november; første Unreal-import 23. november feilet, rettet etter review, ikke kjørt på nytt; ikke sett i spillet). **Gjelder:** UE 5.8.4, Linux, Fab-lisens (Quixel Megascans). **Sist kontrollert:** 23. november 2026.
+**Status:** Under arbeid (A: importert og bestått 23. november, ikke sett i spillet. B: forberedt 23. november, ikke importert, ikke sett i spillet; se [B-lista](#b-lista-kontorsettet-utstyret-og-pumpa)). **Gjelder:** UE 5.8.4, Linux, Fab-lisens (Quixel Megascans). **Sist kontrollert:** 23. november 2026.
 
 Tom kjøpte og lastet ned nye Fab-assets 23. november og sa: «bruk dem». Bruksplanen ligger i `~/scratch-bm/fab-20261123/USE_PLAN.md` (A-lista, M6). Lisensierte filer går aldri i Git: zip-ene på skrivebordet, de utpakkede og forberedte filene i `~/Assets/fab-20261123/` og de importerte assetene i `/Game/Licensed/Fab20261123` (Content/Licensed er ignorert, `/Game/Licensed` kokes i sin helhet). Bare skriptene og C++ ligger i Git.
 
@@ -53,4 +53,68 @@ Den rettede importen er ikke kjørt, og ingenting er sett i spillet. Ikke kontro
 - fargene mot bakken rundt
 - hvor playaen faktisk ligger på relieffet
 - skiltenes høyde og avstand til gjerdet
+- ytelse
+
+## B-lista: kontorsettet, utstyret og pumpa
+
+B-lista i bruksplanen (Tom 23. november): kontorsettet til SARO, sheriffen og Grange-huset, utstyret rundt i byen og bensinstasjonens pumpe. 29 mesher, bare mesher (flatene og masterne er A-listas). Samme mappe, eier og staging som A. A-listas manifest, rapport og assets røres ikke.
+
+```sh
+cd unreal/Signal47/Tools/fab20261123
+# 1. Uten Unreal (Blender headless for to av dem): manifest-b.json, inventory-b.md, prepared/meshes/<Rolle>/ (ca. 2 min).
+#    Ikke mens en levering pakker: Blender stopper pakkingen (~/.local/bin/blender nekter da).
+uv run --no-project --with numpy --with pillow --with scipy python -I prepare.py B --views
+# 2. Unreal-importen gjennom motorkøen, mot hovedprosjektet (editoren lukket, ingen spilløkt, ingen annen motorjobb, ingen leveringskjede)
+bash run_import.sh B
+# 3. run_import.sh B sjekker selv: status PASS_FAB1123B i ~/Assets/fab-20261123/import-report-b.json og ingen «Failed to compile Material».
+```
+
+Importen legger `SM_Fab1123_<Rolle>` i `/Game/Licensed/Fab20261123/Meshes` med tre LOD-er i LOD0s ramme, ett materiale og en enkel boks for sikt og bruk der manifestet sier `box` (møbler, stolpene, pumpa). Kabler, papir og småting får ingen kollisjon. Hver mesh unntatt pumpa har en rad `fab1123b<Rolle>` i `Config/Props/catalogue.json`. Importen feiler hvis raden ikke har stien, målene (3 cm) og fronten som ble lest av bildene. Fronten godtas bare for den målte vendingen `(x,-y,z)`, som alle A-meshene kom inn med.
+
+| Hva | Hvor (fil) | Merknad |
+| --- | --- | --- |
+| Gammel besøksstol | Sheriffens dispatch, mot nordveggen; Feed & Seeds kontor, ved gateveggen mellom vinduet og safen (`fab1123b_town.json`) | gangboks (`collide`) |
+| Bordvifte | Credenzaen under gatevinduet i dispatch | |
+| Radiokabel i kveil | Gulvet mellom radiostativet og rapportbordet i dispatch, utenfor kneet der man gjemmer seg | |
+| Leddlampe, papirbunke | Ekspedisjonspulten i sheriffens lobby | |
+| Kartrull, kalenderblokk | Arkivskapene i lobbyen | ingen årstall å lese |
+| Filtoppslagstavle | Sheriffens korridor (nordveggen mellom lagerhylla og D2); SARO-korridoren (nordveggen, `fab1123b_saro.json`) | tom, ser ikke ut som en ledetråd |
+| Radiator | Under gatevinduet i sheriffens korridor; under nordvinduet i Feed & Seeds kontor | |
+| Søppeldunk | Sheriffens trapp, nordre hjørne ved dørene | gangboks |
+| Brannalarmstolpe | Fortauet nord for sheriffen, døra mot gata | gangboks |
+| Presenning | Bakgården bak sheriffen, flatt på bakken | |
+| Verktøykasse, håndverktøy, trådsnelle | Pakkebordet i Feed & Seed | |
+| Strømkabel i kveil | Pallestabelen i mottaket | rød CEE-plugg (europeisk) |
+| Sementsekker | Lageret i Feed & Seed, sørøstre hjørne sør for butikkdøra | gangboks |
+| Avis, bulket boks | Verandaen til Feed & Seed | |
+| Postkasse (blå innsamlingskasse) | Fortauet ved verandaen, sjakta mot gata | gangboks, ingen emblem i skanningen |
+| Elboks | Bakveggen på Feed & Seeds lager, nord for bakdøra | |
+| Stort elskap | Innenfor gjerdet ved transformatorstasjonen, ved HIGH VOLTAGE-skiltet (`fab1123b_road.json`) | gjerdet er allerede sperret |
+| Rustent hjul | Bak bensinstasjonen, forbi kjeglen | |
+| Pumpa | Bensinstasjonens REGULAR-pumpe: `s47.look.Fab1123Pump 1` | 0 er standard (Toms Tripo-pumpe) |
+
+**Venter:** arkivskapet og skuffeseksjonen står ingen steder før Tom har prøvd skjulet bak kartoteket (selvtesten feiler hvis de plasseres). Pulten, den lange hylla og stålbordet er importert og ligger i katalogen, men er ikke plassert. Det finnes ingen ledig vegg som er lang nok uten å stenge en rute: Grange-huset har egen sekretærpult i modellen og er i runde 2, sheriffens rom er fullt møblert etter kontrakten, og SARO-rommene har ingen ledig vegg på 2,2 m eller 3,4 m.
+
+**Byggeregelen:** hver plass er kontrollert mot byggets kontrakt (`Config/TownRemodel/sheriff.json`, `feed.json`): rom, møbler, dører og dørbladenes sving, skjul, bruks- og NPC-plasser og løkker rundt møbler. Ingenting står i en dørs vei, på en løkke, på et møbel, ved et skjul eller der noen står. `S47Fab1123B::SelfTest` sjekker det samme fra filene. Bare stoler, søppeldunk, alarmstolpe, sementsekker og postkasse har gangboks. `s47.look.Fab1123B 0` tar dem ut av gangen med en gang.
+
+**Pumpa:** `s47.look.Fab1123Pump 1` tegner FAB-pumpa på Tripo-pumpas fot, vendt med vinduet dit målerne ser (+X). Den er skalert til Tripo-pumpas høyde, men aldri så dyp at forsiden går forbi målerplatene. Forsiden står 3 mm bak dem, så platene og tallene synes. Skalaen holdes mellom 0,9 og 1,45, og skanningen er 1,22 m høy. Tripo-pumpa skjules for øyet, men kollisjonen, målerne, bruken og salget står som før. `TripoPumpLoaded` er fortsatt sann.
+
+`s47.look.Fab1123B` er 1 som standard og 0 for det gamle, med en gang. `-S47Fab1123Off` gjelder hele partiet. F10-gruppa «FAB 23 Nov B (M6)» har én linje per sted med bilder før og etter, en linje for pumpa (FAB, så Tripo) og en linje som sier hva bygget har. Selvtesten består uten pakken. Stjernehimmelen røres ikke.
+
+### Funn (B)
+
+- **Håndverktøyene** ligger alle sju i origo oppå hverandre i FBX-en. FBX-oppskriften slår sammen meshene, så de ville stått som en klump. `blender_b.py layout` legger dem side om side (3 cm mellom) som én mesh.
+- **Postkassa** finnes bare som `.glb`. `blender_b.py glb` skriver den som FBX med en Megascans-FBX' egne akser (Y opp, front +Z, X på tvers, 1 cm). `prepare.py` kontrollerer aksene og at målene stemmer med Blenders på 1 cm. Kartene tas ut av `.glb`. glTF-normalen er OpenGL og snus til DirectX.
+- **Frontene** er lest av bildene i `~/Assets/fab-20261123/views-b/<Rolle>/` (`prepare.py B --views`). Arkivskapets skuffer ser langs +X, lampas skjerm langs −X, og resten langs +Y.
+- **Plasseringsfilenes `yaw`** er S47Props' (three.js om y): en +Y-front ser mot +z ved 0, mot +x ved 90 og mot −x ved −90. Katalogens tekst om «yaw −90 mot +x» gjelder Unreal-yaw, slik `gas_cosmos.json` bruker den.
+- **Merker:** ingen lesbar logo eller tekst på pumpa (bare en liten blank plate), postkassa, alarmboksen, sementsekkene eller avisa i fargekartene.
+
+### Ikke prøvd (B)
+
+B er forberedt, men ikke importert og ikke sett i spillet. Ikke kontrollert:
+
+- importen (LOD-er, kollisjonsbokser og at alle målene stemmer)
+- om plassene står riktig på bord og vegger i bildet (sheriffens og Feed & Seeds møbler er bakt i modellen, og det som ligger på pultene er ikke i kontrakten)
+- pumpas skala og målerplatene mot FAB-pumpas side
+- om presenningen, hjulet og stolpene sitter på bakken der sporingen treffer
 - ytelse
