@@ -344,8 +344,11 @@ namespace S47TownWalls
 		const double H = FMath::Max(W.Height, .3);
 
 		// the foot of the wall at arc length At: the level it stands on, the heights the map gives (between two given points), or the ground
-		const auto Foot = [&](double At) -> double
+		// round a ring the spans may run past L (see Off below): arc length At taken back into [0, L]
+		const auto Wrap = [&W, L](double At) { return W.bClosed && At > L ? At - L : At; };
+		const auto Foot = [&](double At0) -> double
 		{
+			const double At = Wrap(At0);
 			FVector2D T; const FVector2D P = S47TownMap::LineAt(Line, S, At, &T);
 			if (!W.On.IsEmpty()) { const double Y = Plan.OnY(W.On, P.X, P.Y); if (FMath::IsFinite(Y)) return Y; }
 			int32 I = 0; while (I + 2 < S.Num() && S[I + 1] < At) ++I;
@@ -356,13 +359,41 @@ namespace S47TownWalls
 			}
 			return Plan.GroundY(P.X, P.Y);
 		};
-		const auto At2 = [&](double At, FVector2D* T = nullptr) { return S47TownMap::LineAt(Line, S, At, T); };
+		const auto At2 = [&](double At, FVector2D* T = nullptr) { return S47TownMap::LineAt(Line, S, Wrap(At), T); };
 
-		// openings round a ring: "at" is taken round it
+		// openings round a ring: "at" is taken round it. An opening over the ring's seam (at 0, the first point) is not cut by it:
+		// the ring is split from Off, the middle of its longest solid stretch, and the spans run on from Off to Off + L (Wrap above)
 		TArray<FS47MapOpening> Ops = W.Openings;
-		if (W.bClosed) for (FS47MapOpening& O : Ops) O.At = FMath::Fmod(FMath::Fmod(O.At, L) + L, L);
+		double Off = 0;
+		if (W.bClosed)
+		{
+			const auto Round = [L](double X) { return FMath::Fmod(FMath::Fmod(X, L) + L, L); };
+			for (FS47MapOpening& O : Ops) O.At = Round(O.At);
+			TArray<FVector2D> Iv;   // (start, end) of each opening Split keeps, before the seam
+			bool bSeam = false;
+			for (const FS47MapOpening& O : Ops)
+				if (O.Width >= MinOpening) { Iv.Add(FVector2D(O.At - O.Width * .5, O.At + O.Width * .5)); bSeam |= Iv.Last().X < 0 || Iv.Last().Y > L; }
+			if (bSeam)
+			{
+				Iv.Sort([](const FVector2D& X, const FVector2D& Y) { return X.X < Y.X; });
+				double Best = -TNumericLimits<double>::Max();
+				for (int32 I = 0; I < Iv.Num(); ++I)
+				{
+					const double G0 = Iv[I].Y, G1 = I + 1 < Iv.Num() ? Iv[I + 1].X : Iv[0].X + L;
+					if (G1 - G0 > Best) { Best = G1 - G0; Off = Round((G0 + G1) * .5); }
+				}
+				for (FS47MapOpening& O : Ops) O.At = Round(O.At - Off);
+			}
+		}
+		TArray<double> Corners = S;
+		if (Off > 0)
+		{
+			for (double& C : Corners) C = FMath::Fmod(C - Off + L, L);
+			Corners.Add(L); Corners.Sort();
+		}
 		TArray<FString> Warn;
-		const TArray<FSpan> Spans = Split(L, S, Ops, &Warn);
+		TArray<FSpan> Spans = Split(L, Corners, Ops, &Warn);
+		for (FSpan& Sp : Spans) { Sp.S0 += Off; Sp.S1 += Off; }
 		for (const FString& Wn : Warn) Plan.Fail(W.Id, TEXT("wall: ") + Wn);
 
 		// a span's end is a corner (the wall turns there, or a ring closes) when it is not the wall's free end and not an opening's side
@@ -508,7 +539,7 @@ namespace S47TownWalls
 			{
 				FS47PlanHide Hd; Hd.Id = Plan.WalkId(W.Id); Hd.Owner = W.Id; Hd.Kind = TEXT("gate");
 				const FVector2D Q = B + D * .6 - N * (K.Thick * .5 + .45);
-				Hd.Pos = FVector(Q.X, Foot(FMath::Min(Sp.S1 + .6, L)), Q.Y);
+				Hd.Pos = FVector(Q.X, Foot(W.bClosed ? Sp.S1 + .6 : FMath::Min(Sp.S1 + .6, L)), Q.Y);
 				Plan.AddHide(Hd);
 			}
 		}
@@ -646,6 +677,17 @@ namespace S47TownWalls
 			int32 Pickets = 0; for (const S47TownKit::FKitBox& B : D.Boxes) Pickets += B.Module == FName(TEXT("Picket"));
 			Check(bBuilt && Plan.Doors.Num() == 1 && FMath::IsNearlyEqual(Plan.Doors[0].At.X, 0.) && FMath::IsNearlyEqual(Plan.Doors[0].At.Y, 1.) && Pickets > 100 && Plan.Hides.IsEmpty(),
 				FString::Printf(TEXT("a picket ring: its gate taken round the ring (at 0, 1), %d pickets, no hides behind a fence one sees through"), Pickets));
+			// a gate on the ring's seam (at 0, the first point, or just under L) keeps its whole width: the ring is not cut there
+			for (const double At : { 0., 19.9 })
+			{
+				FS47TownPlan Ps; Ps.Map.Place = TEXT("selftest"); Ps.TestGround = Plan.TestGround;
+				FS47MapWall Ws = W; Ws.Id = TEXT("w_seam"); Ws.Kind = TEXT("adobe"); Ws.Openings = { Op(At, 1.2) };
+				const bool bSeamBuilt = BuildWall(Ps, Ws, nullptr);
+				const bool bWide = Ps.Doors.Num() == 1 && FMath::IsNearlyEqual(Ps.Doors[0].Width, 1.2, 1e-6) && Ps.Fails.IsEmpty();
+				const FVector2D Want = At == 0. ? FVector2D(0, 0) : FVector2D(0, .1);
+				Check(bSeamBuilt && bWide && Ps.Doors[0].At.Equals(Want, 1e-6),
+					FString::Printf(TEXT("a 1.2 m gate at %.1f m on a 20 m ring's seam stays 1.2 m wide (got %.2f m, %d fails)"), At, Ps.Doors.Num() ? Ps.Doors[0].Width : 0., Ps.Fails.Num()));
+			}
 			const FKind Wk = Kind(Plan, TEXT("wire")), Uk = Kind(Plan, TEXT("nonsense"));
 			Check(Wk.bSeeThrough && !Wk.bSolid && FMath::IsNearlyEqual(Wk.Module, 3.) && Uk.Id == TEXT("adobe"), TEXT("kinds without styles.json: wire 3 m and see-through, an unknown kind stands as adobe"));
 		}
