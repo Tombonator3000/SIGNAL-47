@@ -137,8 +137,8 @@ private:
 	FString AutoFailSaid;
 	double AutoFailSaidAt = -1e9;
 	void AutosaveFailed(const FString& Err);
-	// LOAD CASE -> ARCHIVE in a load menu
-	void AddArchive(FS47SaveMenuOpts& S);
+	// LOAD CASE -> ARCHIVE in a load menu (bHideStory: its refresh leaves out the old Story saves, as the list it refreshes did)
+	void AddArchive(FS47SaveMenuOpts& S, bool bHideStory = false);
 	FString LastThumb; int32 LastThumbCase = 0; double LastThumbAt = 0;
 	// SAVE-SARO-20261108: the departure from SARO and its autosave
 	FS47SaroDeparture Departure;

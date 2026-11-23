@@ -133,6 +133,9 @@
 
 // SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
+// STORY-OUT-20261123: the pause menu's LOAD listed every save, so an old Story save (hidden on the title since 16 Nov) could still be opened
+// there into the old Story night at 23:41. Now it lists what the title's LOAD CASE lists; 1 lists every save again, as before.
+static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseListsStory"), 0, TEXT("Pause menu LOAD: 0 lists the saves the title's LOAD CASE lists (no old Story saves), 1 every save, as before."), ECVF_Default);
 #include "SS47Screens.h"
 #include "SS47Settings.h"
 #include "SS47Widgets.h"
@@ -1448,9 +1451,11 @@ void US47Flow::OpenPause()
 	O.OnLoad = [this, Resume]
 	{
 		FS47SaveMenuOpts S;
+		const bool bHideStory = CVarPauseListsStory.GetValueOnGameThread() == 0;
 		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = CaseId; S.bFallback = Saves.bFallback;
+		if (bHideStory) S.Metas.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
 		S.bConfirmLoad = true; // PT159-INPUT-20261121: a night is being played; the load asks first
-		AddArchive(S);
+		AddArchive(S, bHideStory);
 		S.OnLoad = [this, Resume](const FS47SaveMeta& Mt) { Resume(); OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
 		S.OnBack = [this] { M->bPausedByMenu = false; OpenPause(); };
@@ -2049,11 +2054,16 @@ void US47Flow::AutosaveFailed(const FString& Err)
 	if (M && M->UI) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
 }
 
-void US47Flow::AddArchive(FS47SaveMenuOpts& S)
+void US47Flow::AddArchive(FS47SaveMenuOpts& S, bool bHideStory)
 {
 	S.Archive = Saves.ListArchive();
 	S.OnRestore = [this](const FS47ArchivedCase& A, int32& Into, FString& Err) { return Saves.RestoreArchived(A.Dir, Into, Err); };
-	S.OnRefresh = [this](TArray<FS47SaveMeta>& Metas, TArray<FS47ArchivedCase>& Archive) { Metas = Saves.List(); Archive = Saves.ListArchive(); };
+	S.OnRefresh = [this, bHideStory](TArray<FS47SaveMeta>& Metas, TArray<FS47ArchivedCase>& Archive)
+	{
+		Metas = Saves.List();
+		if (bHideStory) Metas.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
+		Archive = Saves.ListArchive();
+	};
 }
 
 bool US47Flow::AutosaveNow(FString* OutError)
