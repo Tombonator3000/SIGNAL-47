@@ -6,6 +6,25 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 23:37 (d195), versjon 0.9.195
+
+- **Ladera, runde 1 (PCG-CALICHE):** pusset gårdsmateriale på murer og hus. Tolv varme dørlamper uten skygge er tent fra kl. 19; kirken og trappestolpene lyser hele natta. Det vokser ikke lenger planter på vei, tomter, terrasser og trapper (`SetBare`, bare med `s47.townmap.Enable 1`). Bildene i F10 tas på avstand, utviklermerkene skjules, og en F10-runde skriver aldri om kartfila.
+- **Ukekurven (LOOP-CURVE-20261123):**
+  - Et feltbesøk som ikke tar spilleren, slipper etter 1,5 time (`s47.loop.FieldVisitHours`, 0 = 3 t). I uke 4 holdt feltbesøkene natta fra 22 til 01 og ga 47 avslag.
+  - Uro og fyllet i stille stunder stiger med uka. Fra uke 3 prøver fyllet noe sterkere først (`s47.loop.WeekRise`), og det er færre småting i uke 3–4 (`WeekRiseQuiet`).
+  - 30-nattersrapporten teller nå bortføringer riktig. 0.9.193 hadde to, natt 13 og 17, begge gjennom porten.
+- **Pengene i uke 1 (LOOP-CASH-20261123):** nattsammendraget venter på ukeregningen kl. 08 (`s47.dev.SummaryAfterReview`). Riktig målt beholdt uke 1 $164. To grep som gir rundt $122, ubetalte casetester og første regning med $40 i vedlikehold (`s47.econ.CaseTestsUnpaid`, `FirstSheet40`), er bygget, men står AV inntil Tom sier ja (de endrer ECON-TUNE21).
+- **Skrekkidé 11 videre:** et besøk på SARO etterlater én forandring neste gang du er der eller våkner der: stolen snudd, skuffen åpen eller fotspor. Du får knirk, en notis i notatboka og litt mer oppmerksomhet. Det skjer aldri før natt 4 og aldri to netter på rad, oftere i uke 3–4, og forandringen settes tilbake neste kveld (`s47.horror.Disturbed`; 0 = som i d181).
+- **F10 «School (M4)»:** kritikerbilder, seks gangruter og gjemmestedene H1–H15.
+- Prøver: full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
+## Installert 23. november kl. 22:50 (d194), versjon 0.9.194
+
+- **Byverktøy (PCG-CALICHE-20261123, M0–M4):** vektorkart i `Config/TownMap/*.json` og generatorer for vei, tomter, terrasser, trapper, murer med åpninger og fasadegrammatikk. Gangdata, dører og gjemmesteder kommer fra samme kart, og byggeregelen sjekkes for hvert sted (to utganger, lys, forbindelse). F10 har gruppen «Town map (M4)» for å flytte punkter, bygge på nytt, skrive kartet og sjekke stedet.
+- Prøvestedet er den oppdiktede grenda Ladera (`mesa_hamlet.json`) under den sørøstre mesaen: én grusvei, to tomter, tre terrasser, tre trapper, en adobemur rundt kirken og sju hus. Kontrollen i spillet gir 10 regler PASS og 0 FAIL.
+- **Alt er AV som standard** (`s47.townmap.Enable 0` = byen som i 0.9.193). Ingen eksisterende bygning er endret.
+- Prøver: full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 16:37 (d193), versjon 0.9.193
 
 - **Glass uten kollisjon:** skolens klare glass og persienner og Grange-hallens glass og lampeglass stopper ikke lenger sikt- og bruksstråler (`Tools/freemodels`: `no_collision_materials` per modell). Glassblokkene og det matte glasset på skolens toaletter stopper fortsatt innsyn (PLAN 7.4). Begge modellene er importert på nytt.
