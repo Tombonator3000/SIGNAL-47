@@ -177,6 +177,11 @@ public:
 	bool PocketHeld();
 	/** A stone out of the pocket into the empty hand. */
 	bool TakeOut();
+	/** ROOM-DECOR-20261106-03: a stone off the land (not one of SARO's own) in the hand or the pocket; and giving one up to the shelf at
+	 *  SARO (FS47RoomDecor keeps it from then on): the one in the hand first, else one out of the pocket. It goes back to being the
+	 *  ground, as an emptied pocket's do, and answers no trace. */
+	bool HasLandStone() const;
+	bool GiveLandStone();
 
 	// ---------- for F10 and the tests ----------
 	struct FView { EKind Kind = EKind::Stone; FString Id, Area; FVector At = FVector::ZeroVector; bool bHeld = false, bFlying = false, bResting = true; int32 Impacts = 0; double Speed = 0; };

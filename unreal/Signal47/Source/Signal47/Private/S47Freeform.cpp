@@ -958,7 +958,7 @@ void FS47FreeformSession::Step(double Dt)
  if(!ArrayMotionHeld())StepWork(D);
  StepSkyFix(); // RX-ACQUIRE-SKY-20261113: a lock on the sky chart becomes the job's fix, and the page goes over to TUNE
  if(AudioDesk)AudioDesk->Step(D);
- if(Decor)Decor->Step();
+ if(Decor)Decor->Step(D); // ROOM-DECOR-20261106-03: the rooms' frames and the shelf placed as their rooms are drawn, the spaceman's nod
  if(FarmSite)FarmSite->Step(D);
  if(Taken)Taken->Step(D);
  if(Aftermath)Aftermath->Step(D);
