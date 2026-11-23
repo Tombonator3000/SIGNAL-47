@@ -7,6 +7,7 @@
 #include "S47Breather.h"
 #include "S47CemeteryV2.h"
 #include "S47EventPlaces.h"
+#include "S47Fab1123.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47GrangePlan.h"
@@ -1975,6 +1976,7 @@ bool FS47TownSites::Build()
 				UDecalComponent* D = NewObject<UDecalComponent>(W, *Name);
 				D->SetupAttachment(W->GetRootComponent()); D->SetDecalMaterial(GravelDecal); D->SetFadeScreenSize(0.f); D->SortOrder = -1;
 				D->RegisterComponent();
+				S47Fab1123::DressLot(W, D);   // (FAB-1123, s47.look.Fab1123: the gravel road scan under the old outline)
 				FBuiltPart B; B.Site = S.Id; B.Part = I; B.Comp = D; Parts.Add(B);
 				continue;
 			}

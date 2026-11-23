@@ -1,6 +1,7 @@
 // T16-02 and T16-03 with what we already own (S47TerrainOwned.h has what and why).
 #include "S47TerrainOwned.h"
 #include "S47Fab1116.h"
+#include "S47Fab1123.h"
 #include "S47FarmWorld.h"
 #include "S47GroundEdits.h"
 #include "S47Relief.h"
@@ -52,6 +53,17 @@ struct FS47TerrainOwnedState
 	int32 PatchFitted = 0;
 	TStrongObjectPtr<UMaterialInstanceDynamic> PatchMid;
 	FString Area, PatchNote;
+	// FAB-1123 (s47.look.Fab1123): Tom's layered cliffs of 23 November at the range's foot, and the playa's cracked mud in tiles as the farm's
+	TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Fab23Rocks;
+	bool bFab23Shown = false;
+	int32 Fab23Instances = 0;
+	bool bPlayaTried = false, bPlayaShown = false;
+	TArray<TWeakObjectPtr<UDecalComponent>> Playa;
+	TArray<FVector> PlayaRoad;
+	TArray<double> PlayaReach;
+	int32 PlayaFitted = 0;
+	TStrongObjectPtr<UMaterialInstanceDynamic> PlayaMid;
+	FString PlayaNote;
 };
 
 namespace S47TerrainOwnedLocal
@@ -76,19 +88,30 @@ namespace S47TerrainOwnedLocal
 	// Cut: the scan's open side in its own axes (RouteNature's Cuts, cut_faces.json), turned into the hill where nobody stands. Sink: a share
 	// of the rock's height into the land. MinM and MaxM: its longest side. CullM: drawn to this far (Nanite at a distance costs a few pixels,
 	// and past this nothing at all).
-	struct FKind { const TCHAR* Name; const TCHAR* Path; int32 Fab; double MinM, MaxM; int32 Want; double Nx, Ny, Sink; bool bBig; int32 CullM; };
+	// Fab23: one of S47Fab1123's meshes instead (FAB-1123; drawn only with s47.look.Fab1123 1).
+	struct FKind { const TCHAR* Name; const TCHAR* Path; int32 Fab; double MinM, MaxM; int32 Want; double Nx, Ny, Sink; bool bBig; int32 CullM; int32 Fab23 = -1; };
 	const FKind Kinds[] = {
 		{ TEXT("Cliff_A"), TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Cliff_A.SM_RN_Cliff_A"), -1, 20, 36, 10, .003, -.996, .06, true, 9000 },
 		{ TEXT("Formation"), nullptr, int32(S47Fab1116::EMesh::Formation), 30, 50, 6, 0, 0, .10, true, 11000 },
 		{ TEXT("Outcrop_A"), TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Outcrop_A.SM_RN_Outcrop_A"), -1, 8, 14, 10, -.002, -.517, .10, false, 6000 },
 		{ TEXT("Boulder_B"), TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Boulder_B.SM_RN_Boulder_B"), -1, 3.5, 6, 10, 0, 0, .12, false, 3500 },
 		{ TEXT("ClusterRock"), nullptr, int32(S47Fab1116::EMesh::ClusterRock), 2.5, 4.5, 12, 0, 0, .12, false, 3000 },
+		// FAB-1123 (Tom 23 Nov: «bruk dem»): his three layered cliffs, placed after all of the above so that nothing above moves. Their open
+		// sides measured from the FBX (Tools/fab20261123/prepare.py, in Unreal's axes): XL 02 is open behind and under it (.001 -.560 -.829:
+		// turned into the hill and sunk a little more), XL 06 (a long low ledge, 24 m) along its back (-.001 -1.0 -.02), XL 14 is closed.
+		{ TEXT("Fab1123_CliffXL02"), nullptr, -1, 40, 58, 4, .0011, -.5597, .12, true, 11000, int32(S47Fab1123::EMesh::CliffXL02) },
+		{ TEXT("Fab1123_CliffXL14"), nullptr, -1, 20, 30, 6, 0, 0, .08, true, 9000, int32(S47Fab1123::EMesh::CliffXL14) },
+		{ TEXT("Fab1123_CliffXL06"), nullptr, -1, 16, 26, 8, -.0007, -.9997, .10, false, 6000, int32(S47Fab1123::EMesh::CliffXL06) },
 	};
 	constexpr int32 KindCount = UE_ARRAY_COUNT(Kinds);
+	constexpr int32 OldKinds = 5;   // the rows before FAB-1123's: their placing is as it was
+	constexpr int32 KXL02 = OldKinds, KXL14 = OldKinds + 1, KXL06 = OldKinds + 2;
+	static_assert(KindCount == OldKinds + 3, "the old rows, then FAB-1123's three");
 	constexpr double BigSpacingM = 260;
 
 	UStaticMesh* LoadKind(const FKind& K)
 	{
+		if (K.Fab23 >= 0) return S47Fab1123::Mesh(S47Fab1123::EMesh(K.Fab23));   // (whole, usable on instances and Nanite, or null)
 		if (K.Fab >= 0) return S47Fab1116::Mesh(S47Fab1116::EMesh(K.Fab));   // (whole and usable on instances, or null)
 		if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(K.Path)))) return nullptr;
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, K.Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -168,7 +191,8 @@ namespace S47TerrainOwnedLocal
 		UStaticMesh* Meshes[KindCount] = {};
 		int32 Have = 0;
 		for (int32 K = 0; K < KindCount; ++K) { Meshes[K] = LoadKind(Kinds[K]); Have += Meshes[K] ? 1 : 0; }
-		if (!Meshes[0] && !Meshes[1]) { S.RockLines.Add(TEXT("neither the sandstone cliff nor the FAB formation is imported: no rocks")); return; }
+		// (FAB-1123: its big cliffs stand without the old ones too)
+		if (!Meshes[0] && !Meshes[1] && !Meshes[KXL02] && !Meshes[KXL14]) { S.RockLines.Add(TEXT("neither the sandstone cliff, the FAB formation nor a FAB 23 Nov cliff is imported: no rocks")); return; }
 		const double Started = FPlatformTime::Seconds();
 		const TArray<FSpot> Spots = FootSpots();
 		S.Spots = Spots.Num();
@@ -190,7 +214,7 @@ namespace S47TerrainOwnedLocal
 		const int32 Bigs = Placed.Num();
 		for (const FPlaced& P : Placed) S.Big.Add({ P.Road, P.Height });
 		// the talus round each: an outcrop, a boulder, cluster rocks, a little way out from its foot
-		for (int32 Round = 0; Round < 4; ++Round) for (int32 B = 0; B < Bigs; ++B) for (int32 K = 2; K < KindCount; ++K)
+		for (int32 Round = 0; Round < 4; ++Round) for (int32 B = 0; B < Bigs; ++B) for (int32 K = 2; K < OldKinds; ++K)
 		{
 			if (!Meshes[K] || Count[K] >= Kinds[K].Want) continue;
 			const double Bx = Placed[B].Road.X, Bz = Placed[B].Road.Z, Br = Placed[B].Radius;   // (copied: Placed grows)
@@ -198,6 +222,35 @@ namespace S47TerrainOwnedLocal
 			const double A = Unit(Seed, 7) * 2 * UE_DOUBLE_PI, D = Br * (1.1 + Unit(Seed, 8) * .9) + 4;
 			if (TryPlace(K, Meshes[K], Bx + FMath::Cos(A) * D, Bz + FMath::Sin(A) * D, Seed, Placed)) ++Count[K];
 		}
+		// FAB-1123: Tom's cliffs of 23 November, after everything above (so nothing above moves): the two big ones 260 m from every big
+		// rock standing, nearest the road first as the old ones, then the long low ledge round them as the talus is round the old ones.
+		const int32 Before23 = Placed.Num();
+		for (const FSpot& Spot : Spots)
+		{
+			const int32 Left = (Meshes[KXL02] ? Kinds[KXL02].Want - Count[KXL02] : 0) + (Meshes[KXL14] ? Kinds[KXL14].Want - Count[KXL14] : 0);
+			if (Left <= 0) break;
+			bool bNear = false;
+			for (const FPlaced& P : Placed)
+				if (Kinds[P.Kind].bBig && FMath::Square(P.Road.X - Spot.X) + FMath::Square(P.Road.Z - Spot.Z) < BigSpacingM * BigSpacingM) { bNear = true; break; }
+			if (bNear) continue;
+			int32 K = Unit(Spot.Seed, 9) < .4 ? KXL02 : KXL14;
+			if (!Meshes[K] || Count[K] >= Kinds[K].Want) K = K == KXL02 ? KXL14 : KXL02;
+			if (!Meshes[K] || Count[K] >= Kinds[K].Want) continue;
+			if (TryPlace(K, Meshes[K], Spot.X, Spot.Z, Spot.Seed ^ 0x1123u, Placed)) ++Count[K];
+		}
+		const int32 Bigs23 = Placed.Num();
+		for (int32 Round = 0; Round < 4; ++Round) for (int32 B = Before23; B < Bigs23; ++B)
+		{
+			if (!Meshes[KXL06] || Count[KXL06] >= Kinds[KXL06].Want) break;
+			const double Bx = Placed[B].Road.X, Bz = Placed[B].Road.Z, Br = Placed[B].Radius;   // (copied: Placed grows)
+			const uint32 Seed = Mix(uint32(B * 131 + Round * 7919) ^ 0x1123u);
+			const double A = Unit(Seed, 7) * 2 * UE_DOUBLE_PI, D = Br * (1.1 + Unit(Seed, 8) * .9) + 6;
+			if (TryPlace(KXL06, Meshes[KXL06], Bx + FMath::Cos(A) * D, Bz + FMath::Sin(A) * D, Seed, Placed)) ++Count[KXL06];
+		}
+		TArray<S47Fab1123::FCliff> Cliffs;
+		for (const FPlaced& P : Placed)
+			if (Kinds[P.Kind].Fab23 >= 0) { S47Fab1123::FCliff C; C.Road = P.Road; C.Height = P.Height; C.Mesh = Kinds[P.Kind].Fab23; Cliffs.Add(C); }
+		S47Fab1123::NoteCliffs(Cliffs);
 		for (int32 K = 0; K < KindCount; ++K)
 		{
 			if (!Meshes[K] || !Count[K]) continue;
@@ -220,7 +273,8 @@ namespace S47TerrainOwnedLocal
 			C->BuildTreeIfOutdated(false, true);
 			C->SetVisibility(false);
 			C->SetHiddenInGame(true);
-			S.Rocks.Add(C);
+			if (Kinds[K].Fab23 >= 0) { S.Fab23Rocks.Add(C); S.Fab23Instances += Count[K]; }   // (FAB-1123: shown with s47.look.Fab1123 only)
+			else S.Rocks.Add(C);
 			S.RockInstances += Count[K];
 			S.RockLines.Add(FString::Printf(TEXT("%s: %d at the range's foot, %.0f-%.0f m, drawn to %d m"), Kinds[K].Name, Count[K], Kinds[K].MinM, Kinds[K].MaxM, Kinds[K].CullM));
 		}
@@ -296,6 +350,30 @@ namespace S47TerrainOwnedLocal
 	const TCHAR* const PatchOriginName = TEXT("PatchOrigin");
 	const TCHAR* const ShadeRingName = TEXT("ShadeRing");
 
+	// One tile's box in the area's terms, fitted to the ground found under it (above); Middle is the tile's middle on SurfaceY and Reach
+	// how far SurfaceY rises and falls over it, road-local metres. True when enough rays found the ground.
+	bool FitTile(UWorld* World, const FString& Area, UDecalComponent* D, const FVector& Middle, double Reach)
+	{
+		const FCollisionQueryParams Query(TEXT("S47TerrainOwnedPatch"), false);
+		double Lo = 1e30, Hi = -1e30;
+		int32 Hits = 0;
+		for (int32 A = 0; World && A <= 4; ++A) for (int32 B = 0; B <= 4; ++B)
+		{
+			const double X = Middle.X + (A - 2) * PatchTile / 4.5, Z = Middle.Z + (B - 2) * PatchTile / 4.5, Y = S47RoadTerrain::SurfaceY(X, Z);
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, S47Three::ToUE(S47FarmWorld::RoadToArea(Area, FVector(X, Y + 2.5, Z))),
+				S47Three::ToUE(S47FarmWorld::RoadToArea(Area, FVector(X, Y - 2.5, Z))), ECC_Visibility, Query)) continue;
+			const double Ground = Hit.ImpactPoint.Z / 100;
+			if (Ground > Y + .4) continue;   // a roof, a fence, a rock, a truck: not the ground
+			Lo = FMath::Min(Lo, Ground); Hi = FMath::Max(Hi, Ground); ++Hits;
+		}
+		const bool bFit = Hits >= 9;
+		const double Centre = bFit ? (Lo + Hi) / 2 : Middle.Y, Half = (bFit ? (Hi - Lo) / 2 + PatchSkin : Reach + PatchBlind) * PatchEnds;
+		D->DecalSize = FVector(Half * 100, PatchTile * 50, PatchTile * 50);
+		D->SetWorldLocationAndRotation(S47Three::ToUE(S47FarmWorld::RoadToArea(Area, FVector(Middle.X, Centre, Middle.Z))), FRotator(-90, 0, 0));
+		D->MarkRenderStateDirty();
+		return bFit;
+	}
 	// On a change of area (and once built): the tiles in the area's terms, each box fitted to the ground found there.
 	void PlacePatches(FS47TerrainOwnedState& S)
 	{
@@ -308,32 +386,9 @@ namespace S47TerrainOwnedLocal
 		Mid->SetVectorParameterValue(PatchOriginName, FLinearColor(float(Origin.X), float(Origin.Z), 0.f, 0.f));
 		Mid->SetScalarParameterValue(ShadeRingName, S.Area == TEXT("saro") ? 1.f : 0.f);
 		UWorld* World = W->GetWorld();
-		const FCollisionQueryParams Query(TEXT("S47TerrainOwnedPatch"), false);
 		S.PatchFitted = 0;
 		for (int32 I = 0; I < S.Patches.Num() && I < S.PatchRoad.Num() && I < S.PatchReach.Num(); ++I)
-		{
-			UDecalComponent* D = S.Patches[I].Get();
-			if (!D) continue;
-			const FVector Middle = S.PatchRoad[I];
-			double Lo = 1e30, Hi = -1e30;
-			int32 Hits = 0;
-			for (int32 A = 0; World && A <= 4; ++A) for (int32 B = 0; B <= 4; ++B)
-			{
-				const double X = Middle.X + (A - 2) * PatchTile / 4.5, Z = Middle.Z + (B - 2) * PatchTile / 4.5, Y = S47RoadTerrain::SurfaceY(X, Z);
-				FHitResult Hit;
-				if (!World->LineTraceSingleByChannel(Hit, S47Three::ToUE(S47FarmWorld::RoadToArea(S.Area, FVector(X, Y + 2.5, Z))),
-					S47Three::ToUE(S47FarmWorld::RoadToArea(S.Area, FVector(X, Y - 2.5, Z))), ECC_Visibility, Query)) continue;
-				const double Ground = Hit.ImpactPoint.Z / 100;
-				if (Ground > Y + .4) continue;   // a roof, a fence, a rock, a truck: not the ground
-				Lo = FMath::Min(Lo, Ground); Hi = FMath::Max(Hi, Ground); ++Hits;
-			}
-			const bool bFit = Hits >= 9;
-			const double Centre = bFit ? (Lo + Hi) / 2 : Middle.Y, Half = (bFit ? (Hi - Lo) / 2 + PatchSkin : S.PatchReach[I] + PatchBlind) * PatchEnds;
-			S.PatchFitted += bFit ? 1 : 0;
-			D->DecalSize = FVector(Half * 100, PatchTile * 50, PatchTile * 50);
-			D->SetWorldLocationAndRotation(S47Three::ToUE(S47FarmWorld::RoadToArea(S.Area, FVector(Middle.X, Centre, Middle.Z))), FRotator(-90, 0, 0));
-			D->MarkRenderStateDirty();
-		}
+			if (UDecalComponent* D = S.Patches[I].Get()) S.PatchFitted += FitTile(World, S.Area, D, S.PatchRoad[I], S.PatchReach[I]) ? 1 : 0;
 		UE_LOG(LogS47TerrainOwned, Display, TEXT("S47: T16-03: the farm's ground patches in %s's terms, %d of %d tiles fitted to the ground found under them"), *S.Area, S.PatchFitted, S.Patches.Num());
 	}
 	void BuildPatches(AS47Web* W, FS47TerrainOwnedState& S, UMaterialInstanceDynamic* GroundMid)
@@ -389,6 +444,64 @@ namespace S47TerrainOwnedLocal
 		UE_LOG(LogS47TerrainOwned, Display, TEXT("S47: T16-03: FAB crust and gravel patches round the farm: %s"), *S.PatchNote);
 		PlacePatches(S);
 	}
+	// ---- FAB-1123: the playa's cracked mud ----
+	// The same 30 m tiles as the farm's, over the playa east of the Baca lease (S47Fab1123::Playa: a soft region turned off the axes, its
+	// edge torn), each box fitted to the ground in the area's terms; a tile whose middle stands up the range's slope is left out (the
+	// material also lays none on a face that stands). The scan's own colour: a dry lake bed is paler than the land round it.
+	constexpr double PlayaHillM = 3;
+	void PlacePlaya(FS47TerrainOwnedState& S)
+	{
+		UMaterialInstanceDynamic* Mid = S.PlayaMid.Get();
+		AS47Web* W = S.World.Get();
+		if (!Mid || !W || !S.bPatchArea) return;
+		const FVector Origin = S47FarmWorld::RoadToArea(S.Area, FVector::ZeroVector);
+		Mid->SetVectorParameterValue(TEXT("Origin"), FLinearColor(float(Origin.X), float(Origin.Z), 0.f, 0.f));
+		UWorld* World = W->GetWorld();
+		S.PlayaFitted = 0;
+		for (int32 I = 0; I < S.Playa.Num() && I < S.PlayaRoad.Num() && I < S.PlayaReach.Num(); ++I)
+			if (UDecalComponent* D = S.Playa[I].Get()) S.PlayaFitted += FitTile(World, S.Area, D, S.PlayaRoad[I], S.PlayaReach[I]) ? 1 : 0;
+		UE_LOG(LogS47TerrainOwned, Display, TEXT("S47: FAB 23 Nov: the playa's cracked mud in %s's terms, %d of %d tiles fitted to the ground found under them"), *S.Area, S.PlayaFitted, S.Playa.Num());
+	}
+	void BuildPlaya(AS47Web* W, FS47TerrainOwnedState& S)
+	{
+		S.bPlayaTried = true;
+		S.World = W;
+		UMaterialInterface* Base = S47Fab1123::Material(S47Fab1123::EMat::Playa);
+		if (!Base) { S.PlayaNote = TEXT("the cracked mud is not in this build (Tools/fab20261123), or -S47Fab1123Off"); return; }
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
+		if (!Mid) { S.PlayaNote = TEXT("the cracked mud would not instance"); return; }
+		const S47Fab1123::FPlaya P = S47Fab1123::Playa();
+		Mid->SetVectorParameterValue(TEXT("Region"), FLinearColor(float(P.X), float(P.Z), float(P.RadiusX), float(P.RadiusZ)));
+		Mid->SetScalarParameterValue(TEXT("Turn"), float(FMath::DegreesToRadians(P.TurnDeg)));
+		Mid->SetScalarParameterValue(TEXT("Fade"), float(P.FadeM));
+		Mid->SetScalarParameterValue(TEXT("Tear"), float(P.TearM));
+		Mid->SetScalarParameterValue(TEXT("TearSpan"), float(P.TearSpanM));
+		Mid->SetForceMipLevelsToBeResident(true, true, -1.f, 0, true);
+		S.PlayaMid.Reset(Mid);
+		int32 Hilly = 0;
+		for (const FVector2D& T : S47Fab1123::PlayaTiles(PatchTile))
+		{
+			if (S47Relief::HillAbove(T.X, T.Y) > PlayaHillM) { ++Hilly; continue; }
+			const double Cy = S47RoadTerrain::SurfaceY(T.X, T.Y), X0 = T.X - PatchTile / 2, Z0 = T.Y - PatchTile / 2;
+			double Reach = 0;
+			for (int32 I = 0; I <= 4; ++I) for (int32 J = 0; J <= 4; ++J) Reach = FMath::Max(Reach, FMath::Abs(S47RoadTerrain::SurfaceY(X0 + I * PatchTile / 4, Z0 + J * PatchTile / 4) - Cy));
+			auto* D = NewObject<UDecalComponent>(W, *FString::Printf(TEXT("PlayaPatch_%03d"), S.Playa.Num()));
+			D->SetDecalMaterial(Mid);
+			D->DecalSize = FVector((Reach + PatchBlind) * PatchEnds * 100, PatchTile * 50, PatchTile * 50);
+			D->SetFadeScreenSize(0.f);
+			D->SortOrder = -20;
+			D->SetupAttachment(W->GetRootComponent());
+			D->RegisterComponent();
+			D->SetVisibility(false);
+			D->SetHiddenInGame(true);
+			S.Playa.Add(D);
+			S.PlayaRoad.Add(FVector(T.X, Cy, T.Y));
+			S.PlayaReach.Add(Reach);
+		}
+		S.PlayaNote = FString::Printf(TEXT("%d tiles of %.0f m round road (%.0f, %.0f), %.0f by %.0f m, %d left out up the range's slope"), S.Playa.Num(), PatchTile, P.X, P.Z, P.RadiusX * 2, P.RadiusZ * 2, Hilly);
+		UE_LOG(LogS47TerrainOwned, Display, TEXT("S47: FAB 23 Nov: the playa's cracked mud: %s"), *S.PlayaNote);
+		PlacePlaya(S);
+	}
 	// The ground's day, night and wet (S47MesaRock, S47WeatherLive) go on the patch as they go on the ground, so it stays the one soil.
 	void TonePatch(FS47TerrainOwnedState& S, const UMaterialInstanceDynamic* Ground)
 	{
@@ -428,6 +541,14 @@ void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& S
 		for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Weak : S.Rocks)
 			if (UHierarchicalInstancedStaticMeshComponent* C = Weak.Get()) { C->SetVisibility(bShowRocks); C->SetHiddenInGame(!bShowRocks); }
 	}
+	// FAB-1123: Tom's cliffs of 23 November with the rest, and only with s47.look.Fab1123 1
+	const bool bShowFab23 = bShowRocks && S47Fab1123::On();
+	if (bShowFab23 != S.bFab23Shown)
+	{
+		S.bFab23Shown = bShowFab23;
+		for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Weak : S.Fab23Rocks)
+			if (UHierarchicalInstancedStaticMeshComponent* C = Weak.Get()) { C->SetVisibility(bShowFab23); C->SetHiddenInGame(!bShowFab23); }
+	}
 	// the palette, on the range's MID and the skin's
 	if (Range && RangeMid) L::Palette(S, RangeMid, Mode == 1 || Mode == 3);
 	// the skin: S47FreeformTerrain keeps whichever RangeSkin says on the range from the next frame
@@ -450,6 +571,15 @@ void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& S
 		for (const TWeakObjectPtr<UDecalComponent>& Weak : S.Patches) if (UDecalComponent* D = Weak.Get()) { D->SetVisibility(bShowPatch); D->SetHiddenInGame(!bShowPatch); }
 	}
 	if (bShowPatch) L::TonePatch(S, GroundMid);
+	// FAB-1123, the playa's cracked mud: built once the land is on (hidden), shown in the areas the farm's patches are, with the look
+	const bool bWantPlaya = bReliefOn && !L::bDevBefore;
+	if (bWantPlaya && !S.bPlayaTried) L::BuildPlaya(W, S);
+	const bool bShowPlaya = bWantPlaya && S.bPatchArea && S.PlayaMid.IsValid() && S47Fab1123::On();
+	if (bShowPlaya != S.bPlayaShown)
+	{
+		S.bPlayaShown = bShowPlaya;
+		for (const TWeakObjectPtr<UDecalComponent>& Weak : S.Playa) if (UDecalComponent* D = Weak.Get()) { D->SetVisibility(bShowPlaya); D->SetHiddenInGame(!bShowPlaya); }
+	}
 }
 
 void S47TerrainOwned::FollowArea(TSharedPtr<FS47TerrainOwnedState>& State, const FString& Area)
@@ -461,6 +591,7 @@ void S47TerrainOwned::FollowArea(TSharedPtr<FS47TerrainOwnedState>& State, const
 	// The road's land in the road's and the diner's areas, and SARO's terms, where the farm is walked; not the station's quarter-turn.
 	S.bPatchArea = Area == TEXT("saro") || Area == TEXT("road") || Area == TEXT("diner");
 	S47TerrainOwnedLocal::PlacePatches(S);
+	S47TerrainOwnedLocal::PlacePlaya(S);   // (FAB-1123: the playa's tiles go with the land as the farm's do)
 }
 
 UMaterialInstanceDynamic* S47TerrainOwned::RangeSkin(const FS47TerrainOwnedState* State)
@@ -490,4 +621,7 @@ void S47TerrainOwned::Report(const FS47TerrainOwnedState* State, TArray<FString>
 	for (const FString& Line : State->RockLines) Lines.Add(TEXT("  ") + Line);
 	Lines.Add(FString::Printf(TEXT("farm ground: %s; area %s, %d tiles fitted to the ground found, shown %d"), State->PatchNote.IsEmpty() ? (State->bPatchTried ? TEXT("tried") : TEXT("not built")) : *State->PatchNote,
 		State->Area.IsEmpty() ? TEXT("-") : *State->Area, State->PatchFitted, int32(State->bPatchShown)));
+	Lines.Add(FString::Printf(TEXT("FAB 23 Nov cliffs (s47.look.Fab1123): %d at the range's foot, shown %d"), State->Fab23Instances, int32(State->bFab23Shown)));
+	Lines.Add(FString::Printf(TEXT("FAB 23 Nov playa: %s; %d tiles fitted to the ground found, shown %d"), State->PlayaNote.IsEmpty() ? (State->bPlayaTried ? TEXT("tried") : TEXT("not built")) : *State->PlayaNote,
+		State->PlayaFitted, int32(State->bPlayaShown)));
 }
