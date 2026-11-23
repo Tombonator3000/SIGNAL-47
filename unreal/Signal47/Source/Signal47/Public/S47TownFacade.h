@@ -71,6 +71,7 @@ namespace S47TownFacade
 		double FloorH = 3.0, WallT = 0.45, ModuleW = 1.6, CornerW = 0.6, WinW = 0.9, WinH = 1.1, Sill = 0.9, DoorH = 2.15;
 		double Parapet = 0.6, Plinth = 0.25, WinShare = 0.55, VigaStep = 0.9;
 		double ButtressW = 1.0, ButtressOut = 0.9;   // a [Buttress]: its width along the wall and how far its foot stands out of the face
+		double BellGable = 0;   // PCG-LOOK2-20261124: styles.json "bell_gable" 1: an adobe bell gable (espadana) over the front parapet, its bell in the opening
 		uint32 Wall = 0xb08a68, Trim = 0x5a4632, Glass = 0x1c2226, Plinth_ = 0x8d7357, Roof = 0x7c6a58, Door = 0x5d4a37;
 		bool Adobe() const { return Kind == TEXT("adobe"); }
 	};

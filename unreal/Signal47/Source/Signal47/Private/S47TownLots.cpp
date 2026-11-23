@@ -9,6 +9,7 @@
 #include "S47Three.h"
 #include "S47TownMap.h"
 #include "S47TownStairs.h"
+#include "S47TownWalls.h"
 #include "S47Web.h"
 #include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -18,6 +19,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/Parse.h"
 #include "StaticMeshResources.h"
 #include "UObject/UObjectGlobals.h"
@@ -47,6 +49,28 @@ namespace S47TownLotsLocal
 		return 0xa47e5c; // adobe
 	}
 	bool IsAsphalt(const FString& Surface) { return Surface.Contains(TEXT("asphalt")); }
+
+	// PCG-LOOK2-20261124: the pads' and drives' tops and banks in the ground materials the game ships (styles.json: a terrace's wall kind
+	// "top_material", a lot's or drive's surface "ground_material" and "bank_material", the Caliche street's M_CS_*), its retaining wall
+	// in the wall kind's world-aligned "surface" (the farm's stucco, tinted by the kind's colour and a little per id). A path this build
+	// does not have, or s47.townmap.Surfaces 0: the flat colours, as before. The Caliche maps are painted six metres a tile.
+	constexpr double GroundTile = 6.0;
+	bool SurfacesOn()
+	{
+		static IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.townmap.Surfaces"));
+		return !V || V->GetInt() != 0;
+	}
+	UMaterialInterface* GroundMaterial(const FS47MapStyle* S, const TCHAR* Key)
+	{
+		if (!S || !SurfacesOn()) return nullptr;
+		FString Path = S->T(Key).TrimStartAndEnd(), Pkg, Obj;
+		if (Path.IsEmpty() || !Path.StartsWith(TEXT("/"))) return nullptr;
+		if (Path.Split(TEXT("."), &Pkg, &Obj)) { if (Obj.IsEmpty()) return nullptr; }
+		else { Pkg = Path; Path += TEXT(".") + FPackageName::GetShortName(Pkg); }
+		if (!FPackageName::IsValidLongPackageName(Pkg) || !FPackageName::DoesPackageExist(Pkg)) return nullptr;
+		return LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	FVector2f GroundUV(double X, double Z) { return FVector2f(float(X / GroundTile), float(Z / GroundTile)); }
 
 	FVector2D Perp(const FVector2D& U) { return FVector2D(-U.Y, U.X); }
 
@@ -180,13 +204,13 @@ namespace S47TownLotsLocal
 			for (int32 I = 0; I + 2 < Tris.Num(); I += 3)
 			{
 				const FVector2D& A = Pad.Poly[Tris[I]]; const FVector2D& B = Pad.Poly[Tris[I + 1]]; const FVector2D& C = Pad.Poly[Tris[I + 2]];
-				M.Tri(0, FVector(A.X, Y, A.Y), FVector(B.X, Y, B.Y), FVector(C.X, Y, C.Y), FVector2f(A / 4.0), FVector2f(B / 4.0), FVector2f(C / 4.0), Up);
+				M.Tri(0, FVector(A.X, Y, A.Y), FVector(B.X, Y, B.Y), FVector(C.X, Y, C.Y), GroundUV(A.X, A.Y), GroundUV(B.X, B.Y), GroundUV(C.X, C.Y), Up);
 			}
 		else UE_LOG(LogS47TownLots, Warning, TEXT("S47 townmap lots: %s %s: the polygon would not triangulate; its top is not drawn"), *Place, *Pad.Id);
 		// the sides: from the top down into the ground, a metre at a time so the foot follows the land
 		const double Sign = Area(Pad.Poly) >= 0 ? 1.0 : -1.0;
 		const int32 N = Pad.Poly.Num();
-		double Along = 0;
+		double Along = 0, Foot = Y;
 		for (int32 I = 0; I < N; ++I)
 		{
 			const FVector2D A = Pad.Poly[I], B = Pad.Poly[(I + 1) % N];
@@ -198,15 +222,26 @@ namespace S47TownLotsLocal
 			{
 				const FVector2D P0 = A + U * (L * S / Segs), P1 = A + U * (L * (S + 1) / Segs);
 				const double G0 = FMath::Min(Plan.GroundY(P0.X, P0.Y), Y) - 0.3, G1 = FMath::Min(Plan.GroundY(P1.X, P1.Y), Y) - 0.3;
-				const float U0 = float((Along + L * S / Segs) / 2.0), U1 = float((Along + L * (S + 1) / Segs) / 2.0);
+				Foot = FMath::Min(Foot, FMath::Min(G0, G1) + 0.3);
+				const float U0 = float((Along + L * S / Segs) / GroundTile), U1 = float((Along + L * (S + 1) / Segs) / GroundTile);
 				M.Quad(1, FVector(P0.X, Y, P0.Y), FVector(P1.X, Y, P1.Y), FVector(P1.X, G1, P1.Y), FVector(P0.X, G0, P0.Y),
-					FVector2f(U0, float(Y / 2)), FVector2f(U1, float(Y / 2)), FVector2f(U1, float(G1 / 2)), FVector2f(U0, float(G0 / 2)), FVector(Out.X, 0, Out.Y));
+					FVector2f(U0, float(-Y / GroundTile)), FVector2f(U1, float(-Y / GroundTile)), FVector2f(U1, float(-G1 / GroundTile)), FVector2f(U0, float(-G0 / GroundTile)), FVector(Out.X, 0, Out.Y));
 			}
 			Along += L;
 		}
 		const uint32 TopHex = Pad.bLot ? (IsAsphalt(Pad.Style) ? AsphaltTop : GravelTop) : Draw::StyleColour(Plan, TEXT("walls"), Pad.Style, TEXT("top_colour"), TerraceTop);
 		const uint32 SideHex = Pad.bLot ? LotBank : Draw::StyleColour(Plan, TEXT("walls"), Pad.Style, TEXT("colour"), WallDefault(Pad.Style));
-		Draw::Mesh(K, FString::Printf(TEXT("TownMap_%s_%s"), *Place, *Pad.Id), M, Draw::Colour(K, TopHex), Draw::Colour(K, SideHex));
+		// PCG-LOOK2-20261124: the ground materials and the retaining wall's surface, where the styles name them (GroundMaterial above)
+		const FS47MapStyle* Ws = Pad.bLot ? nullptr : Plan.Style(TEXT("walls"), Pad.Style);
+		const FS47MapStyle* Ss = Pad.bLot ? Plan.Style(TEXT("surfaces"), Pad.Style) : nullptr;
+		UMaterialInterface* TopM = Pad.bLot ? GroundMaterial(Ss, TEXT("ground_material")) : GroundMaterial(Ws, TEXT("top_material"));
+		UMaterialInterface* SideM = Pad.bLot ? GroundMaterial(Ss, TEXT("bank_material")) : nullptr;
+		if (!Pad.bLot && K.Under)
+		{
+			const double FootCm = K.Under->GetComponentTransform().TransformPosition(S47Three::ToUE(FVector(0, Foot, 0))).Z;
+			SideM = S47TownKit::SurfaceMaterial(K.Web, S47TownKit::SurfaceOf(Ws, TEXT("surface")), S47TownKit::IdTint(SideHex, Pad.Id), FootCm);
+		}
+		Draw::Mesh(K, FString::Printf(TEXT("TownMap_%s_%s"), *Place, *Pad.Id), M, TopM ? TopM : Draw::Colour(K, TopHex), SideM ? SideM : Draw::Colour(K, SideHex));
 		// the rail: posts, a top rail and a mid rail
 		for (const TArray<FVector2D>& Run : Pad.RailRuns)
 		{
@@ -231,18 +266,21 @@ namespace S47TownLotsLocal
 			const FVector2D C0 = D.Low + D.Dir * T0, C1 = D.Low + D.Dir * T1;
 			const double Y0 = DriveY(Plan, D, T0) + 0.01, Y1 = DriveY(Plan, D, T1) + 0.01;
 			const FVector A(C0.X - Side.X, Y0, C0.Y - Side.Y), B(C0.X + Side.X, Y0, C0.Y + Side.Y), C(C1.X + Side.X, Y1, C1.Y + Side.Y), E(C1.X - Side.X, Y1, C1.Y - Side.Y);
-			M.Quad(0, A, B, C, E, FVector2f(float(A.X / 4), float(A.Z / 4)), FVector2f(float(B.X / 4), float(B.Z / 4)), FVector2f(float(C.X / 4), float(C.Z / 4)), FVector2f(float(E.X / 4), float(E.Z / 4)), FVector(0, 1, 0));
+			M.Quad(0, A, B, C, E, GroundUV(A.X, A.Z), GroundUV(B.X, B.Z), GroundUV(C.X, C.Z), GroundUV(E.X, E.Z), FVector(0, 1, 0));
 			for (const double S : { -1.0, 1.0 })
 			{
 				const FVector2D P0 = C0 + Side * S, P1 = C1 + Side * S;
 				const double G0 = FMath::Min(Plan.GroundY(P0.X, P0.Y), Y0) - 0.25, G1 = FMath::Min(Plan.GroundY(P1.X, P1.Y), Y1) - 0.25;
 				const FVector2D N = Perp(D.Dir) * S;
 				M.Quad(1, FVector(P0.X, Y0, P0.Y), FVector(P1.X, Y1, P1.Y), FVector(P1.X, G1, P1.Y), FVector(P0.X, G0, P0.Y),
-					FVector2f(float(T0 / 2), float(Y0 / 2)), FVector2f(float(T1 / 2), float(Y1 / 2)), FVector2f(float(T1 / 2), float(G1 / 2)), FVector2f(float(T0 / 2), float(G0 / 2)), FVector(N.X, 0, N.Y));
+					FVector2f(float(T0 / GroundTile), float(-Y0 / GroundTile)), FVector2f(float(T1 / GroundTile), float(-Y1 / GroundTile)), FVector2f(float(T1 / GroundTile), float(-G1 / GroundTile)), FVector2f(float(T0 / GroundTile), float(-G0 / GroundTile)), FVector(N.X, 0, N.Y));
 			}
 		}
 		const uint32 Hex = IsAsphalt(D.Surface) ? AsphaltTop : GravelTop;
-		Draw::Mesh(K, FString::Printf(TEXT("TownMap_%s_%s_drive"), *Place, *D.Id), M, Draw::Colour(K, Hex), Draw::Colour(K, LotBank));
+		const FS47MapStyle* Ss = Plan.Style(TEXT("surfaces"), D.Surface);
+		UMaterialInterface* TopM = GroundMaterial(Ss, TEXT("ground_material"));
+		UMaterialInterface* SideM = GroundMaterial(Ss, TEXT("bank_material"));
+		Draw::Mesh(K, FString::Printf(TEXT("TownMap_%s_%s_drive"), *Place, *D.Id), M, TopM ? TopM : Draw::Colour(K, Hex), SideM ? SideM : Draw::Colour(K, LotBank));
 	}
 
 	// S47Lived's lot: a decal straight down, its local Y across the frontage, its local Z out to the road, gravel or old asphalt, then
