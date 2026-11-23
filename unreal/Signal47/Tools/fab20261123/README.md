@@ -97,7 +97,7 @@ Importen legger `SM_Fab1123_<Rolle>` i `/Game/Licensed/Fab20261123/Meshes` med t
 
 **Byggeregelen:** hver plass er kontrollert mot byggets kontrakt (`Config/TownRemodel/sheriff.json`, `feed.json`): rom, møbler, dører og dørbladenes sving, skjul, bruks- og NPC-plasser og løkker rundt møbler. Ingenting står i en dørs vei, på en løkke, på et møbel, ved et skjul eller der noen står. `S47Fab1123B::SelfTest` sjekker det samme fra filene. Bare stoler, søppeldunk, alarmstolpe, sementsekker og postkasse har gangboks. `s47.look.Fab1123B 0` tar dem ut av gangen med en gang.
 
-**Pumpa:** `s47.look.Fab1123Pump 1` tegner FAB-pumpa på Tripo-pumpas fot, vendt med vinduet dit målerne ser (+X). Den er skalert til Tripo-pumpas høyde (1 til 1,45; skanningen er 1,22 m). Tripo-pumpa skjules for øyet, men kollisjonen, målerne, bruken og salget står som før. `TripoPumpLoaded` er fortsatt sann.
+**Pumpa:** `s47.look.Fab1123Pump 1` tegner FAB-pumpa på Tripo-pumpas fot, vendt med vinduet dit målerne ser (+X). Den er skalert til Tripo-pumpas høyde, men aldri så dyp at forsiden går forbi målerplatene. Forsiden står 3 mm bak dem, så platene og tallene synes. Skalaen holdes mellom 0,9 og 1,45, og skanningen er 1,22 m høy. Tripo-pumpa skjules for øyet, men kollisjonen, målerne, bruken og salget står som før. `TripoPumpLoaded` er fortsatt sann.
 
 `s47.look.Fab1123B` er 1 som standard og 0 for det gamle, med en gang. `-S47Fab1123Off` gjelder hele partiet. F10-gruppa «FAB 23 Nov B (M6)» har én linje per sted med bilder før og etter, en linje for pumpa (FAB, så Tripo) og en linje som sier hva bygget har. Selvtesten består uten pakken. Stjernehimmelen røres ikke.
 

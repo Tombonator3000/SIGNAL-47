@@ -46,8 +46,9 @@ namespace S47Fab1123B
 	/** The Tripo pump's top middle, three-space (F10's aim); false until it is found. */
 	SIGNAL47_API bool PumpPoint(FVector& OutThree);
 	/** Pure: the FAB pump on the Tripo pump's foot (its world box), turned so its front (+Y) looks along Unreal's +X as the Tripo pump's
-	 *  meters do, scaled to the Tripo pump's height (1 to 1.45). */
-	SIGNAL47_API FTransform PumpFit(const FBox& Tripo, const FBox& FabLocal, double& OutScale);
+	 *  meters do, scaled to the Tripo pump's height but no deeper than MaxFrontX (world X, cm: just behind the meter plates, so they and
+	 *  their figures stay on its face), within 0.9 and 1.45. */
+	SIGNAL47_API FTransform PumpFit(const FBox& Tripo, const FBox& FabLocal, double MaxFrontX, double& OutScale);
 	SIGNAL47_API void Report(TArray<FString>& Lines);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

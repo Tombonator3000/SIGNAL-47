@@ -189,8 +189,11 @@ namespace S47Fab1123BLocal
 					S.FabPump = Ours;
 				}
 				Ours->SetStaticMesh(Fab);
+				// (the meter plates FS47FreeformWorld puts on the Tripo pump's +X side: the FAB pump's face stays 3 mm behind them)
+				static const FName PlateName(TEXT("FreeformRegularMeterEast"));
+				const UStaticMeshComponent* Plate = FindObjectFast<UStaticMeshComponent>(W, PlateName);
 				double K = 1;
-				Ours->SetWorldTransform(S47Fab1123B::PumpFit(Tripo->Bounds.GetBox(), Fab->GetBoundingBox(), K));
+				Ours->SetWorldTransform(S47Fab1123B::PumpFit(Tripo->Bounds.GetBox(), Fab->GetBoundingBox(), Plate ? Plate->Bounds.GetBox().Min.X - .3 : 1e30, K));
 				S.PumpScale = K;
 				Ours->SetHiddenInGame(false);
 				Tripo->SetHiddenInGame(true);
@@ -412,14 +415,17 @@ bool S47Fab1123B::PumpPoint(FVector& OutThree)
 	return true;
 }
 
-FTransform S47Fab1123B::PumpFit(const FBox& Tripo, const FBox& FabLocal, double& OutScale)
+FTransform S47Fab1123B::PumpFit(const FBox& Tripo, const FBox& FabLocal, double MaxFrontX, double& OutScale)
 {
-	const double TripoH = Tripo.Max.Z - Tripo.Min.Z, FabH = FabLocal.Max.Z - FabLocal.Min.Z;
-	OutScale = FabH > 1. ? FMath::Clamp(TripoH / FabH, 1., 1.45) : 1.;
-	// (yaw -90: the FAB pump's front, +Y with its window, looks along Unreal's +X, where the Tripo pump's two meters face)
+	// (yaw -90: the FAB pump's front, +Y with its window, looks along Unreal's +X, where the Tripo pump's two meters face; its local +Y
+	// goes to world +X, so its front face stands (Max.Y - the pivot's Y) times the scale out from the foot)
 	const FRotator Turn(0., -90., 0.);
 	const FVector Foot((Tripo.Min.X + Tripo.Max.X) * .5, (Tripo.Min.Y + Tripo.Max.Y) * .5, Tripo.Min.Z);
 	const FVector Pivot((FabLocal.Min.X + FabLocal.Max.X) * .5, (FabLocal.Min.Y + FabLocal.Max.Y) * .5, FabLocal.Min.Z);
+	const double TripoH = Tripo.Max.Z - Tripo.Min.Z, FabH = FabLocal.Max.Z - FabLocal.Min.Z, Depth = FabLocal.Max.Y - Pivot.Y;
+	double K = FabH > 1. ? TripoH / FabH : 1.;
+	if (Depth > 1. && MaxFrontX > Foot.X) K = FMath::Min(K, (MaxFrontX - Foot.X) / Depth);
+	OutScale = FMath::Clamp(K, .9, 1.45);
 	return FTransform(Turn, Foot - Turn.RotateVector(Pivot * OutScale), FVector(OutScale));
 }
 
@@ -544,16 +550,19 @@ bool S47Fab1123B::SelfTest(TArray<FString>& Lines)
 	// The pump's fit, on stand-ins: on the Tripo pump's foot, its front along +X, scaled to its height within 1 and 1.45.
 	{
 		const FBox FabLocal(FVector(-28.05, -20.32, -.02), FVector(28.04, 20.27, 122.38));
-		double K1 = 0, K2 = 0, K3 = 0;
+		double K1 = 0, K2 = 0, K3 = 0, K4 = 0;
 		const FBox Tripo(FVector(100, 200, 50), FVector(160, 260, 215));
-		const FTransform T1 = PumpFit(Tripo, FabLocal, K1);
-		PumpFit(FBox(FVector(0, 0, 0), FVector(60, 60, 400)), FabLocal, K2);
-		PumpFit(FBox(FVector(0, 0, 0), FVector(60, 60, 90)), FabLocal, K3);
+		const FTransform T1 = PumpFit(Tripo, FabLocal, 1e30, K1);
+		PumpFit(FBox(FVector(0, 0, 0), FVector(60, 60, 400)), FabLocal, 1e30, K2);
+		PumpFit(FBox(FVector(0, 0, 0), FVector(60, 60, 90)), FabLocal, 1e30, K3);
+		// the meter plates' back 26.4 cm out from the foot (FS47FreeformWorld: the plates 27 cm out, 1.2 cm thick), less 3 mm
+		const FTransform T4 = PumpFit(Tripo, FabLocal, 130. + 26.4 - .3, K4);
 		const FVector Foot = T1.TransformPosition(FVector((FabLocal.Min.X + FabLocal.Max.X) * .5, (FabLocal.Min.Y + FabLocal.Max.Y) * .5, FabLocal.Min.Z));
 		const FVector Front = T1.TransformVectorNoScale(FVector(0, 1, 0));
+		const double Face4 = T4.TransformPosition(FVector(0, FabLocal.Max.Y, 60)).X;
 		const bool bFit = Foot.Equals(FVector(130, 230, 50), .01) && Front.Equals(FVector(1, 0, 0), .001) && FMath::IsNearlyEqual(K1, 165. / 122.4, .01)
-			&& FMath::IsNearlyEqual(K2, 1.45, 1e-6) && FMath::IsNearlyEqual(K3, 1., 1e-6);
-		Check(bFit, FString::Printf(TEXT("the FAB pump stands on the Tripo pump's foot, its window to +X where the meters are, scaled to its height (%.2f; 1.45 at most, never smaller)"), K1));
+			&& FMath::IsNearlyEqual(K2, 1.45, 1e-6) && FMath::IsNearlyEqual(K3, .9, 1e-6) && K4 < K1 && Face4 <= 130. + 26.4 - .3 + .01 && Face4 > 130. + 20.;
+		Check(bFit, FString::Printf(TEXT("the FAB pump stands on the Tripo pump's foot, its window to +X where the meters are, scaled to its height but kept behind the meter plates (%.2f, %.2f there; 0.9 to 1.45)"), K1, K4));
 	}
 	// Here or not: either way a pass, the line says which. What is here must be whole (the game refuses a half import and stands as
 	// before, which only the log would say). Not asked with -S47Fab1123Off.
