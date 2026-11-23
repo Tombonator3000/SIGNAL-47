@@ -53,10 +53,11 @@ namespace S47NbUnease
 		int32 Stage = 0;    // StageOf
 		float Shake = 0.f;  // 0 to 1: how unsteady the hand is
 		int32 Struck = 0;   // NOW's lines with a false start struck out before them
+		float Vignette = 0.f; // NOTEBOOK-2-20261123 (s47.notebook.Vignette): how dark the pages' outer edges, top and foot are, 0 to 1 (0 in weeks 1-2)
 		uint32 Seed = 0;
 		TArray<FRing> Rings;
 		TArray<FMark> Marks;
-		bool IsClean() const { return Shake <= 0.f && Rings.IsEmpty() && Marks.IsEmpty() && Struck == 0; }
+		bool IsClean() const { return Shake <= 0.f && Rings.IsEmpty() && Marks.IsEmpty() && Struck == 0 && Vignette <= 0.f; }
 	};
 	// The look a notebook opens with: clean outside Freeform or with s47.notebook.Unease 0; the cvars for pictures applied.
 	FLook Make(const FS47NbExtras& X);

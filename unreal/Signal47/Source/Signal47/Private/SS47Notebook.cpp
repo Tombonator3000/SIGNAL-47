@@ -10,6 +10,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Internationalization/Regex.h"
 #include "Fonts/FontMeasure.h"
+#include "HAL/IConsoleManager.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
 #include "S47GameStyle.h"
@@ -58,6 +59,27 @@
 // Tools/webexport/fieldnotebook_art.py stages them into Content/WebData/art (ignored by Git, staged as UFS like the kit drawings), read
 // once a session as textures (S47Image::FromFile, kept for the session) with their brushes made once here. Each picture that is not
 // there leaves the flat drawing it would replace; the book needs both halves in the staged proportions.
+// NOTEBOOK-2-20261123 (the TODO's larger suggestions, «skarpere bokoppslag for 1440p og 4K»): the book's pictures are drawn at up to
+// 2.4 times their pixels at 4K. Left at the engine's default filter and wrap they soften and bleed at the sheet's edges; set to a plain
+// bilinear filter, clamped, with the picture kept at full detail (never streamed down), they stay as clean as their pixels allow.
+// 0: the pictures as made (default filter and wrap).
+static TAutoConsoleVariable<int32> CVarNbSharpArt(TEXT("s47.notebook.SharpArt"), 1,
+	TEXT("NOTEBOOK-2-20261123: the notebook's pictures (book, paper, tabs, sheets, kit drawings) get a clamped bilinear filter and no down-streaming, so the spread reads clean at 1440p and 4K. 0: as before."));
+// NOTEBOOK-2-20261123 («samme fakta i NOW, Events og Knowledge ryddes»): an EVENTS line that KNOWLEDGE already holds in full is set small, in
+// one clipped line of the typed hand with the blue ALSO IN KNOWLEDGE under it, not written out a second time in the big hand. 0: the line in full.
+static TAutoConsoleVariable<int32> CVarNbOneFact(TEXT("s47.notebook.OneFact"), 1,
+	TEXT("NOTEBOOK-2-20261123: an EVENTS line that KNOWLEDGE holds as well is shown as one short typed line plus ALSO IN KNOWLEDGE, not in full in the big hand. 0: in full as before."));
+static UTexture2D* NbSharpen(UTexture2D* T)
+{
+	if (!T || CVarNbSharpArt.GetValueOnGameThread() == 0) return T;
+	T->Filter = TF_Bilinear;
+	T->AddressX = TA_Clamp;
+	T->AddressY = TA_Clamp;
+	T->NeverStream = true;
+	T->UpdateResource();
+	return T;
+}
+
 struct FS47NbArt
 {
 	// bokoppslag.png cut to the book, 1475 x 993 px, halved at the spine (x 737). Its pages' light fields: x 53..724 and 744..1423,
@@ -84,7 +106,7 @@ struct FS47NbArt
 	{
 		if (Id.IsEmpty() || NoIcon.Contains(Id)) return nullptr;
 		if (const TWeakObjectPtr<UTexture2D>* Have = Icons.Find(Id); Have && Have->IsValid()) return Have->Get();
-		UTexture2D* T = S47Image::FromFile(Dir / (TEXT("field_notebook_") + Id.Replace(TEXT(":"), TEXT("_")) + TEXT(".png")));
+		UTexture2D* T = NbSharpen(S47Image::FromFile(Dir / (TEXT("field_notebook_") + Id.Replace(TEXT(":"), TEXT("_")) + TEXT(".png"))));
 		if (T) Icons.Add(Id, T); else NoIcon.Add(Id);
 		return T;
 	}
@@ -94,7 +116,7 @@ struct FS47NbArt
 		using S47Game::P2;
 		TSharedRef<FS47NbArt> A = MakeShared<FS47NbArt>();
 		A->Dir = InDir;
-		auto Get = [&InDir](const TCHAR* Name) { return S47Image::FromFile(InDir / (FString(Name) + TEXT(".png"))); };
+		auto Get = [&InDir](const TCHAR* Name) { return NbSharpen(S47Image::FromFile(InDir / (FString(Name) + TEXT(".png")))); };
 		auto Ratio = [](const UTexture2D* T) { return T ? float(T->GetSizeX()) / float(FMath::Max(1, T->GetSizeY())) : 0.f; };
 		auto Brush = [](FSlateBrush& B, UTexture2D* T, ESlateBrushDrawType::Type As, const FMargin& M, const FVector2D& Size)
 		{
@@ -1747,7 +1769,7 @@ void SS47Notebook::Build()
 					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, P(8), 0)[NewStamp(bFresh ? EVisibility::Visible : EVisibility::Collapsed)]
 					+ SHorizontalBox::Slot().FillWidth(1.f)[Typed(E.When + TEXT(" · ") + E.Place + TEXT(" · ") + E.Kind + (E.bOwn ? TEXT(" · Yours") : TEXT("")), bLarge ? 18.f : 16.f, DarkInk(), 23.f)]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(3), 0, 0)[Inked(E.Text, bLarge ? 30.f : 26.f)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(3), 0, 0)[bInKnowledge && CVarNbOneFact.GetValueOnGameThread() != 0 ? Typed(E.Text.Len() > 64 ? E.Text.Left(61).TrimEnd() + TEXT("...") : E.Text, bLarge ? 19.f : 17.f, DarkInk()) : Inked(E.Text, bLarge ? 30.f : 26.f)]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(bInKnowledge ? EVisibility::Visible : EVisibility::Collapsed).Text(FText::FromString(TEXT("ALSO IN KNOWLEDGE"))).Font(Term(17, 1)).ColorAndOpacity(InkBlue())]
 			];
 			Read.Add((bFresh ? TEXT("New. ") : TEXT("")) + E.When + TEXT(". ") + E.Place + TEXT(". ") + E.Kind + TEXT(". ") + E.Text);

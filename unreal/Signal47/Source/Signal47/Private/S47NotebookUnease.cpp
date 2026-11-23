@@ -25,6 +25,8 @@ namespace S47NbUnease { namespace Local
 		TEXT("NOTEBOOK-NOW-20261122 (Tom 22 Nov, A16): NOW's next step written large at the top of the page as a note to self in the hand, from the row's own words, underlined twice in red pencil. 0: the row as before (the red arrow)."));
 	TAutoConsoleVariable<int32> CVarNbUnease(TEXT("s47.notebook.Unease"), 1,
 		TEXT("NOTEBOOK-NOW-20261122 (Tom 22 Nov, A16): the field notebook wears with the month (coffee rings, a less steady hand, false starts struck out; from week 2) and pencils the hour of a scare in the margin. 0: the clean book."));
+	TAutoConsoleVariable<int32> CVarNbVignette(TEXT("s47.notebook.Vignette"), 1,
+		TEXT("NOTEBOOK-2-20261123 (the TODO's larger suggestions, unease): from week 3 the pages' outer edges, top and foot darken like paper kept in a drawer, more in week 4 (needs s47.notebook.Unease 1). 0: no dark edge."));
 	TAutoConsoleVariable<int32> CVarNbUneaseWeek(TEXT("s47.notebook.UneaseWeek"), 0,
 		TEXT("NOTEBOOK-NOW-20261122, for pictures: draw the book's unease as in week 1 to 4 whatever the day. 0: the game's own week."));
 	TAutoConsoleVariable<int32> CVarNbUneaseScares(TEXT("s47.notebook.UneaseScares"), -1,
@@ -378,6 +380,23 @@ namespace S47NbUnease { namespace Local
 			if (!Look.IsValid()) return Layer;
 			const float U = S47Game::U;
 			const FLinearColor Coffee = S47Game::C(0x6b4321);
+			if (Look->Vignette > 0.f)
+			{
+				// the dark edge: the page's outer side, its top and its foot (not the spine), as a few nested bands (no allocation)
+				const FVector2f Sz = FVector2f(G.GetLocalSize());
+				const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+				const FLinearColor Dark = S47Game::C(0x140c04);
+				constexpr int32 Bands = 8;
+				const float Depth = 78.f * U, MostA = .30f * Look->Vignette / Bands;
+				for (int32 B = 0; B < Bands; ++B)
+				{
+					const float D = Depth * float(Bands - B) / float(Bands);
+					const FLinearColor Col = Dark.CopyWithNewOpacity(MostA);
+					FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(Sz.X, D), FSlateLayoutTransform(FVector2f(0.f, 0.f))), White, ESlateDrawEffect::None, Col);
+					FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(Sz.X, D), FSlateLayoutTransform(FVector2f(0.f, Sz.Y - D))), White, ESlateDrawEffect::None, Col);
+					FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(D, Sz.Y), FSlateLayoutTransform(FVector2f(bLeft ? 0.f : Sz.X - D, 0.f))), White, ESlateDrawEffect::None, Col);
+				}
+			}
 			if (bRing)
 				for (const S47NbUnease::FRing& R : Look->Rings)
 				{
@@ -584,6 +603,8 @@ FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare
 	static const float Shakes[4] = { 0.f, .35f, .65f, 1.f };
 	L.Shake = Shakes[L.Stage];
 	L.Struck = L.Stage;
+	// NOTEBOOK-2-20261123: the dark edge from week 3 (stage 2), half then full
+	L.Vignette = (CVarNbVignette.GetValueOnGameThread() != 0 && L.Stage >= 2) ? (L.Stage >= 3 ? 1.f : .5f) : 0.f;
 	// a ring a week from week 2, each where it fell: ring I is chosen from the seed and I alone, so last week's stays put. The spots lie
 	// towards the pages' edges and corners, the rings running off them, under the words.
 	static const FRing Spots[6] = {
@@ -668,7 +689,7 @@ TSharedRef<SWidget> PageLayer(const TSharedPtr<const FLook>& Look, bool bLeft, f
 	if (!Look.IsValid()) return SNullWidget::NullWidget;
 	const bool bRings = Look->Rings.ContainsByPredicate([bLeft](const FRing& R) { return R.bLeft == bLeft; });
 	const bool bMarks = Look->Marks.ContainsByPredicate([bLeft](const FMark& M) { return M.bLeft == bLeft; });
-	if (!bRings && !bMarks) return SNullWidget::NullWidget;
+	if (!bRings && !bMarks && Look->Vignette <= 0.f) return SNullWidget::NullWidget;
 	const float In = FMath::Max(0.f, SpineInset);
 	TSharedRef<SCanvas> Hours = SNew(SCanvas);
 	for (const FMark& M : Look->Marks)
@@ -753,6 +774,8 @@ bool SelfTest(TArray<FString>& Lines)
 		Check(TEXT("unease: week 1 clean, then one stage a week, three at most"), StageOf(0) == 0 && StageOf(1) == 0 && StageOf(7) == 0 && StageOf(8) == 1 && StageOf(14) == 1 && StageOf(15) == 2
 			&& StageOf(22) == 3 && StageOf(60) == 3);
 		const FLook W1 = Make(5, 5, 7u, {}), W2 = Make(9, 9, 7u, {}), W3 = Make(16, 16, 7u, {}), W4 = Make(26, 26, 7u, {});
+		Check(TEXT("unease: the dark edge comes in week 3 (s47.notebook.Vignette), darker in week 4, never before"), W1.Vignette == 0.f && W2.Vignette == 0.f
+			&& (CVarNbVignette.GetValueOnGameThread() == 0 || (W3.Vignette > 0.f && W4.Vignette > W3.Vignette && W4.Vignette <= 1.f)));
 		Check(TEXT("unease: week 1 is the clean book"), W1.IsClean() && W1.Stage == 0, FString::FromInt(W1.Rings.Num()));
 		Check(TEXT("unease: a ring and a false start a week, the hand less steady each week"), W2.Rings.Num() == 1 && W3.Rings.Num() == 2 && W4.Rings.Num() == 3 && W2.Struck == 1 && W4.Struck == 3
 			&& W2.Shake > 0.f && W3.Shake > W2.Shake && W4.Shake > W3.Shake && W4.Shake <= 1.f);
