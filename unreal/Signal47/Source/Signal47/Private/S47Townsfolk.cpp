@@ -1,6 +1,5 @@
 #include "S47Townsfolk.h"
 #include "S47EventPlaces.h"
-#include "S47Evening.h"
 #include "S47Freeform.h"
 #include "S47GameStyle.h"
 #include "S47Kit.h"
@@ -628,7 +627,7 @@ bool FS47Townsfolk::ShowAway(const FString& Who)
 bool FS47Townsfolk::Use(const FString& Id)
 {
 	if (Id != TEXT("diner:waitress") || !M || !M->IsFreeform()) return false;
-	if (M->Evening && M->Evening->Commute()) return false; // the evening's own supper scene
+	// (STORY-OUT-20261123, slice 5: the Story evening's supper scene was asked here; that host is never on in a Freeform game)
 	OpenDiner();
 	return true;
 }
