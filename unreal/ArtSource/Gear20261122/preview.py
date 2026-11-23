@@ -53,20 +53,33 @@ def flat(name, rgb, rough=0.8):
     return m
 
 
+def set_of(d):
+    """mesh -> its texture set, from the prop's build.json (one set per prop in the first rounds: the prop's own name)."""
+    try:
+        with open(os.path.join(L.ASSETS, d, 'build.json')) as f:
+            return {e['mesh']: e.get('set', d) for e in json.load(f)['exports']}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 def scene_for(key, v, lit):
     L.reset()
     sc = bpy.context.scene
-    files = tex_files(v['dir'], v['dir'])
     emis = (v['lit'] or {}) if lit else v['on']
+    sets = set_of(v['dir'])
     mats = {}
-    for slot in ('Body', 'Globe', 'Bulb', 'Ember', 'LampFace_01', 'LampFace_02'):
-        m, bsdf = L.slot_material('pv_' + slot, files, slot, emissive_strength=emis.get(slot, 0.0))
-        if slot == 'Globe':
-            bsdf.inputs['Alpha'].default_value = 0.15
-            m.surface_render_method = 'BLENDED'
-        mats[slot] = m
+
+    def mat(tset, slot):
+        if (tset, slot) not in mats:
+            m, bsdf = L.slot_material('pv_%s_%s' % (tset, slot), tex_files(v['dir'], tset), slot, emissive_strength=emis.get(slot, 0.0))
+            if slot == 'Globe':
+                bsdf.inputs['Alpha'].default_value = 0.15
+                m.surface_render_method = 'BLENDED'
+            mats[(tset, slot)] = m
+        return mats[(tset, slot)]
     objs = []
     for name in v['fbx']:
+        tset = sets.get(name, v['dir'])
         bpy.ops.import_scene.fbx(filepath=os.path.join(L.ASSETS, v['dir'], name + '.fbx'))
         for ob in list(bpy.context.selected_objects):
             if ob.name.startswith('UCX_'):
@@ -74,7 +87,7 @@ def scene_for(key, v, lit):
                 continue
             for s in ob.material_slots:
                 base = s.material.name.split('.')[0] if s.material else 'Body'
-                s.material = mats[base]
+                s.material = mat(tset, base)
             if 'place' in v and name in v['place']:
                 loc, yaw = v['place'][name]
                 ob.location = loc

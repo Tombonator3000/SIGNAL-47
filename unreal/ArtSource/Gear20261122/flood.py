@@ -20,6 +20,8 @@ PLATE = (0.0, 0.008, -0.028, 0.028, -0.085, 0.085)
 ARM = (0.006, 0.090, -0.018, 0.018, -0.018, 0.018)
 SCREWS = [(0.107, 0.037), (-0.107, 0.037), (0.107, -0.039), (-0.107, -0.039)]   # (y, z) on the box's front face
 YOKE_R, YOKE_SIDE = 0.0640, 0.0592  # yoke: its bottom below the pivot, its legs out from the axis
+YOKE_END = 0.0075                   # each leg's closed end above its pivot (half the strap's width)
+TRUNNION = (0.0500, 0.0585, 0.0072) # the boss at each pivot: from (inside the can) to (inside the strap), out from the axis; radius
 HEAD_PROF = [(0.0080, -0.0725), (0.0300, -0.0680), (0.0420, -0.0590), (0.0480, -0.0470), (0.0492, -0.0300),
              (0.0506, -0.0270), (0.0506, -0.0230), (0.0496, -0.0205), (0.0600, 0.0320),
              (0.0655, 0.0345), (0.0662, 0.0420), (0.0648, 0.0462), (0.0622, 0.0474),
@@ -173,8 +175,8 @@ SLOTS = {'paint': 'Body', 'bolt': 'Body', 'gasket': 'Body', 'sensor': 'Body', 'l
 SLOT_ORDER = ['Body', 'LampFace_01', 'LampFace_02']
 
 
-def hexnut(mb, origin, axis, size=0.0055, height=0.0040, washer=True, prio=0.5):
-    """A hex nut (a six-sided lathe) on an optional washer, its axis out of the surface."""
+def hexnut(mb, origin, axis, size=0.0055, height=0.0040, washer=True, prio=0.5, wt=0.0010):
+    """A hex nut (a six-sided lathe) on an optional washer (wt thick over the origin), its axis out of the surface."""
     zz = Vector(axis).normalized()
     xx = Vector((0, 0, 1)).cross(zz)
     if xx.length < 1e-4:
@@ -183,8 +185,9 @@ def hexnut(mb, origin, axis, size=0.0055, height=0.0040, washer=True, prio=0.5):
     yy = zz.cross(xx)
     xf = L_frame(Vector(origin), xx, yy, zz)
     if washer:
-        mb.lathe([(size * 1.35, -0.0004), (size * 1.35, 0.0010)], 10, 'bolt', xf=xf, cap1='bolt', prio=prio)
-    mb.lathe([(size, 0.0008), (size, 0.0008 + height), (size * 0.75, 0.0012 + height), (size * 0.35, 0.0016 + height)], 6, 'bolt',
+        mb.lathe([(size * 1.35, -0.0004), (size * 1.35, wt)], 10, 'bolt', xf=xf, cap1='bolt', prio=prio)
+    b = wt - 0.0002 if washer else 0.0008
+    mb.lathe([(size, b), (size, b + height), (size * 0.75, b + 0.0004 + height), (size * 0.35, b + 0.0008 + height)], 6, 'bolt',
              xf=xf, cap1='bolt', prio=prio)
 
 
@@ -203,21 +206,32 @@ def geometry(L, mats):
     mb.add_bm(L.bm_box(*ARM, bevel=0.0030, segs=2), 'paint', prio=0.8)         # the arm
     mb.add_bm(L.bm_box(x0, x1, y0, y1, z0, z1, bevel=0.0060, segs=2), 'paint')  # junction box
     for zc in (0.068, -0.068):                                                  # plate bolts
-        hexnut(mb, (PLATE[1], 0, zc), (1, 0, 0), size=0.0050)
+        # (the washers 1.6 mm, as at the pivots: at 1.0 mm their face stood on the QA's 1 mm z-fight line, under it after the FBX)
+        hexnut(mb, (PLATE[1], 0, zc), (1, 0, 0), size=0.0050, wt=0.0016)
     heads = []
     for side, lens in ((1, 'lens1'), (-1, 'lens2')):
         P, s, u, d = head_frame(side)
         xf = L.frame(P, s, u, d)
         rows = [lens if m == 'LENS' else m for m in HEAD_ROWS]
         mb.lathe(HEAD_PROF, 20, 'paint', xf=xf, mats=rows, split=(4, 8, 12, 14), cap0='paint', cap1=lens, prio=1.0, cap_prio=1.4)
-        # the U yoke: a flat strap 15 mm wide, 3 mm thick, from one side pivot down under the can and up to the other
+        # the U yoke: a flat strap 15 mm wide, 3 mm thick, from one side pivot down under the can and up to the other; each leg
+        # runs on half a strap's width past its pivot and is closed there (the ends were open at the pivots in round 2)
         up = Vector((0, 0, 1))
-        pts = [P + s * YOKE_SIDE, P + s * YOKE_SIDE - up * YOKE_R, P - s * YOKE_SIDE - up * YOKE_R, P - s * YOKE_SIDE]
+        pts = [P + s * YOKE_SIDE + up * YOKE_END, P + s * YOKE_SIDE - up * YOKE_R, P - s * YOKE_SIDE - up * YOKE_R,
+               P - s * YOKE_SIDE + up * YOKE_END]
         path = L.fillet(pts, [0.014, 0.014], 6)
         sq = lambda k: ((1, 1), (-1, 1), (-1, -1), (1, -1))[k]
-        mb.sweep(path, 4, 0.0015, 'paint', ry=0.0075, up=d, section=sq, prio=0.7)
+        mb.sweep(path, 4, 0.0015, 'paint', ry=0.0075, up=d, section=sq, prio=0.7, cap0='paint', cap1='paint')
         for sgn in (1, -1):   # the pivot bolts with hex nuts, through the yoke into the can
-            hexnut(mb, P + s * (sgn * (YOKE_SIDE + 0.0012)), s * sgn, size=0.0048, height=0.0032)
+            # (QA 22 Nov: the washer's face stood 0.7 mm off the strap's, inside the 1 mm z-fight distance: now on the strap, 1.6 mm thick)
+            hexnut(mb, P + s * (sgn * (YOKE_SIDE + 0.0015)), s * sgn, size=0.0048, height=0.0032, wt=0.0016)
+            # QA 22 Nov: the cans hung 4 mm clear of their yokes (can 53.7 mm from its axis at the pivot, the strap's inner face
+            # 57.7). A trunnion boss cast on the can at each pivot carries it: 14 mm across, from inside the can's wall into the
+            # strap (both ends buried, so no caps)
+            ax = s * sgn
+            xx = u.copy()
+            hexframe = L_frame(P + ax * TRUNNION[0], xx, ax.cross(xx), ax)
+            mb.lathe([(TRUNNION[2], 0.0), (TRUNNION[2], TRUNNION[1] - TRUNNION[0])], 10, 'paint', xf=hexframe, prio=0.6)
         # the post and boss on the box top, a nut under the yoke
         yb = P - up * (YOKE_R + 0.0015)
         boss = Vector((P.x, P.y, z1))
@@ -250,7 +264,8 @@ def spec(L, mats):
         ucx.append(L.cyl_pts(0.0662, -0.035, 0.0494, 10, xf) + L.cyl_pts(0.030, -0.0725, -0.065, 6, xf))
     return {
         'name': NAME, 'objects': objs, 'ao_dist': 0.04, 'ao_in_color': 0.4, 'emissive': True,
-        'exports': [{'mesh': 'SM_Floodlight', 'parts': objs, 'slots': SLOTS, 'slot_order': SLOT_ORDER, 'ucx': ucx, 'budget': 3000}],
+        # (3100: the trunnion bosses and the yokes' closed ends of the QA fix, 22 Nov, add 88 to round 2's 2946)
+        'exports': [{'mesh': 'SM_Floodlight', 'parts': objs, 'slots': SLOTS, 'slot_order': SLOT_ORDER, 'ucx': ucx, 'budget': 3100}],
         'pivot': 'the wall mount: back face of the wall plate at x 0, plate centred on the origin; the flood points +X, Z up',
         'target_size_m': {'width': 0.32},
     }

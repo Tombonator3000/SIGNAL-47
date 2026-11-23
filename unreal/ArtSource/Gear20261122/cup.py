@@ -13,7 +13,7 @@ NAME = 'Cup'
 SEG = 32
 R_TOP, Z_TOP = 0.0380, 0.0819          # the outer wall where the rim bead starts
 TAPER = math.tan(math.radians(2.5))
-WALL = 0.0010
+WALL = 0.0016                           # QA 22 Nov: at 1.0 mm the two skins were within the 1 mm contact distance (2050 back-to-back pairs)
 BEAD_C, BEAD_R = (R_TOP + 0.0006, 0.0834), 0.0016
 DENT_A, DENT_Z, DENT_D = math.radians(-135.0), 0.0400, 0.0042
 RS_L, RS_R, RT = 0.0075, 0.0220, 0.0170   # dent: steep to the left, a long slope to the right, its height
@@ -52,8 +52,9 @@ def profile():
         t = math.radians(deg)
         outer.append((BEAD_C[0] + BEAD_R * math.cos(t), BEAD_C[1] + BEAD_R * math.sin(t)))
     inner = [(ro(z) - WALL, z) for z in (0.0810, 0.0720, 0.0620, 0.0520, 0.0420, 0.0320, 0.0220, 0.0140)]
-    inner += [(ro(0.008) - WALL - 0.00015, 0.0080), (0.0330, 0.0038), (0.0312, 0.0021), (0.0280, 0.0015), (0.0200, 0.0013),
-              (0.0110, 0.0012), (0.0040, 0.0012)]
+    # the floor 1.6 mm over the underside (it was 0.2 to 0.8 mm: back to back with the base in the QA)
+    inner += [(ro(0.008) - WALL - 0.00015, 0.0080), (0.0330, 0.0038), (0.0312, 0.0026), (0.0280, 0.0024), (0.0200, 0.0026),
+              (0.0110, 0.0027), (0.0040, 0.0027)]
     return outer, inner
 
 

@@ -793,6 +793,36 @@ def join_for_export(parts, name, slot_of, slot_order, slot_mats):
     return ob
 
 
+class slot_names:
+    """For one export: ob's slot materials carry their slot's name (the FBX writes a material's name as the slot name, which
+    Unreal's import rows map), whatever other set's material holds that name now; every name is put back afterwards."""
+
+    def __init__(self, ob):
+        self.ob, self.undo = ob, []
+
+    def __enter__(self):
+        mine = [m for m in self.ob.data.materials if m]
+        want = {m: m.name.split('__', 1)[1] if '__' in m.name else m.name for m in mine}
+        for m, slot in want.items():
+            other = bpy.data.materials.get(slot)
+            if other is not None and other is not m:
+                self.undo.append((other, other.name))
+                other.name = '__aside__' + slot
+        for m, slot in want.items():
+            if m.name != slot:
+                self.undo.append((m, m.name))
+                m.name = slot
+            assert m.name == slot, (m.name, slot)
+        return self.ob
+
+    def __exit__(self, *exc):
+        for m, _ in self.undo:
+            m.name = '__tmp__' + m.name
+        for m, name in reversed(self.undo):
+            m.name = name
+        return False
+
+
 def export_fbx(path, objs):
     """The project's measured FBX path (blender-skills: SC02): Blender metric Z-up, -Y forward, unit scale applied."""
     select(objs)

@@ -8,7 +8,8 @@ top torn open, and a cheap disposable lighter. No marks, no text.
                         3-5 mm in the geometry with the same folds sharp in the normal map, foil inside, filter tips showing.
                         Slot: Body.
   SM_Cigarette_Lighter  2.5 x 1.1 x 7.7 cm, pivot at the centre of the base, the wheel on +X. Slot: Body.
-The three share one texture set (T_Cigarette_*), at one texel density."""
+Each has its own texture set, sized for what it is (QA 22 Nov: one 2048 set for an 8 mm cigarette was far too much):
+T_Cigarette_* 512 (with the Emissive map), T_Cigarette_Pack_* 1024, T_Cigarette_Lighter_* 512."""
 import math
 import random
 
@@ -347,13 +348,15 @@ def pack(L):
     # the filter tips of the cigarettes left inside (rows of 7-6-7, some gone, some sunk)
     rnd = random.Random(20)
     gone = {(0, 2), (1, 0), (1, 4), (2, 5), (2, 1)}
-    for row, (yy, n) in enumerate(((-0.0066, 7), (0.0, 6), (0.0066, 7))):
+    # (QA 22 Nov: the front and back rows at 6.6 mm stood 0.4 mm inside the walls' outer skin, a z-fight: now 6.0 mm, the tips 7.0 mm
+    # across, still clear of each other in the 7-6-7 stagger)
+    for row, (yy, n) in enumerate(((-0.0060, 7), (0.0, 6), (0.0060, 7))):
         for i in range(n):
             if (row, i) in gone:
                 continue
             xx = (i - (n - 1) / 2) * 0.0074
             ztip = 0.0700 + rnd.uniform(-0.0012, 0.0030)
-            mb.lathe([(0.0036, Z_FILL - 0.0005), (0.0036, ztip - 0.0005), (0.0032, ztip)], 10, 'filter', xf=Matrix.Translation((xx, yy, 0)),
+            mb.lathe([(0.0035, Z_FILL - 0.0005), (0.0035, ztip - 0.0005), (0.0031, ztip)], 10, 'filter', xf=Matrix.Translation((xx, yy, 0)),
                      cap1='filterend', prio=0.6)
     flap(mb)
     return mb
@@ -361,14 +364,28 @@ def pack(L):
 
 def flap(mb):
     """The torn flap: the back panel's top, folded forward over the back of the opening; paper on top, foil under, a torn
-    free edge, a little crumpled. Two skins 0.3 mm apart joined round the free edges (the hinge is hidden in the back wall)."""
+    free edge, a little crumpled past the fold. Two skins 0.3 mm apart joined round the free edges; the fold begins at the back
+    wall's top edge (8.6 cm), where the flap's open hinge sits on the wall's paper.
+    (QA 22 Nov, round 2: the hinge ran 1.5 mm down inside the wall, its skins all but on the wall's (z-fights), and the crumple bent
+    the 1.8 mm fold itself, on a first row 0.54 mm long, until both skins faced one way (8 edges of inconsistent winding). Now the
+    fold is clean, 1.5 mm, from the wall's edge; the crumple and the curl grow only along the straight part, in three rows.)"""
     nu, half = 17, 0.0235
-    y0, z0 = PD - 0.0006, 0.0845
+    y0, z_edge, R = PD - 0.0006, 0.0860, 0.0015
     ang = math.radians(35.0)
     L2 = 0.0125
     import gearlib as GL
-    prof = GL.fillet([(y0, z0, 0.0), (y0, 0.0885, 0.0), (y0 - L2 * math.cos(ang), 0.0885 - L2 * math.sin(ang), 0.0)], [0.0018], 4)
+    # the corner over the edge so that the fold starts on it: its tangent length R / tan(half the corner's angle) above the edge
+    th = math.acos(math.sin(ang))
+    zc = z_edge + R / math.tan(th / 2)
+    prof = GL.fillet([(y0, z_edge, 0.0), (y0, zc, 0.0), (y0 - L2 * math.cos(ang), zc - L2 * math.sin(ang), 0.0)], [R], 4)[1:]
+    e_, p2 = prof[-2], prof[-1]
+    prof = prof[:-1] + [e_.lerp(p2, k / 3) for k in (1, 2)] + [p2]
     nvv = len(prof)
+    plen = [0.0]
+    for j in range(1, nvv):
+        plen.append(plen[-1] + (prof[j] - prof[j - 1]).length)
+    j_e = nvv - 4                   # the fold's end: from here to the torn end the paper may crumple and curl
+    wgt = [max(0.0, (plen[j] - plen[j_e]) / (plen[-1] - plen[j_e])) for j in range(nvv)]
     rnd = random.Random(31)
     tears, t = [], 0.0
     for _ in range(nu):   # a random walk: a torn edge wanders, with the odd deeper rip
@@ -381,7 +398,7 @@ def flap(mb):
         col = []
         for j, q in enumerate(prof):
             yy, zz = q.x, q.y
-            v = j / (nvv - 1)
+            v = wgt[j]
             # past the fold the paper curls down toward its torn end, one corner more than the other
             zz -= (0.0030 + 0.0012 * (u - 0.5)) * v * v
             if j == nvv - 1:     # the torn end: ragged, uneven, one or two deeper rips
@@ -389,7 +406,7 @@ def flap(mb):
                 zz += tears[i] * math.sin(ang)
             col.append(Vector((x, yy, zz)))
         S.append(col)
-    # crumple along the skin normal, growing toward the free end
+    # crumple along the skin normal, growing past the fold toward the free end
     N = [[None] * nvv for _ in range(nu)]
     for i in range(nu):
         for j in range(nvv):
@@ -398,7 +415,7 @@ def flap(mb):
             N[i][j] = dv.cross(du).normalized()
     for i in range(nu):
         for j in range(nvv):
-            v = j / (nvv - 1)
+            v = wgt[j]
             S[i][j] = S[i][j] + N[i][j] * (0.0014 * v * math.sin(i * 1.1 + j * 1.3) + 0.0008 * v * math.cos(i * 0.6 - j)
                                            + 0.0006 * v * L_noise(i * 0.004, j * 0.003))
     top = [[mb.vert(S[i][j] + N[i][j] * (SHELL / 2), Matrix.Identity(4)) for j in range(nvv)] for i in range(nu)]
@@ -406,33 +423,39 @@ def flap(mb):
     acc = [0.0]
     for j in range(1, nvv):
         acc.append(acc[-1] + (S[nu // 2][j] - S[nu // 2][j - 1]).length)
-    def quad(ids, uvs, mat, want):
-        a, b, c = (mb.v[k] for k in ids[:3])
-        if (b - a).cross(c - a).dot(want) < 0:
-            ids, uvs = ids[::-1], uvs[::-1]
-        mb.face(ids, uvs, mat, 1.0)
-    for layer, mat, sgn in ((top, 'pack', 1), (bot, 'packin', -1)):
-        o = mb.island()
-        for i in range(nu - 1):
-            for j in range(nvv - 1):
-                ids = [layer[i][j], layer[i + 1][j], layer[i + 1][j + 1], layer[i][j + 1]]
-                uvs = [(o.x + S[i][j].x, o.y + acc[j]), (o.x + S[i + 1][j].x, o.y + acc[j]), (o.x + S[i + 1][j + 1].x, o.y + acc[j + 1]),
-                       (o.x + S[i][j + 1].x, o.y + acc[j + 1])]
-                quad(ids, uvs, mat, N[i][j] * sgn)
+    # The facing comes from the corners' order, the same for every quad: the paper's skin faces +N (N = dv x du), the foil's -N, and the
+    # edges between them turn so that each shared edge runs both ways (QA 22 Nov: facing each quad by its own normal turned 8 of them
+    # over near the hinge, an inconsistent winding).
     o = mb.island()
-    for i in (0, nu - 1):            # the two side edges
-        out = Vector((-1, 0, 0)) if i == 0 else Vector((1, 0, 0))
+    for i in range(nu - 1):
         for j in range(nvv - 1):
-            ids = [top[i][j], top[i][j + 1], bot[i][j + 1], bot[i][j]]
-            uvs = [(o.x + acc[j], o.y), (o.x + acc[j + 1], o.y), (o.x + acc[j + 1], o.y + SHELL), (o.x + acc[j], o.y + SHELL)]
-            quad(ids, uvs, 'packedge', out)
+            ids = [top[i][j], top[i][j + 1], top[i + 1][j + 1], top[i + 1][j]]
+            uvs = [(o.x + S[i][j].x, o.y + acc[j]), (o.x + S[i][j + 1].x, o.y + acc[j + 1]), (o.x + S[i + 1][j + 1].x, o.y + acc[j + 1]),
+                   (o.x + S[i + 1][j].x, o.y + acc[j])]
+            mb.face(ids, uvs, 'pack', 1.0)
+    o = mb.island()
+    for i in range(nu - 1):
+        for j in range(nvv - 1):
+            ids = [bot[i][j], bot[i + 1][j], bot[i + 1][j + 1], bot[i][j + 1]]
+            uvs = [(o.x + S[i][j].x, o.y + acc[j]), (o.x + S[i + 1][j].x, o.y + acc[j]), (o.x + S[i + 1][j + 1].x, o.y + acc[j + 1]),
+                   (o.x + S[i][j + 1].x, o.y + acc[j + 1])]
+            mb.face(ids, uvs, 'packin', 1.0)
+    o = mb.island()
+    for i in (0, nu - 1):            # the two side edges (-X at i 0, +X at the last)
+        for j in range(nvv - 1):
+            if i == 0:
+                ids = [top[i][j + 1], top[i][j], bot[i][j], bot[i][j + 1]]
+                uvs = [(o.x + acc[j + 1], o.y), (o.x + acc[j], o.y), (o.x + acc[j], o.y + SHELL), (o.x + acc[j + 1], o.y + SHELL)]
+            else:
+                ids = [top[i][j], top[i][j + 1], bot[i][j + 1], bot[i][j]]
+                uvs = [(o.x + acc[j], o.y), (o.x + acc[j + 1], o.y), (o.x + acc[j + 1], o.y + SHELL), (o.x + acc[j], o.y + SHELL)]
+            mb.face(ids, uvs, 'packedge', 1.0)
         o = mb.island()
     j = nvv - 1                      # the torn free edge
     for i in range(nu - 1):
-        out = (S[i][j] - S[i][j - 1]).normalized()
-        ids = [top[i][j], top[i + 1][j], bot[i + 1][j], bot[i][j]]
-        uvs = [(o.x + S[i][j].x, o.y), (o.x + S[i + 1][j].x, o.y), (o.x + S[i + 1][j].x, o.y + SHELL), (o.x + S[i][j].x, o.y + SHELL)]
-        quad(ids, uvs, 'packedge', out)
+        ids = [top[i + 1][j], top[i][j], bot[i][j], bot[i + 1][j]]
+        uvs = [(o.x + S[i + 1][j].x, o.y), (o.x + S[i][j].x, o.y), (o.x + S[i][j].x, o.y + SHELL), (o.x + S[i + 1][j].x, o.y + SHELL)]
+        mb.face(ids, uvs, 'packedge', 1.0)
 
 
 def lighter(L):
@@ -479,14 +502,17 @@ def spec(L, mats):
     cig, pk, lighter_ = geometry(L, mats)
     return {
         'name': NAME, 'objects': [cig, pk, lighter_], 'ao_dist': 0.02, 'ao_in_color': 0.35, 'emissive': True,
+        'sets': [{'name': 'Cigarette', 'objects': [cig], 'size': 512, 'emissive': True},
+                 {'name': 'Cigarette_Pack', 'objects': [pk], 'size': 1024, 'emissive': False},
+                 {'name': 'Cigarette_Lighter', 'objects': [lighter_], 'size': 512, 'emissive': False}],
         'exports': [
-            {'mesh': 'SM_Cigarette', 'parts': [cig], 'slots': {'filter': 'Body', 'filterend': 'Body', 'paper': 'Body', 'scorch': 'Ember',
+            {'mesh': 'SM_Cigarette', 'set': 'Cigarette', 'parts': [cig], 'slots': {'filter': 'Body', 'filterend': 'Body', 'paper': 'Body', 'scorch': 'Ember',
                                                                'ash': 'Ember'},
              'slot_order': ['Body', 'Ember'], 'ucx': [L.box_pts(0.0, ASH_END, -0.0040, 0.0040, -0.0040, 0.0040)], 'budget': 400},
-            {'mesh': 'SM_Cigarette_Pack', 'parts': [pk], 'slots': {'pack': 'Body', 'packin': 'Body', 'packedge': 'Body', 'filler': 'Body',
+            {'mesh': 'SM_Cigarette_Pack', 'set': 'Cigarette_Pack', 'parts': [pk], 'slots': {'pack': 'Body', 'packin': 'Body', 'packedge': 'Body', 'filler': 'Body',
                                                                    'filter': 'Body', 'filterend': 'Body'},
              'slot_order': ['Body'], 'ucx': [L.box_pts(-0.0280, 0.0280, -0.0115, 0.0115, 0.0, 0.0860)], 'budget': 3000},
-            {'mesh': 'SM_Cigarette_Lighter', 'parts': [lighter_],
+            {'mesh': 'SM_Cigarette_Lighter', 'set': 'Cigarette_Lighter', 'parts': [lighter_],
              'slots': {'lbody': 'Body', 'chrome': 'Body', 'wheel': 'Body', 'black': 'Body'}, 'slot_order': ['Body'],
              'ucx': [L.box_pts(-0.0125, 0.0125, -0.0056, 0.0056, 0.0, 0.0770)], 'budget': 3000},
         ],
