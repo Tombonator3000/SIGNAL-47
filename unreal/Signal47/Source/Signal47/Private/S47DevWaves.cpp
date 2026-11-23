@@ -17,6 +17,7 @@
 #include "S47TallOne.h"
 #include "S47PaleOne.h"
 #include "S47SmallOne.h"
+#include "S47AlienSense.h"
 #include "S47Dossier.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
@@ -1598,6 +1599,23 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  S.Dist=Dist;S.Face=Face;
  S.Night=bWatching&&M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0; // LOOP-R4C: bold from night five (S47AlienAI::BoldFrom)
  if(bInPlay)S.Night=S47AlienInPlay::BrainNight(PlayOut.Mode,S.Night); // ALIEN-INPLAY-20261120: one that only watches keeps the first nights' rule
+ if(S47AlienSense::On())
+ {
+  // ALIEN-SENSE-20261123 (S47AlienSense.h): the shared perception tick senses for it (how squarely the player looks, the lamp on it, the
+  // shot, its line of sight from .9 of its height every .2 to .3 s: the same numbers, the same line to the walker's own eye, the same
+  // draw) and keeps what it knows in the figures' one table; s47.alien.SharedSense 0: here, as before.
+  S47AlienSense::FWatchIn See;
+  See.Kind=B.Kind;See.Feet=B.At;See.PlayerFeet=Feet;See.PlayerEye=S47Three::ToThree(W->EyeUE());See.To=To;See.Dist=Dist;
+  See.PlayerAhead=FVector2D(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
+  See.bLamp=Fx.IsValid()||(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn);
+  See.bShot=Running()&&Age-LastShot<.15;
+  const auto Line=[World,W,&Own](const FVector& From,const FVector&){FHitResult Hit;return !World->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),W->EyeUE(),ECC_Visibility,Own);};
+  const auto Roll=[](){return FMath::FRand();};
+  S47AlienSense::Watcher(S,B.SeeWait,B.bSee,Dt,See,Line,Roll,&S47AlienSense::Live(),&B);
+  S.bReloading=Running()&&(Gun.Reload>0||Gun.Mag<=0);
+ }
+ else
+ {
  {
   const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
   const double Dot=Dist>.01?FVector2D::DotProduct(Ahead,(-To)/Dist):0.;
@@ -1615,6 +1633,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   B.SeeWait=.2+.1*FMath::FRand();
   FHitResult Hit;
   B.bSee=!World->LineTraceSingleByChannel(Hit,S47Three::ToUE(B.At+FVector(0,Tall*.9,0)),W->EyeUE(),ECC_Visibility,Own);
+ }
  }
  S.bCanSee=B.bSee;
  for(const TSharedPtr<FS47DevWaveBody>& O:Bodies)
