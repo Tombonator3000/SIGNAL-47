@@ -171,6 +171,18 @@
       "yaw": 180,
       "ground": false,
       "collide": false
+    },
+    {
+      "id": "fab1123HighVoltage",
+      "model": "cat:fab1123HighVoltage",
+      "at": [
+        7895.7,
+        0.08,
+        528.96
+      ],
+      "yaw": 180,
+      "ground": false,
+      "trace": false
     }
   ],
   "views": [

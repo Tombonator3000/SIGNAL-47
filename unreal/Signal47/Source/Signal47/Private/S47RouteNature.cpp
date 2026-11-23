@@ -1,6 +1,7 @@
 // Original roadside composition using a private, bounded native nature kit.
 #include "S47RouteNature.h"
 #include "S47Fab1116.h"
+#include "S47Fab1123.h"
 #include "S47GroundEdits.h"
 #include "S47SaroClip.h"
 #include "S47Web.h"
@@ -469,6 +470,26 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
    }
   }
  }
+ // FAB-1123 (Tom, 23 November: «bruk dem»): cactus medium 11 again, as the 16 Nov plan had it (four round each outcrop, 5 to 15 m), while
+ // the 16 Nov mesh is missing (Megascans give a plant's depth as its "height", and that import threw the mesh out), and his large branch
+ // cactus, two round each, from a stream of their own and after everything above, so nothing above moves. No collision (sight goes
+ // through a plant, so no hiding place comes of them); drawn only with s47.look.Fab1123 1 (S47Fab1123::Hold). None without the pack.
+ FFamily Fab23[]={{TEXT("Fab1123_Cactus11"),9000,false},{TEXT("Fab1123_BranchCactus"),9000,false}};
+ {
+  Fab23[0].Mesh=S47Fab1116::Mesh(S47Fab1116::EMesh::Cactus)?nullptr:S47Fab1123::Mesh(S47Fab1123::EMesh::Cactus11);
+  Fab23[1].Mesh=S47Fab1123::Mesh(S47Fab1123::EMesh::BranchCactus);
+  const struct { int32 Family,Count; float From,To; } Plan23[]={{0,4,5.f,15.f},{1,2,6.f,16.f}};
+  for(int32 I=0;I<UE_ARRAY_COUNT(Clusters);++I)
+  {
+   const auto& C=Clusters[I];FRandomStream FabR(47261123+I*977);
+   for(const auto& Step:Plan23)for(int32 N=0;N<Step.Count;++N)
+   {
+    const double A=FabR.FRandRange(0.f,2*PI),D=FabR.FRandRange(Step.From,Step.To),S=FabR.FRandRange(.85f,1.15f),Yaw=FabR.FRandRange(0.f,360.f);
+    const double X=C.X+FMath::Cos(A)*D,Z=C.Z+FMath::Sin(A)*D;
+    Place(Fab23[Step.Family],X,Z,S,Yaw,Families,X<0?-1.:1.);
+   }
+  }
+ }
  auto Result=MakeShared<FS47RouteNature>();Result->W=W;
  auto Block=[&](const FBox& B,const TCHAR* Area,const FString& Id)
  {
@@ -568,6 +589,21 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
   C->BuildTreeIfOutdated(false,true);
   W->AdoptNode(C,Parent,FString(TEXT("highway:routeNature:"))+F.Name);
   UE_LOG(LogTemp,Display,TEXT("S47: RouteNature %s instances=%d (Fab 16 Nov) nativeBounds_cm=%s LODs=%d"),F.Name,F.Instances.Num(),*F.Mesh->GetBoundingBox().ToString(),F.Mesh->GetNumLODs());
+ }
+ // FAB-1123: the two cacti, as the 16 Nov plants are drawn (no collision, no block), shown with the look.
+ for(FFamily& F:Fab23)
+ {
+  if(!F.Mesh||F.Instances.IsEmpty())continue;
+  auto* C=NewObject<UHierarchicalInstancedStaticMeshComponent>(W,*FString::Printf(TEXT("RouteNature_%s"),F.Name));
+  C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(F.Mesh);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  C->SetCastShadow(true);C->SetVisibleInRayTracing(false);C->bAffectDistanceFieldLighting=false;
+  C->SetCullDistances(FMath::RoundToInt(F.Cull*.82),F.Cull);C->bAutoRebuildTreeOnInstanceChanges=false;
+  C->SetupAttachment(ParentComponent);C->RegisterComponent();C->SetWorldTransform(FTransform(S47Three::ToUE(8000,0,0)));
+  for(const FTransform& T:F.Instances)C->AddInstance(T,true);
+  C->BuildTreeIfOutdated(false,true);
+  W->AdoptNode(C,Parent,FString(TEXT("highway:routeNature:"))+F.Name);
+  S47Fab1123::Hold(C);
+  UE_LOG(LogTemp,Display,TEXT("S47: RouteNature %s instances=%d (Fab 23 Nov) nativeBounds_cm=%s LODs=%d"),F.Name,F.Instances.Num(),*F.Mesh->GetBoundingBox().ToString(),F.Mesh->GetNumLODs());
  }
  Result->SeamTriangles=BuildSeam(W,Parent);
  // Only superseded old prop instances inside the new composed footprints retire.
