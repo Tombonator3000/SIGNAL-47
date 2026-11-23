@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 03:22 (d182), versjon 0.9.182
+
+- **Romvesen fast i døra (PLAY-31-19):** en dør som lukkes eller åpnes over en liten figur gjorde stedet den sto på ugyldig, og den kom seg aldri løs. Nå rykker den ut av døråpningen, krøker seg redd et øyeblikk og går videre; blokkert i en åpning snur den (`s47.alien.DoorUnstick`). SARO-veggene som forsvant før hvile (WORLD-04) var trolig rettet 1. nov; ny logging peker ut syndebukken om det skjer igjen.
+- **Skolegården:** prøven består for første gang siden 21. nov (20/20).
+- **Station01 (WORLD-01, SURVEY-01):** bakken er hel rundt stasjonen, og ruten virker i Freeform.
+- **Utstyrsmodellene** (lykt, kopp, sigarettsett, lyskaster) er koblet inn i koden; modellene importeres til d183. Parabolen består QA.
+- **Økonomi:** kusporenes avstøpning tjente $10 utenfor taket hver natt uten risiko; en kontrollavstøpning gir ikke lenger «arbeid tett på» (`s47.econ.ControlCloseWork 0`).
+- Prøver før gate: selvtest 0 feil, romvesener i spill 4/4, gipsavstøpning 11/11, gamle lagringer 4/4, skolegården 20/20, feltjakten 4/4. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 02:18 (d181), versjon 0.9.181
 
 - **Spenningskurven (Toms beslutning 22. nov):** uke 1 får to tegn hver natt på SARO også i det tomme tidsrommet 00:00–02:00, lys over parabolene og figuren ved antennene oftere; på morgenen dag 8, 15 og 22 kommer et telex fra Ward. Bortføring ute først fra natt 8, under tak og på SARO først fra natt 15; en nektet bortføring ender i lettelse. Figuren i skjermkanten oftere for hver uke (`s47.loop.WeekCurve`, `WeekCurveGates`, `WeekCurveScreen`, alle på).
