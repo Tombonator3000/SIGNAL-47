@@ -1,5 +1,5 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
-// paths are US47Chapter1's, moved here unchanged; the Story session's go back to chapter one.
+// paths are US47Chapter1's, moved here unchanged (the Story session's went with chapter one, STORY-OUT-20261123).
 #include "S47PhotoLab.h"
 #include "S47Happenings.h"
 
@@ -120,11 +120,11 @@ void FS47PhotoLab::Interactables()
 		It.Label = [this]
 		{
 			if (M && M->IsFreeform()) return Fcam() && !Fcam()->bHave && !(M->Freeform && M->Freeform->CameraLeftOut()) ? FString(TEXT("Collect field camera / PHOTO LAB")) : FString();
-			return Story.CameraLabel ? Story.CameraLabel() : FString();
+			return FString();
 		};
 		It.Use = [this]
 		{
-			if (!M || !M->IsFreeform()) { if (Story.CameraUse) Story.CameraUse(); return; }
+			if (!M || !M->IsFreeform()) return;
 			if (!Fcam() || Fcam()->bHave || (M->Freeform && M->Freeform->CameraLeftOut())) return;
 			const FS47Obj Cam = M->Web->Obj(TEXT("room.fieldCamera"));
 			if (!Cam || !M->World || M->World->Area != TEXT("saro") || !M->Player || FVector::Distance(M->Player->Pos, Cam.WorldPosition()) > 2.6)
@@ -140,10 +140,10 @@ void FS47PhotoLab::Interactables()
 	{
 		FS47Interactable It;
 		It.Id = TEXT("wetBench"); It.Object = M->Yard->Obj(TEXT("wetBench")); It.Range = 2.6;
-		It.Label = [this] { return M && M->IsFreeform() ? BenchLabel() : Story.BenchLabel ? Story.BenchLabel() : FString(); };
+		It.Label = [this] { return M && M->IsFreeform() ? BenchLabel() : FString(); };
 		It.Use = [this]
 		{
-			if (!M || !M->IsFreeform()) { if (Story.BenchUse) Story.BenchUse(); return; }
+			if (!M || !M->IsFreeform()) return;
 			if (!InDark(TEXT("Too dark to work at the bench. Wait for the light."))) UseWetBench();
 		};
 		Inter->Add(It);
@@ -208,7 +208,7 @@ void FS47PhotoLab::ShowCamera(bool bOn)
 
 void FS47PhotoLab::Restore()
 {
-	if (!M || !M->IsFreeform()) { if (Story.Restore) Story.Restore(); return; }
+	if (!M || !M->IsFreeform()) return;
 	PlaceCamera();
 	const bool Owned = Fcam() && Fcam()->bHave;
 	ShowCamera(!Owned);
@@ -233,7 +233,7 @@ void FS47PhotoLab::Reset()
 
 void FS47PhotoLab::Toggle()
 {
-	if (!M || !M->IsFreeform()) { if (Story.Toggle) Story.Toggle(); return; }
+	if (!M || !M->IsFreeform()) return;
 	US47FieldCamera* F = Fcam();
 	US47UI* U = Ui();
 	if (F && !F->bHave) { Toast(M->Freeform && M->Freeform->CameraLeftOut() ? TEXT("Your camera is where you were taken.") : TEXT("PHOTO LAB: Collect the field camera from the archive bench.")); return; }
@@ -283,14 +283,14 @@ void FS47PhotoLab::FreeLine(FS47Viewfinder& V) const
 
 void FS47PhotoLab::Shutter()
 {
-	if (!M || !M->IsFreeform()) { if (Story.Shutter) Story.Shutter(); return; }
+	if (!M || !M->IsFreeform()) return;
 	US47FieldCamera* F = Fcam();
 	US47Audio* A = Au();
 	if (!F || !F->bRaised) return;
 	F->Sync();
 	if (FS47T02Photo::TryShutter(M)) return;
 	const FS47ShotCheck C = Check();
-	if (C.bOk) { if (Story.Shutter) Story.Shutter(); return; } // (a case frame: only Story's chapter one has them)
+	if (C.bOk) return; // (a case frame: only Story's chapter one had them, and its shutter; STORY-OUT-20261123)
 	// away from the case's subjects the shutter takes a free frame (the album) while the roll lasts
 	const FS47FreeShots* FreeShots = !C.bNear && (Free.Left || Free.Expose) ? &Free : nullptr;
 	if (FreeShots && FreeShots->Left && FreeShots->Left() == 1 && M->Horror &&
