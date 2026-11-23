@@ -28,6 +28,8 @@ ROOT = '/Game/Free'
 CONTENT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
 # the cooked textures are kept to 2k (the sources stay as they came: 4k and 8k in some packs)
 MAX_TEX = 2048
+# models.json itself, for "no_collision_materials" (model_cfg); everything else comes through plan.json
+MODELS = json.load(open(Path(__file__).resolve().parent / 'models.json', encoding='utf-8'))
 
 
 def log(s):
@@ -82,7 +84,48 @@ def folder_bytes(path):
 	return n
 
 
-def finish_mesh(sm, nanite, full_uv=False, complex_collision=False):
+def model_cfg(name):
+	"""The model's own row in models.json, for the keys import_free.py reads there itself (plan.json carries the rest)."""
+	cfg = MODELS.get(name)
+	return cfg if isinstance(cfg, dict) else {}
+
+
+def drop_section_collision(sm, names):
+	"""models.json "no_collision_materials": the sections drawn with these material slots get no collision, in every LOD
+	(the section's bEnableCollision, FMeshSectionInfo, set through the static mesh subsystem as Tools/alderetev2 and
+	calichehomes_native do). With complex_collision the mesh's own triangles are what the sight, use and torch rays hit:
+	glass, blinds and lamp lenses must let them through, or a window becomes a hiding place and a wall to an alien's eye.
+	Walking is unchanged (the game's walker has its own wall tables). A slot matches by its slot name, imported slot name
+	or material's asset name, whole names only (M_Glass is not M_GlassBlock). Returns the slot names hit, the sections
+	turned off, the listed names no slot has, and any (lod, section) still colliding after the change."""
+	want = {n.lower() for n in names}
+	hit, found = set(), set()
+	for i, slot in enumerate(sm.get_editor_property('static_materials')):
+		keys = {str(slot.get_editor_property('material_slot_name')), str(slot.get_editor_property('imported_material_slot_name'))}
+		mi = slot.get_editor_property('material_interface')
+		if mi:
+			keys.add(mi.get_name())
+		match = {k for k in keys if k.lower() in want}
+		if match:
+			hit.add(i)
+			found |= match
+	# the subsystem, or one made here: get_editor_subsystem gives None in a commandlet (rt_lods.py does the same)
+	S = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.new_object(unreal.StaticMeshEditorSubsystem)
+	off, stuck = 0, []
+	for lod in range(S.get_lod_count(sm)):
+		for sec in range(sm.get_num_sections(lod)):
+			if S.get_lod_material_slot(sm, lod, sec) not in hit:
+				continue
+			if S.is_section_collision_enabled(sm, lod, sec):
+				S.enable_section_collision(sm, False, lod, sec)
+				off += 1
+			if S.is_section_collision_enabled(sm, lod, sec):
+				stuck.append((lod, sec))
+	found_l = {k.lower() for k in found}
+	return sorted(found), off, [n for n in names if n.lower() not in found_l], stuck
+
+
+def finish_mesh(sm, nanite, full_uv=False, complex_collision=False, no_collision=()):
 	if complex_collision:
 		# a building the player walks into (the school): its own triangles are its collision, no convex hull round the whole
 		sm.get_editor_property('body_setup').set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
@@ -97,11 +140,19 @@ def finish_mesh(sm, nanite, full_uv=False, complex_collision=False):
 		bs = lib.get_lod_build_settings(sm, 0)
 		bs.set_editor_property('use_full_precision_u_vs', True)
 		lib.set_lod_build_settings(sm, 0, bs)
+	dropped = None
+	if no_collision:
+		# after the settings above that rebuild the mesh, so its sections are the ones that are saved
+		try:
+			dropped = drop_section_collision(sm, no_collision)
+		except Exception as e:
+			dropped = e
 	# Native rows/scatter draw these models through ISM; Nanite adds a second usage.
 	# Compile before cook, which cannot repair missing permutations at runtime.
 	usage = ensure_mesh_material_usage(sm)
 	assert all(row["after"] for row in usage), usage
 	eal.save_loaded_asset(sm)
+	return dropped
 
 
 def tris_of(sm):
@@ -193,8 +244,24 @@ for entry in plan:
 			continue
 		if len(meshes) > 1:
 			log('WARN %s: %d meshes, not combined' % (part['asset'], len(meshes)))
+		no_collision = list(model_cfg(name).get('no_collision_materials') or [])
+		cleared = []
 		for sm in meshes:
-			finish_mesh(sm, part['nanite'], entry.get('full_uv', False), entry.get('complex_collision', False))
+			dropped = finish_mesh(sm, part['nanite'], entry.get('full_uv', False), entry.get('complex_collision', False), no_collision)
+			if dropped is None:
+				continue
+			if isinstance(dropped, Exception):
+				failed.append(sm.get_name() + ' (no_collision_materials)')
+				log('FAIL %s: no_collision_materials not applied, the slots still collide: %s' % (sm.get_path_name(), dropped))
+				continue
+			found, off, missing, stuck = dropped
+			cleared += found
+			log('NOCOLLIDE %s: %d sections off, slots %s' % (sm.get_path_name(), off, ', '.join(found) or 'none'))
+			if missing:
+				log('WARN %s: no_collision_materials %s match no material slot' % (sm.get_path_name(), ', '.join(missing)))
+			if stuck:
+				failed.append(sm.get_name() + ' (no_collision_materials)')
+				log('FAIL %s: %d sections still collide after the change: %s' % (sm.get_path_name(), len(stuck), stuck))
 		sm = meshes[0]
 		box = sm.get_bounding_box()
 		lo, hi = box.min, box.max
@@ -206,6 +273,9 @@ for entry in plan:
 			'tris': tris_of(sm), 'nanite': part['nanite'], 'scale': round(entry['scale'], 6),
 			'materials': len(sm.get_editor_property('static_materials')),
 		})
+		if no_collision:
+			# the slots whose sections were made collision-free (only on models that list some)
+			rows[-1]['no_collision'] = sorted(set(cleared))
 		apply_configured_lods(sm, rows[-1])
 		log('OK %s %s tris %d size %s cm%s' % (entry['category'], sm.get_path_name(), rows[-1]['tris'], rows[-1]['bounds_cm']['size'], ' NANITE' if part['nanite'] else ''))
 	# the exported meshes it replaces, cut (trim_web.py): the default glTF import, as the web's own
