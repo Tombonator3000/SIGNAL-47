@@ -730,6 +730,9 @@ public:
  TSharedPtr<class FS47WeatherLive> Weather;
  // The hours awake, sleep and the coffee pot (FATIGUE-20261108): S47Fatigue.h.
  TSharedPtr<class FS47Fatigue> Fatigue;
+ // STORY-OUT-20261123: the SARO room's doors, radio, wall clock, map, Dale's card, poster, jacket, mug and pot, which came from the Story
+ // host's fallback before (S47SaroRoomThings.h). Its radio and jacket are saved in the case's routine, as the host's were.
+ TSharedPtr<class FS47SaroRoomThings> SaroRoom;
  // Loose things in the hand, carried and thrown, and what hears them land (PHYSICS-20261108): S47Handling.h. Saved: only the mug's place and the ashtray (VISIBLE-GEAR-20261114).
  TSharedPtr<class FS47Handling> Handling;
  // The cot at SARO, the same rest as OPS (SARO-COT): S47SaroCot.h.

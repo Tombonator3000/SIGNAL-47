@@ -45,8 +45,6 @@
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
 #include "S47SiegeTest.h"
-#include "S47Horror.h"
-#include "S47Observing.h"
 #include "S47DevEvents.h"
 #include "S47Rhythm.h"
 #include "S47Evening.h"
@@ -124,7 +122,7 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 
 bool US47Main::ModalOpen() const { return UI && UI->Modal(); }
 
-bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
+bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
 
 void US47Main::RequestAutosave(bool bMilestone)
 {
@@ -150,8 +148,6 @@ void US47Main::Step(double Dt)
 	S47Thoughts::Step(this, Dt); S47LocationCards::Step(this, Dt); // UI-20261112 (Tom): the thoughts that wait and 02:00; the location card of a place just come to
 	if (!bFree && Evening) Evening->Step(Dt);
 	if (Office) Office->Step(Dt); // Doors, drawers and room visibility also update in Freeform.
-	if (!bFree && Observing) Observing->Step(Dt);
-	if (!bFree && Horror) Horror->Step(Dt);
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
@@ -181,9 +177,6 @@ void US47Main::Step(double Dt)
 		if (bFree) Substation->StepVisuals(Dt); // Shared site feedback, without advancing authored T01/T02.
 		else Substation->Step(Dt);
 	}
- // Opt-in live contract tests must also observe legacy restores with Evening disabled.
- if (Evening) Evening->ControlServiceTest(Dt);
- if (Evening) Evening->ControlServiceDriveTest(Dt);
 	if (!bFree && Mode == EMode::Play && Anomaly) Anomaly->Step(Dt);
 	if (!bFree && Mode == EMode::Play && AnomalyWorld) AnomalyWorld->Step(Dt);
 	const bool bOpening = Evening && Evening->Opening();

@@ -132,7 +132,7 @@ public:
 	void SetClock(double Sec) { ClockSec = Sec; }
 	void BeginFreeform(const TSharedPtr<FJsonObject>& Routine);
 	void AimArray(double Az, double El, double Slew) { PointDishes(Az, El, Slew); }
-	// The console's card: the evening observing run while one is scheduled (S47Observing), else the stage's.
+	// The console's card: Freeform's job's while one is selected, else the stage's.
 	const FS47Profile& ConsoleProfile() const;
 	double ConsoleQuality() const { return Rx.Quality(ConsoleProfile()); }
 	void SetCinematic(bool bOn) { bCinematic = bOn; }

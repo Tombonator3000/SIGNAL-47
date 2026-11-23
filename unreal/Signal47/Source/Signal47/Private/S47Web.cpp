@@ -10,7 +10,6 @@
 #include "S47Glimpses.h"
 #include "S47UI.h"
 #include "S47Audio.h"
-#include "S47Observing.h"
 #include "Components/BoxComponent.h"
 #include "S47RadioWoman.h"
 #include "S47RadioWomanContract.h"
@@ -1858,7 +1857,7 @@ void AS47Web::Tick(float Dt)
 	// dishes slew (Dish.update). Read the current UI hold as well as the work tick
 	// cache: a document can open later in the gameplay tick, before this actor ticks.
 	const US47Main* Main = US47Main::Get(this);
-	const bool bWorkHold = bWorkMotionPaused || (Main && Main->IsFreeform() && Main->Freeform && Main->Freeform->ArrayMotionHeld()) || (Main && Main->Observing && Main->Observing->ArrayMotionHeld());
+	const bool bWorkHold = bWorkMotionPaused || (Main && Main->IsFreeform() && Main->Freeform && Main->Freeform->ArrayMotionHeld());
 	bool bMoved = false;
 	for (FDish& D : Dishes)
 	{

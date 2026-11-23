@@ -1,9 +1,6 @@
 #include "S47Story.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
-#include "S47Observing.h"
-#include "S47Horror.h"
-#include "S47HorrorSC03.h"
 #include "S47Evening.h"
 #include "S47Anomaly.h"
 #include "S47Walker.h"
@@ -40,11 +37,6 @@
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Story, Log, All);
-
-// STORY-OUT-20261123: the wall clock in SARO's control room said the old Story night's line in Freeform too ("Six hours and change to
-// go": 23:41 to the 06:00 series). In Freeform it says the time; 1 adds the old line again, as before.
-static TAutoConsoleVariable<int32> CVarWallClockStoryLine(TEXT("s47.saro.WallClockStoryLine"), 0,
-	TEXT("SARO wall clock in Freeform: 0 says only the time, 1 adds the old Story night's line (\"Six hours and change to go.\"), as before."), ECVF_Default);
 
 namespace
 {
@@ -327,7 +319,6 @@ TArray<FS47Task> AS47Story::Tasks() const
    {TEXT("Answer Dale on the control-room phone"),P.Flag(TEXT("handover_done"))}};
  }
 
- if (const auto* M=US47Main::Get(this); M && M->Horror && M->Horror->HasTasks()) return M->Horror->Tasks(); // SC01, then SC02's meeting
  if (const auto* M=US47Main::Get(this); M && M->Evening && M->Evening->ServicePending()) return M->Evening->ServiceTasks();
 	TArray<FS47Task> T;
 	T.Add({ TEXT("Read Dale's shift log"), bLogRead });
@@ -336,8 +327,7 @@ TArray<FS47Task> AS47Story::Tasks() const
 		T.Add({ TEXT("Power up RX bank 3"), bPowered });
 		T.Add({ TEXT("Calibrate on 1419.900 MHz"), Rx.Stage >= 1 });
 		T.Add({ TEXT("Notch the highway relay near 1420.1"), Rx.Stage >= 2 });
-		if (const auto* M = US47Main::Get(this); bEveningTimeline && M && M->Horror && M->Horror->SC03 && M->Horror->SC03->Facts().bLocalOrder) T.Add({ TEXT("The 06:00 series is suspended (Ward)"), true });
-		else T.Add({ TEXT("Babysit the survey until 06:00"), At(ES47Phase::Residual) });
+		T.Add({ TEXT("Babysit the survey until 06:00"), At(ES47Phase::Residual) });
 		T.Add({ TEXT("Coffee (optional)"), Coffee != ECoffee::None });
 	}
 	if (At(ES47Phase::Residual)) T.Add({ TEXT("Find the residual near 1420.4"), Rx.Stage >= 3 });
@@ -353,9 +343,6 @@ FString AS47Story::Label(const FString& Id) const
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform)
 		if (const FString L = Main->Freeform->Label(Id); !L.IsEmpty()) return L;
-	// SARO evening work borrows the rack and terminals before the ordinary labels return.
-	if (const auto* M = US47Main::Get(this); M && M->Observing)
-		if (const FString L = M->Observing->Label(Id); !L.IsEmpty()) return L;
 	if (Id == TEXT("logbook")) if (const auto* M=US47Main::Get(this); M && M->Anomaly && M->Evening && M->Evening->Enabled() && M->Evening->Pack.Flag(TEXT("handover_done"))) return TEXT("Shift folder / compare local records");
 	if (Id == TEXT("logbook")) return bLogRead ? TEXT("Read the shift log") : TEXT("Read Dale's shift log");
 	if (Id == TEXT("workOrder")) return TEXT("Read the work order");
@@ -379,15 +366,12 @@ FString AS47Story::Label(const FString& Id) const
 	{
 		return bRinging ? TEXT("Answer the phone") : CurrentPhase == ES47Phase::Call ? FString() : TEXT("Telephone");
 	}
-	if (Id == TEXT("clock")) return TEXT("Wall clock");
-	if (Id == TEXT("map")) return TEXT("Map of New Mexico");
+	// STORY-OUT-20261123: the wall clock, the map, Dale's card, the Halley poster and the jacket are Freeform's (S47SaroRoomThings); the
+	// prologue does not need them. Its doors, radio, coffee pot and mug stay here for it.
 	if (Id == TEXT("excBinder")) return bCinematic ? FString() : TEXT("Exceptions binder");
 	if (Id == TEXT("serviceRecord")) return bCinematic ? FString() : TEXT("Service record");
 	if (Id == TEXT("telex")) return bCinematic ? FString() : TEXT("Telex roll");
-	if (Id == TEXT("rfiCard")) return bCinematic ? FString() : TEXT("Dale's card");
-	if (Id == TEXT("halley")) return bCinematic ? FString() : TEXT("Halley's comet poster");
 	if (Id == TEXT("opsTerminal")) return bCinematic ? FString() : TEXT("Operations terminal");
-	if (Id == TEXT("jacket")) return (bCinematic || NS.bJacket) ? FString() : TEXT("Your jacket");
 	if (Id == TEXT("radio")) return bRadioOn ? TEXT("Turn the radio off") : TEXT("Turn the radio on");
 	if (Saro.IsValid() && Saro->IsDoor(Id)) return Saro->DoorLabel(Id);
 	return FString();
@@ -477,19 +461,10 @@ void AS47Story::Use(const FString& Id)
 		else Toast(TEXT("Internal line and one outside line. Nobody calls out here after midnight."));
 		return;
 	}
-	if (Id == TEXT("clock"))
-	{
-		if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && CVarWallClockStoryLine.GetValueOnGameThread() == 0) { Toast(ClockText(false) + TEXT(".")); return; }
-		Toast(FString::Printf(TEXT("%s. %s"), *ClockText(false), At(ES47Phase::Residual) ? TEXT("Where did the night go?") : TEXT("Six hours and change to go."))); return;
-	}
-	if (Id == TEXT("map")) { Toast(TEXT("SARO is the red X on the plains. Somebody drew a ring around Roswell and a question mark.")); return; }
 	if (Id == TEXT("excBinder")) { const FS47Doc D = S47Docs::Binder(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("serviceRecord")) { const FS47Doc D = S47Docs::ServiceRecord(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("telex")) { const FS47Doc D = S47Docs::Telex(TelexRoll(), bEveningTimeline); OpenDoc(D, [this, D] { FilePaper(D); if (NS.Hondo) Note(S47Docs::HondoNote(*NS.Hondo)); }); return; }
-	if (Id == TEXT("rfiCard")) { const FS47Doc D = S47Docs::InterferenceCard(Rx.Stage >= 3); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
-	if (Id == TEXT("halley")) { const FS47Doc D = S47Docs::HalleyPoster(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("opsTerminal")) { if (bDark) { Toast(TEXT("Dead screen. No power.")); return; } if (Audio.IsValid()) Audio->Play(TEXT("click"), 0.4f); if (Hud.IsValid()) Hud->OpenOps(); return; }
-	if (Id == TEXT("jacket")) { Toast(TEXT("SARO issue, with a reflective band all the way round. Too warm for in here."), 3.2f); return; }
 	if (Id == TEXT("radio")) { ToggleRadio(); return; }
 	if (Saro.IsValid() && Saro->IsDoor(Id)) { if (!Saro->ToggleDoor(Id)) Toast(TEXT("Step clear of the doorway before closing it.")); return; }
 }
@@ -594,10 +569,6 @@ void AS47Story::PowerUp(bool bInstant)
 void AS47Story::ConsoleAzimuth()
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform()) return;
-	// Scheduled workstation observations own physical pointing at the tracking
-	// terminal. Receiver tuning must not overwrite their source elevation.
-	const US47Main* M = US47Main::Get(this);
-	if (M && M->Observing && M->Observing->WorkEnabled() && M->Observing->Active()) return;
 	PointDishes(Rx.Azimuth, SurveyEl, 9);
 }
 
@@ -605,7 +576,6 @@ const FS47Profile& AS47Story::ConsoleProfile() const
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform)
 		if (const auto* P = Main->Freeform->ConsoleProfile()) return *P;
-	if (const auto* M = US47Main::Get(this); M && M->Observing) if (const FS47Profile* P = M->Observing->ConsoleProfile()) return *P;
 	return Rx.Profile();
 }
 
@@ -616,7 +586,6 @@ void AS47Story::ConsoleAction()
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform) { Main->Freeform->StartAcquisition(); return; }
  if (FeederOutage()) { Rx.Status = TEXT("FEEDER OUT / K3 OPEN / ARRAY DRIVE DEAD"); return; }
 
-	if (const auto* M = US47Main::Get(this); M && M->Observing && M->Observing->ConsoleAction()) return;
 	if (!Rx.Pass()) { Rx.Status = TEXT("NO LOCK  /  ADJUST PARAMETERS"); return; }
 	StagePassed();
 }
@@ -628,8 +597,6 @@ void AS47Story::StagePassed()
  if (S == 1 && bEveningTimeline)
  {
   const US47Main* Main = US47Main::Get(this);
-  if (Main && Main->Horror && Main->Horror->Enabled() && !Main->Horror->Complete())
-  {Rx.Status=TEXT("FINISH THE EVENING ROUND BEFORE THE UNATTENDED SURVEY");Toast(Main->Horror->Objective(),5);return;}
   if (Main && Main->Evening && !Main->Evening->NightSequence() && Main->Evening->ServicePending())
   {
    // Local calibration remains usable. Only the unattended overnight survey waits for T01.
@@ -638,7 +605,6 @@ void AS47Story::StagePassed()
    return;
   }
  }
-	if (S==0) if (const auto* Main=US47Main::Get(this); Main && Main->Horror) Main->Horror->CalibrationChecked();
 	Note(S47Signal::Profiles()[FMath::Min(S, 2)].Note);
 	Rx.Advance();
 	PointDishes(Rx.Azimuth, SurveyEl, 6);
@@ -1043,6 +1009,9 @@ void AS47Story::BeginEveningShift()
 void AS47Story::BeginFreeform(const S47J::FObj& Routine)
 {
 	ResetAll();
+	// STORY-OUT-20261123: the key first, so that RestoreRoutine leaves the radio and the jacket to Freeform's room (FS47SaroRoomThings,
+	// begun by US47Flow::StartGame from the same routine)
+	ChapterKey = TEXT("freeform");
 	if (Routine) RestoreRoutine(Routine);
 	// Earlier Freeform restores accidentally added this Story-only migration notice.
 	// Remove only that generated notice; actual field notes and original records remain.
@@ -1289,9 +1258,12 @@ void AS47Story::RestoreRoutine(const TSharedPtr<FJsonObject>& Saved)
  bAlarmOn = false; bSkipQueued = bNightResidual;
  ClockSec=Num(Saved,TEXT("clock"),S47Timeline::ShiftStart); NotesList=Strs(Saved,TEXT("notes"));
  NS.Papers=Strs(Saved,TEXT("papers")); NS.bJacket=Bool(Saved,TEXT("jacket")); NS.bTapeA=Bool(Saved,TEXT("tapeA")); NS.Log.Reset();
- Coffee=ECoffee(FMath::Clamp(Int(Saved,TEXT("coffee")),0,2)); bRadioOn=Bool(Saved,TEXT("radioOn")); bRadioHeard=Bool(Saved,TEXT("radioHeard")); OpsLines=Strs(Saved,TEXT("opsLines"));
- if (Saro.IsValid()) { Saro->SetJacketVisible(!NS.bJacket); Saro->SetCoffee(Coffee!=ECoffee::None); Saro->SetCoffeeLevel(Coffee==ECoffee::Drunk?.05:.088); }
- if (Audio.IsValid() && bRadioOn) Audio->AmRadio(true,Saro.IsValid()?Saro->PropLocation(TEXT("radio")):FVector::ZeroVector);
+ Coffee=ECoffee(FMath::Clamp(Int(Saved,TEXT("coffee")),0,2)); OpsLines=Strs(Saved,TEXT("opsLines"));
+ // STORY-OUT-20261123: in Freeform the radio and the jacket are the room's (FS47SaroRoomThings reads radioOn, radioHeard and jacket)
+ const bool bRoomHere = ChapterKey != TEXT("freeform");
+ if (bRoomHere) { bRadioOn=Bool(Saved,TEXT("radioOn")); bRadioHeard=Bool(Saved,TEXT("radioHeard")); } else NS.bJacket=false;
+ if (Saro.IsValid()) { if (bRoomHere) Saro->SetJacketVisible(!NS.bJacket); Saro->SetCoffee(Coffee!=ECoffee::None); Saro->SetCoffeeLevel(Coffee==ECoffee::Drunk?.05:.088); }
+ if (bRoomHere && Audio.IsValid() && bRadioOn) Audio->AmRadio(true,Saro.IsValid()?Saro->PropLocation(TEXT("radio")):FVector::ZeroVector);
  for (const auto& V:Arr(Saved,TEXT("log"))) { const auto O=V->AsObject(); if(O) NS.Log.Add({Num(O,TEXT("clock")),Str(O,TEXT("text"))}); }
  DocsList.Reset(); for (const auto& V:Arr(Saved,TEXT("docs")))
  {

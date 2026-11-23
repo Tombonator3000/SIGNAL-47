@@ -6,8 +6,6 @@
 #include "Misc/SecureHash.h"
 #include "S47Fx.h"
 #include "S47FxPass.h"
-#include "S47Horror.h"
-#include "S47HorrorThreat.h"
 #include "S47Main.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -563,36 +561,11 @@ void FS47Substation::StepArc(double Dt)
 {
  StepFault(Dt); // Common site state; the separate SC02 event keeps its Story-only gate.
  if(M&&M->IsFreeform()){if(ArcT>=0)CancelArc();return;}
- const FS47HorrorThreat* Th = M && M->Horror ? M->Horror->Threat.Get() : nullptr;
- const bool bMeeting = M && M->Horror && M->Horror->SC02Meeting();
- const bool bLoading = !M || !M->World || M->World->bBusy || (M->Flow && M->Flow->bStarting);
- const bool bContext = bReady && ArcReady() && M && M->Mode == US47Main::EMode::Play && Root.Shown() && bMeeting && !bLoading && Running <= 0 && AttemptId.IsEmpty();
- if (!bContext)
- {
-  if (ArcT >= 0) CancelArc();
-  bArcWasAppeared = Th && Th->Appeared();
-  return;
- }
- const UWorld* World = M->Web ? M->Web->GetWorld() : nullptr;
- const bool bHeld = M->bPausedByMenu || M->ModalOpen() || !M->Story || M->Story->IsCinematic() || (World && World->IsPaused());
- if (UNiagaraComponent* C = Sparks.Get()) C->SetPaused(bHeld);
- if (bHeld) return; // Preserve both age and edge until the same gameplay frame can proceed.
- FArcGate G; G.bMeeting = bMeeting; G.bThreatActive = Th && Th->Active(); G.bAppeared = Th && Th->Appeared(); G.bWasAppeared = bArcWasAppeared; G.bSeen = Th && Th->Seen();
- G.bNormalResult = HasNormalResult(); G.bChecking = Running > 0; G.bFollowup = !AttemptId.IsEmpty(); G.bSpent = bArcSpent;
- bArcWasAppeared = G.bAppeared;
- if (Th && ArcAllowed(G)) FireArc(Nearest(Th->Position()), TEXT("SC02 pale body appeared unseen"));
- if (ArcT >= 0)
- {
-  if (!G.bThreatActive || !G.bAppeared) { CancelArc(); return; } // Retry/withdrawal: spent survives.
-  if (FMath::IsFinite(Dt) && Dt > 0) ArcT += FMath::Min(Dt, .1);
-  if (ArcT >= ArcDuration + ArcTailDuration) { CancelArc(); return; }
-  if (UNiagaraComponent* C = Sparks.Get()) C->SetDesiredAge(float(ArcT));
-  if (ArcT < ArcDuration) ShapeArc(bArcCalm ? 0 : FMath::FloorToInt(ArcT / .065));
- }
- const float Level = ArcLevel(ArcT, bArcCalm);
- if (UPointLightComponent* L = ArcLight.Get()) { L->SetIntensity(ArcPeakLumens * Level); L->SetVisibility(Level > 0); }
- if (UInstancedStaticMeshComponent* C = ArcMesh.Get()) C->SetVisibility(Level > 0);
- if (UMaterialInstanceDynamic* D = ArcMid.Get()) D->SetScalarParameterValue(TEXT("ArcIntensity"), 18.f * Level);
+ // STORY-OUT-20261123: the strike fired once on the Story evening's SC02 meeting, when FS47Horror's pale body first appeared unseen
+ // in the yard after the secured T01 result. SC01-SC03 went with FS47Horror, so the meeting never comes and the arc stays out (FireArc,
+ // its gate ArcAllowed and its envelope remain, with their checks).
+ if (ArcT >= 0) CancelArc();
+ bArcWasAppeared = false;
 }
 
 bool FS47Substation::ArcSelfTest(TArray<FString>& Lines)
@@ -633,7 +606,9 @@ bool FS47Substation::ArcSelfTest(TArray<FString>& Lines)
  Check(FaultLampLevel(0, true) == FaultLampLevel(1, true) && FaultLampLevel(1, true) == FaultLampLevel(30, true) &&
   FaultLampLevel(0, true) > 0 && FaultLampLevel(0, true) < .5f,
   TEXT("calm flash holds the fixed beacons at a steady dim level"));
- Check(FMath::IsNearlyEqual(GroundZ(), -777.0, .5) && Nearest(FS47HorrorThreat::Nodes()[2].At) == 2 && FS47HorrorThreat::InYard(FVector2D(Insulator(0).X, Insulator(0).Z)) && FS47HorrorThreat::InYard(FVector2D(Insulator(2).X, Insulator(2).Z)),
+ // (the yard's fence box and the open post crossing, as FS47HorrorThreat had them before it went with SC02: STORY-OUT-20261123)
+ const auto InYard = [](const FVector2D& P) { return P.X > 7880.75 && P.X < 7899.25 && P.Y > 529 && P.Y < 543.45; };
+ Check(FMath::IsNearlyEqual(GroundZ(), -777.0, .5) && Nearest(FVector2D(7889.0, 519.0)) == 2 && InYard(FVector2D(Insulator(0).X, Insulator(0).Z)) && InYard(FVector2D(Insulator(2).X, Insulator(2).Z)),
   TEXT("insulators inside the closed yard, bounce plane on the gravel 7.77 m below, the post's nearest support picked"));
  return Ok;
 }

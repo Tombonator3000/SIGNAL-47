@@ -16,8 +16,6 @@
 #include "S47UI.h"
 #include "S47Night.h"
 #include "S47Glimpses.h"
-#include "S47Horror.h"
-#include "S47HorrorThreat.h"
 #include "S47DevEvents.h"
 #include "S47Three.h"
 #include "S47CB.h"
@@ -873,12 +871,6 @@ TArray<FS47FieldRadio::FPresence> FS47FieldRadio::Nearby() const
   for(const auto& A:G->Individuals())
    Add(A.Eye,A.State==FS47RoswellBrain::EState::Hunt || A.State==FS47RoswellBrain::EState::Contact,A.bRendered,ES47Appearance::Glimpse);
   if(G->Visible() && G->Individuals().IsEmpty()) Add(G->Position()+FVector(0,.85,0),false,true,ES47Appearance::Glimpse);
- }
- if(M->Horror && M->Horror->Threat)
- {
-  const auto& A=*M->Horror->Threat;
-  if(A.Active() && A.Appeared() && !A.Gone() && !A.Withdrawn())
-   Add(A.EyePosition(),A.State()==FS47HorrorThreat::EState::Chase || A.State()==FS47HorrorThreat::EState::Capture,true,ES47Appearance::Hunter);
  }
  if(M->DevEvents) if(auto At=M->DevEvents->PalePresence()) Add(*At,false,true,ES47Appearance::Hunter);
  // D45-20261110: F10's look-only walks are heard as any body is (they never moved the music before).

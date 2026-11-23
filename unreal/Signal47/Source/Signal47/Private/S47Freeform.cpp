@@ -35,6 +35,7 @@
 #include "S47DoorLoop.h"
 #include "S47SaroKnows.h"
 #include "S47SaroLocks.h"
+#include "S47SaroRoomThings.h"
 #include "S47PinBoard.h"
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
@@ -482,6 +483,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!SkyAnswer)SkyAnswer=MakeShared<FS47Answer>(M);SkyAnswer->Begin(S47J::Obj(Saved,TEXT("answer")));
  if(!Weather)Weather=MakeShared<FS47WeatherLive>(M);Weather->Stop();
  if(!Fatigue)Fatigue=MakeShared<FS47Fatigue>(M);Fatigue->Begin(S47J::Obj(Saved,TEXT("fatigue")));
+ if(!SaroRoom)SaroRoom=MakeShared<FS47SaroRoomThings>(M); // STORY-OUT-20261123: begun by US47Flow::StartGame with the case's routine
  if(!Handling)Handling=MakeShared<FS47Handling>(M);Handling->Begin(Saved); // VISIBLE-GEAR-20261114: the mug where it was left ("mugAt"), the ashtray
  if(!Cot)Cot=MakeShared<FS47SaroCot>(M);Cot->Begin();
  if(!Hide)Hide=MakeShared<FS47Hide>(M);Hide->Begin(); // N1110
@@ -1014,6 +1016,7 @@ void FS47FreeformSession::Step(double Dt)
  if(SkyAnswer)SkyAnswer->Step(Dt);
  if(Weather)Weather->Step(D);
  if(Fatigue)Fatigue->Step(D);
+ if(SaroRoom)SaroRoom->Step(); // STORY-OUT-20261123: the room's radio follows SARO's power
  if(Handling)Handling->Step(D);
  if(Cot)Cot->Step(D);
  if(Hide)Hide->Step(D); // N1110
