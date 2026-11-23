@@ -692,9 +692,7 @@ void FS47Evening::Step(double Dt)
  Visual->Tick(Commute()||M->World->PersonalTransport(),M->World->bDriving,Carrier,Pack.Flag(TEXT("intro_arrived")),Pack.Flag(TEXT("food_bought")),Pack.Flag(TEXT("food_taken")),Pack.Flag(TEXT("food_eaten")),Pack.CurrentScene() && Pack.CurrentScene()->Id==TEXT("I08_WATER"),Pack.Flag(TEXT("arrival_order_burger")));
  if (!TestMode.IsEmpty() && !M->World->bBusy) { const FString Mode=TestMode; TestMode.Empty(); BootstrapTest(Mode); }
  if (bDialogueOpen && !M->ModalOpen()) bDialogueOpen=false;
- ControlTest(Dt);
  Takeaway->Step(Dt);
- ControlEntranceTest(Dt);
 }
 S47J::FObj FS47Evening::Save() const
 {

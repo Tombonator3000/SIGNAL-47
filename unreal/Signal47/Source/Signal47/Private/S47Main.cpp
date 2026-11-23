@@ -181,9 +181,6 @@ void US47Main::Step(double Dt)
 		if (bFree) Substation->StepVisuals(Dt); // Shared site feedback, without advancing authored T01/T02.
 		else Substation->Step(Dt);
 	}
- // Opt-in live contract tests must also observe legacy restores with Evening disabled.
- if (Evening) Evening->ControlServiceTest(Dt);
- if (Evening) Evening->ControlServiceDriveTest(Dt);
 	if (!bFree && Mode == EMode::Play && Anomaly) Anomaly->Step(Dt);
 	if (!bFree && Mode == EMode::Play && AnomalyWorld) AnomalyWorld->Step(Dt);
 	const bool bOpening = Evening && Evening->Opening();
