@@ -85,10 +85,19 @@ public:
  static bool RayHit(US47Main* InM,const FVector& Eye,double Yaw,double Pitch,FVector& Hit);
  // Where the player stands and looks, exactly, in the frame they are in (Room): Feet the floor under them, Eye their eye as it is now
  // (crouched, on a stair, upstairs, on a porch: whatever the feet stand on, the town's floors and SARO's rooms as the walker has them),
- // Look what the crosshair is on (bHit, LookDist metres off) or 20 m along the view; Fov the vertical lens they see through, degrees.
+ // Look what the crosshair is on (bHit, LookDist metres off) or, with nothing hit within 400 m, as the free camera's crosshair and
+ // RayRoad have it: where the view meets the land's height under the eye when it looks down (bGround), else 20 m along the view, and
+ // never under the land's line (nor a room's floor): only a floor that is hit lies under it. Fov the vertical lens they see through, degrees.
  // False with Why: no player, at the wheel, or neither on the land nor in a room of its own.
- struct FStand{FS47ScriptPoint Feet,Eye,Look;FString Room;double Fov=70,LookDist=0;bool bHit=false;};
+ struct FStand{FS47ScriptPoint Feet,Eye,Look;FString Room;double Fov=70,LookDist=0;bool bHit=false,bGround=false;};
  bool Stand(FStand& Out,FString& Why) const;
+ // Stand's look with nothing hit (review of step 3), pure. Eye in scene metres, EyeUp its height over the land's line there (on the
+ // land), Dir the view (a unit vector), bRoom in a room of its own (no land under it): where the view meets the land's height under
+ // the eye, looking down at least a little from over that line (bGround), else NoHitAhead metres along the view.
+ static constexpr double NoHitAhead=20;
+ static FVector NoHitLook(const FVector& Eye,double EyeUp,const FVector& Dir,bool bRoom,bool& bGround);
+ // Then the point's height over the land's line (or the room's floor) as it may be without a hit: on it or over it, never under. Pure.
+ static double NoHitUp(double Up){return FMath::Clamp(Up,0.,S47Script::ShotMostUp);}
 
  // CALMGATE-20261117 (Tom, d98: a cow at the fence heard from the control room): the conditions indoors and outdoors. World.indoors
  // knows the hut, the motel room and the diner only, never SARO's own rooms; the acoustic space (US47Main::Space, the control room,

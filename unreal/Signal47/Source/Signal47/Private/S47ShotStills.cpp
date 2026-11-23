@@ -38,7 +38,8 @@ namespace S47ShotStills
 {
 double FGround::Clear() const
 {
- double C=bOnLand?OverLand:1e9;
+ // (review of step 3: under the land's line over a floor of its own, the floor is the ground, not the line)
+ double C=bOnLand&&!OnFloor()?OverLand:1e9;
  if(Below.Blocked())C=FMath::Min(C,Below.Dist);
  return C;
 }
@@ -118,6 +119,7 @@ namespace S47ShotStillsLocal
  FString GroundSentence(const TCHAR* Who,const FGround& G)
  {
   FString Out=G.bOnLand?FString::Printf(TEXT("%s is %.2f m %s the land"),Who,FMath::Abs(G.OverLand),G.OverLand<0?TEXT("under"):TEXT("over")):FString::Printf(TEXT("%s is not over the land of this area"),Who);
+  if(G.OnFloor())Out+=TEXT(" (indoors: over a floor of its own)"); // DIRECTOR-MODE-01, review of step 3
   Out+=G.Below.Blocked()?FString::Printf(TEXT("; straight below it %s at %.2f m"),*G.Below.What,G.Below.Dist):FString(TEXT("; nothing straight below it within 500 m"));
   Out+=G.Above.Blocked()?FString::Printf(TEXT("; straight above it %s at %.1f m"),*G.Above.What,G.Above.Dist):FString(TEXT("; nothing above it within 300 m"));
   return Out+TEXT(".");
@@ -292,6 +294,14 @@ bool SelfTest(TArray<FString>& Lines)
   Check(Warnings(N).Num()==1&&Warnings(N)[0].Contains(TEXT("would not play")),TEXT("a shot the game would not play is a warning, with no sight report"));
   FShotSheet T=S;T.TargetG.OverLand=-2;
   Check(Warnings(T).Num()==1&&Warnings(T)[0].Contains(TEXT("looks at is under")),TEXT("a look-at under the ground is a warning"));
+  // DIRECTOR-MODE-01, review of step 3: indoors a floor can lie under the land's line (SARO, a cellar); over a floor of its own
+  // within FloorReachM, an eye or a look-at is not under the ground, and its clearance is the floor's.
+  FShotSheet In=S;In.EyeG.OverLand=-.8;In.EyeG.Below.Dist=1.62;In.EyeG.Below.What=TEXT("Floor");In.TargetG.OverLand=-2.4;In.TargetG.Below.Dist=0;In.TargetG.Below.What=TEXT("Floor");
+  Check(Warnings(In).IsEmpty()&&In.EyeG.OnFloor()&&FMath::IsNearlyEqual(In.EyeG.Clear(),1.62),TEXT("indoors under the land's line, an eye over a floor of its own and a look-at on it have no warnings"));
+  FShotSheet InLow=In;InLow.EyeG.Below.Dist=.2;
+  Check(Warnings(InLow).Num()==1&&Warnings(InLow)[0].Contains(TEXT("only 0.20 m")),TEXT("indoors, an eye 0.2 m over its floor is low, not under the ground"));
+  FShotSheet Deep=In;Deep.EyeG.Below.Dist=FloorReachM+.5;
+  Check(Warnings(Deep).Num()==1&&Warnings(Deep)[0].Contains(TEXT("under the ground")),FString::Printf(TEXT("under the land's line with nothing within %.1f m below it is under the ground"),FloorReachM));
  }
  {
   FSheet Sh;Sh.Id=TEXT("test_stills");Sh.Name=TEXT("Test");Sh.Clock=TEXT("22:00");
@@ -361,8 +371,9 @@ namespace S47ShotStillsLocal
  }
 
  // The land along the line, as the game's floor has it (S47FarmWorld::FloorRoad, the range's hills included: those have no collision):
- // the first sample more than 5 cm under it, every 2 m or so, the ends left out.
- FHit LandOnLine(US47Main* M,const FVector& A,const FVector& B)
+ // the first sample more than 5 cm under it, every 2 m or so, the ends left out. DIRECTOR-MODE-01 (review of step 3): not a sample
+ // over a floor of its own within FloorReachM (indoors, under the line): a look across a room whose floor lies under it is not blocked.
+ FHit LandOnLine(US47Main* M,UWorld* World,const FVector& A,const FVector& B,const AActor* Ignore)
  {
   FHit Out;
   const double Len=FVector::Dist(A,B);
@@ -370,7 +381,11 @@ namespace S47ShotStillsLocal
   for(int32 K=1;K<N;++K)
   {
    FS47ScriptPoint P;
-   if(FS47ScriptPlayer::RoadOfWorld(M,FMath::Lerp(A,B,double(K)/N),P)&&P.Up<-.05){Out.Dist=Len*K/N;Out.What=TEXT("the land (or a hill of the range)");return Out;}
+   const FVector At=FMath::Lerp(A,B,double(K)/N);
+   if(!FS47ScriptPlayer::RoadOfWorld(M,At,P)||!(P.Up<-.05))continue;
+   if(Trace(World,At+FVector(0,.05,0),At-FVector(0,S47ShotStills::FloorReachM,0),Ignore).Blocked())continue;
+   Out.Dist=Len*K/N;Out.What=TEXT("the land (or a hill of the range)");
+   return Out;
   }
   return Out;
  }
@@ -387,7 +402,7 @@ namespace S47ShotStillsLocal
  {
   FHit Back=Trace(World,B,A,Ignore);
   if(Back.Blocked())Back.Dist=FVector::Dist(A,B)-Back.Dist;
-  return Nearer(Nearer(Trace(World,A,B,Ignore),Back),LandOnLine(M,A,B));
+  return Nearer(Nearer(Trace(World,A,B,Ignore),Back),LandOnLine(M,World,A,B,Ignore));
  }
 
  FGround GroundAt(US47Main* M,UWorld* World,const FVector& P,const AActor* Ignore)
@@ -396,7 +411,9 @@ namespace S47ShotStillsLocal
   FS47ScriptPoint R;
   G.bOnLand=FS47ScriptPlayer::RoadOfWorld(M,P,R);
   if(G.bOnLand)G.OverLand=R.Up;
-  G.Below=Trace(World,P,P-FVector(0,500,0),Ignore);
+  // (review of step 3: from 5 cm over the point, so that a floor the point lies on, a look-at on the floor, is found)
+  G.Below=Trace(World,P+FVector(0,.05,0),P-FVector(0,500,0),Ignore);
+  if(G.Below.Blocked())G.Below.Dist=FMath::Max(0.,G.Below.Dist-.05);
   G.Above=Trace(World,P+FVector(0,300,0),P,Ignore);
   if(G.Above.Blocked())G.Above.Dist=300-G.Above.Dist;
   return G;
@@ -413,6 +430,7 @@ namespace S47ShotStillsLocal
   {
    S47ScriptEditor::Draft()=R.Draft;S47ScriptEditor::HaveDraft()=R.bHadDraft;S47ScriptEditor::Dirty()=R.bWasDirty;
    S47ScriptEditor::SelectShot(R.Selected);
+   S47ScriptEditor::SelectStep(R.Selected); // DIRECTOR-MODE-01, step 4: the timeline's picked step, as the shot was
    R.bDraftSwapped=false;
   }
  }
@@ -662,7 +680,7 @@ bool Step(US47Main* M,double Dt)
    // (director mode draws a trigger by its point: a place's middle as one)
    if(const FS47EventPlace* Pl=M->Freeform->EventPlaces->Find(Drawn.Trigger.Place)){Drawn.Trigger.Point.X=Pl->X;Drawn.Trigger.Point.Z=Pl->Z;Drawn.Trigger.Point.Up=0;Drawn.Trigger.Point.bSet=true;Drawn.Trigger.Place.Reset();}
   }
-  S47ScriptEditor::Draft()=Drawn;S47ScriptEditor::HaveDraft()=true;S47ScriptEditor::Dirty()=false;S47ScriptEditor::SelectShot(INDEX_NONE);
+  S47ScriptEditor::Draft()=Drawn;S47ScriptEditor::HaveDraft()=true;S47ScriptEditor::Dirty()=false;S47ScriptEditor::SelectShot(INDEX_NONE);S47ScriptEditor::SelectStep(INDEX_NONE);
   R.Stage=1;R.At=R.T;R.NextTry=R.T;
   return false;
  }

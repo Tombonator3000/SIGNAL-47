@@ -43,6 +43,9 @@ namespace S47DirectorCam
  SIGNAL47_API int32 CycleShot(const TArray<FS47ScriptAction>& Acts,int32 Sel,int32 Dir);
  SIGNAL47_API int32 AfterRemove(const TArray<FS47ScriptAction>& After,int32 Sel,int32 Removed);
  SIGNAL47_API int32 AfterSwap(int32 Sel,int32 A,int32 B);
+ // DIRECTOR-MODE-01, step 4: the step picked on the timeline (any kind, S47ScriptEditor::SelectedStep) once action Removed has gone:
+ // itself none, a later one a place down, an earlier one as it was. (AfterSwap serves it as it is.)
+ SIGNAL47_API int32 StepAfterRemove(int32 Sel,int32 Removed);
  SIGNAL47_API int32 ShotNumber(const TArray<FS47ScriptAction>& Acts,int32 I);
  // The script as played from From seconds on its timeline (PREVIEW FROM HERE): the actions that start before From left out, the
  // rest From earlier. From 0 or less: the script as it is. Pure.
