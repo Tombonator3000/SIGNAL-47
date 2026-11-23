@@ -29,6 +29,7 @@
 #include "S47Look86.h"
 #include "S47Photo86.h"
 #include "S47StreetLamps.h"
+#include "S47VramGuard.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -403,6 +404,7 @@ TSharedPtr<FJsonObject> AS47Web::GraphicsReadback() const
 		TEXT("r.ShadowQuality"), TEXT("r.ContactShadows"), TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO"),
 		TEXT("r.VolumetricFog"), TEXT("r.VolumetricFog.GridPixelSize"), TEXT("r.VolumetricFog.GridSizeZ"),
 		TEXT("r.Streaming.MipBias"), TEXT("r.MaxAnisotropy"), TEXT("r.Streaming.PoolSize"),
+		TEXT("r.Shadow.Virtual.MaxPhysicalPages"), TEXT("r.LumenScene.SurfaceCache.AtlasSize"), TEXT("r.TSR.History.ScreenPercentage"),
 		TEXT("r.Shadow.Virtual.SMRT.RayCountLocal"), TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),
 		TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal"), TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"),
 		TEXT("r.Shadow.Virtual.MarkPixelPagesMipModeLocal"), TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"),
@@ -470,7 +472,11 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	Cvar(TEXT("sg.ReflectionQuality"), FMath::Min(Reflection, 2));
 	// The engine gives Low only 512 pages, which overflowed at full scale in SARO (55 unserved pages in
 	// a real session) and rebuilds the pool on every step. Low and High share one pool; Ultra keeps its own.
-	Cvar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), Shadow == 3 ? 4096 : 2048);
+	// VRAM-GUARD-20261123: the level's memory caps (S47VramGuard). The 0.9.185 values (2048 and 4096 pages, the
+	// wide ray pool on an 8 GB card, the engine groups' texture pool, surface cache and TSR history) unless the
+	// guard found the level over the driver's budget: then Ultra's shadows may take 3072 pages, and so on.
+	const FS47VramPlan Vram = S47VramGuard::PlanForApply(Graphics);
+	Cvar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), Vram.ShadowPages);
 	Cvar(TEXT("r.Shadow.Virtual.OnePassProjection.MaxLightsPerPixel"), 32);
 	Cvar(TEXT("r.ScreenPercentage"), Graphics.RenderScale);
 	Cvar(TEXT("r.Shadow.Virtual.MarkPixelPagesMipModeLocal"), Shadow == 3 ? 0 : 2);
@@ -485,13 +491,22 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	// UE5.8 RayTracingGeometryManager's real retention pool defaults to 400 MiB.
 	// Its unchanged 20% resident warning needs modest headroom for this dense High scene.
 	// Use the existing RHI's memory stats (Vulkan and D3D), never an external GPU probe.
+	// (VRAM-GUARD-20261123: 640 MiB as before, unless the guard needs the room; the referenced geometry stays either way.)
 	FTextureMemoryStats Memory;
 	if (GDynamicRHI) RHIGetTextureMemoryStats(Memory);
 	const bool HighHardware = Graphics.Detail >= 1 && GI > 0 && Graphics.bHardwareRayTracing;
-	const int32 GeometryPool = HighHardware && Memory.DedicatedVideoMemory >= 8ll * 1024 * 1024 * 1024 ? 640 : 400;
+	const int32 GeometryPool = Vram.RayGeometryPoolMB;
 	Cvar(TEXT("r.RayTracing.ResidentGeometryMemoryPoolSizeInMB"), GeometryPool);
-	UE_LOG(LogTemp, Display, TEXT("S47: ray geometry retention pool %d MiB, dedicated VRAM %lld MiB, High HWRT %d; warning threshold unchanged"),
-		GeometryPool, static_cast<long long>(Memory.DedicatedVideoMemory >= 0 ? Memory.DedicatedVideoMemory / (1024 * 1024) : -1), HighHardware ? 1 : 0);
+	// (a pool under the referenced set holds that set in effect: the manager evicts only unreferenced geometry; the line says so)
+	UE_LOG(LogTemp, Display, TEXT("S47: ray geometry retention pool %d MiB%s, dedicated VRAM %lld MiB, High HWRT %d; warning threshold unchanged"),
+		GeometryPool, Vram.RayResidentMB > GeometryPool ? *FString::Printf(TEXT(" (about %d MiB resident: the referenced geometry stays)"), Vram.RayResidentMB) : TEXT(""),
+		static_cast<long long>(Memory.DedicatedVideoMemory >= 0 ? Memory.DedicatedVideoMemory / (1024 * 1024) : -1), HighHardware ? 1 : 0);
+	// the engine's texture group would set 1000 MB, the GI group the surface cache and the AA group the TSR history; set them here,
+	// after those groups, so the plan's values hold (a display ApplySettings resets the groups, and OnReapplyGraphics comes back here)
+	Cvar(TEXT("r.Streaming.PoolSize"), Vram.TexturePoolMB);
+	Cvar(TEXT("r.LumenScene.SurfaceCache.AtlasSize"), Vram.LumenAtlas);
+	Cvar(TEXT("r.TSR.History.ScreenPercentage"), Vram.TsrHistoryPercent);
+	UE_LOG(LogTemp, Display, TEXT("S47: graphics memory %s: %s"), Vram.bLegacy ? TEXT("as 0.9.185") : Vram.Caps ? TEXT("capped by the vram guard") : TEXT("planned, no cap needed"), *Vram.CapText());
 	Cvar(TEXT("r.VolumetricFog"), Graphics.Fog > 0);
 	Cvar(TEXT("r.VolumetricFog.GridPixelSize"), Graphics.Fog == 2 ? 8 : 16);
 	Cvar(TEXT("r.VolumetricFog.GridSizeZ"), Graphics.Fog == 2 ? 96 : 64);

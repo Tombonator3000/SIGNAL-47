@@ -143,8 +143,20 @@ static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseLists
 #include "Sound/SoundBase.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
+#include "S47VramGuard.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
+
+// LAG-AUTOSAVE-20261123 (Tom 23 Nov, 0.9.185: "a lot of lag"): 70 autosaves in 11 minutes of SARO, six of them in 1.4 s at the receiver,
+// each 26 ms (median) to 228 ms in the frame (fsync, the .bak, the folder). A routine autosave (a door, a drawer, a light) now waits, still
+// asked for, until s47.save.AutosaveSpacing seconds after the last save written; milestones, leaving the building, losing the focus,
+// quitting and a manual save are written at once as before. 0: every request at once (0.9.185). Automated runs keep 0 unless it is set
+// on their command line or console.
+static TAutoConsoleVariable<float> CVarAutosaveSpacing(TEXT("s47.save.AutosaveSpacing"), 10.f, TEXT("Routine autosaves: at most one every this many seconds after the last save written (the request waits, nothing is lost); milestones, departures, focus loss and quitting at once. 0: every request at once, as 0.9.185."), ECVF_Default);
+// LAG-SAVETHUMB-20261123: the save on leaving the building took a new picture each time (a scene capture and a GPU readback: 109-529 ms
+// in the frame at the door). It now shares a picture taken in the last s47.save.DepartureThumbAge seconds (at most 120, as the routine
+// autosaves do); 0: a new picture every time, as 0.9.185.
+static TAutoConsoleVariable<float> CVarDepartureThumbAge(TEXT("s47.save.DepartureThumbAge"), 120.f, TEXT("The save on leaving SARO reuses a save picture taken within this many seconds (at most 120) instead of capturing a new one in that frame. 0: always a new picture, as 0.9.185."), ECVF_Default);
 
 // UI-TV-20261115 (game-ui-ux): the text size and the HUD's screen edge from the store, into S47Style (every font, the HUD).
 // A store from before the text size reads Large text as 150 %.
@@ -263,6 +275,18 @@ namespace
 		FString Tok;
 		while (FParse::Token(S, Tok, false)) if (Tok.StartsWith(TEXT("-S47MenuPointer"), ESearchCase::CaseSensitive)) return true;
 		return false;
+	}
+
+	// LAG-AUTOSAVE-20261123: when the last save of any kind was written, and whether a routine autosave may be written now
+	double GLastSaveWrittenAt = -1e9;
+	bool RoutineAutosaveDue(double Now, double LastWritten, double Spacing, bool bMilestone)
+	{
+		return bMilestone || Spacing <= 0. || Now - LastWritten >= Spacing;
+	}
+	double AutosaveSpacing()
+	{
+		const bool bSetForRun = (CVarAutosaveSpacing->GetFlags() & ECVF_SetByMask) >= ECVF_SetByCommandline;
+		return AutomatedRun() && !bSetForRun ? 0. : FMath::Max(0., double(CVarAutosaveSpacing.GetValueOnGameThread()));
 	}
 
 	// SAVE-SARO-20261108 / M7-E: a Freeform case that could be saved at all (not a developer run, not a contact, whose own words come
@@ -689,6 +713,13 @@ void US47Flow::Boot()
 void US47Flow::Step(double Dt)
 {
  StoryTitleTest(Dt);
+	// VRAM-GUARD-20261123 (review of 4137b6d55): a level the guard held lighter only for a switch's few frames is checked again a few
+	// seconds after (a time compare each frame), and the renderer gets the chosen level back when the move up fits
+	if (S47VramGuard::SettleDue(FPlatformTime::Seconds()))
+	{
+		FS47GraphicsSettings Up;
+		if (S47VramGuard::Settle(Up) && M && M->Web) M->Web->ApplyGraphicsSettings(Up);
+	}
 	if (M->Mode == EMode::Title)
 	{
 		TitleCam(M->T);
@@ -1783,7 +1814,10 @@ void US47Flow::ApplyGraphics(const FS47GraphicsSettings& Settings, bool bSave)
 	Graphics = Settings;
 	Graphics.Normalize();
 	Quality = Graphics.LegacyQuality();
-	if (M && M->Web) M->Web->ApplyGraphicsSettings(Graphics);
+	// VRAM-GUARD-20261123: the renderer gets the level that fits the driver's video memory budget at this output size (S47VramGuard,
+	// at the start, on each graphics change and after each display change); the choice itself (Graphics, the store, the menu) stays as
+	// chosen, and the Graphics tab says so when the two differ
+	if (M && M->Web) M->Web->ApplyGraphicsSettings(S47VramGuard::Choose(Graphics, AutomatedRun()));
 	if (bSave && !SmokeTest())
 	{
 		// One settings write keeps all choices together. Film, input and case saves stay separate.
@@ -2011,7 +2045,11 @@ bool US47Flow::FileDeparture(bool bLastChance)
 	Saves.NewGeneration(CaseId);
 	bPendingAuto = false;
 	FString Err;
+	// LAG-SAVETHUMB-20261123: a save picture taken in the last s47.save.DepartureThumbAge seconds serves, not a new capture at the door
+	const float ThumbAge = FMath::Min(CVarDepartureThumbAge.GetValueOnGameThread(), 120.f);
+	bReuseThumb = ThumbAge > 0.f && !LastThumb.IsEmpty() && LastThumbCase == CaseId && FPlatformTime::Seconds() - LastThumbAt < ThumbAge;
 	const TOptional<FS47SaveMeta> Meta = WriteSave(TEXT("auto"), -1, Err);
+	bReuseThumb = false;
 	DepartureWaitSaid.Empty(); bDepartureShow = false;
 	if (!Meta)
 	{
@@ -2061,7 +2099,8 @@ void US47Flow::RequestAutosave(bool bMilestone)
 void US47Flow::FlushAutosave()
 {
 	// M7-E: in Freeform away from SARO it is not written, and stays asked for until the player is back inside
-	if (!bPendingAuto || !ManualSaveBlock().IsEmpty()) return;
+	// LAG-AUTOSAVE-20261123: a routine one also waits, still asked for, until s47.save.AutosaveSpacing after the last save written
+	if (!bPendingAuto || !RoutineAutosaveDue(FPlatformTime::Seconds(), GLastSaveWrittenAt, AutosaveSpacing(), bPendingFreshThumb) || !ManualSaveBlock().IsEmpty()) return;
 	bPendingAuto = false;
 	// Rendering a save's picture stops the game for about 60 ms, and Freeform autosaves at least every
 	// 30 seconds. Routine autosaves share a recent picture; milestones and every other save take a new one.
@@ -2216,7 +2255,9 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	if (bReuseThumb && !LastThumb.IsEmpty() && LastThumbCase == CaseId && ThumbNow - LastThumbAt < 120) Card.Thumb = LastThumb;
 	else { Card.Thumb = CaptureThumb(); LastThumb = Card.Thumb; LastThumbCase = CaseId; LastThumbAt = ThumbNow; }
 	if (bOver) M->Away->HideOver(false);
-	return Saves.Save(CaseId, Kind, Slot, State, Card, OutError);
+	TOptional<FS47SaveMeta> Meta = Saves.Save(CaseId, Kind, Slot, State, Card, OutError);
+	if (Meta.IsSet()) GLastSaveWrittenAt = FPlatformTime::Seconds(); // LAG-AUTOSAVE-20261123
+	return Meta;
 }
 
 FString US47Flow::CaptureThumb()
@@ -3265,6 +3306,15 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 	Main->Audio = NewObject<US47Audio>(); Main->Radio = MakeShared<FS47Radio>(Main->Audio); Main->ResetRadio(3 * 3600);
 	Check(TEXT("heard boy and old reel prevent a repeat after restore"), Main->Radio->bBoyCalled && !Main->Radio->Receivers.Num());
 	Main->TripRadio.Reset(); Main->Radio.Reset();
+	// LAG-AUTOSAVE-20261123: a routine autosave 3 s after the last save waits, at 10 s it goes; a milestone and spacing 0 never wait;
+	// the receiver's six requests in 1.4 s (08:13:57) are one write
+	Check(TEXT("routine autosaves wait out the spacing after the last save written"), !RoutineAutosaveDue(103., 100., 10., false) && RoutineAutosaveDue(110., 100., 10., false)
+		&& RoutineAutosaveDue(100.5, 100., 10., true) && RoutineAutosaveDue(100.5, 100., 0., false) && RoutineAutosaveDue(0., -1e9, 10., false));
+	{
+		int32 Writes = 0; double Last = -1e9;
+		for (const double T : { 837., 837.2, 837.5, 837.9, 838.1, 838.4 }) if (RoutineAutosaveDue(T, Last, 10., false)) { ++Writes; Last = T; }
+		Check(TEXT("six routine requests in 1.4 s are one write"), Writes == 1);
+	}
 	return bOk;
 }
 
