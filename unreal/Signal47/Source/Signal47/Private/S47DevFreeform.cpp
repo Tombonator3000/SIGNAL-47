@@ -27,6 +27,7 @@
 #include "S47WeekCase.h"
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
+#include "S47SaroDisturbed.h"
 #include "S47Inter.h"
 #include "S47Props.h"
 #include "S47Main.h"
@@ -491,6 +492,12 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
   const FString Id=R.Id;
   E.AddFreeform(G,FString::Printf(TEXT("Window: a head rises, %s"),R.Name),TEXT("03:12, in the room"),[this,Id]{StartPeek(Id);});
  }
+ // HORROR-IDEAS-20261106-11 (S47SaroDisturbed): as after a visit at SARO, past the rarity; nobody sees it done.
+ E.AddFreeform(G,TEXT("Disturbed SARO now"),TEXT("at SARO: a chair turned, the hall's drawer open or prints to the console, in a room you are out of and not looking at"),[this]
+ {
+  const FString Said=S47SaroDisturbed::DevNow(M);
+  Tell(Said.StartsWith(TEXT("Laid"))||Said.StartsWith(TEXT("Owed")),Said,8);
+ });
  for(int32 Who=0;Who<3;++Who)
   E.AddFreeform(G,FString::Printf(TEXT("Lit room comes back: %s, the old house"),TakerNames[Who]),TEXT("03:12; a room once escaped from lights up again"),[this,Who]
   {

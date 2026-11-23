@@ -1,0 +1,58 @@
+#pragma once
+#include "CoreMinimal.h"
+
+class US47Main;
+
+// HORROR-IDEAS-20261106-11, the second half (TODO HORROR-IDEAS-20261106-10, Tom 22 November: «(11) først, flyttede møbler, åpne skap og
+// fotspor på SARO»). The room changed by itself while you were out (FS47SaroMoved, d181) is woven to the visit at SARO it follows from
+// (FS47Attention's visit: the mains sag, something over the station, held off, gone or a taking): no new mechanic, the same chair, drawer
+// and dusty prints, the same rule that nobody sees it done.
+//
+//   after a visit  when a visit at SARO is over (FS47Attention::Visits rises), the station owes one disturbance. It is laid the next time
+//                  the player is at SARO and out of its rooms a few seconds (coming back from the yard or from town), or when they wake
+//                  from a rest there, in a room they are not in and not looking at: the console chair turned, the hall's drawer open or
+//                  a short track of prints in the dust along the way to the console. Owed for that night and the next only.
+//   felt           seen in a lit room or by the lamp (as before): the toast, the thought, the soft hit, a short snap of the view, and a
+//                  creak at the thing (SARO's own door creak, slowed: the chair's swivel, the drawer's runner). And a consequence: a line
+//                  in the notebook every time (the first ever as before, then one a night: saro_disturbed_dN), and a little more of
+//                  their attention (AttentionPoints, the one number: what was done in there was noticed by them too).
+//   rarity         never before night 4, never two nights running (this and the room left a while, together), and after a visit only
+//                  every few nights: at least four nights apart in weeks 1 and 2, three in week 3, two from week 4, the chance after a
+//                  visit rising with the weeks (MayAfter, After).
+//   put back       an after-visit one by the next evening (18:00, at least six hours after it was laid: RestoreAt), out of sight; the
+//                  drawer shut with Use as always; the room-left ones as before (the next shift day).
+//   saved          under the indoor dread's "moved": "owed" (the visit's night), "visits" (the count seen), "after" and "until" (an
+//                  after-visit one standing). An older save has none: nothing owed, nothing standing, the count taken as it is.
+//
+// s47.horror.Disturbed: 1 (default) as above; 0 the d181 behaviour (s47.horror.Moved alone: no after-visit one, the note only the first
+// time, no attention, a room-left one from night 3 and on consecutive nights). F10 "Indoors: door, window, lit room" > "Disturbed SARO now".
+namespace S47SaroDisturbed
+{
+ SIGNAL47_API bool On();
+
+ constexpr int32 FirstNight=4;
+ constexpr double AttentionPoints=3,AwayFor=8,MinHoursUp=6,RestoreHour=18;
+
+ // Nights apart at least, after a visit, in a week (1-based): 4, 4, 3, then 2 (2: never two running).
+ SIGNAL47_API int32 GapFor(int32 Week);
+ // The chance a visit leaves one, by week: .5, .6, .75, then .9.
+ SIGNAL47_API double ChanceFor(int32 Week);
+ // Any disturbance at all on night N with the last one on night Last (0: none yet): from FirstNight, never the night after one.
+ SIGNAL47_API bool NotTwiceRunning(int32 N,int32 Last);
+ SIGNAL47_API bool AnyMay(int32 N,int32 Last);
+ // An after-visit one on night N: AnyMay and the week's gap since the last.
+ SIGNAL47_API bool MayAfter(int32 N,int32 Last);
+ // Pure: whether a visit on VisitNight leaves one laid on night N (the visit's night or the next), by the game's seed.
+ SIGNAL47_API bool After(int32 Seed,int32 VisitNight,int32 N,int32 Last);
+ // The last of the nights done (0: none).
+ SIGNAL47_API int32 LastOf(const TArray<int32>& Nights);
+ // When an after-visit one laid at the game clock Placed is put back: the first 18:00 at least MinHoursUp hours on.
+ SIGNAL47_API double RestoreAt(double Placed);
+ // The notebook's key for one noticed on night N (the first ever keeps FS47SaroMoved's saro_moved_first).
+ SIGNAL47_API FString NoteKey(int32 N);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+
+ // F10 "Disturbed SARO now": one owed tonight past the rarity, laid at once in a room the player is out of and not looking at, or as soon
+ // as one is. What is said back.
+ SIGNAL47_API FString DevNow(US47Main* M);
+}

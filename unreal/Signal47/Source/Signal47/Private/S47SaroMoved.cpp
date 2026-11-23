@@ -1,4 +1,6 @@
 #include "S47SaroMoved.h"
+#include "S47Attention.h"
+#include "S47Audio.h"
 #include "S47CameraMoment.h"
 #include "S47EncounterSound.h"
 #include "S47FieldRadio.h"
@@ -10,7 +12,9 @@
 #include "S47Night.h"
 #include "S47Office.h"
 #include "S47RoomLights.h"
+#include "S47SaroDisturbed.h"
 #include "S47Seen.h"
+#include "S47Taken.h"
 #include "S47Thoughts.h"
 #include "S47Three.h"
 #include "S47UI.h"
@@ -95,6 +99,14 @@ FString FS47SaroMoved::NoteText(EKind K,int32 C,ERoom R,const FString& Clock)
   :FString::Printf(TEXT("Small bare prints in the dust of %s. They went along the way I had walked."),RoomWords(R));
  return FString::Printf(TEXT("%s SARO, %s. I had left that room a little while before. There is nobody else at the station."),*What,*Clock);
 }
+FString FS47SaroMoved::AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock)
+{
+ // As NoteText: the finding first (the entry's name), then the clock; then the night it follows.
+ const FString Note=NoteText(K,C,R,Clock);
+ int32 Dot=INDEX_NONE;Note.FindChar(TEXT('.'),Dot);
+ const FString What=Dot>0?Note.Left(Dot+1):Note;
+ return FString::Printf(TEXT("%s SARO, %s. It was like that when I came back to it, after the night something came over the station. Nobody else has been here."),*What,*Clock);
+}
 const TCHAR* FS47SaroMoved::ThoughtOf(EKind K){return K==EKind::Chair?TEXT("I didn't leave it like that."):K==EKind::Drawer?TEXT("That was shut."):TEXT("Those aren't mine.");}
 
 // ---------------------------------------------------------------- the game
@@ -104,13 +116,19 @@ void FS47SaroMoved::Begin(const S47J::FObj& Saved)
  Done.Reset();Kind=EKind::None;Room=ERoom::Control;Night=0;Chair=-1;bSeen=false;ChairBase=FQuat::Identity;Turn=0;Prints.Reset();
  DrawNight=0;bDrawTonight=false;InRoom=-1;CrumbHead=CrumbCount=0;TryT=LookT=SeenFor=EnsureT=0;
  for(int32 I=0;I<3;++I){Away[I]=Inside[I]=0;bBeen[I]=false;}
+ Owed=0;SeenVisits=-1;bAfter=bOwedDev=false;Until=OutFor=OwedT=0;
  if(!Saved.IsValid())return;
  for(const double V:S47J::Nums(Saved,TEXT("nights")))if(FMath::IsFinite(V)&&V>=1&&V<100000&&Done.Num()<64)Done.Add(int32(V));
+ // S47SaroDisturbed (all optional: an older save owes nothing, and the visits are counted from where they stand)
+ Owed=FMath::Clamp(S47J::Int(Saved,TEXT("owed")),0,100000);
+ SeenVisits=S47J::Has(Saved,TEXT("visits"))?FMath::Max(0,S47J::Int(Saved,TEXT("visits"))):-1;
  const int32 K=S47J::Int(Saved,TEXT("kind"));
  if(K<=int32(EKind::None)||K>int32(EKind::Prints))return;
  const int32 R=S47J::Int(Saved,TEXT("room"));
  if(R<0||R>=int32(ERoom::Num))return;
  Kind=EKind(K);Room=ERoom(R);Night=FMath::Max(0,S47J::Int(Saved,TEXT("night")));bSeen=S47J::Bool(Saved,TEXT("seen"));
+ Until=S47J::Num(Saved,TEXT("until"));bAfter=S47J::Bool(Saved,TEXT("after"))&&FMath::IsFinite(Until)&&Until>0;
+ if(!bAfter)Until=0;
  if(Kind==EKind::Chair)
  {
   Chair=S47J::Int(Saved,TEXT("chair"),-1);Turn=S47J::Num(Saved,TEXT("turn"));
@@ -146,9 +164,12 @@ S47J::FObj FS47SaroMoved::Save() const
 {
  const auto O=S47J::New();
  if(!Done.IsEmpty()){TArray<double> D;for(const int32 X:Done)D.Add(X);S47J::Set(O,TEXT("nights"),D);}
+ if(Owed>0)S47J::Set(O,TEXT("owed"),Owed);
+ if(SeenVisits>0)S47J::Set(O,TEXT("visits"),SeenVisits);
  if(Kind==EKind::None)return O;
  S47J::Set(O,TEXT("kind"),int32(Kind));S47J::Set(O,TEXT("room"),int32(Room));S47J::Set(O,TEXT("night"),Night);
  if(bSeen)S47J::Set(O,TEXT("seen"),true);
+ if(bAfter){S47J::Set(O,TEXT("after"),true);S47J::Set(O,TEXT("until"),Until);}
  if(Kind==EKind::Chair){S47J::Set(O,TEXT("chair"),Chair);S47J::Set(O,TEXT("turn"),Turn);S47J::Set(O,TEXT("base"),TArray<double>{ChairBase.X,ChairBase.Y,ChairBase.Z,ChairBase.W});}
  if(Kind==EKind::Prints){TArray<double> P;for(const FPrint& X:Prints)P.Append({X.At.X,X.At.Y,X.At.Z,X.Heading,X.Fade,X.Long});S47J::Set(O,TEXT("prints"),P);}
  return O;
@@ -290,7 +311,7 @@ bool FS47SaroMoved::LookingAtPlaced() const
  return Looking(PointOf());
 }
 
-bool FS47SaroMoved::TryPlace(int32 R,int32 Seed,int32 N)
+bool FS47SaroMoved::TryPlace(int32 R,int32 Seed,int32 N,bool bUnseen)
 {
  // The room's own thing first (its chair, its drawer), or now and then the prints first.
  EKind Order[2]={EKind::Prints,EKind::None};
@@ -299,6 +320,7 @@ bool FS47SaroMoved::TryPlace(int32 R,int32 Seed,int32 N)
  if(Order[1]!=EKind::None&&Roll(Seed,N,3)<.35)Swap(Order[0],Order[1]);
  const FVector2D Eye(M->Player->Pos.X,M->Player->Pos.Z);
  const auto Far=[&Eye](const FVector& At){return FVector2D::Distance(Eye,FVector2D(At.X,At.Z))>=NearM;};
+ const auto Seen=[this,bUnseen](const FVector& At){return !bUnseen&&Looking(At);};
  for(const EKind K:Order)
  {
   if(K==EKind::Chair)
@@ -306,19 +328,19 @@ bool FS47SaroMoved::TryPlace(int32 R,int32 Seed,int32 N)
    const int32 C=FMath::Clamp(int32(Roll(Seed,N,4)*3.),0,2);
    if(!bChairsOk)continue;
    const FVector At=ChairAt(C);
-   if(!Far(At)||Looking(At))continue;
+   if(!Far(At)||Seen(At))continue;
    Chair=C;Place(K,R,N);return Kind!=EKind::None;
   }
   if(K==EKind::Drawer)
   {
-   if(!bDrawerAt||!M->Office||!M->Office->Ready()||M->Office->DrawerOpen()||!Far(DrawerAt)||Looking(DrawerAt))continue;
+   if(!bDrawerAt||!M->Office||!M->Office->Ready()||M->Office->DrawerOpen()||!Far(DrawerAt)||Seen(DrawerAt))continue;
    Place(K,R,N);return Kind!=EKind::None;
   }
   if(K==EKind::Prints)
   {
    if(!LayFromCrumbs(R,Seed,N))continue;
    bool bOk=true;
-   for(const FPrint& P:Prints)if(!Far(P.At)||Looking(P.At+FVector(0,.03,0))){bOk=false;break;}
+   for(const FPrint& P:Prints)if(!Far(P.At)||Seen(P.At+FVector(0,.03,0))){bOk=false;break;}
    if(!bOk){Prints.Reset();continue;}
    Place(K,R,N);return Kind!=EKind::None;
   }
@@ -329,7 +351,7 @@ bool FS47SaroMoved::TryPlace(int32 R,int32 Seed,int32 N)
 void FS47SaroMoved::Place(EKind K,int32 R,int32 N)
 {
  using namespace S47SaroMovedLocal;
- Kind=K;Room=ERoom(R);Night=N;bSeen=false;SeenFor=0;
+ Kind=K;Room=ERoom(R);Night=N;bSeen=false;SeenFor=0;bAfter=false;Until=0;
  const int32 Seed=M->Freeform->Seed();
  if(K==EKind::Chair)
  {
@@ -344,7 +366,7 @@ void FS47SaroMoved::Place(EKind K,int32 R,int32 N)
   if(!M->Office->OpenDrawerUnseen()){Kind=EKind::None;return;}
  }
  else ShowCards(true);
- Done.Add(N);
+ Done.AddUnique(N);
  while(Done.Num()>64)Done.RemoveAt(0);
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %s in %s, night %d (week %d, %d this week), the player out of it %.0f s"),KindId(K),RoomWords(Room),N,WeekOf(N),DoneInWeek(Done,N),Away[FMath::Clamp(R,0,2)]);
  M->RequestAutosave();
@@ -395,7 +417,17 @@ void FS47SaroMoved::Noticed()
   FString Why;if(!Snap->Start(S,Why))UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: no snap of the view (%s)"),*Why);
  }
  // the first time ever: one line in the notebook
- if(!F->HasFinding(FirstKey))F->RecordEvidence(FirstKey,NoteText(Kind,Chair,Room,ClockOf(F->Clock())));
+ const bool bFirstEver=!F->HasFinding(FirstKey);
+ const FString Clock=ClockOf(F->Clock());
+ if(bFirstEver)F->RecordEvidence(FirstKey,bAfter?AfterNoteText(Kind,Chair,Room,Clock):NoteText(Kind,Chair,Room,Clock));
+ // S47SaroDisturbed: a creak at it, a line every night it is found after the first, and a little of their attention
+ if(S47SaroDisturbed::On())
+ {
+  const FString Key=S47SaroDisturbed::NoteKey(Night);
+  if(!bFirstEver&&!F->HasFinding(Key))F->RecordEvidence(Key,bAfter?AfterNoteText(Kind,Chair,Room,Clock):NoteText(Kind,Chair,Room,Clock));
+  if(F->Attention)F->Attention->Add(S47SaroDisturbed::AttentionPoints,TEXT("SARO found disturbed"));
+  if(M->Audio)M->Audio->Play(Kind==EKind::Drawer?TEXT("door_creak1"):TEXT("door_creak0"),.14f,S47Three::ToUE(PointOf()),Kind==EKind::Prints?.55f:.68f);
+ }
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %s in %s seen at %s, night %d, counted as noticed"),KindId(Kind),RoomWords(Room),*ClockOf(F->Clock()),Night);
  M->RequestAutosave();
 }
@@ -406,7 +438,7 @@ void FS47SaroMoved::Undo()
  if(Kind==EKind::Chair&&bChairsOk&&M&&M->Web)M->Web->ObjAt(ChairNodes[Chair]).SetQuaternion(ChairBase);
  if(Kind==EKind::Prints)ShowCards(false);
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: the %s of night %d put back (%s)"),KindId(Kind),Night,bSeen?TEXT("it was seen"):TEXT("never seen"));
- Kind=EKind::None;Chair=-1;Prints.Reset();bSeen=false;SeenFor=0;
+ Kind=EKind::None;Chair=-1;Prints.Reset();bSeen=false;SeenFor=0;bAfter=false;Until=0;
  if(M)M->RequestAutosave();
 }
 
@@ -503,7 +535,8 @@ void FS47SaroMoved::Step(double Dt,TFunctionRef<bool()> QuietNow,bool bBusy)
  {
   EnsureT=1;
   // the next shift day (from 08:00): what still stands is put back where nobody sees it
-  if(Kind!=EKind::None&&N>Night){if(!LookingAtPlaced())Undo();}
+  // (one laid after a visit: by the next evening, S47SaroDisturbed::RestoreAt)
+  if(Kind!=EKind::None&&(bAfter?Clock>=Until:N>Night)){if(!LookingAtPlaced())Undo();}
   else if(Kind!=EKind::None)Ensure();
   if(!bDrawerAt&&M->Office&&M->Office->Ready())
   {
@@ -513,8 +546,11 @@ void FS47SaroMoved::Step(double Dt,TFunctionRef<bool()> QuietNow,bool bBusy)
   }
  }
  if(Kind!=EKind::None&&!bSeen)StepSeen(Dt);
+ if(S47SaroDisturbed::On())StepOwed(Dt,bBusy); // a visit at SARO owes one (S47SaroDisturbed)
  // one a night, never with something else of the night under way
  if(bBusy||Kind!=EKind::None||Done.Contains(N))return;
+ // S47SaroDisturbed: never before night 4, never the night after one
+ if(S47SaroDisturbed::On()&&!EveryNight()&&!S47SaroDisturbed::AnyMay(N,S47SaroDisturbed::LastOf(Done)))return;
  TryT-=Dt;if(TryT>0)return;
  TryT=.5;
  if(!QuietNow())return;
@@ -533,6 +569,82 @@ void FS47SaroMoved::Step(double Dt,TFunctionRef<bool()> QuietNow,bool bBusy)
  int32 Order[3]={0,1,2};
  for(int32 A=0;A<3;++A)for(int32 B=A+1;B<3;++B)if(Away[Order[B]]<Away[Order[A]])Swap(Order[A],Order[B]);
  for(const int32 R:Order)if(bBeen[R]&&R!=InRoom&&Away[R]>=Wait&&TryPlace(R,Seed,N))return;
+}
+
+// ---------------------------------------------------------------- S47SaroDisturbed: after a visit at SARO
+void FS47SaroMoved::StepOwed(double Dt,bool bBusy)
+{
+ using namespace S47SaroMovedLocal;
+ FS47FreeformSession* F=M->Freeform.Get();
+ const int32 N=FS47FreeformSession::NightOf(F->Clock());
+ // A visit at SARO is over (FS47Attention counts it at its end, whatever came of it): one is owed. The count is read once first.
+ if(F->Attention)
+ {
+  const int32 V=F->Attention->Visits();
+  if(SeenVisits<0||V<SeenVisits)SeenVisits=V;
+  else if(V>SeenVisits&&!F->Attention->Visiting())
+  {
+   SeenVisits=V;Owed=N;bOwedDev=false;OwedT=0;
+   UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro disturbed: a visit at SARO on night %d is over, one is owed (the last laid on night %d)"),N,S47SaroDisturbed::LastOf(Done));
+   M->RequestAutosave();
+  }
+ }
+ // at SARO, out of its rooms, on foot: coming back from the yard or from town
+ OutFor=AtSaro(M)&&InRoom<0&&M->World&&!M->World->bDriving?OutFor+Dt:0.;
+ if(Owed<=0)return;
+ if(N>Owed+1&&!bOwedDev){UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro disturbed: the visit of night %d owed nothing past the next night"),Owed);Owed=0;M->RequestAutosave();return;}
+ if(bBusy||Kind!=EKind::None||(F->Taken&&F->Taken->Busy())||(F->Attention&&F->Attention->Visiting())||!AtSaro(M))return;
+ if(!bOwedDev&&OutFor<S47SaroDisturbed::AwayFor)return;
+ OwedT-=Dt;if(OwedT>0)return;
+ OwedT=.5;
+ TryOwed(false);
+}
+
+bool FS47SaroMoved::TryOwed(bool bAsleep)
+{
+ using namespace S47SaroMovedLocal;
+ FS47FreeformSession* F=M->Freeform.Get();
+ const double Clock=F->Clock();
+ const int32 Seed=F->Seed(),N=FS47FreeformSession::NightOf(Clock);
+ if(!bOwedDev&&(Done.Contains(N)||!S47SaroDisturbed::After(Seed,Owed,N,S47SaroDisturbed::LastOf(Done))))
+ {
+  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro disturbed: the visit of night %d leaves nothing on night %d (week %d, the last on night %d)"),Owed,N,WeekOf(N),S47SaroDisturbed::LastOf(Done));
+  Owed=0;M->RequestAutosave();return false;
+ }
+ // The console's room or the hall first (the chair, the drawer, or the prints to the console), the records room last; never the room
+ // the player is in unless they slept.
+ int32 Order[3]={int32(ERoom::Control),int32(ERoom::Corridor),int32(ERoom::Records)};
+ if(Roll(Seed,FMath::Max(1,Owed),11)<.4)Swap(Order[0],Order[1]);
+ for(const int32 R:Order)
+ {
+  if(!bAsleep&&R==InRoom)continue;
+  if(!TryPlace(R,Seed,N,bAsleep))continue;
+  bAfter=true;Until=S47SaroDisturbed::RestoreAt(Clock);
+  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro disturbed: after the visit of night %d, %s in %s%s, put back from %s on day %d"),Owed,KindId(Kind),RoomWords(Room),bAsleep?TEXT(" while the player slept"):TEXT(""),*ClockOf(Until),int32(Until/86400.)+1);
+  Owed=0;bOwedDev=false;M->RequestAutosave();
+  return true;
+ }
+ return false; // still owed: the next try
+}
+
+void FS47SaroMoved::Slept()
+{
+ if(!S47SaroDisturbed::On()||Owed<=0||Kind!=EKind::None||!Live())return;
+ CacheScene();
+ if(!S47SaroMovedLocal::AtSaro(M))return;
+ TryOwed(true);
+}
+
+FString FS47SaroMoved::DevDisturb()
+{
+ using namespace S47SaroMovedLocal;
+ if(!Live())return TEXT("Freeform in play only");
+ CacheScene();
+ if(!AtSaro(M))return TEXT("At SARO only: come back to the station and try again");
+ if(Kind!=EKind::None)Undo();
+ Owed=FS47FreeformSession::NightOf(M->Freeform->Clock());bOwedDev=true;OwedT=0;
+ if(TryOwed(false))return FString::Printf(TEXT("Laid: %s in %s. Go and look, with the room lit or the lamp on."),KindId(Kind),RoomWords(Room));
+ return TEXT("Owed tonight: it is laid as soon as you are out of a SARO room and not looking at what it would move.");
 }
 
 // ---------------------------------------------------------------- self-test
@@ -606,5 +718,27 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
   FS47SaroMoved E(nullptr);E.Begin(Bad);
   Check(E.PlacedKind()==EKind::None&&E.DoneNights().Num()==1,TEXT("a save that makes no sense moves nothing (and keeps the nights done)"));
  }
+  // S47SaroDisturbed: what a visit owes and the one it laid survive a Continue; an older save owes nothing
+ {
+  const auto S=S47J::New();
+  S47J::Set(S,TEXT("nights"),TArray<double>{8.});S47J::Set(S,TEXT("owed"),12);S47J::Set(S,TEXT("visits"),3);
+  S47J::Set(S,TEXT("kind"),int32(EKind::Drawer));S47J::Set(S,TEXT("room"),1);S47J::Set(S,TEXT("night"),12);
+  S47J::Set(S,TEXT("after"),true);S47J::Set(S,TEXT("until"),12*86400.+18*3600.);
+  FS47SaroMoved A(nullptr);A.Begin(S47J::Read(S47J::Write(S)));
+  FS47SaroMoved B(nullptr);B.Begin(A.Save());
+  Check(A.OwedNight()==12&&A.PlacedAfter()&&FMath::IsNearlyEqual(A.PlacedUntil(),12*86400.+18*3600.)&&A.PlacedKind()==EKind::Drawer&&S47J::Write(A.Save())==S47J::Write(B.Save()),
+   TEXT("disturbed: an owed visit and a drawer left open after one survive a Continue, and saving again changes nothing"));
+  const auto D181=S47J::New();
+  S47J::Set(D181,TEXT("nights"),TArray<double>{4.});S47J::Set(D181,TEXT("kind"),int32(EKind::Chair));S47J::Set(D181,TEXT("room"),0);S47J::Set(D181,TEXT("night"),4);
+  S47J::Set(D181,TEXT("chair"),1);S47J::Set(D181,TEXT("turn"),2.6);S47J::Set(D181,TEXT("base"),TArray<double>{0.,0.,0.,1.});
+  FS47SaroMoved C(nullptr);C.Begin(D181);
+  Check(C.OwedNight()==0&&!C.PlacedAfter()&&C.PlacedKind()==EKind::Chair&&!S47J::Write(C.Save()).Contains(TEXT("owed")),TEXT("disturbed: a d181 save owes nothing and its chair stays a room-left one"));
+  const FString Note=AfterNoteText(EKind::Chair,0,ERoom::Control,TEXT("10:40"));
+  int32 Dot=INDEX_NONE;Note.FindChar(TEXT('.'),Dot);
+  bool bPlain=Dot>=20&&Dot<=60&&Note.Contains(TEXT("10:40"));
+  for(const TCHAR* No:{TEXT("alien"),TEXT("Roswell"),TEXT("grey"),TEXT("UFO")})bPlain&=!Note.Contains(No);
+  Check(bPlain,TEXT("disturbed: the notebook line after a visit is named by what was found and never names a thing"));
+ }
+ OK&=S47SaroDisturbed::SelfTest(Lines);
  return OK;
 }
