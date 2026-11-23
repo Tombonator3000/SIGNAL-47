@@ -207,6 +207,9 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Model;
 		FTransform ModelRel = FTransform::Identity;
 		bool bModel = false;
+		// GEAR-MODELS-20261115: the model is the Gear20261122 one (S47HeldView::Model), its bounds' middle in its own centimetres
+		bool bGear = false;
+		FVector GearMid = FVector::ZeroVector;
 		FString Id, Area;
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
@@ -251,6 +254,8 @@ private:
 	TWeakObjectPtr<UStaticMeshComponent> CoalPart;
 	TWeakObjectPtr<class UPointLightComponent> Ember;
 	bool bDrawBegun = false;
+	// GEAR-MODELS-20261115: the coal is the Gear20261122 cigarette's Ember slot (Coal its instance; the piece then only holds the light)
+	bool bCoalGear = false;
 	void StepEmber(double Dt, double Burn);
 	double Now() const;
 	void BuildGear();

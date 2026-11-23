@@ -6,6 +6,7 @@
 #include "S47FarmHouseV2.h"
 #include "S47FarmBuildings.h"
 #include "S47SaroSeam.h"
+#include "S47StationSeam.h"
 #include "S47SaroSite.h"
 #include "S47EastWing.h"
 #include "S47FarmWorld.h"
@@ -849,6 +850,8 @@ void US47World::EnsureLegs()
 		Legs[TEXT("saro")].Area->Obstacles.Num(), Legs[TEXT("road")].Area->Obstacles.Num(), Legs[TEXT("station01")].Area->Obstacles.Num(), Legs[TEXT("roswell")].Area->Obstacles.Num(),
 		D.IsValid() ? TEXT("") : TEXT(" (no drive data in the export)"));
 	for (const TCHAR* P : TRUCKS) ParkAt(P);
+	// WORLD-01: the apron over the trench round the road's piece at STATION 01, before anything stands or drives there
+	S47StationSeam::Ensure(W);
 }
 
 FS47Truck* US47World::TruckOf(const FString& Id) const
