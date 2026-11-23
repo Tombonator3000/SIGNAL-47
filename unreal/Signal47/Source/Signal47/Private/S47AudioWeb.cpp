@@ -6,6 +6,7 @@
 #include "Sound/SoundBase.h"
 
 #include "S47Ambience.h"
+#include "S47DogReal.h"
 #include "S47SignalVoice.h"
 #include "S47UiSound.h"
 
@@ -97,6 +98,8 @@ TSharedRef<FS47PannerNode> US47Audio::Panner(const FVector& Pos, double Ref, TSh
 FS47Play US47Audio::Sfx(const FString& Name, const FS47Sound& O)
 {
 	TSharedPtr<FS47AudioBuffer> B = Buf.FindRef(Name);
+	// DOG-REAL-20261123: dog0 and dog1 are real recordings (s47.audio.DogReal 0: the old synthesised pair)
+	if (Name.Len() == 4 && Name.StartsWith(TEXT("dog"))) if (TSharedPtr<FS47AudioBuffer> Real = S47DogReal::For(Buf, Name)) B = Real;
 	// FREE-SFX-20261117: metalTap, which no index has (it fell silent), is a recorded tap on metal (Raw/night/metaltap<n>, Freesound 364785, CC0)
 	if (!B.IsValid() && Name == TEXT("metalTap")) B = FS47Ambience::NightClip(TEXT("metaltap"));
 	// and a night:<prefix> name (Recorded) resolves on its own, also from a tape saved before a load (FS47Tape replays the names it heard);
