@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "note": "PCG-CALICHE-20261123: the town tools' style table. Map fields kind (roads), surface (lots), wall/kind (terraces, walls) and style (buildings) look up here. Generic descriptive names only: no real places, people or brands. Lengths in metres. Module paths are under /Game/Free/TownKit (own or free and lawful); every tool falls back to boxes when a module is missing. Facade modules: Corner, Wall, Win, Door, Buttress (buttress_w wide, its foot buttress_out out of the face).",
+  "note": "PCG-CALICHE-20261123: the town tools' style table. Map fields kind (roads), surface (lots), wall/kind (terraces, walls) and style (buildings) look up here. Generic descriptive names only: no real places, people or brands. Lengths in metres. Module paths are under /Game/Free/TownKit (own or free and lawful); every tool falls back to boxes when a module is missing. Roads: \"material\" (the own kit), else \"fallback_material\" (a surface the game already ships, under /Game/CalicheStreet), else the Fab scans, else the web's lit material in \"colour\" (S47TownRoad MaterialFor). Facade modules: Corner, Wall, Win, Door, Buttress (buttress_w wide, its foot buttress_out out of the face).",
   "roads": {
-    "gravel":   {"material": "/Game/Free/TownKit/M_TK_Gravel", "max_grade": 0.12, "crown": 0.06, "rut_depth": 0.04, "shoulder_material": "/Game/Free/TownKit/M_TK_Soil", "colour": "#9c8a70"},
-    "dirt":     {"material": "/Game/Free/TownKit/M_TK_Soil", "max_grade": 0.15, "crown": 0.03, "rut_depth": 0.07, "colour": "#8a7458"},
-    "packed":   {"material": "/Game/Free/TownKit/M_TK_Packed", "max_grade": 0.10, "crown": 0.04, "rut_depth": 0.02, "colour": "#a39276"},
-    "asphalt":  {"material": "/Game/Free/TownKit/M_TK_AsphaltOld", "max_grade": 0.08, "crown": 0.08, "rut_depth": 0.0, "curb_module": "/Game/Free/TownKit/SM_TK_CurbConcrete", "colour": "#4a4744"}
+    "gravel":   {"material": "/Game/Free/TownKit/M_TK_Gravel", "fallback_material": "/Game/CalicheStreet/Ground/Materials/M_CS_PeaGravel.M_CS_PeaGravel", "max_grade": 0.12, "crown": 0.06, "rut_depth": 0.04, "shoulder_material": "/Game/Free/TownKit/M_TK_Soil", "colour": "#9c8a70"},
+    "dirt":     {"material": "/Game/Free/TownKit/M_TK_Soil", "fallback_material": "/Game/CalicheStreet/Ground/Materials/M_CS_CalicheSoil.M_CS_CalicheSoil", "max_grade": 0.15, "crown": 0.03, "rut_depth": 0.07, "colour": "#8a7458"},
+    "packed":   {"material": "/Game/Free/TownKit/M_TK_Packed", "fallback_material": "/Game/CalicheStreet/Ground/Materials/M_CS_CompactedUse.M_CS_CompactedUse", "max_grade": 0.10, "crown": 0.04, "rut_depth": 0.02, "colour": "#a39276"},
+    "asphalt":  {"material": "/Game/Free/TownKit/M_TK_AsphaltOld", "fallback_material": "/Game/CalicheStreet/Ground/Materials/M_CS_OldAsphalt.M_CS_OldAsphalt", "max_grade": 0.08, "crown": 0.08, "rut_depth": 0.0, "curb_module": "/Game/Free/TownKit/SM_TK_CurbConcrete", "colour": "#4a4744"}
   },
   "surfaces": {
     "gravel":   {"material": "/Game/Free/TownKit/M_TK_Gravel", "pad_lip": 0.05, "colour": "#9c8a70"},

@@ -3,11 +3,14 @@
 #include "S47Fab1116.h"
 #include "S47Fab1123.h"
 #include "S47Three.h"
+#include "S47TownWalls.h"
 #include "S47Web.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include "StaticMeshResources.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRoad, Log, All);
@@ -139,15 +142,38 @@ namespace
 		if (Style) { C.R = float(Style->N(TEXT("r"), C.R)); C.G = float(Style->N(TEXT("g"), C.G)); C.B = float(Style->N(TEXT("b"), C.B)); }
 		return C;
 	}
-	UMaterialInterface* MaterialFor(const FS47MapStyle* Style, const FString& Surface)
+	// A material path from styles.json, "/Game/A/M_B" or "/Game/A/M_B.M_B": loaded only when this build has the package (a missing one is
+	// no warning and no hitch; the next choice is taken).
+	UMaterialInterface* LoadMaterial(const FString& In)
 	{
-		const FString Path = Style ? Style->T(TEXT("material")) : FString();
-		if (!Path.IsEmpty())
+		FString Path = In.TrimStartAndEnd(), Pkg, Obj;
+		if (Path.IsEmpty() || !Path.StartsWith(TEXT("/"))) return nullptr;
+		if (Path.Split(TEXT("."), &Pkg, &Obj)) { if (Obj.IsEmpty()) return nullptr; }
+		else { Pkg = Path; Path += TEXT(".") + FPackageName::GetShortName(Pkg); }
+		if (!FPackageName::IsValidLongPackageName(Pkg) || !FPackageName::DoesPackageExist(Pkg)) return nullptr;
+		return LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");   // the web's own lit material: always in the build
+	// The road's surface, the first of: the style's "material", its "fallback_material", the Fab scans (asphalt: S47Fab1116's lot
+	// asphalt; else S47Fab1123's stock mud; both only where Content/Licensed has them), and last the web's lit material in the style's
+	// "colour" (it is always there, so a map road is never without a surface). Used: which one, for the log.
+	UMaterialInterface* MaterialFor(AS47Web* Web, const FS47MapStyle* Style, const FString& Surface, FString& Used)
+	{
+		for (const TCHAR* Key : { TEXT("material"), TEXT("fallback_material") })
 		{
-			if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet)) return M;
+			const FString Path = Style ? Style->T(Key) : FString();
+			if (UMaterialInterface* M = LoadMaterial(Path)) { Used = Path; return M; }
 		}
-		UMaterialInterface* M = Surface == TEXT("asphalt") ? S47Fab1116::LotAsphalt() : S47Fab1123::Material(S47Fab1123::EMat::StockMud);
-		return M;   // may be null: the road then has walk data and ground but no ribbon (logged)
+		if (UMaterialInterface* M = Surface == TEXT("asphalt") ? S47Fab1116::LotAsphalt() : S47Fab1123::Material(S47Fab1123::EMat::StockMud)) { Used = M->GetPathName(); return M; }
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, LitPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Base) return nullptr;   // the road then has walk data and ground but no ribbon (logged)
+		Used = FString(LitPath) + TEXT(" (colour)");
+		UMaterialInstanceDynamic* D = Web ? UMaterialInstanceDynamic::Create(Base, Web) : nullptr;
+		if (!D) return Base;
+		const uint32 Def = Surface == TEXT("asphalt") ? 0x4a4744u : Surface == TEXT("dirt") ? 0x8a7458u : 0x9c8a70u;
+		D->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(S47TownKit::StyleColour(Style, TEXT("colour"), Def)));
+		D->SetScalarParameterValue(TEXT("Roughness"), .95f); D->SetScalarParameterValue(TEXT("NativeLighting"), 1);
+		return D;
 	}
 }
 
@@ -359,7 +385,9 @@ namespace
 			// ---- the ribbon (the land under it read before this road's own pads are put on it: the baked ground is what shows) ----
 			if (bMesh && Web && Parent >= 0)
 			{
-				UMaterialInterface* Material = MaterialFor(Style, Surface);
+				FString Used;
+				UMaterialInterface* Material = MaterialFor(Web, Style, Surface, Used);
+				UE_LOG(LogS47TownRoad, Display, TEXT("S47 TOWNROAD: %s road %s (%s): material %s"), *Place, *Road.Id, *Surface, Material ? *Used : TEXT("none (no ribbon)"));
 				if (!Material) Plan.Note(FString::Printf(TEXT("road %s: no material for %s (road is without a ribbon)"), *Road.Id, *Surface));
 				else
 				{
