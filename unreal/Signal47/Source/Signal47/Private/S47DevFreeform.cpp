@@ -202,7 +202,9 @@ void FS47DevFreeform::Go(const FStage& Stage,TFunction<void()> Then)
  const auto Stand=[this,Stage,Then]
  {
   // A moment for the scene and the floor under the new place. The next line of the menu's own work sees it standing there.
-  if(Stage.Where&&M->Player){const FVector2D At=Stage.Where();M->Player->Place(At.X,At.Y,Stage.Yaw);M->Player->Pitch=Stage.Pitch;}
+  // (STATION 01 has no floor of its own for the walker: on its pad and in its hut the ray goes down from the last floor, which may be
+  // another area's 2 m lower. SURVEY-01: from over the station's land instead.)
+  if(Stage.Where&&M->Player){const FVector2D At=Stage.Where();if(Stage.Area==TEXT("station01"))M->Player->FloorY=S47Legs::StationGroundAt(At.X,At.Y)+.5;M->Player->Place(At.X,At.Y,Stage.Yaw);M->Player->Pitch=Stage.Pitch;}
   After(.35,Then);
  };
  if(!Stage.Area.IsEmpty()&&M->Web->Area()!=Stage.Area)

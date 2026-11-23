@@ -1,5 +1,6 @@
 #include "S47Legs.h"
 #include "S47SaroSeam.h"
+#include "S47StationSeam.h"
 #include "S47Web.h"
 #include "S47FarmWorld.h"
 #include "S47GroundCover.h"
@@ -155,6 +156,8 @@ double StationGroundAt(double X, double Z)
 	const FVector O = ORIGINS(TEXT("station01"));
 	return O.Y + StationTerrain().Surface(X - O.X, Z - O.Z);
 }
+
+const TArray<double>& StationGridAxis() { return StationTerrain().Xs; }
 
 double SaroFloorAt(double X, double Z)
 {
@@ -419,6 +422,10 @@ double FS47StationDrive::Height(double X, double Z) const
 {
 	const double Lx = X - O.X, Lz = Z - O.Z;
 	const FXZ R = StationToRoad(Lx, Lz);
+	// WORLD-01: over the trench between the road's piece and the station's own land, what the apron draws there (S47StationSeam),
+	// not the sunk land under it; the track's gravel across it stays the track's.
+	double Seam = 0;
+	if (S47StationSeam::FloorAt(X, Z, Seam) && !(TrackNearest(R.X, R.Z).D < 4 && Lz > STATION_PAD.MaxZ)) return Seam;
 	if (InRect(STATION_PATCH, R.X, R.Z) || (TrackNearest(R.X, R.Z).D < 4 && Lz > STATION_PAD.MaxZ)) return O.Y + SurfaceY(R.X, R.Z) + STATION_DY() - StationBend(R.X, R.Z);
 	return S47Legs::StationGroundAt(X, Z);
 }

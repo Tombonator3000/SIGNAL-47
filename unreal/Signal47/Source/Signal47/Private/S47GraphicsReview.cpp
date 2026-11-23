@@ -464,6 +464,10 @@ void Tick(AS47Web* W, float Dt)
    const FVector Origin = S47Legs::ORIGINS(TEXT("road"));
    M->Player->FloorY = Origin.Y + S47RoadTerrain::SurfaceY(V.X - Origin.X, V.Z - Origin.Z);
   }
+  // SURVEY-01: STATION 01 gives the walker no floor of its own (World.enter sets none): on its pad and in its hut the floor is found
+  // by a short ray down from the last one, and the last one was the previous view's. After motel-rear (2 m lower) the eye stood
+  // 1.9 m under the pad (fab-world-pairs, 19 Nov: station floor -2.039, the same as motel-rear's): the picture was two dark planes.
+  if (FString(V.Area) == TEXT("station01")) M->Player->FloorY = S47Legs::StationGroundAt(X, Z) + .5;
   M->Player->Place(X, Z, Yaw); M->Player->Pitch = Pitch;
   if (bMoth) {
    // The lens Drop metres under the lamp's centre, looking straight at it.

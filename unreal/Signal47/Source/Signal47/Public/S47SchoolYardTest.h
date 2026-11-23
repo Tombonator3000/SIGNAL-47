@@ -18,8 +18,11 @@ public:
 private:
  US47Main* M=nullptr;
  bool bEnabled=false,bDone=false,bShotSwing=false,bShotBell=false,bShotFar=false,bShotNear=false;
+ // SCHOOL-STAGE7-20261122: one of them drawn on screen at any time of the visit; the lamp's cell put back once after the gear's roll took it
+ bool bSawSmall=false,bLampRefilled=false;
  int32 Stage=0,Checks=0,Night=9;
- double Started=0,At=0,NearestM=1e9,FarShotM=0,NearShotM=0;
+ // NearestM: the nearest a drawn one came (the player's distance on the ground); NearestOutM: the nearest any one came, drawn or not
+ double Started=0,At=0,NearestM=1e9,NearestOutM=1e9,FarShotM=0,NearShotM=0,ViewsSaid=0;
  FString Root,Place,LastPhase;
  TArray<FString> Phases;
  TArray<TSharedPtr<FJsonValue>> Evidence;
@@ -31,4 +34,6 @@ private:
  bool StandAt(double X,double Z,double LX,double LZ,double LY);
  void LookAt(const FVector& Target);
  void Lamp(bool bOn);
+ // SCHOOL-STAGE7-20261122: the lamp on, and a fresh cell in it if the gear's roll near the visit (S47Outfit) burnt it out.
+ void KeepLampLit();
 };

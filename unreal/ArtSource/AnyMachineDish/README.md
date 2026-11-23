@@ -17,7 +17,7 @@ Mål i meter, Blender Z opp, +Y er nord (dit parabolen peker ved asimut 0 og lav
 | `SM_AnyDish_Base` | 0, står stille | bakken, midt under | betongfot 1,70 × 1,70 × 0,30, stålplate med åtte ankerbolter, dreiesokkel med åtte knær, asimutdrev (girkasse, motor med brems, tannhjul opp i kransen, sveivhylse), endebryter, kabelrør ut av sokkelen og ned i bakken |
 | `SM_AnyDish_Azimuth` | 1, dreier Rz(−asimut) | aksen, 0,62 over bakken | tannkrans (36 tenner), åttekantet søyle med stivere, dreieskive, gaffel (V-armer, tverrbjelke med blank nummerplate, stolper, to lagerhus som akselen går gjennom), elevasjonsdrev øst (brakett, girkasse, tannhjul, motor med kjøleribber og brems, sveivhylse, to endebrytere), leider med bur bak (−Y), grå koblingsboks med dør, hengsler og lås, rør ned i sokkelen, signalkabel fra akselenden ned til boksen |
 | `SM_AnyDish_Elevation` | 2, vipper Rx(−(90−elevasjon)) | elevasjonsakselen, 2,62 over bakken | aksel, endedeksel med kabelgjennomføring, klemmer, vugge og navplate, tannsektor (18 tenner, −100° til +15°) |
-| `SM_AnyDish_Dish` | 2, som over | som over | reflektor 4,0 m (f/D 0,38, toppunkt 0,55 foran akselen), rullet kant med 24 bolter, 16 ribber og en ringribbe bak, nav med boltsirkel, matehorn med krage, tre stag, LNA-boks, rød lampe på toppen (spillets varsellys), koaksialkabel ned staget og langs en ribbe til navet |
+| `SM_AnyDish_Dish` | 2, som over | som over | reflektor 4,0 m (f/D 0,38, toppunkt 0,55 foran akselen), rullet kant med 24 bolter, 16 ribber og en ringribbe bak (3 og 6 mm inn i panelet), nav med boltsirkel, matehorn med krage, tre stag, LNA-boks, rød lampe på toppen (spillets varsellys), koaksialkabel ned staget og langs en ribbe til navet |
 
 I hvileposisjonen (asimut 0, elevasjon 90) åpner reflektoren seg mot +Z. Lavere elevasjon vipper den mot +Y. Det er spillets egne rotasjoner (`AS47Web::DrawDishes`) gjennom den målte FBX-løypa: Blender (x, y, z) m blir UE (x, −y, z) cm, og three (x, y, z) blir UE (x, z, y).
 
@@ -30,12 +30,12 @@ Detaljer under ca. 8 mm finnes bare i normalkartet: nagler og skjøter på panel
 | Base | 1 132 | 436 |
 | Azimuth | 2 292 | 916 |
 | Elevation | 704 | 280 |
-| Dish | 4 112 | 1 644 |
-| **Per antenne** | **8 240** | **3 276 (39,8 %)** |
+| Dish | 4 368 | 1 746 |
+| **Per antenne** | **8 496** | **3 378 (39,8 %)** |
 
-- Budsjett: under 12 000 trekanter per antenne, LOD1 rundt 40 %. Alle 27 på LOD0 er 222 480 trekanter; LOD1 tar over ved skjermstørrelse 0,15.
+- Budsjett: under 12 000 trekanter per antenne, LOD1 rundt 40 %. Alle 27 på LOD0 er 229 392 trekanter; LOD1 tar over ved skjermstørrelse 0,15.
 - Mål: reflektor 4,0 m (4,08 m over den rullede kanten), betongfot 1,70 m, asimutlager 0,62 m, elevasjonsaksel 2,62 m, lampetopp 2,47 m ut langs siktelinjen (5,09 m over bakken ved elevasjon 90). Laveste kant ved elevasjon −5: 0,49 m over bakken.
-- Tekstur: to 2K-sett, 212 piksler/m på reflektorsettet og 245 piksler/m på mekanikken (UV-dekning 46 og 44 %).
+- Tekstur: to 2K-sett, 218 piksler/m på reflektorsettet og 244 piksler/m på mekanikken (UV-dekning 48 og 44 %).
 - Kollisjonssveip: 169 stillinger (elevasjon −5 til 90, asimut hver 30. grad), ingen deler gjennom hverandre.
 - FBX lest inn igjen i Blender: trekanter, mål under 1 mm, én materialplass og UV på alle åtte filer; asymmetrimerkene stemmer. Rapporter: `reports/build.json`, `reports/readback.json`, `exports/manifest.json`.
 
@@ -92,5 +92,8 @@ Ikke lest av riggen (verdt å se på ved 1): `S47Happenings.cpp` (et punkt 18 m 
 
 - Kollisjonssveip: elevasjon −5 til 90 og asimut hver 30. grad, ingen deler gjennom hverandre.
 - FBX lest inn igjen: trekanter, mål (under 1 mm), én materialplass, UV, og asymmetrimerker (lampen øverst ved hvile, motoren øst, leideren bak).
+- Asset-QA (`blender-skills/scripts/run_qa.py`, lokalt med `--factory-startup` gjennom `q.py`): før 3. runde 50 z-fight-par i Azimuth, 16 i Base og 18 «flytende» deler på Dish (og på LOD1: 8 par og 2 løse biter i Azimuth, 4 skjulte løse biter i Azimuth og Base); etter: ingen z-fighting og ingen løse eller skjulte løse deler i noen av de åtte FBX-ene. Rapporter i `~/scratch-bm/anymachine-dish/qa/` (`before`, `after`, `after_mirror`).
+- Tredje runde (22. nov.) etter QA: lagerendene og kappen på gaffelørene lå i samme plan (flimmer på ørene sett fra siden), kappen er nå 5 mm smalere i hver ende; røret og pakkboksen under koblingsboksen og knærne og bunnen av dreiesokkelen lå i samme plan, de starter nå inne i boksen og platen. De 24 kantboltene stod 2–3 mm ut fra kanten og sitter nå 4 mm inn i den (9 mm ute). Ribbene, ringribba og navet fulgte den ideelle parabolen, ikke de flate panelene: ringribba hang 6–8 mm under panelene hele veien rundt, ribbene 4 mm ved hver stasjon, og navets flate topp kom 3 mm gjennom reflektorflaten midt på. Nå følger de den fasetterte baksiden 3 mm (ribber) og 6 mm (ringribbe, nav) inn i det 12 mm tykke panelet, og koaksialkabelen ligger inntil ribba. LOD1-decimeringen løsnet tre småting: døra på koblingsboksen (en løs flis 4 mm fra boksen) er nå bare med på LOD0, leiderens avstandsstykker griper rundt vangene i stedet for å møte dem flate mot flate, og kabelrøret fra sokkelen starter 4 cm inne i den. Ingen mål, dreiepunkter eller asymmetrimerker er endret.
+- Gjenstående QA-meldinger er falske alarmer: z-fight mellom LOD0 og LOD1 (de ligger oppå hverandre i `.blend`-fila), «laveste punkt» per FBX (origo er dreiepunktene, og kabelrøret går 0,2 m ned i bakken), skjulte rygg-mot-rygg-flater mot platen og boksene (bare advarsel), og «missing texture file» når FBX-ene leses inn der de ligger (FBX-en lagrer en absolutt sti som Blenders importør leser som relativ; Unreal-importen tar teksturene fra manifestet med `import_textures` av).
 - Andre runde (22. nov.) etter sammenligningen med arket: tydeligere slitasje (støv i bunnen av skåla, skitt i skjøtene, rust rundt naglene, regnstriper, flekker i betongen) og bredere gaffelører under lagrene.
 - Gjenstår til neste runde, etter at Tom har sett den i spillet: nummer per antenne (dekal eller egendata per instans, i dag er skiltet blankt), kraftigere søyle og nav som på arket, nærbildene fra close1–3 (smørenipler, jordingsstropp, kabelsløyfe), og en kritiker i spillet.

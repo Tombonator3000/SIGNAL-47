@@ -6,6 +6,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47Json.h"
 #include "S47Main.h"
+#include "S47StationSeam.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47Yard.h"
@@ -294,6 +295,8 @@ void US47Station::Tick(float DeltaTime)
 	T += DeltaTime;
 	// world.setStoryPlaces: the walk gap open from chapter three on
 	SetWalkGate(M->IsFreeform() || (StationOpen && StationOpen()));
+	// WORLD-01: the apron over the trench by the gate follows the ground's material and s47.StationSeam (nothing allocated)
+	S47StationSeam::Sync(M->Web);
 	// World.update: if (this.area === 'station01') this.site?.update(dt, t)
 	if (M->Web && M->Web->Area() == TEXT("station01")) Update(DeltaTime, T);
 }
