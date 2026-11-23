@@ -397,8 +397,9 @@ def recover(stem):
             require('the mesh set aside by an earlier run back in ' + final, E.rename_asset(aside, final))
         elif there.get_path_name().split('.')[0] == final:
             E.delete_asset(aside)   # (the new one got in; only the old copy's delete was cut short)
-        else:   # (a redirector in Meshes to the copy set aside: left for a person to look at, nothing deleted)
-            require('a mesh, not a redirector, in ' + final, False, there.get_path_name())
+        else:   # (a redirector in Meshes to the copy set aside: the redirector goes, the old mesh back in its place)
+            require('the redirector in ' + final + ' cleared', E.delete_asset(final))
+            require('the mesh set aside by an earlier run back in ' + final, E.rename_asset(aside, final))
     if E.does_asset_exist(staged):
         require('an earlier run\'s unchecked ' + staged + ' cleared', E.delete_asset(staged))
 
@@ -409,7 +410,13 @@ def settle(stem):
     final, aside, staged = DEST + '/Meshes/' + stem, ASIDE + '/' + stem, INCOMING + '/' + stem
     had = E.does_asset_exist(final)
     if had:
-        require('what stood in ' + final + ' set aside', E.rename_asset(final, aside) and not E.does_asset_exist(final))
+        require('what stood in ' + final + ' set aside', E.rename_asset(final, aside))
+        if E.does_asset_exist(final):
+            # a redirector left behind by the rename (the old mesh had referencers): it goes, so the new one can take the name;
+            # if anything else stands there, the old mesh goes back and the step fails
+            if not (E.load_asset(final) is not None and E.load_asset(final).get_path_name().split('.')[0] != final and E.delete_asset(final)):
+                back = not E.does_asset_exist(final) and E.rename_asset(aside, final)
+                require('what stood in ' + final + ' set aside', False, {'before': 'back in place' if back else 'left at ' + aside})
     if not E.rename_asset(staged, final):
         back = had and E.rename_asset(aside, final)
         require('the new mesh into ' + final, False, {'before': 'back in place' if back else ('left at ' + aside + ' (the next run puts it back)' if had else 'none')})
