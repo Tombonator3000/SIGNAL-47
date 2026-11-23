@@ -1,6 +1,7 @@
 #include "S47CalicheAccess.h"
 #include "S47GasBayDoor.h"
 #include "S47Convent.h"
+#include "S47CemeteryV2.h"
 #include "S47CalicheNewHomes.h"
 #include "S47TownRemodel.h"
 #include "S47TownDay.h"
@@ -93,6 +94,14 @@ bool MoveNearestDoor(const FVector& At,double Range)
   FVector P,Normal;if(C)P=S47Three::ToThree(C->GetComponentLocation());else if(!DoorAt(R.Id,P,Normal))continue;
   const double D=FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(At.X,At.Z));
   if(D<Near&&D>1.4){Near=D;Best=&R;}
+ }
+ // CHURCH-CEMETERY-20261113 (s47.place.CemeteryGateByItself): the cemetery's gate is one of the town's doors here too: shut, within reach
+ // and nearer than any room's, it swings open by itself, slowly
+ FVector Gate;
+ if(S47CemeteryV2::GateShut(Gate))
+ {
+  const double D=FVector2D::Distance(FVector2D(Gate.X,Gate.Z),FVector2D(At.X,At.Z));
+  if(D<Near&&D>1.4){S47CemeteryV2::OpenByItself();return true;}
  }
  return Best&&UseDoor(Best->Id);
 }
@@ -382,7 +391,7 @@ void Update()
 }
 void Save(const S47J::FObj& State)
 {
- if(!State)return;auto Doors=S47J::New();for(const FRoom& R:Rooms)S47J::Set(Doors,*R.Id,R.bOpen);for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})S47J::Set(Doors,Door,Find(Door)?IsOpen(Door):AS47Props::IsDoorOpen(Door)); /* (TOWN-REMODEL-20261118: the rebuilt station's room answers for radioLobbyDoor while it stands, so a save made with it does not shut the old lobby) */S47J::Set(Doors,TEXT("gasBay"),S47GasBayDoor::IsOpen());S47J::Set(Doors,TEXT("churchBack"),S47Convent::BackOpen());S47J::Set(State,TEXT("calicheAccessDoors"),Doors);
+ if(!State)return;auto Doors=S47J::New();for(const FRoom& R:Rooms)S47J::Set(Doors,*R.Id,R.bOpen);for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})S47J::Set(Doors,Door,Find(Door)?IsOpen(Door):AS47Props::IsDoorOpen(Door)); /* (TOWN-REMODEL-20261118: the rebuilt station's room answers for radioLobbyDoor while it stands, so a save made with it does not shut the old lobby) */S47J::Set(Doors,TEXT("gasBay"),S47GasBayDoor::IsOpen());S47J::Set(Doors,TEXT("churchBack"),S47Convent::BackOpen());S47J::Set(Doors,TEXT("cemeteryGate"),S47CemeteryV2::GateOpen());S47J::Set(State,TEXT("calicheAccessDoors"),Doors);
  S47TownRemodel::Save(State); // TOWN-REMODEL-20261118: the rebuilt buildings' other doors
 }
 void Restore(const S47J::FObj& State)
@@ -391,6 +400,7 @@ void Restore(const S47J::FObj& State)
  for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})if(AS47Props::IsDoorOpen(Door)!=S47J::Bool(Doors,Door,true))AS47Props::UseDoor(Door);
  S47GasBayDoor::SetOpen(S47J::Bool(Doors,TEXT("gasBay"),false),true); // (a new game's, and an old save's: shut)
  S47Convent::SetBackOpen(S47J::Bool(Doors,TEXT("churchBack"),false),true); // (CHURCH-COLONIAL-20261113: the sacristy's back door, shut in a new game)
+ S47CemeteryV2::SetGateOpen(S47J::Bool(Doors,TEXT("cemeteryGate"),false),true); // (CHURCH-CEMETERY-20261113: the cemetery's gate, shut in a new game and in an older save)
  S47TownRemodel::Restore(State);
 }
 
