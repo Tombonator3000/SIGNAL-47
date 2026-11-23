@@ -10,9 +10,9 @@
 
 namespace S47GrangePlan
 {
-	// A plan point (cm) in the site's metres (x east, z south): grange_plan.site_xz (the front wall, plan X 1800, at site x 12; the
-	// door's axis, plan Y 450, on site z 0).
-	inline FVector2D SiteXZ(double PlanX, double PlanY) { return FVector2D(PlanX * .01 - 6.0, 4.5 - PlanY * .01); }
+	// A plan point (cm) in the site's metres (x east, z south): grange_plan.site_xz (the front wall, plan X 2100, at site x 12; the
+	// door's axis, plan Y 390, on site z 0; round 3, 23 Nov: the hall grew 3 m backward and is 7.8 m wide, the front stays put).
+	inline FVector2D SiteXZ(double PlanX, double PlanY) { return FVector2D(PlanX * .01 - 9.0, 3.9 - PlanY * .01); }
 	constexpr double Yard = -.75;   // the land at the steps' feet, metres over the hall floor (Z_GRADE)
 
 	// A room: its box (plan cm) and its floor (metres over the hall floor). Every one is a room to investigate with two ways out.
