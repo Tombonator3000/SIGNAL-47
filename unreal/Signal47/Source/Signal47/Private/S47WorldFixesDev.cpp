@@ -2,6 +2,7 @@
 #include "S47DevEvents.h"
 #include "S47EconFollow.h"
 #include "S47Fab1123.h"
+#include "S47Fab1123B.h"
 #include "S47FarmWorld.h"
 #include "S47FreeformTerrain.h"
 #include "S47Main.h"
@@ -117,6 +118,8 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 		if (FS47RouteNature* R = FS47RouteNature::Live()) { R->DevBefore(false); R->DevRayTracing(true); }
 		S47TerrainOwned::DevBefore(false);
 		S47Fab1123::DevBefore(false);
+		S47Fab1123B::DevBefore(false);
+		S47Fab1123B::DevPump(false);
 		if (M && M->Player && SavedFov > 0) { M->Player->Fov = SavedFov; SavedFov = -1; }
 	};
 	// A picture with this name, in a sweep only (its own directory).
@@ -563,5 +566,113 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 		S47Fab1123::Report(Lines);
 		Fab23Report(TEXT("report"), true);
 		Tell(true, Lines.IsEmpty() ? FString(TEXT("FAB 23 Nov")) : Lines[0], 10);
+	});
+	// ---- FAB 23 Nov B (M6): Tom's Megascans of 23 November, list B (S47Fab1123B.h): the office kit and the dressing where each stands,
+	// now and as before (S47Fab1123B::DevBefore, as s47.look.Fab1123B 0, given back after), and the gas station's pump: the FAB pump
+	// (S47Fab1123B::DevPump, whatever s47.look.Fab1123Pump says) and Tom's Tripo pump. -S47DevSweep=dir "-S47DevSweepGroup=FAB 23 Nov B (M6)"
+	// takes them all in turn, fab23b-<line>-<now|before>-<wide|close>.png. Nothing here is saved. Places in three-space metres from the
+	// buildings' contracts (Config/TownRemodel: three = root + (bx, bz, -by); the sheriff's root 7984, 7.19, 2106, the Feed & Seed's
+	// 7985, 11.33, 2202).
+	static const TCHAR* const Fab23B = TEXT("FAB 23 Nov B (M6)");
+	const auto Fab23BReport = [](const FString& What)
+	{
+		TArray<FString> Report;
+		S47Fab1123B::Report(Report);
+		for (const FString& Line : Report) UE_LOG(LogS47WorldFixes, Display, TEXT("S47: FAB 23 Nov B %s: %s"), *What, *Line);
+	};
+	const auto Fab23BSteps = [Steps, Zoom](const FString& N, TFunction<void()> Aim, float CloseDeg, TFunction<void()> Done)
+	{
+		Steps({
+			{ N + TEXT("-now-wide"), Aim },
+			{ N + TEXT("-now-close"), [Zoom, Aim, CloseDeg] { Zoom(CloseDeg); Aim(); } },
+			{ N + TEXT("-before-close"), [] { S47Fab1123B::DevBefore(true); } },
+			{ N + TEXT("-before-wide"), [Zoom] { Zoom(-1.f); } },
+			{ FString(), [] { S47Fab1123B::DevBefore(false); } },
+		}, Done);
+	};
+	// One line: stand at the feet (three x, z) in its area at its hour, look at the spot (three x, z; its height against the eye), the
+	// pictures now and before. The spots are the placements' own (Config/Props/fab1123b_*.json).
+	struct FB { const TCHAR* Name; const TCHAR* Label; const TCHAR* What; const TCHAR* Area; double Hour, FeetX, FeetZ, LookX, LookUp, LookZ; float Close; const TCHAR* Told; };
+	static const FB Lines23B[] = {
+		{ TEXT("fab23b-dispatch"), TEXT("Sheriff's dispatch: chair, fan, cable (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's dispatch room, looking at the spare chair by the north wall, the fan on the credenza and the cable by the radio rack: now and as before"),
+			TEXT("diner"), 11, 7981.6, 2110.3, 7977.5, -1.0, 2111.5, 40.f, TEXT("the sheriff's dispatch: a spare chair, the fan on the credenza, a radio cable by the rack") },
+		{ TEXT("fab23b-lobby"), TEXT("Sheriff's lobby: lamp, files, map roll, calendar (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's lobby, looking at the clerk desk and the file cabinets behind it: now and as before"),
+			TEXT("diner"), 11, 7982.4, 2101.6, 7978.9, -.7, 2100.0, 30.f, TEXT("the sheriff's lobby: a jointed lamp and files on the clerk desk, a map roll and a calendar block on the cabinets") },
+		{ TEXT("fab23b-corridor"), TEXT("Sheriff's corridor: pinboard (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's corridor, looking at the felt pinboard on its north wall: now and as before"),
+			TEXT("diner"), 11, 7972.0, 2106.6, 7970.45, -.2, 2104.7, 30.f, TEXT("the sheriff's corridor: a felt pinboard between the store shelf and the records door") },
+		{ TEXT("fab23b-radiator"), TEXT("Sheriff's corridor: radiator (FAB 23 Nov B)"), TEXT("11:00 in the sheriff's corridor, looking east at the radiator under the street window: now and as before"),
+			TEXT("diner"), 11, 7980.6, 2106.2, 7983.58, -1.2, 2106.55, 30.f, TEXT("the sheriff's corridor: a cast-iron radiator under the street window") },
+		{ TEXT("fab23b-sheriff-front"), TEXT("Sheriff's front: trash can, call box (FAB 23 Nov B)"), TEXT("11:00 on the street in front of the sheriff's, looking at the stoop and the fire alarm call box: now and as before"),
+			TEXT("diner"), 11, 7994.5, 2104.0, 7988.0, -1.0, 2099.5, 35.f, TEXT("the sheriff's front: a trash can on the stoop, a fire alarm call box on the sidewalk") },
+		{ TEXT("fab23b-sheriff-yard"), TEXT("Sheriff's back yard: tarp (FAB 23 Nov B)"), TEXT("16:00 in the sheriff's back yard, looking at the tarp on the ground: now and as before"),
+			TEXT("diner"), 16, 7966.0, 2109.0, 7966.0, -1.6, 2113.2, 40.f, TEXT("the sheriff's back yard: a wrinkled tarp spread on the ground") },
+		{ TEXT("fab23b-feed-office"), TEXT("Feed & Seed office: radiator, chair (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's office, looking at the radiator under the north window and the chair by the street wall: now and as before"),
+			TEXT("diner"), 11, 7982.0, 2202.0, 7983.0, -.9, 2198.8, 40.f, TEXT("the Feed & Seed's office: a radiator under the window, a visitor's chair") },
+		{ TEXT("fab23b-feed-packing"), TEXT("Feed & Seed packing table: toolbox, tools, spool (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's packing room, looking at the packing table: now and as before"),
+			TEXT("diner"), 11, 7977.0, 2200.6, 7977.0, -.7, 2198.65, 35.f, TEXT("the Feed & Seed's packing table: a toolbox, hand tools laid out, a spool of wire") },
+		{ TEXT("fab23b-feed-store"), TEXT("Feed & Seed store and bay: cement, cable (FAB 23 Nov B)"), TEXT("11:00 in the Feed & Seed's store, looking at the cement sacks in the corner by the shop door: now and as before"),
+			TEXT("diner"), 11, 7973.4, 2211.8, 7974.45, -1.2, 2213.3, 35.f, TEXT("the Feed & Seed's store: cement sacks in the corner (the power cable is on the bay's pallets)") },
+		{ TEXT("fab23b-feed-front"), TEXT("Feed & Seed front: mailbox, newspaper, can (FAB 23 Nov B)"), TEXT("11:00 on the street in front of the Feed & Seed, looking at the collection mailbox and the veranda: now and as before"),
+			TEXT("diner"), 11, 7992.0, 2204.0, 7987.5, -.8, 2202.0, 35.f, TEXT("the Feed & Seed's front: a blue collection mailbox, a newspaper and a can on the veranda") },
+		{ TEXT("fab23b-feed-back"), TEXT("Feed & Seed back wall: electrical box (FAB 23 Nov B)"), TEXT("16:00 behind the Feed & Seed, looking at the electrical box on the store's back wall: now and as before"),
+			TEXT("diner"), 16, 7961.5, 2207.0, 7965.0, -.3, 2208.5, 30.f, TEXT("the Feed & Seed's back wall: an electrical box north of the back door") },
+		{ TEXT("fab23b-substation"), TEXT("Substation yard: electrical cabinet (FAB 23 Nov B)"), TEXT("11:00 outside the Caliche Junction substation, looking through the fence at the cabinet in its front-right corner: now and as before"),
+			TEXT("road"), 11, 7896.0, 523.4, 7897.97, -.6, 530.04, 30.f, TEXT("the substation: an old electrical cabinet inside the fence beside the HIGH VOLTAGE sign") },
+		{ TEXT("fab23b-gasback"), TEXT("Gas station's back: rusty wheel (FAB 23 Nov B)"), TEXT("16:00 behind the gas station, looking at the wheel on the ground: now and as before"),
+			TEXT("diner"), 16, 7968.5, 2075.5, 7970.8, -1.5, 2073.8, 35.f, TEXT("behind the gas station: a rusty wheel lying past the cone") },
+		{ TEXT("fab23b-saro"), TEXT("SARO corridor: pinboard (FAB 23 Nov B)"), TEXT("11:00 in SARO's corridor, looking at the felt pinboard on its north wall: now and as before"),
+			TEXT("saro"), 11, .45, 6.2, .45, -.2, 4.84, 30.f, TEXT("SARO's corridor: an empty felt pinboard opposite the bay") },
+	};
+	for (const FB& Line23B : Lines23B)
+	{
+		E.AddFreeform(Fab23B, Line23B.Label, Line23B.What, [this, Line23B, Fab23BSteps, Fab23BReport]
+		{
+			FStage S; S.From = Line23B.Hour; S.To = Line23B.Hour + .5; S.Area = Line23B.Area;
+			const FVector2D Feet(Line23B.FeetX, Line23B.FeetZ);
+			S.Where = [Feet] { return Feet; };
+			Go(S, [this, Line23B, Fab23BSteps, Fab23BReport]
+			{
+				// (the look's height against the eye over the floor the player stands on)
+				const auto Aim = [this, Line23B] { if (M && M->Player) AimAt(FVector(Line23B.LookX, M->Player->FloorY + M->Player->Eye + Line23B.LookUp, Line23B.LookZ)); };
+				Aim();
+				Fab23BSteps(Line23B.Name, Aim, Line23B.Close, [this, Line23B, Fab23BReport]
+				{
+					Fab23BReport(Line23B.Name);
+					Tell(true, FString::Printf(TEXT("FAB 23 Nov B: %s, now and as before (s47.look.Fab1123B 0)"), Line23B.Told), 9);
+				});
+			});
+		});
+	}
+	// The pump: the FAB pump (as with s47.look.Fab1123Pump 1) wide and close, then Tom's Tripo pump (the default) close and wide.
+	E.AddFreeform(Fab23B, TEXT("Gas station pump: FAB and Tom's Tripo pump (FAB 23 Nov B)"), TEXT("11:00 at the gas station's REGULAR pump, from its meters' side: the FAB pump (s47.look.Fab1123Pump 1), then Tom's Tripo pump (0, the default)"), [this, Steps, Zoom, Fab23BReport]
+	{
+		FVector Top;
+		if (!S47Fab1123B::PumpPoint(Top)) { Tell(false, TEXT("no Tripo pump found yet (the Freeform's parts are built at its start; the private pump not in this build)")); return; }
+		FStage S; S.From = 11; S.To = 11.5; S.Area = TEXT("diner");
+		const FVector2D Feet(Top.X + 3.2, Top.Z + 1.2);
+		S.Where = [Feet] { return Feet; };
+		Go(S, [this, Top, Steps, Zoom, Fab23BReport]
+		{
+			const auto Aim = [this, Top] { AimAt(FVector(Top.X, Top.Y - .5, Top.Z)); };
+			Aim();
+			Steps({
+				{ TEXT("fab23b-pump-fab-wide"), [Aim] { S47Fab1123B::DevPump(true); Aim(); } },
+				{ TEXT("fab23b-pump-fab-close"), [Zoom, Aim] { Zoom(30.f); Aim(); } },
+				{ TEXT("fab23b-pump-tripo-close"), [] { S47Fab1123B::DevPump(false); } },
+				{ TEXT("fab23b-pump-tripo-wide"), [Zoom] { Zoom(-1.f); } },
+				{ FString(), [] { S47Fab1123B::DevPump(false); } },
+			}, [this, Fab23BReport]
+			{
+				Fab23BReport(TEXT("pump"));
+				Tell(true, TEXT("FAB 23 Nov B: the gas station's pump, the FAB pump and then Tom's Tripo pump (s47.look.Fab1123Pump is 0 by default)"), 9);
+			});
+		});
+	});
+	E.AddFreeform(Fab23B, TEXT("FAB 23 Nov B: what is in this build"), TEXT("which of list B's meshes are here, which placements stand, and the pump (the list in LogS47WorldFixes)"), [this, Fab23BReport]
+	{
+		TArray<FString> Report;
+		S47Fab1123B::Report(Report);
+		Fab23BReport(TEXT("report"));
+		Tell(true, Report.IsEmpty() ? FString(TEXT("FAB 23 Nov B")) : Report[0], 10);
 	});
 }

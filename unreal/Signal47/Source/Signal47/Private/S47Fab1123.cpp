@@ -1,5 +1,6 @@
 #include "S47Fab1123.h"
 // FAB-1123: Tom's Fab/Megascans of 23 November 2026, list A (S47Fab1123.h has what and where).
+#include "S47Fab1123B.h"
 #include "S47PropCatalogue.h"
 #include "S47Props.h"
 #include "S47Web.h"
@@ -285,6 +286,7 @@ void S47Fab1123::Reconcile(AS47Web* W)
 	using namespace S47Fab1123Local;
 	UWorld* World = W ? W->GetWorld() : nullptr;
 	if (!World) return;
+	S47Fab1123B::Reconcile(W); // FAB-1123B (s47.look.Fab1123B, s47.look.Fab1123Pump): list B's pieces and the gas station's pump follow theirs
 	FState& S = State();
 	const bool bOn = On();
 	if (S.World.Get() != World)

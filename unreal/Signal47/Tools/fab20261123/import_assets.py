@@ -23,6 +23,14 @@ Owns only /Game/Licensed/Fab20261123 (Content/Licensed is ignored by Git; /Game/
   when it passed. A mesh that is not the size Megascans gives (any axis: their "height" of a plant is its depth, which is why the 16 Nov
   cactus was thrown out), whose height is not on Z (against the FBX measured by prepare.py) or that fails any other check is deleted
   from Incoming, and what stood in Meshes before (an earlier run's) stays.
+
+S47_FAB_1123_LIST=B (run_import.sh B): list B instead, from manifest-b.json (prepare.py B) into the same folder, the meshes part only:
+SM_Fab1123_<Role> for the office kit, the dressing and the gas station's pump (29), the same checks and the same staging through
+Meshes/Incoming, a box for sight and use rays where the manifest says 'box' (furniture, the posts, the pump) and none on cables, paper
+and small things. Every mesh but the pump has a row fab1123b<Role> in Config/Props/catalogue.json, which must give its path, the size
+measured here (3 cm) and the front prepare.py read off the views (the import measures the FBX to Unreal turn and refuses a front on
+any other than (x,-y,z), the one every A mesh came in on). Report: <OUT>/import-report-b.json, status PASS_FAB1123B. List A's
+manifest, report and assets are not touched.
 """
 from pathlib import Path
 import importlib.util
@@ -36,7 +44,12 @@ import unreal
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('S47_FAB_1123_OUT', str(Path.home() / 'Assets/fab-20261123')))
-os.environ['S47_FIELD_REPORT'] = str(ROOT / 'import-recipe-report.json')   # before import_recipe loads (fab20261116 only sets a default)
+LIST = (os.environ.get('S47_FAB_1123_LIST') or 'A').strip().upper()
+# Each list its own manifest, report and status (list A's names as they were).
+NAMES = {'A': ('manifest.json', 'import-report.json', 'import-recipe-report.json', 'PASS_FAB1123'),
+         'B': ('manifest-b.json', 'import-report-b.json', 'import-recipe-report-b.json', 'PASS_FAB1123B')}
+MANIFEST, REPORT_FILE, RECIPE_REPORT, PASS = NAMES.get(LIST, NAMES['A'])
+os.environ['S47_FIELD_REPORT'] = str(ROOT / RECIPE_REPORT)   # before import_recipe loads (fab20261116 only sets a default)
 DEST = '/Game/Licensed/Fab20261123'
 OWNER = 'S47Fab1123_v1'
 
@@ -61,17 +74,30 @@ def _load(name, path):
 
 
 F16 = _load('fab1116_import_assets', tool('fab20261116') / 'import_assets.py')
-REPORT = {'status': 'RUNNING', 'dest': DEST, 'checks': [], 'parts': {}}
+REPORT = {'status': 'RUNNING', 'list': LIST, 'dest': DEST, 'checks': [], 'parts': {}}
+
+
+def flush():
+    """The report, under this list's own name (fab20261116's flush writes import-report.json; its require calls it by this name)."""
+    (ROOT / REPORT_FILE).write_text(json.dumps(REPORT, indent=1, ensure_ascii=False) + '\n')
+
+
 # fab20261116's helpers, pointed at this folder, this owner and this report
-F16.DEST, F16.OWNER, F16.ROOT, F16.REPORT = DEST, OWNER, ROOT, REPORT
+F16.DEST, F16.OWNER, F16.ROOT, F16.REPORT, F16.flush = DEST, OWNER, ROOT, REPORT, flush
 E, L, T, TC = F16.E, F16.L, F16.T, F16.TC
-require, node, wire, prop, flush = F16.require, F16.node, F16.wire, F16.prop, F16.flush
+require, node, wire, prop = F16.require, F16.node, F16.wire, F16.prop
 R.check = require
 
 NOISE = '/Game/FreeformTerrain/T_FF_Noise'
 WHITE = '/Engine/EngineResources/WhiteSquareTexture'
 LOT_SHAPE = '/Game/Lived/Town/Materials/Textures/T_M_Lived_LotGravel'
-CATALOGUE_IDS = {'SignKeepOut': 'fab1123KeepOut', 'SignHighVoltage': 'fab1123HighVoltage'}
+# The catalogue's rows (Config/Props/catalogue.json) the placements stand these by: list A's two signs; every one of list B but the gas
+# station's pump (S47Fab1123B swaps that itself, behind s47.look.Fab1123Pump).
+B_ROLES = ('Desk', 'FilingCabinet', 'Chair', 'DrawerUnit', 'MapRoll', 'Pinboard', 'Shelf', 'Calendar', 'FilePapers', 'Fan', 'Lamp',
+           'Radiator', 'ElectricalBox', 'ElectricalCabinet', 'PowerCable', 'RadioCable', 'FireAlarmBox', 'HandTools', 'MetalTable',
+           'Toolbox', 'CementBags', 'TrashCan', 'Mailbox', 'Newspaper', 'CrushedCan', 'Tarp', 'WireSpool', 'RustyWheel', 'GasPump')
+CATALOGUE_IDS = {'SignKeepOut': 'fab1123KeepOut', 'SignHighVoltage': 'fab1123HighVoltage'} if LIST != 'B' else \
+    {r: 'fab1123b' + r for r in B_ROLES if r != 'GasPump'}
 LOG = {'pos': 0}
 
 # ---------------------------------------------------------------- the materials' code (checked against its inputs before it is used)
@@ -461,8 +487,9 @@ def meshes(m):
                 mesh.set_material(i, material)
             mesh.set_editor_property('allow_cpu_access', False)
             R.S.remove_collisions(mesh)
-            if row['kind'] == 'sign':
-                # a box for sight and the use ray (S47Props answers the use ray only for what replaces something: these do not)
+            if row['kind'] == 'sign' or row.get('collision') == 'box':
+                # a box for sight and the use ray (S47Props answers the use ray only for what replaces something: these do not; list B:
+                # furniture, the posts and the pump; the walk is the placement's own)
                 require(role + ' box collision', R.S.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX) >= 0)
             options = unreal.StaticMeshReductionOptions()
             options.set_editor_property('auto_compute_lod_screen_size', False)
@@ -511,7 +538,8 @@ def meshes(m):
                 out[role]['open_ue_in_code'] = row.get('open_ue')
             if role in CATALOGUE_IDS:
                 cid = CATALOGUE_IDS[role]
-                front = front_in_ue(row, mapping)
+                # (list B: the front prepare.py read off the views, in the axes of the turn every mesh came in on; none on another)
+                front = front_in_ue(row, mapping) if LIST != 'B' else (row.get('front_ue') if mapping == '(x,-y,z)' and err < 1. else None)
                 have = cat.get(cid, {})
                 same = have.get('asset') == mesh.get_path_name() and have.get('front') == front and \
                     len(have.get('size_cm', [])) == 3 and all(abs(a - b) <= 3 for a, b in zip(have['size_cm'], size))
@@ -532,13 +560,21 @@ def main():
     try:
         log = Path(unreal.Paths.project_log_dir()) / (unreal.SystemLibrary.get_game_name() + '.log')
         LOG['pos'] = log.stat().st_size if log.exists() else 0
-        m = json.loads((ROOT / 'manifest.json').read_text())
-        require('manifest has the A list', not m.get('missing') and len(m['surfaces']) == 3 and len(m['meshes']) == 7, m.get('missing'))
+        require('list A or B (S47_FAB_1123_LIST)', LIST in NAMES, LIST)
+        m = json.loads((ROOT / MANIFEST).read_text())
+        if LIST == 'B':
+            roles = [r.get('role') for r in m.get('meshes', [])]
+            require('manifest has the B list', m.get('list') == 'B' and not m.get('missing') and sorted(roles) == sorted(B_ROLES),
+                    {'missing': m.get('missing'), 'roles': roles})
+        else:
+            require('manifest has the A list', not m.get('missing') and len(m['surfaces']) == 3 and len(m['meshes']) == 7, m.get('missing'))
         only = set(os.environ['S47_FAB_1123_ONLY'].split(',')) if os.environ.get('S47_FAB_1123_ONLY') else None
         for d in ('', '/Surfaces', '/Meshes', '/Meshes/Materials'):
             if not E.does_directory_exist(DEST + d):
                 E.make_directory(DEST + d)
-        for part, fn in (('surfaces', surfaces), ('masters', masters), ('instances', instances), ('meshes', meshes)):
+        # (list B is meshes only: the surfaces, masters and instances are list A's)
+        parts = (('meshes', meshes),) if LIST == 'B' else (('surfaces', surfaces), ('masters', masters), ('instances', instances), ('meshes', meshes))
+        for part, fn in parts:
             if only and part not in only:
                 continue
             try:
@@ -550,13 +586,13 @@ def main():
         failed = [p for p, v in REPORT['parts'].items() if v.get('status') != 'PASS'] + REPORT.get('failed', [])
         if 'catalogue' in REPORT and not REPORT['catalogue']['ok']:
             failed.append('catalogue (the assets are in; Config/Props/catalogue.json must take report.catalogue.rows)')
-        REPORT['status'] = 'PASS_FAB1123' if not failed else 'FAIL ' + ', '.join(failed)
+        REPORT['status'] = PASS if not failed else 'FAIL ' + ', '.join(failed)
     except Exception as error:
         REPORT['status'] = 'FAIL'
         REPORT['error'] = str(error)
         REPORT['trace'] = traceback.format_exc()
     flush()
-    unreal.log('FAB1123 IMPORT ' + REPORT['status'])
+    unreal.log(('FAB1123 IMPORT B ' if LIST == 'B' else 'FAB1123 IMPORT ') + REPORT['status'])
 
 
 if __name__ == '__main__':
