@@ -647,7 +647,10 @@ bool StandShotNow(US47Main* M,double At,double Secs,FS47ScriptAction& Out,FStrin
  if(!S47DirectorCamLocal::UpFits(Here.Look.Up)){Why=FString::Printf(TEXT("what you look at is %.1f m over the land's ground, not %.0f to %.0f"),Here.Look.Up,S47Script::ShotLeastUp,S47Script::ShotMostUp);return false;}
  if(!(Here.LookDist>=S47Shot::LeastReach)){Why=TEXT("the crosshair is on something right at your eye: step back from it");return false;}
  Out=StandShot(Here.Eye,Here.Look,Here.Fov,Here.Room,At,Secs);
- if(Looks)*Looks=Here.bHit?FString::Printf(TEXT("what the crosshair is on, %.1f m off"),Here.LookDist):FString(TEXT("a point 20 m along your view (nothing under the crosshair within 400 m)"));
+ // (review of step 3: with nothing hit, where the view meets the ground, or 20 m along it, never under the land's line)
+ if(Looks)*Looks=Here.bHit?FString::Printf(TEXT("what the crosshair is on, %.1f m off"),Here.LookDist)
+  :Here.bGround?FString::Printf(TEXT("where your view meets the ground, %.1f m off (nothing under the crosshair within 400 m)"),Here.LookDist)
+  :FString::Printf(TEXT("a point %.0f m along your view, on the ground or over it (nothing under the crosshair within 400 m)"),Here.LookDist);
  return true;
 }
 
@@ -782,6 +785,23 @@ bool SelfTest(TArray<FString>& Lines)
   FS47Script Mixed=Room;Mixed.Actions.Add(StandShot(Eye,Look,60,FString(),8,5));
   Check5(S47Script::Lint(Room).Num()==0&&S47Script::ShotRoom(Room)==TEXT("room6")&&S47Script::Lint(Odd).Num()>0&&S47Script::Lint(Mixed).Num()>0,
    TEXT("in room 6 a shot keeps its room; a room the game lacks, or one script's shots in two places, are refused"));
+  // Review of step 3: the crosshair on nothing within 400 m. Looking 30 degrees down from 1.7 m over the land's line: where the view
+  // meets that height (3.4 m ahead), as RayRoad; from under the line, level, or in room 6: 20 m along the view; and the point is then
+  // never under the line (nor the room's floor).
+  {
+   const FVector EyeAt(5,1.7,-2),Down(0,-.5,-FMath::Sqrt(.75)),Level(0,0,-1);
+   bool bG1=false,bG2=false,bG3=false,bG4=false;
+   const FVector A1=FS47ScriptPlayer::NoHitLook(EyeAt,1.7,Down,false,bG1);
+   const FVector A2=FS47ScriptPlayer::NoHitLook(EyeAt,-.8,Down,false,bG2);
+   const FVector A3=FS47ScriptPlayer::NoHitLook(EyeAt,1.7,Level,false,bG3);
+   const FVector A4=FS47ScriptPlayer::NoHitLook(EyeAt,1.7,Down,true,bG4);
+   const double Ahead=FS47ScriptPlayer::NoHitAhead;
+   Check5(bG1&&FMath::IsNearlyEqual(FVector::Dist(A1,EyeAt),3.4,1e-9)&&FMath::IsNearlyEqual(A1.Y,0.,1e-9)&&!bG2&&FMath::IsNearlyEqual(FVector::Dist(A2,EyeAt),Ahead,1e-9)
+    &&!bG3&&FMath::IsNearlyEqual(FVector::Dist(A3,EyeAt),Ahead,1e-9)&&!bG4&&FMath::IsNearlyEqual(FVector::Dist(A4,EyeAt),Ahead,1e-9),
+    TEXT("nothing under the crosshair: looking down, where the view meets the land's height under the eye; from under that line, level, or in room 6, 20 m along the view"));
+   Check5(FS47ScriptPlayer::NoHitUp(-8.3)==0&&FS47ScriptPlayer::NoHitUp(2.5)==2.5&&FS47ScriptPlayer::NoHitUp(900)==S47Script::ShotMostUp,
+    TEXT("nothing under the crosshair: the point is on the land's line or over it, never under it (only a floor that is hit is)"));
+  }
  }
  // DIRECTOR-MODE-01, marks (S47DirectorMarks.h): "MARKS:" lines.
  bAll&=S47DirectorMarks::SelfTest(Lines);

@@ -459,20 +459,35 @@ bool FS47ScriptPlayer::Stand(FStand& Out,FString& Why) const
  const FVector Feet(W->Pos.X,W->FloorY,W->Pos.Z);
  const double Yaw=W->Yaw,Pitch=W->Pitch;
  const FVector Dir(-FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch));
- FVector Hit=Eye+Dir*20.;
+ FVector Hit=Eye+Dir*NoHitAhead;
  Out.bHit=RayHit(M,Eye,Yaw,Pitch,Hit);
- Out.LookDist=FVector::Dist(Hit,Eye);
  FString Room;
- if(!PointOfWorld(M,Eye,Out.Eye,Out.Room)||!PointOfWorld(M,Feet,Out.Feet,Room)||!PointOfWorld(M,Hit,Out.Look,Room))
+ const auto NotHere=[this,&Why]{Why=FString::Printf(TEXT("the area here (%s) is neither on the land nor a room of its own"),*M->Web->Area());return false;};
+ if(!PointOfWorld(M,Eye,Out.Eye,Out.Room)||!PointOfWorld(M,Feet,Out.Feet,Room))return NotHere();
+ // Review of step 3: with nothing hit within 400 m (the sky, land past what has collision) as the free camera's crosshair (AimHere)
+ // and RayRoad have it, where the view meets the ground's height or 20 m along it, and never under the land's line: a point 20 m
+ // along a view that looks down was left metres under the ground, and one past ShotLeastUp refused the shot.
+ if(!Out.bHit)Hit=NoHitLook(Eye,Out.Eye.Up,Dir,!Out.Room.IsEmpty(),Out.bGround);
+ if(!PointOfWorld(M,Hit,Out.Look,Room))return NotHere();
+ if(!Out.bHit)
  {
-  Why=FString::Printf(TEXT("the area here (%s) is neither on the land nor a room of its own"),*M->Web->Area());
-  return false;
+  const double Was=Out.Look.Up;
+  Out.Look.Up=NoHitUp(Was);
+  Hit.Y+=Out.Look.Up-Was; // the scene point the same height up (Up is the height over the line, or over the room's floor)
  }
+ Out.LookDist=FVector::Dist(Hit,Eye);
  // to the centimetre: what the file keeps (PointJson writes x and z to the decimetre)
  const auto Cm=[](FS47ScriptPoint& P){P.Up=FMath::RoundToDouble(P.Up*100)/100;};
  Cm(Out.Eye);Cm(Out.Feet);Cm(Out.Look);
  Out.Fov=double(W->Fov*W->FovScale);
  return true;
+}
+
+FVector FS47ScriptPlayer::NoHitLook(const FVector& Eye,double EyeUp,const FVector& Dir,bool bRoom,bool& bGround)
+{
+ // RayRoad's: looking down from over the land's line, where the view meets that height under the eye (within 400 m)
+ bGround=!bRoom&&Dir.Y<-.02&&EyeUp>0;
+ return bGround?Eye+Dir*FMath::Min(400.,EyeUp/-Dir.Y):Eye+Dir*NoHitAhead;
 }
 
 FVector FS47ScriptPlayer::WorldOf(const FS47ScriptPoint& P) const
