@@ -645,6 +645,8 @@ bool PatchJson(const FString& Text, const FS47TownMapData& Map, FString& OutText
 bool WriteMap(US47Main* M, const FString& Place, FString& Said)
 {
 	if (!Dev(M)) { Said = TEXT("writing the map needs a developer run (F10, Run the night, Go to a test run)"); return false; }
+	// An F10 sweep presses every line in turn: it must never write the map file over (23 Nov: a sweep rewrote mesa_hamlet.json).
+	if (FCString::Strifind(FCommandLine::Get(), TEXT("-S47DevSweep="))) { Said = TEXT("not written: an F10 sweep is running (the map file stays as it is)"); return false; }
 	const FS47TownPlan* P = Place.IsEmpty() ? nullptr : S47TownMap::Plan(Place);
 	if (!P) { Said = FString::Printf(TEXT("no place %s is built"), *Place); return false; }
 	const FString File = S47TownMap::ConfigPath(Place + TEXT(".json"));
@@ -678,7 +680,8 @@ bool Regen(US47Main* M, const FString& PlaceIn, FString& Said)
 	if (!S47TownMap::Enabled()) { Said = TEXT("s47.townmap.Enable is 0: the town is as in 0.9.193"); return false; }
 	if (!S47TownMap::PlaceEnabled(Place)) { Said = FString::Printf(TEXT("s47.townmap.Place.%s is 0"), *Place); return false; }
 	FString Wrote;
-	if (S.IsDirty(Place) && Dev(M) && !WriteMap(M, Place, Wrote)) { Said = FString::Printf(TEXT("the edits could not be written first (%s): not built"), *Wrote); return false; }
+	const bool bSweep = FCString::Strifind(FCommandLine::Get(), TEXT("-S47DevSweep=")) != nullptr;   // a sweep builds from the file as it is
+	if (!bSweep && S.IsDirty(Place) && Dev(M) && !WriteMap(M, Place, Wrote)) { Said = FString::Printf(TEXT("the edits could not be written first (%s): not built"), *Wrote); return false; }
 	FS47TownPlan* P = S47TownMap::BuildPlace(M->Web, Place);
 	if (!P) { Said = FString::Printf(TEXT("%s did not build: see the S47 TOWNMAP lines"), *Place); return false; }
 	if (M->Player) M->Player->SettleOnFloor();   // she stays where she stands; only the floor under her is read again
