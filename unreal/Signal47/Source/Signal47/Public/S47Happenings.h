@@ -875,6 +875,22 @@ private:
  void LullNoticed();
  void StepLull();
  int32 LullNight=0,LullCount=0,LullLastNight=0;double LullBaseH=-1,LullLastH=-1,LullHoldH=-1,LullTryClock=0;
+ // T16-17 (15) TAPE-LULL-20261124 (s47.loop.TapeLull 1; 0 = as before): «hendelser under opptak». While the field recorder runs (FS47Tape::
+ // Recording, carried by the player), the lull fill may come after TapeLullMinutes of tape with nothing noticed (since the recording
+ // began and since the last notice), once a night, on tonight's draw (TapeLullChance: 0.5 in week 1, 0.7 in week 2, 0.85 from week 3),
+ // one over the night's lull count at most. Only what is heard at the player (the lull's heard pass, then unease where one sits), so it
+ // is on the tape; never the strong pass, never a danger, never near contact. The tiers, the rhythm (Busy, MayStart), the big night and
+ // a calm night's rules stand as for any lull fill. Nothing is saved: a recording on Continue starts its count again.
+ static constexpr double TapeLullMinutes=12.;static constexpr int32 TapeLullMost=1;static constexpr uint32 SaltTapeLull=0x5441504cu;
+ static bool TapeLullOn();
+ static float TapeLullChance(int32 Night){return Night<2?0.f:Night<8?.5f:Night<15?.7f:.85f;}
+ // Pure: the tape's fill due now. RecFromH: the night hour the recording was first seen running (<0: not running); TapeDone: tape
+ // fills tonight; Roll: tonight's draw (FS47NightRhythm::Roll with SaltTapeLull); Most: tonight's lull most (LullMaxFor).
+ static bool TapeLullDue(int32 Night,double Hour,double LastNoticedHour,double RecFromH,int32 Done,int32 Most,int32 TapeDone,float Roll);
+ int32 TapeLullNight=0,TapeLullDone=0;double TapeFromH=-1;
+ // TAPE-LULL-20261124 review: the pieces of unease that are a sound at the player (the alarm, knocks, steps, the dog, the tap, the radio,
+ // the phone, the laugh, the hum stopping), the only ones the tape's fill may use; not the shadow under the door, the lamps or the birds.
+ static bool UneaseHeard(int32 I);
  // LOOP-R10A: a lead the player cannot hear where they are (the dogs and the animals are out on foot only) is given, at its own hour
  // and not an hour late, to a small thing of the Director's heard indoors (S47SmallHints): the crickets stop for the dogs, taps along
  // the fence (at SARO) or the roof (elsewhere) for the animals. The night's forewarning goes with it (S47HapOmen::Forewarn).

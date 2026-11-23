@@ -46,6 +46,10 @@ public:
  const TCHAR* Top() const{return bHall?TEXT("dresser"):TEXT("desk");}
  const TCHAR* Where() const{return bHall?TEXT("on the dresser in the hall"):TEXT("on the desk by the array's PC");}
  bool Recording() const{return bRec;}
+ // TAPE-LULL-20261124 review: the running take's own start on the session's clock and its number (-1 and 0 when nothing records), so a
+ // stop and a fresh start are told apart by the tape itself, whoever looks and however seldom.
+ double RecordingSince() const{return bRec?Rec.Clock:-1.;}
+ int32 RecordingTake() const{return bRec?Rec.N:0;}
  bool Playing() const{return PlayIndex!=INDEX_NONE;}
  const TArray<FTake>& Takes() const{return Kept;}
  // Tapes played back with something on them nobody heard out there: what Dr. Ward's assessment counts.
