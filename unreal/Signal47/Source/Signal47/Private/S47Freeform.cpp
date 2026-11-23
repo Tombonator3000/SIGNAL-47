@@ -610,7 +610,9 @@ void FS47FreeformSession::Stop()
 bool FS47FreeformSession::Held() const
 {
  // DIRECTOR-MODE-01: the director's free camera holds the night as an open panel does (its clock stands; S47DirectorCam.h).
- return !bActive||bDead||bRecovering||!M||M->Mode!=US47Main::EMode::Play||M->bPausedByMenu||(M->ModalOpen()&&!TerminalOnGlass()&&!bTapePanel)||(M->World&&M->World->bBusy)||S47DirectorCam::On(M)||FS47DevWaves::On(M); // (and the F10 wave shooter, a dev toy: S47DevWaves.h)
+ // Step 5: and so does a paused director preview (FS47ScriptPlayer::SetPaused; s47.director.Transport 0: never paused).
+ return !bActive||bDead||bRecovering||!M||M->Mode!=US47Main::EMode::Play||M->bPausedByMenu||(M->ModalOpen()&&!TerminalOnGlass()&&!bTapePanel)||(M->World&&M->World->bBusy)||S47DirectorCam::On(M)||FS47DevWaves::On(M) // (and the F10 wave shooter, a dev toy: S47DevWaves.h)
+  ||FS47ScriptPlayer::PausedIn(M);
 }
 bool FS47FreeformSession::ArrayMotionHeld() const
 {

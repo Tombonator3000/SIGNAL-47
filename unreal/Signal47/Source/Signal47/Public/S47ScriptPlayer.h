@@ -42,6 +42,35 @@ public:
  // At once, whatever its trigger and history (the editor's PREVIEW). Refused only by the lint, or by another script playing.
  // Why: also what would hold it back in play (before two, a big event). Nothing of it is counted as played.
  bool Preview(const FS47Script& S,FString& Why);
+ // DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): a preview played from a moment of its
+ // timeline, paused and taken back, in a developer's run (Preview is only reached there) with s47.director.Transport on (TransportOn;
+ // 0: previews as before step 5, from the top or from a shot's written At with what comes before it left out, nothing to pause).
+ // Moments are seconds of the run as played (S47Script::Timeline's, the waits included).
+ // PreviewFrom: Preview from From (S47Script::CueAt): what is under way then is joined part way (a figure where it would be on its
+ // path, a shot eased in from the live view at its moment, a wait with what it has left, the array, a sign, a turn of the view and a
+ // line on the screen for their seconds left, the sky's formation from its own beginning, which cannot be joined), what lasts is put
+ // (the array turned for good, the feeder cut), and nothing said, heard, shown or found before From is played again.
+ bool PreviewFrom(const FS47Script& S,double From,FString& Why);
+ // The moment the run is at, as played (0 with none), where this preview was played from, and its timeline's End.
+ double Head() const;
+ double FromAt() const{return bRun?Run.From:0;}
+ double TimedEnd() const{return bRun?Run.End:0;}
+ bool Previewing() const{return bRun&&Run.bPreview;}
+ // A preview of the script with this id is playing (asked while painting: nothing is made).
+ bool PreviewOf(const FString& Id) const{return bRun&&Run.bPreview&&Run.S.Id==Id;}
+ // Paused: the preview stands where it is (its timeline, its shot's camera, its figures as they stand, a turn of the view), and so
+ // does the night (FS47FreeformSession::Held, as with an open panel: the clock stands); the player may look about. A preview only.
+ bool Paused() const;
+ bool SetPaused(bool bOn,FString& Why);
+ // Back: the preview taken back By seconds (to its moment less By, at least 0): everything it had started goes, the array back where
+ // it found it, and what is under way there is joined again as PreviewFrom joins it. BackToFrom: back to where it was played from.
+ // A paused preview stays paused, its shot then put at once to be looked at.
+ bool Back(double By,FString& Why);
+ bool BackToFrom(FString& Why);
+ static constexpr double BackSecs=5;
+ // A paused preview holds the night (FS47FreeformSession::Held asks it).
+ static bool PausedIn(const US47Main* M);
+ static bool TransportOn();
  void StopRun(const FString& Why=FString());
  bool Running() const{return bRun;}
  FString RunningId() const{return bRun?Run.S.Id:FString();}
@@ -149,11 +178,27 @@ private:
   int32 Next=0;
   bool bHoldLook=false,bPreview=false;
   FS47ScriptPoint HoldAt;
+  // DIRECTOR-MODE-01, step 5: the waits taken so far at their full seconds, and the one holding now (its start and seconds), so that
+  // Head reads the moment as played; where a preview was played from, its timeline's End, paused, and the frame it began in (a key
+  // pressed in that frame started it and is not read again).
+  double Waited=0,HoldStart=0,HoldSecs=0,From=0,End=0;
+  bool bPaused=false;
+  uint64 Began=0;
  } Run;
  bool bRun=false;
  bool Start(const FS47Script& S,bool bPreview,FString& Why);
  void Advance(double Dt);
  void Fire(const FS47ScriptAction& A);
+ // DIRECTOR-MODE-01, step 5: the run put as it stands At (its effects gone first), one step joined part way (or put, bLasting),
+ // Fire's shot from Skip seconds into it (Said: what it is, or why not), the keys while a preview plays (4 pause, [ back, Backspace
+ // back to where it was played from), and its line on the screen (paused: held there until it plays on).
+ FS47ScriptCue Cue;
+ void Seek(double At);
+ void Join(const FS47ScriptAction& A,double Into,bool bLasting);
+ bool StartShot(const FS47ScriptAction& A,double Skip,bool bCut,FString& Said);
+ void StepTransport();
+ void SayTransport(const TCHAR* What);
+ static void DropTransportLine();
  void Finish(const FString& Why);
  // What keeps going after an action has fired.
  struct FBodies;
