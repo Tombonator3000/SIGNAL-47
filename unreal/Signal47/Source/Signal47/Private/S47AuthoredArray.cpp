@@ -1,4 +1,5 @@
 // Unreal-only original Blender antenna. Existing pointing, stories and beacon positions remain authoritative.
+#include "S47AuthoredArray.h"
 #include "S47Web.h"
 #include "S47GroundCover.h"
 #include "S47Three.h"
@@ -7,32 +8,71 @@
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
 
 // ANYMACHINE-20261120 (object 2): a named namespace (unity builds).
 namespace S47AuthoredArrayLocal
 {
-	// The AnyMachine dish (unreal/ArtSource/AnyMachineDish): a 4 m reflector on a steel pedestal and
-	// concrete foot, the drives, gearboxes and junction box at hand height. 0 keeps the authored
-	// VLA-style array, the look Tom has seen; switch on after the import has been seen. Read when the
-	// world is built (Engine.ini [ConsoleVariables], or -ini:Engine:[ConsoleVariables]:s47.look.AnyDish=1).
-	TAutoConsoleVariable<int32> CvAnyDish(TEXT("s47.look.AnyDish"), 0,
-		TEXT("ANYMACHINE: 1 draws the array's 27 antennas as the AnyMachine dish (4 m, drives and junction box at hand height; the red lamps, floods, follow aim and album framing use its axes). 0: the authored VLA-style array (default). Read when the world is built."));
+	// The AnyMachine dish (unreal/ArtSource/AnyMachineDish): a reflector on a steel pedestal and concrete foot, with drives, gearboxes
+	// and a junction box. TOM-ANSWERS-20261123 (Tom 23 Nov, question 3: «15m»): on by default, about 15 m across like the authored array
+	// (s47.look.AnyDishMetres), once its meshes are imported; until then the authored array stays (said in the log). 0 keeps the
+	// authored VLA-style array, the look as before. Read when the world is built (Engine.ini [ConsoleVariables], or
+	// -ini:Engine:[ConsoleVariables]:s47.look.AnyDish=0).
+	TAutoConsoleVariable<int32> CvAnyDish(TEXT("s47.look.AnyDish"), 1,
+		TEXT("ANYMACHINE: 1 (default, Tom 23 Nov) draws the array's 27 antennas as the AnyMachine dish (s47.look.AnyDishMetres across, 15 m; the red lamps, floods, follow aim and album framing use its axes) once /Game/RadioArray/AnyDish is imported, else the authored array stays. 0: the authored VLA-style array, as before. Read when the world is built."));
+	// TOM-ANSWERS-20261123: the dish's size. The sheet's is 4 m; Tom chose the array's own size. The whole model is scaled about its
+	// pivots (the foot on the ground, the axes and the lamp with it), so the drives and the junction box grow too.
+	TAutoConsoleVariable<float> CvAnyMetres(TEXT("s47.look.AnyDishMetres"), 15.f,
+		TEXT("ANYMACHINE (Tom 23 Nov: «15m»): the AnyMachine dish's reflector across, in metres, for the antennas of scale 0.85 (S-03 at 0.9 is a little larger): 15 (default, about the authored array's 15.3 m), clamped 4..18; 0: the sheet's 4 m, as built. Read when the world is built."));
 
-	// The build script's contract (anydish.py contract(): metres, pivots on the game's axes). The
-	// meshes are drawn 1/0.85 times their size so the export's scale-0.85 dishes are 4.0 m across
-	// (S-03 at 0.9: 4.2 m).
-	constexpr double AnySize = 1.0 / 0.85;
+	// The build script's contract (anydish.py contract(): metres, pivots on the game's axes), for the sheet's 4 m dish. The meshes
+	// are drawn AnySize times their size (S47AuthoredArray::AnySize): 1/0.85 makes the export's scale-0.85 dishes 4.0 m across, 15/3.4
+	// makes them 15 m (S-03 at 0.9: 4.2 m and 15.9 m).
 	constexpr double AnyAzY = 0.62;                       // azimuth bearing over the ground
 	constexpr double AnyElY = 2.62;                       // elevation axle over the ground
 	constexpr double AnyBeacon = 2.45;                    // the red lamp on the feed, from the axle
 	constexpr double AnyBowl = 0.55 + 2.0 * 2.0 / (4 * 1.52);  // the rim's centre, from the axle
 	constexpr double AnyRadius = 2.0;
 	constexpr double AnyFootHalf = 0.85;                  // the concrete foot, half its side
+	constexpr double AnyFootHeight = 0.30;                // the concrete foot's height
+	// README "Tall": the reflector's lowest edge at elevation -5 (the game's lowest, AS47Web::PointDish) is 0.49 m over the ground,
+	// about 1.03 m out from the azimuth axis (the boresight's own bowl and the rim's drop at -5 degrees)
+	constexpr double AnyLowRim = 0.49, AnyLowOut = 1.03;
+	// The export's walk box round each antenna's plinth (Content/WebData/manifest.json, walks.saro.colliders): 3.56 x its scale either
+	// side of its middle (3.025 m at 0.85, 3.2 m at 0.9), and the walker's radius (AS47Walker::Radius)
+	constexpr double ExportWalkHalf = 3.56, WalkerRadius = 0.27, Head = 1.8;
 
 	const TCHAR* const LegacyNames[] = { TEXT("SM_Array_Base"), TEXT("SM_Array_Azimuth"), TEXT("SM_Array_Elevation") };
 	const int32 LegacyLevels[] = { 0, 1, 2 };
 	const TCHAR* const AnyNames[] = { TEXT("SM_AnyDish_Base"), TEXT("SM_AnyDish_Azimuth"), TEXT("SM_AnyDish_Elevation"), TEXT("SM_AnyDish_Dish") };
 	const int32 AnyLevels[] = { 0, 1, 2, 2 };
+
+	FString AnyPath(const TCHAR* Name) { return FString::Printf(TEXT("/Game/RadioArray/AnyDish/%s.%s"), Name, Name); }
+	// The land under a foot of half side H at (X, Z): the lowest and highest of nine points (corners, edge middles and middle)
+	void LandUnder(double X, double Z, double H, double& Lo, double& Hi)
+	{
+		Lo = 1e9; Hi = -1e9;
+		for (double Dx : {-H, 0., H}) for (double Dz : {-H, 0., H})
+		{
+			const double Y = S47GroundCover::SaroLand(X + Dx, Z + Dz);
+			Lo = FMath::Min(Lo, Y); Hi = FMath::Max(Hi, Y);
+		}
+	}
+}
+
+double S47AuthoredArray::MetresFor(double CvarValue)
+{
+	return FMath::IsFinite(CvarValue) && CvarValue > 0 ? FMath::Clamp(CvarValue, 4.0, 18.0) : 4.0;
+}
+
+double S47AuthoredArray::AnyMetres()
+{
+	return MetresFor(double(S47AuthoredArrayLocal::CvAnyMetres.GetValueOnGameThread()));
+}
+
+double S47AuthoredArray::AnySize(double Metres)
+{
+	return Metres / (2 * S47AuthoredArrayLocal::AnyRadius * 0.85);
 }
 
 void AS47Web::BuildAuthoredArray()
@@ -47,15 +87,19 @@ void AS47Web::BuildAuthoredArray()
 	const TCHAR* const* Names = AA::LegacyNames;
 	const int32* Levels = AA::LegacyLevels;
 	bool bAny = false;
+	// TOM-ANSWERS-20261123: the dish's size (s47.look.AnyDishMetres; the sheet's 4 m at 0) and the meshes' scale for it
+	const double AnyM = S47AuthoredArray::AnyMetres(), AnyK = S47AuthoredArray::AnySize(AnyM);
 	if (AA::CvAnyDish.GetValueOnGameThread() == 1)
 	{
+		// (asked first, quietly: on by default, a missing import is one line below, not four loader warnings)
 		for (const TCHAR* Name : AA::AnyNames)
-			if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/RadioArray/AnyDish/%s.%s"), Name, Name))) Meshes.Add(M);
+			if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AA::AnyPath(Name))))
+				if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *AA::AnyPath(Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) Meshes.Add(M);
 		bAny = Meshes.Num() == int32(UE_ARRAY_COUNT(AA::AnyNames));
 		if (bAny) { Names = AA::AnyNames; Levels = AA::AnyLevels; }
 		else
 		{
-			UE_LOG(LogTemp, Warning, TEXT("S47: s47.look.AnyDish is 1 but /Game/RadioArray/AnyDish has %d of 4 meshes; the authored array stays"), Meshes.Num());
+			UE_LOG(LogTemp, Warning, TEXT("S47: s47.look.AnyDish is 1 but /Game/RadioArray/AnyDish has %d of 4 meshes (not imported yet: unreal/ArtSource/AnyMachineDish/import.sh); the authored array stays"), Meshes.Num());
 			Meshes.Reset();
 		}
 	}
@@ -107,13 +151,13 @@ void AS47Web::BuildAuthoredArray()
 	// follow aim and the album read them from here (the defaults are the authored array's).
 	if (bAny)
 	{
-		DishRigNow.AzY = AA::AnyAzY * AA::AnySize;
-		DishRigNow.ElRise = (AA::AnyElY - AA::AnyAzY) * AA::AnySize;
-		DishRigNow.Beacon = AA::AnyBeacon * AA::AnySize;
-		DishRigNow.Bowl = AA::AnyBowl * AA::AnySize;
-		DishRigNow.Radius = AA::AnyRadius * AA::AnySize;
-		DishRigNow.Subject = AA::AnyElY * AA::AnySize;
-		DishRigNow.MeshScale = AA::AnySize;
+		DishRigNow.AzY = AA::AnyAzY * AnyK;
+		DishRigNow.ElRise = (AA::AnyElY - AA::AnyAzY) * AnyK;
+		DishRigNow.Beacon = AA::AnyBeacon * AnyK;
+		DishRigNow.Bowl = AA::AnyBowl * AnyK;
+		DishRigNow.Radius = AA::AnyRadius * AnyK;
+		DishRigNow.Subject = AA::AnyElY * AnyK;
+		DishRigNow.MeshScale = AnyK;
 	}
 	// The authored plinths end at root Y=0, while the graded array ground is
 	// Y=-0.62. Extend only their concrete below grade: the moving assemblies,
@@ -139,10 +183,12 @@ void AS47Web::BuildAuthoredArray()
 			if (bAny && (SideX > 0 || SideZ > 0)) continue;
 			const double Off = bAny ? 0. : 2.35 * D.Scale;
 			const double X = D.X + SideX * Off, Z = D.Z + SideZ * Off;
-			const double HalfWidth = (bAny ? AA::AnyFootHalf * AA::AnySize : .725) * D.Scale;
+			const double HalfWidth = (bAny ? AA::AnyFootHalf * AnyK : .725) * D.Scale;
 			double Bottom = S47GroundCover::SaroLand(X, Z);
 			for (double Dx : {-HalfWidth, HalfWidth}) for (double Dz : {-HalfWidth, HalfWidth})
 				Bottom = FMath::Min(Bottom, S47GroundCover::SaroLand(X + Dx, Z + Dz));
+			// (TOM-ANSWERS-20261123: the AnyMachine foot is some 6 m across at 15 m: the edge middles too, so no dip under it is missed)
+			if (bAny) { double Lo = 0, Hi = 0; AA::LandUnder(X, Z, HalfWidth, Lo, Hi); Bottom = FMath::Min(Bottom, Lo); }
 			Bottom -= .08; // Bury the bottom under the rendered land, including the pad's edge.
 			const double Top = .02 * D.Scale;
 			if (Bottom >= Top) continue;
@@ -156,11 +202,74 @@ void AS47Web::BuildAuthoredArray()
 	DrawDishes();
 	if (bAny)
 	{
-		UE_LOG(LogTemp, Display, TEXT("S47: AnyMachine array (s47.look.AnyDish 1): %d antennas, 4 instanced parts, axes %.2f/%.2f m at scale 1, red lamp %.2f m out"),
-			Dishes.Num(), DishRigNow.AzY, DishRigNow.AzY + DishRigNow.ElRise, DishRigNow.Beacon);
+		UE_LOG(LogTemp, Display, TEXT("S47: AnyMachine array (s47.look.AnyDish 1): %d antennas, 4 instanced parts, reflector %.1f m across at scale 0.85 (s47.look.AnyDishMetres; meshes x%.3f), axes %.2f/%.2f m at scale 1, red lamp %.2f m out, foot %.2f m square"),
+			Dishes.Num(), AnyM, AnyK, DishRigNow.AzY, DishRigNow.AzY + DishRigNow.ElRise, DishRigNow.Beacon, 2 * AA::AnyFootHalf * AnyK);
 	}
 	else
 	{
 		UE_LOG(LogTemp, Display, TEXT("S47: original Blender array: %d antennas, 3 instanced assemblies, existing azimuth/elevation and beacons"), Dishes.Num());
 	}
+}
+
+bool S47AuthoredArray::SelfTest(TArray<FString>& Lines, AS47Web* Web)
+{
+	namespace AA = S47AuthoredArrayLocal;
+	bool bOk = true;
+	auto Check = [&](bool bPass, const FString& What) { Lines.Add(FString::Printf(TEXT("%s anydish: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), *What)); bOk &= bPass; };
+	// The size: Tom's 15 m at the export's 0.85, the sheet's 4 m at 0 (as built), the switch on
+	const double M = AnyMetres(), K = AnySize(M), S = .85;
+	Check(FMath::IsNearlyEqual(2 * AA::AnyRadius * AnySize(MetresFor(15)) * S, 15.0, 1e-9) && FMath::IsNearlyEqual(AnySize(MetresFor(0)), 1 / .85, 1e-9)
+		&& MetresFor(-1) == 4 && MetresFor(99) == 18 && FMath::IsNearlyEqual(2 * AA::AnyRadius * K * S, M, 1e-9),
+		FString::Printf(TEXT("the reflector %.1f m across at scale 0.85 (%.1f m for S-03 at 0.9), meshes x%.3f; s47.look.AnyDishMetres %.1f (15 by default, 0 the sheet's 4 m), s47.look.AnyDish %d (1 by default, 0 the authored array)"),
+			M, 2 * AA::AnyRadius * K * .9, K, AA::CvAnyMetres.GetValueOnGameThread(), AA::CvAnyDish.GetValueOnGameThread()));
+	// The foot inside the export's walk box round the antenna, so no one walks into the concrete (the walker's radius kept off it)
+	const double Foot = AA::AnyFootHalf * K * S, Box = AA::ExportWalkHalf * S;
+	Check(Foot <= Box + AA::WalkerRadius, FString::Printf(TEXT("the foot %.2f m either side of the middle, the walk box %.2f m and the walker %.2f m round: %.2f m to spare"),
+		Foot, Box, AA::WalkerRadius, Box + AA::WalkerRadius - Foot));
+	// The reflector's lowest edge (elevation -5) over a head where one can stand: over 1.8 m, or inside the walk box where no one stands
+	const double Low = AA::AnyLowRim * K * S, Out = AA::AnyLowOut * K * S;
+	Check(Low >= AA::Head || Out <= Box, FString::Printf(TEXT("at elevation -5 the rim's lowest point is %.2f m up, %.2f m out from the axis (a head is %.1f m; the walk box %.2f m)"), Low, Out, AA::Head, Box));
+	if (!Web || Web->DishCount() == 0) { Lines.Add(TEXT("SKIP anydish: no array in this world (its dishes, their spacing and their footing are checked where one is built)")); return bOk; }
+	// In the world, with the dish drawn: its own rig (the authored array's if the AnyMachine meshes are not imported)
+	const AS47Web::FDishRig& R = Web->DishRig();
+	const bool bAny = R.MeshScale != 1;
+	if (!bAny) Lines.Add(FString::Printf(TEXT("SKIP anydish: the authored array is drawn (s47.look.AnyDish %d; /Game/RadioArray/AnyDish not imported, or switched off); its spacing below"), AA::CvAnyDish.GetValueOnGameThread()));
+	// Clear of the others however each points: the furthest the reflector's rim or the red lamp reaches from its azimuth axis
+	const double Reach = FMath::Max(R.Beacon, FMath::Sqrt(R.Bowl * R.Bowl + R.Radius * R.Radius));
+	double Worst = 1e9; int32 WA = -1, WB = -1;
+	for (int32 A = 0; A < Web->DishCount(); ++A) for (int32 B = A + 1; B < Web->DishCount(); ++B)
+	{
+		const double Gap = FVector2D::Distance(FVector2D(Web->DishX(A), Web->DishZ(A)), FVector2D(Web->DishX(B), Web->DishZ(B))) - Reach * (Web->DishScale(A) + Web->DishScale(B));
+		if (Gap < Worst) { Worst = Gap; WA = A; WB = B; }
+	}
+	Check(Worst > 1, FString::Printf(TEXT("%d antennas, %s: each clear of the others at any pointing (reach %.2f m x scale from the axis; the closest pair %s and %s, %.1f m to spare)"),
+		Web->DishCount(), bAny ? TEXT("the AnyMachine dish") : TEXT("the authored array"), Reach, *Web->DishId(WA), *Web->DishId(WB), Worst));
+	if (!bAny) return bOk;
+	// Each AnyMachine foot inside its own walk box (the export's colliders on SARO's walk), and seated: the land under it no higher than
+	// half the foot's height above its bottom (the root's Y 0; the extension goes down to the lowest land)
+	TArray<FS47Rect> NoWalk;
+	const TArray<FS47Rect>& Walk = Web->HasWalkArea(TEXT("saro")) ? Web->CollidersMutable(TEXT("saro")) : NoWalk;
+	int32 Boxed = 0, Seated = 0; double WorstBox = 1e9, WorstSeat = 1e9; FString BadBox, BadSeat;
+	for (int32 I = 0; I < Web->DishCount(); ++I)
+	{
+		const double X = Web->DishX(I), Z = Web->DishZ(I), Half = AA::AnyFootHalf * R.MeshScale * Web->DishScale(I);
+		// (its plinth's box: the largest under 12 m across that holds its middle)
+		const FS47Rect* Own = nullptr;
+		for (const FS47Rect& C : Walk)
+			if (C.bEnabled && X > C.MinX && X < C.MaxX && Z > C.MinZ && Z < C.MaxZ && C.MaxX - C.MinX < 12 && C.MaxZ - C.MinZ < 12
+				&& (!Own || (C.MaxX - C.MinX) * (C.MaxZ - C.MinZ) > (Own->MaxX - Own->MinX) * (Own->MaxZ - Own->MinZ))) Own = &C;
+		const double Spare = Own ? FMath::Min(FMath::Min(X - Own->MinX, Own->MaxX - X), FMath::Min(Z - Own->MinZ, Own->MaxZ - Z)) + AA::WalkerRadius - Half : -1;
+		if (Spare >= 0) ++Boxed; else if (BadBox.IsEmpty()) BadBox = Web->DishId(I);
+		WorstBox = FMath::Min(WorstBox, Spare);
+		double Lo = 0, Hi = 0;
+		AA::LandUnder(X, Z, Half, Lo, Hi);
+		const double Buried = Hi - .02 * Web->DishScale(I), Allowed = .5 * AA::AnyFootHeight * R.MeshScale * Web->DishScale(I);
+		if (Buried <= Allowed) ++Seated; else if (BadSeat.IsEmpty()) BadSeat = Web->DishId(I);
+		WorstSeat = FMath::Min(WorstSeat, Allowed - Buried);
+	}
+	Check(Boxed == Web->DishCount(), FString::Printf(TEXT("%d of %d AnyMachine feet inside their walk box with the walker's radius (%.2f m to spare at the tightest)%s"),
+		Boxed, Web->DishCount(), WorstBox, BadBox.IsEmpty() ? TEXT("") : *(TEXT("; not: ") + BadBox)));
+	Check(Seated == Web->DishCount(), FString::Printf(TEXT("%d of %d AnyMachine feet seated: the land under each no higher than half the foot over its bottom (%.2f m to spare at the worst)%s"),
+		Seated, Web->DishCount(), WorstSeat, BadSeat.IsEmpty() ? TEXT("") : *(TEXT("; not: ") + BadSeat)));
+	return bOk;
 }

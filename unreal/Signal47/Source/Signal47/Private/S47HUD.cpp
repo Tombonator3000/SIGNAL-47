@@ -89,6 +89,7 @@
 #include "S47Predecessor.h"
 #include "S47Mail.h"
 #include "S47ArrayFence.h"
+#include "S47AuthoredArray.h"
 #include "S47RadioTips.h"
 #include "S47TownSites.h"
 #include "S47CalicheNewHomes.h"
@@ -422,6 +423,9 @@ void AS47HUD::Start()
 		// D45-20261110 (D45-14): the array fence's panel layout (counts, stretch within 10 %), and the fence as built when the kit is imported.
 		bOk &= S47ArrayFence::SelfTest(Lines);
 		if (Saro.IsValid() && S47ArrayFence::Audit(Saro.Get(), Lines) > 0) bOk = false;
+		// TOM-ANSWERS-20261123 (s47.look.AnyDish 1, 15 m): the AnyMachine dish's size, its foot in the walk box, the rim over a head; in
+		// this world each antenna clear of the others, the feet in their boxes and on the land
+		bOk &= S47AuthoredArray::SelfTest(Lines, Saro.Get());
 		// STORY-OUT-20261123: the Story evening's own fixtures (its pack's scenarios, the personal car's bays, door and transport save, the
 		// takeaway); they need no prologue (none of these checks does: they all run before Boot) and go with FS47Evening. Its one check of
 		// shared code (a parked truck stands level) is also in S47Drive::SelfTest. Observing's are the four sources' table Freeform uses.
