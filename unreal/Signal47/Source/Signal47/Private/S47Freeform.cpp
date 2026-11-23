@@ -2309,8 +2309,14 @@ void FS47FreeformSession::StepAudio(double Dt)
    BasisSounds(*M->Audio,Src,Was,AudioCursor,Duration,Clear);
    for(double At:J->TraceTicks)if(Was<At&&AudioCursor>=At)BasisTick(*M->Audio,Src,Clear);
   }
+  else
+  {
+   if(!Captured)for(double At=PulsarPeriod;At<=Duration;At+=PulsarPeriod)if(Was<At&&AudioCursor>=At)M->Audio->Beep(820,.012f,.16f,0,TEXT("square"));
+   if(!Captured&&AudioSourceIndex==0)for(double At:J->TraceTicks)if(Was<At&&AudioCursor>=At)M->Audio->Beep(1240,.008f,.1f,0,TEXT("square"));
+  }
   // SIGNAL-EXT-04: the first time a kept fault passes the head (CLIPPING, FADING ...), the deck says what it is, where, and that the tape
-  // keeps it so; once a job (the readout says it while it plays, AudioDisplay)
+  // keeps it so; once a job (the readout says it while it plays, AudioDisplay). Its own statement after the sound chain: the legacy
+  // beeps above belong to the chain (no basis source, or captured audio), never to this toast's absence.
   if(Kp&&M->UI)
   {
    if(KeptEar.Session!=this){KeptEar=FKeptEar();KeptEar.Session=this;}
@@ -2321,11 +2327,6 @@ void FS47FreeformSession::StepAudio(double Dt)
     M->UI->Toast(FString::Printf(TEXT("REEL DECK: %s on tape from %s s, as the receiver heard it then. The tape keeps the take as it was written; retuning the receiver now changes nothing on it."),Word,*S47Script::TapeSeconds(From)),6);
     UE_LOG(LogTemp,Display,TEXT("S47: signal kept: %s plays %s from %.2f s as heard (kept %d of %d stretches, clarity %.2f)"),*J->Id,Word,From,Kp->KeptCount(),S47SignalKept::Bins,Kp->ClarityAt(AudioCursor,Clear));
    }
-  }
-  else
-  {
-   if(!Captured)for(double At=PulsarPeriod;At<=Duration;At+=PulsarPeriod)if(Was<At&&AudioCursor>=At)M->Audio->Beep(820,.012f,.16f,0,TEXT("square"));
-   if(!Captured&&AudioSourceIndex==0)for(double At:J->TraceTicks)if(Was<At&&AudioCursor>=At)M->Audio->Beep(1240,.008f,.1f,0,TEXT("square"));
   }
   // REEL-GHOST-20261114 (critics, Tom «spenning slår faste regler»; it bends «a modal panel is a quiet room», S47HorrorVisual.cpp):
   // on the second pass of a plain anomaly's original, three dull knocks on the tape that were not there the first time, and are not
