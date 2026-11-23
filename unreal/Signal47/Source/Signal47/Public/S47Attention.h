@@ -142,6 +142,14 @@ public:
  struct FVisitor{int32 Who=0;bool bScary=false;EKind Lead=EKind::Num;};
  static FVisitor VisitorFor(const double* Of,double Total,bool bMay,double NightHour);
  static FString VisitScript(const FVisitor& V); // attention_visit, or attention_visit_low / _tall
+ // T16-14 (s47.look.OutsideShafts, S47OutsideLight.h): a visit held off with the lights on looks in at the windows first. Out over the
+ // station, beyond a window of the room the player is in, the massive light of 7 November (FS47OutsideLight, as when being taken, but the
+ // lamps left on): it comes on in ShaftsIn seconds, its shafts sweep through the rooms' haze and over the player for ShaftsFor while the
+ // lamps hold, then it lifts away over ShaftsLift as the held visit's own script says it goes. Gone out to it, or the power gone, it is
+ // that outcome at once (the light over the yard, or the light that comes in). No way in from any window: as before, it only holds.
+ // Nothing of it is saved. ShaftsK: its strength T seconds in, LiftT seconds into the lift (below 0: not lifting), pure.
+ static constexpr double ShaftsIn=2.5,ShaftsFor=11,ShaftsLift=4;
+ static double ShaftsK(double T,double LiftT);
  // The sabotage by who leads (Small: the lamp or the truck; Tall: the mains at SARO), else PickSab; never Last, only what Can allows.
  static ESab PickSabFor(EKind Lead,bool bAtSaro,int32 Seed,int32 Turn,ESab Last,TFunctionRef<bool(ESab)> Can);
 
@@ -220,6 +228,15 @@ private:
  // bChoose: who comes by the kinds (VisitorFor); false (the story's): the small ones' visit as before.
  void BeginVisit(bool bChoose=true);
  void EndVisit(EOutcome O,bool bTaken);
+ // T16-14: the held visit's look in at the windows (ShaftsK). ShaftT below 0: none; ShaftLiftT below 0: not lifting yet.
+ TSharedPtr<class FS47OutsideLight> Shafts;
+ double ShaftT=-1,ShaftLiftT=-1,ShaftAir=0,ShaftFind=0,ShaftCheck=0; // ShaftCheck: the outcome asked again from this ShaftT
+ FVector ShaftFrom=FVector::ZeroVector,ShaftFoundAt=FVector::ZeroVector;
+ bool bShaftTried=false;
+ bool ShaftsLook();   // true while the look holds the visit before its outcome
+ bool BeginShafts();
+ void StepShafts(double Dt);
+ void EndShafts();
  bool AtSaro() const;
  void AddDevLines();
 };
