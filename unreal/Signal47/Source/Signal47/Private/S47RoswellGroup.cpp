@@ -25,6 +25,8 @@
 #include "S47VisitShape.h"
 #include "S47Observe.h"
 #include "S47AlienSense.h"
+#include "S47IndoorDread.h"
+#include "S47TownPeek.h"
 #include "Components/PoseableMeshComponent.h"
 #include "HAL/IConsoleManager.h"
 
@@ -39,7 +41,7 @@ struct FS47RoswellGroup::FImpl
 {
  struct FIndividual
  {
-  int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0;
+  int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0,LoggedShows=0;
   bool bActive=false,bRoof=false,bNatural=false;
   TWeakObjectPtr<USceneComponent> Root;
   FS47TripoCreature OwnedBody; FS47TripoCreature* Body=nullptr;
@@ -249,6 +251,16 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   // LOOP-R13A (5): out in the county the county's full hour, as the meeting's own (asked only for a meeting's body)
   bStare=S47Stare::ForGroup(P->bControlled,M->IsFreeform(),M->Freeform->RulesLive(),Clock,StareNight,P->bControlled&&M->Freeform->AwayOutdoorsNow());
  }
+ // ALIEN-GOALS-20261124 (review): a small one's Show is a glimpse: the glimpse hours where the player is, once a night at a place (at
+ // the town's four places shared with the town peek, FS47IndoorDread's night; elsewhere ShowNight). Read once a frame.
+ bool bMayShow=false,bTownShow=false; int32 ShowNightNow=0;
+ if (M->Freeform && M->IsFreeform())
+ {
+  const double Clock=M->Freeform->Clock(); ShowNightNow=FS47FreeformSession::NightOf(Clock);
+  FS47IndoorDread* Dread=M->Freeform->IndoorDread.Get();
+  bTownShow=Dread && M->Web && S47TownPeek::NearAny(M->Web->Area(),Feet.X,Feet.Z);
+  bMayShow=FS47SmallOne::MayShow(M->Freeform->RulesLive(),FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,ShowNightNow,M->Freeform->AwayOutdoorsNow(),bTownShow?Dread->TownPeekNightOf():ShowNight);
+ }
  if (!bHeld && !P->bDev && !P->bControlled && Input.bOk && !Input.Scene.IsEmpty() && Active==0 && NightCount<8 && Input.May!=TOptional<bool>(false))
  {
   P->Wait-=FMath::Min(Dt,.25)*Input.Pace.Get(1.);
@@ -320,8 +332,16 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   In.bStareFreeze=bStare;
   W.FreeFrom=MoveTemp(A.FreeFrom); // PLAY-31-19: lent for this tick (FS47RoswellBrain::FreeStep), and taken back
   // ALIEN-OWNER-20261123 (S47SmallOne.h): the small one's one decision owner, its Roswell role (the same step); s47.alien.SmallOwner 0: here
+  A.Brain.bMayShow=bMayShow;
   if (FS47SmallOne::On()) FS47SmallOne::Tick(A.Brain,Dt,In,W); else { A.Brain.bGoals=false; A.Brain.Tick(Dt,In,W); } // (ALIEN-GOALS-20261124: the goals are its owner's)
   A.FreeFrom=MoveTemp(W.FreeFrom);
+  if (A.Brain.Shows!=A.LoggedShows)
+  {
+   // ALIEN-GOALS-20261124 (review): it showed itself: tonight's glimpse at this place is spent, for the others and the town peek
+   A.LoggedShows=A.Brain.Shows; bMayShow=false;
+   if (bTownShow && M->Freeform && M->Freeform->IndoorDread) M->Freeform->IndoorDread->NoteTownGlimpse(ShowNightNow); else ShowNight=ShowNightNow;
+   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d shows itself at its cover, %.1f m from the player (night %d, %s)"),A.Id,FVector::Dist(A.Brain.Pos,Feet),ShowNightNow,bTownShow?TEXT("the town's glimpse tonight"):TEXT("its glimpse tonight"));
+  }
   if (A.Brain.Freezes!=A.LoggedFreezes)
   {
    A.LoggedFreezes=A.Brain.Freezes;
@@ -421,7 +441,7 @@ TArray<FS47RoswellGroup::FView> FS47RoswellGroup::Views() const
 S47J::FObj FS47RoswellGroup::Save() const
 {
  if(P->PendingRestore)return S47J::Clone(P->PendingRestore);
- auto O=S47J::New();S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("scene"),P->Scene);S47J::Set(O,TEXT("serial"),P->Serial);S47J::Set(O,TEXT("controlled"),P->bControlled);S47J::Set(O,TEXT("shaped"),P->bShaped);S47J::Set(O,TEXT("nightCount"),NightCount);
+ auto O=S47J::New();S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("scene"),P->Scene);S47J::Set(O,TEXT("serial"),P->Serial);S47J::Set(O,TEXT("controlled"),P->bControlled);S47J::Set(O,TEXT("shaped"),P->bShaped);S47J::Set(O,TEXT("nightCount"),NightCount);if(ShowNight>0)S47J::Set(O,TEXT("showNight"),ShowNight);
  TArray<TSharedPtr<FJsonValue>> A;
  for(const auto& I:P->Actors)if(I->bActive)
  {auto R=S47J::New();S47J::Set(R,TEXT("id"),I->Id);S47J::Set(R,TEXT("roof"),I->bRoof);S47J::Set(R,TEXT("natural"),I->bNatural);S47J::Set(R,TEXT("life"),I->Life);S47J::Set(R,TEXT("brain"),I->Brain.Save());A.Add(MakeShared<FJsonValueObject>(R));}
@@ -430,7 +450,7 @@ S47J::FObj FS47RoswellGroup::Save() const
 bool FS47RoswellGroup::Restore(const S47J::FObj& Saved)
 {
  Clear();if(!Saved||S47J::Num(Saved,TEXT("v"))!=1)return false;
- P->Scene=S47J::Str(Saved,TEXT("scene"));P->Serial=S47J::Int(Saved,TEXT("serial"));P->bControlled=S47J::Bool(Saved,TEXT("controlled"));P->bShaped=S47J::Bool(Saved,TEXT("shaped"));NightCount=S47J::Int(Saved,TEXT("nightCount"));
+ P->Scene=S47J::Str(Saved,TEXT("scene"));P->Serial=S47J::Int(Saved,TEXT("serial"));P->bControlled=S47J::Bool(Saved,TEXT("controlled"));P->bShaped=S47J::Bool(Saved,TEXT("shaped"));NightCount=S47J::Int(Saved,TEXT("nightCount"));ShowNight=FMath::Max(0,S47J::Int(Saved,TEXT("showNight")));
  const auto Items=S47J::Arr(Saved,TEXT("individuals"));if(Items.Num()>6)return false;
  if(P->bControlled && P->M && P->M->Web && P->M->Web->Area()!=P->Scene)
  {P->PendingRestore=S47J::Clone(Saved);return true;}

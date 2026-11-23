@@ -154,6 +154,9 @@ public:
  // see there for ShowSeconds instead of its low peek, then slips away to other cover: its flight). GoalNow: the last choice (tests,
  // the log). Not saved: a restored one chooses again.
  bool bGoals = false;
+ // Its Show is a glimpse (FS47SmallOne::MayShow, set by its group each step: the glimpse hours, once a night at a place); false it
+ // observes without standing up. Off unless its owner grants it.
+ bool bMayShow = false;
  S47AlienProfile::EGoal GoalNow = S47AlienProfile::EGoal::Num;
  int32 Shows = 0;
  bool Showing() const { return bShowing; }

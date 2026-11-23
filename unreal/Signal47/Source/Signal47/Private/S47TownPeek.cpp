@@ -183,6 +183,11 @@ TArray<int32> Order(EPlace P,const FEye& Eye,int32 Salt)
  return Out;
 }
 
+bool GlimpseHour(double Hour,int32 Night,bool bAwayOutdoors)
+{
+ return S47NightTiers::Dark(Hour)&&S47NightTiers::AllowsAt(ES47Allowed::Glimpse,Hour,Night,bAwayOutdoors);
+}
+
 bool Tonight(int32 Seed,int32 Night,float Share)
 {
  return Night>=FromNight&&Share>0.f&&FS47NightRhythm::Roll(Seed,Night,0x54504b31u)<FMath::Clamp(Share,0.f,.6f);
@@ -213,7 +218,7 @@ EWhy Gate(const FGate& In,bool bPureOnly)
   // A corner out of doors is a glimpse where the player is (the county's from dark, SARO's at the motel), and only in the dark: the tiers
   // say the most a moment may hold, and by day they would say full. A head at the window of the room the player is in, a few metres off,
   // is nearer than a glimpse: their hours, as the SARO indoor peek's (FS47FreeformSession::TheirHoursNow), as well.
-  if(!S47NightTiers::Dark(In.Hour)||!S47NightTiers::AllowsAt(ES47Allowed::Glimpse,In.Hour,In.Night,In.bAwayOutdoors))return EWhy::Tier;
+  if(!GlimpseHour(In.Hour,In.Night,In.bAwayOutdoors))return EWhy::Tier;
   if(In.bWindow&&!In.bTheirHours)return EWhy::Tier;
   if(!Tonight(In.Seed,In.Night,In.Share))return EWhy::NotTonight;
   if(In.ShownNight==In.Night)return EWhy::Shown;

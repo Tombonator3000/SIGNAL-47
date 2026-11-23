@@ -57,7 +57,7 @@ S47AlienProfile::FGoalIn FS47RoswellBrain::GoalIn() const
  // ALIEN-GOALS-20261124: what it knows, for its card's goals: its memory of the player (by sight, or a sound or a telling), whether it
  // feels looked at, whether it stands at the cover it went to. Nothing of where the player truly is.
  S47AlienProfile::FGoalIn G;
- G.Body=Pos; G.bSeen=bSeesPlayer; G.bWatched=bPlayerSeesMe; G.SinceShow=SinceShow;
+ G.Body=Pos; G.bSeen=bSeesPlayer; G.bWatched=bPlayerSeesMe; G.SinceShow=bMayShow?SinceShow:0.; // (not granted: as if just shown)
  G.bAtCover=bAtGoal && (bTargetCover || bTargetWindow);
  if (bHasPlayerMemory && KnownBy==ES47From::Sight) { G.SeenAge=FMath::Min(SeenAge,MemoryAge); G.SeenAt=LastKnownPlayer; }
  else if (bHasPlayerMemory) { G.HeardAge=MemoryAge; G.HeardAt=LastKnownPlayer; }

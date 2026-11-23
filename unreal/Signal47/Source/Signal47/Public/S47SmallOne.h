@@ -4,6 +4,7 @@
 #include "S47Observe.h"
 #include "S47AlienAI.h"
 #include "S47RoswellBrain.h"
+#include "S47TownPeek.h"
 
 // ALIEN-OWNER-20261123 (TODO ALIEN-AI, «Deretter: én beslutningseier per figur»; after FS47TallOne, S47TallOne.h, and FS47PaleOne,
 // S47PaleOne.h). The small one's (Roswell's) one decision owner. Until now it had two: FS47RoswellBrain where FS47RoswellGroup moves it,
@@ -40,6 +41,14 @@ public:
 	// ALIEN-GOALS-20261124: its card's goals (FS47RoswellBrain::bGoals, s47.alien.Goals), handed to it each step as the group hands it
 	// its sneak; 0 the brain's own step, exactly as before.
 	static void Tick(FS47RoswellBrain& Brain, double Dt, const FS47RoswellBrain::FInput& In, const FS47RoswellBrain::FWorld& World) { Brain.bGoals = S47AlienProfile::GoalsOn(); Brain.Tick(Dt, In, World); }
+
+	// ---- ALIEN-GOALS-20261124 (review): its Show is a glimpse ----
+	// It may stand up plain to see (FS47RoswellBrain::bMayShow, set by its group each step) only in the town peek's hours for a glimpse
+	// (S47TownPeek::GlimpseHour: dark, and the glimpse tier where the player is), in a live Freeform night, and not on a night something
+	// has already shown itself at that place (ShownNight: at the town's four places the town peek's own night, FS47IndoorDread's
+	// townPeekNight, which a show sets in turn; elsewhere the group's ShowNight). Outside that it observes without standing up.
+	static bool MayShow(bool bLive, double Hour, int32 Night, bool bAwayOutdoors, int32 ShownNight)
+	{ return bLive && Night >= 1 && ShownNight != Night && S47TownPeek::GlimpseHour(Hour, Night, bAwayOutdoors); }
 
 	// ---- the lesson at a small ones' visit: Out of them out now, Seeing of those that see the player with their own eyes ----
 	// The player's stillness is passing them: someone is out, and none of them sees the player. (The old read: someone is out.)

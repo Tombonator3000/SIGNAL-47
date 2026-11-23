@@ -70,6 +70,9 @@ namespace S47TownPeek
  inline constexpr float TonightShare = .2f;
  inline constexpr double SettleSeconds = 20.;
  SIGNAL47_API bool Tonight(int32 Seed, int32 Night, float Share);
+ // A glimpse may be had now (pure): in the dark and in the glimpse tier where the player is (S47NightTiers::AllowsAt). The town peek's
+ // tier gate, and ALIEN-GOALS-20261124's for a small one showing itself (FS47SmallOne::MayShow).
+ SIGNAL47_API bool GlimpseHour(double Hour, int32 Night, bool bAwayOutdoors);
  struct FGate
  {
   bool bOn = true, bLive = true, bQuiet = true, bCalm = false, bForced = false, bAwayOutdoors = false;

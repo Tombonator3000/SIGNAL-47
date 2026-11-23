@@ -8,6 +8,8 @@
 #include "S47TallOne.h"
 #include "S47PaleOne.h"
 #include "S47SmallOne.h"
+#include "S47TownPeek.h"
+#include "S47IndoorDread.h"
 
 namespace
 {
@@ -1723,6 +1725,60 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		Check(Bad.IsEmpty() && bOffGoalIsChase && bOnParts, Bad.IsEmpty()
 			? FString::Printf(TEXT("G3 s47.alien.Goals 0 is the old choice: the Pale One's and the Tall One's owners, and the small ones', do what the old path did, tick for tick (the Tall One's legs its chase's own %d); with the goals on the same visits part %d"), bOffGoalIsChase ? 1 : 0, bOnParts ? 1 : 0)
 			: FString::Printf(TEXT("G3 with s47.alien.Goals 0 an owner parts from the old path: %s"), *Bad));
+	}
+	{
+		// G4 a small one's Show is a glimpse (FS47SmallOne::MayShow): only in the town peek's glimpse hours where the player is (its very rule,
+		// S47TownPeek::GlimpseHour: the town peek's gate says Tier exactly where it says no, every quarter hour, three nights, in and out of
+		// the county), in a live night; once a night at a place, shared both ways with the town peek (a show takes the town's night through
+		// FS47IndoorDread::NoteTownGlimpse and its gate then says Shown; a town peek tonight keeps them from showing). Not granted, a small one
+		// through its owner never stands up, its goals on; it observes.
+		bool bSameRule = true;
+		for (const int32 Night : { 2, 6, 25 }) for (const bool bAway : { false, true }) for (int32 Q = 0; Q < 96; ++Q)
+		{
+			S47TownPeek::FGate G; G.Seed = 47; G.Night = Night; G.Hour = Q * .25; G.bAtPlace = true; G.bAwayOutdoors = bAway; G.NearFor = 60;
+			const bool bTier = S47TownPeek::Gate(G, true) == S47TownPeek::EWhy::Tier;
+			bSameRule &= bTier == !S47TownPeek::GlimpseHour(G.Hour, Night, bAway) && FS47SmallOne::MayShow(true, G.Hour, Night, bAway, 0) == !bTier;
+		}
+		// (one of the town peek's own nights, as its self-test finds one: 00:30 in town is its glimpse there)
+		int32 N = S47TownPeek::FromNight; while (!S47TownPeek::Tonight(47, N, S47TownPeek::TonightShare) && N < 400) ++N;
+		const bool bHours = N < 400 && !FS47SmallOne::MayShow(true, 12., N, false, 0) && !FS47SmallOne::MayShow(true, 18., N, true, 0) && FS47SmallOne::MayShow(true, 19.5, N, true, 0)
+			&& FS47SmallOne::MayShow(true, .5, N, false, 0) && !FS47SmallOne::MayShow(false, .5, N, false, 0);
+		const bool bOnce = !FS47SmallOne::MayShow(true, .5, N, false, N) && FS47SmallOne::MayShow(true, .5, N, false, N - 1);
+		// Shared with the town peek, both ways.
+		FS47IndoorDread Dread(nullptr);
+		S47TownPeek::FGate After; After.Seed = 47; After.Night = N; After.Hour = .5; After.bAtPlace = true; After.NearFor = 60;
+		After.ShownNight = Dread.TownPeekNightOf();
+		const bool bFresh = Dread.TownPeekNightOf() == 0 && FS47SmallOne::MayShow(true, .5, N, false, Dread.TownPeekNightOf()) && S47TownPeek::Gate(After, true) == S47TownPeek::EWhy::Go;
+		Dread.NoteTownGlimpse(N);
+		After.ShownNight = Dread.TownPeekNightOf();
+		const bool bShowTakes = bFresh && Dread.TownPeekNightOf() == N && S47TownPeek::Gate(After, true) == S47TownPeek::EWhy::Shown;
+		Dread.NoteTownGlimpse(N - 1); // (an older night never takes it back)
+		const bool bPeekTakes = Dread.TownPeekNightOf() == N && !FS47SmallOne::MayShow(true, .5, N, false, Dread.TownPeekNightOf()) && FS47SmallOne::MayShow(true, .5, N + 1, false, Dread.TownPeekNightOf());
+		// Not granted: through its owner, its goals on, it never shows (three seeds, 600 ticks).
+		int32 NotGranted = 0;
+		{
+			const S47AlienProfile::FGoalsHold GoalsOn(true);
+			FRiskMap Map;
+			Map.Walls.Add({ FVector2D(-40, 6), FVector2D(40, 6), -1, false });
+			Map.Points = { { TEXT("crate-west"), FVector(-5, 0, 2), true, false, false }, { TEXT("crate-east"), FVector(5, 0, 3), true, false, false },
+				{ TEXT("open-south"), FVector(0, 0, -6), false, false, false }, { TEXT("window"), FVector(-2, 0, 4.5), true, false, true } };
+			const FS47RoswellBrain::FWorld W = Map.World();
+			for (const int32 Seed : Seeds)
+			{
+				FRiskBrain B; B.Start(ERiskMode::Curious, FVector::ZeroVector, 0, Seed); B.bMayShow = false;
+				for (int32 Tick = 0; Tick < 600; ++Tick)
+				{
+					FRiskIn In; const FVector At = Tick < 20 ? FVector(1.5, 0, 5) : FVector(1.5, 0, 7);
+					In.PlayerFeet = At; In.PlayerEye = At + FVector(0, 1.62, 0); In.PlayerForward = FVector(0, 0, 1);
+					FS47SmallOne::Tick(B, RiskDt, In, W);
+					NotGranted += B.Showing() ? 1 : 0;
+				}
+				NotGranted += B.Shows;
+			}
+		}
+		Check(bSameRule && bHours && bOnce && bShowTakes && bPeekTakes && NotGranted == 0,
+			FString::Printf(TEXT("G4 a small one's Show is a glimpse: the town peek's glimpse hours exactly %d (not at noon, not at 18 out in the county, yes at 19:30 there and at 00:30 in town %d), a live night; once a night at a place %d, shared with the town peek both ways (a show takes the town's night and its gate says shown %d; a town peek tonight keeps them from showing, tomorrow not %d); not granted, it never stands up (%d)"),
+				bSameRule ? 1 : 0, bHours ? 1 : 0, bOnce ? 1 : 0, bShowTakes ? 1 : 0, bPeekTakes ? 1 : 0, NotGranted));
 	}
 	return bOk;
 }

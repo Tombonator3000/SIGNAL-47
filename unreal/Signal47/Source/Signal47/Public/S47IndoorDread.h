@@ -73,6 +73,9 @@ public:
  // motel, at their authored windows (the player inside) and corners (the player outside near it), a glimpse in its own night's draw.
  // Saved: the night the last one came (townPeekNight); a peek under way is not saved, as the indoor one is not.
  int32 TownPeekNightOf() const{return TownPeekNight;}
+ // ALIEN-GOALS-20261124 (review): a small one that showed itself at one of the town's places tonight takes the place's glimpse: the town
+ // peek waits for another night (and a town peek tonight keeps them from showing: FS47SmallOne::MayShow reads TownPeekNightOf).
+ void NoteTownGlimpse(int32 Night){if(Night>TownPeekNight)TownPeekNight=Night;}
  bool TownPeekActive() const{return Stage!=EStage::None&&bTownPeek;}
  const FString& TownPeekSpot() const{return TownSpotId;}
  // F10: at that place (S47TownPeek's id: "feed", "church", "gas", "motel") within the next few seconds, past the night, the hour, the
