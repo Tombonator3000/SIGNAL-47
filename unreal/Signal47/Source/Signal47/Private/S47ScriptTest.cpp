@@ -572,6 +572,13 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
   Check(Q.At==0&&Q.Next==0&&Q.Join.IsEmpty(),TEXT("DIRECTOR-7: before 0 is 0"));
   Check(Lasting(C.Actions[5])&&Lasting(C.Actions[6])&&!Lasting(C.Actions[4])&&!Lasting(C.Actions[3])&&[&]{FS47ScriptAction D=C.Actions[5];D.Secs=30;FS47ScriptAction O=C.Actions[6];O.Kind=TEXT("omen");return !Lasting(D)&&!Lasting(O);}(),
    TEXT("DIRECTOR-7: what lasts once it has fired: the array turned with nothing to hold it (it stays) and the feeder cut, not an array held for its seconds nor a sign"));
+  {
+   // review of step 5: taken back to a moment, the feeder stands cut only from its Fault power on (before it, Seek gives back a cut the preview made)
+   bool bCut[5]={};const double Moment[5]={0,4,9,10,40};
+   for(int32 I=0;I<5;++I){S47Script::CueAt(C,Moment[I],Q);bCut[I]=FS47ScriptPlayer::CutsFeeder(C,Q);}
+   Check(!bCut[0]&&!bCut[1]&&!bCut[2]&&bCut[3]&&bCut[4],
+    TEXT("DIRECTOR-7: taken back to 0, 4 or 9 s the feeder cut at 9 s is still to come (the preview's own cut is given back), from 10 s and past the end it stands"));
+  }
   // the figure: 10 m at 1 m/s from (10, 10) to (20, 10), rising 2 m, then 6 s standing
   const FS47ScriptAction& Fig=C.Actions[1];
   FS47ScriptPoint On;int32 Seg=0;double Left=0;

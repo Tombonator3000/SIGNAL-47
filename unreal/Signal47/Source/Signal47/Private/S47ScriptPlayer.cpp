@@ -742,7 +742,7 @@ void FS47ScriptPlayer::Fire(const FS47ScriptAction& A)
  {
   if(A.Kind==TEXT("power"))
   {
-   if(bKeeps){F->SetPowerFault(true);Log(TEXT("the feeder"));}
+   if(bKeeps){Run.bCutFeeder|=!F->PowerFault();F->SetPowerFault(true);Log(TEXT("the feeder"));} // (Seek gives back a cut the run made)
    else Log(TEXT("preview in a real game: the feeder is left alone"));
   }
   else if(M->Omen)
@@ -911,6 +911,11 @@ bool FS47ScriptPlayer::PreviewFrom(const FS47Script& S,double From,FString& Why)
  return true;
 }
 
+bool FS47ScriptPlayer::CutsFeeder(const FS47Script& S,const FS47ScriptCue& C)
+{
+ return C.Join.ContainsByPredicate([&S](const FS47ScriptCue::FJoin& J){return S.Actions.IsValidIndex(J.Action)&&S.Actions[J.Action].Do==ES47ScriptAct::Fault&&S.Actions[J.Action].Kind==TEXT("power");});
+}
+
 void FS47ScriptPlayer::Seek(double At)
 {
  if(!bRun)return;
@@ -918,6 +923,20 @@ void FS47ScriptPlayer::Seek(double At)
  // away), and the run is put as it stands At: its next step, its clock and waits, a wait holding, and what is under way joined.
  ClearEffects();
  S47Script::CueAt(Run.S,At,Cue); // (Run.S is in playing order: Start sorted it)
+ // Review of step 5: the feeder this run cut itself, given back when its cut lies after At (the station's lights return, and the
+ // feeder's own "restored" line says so), so that a Dish before it turns the array again; with the cut before At it stays as it is.
+ // A cut that was there before the run, or one the player has mended since, is left alone. (A stop or the end leaves it, as before:
+ // the feeder cut lasts, as the array turned for good does.)
+ if(Run.bCutFeeder&&!CutsFeeder(Run.S,Cue))
+ {
+  FS47FreeformSession* F=Session();
+  if(F&&F->PowerFault())
+  {
+   F->SetPowerFault(false);
+   UE_LOG(LogS47Script,Display,TEXT("S47: director transport %s: the feeder it cut is given back (its cut lies after %.1f s)"),*Run.S.Id,Cue.At);
+  }
+  Run.bCutFeeder=false;
+ }
  Run.Next=Cue.Next;Run.T=Cue.T;Run.Waited=Cue.Waited;Run.Age=Cue.At;
  Run.Hold=0;Run.bHoldLook=false;Run.HoldAt=FS47ScriptPoint();Run.HoldStart=0;Run.HoldSecs=0;
  if(Run.S.Actions.IsValidIndex(Cue.Wait))

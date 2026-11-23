@@ -63,11 +63,14 @@ public:
  bool Paused() const;
  bool SetPaused(bool bOn,FString& Why);
  // Back: the preview taken back By seconds (to its moment less By, at least 0): everything it had started goes, the array back where
- // it found it, and what is under way there is joined again as PreviewFrom joins it. BackToFrom: back to where it was played from.
+ // it found it, the feeder it cut itself given back when its cut lies after that moment (CutsFeeder), and what is under way there is
+ // joined again as PreviewFrom joins it. BackToFrom: back to where it was played from.
  // A paused preview stays paused, its shot then put at once to be looked at.
  bool Back(double By,FString& Why);
  bool BackToFrom(FString& Why);
  static constexpr double BackSecs=5;
+ // What C puts or joins at its moment (S47Script::CueAt over S) cuts the feeder: a Fault power that has fired by then. Pure.
+ static bool CutsFeeder(const FS47Script& S,const FS47ScriptCue& C);
  // A paused preview holds the night (FS47FreeformSession::Held asks it).
  static bool PausedIn(const US47Main* M);
  static bool TransportOn();
@@ -180,9 +183,10 @@ private:
   FS47ScriptPoint HoldAt;
   // DIRECTOR-MODE-01, step 5: the waits taken so far at their full seconds, and the one holding now (its start and seconds), so that
   // Head reads the moment as played; where a preview was played from, its timeline's End, paused, and the frame it began in (a key
-  // pressed in that frame started it and is not read again).
+  // pressed in that frame started it and is not read again). bCutFeeder: this run cut a feeder that had power (Fire's Fault power),
+  // so that taking it back before that step gives the feeder back (Seek); a cut that was there before it is never the run's to give.
   double Waited=0,HoldStart=0,HoldSecs=0,From=0,End=0;
-  bool bPaused=false;
+  bool bPaused=false,bCutFeeder=false;
   uint64 Began=0;
  } Run;
  bool bRun=false;
