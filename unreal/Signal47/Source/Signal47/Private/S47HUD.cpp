@@ -226,6 +226,7 @@
 #include "S47Keys.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
+#include "S47Bumper.h"
 #include "Containers/Ticker.h"
 #include "Internationalization/Regex.h"
 #include "S47UI.h"
@@ -365,6 +366,11 @@ void AS47HUD::Start()
 	UGameViewportClient* Viewport = GEngine ? GEngine->GameViewport : nullptr;
 	APlayerController* PC = GetOwningPlayerController();
 	if (!Viewport || !PC) return;
+	// BUMPER-COVER-20261123 (Tom 23 Nov: the start tape "stops for 10 seconds"): all of this function, through the title and
+	// S47Startup::Prepare, is one game-thread frame of some 12 s; MoviePlayer's loading thread paints the tape meanwhile and
+	// stops when this scope ends (only while the tape is on the screen: never in a test or tool run; s47.startup.BumperCover 0
+	// or -S47NoBumperCover: as before). Nothing below runs differently or in another order.
+	S47Bumper::FCover BumperCover(TEXT("AS47HUD::Start"));
 	S47Gamepad::Init(PC);
 	for (TActorIterator<AS47Web> It(GetWorld()); It; ++It) Saro = *It;
 	for (TActorIterator<AS47Story> It(GetWorld()); It; ++It) Story = *It;
