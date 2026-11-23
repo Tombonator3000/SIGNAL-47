@@ -140,6 +140,7 @@ def vector(mat, name, value, x, y):
 
 CONN = {}        # (destination expression name, input pin) -> (source expression, output pin), for what this run wired
 LOG_START = {}
+DEST_NODES = {}  # destination expression name -> expression
 _connect0 = L.connect_material_expressions
 
 
@@ -147,6 +148,7 @@ def _recording_connect(a, out, b, pin):
     ok = _connect0(a, out, b, pin)
     if ok:
         CONN[(b.get_name(), str(pin))] = (a, str(out))
+        DEST_NODES[b.get_name()] = b
     return ok
 
 
@@ -192,7 +194,7 @@ def width(expr, out):
 def lint(mat):
     """Every .xyzw/.rgba a Custom node's code reads on an input, against the channels wired into it. Returns the problems."""
     problems = []
-    for n in L.get_material_expressions(mat) if hasattr(L, 'get_material_expressions') else []:
+    for n in list(DEST_NODES.values()):
         if not isinstance(n, unreal.MaterialExpressionCustom):
             continue
         code = str(n.get_editor_property('code'))
@@ -225,9 +227,8 @@ def finish(mat, path, out):
         unreal.AssetCompilingManager.get().finish_all_compilation()
     except Exception:
         pass
-    errors = lint(mat) if hasattr(L, 'get_material_expressions') else ['lint unavailable: no MaterialEditingLibrary.get_material_expressions']
-    if errors and errors[0].startswith('lint unavailable'):
-        out['lint'] = errors.pop()
+    errors = lint(mat)
+    out['lint_connections'] = len(CONN)   # 0 means the recorder did not attach: only the log check ran
     errors += log_errors(mat, path)
     out['compile_errors'] = errors
     if errors:
