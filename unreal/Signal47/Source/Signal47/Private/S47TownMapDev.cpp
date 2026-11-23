@@ -29,7 +29,7 @@ namespace S47TownMapDevLocal
 	using namespace S47TownMapDev;
 
 	const TCHAR* const Group = TEXT("Town map (M4)");
-	const TCHAR* const DefaultPlace = TEXT("ladera");
+	const TCHAR* const DefaultPlace = TEXT("mesa_hamlet");   // Ladera; its map file is Config/TownMap/mesa_hamlet.json
 	constexpr double FarCm = 15000.0;     // markers farther than this from the eye are not drawn
 	constexpr int32 MaxDrawn = 250;
 
@@ -323,11 +323,19 @@ namespace S47TownMapDevLocal
 		return S;
 	}
 
-	void Shot(US47Main* M, int32 Which, bool bNight)
+	S47TownMapDev::FStager& Stager() { static S47TownMapDev::FStager S; return S; }
+
+	void Shot(US47Main* M, int32 Which, bool bNight, bool bStaged = false)
 	{
 		FString Why;
 		FS47TownPlan* P = Current(M, Why);
 		if (!P) { Tell(M, false, Why); return; }
+		// Not on the place's land yet: walk there first (the F10 sweep starts at SARO), then shoot.
+		if (!bStaged && Stager() && M->Web && M->Web->Area() != TEXT("diner") && P->Map.Area == TEXT("road"))
+		{
+			const FShotSpot S0 = ShotSpot(*P, Which);
+			if (S0.bOk) { Stager()(S0.Eye, S0.Look, [M, Which, bNight] { Shot(M, Which, bNight, true); }); return; }
+		}
 		if (!M->Player || !M->World) { Tell(M, false, TEXT("no player")); return; }
 		const FShotSpot S = ShotSpot(*P, Which);
 		if (!S.bOk) { Tell(M, false, FString::Printf(TEXT("%s has nothing for this shot (no such element in its map)"), *P->Map.Place)); return; }
@@ -580,6 +588,8 @@ bool Regen(US47Main* M, const FString& PlaceIn, FString& Said)
 	return true;
 }
 
+void SetStager(FStager In) { S47TownMapDevLocal::Stager() = MoveTemp(In); }
+
 void Add(FS47DevEvents& E, US47Main* M)
 {
 	St().Main = M;
@@ -594,7 +604,7 @@ void Add(FS47DevEvents& E, US47Main* M)
 			*P->Map.Place, P->Map.Roads.Num(), P->Map.Lots.Num(), P->Map.Terraces.Num(), P->Map.Stairs.Num(), P->Map.Walls.Num(), P->Map.Buildings.Num(),
 			P->Zones.Num() + P->Colliders.Num(), P->Floors.Num(), P->Hides.Num(), P->Fails.Num(), S.bHaveSel ? *S.Sel.Label : TEXT("none"), S.IsDirty(S.Place) ? TEXT("yes") : TEXT("no"), S.bMarkers ? TEXT("on") : TEXT("off")), 12.f);
 	});
-	Line(TEXT("Build Ladera now"), TEXT("developer run: s47.townmap.Enable 1 and s47.townmap.Place.ladera 1, then the place built where it stands"), [M]
+	Line(TEXT("Build Ladera now"), TEXT("developer run: s47.townmap.Enable 1 and s47.townmap.Place.mesa_hamlet 1, then the place built where it stands"), [M]
 	{
 		if (!Dev(M) || !M->Web) { Tell(M, false, TEXT("a developer run only (F10, Run the night, Go to a test run)")); return; }
 		IConsoleVariable* En = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.townmap.Enable"));

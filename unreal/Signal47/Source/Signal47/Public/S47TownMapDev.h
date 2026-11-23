@@ -50,6 +50,9 @@ namespace S47TownMapDev
 
 	// ---- the F10 group; one call in FS47DevFreeform::AddEntries ----
 	SIGNAL47_API void Add(FS47DevEvents& E, US47Main* M);
+	/** How a shot line walks the player to the road's land first (set by FS47DevFreeform with its Go): the road-local eye and look point, then Then. Unset: the shot asks to be there first. */
+	using FStager = TFunction<void(const FVector2D& Eye, const FVector2D& Look, TFunction<void()> Then)>;
+	SIGNAL47_API void SetStager(FStager In);
 
 	/** s47.townmap.Regen <place>: build the place again. Said: the line for the log. False: not done (Said says why). */
 	SIGNAL47_API bool Regen(US47Main* M, const FString& Place, FString& Said);
