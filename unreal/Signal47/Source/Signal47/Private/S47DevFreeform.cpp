@@ -493,6 +493,46 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
   const FString Id=R.Id;
   E.AddFreeform(G,FString::Printf(TEXT("Window: a head rises, %s"),R.Name),TEXT("03:12, in the room"),[this,Id]{StartPeek(Id);});
  }
+ // ROSWELL-TOWNPEEK-20261124 (S47TownPeek.h): the small one's peek at the feed store, the church, the gas station and the motel, one line a
+ // place from outside (a corner: the player in the street, the forecourt, by the pumps, in the court) and one from inside (a window), at
+ // 03:12, past the night, the hour, the draw and once a night (FS47IndoorDread::DevTownPeek). In the Roswell group with the small ones' others.
+ {
+  struct FTownStand{const TCHAR* Place;const TCHAR* Area;bool bWindow;double X,Z,AimX,AimZ;};
+  static const FTownStand Stands[]={
+   {TEXT("feed"),TEXT("diner"),false,7999.,2209.,7985.,2206.},
+   {TEXT("church"),TEXT("diner"),false,8014.,2098.5,8020.5,2094.},
+   {TEXT("gas"),TEXT("diner"),false,7996.,2078.,7983.5,2067.},
+   {TEXT("motel"),TEXT("saro"),false,-36.,706.,-43.5,718.},
+   {TEXT("feed"),TEXT("diner"),true,7982.,2208.,7986.,2208.},
+   {TEXT("church"),TEXT("diner"),true,8026.,2095.5,8027.,2100.8},
+   {TEXT("gas"),TEXT("diner"),true,7979.,2071.,7984.,2071.},
+   {TEXT("motel"),TEXT("saro"),true,-45.5,675.5,-42.9,676.6},
+  };
+  for(const FTownStand& T:Stands)
+  {
+   S47TownPeek::EPlace P=S47TownPeek::EPlace::Num;S47TownPeek::PlaceFromId(T.Place,P);
+   const FString Label=FString::Printf(TEXT("Town peek: %s, %s"),T.bWindow?TEXT("window"):TEXT("corner"),S47TownPeek::PlaceTitle(P));
+   const TCHAR* Note=T.bWindow?TEXT("03:12, inside: a small head rises over a sill; it ducks when you look at it"):TEXT("03:12, outside: a small head leans out round a corner; it pulls back when you look at it");
+   const FTownStand Stand=T;
+   E.AddFreeform(TEXT("Roswell aliens"),Label,Note,[this,Stand]
+   {
+    FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=Stand.Area;
+    const FVector2D At(Stand.X,Stand.Z);Stage.Where=[At]{return At;};
+    Go(Stage,[this,Stand]
+    {
+     auto* F=Session();if(!F||!F->IndoorDread||!M->Player){Tell(false,TEXT("Freeform only"));return;}
+     AimAt(FVector(Stand.AimX,M->Player->FloorY+1.,Stand.AimZ));
+     FString Why;
+     if(!F->IndoorDread->DevTownPeek(Stand.Place,Why)){Tell(false,Why);return;}
+     Tell(true,TEXT("Looking for a window or a corner of it you can see from here."),4);
+     FS47IndoorDread* Dread=F->IndoorDread.Get();
+     WaitFor([Dread]{return Dread->TownPeekActive();},15,
+      [this,Dread]{Tell(true,FString::Printf(TEXT("Something small at %s. It goes when you look."),*Dread->TownPeekSpot()));},
+      [this,Dread]{Tell(false,Dread->TownPeekWhy());});
+    });
+   });
+  }
+ }
  // HORROR-IDEAS-20261106-11 (S47SaroDisturbed): as after a visit at SARO, past the rarity; nobody sees it done.
  E.AddFreeform(G,TEXT("Disturbed SARO now"),TEXT("at SARO: a chair turned, the hall's drawer open or prints to the console, in a room you are out of and not looking at"),[this]
  {
