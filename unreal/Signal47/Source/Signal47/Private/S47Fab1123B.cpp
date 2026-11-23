@@ -35,6 +35,23 @@ namespace S47Fab1123BLocal
 	TAutoConsoleVariable<int32> CvPump(TEXT("s47.look.Fab1123Pump"), PumpDefault,
 		TEXT("FAB 23 Nov B: 1 the weathered FAB pump stands on the gas station's REGULAR pump island in place of Tom's Tripo pump (its foot, its side, its height; the meters, the use and the sale as they are); 0 (the default, Tom's choice) Tom's Tripo pump. At once."),
 		ECVF_Default);
+	// The B list's pictures from the installed 0.9.189 (23 November): two places fixed, each behind its own switch, 0 as in 0.9.189.
+	//  - SARO's corridor: SM_Saro_CorridorFinishes paints the wall over the dado at z 4.835 (ArtSource/SaroInteriors/corridor_finishes.py,
+	//    WALL_NORTH), 3.5 cm in front of the old face at 4.80 the placement was set against. The felt is -0.75 to +1.25 cm from the
+	//    board's pivot (measured in the FBX), so over most of the board it lies behind the paint: the pale blob in fab23b-saro-now-close.
+	//    Not the material (the same mesh reads right in the sheriff's corridor; the zip has no opacity map). Hung 3.5 cm out it would
+	//    cover the taped card on that wall, and it already overlaps the cork noticeboard's edge and the extinguisher's top: no free 1.3 m
+	//    on that wall over the dado, so it is not hung there.
+	//  - the Feed & Seed's store: the corner south of the shop door is too dark for the sacks to be seen (fab23b-feed-store-now-*); they
+	//    stand against the east wall between the shop door and the drums instead, under the store's east lamp and its night bulb
+	//    (SelfTest weighs the store's own lamps on both spots from Config/TownRemodel/feed.json).
+	constexpr int32 SaroOffDefault = 1, CementLitDefault = 1;
+	TAutoConsoleVariable<int32> CvSaroOff(TEXT("s47.look.Fab1123BSaroOff"), SaroOffDefault,
+		TEXT("FAB 23 Nov B: 1 (the default) SARO's corridor has no felt pinboard (its felt stood behind the corridor's paint at z 4.835: the pale blob); 0 the pinboard hangs on the corridor's north wall as in 0.9.189. At once."),
+		ECVF_Default);
+	TAutoConsoleVariable<int32> CvCementLit(TEXT("s47.look.Fab1123BCementLit"), CementLitDefault,
+		TEXT("FAB 23 Nov B: 1 (the default) the Feed & Seed's cement sacks stand against the store's east wall between the shop door and the drums, under the store's lamp; 0 in the dark corner south of the shop door as in 0.9.189. Their walk box goes with them. At once."),
+		ECVF_Default);
 
 	const TCHAR* const PumpMeshPath = TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_GasPump.SM_Fab1123_GasPump");
 	// List B's roles (Tools/fab20261123/prepare.py USE_B, import_assets.py B_ROLES): SM_Fab1123_<Role> and, but for the pump, the
@@ -49,8 +66,11 @@ namespace S47Fab1123BLocal
 	// hide behind the card index, so the measures there hold.
 	const TCHAR* const Waiting[] = { TEXT("fab1123bFilingCabinet"), TEXT("fab1123bDrawerUnit") };
 
+	// Which of the two fixes of 23 November a place answers to: none, SARO's pinboard (s47.look.Fab1123BSaroOff), the cement's old
+	// corner or its lit spot (s47.look.Fab1123BCementLit).
+	enum class EFix : uint8 { None, SaroPinboard, CementCorner, CementLit };
 	// The placements (Config/Props/fab1123b_*.json, by their ids), and the walk their box is in where the file says "collide".
-	struct FPlace { const TCHAR* Id; const TCHAR* Role; const TCHAR* Walk; };
+	struct FPlace { const TCHAR* Id; const TCHAR* Role; const TCHAR* Walk; EFix Fix = EFix::None; };
 	const FPlace Places[] = {
 		{ TEXT("fab1123bDispatchChair"), TEXT("Chair"), TEXT("road") },
 		{ TEXT("fab1123bDispatchFan"), TEXT("Fan"), nullptr },
@@ -66,7 +86,8 @@ namespace S47Fab1123BLocal
 		{ TEXT("fab1123bStreetCallBox"), TEXT("FireAlarmBox"), TEXT("road") },
 		{ TEXT("fab1123bFeedOfficeRadiator"), TEXT("Radiator"), nullptr },
 		{ TEXT("fab1123bFeedOfficeChair"), TEXT("Chair"), TEXT("road") },
-		{ TEXT("fab1123bStoreCement"), TEXT("CementBags"), TEXT("road") },
+		{ TEXT("fab1123bStoreCement"), TEXT("CementBags"), TEXT("road"), EFix::CementCorner },
+		{ TEXT("fab1123bStoreCementLit"), TEXT("CementBags"), TEXT("road"), EFix::CementLit },
 		{ TEXT("fab1123bPackToolbox"), TEXT("Toolbox"), nullptr },
 		{ TEXT("fab1123bPackHandTools"), TEXT("HandTools"), nullptr },
 		{ TEXT("fab1123bPackWireSpool"), TEXT("WireSpool"), nullptr },
@@ -77,7 +98,7 @@ namespace S47Fab1123BLocal
 		{ TEXT("fab1123bFeedBackBox"), TEXT("ElectricalBox"), nullptr },
 		{ TEXT("fab1123bGasBackWheel"), TEXT("RustyWheel"), nullptr },
 		{ TEXT("fab1123bSubstationCabinet"), TEXT("ElectricalCabinet"), nullptr },
-		{ TEXT("fab1123bSaroPinboard"), TEXT("Pinboard"), nullptr },
+		{ TEXT("fab1123bSaroPinboard"), TEXT("Pinboard"), nullptr, EFix::SaroPinboard },
 	};
 	constexpr int32 PlaceCount = UE_ARRAY_COUNT(Places);
 	static_assert(PlaceCount <= 64, "the found mask is 64 bits");
@@ -120,7 +141,8 @@ namespace S47Fab1123BLocal
 	{
 		TWeakObjectPtr<UWorld> World;
 		double Born = 0, NextFind = 0, NextPump = 0;
-		int32 Applied = -1;                     // On() as last applied to what is held
+		uint64 Applied = 0;                     // which of Places show, as last applied to what is held (bit I; Wanted)
+		bool bApplied = false;
 		uint64 Found = 0;                       // which of Places are held in this world (bit I)
 		TArray<FHeld> Held;
 		// the pump: Tom's Tripo pump (FS47FreeformWorld's "FreeformTripoRegularPump") and ours on its foot
@@ -140,15 +162,36 @@ namespace S47Fab1123BLocal
 		// (hidden, it must not stop a sight ray either)
 		if (H.Collision != ECollisionEnabled::NoCollision) C->SetCollisionEnabled(bOn ? H.Collision : ECollisionEnabled::NoCollision);
 	}
-	// The walk boxes of the colliding pieces among Which, on or off with them. When the look changes only, never per frame.
-	int32 WalkBoxes(AS47Web* W, bool bOn, uint64 Which)
+	// Whether place I shows: list B on, and the two fixed places by their own switches (one cement stack at a time).
+	bool Wanted(int32 I, bool bOn, bool bSaroOff, bool bCementLit)
+	{
+		if (!bOn || I < 0 || I >= PlaceCount) return false;
+		switch (Places[I].Fix)
+		{
+		case EFix::SaroPinboard: return !bSaroOff;
+		case EFix::CementCorner: return !bCementLit;
+		case EFix::CementLit: return bCementLit;
+		default: return true;
+		}
+	}
+	uint64 WantedMask(bool bOn, bool bSaroOff, bool bCementLit)
+	{
+		uint64 Mask = 0;
+		for (int32 I = 0; I < PlaceCount; ++I) if (Wanted(I, bOn, bSaroOff, bCementLit)) Mask |= uint64(1) << I;
+		return Mask;
+	}
+	bool HasBit(uint64 Mask, int32 I) { return I >= 0 && I < 64 && ((Mask >> I) & 1) != 0; }
+
+	// The walk boxes of the colliding pieces among Which, each on where Shown has it. When the look changes or a piece is first held,
+	// never per frame.
+	int32 WalkBoxes(AS47Web* W, uint64 Which, uint64 Shown)
 	{
 		int32 N = 0;
 		for (int32 I = 0; I < PlaceCount; ++I)
 		{
-			if (!Places[I].Walk || !(Which & (uint64(1) << I))) continue;
+			if (!Places[I].Walk || !HasBit(Which, I)) continue;
 			for (FS47Rect& R : W->CollidersMutable(FString(Places[I].Walk)))
-				if (R.Id == BoxIds()[I]) { R.bEnabled = bOn; ++N; }
+				if (R.Id == BoxIds()[I]) { R.bEnabled = HasBit(Shown, I); ++N; }
 		}
 		return N;
 	}
@@ -263,6 +306,9 @@ namespace S47Fab1123BLocal
 		TArray<TPair<FString, FBox2D>> Furniture, Doors;
 		TArray<TPair<FString, FVector2D>> Hides, Spots;
 		TArray<TArray<FVector2D>> Loops;
+		// its lamps (the cement's lit spot): room, when on ("open", "night", ...), where (bx, by, height), lumens and reach
+		struct FLamp { FString Room, On; FVector At = FVector::ZeroVector; double Lumens = 0, Reach = 0; };
+		TArray<FLamp> Lamps;
 	};
 	bool Num2(const TSharedPtr<FJsonObject>& O, const TCHAR* Field, FVector2D& Out)
 	{
@@ -318,7 +364,34 @@ namespace S47Fab1123BLocal
 			}
 			if (Pts.Num() >= 2) C.Loops.Add(Pts);
 		});
+		Each(TEXT("lights"), [&C](const TSharedPtr<FJsonObject>& O)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+			if (!O->TryGetArrayField(TEXT("at"), A) || A->Num() != 3) return;
+			FContract::FLamp Lamp;
+			O->TryGetStringField(TEXT("room"), Lamp.Room);
+			O->TryGetStringField(TEXT("on"), Lamp.On);
+			O->TryGetNumberField(TEXT("lumens"), Lamp.Lumens);
+			O->TryGetNumberField(TEXT("reach"), Lamp.Reach);
+			Lamp.At = FVector((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber());
+			C.Lamps.Add(Lamp);
+		});
 		return true;
+	}
+	// The light the building's own lamps of a room give a spot (bx, by, height; lm/m2): Unreal's inverse square within each lamp's
+	// reach (its attenuation window), the day's lamps ("open") and the night's ("night") apart. No shadows: a first measure only.
+	void LampLight(const FContract& C, const FString& Room, const FVector& Spot, double& OutDay, double& OutNight)
+	{
+		OutDay = OutNight = 0;
+		for (const FContract::FLamp& Lamp : C.Lamps)
+		{
+			if (Lamp.Room != Room || Lamp.Reach <= 0 || Lamp.Lumens <= 0) continue;
+			const double D2 = FVector::DistSquared(Spot, Lamp.At);
+			const double Window = FMath::Square(FMath::Max(0., 1. - FMath::Square(D2 / (Lamp.Reach * Lamp.Reach))));
+			const double Lux = Lamp.Lumens * Window / FMath::Max(D2, .01);
+			if (Lamp.On == TEXT("open")) OutDay += Lux;
+			else if (Lamp.On == TEXT("night")) OutNight += Lux;
+		}
 	}
 	double Gap(const FBox2D& B, const FVector2D& P)
 	{
@@ -378,13 +451,19 @@ void S47Fab1123B::Reconcile(AS47Web* W)
 		S.Born = Now;
 	}
 	const bool bOn = On();
-	const int32 OnNow = bOn ? 1 : 0;
-	if (OnNow != S.Applied)
+	const bool bSaroOff = CvSaroOff.GetValueOnGameThread() != 0, bCementLit = CvCementLit.GetValueOnGameThread() != 0;
+	const uint64 Want = WantedMask(bOn, bSaroOff, bCementLit);
+	if (!S.bApplied || Want != S.Applied)
 	{
-		S.Applied = OnNow;
-		for (const FHeld& H : S.Held) Show(H, bOn);
-		const int32 Boxes = WalkBoxes(W, bOn, S.Found);
-		UE_LOG(LogS47Fab1123B, Display, TEXT("S47: Fab 23 Nov B: %s (%d pieces held, %d walk boxes %s)"), bOn ? TEXT("on") : OffFlag() ? TEXT("off, -S47Fab1123Off: as if never imported") : TEXT("off, as before"), S.Held.Num(), Boxes, bOn ? TEXT("in") : TEXT("out"));
+		S.bApplied = true;
+		S.Applied = Want;
+		int32 ShownN = 0;
+		for (const FHeld& H : S.Held) { Show(H, HasBit(Want, H.Place)); ShownN += HasBit(Want, H.Place) ? 1 : 0; }
+		const int32 Boxes = WalkBoxes(W, S.Found, Want);
+		UE_LOG(LogS47Fab1123B, Display, TEXT("S47: Fab 23 Nov B: %s (%d pieces held, %d shown, %d walk boxes set; SARO's pinboard %s, the cement %s)"),
+			bOn ? TEXT("on") : OffFlag() ? TEXT("off, -S47Fab1123Off: as if never imported") : TEXT("off, as before"), S.Held.Num(), ShownN, Boxes,
+			bSaroOff ? TEXT("not hung (s47.look.Fab1123BSaroOff 1)") : TEXT("hung as in 0.9.189"),
+			bCementLit ? TEXT("by the drums, lit (s47.look.Fab1123BCementLit 1)") : TEXT("in the dark corner as in 0.9.189"));
 	}
 	// The pieces: S47Props stands them as the world begins; asked of its list every 4 s in a world's first ten minutes until all are
 	// held, then never again (none in a build without the pack).
@@ -400,11 +479,12 @@ void S47Fab1123B::Reconcile(AS47Web* W)
 			if (!C || C->GetWorld() != World) continue;
 			FHeld H;
 			H.C = C; H.Place = I; H.Collision = C->GetCollisionEnabled();
-			Show(H, bOn);
+			Show(H, HasBit(S.Applied, I));
 			S.Held.Add(H);
 			S.Found |= Bit; Got |= Bit;
 		}
-		if (Got && !bOn) WalkBoxes(W, false, Got);
+		// (S47Props makes the walk boxes in the walk; only those of pieces that do not show come out)
+		if (const uint64 Hidden = Got & ~S.Applied) WalkBoxes(W, Hidden, S.Applied);
 	}
 	Pump(W, S, Now);
 }
@@ -439,10 +519,10 @@ void S47Fab1123B::Report(TArray<FString>& Lines)
 	int32 HereN = 0;
 	for (const TCHAR* Role : Roles) HereN += Here(MeshPath(Role)) ? 1 : 0;
 	int32 Shown = 0;
-	for (const FHeld& H : S.Held) Shown += H.C.IsValid() && S.Applied == 1 ? 1 : 0;
-	Lines.Add(FString::Printf(TEXT("FAB 23 Nov B (s47.look.Fab1123B %d, s47.look.Fab1123Pump %d%s%s): %d of %d meshes in this build; %d of %d placements held in this world, %d shown"),
-		CvLook.GetValueOnGameThread(), CvPump.GetValueOnGameThread(), OffFlag() ? TEXT(", -S47Fab1123Off") : TEXT(""), bDevBefore ? TEXT(", F10 before") : TEXT(""),
-		HereN, RoleCount, S.Held.Num(), PlaceCount, Shown));
+	for (const FHeld& H : S.Held) Shown += H.C.IsValid() && S.bApplied && HasBit(S.Applied, H.Place) ? 1 : 0;
+	Lines.Add(FString::Printf(TEXT("FAB 23 Nov B (s47.look.Fab1123B %d, s47.look.Fab1123Pump %d, s47.look.Fab1123BSaroOff %d, s47.look.Fab1123BCementLit %d%s%s): %d of %d meshes in this build; %d of %d placements held in this world, %d shown"),
+		CvLook.GetValueOnGameThread(), CvPump.GetValueOnGameThread(), CvSaroOff.GetValueOnGameThread(), CvCementLit.GetValueOnGameThread(),
+		OffFlag() ? TEXT(", -S47Fab1123Off") : TEXT(""), bDevBefore ? TEXT(", F10 before") : TEXT(""), HereN, RoleCount, S.Held.Num(), PlaceCount, Shown));
 	Lines.Add(FString::Printf(TEXT("  pump: %s"), !S.Tripo.IsValid() ? TEXT("Tom's Tripo pump not found yet (the Freeform's parts are built at its start)")
 		: S.PumpApplied == 1 ? *FString::Printf(TEXT("the FAB pump on the Tripo pump's foot (scale %.2f)"), S.PumpScale) : TEXT("Tom's Tripo pump")));
 	for (int32 I = 0; I < PlaceCount; ++I)
@@ -550,6 +630,47 @@ bool S47Fab1123B::SelfTest(TArray<FString>& Lines)
 	const bool bPumpOff = PumpDefault == 0 && (CvPump.GetValueOnGameThread() != 0 || !PumpOn());
 	DevPump(bWasPump);
 	Check(bBefore && bPumpOff, TEXT("an F10 before picture hides list B (s47.look.Fab1123B 0); the pump is Tom's Tripo pump unless s47.look.Fab1123Pump is 1 (default 0)"));
+	// The two fixes of 23 November (0.9.189's pictures): SARO's pinboard is not hung by default, the cement stands at the lit spot by
+	// default, 0 for each is 0.9.189; one cement stack at a time, every other piece as before, nothing with list B off.
+	{
+		int32 SaroI = INDEX_NONE, CornerI = INDEX_NONE, LitI = INDEX_NONE, FixedN = 0;
+		for (int32 I = 0; I < PlaceCount; ++I)
+		{
+			FixedN += Places[I].Fix != EFix::None ? 1 : 0;
+			if (Places[I].Fix == EFix::SaroPinboard) SaroI = I;
+			if (Places[I].Fix == EFix::CementCorner) CornerI = I;
+			if (Places[I].Fix == EFix::CementLit) LitI = I;
+		}
+		bool bFixes = FixedN == 3 && SaroI != INDEX_NONE && CornerI != INDEX_NONE && LitI != INDEX_NONE
+			&& Places[CornerI].Walk && Places[LitI].Walk && FCString::Strcmp(Places[CornerI].Role, Places[LitI].Role) == 0;
+		if (bFixes)
+		{
+			const uint64 Fixed = (uint64(1) << SaroI) | (uint64(1) << CornerI) | (uint64(1) << LitI), Others = AllPlaces & ~Fixed;
+			const uint64 Default = WantedMask(true, SaroOffDefault != 0, CementLitDefault != 0), Was = WantedMask(true, false, false);
+			bFixes = !HasBit(Default, SaroI) && !HasBit(Default, CornerI) && HasBit(Default, LitI)
+				&& HasBit(Was, SaroI) && HasBit(Was, CornerI) && !HasBit(Was, LitI)
+				&& (Default & Others) == Others && (Was & Others) == Others && WantedMask(false, false, true) == 0 && WantedMask(false, true, false) == 0;
+		}
+		Check(bFixes, TEXT("by default SARO's pinboard is not hung (s47.look.Fab1123BSaroOff 1) and the cement stands at its lit spot (s47.look.Fab1123BCementLit 1); 0 gives each as in 0.9.189, one cement stack at a time, the other pieces as they were, none with list B off"));
+	}
+	// The cement's lit spot (0.9.189: the corner south of the shop door too dark to see the sacks): the store's own lamps give it at least
+	// three times the old corner's light, by day and by night, from the Feed & Seed's contract (a first measure, no shadows).
+	{
+		FContract Feed;
+		const FFilePlace* Corner = Files.FindByPredicate([](const FFilePlace& P) { return P.Id == TEXT("fab1123bStoreCement"); });
+		const FFilePlace* Lit = Files.FindByPredicate([](const FFilePlace& P) { return P.Id == TEXT("fab1123bStoreCementLit"); });
+		double Day[2] = { 0, 0 }, Night[2] = { 0, 0 };
+		const bool bRead = Corner && Lit && ReadContract(TEXT("feed"), Feed);
+		if (bRead)
+			for (int32 K = 0; K < 2; ++K)
+			{
+				const FFilePlace& P = K ? *Lit : *Corner;
+				// (the stack's middle, 0.3 m over the floor, in the building's frame: bx, by, height)
+				LampLight(Feed, TEXT("store"), FVector(P.At.X - Feed.Root.X, Feed.Root.Z - P.At.Z, .3), Day[K], Night[K]);
+			}
+		Check(bRead && Day[1] > 0 && Day[1] >= 3 * Day[0] && Night[1] >= 3 * Night[0],
+			FString::Printf(TEXT("the cement's lit spot by the drums: the store's lamps give it %.1f by day and %.1f by night, the old corner %.1f and %.1f (lm/m2; at least three times)"), Day[1], Night[1], Day[0], Night[0]));
+	}
 	// The pump's fit, on stand-ins: on the Tripo pump's foot, its front along +X, scaled to its height within 1 and 1.45.
 	{
 		const FBox FabLocal(FVector(-28.05, -20.32, -.02), FVector(28.04, 20.27, 122.38));

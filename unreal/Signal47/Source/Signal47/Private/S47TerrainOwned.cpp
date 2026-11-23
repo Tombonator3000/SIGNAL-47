@@ -4,6 +4,7 @@
 #include "S47Fab1123.h"
 #include "S47FarmWorld.h"
 #include "S47GroundEdits.h"
+#include "S47Megaplants.h"
 #include "S47Relief.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
@@ -276,6 +277,13 @@ namespace S47TerrainOwnedLocal
 				if (P.Kind == KXL02) Nearest02 = FMath::Min(Nearest02, Off);
 			}
 		S47Fab1123::NoteCliffs(Cliffs);
+		// MEGAPLANTS-20261123 (s47.look.Megaplants): Tom's Utah junipers go beside these rocks, on the same unclimbed ground (S47Megaplants.h)
+		{
+			TArray<S47Megaplants::FFoot> Feet;
+			Feet.Reserve(Placed.Num());
+			for (const FPlaced& P : Placed) Feet.Add({ P.Road.X, P.Road.Z, P.Radius, Kinds[P.Kind].bBig });
+			S47Megaplants::NoteFoot(W, Feet);
+		}
 		if (Nearest23 < 1e29) S.RockLines.Add(FString::Printf(TEXT("FAB 23 Nov's big cliffs: the nearest %.0f m off the highway, the nearest XL 02 %.0f m"), Nearest23, Nearest02 < 1e29 ? Nearest02 : -1.));
 		for (int32 K = 0; K < KindCount; ++K)
 		{
@@ -580,6 +588,9 @@ void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& S
 		for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Weak : S.Fab23Rocks)
 			if (UHierarchicalInstancedStaticMeshComponent* C = Weak.Get()) { C->SetVisibility(bShowFab23); C->SetHiddenInGame(!bShowFab23); }
 	}
+	// MEGAPLANTS-20261123 (s47.look.Megaplants, 0 by default): the reeds by the stock tank and the trough, the junipers on the range's foot
+	// and by the windmill: built the first time they are wanted, shown while the land is (the range in sight: outside). No allocation.
+	S47Megaplants::Reconcile(W, bReliefOn && Range && Range->IsVisible() && !Range->bHiddenInGame);
 	// the palette, on the range's MID and the skin's
 	if (Range && RangeMid) L::Palette(S, RangeMid, Mode == 1 || Mode == 3);
 	// the skin: S47FreeformTerrain keeps whichever RangeSkin says on the range from the next frame

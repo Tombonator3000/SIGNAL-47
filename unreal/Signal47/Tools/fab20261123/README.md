@@ -78,14 +78,14 @@ Importen legger `SM_Fab1123_<Rolle>` i `/Game/Licensed/Fab20261123/Meshes` med t
 | Radiokabel i kveil | Gulvet mellom radiostativet og rapportbordet i dispatch, utenfor kneet der man gjemmer seg | |
 | Leddlampe, papirbunke | Ekspedisjonspulten i sheriffens lobby | |
 | Kartrull, kalenderblokk | Arkivskapene i lobbyen | ingen årstall å lese |
-| Filtoppslagstavle | Sheriffens korridor (nordveggen mellom lagerhylla og D2); SARO-korridoren (nordveggen, `fab1123b_saro.json`) | tom, ser ikke ut som en ledetråd |
+| Filtoppslagstavle | Sheriffens korridor (nordveggen mellom lagerhylla og D2); SARO-korridoren (nordveggen, `fab1123b_saro.json`), men den henges ikke opp der som standard (se [Funn (B)](#funn-b)) | tom, ser ikke ut som en ledetråd; i SARO bare med `s47.look.Fab1123BSaroOff 0` |
 | Radiator | Under gatevinduet i sheriffens korridor; under nordvinduet i Feed & Seeds kontor | |
 | Søppeldunk | Sheriffens trapp, nordre hjørne ved dørene | gangboks |
 | Brannalarmstolpe | Fortauet nord for sheriffen, døra mot gata | gangboks |
 | Presenning | Bakgården bak sheriffen, flatt på bakken | |
 | Verktøykasse, håndverktøy, trådsnelle | Pakkebordet i Feed & Seed | |
 | Strømkabel i kveil | Pallestabelen i mottaket | rød CEE-plugg (europeisk) |
-| Sementsekker | Lageret i Feed & Seed, sørøstre hjørne sør for butikkdøra | gangboks |
+| Sementsekker | Lageret i Feed & Seed, mot østveggen mellom butikkdøra (D3) og tønnene, under lagerets lampe | gangboks; `s47.look.Fab1123BCementLit 0` gir det mørke hjørnet sør for butikkdøra fra 0.9.189 |
 | Avis, bulket boks | Verandaen til Feed & Seed | |
 | Postkasse (blå innsamlingskasse) | Fortauet ved verandaen, sjakta mot gata | gangboks, ingen emblem i skanningen |
 | Elboks | Bakveggen på Feed & Seeds lager, nord for bakdøra | |
@@ -101,9 +101,13 @@ Importen legger `SM_Fab1123_<Rolle>` i `/Game/Licensed/Fab20261123/Meshes` med t
 
 `s47.look.Fab1123B` er 1 som standard og 0 for det gamle, med en gang. `-S47Fab1123Off` gjelder hele partiet. F10-gruppa «FAB 23 Nov B (M6)» har én linje per sted med bilder før og etter, en linje for pumpa (FAB, så Tripo) og en linje som sier hva bygget har. Selvtesten består uten pakken. Stjernehimmelen røres ikke.
 
+`s47.look.Fab1123BSaroOff` og `s47.look.Fab1123BCementLit` er 1 som standard og 0 for det som sto i 0.9.189, med en gang (se [Funn (B)](#funn-b)).
+
 ### Funn (B)
 
 - **Håndverktøyene** ligger alle sju i origo oppå hverandre i FBX-en. FBX-oppskriften slår sammen meshene, så de ville stått som en klump. `blender_b.py layout` legger dem side om side (3 cm mellom) som én mesh.
+- **SARO-tavla i 0.9.189:** Den lyse flekken over filten er korridorens maling, ikke materialet. `SM_Saro_CorridorFinishes` maler veggen over brystlista i z 4,835 (`ArtSource/SaroInteriors/corridor_finishes.py`, `WALL_NORTH`). Det er 3,5 cm foran den gamle flaten i 4,80, som plassen ble satt etter. Filten ligger −0,75 til +1,25 cm fra tavlas pivot (målt i FBX-en), så malingen står foran det meste av den. Samme mesh ser riktig ut i sheriffens korridor, og zip-en har ikke noe opasitetskart. Oppskriften er riktig, og ingen ny import trengs. Flyttet 3,5 cm ut ville tavla dekke det teipede kortet på veggen, og den overlapper allerede kanten på korktavla og toppen av brannslukkeren. Det er ingen ledig 1,3 m over brystlista på den veggen, så tavla henges ikke opp der (`s47.look.Fab1123BSaroOff 1`).
+- **Sementsekkene i 0.9.189:** Hjørnet sør for butikkdøra var for mørkt til at sekkene syntes. De står nå mot østveggen mellom D3 og tønnene (bx −10,79 til −10,10, by −7,73 til −6,88), 0,67 m fra døråpningen og 8 cm fra tønnene. De stikker ikke lenger ut enn tønnene, så gangen er like bred. Lagerets egne lamper gir dem omtrent fem ganger så mye lys om dagen, og nattlampa over tønnene lyser dem om natta. Selvtesten regner det ut fra `feed.json`.
 - **Postkassa** finnes bare som `.glb`. `blender_b.py glb` skriver den som FBX med en Megascans-FBX' egne akser (Y opp, front +Z, X på tvers, 1 cm). `prepare.py` kontrollerer aksene og at målene stemmer med Blenders på 1 cm. Kartene tas ut av `.glb`. glTF-normalen er OpenGL og snus til DirectX.
 - **Frontene** er lest av bildene i `~/Assets/fab-20261123/views-b/<Rolle>/` (`prepare.py B --views`). Arkivskapets skuffer ser langs +X, lampas skjerm langs −X, og resten langs +Y.
 - **Plasseringsfilenes `yaw`** er S47Props' (three.js om y): en +Y-front ser mot +z ved 0, mot +x ved 90 og mot −x ved −90. Katalogens tekst om «yaw −90 mot +x» gjelder Unreal-yaw, slik `gas_cosmos.json` bruker den.
