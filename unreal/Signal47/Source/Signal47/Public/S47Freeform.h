@@ -591,7 +591,7 @@ public:
  static constexpr int32 AnyCardFrom=15;
  static int32 OddCarrier(int32 Seed,int32 Day);
  int32 JobPay(const FJob& Job) const;
- // LOOP-CASH-20261123 (s47.econ.CaseTestsUnpaid, 1 = new, 0 = a case test paid as a routine card): a case test is the case's own work,
+ // LOOP-CASH-20261123 (s47.econ.CaseTestsUnpaid, 1 = new, 0 = default: a case test paid as a routine card, as approved 13 Nov; Tom decides): a case test is the case's own work,
  // ordered from the case board on top of the night's cards. The proof of 0.9.193 paid three of them ($27) on nights 1 and 2, the early
  // nights' extra pay. What a test earns is the case: its result, the service relay the first one credits, the access a conclusion opens.
  static bool CaseTestsUnpaid();
@@ -612,7 +612,7 @@ public:
  static int32 UpkeepHalves(int32 Week){return Week<=1?4:Week<=3?5:6;}
  // ECON-TUNE21-20261121: the station's upkeep rises with the weeks whatever the array does: $25 on the first sheet, +$15 a week, at most $70
  // (week four on). It is the part of the county line a repaired antenna cannot take away, so the desk alone is a floor that thins.
- // LOOP-CASH-20261123 (s47.econ.FirstSheet40, 1 = new, 0 = $25 as approved 21 Nov): the 30-night proof of 0.9.193 kept $164 of week one
+ // LOOP-CASH-20261123 (s47.econ.FirstSheet40, 1 = new, 0 = default: $25 as approved 21 Nov; Tom decides): the 30-night proof of 0.9.193 kept $164 of week one
  // after its sheet against $90 in week two: the first sheet was the thinnest by far. The ramp starts at $40 (then $55, $70 from week three);
  // it still rises $15 a week to the same $70.
  static int32 UpkeepFirst();

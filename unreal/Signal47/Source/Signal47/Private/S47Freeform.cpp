@@ -2998,7 +2998,9 @@ void FS47FreeformSession::OpenOperations()
    const bool bFound=SourceFound();
    D.Add(T::Value(TEXT("AZ"),bFound?FString::Printf(TEXT("%.1f°"),TargetAz()):FString(TEXT("--- (BY EAR)"))));D.Add(T::Value(TEXT("EL"),bFound?FString::Printf(TEXT("%.1f°"),TargetEl()):FString(TEXT("---"))));
    D.Add(T::Value(TEXT("FREQUENCY"),FString::Printf(TEXT("%.3f MHz"),P.F)));D.Add(T::Value(TEXT("INTEGRATION"),FString::Printf(TEXT("%.0f s"),SourceSeconds())));
-   if(!J->bPaid)D.Add(T::Value(TEXT("PAYS NOW"),FString::Printf(TEXT("$%d%s%s"),JobPay(*J),J->bDocked?TEXT(" / HALF RATE"):DayNumber-J->Day>1?TEXT(" / LATE"):TEXT(""),
+   // LOOP-CASH-20261123 review: an unpaid case test (s47.econ.CaseTestsUnpaid) says it is for the case, with no bonus or assist words
+   if(!J->bPaid&&J->CaseTest>=0&&JobPay(*J)==0)D.Add(T::Value(TEXT("PAYS NOW"),FString(TEXT("FOR THE CASE (NO CARD PAY)"))));
+   else if(!J->bPaid)D.Add(T::Value(TEXT("PAYS NOW"),FString::Printf(TEXT("$%d%s%s"),JobPay(*J),J->bDocked?TEXT(" / HALF RATE"):DayNumber-J->Day>1?TEXT(" / LATE"):TEXT(""),
     RulesLive()&&!TrainingCard(*J)&&!CleanBonusFor(*J)?TEXT(" / FIX BY ASSIST / NO CLEAN BONUS"):RulesLive()&&!TrainingCard(*J)&&J->Stage<EJobStage::Recorded?*FString::Printf(TEXT(" / +$%d IF THE RECORDING READS"),CleanBonus):TEXT("")))); // LOOP-CAREFUL-PAYS-20261113
    // M7: what the evening's cards have taken (time is the second currency)
    if(RulesLive())D.Add(T::Value(TEXT("TONIGHT"),FString::Printf(TEXT("%d CARDS FILED / FIELD ALLOWANCE LEFT THIS WEEK $%d OF $%d (PHOTOS, RECORDS AND TIPS PAY FROM IT)"),CardsTonight(),SideLeftThisWeek(),int32(SideCap))));
@@ -4990,8 +4992,8 @@ int32 FS47FreeformSession::CardsUp()const
 static TAutoConsoleVariable<int32> CVarEconTune21(TEXT("s47.econ.Tune21"),1,TEXT("ECON-TUNE21-20261121: the careful desk-only week lands near the $0 to $150 target (card base $4, the upkeep rising $25 to $70 on the weekly sheet). 1 on, 0 the R3 numbers."));
 bool FS47FreeformSession::Tune21(){return CVarEconTune21.GetValueOnAnyThread()!=0;}
 // LOOP-CASH-20261123: week one kept too much (the proof of 0.9.193: +$246 to night 7, +$164 after the first sheet). Two switches, see S47Freeform.h.
-static TAutoConsoleVariable<int32> CVarCaseTestsUnpaid(TEXT("s47.econ.CaseTestsUnpaid"),1,TEXT("LOOP-CASH-20261123: 1 (default): a case test is the case's own work and pays no card pay (its result, the first test's relay, the conclusion's access stand). 0: paid as a routine card, as before."));
-static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),1,TEXT("LOOP-CASH-20261123: 1 (default): the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0: $25 (then $40, $55, $70), as before. Only with s47.econ.Tune21 1."));
+static TAutoConsoleVariable<int32> CVarCaseTestsUnpaid(TEXT("s47.econ.CaseTestsUnpaid"),0,TEXT("LOOP-CASH-20261123: 1: a case test is the case's own work and pays no card pay (its result, the first test's relay, the conclusion's access stand). 0 (default, as approved 13 Nov until Tom decides): paid as a routine card."));
+static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),0,TEXT("LOOP-CASH-20261123: 1: the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0 (default, ECON-TUNE21 as approved 21 Nov until Tom decides): $25 (then $40, $55, $70). Only with s47.econ.Tune21 1."));
 bool FS47FreeformSession::CaseTestsUnpaid(){return CVarCaseTestsUnpaid.GetValueOnAnyThread()!=0;}
 int32 FS47FreeformSession::UpkeepFirst(){return CVarFirstSheet40.GetValueOnAnyThread()!=0?40:25;}
 int32 FS47FreeformSession::JobPay(const FJob& J)const
@@ -5171,7 +5173,7 @@ void FS47FreeformSession::StepWeeklyReview()
   if(X.Tapes>0)Running+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),X.Tapes,X.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),X.Tape);
   if(X.Repairs>0)Running+=FString::Printf(TEXT("\nREPAIRS TO GEAR DAMAGED IN THE FIELD $%d"),X.Repairs);
   if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. TUNE BEFORE YOU RECORD."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
-  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d%s\nFUEL AND STORES ACCOUNT $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount())-UpkeepRamp(ReviewWeek),*UpkeepLine(ReviewWeek),ReviewFuel,*Running,Bill-Before,Tune21()&&ReviewWeek==1?TEXT("\nTHE STATION'S UPKEEP IS A LINE OF ITS OWN FROM THIS SHEET: IT STARTS AT $25 AND RISES $15 A WEEK, AT MOST $70, WHATEVER THE ARRAY DOES."):TEXT(""),Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
+  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d%s\nFUEL AND STORES ACCOUNT $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount())-UpkeepRamp(ReviewWeek),*UpkeepLine(ReviewWeek),ReviewFuel,*Running,Bill-Before,Tune21()&&ReviewWeek==1?*FString::Printf(TEXT("\nTHE STATION'S UPKEEP IS A LINE OF ITS OWN FROM THIS SHEET: IT STARTS AT $%d AND RISES $15 A WEEK, AT MOST $70, WHATEVER THE ARRAY DOES."),UpkeepRampFor(1,true)):TEXT(""),Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
   // The statement comes by post as well (FS47Mail): the same figures, on paper.
   if(Mail)Mail->PostWeekStatement(ReviewWeek);
   // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp.
@@ -8464,8 +8466,8 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   { // ECON-TUNE21 follow-up: the rising upkeep is a line of its own, and the sheet's total adds up with it
    const FString Sheet1=Econ.FindingText(TEXT("week-review-1"));
    const int32 Tariff1=ReviewPowerFor(1,Econ.AvailableDishCount())-UpkeepRamp(1);
-   Check(Tune21()==Sheet1.Contains(FString::Printf(TEXT("STATION UPKEEP, WEEK 1: $%d (rises $15 a week, at most $70)"),UpkeepRampFor(1,true)))&&Tune21()==Sheet1.Contains(TEXT("UPKEEP IS A LINE OF ITS OWN"))
-    &&Sheet1.Contains(FString::Printf(TEXT("TOTAL $%d\n"),Tariff1))&&Sheet1.Contains(FString::Printf(TEXT("TOTAL OF THIS WEEK'S CHARGES $%d"),Tariff1+UpkeepRamp(1)+ReviewFuel)),TEXT("TUNE21: the weekly sheet shows the upkeep on its own line and the charges add up to the total"));
+   Check(Tune21()==Sheet1.Contains(FString::Printf(TEXT("STATION UPKEEP, WEEK 1: $%d (rises $15 a week, at most $70)"),UpkeepRampFor(1,true)))&&Tune21()==Sheet1.Contains(TEXT("UPKEEP IS A LINE OF ITS OWN"))&&Tune21()==Sheet1.Contains(FString::Printf(TEXT("IT STARTS AT $%d AND RISES"),UpkeepRampFor(1,true)))
+    &&Sheet1.Contains(FString::Printf(TEXT("TOTAL $%d\n"),Tariff1))&&Sheet1.Contains(FString::Printf(TEXT("TOTAL OF THIS WEEK'S CHARGES $%d"),Tariff1+UpkeepRamp(1)+ReviewFuel)),TEXT("TUNE21: the weekly sheet shows the upkeep on its own line, the same first-week figure in its note, and the charges add up to the total"));
    IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.Tune21"));const int32 Was=Cv?Cv->GetInt():1;
    if(Cv){
     Cv->Set(0,ECVF_SetByCode);
