@@ -591,6 +591,11 @@ public:
  static constexpr int32 AnyCardFrom=15;
  static int32 OddCarrier(int32 Seed,int32 Day);
  int32 JobPay(const FJob& Job) const;
+ // LOOP-CASH-20261123 (s47.econ.CaseTestsUnpaid, 1 = new, 0 = a case test paid as a routine card): a case test is the case's own work,
+ // ordered from the case board on top of the night's cards. The proof of 0.9.193 paid three of them ($27) on nights 1 and 2, the early
+ // nights' extra pay. What a test earns is the case: its result, the service relay the first one credits, the access a conclusion opens.
+ static bool CaseTestsUnpaid();
+ static FString CasePaidWords(const TCHAR* What,int32 Paid); // "Case test registered, $9 credited." or, unpaid, "... for the case; ..."
  // What of JobPay is the bonus for good work (0 to 6), and the words for it ("on time, clean recording").
  // PT160-LOOPS-20261121 (playtest d160: the Virgo A choice sat behind the third card's own OPS page, never opened before its window): the
  // choice in a line for the tonight note's card row, while the third card can still be chosen; empty otherwise (S47LoopLedger off too).
@@ -607,7 +612,11 @@ public:
  static int32 UpkeepHalves(int32 Week){return Week<=1?4:Week<=3?5:6;}
  // ECON-TUNE21-20261121: the station's upkeep rises with the weeks whatever the array does: $25 on the first sheet, +$15 a week, at most $70
  // (week four on). It is the part of the county line a repaired antenna cannot take away, so the desk alone is a floor that thins.
- static int32 UpkeepRampFor(int32 Week,bool bTune){return bTune?FMath::Min(70,25+15*(FMath::Max(1,Week)-1)):0;}
+ // LOOP-CASH-20261123 (s47.econ.FirstSheet40, 1 = new, 0 = $25 as approved 21 Nov): the 30-night proof of 0.9.193 kept $164 of week one
+ // after its sheet against $90 in week two: the first sheet was the thinnest by far. The ramp starts at $40 (then $55, $70 from week three);
+ // it still rises $15 a week to the same $70.
+ static int32 UpkeepFirst();
+ static int32 UpkeepRampFor(int32 Week,bool bTune){return bTune?FMath::Min(70,UpkeepFirst()+15*(FMath::Max(1,Week)-1)):0;}
  static int32 UpkeepRamp(int32 Week){return UpkeepRampFor(Week,Tune21());}
  static int32 ReviewPowerFor(int32 Week,int32 Dishes,bool bTune){return ReviewPowerBase+UpkeepRampFor(Week,bTune)+FMath::Clamp(27-Dishes,0,27)*UpkeepHalves(Week)/2;}
  static int32 ReviewPowerFor(int32 Week,int32 Dishes){return ReviewPowerFor(Week,Dishes,Tune21());} // Dishes: antennas in service (CHAIN-5-20261109)

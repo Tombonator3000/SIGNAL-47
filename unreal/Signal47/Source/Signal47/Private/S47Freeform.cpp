@@ -2871,7 +2871,7 @@ void FS47FreeformSession::OpenOperations()
      A.Add(T::Button(TEXT("Confirm anomaly: source unresolved"),[this]{RegisterComparison(TEXT("unresolved"));OpenOperations();},true));
     }
    }
-   else A.Add(T::Button(J->CaseTest>=0&&!J->bCaseRecorded?FString::Printf(TEXT("Register observation and case test result / $%d"),JobPay(*J)):J->bPaid?FString(TEXT("Register retained reference / no additional payment")):FString::Printf(TEXT("Register routine result / $%d"),JobPay(*J)),[this]{RegisterComparison(TEXT("normal"));OpenOperations();},true));
+   else A.Add(T::Button(J->CaseTest>=0&&!J->bCaseRecorded?(JobPay(*J)>0?FString::Printf(TEXT("Register observation and case test result / $%d"),JobPay(*J)):FString(TEXT("Register observation and case test result / for the case"))):J->bPaid?FString(TEXT("Register retained reference / no additional payment")):FString::Printf(TEXT("Register routine result / $%d"),JobPay(*J)),[this]{RegisterComparison(TEXT("normal"));OpenOperations();},true));
   }
   // GAMEPLAY-LOOP-01: an extra-tick take from an older build, still at Chart: the same one button (RegisterComparison keeps its original)
   else if(J->Stage==EJobStage::Chart&&PlainAnomaly(*J)&&J->bAudioReviewed)
@@ -4989,9 +4989,15 @@ int32 FS47FreeformSession::CardsUp()const
 // ECON-TUNE21-20261121 (forslag, venter på Tom): one switch for the card base and the station's rising upkeep. 1 new, 0 the R3 numbers.
 static TAutoConsoleVariable<int32> CVarEconTune21(TEXT("s47.econ.Tune21"),1,TEXT("ECON-TUNE21-20261121: the careful desk-only week lands near the $0 to $150 target (card base $4, the upkeep rising $25 to $70 on the weekly sheet). 1 on, 0 the R3 numbers."));
 bool FS47FreeformSession::Tune21(){return CVarEconTune21.GetValueOnAnyThread()!=0;}
+// LOOP-CASH-20261123: week one kept too much (the proof of 0.9.193: +$246 to night 7, +$164 after the first sheet). Two switches, see S47Freeform.h.
+static TAutoConsoleVariable<int32> CVarCaseTestsUnpaid(TEXT("s47.econ.CaseTestsUnpaid"),1,TEXT("LOOP-CASH-20261123: 1 (default): a case test is the case's own work and pays no card pay (its result, the first test's relay, the conclusion's access stand). 0: paid as a routine card, as before."));
+static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),1,TEXT("LOOP-CASH-20261123: 1 (default): the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0: $25 (then $40, $55, $70), as before. Only with s47.econ.Tune21 1."));
+bool FS47FreeformSession::CaseTestsUnpaid(){return CVarCaseTestsUnpaid.GetValueOnAnyThread()!=0;}
+int32 FS47FreeformSession::UpkeepFirst(){return CVarFirstSheet40.GetValueOnAnyThread()!=0?40:25;}
 int32 FS47FreeformSession::JobPay(const FJob& J)const
 {
  if(!RulesLive()||TrainingCard(J))return 20;
+ if(J.CaseTest>=0&&CaseTestsUnpaid())return 0; // LOOP-CASH-20261123
  const int32 Pay=PayAfterDays(FMath::Max(0,DayNumber-J.Day))+JobBonus(J);
  // docked (the night the player was taken): half of it, never under the latest card's base
  return J.bDocked?FMath::Max(PayAfterDays(4),Pay/2):Pay;
@@ -5966,23 +5972,28 @@ bool FS47FreeformSession::PlanCaseTest(int32 Line,int32 Test)
  const FJob* Current=CurrentJob();if(!Current||Current->Stage==EJobStage::New||Current->Stage==EJobStage::Filed)Selected=Work.Num()-1;
  Feedback=TEXT("Case test planned: ")+FString(T.Name)+TEXT(". Job ")+J.Id+(Selected==Work.Num()-1?TEXT(" is selected: carry it out at TRACKING (right PC) and receiver."):TEXT(" is on the OPS list, but another job is still selected. Finish that job, or select the CASE row in DAILY WORK, before recording."));Changed(Feedback);return true;
 }
+FString FS47FreeformSession::CasePaidWords(const TCHAR* What,int32 Paid)
+{
+ // LOOP-CASH-20261123: with s47.econ.CaseTestsUnpaid a case test credits the case, not money; the old words with the switch off
+ return Paid>0?FString::Printf(TEXT("%s, $%d credited."),What,Paid):FString::Printf(TEXT("%s for the case; a case test is the case's own work, not a paid card."),What);
+}
 void FS47FreeformSession::RecordCaseResult(FJob& J)
 {
  J.bCaseRecorded=true;const int32 Line=J.CaseLine,Test=J.CaseTest;const bool bPresent=CaseObserved(J);bool First=false;
- if(!Cases.Record(Line,Test,DayNumber,J.bCaseValid,bPresent,First)){Changed(FString::Printf(TEXT("Recording registered, $%d credited. It was NOT counted as a case test: the case no longer has this test planned. Open OPS / CASE BOARD to see what the case needs."),LastPay));return;}
+ if(!Cases.Record(Line,Test,DayNumber,J.bCaseValid,bPresent,First)){Changed(FString::Printf(TEXT("%s It was NOT counted as a case test: the case no longer has this test planned. Open OPS / CASE BOARD to see what the case needs."),*CasePaidWords(TEXT("Recording registered"),LastPay)));return;}
  if(!J.bCaseValid)
  {
   // CASETEST-20261109: only a recording spoiled before SpoilCaseTest stopped them (an older save) gets here. Planned again at once, as
   // a new job (this one is paid and filed); J is not used after PlanCaseTest, which adds to Work.
   const bool bAgain=PlanCaseTest(Line,Test);
-  Feedback=FString::Printf(TEXT("Observation registered, $%d credited. The case test was spoiled during the recording and counts for nothing. %s"),LastPay,bAgain?*(TEXT("It is planned again as job ")+Work.Last().Id+TEXT(": record it once more.")):TEXT("Plan it again on the case board."));Changed(Feedback);return;
+  Feedback=FString::Printf(TEXT("%s The case test was spoiled during the recording and counts for nothing. %s"),*CasePaidWords(TEXT("Observation registered"),LastPay),bAgain?*(TEXT("It is planned again as job ")+Work.Last().Id+TEXT(": record it once more.")):TEXT("Plan it again on the case board."));Changed(Feedback);return;
  }
  const auto& D=FS47FreeformCases::Def(Line);
  TArray<FString> Out;for(int32 I=0;I<FS47FreeformCases::CauseCount;++I)if(FS47FreeformCases::PresentFor(Line,I,Test)!=bPresent)Out.Add(D.Causes[I]);
  const FString Result=FS47FreeformCases::ResultText(Line,bPresent);
  QueueResultSheet(Line,Test,J.Id); // CASES-OPS-20261109: the result on paper, at the printer
  RecordEvidence(FString::Printf(TEXT("case%d-test%d"),Line+1,Test+1),FString::Printf(TEXT("CASE / %s\nTEST / %s / DAY %d / ORIGINAL %s-original\nRESULT / %s\nPREDICTION / %s\nRULES OUT / %s"),D.Title,*FString(D.Tests[Test].Name).ToUpper(),DayNumber,*J.Id,*Result,*FS47FreeformCases::Prediction(Line,Test),*FString::Join(Out,TEXT(", "))));
- FString Text=FString::Printf(TEXT("Case test registered, $%d credited. %s: rules out %s."),LastPay,*Result,*FString::Join(Out,TEXT(" and ")));
+ FString Text=FString::Printf(TEXT("%s %s: rules out %s."),*CasePaidWords(TEXT("Case test registered"),LastPay),*Result,*FString::Join(Out,TEXT(" and ")));
  if(First){AddItem(TEXT("relay"),1);Text+=TEXT(" Station management credits one service relay to the depot for documented test work.");}
  if(Cases.Remaining(Line)==1)Text+=TEXT(" Only one explanation survives: register the conclusion on the case board.");
  Changed(Text+TEXT(" The result sheet is printing: collect it at the printer."));
@@ -8331,10 +8342,43 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     const int32 OldNet=7*3*PayAfterDaysFor(0,false)+7*3*(OnTimeBonus+CleanBonus)-(ReviewPowerFor(W,11,false)+ReviewFuel);
     bBand&=NewNet>0&&NewNet<=150;bOldHigh&=OldNet>150;bRise&=Prev<0||NewNet<=Prev;Prev=NewNet;
    }
-   Check(bBand&&bOldHigh&&bRise&&UpkeepRampFor(1,true)==25&&UpkeepRampFor(4,true)==70&&UpkeepRampFor(9,true)==70&&UpkeepRampFor(3,false)==0&&ReviewPowerFor(2,11,true)-ReviewPowerFor(2,11,false)==UpkeepRampFor(2,true),
+   Check(bBand&&bOldHigh&&bRise&&UpkeepRampFor(1,true)==UpkeepFirst()&&UpkeepRampFor(4,true)==70&&UpkeepRampFor(9,true)==70&&UpkeepRampFor(3,false)==0&&ReviewPowerFor(2,11,true)-ReviewPowerFor(2,11,false)==UpkeepRampFor(2,true),
     TEXT("ECON-TUNE21: a careful desk-only week leaves $0 to $150 after the sheet in every week and thins as the upkeep rises; the old numbers left over $150; with the switch off the ramp is nil"));
    Check(ReviewPowerFor(1,11,true)-ReviewPowerFor(1,27,true)==ReviewPowerFor(1,11,false)-ReviewPowerFor(1,27,false)&&2*25<=6*(ReviewPowerFor(3,12,true)-ReviewPowerFor(3,16,true)),
     TEXT("ECON-TUNE21: the rising upkeep is the same for every array, so a repaired antenna saves as much as before"));
+  }
+  { // LOOP-CASH-20261123: the proof of 0.9.193 kept $164 of week one after its sheet. The first sheet's upkeep $40 (s47.econ.FirstSheet40;
+   // $25 with 0), rising $15 a week to the same $70; a case test pays the case, not money (s47.econ.CaseTestsUnpaid; a routine card's pay with 0)
+   IConsoleVariable* LcSheetCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.FirstSheet40"));IConsoleVariable* LcCaseCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.CaseTestsUnpaid"));
+   const int32 LcSheetWas=LcSheetCv?LcSheetCv->GetInt():1,LcCaseWas=LcCaseCv?LcCaseCv->GetInt():1;
+   bool bLcRamp=false,bLcCase=false;int32 LcPaidOn=-1,LcPaidOff=-1;
+   if(LcSheetCv&&LcCaseCv)
+   {
+    LcSheetCv->Set(1,ECVF_SetByCode);
+    bLcRamp=UpkeepRampFor(1,true)==40&&UpkeepRampFor(2,true)==55&&UpkeepRampFor(3,true)==70&&UpkeepRampFor(4,true)==70&&UpkeepRampFor(2,false)==0;
+    LcSheetCv->Set(0,ECVF_SetByCode);
+    bLcRamp&=UpkeepRampFor(1,true)==25&&UpkeepRampFor(2,true)==40&&UpkeepRampFor(3,true)==55&&UpkeepRampFor(4,true)==70;
+    FS47FreeformSession LcT(nullptr);LcT.Begin(nullptr);LcT.TestLiveRules();FJob& LcK=LcT.Work[0];LcK.Day=LcT.Day();LcK.Stage=EJobStage::Recorded;LcK.RecordingSoundVersion=2;LcK.RecordingQuality=.8;LcK.SkyBy=1;
+    const int32 LcRoutine=LcT.JobPay(LcK);LcK.CaseTest=0;LcK.CaseLine=0;
+    LcCaseCv->Set(1,ECVF_SetByCode);LcPaidOn=LcT.JobPay(LcK);
+    LcCaseCv->Set(0,ECVF_SetByCode);LcPaidOff=LcT.JobPay(LcK);
+    bLcCase=LcPaidOn==0&&LcPaidOff==LcRoutine&&LcRoutine>0&&CasePaidWords(TEXT("Case test registered"),0).Contains(TEXT("for the case"))&&CasePaidWords(TEXT("Case test registered"),9)==TEXT("Case test registered, $9 credited.");
+    LcK.CaseTest=LcK.CaseLine=-1;bLcCase&=LcT.JobPay(LcK)==LcRoutine; // a routine card is paid as before either way
+    LcT.Stop();
+    LcSheetCv->Set(LcSheetWas,ECVF_SetByCode);LcCaseCv->Set(LcCaseWas,ECVF_SetByCode);
+   }
+   Check(bLcRamp,TEXT("LOOP-CASH: the first sheet's upkeep is $40, then $55, $70 from week three (s47.econ.FirstSheet40 1); $25, $40, $55, $70 with 0"));
+   Check(bLcCase,*FString::Printf(TEXT("LOOP-CASH: a case test pays $%d with s47.econ.CaseTestsUnpaid 1 and a routine card's $%d with 0; its words say it is for the case"),LcPaidOn,LcPaidOff));
+   // the weeks the proof saw (0.9.193, desk only, 11 antennas in service): earned $246, $195, $205, $195 in weeks 1 to 4, $27 of week one
+   // in three case tests. After each week's own sheet: $164, $90, $85, $52 before; now week one $90 to $130 and no week under nothing.
+   const int32 LcEarned[4]={246,195,205,195};int32 LcWas[4],LcNow[4];bool bLcWeeks=true;
+   for(int32 LcW=0;LcW<4;++LcW)
+   {
+    const int32 LcTariff=ReviewPowerBase+16*UpkeepHalves(LcW+1)/2+ReviewFuel;
+    LcWas[LcW]=LcEarned[LcW]-(LcTariff+FMath::Min(70,25+15*LcW));LcNow[LcW]=LcEarned[LcW]-(LcW==0?27:0)-(LcTariff+FMath::Min(70,40+15*LcW));
+    bLcWeeks&=LcNow[LcW]>0&&LcNow[LcW]<=150;
+   }
+   Check(bLcWeeks&&LcWas[0]>150&&LcNow[0]>=90&&LcNow[0]<=130&&LcNow[0]>LcNow[1]&&LcWas[1]==90&&LcWas[3]==52,*FString::Printf(TEXT("LOOP-CASH: the proof's weeks after their sheets: $%d, $%d, $%d, $%d (before $%d, $%d, $%d, $%d)"),LcNow[0],LcNow[1],LcNow[2],LcNow[3],LcWas[0],LcWas[1],LcWas[2],LcWas[3]));
   }
   Check(StandbyFor(0)==0&&StandbyFor(3600)==1&&StandbyFor(9*3600.)==3&&StandbyFor(11*3600.)==4&&StandbyFor(40*3600.)==4,TEXT("Time: waiting costs a dollar per three hours, at most four"));
   FS47FreeformSession Econ(nullptr);Econ.Begin(nullptr);
@@ -8420,7 +8464,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   { // ECON-TUNE21 follow-up: the rising upkeep is a line of its own, and the sheet's total adds up with it
    const FString Sheet1=Econ.FindingText(TEXT("week-review-1"));
    const int32 Tariff1=ReviewPowerFor(1,Econ.AvailableDishCount())-UpkeepRamp(1);
-   Check(Tune21()==Sheet1.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises $15 a week, at most $70)"))&&Tune21()==Sheet1.Contains(TEXT("UPKEEP IS A LINE OF ITS OWN"))
+   Check(Tune21()==Sheet1.Contains(FString::Printf(TEXT("STATION UPKEEP, WEEK 1: $%d (rises $15 a week, at most $70)"),UpkeepRampFor(1,true)))&&Tune21()==Sheet1.Contains(TEXT("UPKEEP IS A LINE OF ITS OWN"))
     &&Sheet1.Contains(FString::Printf(TEXT("TOTAL $%d\n"),Tariff1))&&Sheet1.Contains(FString::Printf(TEXT("TOTAL OF THIS WEEK'S CHARGES $%d"),Tariff1+UpkeepRamp(1)+ReviewFuel)),TEXT("TUNE21: the weekly sheet shows the upkeep on its own line and the charges add up to the total"));
    IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.Tune21"));const int32 Was=Cv?Cv->GetInt():1;
    if(Cv){
@@ -8433,7 +8477,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     FS47FreeformSession On(nullptr);On.Begin(nullptr);On.TestLiveRules();On.Cash=200;On.TestAdvance(7*86400);On.StepWeeklyReview();
     const FString SheetOn=On.FindingText(TEXT("week-review-1"));
     const FString MidOn=MidWeekSheetText(MOn),MidOff=MidWeekSheetText(MOff);
-    Check(!SheetOff.IsEmpty()&&!SheetOff.Contains(TEXT("STATION UPKEEP"))&&SheetOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25"))&&MidOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises"))&&!MidOff.Contains(TEXT("STATION UPKEEP"))
+    Check(!SheetOff.IsEmpty()&&!SheetOff.Contains(TEXT("STATION UPKEEP"))&&SheetOn.Contains(FString::Printf(TEXT("STATION UPKEEP, WEEK 1: $%d"),UpkeepRampFor(1,true)))&&MidOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises"))&&!MidOff.Contains(TEXT("STATION UPKEEP"))
      &&MidWeekBill(MOn)==MidWeekBill(MOff)+25&&MidOn.Contains(TEXT("AS THE ARRAY STANDS $34")),TEXT("TUNE21: the upkeep line is on both sheets with s47.econ.Tune21 1 and on neither with 0; the mid-week bill still carries it"));
     Cv->Set(Was,ECVF_SetByCode);
    }
