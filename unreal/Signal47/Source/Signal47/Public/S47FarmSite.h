@@ -8,6 +8,8 @@
 #include "S47FieldChase.h"
 #include "S47NightTiers.h"
 #include "S47HoofPrints.h"
+#include "S47TallOne.h"
+#include "S47PaleOne.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
@@ -107,6 +109,9 @@ public:
  // D45-20261110: the body out now walks at the player and is near (13 m), not held back by a lamp: what the music calls being
  // come at (FS47FieldRadio). Standing off, sitting or walking up from far off is not.
  bool VisitBodyComing() const{return bBodyOut&&bBodyComing;}
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One out now holds its breath while it listens (s47.alien.PaleListen): its rasp is not
+ // heard then (FS47FieldRadio gives the body no voice for that while).
+ bool VisitBodyHoldsBreath() const{return bBodyOut&&PaleOwned()&&Pale.Listening();}
  // N1110 (N1110-7): the door loop's chase has the player now: the body goes, and how it ends is the loop's (gone, or the taking),
  // so it leaves no record of its own here.
  void YieldToDoors(){if(Visit>=1&&Visit<=3)EndVisit(true);}
@@ -225,7 +230,7 @@ public:
  bool Planned() const{return bPlanBegan&&PlanNow.Who>=0&&Visit>=1&&Visit<=3;}
  const FPlan& PlanOf() const{return PlanNow;}
  // The planned tall one is out and still sitting (it has not shifted its weight yet).
- bool PlannedSitting() const{return Planned()&&PlanNow.bSits&&bBodyOut&&bSitsFar;}
+ bool PlannedSitting() const{return Planned()&&PlanNow.bSits&&bBodyOut&&TallSits();}
  static constexpr double PlannedPopAfter=18;
  // The nearest a planned sitter may let the player come before it rises (d162: inside the lamp's 25 m, so it is plainly seen sitting).
  static constexpr double PlannedRiseMin=12;
@@ -279,6 +284,35 @@ private:
  bool bFreezeTried=false,bSitsFar=false,bSatLogged=false;
  // LOOP-R3C-20261116: the flash has held it once this visit (FS47FarmSite::FlashSeen)
  bool bFlashHeld=false;
+ // ALIEN-OWNER-20261123 (S47TallOne.h): the Tall One's visit is its one decision owner's, chosen as the visit begins (s47.alien.TallOwner):
+ // its waits, seat, freeze, finger, light and reach from what it knows this frame (TallKnow: its senses' clues, or the true reading
+ // with s47.alien.Contract 0), and unaware it walks to where the player stood when the visit began (TallDrawn). Off: the fields above.
+ FS47TallOne Tall;
+ FS47TallOne::FKnow TallKnow;
+ FVector TallDrawn=FVector::ZeroVector;
+ bool bTallOwned=false,bTallSaidUnseen=false;
+ bool TallOwned() const{return bTallOwned&&VisitWho==2;}
+ bool TallSits() const{return TallOwned()?Tall.Sitting():bSitsFar;}
+ bool TallFreezeTried() const{return TallOwned()?Tall.TriedFreeze():bFreezeTried;}
+ double TallFreezeLeft() const{return TallOwned()?Tall.FreezeSecondsLeft():FreezeLeft;}
+ double TallShhLeft() const{return TallOwned()?Tall.ShhSecondsLeft():ShhLeft;}
+ FS47TallOne::FKnow TallKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const;
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's visit (kind 1, the low one) is its one decision owner's, chosen as the visit begins
+ // (s47.alien.PaleOwner): its light over a roof, its reach and its rush from what it knows this frame (PaleKnow: its senses' clues, or the
+ // true reading with s47.alien.Contract 0), unaware it walks to where the player stood when the visit began (PaleDrawn), a flash's hold
+ // and its listen where it lost the player are its own. Off: the site's old reads.
+ FS47PaleOne Pale;
+ FS47PaleOne::FKnow PaleKnow;
+ FS47PaleOne::FBodyDo PaleDo;
+ FVector PaleDrawn=FVector::ZeroVector;
+ bool bPaleOwned=false,bPaleSaidListen=false;
+ bool PaleOwned() const{return bPaleOwned&&VisitWho==1;}
+ // The hold on the body out now that keeps its attention from stepping: the Tall One's freeze, the Pale One's flash hold, or the site's.
+ double HoldLeftNow() const{return TallOwned()?Tall.FreezeSecondsLeft():PaleOwned()?Pale.HeldSecondsLeft():FreezeLeft;}
+ FS47PaleOne::FKnow PaleKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const;
+ // Its listen, stepped once a frame with the chase's cue (None with the chase off); true when it said the player's thought for it, in
+ // place of the chase's own line.
+ bool StepPaleListen(double Dt,FS47FieldChase::ECue Cue,bool bChaseOn);
  // SCEN-WATERTANK-20261121: a planned field visit's first spot (PlannedVisit); false for a plan at the marks
  bool bPlanAtSpot=false;
  FVector PlanSpot=FVector::ZeroVector;
@@ -351,7 +385,7 @@ private:
  bool bChaseDriveStart=false,bBeamOnBody=false,bSmallHunting=false,bSmallSearchSaid=false,bSmallGaveUp=false,bChaseRefused=false,bTestSpotted=false;
  TOptional<FVector> ChaseGoal;
  bool ChaseAllowed() const;
- void SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At);
+ void SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At,bool bThought=true);
  bool ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>& Heard,FS47FieldChase::EBy& By);
  bool PutBody(const FVector& Near);
  void StepBody(double Dt,double Speed);

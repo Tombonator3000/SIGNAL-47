@@ -158,7 +158,7 @@ TArray<FS47OpsTerminal::FFile> FS47OpsTerminal::Files(const FS47OpsView& V) cons
 		{ TEXT("RUN860412_2338.DAT"), 2214, TEXT("12-APR-1986 23:38") },
 		{ V.bEveningTimeline ? TEXT("RUN860413_1800.DAT") : TEXT("RUN860413_2341.DAT"), V.bEveningTimeline ? FMath::Max(1, int32((V.Clock - S47Timeline::ShiftStart) / 9.6)) : RunBlocks(V.Clock), V.bEveningTimeline ? TEXT("13-APR-1986 18:00") : TEXT("13-APR-1986 23:41") },
 	};
-	if (V.bFuture) F.Add({ TEXT("RUN860414_0529.DAT"), 0, TEXT("14-APR-1986 05:29") });
+	// (chapter five's RUN860414_0529.DAT went with the chapters, STORY-OUT-20261123)
 	return F;
 }
 
@@ -183,8 +183,6 @@ FString FS47OpsTerminal::Type(const FS47OpsView& V, const FString& Name) const
 	if (!F) return FString::Printf(TEXT("%%TYPE-E-OPENIN, error opening %s\n-RMS-E-FNF, file not found"), *Name);
 	const FString Id = F->Name.Replace(TEXT(".DAT"), TEXT(""));
 	const bool bOpen = F->Name == TEXT("RUN860413_2341.DAT") || F->Name == TEXT("RUN860413_1800.DAT");
-	if (F->Name == TEXT("RUN860414_0529.DAT"))
-		return FString::Printf(TEXT("SARO SURVEY RUN  %s\nOPENED    %s:00\nOPERATOR  REYES\nRECORDS   0\n\nFILE INCOMPLETE. RECORD NOT CLOSED."), *Id, *F->Made);
 	return FString::Printf(TEXT("SARO SURVEY RUN  %s\nOPENED    %s:00\nOPERATOR  %s\nRECORDS   %d\nSTATUS    %s"),
 		*Id, *F->Made, bOpen ? TEXT("REYES") : TEXT("DALE"), F->Blocks, bOpen ? TEXT("OPEN") : TEXT("CLOSED 06:00"));
 }
@@ -250,7 +248,6 @@ bool FS47OpsTerminal::SelfTest(TArray<FString>& Out)
 	View.Clock = 2 * 3600 + 16 * 60;
 	View.SolveAt = 2 * 3600 + 15 * 60 + 12;
 	View.Log = { { 2 * 3600 + 15 * 60 + 12, TEXT("SOLVER  RANGE NEGATIVE") }, { 2 * 3600 + 15 * 60 + 40, TEXT("PRINTER  OUT 1 PAGE") } };
-	View.bFuture = false;
 	FS47OpsTerminal T([&View]() { return View; });
 
 	Check(Out, bOk, TEXT("HELP"), T.Run(TEXT("HELP")),
@@ -283,13 +280,8 @@ bool FS47OpsTerminal::SelfTest(TArray<FString>& Out)
 		TEXT("SARO SURVEY RUN  RUN860411_2340\nOPENED    11-APR-1986 23:40:00\nOPERATOR  DALE\nRECORDS   2210\nSTATUS    CLOSED 06:00"));
 	Check(Out, bOk, TEXT("empty"), T.Run(TEXT("   ")), TEXT(""));
 
-	// All Night: the future file is in the directory
-	View.bFuture = true;
+	// later in the night (chapter five's future file in the directory went with the chapters, STORY-OUT-20261123)
 	View.Clock = 5 * 3600 + 30 * 60;
-	Check(Out, bOk, TEXT("DIR future"), T.Run(TEXT("DIR")),
-		TEXT("Directory DUA1:[SURVEY.RAW]\n\nRUN860411_2340.DAT    2210   11-APR-1986 23:40\nRUN860412_2338.DAT    2214   12-APR-1986 23:38\nRUN860413_2341.DAT    2181   13-APR-1986 23:41\nRUN860414_0529.DAT       0   14-APR-1986 05:29\n\nTotal of 4 files, 6605 blocks."));
-	Check(Out, bOk, TEXT("TYPE RUN860414_0529.DAT"), T.Run(TEXT("TYPE RUN860414_0529.DAT")),
-		TEXT("SARO SURVEY RUN  RUN860414_0529\nOPENED    14-APR-1986 05:29:00\nOPERATOR  REYES\nRECORDS   0\n\nFILE INCOMPLETE. RECORD NOT CLOSED."));
 	Check(Out, bOk, TEXT("header 05:30"), T.Header(), TEXT("SARO OPERATIONS SYSTEM   V4.2        14-APR-1986 05:30\nTERMINAL 2   OPERATOR REYES"));
 
 	// Before the solve, with nothing logged tonight

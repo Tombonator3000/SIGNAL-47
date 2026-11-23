@@ -16,8 +16,6 @@
 #include "S47UI.h"
 #include "S47Night.h"
 #include "S47Glimpses.h"
-#include "S47Horror.h"
-#include "S47HorrorThreat.h"
 #include "S47DevEvents.h"
 #include "S47Three.h"
 #include "S47CB.h"
@@ -874,12 +872,6 @@ TArray<FS47FieldRadio::FPresence> FS47FieldRadio::Nearby() const
    Add(A.Eye,A.State==FS47RoswellBrain::EState::Hunt || A.State==FS47RoswellBrain::EState::Contact,A.bRendered,ES47Appearance::Glimpse);
   if(G->Visible() && G->Individuals().IsEmpty()) Add(G->Position()+FVector(0,.85,0),false,true,ES47Appearance::Glimpse);
  }
- if(M->Horror && M->Horror->Threat)
- {
-  const auto& A=*M->Horror->Threat;
-  if(A.Active() && A.Appeared() && !A.Gone() && !A.Withdrawn())
-   Add(A.EyePosition(),A.State()==FS47HorrorThreat::EState::Chase || A.State()==FS47HorrorThreat::EState::Capture,true,ES47Appearance::Hunter);
- }
  if(M->DevEvents) if(auto At=M->DevEvents->PalePresence()) Add(*At,false,true,ES47Appearance::Hunter);
  // D45-20261110: F10's look-only walks are heard as any body is (they never moved the music before).
  if(M->DevEvents) for(const FVector& GaitHead:M->DevEvents->GaitPresence()) Add(GaitHead,false);
@@ -891,7 +883,9 @@ TArray<FS47FieldRadio::FPresence> FS47FieldRadio::Nearby() const
    // ALIEN-VOICES-20261118: the visit's kind (0 the small ones, 1 the crab, 2 the Tall One) is its voice
    const int32 Kind=M->Freeform->FarmSite->VisitKind();
    const ES47Appearance Who=Kind==1?ES47Appearance::FarmPale:Kind==2?ES47Appearance::FarmTall:ES47Appearance::FarmRoswell;
-   if(auto At=M->Freeform->FarmSite->VisitBodyEye()) Add(*At,M->Freeform->FarmSite->VisitBodyComing(),true,Who);
+   // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One holding its breath while it listens is there for the set and the music, not
+   // heard breathing (no voice for that while: its rasp fades out and comes back)
+   if(auto At=M->Freeform->FarmSite->VisitBodyEye()) Add(*At,M->Freeform->FarmSite->VisitBodyComing(),true,M->Freeform->FarmSite->VisitBodyHoldsBreath()?ES47Appearance::Num:Who);
    // No body yet: it breaks up on the place itself. Heard, never seen.
    if(auto At=M->Freeform->FarmSite->VisitWarningAt()) Add(*At,false,false,Who);
   }

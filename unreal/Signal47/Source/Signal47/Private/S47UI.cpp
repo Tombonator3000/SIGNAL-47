@@ -421,22 +421,18 @@ void US47UI::ClockSeconds(const FString& Text)
 
 void US47UI::Document(const FS47Doc& Doc, TFunction<void()> OnClose)
 {
-	// (open() closes first: the examine timer, stopSpeech, the chapter card; the page's Read document and
-	// Read description boxes are made by the view itself, AS47HUD::ShowDocument, which the prologue's
-	// papers go through too)
+	// (open() closes first: the examine timer and stopSpeech; the page's Read document and Read description
+	// boxes are made by the view itself, AS47HUD::ShowDocument, which the prologue's papers go through too)
 	ClearExamineTimer();
 	StopSpeech();
-	ChapterCard(nullptr);
 	if (Hud) Hud->ShowDocument(Doc, MoveTemp(OnClose));
 }
 
 void US47UI::Open(TSharedRef<SWidget> Widget, TFunction<void()> OnClose)
 {
-	// open() closes what was open first: close(true) clears the examine timer, stops the speech and takes
-	// the chapter card away
+	// open() closes what was open first: close(true) clears the examine timer and stops the speech
 	ClearExamineTimer();
 	StopSpeech();
-	ChapterCard(nullptr);
 	if (Hud) Hud->OpenModal(Widget, MoveTemp(OnClose));
 }
 
@@ -445,7 +441,6 @@ void US47UI::Close(bool bSilent)
 	(void)bSilent;
 	ClearExamineTimer();
 	StopSpeech();
-	ChapterCard(nullptr);
 	if (Hud) Hud->CloseModal();
 	UpdateDescriptionButton();
 }

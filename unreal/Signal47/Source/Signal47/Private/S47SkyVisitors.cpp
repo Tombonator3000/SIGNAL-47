@@ -940,9 +940,8 @@ int32 FS47SkyVisitors::RequestedStage() const
 {
  if (TestStage) return TestStage;
  if (!M || !M->Story || !M->Story->bEveningTimeline) return 0;
- const FString& C = M->Story->ChapterKey;
- const int32 Chapter = C.StartsWith(TEXT("ch")) ? FCString::Atoi(*C.Mid(2)) : 0;
- return FS47SkyVisitorState::ScheduledStage(M->Story->Clock(), Chapter,
+ // (chapter 0: the old Story night's prologue; the chapters went in G2-20261119)
+ return FS47SkyVisitorState::ScheduledStage(M->Story->Clock(), 0,
   M->Evening && M->Evening->Pack.Flag(TEXT("handover_done")));
 }
 void FS47SkyVisitors::RecordObservation(int32 Visible)

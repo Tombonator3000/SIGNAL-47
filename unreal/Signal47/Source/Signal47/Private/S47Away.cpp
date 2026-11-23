@@ -1,7 +1,6 @@
 // main.ts: the time away and the trucks (abduction, truckTaken, truckOnB, lostNights, theThird, starHole,
 // flashFrames), in the order main.ts builds and steps them
 #include "S47Away.h"
-#include "S47Chapter.h"
 #include "S47Timeline.h"
 #include "S47Keys.h"
 
@@ -76,8 +75,6 @@ namespace
 	}
 	/** world/arrayLayout.ts FENCE_Z. */
 	const double FENCE_Z = -20;
-	/** story/stationTaken.ts: the player is this far out of the hut door before it begins; the last clock it may begin at. */
-	const double OUT_OF_DOOR = 2.4, STATION_LAST = 4 * 3600 + 35 * 60 - (17 * 60 + 60 + 47 + 3);
 	/** main.ts FIXED: the story's next fixed point, by chapter. */
 	TOptional<double> Fixed(const FString& Phase, double EventClock, bool bEvening = false)
 	{
@@ -278,17 +275,8 @@ void US47Away::Init(US47Main* InM)
 		I.Id = TEXT("lab:print03"); I.Object = W->Obj(TEXT("yard.dryPrints[2]")); I.bLook = true; I.ExamineRange = 2.6;
 		I.Label = [] { return FString(); };
 		I.Use = [] {};
-		I.Examine = [Self]() -> FString
-		{
-			const US47Chapter* C3 = Self.IsValid() ? Self->M->Story->Chapter(TEXT("ch3")) : nullptr;
-			const S47J::FObj St = C3 ? C3->SaveState() : nullptr;
-			const S47J::FObj F3 = S47J::Obj(St, TEXT("f3"));
-			if (!F3.IsValid() || S47J::Num(St, TEXT("dev")) < 3) return FString();
-			const S47J::FObj Tg = S47J::Obj(F3, TEXT("targets"));
-			if (!S47J::Has(Tg, TEXT("band"))) return TEXT("FRAME 03 on the drying line: the empty footing, and the post with the triangle and bar on its pile of stones.");
-			Self->ThirdNoticed();
-			return FString::Printf(TEXT("FRAME 03 on the drying line. The footing, the post on its stones. And out in the dark past the fence%s, a short pale line at chest height. Something out there gave the flash back."), S47J::Has(Tg, TEXT("bandC")) ? TEXT(", along the C stakes") : TEXT(""));
-		};
+		// (its words were chapter three's developed FRAME 03; the chapters went in G2-20261119, STORY-OUT-20261123)
+		I.Examine = []() -> FString { return FString(); };
 		M->Inter->Add(I);
 	}
 
@@ -529,25 +517,9 @@ FS47AbductIn US47Away::AbductIn(bool bOk) const
 
 FString US47Away::StationDue() const
 {
-	// why everyone does not go at STATION 01 right now (story/stationTaken.ts; empty: it begins): after N.
-	// Vega's call in chapter three, on foot outside the hut a step or two from its door, Missing time on,
-	// not taken tonight yet, room for the lost time before 04:35, and nothing else of the night's going
-	const US47Chapter* C3 = M->Story ? M->Story->Chapter(TEXT("ch3")) : nullptr;
-	const S47J::FObj St = C3 && C3->bActive ? C3->SaveState() : nullptr;
-	if (Phase() != TEXT("ch3") || !S47J::Bool(St, TEXT("called")) || S47J::Str(St, TEXT("stage")) != TEXT("return")) return TEXT("story");
-	if (Area() != TEXT("station01") || Driving() || !M->Web) return TEXT("place");
-	if (!AbductOn()) return TEXT("off");
-	if (Abduction->Data.Count > 0 || !Abduction->Data.Station.IsEmpty() || Abduction->Stage != TEXT("calm") || (StationIdle && !StationIdle())) return TEXT("done");
-	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
-	if (M->World->Indoors(P)) return TEXT("inside");
-	const FS47Obj Door = M->Web->Obj(TEXT("world.site.proxies.hutDoor"));
-	if (Door) { const FVector D = Door.WorldPosition(); if (FMath::Sqrt(FMath::Square(P.X - D.X) + FMath::Square(P.Z - D.Z)) < OUT_OF_DOOR) return TEXT("door"); }
-	// Evening cases: chapter three is 04:25 and four 04:50 (approved timeline), so the window ends before 04:50.
-	if (Clock() > ((M->Story && M->Story->bEveningTimeline) ? S47Timeline::Chapter4(true) - (47 + 60) : STATION_LAST)) return TEXT("late");
-	if (Cinematic() || M->OneAtATime() || (M->Audio && M->Audio->PhonePlaying())) return TEXT("busy");
-	// (stationTaken.begin is its port's: without it, nothing shuts the hut)
-	if (!StationBegin) return TEXT("story");
-	return FString();
+	// why everyone does not go at STATION 01 right now (story/stationTaken.ts; empty: it begins). It began only after N. Vega's
+	// call in chapter three; the chapters went in G2-20261119, so it is never due (STORY-OUT-20261123).
+	return TEXT("story");
 }
 
 FS47TruckOnBIn US47Away::TruckBIn(bool bModal) const
@@ -556,16 +528,13 @@ FS47TruckOnBIn US47Away::TruckBIn(bool bModal) const
 	// where it began, chapters two to five, room 6 over, and nothing else of the night's going; on the
 	// old road before the line, the miles; slow fades
 	const FS47Truck* Tr = Driving() ? TruckNow() : nullptr;
-	const US47Chapter* C4 = M->Story ? M->Story->Chapter(TEXT("ch4")) : nullptr;
-	const S47J::FObj S4 = C4 ? C4->SaveState() : nullptr;
-	const FString Stage4 = S47J::Str(S4, TEXT("stage"));
 	FS47TruckOnBIn S;
 	S.bOk = !bModal && !Cinematic() && !M->OneAtATime() && !(M->Audio && M->Audio->PhonePlaying()) && !(M->Phones && Is(M->Phones->CbBusy));
 	S.bTrip = M->World->TripSecs().IsSet();
 	if (Tr && Area() != TEXT("roswell")) S.At = MapOf(Tr->Position);
 	S.Speed = Driving() ? M->World->DrivingSpeed() : 0;
 	S.bOpen = At(TEXT("ch2")) && Phase() != TEXT("ch6");
-	S.bAfter6 = At(TEXT("ch5")) || (Phase() == TEXT("ch4") && C4 && C4->bActive && S47J::Bool(S4, TEXT("p12")) && (Stage4 == TEXT("leave") || Stage4 == TEXT("complete")));
+	S.bAfter6 = At(TEXT("ch5"));
 	S.Clock = Clock();
 	const TOptional<FS47TripNow> Trip = M->World->TripNow();
 	S.From = Trip ? Trip->From : FString();
@@ -815,19 +784,6 @@ TOptional<FS47FilmShot> US47Away::ThirdShot(const FS47Cam& Cam)
 		return true;
 	};
 	return FilmThird->Shot(In);
-}
-
-void US47Away::ThirdNoticed()
-{
-	// the band on FRAME 03, looked at closely (the field prints, the print on the drying line): written
-	// down once, in the player's words
-	const US47Chapter* C3 = M->Story ? M->Story->Chapter(TEXT("ch3")) : nullptr;
-	const S47J::FObj Tg = S47J::Obj(S47J::Obj(C3 ? C3->SaveState() : nullptr, TEXT("f3")), TEXT("targets"));
-	if (!S47J::Has(Tg, TEXT("band")) || M->TownSeen.Contains(TEXT("third:band"))) return;
-	M->TownSeen.Add(TEXT("third:band"));
-	M->Story->Note(FString::Printf(TEXT("%s. FRAME 03, looked at closely: out in the dark past the fence%s, at chest height, a short pale line, and something darker than the dark round it. Something out there gave the flash back, the way the tape on a SARO jacket gives a light back. There was nobody out there when I took it."),
-		*S47Text::ClockText(Clock(), false), S47J::Has(Tg, TEXT("bandC")) ? TEXT(", along the C stakes") : TEXT("")));
-	if (M->Mode == EMode::Play) RequestAutosave();
 }
 
 // ---------- step() ----------

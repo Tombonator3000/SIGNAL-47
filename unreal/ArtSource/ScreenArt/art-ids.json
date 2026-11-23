@@ -92,6 +92,7 @@
  "silhouetteStand": "runtime/silhouette_stand.webp",
  "silhouetteTurned": "runtime/silhouette_turned.webp",
  "sky": "sky/sky_milkyway_equirect.jpg",
+ "skywatch1984": "docs/poster_skywatch_1984.jpg",
  "stucco": "station/tex_stucco_wall.jpg",
  "stuccoN": "station/tex_stucco_wall_n.png",
  "stuccoR": "station/tex_stucco_wall_r.jpg",

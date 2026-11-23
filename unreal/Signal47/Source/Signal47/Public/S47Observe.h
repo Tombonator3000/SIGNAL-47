@@ -14,9 +14,11 @@
 // whose figures came for the player and are given where he is, seen or not, through S47AlienAI::InvasionTrueReading and nowhere else,
 // and (A17, Tom 22 November) the stillness rule's break, FS47RuleBreak: standing still in the dark is not enough against the one that
 // breaks the rule, which goes by the true distance (fair: within 6 m something notices you).
-// One decision owner per figure: Owners lists who decides for each figure, and which are not behind the contract yet.
+// One decision owner per figure: Owners lists who decides for each figure, and which are not behind the contract yet. ALIEN-OWNER-20261123:
+// the Tall One is the first with one owner in all its roles (FS47TallOne, S47TallOne.h: a site visit, Freeform's watcher, INVASION).
 // s47.alien.Contract (1): 0 the old reads (a leaving small one goes away from the player's true feet; the field chase is handed them;
-// the arroyo's low one, coming on within 6 m after its rule break, Spots the chase by the true distance alone, not by its own sight).
+// the arroyo's low one, coming on within 6 m after its rule break, Spots the chase by the true distance alone, not by its own sight;
+// the Tall One's owner at a visit is given the true reading, FS47TallOne::TrueReading).
 // Plain data: no world, no allocation; the observations live on the stack for one step.
 
 // What the player is known by: the three kinds of knowing.

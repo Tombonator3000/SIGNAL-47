@@ -90,11 +90,6 @@ const TCHAR* FS47Grade::GoneName(EGone G)
   case EGone::Ground:return TEXT("the ground taken by something else");}
  return TEXT("none");
 }
-const TCHAR* FS47Grade::BoxLabel(EBox B)
-{
- switch(B){case EBox::Shape:return TEXT("SHAPE");case EBox::Tape:return TEXT("TAPE");case EBox::Ground:return TEXT("GROUND");case EBox::Geiger:return TEXT("GEIGER");default:break;}
- return TEXT("");
-}
 bool FS47Grade::Box(EBox B,int32 Night)
 {
  const int32 I=int32(B);

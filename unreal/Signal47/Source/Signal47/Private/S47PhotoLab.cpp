@@ -1,5 +1,5 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
-// paths are US47Chapter1's, moved here unchanged; the Story session's go back to chapter one.
+// paths are US47Chapter1's, moved here unchanged (the Story session's went with chapter one, STORY-OUT-20261123).
 #include "S47PhotoLab.h"
 #include "S47Happenings.h"
 
@@ -15,7 +15,6 @@
 #include "S47FieldCamera.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
-#include "S47Horror.h"
 #include "S47Image.h"
 #include "S47Inter.h"
 #include "S47Keys.h"
@@ -120,11 +119,11 @@ void FS47PhotoLab::Interactables()
 		It.Label = [this]
 		{
 			if (M && M->IsFreeform()) return Fcam() && !Fcam()->bHave && !(M->Freeform && M->Freeform->CameraLeftOut()) ? FString(TEXT("Collect field camera / PHOTO LAB")) : FString();
-			return Story.CameraLabel ? Story.CameraLabel() : FString();
+			return FString();
 		};
 		It.Use = [this]
 		{
-			if (!M || !M->IsFreeform()) { if (Story.CameraUse) Story.CameraUse(); return; }
+			if (!M || !M->IsFreeform()) return;
 			if (!Fcam() || Fcam()->bHave || (M->Freeform && M->Freeform->CameraLeftOut())) return;
 			const FS47Obj Cam = M->Web->Obj(TEXT("room.fieldCamera"));
 			if (!Cam || !M->World || M->World->Area != TEXT("saro") || !M->Player || FVector::Distance(M->Player->Pos, Cam.WorldPosition()) > 2.6)
@@ -140,10 +139,10 @@ void FS47PhotoLab::Interactables()
 	{
 		FS47Interactable It;
 		It.Id = TEXT("wetBench"); It.Object = M->Yard->Obj(TEXT("wetBench")); It.Range = 2.6;
-		It.Label = [this] { return M && M->IsFreeform() ? BenchLabel() : Story.BenchLabel ? Story.BenchLabel() : FString(); };
+		It.Label = [this] { return M && M->IsFreeform() ? BenchLabel() : FString(); };
 		It.Use = [this]
 		{
-			if (!M || !M->IsFreeform()) { if (Story.BenchUse) Story.BenchUse(); return; }
+			if (!M || !M->IsFreeform()) return;
 			if (!InDark(TEXT("Too dark to work at the bench. Wait for the light."))) UseWetBench();
 		};
 		Inter->Add(It);
@@ -208,7 +207,7 @@ void FS47PhotoLab::ShowCamera(bool bOn)
 
 void FS47PhotoLab::Restore()
 {
-	if (!M || !M->IsFreeform()) { if (Story.Restore) Story.Restore(); return; }
+	if (!M || !M->IsFreeform()) return;
 	PlaceCamera();
 	const bool Owned = Fcam() && Fcam()->bHave;
 	ShowCamera(!Owned);
@@ -233,7 +232,7 @@ void FS47PhotoLab::Reset()
 
 void FS47PhotoLab::Toggle()
 {
-	if (!M || !M->IsFreeform()) { if (Story.Toggle) Story.Toggle(); return; }
+	if (!M || !M->IsFreeform()) return;
 	US47FieldCamera* F = Fcam();
 	US47UI* U = Ui();
 	if (F && !F->bHave) { Toast(M->Freeform && M->Freeform->CameraLeftOut() ? TEXT("Your camera is where you were taken.") : TEXT("PHOTO LAB: Collect the field camera from the archive bench.")); return; }
@@ -266,14 +265,6 @@ void FS47PhotoLab::FreeLine(FS47Viewfinder& V) const
 	const int32 Left = Free.Left ? Free.Left() : 0;
 	const bool bHere = !Status.bOk && !Status.bNear;
 	V.bHasFree = true;
-	// Unreal SC01 requires one real reference exposure. Preserve its last frame
-	// while leaving all other free photographs and the 36-frame budget intact.
-	if (bHere && Left == 1 && M && M->Horror && M->Horror->ReferenceFrameReserved())
-	{
-		V.bFreeOk = M->Horror->ReferenceInPhotoView();
-		V.FreeText = V.bFreeOk ? TEXT("RESERVED LAMP REFERENCE // READY") : TEXT("LAST FRAME RESERVED // MARKED LAMP");
-		return;
-	}
 	V.FreeText = bHere ? (Left ? FString::Printf(TEXT("FREE FRAME // %d LEFT"), Left) : FString(TEXT("NO FREE FRAMES LEFT"))) : FString::Printf(TEXT("%d FREE FRAMES LEFT"), Left);
 	V.bFreeOk = bHere && Left > 0;
 	// CAMERA-UPGRADES-20261116: the lens's length and whether the flash is armed (S47CameraKit.h)
@@ -283,23 +274,17 @@ void FS47PhotoLab::FreeLine(FS47Viewfinder& V) const
 
 void FS47PhotoLab::Shutter()
 {
-	if (!M || !M->IsFreeform()) { if (Story.Shutter) Story.Shutter(); return; }
+	if (!M || !M->IsFreeform()) return;
 	US47FieldCamera* F = Fcam();
 	US47Audio* A = Au();
 	if (!F || !F->bRaised) return;
 	F->Sync();
 	if (FS47T02Photo::TryShutter(M)) return;
 	const FS47ShotCheck C = Check();
-	if (C.bOk) { if (Story.Shutter) Story.Shutter(); return; } // (a case frame: only Story's chapter one has them)
+	if (C.bOk) return; // (a case frame: only Story's chapter one had them, and its shutter; STORY-OUT-20261123)
 	// away from the case's subjects the shutter takes a free frame (the album) while the roll lasts
 	const FS47FreeShots* FreeShots = !C.bNear && (Free.Left || Free.Expose) ? &Free : nullptr;
-	if (FreeShots && FreeShots->Left && FreeShots->Left() == 1 && M->Horror &&
-		M->Horror->ReferenceFrameReserved() && !M->Horror->ReferenceInPhotoView())
-	{
-		if (A) A->Sfx(TEXT("click"), LabSnd(0.3f, 0.7f));
-		Toast(TEXT("The last instant-back frame is reserved for the marked-lamp reference. Switch the lamp on and frame it clearly."), 5);
-		return;
-	}
+	// (STORY-OUT-20261123: SC01's reserved last frame for the marked-lamp reference went with FS47Horror)
 	if (FreeShots && FreeShots->Left && FreeShots->Left() > 0) { if (FreeShots->Expose) FreeShots->Expose(); return; }
 	if (A) A->Sfx(TEXT("click"), LabSnd(0.3f, 0.7f));
 	Toast(FreeShots ? FString(TEXT("No free frames left on the roll.")) : C.Text + TEXT(". No film used."), 2.6f);

@@ -68,9 +68,8 @@ TArray<FS47Obj> FS47Substation::FollowupOccluders() const
 
 bool FS47Substation::FollowupAvailable() const
 {
- return bReady && bFollowupBuilt && M && M->Story && M->Evening && M->Evening->Enabled() &&
-  (M->Story->ChapterKey == TEXT("ch3") || M->Story->ChapterKey == TEXT("ch4")) &&
-  M->Office && M->Office->HasFieldSheet() && M->Evening->Pack.Flag(TEXT("office_evidence_taken"));
+ // It was open in chapters three and four of the old Story evening only; the chapters went in G2-20261119 (STORY-OUT-20261123).
+ return false;
 }
 
 bool FS47Substation::FollowupCameraContext() const
@@ -578,20 +577,6 @@ TArray<FS47Task> FS47Substation::FollowupTasks() const
   {TEXT("Expose a separate T02 instant-back from the matched view (required for a verified result)"), FollowupVerified()},
   {TEXT("Review the physical follow-up; keep missing evidence unresolved"), Decision},
   {TEXT("File this follow-up once in SARO's control-room shift folder; STATION 01 and Nora remain available"), FollowupFiled()}};
-}
-
-FString FS47Substation::FollowupObjective() const
-{
- if (!Here() || !FollowupAvailable()) return FString();
- if (FollowupFiled()) return FiledResolution == TEXT("verified") ? TEXT("T02 // CONTROLLED FOLLOW-UP FILED. CONTINUE THE STATION 01 CASE") : TEXT("T02 // UNRESOLVED CARD FILED. THE MAIN CASE CONTINUES; A NEW PHYSICAL COMPARISON REMAINS OPTIONAL");
- if (!HasNormalResult()) return TEXT("CALICHE JUNCTION // READ THE JOURNAL, RUN THE ORDINARY CHECK AND COMPARE THE MARKED LAMP FOR A DATED BASELINE");
- if (!ReferenceMatched()) return TEXT("T02 // STAND ON THE WHITE MARK BY THE CULVERT AND MATCH DALE'S SHEET TO THE BANDS, POLE, OUTER CONDUCTORS AND FENCE CORNER");
- if (!bIsolated) return TEXT("T02 // RUN THE ENCLOSED ISOLATION CONTROL AND WATCH ITS INDEPENDENT RESPONSE");
- if (!bBackupExcluded) return TEXT("T02 // TEST THE SEPARATE AUXILIARY FEED; WATCH ITS PULSE RETURN DARK");
- if (!bIndicatorCompared) return TEXT("T02 // COMPARE THE PANEL WINDOW WITH THE INDEPENDENT ISOLATION FLAG");
- if (!bLampObserved) return TEXT("T02 // RETURN TO THE REFERENCE MARK AND OBSERVE THE MARKED LAMP'S SLOW SEQUENCE");
- if (!FollowupVerified()) return TEXT("T02 // EXPOSE ITS OWN REFERENCE PHOTOGRAPH, OR KEEP THE COMPARISON UNRESOLVED");
- return TEXT("T02 // REVIEW THE LOCAL COMPARISON, THEN FILE ITS CARD AND ORIGINAL PHOTOGRAPH AT SARO");
 }
 
 bool FS47Substation::FollowupSelfTest(TArray<FString>& Lines)

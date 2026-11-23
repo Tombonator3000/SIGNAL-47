@@ -41,8 +41,6 @@
 #include "S47HUD.h"
 #include "S47Happenings.h"
 #include "S47GearFlicker.h"
-#include "S47Horror.h"
-#include "S47HorrorSC03.h"
 #include "S47Substation.h"
 #include "S47Inter.h"
 #include "S47Legs.h"
@@ -258,8 +256,8 @@ void US47World::Init(US47Main* InM)
 	{
 		TruckChoice = [this](const FString& Place) -> FChoice
 		{
-			// The two authored transports survive T01's removal of the feeder-trip exception.
-			// Horror still decides the escape; these choices grant no general pre-chapter drive.
+			// (STORY-OUT-20261123: the Story evening's two authored transports, SC02's run to the Caliche fuel stop and back, went with
+			// FS47Horror; the choices below grant no general pre-chapter drive.)
 			if (M && M->IsFreeform())
 			{
 				// SARO closed: the district has tagged the truck for its flatbed and has the keys (FS47Predecessor::Close).
@@ -279,24 +277,10 @@ void US47World::Init(US47Main* InM)
 				// M1-TRUCKNEAR-20261122: the prompt says plainly that you get in (s47.m1.TruckNear 0: the old wording)
 				return { TruckGetInLabel() ? TEXT("Get in / SARO service work") : TEXT("Drive / SARO service work"), [this,Place] { Roam(Place); } };
 			}
-			const FS47Truck* Parked = TruckHere();
-			const bool NightTransport = M && M->Mode == US47Main::EMode::Play && M->Story && M->Story->NightSequence()
-				&& M->Story->Phase() == ES47Phase::Residual && M->Horror && M->Substation && M->Substation->HasNormalResult()
-				&& !M->Story->FeederOutage() && !bCommuteVehicle && !bDriving && !bBusy && Parked && !Parked->IsPersonalVehicle();
-			if (NightTransport && Place == TEXT("diner") && Area == TEXT("diner") && TruckAt == TEXT("diner") && (M->Horror->SC02Meeting() || M->Horror->SC03Complete()))
-			{
-				return { TEXT("Return to SARO"), [this] { DriveBack(); } };
-			}
-			if (NightTransport && Place == TEXT("saro") && Area == TEXT("saro") && TruckAt == TEXT("saro")
-				&& M->Horror->SC02NeedsWitness())
-			{
-				return { TEXT("Drive to Caliche fuel stop"), [this] { DriveToDiner(nullptr); } };
-			}
 			const bool EarlyReferenceTrip = M && M->Story && M->Story->bEveningTimeline && M->Story->Phase() == ES47Phase::Shift && M->Evening && M->Evening->Pack.Flag(TEXT("handover_done"));
 			// the 00:13 feeder trip is ordered whatever phase the signal has moved the night to
 			const bool ServiceTrip = M && M->Evening && M->Evening->ServicePending();
-			const bool PostSC03 = M && ((M->Horror && M->Horror->SC03Complete()));
-			if (M && M->Story && !M->Story->At(ES47Phase::Ch1) && !EarlyReferenceTrip && !ServiceTrip && !PostSC03)
+			if (M && M->Story && !M->Story->At(ES47Phase::Ch1) && !EarlyReferenceTrip && !ServiceTrip)
 			{
 				return { TEXT("Service truck"), [this] { Toast(TEXT("The service truck. Not now: someone has to sit the console tonight."), 3.4f); } };
 			}
@@ -2500,7 +2484,7 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	if (bDriving && M->UI && !(M->Story && M->Story->IsCinematic()))
 	{
 		// (held at the wheel on waking: no key; in the truck's warning on B, Q gets out: story/abduction.ts, truckTaken.ts)
-		const bool bKey = (Trouble.WantsKey() || (CabWantsKey && CabWantsKey())) && !(CabHeld && CabHeld()), bRadio = !bKey && OnRadio && RadioAimed(), bIgn = !bKey && !bRadio && IgnitionAimed(), bCb = !bKey && !bRadio && !bIgn && CbAimed(), bOut = !bKey && !bRadio && !bIgn && !bCb && !(CabStay && CabStay()) && CanGetOut();
+		const bool bKey = Trouble.WantsKey() && !(CabHeld && CabHeld()), bRadio = !bKey && OnRadio && RadioAimed(), bIgn = !bKey && !bRadio && IgnitionAimed(), bCb = !bKey && !bRadio && !bIgn && CbAimed(), bOut = !bKey && !bRadio && !bIgn && !bCb && !(CabStay && CabStay()) && CanGetOut();
 		const bool bRun = CabRunOffered && CabRunOffered();
 		// FATIGUE-COFFEE-20261114: the second slot is the thermos when the night does not want it (CabSecondLabel)
 		const FString Second = bRun ? FString(TEXT("Get out")) : CabSecondLabel ? CabSecondLabel() : FString();
@@ -2654,8 +2638,9 @@ FVector US47World::ServicePosition() const
 double US47World::ServiceHeading() const { return S47J::Num(S47J::Obj(ParkedVehicle(false),TEXT("pose")),TEXT("h"),UE_DOUBLE_PI); }
 bool US47World::PersonalUnlocked() const
 {
- return M && M->Story && M->Story->NightSequence() && !(M->Evening && M->Evening->Opening())
-  && ((M->Horror && M->Horror->SC03Complete()));
+ // The personal car opened for the drive home after Story's SC03 (FS47Horror::SC03Complete, a Story evening's night sequence only);
+ // STORY-OUT-20261123: SC03 went with FS47Horror, so nothing opens it now.
+ return false;
 }
 S47J::FObj US47World::TransportSave() const
 {

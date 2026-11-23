@@ -22,11 +22,11 @@ class FS47Opening; struct FS47SaveMenuOpts;
 // back in), leaving a night (leavePlay, toTitle), the pause menu and the settings it shares
 // with the title (openPause, settings(), the store), the saves (requestAutosave, flushAutosave,
 // writeSave, autosaveNow, saveBlock, placeName, captureThumb), the notebook's keys and its map,
-// kit and people, and the chapter card (chapterBreak's card).
+// kit and people (the chapter card went with the chapters, STORY-OUT-20261123).
 //
 // The parts of story/Prologue.ts that belong to saving are here as well (composeCase, the saved
 // case's shape, checkpointName, saveBlock, snapshotCase, openNotebook), as they read the host
-// (AS47Story) from outside; the host keeps its LoadCase and OnCheckpoint hooks, which this sets.
+// (AS47Story) from outside; the host keeps its OnCheckpoint hook, which this sets.
 //
 // What main.ts saves for the night's systems that are not in the Unreal version yet (the truck,
 // the time away, the odometer, and in the case the threads, the array and Hondo's telex) is kept
@@ -64,8 +64,7 @@ public:
 	S47J::FObj GameState();                    // the GameState a save holds (writeSave)
 
 	// ---------- the case (story/Prologue.ts) ----------
-	S47J::FObj ComposeCase() const;            // SavedCase: s, ch2..ch5, ns, notes, clock, board
-	S47J::FObj SnapshotCase() const;           // null in the prologue, which keeps no case
+	S47J::FObj SnapshotCase() const;           // null: only the chapters kept a case (STORY-OUT-20261123)
 	FString CheckpointName() const;            // 'start' | 'residual' | 'chapter1' ...
 	FString GameSaveBlock() const;             // Prologue.saveBlock
  int32 JournalHintLevel(const FString& Id) const;
@@ -138,8 +137,8 @@ private:
 	FString AutoFailSaid;
 	double AutoFailSaidAt = -1e9;
 	void AutosaveFailed(const FString& Err);
-	// LOAD CASE -> ARCHIVE in a load menu
-	void AddArchive(FS47SaveMenuOpts& S);
+	// LOAD CASE -> ARCHIVE in a load menu (bHideStory: its refresh leaves out the old Story saves, as the list it refreshes did)
+	void AddArchive(FS47SaveMenuOpts& S, bool bHideStory = false);
 	FString LastThumb; int32 LastThumbCase = 0; double LastThumbAt = 0;
 	// SAVE-SARO-20261108: the departure from SARO and its autosave
 	FS47SaroDeparture Departure;

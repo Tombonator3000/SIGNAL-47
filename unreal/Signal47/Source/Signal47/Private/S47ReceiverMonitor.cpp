@@ -2,6 +2,7 @@
 #include "S47Rx.h"
 #include "S47ReceiverTexture.h"
 #include "S47RxSearch.h"
+#include "S47SignalBasis.h"
 
 void US47Audio::ReceiverTextureStop(FReceiverTextureGraph& G)
 {
@@ -58,7 +59,9 @@ void US47Audio::MonitorReceiver(const FS47Rx& Rx,const FS47Profile& Profile,cons
  auto Hash=[](double N){const double V=FMath::Sin(N*12.9898)*43758.5453;return V-FMath::FloorToDouble(V);};
  const double Scrape=.5+.9*Hash(FMath::FloorToDouble(T*11.))*(.5+.5*FMath::Sin(T*.73));
  const double Near=FMath::SmoothStep(.55,1.,Quality);
- const double Swell=1.+1.1*Near*FMath::Pow(.5+.5*FMath::Sin(T*2.*PI/.84),3.);
+ // SIGNAL-EXT-02: a card source's own rhythm (S47SignalBasis) is what swells now, from the session (its beats and Swell on the
+ // reception it passes in): the old .84 s swell, the same for every source, gives way to a steady lift as the search closes on it.
+ const double Swell=S47SignalBasis::On()&&S47SignalBasis::SourceOfId(SourceId)>=0?1.+.35*Near:1.+1.1*Near*FMath::Pow(.5+.5*FMath::Sin(T*2.*PI/.84),3.);
  ReceiverTextureFrame(ReceiverTexture,SourceId,Rx.Gain,Rx.Bandwidth,Quality,-1,TextureVersion,Swell,Scrape);
  const int64 Slot=int64(FMath::FloorToDouble(T/6.));
  if(Slot!=ReceiverStationSlot)

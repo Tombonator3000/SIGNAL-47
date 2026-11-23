@@ -9,13 +9,11 @@ class FS47FreeformTest
 public:
  explicit FS47FreeformTest(US47Main* Main):M(Main){}
  void Step(double Dt);
- bool StoryAccessReady() const { return bStoryAccessReady; }
 private:
  friend class FS47CaseFieldTest;
  TSharedPtr<class FS47CaseFieldTest> CaseFieldTest;
  void StepDuskOrb(double Dt);
  US47Main* M=nullptr;
- bool bStoryAccessReady=false;
  bool bOriginalsTab=false,bStatusTab=false; // D45: the OPS RECORDS check has moved to the ORIGINALS tab once
  int32 WatchDish=2; // D45: the dish the tracking check watches (one on remote)
  bool bInit=false,bDone=false,bAudioMarked=false,bFieldResume=false,bCarRoundTrip=false;

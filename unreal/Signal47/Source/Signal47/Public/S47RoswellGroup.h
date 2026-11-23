@@ -23,6 +23,8 @@ public:
   FVector Memory=FVector::ZeroVector; bool bMemory=false;
   // FIELD-CHASE-20261114: times a hunt rang the last place and let the player go since its mode was set (FS47RoswellBrain::GaveUps).
   int32 GaveUps=0;
+  // ALIEN-OWNER-20261123 (S47SmallOne.h): it sees the player now, with its own eyes (FS47RoswellBrain::bSeesPlayer)
+  bool bSees=false;
  };
  FS47RoswellGroup(US47Main* Main,USceneComponent* FirstRoot,FS47TripoCreature* FirstBody);
  ~FS47RoswellGroup();

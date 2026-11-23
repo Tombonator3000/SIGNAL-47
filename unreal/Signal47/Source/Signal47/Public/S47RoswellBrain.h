@@ -9,7 +9,8 @@
 // Positions/directions use the game's metre-based three.js coordinates, Y up.
 // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): FInput is the world as it is, the player's true place with it, for the senses only.
 // Sense makes this step's clues from it (seen, heard, held, told: a place, an age, a source); Decide decides from those clues alone and
-// has no FInput to read. Tick is the two, step by step. FS47RoswellBrain is the one decision owner of each small one.
+// has no FInput to read. Tick is the two, step by step. FS47RoswellBrain decides for each small one FS47RoswellGroup moves, as the
+// small one's one decision owner (FS47SmallOne, S47SmallOne.h) asks it: its Roswell role.
 class SIGNAL47_API FS47RoswellBrain
 {
 public:
