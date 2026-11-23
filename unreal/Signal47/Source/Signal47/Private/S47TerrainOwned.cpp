@@ -99,8 +99,10 @@ namespace S47TerrainOwnedLocal
 		// FAB-1123 (Tom 23 Nov: «bruk dem»): his three layered cliffs, placed after all of the above so that nothing above moves. Their open
 		// sides measured from the FBX (Tools/fab20261123/prepare.py, in Unreal's axes): XL 02 is open behind and under it (.001 -.560 -.829:
 		// turned into the hill and sunk a little more), XL 06 (a long low ledge, 24 m) along its back (-.001 -1.0 -.02), XL 14 is closed.
-		{ TEXT("Fab1123_CliffXL02"), nullptr, -1, 40, 58, 4, .0011, -.5597, .12, true, 11000, int32(S47Fab1123::EMesh::CliffXL02) },
-		{ TEXT("Fab1123_CliffXL14"), nullptr, -1, 20, 30, 6, 0, 0, .08, true, 9000, int32(S47Fab1123::EMesh::CliffXL14) },
+		// F10 of d188 (Tom's «teatralsk»): the two big ones at least their scanned size (XL 02 54 m long, XL 14 26 m; they stood at 40-58 and
+		// 20-30, 12 to 17 m high beside the old cliffs' 16 to 29), so they read as cliffs and not as the old ones' talus.
+		{ TEXT("Fab1123_CliffXL02"), nullptr, -1, 48, 66, 4, .0011, -.5597, .12, true, 11000, int32(S47Fab1123::EMesh::CliffXL02) },
+		{ TEXT("Fab1123_CliffXL14"), nullptr, -1, 26, 36, 6, 0, 0, .08, true, 9000, int32(S47Fab1123::EMesh::CliffXL14) },
 		{ TEXT("Fab1123_CliffXL06"), nullptr, -1, 16, 26, 8, -.0007, -.9997, .10, false, 6000, int32(S47Fab1123::EMesh::CliffXL06) },
 	};
 	constexpr int32 KindCount = UE_ARRAY_COUNT(Kinds);
@@ -108,6 +110,9 @@ namespace S47TerrainOwnedLocal
 	constexpr int32 KXL02 = OldKinds, KXL14 = OldKinds + 1, KXL06 = OldKinds + 2;
 	static_assert(KindCount == OldKinds + 3, "the old rows, then FAB-1123's three");
 	constexpr double BigSpacingM = 260;
+	// FAB-1123's big cliffs: this far from each other, and from the old big rocks (F10 of d188: at BigSpacingM from those as well they
+	// were pushed out to 401-2167 m off the highway, the XL 02s to 781-1261 m)
+	constexpr double Fab23SpacingM = 200, Fab23FromOldM = 160;
 
 	UStaticMesh* LoadKind(const FKind& K)
 	{
@@ -222,21 +227,33 @@ namespace S47TerrainOwnedLocal
 			const double A = Unit(Seed, 7) * 2 * UE_DOUBLE_PI, D = Br * (1.1 + Unit(Seed, 8) * .9) + 4;
 			if (TryPlace(K, Meshes[K], Bx + FMath::Cos(A) * D, Bz + FMath::Sin(A) * D, Seed, Placed)) ++Count[K];
 		}
-		// FAB-1123: Tom's cliffs of 23 November, after everything above (so nothing above moves): the two big ones 260 m from every big
-		// rock standing, nearest the road first as the old ones, then the long low ledge round them as the talus is round the old ones.
+		// FAB-1123: Tom's cliffs of 23 November, after everything above (so nothing above moves), then the long low ledge round them as
+		// the talus is round the old ones. F10 of d188 (Tom's «teatralsk»): taken in the old order (a chance of up to 700 m added to the
+		// distance) and 260 m from every big rock, the nearest stood 401 m off the highway and the XL 02s 781 to 1261 m, where no driver
+		// sees them. Now the spots nearest the highway itself first (HighwayM: the foot never comes nearer than about 370 m), the largest
+		// first, Fab23SpacingM from each other and Fab23FromOldM from the old big rocks: the XL 02s 503 to 810 m off it, the nearest XL 14
+		// 401 m (range_foot.bin, placed as this places them).
 		const int32 Before23 = Placed.Num();
-		for (const FSpot& Spot : Spots)
+		TArray<int32> Near23;
+		Near23.Reserve(Spots.Num());
+		for (int32 I = 0; I < Spots.Num(); ++I) Near23.Add(I);
+		Near23.StableSort([&Spots](int32 Ia, int32 Ib) { return S47Fab1123::HighwayM(Spots[Ia].X, Spots[Ia].Z) < S47Fab1123::HighwayM(Spots[Ib].X, Spots[Ib].Z); });
+		for (const int32 K : { KXL02, KXL14 })
 		{
-			const int32 Left = (Meshes[KXL02] ? Kinds[KXL02].Want - Count[KXL02] : 0) + (Meshes[KXL14] ? Kinds[KXL14].Want - Count[KXL14] : 0);
-			if (Left <= 0) break;
-			bool bNear = false;
-			for (const FPlaced& P : Placed)
-				if (Kinds[P.Kind].bBig && FMath::Square(P.Road.X - Spot.X) + FMath::Square(P.Road.Z - Spot.Z) < BigSpacingM * BigSpacingM) { bNear = true; break; }
-			if (bNear) continue;
-			int32 K = Unit(Spot.Seed, 9) < .4 ? KXL02 : KXL14;
-			if (!Meshes[K] || Count[K] >= Kinds[K].Want) K = K == KXL02 ? KXL14 : KXL02;
-			if (!Meshes[K] || Count[K] >= Kinds[K].Want) continue;
-			if (TryPlace(K, Meshes[K], Spot.X, Spot.Z, Spot.Seed ^ 0x1123u, Placed)) ++Count[K];
+			if (!Meshes[K]) continue;
+			for (const int32 I : Near23)
+			{
+				if (Count[K] >= Kinds[K].Want) break;
+				const FSpot& Spot = Spots[I];
+				bool bNear = false;
+				for (const FPlaced& P : Placed)
+				{
+					if (!Kinds[P.Kind].bBig) continue;
+					const double Gap = Kinds[P.Kind].Fab23 >= 0 ? Fab23SpacingM : Fab23FromOldM;
+					if (FMath::Square(P.Road.X - Spot.X) + FMath::Square(P.Road.Z - Spot.Z) < Gap * Gap) { bNear = true; break; }
+				}
+				if (!bNear && TryPlace(K, Meshes[K], Spot.X, Spot.Z, Spot.Seed ^ 0x1123u, Placed)) ++Count[K];
+			}
 		}
 		const int32 Bigs23 = Placed.Num();
 		for (int32 Round = 0; Round < 4; ++Round) for (int32 B = Before23; B < Bigs23; ++B)
@@ -248,9 +265,18 @@ namespace S47TerrainOwnedLocal
 			if (TryPlace(KXL06, Meshes[KXL06], Bx + FMath::Cos(A) * D, Bz + FMath::Sin(A) * D, Seed, Placed)) ++Count[KXL06];
 		}
 		TArray<S47Fab1123::FCliff> Cliffs;
+		double Nearest23 = 1e30, Nearest02 = 1e30;
 		for (const FPlaced& P : Placed)
-			if (Kinds[P.Kind].Fab23 >= 0) { S47Fab1123::FCliff C; C.Road = P.Road; C.Height = P.Height; C.Mesh = Kinds[P.Kind].Fab23; Cliffs.Add(C); }
+			if (Kinds[P.Kind].Fab23 >= 0)
+			{
+				S47Fab1123::FCliff C; C.Road = P.Road; C.Height = P.Height; C.Radius = P.Radius; C.Mesh = Kinds[P.Kind].Fab23; Cliffs.Add(C);
+				if (!Kinds[P.Kind].bBig) continue;
+				const double Off = S47Fab1123::HighwayM(P.Road.X, P.Road.Z);
+				Nearest23 = FMath::Min(Nearest23, Off);
+				if (P.Kind == KXL02) Nearest02 = FMath::Min(Nearest02, Off);
+			}
 		S47Fab1123::NoteCliffs(Cliffs);
+		if (Nearest23 < 1e29) S.RockLines.Add(FString::Printf(TEXT("FAB 23 Nov's big cliffs: the nearest %.0f m off the highway, the nearest XL 02 %.0f m"), Nearest23, Nearest02 < 1e29 ? Nearest02 : -1.));
 		for (int32 K = 0; K < KindCount; ++K)
 		{
 			if (!Meshes[K] || !Count[K]) continue;
@@ -476,6 +502,11 @@ namespace S47TerrainOwnedLocal
 		Mid->SetScalarParameterValue(TEXT("Fade"), float(P.FadeM));
 		Mid->SetScalarParameterValue(TEXT("Tear"), float(P.TearM));
 		Mid->SetScalarParameterValue(TEXT("TearSpan"), float(P.TearSpanM));
+		// (F10 of d188: the look that reads from the player's height, S47Fab1123.h's FPlaya)
+		Mid->SetScalarParameterValue(TEXT("SpanM"), float(P.SpanM));
+		Mid->SetScalarParameterValue(TEXT("NormalStrength"), float(P.NormalStrength));
+		Mid->SetScalarParameterValue(TEXT("AOStrength"), float(P.AOStrength));
+		Mid->SetVectorParameterValue(TEXT("Tint"), P.Tint);
 		Mid->SetForceMipLevelsToBeResident(true, true, -1.f, 0, true);
 		S.PlayaMid.Reset(Mid);
 		int32 Hilly = 0;
