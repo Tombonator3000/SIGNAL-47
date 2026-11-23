@@ -335,7 +335,7 @@ namespace S47TownWalls
 		using namespace S47TownWallsLocal;
 		TArray<FVector2D> Line; TArray<FS47MapPt> Pts = W.Points;
 		for (const FS47MapPt& P : W.Points) Line.Add(P.XZ());
-		if (W.bClosed && Line.Num() >= 3 && !Line[0].Equals(Line.Last(), 1e-6)) { Line.Add(Line[0]); Pts.Add(W.Points[0]); }
+		if (W.bClosed && Line.Num() >= 3 && !Line[0].Equals(Line.Last(), 1e-6)) { const FVector2D First = Line[0]; Line.Add(First); Pts.Add(W.Points[0]); }   // (a copy: Add of its own element is refused when the array grows)
 		if (Line.Num() < 2) { Plan.Fail(W.Id, TEXT("wall: fewer than two points")); return false; }
 		const TArray<double> S = S47TownMap::ArcLengths(Line);
 		const double L = S.Last();

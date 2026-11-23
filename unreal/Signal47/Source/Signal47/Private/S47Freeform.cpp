@@ -517,7 +517,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!Tips)Tips=MakeShared<FS47RadioTips>(M);Tips->Begin(S47J::Obj(Saved,TEXT("tips")));
  if(!TownUse)TownUse=MakeShared<FS47TownUse>(M);TownUse->Begin(S47J::Obj(Saved,TEXT("townUse")));
  if(!TownSites)TownSites=MakeShared<FS47TownSites>(M);TownSites->Begin();
- if(M->Web)S47TownMap::BeginAll(M->Web); // PCG-CALICHE-20261123: places from Config/TownMap (s47.townmap.Enable, 0 = the town as before; no existing building changes)
+ if(M&&M->Web)S47TownMap::BeginAll(M->Web); // PCG-CALICHE-20261123: places from Config/TownMap (s47.townmap.Enable, 0 = the town as before; no existing building changes)
  S47PropsReuse::Begin(M); // PROPS-REUSE-20261113: the lanterns, cups, packs and ashtrays where people live and work (s47.look.PropsReuse)
  if(!Townsfolk)Townsfolk=MakeShared<FS47Townsfolk>(M);Townsfolk->Begin(S47J::Obj(Saved,TEXT("townsfolk")));
  if(!Visitors)Visitors=MakeShared<FS47Visitors>(M);Visitors->Begin(S47J::Obj(Saved,TEXT("visitors")));
