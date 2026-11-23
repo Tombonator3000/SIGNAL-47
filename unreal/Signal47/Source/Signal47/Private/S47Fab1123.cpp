@@ -1,6 +1,7 @@
 #include "S47Fab1123.h"
 // FAB-1123: Tom's Fab/Megascans of 23 November 2026, list A (S47Fab1123.h has what and where).
 #include "S47Fab1123B.h"
+#include "S47Megaplants.h"
 #include "S47PropCatalogue.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
@@ -431,6 +432,7 @@ void S47Fab1123::Report(TArray<FString>& Lines)
 	Lines.Add(FString::Printf(TEXT("  gravel lots on the gravel road scan: %d of %d"), Dressed, Lots));
 	Lines.Add(FString::Printf(TEXT("  held with the look (cacti, signs): %d, of them signs %d"), S.Held.Num(), FMath::CountBits(S.SignsHeld)));
 	Lines.Add(FString::Printf(TEXT("  cliffs at the range's foot: %d"), S.Cliffs.Num()));
+	S47Megaplants::Report(Lines);   // (MEGAPLANTS-20261123: USE_PLAN section 3, s47.look.Megaplants)
 }
 
 bool S47Fab1123::SelfTest(TArray<FString>& Lines)

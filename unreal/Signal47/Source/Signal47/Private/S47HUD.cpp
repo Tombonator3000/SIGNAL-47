@@ -248,6 +248,7 @@
 #include "S47Fab1116.h"
 #include "S47Fab1123.h"
 #include "S47Fab1123B.h"
+#include "S47Megaplants.h"
 #include "SS47ScreenView.h"
 #include "SS47Widgets.h"
 #include "S47UiSound.h"
@@ -528,6 +529,7 @@ void AS47HUD::Start()
 		bOk &= S47Fab1116::SelfTest(Lines); // (FAB-1116: Tom's Megascans asphalt, ground and nature of 16 November, today's when missing)
 		bOk &= S47Fab1123::SelfTest(Lines); // (FAB-1123: Tom's Megascans of 23 November, list A; as before when missing)
 		bOk &= S47Fab1123B::SelfTest(Lines); // (FAB-1123B: list B, the office kit, the dressing and the pump switch; as before when missing)
+		bOk &= S47Megaplants::SelfTest(Lines); // (MEGAPLANTS-20261123: greasewood, reed and juniper from the editor's Fab plugin; passes with none)
 		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)
 		bOk &= FS47TruckCare::SelfTest(Lines);
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)

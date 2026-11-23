@@ -6,6 +6,7 @@
 class AS47Web;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+namespace S47Megaplants { struct FSet; }
 
 // world/flora.ts: the desert ground cover's streaming. The land is cut into 8 m cells; a cell's
 // plants are drawn from its own random numbers (the same seeds as the web version: hash4, mulberry,
@@ -19,6 +20,8 @@ class UMaterialInstanceDynamic;
 // Yucca, Cholla, Mesquite: Freeform only, the plants of /Game/DesertPlants, one kind to a species and one mesh to each of its
 // variants (S47Flora.cpp EnsureDesert). They take the old succulent copies' place; without their assets the succulents stay.
 // Creosote: in Freeform the same copies stand in the models SM_DP_Creosote_A, _B, _C (EnsureCreosote); without them, in the old cards.
+// MEGAPLANTS-20261123 (s47.look.Megaplants, 0 by default): round the playa and the arroyo a share of those copies stands in Tom's
+// Megaplants greasewood instead (EnsureGreasewood, PutGrease; S47Megaplants.h); the cells are the creosote's, unchanged.
 enum class ES47FloraKind : uint8 { Grass, Sage, Creosote, Stalks, Succulent, Stones, Stain, Rock, Yucca, Cholla, Mesquite };
 
 struct FS47FloraRect { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0; };
@@ -115,6 +118,16 @@ private:
 	bool bDesertTried = false, bDesertOn = false;
 	// Freeform's creosote: the same, for its three models apart from the eight (with one of them missing the old cards stay)
 	bool bCreosoteTried = false, bCreosoteOn = false;
+	// MEGAPLANTS-20261123: the greasewood among the creosote (S47Megaplants.h): its meshes beside the creosote's once wanted, whether they
+	// were looked for and are in use now; whether this patch is in the road's terms (the road's and SARO's: -1 not asked yet); and each
+	// variant's copies of a fill, kept so that a fill allocates nothing new.
+	TSharedPtr<S47Megaplants::FSet> Grease;
+	bool bGreaseTried = false, bGreaseOn = false;
+	int8 GreaseTerms = -1;
+	TArray<TArray<FTransform>> GreaseT;
+	void EnsureGreasewood();
+	/** A fill's creosote copies (M, Cc, Pt, N as Fill has them): those in greasewood out to the greasewood's meshes, the rest kept. */
+	void PutGrease(TArray<float>& M, TArray<float>& Cc, TArray<uint8>& Pt, int32& N);
 	static int32 DesertMeshes();
 	/** Tests only: copies put in with a kind's own at each fill (TestDesertArc). */
 	struct FTestCopy { int32 Ki = 0; uint8 Part = 0; float M[16] = {}; float Cl[3] = {}; };
