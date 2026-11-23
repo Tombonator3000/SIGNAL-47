@@ -1,5 +1,6 @@
 #include "S47TownSites.h"
 #include <atomic>
+#include "S47TownMap.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Convent.h"
 #include "S47PropCatalogue.h"
@@ -2502,7 +2503,7 @@ void FS47TownSites::HidePlants(bool bHide)
 			const FVector L = T.GetLocation();
 			const FVector2D At(L.X / 100.0 - Road.X, L.Y / 100.0 - Road.Z);
 			// PCG-TOWN-BARE: ground a late site keeps bare without moving the land (the town map's road, lots, terraces, stairs: S47GroundEdits::SetBare)
-			if (!Under.ContainsByPredicate([&At](const FBox2D& B) { return B.IsInside(At); }) && !S47GroundEdits::Clears(At.X, At.Y, .5)) continue;
+			if (!Under.ContainsByPredicate([&At](const FBox2D& B) { return B.IsInside(At); }) && !(S47TownMap::Enabled() && S47GroundEdits::Clears(At.X, At.Y, .5))) continue;   // only with the town map on: the town as before otherwise
 			FHidden H; H.Comp = C; H.Index = I; H.Was = T; Hidden.Add(H);
 			FTransform Gone = T; Gone.SetScale3D(FVector(.0001));
 			C->UpdateInstanceTransform(I, Gone, true, false, true);
