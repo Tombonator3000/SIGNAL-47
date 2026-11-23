@@ -9,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MaterialShared.h"
@@ -33,11 +34,47 @@ namespace S47StationLookLocal
 	const TCHAR* StationId = TEXT("gasStation");
 	FString FilePath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_look.json"); }
 
+	// GAS-EXPOSURE-20261123 (S47StationLook.h FExposure): the shop's own light, a master and a cvar for each change
+	TAutoConsoleVariable<float> CvGasExposure(TEXT("s47.look.GasExposure"), 1.f,
+		TEXT("GAS-EXPOSURE-20261123: the Caliche gas station's shop brought down toward Tom's 1980s photographs by its own light (Config/Props/gas_look.json \"exposure\"), 0..1; 0: the shop exactly as before. Freeform only; the camera's exposure, the star sky, the sky and the sun are not touched."));
+	TAutoConsoleVariable<float> CvGasLamps(TEXT("s47.look.GasExposure.Lamps"), 1.f,
+		TEXT("GAS-EXPOSURE: the shop's ceiling tubes' light and the cooler's lamp at the file's lumens (1) or as before (0), 0..1."));
+	TAutoConsoleVariable<float> CvGasColour(TEXT("s47.look.GasExposure.Colour"), 1.f,
+		TEXT("GAS-EXPOSURE: the shop's ceiling tubes shine the file's tube_colour (1) or the old, more orange one (0), 0..1."));
+	TAutoConsoleVariable<float> CvGasGlow(TEXT("s47.look.GasExposure.Glow"), 1.f,
+		TEXT("GAS-EXPOSURE: the tubes' own glow and the cooler's at the file's (1) or as before (0), 0..1."));
+	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
+	// (an FString made once: the step asks for the tubes every frame)
+	const FString& TubesId() { static const FString Id(TEXT("gasInsideTubes")); return Id; }
+	const TCHAR* CoolerName = TEXT("CoolerLit"); // the station model's M_CoolerLit (gas_station.py): the reach-in cooler on the back wall
+
 	// The shop's interior in town metres relative to the station model's pivot (the Blender model's interior_layout.json: town x
 	// -26.8..-17.2, y up 5.4455..8.55, z 2066.2..2077.78; the pivot at (-16.656, 3.94, 2064.9075), gas_cosmos.json origin_town).
 	// Town x is Unreal x, town z Unreal y, town y (up) Unreal z (S47Three::ToUE); the window and door wall is the +x side.
 	constexpr double X0 = -10.144, X1 = -0.544, Y0 = 1.5055, Y1 = 4.61, Z0 = 1.2925, Z1 = 12.8725;
 	const FVector Pivot(-16.655942535400392, 3.9399999991059302, 2064.9074993133545);
+	// The shop's room, whole (not pulled in from the window), in the model's Unreal terms: gasInsideTubes stands on the same pivot as
+	// the station (town.json), so its lamps' places are in these terms too. The bay (z past 13 m, its ceiling 5.5 m up) and the
+	// storefront's spill lamps (x past the window wall) are outside it.
+	FBox Room()
+	{
+		FBox B(ForceInit);
+		B += S47Three::ToUE(X0, Y0, Z0);
+		B += S47Three::ToUE(X1, Y1, Z1);
+		return B;
+	}
+	// A ceiling tube: a lamp in the room shining down (the cooler's shines out of the back wall)
+	bool Down(const FVector& Facing) { return Facing.Z < -.7; }
+	// The gains drawn at a strength: 1 (the file's light, as before) at 0, the exposure block's values at 1
+	struct FGains { float Lamp = 1.f, CoolerLamp = 1.f, Glow = 1.f, CoolerGlow = 1.f, ColourK = 0.f; };
+	FGains Gains(const FS47StationLook::FExposure& E, const FS47StationLook::FExposureK& K)
+	{
+		FGains G;
+		G.Lamp = float(FMath::Lerp(1.0, E.Lamps, K.Lamps)); G.CoolerLamp = float(FMath::Lerp(1.0, E.Cooler, K.Lamps));
+		G.Glow = float(FMath::Lerp(1.0, E.Glow, K.Glow)); G.CoolerGlow = float(FMath::Lerp(1.0, E.Cooler, K.Glow));
+		G.ColourK = float(K.Colour);
+		return G;
+	}
 
 	double Num(const TSharedPtr<FJsonObject>& O, const TCHAR* K, double Default) { double D; return O->TryGetNumberField(K, D) ? D : Default; }
 	bool Vec(const TSharedPtr<FJsonObject>& O, const TCHAR* K, FVector& Out)
@@ -156,7 +193,29 @@ static TWeakObjectPtr<UMaterialInstanceDynamic> GS47LookMid;
 static double GS47LookBuiltAt = -1.0;
 static bool GS47LookReported = false;
 
-bool FS47StationLook::ReadFile(FLook& Out, FOutside& Outside, FString* Error)
+FS47StationLook::FExposureK FS47StationLook::ExposureStrength()
+{
+	const double Master = SSL::Unit(SSL::CvGasExposure.GetValueOnGameThread());
+	FExposureK K;
+	K.Lamps = Master * SSL::Unit(SSL::CvGasLamps.GetValueOnGameThread());
+	K.Colour = Master * SSL::Unit(SSL::CvGasColour.GetValueOnGameThread());
+	K.Glow = Master * SSL::Unit(SSL::CvGasGlow.GetValueOnGameThread());
+	return K;
+}
+
+void FS47StationLook::SetExposureMaster(double V)
+{
+	SSL::CvGasExposure.AsVariable()->Set(float(FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0), ECVF_SetByConsole);
+}
+
+bool FS47StationLook::ToggleExposure()
+{
+	const bool bOn = SSL::Unit(SSL::CvGasExposure.GetValueOnGameThread()) <= 0;
+	SetExposureMaster(bOn ? 1.0 : 0.0);
+	return bOn;
+}
+
+bool FS47StationLook::ReadFile(FLook& Out, FOutside& Outside, FString* Error, FExposure* Exposure)
 {
 	auto Fail = [&](const FString& Why) { if (Error) *Error = Why; return false; };
 	// the forecourt's defaults, off until the file says so
@@ -186,6 +245,16 @@ bool FS47StationLook::ReadFile(FLook& Out, FOutside& Outside, FString* Error)
 		O.RadiusM = SSL::Num(*Ext, TEXT("radius_m"), O.RadiusM);
 		O.BlendM = SSL::Num(*Ext, TEXT("blend_m"), O.BlendM);
 		Outside = O;
+	}
+	const TSharedPtr<FJsonObject>* Ex = nullptr;
+	if (Exposure && J->TryGetObjectField(TEXT("exposure"), Ex) && Ex && Ex->IsValid())
+	{
+		FExposure E; // the defaults under what the file has
+		E.Lamps = SSL::Num(*Ex, TEXT("lamps"), E.Lamps);
+		E.Glow = SSL::Num(*Ex, TEXT("glow"), E.Glow);
+		E.Cooler = SSL::Num(*Ex, TEXT("cooler"), E.Cooler);
+		SSL::Vec(*Ex, TEXT("tube_colour"), E.TubeColour);
+		*Exposure = E;
 	}
 	return true;
 }
@@ -220,7 +289,15 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 	FLook L;
 	FOutside Out;
 	FString Error;
-	if (!ReadFile(L, Out, &Error)) UE_LOG(LogS47StationLook, Warning, TEXT("S47: station look: %s, the defaults stand"), *Error);
+	Exposure = FExposure();
+	if (!ReadFile(L, Out, &Error, &Exposure)) UE_LOG(LogS47StationLook, Warning, TEXT("S47: station look: %s, the defaults stand"), *Error);
+	// GAS-EXPOSURE-20261123: given to this station's lamps and cooler at the next step (StepExposure)
+	bAppliedOnce = false;
+	{
+		const FExposureK K = ExposureStrength();
+		UE_LOG(LogS47StationLook, Display, TEXT("S47: station look exposure: the shop's ceiling tubes at %.2f of their lumens shining %s, their glow %.2f, the cooler %.2f; drawn at lamps %.2f colour %.2f glow %.2f (s47.look.GasExposure); the camera's exposure and the sky untouched"),
+			Exposure.Lamps, *SSL::V3(Exposure.TubeColour), Exposure.Glow, Exposure.Cooler, K.Lamps, K.Colour, K.Glow);
+	}
 	const bool bReplaced = SSL::TonemapperReplaced(W);
 	const int32 BuildN = Builds++;
 
@@ -267,6 +344,68 @@ void FS47StationLook::Build(UStaticMeshComponent* Station)
 	}
 }
 
+void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
+{
+	// Cheap every frame: the strength (four cvars) and the tubes' mesh; the work only when one of them, or the station, changed.
+	const FExposureK K = bFree ? ExposureStrength() : FExposureK();
+	UStaticMeshComponent* Tubes = AS47Props::PlacedMesh(SSL::TubesId());
+	// (and whether the cooler's instance is still the one on the station: another system may set that slot's material later)
+	const UMaterialInstanceDynamic* Own = CoolerMid.Get();
+	const bool bCoolerKept = !Own || !Station || (CoolerSlot != INDEX_NONE && Station->GetMaterial(CoolerSlot) == Own);
+	if (bAppliedOnce && K == Applied && Tubes == TubesFor.Get() && Station == StationFor.Get() && bCoolerKept) return;
+	bAppliedOnce = true;
+	Applied = K;
+	TubesFor = Tubes;
+	StationFor = Station;
+
+	const FExposure& E = Exposure;
+	const SSL::FGains G = SSL::Gains(E, K);
+	const float Lamp = G.Lamp, CoolerLamp = G.CoolerLamp, Glow = G.Glow, CoolerGlow = G.CoolerGlow, ColourK = G.ColourK;
+	const FLinearColor Tube(float(E.TubeColour.X), float(E.TubeColour.Y), float(E.TubeColour.Z));
+	const FBox Room = SSL::Room();
+	int32 NTubes = 0, NCooler = 0, NKept = 0;
+	// The shop's lamps: the ceiling tubes down and toward the tubes' own colour, the cooler's lamp with its glow; the bay's lamps and
+	// the storefront's spill on the pavement as the file has them
+	const bool bTubes = Tubes && AS47Props::SetLitLook(SSL::TubesId(), Glow,
+		[&](const FVector& At, const FVector& Facing, const FLinearColor& File, float& Gain, FLinearColor& Colour)
+		{
+			if (!Room.IsInsideOrOn(At)) { ++NKept; return; }
+			if (SSL::Down(Facing)) { Gain = Lamp; Colour = File + (Tube - File) * ColourK; ++NTubes; }
+			else { Gain = CoolerLamp; ++NCooler; }
+		});
+	// The cooler's glow on the station's own mesh (its imported material, made a dynamic instance only once it is needed: at strength
+	// 0 the station keeps its own material untouched)
+	UMaterialInstanceDynamic* D = CoolerMid.Get();
+	if (Station && (!D || CoolerSlot == INDEX_NONE || Station->GetMaterial(CoolerSlot) != D))
+	{
+		D = nullptr;
+		CoolerMid = nullptr;
+		CoolerSlot = INDEX_NONE;
+		if (CoolerGlow != 1.f)
+		{
+			const TArray<FName> Names = Station->GetMaterialSlotNames();
+			for (int32 I = 0; I < Station->GetNumMaterials() && CoolerSlot == INDEX_NONE; ++I)
+			{
+				const UMaterialInterface* Mi = Station->GetMaterial(I);
+				if ((Names.IsValidIndex(I) && Names[I].ToString().Contains(SSL::CoolerName)) || (Mi && Mi->GetName().Contains(SSL::CoolerName))) CoolerSlot = I;
+			}
+			FLinearColor F;
+			const UMaterialInterface* Mi = CoolerSlot != INDEX_NONE ? Station->GetMaterial(CoolerSlot) : nullptr;
+			if (Mi && Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveFactor")), F) && F.R + F.G + F.B > .001f)
+			{
+				CoolerBase = F;
+				D = Station->CreateDynamicMaterialInstance(CoolerSlot);
+				CoolerMid = D;
+			}
+		}
+	}
+	if (D) D->SetVectorParameterValue(TEXT("EmissiveFactor"), CoolerBase * CoolerGlow);
+	UE_LOG(LogS47StationLook, Display, TEXT("S47: station look exposure given: lamps %.2f colour %.2f glow %.2f; %d ceiling tubes at %.2f of their lumens, %.2f of the way to %s, %d cooler lamp at %.2f, %d kept as the file has them (bay, storefront); the tubes' glow %.2f, the cooler's %.2f (%s)%s"),
+		K.Lamps, K.Colour, K.Glow, NTubes, Lamp, ColourK, *SSL::V3(E.TubeColour), NCooler, CoolerLamp, NKept, Glow, CoolerGlow,
+		D ? TEXT("its own instance") : CoolerGlow != 1.f ? TEXT("NOT found on the station") : TEXT("its own material"),
+		bTubes ? TEXT("") : Tubes ? TEXT("; gasInsideTubes is not lit") : TEXT("; no gasInsideTubes yet"));
+}
+
 void FS47StationLook::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
@@ -275,6 +414,7 @@ void FS47StationLook::Step()
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSL::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetOn(bFree);
+	StepExposure(BuiltFor.Get(), bFree);
 	if (!GS47LookReported && GS47LookBuiltAt > 0 && FPlatformTime::Seconds() - GS47LookBuiltAt > 25.0)
 	{
 		GS47LookReported = true;
@@ -301,8 +441,9 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s station look: %s"), bCond ? TEXT("PASS") : TEXT("FAIL"), *What)); bOk &= bCond; };
 	FLook L;
 	FOutside Out;
+	FExposure E;
 	FString Error;
-	const bool bRead = ReadFile(L, Out, &Error);
+	const bool bRead = ReadFile(L, Out, &Error, &E);
 	Check(bRead, bRead ? TEXT("Config/Props/gas_look.json reads") : Error);
 	auto In = [](double V, double Lo, double Hi) { return V >= Lo && V <= Hi; };
 	auto VecIn = [&](const FVector& V, double Lo, double Hi) { return In(V.X, Lo, Hi) && In(V.Y, Lo, Hi) && In(V.Z, Lo, Hi); };
@@ -335,6 +476,58 @@ bool FS47StationLook::SelfTest(TArray<FString>& Lines)
 			Out.Grade.Saturation, Out.Grade.Grain, Out.Grade.Vignette, Out.RadiusM, *SSL::V3(Out.Centre), Out.BlendM) : TEXT("the forecourt's values out of range or stronger than the shop's"));
 	}
 	else Lines.Add(TEXT("PASS station look: the forecourt's grade off"));
+	// GAS-EXPOSURE-20261123: the room brought down by its light, never up, and the tube colour a light colour
+	{
+		const bool bDown = In(E.Lamps, .2, 1) && In(E.Glow, .1, 1) && In(E.Cooler, .1, 1) && VecIn(E.TubeColour, .3, 1) && E.TubeColour.GetMax() >= .9;
+		Check(bDown, FString::Printf(TEXT("exposure: the ceiling tubes at %.2f of their lumens shining %s, their glow %.2f, the cooler %.2f (each 1 or under: the room down, not up)"),
+			E.Lamps, *SSL::V3(E.TubeColour), E.Glow, E.Cooler));
+		const FExposureK K = ExposureStrength();
+		Check(In(K.Lamps, 0, 1) && In(K.Colour, 0, 1) && In(K.Glow, 0, 1), FString::Printf(TEXT("exposure drawn now at lamps %.2f colour %.2f glow %.2f (s47.look.GasExposure and its three, 0..1)"), K.Lamps, K.Colour, K.Glow));
+		const SSL::FGains Off = SSL::Gains(E, FExposureK());
+		FExposureK Full; Full.Lamps = Full.Colour = Full.Glow = 1;
+		const SSL::FGains On = SSL::Gains(E, Full);
+		Check(Off.Lamp == 1 && Off.CoolerLamp == 1 && Off.Glow == 1 && Off.CoolerGlow == 1 && Off.ColourK == 0
+			&& FMath::IsNearlyEqual(On.Lamp, float(E.Lamps)) && FMath::IsNearlyEqual(On.Glow, float(E.Glow)) && FMath::IsNearlyEqual(On.CoolerGlow, float(E.Cooler)) && On.ColourK == 1,
+			TEXT("exposure: strength 0 gives every lamp, glow and colour exactly the file's (as before), strength 1 the exposure block's"));
+	}
+	// ... and the lamps it picks in town.json's gasInsideTubes: on the station's own pivot (so the room's box is in their terms), the
+	// ceiling tubes in the room shining down, one lamp in the room shining out (the cooler's), the rest (the bay, the storefront's
+	// spill on the pavement) outside it and kept
+	{
+		FString Town;
+		TSharedPtr<FJsonObject> T;
+		const TArray<TSharedPtr<FJsonValue>>* Props = nullptr;
+		const bool bTown = FFileHelper::LoadFileToString(Town, *(FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("town.json")))
+			&& FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Town), T) && T.IsValid() && T->TryGetArrayField(TEXT("props"), Props);
+		TSharedPtr<FJsonObject> Tubes, StationProp;
+		if (bTown) for (const TSharedPtr<FJsonValue>& V : *Props)
+		{
+			const TSharedPtr<FJsonObject> O = V.IsValid() ? V->AsObject() : nullptr;
+			FString Id;
+			if (O.IsValid() && O->TryGetStringField(TEXT("id"), Id)) { if (Id == SSL::TubesId()) Tubes = O; else if (Id == SSL::StationId) StationProp = O; }
+		}
+		FVector TubesAt = FVector::ZeroVector, StationAt = FVector::OneVector;
+		const bool bPivot = Tubes.IsValid() && StationProp.IsValid() && SSL::Vec(Tubes, TEXT("at"), TubesAt) && SSL::Vec(StationProp, TEXT("at"), StationAt) && TubesAt.Equals(StationAt, .001);
+		int32 NTubes = 0, NCooler = 0, NKept = 0;
+		const TSharedPtr<FJsonObject>* Lit = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Lamps = nullptr;
+		if (Tubes.IsValid() && Tubes->TryGetObjectField(TEXT("lit"), Lit) && Lit && Lit->IsValid() && (*Lit)->TryGetArrayField(TEXT("lights"), Lamps))
+		{
+			const FBox Room = SSL::Room();
+			for (const TSharedPtr<FJsonValue>& V : *Lamps)
+			{
+				const TSharedPtr<FJsonObject> O = V.IsValid() ? V->AsObject() : nullptr;
+				FVector At, Face(0, -1, 0);
+				if (!O.IsValid() || !SSL::Vec(O, TEXT("at"), At)) continue;
+				SSL::Vec(O, TEXT("face"), Face);
+				if (!Room.IsInsideOrOn(S47Three::ToUE(At))) ++NKept;
+				else if (SSL::Down(S47Three::DirToUE(Face).GetSafeNormal())) ++NTubes;
+				else ++NCooler;
+			}
+		}
+		Check(bPivot && NTubes >= 4 && NCooler == 1 && NKept >= 2, FString::Printf(TEXT("exposure picks in town.json's gasInsideTubes (%s the station's pivot): %d ceiling tubes in the shop, %d cooler lamp, %d kept (bay, storefront)"),
+			bPivot ? TEXT("on") : TEXT("NOT on"), NTubes, NCooler, NKept));
+	}
 	// load-if-present: either way is a pass; the line says which
 	Lines.Add(FString::Printf(TEXT("PASS station look: look material %s"), L.Material.IsEmpty() ? TEXT("not named (Unreal's settings only)")
 		: SSL::Here(L.Material) ? TEXT("here") : TEXT("not here (Unreal's settings only)")));

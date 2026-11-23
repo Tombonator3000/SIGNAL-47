@@ -822,6 +822,7 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		Lamp.Light = R;
 		Lamp.Lumens = float(Num(O, TEXT("lumens"), 500.0));
 		Lamp.Flicker = float(Num(O, TEXT("flicker"), 0.0));
+		Lamp.FileColour = Lamp.Colour = FLinearColor(float(Col.X), float(Col.Y), float(Col.Z)); // (SetLitLook's starting point)
 		L.Lamps.Add(Lamp);
 	}
 	UE_LOG(LogS47Props, Display, TEXT("S47: props: %s lit by flood %d slot %d: %d glowing materials, %d lights"), *C->GetName(), L.Set, L.Slot, L.Glows.Num(), L.Lamps.Num());
@@ -1010,20 +1011,43 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 	const float K = bShown && (L.Set < 0 || L.Slot < 0 || W->FloodPool(L.Set, L.Slot).A > 0.001f) ? DayMask : 0.f;
 	L.T += Dt;
 	const float Tube = K > 0 ? TubeAt(L.T) : 1.f;
-	const bool bChange = K != L.K;
+	const bool bChange = K != L.K || L.bDirty;
 	L.K = K;
+	L.bDirty = false;
 	for (FLit::FGlow& G : L.Glows)
 	{
 		if (!G.Mid.IsValid() || (!bChange && !(G.bFlicker && K > 0))) continue;
-		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Factor * (K * L.Gain * (G.bFlicker ? Tube : 1.f)));
+		G.Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Factor * (K * L.Gain * L.GlowGain * (G.bFlicker ? Tube : 1.f)));
 	}
 	for (FLit::FLamp& P : L.Lamps)
 	{
 		URectLightComponent* R = P.Light.Get();
 		if (!R) continue;
 		if (bChange) R->SetVisibility(K > 0);
-		if (bChange || (K > 0 && P.Flicker > 0)) R->SetIntensity(P.Lumens * K * (1.f - P.Flicker * (1.f - Tube)));
+		if (bChange || (K > 0 && P.Flicker > 0)) R->SetIntensity(P.Lumens * P.Gain * K * (1.f - P.Flicker * (1.f - Tube)));
 	}
+}
+
+bool AS47Props::SetLitLook(const FString& Id, float Glow, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp)
+{
+	AS47Props* P = Instance.Get();
+	FLit* L = P ? P->Lits.FindByPredicate([&Id](const FLit& X) { return X.Id == Id && X.Comp.IsValid(); }) : nullptr;
+	if (!L) return false;
+	const float G = FMath::IsFinite(Glow) ? FMath::Max(0.f, Glow) : 1.f;
+	if (L->GlowGain != G) { L->GlowGain = G; L->bDirty = true; }
+	for (FLit::FLamp& Lp : L->Lamps)
+	{
+		URectLightComponent* R = Lp.Light.Get();
+		if (!R) continue;
+		float Gain = 1.f;
+		FLinearColor Colour = Lp.FileColour;
+		Lamp(R->GetRelativeLocation(), R->GetRelativeRotation().Vector(), Lp.FileColour, Gain, Colour);
+		if (!FMath::IsFinite(Gain) || Gain < 0.f) Gain = 1.f;
+		if (Lp.Gain != Gain) { Lp.Gain = Gain; L->bDirty = true; }
+		// (the colour is the lamp's own setting, as AddLit gave it: written here once, not by the step)
+		if (!Lp.Colour.Equals(Colour, 1e-4f)) { Lp.Colour = Colour; R->SetLightColor(Colour); }
+	}
+	return true;
 }
 
 void AS47Props::AddBeacon(UStaticMeshComponent* Car, const TSharedPtr<FJsonObject>& J)

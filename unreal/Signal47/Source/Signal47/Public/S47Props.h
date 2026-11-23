@@ -105,6 +105,12 @@ public:
 	/** GAS-STATION-LIFT-01: how lit a lit prop is now (its "lit": the flood slot's power times the photocell, 0 when off, dark by day
 	 *  or in a power cut); -1 when no lit prop has that id or it has not been stepped yet. */
 	static float LitLevel(const FString& Id);
+	/** GAS-EXPOSURE-20261123: a lit prop's look over its file's values, kept until set again: its glowing materials' emissive times
+	 *  Glow, and for each of its lamps what Lamp makes of the lamp's place and the way it shines (the model's own Unreal terms: cm and
+	 *  a unit vector) and its file colour: a gain on its lumens and the colour it shines (both left as given: the file's). Glow 1 with
+	 *  every lamp left as given is the file exactly. Drawn from the prop's next step; nothing is allocated. False when no lit prop has
+	 *  that id. */
+	static bool SetLitLook(const FString& Id, float Glow, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp);
 	static int32 PlacedNode(const FString& Id);
 	/** A native building's own floor or ramp (S47EastWing); bFirst takes precedence over existing floors. */
 	static void AddFloor(double MinX, double MaxX, double MinZ, double MaxZ, double Y0, double Y1, const FString& Axis, bool bFirst, const FString& Tag = FString());
@@ -156,10 +162,18 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
 		int32 Node = -1, Set = -1, Slot = -1;
 		float Gain = 1.f, K = -1.f;
+		float GlowGain = 1.f; // SetLitLook's, over the file's
+		bool bDirty = false;  // SetLitLook changed a gain: the next step writes them all
 		double T = 0;
 		struct FGlow { TWeakObjectPtr<class UMaterialInstanceDynamic> Mid; FLinearColor Factor = FLinearColor::Black; bool bFlicker = false; };
 		TArray<FGlow> Glows;
-		struct FLamp { TWeakObjectPtr<class URectLightComponent> Light; float Lumens = 0.f, Flicker = 0.f; };
+		struct FLamp
+		{
+			TWeakObjectPtr<class URectLightComponent> Light;
+			float Lumens = 0.f, Flicker = 0.f;
+			float Gain = 1.f; // SetLitLook's, over the file's lumens
+			FLinearColor FileColour = FLinearColor::White, Colour = FLinearColor::White; // the file's, and the one it shines now
+		};
 		TArray<FLamp> Lamps;
 	};
 	TArray<FLit> Lits;

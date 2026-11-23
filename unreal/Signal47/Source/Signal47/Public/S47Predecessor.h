@@ -263,6 +263,10 @@ public:
  static bool Room6KeyDue(bool bOn,int32 Day,bool bHave){return bOn&&Day>=Room6Day&&!bHave;}
  bool HasRoom6Key() const;
  bool Room6Opened() const;
+ // FF-FARM-MISSING-TIME-01 (s47.taken.TownWake, S47TakenWake.h): room 6 may be where a taking in Caliche leaves the player: the room is on
+ // and bound in this world with both its ways out (the door to the walk, the bathroom window onto the back road), and the player has
+ // opened it (bDev, an F10 line: opened or not, as a developer's walk in leaves nothing kept).
+ bool Room6Wakes(bool bDev) const;
  // The shop's counter page: the key while it is due (bManGone: he is away, and it lies on the register for the player). Back: the page again.
  void Room6ShopRows(TArray<TSharedRef<SWidget>>& Rows,bool bManGone,TFunction<void()> Back);
  // The field record the night's lit window at room 6 keeps (FS47Happenings, room6_tv): once the room has been opened, whose room it is.

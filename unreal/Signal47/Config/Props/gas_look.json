@@ -29,5 +29,12 @@
   "grain": 0.25,
   "vignette": 0.32,
   "material": "/Game/Signal47/Look/M_StationLook.M_StationLook"
+ },
+ "exposure": {
+  "_doc": "GAS-EXPOSURE-20261123 (GAS-STATION-LIFT-01: the room overexposed against Tom's targets, ~/scratch-bm/refs/gas-station-20261111/tom-target-20261111): the shop brought down by its own light, not the camera. The game's exposure is left as it is (a bias in the shop's volume would dim the star sky seen through the window with the room; FILMLOOK_OPPSKRIFT: a room too bright is fixed with its lamps). lamps: the ceiling tubes' lumens (town.json gasInsideTubes' lamps in the shop's room shining down) times this; tube_colour: the colour they shine (the file's [1, 0.88, 0.64] was more orange than the tubes' own glow; the targets' tubes are near white, the warmth is in the tiles and the panelling); glow: the tubes' own emissive (all of gasInsideTubes, the bay's too, one material); cooler: the back wall cooler's glow (the station model's M_CoolerLit) and its lamp. The bay's lamps, the storefront's spill on the pavement and every outside light keep their values. s47.look.GasExposure 0..1 (0: the shop exactly as before) and .Lamps, .Colour, .Glow 0..1 each. Read when the station is built; every key optional (the code's defaults are these).",
+  "lamps": 0.6,
+  "tube_colour": [1.0, 0.94, 0.78],
+  "glow": 0.4,
+  "cooler": 0.5
  }
 }

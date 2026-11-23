@@ -9,6 +9,11 @@
 #include "S47Main.h"
 #include "S47Audio.h"
 #include "S47Bumper.h"
+#include "S47GameStyle.h"
+#include "SS47Widgets.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -43,6 +48,11 @@ FString S47SaveMenu::KindName(const FS47SaveMeta& M)
 static TAutoConsoleVariable<int32> CVarSaveVhs(TEXT("s47.ui.SaveVhs"), 1, TEXT("Save and load menus: 1 the tape rack with a CRT preview and a synopsis on the sleeve, 0 the old case cards exactly."), ECVF_Default);
 
 bool S47SaveMenu::Vhs() { return CVarSaveVhs.GetValueOnGameThread() != 0; }
+
+// SAVE-VHS-POLISH-20261123 (Tom's pictures of d174: the spine labels hard to read and the cassettes weak at 1080p)
+static TAutoConsoleVariable<int32> CVarSaveVhsPolish(TEXT("s47.ui.SaveVhsPolish"), 1, TEXT("Tape rack look (with s47.ui.SaveVhs 1): 1 white spine labels in black marker, the chosen tape pulled out with a shadow, green VCR OSD and scan lines on the CRT, the synopsis in the notebook's pen, a red AUTO sticker and a chewed tape that spills its tape; 0 the rack exactly as in d174. Read when the menu is drawn."), ECVF_Default);
+
+bool S47SaveMenu::VhsPolish() { return CVarSaveVhsPolish.GetValueOnGameThread() != 0; }
 
 namespace S47SaveMenuLocal
 {
@@ -170,11 +180,12 @@ namespace S47SaveMenuLocal
 	class SS47TapeFx : public SLeafWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SS47TapeFx) {}
+		SLATE_BEGIN_ARGS(SS47TapeFx) : _bPolish(false) {}
 			SLATE_ATTRIBUTE(float, Noise)   // 0..1 across the burst, below 0: none
 			SLATE_ATTRIBUTE(bool, bChewed)
+			SLATE_ARGUMENT(bool, bPolish)   // SAVE-VHS-POLISH-20261123: the tube's own scan lines, its hum bar, and snow on a chewed tape
 		SLATE_END_ARGS()
-		void Construct(const FArguments& InArgs) { Noise = InArgs._Noise; bChewed = InArgs._bChewed; SetCanTick(false); ForceVolatile(true); }
+		void Construct(const FArguments& InArgs) { Noise = InArgs._Noise; bChewed = InArgs._bChewed; bPolish = InArgs._bPolish; SetCanTick(false); ForceVolatile(true); }
 		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
 		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
 		{
@@ -213,12 +224,114 @@ namespace S47SaveMenuLocal
 					Band(P * H * 1.3f - 0.45f * H, H * 0.025f, 0.32f * Fade);
 				}
 			}
-			return Layer + 1;
+			if (!bPolish) return Layer + 1;
+			// SAVE-VHS-POLISH-20261123: the tube's scan lines, spaced in whole screen pixels from the picture's own size (about 107 lines at
+			// any resolution: 4 px apart at 1080p, 5 at 1440p, 7 at 2160p), so they stay visible and even at every Slate DPI; the theme's
+			// lines are 3 screen pixels apart and fade to a fine grey at 4K
+			const float Sc = FMath::Max(0.1f, G.Scale);
+			const float StepPx = FMath::Max(3.f, FMath::RoundToFloat(3.f * S47Theme::U * Sc)), LinePx = FMath::Max(1.f, FMath::RoundToFloat(StepPx * 0.42f));
+			const float Step = StepPx / Sc, Line = LinePx / Sc;
+			const FLinearColor ScanC(0.f, 0.f, 0.f, 0.34f);
+			for (float Y = 0.f; Y < H; Y += Step) S47Theme::Fill(Out, Layer + 2, G, FVector2f(0, Y), FVector2f(W, FMath::Min(Line, H - Y)), ScanC);
+			const float T = float(Args.GetCurrentTime());
+			// the hum bar: a soft lighter band rolling down the tube every seven seconds
+			const float HumY = FMath::Frac(T / 7.f) * H * 1.4f - 0.2f * H;
+			for (int32 K = 0; K < 6; ++K)
+			{
+				const float A = 0.012f * (3.f - FMath::Abs(K - 2.5f));
+				const float Y0 = FMath::Max(0.f, HumY + K * H * 0.03f), Y1 = FMath::Min(H, HumY + (K + 1) * H * 0.03f);
+				if (Y1 > Y0) S47Theme::Fill(Out, Layer + 2, G, FVector2f(0, Y0), FVector2f(W, Y1 - Y0), FLinearColor(1.f, 1.f, 1.f, A));
+			}
+			if (bChewed.Get(false))
+			{
+				// snow: the grey of a tape with nothing readable on it, new specks 24 times a second (a hash of the frame, nothing kept); on the
+				// tube's own layer, under the rolling tracking bands
+				S47Theme::Fill(Out, Layer, G, FVector2f(0, 0), Sz, FLinearColor(0.32f, 0.32f, 0.33f, 0.55f));
+				const uint32 Frame = uint32(FMath::Max(0.f, T) * 24.f);
+				for (uint32 K = 0; K < 300u; ++K)
+				{
+					uint32 N = (Frame * 7919u + K * 104729u) * 1664525u + 1013904223u;
+					N ^= N >> 13; N *= 0x5bd1e995u; N ^= N >> 15;
+					const float X = float(N % 1000u) / 1000.f * W, Y = float((N / 1000u) % 1000u) / 1000.f * H;
+					const float Wd = (2.f + float((N >> 20) % 9u)) * S47Theme::U, Hh = (1.f + float((N >> 28) % 2u)) * S47Theme::U;
+					const bool bDark = (N >> 7) & 1u;
+					S47Theme::Fill(Out, Layer, G, FVector2f(X, Y), FVector2f(FMath::Min(Wd, W - X), Hh),
+						bDark ? FLinearColor(0.f, 0.f, 0.f, 0.5f) : FLinearColor(1.f, 1.f, 1.f, 0.25f + 0.5f * float((N >> 8) % 100u) / 100.f));
+				}
+			}
+			return Layer + 2;
 		}
 
 	private:
 		TAttribute<float> Noise;
 		TAttribute<bool> bChewed;
+		bool bPolish = false;
+	};
+
+	// SAVE-VHS-POLISH-20261123: a cassette's ribbed grip at each end of its spine (the moulded ridges every VHS tape has)
+	class SS47Ribs : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SS47Ribs) {}
+		SLATE_END_ARGS()
+		void Construct(const FArguments&) { SetCanTick(false); }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(16.f * S47Theme::U, 8.f); }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Sz = G.GetLocalSize();
+			const float Bar = 1.6f * S47Theme::U, Pitch = 4.f * S47Theme::U, Inset = 5.f * S47Theme::U;
+			const FLinearColor Lit = S47Theme::Css(0x3d3d44), Dark = S47Theme::Css(0x050506);
+			for (float X = Pitch * 0.5f; X + Bar <= Sz.X; X += Pitch)
+			{
+				S47Theme::Fill(Out, Layer, G, FVector2f(X, Inset), FVector2f(Bar, FMath::Max(0.f, Sz.Y - 2.f * Inset)), Lit);
+				S47Theme::Fill(Out, Layer, G, FVector2f(X + Bar, Inset), FVector2f(Bar * 0.5f, FMath::Max(0.f, Sz.Y - 2.f * Inset)), Dark);
+			}
+			return Layer;
+		}
+	};
+
+	// SAVE-VHS-POLISH-20261123: a chewed tape's spilled tape: two brown strands crinkling out of the cassette across its label and over
+	// its edge, drawn as short turned strips along a path (no points kept, nothing allocated)
+	class SS47Spill : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SS47Spill) {}
+		SLATE_END_ARGS()
+		void Construct(const FArguments&) { SetCanTick(false); }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Sz = G.GetLocalSize();
+			const float W = Sz.X, H = Sz.Y, Wd = 2.6f * S47Theme::U;
+			const FLinearColor Tape = S47Theme::Css(0x3e2a17), Sheen = S47Theme::Css(0x8a6a42);
+			const FSlateBrush* White = S47Theme::White();
+			auto At = [W, H](int32 Strand, float T)
+			{
+				const float Ph = Strand ? 1.9f : 0.f;
+				// out of the cassette at the label's middle, looping wider towards the end and sagging over the spine's lower edge
+				return FVector2f(W * (0.52f + 0.4f * T + 0.035f * FMath::Sin(T * 23.f + Ph)),
+					H * (0.45f + (0.3f + 0.35f * T) * FMath::Sin(T * 9.5f + Ph) + 0.25f * T));
+			};
+			constexpr int32 Segs = 34;
+			for (int32 S = 0; S < 2; ++S)
+			{
+				FVector2f A = At(S, 0.f);
+				for (int32 K = 1; K <= Segs; ++K)
+				{
+					const FVector2f B = At(S, float(K) / Segs);
+					const FVector2f D = B - A;
+					const float Len = D.Size();
+					if (Len > 0.01f)
+					{
+						const FPaintGeometry PG = G.ToPaintGeometry(FVector2f(Len + Wd * 0.5f, Wd), FSlateLayoutTransform(A - FVector2f(0.f, Wd * 0.5f)),
+							FSlateRenderTransform(FQuat2D(FMath::Atan2(D.Y, D.X))), FVector2f(0.f, 0.5f));
+						FSlateDrawElement::MakeBox(Out, Layer, PG, White, ESlateDrawEffect::None, (K + S) % 3 == 0 ? Sheen : Tape);
+					}
+					A = B;
+				}
+			}
+			return Layer;
+		}
 	};
 }
 
@@ -289,6 +402,7 @@ void SS47SaveMenu::Construct(const FArguments& InArgs)
 	}
 	Archive = O.Archive;
 	bVhs = S47SaveMenu::Vhs();
+	bPolish = bVhs && S47SaveMenu::VhsPolish(); // SAVE-VHS-POLISH-20261123 (read again whenever the menu is drawn)
 	Slide.SetNumZeroed(8);
 	Rebuild();
 	if (bVhs) PlayT = 0; // the blue PLAY screen on opening too
@@ -364,6 +478,7 @@ void SS47SaveMenu::Rebuild()
 	const bool bBad = Sel && S47SaveMenu::Chewed(*Sel);
 	ThumbBrush = Sel && !bBad && !Sel->Thumb.IsEmpty() ? S47SaveMenuLocal::Thumb(Sel) : nullptr;
 	CounterS = Sel && !bBad ? S47SaveMenu::Counter(*Sel) : FString(TEXT("-:--:--"));
+	CounterT = FText::FromString(CounterS); // SAVE-VHS-POLISH-20261123: the green counter's words, made here and never per frame
 	ScreenNoteT = bBad ? FText::FromString(TEXT("TRACKING LOST")) : !Sel ? FText::FromString(Saving() ? TEXT("BLANK TAPE") : TEXT("NO TAPE")) : Sel->Thumb.IsEmpty() ? FText::FromString(TEXT("NO PICTURE")) : FText::GetEmpty();
 	if (!Sel) { SleeveHeadT = FText::FromString(Saving() ? TEXT("BLANK TAPE") : TEXT("NO TAPE")); SleeveT = FText::FromString(Saving() ? TEXT("Nothing recorded here. Record the night on it.") : TEXT("There is nothing on this tape.")); }
 	else
@@ -397,6 +512,7 @@ void SS47SaveMenu::PlayTape(const TCHAR* Name, float Gain, float Rate)
 
 TSharedRef<SWidget> SS47SaveMenu::TapeRow(int32 I)
 {
+	if (bPolish) return PolishTape(I); // SAVE-VHS-POLISH-20261123
 	S47_USING_THEME
 	using S47SaveMenuLocal::SS47Pick;
 	// SAVE-VHS2-20261122: a cassette seen end-on: black plastic body, lighter ridges top and bottom, the paper label set into it
@@ -535,6 +651,7 @@ TSharedRef<SWidget> SS47SaveMenu::VhsBody()
 	{
 		Head_ = SNew(STextBlock).Text(FText::FromString(Saving() ? FString::Printf(TEXT("CASE %d \u00B7 BLANK TAPES AND RECORDINGS"), SaveCase()) : FString(TEXT("CHOOSE A CASE TO REPLACE")))).Font(Term(26, 2)).ColorAndOpacity(Amber());
 	}
+	if (bPolish) return PolishBody(Head_.ToSharedRef()); // SAVE-VHS-POLISH-20261123
 
 	TSharedRef<SVerticalBox> Rack = SNew(SVerticalBox);
 	const int32 Rows = O.Mode == TEXT("load") ? 8 : 3;
@@ -628,6 +745,376 @@ TSharedRef<SWidget> SS47SaveMenu::VhsBody()
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12 * U)[Head_.ToSharedRef()]
+			+ SVerticalBox::Slot().AutoHeight()[Rack]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(36 * U, 0, 0, 0)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Crt]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12 * U, 0, 0)[Sleeve_]
+		];
+}
+
+// ---------- SAVE-VHS-POLISH-20261123: the rack made to read at 1080p (s47.ui.SaveVhsPolish) ----------
+// Tom's pictures of d174: the spine labels were hard to read and the cassettes did not look like cassettes at 1080p. Every size here is in
+// mockup pixels times U (Slate units), so the rack keeps its proportions at 1080p, 1440p and 2160p (Slate's DPI scale 1, 1.33, 2), and the
+// words keep their size relative to the screen. The spine's hand is 48 screen pixels high at 1080p (64 at 1440p, 96 at 2160p).
+
+namespace S47SaveMenuLocal
+{
+	// the polished rack's measures in mockup pixels: a row and the gap under it, how far the chosen tape is pulled out (each row keeps the
+	// room for it), the ribbed grips, the sticker's place, the shelf's frame
+	constexpr float PolRowH = 64.f, PolGap = 6.f, PolSlide = 56.f, PolRib = 16.f, PolStick = 76.f, PolFrame = 12.f;
+
+	// a hand in marker: Reenie Beanie's thin pen widened by a one-pixel outline in the ink's own colour (Slate scales the outline with its
+	// DPI: 1 px at 1080p and 1440p, 2 px at 2160p)
+	FSlateFontInfo Marker(float MockPx, const FLinearColor& InkC)
+	{
+		FSlateFontInfo F = S47Theme::Hand(MockPx);
+		F.OutlineSettings = FFontOutlineSettings(1, InkC);
+		return F;
+	}
+
+	// the VCR's own signs in its blocky on-screen display: the play triangle in steps (as a character generator drew it) or the stop square,
+	// over its dark edge; boxes only, nothing allocated
+	class SS47OsdSign : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SS47OsdSign) : _bStop(false), _Color(FLinearColor::White), _Shade(FLinearColor::Black) {}
+			SLATE_ARGUMENT(bool, bStop)
+			SLATE_ARGUMENT(FLinearColor, Color)
+			SLATE_ARGUMENT(FLinearColor, Shade)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs) { bStop = InArgs._bStop; Color = InArgs._Color; Shade = InArgs._Shade; SetCanTick(false); }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(26.f * S47Theme::U, 28.f * S47Theme::U); }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Sz = G.GetLocalSize();
+			const float D = 1.6f * S47Theme::U, Step = 2.f * S47Theme::U;
+			const float W = FMath::Max(0.f, Sz.X - D), H = FMath::Max(0.f, Sz.Y - D);
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				const FVector2f Off = Pass ? FVector2f(0.f, 0.f) : FVector2f(D, D);
+				const FLinearColor C = Pass ? Color : Shade;
+				if (bStop) { S47Theme::Fill(Out, Layer + Pass, G, Off + FVector2f(W * 0.12f, H * 0.12f), FVector2f(W * 0.76f, H * 0.76f), C); continue; }
+				for (float Y = 0.f; Y < H - 0.01f; Y += Step)
+				{
+					const float Mid = (Y + Step * 0.5f) / FMath::Max(1.f, H);
+					S47Theme::Fill(Out, Layer + Pass, G, Off + FVector2f(0.f, Y), FVector2f(W * (1.f - FMath::Abs(Mid * 2.f - 1.f)), FMath::Min(Step, H - Y)), C);
+				}
+			}
+			return Layer + 1;
+		}
+
+	private:
+		bool bStop = false;
+		FLinearColor Color, Shade;
+	};
+}
+
+TSharedRef<SWidget> SS47SaveMenu::PolishTape(int32 I)
+{
+	S47_USING_THEME
+	using S47SaveMenuLocal::SS47Pick;
+	using S47SaveMenuLocal::SS47Ribs;
+	using S47SaveMenuLocal::SS47Spill;
+	namespace L = S47SaveMenuLocal;
+	// a cassette seen end-on: black plastic, ribbed grips at both ends, a white paper label written on in black marker
+	const FSlateBrush* BodyOff = Box(Css(0x0c0c0f), Css(0x2e2e34), 1.f, 3.f);
+	const FSlateBrush* BodyOn = Box(Css(0x111115), Amber(0.9f), 1.f, 3.f);
+	const FSlateBrush* RidgeTop = Box(Css(0x3f3f46), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* RidgeBot = Box(Css(0x202025), FLinearColor::Transparent, 0.f, 2.f);
+	const FSlateBrush* LabelOn = Box(Css(0xfbf8ee), Css(0xd8d1bc), 1.f, 1.f);
+	const FSlateBrush* LabelOff = Box(Css(0xe2dccd), Css(0xb7b09a), 1.f, 1.f);
+	const FSlateBrush* LabelBlank = Box(Css(0xc9c4b5), Css(0x9f9986), 1.f, 1.f);
+	const FSlateBrush* LabelBad = Box(Css(0xc2a978), Css(0x7a2a1e), 1.f, 1.f);   // stained and torn
+	const FSlateBrush* StickRed = Box(Css(0xd8322a), Css(0xff8a74), 1.f, 3.f);
+	const FSlateBrush* StickNum = Box(Css(0xf3ecd2), Css(0x8c8160), 1.f, 12.f);
+	const FSlateBrush* DeckLine = Box(Amber(0.95f));
+	const FLinearColor InkK = Css(0x101115), InkRed = Css(0x9c241a), Pencil = Css(0x6f6a58), PenBlue = S47Game::InkBlue();
+	const FSlateFontInfo Spine = L::Marker(S47SaveMenu::PolishLabelPx, InkK), SpineBad = L::Marker(S47SaveMenu::PolishLabelPx, InkRed);
+	const FSlateFontInfo NumFont = L::Marker(34.f, PenBlue), CrossFont = L::Marker(46.f, InkRed);
+	auto IsSel = [this, I] { return SelIdx() == I && !Ask.IsSet(); };
+	auto Bad = [this, I] { const FS47SaveMeta* M = TapeMeta(I); return M && S47SaveMenu::Chewed(*M); };
+	auto Vis = [](bool bOn) { return bOn ? EVisibility::HitTestInvisible : EVisibility::Collapsed; };
+	auto Choose = [this, I] { if (StackNav()) Pick(I, 0); else Pick(Card, I); };
+	auto LabelText = [this, I] { return RowLabelT.IsValidIndex(I) ? RowLabelT[I] : FText::GetEmpty(); };
+
+	// the label's words: the night, place and clock in marker (a chewed tape's in red), made smaller only when they would not fit the strip;
+	// a blank tape's label has only "blank" pencilled on it
+	TSharedRef<SWidget> Words = SNew(SOverlay)
+		+ SOverlay::Slot().VAlign(VAlign_Center)
+		[
+			SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left).VAlign(VAlign_Center)
+			.Visibility_Lambda([this, I, Bad, Vis] { return Vis(TapeMeta(I) && !Bad()); })
+			[
+				SNew(STextBlock).Font(Spine).ColorAndOpacity(InkK).Text_Lambda(LabelText)
+			]
+		]
+		+ SOverlay::Slot().VAlign(VAlign_Center)
+		[
+			SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left).VAlign(VAlign_Center)
+			.Visibility_Lambda([Bad, Vis] { return Vis(Bad()); })
+			[
+				SNew(STextBlock).Font(SpineBad).ColorAndOpacity(InkRed).Text_Lambda(LabelText)
+			]
+		]
+		+ SOverlay::Slot().VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Font(Hand(32)).ColorAndOpacity(Pencil).Text(FText::FromString(TEXT("blank")))
+			.Visibility_Lambda([this, I, Vis] { return Vis(RackIdx.IsValidIndex(I) && !TapeMeta(I)); })
+		];
+
+	// the stickers beside the label: a red AUTO, a manual save's (or an empty slot's) number in blue pen on a round one, a chewed tape's red cross
+	TSharedRef<SWidget> Sticker = SNew(SBox).WidthOverride(L::PolStick * U).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBorder).BorderImage(StickRed).Padding(Pad(8, 2, 8, 1))
+				.RenderTransform(FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(-5.f)))).RenderTransformPivot(FVector2D(0.5f, 0.5f))
+				.Visibility_Lambda([this, I, Bad, Vis] { const FS47SaveMeta* M = TapeMeta(I); return Vis(M && !Bad() && M->Kind == TEXT("auto")); })
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("AUTO"))).Font(Term(26, 2)).ColorAndOpacity(Css(0xfff8ee))
+					.ShadowOffset(FVector2D(U, U)).ShadowColorAndOpacity(Css(0x5a0d08, 0.8f))
+				]
+			]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBorder).BorderImage(StickNum).Padding(Pad(11, 0, 11, 0))
+				.Visibility_Lambda([this, I, Bad, Vis] { const FS47SaveMeta* M = TapeMeta(I); return Vis(RackIdx.IsValidIndex(I) && (!M || (!Bad() && M->Kind != TEXT("auto")))); })
+				[
+					SNew(STextBlock).Font(NumFont).ColorAndOpacity(PenBlue).Text_Lambda([this, I] { return RowNumT.IsValidIndex(I) ? RowNumT[I] : FText::GetEmpty(); })
+				]
+			]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(CrossFont).ColorAndOpacity(InkRed).Text(FText::FromString(TEXT("X"))).Visibility_Lambda([Bad, Vis] { return Vis(Bad()); })
+			]
+		];
+
+	TSharedRef<SWidget> Cassette = SNew(SBorder).Padding(0).BorderImage_Lambda([IsSel, BodyOn, BodyOff] { return IsSel() ? BodyOn : BodyOff; })
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(3 * U)[SNew(SBorder).BorderImage(RidgeTop).Padding(0)]]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(L::PolRib * U)[SNew(SS47Ribs)]]
+					// the white label strip, stuck on a little crooked
+					+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6 * U, (6 + (I % 2)) * U, (2 + (I % 3) * 1.5f) * U, (6 + ((I + 1) % 2)) * U)
+					[
+						SNew(SBorder).Padding(Pad(10, 0, 8, 0))
+						.BorderImage_Lambda([this, I, IsSel, Bad, LabelBlank, LabelOn, LabelOff, LabelBad] { return !TapeMeta(I) ? LabelBlank : Bad() ? LabelBad : IsSel() ? LabelOn : LabelOff; })
+						[
+							SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[Words]
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6 * U, 0, 6 * U, 0)[Sticker]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(L::PolRib * U)[SNew(SS47Ribs)]]
+				]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(3 * U)[SNew(SBorder).BorderImage(RidgeBot).Padding(0)]]
+			]
+			// the thin amber line of the tape that is in the deck
+			+ SOverlay::Slot().HAlign(HAlign_Left)
+			[
+				SNew(SBox).WidthOverride(4 * U)[SNew(SBorder).BorderImage(DeckLine).Padding(0).Visibility_Lambda([IsSel, Vis] { return Vis(IsSel()); })]
+			]
+			// a chewed tape: its tape spilling out over the label and the spine's edge
+			+ SOverlay::Slot()[SNew(SS47Spill).Visibility_Lambda([Bad, Vis] { return Vis(Bad()); })]
+		];
+
+	// the row: the cassette, pulled out to the right into the room the row keeps for it (a render transform: the layout and the hit box of
+	// the row stay put, so the mouse chooses the same row wherever the tape is), knocked askew when it is chewed, over its soft shadow,
+	// which deepens the further it is out and falls on the tape under it (the chosen row is painted last, RaiseTape)
+	const float Room = L::PolSlide * U, B = 12.f * U, Ox = 6.f * U, Oy = 10.f * U;
+	return SNew(SS47Pick).OnHover(Choose).OnClick([this, Choose] { if (!Ask) { Choose(); Activate(); } })
+		.Visibility_Lambda([this, I] { return RackIdx.IsValidIndex(I) ? EVisibility::Visible : EVisibility::Collapsed; })
+		[
+			SNew(SBox).HeightOverride(L::PolRowH * U)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f)
+				[
+					SNew(SOverlay)
+					.RenderTransformPivot(FVector2D(0.5f, 0.5f))
+					.RenderTransform_Lambda([this, I, Bad]
+					{
+						const float X = Slide.IsValidIndex(I) ? Slide[I] : 0.f;
+						return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(Bad() ? -0.9f : 0.f)), FVector2f(X, 0.f)));
+					})
+					+ SOverlay::Slot().Padding(FMargin(-B + Ox, -B + Oy, -B - Ox, -B - Oy))
+					[
+						SNew(SImage).Image(S47Game::Soft(12.f)).Visibility(EVisibility::HitTestInvisible)
+						.ColorAndOpacity_Lambda([this, I, Room] { const float F = Slide.IsValidIndex(I) && Room > 0.f ? FMath::Clamp(Slide[I] / Room, 0.f, 1.f) : 0.f; return FSlateColor(FLinearColor(0.f, 0.f, 0.f, 0.85f * F)); })
+					]
+					+ SOverlay::Slot()[Cassette]
+				]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(Room)]
+			]
+		];
+}
+
+void SS47SaveMenu::RaiseTape()
+{
+	// the chosen tape's row to the top of the rack's overlay (its slot made again at the same place), so its shadow lies over the tape under it
+	if (!bPolish || !RackOv.IsValid()) return;
+	const int32 Sel = SelIdx();
+	if (!RowW.IsValidIndex(Sel) || !RowW[Sel].IsValid()) return;
+	const TSharedRef<SWidget> RowRef = RowW[Sel].ToSharedRef();
+	RackOv->RemoveSlot(RowRef);
+	RackOv->AddSlot().VAlign(VAlign_Top).Padding(0, Sel * (S47SaveMenuLocal::PolRowH + S47SaveMenuLocal::PolGap) * S47Theme::U, 0, 0)[RowRef];
+}
+
+TSharedRef<SWidget> SS47SaveMenu::PolishBody(const TSharedRef<SWidget>& HeadW)
+{
+	S47_USING_THEME
+	using S47SaveMenuLocal::SS47TapeFx;
+	using S47SaveMenuLocal::SS47OsdSign;
+	namespace L = S47SaveMenuLocal;
+
+	// the rack: the tapes lying in a dark wooden shelf, one fixed row each, the chosen one added last so it is painted over the others
+	const int32 Rows = O.Mode == TEXT("load") ? 8 : 3;
+	const float Pitch = (L::PolRowH + L::PolGap) * U;
+	RackOv = SNew(SOverlay);
+	RowW.SetNum(Rows);
+	for (int32 I = 0; I < Rows; ++I) RowW[I] = TapeRow(I);
+	const int32 Sel = SelIdx();
+	for (int32 I = 0; I < Rows; ++I) if (I != Sel) RackOv->AddSlot().VAlign(VAlign_Top).Padding(0, I * Pitch, 0, 0)[RowW[I].ToSharedRef()];
+	if (RowW.IsValidIndex(Sel)) RackOv->AddSlot().VAlign(VAlign_Top).Padding(0, Sel * Pitch, 0, 0)[RowW[Sel].ToSharedRef()];
+	const FSlateBrush* Shelf = Box(Css(0x3a2a1b), Css(0x5a4330), 2.f, 4.f);
+	const FSlateBrush* ShelfBack = Box(Css(0x2b2017));
+	TSharedRef<SWidget> Rack = SNew(SBorder).BorderImage(Shelf).Padding(Pad(L::PolFrame, L::PolFrame, L::PolFrame, L::PolFrame - L::PolGap))
+		[
+			SNew(SBorder).BorderImage(ShelfBack).Padding(0)[RackOv.ToSharedRef()]
+		];
+
+	// the CRT (the SARO set's bezel), its picture, the blue VCR screen, the tube's lines and the VCR's green on-screen display
+	const FSlateBrush* Bezel = Box(Css(0x17181c), Css(0x3b3d44), 2.f, 16.f);
+	const FSlateBrush* Glass = Box(Css(0x020306));
+	const FSlateBrush* RecDot = Box(Css(0xe0301f), FLinearColor::Transparent, 0.f, 8.f);
+	const FSlateBrush* BlueScreen = Box(Css(0x1d2fb4));
+	const FLinearColor OsdG = Css(0x6cff8c), OsdShade = Css(0x02200a, 0.9f);
+	const FVector2D Drop(1.6f * U, 1.6f * U);
+	auto Vis = [](bool bOn) { return bOn ? EVisibility::HitTestInvisible : EVisibility::Collapsed; };
+	auto Playable = [this] { const FS47SaveMeta* M = SelMeta(); return !Saving() && M && !S47SaveMenu::Chewed(*M); };
+	auto BadSel = [this] { const FS47SaveMeta* M = SelMeta(); return M && S47SaveMenu::Chewed(*M); };
+	auto Green = [OsdG, OsdShade, Drop](const TCHAR* Words, float MockPx)
+	{
+		return SNew(STextBlock).Text(FText::FromString(Words)).Font(Term(MockPx, 3)).ColorAndOpacity(OsdG).ShadowOffset(Drop).ShadowColorAndOpacity(OsdShade);
+	};
+
+	TSharedRef<SWidget> Crt = SNew(SBox).WidthOverride(620 * U).HeightOverride(364 * U)
+		[
+			SNew(SBorder).BorderImage(Bezel).Padding(Pad(22, 20, 22, 24))
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[SNew(SBorder).BorderImage(Glass).Padding(0)]
+				+ SOverlay::Slot().Padding(1)
+				[
+					SNew(SImage).Image_Lambda([this] { return ThumbBrush; })
+					.ColorAndOpacity_Lambda([this, Playable] { const bool bBlue = PlayT >= 0.0 && Playable(); return FSlateColor(FLinearColor(1.f, 1.f, 1.f, !bBlue ? 1.f : FMath::Clamp(float((PlayT - 0.18) / 0.14), 0.f, 1.f))); })
+					.Visibility_Lambda([this] { return ThumbBrush ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				]
+				+ SOverlay::Slot().Padding(1)
+				[
+					SNew(SBorder).BorderImage(BlueScreen).Padding(0)
+					.BorderBackgroundColor_Lambda([this] { return FSlateColor(FLinearColor(1.f, 1.f, 1.f, PlayT < 0.0 ? 0.f : 1.f - FMath::Clamp(float((PlayT - 0.18) / 0.14), 0.f, 1.f))); })
+					.Visibility_Lambda([this, Playable, Vis] { return Vis(PlayT >= 0.0 && Playable()); })
+				]
+				// the tube: its dark edge, the tracking noise, its own scan lines and hum bar, and a chewed tape's snow
+				+ SOverlay::Slot()
+				[
+					SNew(SS47TapeFx).bPolish(true)
+					.Noise_Lambda([this] { return NoiseT >= 0.0 ? float(NoiseT / 0.4) : -1.f; })
+					.bChewed_Lambda(BadSel)
+				]
+				// NO TAPE, BLANK TAPE, NO PICTURE in the OSD's green; TRACKING LOST in white, blinking, over a chewed tape's snow
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Term(44, 4)).Text_Lambda([this] { return ScreenNoteT; }).ShadowOffset(Drop).ShadowColorAndOpacity(OsdShade)
+					.ColorAndOpacity_Lambda([BadSel, OsdG]
+					{
+						if (!BadSel()) return FSlateColor(FLinearColor(OsdG.R, OsdG.G, OsdG.B, 0.85f));
+						return FSlateColor(FLinearColor(1.f, 1.f, 1.f, FMath::Frac(FPlatformTime::Seconds() * 1.25) < 0.62 ? 1.f : 0.3f));
+					})
+					.Visibility_Lambda([this] { return ScreenNoteT.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+				]
+				// the OSD: PLAY with its triangle (load), the red dot and REC (save), STOP with its square (nothing to play)
+				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(18, 12, 0, 0))
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()
+					[
+						SNew(SHorizontalBox).Visibility_Lambda([Playable, Vis] { return Vis(Playable()); })
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Green(TEXT("PLAY"), 40)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12 * U, 0, 0, 0)[SNew(SS47OsdSign).Color(OsdG).Shade(OsdShade)]
+					]
+					+ SOverlay::Slot()
+					[
+						SNew(SHorizontalBox).Visibility_Lambda([this, Vis] { return Vis(Saving()); })
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10 * U, 0)[SNew(SBox).WidthOverride(18 * U).HeightOverride(18 * U)[SNew(SBorder).BorderImage(RecDot).Padding(0)]]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Green(TEXT("REC"), 40)]
+					]
+					+ SOverlay::Slot()
+					[
+						SNew(SHorizontalBox).Visibility_Lambda([this, Vis] { const FS47SaveMeta* M = SelMeta(); return Vis(!Saving() && (!M || S47SaveMenu::Chewed(*M))); })
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Green(TEXT("STOP"), 40)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12 * U, 0, 0, 0)[SNew(SS47OsdSign).bStop(true).Color(OsdG).Shade(OsdShade)]
+					]
+				]
+				// the tape speed, as a VCR shows it
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Pad(0, 14, 20, 0))[Green(TEXT("SP"), 34)]
+				// the tape counter
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Pad(0, 0, 20, 10))
+				[
+					SNew(STextBlock).Text_Lambda([this] { return CounterT; }).Font(Term(40, 3)).ColorAndOpacity(OsdG).ShadowOffset(Drop).ShadowColorAndOpacity(OsdShade)
+				]
+			]
+		];
+
+	// the sleeve under the screen: a notebook page taped into it, the synopsis on it in the notebook's blue pen and hand (a chewed tape's
+	// sleeve stamped CHEWED in red)
+	const FSlateBrush* SleeveBox = Box(Css(0x1c1915), Css(0x3d352b), 1.f, 3.f);
+	const FSlateBrush* PageB = Box(S47Game::Page(), Css(0xbfb497), 1.f, 1.f);
+	const FSlateBrush* MarginB = Box(FLinearColor(0.4f, 0.02f, 0.02f, 0.35f));
+	const FLinearColor PenBlue = S47Game::InkBlue(), Printed = Css(0x3a3226), Stamped = S47Game::StampRed();
+	TSharedRef<SWidget> Sleeve_ = SNew(SBox).WidthOverride(620 * U).HeightOverride(176 * U).Clipping(EWidgetClipping::ClipToBounds)
+		[
+			SNew(SBorder).BorderImage(SleeveBox).Padding(Pad(8, 8, 8, 8))
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[SNew(SBorder).BorderImage(PageB).Padding(0)]
+				+ SOverlay::Slot().HAlign(HAlign_Left).Padding(Pad(40, 0, 0, 0))[SNew(SBox).WidthOverride(FMath::Max(1.f, 1.2f * U))[SNew(SBorder).BorderImage(MarginB).Padding(0)]]
+				+ SOverlay::Slot().Padding(Pad(54, 8, 18, 6))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Font(Type(19)).Text_Lambda([this] { return SleeveHeadT; })
+						.ColorAndOpacity_Lambda([BadSel, Printed, Stamped] { return FSlateColor(BadSel() ? Stamped : Printed); })
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2 * U, 0, 0)
+					[
+						SNew(STextBlock).Font(Hand(34)).ColorAndOpacity(PenBlue).AutoWrapText(true).Text_Lambda([this] { return SleeveT; })
+					]
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(Pad(0, 0, 28, 0))
+				[
+					SNew(SBox).Visibility_Lambda([BadSel, Vis] { return Vis(BadSel()); })[S47Game::Stamp(TEXT("CHEWED"), 34.f, -9.f)]
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Pad(0, 0, 46, 0))[S47Game::Tape(70.f, 18.f, 5.f)]
+			]
+		];
+
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Top)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12 * U)[HeadW]
 			+ SVerticalBox::Slot().AutoHeight()[Rack]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(36 * U, 0, 0, 0)
@@ -771,6 +1258,8 @@ void SS47SaveMenu::Render()
 	S47_USING_THEME
 	const FString TitleText = Saving() ? TEXT("SAVE CASE") : O.Mode == TEXT("new") ? (O.bNewFreeform ? TEXT("NEW FREEFORM / CHOOSE CASE") : TEXT("NEW NIGHT")) : bArchive ? TEXT("LOAD CASE / ARCHIVE") : TEXT("LOAD CASE");
 	const FString Id = Saving() ? FString::Printf(TEXT("CASE %d // MANUAL SAVES"), SaveCase()) : O.Mode == TEXT("new") ? TEXT("EVERY CASE IS IN USE // CHOOSE ONE TO REPLACE") : TEXT("CASE FILES // SARO ARCHIVE");
+	bPolish = bVhs && S47SaveMenu::VhsPolish();
+	RackOv.Reset(); RowW.Reset();
 	if (bVhs) Rebuild();
 	TArray<S47Theme::FHint> Keys;
 	// SAVE-SARO-20261108: a Freeform menu that cannot save offers no SAVE (the station rule); the Story's keeps its keys as they were
@@ -860,7 +1349,10 @@ void SS47SaveMenu::Tick(const FGeometry& G, const double InCurrentTime, const fl
 	{
 		// the chosen tape slides out of the rack a little, eased; the tracking noise runs 0.4 s
 		const int32 Sel = SelIdx();
-		for (int32 I = 0; I < Slide.Num(); ++I) Slide[I] = FMath::FInterpTo(Slide[I], (I == Sel && !Ask.IsSet()) ? 24.f * S47Theme::U : 0.f, InDeltaTime, 14.f);
+		// SAVE-VHS-POLISH-20261123: pulled well out of the rack (56 mockup px, into the room each row keeps for it) instead of 24
+		const float SlideTo = (bPolish ? 56.f : 24.f) * S47Theme::U;
+		for (int32 I = 0; I < Slide.Num(); ++I) Slide[I] = FMath::FInterpTo(Slide[I], (I == Sel && !Ask.IsSet()) ? SlideTo : 0.f, InDeltaTime, 14.f);
+		if (bRaise) { bRaise = false; RaiseTape(); }
 		if (NoiseT >= 0.0) { NoiseT += InDeltaTime; if (NoiseT > 0.4) NoiseT = -1; }
 		if (PlayT >= 0.0) { PlayT += InDeltaTime; if (PlayT > 0.32) PlayT = -1; }
 	}
@@ -876,6 +1368,7 @@ void SS47SaveMenu::Pick(int32 C, int32 R)
 	{
 		// SAVE-VHS-20261122: another tape: the rack and the words are made again, the picture tracks for a moment, the tape clunks
 		Rebuild();
+		bRaise = bPolish; // SAVE-VHS-POLISH-20261123: the chosen tape is painted last, its shadow over its neighbours (next Tick, out of the event)
 		NoiseT = 0;
 		PlayT = 0;
 		PlayTape(TEXT("thudSoft"), 0.22f, 1.6f);
@@ -1122,5 +1615,59 @@ bool SS47SaveMenu::SelfTest(TArray<FString>& Lines)
 	Check(Menu->bAskYes, TEXT("Left chooses LOAD"));
 	Menu->OnKeyDown(G, Key(EKeys::Enter));
 	Check(Loaded == 1, TEXT("LOAD loads, once"));
+
+	// SAVE-VHS-POLISH-20261123: the polished rack (only with s47.ui.SaveVhs and s47.ui.SaveVhsPolish at their defaults)
+	auto Polish = [&](bool bPass, const TCHAR* What) { Lines.Add(FString(bPass ? TEXT("ok   vhs polish: ") : TEXT("FAIL vhs polish: ")) + What); bOk &= bPass; };
+	if (!S47SaveMenu::Vhs() || !S47SaveMenu::VhsPolish()) { Lines.Add(TEXT("skip vhs polish: s47.ui.SaveVhs or s47.ui.SaveVhsPolish is 0")); return bOk; }
+	{
+		FS47SaveMeta A = Save;
+		A.Id = TEXT("polish-auto"); A.Kind = TEXT("auto"); A.Slot = 0; A.SavedAt = 3000; A.Chapter = TEXT("FREEFORM / DAY 4"); A.Place = TEXT("SARO Operations office"); A.Clock = TEXT("02:14");
+		FS47SaveMeta Ch = Save;
+		Ch.Id = TEXT("polish-chewed"); Ch.Slot = 2; Ch.SavedAt = 2000; Ch.bChewed = true;
+		FS47SaveMenuOpts P;
+		P.Mode = TEXT("load"); P.Metas = { A, Ch }; P.ActiveCase = 1;
+		int32 PolLoaded = 0;
+		P.OnLoad = [&PolLoaded](const FS47SaveMeta&) { ++PolLoaded; };
+		const TSharedRef<SS47SaveMenu> Pm = SNew(SS47SaveMenu).UI(nullptr).Opts(P);
+		Polish(Pm->bPolish && Pm->RackOv.IsValid() && Pm->RowW.Num() == 8, TEXT("the load rack is eight fixed rows in one overlay"));
+		Polish(Pm->RowLabelT.IsValidIndex(1) && Pm->RowLabelT[0].ToString() == TEXT("NIGHT 4 \u00B7 SARO \u00B7 02:14") && Pm->RowLabelT[1].ToString() == TEXT("CHEWED TAPE"),
+			TEXT("the spines read \"NIGHT 4 \u00B7 SARO \u00B7 02:14\" and \"CHEWED TAPE\""));
+		Pm->OnKeyDown(G, Key(EKeys::Down));
+		Polish(Pm->SelIdx() == 1 && Pm->bRaise, TEXT("Down chooses the chewed tape and asks for its row to be raised"));
+		Pm->RaiseTape();
+		Polish(Pm->CounterT.ToString() == TEXT("-:--:--"), TEXT("a chewed tape's counter is blank"));
+		Pm->OnKeyDown(G, Key(EKeys::Enter));
+		Polish(PolLoaded == 0 && Pm->Status.Contains(TEXT("chewed")), TEXT("Enter on a chewed tape plays nothing and says so"));
+		Pm->OnKeyDown(G, Key(EKeys::Up));
+		Pm->OnKeyDown(G, Key(EKeys::Enter));
+		Polish(PolLoaded == 1, TEXT("PLAY on the autosave loads it, once"));
+	}
+	// the spine's marker hand at 1080p, 1440p and 2160p (Slate's DPI scale 1, 4/3 and 2): the night's labels fit their strip (squeezed to
+	// no less than 80 %), a line is at least 40 screen pixels high at 1080p, and it grows with the screen
+	if (FSlateApplication::IsInitialized() && FSlateApplication::Get().GetRenderer())
+	{
+		const S47Style::FFixedText Fixed; // the base sizes, not the player's text size
+		const TSharedRef<FSlateFontMeasure> Fm = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+		const FSlateFontInfo Spine = S47SaveMenuLocal::Marker(S47SaveMenu::PolishLabelPx, FLinearColor::Black);
+		const TCHAR* Labels[] = { TEXT("NIGHT 4 \u00B7 SARO \u00B7 02:14"), TEXT("NIGHT 2 \u00B7 ALDERETE FARM \u00B7 23:48"), TEXT("NIGHT 3 \u00B7 HIGHWAY SOUTH \u00B7 01:05"), TEXT("CHEWED TAPE") };
+		const float Scales[] = { 1.f, 4.f / 3.f, 2.f };
+		float Worst = 1.f, Line1080 = 0.f, LastLine = 0.f;
+		bool bGrows = true;
+		for (const float Sc : Scales)
+		{
+			float LineH = 0.f;
+			for (const TCHAR* Lb : Labels)
+			{
+				const FVector2D Sz = Fm->Measure(FString(Lb), Spine, Sc);
+				Worst = FMath::Min(Worst, float(S47SaveMenu::PolishLabelW * S47Theme::U * Sc / FMath::Max(1.0, Sz.X)));
+				LineH = FMath::Max(LineH, float(Sz.Y));
+			}
+			if (Sc == 1.f) Line1080 = LineH;
+			bGrows &= LineH > LastLine;
+			LastLine = LineH;
+		}
+		Polish(Worst >= 0.8f, *FString::Printf(TEXT("the longest spine label fits its strip at 1080p, 1440p and 2160p (squeezed to %.0f %%)"), FMath::Min(1.f, Worst) * 100.f));
+		Polish(Line1080 >= 40.f && bGrows, *FString::Printf(TEXT("the spine's hand is %.0f px high at 1080p and %.0f at 2160p"), Line1080, LastLine));
+	}
 	return bOk;
 }
