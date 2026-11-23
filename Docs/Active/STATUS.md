@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 06:06 (d183), versjon 0.9.183
+
+- **Caliche om natta (NPC-DAY, TOWN-USE):** Earl står i døra på bensinstasjonen til ut på natta (`s47.town.EarlNightLine`), visesheriffen kjører en kveldsrunde, og den som blir tatt i byen, blir tatt etter planen og ikke tilfeldig (`TakenByPlan`).
+- **Kirkegården bak kirken (CHURCH-CEMETERY, `s47.place.CemeteryV2`):** adobemur med jernbue og navneskilt, smijernsport som åpnes og lukkes med E, piggtrådgjerde med tre lave steder å komme over, en kvikksølvlampe som summer og slukner når noe er nær, plastblomster og et falmet flagg. F10 «Cemetery (M4)».
+- **Lys utenfra og dis på SARO (T16-13, T16-14):** dis i rommene når lampene står på, og det massive lyset utenfor kaster stråler inn gjennom vinduene.
+- **Luskingen (ROSWELL-SNEAK):** en redd liten figur går lavere og kortere, holder hendene inn mot magen, rykker til ved lyd og lys og kan fryse helt; løkkene i klippene er sydd sammen så skrittet ikke hakker (`s47.alien.SneakFear`, `ClipLoopFix`).
+- **Rom og rekvisitter:** plakater og pynt i flere rom (ROOM-DECOR), 38 gjenbrukte rekvisitter plassert (PROPS-REUSE), utstyrsmodellene (lykt, kopp, sigarettsett, lyskaster) importert.
+- **Skråninger:** bilen graver seg ned i bratt løst terreng, og til fots går det seinere og du kan skli (`s47.walk.SlopeFeel`). Skriptet for bakkematerialet ved gården er rettet (kompilerer), men materialet er ikke lagt inn igjen ennå.
+- Første bygg krasjet i selvtesten: en header ble flettet inn mens et bygg kompilerte, og én fil ble bygget med gammel størrelse på en struktur. Rent bygg rettet det; ingen kodefeil. Kirkegårdens skiltprøve rettet.
+- Prøver før gate: selvtest 0 feil, «Natt én» 163/163, romvesener i spill 4/4, skolegården 20/20, redningsreisen 83/83. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 03:22 (d182), versjon 0.9.182
 
 - **Romvesen fast i døra (PLAY-31-19):** en dør som lukkes eller åpnes over en liten figur gjorde stedet den sto på ugyldig, og den kom seg aldri løs. Nå rykker den ut av døråpningen, krøker seg redd et øyeblikk og går videre; blokkert i en åpning snur den (`s47.alien.DoorUnstick`). SARO-veggene som forsvant før hvile (WORLD-04) var trolig rettet 1. nov; ny logging peker ut syndebukken om det skjer igjen.
