@@ -119,6 +119,13 @@ def stage():
         src = os.path.join(SRC, 'Inventar', v['png'])
         if os.path.exists(src):
             n += save(Image.open(src).convert('RGBA'), name)
+    # NOTEBOOK-20261118 (s47.notebook.PencilIcons): the Kit drawings and the lamp as pencil sketches, made from the drawings above by
+    # Blyant/pencil.py; staged as they are (pencil_field_notebook_<id>.png, pencil_nb_flashlight.png) beside the old ones.
+    pen = os.path.join(SRC, 'Blyant')
+    if os.path.isdir(pen):
+        for f in sorted(os.listdir(pen)):
+            if f.startswith('pencil_') and f.endswith('.png'):
+                n += save(Image.open(os.path.join(pen, f)).convert('RGBA'), f[:-4])
     print('fieldnotebook art: %d pictures in %s' % (n, os.path.normpath(OUT)))
     return n
 
