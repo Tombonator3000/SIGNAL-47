@@ -59,6 +59,9 @@ public:
  // T16-14: s47.look.OutsideShafts, 0 or more: the massive light at SARO's windows in play (a visit held off with the lights on, the big
  // night seen from inside), as a strength. 0: none, as before.
  static float OutsideShafts();
+ // T16-14 v3: s47.flood.CinemaCold, 0 to 1. The Plaza cinema's shafts are colder (steel blue, less red and green) than the rest: Base, or Base
+ // pulled toward that when Chest (three's) stands in the cinema's room. 0: as before.
+ static FLinearColor ColdFor(const FVector& Chest,const FLinearColor& Base);
 private:
  static int32 ShownNow;
  US47Main* M=nullptr;

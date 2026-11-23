@@ -10,6 +10,9 @@
 #include "HAL/IConsoleManager.h"
 #include "S47Main.h"
 #include "S47Web.h"
+#include "S47Audio.h"
+#include "S47Observing.h"
+#include "S47SignalBasis.h"
 
 void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
 {
@@ -122,5 +125,29 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
   auto* F=Session();if(!F||!F->Field){Tell(false,TEXT("Freeform only"));return;}
   F->SetPowerFault(true);
   Tell(true,TEXT("Mains out. A repair's movement test waits for the generator (behind the control room) or the feeder."),6);
+ });
+ // SIGNAL-EXT-02 (S47SignalBasis.h): the shared signal basis on and off, and the four card sources by ear, one after the other: each 6 s
+ // clear with one extra tick in its colour at 3 s, then the same 6 s under the noise (clarity .1). Synthesized, nothing saved.
+ static const TCHAR* const GS=TEXT("Signal basis (EXT-02)");
+ E.AddFreeform(GS,TEXT("Signal basis: on / off (s47.signal.SharedBasis)"),TEXT("anywhere; 1 each card source its own rhythm, beat sound and deviation, live, on the trace and on tape, 0 as before"),[this]
+ {
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.SharedBasis"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
+  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
+  Tell(true,To?TEXT("s47.signal.SharedBasis 1: each card source beats its own rhythm and colours its extra ticks; poor reception hides it. Reopen the receiver's pages to redraw."):TEXT("s47.signal.SharedBasis 0: the pulsar's bare pulse and the plain ticks, as before."),6);
+ });
+ E.AddFreeform(GS,TEXT("Hear the four sources: clear, then under the noise"),TEXT("anywhere; 3C 286, the pulsar, HI strip 12 and Virgo A, each 6 s clear with an extra tick at 3 s, then 6 s poor; 48 s in all"),[this]
+ {
+  if(!M||!IsValid(M->Audio)){Tell(false,TEXT("no sound"));return;}
+  US47Audio* A=M->Audio;
+  for(int32 S=0;S<S47SignalBasis::Count;++S)for(int32 Pass=0;Pass<2;++Pass)
+  {
+   const double Start=S*12.+Pass*6.;const float C=Pass?.1f:1.f;
+   S47SignalBasis::Sounds(S,0.,6.,6.,C,[A,Start](const S47SignalBasis::FSound& X){A->Beep(X.Hz,X.Len,X.Gain,float(Start+X.At),X.Wave);});
+   S47SignalBasis::Tick(S,C,[A,Start](const S47SignalBasis::FSound& X){A->Beep(X.Hz,X.Len,X.Gain,float(Start+3.+X.At),X.Wave);});
+  }
+  FString Said;
+  for(int32 S=0;S<S47SignalBasis::Count;++S)Said+=FString::Printf(TEXT("%d %s: %s. "),S+1,FS47Observing::Runs()[S].Source,*S47SignalBasis::Words(S,1.f,true));
+  Tell(true,TEXT("Each 6 s clear, then 6 s under the noise. ")+Said,14);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal basis: the four sources scheduled, 48 s: %s"),*Said);
  });
 }

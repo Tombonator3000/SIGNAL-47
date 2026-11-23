@@ -45,8 +45,6 @@
 #include "S47UfoVisualTest.h"
 #include "S47ArrayOrbsTest.h"
 #include "S47SiegeTest.h"
-#include "S47Horror.h"
-#include "S47Observing.h"
 #include "S47DevEvents.h"
 #include "S47Rhythm.h"
 #include "S47Evening.h"
@@ -124,7 +122,7 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 
 bool US47Main::ModalOpen() const { return UI && UI->Modal(); }
 
-bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
+bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
 
 void US47Main::RequestAutosave(bool bMilestone)
 {
@@ -150,8 +148,6 @@ void US47Main::Step(double Dt)
 	S47Thoughts::Step(this, Dt); S47LocationCards::Step(this, Dt); // UI-20261112 (Tom): the thoughts that wait and 02:00; the location card of a place just come to
 	if (!bFree && Evening) Evening->Step(Dt);
 	if (Office) Office->Step(Dt); // Doors, drawers and room visibility also update in Freeform.
-	if (!bFree && Observing) Observing->Step(Dt);
-	if (!bFree && Horror) Horror->Step(Dt);
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
@@ -181,22 +177,14 @@ void US47Main::Step(double Dt)
 		if (bFree) Substation->StepVisuals(Dt); // Shared site feedback, without advancing authored T01/T02.
 		else Substation->Step(Dt);
 	}
- // Opt-in live contract tests must also observe legacy restores with Evening disabled.
- if (Evening) Evening->ControlServiceTest(Dt);
- if (Evening) Evening->ControlServiceDriveTest(Dt);
 	if (!bFree && Mode == EMode::Play && Anomaly) Anomaly->Step(Dt);
 	if (!bFree && Mode == EMode::Play && AnomalyWorld) AnomalyWorld->Step(Dt);
 	const bool bOpening = Evening && Evening->Opening();
 	// main.ts, after game.update: the walk gap to STATION 01 from chapter three, the old road's barricades
 	// open from chapter five's road (World.setStoryPlaces)
 	if (bFree && Mode == EMode::Play && World) World->SetStoryPlaces(true, true);
-	if (!bFree && Mode == EMode::Play && World && Story)
-	{
-		const bool bRoad = false; // (chapter five's road; the chapters are gone, G2-20261119)
-		// (game.at: the chapter the story is in, by its key)
-		auto At = [this](const TCHAR* Ch) { const FString K = Story->ChapterKey; return K.StartsWith(TEXT("ch")) && FCString::Atoi(*K.Mid(2)) >= FCString::Atoi(Ch + 2); };
-		World->SetStoryPlaces(At(TEXT("ch3")), At(TEXT("ch6")) || bRoad);
-	}
+	// (the old Story night: both shut, as they opened in chapters three and six; STORY-OUT-20261123)
+	if (!bFree && Mode == EMode::Play && World && Story) World->SetStoryPlaces(false, false);
 	if (Mode == EMode::End)
 	{
 		if (TownLayer) TownLayer->Leave(true);

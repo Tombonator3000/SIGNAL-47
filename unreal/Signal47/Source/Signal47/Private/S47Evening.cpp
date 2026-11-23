@@ -2,8 +2,6 @@
 #include "S47EveningVisual.h"
 #include "S47Takeaway.h"
 #include "S47Substation.h"
-#include "S47Horror.h"
-#include "S47Observing.h"
 #include "S47Anomaly.h"
 #include "S47Office.h"
 #include "S47Main.h"
@@ -20,7 +18,6 @@
 #include "S47Radio.h"
 #include "S47Score.h"
 #include "S47RecordedDialogue.h"
-#include "S47Chapter.h"
 #include "S47Timeline.h"
 #include "Misc/CommandLine.h"
 
@@ -195,8 +192,6 @@ void FS47Evening::NightStep()
  if (M->ModalOpen() || M->Story->IsCinematic()) return;
  if (!bFeederFailed)
  {
-  if (M->Horror && M->Horror->BaselineChecked()) M->Story->AdvanceClockTo(S47Timeline::Calibration, TEXT("receiver reference complete"));
-  if (M->Observing && M->Observing->Done()) M->Story->AdvanceClockTo(-3600, TEXT("evening schedule filed / north-window round"));
   return;
  }
  if (FeederOutage() && !bFeederCallAnswered && M->World->Area == TEXT("saro") && !bRing && M->T >= RingAt)
@@ -321,19 +316,18 @@ void FS47Evening::Begin(const S47J::FObj& Saved, bool bPastOpening)
 void FS47Evening::Context()
 {
  if (!bEnabled || !M->Story) return;
- const FString K = M->Story->ChapterKey;
- auto State = [&](const TCHAR* Ch) { const US47Chapter* C = M->Story->Chapter(Ch); return C && M->Story->Begun.Contains(Ch) ? C->SaveState() : S47J::FObj(); };
  Pack.SetExternal(TEXT("ctx_signal_present"),M->Story->bResidualVisible && M->Story->bEveningTimeline);
- Pack.SetExternal(TEXT("ctx_archive_open"),M->Story->Begun.Contains(TEXT("ch2")));
- Pack.SetExternal(TEXT("ctx_nora_contacted"),S47J::Bool(State(TEXT("ch4")),TEXT("greeted")));
- Pack.SetExternal(TEXT("ctx_all_night_active"),K == TEXT("ch5"));
+ // (chapters two, four and five set these; they went in G2-20261119, STORY-OUT-20261123)
+ Pack.SetExternal(TEXT("ctx_archive_open"),false);
+ Pack.SetExternal(TEXT("ctx_nora_contacted"),false);
+ Pack.SetExternal(TEXT("ctx_all_night_active"),false);
  Pack.SetExternal(TEXT("ctx_power_available"),M->Story->bPowered && !M->Story->bDark);
  Pack.SetExternal(TEXT("ctx_room_quiet"),!M->ModalOpen() && !M->Story->IsCinematic());
- Pack.SetExternal(TEXT("ctx_map_solved"),S47J::Bool(State(TEXT("ch5")),TEXT("p13")));
+ Pack.SetExternal(TEXT("ctx_map_solved"),false);
  // Transformer ctx_* remain false until its actual world controller supplies the results.
  if (!Opening() && !Pack.CurrentScene())
  {
-  Pack.SetPhase(K==TEXT("ch5")||K==TEXT("ch6")?TEXT("all_night"):K==TEXT("ch3")||K==TEXT("ch4")?TEXT("field"):K==TEXT("ch2")?TEXT("archive"):M->Story->bResidualVisible?TEXT("signal"):TEXT("early_shift"));
+  Pack.SetPhase(M->Story->bResidualVisible?TEXT("signal"):TEXT("early_shift")); // (all_night, field and archive were the chapters')
  }
 }
 void FS47Evening::BeginInvestigation(const S47J::FObj& Saved)
@@ -664,11 +658,9 @@ void FS47Evening::Step(double Dt)
  if (bResumeRequested && !M->ModalOpen() && !M->World->bBusy) { bResumeRequested=false; ShowDialogue(); }
 
  Context(); NightStep();
- // SC02's active meeting at Caliche owns the objective line until contact is broken.
- if (M->Horror && M->Horror->SC02Meeting()) {}
- else if (ServicePending() && !M->World->bDriving) M->UI->Objective(ServiceObjective());
+ if (ServicePending() && !M->World->bDriving) M->UI->Objective(ServiceObjective());
  else if (NightSequence() && bFeederRestored && M->World->Area == TEXT("saro") && !M->World->bDriving &&
-          (!M->Horror || !M->Horror->HasTasks()) && M->Story->Phase() == ES47Phase::Residual)
+          M->Story->Phase() == ES47Phase::Residual)
   M->UI->Objective(TEXT("CONTROL ROOM // TRACK THE UNLOGGED RESIDUAL NEAR 1420.4 MHz"));
  else if (bEnabled && bServiceRoute && bServiceFiled && M->Story->bEveningTimeline && !M->World->bDriving)
  {
@@ -694,10 +686,7 @@ void FS47Evening::Step(double Dt)
  Visual->Tick(Commute()||M->World->PersonalTransport(),M->World->bDriving,Carrier,Pack.Flag(TEXT("intro_arrived")),Pack.Flag(TEXT("food_bought")),Pack.Flag(TEXT("food_taken")),Pack.Flag(TEXT("food_eaten")),Pack.CurrentScene() && Pack.CurrentScene()->Id==TEXT("I08_WATER"),Pack.Flag(TEXT("arrival_order_burger")));
  if (!TestMode.IsEmpty() && !M->World->bBusy) { const FString Mode=TestMode; TestMode.Empty(); BootstrapTest(Mode); }
  if (bDialogueOpen && !M->ModalOpen()) bDialogueOpen=false;
- ControlTest(Dt);
  Takeaway->Step(Dt);
- ControlEntranceTest(Dt);
- ControlNightSequenceTest(Dt);
 }
 S47J::FObj FS47Evening::Save() const
 {

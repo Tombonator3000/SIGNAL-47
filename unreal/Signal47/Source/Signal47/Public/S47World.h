@@ -117,7 +117,6 @@ public:
 	 *  the truck's warning on B: story/truckOnB.ts, truckTaken.ts); the way out offered with Q (in that
 	 *  warning, and chapter six's door); held at the wheel on waking (the key not offered). */
 	TFunction<bool()> CabStay, CabRunOffered, CabHeld;
-	TFunction<bool()> CabWantsKey; // main.ts: ch6.wantsKey, after trouble.wantsKey
 	/** FATIGUE-COFFEE-20261114: a second choice in the cab (the alt key, its prompt's second slot) when nothing of the night has it:
 	 *  Freeform's thermos (FS47Fatigue). Empty label: nothing offered. CabSecondUse: true when it took the press. */
 	TFunction<FString()> CabSecondLabel;

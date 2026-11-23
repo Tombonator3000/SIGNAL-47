@@ -14,6 +14,9 @@
 #include "NiagaraComponent.h"
 #include "S47Abduction.h"
 #include "S47AlienInPlay.h"
+#include "S47TallOne.h"
+#include "S47PaleOne.h"
+#include "S47SmallOne.h"
 #include "S47Dossier.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
@@ -1646,7 +1649,16 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   S.bCover=true;S.CoverDist=Off.Size();S.CoverHeading=FMath::Atan2(Off.Y,Off.X);
  }
  // ALIEN-AI-RISK-20261120: what it may go on (S47AlienAI::Observed); S itself stays the owner's true reading, for the body's own rules
- const S47AlienAI::FIntent I=S47AlienAI::Think(B.Brain,B.Kind,S47AlienAI::Observed(B.Known,B.Kind,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use),Use,Dt);
+ // ALIEN-OWNER-20261123: the Tall One is its one decision owner's (FS47TallOne: the same brain through the same Observed, INVASION's
+ // true reading the named exception there too); s47.alien.TallOwner 0: called here, as before (the same answers). The Pale One and the
+ // small one the same (FS47PaleOne, FS47SmallOne; s47.alien.PaleOwner 0, s47.alien.SmallOwner 0: called here).
+ const S47AlienAI::FIntent I=B.Kind==EKind::Tall&&FS47TallOne::On()
+  ?FS47TallOne::Think(B.Brain,B.Known,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
+  :FS47PaleOne::Owns(B.Kind)&&FS47PaleOne::On()
+  ?FS47PaleOne::Think(B.Brain,B.Known,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
+  :FS47SmallOne::Owns(B.Kind)&&FS47SmallOne::On()
+  ?FS47SmallOne::Think(B.Brain,B.Known,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
+  :S47AlienAI::Think(B.Brain,B.Kind,S47AlienAI::Observed(B.Known,B.Kind,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use),Use,Dt);
  B.Intent=I;
  // INVASION-VOICES-20261116: it has seen the player (fully aware): its voice, once, from where it stands
  if(Voices&&!bWatching&&!B.bVoiced&&B.Brain.Aware>=.9&&Round.Phase==EPhase::Fight)

@@ -365,8 +365,6 @@ bool FS47HighwayUfo::CanStart(bool Forced)const
  if(M->IsFreeform())
  {if(!M->Freeform||!M->Freeform->Active()||(M->Freeform->Director&&M->Freeform->Director->Busy()))return false;}
  else if(M->OneAtATime())return false;
- // The finale and authored car encounter never borrow this highway event.
- if(!M->IsFreeform()&&M->Story&&M->Story->ChapterKey==TEXT("ch6"))return false;
  const double Along=-FMath::Cos(D->Heading);const double Way=Along>=0?1:-1;
  if(Forced)return RoomAhead(P.Z,Way);
  double Hour=FMath::Fmod(Clock(),86400.)/3600.;if(Hour<0)Hour+=24;

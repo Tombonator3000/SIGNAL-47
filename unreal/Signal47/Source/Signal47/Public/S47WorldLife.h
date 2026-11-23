@@ -104,7 +104,4 @@ private:
 	FVector CamPos() const;
 	FVector CamDir() const;
 	void TestFlags(double Dt);
-	/** -S47MeteorPassageContract: stepped after the sky's clock each frame (S47MeteorPassageTest.cpp). */
-	TFunction<void(double)> PassageTest;
-	TFunction<void(double)> MakePassageContract();
 };

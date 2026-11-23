@@ -65,11 +65,10 @@ public:
  // Stable early-shift checkpoint: before the timed survey starts.
  TSharedPtr<class FJsonObject> SaveRoutine() const;
  void RestoreRoutine(const TSharedPtr<class FJsonObject>& Saved);
- static FS47Doc RestorePrintout(const TSharedPtr<class FJsonObject>& SavedNs, double FallbackClock, bool bSavedCase);
  static bool TimelineSelfTest(TArray<FString>& Out);
  double TimelineTime(double Legacy) const;
  FString TimelineText(const FString& Text) const { return S47Timeline::ResidualText(Text, bEveningTimeline); }
-	virtual void Reset() override { ResetAll(); } // Prologue.reset: back to the start of the night, every chapter with it
+	virtual void Reset() override { ResetAll(); } // Prologue.reset: back to the start of the night
 	// Jump straight to a beat, as the web version's Continue and tests do: shift, residual,
 	// locked, printed, countdown, event.
 	void Jump(const FString& Target);
@@ -119,11 +118,11 @@ public:
 	float CrtGlitch = 0.f;
 	FString SurveyModeText() const;
 
-	// ---------- the chapters' host (Prologue.ts as ChapterHost) ----------
+	// ---------- the shared host (was Prologue.ts as ChapterHost; the chapters went in G2-20261119) ----------
 	// game time (gt) runs while nothing is open and nothing holds it; the clock is the night's
 	void After(double Seconds, TFunction<void()> Fn, const FString& Tag = FString()); // on game time
 	void Cancel(const FString& Tag);
-	void ClearTimers() { Timers.Empty(); } // beginChapterN: this.timers = [] (nothing from before may fire inside the chapter)
+	void ClearTimers() { Timers.Empty(); } // nothing from before may fire after a restore
 	void Note(const FString& S);           // the notebook, once
 	void AddDoc(const FS47Doc& Doc);       // a paper filed (replaces one with the same id)
 	TArray<FS47Doc>& DocsMutable() { return DocsList; }
@@ -133,35 +132,15 @@ public:
 	void SetClock(double Sec) { ClockSec = Sec; }
 	void BeginFreeform(const TSharedPtr<FJsonObject>& Routine);
 	void AimArray(double Az, double El, double Slew) { PointDishes(Az, El, Slew); }
-	// The console's card: the evening observing run while one is scheduled (S47Observing), else the stage's.
+	// The console's card: Freeform's job's while one is selected, else the stage's.
 	const FS47Profile& ConsoleProfile() const;
 	double ConsoleQuality() const { return Rx.Quality(ConsoleProfile()); }
 	void SetCinematic(bool bOn) { bCinematic = bOn; }
-	// the chapters, stepped after the prologue's own beat (Prologue.update: ch1.update runs in
-	// every chapter, the others in their own). ChapterKey is 'prologue' until the first begins.
-	UPROPERTY() TArray<TObjectPtr<class US47Chapter>> Chapters;
+	// 'prologue' (the old Story night, still started by developer test runs) or 'freeform'. STORY-OUT-20261123: the
+	// chapters' host (US47Chapter, BeginChapter, the chapter card, the chapters' jumps and saved case) is gone with them.
 	FString ChapterKey = TEXT("prologue");
-	TSet<FString> Begun; // the chapters begun since the night started (a chapter's `started`: part of the saved case)
-	class US47Chapter* Chapter(const FString& Key) const;
-	// the chapter in play from now on (beginChapterN): the others stop leading
-	void BeginChapter(const FString& Key, const TSharedPtr<class FJsonObject>& Saved = nullptr);
-	// main.ts chapterBreak: fade, the next chapter begins behind the black, the card, then back
-	struct FBreak { FString Closed, Recap, Next, Title; TFunction<void()> Begin; };
-	void ChapterBreak(const FBreak& B);
-	TFunction<void(const FBreak&)> OnChapterCard; // the card itself (ui.chapterCard), when the UI has one
-	// chapterBreak's finish, from 6.4 s on: false while the card's narration still holds the break (asked
-	// again a tenth of a second later); true once the card may go, and it has taken it away. Unset: it goes.
-	TFunction<bool()> ChapterCardDone;
-	// Prologue.ts jump('chapterN'): each chapter registers how to start at it (jumpChapterN)
-	TMap<FString, TFunction<void()>> Jumps;
-	// Prologue.ts afterPrologue(saved): the night as the prologue left it (or as saved)
-	void AfterPrologue(const TSharedPtr<class FJsonObject>& Saved);
 	double EventClockSec() const { return EventClock; }
-	// the saved case (story/state.ts SavedCase) the chapters restore from, when there is one
-	TFunction<TSharedPtr<class FJsonObject>()> LoadCase;
-	TFunction<void(const FString&)> OnCheckpoint; // Prologue.onCheckpoint: 'chapter1' ... (autosave)
-	// Prologue.doorChanged: a door opened or closed; every chapter hears it
-	void DoorChanged(const FString& Id, bool bOpen);
+	TFunction<void(const FString&)> OnCheckpoint; // Prologue.onCheckpoint: 'residual', 'nightService' (autosave)
 
 	// ---------- SARO's own (story/saroDark.ts, story/arrayBack.ts, story/dishesFollow.ts) ----------
 	/** A line in the console log from outside the story, at its own time (unset: now), in the

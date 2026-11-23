@@ -1,4 +1,5 @@
 #include "S47RoswellGroup.h"
+#include "S47SmallOne.h"
 #include "S47Noise.h"
 #include "S47RoswellWorld.h"
 #include "S47RoswellMotion.h"
@@ -315,7 +316,8 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   if (P->HoldId==INDEX_NONE || P->HoldId==A.Id) { In.HoldLook=P->HoldLook; In.HoldBack=P->HoldBack; In.bHoldHeard=P->bHoldHeard; }
   In.bStareFreeze=bStare;
   W.FreeFrom=MoveTemp(A.FreeFrom); // PLAY-31-19: lent for this tick (FS47RoswellBrain::FreeStep), and taken back
-  A.Brain.Tick(Dt,In,W);
+  // ALIEN-OWNER-20261123 (S47SmallOne.h): the small one's one decision owner, its Roswell role (the same step); s47.alien.SmallOwner 0: here
+  if (FS47SmallOne::On()) FS47SmallOne::Tick(A.Brain,Dt,In,W); else A.Brain.Tick(Dt,In,W);
   A.FreeFrom=MoveTemp(W.FreeFrom);
   if (A.Brain.Freezes!=A.LoggedFreezes)
   {
@@ -409,7 +411,7 @@ TArray<FS47RoswellGroup::FView> FS47RoswellGroup::Views() const
  for (const auto& A:P->Actors) if (A->bActive)
   Out.Add({A->Id,A->Brain.Mode,A->Brain.State,A->Brain.Pos,A->Brain.Eye(),A->Brain.DistanceTravelled,A->Brain.Age,
    A->Brain.Velocity.Size(),A->Brain.Crouch,A->bRoof,A->Body && A->Body->Rendered(),A->Contacts,A->Foley.Played(),
-   A->Brain.LastKnownPlayer,A->Brain.bHasPlayerMemory,A->Brain.GaveUps});
+   A->Brain.LastKnownPlayer,A->Brain.bHasPlayerMemory,A->Brain.GaveUps,A->Brain.bSeesPlayer});
  return Out;
 }
 

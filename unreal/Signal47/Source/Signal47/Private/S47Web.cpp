@@ -10,7 +10,6 @@
 #include "S47Glimpses.h"
 #include "S47UI.h"
 #include "S47Audio.h"
-#include "S47Observing.h"
 #include "Components/BoxComponent.h"
 #include "S47RadioWoman.h"
 #include "S47RadioWomanContract.h"
@@ -1644,17 +1643,6 @@ AS47Web::FDoor* AS47Web::DoorByItem(const FString& ItemId) { return Doors.FindBy
 const AS47Web::FDoor* AS47Web::DoorByItem(const FString& ItemId) const { return Doors.FindByPredicate([&](const FDoor& D) { return D.Inter == ItemId; }); }
 bool AS47Web::IsDoor(const FString& ItemId) const { return DoorByItem(ItemId) != nullptr; }
 bool AS47Web::IsDoorOpen(const FString& ItemId) const { const FDoor* D = DoorByItem(ItemId); return D && D->bOpen; }
-bool AS47Web::IsDoorPickProxy(const UPrimitiveComponent* Part) const
-{
-	const int32 N = NodeOf(Part);
-	return N >= 0 && Doors.ContainsByPredicate([N](const FDoor& D) { return D.Proxy == N; });
-}
-bool AS47Web::IsDoorLeafSwinging(const UPrimitiveComponent* Part) const
-{
-	for (int32 N = NodeOf(Part); Nodes.IsValidIndex(N); N = Nodes[N].Parent)
-		for (const FDoor& D : Doors) if (D.T0 >= 0 && D.MovedNodes.Contains(N)) return true;
-	return false;
-}
 FString AS47Web::DoorLabel(const FString& ItemId) const
 {
 	const FDoor* D = DoorByItem(ItemId);
@@ -1869,7 +1857,7 @@ void AS47Web::Tick(float Dt)
 	// dishes slew (Dish.update). Read the current UI hold as well as the work tick
 	// cache: a document can open later in the gameplay tick, before this actor ticks.
 	const US47Main* Main = US47Main::Get(this);
-	const bool bWorkHold = bWorkMotionPaused || (Main && Main->IsFreeform() && Main->Freeform && Main->Freeform->ArrayMotionHeld()) || (Main && Main->Observing && Main->Observing->ArrayMotionHeld());
+	const bool bWorkHold = bWorkMotionPaused || (Main && Main->IsFreeform() && Main->Freeform && Main->Freeform->ArrayMotionHeld());
 	bool bMoved = false;
 	for (FDish& D : Dishes)
 	{

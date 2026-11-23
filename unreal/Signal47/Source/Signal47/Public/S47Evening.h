@@ -51,11 +51,6 @@ public:
  void Parked(const FString& Place);
  void ShowDialogue();
  void BootstrapTest(const FString& Mode);
- void ControlTest(double Dt);
- void ControlEntranceTest(double Dt);
- void ControlServiceTest(double Dt);
- void ControlServiceDriveTest(double Dt);
- void ControlNightSequenceTest(double Dt);
  S47J::FObj Save() const;
  FS47EveningPack Pack;
  // The diner waitress speaking now: take id and seconds into it on the audio clock.
@@ -63,14 +58,6 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M = nullptr;
- struct FEntranceTest;
- TSharedPtr<FEntranceTest> EntranceTest;
- struct FServiceTest;
- struct FServiceDriveTest;
- struct FNightSequenceTest;
- TSharedPtr<FNightSequenceTest> NightSequenceTest;
- TSharedPtr<FServiceTest> ServiceTest;
- TSharedPtr<FServiceDriveTest> ServiceDriveTest;
  FS47EveningPack RadioPack;
  TUniquePtr<FS47EveningVisual> Visual;
  TUniquePtr<FS47Takeaway> Takeaway;
@@ -92,16 +79,6 @@ private:
  double VoiceStartedAt = 0, RadioStartedAt = 0;
  double RadioHold = 0, RadioRest = 0, MusicPosition = 0, RingAt = 0;
  FString SpokenLine, RadioSpokenLine, TestMode;
- bool bRouteInitialized = false, bRouteFailed = false, bRouteDone = false, bRouteArrived = false, bRoutePaidRestored = false, bRouteOrderShot = false;
- int32 RouteStage = 0, RouteWalkIndex = 0, RouteArrivalCount = 0;
- double RouteElapsed = 0, RouteHold = 0, RouteStageElapsed = 0, RouteDistance = 0, RouteLastClock = 0;
- FVector RouteLastPos = FVector::ZeroVector;
- FString RouteName, RouteShots, RouteLastLeg;
- TArray<FVector> RouteWalk;
- bool bRouteAudio = false, bRouteAudioPauseChecked = false, bRouteAudioRadioInterrupted = false, bRouteAudioRadioLevels = false;
- FString RouteAudioObservedLine;
- TSet<FString> RouteAudioPlayedLines;
- double RouteAudioLineStart = 0, RouteAudioPauseAt = -1, RouteAudioPauseClock = 0;
  void Context();
  void Refile();
  void Changed();
