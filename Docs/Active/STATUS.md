@@ -15,7 +15,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 - **Rom og rekvisitter:** plakater og pynt i flere rom (ROOM-DECOR), 38 gjenbrukte rekvisitter plassert (PROPS-REUSE), utstyrsmodellene (lykt, kopp, sigarettsett, lyskaster) importert.
 - **Skråninger:** bilen graver seg ned i bratt løst terreng, og til fots går det seinere og du kan skli (`s47.walk.SlopeFeel`). Skriptet for bakkematerialet ved gården er rettet (kompilerer), men materialet er ikke lagt inn igjen ennå.
 - Første bygg krasjet i selvtesten: en header ble flettet inn mens et bygg kompilerte, og én fil ble bygget med gammel størrelse på en struktur. Rent bygg rettet det; ingen kodefeil. Kirkegårdens skiltprøve rettet.
-- Prøver før gate: selvtest 0 feil, «Natt én» 163/163, romvesener i spill 4/4, skolegården 20/20, redningsreisen 83/83. Full gate PASS, pakke installert. Ikke spilt av menneske.
+- Prøver før gate: på det rene bygget selvtest 0 feil og redningsreisen 83/83; «Natt én» 163/163, romvesener i spill 4/4 og skolegården 20/20 kjørte på det første bygget. Full gate PASS, pakke installert. Ikke spilt av menneske.
 
 ## Installert 23. november kl. 03:22 (d182), versjon 0.9.182
 
