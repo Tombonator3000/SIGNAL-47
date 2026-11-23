@@ -8,6 +8,7 @@
 #include "S47Look86.h"
 #include "S47Main.h"
 #include "S47SaroClip.h"
+#include "S47StationSeam.h"
 #include "S47StreetLamps.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -378,6 +379,18 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  { View(TEXT("diner"), 22, FVector2D(1.5, 2143), FVector(-5.2, 5.5, 2150), TEXT("One of Caliche's lamps close at night: a small glow at the bowl, a pool on the ground")); });
  E.AddFreeform(Group, TEXT("Caliche from the highway, day"), TEXT("11:00 on the highway south of Caliche"), [View]
  { View(TEXT("diner"), 11, FVector2D(4, 2005), FVector(-4, 6, 2120), TEXT("Main Street's lamps from the south by day: no glows")); });
+ // ---- WORLD-01 / SURVEY-01: STATION 01 and the route there, for a picture (road terms; the station's are turned a quarter round) ----
+ static const TCHAR* const StationGroup = TEXT("Station 01 (WORLD-01)");
+ E.AddFreeform(StationGroup, TEXT("Station 01: the gate, down the track"), TEXT("13:30 on the pad by the gate looking east down the track, where Tom's picture of 1 November had the black bands (S47StationSeam; s47.StationSeam 0 for the old trench)"), [View]
+ { View(TEXT("station01"), 13.5, FVector2D(-601.4, 536.75), FVector(-564.4, -1.2, 529.75), FString(TEXT("Down the track from the gate: the ground whole across it, no black band. ")) + S47StationSeam::Describe()); });
+ E.AddFreeform(StationGroup, TEXT("Station 01: leaving on the track"), TEXT("11:00 on the track 100 m out from the gate, looking east the way home: the road's piece of ground and the station's own land meet"), [View]
+ { View(TEXT("station01"), 11, FVector2D(-534.4, 527.55), FVector(-400, -1.0, 520), TEXT("The track east from STATION 01: the road's piece of ground, its verges, the land beside it")); });
+ E.AddFreeform(StationGroup, TEXT("Station 01: the north edge"), TEXT("11:00 north-east of the compound, looking along the north edge of the road's piece of ground (the trench there was 0.6 m deep)"), [View]
+ { View(TEXT("station01"), 11, FVector2D(-574.4, 592.75), FVector(-434.4, -1.4, 614.75), TEXT("Along the north edge of the track's ground: one surface, no dark line")); });
+ E.AddFreeform(StationGroup, TEXT("Station 01 from the track, arriving"), TEXT("11:00 on the track 150 m out (the road's area), looking at the station the way one drives in"), [View]
+ { View(TEXT("diner"), 11, FVector2D(-481.4, 518.85), FVector(-634.4, 1.0, 512.75), TEXT("STATION 01 from the track: the hut, the yard light, the land round it")); });
+ E.AddFreeform(StationGroup, TEXT("Station 01 at night, from the gate"), TEXT("23:00 on the pad by the gate, looking at the hut"), [View]
+ { View(TEXT("station01"), 23, FVector2D(-601.4, 536.75), FVector(-630.4, .2, 522.75), TEXT("The hut from the gate at night: its lamps, the dark round it")); });
  // CALICHE-REAL: every building shell's feet against the land, the list to the log; the picture is the worst corner, if one floats.
  E.AddFreeform(Group, TEXT("Caliche: buildings in the ground"), TEXT("11:00 on Main Street: each building's corners and edge middles against the ground outside them; the list goes to the log"), [this, Log]
  {
