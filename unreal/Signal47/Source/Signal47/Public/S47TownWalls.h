@@ -5,6 +5,7 @@
 
 class AS47Web;
 class UInstancedStaticMeshComponent;
+class UMaterialInterface;
 
 // PCG-CALICHE-20261123, the walls and fences tool (Docs/Design/World/PCG_Caliche/PLAN.md, stage S47TownMap::Walls). Every map wall's
 // polyline is cut at its corners and at its openings into straight runs, and each run into modules of the kind's length (adobe 2 m,
@@ -55,8 +56,13 @@ namespace S47TownKit
 	SIGNAL47_API FKitSurface SurfaceOf(const FS47MapStyle* S, const TCHAR* Key);
 	/** Boxes[From..] whose Module is one of Modules get Surface and FootY (and with bTint, Colour = Tint). Returns how many. */
 	SIGNAL47_API int32 Dress(TArray<FKitBox>& Boxes, int32 From, const TArray<FName>& Modules, const FKitSurface& Surface, double FootY, uint32 Tint = 0, bool bTint = false);
-	/** A colour a little apart per id (seven steps from 0.94 to 1.06 by the fixed seed): one tint for a whole wall or building. */
+	/** A colour a little apart per id by the fixed seed (seven steps of lightness from 0.94 to 1.06, five of warmth: red up to 4 %
+	 *  more or less, blue the other way): one tint for a whole wall or building. */
 	SIGNAL47_API uint32 IdTint(uint32 Colour, const FString& Id);
+	/** PCG-LOOK2-20261124: a surface's material for a code-made mesh (never an instanced one: the farm's world materials have no
+	 *  instanced shader), tinted so its maps' mean looks Colour, its splash band from FootCm (the foot's world height in cm). Null when
+	 *  the surface is unset or not in this build. */
+	SIGNAL47_API UMaterialInterface* SurfaceMaterial(AS47Web* Web, const FKitSurface& Surface, uint32 Colour, double FootCm);
 
 	/** A part that moves (a gate's or a door's leaf): drawn shut (Box, its along axis across the opening, from the hinge) or open
 	 *  (turned about the hinge so that its along axis is OpenDir), switched by SetOpen. */
