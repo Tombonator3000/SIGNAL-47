@@ -846,7 +846,8 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 				Fab23Steps(TEXT("fab23-cacti"), Aim, 25.f, Seen, [this, Verdict, Round, Fab23Report]
 				{
 					Fab23Report(TEXT("cacti"), false);
-					Tell(true, FString::Printf(TEXT("FAB 23 Nov: cactus medium 11 and the branch cactus round outcrop 5 (%d of them), now and as before; %s"), Round, **Verdict), 9);
+					Tell(true, FString::Printf(TEXT("FAB 23 Nov: %s round outcrop 5 (%d of them), now and as before; %s"),
+						S47Fab1123::Saguaro() ? TEXT("cactus medium 11 and the branch cactus (a saguaro: s47.look.Fab1123Saguaro 1)") : TEXT("cactus medium 11, no saguaro"), Round, **Verdict), 9);
 				});
 			});
 		});
