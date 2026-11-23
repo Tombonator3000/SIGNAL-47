@@ -268,6 +268,7 @@ namespace R6=S47Room6Reyes;
 
 bool FS47Predecessor::HasRoom6Key() const{return Seen.Contains(R6::KeyId());}
 bool FS47Predecessor::Room6Opened() const{return Seen.Contains(R6::OpenId());}
+bool FS47Predecessor::Room6Wakes(bool bDev) const{return Room6On()&&bBoundRoom6&&R6::BackOpen()&&(bDev||(HasRoom6Key()&&Room6Opened()));} // FF-FARM-MISSING-TIME-01
 
 FString FS47Predecessor::Room6WindowRecord(const FString& Clock,bool bOpened)
 {

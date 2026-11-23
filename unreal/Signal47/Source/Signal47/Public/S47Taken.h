@@ -76,8 +76,26 @@ public:
  FVector LightFrom() const{return From;}
  const FString& LastNote() const{return Note;}
  static const FS47TakenTerms& Terms(ES47Taker Who);
+ // FF-FARM-MISSING-TIME-01 (S47TakenWake.h: s47.taken.TownWake, WeekLength, WakeSound): an F10 line's own waking place in town (an
+ // S47TakenWake::EPlace) and the night it counts for the week (0: the game's), used at the next waking and let go.
+ TOptional<uint8> DevWake;
+ int32 DevNight=0;
+ // Where in town the last waking was, in the note's words; empty: where it always was (not in town, or as before).
+ const FString& WokeIn() const{return Woke;}
+ // Getting up off the ground after coming to in town (the view only).
+ bool Rising() const{return bRising;}
  static bool SelfTest(TArray<FString>& Lines);
 private:
+ FString Woke;
+ // FF-FARM-MISSING-TIME-01: coming to on the ground in town, as Apply found it (0 none, 1 on the side on a floor, 2 on the back among the
+ // graves), and the eye getting up from it after Finish: the walker's camera held for a few seconds, given back as it was.
+ uint8 RiseKind=0;
+ bool bRising=false,bRiseOnBack=false;
+ double RiseAge=0;
+ TFunction<bool(double,const FVector2D&,const FVector2D&,FS47View&)> RiseBefore;
+ TWeakObjectPtr<AS47Walker> RiseHooked;
+ void BeginRise();
+ void EndRise();
  US47Main* M=nullptr;
  EStage Now=EStage::None;
  ES47Taker Taker=ES47Taker::Roswell;

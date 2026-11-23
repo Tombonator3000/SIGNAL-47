@@ -8,6 +8,7 @@
 #include "S47TownLayer.h"
 #include "S47Herd.h"
 #include "S47Taken.h"
+#include "S47TakenWake.h"
 #include "S47Aftermath.h"
 #include "S47FieldRadio.h"
 #include "S47IndoorDread.h"
@@ -1597,8 +1598,9 @@ namespace
     const double Gone=(M->Freeform->Clock()-DreadClock)/60.;
     const double Moved=FVector2D::Distance(FVector2D(Feet.X,Feet.Z),FVector2D(DreadPos.X,DreadPos.Z));
     UE_LOG(LogTemp,Display,TEXT("S47: kinds: crab took them, %.0f minutes, moved %.0f m. %s"),Gone,Moved,*Tk.LastNote());
-    if(Gone<Terms.MinMinutes-3||Gone>Terms.MaxMinutes+12)return Fail(TEXT("the crab's hours are its own"));
-    if(Moved<Terms.WakeMin-1)return Fail(TEXT("the crab leaves them far from there"));
+    const double Span=S47TakenWake::LengthScale(ES47Taker::Crab,FS47FreeformSession::NightOf(DreadClock)); // FF-FARM-MISSING-TIME-01: the week's length (s47.taken.WeekLength)
+    if(Gone<Terms.MinMinutes*Span-3||Gone>Terms.MaxMinutes*Span+12)return Fail(TEXT("the crab's hours are its own"));
+    if(Moved<Terms.WakeMin-1&&Tk.WokeIn().IsEmpty())return Fail(TEXT("the crab leaves them far from there"));
     UE_LOG(LogTemp,Display,TEXT("S47: kinds PASS: tall from %.0f m, radio %.3f, %.3f, %.3f, %d crackles; small; crab"),FMath::Min(DreadFirst,58.),DreadLevels[0],DreadLevels[1],DreadLevels[2],M->FieldRadio->CrackleCount());
     FPlatformMisc::RequestExitWithStatus(false,0);return false;
    }
@@ -2525,10 +2527,12 @@ namespace
      const double Gone=(M->Freeform->Clock()-VisitClock)/60.;
      const double Moved=FVector(M->Player->Pos.X-TakenPos.X,0,M->Player->Pos.Z-TakenPos.Z).Size();
      UE_LOG(LogTemp,Display,TEXT("S47: taken: %.0f minutes gone, moved %.0f m, area %s. %s"),Gone,Moved,*M->Web->Area(),*Tk.LastNote());
-     if(Gone<T.MinMinutes-3||Gone>T.MaxMinutes+12)return Fail(TEXT("the time gone must be within this taker's terms"));
+     const double Span=S47TakenWake::LengthScale(TakenKind==1?ES47Taker::Crab:TakenKind==2?ES47Taker::Tall:ES47Taker::Roswell,FS47FreeformSession::NightOf(VisitClock)); // FF-FARM-MISSING-TIME-01: the week's length
+     if(Gone<T.MinMinutes*Span-3||Gone>T.MaxMinutes*Span+12)return Fail(TEXT("the time gone must be within this taker's terms"));
      if(T.bHome&&FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(9.2,1.2))>2)return Fail(TEXT("the tall one must leave them at SARO"));
-     if(T.WakeMax>0&&Moved<T.WakeMin-1)return Fail(TEXT("the crab must leave them away from the place"));
-     if(!T.bHome&&T.WakeMax==0&&Moved>4)return Fail(TEXT("the small ones must leave them where they stood"));
+     // (FF-FARM-MISSING-TIME-01: taken in Caliche they may come to elsewhere in town, s47.taken.TownWake: WokeIn says where)
+     if(T.WakeMax>0&&Moved<T.WakeMin-1&&Tk.WokeIn().IsEmpty())return Fail(TEXT("the crab must leave them away from the place"));
+     if(!T.bHome&&T.WakeMax==0&&Moved>4&&Tk.WokeIn().IsEmpty())return Fail(TEXT("the small ones must leave them where they stood"));
      if(M->Player->CameraOverride&&Tk.Busy())return Fail(TEXT("the camera must be given back"));
      TakenAt=Elapsed;Stage=153;return true;
     }

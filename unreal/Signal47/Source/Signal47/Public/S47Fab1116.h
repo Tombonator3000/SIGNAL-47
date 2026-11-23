@@ -51,5 +51,10 @@ namespace S47Fab1116
  SIGNAL47_API TArray<FRoadDecal> RoadDecalPlan(double Z0, double Z1);
  // Patches and oil on a lot (pure): X along the frontage, Z out to the road, metres from its centre, within the half sizes.
  SIGNAL47_API TArray<FRoadDecal> LotRepairPlan(double HalfAlong, double HalfOut, uint32 Seed);
+ // ROAD-EDGE-20261107-02 (s47.look.RoadEdge2, S47RoadEdge): the decals of a plan made elsewhere (gravel where cars pull off the
+ // highway and where a dirt road comes in, oil where a car stands), under Parent, on the highway's top (its shoulder and verge too).
+ // Kind as RoadDecalPlan's: 0 oil, 1 large oil, 2 patch, 3 debris. Laid hidden and added to Out for the caller to show; ShowRoadDecals
+ // leaves them alone. The number laid: 0 without the Megascans decals.
+ SIGNAL47_API int32 LayRoadDecals(AS47Web* W, int32 Parent, const TArray<FRoadDecal>& Plan, TArray<TWeakObjectPtr<UDecalComponent>>& Out);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
