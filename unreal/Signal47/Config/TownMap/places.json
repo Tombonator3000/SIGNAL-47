@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "The places S47TownMap::BeginAll builds when s47.townmap.Enable is 1 (each also behind s47.townmap.Place.<place>). caliche is not listed: Caliche stays as S47TownSites builds it until its export gives the same town.",
+  "places": ["mesa_hamlet"]
+}

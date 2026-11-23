@@ -60,6 +60,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Text/STextBlock.h"
+#include "S47TownMapDev.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47DevFreeform,Log,All);
 
@@ -1921,6 +1922,16 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddOmens(E);
  AddMapLog(E);
  AddTown(E);
+ S47TownMapDev::Add(E, M); // PCG-CALICHE-20261123: F10 "Town map (M4)"
+ S47TownMapDev::SetStager([this](const FVector2D& Eye,const FVector2D& Look,TFunction<void()> Then)
+ {
+  // The road's land is walked in the diner's area: stand at the shot's road-local eye, facing its look point.
+  const FVector Origin=S47Legs::ORIGINS(TEXT("diner"));
+  FStage Stage;Stage.Area=TEXT("diner");
+  Stage.Where=[Eye,Origin]{return FVector2D(Origin.X+Eye.X,Origin.Z+Eye.Y);};
+  const FVector2D D=(Look-Eye).GetSafeNormal();Stage.Yaw=FMath::Atan2(-D.X,-D.Y);Stage.Pitch=-.04;
+  Go(Stage,MoveTemp(Then));
+ });
  AddWeather(E);
  AddPhysics(E);
  AddLooks(E);

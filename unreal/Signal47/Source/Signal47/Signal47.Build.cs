@@ -22,6 +22,7 @@ public class Signal47 : ModuleRules
 		RuntimeDependencies.Add("$(ProjectDir)/Config/Props/*.json", StagedFileType.UFS);
 		// TOWN-REMODEL-20261118: the rebuilt town buildings' contracts (S47TownRemodel.h)
 		RuntimeDependencies.Add("$(ProjectDir)/Config/TownRemodel/*.json", StagedFileType.UFS);
+		RuntimeDependencies.Add("$(ProjectDir)/Config/TownMap/*.json", StagedFileType.UFS); // PCG-CALICHE-20261123: the town maps and styles (S47TownMap), read only when s47.townmap.Enable is 1
 		RuntimeDependencies.Add("$(ProjectDir)/Content/Free/*.json", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Content/Ledger/*.jpg", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Content/RadioArray/Station/*.json", StagedFileType.UFS);

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "place": "mesa_hamlet",
+  "name": "Ladera",
+  "area": "road",
+  "note": "PCG-CALICHE-20261123 M4: Ladera, a fictional slope hamlet in the bay under the south-east mesa (road-local metres, x east, z south). Hand-drawn, no real place data. It stands about 380 m east of the highway, 440 m from the haul pull-off (18, 2650), 590 m from Caliche's school and 250 m from the open-land point far_south (300, 3000); the bay floor is near the land's height, the slope rises north-east to the mesa face at x 570+. Three terraces: the church plaza on the bay floor, the garden bench to the north-west (about 3 m up), and the hermitage perch on the mesa shoulder (about 22 m up), reached by the long stair st_upper (about 23 degrees, landings every 12 steps). One gravel road winds in from the highway's east shoulder at z 2590 (inside the drive's south end, z 2700) and ends at the plaza's west edge, where the plaza (about 0.4 m over the road, more than a foot can step and the terrace edge holds) is reached by the short wide stair st_plaza; the bench by st_mid from the road. Built only with s47.townmap.Enable 1 and s47.townmap.Place.mesa_hamlet 1.",
+  "bounds": [[338, 2625], [560, 2765]],
+  "roads": [
+    {"id": "main", "kind": "gravel", "width": 4.5, "shoulder": 1.0, "curb": 0.0, "joins": "highway", "smooth": true,
+     "points": [[9, 2590], [40, 2594], [90, 2610], [150, 2602], [210, 2622], [260, 2645], [300, 2668], [330, 2690],
+                [360, 2700], [390, 2708], [420, 2714], [452, 2724]]}
+  ],
+  "lots": [
+    {"id": "lot_well", "polygon": [[395, 2722], [440, 2722], [440, 2752], [395, 2752]], "surface": "packed", "road": "main"},
+    {"id": "lot_threshing", "polygon": [[340, 2712], [372, 2716], [370, 2740], [338, 2736]], "surface": "garden", "road": "main"}
+  ],
+  "terraces": [
+    {"id": "t_plaza", "polygon": [[455, 2714], [506, 2714], [506, 2752], [455, 2752]], "top": "auto", "wall": "adobe", "rail": false},
+    {"id": "t_mid",   "polygon": [[400, 2640], [450, 2640], [450, 2680], [400, 2680]], "top": "auto", "wall": "stone", "rail": false},
+    {"id": "t_upper", "polygon": [[532, 2664], [550, 2664], [550, 2678], [532, 2678]], "top": "auto", "wall": "stone", "rail": true}
+  ],
+  "stairs": [
+    {"id": "st_plaza", "from": [452, 2724], "to": [455.6, 2724], "width": 2.4, "from_on": "main",  "to_on": "t_plaza"},
+    {"id": "st_mid",   "from": [430, 2714], "to": [430, 2680], "width": 1.6, "from_on": "main",    "to_on": "t_mid"},
+    {"id": "st_upper", "from": [500, 2714], "to": [540, 2678], "width": 1.4, "from_on": "t_plaza", "to_on": "t_upper"}
+  ],
+  "walls": [
+    {"id": "w_church", "kind": "adobe", "height": 1.4, "on": "t_plaza", "closed": true,
+     "points": [[484, 2719], [504, 2719], [504, 2750], [484, 2750]],
+     "openings": [{"at": 86, "width": 2.4, "kind": "gate"}, {"at": 10, "width": 1.2, "kind": "gap"}, {"at": 35, "width": 1.0, "kind": "gate"}]},
+    {"id": "w_huerta", "kind": "picket", "height": 1.1, "on": "t_mid",
+     "points": [[400, 2641], [450, 2641]],
+     "openings": [{"at": 25, "width": 1.2, "kind": "gate"}]}
+  ],
+  "buildings": [
+    {"id": "b_church", "style": "adobe_church", "floors": 1, "on": "t_plaza", "front": "t_plaza",
+     "footprint": [[488, 2724], [500, 2724], [500, 2746], [488, 2746]],
+     "doors": [{"edge": 3, "at": 0.5, "width": 1.8}, {"edge": 0, "at": 0.5, "width": 1.0, "kind": "back"}],
+     "grammar": null, "remodel": null, "hides": ["behind_altar", "bell_loft_stair"]},
+    {"id": "b_store", "style": "stucco_shop", "floors": 1, "on": "t_plaza", "front": "t_plaza",
+     "footprint": [[458, 2738], [470, 2738], [470, 2750], [458, 2750]],
+     "doors": [{"edge": 0, "at": 0.5, "width": 1.2}, {"edge": 3, "at": 0.4, "width": 0.9, "kind": "back"}],
+     "grammar": null, "remodel": null, "hides": ["behind_counter"]},
+    {"id": "b_house_well", "style": "adobe_flat", "floors": 1, "on": "lot_well", "front": "main",
+     "footprint": [[402, 2728], [414, 2728], [414, 2738], [402, 2738]],
+     "doors": [{"edge": 0, "at": 0.5}, {"edge": 2, "at": 0.3, "kind": "back"}],
+     "grammar": null, "remodel": null, "hides": ["inside_back"]},
+    {"id": "b_shed", "style": "tin_shed", "floors": 1, "on": "lot_well", "front": "main",
+     "footprint": [[422, 2732], [430, 2732], [430, 2742], [422, 2742]],
+     "doors": [{"edge": 0, "at": 0.5, "width": 1.6}, {"edge": 1, "at": 0.5, "kind": "back"}],
+     "grammar": null, "remodel": null, "hides": ["behind_crates"]},
+    {"id": "b_house_mid_w", "style": "stone_house", "floors": 1, "on": "t_mid", "front": "t_mid",
+     "footprint": [[404, 2648], [416, 2648], [416, 2660], [404, 2660]],
+     "doors": [{"edge": 2, "at": 0.5}, {"edge": 1, "at": 0.5, "kind": "back"}],
+     "grammar": null, "remodel": null, "hides": ["inside_back", "root_cellar"]},
+    {"id": "b_house_mid_e", "style": "adobe_flat", "floors": 2, "on": "t_mid", "front": "t_mid",
+     "footprint": [[428, 2646], [442, 2646], [442, 2658], [428, 2658]],
+     "doors": [{"edge": 2, "at": 0.5}, {"edge": 3, "at": 0.5, "kind": "back"}],
+     "grammar": null, "remodel": null, "hides": ["under_stair"]},
+    {"id": "b_hermitage", "style": "adobe_flat", "floors": 1, "on": "t_upper", "front": "t_upper",
+     "footprint": [[536, 2666], [546, 2666], [546, 2674], [536, 2674]],
+     "doors": [{"edge": 2, "at": 0.5}, {"edge": 3, "at": 0.5, "kind": "back"}],
+     "grammar": null, "remodel": null, "hides": ["inside_back"]}
+  ]
+}
