@@ -3264,11 +3264,8 @@ void US47Flow::OpenDev()
 	{ E.Add({ Group, Label, Note, [this, Args] { DevRelaunch(Args); } }); };
 	Add(TEXT("Freeform"), TEXT("Test run"), TEXT("a new Freeform game where nothing is saved; F10 starts any event"), TEXT("-S47Freeform"));
 	Add(TEXT("Freeform"), TEXT("Test run, the night by its own rules at x15"), TEXT("what a developer run otherwise switches off is on; F10 changes the speed"), TEXT("-S47Freeform -S47NaturalNight=15"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("The drive to SARO"), TEXT("18:00 on the road"), TEXT("-S47Evening=commute"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("Mesa Diner supper"), TEXT("on the way"), TEXT("-S47Evening=diner"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("SARO parking lot"), TEXT("arrived"), TEXT("-S47Evening=parking"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("Dale's handover call"), TEXT("18:00, control room"), TEXT("-S47Evening=phone"));
-	Add(TEXT("Night, acts two to four"), TEXT("The event"), TEXT("05:29"), TEXT("-S47EveningTimeline -S47Jump=event"));
+	// STORY-OUT-20261123 (slice 4): the Story evening's four starts (-S47Evening=commute, diner, parking, phone) and the night's
+	// "The event" (-S47EveningTimeline -S47Jump=event) are gone from this screen; a developer start is a Freeform one.
 	// F9's own start points, newest first: loaded in this process into the developer case.
 	TArray<FString> Files;
 	IFileManager::Get().FindFiles(Files, *(DevDir() / TEXT("*.json")), true, false);
