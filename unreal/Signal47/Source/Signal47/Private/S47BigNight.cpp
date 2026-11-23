@@ -18,12 +18,14 @@
 #include "S47NightRhythm.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
+#include "S47OutsideLight.h"
 #include "S47Places.h"
 #include "S47Radio.h"
 #include "S47Rhythm.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47SaroKnows.h"
+#include "S47SaroSave.h"
 #include "S47ScriptPlayer.h"
 #include "S47Story.h"
 #include "S47Taken.h"
@@ -422,6 +424,12 @@ struct FS47Happenings::FBigNow
  TWeakObjectPtr<UPointLightComponent> FootLight,UpLight;
  bool bShown=false;
  TArray<uint8> Roles; // LOOP-WEEK1-20261120: each plane's part as last drawn (S47BigLook::ERole), 0 when hidden; for the camera
+ // T16-14 (s47.look.OutsideShafts): its light at SARO's windows, seen from inside: the massive light far out that way (DrawBig).
+ // ShaftFind: the game time (M->T) before which no new way in is looked for.
+ TSharedPtr<FS47OutsideLight> Shafts;
+ FVector ShaftFrom=FVector::ZeroVector,ShaftFoundAt=FVector::ZeroVector;
+ bool bShaftWay=false,bShaftIn=false;
+ double ShaftFind=0,ShaftInAt=-1; // ShaftInAt: when bShaftIn (S47SaroSave::InStation) was last asked, twice a second at most
 };
 
 // ---------------------------------------------------------------- the plan
@@ -887,7 +895,11 @@ double FS47Happenings::BigHeldFor() const{return BigNow?BigNow->Hold.Held:0.;}
 bool FS47Happenings::BigCameUp() const{return BigNow&&BigNow->bUp;}
 void FS47Happenings::HideBigLook()
 {
- if(!BigNow||!BigNow->bShown)return;
+ if(!BigNow)return;
+ // T16-14: its light at SARO's windows goes with it (and what that held of the renderer comes back)
+ if(BigNow->Shafts&&BigNow->Shafts->Shown()&&!IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting()){BigNow->Shafts->Hide();BigNow->Shafts->SetAir(0,FVector::ZeroVector,FLinearColor::White,true);}
+ BigNow->bShaftWay=false;BigNow->bShaftIn=false;BigNow->ShaftInAt=-1;
+ if(!BigNow->bShown)return;
  BigNow->bShown=false;
  if(IsEngineExitRequested()||GExitPurge||IsGarbageCollecting())return;
  for(const TWeakObjectPtr<UStaticMeshComponent>& C:BigNow->Planes)if(UStaticMeshComponent* P=C.Get())P->SetVisibility(false);
@@ -966,6 +978,38 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  const float FootLm=Var==1?120000000.f:Var==0?80000000.f:30000000.f;
  if(UPointLightComponent* Lc=B.FootLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+FVector(0,30,0)));Lc->SetLightColor(Col);Lc->SetIntensity(float(FootLm*FMath::Clamp(L.FootK,0.,1.5)*Flick2*LK));Lc->SetVisibility(L.FootK>.001);}
  if(UPointLightComponent* Lc=B.UpLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+L.UpAt));Lc->SetLightColor(Col);Lc->SetIntensity(float(20000000.f*FMath::Clamp(L.UpK,0.,1.)*Flick2*LK));Lc->SetVisibility(L.UpK>.001);}
+ // T16-14 (s47.look.OutsideShafts): seen from inside SARO, the light of it comes in at the windows that face it, near level across the
+ // rooms and through their haze, while SARO's own lamps are out under it: the massive light outside (FS47OutsideLight, the 7 November
+ // rig) far out that way, with nothing drawn out there, its strength the ground light's own (the horizon's faint glow while it waits
+ // for the eyes, which is also which way to look). Its own power runs its own course: the rig puts out no lamp and cuts nothing.
+ {
+  constexpr double ShaftFar=60;
+  const float ShaftK=FS47OutsideLight::OutsideShafts();
+  const bool bMine=B.Shafts.IsValid()&&B.Shafts->Shown();
+  // (inside SARO, asked twice a second: the station's zones are looked up by name)
+  if(ShaftK>0.f&&L.FootK>0.&&(B.ShaftInAt<0||M->T-B.ShaftInAt>=.5||M->T<B.ShaftInAt)){B.ShaftInAt=M->T;B.bShaftIn=S47SaroSave::InStation(M);}
+  const bool bIn=ShaftK>0.f&&M->Player&&B.bShaftIn&&(bMine||!FS47OutsideLight::AnyShown());
+  const double Way=bIn?FMath::Clamp(L.FootK*(Var==2?.7:1.),0.,1.3)*ShaftK*Flick2:0.;
+  const FVector Chest=M->Player?FVector(M->Player->Pos.X,M->Player->FloorY+1.25,M->Player->Pos.Z):FVector::ZeroVector;
+  if(Way>.004&&(!B.bShaftWay||FVector::Dist(Chest,B.ShaftFoundAt)>5.)&&M->T>=B.ShaftFind)
+  {
+   // The windows that face it, nearest its bearing first; a new look no oftener than every two seconds as they walk.
+   B.ShaftFind=M->T+2.;
+   FVector From;
+   if(FS47OutsideLight::FindWayInToward(M,Chest,S47Big::Level(Ground-EyeAt),70.,ShaftFar,From)){B.ShaftFrom=From;B.ShaftFoundAt=Chest;B.bShaftWay=true;}
+  }
+  if(Way>.004&&B.bShaftWay)
+  {
+   if(!B.Shafts)B.Shafts=MakeShared<FS47OutsideLight>(M);
+   FS47OutsideLight::FFrame Frame;
+   Frame.Aim=Chest;Frame.From=B.ShaftFrom;Frame.Color=Col;Frame.Seconds=Age;Frame.bKeepLamps=true;Frame.bNoCore=true;
+   // As bright at the glass from out there as the rig is from 20 m (s47.flood.Candelas is for 20).
+   Frame.K=Way*FMath::Square(FVector::Dist(B.ShaftFrom,Chest)/20.);
+   B.Shafts->Show(Frame);
+   B.Shafts->SetAir(FMath::Clamp(L.FootK*4.,0.,1.)*FMath::Min(1.f,ShaftK),Chest-FVector(0,.15,0),FLinearColor(.9f,.9f,.92f),true);
+  }
+  else if(bMine){B.Shafts->Hide();B.Shafts->SetAir(0,FVector::ZeroVector,FLinearColor::White,true);}
+ }
 }
 void FS47Happenings::QueueBig(int32 Kind,const TArray<FString>& Lines,const FString& Voice,double In,double Within)
 {

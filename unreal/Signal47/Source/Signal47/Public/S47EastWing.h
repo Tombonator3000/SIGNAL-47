@@ -35,6 +35,9 @@ public:
  // EASTWING-SOUND-20261120: the room a point stands in (its walls and thresholds with it), -1 outside the wing
  static int32 RoomAt(double X,double Z);
  int32 RoomOfPlayer() const;
+ // T16-13 (s47.look.SaroHaze): how lit Room (0 the test lab, 1 the parts store, 2 calibration, 3 the garage) is now by its own tubes,
+ // 0 to 1: the brightest of them as last drawn (switch, power and flicker). -1: the wing is not built or not shown.
+ float RoomLight(int32 Room) const;
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;

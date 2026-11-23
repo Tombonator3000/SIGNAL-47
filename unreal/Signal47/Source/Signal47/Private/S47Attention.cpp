@@ -19,6 +19,7 @@
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
 #include "S47Omen.h"
+#include "S47OutsideLight.h"
 #include "S47Rhythm.h"
 #include "S47SaroSave.h"
 #include "S47ScriptPlayer.h"
@@ -212,6 +213,8 @@ void FS47Attention::Begin(const S47J::FObj& Saved)
  // ATTENTION-KINDS-20261114: optional; an older save's are nothing.
  {const S47J::FObj Kn=S47J::Obj(Saved,TEXT("kinds"));for(int32 I=0;I<KindN;++I)Kinds[I]=FMath::Clamp(S47J::Num(Kn,S47AttentionLocal::KindNames[I]),0.,Top);CapKinds();}
  bScary=false;VisitLead=EKind::Num;SignsDone=0;
+ if(Shafts)Shafts->Hide();
+ ShaftT=-1;ShaftLiftT=-1;ShaftAir=0;bShaftTried=false; // T16-14
  Tracked.Reset();Claims.Reset();
  for(const FString& Id:S47J::Strs(Saved,TEXT("tracked")))Tracked.Add(Id);
  for(const FString& Id:S47J::Strs(Saved,TEXT("claims")))Claims.Add(Id);
@@ -226,6 +229,9 @@ void FS47Attention::Stop()
 {
  // A visit under way is not kept: its sky cut and its light are the session's and FS47Taken's, which stop with it.
  Visit=EVisit::None;VisitT=0;bTruckArmed=false;SpareIn=-1;bScary=false;SignsDone=0;
+ // (T16-14: the held visit's look in at the windows, and what it holds of the renderer, given back)
+ if(Shafts){Shafts->Stop();Shafts.Reset();}
+ ShaftT=-1;ShaftLiftT=-1;ShaftAir=0;bShaftTried=false;
 }
 
 S47J::FObj FS47Attention::Save() const
@@ -302,6 +308,7 @@ void FS47Attention::Step(double Dt)
  FS47FreeformSession* F=S47AttentionLocal::Session(M);
  if(!F||!F->Active()||!FMath::IsFinite(Dt)||Dt<=0)return;
  if(!bLinesAdded)AddDevLines();
+ StepShafts(Dt); // T16-14: the held visit's light, and its lift after the visit is over
  // It falls by the game's clock: a rest or a wait falls it as much as the hours it skips.
  const double Clock=F->Clock();
  // SCEN-CE5-20261121: an exposed night: nothing falls until its end (a rest across it falls only what is after it).
@@ -674,7 +681,7 @@ void FS47Attention::BeginVisit(bool bChoose)
  else V.Who=Value>=95?2:0;
  if(V.Who<0){V.Who=2;V.bScary=true;}
  Visit=EVisit::Coming;VisitT=0;VisitNight=FS47FreeformSession::NightOf(F->Clock());TakenBefore=F->TimesTaken();Who=V.Who;
- bScary=V.bScary;VisitLead=V.Lead;SignsDone=0;
+ bScary=V.bScary;VisitLead=V.Lead;SignsDone=0;bShaftTried=false;
  UE_LOG(LogS47Attention,Display,TEXT("S47: attention %.0f: a visit at SARO, %s%s"),Value,Who==1?TEXT("the low one"):Who==2?TEXT("the tall one"):TEXT("the small ones"),bScary?TEXT(", meaning harm: its signs first"):TEXT(""));
  if(bScary)
  {
@@ -726,8 +733,15 @@ void FS47Attention::StepVisit(double Dt)
  {
   if(bScary)StepScarySigns();
   if(VisitT<(bScary?ScaryLook:VisitLook))return;
+  // T16-14: while it looks in at the windows, where the player is is asked four times a second (the station's zones go by name)
+  if(ShaftT>=0&&ShaftLiftT<0&&ShaftT<ShaftsFor&&ShaftT<ShaftCheck)return;
+  if(ShaftT>=0)ShaftCheck=ShaftT+.25;
   const bool bAt=AtSaro();
   const EOutcome O=OutcomeFor(bAt,bAt&&S47SaroSave::InStation(M),F->HasPowerForReactiveLight());
+  // T16-14 (s47.look.OutsideShafts): held off with the lights on, it looks in at the windows first; gone out to it, or the power gone
+  // while it looks, it is that outcome at once.
+  if(O==EOutcome::Held&&ShaftsLook())return;
+  if(O!=EOutcome::Held&&ShaftT>=0&&ShaftLiftT<0)EndShafts();
   if(O==EOutcome::Gone){EndVisit(O,false);return;}
   if(O==EOutcome::Held){Play(VisitHeld);EndVisit(O,false);return;}
   const ES47Taker T=Who==2?ES47Taker::Tall:Who==1?ES47Taker::Crab:ES47Taker::Roswell; // ATTENTION-KINDS-20261114: the low one is the crab's body
@@ -754,6 +768,93 @@ void FS47Attention::EndVisit(EOutcome O,bool bTaken)
  CapKinds();bScary=false;VisitLead=EKind::Num;SignsDone=0;
  static const TCHAR* const Names[]={TEXT("nobody at the station"),TEXT("held off with the lights on"),TEXT("the light through the windows"),TEXT("the light over the yard")};
  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the visit is over (%s%s), now %.0f (small %.0f, low %.0f, tall %.0f, lights %.0f)"),Names[int32(O)],bTaken?TEXT(", the player went with it"):TEXT(""),Value,Kinds[0],Kinds[1],Kinds[2],Kinds[3]);
+}
+
+// ---------- T16-14: the held visit's look in at the windows ----------
+
+double FS47Attention::ShaftsK(double T,double LiftT)
+{
+ if(T<0)return 0;
+ // On in a breath, a steady glare that breathes (never a strobe: nothing to escape here, the lamps hold it), and out as it lifts.
+ const double In=FMath::SmoothStep(0.,ShaftsIn,T);
+ const double Breath=.86+.14*FMath::Sin(T*2.3);
+ const double Out=LiftT<0?1.:1.-FMath::SmoothStep(0.,ShaftsLift,LiftT);
+ return In*Breath*Out;
+}
+
+bool FS47Attention::ShaftsLook()
+{
+ if(ShaftT<0)
+ {
+  if(bShaftTried)return false;
+  bShaftTried=true;
+  return BeginShafts();
+ }
+ if(ShaftLiftT>=0)return false;
+ if(ShaftT<ShaftsFor)return true;
+ // It goes: the held visit's own script says so (attention_visit_held), as it lifts (StepShafts).
+ ShaftLiftT=0;
+ return false;
+}
+
+bool FS47Attention::BeginShafts()
+{
+ using namespace S47AttentionLocal;
+ const FS47FreeformSession* F=Session(M);
+ if(FS47OutsideLight::OutsideShafts()<=0.f||!F||!M->Player||!M->Web)return false;
+ // Another massive light in already (F10's, the door loop's chase), or the light at them already: never two.
+ if(FS47OutsideLight::AnyShown()||(F->Taken&&F->Taken->Busy())||(F->DoorLoop&&F->DoorLoop->Chasing()))return false;
+ const FVector Chest(M->Player->Pos.X,M->Player->FloorY+1.25,M->Player->Pos.Z);
+ FVector Way;
+ if(!FS47OutsideLight::FindWayIn(M,Chest,Way)){UE_LOG(LogS47Attention,Display,TEXT("S47: attention: held off with the lights on; no window lets its light reach the player, so it only holds (T16-14)"));return false;}
+ if(!Shafts)Shafts=MakeShared<FS47OutsideLight>(M);
+ ShaftFrom=Way;ShaftFoundAt=Chest;ShaftT=0;ShaftLiftT=-1;ShaftAir=0;ShaftFind=2;ShaftCheck=.25;
+ // It settles over the station: a weight on the roof, and the gear feels it from where it hangs ("script:": not a source to stare at).
+ if(M->Audio){FS47Sound S;S.Gain=.7f;S.Rate=.45f;S.At=Chest+FVector(0,3.4,0);M->Audio->Sfx(TEXT("thudSoft"),S);}
+ if(M->Omen){FS47OmenSource Src;Src.Id=TEXT("script:attention_held_light");Src.At=Way;Src.Severity=.45;Src.Reach=FS47Omen::ReachFor(.45);M->Omen->Post(Src,ShaftsFor);}
+ UE_LOG(LogS47Attention,Display,TEXT("S47: attention: held off with the lights on; it looks in at the windows first, from %s (T16-14)"),*Way.ToCompactString());
+ return true;
+}
+
+void FS47Attention::StepShafts(double Dt)
+{
+ if(ShaftT<0)return;
+ ShaftT+=Dt;
+ if(ShaftLiftT>=0)ShaftLiftT+=Dt;
+ // A visit that ended some other way takes its light with it, and so does a taking begun by anything else (its own light comes in);
+ // the lift runs out by itself.
+ const FS47FreeformSession* F=S47AttentionLocal::Session(M);
+ if((Visit==EVisit::None&&ShaftLiftT<0)||ShaftLiftT>=ShaftsLift||ShaftT>ShaftsFor+ShaftsLift+10||!Shafts||!M||!M->Player||(F&&F->Taken&&F->Taken->Busy())){EndShafts();return;}
+ const FVector Chest(M->Player->Pos.X,M->Player->FloorY+1.25,M->Player->Pos.Z);
+ // Walked on into another room: a window of that one, if any (no oftener than every two seconds); else the old way stands, and the
+ // walls keep it out.
+ if(ShaftLiftT<0&&ShaftT>=ShaftFind&&FVector::Dist(Chest,ShaftFoundAt)>5.)
+ {
+  ShaftFind=ShaftT+2.;
+  FVector Way;
+  if(FS47OutsideLight::FindWayIn(M,Chest,Way)){ShaftFrom=Way;ShaftFoundAt=Chest;}
+ }
+ const float Strength=FS47OutsideLight::OutsideShafts();
+ // Who came: the light is theirs (FS47Taken's terms), drifting a little toward white as it breathes.
+ const ES47Taker T=Who==2?ES47Taker::Tall:Who==1?ES47Taker::Crab:ES47Taker::Roswell;
+ const FLinearColor Own=FS47Taken::Terms(T).Light;
+ // As it lifts it goes up and away: the patches slide up the walls and the shafts steepen until the roof cuts them off.
+ const double Rise=ShaftLiftT<0?0.:FMath::Square(FMath::SmoothStep(0.,ShaftsLift,ShaftLiftT));
+ const FVector From=ShaftFrom+FVector(0,16.*Rise,0);
+ FS47OutsideLight::FFrame Frame;
+ Frame.Aim=Chest;Frame.From=FS47OutsideLight::Swept(From,Chest,ShaftT);
+ Frame.Color=FMath::Lerp(Own,FLinearColor(.95f,.96f,1.f),float(.35+.2*FMath::Sin(ShaftT*.7)));
+ Frame.K=ShaftsK(ShaftT,ShaftLiftT)*Strength;Frame.Seconds=ShaftT;Frame.bKeepLamps=true;
+ Shafts->Show(Frame);
+ // The air it shows in: thin and pale round them, over the rooms' own haze (as when being taken under a roof).
+ ShaftAir=FMath::FInterpConstantTo(ShaftAir,ShaftLiftT<0?1.:0.,Dt,ShaftLiftT<0?.6:.3);
+ Shafts->SetAir(ShaftAir*FMath::Min(1.f,Strength),Chest-FVector(0,.15,0),FLinearColor(.9f,.9f,.92f),true);
+}
+
+void FS47Attention::EndShafts()
+{
+ if(Shafts){Shafts->Hide();Shafts->SetAir(0,FVector::ZeroVector,FLinearColor::White,true);}
+ ShaftT=-1;ShaftLiftT=-1;ShaftAir=0;
 }
 
 void FS47Attention::AddDevLines()
@@ -825,6 +926,9 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
  Check(!VisitMay(1,1,0)&&VisitMay(2,2,0)&&!VisitMay(3,3,2)&&VisitMay(4,4,2),TEXT("no visit on the first day, at most one in two nights"));
  // The visit: what saves the player is what the game already has.
  Check(OutcomeFor(false,false,false)==EOutcome::Gone&&OutcomeFor(true,true,true)==EOutcome::Held&&OutcomeFor(true,true,false)==EOutcome::Flood&&OutcomeFor(true,false,true)==EOutcome::Over,TEXT("away it finds nobody; inside with power it holds; inside in the dark the light looks in; in the yard it stands over them"));
+ // T16-14: the held visit's look in at the windows comes on, holds while the lamps hold, and is gone when it has lifted.
+ Check(ShaftsK(-1,-1)==0&&ShaftsK(0,-1)==0&&ShaftsK(ShaftsIn,-1)>.7&&ShaftsK(ShaftsFor,-1)>.7&&ShaftsK(ShaftsFor+ShaftsLift,ShaftsLift)<1e-6&&ShaftsK(ShaftsFor+1,1)<ShaftsK(ShaftsFor,-1)&&ShaftsIn<ShaftsFor&&ShaftsFor+ShaftsLift<VisitOut-VisitLook,
+  TEXT("T16-14: a held visit's light at the windows comes on, holds, and is out once it has lifted, well inside the mains' outage"));
  Check(AfterVisit(EOutcome::Held,false,90)<VisitAt&&AfterVisit(EOutcome::Flood,true,90)<AfterVisit(EOutcome::Held,false,90)&&AfterVisit(EOutcome::Flood,false,90)<VisitAt&&AfterVisit(EOutcome::Gone,false,80)<80&&AfterVisit(EOutcome::Held,false,20)==20,TEXT("after a visit it falls below a visit, lowest when the player went with it, never up"));
  // Sabotage: one kind at a time, in turn, only what can be done.
  {
