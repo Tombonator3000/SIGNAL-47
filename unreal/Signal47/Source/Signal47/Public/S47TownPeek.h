@@ -14,7 +14,7 @@
 // world before it is used (the ground, the sill, the walls), and refused when the world does not bear it out; nothing is built or moved.
 //
 // A glimpse, never near contact (DECISIONS, the tiers): no chase, no touch, no danger, no taking, nothing counted as met. When (Gate, pure):
-// from night FromNight, in the glimpse tier where the player is (S47NightTiers::AllowsAt: in the town out of doors from dark, inside a
+// from night FromNight (a window also only in their hours, as the SARO indoor peek), in the glimpse tier where the player is (S47NightTiers::AllowsAt: in the town out of doors from dark, inside a
 // building and at the motel from midnight, an hour earlier in the fourth week), on about one night in five by the game's seed (Share:
 // TonightShare times the curve's glimpse number for the week, the rhythm's "town_peek" row if the file ever has one), once a night, never
 // on a calm night, never while anything else holds the ground, during the rest after a meeting or within the spacing after the last start
@@ -46,13 +46,16 @@ namespace S47TownPeek
  SIGNAL47_API TArray<FVector, TInlineAllocator<2>> CoversOf(const FSpot& S);
 
  // How far from the eyes a spot is used: a sill hides a crouched head only from near it; a corner is seen from across a lot.
- inline constexpr double WindowNearM = 1.6, WindowFarM = 9., CornerNearM = 7., CornerFarM = 22.;
+ inline constexpr double WindowNearM = 2.3, WindowFarM = 9., CornerNearM = 7., CornerFarM = 22.;
  // Within this of any spot of a place (on the ground) counts as being at that place.
  inline constexpr double ReachM = 26.;
  // The building's own inside (pure boxes, the area's metres): where a window spot is for.
  SIGNAL47_API bool Inside(EPlace P, double X, double Z);
+ // Cheap, no roof asked: whether the player may be at any place (inside its boxes, or within ReachM of a corner). Asked first, every step.
+ SIGNAL47_API bool NearAny(const FString& Area, double X, double Z);
  // The place the player is at, in its area: in its rooms (Inside, a roof over the eyes: bUnderRoof) for its windows, or outside its walls
- // within ReachM of one of its corners (under a canopy or a porch too) for its corners, the nearest place's. Inside(P) says which.
+ // within ReachM of one of its corners for its corners, the nearest place's (under a roof out of its walls only the gas canopy counts:
+ // not the motel's covered walk, a porch or another building's room). Inside(P) says which.
  SIGNAL47_API TOptional<EPlace> PlaceAt(const FString& Area, double X, double Z, bool bUnderRoof);
 
  // The spot choice (pure): the spots of this place that suit where the eyes are (windows for one inside it, corners for one out of
@@ -76,10 +79,12 @@ namespace S47TownPeek
   double Hour = 12, NearFor = 0;  // hour of the day 0 to 24; seconds at the place this time
   float Share = TonightShare;
   bool bAtPlace = false;
+  bool bWindow = false, bTheirHours = false; // a window peek (the player inside) also needs their hours (TheirHoursNow), as the SARO one
  };
  enum class EWhy : uint8 { Go, Off, NotLive, NotQuiet, Busy, NotHere, FirstNights, Tier, Calm, NotTonight, Shown, Rest, Spacing, Settle };
  SIGNAL47_API const TCHAR* WhyName(EWhy W);
- SIGNAL47_API EWhy Gate(const FGate& In);
+ // bPureOnly: the clock, the seed and the place alone (asked first, before the quiet and the rhythm are read); Go then means only those pass.
+ SIGNAL47_API EWhy Gate(const FGate& In, bool bPureOnly = false);
 
  // The notebook's line when it was seen (plain, no kind named).
  SIGNAL47_API FString Record(EPlace P, bool bWindow);

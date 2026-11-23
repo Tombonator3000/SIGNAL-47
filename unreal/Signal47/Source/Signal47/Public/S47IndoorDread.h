@@ -197,6 +197,13 @@ private:
  int32 TownPeekNight=0,TownTries=0;
  double TownNearFor=0,TownRetry=0,TownWantLeft=0,TownHold=0;
  TOptional<S47TownPeek::EPlace> TownAt;
+ // The search spread over steps: the spots in order (indices into S47TownPeek::Spots), the next to try, the night it was made on; how long
+ // since the place was last looked at (four times a second); what last held it (S47TownPeek::EWhy, 255 none), so it is said only on change.
+ TArray<int32> TownOrder;
+ int32 TownNext=0,TownSearchNight=0;
+ double TownLook=0;
+ uint8 TownWhyCode=255;
+ void TownTrySpot(bool bForced);
  void SearchStep(const FS47Cam& Cam);
  bool TryWindow(const FS47Cam& Cam,const FVector& At,FCandidate& Out,bool bKnownWindow=false) const;
  bool InSaroBuilding() const;

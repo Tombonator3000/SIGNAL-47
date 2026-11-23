@@ -49,18 +49,24 @@ namespace
   {EPlace::Motel,TEXT("motel-back-north"),-50.25,720.95,false,-1,1,TEXT("round the north back corner, on the rear path")},
   {EPlace::Motel,TEXT("motel-back-south"),-50.25,671.15,false,-1,-1,TEXT("round the south back corner, on the rear path")},
  };
- // Each building's inside (the area's metres): min x, max x, min z, max z.
+ // Each building's inside (the area's metres): min x, max x, min z, max z. A place may have two (the church's nave and its sacristy).
  struct FBox2 { double X0,X1,Z0,Z1; };
- const FBox2 InsideBox[]={
-  {7965.,7985.,2198.,2214.},       // the Feed & Seed's ground storey
-  {8020.8,8036.2,2090.8,2100.2},   // the church's nave and sacristy (the white board church's 14 m inside it)
-  {7972.95,7983.05,2065.95,2088.05}, // the gas station's shop and bay
-  {-48.12,-43.68,672.2,677.6},     // the motel's reception (the rooms are not the player's in Freeform)
+ struct FInside { EPlace Place; FBox2 B; };
+ const FInside InsideBoxes[]={
+  {EPlace::Feed,{7965.,7985.,2198.,2214.}},          // the Feed & Seed's ground storey
+  // the mission church's plan (church_convent.json, root 8021, 2095.5): the nave's walls x -0.2..12.2, z -4.7..4.7, and the sacristy
+  // behind its back wall, x 12.2..15.2, z -2.45..2.45; the strip beside the sacristy toward the cemetery is outside
+  {EPlace::Church,{8020.8,8033.2,2090.8,2100.2}},
+  {EPlace::Church,{8033.2,8036.2,2093.05,2097.95}},
+  {EPlace::Gas,{7972.95,7983.05,2065.95,2088.05}},   // the gas station's shop and bay
+  {EPlace::Motel,{-48.12,-43.68,672.2,677.6}},       // the motel's reception (the rooms are not the player's in Freeform)
  };
+ // The box a window looks out of, for the self-test (the first of the place's).
+ const FBox2& FirstInside(EPlace P){for(const FInside& I:InsideBoxes)if(I.Place==P)return I.B;return InsideBoxes[0].B;}
  // Each building's walls as a whole (the corners' covers stand along them): the motel's block of rooms; the others as above.
  const FBox2 BuildingBox[]={
   {7965.,7985.,2198.,2214.},
-  {8020.8,8036.2,2090.8,2100.2},
+  {8020.8,8033.2,2090.8,2100.2},
   {7972.95,7983.05,2065.95,2088.05},
   {-49.9,-43.6,671.5,720.6},
  };
@@ -106,8 +112,20 @@ TArray<FVector,TInlineAllocator<2>> CoversOf(const FSpot& S)
 bool Inside(EPlace P,double X,double Z)
 {
  if(P==EPlace::Num)return false;
- const FBox2& B=InsideBox[int32(P)];
- return X>=B.X0&&X<=B.X1&&Z>=B.Z0&&Z<=B.Z1;
+ for(const FInside& I:InsideBoxes)if(I.Place==P&&X>=I.B.X0&&X<=I.B.X1&&Z>=I.B.Z0&&Z<=I.B.Z1)return true;
+ return false;
+}
+
+bool NearAny(const FString& Area,double X,double Z)
+{
+ for(int32 I=0;I<int32(EPlace::Num);++I)
+ {
+  const EPlace P=EPlace(I);
+  if(!InArea(P,Area))continue;
+  if(Inside(P,X,Z))return true;
+  for(const FSpot& S:Spots())if(S.Place==P&&!S.bWindow&&FVector2D::DistSquared(FVector2D(X,Z),FVector2D(S.X,S.Z))<ReachM*ReachM)return true;
+ }
+ return false;
 }
 
 TOptional<EPlace> PlaceAt(const FString& Area,double X,double Z,bool bUnderRoof)
@@ -119,7 +137,9 @@ TOptional<EPlace> PlaceAt(const FString& Area,double X,double Z,bool bUnderRoof)
   if(!InArea(P,Area))continue;
   // In its rooms (a roof over the eyes): its windows. In its walls with the sky over the eyes (a fault of the boxes): neither.
   if(Inside(P,X,Z)){if(bUnderRoof)return P;continue;}
-  // Out of its walls, under a canopy or a porch or the sky: its corners, the nearest place's.
+  // Out of its walls under the sky: its corners, the nearest place's. Under a roof out of its walls (another building's room, the
+  // motel's covered walk, a porch) none: only the gas station's canopy, open on every side, is a roof its corners are seen from.
+  if(bUnderRoof&&P!=EPlace::Gas)continue;
   for(const FSpot& S:Spots())if(S.Place==P&&!S.bWindow)
   {
    const double D=FVector2D::Distance(FVector2D(X,Z),FVector2D(S.X,S.Z));
@@ -181,24 +201,31 @@ const TCHAR* WhyName(EWhy W)
  }
 }
 
-EWhy Gate(const FGate& In)
+EWhy Gate(const FGate& In,bool bPureOnly)
 {
+ // The pure ones first (the clock, the seed, where): the caller asks these alone before it reads the world's (the quiet, the rhythm).
  if(!In.bOn)return EWhy::Off;
  if(!In.bLive)return EWhy::NotLive;
+ if(!In.bAtPlace)return EWhy::NotHere;
+ if(!In.bForced)
+ {
+  if(In.Night<FromNight)return EWhy::FirstNights;
+  // A corner out of doors is a glimpse where the player is (the county's from dark, SARO's at the motel), and only in the dark: the tiers
+  // say the most a moment may hold, and by day they would say full. A head at the window of the room the player is in, a few metres off,
+  // is nearer than a glimpse: their hours, as the SARO indoor peek's (FS47FreeformSession::TheirHoursNow), as well.
+  if(!S47NightTiers::Dark(In.Hour)||!S47NightTiers::AllowsAt(ES47Allowed::Glimpse,In.Hour,In.Night,In.bAwayOutdoors))return EWhy::Tier;
+  if(In.bWindow&&!In.bTheirHours)return EWhy::Tier;
+  if(!Tonight(In.Seed,In.Night,In.Share))return EWhy::NotTonight;
+  if(In.ShownNight==In.Night)return EWhy::Shown;
+  if(In.NearFor<SettleSeconds)return EWhy::Settle;
+ }
+ if(bPureOnly)return EWhy::Go;
  if(!In.bQuiet)return EWhy::NotQuiet;
  if(!In.Busy.IsNone())return EWhy::Busy;
- if(!In.bAtPlace)return EWhy::NotHere;
  if(In.bForced)return EWhy::Go;
- if(In.Night<FromNight)return EWhy::FirstNights;
- // A glimpse where the player is (the county's from dark out of doors, SARO's under a roof and at the motel), and only in the dark: the
- // tiers say the most a moment may hold, and by day they would say full.
- if(!S47NightTiers::Dark(In.Hour)||!S47NightTiers::AllowsAt(ES47Allowed::Glimpse,In.Hour,In.Night,In.bAwayOutdoors))return EWhy::Tier;
  if(In.bCalm)return EWhy::Calm;
- if(!Tonight(In.Seed,In.Night,In.Share))return EWhy::NotTonight;
- if(In.ShownNight==In.Night)return EWhy::Shown;
  if(In.RestLeft>0)return EWhy::Rest;
  if(In.SinceStart<In.StartGap)return EWhy::Spacing;
- if(In.NearFor<SettleSeconds)return EWhy::Settle;
  return EWhy::Go;
 }
 
@@ -232,7 +259,7 @@ bool SelfTest(TArray<FString>& Lines)
   for(const FSpot& S:Spots())
   {
    bOut&=!Inside(S.Place,S.X,S.Z);
-   const FBox2& B=S.bWindow?InsideBox[int32(S.Place)]:BuildingBox[int32(S.Place)];
+   const FBox2& B=S.bWindow?FirstInside(S.Place):BuildingBox[int32(S.Place)];
    bOut&=S.bWindow||(S.X<B.X0||S.X>B.X1||S.Z<B.Z0||S.Z>B.Z1);
    const double DX=FMath::Max3(B.X0-S.X,0.,S.X-B.X1),DZ=FMath::Max3(B.Z0-S.Z,0.,S.Z-B.Z1);
    if(S.bWindow)bNear&=FMath::Sqrt(DX*DX+DZ*DZ)<3.;
@@ -254,10 +281,14 @@ bool SelfTest(TArray<FString>& Lines)
  {
   const bool bA=PlaceAt(TEXT("diner"),7975,2206,true)==TOptional<EPlace>(EPlace::Feed)&&PlaceAt(TEXT("diner"),8027,2095,true)==TOptional<EPlace>(EPlace::Church)
    &&PlaceAt(TEXT("road"),7978,2070,true)==TOptional<EPlace>(EPlace::Gas)&&PlaceAt(TEXT("saro"),-46,675,true)==TOptional<EPlace>(EPlace::Motel);
-  const bool bB=PlaceAt(TEXT("diner"),7995,2206,false)==TOptional<EPlace>(EPlace::Feed)&&PlaceAt(TEXT("saro"),-35,700,false)==TOptional<EPlace>(EPlace::Motel)
+  // the church's strip by the sacristy, toward the cemetery, is outside (its back corners); under the motel's walk or in another room, none
+  const bool bC=PlaceAt(TEXT("diner"),8034.6,2091.6,false)==TOptional<EPlace>(EPlace::Church)&&!Inside(EPlace::Church,8034.6,2091.6)&&Inside(EPlace::Church,8034.6,2095.5)
+   &&!PlaceAt(TEXT("saro"),-42.,690.,true).IsSet()&&!PlaceAt(TEXT("diner"),7995,2206,true).IsSet()
+   &&NearAny(TEXT("diner"),7995,2206)&&!NearAny(TEXT("diner"),8000,2160)&&!NearAny(TEXT("saro"),7995,2206);
+  const bool bB=bC&&PlaceAt(TEXT("diner"),7995,2206,false)==TOptional<EPlace>(EPlace::Feed)&&PlaceAt(TEXT("saro"),-35,700,false)==TOptional<EPlace>(EPlace::Motel)
    &&!PlaceAt(TEXT("saro"),7975,2206,true).IsSet()&&!PlaceAt(TEXT("diner"),8000,2160,false).IsSet()
    &&PlaceAt(TEXT("road"),7990,2068,true)==TOptional<EPlace>(EPlace::Gas)&&!PlaceAt(TEXT("diner"),7975,2206,false).IsSet();
-  Check(bA&&bB,TEXT("the place: in a building's rooms for its windows, within reach of its corners outside its walls (under the gas canopy too), only in its own area (none in the cinema's street)"));
+  Check(bA&&bB,TEXT("the place: in a building's rooms for its windows, within reach of its corners outside its walls (under the gas canopy too, not under the motel's walk or another roof), the church's strip by the sacristy outside it, only in its own area (none in the cinema's street)"));
  }
  // The spot choice.
  {
@@ -299,6 +330,8 @@ bool SelfTest(TArray<FString>& Lines)
   X=G;X.RestLeft=30;bHold&=Gate(X)==EWhy::Rest;
   X=G;X.SinceStart=60;X.StartGap=120;bHold&=Gate(X)==EWhy::Spacing;
   X=G;X.NearFor=SettleSeconds-1;bHold&=Gate(X)==EWhy::Settle;
+  // the pure gates alone answer before the world is read: a shut hour is shut with the quiet and the ground unknown
+  X=G;X.Hour=10.;X.bQuiet=false;X.Busy=TEXT("taken");bHold&=Gate(X,true)==EWhy::Tier;X=G;X.bQuiet=false;bHold&=Gate(X,true)==EWhy::Go&&Gate(X)==EWhy::NotQuiet;
   Check(bHold,TEXT("held by the switch, a dead night, something else on, the ground, being elsewhere, a calm night, once a night, the rest, the spacing and the settling"));
   // The tier: inside or at the motel from midnight (23:00 in the fourth week); out of doors in the town from dark; never by day; never night 1.
   bool bTier=true;
@@ -308,7 +341,10 @@ bool SelfTest(TArray<FString>& Lines)
   X=G;X.bAwayOutdoors=true;X.Hour=18.;bTier&=Gate(X)==EWhy::Tier;
   X=G;X.Hour=4.5;bTier&=Gate(X)==EWhy::Go;
   X=G;X.Night=1;bTier&=Gate(X)==EWhy::FirstNights&&!Tonight(G.Seed,1,1.f);
-  Check(bTier,TEXT("a glimpse: inside from midnight, out of doors in town from dark (19:00), never by day, never the first night"));
+  // a window (the room the player is in) also needs their hours; a corner does not
+  X=G;X.bWindow=true;X.bTheirHours=false;bTier&=Gate(X)==EWhy::Tier;X.bTheirHours=true;bTier&=Gate(X)==EWhy::Go;
+  X=G;X.bWindow=false;X.bTheirHours=false;bTier&=Gate(X)==EWhy::Go;
+  Check(bTier,TEXT("a glimpse: inside from midnight, out of doors in town from dark (19:00), never by day, never the first night; a window only in their hours too"));
   // F10 passes the night, the hour, the draw, once a night and the settling; never the switch, the quiet, the ground or the place.
   X=G;X.bForced=true;X.Night=1;X.Hour=13.;X.ShownNight=1;X.NearFor=0;X.Share=0;bool bForced=Gate(X)==EWhy::Go;
   X.Busy=TEXT("taken");bForced&=Gate(X)==EWhy::Busy;X.Busy=NAME_None;X.bQuiet=false;bForced&=Gate(X)==EWhy::NotQuiet;
