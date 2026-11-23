@@ -207,9 +207,11 @@ namespace S47TownSitesLocal
 		S.Parts.Add(Box(0, 0, 28, 15, 6, Grey));                 // x -54 to -26, z 2264.5 to 2279.5
 		S.Words.Add({ S.Sign, 14.06, 0, 4.2, 90, .9 });
 	}
-	// The light over the bingo tables (plan X 1127, Y 522: the fourth of GrangeInside's tubes, Px outer and Py inner) that breathes at
-	// night (BuildLamps).
-	constexpr int32 GrangeFlickTube = 3;
+	// The model's dead tube (round 3: grange_plan.FIXTURES[6], caliche_grange.DEAD_FIXTURE, its lens plain M_AC): it gets no light.
+	constexpr double GrangeDeadTubePx = 836.5, GrangeDeadTubePy = 522.0;
+	// The light over the bingo tables (plan X 1127, Y 522: the third of GrangeInside's tubes, Px outer and Py inner, the dead tube at
+	// 836.5/522 left out before it) that breathes at night (BuildLamps).
+	constexpr int32 GrangeFlickTube = 2;
 	// The hall's inside from its plan, as the school's (SchoolInside): the walker's walls with the doors as gaps, its floors, the
 	// stage and its stairs, the steps and the ramp, the pad, the lights. Site metres; the model stands square (ModelYaw 0: the plan's
 	// +X is the site's +x, its +Y the site's -z). The walls and floors are pasted from the plan's generator, never typed by hand:
@@ -307,17 +309,19 @@ namespace S47TownSitesLocal
 		Pad(S.PadX0 - Bk, S.PadX0, S.PadZ0, S.PadZ1, NaN, Yard, TEXT("x"), true);   // west
 		Pad(S.PadX0, S.PadX1, S.PadZ1, S.PadZ1 + Bk, Yard, NaN, TEXT("z"), true);   // south
 		Pad(S.PadX0, S.PadX1, S.PadZ0 - Bk, S.PadZ0, NaN, Yard, TEXT("z"), true);   // north
-		// Lights (PLAN.md 7.3): the hall's eight surface fluorescent fixtures, two rows of four under its 3.8 m ceiling (400 lm, cool;
-		// left on low by day as the school's), and the lamps over the four ways out, warm: the gooseneck over E1 under the porch hood,
-		// the one over the kitchen's screen door E2, bare bulbs over the stage door E3 (at the stage's level) and the fire exit E4.
+		// Lights (PLAN.md 7.3): seven of the hall's surface fluorescent fixtures, two rows of four under its 3.8 m ceiling less the dead
+		// one (400 lm, cool; left on low by day as the school's), and the lamps over the four ways out, warm: the gooseneck over E1 under
+		// the porch hood, the one over the kitchen's screen door E2, bare bulbs over the stage door E3 (at the stage's level) and the
+		// fire exit E4.
 		const auto In = [&S](double Px, double Py, double Up, float Lumens, double Reach, bool bOutside)
 		{
 			const FVector2D At = S47GrangePlan::SiteXZ(Px, Py);
 			FSite::FLight L; L.X = At.X; L.Z = At.Y; L.Up = Up; L.Lumens = Lumens; L.Reach = Reach; L.bOutside = bOutside; S.Lights.Add(L);
 		};
-		// (round 3: grange_plan.FIXTURES, two rows of five between the tie-beams; the west pair by the apron, one of them the model's dead
-		// tube, gets no light of its own)
-		for (const double Px : { 836.5, 1127.0, 1417.5, 1708.5 }) for (const double Py : { 267.0, 522.0 }) In(Px, Py, 3.7, 400.f, 8, false);
+		// (round 3: grange_plan.FIXTURES, two rows of five between the tie-beams; the west pair by the apron (X 545.5) gets no light of its
+		// own, nor the model's dead tube at 836.5/522 (GrangeDeadTubePx/Py), so the hall has seven; GrangeFlickTube counts in this order)
+		for (const double Px : { 836.5, 1127.0, 1417.5, 1708.5 }) for (const double Py : { 267.0, 522.0 })
+			if (Px != GrangeDeadTubePx || Py != GrangeDeadTubePy) In(Px, Py, 3.7, 400.f, 8, false);
 		In(2130, 390, 3.0, 600.f, 14, true);    // E1
 		In(420, -390, 2.55, 350.f, 10, true);   // E2
 		In(-30, 390, 3.3, 200.f, 8, true);      // E3, over the stage door's landing (0.9 + 2.4)
@@ -1111,7 +1115,7 @@ double S47TownSites::TrailerStringTop()
 namespace S47GrangePlanLocal
 {
 	TAutoConsoleVariable<int32> CVarGrangeV2(TEXT("s47.place.GrangeV2"), 1,
-		TEXT("GRANGE-SITE: 1 the Grange hall stands as its Blender model where /Game/Free/Town/caliche_grange is imported: its rooms, doors and four ways out (the front doors, the kitchen's screen door, the stage door, the fire exit) hold the walker, the stage up two stairs, its pad, eight tubes inside (one breathing at night) and a lamp over each door, the flagpole, the marquee, the gravel lot, a privy and a propane tank to hide by, its own painted sign; 0 the grey box with GRANGE HALL (TEMP), as before. Without the model it is the box either way. Read once, when the town sites are first built: change it before the first Freeform scene."));
+		TEXT("GRANGE-SITE: 1 the Grange hall stands as its Blender model where /Game/Free/Town/caliche_grange is imported: its rooms, doors and four ways out (the front doors, the kitchen's screen door, the stage door, the fire exit) hold the walker, the stage up two stairs, its pad, seven tubes inside (one breathing at night, the model's dead one dark) and a lamp over each door, the flagpole, the marquee, the gravel lot, a privy and a propane tank to hide by, its own painted sign; 0 the grey box with GRANGE HALL (TEMP), as before. Without the model it is the box either way. Read once, when the town sites are first built: change it before the first Freeform scene."));
 }
 
 TConstArrayView<S47GrangePlan::FRoom> S47GrangePlan::Rooms()
@@ -1635,17 +1639,19 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 				FString::Printf(TEXT("grange: %d parts stay beside the model (the flagpole, the marquee, the privy, the tank, %d pieces of the gravel lot), %d of them solid, on the land, off the highway%s"), Kept, Gravel, Solid, OnWhat.IsEmpty() ? TEXT("") : *(TEXT(", but on ") + OnWhat)));
 		}
 		// the walker's tables: the plan's 40 walls and 21 floors (round 3), the three rails the generator lacks, the pad and its four banks, all
-		// inside the pad; the eight tubes and the four door lamps; no steps marked as the land's (a baked pad would drop them)
+		// inside the pad; the seven tubes (8 lit until 23 Nov: round 3's dead tube at 836.5/522 has no light now) and the four door lamps,
+		// none at the dead tube; no steps marked as the land's (a baked pad would drop them)
 		{
-			bool bTables = New.Walls.Num() == 43 && New.Floors.Num() == 26 && New.Lights.Num() == 12 && New.PadX1 > New.PadX0 && New.PadZ1 > New.PadZ0;
+			bool bTables = New.Walls.Num() == 43 && New.Floors.Num() == 26 && New.Lights.Num() == 11 && New.PadX1 > New.PadX0 && New.PadZ1 > New.PadZ0;
 			const FBox2D Pad(FVector2D(New.PadX0 - New.PadBank, New.PadZ0 - New.PadBank), FVector2D(New.PadX1 + New.PadBank, New.PadZ1 + New.PadBank));
 			for (const FSite::FWall& W : New.Walls) bTables &= W.MinX < W.MaxX && W.MinZ < W.MaxZ && W.Lo < W.Hi && Pad.IsInside(FVector2D(W.MinX, W.MinZ)) && Pad.IsInside(FVector2D(W.MaxX, W.MaxZ));
 			int32 Land = 0;
 			for (const FSite::FFloorPad& F : New.Floors) { bTables &= F.MinX < F.MaxX && F.MinZ < F.MaxZ && Pad.ExpandBy(.01).IsInside(FVector2D(F.MinX, F.MinZ)) && Pad.ExpandBy(.01).IsInside(FVector2D(F.MaxX, F.MaxZ)); Land += F.bToLand ? 1 : 0; bTables &= !F.bToLand || FMath::IsNaN(F.Y0) || FMath::IsNaN(F.Y1); }
 			int32 Tubes = 0, Doors = 0;
-			for (const FSite::FLight& L : New.Lights) { (L.bOutside ? Doors : Tubes) += 1; }
+			const FVector2D Dead = SiteXZ(GrangeDeadTubePx, GrangeDeadTubePy);
+			for (const FSite::FLight& L : New.Lights) { (L.bOutside ? Doors : Tubes) += 1; bTables &= !(FMath::IsNearlyEqual(L.X, Dead.X) && FMath::IsNearlyEqual(L.Z, Dead.Y)); }
 			const FVector2D Flick = SiteXZ(1127, 522);
-			bTables &= Land == 4 && Tubes == 8 && Doors == 4 && New.Lights.IsValidIndex(GrangeFlickTube) && !New.Lights[GrangeFlickTube].bOutside
+			bTables &= Land == 4 && Tubes == 7 && Doors == 4 && New.Lights.IsValidIndex(GrangeFlickTube) && !New.Lights[GrangeFlickTube].bOutside
 				&& FMath::IsNearlyEqual(New.Lights[GrangeFlickTube].X, Flick.X) && FMath::IsNearlyEqual(New.Lights[GrangeFlickTube].Z, Flick.Y);
 			bTables &= New.ModelFoot.MinX >= New.PadX0 && New.ModelFoot.MaxX <= New.PadX1 && New.ModelFoot.MinZ >= New.PadZ0 && New.ModelFoot.MaxZ <= New.PadZ1;
 			// (clear of H08 at road x -34.9 to -27.1, z 2253.1 to 2255.9, and its junked car at x -40.6 to -37.4, z 2257.8 to 2259.4)
