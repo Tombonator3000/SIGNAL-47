@@ -8,6 +8,7 @@
 #include "S47FieldChase.h"
 #include "S47NightTiers.h"
 #include "S47HoofPrints.h"
+#include "S47TallOne.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
@@ -225,7 +226,7 @@ public:
  bool Planned() const{return bPlanBegan&&PlanNow.Who>=0&&Visit>=1&&Visit<=3;}
  const FPlan& PlanOf() const{return PlanNow;}
  // The planned tall one is out and still sitting (it has not shifted its weight yet).
- bool PlannedSitting() const{return Planned()&&PlanNow.bSits&&bBodyOut&&bSitsFar;}
+ bool PlannedSitting() const{return Planned()&&PlanNow.bSits&&bBodyOut&&TallSits();}
  static constexpr double PlannedPopAfter=18;
  // The nearest a planned sitter may let the player come before it rises (d162: inside the lamp's 25 m, so it is plainly seen sitting).
  static constexpr double PlannedRiseMin=12;
@@ -279,6 +280,19 @@ private:
  bool bFreezeTried=false,bSitsFar=false,bSatLogged=false;
  // LOOP-R3C-20261116: the flash has held it once this visit (FS47FarmSite::FlashSeen)
  bool bFlashHeld=false;
+ // ALIEN-OWNER-20261123 (S47TallOne.h): the Tall One's visit is its one decision owner's, chosen as the visit begins (s47.alien.TallOwner):
+ // its waits, seat, freeze, finger, light and reach from what it knows this frame (TallKnow: its senses' clues, or the true reading
+ // with s47.alien.Contract 0), and unaware it walks to where the player stood when the visit began (TallDrawn). Off: the fields above.
+ FS47TallOne Tall;
+ FS47TallOne::FKnow TallKnow;
+ FVector TallDrawn=FVector::ZeroVector;
+ bool bTallOwned=false,bTallSaidUnseen=false;
+ bool TallOwned() const{return bTallOwned&&VisitWho==2;}
+ bool TallSits() const{return TallOwned()?Tall.Sitting():bSitsFar;}
+ bool TallFreezeTried() const{return TallOwned()?Tall.TriedFreeze():bFreezeTried;}
+ double TallFreezeLeft() const{return TallOwned()?Tall.FreezeSecondsLeft():FreezeLeft;}
+ double TallShhLeft() const{return TallOwned()?Tall.ShhSecondsLeft():ShhLeft;}
+ FS47TallOne::FKnow TallKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const;
  // SCEN-WATERTANK-20261121: a planned field visit's first spot (PlannedVisit); false for a plan at the marks
  bool bPlanAtSpot=false;
  FVector PlanSpot=FVector::ZeroVector;

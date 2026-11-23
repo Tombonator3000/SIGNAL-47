@@ -5,6 +5,7 @@
 #include "S47Noise.h"
 #include "S47Sneak.h"
 #include "S47Observe.h"
+#include "S47TallOne.h"
 
 namespace
 {
@@ -340,7 +341,8 @@ namespace
 	struct FRiskAiRow { S47AlienAI::EState State = S47AlienAI::EState::Lurk; double Heading = 0, Pace = 0, Low = 0, Shown = 1; bool bRun = false; FVector2D At = FVector2D::ZeroVector; };
 	// Four seconds in plain view twelve metres off (lamp on, not stared at), then sixteen with nothing between them to see by: the
 	// player at Hidden, looking along Gaze (radians). bLeak (the control): it can see the player all along.
-	TArray<FRiskAiRow> RiskAiRun(S47AlienAI::EKind K, int32 Night, const FVector2D& Hidden, double Gaze, S47AlienAI::EUse Use, bool bLeak)
+	// bOwner (ALIEN-OWNER-20261123): the Tall One through its one decision owner (FS47TallOne::Think), as FS47DevWaves calls it now.
+	TArray<FRiskAiRow> RiskAiRun(S47AlienAI::EKind K, int32 Night, const FVector2D& Hidden, double Gaze, S47AlienAI::EUse Use, bool bLeak, bool bOwner = false)
 	{
 		using namespace S47AlienAI;
 		FBrain B; Begin(B, K, 3, Use);
@@ -361,7 +363,7 @@ namespace
 			S.PlayerLit = bPlain || bLeak ? 1. : .35;
 			S.bCanSee = bPlain || bLeak;
 			S.Night = Night;
-			const FIntent I = Think(B, K, Observed(Mem, K, S, At, Player, Yaw, Use), Use, Dt);
+			const FIntent I = bOwner && K == EKind::Tall ? FS47TallOne::Think(B, Mem, S, At, Player, Yaw, Use, Dt) : Think(B, K, Observed(Mem, K, S, At, Player, Yaw, Use), Use, Dt);
 			Yaw = I.Heading;
 			At += FVector2D(FMath::Cos(I.Heading), FMath::Sin(I.Heading)) * I.Pace * Profile(K).Pace * 2. * Dt;
 			Rows.Add({ B.State, I.Heading, I.Pace, I.Low, I.Shown, I.bRun, At });
@@ -408,6 +410,116 @@ namespace
 		}
 		Out.bLive = bSearched && bLost;
 		return Out;
+	}
+}
+
+namespace
+{
+	// ---------------- ALIEN-OWNER-20261123: the Tall One's owner at a visit (FS47TallOne), its body still at the origin ----------------
+	// What it decided each tick: its clip and act, its pace, its seat, its light (granted the moment it may: Rounds counts them), its reach.
+	struct FRiskTallRow { ES47Clip Stand = ES47Clip::Num, Act = ES47Clip::Num; double Pace = 0; bool bSits = false, bLight = false, bTake = false; int32 Rounds = 0; };
+	FString RiskTallFirstDiff(const TArray<FRiskTallRow>& A, const TArray<FRiskTallRow>& B)
+	{
+		if (A.Num() != B.Num()) return FString::Printf(TEXT("the runs are %d and %d ticks long"), A.Num(), B.Num());
+		for (int32 Tick = 0; Tick < A.Num(); ++Tick)
+		{
+			const FRiskTallRow& X = A[Tick]; const FRiskTallRow& Y = B[Tick];
+			FString D;
+			if (X.Stand != Y.Stand || X.Act != Y.Act) D += FString::Printf(TEXT(" clip %d/%d act %d/%d"), int32(X.Stand), int32(Y.Stand), int32(X.Act), int32(Y.Act));
+			if (X.Pace != Y.Pace) D += FString::Printf(TEXT(" pace %.2f/%.2f"), X.Pace, Y.Pace);
+			if (X.bSits != Y.bSits) D += FString::Printf(TEXT(" seat %d/%d"), X.bSits ? 1 : 0, Y.bSits ? 1 : 0);
+			if (X.bLight != Y.bLight || X.Rounds != Y.Rounds) D += FString::Printf(TEXT(" light %d/%d"), X.Rounds, Y.Rounds);
+			if (X.bTake != Y.bTake) D += FString::Printf(TEXT(" reach %d/%d"), X.bTake ? 1 : 0, Y.bTake ? 1 : 0);
+			if (!D.IsEmpty()) return FString::Printf(TEXT("tick %d (%.2f s):%s"), Tick, (Tick + 1) * RiskDt, *D);
+		}
+		return FString();
+	}
+	constexpr double RiskTallRise = 17; // a planned sitter's (SCEN-WATERTANK's RiseM)
+
+	// A visit's Tall One for 30 s, sitting first; the scene grants its light and its reach whenever it may (the knowing alone decides).
+	// The player stands still at Player, unseen and unheard, no lamp: given nothing (bTrue false: the contract) or the site's old read
+	// of the true distance (bTrue: the control). bPlanned: a planned sitter (RiseM 17, its seat kept by the site's hold); else a visit's
+	// own (its legs go after its first wait).
+	struct FRiskTallRun { TArray<FRiskTallRow> Rows; bool bSatThrough = true, bRose = false, bRoseKnowing = false, bLit = false, bTook = false; };
+	FRiskTallRun RiskTallRun(const FVector& Player, bool bTrue, bool bPlanned)
+	{
+		FS47TallOne Tall; Tall.BeginVisit(true);
+		const FVector Body = FVector::ZeroVector;
+		FRiskTallRun Out;
+		int32 Rounds = 0;
+		for (int32 Tick = 0; Tick < 600; ++Tick)
+		{
+			const double Clock = (Tick + 1) * RiskDt;
+			const FS47TallOne::FKnow K = bTrue ? FS47TallOne::TrueReading(Player, Body) : FS47TallOne::Know(FS47Observed(), Body);
+			double Legs = Clock < FS47TallOne::StandsSeconds ? 0. : .75;
+			if (bPlanned && Tall.KeepsSeat(K, RiskTallRise)) Legs = 0;
+			FS47TallOne::FBodyIn In; In.Clock = Clock; In.Pace = Legs; In.bPlannedSit = bPlanned; In.RiseM = RiskTallRise; In.ShhRoll = .1f;
+			In.bFreezeClip = In.bShhClip = true; In.FreezeSeconds = 1.2; In.ShhSeconds = 2; // (no lamp on it here: never played)
+			const FS47TallOne::FBodyDo Do = Tall.StepBody(RiskDt, K, In);
+			FS47TallOne::FReachIn R; R.Clock = Clock; R.Rounds = Rounds; R.bMayLight = true;
+			FRiskTallRow Row; Row.Stand = Do.Stand; Row.Act = Do.Act; Row.Pace = Do.Pace; Row.bSits = Do.bSits;
+			Row.bLight = Tall.Lights(K, R); if (Row.bLight) ++Rounds;
+			Row.Rounds = Rounds; Row.bTake = Tall.Takes(K, true);
+			Out.Rows.Add(Row);
+			Out.bSatThrough &= Do.bSits; Out.bRose |= Do.bRose; Out.bRoseKnowing |= Do.bRoseKnowing; Out.bLit |= Row.bLight; Out.bTook |= Row.bTake;
+		}
+		return Out;
+	}
+
+	// The site's old reads (FS47FarmSite with s47.alien.TallOwner 0), transcribed, against the owner fed the true reading: a walk in from
+	// 40 m at 1.2 m/s to half a metre, the lamp on it while it is 8 to 20 m off, drawn throughout, the light and the reach granted.
+	struct FRiskOldTall { bool bSits = true, bFreezeTried = false, bShhTried = false; double FreezeLeft = 0, ShhLeft = 0; };
+	TArray<FRiskTallRow> RiskTallWalk(bool bOwner, bool bPlanned)
+	{
+		FS47TallOne Tall; Tall.BeginVisit(true);
+		FRiskOldTall Old;
+		const FVector Body = FVector::ZeroVector;
+		const float Roll = .1f, OldShh = .4f;
+		int32 Rounds = 0;
+		TArray<FRiskTallRow> Rows;
+		for (int32 Tick = 0; Tick < 800; ++Tick)
+		{
+			const double Clock = (Tick + 1) * RiskDt;
+			const FVector Player(0, 0, FMath::Max(.5, 40. - 1.2 * Clock));
+			const double Dist = FVector::Dist(Body, Player);
+			const bool bLamp = Dist > 8 && Dist < 20;
+			double Legs = Clock < 12 ? 0. : .75;
+			FRiskTallRow Row;
+			if (bOwner)
+			{
+				const FS47TallOne::FKnow K = FS47TallOne::TrueReading(Player, Body);
+				if (bPlanned && Tall.KeepsSeat(K, RiskTallRise)) Legs = 0;
+				FS47TallOne::FBodyIn In; In.Clock = Clock; In.Pace = Legs; In.bLampOnIt = bLamp; In.bDrawn = true; In.bFreezeClip = In.bShhClip = true;
+				In.FreezeSeconds = 1.2; In.ShhSeconds = 2; In.bPlannedSit = bPlanned; In.RiseM = RiskTallRise; In.ShhRoll = Roll;
+				const FS47TallOne::FBodyDo Do = Tall.StepBody(RiskDt, K, In);
+				Row.Stand = Do.Stand; Row.Act = Do.Act; Row.Pace = Do.Pace; Row.bSits = Do.bSits;
+				FS47TallOne::FReachIn R; R.Clock = Clock; R.Rounds = Rounds; R.bMayLight = true; R.bLampOn = bLamp;
+				Row.bLight = Tall.Lights(K, R); Row.bTake = Tall.Takes(K, true);
+			}
+			else
+			{
+				// (StepVisit's hold, then StepBody's tall block, then the light and the reach, as they read before)
+				if (bPlanned && Old.bSits && Dist > RiskTallRise) Legs = 0;
+				const double Turn = FMath::Fmod(Clock, 34.);
+				Row.Stand = Turn < 13 ? ES47Clip::Observe : Turn < 26 ? ES47Clip::LookAround : ES47Clip::Idle;
+				Old.bSits = Old.bSits && Legs <= 0 && Dist >= (bPlanned ? RiskTallRise : 26.);
+				if (Old.bSits) Row.Stand = ES47Clip::Sit;
+				Old.FreezeLeft = FMath::Max(0., Old.FreezeLeft - RiskDt);
+				if (!Old.bFreezeTried && !Old.bSits && Old.ShhLeft <= 0 && bLamp) { Old.bFreezeTried = true; Old.FreezeLeft = 1.2; }
+				Old.ShhLeft = FMath::Max(0., Old.ShhLeft - RiskDt);
+				if (!Old.bShhTried && Old.FreezeLeft <= 0 && bLamp && Dist < 12) { Old.bShhTried = true; if (Roll < OldShh) Old.ShhLeft = 2; }
+				if (Old.ShhLeft > 0 || Old.FreezeLeft > 0) Legs = 0;
+				Row.Act = Old.ShhLeft > 0 ? ES47Clip::Shh : Old.FreezeLeft > 0 ? ES47Clip::Freeze : ES47Clip::Num;
+				Row.Pace = Legs; Row.bSits = Old.bSits;
+				const bool bLampFirst = !Old.bFreezeTried && bLamp;
+				Row.bLight = Clock >= 12 && Rounds < 2 && Old.FreezeLeft <= 0 && Dist < (Rounds == 0 ? (bLampFirst ? 14. : 26.) : 10.);
+				Row.bTake = Dist < 1.5;
+			}
+			if (Row.bLight) ++Rounds;
+			Row.Rounds = Rounds;
+			Rows.Add(Row);
+		}
+		return Rows;
 	}
 }
 
@@ -843,7 +955,8 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 	}
 	{
 		// One decision owner per figure: each figure listed once, one owner each; INVASION and the stillness rule's break (A17, Tom 22
-		// November) the named exceptions, and no other; the rest listed.
+		// November) the named exceptions, and no other (INVASION in two rows since ALIEN-OWNER-20261123: the Tall One's, through its owner,
+		// and the other kinds'); the rest listed.
 		const TConstArrayView<S47Observe::FOwner> Rows = S47Observe::Owners();
 		bool bOnce = true, bOwned = true, bNamedInvasion = false, bNamedStill = false, bNamedOther = false;
 		int32 Named = 0, Behind = 0, Old = 0, FieldNamed = 0, Field = 0;
@@ -852,9 +965,9 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		{
 			for (int32 J = I + 1; J < Rows.Num(); ++J) bOnce &= FCString::Strcmp(Rows[I].Figure, Rows[J].Figure) != 0;
 			bOwned &= Rows[I].Owner && *Rows[I].Owner && Rows[I].Note && *Rows[I].Note;
-			// The field chase's figures sit behind the contract with the site visit's own true-place reads round them: those are named
-			// in the row, each as old, lenient or visual only (none of them takes).
-			if (Rows[I].Owner && FCString::Strcmp(Rows[I].Owner, TEXT("FS47FieldChase")) == 0)
+			// The site visit's figures (the low one the field chase's, the Tall One its owner's) sit behind the contract with the site
+			// visit's own true-place reads round them: those are named in the row, each as old, lenient or visual only (none of them takes).
+			if (FCString::Strfind(Rows[I].Figure, TEXT("site or field visit")) != nullptr)
 			{
 				++Field;
 				FieldNamed += Rows[I].Note && FCString::Strfind(Rows[I].Note, TEXT("Old, lenient or visual only")) != nullptr ? 1 : 0;
@@ -873,8 +986,161 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 			default: ++Old; OldList += (OldList.IsEmpty() ? TEXT("") : TEXT("; ")) + FString(Rows[I].Figure); break;
 			}
 		}
-		Check(bOnce && bOwned && Named == 2 && bNamedInvasion && bNamedStill && !bNamedOther && Behind >= 4 && Field == 2 && FieldNamed == Field,
-			FString::Printf(TEXT("C owners: one decision owner per row (%d rows, each once): %d behind the contract, INVASION and the stillness rule's break (A17) the two named exceptions, %d on the old path: %s; the field chase's %d figures name the site visit's reads round them as old, lenient or visual only (%d)"), Rows.Num(), Behind, Old, *OldList, Field, FieldNamed));
+		Check(bOnce && bOwned && Named == 3 && bNamedInvasion && bNamedStill && !bNamedOther && Behind >= 5 && Field == 2 && FieldNamed == Field,
+			FString::Printf(TEXT("C owners: one decision owner per row (%d rows, each once): %d behind the contract, INVASION (its two rows) and the stillness rule's break (A17) the two named exceptions, %d on the old path: %s; the site visit's %d figures name the visit's reads round them as old, lenient or visual only (%d)"), Rows.Num(), Behind, Old, *OldList, Field, FieldNamed));
+	}
+
+	// ================= ALIEN-OWNER-20261123: one decision owner per figure, the Tall One first (FS47TallOne) =================
+	{
+		// O1 a hidden player at a visit: unseen, unheard, no lamp, standing 40, 14, 5 or 1 m off. On its clues alone (nothing) the owner does
+		// the same, tick for tick, wherever they stand, granted its light and its reach: a planned sitter stays down (no light, no reach), a
+		// visit's own gets up when its wait is over, not because of the player. The control, the site's old read of the true distance,
+		// parts: it rises for the near one, lights, and takes the one within reach.
+		const FVector Places[] = { FVector(0, 0, 40), FVector(0, 0, 14), FVector(-5, 0, 0), FVector(1, 0, 0) };
+		FString Bad;
+		bool bPlannedStill = true, bOwnRose = true, bNothing = true;
+		for (const bool bPlanned : { true, false })
+		{
+			const FRiskTallRun Base = RiskTallRun(Places[0], false, bPlanned);
+			bNothing &= !Base.bLit && !Base.bTook;
+			if (bPlanned) bPlannedStill &= Base.bSatThrough && !Base.bRose;
+			else bOwnRose &= Base.bRose && !Base.bRoseKnowing;
+			for (int32 P = 1; P < UE_ARRAY_COUNT(Places); ++P)
+			{
+				const FString D = RiskTallFirstDiff(Base.Rows, RiskTallRun(Places[P], false, bPlanned).Rows);
+				if (!D.IsEmpty() && Bad.IsEmpty()) Bad = FString::Printf(TEXT("%s, %.0f m: %s"), bPlanned ? TEXT("planned") : TEXT("its own"), Places[P].Size(), *D);
+			}
+		}
+		Check(Bad.IsEmpty() && bPlannedStill && bOwnRose && bNothing, Bad.IsEmpty()
+			? FString::Printf(TEXT("O1 hidden player, the Tall One's owner at a visit: unseen, unheard, no lamp, 1 to 40 m off, it does the same tick for tick on its clues alone (a planned sitter stays down %d, a visit's own gets up when its wait is over %d; no light, no reach though granted %d)"), bPlannedStill ? 1 : 0, bOwnRose ? 1 : 0, bNothing ? 1 : 0)
+			: FString::Printf(TEXT("O1 hidden player, the Tall One's owner at a visit: where the unseen player stands changes what it does: %s"), *Bad));
+		const FRiskTallRun Far = RiskTallRun(Places[0], true, true), Near = RiskTallRun(Places[1], true, true), Reach = RiskTallRun(Places[3], true, true);
+		Check(!RiskTallFirstDiff(Far.Rows, Near.Rows).IsEmpty() && Far.bSatThrough && Near.bRoseKnowing && Near.bLit && !Near.bTook && Reach.bTook,
+			TEXT("O1 hidden player, the Tall One's owner, control: on the site's old read of the true distance the runs part (the sitter rises for the player 14 m off and lights; the one within reach is taken)"));
+	}
+	{
+		// O2 what it perceives decides. A planned sitter (RiseM 17): seen 15 m off it gets up, knowing; seen 22 m off it stays down. A visit's
+		// own sitter that hears a step 10 m off gets up, knowing, but a sound gives it no place to light or reach by (heard 1 m off: no reach).
+		const FVector Body = FVector::ZeroVector;
+		const auto Seen = [](const FVector& At) { FS47Observed O; O.Seen = S47Observe::Clue(ES47From::Sight, At); return O; };
+		const auto SitStep = [&Body](FS47TallOne& T, const FS47Observed& O, bool bPlanned, double Clock)
+		{
+			const FS47TallOne::FKnow K = FS47TallOne::Know(O, Body);
+			FS47TallOne::FBodyIn In; In.Clock = Clock; In.bPlannedSit = bPlanned; In.RiseM = RiskTallRise;
+			In.Pace = bPlanned && T.KeepsSeat(K, RiskTallRise) ? 0. : Clock < FS47TallOne::StandsSeconds ? 0. : .75;
+			return T.StepBody(RiskDt, K, In);
+		};
+		FS47TallOne A; A.BeginVisit(true);
+		const FS47TallOne::FBodyDo Up = SitStep(A, Seen(FVector(0, 0, 15)), true, RiskDt);
+		FS47TallOne B; B.BeginVisit(true);
+		bool bStays = true;
+		for (int32 Tick = 0; Tick < 600; ++Tick) bStays &= SitStep(B, Seen(FVector(0, 0, 22)), true, (Tick + 1) * RiskDt).bSits;
+		FS47Observed Step; Step.Heard = S47Observe::Clue(ES47From::Sound, FVector(0, 0, 10));
+		FS47TallOne C; C.BeginVisit(true);
+		const FS47TallOne::FBodyDo Stirred = SitStep(C, Step, false, RiskDt);
+		const FS47TallOne::FKnow HeardK = FS47TallOne::Know(Step, Body);
+		FS47TallOne::FReachIn Granted; Granted.Clock = 20; Granted.bMayLight = true;
+		FS47Observed Close; Close.Heard = S47Observe::Clue(ES47From::Sound, FVector(1, 0, 0));
+		Check(Up.bRose && Up.bRoseKnowing && !Up.bSits && bStays && Stirred.bRose && Stirred.bRoseKnowing && !HeardK.bHas && HeardK.Stir < 10.01
+			&& !C.Lights(HeardK, Granted) && !C.Takes(FS47TallOne::Know(Close, Body), true),
+			TEXT("O2 the Tall One's owner: seen 15 m off a planned sitter gets up knowing, seen 22 m off it stays down 30 s; a step heard 10 m off gets a visit's own sitter up, but a sound is no place to light or take by"));
+		// The lamp held on it, 10 m off, drawn (not sitting): first it stops dead (its freeze, 1.2 s), then once the finger (2 s), still both
+		// times, then it goes on; not drawn, the lamp alone does neither. Its light by the sighting: 20 m off it lights (its first, the
+		// lamp off); with the lamp on and no freeze yet it waits to 14 m (so it freezes before the light comes); the second only within 10 m.
+		// Its reach by the sighting, 1 m off, only when the scene lets it.
+		FS47Observed Lamp; Lamp.Held = S47Observe::Clue(ES47From::Lamp, FVector(0, 0, 10)); Lamp.bLampOnMe = true;
+		const FS47TallOne::FKnow LampK = FS47TallOne::Know(Lamp, Body);
+		const auto LampRun = [&LampK](bool bDrawn, int32& FrozeAt, int32& ShhAt, bool& bStill, bool& bWalksAfter)
+		{
+			FS47TallOne T; T.BeginVisit(false);
+			FrozeAt = ShhAt = -1; bStill = true; bWalksAfter = false;
+			for (int32 Tick = 0; Tick < 120; ++Tick)
+			{
+				FS47TallOne::FBodyIn In; In.Clock = 20 + Tick * RiskDt; In.Pace = .75; In.bLampOnIt = true; In.bDrawn = bDrawn;
+				In.bFreezeClip = In.bShhClip = true; In.FreezeSeconds = 1.2; In.ShhSeconds = 2; In.ShhRoll = .1f;
+				const FS47TallOne::FBodyDo Do = T.StepBody(RiskDt, LampK, In);
+				if (Do.bFroze && FrozeAt < 0) FrozeAt = Tick;
+				if (Do.bShh && ShhAt < 0) ShhAt = Tick;
+				if (Do.Act != ES47Clip::Num) bStill &= Do.Pace == 0;
+				if (Tick == 119) bWalksAfter = Do.Act == ES47Clip::Num && Do.Pace == .75;
+			}
+		};
+		int32 FrozeAt = -1, ShhAt = -1, NoFroze = -1, NoShh = -1;
+		bool bStill = false, bWalks = false, bNoStill = false, bNoWalks = false;
+		LampRun(true, FrozeAt, ShhAt, bStill, bWalks);
+		LampRun(false, NoFroze, NoShh, bNoStill, bNoWalks);
+		FS47TallOne L; L.BeginVisit(false);
+		FS47TallOne::FReachIn First; First.Clock = 13; First.bMayLight = true;
+		FS47TallOne::FReachIn LampOn = First; LampOn.bLampOn = true;
+		FS47TallOne::FReachIn Second = First; Second.Rounds = 1;
+		FS47TallOne::FReachIn Barred = First; Barred.bMayLight = false;
+		const FS47TallOne::FKnow At20 = FS47TallOne::Know(Seen(FVector(0, 0, 20)), Body), At12 = FS47TallOne::Know(Seen(FVector(0, 0, 12)), Body), At1 = FS47TallOne::Know(Seen(FVector(1, 0, 0)), Body);
+		const bool bLights = L.Lights(At20, First) && !L.Lights(At20, LampOn) && L.Lights(At12, LampOn) && !L.Lights(At12, Second) && L.Lights(At1, Second) && !L.Lights(At20, Barred);
+		Check(LampK.bHas && LampK.From == ES47From::Lamp && FrozeAt == 0 && ShhAt > FrozeAt + 20 && bStill && bWalks && NoFroze < 0 && NoShh < 0 && bNoWalks && bLights && L.Takes(At1, true) && !L.Takes(At1, false) && !L.Takes(At12, true),
+			FString::Printf(TEXT("O2 the Tall One's owner: in the lamp 10 m off it freezes first (tick %d), then the finger (tick %d), still both times, then walks on; not drawn, neither; its light by the sighting (20 m, 14 m with the lamp on before its freeze, 10 m the second) and its reach within 1.5 m only when the scene lets it"), FrozeAt, ShhAt));
+	}
+	{
+		// O3 the old path's answers: the owner fed the true reading (s47.alien.Contract 0, FS47TallOne::TrueReading) decides as the site's
+		// old reads did (s47.alien.TallOwner 0, transcribed), tick for tick, on a walk in from 40 m: the seat, the rise, the freeze, the
+		// finger, two lights and the reach, a visit's own sitter and a planned one. The only change on the contract is what it knows.
+		FString Bad;
+		bool bLive = true;
+		for (const bool bPlanned : { false, true })
+		{
+			const TArray<FRiskTallRow> Owned = RiskTallWalk(true, bPlanned), Before = RiskTallWalk(false, bPlanned);
+			const FString D = RiskTallFirstDiff(Owned, Before);
+			if (!D.IsEmpty() && Bad.IsEmpty()) Bad = FString::Printf(TEXT("%s: %s"), bPlanned ? TEXT("planned") : TEXT("its own"), *D);
+			bool bSat = false, bRose = false, bFroze = false, bShh = false, bTook = false;
+			for (const FRiskTallRow& R : Owned) { bSat |= R.bSits; bRose |= bSat && !R.bSits; bFroze |= R.Act == ES47Clip::Freeze; bShh |= R.Act == ES47Clip::Shh; bTook |= R.bTake; }
+			bLive &= bSat && bRose && bFroze && bShh && bTook && Owned.Num() > 0 && Owned.Last().Rounds == 2;
+		}
+		Check(Bad.IsEmpty() && bLive, Bad.IsEmpty()
+			? FString::Printf(TEXT("O3 the Tall One's owner on the true reading decides as the site's old reads did, tick for tick (a walk in from 40 m, its own sitter and a planned one; live: seat, rise, freeze, finger, two lights, reach %d)"), bLive ? 1 : 0)
+			: FString::Printf(TEXT("O3 the Tall One's owner on the true reading parts from the site's old reads: %s"), *Bad));
+	}
+	{
+		// O4 the Tall One's other roles go through the same owner: as Freeform's watcher (nights 3 and 6) and in INVASION, FS47TallOne::Think
+		// is S47AlienAI::Think on S47AlienAI::Observed, tick for tick; through it the watcher still cannot tell where the unseen player is,
+		// and INVASION's figure still can (the named exception, the true reading: west and east part).
+		using namespace S47AlienAI;
+		const FVector2D WestAt(-6, 10), EastAt(15, -9);
+		FString Bad;
+		for (const int32 Night : { 3, 6 }) for (const FVector2D& At : { WestAt, EastAt })
+		{
+			const FString D = RiskAiFirstDiff(RiskAiRun(EKind::Tall, Night, At, 1., EUse::Freeform, false, false), RiskAiRun(EKind::Tall, Night, At, 1., EUse::Freeform, false, true));
+			if (!D.IsEmpty() && Bad.IsEmpty()) Bad = FString::Printf(TEXT("watcher, night %d: %s"), Night, *D);
+		}
+		for (const FVector2D& At : { WestAt, EastAt })
+		{
+			const FString D = RiskAiFirstDiff(RiskAiRun(EKind::Tall, 0, At, 1., EUse::Invasion, false, false), RiskAiRun(EKind::Tall, 0, At, 1., EUse::Invasion, false, true));
+			if (!D.IsEmpty() && Bad.IsEmpty()) Bad = FString::Printf(TEXT("INVASION: %s"), *D);
+		}
+		const bool bWatcherBlind = RiskAiFirstDiff(RiskAiRun(EKind::Tall, 6, WestAt, 1., EUse::Freeform, false, true), RiskAiRun(EKind::Tall, 6, EastAt, 1., EUse::Freeform, false, true)).IsEmpty();
+		const bool bInvasionKnows = !RiskAiFirstDiff(RiskAiRun(EKind::Tall, 0, WestAt, 1., EUse::Invasion, false, true), RiskAiRun(EKind::Tall, 0, EastAt, 1., EUse::Invasion, false, true)).IsEmpty();
+		Check(Bad.IsEmpty() && bWatcherBlind && bInvasionKnows && FS47TallOne::RoleOf(EUse::Invasion) == FS47TallOne::ERole::Invasion && FS47TallOne::RoleOf(EUse::Freeform) == FS47TallOne::ERole::Watch,
+			Bad.IsEmpty() ? FString::Printf(TEXT("O4 the Tall One's watcher and INVASION roles through its owner: the same answers tick for tick; the watcher blind to the unseen player %d, INVASION's named exception still knows %d"), bWatcherBlind ? 1 : 0, bInvasionKnows ? 1 : 0)
+				: FString::Printf(TEXT("O4 the Tall One's owner parts from the shared brain's own call: %s"), *Bad));
+	}
+	{
+		// O owners: one decision owner per figure: every row for the Tall One where it decides for itself is FS47TallOne's, one for each of
+		// its roles (a visit and the watcher behind the contract, INVASION the named exception); its staged scenes on the old path, none of
+		// them its owner's; no other row names FS47TallOne.
+		const TConstArrayView<S47Observe::FOwner> Rows = S47Observe::Owners();
+		bool bOne = true, bVisit = false, bWatch = false, bInvasion = false, bStagedOld = true;
+		int32 Roles = 0, Staged = 0;
+		for (const S47Observe::FOwner& R : Rows)
+		{
+			const FString Figure(R.Figure), Owner(R.Owner);
+			const bool bTall = Figure.StartsWith(TEXT("the Tall One")), bTallOwner = Owner.StartsWith(TEXT("FS47TallOne"));
+			if (!bTall) { bOne &= !bTallOwner; continue; }
+			if (R.Path == S47Observe::EPath::Old) { ++Staged; bStagedOld &= !bTallOwner; continue; }
+			++Roles; bOne &= bTallOwner;
+			if (Figure.Contains(TEXT("site or field visit"))) bVisit = R.Path == S47Observe::EPath::Contract;
+			else if (Figure.Contains(TEXT("watcher"))) bWatch = R.Path == S47Observe::EPath::Contract;
+			else if (Figure.Contains(TEXT("INVASION"))) bInvasion = R.Path == S47Observe::EPath::Named;
+		}
+		Check(bOne && Roles == 3 && bVisit && bWatch && bInvasion && Staged >= 2 && bStagedOld,
+			FString::Printf(TEXT("O owners: the Tall One has one decision owner (FS47TallOne) in its %d roles (a visit %d and the watcher %d behind the contract, INVASION %d the named exception); its %d staged scenes on the old path"), Roles, bVisit ? 1 : 0, bWatch ? 1 : 0, bInvasion ? 1 : 0, Staged));
 	}
 	return bOk;
 }

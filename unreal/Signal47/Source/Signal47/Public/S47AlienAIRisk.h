@@ -22,6 +22,14 @@
 // field chase never needs the player's feet; a rumour is taken as old as told; one decision owner per figure, INVASION the one named
 // exception (S47AlienAI::InvasionTrueReading), the figures not yet behind the contract listed (S47Observe::Owners).
 //
+// ALIEN-OWNER-20261123 (S47TallOne.h), lines "alien-ai-risk: O...": one decision owner per figure, the Tall One first. At a visit its
+// owner (FS47TallOne) does the same tick for tick wherever the unseen, silent player stands, granted its light and its reach: a planned
+// sitter stays down, a visit's own gets up only when its wait is over; the old read of the true distance parts (the control). Seen
+// within its rise distance it gets up, a step heard stirs it but gives no place to light or take by; in the lamp it freezes, then the
+// finger; its light and reach go by the sighting. Fed the true reading it decides as the site's old reads did (the old path's answers).
+// As Freeform's watcher and in INVASION it is the shared brain's own call, tick for tick (INVASION keeps the true reading), and the
+// owners' list has the Tall One under FS47TallOne in each of its three roles, its staged scenes on the old path.
+//
 // Kept on purpose, and pinned here so that changing them is a decision: a figure knows when it is looked at though it does not see
 // the player (FS47RoswellBrain::bPlayerSeesMe: «they run when they are seen», S47Stare), and INVASION's figures know where the player
 // is (S47AlienAI::Begin: they came for him).
