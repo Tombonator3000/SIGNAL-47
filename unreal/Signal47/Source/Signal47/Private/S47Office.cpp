@@ -1097,6 +1097,15 @@ bool FS47Office::SelfTest(TArray<FString>& Lines)
  auto Unknown = S47J::Clone(Actual); S47J::Set(Unknown, TEXT("readDocuments"), TArray<FString>{TEXT("VHS_DALE_FIELD_01")}); B.Begin(Unknown);
  Check(!B.DocumentRead(TEXT("VHS_DALE_FIELD_01")), TEXT("a film ID cannot be acknowledged as an opened paper"));
  Check(LibraryDocumentIds().Num() == 7 && !LibraryDocumentIds().Contains(TEXT("EV_DALE_INDEX")), TEXT("six optional texts and separate service appendix preserve T02 index identity"));
+ // STORY-OUT-20261123 (slice 3): Freeform's office opens Dale's papers from the evening pack (M->Evening->Pack in OpenDocument, OpenLibrary
+ // and the notebook copies put back). All of them are in a pack made on its own, so the pack can outlive the Story evening's host (FS47Evening).
+ {
+  FS47EveningPack Papers; FString PackError;
+  bool bAllThere = Papers.Initialize(PackError);
+  for (const TCHAR* Desk : {TEXT("EV_DALE_INDEX"), TEXT("EV_DALE_CLIPPINGS"), TEXT("EV_DALE_NOTE"), TEXT("EV_DALE_CONTACT")}) bAllThere &= Papers.FindDocument(Desk) != nullptr;
+  for (const FString& Page : LibraryDocumentIds()) bAllThere &= Papers.FindDocument(Page) != nullptr;
+  Check(bAllThere, TEXT("every paper Freeform's office opens (the four on the desk, the seven private ones) is in an evening pack of its own"));
+ }
  // No world/renderer required: the production step still animates the physical
  // targets in Freeform, while even a permissive chapter callback cannot depart.
  US47Main* ModeHost=NewObject<US47Main>();ModeHost->SessionMode=ES47SessionMode::Freeform;

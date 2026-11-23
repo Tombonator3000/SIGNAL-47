@@ -13,6 +13,9 @@
 #include "S47Audio.h"
 #include "S47Observing.h"
 #include "S47SignalBasis.h"
+#include "S47SignalInstrument.h"
+#include "S47Rx.h"
+#include "S47Story.h"
 
 void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
 {
@@ -149,5 +152,60 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
   for(int32 S=0;S<S47SignalBasis::Count;++S)Said+=FString::Printf(TEXT("%d %s: %s. "),S+1,FS47Observing::Runs()[S].Source,*S47SignalBasis::Words(S,1.f,true));
   Tell(true,TEXT("Each 6 s clear, then 6 s under the noise. ")+Said,14);
   UE_LOG(LogTemp,Display,TEXT("S47: signal basis: the four sources scheduled, 48 s: %s"),*Said);
+ });
+ // SIGNAL-EXT-03 (S47SignalInstrument.h): the receiver's dials and the array heard, on and off; a sweep of the dials by ear on the pulsar,
+ // shaped as the monitor shapes it; and what the receiver hears now, in numbers. Synthesized or read, nothing saved.
+ static const TCHAR* const GI=TEXT("Signal instrument (EXT-03/05)");
+ E.AddFreeform(GI,TEXT("Signal instrument: on / off (s47.signal.Instrument)"),TEXT("anywhere; 1 frequency, bandwidth, gain and the array heard on the monitor (at TRACKING too), 0 as before"),[this]
+ {
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.Instrument"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
+  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
+  Tell(true,To?TEXT("s47.signal.Instrument 1: off frequency the beats slide, too narrow a band smears them, too wide drowns them, too much gain clips; the array's own bearing and its motion are heard, at TRACKING too."):TEXT("s47.signal.Instrument 0: the monitor as before."),7);
+ });
+ E.AddFreeform(GI,TEXT("Hear the dials: a sweep away and back"),TEXT("anywhere; the pulsar 6 s on its card, 6 s with the frequency walking off and back, 6 s in too narrow a band, 6 s with the gain past the top, 6 s on its card again; 30 s"),[this]
+ {
+  if(!M||!IsValid(M->Audio)){Tell(false,TEXT("no sound"));return;}
+  US47Audio* A=M->Audio;
+  const FS47Profile& P=FS47Observing::Runs()[1].P;
+  FS47Rx Card;Card.bPowered=true;Card.Frequency=P.F;Card.Gain=(P.Gain[0]+P.Gain[1])*.5;Card.Bandwidth=(P.Bw[0]+P.Bw[1])*.5;Card.Azimuth=(P.Az[0]+P.Az[1])*.5;
+  for(int32 Part=0;Part<5;++Part)
+  {
+   const double Start=Part*6.;
+   S47SignalBasis::Sounds(1,0.,6.,6.,1.f,[A,&P,&Card,Part,Start](const S47SignalBasis::FSound& X)
+   {
+    FS47Rx Rx=Card;
+    if(Part==1)Rx.Frequency=P.F+P.FTol*(1.+3.*FMath::Sin(UE_DOUBLE_PI*X.At/6.)); // off and back
+    else if(Part==2)Rx.Bandwidth=P.Bw[0]-12.;
+    else if(Part==3)Rx.Gain=P.Gain[1]+8.;
+    S47SignalBasis::FSound Y=X;S47SignalInstrument::Shape(Y,1,S47SignalInstrument::Dials(Rx,P));
+    A->Beep(Y.Hz,Y.Len,Y.Gain,float(Start+Y.At),Y.Wave);
+   });
+  }
+  Tell(true,TEXT("The pulsar: on its card; the frequency off and back (the beats slide up and come home); too narrow a band (drawn out, run together); too much gain (flat, buzzing, bright and faint alike); on its card again."),12);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal instrument: the dial sweep scheduled, 30 s"));
+ });
+ E.AddFreeform(GI,TEXT("What the receiver hears now"),TEXT("anywhere with a job; the dials against the card, by ear, in numbers"),[this]
+ {
+  auto* F=Session();const FS47Profile* P=F?F->ConsoleProfile():nullptr;
+  if(!P||!M||!M->Story){Tell(false,TEXT("no job selected"));return;}
+  const auto H=S47SignalInstrument::Dials(M->Story->Rx,*P);
+  const FString Said=FString::Printf(TEXT("fault %d / through %.2f / smear %.2f / flood %.2f / overload %.2f / under %.2f / pitch %+.0f Hz / level %.2f / hiss %.2f"),
+   int32(S47SignalInstrument::Fault(H)),H.Through,H.Smear,H.Flood,H.Overload,H.Under,H.Pitch,H.Level,H.Noise);
+  const FString Toast=S47SignalInstrument::Toast(S47SignalInstrument::Fault(H),*P);
+  Tell(true,(Toast.IsEmpty()?FString(TEXT("Nothing wrong by ear: the card's own setting. ")):Toast+TEXT(" "))+Said,10);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal instrument now: %s"),*Said);
+ });
+ // SIGNAL-EXT-05: the dial onto the card's neighbour station and back, to see and hear that the zoom's spike and the key are the same
+ // marks (about every other six seconds); on the card again the key is gone from the ear and stays on the zoom beside the band
+ E.AddFreeform(GI,TEXT("Tune onto the neighbour station, or back to the card"),TEXT("with a job; RECEIVER, TUNE: its key heard and spiking on the zoom together; again: back on the card's frequency"),[this]
+ {
+  auto* F=Session();const FS47Profile* P=F?F->ConsoleProfile():nullptr;
+  if(!P||!M||!M->Story){Tell(false,TEXT("no job selected"));return;}
+  const double Neighbour=S47SignalInstrument::NeighbourMhz(*P);
+  const bool bOnIt=FMath::Abs(M->Story->Rx.Frequency-Neighbour)<.0005;
+  M->Story->Rx.Frequency=bOnIt?P->F:Neighbour;
+  Tell(true,bOnIt?FString::Printf(TEXT("Back on the card's %.3f MHz: the neighbour's key leaves the speaker and keeps spiking on the zoom past the band."),P->F)
+   :FString::Printf(TEXT("On the neighbour station at %.3f MHz: its key on the speaker and its spike on the zoom (and its dash on the waterfall) come and go together."),Neighbour),8);
+  UE_LOG(LogTemp,Display,TEXT("S47: signal instrument: dial %s the neighbour at %.3f MHz (card %.3f)"),bOnIt?TEXT("off"):TEXT("on"),Neighbour,P->F);
  });
 }

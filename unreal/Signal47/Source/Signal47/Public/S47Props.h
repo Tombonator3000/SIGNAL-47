@@ -109,8 +109,8 @@ public:
 	 *  Glow, and for each of its lamps what Lamp makes of the lamp's place and the way it shines (the model's own Unreal terms: cm and
 	 *  a unit vector) and its file colour: a gain on its lumens and the colour it shines (both left as given: the file's). Glow 1 with
 	 *  every lamp left as given is the file exactly. Drawn from the prop's next step; nothing is allocated. False when no lit prop has
-	 *  that id. */
-	static bool SetLitLook(const FString& Id, float Glow, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp);
+	 *  that id. GAS-COOL-20261123: GlowTint, per channel over the emissive (and the file's emissive_tint); white is the file's. */
+	static bool SetLitLook(const FString& Id, float Glow, const FLinearColor& GlowTint, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp);
 	static int32 PlacedNode(const FString& Id);
 	/** A native building's own floor or ramp (S47EastWing); bFirst takes precedence over existing floors. */
 	static void AddFloor(double MinX, double MaxX, double MinZ, double MaxZ, double Y0, double Y1, const FString& Axis, bool bFirst, const FString& Tag = FString());
@@ -163,6 +163,7 @@ private:
 		int32 Node = -1, Set = -1, Slot = -1;
 		float Gain = 1.f, K = -1.f;
 		float GlowGain = 1.f; // SetLitLook's, over the file's
+		FLinearColor GlowTint = FLinearColor::White; // SetLitLook's (GAS-COOL-20261123), per channel over the file's
 		bool bDirty = false;  // SetLitLook changed a gain: the next step writes them all
 		double T = 0;
 		struct FGlow { TWeakObjectPtr<class UMaterialInstanceDynamic> Mid; FLinearColor Factor = FLinearColor::Black; bool bFlicker = false; };

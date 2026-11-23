@@ -709,7 +709,7 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    {TEXT("Caliche, week 2: the floor of the nearest"),TEXT("03:12, in front of the Plaza, night 10, the small ones"),0,int32(S47TakenWake::EPlace::Floor),10},
    {TEXT("Caliche, week 3: a back room"),TEXT("03:12, in front of the Plaza, night 17, the small ones"),0,int32(S47TakenWake::EPlace::Back),17},
    {TEXT("Caliche, week 4: the cemetery"),TEXT("03:12, in front of the Plaza, night 24, the small ones"),0,int32(S47TakenWake::EPlace::Cemetery),24},
-   {TEXT("Caliche, week 4: room 6 at the Sierra"),TEXT("03:12, in front of the Plaza, night 24; the graves where room 6 is not here"),0,int32(S47TakenWake::EPlace::Motel),24},
+   {TEXT("Caliche, week 4: room 6 at the Sierra"),TEXT("03:12, in front of the Plaza, night 24; room 6 bound for the line as the Reyes lines bind it (the graves only with s47.motel.Room6 0 or no back road at the court)"),0,int32(S47TakenWake::EPlace::Motel),24},
    {TEXT("Caliche, the crab: the cemetery"),TEXT("03:12, in front of the Plaza, night 12, the crab, the week's own draw"),1,-1,12},
   };
   for(const FWakeLine& L:WakeLines)
@@ -717,6 +717,12 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    const FWakeLine Line=L;
    E.AddFreeform(GW,Line.Label,Line.Hint,[this,Line]
    {
+    // WAKE-ROOM6-F10 (d184: this line woke among the graves, "no room 6 to come to here"): room 6 is bound by FS47Predecessor::Step,
+    // which runs only while the rules are live, and an F10 run is a dev run (FS47FreeformSession::LiveFlow), so room 6 was never bound
+    // and Room6Wakes was false. In play it is bound from the first frame after the first shift. The line switches the predecessor on as
+    // the "Reyes: the trail" lines do (TestOn: no key given, nothing saved), so its Step binds room 6 while the stage is set.
+    const bool bRoom6=Line.Place==int32(S47TakenWake::EPlace::Motel);
+    if(bRoom6)if(auto* F=Session())if(F->Predecessor&&FS47Predecessor::Room6On())F->Predecessor->TestOn();
     FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=TEXT("diner");
     // On the street in front of the Plaza (the place list's own front for it), facing its doors.
     const auto Front=[this](bool bDoor)->FVector
@@ -727,7 +733,7 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
     };
     Stage.Where=[Front]{const FVector At=Front(false);return FVector2D(At.X,At.Z);};
     {const FVector At=Front(false),Door=Front(true);Stage.Yaw=FMath::Atan2(-(Door.X-At.X),-(Door.Z-At.Z));}
-    Go(Stage,[this,Line]
+    Go(Stage,[this,Line,bRoom6]
     {
      auto* F=Session();if(!F||!F->Taken){Tell(false,TEXT("Freeform only"));return;}
      FS47Taken& Tk=*F->Taken;
@@ -735,11 +741,19 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
      Tk.DevNight=Line.Night;
      if(Line.Place>=0)Tk.DevWake=uint8(Line.Place);else Tk.DevWake.Reset();
      if(!Tk.TakeNow(ES47Taker(Line.Who),TEXT("The street in front of the Plaza"),true)){Tk.DevWake.Reset();Tk.DevNight=0;Tell(false,TEXT("being taken already"));return;}
-     WaitFor([this,Was]{auto* G=Session();return G&&G->Taken&&!G->Taken->Busy()&&G->Taken->LastNote()!=Was;},40,[this]
+     WaitFor([this,Was]{auto* G=Session();return G&&G->Taken&&!G->Taken->Busy()&&G->Taken->LastNote()!=Was;},40,[this,bRoom6]
      {
-      After(1.4,[this]
+      After(1.4,[this,bRoom6]
       {
        auto* G=Session();const FString W=G&&G->Taken?G->Taken->WokeIn():FString();
+       // (room 6's line fails when it ends anywhere else, and says why room 6 could not be had)
+       if(bRoom6&&!W.Contains(TEXT("room 6")))
+       {
+        const FString Why=!FS47Predecessor::Room6On()?FString(TEXT("s47.motel.Room6 is 0")):!G||!G->Predecessor?FString(TEXT("no predecessor in this session"))
+         :!G->Predecessor->Room6Wakes(true)?FString(TEXT("room 6 not bound, or no back road at the court (the log's \"S47: predecessor: room 6 bound\" line says which)")):FString(TEXT("room 6 was there, the waking did not take it"));
+        Tell(false,FString::Printf(TEXT("came to %s, not room 6: %s"),W.IsEmpty()?TEXT("where they stood"):*W,*Why));
+        return;
+       }
        Tell(!W.IsEmpty(),W.IsEmpty()?FString(TEXT("came to where they stood: none of the four, the graves or room 6 to be had here")):TEXT("came to ")+W);
       });
      },[this]{Tell(false,TEXT("the taking did not end within 40 s"));});

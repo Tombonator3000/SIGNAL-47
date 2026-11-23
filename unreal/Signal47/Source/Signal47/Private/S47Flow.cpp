@@ -584,6 +584,9 @@ void US47Flow::Boot()
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
   if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
+  // STORY-OUT-20261123 (slice 3): refused here, a test run goes on below into the old Story prologue; said, so that a self check asked to
+  // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one
+  if (!bTitle) { UE_LOG(LogS47Flow, Warning, TEXT("S47: a Freeform test start needs -UserDir under /tmp or -S47Relaunched (UserDir %s); this run plays the old Story prologue"), User.IsEmpty() ? TEXT("not given") : *User); }
  }
 	if (HasTestFlag() && !bTitle)
 	{
@@ -2077,7 +2080,11 @@ S47J::FObj US47Flow::GameState()
 	S47J::Set(State,TEXT("journal"),Journal.Save());
 	S47J::Set(State,TEXT("timelineVersion"),M->Story && M->Story->bEveningTimeline ? 2 : 1);
 	if (M->Evening && M->Evening->Enabled()) S47J::Set(State,TEXT("evening"),M->Evening->Save());
-	if (M->Anomaly) S47J::Set(State,TEXT("anomaly"),M->Anomaly->Save());
+	// STORY-OUT-20261123 (slice 4): Freeform never begins the Story anomaly pilot (StartGame: FS47Anomaly::Begin only for Story), so its
+	// "anomaly" object here was the pilot's defaults, read by nothing. Not written in Freeform now, and an old Freeform save's copy is
+	// dropped as "observing" is; a Story save keeps it.
+	if (M->IsFreeform()) State->RemoveField(TEXT("anomaly"));
+	else if (M->Anomaly) S47J::Set(State,TEXT("anomaly"),M->Anomaly->Save());
 	if (M->Substation) S47J::Set(State,TEXT("substation"),M->Substation->Save());
 	if (M->Office) S47J::Set(State,TEXT("office"),M->Office->Save());
  if (M->RoomLights) S47J::Set(State,TEXT("roomLights"),M->RoomLights->Save());
@@ -3261,11 +3268,8 @@ void US47Flow::OpenDev()
 	{ E.Add({ Group, Label, Note, [this, Args] { DevRelaunch(Args); } }); };
 	Add(TEXT("Freeform"), TEXT("Test run"), TEXT("a new Freeform game where nothing is saved; F10 starts any event"), TEXT("-S47Freeform"));
 	Add(TEXT("Freeform"), TEXT("Test run, the night by its own rules at x15"), TEXT("what a developer run otherwise switches off is on; F10 changes the speed"), TEXT("-S47Freeform -S47NaturalNight=15"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("The drive to SARO"), TEXT("18:00 on the road"), TEXT("-S47Evening=commute"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("Mesa Diner supper"), TEXT("on the way"), TEXT("-S47Evening=diner"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("SARO parking lot"), TEXT("arrived"), TEXT("-S47Evening=parking"));
-	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("Dale's handover call"), TEXT("18:00, control room"), TEXT("-S47Evening=phone"));
-	Add(TEXT("Night, acts two to four"), TEXT("The event"), TEXT("05:29"), TEXT("-S47EveningTimeline -S47Jump=event"));
+	// STORY-OUT-20261123 (slice 4): the Story evening's four starts (-S47Evening=commute, diner, parking, phone) and the night's
+	// "The event" (-S47EveningTimeline -S47Jump=event) are gone from this screen; a developer start is a Freeform one.
 	// F9's own start points, newest first: loaded in this process into the developer case.
 	TArray<FString> Files;
 	IFileManager::Get().FindFiles(Files, *(DevDir() / TEXT("*.json")), true, false);

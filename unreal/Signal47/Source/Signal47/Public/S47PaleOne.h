@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47Observe.h"
 #include "S47AlienAI.h"
+#include "S47AlienProfile.h"
 
 // ALIEN-OWNER-20261123 (TODO ALIEN-AI, «Deretter: én beslutningseier per figur»; the Tall One's was first, S47TallOne.h). The Pale One's
 // one decision owner. The Pale One is the figure Docs/Design/World/AlienAI/ALIENPROFILER.md cards as «prøv å gjenfinne en sanset
@@ -34,6 +35,9 @@
 // s47.alien.PaleListen (1): the listen (the stop, the held breath, the head turning); 0 it searches at once, as before.
 // s47.alien.PaleOwnerSay (1): the player's thought, once a visit, when it is seen to stop and listen where they were; 0 the chase's own
 // line, as before.
+// ALIEN-PROFILE-20261123 (S47AlienProfile.h): the numbers it acts by at a visit are its card's (Numbers: the Pale One's card in the
+// figures' one table, with its legs, FS47FieldChase::Temper(1)); the constants below are its own of 23 November, the old path
+// (s47.alien.Profiles 0), and the cards are held to them by the self-test.
 // Pure: no world, no allocation; the owner's visit state lives one a visit, and nothing of it is saved (a saved visit is over on Continue).
 class SIGNAL47_API FS47PaleOne
 {
@@ -62,7 +66,7 @@ public:
 	// The old read (s47.alien.Contract 0): the player's true feet, as if always seen.
 	static FKnow TrueReading(const FVector& PlayerFeet, const FVector& BodyFeet);
 
-	// ---- the visit (FS47FarmSite kind 1): its numbers, as the site had them ----
+	// ---- the visit (FS47FarmSite kind 1): its numbers, as the site had them (its own, s47.alien.Profiles 0) ----
 	static constexpr double GatherSeconds = 1.6;  // it gathers itself this long once out: not its legs, not its light over a roof
 	static constexpr double RoofWithin = 14;      // its light over a roof, the player known this near
 	static constexpr double TakeReach = 1.9;
@@ -70,13 +74,16 @@ public:
 	// that one's is (FS47MissionFeed: sin(t * 1.4) * .95 off its body); twice a visit at most.
 	static constexpr double ListenSeconds = 3.2, ListenSweep = .95, ListenSweepRate = 1.4;
 	static constexpr int32 ListensPerVisit = 2;
+	// What it reads: its card's (S47AlienProfile::Card(EKind::Pale).Visit), or, with s47.alien.Profiles 0, the numbers above (its
+	// WaitSeconds GatherSeconds).
+	static const S47AlienProfile::FVisit& Numbers();
 
 	void BeginVisit();
 	// Near enough to bring its light over a roof (the site asks this once it has gathered itself; its chase lets it only in a hunt with
 	// the player in sight).
-	static bool RoofNear(const FKnow& K) { return K.Near < RoofWithin; }
+	static bool RoofNear(const FKnow& K) { return K.Near < Numbers().RoofWithin; }
 	// bMayTake: on foot, and its chase lets it (FS47FieldChase::MayTake), or a test says it has the player.
-	bool Takes(const FKnow& K, bool bMayTake) const { return bMayTake && K.Near < TakeReach; }
+	bool Takes(const FKnow& K, bool bMayTake) const { return bMayTake && K.Near < Numbers().TakeReach; }
 	// What its chase's rush reads (FS47FieldChase::Speed, within NearWithin only while it sees the player): where it knows them.
 	static double RushFrom(const FKnow& K) { return K.Near; }
 	// The camera's flash holds it a moment (FS47FarmSite::FlashSeen): still that long, then on (its attention too).

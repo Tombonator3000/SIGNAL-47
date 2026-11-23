@@ -5,6 +5,7 @@
 #include "S47CowTracks.h"
 #include "S47PlasterCast.h"
 #include "S47Audio.h"
+#include "S47DogReal.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FarmHouseV2.h"
@@ -494,7 +495,7 @@ void FS47Happenings::StepPump(double Dt)
  }
  if(O.bDogs)
  {
-  // The far dogs, barking and cut off mid-bark; then the night goes quiet. (Their whimper has no recording yet: TODO SCEN-PUMP-WHIMPER.)
+  // The far dogs, barking and cut off mid-bark; then the night goes quiet. (Then the real whimpers and the panting: DOG-REAL-20261123.)
   if(A)
   {
    FVector2D Away(Px-Wx,Pz-Wz);Away=Away.Size()>.1?Away/Away.Size():FVector2D(0,-1);
@@ -502,6 +503,14 @@ void FS47Happenings::StepPump(double Dt)
    FS47Sound S;S.At=Far;S.Gain=.34f;S.Rate=.95f;S.Lp=2200;A->Sfx(TEXT("dog0"),S);
    FS47Sound C;C.At=Far+FVector(18,0,-9);C.Gain=.38f;C.Rate=1.02f;C.Lp=2200;C.When=.75f;C.Dur=.3f;A->Sfx(TEXT("dog1"),C);
    if(A->Night.IsValid())A->Night->Hush(14,.04,.6,4);
+   // DOG-REAL-20261123: then they lie down and whimper far off, one after the other, and one pants; real recordings (s47.audio.DogReal 0: the cut-off bark and the silence only)
+   if(S47DogReal::Enabled())
+   {
+    const FString W1=S47DogReal::Whimper(A->Buf,TEXT("")),W2=S47DogReal::Whimper(A->Buf,TEXT("")),Pn=S47DogReal::Pant(A->Buf);
+    if(!W1.IsEmpty()){FS47Sound P1;P1.At=Far+FVector(6,0,-4);P1.Gain=.3f;P1.Rate=.97f;P1.Lp=2400;P1.When=1.8f;A->Sfx(W1,P1);}
+    if(!W2.IsEmpty()){FS47Sound P2;P2.At=Far+FVector(-14,0,6);P2.Gain=.24f;P2.Rate=.92f;P2.Lp=2200;P2.When=4.6f;A->Sfx(W2,P2);}
+    if(!Pn.IsEmpty()){FS47Sound P3;P3.At=Far+FVector(10,0,2);P3.Gain=.16f;P3.Rate=.96f;P3.Lp=2000;P3.When=7.5f;A->Sfx(Pn,P3);}
+   }
   }
   F->RecordEvidence(Key(TEXT("dogs"),Night),FS47Pump::DogsRecord(Clk()));
   PumpS.Box(FS47Pump::EBox::Animals,Night);S47PumpPlayLocal::DossierTag(F,Key(TEXT("dogs"),Night),S47Dossier::EType::Animals,Night);

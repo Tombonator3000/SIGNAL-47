@@ -1192,6 +1192,14 @@ bool S47Drive::SelfTest(TArray<FString>& Lines)
 		}
 		Check(Bad == 0, TEXT("the controller on the old road, as the web version drives it"));
 	}
+	// STORY-OUT-20261123 (slice 3): FS47Evening::SelfTest's one check of shared code, here too so it outlives the Story evening: a truck
+	// parked by World::PlaceTruck (Freeform's Jeep in its bays) stands level, whatever pitch and roll the ramp gave it (FS47Truck::SetParkPose).
+	{
+		FS47Truck Parked;
+		Parked.SetPose(FVector(9, 0.2, 15), FVector(0.25, 0.7, -0.18));
+		Parked.SetParkPose(FVector(8.9, 0, 8), UE_DOUBLE_PI);
+		Check(Parked.Position.Equals(FVector(8.9, 0, 8)) && Parked.Rotation.Equals(FVector(0, UE_DOUBLE_PI, 0)), TEXT("a parked truck drops the ramp's pitch and roll and keeps its heading"));
+	}
 
 	return bOk;
 }

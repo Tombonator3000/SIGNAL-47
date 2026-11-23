@@ -725,9 +725,12 @@ TOptional<FS47SaveMeta> FS47SaveStore::ContinueSave() const
 }
 
 // STORY-OUT-20261123: a NEW STORY night (a Freeform session with a storyDirector) has opened as plain Freeform since G2-20261119 (the
-// director's field is read as nothing; -S47SaveCompatTest proves it), so with 1 it is offered as the Freeform save it is. Default 0, hidden as before, until Tom decides (DECISIONS 19 Nov).
-static TAutoConsoleVariable<int32> CVarNewStoryAsFreeform(TEXT("s47.save.NewStoryAsFreeform"), 0,
-	TEXT("Saves: 1 a NEW STORY night's save (Freeform with a storyDirector) is listed and continued as the Freeform save it opens as; 0 it is hidden with the Story saves, as before."), ECVF_Default);
+// director's field is read as nothing; -S47SaveCompatTest proves it), so with 1 it is offered as the Freeform save it is.
+// TOM-ANSWERS-20261123 (Tom 23 Nov, question 1: «ja»): default 1. Such a save is listed in Continue, LOAD CASE and the pause menu's
+// load, opens as Freeform, and its case is no longer taken for a new Freeform game as a Story-only case (FreeFreeformCase). A legacy
+// chapter save (sessionMode not "freeform") stays hidden either way. 0: hidden with the Story saves, as before.
+static TAutoConsoleVariable<int32> CVarNewStoryAsFreeform(TEXT("s47.save.NewStoryAsFreeform"), 1,
+	TEXT("Saves: 1 (default, Tom 23 Nov) a NEW STORY night's save (Freeform with a storyDirector) is listed and continued as the Freeform save it opens as; 0 it is hidden with the Story saves, as before."), ECVF_Default);
 
 bool FS47SaveStore::IsStorySave(const FString& Id) const
 {
@@ -1474,6 +1477,15 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 		Again->RemoveCase(3, Gone);
 		Again->Save(3, TEXT("manual"), 0, Freeform(ORIGINAL), Card, Err);
 		Check(TEXT("new game: a case of only Story saves is free for Freeform"), Again->FreeCase() == 0 && Again->FreeFreeformCase() == 2);
+		// TOM-ANSWERS-20261123 (s47.save.NewStoryAsFreeform, default 1 since Tom's «ja»): a NEW STORY night's save (Freeform with a
+		// storyDirector) is the Freeform save it opens as, listed, unless the switch is 0; a legacy chapter save is a Story save either way
+		const S47J::FObj Night = Freeform(SECOND);
+		S47J::Set(Night, TEXT("storyDirector"), S47J::New());
+		Again->Save(3, TEXT("manual"), 1, Night, Card, Err);
+		const int32 Switch = CVarNewStoryAsFreeform.GetValueOnAnyThread();
+		Check(TEXT("a NEW STORY night's save is listed as Freeform with s47.save.NewStoryAsFreeform 1 (hidden with 0); a chapter save stays a Story save"),
+			Again->IsStorySave(TEXT("3:manual:1")) == (Switch == 0) && Again->IsStorySave(TEXT("2:manual:0")) && !Again->IsStorySave(TEXT("3:manual:0")),
+			FString::Printf(TEXT("(the switch is %d)"), Switch));
 	}
 	{
 		// SAVE-SAFETY-20261117: a stop between putting the old case away and the new save's rename

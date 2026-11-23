@@ -13,6 +13,19 @@ bool FS47PaleOne::On() { return S47PaleOneLocal::CvOwner.GetValueOnGameThread() 
 bool FS47PaleOne::ListenOn() { return S47PaleOneLocal::CvListen.GetValueOnGameThread() != 0; }
 bool FS47PaleOne::SayOn() { return S47PaleOneLocal::CvSay.GetValueOnGameThread() != 0; }
 
+const S47AlienProfile::FVisit& FS47PaleOne::Numbers()
+{
+	// ALIEN-PROFILE-20261123: its card's; with s47.alien.Profiles 0 its own of 23 November, as they were.
+	static const S47AlienProfile::FVisit Own = []
+	{
+		S47AlienProfile::FVisit V;
+		V.WaitSeconds = GatherSeconds; V.RoofWithin = RoofWithin; V.TakeReach = TakeReach;
+		V.Pale.ListenSeconds = ListenSeconds; V.Pale.Sweep = ListenSweep; V.Pale.SweepRate = ListenSweepRate; V.Pale.PerVisit = ListensPerVisit;
+		return V;
+	}();
+	return S47AlienProfile::On() ? S47AlienProfile::Card(S47AlienAI::EKind::Pale).Visit : Own;
+}
+
 const TCHAR* FS47PaleOne::RoleName(ERole Role)
 {
 	switch (Role) { case ERole::Visit: return TEXT("visit"); case ERole::Watch: return TEXT("watcher"); default: return TEXT("INVASION"); }
@@ -48,6 +61,7 @@ FS47PaleOne::FBodyDo FS47PaleOne::StepBody(double Dt, const FKnow& K, const FBod
 {
 	FBodyDo Do;
 	Dt = FMath::IsFinite(Dt) ? FMath::Max(0., Dt) : 0.;
+	const S47AlienProfile::FPaleListen& L = Numbers().Pale;
 	HeldLeft = FMath::Max(0., HeldLeft - Dt);
 	const bool bKnows = K.bHas || K.bHeard;
 	if (ListenLeft > 0)
@@ -61,13 +75,13 @@ FS47PaleOne::FBodyDo FS47PaleOne::StepBody(double Dt, const FKnow& K, const FBod
 			if (ListenLeft <= 0) Do.bEnded = true;
 		}
 	}
-	else if (In.bArrived && In.bListenOn && In.bMay && !bKnows && HeldLeft <= 0 && NListens < ListensPerVisit)
+	else if (In.bArrived && In.bListenOn && In.bMay && !bKnows && HeldLeft <= 0 && NListens < L.PerVisit && L.ListenSeconds > 0)
 	{
 		// Come to the place it last knew of the player, and nobody there: still, its breath held, its head turning, before it chooses.
-		ListenLeft = ListenSeconds; ListenClock = 0; ++NListens; Do.bBegan = true;
+		ListenLeft = L.ListenSeconds; ListenClock = 0; ++NListens; Do.bBegan = true;
 	}
 	Do.bListening = ListenLeft > 0;
-	Do.HeadOff = Do.bListening ? FMath::Sin(ListenClock * ListenSweepRate) * ListenSweep : 0.;
+	Do.HeadOff = Do.bListening ? FMath::Sin(ListenClock * L.SweepRate) * L.Sweep : 0.;
 	return Do;
 }
 

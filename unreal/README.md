@@ -18,7 +18,7 @@ Den tidligere lange [README-en er bevart](../Docs/Archive/Superseded/Unreal/READ
 
 Under **Roswell aliens** velges 1, 2, 3 eller 6 individer. Ståprøven varer åtte aktive sekunder. **Curious: stalk and hide** gir lytting, lusking, vindus-/hjørnetitting og flukt ved oppdagelse. **Hunt** er en eksplisitt utviklerprøve uten historieskade. Gruppen kan bytte atferd på stedet eller fjernes samlet; egne valg prøver fysisk takvandring. Plasseringen avviser manglende gulv og opptatte steder og viser faktisk antall opprettet. Individene deler modellressurs, men har hver sin riggpose, navigasjon, oppfatningsminne og fotlyd. Den store Pale-jakten er separat.
 
-Den avgrensede utviklerprøven kjøres med `-S47Case=0 -S47Evening=parking -UserDir=/tmp/<egen-profil> -S47RoswellAIContract=/absolutt/bildemappe`. Den bruker de vanlige menyhandlingene og kontrollerer flere kropper, ståtid, pause, lusking/fotkontakt, eksplisitt jakt, tak og nullstilling. Lydprøven lagres i bildemappen. Dette er en isolert test, ikke en hel natt eller menneskelig spillaksept.
+Den avgrensede utviklerprøven kjøres med `-S47Freeform -UserDir=/tmp/<egen-profil> -S47RoswellAIContract=/absolutt/bildemappe`: et Freeform-utviklerspill i sak 0 som aldri lagres, og prøven setter selv spilleren på sitt punkt i SARO (til 23. november sto Story-kvelden `-S47Case=0 -S47Evening=parking` her). Den bruker de vanlige menyhandlingene og kontrollerer flere kropper, ståtid, pause, lusking/fotkontakt, eksplisitt jakt, tak og nullstilling. Lydprøven lagres i bildemappen. Dette er en isolert test, ikke en hel natt eller menneskelig spillaksept.
 
 
 ### Freeform

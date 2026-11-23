@@ -4,6 +4,7 @@
 #include "S47FieldChase.h"
 #include "S47Stare.h"
 #include "S47VisitShape.h"
+#include "S47AlienSense.h"
 
 namespace
 {
@@ -236,6 +237,10 @@ FS47RoswellBrain::FRules FS47RoswellBrain::RulesOf(const FInput& In)
 
 FS47Observed FS47RoswellBrain::Sense(const FInput& In,const FWorld& World) const
 {
+ // ALIEN-SENSE-20261123 (S47AlienSense.h): the shared perception tick senses for it, from where it stands and looks now (the small ones'
+ // eyes, the same numbers, lines and clues as below), and keeps what it knows in the figures' one table while its group steps it;
+ // s47.alien.SharedSense 0: its own eyes and ears below, as before.
+ if (S47AlienSense::On()) return S47AlienSense::Small(*this,In,World);
  // ALIEN-AI-CONTRACT-20261122: the eyes and the ears, where it stands and looks now. Here alone is the player's true place read; what
  // comes out is what it could know: the player where it saw them, a sound where it was made, the visit's lamp or sound, a rumour.
  FS47Observed O;
