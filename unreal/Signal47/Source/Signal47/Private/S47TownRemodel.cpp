@@ -97,6 +97,9 @@ static TAutoConsoleVariable<int32> CVarPPFeed(TEXT("s47.look.PPFeed"), 1,
  TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Feed & Seed's exposure box (_look.json exposure.feed: the building +0.3 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (never drawn). Live."));
 static TAutoConsoleVariable<int32> CVarPPSheriff(TEXT("s47.look.PPSheriff"), 1,
  TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the sheriff's substation's exposure box (_look.json exposure.sheriff: the building -0.2 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (never drawn). Live."));
+// ASYNC-TOWN-20261123 (S47TownRemodel.h ArmPreload)
+static TAutoConsoleVariable<int32> CVarAsyncTown(TEXT("s47.startup.AsyncTown"), 1,
+ TEXT("ASYNC-TOWN-20261123: 1 (default) every asset the four rebuilt buildings' Init loads by name (their parts, with the materials and textures they bring, the step and walk materials, the shared meshes) is asked for asynchronously when the map's world starts, and Init waits only for what has not come in yet; 0 exactly as before (Init loads each one synchronously as it comes to it). -S47NoAsyncTown: 0. Read at each map load and at Init."));
 
 namespace S47TownRemodel
 {
@@ -171,6 +174,28 @@ namespace
  }
  FBuilt* FindOn(const FString& Id) { FBuilt* B = Find(Id); return B && B->bOn ? B : nullptr; }
 
+ // ASYNC-TOWN-20261123: every load by name on Init's way goes through LoadNamed, and is noted while Init runs (with
+ // s47.startup.AsyncTown 1), so the preload's list can be held to what Init really asked for. The same LoadObject as before.
+ bool bNoting = false;
+ TArray<FString> Noted;
+ void NoteLoad(const FString& ObjectPath) { if (bNoting) Noted.AddUnique(ObjectPath); }
+ template <class T> T* LoadNamed(const FString& ObjectPath, uint32 Flags = LOAD_None) { NoteLoad(ObjectPath); return LoadObject<T>(nullptr, *ObjectPath, nullptr, Flags); }
+ // What Init loads by name beside the contracts' parts and look materials (each is on the preload's list)
+ const TCHAR* const PathCube = TEXT("/Engine/BasicShapes/Cube.Cube");
+ const TCHAR* const PathDisc = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
+ const TCHAR* const PathPlane = TEXT("/Engine/BasicShapes/Plane.Plane");
+ const TCHAR* const PathLit = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
+ const TCHAR* const PathStain = TEXT("/Game/Web/Base/M_Web_Lit_Trans_2S.M_Web_Lit_Trans_2S");
+ const TCHAR* const PathAdd = TEXT("/Game/Web/Base/M_Web_Unlit_Add_2S.M_Web_Unlit_Add_2S");
+ const TCHAR* const PathTrim = TEXT("/Game/Signal47/Look/M_StationLook.M_StationLook");
+ const TCHAR* const PathPosterPlane = TEXT("/Game/Signal47/Art/CinemaPosters/SM_CinemaPosterPlane.SM_CinemaPosterPlane");
+ const TCHAR* const FarmBand = TEXT("M_Farm_GroundBand");
+ const TCHAR* const FarmField = TEXT("M_Farm_WornField");
+ FString FarmPath(const TCHAR* Name) { return FString::Printf(TEXT("/Game/FarmBuildings/Materials/%s.%s"), Name, Name); }
+ FString PosterPath(const TCHAR* Name) { return FString::Printf(TEXT("/Game/Signal47/Art/CinemaPosters/%s.%s"), Name, Name); }
+ // (the Plaza's two poster prints: the anchor each hangs on, its material)
+ const TCHAR* const CinemaPrints[][2] = { { TEXT("poster_s"), TEXT("MI_Cinema_DesertSky") }, { TEXT("poster_n"), TEXT("MI_Cinema_FridayMatinee") } };
+
  // LOOK-VOLUMES-20261123: a room's EV drawn after the tone pass on M_StationLook (display values, about the 2.2nd root of the scene's
  // light): darker by a gain (white and the mids down together, black stays black), lighter by a gamma through the mid grey (the mids
  // up, black and white held: nothing blown). Clamped to one EV either way. SkyKeep leaves the sky dome as it came in (make_look.py).
@@ -187,7 +212,8 @@ namespace
  // M_StationLook, if it is here and keeps the sky (a material built before SkyKeep would grade the star sky: then nothing is drawn)
  UMaterialInterface* TrimMaterial()
  {
-  const FString Path(TEXT("/Game/Signal47/Look/M_StationLook.M_StationLook"));
+  const FString Path(PathTrim);
+  NoteLoad(Path);
   if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path))) return nullptr;
   UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
   float Keep = 0.f;
@@ -274,13 +300,20 @@ namespace
  // own look instances (the link's material, else _look.json steps.<building>), its UV scale times the piece's size, since the cube's
  // faces are one repeat each (the geometric mean of the face: a 3 x 0.3 m tread is neither stretched nor squeezed more than 3x).
  const TSharedPtr<FJsonObject>& Look();
- UMaterialInterface* Worn(AS47Web* W, const FPlan& P, const FString& Name, double Metres, UMaterialInterface* Fallback)
+ // The look instance a step or walk material's name stands for (empty: none, the plain stone)
+ FString WornPath(const FPlan& P, const FString& Name)
  {
-  if (Name.IsEmpty() || P.bSide) return Fallback;
+  if (Name.IsEmpty() || P.bSide) return FString();
   // (look6: "<Folder>/<Material>" takes another rebuilt building's material, as the feed's front walk takes the sheriff's concrete)
   FString Folder = P.D->Access, Leaf = Name;
   if (FString F2, L2; Name.Split(TEXT("/"), &F2, &L2) && !F2.IsEmpty() && !L2.IsEmpty()) { Folder = F2; Leaf = L2; }
-  UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/TownRemodel/%s/Materials/%s.%s"), *Folder, *Leaf, *Leaf), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  return FString::Printf(TEXT("/Game/TownRemodel/%s/Materials/%s.%s"), *Folder, *Leaf, *Leaf);
+ }
+ UMaterialInterface* Worn(AS47Web* W, const FPlan& P, const FString& Name, double Metres, UMaterialInterface* Fallback)
+ {
+  const FString Path = WornPath(P, Name);
+  if (Path.IsEmpty()) return Fallback;
+  UMaterialInterface* Base = LoadNamed<UMaterialInterface>(Path, LOAD_NoWarn | LOAD_Quiet);
   if (!Base) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: step material %s is not imported; plain stone"), *P.Id, *Name); return Fallback; }
   float Uv = 1, Macro = 1.f / 7.3f, Macro2 = 1.f / 3.1f;
   Base->GetScalarParameterValue(FMaterialParameterInfo(TEXT("UVScale")), Uv);
@@ -563,9 +596,10 @@ namespace
   const auto Load = [](const TCHAR* Name) -> UMaterialInterface*
   {
    const FString Package = FString::Printf(TEXT("/Game/FarmBuildings/Materials/%s"), Name);
+   NoteLoad(FarmPath(Name));
    return FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, Name)) : nullptr;
   };
-  UMaterialInterface* BandAsset = Load(TEXT("M_Farm_GroundBand")), * FieldAsset = Load(TEXT("M_Farm_WornField"));
+  UMaterialInterface* BandAsset = Load(FarmBand), * FieldAsset = Load(FarmField);
   if (!BandAsset || !FieldAsset || !Parent) return 0;
   const TSharedPtr<FJsonObject> G = S47J::Obj(Look(), TEXT("ground"));
   const auto Tone = [&](UMaterialInterface* Asset, const FLinearColor& Tint, double Opacity)
@@ -703,6 +737,7 @@ namespace
  UMaterialInterface* FarmGround(const TCHAR* Name)
  {
   const FString Package = FString::Printf(TEXT("/Game/FarmBuildings/Materials/%s"), Name);
+  NoteLoad(FarmPath(Name));
   return FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, Name)) : nullptr;
  }
  UMaterialInstanceDynamic* GroundMid(AS47Web* W, UMaterialInterface* Asset, const FLinearColor& Tint, double Opacity)
@@ -733,7 +768,7 @@ namespace
  // metres), HalfAcross to each side, 2 cm over the surface the eye sees (SurfaceAt).
  UMaterialInstanceDynamic* StainMid(AS47Web* W, const FLinearColor& Tint, double Strength)
  {
-  UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Trans_2S.M_Web_Lit_Trans_2S"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  UMaterialInterface* Base = LoadNamed<UMaterialInterface>(PathStain, LOAD_NoWarn | LOAD_Quiet);
   if (!Base) return nullptr;
   UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
   Mid->SetScalarParameterValue(TEXT("UseMap"), 0.f);
@@ -744,7 +779,8 @@ namespace
  }
  void MeshStain(AS47Web* W, const FPlan& P, USceneComponent* ParentComp, int32 Parent, UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross, const FString& Name)
  {
-  static UStaticMesh* Disc = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  NoteLoad(PathDisc);
+  static UStaticMesh* Disc = LoadObject<UStaticMesh>(nullptr, PathDisc);
   if (!Disc || !Mat) return;
   const FVector TA = P.World(A.X, A.Y, 0), TB = P.World(Bp.X, Bp.Y, 0);
   const double Dx = TB.X - TA.X, Dz = TB.Z - TA.Z, Len = FMath::Max(.05, FMath::Sqrt(Dx * Dx + Dz * Dz));
@@ -856,14 +892,14 @@ namespace
   TMap<FString, UStaticMesh*> Meshes;
   for (const FPart& Pt : P.Parts)
   {
-   UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *MeshPath(P, Pt.Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+   UStaticMesh* Mesh = LoadNamed<UStaticMesh>(MeshPath(P, Pt.Name), LOAD_NoWarn | LOAD_Quiet);
    if (!Mesh) { B.Why = FString::Printf(TEXT("part %s is not imported (%s)"), *Pt.Name, *MeshPath(P, Pt.Name)); return false; }
    Meshes.Add(Pt.Name, Mesh);
   }
   // (a leaf that names no listed part would be a door one cannot see: the contract's rules refuse it, and so does this)
   for (const FDoor& Dr : P.Doors) for (const FDoorLeaf& L : Dr.Leaves) if (!Meshes.Contains(L.Part)) { B.Why = FString::Printf(TEXT("door %s: its leaf %s is not one of the parts"), *Dr.Id, *L.Part); return false; }
-  UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-  UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+  UStaticMesh* CubeMesh = LoadNamed<UStaticMesh>(PathCube);
+  UMaterialInterface* Lit = LoadNamed<UMaterialInterface>(PathLit);
 
   // ---- what was there
   RetireOld(B);
@@ -1125,12 +1161,11 @@ namespace
   // (/Game/Signal47/Art/CinemaPosters) hang in the new cases on the contract's anchors.
   if (P.Id == TEXT("cinema"))
   {
-   UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Signal47/Art/CinemaPosters/SM_CinemaPosterPlane.SM_CinemaPosterPlane"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-   const TCHAR* Prints[][2] = { { TEXT("poster_s"), TEXT("MI_Cinema_DesertSky") }, { TEXT("poster_n"), TEXT("MI_Cinema_FridayMatinee") } };
-   for (const auto& Pr : Prints)
+   UStaticMesh* Plane = LoadNamed<UStaticMesh>(PathPosterPlane, LOAD_NoWarn | LOAD_Quiet);
+   for (const auto& Pr : CinemaPrints)
    {
     const FAnchor* A = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == Pr[0]; });
-    UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Signal47/Art/CinemaPosters/%s.%s"), Pr[1], Pr[1]), nullptr, LOAD_NoWarn | LOAD_Quiet);
+    UMaterialInterface* Mat = LoadNamed<UMaterialInterface>(PosterPath(Pr[1]), LOAD_NoWarn | LOAD_Quiet);
     if (!A || !Plane || !Mat) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel cinema: poster %s not hung (anchor %d, plane %d, material %d)"), Pr[0], A != nullptr, Plane != nullptr, Mat != nullptr); continue; }
     // (the frame's normal (nx, ny) is three (nx, 0, -ny), Unreal (nx, -ny, 0); the plane's x is its width, y its height downward, z its face)
     const FVector N = FVector(A->NX, -A->NY, 0).GetSafeNormal(), Down(0, 0, -1);
@@ -1246,8 +1281,8 @@ namespace
     {
      const FAnchor* A0 = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == X.From; });
      const FAnchor* A1 = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == X.To; });
-     UStaticMesh* PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
-     UMaterialInterface* AddBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Add_2S.M_Web_Unlit_Add_2S"));
+     UStaticMesh* PlaneMesh = LoadNamed<UStaticMesh>(PathPlane);
+     UMaterialInterface* AddBase = LoadNamed<UMaterialInterface>(PathAdd);
      if (A0 && A1 && PlaneMesh && AddBase)
      {
       constexpr int32 TexN = 64;
@@ -1865,6 +1900,181 @@ bool SetDoor(const FString& Building, const FString& DoorId, bool bOpen)
  return false;
 }
 
+// ---- ASYNC-TOWN-20261123: the preload (S47TownRemodel.h ArmPreload). Game thread only: the map load's PreLoadMap arms it, the map's
+// world's initialisation starts it, Init waits for each building's share before it stands that building and lets it all go after.
+namespace
+{
+ // One building's share of the list: its parts first, then what its Stand loads by name that no building before it named.
+ struct FPreloadGroup { FString Id; TArray<FString> Paths; TArray<int32> Requests; int32 Asked = 0, Done = 0; bool bWaited = false; };
+ struct FPreload
+ {
+  TArray<FPreloadGroup> Groups;
+  TArray<FString> All;                    // the whole list, imported or not (what Init is held to)
+  TArray<TStrongObjectPtr<UObject>> Held; // what came in, kept until Init has stood the buildings up
+  double StartAt = -1, LastDone = -1, Waited = 0;
+  int32 Asked = 0, Done = 0, Failed = 0, Missing = 0;
+  uint32 Gen = 0;                         // a load's answer for an earlier list is let go
+  bool bArmed = false, bStarted = false;
+ };
+ FPreload Pre;
+ FDelegateHandle PreWorldInit;
+ bool bPreSaidOff = false;
+ // What the last Init found: its loads by name held to the list (bRan: a preload stood beside it)
+ struct FPreloadVerdict { bool bRan = false; int32 Noted = 0, Missing = 0, Spare = 0; FString FirstMissing; };
+ FPreloadVerdict PreVerdict;
+
+ // Why the preload is off (nullptr: on), in this order
+ const TCHAR* PreloadOff(bool bSwitchOff, int32 CVar, bool bEditor)
+ {
+  if (bSwitchOff) return TEXT("-S47NoAsyncTown");
+  if (CVar == 0) return TEXT("s47.startup.AsyncTown 0");
+  if (bEditor) return TEXT("the editor");
+  return nullptr;
+ }
+ const TCHAR* PreloadOffNow() { return PreloadOff(FParse::Param(FCommandLine::Get(), TEXT("S47NoAsyncTown")), CVarAsyncTown.GetValueOnGameThread(), GIsEditor); }
+ FString PreloadLine(int32 N, double X, double Y) { return FString::Printf(TEXT("S47: async town: %d packages preloaded in %.2f s, Init waited %.2f s"), N, X, Y); }
+
+ // Pure: the object paths Init loads by name for the contracts that are there, in its order (Asked(), and within a building as Stand
+ // comes to them), each once, imported or not. A contract that is missing or does not read stands nothing and is left out; one that
+ // fails the rules is listed (Check is not run twice: its parts come in and go again).
+ void BuildPreload(bool bForce, TArray<FPreloadGroup>& Groups, TArray<FString>& All)
+ {
+  Groups.Reset(); All.Reset();
+  for (const FString& Id : Asked())
+  {
+   FPlan P; FString Why; bool bMissing = false;
+   if (!P.Load(Id, Why, bMissing, bForce)) continue;
+   FPreloadGroup& G = Groups.AddDefaulted_GetRef();
+   G.Id = Id;
+   const auto Add = [&All, &G](const FString& Path) { if (!Path.IsEmpty() && !All.Contains(Path)) { All.Add(Path); G.Paths.Add(Path); } };
+   for (const FPart& Pt : P.Parts) Add(MeshPath(P, Pt.Name));
+   Add(PathCube); Add(PathLit);
+   for (const FLink& L : P.Links) { Add(WornPath(P, StepMaterial(P, L, false))); Add(WornPath(P, StepMaterial(P, L, true))); }
+   if (const TSharedPtr<FJsonObject> K = S47J::Obj(S47J::Obj(Look(), TEXT("front_kit")), *P.Id))
+   {
+    const FString Slab = S47J::Str(K, TEXT("slab"));
+    Add(WornPath(P, Slab)); Add(WornPath(P, S47J::Str(K, TEXT("kerb"), Slab)));
+   }
+   Add(FarmPath(FarmBand)); Add(PathStain); Add(PathDisc);
+   if (P.Id == TEXT("cinema")) { Add(PathPosterPlane); for (const auto& Pr : CinemaPrints) Add(PosterPath(Pr[1])); }
+   Add(PathPlane); Add(PathAdd); // (a projector beam's shaft: the Plaza's today, any building's whose contract asks for one)
+   Add(PathTrim); Add(FarmPath(FarmField));
+  }
+ }
+
+ void ReleasePreload()
+ {
+  const uint32 Gen = Pre.Gen + 1;
+  Pre = FPreload(); // (what was held may go at the next collection unless a building's components use it)
+  Pre.Gen = Gen;
+ }
+
+ void StartPreload()
+ {
+  if (!IsInGameThread()) return;
+  const double T0 = FPlatformTime::Seconds();
+  ReleasePreload();
+  Pre.bStarted = true; Pre.StartAt = T0;
+  BuildPreload(FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce")), Pre.Groups, Pre.All);
+  const uint32 Gen = Pre.Gen;
+  // (the building Init stands first is asked for first)
+  TAsyncLoadPriority Priority = Pre.Groups.Num();
+  FString Per, FirstMissing;
+  for (int32 Gi = 0; Gi < Pre.Groups.Num(); ++Gi)
+  {
+   FPreloadGroup& G = Pre.Groups[Gi];
+   for (const FString& Path : G.Paths)
+   {
+    // (one that is not imported is not asked for: Init finds it missing as before, and no loader warning is printed)
+    const FString Package = FPackageName::ObjectPathToPackageName(Path);
+    if (!FPackageName::IsValidObjectPath(Path) || !FPackageName::DoesPackageExist(Package)) { if (!Pre.Missing++) FirstMissing = Path; continue; }
+    const FString Asset = FPackageName::ObjectPathToObjectName(Path);
+    const int32 Request = LoadPackageAsync(Package, FLoadPackageAsyncDelegate::CreateLambda([Gen, Gi, Asset](const FName&, UPackage* Loaded, EAsyncLoadingResult::Type Result)
+    {
+     if (Gen != Pre.Gen || !Pre.Groups.IsValidIndex(Gi)) return;
+     ++Pre.Done; ++Pre.Groups[Gi].Done; Pre.LastDone = FPlatformTime::Seconds();
+     UObject* Got = Result == EAsyncLoadingResult::Succeeded && Loaded ? StaticFindObjectFast(UObject::StaticClass(), Loaded, FName(*Asset)) : nullptr;
+     if (Got) Pre.Held.Emplace(Got); else ++Pre.Failed;
+    }), Priority);
+    if (Request == INDEX_NONE) continue;
+    G.Requests.Add(Request); ++G.Asked; ++Pre.Asked;
+   }
+   Per += FString::Printf(TEXT("%s%s %d"), Per.IsEmpty() ? TEXT("") : TEXT(", "), *G.Id, G.Asked);
+   Priority = FMath::Max(Priority - 1, 0);
+  }
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: async town: %d packages asked for at the world's start (%s), %d on the list not imported%s; %.3f s on the game thread"),
+   Pre.Asked, Per.IsEmpty() ? TEXT("no contract") : *Per, Pre.Missing, FirstMissing.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (the first: %s)"), *FirstMissing), FPlatformTime::Seconds() - T0);
+ }
+
+ // Before a building stands: every share up to its own in (the earlier ones normally are already; a building that did not stand
+ // leaves its share, with the shared assets it carries, to the next)
+ void WaitPreload(const FString& Id)
+ {
+  if (!Pre.bStarted) return;
+  const double T = FPlatformTime::Seconds();
+  for (FPreloadGroup& G : Pre.Groups)
+  {
+   if (!G.bWaited) { G.bWaited = true; if (G.Done < G.Asked) FlushAsyncLoading(G.Requests); }
+   if (G.Id == Id) break;
+  }
+  Pre.Waited += FPlatformTime::Seconds() - T;
+ }
+
+ // After the buildings stand: the line, the list held to what Init loaded by name, and all of it let go
+ void FinishPreload()
+ {
+  bNoting = false;
+  if (!Pre.bStarted) { Noted.Reset(); return; }
+  const double Now = FPlatformTime::Seconds();
+  const double X = Pre.Asked == 0 ? 0 : (Pre.Done >= Pre.Asked && Pre.LastDone > 0 ? Pre.LastDone : Now) - Pre.StartAt;
+  UE_LOG(LogS47TownRemodel, Display, TEXT("%s"), *PreloadLine(Pre.Done - Pre.Failed, X, Pre.Waited));
+  FPreloadVerdict V;
+  V.bRan = true; V.Noted = Noted.Num();
+  for (const FString& N : Noted) if (!Pre.All.Contains(N)) { if (!V.Missing++) V.FirstMissing = N; }
+  for (const FString& A : Pre.All) V.Spare += !Noted.Contains(A);
+  PreVerdict = V;
+  if (V.Missing)
+  {
+   UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: async town: Init loaded %d assets by name, %d of them not on the preload list (the first: %s): loaded the old way; BuildPreload is behind Stand"), V.Noted, V.Missing, *V.FirstMissing);
+  }
+  else
+  {
+   UE_LOG(LogS47TownRemodel, Display, TEXT("S47: async town: Init loaded %d assets by name, every one on the preload list (%d of %d on it not asked for by this Init: a spare, or a building that did not stand); %d failed, %d still coming"),
+    V.Noted, V.Spare, Pre.All.Num(), Pre.Failed, FMath::Max(0, Pre.Asked - Pre.Done));
+  }
+  Noted.Reset();
+  ReleasePreload();
+ }
+}
+
+void ArmPreload()
+{
+ if (!IsInGameThread()) return;
+ ReleasePreload(); // (a new map: what an earlier world asked for and no Init took goes)
+ if (const TCHAR* Off = PreloadOffNow())
+ {
+  if (!bPreSaidOff) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: async town off (%s): Init loads every part as it comes to it, as before"), Off);
+  bPreSaidOff = true;
+  return;
+ }
+ Pre.bArmed = true;
+ if (!PreWorldInit.IsValid())
+  PreWorldInit = FWorldDelegates::OnPostWorldInitialization.AddLambda([](UWorld* World, const UWorld::InitializationValues)
+  {
+   // (the map's own world, after LoadMap's FlushAsyncLoading: the loads go on beside its BeginPlay and AS47HUD::Start)
+   if (!Pre.bArmed || !World || !World->IsGameWorld() || !IsInGameThread()) return;
+   Pre.bArmed = false;
+   StartPreload();
+  });
+}
+
+void EndPreload()
+{
+ if (PreWorldInit.IsValid()) FWorldDelegates::OnPostWorldInitialization.Remove(PreWorldInit);
+ PreWorldInit.Reset();
+ ReleasePreload();
+}
+
 void Init(US47Main* M)
 {
  for (auto& Pair : Built) for (FNeonRt& N : Pair.Value.Neon) N.Sign.Destroy(); // (NEON-20261119: a new world's buildings make their own)
@@ -1873,6 +2083,10 @@ void Init(US47Main* M)
  for (const FString& Id : Ids()) AS47Props::RemoveFloors(TEXT("remodel:") + Id);
  if (!M || !M->Web || !M->Inter) return;
  const bool bForce = FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce"));
+ // ASYNC-TOWN-20261123: switched off since the map load (s47.startup.AsyncTown 0 now): nothing is waited for, every load as before
+ if (Pre.bStarted && PreloadOffNow()) ReleasePreload();
+ PreVerdict = FPreloadVerdict();
+ bNoting = Pre.bStarted; Noted.Reset();
  for (const FString& Id : Asked())
  {
   FBuilt& B = Built.Add(Id);
@@ -1883,9 +2097,11 @@ void Init(US47Main* M)
   for (const FString& F : Fails) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s contract %s: %s"), *Id, *B.Plan.Revision, *F);
   if (!Fails.IsEmpty() && (!bForce || !B.Plan.MainDoor()))
   { B.Why = FString::Printf(TEXT("its contract fails %d rules (the first: %s)"), Fails.Num(), *Fails[0]); UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
+  WaitPreload(Id); // (ASYNC-TOWN-20261123: what of this building has not come in yet; nothing without the preload)
   B.bOn = Stand(M, B);
   if (!B.bOn) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why);
  }
+ FinishPreload();
  S47TownDay::Reseat();
  if (FS47Town* Town = M->TownLayer ? M->TownLayer->Town.Get() : nullptr) Town->RePlaceCar();
 }
@@ -2040,6 +2256,10 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
  AS47Walker* Pl = M->Player.Get();
  Check(Asked().Num() == Ids().Num(), TEXT("all four buildings asked for"));
  for (const FString& Id : Asked()) { const FBuilt* B = Find(Id); Check(B && B->bOn, FString::Printf(TEXT("%s asked for and does not stand: %s"), *Id, B ? *B->Why : TEXT("not read"))); }
+ // ASYNC-TOWN-20261123: with the preload on, every asset Init loaded by name was on its list (one missing from the pack is on it too:
+ // the list is what Init asks for, imported or not)
+ if (PreVerdict.bRan)
+  Check(PreVerdict.Missing == 0, FString::Printf(TEXT("async town: Init loaded %d assets by name, %d not on the preload list (the first: %s)"), PreVerdict.Noted, PreVerdict.Missing, *PreVerdict.FirstMissing));
  // The walker put down at a point of a floor: there, and on that floor.
  const auto Stands = [&](const FPlan& P, double BX, double BY, double BZ, const FString& What)
  {
@@ -2481,6 +2701,44 @@ bool SelfTest(TArray<FString>& Lines)
   for (const TAutoConsoleVariable<int32>* Sw : { &CVarPPCinema, &CVarPPFeed, &CVarPPSheriff }) { const int32 V = Sw->GetValueOnGameThread(); bSwitches &= V == 0 || V == 1; }
   Check(N > 0 && Bad == 0 && bSwitches && TrimSkyKeep >= 100, FString::Printf(TEXT("look volumes: %d exposures in _look.json drawn as trims (darker by a gain, lighter by a gamma: black kept, white not blown), SkyKeep %.0f (the star sky kept); s47.look.PPCinema %d, PPFeed %d, PPSheriff %d%s"),
    N, TrimSkyKeep, CVarPPCinema.GetValueOnGameThread(), CVarPPFeed.GetValueOnGameThread(), CVarPPSheriff.GetValueOnGameThread(), *Worst));
+ }
+ // ASYNC-TOWN-20261123: the preload's list, built from the contracts that are there (no world, nothing loaded, imported or not): each
+ // building's parts first in its contract's order, its step and walk materials, the shared meshes and materials Stand loads by name;
+ // each path once and valid, the same list twice; the switches. With no contract there is nothing to list and nothing fails.
+ {
+  TArray<FPreloadGroup> Groups, Again; TArray<FString> All, All2;
+  BuildPreload(false, Groups, All); BuildPreload(false, Again, All2);
+  int32 Contracts = 0, Sum = 0, Here = 0; FString Bad;
+  for (const FString& Id : Asked())
+  {
+   FPlan P; FString Why; bool bMissing = false;
+   if (!P.Load(Id, Why, bMissing)) continue;
+   ++Contracts;
+   const FPreloadGroup* G = Groups.FindByPredicate([&Id](const FPreloadGroup& K) { return K.Id == Id; });
+   if (!G) { Bad = Id + TEXT(" has no share"); continue; }
+   TArray<FString> Parts;
+   for (const FPart& Pt : P.Parts) Parts.AddUnique(MeshPath(P, Pt.Name));
+   for (int32 I = 0; I < Parts.Num() && Bad.IsEmpty(); ++I) if (!G->Paths.IsValidIndex(I) || G->Paths[I] != Parts[I]) Bad = FString::Printf(TEXT("%s's part %d is not %s"), *Id, I, *Parts[I]);
+   TArray<FString> Want = { PathCube, PathLit, PathStain, PathDisc, PathPlane, PathAdd, PathTrim, FarmPath(FarmBand), FarmPath(FarmField) };
+   for (const FLink& L : P.Links) for (const bool bCheek : { false, true }) Want.Add(WornPath(P, StepMaterial(P, L, bCheek)));
+   if (Id == TEXT("cinema")) { Want.Add(PathPosterPlane); for (const auto& Pr : CinemaPrints) Want.Add(PosterPath(Pr[1])); }
+   for (const FString& Wp : Want) if (!Wp.IsEmpty() && !All.Contains(Wp) && Bad.IsEmpty()) Bad = Id + TEXT(": ") + Wp + TEXT(" is not on the list");
+  }
+  TSet<FString> Seen;
+  for (const FPreloadGroup& G : Groups)
+   for (const FString& Pth : G.Paths)
+   {
+    ++Sum;
+    if (!FPackageName::IsValidObjectPath(Pth) || Seen.Contains(Pth)) { if (Bad.IsEmpty()) Bad = Pth + TEXT(" is not a valid path or is there twice"); continue; }
+    Seen.Add(Pth);
+    Here += FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Pth));
+   }
+  const bool bSame = All == All2 && Groups.Num() == Again.Num() && Sum == All.Num() && Groups.Num() == Contracts;
+  const TCHAR* const Both = PreloadOff(true, 0, true);
+  const bool bSwitch = !PreloadOff(false, 1, false) && PreloadOff(true, 1, false) && PreloadOff(false, 0, false) && PreloadOff(false, 1, true) && Both && FCString::Strcmp(Both, TEXT("-S47NoAsyncTown")) == 0;
+  const bool bLine = PreloadLine(170, 3.256, .5) == TEXT("S47: async town: 170 packages preloaded in 3.26 s, Init waited 0.50 s");
+  Check(Bad.IsEmpty() && bSame && bSwitch && bLine, FString::Printf(TEXT("async town: the preload list from %d contracts holds %d assets (%d of them imported here), each building's parts first in its contract's order, its step and walk materials and the shared ones, each once, the same twice; -S47NoAsyncTown or s47.startup.AsyncTown 0 (now %d) keep the old way%s"),
+   Contracts, All.Num(), Here, CVarAsyncTown.GetValueOnGameThread(), Bad.IsEmpty() ? TEXT("") : *(TEXT(": ") + Bad)));
  }
  // The decided frames agree with what the old town has there: each new facade on the old front wall's line.
  for (const FString& Id : Ids())

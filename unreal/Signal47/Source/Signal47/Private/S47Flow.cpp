@@ -1,6 +1,7 @@
 #include "S47Flow.h"
 #include "S47Atmos.h"
 #include "S47Startup.h"
+#include "S47Warmup.h"
 #include "S47Pointer.h"
 #include "S47FieldLife.h"
 #include "S47DirectorCam.h"
@@ -1365,7 +1366,10 @@ void US47Flow::StartGame(const FStart& O)
 	if (M->Night) M->Night->Restored();
 	if (M->HighwayUfo) M->HighwayUfo->Begin(S47J::Obj(O.State,TEXT("highwayUfo")));
 	if (!bFreeform && !bEveningTimeline && O.State.IsValid()) M->Story->Note(TEXT("Legacy case timeline retained: original 02:13 references and photographs are unchanged. Any unstored printout acquisition time is marked unavailable."));
-	FadeInSoon(0.25f);
+	// WARMUP-20261123 (Tom 23 Nov: "a lot of lag" after Continue; S47Warmup.h): the black stays while the tape tracks and the new world's
+	// first frames render unseen behind it, the game held; then PLAY and the fade lifts. s47.startup.Warmup 0: it lifts 0.25 s after the build.
+	TWeakObjectPtr<US47Flow> WarmSelf = this;
+	if (!S47Warmup::Begin(M, [WarmSelf] { if (WarmSelf.IsValid() && WarmSelf->M && WarmSelf->M->UI) WarmSelf->M->UI->Fade(false); })) FadeInSoon(0.25f);
 	UE_LOG(LogS47Flow, Display, TEXT("S47: night started, case %d, %s"), CaseId, Checkpoint.IsEmpty() ? TEXT("new") : *Checkpoint);
 }
 
@@ -3136,6 +3140,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 	bOk &= S47Atmos::SelfTest(Out); // ATMOS-20261119: the night haze, the heat haze and the longer dusk
 	bOk &= FS47Rhythm::SelfTest(Out);
 	bOk &= S47Bumper::SelfTest(Out); // BUMPER-20261117: the start tape's pack header and its clock
+	bOk &= S47Warmup::SelfTest(Out); // WARMUP-20261123: the world's entry as the tape tracking: its least time, its cap, the hitches, the boosts
 	bOk &= SS47Title::SelfTest(Out) & SS47SaveMenu::SelfTest(Out); // PT159-INPUT-20261121: the title's QUIT asks; a load in a game asks
 	auto Check = [&](const TCHAR* Name, bool bPass, const FString& Got = FString())
 	{

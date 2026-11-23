@@ -1,0 +1,8 @@
+{
+  "_doc": "FAB-1123B (Tom, 23 November 2026, list B of USE_PLAN: the office kit and the dressing, M6): Tom's Megascans placed by their catalogue rows (cat:fab1123b<Role>, Config/Props/catalogue.json), load-if-present: without the pack (Content/Licensed is not in Git) nothing of this file stands and nothing else changes. Each spot was checked against the building's contract (Config/TownRemodel: its rooms, furniture, doors and their swings, hides, use and NPC spots, loops) and none is on a route or at a hiding place; S47Fab1123B's self test checks the same. s47.look.Fab1123B 0 hides every one and takes its walk box out at once; -S47Fab1123Off as if never imported. SARO: the corridor's north wall (its face at z 4.80, S47SaroToilet; the walk zone 4.84..6.57, S47SaroInterior).",
+  "area": "saro",
+  "parent": "annex.group",
+  "props": [
+    {"id": "fab1123bSaroPinboard", "model": "cat:fab1123bPinboard", "at": [0.45, 1.0, 4.836], "yaw": 0, "ground": false, "trace": false, "what": "an empty felt pinboard on the corridor's north wall, opposite the bay"}
+  ]
+}

@@ -228,6 +228,7 @@
 #include "S47Keys.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
+#include "S47Warmup.h"
 #include "S47Bumper.h"
 #include "Containers/Ticker.h"
 #include "Internationalization/Regex.h"
@@ -246,6 +247,7 @@
 #include "S47Tripo1115.h"
 #include "S47Fab1116.h"
 #include "S47Fab1123.h"
+#include "S47Fab1123B.h"
 #include "SS47ScreenView.h"
 #include "SS47Widgets.h"
 #include "S47UiSound.h"
@@ -525,6 +527,7 @@ void AS47HUD::Start()
 		bOk &= S47MesaDinerV2::SelfTest(Lines); // (MESA-DINER-V2: the plan's openings, aisles and routes; today's diner when the parts are missing)
 		bOk &= S47Fab1116::SelfTest(Lines); // (FAB-1116: Tom's Megascans asphalt, ground and nature of 16 November, today's when missing)
 		bOk &= S47Fab1123::SelfTest(Lines); // (FAB-1123: Tom's Megascans of 23 November, list A; as before when missing)
+		bOk &= S47Fab1123B::SelfTest(Lines); // (FAB-1123B: list B, the office kit, the dressing and the pump switch; as before when missing)
 		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)
 		bOk &= FS47TruckCare::SelfTest(Lines);
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
@@ -1368,9 +1371,13 @@ void AS47HUD::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const bool bWasStarting = S47Startup::Blocking();
 	S47Startup::Tick();
+	// WARMUP-20261123: so does the world's entry while the tape tracks (S47Warmup.h), and the frame that ends it; its Tick also
+	// writes the minute's lines after the entry, so it runs every frame
+	const bool bWasWarming = S47Warmup::Blocking();
+	S47Warmup::Tick();
 	// The frame which releases the loading screen still belongs to warmup. Do not charge its
 	// delta to the story, audio or the newly scheduled smoke-test actions.
-	if (bWasStarting) { DrawCrts(DeltaSeconds); return; }
+	if (bWasStarting || bWasWarming) { DrawCrts(DeltaSeconds); return; }
 	if (Audio) Audio->Tick(DeltaSeconds);
 	// UI-TV-20261115 (game-ui-ux): one check for every modal. When the keys belong to nobody (nothing
 	// focused, or only the game's viewport, as after a click on nothing), they go back to the open modal;
