@@ -35,6 +35,17 @@ namespace S47TownRemodel
  bool InitDone(const AS47Web* Web);
  // S47CalicheAccess::Init, first thing: reads the contracts, loads the parts, stands the buildings up. Safe to call for each new world.
  void Init(US47Main* Main);
+
+ // ASYNC-TOWN-20261123 (startup: Init's synchronous loads of the four buildings' parts, the materials and textures they bring and the
+ // shared M_TR_* parents took 7 s of the start, the cinema's 64 parts 4.8 s of it, under the start tape): S47Startup's PreLoadMap
+ // arms it; when that map's world is initialised (after LoadMap's own FlushAsyncLoading, so it is not forced to finish there) every
+ // asset Init loads by name is asked for with LoadPackageAsync, the building Init stands first at the highest priority, and kept.
+ // Init, before it stands a building, waits only for what of it has not come in yet; what it builds and in which order is unchanged
+ // (it still loads each by name, now finding it in memory), and it lets the preload go when the four stand. "S47: async town: N
+ // packages preloaded in X s, Init waited Y s". s47.startup.AsyncTown 1 (default); 0 or -S47NoAsyncTown: exactly as before (nothing
+ // asked for early, nothing waited for). Game thread only; never in the editor. EndPreload: module shutdown.
+ void ArmPreload();
+ void EndPreload();
  void Update(US47Main* Main);
 
  // What S47CalicheAccess needs of a room this module has taken. Footprint in the contract's frame (x east, y north of the root).
