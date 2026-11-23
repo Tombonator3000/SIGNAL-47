@@ -79,6 +79,11 @@ namespace S47TownFacade
 	/** One building into the plan (floors, colliders, zones, doors, links, hides) and its modules into Draw (may be null). False: the
 	 *  building fails (a footprint of fewer than three points or crossing itself, a bad grammar, a remodel contract not there). */
 	SIGNAL47_API bool BuildBuilding(FS47TownPlan& Plan, const FS47MapBuilding& B, S47TownKit::FKitDraw* Draw);
+	/** PCG-LOOK-20261123: the parts BuildBuilding added to Draw (Boxes[From..], Leaves[LeafFrom..]) dressed in the style's world-aligned
+	 *  surfaces (S47TownKit::SurfaceOf): "surface" on the walls, corners, buttresses, parapets, plinth and stoops (one tint per building,
+	 *  a little apart per id; the splash band from where it stands), "roof_surface" (else "surface") on the roof, "trim_surface" on the
+	 *  lintels, sills, vigas, canales, cornice, boards and door leaves. Glass and the inside floor keep their colours. Returns how many. */
+	SIGNAL47_API int32 DressBuilding(const FS47TownPlan& Plan, const FS47MapBuilding& B, S47TownKit::FKitDraw& Draw, int32 From, int32 LeafFrom);
 	/** The tool (registered at S47TownMap::Facade): every map building, then the draw. */
 	SIGNAL47_API bool Run(FS47TownPlan& Plan, AS47Web* Web);
 
