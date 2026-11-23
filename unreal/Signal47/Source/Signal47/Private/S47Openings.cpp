@@ -127,12 +127,17 @@ bool FS47Openings::InTown(const FString& Id){return Id==TEXT("flash");}
 // C4A-SECURITY-LIGHTS-20261122: the yard alarm's as it is with s47.saro.SecurityLights on: what the floods do, and what they cost
 namespace S47OpeningsLocal
 {
+ // T16-POWER-20261124 (T16-17 point 1: what the money buys says what it opens): the winch's words name the two waters whose churned mud
+ // bogs the truck (FS47TruckCare::MudAt, the same switch as the winch). s47.econ.WinchSaysWhere 1; 0 the old words.
+ TAutoConsoleVariable<int32> CvWinchWhere(TEXT("s47.econ.WinchSaysWhere"),1,TEXT("T16-POWER-20261124: the winch's stores-list words name where it is wanted: the mud round the stock tank on the old grade and the salt lick's trough. 1 on, 0 the old words."));
+ const TCHAR* const WinchWhereWhat=TEXT("Stuck in sand or in mud, the truck pulls itself out: the cable to a fence post or a rock, about six minutes, no spade and no tow. Run it from the cargo rack. The ground round the stock tank on the old grade and the salt lick's trough is churned to mud now; without the winch a truck bogged there is a long dig with the spade, or the county's tow. The motor whines, and in the dark it carries.");
  const TCHAR* const AlarmFloodsWhat=TEXT("Floodlights high on the station's walls, each on its own motion sensor, and an alarm horn over the control room's service door. After dark the floods throw a hard white light on whatever moves in the yard, you too, and they can be seen from a long way off; a switch at the alarm box puts them out. The horn goes for anything within fifty yards of the station. It warns you and stops nothing. Sometimes it goes dead in the middle of an alarm; a fuse at its box fixes it.");
 }
 const TCHAR* FS47Openings::WhatOf(const FS47KitOffer& O)
 {
  if(O.Id&&FCString::Strcmp(O.Id,TEXT("flash"))==0)return S47PhotoOwn::FlashBlurb(S47PhotoOwn::LateTitle());
  if(O.Id&&FCString::Strcmp(O.Id,TEXT("alarm"))==0&&FS47YardAlarm::Lights())return S47OpeningsLocal::AlarmFloodsWhat;
+ if(S47OpeningsLocal::IsWinch(O)&&S47OpeningsLocal::CvWinchWhere.GetValueOnAnyThread()!=0)return S47OpeningsLocal::WinchWhereWhat; // T16-POWER-20261124
  return O.What;
 }
 bool FS47Openings::CameraKit(const FString& Id){return Id==TEXT("zoom_lens")||Id==TEXT("flash");}
@@ -195,6 +200,12 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  {const auto* L=Def(TEXT("truck_lamps"));const auto* B=Def(TEXT("truck_lightbar"));
   Check(L&&B&&L->Price==40&&B->Price==75&&L->Week==2&&B->Week==2&&FString(Kind(TEXT("truck_lamps")))==TEXT("TRUCK")&&!ByMail(TEXT("truck_lightbar")),TEXT("JEEP2-LAMPS: the driving lamps ($40) and the roof light bar ($75) are truck upgrades from week 2, at OPS"));}
  Check(bTruck,TEXT("M7: the truck's own upgrades are on the stores list"));
+ { // T16-POWER-20261124 (s47.econ.WinchSaysWhere): the winch says where it is wanted, and keeps what it always said
+  const FS47KitOffer* W=Def(TEXT("truck_winch"));const FString Said=W?FString(WhatOf(*W)):FString();
+  const bool bOn=S47OpeningsLocal::CvWinchWhere.GetValueOnAnyThread()!=0;
+  Check(W&&(bOn?Said.Contains(TEXT("stock tank"))&&Said.Contains(TEXT("trough"))&&Said.Contains(TEXT("six minutes"))&&Said.Contains(TEXT("whines")):Said==FString(W->What)),
+   TEXT("T16-POWER: the winch's stores-list words name the mud round the stock tank and the trough it is wanted for (s47.econ.WinchSaysWhere)"));
+ }
  return OK;
 }
 

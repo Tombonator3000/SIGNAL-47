@@ -87,6 +87,7 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 private:
  FString Woke;
+ int32 BillFee=0; // T16-POWER-20261124: what the last waking put on the sheet (S47TakenBill), for the waking toast
  // FF-FARM-MISSING-TIME-01: coming to on the ground in town, as Apply found it (0 none, 1 on the side on a floor, 2 on the back among the
  // graves), and the eye getting up from it after Finish: the walker's camera held for a few seconds, given back as it was.
  uint8 RiseKind=0;
