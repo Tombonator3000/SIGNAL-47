@@ -146,6 +146,23 @@ struct FS47ScriptTimeline
  int32 Clashes=0;              // steps with a Clash
 };
 
+// DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): the run as it stands at a moment of its
+// timeline, for a preview played from there and for going back (FS47ScriptPlayer::PreviewFrom, Back). S47Script::CueAt fills it. The
+// player's own numbers (Next, T, Waited) are for actions in playing order, as FS47ScriptPlayer::Start sorts them.
+struct FS47ScriptCue
+{
+ double At=0;                  // the moment, seconds of the run as played (FS47ScriptSpan::Start's), within 0 and the timeline's End
+ int32 Next=0;                 // the first step in playing order still to come (its Start at At or after it)
+ double T=0;                   // the player's own clock at At (FS47ScriptPlayer: written seconds, the waits not counted)
+ double Waited=0;              // the waits before Next, each at its full seconds
+ int32 Wait=INDEX_NONE;        // a wait holding the timeline at At (its action), or none
+ double HoldLeft=0,HoldStart=0;// that wait's seconds still to hold, and the moment it began
+ // What is under way at At, Into seconds into its own time, and what lasts once it has fired (bLasting: the array turned for good,
+ // Secs 0; the feeder cut), in playing order; the wait is not among them. What was said, heard, shown or found before At is not.
+ struct FJoin{int32 Action=INDEX_NONE;double Into=0;bool bLasting=false;};
+ TArray<FJoin> Join;
+};
+
 // What a trigger is asked against. Filled from the game (FS47ScriptPlayer::Now) or by a test.
 struct FS47ScriptNow
 {
@@ -280,6 +297,19 @@ namespace S47Script
  SIGNAL47_API double AtForStart(const FS47Script& S,int32 I,double Start);
  // The ruler's step for a timeline Secs long: the first of 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600 s that gives at most ten.
  SIGNAL47_API double TickEvery(double Secs);
+
+ // DIRECTOR-MODE-01, step 5: playing from a moment (FS47ScriptCue). Pure.
+ // CueAt: S as it stands At seconds into its run as played (held within 0 and its timeline's End): the next step to come, the player's
+ // clock and waits, a wait holding the timeline then, and what is under way or lasts (Out's arrays reused). At 0: nothing joined, the
+ // player's start as it always was.
+ SIGNAL47_API void CueAt(const FS47Script& S,double At,FS47ScriptCue& Out);
+ // Whether an action's effect lasts once it has fired, so that a preview played from after it puts it as it then is: the array turned
+ // with no seconds to hold it (it stays), the feeder cut.
+ SIGNAL47_API bool Lasting(const FS47ScriptAction& A);
+ // Where a figure is Into seconds after it starts, as FS47ScriptPlayer::StepFigure walks it (its speed held within 0.2 to 6 m/s, along
+ // its path in road metres, then standing its Secs): At on the path (Up between the two points it walks between), Seg the point it
+ // walks to next (the path's count once at its end), StandLeft the seconds it still stands there.
+ SIGNAL47_API void FigureAt(const FS47ScriptAction& A,double Into,FS47ScriptPoint& At,int32& Seg,double& StandLeft);
 
  // HUD's self-test: the JSON both ways, the triggers, the night's tiers and the lint (S47ScriptTest.cpp).
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

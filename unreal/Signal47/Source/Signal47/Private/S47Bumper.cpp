@@ -15,6 +15,7 @@
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/Runnable.h"
@@ -60,6 +61,11 @@ namespace S47BumperLocal
 	// the shortcut -S47FarmV2), so the tape never played for him. Now only a test or tool run is spared it (IsToolRun).
 	bool AutomatedRun() { return S47Bumper::IsToolRun(FCommandLine::Get(), FApp::IsUnattended()); }
 
+	// BUMPER-COVER-20261123 (S47Bumper.h, FCover)
+	TAutoConsoleVariable<int32> CvBumperCover(TEXT("s47.startup.BumperCover"), 1,
+		TEXT("The start tape through the long first frame after the map load (AS47HUD::Start, some 12 s): 1 MoviePlayer's loading thread keeps painting the tape "
+			"(the picture moves on with its sound); 0 exactly as before (the picture stands still until the title's first frame). Read when the frame begins."));
+
 	class FDecoder;
 
 	struct FRun
@@ -98,6 +104,9 @@ namespace S47BumperLocal
 		std::atomic<FSlateTexture2DRHIRef*> Texture{ nullptr };
 		std::atomic<int32> Shown{ 0 }, Late{ 0 }, InFlight{ 0 };
 		std::atomic<uint32> Width{ 0 }, Height{ 0 };
+		// BUMPER-COVER-20261123: written by MoviePlayer's loading thread only (its paints of the tape); begun and read by the game
+		// thread only while no loading thread runs (before PlayMovie, after WaitForMovieToFinish has joined it)
+		S47Bumper::FPaintClock Paints;
 	};
 	FRun& Run() { static FRun R; return R; }
 
@@ -200,6 +209,12 @@ namespace S47BumperLocal
 			return R.bShowing.load() && R.bHasFrame.load() ? R.Texture.load() : nullptr;
 		}
 		virtual bool RequiresVsync() const override { return false; }
+		// BUMPER-COVER-20261123: each paint by MoviePlayer's loading thread is counted (the game thread's own paints are not)
+		virtual TUniquePtr<UE::Slate::FPaintScope> Paint(const FGeometry&, const FSlateRect&, FSlateWindowElementList&, const int32, const FWidgetStyle&, const bool) override
+		{
+			if (IsInSlateThread()) Run().Paints.Note(FPlatformTime::Seconds());
+			return nullptr;
+		}
 	};
 
 	class SLayer : public SCompoundWidget
@@ -504,6 +519,7 @@ namespace S47BumperLocal
 			// the picture's clock starts with the sound (its queue counts its own time from its first sample)
 			const FString Sound = StartSound();
 			R.StartAt = FPlatformTime::Seconds();
+			R.Paints.Begin(R.StartAt.load()); // (before MoviePlayer's PlayMovie for the map load: no loading thread yet)
 			R.bActive = true;
 			R.bShowing = true;
 			R.Decoder = new FDecoder(R.Pack, R.Bytes.GetData(), Module);
@@ -656,6 +672,18 @@ bool S47Bumper::FSoundFeed::Next(double SwitchAt, int64 Max, int64& From, int64&
 
 double S47Bumper::Length(uint32 Fps, uint32 Frames) { return Fps ? double(Frames) / Fps : 0; }
 
+const TCHAR* S47Bumper::CoverOff(bool bSwitchOff, int32 CVar, bool bShowing, bool bEditor, bool bMoviePlayer, bool bMoviePlaying, bool bSlate)
+{
+	if (bSwitchOff) return TEXT("-S47NoBumperCover");
+	if (CVar == 0) return TEXT("s47.startup.BumperCover 0");
+	if (!bShowing) return TEXT("the tape is not on the screen");
+	if (bEditor) return TEXT("the editor");
+	if (!bMoviePlayer) return TEXT("no MoviePlayer");
+	if (bMoviePlaying) return TEXT("a loading screen plays already");
+	if (!bSlate) return TEXT("no Slate");
+	return nullptr;
+}
+
 bool S47Bumper::SelfTest(TArray<FString>& Out)
 {
 	bool bOk = true;
@@ -791,6 +819,27 @@ bool S47Bumper::SelfTest(TArray<FString>& Out)
 		Check(TEXT("volume: the saved master is read, mute is 0"), FMath::IsNearlyEqual(MasterVolumeFrom(TEXT("{\"vol\":0.35}")), 0.35f) && MasterVolumeFrom(TEXT("{\"vol\":0}")) == 0.f);
 		Check(TEXT("volume: out of range is clamped"), MasterVolumeFrom(TEXT("{\"vol\":3}")) == 1.f && MasterVolumeFrom(TEXT("{\"vol\":-1}")) == 0.f);
 	}
+	{
+		// BUMPER-COVER-20261123: the long first frame is covered only while the tape shows, in a game, with MoviePlayer free
+		auto Why = [](const TCHAR* S) { return FString(S ? S : TEXT("")); };
+		Check(TEXT("cover: the tape on the screen in a game is covered"), CoverOff(false, 1, true, false, true, false, true) == nullptr);
+		Check(TEXT("cover: -S47NoBumperCover and the cvar at 0 keep the old way, before anything else"), CoverOff(true, 1, true, false, true, false, true) != nullptr
+			&& CoverOff(false, 0, true, false, true, false, true) != nullptr && Why(CoverOff(true, 0, false, true, false, true, false)) == TEXT("-S47NoBumperCover"));
+		Check(TEXT("cover: any cvar value but 0 covers"), CoverOff(false, 2, true, false, true, false, true) == nullptr && CoverOff(false, -1, true, false, true, false, true) == nullptr);
+		Check(TEXT("cover: no tape (every test and tool run, the tape over) is never covered"), Why(CoverOff(false, 1, false, false, true, false, true)) == TEXT("the tape is not on the screen"));
+		Check(TEXT("cover: not in the editor, without MoviePlayer, over a loading screen that plays, or without Slate"),
+			CoverOff(false, 1, true, true, true, false, true) != nullptr && CoverOff(false, 1, true, false, false, false, true) != nullptr
+			&& Why(CoverOff(false, 1, true, false, true, true, true)) == TEXT("a loading screen plays already") && CoverOff(false, 1, true, false, true, false, false) != nullptr);
+		// the paint clock: 3 paints at 10.0 (begin), 10.1, 10.15, 10.55
+		FPaintClock C; C.Begin(10.0);
+		Check(TEXT("paint clock: begun empty"), C.Paints == 0 && C.Longest == 0 && FMath::IsNearlyEqual(C.LongestTo(10.25), 0.25) && C.Rate(10.0) == 0);
+		C.Note(10.1); C.Note(10.15); C.Note(10.55);
+		Check(TEXT("paint clock: counts and keeps the longest wait"), C.Paints == 3 && FMath::IsNearlyEqual(C.Longest, 0.4) && FMath::IsNearlyEqual(C.Last, 10.55), FString::Printf(TEXT("%d %.3f"), C.Paints, C.Longest));
+		Check(TEXT("paint clock: the wait still open at the end counts, a shorter one does not"), FMath::IsNearlyEqual(C.LongestTo(11.55), 1.0) && FMath::IsNearlyEqual(C.LongestTo(10.6), 0.4));
+		Check(TEXT("paint clock: the rate is paints per second since the begin"), FMath::IsNearlyEqual(C.Rate(11.0), 3.0) && C.Rate(9.0) == 0);
+		C.Begin(20.0);
+		Check(TEXT("paint clock: a new begin starts over"), C.Paints == 0 && C.Longest == 0 && C.From == 20.0 && C.Last == 20.0);
+	}
 	return bOk;
 }
 
@@ -857,4 +906,58 @@ TSharedRef<SWidget> S47Bumper::MakeLayer()
 {
 	if (!Playing()) return SNullWidget::NullWidget;
 	return SNew(S47BumperLocal::SLayer);
+}
+
+// BUMPER-COVER-20261123: MoviePlayer is free at this point (its map-load session ended at PostLoadMap, which also cleared its
+// attributes); a widget-only session with bAutoCompleteWhenLoadingCompletes ends at once in WaitForMovieToFinish, as the map
+// load's own does. The widget is the bare tape layer, not SS47Loading: the loading thread draws no text while the game thread
+// loads fonts and makes widgets.
+S47Bumper::FCover::FCover(const TCHAR* InWhere) : Where(InWhere)
+{
+	using namespace S47BumperLocal;
+	FRun& R = Run();
+	if (!R.bActive || !IsInGameThread()) return; // (no tape: nothing to cover and nothing to say, as in every test and tool run)
+	IGameMoviePlayer* Movie = IsMoviePlayerEnabled() ? GetMoviePlayer() : nullptr;
+	const bool bPlaying = MoviePlaying();
+	const TCHAR* Off = CoverOff(FParse::Param(FCommandLine::Get(), TEXT("S47NoBumperCover")), CvBumperCover.GetValueOnGameThread(), Showing(), GIsEditor,
+		Movie && Movie->IsInitialized(), bPlaying, FSlateApplication::IsInitialized());
+	const double T = FPlatformTime::Seconds();
+	// the map load's loading screen, from the tape's start to now (read only when no loading thread runs: that one has been joined)
+	FString Load = TEXT("a loading thread paints now");
+	if (!bPlaying)
+	{
+		const S47Bumper::FPaintClock Before = R.Paints;
+		Load = FString::Printf(TEXT("before it, from the tape's start: %d paints by a loading thread (%.1f/s), longest wait %.0f ms"),
+			Before.Paints, Before.Rate(T), 1000 * Before.LongestTo(T));
+	}
+	if (Off) { Say(FString::Printf(TEXT("S47: bumper cover not used over %s (%s) at t=%.2f; %s"), Where, Off, Now(), *Load)); return; }
+	R.Paints.Begin(T);
+	FLoadingScreenAttributes A;
+	A.bAutoCompleteWhenLoadingCompletes = true;
+	A.bMoviesAreSkippable = false;
+	A.bWaitForManualStop = false;
+	A.bAllowEngineTick = false;
+	A.WidgetLoadingScreen = MakeLayer();
+	Movie->SetupLoadingScreen(A);
+	bOn = Movie->PlayMovie();
+	At = T;
+	if (!bOn) Movie->SetupLoadingScreen(FLoadingScreenAttributes()); // (nothing stale for the next map load)
+	Say(FString::Printf(TEXT("S47: bumper cover %s over %s at t=%.2f; %s"), bOn ? TEXT("on") : TEXT("did not start"), Where, Now(), *Load));
+}
+
+void S47Bumper::FCover::End()
+{
+	using namespace S47BumperLocal;
+	if (!bOn) return;
+	bOn = false;
+	const double T = FPlatformTime::Seconds();
+	if (!MoviePlaying()) { Say(FString::Printf(TEXT("S47: bumper cover over %s was ended elsewhere (after %.2fs)"), Where, T - At)); return; }
+	// WaitForMovieToFinish gives the window back to the game viewport and focuses it (S47Startup::Prepare has focused its screen)
+	const TSharedPtr<SWidget> Focus = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetKeyboardFocusedWidget() : nullptr;
+	GetMoviePlayer()->WaitForMovieToFinish();
+	if (Focus.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocus(Focus, EFocusCause::SetDirectly);
+	const S47Bumper::FPaintClock& P = Run().Paints; // (the loading thread is joined: read it now)
+	const double Stopped = FPlatformTime::Seconds();
+	Say(FString::Printf(TEXT("S47: bumper cover off after %.2fs over %s: %d paints by MoviePlayer's thread (%.1f/s), longest wait %.0f ms, %.0f ms to stop; the tape at t=%.2f"),
+		T - At, Where, P.Paints, P.Rate(T), 1000 * P.LongestTo(T), 1000 * (Stopped - T), Now()));
 }

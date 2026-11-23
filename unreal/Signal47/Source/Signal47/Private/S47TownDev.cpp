@@ -6,11 +6,13 @@
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47Geo.h"
+#include "S47GrangePlan.h"
 #include "S47Inter.h"
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "S47Props.h"
 #include "S47RadioTips.h"
 #include "S47TownSites.h"
 #include "S47CemeteryV2.h"
@@ -205,6 +207,219 @@ void FS47DevFreeform::AddTown(FS47DevEvents& E)
 					After(S47CemeteryV2::Swing + .6, Walk);
 				};
 				Run->Step();
+			});
+		});
+	}
+	// GRANGE-SITE-20261123 (S47GrangePlan.h, s47.place.GrangeV2): the Grange hall as its model. The plan's critic shots (PLAN.md section
+	// 6) by day and the four of section 7.5 at night, a picture each with -S47DevSweep=<dir> "-S47DevSweepGroup=Grange hall (M4)"; the
+	// walker itself through its rooms, doors and four ways out, and at each of its eight hiding places (a PASS or FAIL line each).
+	{
+		const TCHAR* const Grange = TEXT("Grange hall (M4)");
+		// A plan point (cm) in the road's metres; the site stands square (yaw 0), so the way back is the same sum
+		const auto GrRoad = [](double Px, double Py)
+		{
+			const FVector2D L = S47GrangePlan::SiteXZ(Px, Py);
+			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("grange"));
+			return S ? S47TownSites::ToRoad(*S, L.X, L.Y) : FVector2D(-40 + L.X, 2272 + L.Y);
+		};
+		const auto GrPlan = [](double RoadX, double RoadZ)
+		{
+			const S47TownSites::FSite* S = S47TownSites::Find(TEXT("grange"));
+			const double X = RoadX - (S ? S->X : -40), Z = RoadZ - (S ? S->Z : 2272);
+			return FVector2D((X + 6.0) * 100.0, (4.5 - Z) * 100.0);
+		};
+		const auto State = []() -> FString
+		{
+			if (S47TownSites::ModelsUp().Contains(TEXT("grange"))) return TEXT("the model stands");
+			if (S47GrangePlan::Chosen()) return TEXT("the model would not load: the box stands");
+			return S47GrangePlan::On() ? TEXT("the model is not imported (IMPORT.md): the box stands") : TEXT("s47.place.GrangeV2 is 0: the box stands");
+		};
+		// The hall floor's height in the world: the first of the walker's floors there (the grange's own lie first); NaN without the model
+		const auto HallFloor = [GrRoad]
+		{
+			const FVector O = S47Legs::ORIGINS(TEXT("road"));
+			const FVector2D H = GrRoad(1000, 450);
+			return AS47Props::FloorAt(O.X + H.X, O.Z + H.Y, 1e9);
+		};
+		for (const S47GrangePlan::FShot& Sh : S47GrangePlan::Shots())
+		{
+			const S47GrangePlan::FShot* Shot = &Sh;
+			const bool bAlsoNight = FCString::Strcmp(Shot->Id, TEXT("C01")) == 0 || FCString::Strcmp(Shot->Id, TEXT("C10")) == 0 || FCString::Strcmp(Shot->Id, TEXT("C03")) == 0 || FCString::Strcmp(Shot->Id, TEXT("I_HALL")) == 0;
+			for (const bool bNight : { false, true })
+			{
+				if (bNight && !bAlsoNight) continue;
+				E.AddFreeform(Grange, FString::Printf(TEXT("Grange: %s %s"), Shot->Id, bNight ? TEXT("at night") : TEXT("by day")),
+					FString::Printf(TEXT("%s, %s"), bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What), [this, Shot, bNight, GrRoad, State, Pictured]
+				{
+					const FVector2D Eye = GrRoad(Shot->EyeX * 100, Shot->EyeY * 100), Look = GrRoad(Shot->AtX * 100, Shot->AtY * 100);
+					const double Yaw = S47TownDevLocal::YawToward(Eye, Look), Pitch = FMath::Atan2(Shot->AtZ - Shot->EyeZ, FVector2D::Distance(Eye, Look));
+					const double Hour = bNight ? 22 : 15.5;
+					const FVector Origin = S47Legs::ORIGINS(TEXT("diner"));
+					FStage Stage; Stage.Area = TEXT("diner"); Stage.From = Hour; Stage.To = Hour + 1;
+					Stage.Where = [Eye, Origin] { return FVector2D(Origin.X + Eye.X, Origin.Z + Eye.Y); };
+					Stage.Yaw = Yaw; Stage.Pitch = Pitch;
+					Go(Stage, [this, Shot, bNight, Eye, Origin, Yaw, Pitch, State, Pictured]
+					{
+						// In a room or on the porch: put down on the model's own floor there (the stage's, the hall's), not on the land under it.
+						AS47Walker* P = M ? M->Player.Get() : nullptr;
+						if (Shot->bInside && P)
+						{
+							const double F = AS47Props::FloorAt(Origin.X + Eye.X, Origin.Z + Eye.Y, 1e9);
+							if (FMath::IsFinite(F)) { P->FloorY = F; P->Place(Origin.X + Eye.X, Origin.Z + Eye.Y, Yaw); P->Pitch = Pitch; }
+						}
+						Pictured(*FString::Printf(TEXT("grange-%s-%s"), Shot->Id, bNight ? TEXT("night") : TEXT("day")), 2.5f);
+						Tell(true, FString::Printf(TEXT("Grange %s, %s: %s. %s"), Shot->Id, bNight ? TEXT("22:00") : TEXT("15:30"), Shot->What, *State()), 8);
+					});
+				});
+			}
+		}
+		// The walks: each leg put at its first point with its feet on that floor (over the hall floor), walked by the walker's own keys
+		// (TestMove) from point to point, a few seconds for each metre; PASS where it got to the last point on the floor it should be, or
+		// (a hold) was kept from it on its own floor. Plan cm; the steering is looked at ten times a second.
+		struct FGrLeg { const TCHAR* Name; double Feet0; int32 N; double Pts[6][2]; double Want; bool bHold; };
+		constexpr double Yd = S47GrangePlan::Yard;
+		static const FGrLeg WalkA[] = {
+			{ TEXT("in at E1 from the lot, through the anteroom and the wicket door K1 to the hall"), Yd, 4, { { 2150, 450 }, { 1900, 450 }, { 1700, 450 }, { 1450, 450 } }, 0, false },
+			{ TEXT("up S1 onto the stage"), 0, 3, { { 700, 190 }, { 380, 190 }, { 200, 190 } }, .9, false },
+			{ TEXT("out the stage door E3 and down its stair to the land"), .9, 4, { { 200, 450 }, { -65, 450 }, { -65, 600 }, { -65, 900 } }, Yd, false },
+			{ TEXT("held by the stage's front from the hall floor"), 0, 2, { { 700, 450 }, { 200, 450 } }, 0, true },
+		};
+		static const FGrLeg WalkB[] = {
+			{ TEXT("round the back to the north yard and in at the fire exit E4"), Yd, 6, { { -65, 950 }, { 300, 1250 }, { 1260, 1250 }, { 1260, 1100 }, { 1260, 960 }, { 1260, 800 } }, 0, false },
+			{ TEXT("the hall into the kitchen through K2, out the screen door E2 and down its steps"), 0, 5, { { 520, 150 }, { 520, -150 }, { 640, -300 }, { 640, -500 }, { 650, -720 } }, Yd, false },
+			{ TEXT("held by the hall's north wall"), 0, 2, { { 800, 700 }, { 800, 1050 } }, 0, true },
+		};
+		static const FGrLeg WalkC[] = {
+			{ TEXT("up the ramp to E2, through the kitchen and D6 to the back room"), Yd, 6, { { -215, -490 }, { 520, -490 }, { 640, -470 }, { 640, -350 }, { 450, -260 }, { 250, -260 } }, 0, false },
+			{ TEXT("up the back room's stair and through D5 onto the stage"), 0, 4, { { 320, -60 }, { 100, -55 }, { 90, 60 }, { 150, 250 } }, .9, false },
+			{ TEXT("held by the porch's cheek wall from the yard"), Yd, 2, { { 1870, 120 }, { 1870, 420 } }, Yd, true },
+		};
+		static const FGrLeg WalkD[] = {
+			{ TEXT("the anteroom, the secretary's room through D1, the hall through D2"), 0, 4, { { 1680, 450 }, { 1680, 150 }, { 1500, 135 }, { 1300, 135 } }, 0, false },
+			{ TEXT("the hall, the cloak room through D4, the anteroom through D3"), 0, 4, { { 1300, 765 }, { 1500, 765 }, { 1680, 765 }, { 1680, 450 } }, 0, false },
+		};
+		const auto Walk = [this, GrRoad, GrPlan, State, HallFloor, StandAt](const TCHAR* Title, TConstArrayView<FGrLeg> Legs)
+		{
+			if (!S47TownSites::ModelsUp().Contains(TEXT("grange")) || !FMath::IsFinite(HallFloor())) { Tell(false, FString::Printf(TEXT("%s: %s"), Title, *State())); return; }
+			StandAt(GrRoad(Legs[0].Pts[0][0], Legs[0].Pts[0][1]), GrRoad(Legs[0].Pts[1][0], Legs[0].Pts[1][1]), 15, 16, [this, Title, Legs, GrRoad, GrPlan, HallFloor]
+			{
+				struct FRun { int32 Leg = 0, Pt = 0, Bad = 0; double T = 0, Limit = 0; FString Said; TFunction<void()> Tick; };
+				const TSharedRef<FRun> Run = MakeShared<FRun>();
+				const TWeakPtr<FRun> Weak = Run;
+				Run->Tick = [this, Weak, Title, Legs, GrRoad, GrPlan, HallFloor]
+				{
+					const TSharedPtr<FRun> R = Weak.Pin();
+					AS47Walker* P = M ? M->Player.Get() : nullptr;
+					if (!R || !P) return;
+					const auto World = [GrRoad](double Px, double Py) { const FVector Or = S47Legs::ORIGINS(TEXT("road")); const FVector2D Rd = GrRoad(Px, Py); return FVector2D(Or.X + Rd.X, Or.Z + Rd.Y); };
+					if (R->Leg >= Legs.Num())
+					{
+						P->TestMove.Reset(); P->bTestRun = false;
+						const FString Text = FString::Printf(TEXT("GRANGE-WALK %s: %s. %s"), Title, R->Bad ? TEXT("FAIL") : TEXT("PASS"), *R->Said);
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: %s"), *Text);
+						Tell(R->Bad == 0, Text.Left(400), 14);
+						return;
+					}
+					const FGrLeg& L = Legs[R->Leg];
+					const FGrLeg* Lp = &L;   // (a static row: kept for the leg's end)
+					const double Hall = HallFloor();
+					if (R->Pt == 0)
+					{
+						const FVector2D From = World(L.Pts[0][0], L.Pts[0][1]), To = World(L.Pts[1][0], L.Pts[1][1]);
+						P->FloorY = Hall + L.Feet0;
+						P->Place(From.X, From.Y, S47TownDevLocal::YawToward(From, To));
+						R->Pt = 1; R->T = 0; R->Limit = FVector2D::Distance(From, To) / 1.4 + 3;
+					}
+					const FVector2D To = World(L.Pts[R->Pt][0], L.Pts[R->Pt][1]);
+					const double Dx = To.X - P->Pos.X, Dz = To.Y - P->Pos.Z, D = FMath::Sqrt(Dx * Dx + Dz * Dz);
+					R->T += .1;
+					if (D < .3 && R->Pt + 1 < L.N)
+					{
+						const FVector2D Next = World(L.Pts[R->Pt + 1][0], L.Pts[R->Pt + 1][1]);
+						R->Limit = FVector2D::Distance(To, Next) / 1.4 + 3; R->T = 0; ++R->Pt;
+					}
+					else if (D < .3 || R->T > R->Limit)
+					{
+						// the leg ends: settled a moment, then where it got to and on which floor
+						P->TestMove.Reset();
+						After(.6, [this, R, Lp, World, GrPlan, HallFloor]
+						{
+							const FGrLeg& L = *Lp;
+							AS47Walker* Pw = M ? M->Player.Get() : nullptr;
+							if (!Pw) return;
+							const FVector Ow = S47Legs::ORIGINS(TEXT("road"));
+							const FVector2D Last = World(L.Pts[L.N - 1][0], L.Pts[L.N - 1][1]);
+							const double Off = FVector2D::Distance(Last, FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - HallFloor();
+							const FVector2D At = GrPlan(Pw->Pos.X - Ow.X, Pw->Pos.Z - Ow.Z);
+							const bool bOk = L.bHold ? Off > .45 && FMath::Abs(Rel - L.Feet0) < .2 : Off < .5 && FMath::Abs(Rel - L.Want) < .2;
+							R->Bad += bOk ? 0 : 1;
+							R->Said += FString::Printf(TEXT("%s%s %s"), R->Said.IsEmpty() ? TEXT("") : TEXT("; "), bOk ? TEXT("PASS") : TEXT("FAIL"), L.Name);
+							UE_LOG(LogS47TownDev, Display, TEXT("S47: grange walk: %s %s: at plan %.0f %.0f, floor %+.2f (%s %+.2f), %.2f m from its last point"),
+								bOk ? TEXT("PASS") : TEXT("FAIL"), L.Name, At.X, At.Y, Rel, L.bHold ? TEXT("held, on") : TEXT("want"), L.bHold ? L.Feet0 : L.Want, Off);
+							++R->Leg; R->Pt = 0;
+							if (R->Tick) R->Tick();
+						});
+						return;
+					}
+					P->Yaw = FMath::Atan2(-Dx, -Dz); P->TestMove = FVector2D(0, -1); P->bTestRun = false;
+					After(.1, [R] { if (R->Tick) R->Tick(); });
+				};
+				Run->Tick();
+			});
+		};
+		E.AddFreeform(Grange, TEXT("Grange walk: in at the front, up S1, out the stage door"), TEXT("15:00, the walker itself: in at E1 and K1, up S1, out E3 and down its stair, held by the stage's front"), [Walk] { Walk(TEXT("front, S1, E3"), MakeArrayView(WalkA)); });
+		E.AddFreeform(Grange, TEXT("Grange walk: round to the fire exit, the kitchen, out E2"), TEXT("15:00, the walker itself: round the back and in at E4, K2 into the kitchen and out E2, held by the north wall"), [Walk] { Walk(TEXT("E4, K2, E2"), MakeArrayView(WalkB)); });
+		E.AddFreeform(Grange, TEXT("Grange walk: the ramp, the back room, D5 to the stage"), TEXT("15:00, the walker itself: up the ramp, through the kitchen and D6, up the back stair and D5, held by the porch's cheek wall"), [Walk] { Walk(TEXT("ramp, D6, D5"), MakeArrayView(WalkC)); });
+		E.AddFreeform(Grange, TEXT("Grange walk: the front rooms' two loops"), TEXT("15:00, the walker itself: the anteroom, the secretary's room and the cloak room, in and out by both their doors"), [Walk] { Walk(TEXT("front rooms"), MakeArrayView(WalkD)); });
+		// The eight hiding places (room_graph.json) at 22:00, in turn: put there on its floor (low where one crouches), looking toward the
+		// hall (from the privy, out of its door), a picture of each; PASS where the walker stands within 0.35 m of it on its floor.
+		E.AddFreeform(Grange, TEXT("Grange: each hiding place at night"), TEXT("22:00: H1 behind the curtain, H2 the stage's wing, H3 the flats, H4 the work table, H5 the chair carts, H6 the coats, H7 the tank, H8 the privy"), [this, GrRoad, GrPlan, State, HallFloor, StandAt, Pictured]
+		{
+			if (!S47TownSites::ModelsUp().Contains(TEXT("grange")) || !FMath::IsFinite(HallFloor())) { Tell(false, FString::Printf(TEXT("the hiding places: %s"), *State())); return; }
+			StandAt(GrRoad(2150, 450), GrRoad(1800, 450), 22, 23, [this, GrRoad, GrPlan, HallFloor, Pictured]
+			{
+				struct FRun { int32 I = 0, Bad = 0; FString Said; TFunction<void()> Next; };
+				const TSharedRef<FRun> Run = MakeShared<FRun>();
+				const TWeakPtr<FRun> Weak = Run;
+				Run->Next = [this, Weak, GrRoad, GrPlan, HallFloor, Pictured]
+				{
+					const TSharedPtr<FRun> R = Weak.Pin();
+					AS47Walker* P = M ? M->Player.Get() : nullptr;
+					const TConstArrayView<S47GrangePlan::FHide> Hides = S47GrangePlan::Hides();
+					if (!R || !P) return;
+					if (R->I >= Hides.Num())
+					{
+						P->SetCrouch(false);
+						const FString Text = FString::Printf(TEXT("GRANGE-HIDES: %s. %s"), R->Bad ? TEXT("FAIL") : TEXT("PASS"), *R->Said);
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: %s"), *Text);
+						Tell(R->Bad == 0, Text.Left(400), 14);
+						return;
+					}
+					const S47GrangePlan::FHide& H = Hides[R->I];
+					const FVector O = S47Legs::ORIGINS(TEXT("road"));
+					const FVector2D Rd = GrRoad(H.X, H.Y), Look = FCString::Strcmp(H.Id, TEXT("H8")) == 0 ? GrRoad(-900, 700) : GrRoad(900, 450);
+					P->SetCrouch(FCString::Strcmp(H.How, TEXT("crouch")) == 0);
+					P->FloorY = HallFloor() + H.Floor;
+					P->Place(O.X + Rd.X, O.Z + Rd.Y, S47TownDevLocal::YawToward(Rd, Look));
+					const S47GrangePlan::FHide* Hp = &H;   // (a static row)
+					After(.8, [this, R, Hp, O, Rd, GrPlan, HallFloor, Pictured]
+					{
+						const S47GrangePlan::FHide& H = *Hp;
+						AS47Walker* Pw = M ? M->Player.Get() : nullptr;
+						if (!Pw) return;
+						const double Off = FVector2D::Distance(FVector2D(O.X + Rd.X, O.Z + Rd.Y), FVector2D(Pw->Pos.X, Pw->Pos.Z)), Rel = Pw->FloorY - HallFloor();
+						// (the privy stands past the pad's edge, on its bank down to the land as it lies: a yard hide is on the land, within half a metre of the yard's level)
+						const bool bOk = Off < .35 && FMath::Abs(Rel - H.Floor) < (H.Floor <= S47GrangePlan::Yard ? .5 : .15);
+						const FVector2D At = GrPlan(Pw->Pos.X - O.X, Pw->Pos.Z - O.Z);
+						R->Bad += bOk ? 0 : 1;
+						R->Said += FString::Printf(TEXT("%s%s %s"), R->Said.IsEmpty() ? TEXT("") : TEXT("; "), bOk ? TEXT("PASS") : TEXT("FAIL"), H.Id);
+						UE_LOG(LogS47TownDev, Display, TEXT("S47: grange hide %s %s (%s, %s): at plan %.0f %.0f, %.2f m off, floor %+.2f (want %+.2f)"), bOk ? TEXT("PASS") : TEXT("FAIL"), H.Id, H.What, H.How, At.X, At.Y, Off, Rel, H.Floor);
+						Pictured(*FString::Printf(TEXT("grange-hide-%s"), H.Id), .2f);
+						++R->I;
+						After(1.0, [R] { if (R->Next) R->Next(); });
+					});
+				};
+				Run->Next();
 			});
 		});
 	}

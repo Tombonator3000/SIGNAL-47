@@ -29,12 +29,17 @@ namespace S47Photo86Local
 		TEXT("PHOTO86: by day, Lumen's skylight leaking into rooms (0: as before). Follows the day grade's amount; nothing at night."));
 	TAutoConsoleVariable<float> CvHaze(TEXT("s47.look.Photo86.Haze"), 1.f,
 		TEXT("PHOTO86: by day, the height fog's density times this, 0..1 (1: as before; never more fog). Follows the day grade's amount; nothing at night."));
+	// NOEDGEHALO-20261123 (S47Photo86.h): the picture laid back on its depth by day, so the day grade's sky/land split draws no rim.
+	TAutoConsoleVariable<int32> CvNoEdgeHalo(TEXT("s47.look.NoEdgeHalo"), 1,
+		TEXT("NOEDGEHALO: 1 (default): while the day grade is drawn, M_WebTone reads the picture through its own mapping, so the picture lies on ")
+		TEXT("its depth and no pale rim shows where mountains, dishes and poles meet the graded sky; 0: as in 0.9.185. Nothing changes at night."));
 
 	const TCHAR* MaterialPath = TEXT("/Game/Signal47/Look/M_Photo86.M_Photo86");
 	TWeakObjectPtr<APostProcessVolume> Volume;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
 	double DrawnAmount = 0, WrittenAmount = -1;
 	FString WrittenDev;
+	int32 WrittenEdge = -1;
 	bool bMissingSaid = false, bWritten = false;
 
 	UMaterialInterface* Material()
@@ -112,6 +117,12 @@ float FS47Photo86::Haze()
 	return FMath::IsFinite(V) ? FMath::Lerp(1.f, FMath::Clamp(V, 0.f, 1.f), float(SP86::DrawnAmount)) : 1.f;
 }
 
+float FS47Photo86::EdgeAlign()
+{
+	// (faded with the amount, so the picture drifts its fraction of a percent through the last sunlit half hour instead of jumping)
+	return SP86::CvNoEdgeHalo.GetValueOnGameThread() > 0 ? float(FMath::Clamp(SP86::DrawnAmount, 0.0, 1.0)) : 0.f;
+}
+
 void FS47Photo86::Step(AS47Web* W, double Daylight)
 {
 	UWorld* World = W ? W->GetWorld() : nullptr;
@@ -153,7 +164,8 @@ void FS47Photo86::Step(AS47Web* W, double Daylight)
 		SP86::bWritten = false;
 	}
 	const FString Dev = SP86::CvDev.GetValueOnGameThread();
-	if (!SP86::bWritten || SP86::WrittenAmount != Amount || SP86::WrittenDev != Dev)
+	const int32 Edge = SP86::CvNoEdgeHalo.GetValueOnGameThread() > 0 ? 1 : 0;
+	if (!SP86::bWritten || SP86::WrittenAmount != Amount || SP86::WrittenDev != Dev || SP86::WrittenEdge != Edge)
 	{
 		const FTable T = Table();
 		D->SetScalarParameterValue(TEXT("Amount"), float(Amount));
@@ -168,10 +180,10 @@ void FS47Photo86::Step(AS47Web* W, double Daylight)
 		D->SetScalarParameterValue(TEXT("GreenSaturation"), float(T.GreenSaturation));
 		D->SetScalarParameterValue(TEXT("GreenGain"), float(T.GreenGain));
 		D->SetScalarParameterValue(TEXT("Grain"), float(T.Grain));
-		if (!SP86::bWritten || SP86::WrittenDev != Dev || (SP86::WrittenAmount < 1) != (Amount < 1))
-			UE_LOG(LogS47Photo86, Display, TEXT("S47: Photo86 amount %.3f at daylight %.3f (sat %.2f tone %.3f %.3f %.3f %.3f %.3f grain %.2f dev \"%s\") through M_Photo86 after M_WebTone"),
-				Amount, Daylight, T.Saturation, T.Tone[0], T.Tone[1], T.Tone[2], T.Tone[3], T.Tone[4], T.Grain, *Dev);
-		SP86::bWritten = true; SP86::WrittenAmount = Amount; SP86::WrittenDev = Dev;
+		if (!SP86::bWritten || SP86::WrittenDev != Dev || SP86::WrittenEdge != Edge || (SP86::WrittenAmount < 1) != (Amount < 1))
+			UE_LOG(LogS47Photo86, Display, TEXT("S47: Photo86 amount %.3f at daylight %.3f (sat %.2f tone %.3f %.3f %.3f %.3f %.3f grain %.2f noEdgeHalo %d dev \"%s\") through M_Photo86 after M_WebTone"),
+				Amount, Daylight, T.Saturation, T.Tone[0], T.Tone[1], T.Tone[2], T.Tone[3], T.Tone[4], T.Grain, Edge, *Dev);
+		SP86::bWritten = true; SP86::WrittenAmount = Amount; SP86::WrittenDev = Dev; SP86::WrittenEdge = Edge;
 	}
 	FS47Look86::Apply(V->Settings, D, true);
 	V->bEnabled = true;

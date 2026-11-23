@@ -20,6 +20,7 @@
 #include "Linux/LinuxPlatformApplicationMisc.h"
 #endif
 #include "S47MenuPointerTest.h"
+#include "S47Pointer.h"
 #include "S47CaptureSoundTest.h"
 #include "S47TitleEraseSound.h"
 #include "S47FreeformInWorldTest.h"
@@ -227,6 +228,7 @@
 #include "S47Keys.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
+#include "S47Bumper.h"
 #include "Containers/Ticker.h"
 #include "Internationalization/Regex.h"
 #include "S47UI.h"
@@ -366,6 +368,11 @@ void AS47HUD::Start()
 	UGameViewportClient* Viewport = GEngine ? GEngine->GameViewport : nullptr;
 	APlayerController* PC = GetOwningPlayerController();
 	if (!Viewport || !PC) return;
+	// BUMPER-COVER-20261123 (Tom 23 Nov: the start tape "stops for 10 seconds"): all of this function, through the title and
+	// S47Startup::Prepare, is one game-thread frame of some 12 s; MoviePlayer's loading thread paints the tape meanwhile and
+	// stops when this scope ends (only while the tape is on the screen: never in a test or tool run; s47.startup.BumperCover 0
+	// or -S47NoBumperCover: as before). Nothing below runs differently or in another order.
+	S47Bumper::FCover BumperCover(TEXT("AS47HUD::Start"));
 	S47Gamepad::Init(PC);
 	for (TActorIterator<AS47Web> It(GetWorld()); It; ++It) Saro = *It;
 	for (TActorIterator<AS47Story> It(GetWorld()); It; ++It) Story = *It;
@@ -543,6 +550,7 @@ void AS47HUD::Start()
 		bOk &= FS47FreeformAudioDesk::SelfTest(Lines); // (review 14 Nov, B3: REFERENCE in the plain anomaly flow, CONTROL in Story, on the key, readout and toast)
 		bOk &= FS47ScreenUnder::SelfTest(Lines); // (OPS-READ-20261117: a paper read at a screen goes back to it)
 		bOk &= S47Kit::SelfTest(Lines); // (PT159-INPUT-20261121: a Kit panel's keys start on its default key; Enter presses it, Esc and B close)
+		bOk &= S47Pointer::SelfTest(Lines); // (FULLSCREEN-MOUSE-20261123: the display choice to the mode applied, per platform and cvar; old files; the input re-sync's rules)
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL

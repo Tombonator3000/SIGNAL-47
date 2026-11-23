@@ -3,7 +3,6 @@
 
 #include "Dom/JsonObject.h"
 #include "S47Audio.h"
-#include "S47Evening.h"
 #include "S47Freeform.h"
 #include "S47Json.h"
 #include "S47Main.h"
@@ -418,7 +417,7 @@ int32 FS47Fatigue::DinerDollarsOf(int32 ChangeCents, int32& OutChangeAfter)
 void FS47Fatigue::AtDiner(bool bCharge)
 {
 	if (!M || !M->IsFreeform() || !M->Freeform) return;
-	if (M->Evening && M->Evening->Commute()) return; // the evening's own supper scene
+	// (STORY-OUT-20261123, slice 5: the Story evening's supper scene was asked here; that host is never on in a Freeform game)
 	if (M->Freeform->Townsfolk && M->Freeform->Townsfolk->Away(TEXT("waitress"))) return; // nobody pours it
 	if (S47TownDay::Counter().IsEmpty()) return; // NPC-DAY-FOLLOW-20261109: before the kitchen opens, or the cook's break: the machine is cold
 	const double Clock = M->Freeform->Clock();

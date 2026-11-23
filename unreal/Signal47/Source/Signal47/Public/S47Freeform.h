@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47CaptureSound.h"
+#include "S47SignalKept.h"
 #include "S47Journal.h"
 #include "S47Rx.h"
 #include "S47FreeformJobs.h"
@@ -43,6 +44,11 @@ public:
   S47CaptureSound::FTrack CaptureOriginal,CaptureControl;
   int32 RecordingSoundVersion=0;
   double RecordingGain=0,RecordingBandwidth=0,RecordingQuality=0;
+  // SIGNAL-EXT-04 (S47SignalKept.h): the take as the receiver heard it while it was written, stretch by stretch (how clearly, the dials'
+  // shaping, the texture's levels), for every card source: the reel deck, its trace, needles and spectrogram and the kept marks play and
+  // show it so, whatever the dials say later. Saved as "asHeard" (optional: a take from before, or written with s47.signal.KeptAsHeard 0,
+  // has none and plays as before).
+  S47SignalKept::FTake AsHeard;
   double ChartFeed=0, PacketFeed=0, DuplicateFeed=0; // Physical printer seconds; retained across Continue.
   TArray<double> TraceTicks;
   bool bLegacyTrace=false;
@@ -733,6 +739,10 @@ public:
  // STORY-OUT-20261123: the SARO room's doors, radio, wall clock, map, Dale's card, poster, jacket, mug and pot, which came from the Story
  // host's fallback before (S47SaroRoomThings.h). Its radio and jacket are saved in the case's routine, as the host's were.
  TSharedPtr<class FS47SaroRoomThings> SaroRoom;
+ // STORY-OUT-20261123 (slice 5): Dale's eleven office papers, which Freeform's office opened from the Story evening's host
+ // (M->Evening->Pack) before: the same papers from the same pack data, under the same ids (S47OfficePapers.h). Made with the
+ // session, filled on the first paper asked for. Nothing saved.
+ TSharedPtr<class FS47OfficePapers> OfficePapers;
  // Loose things in the hand, carried and thrown, and what hears them land (PHYSICS-20261108): S47Handling.h. Saved: only the mug's place and the ashtray (VISIBLE-GEAR-20261114).
  TSharedPtr<class FS47Handling> Handling;
  // The cot at SARO, the same rest as OPS (SARO-COT): S47SaroCot.h.

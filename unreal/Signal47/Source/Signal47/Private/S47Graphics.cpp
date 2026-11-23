@@ -1,5 +1,6 @@
 #include "S47Graphics.h"
 #include "S47Json.h"
+#include "S47VramGuard.h"
 
 namespace
 {
@@ -135,5 +136,6 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 	Check(ReflectionFallback.Reflections == 2 && ReflectionFallback.ResolvedReflections() == 1, TEXT("GI off resolves selected Lumen reflections to portable screen space"));
 	ReflectionFallback.IndirectLighting = 1;
 	Check(ReflectionFallback.ResolvedReflections() == 2 && ReflectionFallback == High, TEXT("GI restored recovers the preserved Lumen reflection preference"));
+	Ok &= S47VramGuard::SelfTest(Out); // VRAM-GUARD-20261123: the budget model, the caps and the level it runs
 	return Ok;
 }

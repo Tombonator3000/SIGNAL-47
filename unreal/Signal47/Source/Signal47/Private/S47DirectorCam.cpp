@@ -423,8 +423,9 @@ namespace S47DirectorCamLocal
   const FString Walk=KeyOf(TEXT("forward"))+KeyOf(TEXT("left"))+KeyOf(TEXT("back"))+KeyOf(TEXT("right"));
   const int32 Sel=S47ScriptEditor::SelectedShot();
   const FString Picked=Sel==INDEX_NONE?FString(TEXT("no shot selected")):ShotName(Sel)+TEXT(" selected");
-  return FString::Printf(TEXT("DIRECTOR MODE: %s%s%s, %s. 1 a new shot from here, [ ] pick a shot, 2 it moves to here, 5 its eye here looking at the crosshair, 6 delete it, 3 the trigger's point, 4 preview, %s back. Marks (%d): 0 kind (%s), 7 mark here, 8 mark and picture, 9 take back the last. %s fly, %s up, %s down, %s fast.%s%s"),
-   *Name,S.Room.IsEmpty()?TEXT(""):TEXT(", shots in "),*S.Room,*Picked,*KeyOf(TEXT("director")),S47DirectorMarks::Known().Num(),*S.MarkKind,*Walk,*KeyOf(TEXT("jump")),*KeyOf(TEXT("crouch")),*KeyOf(TEXT("run")),S.Last.IsEmpty()?TEXT(""):TEXT(" Last: "),*S.Last);
+  // (DIRECTOR-MODE-01, step 5: the preview's own keys once it plays, FS47ScriptPlayer's)
+  return FString::Printf(TEXT("DIRECTOR MODE: %s%s%s, %s. 1 a new shot from here, [ ] pick a shot, 2 it moves to here, 5 its eye here looking at the crosshair, 6 delete it, 3 the trigger's point, 4 preview%s, %s back. Marks (%d): 0 kind (%s), 7 mark here, 8 mark and picture, 9 take back the last. %s fly, %s up, %s down, %s fast.%s%s"),
+   *Name,S.Room.IsEmpty()?TEXT(""):TEXT(", shots in "),*S.Room,*Picked,FS47ScriptPlayer::TransportOn()?TEXT(" (as it plays: 4 pauses, [ back 5 s, Backspace to its start)"):TEXT(""),*KeyOf(TEXT("director")),S47DirectorMarks::Known().Num(),*S.MarkKind,*Walk,*KeyOf(TEXT("jump")),*KeyOf(TEXT("crouch")),*KeyOf(TEXT("run")),S.Last.IsEmpty()?TEXT(""):TEXT(" Last: "),*S.Last);
  }
 
  // One steady block of text: a caption held on a clock that stands still while it is director mode's text now, and runs out at once
@@ -926,7 +927,7 @@ void AddDevLine(US47Main* M)
 
 bool Contract(US47Main* M,double Dt)
 {
- struct FRun{int32 Stage=0;double T=0,At=0;FVector Pos=FVector::ZeroVector;bool bDone=false;};
+ struct FRun{int32 Stage=0;double T=0,At=0;FVector Pos=FVector::ZeroVector;bool bDone=false;double Head=0,Clock=0,From=0;}; // (Head, Clock, From: step 5)
  static FRun R;
  if(R.bDone)return true;
  AS47Walker* W=M?M->Player.Get():nullptr;
@@ -1078,6 +1079,35 @@ bool Contract(US47Main* M,double Dt)
   R.Stage=3;R.At=R.T;
   return false;
  }
+ // Step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"), after everything is given back: the draft played from a
+ // second into its last shot (joined part way), paused for a second (the run and the night stand), taken back 5 s while paused, let
+ // go and played on for a second, then stopped.
+ if(R.Stage==6)
+ {
+  if(R.T-R.At<1)return false;
+  if(!P->Running()||!P->Paused())return Finish(false,TEXT("(k) the paused preview went, or plays on"));
+  if(!M->Freeform||!M->Freeform->Held())return Finish(false,TEXT("(k) the night is not held while the preview is paused"));
+  if(M->Freeform->Clock()!=R.Clock)return Finish(false,FString::Printf(TEXT("(k) the clock ran %.3f s while the preview was paused"),M->Freeform->Clock()-R.Clock));
+  if(!FMath::IsNearlyEqual(P->Head(),R.Head,1e-6))return Finish(false,FString::Printf(TEXT("(k) the preview went from %.2f to %.2f s while paused"),R.Head,P->Head()));
+  FString Why;
+  if(!P->Back(FS47ScriptPlayer::BackSecs,Why))return Finish(false,TEXT("(l) not taken back: ")+Why);
+  const double Want=FMath::Max(0.,R.Head-FS47ScriptPlayer::BackSecs);
+  if(!FMath::IsNearlyEqual(P->Head(),Want,1e-3)||!P->Paused())return Finish(false,FString::Printf(TEXT("(l) taken back to %.2f s%s, not to %.2f s and paused"),P->Head(),P->Paused()?TEXT(""):TEXT(" and playing"),Want));
+  if(!P->SetPaused(false,Why)||P->Paused())return Finish(false,TEXT("(m) not let go: ")+Why);
+  UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director mode contract: transport: paused 1 s at %.1f s (the run and the clock stood), taken back to %.1f s"),R.Head,P->Head());
+  R.Head=P->Head();R.Stage=7;R.At=R.T;
+  return false;
+ }
+ if(R.Stage==7)
+ {
+  if(R.T-R.At<1)return false;
+  // played on: its moment goes on (or it is over already: nothing of it left to play, its shots refused by the settings)
+  const bool bLive=P->Running();
+  if(bLive&&!(P->Head()>R.Head+.25))return Finish(false,FString::Printf(TEXT("(m) the preview stands at %.2f s a second after it was let go"),P->Head()));
+  UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director mode contract: transport: played on to %.1f s%s"),P->Head(),bLive?TEXT(""):TEXT(" (over)"));
+  if(bLive)P->StopRun(TEXT("director mode contract"));
+  return Finish(true,FString());
+ }
  // Given back: the walker's own camera at the player (its flag is a frame behind), and no hold left.
  if(R.T-R.At<.5)return false;
  if(W->bCameraHeld)return Finish(false,TEXT("(f) the camera is still held"));
@@ -1087,7 +1117,24 @@ bool Contract(US47Main* M,double Dt)
  if(HeldByUs())return Finish(false,TEXT("(f) the script player is still held by director mode"));
  if(On(M)||S47DirectorCamLocal::St().bOn)return Finish(false,TEXT("(f) director mode is still on"));
  if(FVector::Dist(W->Pos,R.Pos)>1e-3)return Finish(false,TEXT("(b) the player moved after director mode"));
- return Finish(true,FString());
+ if(!FS47ScriptPlayer::TransportOn())return Finish(true,FString()); // (s47.director.Transport 0: the contract as before step 5)
+ {
+  // step 5: a second into the draft's last shot (the one flown to), as played
+  const FS47Script& D=S47ScriptEditor::Draft();
+  FS47ScriptTimeline L;
+  S47Script::Timeline(D,L);
+  const int32 Last=D.Actions.Num()-1;
+  const FS47ScriptSpan* X=L.Spans.FindByPredicate([Last](const FS47ScriptSpan& S){return S.Action==Last;});
+  R.From=X?X->Start+1:0;
+  FString Why;
+  if(!P->PreviewFrom(D,R.From,Why))return Finish(false,FString::Printf(TEXT("(j) the draft not played from %.1f s: %s"),R.From,*Why));
+  if(!FMath::IsNearlyEqual(P->Head(),R.From,1e-3)||!FMath::IsNearlyEqual(P->FromAt(),R.From,1e-3))return Finish(false,FString::Printf(TEXT("(j) played from %.1f s, it is at %.2f s"),R.From,P->Head()));
+  if(!P->SetPaused(true,Why)||!P->Paused())return Finish(false,TEXT("(k) not paused: ")+Why);
+  R.Head=P->Head();R.Clock=M->Freeform?M->Freeform->Clock():0;
+  UE_LOG(LogS47DirectorCam,Display,TEXT("S47: director mode contract: transport: the draft played from %.1f s (a second into its last shot), paused"),R.From);
+  R.Stage=6;R.At=R.T;
+  return false;
+ }
 }
 
 // DIRECTOR-MODE-01 stills (S47ShotStills.h): an exact pose, held through the test hook; the in-world drawing on or off.
