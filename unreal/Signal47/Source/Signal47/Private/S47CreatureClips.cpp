@@ -74,6 +74,14 @@ TSharedPtr<FS47ClipBank> FS47ClipBank::For(const USkeletalMesh* Mesh,const FS47T
   return nullptr;
  }
  for(const ES47Clip Gait:{ES47Clip::Walk,ES47Clip::Sneak,ES47Clip::Run})Bank->ReadGait(Gait);
+ // ROSWELL-SNEAK-20261106-09: a mended bank's loop seams are read here, whatever s47.alien.ClipLoopFix says now, not on each clip's
+ // first sample: PelvisMeanZ (which adds the seam's rise) is then the same before the sneak has played as after, and the hips of
+ // one standing do not step on the frame it first sneaks.
+ if(Bank->bMendLoops)for(int32 I=0;I<int32(ES47Clip::Num);++I)
+ {
+  FClip& C=Bank->Clips[I];
+  if(Bank->Has(ES47Clip(I))&&Bank->Loops(ES47Clip(I))&&C.Frames>2&&!C.bSeamRead)Bank->ReadSeam(C);
+ }
  Live.Add(Mesh,Bank);
  UE_LOG(LogTemp,Display,TEXT("S47: creature clips: %d under %s, walk %.2f m/s, sneak %.2f m/s, run %.2f m/s, not found: %s, from %s: %s"),Count,Prefix,Bank->GaitSpeedMps(ES47Clip::Walk),Bank->GaitSpeedMps(ES47Clip::Sneak),Bank->GaitSpeedMps(ES47Clip::Run),*Missing,PreferPrefix?PreferPrefix:TEXT("-"),*Preferred);
  return Bank;
