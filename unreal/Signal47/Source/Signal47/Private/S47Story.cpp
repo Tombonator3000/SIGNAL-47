@@ -996,34 +996,11 @@ void AS47Story::ResetAll()
 	if (Shot.IsValid()) Shot->Stop();
 }
 
-FS47Doc AS47Story::RestorePrintout(const TSharedPtr<FJsonObject>& SavedNs, double FallbackClock, bool bSavedCase)
-{
- double Stamp = 0;
- if (SavedNs && SavedNs->TryGetNumberField(TEXT("printoutAt"), Stamp) && FMath::IsFinite(Stamp)) return S47Docs::Printout(Stamp);
- FS47Doc Doc = S47Docs::Printout(FallbackClock);
- if (bSavedCase)
- {
-  // Old cases never stored the time the player tore off the paper. Do not invent an authentic stamp.
-  const FString Original = FString::Printf(TEXT("DATE    04/14/86   %s"), *S47Text::ClockText(FallbackClock));
-  Doc.Page.ReplaceInline(*Original, TEXT("DATE    04/14/86   TIME NOT RECORDED"));
-  Doc.Stamp = TEXT("RECONSTRUCTED LEGACY COPY");
-  Doc.Transcript += TEXT("\n\nReconstructed from an earlier save. The original paper's acquisition time was not stored. Its original clock stamp is unavailable; the case's historical timeline is unchanged.");
- }
- return Doc;
-}
-
 bool AS47Story::TimelineSelfTest(TArray<FString>& Out)
 {
  bool Ok = true;
  auto Check = [&](bool Pass, const TCHAR* What) { Out.Add(FString::Printf(TEXT("%s timeline save: %s"), Pass ? TEXT("ok") : TEXT("FAIL"), What)); Ok &= Pass; };
- // Acquisition may be much later than solve/event: the exact paper must survive either timeline.
- for (const double Acquired : { 30 * 60 + 17.625, 2 * 3600 + 30 * 60 + 17.625 })
- {
-  const auto Ns = S47J::New(); S47J::Set(Ns, TEXT("printoutAt"), Acquired); S47J::Set(Ns, TEXT("solveAt"), Acquired - 120);
-  const auto Roundtrip = S47J::Read(S47J::Write(Ns));
-  const FS47Doc Original = S47Docs::Printout(Acquired), Restored = RestorePrintout(Roundtrip, Acquired - 600, true);
-  Check(Original.Page == Restored.Page && Original.Transcript == Restored.Transcript && Original.Stamp == Restored.Stamp, TEXT("exact acquisition stamp survives JSON roundtrip independently of solve and event"));
- }
+ // (the chapters' printout restore, RestorePrintout, and its three checks went with AfterPrologue: STORY-OUT-20261123)
  Check(S47Timeline::AdvanceMilestone(-21600, S47Timeline::Calibration, true) == -19800 &&
   S47Timeline::AdvanceMilestone(-6900, -14100, true) == -6900,
   TEXT("completed work advances short milestones without rewinding later observation work"));
@@ -1032,10 +1009,6 @@ bool AS47Story::TimelineSelfTest(TArray<FString>& Out)
   TEXT("milestones reserve the signal timestamp and retain a later restored field clock"));
  Check(S47Timeline::AdvanceStoryClock(-21600, 8 * 3600, true) == S47Timeline::Residual(true) - 6, TEXT("long calibration holds before the fixed residual instead of missing its timestamp"));
  Check(S47Timeline::AdvanceStoryClock(S47Timeline::Departure - 1, 600, false) == S47Timeline::Departure && S47Timeline::AdvanceStoryClock(S47Timeline::Departure + 1, 1, false) == S47Timeline::Departure + 1, TEXT("departure deadline holds activity and never rewinds an already later loaded clock"));
- const auto Old = S47J::New(); S47J::Set(Old, TEXT("solveAt"), 2 * 3600 + 14 * 60);
- const FS47Doc Missing = RestorePrintout(Old, 2 * 3600 + 14 * 60, true);
- Check(Missing.Page.Contains(TEXT("TIME NOT RECORDED")) && Missing.Transcript.Contains(TEXT("original clock stamp is unavailable")), TEXT("legacy case with no acquisition stamp is explicitly reconstructed"));
- Check(RestorePrintout(nullptr, 2 * 3600 + 14 * 60, false).Page == S47Docs::Printout(2 * 3600 + 14 * 60).Page, TEXT("unsaved regression fixture retains authored legacy time"));
  return Ok;
 }
 

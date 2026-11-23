@@ -65,11 +65,10 @@ public:
  // Stable early-shift checkpoint: before the timed survey starts.
  TSharedPtr<class FJsonObject> SaveRoutine() const;
  void RestoreRoutine(const TSharedPtr<class FJsonObject>& Saved);
- static FS47Doc RestorePrintout(const TSharedPtr<class FJsonObject>& SavedNs, double FallbackClock, bool bSavedCase);
  static bool TimelineSelfTest(TArray<FString>& Out);
  double TimelineTime(double Legacy) const;
  FString TimelineText(const FString& Text) const { return S47Timeline::ResidualText(Text, bEveningTimeline); }
-	virtual void Reset() override { ResetAll(); } // Prologue.reset: back to the start of the night, every chapter with it
+	virtual void Reset() override { ResetAll(); } // Prologue.reset: back to the start of the night
 	// Jump straight to a beat, as the web version's Continue and tests do: shift, residual,
 	// locked, printed, countdown, event.
 	void Jump(const FString& Target);
