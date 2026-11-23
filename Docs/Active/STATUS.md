@@ -6,6 +6,18 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 23. november kl. 08:50 (d185), versjon 0.9.185
+
+Inneholder det som var samlet som d185 og d186; første forsøk stoppet i porten (en plassering av rulleporten før modellen var importert, og så en kompilering stoppet av en av Claudes egne vakter).
+
+- **Story-koden ut (STORY-OUT 1–13):** kapittelverten og kapittelkortet, kapittelnumrene, Story-prøver som ikke lenger kunne kjøre, Evening-prøvene, Observing-verten og skrekkscenene SC01–SC03 er fjernet (rundt 11 000 linjer). SARO-rommets dører, radio, veggklokke, kart, Dales kort, Halley-plakaten, jakka, kruset og kaffekanna har fått en Freeform-eier (`FS47SaroRoomThings`) og oppfører seg som før. Veggklokka sier bare klokkeslettet i Freeform (`s47.saro.WallClockStoryLine 0`). Pausens LOAD viser ikke lenger gamle Story-lagringer (`s47.save.PauseListsStory 0`).
+- **Én beslutningseier per figur (ALIEN-AI):** den høye (`s47.alien.TallOwner`), den bleke (`s47.alien.PaleOwner`) og de små bestemmer ut fra det de vet om spilleren (sett, lampe holdt på dem), ikke spillerens sanne posisjon. INVASION er unntaket.
+- **Felles signalgrunnlag (SIGNAL-EXT-02, `s47.signal.SharedBasis`):** hver kilde har sin egen pulsrytme, klang og avvik, felles for lytting, graf og opptak; dårlig mottak skjuler mønsteret.
+- **Lys utenfra v3 (T16-14):** kaldere stråler ved kinoen, og gårdshusets nye vinduer slipper lyset inn igjen.
+- **Notatboka runde 2 (`s47.notebook.Vignette` m.fl.):** mørke sidekanter og to andre forslag fra kritikken.
+- Rekvisittakse for telefoner og lamper, plakater (LISTEN og 1984-flyer), død kode fjernet (13 funksjoner, én uregistrert prøve), garasjeportens rulledel klar til modellen importeres.
+- Prøver før gate: selvtest OK (7586 sjekker), romvesener i spill 4/4, skolegården 19/19, gamle lagringer 4/4, redningsreisen 83/83. Full gate PASS, pakke installert. Ikke spilt av menneske.
+
 ## Installert 23. november kl. 06:57 (d184), versjon 0.9.184
 
 - **VHS-lagringene (SAVE-VHS-POLISH, `s47.ui.SaveVhsPolish`):** kassettene står i en mørk trehylle med riflede rygger og hvit etikett skrevet med tusj (natt, sted, klokke), og valgt kassett glir ut. AUTO har et rødt klistremerke, og en grønn VCR-visning viser PLAY, REC eller STOP med teller. Omslaget er en notatbokside med blå penn. En ødelagt kassett har tape som henger ut, rødt kryss, snø og TRACKING LOST. Lagringsformatet er uendret.
