@@ -17,6 +17,7 @@
 #include "S47Breather.h"
 #include "S47TownUse.h"
 #include "S47SaroCot.h"
+#include "S47SaroRoomThings.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
 #include "S47Rhythm.h"
@@ -1223,6 +1224,9 @@ void US47Flow::StartGame(const FStart& O)
    M->World->PlaceTruck(At,S47J::Obj(O.State,TEXT("truckPose")));
   }
   M->Freeform->Begin(S47J::Obj(O.State,TEXT("freeform")),O.bLethal);
+  // STORY-OUT-20261123: the SARO room's radio and jacket, from the routine where the Story host kept them (AS47Story::BeginFreeform
+  // no longer turns its own radio on in Freeform)
+  if(M->Freeform->SaroRoom)M->Freeform->SaroRoom->Begin(S47J::Obj(O.State,TEXT("routine")));
   if (M->Night && M->Night->Flashlight) M->Night->Flashlight->bHave=true;
   // A new operator arrives on foot at the visitor entrance, the station shut and the Jeep in its garage.
   // Tom 5 Nov. Saves and tests written for the old start keep theirs. JOURNEY-MAILBOX-20261117: the normal journey (-S47NormalJourney)
@@ -2110,7 +2114,14 @@ S47J::FObj US47Flow::GameState()
 	// G2-20261119: the spine (SC04, SC08, SC11) is gone; an old save's "spine" is kept as it was (read by nothing).
  // Otherwise retain Carry's exact unknown JSON value; disabling an unsupported version must not erase it.
 	if (M->Horror && M->Horror->Enabled()) S47J::Set(State,TEXT("horror"),M->Horror->Save());
-	if (Checkpoint == TEXT("freeform") || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) S47J::Set(State,TEXT("routine"),M->Story->SaveRoutine()); else State->RemoveField(TEXT("routine"));
+	if (Checkpoint == TEXT("freeform") || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService"))
+	{
+		const S47J::FObj Routine = M->Story->SaveRoutine();
+		// STORY-OUT-20261123: in Freeform the room's radio and jacket (S47SaroRoomThings) under the routine's names, radioOn, radioHeard, jacket
+		if (M->IsFreeform() && M->Freeform && M->Freeform->SaroRoom) M->Freeform->SaroRoom->SaveTo(Routine);
+		S47J::Set(State,TEXT("routine"),Routine);
+	}
+	else State->RemoveField(TEXT("routine"));
 	S47J::Set(State, TEXT("town"), M->TownSeen.Array());
 	S47J::Set(State, TEXT("checkpoint"), Checkpoint);
 	S47J::Set(State, TEXT("case"), SnapshotCase());

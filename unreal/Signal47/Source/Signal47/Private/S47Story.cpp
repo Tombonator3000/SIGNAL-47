@@ -41,11 +41,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Story, Log, All);
 
-// STORY-OUT-20261123: the wall clock in SARO's control room said the old Story night's line in Freeform too ("Six hours and change to
-// go": 23:41 to the 06:00 series). In Freeform it says the time; 1 adds the old line again, as before.
-static TAutoConsoleVariable<int32> CVarWallClockStoryLine(TEXT("s47.saro.WallClockStoryLine"), 0,
-	TEXT("SARO wall clock in Freeform: 0 says only the time, 1 adds the old Story night's line (\"Six hours and change to go.\"), as before."), ECVF_Default);
-
 namespace
 {
 	// the relay goes first (relayFirst): after the console is left to the sweep, K3 trips; forty
@@ -379,15 +374,12 @@ FString AS47Story::Label(const FString& Id) const
 	{
 		return bRinging ? TEXT("Answer the phone") : CurrentPhase == ES47Phase::Call ? FString() : TEXT("Telephone");
 	}
-	if (Id == TEXT("clock")) return TEXT("Wall clock");
-	if (Id == TEXT("map")) return TEXT("Map of New Mexico");
+	// STORY-OUT-20261123: the wall clock, the map, Dale's card, the Halley poster and the jacket are Freeform's (S47SaroRoomThings); the
+	// prologue does not need them. Its doors, radio, coffee pot and mug stay here for it.
 	if (Id == TEXT("excBinder")) return bCinematic ? FString() : TEXT("Exceptions binder");
 	if (Id == TEXT("serviceRecord")) return bCinematic ? FString() : TEXT("Service record");
 	if (Id == TEXT("telex")) return bCinematic ? FString() : TEXT("Telex roll");
-	if (Id == TEXT("rfiCard")) return bCinematic ? FString() : TEXT("Dale's card");
-	if (Id == TEXT("halley")) return bCinematic ? FString() : TEXT("Halley's comet poster");
 	if (Id == TEXT("opsTerminal")) return bCinematic ? FString() : TEXT("Operations terminal");
-	if (Id == TEXT("jacket")) return (bCinematic || NS.bJacket) ? FString() : TEXT("Your jacket");
 	if (Id == TEXT("radio")) return bRadioOn ? TEXT("Turn the radio off") : TEXT("Turn the radio on");
 	if (Saro.IsValid() && Saro->IsDoor(Id)) return Saro->DoorLabel(Id);
 	return FString();
@@ -477,19 +469,10 @@ void AS47Story::Use(const FString& Id)
 		else Toast(TEXT("Internal line and one outside line. Nobody calls out here after midnight."));
 		return;
 	}
-	if (Id == TEXT("clock"))
-	{
-		if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && CVarWallClockStoryLine.GetValueOnGameThread() == 0) { Toast(ClockText(false) + TEXT(".")); return; }
-		Toast(FString::Printf(TEXT("%s. %s"), *ClockText(false), At(ES47Phase::Residual) ? TEXT("Where did the night go?") : TEXT("Six hours and change to go."))); return;
-	}
-	if (Id == TEXT("map")) { Toast(TEXT("SARO is the red X on the plains. Somebody drew a ring around Roswell and a question mark.")); return; }
 	if (Id == TEXT("excBinder")) { const FS47Doc D = S47Docs::Binder(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("serviceRecord")) { const FS47Doc D = S47Docs::ServiceRecord(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("telex")) { const FS47Doc D = S47Docs::Telex(TelexRoll(), bEveningTimeline); OpenDoc(D, [this, D] { FilePaper(D); if (NS.Hondo) Note(S47Docs::HondoNote(*NS.Hondo)); }); return; }
-	if (Id == TEXT("rfiCard")) { const FS47Doc D = S47Docs::InterferenceCard(Rx.Stage >= 3); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
-	if (Id == TEXT("halley")) { const FS47Doc D = S47Docs::HalleyPoster(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("opsTerminal")) { if (bDark) { Toast(TEXT("Dead screen. No power.")); return; } if (Audio.IsValid()) Audio->Play(TEXT("click"), 0.4f); if (Hud.IsValid()) Hud->OpenOps(); return; }
-	if (Id == TEXT("jacket")) { Toast(TEXT("SARO issue, with a reflective band all the way round. Too warm for in here."), 3.2f); return; }
 	if (Id == TEXT("radio")) { ToggleRadio(); return; }
 	if (Saro.IsValid() && Saro->IsDoor(Id)) { if (!Saro->ToggleDoor(Id)) Toast(TEXT("Step clear of the doorway before closing it.")); return; }
 }
@@ -1043,6 +1026,9 @@ void AS47Story::BeginEveningShift()
 void AS47Story::BeginFreeform(const S47J::FObj& Routine)
 {
 	ResetAll();
+	// STORY-OUT-20261123: the key first, so that RestoreRoutine leaves the radio and the jacket to Freeform's room (FS47SaroRoomThings,
+	// begun by US47Flow::StartGame from the same routine)
+	ChapterKey = TEXT("freeform");
 	if (Routine) RestoreRoutine(Routine);
 	// Earlier Freeform restores accidentally added this Story-only migration notice.
 	// Remove only that generated notice; actual field notes and original records remain.
@@ -1289,9 +1275,12 @@ void AS47Story::RestoreRoutine(const TSharedPtr<FJsonObject>& Saved)
  bAlarmOn = false; bSkipQueued = bNightResidual;
  ClockSec=Num(Saved,TEXT("clock"),S47Timeline::ShiftStart); NotesList=Strs(Saved,TEXT("notes"));
  NS.Papers=Strs(Saved,TEXT("papers")); NS.bJacket=Bool(Saved,TEXT("jacket")); NS.bTapeA=Bool(Saved,TEXT("tapeA")); NS.Log.Reset();
- Coffee=ECoffee(FMath::Clamp(Int(Saved,TEXT("coffee")),0,2)); bRadioOn=Bool(Saved,TEXT("radioOn")); bRadioHeard=Bool(Saved,TEXT("radioHeard")); OpsLines=Strs(Saved,TEXT("opsLines"));
- if (Saro.IsValid()) { Saro->SetJacketVisible(!NS.bJacket); Saro->SetCoffee(Coffee!=ECoffee::None); Saro->SetCoffeeLevel(Coffee==ECoffee::Drunk?.05:.088); }
- if (Audio.IsValid() && bRadioOn) Audio->AmRadio(true,Saro.IsValid()?Saro->PropLocation(TEXT("radio")):FVector::ZeroVector);
+ Coffee=ECoffee(FMath::Clamp(Int(Saved,TEXT("coffee")),0,2)); OpsLines=Strs(Saved,TEXT("opsLines"));
+ // STORY-OUT-20261123: in Freeform the radio and the jacket are the room's (FS47SaroRoomThings reads radioOn, radioHeard and jacket)
+ const bool bRoomHere = ChapterKey != TEXT("freeform");
+ if (bRoomHere) { bRadioOn=Bool(Saved,TEXT("radioOn")); bRadioHeard=Bool(Saved,TEXT("radioHeard")); } else NS.bJacket=false;
+ if (Saro.IsValid()) { if (bRoomHere) Saro->SetJacketVisible(!NS.bJacket); Saro->SetCoffee(Coffee!=ECoffee::None); Saro->SetCoffeeLevel(Coffee==ECoffee::Drunk?.05:.088); }
+ if (bRoomHere && Audio.IsValid() && bRadioOn) Audio->AmRadio(true,Saro.IsValid()?Saro->PropLocation(TEXT("radio")):FVector::ZeroVector);
  for (const auto& V:Arr(Saved,TEXT("log"))) { const auto O=V->AsObject(); if(O) NS.Log.Add({Num(O,TEXT("clock")),Str(O,TEXT("text"))}); }
  DocsList.Reset(); for (const auto& V:Arr(Saved,TEXT("docs")))
  {

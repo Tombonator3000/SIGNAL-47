@@ -37,6 +37,7 @@
 #include "S47Fatigue.h"
 #include "S47Handling.h"
 #include "S47SaroCot.h"
+#include "S47SaroRoomThings.h"
 #include "S47Hide.h"
 #include "S47WeatherLive.h"
 #include "S47Sneak.h"
@@ -370,6 +371,7 @@ void AS47HUD::Start()
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
 		bOk &= S47FreeformTerminal::SelfTest(Lines); // (D45-20261110: the tubes' rare, faint hum bar)
+		bOk &= FS47SaroRoomThings::SelfTest(Lines); // (STORY-OUT-20261123: the SARO room's things in Freeform, the Story host's words and the routine's fields)
 		bOk &= FS47Fatigue::SelfTest(Lines) & FS47WeatherLive::SelfTest(Lines); // (M5: FATIGUE-20261108, WEATHER-20261108; the day's weather itself with the paper's: FS47Mail)
 		bOk &= US47Inter::SelfTest(Lines); // PT159-S4/S7: the use ray's sight, reach and door rules
 		bOk &= FS47Handling::SelfTest(Lines) & FS47SaroCot::SelfTest(Lines) & FS47Hide::SelfTest(Lines); // (N1110: hiding; M5: PHYSICS-20261108 and its lure, SARO-COT)
@@ -483,8 +485,11 @@ void AS47HUD::Start()
 	M->Inter->Init(Saro.Get());
 	{
 		TWeakObjectPtr<AS47Story> St = Story;
-		M->Inter->FallbackLabel = [St](const FString& Id) { return St.IsValid() ? St->Label(Id) : FString(); };
-		M->Inter->FallbackUse = [St](const FString& Id) { if (St.IsValid()) St->Use(Id); };
+		// STORY-OUT-20261123: in Freeform the SARO room's doors, radio, clock, map, card, poster, jacket, mug and pot are answered by
+		// FS47FreeformSession::SaroRoom (S47SaroRoomThings.h) where the Story host answered them before; everything else as before
+		const TWeakObjectPtr<US47Main> Wm = M;
+		M->Inter->FallbackLabel = [St, Wm](const FString& Id) { FString L; if (FS47SaroRoomThings::LabelIn(Wm.Get(), Id, L)) return L; return St.IsValid() ? St->Label(Id) : FString(); };
+		M->Inter->FallbackUse = [St, Wm](const FString& Id) { if (FS47SaroRoomThings::UseIn(Wm.Get(), Id)) return; if (St.IsValid()) St->Use(Id); };
 	}
 	M->UI = NewObject<US47UI>(M);
 	M->UI->Init(this);
