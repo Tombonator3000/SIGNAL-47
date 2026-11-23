@@ -30,6 +30,7 @@
 #include "S47Main.h"
 #include "S47Pointer.h"
 #include "S47Theme.h"
+#include "S47TownRemodel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "Serialization/Archive.h"
@@ -312,6 +313,7 @@ void S47Startup::Initialize()
 	GPreLoadMap = FCoreUObjectDelegates::PreLoadMap.AddLambda([](const FString&)
 	{
 		S47Bumper::OnPreLoadMap(); // BUMPER-20261117: the first map load only; before the loading screen, which shows it
+		S47TownRemodel::ArmPreload(); // ASYNC-TOWN-20261123: the town's parts start loading when this map's world is initialised (s47.startup.AsyncTown)
 		if (GIsEditor || FParse::Param(FCommandLine::Get(), TEXT("S47NoStartup")) || !IsMoviePlayerEnabled()) return;
 		FLoadingScreenAttributes Loading;
 		Loading.bMoviesAreSkippable = false;
@@ -324,6 +326,7 @@ void S47Startup::Initialize()
 void S47Startup::Shutdown()
 {
 	S47Bumper::Shutdown();
+	S47TownRemodel::EndPreload();
 	S47Pointer::Unwatch();
 	GRequestedWindowSize.Reset();
 	if (GPreLoadMap.IsValid()) FCoreUObjectDelegates::PreLoadMap.Remove(GPreLoadMap);
