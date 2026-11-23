@@ -263,6 +263,9 @@ public:
  FString RestBlock() const;
  // The one on the ground is a danger whose light may take the player: being taken is that same meeting (S47Taken, FS47Rhythm).
  bool HoldsTaking() const;
+ // FF-FARM-MISSING-TIME-01: the siege's own taking is under way (it puts the player on the porch itself when it is over: FS47Taken leaves
+ // the waking place to it).
+ bool SiegeTakes() const{return bSiegeTaking;}
  // ARCADE-WAKES-20261122 (S47ArcadeWakes.cpp): E on the diner's arcade cabinet while the night happening holds it (true: taken).
  bool UseArcade();
  // What the player has to see something by: its own light, against the sky, or the lamp, the truck's lights or the day on it.
