@@ -4,6 +4,7 @@
 #include "S47Keys.h"
 #include "S47Kit.h"
 #include "S47Theme.h"
+#include "S47SignalBasis.h"
 #include "Math/RandomStream.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -69,7 +70,7 @@ bool SS47TapeScope::SelfTest(TArray<FString>& Lines)
 void SS47TapeScope::Construct(const FArguments& A)
 {
  Cursor=A._Cursor;Length=A._Length;MarkIn=A._MarkIn;MarkOut=A._MarkOut;Control=A._Control;Playing=A._Playing;Ticks=A._Ticks;CanMark=A._CanMark;OnMark=A._OnMark;
- Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;bPhosphor=A._Phosphor;
+ Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;bPhosphor=A._Phosphor;Source=A._Source;Clarity=A._Clarity;
  // D45-20261110: each display starts its live parts somewhere of its own, so two playbacks never breathe alike
  Pass=FPlatformTime::Cycles();
  SetCanTick(false);ForceVolatile(true);
@@ -85,6 +86,8 @@ int32 SS47TapeScope::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
  const double L=FMath::Max(1.,Length.Get(18.)),At=FMath::Clamp(Cursor.Get(0.),0.,L);const TArray<double> Marks=Ticks.Get(TArray<double>());const bool Run=Playing.Get(false);
  // D45-20261110: the take's own look (made again only when the tape changes); a new playback is a new pass for what is live.
  const bool Rec=Recording.Get(false),Strip=S.Y<StripBelow;const double Every=Period.Get(0.);
+ // SIGNAL-EXT-02: the card source's own rhythm and extra ticks (S47SignalBasis), as clear as the take reads; else the old pulse
+ const int32 Src=Source.Get(-1);const bool bBasis=S47SignalBasis::On()&&S47SignalBasis::Known(Src);const float Clear=FMath::Clamp(Clarity.Get(1.f),0.f,1.f);
  const uint32 Want=Seed.Get(0u);if(!bLook||Look.Key!=Want||Look.TickH.Num()!=FMath::Max(1,Marks.Num())){Look=MakeLook(Want,Marks.Num());bLook=true;}
  const double Now=FPlatformTime::Seconds(),Dt=FMath::Clamp(Now-LastPaint,0.,.1);LastPaint=Now;
  if(Run&&!bWasRun)++Pass;bWasRun=Run;
@@ -118,8 +121,17 @@ int32 SS47TapeScope::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
   // is heard, and the extra ticks standing above it.
   double Rise=(Hash(FMath::FloorToDouble(T*55)+SF*.37)-.5)*TraceH*Look.Noise*2+(Hash(T*Look.Grain*31+SF*.13)-.5)*TraceH*.04+FMath::Sin(2*UE_DOUBLE_PI*Look.HumHz*T+Look.HumPhase)*TraceH*Look.HumAmp;
   for(const FVector2f& Dr:Look.Drops)if(T>=Dr.X&&T<=Dr.Y)Rise*=.15;
+  if(bBasis)
+  {
+   Rise*=S47SignalBasis::NoiseLift(Clear);
+   Rise+=TraceH*Look.PulseH*S47SignalBasis::Trace(Src,T,L,Clear);
+   for(int32 K=0;K<Marks.Num();++K){const double D=T-Marks[K];if(D>-.15&&D<.5)Rise+=TraceH*Look.TickH[K%Look.TickH.Num()]*S47SignalBasis::TickTrace(Src,D,Clear);}
+  }
+  else
+  {
   if(Every>.2)for(double P=Every;P<L;P+=Every){const double D=FMath::Abs(T-P);if(D<Look.PulseW)Rise+=TraceH*Look.PulseH*(1-D/Look.PulseW);}
   for(int32 K=0;K<Marks.Num();++K){const double D=FMath::Abs(T-Marks[K]);if(D<.09)Rise+=TraceH*Look.TickH[K%Look.TickH.Num()]*(1-D/.09);}
+  }
   (T<=At?Heard:Ahead).Add(FVector2f(Left+W*I/N,Base-float(Rise)));
  }
  // Recording: the pen has written up to the cursor and nothing lies ahead of it yet.
@@ -143,7 +155,7 @@ int32 SS47TapeScope::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
  DrawWindow(Out,Layer,G,Pc,AX,Top-12,AW,S.Y-Top+10);
  const float BarTop=Top,BarBottom=S.Y-24,SegH=(BarBottom-BarTop)/Segments,Slot=(AW-12)/Count;
  double Hit=0;if(Run)for(double Tick:Marks){const double D=At-Tick;if(D>=0&&D<.35)Hit=FMath::Max(Hit,1-D/.35);}
- double Beat=0;if(Run&&Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.3)Beat=1-Since/.3;}
+ double Beat=0;if(Run&&bBasis)Beat=S47SignalBasis::Level(Src,At,Clear);else if(Run&&Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.3)Beat=1-Since/.3;}
  const int32 Step=FMath::FloorToInt32(At*14);const double Sweep=Now-RetainAt;const uint32 Order=Look.Key%3u;
  for(int32 B=0;B<Count;++B)
  {
@@ -198,7 +210,7 @@ FCursorReply SS47TapeScope::OnCursorQuery(const FGeometry& G,const FPointerEvent
 void SS47TapeReels::Construct(const FArguments& A)
 {
  Cursor=A._Cursor;Length=A._Length;Playing=A._Playing;Loading=A._Loading;Control=A._Control;Ticks=A._Ticks;
- Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;MarkIn=A._MarkIn;MarkOut=A._MarkOut;bPhosphor=A._Phosphor;
+ Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;MarkIn=A._MarkIn;MarkOut=A._MarkOut;bPhosphor=A._Phosphor;Source=A._Source;Clarity=A._Clarity;
  SetCanTick(false);ForceVolatile(true);SetVisibility(EVisibility::HitTestInvisible);
 }
 int32 SS47TapeReels::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle&,bool) const
@@ -269,7 +281,8 @@ int32 SS47TapeReels::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
  {
   Level=.30+.16*Hash(FMath::FloorToDouble(Now*17)+double(Key%977u))+.07*FMath::Sin(Now*9.)+.02*FMath::Sin(Now*Wow);
   for(double Tick:Ticks.Get(TArray<double>())){const double D=At-Tick;if(D>=0&&D<.3)Level=FMath::Max(Level,.96-D*1.5);}
-  if(Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.25)Level=FMath::Max(Level,.62-Since*1.5);}
+  if(const int32 Src=Source.Get(-1);S47SignalBasis::On()&&S47SignalBasis::Known(Src))Level=FMath::Max(Level,.62*double(S47SignalBasis::Level(Src,At,FMath::Clamp(Clarity.Get(1.f),0.f,1.f)))); // SIGNAL-EXT-02
+  else if(Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.25)Level=FMath::Max(Level,.62-Since*1.5);}
   if(Ctl)Level*=.62;
  }
  else if(Wind)Level=.12+.08*Hash(FMath::FloorToDouble(Now*30));
