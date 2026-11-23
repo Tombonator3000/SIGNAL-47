@@ -258,6 +258,7 @@ namespace S47TownFacade
 			S.Plinth = FMath::Max(M->N(TEXT("plinth"), S.Plinth), 0.); S.WinShare = FMath::Clamp(M->N(TEXT("win_share"), S.WinShare), 0., 1.);
 			S.VigaStep = FMath::Max(M->N(TEXT("viga_step"), S.VigaStep), .4);
 			S.ButtressW = FMath::Clamp(M->N(TEXT("buttress_w"), S.ButtressW), .3, 3.); S.ButtressOut = FMath::Clamp(M->N(TEXT("buttress_out"), S.ButtressOut), .1, 3.);
+			S.BellGable = FMath::Max(M->N(TEXT("bell_gable"), 0.), 0.);
 			S.Wall = S47TownKit::StyleColour(M, TEXT("colour"), S.Wall); S.Trim = S47TownKit::StyleColour(M, TEXT("trim_colour"), S.Trim);
 			S.Plinth_ = S47TownKit::StyleColour(M, TEXT("plinth_colour"), S.Plinth_); S.Roof = S47TownKit::StyleColour(M, TEXT("roof_colour"), S.Roof);
 			S.Door = S47TownKit::StyleColour(M, TEXT("door_colour"), S.Door); S.Glass = S47TownKit::StyleColour(M, TEXT("glass_colour"), S.Glass);
@@ -463,6 +464,25 @@ namespace S47TownFacade
 					const double Step = I == FrontEdge ? ((Sd >> 3) % 3) * .12 : 0;
 					Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, -T * .5, Ed.L + T * .5, RoofY, RoofY + St.Parapet, -T * .5, T, S47TownKit::Shade(St.Wall, Sd), TEXT("Parapet")));
 					if (Step > 0 && Ed.L > 3) Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Ed.L * .3, Ed.L * .7, RoofY + St.Parapet, RoofY + St.Parapet + Step, -T * .5, T, S47TownKit::Shade(St.Wall, Sd + 1), TEXT("Parapet")));
+					// PCG-LOOK2-20261124: a church's bell gable (espadana) in the middle of the front, so it reads as the church from the road: a
+					// solid base, two piers about the bell's opening, a lintel, a narrower stepped cap and a wooden cross; the walls' own surface
+					if (I == FrontEdge && St.BellGable > 0 && Ed.L > 4)
+					{
+						const double Mid = Ed.L * .5, Wg = FMath::Min(3.6, Ed.L * .4), Op = FMath::Min(1.1, Wg * .36), Oh = 1.3;
+						const double Gt = FMath::Max(T * .7, .35), Off = -T * .5, Y0 = RoofY + St.Parapet + Step;
+						const double Y1 = Y0 + .5, Y2 = Y1 + Oh, Y3 = Y2 + .45, Y4 = Y3 + .5;
+						const uint32 Gc = S47TownKit::Shade(St.Wall, Sd + 4);
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - Wg * .5, Mid + Wg * .5, Y0 - .05, Y1, Off, Gt, Gc, TEXT("Parapet")));
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - Wg * .5, Mid - Op * .5, Y1, Y2, Off, Gt, Gc, TEXT("Parapet")));
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid + Op * .5, Mid + Wg * .5, Y1, Y2, Off, Gt, Gc, TEXT("Parapet")));
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - Wg * .5 - .05, Mid + Wg * .5 + .05, Y2, Y3, Off, Gt + .06, Gc, TEXT("Parapet")));
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - Wg * .28, Mid + Wg * .28, Y3, Y4, Off, Gt, Gc, TEXT("Parapet")));
+						// the bell (dark bronze) and its beam, the cross on the cap
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - .06, Mid + .06, Y2 - .12, Y2, Off, Gt + .1, St.Trim, TEXT("Viga")));
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - .24, Mid + .24, Y2 - .68, Y2 - .12, Off, .42, 0x4a3b2a, TEXT("Bell")));
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - .06, Mid + .06, Y4, Y4 + 1.0, Off, .12, St.Trim, TEXT("Viga")));
+						Draw->Add(EdgeBox(Ed.A, Ed.D, Ed.N, Mid - .3, Mid + .3, Y4 + .58, Y4 + .7, Off, .12, St.Trim, TEXT("Viga")));
+					}
 					// vigas: beam ends under the roof on the front and the edges parallel to it
 					if (FMath::Abs(FVector2D::DotProduct(Ed.N, E[FrontEdge].N)) > .7 && Ed.L >= 3)
 						for (double S = St.CornerW + .45; S <= Ed.L - St.CornerW - .45 + 1e-6; S += St.VigaStep)

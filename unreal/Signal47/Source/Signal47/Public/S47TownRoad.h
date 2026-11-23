@@ -66,6 +66,13 @@ namespace S47TownRoad
 	// ---- the tool ----
 	/** The tool, as registered at S47TownMap::Road. Web may be null (no mesh and no ground pads are made: for tests). */
 	SIGNAL47_API bool Run(FS47TownPlan& Plan, AS47Web* Web);
+	/** PCG-LOOK2-20261124: a place built again must read the land as its first build did. The loader (S47TownMap Evaluate) samples
+	 *  GroundY for the roads' profiles and the terraces' tops, and that ground includes the place's own road pads from the last build,
+	 *  so each rebuild fitted to the last one's pads and drifted (195, 192, 190 pads). LiftPads takes the place's pads off the land
+	 *  (they are kept; the road tool sets them anew when it runs) and returns how many; RestorePads puts them back when the place is
+	 *  then not built after all (a load error, a strict map). Both do nothing for a place the road tool has not built. */
+	SIGNAL47_API int32 LiftPads(const FString& Place);
+	SIGNAL47_API void RestorePads(const FString& Place);
 	/** The road's edge polylines of a place (nullptr if the road was not built). Valid until the place is built again. */
 	SIGNAL47_API const FEdgeLines* Edges(const FString& Place, const FString& RoadId);
 
