@@ -40,31 +40,60 @@ FS47MessageQueue::EPri FS47MessageQueue::Classify(const FString& Text, bool bSou
 	return bSound ? EPri::Radio : EPri::Hint;
 }
 
-int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock, TFunction<bool()> Valid)
+int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock, TFunction<bool()> Valid, bool bOnce)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return 0;
 	const ELane L = LaneOf(Pri);
 	// the same line twice is noise: on screen already, it stays as it is; waiting, the two are one (the higher priority, the longer
 	// time, the newer clock and test)
-	for (const TOptional<FItem>& C : Current) if (C.IsSet() && C->Text == Text) { ++Merged; return C->Id; }
+	for (TOptional<FItem>& C : Current) if (C.IsSet() && (C->Text == Text || (bPacing && C->Parts.Contains(Text))))
+	{
+		++Merged;
+		// TOAST-PACING-20261124: the same words while they are up keep them up (the shop's "Paid and added" for each item: one line)
+		if (bPacing && !C->Clock && LaneOf(Pri) == ELane::Hint) C->Until = FMath::Min(FMath::Max(C->Until, T + double(Secs)), C->ShownAt + BlockMost);
+		Note(Pri, TEXT("suppressed dup"), Text);
+		return C->Id;
+	}
 	// TEXT-CALM-20261115: up a moment ago (within MergeWithin): the same line, not shown again. A line timed by its own sound (a
 	// recording said again) is not held back: its words go with its voice.
-	if (!Clock) if (const double* Was = Recent.Find(Text); Was && T - *Was <= MergeWithin) { ++Merged; return 0; }
+	if (!Clock) if (const double* Was = Recent.Find(Text); Was && T - *Was <= MergeWithin) { ++Merged; Note(Pri, TEXT("suppressed dup"), Text); return 0; }
 	for (FItem& W : Queue)
 	{
-		if (W.Text != Text) continue;
+		if (W.Text != Text && !(bPacing && W.Parts.Contains(Text))) continue;
 		++Merged;
+		Note(Pri, TEXT("suppressed dup"), Text);
 		W.Pri = FMath::Min(W.Pri, Pri);
 		W.Secs = FMath::Max(W.Secs, Secs);
+		W.bOnce |= bOnce;
 		if (Clock) { W.Clock = MoveTemp(Clock); W.SoundEnd = W.Clock() + Secs; }
 		if (Valid) W.Valid = MoveTemp(Valid);
 		return W.Id;
+	}
+	// TOAST-PACING-20261124: dup within a minute, readouts, the NEXT step, blocks (PacedPush)
+	if (bPacing)
+	{
+		bool bDone = false;
+		const int32 Into = PacedPush(Text, Secs, Pri, Clock, Valid, bDone);
+		if (bDone) return Into;
 	}
 	FItem I;
 	I.Id = NextId++;
 	I.Text = Text;
 	I.Secs = FMath::Max(.1f, Secs);
 	I.Pri = Pri;
+	I.bOnce = bOnce;
+	I.Parts = { Text };
+	I.Tier = TierOf(Text, Pri);
+	I.bNext = I.Tier == 1;
+	I.ReadKey = L == ELane::Hint ? ReadoutKey(Text) : FString();
+	I.LastJoin = T;
+	// TOAST-PACING-20261124: a readout's line carries the readings of the scan so far, and stays up across the dwell to the next one
+	if (bPacing && !I.ReadKey.IsEmpty())
+	{
+		if (const FReadMem* Mem = ReadMem.Find(I.ReadKey); Mem && T - Mem->At <= ReadoutWithin) { I.Parts = Mem->Parts; I.Parts.Add(Text); I.Text = Compose(I.Parts, I.ReadKey); }
+		I.Secs = FMath::Max(I.Secs, float(ReadoutHold));
+		ReadMem.Add(I.ReadKey, { I.Parts, T });
+	}
 	I.Clock = MoveTemp(Clock);
 	I.Valid = MoveTemp(Valid);
 	I.Arrived = T;
@@ -93,6 +122,216 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 	return NextId - 1;
 }
 
+void FS47MessageQueue::Note(EPri Pri, const TCHAR* What, const FString& Text) const
+{
+	if (!bPacing || !OnNote) return;
+	OnNote(FString::Printf(TEXT("%s(%s)"), Pri == EPri::Thought ? TEXT("THOUGHT") : TEXT("TOAST"), What), Pri == EPri::Thought && Text.StartsWith(TEXT("~ ")) ? Text.Mid(2) : Text);
+}
+
+bool FS47MessageQueue::IsNext(const FString& Text)
+{
+	// TOAST-PACING-20261124: "... NEXT: OPS (corner PC) ...", the printer's "Collect ...", and a station's own instruction under its
+	// desk's head ("TRACKING (right PC): ", "RECEIVER (centre PC): ", "OPS (corner PC): ")
+	if (Text.Contains(TEXT("NEXT:"), ESearchCase::CaseSensitive)) return true;
+	if (Text.StartsWith(TEXT("PRINTER: Collect"), ESearchCase::CaseSensitive)) return true;
+	const int32 C = Text.Find(TEXT(": "), ESearchCase::CaseSensitive);
+	return C > 4 && C < 40 && Text.Left(C).EndsWith(TEXT(" PC)"), ESearchCase::CaseSensitive);
+}
+
+int32 FS47MessageQueue::TierOf(const FString& Text, EPri Pri)
+{
+	if (Pri <= EPri::Dale) return 0;
+	if (Pri == EPri::Thought || Text.StartsWith(TEXT("~ "))) return 3;
+	if (Text.StartsWith(TEXT("NEW ON THE CATALOG"), ESearchCase::CaseSensitive)) return 3;
+	if (Pri == EPri::Radio)
+	{
+		// the CB's and the radio's chatter is flavour; the player's own words and the telephone are not
+		const FString W = Speaker(Text).ToUpper();
+		for (const TCHAR* H : { TEXT("RADIO"), TEXT("CB"), TEXT("KOB"), TEXT("1420") }) if (W.StartsWith(H)) return 3;
+		return 2;
+	}
+	return IsNext(Text) ? 1 : 2;
+}
+
+FString FS47MessageQueue::Subject(const FString& Text)
+{
+	// the first two words, small, numbers as # ("Backup generator running." and "Backup generator stopped." are one subject)
+	TArray<FString> W;
+	Text.ParseIntoArrayWS(W);
+	FString Out;
+	for (int32 K = 0; K < W.Num() && K < 2; ++K)
+	{
+		FString X;
+		for (const TCHAR Ch : W[K]) if (!FChar::IsDigit(Ch)) X.AppendChar(FChar::ToLower(Ch)); else if (!X.EndsWith(TEXT("#"))) X.AppendChar(TEXT('#'));
+		Out += (K ? TEXT(" ") : TEXT("")) + X;
+	}
+	return Out;
+}
+
+FString FS47MessageQueue::ReadoutKey(const FString& Text)
+{
+	// "TRACKING: NORTH / LEVEL 35%": a head, a point in capitals, its level
+	const int32 C = Text.Find(TEXT(": "), ESearchCase::CaseSensitive);
+	if (C <= 0) return FString();
+	const FString Rest = Text.Mid(C + 2);
+	const int32 L = Rest.Find(TEXT(" / LEVEL "), ESearchCase::CaseSensitive);
+	if (L <= 0 || !Rest.EndsWith(TEXT("%"))) return FString();
+	for (const TCHAR Ch : Rest.Left(L)) if (!FChar::IsUpper(Ch) && Ch != TEXT(' ') && Ch != TEXT('-')) return FString();
+	const FString Num = Rest.Mid(L + 9).LeftChop(1);
+	if (Num.IsEmpty()) return FString();
+	for (const TCHAR Ch : Num) if (!FChar::IsDigit(Ch) && Ch != TEXT('.')) return FString();
+	return Text.Left(C);
+}
+
+FString FS47MessageQueue::Compose(const TArray<FString>& Parts, const FString& ReadKey)
+{
+	if (Parts.Num() == 1) return Parts[0];
+	if (!ReadKey.IsEmpty())
+	{
+		// one readout line: "TRACKING: NORTH / LEVEL 35%; SOUTH / LEVEL 39%"
+		const FString Head = ReadKey + TEXT(": ");
+		TArray<FString> B;
+		for (const FString& P : Parts) B.Add(P.StartsWith(Head) ? P.Mid(Head.Len()) : P);
+		return Head + FString::Join(B, TEXT("; "));
+	}
+	// a block: the results first, each on its line, the NEXT step last
+	TArray<FString> Head, Tail;
+	for (const FString& P : Parts)
+	{
+		const int32 At = P.Find(TEXT(" NEXT:"), ESearchCase::CaseSensitive);
+		if (At != INDEX_NONE) { Head.Add(P.Left(At)); Tail.Add(P.Mid(At + 1)); }
+		else if (IsNext(P)) Tail.Add(P);
+		else Head.Add(P);
+	}
+	Head.Append(Tail);
+	return FString::Join(Head, TEXT("\n"));
+}
+
+int32 FS47MessageQueue::OnScreen() const
+{
+	int32 N = 0;
+	for (const TOptional<FItem>& C : Current) N += C.IsSet();
+	return N;
+}
+
+void FS47MessageQueue::Recompose(FItem& I, float Secs)
+{
+	I.Text = Compose(I.Parts, I.ReadKey);
+	++I.Rev;
+	I.Secs = FMath::Max(I.Secs, Secs);
+	I.LastJoin = T;
+	// up already: it stays up for the new words too, but not for ever
+	if (I.ShownAt >= 0 && !I.Clock) I.Until = I.ReadKey.IsEmpty() ? FMath::Min(FMath::Max(I.Until, T + double(Secs)), I.ShownAt + BlockMost) : FMath::Max(I.Until, T + double(Secs));
+	bChanged = true;
+	if (I.ShownAt >= 0) StampShown(I); // REVIEW2-20261124: the new words are up now
+}
+
+int32 FS47MessageQueue::PacedPush(const FString& Text, float Secs, EPri Pri, TFunction<double()>& Clock, TFunction<bool()>& Valid, bool& bDone)
+{
+	bDone = false;
+	const ELane L = LaneOf(Pri);
+	const int32 Tier = TierOf(Text, Pri);
+	const bool bNext = Tier == 1;
+	if (bNext) LastNextAt = T;
+	if (L != ELane::Hint || Clock || Valid) return 0; // speech, and lines with their own clock or test, queue as before
+	// the same words within a minute, unless what the subject says changed in between (LOW, HIGH, LOW again)
+	const FString Subj = Subject(Text);
+	if (FString& Last = SubjectLast.FindOrAdd(Subj); Last != Text) { Last = Text; ++SubjectEpoch.FindOrAdd(Subj); }
+	const int32 Ep = SubjectEpoch.FindRef(Subj);
+	// REVIEW2-20261124: Seen is stamped when the words are shown (StampShown), not here; a short line's window is DupShort
+	if (const FSeen* W = Seen.Find(Text); W && T - W->At <= DupWindow(Text) && W->Epoch == Ep)
+	{
+		++Suppressed;
+		Note(Pri, TEXT("suppressed dup"), Text);
+		bDone = true;
+		return 0;
+	}
+	if (SubjectLast.Num() > 256) { SubjectLast.Empty(); SubjectEpoch.Empty(); }
+	if (Pri != EPri::Hint) return 0; // a thought, an instrument: on its own
+	// every line up or waiting in the short lane, newest first among those waiting
+	TArray<FItem*> Open;
+	for (int32 S = 1; S < Slots; ++S) if (Current[S].IsSet()) Open.Add(&Current[S].GetValue());
+	for (int32 K = Queue.Num() - 1; K >= 0; --K) if (Queue[K].Lane() == ELane::Hint) Open.Add(&Queue[K]);
+	auto Blockable = [](const FItem& I) { return I.Pri == EPri::Hint && !I.Clock && !I.Valid && I.Tier >= 1 && I.Tier <= 2; };
+	// a continuous readout: one updating line
+	const FString RK = ReadoutKey(Text);
+	if (!RK.IsEmpty())
+	{
+		for (FItem* I : Open) if (I->ReadKey == RK && T - I->LastJoin <= ReadoutWithin)
+		{
+			I->Parts.Add(Text);
+			Recompose(*I, FMath::Max(Secs, float(ReadoutHold)));
+			ReadMem.Add(RK, { I->Parts, T });
+			++Merged;
+			Note(Pri, TEXT("merged"), Text);
+			bDone = true;
+			return I->Id;
+		}
+		return 0;
+	}
+	if (Tier > 2) return 0;
+	// a newer NEXT step: the older one still waiting goes (one that says a result before its NEXT keeps its words)
+	if (bNext)
+		for (int32 K = Queue.Num() - 1; K >= 0; --K)
+		{
+			FItem& W = Queue[K];
+			if (!Blockable(W) || !W.ReadKey.IsEmpty()) continue;
+			const int32 P = W.Parts.IndexOfByPredicate([](const FString& X) { return IsNext(X) && (X.StartsWith(TEXT("NEXT:")) || !X.Contains(TEXT(" NEXT:"))); });
+			if (P == INDEX_NONE) continue;
+			Note(Pri, TEXT("replaced"), W.Parts[P]);
+			++Dropped;
+			if (W.Parts.Num() <= 1) { Queue.RemoveAt(K); continue; }
+			W.Parts.RemoveAt(P);
+			W.bNext = W.Parts.ContainsByPredicate([](const FString& X) { return IsNext(X); });
+			Recompose(W, W.Secs);
+		}
+	// the list again: the removal above may have moved what was waiting
+	Open.Reset();
+	for (int32 S = 1; S < Slots; ++S) if (Current[S].IsSet()) Open.Add(&Current[S].GetValue());
+	for (int32 K = Queue.Num() - 1; K >= 0; --K) if (Queue[K].Lane() == ELane::Hint) Open.Add(&Queue[K]);
+	// the same subject in a block up or waiting: in its place (running, then stopped)
+	for (FItem* I : Open)
+	{
+		if (!Blockable(*I) || !I->ReadKey.IsEmpty()) continue;
+		for (FString& P : I->Parts) if (P != Text && Subject(P) == Subj)
+		{
+			P = Text;
+			I->Tier = FMath::Min(I->Tier, Tier);
+			I->bNext |= bNext;
+			Recompose(*I, Secs);
+			++Merged;
+			Note(Pri, TEXT("merged"), Text);
+			bDone = true;
+			return I->Id;
+		}
+	}
+	// what came within JoinWithin of the last line of a block belongs with it
+	FItem* Best = nullptr;
+	for (FItem* I : Open)
+		if (Blockable(*I) && I->ReadKey.IsEmpty() && I->Parts.Num() < JoinParts && T - I->LastJoin <= JoinWithin && (!Best || I->LastJoin > Best->LastJoin)) Best = I;
+	if (Best)
+	{
+		Best->Parts.Add(Text);
+		Best->Tier = FMath::Min(Best->Tier, Tier);
+		Best->bNext |= bNext;
+		Recompose(*Best, Secs);
+		++Merged;
+		Note(Pri, TEXT("merged"), Text);
+		bDone = true;
+		return Best->Id;
+	}
+	return 0;
+}
+
+void FS47MessageQueue::StampShown(const FItem& I)
+{
+	// REVIEW2-20261124: the dup rule's time runs from the showing, for the lines the dup rule is for (PacedPush's: the short lane's,
+	// without their own clock or test); each part of a block on its own words, with what its subject says now
+	if (!bPacing || I.Lane() != ELane::Hint || I.Clock || I.Valid) return;
+	for (const FString& P : I.Parts) Seen.Add(P, { T, SubjectEpoch.FindRef(Subject(P)) });
+	if (Seen.Num() > 256) for (auto It = Seen.CreateIterator(); It; ++It) if (T - It.Value().At > DupWithin) It.RemoveCurrent();
+}
+
 bool FS47MessageQueue::Over(const FItem& I) const
 {
 	return (I.Clock ? I.Clock() : T) >= I.Until;
@@ -100,7 +339,7 @@ bool FS47MessageQueue::Over(const FItem& I) const
 
 bool FS47MessageQueue::Stale(const FItem& I) const
 {
-	if (I.Age > MaxWait) return true;
+	if (I.Age > MaxWait && !I.bOnce) return true; // REVIEW2-20261124: a one-time line is not let go for its age
 	if (I.Valid && !I.Valid()) return true;
 	// timed by its sound, and the sound is (all but) over: the words have gone by
 	if (I.Clock && I.SoundEnd >= 0 && I.Clock() > I.SoundEnd - MinShow * .5) return true;
@@ -120,6 +359,7 @@ void FS47MessageQueue::Clear()
 	for (TOptional<FItem>& C : Current) C.Reset();
 	for (double& F : FreeAt) F = T;
 	Recent.Empty();
+	Seen.Empty(); SubjectEpoch.Empty(); SubjectLast.Empty(); ReadMem.Empty(); LastNextAt = -1e9; // TOAST-PACING-20261124
 	bChanged = true;
 }
 
@@ -137,7 +377,15 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 	bChanged = false;
 	for (FItem& I : Queue) I.Age += PlayDt;
 	const int32 Before = Queue.Num();
-	Queue.RemoveAll([this](const FItem& I) { return Stale(I); });
+	Queue.RemoveAll([this](const FItem& I)
+	{
+		// TOAST-PACING-20261124: flavour that has waited long is let go, a thought sooner (it was about a moment that has passed)
+		// (a thought that teaches a key, "... [O]", is not flavour: it waits as a plain line does)
+		const bool bKey = I.Text.Contains(TEXT("[")) && I.Text.TrimEnd().EndsWith(TEXT("]"));
+		const bool bGo = Stale(I) || (bPacing && !bKey && !I.bOnce && I.Lane() == ELane::Hint && (I.Pri == EPri::Thought ? I.Age > ThoughtStale : I.Tier >= 3 && I.Age > FlavourStale)); // REVIEW2-20261124: a thought by its own time
+		if (bGo) Note(I.Pri, TEXT("dropped stale"), I.Text);
+		return bGo;
+	});
 	Dropped += Before - Queue.Num();
 	// what has had its time goes first, every slot, so that what comes next sees the screen as it is
 	for (int32 S = 0; S < Slots; ++S)
@@ -146,6 +394,7 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 		if (C.IsSet() && (Over(C.GetValue()) || (C->Valid && !C->Valid())))
 		{
 			Recent.Add(C->Text, T);
+			if (bPacing) for (const FString& P : C->Parts) Recent.Add(P, T);
 			C.Reset();
 			FreeAt[S] = T + Gap;
 			bDid = true;
@@ -157,10 +406,19 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 		TOptional<FItem>& C = Current[S];
 		const ELane L = LaneOfSlot(S);
 		if (C.IsSet() || T < FreeAt[S]) continue;
+		// TOAST-PACING-20261124: two lines on screen in all; a short line waits while two are up
+		if (bPacing && L == ELane::Hint && OnScreen() >= MaxOnScreen) continue;
 		// TEXT-CALM-20261115: a thought waits while anybody speaks or is about to (a caption up or waiting), and one thought at a time
 		bool bThoughtUp = false;
 		for (int32 O = 1; O < Slots; ++O) bThoughtUp |= O != S && Current[O].IsSet() && Current[O]->Pri == EPri::Thought;
-		const bool bVoice = Current[0].IsSet() || Waiting(ELane::Speech) > 0;
+		bool bVoice = Current[0].IsSet() || Waiting(ELane::Speech) > 0;
+		// TOAST-PACING-20261124: and for a quiet moment: nothing else up, no NEXT step a moment ago or waiting
+		if (bPacing)
+		{
+			bool bNextWaits = false;
+			for (const FItem& W : Queue) bNextWaits |= W.bNext;
+			bVoice |= OnScreen() > 0 || T - LastNextAt < QuietAfterNext || bNextWaits;
+		}
 		// the next: the most pressing, and among equals the first to come
 		int32 Best = INDEX_NONE;
 		for (int32 K = 0; K < Queue.Num(); ++K)
@@ -169,17 +427,43 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 			if (I.Lane() != L) continue;
 			if (L == ELane::Speech && Hold && Hold(I)) continue;
 			if (I.Pri == EPri::Thought && (bThoughtUp || bVoice || (Hold && Hold(I)))) continue;
-			if (Best == INDEX_NONE || I.Pri < Queue[Best].Pri || (I.Pri == Queue[Best].Pri && I.Arrived < Queue[Best].Arrived)) Best = K;
+			if (Best == INDEX_NONE) { Best = K; continue; }
+			const FItem& B = Queue[Best];
+			// TOAST-PACING-20261124: the tier first (danger and Dale, the NEXT step, results, flavour)
+			if (bPacing && I.Tier != B.Tier) { if (I.Tier < B.Tier) Best = K; continue; }
+			if (I.Pri < B.Pri || (I.Pri == B.Pri && I.Arrived < B.Arrived)) Best = K;
 		}
 		if (Best == INDEX_NONE) continue;
+		// TOAST-PACING-20261124: a caption coming in while two short lines are up sends the lesser of them back to wait with what it
+		// had left (a caption is a voice: its words go with it)
+		if (bPacing && S == 0 && OnScreen() >= MaxOnScreen)
+		{
+			int32 Low = INDEX_NONE;
+			for (int32 O = 1; O < Slots; ++O)
+				if (Current[O].IsSet() && (Low == INDEX_NONE || Current[O]->Tier > Current[Low]->Tier || (Current[O]->Tier == Current[Low]->Tier && Current[O]->ShownAt > Current[Low]->ShownAt))) Low = O;
+			if (Low != INDEX_NONE)
+			{
+				FItem Back = Current[Low].GetValue();
+				Current[Low].Reset();
+				FreeAt[Low] = T;
+				if (!Back.Clock) Back.Secs = float(FMath::Max(0., Back.Until - T));
+				Back.ShownAt = -1;
+				Back.bBack = true;
+				if (Back.Clock || Back.Secs >= MinShow) Queue.Add(MoveTemp(Back)); // (added at the end: Best still points at the caption)
+				bDid = true;
+			}
+		}
 		FItem I = MoveTemp(Queue[Best]);
 		Queue.RemoveAt(Best);
 		// a line timed by its sound runs out with it; any other has its whole time from now
 		I.Until = I.Clock ? FMath::Max(I.SoundEnd, I.Clock() + MinShow) : T + I.Secs;
 		I.ShownAt = T;
+		if (!I.bBack) ++Shown;
+		StampShown(I);
 		C = MoveTemp(I);
 		bDid = true;
 	}
+	MostOnScreen = FMath::Max(MostOnScreen, OnScreen());
 	return bDid;
 }
 
@@ -348,6 +632,175 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		T2.Push(TEXT("~ Two."), 3.f, E::Thought);
 		T2.Step(0, 0);
 		Check(T2.ShowingCount(ELane::Hint) == 1 && T2.Waiting() == 1, TEXT("one thought at a time"));
+	}
+	// TOAST-PACING-20261124 (bPacing): tiers, two on screen, blocks, the dup rule, readouts, stale flavour, the thought's quiet moment
+	{
+		Check(TierOf(TEXT("WALKIE 1, DALE: Out."), E::Dale) == 0 && TierOf(TEXT("COUNTER / Pegged."), E::Danger) == 0
+			&& TierOf(TEXT("RECORDING COMPLETE. Kept. NEXT: OPS (corner PC), DAILY WORK."), E::Hint) == 1 && TierOf(TEXT("TRACKING (right PC): Command sent."), E::Hint) == 1
+			&& TierOf(TEXT("PRINTER: Collect the bearing slip."), E::Hint) == 1 && TierOf(TEXT("Field pay $6."), E::Hint) == 2 && TierOf(TEXT("YOU: Go ahead, Dale."), E::Radio) == 2
+			&& TierOf(TEXT("~ Quiet out here."), E::Thought) == 3 && TierOf(TEXT("NEW ON THE CATALOG: Field cot, $20."), E::Hint) == 3 && TierOf(TEXT("CB: Breaker one-nine."), E::Radio) == 3
+			&& Subject(TEXT("Backup generator running.")) == Subject(TEXT("Backup generator stopped.")) && Subject(TEXT("AM 1420")) == Subject(TEXT("AM 1090"))
+			&& ReadoutKey(TEXT("TRACKING: NORTH / LEVEL 35%")) == TEXT("TRACKING") && ReadoutKey(TEXT("TRACKING (right PC): NORTH / LEVEL 35%. Click SOUTH next.")).IsEmpty(),
+			TEXT("pacing: the tiers (danger and Dale, the NEXT step, results, flavour), a subject, a readout"));
+		// priority and two on screen
+		FS47MessageQueue Q;
+		Q.bPacing = true;
+		Q.Step(0, 0);
+		Q.Push(TEXT("WALKIE 1, DALE: You there?"), 3.f, E::Dale);
+		Q.Push(TEXT("The door is locked."), 3.f, E::Hint);
+		Q.Step(.1, .1);
+		Q.Step(2, 1.9);
+		Q.Push(TEXT("NEW ON THE CATALOG: Field cot, $20."), 3.f, E::Hint);
+		Q.Step(2.1, .1);
+		Q.Push(TEXT("TRACKING (right PC): Command sent."), 4.f, E::Hint);
+		Q.Step(2.2, .1);
+		const bool bWait = Q.OnScreen() == 2 && Q.Waiting() == 2;
+		Q.Step(3.2, 1.);
+		const FString First = Shows(Q, ELane::Hint);
+		const bool bFirstAlone = Q.OnScreen() == 1;
+		Q.Step(3.6, .4);
+		Check(bWait && bFirstAlone && First.StartsWith(TEXT("TRACKING")) && Q.MostOnScreen == 2 && Q.Shown == 4,
+			TEXT("pacing: two on screen in all, the caption counted; the NEXT step goes before the catalog's news"));
+		FS47MessageQueue B;
+		B.bPacing = true;
+		B.Step(0, 0);
+		B.Push(TEXT("Result one."), 8.f, E::Hint);
+		B.Step(.1, .1);
+		B.Step(2, 1.9);
+		B.Push(TEXT("Result two."), 8.f, E::Hint);
+		B.Step(2.1, .1);
+		const bool bTwoShort = B.ShowingCount(ELane::Hint) == 2;
+		B.Push(TEXT("WALKIE 1, DALE: Listen."), 3.f, E::Dale);
+		B.Step(2.2, .1);
+		const FItem* Back = B.Queue.Num() == 1 ? &B.Queue[0] : nullptr;
+		Check(bTwoShort && B.OnScreen() == 2 && Shows(B, ELane::Speech).StartsWith(TEXT("WALKIE")) && Back && Back->Text == TEXT("Result two.") && Back->Secs > 7.f,
+			TEXT("pacing: a caption coming in sends the newer short line back to wait with the time it had left"));
+	}
+	{
+		// blocks: within JoinWithin one; the same subject in its place; the NEXT line last
+		FS47MessageQueue Q;
+		Q.bPacing = true;
+		TArray<FString> Notes;
+		Q.OnNote = [&Notes](const FString& K, const FString& X) { Notes.Add(K + TEXT(" ") + X); };
+		Q.Step(0, 0);
+		Q.Push(TEXT("Backup generator running. The mains carry the station."), 4.f, E::Hint);
+		Q.Push(TEXT("Done: the standby generator. On tomorrow's 08:00 slip."), 4.f, E::Hint);
+		Q.Step(.1, .1);
+		const bool bOne = Q.OnScreen() == 1 && Q.Waiting() == 0 && Shows(Q, ELane::Hint) == TEXT("Backup generator running. The mains carry the station.\nDone: the standby generator. On tomorrow's 08:00 slip.");
+		Q.Step(3, 2.9);
+		Q.Push(TEXT("Backup generator stopped. Remaining tank fuel is retained."), 4.f, E::Hint);
+		Q.Step(3.1, .1);
+		const FItem* G = Q.Showing(ELane::Hint);
+		const bool bState = Q.OnScreen() == 1 && G && G->Text == TEXT("Backup generator stopped. Remaining tank fuel is retained.\nDone: the standby generator. On tomorrow's 08:00 slip.") && G->Rev == 2 && G->Until > 6.;
+		FS47MessageQueue R;
+		R.bPacing = true;
+		R.Step(0, 0);
+		R.Push(TEXT("RECORDING COMPLETE. The original is kept. NEXT: OPS (corner PC), DAILY WORK: register it."), 5.f, E::Hint);
+		R.Push(TEXT("RECEIVER / 3C 286: A SLOW EVEN SWELL."), 5.f, E::Hint);
+		R.Step(.1, .1);
+		R.Step(2, 1.9);
+		R.Push(TEXT("Chart collected."), 3.f, E::Hint);
+		R.Step(2.1, .1);
+		Check(bOne && bState && Notes.Num() == 2 && Notes[0].StartsWith(TEXT("TOAST(merged) Done:"))
+			&& Shows(R, ELane::Hint) == TEXT("RECORDING COMPLETE. The original is kept.\nRECEIVER / 3C 286: A SLOW EVEN SWELL.\nNEXT: OPS (corner PC), DAILY WORK: register it.") && R.OnScreen() == 2,
+			TEXT("pacing: results within 1.5 s are one block with the NEXT line last; running, then stopped, in its place; a line 2 s later is its own"));
+	}
+	{
+		// the same words within a minute: once, unless the subject's state changed in between
+		FS47MessageQueue Q;
+		Q.bPacing = true;
+		const FString Low = TEXT("TAKE LEVEL DRIFTING LOW. Trim GAIN up a step or two."), High = TEXT("TAKE LEVEL DRIFTING HIGH. Trim GAIN down a step or two."); // (40 characters or more: the minute's window)
+		Q.Step(0, 0); Q.Push(Low, 4.f, E::Hint); Q.Step(.1, .1); Q.Step(5, 4.9);
+		Q.Step(16, 11); Q.Push(Low, 4.f, E::Hint); Q.Step(16.1, .1);
+		const bool bOnce = Q.Suppressed == 1 && Q.OnScreen() == 0;
+		Q.Step(20, 3.9); Q.Push(High, 4.f, E::Hint); Q.Step(20.1, .1);
+		const bool bHigh = Shows(Q, ELane::Hint) == High;
+		Q.Step(30, 9.9); Q.Push(Low, 4.f, E::Hint); Q.Step(30.1, .1);
+		const bool bFlip = Shows(Q, ELane::Hint) == Low;
+		Q.Step(35, 4.9); Q.Step(46, 11); Q.Push(Low, 4.f, E::Hint); Q.Step(46.1, .1);
+		const bool bAgain = Q.Suppressed == 2 && Q.OnScreen() == 0;
+		Q.Step(100, 53.9); Q.Push(Low, 4.f, E::Hint); Q.Step(100.1, .1);
+		Check(bOnce && bHigh && bFlip && bAgain && Shows(Q, ELane::Hint) == Low,
+			TEXT("pacing: the same words within a minute are not shown again unless the state changed between (LOW, HIGH, LOW); after a minute they may"));
+		// REVIEW2-20261124: a short line has 10 s; the time runs from the showing; a NEXT step replaced unseen comes again
+		FS47MessageQueue S;
+		S.bPacing = true;
+		const FString Wall = TEXT("Closer to the wall.");
+		S.Step(0, 0); S.Push(Wall, 3.f, E::Hint); S.Step(.1, .1); S.Step(4, 3.9);
+		S.Step(15, 11); S.Push(Wall, 3.f, E::Hint); S.Step(15.1, .1);
+		const bool bShortAgain = Shows(S, ELane::Hint) == Wall && S.Suppressed == 0 && DupWindow(Wall) == DupShort && DupWindow(Low) == DupWithin;
+		FS47MessageQueue N;
+		N.bPacing = true;
+		const FString Pr = TEXT("PRINTER: Collect the chart from the tray now.");
+		N.Step(0, 0);
+		N.Push(TEXT("Parcel carried."), 40.f, E::Hint); N.Step(.1, .1);
+		N.Step(2, 1.9); N.Push(TEXT("Field pay $6."), 40.f, E::Hint); N.Step(2.1, .1);
+		N.Step(4, 1.9); N.Push(Pr, 4.f, E::Hint); N.Step(4.1, .1);
+		N.Step(6, 1.9); N.Push(TEXT("TRACKING (right PC): Command sent."), 4.f, E::Hint); N.Step(6.1, .1);
+		const bool bGone = !N.Queue.ContainsByPredicate([&Pr](const FItem& I) { return I.Parts.Contains(Pr); });
+		N.Step(9, 2.9); N.Push(Pr, 4.f, E::Hint); N.Step(9.1, .1);
+		const bool bBackIn = N.Queue.ContainsByPredicate([&Pr](const FItem& I) { return I.Parts.Contains(Pr); }) && N.Suppressed == 0;
+		Check(bShortAgain && bGone && bBackIn,
+			TEXT("pacing: a short line again after 10 s is shown; a NEXT step replaced before it was seen is not a duplicate when it comes again"));
+		// readouts: one updating line
+		FS47MessageQueue T3;
+		T3.bPacing = true;
+		T3.Step(0, 0); T3.Push(TEXT("TRACKING: NORTH / LEVEL 35%"), 3.f, E::Hint); T3.Step(.1, .1);
+		T3.Step(8, 7.9); T3.Push(TEXT("TRACKING: SOUTH / LEVEL 39%"), 3.f, E::Hint); T3.Step(8.1, .1);
+		const FItem* Rd = T3.Showing(ELane::Hint);
+		Check(Rd && T3.OnScreen() == 1 && Rd->Text == TEXT("TRACKING: NORTH / LEVEL 35%; SOUTH / LEVEL 39%") && Rd->Until > 16.,
+			TEXT("pacing: the cross's readings are one line that grows as each point reads"));
+	}
+	{
+		// stale flavour, a newer NEXT step, the thought's quiet moment
+		FS47MessageQueue Q;
+		Q.bPacing = true;
+		Q.Step(0, 0);
+		Q.Push(TEXT("Parcel carried."), 40.f, E::Hint); Q.Step(.1, .1);
+		Q.Step(2, 1.9); Q.Push(TEXT("Field pay $6."), 40.f, E::Hint); Q.Step(2.1, .1);
+		Q.Step(4, 1.9); Q.Push(TEXT("NEW ON THE CATALOG: Field cot, $20."), 3.f, E::Hint);
+		Q.Push(TEXT("~ Quiet out here."), 4.f, E::Thought); Q.Step(4.1, .1);
+		Q.Step(6, 1.9); Q.Push(TEXT("PRINTER: Collect the chart."), 4.f, E::Hint); Q.Step(6.1, .1);
+		Q.Step(8, 1.9); Q.Push(TEXT("TRACKING (right PC): Command sent."), 4.f, E::Hint); Q.Step(8.1, .1);
+		const bool bReplaced = Q.Waiting() == 3 && Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Text.StartsWith(TEXT("TRACKING")); }) && !Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Text.StartsWith(TEXT("PRINTER")); });
+		Q.Step(13, 4.9);
+		const bool bThoughtWaits = Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Pri == E::Thought; });
+		Q.Step(25, 12);
+		Check(bReplaced && bThoughtWaits && Q.Waiting() == 2 && Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Text.StartsWith(TEXT("TRACKING")); }) && Q.Dropped == 2,
+			TEXT("pacing: a newer NEXT step takes the older one's place; flavour goes after 20 s of waiting, a thought waits on (REVIEW2-20261124: up to 60 s, as before)"));
+		// REVIEW2-20261124: a one-time line is never let go for its age; a plain thought goes after 60 s
+		FS47MessageQueue On;
+		On.bPacing = true;
+		On.Step(0, 0);
+		On.Push(TEXT("Parcel carried."), 100.f, E::Hint); On.Step(.1, .1);
+		On.Step(2, 1.9); On.Push(TEXT("Field pay $6."), 100.f, E::Hint); On.Step(2.1, .1);
+		On.Push(TEXT("~ The walkie hisses out here."), 4.f, E::Thought, {}, {}, true);
+		On.Push(TEXT("~ Quiet out here."), 4.f, E::Thought);
+		On.Step(2.2, .1); On.Step(70, 67.8);
+		const bool bOnceWaits = On.Waiting() == 1 && On.Queue[0].bOnce;
+		On.Step(103, 33); On.Step(106, 3);
+		Check(bOnceWaits && Shows(On, ELane::Hint) == TEXT("~ The walkie hisses out here."),
+			TEXT("pacing: a one-time line waits as long as it must and is shown; a plain thought is let go after a minute"));
+		FS47MessageQueue W;
+		W.bPacing = true;
+		W.Step(0, 0);
+		W.Push(TEXT("TRACKING (right PC): Command sent."), 3.f, E::Hint);
+		W.Push(TEXT("~ Textbook."), 4.f, E::Thought);
+		W.Step(.1, .1);
+		const bool bNotWith = W.OnScreen() == 1 && Shows(W, ELane::Hint).StartsWith(TEXT("TRACKING"));
+		W.Step(2, 1.9);
+		const bool bStill = W.OnScreen() == 1 && W.Waiting() == 1;
+		W.Step(3.2, 1.2);
+		W.Step(3.6, .4);
+		Check(bNotWith && bStill && W.OnScreen() == 1 && Shows(W, ELane::Hint) == TEXT("~ Textbook."),
+			TEXT("pacing: a thought never comes with a NEXT step; it waits for the quiet after it"));
+		// off: as before
+		FS47MessageQueue O;
+		O.Push(TEXT("Backup generator running."), 4.f, E::Hint);
+		O.Push(TEXT("Done: the standby generator."), 4.f, E::Hint);
+		O.Push(TEXT("WALKIE 1, DALE: That is her."), 3.f, E::Dale);
+		O.Step(0, 0);
+		Check(O.OnScreen() == 3 && O.Merged == 0, TEXT("pacing off: the queue as it was (three up, nothing joined)"));
 	}
 	bOk &= S47TickText::SelfTest(Lines);
 	bOk &= S47TruckHint::SelfTest(Lines);

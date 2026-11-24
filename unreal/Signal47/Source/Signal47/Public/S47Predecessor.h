@@ -186,6 +186,10 @@ public:
  bool UsePhone();
  // A person in Caliche: in Freeform they speak to you, and you are not Reyes. True when handled.
  bool Talk(const FString& Who);
+ // NPC-TALK-20261124 (s47.npc.TalkOnBody): the same talk with Who met away from their post (on the street, at the pumps, on the way
+ // home): Narration in place of the post's own (the window, the door, the counter), and only the topics told without a hand on
+ // anything at the post (those with no narration of their own); those wait for the post.
+ bool TalkAbroad(const FString& Who,const FString& Narration);
  void OpenLocker();
  void OpenWagon();
  void OpenKeys();
@@ -519,6 +523,7 @@ private:
  void ShowDoc(const FS47Doc& Doc,const FString& Back);
  FS47Doc MakeDoc(const FString& Id) const;
  void ShowTalk(const FString& Who,const FString& TopicId);
+ FString Abroad; // NPC-TALK-20261124: the narration of a talk away from the post (TalkAbroad); empty at the post
  // DALE-WIRE-20261109: Dale's own takes on the service line (FS47DaleVoice, "phone"), each line of his that the page shows, one
  // after another; stopped when the receiver goes down (the page closed or put down) or another page of his replaces it. Lines with
  // no take are the page's text, as before. Not saved, and it marks nothing as heard.

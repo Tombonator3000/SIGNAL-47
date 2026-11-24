@@ -5,7 +5,6 @@
 #include "S47Inter.h"
 #include "S47MesaDinerV2.h"
 #include "S47Main.h"
-#include "S47Person.h"
 #include "S47Startup.h"
 #include "S47Three.h"
 #include "S47Walker.h"
@@ -115,7 +114,7 @@ void AS47Web::BuildMesaDiner()
  bMesaDinerV2=bV2;
  if (!bV2) UE_LOG(LogS47MesaDiner,Error,TEXT("S47: Mesa Diner V2 could not be put in (no diner root or a moved anchor missing)"));
  bMesaDinerReady=true;
- S47Waitress::Attach(this); // MetaHuman waitress when the local assets exist
+ // (METAHUMAN-OUT-20261124: no MetaHuman waitress; the Tripo figure in blue is the Mesa's waitress, FS47TripoNpcs)
  UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner ready: 4 kept native parts and V2, 13 original proxies and 9 dynamic objects retained; %d obsolete walk boxes disabled; open door footprint %.3f %.3f %.3f %.3f"),Removed,Leaf.MinX,Leaf.MaxX,Leaf.MinZ,Leaf.MaxZ);
  if (!FParse::Param(FCommandLine::Get(),TEXT("S47MesaDinerAudit"))) return;
  if (bV2)

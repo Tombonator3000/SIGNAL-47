@@ -2831,7 +2831,7 @@ void FS47DevWaves::BeginInPlay(const S47AlienInPlay::FVerdict& V,const S47AlienI
  if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.32f,.Rate=.5f,.At=PlayWarnAt,.Dur=1.4f});
  bool bBefore=false;
  for(int32 N=FromNight;N<G.Night&&!bBefore;++N)bBefore=F->HasFinding(RecordKey(N,true))||F->HasFinding(RecordKey(N,false));
- if(++PlayEver==1&&!bBefore&&M->UI)M->UI->Thought(TEXT("The crickets have stopped. All of them, at once. Something out there is listening."),5.f);
+ if(++PlayEver==1&&!bBefore&&M->UI)M->UI->Thought(TEXT("The crickets have stopped. All of them, at once. Something out there is listening."),5.f,true);
  const int32 Mins=int32(G.HourOfDay*60.);
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in play: night %d %02d:%02d at %s%s, attention %.0f (%s): a %s comes; the warning from %.0f m behind the player"),
   G.Night,Mins/60,Mins%60,*PlayArea,G.bAwayOutdoors?TEXT(" (out on the land)"):TEXT(""),G.Attention,ModeName(V.Mode),S47AlienAI::KindName(PlayOut.Kind),SpawnNearM*1.1);

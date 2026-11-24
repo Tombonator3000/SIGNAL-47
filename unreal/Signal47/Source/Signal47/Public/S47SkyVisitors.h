@@ -126,6 +126,30 @@ struct FS47SkyGlint
  static void Looks(double Haze,double Power,double& HaloK,double& HaloGain,double& StreakK,double& StreakGain);
 };
 
+// SELF-TURN-SIGN-20261124 (Tom, night 1: «I didn't see the antennas that turned by themselves either; should the light then come down from
+// the sky?»; s47.array.SelfTurnSign, 1 on, 0 as before): when the array turns by itself (00:41 on night 1, FS47Happenings::TurnFirstArray)
+// a light answers it low in the sky on the same bearing from SARO: Range metres out along the bearing, high enough to stand SkyEl degrees up
+// from SARO's yard (seen higher from the road south of the station), faint and pulsing for HangSeconds, then straight up and out with the
+// low lights' climb, whoosh and boom (FS47OrbAscent). One light on the first of the nine points; never a word about what it is; nothing
+// saved, no attention, no trace, no danger: the danger tiers and the taking gate are untouched. Once per turn. Pure parts here.
+namespace S47SelfTurnSign
+{
+ SIGNAL47_API bool On();
+ inline constexpr double Range=3000.,HangSeconds=30.,FadeIn=3.,PulsePeriod=2.4,LateHours=.25;
+ // Degrees up from SARO: the dishes' elevation plus two, held between four and eight.
+ inline double SkyEl(double DishEl){return FMath::Clamp((FMath::IsFinite(DishEl)?DishEl:4.)+2.,4.,8.);}
+ // Road-local metres (x east, z south) Range out from SARO along Az (degrees from north, clockwise).
+ inline FVector2D At(double SaroX,double SaroZ,double Az){const double R=FMath::DegreesToRadians(Az);return FVector2D(SaroX+FMath::Sin(R)*Range,SaroZ-FMath::Cos(R)*Range);}
+ // Metres over SARO's eye for SkyEl at Range.
+ inline double Height(double DishEl){return Range*FMath::Tan(FMath::DegreesToRadians(SkyEl(DishEl)));}
+ // 0..1 while it hangs: in over FadeIn, a faint slow pulse (0.6 to 1); 0 before.
+ inline double Level(double Age){if(!(Age>=0))return 0.;const double In=FMath::Clamp(Age/FadeIn,0.,1.);return In*(.8+.2*FMath::Sin(2.*UE_DOUBLE_PI*Age/PulsePeriod));}
+ // Whether the sign is due now: on, from the turn's hour (night hours: 24.68 is 00:41) for LateHours, not shown yet, not slept through, and
+ // nothing else holding the night (a danger, an unease, the big night: Busy).
+ inline bool Due(bool bOn,double Hour,double TurnHour,bool bDone,bool bJumped,bool bBusy){return bOn&&FMath::IsFinite(Hour)&&Hour>=TurnHour&&Hour<TurnHour+LateHours&&!bDone&&!bJumped&&!bBusy;}
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
+
 class FS47SkyVisitors
 {
 public:
@@ -158,7 +182,14 @@ public:
  // within sight of the player (S47AlienAgenda::EyesAwayFits), sweeping. Nothing saved, no trace, the night's own untouched. False:
  // not in Freeform out of doors.
  bool DevEyesAway();
+ // ORB-FLASH-20261124 (F10 "Going up now, with its bang and flash"): the same, three seconds before it climbs out (s47.orb.AscentSound,
+ // AscentFlash): the whoosh, the boom and the flash at the nearest place in sight, for pictures.
+ bool DevEyesAwayLeave();
  bool EyesAwayOn() const { return Away.bOn; }
+ // SELF-TURN-SIGN-20261124: the light that answers the array's own turn, on Az (from SARO) with the dishes at El. Indoors: the player was
+ // in a building when it began (for the log). False: switched off, not in Freeform, or nowhere it could be drawn from here (the log says so).
+ bool StartSelfTurnSign(double Az,double El,bool bIndoors);
+ bool SelfTurnSignOn() const { return Sign.bOn; }
  const FS47SkyFormationState& FormationData() const { return Formation; }
  // What is actually drawn: the registered, visible points' places, in three's metres.
  TArray<FVector> ShownPoints() const;
@@ -193,6 +224,12 @@ private:
  FS47OrbAscent AwayAscent;
  bool bAwayAscending=false;
  bool StepEyesAway(double Dt,const FString& Area,bool bOutdoor);
+ // SELF-TURN-SIGN-20261124: the sign's light while it is up (the first point, the eyes away wait), and its own climb
+ struct FSign{bool bOn=false,bSeen=false,bAscending=false,bIndoors=false;double Age=0,Looking=0,X=0,Z=0,Y=0,Az=0,El=0,FromSaro=0;};
+ FSign Sign;
+ FS47OrbAscent SignAscent;
+ bool StepSign(double Dt,const FString& Area,bool bOutdoor);
+ void EndSign();
  bool StartEyesAway(bool bDev);
  void EndEyesAway();
  void StepFormation(double Dt);

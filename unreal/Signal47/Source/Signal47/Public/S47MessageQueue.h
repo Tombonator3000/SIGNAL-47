@@ -18,6 +18,27 @@
 // again within MergeWithin seconds of the last time it was up is one with it (not shown twice). A thought waits while anybody speaks
 // (a walkie line, the CB, the radio) and stands alone: one thought at a time. The prompts for what can be used are not in the queue
 // and stand as before.
+//
+// TOAST-PACING-20261124 (Tom, 24 Nov: «kommer det doble pop-ups med informasjonen? jeg sjekker om det kommer for mye informasjon samtidig»;
+// his 0.9.203 logs: 26 bursts of 3+ lines within 3 s in one session, 20 identical lines again within a minute). With bPacing (the HUD sets
+// it from s47.ui.ToastPacing, default 1; off, everything above holds exactly as it was) the queue paces as well as orders:
+//  - four tiers (TierOf): 0 danger and Dale, 1 the NEXT-step instruction, 2 results and pay, 3 flavour (thoughts, catalog news, radio
+//    chatter). At most MaxOnScreen (two) lines on screen in all, caption included: a caption coming in sends the lowest short line back
+//    to wait with the time it had left. Flavour that has waited FlavourStale is let go; a thought that has waited ThoughtStale is let go.
+//  - a newer NEXT-step instruction takes the place of an older one still waiting.
+//  - results that belong together become one block (JoinWithin of each other, at most JoinParts lines; the NEXT line last); a line on
+//    the same subject as a line in a block (its first two words: "Backup generator running" / "... stopped") takes its place there.
+//  - continuous readouts ("TRACKING: NORTH / LEVEL 35%") are one updating line: each reading is added to the line already up.
+//  - the same words again within DupWithin are not shown, unless the subject's state changed in between (LOW, HIGH, LOW again).
+//    REVIEW2-20261124: the time runs from when the words were last SHOWN (a NEXT step replaced while waiting, or a line let go stale,
+//    was never seen and does not count), and a short line (under DupShortLen characters: "Closer to the wall.", "NO POWER ...") has
+//    DupShort, as the old MergeWithin, so that repeated feedback to a use is not silent for a minute (DupWindow).
+//  - a thought waits for a quiet moment: nothing short up, nobody speaking, no NEXT line for QuietAfterNext; up to ThoughtStale (60 s,
+//    MaxWait, as before the pacing).
+//  - a line pushed bOnce (a one-time line whose caller sets its once-flag as it sends it: the walkie noise thought, a first-time hint)
+//    is never let go for its age; only its own Valid test or a clear (load, NEW GAME) removes it unseen.
+// The words are never changed, only joined (a line break; "; " between readings). The play log keeps every line as it came; the
+// queue says what it did with one through OnNote ("TOAST(merged)", "TOAST(suppressed dup)", "TOAST(dropped stale)", "TOAST(replaced)").
 class SIGNAL47_API FS47MessageQueue
 {
 public:
@@ -29,6 +50,14 @@ public:
 	static constexpr double MaxWait = 60.;   // seconds of play a line may wait before it is let go
 	static constexpr double Gap = .35;       // between one line and the next in a lane: the old one fades out first
 	static constexpr double MinShow = 1.2;   // a line timed by its sound with less than this left is let go, not flashed up
+	// TOAST-PACING-20261124 (bPacing)
+	static constexpr int32 MaxOnScreen = 2;
+	static constexpr double JoinWithin = 1.5, DupWithin = 60., FlavourStale = 20., ThoughtStale = 60., QuietAfterNext = 2.5;
+	static constexpr double DupShort = 10.; // REVIEW2-20261124: the dup window of a short line (under DupShortLen characters)
+	static constexpr int32 DupShortLen = 40;
+	static double DupWindow(const FString& Text) { return Text.Len() < DupShortLen ? DupShort : DupWithin; }
+	static constexpr double ReadoutWithin = 15., ReadoutHold = 9., BlockMost = 14.;
+	static constexpr int32 JoinParts = 3;
 
 	struct FItem
 	{
@@ -43,6 +72,16 @@ public:
 		double SoundEnd = -1;        // on Clock: when its sound is over (-1: no clock)
 		double Until = 0;            // shown: when it goes, on Clock if it has one, else on the queue's time
 		double ShownAt = -1;         // shown: the queue's time it came up
+		// TOAST-PACING-20261124: what a block is made of (one part for a plain line), its tier, the last time a part was added, and its
+		// revision (the HUD puts the new words up in the same place when it changes)
+		TArray<FString> Parts;
+		int32 Tier = 2;
+		bool bNext = false;
+		FString ReadKey;
+		double LastJoin = 0;
+		int32 Rev = 0;
+		bool bBack = false;          // sent back to wait by a caption (counted once as shown)
+		bool bOnce = false;          // REVIEW2-20261124: a one-time line: never let go for its age (see the header's note)
 		ELane Lane() const { return LaneOf(Pri); }
 	};
 
@@ -55,7 +94,7 @@ public:
 	static FString Speaker(const FString& Text);
 
 	// A line in. Returns its id (the one it was merged into, if it was already there).
-	int32 Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock = {}, TFunction<bool()> Valid = {});
+	int32 Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock = {}, TFunction<bool()> Valid = {}, bool bOnce = false);
 	// Now: the HUD's time (it always runs); PlayDt: how much of it was play (no pause, no panel), the time lines wait by.
 	// True when what either lane shows has changed.
 	bool Step(double Now, double PlayDt);
@@ -71,6 +110,18 @@ public:
 	// A line of the speech lane that must not start yet although the lane is free (Dale's voice still on the set for anyone else's).
 	TFunction<bool(const FItem&)> Hold;
 	int32 Dropped = 0, Merged = 0;
+	// TOAST-PACING-20261124: pacing on (the HUD sets it from s47.ui.ToastPacing); the counts for the play summary; what it did with a line
+	bool bPacing = false;
+	int32 Shown = 0, Suppressed = 0, MostOnScreen = 0;
+	TFunction<void(const FString& Kind, const FString& Text)> OnNote;
+	// TOAST-PACING-20261124, pure: a line's tier (0 danger and Dale, 1 NEXT step, 2 results, 3 flavour); whether it is a NEXT-step
+	// instruction; its subject (the first two words, numbers as #); a continuous readout's head ("TRACKING") or empty; a block's words.
+	static int32 TierOf(const FString& Text, EPri Pri);
+	static bool IsNext(const FString& Text);
+	static FString Subject(const FString& Text);
+	static FString ReadoutKey(const FString& Text);
+	static FString Compose(const TArray<FString>& Parts, const FString& ReadKey = FString());
+	int32 OnScreen() const;
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
@@ -83,6 +134,18 @@ private:
 	bool bChanged = false;
 	bool Over(const FItem& I) const;
 	bool Stale(const FItem& I) const;
+	// TOAST-PACING-20261124
+	struct FSeen { double At = 0; int32 Epoch = 0; };
+	TMap<FString, FSeen> Seen;          // a line's words: when they were last shown, and the subject's state then (REVIEW2-20261124)
+	TMap<FString, int32> SubjectEpoch;  // a subject: how often what it says has changed
+	TMap<FString, FString> SubjectLast; // a subject: what it last said
+	double LastNextAt = -1e9;
+	struct FReadMem { TArray<FString> Parts; double At = 0; };
+	TMap<FString, FReadMem> ReadMem;    // a readout's readings of the scan so far
+	int32 PacedPush(const FString& Text, float Secs, EPri Pri, TFunction<double()>& Clock, TFunction<bool()>& Valid, bool& bDone);
+	void Note(EPri Pri, const TCHAR* What, const FString& Text) const;
+	void Recompose(FItem& I, float Secs);
+	void StampShown(const FItem& I);
 };
 
 // TEXT-CALM-20261115 (Tom, d74: «"Ticks come through" for ofte; bare når geigeren er oppe og brukes?»): an instrument's words come

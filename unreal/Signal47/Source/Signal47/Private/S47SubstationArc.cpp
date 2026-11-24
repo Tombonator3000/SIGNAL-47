@@ -1,4 +1,5 @@
 #include "S47Substation.h"
+#include "S47FeederLook.h"
 #include "S47Audio.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
@@ -405,7 +406,8 @@ void FS47Substation::StepSiteAudio(bool bEnergized,bool bFault, float Arc, bool 
  const bool Play = bEnergized&&M->Mode == US47Main::EMode::Play && Root.Shown() && !bHeld;
  const double T = Ctx->CurrentTime();
  if(!Play){SiteHumGain->Gain.SetValue(0);SiteBuzzGain->Gain.SetValue(0);}
- else{SiteHumGain->Gain.SetTargetAtTime(bFault?.115:.075,T,.15);SiteBuzzGain->Gain.SetTargetAtTime((bFault?.035:.004)+(bFault?.14:.06)*Arc,T,.04);}
+ // FEEDER-V2-20261124: with the isolation switch's new look the hum comes up over about a second as the handle is closed (was .15)
+ else{SiteHumGain->Gain.SetTargetAtTime(bFault?.115:.075,T,S47FeederLook::On()?.35:.15);SiteBuzzGain->Gain.SetTargetAtTime((bFault?.035:.004)+(bFault?.14:.06)*Arc,T,.04);}
 }
 
 void FS47Substation::StepVisuals(double Dt)
@@ -425,7 +427,10 @@ void FS47Substation::StepFault(double Dt)
  bSiteEnergized=Energized;bSiteIsolated=Isolated;bSiteFault=Fault;bSiteHeld=Held;
  const bool Loading=!M||!M->World||M->World->bBusy||(M->Flow&&M->Flow->bStarting);
  const bool Show=Energized&&bReady&&FaultReady()&&M->Mode==US47Main::EMode::Play&&Root.Shown()&&!Loading;
- if(!Show){ClearFault();StepSiteAudio(false,Fault,0,Held);return;}
+ // FEEDER-V2-20261124: during the three-second test the handle is closed on the new fuse: the transformer's hum is back from then on
+ // (the sound only: the yard's arcs and beacons wait for the test to pass, as before). s47.look.FeederV2 0: silent until it has passed.
+ const bool TestHum=Free&&S47FeederLook::On()&&M->Freeform&&M->Freeform->Field&&M->Freeform->Field->FeederTesting()&&bReady&&M->Mode==US47Main::EMode::Play&&Root.Shown()&&!Loading;
+ if(!Show){ClearFault();StepSiteAudio(TestHum,TestHum?false:Fault,0,Held);return;}
  if(!Held&&FMath::IsFinite(Dt)&&Dt>0)FaultTime+=FMath::Min(Dt,.1);
  const bool Calm=M->Flow&&M->Flow->bCalmFlash,Low=M->Flow&&M->Flow->Graphics.Effects==0;
  // Both comfort and Low retain anchored, gently moving geometry; neither substitutes a static blue post.

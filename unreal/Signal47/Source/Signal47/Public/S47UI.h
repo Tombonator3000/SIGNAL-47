@@ -144,7 +144,7 @@ struct FS47NbScare { int32 Night = 0; double Clock = 0; FString Kind; }; /* NOTE
 	TOptional<TArray<FS47KitItem>> Kit;
 	TOptional<TArray<FS47PersonCard>> People;
 	bool bTouch = false;                 // a phone: its controls first
-	TOptional<FS47AlbumView> Album;      /* the free frames (core/album.ts) */ bool bNow = false; TArray<FS47NbNowLine> Now; FString NowClock; TArray<FString> Goals; TOptional<TArray<FS47Doc>> Papers; TArray<FS47NbScribble> Scribbles; bool bEvents = false; TArray<FS47NbEvent> Events; TArray<FString> EventKinds, EventPhrases; FString EventNow, EventPlace; TFunction<bool(int32, int32)> OnLogEvent; TFunction<TArray<FS47NbEvent>()> GetEvents; TArray<FS47NbUnknown> Unknowns; TArray<FS47NbUnknownPair> UnknownPairs; TArray<FS47NbWhat> What; // NOTEBOOK-20261118: WHAT, the kinds and places met (FS47NbWhat). EVIDENCE-DOSSIER-20261113: THEM's files of the unknown (Freeform). Slice 2: a box's struck pencil (FBox::Struck), and the pairs a find showed to be one thing, side by side, box by box (Marks: 0 nothing to hold together, 1 alike, 2 not). D48-20261110 (D46-19): the EVENTS page, Freeform only. MARGINALIA-20261109: WHO & WHAT's pencil (Freeform). PT-NOTEBOOK-20261109 (Freeform): NOW as the note's lines (FS47NbNowLine), the clock's advice in red pencil, DOCUMENTS as the pinboard's tray (FS47PinBoard::Papers); unset: as before (Story)
+	TOptional<FS47AlbumView> Album; TArray<FString> Talks; /* NPC-TALK-C-20261124: KNOWLEDGE > TALKS, every talk in pencil, newest first (S47NpcPanel::TalkLog) */      /* the free frames (core/album.ts) */ bool bNow = false; TArray<FS47NbNowLine> Now; FString NowClock; TArray<FString> Goals; TOptional<TArray<FS47Doc>> Papers; TArray<FS47NbScribble> Scribbles; bool bEvents = false; TArray<FS47NbEvent> Events; TArray<FString> EventKinds, EventPhrases; FString EventNow, EventPlace; TFunction<bool(int32, int32)> OnLogEvent; TFunction<TArray<FS47NbEvent>()> GetEvents; TArray<FS47NbUnknown> Unknowns; TArray<FS47NbUnknownPair> UnknownPairs; TArray<FS47NbWhat> What; // NOTEBOOK-20261118: WHAT, the kinds and places met (FS47NbWhat). EVIDENCE-DOSSIER-20261113: THEM's files of the unknown (Freeform). Slice 2: a box's struck pencil (FBox::Struck), and the pairs a find showed to be one thing, side by side, box by box (Marks: 0 nothing to hold together, 1 alike, 2 not). D48-20261110 (D46-19): the EVENTS page, Freeform only. MARGINALIA-20261109: WHO & WHAT's pencil (Freeform). PT-NOTEBOOK-20261109 (Freeform): NOW as the note's lines (FS47NbNowLine), the clock's advice in red pencil, DOCUMENTS as the pinboard's tray (FS47PinBoard::Papers); unset: as before (Story)
 };
 
 // UI.viewfinder's options
@@ -188,7 +188,8 @@ public:
 
 	void Toast(const FString& Text, float Secs = 3.2f, TFunction<double()> Clock = {}); void Alert(const FString& Text, float Secs = 4.f); // Alert, MSG-ONE-20261109: a line of danger, first in the one queue (FS47MessageQueue)
 	// WEEKLY-CASE-20261109: the player's own thought (S47Thought, at the end of this file): through the queue, one at a time. Empty does nothing.
-	void Thought(const FString& Text, float Secs = 4.5f);
+	// REVIEW2-20261124: bOnce for a one-time thought whose caller sets its once-flag as it sends it: the queue never lets it go for its age
+	void Thought(const FString& Text, float Secs = 4.5f, bool bOnce = false);
 	// UI-20261112 (Tom): the location card, bottom left: the place, the town and state, the time, typed out a letter at a time
 	// (S47LocationCards has what and when; SS47Hud draws and ticks it). False when there is no HUD to show it or one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3 = FString());

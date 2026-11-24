@@ -47,6 +47,9 @@ namespace S47PredecessorText
  FString Letter(bool bOlderGame,const FString& Dated,const FString& Assess);
  // LOOP-R3A-20261116: how she assesses the station, the sheet in Monday's post after the new game's short first letter
  FString RulesSheet(const FString& Dated,const FString& Assess);
+ // WARD-LETTER-20261124: the two as they read before s47.ward.LetterV2 (what 0 gives)
+ FString LetterV1(bool bOlderGame,const FString& Dated,const FString& Assess);
+ FString RulesSheetV1(const FString& Dated,const FString& Assess);
  // Ward's Monday sheet. Her remark follows what the assessment will go by (FS47Predecessor::Points), not the count of cards, and it
  // names the hours in the log nobody can account for.
  // Land: kinds of record kept from the land at night (FS47FreeformSession::NightRecordKinds), which count too.

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47NpcPanel.h"
 class US47Main;
 class SWidget;
 
@@ -61,6 +62,13 @@ public:
 	// The waitress has no talk of her own in Freeform: the diner's counter (FS47FreeformSession::Use, "diner:waitress").
 	bool Use(const FString& Id);
 	void OpenDiner();
+	// SISTERS-20261124: the counter's talk of the sister on shift (Darlene by day, Marlene at night); bAskedSister: Marlene asked about the
+	// one who works days. MarleneLines: what she knows of the player's day, one a day.
+	void OpenSister(bool bAskedSister);
+	static TArray<FString> MarleneLines();
+	// TIP-TRUE-20261124: the counter's "Leave a quarter and go" as the cash stands, taking it when chosen (FS47Fatigue::LeaveTip)
+	S47NpcPanel::FChoice TipChoice();
+
 	// NPC-DAY-FOLLOW-20261109: the counter's panel when she is not on her shift (S47TownDay::Counter): Behind "cook" (by day,
 	// through the hatch), else nobody (before the kitchen opens, Hour before noon, or the cook's break).
 	static FString DinerLine(const FString& Behind, double Hour);

@@ -46,6 +46,7 @@ public:
 	// main.ts requestAutosave: progress asks for an autosave (milestone: a new generation, as a
 	// chapter or an area begins); it is written after the frame, once the game may be saved
 	void RequestAutosave(bool bMilestone = false);
+	void MarkSaveMilestone(const FString& Why); // REVIEW2-20261124: US47Flow::MarkSaveMilestone
 	UPROPERTY() TObjectPtr<US47FieldCamera> FieldCamera; // core/FieldCamera.ts (made with chapter one)
 	UPROPERTY() TObjectPtr<class US47CaseBoard> CaseBoard;
 	UPROPERTY() TObjectPtr<class US47Annex> Annex; // world/Annex.ts: the records wing (SARO power, archive phone, tubes); shared, not chapter two's

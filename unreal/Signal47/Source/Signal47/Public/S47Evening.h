@@ -29,7 +29,7 @@ struct FS47Task;
 //    night steps; Commute: the cab radio, TurnRadio, RadioPower and CabRadioOn; MealBusy in the Story branch of OneAtATime), AS47HUD
 //    (the watch, the use fallback after Freeform's own, MealBusy for the walker, the self check's session line), US47Night::OneAtATime,
 //    US47Flow (PauseStatus' clock, WriteSave's card clock, the "evening" checkpoint, GameSaveBlock), US47TownLayer (the motel broadcast
-//    held through the opening), SS47Widgets (the card's LATE AFTERNOON), S47Waitress (her speech and her place in the supper scene);
+//    held through the opening), SS47Widgets (the card's LATE AFTERNOON), (the waitress's speech and her place in the supper scene: S47Waitress, gone with the MetaHuman, METAHUMAN-OUT-20261124);
 //  - callers that only a Story game reaches (by the session, the evening timeline or Enabled()): AS47Story (title, tasks, objective
 //    toast, logbook, the feeder wrappers, SignalOutage), FS47Anomaly (the pilot), FS47Takeaway (held here), US47World (the Story truck
 //    choice, RestoreTransport's wagon pose), FS47SkyVisitors (the Story stage, the early pass), FS47Office (SyncFacts, the Story

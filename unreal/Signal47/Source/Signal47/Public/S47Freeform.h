@@ -495,7 +495,13 @@ public:
  // night. Both times are on the shift's clock (FS47FreeformJobs::ShiftClock: 08:00 to 08:00, the small hours after 24:00).
  static constexpr double EveningLead=30*60.,EveningOpens=19*3600.,EveningCloses=23.5*3600.,NightWatchCloses=28*3600.;
  // The clock of day this card's source comes up, on the shift's clock: never before seven in the evening.
- static double EveningUp(const FJob& Job){return FMath::Max(EveningOpens,FS47FreeformJobs::ShiftClock(Job.Card.SuggestedClock)-EveningLead);}
+ // DAY-WORK-20261124 (s47.jobs.DayWork): from day 2 the first two cards open by day, as soon as their source is up
+ // (FS47FreeformJobs::DayWorkUp); the night watch, a case test and day 1 as before.
+ static double EveningUp(const FJob& Job)
+ {
+  if(Job.bGenerated&&Job.CaseTest<0&&Job.Day>=2&&!NightWatch(Job))return FS47FreeformJobs::OpensAt(Job.Card);
+  return FMath::Max(EveningOpens,FS47FreeformJobs::ShiftClock(Job.Card.SuggestedClock)-EveningLead);
+ }
  // When one not begun by then waits for the next evening (or night), on the shift's clock.
  static double EveningShut(const FJob& Job){return NightWatch(Job)?NightWatchCloses:EveningCloses;}
  static bool NightWatch(const FJob& Job){return Job.bGenerated&&Job.CaseTest<0&&FS47FreeformJobs::NightWatch(Job.Card);}
@@ -1314,6 +1320,8 @@ public:
  // The catalog opened by what was done: offers open now that were not (KitWaits), each said once with a toast, a notebook line and a
  // row in the mailbox. Saved as "kitOpen" (optional; an older save takes what is open as known, without a word).
  TSet<FString> KitOpened;bool bKitOpenedKnown=false;double KitOpenLook=0;
+ int32 CatalogToastDay=-1; // CATALOG-DIGEST-20261124: the day the one NEW ON THE CATALOG line was said (not saved)
+ static FString CatalogDigestToast(int32 Count,const FString& Title,int32 Price);
  static bool KitOpenedByField(const FString& Id);
  static FString NewOnCatalogLine(const FString& Title,int32 Price,bool bField);
  int32 StepKitOpenings();
