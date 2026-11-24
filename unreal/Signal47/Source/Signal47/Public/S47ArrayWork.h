@@ -118,6 +118,29 @@ namespace S47ArrayWork
  // Sounds the array still lacks, wired and silent until a recording of that name is imported (US47Audio::Sfx plays nothing for a
  // name it has no buffer for): the wind in a reflector's mesh and its panels ticking, heard close to a dish.
  inline const TCHAR* const MeshWind=TEXT("array_mesh_wind");
+ // ARRAY-SOUND2-20261124 (Tom, 24 Nov: "the sound is too weak inside, heard dampened inside; let the six nearest have sound. When a
+ // repaired antenna turns, the sound must come too"). The turning dishes are heard at the s47.array.SoundDishes (6, 0 to 12) nearest,
+ // each voice weighted by its rank (SlewWeight: the nearest 1, the next 0.8, then 0.39 falling by a quarter; the sum held at 1.6 times
+ // the two nearest's), each dish at its own rate and starting a little after the one nearer the control building (StartDelay). Inside a
+ // building (S47IndoorAudio::Current) they come through the walls: low-passed to IndoorLp and at s47.array.SoundIndoorGain of their
+ // level outdoors at the same distance (WallGain, WallCut), the contactors thumping through as they are. Whatever turns a dish is heard:
+ // POINT ARRAY, a repair's movement test, a skewed dish's sag, the big night, a scripted beat, the predecessor's salute and stow.
+ SIGNAL47_API int32 SoundDishes();     // s47.array.SoundDishes
+ SIGNAL47_API double SoundIndoorGain(); // s47.array.SoundIndoorGain
+ constexpr double IndoorLp=550,OpenLp=18000,SlewSumMost=1.6;
+ SIGNAL47_API double SlewWeight(int32 Rank,int32 Count); // 0..1
+ SIGNAL47_API double WallGain(double Interior); // 1 out .. SoundIndoorGain shut in
+ SIGNAL47_API double WallCut(double Interior);  // OpenLp out .. IndoorLp shut in, Hz
+ SIGNAL47_API double StartDelay(double FromBuilding); // seconds after the command a dish this far (m) from the control building starts
+ // Which turning dishes are heard: Dist each dish's distance from the listener, below 0 when it does not turn; the Count nearest within
+ // Reach, nearest first
+ SIGNAL47_API TArray<int32> SlewPick(const TArray<double>& Dist,int32 Count,double Reach);
+ // ARRAY-SOUND3-20261124: the array's own made sounds (Scripts/make-array-sounds.py, staged to Content/Audio/Raw/night, read at run
+ // time): "arraywind" (the mesh's wind, a loop) with "arraycreak" (the steel loading, one-shots), "arrayhum" (a pedestal, a loop; was
+ // the transformer's hum0), "arraychatter" (a burnt relay failing to hold; was a stutter of a click). A build without them falls back
+ // to the old sound (one log line). The mesh's wind follows S47Wind's strength: nothing in calm air (MeshWindLevel).
+ constexpr double MeshReach=18;
+ SIGNAL47_API double MeshWindLevel(double Strength,double Dist); // 0..1
 
  // ---- the sounds, made (and exported with -S47ExportSounds) ----
  // "arc": a short circuit at a cabinet, crack and crackle with a 120 Hz buzz under it, 1.1 s. "hum": a stalled drive motor trying, 1.7 s.

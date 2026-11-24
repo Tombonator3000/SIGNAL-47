@@ -97,6 +97,7 @@ void FS47FreeformWorld::ServiceMended()
 {
  if(ServiceKind==EArrayFault::Skewed)ApplySkew(ServiceDishIndex(),false);
  Repaired.AddUnique(ServiceTarget);
+ ArrayBackSound({ServiceTarget}); // ARRAY-SOUND2-20261124: it reports back in service where it stands
  // PT160 (playtest d160: S-05 signed off at 18:25 day 2 and the day's fault took S-05 again the same second, so NOW, OPS and the
  // ARRAY PC kept the old order's words): the day a dish is mended has had its fault; the next one drops off on another day. The kind
  // is kept for the order's sign-off (OrderFaultKind).

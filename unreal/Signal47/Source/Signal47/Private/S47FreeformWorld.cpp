@@ -1584,6 +1584,7 @@ void FS47FreeformWorld::FinishBranch(const FString& BranchId)
  }
  Wear.Restore(BranchId);
  for(const TCHAR* D:B->Dishes)Repaired.AddUnique(D);
+ {TArray<FString> Back;for(const TCHAR* D:B->Dishes)Back.Add(D);ArrayBackSound(Back);} // ARRAY-SOUND2-20261124: each comes back in service where it stands
  FVector2D Aim(180,45);for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){Aim=FVector2D(M->Web->DishAz(I),M->Web->DishEl(I));break;}
  double Turn=0;
  for(const TCHAR* D:B->Dishes)for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==D)

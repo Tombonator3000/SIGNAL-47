@@ -473,7 +473,12 @@ void SS47Settings::BuildRows()
 		{
 			const TArray<FString> Ids = { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra") };
 			FRow R; R.Kind = FRow::EKind::Choice; R.Label = TEXT("Graphics preset");
-			R.Value = [P] { const FString Id = P->Graphics.PresetId(); return Id == TEXT("verylow") ? FString(TEXT("VERY LOW")) : Id.ToUpper(); };
+			// VRAM-GUARD-20261124: the row says what runs when the guard holds the choice lighter ("ULTRA, RUNS AS HIGH"; s47.display.VramSessionReserve 0: the choice alone)
+			R.Value = [P]
+			{
+				const FString Id = P->Graphics.PresetId(), Name = Id == TEXT("verylow") ? FString(TEXT("VERY LOW")) : Id.ToUpper(), Runs = S47VramGuard::RunsAs(P->Graphics);
+				return Runs.IsEmpty() ? Name : Name + TEXT(", RUNS AS ") + Runs;
+			};
 			R.Step = [P, Ids, SetGraphics](int32 Dir)
 			{
 				const int32 I = Ids.IndexOfByKey(P->Graphics.PresetId());
