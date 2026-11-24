@@ -17,7 +17,10 @@ const TArray<FS47Workshop::FRecipe>& FS47Workshop::Recipes()
   {TEXT("shielded_lead"),TEXT("Foil-shielded antenna lead"),TEXT("Reduces local electrical pickup on the logger by three quarters."),{TEXT("lead")},0,1},
   {TEXT("cable_splice"),TEXT("Feed-cable splice"),TEXT("Made up from two good leads and foil. Mends the wet feed cable on the array's center branch."),{TEXT("lead"),TEXT("lead")},0,1,TEXT("splice_kit")},
   // GEIGER-20261108: also wants the tube from the stores (FS47FreeformWorld::WorkshopBlock asks FS47Happenings::GeigerBench).
-  {TEXT("geiger"),TEXT("Geiger counter, operator-built"),TEXT("A recorder housing, a lead and the tube from the stores, on a dry cell. On foot it ticks. Over scorched or pressed-down ground it ticks faster, and in places the needle pegs. Its dial comes up in your hand when it climbs. It does not say what."),{TEXT("housing"),TEXT("lead")},1,0}};
+  {TEXT("geiger"),TEXT("Geiger counter, operator-built"),TEXT("A recorder housing, a lead and the tube from the stores, on a dry cell. On foot it ticks. Over scorched or pressed-down ground it ticks faster, and in places the needle pegs. Its dial comes up in your hand when it climbs. It does not say what."),{TEXT("housing"),TEXT("lead")},1,0},
+  // FLASHLIGHT-20261124 (S47Flashlight.h): also wants the six-volt hand lamp and its parts from the register in Caliche (FS47FreeformWorld's
+  // LampBench); listed only while s47.light.Flashlight is on (FS47FreeformWorld::WorkshopBlock and the bench's list).
+  {TEXT("lamp_pack"),TEXT("Hand lamp, second cell pack"),TEXT("A second cell holder wired in with a lead, and the spare reflector lined with foil, on the six-volt hand lamp. It burns about a whole night on its cells instead of most of one."),{TEXT("lead")},2,1}};
  return R;
 }
 const FS47Workshop::FRecipe* FS47Workshop::Recipe(const FString& Id){return Recipes().FindByPredicate([&](const FRecipe& R){return Id==R.Id;});}

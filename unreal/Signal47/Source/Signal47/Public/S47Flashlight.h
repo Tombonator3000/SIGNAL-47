@@ -97,6 +97,24 @@ public:
 	double Intensity() const { return ThreeIntensity; }
 	USpotLightComponent* Light() const { return Spot.Get(); }
 
+	// ---------- FLASHLIGHT-20261124 (Tom, 24 November, after 0.9.198: "did not like that the flashlight has been replaced by a lantern; make it so
+	// you buy/make a better flashlight"). s47.light.Flashlight 1 (default): the hand light is an ordinary two-cell flashlight again, a
+	// narrower warm beam with a small hotspot and a modest reach, drawn as the torch of basic shapes (the Gear20261122 lantern model is not
+	// used for it). Better ones by the existing ways: the six-volt hand lamp at the register in Caliche ("lamp_6v", FS47Openings, paid over
+	// the counter), and its second cell pack built at SARO's bench from its parts ("lamp_parts", FS47Workshop "lamp_pack"). 0: exactly as
+	// before (the s47.flash.* beam, the lantern model, the one battery time, neither on any list).
+	static bool FlashlightOn();
+	/** Which lamp it is now, told each frame by Freeform (S47Night::FlashlightStep): 0 the two-cell flashlight, 1 the six-volt hand lamp;
+	 *  bPack: the bench's second cell pack is fitted (counts only on the six-volt lamp). Not saved: read from the kit and the bench. */
+	int32 Grade = 0;
+	bool bPack = false;
+	/** Lit seconds from full to empty for this lamp (RunSeconds with the switch off, or for the two-cell flashlight). */
+	static constexpr double SixVoltRunK = 1.6, PackRunK = .5;
+	static double RunFor(bool bFlashlight, int32 Which, bool bWithPack);
+	double RunNow() const { return RunFor(FlashlightOn(), Grade, bPack); }
+	/** The beam for this lamp: candelas on the axis, reach in metres, the spill's half angle in degrees; with the switch off the s47.flash.* settings. */
+	static void BeamFor(bool bFlashlight, int32 Which, float& Cd, float& Range, float& Cone);
+
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
@@ -105,7 +123,8 @@ private:
 	TWeakObjectPtr<USpotLightComponent> Spot;
 	TWeakObjectPtr<UTextureLightProfile> Profile;   // held by the light while it is used
 	bool bBeamProfile = false;
-	float BeamCone = 0, BeamRange = 0;
+	float BeamCone = 0, BeamRange = 0, ProfileScale = 1.f;
+	uint32 BaseHex = 0xffe6c0;   // FLASHLIGHT-20261124: the bulb's colour for this lamp (warmer for the two cells)
 	double Level = 0;
 	double Flick = 0;
 	double Dark = 0;
@@ -123,7 +142,8 @@ private:
 	// Gear20261122 lantern (s47.gear.Models), one part, its globe and bulb glowing with the beam (Lens, Bulb); GlowSet the glow last set.
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> Lamp;
 	TWeakObjectPtr<class UMaterialInstanceDynamic> Lens, Bulb;
-	bool bLantern = false;
+	bool bLantern = false, bLampForFlashlight = false;
+	int32 LampGrade = -1;
 	float GlowSet = -1.f;
 	double InViewAt = -1e9;
 	bool bInView = false, bShowInView = false, bViewNow = false, bLampShown = false, bClearInView = true;

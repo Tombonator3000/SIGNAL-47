@@ -21,6 +21,7 @@ namespace S47HoldingsLocal
   {TEXT("kit:zoom_lens"),EWhere::OnMe,TEXT("135 mm telephoto"),nullptr}, // CAMERA-UPGRADES-20261116
   {TEXT("kit:flash"),EWhere::OnMe,TEXT("Flash unit"),nullptr},
   {TEXT("flashlight"),EWhere::OnMe,TEXT("Flashlight"),nullptr},
+  {TEXT("kit:lamp_6v"),EWhere::OnMe,TEXT("Six-volt hand lamp"),nullptr}, // FLASHLIGHT-20261124 (S47Flashlight.h)
   {TEXT("walkie"),EWhere::OnMe,TEXT("Field radio"),nullptr},
   {TEXT("geiger"),EWhere::OnMe,TEXT("Geiger counter"),nullptr},
   {TEXT("kit:magnetometer"),EWhere::OnMe,TEXT("Survey magnetometer"),nullptr},
@@ -88,6 +89,7 @@ namespace S47HoldingsLocal
   {TEXT("fragment"),EWhere::Saro,TEXT("Field samples"),TEXT("Retained samples for physical workbench comparison.")},
   {TEXT("archived_fragment"),EWhere::Saro,TEXT("Archived samples"),TEXT("Sealed material retained after comparison.")},
   {TEXT("kit:geiger_tube"),EWhere::Saro,TEXT("Geiger-Muller tube"),nullptr},
+  {TEXT("kit:lamp_parts"),EWhere::Saro,TEXT("Hand lamp reflector and cell holder"),nullptr}, // FLASHLIGHT-20261124
   {TEXT("fieldlogger"),EWhere::Saro,TEXT("Field logger"),nullptr},
   {TEXT("kit:logger2"),EWhere::Saro,TEXT("Second field logger"),nullptr},
   {TEXT("kit:alarm"),EWhere::Saro,TEXT("Yard lights and alarm horn"),nullptr},

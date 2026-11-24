@@ -3165,7 +3165,8 @@ void FS47FreeformSession::OpenOperations()
   }
   if(!Town.IsEmpty()) // CAMERA-UPGRADES-20261116
   {
-   Offers->AddSlot()[T::Text(TEXT("IN CALICHE / THE GAS STATION'S FILM COUNTER, NOT FROM OPS"),1)];
+   const bool bLamps=Town.ContainsByPredicate([](const FOffer& O){return FS47Openings::HandLamp(O.Def->Id);}); // FLASHLIGHT-20261124: the register too
+   Offers->AddSlot()[T::Text(bLamps?TEXT("IN CALICHE / THE GAS STATION'S FILM COUNTER AND REGISTER, NOT FROM OPS"):TEXT("IN CALICHE / THE GAS STATION'S FILM COUNTER, NOT FROM OPS"),1)];
    for(const FOffer& O:Town)Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / $%d"),*Tagged(O),O.Price))];
   }
   if(!InHand.IsEmpty())
@@ -5394,6 +5395,9 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   :Id==TEXT("night_camera")?(DayNumber>=FS47Openings::FirstDay(Id)&&HasKit(TEXT("film")))
   // CAMERA-UPGRADES-20261116: the camera's long lens and flash wait for nothing but the money (and the post, or the trip to town)
   :FS47Openings::CameraKit(Id)?true
+  // FLASHLIGHT-20261124 (s47.light.Flashlight): the six-volt hand lamp waits for nothing but the money and the trip to town, its pack's parts
+  // for the lamp in hand; neither while the switch is off (then neither is on the list)
+  :FS47Openings::HandLamp(Id)?(FS47Openings::HandLampsListed()&&(Id==TEXT("lamp_6v")||HasKit(TEXT("lamp_6v"))))
   :Id==TEXT("rdf")?(DayNumber>=KitDay(Id)&&(NightRecordKinds()>=3||[this]{for(const auto& Kept:Findings)if(Kept.Key.StartsWith(TEXT("minute_yes_")))return true;return false;}())):false;
  if(!bOpen&&O->Week>=3&&KitDay(Id)>FS47Openings::FirstDay(Id)&&DayNumber<KitDay(Id))return FString::Printf(TEXT("the county's surplus sale, from day %d on Dr. Ward's word"),KitDay(Id)); // LOOP-R4A-20261117
  if(!bOpen&&S47GearEdge::HeldBack(Id,DayNumber))return FString::Printf(TEXT("a week on the job (day %d), and %s"),S47GearEdge::Week2Day,FS47Openings::WaitsOf(*O)); // GEAR-EDGE-20261124
@@ -5448,7 +5452,7 @@ bool FS47FreeformSession::BuyKit(const FString& Id)
  // TOWN-SHOPS-20261114: personal field gear is a special order from the catalog where there is post (FS47Openings::ByMail)
  if(FS47Openings::ByMail(Id)&&Mail&&Mail->Live()){Feedback=FString::Printf(TEXT("%s: OPS no longer issues personal field gear. Order it from the Western Surplus catalog at the mailbox."),O->Title);Changed(Feedback);return false;}
  // CAMERA-UPGRADES-20261116: what Caliche's counters sell is not on the stores list
- if(FS47Openings::InTown(Id)){Feedback=FString::Printf(TEXT("%s: not a station issue. The film counter at the Caliche gas station sells it."),O->Title);Changed(Feedback);return false;}
+ if(FS47Openings::InTown(Id)){Feedback=FString::Printf(TEXT("%s: not a station issue. The %s at the Caliche gas station sells it."),O->Title,FS47Openings::HandLamp(Id)?TEXT("register"):TEXT("film counter"));Changed(Feedback);return false;} // FLASHLIGHT-20261124: the hand lamps' counter
  const int32 Price=KitPrice(Id);
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);
@@ -5460,6 +5464,7 @@ bool FS47FreeformSession::BuyKit(const FString& Id)
 bool FS47FreeformSession::BuyKitAtCounter(const FString& Id)
 {
  const auto* O=FS47Openings::Def(Id);if(!O||!FS47Openings::InTown(Id)||Kit.Contains(Id))return false;
+ if(FS47Openings::HandLamp(Id)&&!KitWaits(Id).IsEmpty())return false; // FLASHLIGHT-20261124: the parts after the lamp, and neither with the switch off
  const int32 Price=KitPrice(Id);
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);

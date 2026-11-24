@@ -32,6 +32,7 @@
 #include "S47Audio.h"
 #include "S47Night.h"
 #include "S47Flashlight.h"
+#include "S47GearEdge.h"
 #include "S47Props.h"
 #include "S47Glow.h"
 #include "S47Album.h"
@@ -162,6 +163,15 @@ void FS47FreeformWorld::AddItem(const FString& Id,int32 Count) { if(ValidItem(Id
 bool FS47FreeformWorld::Consume(const FString& Id) { int32* N=Stock.Find(Id); if(!N||*N<=0)return false;--*N;Change();return true; }
 namespace
 {
+ // FLASHLIGHT-20261124: the bench's hand-lamp pack wants the six-volt lamp and its parts from the register (empty: both in hand)
+ bool LampRecipe(const FString& Id){return Id==TEXT("lamp_pack");}
+ FString LampBench(const US47Main* Main)
+ {
+  TArray<FString> Out;
+  if(!Main||!Main->Freeform||!Main->Freeform->HasKit(TEXT("lamp_6v")))Out.Add(TEXT("the six-volt hand lamp from the register in Caliche"));
+  if(!Main||!Main->Freeform||!Main->Freeform->HasKit(TEXT("lamp_parts")))Out.Add(TEXT("the spare reflector and cell holder from the register in Caliche"));
+  return FString::Join(Out,TEXT(", "));
+ }
  bool ValidServiceDish(const FString& Id)
  {
   for(int32 N=1;N<=27;++N)if(Id==FString::Printf(TEXT("S-%02d"),N))return true;
@@ -1128,6 +1138,20 @@ void FS47FreeformWorld::OpenShop()
     bHave?FString(TEXT("You have one on the camera.")):!ShopOpen()?FString(TEXT("Counter closed: open 08:00 to 20:00.")):FString::Printf(TEXT("It costs $%d; the budget has $%d."),Cost,M->Freeform->Budget())));
    Rows.Add(S47Kit::Small(TEXT("\"Takes four AA cells, they're in it. Don't go firing it at the cattle at night, the Baca boy did and they ran through his fence.\" With the camera raised, F arms it.")));
   }
+  // FLASHLIGHT-20261124 (s47.light.Flashlight, S47Flashlight.h): by the register, with the cells, the six-volt hand lamp and its pack's parts,
+  // paid over the counter and in hand at once (as the flash). The parts only once the lamp is in hand.
+  if(FS47Flashlight::FlashlightOn()&&FCString::Strcmp(Corner.Title,TEXT("AT THE REGISTER / GAS AND DRY CELLS"))==0)
+  {
+   for(const TCHAR* LampId:{TEXT("lamp_6v"),TEXT("lamp_parts")})if(const FS47KitOffer* Lo=FS47Openings::Def(LampId))
+   {
+    const FString Key(LampId);
+    const bool bHave=M->Freeform->HasKit(Key);const int32 Cost=M->Freeform->KitPrice(Key);const FString Waits=M->Freeform->KitWaits(Key);
+    Rows.Add(S47Kit::Button(bHave?FString::Printf(TEXT("%s / IN HAND"),Lo->Title):FString::Printf(TEXT("%s / $%d"),Lo->Title,Cost),[this,Key]{M->Freeform->BuyKitAtCounter(Key);OpenShop();},false,
+     !bHave&&Waits.IsEmpty()&&ShopOpen()&&M->Freeform->Budget()>=Cost,
+     bHave?FString(TEXT("You have it already.")):!Waits.IsEmpty()?FString::Printf(TEXT("It wants %s first."),*Waits):!ShopOpen()?FString(TEXT("Counter closed: open 08:00 to 20:00.")):FString::Printf(TEXT("It costs $%d; the budget has $%d."),Cost,M->Freeform->Budget())));
+    if(!bHave)Rows.Add(S47Kit::Small(S47GearEdge::ShopWords(*Lo)));
+   }
+  }
   for(const TCHAR* Id:Corner.Ids)
   {
    const FString Key(Id);
@@ -1351,12 +1375,13 @@ FString FS47FreeformWorld::WorkshopBlock(const FString& Action,const FString& Ar
   const auto* P=Crafting.Part(FCString::Atoi(*Arg));if(!P)return TEXT("That part is no longer on the tray.");
   return Action==TEXT("test")&&P->bTested?TEXT("That part has already been tested."):TEXT("");
  }
- const auto* R=FS47Workshop::Recipe(Arg);if(!R)return TEXT("Unknown workshop job.");
+ const auto* R=FS47Workshop::Recipe(Arg);if(!R||(LampRecipe(Arg)&&!FS47Flashlight::FlashlightOn()))return TEXT("Unknown workshop job."); // FLASHLIGHT-20261124
  const bool LoggerOut=Logger.Site>=0||Logger.bCheckedOut;
  if(Action==TEXT("build"))
  {
   FString Missing=Crafting.Missing(*R,InventoryCount(TEXT("cell")),InventoryCount(TEXT("foil")));
   if(Arg==TEXT("geiger")&&!Crafting.IsBuilt(Arg)){const FString Tube=FS47Happenings::GeigerBench(M);if(!Tube.IsEmpty())Missing+=(Missing.IsEmpty()?FString():TEXT(", "))+Tube;}
+  if(LampRecipe(Arg)&&!Crafting.IsBuilt(Arg)){const FString Lamp=LampBench(M);if(!Lamp.IsEmpty())Missing+=(Missing.IsEmpty()?FString():TEXT(", "))+Lamp;} // FLASHLIGHT-20261124
   if(!Missing.IsEmpty())return TEXT("Needs: ")+Missing+TEXT(".");
   return LoggerOut?TEXT("Return the logger to this bench first."):TEXT("");
  }
@@ -1453,10 +1478,11 @@ void FS47FreeformWorld::OpenWorkshop()
  // Right: the known recipes, one in detail.
  TArray<S47Kit::FW> R;R.Add(S47Kit::Section(TEXT("BUILD")));
  const FS47Workshop::FRecipe* Pick=FS47Workshop::Recipe(WorkshopPick);if(Pick&&!Crafting.Known(*Pick))Pick=nullptr;
- for(const auto& Recipe:FS47Workshop::Recipes())if(Crafting.Known(Recipe))
+ if(Pick&&LampRecipe(Pick->Id)&&!FS47Flashlight::FlashlightOn())Pick=nullptr;
+ for(const auto& Recipe:FS47Workshop::Recipes())if(Crafting.Known(Recipe)&&(!LampRecipe(Recipe.Id)||FS47Flashlight::FlashlightOn())) // FLASHLIGHT-20261124: the lamp pack only with s47.light.Flashlight on
  {
   if(!Pick)Pick=&Recipe;const FString Id(Recipe.Id);
-  const FString State=Crafting.IsBuilt(Id)?TEXT("BUILT"):Crafting.Missing(Recipe,Cells,Foil).IsEmpty()&&(Id!=TEXT("geiger")||FS47Happenings::GeigerBench(M).IsEmpty())?TEXT("READY"):TEXT("NEEDS PARTS");
+  const FString State=Crafting.IsBuilt(Id)?TEXT("BUILT"):Crafting.Missing(Recipe,Cells,Foil).IsEmpty()&&(Id!=TEXT("geiger")||FS47Happenings::GeigerBench(M).IsEmpty())&&(!LampRecipe(Id)||LampBench(M).IsEmpty())?TEXT("READY"):TEXT("NEEDS PARTS");
   // the recipe name left, its state in the right-hand column, as the parts list
   R.Add(S47Kit::Choice(FString(Recipe.Title),Pick==&Recipe,[this,Id]{WorkshopPick=Id;OpenWorkshop();},false,State));
  }
@@ -1483,6 +1509,8 @@ void FS47FreeformWorld::OpenWorkshop()
    if(Pick->Cells>0)R.Add(S47Kit::Status(TEXT("Dry cell"),FString::Printf(TEXT("NEED %d / HAVE %d"),Pick->Cells,Cells),Cells>=Pick->Cells?1:-1));
    if(Pick->Foil>0)R.Add(S47Kit::Status(TEXT("Shielding foil"),FString::Printf(TEXT("NEED %d / HAVE %d"),Pick->Foil,Foil),Foil>=Pick->Foil?1:-1));
    if(Id==TEXT("geiger")){const bool bTube=FS47Happenings::GeigerBench(M).IsEmpty();R.Add(S47Kit::Status(TEXT("Geiger-Muller tube"),bTube?TEXT("HAVE"):TEXT("FROM THE STORES (OPS)"),bTube?1:-1));}
+   if(LampRecipe(Id)) // FLASHLIGHT-20261124
+    for(const TCHAR* Kit:{TEXT("lamp_6v"),TEXT("lamp_parts")}){const bool bHas=M->Freeform->HasKit(Kit);const FS47KitOffer* O=FS47Openings::Def(Kit);R.Add(S47Kit::Status(O?FString(O->Title):FString(Kit),bHas?TEXT("HAVE"):TEXT("AT THE REGISTER IN CALICHE"),bHas?1:-1));}
    const FString Block=WorkshopBlock(TEXT("build"),Id);
    if(Block.IsEmpty())R.Add(S47Kit::Action(TEXT("Build"),[Act,Id]{Act(TEXT("build"),Id);}));else R.Add(S47Kit::Button(TEXT("Build"),[]{},false,false));
    if(Crafting.Missing(*Pick,Cells,Foil).IsEmpty()&&!Block.IsEmpty())R.Add(S47Kit::Small(Block));

@@ -44,6 +44,9 @@ struct SIGNAL47_API FS47Openings
  static bool InTown(const FString& Id);
  // The field camera's upgrades (S47CameraKit.h): outside the month's money model.
  static bool CameraKit(const FString& Id);
+ // FLASHLIGHT-20261124 (S47Flashlight.h): the six-volt hand lamp and its pack's parts, and whether they stand on the list (s47.light.Flashlight)
+ static bool HandLamp(const FString& Id);
+ static bool HandLampsListed();
  static bool SelfTest(TArray<FString>& Lines);
 };
 
