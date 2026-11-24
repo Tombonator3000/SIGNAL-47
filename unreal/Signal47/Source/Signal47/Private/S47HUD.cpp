@@ -278,7 +278,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 // Story prologue (Boot's test start: AS47Story::Start, FS47Anomaly and FS47AnomalyWorld begun); with it (and -UserDir under /tmp, or
 // -S47Relaunched) a Freeform developer game that is never saved (US47Flow::StartGame). At the end of those 8 s FinishSmokeTest names the
 // game in "S47: self check session: ...". Asked for Freeform, the line says FAIL when the game was not a Freeform developer game with the
-// Story evening, its timeline and the anomaly pilot left alone. Without -S47Freeform it never says FAIL: the gate as it is.
+// Story evening, its timeline and the anomaly pilot left alone. Not asked for Freeform it never says FAIL.
+// GATE-FREEFORM-20261124 (Tom 24 Nov): the gate's self check is asked for Freeform without -S47Freeform (US47Flow::SelfCheckOnFreeform:
+// -S47SelfTest -S47SmokeTest and no -S47Title), so it plays a Freeform developer game and a Story prologue there is its FAIL. The check
+// count is the same: every check above runs in AS47HUD::Start before Boot, whichever game follows.
 namespace S47SelfSession
 {
 	struct FFacts
@@ -347,9 +350,14 @@ namespace S47SelfSession
 		FFacts SavedF = FreeF; SavedF.bDevRun = false; SavedF.CaseId = 2;
 		Check(TEXT("a Freeform game that could be saved is refused"), !Judge(SavedF, Got) && Got.Contains(TEXT("case 2")));
 		FFacts OldF = PrologueF; OldF.bAskedFreeform = false; OldF.bEveningOn = true; OldF.bAnomalyBegun = true;
-		Check(TEXT("without -S47Freeform the prologue is named and never refused (the gate as it is)"), Judge(OldF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("Story prologue (chapter prologue)")));
+		Check(TEXT("a run not asked for Freeform (no -S47Freeform, not the gate's self check) names the prologue and is never refused"), Judge(OldF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("Story prologue (chapter prologue)")));
 		FFacts TitleF;
 		Check(TEXT("the title without -S47Freeform is named and never refused"), Judge(TitleF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("the title")));
+		// GATE-FREEFORM-20261124: which runs are asked for Freeform
+		Check(TEXT("the gate's self check (-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room) is asked for Freeform"), US47Flow::SelfCheckOnFreeform(TEXT("-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room -UserDir=/tmp/s47-mergegate-self")));
+		Check(TEXT("-S47Freeform asks for Freeform, with or without the self check"), US47Flow::SelfCheckOnFreeform(TEXT("-S47Freeform -S47FreeformEvidenceTest")) && US47Flow::SelfCheckOnFreeform(TEXT("-S47SelfTest -S47Freeform")));
+		Check(TEXT("the delivery's candidate run (-S47Title -S47SelfTest -S47SmokeTest) stays on the title"), !US47Flow::SelfCheckOnFreeform(TEXT("-S47Title -S47SelfTest -S47SmokeTest -S47Seconds=10")));
+		Check(TEXT("a smoke run without the self check, and the self check without a smoke run, are not asked"), !US47Flow::SelfCheckOnFreeform(TEXT("-S47SmokeTest -S47Seconds=8")) && !US47Flow::SelfCheckOnFreeform(TEXT("-S47SelfTest")) && !US47Flow::SelfCheckOnFreeform(TEXT("-S47FreeformTest")) && !US47Flow::SelfCheckOnFreeform(nullptr));
 		return bOk;
 	}
 }
@@ -1471,7 +1479,7 @@ void AS47HUD::FinishSmokeTest()
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SelfTest")))
 	{
 		S47SelfSession::FFacts Facts;
-		Facts.bAskedFreeform = FParse::Param(FCommandLine::Get(), TEXT("S47Freeform"));
+		Facts.bAskedFreeform = US47Flow::SelfCheckOnFreeform(FCommandLine::Get()); // (GATE-FREEFORM-20261124: the gate's self check too)
 		if (const US47Main* Mn = US47Main::Get(this))
 		{
 			Facts.bPlay = Mn->Mode == US47Main::EMode::Play;

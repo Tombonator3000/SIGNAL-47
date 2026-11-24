@@ -542,6 +542,14 @@ void US47Flow::BeginDestroy()
 	Super::BeginDestroy();
 }
 
+bool US47Flow::SelfCheckOnFreeform(const TCHAR* Cmd)
+{
+	if (!Cmd) return false;
+	if (FParse::Param(Cmd, TEXT("S47Freeform"))) return true;
+	// (with -S47Title the self check stays on the title: the delivery's candidate run, -S47Title -S47SelfTest -S47SmokeTest)
+	return FParse::Param(Cmd, TEXT("S47SelfTest")) && FParse::Param(Cmd, TEXT("S47SmokeTest")) && !FParse::Param(Cmd, TEXT("S47Title"));
+}
+
 void US47Flow::Boot()
 {
 	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
@@ -642,13 +650,15 @@ void US47Flow::Boot()
 		}));
 		return;
 	}
- if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47Freeform")))
+ if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || SelfCheckOnFreeform(FCommandLine::Get()))
  {
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
   if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
   // STORY-OUT-20261123 (slice 3): refused here, a test run goes on below into the old Story prologue; said, so that a self check asked to
-  // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one
+  // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one. GATE-FREEFORM-20261124: the
+  // gate's self check (-S47SelfTest -S47SmokeTest) is asked to run on Freeform without -S47Freeform too (SelfCheckOnFreeform); the gate
+  // gives -UserDir under /tmp, so it starts here, and a run without that gets the session line's FAIL
   if (!bTitle) { UE_LOG(LogS47Flow, Warning, TEXT("S47: a Freeform test start needs -UserDir under /tmp or -S47Relaunched (UserDir %s); this run plays the old Story prologue"), User.IsEmpty() ? TEXT("not given") : *User); }
  }
 	if (HasTestFlag() && !bTitle)

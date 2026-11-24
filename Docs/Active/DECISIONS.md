@@ -4,6 +4,14 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 24. november: penger i uke 1 og porten
+
+- **Penger i uke 1:** «reduser penger så innenfor mål». Uke 1 skal havne innenfor $0–150. Begge bryterne fra LOOP-CASH-20261123 er på som standard:
+  - `s47.econ.CaseTestsUnpaid 1`: en casetest betaler saken, ikke penger.
+  - `s47.econ.FirstSheet40 1`: vedlikeholdet på første ukeregning er $40, deretter $55 og $70.
+  - 0 gir verdiene fra 13. og 21. november.
+- **Porten:** «ja flytt og fjern». Selvtesten flyttes fra den gamle Story-prologen til Freeform. Deretter fjernes prologen, Anomaly og Evening-kjernen.
+
 ## Tom 18. november: nettutgaven fjernet
 
 Nettutgaven (`web/`) ble fjernet fra repoet 18. nov 2026 etter Toms avgjørelse («rydd bort nettutgaven»); den finnes bare i Git-historikken. Lyd- og bildekildene Unreal fortsatt importerer ble flyttet med historikk til `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`, kreditering til `unreal/THIRD_PARTY_NOTICES.md`. `S47Web*` er bare navn på spillverdenens moduler og beholdes.

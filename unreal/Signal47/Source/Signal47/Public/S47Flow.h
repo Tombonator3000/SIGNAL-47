@@ -129,6 +129,10 @@ public:
 
 	// self test: the pieces that work without the world
 	static bool SelfTest(TArray<FString>& Out);
+	// GATE-FREEFORM-20261124 (Tom 24 Nov, «ja flytt og fjern»): the merge gate's self check (-S47SelfTest -S47SmokeTest, no -S47Title) plays
+	// its seconds on a Freeform developer game, as -S47Freeform does; the old Story prologue is no longer its test start. Boot and
+	// AS47HUD::FinishSmokeTest's session line read the same rule.
+	static bool SelfCheckOnFreeform(const TCHAR* Cmd);
 	virtual void BeginDestroy() override;
 
 private:
