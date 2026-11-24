@@ -7,6 +7,8 @@
 #include "SS47Widgets.h"
 #include "S47InvasionTaken.h"
 #include "S47InvasionExtras.h"
+#include "S47AlienPath.h"
+#include "S47AlienPathWorld.h"
 #include "S47InvasionVoices.h"
 #include "S47Night.h"
 #include "S47TripoNew.h"
@@ -44,6 +46,7 @@
 #include "S47Picture.h"
 #include "S47Phones.h"
 #include "S47RoswellMotion.h"
+#include "S47RoswellWorld.h"
 #include "S47ScriptPlayer.h"
 #include "S47Taken.h"
 #include "S47Theme.h"
@@ -132,6 +135,38 @@ struct FS47DevWaveBody
  FVector2D WayAt=FVector2D::ZeroVector;
  S47AlienAI::FStuck Stuck;
  double SideLeft=0,SideHeading=0;
+ // INVASION-PATH-20261124 (S47AlienPath.h): its way over the grid (the points to walk to, which one now, where it led and how
+ // long it was), whether a straight walk to the player and to its goal has room, what it goes round for a while, backing off, the
+ // wait at a narrow place, and held
+ TArray<FVector2D> Trail;
+ TArray<S47AlienPath::FAvoid> Avoid;
+ int32 TrailAt=0,Respawns=0,NoWays=0;
+ FVector2D TrailTo=FVector2D::ZeroVector,PathDir=FVector2D(1,0);
+ double TrailAge=0,TrailLen=0,LineWait=0,ForceTrail=0,AvoidLeft=0,BackLeft=0,BackHeading=0,QueueSpent=0;
+ bool bTrail=false,bLine=false,bGoalLine=false,bPathing=false,bQueued=false,bNoPath=false;
+ S47AlienPath::FStuck Held;
+ // -S47InvasionPathTest: sent to a place instead of at the player
+ bool bTestGoal=false,bTestDone=false;
+ FVector2D TestGoal=FVector2D::ZeroVector;
+ double TestT=0;
+ void PathReset()
+ {
+  Trail.Reset();Avoid.Reset();TrailAt=0;Respawns=0;NoWays=0;TrailAge=TrailLen=LineWait=ForceTrail=AvoidLeft=BackLeft=QueueSpent=0;
+  bTrail=bLine=bGoalLine=bPathing=bQueued=bNoPath=false;Held=S47AlienPath::FStuck();bTestGoal=bTestDone=false;TestT=0;
+ }
+};
+
+// INVASION-PATH-20261124, ALIEN-PATH-20261124: the grid of the place for this frame (the shared one), how many ways may be looked
+// for this frame; the developer's run.
+struct FS47InvasionPathing
+{
+ const S47AlienPath::FGrid* Grid=nullptr; // this frame's (FS47AlienPathWorld::Use), null: not read yet, or none here
+ int32 Budget=0,Searches=0,NoWay=0;
+ double LogWait=0;
+ // -S47InvasionPathTest
+ int32 TestStage=0,TestGoal=0,TestSent=0,TestArrived=0,TestSentAll=0,TestArrivedAll=0,TestHeldAll=0,TestPerWay=1;
+ double TestT=0,TestSlowest=0,TestLimit=90;
+ bool bTestDone=false;
 };
 
 // INVASION-R2 (Tom 16 Nov, d77): the arena's rooms and its doors, for where one may come out and for the way through; and the
@@ -249,7 +284,7 @@ namespace S47DevWavesLocal
   const TCHAR* Cmd=FCommandLine::Get();
   FString Dir;
   if(FParse::Param(Cmd,TEXT("S47SelfTest"))||FParse::Value(Cmd,TEXT("S47DevSweep="),Dir)||FParse::Value(Cmd,TEXT("S47DevEventsContract="),Dir)||FParse::Value(Cmd,TEXT("S47DevProof="),Dir)||FParse::Value(Cmd,TEXT("S47ShotStills="),Dir))return true;
-  if(AutoFlag()||PlayFlag()||Asked())return false;
+  if(AutoFlag()||PlayFlag()||Asked()||S47AlienPath::TestFlag())return false;
   return FApp::IsUnattended()||FParse::Param(Cmd,TEXT("unattended"))||FParse::Param(Cmd,TEXT("S47SmokeTest"));
  }
 
@@ -959,6 +994,7 @@ void FS47DevWaves::PlayNow(bool bWant)
 
 void FS47DevWaves::Say(const FString& Text,float Seconds) const
 {
+ const FSpeaks Mine; // (INVASION-TOAST-20261124: its own lines are put up while it runs)
  if(M&&M->UI)M->UI->Toast(Text,Seconds);
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: %s"),*Text);
 }
@@ -1083,6 +1119,7 @@ void FS47DevWaves::Start()
  Nav=MakeShared<FS47InvasionNav>();
  S47DevWavesNav::HoldDoors(M,*Nav,true);
  S47DevWavesNav::Build(M,*Nav);
+ Pathing=MakeShared<FS47InvasionPathing>(); // INVASION-PATH-20261124: the grid is read over the first frames (StepPathing)
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,true);
  S47DevWavesLocal::Live()=this;
  for(int32 I=0;I<NumWeapons;++I){Guns[I].Arm(Weapon(I));bHave[I]=I==0||FParse::Param(FCommandLine::Get(),TEXT("S47ShotgunsNow"));}
@@ -1108,7 +1145,15 @@ void FS47DevWaves::Start()
  WriteHud(0);
  int32 Guns0=1;if(Fx)for(int32 I=1;I<NumWeapons;++I)Guns0+=Fx->GunComp[I].IsValid();
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION on, the player from %.1f %.1f (%s) at clock %.0f, the gun %s, %d guns, look %s"),Stood.Pos.X,Stood.Pos.Z,*StoodArea,StoodClock,Fx&&Fx->bModel?TEXT("the carbine"):TEXT("the stand-in boxes (no /Game/Signal47/Dev/Waves in this build)"),Guns0,*Look());
- if(M->UI&&!S47DevWavesLocal::AutoFlag())M->UI->Toast(TEXT("INVASION. Left mouse fires, right mouse aims, R reloads, Shift runs, 1 to 4 or the wheel changes the gun (shotguns are found in the supply crates). Quit to title ends it; nothing is saved."),7);
+ // INVASION-PAD-20261124 (Tom played it on the pad and was told the mouse's keys): the keys of what is in the hands, by the game's
+ // own names for the pad (S47Gamepad::Label: RT, LT, LS CLICK, MENU)
+ if(M->UI&&!S47DevWavesLocal::AutoFlag()&&!S47AlienPath::TestFlag())
+ {
+  const FSpeaks Mine;
+  const FString Pad=FString::Printf(TEXT("INVASION. %s fires, %s aims, X reloads, %s runs, DPAD LEFT or RIGHT changes the gun, LB fires the flash (shotguns are found in the supply crates). %s, then Quit to title ends it; nothing is saved."),
+   *S47Gamepad::Label(TEXT("shutter")),*S47Gamepad::Label(TEXT("zoom")),*S47Gamepad::Label(TEXT("run")),*S47Gamepad::Label(TEXT("pause")));
+  M->UI->Toast(S47Gamepad::UsingGamepad()?Pad:FString(TEXT("INVASION. Left mouse fires, right mouse aims, R reloads, Shift runs, 1 to 4 or the wheel changes the gun (shotguns are found in the supply crates). Quit to title ends it; nothing is saved.")),S47Gamepad::UsingGamepad()?9:7);
+ }
 }
 
 void FS47DevWaves::PutAway(FS47DevWaveBody& B) const
@@ -1158,6 +1203,7 @@ void FS47DevWaves::Stop(const TCHAR* Why)
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->Body.RootComp.IsValid())PutAway(*B);
  Bodies.RemoveAll([](const TSharedPtr<FS47DevWaveBody>& B){return !B||!B->Body.RootComp.IsValid();});
  if(Nav){S47DevWavesNav::HoldDoors(M,*Nav,false);Nav.Reset();}
+ Pathing.Reset();
  if(Stage){Stage->Stop();Stage.Reset();}
  if(Voices){Voices->Drop();Voices.Reset();}
  if(bLookSet&&LookHook())LookHook()(FString());
@@ -1347,7 +1393,7 @@ FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
 
 // One more out of sight: on the ground round the player, behind something or behind their back when there is such a place. Its
 // light and its sound stand there a moment first (the aliens' own cue), so the player knows which way to turn.
-bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
+bool FS47DevWaves::PickSpot(double Near,bool bGate,FVector& Out,S47AlienAI::FSpawnSpot& OutSpot)
 {
  using namespace S47DevWaves;
  using namespace S47DevWavesLocal;
@@ -1368,7 +1414,8 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  // ALIEN-INPLAY-20261120: in a normal night never nearer than S47AlienInPlay::SpawnMinM
  const double MinM=bInPlay?S47AlienInPlay::SpawnMin(Near):bWatching?FMath::Max(8.,(Near>0?Near:20.)*.75):S47AlienAI::SpawnMinM;
  const double Ring=Near>0?FMath::Max(Near,MinM+2.):34.;
- const int32 PlayerRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Feet.X,Feet.Z)):-1;
+ // INVASION-PATH-20261124: nor in a wall or in what stands there, where the grid of the arena knows the ground
+ const S47AlienPath::FGrid* Grid=Pathing&&(bWatching?S47AlienPath::SharedOn():S47AlienPath::On())?Pathing->Grid:nullptr;
  // a spot as the rules see it (the ring below and INVASION-EXTRAS' arena ways in alike)
  const auto Judge=[&](const FVector& Spot0,bool& bHid)
  {
@@ -1397,6 +1444,7 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
   const double G=S47Three::ToThree(Ground.ImpactPoint).Y;
   if(G-Feet.Y>2.5)continue; // a roof, not the ground
   ++Tried;
+  if(Grid&&!Grid->Open(C)){++Inside;continue;}
   const FVector At(C.X,G,C.Y);
   bool bHidden=false;
   const S47AlienAI::FSpawnSpot Spot=Judge(At,bHidden);
@@ -1410,11 +1458,11 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
   if(Score>BestScore){BestScore=Score;Best=At;BestSpot=Spot;}
  }
  // INVASION-EXTRAS: the arena's ways in and the craft's beam, when the same rules allow them (never in view, nearer than 25 m or inside)
- if(FVector Gate;Extras&&!bWatching&&Extras->SpawnPoint(SpawnSerial,Feet,Gate))
+ if(FVector Gate;bGate&&Extras&&!bWatching&&Extras->SpawnPoint(SpawnSerial,Feet,Gate))
  {
   bool bGateHidden=false;
   const S47AlienAI::FSpawnSpot GateSpot=Judge(Gate,bGateHidden);
-  if(S47AlienAI::SpawnOk(GateSpot,MinM,1)){Best=Gate;BestSpot=GateSpot;}
+  if(S47AlienAI::SpawnOk(GateSpot,MinM,1)&&(!Grid||Grid->Open(FVector2D(Gate.X,Gate.Z)))){Best=Gate;BestSpot=GateSpot;}
  }
  if(!Best)
  {
@@ -1422,6 +1470,27 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
   if(Age-Said>5.){Said=Age;UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: nowhere to come out yet (%d spots: %d too near, %d in view, %d seen, %d indoors); waits"),Tried,Near0,InView,Seen,Inside);}
   return false;
  }
+ Out=*Best;OutSpot=BestSpot;
+ return true;
+}
+
+bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near,const FVector* At)
+{
+ using namespace S47DevWaves;
+ using namespace S47DevWavesLocal;
+ AS47Walker* W=Shooter.Get();
+ if(!W||!M||!M->Web)return false;
+ const FVector Feet(W->Pos.X,W->FloorY,W->Pos.Z);
+ TOptional<FVector> Best;
+ S47AlienAI::FSpawnSpot BestSpot;
+ if(At)Best=*At;
+ else
+ {
+  FVector Picked=FVector::ZeroVector;
+  if(!PickSpot(Near,true,Picked,BestSpot))return false;
+  Best=Picked;
+ }
+ const int32 PlayerRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Feet.X,Feet.Z)):-1;
  UE_LOG(LogS47DevWaves,Verbose,TEXT("S47: INVASION: one comes out %.0f m off, the player in %s"),FVector::Dist(*Best,Feet),PlayerRoom>=0?*Nav->Rooms[PlayerRoom].Id:TEXT("the open"));
  const EKind Want=Kind?*Kind:KindOf(Round.Wave,SpawnSerial);
  FS47DevWaveBody* B=Take(Want);
@@ -1436,6 +1505,7 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  B->Hp=HealthOf(B->Kind);
  B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->bVoiced=false;B->bFledVoiced=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
  B->Way.Reset();B->WayFrom=B->WayTo=-2;B->WayStep=0;B->bRoute=false;B->Stuck=S47AlienAI::FStuck();B->Stuck.Mark=FVector2D(B->At.X,B->At.Z);B->SideLeft=0;
+ B->PathReset();
  S47AlienAI::Begin(B->Brain,B->Kind,SpawnSerial,bWatching?S47AlienAI::EUse::Freeform:S47AlienAI::EUse::Invasion);
  B->Intent=S47AlienAI::FIntent();B->Known=S47AlienAI::FKnown();
  B->Motion.Reset();
@@ -1714,6 +1784,9 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   if(World->LineTraceSingleByChannel(G,S47Three::ToUE(B.At+FVector(0,6,0)),S47Three::ToUE(B.At-FVector(0,8,0)),ECC_Visibility,Own))B.At.Y=S47Three::ToThree(G.ImpactPoint).Y;
   // (INVASION-R2: never into a room the player is not in, nor through a wall into theirs)
   if(Nav&&S47AlienAI::RoomAt(Nav->Rooms,FVector2D(B.At.X,B.At.Z))!=S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Old.X,Old.Z)))B.At=Old;
+  // (INVASION-PATH-20261124: nor into a wall, or to where no way leads from where it stood)
+  if(Pathing&&Pathing->Grid&&(bWatching?S47AlienPath::SharedOn():S47AlienPath::On())&&Pathing->Grid->In(FVector2D(B.At.X,B.At.Z))
+   &&(!Pathing->Grid->Open(FVector2D(B.At.X,B.At.Z))||(Pathing->Grid->In(FVector2D(Old.X,Old.Z))&&!Pathing->Grid->Same(FVector2D(B.At.X,B.At.Z),FVector2D(Old.X,Old.Z)))))B.At=Old;
   if(Fx)for(const FVector& P:{Old,B.At})
    if(FS47DevWaveSprite* Sp=Fx->Spark(false,S47Three::ToUE(P+FVector(0,Tall*.5,0)),FVector::ZeroVector,FLinearColor(.45f,.95f,1.f),30.,Tall*110.,.5,bCalm?.4:1.1))Sp->Pow=1.;
   if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.35f,.Rate=.5f,.At=B.At+FVector(0,Tall*.6,0),.Dur=.5f});
@@ -1727,7 +1800,23 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  const FVector2D Me(B.At.X,B.At.Z);
  const int32 MyRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,Me):-1,PlRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Feet.X,Feet.Z)):-1;
  B.bRoute=false;
- if(Nav&&MyRoom!=PlRoom&&B.Brain.State!=S47AlienAI::EState::Lurk)
+ // INVASION-PATH-20261124 (s47.invasion.Pathing, S47AlienPath.h): inside the grid of the arena's real walk it heads over that:
+ // with a straight walk open to the player, as the brain wants; else along the way found, door by door. Where it is going: at the
+ // player, or (INVASION-SARO-POWER) to SARO's generator, or where -S47InvasionPathTest sends it. Outside the grid, or with no way
+ // known, as before.
+ const FVector2D PlayerAt(Feet.X,Feet.Z);
+ FVector2D GoalAt=PlayerAt;
+ const bool bGoal=!bWatching&&(B.bTestGoal||(Extras&&Extras->Goal(B.Brain.Serial,GoalAt)));
+ if(B.bTestGoal)GoalAt=B.TestGoal;
+ const double GoalStop=B.bTestGoal?.6:S47InvasionExtras::GenReachM*.6;
+ const bool bGrid=Pathing&&Pathing->Grid&&(bWatching?S47AlienPath::SharedOn():S47AlienPath::On());
+ // ALIEN-PATH-20261124: Freeform's watchers and night-5 encounters (s47.alien.SharedPathing) go the same way, by their own rules:
+ // the brain's heading and pace as they are (never faster, never nearer), only round a wall by the door when it heads for the
+ // player and a wall is between; nothing pushes one that stands, and none is ever taken out and put in again.
+ B.bPathing=bGrid&&Pathing->Grid->In(Me)&&PathSteer(B,I,PlayerAt,GoalAt,bGoal,GoalStop,Dt,Head,WantPace);
+ if(!B.bPathing){B.bTrail=false;B.bQueued=false;}
+ if(bGrid){B.Way.Reset();B.WayFrom=B.WayTo=-2;B.WayStep=0;}
+ else if(Nav&&MyRoom!=PlRoom&&B.Brain.State!=S47AlienAI::EState::Lurk)
  {
   if(B.WayFrom!=MyRoom||B.WayTo!=PlRoom){S47AlienAI::Route(Nav->Portals,MyRoom,PlRoom,B.Way);B.WayFrom=MyRoom;B.WayTo=PlRoom;B.WayStep=0;}
   if(B.Way.Num()>0&&Nav->Portals.IsValidIndex(B.Way[0]))
@@ -1745,11 +1834,11 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  else{B.Way.Reset();B.WayFrom=B.WayTo=-2;B.WayStep=0;}
  // INVASION-SARO-POWER-20261116: at the SARO yard a quarter of the wave makes for SARO's own generator while the station has power
  // (it stands there to sabotage it: FS47InvasionExtras counts it), not for the player
- if(FVector2D GoalAt;!B.bRoute&&!bWatching&&Extras&&Extras->Goal(B.Brain.Serial,GoalAt))
+ if(!B.bPathing&&!B.bRoute&&bGoal)
  {
   const FVector2D To2=GoalAt-Me;
   Head=FMath::Atan2(To2.Y,To2.X);
-  WantPace=To2.Size()>S47InvasionExtras::GenReachM*.6?FMath::Max(I.Pace,.7):0.;
+  WantPace=To2.Size()>GoalStop?FMath::Max(I.Pace,.7):0.;
  }
  B.SideLeft=FMath::Max(0.,B.SideLeft-Dt);
  if(bFight&&B.Stagger<=0&&WantPace>0)
@@ -1758,7 +1847,21 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   B.SteerLeft-=Dt;
   if(B.SteerLeft<=0)B.Steer=0;
   bool bClear=false;
-  if(B.SideLeft>0){Head=B.SideHeading;bClear=true;}
+  // (INVASION-PATH-20261124: over the grid nothing is probed for: its step is kept out of the walls; at a narrow place another is
+  // passing it waits, a second and a half at most)
+  if(B.bPathing)
+  {
+   const S47AlienPath::FGrid& G=*Pathing->Grid;
+   const FVector2D Dir(FMath::Cos(Head),FMath::Sin(Head));
+   bool bWait=false;
+   if(FMath::Min(G.Clear(Me),G.Clear(Me+Dir*.5))<S47AlienPath::NarrowM)
+    for(const TSharedPtr<FS47DevWaveBody>& O:Bodies)
+     if(O.Get()!=&B&&O->bOut&&O->Fall<0&&O->Arrive<=0&&!O->bQueued&&S47AlienPath::WaitsFor(Me,Dir,B.Brain.Serial,FVector2D(O->At.X,O->At.Z),O->PathDir,O->Brain.Serial)){bWait=true;break;}
+   if(bWait&&B.QueueSpent<1.5){B.bQueued=true;B.QueueSpent+=Dt;}
+   else if(!bWait)B.QueueSpent=FMath::Max(0.,B.QueueSpent-Dt*.5);
+   bClear=true;
+  }
+  else if(B.SideLeft>0){Head=B.SideHeading;bClear=true;}
   // on the way through a door and near it: straight at the opening (the frame's edges would turn it aside)
   else if(B.bRoute&&FVector2D::Distance(Me,B.WayAt)<3.){bClear=true;}
   else for(const double Try:{B.Steer,0.,.75,-.75,1.5,-1.5})
@@ -1769,9 +1872,35 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
    break;
   }
   if(bClear)B.Blocked=0;else B.Blocked+=Dt;
-  if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*WantPace;
+  if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*WantPace*(B.bQueued?.12:1.);
  }
+ B.PathDir=FVector2D(FMath::Cos(Head),FMath::Sin(Head));
  // held against something (it wants to go and comes no nearer): a step aside, and still held, on to its next point
+ // INVASION-PATH-20261124: over the grid, held is under .3 m on in 2 s while it tries to move: a new way, three times; then it backs
+ // off and goes round the place; then, out of the player's sight, it is taken out and comes in again at a way in (never in view)
+ if(B.bPathing)
+ {
+  const bool bTrying=bFight&&B.Stagger<=0&&WantPace>0&&!B.bQueued&&(bGoal||Dist>(bWatching?S47AlienAI::FreeformNearM:TouchReach*1.6));
+  S47AlienPath::EStuck Was=S47AlienPath::StepStuck(B.Held,Me,bTrying,Dt);
+  if(bWatching&&Was==S47AlienPath::EStuck::Respawn){Was=S47AlienPath::EStuck::BackOff;B.Held.Replans=S47AlienPath::StuckReplans;} // (Freeform: never taken out; it backs off again)
+  switch(Was)
+  {
+  case S47AlienPath::EStuck::Replan:
+   B.bTrail=false;B.bNoPath=false;B.ForceTrail=3.;
+   if(S47AlienPath::DebugOn())UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv ai: %d %s held in %s (%.1f %.1f), a new way (%d)"),B.Brain.Serial,S47DevWavesLocal::KindName(B.Kind),Pathing->Grid->Where(Me),Me.X,Me.Y,B.Held.Replans);
+   break;
+  case S47AlienPath::EStuck::BackOff:
+   B.Avoid.Add({Me,1.5});B.AvoidLeft=12.;B.BackLeft=.8;B.BackHeading=Head+PI;B.bTrail=false;B.bNoPath=false;B.ForceTrail=5.;
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: %s: a %s held in %s (%.1f %.1f) after %d new ways: it backs off and goes round"),bWatching?TEXT("alien path"):TEXT("INVASION"),S47DevWavesLocal::KindName(B.Kind),Pathing->Grid->Where(Me),Me.X,Me.Y,S47AlienPath::StuckReplans);
+   break;
+  case S47AlienPath::EStuck::Respawn:
+   if(!B.bSee&&Relocate(B))return;
+   B.BackLeft=.8;B.BackHeading=Head+PI*(FMath::RandBool()?.75:-.75);B.bTrail=false;B.bNoPath=false;
+   break;
+  default: break;
+  }
+ }
+ else
  switch(S47AlienAI::StepStuck(B.Stuck,Me,bFight&&B.Stagger<=0&&WantPace>0&&Dist>(bWatching?S47AlienAI::FreeformNearM:TouchReach*1.6),Dt))
  {
  case S47AlienAI::EStuck::Side:
@@ -1798,13 +1927,17 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  const double Turn=Pace>.05?Head:Face;
  B.Yaw+=FMath::UnwindRadians(Turn-B.Yaw)*FMath::Min(1.,Dt*(Pace>.05?7.:3.));
  const double Keep=Use==S47AlienAI::EUse::Freeform?S47AlienAI::FreeformNearM*.8:TouchReach*.7;
- const double Moved=FMath::Min(Pace*Dt,FMath::Max(0.,FMath::Cos(Head-Face)>0&&!B.bRoute?Dist-Keep:1e9)); // (on its way through a door the wall is between: no keeping off)
- B.At.X+=FMath::Cos(Head)*Moved;B.At.Z+=FMath::Sin(Head)*Moved;
+ // (on its way through a door the wall is between: no keeping off; over the grid: kept off when a straight walk to the player is open)
+ double Moved=FMath::Min(Pace*Dt,FMath::Max(0.,FMath::Cos(Head-Face)>0&&(B.bPathing&&!bWatching?B.bLine:!B.bRoute)?Dist-Keep:1e9));
+ if(B.bPathing)Moved=PathMove(B,Head,Moved,Dt);
+ else{B.At.X+=FMath::Cos(Head)*Moved;B.At.Z+=FMath::Sin(Head)*Moved;}
  if(B.Stagger>0&&B.Kind==EKind::Tall)
  {
-  // the Tall One reels: a step and a half back off the line of the fire
+  // the Tall One reels: a step and a half back off the line of the fire (INVASION-PATH: never into a wall)
   const double Back=1.5*FMath::Min(1.,B.Stagger/StaggerSeconds)*Dt;
-  B.At.X-=FMath::Cos(Face)*Back;B.At.Z-=FMath::Sin(Face)*Back;
+  const FVector2D Reel(B.At.X-FMath::Cos(Face)*Back,B.At.Z-FMath::Sin(Face)*Back);
+  const FVector2D End=B.bPathing?Pathing->Grid->Slide(FVector2D(B.At.X,B.At.Z),Reel):Reel;
+  B.At.X=End.X;B.At.Z=End.Y;
  }
  B.Travelled+=Moved;B.Speed=Dt>0?Moved/Dt:0.;
  // The ground under it, not its own stand-in parts.
@@ -1813,7 +1946,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   if(World->LineTraceSingleByChannel(Floor,S47Three::ToUE(B.At.X,B.At.Y+1.,B.At.Z),S47Three::ToUE(B.At.X,B.At.Y-3.,B.At.Z),ECC_Visibility,Own))
    B.At.Y=FMath::FInterpTo(B.At.Y,S47Three::ToThree(Floor.ImpactPoint).Y,Dt,12.);
  }
- if(!bWatching&&bFight&&I.bMayHurt&&B.Stagger<=0&&B.TouchWait<=0&&Dist<=TouchReach&&FMath::Abs(B.At.Y-Feet.Y)<2.&&MyRoom==PlRoom) // (never through a wall)
+ if(!bWatching&&bFight&&I.bMayHurt&&B.Stagger<=0&&B.TouchWait<=0&&Dist<=TouchReach&&FMath::Abs(B.At.Y-Feet.Y)<2.&&(B.bPathing?!Pathing->Grid->Wall(FVector2D(B.At.X,B.At.Z),PlayerAt):MyRoom==PlRoom)&&!S47AlienPath::TestFlag()) // (never through a wall; INVASION-PATH: by the grid's straight walk, so in a doorway too)
  {
   B.TouchWait=TouchGap;
   if(S47AlienAI::Profile(B.Kind).Attack!=ES47Clip::Num){B.Brain.Act=S47AlienAI::Profile(B.Kind).Attack;B.Brain.ActLeft=.5;}
@@ -1851,6 +1984,315 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  if(Taken&&Taken->LookUp()>.01)Root->AddLocalRotation(FRotator(Taken->LookUp(),0,0)); // (taken: they stop, and look up)
  Aura(I.Shown);
  if(S47AlienAI::DebugOn())DrawDebug(B);
+}
+
+// ---------- INVASION-PATH-20261124: the way over the grid (S47AlienPath.h) ----------
+
+// Where it heads this step and how fast it wants to go; false: no way is known (as before this step, by the probe).
+bool FS47DevWaves::PathSteer(FS47DevWaveBody& B,const S47AlienAI::FIntent& I,const FVector2D& Player,const FVector2D& GoalAt,bool bGoal,double StopM,double Dt,double& Head,double& WantPace)
+{
+ const S47AlienPath::FGrid& G=*Pathing->Grid;
+ const FVector2D Me(B.At.X,B.At.Z);
+ const FVector2D Target=bGoal?GoalAt:Player;
+ B.TrailAge+=Dt;
+ B.ForceTrail=FMath::Max(0.,B.ForceTrail-Dt);
+ B.AvoidLeft-=Dt;
+ if(B.AvoidLeft<=0&&B.Avoid.Num()>0)B.Avoid.Reset();
+ const TArray<S47AlienPath::FAvoid>* Avoid=B.Avoid.Num()>0?&B.Avoid:nullptr;
+ // a straight walk to the player (to where a body may stand nearest him: he may stand against a wall) and to its goal, now and then
+ B.LineWait-=Dt;
+ if(B.LineWait<=0)
+ {
+  B.LineWait=.2+.1*FMath::FRand();
+  FVector2D At=Player;
+  B.bLine=G.Nearest(Player,.8,At)&&G.Line(Me,At);
+  B.bGoalLine=bGoal?G.Line(Me,GoalAt):B.bLine;
+ }
+ // in a wall (a blink, a reel, a push put it there): out by the nearest way
+ if(!G.Open(Me))
+ {
+  FVector2D Out;
+  B.bTrail=false;
+  if(!G.Nearest(Me,4.,Out))return false;
+  Head=FMath::Atan2(Out.Y-Me.Y,Out.X-Me.X);
+  WantPace=bWatching?FMath::Max(WantPace,.5):FMath::Max(WantPace,.75);
+  return true;
+ }
+ const bool bFree=bWatching; // Freeform: the brain's own pace, never more
+ if(B.BackLeft>0){B.BackLeft-=Dt;Head=B.BackHeading;WantPace=bFree?I.Pace:.8;B.bTrail=false;return true;}
+ if(bGoal&&FVector2D::Distance(Me,Target)<=StopM){WantPace=0;B.bTrail=false;return true;} // (there: it stands)
+ const bool bStraight=bGoal?B.bGoalLine:B.bLine;
+ // (Freeform: a way is looked for only while the brain heads for the player and moves; fleeing, circling, standing: its own heading)
+ const double PlayerFace=FMath::Atan2(Player.Y-Me.Y,Player.X-Me.X);
+ const bool bOwn=bFree&&(I.Pace<=0||FMath::Cos(I.Heading-PlayerFace)<.5);
+ if(bOwn||(!bGoal&&B.Brain.State==S47AlienAI::EState::Lurk)||(bStraight&&B.ForceTrail<=0))
+ {
+  // nothing between: as the brain wants (its weave, its flank, its cover), or straight at its goal; the step slides along a wall
+  B.bTrail=false;
+  if(bGoal){Head=FMath::Atan2(Target.Y-Me.Y,Target.X-Me.X);WantPace=FMath::Max(I.Pace,.7);}
+  return true;
+ }
+ // a way: a new one when there is none, when where it leads has moved, or now and then (one looked for a frame, for all of them)
+ const bool bNeed=B.bTrail?(B.TrailAt>=B.Trail.Num()||FVector2D::Distance(Target,B.TrailTo)>FMath::Max(1.,B.TrailLen*.15)||B.TrailAge>6.):(!B.bNoPath||B.TrailAge>1.);
+ if(bNeed&&Pathing->Budget>0)
+ {
+  --Pathing->Budget;++Pathing->Searches;
+  const bool bFound=G.Path(Me,Target,B.Trail,Avoid)&&B.Trail.Num()>0;
+  B.bTrail=bFound;B.bNoPath=!bFound;B.TrailAt=0;B.TrailTo=Target;B.TrailAge=0;
+  B.TrailLen=bFound?S47AlienPath::Length(B.Trail,0,Me):0.;
+  if(!bFound)
+  {
+   ++Pathing->NoWay;
+   if(++B.NoWays==1||S47AlienPath::DebugOn())UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien path: no way over the grid for a %s from %s (%.1f %.1f) to %s (%.1f %.1f); as before for now"),
+    S47DevWavesLocal::KindName(B.Kind),G.Where(Me),Me.X,Me.Y,G.Where(Target),Target.X,Target.Y);
+  }
+ }
+ if(!B.bTrail)
+ {
+  if(B.bNoPath)return false;
+  // (its turn to look for a way has not come this frame: on towards it, the step kept out of the walls)
+  Head=FMath::Atan2(Target.Y-Me.Y,Target.X-Me.X);WantPace=bFree?I.Pace:FMath::Max(I.Pace,.75);
+  return true;
+ }
+ // along it: on to the next point when this one is reached, or when a straight walk to the next has room (a corner is cut round)
+ int32 Looks=0;
+ while(B.TrailAt<B.Trail.Num()-1&&(FVector2D::Distance(Me,B.Trail[B.TrailAt])<.3||(Looks++<2&&G.Line(Me,B.Trail[B.TrailAt+1],Avoid))))++B.TrailAt;
+ const FVector2D To=B.Trail[B.TrailAt]-Me;
+ if(B.TrailAt==B.Trail.Num()-1&&To.Size()<.15){B.bTrail=false;return true;} // (at its end: as the brain wants; a new way next step if still not there)
+ Head=FMath::Atan2(To.Y,To.X);
+ WantPace=bFree?I.Pace:FMath::Max(I.Pace,.75);
+ return true;
+}
+
+// Its step: Moved along Head, and off the others that stand too near; never into a wall. What it went along its heading.
+double FS47DevWaves::PathMove(FS47DevWaveBody& B,double Head,double Moved,double Dt)
+{
+ using namespace S47DevWaves;
+ const S47AlienPath::FGrid& G=*Pathing->Grid;
+ const FVector2D Me(B.At.X,B.At.Z);
+ FVector2D Push=FVector2D::ZeroVector;
+ for(const TSharedPtr<FS47DevWaveBody>& O:Bodies)
+  if(!bWatching&&O.Get()!=&B&&O->bOut&&O->Fall<0&&O->Arrive<=0)Push+=S47AlienPath::Push(Me,RadiusOf(B.Kind),FVector2D(O->At.X,O->At.Z),RadiusOf(O->Kind),B.Brain.Serial);
+ const FVector2D Now=G.Slide(Me,Me+FVector2D(FMath::Cos(Head),FMath::Sin(Head))*Moved+Push.GetClampedToMaxSize(1.)*(1.2*Dt));
+ B.At.X=Now.X;B.At.Z=Now.Y;
+ return FMath::Min(Moved,FVector2D::Distance(Me,Now));
+}
+
+// Held to the last: out where it stands (the player does not see it) and in again at a way in, as any of them comes (its light
+// first, never near, in view or indoors). Its health and its place in the wave are kept.
+bool FS47DevWaves::Relocate(FS47DevWaveBody& B)
+{
+ using namespace S47DevWaves;
+ FVector At=FVector::ZeroVector;
+ S47AlienAI::FSpawnSpot Spot;
+ if(!PickSpot(0,false,At,Spot))return false;
+ const AS47Walker* W=Shooter.Get();
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: a %s held at %.1f %.1f, out of sight: taken out, in again at %.1f %.1f (%.0f m off)"),S47DevWavesLocal::KindName(B.Kind),B.At.X,B.At.Z,At.X,At.Z,Spot.Dist);
+ const int32 Events=B.Held.Events,Respawns=B.Respawns+1;
+ const bool bTest=B.bTestGoal;const FVector2D TestGoal=B.TestGoal;const double TestT=B.TestT;
+ B.At=At;
+ if(W)B.Yaw=FMath::Atan2(W->Pos.Z-At.Z,W->Pos.X-At.X);
+ B.PathReset();
+ S47AlienPath::Free(B.Held,FVector2D(At.X,At.Z));
+ B.Held.Events=Events;B.Respawns=Respawns;B.bTestGoal=bTest;B.TestGoal=TestGoal;B.TestT=TestT;
+ B.Stuck=S47AlienAI::FStuck();B.Stuck.Mark=FVector2D(At.X,At.Z);B.SideLeft=0;B.Blocked=0;B.Speed=0;
+ B.Arrive=S47DevWavesLocal::ArriveSeconds;
+ B.Motion.Reset();
+ if(UBoxComponent* Root=B.Body.RootComp.Get())Root->SetVisibility(false,true);
+ if(UNiagaraComponent* A=B.Aura.Get())A->Deactivate();
+ if(UPointLightComponent* L=B.AuraLight.Get())L->SetIntensity(0.f);
+ if(Fx)
+ {
+  const double Tall=HeightOf(B.Kind);
+  const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
+  if(FS47DevWaveSprite* S=Fx->Spark(false,S47Three::ToUE(B.At+FVector(0,Tall*.5,0)),FVector::ZeroVector,FLinearColor(.45f,.8f,1.f),40.,Tall*130.,S47DevWavesLocal::ArriveSeconds+.25,bCalm?.5:1.3))S->Pow=.6;
+ }
+ return true;
+}
+
+// The grid of the place (FS47AlienPathWorld: one for every figure, read a slice a frame), asked for each frame a figure is out; the
+// log and the lines of s47.invasion.PathDebug; the developer's run.
+void FS47DevWaves::StepPathing(double Dt)
+{
+ using namespace S47DevWaves;
+ AS47Walker* W=Shooter.Get();
+ if(!Pathing)Pathing=MakeShared<FS47InvasionPathing>();
+ FS47InvasionPathing& P=*Pathing;
+ P.Budget=1; // (one way looked for a frame, for all of them: a search is a millisecond or a few)
+ P.Grid=nullptr;
+ if(!(Running()||bWatching)||!W||!M||!M->Web||!M->Web->IsLoaded())return;
+ // INVASION: s47.invasion.Pathing (read even at 0, for the audit's lines and a switch thrown mid-round); Freeform's watchers and
+ // night-5 encounters: s47.alien.SharedPathing
+ if(!Running()&&!S47AlienPath::SharedOn())return;
+ P.Grid=FS47AlienPathWorld::Use(M);
+ if(!P.Grid)return;
+ // s47.invasion.PathDebug: each one's state every 2 s, its way drawn
+ if(S47AlienPath::DebugOn())
+ {
+  P.LogWait-=Dt;
+  const bool bSay=P.LogWait<=0;
+  if(bSay)P.LogWait=2.;
+  const FVector2D Player(W->Pos.X,W->Pos.Z);
+  for(const TSharedPtr<FS47DevWaveBody>& Bp:Bodies)
+  {
+   const FS47DevWaveBody& B=*Bp;
+   if(!B.bOut||B.Fall>=0||B.Arrive>0)continue;
+   const FVector2D Me(B.At.X,B.At.Z);
+   FVector2D Target=Player;
+   const bool bGen=!B.bTestGoal&&Extras&&Extras->Goal(B.Brain.Serial,Target);
+   if(B.bTestGoal)Target=B.TestGoal;
+   if(bSay)UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv ai: %d %s, %s (%.1f %.1f), target %s in %s (%.1f m), path %.1f m (%d of %d points), stuck %.1f s, replans %d, held %d, put in again %d, %s"),
+    B.Brain.Serial,S47DevWavesLocal::KindName(B.Kind),P.Grid->Where(Me),Me.X,Me.Y,B.bTestGoal?TEXT("test goal"):bGen?TEXT("generator"):TEXT("player"),P.Grid->Where(Target),FVector2D::Distance(Me,Target),
+    B.bTrail?S47AlienPath::Length(B.Trail,B.TrailAt,Me):FVector2D::Distance(Me,Target),B.bTrail?B.TrailAt:0,B.bTrail?B.Trail.Num():0,B.Held.Still,B.Held.Replans,B.Held.Events,B.Respawns,
+    !B.bPathing?(P.Grid->In(Me)?TEXT("as before (no way)"):TEXT("as before (outside the grid)")):B.BackLeft>0?TEXT("backs off"):B.bQueued?TEXT("waits its turn"):B.bTrail?TEXT("on its way"):TEXT("straight (the brain's)"));
+#if ENABLE_DRAW_DEBUG
+   if(UWorld* World=M->Web->GetWorld();World&&B.bTrail)
+   {
+    FVector From=B.At+FVector(0,.2,0);
+    for(int32 K=B.TrailAt;K<B.Trail.Num();++K)
+    {
+     const FVector To(B.Trail[K].X,B.At.Y+.2,B.Trail[K].Y);
+     DrawDebugLine(World,S47Three::ToUE(From),S47Three::ToUE(To),B.Held.Replans>0?FColor(255,90,60):FColor(60,255,220),false,0.f,0,3.f);
+     From=To;
+    }
+   }
+#endif
+  }
+ }
+ StepPathTest(Dt);
+}
+
+// -S47InvasionPathTest: once the grid is read, one body (-S47InvasionPathTestN=<n>: n) is put out at each way in and sent to the
+// control room, then the photo lab, the east wing and the garage; how many arrive within 90 s (-S47InvasionPathTestSeconds=<s>) and
+// how many were held is said for each, then PASS or FAIL, and the run ends. The wave's own do not come, and nobody is hurt.
+void FS47DevWaves::StepPathTest(double Dt)
+{
+ using namespace S47DevWaves;
+ if(!S47AlienPath::TestFlag()||!Pathing||Pathing->bTestDone||!Pathing->Grid||Round.Phase!=EPhase::Fight)return;
+ FS47InvasionPathing& P=*Pathing;
+ AS47Walker* W=Shooter.Get();
+ UWorld* World=M->Web->GetWorld();
+ if(!W||!World)return;
+ static const TCHAR* const Goals[]={TEXT("control room"),TEXT("photo lab"),TEXT("wing lab"),TEXT("garage")};
+ const auto Finish=[&P](bool bGood,const FString& Result)
+ {
+  P.bTestDone=true;
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test %s: %s"),bGood?TEXT("PASS"):TEXT("FAIL"),*Result);
+  FPlatformMisc::RequestExitWithStatus(false,bGood?0:1);
+ };
+ if(P.TestStage==0)
+ {
+  // a goal begins: where in the room a body may stand, and one from every way in
+  if(P.TestGoal==0)
+  {
+   FParse::Value(FCommandLine::Get(),TEXT("S47InvasionPathTestN="),P.TestPerWay);
+   FParse::Value(FCommandLine::Get(),TEXT("S47InvasionPathTestSeconds="),P.TestLimit);
+   P.TestPerWay=FMath::Clamp(P.TestPerWay,1,4);
+   if(FS47AlienPathWorld::Ways().Num()==0){Finish(false,TEXT("no way in round the grid"));return;}
+  }
+  if(P.TestGoal>=int32(UE_ARRAY_COUNT(Goals)))
+  {
+   // ALIEN-PATH-20261124: and the Roswell bodies' own planner (FS47RoswellWorld::Path, each leg proved by their physical test) from
+   // every way in within its 35 m to every room: how many routes it finds with the shared way offered first, and without
+   int32 Asked=0,WithShared=0,Without=0;
+   if(IConsoleVariable* Shared=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.SharedPathing")))
+   {
+    const int32 Was=Shared->GetInt();
+    FS47RoswellWorld Roswell;Roswell.Init(M);
+    const S47AlienPath::FInput& In0=P.Grid->Input();
+    for(const S47AlienPath::FBoxId& R:In0.Rooms)
+    {
+     FVector2D To2;
+     if(!P.Grid->Nearest(R.Box.GetCenter(),4.,To2))continue;
+     for(const FVector2D& Way:FS47AlienPathWorld::Ways())
+     {
+      if(FVector2D::Distance(Way,To2)>34.)continue;
+      FVector From(Way.X,W->FloorY,Way.Y),To(To2.X,W->FloorY,To2.Y);
+      const TOptional<double> Fy=Roswell.Floor(From),Ty=Roswell.Floor(To);
+      if(!Fy.IsSet()||!Ty.IsSet())continue;
+      From.Y=Fy.GetValue();To.Y=Ty.GetValue();
+      if(!Roswell.IsStandable(From)||!Roswell.IsStandable(To))continue;
+      ++Asked;
+      Shared->Set(1,ECVF_SetByCode);WithShared+=Roswell.Path(From,To).Num()>0;
+      Shared->Set(0,ECVF_SetByCode);Without+=Roswell.Path(From,To).Num()>0;
+     }
+    }
+    Shared->Set(Was,ECVF_SetByCode);
+   }
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell bodies' routes (their own physical test on every leg): %d asked, %d found with the shared way offered, %d by their old planner alone"),Asked,WithShared,Without);
+   Finish(P.TestSentAll>0&&P.TestArrivedAll==P.TestSentAll&&WithShared>=Without,FString::Printf(TEXT("%d of %d arrived (every kind: small, pale, tall, crab, Nordic, cosmic), held %d times in all, %d ways looked for (%d found none); Roswell routes %d with the shared way, %d without, of %d; audit %s; s47.invasion.Pathing %d"),
+    P.TestArrivedAll,P.TestSentAll,P.TestHeldAll,P.Searches,P.NoWay,WithShared,Without,Asked,FS47AlienPathWorld::AuditOk()?TEXT("ok"):TEXT("found something (see the audit's lines)"),int32(S47AlienPath::On())));
+   return;
+  }
+  const S47AlienPath::FInput& In=P.Grid->Input();
+  const S47AlienPath::FBoxId* Room=In.Rooms.FindByPredicate([&](const S47AlienPath::FBoxId& R){return R.Id==Goals[P.TestGoal];});
+  FVector2D GoalAt=FVector2D::ZeroVector;
+  if(!Room||!P.Grid->Nearest(Room->Box.GetCenter(),4.,GoalAt))
+  {
+   UE_LOG(LogS47DevWaves,Warning,TEXT("S47: inv path test: %s: no such room in this arena's grid, or nowhere to stand in it; skipped"),Goals[P.TestGoal]);
+   ++P.TestGoal;
+   return;
+  }
+  P.TestSent=P.TestArrived=0;P.TestT=0;P.TestSlowest=0;
+  for(int32 Wi=0;Wi<FS47AlienPathWorld::Ways().Num();++Wi)for(int32 N=0;N<P.TestPerWay;++N)
+  {
+   FVector At(FS47AlienPathWorld::Ways()[Wi].X,W->FloorY,FS47AlienPathWorld::Ways()[Wi].Y);
+   FCollisionQueryParams Under(SCENE_QUERY_STAT(S47DevWavesPathTestGround),true,W);
+   FHitResult Ground;
+   if(World->LineTraceSingleByChannel(Ground,S47Three::ToUE(At.X,W->FloorY+10.,At.Z),S47Three::ToUE(At.X,W->FloorY-10.,At.Z),ECC_Visibility,Under))At.Y=S47Three::ToThree(Ground.ImpactPoint).Y;
+   LastBody=nullptr;
+   if(!Spawn(EKind((Wi+N)%int32(EKind::Num)),0,&At)||!LastBody)continue;
+   LastBody->bTestGoal=true;LastBody->TestGoal=GoalAt;LastBody->Arrive=0.05;
+   ++P.TestSent;
+  }
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: %d sent from %d ways in to the %s (%.1f %.1f)"),P.TestSent,FS47AlienPathWorld::Ways().Num(),Goals[P.TestGoal],GoalAt.X,GoalAt.Y);
+  P.TestStage=1;
+  return;
+ }
+ // under way: who is there
+ P.TestT+=Dt;
+ int32 Left=0;
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)
+ {
+  if(!B->bOut||!B->bTestGoal||B->bTestDone)continue;
+  B->TestT+=Dt;
+  if(FVector2D::Distance(FVector2D(B->At.X,B->At.Z),B->TestGoal)<1.2){B->bTestDone=true;++P.TestArrived;P.TestSlowest=FMath::Max(P.TestSlowest,B->TestT);}
+  else ++Left;
+ }
+ if(Left>0&&P.TestT<P.TestLimit)return;
+ int32 HeldTimes=0,Again=0,NoWays=0;FString Lost;
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)
+ {
+  if(!B->bOut||!B->bTestGoal)continue;
+  HeldTimes+=B->Held.Events;Again+=B->Respawns;NoWays+=B->NoWays;
+  if(!B->bTestDone)Lost+=FString::Printf(TEXT(" %s at %.1f %.1f in %s (%s);"),S47DevWavesLocal::KindName(B->Kind),B->At.X,B->At.Z,P.Grid->Where(FVector2D(B->At.X,B->At.Z)),B->bPathing?TEXT("on the grid"):TEXT("as before"));
+  PutAway(*B);
+ }
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: %s: %d of %d arrived in %.0f s (the slowest %.1f s), held %d times, put in again %d, no way %d%s%s"),Goals[P.TestGoal],P.TestArrived,P.TestSent,P.TestT,P.TestSlowest,HeldTimes,Again,NoWays,
+  Lost.IsEmpty()?TEXT(""):TEXT("; not there:"),*Lost);
+ P.TestSentAll+=P.TestSent;P.TestArrivedAll+=P.TestArrived;P.TestHeldAll+=HeldTimes;
+ ++P.TestGoal;P.TestStage=0;
+}
+
+// ---------- INVASION-PAD-20261124, INVASION-TOAST-20261124 ----------
+
+bool FS47DevWaves::TakesKey(const US47Main* InM,FName Action,const FKey& Key)
+{
+ if(!On(InM))return false;
+ // the field camera and the walkie have no place in INVASION (the camera's key is the flash there: FS47InvasionExtras::StepFlash)
+ if(Action==TEXT("camera")||Action==TEXT("shutter")||Action==TEXT("walkie")||Action==TEXT("radio")||Action==TEXT("channel"))return true;
+ // the pad's D-pad left and right change the gun, its LB is the flash
+ if((Action==TEXT("map")||Action==TEXT("describe"))&&(Key==EKeys::Gamepad_DPad_Left||Key==EKeys::Gamepad_DPad_Right))return true;
+ return Action==TEXT("notebook")&&Key==EKeys::Gamepad_LeftShoulder;
+}
+
+namespace S47DevWavesLocal { int32& Speaking(){static int32 N=0;return N;} }
+FS47DevWaves::FSpeaks::FSpeaks(){++S47DevWavesLocal::Speaking();}
+FS47DevWaves::FSpeaks::~FSpeaks(){--S47DevWavesLocal::Speaking();}
+bool FS47DevWaves::HoldsToast(const US47Main* InM)
+{
+ // (a menu over it speaks for itself: its lines are let through)
+ return On(InM)&&S47DevWavesLocal::Speaking()<=0&&!InM->bPausedByMenu&&!InM->ModalOpen();
 }
 
 // ---------- the gun ----------
@@ -3406,7 +3848,7 @@ void FS47DevWaves::StepAuto(double Dt)
  double& Waited=AW.Waited;
  double& Told=AW.Told;
  const bool bPlay=S47DevWavesLocal::PlayFlag()||S47DevWavesLocal::Asked();
- if(bDone||!(S47DevWavesLocal::AutoFlag()||bPlay)||!M)return;
+ if(bDone||!(S47DevWavesLocal::AutoFlag()||bPlay||S47AlienPath::TestFlag())||!M)return;
  if(Running()){bDone=true;S47DevWavesLocal::Asked()=false;return;}
  Waited+=FMath::Clamp(Dt,0.,.1);
  if(Waited<4.)return;
@@ -3596,6 +4038,7 @@ void FS47DevWaves::WriteHud(double Dt)
 void FS47DevWaves::Step(double Dt)
 {
  using namespace S47DevWaves;
+ StepPathing(FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.1):0.); // INVASION-PATH-20261124, ALIEN-PATH-20261124: this frame's grid, for INVASION's and Freeform's alike
  StepAuto(Dt);
  StepPlayTest(Dt); // ALIEN-INPLAY-20261120: -S47AlienInPlayTest
  if(!Running()&&!bWatching)StepPlayGate(Dt); // ALIEN-INPLAY-20261120: the gate of a normal night (an encounter, once out, steps below)
@@ -3641,7 +4084,7 @@ void FS47DevWaves::Step(double Dt)
  StepReload(D);
  // The wave comes out one at a time, never more at once than the wave allows.
  SpawnWait-=D;
- if(Round.MaySpawn()&&SpawnWait<=0)
+ if(Round.MaySpawn()&&SpawnWait<=0&&!S47AlienPath::TestFlag()) // (-S47InvasionPathTest: only its own are out)
  {
   if(Spawn()){Round.Spawned();SpawnWait=WaveGap(Round.Wave);SpawnDry=0;}
   else
@@ -3690,6 +4133,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  bool bOk=true;
  const auto Check=[&](bool bGood,const FString& What){Lines.Add(FString::Printf(TEXT("%s devWaves: %s"),bGood?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bGood;};
  bOk&=S47AlienAI::SelfTest(Lines);
+ bOk&=S47AlienPath::SelfTest(Lines); // INVASION-PATH-20261124: the grid, the way, the step, held, the audit ("invasionPath:")
  bOk&=S47AlienInPlay::SelfTest(Lines); // ALIEN-INPLAY-20261120: the gate, one a night, never seen at spawn, nights 1 to 4 unchanged
  bOk&=FS47InvasionStage::SelfTest(Lines);
  bOk&=S47InvasionHud::SelfTest(Lines); // INVASION-HUD-20261116: the screen's zones, its font, the field camera's words hidden

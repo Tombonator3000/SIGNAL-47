@@ -230,6 +230,7 @@
 #include "S47Town.h"
 #include "S47Saves.h"
 #include "S47Keys.h"
+#include "S47DevWaves.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
 #include "S47Warmup.h"
@@ -1466,6 +1467,9 @@ void AS47HUD::Tick(float DeltaSeconds)
 			for (const FKey& Key : Ks)
 			{
 				if (!Key.IsValid() || Taken.Contains(Key) || !S47Keys::WasPressed(PC, Key)) continue;
+				// INVASION-PAD-20261124: a key INVASION uses for something else (the pad's X reloads, D-pad left and right change the gun, LB is
+				// the flash), or an action with no place in it (the field camera, the walkie), is not the game's while it runs
+				if (!K.Action.IsNone() && FS47DevWaves::TakesKey(M, K.Action, Key)) continue;
 				if (K.Fn && K.Fn()) { Taken.Add(Key); S47PlayLog::Key(M, K.Action, Key); } // PLAYLOG-20261115
 				break;
 			}

@@ -1,0 +1,556 @@
+#include "S47AlienPath.h"
+#include "Algo/Reverse.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace S47AlienPathLocal
+{
+ TAutoConsoleVariable<int32> CVarPathing(TEXT("s47.invasion.Pathing"),1,
+  TEXT("INVASION-PATH-20261124: 1 (the default): INVASION's figures find their way over a grid of the arena's real walk (rooms, doors, thresholds, furniture), slide along walls, keep room between them, wait at a narrow place, and are freed when held. 0: as it was (room boxes, one probe ahead, through whatever holds it)."));
+ TAutoConsoleVariable<int32> CVarPathDebug(TEXT("s47.invasion.PathDebug"),0,
+  TEXT("INVASION-PATH-20261124: 1: each figure's state in the log every 2 s (S47: inv ai: id, room, target, path length, stuck time, replans) and its way drawn. 0 (the default): nothing."));
+ constexpr uint16 DistCap=3000;
+ inline bool InBox(const FBox2D& B,double X,double Z,double Grow=0){return X>=B.Min.X-Grow&&X<=B.Max.X+Grow&&Z>=B.Min.Y-Grow&&Z<=B.Max.Y+Grow;}
+ // How far apart two boxes are (0: they touch or overlap).
+ inline double BoxGap(const FBox2D& A,const FBox2D& B)
+ {
+  const double Dx=FMath::Max3(0.,A.Min.X-B.Max.X,B.Min.X-A.Max.X),Dz=FMath::Max3(0.,A.Min.Y-B.Max.Y,B.Min.Y-A.Max.Y);
+  return FMath::Sqrt(Dx*Dx+Dz*Dz);
+ }
+ struct FOpenNode{float F;int32 I;};
+ struct FOpenLess{bool operator()(const FOpenNode& A,const FOpenNode& B)const{return A.F<B.F;}};
+}
+
+bool S47AlienPath::On(){return S47AlienPathLocal::CVarPathing.GetValueOnAnyThread()!=0;}
+namespace S47AlienPathLocal
+{
+ TAutoConsoleVariable<int32> CVarShared(TEXT("s47.alien.SharedPathing"),1,
+  TEXT("ALIEN-PATH-20261124: 1 (the default): Freeform's figures use the shared way-finding too (S47AlienPath: the brain's watchers and night-5 encounters slide along walls and go round by the doors; the Roswell bodies are offered its route first, each leg still proved by their own physical test). Only the way from A to B changes. 0: they move as they did."));
+}
+bool S47AlienPath::SharedOn(){return S47AlienPathLocal::CVarShared.GetValueOnAnyThread()!=0;}
+bool S47AlienPath::DebugOn(){return S47AlienPathLocal::CVarPathDebug.GetValueOnAnyThread()!=0;}
+bool S47AlienPath::TestFlag()
+{
+ static const bool bOn=FParse::Param(FCommandLine::Get(),TEXT("S47InvasionPathTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47SelfTest"));
+ return bOn;
+}
+
+// ---------------- the grid ----------------
+
+void S47AlienPath::FGrid::Begin(const FInput& In)
+{
+ Src=In;bReady=false;Read=0;PartCount=0;W=H=0;
+ Cell.Reset();Dist.Reset();Part.Reset();Cost.Reset();Came.Reset();Seen.Reset();Stamp=0;
+ FBox2D B(ForceInit);
+ for(const FBoxId& R:Src.Hull)B+=R.Box;
+ for(const FBoxId& R:Src.Rooms)B+=R.Box;
+ if(!B.bIsValid)return;
+ for(double Margin=MarginM;Margin>=2.;Margin-=2.)
+ {
+  Min=B.Min-FVector2D(Margin,Margin);Max=B.Max+FVector2D(Margin,Margin);
+  W=FMath::CeilToInt32((Max.X-Min.X)/CellM);H=FMath::CeilToInt32((Max.Y-Min.Y)/CellM);
+  if(int64(W)*int64(H)<=int64(MaxCells))break;
+ }
+ if(int64(W)*int64(H)>int64(MaxCells)){W=H=0;Max=Min;return;}
+ Max=Min+FVector2D(W*CellM,H*CellM);
+ Cell.Init(uint8(ECell::Soft),W*H);
+ Land.Init(0,W*H);
+}
+
+void S47AlienPath::FGrid::Refresh(const FInput& In)
+{
+ FBox2D B(ForceInit);
+ for(const FBoxId& R:In.Hull)B+=R.Box;
+ for(const FBoxId& R:In.Rooms)B+=R.Box;
+ // (the same bounds when the same rooms stand: Begin puts them MarginM round this box)
+ FBox2D Was(ForceInit);
+ for(const FBoxId& R:Src.Hull)Was+=R.Box;
+ for(const FBoxId& R:Src.Rooms)Was+=R.Box;
+ if(W<=0||Read<W*H||!B.bIsValid||!Was.bIsValid||!B.Min.Equals(Was.Min,1e-6)||!B.Max.Equals(Was.Max,1e-6)){Begin(In);return;}
+ Src=In;
+ Finish();
+}
+
+bool S47AlienPath::FGrid::Build(int32 Cells)
+{
+ using namespace S47AlienPathLocal;
+ if(bReady)return true;
+ if(W<=0||H<=0)return false;
+ // the land: the walk's own answer for ground in no rect (the slow part: asked once a cell, kept through every Refresh)
+ for(const int32 End=FMath::Min(W*H,Read+FMath::Max(1,Cells));Read<End;++Read)
+ {
+  const FVector2D P=Mid(Read);
+  Land[Read]=Src.Land&&Src.Land(P.X,P.Y)?1:0;
+ }
+ if(Read<W*H)return false;
+ Finish();
+ return true;
+}
+
+void S47AlienPath::FGrid::Finish()
+{
+ using namespace S47AlienPathLocal;
+ const auto Span=[this](double A,double B,double Origin,int32 N,int32& I0,int32& I1){I0=FMath::Clamp(FMath::FloorToInt32((A-Origin)/CellM),0,N-1);I1=FMath::Clamp(FMath::FloorToInt32((B-Origin)/CellM),0,N-1);return B>Origin&&A<Origin+N*CellM&&B>A;};
+ // the ground: on the walk's land, or in a walk rect (its middle in it), a body's feet may stand; else Soft
+ for(int32 I=0;I<W*H;++I)Cell[I]=uint8(Land[I]?ECell::Free:ECell::Soft);
+ for(const FBoxId& R:Src.Walk)
+ {
+  int32 X0,X1,Z0,Z1;
+  if(!Span(R.Box.Min.X,R.Box.Max.X,Min.X,W,X0,X1)||!Span(R.Box.Min.Y,R.Box.Max.Y,Min.Y,H,Z0,Z1))continue;
+  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)
+  {
+   const FVector2D P=Mid(X+Z*W);
+   if(InBox(R.Box,P.X,P.Y))Cell[X+Z*W]=uint8(ECell::Free);
+  }
+ }
+ // walls: unwalkable ground within HullM of a room under a roof
+ for(const FBoxId& R:Src.Hull)
+ {
+  int32 X0,X1,Z0,Z1;
+  if(!Span(R.Box.Min.X-HullM,R.Box.Max.X+HullM,Min.X,W,X0,X1)||!Span(R.Box.Min.Y-HullM,R.Box.Max.Y+HullM,Min.Y,H,Z0,Z1))continue;
+  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)if(Cell[X+Z*W]==uint8(ECell::Soft))Cell[X+Z*W]=uint8(ECell::Hard);
+ }
+ // what stands in the way: every cell a collider reaches into (by more than 2 cm: its face on a cell's edge is not in the cell)
+ for(const FBoxId& R:Src.Solid)
+ {
+  int32 X0,X1,Z0,Z1;
+  if(!Span(R.Box.Min.X+.02,R.Box.Max.X-.02,Min.X,W,X0,X1)||!Span(R.Box.Min.Y+.02,R.Box.Max.Y-.02,Min.Y,H,Z0,Z1))continue;
+  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)Cell[X+Z*W]=uint8(ECell::Hard);
+ }
+ // the room for a body: how far each cell is from the nearest wall (a chamfer, two passes)
+ Dist.Init(DistCap,W*H);
+ for(int32 I=0;I<W*H;++I)if(Cell[I]==uint8(ECell::Hard))Dist[I]=0;
+ const auto Relax=[this](int32 I,int32 X,int32 Z,int32 Dx,int32 Dz,int32 Add)
+ {
+  const int32 Nx=X+Dx,Nz=Z+Dz;
+  if(Nx<0||Nz<0||Nx>=W||Nz>=H)return;
+  const int32 V=int32(Dist[Nx+Nz*W])+Add;
+  if(V<int32(Dist[I]))Dist[I]=uint16(V);
+ };
+ for(int32 Z=0;Z<H;++Z)for(int32 X=0;X<W;++X){const int32 I=X+Z*W;Relax(I,X,Z,-1,0,100);Relax(I,X,Z,0,-1,100);Relax(I,X,Z,-1,-1,141);Relax(I,X,Z,1,-1,141);}
+ for(int32 Z=H-1;Z>=0;--Z)for(int32 X=W-1;X>=0;--X){const int32 I=X+Z*W;Relax(I,X,Z,1,0,100);Relax(I,X,Z,0,1,100);Relax(I,X,Z,1,1,141);Relax(I,X,Z,-1,1,141);}
+ // the connected parts of where a body may stand
+ Part.Init(-1,W*H);PartCount=0;
+ TArray<int32> Stack;
+ for(int32 I=0;I<W*H;++I)
+ {
+  if(Part[I]>=0||!OpenI(I))continue;
+  Part[I]=PartCount;Stack.Reset();Stack.Add(I);
+  while(Stack.Num()>0)
+  {
+   const int32 C=Stack.Pop(EAllowShrinking::No),X=C%W,Z=C/W;
+   const int32 Next[4]={X>0?C-1:-1,X<W-1?C+1:-1,Z>0?C-W:-1,Z<H-1?C+W:-1};
+   for(const int32 N:Next)if(N>=0&&Part[N]<0&&OpenI(N)){Part[N]=PartCount;Stack.Add(N);}
+  }
+  ++PartCount;
+ }
+ Cost.Init(0.f,W*H);Came.Init(-1,W*H);Seen.Init(0u,W*H);Stamp=0;
+ bReady=true;
+}
+
+S47AlienPath::ECell S47AlienPath::FGrid::At(const FVector2D& P) const { return In(P)?ECell(Cell[Ix(P)]):ECell::Soft; }
+bool S47AlienPath::FGrid::Open(const FVector2D& P) const { return !In(P)||OpenI(Ix(P)); }
+double S47AlienPath::FGrid::Clear(const FVector2D& P) const { return In(P)?Dist[Ix(P)]*.01*CellM:3.; }
+bool S47AlienPath::FGrid::Same(const FVector2D& A,const FVector2D& B) const
+{
+ if(!In(A)||!In(B))return false;
+ const int32 Pa=Part[Ix(A)],Pb=Part[Ix(B)];
+ return Pa>=0&&Pa==Pb;
+}
+
+bool S47AlienPath::FGrid::Nearest(const FVector2D& P,double MaxM,FVector2D& Out) const
+{
+ if(!bReady)return false;
+ if(!In(P)){Out=P;return true;}
+ const int32 I0=Ix(P);
+ if(OpenI(I0)){Out=P;return true;}
+ const int32 X0=I0%W,Z0=I0/W,Rings=FMath::CeilToInt32(MaxM/CellM);
+ double Best=1e18;int32 BestI=-1;
+ for(int32 R=1;R<=Rings&&(BestI<0||double(R-1)*CellM<Best);++R)
+  for(int32 Dz=-R;Dz<=R;++Dz)for(int32 Dx=-R;Dx<=R;Dx+=(FMath::Abs(Dz)==R?1:2*R))
+  {
+   const int32 X=X0+Dx,Z=Z0+Dz;
+   if(X<0||Z<0||X>=W||Z>=H||!OpenI(X+Z*W))continue;
+   const double D=FVector2D::Distance(Mid(X+Z*W),P);
+   if(D<Best){Best=D;BestI=X+Z*W;}
+  }
+ if(BestI<0||Best>MaxM)return false;
+ Out=Mid(BestI);
+ return true;
+}
+
+bool S47AlienPath::FGrid::Line(const FVector2D& A,const FVector2D& B,const TArray<FAvoid>* Avoid) const
+{
+ if(!bReady)return true;
+ const double Len=FVector2D::Distance(A,B);
+ if(Len<1e-6)return true;
+ const FVector2D Dir=(B-A)/Len;
+ // ground the walk refuses is crossed only when the walk begins or ends on it (a way round it is not cut short across it)
+ const bool bSoftOk=At(A)==ECell::Soft||At(B)==ECell::Soft;
+ for(double T=FMath::Min(AgentM,Len);;T+=CellM*.5)
+ {
+  const bool bLast=T>=Len;
+  const FVector2D P=bLast?B:A+Dir*T;
+  if(In(P))
+  {
+   const int32 I=Ix(P);
+   if(!OpenI(I)||(!bSoftOk&&Cell[I]==uint8(ECell::Soft)))return false;
+   if(Avoid)for(const FAvoid& V:*Avoid)if(FVector2D::DistSquared(P,V.At)<V.Radius*V.Radius&&FVector2D::DistSquared(A,V.At)>=V.Radius*V.Radius)return false;
+  }
+  if(bLast)break;
+ }
+ return true;
+}
+
+bool S47AlienPath::FGrid::Wall(const FVector2D& A,const FVector2D& B) const
+{
+ if(!bReady)return false;
+ const double Len=FVector2D::Distance(A,B);
+ for(double T=0;T<=Len;T+=CellM*.5)
+ {
+  const FVector2D P=Len>1e-6?A+(B-A)*(T/Len):A;
+  if(In(P)&&Cell[Ix(P)]==uint8(ECell::Hard))return true;
+ }
+ return false;
+}
+
+bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<FVector2D>& Out,const TArray<FAvoid>* Avoid) const
+{
+ using namespace S47AlienPathLocal;
+ Out.Reset();
+ if(!bReady)return false;
+ // the ends: inside the bounds, where a body may stand
+ const FVector2D Lo=Min+FVector2D(CellM,CellM),Hi=Max-FVector2D(CellM,CellM);
+ FVector2D A,B;
+ if(!Nearest(FVector2D(FMath::Clamp(From.X,Lo.X,Hi.X),FMath::Clamp(From.Y,Lo.Y,Hi.Y)),3.,A))return false;
+ if(!Nearest(FVector2D(FMath::Clamp(To.X,Lo.X,Hi.X),FMath::Clamp(To.Y,Lo.Y,Hi.Y)),3.,B))return false;
+ const int32 Start=Ix(A),Goal=Ix(B);
+ if(Part[Start]<0||Part[Start]!=Part[Goal])return false;
+ if(Start==Goal){Out.Add(B);return true;}
+ if(++Stamp==0){FMemory::Memzero(Seen.GetData(),Seen.Num()*sizeof(uint32));Stamp=1;}
+ const int32 Gx=Goal%W,Gz=Goal/W;
+ const auto Guess=[this,Gx,Gz](int32 I){const int32 Dx=FMath::Abs(I%W-Gx),Dz=FMath::Abs(I/W-Gz);return float((FMath::Max(Dx,Dz)+.4142*FMath::Min(Dx,Dz))*CellM);};
+ const double Narrow=NarrowM/CellM*100.;
+ const auto StepCost=[&](int32 I,double Metres)
+ {
+  double K=1.;
+  if(Cell[I]==uint8(ECell::Soft))K+=SoftTimes-1.;
+  if(double(Dist[I])<Narrow)K+=(Narrow-double(Dist[I]))/Narrow*1.5; // keeps to the middle of a doorway and off the walls
+  if(Avoid){const FVector2D P=Mid(I);for(const FAvoid& V:*Avoid)if(FVector2D::DistSquared(P,V.At)<V.Radius*V.Radius)K+=8.;}
+  return float(Metres*K);
+ };
+ TArray<FOpenNode> Heap;
+ Heap.Reserve(4096);
+ Seen[Start]=Stamp;Cost[Start]=0;Came[Start]=-1;
+ Heap.HeapPush(FOpenNode{Guess(Start),Start},FOpenLess());
+ int32 Expanded=0;bool bFound=false;
+ while(Heap.Num()>0)
+ {
+  FOpenNode N;Heap.HeapPop(N,FOpenLess(),EAllowShrinking::No);
+  if(N.I==Goal){bFound=true;break;}
+  if(N.F>Cost[N.I]+Guess(N.I)+1e-4f)continue; // (an older, dearer entry of a cell since reached cheaper)
+  if(++Expanded>MaxExpand)break;
+  const int32 X=N.I%W,Z=N.I/W;
+  for(int32 Dz=-1;Dz<=1;++Dz)for(int32 Dx=-1;Dx<=1;++Dx)
+  {
+   if(!Dx&&!Dz)continue;
+   const int32 Nx=X+Dx,Nz=Z+Dz;
+   if(Nx<0||Nz<0||Nx>=W||Nz>=H)continue;
+   const int32 J=Nx+Nz*W;
+   if(!OpenI(J))continue;
+   if(Dx&&Dz&&(!OpenI(X+Dx+Z*W)||!OpenI(X+Nz*W)))continue; // never across a corner
+   const float G=Cost[N.I]+StepCost(J,(Dx&&Dz?1.4142:1.)*CellM);
+   if(Seen[J]==Stamp&&G>=Cost[J])continue;
+   Seen[J]=Stamp;Cost[J]=G;Came[J]=N.I;
+   Heap.HeapPush(FOpenNode{G+Guess(J),J},FOpenLess());
+  }
+ }
+ if(!bFound)return false;
+ // back along it; only the cells where it turns are kept, then pulled straight where a straight walk has room
+ TArray<FVector2D> Raw;
+ int32 PrevStep=0;
+ for(int32 I=Goal;I>=0;I=Came[I])
+ {
+  const int32 Next=Came[I],Step=Next>=0?Next-I:0;
+  if(I==Goal||Next<0||Step!=PrevStep)Raw.Add(I==Goal?B:Mid(I));
+  PrevStep=Step;
+ }
+ Algo::Reverse(Raw);
+ FVector2D Anchor=A;
+ for(int32 K=0;K<Raw.Num();)
+ {
+  int32 J=K;
+  while(J+1<Raw.Num()&&Line(Anchor,Raw[J+1],Avoid))++J;
+  Out.Add(Raw[J]);Anchor=Raw[J];K=J+1;
+ }
+ return true;
+}
+
+FVector2D S47AlienPath::FGrid::Slide(const FVector2D& From,const FVector2D& To) const
+{
+ if(!bReady||(!In(To)&&!In(From)))return To;
+ const auto May=[this,&From](const FVector2D& P)
+ {
+  if(!In(P))return true;
+  const int32 I=Ix(P);
+  if(OpenI(I))return true;
+  // in a wall already (put there, or pushed): any step that leads out of it
+  return In(From)&&!OpenI(Ix(From))&&Dist[I]>=Dist[Ix(From)];
+ };
+ // (a step is short, but never longer than a wall is thick without being asked half way)
+ const bool bLong=FVector2D::DistSquared(From,To)>FMath::Square(CellM*1.5);
+ if(May(To)&&(!bLong||May((From+To)*.5)))return To;
+ const FVector2D AlongX(To.X,From.Y),AlongZ(From.X,To.Y);
+ const bool bX=FMath::Abs(To.X-From.X)>=FMath::Abs(To.Y-From.Y);
+ for(const FVector2D& P:{bX?AlongX:AlongZ,bX?AlongZ:AlongX})if(!P.Equals(From,1e-9)&&May(P))return P;
+ return From;
+}
+
+int32 S47AlienPath::FGrid::Room(const FVector2D& P) const
+{
+ for(int32 I=0;I<Src.Rooms.Num();++I)if(S47AlienPathLocal::InBox(Src.Rooms[I].Box,P.X,P.Y))return I;
+ return -1;
+}
+
+const TCHAR* S47AlienPath::FGrid::Where(const FVector2D& P) const
+{
+ if(!In(P))return TEXT("far");
+ const int32 R=Room(P);
+ return R>=0?*Src.Rooms[R].Id:TEXT("yard");
+}
+
+double S47AlienPath::Length(const TArray<FVector2D>& Path,int32 From,const FVector2D& At)
+{
+ double L=0;FVector2D P=At;
+ for(int32 I=FMath::Max(0,From);I<Path.Num();++I){L+=FVector2D::Distance(P,Path[I]);P=Path[I];}
+ return L;
+}
+
+// ---------------- held ----------------
+
+void S47AlienPath::Free(FStuck& S,const FVector2D& At){S=FStuck();S.Mark=At;S.bBegun=true;}
+
+S47AlienPath::EStuck S47AlienPath::StepStuck(FStuck& S,const FVector2D& At,bool bTrying,double Dt)
+{
+ if(!S.bBegun){S.bBegun=true;S.Mark=At;}
+ if(S.Replans>0&&FVector2D::Distance(At,S.HeldAt)>=StuckFreeM)S.Replans=0; // on its way again
+ if(!bTrying){S.Mark=At;S.Since=0;S.Still=0;return EStuck::None;}
+ const double D=FMath::Clamp(Dt,0.,.25);
+ S.Since+=D;S.Still+=D;
+ if(FVector2D::Distance(At,S.Mark)>=StuckMoveM){S.Mark=At;S.Since=0;S.Still=0;return EStuck::None;}
+ if(S.Since<StuckSeconds)return EStuck::None;
+ S.Since=0;S.Mark=At;S.HeldAt=At;++S.Events;++S.Replans;
+ return S.Replans<=StuckReplans?EStuck::Replan:S.Replans==StuckReplans+1?EStuck::BackOff:EStuck::Respawn;
+}
+
+// ---------------- room between bodies ----------------
+
+FVector2D S47AlienPath::Push(const FVector2D& Me,double R,const FVector2D& Other,double Ro,int32 Serial)
+{
+ const double Keep=R+Ro+.15;
+ const FVector2D Off=Me-Other;
+ const double D=Off.Size();
+ if(D>=Keep)return FVector2D::ZeroVector;
+ // (on the very same spot: each its own way, by its serial)
+ const FVector2D Dir=D>1e-4?Off/D:FVector2D(FMath::Cos(Serial*2.4),FMath::Sin(Serial*2.4));
+ return Dir*((Keep-D)/Keep);
+}
+
+bool S47AlienPath::WaitsFor(const FVector2D& Me,const FVector2D& Dir,int32 Serial,const FVector2D& Other,const FVector2D& OtherDir,int32 OtherSerial)
+{
+ const FVector2D Off=Other-Me;
+ const double Ahead=FVector2D::DotProduct(Off,Dir),Aside=FMath::Abs(FVector2D::CrossProduct(Dir,Off));
+ if(Ahead<=.05||Ahead>1.||Aside>.6)return false;
+ // going the same way: the one behind waits; meeting head on: the higher serial waits
+ return FVector2D::DotProduct(Dir,OtherDir)>0||OtherSerial<Serial;
+}
+
+// ---------------- the audit ----------------
+
+double S47AlienPath::DoorWidth(const FGrid& G,const FBoxId& Door)
+{
+ const FVector2D Size=Door.Box.GetSize();
+ const bool bAlongX=Size.X>=Size.Y; // the way through is its long side
+ double Narrowest=1e9;
+ const double Long=bAlongX?Size.X:Size.Y,Short=bAlongX?Size.Y:Size.X;
+ for(double T=CellM*.5;T<Long;T+=CellM)
+ {
+  double Run=0,Best=0;
+  for(double U=CellM*.5;U<Short+CellM*.49;U+=CellM)
+  {
+   const double V=FMath::Min(U,Short-1e-6);
+   const FVector2D P=bAlongX?FVector2D(Door.Box.Min.X+T,Door.Box.Min.Y+V):FVector2D(Door.Box.Min.X+V,Door.Box.Min.Y+T);
+   if(G.At(P)!=ECell::Hard){Run+=CellM;Best=FMath::Max(Best,Run);}else Run=0;
+  }
+  Narrowest=FMath::Min(Narrowest,FMath::Min(Best,Short));
+ }
+ return Narrowest>1e8?0.:Narrowest;
+}
+
+bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<FString>& Lines)
+{
+ using namespace S47AlienPathLocal;
+ bool bOk=true;
+ const FInput& In=G.Input();
+ const auto Fail=[&](const FString& S){bOk=false;Lines.Add(TEXT("FAIL ")+S);};
+ if(!G.Ready()){Fail(TEXT("the grid is not built"));return false;}
+ // a place to stand in every room
+ TArray<FVector2D> Stand;TArray<bool> Has;
+ for(const FBoxId& R:In.Rooms)
+ {
+  FVector2D P=R.Box.GetCenter();
+  const bool bHas=G.Nearest(P,FMath::Max(R.Box.GetSize().X,R.Box.GetSize().Y)*.5,P)&&InBox(R.Box,P.X,P.Y,.3);
+  Stand.Add(P);Has.Add(bHas);
+  if(!bHas)Fail(FString::Printf(TEXT("room %s: nowhere in it a body may stand"),*R.Id));
+ }
+ // every room from every way in, and from the first room
+ int32 Ways=0,Reached=0;
+ for(int32 R=0;R<In.Rooms.Num();++R)
+ {
+  if(!Has[R])continue;
+  TArray<FVector2D> P;
+  for(int32 S=0;S<Spawns.Num();++S)
+  {
+   ++Ways;
+   if(G.Path(Spawns[S],Stand[R],P))++Reached;
+   else Fail(FString::Printf(TEXT("room %s cannot be reached from the way in %d (%.1f %.1f)"),*In.Rooms[R].Id,S,Spawns[S].X,Spawns[S].Y));
+  }
+  if(R>0&&Has[0]){++Ways;if(G.Same(Stand[0],Stand[R]))++Reached;else Fail(FString::Printf(TEXT("room %s cannot be reached from room %s"),*In.Rooms[R].Id,*In.Rooms[0].Id));}
+ }
+ Lines.Add(FString::Printf(TEXT("%d rooms, %d ways in: %d of %d ways through found; %d connected parts"),In.Rooms.Num(),Spawns.Num(),Reached,Ways,G.Parts()));
+ // every door: wide enough for a body, and joined to walk on both sides with no gap
+ for(const FBoxId& D:In.Doors)
+ {
+  const double Wide=DoorWidth(G,D);
+  if(Wide<AgentM*2.-1e-6)Fail(FString::Printf(TEXT("door %s: %.2f m at its narrowest, a body needs %.2f"),*D.Id,Wide,AgentM*2.));
+  int32 Joined=0;double Nearest=1e9;FString NearestId;
+  for(const FBoxId& Wk:In.Walk)
+  {
+   if(Wk.Id==D.Id&&Wk.Box==D.Box)continue;
+   const double Gap=BoxGap(D.Box,Wk.Box);
+   if(Gap<=GapM)++Joined;
+   else if(Gap<Nearest){Nearest=Gap;NearestId=Wk.Id;}
+  }
+  // (a door out of a building may lead onto the open land, which is no rect: one walk rect and the land beyond is joined too)
+  bool bLand=false;
+  if(Joined<2&&In.Land)
+  {
+   const FVector2D C=D.Box.GetCenter();
+   for(const FVector2D& P:{FVector2D(D.Box.Min.X-GapM,C.Y),FVector2D(D.Box.Max.X+GapM,C.Y),FVector2D(C.X,D.Box.Min.Y-GapM),FVector2D(C.X,D.Box.Max.Y+GapM)})bLand|=In.Land(P.X,P.Y);
+  }
+  if(Joined+(bLand?1:0)<2)Fail(FString::Printf(TEXT("door %s joins %d walk rect(s): the next nearest (%s) is %.2f m off, over %.2f"),*D.Id,Joined,*NearestId,Nearest>1e8?-1.:Nearest,GapM));
+  else Lines.Add(FString::Printf(TEXT("door %s: %.2f m wide, joined"),*D.Id,Wide));
+ }
+ return bOk;
+}
+
+// ---------------- the rules, held by -S47SelfTest ----------------
+
+bool S47AlienPath::SelfTest(TArray<FString>& Lines)
+{
+ bool bOk=true;
+ const auto Check=[&](bool bCond,const TCHAR* What){if(!bCond){bOk=false;Lines.Add(FString::Printf(TEXT("alienPath: FAIL %s"),What));}};
+ const auto Box=[](double X0,double X1,double Z0,double Z1,const TCHAR* Id){return FBoxId{FBox2D(FVector2D(X0,Z0),FVector2D(X1,Z1)),FString(Id)};};
+ // A small station as SARO is made: a hall, a corridor south of it that begins .8 m after the hall ends (the wall between), a door
+ // zone across the threshold, a store off the corridor through a .9 m door, a table in the hall, the yard as open land round it.
+ FInput In;
+ In.Walk={Box(-5,5,-4,4,TEXT("hall")),Box(-5,2,4.8,6.2,TEXT("corridor")),Box(-2.9,-1.9,3.5,5.5,TEXT("southDoor")),Box(-5,-1,7,10,TEXT("store")),Box(-4.4,-3.5,5.6,7.6,TEXT("storeDoor")),Box(5.6,8,-1,3,TEXT("landing")),Box(4.6,6,.5,1.5,TEXT("eastDoor"))};
+ In.Hull={In.Walk[0],In.Walk[1],In.Walk[3]};
+ In.Rooms=In.Hull;
+ In.Doors={In.Walk[2],In.Walk[4],In.Walk[6]};
+ In.Solid={Box(-1,1,-1,1,TEXT("table"))};
+ In.Land=[](double X,double Z){return FMath::Abs(X)>7.5||Z<-6.||Z>12.;};
+ FGrid G;G.Begin(In);
+ int32 Calls=0;while(!G.Build(20000)&&++Calls<400){}
+ Check(G.Ready()&&Calls>1,TEXT("the grid is read a slice at a time and finishes"));
+ if(!G.Ready())return false;
+ Check(G.At(FVector2D(0,0))==ECell::Hard&&G.At(FVector2D(3,3))==ECell::Free&&G.At(FVector2D(0,4.4))==ECell::Hard&&G.At(FVector2D(-2.4,4.4))==ECell::Free&&G.At(FVector2D(0,-5.5))==ECell::Soft,
+  TEXT("a collider and the wall between two rooms are Hard, the threshold under a door's zone Free, ground the walk refuses out of doors Soft"));
+ Check(!G.Open(FVector2D(3,3.95))&&G.Open(FVector2D(3,3.5))&&G.Open(FVector2D(-2.4,4.4))&&G.Open(FVector2D(40,40)),TEXT("a body may not stand against a wall, may stand in a doorway's middle, and anywhere outside the bounds"));
+ TArray<FVector2D> P;
+ // from the yard to the store: in by the east door, through the hall, the south door, the corridor, the store's door
+ const FVector2D Yard(11,2),Store(-2,8.5);
+ Check(G.Path(Yard,Store,P)&&P.Num()>=4&&P.Num()<=20&&FVector2D::Distance(P.Last(),Store)<.2,TEXT("a way from the yard into the store through three doors, in a few straight legs"));
+ bool bWalk=true;FVector2D At=Yard;
+ for(const FVector2D& Q:P){bWalk&=G.Line(At,Q);At=Q;}
+ Check(bWalk,TEXT("every leg of the way has room for a body"));
+ const double Len=Length(P,0,Yard);
+ Check(Len>18.&&Len<32.,TEXT("the way is the short one (18 to 32 m)"));
+ Check(G.Wall(FVector2D(3,3),FVector2D(3,5.5))&&!G.Wall(FVector2D(3,3),FVector2D(3,3.98))&&G.Wall(FVector2D(-1.5,0),FVector2D(-.5,0)),TEXT("a wall or a table is between; a player against the wall can still be reached"));
+ Check(!G.Line(FVector2D(3,3),FVector2D(3,5.5))&&G.Line(FVector2D(3,3),FVector2D(3,-3))&&!G.Line(FVector2D(-3,0),FVector2D(3,0)),TEXT("no straight walk through a wall or a table; one across the open floor"));
+ // walking it: a body stepped along the way arrives, never in a wall, and a step into a wall slides along it
+ {
+  FVector2D Me=Yard;int32 K=0,Steps=0;bool bIn=true;
+  for(;K<P.Num()&&Steps<4000;++Steps)
+  {
+   const FVector2D To=P[K]-Me;
+   if(To.Size()<.2){++K;continue;}
+   Me=G.Slide(Me,Me+To.GetSafeNormal()*.06);
+   bIn&=G.Open(Me);
+  }
+  Check(K==P.Num()&&bIn,TEXT("a body stepped along the way arrives and is never in a wall"));
+  const FVector2D Wall=G.Slide(FVector2D(3,3.7),FVector2D(3.05,3.85));
+  Check(G.Open(Wall)&&Wall.Y<3.8&&Wall.X>3.,TEXT("a step into a wall slides along it"));
+  Check(G.Slide(FVector2D(3,3.7),FVector2D(3,3.85)).Equals(FVector2D(3,3.7)),TEXT("a step straight into a wall is not taken"));
+ }
+ // a place gone round for a while: the way is another, or longer
+ {
+  TArray<FAvoid> Avoid;Avoid.Add({FVector2D(5.3,1.),1.2});
+  TArray<FVector2D> Q;
+  Check(G.Path(Yard,FVector2D(3,-3),Q,&Avoid)&&Length(Q,0,Yard)>8.,TEXT("a way is still found with a place to go round"));
+ }
+ // the audit: this station passes; with the door zone taken out the corridor and the store are cut off and it says so; a door made
+ // .4 m wide is refused; a door that ends .25 m short of the room it leads to is reported as a gap
+ {
+  TArray<FString> L;
+  const TArray<FVector2D> Spawns={Yard,FVector2D(-12,-9),FVector2D(0,15)};
+  Check(Audit(G,Spawns,L),TEXT("the audit passes the station as built"));
+  FInput Cut=In;Cut.Walk.RemoveAt(2);Cut.Doors.RemoveAt(0);
+  FGrid Gc;Gc.Begin(Cut);while(!Gc.Build(1<<20)){}
+  L.Reset();
+  Check(!Audit(Gc,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("corridor cannot be reached"));}),TEXT("the audit finds rooms cut off when a threshold has no walk across it"));
+  FInput Thin=In;Thin.Solid.Add(FBoxId{FBox2D(FVector2D(-2.9,4.),FVector2D(-2.3,4.8)),FString(TEXT("crate in the doorway"))});
+  FGrid Gt;Gt.Begin(Thin);while(!Gt.Build(1<<20)){}
+  L.Reset();
+  Check(!Audit(Gt,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("door southDoor"))&&S.Contains(TEXT("narrowest"));}),TEXT("the audit refuses a door narrower than a body"));
+  FInput Gap=In;Gap.Walk[4].Box.Max.Y=6.75;Gap.Doors[1]=Gap.Walk[4];
+  FGrid Gg;Gg.Begin(Gap);while(!Gg.Build(1<<20)){}
+  L.Reset();
+  Check(!Audit(Gg,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("door storeDoor joins 1"));}),TEXT("the audit reports a door that ends short of the room it leads to (a gap over 5 cm)"));
+ }
+ // a door shut and opened again (Refresh: the same land, the rest worked out again): the way is gone, and back
+ {
+  FInput Shut=In;Shut.Walk.RemoveAt(2);Shut.Doors.RemoveAt(0);
+  TArray<FVector2D> Q;
+  G.Refresh(Shut);
+  Check(G.Ready()&&!G.Path(Yard,Store,Q),TEXT("with the south door shut there is no way into the store"));
+  G.Refresh(In);
+  Check(G.Ready()&&G.Path(Yard,Store,Q)&&FMath::IsNearlyEqual(Length(Q,0,Yard),Len,.01),TEXT("opened again, the same way as before"));
+ }
+ // held: under .3 m in 2 s while trying: three new ways, then back off, then out and in again; free again 2 m on
+ {
+  FStuck S;int32 Replan=0,Back=0,Out=0;
+  for(int32 I=0;I<int32(12./.05);++I)switch(StepStuck(S,FVector2D(1+.0002*I,1),true,.05)){case EStuck::Replan:++Replan;break;case EStuck::BackOff:++Back;break;case EStuck::Respawn:++Out;break;default:break;}
+  Check(Replan==3&&Back==1&&Out>=1&&S.Still>11.,TEXT("held: three new ways, then it backs off, then it is to be put in again"));
+  FStuck T;bool bAny=false;
+  for(int32 I=0;I<200;++I)bAny|=StepStuck(T,FVector2D(I*.05,0),true,.05)!=EStuck::None;
+  for(int32 I=0;I<200;++I)bAny|=StepStuck(T,FVector2D(0,0),false,.05)!=EStuck::None;
+  Check(!bAny,TEXT("one that walks on, or does not try to move, is never held"));
+  FStuck U;
+  for(int32 I=0;I<45;++I)StepStuck(U,FVector2D(0,0),true,.05);
+  Check(U.Replans==1,TEXT("held once after 2 s"));
+  for(int32 I=0;I<60;++I)StepStuck(U,FVector2D(I*.05,0),true,.05);
+  Check(U.Replans==0&&U.Events==1,TEXT("2 m on it is free again"));
+ }
+ // room between bodies, and the wait at a narrow place
+ {
+  const FVector2D A(0,0),B(.3,0);
+  Check(Push(A,.3,B,.3,1).X<0&&Push(A,.3,FVector2D(2,0),.3,1).IsZero()&&!Push(A,.3,A,.3,1).IsZero()&&!Push(A,.3,A,.3,1).Equals(Push(A,.3,A,.3,2)),TEXT("two too near are pushed apart, two far apart are not, two on one spot each their own way"));
+  Check(WaitsFor(A,FVector2D(1,0),5,FVector2D(.6,0),FVector2D(1,0),9)&&!WaitsFor(FVector2D(.6,0),FVector2D(1,0),9,A,FVector2D(1,0),5),TEXT("in a line the one behind waits, the one ahead does not"));
+  Check(WaitsFor(A,FVector2D(1,0),5,FVector2D(.6,0),FVector2D(-1,0),2)&&!WaitsFor(FVector2D(.6,0),FVector2D(-1,0),2,A,FVector2D(1,0),5),TEXT("meeting head on, the lower serial goes first"));
+  Check(!WaitsFor(A,FVector2D(1,0),5,FVector2D(.6,1.),FVector2D(1,0),2),TEXT("one beside it is not waited for"));
+ }
+ Check(CellM*2.5<=AgentM+1e-9&&AgentM*2.<=.8,TEXT("a body fits a door of .8 m"));
+ return bOk;
+}

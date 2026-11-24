@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47AlienAI.h"
 #include "S47AlienInPlay.h"
+#include "InputCoreTypes.h"
 
 class US47Main;
 class AS47Walker;
@@ -310,6 +311,14 @@ public:
  // ALIEN-INPLAY-20261120 (S47AlienInPlay.h): an encounter of the figures' brain in a normal Freeform night is under way for this game,
  // and its bodies in plain view (S47AlienInPlay::Live, PhotoBodies).
  static bool InPlayOn(const US47Main* InM);
+ // INVASION-PAD-20261124: while INVASION runs, a key of the game's own action that INVASION uses for something else (the pad's X
+ // reloads, its D-pad left and right change the gun, its LB is the flash; the camera's key is the flash) or that has no place in it
+ // (the field camera, the walkie) is not the game's: the HUD's key loop asks before it answers one.
+ static bool TakesKey(const US47Main* InM,FName Action,const FKey& Key);
+ // INVASION-TOAST-20261124: Freeform's own lines (its tasks, its guidance, its gear) are not put up while INVASION runs; INVASION's
+ // own are, said inside an FSpeaks. US47UI::Toast asks.
+ static bool HoldsToast(const US47Main* InM);
+ struct FSpeaks { FSpeaks(); ~FSpeaks(); };
  static void InPlayPhotoBodies(const US47Main* InM,TArray<S47AlienInPlay::FPhotoBody>& Out);
 private:
  US47Main* M=nullptr;
@@ -379,8 +388,20 @@ private:
  int32 BodySerial=0, SpawnSerial=0;
  double SpawnWait=0, SpawnDry=0;
  FS47DevWaveBody* Take(S47DevWaves::EKind Want);
- bool Spawn(TOptional<S47DevWaves::EKind> Kind=TOptional<S47DevWaves::EKind>(),double Near=0);
+ // (At: put out exactly there, asked by -S47InvasionPathTest; else where PickSpot says)
+ bool Spawn(TOptional<S47DevWaves::EKind> Kind=TOptional<S47DevWaves::EKind>(),double Near=0,const FVector* At=nullptr);
+ // Where one may come out now (never near, in view, seen or indoors: S47AlienAI::SpawnOk); bGate: the arena's ways in may say so.
+ bool PickSpot(double Near,bool bGate,FVector& Out,S47AlienAI::FSpawnSpot& OutSpot);
  void StepBody(FS47DevWaveBody& B,double Dt);
+ // INVASION-PATH-20261124 (S47AlienPath.h; s47.invasion.Pathing): the grid of the arena's walk, read a slice a frame; where a
+ // body heads over it (false: no way known, as before this step); its step, kept out of walls and off the others; one held too long
+ // taken out and put in again at a way in, out of sight; the log and the lines of s47.invasion.PathDebug; -S47InvasionPathTest.
+ TSharedPtr<struct FS47InvasionPathing> Pathing;
+ void StepPathing(double Dt);
+ bool PathSteer(FS47DevWaveBody& B,const S47AlienAI::FIntent& I,const FVector2D& Player,const FVector2D& GoalAt,bool bGoal,double StopM,double Dt,double& Head,double& WantPace);
+ double PathMove(FS47DevWaveBody& B,double Head,double Moved,double Dt);
+ bool Relocate(FS47DevWaveBody& B);
+ void StepPathTest(double Dt);
  bool PathClear(const FS47DevWaveBody& B,double Heading) const;
  void Show(FS47DevWaveBody& B,bool bShow,double Dt) const;
  void PutAway(FS47DevWaveBody& B) const;

@@ -2,6 +2,7 @@
 #include "Containers/Ticker.h"
 #include "S47PlayLog.h"
 #include "S47Keys.h"
+#include "S47DevWaves.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Widgets/Input/SButton.h"
@@ -330,6 +331,9 @@ void US47UI::Toast(const FString& Text, float Secs, TFunction<double()> Clock)
 {
 	// FEEL-TIERS-20261117: behind a milestone's card a plain line waits its turn (then the queue has it as before)
 	if (ToastHoldLeft > 0. && HoldTimer.IsValid()) { HeldToasts.Add({ Text, Secs, MoveTemp(Clock) }); return; }
+	// INVASION-TOAST-20261124 (Tom 24 Nov: «PHOTO LAB: Collect the field camera…» in INVASION): Freeform's own lines (its tasks, its
+	// guidance, its gear) are not put up while INVASION runs; its own are (FS47DevWaves::FSpeaks). Kept in the play log, marked.
+	if (FS47DevWaves::HoldsToast(US47Main::Get(this))) { S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST (not shown in INVASION)"), Text); return; }
 	S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST"), Text); // PLAYLOG-20261115
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock));
 }
