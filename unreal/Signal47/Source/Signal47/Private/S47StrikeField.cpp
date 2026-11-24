@@ -598,7 +598,9 @@ void FS47StrikeField::StepRain(double Dt)
 	// RAIN-INDOOR-20261124: only where the sky is open over the ground, and faded out inside a building (S47RainCover)
 	const S47Weather::FLive& Wx = S47Weather::Live();
 	const FVector Wind = Wx.bOn ? S47Three::DirToUE(FVector(Wx.DirX, 0, Wx.DirZ)).GetSafeNormal2D() * (Wx.Mph * 44.7 * .5) : FVector::ZeroVector;
-	S47RainCover::Drive(RainCover, M, C, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z), Dt, R.Cpu, R.Gpu, R.Splash, Wind, FMath::Max(FS47Sky::Strike.Flash, .0));
+	// (REVIEW3-20261125: s47.weather.RainOcclusion 0 is the old box at the player's own point, as before)
+	const FVector RainFeet = S47RainCover::Enabled() ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : M->Player->Pos;
+	S47RainCover::Drive(RainCover, M, C, RainFeet, Dt, R.Cpu, R.Gpu, R.Splash, Wind, FMath::Max(FS47Sky::Strike.Flash, .0));
 	if (!C->IsActive()) C->Activate(true);
 }
 

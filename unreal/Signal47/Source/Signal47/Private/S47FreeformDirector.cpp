@@ -2612,10 +2612,10 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    FVector At;bool bComing=false;double Start=0;
    if(M->SkyVisitors->AwayPhoto(At,bComing,Start))
    {
-    OrbAt=At;
     const FVector Eye=S47Three::ToThree(Camera->PhotoLoc);const auto P=Camera->Project(At);const double Dist=FVector::Dist(Eye,At);
     if(S47OrbPhoto::InFrame(P.bFront,P.U,P.V,Dist,M->SkyVisitors->ClearLine(Eye,At),true))
     {
+     OrbAt=At; // REVIEW3-20261125: only a light claimed here is left out of the high sky below (out of frame or too far it still counts there)
      CurAt=At;
      Offer(S47OrbPhoto::Group(),StrangeTitleOf(S47OrbPhoto::Group()),true,S47OrbPhoto::Quality(Dist),FBox2D(FVector2D(P.U-.01,P.V-.01),FVector2D(P.U+.01,P.V+.01)),S47OrbPhoto::ClaimTail(Start));
      UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: orb photo: the light over the land on frame %s at %.0f m, centre %.2f %.2f, coming %d"),*Shot.Id,Dist,P.U,P.V,bComing?1:0);

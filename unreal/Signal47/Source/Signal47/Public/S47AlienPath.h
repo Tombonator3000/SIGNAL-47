@@ -60,8 +60,9 @@ namespace S47AlienPath
   // room for a body and the connected parts are worked out.
   bool Build(int32 Cells);
   // The rects have changed (a door opened or shut, something moved): the same land, the rest worked out again at once when the
-  // bounds are the same; else from the beginning (Build again).
-  void Refresh(const FInput& In);
+  // bounds are the same; else from the beginning (Build again). REVIEW3-20261125: with the same bounds and the land still being read,
+  // only the rects are taken (the reading goes on where it was). True when it began again (Begin).
+  bool Refresh(const FInput& In);
   bool Ready() const { return bReady; }
   bool In(const FVector2D& P) const { return bReady&&P.X>=Min.X&&P.Y>=Min.Y&&P.X<Max.X&&P.Y<Max.Y; }
   ECell At(const FVector2D& P) const;      // (outside the bounds: Soft)

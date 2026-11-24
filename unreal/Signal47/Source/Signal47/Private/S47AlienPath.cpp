@@ -58,7 +58,7 @@ void S47AlienPath::FGrid::Begin(const FInput& In)
  Land.Init(0,W*H);
 }
 
-void S47AlienPath::FGrid::Refresh(const FInput& In)
+bool S47AlienPath::FGrid::Refresh(const FInput& In)
 {
  FBox2D B(ForceInit);
  for(const FBoxId& R:In.Hull)B+=R.Box;
@@ -67,9 +67,12 @@ void S47AlienPath::FGrid::Refresh(const FInput& In)
  FBox2D Was(ForceInit);
  for(const FBoxId& R:Src.Hull)Was+=R.Box;
  for(const FBoxId& R:Src.Rooms)Was+=R.Box;
- if(W<=0||Read<W*H||!B.bIsValid||!Was.bIsValid||!B.Min.Equals(Was.Min,1e-6)||!B.Max.Equals(Was.Max,1e-6)){Begin(In);return;}
+ if(W<=0||!B.bIsValid||!Was.bIsValid||!B.Min.Equals(Was.Min,1e-6)||!B.Max.Equals(Was.Max,1e-6)){Begin(In);return true;}
  Src=In;
+ // REVIEW3-20261125: the land not all read yet: the new rects only, and Build reads on where it was (Begin again restarted it)
+ if(Read<W*H)return false;
  Finish();
+ return false;
 }
 
 bool S47AlienPath::FGrid::Build(int32 Cells)
@@ -507,15 +510,19 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   const TArray<FVector2D> Spawns={Yard,FVector2D(-12,-9),FVector2D(0,15)};
   Check(Audit(G,Spawns,L),TEXT("the audit passes the station as built"));
   FInput Cut=In;Cut.Walk.RemoveAt(2);Cut.Doors.RemoveAt(0);
-  FGrid Gc;Gc.Begin(Cut);while(!Gc.Build(1<<20)){}
+  // (REVIEW3-20261125: bounded like the grid above, and said if it never got read)
+  FGrid Gc;Gc.Begin(Cut);{int32 N=0;while(!Gc.Build(1<<20)&&++N<400){}}
+  Check(Gc.Ready(),TEXT("the grid with the south door cut is read"));
   L.Reset();
   Check(!Audit(Gc,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("corridor cannot be reached"));}),TEXT("the audit finds rooms cut off when a threshold has no walk across it"));
   FInput Thin=In;Thin.Solid.Add(FBoxId{FBox2D(FVector2D(-2.9,4.),FVector2D(-2.3,4.8)),FString(TEXT("crate in the doorway"))});
-  FGrid Gt;Gt.Begin(Thin);while(!Gt.Build(1<<20)){}
+  FGrid Gt;Gt.Begin(Thin);{int32 N=0;while(!Gt.Build(1<<20)&&++N<400){}}
+  Check(Gt.Ready(),TEXT("the grid with a crate in the doorway is read"));
   L.Reset();
   Check(!Audit(Gt,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("door southDoor"))&&S.Contains(TEXT("narrowest"));}),TEXT("the audit refuses a door narrower than a body"));
   FInput Gap=In;Gap.Walk[4].Box.Max.Y=6.75;Gap.Doors[1]=Gap.Walk[4];
-  FGrid Gg;Gg.Begin(Gap);while(!Gg.Build(1<<20)){}
+  FGrid Gg;Gg.Begin(Gap);{int32 N=0;while(!Gg.Build(1<<20)&&++N<400){}}
+  Check(Gg.Ready(),TEXT("the grid with a door short of its room is read"));
   L.Reset();
   Check(!Audit(Gg,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("door storeDoor joins 1"));}),TEXT("the audit reports a door that ends short of the room it leads to (a gap over 5 cm)"));
  }

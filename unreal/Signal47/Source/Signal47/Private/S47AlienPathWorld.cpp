@@ -24,17 +24,26 @@ namespace S47AlienPathWorldLocal
  FState& State(){static FState S;return S;}
 
  // What the walk's rects say now: every rect's place and whether it is on (a door opened, a leaf swung, a thing moved changes it).
- uint32 Signature(const AS47Web* Web)
+ // REVIEW3-20261125: only what Read takes (an enabled zone; an enabled collider not a door's lock or leaf) and, once the grid has
+ // bounds, only colliders that reach into them (a cow walking the pasture outside SARO's grid read it all again four times a second)
+ uint32 Signature(const AS47Web* Web,const S47AlienPath::FGrid& Grid)
  {
+  const FVector2D Lo=Grid.BoundsMin(),Hi=Grid.BoundsMax();
+  const bool bBounds=Hi.X>Lo.X&&Hi.Y>Lo.Y;
   uint32 H=GetTypeHash(Web->Area());
   const auto Add=[&H](const FS47Rect& R)
   {
    H=HashCombineFast(H,GetTypeHash(R.MinX));H=HashCombineFast(H,GetTypeHash(R.MaxX));H=HashCombineFast(H,GetTypeHash(R.MinZ));H=HashCombineFast(H,GetTypeHash(R.MaxZ));
    H=HashCombineFast(H,R.bEnabled?1u:0u);
   };
-  for(const FS47Rect& Z:Web->Zones())Add(Z);
+  for(const FS47Rect& Z:Web->Zones())if(Z.bEnabled)Add(Z);
   H=HashCombineFast(H,0x5eedu);
-  for(const FS47Rect& C:Web->Colliders())Add(C);
+  for(const FS47Rect& C:Web->Colliders())
+  {
+   if(!C.bEnabled||C.Id.Contains(TEXT("lock-"))||C.Id.Contains(TEXT("leaf"),ESearchCase::IgnoreCase)||C.Id.Contains(TEXT("door"),ESearchCase::IgnoreCase))continue;
+   if(bBounds&&(C.MaxX<Lo.X||C.MinX>Hi.X||C.MaxZ<Lo.Y||C.MinZ>Hi.Y))continue;
+   Add(C);
+  }
   return H;
  }
 
@@ -110,7 +119,7 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
  if(bNewPlace||GFrameCounter-S.CheckedAt>=15)
  {
   S.CheckedAt=GFrameCounter;
-  const uint32 Sign=Signature(Web);
+  const uint32 Sign=Signature(Web,S.Grid);
   if(bNewPlace||Sign!=S.Sign)
   {
    S47AlienPath::FInput In;
@@ -118,8 +127,9 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
    S.Sign=Sign;S.Web=Web;S.Area=Web->Area();
    S.bNone=In.Hull.Num()==0;
    if(bNewPlace){S.Grid=S47AlienPath::FGrid();S.Grid.Begin(In);S.Frames=0;S.Seconds=0;S.bSaidReady=false;}
-   else{const double T0=FPlatformTime::Seconds();S.Grid.Refresh(In);if(S.Grid.Ready())UE_LOG(LogS47AlienPath,Verbose,TEXT("S47: alien path: the walk of %s changed, the grid worked out again in %.1f ms"),*S.Area,(FPlatformTime::Seconds()-T0)*1000.);}
+   else{const double T0=FPlatformTime::Seconds();if(S.Grid.Refresh(In)){S.Frames=0;S.Seconds=0;S.bSaidReady=false;}if(S.Grid.Ready())UE_LOG(LogS47AlienPath,Verbose,TEXT("S47: alien path: the walk of %s changed, the grid worked out again in %.1f ms"),*S.Area,(FPlatformTime::Seconds()-T0)*1000.);}
    S.bBegun=true;
+   S.Sign=Signature(Web,S.Grid); // (REVIEW3-20261125: by the bounds it now has)
    const FVector2D Size=S.Grid.BoundsMax()-S.Grid.BoundsMin();
    S.Said=FString::Printf(TEXT("%s: %.0f by %.0f m, %d walk rects, %d colliders, %d rooms under a roof, %d rooms named, %d doors open"),*S.Area,Size.X,Size.Y,In.Walk.Num(),In.Solid.Num(),In.Hull.Num(),In.Rooms.Num(),In.Doors.Num());
    if(bNewPlace)

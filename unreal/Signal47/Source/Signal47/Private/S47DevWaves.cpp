@@ -1786,7 +1786,8 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   if(Nav&&S47AlienAI::RoomAt(Nav->Rooms,FVector2D(B.At.X,B.At.Z))!=S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Old.X,Old.Z)))B.At=Old;
   // (INVASION-PATH-20261124: nor into a wall, or to where no way leads from where it stood)
   if(Pathing&&Pathing->Grid&&(bWatching?S47AlienPath::SharedOn():S47AlienPath::On())&&Pathing->Grid->In(FVector2D(B.At.X,B.At.Z))
-   &&(!Pathing->Grid->Open(FVector2D(B.At.X,B.At.Z))||(Pathing->Grid->In(FVector2D(Old.X,Old.Z))&&!Pathing->Grid->Same(FVector2D(B.At.X,B.At.Z),FVector2D(Old.X,Old.Z)))))B.At=Old;
+   &&(!Pathing->Grid->Open(FVector2D(B.At.X,B.At.Z))||(Pathing->Grid->In(FVector2D(Old.X,Old.Z))&&Pathing->Grid->Open(FVector2D(Old.X,Old.Z))&&!Pathing->Grid->Same(FVector2D(B.At.X,B.At.Z),FVector2D(Old.X,Old.Z)))))B.At=Old;
+  // (REVIEW3-20261125: the same-way rule only from an open cell: one already in a wall may blink out of it)
   if(Fx)for(const FVector& P:{Old,B.At})
    if(FS47DevWaveSprite* Sp=Fx->Spark(false,S47Three::ToUE(P+FVector(0,Tall*.5,0)),FVector::ZeroVector,FLinearColor(.45f,.95f,1.f),30.,Tall*110.,.5,bCalm?.4:1.1))Sp->Pow=1.;
   if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.35f,.Rate=.5f,.At=B.At+FVector(0,Tall*.6,0),.Dur=.5f});
@@ -1813,9 +1814,11 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  // ALIEN-PATH-20261124: Freeform's watchers and night-5 encounters (s47.alien.SharedPathing) go the same way, by their own rules:
  // the brain's heading and pace as they are (never faster, never nearer), only round a wall by the door when it heads for the
  // player and a wall is between; nothing pushes one that stands, and none is ever taken out and put in again.
+ B.bQueued=false; // REVIEW3-20261125: set again below each tick it waits (so it clears when the fight/pace block is skipped)
  B.bPathing=bGrid&&Pathing->Grid->In(Me)&&PathSteer(B,I,PlayerAt,GoalAt,bGoal,GoalStop,Dt,Head,WantPace);
  if(!B.bPathing){B.bTrail=false;B.bQueued=false;}
- if(bGrid){B.Way.Reset();B.WayFrom=B.WayTo=-2;B.WayStep=0;}
+ // REVIEW3-20261125: only a way found over the grid sets the old door route aside; with no way found it goes door by door as before
+ if(B.bPathing){B.Way.Reset();B.WayFrom=B.WayTo=-2;B.WayStep=0;}
  else if(Nav&&MyRoom!=PlRoom&&B.Brain.State!=S47AlienAI::EState::Lurk)
  {
   if(B.WayFrom!=MyRoom||B.WayTo!=PlRoom){S47AlienAI::Route(Nav->Portals,MyRoom,PlRoom,B.Way);B.WayFrom=MyRoom;B.WayTo=PlRoom;B.WayStep=0;}
@@ -1857,7 +1860,9 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
    if(FMath::Min(G.Clear(Me),G.Clear(Me+Dir*.5))<S47AlienPath::NarrowM)
     for(const TSharedPtr<FS47DevWaveBody>& O:Bodies)
      if(O.Get()!=&B&&O->bOut&&O->Fall<0&&O->Arrive<=0&&!O->bQueued&&S47AlienPath::WaitsFor(Me,Dir,B.Brain.Serial,FVector2D(O->At.X,O->At.Z),O->PathDir,O->Brain.Serial)){bWait=true;break;}
-   if(bWait&&B.QueueSpent<1.5){B.bQueued=true;B.QueueSpent+=Dt;}
+   // REVIEW3-20261125: waits only while under the 1.5 s cap (it latched on for good before)
+   B.bQueued=bWait&&B.QueueSpent<1.5;
+   if(B.bQueued)B.QueueSpent+=Dt;
    else if(!bWait)B.QueueSpent=FMath::Max(0.,B.QueueSpent-Dt*.5);
    bClear=true;
   }
