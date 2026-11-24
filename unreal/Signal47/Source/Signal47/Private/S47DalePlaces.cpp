@@ -8,6 +8,8 @@
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47ArcadeWakes.h"
+#include "S47ScenLive.h"
+#include "S47EventPlaces.h"
 #include "HAL/IConsoleManager.h"
 
 // DALE-PLACES-20261124: see the header.
@@ -52,13 +54,19 @@ namespace S47DalePlacesLocal
   {TEXT("roof_tick"),EB::Sound,nullptr},
   // this file's own
   {TEXT("alderete_barn"),EB::Light,TEXT("barn")},{TEXT("farm_visit"),EB::Door,nullptr},
+  // DALE-SCEN-20261125: the scenario plays (S47ScenLive), each its own lines (scen_<id>_<n>), then the places' (place_place_<n>)
+  {TEXT("scen_redhill"),EB::Place,TEXT("scen_redhill")},{TEXT("scen_grade"),EB::Place,TEXT("scen_grade")},{TEXT("scen_pump"),EB::Place,TEXT("scen_pump")},
+  {TEXT("scen_haulroad"),EB::Place,TEXT("scen_haulroad")},{TEXT("scen_cattleguard"),EB::Place,TEXT("scen_cattleguard")},{TEXT("scen_tafoya"),EB::Place,TEXT("scen_tafoya")},
+  {TEXT("scen_wagon"),EB::Place,TEXT("scen_wagon")},
  };
  const TCHAR* const BucketKey[int32(EB::Num)]={TEXT("light"),TEXT("sound"),TEXT("animals"),TEXT("machine"),TEXT("array"),TEXT("door"),TEXT("place"),TEXT("trace"),TEXT("none")};
- // place_<key>_<n> in the walkie table, as many as are there
+ // place_<key>_<n> in the walkie table, as many as are there (a scenario's key is its own stem: scen_<id>_<n>)
  TArray<FString> Numbered(const FString& Key)
  {
   TArray<FString> Out;
-  for(int32 N=1;N<10;++N){const FString Id=FString::Printf(TEXT("place_%s_%d"),*Key,N);if(S47PredecessorText::WalkieLine(*Id).IsEmpty())break;Out.Add(Id);}
+  const bool bScen=Key.StartsWith(TEXT("scen_"));
+  // (REVIEW3-20261125: a literal format each, as FString::Printf requires)
+  for(int32 N=1;N<10;++N){const FString Id=bScen?FString::Printf(TEXT("%s_%d"),*Key,N):FString::Printf(TEXT("place_%s_%d"),*Key,N);if(S47PredecessorText::WalkieLine(*Id).IsEmpty())break;Out.Add(Id);}
   return Out;
  }
 }
@@ -72,6 +80,12 @@ bool S47DalePlaces::Of(const FString& Id,EBucket& OutBucket,const TCHAR*& OutSpe
 }
 TArray<FString> S47DalePlaces::BucketLines(EBucket B){return B==EBucket::None||B==EBucket::Num?TArray<FString>():S47DalePlacesLocal::Numbered(BucketName(B));}
 TArray<FString> S47DalePlaces::SpecialLines(const TCHAR* Special){return Special?S47DalePlacesLocal::Numbered(Special):TArray<FString>();}
+TArray<FString> S47DalePlaces::ScenLines()
+{
+ TArray<FString> Out;
+ for(const S47PredecessorText::FWalkieLine& L:S47PredecessorText::WalkieLines())if(FString(L.Id).StartsWith(TEXT("scen_")))Out.Add(L.Id);
+ return Out;
+}
 TArray<FString> S47DalePlaces::AllLines()
 {
  TArray<FString> Out;
@@ -98,6 +112,8 @@ bool S47DalePlaces::LiveNow(US47Main* M,FString& OutId,FString& OutKey)
  FS47FreeformSession& F=*M->Freeform;
  if(F.Director&&F.Director->LiveHere(HereM,OutId,OutKey)&&OutId==TEXT("alderete_barn"))return true;
  if(F.FarmSite&&F.FarmSite->VisitBodyEye()){OutId=TEXT("farm_visit");OutKey=FString::Printf(TEXT("farm_visit@%d"),FS47FreeformSession::NightOf(F.Clock()));return true;}
+ // DALE-SCEN-20261125: a scenario play running where the player stands (read from its own state, S47ScenLive), once a night
+ {FVector2D Me;if(F.EventPlaces&&F.EventPlaces->PlayerRoad(Me)){FString Key;const FString Scen=S47ScenLive::IsLiveAt(M,Me,Key);if(!Scen.IsEmpty()){OutId=Scen;OutKey=Key;return true;}}}
  if(F.Happenings&&F.Happenings->LiveHere(HereM,OutId,OutKey))return true;
  if(F.Director&&F.Director->LiveHere(HereM,OutId,OutKey))return true;
  return false;
@@ -141,6 +157,21 @@ bool S47DalePlaces::SelfTest(TArray<FString>& Lines)
  const FString B3=Pick(TEXT("alderete_barn"),Last,Tonight,0);bOwnFirst&=B3.StartsWith(TEXT("place_light_"));
  for(uint32 R=0;R<40;++R){const FString P=Pick(TEXT("windmill_knock"),Last,TSet<FString>(),R*2654435761u);bRun&=!P.IsEmpty()&&P!=Last;Last=P;}
  Check(bOwnFirst&&bRun&&Pick(TEXT("dusk_orb"),FString(),Tonight,0).IsEmpty()&&Pick(TEXT("no_such"),FString(),Tonight,0).IsEmpty(),TEXT("a place's own lines first, then its kind's, never the same twice running nor again the same night while another fits; none for the low lights"));
+ // DALE-SCEN-20261125: every scenario two or three lines of its own, the same rules for the words; its own first, then the places'
+ {
+  const TArray<FString> Scen=ScenLines();FString Few;TArray<FString> ScenWords;bool bScenOut=true,bScenPlain=true;
+  for(int32 S=0;S<int32(S47ScenLive::EScen::Num);++S)
+  {
+   const TCHAR* Id=S47ScenLive::Id(S47ScenLive::EScen(S));EBucket B;const TCHAR* Sp=nullptr;
+   const int32 N=SpecialLines(Id).Num();if(!Of(Id,B,Sp)||!Sp||N<2||N>3)Few+=FString(Id)+TEXT(" ");
+  }
+  for(const FString& Id:Scen){const FString L=S47PredecessorText::WalkieLine(*Id);ScenWords.Add(L);bScenOut&=L.EndsWith(TEXT("Out."));const FString Low=L.ToLower();for(const TCHAR* W:Never)bScenPlain&=!Low.Contains(W);}
+  const FString ScenLint=S47Dossier::LintWords(ScenWords);
+  Check(Few.IsEmpty()&&Scen.Num()>=14&&Scen.Num()<=21&&bScenOut&&bScenPlain&&ScenLint.IsEmpty(),Few.IsEmpty()&&ScenLint.IsEmpty()?FString::Printf(TEXT("%d scenario lines, two or three for each of the seven, each ending Out., naming nothing, passing LintWords"),Scen.Num()):TEXT("scenario lines: ")+Few+ScenLint);
+  TSet<FString> Night;FString Prev;bool bScenFirst=true;
+  for(int32 K=0;K<5;++K){const FString P=Pick(TEXT("scen_tafoya"),Prev,Night,uint32(K));bScenFirst&=(K<SpecialLines(TEXT("scen_tafoya")).Num())?P.StartsWith(TEXT("scen_tafoya_")):P.StartsWith(TEXT("place_place_"));Night.Add(P);Prev=P;}
+  Check(bScenFirst,TEXT("a scenario's own lines first, none twice the same night, then the places' lines"));
+ }
  // his ordinary replies
  bool bVar=true;FString Was;for(uint32 R=0;R<30;++R){const FString V=Variant(TEXT("array"),Was,R*7u);bVar&=V!=Was&&V.StartsWith(TEXT("array"));Was=V;}
  Check(bVar&&Variant(TEXT("array"),TEXT("array"),0)!=TEXT("array")&&Variant(TEXT("hail"),TEXT("hail"),0)==TEXT("hail"),TEXT("his ordinary reply is never the same words twice running where he has others"));

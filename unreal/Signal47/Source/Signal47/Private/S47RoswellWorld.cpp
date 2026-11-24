@@ -1,4 +1,6 @@
 #include "S47RoswellWorld.h"
+#include "S47AlienPath.h"
+#include "S47AlienPathWorld.h"
 #include "S47FarmSite.h"
 #include "S47RoswellBrain.h"
 #include "S47Freeform.h"
@@ -410,6 +412,32 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  {
  Outcome = TEXT("native query budget");
  if (bPlanningExhausted) return {};
+ // ALIEN-PATH-20261124 (s47.alien.SharedPathing; S47AlienPath.h): the shared way over the grid of the place is offered first: the
+ // whole way round by the doors, where the graph below looks only a local detour far. Every leg of it is still proved by this
+ // body's own physical test (MoveAllowed), so it can go nowhere it could not go before; a way that fails it, or that does not end
+ // where it is going, is dropped and the graph is asked as before, with its query budget as it stood.
+ bool bShared = false;
+ if (!bRoof && S47AlienPath::SharedOn())
+  if (const S47AlienPath::FGrid* Grid = FS47AlienPathWorld::Use(M))
+  {
+   TArray<FVector2D> Way;
+   if (Grid->In(Flat(From)) && Grid->In(Flat(To)) && Grid->Path(Flat(From), Flat(To), Way) && Way.Num() > 0 && FVector2D::Distance(Way.Last(), Flat(To)) < .05)
+   {
+    const int32 QueriesWere = PlanningQueries;
+    bShared = true;
+    FVector2D At = Flat(From);
+    for (const FVector2D& P : Way)
+    {
+     const auto X = Lift(At), Y = Lift(P);
+     if (!X.IsSet() || !Y.IsSet() || !MoveAllowed(X.GetValue(), Y.GetValue())) { bShared = false; break; }
+     At = P;
+    }
+    if (bShared && !bPlanningExhausted) { Method = TEXT("shared"); Route = MoveTemp(Way); }
+    else { bShared = false; PlanningQueries = QueriesWere; bPlanningExhausted = false; }
+   }
+  }
+ if (!bShared)
+ {
  Method = TEXT("graph");
  TArray<FVector2D> Seeds;
  for (const FPoint& P : Candidates((From + To) * .5, M->Web->Area(), bRoof)) Seeds.Add(Flat(P.Pos));
@@ -420,6 +448,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
    const auto X = Lift(A), Y = Lift(B);
    return X.IsSet() && Y.IsSet() && MoveAllowed(X.GetValue(), Y.GetValue());
   });
+ }
  }
  Outcome = bPlanningExhausted ? TEXT("native query budget") : TEXT("no complete graph route");
  if (bPlanningExhausted || Route.IsEmpty()) return {};

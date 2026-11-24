@@ -5,6 +5,9 @@
 #include "S47Web.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "NiagaraEmitter.h"
+#include "NiagaraEmitterHandle.h"
+#include "NiagaraScript.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FxPass, Log, All);
 
@@ -43,6 +46,27 @@ bool S47FxPass::Has(const TCHAR* Path)
 	const bool bHas = S && S->IsValid();
 	Known.Add(Path, bHas);
 	UE_LOG(LogS47FxPass, Display, TEXT("S47: fx pass %s %s"), Path, bHas ? TEXT("present") : TEXT("absent; its owner draws as before"));
+	// D209-TESTFIX: why a system that loads is not valid (NS_S47_Rain and NS_S47_Glow in -game runs of the editor build): its system
+	// scripts' compile state and each enabled emitter's (CPU/GPU, valid, allowed by scalability), as UNiagaraSystem::IsValidInternal reads them
+	if (S && !bHas)
+	{
+		const auto Scr = [](const UNiagaraScript* X) -> FString
+		{
+			if (!X) return TEXT("none");
+			return X->IsScriptCompilationPending(false) ? TEXT("pending") : X->DidScriptCompilationSucceed(false) ? TEXT("ok") : TEXT("not compiled");
+		};
+		FString Em;
+		for (const FNiagaraEmitterHandle& H : S->GetEmitterHandles())
+		{
+			const FVersionedNiagaraEmitterData* D = H.GetEmitterData();
+			Em += FString::Printf(TEXT(" [%s %s%s]"), *H.GetName().ToString(), !H.GetIsEnabled() ? TEXT("disabled") : !D ? TEXT("no data")
+				: D->SimTarget == ENiagaraSimTarget::GPUComputeSim ? TEXT("gpu") : TEXT("cpu"),
+				H.GetIsEnabled() && D ? (D->IsValid() ? TEXT(" valid") : D->IsAllowedByScalability() ? TEXT(" INVALID") : TEXT(" invalid, cut by scalability")) : TEXT(""));
+		}
+		UE_LOG(LogS47FxPass, Warning, TEXT("S47: fx pass %s invalid: system spawn %s, update %s, %d emitters:%s"), Path,
+			*Scr(S->GetSystemSpawnScript()), *Scr(S->GetSystemUpdateScript()), S->GetEmitterHandles().Num(), *Em);
+	}
+	else if (!S) UE_LOG(LogS47FxPass, Warning, TEXT("S47: fx pass %s did not load"), Path);
 	return bHas;
 }
 
@@ -151,13 +175,18 @@ S47FxPass::FRain S47FxPass::RainRates(double RainK, ETier T)
 	return R;
 }
 
-S47FxPass::FParams S47FxPass::RainFrame(const FRain& R, const FVector& WindCmS, double Lit)
+S47FxPass::FParams S47FxPass::RainFrame(const FRain& R, const FVector& WindCmS, double Lit, double Fade)
 {
 	using namespace SFP;
 	// Lit: how much light there is to catch (the night is dark; a flash or the headlights make it show)
-	const float A = float(FMath::Clamp(.18 + .5 * Lit, .18, .7));
+	const float A = float(FMath::Clamp(.18 + .5 * Lit, .18, .7) * FMath::Clamp(Fade, 0.0, 1.0));
 	return { F(TEXT("User.Rate"), R.Cpu), F(TEXT("User.RateGPU"), R.Gpu), F(TEXT("User.Splash"), R.Splash),
 		V3(TEXT("User.Wind"), WindCmS.GetClampedToMaxSize(900)), Col(TEXT("User.Tint"), FLinearColor(.55f, .6f, .7f, A)) };
+}
+
+S47FxPass::FParams S47FxPass::RainBox(const FVector& ExtentCm)
+{
+	return { SFP::V3(TEXT("User.Extent"), FVector(FMath::Clamp(ExtentCm.X, 50.0, 3000.0), FMath::Clamp(ExtentCm.Y, 50.0, 3000.0), FMath::Clamp(ExtentCm.Z, 200.0, 2000.0))) };
 }
 
 // ---------- the glow, the beam, the rift ----------
@@ -292,6 +321,9 @@ bool S47FxPass::SelfTest(TArray<FString>& Lines)
 	Check(RL.Gpu == 0 && RM.Gpu == 0 && RH.Cpu == 0 && RL.Cpu < RM.Cpu && RM.Cpu < RH.Gpu && RL.Splash < RH.Splash,
 		TEXT("Low and Medium rain on the CPU, High on the GPU, more of it at each step"));
 	Check(Fits(Rain, RainFrame(RH, FVector(5000, 0, 0), 1)) && Get(RainFrame(RH, FVector(5000, 0, 0), 1), TEXT("User.Wind")).X <= 900.001, TEXT("the rain writes only NS_S47_Rain's parameters, wind bounded"));
+	Check(Fits(Rain, RainBox(FVector(1e5, 10, 1400))) && Get(RainBox(FVector(1e5, 10, 1400)), TEXT("User.Extent")).X == 3000 && Get(RainBox(FVector(1e5, 10, 1400)), TEXT("User.Extent")).Y == 50
+		&& Get(RainFrame(RH, FVector::ZeroVector, 1, 0), TEXT("User.Tint")).W == 0 && Get(RainFrame(RH, FVector::ZeroVector, 1), TEXT("User.Tint")).W == Get(RainFrame(RH, FVector::ZeroVector, 1, 1), TEXT("User.Tint")).W,
+		TEXT("RAIN-INDOOR: the rain's box is its own parameter, bounded; a fade of 0 hides the streaks, none leaves the tint as it was"));
 	// the glow, beam, rift, devil, smoke
 	const FParams G0 = GlowExtra(5, 10, .8, true, true);
 	Check(Fits(Glow, G0) && Get(G0, TEXT("User.Rays")).X == 2 && FMath::IsNearlyEqual(Get(G0, TEXT("User.Motes")).X, 4.0) && Get(G0, TEXT("User.Glint")).X == 0,

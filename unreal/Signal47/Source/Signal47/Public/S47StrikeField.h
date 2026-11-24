@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47Weather.h"
+#include "S47RainCover.h"
 
 class US47Main;
 class AActor;
@@ -147,6 +148,7 @@ private:
 	TArray<FFxSlot> FxPool;
 	TWeakObjectPtr<UNiagaraComponent> RainFx;
 	double FxT = 0, RainIdle = 0;
+	S47RainCover::FState RainCover; // RAIN-INDOOR-20261124: no rain under a roof, faded out indoors
 	bool bExposing = false;
 	TWeakObjectPtr<UMaterialInstanceDynamic> BoltMat, GlassMat, BurnMat, PostMat;
 	// the ground's marks

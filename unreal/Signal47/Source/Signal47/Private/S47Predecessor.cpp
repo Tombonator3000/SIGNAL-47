@@ -1,6 +1,7 @@
 #include "S47Predecessor.h"
 #include "S47WalkieNoise.h"
 #include "S47DalePlaces.h"
+#include "S47ScenLive.h"
 #include "S47SaroKnows.h"
 #include "S47Balloon.h"
 #include "S47Album.h"
@@ -828,6 +829,12 @@ FString FS47Predecessor::ServiceBand()
  if(bFirst)Hear(WagonId);
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: wagon 23's carrier on the walkie's service band, %.0f m, to the %s%s"),CarrierDist,Ways[Way],bFirst?TEXT(", first time"):TEXT(""));
  return FString::Printf(TEXT("An open carrier on the service band, nobody on it. Strongest toward the %s.%s"),Ways[Way],bFirst?TEXT(" Somebody's set, keyed open and left."):TEXT(""));
+}
+bool FS47Predecessor::WagonOpenAt(double& OutX,double& OutZ) const
+{
+ if(!Live()||!RadioOn()||bLeft||!(Seen.Contains(WagonId)||HeardOf.Contains(WagonId)))return false;
+ OutX=WagonSpot.Parts.IsEmpty()?WagonX:WagonSpot.X;OutZ=WagonSpot.Parts.IsEmpty()?WagonZ:WagonSpot.Z;
+ return true;
 }
 void FS47Predecessor::StepWarnings()
 {
@@ -2176,6 +2183,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
  OK=S47DaleLights::SelfTest(Lines)&&OK; // DALE-ORBHINT-20261124
  OK=S47WalkieNoise::SelfTest(Lines)&&OK; // WALKIE-NOISE-20261124
  OK=S47DalePlaces::SelfTest(Lines)&&OK; // DALE-PLACES-20261124
+ OK=S47ScenLive::SelfTest(Lines)&&OK; // DALE-SCEN-20261125
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s predecessor: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  // The line: the outside only. Nothing from Story's far side, in any paper or any mouth.
  static const TCHAR* const Far[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("vega"),TEXT("silhouette"),TEXT("cable"),TEXT("the cut"),TEXT("sight line"),TEXT("closing point"),TEXT("kinski"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("taken"),TEXT("photograph of"),TEXT("8.15"),TEXT("old road"),TEXT("the event"),TEXT("chevy"),TEXT("chevrolet"),TEXT("winnebago"),TEXT("cadillac"),TEXT("pepsi"),TEXT("tyre"),TEXT("windscreen"),TEXT("grey"),TEXT("programme")};
