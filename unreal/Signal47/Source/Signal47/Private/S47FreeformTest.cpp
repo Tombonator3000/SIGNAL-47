@@ -38,6 +38,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/FileHelper.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
@@ -439,7 +440,8 @@ void FS47FreeformTest::Step(double Dt)
  }
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest")))
  {
-  if(Age>120){Finish(false,TEXT("bounded four-antenna service timeout"));return;}
+  if(Age>180){Finish(false,TEXT("bounded four-antenna service timeout"));return;} // (QUICK-REPAIR-20261124: and the one-go repair after them)
+  static bool bQuickAfter=false; // QUICK-REPAIR-20261124: the four trials walk the stepwise flow (s47.loop.QuickRepair 0); the one-go repair follows if it was on
   if(!F.Field||!M->Player||!M->World)return;auto& W=*F.Field;
   auto Click=[&](const FString& Label)
   {
@@ -460,6 +462,7 @@ void FS47FreeformTest::Step(double Dt)
    if(Age<3)return;
    if(!Check(M->Flow->bDevRun&&M->World->Area==TEXT("saro"),TEXT("isolated SARO service fixture")))return;
    F.Director->Stop();W.AddItem(TEXT("relay"),4);ServiceTrial=0;
+   if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"))){bQuickAfter=Cv->GetInt()!=0;Cv->Set(0,ECVF_SetByCode);}
    // D45-20261110: the work order is issued on the array PC's MAINTENANCE tab
    const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));M->Player->Place(P.X,P.Z+1.1,0);F.Use(TEXT("crtLeft"));Go(9200,.5);return;
   }
@@ -534,7 +537,30 @@ void FS47FreeformTest::Step(double Dt)
     if(!Check(F.CompleteServiceGuide(),TEXT("initial S-03 tutorial archives only after actual repair")))return;
    }
    if(++ServiceTrial<4){Go(9205,.2);return;}
+   if(bQuickAfter){if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair")))Cv->Set(1,ECVF_SetByCode);Go(9300,.2);return;}
    Finish(true,TEXT("Initial tutorial and three ordinary arm repairs, wrong cabinet guards, fitted-part and power-loss recovery, and six disk Continue restores passed."));return;
+  }
+  // QUICK-REPAIR-20261124: S-05 NO DRIVE as in Tom's 0.9.198 night: the line names the part, one E at its cabinet, no panel, the time at
+  // the box, the test by itself, back in service with one drive motor spent and no visit to a terminal
+  if(Stage==9300)
+  {
+   F.Director->Stop();
+   if(!Check(W.TriggerServiceFault(false,TEXT("S-05"),S47ArrayWork::EFault::NoDrive)&&W.ServiceDishId()==TEXT("S-05")&&W.ServiceFaultKind()==S47ArrayWork::EFault::NoDrive,TEXT("QUICK-REPAIR: S-05 NO DRIVE fixture")))return;
+   W.AddItem(TEXT("drive_motor"),1);ServiceRelays=W.InventoryCount(TEXT("drive_motor"));ServiceBefore=W.ServiceCompletions();
+   const FString Line=F.ServiceFaultLine();
+   if(!Check(Line.StartsWith(TEXT("S-05 / NO DRIVE"))&&Line.Contains(TEXT("drive motor"))&&Line.Contains(TEXT("Next: E at its cabinet")),TEXT("QUICK-REPAIR: NOW's line says what, where, the part and the next step: ")+Line))return;
+   Approach(TEXT("field:S-05"));W.Use(TEXT("field:S-05"));
+   if(!Check(W.ServiceStage()==4&&W.QuickWorking()&&!(M->Hud&&M->Hud->ModalWidget().IsValid())&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays,TEXT("QUICK-REPAIR: one E opens the hatch and starts the work, no panel, nothing spent yet")))return;
+   Go(9301,.2);return;
+  }
+  if(Stage==9301)
+  {
+   if(!Check(!(M->Hud&&M->Hud->ModalWidget().IsValid()),TEXT("QUICK-REPAIR: no panel opens during the repair")))return;
+   if(W.ServiceStage()!=9){if(Age>175)Check(false,FString::Printf(TEXT("QUICK-REPAIR: S-05 did not come back (stage %d, working %d)"),W.ServiceStage(),W.QuickWorking()?1:0));return;}
+   const int32 I=W.ServiceDishIndex();
+   if(!Check(I!=INDEX_NONE&&M->Web->DishRemoteAvailable(I)&&F.AvailableDishCount()==27&&W.ServiceCompletions()==ServiceBefore+1&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays-1&&!W.HasArrayFault()&&F.ServiceFaultLine().IsEmpty(),
+    TEXT("QUICK-REPAIR: S-05 reports itself back in service, one drive motor spent, counted once, no terminal visit")))return;
+   Finish(true,TEXT("Initial tutorial and three ordinary arm repairs (stepwise), wrong cabinet guards, fitted-part and power-loss recovery, six disk Continue restores, and the one-go repair at S-05 passed."));return;
   }
   return;
  }

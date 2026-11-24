@@ -1058,7 +1058,10 @@ public:
  FString LandTestNeeds(int32 Line,int32 Test) const;
  void OpenServiceGuide();
  bool StartServiceGuide(bool bSupplyTrip);
- bool CompleteServiceGuide();
+ // QUICK-REPAIR-20261124: bByItself, the passed test signs the open order off where the player is (no desk, no power asked); QuickSignOff
+ // does that when s47.loop.QuickRepair is 1 and the order can be completed (false otherwise: it waits for the desk as before)
+ bool CompleteServiceGuide(bool bByItself=false);
+ bool QuickSignOff();
  bool CanCompleteServiceGuide() const;
  FString ServiceObjective() const;
  bool SelectJob(int32 Index);

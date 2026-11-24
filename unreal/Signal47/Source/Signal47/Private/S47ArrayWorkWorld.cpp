@@ -351,7 +351,9 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
  const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(Wear.Job);if(!B){Wear.Job.Empty();return;}
  const FVector At=CabinetPoint(B->Junction);const bool bHere=Near(At,S47ArrayWork::StepReach+1.5);
  const double D=FMath::Min(Dt,.1);
- const auto Reopen=[this,B,bHere]{if(bHere&&M->UI&&!M->UI->Modal())OpenBranchSteps(*B);};
+ // QUICK-REPAIR-20261124: no panel between the steps; the open box goes on by itself while the hands are there (case Open)
+ const bool bQuick=S47ArrayWork::QuickRepair();
+ const auto Reopen=[this,B,bHere,bQuick]{if(!bQuick&&bHere&&M->UI&&!M->UI->Modal())OpenBranchSteps(*B);};
  const auto Say=[this](const FString& Line){if(Line!=StepSaid){StepSaid=Line;if(M->UI)M->UI->Toast(Line,4);}};
  switch(EStep(Wear.Step))
  {
@@ -359,11 +361,15 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   Wear.JobSeconds+=D;
   if(Wear.JobSeconds>=S47ArrayWork::OpenSeconds){Wear.Step=int32(EStep::Open);Wear.JobSeconds=0;StepSaid.Empty();Change();Reopen();}
   break;
+ case EStep::Open:
+  if(bQuick)QuickBranchNext(*B,bHere);
+  break;
  case EStep::Swapping:
  {
   if(!bHere){Say(FString(B->Title)+TEXT(": the part is half in. Go back to the cabinet to finish."));break;}
   const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(*B,Wear.Swapped);
   Wear.JobSeconds+=D;
+  ToolKnock(D,At,Part); // ARRAY-SOUND-20261124: the hand tools at the box
   if(Wear.JobSeconds>=S47ArrayWork::SwapSeconds(Part))
   {
    Wear.Step=int32(EStep::Open);Wear.JobSeconds=0;StepSaid.Empty();
@@ -395,7 +401,7 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   if((Wear.JobSeconds>1.5&&!bMoving)||Wear.JobSeconds>=S47ArrayWork::TestMaxSeconds)
   {
    // ARRAY-MINI-20261120: the dishes are up; the branch comes into service when it has been peaked at the cabinet
-   if(S47ArrayMini::On())
+   if(S47ArrayMini::On()&&!bQuick) // QUICK-REPAIR-20261124: no peaking; the passed test puts the branch in service
    {
     Wear.Step=int32(EStep::Peaking);Wear.JobSeconds=0;StepSaid.Empty();
     Change(FString(B->Title)+TEXT(": movement test passed. Now peak the dishes at the junction: trim for the strongest signal."));Reopen();
@@ -405,7 +411,7 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   break;
  }
  case EStep::Peaking:
-  if(!S47ArrayMini::On()){const FString Done=Wear.Job;FinishBranch(Done);} // switched off with a job standing there: as before
+  if(!S47ArrayMini::On()||bQuick){const FString Done=Wear.Job;FinishBranch(Done);} // switched off with a job standing there: as before (QUICK-REPAIR: an older save's peaking)
   break;
  default:break;
  }
@@ -444,7 +450,9 @@ void FS47FreeformWorld::StepAlarm(double Dt)
  if(bAtSaro&&!bInside&&Alarm.Ringing.Num()>AlarmTold&&M->UI)
  {
   AlarmTold=Alarm.Ringing.Num();
-  M->UI->Toast(FString::Printf(TEXT("ARRAY ALARM / %s stopped working. The array PC has it."),*Alarm.Ringing.Last()),5);
+  // QUICK-REPAIR-20261124: the line says what it needs and where, so the walk to the PC is not needed
+  const FString Quick=Alarm.Ringing.Last()==ServiceTarget?QuickTaskLine():FString();
+  M->UI->Toast(Quick.IsEmpty()?FString::Printf(TEXT("ARRAY ALARM / %s stopped working. The array PC has it."),*Alarm.Ringing.Last()):TEXT("ARRAY ALARM / ")+Quick,5);
  }
  if(bInside)AlarmTold=Alarm.Ringing.Num(); // heard: no line for these when stepping out
 }
@@ -527,9 +535,12 @@ void FS47FreeformWorld::StepArrayWork(double Dt)
  StepAlarm(Dt);
  StepSabotage(Dt);
  StepJudder(Dt);
+ StepQuick(Dt); // QUICK-REPAIR-20261124 (S47ArrayQuick.cpp)
+ StepArraySound(Dt); // ARRAY-SOUND-20261124
 }
 void FS47FreeformWorld::HideArrayWork()
 {
+ StopArrayVoices(.2f);bQuickWork=false;
  for(const auto& Sp:SabSparks)if(UNiagaraComponent* C=Sp.Get())C->DeactivateImmediate();
  if(UNiagaraComponent* C=SabSmoke.Get())C->DeactivateImmediate();SmokeLeft=ShowerLeft=0;
  if(AlarmBeacon)AlarmBeacon.SetVisible(false);if(UPointLightComponent* L=AlarmLight.Get())L->SetVisibility(false);
@@ -551,6 +562,7 @@ void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
 void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
 {
  Mini.Reset();MiniFor=0;bMiniSpliced=false; // ARRAY-MINI-20261120: a job in hand is not saved
+ bQuickWork=false;QuickSaid.Empty(); // QUICK-REPAIR-20261124: nor the work at a dish's cabinet (its part is still in the pouch)
  ServiceKind=MendedKind=EArrayFault::None;bSabotaged=false;SabTrace=SabDay=0;PreAz=PreEl=0;Repaired.Reset();Alarm=S47ArrayWork::FAlarm();bAlarmBase=false;AlarmBeepIn=0;AlarmTold=0;StepSaid.Empty();
  if(!O)return;
  ServiceKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("serviceKind")));MendedKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("mendedKind")));

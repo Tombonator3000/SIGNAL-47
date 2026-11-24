@@ -19,6 +19,7 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
+#include "HAL/IConsoleManager.h"
 
 bool FS47FreeformJourneyTest::Check(bool Good,const FString& Text)
 {
@@ -69,6 +70,7 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(!bInit)
  {
   bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest"))){bDone=true;return;}
+  if(IConsoleVariable* Q=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair")))Q->Set(0,ECVF_SetByCode); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (E opens, E fits, E tests); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
   FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary profile required"));return;}

@@ -1513,7 +1513,7 @@ FString FS47FreeformWorld::BranchNeeds(const FS47ArrayWear::FBranch& B) const
 void FS47FreeformWorld::OpenBranch(const FString& BranchId)
 {
  const auto* B=FS47ArrayWear::Branch(BranchId);if(!Ready()||!B||!M->UI||Wear.IsRestored(BranchId))return;
- if(S47ArrayWork::Steps()){OpenBranchSteps(*B);return;} // ARRAY-WORK-20261120: the job in steps at the cabinet
+ if(S47ArrayWork::Steps()){if(!QuickBranchUse(*B))OpenBranchSteps(*B);return;} // ARRAY-WORK-20261120: the job in steps at the cabinet (QUICK-REPAIR-20261124: in one go, no panel)
  TArray<S47Kit::FW> R;R.Add(S47Kit::Banner(TEXT("BRANCH STATUS"),FString::Printf(TEXT("%d antenna%s out of service"),B->Dishes.Num(),B->Dishes.Num()==1?TEXT(""):TEXT("s")),B->Fault,TEXT("FAULT"),-1));
  for(const auto& N:B->Needs)
  {
@@ -1734,7 +1734,8 @@ bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& Reques
  if(ServiceKind!=EK::None){Change(S47ArrayWork::Alarm()?FString():FString::Printf(TEXT("%s has stopped working. ARRAY (left PC) lists it; the dish itself shows what failed."),*Target));return true;}
  Change(TEXT("ARRAY (left PC): Select S-03 to diagnose its failed remote link, or inspect the S-03 CABLE JUNCTION cabinet beside the antenna. Other antennas remain available."));return true;
 }
-void FS47FreeformWorld::DiagnoseService(){if(Ready()&&Service==1&&ServiceKind!=S47ArrayWork::EFault::None){Service=2;Change(FString::Printf(TEXT("%s does not answer remote: %s on the PC. Go out to it; the dish and its drive cabinet show what failed. Parts go in your pouch at GARAGE RECEIVING."),*ServiceTarget,*DishStatus(ServiceTarget)));return;} // ARRAY-WORK-20261120: the PC does not know the part
+void FS47FreeformWorld::DiagnoseService(){if(Ready()&&Service==1&&S47ArrayWork::QuickRepair()){Service=2;Change(QuickTaskLine());return;} // QUICK-REPAIR-20261124: the part and the next step, plain
+ if(Ready()&&Service==1&&ServiceKind!=S47ArrayWork::EFault::None){Service=2;Change(FString::Printf(TEXT("%s does not answer remote: %s on the PC. Go out to it; the dish and its drive cabinet show what failed. Parts go in your pouch at GARAGE RECEIVING."),*ServiceTarget,*DishStatus(ServiceTarget)));return;} // ARRAY-WORK-20261120: the PC does not know the part
  if(Ready()&&Service==1){Service=2;Change(TEXT("S-03 command relay failed. At the S-03 CABLE JUNCTION cabinet: open the hatch, fit one drive relay, close it and run the movement test. Any relays from stock are in your service pouch."));}}
 FString FS47FreeformWorld::ServiceStatus() const
 {
@@ -1757,6 +1758,7 @@ FString FS47FreeformWorld::ServiceStatus() const
 bool FS47FreeformWorld::ServiceUse()
 {
  if(!Near(InteractionPoint(TEXT("ff:service")),2.6)){Change(TEXT("Approach the S-03 CABLE JUNCTION cabinet beside the antenna. Use the hatch from ground level."));return true;}
+ if(QuickServiceUse())return true; // QUICK-REPAIR-20261124: one E opens the hatch and starts the work (S47ArrayQuick.cpp)
  switch(Service)
  {
   case 0:case 9:Change(ServiceStatus());return true;
@@ -1927,6 +1929,8 @@ FString FS47FreeformWorld::Label(const FString& Id) const
     const FString Reads=S47ArrayWork::Reading(S47ArrayWork::BranchFault(Down->Id));
     if(!Wear.DownJunction(Id.Mid(6)))return FString::Printf(TEXT("%s / %s / %s junction at %s"),*Id.Mid(6),*Reads,Down->Title,Down->Junction);
     const bool bMine=Wear.Job==Down->Id;
+    // QUICK-REPAIR-20261124: E does the whole job; the label says whether the parts are there, and how far it is
+    if(S47ArrayWork::QuickRepair()&&S47ArrayWork::Steps())return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),bMine?*BranchWorkLine(*Down):BranchNeeds(*Down).IsEmpty()?TEXT("repair the branch (parts in your pouch)"):*(TEXT("needs ")+BranchNeeds(*Down)));
     return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),!bMine?TEXT("open the junction box"):Wear.Step==2?TEXT("box open: swap the parts"):Wear.Step==5?TEXT("test running"):Wear.Step==6?TEXT("peak the dishes"):TEXT("work in hand"));
    }
    return Wear.DownJunction(Id.Mid(6))?FString::Printf(TEXT("%s JUNCTION / %s / OUT OF SERVICE"),Down->Title,*Id.Mid(6)):FString::Printf(TEXT("%s / OUT OF SERVICE / %s junction at %s"),*Id.Mid(6),Down->Title,Down->Junction);
@@ -1936,6 +1940,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  if(Id==TEXT("ff:service")||Id==TEXT("obs:service")||Id==TEXT("field:")+ServiceTarget)
  {
   if(Service>=6&&Service<=8&&M->Freeform->PowerFault()&&!HasBackupPower())return ServiceWords(TEXT("S-03 NO POWER / restore feeder or generator"));
+  if(const FString Quick=QuickLabel();!Quick.IsEmpty())return Quick; // QUICK-REPAIR-20261124
   // ARRAY-WORK-20261120: the new kinds by how they read, then by the part once the hatch is open
   if(ServiceKind!=S47ArrayWork::EFault::None&&HasArrayFault())
   {
@@ -2026,7 +2031,7 @@ void FS47FreeformWorld::Step(double Dt)
   const int32 I=ServiceDishIndex();if(I>=0){const double Target=ServiceAz+(Service==7?5.:0.);
    const bool On=FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(I),Target))<=.1&&FMath::Abs(M->Web->DishEl(I)-ServiceEl)<=.1;
    Settle=On?Settle+FMath::Min(Dt,.1):0;
-   if(Settle>=1){Settle=0;if(Service==7){Service=8;M->Web->PointDish(I,ServiceAz,ServiceEl,2.2,true);}else{Service=9;ServiceTests=FMath::Min(1000000,ServiceTests+1);M->Web->SetDishRemoteAvailable(I,true);ServiceMended();M->Freeform->RecordEvidence(TEXT("service-")+ServiceTarget.ToLower().Replace(TEXT("-"),TEXT("")),ServiceWords(TEXT("S-03 replacement relay passed local five-degree out-and-back test. Remote pointing restored.")));Change(FString(M->Freeform->ActiveServiceGuide()==1?TEXT("ARRAY (left PC) / MAINTENANCE: Local test passed and REMOTE is back. Sign off the work order there."):TEXT("TRACKING (right PC): S-03 local test passed and REMOTE is restored. Resume the selected observation."))+FString::Printf(TEXT(" ARRAY %d/27."),M->Freeform->ArrayUpCount()));}} // D45-20261110: a relay fix moves the count too
+   if(Settle>=1){Settle=0;if(Service==7){Service=8;M->Web->PointDish(I,ServiceAz,ServiceEl,2.2,true);}else{Service=9;ServiceTests=FMath::Min(1000000,ServiceTests+1);M->Web->SetDishRemoteAvailable(I,true);ServiceMended();M->Freeform->RecordEvidence(TEXT("service-")+ServiceTarget.ToLower().Replace(TEXT("-"),TEXT("")),ServiceWords(TEXT("S-03 replacement relay passed local five-degree out-and-back test. Remote pointing restored.")));if(!QuickBackInService())Change(FString(M->Freeform->ActiveServiceGuide()==1?TEXT("ARRAY (left PC) / MAINTENANCE: Local test passed and REMOTE is back. Sign off the work order there."):TEXT("TRACKING (right PC): S-03 local test passed and REMOTE is restored. Resume the selected observation."))+FString::Printf(TEXT(" ARRAY %d/27."),M->Freeform->ArrayUpCount()));}} // D45-20261110: a relay fix moves the count too
   }
  }
  if(!Wear.Job.IsEmpty()&&!S47ArrayWork::Steps())

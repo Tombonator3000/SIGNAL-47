@@ -4,6 +4,7 @@
 #include "S47Audio.h"
 #include "HAL/IConsoleManager.h"
 #include "S47SoundExport.h"
+#include "S47ArrayMini.h"
 
 // ARRAY-WORK-20261120: see the header.
 namespace S47ArrayWorkLocal
@@ -13,6 +14,8 @@ namespace S47ArrayWorkLocal
  TAutoConsoleVariable<int32> CvArwSteps(TEXT("s47.array.Steps"),1,TEXT("Branch repair: 1 in steps at the junction cabinet (open, swap each part, close, the dishes slew up; about 30 to 60 s, the movement test on mains or the generator); 0 the three-second test as before."));
  TAutoConsoleVariable<int32> CvArwSabotage(TEXT("s47.array.Sabotage"),1,TEXT("Array sabotage: 1 sparks, an arc's crackle, the pilot flickering and a trace at the cabinet that can be photographed; 0 a plain relay fault as before."));
  TAutoConsoleVariable<int32> CvArwAlarm(TEXT("s47.array.Alarm"),1,TEXT("Array alarm: 1 the array PC sounds and blinks when an antenna stops working (heard in the control building, a line on the HUD elsewhere at SARO) until acknowledged there; 0 none."));
+ TAutoConsoleVariable<int32> CvArwQuick(TEXT("s47.loop.QuickRepair"),1,TEXT("QUICK-REPAIR-20261124: 1 an array fault is one line with its part and where; E at the cabinet with the part in the pouch starts the repair at once (time at the box, no panels, no peaking), the test runs by itself and the dish reports itself back in service; 0 the panels, steps, jobs by hand and the sign-off at the array PC as before."));
+ TAutoConsoleVariable<int32> CvArwSound(TEXT("s47.array.Sound"),1,TEXT("ARRAY-SOUND-20261124: 1 the array is heard: a low hum at each working pedestal, a dead one silent, a burnt relay stuttering, the turning dishes where they stand with their contactors, the hand tools at a box during a repair; 0 as before."));
  uint32 ArwMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
  double ArwRoll(uint32 Seed,int32 Day,int32 Serial,uint32 Salt){return double(ArwMix(Seed*2654435761u^uint32(Day)*40503u^uint32(Serial)*2246822519u^Salt)&0xffffff)/double(0x1000000);}
  double ArwWrap(double Az){const double A=FMath::Fmod(Az,360.);return A<0?A+360:A;}
@@ -28,6 +31,53 @@ bool S47ArrayWork::Faults(){return CvArwFaults.GetValueOnGameThread()!=0;}
 bool S47ArrayWork::Steps(){return CvArwSteps.GetValueOnGameThread()!=0;}
 bool S47ArrayWork::Sabotage(){return CvArwSabotage.GetValueOnGameThread()!=0;}
 bool S47ArrayWork::Alarm(){return CvArwAlarm.GetValueOnGameThread()!=0;}
+bool S47ArrayWork::QuickRepair(){return CvArwQuick.GetValueOnGameThread()!=0;}
+bool S47ArrayWork::Sound(){return CvArwSound.GetValueOnGameThread()!=0;}
+
+// ---- QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (see the header) ----
+double S47ArrayWork::QuickSeconds(const FString& Part,bool bTwist){return QuickHatchSeconds+(bTwist?QuickTwistSeconds:0.)+SwapSeconds(Part);}
+FString S47ArrayWork::QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have)
+{
+ if(Dish.IsEmpty())return FString();
+ const FString What=K==EFault::None?FString(TEXT("OFF REMOTE, its command relay failed")):StatusWord(K,bSabotage)+TEXT(", ")+Reading(K);
+ const FString Part=Have>0?FString::Printf(TEXT("It takes a %s; one is in your pouch. Next: E at its cabinet at the foot of %s."),*PartTitle,*Dish)
+  :FString::Printf(TEXT("It takes a %s and your pouch has none. Next: buy one at Caliche and unpack it at GARAGE RECEIVING."),*PartTitle);
+ return FString::Printf(TEXT("%s / %s. %s"),*Dish,*What,*Part);
+}
+FString S47ArrayWork::QuickWorkLine(const FString& Dish,const FString& PartTitle,double Done)
+{
+ return FString::Printf(TEXT("%s / Fitting the %s, %d%%. Stay at its cabinet; it reports back by itself."),*Dish,*PartTitle,FMath::Clamp(FMath::FloorToInt32(100*Done),0,99));
+}
+double S47ArrayWork::PedestalHum(EFault K,double Dist,double T,uint32 Salt)
+{
+ if(!FMath::IsFinite(Dist)||Dist<0||Dist>=HumGone||!FMath::IsFinite(T))return 0;
+ const double Near=Dist<=HumFull?1.:1.-(Dist-HumFull)/(HumGone-HumFull);
+ const uint32 H=ArwMix(Salt^0x48554d31u);
+ switch(K)
+ {
+ case EFault::NoPower:return 0; // the pilot dead, the pedestal dead quiet: the one that is silent among its neighbours
+ case EFault::NoDrive:return Near*.4; // weak, under the stalled drive's grind
+ case EFault::Skewed:
+ {
+  // a burnt relay chattering: the hum cut in and out in fifths of a second, about half of them on
+  const uint32 Slot=uint32(FMath::Max(0.,T*5.));
+  return Near*((ArwMix(Slot*2654435761u^H)%100u)<45u?.9:.04);
+ }
+ default:return Near*(.9+.1*FMath::Sin(T*.6+double(H%628u)/100.)); // a slow waver, each its own
+ }
+}
+const TCHAR* S47ArrayWork::ToolSound(const FString& Part,int32 Beat)
+{
+ static const TCHAR* const Fuse[]={TEXT("tester"),TEXT("pull"),TEXT("tester"),TEXT("push")};
+ static const TCHAR* const Relay[]={TEXT("breaker"),TEXT("clip"),TEXT("pull"),TEXT("push"),TEXT("clack"),TEXT("breaker")};
+ static const TCHAR* const Motor[]={TEXT("ratchet"),TEXT("ratchet"),TEXT("heave"),TEXT("crank"),TEXT("crank"),TEXT("ratchet"),TEXT("ratchet")};
+ static const TCHAR* const Splice[]={TEXT("twist"),TEXT("crimp"),TEXT("twist"),TEXT("crimp")};
+ const int32 B=FMath::Max(0,Beat);
+ if(Part==TEXT("fuse"))return Fuse[B%UE_ARRAY_COUNT(Fuse)];
+ if(Part==TEXT("drive_motor"))return Motor[B%UE_ARRAY_COUNT(Motor)];
+ if(Part==TEXT("splice_kit")||Part.IsEmpty())return Splice[B%UE_ARRAY_COUNT(Splice)];
+ return Relay[B%UE_ARRAY_COUNT(Relay)];
+}
 
 const TCHAR* S47ArrayWork::FaultId(EFault K){return K==EFault::NoDrive?TEXT("nodrive"):K==EFault::NoPower?TEXT("nopower"):K==EFault::Skewed?TEXT("skewed"):TEXT("");}
 S47ArrayWork::EFault S47ArrayWork::FaultFrom(const FString& Id){return Id==TEXT("nodrive")?EFault::NoDrive:Id==TEXT("nopower")?EFault::NoPower:Id==TEXT("skewed")?EFault::Skewed:EFault::None;}
@@ -294,6 +344,36 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
   Down.Remove(TEXT("S-05"));A.Update(Down,Fresh);Down.Add(TEXT("S-05"));const bool bAgain=A.Update(Down,Fresh)&&A.Live();
   FAlarm Old;Old.Load(nullptr);
   C(bQuiet&&bRing&&bSaved&&bAck&&bAgain&&!Old.Live(),TEXT("the alarm: silent for the fifteen worn at the start, rings for a dish that stops, silenced on acknowledge, rings again if it fails again after mending, kept over Save/Continue"));
+ }
+ {
+  // QUICK-REPAIR-20261124: the switch, the work's time, the one line
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"));
+  C(Cv&&(Cv->GetInt()!=0)==QuickRepair(),TEXT("QUICK-REPAIR: s47.loop.QuickRepair exists and is what QuickRepair() reads (1 by default; 0 the panels and steps as before)"));
+  C(FMath::IsNearlyEqual(QuickSeconds(TEXT("drive_motor"),false),QuickHatchSeconds+20.)&&FMath::IsNearlyEqual(QuickSeconds(TEXT("fuse"),true),QuickHatchSeconds+QuickTwistSeconds+6.)&&QuickSeconds(TEXT("relay"),false)>=QuickHatchSeconds+7.-1e-9
+   &&QuickReach>StepReach,TEXT("QUICK-REPAIR: the work at a dish's cabinet is the part's own swap time (drive motor 20 s, fuse 6, relay 7) and the hatch, plus 8 s for a cut feed"));
+  const FString Have=QuickFaultLine(TEXT("S-05"),EFault::NoDrive,false,TEXT("reconditioned drive motor"),1),None=QuickFaultLine(TEXT("S-05"),EFault::NoDrive,false,TEXT("reconditioned drive motor"),0),Old=QuickFaultLine(TEXT("S-07"),EFault::None,false,TEXT("drive relay"),2);
+  C(Have.StartsWith(TEXT("S-05 / NO DRIVE"))&&Have.Contains(TEXT("drive motor"))&&Have.Contains(TEXT("Next: E at its cabinet"))&&!Have.Contains(TEXT("Diagnose"))&&None.Contains(TEXT("none"))&&None.Contains(TEXT("Next: buy one at Caliche"))
+   &&Old.Contains(TEXT("relay"))&&QuickFaultLine(FString(),EFault::NoPower,false,TEXT("fuse"),1).IsEmpty()&&QuickFaultLine(TEXT("S-09"),EFault::Skewed,true,TEXT("drive relay"),1).Contains(TEXT("SABOTAGE?")),
+   TEXT("QUICK-REPAIR: the fault's one line says what, where, the part and whether it is in the pouch, and one next step (no trip to the PC first): ")+Have);
+  C(QuickWorkLine(TEXT("S-05"),TEXT("drive motor"),.4).Contains(TEXT("40%"))&&QuickWorkLine(TEXT("S-05"),TEXT("drive motor"),1.).Contains(TEXT("99%")),TEXT("QUICK-REPAIR: the work in hand shows its progress"));
+ }
+ {
+  // ARRAY-SOUND-20261124: the switch, the pedestals' hum by fault and distance, the tools
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.Sound"));
+  C(Cv&&(Cv->GetInt()!=0)==Sound(),TEXT("ARRAY-SOUND: s47.array.Sound exists and is what Sound() reads (1 by default; 0 as before)"));
+  double OkNear=1,OkFar=0,Dead=0,Weak=0,On=0,Off=0;bool bAllIn=true;
+  for(int32 I=0;I<200;++I)
+  {
+   const double T=I*.05;
+   OkNear=FMath::Min(OkNear,PedestalHum(EFault::None,3,T,7));OkFar=FMath::Max(OkFar,PedestalHum(EFault::None,HumGone,T,7));
+   Dead=FMath::Max(Dead,PedestalHum(EFault::NoPower,1,T,7));Weak=FMath::Max(Weak,PedestalHum(EFault::NoDrive,1,T,7));
+   const double S=PedestalHum(EFault::Skewed,1,T,7);On+=S>.5?1:0;Off+=S<.1?1:0;
+   bAllIn&=PedestalHum(EFault::None,(I%30),T,I)>=0&&PedestalHum(EFault::None,(I%30),T,I)<=1;
+  }
+  C(OkNear>=.8&&OkFar==0&&PedestalHum(EFault::None,16,0,7)<PedestalHum(EFault::None,5,0,7)&&Dead==0&&Weak>0&&Weak<OkNear&&On>40&&Off>40&&bAllIn&&PedestalHum(EFault::None,-1,0,1)==0,
+   FString::Printf(TEXT("ARRAY-SOUND: a working pedestal hums full within %.0f m and is gone at %.0f m; NO POWER dead quiet; NO DRIVE weak; a burnt relay stutters (%.0f on, %.0f off of 200)"),HumFull,HumGone,On,Off));
+  bool bTools=true;for(const TCHAR* Part:{TEXT("fuse"),TEXT("relay"),TEXT("drive_motor"),TEXT("splice_kit"),TEXT("")})for(int32 B=0;B<9;++B){const FString N=ToolSound(Part,B);bTools&=S47ArrayMini::SoundNames().ContainsByPredicate([&N](const TCHAR* X){return N==X;});}
+  C(bTools&&FString(ToolSound(TEXT("drive_motor"),0))==TEXT("ratchet")&&FString(ToolSound(TEXT("fuse"),0))==TEXT("tester")&&FString(MeshWind)==TEXT("array_mesh_wind"),TEXT("ARRAY-SOUND: every knock of the work at a box is one of the hand tools' own sounds; the mesh's wind is a named silent placeholder"));
  }
  {
   // the sounds are made and are not silent
