@@ -30,6 +30,8 @@ namespace S47NpcTalk
 	// The Mesa's hatch (diner:waitress, S47DinerProps): its prompt only while somebody is behind it (S47TownDay::Counter: the waitress
 	// on her shift, the cook pouring through it); Label as it was with the switch off or no day running.
 	SIGNAL47_API FString HatchLabel(const US47Main* M, const FString& Label);
+	// Pure: the hatch's prompt by who is behind the counter (S47TownDay::Counter): "The waitress", "The hatch" (the cook, unseen), none.
+	SIGNAL47_API FString HatchLabelOf(const FString& Behind);
 	// A post's own talk (the gas station's night window) with its person somewhere else by the day: true while the switch is on, a day
 	// runs and Role is not at the post (the window then has nobody behind it).
 	SIGNAL47_API bool AwayFromPost(const FString& Role);

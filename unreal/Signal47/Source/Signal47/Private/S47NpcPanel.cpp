@@ -625,7 +625,7 @@ bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
 		const TArray<FLine> A = Split(TEXT("THE DEPUTY: I'm on my lunch. Anything for a file, bring it by the office this afternoon."));
 		const TArray<FLine> B = Split(TEXT("THE WAITRESS: \"She went in the cafe and came out with the pie.\""));
 		const TArray<FLine> D = Split(TEXT("Reads behind the night window. \"Cold one tonight.\""), TEXT("THE ATTENDANT"));
-		const TArray<FLine> E = Split(TEXT("MESA DINER. Nobody at the counter. The cook leans out through the hatch, pours you a cup from the kitchen pot and goes back to the grill without a word. The counter is the waitress's from about seven at night."));
+		const TArray<FLine> E = Split(FS47Townsfolk::DinerLine(TEXT("cook"), 10));
 		const TArray<FLine> F = Split(TEXT("Locked, with a night window and a bell. Taped inside the glass: SEEN LIGHTS? CALL THE NIGHT LINE."));
 		const TArray<FLine> G = Split(TEXT("A flyer: \"SEEN LIGHTS?\" in red, and under it the number. \"Call any time,\" he says."), TEXT("THE ATTENDANT"));
 		const TArray<FLine> H = Split(TEXT("A card in the frame: \"Back soon\" in ballpoint."));
@@ -635,7 +635,7 @@ bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
 			TEXT("THE WAITRESS: \"...\" is hers, without the quote marks"));
 		Check(D.Num() == 2 && !D[0].bSpoken && D[0].Text == TEXT("Reads behind the night window.") && D[1].bSpoken && D[1].Who == TEXT("THE ATTENDANT") && D[1].Text == TEXT("Cold one tonight."),
 			TEXT("narration with a quoted line: the narration, then the line, said by the panel's speaker"));
-		Check(E.Num() == 1 && !E[0].bSpoken && E[0].Text.Len() > 200, TEXT("the cook's hatch paragraph has nobody speaking: all narration, whole"));
+		Check(E.Num() == 1 && !E[0].bSpoken && E[0].Text.Len() > 150, TEXT("the hatch paragraph (the unseen cook's cup) has nobody speaking: all narration, whole"));
 		Check(F.Num() == 1 && !F[0].bSpoken, TEXT("a sign's words in running narration stay narration"));
 		Check(G.Num() == 3 && !G[0].bSpoken && G[0].Text.Contains(TEXT("\"SEEN LIGHTS?\" in red")) && G[1].bSpoken && G[1].Text == TEXT("Call any time,") && !G[2].bSpoken && G[2].Text == TEXT("he says."),
 			TEXT("a quoted sign is narration, a quoted remark after it is speech, and the narration after that"));
@@ -658,7 +658,7 @@ bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
 			&& DinerTip(0, 0).Label == TEXT("Leave") && DinerTip(0, 0).Cents == 0 && DinerTip(0, 2).Cents == 25,
 			TEXT("the Mesa's quarter reads as what it takes: a quarter, what you have, or a plain leave with no tag"));
 	}
-	Check(SpeakerOf(TEXT("MESA DINER / THE COOK")) == TEXT("THE COOK") && PlaceOf(TEXT("MESA DINER / THE COOK")) == TEXT("MESA DINER") && SpeakerOf(TEXT("MESA DINER")).IsEmpty(),
+	Check(SpeakerOf(TEXT("MESA DINER / THE WAITRESS")) == TEXT("THE WAITRESS") && PlaceOf(TEXT("MESA DINER / THE WAITRESS")) == TEXT("MESA DINER") && SpeakerOf(TEXT("MESA DINER")).IsEmpty(),
 		TEXT("the speaker's name on the left comes from the title"));
 	Check(ChoicePx(1440) >= 32.f, FString::Printf(TEXT("choices at %.1f px on a 1440p TV (at least 32)"), ChoicePx(1440)));
 	// Every page of every talk the town's people have (FS47Predecessor's: the first page and each topic's, with the other topics and
@@ -687,7 +687,7 @@ bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
 		}
 		for (const double Hour : { 9., 14. })
 		{
-			FPanel Pg; Pg.Title = TEXT("MESA DINER / THE COOK"); Pg.Lines = Split(FS47Townsfolk::DinerLine(TEXT("cook"), Hour), TEXT("THE COOK"));
+			FPanel Pg; Pg.Title = TEXT("MESA DINER"); Pg.Lines = Split(FS47Townsfolk::DinerLine(TEXT("cook"), Hour));
 			Pg.Lines.Append(Split(FS47Townsfolk::DinerLine(FString(), Hour)));
 			Pg.Choices.Add({ FString(TEXT("Leave a quarter and go")), nullptr, false });
 			Pages.Add(Pg);

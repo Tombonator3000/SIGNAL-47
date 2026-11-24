@@ -145,6 +145,8 @@ namespace S47TownDay
  // Who is behind the Mesa's counter now: "waitress" (her shift), "cook" (by day, through the hatch), "" nobody (before the kitchen
  // opens, the cook's break): then the coffee machine is cold (FS47Fatigue::AtDiner, FS47Townsfolk::OpenDiner). Not running: "waitress".
  SIGNAL47_API FString Counter();
+ // WAITRESS-BLUE-20261124: the hours the kitchen's cook (never seen) pours through the hatch when the waitress is not at her counter.
+ inline bool KitchenOpen(double Hour) { return Hour >= 6. && Hour < 21.; }
  // Eloy Baca has no body and no plan above: where Routine has him at Hour, "baca" (his porch, his door) or "feed" (noon, in town at
  // the Feed & Seed counter: S47TownUse, S47Visitors::OpenBaca).
  SIGNAL47_API FString EloyAt(double Hour);

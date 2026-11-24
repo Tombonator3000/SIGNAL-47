@@ -576,8 +576,9 @@ const TArray<S47TownDay::FHabit>& S47TownDay::Routine()
   { TEXT("mesa_waitress"), 13, 18, TEXT("home"), TEXT("Her lamp is lit in the afternoon, and her shoes are on the step.") },
   { TEXT("mesa_waitress"), 19, 23, TEXT("diner"), TEXT("She wipes the same stretch of counter whenever nobody is talking to her.") },
   { TEXT("mesa_waitress"), 0, 5, TEXT("diner"), TEXT("She tops up the coffee before you ask, and watches the road.") },
-  { TEXT("cook"), 6, 14, TEXT("diner"), TEXT("The kitchen light is on at six and the smell of grease is out the door by half past.") },
-  { TEXT("cook"), 15, 15.3, TEXT("diner"), TEXT("The cook smokes behind the diner at three, a hand on the wall, for about as long as one cigarette takes.") },
+  // (WAITRESS-BLUE-20261124: the day key "cook" is the waitress in blue, Tom; the cook in the kitchen is never seen)
+  { TEXT("cook"), 6, 14, TEXT("diner"), TEXT("The diner's lights are on at six, and by half past the waitress has the first pot going.") },
+  { TEXT("cook"), 15, 15.3, TEXT("diner"), TEXT("The waitress smokes behind the diner at three, a hand on the wall, for about as long as one cigarette takes.") },
  };
  // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): the same table, Earl's rows as his Night Line from eight has them (the few minutes
  // before eight he is on his way: no row).
@@ -734,9 +735,12 @@ FString S47TownDay::Counter()
  bool bWaitress = true;
  if (!bActive || !Present(TEXT("mesa_waitress"), bWaitress)) return TEXT("waitress");
  if (bWaitress) return TEXT("waitress");
- const FWalker* Cook = Walkers.Find(TEXT("cook"));
- // The cook at the range or the hatch pours through it; out the back on her break, or not in yet, nobody does.
- return Cook && CookPours(Cook->Target, Cook->Arrived, !Cook->Path.IsEmpty(), FS47Townsfolk::AwayNow(TEXT("cook"))) ? TEXT("cook") : TEXT("");
+ // WAITRESS-BLUE-20261124 (Tom: "the lady in blue is the waitress; we have no cook NPC figure"): the day key "cook" is her body (the
+ // Tripo figure in blue). Behind the counter (at the range or the hatch, got there, not away) the counter is hers; elsewhere, in the
+ // kitchen's hours, the cook (never seen) pours through the hatch; outside them nobody does.
+ const FWalker* Day = Walkers.Find(TEXT("cook"));
+ if (Day && CookPours(Day->Target, Day->Arrived, !Day->Path.IsEmpty(), FS47Townsfolk::AwayNow(TEXT("cook")))) return TEXT("waitress");
+ return KitchenOpen(Hour) ? TEXT("cook") : TEXT("");
 }
 void S47TownDay::Reseat() { S47TownDayLocal::MakeGraph(S47TownDayLocal::Graph()); }
 const TArray<S47TownDay::FSpot>& S47TownDay::Spots() { return S47TownDayLocal::Graph().Spots; }

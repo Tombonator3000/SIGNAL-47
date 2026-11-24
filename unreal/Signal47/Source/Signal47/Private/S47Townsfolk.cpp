@@ -669,7 +669,7 @@ void FS47Townsfolk::OpenDiner()
 			const double Hour = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.;
 			if (Behind == TEXT("cook")) Choices.Add(TipChoice());
 			else Choices.Add({ FString(TEXT("Leave")), Close, true });
-			S47NpcPanel::OpenTexts(M->UI, Behind == TEXT("cook") ? TEXT("MESA DINER / THE COOK") : TEXT("MESA DINER"), { Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour) }, MoveTemp(Choices), 800);
+			S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER"), { Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour) }, MoveTemp(Choices), 800);
 			return;
 		}
 		Choices.Add(TipChoice());
@@ -684,7 +684,7 @@ void FS47Townsfolk::OpenDiner()
 		Rows.Add(S47Kit::Paper(Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour)));
 		if (Behind == TEXT("cook")) { const S47NpcPanel::FChoice Tip = TipChoice(); Rows.Add(S47Kit::Button(Tip.Label, Tip.Do)); }
 		else Rows.Add(S47Kit::Button(TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
-		M->UI->Open(S47Kit::Shell(M->UI, Behind == TEXT("cook") ? TEXT("MESA DINER / THE COOK") : TEXT("MESA DINER"), S47Kit::Col(Rows), 800));
+		M->UI->Open(S47Kit::Shell(M->UI, TEXT("MESA DINER"), S47Kit::Col(Rows), 800)); // (WAITRESS-BLUE-20261124: the cook has no figure: narrated, no speaker)
 		return;
 	}
 	Rows.Add(S47Kit::Paper(TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it.")));
@@ -696,7 +696,7 @@ void FS47Townsfolk::OpenDiner()
 
 FString FS47Townsfolk::DinerLine(const FString& Behind, double Hour)
 {
-	if (Behind == TEXT("cook")) return TEXT("MESA DINER. Nobody at the counter. The cook leans out through the hatch, pours you a cup from the kitchen pot and goes back to the grill without a word. The counter is the waitress's from about seven at night.");
+	if (Behind == TEXT("cook")) return TEXT("MESA DINER. Nobody at the counter. The cook leans out through the hatch, pours you a cup from the kitchen pot and goes back to the grill without a word. The waitress is not at her counter just now.");
 	if (Hour < 12) return TEXT("MESA DINER. The chairs are still up on the tables and the coffee machine is cold, the pot upside down on the drainer. Nobody comes out. The kitchen light comes on at six.");
 	return TEXT("MESA DINER. Nobody behind the counter. Cigarette smoke drifts in from the back door: the cook is on a break. What is left in the pot has gone cold.");
 }
@@ -838,7 +838,7 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		const FString Cook = DinerLine(TEXT("cook"), 10), Early = DinerLine(FString(), 5.5), Break = DinerLine(FString(), 15.1);
 		bool bClean = true;
 		for (const FString& L : { Cook, Early, Break }) bClean &= S47Script::LintText(L).IsEmpty() && !L.Contains(TEXT("47"));
-		Check(bClean && Cook != Early && Early != Break && Early.Contains(TEXT("cold")) && Break.Contains(TEXT("cold")) && !Cook.Contains(TEXT("cold")) && Cook.Contains(TEXT("seven at night")),
+		Check(bClean && Cook != Early && Early != Break && Early.Contains(TEXT("cold")) && Break.Contains(TEXT("cold")) && !Cook.Contains(TEXT("cold")) && Cook.Contains(TEXT("hatch")) && !Cook.Contains(TEXT("COOK:")),
 			TEXT("off her shift the counter says who pours (the cook through the hatch) or that nobody does and the coffee is cold"));
 	}
 	// NPC-TALK-20261124 and NPC-PANEL-V2-20261124: the talk box on the walkers' bodies, and the lower-third band's lines and measure

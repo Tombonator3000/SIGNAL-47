@@ -24,7 +24,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47NpcTalk, Log, All);
 namespace S47NpcTalkLocal
 {
 	TAutoConsoleVariable<int32> CVarTalkOnBody(TEXT("s47.npc.TalkOnBody"), 1,
-		TEXT("NPC-TALK: 1 the talk prompt of each of Caliche's people who walk (the deputy, the cook, the attendant, the shop man) is on the body and goes with it (2.5 m); talking holds their walk, they turn to the player and go on after; the Mesa's hatch answers only while someone is behind it; the view turns gently to the speaker while the talk is open. 0 as before (the fixed spots only). Read live."));
+		TEXT("NPC-TALK: 1 the talk prompt of each of Caliche's people who walk (the deputy, the waitress, the attendant, the shop man) is on the body and goes with it (2.5 m); talking holds their walk, they turn to the player and go on after; the Mesa's hatch answers only while someone is behind it; the view turns gently to the speaker while the talk is open. 0 as before (the fixed spots only). Read live."));
 
 	struct FBody
 	{
@@ -63,23 +63,29 @@ namespace S47NpcTalkLocal
 		return TEXT("He stops and turns to you, a cigarette cupped in one hand.");
 	}
 
-	// The cook met anywhere but pouring at the hatch: a word, and she goes on.
-	void OpenCook(US47Main* M)
+	// WAITRESS-BLUE-20261124 (Tom: "the lady in blue is the waitress"): she is behind the counter (the range or the hatch, got there).
+	bool AtCounter()
 	{
-		const bool bIn = S47TownDay::PlaceOf(S47TownDay::SpotNow(TEXT("waitress"))) == TEXT("diner") && !S47TownDay::OnTheWay(TEXT("waitress"));
+		const FString Spot = S47TownDay::SpotNow(TEXT("waitress"));
+		return (Spot == TEXT("diner.range") || Spot == TEXT("diner.kitchen")) && !S47TownDay::OnTheWay(TEXT("waitress"));
+	}
+	// The waitress met away from her counter: a tired, friendly word on the night shift's road, and she goes on.
+	void OpenWaitress(US47Main* M)
+	{
+		const bool bIn = S47TownDay::PlaceOf(S47TownDay::SpotNow(TEXT("waitress"))) == TEXT("diner");
 		TArray<FString> Texts;
 		if (bIn)
 		{
-			Texts.Add(TEXT("She stops with a dish towel over her shoulder and looks at you, then at the door you came in by."));
-			Texts.Add(TEXT("THE COOK: Kitchen's back here, hon. Coffee's out front at the counter."));
+			Texts.Add(TEXT("She stops with the coffee pot in one hand and a rag in the other, and gives you the smile she keeps for the truckers."));
+			Texts.Add(TEXT("THE WAITRESS: Sit anywhere you like, hon. I'll be at the counter in two shakes."));
 		}
 		else
 		{
-			Texts.Add(TEXT("She has a coat on over her apron and her bag on her arm. She stops and waits for you to say it."));
-			Texts.Add(TEXT("THE COOK: I'm off home. The counter's the waitress's till five."));
+			Texts.Add(TEXT("She has a cardigan on over her uniform and her purse on her arm, and she stops under the light to see who it is."));
+			Texts.Add(TEXT("THE WAITRESS: Oh, it's you. My feet are done for the day, hon. The pot's still on if you're headed in."));
 		}
 		const TWeakObjectPtr<US47Main> Wk(M);
-		S47NpcPanel::OpenTexts(M->UI, bIn ? TEXT("MESA DINER / THE COOK") : TEXT("CALICHE / THE COOK"), Texts,
+		S47NpcPanel::OpenTexts(M->UI, bIn ? TEXT("MESA DINER / THE WAITRESS") : TEXT("CALICHE / THE WAITRESS"), Texts,
 			{ { FString(TEXT("Let her go")), [Wk] { if (US47Main* Run = Wk.Get()) if (Run->UI) Run->UI->Close(); }, true } }, 800);
 	}
 
@@ -94,9 +100,9 @@ namespace S47NpcTalkLocal
 		UE_LOG(LogS47NpcTalk, Display, TEXT("S47: npc talk: %s at %s%s"), Mv->Folk, *S47TownDay::SpotNow(Role), S47TownDay::OnTheWay(Role) ? TEXT(" (on the way)") : TEXT(""));
 		if (Role == TEXT("waitress"))
 		{
-			// pouring through the hatch: the hatch's own talk (the coffee and its price as the hatch has them)
-			if (S47TownDay::Counter() == TEXT("cook")) { M->Freeform->Use(TEXT("diner:waitress")); return; }
-			OpenCook(M);
+			// at her counter: the counter's own talk (hers, the coffee and its price as the counter has them)
+			if (AtCounter()) { M->Freeform->Use(TEXT("diner:waitress")); return; }
+			OpenWaitress(M);
 			return;
 		}
 		// the deputy at lunch in his booth: the booth's own talk
@@ -148,6 +154,12 @@ namespace S47NpcTalkLocal
 		for (const S47NpcTalk::FMover& Mv : S47NpcTalk::Movers()) if (Speaker == Mv.Speaker) Role = Mv.Role;
 		if (Speaker == TEXT("EARL")) Role = TEXT("earl");
 		if (Speaker == TEXT("THE WOMAN")) Role = TEXT("radio_woman");
+		// (the lady in blue when she is drawn, else the Mesa's night MetaHuman)
+		if (Speaker == TEXT("THE WAITRESS")) if (const UStaticMeshComponent* Blue = Npcs.Component(TEXT("waitress")); Blue && Blue->GetVisibleFlag())
+		{
+			Out = Blue->GetComponentLocation() + FVector(0, 0, 160);
+			return true;
+		}
 		if (Speaker == TEXT("THE WAITRESS"))
 		{
 			if (!Waitress.IsValid() && !bLookedForWaitress && M->Web && M->Web->GetWorld())
@@ -170,10 +182,11 @@ bool S47NpcTalk::On() { return S47NpcTalkLocal::CVarTalkOnBody.GetValueOnGameThr
 
 const TArray<S47NpcTalk::FMover>& S47NpcTalk::Movers()
 {
-	// (FS47TripoNpcs' "waitress" is the cook's body: the spare waitress figure, S47TownDay's "cook"; the Mesa's waitress stands at her hatch)
+	// (WAITRESS-BLUE-20261124: FS47TripoNpcs' "waitress", the lady in blue, is the waitress; her day is S47TownDay's key "cook" and her
+	// gone-ness FS47Townsfolk's "cook" as the body's own; the cook in the kitchen has no figure, no prompt and no speaker)
 	static const TArray<FMover> T = {
 		{ TEXT("deputy"), TEXT("deputy"), TEXT("The deputy"), TEXT("THE DEPUTY") },
-		{ TEXT("waitress"), TEXT("cook"), TEXT("The cook"), TEXT("THE COOK") },
+		{ TEXT("waitress"), TEXT("cook"), TEXT("The waitress"), TEXT("THE WAITRESS") },
 		{ TEXT("attendant"), TEXT("attendant"), TEXT("The attendant"), TEXT("THE ATTENDANT") },
 		{ TEXT("souvenir_man"), TEXT("souvenir_man"), TEXT("The shop man"), TEXT("THE SHOP MAN") },
 	};
@@ -192,11 +205,17 @@ void S47NpcTalk::BoxAt(const FVector& Feet, double Sit, FVector& OutCentre, FVec
 	OutHalf = FVector(Half, Half, (Top - Bottom) * .5);
 }
 
+FString S47NpcTalk::HatchLabelOf(const FString& Behind)
+{
+	// the waitress behind her counter; the cook (no figure) through the hatch: the hatch itself, its talk narrated; nobody: no prompt
+	return Behind == TEXT("waitress") ? FString(TEXT("The waitress")) : Behind == TEXT("cook") ? FString(TEXT("The hatch")) : FString();
+}
+
 FString S47NpcTalk::HatchLabel(const US47Main* M, const FString& Label)
 {
 	if (!On() || !M || !M->IsFreeform() || !S47TownDay::Active() || Label.IsEmpty()) return Label;
 	const FString Behind = S47TownDay::Counter();
-	return Behind == TEXT("waitress") ? Label : Behind == TEXT("cook") ? FString(TEXT("The cook")) : FString();
+	return HatchLabelOf(Behind);
 }
 
 bool S47NpcTalk::AwayFromPost(const FString& Role)
@@ -291,6 +310,16 @@ bool S47NpcTalk::SelfTest(TArray<FString>& Lines)
 		Check(FVector::Dist2D(Centre, FVector(798000, 205750, 430)) < 1. && Half.X * 2 >= 60 && Half.X * 2 <= 90 && TalkRange >= 2.2 && TalkRange <= 2.8,
 			TEXT("on the way the box is over the feet, a body's width, answering from about 2.5 m"));
 	}
-	Check(Movers().Num() == 4 && UseId(TEXT("deputy")) == TEXT("npc:deputy"), TEXT("the deputy, the cook, the attendant and the shop man each have a body box"));
+	Check(Movers().Num() == 4 && UseId(TEXT("deputy")) == TEXT("npc:deputy"), TEXT("the deputy, the waitress, the attendant and the shop man each have a body box"));
+	// WAITRESS-BLUE-20261124: the lady in blue is the waitress; nothing points a prompt, a label or a speaker at a cook
+	{
+		bool bNoCook = true;
+		for (const FMover& Mv : Movers()) bNoCook &= !FString(Mv.Label).Contains(TEXT("cook")) && !FString(Mv.Speaker).Contains(TEXT("COOK"));
+		const FMover* Blue = Movers().FindByPredicate([](const FMover& Mv) { return FCString::Strcmp(Mv.Role, TEXT("waitress")) == 0; });
+		Check(bNoCook && Blue && FString(Blue->Label) == TEXT("The waitress") && FString(Blue->Speaker) == TEXT("THE WAITRESS")
+			&& HatchLabelOf(TEXT("waitress")) == TEXT("The waitress") && HatchLabelOf(TEXT("cook")) == TEXT("The hatch") && HatchLabelOf(FString()).IsEmpty()
+			&& S47TownDay::KitchenOpen(7) && S47TownDay::KitchenOpen(20.5) && !S47TownDay::KitchenOpen(5.5) && !S47TownDay::KitchenOpen(22),
+			TEXT("the figure in blue is THE WAITRESS (prompt and speaker); the hatch reads The waitress while she is behind it, The hatch for the unseen cook's narrated cup in the kitchen's hours, nothing outside them"));
+	}
 	return bOk;
 }
