@@ -65,6 +65,7 @@
 #include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
 #include "S47PropFix.h" // PROP-FIX-20261124
+#include "S47SaroNoRadio.h" // NO-RADIO-20261125
 #include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
@@ -493,6 +494,8 @@ void AS47HUD::Start()
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
 		S47SelfTestStep(TEXT("S47PropFix::SelfTest"));
 		bOk &= S47PropFix::SelfTest(Lines); // (PROP-FIX-20261124: the west wall's boxes: 0.9.203's clashes found, the fixed placement clean)
+		S47SelfTestStep(TEXT("S47SaroNoRadio::SelfTest"));
+		bOk &= S47SaroNoRadio::SelfTest(Lines); // (NO-RADIO-20261125: no radio at SARO: its notice's words, no prompt or sound for it, the album, the door loop's step 2)
 		S47SelfTestStep(TEXT("S47LandCairn::SelfTest"));
 		bOk &= S47LandCairn::SelfTest(Lines); // (LAND-PLACES-CAIRN-20261114: its turn toward the array, walk box and truck circle, the clear zone, the can's recess, the hooks; with or without the assets)
 		S47SelfTestStep(TEXT("S47LandMine::SelfTest"));

@@ -39,6 +39,11 @@
 // frames south of the cabinets are the album's (FS47RoomDecor: E on a frame hangs a photograph or a poster); they stay.
 //
 // s47.look.PropFix 1 (the default); 0 puts every piece back where it stood in 0.9.203, at once (the calendar and the radio too). -S47PropFixOff: as 0.
+//
+// NO-RADIO-20261125 (Tom 24 Nov: "The radio must of course be removed... the ban on radios"; S47SaroNoRadio.h): with
+// s47.saro.NoRadio 1 (the default, whatever s47.look.PropFix says) the radio's node (room.objs.radio: the KELVORA set and the
+// export's old set under it) is hidden with no collision, its RECEIVE ONLY card is down, and a printed RADIO QUIET ZONE notice of
+// the station hangs on the wall where the card was, over the bare cabinet top (25 x 16.5 cm, under the calendar). 0: as before.
 #include "S47PropFix.h"
 
 #include "S47Canvas.h"
@@ -46,6 +51,7 @@
 #include "S47Props.h"
 #include "S47SaroClip.h"
 #include "S47SaroLegacyCleanup.h"
+#include "S47SaroNoRadio.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -177,8 +183,12 @@ namespace S47PropFixLocal
   TWeakObjectPtr<AS47Web> Web;
   double Retry = 0;
   int32 Seq = 0, Tries = 0, Said = -1;
-  bool bWas = true;
+  bool bWas = true, bNoRadioWas = true;
   bool bPoster = false, bCarton = false, bPapers = false, bStack = false, bSheet = false, bNote = false, bNoteTried = false, bCalendar = false, bRadio = false;
+  bool bGone = false, bNotice = false, bNoticeTried = false; // NO-RADIO-20261125: the radio's node hidden, the station's notice up
+  TArray<TWeakObjectPtr<UPrimitiveComponent>> GoneParts; TArray<ECollisionEnabled::Type> GoneWas;
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> Notice;
+  TWeakObjectPtr<UTexture2D> NoticeTex;
   TWeakObjectPtr<UStaticMeshComponent> CalendarBlade, RadioSet;
   FVector CalendarWas = FVector::ZeroVector; FTransform RadioWas;
   FVector PosterWas = FVector::ZeroVector, LabelWas = FVector::ZeroVector;
@@ -369,6 +379,103 @@ namespace S47PropFixLocal
   return true;
  }
 
+ // NO-RADIO-20261125: the station's printed notice (S47SaroNoRadio::NoticeLines): a red band, the rule in a condensed face, the office.
+ UTexture2D* NoticeTexture()
+ {
+  constexpr int32 Wd = 512, Ht = 338;
+  const TArray<FString>& L = S47SaroNoRadio::NoticeLines();
+  if (L.Num() != 6) return nullptr;
+  FS47Canvas G(Wd, Ht);
+  G.SetFill(0xeeeadf); G.FillRect(0, 0, Wd, Ht);
+  G.SetFill(0xa3211b); G.FillRect(14, 14, Wd - 28, 74);
+  G.SetStroke(0x2a2724, 1); G.LineWidth = 3; G.StrokeRect(8, 8, Wd - 16, Ht - 16);
+  G.TextAlign = FS47Canvas::EAlign::Center;
+  G.SetFill(0xf4f0e6); G.SetFont(TEXT("Oswald-Medium.ttf"), 52); bool bText = G.FillText(L[0], Wd * .5, 70, Wd - 60);
+  G.SetFill(0x1f1d1a); G.SetFont(TEXT("Oswald-Regular.ttf"), 31);
+  bText &= G.FillText(L[1], Wd * .5, 134, Wd - 50);
+  bText &= G.FillText(L[2], Wd * .5, 172, Wd - 50);
+  bText &= G.FillText(L[3], Wd * .5, 210, Wd - 50);
+  G.SetFont(TEXT("Oswald-Medium.ttf"), 34); bText &= G.FillText(L[4], Wd * .5, 262, Wd - 50);
+  G.SetFill(0x4a4640); G.SetFont(TEXT("Oswald-Regular.ttf"), 19); bText &= G.FillText(L[5], Wd * .5, 308, Wd - 60);
+  if (!bText || G.Px.Num() != Wd * Ht) return nullptr;
+  UTexture2D* Tex = UTexture2D::CreateTransient(Wd, Ht, PF_B8G8R8A8);
+  if (!Tex) return nullptr;
+  Tex->SRGB = true; Tex->Filter = TF_Bilinear;
+  void* Data = Tex->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+  FMemory::Memcpy(Data, G.Px.GetData(), G.Px.Num() * sizeof(FColor));
+  Tex->GetPlatformData()->Mips[0].BulkData.Unlock();
+  Tex->UpdateResource();
+  return Tex;
+ }
+ // Where the radio's card was, on the paint of the west wall (x -5.993) between the tape shelf's end (z -1.56) and the keepsake
+ // shelf (from -1.2): its middle under the calendar's (z -1.38), 25 x 16.5 cm, y 1.5375..1.7025 (the calendar from 1.83 with the
+ // fix, the cabinets' top at 1.32 with nothing on it now). Four pins of tape at its corners.
+ const FVector NoticeMiddle(-5.9915, 1.62, -1.38);
+ constexpr double NoticeWide = .25, NoticeTall = .165;
+ bool Notice(FState& S, AS47Web* W, bool bOn)
+ {
+  if (bOn && !Any(S.Notice) && !S.bNoticeTried)
+  {
+   S.bNoticeTried = true;
+   const FVector Normal(1, 0, 0), Right(0, 0, -1);
+   UTexture2D* Tex = NoticeTexture();
+   UMaterialInstanceDynamic* Mat = Tex ? Paint(W, 0xe6e6e6, .85f) : nullptr;
+   if (Mat)
+   {
+    S.NoticeTex = Tex;
+    Mat->SetScalarParameterValue(TEXT("UseMap"), 1); Mat->SetScalarParameterValue(TEXT("MapIsLinear"), 0); Mat->SetTextureParameterValue(TEXT("Map"), Tex);
+    Mat->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0)); Mat->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, 1, 0, 0));
+    const FQuat Q = FRotationMatrix::MakeFromXZ(S47Three::DirToUE(Right), S47Three::DirToUE(Normal)).ToQuat();
+    // the engine plane is 1 m: its scale is the card's size in metres (x along the text, y down the card)
+    if (UStaticMeshComponent* C = Put(W, TEXT("RadioQuietNotice"), TEXT("/Engine/BasicShapes/Plane.Plane"), FTransform(Q, S47Three::ToUE(NoticeMiddle), FVector(NoticeWide, NoticeTall, 1)), Mat))
+    {
+     C->SetCastShadow(false); S.Notice.Add(C);
+     for (const double Up : { -1., 1. }) for (const double Side : { -1., 1. })
+      if (UStaticMeshComponent* T = Cube(W, TEXT("RadioQuietNoticeTape"), NoticeMiddle + FVector(.0006, Up * (NoticeTall * .5 - .008), Side * (NoticeWide * .5 - .012)), FVector(.0006, .016, .03), 0xd9c9a0, .9f))
+      { T->SetCastShadow(false); S.Notice.Add(T); }
+    }
+   }
+   else S.Why = TEXT("the radio quiet notice could not be printed here (no font renderer); no notice");
+  }
+  Show(S.Notice, bOn);
+  return true;
+ }
+ // The radio's node (S47RetroProps: Kelvora_SaroRadio and the export's old set, already hidden, under room.objs.radio) out of the
+ // room and out of the use ray's reach, and back with its collision as it was.
+ bool Gone(FState& S, AS47Web* W, bool bOn)
+ {
+  const int32 Node = W->Handle(TEXT("room.objs.radio"));
+  const FS47WebNode* N = W->Node(Node);
+  if (!N) { S.Why = TEXT("the radio's node (room.objs.radio) is not in this export"); return false; }
+  if (bOn && S.GoneParts.Num() == 0)
+  {
+   W->ObjAt(Node).Traverse([&S](FS47Obj O)
+   {
+    if (const FS47WebNode* Part = O.W->Node(O.I))
+     if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Part->Comp.Get())) { S.GoneParts.Add(P); S.GoneWas.Add(P->GetCollisionEnabled()); }
+   });
+   // the KELVORA set comes a little after the room (S47RetroProps): wait for it, so it is not left standing
+   bool bSet = false;
+   for (const auto& P : S.GoneParts) bSet |= P.IsValid() && P->GetName() == TEXT("Kelvora_SaroRadio");
+   // (a build without the KELVORA assets has only the export's old set there: after a few tries that is hidden on its own)
+   if (!bSet && S.Tries < 6) { S.GoneParts.Reset(); S.GoneWas.Reset(); S.Why = TEXT("waiting for the radio set (Kelvora_SaroRadio under room.objs.radio) to hide it"); return false; }
+  }
+  W->SetVisible(Node, !bOn);
+  for (int32 K = 0; K < S.GoneParts.Num(); ++K)
+   if (UPrimitiveComponent* P = S.GoneParts[K].Get()) P->SetCollisionEnabled(bOn ? ECollisionEnabled::NoCollision : S.GoneWas[K]);
+  if (!bOn) { S.GoneParts.Reset(); S.GoneWas.Reset(); }
+  else
+  {
+   // the live check: nothing of it left to hit or see, and what stands in for it in the door loop (the rack's monitor) is there
+   int32 Hit = 0, Shown = 0;
+   for (const auto& P : S.GoneParts) if (const UPrimitiveComponent* C = P.Get()) { Hit += C->GetCollisionEnabled() != ECollisionEnabled::NoCollision; Shown += C->IsVisible() && !C->bHiddenInGame; }
+   const bool bRack = W->Obj(TEXT("room.objs.rack")).IsValid();
+   UE_LOG(LogS47PropFix, Display, TEXT("S47: no radio %s: room.objs.radio hidden, %d parts, %d with collision, %d drawn; the door loop's stand-in (room.objs.rack) %s"),
+    Hit == 0 && Shown == 0 && bRack ? TEXT("OK") : TEXT("FAIL"), S.GoneParts.Num(), Hit, Shown, bRack ? TEXT("found") : TEXT("missing"));
+  }
+  return true;
+ }
+
  // PROP-FIX-R2-20261125: the control room's calendar blade (the wing's furnishing makes it, a little after the room) to the free
  // strip of the wall and back.
  bool Calendar(FState& S, AS47Web* W, bool bOn)
@@ -426,22 +533,26 @@ namespace S47PropFixLocal
   Turn(S.bPapers, S.bCarton, [&](bool b) { return Relocate(S, W, TEXT("carton-papers"), PapersBox, FVector(0, 0, CartonShift), b, 2, 40); });
   Turn(S.bStack, S.bCarton, [&](bool b) { return Stack(S, W, b); });
   Turn(S.bSheet, bWant, [&](bool b) { return Sheet(S, W, b); });
-  Turn(S.bNote, bWant, [&](bool b) { return Note(S, W, b); });
+  const bool bNoRadio = S47SaroNoRadio::On();
+  Turn(S.bNote, bWant && !bNoRadio, [&](bool b) { return Note(S, W, b); });
+  Turn(S.bGone, bNoRadio, [&](bool b) { return Gone(S, W, b); });
+  Turn(S.bNotice, bNoRadio, [&](bool b) { return Notice(S, W, b); });
   Turn(S.bCalendar, bWant, [&](bool b) { return Calendar(S, W, b); });
   Turn(S.bRadio, bWant, [&](bool b) { return Radio(S, W, b); });
   ++S.Tries;
-  const int32 Now = int32(S.bPoster) | int32(S.bCarton) << 1 | int32(S.bPapers) << 2 | int32(S.bStack) << 3 | int32(S.bSheet) << 4 | int32(S.bNote) << 5 | (S.Why.IsEmpty() ? 0 : 64) | (bWant ? 128 : 0) | int32(S.bCalendar) << 8 | int32(S.bRadio) << 9;
+  const int32 Now = int32(S.bPoster) | int32(S.bCarton) << 1 | int32(S.bPapers) << 2 | int32(S.bStack) << 3 | int32(S.bSheet) << 4 | int32(S.bNote) << 5 | (S.Why.IsEmpty() ? 0 : 64) | (bWant ? 128 : 0) | int32(S.bCalendar) << 8 | int32(S.bRadio) << 9 | int32(S.bGone) << 10 | int32(S.bNotice) << 11;
   if (Now != S.Said && (S.Why.IsEmpty() || S.Tries == 1 || S.Tries == 12))
   {
    S.Said = Now;
-   UE_LOG(LogS47PropFix, Display, TEXT("S47: prop fix %s: poster %d, carton %d, its papers %d, pail's stack %d, console printout %d, radio card %d, calendar %d, radio turned %d%s%s"), bWant ? TEXT("on") : TEXT("off"),
-    S.bPoster, S.bCarton, S.bPapers, S.bStack, S.bSheet, S.bNote, S.bCalendar, S.bRadio, S.Why.IsEmpty() ? TEXT("") : TEXT("; not yet: "), *S.Why);
+   UE_LOG(LogS47PropFix, Display, TEXT("S47: prop fix %s: poster %d, carton %d, its papers %d, pail's stack %d, console printout %d, radio card %d, calendar %d, radio turned %d, radio gone %d, quiet notice %d%s%s"), bWant ? TEXT("on") : TEXT("off"),
+    S.bPoster, S.bCarton, S.bPapers, S.bStack, S.bSheet, S.bNote, S.bCalendar, S.bRadio, S.bGone, S.bNotice, S.Why.IsEmpty() ? TEXT("") : TEXT("; not yet: "), *S.Why);
   }
  }
  bool Wanted(const FState& S, bool bWant)
  {
   const bool bLived = LivedThere();
-  return S.bPoster == bWant && S.bCarton == (bWant && bLived) && S.bPapers == S.bCarton && S.bStack == S.bCarton && S.bSheet == bWant && S.bNote == bWant && S.bCalendar == bWant && S.bRadio == bWant;
+  return S.bPoster == bWant && S.bCarton == (bWant && bLived) && S.bPapers == S.bCarton && S.bStack == S.bCarton && S.bSheet == bWant && S.bNote == (bWant && !S47SaroNoRadio::On()) && S.bCalendar == bWant && S.bRadio == bWant
+   && S.bGone == S47SaroNoRadio::On() && S.bNotice == S47SaroNoRadio::On();
  }
 }
 
@@ -464,6 +575,7 @@ void S47PropFix::Update(US47Main* M, double Dt)
  S.Retry -= Dt;
  // at once when the switch is thrown; once a second while something waits (the props, a mesh still compiling), then seldom
  if (bWant != S.bWas) { S.bWas = bWant; S.Retry = 0; S.Tries = 0; }
+ if (S47SaroNoRadio::On() != S.bNoRadioWas) { S.bNoRadioWas = S47SaroNoRadio::On(); S.Retry = 0; S.Tries = 0; } // NO-RADIO-20261125: at once too
  if (!Wanted(S, bWant) && S.Retry <= 0) { S.Retry = S.Tries < 12 ? 1 : 15; Step(S, W, bWant); }
  if (CvWalk.GetValueOnGameThread() != 0 && M->Mode == US47Main::EMode::Play)
  {
@@ -604,5 +716,13 @@ bool S47PropFix::SelfTest(TArray<FString>& Lines)
   && Set.Min.Z > CabinetsBox.Min.Z - .06;
  Lines.Add(FString::Printf(TEXT("%s / PROP-FIX: the radio's aerial tip stood under the keepsake shelf (z %.3f, %.1f cm under the board); turned %.0f degrees it stands at z %.3f, north of the shelf's end, %.0f cm in front of the board; the set's feet on the cabinets, %.1f cm from the tape shelf"),
   bWasUnder && bRadioNow ? TEXT("PASS") : TEXT("FAIL"), TipWas.Z, (1.775 - TipWas.Y) * 100, RadioTurn, Tip.Z, (Tip.X - BoardFront) * 100, (Set.Min.Z - TapeShelfBox.Max.Z) * 100));
- return bFound && Left == 0 && bSheetOut && bCal && bRadioNow && bWasUnder;
+ // NO-RADIO-20261125: the radio quiet notice on the paint where the radio's card was: clear of both shelves, under the calendar (both
+ // places), over the cabinets' bare top and over where the radio stood (both places), under the keepsake shelf's board height
+ const FBox NoticeBox(FVector(-5.993, NoticeMiddle.Y - NoticeTall * .5, NoticeMiddle.Z - NoticeWide * .5), FVector(-5.990, NoticeMiddle.Y + NoticeTall * .5, NoticeMiddle.Z + NoticeWide * .5));
+ const FBox CalWas = CalendarBox(false), RadioWasBox(FVector(-5.84, 1.32, -1.375), FVector(-5.52, 1.60, -.925));
+ const bool bNotice = NoticeBox.Min.Z > TapeShelfBox.Max.Z + .03 && NoticeBox.Max.Z < ShelfNorth - .03 && NoticeBox.Max.Y < Cal.Min.Y - .05 && !NoticeBox.Intersect(CalWas)
+  && NoticeBox.Min.Y > CabinetTop + .15 && NoticeBox.Max.Y < 1.775 && NoticeBox.Min.Z < RadioBox(true).Max.Z && NoticeBox.Max.Z > RadioBox(true).Min.Z && NoticeBox.Min.Z < RadioWasBox.Max.Z && NoticeBox.Max.Z > RadioWasBox.Min.Z;
+ Lines.Add(FString::Printf(TEXT("%s / NO-RADIO: the radio quiet notice hangs at z %.3f..%.3f, y %.3f..%.3f: %.1f cm from the tape shelf, %.1f cm from the keepsake shelf, %.1f cm under the calendar, over where the radio stood"),
+  bNotice ? TEXT("PASS") : TEXT("FAIL"), NoticeBox.Min.Z, NoticeBox.Max.Z, NoticeBox.Min.Y, NoticeBox.Max.Y, (NoticeBox.Min.Z - TapeShelfBox.Max.Z) * 100, (ShelfNorth - NoticeBox.Max.Z) * 100, (Cal.Min.Y - NoticeBox.Max.Y) * 100));
+ return bFound && Left == 0 && bSheetOut && bCal && bRadioNow && bWasUnder && bNotice;
 }
