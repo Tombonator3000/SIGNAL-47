@@ -1265,8 +1265,13 @@ public:
  static FString ErrandHandOverWords(const FString& MissionTitle);
  TMap<FString,int32> ErrandRowNight;
  static constexpr int32 ErrandRowsMost=24;
- // Each open mission row gets its first night (StepDirection, every step).
+ // Each open mission row gets its first night (StepDirection, once a minute of the clock, and before the hand-over is asked).
+ // ERRAND-AGES review: a row no longer open (closed, or gone from the rows, as the barn's on the way to the report) loses its first
+ // night, so a row that comes back on a later phase starts again from that night; a full list adds no more (never drops an open one).
  void NoteErrandRows(int32 Night);
+ // The pure part: Opened keeps only Rows' open rows, and each new open row gets Night (MostRows at most). Pure.
+ static void ErrandRowsNote(TMap<FString,int32>& Opened,const TArray<TPair<FString,bool>>& Rows,int32 Night,int32 MostRows=ErrandRowsMost);
+ int64 ErrandNotedMinute=-1; // the clock's minute the rows were last noted (not saved)
  // The errand's own hours: from night 2, 20:30 until the night watch is up (01:15 without one), nothing up at OPS. PT160-LOOPS-20261121
  // (playtest d160: one card left up till its 23:30 shut kept the errand silent all evening): bWithCards, the same hours with cards up,
  // the errand then said as what comes after them (the notebook's row, and Dale from ErrandLateHour).

@@ -3963,10 +3963,18 @@ void FS47Happenings::StepFloor()
  const bool bFloor=FloorOpen(H,Night,bNoticed&&!bSecond,FloorNight,bAuthored);
  if(!bFloor&&!bAuthored&&WarningKeptOn()&&FS47FreeformSession::DirectionOn()&&F->RulesLive()&&!F->InTutorial())
  {
-  double StayH=2;
-  const bool bStayIn=F->NightReadTonight(nullptr,&StayH)==FS47FreeformSession::ENightRead::StayIn;
-  const bool bMet=(Tally.Night==Night&&Tally.NMet>0)||(F->Director&&F->Director->DangerTonight()>0);
-  bKept=WarningKeptDue(bStayIn,Night,H,StayH,F->AwayOutdoorsNow(),bMet,KeptNight);
+  // review: the cheap conditions first (the floor is shut most of the night and this runs every frame): the night, the hour, none
+  // kept or met tonight; the night read and the place only then
+  if(Night>=WarningKeptFrom&&KeptNight!=Night&&H>=24.&&H<FloorUntil)
+  {
+   const bool bMet=(Tally.Night==Night&&Tally.NMet>0)||(F->Director&&F->Director->DangerTonight()>0);
+   if(!bMet&&F->AwayOutdoorsNow())
+   {
+    double StayH=2;
+    const bool bStayIn=F->NightReadTonight(nullptr,&StayH)==FS47FreeformSession::ENightRead::StayIn;
+    bKept=WarningKeptDue(bStayIn,Night,H,StayH,true,false,KeptNight);
+   }
+  }
  }
  if(!bFloor&&!bKept)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.

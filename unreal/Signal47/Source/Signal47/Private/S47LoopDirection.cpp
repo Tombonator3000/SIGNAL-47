@@ -91,19 +91,23 @@ FString FS47FreeformSession::ErrandHandOverWords(const FString& MissionTitle)
  else if(T.StartsWith(TEXT("The "),ESearchCase::CaseSensitive))T=TEXT("the ")+T.Mid(4);
  return FString::Printf(TEXT("Somebody else went out on %s. Dr. Ward's office has it now, and the pay with it."),*T);
 }
+void FS47FreeformSession::ErrandRowsNote(TMap<FString,int32>& Opened,const TArray<TPair<FString,bool>>& Rows,int32 Night,int32 MostRows)
+{
+ TSet<FString> Open;
+ for(const TPair<FString,bool>& Row:Rows)if(!Row.Value&&!Row.Key.IsEmpty()&&Row.Key.Len()<=300)Open.Add(Row.Key);
+ // ERRAND-AGES review: a row that closed or left the rows forgets its first night (it comes back as new, not as aged)
+ for(auto It=Opened.CreateIterator();It;++It)if(!Open.Contains(It.Key()))It.RemoveCurrent();
+ for(const TPair<FString,bool>& Row:Rows)
+ {
+  if(Row.Value||Row.Key.IsEmpty()||Row.Key.Len()>300||Opened.Contains(Row.Key))continue;
+  if(Opened.Num()>=MostRows)break; // full of open rows: the rest count from tonight, as with an older save; none is dropped
+  Opened.Add(Row.Key,Night);
+ }
+}
 void FS47FreeformSession::NoteErrandRows(int32 Night)
 {
  if(!Director||Night<1)return;
- for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value&&!Row.Key.IsEmpty()&&Row.Key.Len()<=300&&!ErrandRowNight.Contains(Row.Key))
- {
-  // the oldest first night goes when the list is full
-  while(ErrandRowNight.Num()>=ErrandRowsMost)
-  {
-   FString Oldest;int32 At=MAX_int32;for(const TPair<FString,int32>& KV:ErrandRowNight)if(KV.Value<At){At=KV.Value;Oldest=KV.Key;}
-   ErrandRowNight.Remove(Oldest);
-  }
-  ErrandRowNight.Add(Row.Key,Night);
- }
+ ErrandRowsNote(ErrandRowNight,Director->MissionRows(),Night);
 }
 
 FString FS47FreeformSession::PlaceWords(const FString& Title,bool bPlace,double X,double Z)
@@ -291,7 +295,8 @@ void FS47FreeformSession::StepDirection()
  FS47FieldRadio* Radio=M->FieldRadio.Get();
  const bool bDale=Radio&&Radio->HearsDaleNow()&&!Radio->DaleSpeaking()&&!Radio->Hailing();
  const bool bInside=FS47FieldRadio::InSaroBuilding(M);
- if(ErrandAgesOn())NoteErrandRows(Night); // ERRAND-AGES-20261124
+ // ERRAND-AGES-20261124: once a minute of the clock, not every frame (MissionRows formats every mission's rows)
+ if(ErrandAgesOn()){const int64 Minute=int64(FMath::Max(0.,WorldClock)/60.);if(Minute!=ErrandNotedMinute){ErrandNotedMinute=Minute;NoteErrandRows(Night);}}
  // the read at the start of the night: Dale on the walkie, or the line at OPS for the one in the building; let go at 22:00
  if(ReadSaidNight!=Night&&H>=ReadDaleHour)
  {
@@ -315,6 +320,7 @@ void FS47FreeformSession::StepDirection()
   FString HandRow,HandWords;
   if(ErrandAgesOn()&&Director&&Director->Mission())
   {
+   NoteErrandRows(Night); // the rows as they stand now: a row that closed this minute is not taken for an aged one
    const TArray<TPair<FString,bool>> Rows=Director->MissionRows();
    const int32 I=ErrandHandOverPick(Rows,ErrandRowNight,Night);
    FString Title;
@@ -395,7 +401,7 @@ void FS47FreeformSession::SaveDirection(const S47J::FObj& Out) const
 }
 void FS47FreeformSession::LoadDirection(const S47J::FObj& Saved)
 {
- FloorTraces.Reset();FloorWakeNamedFrom=-1;ReadSaidNight=ErrandSaidNight=0;ErrandRowNight.Reset();
+ FloorTraces.Reset();FloorWakeNamedFrom=-1;ReadSaidNight=ErrandSaidNight=0;ErrandRowNight.Reset();ErrandNotedMinute=-1;
  // a Continue in the middle of the evening does not hear the read or the errand a second time
  {const int32 Night=NightOf(WorldClock);const double H=ShiftHourOf(WorldClock);if(H>=ReadDaleHour+.25)ReadSaidNight=Night;if(H>=ErrandDaleHour+.25)ErrandSaidNight=Night;}
  if(!Saved.IsValid())return;
@@ -602,6 +608,23 @@ bool FS47FreeformSession::DirectionSelfTest(TArray<FString>& Lines)
   Check(Back.ErrandRowNight.FindRef(Ald)==2&&Back.ErrandRowNight.FindRef(Wash)==12&&Back.ErrandRowNight.Num()==2&&!Old.Save()->HasField(TEXT("errandRows"))&&Old.ErrandRowNight.IsEmpty()&&ListedSaveKeys().Contains(TEXT("errandRows")),
    TEXT("ERRAND-AGES: each row's first night survives a Continue; an older save has none (its rows count from the load night) and writes none"));
   A.Stop();Back.Stop();Old.Stop();
+  // review: a row that closed forgets its first night; back on a later phase it is new again, not aged (the barn: night 5, report, retry, barn on night 8)
+  {
+   const FString Barn=TEXT("Alderete barn: go up at night and look inside"),BarnRep=TEXT("SARO: hand in the Alderete report");
+   TMap<FString,int32> O;TArray<TPair<FString,bool>> B;B.Add({Barn,false});
+   ErrandRowsNote(O,B,5);
+   TArray<TPair<FString,bool>> Rp;Rp.Add({BarnRep,false});ErrandRowsNote(O,Rp,6);
+   const bool bGone=!O.Contains(Barn)&&O.FindRef(BarnRep)==6;
+   ErrandRowsNote(O,B,8);
+   const bool bNew=O.FindRef(Barn)==8&&!O.Contains(BarnRep)&&ErrandRowPick(B,O,8,true)==0&&ErrandHandOverPick(B,O,8)==-1;
+   TArray<TPair<FString,bool>> Done;Done.Add({Barn,true});ErrandRowsNote(O,Done,9);
+   Check(bGone&&bNew&&O.IsEmpty(),TEXT("ERRAND-AGES: a row that closes forgets its first night: the barn's row back on night 8 is tonight's errand, not handed over"));
+   // a full list drops no open row (the aged one stays aged): a new row counts from tonight instead
+   TMap<FString,int32> F;TArray<TPair<FString,bool>> Two;Two.Add({Ald,false});ErrandRowsNote(F,Two,2,1);
+   Two.Add({Tank,false});ErrandRowsNote(F,Two,16,1);
+   Check(F.Num()==1&&F.FindRef(Ald)==2&&ErrandHandOverPick(Two,F,16)==0&&ErrandRowPick(Two,F,16,true)==1,
+    TEXT("ERRAND-AGES: a full list keeps its open rows' first nights; the new row counts from tonight"));
+  }
  }
  // 6. WARNING-KEPT-20261124: the read's "stay in after two" is kept for one out in the county after the hour
  {
