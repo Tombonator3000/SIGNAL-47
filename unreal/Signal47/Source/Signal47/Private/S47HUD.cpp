@@ -794,6 +794,8 @@ void AS47HUD::Start()
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
 		S47SelfTestStep(TEXT("S47IndoorAudio::SelfTest"));
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
+		S47SelfTestStep(TEXT("US47Flow::ThumbReadbackSelfTest"));
+		bOk &= US47Flow::ThumbReadbackSelfTest(Lines); // (SAVE-THUMB-20261125: an autosave's new picture read back over the next frames, s47.save.AsyncThumb)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
 		for (const FString& L : Lines)

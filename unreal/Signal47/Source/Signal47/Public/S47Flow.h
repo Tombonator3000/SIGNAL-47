@@ -66,6 +66,12 @@ public:
 	FString PlaceName() const;                 // the place on a save's card
 	FString PlaceName(const FVector& P) const; // placeName(p): the place of a point (the truck's, in the cab)
 	FString CaptureThumb();                    // 192 x 108 JPEG of the player's view
+	// SAVE-THUMB-20261125 (s47.save.AsyncThumb): how a save gets its picture. Reuse: the last one; Now: CaptureThumb in the save's frame
+	// (the GPU readback holds the frame); Later: the last one now, and a capture whose copy is read back over the next frames (no wait),
+	// the picture for the saves after it. Pure, for the self test.
+	enum class EThumbWay : uint8 { Reuse, Now, Later };
+	static EThumbWay ThumbWay(bool bAsyncReadback, bool bCaptureWanted, bool bManual, bool bHave, bool bCovered, bool bBusy, double Age);
+	static bool ThumbReadbackSelfTest(TArray<FString>& Out);
 	S47J::FObj GameState();                    // the GameState a save holds (writeSave)
 
 	// ---------- the case (story/Prologue.ts) ----------
@@ -166,6 +172,13 @@ private:
 	// LOAD CASE -> ARCHIVE in a load menu (bHideStory: its refresh leaves out the old Story saves, as the list it refreshes did)
 	void AddArchive(FS47SaveMenuOpts& S, bool bHideStory = false);
 	FString LastThumb; int32 LastThumbCase = 0; double LastThumbAt = 0;
+	// SAVE-THUMB-20261125: the picture on its way back from the GPU (S47Flow.cpp), at most one; Step picks it up
+	struct FThumbReadback;
+	TSharedPtr<FThumbReadback, ESPMode::ThreadSafe> ThumbReadback;
+	bool AimThumbCapture();      // the target and the capture made once, aimed at the eye, the scene drawn (queued); false: none
+	bool BeginThumbCapture();    // AimThumbCapture and the copy to a readback queued; false when it could not start
+	void StepThumbReadback();    // the readback polled on the render thread; the picture taken into LastThumb once it is there
+	void DropThumbReadback();    // the readback let go on the render thread
 	// SAVE-SARO-20261108: the departure from SARO and its autosave
 	FS47SaroDeparture Departure;
 	const void* DepartureSession = nullptr;
