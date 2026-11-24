@@ -45,6 +45,7 @@
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 #include "CoreGlobals.h"
+#include "HAL/IConsoleManager.h"
 #include "UObject/GarbageCollection.h"
 
 namespace
@@ -58,6 +59,10 @@ namespace
  const FS47TakenTerms ShadeTerms{45,110,false,0,0,false,FLinearColor(.02f,.02f,.03f),0}; // SCEN-SHADOWMAN-20261121
  const FS47TakenTerms GradeTerms{60,120,true,0,0,false,FLinearColor(1.f,.42f,.20f),0}; // SCEN-GRADE-20261122
  const FS47TakenTerms RidgeTerms{90,150,true,0,0,false,FLinearColor(1.f,.16f,.08f),0}; // SCEN-REDHILL-20261122
+ // PROOF-1 (24 Nov, 0.9.196: takings on nights 14, 16 and 17 sent the next operator on day 18): after a taking the gate stays shut
+ // this many nights, so the warning has time to be read and acted on. 0 = as before: any open night may take again.
+ TAutoConsoleVariable<int32> CVarS47TakenRest(TEXT("s47.loop.TakenRest"),4,TEXT("Nights the gate stays shut after a taking (0 = old: no rest)"),ECVF_Default);
+ bool RestRefuses(int32 Rest,int32 LastNight,int32 Night){return Rest>0&&LastNight>0&&Night>=LastNight&&Night-LastNight<Rest;}
  FString ClockText(double Seconds)
  {
   const int32 S=int32(FMath::Fmod(Seconds,86400.));
@@ -107,6 +112,13 @@ bool FS47Taken::Gate(bool bForced)
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
  if(bForced||!F||!F->RulesLive()){if(bForced)UE_LOG(LogTemp,Display,TEXT("S47: taken: gate bypassed (forced, F10 or test)"));return true;}
  const double C=F->Clock();
+ if(F->Aftermath&&RestRefuses(CVarS47TakenRest.GetValueOnGameThread(),F->Aftermath->TakenOn(),FS47FreeformSession::NightOf(C)))
+ {
+  ++GateRefused;
+  const int32 Night=FS47FreeformSession::NightOf(C);
+  if(GateRestNight!=Night){GateRestNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not yet, rest after the taking on night %d (night %d, %.2f h, s47.loop.TakenRest); the meeting ends without it"),F->Aftermath->TakenOn(),Night,FS47Happenings::NightHour(C));}
+  return false;
+ }
  if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))
  {
   const int32 Night=FS47FreeformSession::NightOf(C);
@@ -675,6 +687,7 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s taken: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  const auto& R=Terms(ES47Taker::Roswell);const auto& C=Terms(ES47Taker::Crab);const auto& T=Terms(ES47Taker::Tall);
  Check(R.MaxMinutes<=C.MinMinutes&&C.MaxMinutes<=T.MinMinutes,TEXT("each kind of taker costs more time than the one before"));
+ Check(!RestRefuses(4,0,9)&&RestRefuses(4,14,14)&&RestRefuses(4,14,17)&&!RestRefuses(4,14,18)&&!RestRefuses(0,14,15)&&!RestRefuses(4,14,13),TEXT("PROOF-1: after a taking the gate rests four nights (s47.loop.TakenRest; 0 = no rest, as before)"));
  Check(R.bLift&&!C.bLift&&T.bLift,TEXT("the crab takes in the dark, the others in the light"));
  Check(R.WakeMax==0&&!R.bHome&&C.WakeMin>=100&&!C.bHome&&T.bHome,TEXT("each comes to in its own place"));
  Check(R.Leaves==0&&C.Leaves==1&&T.Leaves==2,TEXT("the further off they wake, the more stays behind"));
