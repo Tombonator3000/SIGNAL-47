@@ -735,7 +735,11 @@ void US47Flow::Step(double Dt)
 		if (S47VramGuard::Settle(Up) && M && M->Web) M->Web->ApplyGraphicsSettings(Up);
 	}
 	// VRAM-GUARD-20261124: one line a minute of play with the video memory's numbers, and the pressure step (s47.display.VramLog, VramPressure)
-	S47VramGuard::Watch(FPlatformTime::Seconds(), M && M->Mode == EMode::Play);
+	// TOWN-VRAM-20261124: with the area, the place and the truck, for the line and the early step (s47.display.VramLogArea, VramEarly)
+	FS47VramWhere VramWhere;
+	if (M && M->World) { VramWhere.Area = &M->World->Area; VramWhere.bDriving = M->World->bDriving; }
+	if (M && M->Player) { VramWhere.X = M->Player->Pos.X; VramWhere.Z = M->Player->Pos.Z; }
+	S47VramGuard::Watch(FPlatformTime::Seconds(), M && M->Mode == EMode::Play, VramWhere);
 	if (M->Mode == EMode::Title)
 	{
 		TitleCam(M->T);
