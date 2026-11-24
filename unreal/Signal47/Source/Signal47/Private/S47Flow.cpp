@@ -733,6 +733,8 @@ void US47Flow::Step(double Dt)
 		FS47GraphicsSettings Up;
 		if (S47VramGuard::Settle(Up) && M && M->Web) M->Web->ApplyGraphicsSettings(Up);
 	}
+	// VRAM-GUARD-20261124: one line a minute of play with the video memory's numbers, and the pressure step (s47.display.VramLog, VramPressure)
+	S47VramGuard::Watch(FPlatformTime::Seconds(), M && M->Mode == EMode::Play);
 	if (M->Mode == EMode::Title)
 	{
 		TitleCam(M->T);
