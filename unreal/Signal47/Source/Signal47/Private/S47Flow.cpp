@@ -82,6 +82,8 @@
 #include "S47Mirrors.h"
 #include "S47Kit.h"
 #include "S47Album.h"
+#include "S47Darkroom.h"
+#include "S47DarkroomWall.h"
 #include "S47Flashlight.h"
 #include "S47Main.h"
 #include "S47PhotoLab.h"
@@ -2840,6 +2842,19 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			UE_LOG(LogS47Flow, Display, TEXT("S47: album discard %s: %s"), *Id, bGone ? TEXT("removed") : TEXT("refused"));
 			if (Weak->M->UI) Weak->M->UI->NotebookAt(TEXT("photos"));
 			Weak->OpenNotebook();
+		};
+		// PHOTO-WALL-20261124 (s47.photo.Wall): a print taken from the album to the darkroom's walls
+		X.Album->CanPin = [Weak](const FString& Id)
+		{
+			const FS47DarkroomWall* W = Weak.IsValid() && Weak->M && Weak->M->Freeform && Weak->M->Freeform->Darkroom ? Weak->M->Freeform->Darkroom->Wall() : nullptr;
+			return W && W->CanPin(Id);
+		};
+		X.Album->OnPin = [Weak](const FString& Id)
+		{
+			FS47DarkroomWall* W = Weak.IsValid() && Weak->M && Weak->M->Freeform && Weak->M->Freeform->Darkroom ? Weak->M->Freeform->Darkroom->Wall() : nullptr;
+			if (!W || !W->CanPin(Id)) return;
+			if (Weak->M->UI) Weak->M->UI->Close();
+			W->Hold(Id);
 		};
 	}
 	return X;

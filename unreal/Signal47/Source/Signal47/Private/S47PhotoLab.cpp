@@ -11,6 +11,7 @@
 #include "S47Audio.h"
 #include "S47CameraKit.h"
 #include "S47Darkroom.h"
+#include "S47DarkroomWall.h"
 #include "S47Enlarger.h"
 #include "S47FieldCamera.h"
 #include "S47Freeform.h"
@@ -294,6 +295,15 @@ void FS47PhotoLab::Update(double Dt)
 {
 	if (!EarlyCamera()) return;
 	US47FieldCamera* F = Fcam(); US47UI* U = Ui();
+	// PHOTO-GRADE-20261124 (s47.photo.Grade): how fast the hand moves with the camera up, smoothed over a third of a second, for the grade
+	if (F && F->bRaised && M && M->Player && Dt > 0)
+	{
+		const FVector Now = M->Player->Pos;
+		const double Step = HandAt ? FVector::Dist2D(FVector(Now.X, Now.Z, 0), FVector(HandAt->X, HandAt->Z, 0)) / Dt : 0.;
+		HandSmooth += (FMath::Min(Step, 20.) - HandSmooth) * FMath::Min(1., Dt / .33);
+		HandAt = Now; S47PhotoLoop::NoteHand(HandSmooth);
+	}
+	else { HandAt.Reset(); HandSmooth = 0; }
 	if (F && F->bRaised && U && U->Modal()) { F->Raise(false); U->Viewfinder(false); }
 	if (F && F->bRaised && U && !U->Modal())
 	{
@@ -352,9 +362,12 @@ void FS47PhotoLab::UseWetBench()
 	};
 	Rows.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  ") + Shot->Place));
 	Rows.Add(S47Kit::Steps(LabSteps, Stage));
-	if (bReprint) Rows.Add(S47Kit::Small(TEXT("Light ruined the last print. The negative is fine, and a new print costs nothing.")));
+	// DARKROOM-LIFE-20261124 (s47.darkroom.Life): a new print takes the chemicals again
+	const bool bReprintPaid = bReprint && DarkLab->ReprintOwed(Id);
+	if (bReprint) Rows.Add(S47Kit::Small(bReprintPaid ? FString::Printf(TEXT("Light ruined the last print. The negative is fine; a new print takes the chemicals again, $%d, and the time."), FS47Darkroom::ReprintChemicals)
+		: FString(TEXT("Light ruined the last print. The negative is fine, and a new print costs nothing."))));
 	if (Stage == 2) Rows.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Shot->Url), 480.f)]);
-	const FString Label = bReprint ? TEXT("MAKE A NEW PRINT FROM THE NEGATIVE") : Stage == 0 ? TEXT("LOAD SEALED FILM INTO TANK") : Stage == 1 ? TEXT("TRANSFER CONTACT PRINT TO FIXER") : TEXT("COLLECT AND EXAMINE PRINT");
+	const FString Label = bReprintPaid ? FString::Printf(TEXT("MAKE A NEW PRINT FROM THE NEGATIVE ($%d CHEMICALS)"), FS47Darkroom::ReprintChemicals) : bReprint ? TEXT("MAKE A NEW PRINT FROM THE NEGATIVE") : Stage == 0 ? TEXT("LOAD SEALED FILM INTO TANK") : Stage == 1 ? TEXT("TRANSFER CONTACT PRINT TO FIXER") : TEXT("COLLECT AND EXAMINE PRINT");
 	Rows.Add(S47Kit::Action(Label, [this, Id, Stage, LabSteps]
 	{
 		US47Yard* Y = M ? M->Yard.Get() : nullptr;
@@ -365,17 +378,23 @@ void FS47PhotoLab::UseWetBench()
 		FS47Darkroom* const Room = M->Freeform->Darkroom.Get();
 		const FString Held = Stage >= 2 ? FString() : Room ? Room->Block() : M->Web->IsDoorOpen(TEXT("labDoor")) ? FString(TEXT("PHOTO LAB: Close the door first.")) : FString();
 		if (!Held.IsEmpty()) { Toast(Held, 4.f); return; }
+		if (Room && Stage == 0 && !Room->PayReprint(Id)) return; // DARKROOM-LIFE-20261124: the chemicals again for a ruined print
 		if (!M->Night->Album->AdvanceLabPhoto(Id, Stage)) return;
 		if (Room && Stage == 0) Room->Reprinted(Id);
+		// DARKROOM-LIFE-20261124: the step takes the night's time, and the night's beat may come while the print is in the developer
+		const FString Took = Room ? Room->BenchStep(Id, Stage) : FString();
 		if (US47Audio* A = Au()) A->PourThree(Y->WetPrint.WorldPosition());
-		Toast(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.")
-			: S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f); // PT160-LOOPS-20261121
+		Toast(FString(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.")
+			: S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album.")) + Took, 4.5f); // PT160-LOOPS-20261121
 		// HORROR-IDEAS-20261106-10: after a taking, one frame more out of the tank than was exposed (FS47TakenGlimpse)
 		if (FS47TakenGlimpse* G = Stage == 0 ? FS47TakenGlimpse::Of(M) : nullptr) { FString More; if (G->Tank(Id, More)) Toast(More, 5.f); }
 		M->RequestAutosave();
 		if (Stage < 2) { UseWetBench(); return; }
 		// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
 		const FString OnPrint = M->Freeform->Enlarger ? M->Freeform->Enlarger->Developed(Id) : FString();
+		// DARKROOM-LIFE-20261124: and now and then something that was not in the viewfinder (never tagged, never paid)
+		FString ExtraId;
+		const FString Unbidden = Room ? Room->Surprise(Id, ExtraId) : FString();
 		if (M->Freeform->Happenings) M->Freeform->Happenings->FirstHourPrintCollected(Id); // FIRSTHOUR-20261122: «Something small in the hay door.»
 		// LOOP-DESK-20261120 (s47.loop.Desk): the print lifted from the fixer is registered and paid here, through the same registration as
 		// OPS (its receipt, records, photographs and case board as before), its finds on the print included (Developed, above)
@@ -385,6 +404,8 @@ void FS47PhotoLab::UseWetBench()
 		Done.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  DEVELOPED")));
 		Done.Add(S47Kit::Steps(LabSteps, LabSteps.Num())); // every step marked DONE
 		if (Finished) Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Finished->Url), 480.f)]);
+		// PHOTO-GRADE-20261124 (s47.photo.Grade): the grade on the back, seen now that it is developed
+		if (Finished && Finished->Grade >= 0 && S47PhotoLoop::Grade()) Done.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(Finished->Grade)));
 		if (AtBench > 0) Done.Add(S47Kit::Text(S47LoopDesk::BenchLine(AtBench)));
 		// PHOTO-LOOP-20261122 (s47.photo.Coherence): what was paid with a known landmark in the frame says so on the print, in the hand
 		if (AtBench > 0 && Finished && S47PhotoLoop::Coherence()) if (const FString Mark = S47PhotoLoop::LandmarkIn(Finished->Targets, false); !Mark.IsEmpty()) Done.Add(S47Kit::Text(S47PhotoLoop::PrintLine(Mark)));
@@ -393,6 +414,16 @@ void FS47PhotoLab::UseWetBench()
 		if (const FString Shows = !M->Freeform->Director ? FString() : M->Freeform->Director->PrintEmpty(Id) ? S47PhotoOwn::EmptyLine(1, 1) : M->Freeform->Director->PrintLine(Id); !Shows.IsEmpty()) Done.Add(S47Kit::Text(Shows));
 		if (const FS47TakenGlimpse* G = FS47TakenGlimpse::Of(M)) if (const FString Unknown = G->BenchLine(Id); !Unknown.IsEmpty()) Done.Add(S47Kit::Text(Unknown)); // HORROR-IDEAS-20261106-10
 		if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
+		if (!Unbidden.IsEmpty()) Done.Add(S47Kit::Text(Unbidden)); // DARKROOM-LIFE-20261124
+		if (const FS47AlbumShot* Extra = ExtraId.IsEmpty() ? nullptr : M->Night->Album->Shots().FindByPredicate([&ExtraId](const FS47AlbumShot& S) { return S.Id == ExtraId; }))
+			Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Extra->Url), 300.f)]);
+		// PHOTO-WALL-20261124 (s47.photo.Wall): stick it up on the darkroom's walls, anywhere
+		if (FS47DarkroomWall* Wall = Room ? Room->Wall() : nullptr; Wall && Wall->CanPin(Id))
+			Done.Add(S47Kit::Button(TEXT("PIN TO THE DARKROOM WALL"), [this, Id]
+			{
+				FS47Darkroom* R = M && M->Freeform ? M->Freeform->Darkroom.Get() : nullptr;
+				if (FS47DarkroomWall* W = R ? R->Wall() : nullptr) { if (Ui()) Ui()->Close(); W->Hold(Id); }
+			}));
 		// LOOP-DESK-20261120: with the bench registering, OPS is not where this print's claim goes
 		Done.Add(S47Kit::Text(!S47PhotoLoop::BenchPays() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")
 			: AtBench > 0 ? TEXT("Original collected; the original stays in your album.") : TEXT("Original collected; the original stays in your album. A print's claim is registered here at the bench, not at OPS.")));

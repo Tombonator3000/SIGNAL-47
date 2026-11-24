@@ -99,6 +99,9 @@ struct FS47AlbumShot
 	 *  bench, not for the town lab, not in the notebook until the roll is collected (FS47Album::TakeFromTrail). Saved as "trailCam",
 	 *  only while set; only exposed film can be in it. */
 	bool bInTrail = false;
+	/** PHOTO-GRADE-20261124 (S47PhotoLoop.h, s47.photo.Grade): the grade the shutter gave the frame (S47PhotoLoop::GradeFaint .. GradeClose),
+	 *  written on the back of the print and shown once it is developed; -1 none. Saved as "grade", only when graded. */
+	int32 Grade = -1;
 	bool IsDeveloped() const { return LabStage < 0 || LabStage == 3; }
 	/** Where the things the story looks for are on the print (u, v from the top left), by target. */
 	TArray<TPair<FString, FVector2D>> Targets;
@@ -200,6 +203,10 @@ public:
 	 *  35 mm film, its flash firing, the data back's date in the corner, tagged by what is really in it (FS47AlbumDeps::Tag) and kept as
 	 *  exposed film still in that camera (bInTrail) until the roll is collected. Its own film: the player's roll keeps its frames.
 	 *  bOdd: a body was in front of it. False when nothing could be rendered. */
+	/** DARKROOM-LIFE-20261124 (S47Darkroom.h, s47.darkroom.Life): a print nobody exposed that comes out of the fixer with another: the room
+	 *  the player stands in, rendered now from Eye toward Look through the same film (its grain and the data back's date), developed
+	 *  already (it came out of the fixer), never paid for (bExtraFrame), odd, untagged. Its own film: the roll keeps its frames. */
+	bool ExposeRoom(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, FString& OutId);
 	bool ExposeTrail(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, bool bOdd, FString& OutId);
 	/** The trail camera's roll collected: these frames come out of it as ordinary exposed film (stage 0). Empty Ids: every frame still
 	 *  in it (a camera that is not out any more holds none). The number released. */
