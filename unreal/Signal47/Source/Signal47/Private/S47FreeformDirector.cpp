@@ -1364,6 +1364,14 @@ FString FS47FreeformDirector::InspectRoomLight(const FString& Room)
  }
  return Text;
 }
+bool FS47FreeformDirector::LiveHere(double Radius,FString& OutId,FString& OutKey) const
+{
+ const double Clock=M&&M->Freeform?M->Freeform->Clock():0.;
+ if(Missions&&Missions->HoldsSlot()&&Missions->NearFarm(Radius)){OutId=TEXT("alderete_barn");OutKey=FString::Printf(TEXT("alderete_barn@%d"),FS47FreeformSession::NightOf(Clock));return true;}
+ if(Event.IsEmpty()||!SameScene()||!(bSeen||Near(Anchor,Radius)))return false;
+ OutId=Event;OutKey=FString::Printf(TEXT("%s@%.0f"),*Event,FMath::RoundToDouble((Clock-Age)/60.));
+ return true;
+}
 bool FS47FreeformDirector::SameScene() const
 {
  if(!M||!M->Web)return false;

@@ -51,6 +51,7 @@ private:
  void StepSkyCut(double Dt); // -S47SkyCutTest (S47SkyCutTest.cpp)
  void StepStationFiles(double Dt); // -S47StationFilesTest (S47StationFilesTest.cpp)
  void StepTerminalShots(double Dt); // -S47TerminalShots (S47TerminalShotsTest.cpp): the four PCs of SARO opened and shot, TERMINAL-SHOTS-20261116
+ void StepAlarmLampShots(double Dt); // -S47AlarmLampShots (S47AlarmLampShotsTest.cpp): ALARM-LAMP-20261124, the pilot lamp on the ARRAY monitor checked and shot
  void StepOpsRecords(double Dt); // -S47OpsRecordsTest (S47OpsRecordsTest.cpp): OPS-RECORDS-20261115, the records list on the glass for a look
  void StepTvChannel(double Dt); // -S47TvChannelTest (S47TvChannelTest.cpp)
  void StepDevMenu(double Dt); // -S47DevMenuTest (S47DevMenuTest.cpp)

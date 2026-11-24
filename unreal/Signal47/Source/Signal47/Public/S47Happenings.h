@@ -537,6 +537,9 @@ public:
  int32 BigRoundNow() const{return BigRound;}
  int32 BigAhead() const{return BigNight==0?BigRound:BigRound+1<BigRounds?BigRound+1:-1;}
  bool BigLive() const{return Now.Id==TEXT("big_night");}
+ // DALE-PLACES-20261124: what holds the ground where the player stands now (within Radius of its place, road-local, or seen), or its
+ // unease (always where the player is): its id and a key for this one time of it. False: nothing (S47DalePlaces::LiveNow).
+ bool LiveHere(double Radius,FString& OutId,FString& OutKey) const;
  // N1110 (pace, critic 2): clock seconds of the last false alarm (S47Calm), -1e9 if none: the animals' lone warning keeps clear of it.
  double LastFalseAlarmAt() const;
  // A sleeper on this night is woken for it (FS47FreeformDirector::DrawForNight).

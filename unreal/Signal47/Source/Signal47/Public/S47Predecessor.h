@@ -503,6 +503,10 @@ private:
  FDaleAsk Asked; // DALEHINT-20261117
  S47DaleLights::FState Lights; // DALE-ORBHINT-20261124 (not saved, as his answers today; his first word about them is, in Seen)
  int32 NoiseNight=0,NoiseLast=-1;bool bNoiseOwed=false; // WALKIE-NOISE-20261124 (not saved)
+ // DALE-PLACES-20261124 (not saved): what was last going on where the player stood and when, the events he has had his word on,
+ // the lines said tonight, his last place line and his last ordinary reply's words.
+ FString PlaceSeenId,PlaceSeenKey,PlaceLastLine,DaleLastOrdinary;double PlaceSeenClock=-1e9,PlaceSample=0;int32 PlaceNight=0;
+ TSet<FString> PlaceKeysSaid,PlaceLinesTonight;
  void SayBark(const FString& Id);
  void MissedHail();
  void Mark(const FString& Id,const FString& Summary);
