@@ -39,6 +39,9 @@ struct FS47NightLineIn
  // the dishes (degrees, -1 unknown). Kind: "landing", "burst" or "dark".
  struct FLogged { FString Kind; double Clock=-1, Az=-1; };
  TArray<FLogged> Logged;
+ // RADIO-SHOWS-20261124: the latest night someone lost hours (a "taken-" record), the town went dark (blackout_d) and the array
+ // caught something by itself (array_burst_d); 0 never. What the programmes of S47RadioShows echo on the nights after.
+ int32 LostNight=0,DarkNight=0,ArrayNight=0;
 };
 
 namespace S47NightLine

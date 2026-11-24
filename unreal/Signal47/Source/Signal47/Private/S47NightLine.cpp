@@ -785,6 +785,13 @@ bool S47NightLine::Fill(const US47Main* M,FS47NightLineIn& In)
   FString Event,Title;double X=0,Z=0;bool bAhead=false;
   if(F.Happenings->OutTonight(FS47FreeformSession::NightOf(F.Clock()),Event,Title,X,Z,bAhead)&&!bAhead)In.TonightKind=Event;
  }
+ // RADIO-SHOWS-20261124: the latest nights of what the programmes echo (S47RadioShows)
+ for(const TPair<FString,int32>& K:F.FindingDayMap())
+ {
+  if(K.Key.StartsWith(TEXT("taken-")))In.LostNight=FMath::Max(In.LostNight,K.Value);
+  else if(K.Key.StartsWith(TEXT("blackout_d")))In.DarkNight=FMath::Max(In.DarkNight,K.Value);
+  else if(K.Key.StartsWith(TEXT("array_burst_d")))In.ArrayNight=FMath::Max(In.ArrayNight,K.Value);
+ }
  // Last night's records, by the keys the night's events keep (FS47Happenings).
  const int32 Last=In.Night-1;
  const TPair<const TCHAR*,const TCHAR*> Keys[]={{TEXT("landing_seen_d"),TEXT("landing")},{TEXT("landing_logged_d"),TEXT("landing")},{TEXT("array_burst_d"),TEXT("burst")},{TEXT("blackout_d"),TEXT("dark")}};
