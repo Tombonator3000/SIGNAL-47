@@ -87,7 +87,7 @@ namespace
  // DOORFIT-20261124: the authored leaf from its hinge anchor (Shell/layout.py: along the wall .05..1.05, up .02..2.12, its outer face
  // 45 mm outside the wall plane), the frame's opening, and what s47.look.DoorFit makes of it: the leaf scaled and moved in its own
  // frame so it ends 3 mm from both jambs and the head and 8 mm over a 6 mm saddle; a stop on the outside of the frame laps it.
- TAutoConsoleVariable<int32> CvDoorFit(TEXT("s47.look.DoorFit"),1,TEXT("DOORFIT-20261124: 1 (default) the east wing's personnel and service leaves fill their frames (3 mm at jambs and head, a stop outside, a saddle under). 0: as before (50 mm at the jambs, 30 mm at the head, no stop)."));
+ TAutoConsoleVariable<int32> CvDoorFit(TEXT("s47.look.DoorFit"),1,TEXT("DOORFIT-20261124: 1 (default) the east wing's personnel and service leaves fill their frames (3 mm at jambs and head, a stop outside, a saddle under); DOORFIT2-20261125 also the restroom (liners, a stop, butt hinges), SARO's visitor entrance and its service door (the export leaves fitted, a stop each). 0: all as before (east wing 50 / 30 mm, restroom 15 / 18, visitor entrance 5 mm and 17.5 under the surround, service door 15 / 60, no stops)."));
  constexpr double EwLeafA0=.05,EwLeafA1=1.05,EwLeafY0=.02,EwLeafY1=2.12,EwLeafFace=.045,EwFrameW=1.10,EwFrameH=2.15;
  constexpr double EwFitGap=.003,EwFitSaddle=.006,EwFitUnder=.008,EwStopLip=.018,EwStopDepth=.018,EwStopClear=.002,EwStopCover=.054;
  constexpr double EwFitSX=(EwFrameW-2*EwFitGap)/(EwLeafA1-EwLeafA0),EwFitDX=EwFitGap-EwLeafA0*EwFitSX;
@@ -992,8 +992,8 @@ bool FS47EastWing::Step(float Dt)
 }
 
 // DOORFIT-20261124, -S47DoorFitShots: SARO's doors shut, each from 2 m inside and 2 m outside at 10:00 (the sky behind a gap shows by
-// day), first with s47.look.DoorFit 1 and then 0: the east wing's personnel and service doors (the ones the switch changes), the
-// visitor entrance, the office door and the restroom door (not changed here: for a look at how they sit). Pictures in
+// day), first with s47.look.DoorFit 1 and then 0: the east wing's personnel and service doors, the visitor entrance and the restroom
+// door (DOORFIT2-20261125: the switch changes these too) and the office door (its build_frames frame already fits it, 4 mm). Pictures in
 // <Saved>/DoorFitShots: doorfit-<fit|old>-<door>-<in|out>.png; the game quits after the last. An isolated profile only:
 //   -S47Freeform -S47Relaunched -S47DoorFitShots -UserDir=/tmp/<isolated dir> -unattended
 bool FS47EastWing::DoorFitShots()
@@ -1005,7 +1005,8 @@ bool FS47EastWing::DoorFitShots()
   {TEXT("eastwing-service-in"),36.6,1.75,38.6,1.75},{TEXT("eastwing-service-out"),40.6,1.75,38.6,1.75},
   {TEXT("visitor-entrance-in"),-4.27,5.70,-6.27,5.70},{TEXT("visitor-entrance-out"),-8.27,5.70,-6.27,5.70},
   {TEXT("office-in"),.47,9.2,.47,7.2},{TEXT("office-out"),.47,5.2,.47,7.2},
-  {TEXT("restroom-in"),4.1,5.70,2.15,5.70},{TEXT("restroom-out"),.15,5.70,2.15,5.70}};
+  {TEXT("restroom-in"),4.1,5.70,2.15,5.70},{TEXT("restroom-out"),.15,5.70,2.15,5.70},
+  {TEXT("saro-service-in"),4.06,1.60,6.06,1.60},{TEXT("saro-service-out"),8.06,1.60,6.06,1.60}}; // DOORFIT2-20261125
  constexpr int32 Count=int32(UE_ARRAY_COUNT(Shots));
  IConsoleVariable* Fit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit"));
  const double Now=FPlatformTime::Seconds();

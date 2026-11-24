@@ -269,6 +269,7 @@
 #include "S47GreyErrand.h"
 #include "S47SaroToilet.h"
 #include "S47SaroInterior.h"
+#include "S47SaroDoorDetail.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
@@ -633,6 +634,8 @@ void AS47HUD::Start()
 		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
 		S47SelfTestStep(TEXT("S47SaroInterior::SelfTest"));
 		bOk &= S47SaroInterior::SelfTest(Lines); // (ROOM-VIS-20261124: every annex door's opening and .3 m either side draws the annex interior)
+		S47SelfTestStep(TEXT("S47SaroDoorDetail::FitSelfTest"));
+		bOk &= S47SaroDoorDetail::FitSelfTest(Lines); // (DOORFIT2-20261125: the visitor entrance and the service door fitted to their frames, a stop each)
 		S47SelfTestStep(TEXT("S47HoofPrints::SelfTest"));
 		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
 		S47SelfTestStep(TEXT("S47CowTracks::SelfTest"));
