@@ -26,6 +26,7 @@
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
 #include "S47Sky.h"
+#include "S47OrbAscent.h"
 #include "S47SkyEventSpec.h"
 #include "S47Startup.h"
 #include "S47Story.h"
@@ -396,6 +397,8 @@ void US47WorldLife::Step(double Dt)
 		if (Strike.Cover > 0) Sky->CloudCover = FMath::Max(Sky->CloudCover, FMath::Min(0.9, Strike.Cover));
 		if (Strike.Flash > Sky->Flash) { Sky->Flash = Strike.Flash; Sky->FlashDir = Strike.FlashDir; }
 		if (FS47Sky::InvasionFlash > Sky->Flash) { Sky->Flash = FS47Sky::InvasionFlash; Sky->FlashDir = FS47Sky::InvasionFlashDir; } // INVASION-20261116
+		// ORB-FLASH-20261124: the low lights' bang, a flash high where they went (S47OrbAscent.h)
+		{ FVector OrbDir; const double OrbFlash = FS47OrbAscent::FlashNow(FPlatformTime::Seconds(), OrbDir); if (OrbFlash > Sky->Flash) { Sky->Flash = OrbFlash; Sky->FlashDir = OrbDir; } }
 	}
 	// INVASION-HUD-20261116: Freeform's milder night minimum (S47Sky.h FreeformLift; s47.night.Floor), from the moon as it is tonight
 	FS47Sky::FreeformLift = !bTitle && M->IsFreeform() ? FS47Sky::FreeformNightLift(W->MoonLightNow(), double(S47WorldLifeNight::CvNightFloor.GetValueOnGameThread())) : 1.0;

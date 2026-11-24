@@ -158,6 +158,9 @@ public:
  // within sight of the player (S47AlienAgenda::EyesAwayFits), sweeping. Nothing saved, no trace, the night's own untouched. False:
  // not in Freeform out of doors.
  bool DevEyesAway();
+ // ORB-FLASH-20261124 (F10 "Going up now, with its bang and flash"): the same, three seconds before it climbs out (s47.orb.AscentSound,
+ // AscentFlash): the whoosh, the boom and the flash at the nearest place in sight, for pictures.
+ bool DevEyesAwayLeave();
  bool EyesAwayOn() const { return Away.bOn; }
  const FS47SkyFormationState& FormationData() const { return Formation; }
  // What is actually drawn: the registered, visible points' places, in three's metres.

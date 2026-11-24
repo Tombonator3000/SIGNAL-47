@@ -62,7 +62,19 @@ public:
 	int32 Started() const { return Count; }
 	static bool SelfTest(TArray<FString>& Lines);
 
-	struct FGroup { int32 Lights = 0; double LastVanish = 0, Due = 0, Dist = 1e9, Whoosh = 0, Interior = -1; bool bFired = false; uint32 Seed = 0; };
+	// ORB-FLASH-20261124 (Tom: «det bør være et lysglimt fra himmelen i det øyeblikket det smeller»; s47.orb.AscentFlash 1): with the boom,
+	// at the same moment (the bang the player hears, its designed wait and distance delay included), a flash high where the light
+	// vanished: the sky's own lightning flash on the dome and the land (FS47Sky Flash/FlashDir, as the Tafoya storm and INVASION put
+	// theirs: FS47WorldLife takes the larger), so nothing of the stars is touched and indoors it is only what the moon's light through
+	// the windows lets in. A main pulse of about 150 ms (FlashRise up, FlashFall falling) and one weaker after-flicker; at most
+	// FlashMax (a storm's own strike is 1), less far off. Once a boom. One log line "S47: orb flash: ...".
+	static bool FlashOn();
+	static constexpr double FlashRise = .015, FlashFall = .045, FlashAfterAt = .24, FlashAfterWidth = .03, FlashAfter = .35, FlashEnd = .4, FlashMax = .6;
+	static double FlashEnvelope(double T);                       // 0..1, T seconds after the bang
+	static double FlashPeak(double Dist);                        // FlashMax within 300 m, down to a third of it far off
+	static double FlashNow(double PlatformNow, FVector& OutDir); // what the sky shows now (FS47WorldLife, each frame)
+	static void StartFlash(const FVector& Top, const FVector& Ear, double Dist, double Interior, double PlatformNow);
+	struct FGroup { int32 Lights = 0; double LastVanish = 0, Due = 0, Dist = 1e9, Whoosh = 0, Interior = -1; bool bFired = false; uint32 Seed = 0; FVector Top = FVector::ZeroVector, Ear = FVector::ZeroVector; };
 private:
 	TSharedPtr<FGroup> Group;
 	int32 Count = 0;
