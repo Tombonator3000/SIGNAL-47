@@ -99,6 +99,7 @@ namespace
 		NumberCallClips(Live, Out); // NUMBER-CALL-20261117
 		ArrayWorkClips(Live, Out); // ARRAY-WORK-20261120
 		ArrayMiniClips(Live, Out); // ARRAY-MINI-20261120
+		ArraySoundClips(Live, Out); // ARRAY-SOUND2-20261124
 		EastWingClips(Live, Out); // EASTWING-SOUND-20261120
 		RoomToneClips(Live, Out); // ROOMTONE-20261120
 		ArcadeWakesClips(Live, Out); // ARCADE-WAKES-20261122

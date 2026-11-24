@@ -6,6 +6,7 @@
 #include "S47EconFollow.h"
 #include "HAL/IConsoleManager.h"
 #include "S47ArrayWork.h"
+#include "S47IndoorAudio.h"
 #include "S47CloseEncounter.h"
 #include "S47CameraKit.h"
 #include "S47DirectorCam.h"
@@ -1359,7 +1360,8 @@ void FS47FreeformSession::StepEquipmentFeedback()
  // Rebaseline even while held: restoring an encoder pose or returning to SARO
  // must not sound like a movement that occurred in front of the player.
  FeedbackEncoders=MoveTemp(Current);
- const double Heard=Moved?MotorHeard(M&&M->Player?Nearest:0.,Turning):0.;
+ // ARRAY-SOUND2-20261124: with the dishes heard where they stand, through the walls, the bed under them is halved indoors (no doubling up)
+ const double Heard=Moved?MotorHeard(M&&M->Player?Nearest:0.,Turning)*(S47ArrayWork::Sound()?1.-.5*S47IndoorAudio::Current():1.):0.;
  if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors(MotorKey,Heard);bMotorFeedback=true;}
  else if(Moved&&M->Audio)M->Audio->MotorLevel(MotorKey,Heard);
  else if(!Moved)StopEquipmentFeedback();
