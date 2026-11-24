@@ -5,6 +5,7 @@
 #include "S47ArrayWear.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayMini.h"
+#include "HAL/IConsoleManager.h"
 #include "ImageUtils.h"
 #include "S47Image.h"
 #include "Slate/WidgetRenderer.h"
@@ -73,9 +74,14 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  auto Shot=[&](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(Root/Name,true,false);};
  static const TCHAR* Junctions[]={TEXT("S-13"),TEXT("S-16"),TEXT("S-14"),TEXT("S-17")};
  const int32 B=Stage>=100?(Stage-100)/10:0;const int32 Sub=Stage>=100?(Stage-100)%10:0;
+ // QUICK-REPAIR-20261124: the west, east and centre branches walk the panels and steps (s47.loop.QuickRepair 0); the far branch is done in
+ // one go when the switch was on at the start (else stepwise too)
+ static bool bQuickAfter=false;IConsoleVariable* QuickCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"));
+ const bool bQuickLeg=bQuickAfter&&Stage>=100&&B==3;
  if(Stage==0)
  {
   if(Age<3)return;M->UI->Close(true);
+  if(QuickCv){bQuickAfter=QuickCv->GetInt()!=0;QuickCv->Set(0,ECVF_SetByCode);}
   W.SkipFaultToday(); // ARRAY-WORK-20261120: DECLARED fixture: the repairs in steps take game time; no scheduled ordinary fault today
   if(!Check(A.bActive&&F.AvailableDishCount()==12,TEXT("a new game starts on twelve of twenty-seven antennas")))return;
   if(!Check(FMath::IsNearlyEqual(F.ArrayMeasurementRate(),FS47ArrayWear::RateForCount(12))&&F.ArrayMeasurementRate()>.45&&F.ArrayMeasurementRate()<.55,TEXT("twelve antennas measure slowly but not unbearably")))return;
@@ -139,7 +145,16 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   {
    if(B==1)Check(true,TEXT("DECLARED fixture: relays, splice and motor placed in stock from here; the shop and workshop routes are tested separately"));
    if(B>=1)for(const auto& N:Br.Needs)W.AddItem(N.Item,N.Count);
+   if(bQuickLeg&&QuickCv)QuickCv->Set(1,ECVF_SetByCode);
    Approach(Junctions[B]);Go(Stage+1,.5);return;
+  }
+  if(Sub==1&&bQuickLeg)
+  {
+   // QUICK-REPAIR: one E at the junction opens the drawn box straight on the short job for the parts in the pouch (motor, then relay)
+   if(!Use(Junctions[B]))return;
+   const S47ArrayMini::FGame* Mg=W.MiniGame();
+   if(!Check(A.Job==Br.Id&&Mg&&Mg->Steps==S47ArrayWork::RepairSteps()&&Mg->Game==S47ArrayMini::EGame::Motor&&W.MiniRunsClock(),TEXT("QUICK-REPAIR: one E at the far junction opens the box on the drive motor's short job, no menu before it")))return;
+   Go(Stage+3,.4);return;
   }
   if(Sub==1){if(!Use(Junctions[B]))return;Go(Stage+1,.4);return;}
   if(Sub==2)
@@ -190,6 +205,13 @@ void FS47FreeformTest::StepArrayWear(double Dt)
     if(!(M->Hud&&M->Hud->ModalWidget().IsValid())){if(!Use(Junctions[B]))return;Hold=.5;return;}
     if(!Check(Click(TEXT("Peak the branch")),TEXT("ARRAY-MINI: the branch is peaked on the meter after the movement test")))return;
     Hold=.3;return;
+   }
+   if(bQuickLeg)
+   {
+    // QUICK-REPAIR: the steps in the box as a hand does them; the box moves on to the relay by itself; no other panel, no peaking
+    if(S47ArrayMini::FGame* Mg=W.MiniGame()){if(!Check(Mg->Steps>0&&A.Step!=6,TEXT("QUICK-REPAIR: only the short job's box during the far branch's job")))return;if(!Mg->bWorking)Mg->Auto();Hold=.1;return;}
+    if(W.HandWaits()){if(!Use(Junctions[B]))return;Hold=.3;return;}
+    if(!A.Job.IsEmpty()){if(!Check(!(M->Hud&&M->Hud->ModalWidget().IsValid())&&A.Step!=6,TEXT("QUICK-REPAIR: no panel and no peaking after the box closes")))return;return;}
    }
    if(!A.Job.IsEmpty()){if(S47ArrayWork::Steps()&&A.Step==2)Go(Stage+1,.1);return;}
    static const int32 Expect[]={15,19,23,27};

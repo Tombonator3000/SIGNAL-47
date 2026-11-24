@@ -3705,7 +3705,8 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
   }
   else
   {
-   if(bKind)R.Add(T::Text(FString::Printf(TEXT("%s (%s) stopped answering remote: %s. What failed shows at the dish; the part is found there. The work order keeps it off remote until its movement test has passed."),*Dish,*BranchOf(Dish),*Field->DishStatus(Dish)),0));
+   if(bKind&&!Field->QuickTaskLine().IsEmpty())R.Add(T::Text(Field->QuickTaskLine(),0)); // QUICK-REPAIR-20261124: the part and the next step
+   else if(bKind)R.Add(T::Text(FString::Printf(TEXT("%s (%s) stopped answering remote: %s. What failed shows at the dish; the part is found there. The work order keeps it off remote until its movement test has passed."),*Dish,*BranchOf(Dish),*Field->DishStatus(Dish)),0));
    else R.Add(T::Text(Field&&Field->HasArrayFault()?FString::Printf(TEXT("%s: its command relay has failed. The work order keeps it off remote until a new relay is in and its movement test has passed."),*Dish)
     :ServiceGuide==0?FString(TEXT("FIRST RELAY SERVICE / S-03. Learn to change a drive relay and run its movement test. The order takes S-03 off remote until then."))
     :FString(TEXT("PLANNED RELAY SERVICE. The order picks one antenna and takes it off remote until its relay is changed and tested.")),0));
@@ -5034,7 +5035,9 @@ FString FS47FreeformSession::StationGoalLine()const
  if(!Field||!Field->ArrayWear().bActive)return FString();
  const auto* Next=Field->ArrayWear().NextBranch();if(!Next)return FString();
  const FString Missing=Field->BranchNeeds(*Next);
- const FString Parts=(Next->Gives&&*Next->Gives?TEXT("GIVES ")+FString(Next->Gives).ToUpper()+TEXT(". "):FString())+(Missing.IsEmpty()?FString(TEXT("YOU HAVE THE PARTS.")):TEXT("NEEDS ")+Missing.ToUpper()+TEXT(".")); // LOOP-R4A-20261117: what it gives
+ FString Parts=(Next->Gives&&*Next->Gives?TEXT("GIVES ")+FString(Next->Gives).ToUpper()+TEXT(". "):FString())+(Missing.IsEmpty()?FString(TEXT("YOU HAVE THE PARTS.")):TEXT("NEEDS ")+Missing.ToUpper()+TEXT("."));
+ // QUICK-REPAIR-20261124: a job in hand at its box says how far it is (the parts are spent as they go in)
+ if(const FString InHand=S47ArrayWork::QuickRepair()?Field->BranchWorkLine(*Next):FString();!InHand.IsEmpty())Parts=TEXT("IN HAND: ")+InHand.ToUpper()+TEXT(". STAY AT THE BOX."); // LOOP-R4A-20261117: what it gives
  // M7-HUD-20261109: not out to the antennas in the small hours (Dale: "after two... be in the building")
  // D45-20261110: the live count (ArrayUpCount), and what this repair brings back
  if(GoalWaits(WorldClock))return FString::Printf(TEXT("STATION GOAL / ARRAY %d OF 27: THE %s AT ANTENNA %s (+%d ANTENNAS) WAITS FOR DAYLIGHT. %s"),ArrayUpCount(),Next->Title,Next->Junction,Next->Dishes.Num(),*Parts);
@@ -5049,6 +5052,7 @@ FString FS47FreeformSession::ServiceFaultLineOf(const FString& Dish,bool bKind,c
 FString FS47FreeformSession::ServiceFaultLine()const
 {
  if(!Field||!Field->HasArrayFault())return FString();
+ if(const FString Quick=Field->QuickTaskLine();!Quick.IsEmpty())return Quick; // QUICK-REPAIR-20261124: what, where, the part, the next step
  const FString Dish=Field->ServiceDishId();
  const bool bKind=S47ArrayWork::Faults()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
  return ServiceFaultLineOf(Dish,bKind,bKind?Field->DishStatus(Dish):FString());

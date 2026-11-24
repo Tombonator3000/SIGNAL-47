@@ -43,6 +43,9 @@ FString FS47FreeformSession::ServiceObjective()const
  // ARRAY-WORK-20261120: a fault of the new kinds takes the part it shows at the dish, not always a relay
  const bool bKind=Field->HasArrayFault()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
  const auto At=[this,bKind](const TCHAR* Text){FString Result=FString(Text).Replace(TEXT("S-03"),*Field->ServiceDishId());if(bKind)Result=Result.Replace(TEXT("SEAT THE COMPATIBLE REPLACEMENT RELAY"),TEXT("FIT THE PART THE FAULT SHOWS")).Replace(TEXT("RELAY HATCH"),TEXT("HATCH"));return Field->ServiceDishId()==TEXT("S-03")?Result:Result.Replace(TEXT("CABLE JUNCTION"),TEXT("AZ / EL DRIVE"));};
+ // QUICK-REPAIR-20261124: the one line with its single next step (the supply route's own steps below still come first)
+ const FString Quick=bGuideSupply&&Field->ServiceSupplyDeliveries()<=GuideSupplyBaseline?FString():Field->QuickTaskLine().ToUpper();
+ if(!Quick.IsEmpty()&&!Field->BenchBusy())return Quick;
  if(S==1)return At(TEXT("S-03 CABLE JUNCTION / LOCAL BOX: SWITCH TO LOCAL AND OPEN THE RELAY HATCH"));
  if(bGuideSupply&&Field->ServiceSupplyDeliveries()<=GuideSupplyBaseline)
  {
@@ -82,9 +85,10 @@ bool FS47FreeformSession::CanCompleteServiceGuide() const
  if(bGuideSupply&&Field->ServiceSupplyDeliveries()<=GuideSupplyBaseline)return false;
  const int32 Dish=Field->ServiceDishIndex();return Dish!=INDEX_NONE&&M->Web->DishRemoteAvailable(Dish);
 }
-bool FS47FreeformSession::CompleteServiceGuide()
+bool FS47FreeformSession::QuickSignOff(){return S47ArrayWork::QuickRepair()&&CanCompleteServiceGuide()&&CompleteServiceGuide(true);}
+bool FS47FreeformSession::CompleteServiceGuide(bool bByItself)
 {
- if(ServiceGuide!=1||!Field||!(AtServiceDesk(M)||AtOperations(M))||!RequirePower())return false;
+ if(ServiceGuide!=1||!Field||(!bByItself&&(!(AtServiceDesk(M)||AtOperations(M))||!RequirePower())))return false;
  if(Field->ServiceStage()!=9||Field->ServiceCompletions()<=GuideServiceBaseline)
  {Feedback=ServiceObjective();Changed(Feedback);return false;}
  if(bGuideSupply&&Field->ServiceSupplyDeliveries()<=GuideSupplyBaseline)
@@ -92,8 +96,8 @@ bool FS47FreeformSession::CompleteServiceGuide()
  const int32 Dish=Field->ServiceDishIndex();
  if(Dish==INDEX_NONE||!M->Web->DishRemoteAvailable(Dish)){Feedback=TEXT("REMOTE is not restored. Inspect the target antenna at ARRAY (left PC).");Changed(Feedback);return false;}
  const FString Provenance=bGuideSupply?TEXT("A newly purchased relay/donor parcel was carried, secured in the truck and unpacked at SARO garage receiving during this work order."):TEXT("The local-stock route was selected; no supply trip is claimed.");
- RecordEvidence(HasFinding(TEXT("service-work-order"))?FString::Printf(TEXT("service-work-order-%d-%s"),Field->ServiceCompletions(),*Field->ServiceDishId()):FString(TEXT("service-work-order")),FString::Printf(TEXT("%s planned relay service / signed at %s.\n%s\nRelay isolated and exchanged with the cover secured. The real encoder passed the five-degree outward and return test. REMOTE restored; final AZ %.2f / EL %.2f. The original service record remains in the case archive. No observing-job payment was granted for this maintenance action."),*Field->ServiceDishId(),AtServiceDesk(M)?TEXT("ARRAY STATUS"):TEXT("OPS"),*Provenance,M->Web->DishAz(Dish),M->Web->DishEl(Dish)));
- ServiceGuide=2;bGuideFocus=false;Feedback=FString::Printf(TEXT("WORK ORDER SIGNED OFF / %s is back on remote. The record is filed under RECORDS at OPS."),*Field->ServiceDishId());Changed(Feedback);return true;
+ RecordEvidence(HasFinding(TEXT("service-work-order"))?FString::Printf(TEXT("service-work-order-%d-%s"),Field->ServiceCompletions(),*Field->ServiceDishId()):FString(TEXT("service-work-order")),FString::Printf(TEXT("%s planned relay service / signed at %s.\n%s\nRelay isolated and exchanged with the cover secured. The real encoder passed the five-degree outward and return test. REMOTE restored; final AZ %.2f / EL %.2f. The original service record remains in the case archive. No observing-job payment was granted for this maintenance action."),*Field->ServiceDishId(),bByItself?TEXT("the cabinet, by its passed test"):AtServiceDesk(M)?TEXT("ARRAY STATUS"):TEXT("OPS"),*Provenance,M->Web->DishAz(Dish),M->Web->DishEl(Dish)));
+ ServiceGuide=2;bGuideFocus=false;Feedback=FString::Printf(TEXT("WORK ORDER SIGNED OFF%s / %s is back on remote. The record is filed under RECORDS at OPS."),bByItself?TEXT(" BY ITS TEST"):TEXT(""),*Field->ServiceDishId());Changed(Feedback);return true;
 }
 void FS47FreeformSession::OpenServiceGuide()
 {

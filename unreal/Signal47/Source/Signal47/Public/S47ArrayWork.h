@@ -77,6 +77,48 @@ namespace S47ArrayWork
   void Load(const S47J::FObj& O); // missing: nothing rings
  };
 
+ // ---- QUICK-REPAIR-20261124 (Tom, 24 Nov, 0.9.198: "repairing the array must be streamlined: a lot of clicking before anything
+ // happens and before you get to the repair"). s47.loop.QuickRepair 1 (default): the fault is said in one line with where it is and the
+ // part it takes (NOW, the ARRAY PC, the alarm out in the yard); E at the dish's cabinet with the part in the pouch opens the hatch and
+ // starts the work at once (no panel); the work is time at the box (walk off and it waits), the part spent as it goes in; the hatch
+ // shuts, the out-and-back test runs by itself and the dish reports itself back (an open work order is signed off by the test). A
+ // branch's junction the same: one E opens the box, fits every part in the pouch, closes it and runs the test, with no peaking. What
+ // stays: which dish first, the part in the pouch or not, the minutes out at the box in the dark. 0: the panels, the steps and the
+ // jobs by hand as before (S47ArrayWorkWorld.cpp, S47ArrayMini). The world's side is S47ArrayQuick.cpp.
+ SIGNAL47_API bool QuickRepair(); // s47.loop.QuickRepair
+ constexpr double QuickReach=StepReach+1.5,QuickHatchSeconds=2.0,QuickTwistSeconds=8.0;
+ // The work at a dish's cabinet in seconds: the hatch, the cut feed twisted back (a sabotaged NO POWER), the part (SwapSeconds)
+ SIGNAL47_API double QuickSeconds(const FString& Part,bool bTwist);
+ // The one line for a dish's fault: what it reads, the part and whether the pouch has it, and the single next step. K None: the old
+ // relay order. Have: that part in the pouch.
+ SIGNAL47_API FString QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have);
+ SIGNAL47_API FString QuickWorkLine(const FString& Dish,const FString& What,double Done); // What: the hand step in hand; Done 0..1
+ // QUICK-REPAIR (Tom, 24 Nov: "short hand repair"): the job by hand stays, short. s47.loop.RepairSteps (4; 1 to 12, 0 reads 1) presses of
+ // E at the box, each a real step of the work on that part (HandStep); the part's swap time passes between them, a share after each
+ // press (HandGate: how much of Total the presses so far let run), and stops while the player is away. 1: one press, the rest by itself.
+ SIGNAL47_API int32 RepairSteps();
+ SIGNAL47_API double HandGate(double Total,int32 Steps,int32 Pressed);
+ SIGNAL47_API FString HandStep(const FString& Part,int32 Index,int32 Steps); // "undo the four mounting bolts", ...
+ SIGNAL47_API int32 HandIndex(int32 Index,int32 Steps); // 0..3: which of the four real steps the Index-th of Steps presses is
+ // The gate over several parts in turn (a branch's motor, then its relay): Times each part's (or run of like parts') swap time, StepsEach
+ // the presses for each; how much of the whole the presses so far let run
+ SIGNAL47_API double HandGateRuns(const TArray<double>& Times,int32 StepsEach,int32 Pressed);
+ SIGNAL47_API const TCHAR* PressSound(const FString& Part,int32 Index,int32 Steps); // the tool heard as that press is made
+ // ---- ARRAY-SOUND-20261124 (Tom, 24 Nov: "The array lacks sound?"). s47.array.Sound 1 (default): every working pedestal hums low
+ // within some metres (the transformer hum already in the project, night/hum0), a dish with NO POWER is dead quiet, a burnt relay
+ // (SKEWED) stutters and ticks, a NO DRIVE pedestal hums weak under its stalled grind (StepJudder); the dishes that turn are heard
+ // where they stand (the recorded obsArraySlew, never used before, the drive's contactor as they start and stop) on top of the made
+ // motor bed; the work at a box knocks with the hand tools of S47ArrayMini. 0: as before.
+ SIGNAL47_API bool Sound(); // s47.array.Sound
+ constexpr double HumFull=10,HumGone=22,ToolBeatSeconds=1.4;
+ // A pedestal's hum, 0..1, at Dist metres, by its fault, at time T (seconds); Salt the dish's own (its stutter, its waver)
+ SIGNAL47_API double PedestalHum(EFault K,double Dist,double T,uint32 Salt);
+ // The hand tool heard on the Beat-th knock of the work on Part: one of S47ArrayMini::SoundNames()
+ SIGNAL47_API const TCHAR* ToolSound(const FString& Part,int32 Beat);
+ // Sounds the array still lacks, wired and silent until a recording of that name is imported (US47Audio::Sfx plays nothing for a
+ // name it has no buffer for): the wind in a reflector's mesh and its panels ticking, heard close to a dish.
+ inline const TCHAR* const MeshWind=TEXT("array_mesh_wind");
+
  // ---- the sounds, made (and exported with -S47ExportSounds) ----
  // "arc": a short circuit at a cabinet, crack and crackle with a 120 Hz buzz under it, 1.1 s. "hum": a stalled drive motor trying, 1.7 s.
  // "alarm": one cycle of the array PC's alarm, two square tones, 1.2 s.
