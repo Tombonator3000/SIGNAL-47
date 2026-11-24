@@ -2566,8 +2566,8 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				FString Why;
 				switch (J.Stage)
 				{
-				case FS47FreeformSession::EJobStage::New: Why = TEXT("Aim the antenna array before tuning the receiver. The tracking screen is TRACKING (right PC)."); break;
-				case FS47FreeformSession::EJobStage::Pointed: Why = TEXT("Match frequency, gain and bandwidth to this work card. Start when reception reaches 100%."); break;
+				case FS47FreeformSession::EJobStage::New: Why = FS47FreeformSession::FindOnReceiver() ? TEXT("Aim the antenna array at TRACKING (right PC), then find the source on the receiver's ACQUIRE sky chart before tuning.") : TEXT("Find the source by ear at TRACKING (right PC) and point the array; then ACQUIRE it on the receiver's sky chart, then tune."); break; // TRACK-REQUIRED-20261124
+				case FS47FreeformSession::EJobStage::Pointed: Why = TEXT("ACQUIRE the source on the receiver's sky chart, then match frequency, gain and bandwidth to this work card. Start when reception reaches 100%."); break; // TRACK-REQUIRED-20261124
 				case FS47FreeformSession::EJobStage::Integrating: Why = TEXT("The recording keeps valid seconds. Automatic reference scans move the dishes between samples; wait for them to settle."); break;
 				case FS47FreeformSession::EJobStage::Chart: Why = TEXT("The measurement is finished. Collect its paper original before registering the result."); break;
 				case FS47FreeformSession::EJobStage::Recorded: Why = FS47FreeformSession::PlainAnomaly(J) ? (J.bAudioReviewed ? TEXT("The take is checked on tape. Confirm the anomaly at OPS; the packet prints for the binder.") : FS47FreeformSession::RetainWaits(J) ? TEXT("The take is on tape. Retain it on the receiver's RECORD tab; its 8-second station reference records with it.") : TEXT("The take is retained. At the reel deck play it and its reference, mark the extra ticks, then press RETAIN.")) : J.bAnomaly ? TEXT("The original is already retained. Complete the independent comparison requested by this work order.") : TEXT("The original is already retained. A routine result needs no comparison; register it for payment."); break;

@@ -1517,12 +1517,24 @@ public:
  // (the marker on it, held for the job even if dragged off after), or the array is already pointed there. Until then no page gives
  // the source's AZ / EL. Kept for the session, not saved (a Continue finds it again, or the job is already pointed).
  bool SourceFound() const;
- // FIND-ONCE-20261124 (Tom 24 Nov: the source is found once, on the receiver). s47.rx.FindOnReceiver, 1 by default: TRACKING has no
- // search (the card's figures are shown, POINT ARRAY is offered at once and slews the array to the card's field); the source is found
- // on the receiver's ACQUIRE sky chart, and TUNE does not open on a card until that fix is held. 0: the search on TRACKING as before.
+ // FIND-ONCE-20261124 / TRACK-REQUIRED-20261124. s47.rx.FindOnReceiver, 0 by default (Tom 24 Nov: TRACKING is required): the source
+ // is found by ear on TRACKING, then POINT ARRAY, then the ACQUIRE fix on the receiver's sky chart, then TUNE. 1: TRACKING has no
+ // search (the card's figures are shown, POINT ARRAY is offered at once); the source is found on the ACQUIRE chart only.
  static bool FindOnReceiver();
+ // TRACK-REQUIRED-20261124: the work card's four steps in order (bTrack: the find by ear on TRACKING; bAcquire: the receiver's fix). Pure.
+ static FString JobSteps(bool bTrack,bool bAcquire);
+ // TUNE-VARIETY-20261124: the seed of a job's own TUNE look (S47FreeformTerminal::TuneLook): its id, its night and the game's seed.
+ uint32 TuneSeed(const FJob& J) const;
+ // TRACK-PEAK-20261124 (S47FreeformScreens.cpp): s47.rx.TrackPeak, 1 by default: the search tick on TRACKING climbs steeply as the
+ // marker closes in and locks on the source (louder, steady, the hiss gone, a relay once); 0: the tick as before.
+ static bool TrackPeak();
+ // The search tick's level, its hiss and its gap at a nearness (0 far off, 1 on the source), for the switch's value. Pure.
+ struct FProbeLevel { float Freq=0,Dur=0,Gain=0,Hiss=0; double Gap=0; };
+ static FProbeLevel ProbeLevel(float Near,bool bPeak);
  static bool PointOffers(bool bFind,bool bStageOk,bool bOnTarget,bool bGated){return bStageOk&&!bGated&&(bFind||bOnTarget);}
- static bool TuneOpens(bool bFind,bool bAcquired,bool bBigTake){return !bFind||bAcquired||bBigTake;}
+ // TRACK-REQUIRED-20261124 (Tom 24 Nov: TRACKING, POINT ARRAY, ACQUIRE, TUNE, in that order): s47.rx.FindOnReceiver 0 by default; the
+ // TUNE page waits for the ACQUIRE fix at either value.
+ static bool TuneOpens(bool bAcquired,bool bBigTake){return bAcquired||bBigTake;}
  bool PointOffered(); // POINT ARRAY's enable on TRACKING
  bool TuneOpen() const; // the receiver's TUNE page may open for the selected card
  int32 ReceiverTabFor(int32 Want) const; // the tab a pick of Want opens (TUNE before the fix: ACQUIRE)
@@ -1604,7 +1616,7 @@ private:
  // After POINT ARRAY: the next place first (the receiver) and how far the array still has to slew, or that it is settling. Pure.
  static FString SlewLine(bool bOnTarget,double ErrorDeg,bool bThenAcquire=false);
  // The first job's acceptance: the steps, the training rate and what regular cards pay (JobPay's numbers). Pure.
- static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire=false);
+ static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire=false,bool bTrack=false);
  int32 FieldFocus=-1;
  // The case board's "file anyway?" for a filing with nothing behind it yet (critic round 5): its line and cause, -1 none. Not saved.
  int32 FileAskLine=-1,FileAskCause=-1;

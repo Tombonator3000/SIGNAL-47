@@ -879,7 +879,9 @@ void FS47FreeformSession::SetAim(FVector2D AzEl)
  Aim=FVector2D(FMath::Clamp(AzEl.X,0.,180.),FMath::Clamp(AzEl.Y,0.,90.));
  const bool bOn=AimOnTarget();
  if(bOn)Aim=FVector2D(FMath::Clamp(TargetAz(),0.,180.),FMath::Clamp(TargetEl(),0.,90.)); // Settles on the source.
- if(bOn&&!bAimLocked&&M&&M->Audio)M->Audio->Beep(1320.f,.12f,.16f);
+ // TRACK-PEAK-20261124: the point reached the first time for the job is unmistakable: the relay behind the glass, then the lock chip
+ // (the chip alone on coming back onto it)
+ if(bOn&&!bAimLocked&&M&&M->Audio){const bool bFirst=TrackPeak()&&!FoundJobs.Contains(CurrentJob()->Id);if(bFirst)M->Audio->Play(TEXT("rack_switch"),.28f);M->Audio->Beep(1320.f,.12f,.16f,bFirst?.05f:0.f);}
  bAimLocked=bOn;
  if(bOn)FoundJobs.Add(CurrentJob()->Id); // TOM-TRACK-20261117: found stays found for this job
 }
@@ -1589,7 +1591,7 @@ bool FS47FreeformSession::PointSelected()
  FieldFocus=-1;bGuideFocus=false;
  J->Stage=EJobStage::Pointed;Settle=0;bCrossRunning=false;ArrayJob=J->Id; // D48-20261110: this job now holds the array
  M->Story->Rx.Azimuth=TargetAz(); // The physical pointing command is the receiver bearing too.
- M->Web->PointDishes(TargetAz(),TargetEl(),9);CommandFeedback();Changed(SkyAcquired()?TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then tune and start recording at RECEIVER (centre PC)."):FindOnReceiver()?TEXT("TRACKING (right PC): Command sent. The array turns to the card's field. At RECEIVER (centre PC), find the source on the ACQUIRE sky chart, then tune and record."):TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then find the source on the sky chart, tune and record at RECEIVER (centre PC)."));return true; // RX-ACQUIRE-SKY-20261113, FIND-ONCE-20261124
+ M->Web->PointDishes(TargetAz(),TargetEl(),9);CommandFeedback();Changed(SkyAcquired()?TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then tune and start recording at RECEIVER (centre PC)."):FindOnReceiver()?TEXT("TRACKING (right PC): Command sent. The array turns to the card's field. At RECEIVER (centre PC), find the source on the ACQUIRE sky chart, then tune and record."):TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then at RECEIVER (centre PC) find the source on the ACQUIRE sky chart, then tune and record."));return true; // RX-ACQUIRE-SKY-20261113, FIND-ONCE-20261124
 }
 bool FS47FreeformSession::ReceiverReady() const
 {
@@ -1606,7 +1608,7 @@ FString FS47FreeformSession::ReceiverNextAction() const
  // A case test states its physical precondition before the player commits the array.
  if(J->CaseTest>=0&&J->Stage<=EJobStage::Pointed){const FString Missing=CasePrecondition(*J);if(!Missing.IsEmpty())return Missing;}
  if(M&&M->Web&&J->Stage<=EJobStage::Integrating&&ArrayBlocked())return ArrayMeasurementStatus();
- if(J->Stage==EJobStage::New)return TEXT("TRACKING (right PC): Point the array at the selected source.");
+ if(J->Stage==EJobStage::New)return FindOnReceiver()||SourceFound()?TEXT("TRACKING (right PC): Point the array at the selected source."):TEXT("TRACKING (right PC): Find the selected source by ear on the plot, then point the array."); // TRACK-REQUIRED-20261124
  if(J->Stage==EJobStage::Integrating)
  {
   if(!M||!M->Story||!M->Story->Rx.Pass(EffectiveProfile(*J)))return TEXT("RECEIVER (centre PC): Restore the work card tuning to resume recording; valid seconds are retained.");
@@ -3074,6 +3076,7 @@ void FS47FreeformSession::OpenOperations()
     RulesLive()&&!TrainingCard(*J)&&!CleanBonusFor(*J)?TEXT(" / FIX BY ASSIST / NO CLEAN BONUS"):RulesLive()&&!TrainingCard(*J)&&J->Stage<EJobStage::Recorded?*FString::Printf(TEXT(" / +$%d IF THE RECORDING READS"),CleanBonus):TEXT("")))); // LOOP-CAREFUL-PAYS-20261113
    // M7: what the evening's cards have taken (time is the second currency)
    if(RulesLive())D.Add(T::Value(TEXT("TONIGHT"),FString::Printf(TEXT("%d CARDS FILED / FIELD ALLOWANCE LEFT THIS WEEK $%d OF $%d (PHOTOS, RECORDS AND TIPS PAY FROM IT)"),CardsTonight(),SideLeftThisWeek(),SideCapNow())));
+   if(J->Stage<=EJobStage::Pointed)D.Add(T::Value(TEXT("STEPS"),JobSteps(!FindOnReceiver(),SkyRuleLive()))); // TRACK-REQUIRED-20261124: the work card's four steps
    D.Add(T::Small(TEXT("NEXT STEP")));D.Add(T::Banner(TAttribute<FString>::CreateLambda([this]{return Objective().ToUpper();}),true));
   }
   else D.Add(T::Small(TEXT("NO JOB SELECTED")));
@@ -3426,9 +3429,12 @@ void FS47FreeformSession::OpenTracking()
  TArray<S47Kit::FW> Right={Current,Target,
   // R8A-20261117 (the terminal critic: the orange box wrapped into six lines and pushed POINT ARRAY's reason off the glass): the
   // state alone in the box, the array's count and rate on one small line under it (the repair itself is ARRAY's to say)
-  T::Banner(TAttribute<FString>::CreateLambda([this]{if(const FJob* G=CurrentJob();G&&EveningGated(*G))return EveningLine(*G);return FString(PointReady()?Settle>=1?TEXT("ON TARGET / STEADY"):TEXT("ON TARGET / SETTLING"):CurrentJob()&&CurrentJob()->Stage==EJobStage::Pointed?TEXT("ARRAY MOVING"):TEXT("READY TO POINT"));}),TAttribute<bool>::CreateLambda([this]{return !PointReady();})),
+  T::Banner(TAttribute<FString>::CreateLambda([this]{if(const FJob* G=CurrentJob();G&&EveningGated(*G))return EveningLine(*G);if(TrackPeak()&&CurrentJob()&&CurrentJob()->Stage==EJobStage::New){AimAzEl();if(AimOnTarget())return FString(TEXT("ON SOURCE / LOCKED: POINT ARRAY"));if(!FindOnReceiver())return FString(TEXT("SEARCHING: FIND THE SOURCE BY EAR"));} // TRACK-PEAK-20261124
+   return FString(PointReady()?Settle>=1?TEXT("ON TARGET / STEADY"):TEXT("ON TARGET / SETTLING"):CurrentJob()&&CurrentJob()->Stage==EJobStage::Pointed?TEXT("ARRAY MOVING"):TEXT("READY TO POINT"));}),
+   // TRACK-PEAK-20261124: while the search runs the line stands still; it lights (pulses) when the + is on the source
+   TAttribute<bool>::CreateLambda([this]{if(TrackPeak()&&CurrentJob()&&CurrentJob()->Stage==EJobStage::New&&!FindOnReceiver()){AimAzEl();return AimOnTarget();}return !PointReady();})),
   T::Note(TAttribute<FString>::CreateLambda([this]{return TrackingArrayLine();}),20,TAttribute<FLinearColor>(S47Kit::Css(0x8cffa4)*.85f)),
-  T::Text(TAttribute<FString>::CreateLambda([this]{AimAzEl();return FString::Printf(TEXT("YELLOW + AZ %.1f° EL %.1f°%s"),Aim.X,Aim.Y,AimOnTarget()?TEXT("\nON THE SOURCE"):TEXT(""));}),TAttribute<int32>(0)),
+  T::Text(TAttribute<FString>::CreateLambda([this]{AimAzEl();return FString::Printf(TEXT("YELLOW + AZ %.1f° EL %.1f°%s"),Aim.X,Aim.Y,AimOnTarget()?TrackPeak()?TEXT("\n>> ON SOURCE / LOCKED <<"):TEXT("\nON THE SOURCE"):TEXT(""));}),TAttribute<int32>(0)), // TRACK-PEAK-20261124
   T::Big(FString(TEXT("POINT ARRAY")),[this]{const bool bGo=PointSelected();T::Answer(bGo);if(bGo)M->UI->Close();},1,TAttribute<bool>::CreateLambda([this]{return PointOffered();}), // FIND-ONCE-20261124
    TAttribute<FString>::CreateLambda([this]{AimAzEl();return PointWhy();}))}; // WHY-GREY-20261115
  if(SaroKnows&&SaroKnows->PlotOpen())Right.Add(T::Button(TEXT("PLOT A BEARING FROM STATION"),[this]{OpenBearingPlot();})); // LOOP-R5A-20261117
@@ -3757,7 +3763,9 @@ void FS47FreeformSession::OpenReceiver()
    +SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[T::RxPanel(TEXT("FINE TUNING (MHz)"),T::TuneZoom([this]{return M->Story->Rx;},[this]{return EffectiveProfile(*CurrentJob());},
     // SIGNAL-EXT-05 (S47SignalInstrument.h): the zoom's peak kicks on the beats the monitor plays, on its clock and as clear as it hears
     // them (with Calm flashes it stands); CARRIER LOCK keeps the steady lock
-    [this,Quality]{S47SignalInstrument::FNow Now;const double Q=Quality();if(!S47SignalInstrument::On()||(M&&M->Flow&&M->Flow->bCalmFlash)||!S47SignalInstrument::HeardNow(Now))return Q;return Q*double(S47SignalInstrument::Kick(Now.Source,Now.Clock,Now.Clarity));},206),
+    [this,Quality]{S47SignalInstrument::FNow Now;const double Q=Quality();if(!S47SignalInstrument::On()||(M&&M->Flow&&M->Flow->bCalmFlash)||!S47SignalInstrument::HeardNow(Now))return Q;return Q*double(S47SignalInstrument::Kick(Now.Source,Now.Clock,Now.Clarity));},206,
+    // TUNE-VARIETY-20261124: the job's own look (fixed by the job, asked again each frame, never drawn anew)
+    [this]{const FJob* LookJob=CurrentJob();return LookJob?T::TuneLook(TuneSeed(*LookJob),LookJob->Source,FS47FreeformJobs::TuneVariety()):T::FTuneLook();}),
     FString::Printf(TEXT("TARGET %s +/- %s  |  GAIN %s-%s  |  BW %s-%s kHz"),*S47RxLook::Num(P.F,3),*S47RxLook::Num(P.FTol,3),*S47RxLook::Num(P.Gain[0]),*S47RxLook::Num(P.Gain[1]),*S47RxLook::Num(P.Bw[0]),*S47RxLook::Num(P.Bw[1])))]
    +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(300)[T::RxPanel(TEXT("SIGNAL WATERFALL"),SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[SNew(SS47RxFall).Feed(Feed)],
     TAttribute<FString>::CreateLambda([Feed]{return FString::Printf(TEXT("+/- %s kHz"),*S47RxLook::Num(1000.*S47RxLook::HalfSpan(Feed->Now().Scope.FTol)));}))]]]);
@@ -5542,7 +5550,7 @@ FString FS47FreeformSession::PointWhy()const
  // R8A-20261117: where to drag it, in the source's own figures
  // TOM-TRACK-20261117: the figures are found by ear, not read here
  // FIND-ONCE-20261124: with s47.rx.FindOnReceiver the source is found at the receiver, not here
- if(!FindOnReceiver()&&!AimOnTarget())return TEXT("FIND THE SOURCE BY EAR: MOVE THE YELLOW + (DRAG, OR AZ / EL KEYS) UNTIL THE TICK RUNS FAST.");
+ if(!FindOnReceiver()&&!AimOnTarget())return TrackPeak()?TEXT("FIND THE SOURCE BY EAR: MOVE THE YELLOW + (DRAG, OR AZ / EL KEYS). THE TICK GROWS LOUD AND LOCKS ON IT."):TEXT("FIND THE SOURCE BY EAR: MOVE THE YELLOW + (DRAG, OR AZ / EL KEYS) UNTIL THE TICK RUNS FAST.");
  if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
  return FString();
 }
@@ -5781,7 +5789,7 @@ bool FS47FreeformSession::PinnedStep(FString& Full,FString& Short)const
   const int32 Up=CardsUp();if(Up<=0)return false;
   // R8D-20261117: day one with a live slip, the same ordered line as WorkActivities
   if(DayNumber<=1&&Places)if(const FString Due=Places->SlipDue(WorldClock);!Due.IsEmpty()){Full=CardsThenSlip(Up,Due,Short);return true;}
-  Full=FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Up);
+  Full=FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, POINT, ACQUIRE, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Up);
   Short=FString::Printf(TEXT("OPS // %d JOB CARD%s UP."),Up,Up==1?TEXT(""):TEXT("S"));return true;
  }
  if(PinKey.StartsWith(TEXT("card:")))
@@ -5912,7 +5920,7 @@ FString FS47FreeformSession::WorkActivities(FString* Card)const
  if(Step.Step==ECaseStep::RunPlan&&PlannedFieldTest(Urgent)<0)return Say(Step.Next,Step.Card,Step.Task);
  // R8D-20261117 (first-hour critic 4: the desk and the slip pulled opposite ways): on day one with a live slip, one ordered line
  if(Pending>0&&DayNumber<=1&&Places)if(const FString Due=Places->SlipDue(WorldClock);!Due.IsEmpty()){FString Short;const FString Full=CardsThenSlip(Pending,Due,Short);return Say(Full,Short,TEXT("cards"));}
- if(Pending>0)return Say(FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Pending),
+ if(Pending>0)return Say(FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, POINT, ACQUIRE, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Pending),
   FString::Printf(TEXT("OPS // %d JOB CARD%s UP."),Pending,Pending==1?TEXT(""):TEXT("S")),TEXT("cards"));
  // LOOP-R7B-20261116: night 1 from 02:00 with nothing up and no card ahead tonight: the night is over, said as the next step
  if(FirstNightRest()&&(!Evening||WindowShut(*Evening)))return Say(FString(FirstNightRestRow()),TEXT("REST UNTIL MORNING // THE NIGHT IS QUIET FROM HERE."));
@@ -6686,7 +6694,7 @@ void FS47FreeformSession::AcceptTutorialJob()
  if(Tutorial!=1||!CurrentJob()||CurrentJob()->Id!=TutorialJobId)return;
  Tutorial=2;
  // R8D-20261117 (first-hour critic 7): the training rate is said as one, and what regular cards pay (the same numbers as JobPay)
- Changed(TutorialAcceptLine(CurrentJob()->Id,JobPay(*CurrentJob()),PayAfterDays(0),FindOnReceiver()&&SkyRuleLive()));
+ Changed(TutorialAcceptLine(CurrentJob()->Id,JobPay(*CurrentJob()),PayAfterDays(0),SkyRuleLive(),!FindOnReceiver())); // TRACK-REQUIRED-20261124
 }
 void FS47FreeformSession::StepTutorial()
 {
@@ -6800,8 +6808,24 @@ FString FS47FreeformSession::SlewLine(bool bOnTarget,double ErrorDeg,bool bThenA
  if(Err<1.5)return TEXT("RECEIVER (centre PC): ARRAY SLEWING, 1 DEGREE TO GO");
  return FString::Printf(TEXT("RECEIVER (centre PC): ARRAY SLEWING, %s DEGREES TO GO"),*S47RxLook::Num(Err));
 }
-FString FS47FreeformSession::TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire)
+uint32 FS47FreeformSession::TuneSeed(const FJob& J)const
 {
+ // TUNE-VARIETY-20261124: the job's id and night and the game's seed, all saved: the same after a Continue, different for every job
+ return HashCombine(HashCombine(GetTypeHash(J.Id),GetTypeHash(J.Day)),GetTypeHash(JobSeed));
+}
+FString FS47FreeformSession::JobSteps(bool bTrack,bool bAcquire)
+{
+ // TRACK-REQUIRED-20261124 (Tom 24 Nov: TRACKING, POINT ARRAY, ACQUIRE, TUNE, each one required, in that order)
+ const FString One=bTrack?TEXT("1 TRACKING: FIND THE SOURCE BY EAR / 2 POINT ARRAY"):TEXT("1 TRACKING: POINT ARRAY");
+ const int32 Next=bTrack?3:2;
+ if(!bAcquire)return FString::Printf(TEXT("%s / %d RECEIVER: TUNE AND RECORD"),*One,Next);
+ return FString::Printf(TEXT("%s / %d RECEIVER: ACQUIRE ON THE SKY CHART / %d TUNE AND RECORD"),*One,Next,Next+1);
+}
+FString FS47FreeformSession::TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire,bool bTrack)
+{
+ // TRACK-REQUIRED-20261124: the find by ear on TRACKING first, where it is asked for
+ if(bTrack&&bAcquire)return FString::Printf(TEXT("FIRST SHIFT / Job %s accepted. Find the source by ear at TRACKING, point the array, find it again on the receiver's sky chart (ACQUIRE), tune and record, collect the original at the printer, then register it here at OPS. $%d training rate; regular cards pay $%d, more for good work."),*Id,Training,Regular);
+ if(bTrack)return FString::Printf(TEXT("FIRST SHIFT / Job %s accepted. Find the source by ear at TRACKING, point the array, tune and record, collect the original at the printer, then register it here at OPS. $%d training rate; regular cards pay $%d, more for good work."),*Id,Training,Regular);
  // FIND-ONCE-20261124: where the receiver asks for the fix, the steps name it
  if(bAcquire)return FString::Printf(TEXT("FIRST SHIFT / Job %s accepted. Point the array, find the source on the receiver's sky chart (ACQUIRE), tune and record, collect the original at the printer, then register it here at OPS. $%d training rate; regular cards pay $%d, more for good work."),*Id,Training,Regular);
  return FString::Printf(TEXT("FIRST SHIFT / Job %s accepted. Point the array, record, collect the original at the printer, then register it here at OPS. $%d training rate; regular cards pay $%d, more for good work."),*Id,Training,Regular);
@@ -6810,7 +6834,7 @@ FString FS47FreeformSession::CardsThenSlip(int32 Up,const FString& Due,FString& 
 {
  const FString When=Due.ToUpper();
  Short=FString::Printf(TEXT("OPS // %d CARD%s, THEN THE SLIP'S CIRCLE (%s)."),Up,Up==1?TEXT(""):TEXT("S"),*When);
- return FString::Printf(TEXT("OPS (corner PC), DAILY WORK: %d UNFINISHED OBSERVATION%s FIRST; TRACK, TUNE AND REGISTER EACH. THEN DRIVE TO THE SLIP'S CIRCLE ON YOUR MAP (%s)."),Up,Up==1?TEXT(""):TEXT("S"),*When);
+ return FString::Printf(TEXT("OPS (corner PC), DAILY WORK: %d UNFINISHED OBSERVATION%s FIRST; TRACK, POINT, ACQUIRE, TUNE AND REGISTER EACH. THEN DRIVE TO THE SLIP'S CIRCLE ON YOUR MAP (%s)."),Up,Up==1?TEXT(""):TEXT("S"),*When);
 }
 
 FString FS47FreeformSession::Objective()const
@@ -6885,8 +6909,15 @@ FString FS47FreeformSession::JobNextAction(const FJob& JobValue)const
  if(M&&M->Web&&ArrayBlocked()&&(J->Stage<=EJobStage::Integrating||(J->Stage==EJobStage::Recorded&&J->Phenomenon==TEXT("wrong_source")&&(!J->bControl||J->ControlAt<8))))return ArrayMeasurementStatus();
  switch(J->Stage)
  {
-  case EJobStage::New:return FS47Observing::Runs().IsValidIndex(J->Source)?FString(TEXT("TRACKING (right PC): POINT THE ARRAY AT "))+FString(FS47Observing::Runs()[J->Source].Source).ToUpper():FString(TEXT("TRACKING (right PC): POINT THE ARRAY AT THE SELECTED SOURCE"));
-  case EJobStage::Pointed:if(&JobValue!=CurrentJob())return TEXT("TRACKING (right PC): FOLLOW THIS JOB AND VERIFY ITS ACTUAL POINTING BEFORE RECORDING");return PointReady()&&Settle>=1?(ReceiverReady()&&AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD TAB: PRESS START RECORDING"):!SkyAcquired()?TEXT("RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"):TEXT("RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")):SlewLine(PointReady(),ArrayErrorDeg(),FindOnReceiver()&&!SkyAcquired());
+  case EJobStage::New:
+  {
+   // TRACK-REQUIRED-20261124 (Tom 24 Nov): where TRACKING is required, the find by ear comes first and is named first
+   const FString Name=FS47Observing::Runs().IsValidIndex(J->Source)?FString(FS47Observing::Runs()[J->Source].Source).ToUpper():FString(TEXT("THE SELECTED SOURCE"));
+   const bool bFound=FindOnReceiver()||FoundJobs.Contains(J->Id)||(CurrentJob()&&CurrentJob()->Id==J->Id&&AimOnTarget());
+   if(!bFound)return FString::Printf(TEXT("TRACKING (right PC): FIND %s BY EAR, THEN POINT THE ARRAY"),*Name);
+   return FindOnReceiver()?TEXT("TRACKING (right PC): POINT THE ARRAY AT ")+Name:TEXT("TRACKING (right PC): ON THE SOURCE. POINT THE ARRAY AT ")+Name;
+  }
+  case EJobStage::Pointed:if(&JobValue!=CurrentJob())return TEXT("TRACKING (right PC): FOLLOW THIS JOB AND VERIFY ITS ACTUAL POINTING BEFORE RECORDING");return PointReady()&&Settle>=1?(ReceiverReady()&&AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD TAB: PRESS START RECORDING"):!SkyAcquired()?TEXT("RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"):TEXT("RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")):SlewLine(PointReady(),ArrayErrorDeg(),!SkyAcquired()); // TRACK-REQUIRED-20261124: ACQUIRE comes next at either switch value
   case EJobStage::Integrating:return PlainAnomaly(*J)?(AnomalyShow()>=EAnomalyShow::BlinkOn?(DeckDecides()?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN THE REEL DECK"):TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN RETAIN IT ON RECORD")):TEXT("RECEIVER (centre PC): RECORDING. LET THE TAKE RUN TO THE END")):AutoFiles(*J)?TEXT("RECEIVER (centre PC): KEEP TUNING; THEN REGISTER IT AT OPS"):TEXT("RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"); // LOOP-SIMPLE-20261124 // the printer stays on the card (critic round 5)
   case EJobStage::Chart:
    // GAMEPLAY-LOOP-01 (Tom, 12 November): ANOMALY DETECTED, record, reel deck, OPS, printer, binder. An extra-tick take has no chart
