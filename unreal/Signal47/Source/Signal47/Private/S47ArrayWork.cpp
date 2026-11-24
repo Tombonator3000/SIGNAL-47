@@ -18,6 +18,7 @@ namespace S47ArrayWorkLocal
  TAutoConsoleVariable<int32> CvArwRepairSteps(TEXT("s47.loop.RepairSteps"),4,TEXT("QUICK-REPAIR-20261124: the presses of E at the box in a repair by hand (s47.loop.QuickRepair 1), each a step of the work (loosen, swap, tighten, reconnect); 1 to 12, 0 or 1 one press and the rest by itself."));
  TAutoConsoleVariable<int32> CvArwSoundDishes(TEXT("s47.array.SoundDishes"),6,TEXT("ARRAY-SOUND2-20261124: how many of the nearest turning dishes are heard where they stand (0 to 12; 6)."));
  TAutoConsoleVariable<float> CvArwSoundIndoor(TEXT("s47.array.SoundIndoorGain"),1.2f,TEXT("ARRAY-SOUND2-20261124: the turning dishes heard from inside a building, low-passed to 550 Hz, at this times their level outdoors at the same distance (1.2; 0 silent indoors)."));
+ TAutoConsoleVariable<float> CvArwSoundLevel(TEXT("s47.array.SoundLevel"),1.f,TEXT("ARRAY-SOUND4-20261124: the turning dishes, their whine and the brake's thunk as they settle, at this times their made level (1; 0 to 4)."));
  TAutoConsoleVariable<int32> CvArwSound(TEXT("s47.array.Sound"),1,TEXT("ARRAY-SOUND-20261124: 1 the array is heard: a low hum at each working pedestal, a dead one silent, a burnt relay stuttering, the turning dishes where they stand with their contactors, the hand tools at a box during a repair; 0 as before."));
  uint32 ArwMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
  double ArwRoll(uint32 Seed,int32 Day,int32 Serial,uint32 Salt){return double(ArwMix(Seed*2654435761u^uint32(Day)*40503u^uint32(Serial)*2246822519u^Salt)&0xffffff)/double(0x1000000);}
@@ -103,6 +104,7 @@ double S47ArrayWork::PedestalHum(EFault K,double Dist,double T,uint32 Salt)
  }
 }
 int32 S47ArrayWork::SoundDishes(){return FMath::Clamp(CvArwSoundDishes.GetValueOnGameThread(),0,12);}
+double S47ArrayWork::SoundLevel(){const float G=CvArwSoundLevel.GetValueOnGameThread();return FMath::IsFinite(G)?FMath::Clamp(double(G),0.,4.):1.;}
 double S47ArrayWork::SoundIndoorGain(){const float G=CvArwSoundIndoor.GetValueOnGameThread();return FMath::IsFinite(G)?FMath::Clamp(double(G),0.,4.):1.2;}
 double S47ArrayWork::SlewWeight(int32 Rank,int32 Count)
 {
