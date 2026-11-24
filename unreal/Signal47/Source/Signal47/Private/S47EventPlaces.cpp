@@ -1,4 +1,5 @@
 #include "S47EventPlaces.h"
+#include "S47AlienAgenda.h"
 #include "S47CalicheAccess.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
@@ -345,6 +346,9 @@ float FS47EventPlaces::Weight(const FS47EventPlace& P,const FS47PlaceNeed& Need,
   W*=Ago<=0?.05f:Ago==1?.25f:Ago==2?.5f:Ago==3?.75f:1.f;
   W/=1.f+.1f*float(FMath::Min(U->Count,10));
  }
+ // ALIEN-AGENDA-20261124: over weeks one to three the land's events close in on the save's place from 1947, in Retrieve they are drawn
+ // there (S47AlienAgenda::TrailWeight; 1 with s47.alien.Agenda 0 and after night 30's leaving). Every place that fits keeps its chance.
+ if(M&&M->Freeform)W*=S47AlienAgenda::TrailWeight(S47AlienAgenda::TrailOf(M->Freeform->Seed()),P.X,P.Z,Night);
  if(Player.ContainsNaN())return W;
  const FVector2D To=FVector2D(P.X,P.Z)-Player;const double D=To.Size();
  if(bFar)return W*(D>1500?1.3f:1.f);

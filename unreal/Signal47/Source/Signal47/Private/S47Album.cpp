@@ -277,6 +277,44 @@ bool FS47Album::ExposeFrom(const FVector& Eye, const FVector& Look, const FStrin
 	return true;
 }
 
+bool FS47Album::ExposeRoom(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, FString& OutId)
+{
+	US47FieldCamera* F = D.Fcam;
+	if (!F || (Look - Eye).IsNearlyZero()) return false;
+	const FVector OldLoc = F->PhotoLoc;
+	const FRotator OldRot = F->PhotoRot;
+	F->PhotoLoc = S47Three::ToUE(Eye);
+	F->PhotoRot = (S47Three::ToUE(Look) - F->PhotoLoc).Rotation();
+	const double Clock = D.Clock ? D.Clock() : 0;
+	const int32 N = Data.Shots.Num();
+	FS47SnapOptions O;
+	O.Before = [this] { if (D.Before) D.Before(); };
+	O.After = [this] { if (D.After) D.After(); };
+	O.Seed = FMath::FloorToDouble(Clock * 1000) + N * 7919 + 29;
+	const bool bSmall = D.Small && D.Small();
+	O.W = bSmall ? 320 : 640;
+	O.Super = 1;
+	// the player's own film: its grain, and the data back's date in the corner as on every frame of the roll
+	const FString Imprint = D.Date ? US47FieldCamera::DataBackText(D.Date(Clock)) : FString();
+	if (!Imprint.IsEmpty()) O.Post = [Imprint](TArray<FColor>& Raw, int32 W, int32 H) { US47FieldCamera::DataBack(Raw, W, H, Imprint); };
+	const double OldZoom = F->Zoom; const bool bOldFlash = F->bLastFlash;
+	F->Zoom = 1;
+	const FS47Snap Snap = F->Snap(O);
+	F->Zoom = OldZoom; F->bLastFlash = bOldFlash;
+	F->PhotoLoc = OldLoc;
+	F->PhotoRot = OldRot;
+	if (!Snap.bRendered) return false;
+	FS47AlbumShot Shot;
+	Shot.Id = FString::Printf(TEXT("free%d@%d"), N + 1, int32(FMath::FloorToDouble(Clock + 0.5)));
+	Shot.Url = S47Image::ToDataUrl(Snap.Px, Snap.W, Snap.H, true, bSmall ? 62 : 74);
+	Shot.Clock = Clock; Shot.Place = Place; Shot.Text = Text; Shot.bOdd = true; Shot.bExtraFrame = true;
+	Shot.LabStage = D.RequiresLab && D.RequiresLab() ? 3 : -1;
+	Data.FilmCapacity += 1;
+	Data.Shots.Add(Shot);
+	OutId = Shot.Id;
+	return true;
+}
+
 bool FS47Album::ExposeTrail(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, bool bOdd, FString& OutId)
 {
 	US47FieldCamera* F = D.Fcam;
@@ -453,6 +491,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			S.bInTrail = S.LabStage == 0 && !S.IsAway() && S47J::Bool(*O, TEXT("trailCam"));
 			S.bTownDev = S.LabStage == 3 && S47J::Bool(*O, TEXT("townDev")); // LOOP-LEDGER-20261120 (optional)
 			S.bExtraFrame = S47J::Bool(*O, TEXT("extraFrame")); // HORROR-IDEAS-20261106-10 (optional)
+			if ((*O)->HasField(TEXT("grade"))) S.Grade = FMath::Clamp(S47J::Int(*O, TEXT("grade"), -1), -1, 3); // PHOTO-GRADE-20261124 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
 				for (const auto& KV : T->Values)
@@ -493,6 +532,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.bInTrail && S.LabStage == 0) S47J::Set(J, TEXT("trailCam"), true); // TRAIL-CAM-20261114 (optional)
 		if (S.bTownDev && S.LabStage == 3) S47J::Set(J, TEXT("townDev"), true); // LOOP-LEDGER-20261120 (optional)
 		if (S.bExtraFrame) S47J::Set(J, TEXT("extraFrame"), true); // HORROR-IDEAS-20261106-10 (optional)
+		if (S.Grade >= 0) S47J::Set(J, TEXT("grade"), S.Grade); // PHOTO-GRADE-20261124 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -616,7 +656,9 @@ FS47AlbumView FS47Album::View(double Clock)
 			V.Shots.Add({ S.Id, FString(), TEXT("PHOTO LAB: Develop this exposed photograph at the wet bench."), FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)), 0.0, false });
 			continue;
 		}
-		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)), Dv, S.bOdd });
+		// PHOTO-GRADE-20261124: the grade on the back of a developed print, after its place and time ("Baca lease, 01:12 / CLEAR")
+		const FString Back = S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString();
+		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)) + Back, Dv, S.bOdd });
 	}
 	V.Look = [this](const FString& Id) { Looked(Id); };
 	return V;

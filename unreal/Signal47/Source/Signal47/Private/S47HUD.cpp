@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47CasesWard.h"
 #include "S47EconFollow.h"
 #include "S47Kit.h"
 #include "S47IndoorAudio.h"
@@ -27,6 +28,7 @@
 #include "S47FieldRadio.h"
 #include "S47DaleVoice.h"
 #include "S47HudGauges.h"
+#include "S47AimDot.h"
 #include "S47FreeformTerminal.h"
 #include "S47FreeformRecords.h"
 #include "S47MessageQueue.h"
@@ -101,6 +103,7 @@
 #include "S47Visitors.h"
 #include "S47MotelNight.h"
 #include "S47Openings.h"
+#include "S47GearEdge.h"
 #include "S47LoopWeek1.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
@@ -269,6 +272,7 @@
 #include "S47TownCars.h"
 #include "S47TownHumour.h"
 #include "S47WildLife.h"
+#include "S47AlienAgenda.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -278,7 +282,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 // Story prologue (Boot's test start: AS47Story::Start, FS47Anomaly and FS47AnomalyWorld begun); with it (and -UserDir under /tmp, or
 // -S47Relaunched) a Freeform developer game that is never saved (US47Flow::StartGame). At the end of those 8 s FinishSmokeTest names the
 // game in "S47: self check session: ...". Asked for Freeform, the line says FAIL when the game was not a Freeform developer game with the
-// Story evening, its timeline and the anomaly pilot left alone. Without -S47Freeform it never says FAIL: the gate as it is.
+// Story evening, its timeline and the anomaly pilot left alone. Not asked for Freeform it never says FAIL.
+// GATE-FREEFORM-20261124 (Tom 24 Nov): the gate's self check is asked for Freeform without -S47Freeform (US47Flow::SelfCheckOnFreeform:
+// -S47SelfTest -S47SmokeTest and no -S47Title), so it plays a Freeform developer game and a Story prologue there is its FAIL. The check
+// count is the same: every check above runs in AS47HUD::Start before Boot, whichever game follows.
 namespace S47SelfSession
 {
 	struct FFacts
@@ -347,9 +354,14 @@ namespace S47SelfSession
 		FFacts SavedF = FreeF; SavedF.bDevRun = false; SavedF.CaseId = 2;
 		Check(TEXT("a Freeform game that could be saved is refused"), !Judge(SavedF, Got) && Got.Contains(TEXT("case 2")));
 		FFacts OldF = PrologueF; OldF.bAskedFreeform = false; OldF.bEveningOn = true; OldF.bAnomalyBegun = true;
-		Check(TEXT("without -S47Freeform the prologue is named and never refused (the gate as it is)"), Judge(OldF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("Story prologue (chapter prologue)")));
+		Check(TEXT("a run not asked for Freeform (no -S47Freeform, not the gate's self check) names the prologue and is never refused"), Judge(OldF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("Story prologue (chapter prologue)")));
 		FFacts TitleF;
 		Check(TEXT("the title without -S47Freeform is named and never refused"), Judge(TitleF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("the title")));
+		// GATE-FREEFORM-20261124: which runs are asked for Freeform
+		Check(TEXT("the gate's self check (-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room) is asked for Freeform"), US47Flow::SelfCheckOnFreeform(TEXT("-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room -UserDir=/tmp/s47-mergegate-self")));
+		Check(TEXT("-S47Freeform asks for Freeform, with or without the self check"), US47Flow::SelfCheckOnFreeform(TEXT("-S47Freeform -S47FreeformEvidenceTest")) && US47Flow::SelfCheckOnFreeform(TEXT("-S47SelfTest -S47Freeform")));
+		Check(TEXT("the delivery's candidate run (-S47Title -S47SelfTest -S47SmokeTest) stays on the title"), !US47Flow::SelfCheckOnFreeform(TEXT("-S47Title -S47SelfTest -S47SmokeTest -S47Seconds=10")));
+		Check(TEXT("a smoke run without the self check, and the self check without a smoke run, are not asked"), !US47Flow::SelfCheckOnFreeform(TEXT("-S47SmokeTest -S47Seconds=8")) && !US47Flow::SelfCheckOnFreeform(TEXT("-S47SelfTest")) && !US47Flow::SelfCheckOnFreeform(TEXT("-S47FreeformTest")) && !US47Flow::SelfCheckOnFreeform(nullptr));
 		return bOk;
 	}
 }
@@ -388,7 +400,14 @@ void AS47HUD::Start()
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SelfTest")))
 	{
 		TArray<FString> Lines;
+		// CASES-WARD-20261124: the checks written for the old case board, telex and Monday note run with its four switches at 0 (their own
+		// checks set them to 1); put back as they were at the end of this block
+		const S47CasesWard::FSwitches CasesWardOld(0);
+		// ALIEN-AGENDA-20261124: the checks before it hold the behaviour they were written for (s47.alien.Agenda 0, as before); the agenda's own
+		// checks (S47AlienAgenda::SelfTest, below) hold it on where they ask
+		const S47AlienAgenda::FTestHold AgendaAsBefore(0);
 		bool bOk = S47Docs::SelfTest(Lines);
+		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
 		bOk &= FS47OpsTerminal::SelfTest(Lines);
 		bOk &= S47RxSelfTest(Lines);
 		bOk &= FS47RuleBook::SelfTest(Lines);
@@ -445,6 +464,7 @@ void AS47HUD::Start()
 		bOk &= FS47FreeformSession::SelfTest(Lines);
 		bOk &= FS47FreeformJobs::SelfTest(Lines);
 		bOk &= FS47FreeformCases::SelfTest(Lines);
+		bOk &= S47CasesWard::SelfTest(Lines); // CASES-WARD-20261124: the simple cases, the board from week two, Ward's ledger, ROUTING 7 at week three
 		bOk &= S47Binder::SelfTest(Lines) & FS47FreeformSession::BinderSelfTest(Lines); // (RECORDS-BINDER: the records-room binder's dividers, order, filing and stamps)
 		bOk &= S47Records::SelfTest(Lines); // (OPS-RECORDS-20261115: the records list's TIME, title, PLACE and kind of record)
 		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
@@ -469,6 +489,7 @@ void AS47HUD::Start()
 		bOk &= S47LocationCards::SelfTest(Lines); // UI-20261112 (Tom): the location cards
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
+		bOk &= S47AimDot::SelfTest(Lines); // AIM-DOT-20261124: when the aim point shows, and as what
 		bOk &= S47FreeformTerminal::SelfTest(Lines); // (D45-20261110: the tubes' rare, faint hum bar)
 		bOk &= FS47SaroRoomThings::SelfTest(Lines); // (STORY-OUT-20261123: the SARO room's things in Freeform, the Story host's words and the routine's fields)
 		bOk &= FS47Fatigue::SelfTest(Lines) & FS47WeatherLive::SelfTest(Lines); // (M5: FATIGUE-20261108, WEATHER-20261108; the day's weather itself with the paper's: FS47Mail)
@@ -510,6 +531,7 @@ void AS47HUD::Start()
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)
 		bOk &= S47CalicheNewHomes::SelfTest(Lines); // (CALICHE-HOMES: no house in the road or in another, a home for each of the town's people)
 		bOk &= FS47Openings::SelfTest(Lines);
+		bOk &= S47GearEdge::SelfTest(Lines); // (GEAR-EDGE-20261124: each piece of gear eases one number, its words; the parcel to the depot, the kit from week 2)
 		bOk &= S47LoopWeek1::SelfTest(Lines); // (LOOP-WEEK1-20261120: the big night's take or frame and its sheet, the lamps and recorder on day 4, the mid-week sheet)
 		bOk &= S47CameraKit::SelfTest(Lines); // (CAMERA-UPGRADES-20261116: the long lens, the flash, the hunt it starts, buying and old saves)
 		bOk &= FS47YardAlarm::SelfTest(Lines);
@@ -1471,7 +1493,7 @@ void AS47HUD::FinishSmokeTest()
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SelfTest")))
 	{
 		S47SelfSession::FFacts Facts;
-		Facts.bAskedFreeform = FParse::Param(FCommandLine::Get(), TEXT("S47Freeform"));
+		Facts.bAskedFreeform = US47Flow::SelfCheckOnFreeform(FCommandLine::Get()); // (GATE-FREEFORM-20261124: the gate's self check too)
 		if (const US47Main* Mn = US47Main::Get(this))
 		{
 			Facts.bPlay = Mn->Mode == US47Main::EMode::Play;

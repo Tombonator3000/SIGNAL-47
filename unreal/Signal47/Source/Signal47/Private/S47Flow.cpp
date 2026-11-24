@@ -82,6 +82,8 @@
 #include "S47Mirrors.h"
 #include "S47Kit.h"
 #include "S47Album.h"
+#include "S47Darkroom.h"
+#include "S47DarkroomWall.h"
 #include "S47Flashlight.h"
 #include "S47Main.h"
 #include "S47PhotoLab.h"
@@ -542,6 +544,14 @@ void US47Flow::BeginDestroy()
 	Super::BeginDestroy();
 }
 
+bool US47Flow::SelfCheckOnFreeform(const TCHAR* Cmd)
+{
+	if (!Cmd) return false;
+	if (FParse::Param(Cmd, TEXT("S47Freeform"))) return true;
+	// (with -S47Title the self check stays on the title: the delivery's candidate run, -S47Title -S47SelfTest -S47SmokeTest)
+	return FParse::Param(Cmd, TEXT("S47SelfTest")) && FParse::Param(Cmd, TEXT("S47SmokeTest")) && !FParse::Param(Cmd, TEXT("S47Title"));
+}
+
 void US47Flow::Boot()
 {
 	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
@@ -642,13 +652,15 @@ void US47Flow::Boot()
 		}));
 		return;
 	}
- if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47Freeform")))
+ if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || SelfCheckOnFreeform(FCommandLine::Get()))
  {
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
   if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
   // STORY-OUT-20261123 (slice 3): refused here, a test run goes on below into the old Story prologue; said, so that a self check asked to
-  // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one
+  // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one. GATE-FREEFORM-20261124: the
+  // gate's self check (-S47SelfTest -S47SmokeTest) is asked to run on Freeform without -S47Freeform too (SelfCheckOnFreeform); the gate
+  // gives -UserDir under /tmp, so it starts here, and a run without that gets the session line's FAIL
   if (!bTitle) { UE_LOG(LogS47Flow, Warning, TEXT("S47: a Freeform test start needs -UserDir under /tmp or -S47Relaunched (UserDir %s); this run plays the old Story prologue"), User.IsEmpty() ? TEXT("not given") : *User); }
  }
 	if (HasTestFlag() && !bTitle)
@@ -1594,7 +1606,7 @@ namespace S47FlowNotebook
 			{
 				using EStep = FS47FreeformSession::ECaseStep;
 				const FS47FreeformSession::FCaseStep Step = F.CaseStep(Line);
-				if (Step.Step == EStep::ChooseTest) { In.WaitingCases.Add(FS47FreeformCases::Def(Line).Title); continue; }
+				if (Step.Step == EStep::ChooseTest || Step.Step == EStep::Gather) { In.WaitingCases.Add(FS47FreeformCases::Def(Line).Title); continue; } // (CASES-WARD-20261124: GATHER waits on evidence too)
 				if (Step.Step != EStep::RunPlan) continue;
 				double Start = 0, End = 0;
 				// (a field test not yet prepared has only a preview of its window: the step is to prepare it now)
@@ -2830,6 +2842,19 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			UE_LOG(LogS47Flow, Display, TEXT("S47: album discard %s: %s"), *Id, bGone ? TEXT("removed") : TEXT("refused"));
 			if (Weak->M->UI) Weak->M->UI->NotebookAt(TEXT("photos"));
 			Weak->OpenNotebook();
+		};
+		// PHOTO-WALL-20261124 (s47.photo.Wall): a print taken from the album to the darkroom's walls
+		X.Album->CanPin = [Weak](const FString& Id)
+		{
+			const FS47DarkroomWall* W = Weak.IsValid() && Weak->M && Weak->M->Freeform && Weak->M->Freeform->Darkroom ? Weak->M->Freeform->Darkroom->Wall() : nullptr;
+			return W && W->CanPin(Id);
+		};
+		X.Album->OnPin = [Weak](const FString& Id)
+		{
+			FS47DarkroomWall* W = Weak.IsValid() && Weak->M && Weak->M->Freeform && Weak->M->Freeform->Darkroom ? Weak->M->Freeform->Darkroom->Wall() : nullptr;
+			if (!W || !W->CanPin(Id)) return;
+			if (Weak->M->UI) Weak->M->UI->Close();
+			W->Hold(Id);
 		};
 	}
 	return X;

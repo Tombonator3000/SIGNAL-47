@@ -6,6 +6,7 @@
 #include "S47Inter.h"
 #include "S47Ledger.h"
 #include "S47Mail.h"
+#include "S47GearEdge.h"
 #include "S47Main.h"
 #include "S47Places.h"
 #include "S47Predecessor.h"
@@ -116,16 +117,26 @@ void FS47FreeformTest::StepMail(double Dt)
  {
   // Day by day, past the carrier's hour, until the parcel is on the box: one to three rounds, never on a Sunday.
   if(Post.ParcelOnBox()){Go(30,.3);return;}
+  // GEAR-EDGE-20261124 (s47.loop.ParcelToDepot): the carrier leaves it at GARAGE RECEIVING, unpacked: the order is gone and nothing on the box
+  if(S47GearEdge::ParcelToDepot()&&Post.OrdersOut()==0){Go(30,.3);return;}
   if(++Waited>6){Finish(false,TEXT("the parcel never came"));return;}
   Ses.TestAdvance(86400.);L::PastTheRound(Ses);
   Hold=.4;return;
  }
  if(Stage==30)
  {
+  if(S47GearEdge::ParcelToDepot())
+  {
+   // GEAR-EDGE-20261124: nothing to carry; the two dry cells are in SARO's stock and the hands are free
+   if(!Check(!Post.ParcelOnBox()&&Ses.Field->ParcelStage()==0&&Ses.Field->InventoryCount(TEXT("cell"))>=2,TEXT("the parcel was left at GARAGE RECEIVING: the dry cells are in stock, nothing on the box, the hands free")))return;
+  }
+  else
+  {
   if(!Check(!Post.FlagUp()&&Post.TaskLine().Contains(TEXT("parcel")),TEXT("the parcel sits on top of the box with the flag still down, and the list has it due")))return;
   Shot(TEXT("mail-parcel-on-box"));
   if(!Check(Post.TestLift()&&Ses.Field->ParcelStage()==2&&Ses.Field->ParcelContents().FindRef(TEXT("cell"))==2,TEXT("lifted down, the parcel is in both hands with its two dry cells")))return;
   if(!Check(!Post.ParcelOnBox(),TEXT("and nothing is left on the box")))return;
+  }
   // Three places on the land for the nights to happen at: in town, at a farm, somewhere else.
   PlaceA.Empty();PlaceB.Empty();PlaceC.Empty();
   if(Ses.EventPlaces)
@@ -245,7 +256,7 @@ void FS47FreeformTest::StepMail(double Dt)
  {
   if(!Check(Post.IssuesPrinted()>=Base+2&&Post.Ever(TEXT("ledger:1"))&&Post.Ever(TEXT("catalog"))&&Post.RoundsMade()>0&&Post.IssueText(Base+2)==Second,TEXT("the papers printed, as printed, and the rounds made survive a Continue")))return;
   if(!Check(Post.Noted().ContainsByPredicate([](const FS47Mail::FSeen& S){return S.Id.StartsWith(TEXT("carcass_d"))&&S.Place==PlaceC;}),TEXT("and the findings noted with their places")))return;
-  if(!Check(Ses.Field->ParcelStage()==2,TEXT("and the parcel is still in hand")))return;
+  if(!Check(Ses.Field->ParcelStage()==(S47GearEdge::ParcelToDepot()?0:2),TEXT("and the parcel is still in hand (left at GARAGE RECEIVING: the hands still free)")))return; // GEAR-EDGE-20261124
   Finish(true,TEXT("box, flag, eye-ray, order, the carrier's car, parcel, two Ledgers from the station's findings at their places, and Continue"));return;
  }
 }

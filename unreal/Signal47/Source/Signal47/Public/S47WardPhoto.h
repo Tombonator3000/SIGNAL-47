@@ -42,11 +42,14 @@ namespace S47WardPhoto
   bool bNegative=false;     // its negative is kept, for the enlarger
   bool bControlOpen=false;  // a light at dusk whose return to the same viewpoint is not planned yet (PlanPhotoControl)
   FString PlaceTitle;       // the place in it as the land names it; empty: none (or a name that would say too much)
+  int32 Grade=-1;           // PHOTO-GRADE-20261124: the grade on its back (S47PhotoLoop::GradeFaint .. GradeClose); -1 none (an older frame, the setting off)
  };
 
  // What the week's prints are ranked by: a claim's photograph by its size in the frame, close work and a place in the frame on top;
  // below any claim a night record's subject, then a print with nothing the station records, and last one that came up black. Pure.
  inline constexpr double NightScore=.02,OrdinaryScore=.001,CloseBonus=.25,PlacedBonus=.1,SmallQ=.08;
+ // PHOTO-GRADE-20261124: a graded claim's photograph ranks GradeBonus a grade higher, and is good work from CLEAR (and only then).
+ inline constexpr double GradeBonus=.06;
  SIGNAL47_API double Score(const FPrint& P);
  // The index of the best print, ties to the newest (the later clock; then the later in the list). INDEX_NONE for none. Pure.
  SIGNAL47_API int32 Best(const TArray<FPrint>& Prints);

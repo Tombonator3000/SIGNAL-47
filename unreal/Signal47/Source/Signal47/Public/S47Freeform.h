@@ -71,6 +71,9 @@ public:
   // Critic 12 Nov (GAMEPLAY-LOOP-01): what the take will be, decided once as the tuned receiver first shows it (DecideTake), so that
   // ANOMALY DETECTED and the take agree whatever the Director says later. -1 not yet, 0 routine, 1 unusual. Saved while Pointed.
   int32 TakeDecided=-1;bool bTakeOut=false;FString TakePhen;
+  // CASES-WARD-20261124 (s47.ward.OriginalsEarly): an original filed after ROUTING 7's telex of week three: 0 as before (sent up), 1 sent
+  // up with the weekly report by choice, 2 kept at the station (not paid; FS47Predecessor counts it as kept). Saved as "routed" when set.
+  int32 Routed=0;
   // FIELD-SOURCES-20261114 trinn 1: the source the take was odd because of (bTakeOut); saved as "src" (optional).
   FString SourceId;
   // RX-ACQUIRE-SKY-20261113: the source found on the receiver's sky chart (ACQUIRE) for this pointing. Saved while Pointed ("sky");
@@ -444,7 +447,9 @@ public:
  // FIX-20261110: the station's files (S47StationFiles), a new one marks RECORDS. FIX10-10 (12 Nov): the files opened are saved
  // (stationFilesSeen, by key), so a released file stays marked until it is read, across days and Continue.
  uint32 StationFilesSeen=0;bool StationFileDue() const;
- void OpenCaseBoard(int32 Line=-1,bool bNotes=false); // D48-20261110: bNotes opens it with the case notes (traces, leads, records) unfolded
+ void OpenCaseBoard(int32 Line=-1,bool bNotes=false);
+ void OpenSimpleCaseBoard(int32 Line); // CASES-WARD-20261124: the board as one question and what was brought to it
+ void AskOriginalRoute(); // CASES-WARD-20261124: the paper at the binder: send it up with the weekly report, or keep it here // D48-20261110: bNotes opens it with the case notes (traces, leads, records) unfolded
  bool PlanCaseTest(int32 Line,int32 Test);
  bool FocusFieldTest(int32 Line);
  bool FocusFieldCase(int32 Line);
@@ -578,7 +583,26 @@ public:
  // stay, so quality is what pays ($9 for a good card, $6 on time and muddy), and the station's upkeep rises (UpkeepRamp).
  static bool Tune21();
  static int32 PayAfterDaysFor(int32 Days,bool bTune){return bTune?(Days<=1?4:Days==2?3:Days==3?2:1):(Days<=1?8:Days==2?6:Days==3?4:2);}
- static int32 PayAfterDays(int32 Days){return PayAfterDaysFor(Days,Tune21());}
+ // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads, 1 = new, 0 = old; Tom 24 Nov: «bedre bevis gir mer penger»): with Tune21 the card's
+ // base is a dollar less ($3 on its day and the next, then $2, then $1), the field allowance is SideCapLead a week, and a photograph
+ // at a field source pays by its quality (FS47FreeformDirector::ClaimReward). A desk-only week still covers its sheet; going out pays more.
+ static bool EvidenceLeads();
+ static int32 PayAfterDaysLead(int32 Days){return Days<=1?3:Days==2?2:1;}
+ static int32 PayAfterDays(int32 Days){return EvidenceLeads()&&Tune21()?PayAfterDaysLead(Days):PayAfterDaysFor(Days,Tune21());}
+ // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides, 1 = new, 0 = old): the reel deck decides odd or not. An odd take is kept with its 8 s
+ // reference by the station itself as it ends (no RETAIN TAKE on the receiver); MARK IN/OUT and RETAIN at the deck register it and print
+ // the packet with the bearing (ConfirmOnTape, as REEL-DIRECT-20261114), so the step at OPS is not asked for either.
+ static bool DeckDecides();
+ // LOOP-SIMPLE-20261124 (s47.loop.AutoFile, 1 = new, 0 = old): a routine card (no anomaly, no case test, not the first shift's) keeps
+ // its original by itself as the take ends (no chart to collect at the printer) and is stamped filed in the binder when OPS registers
+ // it. Anomaly packets still come off the printer, with the bearing.
+ static bool AutoFile();
+ bool AutoFiles(const FJob& J) const;
+ // LOOP-SIMPLE-20261124 (s47.econ.OneLineBill, 1 = new, 0 = old): the weekly sheet shows one upkeep line (power, fuel and stores, truck,
+ // film, cassettes, re-checks) and the repairs, and no mid-week sheet. What is charged is the same to the dollar.
+ static bool OneLineBill();
+ // LOOP-SIMPLE-20261124: for self-tests, a console switch set for a scope and put back as it was after it (nothing without the variable).
+ struct FSwitchScope{class IConsoleVariable* Cv=nullptr;int32 Was=0;uint32 WasFlags=0;FSwitchScope(const TCHAR* Name,int32 Value);~FSwitchScope();FSwitchScope(const FSwitchScope&)=delete;FSwitchScope& operator=(const FSwitchScope&)=delete;};
  static constexpr int32 OnTimeBonus=2,CleanBonus=3,ControlBonus=1;
  static constexpr double CleanRecordQuality=.6;
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): the clean bonus only for a sky fix the operator made himself (FJob::SkyBy 2: none). Hints cost nothing.
@@ -632,6 +656,10 @@ public:
  // night's field record). The small change of the town (a souvenir copy, a tip read on 1420) is paid outside it, OddCap a day in all
  // (EarnOdd; saved as "oddDay", "oddPaid", optional). StartCash: what a new game begins with ($120 to $60: the first buys are choices).
  static constexpr int32 SideCap=60,OddCap=3,StartCash=60;
+ // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads): the allowance is $120 a week with the switch on, SideCap ($60) with it off. SideCapNow
+ // is the one every rule and line reads; a saved week's paid sum is kept up to SideCapLead.
+ static constexpr int32 SideCapLead=120;
+ static int32 SideCapNow(){return EvidenceLeads()?int32(SideCapLead):int32(SideCap);}
  int32 EarnSide(int32 Amount,const TCHAR* Kind);
  int32 EarnOdd(int32 Amount,const TCHAR* Kind);
  int32 OddLeftToday() const{return OddDay==DayNumber?FMath::Max(0,OddCap-OddPaid):OddCap;}
@@ -686,6 +714,9 @@ public:
  static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
  static FString BillWarnText(int32 Bill,int32 InHand);
  static FString ForgivenLine(int32 Forgiven);
+ // LOOP-SIMPLE-20261124 (s47.econ.OneLineBill): the weekly sheet as one upkeep line, the repairs' lines (S47TakenBill::SheetLines) and the
+ // totals. Upkeep: everything charged but the repairs and what was carried. Pure.
+ static FString OneLineSheet(int32 Week,int32 Upkeep,const FString& RepairLines,int32 Charges,int32 Before,int32 Paid,int32 CarriedOn,int32 Forgiven);
  static FString UpkeepLine(int32 Week); // ECON-TUNE21: "STATION UPKEEP, WEEK n: $x (...)", empty with the switch off
  bool StepBillWarning(); // true when the warning was said now
  int32 BillWarnedDay=0;
@@ -814,7 +845,43 @@ public:
  bool StartReferenceCheck();
  // The optional reference check's job (StartReferenceCheck): free, so it is not paid observing work (FS47Predecessor::Count).
  static bool ReferenceCheck(const FJob& Job){return Job.Id.Contains(TEXT("-REFERENCE-"));}
- bool ConcludeCase(int32 Line,int32 Cause);
+ // bByPieces (CASES-WARD-20261124): closed because enough pieces were brought in (FS47FreeformCases::ConcludeByPieces); Cause unused.
+ bool ConcludeCase(int32 Line,int32 Cause,bool bByPieces=false);
+ // ---- CASES-WARD-20261124 (S47CasesWard.cpp): the case engine made simple, the board shut in week one, the originals' choice ----
+ // s47.loop.SimpleCases: a case is one open question; each fitting piece brought in (a recording, a photograph, a field record, a
+ // sample) ticks it on with one plain line, and PiecesNeeded close it. No explanations to pick, no control tests.
+ static bool SimpleCasesOn();
+ // s47.loop.CasesFromWeek2: the case board is shut in week one (nights 1 to 7), and the instrument comparisons on the job cards wait too.
+ static bool CasesFromWeek2On();
+ bool CasesHeld() const;
+ bool ControlStepsHeld(int32 JobDay) const;
+ FString CaseBoardOpensLine() const;
+ // The question's line of news when a case opens (Old: what it said before); in week one the board is shut, so it says that.
+ FString CaseNewsLine(int32 Line,const FString& Old) const;
+ int32 CasePieces(int32 Line) const{return Cases.PieceCount(Line);}
+ // One piece of evidence for a question (a finding, an observation, a registered take). Nothing unless the simple cases are on and
+ // the question is open; a duplicate is nothing. In week one (CasesHeld) it is kept, noted, and counted when the board opens on day 8.
+ // Closes the question at PiecesNeeded. Pieces are keyed by night (PieceKey): the same kind again on another night is a further piece.
+ bool BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand);
+ // review 24 Nov: a finding's key and night as a piece ("time_disagreement" on day 9 and "time_disagreement.day9" are one piece).
+ static FString PieceKey(const FString& Id,int32 Day);
+ // The key a finding of this kind is kept under: Base the first time, Base.dayN after (as the director keys its repeats).
+ FString RepeatKey(const FString& Base) const;
+ // An older save (before the pieces) counts the traces it already kept as pieces brought: their lines and the land's (Begin).
+ void FillOlderPieces();
+ // The one plain line a finding gives as a piece: its kind and its first sentence.
+ FString PieceLine(const FString& Id,const FString& Text) const;
+ // bWhereNow: also by where the player stands now (not for a piece read from an older save)
+ bool PieceFromLand(int32 Line,const FString& Id,bool bWhereNow=true) const;
+ // s47.ward.OriginalsEarly: once ROUTING 7's telex of week three is in, an original filed at the binder asks: send it up, or keep it.
+ bool OriginalChoiceLive() const;
+ bool OriginalAsks(const FJob& J) const;
+ // The packet is an original that matches no known source: an odd take, not an instrument fault (a clock, a duplicate print, an
+ // off-source response explained at the rack) and not a case test. Only such a packet is asked about.
+ static bool OriginalKind(const FJob& J);
+ // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
+ int32 RouteNext=0;bool bRouteAskDue=false;
+ static bool CasesWardSelfTest(TArray<FString>& Lines);
  // Critic round 5: the line has something behind it as Dr. Ward counts it (FS47FreeformCases::Supported, with the traces kept):
  // FS47Predecessor::Count and the case board's warning before a filing go by the same sum.
  bool CaseSupported(int32 Line) const;
@@ -830,7 +897,9 @@ public:
  // left, its trail cold or no control to be had. AWAIT_REPLY: filed, the morning's reply not in, or in on the telex and not torn off
  // yet (TELEX-20261109). CLOSED: nothing (or not open; the interval case opens when its comparison is registered at OPS).
  // (Tom, 13 November: WAIT_WINDOW, the repeat test's wait for its dated window, went with the repeat test.)
- enum class ECaseStep : uint8 { Closed, ChooseTest, RunPlan, Conclude, File, AwaitReply };
+ // CASES-WARD-20261124 (s47.loop.SimpleCases): GATHER, the question is open and waits for the next piece of evidence brought in;
+ // nothing to choose on the board (never a star, never an action).
+ enum class ECaseStep : uint8 { Closed, ChooseTest, RunPlan, Conclude, File, AwaitReply, Gather };
  struct FCaseStep
  {
   ECaseStep Step=ECaseStep::Closed;
@@ -840,6 +909,8 @@ public:
   FString Task; // the task list's line: "CASE / THE SAME MINUTE: file your assessment on the OPS case board"; empty: not a task
  };
  FCaseStep CaseStep(int32 Line) const;
+ FCaseStep GatherStep(int32 Line) const; // CASES-WARD-20261124: an open question under s47.loop.SimpleCases
+ void SettlePieces(int32 Line); // CASES-WARD-20261124: closes the question once enough is in (BringPiece, Step)
  // The open case whose step is most pressing: CONCLUDE, RUN_PLAN, FILE, CHOOSE_TEST, then (bActionOnly false) AWAIT_REPLY; the
  // lower line first among equals. -1: none.
  int32 UrgentCase(bool bActionOnly=false) const;
@@ -1037,6 +1108,16 @@ public:
  static bool RetainWaits(const FJob& J);
  static FString PlainAnomalyNext(const FJob& J); // the next step of an extra-tick take after its take ends
  bool RetainTake();
+ // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides): RETAIN TAKE done by the station itself for the selected job, without a line of its own
+ // (the caller says the next step); false when off, nothing waits, no power or no paper. Its words for the next step after it.
+ bool DeckRetain();
+ static const TCHAR* DeckNextLine(){return TEXT("ANOMALY ON TAPE. The station keeps the take and its 8 s reference by itself. NEXT: REEL DECK (wall table): play the take, MARK IN and MARK OUT round the extra ticks, press RETAIN.");}
+ // LOOP-SIMPLE-20261124 (s47.loop.AutoFile): the routine take's original kept by itself as it ends; false when it is not one or no paper.
+ bool AutoKeepRoutine(FJob& J);
+ // LOOP-SIMPLE-20261124: the scripted journey tests (FS47FreeformTest and its kin) were written for the old ladder: they run with
+ // s47.loop.DeckDecides and s47.loop.AutoFile at 0 unless -S47LoopSimple is given. The card bot (S47DevFreeform) and the self test run the new.
+ static void JourneyLadder();
+ bool bHushChanged=false; // LOOP-SIMPLE-20261124: Changed keeps its line to itself while set (DeckRetain); not saved
  // The receiver's RECORD tab holds the extra-tick take from ANOMALY DETECTED until it is retained there.
  bool RecordTabHoldsAnomaly() const;
  // The receiver tab open and the tab due (-1 none): 0 ACQUIRE, 1 TUNE, 2 ARRAY, 3 RECORD, 4 DATA (read by the native test).
@@ -1436,6 +1517,16 @@ public:
  // (the marker on it, held for the job even if dragged off after), or the array is already pointed there. Until then no page gives
  // the source's AZ / EL. Kept for the session, not saved (a Continue finds it again, or the job is already pointed).
  bool SourceFound() const;
+ // FIND-ONCE-20261124 (Tom 24 Nov: the source is found once, on the receiver). s47.rx.FindOnReceiver, 1 by default: TRACKING has no
+ // search (the card's figures are shown, POINT ARRAY is offered at once and slews the array to the card's field); the source is found
+ // on the receiver's ACQUIRE sky chart, and TUNE does not open on a card until that fix is held. 0: the search on TRACKING as before.
+ static bool FindOnReceiver();
+ static bool PointOffers(bool bFind,bool bStageOk,bool bOnTarget,bool bGated){return bStageOk&&!bGated&&(bFind||bOnTarget);}
+ static bool TuneOpens(bool bFind,bool bAcquired,bool bBigTake){return !bFind||bAcquired||bBigTake;}
+ bool PointOffered(); // POINT ARRAY's enable on TRACKING
+ bool TuneOpen() const; // the receiver's TUNE page may open for the selected card
+ int32 ReceiverTabFor(int32 Want) const; // the tab a pick of Want opens (TUNE before the fix: ACQUIRE)
+ void PickReceiverTab(int32 Want);
  TSharedPtr<FS47FreeformDirector> Director;
  TSharedPtr<FS47FreeformWorld> Field;
  TSharedPtr<FS47CaseFieldTests> CaseField;
@@ -1511,9 +1602,9 @@ private:
  // Day one with job cards up and a live slip: the cards first, then the slip's circle, in one ordered line. Pure.
  static FString CardsThenSlip(int32 Up,const FString& Due,FString& Short);
  // After POINT ARRAY: the next place first (the receiver) and how far the array still has to slew, or that it is settling. Pure.
- static FString SlewLine(bool bOnTarget,double ErrorDeg);
+ static FString SlewLine(bool bOnTarget,double ErrorDeg,bool bThenAcquire=false);
  // The first job's acceptance: the steps, the training rate and what regular cards pay (JobPay's numbers). Pure.
- static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular);
+ static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire=false);
  int32 FieldFocus=-1;
  // The case board's "file anyway?" for a filing with nothing behind it yet (critic round 5): its line and cause, -1 none. Not saved.
  int32 FileAskLine=-1,FileAskCause=-1;

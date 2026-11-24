@@ -54,6 +54,8 @@ private:
 	TOptional<FVector> StoryCameraPosition;
 	TWeakObjectPtr<UPrimitiveComponent> ArchivePickupProxy;
 	uint8 ArchivePickupCollision = 0;
+	TOptional<FVector> HandAt; // PHOTO-GRADE-20261124: where the player was last frame with the camera up
+	double HandSmooth = 0;
 
 	US47FieldCamera* Fcam() const;
 	US47UI* Ui() const;

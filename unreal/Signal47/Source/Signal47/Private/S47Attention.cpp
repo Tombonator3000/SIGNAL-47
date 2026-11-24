@@ -1,4 +1,5 @@
 #include "S47Attention.h"
+#include "S47AlienAgenda.h"
 #include "S47Audio.h"
 #include "S47AlienKinds.h"
 #include "S47DevEvents.h"
@@ -647,7 +648,7 @@ void FS47Attention::StepSabotage(double Dt,double Hour,int32 Night,int32 Day)
  }
  if(Sab!=ESab::None&&SabOver()){UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the %s is put right"),SabName(Sab));Sab=ESab::None;}
  StepFeeder(Night);
- if(Value<SabotageAt||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)){SabWait=0;return;}
+ if(Value<SabotageAt||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)||S47AlienAgenda::CrewAway(Night)){SabWait=0;return;} // (ALIEN-AGENDA-20261124: no hand once the crew has gone)
  FString Why;
  if(FS47ScriptPlayer::BigEvent(M,Why))return;
  if((SabWait+=Dt)<SabotageDelay)return;
@@ -695,7 +696,7 @@ void FS47Attention::StepVisitDraw(double Dt,double Hour,int32 Night,int32 Day)
 {
  using namespace S47AttentionLocal;
  const FS47FreeformSession* F=Session(M);
- if(!F||Value<VisitAt||!VisitMay(Day,Night,VisitNight)||!AtSaro()){VisitWait=0;return;}
+ if(!F||Value<VisitAt||!VisitMay(Day,Night,VisitNight)||!AtSaro()||S47AlienAgenda::CrewAway(Night)){VisitWait=0;return;} // (ALIEN-AGENDA-20261124: nobody comes once the crew has gone)
  const FS47EventScript* S=S47EventScript::Find(VisitId);
  if(!VisitHours(Hour,Night,S&&S->Gates.bEarly)){VisitWait=0;return;}
  FString Why;
