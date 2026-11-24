@@ -3876,6 +3876,16 @@ TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int
  Dangers.Append(ByEar);Dangers.Append(ByEye);
  return Dangers;
 }
+// WARNING-KEPT-20261124 (S47Happenings.h)
+static TAutoConsoleVariable<int32> CVarS47WarningKept(TEXT("s47.loop.WarningKept"),1,
+ TEXT("WARNING-KEPT-20261124: 1 on a night Dale's read says stay in after an hour, from night 8, the player out in the county after it with no danger met yet gets one danger-first try of the floor (the rhythm, the danger limit, rest, tiers and FS47Taken::Gate still asked; nothing if none fits); 0 = as before."),ECVF_Default);
+bool FS47Happenings::WarningKeptOn(){return CVarS47WarningKept.GetValueOnAnyThread()!=0;}
+bool FS47Happenings::WarningKeptDue(bool bStayIn,int32 Night,double Hour,double StayInClockHour,bool bAway,bool bDangerMet,int32 KeptNight)
+{
+ if(!bStayIn||Night<WarningKeptFrom||KeptNight==Night||!bAway||bDangerMet||!FMath::IsFinite(StayInClockHour))return false;
+ const double From=24.+FMath::Clamp(StayInClockHour,0.,6.);
+ return Hour>=From&&Hour<FloorUntil;
+}
 bool FS47Happenings::FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,int32 Night)
 {
  return !bQuiet&&WeekDanger>0.f&&FS47NightRhythm::Roll(Seed,Night,0x464c4447u)<WeekDanger;
@@ -3947,7 +3957,18 @@ void FS47Happenings::StepFloor()
  // the last notice or piece of unease (a calm night keeps its one; sleep is still broken only for a night with nothing, FloorWakeRule)
  const bool bSecond=bNoticed&&S47WeekCurve::FloorSecond(Night,F->QuietNight(Night),Tally.Night==Night?Tally.NNoticed+Tally.NOther:1,
   FMath::Min(LullLastNight==Night?H-LullLastH:99.,(Clock-UneaseClock)/3600.));
- if(!FloorOpen(H,Night,bNoticed&&!bSecond,FloorNight,bAuthored)||Clock<FloorTryClock)return;
+ if(Clock<FloorTryClock)return;
+ // WARNING-KEPT-20261124: the floor shut (something noticed, or its offer had), and the read said stay in: the dangers only, if one fits
+ bool bKept=false;
+ const bool bFloor=FloorOpen(H,Night,bNoticed&&!bSecond,FloorNight,bAuthored);
+ if(!bFloor&&!bAuthored&&WarningKeptOn()&&FS47FreeformSession::DirectionOn()&&F->RulesLive()&&!F->InTutorial())
+ {
+  double StayH=2;
+  const bool bStayIn=F->NightReadTonight(nullptr,&StayH)==FS47FreeformSession::ENightRead::StayIn;
+  const bool bMet=(Tally.Night==Night&&Tally.NMet>0)||(F->Director&&F->Director->DangerTonight()>0);
+  bKept=WarningKeptDue(bStayIn,Night,H,StayH,F->AwayOutdoorsNow(),bMet,KeptNight);
+ }
+ if(!bFloor&&!bKept)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.
  FloorTryClock=Clock+90;
  // Critic 12 Nov: the one the animals went ahead of is no longer waiting (a load, a reset): the floor may offer again.
@@ -3963,7 +3984,7 @@ void FS47Happenings::StepFloor()
  const uint32 Sit=SituationNow();
  // FLOOR-DANGER-20261117: some nights, by the week's danger, the floor first asks the dangers that fit here; refused, the calm order.
  const bool bQuiet=F->QuietNight(Night);
- const bool bDangerFirst=!bSecond&&M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
+ const bool bDangerFirst=bKept||(!bSecond&&M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night));
  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
  const TArray<FString> Order=FloorOrder(Sit,bQuiet,F->Seed(),Night,bDangerFirst,bEcho);
  TArray<FString> Tried;
@@ -3972,6 +3993,7 @@ void FS47Happenings::StepFloor()
  const auto Offer=[&](const FString& What,const TCHAR* How,bool bStarted,const TCHAR* Kind)
  {
   if(bStarted)FloorStarted(Night);
+  if(bKept){if(bStarted)KeptNight=Night;UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: the read said stay in, the player is out at %s: the warning is kept, %s (%s, day %d in %s), %s"),Night,*S47Hap::ClockText(Clock),*What,How,F->Day(),*M->Web->Area(),Kind);return;}
   UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: quiet so far, the floor offers %s (%s, day %d %s in %s), %s%s"),Night,*What,How,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area(),Kind,
    bDangerFirst?TEXT(", tonight leans dangerous"):TEXT(""));
  };
@@ -3989,6 +4011,12 @@ void FS47Happenings::StepFloor()
  };
  int32 K=0;
  for(;K<Order.Num()&&IsDanger(Order[K]);++K)if(TryEvent(Order[K]))return;
+ // WARNING-KEPT-20261124: the kept warning is a danger or nothing; said once a night, with why each could not
+ if(bKept)
+ {
+  if(KeptNoneNight!=Night){KeptNoneNight=Night;UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: the read said stay in, the player is out at %s, and no danger fits here yet: %s"),Night,*S47Hap::ClockText(Clock),Tried.IsEmpty()?TEXT("none for this place"):*FString::Join(Tried,TEXT("; ")));}
+  return;
+ }
  for(;K<Order.Num()&&FloorHeard(Order[K]);++K)if(TryEvent(Order[K]))return;
  // Then a piece of unease at the player, in tonight's order. Unease is not counted by the tally of its own (it has no serial):
  // the floor's is, so that the night's summary says what the player met.

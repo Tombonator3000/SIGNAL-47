@@ -6,6 +6,7 @@
 #include "S47Freeform.h"
 #include "S47ArcadeWakes.h"
 #include "S47M1Follow.h"
+#include "S47MissionAlderete.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
@@ -37,6 +38,8 @@ namespace
 {
  TAutoConsoleVariable<int32> CVarLoopDirection(TEXT("s47.loop.Direction"),1,
   TEXT("LOOP-DIRECTION-20261120: 1 the night's errand, the floor's traces and Dale's night read; 0 the lines as before."));
+ TAutoConsoleVariable<int32> CVarErrandAges(TEXT("s47.loop.ErrandAges"),1,
+  TEXT("ERRAND-AGES-20261124: 1 a mission's NOW row is the errand for two nights, then the newest; the next evening Dr. Ward's office takes the old one over (one line, its pay given up); 0 the first open row is the errand for as long as it stands."));
  constexpr double SecondsInDay=86400.;
  constexpr double WakeNameWithin=30*60.; // a floor wake is named by what comes within half an hour of the clock
  double ShiftHourOf(double Clock){return FS47FreeformJobs::ShiftClock(FMath::Fmod(FMath::Max(0.,Clock),SecondsInDay))/3600.;}
@@ -53,6 +56,55 @@ namespace
 }
 
 bool FS47FreeformSession::DirectionOn(){return CVarLoopDirection.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::ErrandAgesOn(){return CVarErrandAges.GetValueOnAnyThread()!=0;}
+
+// ---------- ERRAND-AGES-20261124: a mission row's age ----------
+int32 FS47FreeformSession::ErrandRowPick(const TArray<TPair<FString,bool>>& Rows,const TMap<FString,int32>& Opened,int32 Night,bool bAges)
+{
+ int32 Best=-1,BestNight=0;
+ for(int32 I=0;I<Rows.Num();++I)
+ {
+  if(Rows[I].Value||Rows[I].Key.IsEmpty())continue;
+  if(!bAges)return I;
+  const int32* F=Opened.Find(Rows[I].Key);const int32 At=F?*F:Night;
+  if(ErrandRowAged(At,Night))continue;
+  if(Best<0||At>BestNight){Best=I;BestNight=At;}
+ }
+ return Best;
+}
+int32 FS47FreeformSession::ErrandHandOverPick(const TArray<TPair<FString,bool>>& Rows,const TMap<FString,int32>& Opened,int32 Night)
+{
+ int32 Best=-1,BestNight=0;
+ for(int32 I=0;I<Rows.Num();++I)
+ {
+  if(Rows[I].Value||Rows[I].Key.IsEmpty()||Rows[I].Key.StartsWith(TEXT("SARO"),ESearchCase::IgnoreCase))continue;
+  const int32* F=Opened.Find(Rows[I].Key);
+  if(!F||!ErrandRowAged(*F,Night))continue;
+  if(Best<0||*F<BestNight){Best=I;BestNight=*F;}
+ }
+ return Best;
+}
+FString FS47FreeformSession::ErrandHandOverWords(const FString& MissionTitle)
+{
+ FString T=MissionTitle.TrimStartAndEnd();
+ if(T.IsEmpty())T=TEXT("that business on your list");
+ else if(T.StartsWith(TEXT("The "),ESearchCase::CaseSensitive))T=TEXT("the ")+T.Mid(4);
+ return FString::Printf(TEXT("Somebody else went out on %s. Dr. Ward's office has it now, and the pay with it."),*T);
+}
+void FS47FreeformSession::NoteErrandRows(int32 Night)
+{
+ if(!Director||Night<1)return;
+ for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value&&!Row.Key.IsEmpty()&&Row.Key.Len()<=300&&!ErrandRowNight.Contains(Row.Key))
+ {
+  // the oldest first night goes when the list is full
+  while(ErrandRowNight.Num()>=ErrandRowsMost)
+  {
+   FString Oldest;int32 At=MAX_int32;for(const TPair<FString,int32>& KV:ErrandRowNight)if(KV.Value<At){At=KV.Value;Oldest=KV.Key;}
+   ErrandRowNight.Remove(Oldest);
+  }
+  ErrandRowNight.Add(Row.Key,Night);
+ }
+}
 
 FString FS47FreeformSession::PlaceWords(const FString& Title,bool bPlace,double X,double Z)
 {
@@ -94,9 +146,18 @@ FS47FreeformSession::FErrand FS47FreeformSession::ErrandNow() const
  };
  // 0. PT160-LOOPS-20261121 (playtest d160: Dale said "nothing out there for you tonight" with the Baca windmill on TONIGHT): the night's
  // own mission, while its row is open, is the errand
- if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value&&!Row.Key.IsEmpty())
+ // ERRAND-AGES-20261124 (s47.loop.ErrandAges): only while the row is younger than ErrandAgeNights, the newest first (ErrandRowPick)
+ if(Director)
  {
-  double X=0,Z=0;FString Mark;const bool bMark=Director->MissionMark(X,Z,Mark);
+  const TArray<TPair<FString,bool>> Rows=Director->MissionRows();
+  const bool bAges=ErrandAgesOn();
+  const int32 Pick=ErrandRowPick(Rows,ErrandRowNight,Night,bAges);
+  if(Pick>=0)
+  {
+  const TPair<FString,bool>& Row=Rows[Pick];
+  double X=0,Z=0;FString Mark;bool bMark=Director->MissionMark(X,Z,Mark);
+  // the map's mission mark is the first open row's mission's (FS47Missions::Mark keeps the rows' order): another row has none here
+  if(bAges&&bMark&&Pick!=ErrandRowPick(Rows,ErrandRowNight,Night,false)){bMark=false;Mark.Empty();X=Z=0;}
   FString Title=Mark.IsEmpty()?Row.Key:Mark;{int32 Colon=INDEX_NONE;if(Title.FindChar(TEXT(':'),Colon)&&Colon>0)Title=Title.Left(Colon);}
   Title=Title.Left(40).TrimStartAndEnd();
   E.Kind=TEXT("mission");E.bPlace=bMark;E.X=X;E.Z=Z;E.Place=PlaceWords(Title,bMark,X,Z);
@@ -106,6 +167,7 @@ FS47FreeformSession::FErrand FS47FreeformSession::ErrandNow() const
   if(E.Short.Len()>32)E.Short=TEXT("TONIGHT'S BUSINESS ON THE MAP.");
   E.Dale=FString::Printf(TEXT("You've got business at %s tonight. See to it before the watch."),*Title);
   return E;
+  }
  }
  // a. an open bearing slip (its circle, before noon)
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(WorldClock))if(!Slip.Value&&Slip.Key.StartsWith(TEXT("BEARING SLIP /")))
@@ -229,6 +291,7 @@ void FS47FreeformSession::StepDirection()
  FS47FieldRadio* Radio=M->FieldRadio.Get();
  const bool bDale=Radio&&Radio->HearsDaleNow()&&!Radio->DaleSpeaking()&&!Radio->Hailing();
  const bool bInside=FS47FieldRadio::InSaroBuilding(M);
+ if(ErrandAgesOn())NoteErrandRows(Night); // ERRAND-AGES-20261124
  // the read at the start of the night: Dale on the walkie, or the line at OPS for the one in the building; let go at 22:00
  if(ReadSaidNight!=Night&&H>=ReadDaleHour)
  {
@@ -248,10 +311,27 @@ void FS47FreeformSession::StepDirection()
   if(!ErrandSayNow(H,bFree,bWithCards)){if(H>=25.)ErrandSaidNight=Night;return;}
   const FErrand E=ErrandNow();
   if(!E.IsSet()){ErrandSaidNight=Night;return;}
+  // ERRAND-AGES-20261124: the oldest mission row that has stood ErrandAgeNights nights is Dr. Ward's office's now, said once with the errand
+  FString HandRow,HandWords;
+  if(ErrandAgesOn()&&Director&&Director->Mission())
+  {
+   const TArray<TPair<FString,bool>> Rows=Director->MissionRows();
+   const int32 I=ErrandHandOverPick(Rows,ErrandRowNight,Night);
+   FString Title;
+   if(I>=0&&Director->Mission()->HandOverRow(Rows[I].Key,Night,false,Title)){HandRow=Rows[I].Key;HandWords=ErrandHandOverWords(Title);}
+  }
+  const auto HandOver=[&]()
+  {
+   if(HandRow.IsEmpty())return;
+   FString Title;
+   if(!Director||!Director->Mission()||!Director->Mission()->HandOverRow(HandRow,Night,true,Title))return;
+   RecordEvidence(FString::Printf(TEXT("errand_handed_d%d"),Night),FString::Printf(TEXT("Night %d. %s"),Night,*HandWords));
+   UE_LOG(LogTemp,Display,TEXT("S47: errand %d: handed over to Dr. Ward's office (open since night %d): %s"),Night,ErrandRowNight.FindRef(HandRow),*HandRow);
+  };
   // ARCADE-WAKES-20261122: and the diner's machine that ran in the night, as the diner told him (S47ArcadeWakes::DaleLead)
-  const FString Dale=S47ArcadeWakes::DaleLead(*this,Night)+S47M1Follow::DaleLead(*this,Night)+(bFree?E.Dale:TEXT("Get your cards in first. Then: ")+E.Dale); // M1-FOLLOW-20261122: the one ring, from the exchange
-  if(bDale&&Radio->Message(TEXT("DALE: ")+Dale)){ErrandSaidNight=Night;S47ArcadeWakes::DaleLeadSaid(*this,Night);S47M1Follow::DaleLeadSaid(*this,Night);Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) on the walkie: %s"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"),*Dale);return;}
-  if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / ERRAND: ")+(bFree?E.Full:ErrandAfterCards(E.Full)),8);ErrandSaidNight=Night;Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) at OPS"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"));}
+  const FString Dale=S47ArcadeWakes::DaleLead(*this,Night)+S47M1Follow::DaleLead(*this,Night)+(HandWords.IsEmpty()?FString():HandWords+TEXT(" "))+(bFree?E.Dale:TEXT("Get your cards in first. Then: ")+E.Dale); // M1-FOLLOW-20261122: the one ring, from the exchange
+  if(bDale&&Radio->Message(TEXT("DALE: ")+Dale)){ErrandSaidNight=Night;S47ArcadeWakes::DaleLeadSaid(*this,Night);S47M1Follow::DaleLeadSaid(*this,Night);HandOver();Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) on the walkie: %s"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"),*Dale);return;}
+  if(bInside&&M->UI){M->UI->Toast(TEXT("OPS / ")+(HandWords.IsEmpty()?FString():HandWords.ToUpper()+TEXT(" "))+TEXT("ERRAND: ")+(bFree?E.Full:ErrandAfterCards(E.Full)),HandWords.IsEmpty()?8:11);ErrandSaidNight=Night;HandOver();Changed();UE_LOG(LogTemp,Display,TEXT("S47: errand %d (%s%s) at OPS"),Night,*E.Kind,bFree?TEXT(""):TEXT(", after the cards"));}
  }
 }
 
@@ -294,6 +374,13 @@ void FS47FreeformSession::DirectionMap(FS47MapView& View) const
 }
 void FS47FreeformSession::SaveDirection(const S47J::FObj& Out) const
 {
+ // ERRAND-AGES-20261124: each open mission row's first night, "errandRows": [ { "row", "night" } ] (absent: every row from the load night)
+ if(!ErrandRowNight.IsEmpty())
+ {
+  TArray<TSharedPtr<FJsonValue>> Rows;
+  for(const TPair<FString,int32>& KV:ErrandRowNight){const S47J::FObj O=S47J::New();S47J::Set(O,TEXT("row"),KV.Key);S47J::Set(O,TEXT("night"),KV.Value);Rows.Add(MakeShared<FJsonValueObject>(O));}
+  Out->SetArrayField(TEXT("errandRows"),Rows);
+ }
  if(FloorTraces.IsEmpty())return; // nothing kept writes nothing: an older save reads the same
  TArray<TSharedPtr<FJsonValue>> List;
  for(const FFloorTrace& T:FloorTraces)
@@ -308,10 +395,17 @@ void FS47FreeformSession::SaveDirection(const S47J::FObj& Out) const
 }
 void FS47FreeformSession::LoadDirection(const S47J::FObj& Saved)
 {
- FloorTraces.Reset();FloorWakeNamedFrom=-1;ReadSaidNight=ErrandSaidNight=0;
+ FloorTraces.Reset();FloorWakeNamedFrom=-1;ReadSaidNight=ErrandSaidNight=0;ErrandRowNight.Reset();
  // a Continue in the middle of the evening does not hear the read or the errand a second time
  {const int32 Night=NightOf(WorldClock);const double H=ShiftHourOf(WorldClock);if(H>=ReadDaleHour+.25)ReadSaidNight=Night;if(H>=ErrandDaleHour+.25)ErrandSaidNight=Night;}
  if(!Saved.IsValid())return;
+ for(const TSharedPtr<FJsonValue>& V:S47J::Arr(Saved,TEXT("errandRows"))) // ERRAND-AGES-20261124
+ {
+  const TSharedPtr<FJsonObject>* O=nullptr;if(!V||!V->TryGetObject(O)||!O)continue;
+  const FString Row=S47J::Str(*O,TEXT("row"));const int32 At=S47J::Int(*O,TEXT("night"));
+  if(Row.IsEmpty()||Row.Len()>300||At<1||At>100000||ErrandRowNight.Num()>=ErrandRowsMost)continue;
+  ErrandRowNight.Add(Row,At);
+ }
  for(const TSharedPtr<FJsonValue>& V:S47J::Arr(Saved,TEXT("floorTraces")))
  {
   const TSharedPtr<FJsonObject>* O=nullptr;if(!V||!V->TryGetObject(O)||!O)continue;
@@ -479,6 +573,58 @@ bool FS47FreeformSession::DirectionSelfTest(TArray<FString>& Lines)
   const TArray<FString> Floor=FS47Happenings::FloorIds();
   for(const FString& Id:FS47Happenings::WarnFollowFallbacks())bCalm&=!FS47Happenings::IsDanger(Id)&&Floor.Contains(Id);
   Check(bCalm,TEXT("what follows in its place is calm and seen or heard where the player is (the floor's own)"));
+ }
+ // 5. ERRAND-AGES-20261124: a mission row is the errand for two nights, then the newest; the oldest aged one goes to Ward's office
+ {
+  const FString Ald=TEXT("Alderete place: the fix points at the farm. The house or the barn"),Wash=TEXT("The dry wash under the west mesa: the log's fix points down into it. Go and look, on foot");
+  const FString Tank=TEXT("The water tank on the old grade: the fix points there. Look it over, any hour"),Rep=TEXT("SARO: hand in the arroyo field report");
+  TArray<TPair<FString,bool>> Rows;Rows.Add({Wash,false});Rows.Add({Tank,false});Rows.Add({Ald,false});
+  TMap<FString,int32> Opened;Opened.Add(Ald,2);Opened.Add(Wash,12);Opened.Add(Tank,16);
+  // as the proof had them: Alderete from night 2, the wash from 12, the tank from 16
+  TArray<TPair<FString,bool>> R2;R2.Add({Ald,false});
+  const bool bYoung=ErrandRowPick(R2,Opened,2,true)==0&&ErrandRowPick(R2,Opened,3,true)==0;
+  const bool bOld=ErrandRowPick(R2,Opened,4,true)==-1&&ErrandRowPick(R2,Opened,11,false)==0;
+  Check(bYoung&&bOld,TEXT("ERRAND-AGES: the Alderete row (open from night 2) is the errand on nights 2 and 3, not from night 4; with s47.loop.ErrandAges 0 it stays the errand"));
+  Check(ErrandRowPick(Rows,Opened,16,true)==1&&ErrandRowPick(Rows,Opened,17,true)==1&&ErrandRowPick(Rows,Opened,18,true)==-1&&ErrandRowPick(Rows,Opened,16,false)==0,
+   TEXT("ERRAND-AGES: on night 16 the water tank's new row is the errand, not the dry wash's from night 12 (which the old rule kept)"));
+  TMap<FString,int32> None;
+  Check(ErrandRowPick(Rows,None,20,true)==0,TEXT("ERRAND-AGES: a row with no first night (an older save) counts from tonight: the first open row is the errand"));
+  Check(ErrandHandOverPick(Rows,Opened,16)==2&&ErrandHandOverPick(Rows,Opened,3)==-1&&ErrandHandOverPick(Rows,None,30)==-1,
+   TEXT("ERRAND-AGES: the oldest aged row goes to Ward's office (the Alderete place on night 16), none younger, none without a first night"));
+  TArray<TPair<FString,bool>> R3;R3.Add({Rep,false});TMap<FString,int32> O3;O3.Add(Rep,3);
+  Check(ErrandHandOverPick(R3,O3,9)==-1&&ErrandRowPick(R3,O3,9,true)==-1,TEXT("ERRAND-AGES: a report to hand in at SARO is never taken from the player, only no longer the errand"));
+  const FString W=ErrandHandOverWords(TEXT("The signal at the Alderete place"));
+  Check(W==TEXT("Somebody else went out on the signal at the Alderete place. Dr. Ward's office has it now, and the pay with it.")&&S47Hap::Clean(W)&&W.Len()<120,FString::Printf(TEXT("ERRAND-AGES: the line: \"%s\""),*W));
+  // the first nights survive a Continue; an older save has none and writes none
+  FS47FreeformSession A(nullptr);Night2(A,21.);A.ErrandRowNight.Reset();A.ErrandRowNight.Add(Ald,2);A.ErrandRowNight.Add(Wash,12);
+  FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(A.Save())));
+  FS47FreeformSession Old(nullptr);Old.Begin(nullptr);
+  Check(Back.ErrandRowNight.FindRef(Ald)==2&&Back.ErrandRowNight.FindRef(Wash)==12&&Back.ErrandRowNight.Num()==2&&!Old.Save()->HasField(TEXT("errandRows"))&&Old.ErrandRowNight.IsEmpty()&&ListedSaveKeys().Contains(TEXT("errandRows")),
+   TEXT("ERRAND-AGES: each row's first night survives a Continue; an older save has none (its rows count from the load night) and writes none"));
+  A.Stop();Back.Stop();Old.Stop();
+ }
+ // 6. WARNING-KEPT-20261124: the read's "stay in after two" is kept for one out in the county after the hour
+ {
+  using H=FS47Happenings;
+  const bool bDue=H::WarningKeptDue(true,12,26.,2.,true,false,0)&&H::WarningKeptDue(true,22,25.2,1.2,true,false,0)&&H::WarningKeptDue(true,12,29.4,2.,true,false,11);
+  const bool bNot=!H::WarningKeptDue(true,12,25.9,2.,true,false,0)&&!H::WarningKeptDue(true,12,26.5,2.,false,false,0)&&!H::WarningKeptDue(true,12,26.5,2.,true,true,0)
+   &&!H::WarningKeptDue(true,12,26.5,2.,true,false,12)&&!H::WarningKeptDue(false,12,26.5,2.,true,false,0)&&!H::WarningKeptDue(true,12,H::FloorUntil,2.,true,false,0);
+  bool bWeek1=true;for(int32 Night=1;Night<H::WarningKeptFrom;++Night)for(double Hr=19.;Hr<30.;Hr+=.25)bWeek1&=!H::WarningKeptDue(true,Night,Hr,0.,true,false,0);
+  Check(bDue&&bNot,TEXT("WARNING-KEPT: due from the read's hour to the floor's end, out in the county, with no danger met and none kept tonight; not before the hour, at SARO or under a roof, after a danger, twice, or without the read"));
+  Check(bWeek1&&H::WarningKeptFrom==8,TEXT("WARNING-KEPT: never in the first week (before night 8), whatever the hour"));
+  // what it asks is only the dangers that fit there, danger-first, and nothing on a calm night
+  bool bOnly=true,bAny=false;
+  for(const uint32 Sit:{1u,2u}) /* S47Hap's NeedDrive and NeedFoot (S47Happenings.cpp) */for(int32 Seed=1;Seed<=20;++Seed)
+  {
+   const TArray<FString> O=H::FloorOrder(Sit,false,Seed,12,true,false);
+   int32 K=0;while(K<O.Num()&&H::IsDanger(O[K]))++K;
+   bAny|=K>0;
+   bOnly&=H::FloorOrder(Sit,true,Seed,12,true,false).FilterByPredicate([](const FString& Id){return FS47Happenings::IsDanger(Id);}).IsEmpty();
+  }
+  Check(bAny&&bOnly,TEXT("WARNING-KEPT: in the truck or on foot the floor's danger-first order has dangers to ask; on a calm night none"));
+  IConsoleVariable* Wk=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.WarningKept"));
+  IConsoleVariable* Ea=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.ErrandAges"));
+  Check(Wk&&Wk->GetInt()==1&&H::WarningKeptOn()&&Ea&&ErrandAgesOn(),TEXT("s47.loop.WarningKept and s47.loop.ErrandAges are 1 by default"));
  }
  if(Cv)Cv->Set(0,ECVF_SetByCode);
  {
