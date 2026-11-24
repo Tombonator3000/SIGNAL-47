@@ -1506,6 +1506,16 @@ public:
  // (the marker on it, held for the job even if dragged off after), or the array is already pointed there. Until then no page gives
  // the source's AZ / EL. Kept for the session, not saved (a Continue finds it again, or the job is already pointed).
  bool SourceFound() const;
+ // FIND-ONCE-20261124 (Tom 24 Nov: the source is found once, on the receiver). s47.rx.FindOnReceiver, 1 by default: TRACKING has no
+ // search (the card's figures are shown, POINT ARRAY is offered at once and slews the array to the card's field); the source is found
+ // on the receiver's ACQUIRE sky chart, and TUNE does not open on a card until that fix is held. 0: the search on TRACKING as before.
+ static bool FindOnReceiver();
+ static bool PointOffers(bool bFind,bool bStageOk,bool bOnTarget,bool bGated){return bStageOk&&!bGated&&(bFind||bOnTarget);}
+ static bool TuneOpens(bool bFind,bool bAcquired,bool bBigTake){return !bFind||bAcquired||bBigTake;}
+ bool PointOffered(); // POINT ARRAY's enable on TRACKING
+ bool TuneOpen() const; // the receiver's TUNE page may open for the selected card
+ int32 ReceiverTabFor(int32 Want) const; // the tab a pick of Want opens (TUNE before the fix: ACQUIRE)
+ void PickReceiverTab(int32 Want);
  TSharedPtr<FS47FreeformDirector> Director;
  TSharedPtr<FS47FreeformWorld> Field;
  TSharedPtr<FS47CaseFieldTests> CaseField;
@@ -1581,9 +1591,9 @@ private:
  // Day one with job cards up and a live slip: the cards first, then the slip's circle, in one ordered line. Pure.
  static FString CardsThenSlip(int32 Up,const FString& Due,FString& Short);
  // After POINT ARRAY: the next place first (the receiver) and how far the array still has to slew, or that it is settling. Pure.
- static FString SlewLine(bool bOnTarget,double ErrorDeg);
+ static FString SlewLine(bool bOnTarget,double ErrorDeg,bool bThenAcquire=false);
  // The first job's acceptance: the steps, the training rate and what regular cards pay (JobPay's numbers). Pure.
- static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular);
+ static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire=false);
  int32 FieldFocus=-1;
  // The case board's "file anyway?" for a filing with nothing behind it yet (critic round 5): its line and cause, -1 none. Not saved.
  int32 FileAskLine=-1,FileAskCause=-1;
