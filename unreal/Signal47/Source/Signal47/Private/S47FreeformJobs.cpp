@@ -1,5 +1,6 @@
 #include "S47FreeformJobs.h"
 #include "S47LoopLedger.h"
+#include "S47Freeform.h"
 #include "S47Observing.h"
 #include "S47Json.h"
 
@@ -45,8 +46,12 @@ FString FS47FreeformJobs::ControlText(EControl Control)
  {
  case EControl::PointingCross:return TEXT("Five-point physical pointing cross; preserve its measured chart.");
  // LOOP-LEDGER-20261120: RETAIN TAKE refuses a routine take (FS47FreeformSession::RetainTake): the cards say it only for ANOMALY DETECTED
- case EControl::PulsarTiming:if(S47LoopLedger::On())return S47LoopLedger::PulsarControl();return TEXT("RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the 1.18791 s reference at the reel deck and mark the extra ticks."); // (review 14 Nov: the take is retained first; the ticks are found at the deck)
- default:if(S47LoopLedger::On())return S47LoopLedger::ReferenceControl();return TEXT("Keep the original: RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the station reference at the reel deck and mark what differs.");
+ case EControl::PulsarTiming:if(S47LoopLedger::On())return S47LoopLedger::PulsarControl();
+  if(FS47FreeformSession::DeckDecides())return TEXT("If the receiver says ANOMALY DETECTED: the take is kept by itself; compare it with the 1.18791 s reference at the reel deck, mark the extra ticks and press RETAIN."); // review 24 Nov (s47.loop.DeckDecides)
+  return TEXT("RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the 1.18791 s reference at the reel deck and mark the extra ticks."); // (review 14 Nov: the take is retained first; the ticks are found at the deck)
+ default:if(S47LoopLedger::On())return S47LoopLedger::ReferenceControl();
+  if(FS47FreeformSession::DeckDecides())return TEXT("If the receiver says ANOMALY DETECTED: the take and its reference are kept by themselves; compare them at the reel deck, mark what differs and press RETAIN."); // review 24 Nov
+  return TEXT("Keep the original: RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the station reference at the reel deck and mark what differs.");
  }
 }
 FS47FreeformJobs::FCard FS47FreeformJobs::Make(int32 Seed,int32 Day,int32 Slot,int32 Source)

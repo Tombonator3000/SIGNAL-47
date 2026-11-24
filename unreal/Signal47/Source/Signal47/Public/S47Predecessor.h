@@ -144,6 +144,9 @@ public:
  // One or two sentences for the letter and the page after the credits: sent up, kept, or both. Empty before the early telex.
  static FString OriginalsSaid(int32 Sent,int32 Kept,bool bAfter);
  bool EarlyRouted() const{return Seen.Contains(TEXT("routing7-early"));}
+ // review 24 Nov: the telex after the assessment counts as sent ("routing7"); but a save that had the early one (s47.ward.OriginalsEarly
+ // 1) and goes on with the switch at 0 is owed it once, after the assessment as before ("routing7-late" when it came).
+ bool RoutingSent() const{return Seen.Contains(TEXT("routing7"))&&(OriginalsEarlyOn()||!EarlyRouted()||Seen.Contains(TEXT("routing7-late")));}
  void StepEarlyRouting();
  static bool CasesWardSelfTest(TArray<FString>& Lines);
  bool CreditsRolling() const{return Ending.IsValid();}

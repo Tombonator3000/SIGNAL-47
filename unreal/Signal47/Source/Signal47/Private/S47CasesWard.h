@@ -22,6 +22,11 @@ namespace S47CasesWard
   explicit FSwitches(int32 Value);
   ~FSwitches();
   int32 Was[4]={1,1,1,1};
+  uint32 WasFlags[4]={0,0,0,0}; // the priority each was set by, put back with the value (a console or command-line value wins over code)
  };
+ // A self test's hold on one switch: set at the console's priority, so a value given at the console or on the command line cannot
+ // refuse it; put back afterwards with the value and the priority it had (FSwitches, FS47FreeformSession::FSwitchScope).
+ void HoldSet(class IConsoleVariable* V,int32 Value,int32& Was,uint32& WasFlags);
+ void HoldRestore(class IConsoleVariable* V,int32 Was,uint32 WasFlags);
  bool SelfTest(TArray<FString>& Lines);
 }

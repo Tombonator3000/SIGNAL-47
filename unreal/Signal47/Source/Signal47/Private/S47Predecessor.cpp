@@ -1540,12 +1540,12 @@ void FS47Predecessor::StepAfterAssess()
  if(bTest)return;
  const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
  // The telex: the morning after the letter was read (a full machine: the next look).
- if(RoutingDue(Outcome,bOutcomeRead,ReadDay,Seen.Contains(TEXT("routing7")),F.Day(),Hour))
+ if(RoutingDue(Outcome,bOutcomeRead,ReadDay,RoutingSent(),F.Day(),Hour))
  {
   const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
   if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
   {
-   Seen.Add(TEXT("routing7"));
+   Seen.Add(TEXT("routing7"));Seen.Add(TEXT("routing7-late"));
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex after the assessment (%s, check %d), day %d"),NameOf(Outcome),Check,F.Day());
    M->RequestAutosave();
   }
@@ -1559,7 +1559,7 @@ void FS47Predecessor::StepAfterAssess()
  if(bCreditsEnded)return;
  const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
  const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
- if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(Seen.Contains(TEXT("routing7")),F.OnTelex(RoutingDoc()),ReadDay,F.Day()),bAtSaro,Hour,bCalm))RollCredits();
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(RoutingSent(),F.OnTelex(RoutingDoc()),ReadDay,F.Day()),bAtSaro,Hour,bCalm))RollCredits();
 }
 void FS47Predecessor::RollCredits()
 {

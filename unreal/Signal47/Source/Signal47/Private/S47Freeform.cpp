@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47CasesWard.h"
 #include "S47GearEdge.h"
 #include "S47AlienAgenda.h"
 #include "S47M1Follow.h"
@@ -439,6 +440,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
   }
  }
  Cases.Load(S47J::Obj(Saved,TEXT("cases")),JobSeed);
+ FillOlderPieces(); // CASES-WARD-20261124 (review 24 Nov): an older save's kept traces as pieces, with their lines
  // Tom, 13 November: the repeat test is withdrawn. An older save's repeat job not yet recording goes, as a cancelled plan does
  // (CancelCaseJob) but without a word; one already recorded is ordinary work now, paid as routine. A registered one stays as it was.
  for(int32 I=Work.Num()-1;I>=0;--I)
@@ -1625,7 +1627,7 @@ FString FS47FreeformSession::ReceiverNextAction() const
  // RX-ACQUIRE-SKY-20261113: the array is on the card; the receiver has to find the source on its chart before the frequency search
  if(!SkyAcquired())return TEXT("RECEIVER (centre PC): ACQUIRE. Steer the reticle to where the bearings cross.");
  const auto P=EffectiveProfile(*J);const auto& R=M->Story->Rx;
- if(R.Pass(P))return AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD tab: press START RECORDING, then RETAIN TAKE."):TEXT("RECEIVER (centre PC): TUNE tab: press START RECORDING to record this source.");
+ if(R.Pass(P))return AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?(DeckDecides()?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD tab: press START RECORDING; the take is kept by itself, then the REEL DECK (wall table)."):TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD tab: press START RECORDING, then RETAIN TAKE.")):TEXT("RECEIVER (centre PC): TUNE tab: press START RECORDING to record this source.");
  if(FMath::Abs(R.Frequency-P.F)>P.FTol)return FString::Printf(TEXT("RECEIVER (centre PC): Tune FREQUENCY to %s MHz (now %s). Watch the carrier peak and received percentage."),*S47RxLook::Num(P.F,3),*S47RxLook::Num(R.Frequency,3));
  if(R.Gain<P.Gain[0]||R.Gain>P.Gain[1])return FString::Printf(TEXT("RECEIVER (centre PC): Set GAIN between %s and %s (now %s)."),*S47RxLook::Num(P.Gain[0]),*S47RxLook::Num(P.Gain[1]),*S47RxLook::Num(R.Gain));
  if(R.Bandwidth<P.Bw[0]||R.Bandwidth>P.Bw[1])return FString::Printf(TEXT("RECEIVER (centre PC): Set BANDWIDTH between %s and %s kHz (now %s)."),*S47RxLook::Num(P.Bw[0]),*S47RxLook::Num(P.Bw[1]),*S47RxLook::Num(R.Bandwidth));
@@ -2158,7 +2160,9 @@ bool FS47FreeformSession::CompareInstrument()
  }
  const auto* ClockCase=Cases.Get(1);
  const bool bNewClockCase=J->Phenomenon==TEXT("time_disagreement")&&ClockCase&&!ClockCase->bOpen;
- J->bAudioReviewed=true;RecordEvidence(J->Phenomenon,ControlSummary(*J));
+ // review 24 Nov: a comparison of the same kind on a later night is kept as one more record (Base.dayN, as the director keys its
+ // repeats), not dropped as already held: THE DISAGREEING RECORDS gets a further piece for it.
+ J->bAudioReviewed=true;RecordEvidence(RepeatKey(J->Phenomenon),ControlSummary(*J));
  if(bNewClockCase&&J->ReferenceClock>0)Cases.SetReference(1,NightOf(J->ReferenceClock),FMath::Fmod(J->ReferenceClock,86400.));
  if(Director&&Director->ActiveEvent()==J->Phenomenon)Director->Use(TEXT("ff:compare"));
  Changed(bNewClockCase&&Cases.Get(1)->bOpen
@@ -4494,9 +4498,11 @@ FS47FreeformSession::FCaseStep FS47FreeformSession::CaseStep(int32 Line)const
  }
  // CASES-WARD-20261124: the board shut in week one (s47.loop.CasesFromWeek2); one question and its pieces (s47.loop.SimpleCases)
  if(CasesHeld())return S;
- if(SimpleCasesOn()&&C->Planned<0)return GatherStep(Line); // (a plan an older save made is run out first, and counts as a piece)
  // One explanation left: that is the step, whatever is still planned (an older save's plan; Plan refuses a new one).
  const int32 Left=Cases.Remaining(Line);
+ // (a plan an older save made is run out first, and counts as a piece; with one explanation left there is nothing to run, and the
+ // simple board has no conclusion to register or assessment to file: the question gathers like any other, review 24 Nov)
+ if(SimpleCasesOn()&&(C->Planned<0||Left<=1))return GatherStep(Line);
  if(C->Planned>=0&&Left>1)
  {
   const FString Test=CaseTestName(Line,C->Planned);
@@ -5084,9 +5090,9 @@ bool FS47FreeformSession::OneLineBill(){return CVarOneLineBill.GetValueOnAnyThre
 FS47FreeformSession::FSwitchScope::FSwitchScope(const TCHAR* Name,int32 Value)
 {
  Cv=IConsoleManager::Get().FindConsoleVariable(Name);
- if(Cv){Was=Cv->GetInt();Cv->Set(Value,ECVF_SetByCode);}
+ S47CasesWard::HoldSet(Cv,Value,Was,WasFlags); // review 24 Nov: at the console's priority, so a console or command-line value cannot refuse it
 }
-FS47FreeformSession::FSwitchScope::~FSwitchScope(){if(Cv)Cv->Set(Was,ECVF_SetByCode);}
+FS47FreeformSession::FSwitchScope::~FSwitchScope(){S47CasesWard::HoldRestore(Cv,Was,WasFlags);}
 void FS47FreeformSession::JourneyLadder()
 {
  if(FParse::Param(FCommandLine::Get(),TEXT("S47LoopSimple")))return;

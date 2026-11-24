@@ -167,12 +167,16 @@ public:
  // LOOP-WHOLE-20261109: the save loaded had fewer lines than now (from before OUT ON THE LAND): the session gives the land the records
  // it already holds (FS47FreeformSession::Begin). Not saved.
  bool FromBeforeLand() const { return bBeforeLand; }
+ // review 24 Nov: loaded from a save made before the pieces (no "pieceRules"): its kept traces are counted as pieces once
+ // (FS47FreeformSession::FillOlderPieces). Reset and a newer save: false.
+ bool FromBeforePieces() const { return bBeforePieces; }
  static bool SelfTest(TArray<FString>& Lines);
 private:
  TArray<FCase> Cases;
  TSet<FString> Access;
  int32 CaseSeed=0;
  bool bBeforeLand=false;
+ bool bBeforePieces=false;
  static int32 Seeded(int32 Seed,int32 Line);
  // The land: what the trip camera's own frames show is a world record, not drawn from the hidden cause; the cause follows the records
  // kept (to the next cause they all agree with, from the seed's own), and stays put when they disagree.
