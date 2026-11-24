@@ -33,6 +33,7 @@
 #include "S47HighwayUfoTest.h"
 #include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
+#include "S47PropFix.h" // PROP-FIX-20261124
 #include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
@@ -382,6 +383,7 @@ void US47Main::Step(double Dt)
 		S47SaroLocks::Update(this, Dt); // TOM-LOCKS-20261117: the keyholes on the station's outside doors (S47SaroLocks.h)
 		S47RecordsDressing::Update(this, Dt);
 		S47RecordsRoom::Update(this, Dt); // RECORDS-ROOM-LIFT-20261113: after the dressing it re-houses
+		S47PropFix::Update(this, Dt); // PROP-FIX-20261124: the control room's west wall and console, nothing in another (S47PropFix.h)
 		S47Lookdev::Update(this, Dt);
 	}
 	if (!bFree && SkyVisitors) SkyVisitors->Step(Dt);

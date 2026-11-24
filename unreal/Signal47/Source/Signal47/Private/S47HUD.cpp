@@ -62,6 +62,7 @@
 #include "S47HighwayUfoTest.h"
 #include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
+#include "S47PropFix.h" // PROP-FIX-20261124
 #include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
@@ -445,6 +446,7 @@ void AS47HUD::Start()
 		bOk &= FS47StationDressing::SelfTest(Lines); // (GAS-STATION-LIFT-01: the shop's Cosmos props: the file, their places; with or without the assets)
 		bOk &= FS47StationLook::SelfTest(Lines); // (GAS-STATION-PHOTO: the shop's and forecourt's grade from gas_look.json, the box inside the shop)
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
+		bOk &= S47PropFix::SelfTest(Lines); // (PROP-FIX-20261124: the west wall's boxes: 0.9.203's clashes found, the fixed placement clean)
 		bOk &= S47LandCairn::SelfTest(Lines); // (LAND-PLACES-CAIRN-20261114: its turn toward the array, walk box and truck circle, the clear zone, the can's recess, the hooks; with or without the assets)
 		bOk &= S47LandMine::SelfTest(Lines); // (LAND-PLACES-MINE-20261114: its frame, walk and truck boxes, the hooks, the apron; with or without the assets)
 		bOk &= S47LandWindmill::SelfTest(Lines); // (LAND-PLACES-WINDMILL-20261114: the model's walk boxes, its hooks, what moves, its seat; with or without the assets)
