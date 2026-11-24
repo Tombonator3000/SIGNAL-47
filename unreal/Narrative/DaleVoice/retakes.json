@@ -1315,6 +1315,436 @@
           "utc": "2026-11-18T07:39:10.466968+00:00"
         }
       ]
+    },
+    "FF_BARK_room6": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'A key to a room at the Sierra from the shopman, of course. You go in, you move nothing, not one card. Verstanden? Dale out.'",
+          "utc": "2026-11-24T17:09:18.539183+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'A key to a room at the Sierra from the sharp man. Of course, you go in, you move nothing, not one card. Verstanden? Dale out!'",
+          "utc": "2026-11-24T17:09:21.482169+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'A key to a room at the Sierra, from the shopman. Of course, you go in, you move nothing, not one card. Verstanden, Dale, out.'",
+          "utc": "2026-11-24T17:09:24.438679+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'A key to a room at the Sierra from the sharp man. Of course, you go in, you move nothing, not one card. Verstanden, Dale out.'",
+          "utc": "2026-11-24T17:09:27.498558+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'A key to a room at the Sierra from the shopman. Of course. You go in, you move nothing, not one card. Verstanden? Dale out!'",
+          "utc": "2026-11-24T17:09:30.486991+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_lights_first": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'The lights by the dishes? Yeah, I have seen them for years. They come to look, then they go straight up. You do not chase them, out.'",
+          "utc": "2026-11-24T17:09:34.287661+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'The lights by the dishes? Yeah, I have seen them for years. They come to look, then they go straight up. You do not chase them. Out.'",
+          "utc": "2026-11-24T17:09:37.290973+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The lights by the dishes? Yeah, I have seen them for years. They come to look, then they go straight up. You do not chase them. Out.'",
+          "utc": "2026-11-24T17:09:40.319668+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The lights by the dishes? Yeah, I have seen them for years. They come to look, then they go straight up. You do not chase them, out.'",
+          "utc": "2026-11-24T17:09:43.288909+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The lights by the dishes? Yeah, I have seen them for years. They come to look, then they go straight up. You do not chase them. Out.'",
+          "utc": "2026-11-24T17:09:46.630762+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_lights_counter": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Where they hung, you take the counter thereafter. Not now. After. Write down what it reads. Out.'",
+          "utc": "2026-11-24T17:09:50.564010+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Where they hung you take the counter thereafter, not now after. Write down what it reads, out.'",
+          "utc": "2026-11-24T17:09:53.443583+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Where they hung you take the counter thereafter, not now after. Write down what it reads out.'",
+          "utc": "2026-11-24T17:09:56.185749+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Where they hung, you take the counter thereafter. Not now. After. Write down what it reads out.'",
+          "utc": "2026-11-24T17:09:58.906624+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Where they hung, you take the counter thereafter. Not now, after. Write down what it reads.'",
+          "utc": "2026-11-24T17:10:01.666182+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_lights_alone": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'The lights are never alone for long. Some weeks, then something else comes after them. Keep the lock tidy. Out.'",
+          "utc": "2026-11-24T17:10:05.239052+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_noise_4": {
+      "seed": 45,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'That was loud, you said. In the dark a radio is a lamp, think about it.'",
+          "utc": "2026-11-24T17:10:08.890140+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'That was Loud Your Set in the Darker Radio is a lamp. Think about it. Out!'",
+          "utc": "2026-11-24T17:10:11.879310+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"That was loud, you're set. In the dark a radio is a lamp. Think about it.\"",
+          "utc": "2026-11-24T17:10:14.487292+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_array_2": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Antennas down again, the sheet, the order, the tools, not my channel.'",
+          "utc": "2026-11-24T17:10:17.901890+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_array_3": {
+      "seed": 45,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'You have dishes down and time to talk to me, mend them, deal out.'",
+          "utc": "2026-11-24T17:10:21.283632+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'You have dishes down and time to talk to me? Men them. Dale out.'",
+          "utc": "2026-11-24T17:10:23.859022+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'You have dishes down and time to talk to me? Mendem, Dale out.'",
+          "utc": "2026-11-24T17:10:26.420299+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_array_4": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"The array sheet is on the desk, it has the order, you do it in that order, they'll out.\"",
+          "utc": "2026-11-24T17:10:29.765899+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_midnight_3": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Midnight and you call me. Write it in the log and let me sleep, day loud.'",
+          "utc": "2026-11-24T17:10:33.201661+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_barn_1": {
+      "seed": 52,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alderata's father. Nobody lives there, you stay outside the door, out.\"",
+          "utc": "2026-11-24T17:10:36.976331+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alderator's father. Nobody lives there. You stay outside the door, out.\"",
+          "utc": "2026-11-24T17:10:39.796156+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alderator's father, nobody lives there, you stay outside the door. Out!\"",
+          "utc": "2026-11-24T17:10:42.604831+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alderade's father. Nobody lives there, you stay outside the door, out!\"",
+          "utc": "2026-11-24T17:10:45.486788+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alderata's father. Nobody lives there. You stay outside the door. Out!\"",
+          "utc": "2026-11-24T17:10:48.326749+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alder ETT's father. Nobody lives there. You stay outside the door. Out.\"",
+          "utc": "2026-11-24T17:21:37.915191+00:00"
+        },
+        {
+          "previous_seed": 48,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alder ETT's father. Nobody lives there. You stay outside the door. Out.\"",
+          "utc": "2026-11-24T17:21:40.752982+00:00"
+        },
+        {
+          "previous_seed": 49,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since older ETT's father. Nobody lives there, you stay outside the door, out.\"",
+          "utc": "2026-11-24T17:21:43.592875+00:00"
+        },
+        {
+          "previous_seed": 50,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alder ETT's father, nobody lives there. You stay outside the door. Out.\"",
+          "utc": "2026-11-24T17:21:46.401631+00:00"
+        },
+        {
+          "previous_seed": 51,
+          "reason": "ASR mismatch: \"That barn has had a lamp in it since Alder ETT's father, nobody lives there. You stay outside the door, out.\"",
+          "utc": "2026-11-24T17:21:49.190318+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_windmill_1": {
+      "seed": 52,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'The baker windmill knocks when there is no wind. Count the knocks right the hour. You do not climb it out.'",
+          "utc": "2026-11-24T17:10:51.929640+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'The Bacca windmill knocks when there is no wind. Count the knocks right the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:10:54.805565+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The Baka Windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:10:57.646214+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The Bacca Windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:11:00.476247+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The Barker windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it, out.'",
+          "utc": "2026-11-24T17:11:03.302283+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "ASR mismatch: 'The Bacca windmill knocks when there is no wind. Count the knocks. Write the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:21:53.043686+00:00"
+        },
+        {
+          "previous_seed": 48,
+          "reason": "ASR mismatch: 'The Barker Windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:21:55.843391+00:00"
+        },
+        {
+          "previous_seed": 49,
+          "reason": "ASR mismatch: 'The Bacca windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:21:58.641829+00:00"
+        },
+        {
+          "previous_seed": 50,
+          "reason": "ASR mismatch: 'The baka windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:22:01.410863+00:00"
+        },
+        {
+          "previous_seed": 51,
+          "reason": "ASR mismatch: 'The Bacca windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it. Out.'",
+          "utc": "2026-11-24T17:22:04.231689+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_windmill_2": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Leave the windmill, standoff, listen, count, then you drive back out.'",
+          "utc": "2026-11-24T17:11:06.872792+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_array_1": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Turn by itself, then you write down the bearing and the hour exactly. You do not touch the remote, out.'",
+          "utc": "2026-11-24T17:11:10.313264+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_carcass_2": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Leave the carcass, the county looks at those, you right where, out!'",
+          "utc": "2026-11-24T17:11:13.881589+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Leave the carcass, the county looks at those, you right where, out!'",
+          "utc": "2026-11-24T17:11:16.446433+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Leave the carcass, the county looks at those, you right where, out.'",
+          "utc": "2026-11-24T17:11:19.220349+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Leave the carcass, the county looks at those, you right where, out.'",
+          "utc": "2026-11-24T17:11:21.798685+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Leave the carcass, the county looks at those, you right where out.'",
+          "utc": "2026-11-24T17:11:24.480375+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_dogs_1": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"The dog's gone quiet, then you are quiet too. Stay by the truck and listen. Out.\"",
+          "utc": "2026-11-24T17:11:27.936567+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"The dog's gone quiet. Then you are quiet too. Stay by the truck and listen. Out.\"",
+          "utc": "2026-11-24T17:11:30.693164+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"The dog's gone quiet, then you are quiet too. Stay by the truck and listen, out.\"",
+          "utc": "2026-11-24T17:11:33.304431+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"The dog's gone quiet, then you are quiet too. Stay by the truck and listen. Out.\"",
+          "utc": "2026-11-24T17:11:35.933526+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"The dog's gone quiet, then you are quiet too. Stay by the truck and listen out.\"",
+          "utc": "2026-11-24T17:11:38.540568+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_light_2": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Lights lights, ride the hour and the bearing, then back in the truck out.'",
+          "utc": "2026-11-24T17:11:41.919513+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Light slides, ride the hour and the bearing, then back in the truck, out.'",
+          "utc": "2026-11-24T17:11:44.560846+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Lights lights, ride the hour in the bearing, then back in the truck out.'",
+          "utc": "2026-11-24T17:11:47.161707+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Lights, lights, ride the hour and the bearing, when back in the truck, out!'",
+          "utc": "2026-11-24T17:11:49.785680+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Lights, lights, ride the hour and the bearing, then back in the truck out.'",
+          "utc": "2026-11-24T17:11:52.362068+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_sound_2": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Noise at night every night for years. Write it down. Do not go looking out.'",
+          "utc": "2026-11-24T17:11:55.742587+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_place_place_1": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'That place? It is only a place. Look, photograph, ride, drive back out.'",
+          "utc": "2026-11-24T17:11:59.117831+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'That place? It is only a place. Shluck photograph, ride, drive, back, out.'",
+          "utc": "2026-11-24T17:12:01.739529+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'That place? It is only a place. Look, photograph, ride, drive back. Out.'",
+          "utc": "2026-11-24T17:12:04.344904+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'That place it is only a place, look photograph, ride, drive back, out!'",
+          "utc": "2026-11-24T17:12:06.941444+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'That place, it is only a place. Look photograph, ride, drive back. Out!'",
+          "utc": "2026-11-24T17:12:09.532284+00:00"
+        }
+      ]
     }
   }
 }

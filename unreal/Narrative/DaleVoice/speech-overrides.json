@@ -33,6 +33,18 @@
     "FF_ASK_shack_1": {
       "spoken": "At the shack, you keep your thumb off the button. The set hears better when you are quiet. Out.",
       "reason": "ASR retake 18 Nov: three seeds failed; TTS-only respelling, same words, on-screen text unchanged."
+    },
+    "FF_WALKIE_place_barn_1": {
+      "spoken": "That barn has had a lamp in it, since Alder-ETT's father. Nobody lives there. You stay outside the door. Out.",
+      "reason": "ASR retake 24 Nov: six seeds (42-47) failed; TTS-only respelling, same words, on-screen text unchanged. Seeds heard 'in it since' as 'instead since'."
+    },
+    "FF_WALKIE_place_windmill_1": {
+      "spoken": "The Bah-ka windmill knocks when there is no wind. Count the knocks. Write the hour. You do not climb it. Out.",
+      "reason": "ASR retake 24 Nov: six seeds (42-47) failed; TTS-only respelling, same words, on-screen text unchanged. Seeds heard 'write' as 'ride'."
+    },
+    "FF_WALKIE_place_light_2": {
+      "spoken": "Lights. Lights. Write the hour, and the bearing. Then back in the truck. Out.",
+      "reason": "ASR retake 24 Nov: six seeds (42-47) failed; TTS-only respelling, same words, on-screen text unchanged. Seeds heard 'Lights, lights' as 'Light slides' and 'write' as 'ride'."
     }
   }
 }

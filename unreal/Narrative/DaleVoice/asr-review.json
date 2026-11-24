@@ -101,6 +101,38 @@
     "FF_ASK_shack_1": {
       "sha256": "edf72b64639529dd56c1ad0a7fa80d8c0ee592b95b9a7af9263e8543835b02fa",
       "verdict": "accepted (Tom approved 18 Nov 2026): hears heard as here is; seed 56."
+    },
+    "FF_BARK_room6": {
+      "sha256": "9b7bff08d22a54063d712056879318a4467bd266870cb727af51bc71d0d57c02",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): 'shop man' transcribed as one word 'shopman', and the full stop after 'Of course' as a comma; every word heard; seed 47."
+    },
+    "FF_WALKIE_lights_first": {
+      "sha256": "f7ec29059fa6f12d8e4a0753e7eecd6fdd2747feb296853d675bc47990c61926",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): German 'Ja' transcribed as English 'Yeah'; all other words exact; seed 47."
+    },
+    "FF_WALKIE_lights_counter": {
+      "sha256": "1801e6747ac36d2a1a6f81772eabc9329208044a821d59e3fe9d37d301b89805",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): homophone 'there after'/'thereafter'; all other words exact; seed 47."
+    },
+    "FF_WALKIE_place_carcass_2": {
+      "sha256": "f04320336723de02787bcc83855aeba6ad7567254ae1e6a1946a56266bd8d81c",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): homophone 'write'/'right'; all other words exact; seed 47."
+    },
+    "FF_WALKIE_place_dogs_1": {
+      "sha256": "abd2b11240c87011e8159977d6f47e52a5137d7061c8044dd9886235922d33ea",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): homophone 'dogs'/'dog's'; all other words exact; seed 47."
+    },
+    "FF_WALKIE_place_place_1": {
+      "sha256": "ef23f7059a57348570b142c68ed55214c740f2a685802705e3ab1a46d46927fe",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): homophone 'write'/'right'; all other words exact; seed 47."
+    },
+    "FF_WALKIE_place_barn_1": {
+      "sha256": "8cbbbd992b46751f93923a28abdee7debf21f2b8d116eccdd7f6ffe75b18410b",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): family name Alderete (spoken 'Alder-ETT', speech-overrides) transcribed as 'Alda ETT'; all other words exact; seed 52."
+    },
+    "FF_WALKIE_place_windmill_1": {
+      "sha256": "b0f1dff1e3e8c4670abbc80cc8b9ec6e1be42f19ab24dd5f58eeb7fdebecf28e",
+      "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): family name Baca (spoken 'Bah-ka', speech-overrides) transcribed as 'Bacca'; all other words exact; seed 52."
     }
   }
 }
