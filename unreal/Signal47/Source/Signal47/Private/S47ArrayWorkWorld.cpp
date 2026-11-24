@@ -2,6 +2,7 @@
 #include "S47FreeformWorld.h"
 #include "S47AlienAgenda.h"
 #include "S47ArrayWork.h"
+#include "S47ArrayAlarmLamp.h"
 #include "S47FreeformDirector.h"
 #include "S47Freeform.h"
 #include "S47FieldRadio.h"
@@ -447,10 +448,19 @@ void FS47FreeformWorld::StepAlarm(double Dt)
  if(Alarm.Update(Down,Fresh)&&S47ArrayWork::Alarm())UE_LOG(LogTemp,Display,TEXT("S47: array alarm: %s stopped working"),*FString::Join(Fresh,TEXT(" ")));
  // the red beacon on the array PC turns and flashes while it rings, lighting the control room red (on station power)
  {
-  const bool bOn=S47ArrayWork::Alarm()&&Alarm.Live()&&M->Freeform->HasPowerForReactiveLight();
-  AlarmBlink=bOn?AlarmBlink+Dt:0;const bool bLit=bOn&&FMath::Fmod(AlarmBlink,.8)<.45;
-  if(AlarmBeacon){AlarmBeacon.SetVisible(true);AlarmBeacon.SetEmissive(S47Three::Hex(0xff2010),bLit?8.f:.25f);}
-  if(UPointLightComponent* L=AlarmLight.Get()){L->SetVisibility(bLit);L->SetIntensity(bLit?2600.f:0.f);}
+  const int32 Look=S47AlarmLamp::Forced(); // ALARM-LAMP-20261124: 0 in play; a developer's look at it lit (no alarm, no tone)
+  const bool bOn=(S47ArrayWork::Alarm()&&Alarm.Live()&&M->Freeform->HasPowerForReactiveLight())||Look>0;
+  AlarmBlink=bOn?AlarmBlink+Dt:0;const bool bLit=bOn&&(Look==2||FMath::Fmod(AlarmBlink,.8)<.45);
+  if(StepAlarmLamp(Dt,bLit)) // ALARM-LAMP-20261124, s47.look.ArrayAlarmLamp 1: the pilot lamp on the monitor's side has it; the red box and its light are put away
+  {
+   if(AlarmBeacon)AlarmBeacon.SetVisible(false);
+   if(UPointLightComponent* L=AlarmLight.Get()){L->SetVisibility(false);L->SetIntensity(0.f);}
+  }
+  else
+  {
+   if(AlarmBeacon){AlarmBeacon.SetVisible(true);AlarmBeacon.SetEmissive(S47Three::Hex(0xff2010),bLit?8.f:.25f);}
+   if(UPointLightComponent* L=AlarmLight.Get()){L->SetVisibility(bLit);L->SetIntensity(bLit?2600.f:0.f);}
+  }
  }
  if(!S47ArrayWork::Alarm()||!Alarm.Live()){AlarmBeepIn=0;return;}
  const bool bAtSaro=M->Web->Area()==TEXT("saro")&&!(M->World&&M->World->bDriving);
@@ -547,6 +557,10 @@ void FS47FreeformWorld::MakeAlarmBeacon(int32 Parent)
  L->SetMobility(EComponentMobility::Movable);L->SetupAttachment(M->Web->GetRootComponent());L->SetIntensityUnits(ELightUnits::Lumens);
  L->SetIntensity(0);L->SetLightColor(FLinearColor(1.f,.08f,.04f));L->SetAttenuationRadius(700);L->SetSourceRadius(4);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0);
  L->SetVisibility(false);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(Crt+FVector(0,.5,0)));AlarmLight=L;
+ // ALARM-LAMP-20261124: the pilot lamp is made under the same parent a few frames into the session (StepAlarmLamp); until then, with
+ // the switch on, the red box is not shown at all
+ AlarmLamp.Parent=Parent;
+ if(S47AlarmLamp::On()){AlarmBeacon.SetVisible(false);if(const auto* N=AlarmBeacon.W->Node(AlarmBeacon.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetHiddenInGame(true);}
 }
 void FS47FreeformWorld::StepArrayWork(double Dt)
 {
@@ -564,6 +578,7 @@ void FS47FreeformWorld::HideArrayWork()
  for(const auto& Sp:SabSparks)if(UNiagaraComponent* C=Sp.Get())C->DeactivateImmediate();
  if(UNiagaraComponent* C=SabSmoke.Get())C->DeactivateImmediate();SmokeLeft=ShowerLeft=0;
  if(AlarmBeacon)AlarmBeacon.SetVisible(false);if(UPointLightComponent* L=AlarmLight.Get())L->SetVisibility(false);
+ if(AlarmLamp.State==1)ShowAlarmLamp(false); // ALARM-LAMP-20261124
  if(UPointLightComponent* L=SabFlash.Get()){L->SetIntensity(0);L->SetVisibility(false);}
  SabFlashLeft=0;
  for(FS47Obj O:TraceParts)if(O){O.SetVisible(false);if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}

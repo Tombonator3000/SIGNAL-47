@@ -288,6 +288,9 @@ public:
 
  const FString& ActiveEvent() const { return Event; }
  const FString& EventId() const { return Event; }
+ // DALE-PLACES-20261124: the event under way in this scene near the player (or seen), or the Alderete barn's mission at its farm:
+ // its id and a key for this one time of it. False: nothing (S47DalePlaces::LiveNow).
+ bool LiveHere(double Radius,FString& OutId,FString& OutKey) const;
  // SCEN-ARRAYORBS-20261121 (S47ArrayOrbs.h, S47ArrayOrbsPlay.cpp): scenario A over the antennas, its state, and what the world reads of
  // it now: S-02 or S-03 dropping out on the receiver (the array PC's NO SIGNAL), their cabinets' pilots dark in step, the light over the
  // truck (three-space, and how much of it shows). For its game test (-S47ArrayOrbsTest): its rules live outside a real game, the place

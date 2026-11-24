@@ -1,5 +1,6 @@
 #include "S47Predecessor.h"
 #include "S47WalkieNoise.h"
+#include "S47DalePlaces.h"
 #include "S47SaroKnows.h"
 #include "S47Balloon.h"
 #include "S47Album.h"
@@ -366,6 +367,12 @@ void FS47Predecessor::Step(double Dt)
  // A save from before M7, once the post is loaded (critic round 5).
  if(bLegacyReprieve||bLegacyRead)SettleLegacy(F.TimesTaken(),F.Mail&&(F.Mail->Holds(TEXT("ward:assessment"))||F.Mail->Coming(TEXT("ward:assessment"))),F.Day());
  if(F.InTutorial())bSawTutorial=true;
+ // DALE-PLACES-20261124: what is going on where the player stands, looked at twice a second, kept for a moment after (JustOverS)
+ if((PlaceSample-=Dt)<=0&&S47DalePlaces::On())
+ {
+  PlaceSample=.5;FString PlaceId,PlaceKey;
+  if(S47DalePlaces::LiveNow(M,PlaceId,PlaceKey)){PlaceSeenId=PlaceId;PlaceSeenKey=PlaceKey;PlaceSeenClock=F.Clock();}
+ }
  BuildSaro();BuildLand();Bind();
  {
   // Placed once when built, and measured again only near the player, when there is ground there to measure.
@@ -707,6 +714,25 @@ FString FS47Predecessor::AnswerWalkie()
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale heard the set break up out there tonight: %s (in place of %s)"),Line,Id);
    return FString(TEXT("DALE: "))+X::WalkieLine(Line);
   }
+  // DALE-PLACES-20261124: what is going on where the player stands now, or was a moment ago: once an event
+  if(S47DalePlaces::On())
+  {
+   if(PlaceNight!=NightNow){PlaceNight=NightNow;PlaceLinesTonight.Reset();}
+   FString PlaceId,PlaceKey;
+   if(!S47DalePlaces::LiveNow(M,PlaceId,PlaceKey)&&ClockNow-PlaceSeenClock<=S47DalePlaces::JustOverS&&ClockNow>=PlaceSeenClock){PlaceId=PlaceSeenId;PlaceKey=PlaceSeenKey;}
+   if(!PlaceId.IsEmpty()&&!PlaceKeysSaid.Contains(PlaceKey))
+   {
+    const FString Line=S47DalePlaces::Pick(PlaceId,PlaceLastLine,PlaceLinesTonight,Roll);
+    if(!Line.IsEmpty())
+    {
+     PlaceKeysSaid.Add(PlaceKey);PlaceLinesTonight.Add(Line);PlaceLastLine=Line;
+     ++DaleAnswered;DaleLastClock=ClockNow;
+     S47DalePlaces::EBucket B;const TCHAR* Sp=nullptr;S47DalePlaces::Of(PlaceId,B,Sp);
+     UE_LOG(LogTemp,Display,TEXT("S47: predecessor: called where %s is going on (%s%s%s): Dale's word %s (in place of %s)"),*PlaceId,S47DalePlaces::BucketName(B),Sp?TEXT(", "):TEXT(""),Sp?Sp:TEXT(""),*Line,Id);
+     return FString(TEXT("DALE: "))+X::WalkieLine(*Line);
+    }
+   }
+  }
   if(S47DaleLights::On())
    if(const TCHAR* Line=S47DaleLights::Take(Lights,ClockNow,NightNow,!Seen.Contains(TEXT("dale_lights_first")),Roll))
    {
@@ -736,8 +762,11 @@ FString FS47Predecessor::AnswerWalkie()
  }
  if(FCString::Strcmp(Id,TEXT("missed"))==0){bDaleMissed=false;DaleMisses=0;}
  if(FCString::Strcmp(Id,TEXT("hours"))==0)DaleHoursTold=F.TimesTaken();
- UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale answers the walkie: %s at %.1f h"),Id,C.Hour);
- return FString(TEXT("DALE: "))+X::WalkieLine(Id);
+ // DALE-PLACES-20261124: never the same words twice running where he has others (Tom, d201: "Antennas down..." twice)
+ const FString Said=S47DalePlaces::On()?S47DalePlaces::Variant(Id,DaleLastOrdinary,uint32(Today)*31u+uint32(DaleAnswered)*7u):FString(Id);
+ DaleLastOrdinary=Said;
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale answers the walkie: %s at %.1f h"),*Said,C.Hour);
+ return FString(TEXT("DALE: "))+X::WalkieLine(*Said);
 }
 // DALEHINT-20261117: what he last sent the player to check (S47Predecessor.h FDaleAsk).
 FS47Predecessor::FDaleAsk FS47Predecessor::AskAt(const US47Main* InMain,const TCHAR* Kind,const FString& PlaceId,bool bAt,double SiteX,double SiteZ,double Radius)
@@ -2106,6 +2135,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  OK=S47DaleLights::SelfTest(Lines)&&OK; // DALE-ORBHINT-20261124
  OK=S47WalkieNoise::SelfTest(Lines)&&OK; // WALKIE-NOISE-20261124
+ OK=S47DalePlaces::SelfTest(Lines)&&OK; // DALE-PLACES-20261124
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s predecessor: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  // The line: the outside only. Nothing from Story's far side, in any paper or any mouth.
  static const TCHAR* const Far[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("vega"),TEXT("silhouette"),TEXT("cable"),TEXT("the cut"),TEXT("sight line"),TEXT("closing point"),TEXT("kinski"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("taken"),TEXT("photograph of"),TEXT("8.15"),TEXT("old road"),TEXT("the event"),TEXT("chevy"),TEXT("chevrolet"),TEXT("winnebago"),TEXT("cadillac"),TEXT("pepsi"),TEXT("tyre"),TEXT("windscreen"),TEXT("grey"),TEXT("programme")};

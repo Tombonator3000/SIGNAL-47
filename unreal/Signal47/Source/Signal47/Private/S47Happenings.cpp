@@ -1297,6 +1297,17 @@ const TArray<FString>& FS47Happenings::Ids()
  return L;
 }
 double FS47Happenings::LastFalseAlarmAt() const{return Calm.IsValid()?Calm->LastAlarmAt():-1e9;}
+bool FS47Happenings::LiveHere(double Radius,FString& OutId,FString& OutKey) const
+{
+ if(!Now.Id.IsEmpty()&&!Now.bDone)
+ {
+  double X=0,Z=0;
+  if(Now.bSeen||(PlayerRoad(X,Z)&&FVector2D::Distance(FVector2D(X,Z),FVector2D(Now.X,Now.Z))<=Radius))
+  {OutId=Now.Id;OutKey=FString::Printf(TEXT("%s#%d@%.0f"),*Now.Id,Now.Serial,Now.Clock);return true;}
+ }
+ if(Uneasy.I>=0){if(const TCHAR* U=UneaseId(Uneasy.I)){OutId=U;OutKey=FString::Printf(TEXT("%s@%.0f"),U,Uneasy.Clock);return true;}}
+ return false;
+}
 bool FS47Happenings::IsDanger(const FString& Id){return Id==TEXT("cb_echo")||Id==TEXT("hitchhiker")||Id==TEXT("car_light")||Id==TEXT("figure_near");}
 
 // ---------------------------------------------------------------- saving

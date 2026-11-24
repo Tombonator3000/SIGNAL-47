@@ -93,6 +93,10 @@ public:
  bool OpenParcelHere();
  int8 TestReach = -1; // the self-test's: -1 the real positions, 0 the truck and a set-down parcel out of reach, 1 within
  static bool PartsSelfTest(TArray<FString>& Lines);
+ // ALARM-LAMP-20261124: the lamp as it stands in the world against the monitor (bNew: s47.look.ArrayAlarmLamp 1; else the red box as
+ // before), a line for each thing looked at; false when one is wrong. For -S47AlarmLampShots.
+ bool AlarmLampCheck(bool bNew,TArray<FString>& Lines);
+ FVector AlarmLampAt() const{return AlarmLamp.LensAt;} // the lens' middle, three.js terms (zero: not made)
  bool BranchStrandsFeeder(const FS47ArrayWear::FBranch& B,bool bFault) const; // would spend the outage's credit fuse
  void RestoreWholeArrayFixture(); // declared test fixture: no parts, evidence or player feedback
  bool LoadFilmAtPhotoLab();
@@ -341,6 +345,21 @@ private:
  FS47Obj AlarmBeacon;TWeakObjectPtr<UPointLightComponent> AlarmLight;double AlarmBlink=0;
  void FireSparks(const FVector& At,bool bBig);
  void MakeAlarmBeacon(int32 Parent);TWeakObjectPtr<UPointLightComponent> SabFlash;
+ // ALARM-LAMP-20261124 (S47ArrayAlarmLamp.h, S47ArrayAlarmLamp.cpp): the pilot lamp on the side of the ARRAY PC's monitor that takes the
+ // red box's place with s47.look.ArrayAlarmLamp 1. Made a few frames into the session from the monitor as it stands.
+ struct FAlarmLamp
+ {
+  TArray<FS47Obj> Parts;FS47Obj Plate,Lens;
+  TWeakObjectPtr<UPointLightComponent> Light;TWeakObjectPtr<class UMaterialInstanceDynamic> LensMat;
+  FBox Body=FBox(ForceInit),Screen=FBox(ForceInit); // the terminal's box and its screen's rectangle when it was made (three.js terms)
+  FVector LensAt=FVector::ZeroVector;double SideX=0,Level=0;
+  int32 State=0,Wait=0,Parent=-1; // State: 0 not made yet, 1 made, 2 could not be made (the red box stays)
+  bool bTraced=false,bShown=false;
+ } AlarmLamp;
+ bool MakeAlarmLamp();
+ bool StepAlarmLamp(double Dt,bool bLit); // true: the lamp shows the alarm (the red box and its light are put away)
+ void ShowAlarmLamp(bool bOn);
+ bool AlarmLampSide(double Y,double Z,double& X,const class UPrimitiveComponent* Terminal,const TSet<const UPrimitiveComponent*>& Own) const;
  int32 SabBurst=0;double SabNext=0,SabFlashLeft=0,HumNext=3,JudderLeft=0;int32 JudderDish=-1;FVector2D JudderBase=FVector2D::ZeroVector;int64 SabSlot=0;
  TArray<FS47Obj> TraceParts;FString TraceDish;int32 TraceShown=-1;
  void StepArrayWork(double Dt);
