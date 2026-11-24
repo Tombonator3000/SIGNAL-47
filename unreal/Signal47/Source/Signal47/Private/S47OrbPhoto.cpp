@@ -29,7 +29,7 @@ bool S47OrbPhoto::SelfTest(TArray<FString>& Lines)
   &&!InFrame(true,.5,.98,200,true,true)&&!InFrame(true,.5,.5,ReachM+1,true,true)&&!InFrame(true,.5,.5,200,false,true)&&!InFrame(true,.5,.5,200,true,false)
   &&!InFrame(true,.5,.5,std::numeric_limits<double>::quiet_NaN(),true,true),
   TEXT("in the frame: in front, inside the margins, within 400 m, nothing between and drawn; else no subject"));
- Check(FMath::IsNearlyEqual(Quality(ReachM),.03)&&FMath::IsNearlyEqual(Quality(NearestM),.3)&&Quality(5)==.3&&Quality(ReachM+1)==0&&Quality(-1)==0
+ Check(FMath::IsNearlyEqual(Quality(ReachM),.03)&&FMath::IsNearlyEqual(Quality(NearestM),.3)&&FMath::IsNearlyEqual(Quality(5),.3)&&Quality(ReachM+1)==0&&Quality(-1)==0
   &&Quality(100)>Quality(200)&&Quality(200)>Quality(390)&&Quality(ReachM)>=.025,
   TEXT("its quality by distance: just legible at 400 m (over the claim's floor), more the nearer, nothing past it"));
  Check(Coming(1.,false,false)&&!Coming(.2,false,false)&&!Coming(3.,true,false)&&!Coming(3.,false,true)&&!Coming(-2.,false,false),
