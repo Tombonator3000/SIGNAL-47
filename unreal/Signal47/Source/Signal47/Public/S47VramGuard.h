@@ -13,6 +13,17 @@
 // level's parts still resident) is checked again a few seconds later and returns when the move up fits.
 // s47.display.VramGuard: 1 on (automated runs only log it, so tests and tours stay as they were), 0 off (the 0.9.185 values),
 // 2 on in automated runs too. It is read at the start and at each graphics or display change.
+// VRAM-GUARD-20261124 (Tom 24 Nov, 0.9.198: ULTRA at 19-21 fps and 405 failed device-memory allocations on the 10 GB card). The guard
+// did act: with a 7115 MB budget it took all five caps and sized the texture pool to what was left, so Ultra "fit" at 6609 of 6617 MB
+// usable, with nothing in hand but the 7 % margin; the game stood at 6236 MB five seconds into play and met the budget (7017 MB by
+// then) 25 minutes later, in SARO, before the town. So:
+// - s47.display.VramSessionReserve (MB, default 800; 0: as before): a level heavier than High must fit with that much in hand for what
+//   a session adds after the start (the 781 MB between the +5 s reading and the budget on 24 Nov). High and lighter are judged as before.
+// - s47.display.VramPressure (default 1; 0: as before): while playing, when the driver refuses an allocation or less than 256 MB of the
+//   budget is free, the texture pool follows the streamer's measured demand and the ray geometry pool goes to 400 MB (neither makes a
+//   render target again), until the next graphics change.
+// - s47.display.VramLog (seconds, default 60; 0: off): one line while playing with fps, GPU ms, video memory, the shadow page pool and
+//   its overflows, and the allocation failures since the last line.
 struct FS47VramPlan
 {
 	int32 TexturePoolMB = 1000;       // r.Streaming.PoolSize
@@ -24,6 +35,7 @@ struct FS47VramPlan
 	int32 EstimateMB = 0;             // the whole game's expected use of video memory at this level and output size
 	int32 SwitchMB = 0;               // what the level before keeps for a few frames while this one's resized parts are made
 	int32 UsableMB = 0;               // the budget less the margin; 0: unknown, nothing planned
+	int32 ReserveMB = 0;              // VRAM-GUARD-20261124: kept in hand for the session's growth (a level heavier than High; 0: none)
 	int32 Caps = 0;                   // how many caps had to bite (0: the level exactly as it was)
 	bool bFits = true;
 	bool bLegacy = true;              // the 0.9.185 values (guard off, an automated run, or no budget known)
@@ -57,8 +69,17 @@ namespace S47VramGuard
 	int32 UsableMB(int32 BudgetMB);
 	int32 EstimateMB(const FS47GraphicsSettings& G, FIntPoint Output, const FS47VramPlan& P);
 	FS47VramPlan Legacy(const FS47GraphicsSettings& G, bool bWideRayPool, int32 TextureGroup = 3);
-	FS47VramPlan Plan(const FS47GraphicsSettings& G, FIntPoint Output, int32 UsableMB, const FS47VramRunning* Before);
-	FS47VramDecision Decide(const FS47GraphicsSettings& Chosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before);
+	// (SessionReserveMB: VRAM-GUARD-20261124, what a level heavier than High must have in hand as well; 0: the rule of 23 Nov)
+	FS47VramPlan Plan(const FS47GraphicsSettings& G, FIntPoint Output, int32 UsableMB, const FS47VramRunning* Before, int32 SessionReserveMB = 0);
+	FS47VramDecision Decide(const FS47GraphicsSettings& Chosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before, int32 SessionReserveMB = 0);
+	// the whole decision as one pure step: the preset asked for, what the driver has free for the game and the card's own memory (MB; 0:
+	// unknown), the output size and the session reserve give the preset that runs ("custom" when the level asked for is no preset and fits)
+	FString AppliedPreset(const FString& Asked, int32 FreeMB, int32 TotalMB, FIntPoint Output, int32 SessionReserveMB);
+	FString QualityLine(const FS47VramDecision& D, int32 TotalMB); // "S47: quality: ULTRA asked, HIGH applied: 6.9 GB free of 10.0"
+	// while playing: is the card short (an allocation refused, memory fallen back to the host, or under 256 MB of the budget free)
+	bool Pressure(int32 UsedMB, int32 BudgetMB, int32 Failures, int32 DemotedGrowthMB);
+	// the texture pool under pressure: the streamer's measured demand with room to move, never over the plan's pool nor under 400 MB
+	int32 PressurePoolMB(int32 WantedMB, int32 PlanPoolMB);
 	bool MovesUp(const FS47VramDecision& D, const FS47VramRunning& Running); // the decision fits and runs fuller than what runs now
 	FString NoticeText(const FS47VramDecision& D);
 	FString LevelName(const FS47GraphicsSettings& G);
@@ -67,6 +88,10 @@ namespace S47VramGuard
 	FS47GraphicsSettings Choose(const FS47GraphicsSettings& Chosen, bool bAutomatedRun);
 	FS47VramPlan PlanForApply(const FS47GraphicsSettings& Applied); // what AS47Web::ApplyGraphicsSettings sets
 	const FString& Notice();                                         // empty unless the chosen level is not the one running
+	// VRAM-GUARD-20261124: the level that runs ("HIGH") when Chosen is what was asked for and the guard runs another; else empty
+	FString RunsAs(const FS47GraphicsSettings& Chosen);
+	// VRAM-GUARD-20261124: once a frame from the flow; every s47.display.VramLog seconds of play one line, and the pressure step
+	void Watch(double NowSeconds, bool bPlaying);
 	// after a switch that held the level lighter: true once its few seconds are over (a compare, for the flow's step)
 	bool SettleDue(double NowSeconds);
 	// checks the chosen level again from what runs now; true with the level to give the renderer when it moves up
