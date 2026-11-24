@@ -39,11 +39,30 @@ namespace S47TownPeek
   bool bWindow = false;   // outside a window (a player inside); else outside a corner (a player out of doors)
   int32 SX = 0, SZ = 0;   // a corner's outward signs, +1 east / south, -1 west / north (0 for a window)
   const TCHAR* Sees = TEXT(""); // what the player sees there, for the log and F10
+  // PEEK-SPOTS-20261124: used only with s47.roswell.TownPeekFit 1 (a spot the old exact rules could never bear out: an open doorway)
+  bool bFitOnly = false;
  };
  SIGNAL47_API TConstArrayView<FSpot> Spots();
  // A corner's two hiding places, behind each of its walls (CoverM along the wall, into the building's side); none for a window.
  inline constexpr double CoverM = 1.6;
  SIGNAL47_API TArray<FVector, TInlineAllocator<2>> CoversOf(const FSpot& S);
+
+ // PEEK-SPOTS-20261124 (s47.roswell.TownPeekFit, 1): the F10 sweep of 24 November found a spot at one stand of eight. The table's points
+ // are where the contracts say the windows and corners are, but the world they are measured in differs: the Feed & Seed's sills are
+ // 0.75 m over its veranda, lower than the small one's crouched head (0.82 m), so nothing can rise over them unseen; the mission church's
+ // tall windows are high and of glass that stops a sight line (MI_GlassNoTransparency); the gas station's storefront sill is about 1.75 m
+ // over the forecourt; a parked car, the ice machine, the payphone or the stock tank stands at or between a corner's points. With Fit on
+ // each spot is fitted to the world round its table point before it is refused: a window's point slides along its wall (+-0.5, 1, 1.5 m)
+ // and may also be stepped into from beside it (the head seen through the glass, the body hidden behind the wall beside the opening, as a
+ // corner); a corner's point stands a little further out and its cover nearer or farther; a corner needs its head and shoulders in sight
+ // (not its knees: a deck's edge or a rail may hide those). Every one of these is measured by the same sight lines as before, so nothing
+ // is seen through a wall. The bFitOnly spots (an open front door from inside) come in too. 0 is the old behaviour: the table's points
+ // exactly, the old rules.
+ SIGNAL47_API bool FitOn();
+ // A window spot's wall (the nearest side of its place's inside boxes): the unit vector along it, in the ground plane.
+ SIGNAL47_API FVector WallAlong(const FSpot& S);
+ // Where a window is stepped into from (Fit): beside it along its wall, the spot's signs' side only when it has them, else both.
+ SIGNAL47_API TArray<FVector, TInlineAllocator<2>> SidesOf(const FSpot& S);
 
  // How far from the eyes a spot is used: a sill hides a crouched head only from near it; a corner is seen from across a lot.
  inline constexpr double WindowNearM = 2.3, WindowFarM = 9., CornerNearM = 7., CornerFarM = 22.;
@@ -62,7 +81,8 @@ namespace S47TownPeek
  // doors), in their distance band, in front of the eyes (never behind: it is there to be seen), best first. Best: at the edge of what
  // they look at, not dead ahead (that is a little too much of a gift), a little nearer better, the seed's jitter last (Salt).
  struct FEye { FVector Pos = FVector::ZeroVector, Forward = FVector(0, 0, -1); bool bIndoors = false; };
- SIGNAL47_API TArray<int32> Order(EPlace P, const FEye& Eye, int32 Salt);
+ // Fit: -1 the cvar (s47.roswell.TownPeekFit), 0 or 1 as asked (the self-test): with 0 the bFitOnly spots are left out.
+ SIGNAL47_API TArray<int32> Order(EPlace P, const FEye& Eye, int32 Salt, int32 Fit = -1);
  SIGNAL47_API double ScoreOf(const FSpot& S, const FEye& Eye, int32 Salt, bool* bOutUsable = nullptr);
 
  // The gates (pure).

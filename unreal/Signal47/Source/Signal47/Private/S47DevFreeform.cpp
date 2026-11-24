@@ -497,16 +497,24 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
  // place from outside (a corner: the player in the street, the forecourt, by the pumps, in the court) and one from inside (a window), at
  // 03:12, past the night, the hour, the draw and once a night (FS47IndoorDread::DevTownPeek). In the Roswell group with the small ones' others.
  {
-  struct FTownStand{const TCHAR* Place;const TCHAR* Area;bool bWindow;double X,Z,AimX,AimZ;};
+  // PEEK-SPOTS-20261124: the stands where the F10 sweep of 24 November found nothing are moved to where the buildings' own data say a
+  // spot can bear out (S47TownPeek.h, s47.roswell.TownPeekFit): the feed store's corner from its back yard (the night's way in is the
+  // back door E3; its street front stands on a veranda 0.5 to 1 m over the street, which hides a small body at its corners); the gas
+  // station's corner from north of the shop, past the pumps (the north front corner's point is the payphone's); the motel's from the lot
+  // between two parked cars (motelCar3 stood in the line to the corner); the feed store's window from the shop's south end, in front of
+  // the pier between the south window and the door; the church's and the shop's windows looking at their open front doors (opened for
+  // the line: the church's windows are high and their glass stops a sight line, the shop's sill is far over the forecourt); the motel's
+  // from the reception's south end. The church's corner is as it was (it bore out).
+  struct FTownStand{const TCHAR* Place;const TCHAR* Area;bool bWindow;double X,Z,AimX,AimZ;const TCHAR* Door;};
   static const FTownStand Stands[]={
-   {TEXT("feed"),TEXT("diner"),false,7999.,2209.,7985.,2206.},
-   {TEXT("church"),TEXT("diner"),false,8014.,2098.5,8020.5,2094.},
-   {TEXT("gas"),TEXT("diner"),false,7996.,2078.,7983.5,2067.},
-   {TEXT("motel"),TEXT("saro"),false,-36.,706.,-43.5,718.},
-   {TEXT("feed"),TEXT("diner"),true,7982.,2208.,7986.,2208.},
-   {TEXT("church"),TEXT("diner"),true,8026.,2095.5,8027.,2100.8},
-   {TEXT("gas"),TEXT("diner"),true,7979.,2071.,7984.,2071.},
-   {TEXT("motel"),TEXT("saro"),true,-45.5,675.5,-42.9,676.6},
+   {TEXT("feed"),TEXT("diner"),false,7958.,2209.,7966.,2210.,nullptr},
+   {TEXT("church"),TEXT("diner"),false,8014.,2098.5,8020.5,2094.,nullptr},
+   {TEXT("gas"),TEXT("diner"),false,7981.,2055.,7976.,2066.,nullptr},
+   {TEXT("motel"),TEXT("saro"),false,-39.6,708.4,-45.5,716.,nullptr},
+   {TEXT("feed"),TEXT("diner"),true,7982.,2211.,7986.,2210.,nullptr},
+   {TEXT("church"),TEXT("diner"),true,8026.,2095.5,8021.,2093.5,TEXT("church")},
+   {TEXT("gas"),TEXT("diner"),true,7979.94,2067.41,7984.,2069.,TEXT("gasDoor")},
+   {TEXT("motel"),TEXT("saro"),true,-46.,676.2,-42.9,676.6,nullptr},
   };
   for(const FTownStand& T:Stands)
   {
@@ -522,6 +530,13 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
     {
      auto* F=Session();if(!F||!F->IndoorDread||!M->Player){Tell(false,TEXT("Freeform only"));return;}
      AimAt(FVector(Stand.AimX,M->Player->FloorY+1.,Stand.AimZ));
+     // (the door it is seen in, open: the church's front through CalicheAccess, the gas station's shop door through its prop)
+     if(Stand.Door)
+     {
+      const FString Door=Stand.Door;
+      if(Door==TEXT("gasDoor")){if(!AS47Props::IsDoorOpen(Door))AS47Props::UseDoor(Door);}
+      else if(!S47CalicheAccess::IsOpen(Door))S47CalicheAccess::UseDoor(Door);
+     }
      FString Why;
      if(!F->IndoorDread->DevTownPeek(Stand.Place,Why)){Tell(false,Why);return;}
      Tell(true,TEXT("Looking for a window or a corner of it you can see from here."),4);
@@ -1153,6 +1168,10 @@ void FS47DevFreeform::StepCards()
    if(F->Clock()-CardsWait>=600){Say(FString::Printf(TEXT("recording would not start: %s"),*F->NextAction().Left(200)));Give(TEXT("the recording would not start"));}
    return;
   }
+  // RX-STUCK-20261124: while the big night has the array, START RECORDING keeps the night's take (FS47Happenings::BigTakeNow) and the
+  // card is not recording. A player presses it again for the card once the take is in; so does this (0.9.197 proof: the card sat at
+  // stage 1 until GAVE UP).
+  if(Card.Stage<=J::Pointed){Say(FString::Printf(TEXT("START RECORDING kept the big night's take, not %s; pressing again for the card"),*Card.Id));CardsWait=F->Clock();return;}
   Say(FString::Printf(TEXT("recording %s, discrepancy %d, phenomenon '%s'%s"),*Card.Id,Card.bAnomaly?1:0,*Card.Phenomenon,bCase?*FString::Printf(TEXT(", case %d test %d"),Card.CaseLine+1,Card.CaseTest):TEXT("")));
   CardsStage=3;CardsWait=F->Clock();CardsSaid=F->Clock();CardsOlder=0;return;
  }
@@ -1185,6 +1204,16 @@ void FS47DevFreeform::StepCards()
    Say(FString::Printf(TEXT("anomaly on tape: retained at the receiver %d, reference %d, next %s"),bKept?1:0,Card.bControl?1:0,*F->NextAction().Left(160)));
    if(!bKept){Give(*(FString(TEXT("RETAIN TAKE on the receiver's RECORD tab refused: "))+F->FeedbackText()));return;}
    CardsStage=26;CardsWait=F->Clock();return;
+  }
+  // RX-STUCK-20261124: a finished bearing slip (the big night's take, LOOP-WEEK1) holds the platen ahead of the card's chart
+  // (FS47FreeformSession::SheetIndex); a player takes it off at the printer as the task line says, and so does this. Before, the card's
+  // chart waited at 0.00 behind it every night after (0.9.197 proof: "next PRINTER: Collect the bearing slip", GAVE UP each card).
+  if(const auto& Sheets=F->ResultSheets();!Sheets.IsEmpty()&&FS47FreeformSession::IsBearingSlip(Sheets[0])&&F->SheetProgress()>=1)
+  {
+   const bool bOk=F->CollectChart();if(M->UI)M->UI->Close(true);
+   Say(FString::Printf(TEXT("bearing slip on the printer collected %d, next %s"),bOk?1:0,*F->NextAction().Left(160)));
+   if(!bOk){Give(TEXT("could not collect the bearing slip"));return;}
+   F->SelectJob(CardsJob);return;
   }
   if(Card.Stage!=J::Chart||F->PrinterProgress()<1)
   {
