@@ -653,7 +653,7 @@ void FS47FreeformWorld::StepArraySound(double Dt)
   if(ChatterIn<=0)
   {
    ChatterIn=FMath::FRandRange(1.8f,4.f);
-   FS47Sound O;O.At=Where(Chattering)+FVector(0,.6,0);O.Gain=.35f;O.Rate=FMath::FRandRange(.94f,1.06f);O.Dest=TEXT("outdoor");A->Sfx(A->Recorded(TEXT("arraychatter"),FString()),O);
+   FS47Sound O;O.At=Where(Chattering)+FVector(0,.6,0);O.Gain=.8f; /* 24 Nov: .35 measured far under the generator in the export */O.Rate=FMath::FRandRange(.94f,1.06f);O.Dest=TEXT("outdoor");A->Sfx(A->Recorded(TEXT("arraychatter"),FString()),O);
   }
  }
  else{ChatterIn=FMath::Min(ChatterIn,.6);if(Chattering>=0&&!(ArrayFallbackSaid&2)){ArrayFallbackSaid|=2;UE_LOG(LogTemp,Display,TEXT("S47: array sound: no arraychatter in Audio/Raw/night (Scripts/make-array-sounds.py --stage); a burnt relay ticks as before"));}}
@@ -663,7 +663,7 @@ void FS47FreeformWorld::StepArraySound(double Dt)
   const double K=Best>=0?S47ArrayWork::MeshWindLevel(S47Wind::Wind().Strength,Close):0.;
   const bool bMesh=FS47Ambience::NightClip(TEXT("arraywind")).IsValid();
   const FVector Top=Best>=0?FVector(M->Web->DishX(Best),6.,M->Web->DishZ(Best)):FVector::ZeroVector;
-  if(bMesh)ArrayVoiceTo(WindVoice,TEXT("arrayMeshWind"),WindVoice.Src.IsValid()?FString(TEXT("night:arraywind")):A->Recorded(TEXT("arraywind"),FString()),K>0?Best:-1,Top,.5*K,Dt,4.,1.,40.);
+  if(bMesh)ArrayVoiceTo(WindVoice,TEXT("arrayMeshWind"),WindVoice.Src.IsValid()?FString(TEXT("night:arraywind")):A->Recorded(TEXT("arraywind"),FString()),K>0?Best:-1,Top,1.2*K,Dt,4.,1.,40.); // 24 Nov: .5 measured rms .004 in the export, under everything
   else if(Best>=0&&!(ArrayFallbackSaid&4)){ArrayFallbackSaid|=4;UE_LOG(LogTemp,Display,TEXT("S47: array sound: no arraywind in Audio/Raw/night (Scripts/make-array-sounds.py --stage); the mesh's wind stays the silent %s"),S47ArrayWork::MeshWind);}
   CreakIn-=Dt;
   if(CreakIn<=0)
