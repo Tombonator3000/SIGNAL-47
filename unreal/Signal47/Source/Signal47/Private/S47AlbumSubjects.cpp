@@ -15,6 +15,7 @@
 #include "S47Geo.h"
 #include "S47MotelV2.h"
 #include "S47Predecessor.h"
+#include "S47SaroNoRadio.h"
 #include "S47Story.h"
 #include "S47Main.h"
 #include "S47Truck.h"
@@ -63,6 +64,13 @@ namespace S47AlbumSubjects
 	const TCHAR* JACKET() { return TEXT("Someone in a SARO jacket, standing out there. I was the only one on shift."); }
 	const TCHAR* NINTH_PRINT() { return TEXT("The ninth one from the pasture, inside the fence. Not a drop of blood."); }
 
+	bool RoomHas(const TCHAR* Key, bool bNoRadio)
+	{
+		if (bNoRadio && FCString::Strcmp(Key, TEXT("radio")) == 0) return false;
+		for (const FThing& T : ROOM) if (FCString::Strcmp(Key, T.Key) == 0) return true;
+		return false;
+	}
+
 	TArray<FS47Subject> AlbumSubjects(const FS47SubjectDeps& D)
 	{
 		TArray<FS47Subject> Out;
@@ -85,11 +93,14 @@ namespace S47AlbumSubjects
 			O(S);
 			Out.Add(S);
 		};
+		const bool bNoRadio = S47SaroNoRadio::On();
 		auto Things = [&](const FString& Prefix, const FThing* List, int32 N)
 		{
 			for (int32 I = 0; I < N; ++I)
 			{
 				const FThing& T = List[I];
+				// NO-RADIO-20261125: the control room's radio is gone (its node hidden too, so its spot names nothing)
+				if (List == ROOM && !RoomHas(T.Key, bNoRadio)) continue;
 				Add(T.Name, { P(Web->Obj(Prefix + T.Key)) }, [&T](FS47Subject& S) { S.R = T.R; S.Max = T.Max; S.W = T.W; if (T.Group) S.Group = T.Group; });
 			}
 		};

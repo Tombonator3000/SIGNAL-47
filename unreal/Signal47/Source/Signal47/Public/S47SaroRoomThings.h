@@ -38,10 +38,13 @@ public:
 	bool RadioOn() const { return bRadioOn; }
 
 	// What the labels are, pure (AS47Story::Label's words for these ids).
-	struct FFacts { bool bCinematic = false, bJacketTaken = false, bRadioOn = false, bMugVisible = true; };
+	// bNoRadio: NO-RADIO-20261125 (s47.saro.NoRadio, S47SaroNoRadio.h): the set is gone, "radio" has no prompt and does nothing.
+	struct FFacts { bool bCinematic = false, bJacketTaken = false, bRadioOn = false, bMugVisible = true, bNoRadio = false; };
 	static bool Owns(const FString& Id);
 	static FString PlainLabel(const FString& Id, const FFacts& F);
 	static FString ClockLine(double Clock, bool bStoryLine);
+	// Whether the set's AM hiss may play: never with the radio gone (NO-RADIO-20261125), else on and the power up.
+	static bool RadioWouldPlay(bool bNoRadio, bool bDark, bool bOn) { return !bNoRadio && !bDark && bOn; }
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:

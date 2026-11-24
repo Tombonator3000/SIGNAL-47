@@ -32,6 +32,7 @@
 #include "S47Motel.h"
 #include "S47Room6.h"
 #include "S47Station.h"
+#include "S47SaroNoRadio.h"
 #include "Misc/CommandLine.h"
 #include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
@@ -372,7 +373,7 @@ FString AS47Story::Label(const FString& Id) const
 	if (Id == TEXT("serviceRecord")) return bCinematic ? FString() : TEXT("Service record");
 	if (Id == TEXT("telex")) return bCinematic ? FString() : TEXT("Telex roll");
 	if (Id == TEXT("opsTerminal")) return bCinematic ? FString() : TEXT("Operations terminal");
-	if (Id == TEXT("radio")) return bRadioOn ? TEXT("Turn the radio off") : TEXT("Turn the radio on");
+	if (Id == TEXT("radio")) return S47SaroNoRadio::On() ? FString() : bRadioOn ? FString(TEXT("Turn the radio off")) : FString(TEXT("Turn the radio on")); // NO-RADIO-20261125: no set
 	if (Saro.IsValid() && Saro->IsDoor(Id)) return Saro->DoorLabel(Id);
 	return FString();
 }
@@ -465,7 +466,7 @@ void AS47Story::Use(const FString& Id)
 	if (Id == TEXT("serviceRecord")) { const FS47Doc D = S47Docs::ServiceRecord(); OpenDoc(D, [this, D] { FilePaper(D); }); return; }
 	if (Id == TEXT("telex")) { const FS47Doc D = S47Docs::Telex(TelexRoll(), bEveningTimeline); OpenDoc(D, [this, D] { FilePaper(D); if (NS.Hondo) Note(S47Docs::HondoNote(*NS.Hondo)); }); return; }
 	if (Id == TEXT("opsTerminal")) { if (bDark) { Toast(TEXT("Dead screen. No power.")); return; } if (Audio.IsValid()) Audio->Play(TEXT("click"), 0.4f); if (Hud.IsValid()) Hud->OpenOps(); return; }
-	if (Id == TEXT("radio")) { ToggleRadio(); return; }
+	if (Id == TEXT("radio")) { if (!S47SaroNoRadio::On()) ToggleRadio(); return; } // NO-RADIO-20261125: no set
 	if (Saro.IsValid() && Saro->IsDoor(Id)) { if (!Saro->ToggleDoor(Id)) Toast(TEXT("Step clear of the doorway before closing it.")); return; }
 }
 
@@ -482,6 +483,7 @@ void AS47Story::OpsRan(const FString& Cmd, const FString& Result)
 
 void AS47Story::ToggleRadio()
 {
+	if (S47SaroNoRadio::On()) { bRadioOn = false; return; } // NO-RADIO-20261125
 	if (bDark) { Toast(TEXT("Nothing. The power is out.")); return; }
 	bRadioOn = !bRadioOn;
 	if (Audio.IsValid())
@@ -1262,6 +1264,7 @@ void AS47Story::RestoreRoutine(const TSharedPtr<FJsonObject>& Saved)
  // STORY-OUT-20261123: in Freeform the radio and the jacket are the room's (FS47SaroRoomThings reads radioOn, radioHeard and jacket)
  const bool bRoomHere = ChapterKey != TEXT("freeform");
  if (bRoomHere) { bRadioOn=Bool(Saved,TEXT("radioOn")); bRadioHeard=Bool(Saved,TEXT("radioHeard")); } else NS.bJacket=false;
+ if (S47SaroNoRadio::On()) bRadioOn=false; // NO-RADIO-20261125: an old save's set comes back off (there is none)
  if (Saro.IsValid()) { if (bRoomHere) Saro->SetJacketVisible(!NS.bJacket); Saro->SetCoffee(Coffee!=ECoffee::None); Saro->SetCoffeeLevel(Coffee==ECoffee::Drunk?.05:.088); }
  if (bRoomHere && Audio.IsValid() && bRadioOn) Audio->AmRadio(true,Saro.IsValid()?Saro->PropLocation(TEXT("radio")):FVector::ZeroVector);
  for (const auto& V:Arr(Saved,TEXT("log"))) { const auto O=V->AsObject(); if(O) NS.Log.Add({Num(O,TEXT("clock")),Str(O,TEXT("text"))}); }

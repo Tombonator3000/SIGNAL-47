@@ -18,6 +18,8 @@ enum class ES47Taker : uint8;
 // the same. Each time the station is a little more wrong:
 //   1  the lights a step lower, the wall clock a minute on; "That was the front door." (or the service door)
 //   2  lower again, two minutes more; the radio on the shelf comes on by itself for a few seconds; "No."
+//      (NO-RADIO-20261125, s47.saro.NoRadio 1: there is no radio at SARO now; the walkie the player carries opens by itself instead,
+//      a hiss and a crackle on its own speaker, or without the walkie the receiver rack's monitor speaker: StepTwoSource)
 //   3  lower, three minutes more; the phone rings once; "I went out. I know I went out."
 //   4  up near the corridor's ceiling: a moment's hang, a short fall, a thud and a small shake
 //   5  the view comes up through the control room floor to eye height over 1.2 s, a low note under it
@@ -69,6 +71,9 @@ public:
  static bool MayLoop(int32 Day,int32 LastDay){return Day>=LoopFirstDay&&(LastDay<=0||Day>=LastDay+WeekDays);}
  // N1110 (critic): Variant (0 or 1, by the night) picks one of two texts of each; 4 and 5 are the ceiling and the floor.
  static const TCHAR* ThoughtFor(int32 N,bool bFromFront,int32 Variant=0);
+ // NO-RADIO-20261125: what sounds at the second step: the radio set (s47.saro.NoRadio 0), else the carried walkie, else the rack's monitor.
+ enum class EStepTwo : uint8 { Radio, Walkie, Rack };
+ static EStepTwo StepTwoSource(bool bNoRadio,bool bWalkie){return !bNoRadio?EStepTwo::Radio:bWalkie?EStepTwo::Walkie:EStepTwo::Rack;}
  static int32 VariantFor(int32 Seed,int32 Night);
  // N1110 (critic): where along the corridor the ceiling spot is, by night (inside the corridor, clear of its ends).
  static double CeilingX(int32 Seed,int32 Night);
