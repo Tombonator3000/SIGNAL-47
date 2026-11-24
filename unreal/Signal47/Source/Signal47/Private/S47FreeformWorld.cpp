@@ -983,7 +983,10 @@ void FS47FreeformWorld::TrackPowerFault(bool bFault)
 bool FS47FreeformWorld::CanIssueEmergencyFuse(bool bFault) const
 {
  return bFault&&PowerFaultSerial>0&&EmergencyFuseFault!=PowerFaultSerial&&
-  Feeder!=4&&PartsOwned(TEXT("fuse"))==0&&(Payload==0||S47PartsAtHand::On()); // PARTS-AT-HAND-20261124: into the pouch, no parcel
+  Feeder!=4&&InventoryCount(TEXT("fuse"))==0&&
+  // PARTS-AT-HAND-20261124: the fuse goes in the pouch, so a parcel out blocks it only when it holds a fuse, wherever it is (on the counter,
+  // carried, in the truck, set down); with the switch off any parcel out blocks it, as before
+  (Payload==0||(S47PartsAtHand::On()&&Item!=TEXT("fuse")&&Contents.FindRef(TEXT("fuse"))<=0));
 }
 bool FS47FreeformWorld::EmergencyFuseAvailable() const
 {
