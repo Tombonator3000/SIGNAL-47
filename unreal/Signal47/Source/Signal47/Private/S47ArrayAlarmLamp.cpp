@@ -22,7 +22,7 @@ namespace S47AlarmLampLocal
 {
  TAutoConsoleVariable<int32> CvLamp(TEXT("s47.look.ArrayAlarmLamp"),1,TEXT("ALARM-LAMP-20261124: 1 (default) the array alarm is a red panel pilot lamp on a bracket screwed to the right side of the ARRAY PC's monitor, with a small red light on the keyboard; 0 the red box over the PC and its room-wide red light as before. The alarm itself (when it rings, the blink, the tone, acknowledging it) is the same in both."));
  TAutoConsoleVariable<int32> CvTest(TEXT("s47.look.ArrayAlarmLampTest"),0,TEXT("ALARM-LAMP-20261124, for a look: 0 (default) the alarm decides; 1 the lamp (or, with s47.look.ArrayAlarmLamp 0, the red box) blinks as in a live alarm; 2 lit steadily. The look only: no tone, no alarm."));
- TAutoConsoleVariable<float> CvLight(TEXT("s47.look.ArrayAlarmLampLight"),45.f,TEXT("ALARM-LAMP-20261124: the pilot lamp's red point light at full glow, lumens (reach 2.5 m, no shadows). 0: no light."));
+ TAutoConsoleVariable<float> CvLight(TEXT("s47.look.ArrayAlarmLampLight"),5.f,TEXT("ALARM-LAMP-20261124: the pilot lamp's red point light at full glow, lumens (reach 2.5 m, no shadows). 0: no light."));
 
  // The monitor as it stands: the terminal's box, its screen's rectangle, the bought terminal's instances (null: the plain monitor
  // of boxes) and the PC's own shown meshes. Three.js terms.
@@ -351,7 +351,7 @@ bool FS47FreeformWorld::StepAlarmLamp(double Dt,bool bLit)
  const double Tau=bLit?.035:.09;
  AlarmLamp.Level=FMath::Clamp(AlarmLamp.Level+((bLit?1.:0.)-AlarmLamp.Level)*(1.-FMath::Exp(-FMath::Max(Dt,0.)/Tau)),0.,1.);
  const float Glow=float(AlarmLamp.Level*AlarmLamp.Level);
- if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff2010)*FMath::Lerp(.04f,2.4f,Glow));
+ if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff1408)*FMath::Lerp(.04f,.9f,Glow));
  if(UPointLightComponent* L=AlarmLamp.Light.Get())
  {
   const bool bGlow=Glow>.01f&&S47AlarmLamp::Lumens()>0&&M->Web->Area()==TEXT("saro");
