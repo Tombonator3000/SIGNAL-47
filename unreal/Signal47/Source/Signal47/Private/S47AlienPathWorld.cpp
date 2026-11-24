@@ -32,6 +32,8 @@ namespace S47AlienPathWorldLocal
  constexpr double RoomReachM=40.;
 
  // What the walk's rects say now: every rect's place and whether it is on (a door opened, a leaf swung, a thing moved changes it).
+ // PATH-TILES-20261125: a cow walking inside the bounds (S47Herd MoveObstacle at SARO) still changes it; FGrid::Refresh then reads
+ // only the tiles its collider touches (s47.alien.PathTiles), so it is no longer the whole grid four times a second.
  // REVIEW3-20261125: only what Read takes (an enabled zone; an enabled collider not a door's lock or leaf) and, once the grid has
  // bounds, only colliders that reach into them (a cow walking the pasture outside SARO's grid read it all again four times a second)
  uint32 Signature(const AS47Web* Web,const S47AlienPath::FGrid& Grid)
@@ -137,7 +139,8 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
    S.Sign=Sign;S.Web=Web;S.Area=Web->Area();
    S.bNone=In.Hull.Num()==0;
    if(bNewPlace){S.Grid=S47AlienPath::FGrid();S.Grid.Begin(In);S.Frames=0;S.Seconds=0;S.bSaidReady=false;}
-   else{const double T0=FPlatformTime::Seconds();if(S.Grid.Refresh(In)){S.Frames=0;S.Seconds=0;S.bSaidReady=false;}if(S.Grid.Ready())UE_LOG(LogS47AlienPath,Verbose,TEXT("S47: alien path: the walk of %s changed, the grid worked out again in %.1f ms"),*S.Area,(FPlatformTime::Seconds()-T0)*1000.);}
+   else{const double T0=FPlatformTime::Seconds();if(S.Grid.Refresh(In)){S.Frames=0;S.Seconds=0;S.bSaidReady=false;}if(S.Grid.Ready())UE_LOG(LogS47AlienPath,Verbose,TEXT("S47: alien path: the walk of %s changed, the grid worked out again in %.1f ms (%s)"),*S.Area,(FPlatformTime::Seconds()-T0)*1000.,
+    S.Grid.LastTiles()<0?TEXT("whole"):*FString::Printf(TEXT("%d of %d tiles"),S.Grid.LastTiles(),S.Grid.TileCount()));}
    // D209-TESTFIX: rooms whose bounds are more than MaxCells (Begin leaves no cells): said at once, and none, as with no room
    if(!S.bNone&&!(S.Grid.BoundsMax().X>S.Grid.BoundsMin().X&&S.Grid.BoundsMax().Y>S.Grid.BoundsMin().Y))
    {
@@ -169,6 +172,12 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
    if(S.Frames==1800)UE_LOG(LogS47AlienPath,Warning,TEXT("S47: alien path: the grid of %s is still not read after %d frames (%.1f s of work); the figures move as before"),*S.Area,S.Frames,S.Seconds);
    return nullptr;
   }
+ }
+ // PATH-TILES-20261125: after colliders changed by tiles, the connected parts a slice a frame (2 ms), the grid in use meanwhile
+ if(S.Grid.Settling())
+ {
+  const double T0=FPlatformTime::Seconds();
+  while(!S.Grid.Settle(20000)&&FPlatformTime::Seconds()-T0<.002){}
  }
  if(!S.bSaidReady)
  {

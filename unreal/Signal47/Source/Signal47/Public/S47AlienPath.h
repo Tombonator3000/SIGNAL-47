@@ -30,6 +30,7 @@ namespace S47AlienPath
  SIGNAL47_API bool On();       // s47.invasion.Pathing (1; 0: as it was)
  SIGNAL47_API bool SharedOn(); // s47.alien.SharedPathing (1; 0: Freeform's figures move as they did)
  SIGNAL47_API bool DebugOn();  // s47.invasion.PathDebug (0; 1: each one's state every 2 s in the log, its way drawn)
+ SIGNAL47_API bool TilesOn();  // s47.alien.PathTiles (1; 0: every change of a collider works the whole grid out again, as before)
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
 
  inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
@@ -62,7 +63,21 @@ namespace S47AlienPath
   // The rects have changed (a door opened or shut, something moved): the same land, the rest worked out again at once when the
   // bounds are the same; else from the beginning (Build again). REVIEW3-20261125: with the same bounds and the land still being read,
   // only the rects are taken (the reading goes on where it was). True when it began again (Begin).
-  bool Refresh(const FInput& In);
+  //
+  // PATH-TILES-20261125 (the Recast/Detour TileCache idea): the grid is cut in tiles of TileN x TileN cells, each with a signature
+  // of the colliders that reach into it. When only colliders changed (the walk rects and the rooms under a roof the same; a cow of
+  // S47Herd walking about at SARO), only the tiles whose signature changed are read again, the room for a body worked out on a
+  // window round them (DistR cells more each way, so it is the very value the whole grid would give), and the connected parts
+  // worked out again a slice a frame (Settle) while the grid stays in use. Tiles: -1 s47.alien.PathTiles, 0 as before, 1 by tiles.
+  bool Refresh(const FInput& In,int32 Tiles=-1);
+  // The connected parts after a change by tiles, up to Cells cells a call; true when they are worked out (nothing waiting).
+  bool Settle(int32 Cells);
+  bool Settling() const { return FillI>=0; }
+  int32 LastTiles() const { return TilesRead; } // tiles read again by the last Refresh (-1: the whole grid)
+  int32 TileCount() const { return TW*TH; }
+  // The same cells, room for a body and connected parts as O (for the self test).
+  bool SameAs(const FGrid& O) const;
+  static constexpr int32 TileN=32;
   bool Ready() const { return bReady; }
   bool In(const FVector2D& P) const { return bReady&&P.X>=Min.X&&P.Y>=Min.Y&&P.X<Max.X&&P.Y<Max.Y; }
   ECell At(const FVector2D& P) const;      // (outside the bounds: Soft)
@@ -101,6 +116,18 @@ namespace S47AlienPath
   FVector2D Mid(int32 I) const { return FVector2D(Min.X+(I%W+.5)*CellM,Min.Y+(I/W+.5)*CellM); }
   bool OpenI(int32 I) const { return Cell[I]!=uint8(ECell::Hard)&&Dist[I]>=uint16(AgentM/CellM*100.); }
   void Finish();
+  // ---- PATH-TILES-20261125 ----
+  struct FCells { int32 X0=0,X1=-1,Z0=0,Z1=-1; };
+  int32 TW=0,TH=0,TilesRead=-1,FillI=-1,FillLabel=0;
+  TArray<uint32> TileSig,TileNew; // per tile: the colliders reaching into it (an order-free sum of their hashes)
+  TArray<uint8> TileMark;
+  TArray<int32> TileStack,PartNext,FillStack;
+  TArray<FCells> Windows;
+  TArray<uint16> Win;
+  void Raster(const FCells& R);       // the ground, walls and colliders of the cells in R (inclusive), as Finish reads them
+  void Sigs(TArray<uint32>& Out) const;
+  void LocalDist(const FCells& D);    // the room for a body round D, exact
+  bool LocalRefresh(const FInput& In); // false: it could not (Finish instead)
  };
  SIGNAL47_API double Length(const TArray<FVector2D>& Path,int32 From,const FVector2D& At);
 

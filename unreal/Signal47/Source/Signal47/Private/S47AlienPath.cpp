@@ -18,6 +18,25 @@ namespace S47AlienPathLocal
   const double Dx=FMath::Max3(0.,A.Min.X-B.Max.X,B.Min.X-A.Max.X),Dz=FMath::Max3(0.,A.Min.Y-B.Max.Y,B.Min.Y-A.Max.Y);
   return FMath::Sqrt(Dx*Dx+Dz*Dz);
  }
+ // The cells a span A..B covers along one side of the grid (false: none). (PATH-TILES-20261125: one rule for Finish and the tiles.)
+ inline bool SpanCells(double A,double B,double Origin,int32 N,int32& I0,int32& I1)
+ {
+  I0=FMath::Clamp(FMath::FloorToInt32((A-Origin)/S47AlienPath::CellM),0,N-1);I1=FMath::Clamp(FMath::FloorToInt32((B-Origin)/S47AlienPath::CellM),0,N-1);
+  return B>Origin&&A<Origin+N*S47AlienPath::CellM&&B>A;
+ }
+ // A collider's own hash, mixed so that a sum of them is a fair signature of a tile whatever the order.
+ inline uint32 BoxHash(const FBox2D& B)
+ {
+  uint32 K=HashCombineFast(HashCombineFast(GetTypeHash(B.Min.X),GetTypeHash(B.Min.Y)),HashCombineFast(GetTypeHash(B.Max.X),GetTypeHash(B.Max.Y)));
+  K^=K>>16;K*=0x85ebca6bu;K^=K>>13;K*=0xc2b2ae35u;K^=K>>16;
+  return K;
+ }
+ inline bool SameBoxes(const TArray<S47AlienPath::FBoxId>& A,const TArray<S47AlienPath::FBoxId>& B)
+ {
+  if(A.Num()!=B.Num())return false;
+  for(int32 I=0;I<A.Num();++I)if(!(A[I].Box==B[I].Box)||A[I].Id!=B[I].Id)return false;
+  return true;
+ }
  struct FOpenNode{float F;int32 I;};
  struct FOpenLess{bool operator()(const FOpenNode& A,const FOpenNode& B)const{return A.F<B.F;}};
 }
@@ -29,6 +48,12 @@ namespace S47AlienPathLocal
   TEXT("ALIEN-PATH-20261124: 1 (the default): Freeform's figures use the shared way-finding too (S47AlienPath: the brain's watchers and night-5 encounters slide along walls and go round by the doors; the Roswell bodies are offered its route first, each leg still proved by their own physical test). Only the way from A to B changes. 0: they move as they did."));
 }
 bool S47AlienPath::SharedOn(){return S47AlienPathLocal::CVarShared.GetValueOnAnyThread()!=0;}
+namespace S47AlienPathLocal
+{
+ TAutoConsoleVariable<int32> CVarTiles(TEXT("s47.alien.PathTiles"),1,
+  TEXT("PATH-TILES-20261125: 1 (the default): when only colliders change in the alien path grid (a cow walking at SARO), only the tiles they touch are read again, the room for a body worked out round them, and the connected parts a slice a frame, so nothing hitches. 0: the whole grid worked out again at once, as before."));
+}
+bool S47AlienPath::TilesOn(){return S47AlienPathLocal::CVarTiles.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::DebugOn(){return S47AlienPathLocal::CVarPathDebug.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::TestFlag()
 {
@@ -41,6 +66,7 @@ bool S47AlienPath::TestFlag()
 void S47AlienPath::FGrid::Begin(const FInput& In)
 {
  Src=In;bReady=false;Read=0;PartCount=0;W=H=0;
+ TW=TH=0;TilesRead=-1;FillI=-1;FillLabel=0;TileSig.Reset();
  Cell.Reset();Dist.Reset();Part.Reset();Cost.Reset();Came.Reset();Seen.Reset();Stamp=0;
  FBox2D B(ForceInit);
  for(const FBoxId& R:Src.Hull)B+=R.Box;
@@ -58,7 +84,7 @@ void S47AlienPath::FGrid::Begin(const FInput& In)
  Land.Init(0,W*H);
 }
 
-bool S47AlienPath::FGrid::Refresh(const FInput& In)
+bool S47AlienPath::FGrid::Refresh(const FInput& In,int32 Tiles)
 {
  FBox2D B(ForceInit);
  for(const FBoxId& R:In.Hull)B+=R.Box;
@@ -68,6 +94,8 @@ bool S47AlienPath::FGrid::Refresh(const FInput& In)
  for(const FBoxId& R:Src.Hull)Was+=R.Box;
  for(const FBoxId& R:Src.Rooms)Was+=R.Box;
  if(W<=0||!B.bIsValid||!Was.bIsValid||!B.Min.Equals(Was.Min,1e-6)||!B.Max.Equals(Was.Max,1e-6)){Begin(In);return true;}
+ // PATH-TILES-20261125: read and only colliders changed: the tiles they touch (s47.alien.PathTiles 0: the whole grid, as before)
+ if(bReady&&Read>=W*H&&(Tiles<0?TilesOn():Tiles!=0)&&LocalRefresh(In))return false;
  Src=In;
  // REVIEW3-20261125: the land not all read yet: the new rects only, and Build reads on where it was (Begin again restarted it)
  if(Read<W*H)return false;
@@ -94,33 +122,8 @@ bool S47AlienPath::FGrid::Build(int32 Cells)
 void S47AlienPath::FGrid::Finish()
 {
  using namespace S47AlienPathLocal;
- const auto Span=[this](double A,double B,double Origin,int32 N,int32& I0,int32& I1){I0=FMath::Clamp(FMath::FloorToInt32((A-Origin)/CellM),0,N-1);I1=FMath::Clamp(FMath::FloorToInt32((B-Origin)/CellM),0,N-1);return B>Origin&&A<Origin+N*CellM&&B>A;};
- // the ground: on the walk's land, or in a walk rect (its middle in it), a body's feet may stand; else Soft
- for(int32 I=0;I<W*H;++I)Cell[I]=uint8(Land[I]?ECell::Free:ECell::Soft);
- for(const FBoxId& R:Src.Walk)
- {
-  int32 X0,X1,Z0,Z1;
-  if(!Span(R.Box.Min.X,R.Box.Max.X,Min.X,W,X0,X1)||!Span(R.Box.Min.Y,R.Box.Max.Y,Min.Y,H,Z0,Z1))continue;
-  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)
-  {
-   const FVector2D P=Mid(X+Z*W);
-   if(InBox(R.Box,P.X,P.Y))Cell[X+Z*W]=uint8(ECell::Free);
-  }
- }
- // walls: unwalkable ground within HullM of a room under a roof
- for(const FBoxId& R:Src.Hull)
- {
-  int32 X0,X1,Z0,Z1;
-  if(!Span(R.Box.Min.X-HullM,R.Box.Max.X+HullM,Min.X,W,X0,X1)||!Span(R.Box.Min.Y-HullM,R.Box.Max.Y+HullM,Min.Y,H,Z0,Z1))continue;
-  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)if(Cell[X+Z*W]==uint8(ECell::Soft))Cell[X+Z*W]=uint8(ECell::Hard);
- }
- // what stands in the way: every cell a collider reaches into (by more than 2 cm: its face on a cell's edge is not in the cell)
- for(const FBoxId& R:Src.Solid)
- {
-  int32 X0,X1,Z0,Z1;
-  if(!Span(R.Box.Min.X+.02,R.Box.Max.X-.02,Min.X,W,X0,X1)||!Span(R.Box.Min.Y+.02,R.Box.Max.Y-.02,Min.Y,H,Z0,Z1))continue;
-  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)Cell[X+Z*W]=uint8(ECell::Hard);
- }
+ FCells All;All.X0=0;All.X1=W-1;All.Z0=0;All.Z1=H-1;
+ Raster(All);
  // the room for a body: how far each cell is from the nearest wall (a chamfer, two passes)
  Dist.Init(DistCap,W*H);
  for(int32 I=0;I<W*H;++I)if(Cell[I]==uint8(ECell::Hard))Dist[I]=0;
@@ -149,7 +152,184 @@ void S47AlienPath::FGrid::Finish()
   ++PartCount;
  }
  Cost.Init(0.f,W*H);Came.Init(-1,W*H);Seen.Init(0u,W*H);Stamp=0;
+ // PATH-TILES-20261125: the tiles and what reaches into each (nothing waiting to be worked out: the parts above are whole)
+ TW=(W+TileN-1)/TileN;TH=(H+TileN-1)/TileN;
+ Sigs(TileSig);
+ FillI=-1;TilesRead=-1;
  bReady=true;
+}
+
+void S47AlienPath::FGrid::Raster(const FCells& R)
+{
+ using namespace S47AlienPathLocal;
+ // (the same as the whole grid was read before PATH-TILES-20261125, only within R: each cell's answer is its own)
+ const auto Clip=[&R](int32& X0,int32& X1,int32& Z0,int32& Z1){X0=FMath::Max(X0,R.X0);X1=FMath::Min(X1,R.X1);Z0=FMath::Max(Z0,R.Z0);Z1=FMath::Min(Z1,R.Z1);return X0<=X1&&Z0<=Z1;};
+ // the ground: on the walk's land, or in a walk rect (its middle in it), a body's feet may stand; else Soft
+ for(int32 Z=R.Z0;Z<=R.Z1;++Z)for(int32 X=R.X0;X<=R.X1;++X)Cell[X+Z*W]=uint8(Land[X+Z*W]?ECell::Free:ECell::Soft);
+ for(const FBoxId& B:Src.Walk)
+ {
+  int32 X0,X1,Z0,Z1;
+  if(!SpanCells(B.Box.Min.X,B.Box.Max.X,Min.X,W,X0,X1)||!SpanCells(B.Box.Min.Y,B.Box.Max.Y,Min.Y,H,Z0,Z1)||!Clip(X0,X1,Z0,Z1))continue;
+  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)
+  {
+   const FVector2D P=Mid(X+Z*W);
+   if(InBox(B.Box,P.X,P.Y))Cell[X+Z*W]=uint8(ECell::Free);
+  }
+ }
+ // walls: unwalkable ground within HullM of a room under a roof
+ for(const FBoxId& B:Src.Hull)
+ {
+  int32 X0,X1,Z0,Z1;
+  if(!SpanCells(B.Box.Min.X-HullM,B.Box.Max.X+HullM,Min.X,W,X0,X1)||!SpanCells(B.Box.Min.Y-HullM,B.Box.Max.Y+HullM,Min.Y,H,Z0,Z1)||!Clip(X0,X1,Z0,Z1))continue;
+  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)if(Cell[X+Z*W]==uint8(ECell::Soft))Cell[X+Z*W]=uint8(ECell::Hard);
+ }
+ // what stands in the way: every cell a collider reaches into (by more than 2 cm: its face on a cell's edge is not in the cell)
+ for(const FBoxId& B:Src.Solid)
+ {
+  int32 X0,X1,Z0,Z1;
+  if(!SpanCells(B.Box.Min.X+.02,B.Box.Max.X-.02,Min.X,W,X0,X1)||!SpanCells(B.Box.Min.Y+.02,B.Box.Max.Y-.02,Min.Y,H,Z0,Z1)||!Clip(X0,X1,Z0,Z1))continue;
+  for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)Cell[X+Z*W]=uint8(ECell::Hard);
+ }
+}
+
+// ---------------- PATH-TILES-20261125: a change of colliders by tiles ----------------
+
+void S47AlienPath::FGrid::Sigs(TArray<uint32>& Out) const
+{
+ using namespace S47AlienPathLocal;
+ Out.SetNumUninitialized(TW*TH,EAllowShrinking::No);
+ if(Out.Num()>0)FMemory::Memzero(Out.GetData(),Out.Num()*sizeof(uint32));
+ // (the cells a collider makes Hard, as Raster reads them: a tile it does not reach into does not change with it)
+ for(const FBoxId& B:Src.Solid)
+ {
+  int32 X0,X1,Z0,Z1;
+  if(!SpanCells(B.Box.Min.X+.02,B.Box.Max.X-.02,Min.X,W,X0,X1)||!SpanCells(B.Box.Min.Y+.02,B.Box.Max.Y-.02,Min.Y,H,Z0,Z1))continue;
+  const uint32 K=BoxHash(B.Box);
+  for(int32 Tz=Z0/TileN;Tz<=Z1/TileN;++Tz)for(int32 Tx=X0/TileN;Tx<=X1/TileN;++Tx)Out[Tx+Tz*TW]+=K;
+ }
+}
+
+void S47AlienPath::FGrid::LocalDist(const FCells& D)
+{
+ using namespace S47AlienPathLocal;
+ // A cell's room is min(DistCap, the chamfer to the nearest Hard cell); a way under DistCap is under R steps, so it lies within R
+ // cells of it. The cells it can change for are within R of D (A), and theirs is read off the cells within R of those (S): worked
+ // out on S alone (the two passes are exact on a rectangle), written back on A only, it is the whole grid's very value.
+ constexpr int32 R=DistCap/100;
+ const int32 Ax0=FMath::Max(0,D.X0-R),Ax1=FMath::Min(W-1,D.X1+R),Az0=FMath::Max(0,D.Z0-R),Az1=FMath::Min(H-1,D.Z1+R);
+ const int32 Sx0=FMath::Max(0,Ax0-R),Sx1=FMath::Min(W-1,Ax1+R),Sz0=FMath::Max(0,Az0-R),Sz1=FMath::Min(H-1,Az1+R);
+ const int32 Sw=Sx1-Sx0+1,Sh=Sz1-Sz0+1;
+ if(Sw<=0||Sh<=0)return;
+ Win.SetNumUninitialized(Sw*Sh,EAllowShrinking::No);
+ for(int32 Z=0;Z<Sh;++Z)for(int32 X=0;X<Sw;++X)Win[X+Z*Sw]=Cell[Sx0+X+(Sz0+Z)*W]==uint8(ECell::Hard)?0:DistCap;
+ const auto Relax=[this,Sw,Sh](int32 I,int32 X,int32 Z,int32 Dx,int32 Dz,int32 Add)
+ {
+  const int32 Nx=X+Dx,Nz=Z+Dz;
+  if(Nx<0||Nz<0||Nx>=Sw||Nz>=Sh)return;
+  const int32 V=int32(Win[Nx+Nz*Sw])+Add;
+  if(V<int32(Win[I]))Win[I]=uint16(V);
+ };
+ for(int32 Z=0;Z<Sh;++Z)for(int32 X=0;X<Sw;++X){const int32 I=X+Z*Sw;Relax(I,X,Z,-1,0,100);Relax(I,X,Z,0,-1,100);Relax(I,X,Z,-1,-1,141);Relax(I,X,Z,1,-1,141);}
+ for(int32 Z=Sh-1;Z>=0;--Z)for(int32 X=Sw-1;X>=0;--X){const int32 I=X+Z*Sw;Relax(I,X,Z,1,0,100);Relax(I,X,Z,0,1,100);Relax(I,X,Z,1,1,141);Relax(I,X,Z,-1,1,141);}
+ for(int32 Z=Az0;Z<=Az1;++Z)for(int32 X=Ax0;X<=Ax1;++X)Dist[X+Z*W]=Win[X-Sx0+(Z-Sz0)*Sw];
+}
+
+bool S47AlienPath::FGrid::LocalRefresh(const FInput& In)
+{
+ using namespace S47AlienPathLocal;
+ // only when nothing but the colliders changed (the land is the same, as Refresh has it; the named rooms and the doors mark no cell)
+ if(!bReady||W<=0||H<=0||TileSig.Num()!=TW*TH||TW*TH<=0||Dist.Num()!=W*H||Part.Num()!=W*H)return false;
+ if(!SameBoxes(In.Walk,Src.Walk)||!SameBoxes(In.Hull,Src.Hull))return false;
+ Src=In;
+ Sigs(TileNew);
+ Swap(TileSig,TileNew);
+ // the tiles that changed, and the windows round each group of them that touch (each its own window, so two cows far apart are two)
+ TileMark.SetNumUninitialized(TW*TH,EAllowShrinking::No);
+ int32 Dirty=0;
+ for(int32 T=0;T<TW*TH;++T){TileMark[T]=TileSig[T]!=TileNew[T]?1:0;Dirty+=TileMark[T];}
+ TilesRead=Dirty;
+ if(Dirty==0)return true;
+ Windows.Reset();
+ for(int32 T=0;T<TW*TH;++T)
+ {
+  if(TileMark[T]!=1)continue;
+  int32 Tx0=T%TW,Tx1=Tx0,Tz0=T/TW,Tz1=Tz0;
+  TileMark[T]=2;TileStack.Reset();TileStack.Add(T);
+  while(TileStack.Num()>0)
+  {
+   const int32 C=TileStack.Pop(EAllowShrinking::No),Cx=C%TW,Cz=C/TW;
+   Tx0=FMath::Min(Tx0,Cx);Tx1=FMath::Max(Tx1,Cx);Tz0=FMath::Min(Tz0,Cz);Tz1=FMath::Max(Tz1,Cz);
+   for(int32 Dz=-1;Dz<=1;++Dz)for(int32 Dx=-1;Dx<=1;++Dx)
+   {
+    const int32 Nx=Cx+Dx,Nz=Cz+Dz;
+    if(Nx<0||Nz<0||Nx>=TW||Nz>=TH||TileMark[Nx+Nz*TW]!=1)continue;
+    TileMark[Nx+Nz*TW]=2;TileStack.Add(Nx+Nz*TW);
+   }
+  }
+  FCells D;D.X0=Tx0*TileN;D.X1=FMath::Min(W-1,(Tx1+1)*TileN-1);D.Z0=Tz0*TileN;D.Z1=FMath::Min(H-1,(Tz1+1)*TileN-1);
+  Windows.Add(D);
+ }
+ // every changed tile read again first (a window's room may be read off another's tiles), then the room round each window
+ for(int32 T=0;T<TW*TH;++T)if(TileMark[T])
+ {
+  FCells D;D.X0=(T%TW)*TileN;D.X1=FMath::Min(W-1,D.X0+TileN-1);D.Z0=(T/TW)*TileN;D.Z1=FMath::Min(H-1,D.Z0+TileN-1);
+  Raster(D);
+ }
+ for(const FCells& D:Windows)LocalDist(D);
+ // the connected parts: where a cell's openness changed they may join or split anywhere, so they are worked out again a slice a
+ // frame (Settle); meanwhile the parts kept say none for a cell now shut, and a cell now open takes a neighbour's
+ constexpr int32 R=DistCap/100;
+ bool bChanged=Settling();
+ for(const FCells& D:Windows)
+ {
+  const int32 Ax0=FMath::Max(0,D.X0-R),Ax1=FMath::Min(W-1,D.X1+R),Az0=FMath::Max(0,D.Z0-R),Az1=FMath::Min(H-1,D.Z1+R);
+  for(int32 Z=Az0;Z<=Az1;++Z)for(int32 X=Ax0;X<=Ax1;++X)
+  {
+   const int32 I=X+Z*W;const bool bOpen=OpenI(I);
+   if(bOpen==(Part[I]>=0))continue;
+   bChanged=true;
+   if(!bOpen){Part[I]=-1;continue;}
+   const int32 Next[4]={X>0?I-1:-1,Z>0?I-W:-1,X<W-1?I+1:-1,Z<H-1?I+W:-1};
+   for(const int32 N:Next)if(N>=0&&Part[N]>=0&&OpenI(N)){Part[I]=Part[N];break;}
+  }
+ }
+ if(bChanged)
+ {
+  PartNext.SetNumUninitialized(W*H,EAllowShrinking::No);
+  for(int32 I=0;I<W*H;++I)PartNext[I]=-1;
+  FillStack.Reset();FillI=0;FillLabel=0;
+ }
+ return true;
+}
+
+bool S47AlienPath::FGrid::Settle(int32 Cells)
+{
+ // (the very fill Finish does, in its order, so the parts are numbered as the whole grid's would be)
+ if(FillI<0)return true;
+ if(!bReady||PartNext.Num()!=W*H){FillI=-1;return true;}
+ for(int32 Work=0;Work<FMath::Max(1,Cells);++Work)
+ {
+  if(FillStack.Num()>0)
+  {
+   const int32 C=FillStack.Pop(EAllowShrinking::No),X=C%W,Z=C/W;
+   const int32 Next[4]={X>0?C-1:-1,X<W-1?C+1:-1,Z>0?C-W:-1,Z<H-1?C+W:-1};
+   for(const int32 N:Next)if(N>=0&&PartNext[N]<0&&OpenI(N)){PartNext[N]=FillLabel-1;FillStack.Add(N);}
+   continue;
+  }
+  while(FillI<W*H&&(PartNext[FillI]>=0||!OpenI(FillI))){++FillI;++Work;}
+  if(FillI>=W*H)
+  {
+   Swap(Part,PartNext);PartCount=FillLabel;FillI=-1;
+   return true;
+  }
+  PartNext[FillI]=FillLabel++;FillStack.Add(FillI);
+ }
+ return false;
+}
+
+bool S47AlienPath::FGrid::SameAs(const FGrid& O) const
+{
+ return bReady==O.bReady&&W==O.W&&H==O.H&&Min.Equals(O.Min,1e-9)&&PartCount==O.PartCount&&Cell==O.Cell&&Dist==O.Dist&&Part==O.Part;
 }
 
 S47AlienPath::ECell S47AlienPath::FGrid::At(const FVector2D& P) const { return In(P)?ECell(Cell[Ix(P)]):ECell::Soft; }
@@ -534,6 +714,39 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   Check(G.Ready()&&!G.Path(Yard,Store,Q),TEXT("with the south door shut there is no way into the store"));
   G.Refresh(In);
   Check(G.Ready()&&G.Path(Yard,Store,Q)&&FMath::IsNearlyEqual(Length(Q,0,Yard),Len,.01),TEXT("opened again, the same way as before"));
+ }
+ // PATH-TILES-20261125: a cow (a collider 2.3 m across) walks the yard, then stands in the store's doorway, then is gone: each
+ // time the grid worked out by tiles (s47.alien.PathTiles 1) is, cell for cell, room for room and part for part, the grid read
+ // whole from the same rects; it stays in use while its parts are worked out a slice at a time; 0 reads the whole grid again
+ {
+  const auto Cow=[](double X,double Z){return FBoxId{FBox2D(FVector2D(X-1.15,Z-1.15),FVector2D(X+1.15,Z+1.15)),FString(TEXT("cow"))};};
+  const auto Whole=[](const FInput& I,FGrid& Out){Out=FGrid();Out.Begin(I);int32 N=0;while(!Out.Build(1<<20)&&++N<400){}return Out.Ready();};
+  FInput Herd=In;Herd.Solid.Add(Cow(9.,-4.8));
+  FGrid Gl;
+  Check(Whole(Herd,Gl),TEXT("tiles: the grid with a cow in the yard is read"));
+  const int32 PartsAtFirst=Gl.Parts();
+  FGrid Gw;
+  const FVector2D Steps[3]={FVector2D(9.4,-4.8),FVector2D(-3.95,6.6),FVector2D(9.4,-4.6)};
+  for(int32 K=0;K<4;++K)
+  {
+   FInput Next=Herd;
+   if(K<3)Next.Solid.Last()=Cow(Steps[K].X,Steps[K].Y);else Next.Solid.Pop();
+   const bool bAgain=Gl.Refresh(Next,1);
+   Check(!bAgain&&Gl.Ready()&&Gl.LastTiles()>0&&Gl.LastTiles()<Gl.TileCount()/4,TEXT("tiles: a cow that moved reads only the tiles it touches, and the grid stays in use"));
+   int32 Slices=0;while(!Gl.Settle(5000)&&++Slices<1000){}
+   Check(!Gl.Settling()&&(K==0?Slices>1:true),TEXT("tiles: the connected parts are worked out a slice at a time and finish"));
+   Check(Whole(Next,Gw)&&Gl.SameAs(Gw),K==0?TEXT("tiles: a cow moved .4 m in the yard: the same grid as read whole"):K==1?TEXT("tiles: a cow in the store's doorway: the same grid as read whole"):K==2?TEXT("tiles: the cow back in the yard: the same grid as read whole"):TEXT("tiles: the cow gone: the same grid as read whole"));
+   if(K==1)Check(Gl.Parts()>PartsAtFirst&&!Gl.Same(Yard,Store),TEXT("tiles: the cow in the doorway cuts the store off, and the parts say so"));
+   if(K==2)Check(Gl.Parts()==PartsAtFirst&&Gl.Same(Yard,Store),TEXT("tiles: the cow gone from the doorway, the store is joined again"));
+   Herd=Next;
+  }
+  // nothing changed: nothing read; s47.alien.PathTiles 0: the whole grid at once, the same
+  Check(!Gl.Refresh(Herd,1)&&Gl.LastTiles()==0&&!Gl.Settling(),TEXT("tiles: the same colliders again read no tile"));
+  FInput Back=Herd;Back.Solid.Add(Cow(9.,-4.8));
+  Check(!Gl.Refresh(Back,0)&&Gl.LastTiles()==-1&&!Gl.Settling()&&Whole(Back,Gw)&&Gl.SameAs(Gw),TEXT("tiles off: the whole grid worked out again at once, as before"));
+  // a door opened is no collider: the whole grid, as before
+  FInput Shut=Back;Shut.Walk.RemoveAt(2);Shut.Doors.RemoveAt(0);
+  Check(!Gl.Refresh(Shut,1)&&Gl.LastTiles()==-1&&Whole(Shut,Gw)&&Gl.SameAs(Gw),TEXT("tiles: a walk rect changed reads the whole grid"));
  }
  // held: under .3 m in 2 s while trying: three new ways, then back off, then out and in again; free again 2 m on
  {
