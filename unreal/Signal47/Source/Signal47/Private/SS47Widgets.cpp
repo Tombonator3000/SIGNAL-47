@@ -46,6 +46,9 @@
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47Story.h"
+#include "S47AimDot.h"
+#include "S47Startup.h"
+#include "GameFramework/PlayerController.h"
 #include "S47Theme.h"
 #include "S47Warmup.h"
 #include "Styling/CoreStyle.h"
@@ -406,7 +409,8 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		];
 
 	// .cross: a small ring; amber and a little larger on something that can be used
-	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda([Vis, Invasion] { return Invasion() ? EVisibility::Collapsed : Vis(); })
+	// (AIM-DOT-20261124: s47.hud.AimDot 1 paints the aim point instead, OnPaint; 0 keeps this ring as it was)
+	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda([Vis, Invasion] { return Invasion() || S47AimDot::Mode() > 0 ? EVisibility::Collapsed : Vis(); })
 		.WidthOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		.HeightOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		[
@@ -1262,6 +1266,32 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		const FLinearColor St = Vf.bOk ? S47Style::Green : FLinearColor(1.f, 0.7f, 0.63f);
 		Text(Vf.Status, C.X, R.Bottom - 40 - 26, 19.f * 1.3f, Vf.bFreeOk ? St * FLinearColor(1, 1, 1, 0.5f) : St, true);
 		Text(Vf.Hint, C.X, R.Bottom - 14 - 22, 15.f * 1.3f, Line * FLinearColor(1, 1, 1, 0.75f), true);
+		Top += 4;
+	}
+	// AIM-DOT-20261124: the aim point at the middle of the screen, where both use rays start (S47AimDot.h); under the shutter and the fade
+	if (const int32 AimMode = S47AimDot::Mode(); AimMode > 0)
+	{
+		const US47Main* Mn = Main();
+		S47AimDot::FFacts F;
+		F.Mode = AimMode;
+		F.bPictureRun = S47AimDot::PictureRun();
+		F.bPlaying = Playing();
+		F.bStartup = S47Startup::Blocking();
+		F.bModal = ModalOpen();
+		F.bWorldScreen = SS47ScreenView::AnyWorldScreenActive();
+		F.bViewfinder = Vf.bOn;
+		F.bInvasion = bInvasion;
+		F.bHeldScene = NoteHeld();
+		F.bBlack = FadeAlpha > 0.02f || FlashT > 0.f;
+		F.bCinematic = Mn && Mn->Story && Mn->Story->IsCinematic();
+		const AS47Walker* Wk = Mn ? Mn->Player.Get() : nullptr;
+		F.bWalkerOff = !Wk || !Wk->IsActive();
+		const APlayerController* PC = Wk ? Cast<APlayerController>(Wk->GetController()) : nullptr;
+		F.bCursor = PC && PC->ShouldShowMouseCursor();
+		F.bDriving = Mn && Mn->World && Mn->World->bDriving;
+		F.bCabReady = F.bDriving && Mn->World->CabAimReady();
+		F.bWalkerReady = Wk && S47AimDot::ReadyId(Wk->FocusedId());
+		S47AimDot::Paint(G, Out, Top + 1, S47AimDot::Judge(F), FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetDeltaTime() : 0.f);
 		Top += 4;
 	}
 	if (!bInvasion && (Gauges.BatteryA > 0.f || Gauges.RadioA > 0.f || (Gauges.bShown && Gauges.FiledT >= 0.f)))
