@@ -448,6 +448,12 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
   C.RefTries=C.bOpen?FMath::Clamp(S47J::Int(O,TEXT("refTries")),0,RefTriesMax):0;C.RefRuled=C.bOpen&&I==0?(S47J::Int(O,TEXT("refRuled"))&((1<<CauseCount)-1)&~(1<<C.Truth)):0;
   C.FoldedLeads=FMath::Clamp(S47J::Int(O,TEXT("folded")),0,100000);C.LastLeadDay=C.bOpen?FMath::Clamp(S47J::Int(O,TEXT("lastLeadDay")),0,36500):0;
   for(const FString& L:S47J::Strs(O,TEXT("leads")))if(!L.IsEmpty()&&L.Len()<=160&&!C.Leads.Contains(L)){if(C.Leads.Num()>=LeadCap(I)){C.Leads.RemoveAt(0);++C.FoldedLeads;}C.Leads.Add(L);}
+  // CASES-WARD-20261124: the pieces brought to the question (s47.loop.SimpleCases); none in an older save
+  {
+   const TArray<FString> Ids=S47J::Strs(O,TEXT("pieces")),Said=S47J::Strs(O,TEXT("pieceSaid"));
+   for(int32 P=0;P<Ids.Num()&&C.Pieces.Num()<64;++P)if(!Ids[P].IsEmpty()&&Ids[P].Len()<=160&&!C.Pieces.Contains(Ids[P])){C.Pieces.Add(Ids[P]);C.PieceSaid.Add(Said.IsValidIndex(P)?Said[P].Left(200):FString());}
+   C.LandPieces=FMath::Clamp(S47J::Int(O,TEXT("landPieces")),0,C.Pieces.Num());C.bByPieces=C.bConcluded&&S47J::Bool(O,TEXT("byPieces"));
+  }
   if(C.bConcluded&&C.Conclusion<0)C.bConcluded=false;
   // CASES-OPS-20261109: a save from before the visitors' lock was fixed can hold results that contradict all three explanations
   // (the hidden cause moved after a result was kept). The latest result goes, one at a time, until one explanation survives them:
@@ -470,7 +476,7 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
  FollowLand();
  // A saved conclusion must still be supported by its retained tests.
  // An assessment needs only not to contradict them.
- for(int32 I=0;I<Cases.Num();++I)if(Cases[I].bConcluded&&(Excluded(I,Cases[I].Conclusion)||(!Defs[I].Mystery&&Remaining(I)!=1))){Cases[I].bConcluded=false;Cases[I].Conclusion=-1;Cases[I].ConcludeDay=0;Cases[I].bReplied=false;}
+ for(int32 I=0;I<Cases.Num();++I)if(Cases[I].bConcluded&&!Cases[I].bByPieces&&(Excluded(I,Cases[I].Conclusion)||(!Defs[I].Mystery&&Remaining(I)!=1))){Cases[I].bConcluded=false;Cases[I].Conclusion=-1;Cases[I].ConcludeDay=0;Cases[I].bReplied=false;}
 }
 S47J::FObj FS47FreeformCases::Save() const
 {
@@ -490,6 +496,8 @@ S47J::FObj FS47FreeformCases::Save() const
   if(C.FoldedLeads>0)S47J::Set(X,TEXT("folded"),C.FoldedLeads);
   if(C.RefTries>0)S47J::Set(X,TEXT("refTries"),C.RefTries);if(C.RefRuled!=0)S47J::Set(X,TEXT("refRuled"),C.RefRuled);
   if(C.bOpen&&C.LastLeadDay>0)S47J::Set(X,TEXT("lastLeadDay"),C.LastLeadDay);
+  if(!C.Pieces.IsEmpty()){S47J::Set(X,TEXT("pieces"),C.Pieces);S47J::Set(X,TEXT("pieceSaid"),C.PieceSaid);if(C.LandPieces>0)S47J::Set(X,TEXT("landPieces"),C.LandPieces);}
+  if(C.bByPieces)S47J::Set(X,TEXT("byPieces"),true);
   X->SetArrayField(TEXT("results"),R);List.Add(MakeShared<FJsonValueObject>(X));
  }
  O->SetArrayField(TEXT("cases"),List);return O;
@@ -638,9 +646,33 @@ bool FS47FreeformCases::Conclude(int32 Line,int32 Cause,FString& Why,int32 Day)
  C.bConcluded=true;C.Conclusion=Cause;C.Planned=-1;C.PlannedJob.Empty();Access.Add(D.Access);
  Why=TEXT("Conclusion supported by your retained tests.");return true;
 }
+int32 FS47FreeformCases::PieceCount(int32 Line) const
+{
+ const FCase* C=Get(Line);if(!C)return 0;
+ int32 N=C->Pieces.Num();for(const FResult& R:C->Results)N+=R.bDone?1:0; // a test an older save kept is a piece brought
+ return N;
+}
+bool FS47FreeformCases::AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand)
+{
+ if(!Cases.IsValidIndex(Line)||Id.IsEmpty()||Id.Len()>160)return false;
+ FCase& C=Cases[Line];if(!C.bOpen||C.bConcluded||C.Pieces.Contains(Id)||C.Pieces.Num()>=64)return false;
+ C.Pieces.Add(Id);C.PieceSaid.Add(Said.Left(200));C.LandPieces+=bLand?1:0;return true;
+}
+bool FS47FreeformCases::ConcludeByPieces(int32 Line,int32 Day)
+{
+ if(!Cases.IsValidIndex(Line))return false;FCase& C=Cases[Line];
+ if(!C.bOpen||C.bConcluded)return false;
+ // What the pieces showed is what it was: the hidden cause, or (an older save's results ruled it out) the next still possible.
+ int32 Cause=-1;for(int32 K=0;K<CauseCount&&Cause<0;++K){const int32 I=(C.Truth+K)%CauseCount;if(!Excluded(Line,I))Cause=I;}
+ if(Cause<0)Cause=C.Truth;
+ C.bConcluded=true;C.bByPieces=true;C.Conclusion=Cause;C.ConcludeDay=FMath::Clamp(Day,0,36500);C.Planned=-1;C.PlannedJob.Empty();
+ if(Defs[Line].Access)Access.Add(Defs[Line].Access);
+ return true;
+}
 bool FS47FreeformCases::Supported(int32 Line,const bool Kept[ClueCount]) const
 {
  const FCase* C=Get(Line);if(!C||!C->bOpen)return false;
+ if(C->bByPieces)return true; // CASES-WARD-20261124: closed on enough pieces
  const FMysteryDef* Y=Def(Line).Mystery;
  if(!Y||C->ValidTests>0)return true;
  int32 Traces=0;for(int32 I=0;I<ClueCount;++I)Traces+=Kept&&Kept[I]?1:0;
@@ -683,6 +715,15 @@ FString FS47FreeformCases::ConclusionText(int32 Line) const
  const FCase* C=Get(Line);
  if(!C||!C->bConcluded||C->Conclusion<0||C->Conclusion>=CauseCount)return TEXT("No supported conclusion is retained.");
  const FCaseDef& D=Def(Line);
+ if(C->bByPieces)
+ {
+  // CASES-WARD-20261124: what was brought in, line by line, and what it points to. Nothing about what it is.
+  FString Text=FString::Printf(TEXT("SARO OPERATIONS / RECORDS REVIEW\nRE: %s\n\nWHAT WAS BROUGHT IN\n"),D.Title);
+  for(int32 P=0;P<C->PieceSaid.Num();++P)if(!C->PieceSaid[P].IsEmpty())Text+=TEXT("- ")+C->PieceSaid[P]+TEXT("\n");
+  for(int32 T=0;T<TestCount;++T)if(C->Results[T].bDone)Text+=FString::Printf(TEXT("- DAY %d / %s: %s\n"),C->Results[T].Day,D.Tests[T].Name,*TestResultText(Line,T,C->Results[T].bPresent));
+  Text+=FString::Printf(TEXT("\nTHE RECORDS POINT TO\n%s.\n\nThat is what was found, not why. Keep the originals."),D.Causes[C->Conclusion]);
+  return Text;
+ }
  FString Text=FString::Printf(TEXT("SARO OPERATIONS / RECORDS REVIEW\nRE: %s\n\nRETAINED VALID TESTS\n"),D.Title);
  for(int32 T=0;T<TestCount;++T)
  {

@@ -40,7 +40,9 @@ public:
  // EVIDENCE-DOSSIER-20261113 slice 3: Archived, of the near three, how many are FILED each in a file of its own (FS47Dossier::KindsFiled):
  // one point for two, two for all three (Tom, 13 November; S47Dossier::WardPoints). The threshold of PointsToStay is unchanged.
  // LOOP-R4A-20261117: bWhole, the worn array mended to its far branch (27 of 27, FS47ArrayWear "far"): two points (Points).
- struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0;bool bWagon=false,bGap=false,bWhole=false;};
+ struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0,Kept=0,OddSent=0;bool bWagon=false,bGap=false,bWhole=false;};
+ // CASES-WARD-20261124 (s47.ward.OriginalsEarly): Kept, the originals the operator kept at the station after ROUTING 7's telex of week
+ // three (FS47FreeformSession::FJob::Routed 2); not in Originals, which are those that went up. OddSent: of Originals, the odd takes. Always 0 with the switch off.
  // CHAIN-2-20261109: Field, of the cases carried through, those with something brought in from out there (FS47FreeformSession::
  // CaseFromField); FieldToStay of them, or the station is not kept, however good the rest. The Monday note has the line every week.
  static constexpr int32 FieldToStay=1;
@@ -128,6 +130,22 @@ public:
  // Review (round 13b): the score paused by the roll comes back once no roll is open and the pause menu is gone (Step).
  static bool CreditsScoreDue(bool bPausedByCredits,bool bRollOpen,bool bPausedByMenu){return bPausedByCredits&&!bRollOpen&&!bPausedByMenu;}
  static FString AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed=false);
+ // ---- CASES-WARD-20261124 (S47CasesWard.cpp) ----
+ // s47.ward.Ledger: the Monday note's five conditions of Decide as plain lines the player can act on, the points as a word.
+ static bool LedgerOn();
+ static FString LedgerText(const FTally& T);
+ static const TCHAR* PointsWord(int32 Points);
+ // s47.ward.OriginalsEarly: ROUTING 7's telex at the turn into week three (day 15), worded without the verdict; after it, the
+ // originals are a choice (FS47FreeformSession::OriginalChoiceLive), and the telex after the assessment is not sent again.
+ static bool OriginalsEarlyOn();
+ static const TCHAR* EarlyRoutingDoc(){return TEXT("telex-routing7-early");}
+ static bool EarlyRoutingDue(bool bOn,EOutcome O,bool bSent,int32 Today,int32 OpensOn,double Hour){return bOn&&O==EOutcome::None&&!bSent&&Today>=OpensOn+14&&Hour>=8;}
+ static FString EarlyRoutingText(int32 Check,const FString& AssessOn);
+ // One or two sentences for the letter and the page after the credits: sent up, kept, or both. Empty before the early telex.
+ static FString OriginalsSaid(int32 Sent,int32 Kept,bool bAfter);
+ bool EarlyRouted() const{return Seen.Contains(TEXT("routing7-early"));}
+ void StepEarlyRouting();
+ static bool CasesWardSelfTest(TArray<FString>& Lines);
  bool CreditsRolling() const{return Ending.IsValid();}
  int32 TrayCount() const{return Tray.Num();}
  // Whether this paper of hers waits unread in the OPS tray (ReadDoc takes it out).
@@ -472,6 +490,7 @@ private:
  FString DateText(int32 Day) const;
  FString LetterText() const;
  FString OutcomeLetter(EOutcome O) const;
+ FString OutcomeLetterBody(EOutcome O) const; // CASES-WARD-20261124: the letter as before; OutcomeLetter adds the originals' sentence
  FString AssessKey() const{return FString::Printf(TEXT("ward-assessment-%d"),AssessDay);}
  void Decided();
  void ShowDoc(const FS47Doc& Doc,const FString& Back);

@@ -1604,7 +1604,7 @@ namespace S47FlowNotebook
 			{
 				using EStep = FS47FreeformSession::ECaseStep;
 				const FS47FreeformSession::FCaseStep Step = F.CaseStep(Line);
-				if (Step.Step == EStep::ChooseTest) { In.WaitingCases.Add(FS47FreeformCases::Def(Line).Title); continue; }
+				if (Step.Step == EStep::ChooseTest || Step.Step == EStep::Gather) { In.WaitingCases.Add(FS47FreeformCases::Def(Line).Title); continue; } // (CASES-WARD-20261124: GATHER waits on evidence too)
 				if (Step.Step != EStep::RunPlan) continue;
 				double Start = 0, End = 0;
 				// (a field test not yet prepared has only a preview of its window: the step is to prepare it now)

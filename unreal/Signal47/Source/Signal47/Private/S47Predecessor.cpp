@@ -150,7 +150,7 @@ FS47Predecessor::EOutcome FS47Predecessor::Decide(const FTally& C)
  const bool bWorks=C.Concluded>=CasesToStay&&C.Field>=FieldToStay&&C.Arrears<FS47FreeformSession::ArrearsCap&&C.Filed>=FiledFloor&&Points(C)>=PointsToStay;
  if(bWorks)return EOutcome::Stays;
  if(C.Known>=KnownEnough&&C.bWagon&&C.bGap)return EOutcome::KnowsEnough;
- if(C.Originals>0||C.Photos>0)return EOutcome::ClosedOriginals;
+ if(C.Originals>0||C.Photos>0||C.Kept>0)return EOutcome::ClosedOriginals; // (CASES-WARD-20261124: the originals kept here are the station's too)
  return EOutcome::ClosedNothing;
 }
 const TCHAR* FS47Predecessor::NameOf(EOutcome O){return OutcomeNames[FMath::Clamp(int32(O),0,5)];}
@@ -173,7 +173,7 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
    // A recording from before its quality was kept is given the benefit of the doubt.
    if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.Clean;
   }
-  if(J.bPrinted||!J.OriginalPage.IsEmpty())++C.Originals;
+  if(J.bPrinted||!J.OriginalPage.IsEmpty()){if(J.Routed==2)++C.Kept;else{++C.Originals;C.OddSent+=J.bAnomaly?1:0;}} // CASES-WARD-20261124: kept here is not sent up
  }
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)
  {
@@ -411,6 +411,7 @@ void FS47Predecessor::StepNews(double Dt)
  // A third stretch of lost time is answered before anything else that morning (M7).
  StepWarnings();
  if(Outcome==EOutcome::Gone)return;
+ StepEarlyRouting(); // CASES-WARD-20261124 (s47.ward.OriginalsEarly): ROUTING 7 at the turn into week three
  // The Monday sheet; after KEPT OPEN, a shorter one with nothing to win.
  const int32 Week=(Today-1)/7;
  if(bWardOpen&&Week>WeekNoted&&Today>=OpensDay&&(Outcome==EOutcome::None||KeptOpen()))
@@ -420,7 +421,7 @@ void FS47Predecessor::StepNews(double Dt)
   const double Pace=double(C.Filed)/FMath::Max(1.,double(Today-OpensDay));
   F.RecordEvidence(TEXT("ward-")+Id,KeptOpen()?X::KeptNote(Week,C.Filed,C.Dishes,C.Arrears,DateText(FiscalEndDay()),C.Taken,C.Arrears>=CarriedWarn?LeverWords(C):FString())
    :X::WeekNote(Week,C.Filed,C.Concluded,C.Dishes,C.Clean,C.Arrears,FMath::Max(0,AssessDay-Today),DateText(AssessDay),Points(C),PointsToStay,C.Taken,C.Land,Decide(C)==EOutcome::Stays,LeverWords(C),C.Reprieved,C.Field)
-    +MondayExtra(Week,C,Today));
+    +MondayExtra(Week,C,Today)+(KeptOpen()||!LedgerOn()?FString():LedgerText(C))); // CASES-WARD-20261124 (s47.ward.Ledger)
   // By post, with the next round (the flag says so), or in the tray where there is none.
   const bool bByPost=F.Mail&&F.Mail->Live();
   Send(Id);
@@ -933,6 +934,18 @@ FString FS47Predecessor::LetterText() const
 }
 FString FS47Predecessor::OutcomeLetter(EOutcome O) const
 {
+ // CASES-WARD-20261124 (s47.ward.OriginalsEarly): after the telex of week three she says what went up and what was kept, before her name
+ FString Letter=OutcomeLetterBody(O);
+ if(O!=EOutcome::None&&O!=EOutcome::Gone&&EarlyRouted()&&!Letter.IsEmpty())
+ {
+  const FTally C=Count();const FString Said=OriginalsSaid(C.OddSent,C.Kept,false);
+  const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+  if(!Said.IsEmpty())Letter=Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+Said+Letter.Mid(Sign):Letter+TEXT("\n\n")+Said;
+ }
+ return Letter;
+}
+FString FS47Predecessor::OutcomeLetterBody(EOutcome O) const
+{
  const FTally C=Count();
  const FString Dated=DateText(M&&M->Freeform?M->Freeform->Day():AssessDay);
  const FString CloseOn=DateText(CloseDay>0?CloseDay:(M&&M->Freeform?M->Freeform->Day():AssessDay)+NoticeDays);
@@ -940,7 +953,7 @@ FString FS47Predecessor::OutcomeLetter(EOutcome O) const
  {
   case EOutcome::Stays:return X::Stays(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Known>=KnownEnough,X::Followed(Found(WagonId),Found(TEXT("talk_deputy_ortiz")),bPayReturned,LateThermosDay>0,Found(TEXT("talk_deputy_book"))));
   case EOutcome::KnowsEnough:return X::KnowsEnough(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
-  case EOutcome::ClosedOriginals:return X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals,C.Photos,CloseOn);
+  case EOutcome::ClosedOriginals:return X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals+C.Kept,C.Photos,CloseOn);
   case EOutcome::ClosedNothing:return X::ClosedNothing(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
   case EOutcome::Gone:return X::NextOperator(DateText((M&&M->Freeform?M->Freeform->Day():AssessDay)+3),Dated,C.Originals,C.Photos,C.Filed);
   default:return FString();
@@ -1577,7 +1590,9 @@ void FS47Predecessor::AfterCredits()
  if(!M||!M->UI||!M->Freeform)return;
  if(M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.5f);
  TArray<S47Kit::FW> Rows;
- Rows.Add(Para(AfterCreditsText(Outcome,DateText(CloseDay),bClosed),760.f));
+ FString After=AfterCreditsText(Outcome,DateText(CloseDay),bClosed);
+ if(EarlyRouted()&&M->Freeform){const FTally C=Count();const FString Said=OriginalsSaid(C.OddSent,C.Kept,true);if(!Said.IsEmpty())After+=TEXT(" ")+Said;} // CASES-WARD-20261124
+ Rows.Add(Para(After,760.f));
  Rows.Add(S47Kit::Button(TEXT("Continue"),[this]{if(M&&M->UI)M->UI->Close();},true));
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: after the credits, Continue"));
  // Opening the page closes the credits' own (and with it the roll, OnClose above).

@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47CasesWard.h"
 #include "S47EconFollow.h"
 #include "S47Kit.h"
 #include "S47IndoorAudio.h"
@@ -396,6 +397,9 @@ void AS47HUD::Start()
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SelfTest")))
 	{
 		TArray<FString> Lines;
+		// CASES-WARD-20261124: the checks written for the old case board, telex and Monday note run with its four switches at 0 (their own
+		// checks set them to 1); put back as they were at the end of this block
+		const S47CasesWard::FSwitches CasesWardOld(0);
 		bool bOk = S47Docs::SelfTest(Lines);
 		bOk &= FS47OpsTerminal::SelfTest(Lines);
 		bOk &= S47RxSelfTest(Lines);
@@ -453,6 +457,7 @@ void AS47HUD::Start()
 		bOk &= FS47FreeformSession::SelfTest(Lines);
 		bOk &= FS47FreeformJobs::SelfTest(Lines);
 		bOk &= FS47FreeformCases::SelfTest(Lines);
+		bOk &= S47CasesWard::SelfTest(Lines); // CASES-WARD-20261124: the simple cases, the board from week two, Ward's ledger, ROUTING 7 at week three
 		bOk &= S47Binder::SelfTest(Lines) & FS47FreeformSession::BinderSelfTest(Lines); // (RECORDS-BINDER: the records-room binder's dividers, order, filing and stamps)
 		bOk &= S47Records::SelfTest(Lines); // (OPS-RECORDS-20261115: the records list's TIME, title, PLACE and kind of record)
 		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
