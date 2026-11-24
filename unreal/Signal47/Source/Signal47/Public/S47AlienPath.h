@@ -35,7 +35,7 @@ namespace S47AlienPath
 
  inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
  inline constexpr double StuckSeconds=2., StuckMoveM=.3, StuckFreeM=2.;
- inline constexpr int32 StuckReplans=3, MaxCells=700000, MaxExpand=MaxCells;
+ inline constexpr int32 StuckReplans=3, MaxCells=700000, MaxExpand=MaxCells, MaxExpandFirm=120000;
 
  enum class ECell : uint8 { Free, Soft, Hard };
  using FBoxId=S47AlienAI::FRoom; // a box in the ground plane (three metres, x and z) and its name
@@ -86,11 +86,14 @@ namespace S47AlienPath
   bool Nearest(const FVector2D& P,double MaxM,FVector2D& Out) const; // the nearest place a body may stand
   bool Same(const FVector2D& A,const FVector2D& B) const;            // one can walk from A to B (both in the bounds and open)
   // A straight walk from A to B with room for a body (the first AgentM from A is not asked: it may stand against a wall).
-  bool Line(const FVector2D& A,const FVector2D& B,const TArray<FAvoid>* Avoid=nullptr) const;
+  // STALL-ROUTES-20261125: bFirm, ground the walk refuses (Soft) is never crossed, not even where the walk begins or ends on it
+  bool Line(const FVector2D& A,const FVector2D& B,const TArray<FAvoid>* Avoid=nullptr,bool bFirm=false) const;
   // A wall or something that stands there is between A and B (whatever room a body would need: for a reach, not a walk).
   bool Wall(const FVector2D& A,const FVector2D& B) const;
   // The way from From to To as points to walk to in turn (To's nearest open place last); false: none.
-  bool Path(const FVector2D& From,const FVector2D& To,TArray<FVector2D>& Out,const TArray<FAvoid>* Avoid=nullptr) const;
+  // STALL-ROUTES-20261125: bFirm, only over ground the walk may stand on (no Soft cell: a body held to the walk, as the Roswell bodies'
+  // physical test is, could never take a way across it), and at most MaxExpandFirm cells looked at (the parts count Soft as joined)
+  bool Path(const FVector2D& From,const FVector2D& To,TArray<FVector2D>& Out,const TArray<FAvoid>* Avoid=nullptr,bool bFirm=false) const;
   // Where a step from From towards To ends: To, or along the wall, or From. A body in a wall may only move out of it.
   FVector2D Slide(const FVector2D& From,const FVector2D& To) const;
   int32 Room(const FVector2D& P) const;    // the named room here, -1: none

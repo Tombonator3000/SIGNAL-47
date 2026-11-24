@@ -27,6 +27,14 @@ public:
  static constexpr double Radius = .22, Height = 1.20, MaxStep = .24;
 
  TOptional<double> Floor(const FVector& NearFoot) const;
+ // STALL-ROUTES-20261125: Floor, and when there is none near this height (s47.alien.RoswellLiftGround), Floor near the ground the
+ // place says is here (its props' floor, the land, SARO's floor); the roof layer as Floor
+ TOptional<double> FloorOrGround(const FVector& NearFoot) const;
+ // How the last Path call ended (a fixed text: "complete native route", "native query budget", "no complete graph route", ...), by
+ // which way ("direct", "shared", "graph") and with how many of its native queries (the path test says them)
+ const TCHAR* LastPathOutcome() const { return LastOutcome; }
+ const TCHAR* LastPathMethod() const { return LastMethod; }
+ int32 LastPathQueries() const { return LastQueries; }
  // Project a proposed horizontal microstep onto its measured support BEFORE
  // the brain commits its position. A bool-only collision callback cannot plant Y.
  TOptional<FVector> GroundedStep(const FVector& From, const FVector& Desired) const;
@@ -54,6 +62,9 @@ private:
  mutable bool bPlanningExhausted = false;
  mutable TMap<FIntVector, TOptional<double>> PlanningSupport;
  mutable TMap<FIntVector, bool> PlanningStand;
+ mutable const TCHAR* LastOutcome = TEXT("none");
+ mutable const TCHAR* LastMethod = TEXT("none");
+ mutable int32 LastQueries = 0;
  bool NativeQueryAllowed() const;
  bool RoofLayer(const FVector& P) const;
  bool InRoof(const FVector& P) const;

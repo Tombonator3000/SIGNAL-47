@@ -10,6 +10,8 @@
 //   the first slip    a first-day chore's toast said "On the slip at 08:00" at 14:44: the slip is the next morning's (SlipLine).
 //   the long pause    the game thread stalled 2 s on the first frames after a 4-minute pause. Not found by reading; with
 //                     s47.pause.ResumeProbe 1 the resume's own steps and the first frames after it are timed and a slow one logged.
+//                     STALL-ROUTES-20261125: and the world actor's first ticks (ResumeWeb); the "slow frames ... seconds=3" line
+//                     that came with it was the frame watch counting the paused minutes as slow seconds (ResumeCap).
 namespace S47PlaylogFix
 {
  inline constexpr double StopHintMoved=5.,StopHintGap=30.;
@@ -23,5 +25,13 @@ namespace S47PlaylogFix
  void ResumeBegin(double PausedSeconds);
  void ResumeStep(const TCHAR* What,double Ms);
  void ResumeFrame(double StepMs,double AudioMs);
+ // STALL-ROUTES-20261125: the world actor's own tick (AS47Web::Tick does not run while the game is paused, so its first ticks after a
+ // pause are the ones that see the whole gap), timed in the probe's frames and said with the next ResumeFrame
+ void ResumeWeb(double Ms);
+ // s47.pause.ResumeCap (seconds; 0: as before): a tick that comes more than this after the one before, with frames between that it did
+ // not tick in, is the first after a pause: the frame watch (S47SlowFrames) starts a new second there instead of counting the pause
+ double ResumeCap();
+ // Pure: whether a watcher's gap is a pause it sat out (frames went by without it, longer than Cap) and not a slow frame
+ bool PausedGap(uint64 FramesBetween,double GapSeconds,double Cap);
  bool SelfTest(TArray<FString>& Lines);
 }

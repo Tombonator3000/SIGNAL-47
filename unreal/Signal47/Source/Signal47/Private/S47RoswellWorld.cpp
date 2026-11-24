@@ -5,6 +5,7 @@
 #include "S47RoswellBrain.h"
 #include "S47Freeform.h"
 
+#include "HAL/IConsoleManager.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -25,6 +26,14 @@
 
 namespace
 {
+ // STALL-ROUTES-20261125: -S47InvasionPathTest asked 9 Roswell routes at SARO and found 0, with the shared way offered or without.
+ TAutoConsoleVariable<int32> CVarLiftGround(TEXT("s47.alien.RoswellLiftGround"),1,
+  TEXT("STALL-ROUTES-20261125: a Roswell route's point is planted on the floor near the start's height and, when there is none there, near the ")
+  TEXT("previous point's and on the ground the place says is there (1); or only near the start's height, so a way that climbs or falls more ")
+  TEXT("than 0.8 m over its length (SARO's yard to its floor) was never a route (0, as before)."));
+ TAutoConsoleVariable<int32> CVarFirmWay(TEXT("s47.alien.RoswellFirmWay"),1,
+  TEXT("STALL-ROUTES-20261125: the shared way offered to a Roswell body keeps to ground the walk may stand on (1); or the INVASION way, ")
+  TEXT("which crosses ground the walk refuses (a bank, a fence line) at a cost, and which the body's own physical test then always refused (0, as before)."));
  bool Finite(const FVector& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z); }
  FVector2D Flat(const FVector& P) { return FVector2D(P.X, P.Z); }
  FIntVector Millimetres(const FVector& P) { return FIntVector(FMath::RoundToInt(P.X * 1000), FMath::RoundToInt(P.Y * 1000), FMath::RoundToInt(P.Z * 1000)); }
@@ -208,6 +217,18 @@ TOptional<double> FS47RoswellWorld::Floor(const FVector& NearFoot) const
  return Y;
 }
 
+TOptional<double> FS47RoswellWorld::FloorOrGround(const FVector& NearFoot) const
+{
+ // STALL-ROUTES-20261125: the floor near this height, else (s47.alien.RoswellLiftGround) near the ground the place says is here
+ const auto Y = Floor(NearFoot);
+ if (Y.IsSet() || CVarLiftGround.GetValueOnGameThread() == 0 || !Finite(NearFoot) || RoofLayer(NearFoot)) return Y;
+ const double G = ExpectedGround(NearFoot.X, NearFoot.Z, NearFoot.Y);
+ if (!FMath::IsFinite(G) || FMath::Abs(G - NearFoot.Y) < .01) return Y;
+ FVector P = NearFoot; P.Y = G;
+ if (RoofLayer(P)) return Y;
+ return Floor(P);
+}
+
 TOptional<FVector> FS47RoswellWorld::GroundedStep(const FVector& From, const FVector& Desired) const
 {
  if (!Finite(From) || !Finite(Desired) || RoofLayer(From) != RoofLayer(Desired)) return {};
@@ -381,6 +402,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  const TCHAR* Method = TEXT("none");
  ON_SCOPE_EXIT
  {
+  LastOutcome = Outcome; LastMethod = Method; LastQueries = bCounted ? PlanningQueries : 0; // STALL-ROUTES-20261125: for the path test
   if (GroundDiagnostics())
   {
    static int32 Logged = 0;
@@ -397,13 +419,23 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  TGuardValue<bool> PlanningScope(bPlanning, true);
  if (!IsStandable(From) || !IsStandable(To)) return {};
  const bool bRoof = RoofLayer(From);
- auto Lift = [this, &From](const FVector2D& P) -> TOptional<FVector>
+ // STALL-ROUTES-20261125 (s47.alien.RoswellLiftGround): a point is planted near the start's height, as before; when nothing is there,
+ // near NearY (the previous point's, where the route has one) and then on the ground the place says is there. Before, a route whose
+ // ground rose or fell more than 0.8 m from its start (Floor's own fallback) lost its support part way and was no route at all.
+ const bool bLiftGround = !bRoof && CVarLiftGround.GetValueOnGameThread() != 0;
+ auto LiftNear = [this, &From, bLiftGround](const FVector2D& P, double NearY) -> TOptional<FVector>
  {
   FVector V(P.X, From.Y, P.Y);
-  const auto Y = Floor(V);
+  auto Y = Floor(V);
+  if (!Y.IsSet() && bLiftGround)
+  {
+   if (FMath::IsFinite(NearY) && FMath::Abs(NearY - From.Y) > .01) { FVector N = V; N.Y = NearY; if (!RoofLayer(N)) Y = Floor(N); }
+   if (!Y.IsSet()) Y = FloorOrGround(V);
+  }
   if (!Y.IsSet()) return {};
   V.Y = Y.GetValue(); return V;
  };
+ auto Lift = [&LiftNear, &From](const FVector2D& P) -> TOptional<FVector> { return LiftNear(P, From.Y); };
  TArray<FVector2D> Route;
  // The common open-ground/roof case needs no graph or candidate collision pass.
  Method = TEXT("direct");
@@ -421,16 +453,19 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
   if (const S47AlienPath::FGrid* Grid = FS47AlienPathWorld::Use(M))
   {
    TArray<FVector2D> Way;
-   if (Grid->In(Flat(From)) && Grid->In(Flat(To)) && Grid->Path(Flat(From), Flat(To), Way) && Way.Num() > 0 && FVector2D::Distance(Way.Last(), Flat(To)) < .05)
+   // STALL-ROUTES-20261125 (s47.alien.RoswellFirmWay): only over ground the walk may stand on (GroundAllowed refuses the rest)
+   const bool bFirm = CVarFirmWay.GetValueOnGameThread() != 0;
+   if (Grid->In(Flat(From)) && Grid->In(Flat(To)) && Grid->Path(Flat(From), Flat(To), Way, nullptr, bFirm) && Way.Num() > 0 && FVector2D::Distance(Way.Last(), Flat(To)) < .05)
    {
     const int32 QueriesWere = PlanningQueries;
     bShared = true;
     FVector2D At = Flat(From);
+    double AtY = From.Y;
     for (const FVector2D& P : Way)
     {
-     const auto X = Lift(At), Y = Lift(P);
+     const auto X = LiftNear(At, AtY), Y = LiftNear(P, AtY);
      if (!X.IsSet() || !Y.IsSet() || !MoveAllowed(X.GetValue(), Y.GetValue())) { bShared = false; break; }
-     At = P;
+     At = P; AtY = Y.GetValue().Y;
     }
     if (bShared && !bPlanningExhausted) { Method = TEXT("shared"); Route = MoveTemp(Way); }
     else { bShared = false; PlanningQueries = QueriesWere; bPlanningExhausted = false; }
@@ -458,13 +493,13 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  // Densify returned 3D path so a raised strip/ramp's height is not interpolated as flat.
  for (const FVector2D& P : Route)
  {
-  const auto End = Lift(P);
+  const auto End = LiftNear(P, Previous.Y);
   if (!End.IsSet()) return {};
   const FVector Begin = Previous;
   const int32 Count = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Flat(Begin), P) / .20));
   for (int32 I = 1; I <= Count; ++I)
   {
-   const auto Next = Lift(FMath::Lerp(Flat(Begin), P, double(I) / Count));
+   const auto Next = LiftNear(FMath::Lerp(Flat(Begin), P, double(I) / Count), Previous.Y);
    if (!Next.IsSet() || FMath::Abs(Next.GetValue().Y - Previous.Y) > MaxStep) return {};
    Result.Add(Next.GetValue()); Previous = Next.GetValue();
   }

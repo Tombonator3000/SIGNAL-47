@@ -1,4 +1,6 @@
 #include "S47Web.h"
+#include "S47PlaylogFixes.h"
+#include "Misc/ScopeExit.h"
 #include "S47Atmos.h"
 #include "S47Relief.h"
 #include "S47SaroSeam.h"
@@ -1895,6 +1897,9 @@ void AS47Web::CloseAllDoors()
 
 void AS47Web::Tick(float Dt)
 {
+	// STALL-ROUTES-20261125: this actor sits out a pause; its first ticks after one are timed by the resume probe (logging only)
+	const double TickFrom = FPlatformTime::Seconds();
+	ON_SCOPE_EXIT { S47PlaylogFix::ResumeWeb((FPlatformTime::Seconds() - TickFrom) * 1000.); };
 	UpdateFieldModels();
 	Super::Tick(Dt);
 	if (!bLoaded) return;
