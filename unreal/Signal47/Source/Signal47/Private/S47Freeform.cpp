@@ -5007,8 +5007,8 @@ int32 FS47FreeformSession::CardsUp()const
 static TAutoConsoleVariable<int32> CVarEconTune21(TEXT("s47.econ.Tune21"),1,TEXT("ECON-TUNE21-20261121: the careful desk-only week lands near the $0 to $150 target (card base $4, the upkeep rising $25 to $70 on the weekly sheet). 1 on, 0 the R3 numbers."));
 bool FS47FreeformSession::Tune21(){return CVarEconTune21.GetValueOnAnyThread()!=0;}
 // LOOP-CASH-20261123: week one kept too much (the proof of 0.9.193: +$246 to night 7, +$164 after the first sheet). Two switches, see S47Freeform.h.
-static TAutoConsoleVariable<int32> CVarCaseTestsUnpaid(TEXT("s47.econ.CaseTestsUnpaid"),0,TEXT("LOOP-CASH-20261123: 1: a case test is the case's own work and pays no card pay (its result, the first test's relay, the conclusion's access stand). 0 (default, as approved 13 Nov until Tom decides): paid as a routine card."));
-static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),0,TEXT("LOOP-CASH-20261123: 1: the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0 (default, ECON-TUNE21 as approved 21 Nov until Tom decides): $25 (then $40, $55, $70). Only with s47.econ.Tune21 1."));
+static TAutoConsoleVariable<int32> CVarCaseTestsUnpaid(TEXT("s47.econ.CaseTestsUnpaid"),1,TEXT("LOOP-CASH-20261123: 1 (default, Tom 24 Nov: week one inside $0-150): a case test is the case's own work and pays no card pay (its result, the first test's relay, the conclusion's access stand). 0: paid as a routine card (as approved 13 Nov)."));
+static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),1,TEXT("LOOP-CASH-20261123: 1 (default, Tom 24 Nov: week one inside $0-150): the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0: $25 (then $40, $55, $70, ECON-TUNE21 as approved 21 Nov). Only with s47.econ.Tune21 1."));
 bool FS47FreeformSession::CaseTestsUnpaid(){return CVarCaseTestsUnpaid.GetValueOnAnyThread()!=0;}
 int32 FS47FreeformSession::UpkeepFirst(){return CVarFirstSheet40.GetValueOnAnyThread()!=0?40:25;}
 int32 FS47FreeformSession::JobPay(const FJob& J)const
