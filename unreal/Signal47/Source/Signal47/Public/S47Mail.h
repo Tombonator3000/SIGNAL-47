@@ -210,6 +210,8 @@ private:
  void ReadPiece(const FPiece& Piece);
  void FileDoc(const FPiece& Piece);
  bool LiftParcel(const FString& Id);
+ // GEAR-EDGE-20261124 (s47.loop.ParcelToDepot): a parcel the round brings, unpacked at GARAGE RECEIVING at once; false: it goes on the box.
+ bool DropAtDepot(const FPiece& Piece);
  void Clip(const FString& CouponId,int32 Until);
  bool Clipped(const FString& CouponId) const;
  int32 LinePrice(const FLine& L) const;

@@ -23,6 +23,7 @@
 #include "S47RoomDecor.h"
 #include "S47Three.h"
 #include "S47TownDay.h"
+#include "S47GearEdge.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
 #include "S47UI.h"
@@ -610,9 +611,12 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 	for (const auto& Pair : Basket) Items += Pair.Value;
 	// M7 (Tom, 9 November): a parcel is what the truck's rack takes (FS47Outfit: eight items, twenty with the bed rack)
 	const int32 Room = M->Freeform->Field ? M->Freeform->Field->ParcelRoom() : FS47Outfit::StockLoad;
+	bool bHeldBack = false;
 	for (const FWare& Ware : Wares)
 	{
 		const FString Id = Ware.Id;
+		// GEAR-EDGE-20261124 (s47.loop.KitFromWeek2): the trail camera and its film, plaster, jars and flagging from day 8
+		if (S47GearEdge::HeldBack(Id, M->Freeform->Day())) { bHeldBack = true; Basket.Remove(Id); continue; }
 		const int32 Count = Basket.FindRef(Id), Have = M->Freeform->InventoryCount(Id), Units = FS47FreeformWorld::SupplyUnits(Id);
 		// TRAIL-CAM-20261114: one trail camera owned at a time
 		const int32 Most = Id == TEXT("trail_camera") ? FS47TrailCamera::MostOwned : 99;
@@ -626,6 +630,7 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= Most && Items < Room) }),
 			.72f, .28f));
 	}
+	if (bHeldBack) Rows.Add(S47Kit::Small(FString::Printf(TEXT("Sample jars, plaster, flagging and the trail camera come in on the truck from Socorro: on the shelf from day %d."), S47GearEdge::Week2Day)));
 	if (Items >= Room) Rows.Add(S47Kit::Small(FString::Printf(TEXT("That is all the truck's rack takes in one parcel: %d items.%s"), Room, Room < FS47Outfit::RackLoad ? TEXT(" A bed rack (OPS stores list) takes more.") : TEXT(""))));
 	const bool bHands = M->Freeform->Field && M->Freeform->Field->ParcelStage() == 0;
 	if (!bHands) Rows.Add(S47Kit::Small(TEXT("You already have a parcel out. Load it in the truck or unpack it at SARO's receiving table first; one parcel at a time.")));

@@ -1,4 +1,6 @@
 #include "S47Places.h"
+#include "S47GearEdge.h"
+#include "S47Openings.h"
 #include "S47PhotoLoop.h"
 #include "S47Album.h"
 #include "S47Night.h"
@@ -68,6 +70,14 @@ static FString FS47PlacesLocalMapKey()
 // at. Its line still goes at noon, as the slip says. A slip with no time (an older save's) is never cold anyway.
 // R9A-20261117 (review): "looked at" is the slip checked (FS47Places::CheckedBy: a place's slip once the place is found), not the circle
 // stood in, so a circle stood in with nothing found stays on the sheet while NOW still has its row open.
+// GEAR-EDGE-20261124 (s47.gear.Edge, S47GearEdge's table): with the magnetometer in hand a slip's circle is drawn and walked smaller
+// about what it points at (S47GearEdge::ShrinkRing: the target stays inside); the saved circle is as it was. Without it, as before.
+static void FS47PlacesLocalEdgeRing(const US47Main* Main,const FS47Places::FBearing& B,double& X,double& Z,double& R)
+{
+ X=B.RingX;Z=B.RingZ;R=B.RingR;
+ const double Cut=B.bTo&&Main?S47GearEdge::Held(Main->Freeform.Get(),TEXT("magnetometer")):0.;
+ if(Cut>0)S47GearEdge::ShrinkRing(B.ToX,B.ToZ,X,Z,R,1.-Cut);
+}
 static bool FS47PlacesLocalCircleOnSheet(const FS47Places::FBearing& B,double Now,bool bChecked)
 {
  if(B.bCar||!B.bRing)return false;
@@ -978,18 +988,24 @@ void FS47Places::StepSlips(double Dt)
  double Px=0,Pz=0,Facing=0;FString Area;bool bWheel=false;
  if(!S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))return;
  const double Now=M->Freeform->Clock();
+ // GEAR-EDGE-20261124: the spotlight lit from the cab reaches into a circle from a fifth farther out than its edge
+ const double SpotReach=bWheel&&M->Freeform->TruckLamp&&M->Freeform->TruckLamp->On()?S47GearEdge::Held(M->Freeform.Get(),TEXT("spotlight")):0.;
  for(FBearing& B:Fixes)
-  if(!B.bCar&&B.bRing&&!B.bVisited&&FS47PlacesLocalCircleOnSheet(B,Now,Checked(B))&&!Followed(B)&&FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.RingX,B.RingZ))<B.RingR)
+ {
+  double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
+  const double Off=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz));
+  if(!B.bCar&&B.bRing&&!B.bVisited&&FS47PlacesLocalCircleOnSheet(B,Now,Checked(B))&&!Followed(B)&&Off<Cr*(1.+SpotReach))
   {
    B.bVisited=true;
    if(B.VisitAt<0)B.VisitAt=Now; // PHOTO-LOOP-20261122: the trip into it starts; judged when it is over (below)
-   if(M->UI)M->UI->Toast(TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."),5);
+   if(M->UI)M->UI->Toast(Off<Cr?TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."):TEXT("BEARING SLIP / The spotlight reaches into the circle on your map. Look around here."),5);
    UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: the player is inside its circle at %.0f %.0f"),B.Day,Px,Pz);
    M->RequestAutosave();
    // PLAYTEST-20261115: a wide circle (no branch mended, or one) starts the one search that may end in WideThought
    // R9A-20261117: or, toward a place not found or heard of, in the plotter's guess on the map (WideSays): once per slip, as this is
    if(B.RingR>=WideRing&&B.bTo&&WideSays(Def(B.Target)&&!AtSaro(B.Target)&&!bHasFound(B.Target)&&!HeardOf.Contains(B.Target),bWideSaid)!=0){WideKey=WideKeyOf(B);WideIn=WideSearch;}
   }
+ }
  // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): a trip into a circle is over once the player is back at SARO, its window has gone by
  // or its slip has gone cold (TripOver); then it is set against what came back (JudgeTrip): a miss, or a find that clears them.
  {
@@ -1006,7 +1022,8 @@ void FS47Places::StepSlips(double Dt)
  else
  {
   const FBearing& B=Fixes[WideFix];const FVector2D P(Px,Pz);
-  if(!B.bRing||FVector2D::Distance(P,FVector2D(B.RingX,B.RingZ))>=B.RingR||FVector2D::Distance(P,FVector2D(B.ToX,B.ToZ))<WideNear)WideKey.Reset();
+  double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr); // GEAR-EDGE-20261124: the circle as it is drawn
+  if(!B.bRing||FVector2D::Distance(P,FVector2D(Cx,Cz))>=Cr||FVector2D::Distance(P,FVector2D(B.ToX,B.ToZ))<WideNear)WideKey.Reset();
   else if((WideIn-=.5)<=0)
   {
    WideKey.Reset();
@@ -1486,7 +1503,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   for(const int32 I:Kept)
   {
    const FBearing& B=Fixes[I];
-   S47FieldMap::FSlipCircle Ring;Ring.X=B.RingX;Ring.Z=B.RingZ;Ring.R=B.RingR;Ring.Where=SlipWhere(B);Ring.Fade=.3f;
+   S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Where=SlipWhere(B);Ring.Fade=.3f; // GEAR-EDGE-20261124
    Ring.Label=FString::Printf(TEXT("Day %d slip"),B.Day);if(B.Clock>=0)Ring.Label+=TEXT(", ")+SlipClock(B.Clock);
    S47FieldMap::AddSlipCircle(View,Ring);
   }
@@ -1508,7 +1525,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   {
    if(B.bRing)
    {
-    S47FieldMap::FSlipCircle Ring;Ring.X=B.RingX;Ring.Z=B.RingZ;Ring.R=B.RingR;Ring.Label=S.Label+TEXT(", followed up");Ring.Where=SlipWhere(B);Ring.Fade=.3f;Ring.bChecked=true;
+    S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Label=S.Label+TEXT(", followed up");Ring.Where=SlipWhere(B);Ring.Fade=.3f;Ring.bChecked=true;
     S47FieldMap::AddSlipCircle(View,Ring);
    }
    // FIRSTHOUR-20261122: the noon line stays drawn while the first night's burst lies along it (its B1 wedge inside this one)
@@ -1521,7 +1538,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   // D45-20261110: the slip's circle on the sheet, with the wedge's own label, ticked once stood in (or its place found)
   if(!B.bCar&&B.bRing)
   {
-   S47FieldMap::FSlipCircle Ring;Ring.X=B.RingX;Ring.Z=B.RingZ;Ring.R=B.RingR;Ring.Label=S.Label;Ring.Where=SlipWhere(B);Ring.Fade=S.Fade;
+   S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Label=S.Label;Ring.Where=SlipWhere(B);Ring.Fade=S.Fade; // GEAR-EDGE-20261124
    Ring.bChecked=Checked(B);
    S47FieldMap::AddSlipCircle(View,Ring);
   }

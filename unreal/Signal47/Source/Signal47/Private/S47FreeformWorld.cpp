@@ -1216,7 +1216,7 @@ bool FS47FreeformWorld::CargoUse()
    // ECON-FOLLOW-20261122 (S47EconFollow.h): the winch on the bumper first, once bought (s47.econ.FollowWinch)
    if(Care->CanWinch())R.Add(S47Kit::Button(FString::Printf(TEXT("Run the winch: the cable to a fence post or a rock / about %.0f minutes"),S47EconFollow::WinchMinutes),[this]{M->Freeform->Care->WinchOut();M->UI->Close();},true));
    if(Care->Stuck())R.Add(S47Kit::Button(FString::Printf(TEXT("Dig it out with the spade / about %.0f minutes"),Care->DigTime()),[this]{M->Freeform->Care->DigOut();M->UI->Close();},true));
-   if(Care->Flat())R.Add(S47Kit::Button(FString::Printf(TEXT("Jack it up and change the wheel / about %.0f minutes"),FS47TruckCare::WheelMinutes),[this]{M->Freeform->Care->ChangeWheel();M->UI->Close();},true,InventoryCount(TEXT("spare"))>0,FString(TEXT("No spare wheel in stock: the CALICHE store sells one, or call the tow."))));
+   if(Care->Flat())R.Add(S47Kit::Button(FString::Printf(TEXT("Jack it up and change the wheel / about %.0f minutes"),Care->WheelTime()),[this]{M->Freeform->Care->ChangeWheel();M->UI->Close();},true,InventoryCount(TEXT("spare"))>0,FString(TEXT("No spare wheel in stock: the CALICHE store sells one, or call the tow."))));
    if(Care->Water()<1)R.Add(S47Kit::Button(TEXT("Fill the radiator from a can"),[this]{M->Freeform->Care->TopUp();M->UI->Close();},Care->Hot(),InventoryCount(TEXT("water"))>0,FString(TEXT("No can of radiator water in stock: the CALICHE store sells them."))));
   }
   // What the county will charge and how long it will be, by how far out and the hour (RoadsideAssist charges the same).
