@@ -47,8 +47,10 @@ public:
 	void Step(double Dt);
 
 	// ---------- saving (main.ts) ----------
-	void RequestAutosave(bool bMilestone);
+	// AUTOSAVE-GAP-20261124: Why names a milestone for the save's log line (empty: "checkpoint" for a milestone, "routine" otherwise)
+	void RequestAutosave(bool bMilestone, const FString& Why = FString());
 	void FlushAutosave();
+	void FlushPendingAutosave(const TCHAR* Why); // AUTOSAVE-GAP-20261124: a request still waiting out s47.save.MinGap is written now (pause)
 	bool AutosaveNow(FString* OutError = nullptr);
 	TOptional<FS47SaveMeta> WriteSave(const FString& Kind, int32 Slot, FString& OutError);
 	FString SaveBlock() const;                 // why the game cannot be saved now; empty when it can
@@ -137,6 +139,20 @@ public:
 
 private:
 	bool bPendingFreshThumb = false, bReuseThumb = false;
+	// AUTOSAVE-GAP-20261124 (s47.save.MinGap): when the waiting request began, its first milestone (-1: none), how many requests and
+	// which milestones it holds; what the play state was at the last save (its changes are milestones: pay or purchase, a card registered,
+	// a repair, a new day or a rest, coming back into SARO); how the last save's picture was got (for the log line)
+	double PendingSince = -1, MilestoneSince = -1;
+	int32 PendingRequests = 0;
+	TArray<FString> PendingWhy;
+	struct FMilestoneMark { const void* Session = nullptr; int32 Cash = 0, Loan = 0, Day = 0, Registered = 0, Repaired = 0; double Clock = 0; bool bInside = false; };
+	FMilestoneMark MilestoneMark;
+	FString LastThumbHow;
+	void MarkMilestone(const FString& Why, double Now);
+	void WatchMilestones(double Now);
+	FMilestoneMark MilestoneNow() const;
+	void WriteAutosave(const TCHAR* How);
+	void ClearPendingAutosave();
 	// SAVE-SAFETY-20261117: the last autosave failure said on screen, and when (the same one is not toasted again for 5 minutes)
 	FString AutoFailSaid;
 	double AutoFailSaidAt = -1e9;

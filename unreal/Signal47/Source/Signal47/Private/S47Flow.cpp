@@ -157,6 +157,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
 // quitting and a manual save are written at once as before. 0: every request at once (0.9.185). Automated runs keep 0 unless it is set
 // on their command line or console.
 static TAutoConsoleVariable<float> CVarAutosaveSpacing(TEXT("s47.save.AutosaveSpacing"), 10.f, TEXT("Routine autosaves: at most one every this many seconds after the last save written (the request waits, nothing is lost); milestones, departures, focus loss and quitting at once. 0: every request at once, as 0.9.185."), ECVF_Default);
+// AUTOSAVE-GAP-20261124 (Tom's play of 24 Nov: 0.9.203 autosaved every 10 real seconds at the receiver, each save a 70-290 ms hitch):
+// see AutosaveDue. 0: the old rule (s47.save.AutosaveSpacing alone). Automated runs keep 0 unless it is set on their command line.
+static TAutoConsoleVariable<float> CVarAutosaveMinGap(TEXT("s47.save.MinGap"), 90.f, TEXT("Routine autosaves: at most one every this many real seconds after the last save written (the request waits, nothing is lost); a milestone (checkpoint, pay or purchase, card registered, repair, new day or rest, back into SARO) is written about 4 s after it (one save for several), at least 15 s after the last; leaving SARO, focus loss, quitting and the pause at once. 0: the old rule (s47.save.AutosaveSpacing)."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarSaveThumbAsync(TEXT("s47.save.ThumbAsync"), 1, TEXT("1: an autosave never holds the frame for a new save picture while the player plays: it reuses the last one (the stored one for the first save after a load), and takes a new one at most every 5 minutes, only when nothing was touched for 2 s; a manual save takes a new one. 0: as 0.9.203 (a new picture for milestones and every save but a routine autosave within 120 s)."), ECVF_Default);
 // LAG-SAVETHUMB-20261123: the save on leaving the building took a new picture each time (a scene capture and a GPU readback: 109-529 ms
 // in the frame at the door). It now shares a picture taken in the last s47.save.DepartureThumbAge seconds (at most 120, as the routine
 // autosaves do); 0: a new picture every time, as 0.9.185.
@@ -291,6 +295,40 @@ namespace
 	{
 		const bool bSetForRun = (CVarAutosaveSpacing->GetFlags() & ECVF_SetByMask) >= ECVF_SetByCommandline;
 		return AutomatedRun() && !bSetForRun ? 0. : FMath::Max(0., double(CVarAutosaveSpacing.GetValueOnGameThread()));
+	}
+
+	// AUTOSAVE-GAP-20261124 (Tom's play of 24 Nov: an autosave every 10 real seconds at the receiver, each a hitch): routine requests come
+	// all the time in Freeform (the session's own one every 30 s, FS47FreeformSession::Step; every card step, panel, door, drawer...), so
+	// s47.save.AutosaveSpacing's 10 s was the cadence itself. Now a routine request waits s47.save.MinGap real seconds after the last save
+	// written; a milestone (a Story checkpoint, pay or a purchase, a card registered, a repair, a new day or a rest, coming back into SARO)
+	// is written MilestoneSettle seconds after it, so that what comes with it in the same few seconds is one save, but never sooner than
+	// MilestoneMinGap after the last save. Leaving SARO, losing the focus, quitting and a manual save write at once, as before (Force).
+	// Gap 0: the old rule (RoutineAutosaveDue with s47.save.AutosaveSpacing). Pure, for the self test.
+	constexpr double MilestoneSettle = 4., MilestoneMinGap = 15.;
+	bool AutosaveDue(double Now, double LastWritten, bool bPending, double MilestoneSince, double Gap, double OldSpacing, bool bForce)
+	{
+		if (!bPending) return false;
+		if (bForce) return true;
+		if (Gap <= 0.) return RoutineAutosaveDue(Now, LastWritten, OldSpacing, MilestoneSince >= 0.);
+		if (MilestoneSince >= 0. && Now - MilestoneSince >= MilestoneSettle && Now - LastWritten >= MilestoneMinGap) return true;
+		return Now - LastWritten >= Gap;
+	}
+	double AutosaveMinGap()
+	{
+		// as AutosaveSpacing: an automated run keeps the old rule unless the gap is set on its command line or console
+		const bool bSetForRun = (CVarAutosaveMinGap->GetFlags() & ECVF_SetByMask) >= ECVF_SetByCommandline;
+		return AutomatedRun() && !bSetForRun ? 0. : FMath::Max(0., double(CVarAutosaveMinGap.GetValueOnGameThread()));
+	}
+	// AUTOSAVE-GAP-20261124 (s47.save.ThumbAsync): whether a save takes a new picture (CaptureThumb: a scene capture and a GPU readback that
+	// holds the frame, 176-288 ms) or uses the last one. Off: as before (a routine autosave reuses one under 120 s old, everything else
+	// captures). On: a manual save, or the first with no picture at all, captures; any other save reuses, and captures only once the
+	// picture is ThumbEvery old and the player has not touched anything for ThumbQuiet seconds (the hitch where nobody plays).
+	constexpr double ThumbEvery = 300., ThumbQuiet = 2.;
+	bool ThumbCaptureNow(bool bAsync, bool bManual, bool bReuseAsked, bool bHave, double Age, double SinceInput)
+	{
+		if (!bAsync) return !(bReuseAsked && bHave && Age < 120.);
+		if (bManual || !bHave) return true;
+		return Age >= ThumbEvery && SinceInput >= ThumbQuiet;
 	}
 
 	// SAVE-SARO-20261108 / M7-E: a Freeform case that could be saved at all (not a developer run, not a contact, whose own words come
@@ -1258,6 +1296,7 @@ void US47Flow::StartGame(const FStart& O)
 	// the town's papers, motelTv (S47TownLayer)
 	if (M->TownLayer) M->TownLayer->Refile(O.State);
 	bRestoringNow = false;
+	MilestoneMark = MilestoneNow(); // AUTOSAVE-GAP-20261124: what was loaded is no milestone
 	Restoring.Reset();
 	// roadside.reset is in TownLayer::Refile; the CB is its own port.
 	M->ResetRadio(M->Story ? M->Story->Clock() : 0);
@@ -1442,7 +1481,7 @@ void US47Flow::LeavePlay()
 	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
 	if (M->World) M->World->Enter(TEXT("saro")); else if (M->Web) M->Web->Enter(TEXT("saro"));
-	bPendingAuto = false;
+	ClearPendingAutosave();
 }
 
 void US47Flow::ToTitle()
@@ -1476,7 +1515,7 @@ void US47Flow::ToTitle()
 	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
 	if (M->World) M->World->Enter(TEXT("saro")); else if (M->Web) M->Web->Enter(TEXT("saro"));
-	bPendingAuto = false;
+	ClearPendingAutosave();
 	M->UI->Fade(false);
 	ShowTitle();
 }
@@ -1495,6 +1534,8 @@ void US47Flow::StopNarration(const void* Except)
 void US47Flow::OpenPause()
 {
 	if (M->bPausedByMenu) return;
+	// AUTOSAVE-GAP-20261124: what waits out s47.save.MinGap is written as the game stops (the old rule never left one waiting)
+	if (AutosaveMinGap() > 0) FlushPendingAutosave(TEXT("pause"));
 	// readAloud, earlDialogue, narrator and npcDialogue stop
 	M->UI->StopSpeech();
 	M->bPausedByMenu = true;
@@ -2074,7 +2115,7 @@ bool US47Flow::FileDeparture(bool bLastChance)
 	// The case's own autosave slots, never a manual one. A slot of its own (a new generation, as a chapter's), and the next routine
 	// autosave starts another, so the moment of leaving is kept until the slots have turned round.
 	Saves.NewGeneration(CaseId);
-	bPendingAuto = false;
+	ClearPendingAutosave(); // AUTOSAVE-GAP-20261124: it stands in for what waited
 	FString Err;
 	// LAG-SAVETHUMB-20261123: a save picture taken in the last s47.save.DepartureThumbAge seconds serves, not a new capture at the door
 	const float ThumbAge = FMath::Min(CVarDepartureThumbAge.GetValueOnGameThread(), 120.f);
@@ -2119,27 +2160,93 @@ FString US47Flow::SaveBlock() const
 	return GameSaveBlock();
 }
 
-void US47Flow::RequestAutosave(bool bMilestone)
+void US47Flow::RequestAutosave(bool bMilestone, const FString& Why)
 {
 	// Progress asks for an autosave; it is written after the next frame, once the game may be saved.
 	if (!CaseId || M->Mode != EMode::Play || bRestoringNow) return;
+	const double Now = FPlatformTime::Seconds();
 	if (bMilestone) { Saves.NewGeneration(CaseId); bPendingFreshThumb = true; }
-	bPendingAuto = true;
+	if (!bPendingAuto) PendingSince = Now;
+	bPendingAuto = true; ++PendingRequests;
+	if (bMilestone) MarkMilestone(Why.IsEmpty() ? FString(TEXT("checkpoint")) : Why, Now);
+}
+
+void US47Flow::MarkMilestone(const FString& Why, double Now)
+{
+	// AUTOSAVE-GAP-20261124: a milestone joins the waiting request (no new save generation: only a Story checkpoint asks for that)
+	if (!bPendingAuto) { PendingSince = Now; bPendingAuto = true; }
+	if (MilestoneSince < 0) MilestoneSince = Now;
+	PendingWhy.AddUnique(Why);
+}
+
+US47Flow::FMilestoneMark US47Flow::MilestoneNow() const
+{
+	FMilestoneMark K;
+	if (!M || !M->IsFreeform() || !M->Freeform) return K;
+	const FS47FreeformSession& F = *M->Freeform;
+	K.Session = &F;
+	K.Cash = F.Budget(); K.Loan = F.Debt(); K.Day = F.Day(); K.Clock = F.Clock();
+	for (const FS47FreeformSession::FJob& J : F.Jobs()) if (J.Stage >= FS47FreeformSession::EJobStage::Registered) ++K.Registered;
+	if (F.Field) K.Repaired = F.Field->RepairedDishes().Num();
+	K.bInside = S47SaroSave::InStation(M);
+	return K;
+}
+
+void US47Flow::WatchMilestones(double Now)
+{
+	// AUTOSAVE-GAP-20261124: what must not wait out the gap, from the play state itself (no call site has to say it); a new session
+	// (a start, a Continue, a load) or a frame that cannot be saved only takes the state as it is
+	const FMilestoneMark K = MilestoneNow();
+	FMilestoneMark& W = MilestoneMark;
+	if (!K.Session || K.Session != W.Session || !CaseId || M->Mode != EMode::Play || bRestoringNow || bStarting) { W = K; return; }
+	if (K.Cash != W.Cash || K.Loan != W.Loan) MarkMilestone(K.Cash > W.Cash || K.Loan < W.Loan ? TEXT("paid") : TEXT("purchase"), Now);
+	if (K.Registered > W.Registered) MarkMilestone(TEXT("job registered"), Now);
+	if (K.Repaired > W.Repaired) MarkMilestone(TEXT("repair completed"), Now);
+	if (K.Day != W.Day) MarkMilestone(TEXT("new day"), Now);
+	else if (K.Clock - W.Clock > 600.) MarkMilestone(TEXT("rest"), Now); // the play log's REST: the clock past ten minutes in one frame
+	if (K.bInside && !W.bInside) MarkMilestone(TEXT("back in SARO"), Now);
+	W = K;
+}
+
+void US47Flow::ClearPendingAutosave()
+{
+	bPendingAuto = false; PendingSince = MilestoneSince = -1; PendingRequests = 0; PendingWhy.Reset();
+}
+
+void US47Flow::WriteAutosave(const TCHAR* How)
+{
+	// the waiting request, written: one log line with why, how long since the last save and how its picture was got
+	const double Before = GLastSaveWrittenAt;
+	FString Why = PendingWhy.IsEmpty() ? FString(TEXT("routine")) : FString::Join(PendingWhy, TEXT(", "));
+	if (How && *How) Why = FString(How) + TEXT(": ") + Why;
+	const int32 Requests = PendingRequests;
+	ClearPendingAutosave();
+	// Rendering a save's picture stops the game for about 60 ms, and Freeform autosaves at least every
+	// 30 seconds. Routine autosaves share a recent picture; milestones and every other save take a new one.
+	bReuseThumb = !bPendingFreshThumb; bPendingFreshThumb = false;
+	FString Err;
+	const TOptional<FS47SaveMeta> Meta = WriteSave(TEXT("auto"), -1, Err);
+	bReuseThumb = false;
+	if (!Meta.IsSet()) { AutosaveFailed(Err); return; }
+	UE_LOG(LogS47Flow, Display, TEXT("S47: autosave %s (reason: %s; %d request%s; %s since last; thumb %s)"), *Meta->Id, *Why, Requests, Requests == 1 ? TEXT("") : TEXT("s"),
+		Before < -1e8 ? TEXT("first") : *FString::Printf(TEXT("%.0f s"), GLastSaveWrittenAt - Before), *LastThumbHow);
 }
 
 void US47Flow::FlushAutosave()
 {
 	// M7-E: in Freeform away from SARO it is not written, and stays asked for until the player is back inside
-	// LAG-AUTOSAVE-20261123: a routine one also waits, still asked for, until s47.save.AutosaveSpacing after the last save written
-	if (!bPendingAuto || !RoutineAutosaveDue(FPlatformTime::Seconds(), GLastSaveWrittenAt, AutosaveSpacing(), bPendingFreshThumb) || !ManualSaveBlock().IsEmpty()) return;
-	bPendingAuto = false;
-	// Rendering a save's picture stops the game for about 60 ms, and Freeform autosaves at least every
-	// 30 seconds. Routine autosaves share a recent picture; milestones and every other save take a new one.
-	bReuseThumb = !bPendingFreshThumb; bPendingFreshThumb = false;
-	FString Err;
-	const bool bSaved = WriteSave(TEXT("auto"), -1, Err).IsSet();
-	bReuseThumb = false;
-	if (!bSaved) AutosaveFailed(Err);
+	// LAG-AUTOSAVE-20261123 / AUTOSAVE-GAP-20261124: a request waits out the gap after the last save written (AutosaveDue)
+	const double Now = FPlatformTime::Seconds(), Gap = AutosaveMinGap();
+	if (Gap > 0) WatchMilestones(Now); else MilestoneMark = FMilestoneMark();
+	if (!AutosaveDue(Now, GLastSaveWrittenAt, bPendingAuto, Gap > 0 ? MilestoneSince : (bPendingFreshThumb ? Now : -1.), Gap, AutosaveSpacing(), false) || !ManualSaveBlock().IsEmpty()) return;
+	WriteAutosave(nullptr);
+}
+
+void US47Flow::FlushPendingAutosave(const TCHAR* Why)
+{
+	// AUTOSAVE-GAP-20261124: the pause (and anything else that stops play) writes what waits, where the station rule allows it
+	if (!bPendingAuto || !ManualSaveBlock().IsEmpty()) return;
+	WriteAutosave(Why);
 }
 
 void US47Flow::AutosaveFailed(const FString& Err)
@@ -2169,9 +2276,14 @@ bool US47Flow::AutosaveNow(FString* OutError)
 	// right now, before leaving
 	const FString Block = SaveBlock();
 	if (!Block.IsEmpty()) { if (OutError) *OutError = Block; return false; }
-	bPendingAuto = false;
+	const double Before = GLastSaveWrittenAt;
+	const FString Why = PendingWhy.IsEmpty() ? FString(TEXT("now")) : TEXT("now, with ") + FString::Join(PendingWhy, TEXT(", "));
+	ClearPendingAutosave();
 	FString Err;
-	const bool bSaved = WriteSave(TEXT("auto"), -1, Err).IsSet();
+	const TOptional<FS47SaveMeta> Meta = WriteSave(TEXT("auto"), -1, Err);
+	const bool bSaved = Meta.IsSet();
+	if (bSaved) UE_LOG(LogS47Flow, Display, TEXT("S47: autosave %s (reason: %s; %s since last; thumb %s)"), *Meta->Id, *Why,
+		Before < -1e8 ? TEXT("first") : *FString::Printf(TEXT("%.0f s"), GLastSaveWrittenAt - Before), *LastThumbHow);
 	if (OutError) *OutError = Err;
 	else if (!bSaved) AutosaveFailed(Err);
 	return bSaved;
@@ -2283,8 +2395,16 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	// the picture without what stands over you on waking (story/abduction.ts)
 	const bool bOver = M->Away && M->Away->HideOver(true);
 	const double ThumbNow = FPlatformTime::Seconds();
-	if (bReuseThumb && !LastThumb.IsEmpty() && LastThumbCase == CaseId && ThumbNow - LastThumbAt < 120) Card.Thumb = LastThumb;
-	else { Card.Thumb = CaptureThumb(); LastThumb = Card.Thumb; LastThumbCase = CaseId; LastThumbAt = ThumbNow; }
+	// AUTOSAVE-GAP-20261124 (s47.save.ThumbAsync, ThumbCaptureNow): the first save after a load may use the picture stored with the last save
+	const bool bThumbAsync = CVarSaveThumbAsync.GetValueOnGameThread() != 0, bManualSave = Kind == TEXT("manual");
+	bool bStored = false;
+	if (bThumbAsync && !bManualSave && (LastThumb.IsEmpty() || LastThumbCase != CaseId))
+		if (const TOptional<FS47SaveMeta> Had = Saves.Latest(CaseId); Had && !Had->Thumb.IsEmpty()) { LastThumb = Had->Thumb; LastThumbCase = CaseId; LastThumbAt = ThumbNow; bStored = true; }
+	const bool bHaveThumb = !LastThumb.IsEmpty() && LastThumbCase == CaseId;
+	const double SinceInput = FSlateApplication::IsInitialized() ? ThumbNow - FSlateApplication::Get().GetLastUserInteractionTime() : 1e9;
+	if (!ThumbCaptureNow(bThumbAsync, bManualSave, bReuseThumb, bHaveThumb, ThumbNow - LastThumbAt, SinceInput))
+	{ Card.Thumb = LastThumb; LastThumbHow = bStored ? TEXT("stored") : FString::Printf(TEXT("reused, %.0f s old"), ThumbNow - LastThumbAt); }
+	else { Card.Thumb = CaptureThumb(); LastThumb = Card.Thumb; LastThumbCase = CaseId; LastThumbAt = ThumbNow; LastThumbHow = TEXT("new"); }
 	if (bOver) M->Away->HideOver(false);
 	TOptional<FS47SaveMeta> Meta = Saves.Save(CaseId, Kind, Slot, State, Card, OutError);
 	if (Meta.IsSet()) GLastSaveWrittenAt = FPlatformTime::Seconds(); // LAG-AUTOSAVE-20261123
@@ -3359,6 +3479,44 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 		int32 Writes = 0; double Last = -1e9;
 		for (const double T : { 837., 837.2, 837.5, 837.9, 838.1, 838.4 }) if (RoutineAutosaveDue(T, Last, 10., false)) { ++Writes; Last = T; }
 		Check(TEXT("six routine requests in 1.4 s are one write"), Writes == 1);
+	}
+	// AUTOSAVE-GAP-20261124: the policy as a stream of requests, one frame each 0.1 s (Sim: when each save is written; a milestone at the
+	// times in Ms, routine requests every Every seconds from 0 until Until, a quit at Quit)
+	{
+		const auto Sim = [](double Gap, double Every, double Until, TArray<double> Ms, double Quit, double End)
+		{
+			TArray<double> Saves; double Last = -1e9, MSince = -1; bool bPending = false;
+			double NextReq = 0;
+			for (int32 I = 0; I <= int32(End * 10); ++I)
+			{
+				const double T = I / 10.;
+				if (Every > 0 && T <= Until && T + 1e-6 >= NextReq) { bPending = true; NextReq += Every; }
+				for (const double Mt : Ms) if (FMath::Abs(T - Mt) < .05) { bPending = true; if (MSince < 0) MSince = T; }
+				const bool bForce = Quit >= 0 && FMath::Abs(T - Quit) < .05;
+				if (AutosaveDue(T, Last, bPending, Gap > 0 ? MSince : (MSince >= 0 ? T : -1.), Gap, 10., bForce)) { Saves.Add(T); Last = T; bPending = false; MSince = -1; }
+			}
+			return Saves;
+		};
+		const TArray<double> Routine = Sim(90., 10., 600., {}, -1., 600.);
+		bool bSpaced = Routine.Num() == 7;
+		for (int32 I = 1; I < Routine.Num(); ++I) bSpaced &= FMath::IsNearlyEqual(Routine[I] - Routine[I - 1], 90., .15);
+		Check(TEXT("routine requests every 10 s give saves 90 s apart (gap 90)"), bSpaced);
+		const TArray<double> One = Sim(90., 0., 0., { 200. }, -1., 260.);
+		Check(TEXT("a milestone is written within its 4 s settle, not after the gap"), One.Num() == 1 && One[0] >= 200. && One[0] <= 204.2);
+		const TArray<double> Two = Sim(90., 0., 0., { 200., 203. }, -1., 260.);
+		Check(TEXT("two milestones 3 s apart are one save"), Two.Num() == 1 && Two[0] <= 204.2);
+		const TArray<double> Burst = Sim(90., 0., 0., { 10., 20., 30., 40. }, -1., 100.);
+		Check(TEXT("milestones never come closer than 15 s"), Burst.Num() >= 2 && [&] { for (int32 I = 1; I < Burst.Num(); ++I) if (Burst[I] - Burst[I - 1] < 14.9) return false; return true; }());
+		const TArray<double> Quit = Sim(90., 10., 600., {}, 125., 130.);
+		Check(TEXT("quitting writes the waiting request at once"), Quit.Num() == 3 && FMath::IsNearlyEqual(Quit.Last(), 125., .15));
+		const TArray<double> Old = Sim(0., 10., 100., {}, -1., 100.);
+		Check(TEXT("s47.save.MinGap 0 keeps the old spacing (a save each 10 s request)"), Old.Num() == 11);
+		Check(TEXT("nothing asked, nothing written; a forced write still needs a request"), !AutosaveDue(500., 0., false, -1., 90., 10., true));
+		// the save picture: off as before; on, a routine or milestone save never captures while the player plays
+		Check(TEXT("ThumbAsync 0 keeps the old picture rule"), !ThumbCaptureNow(false, false, true, true, 60., 0.) && ThumbCaptureNow(false, false, false, true, 60., 0.) && ThumbCaptureNow(false, false, true, true, 130., 0.));
+		Check(TEXT("ThumbAsync 1: a milestone reuses, a 5-minute-old picture waits for 2 s without input, manual and first saves capture"),
+			!ThumbCaptureNow(true, false, false, true, 60., 10.) && !ThumbCaptureNow(true, false, true, true, 400., .5) && ThumbCaptureNow(true, false, true, true, 400., 3.)
+			&& ThumbCaptureNow(true, true, false, true, 1., 0.) && ThumbCaptureNow(true, false, true, false, 0., 0.));
 	}
 	return bOk;
 }
