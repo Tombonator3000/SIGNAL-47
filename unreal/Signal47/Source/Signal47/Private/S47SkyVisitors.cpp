@@ -784,6 +784,13 @@ bool FS47SkyVisitors::DevEyesAway()
  ClearPreview();DevFormationStop();
  return StartEyesAway(true);
 }
+bool FS47SkyVisitors::DevEyesAwayLeave()
+{
+ if(!DevEyesAway())return false;
+ // past its fade-in, three seconds before the end's climb
+ Away.Age=FMath::Max(4.,S47AlienAgenda::EyesAwaySeconds-4.-3.);
+ return true;
+}
 bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
 {
  auto* Session=M?M->Freeform.Get():nullptr;

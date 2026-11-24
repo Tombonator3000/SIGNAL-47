@@ -378,6 +378,12 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   const bool bOn=M&&M->SkyVisitors&&M->SkyVisitors->DevEyesAway();
   Tell(bOn,bOn?FString(TEXT("A low light sweeps over the land nearby for two and a half minutes, slow at each turn. It flees at 7 m. Nothing is kept.")):FString(TEXT("Only out of doors or at the wheel in Freeform.")));
  });
+ // ORB-FLASH-20261124: the climb out, its whoosh, the boom and the flash, at once, for pictures (FS47SkyVisitors::DevEyesAwayLeave)
+ E.AddFreeform(Orbs,TEXT("Going up now, with its bang and flash"),TEXT("now, where you are: one low light at the nearest place in sight climbs straight up in 3 s, then the whoosh, the boom and the flash in the sky"),[this]
+ {
+  const bool bOn=M&&M->SkyVisitors&&M->SkyVisitors->DevEyesAwayLeave();
+  Tell(bOn,bOn?FString(TEXT("A low light over the land nearby goes straight up in three seconds; the boom and the flash come a second or two after it is gone. Nothing is kept.")):FString(TEXT("Only out of doors or at the wheel in Freeform.")));
+ });
 }
 
 void FS47DevFreeform::StartRoomLight()
