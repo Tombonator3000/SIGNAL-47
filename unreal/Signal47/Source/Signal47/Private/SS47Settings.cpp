@@ -8,6 +8,7 @@
 #include "S47Keys.h"
 #include "S47Gamepad.h"
 #include "S47HudGauges.h"
+#include "S47AimDot.h"
 #include "S47Picture.h"
 #include "S47Pointer.h"
 #include "S47Theme.h"
@@ -321,6 +322,11 @@ void SS47Settings::BuildRows()
 				[P](int32 I) { const float V = FMath::Clamp(I, 0, 5) / 100.f; if (FMath::IsNearlyEqual(P->ScreenEdge, V)) return; P->ScreenEdge = V; P->OnScreenEdge(V); }, 0,
 				[] { return FString(TEXT("Screen edge")); },
 				Says(TEXT("Moves the clock, the task card, the prompts, the captions and the gauges in from the edges of the screen. On a computer screen leave it at 0 %. On a TV that cuts off the edges of the picture, try 3 to 5 %.")));
+		// AIM-DOT-20261124: the aim point at the middle of the screen (s47.hud.AimDot; S47AimDot.h), kept in GameUserSettings.ini
+		AddChoice(TEXT("Aim point"), { TEXT("ON"), TEXT("OFF") }, [] { return S47AimDot::Mode() > 0 ? 0 : 1; },
+			[](int32 I) { const bool bOn = I == 0; if ((S47AimDot::Mode() > 0) == bOn) return; S47AimDot::SetOn(bOn); }, 0,
+			Says(TEXT("Aim point")),
+			Says(TEXT("A small dot in the middle of the screen, where you look and where Use and a click land. It opens to a ring on something you can use, on foot and in the truck. Off: the plain ring as before, and none in the truck.")));
 		break;
 	}
 	case 2: // SOUND

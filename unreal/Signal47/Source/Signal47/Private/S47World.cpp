@@ -2167,6 +2167,13 @@ bool US47World::CbAimed() const
 	return T->CbHit(LastView.Eye, Q.RotateVector(FVector(0, 0, -1)), 1.6);
 }
 
+bool US47World::CabAimReady() const
+{
+	if (!M || !bDriving || (M->Story && M->Story->IsCinematic())) return false;
+	if (Trouble.WantsKey() && !(CabHeld && CabHeld())) return false; // (the prompt's bKey: Use turns the key wherever one looks)
+	return (OnRadio && RadioAimed()) || IgnitionAimed() || CbAimed();
+}
+
 bool US47World::EngineOn() const
 {
 	const FLegRec* L = Leg.IsEmpty() ? nullptr : Legs.Find(Leg);
