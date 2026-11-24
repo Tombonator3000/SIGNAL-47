@@ -3,6 +3,7 @@
 #include "S47Taken.h"
 #include "S47NightRhythm.h"
 #include "S47AlienProfile.h"
+#include "S47EventPlaces.h"
 
 // ALIEN-AGENDA-20261124: see the header. Pure but the two switches, the night now and the answer's window.
 namespace S47AlienAgendaLocal
@@ -138,6 +139,62 @@ bool S47AlienAgenda::EyesKeep(int32 Seed,int32 Night)
 }
 bool S47AlienAgenda::EyesAtMended(int32 Night,float Roll){return On()&&Night>0&&Phase(Night)==ES47AgendaPhase::Listener&&Roll<EyesMendedShare;}
 double S47AlienAgenda::EyesSeen(int32 Night){return On()&&Night>0&&!CrewAway(Night)?EyesSeenPoints:0.;}
+bool S47AlienAgenda::EyesAwayNight(int32 Seed,int32 Night)
+{
+ if(!On()||Night<=1||CrewAway(Night))return false;
+ return FS47NightRhythm::Roll(Seed,Night,0x45594157u)<PullWith(ES47AgendaPull::EyesAway,Night,AfterThirty()); // "EYAW"
+}
+bool S47AlienAgenda::EyesAwayDue(int32 Seed,int32 Night,int32 ShownNight,int32 OwedNight)
+{
+ if(!On()||Night<=0||ShownNight==Night||CrewAway(Night))return false;
+ return OwedNight==Night||EyesAwayNight(Seed,Night);
+}
+bool S47AlienAgenda::EyesAwayFits(const FS47EventPlace& P)
+{
+ if(P.HasAny(ES47PlaceTrait::Indoors|ES47PlaceTrait::Saro|ES47PlaceTrait::Array))return false;
+ return P.HasAny(ES47PlaceTrait::Open|ES47PlaceTrait::Lot|ES47PlaceTrait::Farm|ES47PlaceTrait::Wash|ES47PlaceTrait::Road);
+}
+bool S47AlienAgenda::EyesAwayPick(const TArray<FS47EventPlace>& All,ETrail T,int32 Seed,int32 Night,const FVector2D* Player,bool bOnFoot,FVector2D& OutAt,FString& OutId)
+{
+ const FVector2D Trail=TrailAt(T);
+ const double Ring=EyesAwayRingM[int32(PhaseWith(Night,AfterThirty()))];
+ const auto Seen=[&](const FVector2D& At)
+ {
+  if(!Player)return true;
+  const double D=FVector2D::Distance(*Player,At);
+  return D>=EyesAwaySeeMinM&&D<=(bOnFoot?EyesAwayFootMaxM:EyesAwaySeeMaxM);
+ };
+ TArray<TPair<FVector2D,FString>,TInlineAllocator<32>> Can;
+ if(Seen(Trail))Can.Emplace(Trail,FString(TEXT("trail:"))+TrailName(T));
+ for(const FS47EventPlace& P:All)
+ {
+  const FVector2D At(P.X,P.Z);
+  if(!EyesAwayFits(P)||FVector2D::Distance(At,Trail)>Ring||!Seen(At))continue;
+  Can.Emplace(At,P.Id);
+ }
+ if(Can.IsEmpty())return false;
+ const int32 I=FMath::Min(Can.Num()-1,int32(FS47NightRhythm::Roll(Seed,Night,0x45595049u)*float(Can.Num()))); // "EYPI"
+ OutAt=Can[I].Key;OutId=Can[I].Value;
+ return true;
+}
+FVector S47AlienAgenda::EyesAwayAt(const FVector2D& Anchor,double Heading,double Age)
+{
+ const double A=FMath::Max(0.,FMath::IsFinite(Age)?Age:0.);
+ const int32 Leg=int32(A/EyesAwayLegSeconds);
+ const double T=FMath::Fmod(A,EyesAwayLegSeconds)/EyesAwayLegSeconds;
+ const double Ease=T*T*(3.-2.*T); // slow through each turn
+ const double Along=(Leg%2==0?-1.+2.*Ease:1.-2.*Ease)*EyesAwaySweepM;
+ const double Lane=(double(FMath::Min(Leg,4))-2.)*EyesAwayLaneM;
+ const FVector2D Dir(FMath::Cos(Heading),FMath::Sin(Heading)),Side(-Dir.Y,Dir.X);
+ const FVector2D P=Anchor+Dir*Along+Side*(Lane+.6*FMath::Sin(A*1.3));
+ const double Up=EyesAwayUpM+.5*FMath::Sin(A*1.7)+.15*FMath::Sin(A*7.3); // the hover's small corrections
+ return FVector(P.X,P.Y,Up);
+}
+double S47AlienAgenda::EyesAwayLevel(double Age)
+{
+ if(!FMath::IsFinite(Age)||Age<0)return 0.;
+ return FMath::Min(FMath::Clamp(Age/3.,0.,1.),FMath::Clamp((EyesAwaySeconds-Age)/4.,0.,1.));
+}
 double S47AlienAgenda::CrabLowShare(double Base,int32 Night)
 {
  if(!On()||Night<=0)return Base;
@@ -272,7 +329,7 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
   bool B=W(P::Survey,ES47AgendaPull::Errand)>1&&W(P::Survey,ES47AgendaPull::Peek)>1&&W(P::Survey,ES47AgendaPull::Touch)>1&&W(P::Survey,ES47AgendaPull::FarLight)>1;
   B&=W(P::Sample,ES47AgendaPull::Animal)>1&&W(P::Sample,ES47AgendaPull::Missing)>1&&W(P::Listener,ES47AgendaPull::Signal)>1&&W(P::Listener,ES47AgendaPull::AtSaro)>1;
   B&=W(P::Retrieve,ES47AgendaPull::Retrieve)>1&&W(P::Gone,ES47AgendaPull::Errand)==0&&W(P::Gone,ES47AgendaPull::Peek)==0&&W(P::Gone,ES47AgendaPull::AtSaro)==0&&W(P::Gone,ES47AgendaPull::Retrieve)==0;
-  for(int32 Ph=0;Ph<int32(P::Gone);++Ph)for(int32 Pl=0;Pl<int32(ES47AgendaPull::Num);++Pl)B&=Pulls[Ph][Pl]>=.5f&&Pulls[Ph][Pl]<=2.f;
+  for(int32 Ph=0;Ph<int32(P::Gone);++Ph)for(int32 Pl=0;Pl<int32(ES47AgendaPull::Num);++Pl)if(Pl!=int32(ES47AgendaPull::EyesAway))B&=Pulls[Ph][Pl]>=.5f&&Pulls[Ph][Pl]<=2.f; // (EyesAway is a night's chance, not a weight)
   Check(B,TEXT("the table: survey the errand, peeks, touched things and far lights; sample the animals and the missing; listener the signal and SARO; retrieve the blackout and landings; gone none of the crew's own; nothing under a half or over two before night 30"));
  }
  // 3 the switch off: every weight 1, every night, every id
@@ -334,6 +391,40 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
   {const FTestHold H(0,1);bool All=true;for(int32 N=1;N<=40;++N)All&=EyesKeep(7,N);B&=All&&!EyesAtMended(17,.1f)&&EyesSeen(9)==0.;}
   B&=Kept[0]==Seeds*7&&Kept[1]<Seeds*7&&Kept[1]>Seeds*7/2&&Kept[2]==0&&Kept[3]==Seeds*7;
   Check(B,FString::Printf(TEXT("the low lights are the crew's eyes, no cryptid: every visit in survey (%d of %d), fewer in sample (%d), none on nights 31-35 (%d), back in full from night 36 (%d); in listener mostly at the dish mended last; seen by them the attention a little up; nothing with the switch off"),Kept[0],Seeds*7,Kept[1],Kept[2],Kept[3]));
+ }
+ // 6f AGENDA2-EYES-AWAY-20261124: one seen out on the land now and then, nearer the trail's place week by week, never two a night
+ {
+  const auto A=[](P Ph){return Pulls[int32(Ph)][int32(ES47AgendaPull::EyesAway)];};
+  bool B=A(P::Survey)>A(P::Sample)&&A(P::Survey)>A(P::Listener)&&A(P::Survey)>A(P::Retrieve)&&A(P::Gone)==0.f&&A(P::Survey)<=.6f&&A(P::Retrieve)>=.25f;
+  int32 W1=0,Gap=0,Back=0,N1=0;
+  double MaxD[4]={},SumD[4]={};int32 Cnt[4]={};bool bRing=true,bSweep=true;
+  static const FS47EventPlaces Planned(nullptr);
+  {const FTestHold H(1,1);
+   for(int32 Sd=1;Sd<=300;++Sd)
+   {
+    for(int32 N=1;N<=7;++N){++N1;W1+=EyesAwayNight(Sd,N);}
+    for(int32 N=31;N<=35;++N)Gap+=EyesAwayNight(Sd,N)||EyesAwayDue(Sd,N,0,N);
+    for(int32 N=36;N<=42;++N)Back+=EyesAwayNight(Sd,N);
+    // never two a night: once shown, not due again that night, owed or drawn
+    B&=!EyesAwayDue(Sd,5,5,5)&&!EyesAwayDue(Sd,12,12,0)&&EyesAwayDue(Sd,12,0,12);
+   }
+   for(int32 Ti=0;Ti<int32(ETrail::Num);++Ti)for(int32 Sd=1;Sd<=60;++Sd)for(int32 N=1;N<=30;++N)
+   {
+    FVector2D At;FString Id;
+    if(!EyesAwayPick(Planned.All(),ETrail(Ti),Sd,N,nullptr,false,At,Id)){bRing=false;continue;}
+    const int32 Wk=FMath::Min(3,(N-1)/WeekNights);
+    const double D=FVector2D::Distance(At,TrailAt(ETrail(Ti)));
+    MaxD[Wk]=FMath::Max(MaxD[Wk],D);SumD[Wk]+=D;++Cnt[Wk];
+    bRing&=D<=EyesAwayRingM[Wk]+1.;
+   }
+   for(double Age=0;Age<EyesAwaySeconds;Age+=.5){const FVector Q=EyesAwayAt(FVector2D(0,0),.3,Age);bSweep&=FMath::Abs(Q.X)<=EyesAwaySweepM+3*EyesAwayLaneM&&FMath::Abs(Q.Y)<=EyesAwaySweepM+3*EyesAwayLaneM&&Q.Z>EyesAwayUpM-1&&Q.Z<EyesAwayUpM+1;}
+   bSweep&=FVector::Dist(EyesAwayAt(FVector2D(0,0),.3,0),EyesAwayAt(FVector2D(0,0),.3,EyesAwayLegSeconds))>EyesAwaySweepM*1.5&&EyesAwayLevel(1.)<1.&&EyesAwayLevel(60.)==1.&&EyesAwayLevel(EyesAwaySeconds+1.)==0.;}
+  {const FTestHold H(0,1);for(int32 N=1;N<=40;++N)B&=!EyesAwayNight(3,N)&&!EyesAwayDue(3,N,0,N);}
+  double Mean[4];for(int32 Wk=0;Wk<4;++Wk)Mean[Wk]=Cnt[Wk]?SumD[Wk]/double(Cnt[Wk]):0.;
+  const float Share=float(W1)/float(FMath::Max(1,N1));
+  B&=bRing&&bSweep&&Gap==0&&Back>0&&Share>.3f&&Share<.6f&&MaxD[1]<=MaxD[0]&&MaxD[2]<=MaxD[1]&&MaxD[3]<=MaxD[2]&&Mean[1]<=Mean[0]&&Mean[2]<=Mean[1]&&Mean[3]<=Mean[2];
+  Check(B,FString::Printf(TEXT("the eyes away: on %.0f%% of week one's nights (the most), none on 31-35, back from 36; never two a night; the place's distance to the trail's by week, at most %.0f, %.0f, %.0f, %.0f m (mean %.0f, %.0f, %.0f, %.0f), never growing; they sweep a line and turn"),
+   Share*100,MaxD[0],MaxD[1],MaxD[2],MaxD[3],Mean[0],Mean[1],Mean[2],Mean[3]));
  }
  // 6c AGENDA2-20261124: the gap is not thin: the cryptids' weight on nights 31-35 never under week four's floor, their scenarios more often
  {

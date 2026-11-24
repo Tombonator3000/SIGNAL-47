@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 enum class ES47Taker : uint8;
+struct FS47EventPlace;
 
 // ALIEN-AGENDA-20261124 (Tom, 24 November; Docs/Design/World/ALIEN_AGENDA.md). The crew's hidden agenda, for us only: the game never
 // says what anything is, where it comes from or what it wants, and nothing here writes a word the player reads. One phase a night that
@@ -40,10 +41,12 @@ enum class ES47AgendaPhase : uint8 { Survey, Sample, Listener, Retrieve, Gone, N
 // Crab: the road's crossing (road_glimpse; in Gone the shade's, weighted as a cryptid's). Cryptid: the figures on the rise and in the beam
 // (the shade, or the crew's when the lean draws it: 1 in the crew's phases, the Cryptid weight in Gone). Eyes: the low lights' visits
 // (no rhythm id: the share of their scheduled visits that come, EyesKeep; at most 1).
-enum class ES47AgendaPull : uint8 { Errand, Peek, Touch, FarLight, Animal, Missing, Signal, AtSaro, Retrieve, Crab, Cryptid, Eyes, Num };
+// EyesAway: a night's chance of one of them seen away from SARO, out on the land (EyesAwayNight; no rhythm id either).
+enum class ES47AgendaPull : uint8 { Errand, Peek, Touch, FarLight, Animal, Missing, Signal, AtSaro, Retrieve, Crab, Cryptid, Eyes, EyesAway, Num };
 
 namespace S47AlienAgenda
 {
+ enum class ETrail : uint8; // (the trail from 1947, below)
  SIGNAL47_API bool On();          // s47.alien.Agenda
  SIGNAL47_API bool AfterThirty(); // s47.alien.AfterThirty
 
@@ -58,15 +61,15 @@ namespace S47AlienAgenda
  SIGNAL47_API int32 NightInPhase(int32 Night,bool bAfterThirty);
 
  // ---- the table (Tom tunes these). Rows: the phase; columns: ES47AgendaPull. 1 is as before. ----
- // Errand Peek Touch FarLight Animal Missing Signal AtSaro Retrieve Crab Cryptid Eyes. The mean over the crew's listed events (all but the
+ // Errand Peek Touch FarLight Animal Missing Signal AtSaro Retrieve Crab Cryptid Eyes EyesAway. The mean over the crew's listed events (all but the
  // Cryptid column) rises week by week (1.06, 1.09, 1.09, 1.15: the self-test holds it), so no week is thinner than before and week four
  // is the heaviest. The Cryptid column is 1 in the crew's phases; in Gone it is the cryptids' weight, never under week four's mean.
  inline constexpr float Pulls[int32(ES47AgendaPhase::Num)][int32(ES47AgendaPull::Num)]={
-  {1.6f,1.4f,1.25f,1.25f,.75f,.8f,.85f,.9f,.6f,1.f,1.f,1.f},     // Survey: the eyes map the place, every visit comes
-  {1.f,1.f,1.f,1.f,1.6f,1.6f,1.f,1.f,.8f,1.15f,1.f,.7f},         // Sample
-  {.9f,1.f,.95f,1.f,1.f,1.f,1.5f,1.4f,1.f,1.f,1.f,.85f},         // Listener
-  {.85f,1.1f,1.f,1.15f,1.f,1.f,1.2f,1.25f,1.8f,1.4f,1.f,.7f},    // Retrieve
-  {0.f,0.f,.6f,.3f,.6f,.6f,.6f,0.f,0.f,1.4f,1.4f,0.f},          // Gone: the crew's own things do not come; what could be anything comes seldom; the cryptids more
+  {1.6f,1.4f,1.25f,1.25f,.75f,.8f,.85f,.9f,.6f,1.f,1.f,1.f,.45f},     // Survey: the eyes map the place, every visit comes, one out on the land every second night or so
+  {1.f,1.f,1.f,1.f,1.6f,1.6f,1.f,1.f,.8f,1.15f,1.f,.7f,.35f},         // Sample
+  {.9f,1.f,.95f,1.f,1.f,1.f,1.5f,1.4f,1.f,1.f,1.f,.85f,.35f},         // Listener
+  {.85f,1.1f,1.f,1.15f,1.f,1.f,1.2f,1.25f,1.8f,1.4f,1.f,.7f,.4f},     // Retrieve
+  {0.f,0.f,.6f,.3f,.6f,.6f,.6f,0.f,0.f,1.4f,1.4f,0.f,0.f},           // Gone: the crew's own things do not come; what could be anything comes seldom; the cryptids more
  };
  // The road's crossing: the share of its draws that is the low one (S47RoadGlimpse::PlanFor's .42), times this by the phase. Gone: never
  // the crab (the crossing is the shade's). On a night the Pale One has searched for whom it saw, at least RefindLowShare.
@@ -114,6 +117,32 @@ namespace S47AlienAgenda
  // A player close enough that they flee (FS47DuskOrb::FleeRange): seen by them, the attention a little up (FS47Attention::Add, Lights).
  inline constexpr double EyesSeenPoints=.5;
  SIGNAL47_API double EyesSeen(int32 Night); // EyesSeenPoints, or 0 (switch off, crew away)
+ // ---- the eyes away from SARO (AGENDA2-EYES-AWAY-20261124, Tom: «they must be seen in other places now and then») ----
+ // Now and then one is seen out on the land, low, sweeping a line, turning, coming back: searching. Where, by the phase, against the
+ // save's trail place (TrailOf): week one anywhere on the land, week two within EyesAwayRingM of it, week three nearer, in Retrieve
+ // over it. Its night: the EyesAway column against the seed's draw for the night, at most one a night, none while the crew is away; a
+ // night's that was never shown (the player in, out of sight of every place that fits) is owed to the next night, once.
+ // Shown only where a player driving or out of doors can see it (EyesAwaySeeMinM to EyesAwaySeeMaxM off, on foot EyesAwayFootMaxM),
+ // from EyesAwayFromH to EyesAwayToH of the night (FS47Happenings::NightHour: before their hours, never near, never a hand on anyone).
+ inline constexpr double EyesAwayFromH=21.,EyesAwayToH=24.75;
+ inline constexpr double EyesAwayRingM[int32(ES47AgendaPhase::Num)]={1e9,1800.,600.,160.,0.};
+ inline constexpr double EyesAwaySeeMinM=120.,EyesAwaySeeMaxM=1400.,EyesAwayFootMaxM=500.;
+ inline constexpr double EyesAwaySeconds=150.,EyesAwayUpM=9.,EyesAwaySweepM=45.,EyesAwayLegSeconds=16.,EyesAwayLaneM=9.;
+ SIGNAL47_API bool EyesAwayNight(int32 Seed,int32 Night);
+ // Whether one may start now: drawn or owed tonight, not yet shown tonight (ShownNight), the crew here.
+ SIGNAL47_API bool EyesAwayDue(int32 Seed,int32 Night,int32 ShownNight,int32 OwedNight);
+ // A place of the list fits: on the land away from the station (not indoors, not SARO's or the array's ground), open, a lot, a yard, a
+ // wash or the roadside.
+ SIGNAL47_API bool EyesAwayFits(const FS47EventPlace& P);
+ // Where tonight's is: a fitting place within the phase's ring of the trail place (the trail place itself is one), the seed's among
+ // them; with Player (road-local) only those the player can see from there (bOnFoot: nearer). False: none fits (wait). OutId: the
+ // place's id, or "trail:<name>".
+ SIGNAL47_API bool EyesAwayPick(const TArray<FS47EventPlace>& All,ETrail T,int32 Seed,int32 Night,const FVector2D* Player,bool bOnFoot,FVector2D& OutAt,FString& OutId);
+ // Its flight: road-local X, Z and metres over the ground at Age, from Anchor along Heading: a line of EyesAwaySweepM each way, slow
+ // through the turn at each end, a lane over each leg, a hover's small corrections. Pure.
+ SIGNAL47_API FVector EyesAwayAt(const FVector2D& Anchor,double Heading,double Age);
+ // 0 to 1: up from nothing, gone at the end.
+ SIGNAL47_API double EyesAwayLevel(double Age);
 
  // ---- the night now, for owners that have no session (the Pale One, the Tall One): FS47FreeformSession::Step sets it. 0: none. ----
  SIGNAL47_API void SetTonight(int32 Night);

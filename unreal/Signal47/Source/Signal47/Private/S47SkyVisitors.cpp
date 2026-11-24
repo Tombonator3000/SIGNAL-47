@@ -1,5 +1,11 @@
 #include "S47SkyVisitors.h"
 #include "S47AlienAgenda.h"
+#include "S47Attention.h"
+#include "S47DuskOrb.h"
+#include "S47EventPlaces.h"
+#include "S47FarmWorld.h"
+#include "S47Happenings.h"
+#include "S47OpenLand.h"
 #include "S47NightTiers.h"
 #include "S47Taken.h"
 #include "S47Rhythm.h"
@@ -603,10 +609,14 @@ void FS47SkyVisitors::BeginFreeform(const S47J::FObj& Saved)
  bFreeform=true;ClearPreview();Hide();
  FreeformState.Begin(Saved,M&&M->Flow&&M->Flow->bDevRun?4701986:int32(FDateTime::UtcNow().GetTicks()^FPlatformTime::Cycles64()));
  Formation.Begin(Saved?S47J::Obj(Saved,TEXT("formation")):S47J::FObj());
+ Away=FAway();Away.ShownNight=S47J::Int(Saved,TEXT("eyesShown"));Away.OwedNight=S47J::Int(Saved,TEXT("eyesOwed")); // (AGENDA2-EYES-AWAY-20261124)
 }
 S47J::FObj FS47SkyVisitors::SaveFreeform()const
 {
- auto O=FreeformState.Save();S47J::Set(O,TEXT("formation"),Formation.Save());return O;
+ auto O=FreeformState.Save();S47J::Set(O,TEXT("formation"),Formation.Save());
+ if(Away.ShownNight>0)S47J::Set(O,TEXT("eyesShown"),Away.ShownNight);
+ if(Away.OwedNight>0)S47J::Set(O,TEXT("eyesOwed"),Away.OwedNight);
+ return O;
 }
 void FS47SkyVisitors::StopFreeform()
 {
@@ -632,6 +642,8 @@ void FS47SkyVisitors::StepFreeform(double Dt)
  }
  // These nine points are one set: while a formation is up the single high track keeps its time and is not drawn.
  if(Formation.bActive){if(Outdoor)DrawFormation(Dt,Area);else{HidePoints();Formation.Looking=0;}FreeformState.Looking=0;return;}
+ // AGENDA2-EYES-AWAY-20261124: one of their eyes out on the land holds the first point while it is there (the high track waits).
+ if(StepEyesAway(Dt,Area,Outdoor)){FreeformState.Looking=0;return;}
  // Its time keeps going, and when the rules say it does not go under something else it is simply not drawn for that part.
  if(!FreeformState.Active()||!Outdoor||(M->Rhythm&&!M->Rhythm->Allow(TEXT("sky_high")))){Hide();FreeformState.Looking=0;return;}
  Build();if(!bBuilt){FreeformState.Looking=0;return;}
@@ -706,6 +718,127 @@ void FS47SkyVisitors::Build()
   B->RegisterComponent(); B->SetVisibility(false); Points.Add(B);
  }
  bBuilt = true;
+}
+// AGENDA2-EYES-AWAY-20261124 (S47AlienAgenda.h, «the eyes away from SARO»): now and then one of the low lights out on the land, low,
+// sweeping a line and turning, searching; from week to week nearer the save's trail place. Lights only, the strange light's own look
+// and the orbs' sound; it flees as the orbs do (FS47DuskOrb::FleeRange, FleeRise) and a player it flees from adds to the attention (as
+// at SARO). Seen, it leaves the unknown's trace where it searched for the next days' counter (FS47FieldSources, cause unknown, the
+// geiger's CauseDose). Never in the tutorial, on a calm night, on the big night's night; s47.alien.Agenda 0: never.
+bool FS47SkyVisitors::StartEyesAway(bool bDev)
+{
+ auto* Session=M?M->Freeform.Get():nullptr;
+ if(!Session||!Session->EventPlaces||!M->World||!M->Player)return false;
+ const double Clock=Session->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock),Seed=Session->Seed();
+ FVector2D Me;if(!Session->EventPlaces->PlayerRoad(Me))return false;
+ const bool bFoot=!M->World->bDriving;
+ FVector2D At;FString Id;
+ const S47AlienAgenda::ETrail Trail=S47AlienAgenda::TrailOf(Seed);
+ if(!S47AlienAgenda::EyesAwayPick(Session->EventPlaces->All(),Trail,Seed,Night,&Me,bFoot,At,Id))
+ {
+  if(!bDev)return false;
+  // F10: the nearest place that fits and can be seen from here, else a little way off the way the player faces
+  double Best=1e18;
+  for(const FS47EventPlace& P:Session->EventPlaces->All())
+  {
+   if(!S47AlienAgenda::EyesAwayFits(P))continue;
+   const double D=FVector2D::Distance(Me,FVector2D(P.X,P.Z));
+   if(D>=S47AlienAgenda::EyesAwaySeeMinM&&D<=S47AlienAgenda::EyesAwaySeeMaxM&&D<Best){Best=D;At=FVector2D(P.X,P.Z);Id=P.Id;}
+  }
+  if(Id.IsEmpty()){At=Me+FVector2D(-FMath::Sin(M->Player->Yaw),-FMath::Cos(M->Player->Yaw))*250.;Id=TEXT("ahead");}
+ }
+ Away=FAway{.bOn=true,.bDev=bDev,.bSeen=false,.Age=0,.Flee=-1,.Looking=0,.Wait=0,.X=At.X,.Z=At.Y,
+  .Heading=double(FS47NightRhythm::Roll(Seed,Night,0x45594844u))*2.*UE_DOUBLE_PI,.Night=Night,.ShownNight=Away.ShownNight,.OwedNight=Away.OwedNight,.CheckedNight=Away.CheckedNight,.Place=Id};
+ if(!bDev){Away.ShownNight=Night;if(Away.OwedNight==Night)Away.OwedNight=0;M->RequestAutosave();}
+ const FVector2D T=S47AlienAgenda::TrailAt(Trail);
+ UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: place %s, distance to trail %.0f m (%s), phase %s, %.0f m from the player%s%s"),*Id,FVector2D::Distance(At,T),S47AlienAgenda::TrailName(Trail),
+  S47AlienAgenda::PhaseName(S47AlienAgenda::Phase(Night)),FVector2D::Distance(At,Me),bFoot?TEXT(", on foot"):TEXT(", at the wheel"),bDev?TEXT(", F10"):TEXT(""));
+ return true;
+}
+void FS47SkyVisitors::EndEyesAway()
+{
+ auto* Session=M?M->Freeform.Get():nullptr;
+ if(Away.bSeen&&!Away.bDev&&Session&&Session->RulesLive())
+ {
+  bool bNew=false;
+  const FString Src=Session->FieldSources.Ensure(Away.Night,TEXT("eyes_away"),Away.Place,Away.X,Away.Z,Session->Clock(),-1,&bNew);
+  if(!Src.IsEmpty()&&bNew){Session->FieldSources.SetCause(Src,FS47FieldSources::ECause::Unknown);M->RequestAutosave();}
+  UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: seen at %s, the ground there keeps it (%s)"),*Away.Place,*Src);
+ }
+ Away.bOn=false;Away.bDev=false;
+ HidePoints();
+ if(AwaySound)AwaySound->Stop(.4);
+}
+bool FS47SkyVisitors::DevEyesAway()
+{
+ auto* Session=M?M->Freeform.Get():nullptr;
+ if(!bFreeform||!Session||!Session->Active()||!M->World)return false;
+ const FString Area=M->World->Area;
+ if(Area!=TEXT("saro")&&Area!=TEXT("road")&&Area!=TEXT("station01")&&Area!=TEXT("diner")&&Area!=TEXT("roswell"))return false;
+ if(Away.bOn)EndEyesAway();
+ ClearPreview();DevFormationStop();
+ return StartEyesAway(true);
+}
+bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
+{
+ auto* Session=M?M->Freeform.Get():nullptr;
+ if(!Session)return false;
+ const double Clock=Session->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock),Seed=Session->Seed();
+ const double H=S47NightTiers::NightHour(FMath::Fmod(Clock,86400.)/3600.);
+ const bool bSees=bOutdoor&&!(Session->Taken&&Session->Taken->Indoors());
+ const double Step=FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.;
+ if(!Away.bOn)
+ {
+  // A night's that was never shown is owed to the next, once (one owed is not owed again).
+  if(H>=S47AlienAgenda::EyesAwayToH&&Away.CheckedNight!=Night)
+  {
+   Away.CheckedNight=Night;
+   if(Away.ShownNight!=Night&&Away.OwedNight!=Night&&S47AlienAgenda::EyesAwayNight(Seed,Night)&&!S47AlienAgenda::CrewAway(Night+1))
+   {Away.OwedNight=Night+1;M->RequestAutosave();UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: night %d's not seen, owed to %d"),Night,Night+1);}
+  }
+  if(!Session->RulesLive()||Session->InTutorial()||!bSees||FreeformState.Active()||Preview.bEnabled||H<S47AlienAgenda::EyesAwayFromH||H>=S47AlienAgenda::EyesAwayToH)return false;
+  if(!S47AlienAgenda::EyesAwayDue(Seed,Night,Away.ShownNight,Away.OwedNight)||Session->QuietNight(Night))return false;
+  if(Session->Happenings&&Session->Happenings->BigPlan().Night==Night)return false;
+  Away.Wait-=Step;if(Away.Wait>0)return false;
+  Away.Wait=2.; // asked every two seconds: the player may come within sight of a place that fits
+  if(!StartEyesAway(false))return false;
+ }
+ Away.Age+=Step;if(Away.Flee>=0)Away.Flee+=Step;
+ if(Away.Age>=S47AlienAgenda::EyesAwaySeconds||Away.Flee>=FS47DuskOrb::FleeSeconds+.3){EndEyesAway();return false;}
+ Build();
+ if(!bBuilt||!bSees||!M->Player||!M->Web||Points.IsEmpty()){HidePoints();if(AwaySound)AwaySound->Stop(.4);return true;}
+ const FVector Q=S47AlienAgenda::EyesAwayAt(FVector2D(Away.X,Away.Z),Away.Heading,Away.Age);
+ FVector W=S47OpenLand::FromRoad(Area,Q.X,Q.Y);
+ W.Y=S47FarmWorld::FloorRoad(Q.X,Q.Y)+Q.Z+(Area==TEXT("station01")?S47Geo::STATION_DY():0.)+(Away.Flee>=0?FS47DuskOrb::FleeRise(Away.Flee):0.);
+ const double Level=S47AlienAgenda::EyesAwayLevel(Away.Age)*(Away.Flee>=0?FMath::Clamp(1.-Away.Flee/FS47DuskOrb::FleeSeconds,0.,1.):1.);
+ const FS47Cam Cam=FS47Cam::Of(M->Player,30000);
+ for(int32 I=1;I<Points.Num();++I)if(auto* B=Points[I].Get())B->SetVisibility(false);
+ auto* B=Points[0].Get();
+ const bool bClear=Level>0&&B&&!B->Elements.IsEmpty()&&M->Web->CloudSightClear(S47Three::ToUE(Cam.Pos),S47Three::ToUE(W));
+ if(B)B->SetVisibility(bClear);
+ if(bClear)
+ {
+  double Swell=1;const FVector Glint=DrawGlint(M,48,Cam.Pos,W,Swell);
+  const float Half=float(4.*Swell*FMath::Tan(FMath::DegreesToRadians(Cam.Fov)/2)*FVector::Dist(Cam.Pos,W)/900.*100.);
+  DressLight(B,48,GlintTime(M),Cam,W,Half,S47Three::Hex(0xfff1d8),Level*3.,Glint);
+ }
+ if(!AwaySound)AwaySound=MakeUnique<FS47StrangeSound>(ES47StrangeKind::Orb,true,true);
+ AwaySound->Frame(M,true,{W},{Level},Cam.Pos,Step);
+ // Seen: in the view a second with clear sight. It keeps that for its trace.
+ const FVector P=Cam.Project(W);
+ const bool bInView=bClear&&Level>=.5&&P.Z<1&&FMath::Abs(P.X)<.94&&FMath::Abs(P.Y)<.94&&ClearLine(Cam.Pos,W);
+ Away.Looking=bInView?Away.Looking+FMath::Min(Step,.2):0;
+ if(!Away.bSeen&&Away.Looking>=1.){Away.bSeen=true;UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: seen over %s at %.0f m"),*Away.Place,FVector::Dist(Cam.Pos,W));}
+ // Too near, and it is gone straight up, as at SARO; they saw the player (the attention, S47AlienAgenda::EyesSeen).
+ if(Away.Flee<0&&Level>.5&&FVector::Dist(M->Player->Pos,W)<FS47DuskOrb::FleeRange)
+ {
+  Away.Flee=0;
+  const double Points2=S47AlienAgenda::EyesSeen(Night);
+  if(!Away.bDev&&Points2>0&&Session->RulesLive()&&Session->Attention)Session->Attention->Add(Points2,TEXT("seen close by a low light"),FS47Attention::EKind::Lights);
+  UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: startled at %.1f s"),Away.Age);
+ }
+ return true;
 }
 void FS47SkyVisitors::HidePoints()
 {
