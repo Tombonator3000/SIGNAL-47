@@ -6,6 +6,22 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 16:55 (d202), versjon 0.9.202
+
+Toms funn fra spillprøven på 0.9.201 (kl. 14:30–15:36, dag 1 og natta til 02:13). Ikke spilt av menneske.
+
+- **Lyd på antennene, runde 3:** i 0.9.201 var lyden der, men for svak og for dyp til å høres (0,22 mot generatoren, 40 m til nærmeste antenne fra kontrollrommet). Nå: drivlyd 0,6 fra 8 m med rekkevidde 150 m, aldri under 0,30 inne, en lys motorhvin ved nærmeste antenne, og et «dunk» når siste antenne har stilt seg inn (`s47.array.SoundLevel`). Målt i lydopptak: 0,031 ute på 20 m og 0,053 fra kontrollrommet, mot generatoren 0,045. Loggen sier når arrayen starter og stopper.
+- **Dører:** dørbladet teller som døra, så inngangen til SARO kan åpnes på armlengdes avstand. I døråpningen til toalettet og kontoret tegnes rommene (`s47.saro.RoomVisBands`); før sto man i en stripe utenfor alle innesoner.
+- **Bilen:** bakenden velger lasten, førerhuset «gå inn» (`s47.m1.TruckRearCargo`).
+- **Reparasjon:** valgt antenne blir en fast rad på oppgavelista med del, sted og neste steg, og merkes på kartet (`s47.loop.RepairRow`). «Show on ARRAY PC» merker antennen og sier det. Opplæringskortet sier «TRAINING CARD DONE».
+- **Deler for hånden (`s47.loop.PartsAtHand`):** deler i en pakke du bærer, har satt ned, eller har i bilen innen 40 m, teller. Smådeler kjøpt over disken går rett i veska. Én handling pakker ut hele pakken.
+- **Bildeveggen:** en klikkboks dekket bildet. Rettet. Trykk på et festet bilde åpner det stort, X tar det ned.
+- **Lysdronene (`s47.orb.AscentSound`):** de stiger når de drar, med sus og et drønn etterpå.
+- **Dale:** hint om lysene hvis han kalles rett etter (`s47.dale.OrbHint`, 11 linjer). Walkien er støy: et kall høres innen 30 m (`s47.walkie.Noise`). Linjene er tekst til stemmen er laget.
+- **Grafikkminnet:** teksturlageret vokser tilbake (sjekkes hvert 2. sekund), og vernet begynner ved 640 MB ledig (`s47.display.VramEarly`). Målt i Toms økt: Ultra kjørte som High, 44–63 bilder per sekund til fots og 27–36 i bilen; det er kjøringen som koster, ikke byen.
+- **Prøver:** forprøve med selvtest OK (ca. 8 200 kontroller), F10 3/3 og 8/8, regresjon PASS. Full gate PASS, pakke installert.
+- **Ikke prøvd:** ingenting er sett eller hørt i spillet. Bildeveggen er ikke sett på bilde. Reléhakk og vind i nettet ble skrudd opp uten ny måling. 30-nattersprøven er ikke kjørt.
+
 ## Installert 24. november kl. 14:09 (d201), versjon 0.9.201
 
 Det Tom venter på og tester. Inneholder alt fra d200, pluss dette. Ikke spilt av menneske.
