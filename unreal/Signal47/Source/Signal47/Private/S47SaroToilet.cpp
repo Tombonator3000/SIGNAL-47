@@ -37,6 +37,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -400,6 +401,35 @@ namespace S47SaroToiletLocal
  // The room-side casing round the opening (a painted steel stop, as the corridor's surround): legs just outside the reveals, a head
  // over it, standing proud of the tiles. Never inside the opening.
  constexpr double CasingW = .07, CasingD = .025;
+ // DOORFIT2-20261125 (s47.look.DoorFit, S47EastWing.cpp's switch; 0 = as up to 0.9.208): the leaf as it hangs (pivot, swing, use box,
+ // walking rectangles unchanged) stood 15 mm from both reveals and 18 mm under the head, on the saddle with nothing between, and shut
+ // against nothing. Fitted: a painted liner 12 mm on each reveal and 7 mm under the head (the same enamel as the casing), the leaf
+ // lifted 8 mm off the 12 mm saddle, so 3 mm at the jambs and the head and 8 mm under it; a stop on the corridor side (the leaf swings
+ // into the room, so it shuts toward the corridor) that laps the leaf 12 mm and stands 2 mm off its face. SM_Office_Door's own pins
+ // stand 12 mm out of its hinge edge at mid-thickness (build_office.py Door_hinge_pin, r 13 mm at x -.50), so they lie buried in
+ // the hinge liner while shut; the hinges that show are real butt hinges on the pivot: a knuckle on the axis at the room face, the
+ // jamb leaf on the liner and the door leaf on the edge, each 1.5 mm, filling the 3 mm gap as a shut butt hinge does.
+ constexpr double FitGap = .003, FitLift = .008, SaddleTop = .012;
+ constexpr double FitLinerSide = DoorZ1 - HingeZ - FitGap;                          // 12 mm (and the latch side: HingeZ - LeafWidth - DoorZ0 - FitGap)
+ constexpr double FitLinerHead = DoorTop - (SaddleTop + FitLift + LeafHeight) - FitGap; // 7 mm
+ constexpr double FitStopX1 = HingeX - LeafDepth - .002, FitStopX0 = FitStopX1 - .018, FitStopLip = .015;
+ constexpr double FitHingeH = .12, FitHingeLeafW = .036, FitKnuckleR = .0065;
+ // the hinges at the mesh's own pins (.012 + 1.035 + -.80 / 0 / .80 over the floor), lifted with the leaf
+ constexpr double FitHingeY[3] = { SaddleTop + FitLift + LeafHeight * .5 - .80, SaddleTop + FitLift + LeafHeight * .5, SaddleTop + FitLift + LeafHeight * .5 + .80 };
+ struct FToiletFit { double Hinge = 0, Latch = 0, Head = 0, Bottom = 0, StopLap = 0, StopClear = 0; bool bStop = false; };
+ FToiletFit ToiletFit(bool bOn)
+ {
+  FToiletFit F;
+  const double Bottom = SaddleTop + (bOn ? FitLift : 0.), Top = Bottom + LeafHeight, Side = bOn ? FitLinerSide : 0.;
+  F.Hinge = DoorZ1 - Side - HingeZ; F.Latch = HingeZ - LeafWidth - (DoorZ0 + Side); F.Head = DoorTop - (bOn ? FitLinerHead : 0.) - Top;
+  F.Bottom = Bottom - SaddleTop; F.bStop = bOn; F.StopLap = bOn ? FitStopLip - FitGap : 0.; F.StopClear = bOn ? HingeX - LeafDepth - FitStopX1 : 0.;
+  return F;
+ }
+ bool DoorFitOn()
+ {
+  static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit"));
+  return !Cv || Cv->GetInt() != 0;
+ }
  // The annex's roof line (Annex.ts: walls 2.8, the slab .4 over them; build_saro.py: the skin and the coping to 3.2): the addition's too.
  constexpr double AnnexTop = 3.2;
 
@@ -440,6 +470,10 @@ namespace S47SaroToiletLocal
   TWeakObjectPtr<UStaticMeshComponent> Skin; bool bSkinHidden = false; double SkinLook = 0;
   double DoorK = 0, DoorTarget = 0, Shake = 0, Spin = 0, TubeStart = 0, T = 0;
   bool bBolted = false, bLight = true, bLeafMesh = false;
+  // DOORFIT2-20261125: the liners, the stop and the hinges' fixed parts (hidden in game while s47.look.DoorFit is 0), the hinges' door
+  // leaves (they swing with the leaf), the saddle; bFit as last applied (-1 not yet)
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> FitParts, FitLeafPlates;
+  int32 FitShown = -1; bool bFit = false;
   // the fan's sound, and the tube's hum
   TWeakObjectPtr<US47Audio> FanAudio;
   TSharedPtr<FS47BufferSourceNode> FanNoise; TSharedPtr<FS47OscillatorNode> FanMotor; TSharedPtr<FS47GainNode> FanGain;
@@ -478,7 +512,8 @@ namespace S47SaroToiletLocal
  FVector LeafMiddle(double A) { return FVector(HingeX, .012 + LeafHeight * .5, HingeZ) + LeafDir(A) * (LeafWidth * .5) + LeafOut(A) * (LeafDepth * .5); }
  // A point on the leaf in its own terms (along from the hinge, up from the floor, out toward the corridor).
  FVector LeafPoint(double A, double Along, double Up, double Out) { return FVector(HingeX, Up, HingeZ) + LeafDir(A) * Along + LeafOut(A) * (LeafDepth * .5 + Out); }
- double LeafAngle(const FState& St) { return HALF_PI * St.DoorK + St.Shake * .012 * FMath::Sin(St.T * 57.); }
+ // (fitted, the rattle goes into the room and back to the stop, never through it)
+ double LeafAngle(const FState& St) { const double R = FMath::Sin(St.T * 57.); return HALF_PI * St.DoorK + St.Shake * .012 * (St.bFit ? FMath::Abs(R) : R); }
 
  void Sfx(US47Main* M, const FString& Name, const FVector& At, float Gain, float Rate = 1.f, float When = 0.f, float Lp = 0.f)
  {
@@ -804,6 +839,31 @@ namespace S47SaroToiletLocal
    Part(W, Interior, TEXT("casingHead"), Cube, Enamel, FVector(CX, DoorTop + CasingW * .5, (DoorZ0 + DoorZ1) * .5), FVector(CasingD, CasingW, DoorZ1 - DoorZ0 + 2 * CasingW));
   }
   Part(W, Group, TEXT("saddle"), Cube, Saddle, FVector((WallX0 + WallX1) * .5, .006, (DoorZ0 + DoorZ1) * .5), FVector(WallX1 - WallX0, .012, DoorZ1 - DoorZ0 - .02));
+  // DOORFIT2-20261125: the liners, the stop on the corridor side and the butt hinges (see FitLinerSide); no collision (the use box and
+  // the walking rectangles are as they were), drawn with the doorway's group, hidden in game while s47.look.DoorFit is 0
+  {
+   auto Fit = [&](const TCHAR* Name, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Min, const FVector& Max)
+   {
+    if (UStaticMeshComponent* C = Part(W, Group, Name, Mesh, Mat, (Min + Max) * .5, (Max - Min).GetAbs())) { C->SetHiddenInGame(true); St.FitParts.Add(C); }
+   };
+   const double LinerX1 = WallX1 + .02, HeadY = DoorTop - FitLinerHead, ZH = DoorZ1 - FitLinerSide, ZL = DoorZ0 + FitLinerSide;
+   Fit(TEXT("fitLinerHinge"), Cube, Enamel, FVector(WallX0, 0, ZH), FVector(LinerX1, DoorTop, DoorZ1));
+   Fit(TEXT("fitLinerLatch"), Cube, Enamel, FVector(WallX0, 0, DoorZ0), FVector(LinerX1, DoorTop, ZL));
+   Fit(TEXT("fitLinerHead"), Cube, Enamel, FVector(WallX0, HeadY, ZL), FVector(LinerX1, DoorTop, ZH));
+   Fit(TEXT("fitStopHinge"), Cube, Enamel, FVector(FitStopX0, SaddleTop, ZH - FitStopLip), FVector(FitStopX1, HeadY, ZH));
+   Fit(TEXT("fitStopLatch"), Cube, Enamel, FVector(FitStopX0, SaddleTop, ZL), FVector(FitStopX1, HeadY, ZL + FitStopLip));
+   Fit(TEXT("fitStopHead"), Cube, Enamel, FVector(FitStopX0, HeadY - FitStopLip, ZL), FVector(FitStopX1, HeadY, ZH));
+   for (const double Y : FitHingeY)
+   {
+    // the knuckle on the axis (a cylinder looks the same at any angle of the leaf), its two tips, the jamb leaf on the liner's face
+    Fit(TEXT("fitHingeKnuckle"), Cyl, Chrome, FVector(HingeX - FitKnuckleR, Y - FitHingeH * .5, HingeZ - FitKnuckleR), FVector(HingeX + FitKnuckleR, Y + FitHingeH * .5, HingeZ + FitKnuckleR));
+    for (const double S : { -1., 1. })
+     Fit(TEXT("fitHingeTip"), Cyl, Chrome, FVector(HingeX - FitKnuckleR * .8, Y + S * FitHingeH * .5, HingeZ - FitKnuckleR * .8), FVector(HingeX + FitKnuckleR * .8, Y + S * (FitHingeH * .5 + .005), HingeZ + FitKnuckleR * .8));
+    Fit(TEXT("fitHingeJambLeaf"), Cube, Chrome, FVector(HingeX - FitHingeLeafW, Y - FitHingeH * .5, ZH - FitGap * .5), FVector(HingeX, Y + FitHingeH * .5, ZH));
+    if (UStaticMeshComponent* C = Part(W, Group, TEXT("fitHingeDoorLeaf"), Cube, Chrome, FVector(HingeX - FitHingeLeafW * .5, Y, HingeZ + FitGap * .25), FVector(FitHingeLeafW, FitHingeH, FitGap * .5)))
+    { C->SetHiddenInGame(true); St.FitLeafPlates.Add(C); }
+   }
+  }
   for (int32 K = 0; K < StripN; ++K)
   {
    const double Z = DoorZ0 + .02 + (K + .5) * (DoorZ1 - DoorZ0 - .04) / StripN;
@@ -1007,27 +1067,40 @@ namespace S47SaroToiletLocal
   const double Speed = St.Stage == EVisit::Peek ? PeekK / PeekOpenSeconds : 1.1;
   St.DoorK = FMath::FInterpConstantTo(St.DoorK, St.DoorTarget, Dt, Speed);
   St.Shake = FMath::Max(0., St.Shake - Dt * 2.4);
+  // DOORFIT2-20261125: the fitted frame shown or hidden as the switch stands; the leaf and all it carries lifted 8 mm while it does
+  St.bFit = DoorFitOn();
+  if (St.FitShown != int32(St.bFit))
+  {
+   St.FitShown = int32(St.bFit);
+   for (const auto& P : St.FitParts) if (UStaticMeshComponent* C = P.Get()) C->SetHiddenInGame(!St.bFit);
+   for (const auto& P : St.FitLeafPlates) if (UStaticMeshComponent* C = P.Get()) C->SetHiddenInGame(!St.bFit);
+  }
+  const FVector Lift(0, St.bFit ? FitLift : 0., 0);
   const double A = LeafAngle(St);
   if (UStaticMeshComponent* L = St.Leaf.Get())
   {
    const FVector Scale = St.bLeafMesh ? FVector(LeafWidth, LeafHeight / 2.07, LeafDepth / .055) : FVector(LeafWidth, LeafHeight, LeafDepth);
-   L->SetWorldTransform(ThreeXf(LeafMiddle(A), HALF_PI - A, Scale));
+   L->SetWorldTransform(ThreeXf(LeafMiddle(A) + Lift, HALF_PI - A, Scale));
   }
+  // the hinges' door leaves on the hinge edge, in the gap (along -0.75 mm, from the room face 18 mm toward the corridor)
+  for (int32 I = 0; I < St.FitLeafPlates.Num() && I < int32(UE_ARRAY_COUNT(FitHingeY)); ++I)
+   if (UStaticMeshComponent* C = St.FitLeafPlates[I].Get(); C && St.bFit)
+    C->SetWorldTransform(ThreeXf(LeafPoint(A, -FitGap * .25, FitHingeY[I], FitHingeLeafW * .5 - LeafDepth * .5), HALF_PI - A, FVector(FitGap * .5, FitHingeH, FitHingeLeafW)));
   const FVector In = -LeafOut(A);
   const FQuat Face = FRotationMatrix::MakeFromXZ(S47Three::DirToUE(In), FVector::UpVector).ToQuat();
   if (UStaticMeshComponent* K = St.Knob.Get())
   {
    // the thumb-turn: upright open, across bolted
    const FQuat Turn(S47Three::DirToUE(In).GetSafeNormal(), St.bBolted ? HALF_PI : 0.);
-   K->SetWorldLocationAndRotation(S47Three::ToUE(LeafPoint(A, .86, .93, -LeafDepth - .03)), Turn * Face);
+   K->SetWorldLocationAndRotation(S47Three::ToUE(LeafPoint(A, .86, .93, -LeafDepth - .03) + Lift), Turn * Face);
   }
-  if (UStaticMeshComponent* Lp = St.LeafPick.Get()) Lp->SetWorldTransform(ThreeXf(LeafMiddle(A), HALF_PI - A, FVector(LeafWidth, LeafHeight, LeafDepth + .01)));
-  if (UStaticMeshComponent* K = St.KnobPick.Get()) K->SetWorldLocationAndRotation(S47Three::ToUE(LeafPoint(A, .86, .93, -LeafDepth - .04)), Face);
+  if (UStaticMeshComponent* Lp = St.LeafPick.Get()) Lp->SetWorldTransform(ThreeXf(LeafMiddle(A) + Lift, HALF_PI - A, FVector(LeafWidth, LeafHeight, LeafDepth + .01)));
+  if (UStaticMeshComponent* K = St.KnobPick.Get()) K->SetWorldLocationAndRotation(S47Three::ToUE(LeafPoint(A, .86, .93, -LeafDepth - .04) + Lift), Face);
   if (UTextRenderComponent* T = St.PlaqueText.Get())
   {
    // on the leaf's brass plaque, corridor side (SM_Office_Door: .615 over its middle)
    const FVector Out = LeafOut(A);
-   T->SetWorldLocationAndRotation(S47Three::ToUE(LeafPoint(A, LeafWidth * .5, .012 + LeafHeight * .5 + .615, St.bLeafMesh ? .0145 : .003)),FRotationMatrix::MakeFromXZ(S47Three::DirToUE(Out), FVector::UpVector).Rotator());
+   T->SetWorldLocationAndRotation(S47Three::ToUE(LeafPoint(A, LeafWidth * .5, .012 + LeafHeight * .5 + .615, St.bLeafMesh ? .0145 : .003) + Lift),FRotationMatrix::MakeFromXZ(S47Three::DirToUE(Out), FVector::UpVector).Rotator());
   }
   // walking: the doorway open, the open leaf in the way
   for (FS47Rect& R : W->ZonesMutable(TEXT("saro"))) if (R.Id == TEXT("saroToilet:threshold")) R.bEnabled = St.DoorK > .9;
@@ -1683,6 +1756,25 @@ bool SelfTestImpl(TArray<FString>& Lines)
  const FVector Shut0 = LeafPoint(0, 0, 1, -LeafDepth * .5), Shut1 = LeafPoint(0, LeafWidth, 1, -LeafDepth * .5), Open1 = LeafPoint(HALF_PI, LeafWidth, 1, -LeafDepth * .5);
  Check(FMath::Abs(Shut0.Z - DoorZ1) < .03 && FMath::Abs(Shut1.Z - DoorZ0) < .03 && Shut0.X > WallX0 && Shut0.X < WallX1 && Open1.X < RoomX1 - .5 && Open1.Z > 6.05 && Open1.Z < DoorZ1,
   TEXT("the leaf shut spans the opening inside the wall; open, it lies along the south reveal inside the room"));
+ {
+  // DOORFIT2-20261125: fitted (s47.look.DoorFit 1), 3 mm at the jambs and head and 8 mm over the saddle, a stop lapping the leaf on the
+  // corridor side; before (0), what Tom saw. The swing clears the liners: the corridor face's hinge corner only ever moves away from
+  // the hinge liner (z = HingeZ - D sin A), the latch side's corridor corner comes nearest at its first degrees (HingeZ less the
+  // diagonal) and the room corner never nearer than shut; the mesh's own pins reach into the hinge liner but not through the reveal;
+  // the hinges' two leaves fill the hinge gap
+  const FToiletFit F = ToiletFit(true), Was = ToiletFit(false);
+  auto Gap = [](double G) { return G >= .002 - 1e-9 && G <= .005 + 1e-9; };
+  const double ZH = DoorZ1 - FitLinerSide, ZL = DoorZ0 + FitLinerSide;
+  const double Nearest = HingeZ - FMath::Sqrt(LeafWidth * LeafWidth + LeafDepth * LeafDepth), Pin = HingeZ + .013 * LeafWidth;
+  const bool bFit = Gap(F.Hinge) && Gap(F.Latch) && Gap(F.Head) && F.Bottom >= .006 - 1e-9 && F.Bottom <= .010 + 1e-9 && F.bStop && F.StopLap >= .010 && F.StopClear > 0 && F.StopClear <= .004
+   && FMath::IsNearlyEqual(Was.Hinge, .015, 1e-6) && FMath::IsNearlyEqual(Was.Latch, .015, 1e-6) && FMath::IsNearlyEqual(Was.Head, .018, 1e-6) && FMath::Abs(Was.Bottom) < 1e-9 && !Was.bStop
+   && Nearest > ZL && HingeZ - LeafWidth > ZL && HingeZ < ZH && Pin > ZH && Pin < DoorZ1 && FMath::IsNearlyEqual(ZH - HingeZ, FitGap, 1e-9)
+   && FitStopX0 > WallX0 && FitLinerHead > 0 && FitHingeY[0] - FitHingeH * .5 > SaddleTop && FitHingeY[2] + FitHingeH * .5 < DoorTop - FitLinerHead;
+  Lines.Add(FString::Printf(TEXT("%s saro toilet: DOORFIT2 the leaf in its frame: %.1f mm at the hinge, %.1f at the latch, %.1f at the head, %.1f over the saddle, a stop lapping %.0f mm %.0f mm off it; the swing %.1f mm clear of the latch liner; before %.0f / %.0f / %.0f / %.0f mm, no stop"),
+   bFit ? TEXT("ok") : TEXT("FAIL"), F.Hinge * 1000, F.Latch * 1000, F.Head * 1000, F.Bottom * 1000, F.StopLap * 1000, F.StopClear * 1000, (Nearest - ZL) * 1000,
+   Was.Hinge * 1000, Was.Latch * 1000, Was.Head * 1000, Was.Bottom * 1000));
+  bOk &= bFit;
+ }
  Check(RoomX0 >= WallX1 && RoomX1 <= 4.30 && RoomZ0 >= 4.80 && RoomZ1 <= 6.85 && DoorZ0 > RoomZ0 && DoorZ1 < RoomZ1 && !InRoom(1.5, 5.7) && InRoom(3.3, 5.8) && InDoorway(2.1, 5.7),
   TEXT("the room inside its walls, the doorway between it and the corridor"));
  Check(StopAt.X < 1.77 && (StopAt.Y < 5.8 - .27 || StopAt.X < .93 - .27) && StopAt.Y > 5.05 + .27,

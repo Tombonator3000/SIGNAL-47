@@ -1,5 +1,6 @@
 #include "S47SkyVisitors.h"
 #include "S47AlienAgenda.h"
+#include "S47OrbPhoto.h"
 #include "S47Attention.h"
 #include "S47DuskOrb.h"
 #include "S47Predecessor.h"
@@ -754,6 +755,7 @@ bool FS47SkyVisitors::StartEyesAway(bool bDev)
  Away=FAway{.bOn=true,.bDev=bDev,.bSeen=false,.Age=0,.Flee=-1,.Looking=0,.Wait=0,.X=At.X,.Z=At.Y,
   .Heading=double(FS47NightRhythm::Roll(Seed,Night,0x45594844u))*2.*UE_DOUBLE_PI,.Night=Night,.ShownNight=Away.ShownNight,.OwedNight=Away.OwedNight,.CheckedNight=Away.CheckedNight,.Place=Id};
  bAwayAscending=false; // ORB-ASCENT-20261124
+ Away.StartClock=Clock; // ORB-PHOTO-20261125
  if(!bDev){Away.ShownNight=Night;if(Away.OwedNight==Night)Away.OwedNight=0;M->RequestAutosave();}
  const FVector2D T=S47AlienAgenda::TrailAt(Trail);
  UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: place %s, distance to trail %.0f m (%s), phase %s, %.0f m from the player%s%s"),*Id,FVector2D::Distance(At,T),S47AlienAgenda::TrailName(Trail),
@@ -819,7 +821,7 @@ bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
  Away.Age+=Step;if(Away.Flee>=0)Away.Flee+=Step;
  if(Away.Age>=S47AlienAgenda::EyesAwaySeconds||Away.Flee>=FS47DuskOrb::FleeSeconds+.3){EndEyesAway();return false;}
  Build();
- if(!bBuilt||!bSees||!M->Player||!M->Web||Points.IsEmpty()){HidePoints();if(AwaySound)AwaySound->Stop(.4);return true;}
+ if(!bBuilt||!bSees||!M->Player||!M->Web||Points.IsEmpty()){Away.bDrawn=false;HidePoints();if(AwaySound)AwaySound->Stop(.4);return true;}
  const FVector Q=S47AlienAgenda::EyesAwayAt(FVector2D(Away.X,Away.Z),Away.Heading,Away.Age);
  FVector W=S47OpenLand::FromRoad(Area,Q.X,Q.Y);
  // ORB-ASCENT-20261124 (s47.orb.AscentSound): at its end it goes straight up where it used to fade out (from where the fade began)
@@ -844,6 +846,12 @@ bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
   double Swell=1;const FVector Glint=DrawGlint(M,48,Cam.Pos,W,Swell);
   const float Half=float(4.*Swell*FMath::Tan(FMath::DegreesToRadians(Cam.Fov)/2)*FVector::Dist(Cam.Pos,W)/900.*100.);
   DressLight(B,48,GlintTime(M),Cam,W,Half,S47Three::Hex(0xfff1d8),Level*3.,Glint);
+ }
+ // ORB-PHOTO-20261125: drawn now, and how fast it closes on the player, for the camera (AwayPhoto)
+ {
+  const double Dist=FVector::Dist(M->Player->Pos,W);
+  if(Away.PrevDist>=0&&Step>0)Away.Closing=FMath::Lerp(Away.Closing,(Away.PrevDist-Dist)/Step,FMath::Clamp(Step*2.,0.,1.));
+  Away.PrevDist=Dist;Away.bLeaving=Leave>=0;Away.bDrawn=bClear;
  }
  if(!AwaySound)AwaySound=MakeUnique<FS47StrangeSound>(ES47StrangeKind::Orb,true,true);
  AwaySound->Frame(M,true,{W},{Level},Cam.Pos,Step);
@@ -1041,6 +1049,16 @@ bool FS47SkyVisitors::DevHighTrack()
  // Its day first, so that the next Advance does not draw over what is set here; Elapsed follows from Start on the next step.
  FreeformState.Advance(Session->Day(), Session->Clock());
  FreeformState.bChosen = true; FreeformState.Start = Session->Clock(); FreeformState.Elapsed = 0; FreeformState.ObservedPlaces.Reset();
+ return true;
+}
+bool FS47SkyVisitors::AwayPhoto(FVector& OutAt, bool& bOutComing, double& OutStart) const
+{
+ if (!Away.bOn || Away.bDev || !Away.bDrawn || Points.IsEmpty()) return false;
+ const auto* B = Points[0].Get();
+ if (!B || !B->IsRegistered() || !B->IsVisible()) return false;
+ OutAt = S47Three::ToThree(B->GetComponentLocation());
+ bOutComing = S47OrbPhoto::Coming(Away.Closing, Away.Flee >= 0, Away.bLeaving);
+ OutStart = Away.StartClock;
  return true;
 }
 TArray<FVector> FS47SkyVisitors::ShownPoints() const
@@ -1485,6 +1503,7 @@ bool FS47SkyVisitors::SelfTest(TArray<FString>& Lines)
 {
  bool Good = true;
  auto Check = [&](bool B, const TCHAR* Text) { Lines.Add(FString::Printf(TEXT("%s sky visitors: %s"), B ? TEXT("ok") : TEXT("FAIL"), Text)); Good &= B; };
+ Good &= S47OrbPhoto::SelfTest(Lines); // ORB-PHOTO-20261125
  Check(FS47SkyVisitorState::ScheduledStage(21*3600+29*60,0,true) == 0 &&
   FS47SkyVisitorState::ScheduledStage(21*3600+30*60,0,true) == 1 &&
   FS47SkyVisitorState::ScheduledStage(-2*3600-30*60,0,true) == 1,

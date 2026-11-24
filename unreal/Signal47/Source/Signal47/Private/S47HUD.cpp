@@ -65,6 +65,7 @@
 #include "S47GradeTest.h" // SCEN-GRADE-20261122
 #include "S47CattleGuardTest.h"
 #include "S47PropFix.h" // PROP-FIX-20261124
+#include "S47SaroNoRadio.h" // NO-RADIO-20261125
 #include "S47PumpTest.h"
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
@@ -233,6 +234,7 @@
 #include "S47Town.h"
 #include "S47Saves.h"
 #include "S47Keys.h"
+#include "S47DevWaves.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
 #include "S47Warmup.h"
@@ -269,9 +271,11 @@
 #include "S47GreyErrand.h"
 #include "S47SaroToilet.h"
 #include "S47SaroInterior.h"
+#include "S47SaroDoorDetail.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
+#include "S47RainCover.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
 #include "S47TownCars.h"
@@ -493,6 +497,8 @@ void AS47HUD::Start()
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
 		S47SelfTestStep(TEXT("S47PropFix::SelfTest"));
 		bOk &= S47PropFix::SelfTest(Lines); // (PROP-FIX-20261124: the west wall's boxes: 0.9.203's clashes found, the fixed placement clean)
+		S47SelfTestStep(TEXT("S47SaroNoRadio::SelfTest"));
+		bOk &= S47SaroNoRadio::SelfTest(Lines); // (NO-RADIO-20261125: no radio at SARO: its notice's words, no prompt or sound for it, the album, the door loop's step 2)
 		S47SelfTestStep(TEXT("S47LandCairn::SelfTest"));
 		bOk &= S47LandCairn::SelfTest(Lines); // (LAND-PLACES-CAIRN-20261114: its turn toward the array, walk box and truck circle, the clear zone, the can's recess, the hooks; with or without the assets)
 		S47SelfTestStep(TEXT("S47LandMine::SelfTest"));
@@ -633,6 +639,8 @@ void AS47HUD::Start()
 		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
 		S47SelfTestStep(TEXT("S47SaroInterior::SelfTest"));
 		bOk &= S47SaroInterior::SelfTest(Lines); // (ROOM-VIS-20261124: every annex door's opening and .3 m either side draws the annex interior)
+		S47SelfTestStep(TEXT("S47SaroDoorDetail::FitSelfTest"));
+		bOk &= S47SaroDoorDetail::FitSelfTest(Lines); // (DOORFIT2-20261125: the visitor entrance and the service door fitted to their frames, a stop each)
 		S47SelfTestStep(TEXT("S47HoofPrints::SelfTest"));
 		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
 		S47SelfTestStep(TEXT("S47CowTracks::SelfTest"));
@@ -651,6 +659,8 @@ void AS47HUD::Start()
 		bOk &= S47StrikeField::SelfTest(Lines); // STRIKE-FIELD-20261116: Tafoya Flat's storms, thunder and danger (pure)
 		S47SelfTestStep(TEXT("S47FxPass::SelfTest"));
 		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
+		S47SelfTestStep(TEXT("S47RainCover::SelfTest"));
+		bOk &= S47RainCover::SelfTest(Lines); // RAIN-INDOOR-20261124: the rain fades out indoors and falls only under open sky (pure)
 		S47SelfTestStep(TEXT("S47PlaylogFix::SelfTest"));
 		bOk &= S47PlaylogFix::SelfTest(Lines); // (PLAYLOG-20261124: the truck's stop hint once a stop, the first day's slip said as tomorrow's)
 		S47SelfTestStep(TEXT("S47LandPlaceFixes::SelfTest"));
@@ -784,6 +794,8 @@ void AS47HUD::Start()
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
 		S47SelfTestStep(TEXT("S47IndoorAudio::SelfTest"));
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
+		S47SelfTestStep(TEXT("US47Flow::ThumbReadbackSelfTest"));
+		bOk &= US47Flow::ThumbReadbackSelfTest(Lines); // (SAVE-THUMB-20261125: an autosave's new picture read back over the next frames, s47.save.AsyncThumb)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
 		for (const FString& L : Lines)
@@ -1673,6 +1685,9 @@ void AS47HUD::Tick(float DeltaSeconds)
 			for (const FKey& Key : Ks)
 			{
 				if (!Key.IsValid() || Taken.Contains(Key) || !S47Keys::WasPressed(PC, Key)) continue;
+				// INVASION-PAD-20261124: a key INVASION uses for something else (the pad's X reloads, D-pad left and right change the gun, LB is
+				// the flash), or an action with no place in it (the field camera, the walkie), is not the game's while it runs
+				if (!K.Action.IsNone() && FS47DevWaves::TakesKey(M, K.Action, Key)) continue;
 				// USE-ONCE-20261124: a toggle the keys answer once a press: a second within s47.input.UseDebounce of the one that went
 				// ahead is swallowed. REVIEW2-20261124: per handler, action and world target (S47Keys::KeyGateId), not one "key:use"
 				const FString GateId = S47Keys::KeyGateId(K.Action, K.Action.IsNone() && Key == EKeys::LeftMouseButton, Hi, Focus);

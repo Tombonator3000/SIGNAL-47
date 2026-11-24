@@ -517,7 +517,7 @@ void FS47InvasionExtras::Say(const FString& Words, float Seconds)
  if (M->Audio && !(Set && Set->Message(M->Audio))) { M->Audio->Beep(1400.f, .06f, .06f); M->Audio->Beep(1100.f, .08f, .05f, 2.4f); }
  // INVASION-R3: the words under the REC dot, in the INVASION screen's font (the game's toast sits over its corners)
  if (HudData) { RadioText = Words; RadioLeft = Seconds; }
- else if (M->UI) M->UI->Toast(Words, Seconds);
+ else if (M->UI) { const FS47DevWaves::FSpeaks Mine; M->UI->Toast(Words, Seconds); } // (INVASION-TOAST-20261124: its own line)
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION radio: %s"), *Words);
 }
 

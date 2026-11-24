@@ -528,6 +528,7 @@ void FS47Office::Init()
  }
  FS47Obj OldProxy = W->Obj(TEXT("annex.objs.officeDoor")); if (OldProxy) { OldProxy.SetVisible(false); if (const FS47WebNode* N = W->Node(OldProxy.I)) if (UPrimitiveComponent* C = Cast<UPrimitiveComponent>(N->Comp.Get())) C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
  bReady = true; S47SaroInterior::Build(W); S47SaroDoorDetail::Build(W);
+ S47SaroDoorDetail::BuildFit(W); // DOORFIT2-20261125: the visitor entrance and the service door in their frames (s47.look.DoorFit)
  if (!S47OfficeWindow::Build(W))
   UE_LOG(LogS47Office, Warning, TEXT("S47: Operations rear window unavailable; native Room/Dressing and original CPU-retention update required"));
  const bool bOwnedReady = S47OfficeOwned::Build(W, &Visual->bOwnedPreparing);

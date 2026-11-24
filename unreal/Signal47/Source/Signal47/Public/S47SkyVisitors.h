@@ -186,6 +186,10 @@ public:
  // AscentFlash): the whoosh, the boom and the flash at the nearest place in sight, for pictures.
  bool DevEyesAwayLeave();
  bool EyesAwayOn() const { return Away.bOn; }
+ // ORB-PHOTO-20261125 (S47OrbPhoto, s47.orb.PhotoClaim): the eyes away as the camera's subject: where its point is drawn now (three's
+ // metres), whether it is closing on the player (S47OrbPhoto::Coming) and the clock it came at (one claim a sighting). False: none
+ // shown now, or an F10 one (nothing of those is kept).
+ bool AwayPhoto(FVector& OutAt, bool& bOutComing, double& OutStart) const;
  // SELF-TURN-SIGN-20261124: the light that answers the array's own turn, on Az (from SARO) with the dishes at El. Indoors: the player was
  // in a building when it began (for the log). False: switched off, not in Freeform, or nowhere it could be drawn from here (the log says so).
  bool StartSelfTurnSign(double Az,double El,bool bIndoors);
@@ -218,6 +222,9 @@ private:
   double Age=0,Flee=-1,Looking=0,Wait=0,X=0,Z=0,Heading=0;
   int32 Night=0,ShownNight=0,OwedNight=0,CheckedNight=0;
   FString Place;
+  // ORB-PHOTO-20261125: the clock it came at, how fast it closes on the player (m/s, smoothed), going up or fleeing, drawn this frame
+  double StartClock=0,PrevDist=-1,Closing=0;
+  bool bLeaving=false,bDrawn=false;
  } Away;
  TUniquePtr<FS47StrangeSound> AwaySound;
  // ORB-ASCENT-20261124: its going up heard (startled, or at its end: a climb in place of the fade)

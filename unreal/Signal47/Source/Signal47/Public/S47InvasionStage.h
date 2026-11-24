@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47DevWaves.h"
+#include "S47RainCover.h"
 
 class US47Main;
 class UNiagaraComponent;
@@ -34,6 +35,10 @@ public:
  // A wave begins (the blow on the score).
  void WaveBegins(int32 Wave);
  void Stop();
+ // RAIN-INDOOR-20261124: the rain's cover now (for -S47RainShots' log)
+ const S47RainCover::FState& RainCoverNow() const { return RainCover; }
+ // D209-TESTFIX: whether NS_S47_Rain loaded (false: the cover is measured, nothing drawn; the shots show no streaks)
+ bool RainFxOn() const { return RainFx.IsValid(); }
 
  // ---- the pure rules (tested) ----
  // Which weather the live system shows for a wave's weather.
@@ -63,6 +68,7 @@ private:
  TArray<TWeakObjectPtr<UPointLightComponent>> RimLights;
  TWeakObjectPtr<UPointLightComponent> BoltLight;
  TWeakObjectPtr<UNiagaraComponent> UfoFx, RainFx;
+ S47RainCover::FState RainCover; // RAIN-INDOOR-20261124: no rain under SARO's roofs, faded out in its rooms
  TArray<TWeakObjectPtr<UNiagaraComponent>> BoltFx, MistFx;
  struct FBolt { TWeakObjectPtr<UNiagaraComponent> Fx; FVector Base = FVector::ZeroVector, Top = FVector::ZeroVector; double Age = 0, Life = .8, Power = 1; };
  TArray<FBolt> Bolts;

@@ -146,7 +146,7 @@ void FS47StrikeField::ClearWorld()
 	LightPool.Reset();
 	for (FFxSlot& F : FxPool) Kill(F.C.Get());
 	FxPool.Reset();
-	Kill(RainFx.Get()); RainFx.Reset(); RainIdle = 0;
+	Kill(RainFx.Get()); RainFx.Reset(); RainIdle = 0; RainCover = S47RainCover::FState();
 	for (auto& P : Marks) Kill(P.Value.Get());
 	Marks.Reset();
 	for (auto& C : GateParts) Kill(C.Get());
@@ -594,11 +594,13 @@ void FS47StrikeField::StepRain(double Dt)
 		return;
 	}
 	RainIdle = 0;
-	// at the player's feet (the streaks are short-lived, so they keep up with a walk; in the truck the cab keeps them out anyway)
-	C->SetWorldLocation(S47Three::ToUE(M->Player->Pos));
+	// at the player's feet (the streaks are short-lived, so they keep up with a walk; in the truck the cab keeps them out anyway);
+	// RAIN-INDOOR-20261124: only where the sky is open over the ground, and faded out inside a building (S47RainCover)
 	const S47Weather::FLive& Wx = S47Weather::Live();
 	const FVector Wind = Wx.bOn ? S47Three::DirToUE(FVector(Wx.DirX, 0, Wx.DirZ)).GetSafeNormal2D() * (Wx.Mph * 44.7 * .5) : FVector::ZeroVector;
-	S47FxPass::Apply(C, S47FxPass::RainFrame(R, Wind, FMath::Max(FS47Sky::Strike.Flash, .0)));
+	// (REVIEW3-20261125: s47.weather.RainOcclusion 0 is the old box at the player's own point, as before)
+	const FVector RainFeet = S47RainCover::Enabled() ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : M->Player->Pos;
+	S47RainCover::Drive(RainCover, M, C, RainFeet, Dt, R.Cpu, R.Gpu, R.Splash, Wind, FMath::Max(FS47Sky::Strike.Flash, .0));
 	if (!C->IsActive()) C->Activate(true);
 }
 

@@ -32,4 +32,6 @@ namespace S47AlbumSubjects
 	SIGNAL47_API const TCHAR* JACKET();
 	SIGNAL47_API const TCHAR* NINTH_PRINT();
 	SIGNAL47_API TArray<FS47Subject> AlbumSubjects(const FS47SubjectDeps& D);
+	// Whether the control room's list has this key (room.objs.<key>). NO-RADIO-20261125: the radio not with bNoRadio (s47.saro.NoRadio).
+	SIGNAL47_API bool RoomHas(const TCHAR* Key, bool bNoRadio);
 }

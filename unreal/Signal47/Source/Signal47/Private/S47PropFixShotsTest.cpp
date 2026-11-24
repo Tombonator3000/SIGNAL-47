@@ -16,10 +16,11 @@
 
 // PROP-FIX-20261124, -S47PropFixShots: Tom's four pictures of 0.9.203 taken again in the control room, each as it stood
 // (s47.look.PropFix 0) and with the fix (1): the cabinets on the west wall (the carton, the pail, the radio, the poster and the
-// shelf), the tape shelf and the old cabinet, the RECEIVER desk with its printout, the ARRAY desk. After the pictures the prop walk
+// shelf), the tape shelf and the old cabinet, the RECEIVER desk with its printout, the ARRAY desk, and (PROP-FIX-R2-20261125) the
+// radio with the calendar over it, straight on from 2 m. After the pictures the prop walk
 // (S47PropFix::Walk) writes its lines to the log for both placements: "S47: prop clash", "S47: prop float", "S47: prop cover".
 // Pictures in Saved/FreeformTest (the full path is in the log, "S47 prop fix shot dir"): prop-fix-<before|after>-<radio-box|
-// records|receiver-desk|array-desk>.png. The switch is put back to 1 and the game quits after the last picture.
+// records|receiver-desk|array-desk|radio-calendar>.png. The switch is put back to 1 and the game quits after the last picture.
 //   -S47Freeform -S47Relaunched -S47PropFixShots -UserDir=/tmp/<isolated dir> -unattended
 void FS47FreeformTest::StepPropFixShots(double Dt)
 {
@@ -29,7 +30,7 @@ void FS47FreeformTest::StepPropFixShots(double Dt)
  auto& F=*M->Freeform;
  IConsoleVariable* Fix=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.PropFix"));
  static const TCHAR* const Modes[]={TEXT("before"),TEXT("after")};
- static const TCHAR* const Views[]={TEXT("radio-box"),TEXT("records"),TEXT("receiver-desk"),TEXT("array-desk")};
+ static const TCHAR* const Views[]={TEXT("radio-box"),TEXT("records"),TEXT("receiver-desk"),TEXT("array-desk"),TEXT("radio-calendar")};
  constexpr int32 ViewCount=int32(UE_ARRAY_COUNT(Views)),ShotCount=ViewCount*int32(UE_ARRAY_COUNT(Modes));
  if(Stage==0)
  {
@@ -44,8 +45,8 @@ void FS47FreeformTest::StepPropFixShots(double Dt)
   const int32 Index=(Stage-10)/2,Mode=Index/ViewCount,View=Index%ViewCount;
   const FVector Crt=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));
   // where Tom stood (x, z) and what he looked at (three metres)
-  const FVector2D Stand=View==0?FVector2D(-4.15,-.55):View==1?FVector2D(-3.4,-.9):View==2?FVector2D(-.35,-2.2):FVector2D(Crt.X+.9,Crt.Z+1.5);
-  const FVector Target=View==0?FVector(-5.75,1.55,-.55):View==1?FVector(-5.6,1.5,-3.0):View==2?FVector(-.45,.55,-3.5):Crt+FVector(.9,-.25,.25);
+  const FVector2D Stand=View==0?FVector2D(-4.15,-.55):View==1?FVector2D(-3.4,-.9):View==2?FVector2D(-.35,-2.2):View==3?FVector2D(Crt.X+.9,Crt.Z+1.5):FVector2D(-3.9,-1.35);
+  const FVector Target=View==0?FVector(-5.75,1.55,-.55):View==1?FVector(-5.6,1.5,-3.0):View==2?FVector(-.45,.55,-3.5):View==3?Crt+FVector(.9,-.25,.25):FVector(-5.85,1.75,-1.32);
   auto Aim=[this,&Stand,&Target]
   {
    M->Player->Place(Stand.X,Stand.Y,0);

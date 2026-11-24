@@ -11,6 +11,8 @@
 #include "S47FarmSite.h"
 #include "S47LoopLedger.h"
 #include "S47Main.h"
+#include "S47SkyVisitors.h"
+#include "S47OrbPhoto.h"
 #include "HAL/IConsoleManager.h"
 
 // PHOTO-LOOP-20261122 (S47PhotoLoop.h): the four settings and the pure rules behind them. The world's side is where each was woven in:
@@ -245,6 +247,12 @@ int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D
    In.bWatching|=C.Alert();
    In.bComing=Site->VisitBodyComing()||(C.Phase()==FS47FieldChase::EPhase::Hunt&&C.SeenNow());
   }
+ }
+ // ORB-PHOTO-20261125: the light over the land when it is the subject: coming at the player (fleeing or going up is not coming)
+ if(S47OrbPhoto::On()&&M->SkyVisitors&&At)
+ {
+  FVector Orb;bool bOrbComing=false;double OrbStart=0;
+  if(M->SkyVisitors->AwayPhoto(Orb,bOrbComing,OrbStart)&&FVector::Dist(Orb,*At)<=3.)In.bComing|=bOrbComing;
  }
  const int32 G=GradeOf(In);
  UE_LOG(LogTemp,Display,TEXT("S47: photo grade %s for %s: size %.3f, %.1f m, centre %.2f %.2f, watching %d, coming %d, landmark %d, hand %.1f m/s"),*GradeWord(G),*Shot.Id,In.Size,In.DistM,In.Centre.X,In.Centre.Y,In.bWatching?1:0,In.bComing?1:0,In.bLandmark?1:0,In.HandSpeed);

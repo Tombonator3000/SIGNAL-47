@@ -9,6 +9,7 @@
 #include "S47HUD.h"
 #include "S47Json.h"
 #include "S47Main.h"
+#include "S47SaroNoRadio.h"
 #include "S47Story.h"
 #include "S47Web.h"
 
@@ -40,7 +41,8 @@ FString FS47SaroRoomThings::PlainLabel(const FString& Id, const FFacts& F)
 	if (Id == TEXT("rfiCard")) return F.bCinematic ? FString() : FString(TEXT("Dale's card"));
 	if (Id == TEXT("halley")) return F.bCinematic ? FString() : FString(TEXT("Halley's comet poster"));
 	if (Id == TEXT("jacket")) return (F.bCinematic || F.bJacketTaken) ? FString() : FString(TEXT("Your jacket"));
-	if (Id == TEXT("radio")) return F.bRadioOn ? TEXT("Turn the radio off") : TEXT("Turn the radio on");
+	// NO-RADIO-20261125: the set is gone from the cabinets; the id stays the room's, so nothing falls through to the Story host
+	if (Id == TEXT("radio")) return F.bNoRadio ? FString() : F.bRadioOn ? FString(TEXT("Turn the radio off")) : FString(TEXT("Turn the radio on"));
 	return FString();
 }
 
@@ -75,6 +77,7 @@ bool FS47SaroRoomThings::Label(const FString& Id, FString& Out) const
 	F.bCinematic = M->Story && M->Story->IsCinematic();
 	F.bJacketTaken = bJacketTaken;
 	F.bRadioOn = bRadioOn;
+	F.bNoRadio = S47SaroNoRadio::On();
 	Out = PlainLabel(Id, F);
 	return true;
 }
@@ -97,7 +100,7 @@ bool FS47SaroRoomThings::Use(const FString& Id)
 	}
 	if (Id == TEXT("map")) { Toast(TEXT("SARO is the red X on the plains. Somebody drew a ring around Roswell and a question mark.")); return true; }
 	if (Id == TEXT("jacket")) { Toast(TEXT("SARO issue, with a reflective band all the way round. Too warm for in here."), 3.2f); return true; }
-	if (Id == TEXT("radio")) { ToggleRadio(); return true; }
+	if (Id == TEXT("radio")) { if (!S47SaroNoRadio::On()) ToggleRadio(); return true; } // NO-RADIO-20261125: nothing there to switch
 	if (Id == TEXT("rfiCard") || Id == TEXT("halley"))
 	{
 		// read, then filed with the night's papers (AS47Story::FilePaper: the paper's id kept, the document added)
@@ -112,6 +115,7 @@ bool FS47SaroRoomThings::Use(const FString& Id)
 void FS47SaroRoomThings::ToggleRadio()
 {
 	// AS47Story::ToggleRadio
+	if (S47SaroNoRadio::On()) { bRadioOn = false; return; }
 	if (M->Story && M->Story->bDark) { Toast(TEXT("Nothing. The power is out.")); return; }
 	bRadioOn = !bRadioOn;
 	if (M->Audio)
@@ -139,9 +143,11 @@ void FS47SaroRoomThings::Begin(const TSharedPtr<FJsonObject>& Routine)
 		bRadioHeard = S47J::Bool(Routine, TEXT("radioHeard"));
 		bJacketTaken = S47J::Bool(Routine, TEXT("jacket"));
 	}
+	// NO-RADIO-20261125: an old save's set left on comes back off (radioHeard is kept as it was)
+	if (S47SaroNoRadio::On()) bRadioOn = false;
 	if (M && M->Web) M->Web->SetJacketVisible(!bJacketTaken);
 	bDarkSeen = M && M->Story && M->Story->bDark;
-	if (bRadioOn && !bDarkSeen && M && M->Audio) M->Audio->AmRadio(true, M->Web ? M->Web->PropLocation(TEXT("radio")) : FVector::ZeroVector);
+	if (RadioWouldPlay(S47SaroNoRadio::On(), bDarkSeen, bRadioOn) && M && M->Audio) M->Audio->AmRadio(true, M->Web ? M->Web->PropLocation(TEXT("radio")) : FVector::ZeroVector);
 }
 
 void FS47SaroRoomThings::SaveTo(const TSharedPtr<FJsonObject>& Routine) const
@@ -157,6 +163,8 @@ void FS47SaroRoomThings::Step()
 	// AS47Story::PowerOut set bDark and, with its radio on, put the speaker out or back; it still sets bDark (the feeder, the generator,
 	// SARO dark), and the radio here follows it
 	const bool bDark = M && M->Story && M->Story->bDark;
+	// NO-RADIO-20261125: the switch thrown to 1 with the set on puts its hiss out, at once
+	if (bRadioOn && S47SaroNoRadio::On()) { bRadioOn = false; if (M && M->Audio) M->Audio->AmRadio(false, FVector::ZeroVector); }
 	if (bDark == bDarkSeen) return;
 	bDarkSeen = bDark;
 	if (bRadioOn && M->Audio) M->Audio->AmRadio(!bDark, M->Web ? M->Web->PropLocation(TEXT("radio")) : FVector::ZeroVector);
@@ -190,12 +198,14 @@ bool FS47SaroRoomThings::SelfTest(TArray<FString>& Lines)
 		R.Begin(Old);
 		const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 		R.SaveTo(Out);
-		const bool bBack = R.RadioOn() && S47J::Bool(Out, TEXT("radioOn")) && S47J::Bool(Out, TEXT("radioHeard")) && S47J::Bool(Out, TEXT("jacket"));
+		// NO-RADIO-20261125 (s47.saro.NoRadio 1): the set left on in that save comes back off, and is saved off
+		const bool bSetBack = !S47SaroNoRadio::On();
+		const bool bBack = R.RadioOn() == bSetBack && S47J::Bool(Out, TEXT("radioOn")) == bSetBack && S47J::Bool(Out, TEXT("radioHeard")) && S47J::Bool(Out, TEXT("jacket"));
 		R.Begin(nullptr);
 		const TSharedPtr<FJsonObject> Fresh = MakeShared<FJsonObject>();
 		R.SaveTo(Fresh);
 		Check(bBack && !R.RadioOn() && !S47J::Bool(Fresh, TEXT("radioOn"), true) && S47J::Bool(Fresh, TEXT("radioHeard")) && !S47J::Bool(Fresh, TEXT("jacket"), true),
-			TEXT("an old save's radioOn, radioHeard and jacket load and save under the same names; a new game has the radio off and still knows it was heard"));
+			TEXT("an old save's radioOn (off with s47.saro.NoRadio 1), radioHeard and jacket load and save under the same names; a new game has the radio off and still knows it was heard"));
 	}
 	return Ok;
 }
