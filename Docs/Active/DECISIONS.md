@@ -4,6 +4,16 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 24. november kveld: spilltest på 0.9.203
+
+- **Samtalevinduet:** «B Ta filmtekst uten boks og c som logg». Replikkene vises som filmteksting nederst uten boks, valgene på én linje, og samtalen skrives inn i notatboka som logg.
+- **Servitrisen:** «dama i blå er servitrise, vi har ikke kokk npc figur». Hun har pauser om dagen, og nattskiftet tas av en tvillingsøster med et annet navn og samme utseende («mer absurd tvilling med annet navn på nattskift»). De ses aldri samtidig.
+- **MetaHuman:** skal ut av spillet («Meta human skulle være fjernet fra spillet?»). Filene slettes ikke uten at Tom bestemmer det.
+- **Dagjobber:** kortene på dag 2 og senere åpner når kilden står opp, også om dagen. Et formiddagskort trenger en ny kilde (Taurus A); ikke avgjort.
+- **Radio:** 1420 med de genererte stemmene skal ikke tas bort. Nye programmer kommer i tillegg. Tom lager musikk selv etter `~/scratch-bm/radio-20261124/MUSIKK_TIL_TOM.md`.
+- **INVASION:** generatorsabotasjen er bra; klokka kan stå så lenge det er natt. Håndkontroll med vanlig skytespilloppsett.
+- **Arbeidsform:** «fiks alt du finner av feil». Feil fra logg og agenter rettes fortløpende bak brytere; valg som endrer spillet spørres om først.
+
 ## Tom 24. november kl. 11: mottakeren, reparasjon, bevis og droner
 
 - **Mottakeren:** «spiller MÅ utføre TRACKING med høyere lyd når punkt er nådd så Point array DÅ acquire riktige punkt på himmelen SÅ tune (og gjør så Tuning signaler og ser forskjell ut hver gang)». Alle fire stegene er påkrevd. Dette erstatter valget tidligere samme dag om at kilden finnes én gang (`s47.rx.FindOnReceiver 0` er standard fra d200).
