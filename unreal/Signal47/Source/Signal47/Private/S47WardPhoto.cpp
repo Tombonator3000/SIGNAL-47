@@ -46,7 +46,8 @@ namespace S47WardPhotoLocal
   {TEXT("claws"),TEXT("a broad figure, the hands long and hooked")},
   {TEXT("siege"),TEXT("a small figure with large ears")},
   {TEXT("redmist"),TEXT("a tall figure in a red light")},
-  {TEXT("haul"),TEXT("a small figure covered in hair")}};
+  {TEXT("haul"),TEXT("a small figure covered in hair")},
+  {TEXT("lowlight"),TEXT("a light low over the land, out past the road")}}; // ORB-PHOTO-20261125
  const TCHAR* const Formation=TEXT("three points of light high up, keeping their places to one another");
  // The Director's own incidents and the road's light, by the claim id's first part; the barn's mission by its own.
  const TPair<const TCHAR*,const TCHAR*> Events[]={
@@ -99,7 +100,7 @@ namespace S47WardPhotoLocal
  const TCHAR* const Unworded=TEXT("what your night's record puts at that hour");
  const TCHAR* const Nothing=TEXT("nothing in it I can put a word to");
  // Lights: on film a spot of silver.
- const TCHAR* const LampGroups[]={TEXT("sky"),TEXT("bigglow"),TEXT("strike")};
+ const TCHAR* const LampGroups[]={TEXT("sky"),TEXT("bigglow"),TEXT("strike"),TEXT("lowlight")};
  const TCHAR* const LampEvents[]={TEXT("dusk_orb"),TEXT("flyover"),TEXT("close_pass"),TEXT("response_lights"),TEXT("farm_lights"),TEXT("town_lights"),TEXT("highway-ufo"),TEXT("mission.alderete")};
  const TCHAR* const LampNights[]={TEXT("lantern"),TEXT("shacklamp"),TEXT("flare"),TEXT("litwin"),TEXT("tvlight"),TEXT("cinemalight"),TEXT("bigglow*")};
 

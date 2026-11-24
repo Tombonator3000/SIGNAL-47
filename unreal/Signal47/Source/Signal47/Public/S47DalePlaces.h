@@ -10,6 +10,7 @@ class US47Main;
 // special line a call, in this order: the walkie's noise warning (S47WalkieNoise), this, the lights (S47DaleLights). Once an event;
 // never the same line twice in a row, and not again the same night while another fits. His ordinary replies also never repeat
 // word for word on consecutive calls (Variant: "array", "array_2" ...). s47.dale.PlaceHint 0: as before.
+// DALE-SCEN-20261125: a scenario play running where the player stands (S47ScenLive::IsLiveAt) is such an event too, once a night.
 namespace S47DalePlaces
 {
  SIGNAL47_API bool On();
@@ -24,6 +25,8 @@ namespace S47DalePlaces
  SIGNAL47_API TArray<FString> BucketLines(EBucket B);
  SIGNAL47_API TArray<FString> SpecialLines(const TCHAR* Special);
  SIGNAL47_API TArray<FString> AllLines();
+ // DALE-SCEN-20261125: the scenario plays' lines (scen_*), each scenario's own under its id (S47ScenLive::Id) as the special key.
+ SIGNAL47_API TArray<FString> ScenLines();
  // His line for this event: its own lines first, then its bucket's, not one said tonight while another fits, never Last.
  SIGNAL47_API FString Pick(const FString& Id,const FString& Last,const TSet<FString>& Tonight,uint32 Roll);
  // What is going on where the player stands now: its id and a key for this one time of it (once an event). False: nothing.
