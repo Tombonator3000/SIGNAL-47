@@ -69,6 +69,9 @@ namespace
    // at the dishes, never at what is wrong with them.
    R.Add(TEXT("slow_rx"),{TEXT("This is crawling. Half the dishes must be down."),TEXT("Slow tonight. I should check the array."),TEXT("The count barely moves. Something's offline."),
     TEXT("Too slow. The array's not all there tonight."),TEXT("Molasses. Some dishes aren't pulling weight.")});
+   // PLAYLOG-20261124 (Tom's play, day 1 10:14): the same, in daylight, without "tonight" (the array starts at twelve of 27, so it is true by day too)
+   R.Add(TEXT("slow_rx_day"),{TEXT("This is crawling. Half the dishes must be down."),TEXT("Slow today. I should check the array."),TEXT("The count barely moves. Something's offline."),
+    TEXT("Too slow. The array's not all there today."),TEXT("Molasses. Some dishes aren't pulling weight.")});
    R.Add(TEXT("rx_better"),{TEXT("Better. That was it."),TEXT("There. Now it's moving."),TEXT("That's more like it.")});
    // The everyday ones (Ambient): a take ending, a card filed, back from the land, three o'clock, rain, a quiet walkie, fresh marks.
    R.Add(TEXT("take_clean"),{TEXT("Clean take. Nothing to write home about."),TEXT("Routine. Just how I like it."),TEXT("Textbook. Off to the printer.")});
@@ -184,6 +187,11 @@ namespace S47Thoughts
  bool SlowSays(bool bIntegrating,double Rate,double Elapsed,bool bSaidThisTake,double ClockNow,double LastSlowClock)
  {
   return bIntegrating&&Slow(Rate)&&FMath::IsFinite(Elapsed)&&Elapsed>=SlowAfter&&!bSaidThisTake&&FMath::IsFinite(ClockNow)&&ClockNow-LastSlowClock>=SlowGapClock;
+ }
+ const TCHAR* SlowKey(double Clock)
+ {
+  const double Hour=FMath::IsFinite(Clock)?FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.:0.;
+  return Hour>=6&&Hour<19?TEXT("slow_rx_day"):TEXT("slow_rx");
  }
  bool Better(double SaidRate,double RateNow)
  {
@@ -316,6 +324,14 @@ namespace S47Thoughts
    for(const TCHAR* K:{TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first")}){New+=Pool(K).Num();bPools&=Pool(K).Num()>=3&&Ambient(K);}
    Check(bPools&&New>=15&&New<=25&&Pool(TEXT("slow_rx")).Num()>=4&&Pool(TEXT("slow_rx")).Num()<=6&&Pool(TEXT("rx_better")).Num()>=1&&!Ambient(TEXT("slow_rx"))&&!Ambient(TEXT("find")),
     FString::Printf(TEXT("MT-1115: %d everyday lines in eight pools, 4 to 6 slow-receiver lines, the slow one not held back as everyday"),New));
+   // PLAYLOG-20261124: the slow thought by day has no "tonight" in it, by night it is the night's pool
+   {
+    bool bDayPlain=Pool(TEXT("slow_rx_day")).Num()>=4&&!Ambient(TEXT("slow_rx_day"));
+    for(const FString& L:Pool(TEXT("slow_rx_day")))bDayPlain&=!L.ToLower().Contains(TEXT("tonight"))&&!L.ToLower().Contains(TEXT("night"));
+    Check(bDayPlain&&FString(SlowKey(10*3600.+14*60.))==TEXT("slow_rx_day")&&FString(SlowKey(86400.+18.9*3600.))==TEXT("slow_rx_day")&&FString(SlowKey(19*3600.))==TEXT("slow_rx")
+     &&FString(SlowKey(86400.+2*3600.))==TEXT("slow_rx")&&FString(SlowKey(5.9*3600.))==TEXT("slow_rx"),
+     TEXT("PLAYLOG-1124: the slow-receiver thought at 10:14 says today, never tonight; from 19:00 to 06:00 the night's lines"));
+   }
    // slow: the whole array or a light loss is not slow; a third of it gone is; blocked is not slow, it stops
    const double Full=1.,Light=650./702.,Half=.45;
    Check(!Slow(Full)&&!Slow(Light)&&!Slow(SlowRate)&&Slow(SlowRate-.01)&&Slow(Half)&&!Slow(0.)&&!Slow(-1.)&&!Slow(FMath::Sqrt(-1.)),
@@ -384,7 +400,7 @@ namespace
    // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): once a week of nights, not every night (off: as before)
    const int32 Night=FS47FreeformSession::NightOf(Clock);
    if(S47Thoughts::SlowSays(true,Rate,J->Elapsed,T.SlowTake==J->Id,Clock,T.SlowClock)&&S47LoopLedger::WeekDue(S47LoopLedger::ArrayPulls(),Night,T.SlowWeek))
-   {T.SlowTake=J->Id;T.SlowClock=Clock;T.SaidRate=Rate;T.SlowWeek=S47LoopLedger::WeekOf(Night);S47Thoughts::Later(TEXT("slow_rx"),1.);}
+   {T.SlowTake=J->Id;T.SlowClock=Clock;T.SaidRate=Rate;T.SlowWeek=S47LoopLedger::WeekOf(Night);S47Thoughts::Later(S47Thoughts::SlowKey(Clock),1.);}
    else if(J->Elapsed>=S47Thoughts::SlowAfter&&S47Thoughts::Better(T.SaidRate,Rate)){T.SaidRate=-1;S47Thoughts::Later(TEXT("rx_better"),1.);}
   }
   // back at SARO after a while out on the land

@@ -62,6 +62,8 @@ python3 "$SCRIPTS/audio-raw.py" --source "$SRC" --licensed "$LICENSED_SFX" --con
 python3 -I "$D/Tools/nightsounds/prepare.py" --stage "$D/Content"
 # CB-SOUND-20261115: the CB's and the walkie's recorded chatter (Public Domain Mark, Tools/cbsounds/KILDER.md): Raw/cb, read at run time
 python3 -I "$D/Tools/cbsounds/prepare.py" --stage "$D/Content"
+# ARRAY-SOUND3-20261124: the array's own made sounds (the mesh's wind and creaks, the pedestal's hum, a burnt relay's chatter): Raw/night
+python3 -I "$SCRIPTS/make-array-sounds.py" --stage "$D/Content"
 [ "${S47_AUDIO_RAW_ONLY:-0}" != 1 ] || exit 0
 rm -rf "${STAGE:?}/wav"
 mkdir -p "$STAGE/wav"

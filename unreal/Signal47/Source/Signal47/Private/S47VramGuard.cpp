@@ -1,12 +1,18 @@
 #include "S47VramGuard.h"
 
+#include "ContentStreaming.h"
 #include "DynamicRHI.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/OutputDevice.h"
+#include "Misc/OutputDeviceRedirector.h"
+#include "RenderTimer.h"
 #include "RHIStats.h"
 #include "UnrealClient.h"
+#include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Vram, Log, All);
 
@@ -16,6 +22,19 @@ namespace
 		TEXT("VRAM-GUARD-20261123: 1 on: each graphics level's big GPU users are capped only when it would not fit the driver's video memory budget, ")
 		TEXT("and a level that still does not fit runs as the next preset that does (logged, and said on the Graphics tab; the choice is kept). ")
 		TEXT("Automated runs only log it. 0 off: the 0.9.185 values. 2 on in automated runs too. Read at the start and at each graphics or display change."));
+
+	TAutoConsoleVariable<int32> CvSessionReserve(TEXT("s47.display.VramSessionReserve"), 800,
+		TEXT("VRAM-GUARD-20261124: MB a graphics level heavier than High must have in hand, beside the 7 % margin, for what a session adds after ")
+		TEXT("the start (24 Nov: Ultra with every cap stood at 6236 MB five seconds into play and met the 7017 MB budget 25 minutes later). ")
+		TEXT("Default 800: on a 10 GB card at 2560x1440 Ultra runs as High, said in the log and on the Graphics tab. 0: as before (a level that ")
+		TEXT("fits with caps and nothing in hand runs). High and lighter levels are judged as before either way. Read at each graphics or display change."));
+	TAutoConsoleVariable<int32> CvPressure(TEXT("s47.display.VramPressure"), 1,
+		TEXT("VRAM-GUARD-20261124: 1: while playing, when the driver refuses a device-memory allocation, memory falls back to the host, or under ")
+		TEXT("256 MB of the budget are free, the texture pool follows the streamer's measured demand (x1.3 + 64 MB, at least 400 MB, never over the ")
+		TEXT("level's pool) and the ray geometry pool goes to 400 MB, until the next graphics change. Checked with each s47.display.VramLog line. 0: as before."));
+	TAutoConsoleVariable<int32> CvVramLog(TEXT("s47.display.VramLog"), 60,
+		TEXT("VRAM-GUARD-20261124: seconds of play between two 'S47: vram:' lines (fps, GPU ms, video memory used and budget, texture pool and demand, ")
+		TEXT("shadow page pool and its overflows, allocation failures since the last line). 0: off (and with it the pressure step)."));
 
 	// The model, in MB, anchored to the Vulkan memory dump at Tom's crash (23 Nov, 0.9.185, SARO, 2560x1440). Every term is an upper
 	// estimate: the guard is there so the game never meets the budget's wall.
@@ -115,14 +134,14 @@ namespace
 	int32 RunningMB(const FS47VramRunning& R) { return S47VramGuard::EstimateMB(R.Settings, R.Output, R.Plan); }
 
 	// the decision from the switch's point of view (Before: what runs now; null: steady state, a cold start)
-	FS47VramDecision DecideFrom(const FS47GraphicsSettings& InChosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before)
+	FS47VramDecision DecideFrom(const FS47GraphicsSettings& InChosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before, int32 Reserve)
 	{
 		using namespace S47VramGuard;
 		FS47VramDecision D;
 		D.Chosen = InChosen; D.Chosen.Normalize();
 		D.Applied = D.Chosen; D.Output = Output; D.BudgetMB = BudgetMB;
 		const int32 Usable = UsableMB(BudgetMB);
-		D.Plan = D.ChosenPlan = Plan(D.Chosen, Output, Usable, Before);
+		D.Plan = D.ChosenPlan = Plan(D.Chosen, Output, Usable, Before, Reserve);
 		if (D.Plan.bFits) return D;
 		// the presets no heavier than the chosen level at its lightest, from the top down: the first that fits runs
 		const int32 Lightest = Plan(D.Chosen, Output, 1, nullptr).EstimateMB;
@@ -130,14 +149,14 @@ namespace
 		{
 			const FS47GraphicsSettings Next = FS47GraphicsSettings::ForPreset(Id);
 			if (Next == D.Chosen || Plan(Next, Output, 1, nullptr).EstimateMB > Lightest) continue;
-			const FS47VramPlan P = Plan(Next, Output, Usable, Before);
+			const FS47VramPlan P = Plan(Next, Output, Usable, Before, Reserve);
 			if (P.bFits) { D.Applied = Next; D.Plan = P; D.bClamped = true; return D; }
 		}
 		// nothing fits: the lightest preset with every cap, if it is lighter than the choice
 		const FS47GraphicsSettings VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow"));
 		if (VeryLow != D.Chosen && Plan(VeryLow, Output, 1, nullptr).EstimateMB < Lightest)
 		{
-			D.Applied = VeryLow; D.Plan = Plan(VeryLow, Output, Usable, Before); D.bClamped = true;
+			D.Applied = VeryLow; D.Plan = Plan(VeryLow, Output, Usable, Before, Reserve); D.bClamped = true;
 		}
 		return D;
 	}
@@ -180,13 +199,22 @@ FS47VramPlan S47VramGuard::Legacy(const FS47GraphicsSettings& In, bool bWideRayP
 	return P;
 }
 
-FS47VramPlan S47VramGuard::Plan(const FS47GraphicsSettings& In, FIntPoint Output, int32 Usable, const FS47VramRunning* Before)
+FS47VramPlan S47VramGuard::Plan(const FS47GraphicsSettings& In, FIntPoint Output, int32 Usable, const FS47VramRunning* Before, int32 SessionReserveMB)
 {
 	FS47GraphicsSettings G = In; G.Normalize();
 	// the level as it was, with the wide ray pool wherever High's hardware tracing runs: the budget decides it now, not the card's size
 	FS47VramPlan P = Legacy(G, G.Detail >= 1 && HardwareRays(G));
 	P.UsableMB = FMath::Max(0, Usable);
 	P.bLegacy = P.UsableMB <= 0;
+	// VRAM-GUARD-20261124: a level heavier than High (at its 0.9.185 values, at this size) must fit with the session reserve in hand as
+	// well. The last cap below sizes the texture pool to what is left, so a capped level "fits" with nothing to spare by construction:
+	// on 24 Nov Ultra ran so at 6609 of 6617 MB usable and met the budget 25 minutes into the session. High and lighter levels are
+	// judged as before: the log has no failure under them (14 minutes of High on 23 Nov, none).
+	if (SessionReserveMB > 0 && !P.bLegacy)
+	{
+		const FS47GraphicsSettings High = FS47GraphicsSettings::ForPreset(TEXT("high"));
+		if (EstimateMB(G, Output, P) > EstimateMB(High, Output, Legacy(High, true))) P.ReserveMB = SessionReserveMB;
+	}
 	// Review of 4137b6d55: the switch share only for a move to a heavier level than the one running (at its values, at this size).
 	// The level that runs fit; a lighter one keeps less of everything, and counting the old level's parts against it pushed a move
 	// down (Ultra to High) further down still.
@@ -196,7 +224,7 @@ FS47VramPlan S47VramGuard::Plan(const FS47GraphicsSettings& In, FIntPoint Output
 		P.RayResidentMB = HardwareRays(G) ? FMath::Max(P.RayGeometryPoolMB, RayGeometryReferencedMB) : 0;
 		P.EstimateMB = EstimateMB(G, Output, P);
 		P.SwitchMB = Before ? SwitchShare(*Before, G, Output, P) : 0;
-		P.bFits = P.UsableMB <= 0 || P.NeedMB() <= P.UsableMB;
+		P.bFits = P.UsableMB <= 0 || P.NeedMB() + P.ReserveMB <= P.UsableMB;
 	};
 	Measure();
 	if (P.bLegacy) return P;
@@ -208,21 +236,21 @@ FS47VramPlan S47VramGuard::Plan(const FS47GraphicsSettings& In, FIntPoint Output
 	if (!P.bFits)
 	{
 		// the streamed textures take what is left, down to the level's floor (textures soften a mip on the far side of the pool)
-		const double Room = P.UsableMB - (P.NeedMB() - TextureTerm(G, Output, P.TexturePoolMB));
+		const double Room = P.UsableMB - P.ReserveMB - (P.NeedMB() - TextureTerm(G, Output, P.TexturePoolMB));
 		const int32 Pool = FMath::Clamp(int32(Room / PoolOvershoot) / 10 * 10, TextureFloor(G.Textures), P.TexturePoolMB);
 		if (Pool < P.TexturePoolMB) { P.TexturePoolMB = Pool; ++P.Caps; Measure(); }
 	}
 	return P;
 }
 
-FS47VramDecision S47VramGuard::Decide(const FS47GraphicsSettings& InChosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before)
+FS47VramDecision S47VramGuard::Decide(const FS47GraphicsSettings& InChosen, FIntPoint Output, int32 BudgetMB, const FS47VramRunning* Before, int32 SessionReserveMB)
 {
-	FS47VramDecision D = DecideFrom(InChosen, Output, BudgetMB, Before);
+	FS47VramDecision D = DecideFrom(InChosen, Output, BudgetMB, Before, SessionReserveMB);
 	// held lighter (a lighter preset, or caps) only because of the switch's share: in steady state the choice runs fuller, and the
 	// guard checks it again once the old level's parts are gone (Settle)
 	if (Before && (D.bClamped || D.Plan.Caps > 0 || !D.Plan.bFits))
 	{
-		const FS47VramDecision Steady = DecideFrom(InChosen, Output, BudgetMB, nullptr);
+		const FS47VramDecision Steady = DecideFrom(InChosen, Output, BudgetMB, nullptr, SessionReserveMB);
 		D.bSwitchOnly = Steady.Plan.bFits && EstimateMB(Steady.Applied, Output, Steady.Plan) > EstimateMB(D.Applied, Output, D.Plan);
 	}
 	return D;
@@ -239,12 +267,36 @@ FString S47VramGuard::LevelName(const FS47GraphicsSettings& G)
 	return Id == TEXT("verylow") ? FString(TEXT("VERY LOW")) : Id.ToUpper();
 }
 
+FString S47VramGuard::AppliedPreset(const FString& Asked, int32 FreeMB, int32 TotalMB, FIntPoint Output, int32 SessionReserveMB)
+{
+	// (the budget as the engine part reads it: what the driver has free for the game, never over the card's own memory)
+	const int32 Budget = TotalMB > 0 ? FMath::Min(FreeMB, TotalMB) : FreeMB;
+	return Decide(FS47GraphicsSettings::ForPreset(Asked), Output, Budget, nullptr, SessionReserveMB).Applied.PresetId();
+}
+
+FString S47VramGuard::QualityLine(const FS47VramDecision& D, int32 TotalMB)
+{
+	return FString::Printf(TEXT("S47: quality: %s asked, %s applied: %.1f GB free of %.1f"), *LevelName(D.Chosen), *LevelName(D.Applied), D.BudgetMB / 1024., TotalMB / 1024.);
+}
+
+bool S47VramGuard::Pressure(int32 UsedMB, int32 BudgetMB, int32 Failures, int32 DemotedGrowthMB)
+{
+	// 256 MB: two of RDG's 128 MB transient heaps, the size 88 of 24 Nov's 405 refused allocations asked for
+	return Failures > 0 || DemotedGrowthMB > 0 || (BudgetMB > 0 && BudgetMB - UsedMB < 256);
+}
+
+int32 S47VramGuard::PressurePoolMB(int32 WantedMB, int32 PlanPoolMB)
+{
+	const int32 Want = (FMath::Max(0, WantedMB) * 13 / 10 + 64 + 9) / 10 * 10;
+	return FMath::Min(PlanPoolMB, FMath::Max(400, Want));
+}
+
 FString S47VramGuard::NoticeText(const FS47VramDecision& D)
 {
 	const double Margin = FMath::Max(0, D.BudgetMB - UsableMB(D.BudgetMB));
 	if (!D.bClamped && !D.Plan.bLegacy && !D.Plan.bFits)
 		return FString::Printf(TEXT("Video memory: %s needs about %.1f GB at %dx%d, and the graphics card has %.1f GB free for the game. Closing other programs or a lower resolution may help."),
-			*LevelName(D.Applied), (D.Plan.NeedMB() + Margin) / 1024., D.Output.X, D.Output.Y, D.BudgetMB / 1024.);
+			*LevelName(D.Applied), (D.Plan.NeedMB() + D.Plan.ReserveMB + Margin) / 1024., D.Output.X, D.Output.Y, D.BudgetMB / 1024.);
 	if (!D.bClamped)
 	{
 		// the level runs as chosen; say so when a cap that shows bit (the ray pool's does not)
@@ -262,7 +314,7 @@ FString S47VramGuard::NoticeText(const FS47VramDecision& D)
 			*LevelName(D.Applied), D.Output.X, D.Output.Y, *What, While, D.BudgetMB / 1024.);
 	}
 	// what the chosen level needs with every cap, and the margin, against what the driver gives the game
-	const double Need = (D.ChosenPlan.NeedMB() + Margin) / 1024.;
+	const double Need = (D.ChosenPlan.NeedMB() + D.ChosenPlan.ReserveMB + Margin) / 1024.; // (with the session reserve, 24 Nov)
 	const double Free = D.BudgetMB / 1024.;
 	const FString Chosen = LevelName(D.Chosen), Running = LevelName(D.Applied);
 	if (D.bSwitchOnly && D.bSettled)
@@ -287,6 +339,18 @@ namespace
 	constexpr double SettleSeconds = 3.;
 	double GSettleAt = 0.;               // 0: nothing waits
 	FS47VramDecision GLast;              // the decision that holds the level lighter, for the notice once it is checked
+	// VRAM-GUARD-20261124: the level asked for (the menu's row says what runs), and the pressure step's state: the plan's own pools are
+	// the ceiling the trimmed ones return to, and a new plan (any graphics or display change) starts untrimmed
+	FS47GraphicsSettings GAsked;
+	bool GTight = false;
+	int32 GCeilingPoolMB = 0;
+	void SetRunning(const FS47VramRunning& R)
+	{
+		GRunning = R;
+		GTight = false;
+		GCeilingPoolMB = R.Plan.TexturePoolMB;
+	}
+	int32 SessionReserve() { return FMath::Max(0, CvSessionReserve.GetValueOnGameThread()); }
 
 	struct FMachine { int32 BudgetMB = 0, DedicatedMB = 0, UsedMB = 0; FIntPoint Output = FIntPoint(1920, 1080); const TCHAR* Source = TEXT("unknown"); };
 
@@ -363,22 +427,24 @@ FS47GraphicsSettings S47VramGuard::Choose(const FS47GraphicsSettings& InChosen, 
 	const FIntPoint O = Mach.Output;
 	GNotice.Reset();
 	GSettleAt = 0.;
+	GAsked = Chosen;
 	if (Mode <= 0 || Mach.BudgetMB <= 0)
 	{
 		GActive = false;
 		UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard: %d MB, level %s at %dx%d as chosen (%s)"), Mach.BudgetMB, *Level, O.X, O.Y,
 			Mode <= 0 ? TEXT("s47.display.VramGuard 0: the 0.9.185 values") : TEXT("no memory budget from the RHI"));
-		GRunning = FS47VramRunning{ Chosen, O, LegacyForEngine(Chosen) };
+		SetRunning(FS47VramRunning{ Chosen, O, LegacyForEngine(Chosen) });
 		return Chosen;
 	}
-	FS47VramDecision D = Decide(Chosen, O, Mach.BudgetMB, Before);
+	const int32 Reserve = SessionReserve();
+	FS47VramDecision D = Decide(Chosen, O, Mach.BudgetMB, Before, Reserve);
 	KeepUnderLegacy(D.Plan, D.Applied);
 	if (Mode == 1 && bAutomatedRun)
 	{
 		GActive = false;
 		UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard: %d MB, level %s at %dx%d %s (need %d of %d MB usable); automated run: level and 0.9.185 values kept"),
 			Mach.BudgetMB, *Level, O.X, O.Y, *Verdict(D), D.Plan.NeedMB(), D.Plan.UsableMB);
-		GRunning = FS47VramRunning{ Chosen, O, LegacyForEngine(Chosen) };
+		SetRunning(FS47VramRunning{ Chosen, O, LegacyForEngine(Chosen) });
 		return Chosen;
 	}
 	GActive = true;
@@ -388,7 +454,11 @@ FS47GraphicsSettings S47VramGuard::Choose(const FS47GraphicsSettings& InChosen, 
 		D.bClamped ? *FString::Printf(TEXT("%s would need %d MB"), *Level, D.ChosenPlan.NeedMB()) : TEXT("as chosen"),
 		Mach.Source, Mach.DedicatedMB, Mach.UsedMB, D.Plan.Caps, *D.Plan.CapText());
 	if (!GNotice.IsEmpty()) UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard notice: %s"), *GNotice);
-	GRunning = FS47VramRunning{ D.Applied, O, D.Plan };
+	// VRAM-GUARD-20261124: what was asked for and what runs, in one line (with the reserve on; 0 keeps the log of 23 Nov)
+	if (Reserve > 0)
+		UE_LOG(LogS47Vram, Display, TEXT("%s (%s at %dx%d needs %d MB with every cap and %d MB in hand for the session, of %d MB usable)"), *QualityLine(D, Mach.DedicatedMB),
+			*LevelName(D.Chosen), O.X, O.Y, D.ChosenPlan.NeedMB(), D.ChosenPlan.ReserveMB, D.ChosenPlan.UsableMB);
+	SetRunning(FS47VramRunning{ D.Applied, O, D.Plan });
 	// review of 4137b6d55: a level held lighter only by the switch does not stay so for the session; it is checked again shortly
 	if (D.bSwitchOnly) { GLast = D; GSettleAt = FPlatformTime::Seconds() + SettleSeconds; }
 	return D.Applied;
@@ -407,7 +477,7 @@ bool S47VramGuard::Settle(FS47GraphicsSettings& OutApplied)
 	// The old level's parts have gone; the switch share from them with it. The chosen level is planned again from what runs now: a move
 	// up counts what it resizes from here, so it never repeats a switch that did not fit (High to Ultra on a card where only a cold
 	// start has room), and goes up as soon as it fits (High with a ray-pool cap to High as chosen: nothing is made again).
-	FS47VramDecision D = Decide(GLast.Chosen, O, Mach.BudgetMB, &Held);
+	FS47VramDecision D = Decide(GLast.Chosen, O, Mach.BudgetMB, &Held, SessionReserve());
 	KeepUnderLegacy(D.Plan, D.Applied);
 	if (!MovesUp(D, Held))
 	{
@@ -423,11 +493,138 @@ bool S47VramGuard::Settle(FS47GraphicsSettings& OutApplied)
 		Mach.BudgetMB, *GLast.Chosen.PresetId(), O.X, O.Y, *Held.Settings.PresetId(), *Verdict(D), D.Plan.NeedMB(), D.Plan.EstimateMB, D.Plan.SwitchMB,
 		D.Plan.UsableMB, D.Plan.Caps, *D.Plan.CapText());
 	if (!GNotice.IsEmpty()) UE_LOG(LogS47Vram, Display, TEXT("S47: vram guard notice: %s"), *GNotice);
-	GRunning = FS47VramRunning{ D.Applied, O, D.Plan };
+	SetRunning(FS47VramRunning{ D.Applied, O, D.Plan });
 	// still short of the choice, but higher: one more check (each step runs fuller, so this ends)
 	if (D.bSwitchOnly) { GLast = D; GSettleAt = FPlatformTime::Seconds() + SettleSeconds; }
 	OutApplied = D.Applied;
 	return true;
+}
+
+// ---------- the watch (VRAM-GUARD-20261124) ----------
+
+namespace
+{
+	// Counts two of the engine's own warnings as they are written (any thread): the Vulkan RHI's refused device-memory allocation and
+	// the renderer's shadow page pool overflow. Two name compares a log line; nothing is kept but three numbers. (Other RHIs word a
+	// refused allocation differently: there the count stays 0 and the pressure step goes by the free memory alone.)
+	class FVramListen : public FOutputDevice
+	{
+	public:
+		std::atomic<int32> Failures{ 0 }, Overflows{ 0 }, Unserved{ 0 };
+		virtual bool CanBeUsedOnAnyThread() const override { return true; }
+		virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+		virtual void Serialize(const TCHAR* V, ELogVerbosity::Type, const FName& Category) override
+		{
+			static const FName Vulkan(TEXT("LogVulkanRHI")), Renderer(TEXT("LogRenderer"));
+			static const TCHAR Refused[] = TEXT("Failed to allocate Device Memory");
+			static const TCHAR Overflow[] = TEXT("Virtual Shadow Map Page Pool overflow (");
+			if (!V) return;
+			if (Category == Vulkan)
+			{
+				if (FCString::Strncmp(V, Refused, UE_ARRAY_COUNT(Refused) - 1) == 0) Failures.fetch_add(1, std::memory_order_relaxed);
+			}
+			else if (Category == Renderer && FCString::Strncmp(V, Overflow, UE_ARRAY_COUNT(Overflow) - 1) == 0)
+			{
+				Overflows.fetch_add(1, std::memory_order_relaxed);
+				// "(1050 page allocations were not served)": the most in the window
+				const int32 N = FCString::Atoi(V + UE_ARRAY_COUNT(Overflow) - 1);
+				int32 Seen = Unserved.load(std::memory_order_relaxed);
+				while (N > Seen && !Unserved.compare_exchange_weak(Seen, N, std::memory_order_relaxed)) {}
+			}
+		}
+	};
+
+	struct FWatch
+	{
+		FVramListen* Listen = nullptr;
+		double WindowAt = 0., LastAt = 0., Away = 0.; // Away: gaps of over a second between two steps (a pause that stops the flow, a long stall)
+		int32 Frames = 0;
+		double SumGpu = 0.;
+		int32 SessionFailures = 0, DemotedMB = -1;
+	};
+	FWatch GWatch;
+
+	int32 WatchMb(int64 Bytes) { return Bytes > 0 ? int32(Bytes >> 20) : 0; }
+	int32 CvarInt(const TCHAR* Name)
+	{
+		const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name);
+		return V ? V->GetInt() : 0;
+	}
+	// (as AS47Web's own Cvar: over the project's settings, under a console or command-line experiment)
+	void SetByGame(const TCHAR* Name, int32 Value)
+	{
+		IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name);
+		if (V && V->GetInt() != Value) V->Set(Value, ECVF_SetByGameOverride);
+	}
+}
+
+FString S47VramGuard::RunsAs(const FS47GraphicsSettings& InChosen)
+{
+	FS47GraphicsSettings C = InChosen; C.Normalize();
+	if (!GActive || !GRunning.IsSet() || SessionReserve() <= 0 || C != GAsked || GRunning->Settings == GAsked) return FString();
+	return LevelName(GRunning->Settings);
+}
+
+void S47VramGuard::Watch(double NowSeconds, bool bPlaying)
+{
+	FWatch& W = GWatch;
+	const int32 Every = CvVramLog.GetValueOnGameThread();
+	if (Every <= 0) { W.WindowAt = 0.; return; }
+	if (!W.Listen && GLog)
+	{
+		W.Listen = new FVramListen();
+		GLog->AddOutputDevice(W.Listen);
+		FCoreDelegates::OnEnginePreExit.AddLambda([] { if (GWatch.Listen && GLog) GLog->RemoveOutputDevice(GWatch.Listen); });
+	}
+	if (!bPlaying) { W.WindowAt = 0.; return; }
+	if (W.WindowAt <= 0.) { W.WindowAt = W.LastAt = NowSeconds; W.Away = 0.; W.Frames = 0; W.SumGpu = 0.; return; }
+	if (NowSeconds - W.LastAt > 1.) W.Away += NowSeconds - W.LastAt;
+	W.LastAt = NowSeconds;
+	++W.Frames;
+	W.SumGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+	const double Span = NowSeconds - W.WindowAt - W.Away;
+	// the line is due after its seconds of play, or 5 s after the last when the driver has refused an allocation since (a storm in the
+	// town on 24 Nov was 35 in 30 s: the pressure step should not wait a minute for it)
+	const bool bRefused = Span >= 5. && W.Listen && W.Listen->Failures.load(std::memory_order_relaxed) > 0;
+	if (Span < double(Every) && !bRefused) return;
+
+	FRHIMemoryStats Mem;
+	if (GDynamicRHI) RHIGetMemoryStats(Mem);
+	const int32 Used = WatchMb(int64(Mem.UsedLocal)), Budget = WatchMb(int64(Mem.BudgetLocal)), Demoted = WatchMb(int64(Mem.DemotedLocal));
+	IRenderAssetStreamingManager& Tex = IStreamingManager::Get().GetRenderAssetStreamingManager();
+	const int32 Pool = WatchMb(int64(Tex.GetPoolSize())), Wanted = WatchMb(int64(Tex.GetRequiredPoolSize()));
+	const int32 Failures = W.Listen ? W.Listen->Failures.exchange(0, std::memory_order_relaxed) : 0;
+	const int32 Overflows = W.Listen ? W.Listen->Overflows.exchange(0, std::memory_order_relaxed) : 0;
+	const int32 Unserved = W.Listen ? W.Listen->Unserved.exchange(0, std::memory_order_relaxed) : 0;
+	const int32 DemotedGrowth = W.DemotedMB >= 0 ? FMath::Max(0, Demoted - W.DemotedMB) : 0;
+	W.DemotedMB = Demoted;
+	W.SessionFailures += Failures;
+	const int32 N = FMath::Max(1, W.Frames);
+	// (the renderer keeps the shadow pages in use to itself: the line has the pool and what the pool refused; no overflow, the pool held)
+	UE_LOG(LogS47Vram, Display, TEXT("S47: vram: %.0f s: %.1f fps, gpu %.1f ms; video memory %d of %d MB (%d free, %d demoted); texture pool %d MB, wanted %d; shadow page pool %d, %d overflows (most %d pages not served); allocations refused %d (%d this session); level %s, asked %s"),
+		Span, W.Frames / FMath::Max(0.001, Span), W.SumGpu / N, Used, Budget, FMath::Max(0, Budget - Used), Demoted, Pool, Wanted,
+		CvarInt(TEXT("r.Shadow.Virtual.MaxPhysicalPages")), Overflows, Unserved, Failures, W.SessionFailures,
+		GRunning.IsSet() ? *GRunning->Settings.PresetId() : TEXT("-"), *GAsked.PresetId());
+	W.WindowAt = NowSeconds; W.Away = 0.; W.Frames = 0; W.SumGpu = 0.;
+
+	// The pressure step: only what frees memory without making a render target, a shadow pool or a Lumen atlas again (those take both
+	// the old and the new for some frames, the worst thing to ask of a full card).
+	if (CvPressure.GetValueOnGameThread() <= 0 || !GActive || !GRunning.IsSet()) return;
+	if (Pressure(Used, Budget, Failures, DemotedGrowth)) GTight = true;
+	if (!GTight) return;
+	FS47VramPlan& P = GRunning->Plan;
+	const int32 NewPool = PressurePoolMB(Wanted, GCeilingPoolMB), NewRay = FMath::Min(P.RayGeometryPoolMB, 400);
+	const bool bPool = NewPool != P.TexturePoolMB && (FMath::Abs(NewPool - P.TexturePoolMB) >= 50 || NewPool == GCeilingPoolMB);
+	if (!bPool && NewRay == P.RayGeometryPoolMB) return;
+	UE_LOG(LogS47Vram, Display, TEXT("S47: vram pressure: %d MB free of %d, %d allocations refused, %d MB newly demoted: texture pool %d -> %d MB (the streamer wants %d), ray geometry pool %d -> %d MB; until the next graphics change"),
+		FMath::Max(0, Budget - Used), Budget, Failures, DemotedGrowth, P.TexturePoolMB, bPool ? NewPool : P.TexturePoolMB, Wanted, P.RayGeometryPoolMB, NewRay);
+	if (bPool) { P.TexturePoolMB = NewPool; SetByGame(TEXT("r.Streaming.PoolSize"), NewPool); }
+	if (NewRay != P.RayGeometryPoolMB)
+	{
+		P.RayGeometryPoolMB = NewRay;
+		if (P.RayResidentMB > 0) P.RayResidentMB = FMath::Max(NewRay, RayGeometryReferencedMB);
+		SetByGame(TEXT("r.RayTracing.ResidentGeometryMemoryPoolSizeInMB"), NewRay);
+	}
 }
 
 FS47VramPlan S47VramGuard::PlanForApply(const FS47GraphicsSettings& InApplied)
@@ -438,7 +635,7 @@ FS47VramPlan S47VramGuard::PlanForApply(const FS47GraphicsSettings& InApplied)
 	if (GActive)
 	{
 		const FMachine Mach = ReadMachine();
-		FS47VramPlan P = Plan(A, Mach.Output, UsableMB(Mach.BudgetMB), nullptr);
+		FS47VramPlan P = Plan(A, Mach.Output, UsableMB(Mach.BudgetMB), nullptr, SessionReserve());
 		KeepUnderLegacy(P, A);
 		if (!P.bLegacy) return P;
 	}
@@ -587,5 +784,81 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 			}
 		}
 	Check(bCapsDown, TEXT("caps never rise above 0.9.185 nor the texture pool under its floor, at seven budgets and six levels"));
+
+	// VRAM-GUARD-20261124: Tom's session on 0.9.198 (7115 MB budget of the 10 GB card, 2560x1440). As it ran, Ultra was kept with all
+	// five caps and the texture pool sized to what was left; with the session reserve it runs as High, High itself exactly as before.
+	{
+		const int32 R = 800, Nov24 = 7115;
+		const FS47VramDecision Was = Decide(Ultra, Q, Nov24, nullptr), Held = Decide(Ultra, Q, Nov24, nullptr, R);
+		Check(!Was.bClamped && Was.Plan.bFits && Was.Plan.Caps == 5 && Was.Plan.TexturePoolMB == 740 && Was.Plan.ReserveMB == 0 && Was.Plan.UsableMB - Was.Plan.NeedMB() < 50,
+			FString::Printf(TEXT("24 Nov as it ran (reserve 0): Ultra kept with five caps at %d of %d MB usable, texture pool %d MB"), Was.Plan.NeedMB(), Was.Plan.UsableMB, Was.Plan.TexturePoolMB));
+		Check(Held.bClamped && Held.Applied == High && Held.Chosen == Ultra && AsBefore(Held.Plan) && Held.Plan.ReserveMB == 0 && Held.ChosenPlan.ReserveMB == R && !Held.ChosenPlan.bFits && !Held.bSwitchOnly,
+			FString::Printf(TEXT("24 Nov with the 800 MB session reserve: Ultra runs as High with High's 0.9.185 values (Ultra needs %d + %d of %d MB usable)"), Held.ChosenPlan.NeedMB(), R, Held.ChosenPlan.UsableMB));
+		const FString Line = QualityLine(Held, 10240), Said = NoticeText(Held);
+		Check(Line == TEXT("S47: quality: ULTRA asked, HIGH applied: 6.9 GB free of 10.0") && Said.Contains(TEXT("ULTRA needs about")) && Said.Contains(TEXT("HIGH runs instead")) && Said.Contains(TEXT("6.9 GB free")) && Said.Contains(TEXT("kept")),
+			FString::Printf(TEXT("the log line and the Graphics tab say it: %s"), *Line));
+
+		// the decision as one pure step: asked preset, free MB, the card's MB, output size -> the preset that runs
+		const FIntPoint Uhd(3840, 2160);
+		struct FCase { const TCHAR* Asked; int32 Free, Total; FIntPoint Size; int32 Reserve; const TCHAR* Expect; };
+		const FCase Cases[] = {
+			{ TEXT("ultra"), 7115, 10240, Q, R, TEXT("high") },   // Tom, 24 Nov
+			{ TEXT("ultra"), 7115, 10240, Q, 0, TEXT("ultra") },  // the same with the reserve off: as 0.9.198 ran
+			{ TEXT("ultra"), 7231, 10240, Q, R, TEXT("high") },   // the budget at the RHI's start that day
+			{ TEXT("ultra"), 7017, 10240, Q, R, TEXT("high") },   // and a minute into play
+			{ TEXT("ultra"), 6243, 10240, Q, R, TEXT("high") },   // 23 Nov
+			{ TEXT("ultra"), 7800, 10240, Q, R, TEXT("high") },   // the 10 GB card with a light desktop
+			{ TEXT("ultra"), 9000, 12288, Q, R, TEXT("ultra") },  // a 12 GB card: Ultra with the reserve in hand
+			{ TEXT("ultra"), 20000, 7115, Q, R, TEXT("high") },   // free never counts over the card's own memory
+			{ TEXT("ultra"), 0, 0, Q, R, TEXT("ultra") },         // no budget known: as chosen
+			{ TEXT("ultra"), 7115, 10240, Hd, R, TEXT("high") },  // 1920x1080 on Tom's card
+			{ TEXT("ultra"), 7800, 10240, Hd, R, TEXT("ultra") }, // and with a light desktop there
+			{ TEXT("ultra"), 9500, 10240, Uhd, R, TEXT("high") }, // 3840x2160
+			{ TEXT("ultra"), 9500, 10240, Uhd, 0, TEXT("ultra") },
+			{ TEXT("high"), 7115, 10240, Q, R, TEXT("high") },
+			{ TEXT("high"), 6243, 10240, Q, R, TEXT("high") },
+			{ TEXT("high"), 4500, 8192, Q, R, TEXT("verylow") },  // as before the reserve: the reserve does not touch High and lighter
+			{ TEXT("medium"), 6243, 10240, Q, R, TEXT("medium") },
+			{ TEXT("verylow"), 2000, 4096, Q, R, TEXT("verylow") } };
+		bool bCases = true;
+		for (const FCase& Case : Cases)
+		{
+			const FString Runs = AppliedPreset(Case.Asked, Case.Free, Case.Total, Case.Size, Case.Reserve);
+			if (Runs != Case.Expect)
+			{
+				bCases = false;
+				Out.Add(FString::Printf(TEXT("     %s asked, %d MB free of %d, %dx%d, reserve %d: %s runs, %s expected"), Case.Asked, Case.Free, Case.Total, Case.Size.X, Case.Size.Y, Case.Reserve, *Runs, Case.Expect));
+			}
+		}
+		Check(bCases, TEXT("asked preset, free and total memory, output size and reserve give the preset that runs (18 cases)"));
+		Check(AppliedPreset(TEXT("high"), 4500, 8192, Q, 0) == AppliedPreset(TEXT("high"), 4500, 8192, Q, R), TEXT("High on a short card runs as the same lighter level with and without the reserve"));
+
+		// the reserve only ever weighs on levels heavier than High
+		bool bLightSame = true;
+		for (const int32 Budget : { 3000, 4500, 5800, 6243, 7115, 9500 })
+			for (const FIntPoint& Size : { Q, Hd })
+				for (const auto& G : { VeryLow, Low, Medium, High, TomCustom })
+				{
+					const FS47VramDecision A = Decide(G, Size, Budget, nullptr), B = Decide(G, Size, Budget, nullptr, R);
+					bLightSame &= A.Applied == B.Applied && A.Plan.CapText() == B.Plan.CapText() && B.Plan.ReserveMB == 0 && B.ChosenPlan.ReserveMB == 0 && A.bClamped == B.bClamped;
+				}
+		Check(bLightSame, TEXT("High, Tom's custom High and the lighter levels are decided exactly as before with the reserve on (six budgets, two sizes)"));
+		const FS47VramDecision Wide = Decide(Ultra, Q, 8600, nullptr, R), Big = Decide(Ultra, Q, 11000, nullptr, R), Custom = Decide(Scaled, Q, Nov24, nullptr, R);
+		Check(!Wide.bClamped && Wide.Plan.Caps > 0 && Wide.Plan.ReserveMB == R && Wide.Plan.NeedMB() + R <= Wide.Plan.UsableMB && !Big.bClamped && Big.Plan.Caps == 0 && Big.Plan.ReserveMB == R,
+			FString::Printf(TEXT("Ultra runs where the reserve is in hand: with caps at an 8.6 GB budget (%d + %d of %d MB), untouched at 11 GB"), Wide.Plan.NeedMB(), R, Wide.Plan.UsableMB));
+		Check(Custom.Plan.ReserveMB == R && Custom.Plan.bFits && Custom.Plan.NeedMB() + R <= Custom.Plan.UsableMB && Custom.Applied == Scaled,
+			FString::Printf(TEXT("a custom level over High (render scale 100) keeps the reserve too: %d + %d of %d MB, %d caps"), Custom.Plan.NeedMB(), R, Custom.Plan.UsableMB, Custom.Plan.Caps));
+		// the click from High to Ultra in the menu on Tom's card: High stays, nothing is made again, nothing waits for a settle
+		const FS47VramRunning HighRuns{ High, Q, Decide(High, Q, Nov24, nullptr, R).Plan };
+		const FS47VramDecision Click = Decide(Ultra, Q, Nov24, &HighRuns, R);
+		Check(Click.bClamped && Click.Applied == High && AsBefore(Click.Plan) && Click.Plan.SwitchMB == 0 && !Click.bSwitchOnly && !MovesUp(Click, HighRuns),
+			TEXT("High to Ultra in the menu on Tom's card: High stays as it runs, no switch share, no settle"));
+	}
+
+	// the pressure step's two pure parts
+	Check(!Pressure(6236, 7017, 0, 0) && Pressure(6851, 7024, 0, 0) && Pressure(5000, 7000, 1, 0) && Pressure(5000, 7000, 0, 12) && !Pressure(5000, 0, 0, 0),
+		TEXT("pressure: an allocation refused, memory newly demoted or under 256 MB free (24 Nov: not at +5 s with 781 MB free, yes at the end with 173)"));
+	Check(PressurePoolMB(401, 1000) == 590 && PressurePoolMB(401, 740) == 590 && PressurePoolMB(100, 1000) == 400 && PressurePoolMB(900, 1000) == 1000 && PressurePoolMB(900, 740) == 740 && PressurePoolMB(0, 400) == 400,
+		TEXT("under pressure the texture pool follows the measured demand (401 MB wanted: 590 MB), at least 400 MB, never over the level's pool"));
 	return Ok;
 }

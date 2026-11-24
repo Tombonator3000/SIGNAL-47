@@ -273,6 +273,7 @@
 #include "S47TownHumour.h"
 #include "S47WildLife.h"
 #include "S47AlienAgenda.h"
+#include "S47PlaylogFixes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -520,6 +521,7 @@ void AS47HUD::Start()
 		bOk &= FS47Places::SelfTest(Lines);
 		bOk &= S47StrikeField::SelfTest(Lines); // STRIKE-FIELD-20261116: Tafoya Flat's storms, thunder and danger (pure)
 		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
+		bOk &= S47PlaylogFix::SelfTest(Lines); // (PLAYLOG-20261124: the truck's stop hint once a stop, the first day's slip said as tomorrow's)
 		bOk &= S47LandPlaceFixes::SelfTest(Lines); // (LAND-PLACES-FIXES-20261114: the shack's lamp in its window, lights and marks outside, the cairn's tag and ring, the walk boxes)
 		bOk &= FS47Balloon::SelfTest(Lines); // (D48-20261110: the balloon find, its beacon and its instrument box)
 		bOk &= FS47EventPlaces::SelfTest(Lines);
@@ -1103,7 +1105,10 @@ void AS47HUD::SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed)
 		if (!bSwap) FSlateApplication::Get().ReleaseAllPointerCapture();
 		const TSharedRef<SWidget> Keys = S47Kit::FocusTargetIn(Widget.ToSharedRef());
 		FSlateApplication::Get().SetAllUserFocus(Keys, Keys == Widget ? EFocusCause::SetDirectly : EFocusCause::Navigation);
-		ModalKeys = Keys;
+		// PLAYLOG-20261124 ("InputMode:UIOnly - Attempting to focus Non-Focusable widget SS47KitShell", 5x in Tom's play): a Kit shell
+		// hands the keys on to its default key as it takes them, and from then on is not focusable itself (SupportsKeyboardFocus is
+		// false while a key in it has them), so the UI mode below must name the key that has them now, not the shell
+		ModalKeys = Keys->SupportsKeyboardFocus() ? Keys : S47Kit::FocusTargetIn(Widget.ToSharedRef());
 	}
 	PC->bShowMouseCursor = true;
 	// PT160 (playtest d160: pause -> LOAD -> Esc back to the pause menu, whose keys then did nothing): a modal opened from the close of
@@ -1111,7 +1116,7 @@ void AS47HUD::SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed)
 	// which queued the keyboard's focus for the game's viewport at the end of the frame. The UI mode names the modal's key target, so
 	// the focus queued last is the modal's.
 	FInputModeUIOnly UiMode;
-	if (ModalKeys.IsValid()) UiMode.SetWidgetToFocus(ModalKeys);
+	if (ModalKeys.IsValid() && ModalKeys->SupportsKeyboardFocus()) UiMode.SetWidgetToFocus(ModalKeys);
 	PC->SetInputMode(UiMode);
 	// Wayland hides the window position, so the engine's warp lands up to one monitor to the right.
 	if (bReopen && !S47HudCursorWarpIsWrong() && FSlateApplication::IsInitialized()) FSlateApplication::Get().SetCursorPos(KeepCursor);
@@ -1405,7 +1410,9 @@ void AS47HUD::Tick(float DeltaSeconds)
 	// The frame which releases the loading screen still belongs to warmup. Do not charge its
 	// delta to the story, audio or the newly scheduled smoke-test actions.
 	if (bWasStarting || bWasWarming) { DrawCrts(DeltaSeconds); return; }
+	const double AudioFrom = FPlatformTime::Seconds();
 	if (Audio) Audio->Tick(DeltaSeconds);
+	const double AudioMs = (FPlatformTime::Seconds() - AudioFrom) * 1000.;
 	// UI-TV-20261115 (game-ui-ux): one check for every modal. When the keys belong to nobody (nothing
 	// focused, or only the game's viewport, as after a click on nothing), they go back to the open modal;
 	// a screen view passes them on to its own key target (SS47ScreenView::OnFocusReceived). The
@@ -1429,7 +1436,9 @@ void AS47HUD::Tick(float DeltaSeconds)
 	// the prompt for what the player looks at (UI.prompt), unless something set its own this frame
 	US47Main* M = US47Main::Get(this);
 	const bool bPlaying = !M || M->Mode == US47Main::EMode::Play;
+	const double StepFrom = FPlatformTime::Seconds();
 	if (M) M->Step(DeltaSeconds);
+	S47PlaylogFix::ResumeFrame((FPlatformTime::Seconds() - StepFrom) * 1000., AudioMs); // PLAYLOG-20261124: the frames after a pause (nothing otherwise)
 	if (Walker.IsValid() && FParse::Param(FCommandLine::Get(), TEXT("S47GamepadLog")))
 	{
 		static double Next = 0; const double Now = FPlatformTime::Seconds();
