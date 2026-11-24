@@ -273,6 +273,7 @@
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
+#include "S47RainCover.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
 #include "S47TownCars.h"
@@ -652,6 +653,8 @@ void AS47HUD::Start()
 		bOk &= S47StrikeField::SelfTest(Lines); // STRIKE-FIELD-20261116: Tafoya Flat's storms, thunder and danger (pure)
 		S47SelfTestStep(TEXT("S47FxPass::SelfTest"));
 		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
+		S47SelfTestStep(TEXT("S47RainCover::SelfTest"));
+		bOk &= S47RainCover::SelfTest(Lines); // RAIN-INDOOR-20261124: the rain fades out indoors and falls only under open sky (pure)
 		S47SelfTestStep(TEXT("S47PlaylogFix::SelfTest"));
 		bOk &= S47PlaylogFix::SelfTest(Lines); // (PLAYLOG-20261124: the truck's stop hint once a stop, the first day's slip said as tomorrow's)
 		S47SelfTestStep(TEXT("S47LandPlaceFixes::SelfTest"));

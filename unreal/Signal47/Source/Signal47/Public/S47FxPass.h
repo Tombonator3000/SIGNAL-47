@@ -64,7 +64,10 @@ namespace S47FxPass
 	// The rain over the field round the player: streaks per second on the CPU (Low, Medium) or the GPU (High), and splashes.
 	struct FRain { float Cpu = 0, Gpu = 0, Splash = 0; };
 	SIGNAL47_API FRain RainRates(double RainK, ETier T);
-	SIGNAL47_API FParams RainFrame(const FRain& R, const FVector& WindCmS, double Lit);
+	/** Fade (RAIN-INDOOR-20261124, S47RainCover): the streaks' tint times this, 0 gone .. 1 as before. */
+	SIGNAL47_API FParams RainFrame(const FRain& R, const FVector& WindCmS, double Lit, double Fade = 1.0);
+	/** RAIN-INDOOR-20261124: the box the streaks spawn in (half sizes, cm; the asset's default 2200, 2200, 1400), bounded. */
+	SIGNAL47_API FParams RainBox(const FVector& ExtentCm);
 
 	// A strange light's glow (NS_S47_Glow, FS47StrangeLights): the rays and motes on top of NS_S47_Orb's four parameters.
 	SIGNAL47_API FParams GlowExtra(double Rays, double Motes, double Glint, bool bLowFx, bool bCalm);
