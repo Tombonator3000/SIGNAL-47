@@ -365,7 +365,7 @@ void FS47Siege::Load(const S47J::FObj& O)
 // ---------------------------------------------------------------- the words
 FString FS47Siege::PlaceWords(const FString& PlaceId)
 {
- if(PlaceId==TEXT("h08"))return TEXT("the trailer past the cook's house");
+ if(PlaceId==TEXT("h08"))return TEXT("the trailer past the last house");
  if(PlaceId==TEXT("shack"))return TEXT("the line shack");
  return TEXT("the Baca place");
 }
@@ -381,7 +381,7 @@ FString FS47Siege::OpeningWords(EShelter Where,int32 Opening)
 FString FS47Siege::CallLine(const FString& PlaceId,int32 Which)
 {
  if(PlaceId==TEXT("h08"))
-  return Which<=1?FString(TEXT("Anybody on this? I'm in the trailer past the cook's house. A light came down out back of the trailers, slow, like a lantern on a rope, and it's sitting out there in the brush. The dog went under the floor."))
+  return Which<=1?FString(TEXT("Anybody on this? I'm in the trailer past the last house. A light came down out back of the trailers, slow, like a lantern on a rope, and it's sitting out there in the brush. The dog went under the floor."))
    :FString(TEXT("It's me again from the trailer. That light came down out back again. Something walked on my roof last night, light, like a cat but not a cat. The screen on my kitchen window was pushed out. From inside. I live by myself."));
  if(PlaceId==TEXT("shack"))
   return Which<=1?FString(TEXT("Breaker, anybody. I run cattle up past the old line shack. A light came down by the shack tonight, slow, and it's just sitting there on the ground. My horse won't go near it."))

@@ -158,7 +158,8 @@ namespace S47TownDayLocal
    : Who == TEXT("regular") ? TEXT("H08") : FString();
  }
  // FS47Townsfolk's name for one of the day's people, where it has them ("waitress" is the one at the counter): who can be gone.
- FString FolkOf(const FString& Who) { return Who == TEXT("mesa_waitress") ? FString(TEXT("waitress")) : Who; }
+ // (WAITRESS-ONE-20261124: the day key "cook" is the waitress in blue too, Tom: gone, she is gone from both shifts)
+ FString FolkOf(const FString& Who) { return Who == TEXT("mesa_waitress") || Who == TEXT("cook") ? FString(TEXT("waitress")) : Who; }
  // FS47TripoNpcs' body for the cook is its spare "waitress" figure; the day calls her "cook" (critics, round 8: under "waitress" she
  // went, and her lamp went out, whenever the waitress at the counter (FS47Townsfolk's "waitress") was gone).
  FString DayKey(const FString& Role) { return Role == TEXT("waitress") ? FString(TEXT("cook")) : Role; }
@@ -739,7 +740,7 @@ FString S47TownDay::Counter()
  // Tripo figure in blue). Behind the counter (at the range or the hatch, got there, not away) the counter is hers; elsewhere, in the
  // kitchen's hours, the cook (never seen) pours through the hatch; outside them nobody does.
  const FWalker* Day = Walkers.Find(TEXT("cook"));
- if (Day && CookPours(Day->Target, Day->Arrived, !Day->Path.IsEmpty(), FS47Townsfolk::AwayNow(TEXT("cook")))) return TEXT("waitress");
+ if (Day && CookPours(Day->Target, Day->Arrived, !Day->Path.IsEmpty(), FS47Townsfolk::AwayNow(TEXT("waitress")))) return TEXT("waitress");
  return KitchenOpen(Hour) ? TEXT("cook") : TEXT("");
 }
 void S47TownDay::Reseat() { S47TownDayLocal::MakeGraph(S47TownDayLocal::Graph()); }
@@ -1146,7 +1147,7 @@ bool S47TownDay::Pose(const FString& InRole, const FVector& DefaultFeet, double 
  US47Main* M = Main.Get();
  const FSpot* To = SpotOf(W.Target);
  const bool bThere = W.Path.IsEmpty() && To;
- bOutShow = !W.bHidden && !FS47Townsfolk::AwayNow(Role);
+ bOutShow = !W.bHidden && !FS47Townsfolk::AwayNow(FolkOf(Role));
  double Y = bThere && To->Kind == FSpot::Anchor ? DefaultFeet.Y : GroundAt(M, W.At.X, W.At.Y);
  // Alive: a slow breath and a little weight shifting standing; lowered behind the table sitting, eased down and up.
  const double T = W.Age + FCrc::StrCrc32(*Role) % 97;

@@ -6,6 +6,7 @@
 #include "S47Obj.h"
 #include "S47Three.h"
 #include "S47TownDay.h"
+#include "S47TripoNpcs.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "Animation/AnimSequence.h"
@@ -217,6 +218,9 @@ namespace S47Waitress
    const bool bRoom = !Web.IsValid() || !Room || Room.Shown();
    const US47Main* Run = Web.IsValid() ? US47Main::Get(Web.Get()) : nullptr;
    if (Run && Run->Evening && Run->Evening->Commute()) return bRoom; // the evening's own supper scene is hers
+   // WAITRESS-ONE-20261124 (Tom: "the lady in blue is the waitress"): in Freeform the Tripo figure in blue stands her night shift at this
+   // hatch (FS47TripoNpcs); this MetaHuman would be a second waitress in another face, so it is not shown there
+   if (Run && Run->IsFreeform() && Run->TripoNpcs && Run->TripoNpcs->Component(TEXT("waitress"))) return false;
    bool bShift = true;
    return bRoom && (!S47TownDay::Present(TEXT("mesa_waitress"), bShift) || bShift);
   };

@@ -66,6 +66,9 @@ namespace S47NpcTalkLocal
 	// WAITRESS-BLUE-20261124 (Tom: "the lady in blue is the waitress"): she is behind the counter (the range or the hatch, got there).
 	bool AtCounter()
 	{
+		// (WAITRESS-ONE-20261124: or on her night shift at the hatch, FS47TripoNpcs)
+		bool bShift = false;
+		if (S47TownDay::Present(TEXT("mesa_waitress"), bShift) && bShift) return true;
 		const FString Spot = S47TownDay::SpotNow(TEXT("waitress"));
 		return (Spot == TEXT("diner.range") || Spot == TEXT("diner.kitchen")) && !S47TownDay::OnTheWay(TEXT("waitress"));
 	}
@@ -186,7 +189,7 @@ const TArray<S47NpcTalk::FMover>& S47NpcTalk::Movers()
 	// gone-ness FS47Townsfolk's "cook" as the body's own; the cook in the kitchen has no figure, no prompt and no speaker)
 	static const TArray<FMover> T = {
 		{ TEXT("deputy"), TEXT("deputy"), TEXT("The deputy"), TEXT("THE DEPUTY") },
-		{ TEXT("waitress"), TEXT("cook"), TEXT("The waitress"), TEXT("THE WAITRESS") },
+		{ TEXT("waitress"), TEXT("waitress"), TEXT("The waitress"), TEXT("THE WAITRESS") },
 		{ TEXT("attendant"), TEXT("attendant"), TEXT("The attendant"), TEXT("THE ATTENDANT") },
 		{ TEXT("souvenir_man"), TEXT("souvenir_man"), TEXT("The shop man"), TEXT("THE SHOP MAN") },
 	};

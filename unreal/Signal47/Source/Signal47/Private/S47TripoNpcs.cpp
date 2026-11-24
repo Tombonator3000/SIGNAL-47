@@ -252,9 +252,21 @@ void FS47TripoNpcs::Update()
   else if (R == TEXT("waitress"))
   {
    const FS47Obj Old = W->Obj(TEXT("world.diner.objs.waitress"));
-   // A spare mannequin by the kitchen has no dialogue proxy. The working
-   // MetaHuman remains the waitress at the counter.
-   if (Old && DinerInterior)
+   // WAITRESS-ONE-20261124 (Tom: "the lady in blue is the waitress; we have no cook NPC figure"). In Freeform this figure, animated and
+   // on the day's plan, is the Mesa's waitress at every hour: by day on her walk (S47TownDay's "cook" key), and on the night shift
+   // (S47TownDay "mesa_waitress": about seven at night to five, never swapped in the player's sight) standing at her hatch, where the
+   // MetaHuman (S47Waitress, not shown in Freeform now) and the old figure stood. One woman, one look, one talk box (S47NpcTalk).
+   bool bShift = false;
+   const bool bNight = M->IsFreeform() && S47TownDay::Present(TEXT("mesa_waitress"), bShift) && bShift;
+   if (M->IsFreeform() && Old) { Mask(NodeComponent(Old)); Mask(NodeComponent(W->Obj(TEXT("world.diner.objs.waitressHead")))); }
+   if (Old && DinerInterior && bNight)
+   {
+    const FVector At = Old.WorldPosition();
+    const FS47Obj Counter = W->Obj(TEXT("world.diner.proxies.counter"));
+    const FVector To = Counter ? Counter.WorldPosition() - At : FVector(1, 0, 0);
+    Place(Slot, At, S47Three::Euler(0, FMath::Atan2(To.X, To.Z), 0), DinerInterior.Shown());
+   }
+   else if (Old && DinerInterior)
    {
     const FVector At = Old.WorldPosition() + FVector(.03,0,-2.40); const FQuat Q = S47Three::Euler(0,PI/2,0);
     // CALICHE-HOMELIFE-20261122 (s47.town.WalkHome): the cook out of the diner on her way home is drawn with the town, not the diner's inside
