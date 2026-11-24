@@ -366,6 +366,8 @@ double S47RadioShows::FileSeconds(const FString& Path)
     const int64 Data=FMath::Min(int64(Size),Ar->TotalSize()-At-8);
     return ByteRate>0?double(Data)/double(ByteRate):0;
    }
+   // SELFTEST-OOM-20261124: a chunk size past what was read (or past int32) would wrap At back or hold it still: stop
+   if(int64(Size)>int64(Head.Num())-At-8)break;
    At+=8+int32(Size)+(Size&1);
   }
   return 0;

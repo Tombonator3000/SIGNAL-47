@@ -898,6 +898,9 @@ FString S47NpcPanel::PlaceOf(const FString& Title)
 	return Title.Split(TEXT(" / "), &Left, &Right) ? Left.TrimStartAndEnd() : Title.TrimStartAndEnd();
 }
 
+// SELFTEST-OOM-20261124: set when Split's quote walk hit its cap (the self test fails on it)
+static bool GSplitRanAway = false;
+
 TArray<S47NpcPanel::FLine> S47NpcPanel::Split(const FString& Text, const FString& DefaultWho)
 {
 	TArray<FLine> Out;
@@ -916,12 +919,23 @@ TArray<S47NpcPanel::FLine> S47NpcPanel::Split(const FString& Text, const FString
 	// narration with "quoted" words in it: the narration, the quote, the narration after it. The parts outside the quote marks and
 	// inside them, in turn; a quote that is not somebody speaking (a sign's words, all capitals, or words the sentence runs on through)
 	// stays in the narration with its marks.
+	// SELFTEST-OOM-20261124: FString::Find clamps a start position past the end to the LAST character, so a text ending on a quote
+	// mark ("Reads behind the night window. \"Cold one tonight.\"") found that last mark again and again from At == Len() (and Close
+	// == Open), adding two empty parts each time until the machine ran out of memory (0.9.208's self test, OOM-killed). Nothing is
+	// searched from the end or past it any more, and the walk is capped: each turn moves At on by at least two characters.
 	TArray<FString> Parts;
-	for (int32 At = 0;;)
+	for (int32 At = 0, Turns = 0;; ++Turns)
 	{
+		if (At >= T.Len()) { Parts.Add(FString()); break; }
+		if (Turns > T.Len() + 1)
+		{
+			GSplitRanAway = true;
+			UE_LOG(LogTemp, Warning, TEXT("S47: npc panel: the quote split stopped after %d turns at %d of %d characters"), Turns, At, T.Len());
+			Parts.Add(T.Mid(At)); break;
+		}
 		const int32 Open = T.Find(TEXT("\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, At);
-		const int32 Close = Open == INDEX_NONE ? INDEX_NONE : T.Find(TEXT("\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1);
-		if (Close == INDEX_NONE) { Parts.Add(T.Mid(At)); break; }
+		const int32 Close = Open == INDEX_NONE || Open + 1 >= T.Len() ? INDEX_NONE : T.Find(TEXT("\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1);
+		if (Close == INDEX_NONE || Close <= Open) { Parts.Add(T.Mid(At)); break; }
 		Parts.Add(T.Mid(At, Open - At)); Parts.Add(T.Mid(Open + 1, Close - Open - 1));
 		At = Close + 1;
 	}
@@ -977,6 +991,15 @@ bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
 		const TArray<FLine> F = Split(TEXT("Locked, with a night window and a bell. Taped inside the glass: SEEN LIGHTS? CALL THE NIGHT LINE."));
 		const TArray<FLine> G = Split(TEXT("A flyer: \"SEEN LIGHTS?\" in red, and under it the number. \"Call any time,\" he says."), TEXT("THE ATTENDANT"));
 		const TArray<FLine> H = Split(TEXT("A card in the frame: \"Back soon\" in ballpoint."));
+		// SELFTEST-OOM-20261124: a text ending on a quote mark, a lone mark at the end, only marks: each ends, and nothing is lost
+		GSplitRanAway = false;
+		const TArray<FLine> Lone = Split(TEXT("The sign on the door says \""));
+		const TArray<FLine> Marks = Split(TEXT("\"\""));
+		const TArray<FLine> One = Split(TEXT("\""));
+		const TArray<FLine> Two = Split(TEXT("He nods. \"Cold.\" \"Colder tomorrow.\""), TEXT("THE ATTENDANT"));
+		Check(!GSplitRanAway && Lone.Num() == 1 && !Lone[0].bSpoken && Lone[0].Text.StartsWith(TEXT("The sign on the door says")) && Marks.Num() <= 1 && One.Num() == 1
+			&& Two.Num() == 3 && !Two[0].bSpoken && Two[1].bSpoken && Two[1].Text == TEXT("Cold.") && Two[2].bSpoken && Two[2].Text == TEXT("Colder tomorrow."),
+			TEXT("SELFTEST-OOM: a text that ends on a quote mark, or on a lone one, is split once and ends (0.9.208 looped on it until out of memory)"));
 		Check(A.Num() == 1 && A[0].bSpoken && A[0].Who == TEXT("THE DEPUTY") && A[0].Text.StartsWith(TEXT("I'm on my lunch.")),
 			TEXT("\"THE DEPUTY: ...\" is the deputy's spoken line"));
 		Check(B.Num() == 1 && B[0].bSpoken && B[0].Who == TEXT("THE WAITRESS") && B[0].Text == TEXT("She went in the cafe and came out with the pie."),

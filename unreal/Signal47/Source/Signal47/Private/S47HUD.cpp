@@ -283,6 +283,14 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
+// SELFTEST-OOM-20261124: one line before each self test in AS47HUD::Start, flushed at once, so that a test that hangs or runs away
+// (0.9.208: S47NpcPanel::Split, OOM-killed with nothing in the log for 2 m 40 s) shows in the log where the run was.
+static void S47SelfTestStep(const TCHAR* Name)
+{
+	UE_LOG(LogS47HUD, Display, TEXT("S47: self test step: %s"), Name);
+	if (GLog) GLog->Flush();
+}
+
 // STORY-OUT-20261123 (slice 3): the self check on a Freeform game. The merge gate's self check (-S47SmokeTest -S47Seconds=8 -S47SelfTest
 // -S47Face=room) runs every check in AS47HUD::Start on the checks' own fixtures, before US47Flow::Boot starts any game: -S47Freeform changes
 // nothing in them and gives the same "self test OK (N checks)". What differs is the 8 s of play after them: without -S47Freeform the old
@@ -415,191 +423,366 @@ void AS47HUD::Start()
 		// ALIEN-AGENDA-20261124: the checks before it hold the behaviour they were written for (s47.alien.Agenda 0, as before); the agenda's own
 		// checks (S47AlienAgenda::SelfTest, below) hold it on where they ask
 		const S47AlienAgenda::FTestHold AgendaAsBefore(0);
+		S47SelfTestStep(TEXT("S47Docs::SelfTest"));
 		bool bOk = S47Docs::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47AlienAgenda::SelfTest"));
 		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
+		S47SelfTestStep(TEXT("FS47OpsTerminal::SelfTest"));
 		bOk &= FS47OpsTerminal::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47RxSelfTest(Lines);"));
 		bOk &= S47RxSelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47RuleBook::SelfTest"));
 		bOk &= FS47RuleBook::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47Drawings2::SelfTest & S47PhoneScripts::SelfTest"));
 		bOk &= S47Drawings2::SelfTest(Lines) & S47PhoneScripts::SelfTest(Lines); // (G2-20261119: what chapter two's self-test held of the shared parts)
+		S47SelfTestStep(TEXT("US47Audio::SelfTest"));
 		bOk &= US47Audio::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47Saves::SelfTest & US47Flow::SelfTest"));
 		bOk &= S47Saves::SelfTest(Lines) & US47Flow::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47SelfSession::SelfTest"));
 		bOk &= S47SelfSession::SelfTest(Lines); // (STORY-OUT-20261123: the line naming the game the self check played after these checks)
+		S47SelfTestStep(TEXT("S47Drive::SelfTest"));
 		bOk &= S47Drive::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Mirrors::SelfTest"));
 		bOk &= FS47Mirrors::SelfTest(Lines); // (the Jeep's live mirrors: switch, captures in the cab only, their render targets)
+		S47SelfTestStep(TEXT("FS47BobbleSpring::SelfTest"));
 		bOk &= FS47BobbleSpring::SelfTest(Lines); // (D45-20261110, D45-29: the dashboard bobblehead's head on its spring, and its place on the Jeep's dash)
+		S47SelfTestStep(TEXT("FS47RoomDecor::SelfTest"));
 		bOk &= FS47RoomDecor::SelfTest(Lines); // (ROOM-DECOR-20261106-03: the posters, the kept things, the words, the save)
+		S47SelfTestStep(TEXT("US47FieldCamera::SelfTest & S47Drawings::SelfTest"));
 		bOk &= US47FieldCamera::SelfTest(Lines) & S47Drawings::SelfTest(Lines); // (G2-20261119: from chapter one's self-test)
+		S47SelfTestStep(TEXT("US47CaseBoard::SelfTest"));
 		bOk &= US47CaseBoard::SelfTest(Lines);
+		S47SelfTestStep(TEXT("US47Night::SelfTest"));
 		bOk &= US47Night::SelfTest(Lines); // (the seen log, the lines, the curve, the night's events, the calls, the glimpses, the flashlight, the film's face, the album)
+		S47SelfTestStep(TEXT("FS47Radio::SelfTest & FS47TripRadio::SelfTest & FS47Score::SelfTest & FS47MediaSource::SelfTest & FS47RadioVoice::SelfTest"));
 		bOk &= FS47Radio::SelfTest(Lines) & FS47TripRadio::SelfTest(Lines) & FS47Score::SelfTest(Lines) & FS47MediaSource::SelfTest(Lines) & FS47RadioVoice::SelfTest(Lines);
+		S47SelfTestStep(TEXT("US47TownLayer::SelfTest"));
 		bOk &= US47TownLayer::SelfTest(Lines);
+		S47SelfTestStep(TEXT("US47Phones::SelfTest"));
 		bOk &= US47Phones::SelfTest(Lines); // (the archive's phone and its dishes, the roof, the office's telephone, the field book, the looks, the thread)
+		S47SelfTestStep(TEXT("US47SaroNight::SelfTest"));
 		bOk &= US47SaroNight::SelfTest(Lines); // (SARO dark, the array put back, the dishes that follow, the lights on B, the reels, the recording)
+		S47SelfTestStep(TEXT("US47Away::SelfTest"));
 		bOk &= US47Away::SelfTest(Lines); // (the time away, the trucks, the lost nights, the third one, the star hole, FLASH's frames)
+		S47SelfTestStep(TEXT("FS47CB::SelfTest & S47Walkie::SelfTest"));
 		bOk &= FS47CB::SelfTest(Lines) & S47Walkie::SelfTest(Lines); // (G2-20261119: from chapter four's self-test)
+		S47SelfTestStep(TEXT("S47MapOverlay::SelfTest"));
 		bOk &= S47MapOverlay::SelfTest(Lines); // (G2-20261119: from chapter five's self-test)
+		S47SelfTestStep(TEXT("US47WorldLife::SelfTest"));
 		bOk &= US47WorldLife::SelfTest(Lines); // (the glows' blink, the wind, the sky's clock, the flora's cells as the web version draws them)
+		S47SelfTestStep(TEXT("SS47Ending::SelfTest & FS47EngineSound::SelfTest"));
 		bOk &= SS47Ending::SelfTest(Lines) & FS47EngineSound::SelfTest(Lines); // (G2-20261119: from chapter six's self-test; the ending's cards are Freeform's too)
+		S47SelfTestStep(TEXT("FS47DecoderDesk::SelfTest & FS47ReadAloud::SelfTest"));
 		bOk &= FS47DecoderDesk::SelfTest(Lines) & FS47ReadAloud::SelfTest(Lines); // (the signal processor's desk and panel; read-aloud's text matching)
+		S47SelfTestStep(TEXT("FS47GraphicsSettings::SelfTest"));
 		bOk &= FS47GraphicsSettings::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47Keys::SelfTest & S47Theme::SelfTest & S47Gamepad::SelfTest"));
 		bOk &= S47Keys::SelfTest(Lines) & S47Theme::SelfTest(Lines) & S47Gamepad::SelfTest(Lines); // (the keys' binding map; the menus' words: the chapter line, the tape's date)
+		S47SelfTestStep(TEXT("S47Game::SelfTest & SS47Notebook::SelfTest"));
 		bOk &= S47Game::SelfTest(Lines) & SS47Notebook::SelfTest(Lines); // (the HUD's day line, the captions' speakers; the notebook's keys)
+		S47SelfTestStep(TEXT("FS47ArrayShot::SelfTest & FS47NightLife::SelfTest"));
 		bOk &= FS47ArrayShot::SelfTest(Lines) & FS47NightLife::SelfTest(Lines); // (Unreal only: the camera at the window while the array turns, the quicker turn; the moths' lamps)
+		S47SelfTestStep(TEXT("FS47StationInsects::SelfTest & S47Moths::SelfTest"));
 		bOk &= FS47StationInsects::SelfTest(Lines) & S47Moths::SelfTest(Lines); // (MOTHS-SAME-20261115: the lamps' swarms by the canopy's rule) (GAS-STATION-LIFT-01: the canopy swarm's population by light, hour, weather and hush)
+		S47SelfTestStep(TEXT("FS47StationDressing::SelfTest"));
 		bOk &= FS47StationDressing::SelfTest(Lines); // (GAS-STATION-LIFT-01: the shop's Cosmos props: the file, their places; with or without the assets)
+		S47SelfTestStep(TEXT("FS47StationLook::SelfTest"));
 		bOk &= FS47StationLook::SelfTest(Lines); // (GAS-STATION-PHOTO: the shop's and forecourt's grade from gas_look.json, the box inside the shop)
+		S47SelfTestStep(TEXT("S47RecordsRoom::SelfTest"));
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
+		S47SelfTestStep(TEXT("S47PropFix::SelfTest"));
 		bOk &= S47PropFix::SelfTest(Lines); // (PROP-FIX-20261124: the west wall's boxes: 0.9.203's clashes found, the fixed placement clean)
+		S47SelfTestStep(TEXT("S47LandCairn::SelfTest"));
 		bOk &= S47LandCairn::SelfTest(Lines); // (LAND-PLACES-CAIRN-20261114: its turn toward the array, walk box and truck circle, the clear zone, the can's recess, the hooks; with or without the assets)
+		S47SelfTestStep(TEXT("S47LandMine::SelfTest"));
 		bOk &= S47LandMine::SelfTest(Lines); // (LAND-PLACES-MINE-20261114: its frame, walk and truck boxes, the hooks, the apron; with or without the assets)
+		S47SelfTestStep(TEXT("S47LandWindmill::SelfTest"));
 		bOk &= S47LandWindmill::SelfTest(Lines); // (LAND-PLACES-WINDMILL-20261114: the model's walk boxes, its hooks, what moves, its seat; with or without the assets)
+		S47SelfTestStep(TEXT("S47LandLineShack::SelfTest"));
 		bOk &= S47LandLineShack::SelfTest(Lines); // (LAND-PLACES-LINESHACK-20261114: two ways out, the walk boxes, the seat, the hooks, the lamp's window; with or without the assets)
+		S47SelfTestStep(TEXT("S47PropCatalogue::SelfTest"));
 		bOk &= S47PropCatalogue::SelfTest(Lines); // (PROPS-REUSE-20261113: the shared real models: ids, paths, sizes, fronts; with or without the assets)
+		S47SelfTestStep(TEXT("S47PropsReuse::SelfTest"));
 		bOk &= S47PropsReuse::SelfTest(Lines); // (PROPS-REUSE-20261113: the set dressing's table: each piece on its surface, beside the doorways, the lanterns' hours; with or without the assets)
+		S47SelfTestStep(TEXT("S47StreetLamps::SelfTest"));
 		bOk &= S47StreetLamps::SelfTest(Lines); // (STREETLAMP-GLOW: every LOD's lens, no WorldGrid slot, the spot in the head, the glow on and off)
 		// D37-SARO-EMPTY-20261109: the fleet cars keep their paint; no parked staff cars at SARO, no S-03 text on any car.
+		S47SelfTestStep(TEXT("S47CarPaint::SelfTest"));
 		bOk &= S47CarPaint::SelfTest(Lines);
 		if (Saro.IsValid() && !Saro->AuditStaffFleet(Lines) && !Lines.Last().StartsWith(TEXT("SKIP"))) bOk = false;
 		if (Saro.IsValid()) bOk &= Saro->AuditDoorReach(Lines); // PLAY2-DOORLEAF-20261124: every SARO door usable from 1.5 m in front of its leaf, both sides
 		// D45-20261110 (D45-14): the array fence's panel layout (counts, stretch within 10 %), and the fence as built when the kit is imported.
+		S47SelfTestStep(TEXT("S47ArrayFence::SelfTest"));
 		bOk &= S47ArrayFence::SelfTest(Lines);
 		if (Saro.IsValid() && S47ArrayFence::Audit(Saro.Get(), Lines) > 0) bOk = false;
 		// TOM-ANSWERS-20261123 (s47.look.AnyDish 1, 15 m): the AnyMachine dish's size, its foot in the walk box, the rim over a head; in
 		// this world each antenna clear of the others, the feet in their boxes and on the land
+		S47SelfTestStep(TEXT("S47AuthoredArray::SelfTest"));
 		bOk &= S47AuthoredArray::SelfTest(Lines, Saro.Get());
 		// STORY-OUT-20261123: the Story evening's own fixtures (its pack's scenarios, the personal car's bays, door and transport save, the
 		// takeaway); they need no prologue (none of these checks does: they all run before Boot) and go with FS47Evening. Its one check of
 		// shared code (a parked truck stands level) is also in S47Drive::SelfTest. Observing's are the four sources' table Freeform uses.
+		S47SelfTestStep(TEXT("FS47Evening::SelfTest"));
 		bOk &= FS47Evening::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Observing::SelfTest"));
 		bOk &= FS47Observing::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47FreeformSession::SelfTest"));
 		bOk &= FS47FreeformSession::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47FreeformJobs::SelfTest"));
 		bOk &= FS47FreeformJobs::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47FreeformCases::SelfTest"));
 		bOk &= FS47FreeformCases::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47CasesWard::SelfTest"));
 		bOk &= S47CasesWard::SelfTest(Lines); // CASES-WARD-20261124: the simple cases, the board from week two, Ward's ledger, ROUTING 7 at week three
+		S47SelfTestStep(TEXT("FS47FreeformSession::StandingSelfTest"));
 		bOk &= FS47FreeformSession::StandingSelfTest(Lines); // STANDING-20261124: evidence as standing with Dr. Ward, half the pay, the week's cap
+		S47SelfTestStep(TEXT("S47Binder::SelfTest & FS47FreeformSession::BinderSelfTest"));
 		bOk &= S47Binder::SelfTest(Lines) & FS47FreeformSession::BinderSelfTest(Lines); // (RECORDS-BINDER: the records-room binder's dividers, order, filing and stamps)
+		S47SelfTestStep(TEXT("S47Records::SelfTest"));
 		bOk &= S47Records::SelfTest(Lines); // (OPS-RECORDS-20261115: the records list's TIME, title, PLACE and kind of record)
+		S47SelfTestStep(TEXT("FS47FieldSources::SelfTest & FS47FreeformSession::FieldSourcesSelfTest"));
 		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
+		S47SelfTestStep(TEXT("FS47FieldSources::CauseSelfTest & FS47FreeformSession::PulseCauseSelfTest"));
 		bOk &= FS47FieldSources::CauseSelfTest(Lines) & FS47FreeformSession::PulseCauseSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 2: the three causes, the flag, one bearing per source, the late card held)
+		S47SelfTestStep(TEXT("S47Dossier::SelfTest & FS47FreeformSession::DossierSelfTest"));
 		bOk &= S47Dossier::SelfTest(Lines) & FS47FreeformSession::DossierSelfTest(Lines); // (EVIDENCE-DOSSIER: the files of the unknown, their stages, the save and an older save)
+		S47SelfTestStep(TEXT("FS47EastWing::SelfTest"));
 		bOk &= FS47EastWing::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47FreeformDirector::SelfTest"));
 		bOk &= FS47FreeformDirector::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47Mission::SelfTest & FS47Missions::SelfTest"));
 		bOk &= S47Mission::SelfTest(Lines) & FS47Missions::SelfTest(Lines); // MISSION-ALDERETE-20261115: the planned scenes' frame and its first mission
+		S47SelfTestStep(TEXT("S47Unlocks::SelfTest"));
 		bOk &= S47Unlocks::SelfTest(Lines); // INVASION-UNLOCK-20261116
+		S47SelfTestStep(TEXT("FS47CaseFieldTests::SelfTest"));
 		bOk &= FS47CaseFieldTests::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47HighwayUfo::SelfTest"));
 		bOk &= FS47HighwayUfo::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47FreeformWorld::SelfTest"));
 		bOk &= FS47FreeformWorld::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Workshop::SelfTest"));
 		bOk &= FS47Workshop::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47ArrayWear::SelfTest"));
 		bOk &= FS47ArrayWear::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47ArrayWork::SelfTest"));
 		bOk &= S47ArrayWork::SelfTest(Lines); // ARRAY-WORK-20261120: sectors, faults, steps, the alarm, the sounds
+		S47SelfTestStep(TEXT("S47AlarmLamp::SelfTest"));
 		bOk &= S47AlarmLamp::SelfTest(Lines); // ALARM-LAMP-20261124: the pilot lamp on the ARRAY monitor's side, placed from the monitor
+		S47SelfTestStep(TEXT("S47TelexMachine::SelfTest"));
 		bOk &= S47TelexMachine::SelfTest(Lines); // TELEX-V2-20261124: a sheet only when something waits, the teleprinter inside the old machine's box
+		S47SelfTestStep(TEXT("S47FeederLook::SelfTest"));
 		bOk &= S47FeederLook::SelfTest(Lines); // FEEDER-V2-20261124: the feeder's state to the isolation switch's door, handle, needles and lamps
+		S47SelfTestStep(TEXT("S47ArrayMini::SelfTest"));
 		bOk &= S47ArrayMini::SelfTest(Lines); // ARRAY-MINI-20261120: the repair jobs done by hand
+		S47SelfTestStep(TEXT("FS47SkyVisitors::SelfTest"));
 		bOk &= FS47SkyVisitors::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47FieldRadio::SelfTest"));
 		bOk &= FS47FieldRadio::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47MessageQueue::SelfTest"));
 		bOk &= FS47MessageQueue::SelfTest(Lines); // MSG-ONE-20261109, TRUCK-HINT-20261109
+		S47SelfTestStep(TEXT("S47Thoughts::SelfTest"));
 		bOk &= S47Thoughts::SelfTest(Lines); // D46-5-20261110
+		S47SelfTestStep(TEXT("S47PlayLog::SelfTest"));
 		bOk &= S47PlayLog::SelfTest(Lines); // PLAYLOG-20261115: the play log's line, its repeats, its file and Story
+		S47SelfTestStep(TEXT("S47LocationCards::SelfTest"));
 		bOk &= S47LocationCards::SelfTest(Lines); // UI-20261112 (Tom): the location cards
+		S47SelfTestStep(TEXT("FS47DaleVoice::SelfTest"));
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
+		S47SelfTestStep(TEXT("FS47Stress::SelfTest & S47HudGauges::SelfTest & S47Sneak::SelfTest"));
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));
 		bOk &= S47AimDot::SelfTest(Lines); // AIM-DOT-20261124: when the aim point shows, and as what
+		S47SelfTestStep(TEXT("S47HighwayPower::SelfTest"));
 		bOk &= S47HighwayPower::SelfTest(Lines); // POLE-FIX-20261124: every roadside pole seated on the land, wired, its dead ends guyed
+		S47SelfTestStep(TEXT("S47FreeformTerminal::SelfTest"));
 		bOk &= S47FreeformTerminal::SelfTest(Lines); // (D45-20261110: the tubes' rare, faint hum bar)
+		S47SelfTestStep(TEXT("FS47SaroRoomThings::SelfTest"));
 		bOk &= FS47SaroRoomThings::SelfTest(Lines); // (STORY-OUT-20261123: the SARO room's things in Freeform, the Story host's words and the routine's fields)
+		S47SelfTestStep(TEXT("FS47Fatigue::SelfTest & FS47WeatherLive::SelfTest"));
 		bOk &= FS47Fatigue::SelfTest(Lines) & FS47WeatherLive::SelfTest(Lines); // (M5: FATIGUE-20261108, WEATHER-20261108; the day's weather itself with the paper's: FS47Mail)
+		S47SelfTestStep(TEXT("US47Inter::SelfTest"));
 		bOk &= US47Inter::SelfTest(Lines); // PT159-S4/S7: the use ray's sight, reach and door rules
+		S47SelfTestStep(TEXT("FS47Handling::SelfTest & FS47SaroCot::SelfTest & FS47Hide::SelfTest"));
 		bOk &= FS47Handling::SelfTest(Lines) & FS47SaroCot::SelfTest(Lines) & FS47Hide::SelfTest(Lines); // (N1110: hiding; M5: PHYSICS-20261108 and its lure, SARO-COT)
+		S47SelfTestStep(TEXT("FS47SaroDeparture::SelfTest"));
 		bOk &= FS47SaroDeparture::SelfTest(Lines); // (SAVE-SARO-20261108: one autosave each time the player leaves the station)
+		S47SelfTestStep(TEXT("FS47Omen::SelfTest & FS47GearFlicker::SelfTest & FS47Soundscape::SelfTest & FS47Animals::SelfTest"));
 		bOk &= FS47Omen::SelfTest(Lines) & FS47GearFlicker::SelfTest(Lines) & FS47Soundscape::SelfTest(Lines) & FS47Animals::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47TitleEraseSound::SelfTest"));
 		bOk &= FS47TitleEraseSound::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47EncounterSound::SelfTest"));
 		bOk &= FS47EncounterSound::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47AlienVoice::SelfTest"));
 		bOk &= S47AlienVoice::SelfTest(Lines); // ALIEN-VOICES-20261118 (the bodies' voices: clips, reach, every appearance has one, played offline)
+		S47SelfTestStep(TEXT("S47UiSound::SelfTest"));
 		bOk &= S47UiSound::SelfTest(Lines); // (FIX10-7: the UI clicks and the TV static from the bundle: fallback, variants, rate, pause, levels)
+		S47SelfTestStep(TEXT("FS47Sideband::SelfTest"));
 		bOk &= FS47Sideband::SelfTest(Lines); // SIDEBAND-20261113 (the stems' own test with it)
+		S47SelfTestStep(TEXT("FS47Taken::SelfTest"));
 		bOk &= FS47Taken::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47NightRhythm::SelfTest"));
 		bOk &= FS47NightRhythm::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47NightTiers::SelfTest"));
 		bOk &= S47NightTiers::SelfTest(Lines); // (TIERS-20261109: hint, glimpse, full by the clock and the week)
+		S47SelfTestStep(TEXT("S47CloseEncounter::SelfTest"));
 		bOk &= S47CloseEncounter::SelfTest(Lines); // (CLOSE-ENCOUNTERS-20261118: Hynek's kinds over the night's records, the planner's month, CE-4 and CE-5's gates)
+		S47SelfTestStep(TEXT("S47GreyErrand::SelfTest"));
 		bOk &= S47GreyErrand::SelfTest(Lines); // (GREY-ERRAND-20261114: the small grey ones' round: the draw, the way, what they do about the player)
+		S47SelfTestStep(TEXT("S47SaroToilet::SelfTest"));
 		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
+		S47SelfTestStep(TEXT("S47SaroInterior::SelfTest"));
 		bOk &= S47SaroInterior::SelfTest(Lines); // (ROOM-VIS-20261124: every annex door's opening and .3 m either side draws the annex interior)
+		S47SelfTestStep(TEXT("S47HoofPrints::SelfTest"));
 		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
+		S47SelfTestStep(TEXT("S47CowTracks::SelfTest"));
 		bOk &= S47CowTracks::SelfTest(Lines); // (COW-TRACKS-20261122: the cows' trails to cast by the herd and at the waters, ten feet short of the trough, none near the tank's rim)
+		S47SelfTestStep(TEXT("S47ImpactSite::SelfTest"));
 		bOk &= S47ImpactSite::SelfTest(Lines); // (IMPACT-SITE-20261117: the big night's mark: fresh, cooling and cold by age, what is laid, the smoke, sparks and glow capped, the maps)
+		S47SelfTestStep(TEXT("S47TonightNote::SelfTest"));
 		bOk &= S47TonightNote::SelfTest(Lines); // (TONIGHT-NOTE-20261109: the pause menu's note: the next step, done ticked, the spoiler limits)
+		S47SelfTestStep(TEXT("FS47DeputyRound::SelfTest"));
 		bOk &= FS47DeputyRound::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47LeftGear::SelfTest"));
 		bOk &= FS47LeftGear::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Places::SelfTest"));
 		bOk &= FS47Places::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47StrikeField::SelfTest"));
 		bOk &= S47StrikeField::SelfTest(Lines); // STRIKE-FIELD-20261116: Tafoya Flat's storms, thunder and danger (pure)
+		S47SelfTestStep(TEXT("S47FxPass::SelfTest"));
 		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
+		S47SelfTestStep(TEXT("S47PlaylogFix::SelfTest"));
 		bOk &= S47PlaylogFix::SelfTest(Lines); // (PLAYLOG-20261124: the truck's stop hint once a stop, the first day's slip said as tomorrow's)
+		S47SelfTestStep(TEXT("S47LandPlaceFixes::SelfTest"));
 		bOk &= S47LandPlaceFixes::SelfTest(Lines); // (LAND-PLACES-FIXES-20261114: the shack's lamp in its window, lights and marks outside, the cairn's tag and ring, the walk boxes)
+		S47SelfTestStep(TEXT("FS47Balloon::SelfTest"));
 		bOk &= FS47Balloon::SelfTest(Lines); // (D48-20261110: the balloon find, its beacon and its instrument box)
+		S47SelfTestStep(TEXT("FS47EventPlaces::SelfTest"));
 		bOk &= FS47EventPlaces::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Predecessor::SelfTest"));
 		bOk &= FS47Predecessor::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Mail::SelfTest"));
 		bOk &= FS47Mail::SelfTest(Lines); // (the post, the Ledger and the weather and almanac it prints: S47Weather)
+		S47SelfTestStep(TEXT("FS47RadioTips::SelfTest"));
 		bOk &= FS47RadioTips::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47GroundEdits::SelfTest"));
 		bOk &= S47GroundEdits::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47TownDay::SelfTest"));
 		bOk &= S47TownDay::SelfTest(Lines); // (NPC-DAY: Caliche's people's days, hours and habits)
+		S47SelfTestStep(TEXT("S47WildLife::SelfTest & S47TownCars::SelfTest & S47TownHumour::SelfTest"));
 		bOk &= S47WildLife::SelfTest(Lines) & S47TownCars::SelfTest(Lines) & S47TownHumour::SelfTest(Lines); // (WORLD-LIFE-20261114: the animals' hours and the power line's wires, the town's cars by their people's days; TOWN-HUMOUR-20261122: the days and hours of the town's funny things)
+		S47SelfTestStep(TEXT("S47TownSites::SelfTest & FS47TownUse::SelfTest & FS47Townsfolk::SelfTest & FS47Visitors::SelfTest & FS47MotelNight::SelfTest"));
 		bOk &= S47TownSites::SelfTest(Lines) & FS47TownUse::SelfTest(Lines) & FS47Townsfolk::SelfTest(Lines) & FS47Visitors::SelfTest(Lines) & FS47MotelNight::SelfTest(Lines); // (M4: the temporary boxes, Caliche's counters and its regulars)
+		S47SelfTestStep(TEXT("S47Neon::SelfTest"));
 		bOk &= S47Neon::SelfTest(Lines); // (NEON-20261119: the tubes' shimmer, stutter and dropout stay rare and in range; off is as before)
+		S47SelfTestStep(TEXT("S47TownRemodel::SelfTest"));
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)
+		S47SelfTestStep(TEXT("S47CalicheNewHomes::SelfTest"));
 		bOk &= S47CalicheNewHomes::SelfTest(Lines); // (CALICHE-HOMES: no house in the road or in another, a home for each of the town's people)
+		S47SelfTestStep(TEXT("FS47Openings::SelfTest"));
 		bOk &= FS47Openings::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47FreeformWorld::PartsSelfTest"));
 		bOk &= FS47FreeformWorld::PartsSelfTest(Lines); // (PARTS-AT-HAND-20261124: a part in the truck's parcel close by counts and is spent, out of reach not, the pouch first, the counts, the counter)
+		S47SelfTestStep(TEXT("S47GearEdge::SelfTest"));
 		bOk &= S47GearEdge::SelfTest(Lines); // (GEAR-EDGE-20261124: each piece of gear eases one number, its words; the parcel to the depot, the kit from week 2)
+		S47SelfTestStep(TEXT("S47LoopWeek1::SelfTest"));
 		bOk &= S47LoopWeek1::SelfTest(Lines); // (LOOP-WEEK1-20261120: the big night's take or frame and its sheet, the lamps and recorder on day 4, the mid-week sheet)
+		S47SelfTestStep(TEXT("S47CameraKit::SelfTest"));
 		bOk &= S47CameraKit::SelfTest(Lines); // (CAMERA-UPGRADES-20261116: the long lens, the flash, the hunt it starts, buying and old saves)
+		S47SelfTestStep(TEXT("FS47YardAlarm::SelfTest"));
 		bOk &= FS47YardAlarm::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Happenings::SelfTest"));
 		bOk &= FS47Happenings::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47WeekCase::SelfTest"));
 		bOk &= FS47WeekCase::SelfTest(Lines); // (WEEKLY-CASE-20261109: the week's case, its ways out, the gate on Story's minute)
+		S47SelfTestStep(TEXT("FS47WeekCasePost::SelfTest"));
 		bOk &= FS47WeekCasePost::SelfTest(Lines); // (WEEK3-CASE-20261117: the same case in week three at the empty post, its night, the tiers, old saves)
+		S47SelfTestStep(TEXT("S47Script::SelfTest"));
 		bOk &= S47Script::SelfTest(Lines); // (DIRECTOR-TOOL-20261109: the scripted events' JSON, triggers, the night's tiers and the lint)
+		S47SelfTestStep(TEXT("S47EventScript::SelfTest"));
 		bOk &= S47EventScript::SelfTest(Lines); // (D46-20261110: every event script parses, knows its beats and keeps to the rules)
+		S47SelfTestStep(TEXT("S47CameraMoment::SelfTest"));
 		bOk &= S47CameraMoment::SelfTest(Lines); // (N1110: the camera moment's curve, look-at and reduced motion)
+		S47SelfTestStep(TEXT("S47Shot::SelfTest"));
 		bOk &= S47Shot::SelfTest(Lines); // (SHOT-BEAT-01: the director shot's pose, weight, reduced motion and limits)
+		S47SelfTestStep(TEXT("S47DirectorCam::SelfTest"));
 		bOk &= S47DirectorCam::SelfTest(Lines); // (DIRECTOR-MODE-01: the director's free camera, one step of flying)
+		S47SelfTestStep(TEXT("S47ShotStills::SelfTest"));
 		bOk &= S47ShotStills::SelfTest(Lines); // (DIRECTOR-MODE-01 stills: picture names, frames, top height, warnings, the sheet)
+		S47SelfTestStep(TEXT("S47EyeGlint::SelfTest"));
 		bOk &= S47EyeGlint::SelfTest(Lines); // (ALIEN-EYES: the faint dot in the aliens' eyes, only in the dark and within 50 m)
+		S47SelfTestStep(TEXT("S47TripoNew::SelfTest"));
 		bOk &= S47TripoNew::SelfTest(Lines); // (TRIPO-NEW: Tom's nine Tripo models of 9 November, private, with stand-ins when missing)
+		S47SelfTestStep(TEXT("S47Tripo5::SelfTest"));
 		bOk &= S47Tripo5::SelfTest(Lines); // (TRIPO5-20261121: Tom's five figures of the encounter sheets, private, glimpse_<id> props)
+		S47SelfTestStep(TEXT("S47MesaDinerV2::SelfTest"));
 		bOk &= S47MesaDinerV2::SelfTest(Lines); // (MESA-DINER-V2: the plan's openings, aisles and routes; today's diner when the parts are missing)
+		S47SelfTestStep(TEXT("S47Fab1116::SelfTest"));
 		bOk &= S47Fab1116::SelfTest(Lines); // (FAB-1116: Tom's Megascans asphalt, ground and nature of 16 November, today's when missing)
+		S47SelfTestStep(TEXT("S47Fab1123::SelfTest"));
 		bOk &= S47Fab1123::SelfTest(Lines); // (FAB-1123: Tom's Megascans of 23 November, list A; as before when missing)
+		S47SelfTestStep(TEXT("S47Fab1123B::SelfTest"));
 		bOk &= S47Fab1123B::SelfTest(Lines); // (FAB-1123B: list B, the office kit, the dressing and the pump switch; as before when missing)
+		S47SelfTestStep(TEXT("S47Megaplants::SelfTest"));
 		bOk &= S47Megaplants::SelfTest(Lines); // (MEGAPLANTS-20261123: greasewood, reed and juniper from the editor's Fab plugin; passes with none)
+		S47SelfTestStep(TEXT("S47Tripo1115::SelfTest"));
 		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)
+		S47SelfTestStep(TEXT("FS47TruckCare::SelfTest"));
 		bOk &= FS47TruckCare::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47DevFreeform::SelfTest"));
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
+		S47SelfTestStep(TEXT("FS47Outfit::SelfTest"));
 		bOk &= FS47Outfit::SelfTest(Lines); // (M7: the truck's upgrades and the gear that opens the night)
+		S47SelfTestStep(TEXT("S47EconFollow::SelfTest"));
 		bOk &= S47EconFollow::SelfTest(Lines); // (ECON-FOLLOW-20261122: the winch and the mud, the work lights, the card's time at the desk)
+		S47SelfTestStep(TEXT("FS47TripCamera::SelfTest"));
 		bOk &= FS47TripCamera::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47TrailCamera::SelfTest"));
 		bOk &= FS47TrailCamera::SelfTest(Lines); // (TRAIL-CAM-20261114)
+		S47SelfTestStep(TEXT("FS47DayRound::SelfTest"));
 		bOk &= FS47DayRound::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47NightLog::SelfTest & S47FieldMap::SelfTest & FS47Tape::SelfTest & FS47PinBoard::SelfTest & FS47Enlarger::SelfTest & FS47WardReport::SelfTest & FS47Answer::SelfTest"));
 		bOk &= FS47NightLog::SelfTest(Lines) & S47FieldMap::SelfTest(Lines) & FS47Tape::SelfTest(Lines) & FS47PinBoard::SelfTest(Lines) & FS47Enlarger::SelfTest(Lines) & FS47WardReport::SelfTest(Lines) & FS47Answer::SelfTest(Lines); // (NIGHTLOG, MAP and TAPE, 8 November)
+		S47SelfTestStep(TEXT("FS47RoadsideCar::SelfTest"));
 		bOk &= FS47RoadsideCar::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Office::SelfTest"));
 		bOk &= FS47Office::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47RoomLights::SelfTest"));
 		bOk &= FS47RoomLights::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Darkroom::SelfTest"));
 		bOk &= FS47Darkroom::SelfTest(Lines); // (D45-20261110: the darkroom's door and safelight rule, the fogged print, its saved switch)
+		S47SelfTestStep(TEXT("S47FarmWorld::SelfTest"));
 		bOk &= S47FarmWorld::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47FabFactory::SelfTest"));
 		bOk &= S47FabFactory::SelfTest(Lines); // (FAB-FACTORY-20261120: the FAB props' places at SARO, the cvar and the pack)
+		S47SelfTestStep(TEXT("S47OpenLand::SelfTest"));
 		bOk &= S47OpenLand::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47Convent::SelfTest"));
 		bOk &= S47Convent::SelfTest(Lines); // (CHURCH-COLONIAL-20261113: San Isidro as the mission church or the old one, never both; two ways out; the cemetery path at a door)
+		S47SelfTestStep(TEXT("S47GasBayDoor::SelfTest"));
 		bOk &= S47GasBayDoor::SelfTest(Lines); // (GAS-BAY-DOOR-20261113: the gas station's roll-up door, its height, its lock and the wall cut round it) // (HWY-FENCE-GONE-20261113: the highway's fence gone in Freeform, the pasture's remnants kept)
+		S47SelfTestStep(TEXT("FS47Substation::SelfTest"));
 		bOk &= FS47Substation::SelfTest(Lines);
 		// STORY-OUT-20261123: the anomaly pilot's own fixtures (FS47Anomaly(nullptr) and pure gates); no prologue state; they go with the pilot
+		S47SelfTestStep(TEXT("FS47Anomaly::SelfTest"));
 		bOk &= FS47Anomaly::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47AnomalyWorld::SelfTest"));
 		bOk &= FS47AnomalyWorld::SelfTest(Lines);
+		S47SelfTestStep(TEXT("AS47Props::SelfTest"));
 		bOk &= AS47Props::SelfTest(Lines); // (Unreal only: the free models' data files, Config/Props)
+		S47SelfTestStep(TEXT("S47CookCoverage::SelfTest"));
 		bOk &= S47CookCoverage::SelfTest(Lines); // (PACKAGE-GAS-TRIM-20261114: every /Game path the tables name has a cook rule; trims and patch meshes are here)
+		S47SelfTestStep(TEXT("FS47FreeformAudioDesk::SelfTest"));
 		bOk &= FS47FreeformAudioDesk::SelfTest(Lines); // (review 14 Nov, B3: REFERENCE in the plain anomaly flow, CONTROL in Story, on the key, readout and toast)
+		S47SelfTestStep(TEXT("FS47ScreenUnder::SelfTest"));
 		bOk &= FS47ScreenUnder::SelfTest(Lines); // (OPS-READ-20261117: a paper read at a screen goes back to it)
+		S47SelfTestStep(TEXT("S47Kit::SelfTest"));
 		bOk &= S47Kit::SelfTest(Lines); // (PT159-INPUT-20261121: a Kit panel's keys start on its default key; Enter presses it, Esc and B close)
+		S47SelfTestStep(TEXT("S47Pointer::SelfTest"));
 		bOk &= S47Pointer::SelfTest(Lines); // (FULLSCREEN-MOUSE-20261123: the display choice to the mode applied, per platform and cvar; old files; the input re-sync's rules)
+		S47SelfTestStep(TEXT("SS47ScreenView::SelfTest"));
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
+		S47SelfTestStep(TEXT("S47IndoorAudio::SelfTest"));
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
