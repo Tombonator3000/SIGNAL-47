@@ -307,6 +307,7 @@ void US47Main::Step(double Dt)
 		bIn |= Office && Office->Contains(P);
 		bIn |= S47SaroInterior::ContainsPassingBay(Web, P);
 		bIn |= S47SaroToilet::Contains(this, P); // SARO-TOILET-20261116: the restroom off the corridor's end
+		bIn |= Web->Area() == TEXT("saro") && S47SaroInterior::BandsOn() && S47SaroInterior::DoorBandAt(P.X, P.Z); // ROOM-VIS-20261124: its threshold too
 		Sp = bIn ? TEXT("room") : Web->Rect(TEXT("yard.zone.lab")).Contains(P) ? TEXT("lab") : TEXT("yard");
 	}
 	if (Sp != Space) { Space = Sp; Audio->SetSpace(Sp); }
@@ -324,8 +325,28 @@ void US47Main::Step(double Dt)
 		bIn |= Web->Rect(TEXT("room.bounds")).Contains(P) && Web->Obj(TEXT("room.southDoorHinge")).Rotation().Y > 0.01;
 		bIn |= Web->DoorStates().FindRef(TEXT("exit")) && Web->Rect(TEXT("world.crossing.zone.stoop")).Contains(P);
 		bIn |= Web->Rect(TEXT("annex.zone.exitDoor")).Contains(P);
+		// ROOM-VIS-20261124: and in every annex door's band (S47SaroInterior.h; the restroom's threshold was in no zone)
+		const TCHAR* Band = Web->Area() == TEXT("saro") && S47SaroInterior::BandsOn() ? S47SaroInterior::DoorBandAt(P.X, P.Z) : nullptr;
+		const bool bByBand = !bIn && Band;
+		bIn |= Band != nullptr;
 		FS47Obj Interior = Web->Obj(TEXT("annex.interior"));
-		Interior.SetVisible(Mode == EMode::Play && (!World || World->Area == TEXT("saro")) && bIn);
+		const bool bDrawn = Mode == EMode::Play && (!World || World->Area == TEXT("saro")) && bIn;
+		// one line when it is hidden or shown at SARO (a second at most; the changes in between are counted)
+		if (Interior && bDrawn != Interior.Visible() && Web->Area() == TEXT("saro"))
+		{
+			static double LastRoomVisLog = -1e9; static int32 RoomVisQuiet = 0;
+			if (T - LastRoomVisLog >= 1.)
+			{
+				const FString What = FString::Printf(TEXT("annex interior %s at (%.2f %.2f)%s%s%s"), bDrawn ? TEXT("shown") : TEXT("hidden"), P.X, P.Z,
+					Mode != EMode::Play ? TEXT(", not playing") : bByBand ? *FString::Printf(TEXT(", by the %s door band"), Band) : bIn ? TEXT(", in a zone") : TEXT(", in no zone"),
+					RoomVisQuiet > 0 ? *FString::Printf(TEXT(", %d changes not logged"), RoomVisQuiet) : TEXT(""), S47SaroInterior::BandsOn() ? TEXT("") : TEXT(" (bands off)"));
+				UE_LOG(LogTemp, Display, TEXT("S47: room vis: %s"), *What);
+				S47PlayLog::Note(this, TEXT("ROOMVIS"), What);
+				LastRoomVisLog = T; RoomVisQuiet = 0;
+			}
+			else ++RoomVisQuiet;
+		}
+		Interior.SetVisible(bDrawn);
 	}
 	// main.ts: ui.examine, what a closer look says under the crosshair
 	if (Phones) Phones->ExamineStep();
