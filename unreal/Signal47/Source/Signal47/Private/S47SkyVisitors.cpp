@@ -45,6 +45,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "UnrealClient.h"
 #include "CoreGlobals.h"
@@ -642,7 +643,9 @@ void FS47SkyVisitors::StepFreeform(double Dt)
   else if(Outdoor){double Fade=0;int32 Count=0;Build();DrawTrack(Preview,PreviewShift,DevBoost(),Fade,Count);FreeformState.Looking=0;return;}
  }
  // These nine points are one set: while a formation is up the single high track keeps its time and is not drawn.
- if(Formation.bActive){if(Outdoor)DrawFormation(Dt,Area);else{HidePoints();Formation.Looking=0;}FreeformState.Looking=0;return;}
+ if(Formation.bActive&&!Sign.bOn){if(Outdoor)DrawFormation(Dt,Area);else{HidePoints();Formation.Looking=0;}FreeformState.Looking=0;return;}
+ // SELF-TURN-SIGN-20261124: the light answering the array's own turn has the sky to itself while it is up (half a minute)
+ if(StepSign(Dt,Area,Outdoor)){FreeformState.Looking=0;return;}
  // AGENDA2-EYES-AWAY-20261124: one of their eyes out on the land holds the first point while it is there (the high track waits).
  if(StepEyesAway(Dt,Area,Outdoor)){FreeformState.Looking=0;return;}
  // Its time keeps going, and when the rules say it does not go under something else it is simply not drawn for that part.
@@ -853,6 +856,103 @@ bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
   UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: startled at %.1f s"),Away.Age);
  }
  return true;
+}
+// SELF-TURN-SIGN-20261124 (S47SkyVisitors.h)
+static TAutoConsoleVariable<int32> CVarSelfTurnSign(TEXT("s47.array.SelfTurnSign"),1,
+ TEXT("SELF-TURN-SIGN-20261124: 1 (default): when the array turns by itself (00:41 on night 1) the dishes turn visibly at SARO and a light answers low in the sky on the same bearing for about half a minute, then goes straight up with the low lights' whoosh and boom; seen from SARO and the road south of it. 0: as before (toasts only)."));
+bool S47SelfTurnSign::On(){return CVarSelfTurnSign.GetValueOnAnyThread()!=0;}
+bool FS47SkyVisitors::StartSelfTurnSign(double Az,double El,bool bIndoors)
+{
+ auto* Session=M?M->Freeform.Get():nullptr;
+ if(!S47SelfTurnSign::On()||!bFreeform||!Session||!Session->Active()||!M->World||!M->Player||!FMath::IsFinite(Az))return false;
+ double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+ FVector2D Me(SaroX,SaroZ);const bool bMe=Session->EventPlaces&&Session->EventPlaces->PlayerRoad(Me);
+ const FVector2D At=S47SelfTurnSign::At(SaroX,SaroZ,Az);
+ const FString Area=M->World->Area;
+ const bool bDrawn=Area==TEXT("saro")||Area==TEXT("road")||Area==TEXT("station01")||Area==TEXT("diner")||Area==TEXT("roswell");
+ const double FromSaro=bMe?FVector2D::Distance(Me,FVector2D(SaroX,SaroZ)):-1.;
+ if(!bDrawn)
+ {
+  UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: self-turn sign: bearing %03.0f, elevation %.1f, player %.0f m from SARO, indoors %d, seen 0 (in %s: nothing of the sky from there; the printer's strip and Dale keep it)"),
+   Az,S47SelfTurnSign::SkyEl(El),FromSaro,bIndoors?1:0,*Area);
+  return false;
+ }
+ if(Away.bOn)EndEyesAway();
+ ClearPreview();
+ Sign=FSign();Sign.bOn=true;Sign.bIndoors=bIndoors;Sign.X=At.X;Sign.Z=At.Y;Sign.Az=Az;Sign.El=S47SelfTurnSign::SkyEl(El);Sign.FromSaro=FromSaro;
+ // as high over the land as it stands SkyEl up from SARO's eye
+ Sign.Y=S47FarmWorld::FloorRoad(SaroX,SaroZ)+1.6+S47SelfTurnSign::Height(El);
+ UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: self-turn sign: up at %03.0f, %.1f up from SARO, %.0f m out (the player in %s)"),Az,Sign.El,S47SelfTurnSign::Range,*Area);
+ return true;
+}
+void FS47SkyVisitors::EndSign()
+{
+ if(!Sign.bOn)return;
+ UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: self-turn sign: bearing %03.0f, elevation %.1f, player %.0f m from SARO, indoors %d, seen %d"),Sign.Az,Sign.El,Sign.FromSaro,Sign.bIndoors?1:0,Sign.bSeen?1:0);
+ Sign.bOn=false;
+ HidePoints();
+}
+bool FS47SkyVisitors::StepSign(double Dt,const FString& Area,bool bOutdoor)
+{
+ if(!Sign.bOn)return false;
+ const double Step=FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.;
+ Sign.Age+=Step;
+ const bool bAscent=FS47OrbAscent::On();
+ const double Hang=S47SelfTurnSign::HangSeconds,Out=bAscent?FS47OrbAscent::LeaveSeconds:3.;
+ if(Sign.Age>=Hang+Out+.3){EndSign();return false;}
+ Build();
+ // (a building's walls hide it by themselves: the window path carries it; nothing of it in an area with no sky of the land)
+ if(!bBuilt||!bOutdoor||!M->Player||!M->Web||Points.IsEmpty()){HidePoints();return true;}
+ FVector W=S47OpenLand::FromRoad(Area,Sign.X,Sign.Z);
+ W.Y=Sign.Y+(Area==TEXT("station01")?S47Geo::STATION_DY():0.);
+ const FVector Base=W;
+ const double Leave=Sign.Age>=Hang?Sign.Age-Hang:-1.;
+ if(Leave>=0&&bAscent)W.Y+=FS47OrbAscent::Rise(Leave,FS47OrbAscent::LeavePace);
+ const double Level=Leave<0?S47SelfTurnSign::Level(Sign.Age):bAscent?FS47OrbAscent::Shown(Leave,FS47OrbAscent::LeaveSeconds)*.8:FMath::Clamp(1.-Leave/Out,0.,1.)*.8;
+ const FS47Cam Cam=FS47Cam::Of(M->Player,30000);
+ if(bAscent&&Leave>=0&&!Sign.bAscending)
+ {
+  Sign.bAscending=true;
+  SignAscent.Begin(M->Audio,Base,Cam.Pos,FS47OrbAscent::LeaveSeconds,FS47OrbAscent::LeavePace,Leave,uint32(FMath::RoundToInt(Sign.Az)*31+17));
+ }
+ for(int32 I=1;I<Points.Num();++I)if(auto* P=Points[I].Get())P->SetVisibility(false);
+ auto* B=Points[0].Get();
+ const bool bClear=Level>0&&B&&!B->Elements.IsEmpty()&&M->Web->CloudSightClear(S47Three::ToUE(Cam.Pos),S47Three::ToUE(W));
+ if(B)B->SetVisibility(bClear);
+ if(bClear)
+ {
+  double Swell=1;const FVector Glint=DrawGlint(M,49,Cam.Pos,W,Swell);
+  const float Half=float(4.*Swell*FMath::Tan(FMath::DegreesToRadians(Cam.Fov)/2)*FVector::Dist(Cam.Pos,W)/900.*100.);
+  DressLight(B,49,GlintTime(M),Cam,W,Half,S47Three::Hex(0xe3f2ff),Level*3.,Glint);
+ }
+ const FVector P=Cam.Project(W);
+ const bool bInView=bClear&&Level>=.4&&P.Z<1&&FMath::Abs(P.X)<.94&&FMath::Abs(P.Y)<.94&&ClearLine(Cam.Pos,W);
+ Sign.Looking=bInView?Sign.Looking+FMath::Min(Step,.2):0;
+ if(!Sign.bSeen&&Sign.Looking>=1.){Sign.bSeen=true;UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: self-turn sign: in view at %.0f m"),FVector::Dist(Cam.Pos,W));}
+ return true;
+}
+bool S47SelfTurnSign::SelfTest(TArray<FString>& Lines)
+{
+ bool bOk=true;
+ const auto Check=[&](bool bGood,const TCHAR* What){bOk&=bGood;Lines.Add(FString::Printf(TEXT("%s self-turn sign: %s"),bGood?TEXT("PASS"):TEXT("FAIL"),What));};
+ // (a, b) where it hangs: on the bearing, low in the south for 173, four to eight degrees up from SARO, higher from nearer
+ const FVector2D A=At(0,0,173.);
+ const double Up=FMath::RadiansToDegrees(FMath::Atan2(Height(4.),Range));
+ const double FromRoad=FMath::RadiansToDegrees(FMath::Atan2(Height(4.),Range-1500.));
+ const double Az=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(A.X,-A.Y))+360.,360.);
+ Check(FMath::IsNearlyEqual(Az,173.,.01)&&A.Y>2900.&&FMath::IsNearlyEqual(Up,6.,.01)&&SkyEl(0.)==4.&&SkyEl(30.)==8.&&SkyEl(4.)==6.&&FromRoad>Up&&FromRoad<20.,
+  TEXT("(b) the light hangs on the turn's bearing, 6 degrees up from SARO (4 to 8), a little higher from the road south of it"));
+ // (b) its look: in over three seconds, a faint pulse, never out while it hangs
+ bool bPulse=Level(-1.)==0.&&Level(0.)==0.;double Lo=1,Hi=0;
+ for(double T=FadeIn;T<HangSeconds;T+=.1){const double L=Level(T);Lo=FMath::Min(Lo,L);Hi=FMath::Max(Hi,L);}
+ bPulse&=Lo>=.59&&Hi<=1.&&Hi-Lo>.3&&Level(1.5)<Level(FadeIn+.6)+.01;
+ Check(bPulse&&HangSeconds>=20.&&HangSeconds<=40.,TEXT("(b) it hangs 20 to 40 s, comes in over three seconds and pulses faintly (0.6 to 1), never out"));
+ // (a, d) once: due from the turn's hour for a quarter of an hour, not again, not slept through, not over a danger, never switched off
+ const double T=24.+41./60.;
+ Check(Due(true,T,T,false,false,false)&&Due(true,T+.2,T,false,false,false)&&!Due(true,T-.01,T,false,false,false)&&!Due(true,T+LateHours,T,false,false,false)
+  &&!Due(true,T,T,true,false,false)&&!Due(true,T,T,false,true,false)&&!Due(true,T,T,false,false,true)&&!Due(false,T,T,false,false,false),
+  TEXT("(a, d) due once, from the turn's hour for a quarter of an hour; not when shown, slept through, busy with a danger, or switched off"));
+ return bOk;
 }
 void FS47SkyVisitors::HidePoints()
 {
@@ -1570,5 +1670,6 @@ bool FS47SkyVisitors::SelfTest(TArray<FString>& Lines)
   Check(StreakGainFull>.25&&StreakGainFaint==0.&&StreakLow>StreakHigh&&FGlint::CoreK<.7,TEXT("glare streaks on the brightest only, longer low down; the hot core is small"));
   Check(FGlint::Sprites==4&&FGlint::Breath(12.,3)==FGlint::Breath(12.,3)&&FGlint::Wander(12.,3)==FGlint::Wander(12.,3)&&FGlint::Tint(12.,3,Amber)==FGlint::Tint(12.,3,Amber),TEXT("the look is fixed by time and light (nothing drawn at random, nothing saved)"));
  }
+ Good &= S47SelfTurnSign::SelfTest(Lines); // SELF-TURN-SIGN-20261124
  return Good;
 }

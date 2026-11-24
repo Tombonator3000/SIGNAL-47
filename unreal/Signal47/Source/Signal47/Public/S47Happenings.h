@@ -1354,6 +1354,7 @@ private:
   TArray<TPair<double,TFunction<void()>>> Later; // what a beat does a few seconds on (Paced)
   double LastHour=-1,MotorsAt=0;
   bool bPrimed=false,bLoaded=false,bMissed=false,bMotors=false;
+  bool bSignDone=false;    // SELF-TURN-SIGN-20261124: the light answering the array's own turn has been shown (or could not be), once
   double LastBeatAt=-1e9; // NIGHT1-PACE-20261120: Paced at the last beat, so that lessons queued behind a long first shift come apart
   int32 ShotsAt=-1;        // NIGHT1-PACE-20261120: the album's frames when the camera lesson was said (-1: not counted yet)
   double BusySince=-1;     // PT159-NIGHT1-FIX-20261121: Paced when something else began holding the ground (-1: nothing)
