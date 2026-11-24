@@ -405,5 +405,6 @@ private:
 	bool bTruckHintSaid = false;
 	// the stopped-in-the-cab key hint (Frame): once per stop, the first few stops of a session
 	bool bStopHintSaid = false; int32 StopHints = 0; double StoppedFor = 0;
+	FVector StopHintAt = FVector::ZeroVector; double StopHintClock = -1e9; // PLAYLOG-20261124: where and when the stop hint was last said
 	TSet<FString> TruckHintFor;
 };

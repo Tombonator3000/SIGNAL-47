@@ -147,6 +147,7 @@ static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseLists
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
 #include "S47VramGuard.h"
+#include "S47PlaylogFixes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
 
@@ -1496,13 +1497,21 @@ void US47Flow::OpenPause()
 	// audio.suspend(true), and the frame does nothing: the world stops, and its sounds with it
 	UGameplayStatics::SetGamePaused(M->Hud, true);
 	TWeakObjectPtr<US47Flow> Self = this;
-	auto Resume = [Self]
+	const double PausedAt = FPlatformTime::Seconds();
+	auto Resume = [Self, PausedAt]
 	{
 		if (!Self.IsValid()) return;
+		// PLAYLOG-20261124 (s47.pause.ResumeProbe): a 2 s stall on the first frames after a 4-minute pause; each step timed, then the frames
+		S47PlaylogFix::ResumeBegin(FPlatformTime::Seconds() - PausedAt);
+		double At = FPlatformTime::Seconds();
+		auto Lap = [&At](const TCHAR* What) { const double Now = FPlatformTime::Seconds(); S47PlaylogFix::ResumeStep(What, (Now - At) * 1000.); At = Now; };
 		Self->M->bPausedByMenu = false;
 		if (Self->M->Audio) Self->M->Audio->Suspend(false);
+		Lap(TEXT("audio"));
 		if (Self->M->Score) Self->M->Score->Pause(false);
+		Lap(TEXT("score"));
 		UGameplayStatics::SetGamePaused(Self->M->Hud, false);
+		Lap(TEXT("unpause"));
 	};
 	FS47PauseOpts O = PauseStatus(Settings());
 	UE_LOG(LogS47Flow, Display, TEXT("S47: tonight's note: %s"), *S47TonightNote::Plain(O.Note).Replace(TEXT("\n"), TEXT(" | ")));

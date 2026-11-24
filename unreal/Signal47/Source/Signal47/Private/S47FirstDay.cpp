@@ -37,6 +37,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
+#include "S47PlaylogFixes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FirstDay,Log,All);
 
@@ -674,7 +675,7 @@ void FS47Happenings::StepNight1Chores()
   if(bHeld)FhHeld.AddUnique(L.Beat);else if(L.Pay>0)F->EarnSide(L.Pay,TEXT("first-night chore"));
   Night1Tell(L.Chore,FString(),FString()); // (on the walkie when he can be heard; else the pay's own line says it)
   // (review) held, the pay's toast was the chore's one sure word: a short one without money, the walkie or not
-  if(bHeld&&M->UI)M->UI->Toast(FString::Printf(TEXT("Done: %s. On the slip at 08:00."),L.Teaches),4);
+  if(bHeld&&M->UI)M->UI->Toast(FString::Printf(TEXT("Done: %s. %s"),L.Teaches,*S47PlaylogFix::SlipLine(F->Clock())),4); // (PLAYLOG-20261124: tomorrow's slip)
   UE_LOG(LogS47FirstDay,Display,TEXT("S47: first night: chore %s done, $%d%s"),L.Beat,L.Pay,bHeld?TEXT(" held for the morning's slip"):TEXT(""));
   return; // one a step
  }
@@ -815,7 +816,7 @@ bool FS47Happenings::Night1Beat(const FString& Id)
  {
   // done ahead: paid now, and nothing more said about it (FIRSTHOUR-20261122: the pay held for the morning's slip, by name, with its toast)
   F->RecordEvidence(Key+TEXT("-done"),FString::Printf(TEXT("FIRST NIGHT / %s Done ahead: %s."),*FdClock(F->Clock()),L->Teaches));
-  if(L->Pay>0&&FirstHourHolds()){FhHeld.AddUnique(L->Beat);if(M->UI)M->UI->Toast(FString::Printf(TEXT("Done: %s. On the slip at 08:00."),L->Teaches),4);}
+  if(L->Pay>0&&FirstHourHolds()){FhHeld.AddUnique(L->Beat);if(M->UI)M->UI->Toast(FString::Printf(TEXT("Done: %s. %s"),L->Teaches,*S47PlaylogFix::SlipLine(F->Clock())),4);}
   else if(L->Pay>0)F->EarnSide(L->Pay,TEXT("first-night chore"));
  }
  return true;
