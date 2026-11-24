@@ -8,6 +8,7 @@
 #include "S47Main.h"
 #include "S47NightLog.h"
 #include "S47Story.h"
+#include "S47TelexMachine.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47WardReport.h"
@@ -116,11 +117,23 @@ void FS47FreeformSession::StepTelex(double Dt)
  // The paper: built at the machine the first time there is any, then only shown, hidden and lengthened.
  if(!M||!IsValid(M->Web.Get())||!M->Web->IsLoaded())return;
  const int32 Node=M->Web->Handle(TEXT("room.objs.telex"));
+ // What is on the machine: the papers printed, and the share of its print the next one has. (s47.look.TelexV2Test: as many printed
+ // papers as it says, for pictures; the look only.)
+ int32 Waiting=TelexSheets.Num(),Printed=0;double Share=0;
+ for(const FTelexSheet& S:TelexSheets){if(S.Feed>=TelexSeconds)++Printed;else{Share=S.Feed/TelexSeconds;break;}}
+ if(const int32 Forced=S47TelexMachine::Forced();Forced>=0){Waiting=Printed=Forced;Share=0;}
+ // TELEX-V2-20261124: the Story's sheet that always stood on the machine is put away, and with s47.look.TelexV2 1 the teleprinter
+ // stands in the old boxes' place and draws the paper itself (S47TelexMachine); the flat paper below is the old look's (0).
+ if(S47TelexMachine::Step(M->Web.Get(),Waiting,Printed,Share,HasPower(),bRunning))
+ {
+  if(TelexScene.Get()==M->Web.Get()&&TelexPaper.IsValid()&&!TelexPaper->bHiddenInGame)TelexPaper->SetHiddenInGame(true);
+  return;
+ }
  if(!(TelexScene.Get()==M->Web.Get()&&TelexPaper.IsValid()))
  {
   TelexPaper.Reset();
   const int32 Root=M->Web->Handle(TEXT("room.group"));
-  if(TelexSheets.IsEmpty()||Node<0||Root<0)return; // nothing to show, or no telex in this scene
+  if(Waiting<=0||Node<0||Root<0)return; // nothing to show, or no telex in this scene
   auto* Box=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
   auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));if(!Box||!Base)return;
   auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web.Get());
@@ -135,10 +148,8 @@ void FS47FreeformSession::StepTelex(double Dt)
   TelexPaper=C;TelexScene=M->Web;
  }
  UStaticMeshComponent* C=TelexPaper.Get();
- if(TelexSheets.IsEmpty()||Node<0){if(!C->bHiddenInGame)C->SetHiddenInGame(true);return;}
+ if(!S47TelexMachine::SheetShown(Waiting)||Node<0){if(!C->bHiddenInGame)C->SetHiddenInGame(true);return;}
  // As long as what has printed: the first paper's share of its print, a little more for each one printed under it.
- int32 Printed=0;double Share=0;
- for(const FTelexSheet& S:TelexSheets){if(S.Feed>=TelexSeconds)++Printed;else{Share=S.Feed/TelexSeconds;break;}}
  const double Length=FMath::Min(Most,Least+.3*(Printed>0?1.:Share)+.05*FMath::Max(0,Printed-1)+(Printed>0?.05*Share:0.));
  const FTransform Machine=M->Web->NodeWorldThree(Node);
  const FQuat Tilt=S47Three::Euler(Lean,0,0);
@@ -153,6 +164,7 @@ void FS47FreeformSession::StopTelex()
  const bool bAlive=!IsEngineExitRequested()&&!IsGarbageCollecting();
  if(bTelexMotor){bTelexMotor=false;if(bAlive&&IsValid(M)&&IsValid(M->Audio))M->Audio->TelexMotor(TOptional<FVector>());}
  if(bAlive&&TelexPaper.IsValid())TelexPaper->SetHiddenInGame(true);
+ if(bAlive&&IsValid(M)&&IsValid(M->Web.Get()))S47TelexMachine::Stop(M->Web.Get()); // TELEX-V2-20261124: the curl too
  TelexStrikes=0;
 }
 void FS47FreeformSession::LoadTelex(const S47J::FObj& Saved)

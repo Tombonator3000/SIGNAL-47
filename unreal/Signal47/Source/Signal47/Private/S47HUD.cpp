@@ -6,6 +6,7 @@
 #include "S47ArrayMini.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayAlarmLamp.h"
+#include "S47TelexMachine.h"
 #include "S47AlienVoice.h"
 #include "S47CameraKit.h"
 #include "S47PlayLog.h"
@@ -488,6 +489,7 @@ void AS47HUD::Start()
 		bOk &= FS47ArrayWear::SelfTest(Lines);
 		bOk &= S47ArrayWork::SelfTest(Lines); // ARRAY-WORK-20261120: sectors, faults, steps, the alarm, the sounds
 		bOk &= S47AlarmLamp::SelfTest(Lines); // ALARM-LAMP-20261124: the pilot lamp on the ARRAY monitor's side, placed from the monitor
+		bOk &= S47TelexMachine::SelfTest(Lines); // TELEX-V2-20261124: a sheet only when something waits, the teleprinter inside the old machine's box
 		bOk &= S47ArrayMini::SelfTest(Lines); // ARRAY-MINI-20261120: the repair jobs done by hand
 		bOk &= FS47SkyVisitors::SelfTest(Lines);
 		bOk &= FS47FieldRadio::SelfTest(Lines);
