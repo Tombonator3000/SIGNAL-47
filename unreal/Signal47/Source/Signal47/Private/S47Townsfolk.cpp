@@ -1,5 +1,6 @@
 #include "S47Townsfolk.h"
 #include "S47EventPlaces.h"
+#include "S47Fatigue.h"
 #include "S47Freeform.h"
 #include "S47GameStyle.h"
 #include "S47Kit.h"
@@ -634,6 +635,22 @@ bool FS47Townsfolk::Use(const FString& Id)
 	return true;
 }
 
+// TIP-TRUE-20261124: the quarter left at the counter is taken, as the coffee is (FS47Fatigue::LeaveTip, only when chosen, never below $0);
+// short of it, what change there is; nothing, a plain leave. The band's tag shows the cents taken.
+S47NpcPanel::FChoice FS47Townsfolk::TipChoice()
+{
+	const TSharedPtr<FS47Fatigue> Fat = M && M->Freeform ? M->Freeform->Fatigue : nullptr;
+	S47NpcPanel::FChoice Ch = S47NpcPanel::DinerTip(Fat && Fat->TipNow(25) > 0 ? Fat->ChangeCents() : 0, Fat && Fat->TipNow(25) > 0 && M->Freeform ? M->Freeform->Budget() : 0);
+	const TWeakPtr<FS47Fatigue> Weak = Fat;
+	Ch.bBye = Ch.Cents == 0;
+	Ch.Do = [this, Weak, Cents = Ch.Cents]
+	{
+		if (Cents > 0) if (const TSharedPtr<FS47Fatigue> F = Weak.Pin()) F->LeaveTip(25);
+		if (M && M->UI) M->UI->Close();
+	};
+	return Ch;
+}
+
 void FS47Townsfolk::OpenDiner()
 {
 	if (!M || !M->UI || !M->Freeform) return;
@@ -650,11 +667,12 @@ void FS47Townsfolk::OpenDiner()
 		if (Behind != TEXT("waitress"))
 		{
 			const double Hour = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.;
-			Choices.Add({ Behind == TEXT("cook") ? FString(TEXT("Leave a quarter and go")) : FString(TEXT("Leave")), Close, Behind != TEXT("cook") });
+			if (Behind == TEXT("cook")) Choices.Add(TipChoice());
+			else Choices.Add({ FString(TEXT("Leave")), Close, true });
 			S47NpcPanel::OpenTexts(M->UI, Behind == TEXT("cook") ? TEXT("MESA DINER / THE COOK") : TEXT("MESA DINER"), { Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour) }, MoveTemp(Choices), 800);
 			return;
 		}
-		Choices.Add({ FString(TEXT("Leave a quarter and go")), Close, false });
+		Choices.Add(TipChoice());
 		TArray<FString> Texts = { TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it.") };
 		if (const FString Said = Gossip(TEXT("waitress")); !Said.IsEmpty()) Texts.Add(Said);
 		S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER / THE WAITRESS"), Texts, MoveTemp(Choices), 820);
@@ -664,14 +682,15 @@ void FS47Townsfolk::OpenDiner()
 	{
 		const double Hour = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.;
 		Rows.Add(S47Kit::Paper(Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour)));
-		Rows.Add(S47Kit::Button(Behind == TEXT("cook") ? TEXT("Leave a quarter and go") : TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
+		if (Behind == TEXT("cook")) { const S47NpcPanel::FChoice Tip = TipChoice(); Rows.Add(S47Kit::Button(Tip.Label, Tip.Do)); }
+		else Rows.Add(S47Kit::Button(TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
 		M->UI->Open(S47Kit::Shell(M->UI, Behind == TEXT("cook") ? TEXT("MESA DINER / THE COOK") : TEXT("MESA DINER"), S47Kit::Col(Rows), 800));
 		return;
 	}
 	Rows.Add(S47Kit::Paper(TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it.")));
 	const FString Said = Gossip(TEXT("waitress"));
 	if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said));
-	Rows.Add(S47Kit::Button(TEXT("Leave a quarter and go"), [this] { if (M && M->UI) M->UI->Close(); }));
+	{ const S47NpcPanel::FChoice Tip = TipChoice(); Rows.Add(S47Kit::Button(Tip.Label, Tip.Do)); }
 	M->UI->Open(S47Kit::Shell(M->UI, TEXT("MESA DINER / THE WAITRESS"), S47Kit::Col(Rows), 820));
 }
 

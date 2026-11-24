@@ -5,6 +5,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Rendering/SlateRenderer.h"
+#include "S47Fatigue.h"
 #include "S47GameStyle.h"
 #include "S47Gamepad.h"
 #include "S47Image.h"
@@ -381,7 +382,7 @@ TSharedRef<SWidget> S47NpcPanel::Build(US47UI* UI, const FPanel& Panel, TFunctio
 	{
 		const FChoice& Ch = Panel.Choices[I];
 		Picks.Add(Ch.Do);
-		const TSharedRef<SButton> Key = ChoiceKey(I + 1, Ch.Label, Ch.bBye, CostOf(Ch.Label), Ch.Do);
+		const TSharedRef<SButton> Key = ChoiceKey(I + 1, Ch.Label, Ch.bBye, CostOf(Ch.Cents), Ch.Do);
 		if (I == 0) S47Kit::Default(Key);
 		Last->AddSlot().AutoHeight().Padding(0, P(2))[Key];
 	}
@@ -599,22 +600,20 @@ TArray<S47NpcPanel::FLine> S47NpcPanel::Split(const FString& Text, const FString
 	return Out;
 }
 
-FString S47NpcPanel::CostOf(const FString& Label)
+FString S47NpcPanel::CostOf(int32 Cents)
 {
-	const FString L = Label.ToLower();
-	if (L.Contains(TEXT("leave a quarter")) || L.Contains(TEXT("tip a quarter"))) return TEXT("-$0.25");
-	if (L.Contains(TEXT("leave a dime"))) return TEXT("-$0.10");
-	if (L.Contains(TEXT("leave a nickel"))) return TEXT("-$0.05");
-	if (L.Contains(TEXT("leave a dollar"))) return TEXT("-$1.00");
-	// "$3" and the like in the label itself: what it costs
-	const int32 Dollar = Label.Find(TEXT("$"));
-	if (Dollar != INDEX_NONE)
-	{
-		int32 E = Dollar + 1;
-		while (E < Label.Len() && (FChar::IsDigit(Label[E]) || Label[E] == TEXT('.'))) ++E;
-		if (E > Dollar + 1) return TEXT("-") + Label.Mid(Dollar, E - Dollar);
-	}
-	return FString();
+	if (Cents == 0) return FString();
+	const int32 A = FMath::Abs(Cents);
+	return FString::Printf(TEXT("%s$%d.%02d"), Cents > 0 ? TEXT("-") : TEXT("+"), A / 100, A % 100);
+}
+
+S47NpcPanel::FChoice S47NpcPanel::DinerTip(int32 ChangeCents, int32 BudgetDollars)
+{
+	int32 Dollars = 0, After = 0;
+	const int32 Paid = FS47Fatigue::TipOf(25, ChangeCents, BudgetDollars, Dollars, After);
+	FChoice Ch; Ch.Cents = Paid;
+	Ch.Label = Paid >= 25 ? TEXT("Leave a quarter and go") : Paid > 0 ? TEXT("Leave what you have and go") : TEXT("Leave");
+	return Ch;
 }
 
 bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
@@ -645,8 +644,20 @@ bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
 		FString Joined; for (const FLine& L : D) Joined += L.Text;
 		Check(Joined.Replace(TEXT(" "), TEXT("")) == FString(TEXT("Reads behind the night window.Cold one tonight.")).Replace(TEXT(" "), TEXT("")), TEXT("splitting changes no word"));
 	}
-	Check(CostOf(TEXT("Leave a quarter and go")) == TEXT("-$0.25") && CostOf(TEXT("Leave")).IsEmpty() && CostOf(TEXT("Let him eat")).IsEmpty() && CostOf(TEXT("A room, $12 a night")) == TEXT("-$12"),
-		TEXT("the quarter left at the Mesa carries a -$0.25 tag; a plain leave none"));
+	// TIP-TRUE-20261124: a tag only where the code takes the money: from the choice's cents, never from its words; the quarter at the
+	// Mesa through the coffee's own cash (FS47Fatigue::TipOf: the change, a dollar broken, never below nothing)
+	{
+		FChoice Plain; Plain.Label = TEXT("Leave a quarter and go");
+		int32 D1 = 0, A1 = 0, D2 = 0, A2 = 0, D3 = 0, A3 = 0, D4 = 0, A4 = 0;
+		const int32 P1 = FS47Fatigue::TipOf(25, 40, 0, D1, A1), P2 = FS47Fatigue::TipOf(25, 10, 3, D2, A2), P3 = FS47Fatigue::TipOf(25, 10, 0, D3, A3), P4 = FS47Fatigue::TipOf(25, 0, 0, D4, A4);
+		Check(CostOf(Plain.Cents).IsEmpty() && CostOf(25) == TEXT("-$0.25") && CostOf(10) == TEXT("-$0.10") && CostOf(-300) == TEXT("+$3.00"),
+			TEXT("a tag comes only from what the choice charges (a label with a quarter in it and no charge has none)"));
+		Check(P1 == 25 && D1 == 0 && A1 == 15 && P2 == 25 && D2 == 1 && A2 == 85 && P3 == 10 && D3 == 0 && A3 == 0 && P4 == 0 && D4 == 0 && A4 == 0,
+			TEXT("the quarter is paid from the change, a dollar broken when short, what is left when there is no dollar, nothing below $0"));
+		Check(DinerTip(40, 0).Label == TEXT("Leave a quarter and go") && DinerTip(40, 0).Cents == 25 && DinerTip(10, 0).Label == TEXT("Leave what you have and go") && DinerTip(10, 0).Cents == 10
+			&& DinerTip(0, 0).Label == TEXT("Leave") && DinerTip(0, 0).Cents == 0 && DinerTip(0, 2).Cents == 25,
+			TEXT("the Mesa's quarter reads as what it takes: a quarter, what you have, or a plain leave with no tag"));
+	}
 	Check(SpeakerOf(TEXT("MESA DINER / THE COOK")) == TEXT("THE COOK") && PlaceOf(TEXT("MESA DINER / THE COOK")) == TEXT("MESA DINER") && SpeakerOf(TEXT("MESA DINER")).IsEmpty(),
 		TEXT("the speaker's name on the left comes from the title"));
 	Check(ChoicePx(1440) >= 32.f, FString::Printf(TEXT("choices at %.1f px on a 1440p TV (at least 32)"), ChoicePx(1440)));

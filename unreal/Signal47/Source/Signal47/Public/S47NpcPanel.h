@@ -18,7 +18,8 @@ namespace S47NpcPanel
 {
 	// One line of a talk. Who: who says it ("THE COOK", "YOU"); empty with bSpoken false: narration (what is seen and done).
 	struct FLine { FString Who; FString Text; bool bSpoken = false; };
-	struct FChoice { FString Label; TFunction<void()> Do; bool bBye = false; };
+	// Cents: what picking it really takes off (negative: pays) through the game's cash; the tag shows it and nothing else does. 0: no tag.
+	struct FChoice { FString Label; TFunction<void()> Do; bool bBye = false; int32 Cents = 0; };
 	struct FPanel
 	{
 		FString Title;    // the old panel's title, "MESA DINER / THE COOK": its place and speaker
@@ -37,8 +38,8 @@ namespace S47NpcPanel
 	// without the quote marks; a paragraph of narration with a "quoted" part in it is narration, the quote (said by DefaultWho), and
 	// the narration after it. Empty parts are left out.
 	SIGNAL47_API TArray<FLine> Split(const FString& Text, const FString& DefaultWho = FString());
-	// A choice's cost or effect as a small tag: "Leave a quarter and go" is "-$0.25"; empty for none.
-	SIGNAL47_API FString CostOf(const FString& Label);
+	// A choice's tag from what it really charges (FChoice::Cents): 25 is "-$0.25", -300 "+$3.00", 0 none. Never read off the label.
+	SIGNAL47_API FString CostOf(int32 Cents);
 	// The panel. Back: what Close (B, Esc, a click outside) does.
 	SIGNAL47_API TSharedRef<SWidget> Build(US47UI* UI, const FPanel& P, TFunction<void()> Back);
 	// UI->Open with it (V2), or with the old Kit panel built from the same lines and choices (s47.ui.NpcPanelV2 0).
@@ -57,5 +58,8 @@ namespace S47NpcPanel
 	SIGNAL47_API bool Fits(const FPanel& P, int32 ScreenW, int32 ScreenH, FString& Why);
 	// The choices' type in real pixels on a ScreenH-high screen (the TV's 1440p: at least 32).
 	SIGNAL47_API float ChoicePx(int32 ScreenH);
+	// TIP-TRUE-20261124: the Mesa's "Leave a quarter and go" as the cash stands (loose change in cents, the budget in dollars): the
+	// label and the cents it takes (Do left empty: the caller's). Under a quarter and no dollar: what you have; nothing: a plain leave.
+	SIGNAL47_API FChoice DinerTip(int32 ChangeCents, int32 BudgetDollars);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
