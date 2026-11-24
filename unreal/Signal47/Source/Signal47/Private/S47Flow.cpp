@@ -150,6 +150,11 @@ static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseLists
 #include "S47Unlocks.h"
 #include "S47VramGuard.h"
 #include "S47PlaylogFixes.h"
+#include "RHIGPUReadback.h"
+#include "RHICommandList.h"
+#include "RenderingThread.h"
+#include "TextureResource.h"
+#include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
 
@@ -166,6 +171,8 @@ static TAutoConsoleVariable<int32> CVarSaveThumbAsync(TEXT("s47.save.ThumbAsync"
 // LAG-SAVETHUMB-20261123: the save on leaving the building took a new picture each time (a scene capture and a GPU readback: 109-529 ms
 // in the frame at the door). It now shares a picture taken in the last s47.save.DepartureThumbAge seconds (at most 120, as the routine
 // autosaves do); 0: a new picture every time, as 0.9.185.
+// SAVE-THUMB-20261125: the save picture's GPU readback (176-288 ms in the save's frame) no longer holds the frame for an autosave
+static TAutoConsoleVariable<int32> CVarSaveAsyncThumb(TEXT("s47.save.AsyncThumb"), 1, TEXT("1: an autosave that wants a new save picture keeps the last one and has a new one read back from the GPU over the next frames, without waiting (the picture for the saves after it; also when the last one is a minute old); a manual save, the first picture of a case and a save under a menu still capture in the frame. 0: as before (every new picture read back in the save's frame)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarDepartureThumbAge(TEXT("s47.save.DepartureThumbAge"), 120.f, TEXT("The save on leaving SARO reuses a save picture taken within this many seconds (at most 120) instead of capturing a new one in that frame. 0: always a new picture, as 0.9.185."), ECVF_Default);
 
 // UI-TV-20261115 (game-ui-ux): the text size and the HUD's screen edge from the store, into S47Style (every font, the HUD).
@@ -338,6 +345,10 @@ namespace
 		if (!bCovered && (bStored || (bFlush && Age >= ThumbFlushAge))) return true;
 		return Age >= ThumbEvery && SinceInput >= ThumbQuiet;
 	}
+	// SAVE-THUMB-20261125 (US47Flow::ThumbWay): with the readback off the frame, a picture this old is renewed at any autosave
+	constexpr double ThumbLaterEvery = 60.;
+	// and one still on its way after this long is let go (a lost frame, a device reset)
+	constexpr double ThumbReadbackGiveUp = 5.;
 
 	// SAVE-SARO-20261108 / M7-E: a Freeform case that could be saved at all (not a developer run, not a contact, whose own words come
 	// first) and the player not inside SARO: nothing but the departure is filed (S47SaroSave::StationBlock)
@@ -589,6 +600,7 @@ void US47Flow::Init(US47Main* InM)
 void US47Flow::BeginDestroy()
 {
  if(TitleEraseSound) TitleEraseSound->Stop();
+	DropThumbReadback(); // SAVE-THUMB-20261125
 	if (ActivationHandle.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().OnApplicationActivationStateChanged().Remove(ActivationHandle);
 	if (PreExitHandle.IsValid()) { FCoreDelegates::OnEnginePreExit.Remove(PreExitHandle); PreExitHandle.Reset(); } // REVIEW2-20261124
 	if (CloseHandle.IsValid() && CloseViewport.IsValid()) CloseViewport->OnCloseRequested().Remove(CloseHandle);
@@ -778,6 +790,7 @@ void US47Flow::Boot()
 void US47Flow::Step(double Dt)
 {
  StoryTitleTest(Dt);
+	StepThumbReadback(); // SAVE-THUMB-20261125: a save picture on its way back from the GPU
 	// REVIEW2-20261124: the window's close request (ExitSave), on the game viewport as it is
 	if (GEngine && GEngine->GameViewport && CloseViewport.Get() != GEngine->GameViewport)
 	{
@@ -2483,8 +2496,15 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	const double SinceInput = FSlateApplication::IsInitialized() ? ThumbNow - FSlateApplication::Get().GetLastUserInteractionTime() : 1e9;
 	const bool bCovered = M->Hud && M->Hud->HasModal(); // REVIEW2-20261124
 	// REVIEW2-20261124: on the way out (ExitSave) never a capture: the last picture, or none
-	if (bNoThumbCapture || !ThumbCaptureNow(bThumbAsync, bManualSave, bReuseThumb, bHaveThumb, ThumbNow - LastThumbAt, SinceInput, bStored, bThumbFlush, bCovered))
-	{ Card.Thumb = LastThumb; LastThumbHow = bStored ? TEXT("stored") : FString::Printf(TEXT("reused, %.0f s old"), ThumbNow - LastThumbAt); }
+	const bool bCaptureWanted = !bNoThumbCapture && ThumbCaptureNow(bThumbAsync, bManualSave, bReuseThumb, bHaveThumb, ThumbNow - LastThumbAt, SinceInput, bStored, bThumbFlush, bCovered);
+	// SAVE-THUMB-20261125 (s47.save.AsyncThumb, ThumbWay): a new picture for an autosave in play is read back over the next frames; 0: as before
+	const EThumbWay Way = bNoThumbCapture ? EThumbWay::Reuse
+		: ThumbWay(CVarSaveAsyncThumb.GetValueOnGameThread() != 0, bCaptureWanted, bManualSave, bHaveThumb, bCovered, ThumbReadback.IsValid(), ThumbNow - LastThumbAt);
+	if (Way != EThumbWay::Now)
+	{
+		Card.Thumb = LastThumb; LastThumbHow = bStored ? TEXT("stored") : FString::Printf(TEXT("reused, %.0f s old"), ThumbNow - LastThumbAt);
+		if (Way == EThumbWay::Later && BeginThumbCapture()) LastThumbHow += TEXT(", a new one on its way");
+	}
 	else { Card.Thumb = CaptureThumb(); LastThumb = Card.Thumb; LastThumbCase = CaseId; LastThumbAt = ThumbNow; LastThumbHow = TEXT("new"); }
 	if (bOver) M->Away->HideOver(false);
 	TOptional<FS47SaveMeta> Meta = Saves.Save(CaseId, Kind, Slot, State, Card, OutError);
@@ -2497,9 +2517,19 @@ FString US47Flow::CaptureThumb()
 	// a small picture of what the player sees: 192 x 108, cut from the view as the web version's
 	// canvas copy (cover), as a JPEG at .72. A capture from the player's eye carries the world's
 	// post process (M_WebTone and the tape), and none of the panels over it.
+	if (!AimThumbCapture()) return FString();
+	TArray<FColor> Px;
+	if (!S47Image::ReadPixels(ThumbTarget, Px) || Px.Num() != 192 * 108) return FString();
+	for (FColor& C : Px) C.A = 255;
+	return S47Image::ToDataUrl(Px, 192, 108, true, 72);
+}
+
+bool US47Flow::AimThumbCapture()
+{
+	// (CaptureThumb's capture, shared with BeginThumbCapture: SAVE-THUMB-20261125)
 	AS47Walker* W = M->Player;
 	UWorld* World = GameWorld();
-	if (!W || !World) return FString();
+	if (!W || !World) return false;
 	if (!ThumbTarget)
 	{
 		ThumbTarget = NewObject<UTextureRenderTarget2D>(this);
@@ -2523,17 +2553,144 @@ FString US47Flow::CaptureThumb()
 		ThumbCapture->CustomNearClippingPlane = 5.f; // 0.05 m
 		ThumbCapture->RegisterComponentWithWorld(World);
 	}
-	if (!ThumbCapture) return FString();
+	if (!ThumbCapture) return false;
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	const float Aspect = FMath::Min(float(Size.X / FMath::Max(1.0, Size.Y)), 16.f / 9.f);
 	ThumbCapture->FOVAngle = S47Three::HorizontalFov(W->Fov, Aspect);
 	ThumbCapture->SetWorldLocationAndRotation(W->EyeUE(), FRotationMatrix::MakeFromX(W->ForwardUE()).Rotator());
 	ThumbCapture->CaptureScene();
-	TArray<FColor> Px;
-	if (!S47Image::ReadPixels(ThumbTarget, Px) || Px.Num() != 192 * 108) return FString();
-	for (FColor& C : Px) C.A = 255;
-	return S47Image::ToDataUrl(Px, 192, 108, true, 72);
+	return true;
+}
+
+// SAVE-THUMB-20261125 (s47.save.AsyncThumb): the save picture without the wait. CaptureScene only queues the drawing; ReadPixels then
+// flushed the render thread and waited for the GPU in the save's frame (the hitch at an autosave). Here the copy of the target into a
+// readback is queued behind the drawing, the render thread asks each frame whether the GPU is done (never waiting), copies the rows out
+// once it is, and the game thread makes the JPEG and keeps it as the last picture (the next save's). The engine's own async thumbnails
+// (ObjectTools ReadbackThumbnailAsync) work the same way.
+struct US47Flow::FThumbReadback
+{
+	TUniquePtr<FRHIGPUTextureReadback> Readback; // made, used and let go on the render thread
+	TArray<FColor> Px;                            // the rows, written on the render thread before bDone
+	std::atomic<bool> bPollInFlight{ false }, bDone{ false }, bFailed{ false };
+	int32 CaseId = 0;
+	double StartedAt = 0;
+	int32 Polls = 0;
+};
+
+bool US47Flow::BeginThumbCapture()
+{
+	if (ThumbReadback.IsValid() || !FApp::CanEverRender()) return false;
+	if (!AimThumbCapture() || !ThumbTarget) return false;
+	FTextureRenderTargetResource* Res = ThumbTarget->GameThread_GetRenderTargetResource();
+	if (!Res) return false;
+	TSharedPtr<FThumbReadback, ESPMode::ThreadSafe> Rb = MakeShared<FThumbReadback, ESPMode::ThreadSafe>();
+	Rb->CaseId = CaseId;
+	Rb->StartedAt = FPlatformTime::Seconds();
+	ThumbReadback = Rb;
+	ENQUEUE_RENDER_COMMAND(S47ThumbReadbackCopy)([Rb, Res](FRHICommandListImmediate& RHICmdList)
+	{
+		FRHITexture* Tex = Res->GetRenderTargetTexture();
+		if (!Tex) { Rb->bFailed.store(true); Rb->bDone.store(true); return; }
+		Rb->Readback = MakeUnique<FRHIGPUTextureReadback>(TEXT("S47SaveThumb"));
+		RHICmdList.Transition(FRHITransitionInfo(Tex, ERHIAccess::SRVMask, ERHIAccess::CopySrc));
+		Rb->Readback->EnqueueCopy(RHICmdList, Tex, FResolveRect(0, 0, 192, 108));
+		RHICmdList.Transition(FRHITransitionInfo(Tex, ERHIAccess::CopySrc, ERHIAccess::SRVMask));
+	});
+	return true;
+}
+
+void US47Flow::StepThumbReadback()
+{
+	if (!ThumbReadback.IsValid()) return;
+	TSharedPtr<FThumbReadback, ESPMode::ThreadSafe> Rb = ThumbReadback;
+	if (Rb->bDone.load())
+	{
+		ThumbReadback.Reset();
+		const double Took = FPlatformTime::Seconds() - Rb->StartedAt;
+		if (Rb->bFailed.load() || Rb->Px.Num() != 192 * 108)
+		{
+			UE_LOG(LogS47Flow, Display, TEXT("S47: save picture: the readback gave nothing (%.0f ms); the last picture stays"), Took * 1000.);
+			return;
+		}
+		if (Rb->CaseId != CaseId || CaseId == 0) return; // another game by now: not its picture
+		for (FColor& C : Rb->Px) C.A = 255;
+		const FString Url = S47Image::ToDataUrl(Rb->Px, 192, 108, true, 72);
+		if (Url.IsEmpty()) return;
+		LastThumb = Url; LastThumbCase = Rb->CaseId; LastThumbAt = Rb->StartedAt;
+		UE_LOG(LogS47Flow, Display, TEXT("S47: save picture read back without a wait (%.0f ms, %d polls), for the next save"), Took * 1000., Rb->Polls);
+		return;
+	}
+	if (FPlatformTime::Seconds() - Rb->StartedAt > ThumbReadbackGiveUp)
+	{
+		UE_LOG(LogS47Flow, Display, TEXT("S47: save picture: no readback after %.0f s, let go; the last picture stays"), ThumbReadbackGiveUp);
+		DropThumbReadback();
+		return;
+	}
+	// one poll at a time on the render thread; it returns at once when the GPU is not done (the next frame asks again)
+	bool bExpected = false;
+	if (!Rb->bPollInFlight.compare_exchange_strong(bExpected, true)) return;
+	++Rb->Polls;
+	ENQUEUE_RENDER_COMMAND(S47ThumbReadbackPoll)([Rb](FRHICommandListImmediate&)
+	{
+		if (Rb->bDone.load() || !Rb->Readback) { Rb->bPollInFlight.store(false); return; }
+		if (!Rb->Readback->IsReady()) { Rb->bPollInFlight.store(false); return; }
+		int32 Pitch = 0, Height = 0;
+		const FColor* Src = static_cast<const FColor*>(Rb->Readback->Lock(Pitch, &Height));
+		if (Src && Pitch >= 192 && Height >= 108)
+		{
+			Rb->Px.SetNumUninitialized(192 * 108);
+			for (int32 Y = 0; Y < 108; ++Y) FMemory::Memcpy(Rb->Px.GetData() + Y * 192, Src + Y * Pitch, 192 * sizeof(FColor));
+		}
+		else Rb->bFailed.store(true);
+		Rb->Readback->Unlock();
+		Rb->Readback.Reset();
+		Rb->bDone.store(true);
+		Rb->bPollInFlight.store(false);
+	});
+}
+
+void US47Flow::DropThumbReadback()
+{
+	if (!ThumbReadback.IsValid()) return;
+	TSharedPtr<FThumbReadback, ESPMode::ThreadSafe> Rb = MoveTemp(ThumbReadback);
+	ThumbReadback.Reset();
+	if (!GIsRHIInitialized) return;
+	ENQUEUE_RENDER_COMMAND(S47ThumbReadbackDrop)([Rb](FRHICommandListImmediate&) { Rb->Readback.Reset(); Rb->bDone.store(true); });
+}
+
+US47Flow::EThumbWay US47Flow::ThumbWay(bool bAsyncReadback, bool bCaptureWanted, bool bManual, bool bHave, bool bCovered, bool bBusy, double Age)
+{
+	// 0: exactly the old rule (ThumbCaptureNow: a capture in the frame, or the last picture)
+	if (!bAsyncReadback) return bCaptureWanted ? EThumbWay::Now : EThumbWay::Reuse;
+	// a manual save shows its own picture at once; the first save of a case has none to keep; under a menu nobody sees a frame held
+	if (bManual || !bHave || bCovered) return bCaptureWanted ? EThumbWay::Now : EThumbWay::Reuse;
+	if (bBusy) return EThumbWay::Reuse; // one on its way already: it is the next save's
+	return bCaptureWanted || Age >= ThumbLaterEvery ? EThumbWay::Later : EThumbWay::Reuse;
+}
+
+bool US47Flow::ThumbReadbackSelfTest(TArray<FString>& Out)
+{
+	bool bOk = true;
+	auto Check = [&](const TCHAR* Name, bool bPass)
+	{
+		Out.Add(bPass ? FString::Printf(TEXT("ok  save thumb: %s"), Name) : FString::Printf(TEXT("FAIL save thumb: %s"), Name));
+		bOk &= bPass;
+	};
+	using W = EThumbWay;
+	Check(TEXT("AsyncThumb 0: a wanted picture is captured in the frame, else the last one (as before)"),
+		ThumbWay(false, true, false, true, false, false, 400.) == W::Now && ThumbWay(false, false, false, true, false, true, 400.) == W::Reuse
+		&& ThumbWay(false, true, true, false, true, true, 0.) == W::Now);
+	Check(TEXT("AsyncThumb 1: an autosave in play that wants one reads it back later, never in the frame"),
+		ThumbWay(true, true, false, true, false, false, 10.) == W::Later);
+	Check(TEXT("AsyncThumb 1: a manual save, the first picture and a save under a menu still capture in the frame"),
+		ThumbWay(true, true, true, true, false, false, 1.) == W::Now && ThumbWay(true, true, false, false, false, false, 0.) == W::Now
+		&& ThumbWay(true, true, false, true, true, false, 10.) == W::Now && ThumbWay(true, false, false, true, true, false, 400.) == W::Reuse);
+	Check(TEXT("AsyncThumb 1: a minute-old picture is renewed off the frame; a younger one is kept"),
+		ThumbWay(true, false, false, true, false, false, ThumbLaterEvery + 1.) == W::Later && ThumbWay(true, false, false, true, false, false, ThumbLaterEvery - 1.) == W::Reuse);
+	Check(TEXT("AsyncThumb 1: one readback at a time (a save while one is on its way keeps the last picture)"),
+		ThumbWay(true, true, false, true, false, true, 400.) == W::Reuse);
+	return bOk;
 }
 
 FString US47Flow::PlaceName() const
