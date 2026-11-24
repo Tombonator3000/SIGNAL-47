@@ -1833,6 +1833,8 @@ void FS47FreeformTest::Step(double Dt)
  }
  if(Stage==441)
  {
+  // QUICK-REPAIR-20261124: stages 44-47 walk the stepwise cabinet (E opens, E mounts and closes), so the old flow is held here
+  if(IConsoleVariable* QuickCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair")))QuickCv->Set(0,ECVF_SetByCode);
   if(!F.Field->HasArrayFault())F.Field->TriggerServiceFault(true);
   F.Field->DiagnoseService();const FVector P=F.Field->InteractionPoint(TEXT("ff:service"));M->Player->Place(P.X-1.4,P.Z,0);Go(45,.4);return;
  }
