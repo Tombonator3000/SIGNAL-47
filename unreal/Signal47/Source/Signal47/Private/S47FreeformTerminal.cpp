@@ -58,6 +58,7 @@ namespace S47FreeformTerminal
   // D45-20261110: the tracking plot's search tone and how near the pointer is to the source (the owner's), and the screen the
   // next frame is for (its hum bar keeps the phase of the idle picture on the same monitor); -1 for none.
   TFunction<void(float)> ProbeSink;TFunction<double(FVector2D)> NearSource;int32 HumScreen=-1;
+  double ProbeHold=0,ProbeHoldGap=.11; // TRACK-PEAK-20261124: SetProbeHold
   TFunction<bool()> CalmSource; // RX-TABS-DUE-20261113 (SetCalm)
   void Key(int32 Kind)
   {
@@ -246,6 +247,7 @@ namespace S47FreeformTerminal
  void SetHumScreen(int32 Screen){HumScreen=Screen;}
  void SetProbeSound(TFunction<void(float)> Sink){ProbeSink=MoveTemp(Sink);}
  void SetNearness(TFunction<double(FVector2D)> Near){NearSource=MoveTemp(Near);}
+ void SetProbeHold(double Seconds,double Gap){ProbeHold=FMath::IsFinite(Seconds)?FMath::Clamp(Seconds,0.,10.):0.;ProbeHoldGap=FMath::IsFinite(Gap)?FMath::Clamp(Gap,.05,1.):.11;}
  void Probe(float Near){if(ProbeSink)ProbeSink(FMath::Clamp(Near,0.f,1.f));}
  float Interference(){return JamSource?FMath::Clamp(JamSource(),0.f,1.f):0.f;}
  // D45-20261110 (Tom: the band was too big and always there, and the picture jumped on every menu; a real CRT does not). A real
@@ -842,19 +844,21 @@ namespace S47FreeformTerminal
  {
  public:
   SLATE_BEGIN_ARGS(STuneZoom){} SLATE_END_ARGS()
-  TFunction<FS47Rx()> Rx;TFunction<FS47Profile()> Card;TFunction<double()> Q;
+  TFunction<FS47Rx()> Rx;TFunction<FS47Profile()> Card;TFunction<double()> Q;TFunction<FTuneLook()> Look;
   void Construct(const FArguments&){ForceVolatile(true);}
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(1100,190);}
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    const FVector2f S(G.GetLocalSize());const float X0=60,Y0=26,W=S.X-X0-10,H=S.Y-Y0-28;
    const FS47Rx R=Rx?Rx():FS47Rx();const FS47Profile P=Card?Card():R.Profile();const double Quality=R.bPowered&&Q?FMath::Clamp(Q(),0.,1.):0.;
-   const double Half=FMath::Max(.04,P.FTol*5),Lo=P.F-Half;
+   // TUNE-VARIETY-20261124: the job's own look; the window is shifted so the target stands at its own place in it
+   const FTuneLook V=Look?Look():FTuneLook();
+   const double Half=FMath::Max(.04,P.FTol*5),Lo=P.F-Half-(V.bOn?double(V.Place)*Half:0.);
    auto Fx=[&](double F){return X0+float((F-Lo)/(2*Half))*W;};
    for(int32 I=0;I<=3;++I){const float Y=Y0+H*I/3;Lines(Out,L,G,{{X0,Y},{X0+W,Y}},Dim,1);}
    for(int32 I=0;I<=8;++I)
    {
-    const float X=X0+W*I/8;Lines(Out,L,G,{{X,Y0},{X,Y0+H}},I==4?Line:Dim,1);
+    const float X=X0+W*I/8;Lines(Out,L,G,{{X,Y0},{X,Y0+H}},I==4&&!V.bOn?Line:Dim,1); // (a varied window has no bright centre line: the target is not there)
     // (round 2, 13 November: the receiver's small words did not read on the glass; these are the next step's size now)
     if(I%2==0){const float Wide=S47RxLook::TextWide(8,RxSmall);Text2(Out,L,G,S47RxLook::Num(Lo+2*Half*I/8,3),X-(I==8?Wide:I==0?0.f:Wide*.5f),Y0+H+3,RxSmall,Green*.85f);}
    }
@@ -873,12 +877,27 @@ namespace S47FreeformTerminal
    const bool bKey=!CalmNow()&&S47SignalInstrument::On()&&S47SignalInstrument::HeardNow(Heard)&&S47SignalInstrument::NeighbourKeyed(Heard.Audio)>0.f;
    const double KeyX=bKey?Fx(Heard.NeighbourMhz):-1e9,KeyAmp=bKey?70.*H/200.:0.,KeySigma=FMath::Max(2.5,double(Sigma)*.35);
    TArray<FVector2f> Trace;Trace.Reserve(241);
+   // TUNE-VARIETY-20261124: the kind's shape and the job's own figures. The highest point is always the target's: the lobe and the
+   // spurs stay well under the locked peak and well away from the hold window, so finding the peak stays the same skill.
+   const double Shape=!V.bOn?1.:V.Kind==1?.6:V.Kind==2?2.4:.85;
+   const double PeakSigma=double(Sigma)*Shape*(V.bOn?double(V.Width):1.),CoreSigma=double(Sigma)*.7*(V.bOn?double(V.Width):1.);
+   const double Sway=V.bOn?.5*FMath::Sin(T*FMath::Abs(double(V.Drift))*1.3):0.;
+   const double LobeX=Peak+(double(V.LobeAt)+Sway)*double(Sigma)*FMath::Max(1.,Shape),Run=V.bOn?double(V.Drift)*T*40.:0.;
    for(int32 I=0;I<=240;++I)
    {
-    const double X=X0+W*I/240.,Noise=(FMath::Sin(X*.31+T*5)*2+FMath::Sin(X*.97+T*9)*3+FMath::Sin(I*12.9898+T*13)*1.5)*(R.Bandwidth/35+.2)*H/220;
+    const double X=X0+W*I/240.,Xn=V.bOn?X*double(V.Grain)-Run:X;
+    const double Noise=(FMath::Sin(Xn*.31+T*5)*2+FMath::Sin(Xn*.97+T*9)*3+FMath::Sin(I*12.9898+T*13)*1.5)*(R.Bandwidth/35+.2)*H/220*(V.bOn?double(V.Floor):1.);
     // The peak is what the dishes hear, so it follows the lock; a dial far off it hardly shows, one on it stands up.
-    const double Amp=(8+130*Quality*(.35+.65*R.Gain/100))*H/200;
-    const double Y=Y0+H*.82-Noise-Amp*FMath::Exp(-FMath::Square((X-Peak)/Sigma))-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma));
+    const double Amp=(8+130*Quality*(.35+.65*R.Gain/100))*H/200*(V.bOn?double(V.Strength):1.);
+    double Signal=Amp*FMath::Exp(-FMath::Square((X-Peak)/PeakSigma));
+    if(V.bOn&&V.Kind==2)Signal=Amp*(.55*FMath::Exp(-FMath::Square((X-Peak)/PeakSigma))+.45*FMath::Exp(-FMath::Square((X-Peak)/CoreSigma)));
+    if(V.bOn&&V.LobeGain>0)Signal+=Amp*double(V.LobeGain)*FMath::Exp(-FMath::Square((X-LobeX)/(PeakSigma*.8)));
+    for(int32 K=0;V.bOn&&K<V.Spurs&&K<2;++K)
+    {
+     const double SpurX=X0+W*(.5+.5*double(V.SpurAt[K]));
+     Signal+=double(V.SpurGain[K])*H/200*(.75+.25*FMath::Sin(T*(7.+3*K)+K))*FMath::Exp(-FMath::Square((X-SpurX)/2.2));
+    }
+    const double Y=Y0+H*.82-Noise-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);
@@ -904,8 +923,41 @@ namespace S47FreeformTerminal
    return L+5;
   }
  };
- FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height)
- {const auto W=SNew(STuneZoom);W->Rx=Receiver;W->Card=Card;W->Q=Quality;return SNew(SBox).HeightOverride(Height)[W];}
+ FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height,TFunction<FTuneLook()> Look)
+ {const auto W=SNew(STuneZoom);W->Rx=Receiver;W->Card=Card;W->Q=Quality;W->Look=Look;return SNew(SBox).HeightOverride(Height)[W];}
+ // TUNE-VARIETY-20261124
+ int32 TuneKind(int32 Source){return Source==1?1:Source==2?2:0;}
+ FTuneLook TuneLook(uint32 Seed,int32 Source,bool bOn)
+ {
+  FTuneLook V;V.Kind=TuneKind(Source);if(!bOn)return V;
+  V.bOn=true;FRandomStream R(int32(Seed^0x5455u));
+  const auto Sign=[&R]{return R.FRand()<.5f?-1.f:1.f;};
+  V.Place=Sign()*FMath::Lerp(.15f,.6f,R.FRand());
+  V.Width=FMath::Lerp(.75f,1.4f,R.FRand());V.Strength=FMath::Lerp(.8f,1.15f,R.FRand());
+  if(R.FRand()<.6f){V.LobeAt=Sign()*FMath::Lerp(2.6f,4.2f,R.FRand());V.LobeGain=FMath::Lerp(.18f,.38f,R.FRand());}
+  V.Drift=Sign()*FMath::Lerp(.15f,.6f,R.FRand());
+  V.Floor=FMath::Lerp(.7f,1.4f,R.FRand());V.Grain=FMath::Lerp(.6f,1.6f,R.FRand());
+  // spurs: across the window, but never within a fifth of it of the target (Place is where the target stands)
+  V.Spurs=R.RandRange(0,2);
+  for(int32 K=0;K<V.Spurs;++K)
+  {
+   float At=0;for(int32 Try=0;Try<8;++Try){At=FMath::Lerp(-.95f,.95f,R.FRand());if(FMath::Abs(At-V.Place)>=.4f)break;}
+   if(FMath::Abs(At-V.Place)<.4f)At=V.Place>0?V.Place-.5f:V.Place+.5f;
+   V.SpurAt[K]=FMath::Clamp(At,-.95f,.95f);V.SpurGain[K]=FMath::Lerp(10.f,22.f,R.FRand());
+  }
+  return V;
+ }
+ bool FTuneLook::Same(const FTuneLook& O)const
+ {
+  return bOn==O.bOn&&Kind==O.Kind&&Place==O.Place&&Width==O.Width&&Strength==O.Strength&&LobeAt==O.LobeAt&&LobeGain==O.LobeGain&&Drift==O.Drift
+   &&Floor==O.Floor&&Grain==O.Grain&&Spurs==O.Spurs&&SpurAt[0]==O.SpurAt[0]&&SpurAt[1]==O.SpurAt[1]&&SpurGain[0]==O.SpurGain[0]&&SpurGain[1]==O.SpurGain[1];
+ }
+ float FTuneLook::Apart(const FTuneLook& O)const
+ {
+  // by eye: the target's place counts most (a fifth of the window is plain), then the width, the lobe, the floor and the spurs
+  return FMath::Abs(Place-O.Place)/.2f+FMath::Abs(Width-O.Width)/.25f+FMath::Abs(LobeGain-O.LobeGain)/.15f+FMath::Abs(Floor-O.Floor)/.35f
+   +(Spurs!=O.Spurs?1.f:0.f)+(FMath::Sign(Drift)!=FMath::Sign(O.Drift)?.5f:0.f)+(Kind!=O.Kind?2.f:0.f);
+ }
  // D48-20261110 (D46-14): a grid of tube-green cells, time across and low frequency at the foot. Brightest cells go amber.
  class SSpectrogram:public SLeafWidget
  {
@@ -944,6 +996,8 @@ namespace S47FreeformTerminal
   // Over the plot the tube draws its own cursor: a wide, thin frame far from the source that closes into a small bright square
   // as the pointer nears it, amber on it, while a quiet search tick quickens and rises. Freeform only (OnAim set).
   FVector2f HoverLocal=FVector2f::ZeroVector;FVector2D HoverAzEl=FVector2D::ZeroVector;double MovedAt=-10;mutable double NextProbe=0;
+  // TRACK-PEAK-20261124: the lock on the source, heard as an even tick for ProbeHold seconds from the moment the marker reaches it
+  mutable bool bLockSeen=false,bWasOn=false;mutable double LockAt=-100,NextHold=0;
   void Construct(const FArguments&){ForceVolatile(true);}
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(560,360);}
   FVector2D AzElAt(const FGeometry& G,const FVector2D& Screen)const
@@ -1018,7 +1072,15 @@ namespace S47FreeformTerminal
     Rect(Out,L+4,G,P-FVector2f(1.5f,1.5f),FVector2f(3,3),Col,true);
     // slow ticks far off, a fast chatter close in; only while the hand moves, so a resting pointer is quiet
     if(T>NextProbe+1)NextProbe=T;
-    if(T-MovedAt<.6&&ProbeSink&&T>=NextProbe){ProbeSink(N);NextProbe=T+FMath::Lerp(.46,.07,FMath::Pow(double(N),1.6));}
+    if(T-MovedAt<.6&&ProbeSink&&T>=NextProbe&&!(bMarkerOn&&T-LockAt<ProbeHold)){ProbeSink(N);NextProbe=T+FMath::Lerp(.46,.07,FMath::Pow(double(N),1.6));}
+   }
+   // TRACK-PEAK-20261124: the lock holds an even tick for a moment, hand moving or not (a page opened on the source is no new lock)
+   if(OnAim&&ProbeSink&&ProbeHold>0)
+   {
+    if(!bLockSeen){bLockSeen=true;bWasOn=bMarkerOn;}
+    else if(bMarkerOn&&!bWasOn){LockAt=T;NextHold=T;}
+    bWasOn=bMarkerOn;
+    if(bMarkerOn&&T-LockAt<ProbeHold&&T>=NextHold){ProbeSink(1.f);NextHold=T+ProbeHoldGap;}
    }
    Lines(Out,L+1,G,{{10,14},{26,14}},Amber,2.5f);Lines(Out,L+1,G,{{18,6},{18,22}},Amber,2.5f);Text2(Out,L+1,G,OnAim?FString(TEXT("YOUR MARKER")):TEXT("TARGET ")+Source.Left(12),34,3,18,Green);
    Rect(Out,L+1,G,FVector2f(12,32),FVector2f(12,12),Green,false);Text2(Out,L+1,G,TEXT("ARRAY (CURRENT)"),34,28,18,Green);

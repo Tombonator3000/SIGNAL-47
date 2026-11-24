@@ -25,7 +25,29 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "SS47ScreenView.h"
 #include "S47UiSound.h"
+#include "S47WebAudio.h"
+#include "HAL/IConsoleManager.h"
 
+namespace
+{
+ // TRACK-PEAK-20261124 (Tom 24 Nov: "the player MUST carry out TRACKING, with louder sound when the point is reached")
+ TAutoConsoleVariable<int32> CVarTrackPeak(TEXT("s47.rx.TrackPeak"),1,
+  TEXT("TRACK-PEAK-20261124: 1 (default, Tom 24 Nov): on TRACKING the search tick climbs steeply as the yellow + closes in on the source, under a hiss that thins out; on the source it locks: louder, steady, no hiss, with the relay and the lock chip once and ON SOURCE lit on the page. 0: the search tick as before (d45-d203)."));
+}
+bool FS47FreeformSession::TrackPeak(){return CVarTrackPeak.GetValueOnGameThread()!=0;}
+FS47FreeformSession::FProbeLevel FS47FreeformSession::ProbeLevel(float Near,bool bPeak)
+{
+ // D45-20261110: low and slow far off, higher and quicker as the pointer closes in. TRACK-PEAK-20261124: the level rises with the
+ // cube of the nearness (flat far off, steep over the last few degrees), a hiss under the tick thins as it closes in, and on the
+ // source the tick is louder, longer and even (the plot keeps it going for a moment, S47FreeformTerminal::SetProbeHold).
+ FProbeLevel O;const float N=FMath::IsFinite(Near)?FMath::Clamp(Near,0.f,1.f):0.f;
+ O.Gap=FMath::Lerp(.46,.07,FMath::Pow(double(N),1.6));
+ if(N>=1.f){O.Freq=1480.f;O.Dur=bPeak?.040f:.022f;O.Gain=bPeak?.085f:.030f;O.Gap=bPeak?.11:.07;return O;}
+ O.Freq=FMath::Lerp(420.f,1350.f,N);O.Dur=.016f;
+ O.Gain=bPeak?.012f+.046f*N*N*N:FMath::Lerp(.016f,.028f,N);
+ O.Hiss=bPeak?FMath::Lerp(.022f,.008f,N):0.f;
+ return O;
+}
 bool FS47FreeformSession::TerminalOnGlass()const
 {const auto View=TerminalView.Pin();return ActiveTerminal>=0&&View.IsValid()&&View->OnGlass()&&M&&M->ModalOpen();}
 bool FS47FreeformSession::TerminalWindowRendered()const
@@ -53,11 +75,20 @@ namespace
  }
  // D45-20261110 (Tom: a sound that says you are getting closer): the tracking plot's search tick, Near 0 far off to 1 on the
  // source. Low and slow far off, higher as the pointer closes in (the plot quickens it); as quiet as a key's detent.
+ // TRACK-PEAK-20261124: the levels are FS47FreeformSession::ProbeLevel's (the same numbers at s47.rx.TrackPeak 0 as before).
  void TerminalProbe(US47Audio* A,float Near)
  {
   if(!IsValid(A))return;
-  if(Near>=1.f){A->Beep(1480.f,.022f,.030f,0,TEXT("square"));return;}                 // on the source: a steady fast tick
-  A->Beep(FMath::Lerp(420.f,1350.f,Near),.016f,FMath::Lerp(.016f,.028f,Near),0,TEXT("square"));
+  const auto L=FS47FreeformSession::ProbeLevel(Near,FS47FreeformSession::TrackPeak());
+  A->Beep(L.Freq,L.Dur,L.Gain,0,TEXT("square"));
+  // the band's hiss under the tick, a short grain of the shared noise through a band-pass: it thins out as the + closes in
+  if(L.Hiss>0.f&&A->Ctx.IsValid()&&A->SfxBus.IsValid()&&A->NoiseBuffer().IsValid())
+  {
+   FS47AudioContext::FBatch Batch(*A->Ctx);const double T=A->Ctx->CurrentTime();
+   auto N=A->NoiseSrc(false,false);auto Bp=A->Ctx->CreateBiquadFilter();Bp->SetType(TEXT("bandpass"));Bp->Frequency.SetValue(2600);Bp->Q.SetValue(.8);
+   auto G=A->Ctx->CreateGain();G->Gain.SetValueAtTime(0,T);G->Gain.LinearRampToValueAtTime(L.Hiss,T+.006);G->Gain.LinearRampToValueAtTime(0,T+.07);
+   N->Connect(Bp);Bp->Connect(G);G->Connect(A->SfxBus);N->Start(T);N->Stop(T+.09);
+  }
  }
  // A page written to the glass: the short chatter of characters arriving down the line.
  void TerminalPage(US47Audio* A,const FString& Title)
@@ -116,6 +147,7 @@ bool FS47FreeformSession::TerminalBegin(int32 Screen,const FString& Title)
  S47FreeformTerminal::SetCalm([Main]{return Main.IsValid()&&Main->Flow&&Main->Flow->bCalmFlash;}); // RX-TABS-DUE-20261113: the due tab is held, not pulsed
  S47FreeformTerminal::SetProbeSound([Main](float Near){if(Main.IsValid())TerminalProbe(Main->Audio,Near);});
  S47FreeformTerminal::SetNearness([Main](FVector2D AzEl){return Main.IsValid()&&Main->Freeform?Main->Freeform->AimNearness(AzEl):0.;});
+ S47FreeformTerminal::SetProbeHold(TrackPeak()?2.4:0.,ProbeLevel(1.f,true).Gap); // TRACK-PEAK-20261124
  if(!bSame)
  {
   // The set is taken over: the relay behind the glass goes, the coil thumps. D45-20261110: the picture does not open from a
