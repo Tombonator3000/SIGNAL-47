@@ -15,6 +15,7 @@ namespace S47AlienPathWorldLocal
   TWeakObjectPtr<AS47Web> Web;
   FString Area,Said;
   TArray<FVector2D> Ways;
+  FVector2D Anchor=FVector2D::ZeroVector; // D209-TESTFIX: the rooms are taken within RoomReachM of this (see Read)
   uint32 Sign=0;
   uint64 Frame=0,CheckedAt=0;
   int32 Frames=0;
@@ -22,6 +23,13 @@ namespace S47AlienPathWorldLocal
   bool bBegun=false,bSaidReady=false,bAuditOk=false,bNone=false;
  };
  FState& State(){static FState S;return S;}
+ // D209-TESTFIX: SARO's walk (and so its zones) holds far more than SARO: the motel's lot and office 650-720 m south, the antenna
+ // field's aprons under their dishes 40-430 m north (each "under a roof" to the roof ray). Their bounds round all of it were far
+ // past MaxCells (0.1 m cells), so FGrid::Begin left the grid empty ("reading the grid of saro: 0 by 0 m", then "still not read after
+ // 1800 frames") and nothing ever pathed: INVASION's bodies moved as before and -S47InvasionPathTest never began. Only the rooms
+ // within RoomReachM of the place's anchor make the grid (at SARO the control room's middle, 0 0; elsewhere where the player was
+ // when the place was entered); the walk rects and colliders are all still read.
+ constexpr double RoomReachM=40.;
 
  // What the walk's rects say now: every rect's place and whether it is on (a door opened, a leaf swung, a thing moved changes it).
  // REVIEW3-20261125: only what Read takes (an enabled zone; an enabled collider not a door's lock or leaf) and, once the grid has
@@ -48,7 +56,7 @@ namespace S47AlienPathWorldLocal
  }
 
  // What the grid is read off: the walk's own rects and colliders as they stand now, the rooms under a roof, the walk's land.
- void Read(US47Main* M,AS47Walker* W,S47AlienPath::FInput& In)
+ void Read(US47Main* M,AS47Walker* W,const FVector2D& Anchor,S47AlienPath::FInput& In)
  {
   AS47Web* Web=M->Web.Get();
   UWorld* World=Web->GetWorld();
@@ -61,6 +69,7 @@ namespace S47AlienPathWorldLocal
    if(Z.Id.EndsWith(TEXT("Door"))||Z.Id==TEXT("gate")||Z.Id.Contains(TEXT("threshold"),ESearchCase::IgnoreCase)){In.Doors.Add({Box,Z.Id});continue;}
    const FVector2D Size=Box.GetSize(),C=Box.GetCenter();
    if(Size.X>30.||Size.Y>30.||!World)continue;
+   if(FVector2D::Distance(C,Anchor)>RoomReachM)continue; // (D209-TESTFIX: another place's room in the same walk)
    // under a roof: a room
    FCollisionQueryParams Up(SCENE_QUERY_STAT(S47AlienPathRoof),true,W);
    FHitResult Roof;
@@ -123,18 +132,26 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
   if(bNewPlace||Sign!=S.Sign)
   {
    S47AlienPath::FInput In;
-   Read(M,W,In);
+   if(bNewPlace)S.Anchor=Web->Area()==TEXT("saro")?FVector2D::ZeroVector:FVector2D(W->Pos.X,W->Pos.Z);
+   Read(M,W,S.Anchor,In);
    S.Sign=Sign;S.Web=Web;S.Area=Web->Area();
    S.bNone=In.Hull.Num()==0;
    if(bNewPlace){S.Grid=S47AlienPath::FGrid();S.Grid.Begin(In);S.Frames=0;S.Seconds=0;S.bSaidReady=false;}
    else{const double T0=FPlatformTime::Seconds();if(S.Grid.Refresh(In)){S.Frames=0;S.Seconds=0;S.bSaidReady=false;}if(S.Grid.Ready())UE_LOG(LogS47AlienPath,Verbose,TEXT("S47: alien path: the walk of %s changed, the grid worked out again in %.1f ms"),*S.Area,(FPlatformTime::Seconds()-T0)*1000.);}
+   // D209-TESTFIX: rooms whose bounds are more than MaxCells (Begin leaves no cells): said at once, and none, as with no room
+   if(!S.bNone&&!(S.Grid.BoundsMax().X>S.Grid.BoundsMin().X&&S.Grid.BoundsMax().Y>S.Grid.BoundsMin().Y))
+   {
+    S.bNone=true;
+    UE_LOG(LogS47AlienPath,Warning,TEXT("S47: alien path: the rooms of %s within %.0f m span more than %d cells of %.1f m: no grid, the figures move as before"),*Web->Area(),RoomReachM,S47AlienPath::MaxCells,S47AlienPath::CellM);
+   }
    S.bBegun=true;
    S.Sign=Signature(Web,S.Grid); // (REVIEW3-20261125: by the bounds it now has)
    const FVector2D Size=S.Grid.BoundsMax()-S.Grid.BoundsMin();
    S.Said=FString::Printf(TEXT("%s: %.0f by %.0f m, %d walk rects, %d colliders, %d rooms under a roof, %d rooms named, %d doors open"),*S.Area,Size.X,Size.Y,In.Walk.Num(),In.Solid.Num(),In.Hull.Num(),In.Rooms.Num(),In.Doors.Num());
    if(bNewPlace)
    {
-    if(S.bNone)UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: no room under a roof found in %s: the figures move there as before"),*S.Area)
+    if(S.bNone&&In.Hull.Num()==0)UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: no room under a roof found in %s: the figures move there as before"),*S.Area)
+    else if(S.bNone){}
     else UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: reading the grid of %s"),*S.Said);
    }
   }

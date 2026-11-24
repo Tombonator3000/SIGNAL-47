@@ -2167,6 +2167,13 @@ void FS47DevWaves::StepPathing(double Dt)
  StepPathTest(Dt);
 }
 
+// D209-TESTFIX, how to run it (no -S47DevWaves=auto needed: the flag starts INVASION at SARO by itself, StepAuto, and with it the
+// bot is held anyway; wave 1's Fight begins after the 7 s banner and no wave body comes, so the Fight lasts):
+//   Signal47 -game -UserDir=/tmp/s47-pathtest -S47Freeform -S47Relaunched -S47InvasionPathTest -unattended -windowed -ResX=1600 -ResY=900 -log
+// (optional -S47InvasionPathTestN=2 -S47InvasionPathTestSeconds=120). It waits for StepPathing's grid (FS47AlienPathWorld::Use;
+// "S47: alien path: grid of saro ready ..."), then "S47: inv path test: <n> sent ... to the control room" for each of the four rooms,
+// and ends with "S47: inv path test PASS|FAIL: ..." and quits (exit 0/1); about 6-7 minutes at most. Before D209 the grid of SARO
+// never got cells (the far rooms of SARO's walk, the motel and the antenna aprons, made its bounds too big), so this never began.
 // -S47InvasionPathTest: once the grid is read, one body (-S47InvasionPathTestN=<n>: n) is put out at each way in and sent to the
 // control room, then the photo lab, the east wing and the garage; how many arrive within 90 s (-S47InvasionPathTestSeconds=<s>) and
 // how many were held is said for each, then PASS or FAIL, and the run ends. The wave's own do not come, and nobody is hurt.
@@ -3769,6 +3776,9 @@ void FS47DevWaves::StepBot(double Dt)
  AS47Walker* W=Shooter.Get();
  if(!W)return;
  F.bBotFire=false;F.bBotReload=false;
+ // D209-TESTFIX: with -S47InvasionPathTest too the bot holds its fire and stands (it shot the bodies sent to the rooms, and a kill
+ // ends the wave's Fight, which StepPathTest needs)
+ if(S47AlienPath::TestFlag())return;
  bool bAds=false,bRun=false,bShoot=false;
  FVector2D Move(0,0);
  TOptional<FVector> AimAt;

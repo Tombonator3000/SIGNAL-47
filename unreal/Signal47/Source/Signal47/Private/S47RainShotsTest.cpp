@@ -21,6 +21,10 @@
 // alpha 0; the doorway: rain, and no roofed cell in its box; outside: the rain whole) and a wrong one fails the run after the pictures.
 // The S47 rain shot lines carry S47RainCover::Describe. Pictures in Saved/FreeformTest (the full path is in the log, "S47 rain shot
 // dir"): rain-<on|off>-<inside-ceiling|door-out|door-in|outside>.png. The switch is put back and the game quits after the last.
+// D209-TESTFIX: the places in SARO's web (Content/WebData/manifest.json): room.bounds x -5.75..5.75 z -4.22..4.22 (the control room,
+// centre 0 0, inside-ceiling stands there), the service door's zone yard.zone.eastDoor x 5..7.1 z 1.12..2.08 (door-out stands in it,
+// space yard), door-in just inside the room at x 5.2 z 1.6 (space room) looking out through the door. Every switch-on view must
+// have measured the cover (cells seen > 0); the log says whether NS_S47_Rain loaded (absent: the cover is measured, no streaks drawn).
 //   -S47Freeform -S47Relaunched -S47RainShots -UserDir=/tmp/<isolated dir> -unattended
 namespace S47RainShotsLocal
 {
@@ -29,7 +33,7 @@ namespace S47RainShotsLocal
  const FView Views[] = {
   { TEXT("inside-ceiling"), FVector2D(0, 0), FVector(1.0, 3.6, 0), true },
   { TEXT("door-out"), FVector2D(6.25, 1.6), FVector(14.0, 1.2, 1.6), false },
-  { TEXT("door-in"), FVector2D(6.25, 1.6), FVector(2.0, 1.4, 1.6), false },
+  { TEXT("door-in"), FVector2D(5.2, 1.6), FVector(12.0, 1.2, 1.6), false }, // inside the room by the door, looking out through it
   { TEXT("outside"), FVector2D(10.5, 1.6), FVector(6.0, 2.2, 1.6), false },
  };
  const TCHAR* const Modes[] = { TEXT("on"), TEXT("off") };
@@ -67,6 +71,8 @@ void FS47FreeformTest::StepRainShots(double Dt)
   RainStage = MakeShared<FS47InvasionStage>(M);
   RainStage->Begin(FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z));
   UE_LOG(LogTemp, Display, TEXT("S47 rain shot dir: %s"), *FPaths::ConvertRelativePathToFull(Root));
+  UE_LOG(LogTemp, Display, TEXT("S47 rain shot fx: NS_S47_Rain %s"), RainStage->RainFxOn() ? TEXT("loaded (the streaks drawn)")
+   : TEXT("NOT loaded (S47FxPass: absent): the cover is measured and checked, the pictures show no streaks"));
   ServiceTrial = 0;
   Go(10, 8.); return;
  }
@@ -97,7 +103,8 @@ void FS47FreeformTest::StepRainShots(double Dt)
   bool bGood = true; FString Want = TEXT("(the switch off: as before)");
   if (Mode == 0)
   {
-   if (View == 0) { bGood = C.Alpha <= .01; Want = TEXT("inside: alpha 0"); }
+   if (C.Cells.Num() == 0) { bGood = false; Want = TEXT("the cover measured (no cell seen: S47RainCover::Step never ran)"); }
+   else if (View == 0) { bGood = C.Alpha <= .01; Want = TEXT("inside: alpha 0"); }
    else if (View == 3) { bGood = C.Alpha >= .9 && C.Rect.Share > .2; Want = TEXT("outside: the rain whole"); }
    else { bGood = C.Rect.Roofed == 0 && (C.Alpha <= .01 || C.Rect.Share > 0); Want = TEXT("in the doorway: no roofed cell in the box"); }
   }
