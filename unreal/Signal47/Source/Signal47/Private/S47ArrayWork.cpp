@@ -115,6 +115,13 @@ double S47ArrayWork::SlewWeight(int32 Rank,int32 Count)
 double S47ArrayWork::WallGain(double Interior){const double I=FMath::IsFinite(Interior)?FMath::Clamp(Interior,0.,1.):0.;return FMath::Lerp(1.,SoundIndoorGain(),I);}
 double S47ArrayWork::WallCut(double Interior){const double I=FMath::IsFinite(Interior)?FMath::Clamp(Interior,0.,1.):0.;return OpenLp*FMath::Pow(IndoorLp/OpenLp,I);}
 double S47ArrayWork::StartDelay(double FromBuilding){return FMath::IsFinite(FromBuilding)?FMath::Clamp(FromBuilding*.004,0.,.6):0.;}
+double S47ArrayWork::MeshWindLevel(double Strength,double Dist)
+{
+ // S47Wind: an ordinary night's breath is 0.03 to 0.08 (a tip's sway in metres), a windy afternoon up to about 0.27
+ if(!FMath::IsFinite(Strength)||!FMath::IsFinite(Dist)||Dist<0||Dist>=MeshReach)return 0;
+ const double K=FMath::Clamp((Strength-.045)/.16,0.,1.),Near=Dist<=6?1.:1.-(Dist-6)/(MeshReach-6);
+ return K*Near;
+}
 TArray<int32> S47ArrayWork::SlewPick(const TArray<double>& Dist,int32 Count,double Reach)
 {
  TArray<int32> Out;for(int32 I=0;I<Dist.Num();++I)if(Dist[I]>=0&&Dist[I]<Reach)Out.Add(I);
@@ -444,6 +451,8 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
   C(OkNear>=.8&&OkFar==0&&PedestalHum(EFault::None,16,0,7)<PedestalHum(EFault::None,5,0,7)&&Dead==0&&Weak>0&&Weak<OkNear&&On>40&&Off>40&&bAllIn&&PedestalHum(EFault::None,-1,0,1)==0,
    FString::Printf(TEXT("ARRAY-SOUND: a working pedestal hums full within %.0f m and is gone at %.0f m; NO POWER dead quiet; NO DRIVE weak; a burnt relay stutters (%.0f on, %.0f off of 200)"),HumFull,HumGone,On,Off));
   bool bTools=true;for(const TCHAR* Part:{TEXT("fuse"),TEXT("relay"),TEXT("drive_motor"),TEXT("splice_kit"),TEXT("")})for(int32 B=0;B<9;++B){const FString N=ToolSound(Part,B);bTools&=S47ArrayMini::SoundNames().ContainsByPredicate([&N](const TCHAR* X){return N==X;});}
+  C(MeshWindLevel(.03,3)==0&&MeshWindLevel(.07,3)<.2&&MeshWindLevel(.27,3)>.95&&MeshWindLevel(.27,MeshReach)==0&&MeshWindLevel(.27,12)<MeshWindLevel(.27,5)&&MeshWindLevel(.27,-1)==0,
+   TEXT("ARRAY-SOUND3: the mesh's wind is silent in calm air, faint on an ordinary night's breath, full on a windy afternoon close to, gone at 18 m"));
   // ARRAY-SOUND2-20261124: six nearest, their sum held, the walls, a repaired dish's test turn is picked
   {
    IConsoleVariable* Nv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.SoundDishes"));IConsoleVariable* Iv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.SoundIndoorGain"));

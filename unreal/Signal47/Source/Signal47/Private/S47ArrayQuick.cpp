@@ -29,6 +29,8 @@
 #include "S47IndoorAudio.h"
 #include "S47Three.h"
 #include "S47SoundExport.h"
+#include "S47Ambience.h"
+#include "S47Wind.h"
 
 namespace S47ArrayQuickLocal
 {
@@ -418,6 +420,7 @@ void FS47FreeformWorld::StopArrayVoices(float Fade)
  };
  for(int32 K=0;K<3;++K)StopVoice(HumVoice[K],AqHumKeys[K]);
  for(int32 K=0;K<12;++K)StopVoice(SlewVoice[K],AqSlewKeys[K]);
+ StopVoice(WindVoice,TEXT("arrayMeshWind"));
  ArrayCues.Reset();
 }
 void FS47FreeformWorld::ArrayBackSound(const TArray<FString>& Dishes)
@@ -442,6 +445,8 @@ void FS47FreeformWorld::StepArraySound(double Dt)
  const double Inside=S47IndoorAudio::Current();
  struct FNear{int32 I=0;double D=0,L=0;};
  TArray<FNear> Hums;TArray<double> Turning;Turning.Init(-1.,N);
+ // ARRAY-SOUND3: a burnt relay's own made chatter (arraychatter), at the nearest SKEWED pedestal within 12 m; without it the old tick
+ const bool bChatter=FS47Ambience::NightClip(TEXT("arraychatter")).IsValid();int32 Chattering=-1;double ChatterD=1e9;
  const auto Where=[this](int32 I){if(PedestalAt[I].IsNearlyZero())PedestalAt[I]=CabinetPoint(M->Web->DishId(I));return PedestalAt[I].IsNearlyZero()?FVector(M->Web->DishX(I),.2,M->Web->DishZ(I)):PedestalAt[I];};
  // the control building, where POINT ARRAY is pressed: the drives start one after another out from it
  const FVector Control=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));
@@ -453,8 +458,9 @@ void FS47FreeformWorld::StepArraySound(double Dt)
   const S47ArrayWork::EFault K=DishFault(Id);
   // the pedestal's hum, with the station's power (mains or the generator): working full, NO POWER none, NO DRIVE weak, SKEWED stuttering
   const double L=bPower?S47ArrayWork::PedestalHum(K,D,ArraySoundT,GetTypeHash(Id)):0.;
-  if(K==S47ArrayWork::EFault::Skewed&&L>.5&&HumWas[I]<.1&&D<8)
-  {FS47Sound O;O.At=P+FVector(0,.6,0);O.Gain=.05f;O.Rate=FMath::FRandRange(1.4f,1.8f);O.Dest=TEXT("outdoor");A->Sfx(TEXT("click"),O);} // the burnt relay's tick as it cuts back in
+  if(K==S47ArrayWork::EFault::Skewed&&L>.5&&HumWas[I]<.1&&D<8&&!bChatter)
+  {FS47Sound O;O.At=P+FVector(0,.6,0);O.Gain=.05f;O.Rate=FMath::FRandRange(1.4f,1.8f);O.Dest=TEXT("outdoor");A->Sfx(TEXT("click"),O);} // the burnt relay's tick as it cuts back in (without the chatter)
+  if(K==S47ArrayWork::EFault::Skewed&&bPower&&D<12&&D<ChatterD){Chattering=I;ChatterD=D;}
   HumWas[I]=L;
   if(L>0)Hums.Add({I,D,L});
   if(M->Web->DishMoving(I))Turning[I]=FVector2D::Distance(Me,FVector2D(M->Web->DishX(I),M->Web->DishZ(I)));
@@ -467,8 +473,10 @@ void FS47FreeformWorld::StepArraySound(double Dt)
   for(int32 V=0;V<3;++V)if(Want.Contains(HumVoice[V].Dish)){Take[V]=HumVoice[V].Dish;Want.Remove(HumVoice[V].Dish);}
   for(int32 V=0;V<3;++V)if(Take[V]<0&&Want.Num()){Take[V]=Want[0];Want.RemoveAt(0);}
   // the transformer hum the station's cabinets have (night/hum0, CC0); looked up only when a voice is to be made
+  // ARRAY-SOUND3: the pedestal's own made hum (arrayhum), else the transformer's as before
   const bool bAllMade=HumVoice[0].Src.IsValid()&&HumVoice[1].Src.IsValid()&&HumVoice[2].Src.IsValid();
-  const FString Name=bAllMade?FString(TEXT("night:hum")):A->Recorded(TEXT("hum"),FString());
+  FString Name=bAllMade?FString(TEXT("night:arrayhum")):A->Recorded(TEXT("arrayhum"),FString());
+  if(Name.IsEmpty()){Name=bAllMade?FString(TEXT("night:hum")):A->Recorded(TEXT("hum"),FString());if(!(ArrayFallbackSaid&1)){ArrayFallbackSaid|=1;UE_LOG(LogTemp,Display,TEXT("S47: array sound: no arrayhum in Audio/Raw/night (Scripts/make-array-sounds.py --stage); the pedestals hum with the transformer's hum0"));}}
   for(int32 V=0;V<3;++V)
   {
    const int32 I=Take[V];double L=0;for(const FNear& H:Hums)if(H.I==I)L=H.L;
@@ -511,13 +519,36 @@ void FS47FreeformWorld::StepArraySound(double Dt)
   if(Q.Kind==0){FS47Sound O;O.Gain=.3f;O.Rate=FMath::FRandRange(.94f,1.06f);O.When=.08f;O.DestNode=WallChain(P,6.,1.,80.,Inside,nullptr,nullptr,nullptr);if(O.DestNode.IsValid())A->Sfx(TEXT("obsArrayDrive"),O);}
   if(Q.Kind==2){FS47Sound O;O.Gain=.7f;O.When=.12f;O.DestNode=WallChain(P,4.,1.,60.,Inside,nullptr,nullptr,nullptr);if(O.DestNode.IsValid())A->Sfx(S47ArrayMini::Synth(A,TEXT("clack")),O);}
  }
- // the wind in the nearest reflector's mesh (ARRAY-SOUND: a named placeholder, silent until array_mesh_wind is recorded)
- WindIn-=Dt;
- if(WindIn<=0)
+ // ARRAY-SOUND3: the burnt relay chattering now and then, two seconds of it at a time
+ if(bChatter&&Chattering>=0)
  {
-  WindIn=FMath::FRandRange(7.f,15.f);
-  int32 Best=-1;double Close=15;for(int32 I=0;I<N;++I){const double D=FVector2D::Distance(Me,FVector2D(M->Web->DishX(I),M->Web->DishZ(I)));if(D<Close){Close=D;Best=I;}}
-  if(Best>=0){FS47Sound O;O.At=FVector(M->Web->DishX(Best),6.,M->Web->DishZ(Best));O.Gain=.4f;O.Dest=TEXT("outdoor");A->Sfx(S47ArrayWork::MeshWind,O);}
+  ChatterIn-=Dt;
+  if(ChatterIn<=0)
+  {
+   ChatterIn=FMath::FRandRange(1.8f,4.f);
+   FS47Sound O;O.At=Where(Chattering)+FVector(0,.6,0);O.Gain=.35f;O.Rate=FMath::FRandRange(.94f,1.06f);O.Dest=TEXT("outdoor");A->Sfx(A->Recorded(TEXT("arraychatter"),FString()),O);
+  }
+ }
+ else{ChatterIn=FMath::Min(ChatterIn,.6);if(Chattering>=0&&!(ArrayFallbackSaid&2)){ArrayFallbackSaid|=2;UE_LOG(LogTemp,Display,TEXT("S47: array sound: no arraychatter in Audio/Raw/night (Scripts/make-array-sounds.py --stage); a burnt relay ticks as before"));}}
+ // ARRAY-SOUND3: the wind in the nearest reflector's mesh, by S47Wind's strength (nothing in calm air), and the steel creaking in it
+ {
+  int32 Best=-1;double Close=S47ArrayWork::MeshReach;for(int32 I=0;I<N;++I){const double D=FVector2D::Distance(Me,FVector2D(M->Web->DishX(I),M->Web->DishZ(I)));if(D<Close){Close=D;Best=I;}}
+  const double K=Best>=0?S47ArrayWork::MeshWindLevel(S47Wind::Wind().Strength,Close):0.;
+  const bool bMesh=FS47Ambience::NightClip(TEXT("arraywind")).IsValid();
+  const FVector Top=Best>=0?FVector(M->Web->DishX(Best),6.,M->Web->DishZ(Best)):FVector::ZeroVector;
+  if(bMesh)ArrayVoiceTo(WindVoice,TEXT("arrayMeshWind"),WindVoice.Src.IsValid()?FString(TEXT("night:arraywind")):A->Recorded(TEXT("arraywind"),FString()),K>0?Best:-1,Top,.5*K,Dt,4.,1.,40.);
+  else if(Best>=0&&!(ArrayFallbackSaid&4)){ArrayFallbackSaid|=4;UE_LOG(LogTemp,Display,TEXT("S47: array sound: no arraywind in Audio/Raw/night (Scripts/make-array-sounds.py --stage); the mesh's wind stays the silent %s"),S47ArrayWork::MeshWind);}
+  CreakIn-=Dt;
+  if(CreakIn<=0)
+  {
+   CreakIn=FMath::FRandRange(4.f,11.f)/(.4+K);
+   if(K>.05)
+   {
+    FS47Sound O;O.At=Top;O.Gain=float(.25+.35*FMath::Sqrt(K));O.Rate=FMath::FRandRange(.9f,1.08f);O.Dest=TEXT("outdoor");
+    const FString Creak=A->Recorded(TEXT("arraycreak"),FString());
+    A->Sfx(Creak.IsEmpty()?FString(S47ArrayWork::MeshWind):Creak,O); // (the placeholder plays nothing)
+   }
+  }
  }
 }
 
@@ -551,6 +582,36 @@ namespace S47ArrayQuickLocal
 }
 void S47SoundExport::ArraySoundClips(const US47Audio& Live,TArray<FClip>& Out)
 {
+ // ARRAY-SOUND3: the made sounds (Scripts/make-array-sounds.py, staged to Content/Audio/Raw/night) as the game places them
+ {
+  FRun R(Live);US47Audio* Au=R.Audio();const FString W=Au?Au->Recorded(TEXT("arraywind"),FString()):FString();
+  if(Au&&Au->Ctx.IsValid()&&!W.IsEmpty())
+  {
+   const FVector Top(2.,6.,-5.);
+   FS47Sound O;O.Gain=.5f;O.bLoop=true;O.At=Top;O.Dest=TEXT("outdoor");const FS47Play P=Au->Sfx(W,O);
+   for(const double At:{1.5,5.,8.5}){FS47Sound C;C.Gain=.6f;C.At=Top;C.Dest=TEXT("outdoor");C.When=float(At);Au->Sfx(Au->Recorded(TEXT("arraycreak"),FString()),C);}
+   R.Go(12.);if(P.IsValid()){FS47AudioContext::FBatch B(*Au->Ctx);P.Src->Stop(Au->Ctx->CurrentTime());}R.Go(.3);
+   Out.Add({TEXT("array_mesh_wind"),TEXT("ARRAY-SOUND3: a windy afternoon (S47Wind's strength 0.27: level 1) 5 m from a dish: the wind in its mesh, looped, and three of the steel's creaks; quieter on an ordinary night, nothing in calm air."),MoveTemp(R.Pcm)});
+  }
+ }
+ {
+  FRun R(Live);US47Audio* Au=R.Audio();const FString H=Au?Au->Recorded(TEXT("arrayhum"),FString()):FString();
+  if(Au&&Au->Ctx.IsValid()&&!H.IsEmpty())
+  {
+   FS47Sound O;O.Gain=float(AqHumGain);O.bLoop=true;O.DestNode=AqChain(Au,FVector(1.5,.9,-1.5),2.,1.2,30.,0.);const FS47Play P=Au->Sfx(H,O);
+   R.Go(10.);if(P.IsValid()){FS47AudioContext::FBatch B(*Au->Ctx);P.Src->Stop(Au->Ctx->CurrentTime());}R.Go(.3);
+   Out.Add({TEXT("array_pedestal_hum"),TEXT("ARRAY-SOUND3: a working pedestal's hum 2 m from its cabinet, as the game plays it (gain 0.2): mains hum, the cooling fan's air, a faint servo whine; full within 10 m, gone at 22 m."),MoveTemp(R.Pcm)});
+  }
+ }
+ {
+  FRun R(Live);US47Audio* Au=R.Audio();
+  if(Au&&Au->Ctx.IsValid()&&!Au->Recorded(TEXT("arraychatter"),FString()).IsEmpty())
+  {
+   for(const double At:{0.,2.6,5.4}){FS47Sound C;C.Gain=.35f;C.At=FVector(1.,.6,-2.);C.Dest=TEXT("outdoor");C.When=float(At);Au->Sfx(Au->Recorded(TEXT("arraychatter"),FString()),C);}
+   R.Go(7.8);
+   Out.Add({TEXT("array_relay_chatter"),TEXT("ARRAY-SOUND3: a SKEWED dish's burnt relay 2 m off: its chatter three times, as the game plays it every 1.8 to 4 s within 12 m (gain 0.35)."),MoveTemp(R.Pcm)});
+  }
+ }
  for(const bool bIn:{false,true})
  {
   FRun R(Live);US47Audio* Au=R.Audio();if(!Au||!Au->Ctx.IsValid())continue;

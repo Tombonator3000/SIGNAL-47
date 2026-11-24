@@ -135,6 +135,12 @@ namespace S47ArrayWork
  // Which turning dishes are heard: Dist each dish's distance from the listener, below 0 when it does not turn; the Count nearest within
  // Reach, nearest first
  SIGNAL47_API TArray<int32> SlewPick(const TArray<double>& Dist,int32 Count,double Reach);
+ // ARRAY-SOUND3-20261124: the array's own made sounds (Scripts/make-array-sounds.py, staged to Content/Audio/Raw/night, read at run
+ // time): "arraywind" (the mesh's wind, a loop) with "arraycreak" (the steel loading, one-shots), "arrayhum" (a pedestal, a loop; was
+ // the transformer's hum0), "arraychatter" (a burnt relay failing to hold; was a stutter of a click). A build without them falls back
+ // to the old sound (one log line). The mesh's wind follows S47Wind's strength: nothing in calm air (MeshWindLevel).
+ constexpr double MeshReach=18;
+ SIGNAL47_API double MeshWindLevel(double Strength,double Dist); // 0..1
 
  // ---- the sounds, made (and exported with -S47ExportSounds) ----
  // "arc": a short circuit at a cabinet, crack and crackle with a 120 Hz buzz under it, 1.1 s. "hum": a stalled drive motor trying, 1.7 s.

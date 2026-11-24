@@ -360,6 +360,7 @@ private:
  FArrayVoice HumVoice[3],SlewVoice[12];
  struct FArrayCue { double At=0; int32 Dish=-1; uint8 Kind=0; }; // ARRAY-SOUND2: a contactor and drive start (0), stop (1), back in service (2), due at At
  TArray<FArrayCue> ArrayCues;
+ FArrayVoice WindVoice;double ChatterIn=1,CreakIn=4;uint8 ArrayFallbackSaid=0; // ARRAY-SOUND3: the mesh's wind, the relay's chatter, the steel's creaks
  void ArrayBackSound(const TArray<FString>& Dishes); // a dish or a branch reports back in service: its contactor and the relay's clack
  TSharedPtr<FS47AudioNode> WallChain(const FVector& At,double Ref,double Roll,double Far,double Interior,TSharedPtr<FS47PannerNode>* OutPan,TSharedPtr<FS47GainNode>* OutWall,TSharedPtr<FS47BiquadFilterNode>* OutLp);
  TArray<FVector> PedestalAt;TArray<uint8> DishWasMoving;TArray<double> HumWas;double ArraySoundT=0,WindIn=6;
