@@ -73,6 +73,24 @@ namespace S47Keys
 	SIGNAL47_API TSharedPtr<FJsonObject> Save();                        // { action: ["W", "Up"] } (FKey names, "" for none)
 	SIGNAL47_API void Load(const TSharedPtr<FJsonObject>& O);           // unknown or broken entries keep their defaults
 
+	// ---------- USE-ONCE-20261124 ----------
+	// (Tom, playing 0.9.203 on a pad: the east wing's tube switch went OFF and ON again, the truck's CB off and on, "in the same
+	// second"). One physical press is one use: a second use of the same target within s47.input.UseDebounce milliseconds (250; 0 off)
+	// of the one that went ahead is swallowed (a "USE(swallowed)" line in the play log). Targets: "use:<interactable id>" for what the
+	// walker's crosshair uses, "key:<action>" for the toggles the keys answer (use, a click, the radio, the ignition, the work lights,
+	// the torch). The window counts from the use that went ahead, so a held or bouncing button never stretches it.
+	struct SIGNAL47_API FUseGate
+	{
+		TMap<FString, double> Last; // target: when its last use went ahead (seconds)
+		// whether a use of Target at Now would be swallowed (a use within Window seconds before); Gap: seconds since that use
+		bool Recent(const FString& Target, double Now, double Window, double* Gap = nullptr) const;
+		void Took(const FString& Target, double Now); // a use of Target went ahead at Now
+		// Recent, else Took: true when the use goes ahead
+		bool Pass(const FString& Target, double Now, double Window, double* Gap = nullptr);
+	};
+	SIGNAL47_API double UseDebounce(); // s47.input.UseDebounce in seconds (0: off)
+	SIGNAL47_API FUseGate& UseGate();  // the game's one
+
 	SIGNAL47_API bool SelfTest(TArray<FString>& Out);
 	// tests (-S47Press=Down,Down,Enter,G): the keys pressed one after another, Every seconds apart, as
 	// Slate would have them from the keyboard (to the menu that has the focus); "Wait" presses nothing,

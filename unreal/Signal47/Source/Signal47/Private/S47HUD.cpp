@@ -697,7 +697,8 @@ void AS47HUD::Start()
 		Walker->Web = Saro;
 		Walker->Inter = M->Inter;
 		TWeakObjectPtr<AS47HUD> Self = this;
-		Walker->OnUse = [Self](const FString& Id) { if (Self.IsValid()) Self->Use(Id); };
+		// USE-ONCE-20261124: one physical press is one use of what the crosshair is on (S47Keys::FUseGate)
+		Walker->OnUse = [Self](const FString& Id) { if (Self.IsValid() && Self->UseOnce(TEXT("use:") + Id)) Self->Use(Id); };
 		Walker->SetActive(true);
 		UE_LOG(LogS47HUD, Display, TEXT("S47: web world %s"), *Saro->Summary());
 	}
@@ -1057,6 +1058,19 @@ void AS47HUD::OpenView(const FString& View)
 	UE_LOG(LogS47HUD, Display, TEXT("S47: opened %s"), *View);
 }
 
+bool AS47HUD::UseOnce(const FString& Target)
+{
+	// USE-ONCE-20261124 (S47Keys::FUseGate): false when this use is a second of the same target inside the debounce window
+	double Gap = 0;
+	if (S47Keys::UseGate().Pass(Target, FPlatformTime::Seconds(), S47Keys::UseDebounce(), &Gap)) return true;
+	UseSwallowed(Target, Gap);
+	return false;
+}
+void AS47HUD::UseSwallowed(const FString& Target, double Gap)
+{
+	UE_LOG(LogS47HUD, Display, TEXT("S47: use swallowed: %s again after %.0f ms (s47.input.UseDebounce %.0f ms; one press, one use)"), *Target, Gap * 1000, S47Keys::UseDebounce() * 1000);
+	if (US47Main* M = US47Main::Get(this)) S47PlayLog::Note(M, TEXT("USE(swallowed)"), FString::Printf(TEXT("%s again after %.0f ms"), *Target, Gap * 1000));
+}
 void AS47HUD::Use(const FString& Id)
 {
 	if (Modal.IsValid()) return;
@@ -1466,7 +1480,14 @@ void AS47HUD::Tick(float DeltaSeconds)
 			for (const FKey& Key : Ks)
 			{
 				if (!Key.IsValid() || Taken.Contains(Key) || !S47Keys::WasPressed(PC, Key)) continue;
-				if (K.Fn && K.Fn()) { Taken.Add(Key); S47PlayLog::Key(M, K.Action, Key); } // PLAYLOG-20261115
+				// USE-ONCE-20261124: a toggle the keys answer (use, a click, the radio, the ignition, the work lights, the torch) once
+				// a press: a second within s47.input.UseDebounce of the one that went ahead is swallowed
+				const FName Gated = K.Action.IsNone() ? (Key == EKeys::LeftMouseButton ? FName(TEXT("use")) : NAME_None)
+					: (K.Action == TEXT("use") || K.Action == TEXT("radio") || K.Action == TEXT("ignition") || K.Action == TEXT("worklights") || K.Action == TEXT("light")) ? K.Action : NAME_None;
+				const FString GateId = Gated.IsNone() ? FString() : TEXT("key:") + Gated.ToString();
+				double Gap = 0;
+				if (!GateId.IsEmpty() && S47Keys::UseGate().Recent(GateId, FPlatformTime::Seconds(), S47Keys::UseDebounce(), &Gap)) { UseSwallowed(GateId, Gap); Taken.Add(Key); break; }
+				if (K.Fn && K.Fn()) { Taken.Add(Key); S47PlayLog::Key(M, K.Action, Key); if (!GateId.IsEmpty()) S47Keys::UseGate().Took(GateId, FPlatformTime::Seconds()); } // PLAYLOG-20261115
 				break;
 			}
 		}

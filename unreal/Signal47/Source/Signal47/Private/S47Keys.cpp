@@ -12,6 +12,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/IConsoleManager.h"
 
 namespace S47KeysLocal
 {
@@ -379,10 +380,43 @@ void S47Keys::Load(const TSharedPtr<FJsonObject>& O)
 
 uint32 S47Keys::Changes() { return S47KeysLocal::St().Changes + S47Gamepad::Changes(); }
 
+// USE-ONCE-20261124: one physical press, one use (S47Keys.h)
+static TAutoConsoleVariable<int32> CvS47UseDebounce(TEXT("s47.input.UseDebounce"), 250, TEXT("USE-ONCE-20261124: a second use of the same target (a switch, a door, the generator, the CB) within this many milliseconds of the one that went ahead is swallowed, for keyboard, mouse and pad alike (250; 0 off)."));
+double S47Keys::UseDebounce() { return FMath::Clamp(CvS47UseDebounce.GetValueOnGameThread(), 0, 2000) / 1000.0; }
+S47Keys::FUseGate& S47Keys::UseGate() { static FUseGate Gate; return Gate; }
+bool S47Keys::FUseGate::Recent(const FString& Target, double Now, double Window, double* Gap) const
+{
+	const double* At = Last.Find(Target);
+	if (Gap) *Gap = At ? Now - *At : -1;
+	return At && Window > 0 && FMath::IsFinite(Now) && Now >= *At && Now - *At < Window;
+}
+void S47Keys::FUseGate::Took(const FString& Target, double Now)
+{
+	if (Last.Num() > 64) for (auto It = Last.CreateIterator(); It; ++It) if (Now - It.Value() > 10 || Now < It.Value()) It.RemoveCurrent(); // (old targets go)
+	Last.Add(Target, Now);
+}
+bool S47Keys::FUseGate::Pass(const FString& Target, double Now, double Window, double* Gap)
+{
+	if (Recent(Target, Now, Window, Gap)) return false;
+	Took(Target, Now);
+	return true;
+}
+
 bool S47Keys::SelfTest(TArray<FString>& Out)
 {
 	bool bOk = true;
 	auto Check = [&](bool bPass, const TCHAR* What) { Out.Add(FString::Printf(TEXT("%s keys: %s"), bPass ? TEXT("ok  ") : TEXT("FAIL"), What)); bOk &= bPass; };
+	{
+		// USE-ONCE-20261124: two uses 50 ms apart on one target are one; 400 ms apart two; two targets both; a third use inside the
+		// first's window is swallowed too (the window counts from the use that went ahead); a window of 0 lets everything through
+		FUseGate G; double Gap = 0;
+		const bool bFirst = G.Pass(TEXT("use:eastwing:tube-switch"), 100.0, .25), bSecond = G.Pass(TEXT("use:eastwing:tube-switch"), 100.05, .25, &Gap);
+		const bool bLater = G.Pass(TEXT("use:eastwing:tube-switch"), 100.4, .25), bOther = G.Pass(TEXT("key:radio"), 100.41, .25), bOtherToo = G.Pass(TEXT("use:door"), 100.41, .25);
+		FUseGate H; H.Pass(TEXT("x"), 5.0, .25); const bool bHeld = !H.Pass(TEXT("x"), 5.1, .25) && !H.Pass(TEXT("x"), 5.2, .25) && H.Pass(TEXT("x"), 5.26, .25);
+		FUseGate Z; Z.Pass(TEXT("x"), 1.0, 0); const bool bOff = Z.Pass(TEXT("x"), 1.0, 0);
+		Check(bFirst && !bSecond && FMath::IsNearlyEqual(Gap, .05, 1e-6) && bLater && bOther && bOtherToo && bHeld && bOff && UseDebounce() >= 0 && UseDebounce() <= 2,
+			TEXT("USE-ONCE: one press is one use: a second use of the same target 50 ms later is swallowed, 400 ms later goes ahead, another target goes ahead at once (s47.input.UseDebounce)"));
+	}
 	const TSharedPtr<FJsonObject> Before = Save();
 	ResetAll();
 	Check(Key(TEXT("forward"), 0) == EKeys::W && Key(TEXT("forward"), 1) == EKeys::Up && Is(TEXT("use"), EKeys::Enter) && !Is(TEXT("use"), EKeys::LeftMouseButton), TEXT("the web version's keys"));

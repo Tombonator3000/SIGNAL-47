@@ -410,6 +410,8 @@ private:
  // ARRAY-SOUND4-20261124: the drive's whine at the nearest turning dish; the array's turn as a whole (which dishes turned in this run,
  // for how long, how many turned last frame) for the brakes' THUNK as the last one settles and the log's START and STOP lines
  FArrayVoice WhineVoice;TArray<uint8> RunMoved;double RunFor=0,ArrayLogIn=0;int32 MovingWas=0;uint8 ArrayMissingSaid=0;bool bArraySoundSaid=false,bRunSaid=false;
+ // TURN-ENVELOPE-20261124: each dish's sound envelope (a short step heard as a whirr with its end), and the array's as a whole
+ TArray<S47ArrayWork::FTurnEnvelope> DishEnv;S47ArrayWork::FTurnEnvelope ArrayEnv;
  void StopArrayVoices(float Fade);
  void StepArraySound(double Dt);
  void StepBranchJob(double Dt);
