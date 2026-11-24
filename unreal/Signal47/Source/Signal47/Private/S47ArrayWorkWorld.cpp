@@ -360,7 +360,9 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
  const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(Wear.Job);if(!B){Wear.Job.Empty();return;}
  const FVector At=CabinetPoint(B->Junction);const bool bHere=Near(At,S47ArrayWork::StepReach+1.5);
  const double D=FMath::Min(Dt,.1);
- const auto Reopen=[this,B,bHere]{if(bHere&&M->UI&&!M->UI->Modal())OpenBranchSteps(*B);};
+ // QUICK-REPAIR-20261124: no panel between the steps; the open box goes on by itself while the hands are there (case Open)
+ const bool bQuick=S47ArrayWork::QuickRepair();
+ const auto Reopen=[this,B,bHere,bQuick]{if(!bQuick&&bHere&&M->UI&&!M->UI->Modal())OpenBranchSteps(*B);};
  const auto Say=[this](const FString& Line){if(Line!=StepSaid){StepSaid=Line;if(M->UI)M->UI->Toast(Line,4);}};
  switch(EStep(Wear.Step))
  {
@@ -368,11 +370,21 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   Wear.JobSeconds+=D;
   if(Wear.JobSeconds>=S47ArrayWork::OpenSeconds){Wear.Step=int32(EStep::Open);Wear.JobSeconds=0;StepSaid.Empty();Change();Reopen();}
   break;
+ case EStep::Open:
+  if(bQuick)QuickBranchNext(*B,bHere);
+  break;
  case EStep::Swapping:
  {
   if(!bHere){Say(FString(B->Title)+TEXT(": the part is half in. Go back to the cabinet to finish."));break;}
   const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(*B,Wear.Swapped);
+  // QUICK-REPAIR-20261124: in the short hand job the time runs only as far as the presses so far let it (S47ArrayWork::HandGate)
+  if(bQuick&&HandTotal>0)
+  {
+   if(BranchWaits()){if(!Mini.IsValid())Say(FString::Printf(TEXT("%s: E at the box to carry on: %s."),B->Title,*S47ArrayWork::HandStep(BranchPart(*B),HandPressed%FMath::Max(1,HandSteps),HandSteps)));break;}
+   HandDone=FMath::Min(HandGateNow(),HandDone+D);
+  }
   Wear.JobSeconds+=D;
+  ToolKnock(D,At,Part); // ARRAY-SOUND-20261124: the hand tools at the box
   if(Wear.JobSeconds>=S47ArrayWork::SwapSeconds(Part))
   {
    Wear.Step=int32(EStep::Open);Wear.JobSeconds=0;StepSaid.Empty();
@@ -404,7 +416,7 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   if((Wear.JobSeconds>1.5&&!bMoving)||Wear.JobSeconds>=S47ArrayWork::TestMaxSeconds)
   {
    // ARRAY-MINI-20261120: the dishes are up; the branch comes into service when it has been peaked at the cabinet
-   if(S47ArrayMini::On())
+   if(S47ArrayMini::On()&&!bQuick) // QUICK-REPAIR-20261124: no peaking; the passed test puts the branch in service
    {
     Wear.Step=int32(EStep::Peaking);Wear.JobSeconds=0;StepSaid.Empty();
     Change(FString(B->Title)+TEXT(": movement test passed. Now peak the dishes at the junction: trim for the strongest signal."));Reopen();
@@ -414,7 +426,7 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   break;
  }
  case EStep::Peaking:
-  if(!S47ArrayMini::On()){const FString Done=Wear.Job;FinishBranch(Done);} // switched off with a job standing there: as before
+  if(!S47ArrayMini::On()||bQuick){const FString Done=Wear.Job;FinishBranch(Done);} // switched off with a job standing there: as before (QUICK-REPAIR: an older save's peaking)
   break;
  default:break;
  }
@@ -453,7 +465,9 @@ void FS47FreeformWorld::StepAlarm(double Dt)
  if(bAtSaro&&!bInside&&Alarm.Ringing.Num()>AlarmTold&&M->UI)
  {
   AlarmTold=Alarm.Ringing.Num();
-  M->UI->Toast(FString::Printf(TEXT("ARRAY ALARM / %s stopped working. The array PC has it."),*Alarm.Ringing.Last()),5);
+  // QUICK-REPAIR-20261124: the line says what it needs and where, so the walk to the PC is not needed
+  const FString Quick=Alarm.Ringing.Last()==ServiceTarget?QuickTaskLine():FString();
+  M->UI->Toast(Quick.IsEmpty()?FString::Printf(TEXT("ARRAY ALARM / %s stopped working. The array PC has it."),*Alarm.Ringing.Last()):TEXT("ARRAY ALARM / ")+Quick,5);
  }
  if(bInside)AlarmTold=Alarm.Ringing.Num(); // heard: no line for these when stepping out
 }
@@ -536,9 +550,12 @@ void FS47FreeformWorld::StepArrayWork(double Dt)
  StepAlarm(Dt);
  StepSabotage(Dt);
  StepJudder(Dt);
+ StepQuick(Dt); // QUICK-REPAIR-20261124 (S47ArrayQuick.cpp)
+ StepArraySound(Dt); // ARRAY-SOUND-20261124
 }
 void FS47FreeformWorld::HideArrayWork()
 {
+ StopArrayVoices(.2f);bQuickWork=false;
  for(const auto& Sp:SabSparks)if(UNiagaraComponent* C=Sp.Get())C->DeactivateImmediate();
  if(UNiagaraComponent* C=SabSmoke.Get())C->DeactivateImmediate();SmokeLeft=ShowerLeft=0;
  if(AlarmBeacon)AlarmBeacon.SetVisible(false);if(UPointLightComponent* L=AlarmLight.Get())L->SetVisibility(false);
@@ -553,6 +570,14 @@ void FS47FreeformWorld::HideArrayWork()
 // ---- save ----
 void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
 {
+ // QUICK-REPAIR-20261124: the short hand job in hand, at a dish's cabinet or a branch's box (all optional: an older save has none)
+ if(bQuickWork||HandTotal>0)
+ {
+  auto H=S47J::New();
+  if(bQuickWork){S47J::Set(H,TEXT("part"),QuickPart);S47J::Set(H,TEXT("done"),QuickDone);S47J::Set(H,TEXT("steps"),QuickSteps);S47J::Set(H,TEXT("pressed"),QuickPressed);S47J::Set(H,TEXT("twist"),bQuickTwist);}
+  if(HandTotal>0){S47J::Set(H,TEXT("branchUnits"),HandUnits);S47J::Set(H,TEXT("branchDone"),HandDone);S47J::Set(H,TEXT("branchSteps"),HandSteps);S47J::Set(H,TEXT("branchPressed"),HandPressed);}
+  S47J::Set(O,TEXT("handJob"),H);
+ }
  // ARRAY-WORK-20261120: all optional; an older save has none and keeps the old relay order, no trace, no alarm
  S47J::Set(O,TEXT("serviceKind"),S47ArrayWork::FaultId(ServiceKind));S47J::Set(O,TEXT("mendedKind"),S47ArrayWork::FaultId(MendedKind));S47J::Set(O,TEXT("sabotaged"),bSabotaged);S47J::Set(O,TEXT("sabTrace"),SabTrace);S47J::Set(O,TEXT("sabDay"),SabDay);
  S47J::Set(O,TEXT("preAz"),PreAz);S47J::Set(O,TEXT("preEl"),PreEl);S47J::Set(O,TEXT("repairedDishes"),Repaired);S47J::Set(O,TEXT("arrayAlarm"),Alarm.Save());
@@ -560,6 +585,7 @@ void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
 void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
 {
  Mini.Reset();MiniFor=0;bMiniSpliced=false; // ARRAY-MINI-20261120: a job in hand is not saved
+ bQuickWork=false;QuickSaid.Empty();HandTotal=HandDone=0;QuickDone=0;QuickSteps=HandSteps=1;QuickPressed=HandPressed=0;HandUnits.Reset();MiniRun=-1; // QUICK-REPAIR-20261124: the hand job, below
  ServiceKind=MendedKind=EArrayFault::None;bSabotaged=false;SabTrace=SabDay=0;PreAz=PreEl=0;Repaired.Reset();Alarm=S47ArrayWork::FAlarm();bAlarmBase=false;AlarmBeepIn=0;AlarmTold=0;StepSaid.Empty();
  if(!O)return;
  ServiceKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("serviceKind")));MendedKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("mendedKind")));
@@ -568,4 +594,24 @@ void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
  for(const FString& D:S47J::Strs(O,TEXT("repairedDishes")))if(D.Len()==4&&D.StartsWith(TEXT("S-"))&&Repaired.Num()<27)Repaired.AddUnique(D);
  Alarm.Load(S47J::Obj(O,TEXT("arrayAlarm")));
  if(!HasArrayFault())ServiceKind=EArrayFault::None;
+ // QUICK-REPAIR-20261124: the hand job carries on where it stood (the hatch open, its part still in the pouch, the next E goes on)
+ if(const S47J::FObj H=S47J::Obj(O,TEXT("handJob")))
+ {
+  const FString Part=S47J::Str(H,TEXT("part"));
+  if(!Part.IsEmpty()&&HasArrayFault()&&Service==4&&Part==ServicePart())
+  {
+   bQuickWork=true;QuickPart=Part;bQuickTwist=S47J::Bool(H,TEXT("twist"));QuickTotal=S47ArrayWork::QuickSeconds(Part,bQuickTwist);
+   QuickSteps=FMath::Clamp(S47J::Int(H,TEXT("steps")),1,12);QuickPressed=FMath::Clamp(S47J::Int(H,TEXT("pressed")),0,QuickSteps);
+   const double Done=S47J::Num(H,TEXT("done"));QuickDone=FMath::IsFinite(Done)?FMath::Clamp(Done,0.,S47ArrayWork::HandGate(QuickTotal,QuickSteps,QuickPressed)):0.;
+  }
+  const double Done=S47J::Num(H,TEXT("branchDone"));
+  for(const FString& U:S47J::Strs(H,TEXT("branchUnits")))if(S47ArrayMini::GameFor(U)!=S47ArrayMini::EGame::None&&HandUnits.Num()<16)HandUnits.Add(U);
+  double Total=0;for(const double T:HandRunTimes())Total+=T;
+  if(!Wear.Job.IsEmpty()&&Total>0)
+  {
+   HandTotal=Total;HandSteps=FMath::Clamp(S47J::Int(H,TEXT("branchSteps")),1,12);HandPressed=FMath::Clamp(S47J::Int(H,TEXT("branchPressed")),0,HandSteps*HandRunTimes().Num());
+   HandDone=FMath::IsFinite(Done)?FMath::Clamp(Done,0.,HandGateNow()):0.;
+  }
+  else HandUnits.Reset();
+ }
 }

@@ -10,6 +10,9 @@
 // The bodies are the ones there are (Tom: reuse first): his Cosmic and Nordic (S47TripoNew) when this build has them, else the tall
 // TripoNPC figure that stands in for them; on four, the TripoNPC crawler. Zet is humour and stays in the humorous events. Neither the
 // Nordic (a man's eyes) nor the Cosmic (no face) has the eye's dot (S47EyeGlint), until Tom says otherwise.
+// AGENDA2-20261124 (Tom: «krabben og crawleren er egentlig samme romvesen»): the crawler is the crab, the crew's tool, seen at work: its
+// card is the crab's (S47AlienProfile::OfFigure), the agenda's phase weights its crossing with the crew's (S47AlienAgenda::CrabLowShare),
+// and once the crew has gone (nights 31-35) the crossing is the shade's, a cryptid's. s47.alien.Agenda 0: as before.
 namespace S47RoadGlimpse
 {
  enum class EBody : uint8 { Tall, Low };

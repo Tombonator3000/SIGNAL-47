@@ -258,6 +258,12 @@ bool FS47FreeformSession::OriginalKind(const FJob& J)
 {
  return J.Stage==EJobStage::Packet&&PlainAnomaly(J)&&J.Routed==0&&!J.bPaid; // review 24 Nov: PlainAnomaly, not a clock or a duplicate print
 }
+FString FS47FreeformSession::OriginalAskText(const FString& Id)
+{
+ // STANDING-20261124 (s47.econ.EvidenceStanding): a kept original is never seen by Dr. Ward, so it does nothing for the station's standing
+ return FString::Printf(TEXT("PACKET %s\nAN ORIGINAL THAT MATCHES NO KNOWN SOURCE.\n\nSent up with the weekly report, it is paid as before and Dr. Ward counts it. Kept here at the station, it is not paid, and it stays with you%s."),
+  *Id,EvidenceStanding()?TEXT(", where Dr. Ward never sees it"):TEXT(""));
+}
 bool FS47FreeformSession::OriginalAsks(const FJob& J) const
 {
  return OriginalKind(J)&&OriginalChoiceLive();
@@ -276,7 +282,7 @@ void FS47FreeformSession::AskOriginalRoute()
   OpenBinder();
  };
  TArray<S47Kit::FW> Rows;
- Rows.Add(S47Kit::Paper(FString::Printf(TEXT("PACKET %s\nAN ORIGINAL THAT MATCHES NO KNOWN SOURCE.\n\nSent up with the weekly report, it is paid as before and Dr. Ward counts it. Kept here at the station, it is not paid, and it stays with you."),*Id)));
+ Rows.Add(S47Kit::Paper(OriginalAskText(Id)));
  Rows.Add(S47Kit::Button(TEXT("Send it up with the weekly report"),[Route]{Route(1);},true));
  Rows.Add(S47Kit::Button(TEXT("Keep it here at the station"),[Route]{Route(2);}));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("THE BINDER / AN ORIGINAL"),S47Kit::Col(Rows),760));
@@ -285,14 +291,16 @@ void FS47FreeformSession::AskOriginalRoute()
 // ---------------------------------------------------------------- Dr. Ward: the ledger, ROUTING 7 at week three
 bool FS47Predecessor::LedgerOn(){return S47CasesWard::On(S47CasesWard::ESwitch::Ledger);}
 bool FS47Predecessor::OriginalsEarlyOn(){return S47CasesWard::On(S47CasesWard::ESwitch::OriginalsEarly);}
-const TCHAR* FS47Predecessor::PointsWord(int32 P){return P*2<PointsToStay?TEXT("thin"):P<PointsToStay?TEXT("fair"):TEXT("sound");}
+// STANDING-20261124 (s47.econ.EvidenceStanding): the evidence can carry the record well past what she needs: "strong" at twice it
+const TCHAR* FS47Predecessor::PointsWord(int32 P){return P*2<PointsToStay?TEXT("thin"):P<PointsToStay?TEXT("fair"):FS47FreeformSession::EvidenceStanding()&&P>=2*PointsToStay?TEXT("strong"):TEXT("sound");}
 FString FS47Predecessor::LedgerText(const FTally& C)
 {
  // Decide's five conditions, in the order she asks them, each as far as it has got; the points as a word.
  const auto Met=[](bool bMet){return bMet?TEXT(" Met."):TEXT("");};
  const int32 Cap=FS47FreeformSession::ArrearsCap;
- return FString::Printf(TEXT("\n\nWHERE THE STATION STANDS\nQuestions carried to the end: %d of %d.%s\nOf those, with something from out on the land: %d of %d.%s\nOwed on the weekly sheet: $%d (must stay under $%d).%s\nCards filed: %d of %d.%s\nThe rest of the record: %s."),
-  C.Concluded,CasesToStay,Met(C.Concluded>=CasesToStay),C.Field,FieldToStay,Met(C.Field>=FieldToStay),C.Arrears,Cap,Met(C.Arrears<Cap),C.Filed,FiledFloor,Met(C.Filed>=FiledFloor),PointsWord(Points(C)));
+ return FString::Printf(TEXT("\n\nWHERE THE STATION STANDS\nQuestions carried to the end: %d of %d.%s\nOf those, with something from out on the land: %d of %d.%s\nOwed on the weekly sheet: $%d (must stay under $%d).%s\nCards filed: %d of %d.%s\nThe rest of the record: %s.%s"),
+  C.Concluded,CasesToStay,Met(C.Concluded>=CasesToStay),C.Field,FieldToStay,Met(C.Field>=FieldToStay),C.Arrears,Cap,Met(C.Arrears<Cap),C.Filed,FiledFloor,Met(C.Filed>=FiledFloor),PointsWord(Points(C)),
+  *(FS47FreeformSession::EvidenceStanding()?TEXT("\n")+MovedLine(C.WeekMarks):FString())); // STANDING-20261124: what moved it in the week
 }
 FString FS47Predecessor::EarlyRoutingText(int32 Check,const FString& AssessOn)
 {

@@ -49,15 +49,23 @@ bool FS47FreeformSession::CloseWork(double From,double Until,double TakenAt,bool
  const double End=Until>=From?Until:From+CloseWorkWindow;
  return TakenAt>=From-60&&TakenAt<=End;
 }
-int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy,double TakenAt,bool bNearBeing)
+int32 FS47FreeformSession::EarnFieldFor(int32 Offer,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy,double TakenAt,bool bNearBeing)
 {
  if(OutWhy)*OutWhy=EFieldPay::Paid;
+ // STANDING-20261124 (s47.econ.EvidenceStanding): the land's evidence other than a photograph (a jar, a logger tape or a slip's recording,
+ // a plaster cast) pays half the offer and goes in Dr. Ward's file by it (RecordMarks), paid or capped. A photograph's pay and grade
+ // are its caller's (ClaimReward); a mission's report, reading or follow-up, a settled cause, a witness, the array's take keep their
+ // published pay and are no evidence of this kind (bAsIs: none of this).
+ const bool bAsIs=!(Type.StartsWith(TEXT("sample"))||Type==TEXT("logger")||Type==TEXT("recording")||Type==TEXT("cast"));
+ LastStandingOffered=LastStandingCounted=0;
+ const int32 Amount=bAsIs?Offer:EvidencePay(Offer);
  if(Amount<=0)return 0;
+ const auto Standing=[this,bAsIs,Offer]{if(!bAsIs)NoteStanding(RecordMarks(Offer));};
  const int32 Week=FS47FieldPay::WeekOf(DayNumber);
  const auto Said=[OutWhy,Amount](int32 Paid){if(OutWhy&&Paid<Amount)*OutWhy=EFieldPay::Capped;return Paid;};
  if(!SourcesLive()||!FS47FieldPay::Sound(Ref,Type))
  {
-  const int32 Paid=EarnSide(Amount,Kind);
+  const int32 Paid=EarnSide(Amount,Kind);Standing();
   if(SourcesLive())FieldPay.Plain(Week,Amount,Paid);
   // LOOP-R4C: close work could only be had at a field source; a frame got near the being (or good, or flashed from near:
   // FS47FreeformDirector::CloseShot) away from one is close work too
@@ -80,7 +88,7 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
  const bool bClose=Src&&CloseWork(Src->From,Src->Until,TakenAt,bNearBeing);
  CloseTail=bClose?int32(CloseWorkPay):0;
  const int32 Paid=EarnSide(Amount,Kind);
- CloseTail=0;
+ CloseTail=0;Standing();
  FieldPay.Note(Ref,Type,Kind?Kind:TEXT(""),Amount,Paid,Week,WorldClock);
  if(bClose)
  {
@@ -103,7 +111,8 @@ FString FS47FreeformSession::PayRecording(const FString& Ref,const TCHAR* Kind,i
  EFieldPay Why=EFieldPay::Paid;
  const int32 Paid=EarnFieldFor(Amount,Kind,Ref,TEXT("logger"),&Why);
  UE_LOG(LogTemp,Display,TEXT("S47: recording %s (%s): $%d of $%d"),*Ref,Kind?Kind:TEXT("?"),Paid,Amount);
- return FieldPayLine(Paid,Why);
+ const FString Standing=StandingNow(); // STANDING-20261124 (s47.econ.EvidenceStanding)
+ return Standing.IsEmpty()?FieldPayLine(Paid,Why):FieldPayLine(Paid,Why)+TEXT(" ")+Standing;
 }
 FString FS47FreeformSession::WardDueRow() const
 {
@@ -111,7 +120,8 @@ FString FS47FreeformSession::WardDueRow() const
  for(const FS47FieldSamples::FSample& S:Samples.All())if(S.ReadAt>=0&&S.WardDue>=0&&S.WardAt<0){++Jars;Due=Due<0?S.WardDue:FMath::Min(Due,S.WardDue);}
  if(Jars==0)return FString();
  const int32 Hour=FMath::Clamp(int32(FMath::Fmod(FMath::Max(0.,Due),86400.)/3600.),0,23);
- return Jars==1?FString::Printf(TEXT("Ward's reply due %02d:00: $%d"),Hour,S47Samples::WardPay):FString::Printf(TEXT("Ward's replies due %02d:00: $%d each, %d jars"),Hour,S47Samples::WardPay,Jars);
+ const int32 Pay=EvidencePay(S47Samples::WardPay); // STANDING-20261124: half with s47.econ.EvidenceStanding
+ return Jars==1?FString::Printf(TEXT("Ward's reply due %02d:00: $%d"),Hour,Pay):FString::Printf(TEXT("Ward's replies due %02d:00: $%d each, %d jars"),Hour,Pay,Jars);
 }
 FString FS47FreeformSession::PaidBeforeLine(const TCHAR* What)
 {
@@ -313,7 +323,8 @@ int32 FS47FreeformSession::WardReplies()
   if(SourcesLive()&&FieldPaidFor(Ref,Type)){FieldPay.Refused(FS47FieldPay::WeekOf(DayNumber));Code=-1;S->Paid=0;}
   else{const int32 Paid=EarnFieldFor(WardPay,TEXT("sample to Dr. Ward"),Ref,Type,nullptr,S->At);S->Paid=Paid;Code=Paid>0?Paid:-2;}
   S->WardAt=WorldClock;
-  const FString Page=WardText(Jar,S->Kind,S->Trace,Jar,Code);
+  const FString Standing=Code==-1?FString():StandingNow(); // STANDING-20261124 (s47.econ.EvidenceStanding): her file, under her reply
+  const FString Page=WardText(Jar,S->Kind,S->Trace,Jar,Code)+(Standing.IsEmpty()?FString():TEXT("\n")+Standing);
   QueueTelex(FString::Printf(TEXT("telex-sample-%d"),Jar),FString::Printf(TEXT("Dr. Ward's office: jar %d"),Jar),TEXT("TELEX / READ"),Page);
   RecordEvidence(FString::Printf(TEXT("sample-ward.jar%d"),Jar),Page);
   UE_LOG(LogTemp,Display,TEXT("S47: Dr. Ward's reply on jar %d (%s), paid %d"),Jar,*Ref,S->Paid);

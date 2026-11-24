@@ -25,6 +25,7 @@
 #include "S47FreeformTest.h"
 #include "S47FreeformJourneyTest.h"
 #include "S47Freeform.h"
+#include "S47FreeformWorld.h"
 #include "S47Thoughts.h"
 #include "S47LocationCards.h"
 #include "S47FreeformDirector.h"
@@ -120,7 +121,8 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 	return GMain.Get();
 }
 
-bool US47Main::ModalOpen() const { return UI && UI->Modal(); }
+// QUICK-REPAIR-20261124: the short repair's box does not count as a panel: the night goes on round it (FS47FreeformWorld::MiniRunsClock)
+bool US47Main::ModalOpen() const { return UI && UI->Modal() && !(Freeform && Freeform->Field && Freeform->Field->MiniRunsClock()); }
 
 bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
 

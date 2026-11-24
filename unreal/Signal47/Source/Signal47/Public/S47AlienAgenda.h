@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 enum class ES47Taker : uint8;
+struct FS47EventPlace;
 
 // ALIEN-AGENDA-20261124 (Tom, 24 November; Docs/Design/World/ALIEN_AGENDA.md). The crew's hidden agenda, for us only: the game never
 // says what anything is, where it comes from or what it wants, and nothing here writes a word the player reads. One phase a night that
@@ -14,21 +15,38 @@ enum class ES47Taker : uint8;
 //   Sample    nights 8-14   animals, things missing; the Pale One finds again whom it has seen (Refind first)
 //   Listener  nights 15-21  the dishes: sabotage goes to the dish mended last; visits at SARO; the Tall One holds near SARO
 //   Retrieve  nights 22-30  the town's blackout, landings, the far observer nearer each night; on night 30 the lights leave
-//   Gone      nights 31-35  (and every night after 30 with s47.alien.AfterThirty 0) the crew does not come; the cryptids do
+//   Gone      nights 31-35  (and every night after 30 with s47.alien.AfterThirty 0) the crew does not come; the cryptids do, more often
 // After Continue (s47.alien.AfterThirty 1): from night 36 the four phases again, week by week, each 28-night cycle one step harder
-// (HarderPerStep on the danger-side pulls, at most MaxStep steps), the danger caps and tiers as they are (week four's already).
+// (HarderPerStep on the danger-side pulls, at most MaxStep steps), the danger caps and tiers as they are (week four's already). The
+// night they come back (ReturningNight: 36, 64, ...) the lights come in as on night 1, the leaving of night 30 the other way round.
 //
 // Cryptids (IsCryptid): the Shadow Man and the odd figures of the scenarios J to N (the grade's, the pump's, Red Hill's, the siege's and
-// the haul road's) are not the crew: the phase never touches them, and they still come after night 30.
+// the haul road's) are not the crew. Before night 30 the phase never touches them; in Gone (the Cryptid column) their figures on the
+// rise, in the beam and across the road come more often, in the gap (nights 31-35, CryptidGap) the scenarios' own night shares are
+// raised (CryptidShare), and after the month the Shadow Man's Plaza is open again (CryptidsAfter). Their takers, the danger caps and FS47Taken::Gate as they are.
+// AGENDA2-20261124 (Tom, 24 November: «krabben og crawleren er egentlig samme romvesen»): the crawler on the road is the crab, the crew's
+// tool, seen at work, not a cryptid. One card for both (S47AlienProfile's crab; CrewAlias maps "crawler" to "crab"). Its crossing is
+// weighted with the crew (the Crab column, the low share CrabLow: more in Sample and Retrieve, when the Pale One searches; none in Gone),
+// and on a night the Pale One has searched for whom it saw (NoteRefind) the road's crossing is the low one by preference.
+// AGENDA2-EYES-20261124 (Tom, 24 November): the low lights that hover and look things over (FS47DuskOrb, the Director's "dusk_orb" at
+// dusk and in the dark; S47OrbBuzz their hum, S47StrangeLight their look) are the crew's eyes, not cryptids and not the Cosmic one's
+// light (that stays their signal and answer). Their visits keep to their written-out schedule; the Eyes column is the share of them that
+// come by the phase (Survey all, the most; none in Gone; back with the crew from night 36), in Listener most go to the dish mended last
+// (the sabotage's own target), and a player they flee from at FleeRange adds EyesSeenPoints to the attention. They never harm or take.
 //
 // s47.alien.Agenda (1): 0 exactly the behaviour before, tick for tick (every weight 1, nothing moved). s47.alien.AfterThirty (1).
 // Saved: the trail's place (FS47FreeformSession::AgendaTrail; an old save has none and takes the seed's, the same every load).
 enum class ES47AgendaPhase : uint8 { Survey, Sample, Listener, Retrieve, Gone, Num };
 // What a weight pulls on: each rhythm event id belongs to at most one (PullOf). Unlisted ids are never moved.
-enum class ES47AgendaPull : uint8 { Errand, Peek, Touch, FarLight, Animal, Missing, Signal, AtSaro, Retrieve, Num };
+// Crab: the road's crossing (road_glimpse; in Gone the shade's, weighted as a cryptid's). Cryptid: the figures on the rise and in the beam
+// (the shade, or the crew's when the lean draws it: 1 in the crew's phases, the Cryptid weight in Gone). Eyes: the low lights' visits
+// (no rhythm id: the share of their scheduled visits that come, EyesKeep; at most 1).
+// EyesAway: a night's chance of one of them seen away from SARO, out on the land (EyesAwayNight; no rhythm id either).
+enum class ES47AgendaPull : uint8 { Errand, Peek, Touch, FarLight, Animal, Missing, Signal, AtSaro, Retrieve, Crab, Cryptid, Eyes, EyesAway, Num };
 
 namespace S47AlienAgenda
 {
+ enum class ETrail : uint8; // (the trail from 1947, below)
  SIGNAL47_API bool On();          // s47.alien.Agenda
  SIGNAL47_API bool AfterThirty(); // s47.alien.AfterThirty
 
@@ -43,15 +61,31 @@ namespace S47AlienAgenda
  SIGNAL47_API int32 NightInPhase(int32 Night,bool bAfterThirty);
 
  // ---- the table (Tom tunes these). Rows: the phase; columns: ES47AgendaPull. 1 is as before. ----
- // Errand Peek Touch FarLight Animal Missing Signal AtSaro Retrieve. The mean over the listed events rises week by week (1.06, 1.08,
- // 1.09, 1.14: the self-test holds it), so no week is thinner than before and week four is the heaviest.
+ // Errand Peek Touch FarLight Animal Missing Signal AtSaro Retrieve Crab Cryptid Eyes EyesAway. The mean over the crew's listed events (all but the
+ // Cryptid column) rises week by week (1.06, 1.09, 1.09, 1.15: the self-test holds it), so no week is thinner than before and week four
+ // is the heaviest. The Cryptid column is 1 in the crew's phases; in Gone it is the cryptids' weight, never under week four's mean.
  inline constexpr float Pulls[int32(ES47AgendaPhase::Num)][int32(ES47AgendaPull::Num)]={
-  {1.6f,1.4f,1.25f,1.25f,.75f,.8f,.85f,.9f,.6f}, // Survey
-  {1.f,1.f,1.f,1.f,1.6f,1.6f,1.f,1.f,.8f},       // Sample
-  {.9f,1.f,.95f,1.f,1.f,1.f,1.5f,1.4f,1.f},       // Listener
-  {.85f,1.1f,1.f,1.15f,1.f,1.f,1.2f,1.25f,1.8f},  // Retrieve
-  {0.f,0.f,.6f,.3f,.6f,.6f,.6f,0.f,0.f},       // Gone: the crew's own things do not come; what could be anything comes seldom
+  {1.6f,1.4f,1.25f,1.25f,.75f,.8f,.85f,.9f,.6f,1.f,1.f,1.f,.45f},     // Survey: the eyes map the place, every visit comes, one out on the land every second night or so
+  {1.f,1.f,1.f,1.f,1.6f,1.6f,1.f,1.f,.8f,1.15f,1.f,.7f,.35f},         // Sample
+  {.9f,1.f,.95f,1.f,1.f,1.f,1.5f,1.4f,1.f,1.f,1.f,.85f,.35f},         // Listener
+  {.85f,1.1f,1.f,1.15f,1.f,1.f,1.2f,1.25f,1.8f,1.4f,1.f,.7f,.4f},     // Retrieve
+  {0.f,0.f,.6f,.3f,.6f,.6f,.6f,0.f,0.f,1.4f,1.4f,0.f,0.f},           // Gone: the crew's own things do not come; what could be anything comes seldom; the cryptids more
  };
+ // The road's crossing: the share of its draws that is the low one (S47RoadGlimpse::PlanFor's .42), times this by the phase. Gone: never
+ // the crab (the crossing is the shade's). On a night the Pale One has searched for whom it saw, at least RefindLowShare.
+ inline constexpr double CrabLow[int32(ES47AgendaPhase::Num)]={1.,1.5,1.,1.5,0.};
+ inline constexpr double RefindLowShare=.85;
+ SIGNAL47_API double CrabLowShare(double Base,int32 Night); // Base with the switch off or Night<=0
+ SIGNAL47_API void NoteRefind(int32 Night);   // the Pale One searches for whom it saw tonight (FS47PaleOne, only when steered)
+ SIGNAL47_API bool RefindTonight(int32 Night);
+ // The gap (nights LastNight+1 to ReturnNight-1, whatever AfterThirty): the cryptids' scenarios' own night shares (the Shadow Man's,
+ // J's, K's, L's and M's: N's nights begin at 36) times the Gone row's Cryptid weight, at most CryptidShareMax. Share itself with the
+ // switch off or outside the gap. And every night after the month (CryptidsAfter) the Shadow Man's Plaza is open again
+ // (FS47ShadowMan::NightOpen), at his own share from 36.
+ inline constexpr float CryptidShareMax=.8f;
+ SIGNAL47_API bool CryptidGap(int32 Night);
+ SIGNAL47_API bool CryptidsAfter(int32 Night); // switch on and Night past LastNight
+ SIGNAL47_API float CryptidShare(float Share,int32 Night);
  // After Continue: the danger-side pulls (AtSaro, Retrieve, Peek) times 1+HarderPerStep*step, step the cycle up to MaxStep.
  inline constexpr float HarderPerStep=.2f;inline constexpr int32 MaxStep=2;
  SIGNAL47_API float PullWith(ES47AgendaPull Pull,int32 Night,bool bAfterThirty);
@@ -65,9 +99,50 @@ namespace S47AlienAgenda
  SIGNAL47_API bool CrewAway(int32 Night);
  // The Shadow Man (Shade) and the scenario figures J to N (Grade, Ridge) are cryptids; the small ones, the crab and the Tall One are crew.
  SIGNAL47_API bool IsCryptid(ES47Taker Who);
- // The same by an id the game uses for a figure or an event: "shade", "shadow_man", "crawler", "grade", "pump", "redhill", "siege",
- // "haulroad", and the scenario figures' props (glimpse_quarouble, _flatwoods, _kelly, _pascagoula, _petare).
+ // The same by an id the game uses for a figure or an event: "shade", "shadow_man", "grade", "pump", "redhill", "siege", "haulroad", and
+ // the scenario figures' props (glimpse_quarouble, _flatwoods, _kelly, _pascagoula, _petare). Not the crawler: it is the crab.
  SIGNAL47_API bool IsCryptid(const FString& Id);
+ // One figure, two names: the road's crawler ("crawler", "glimpse_crawler", any case) is the crab ("crab"); any other id as it is.
+ SIGNAL47_API FString CrewAlias(const FString& Id);
+ // ---- the eyes: the low lights (AGENDA2-EYES-20261124) ----
+ // "dusk_orb", "orb", "orbs", "array_orbs", "low lights" (any case): the crew's eyes.
+ SIGNAL47_API bool IsEyes(const FString& Id);
+ // A scheduled visit of theirs comes tonight: the Eyes weight of the phase against the seed's draw for the night (one draw a night, the
+ // same every tick and after Continue). Always with the switch off; never while the crew is away.
+ SIGNAL47_API bool EyesKeep(int32 Seed,int32 Night);
+ // In Listener a visit goes to the dish mended last (the sabotage's target, FS47FreeformWorld::ServiceDishId when repaired) on this share
+ // of its draws (Roll: the visit's own); else where its seed sends it.
+ inline constexpr float EyesMendedShare=.7f;
+ SIGNAL47_API bool EyesAtMended(int32 Night,float Roll);
+ // A player close enough that they flee (FS47DuskOrb::FleeRange): seen by them, the attention a little up (FS47Attention::Add, Lights).
+ inline constexpr double EyesSeenPoints=.5;
+ SIGNAL47_API double EyesSeen(int32 Night); // EyesSeenPoints, or 0 (switch off, crew away)
+ // ---- the eyes away from SARO (AGENDA2-EYES-AWAY-20261124, Tom: «they must be seen in other places now and then») ----
+ // Now and then one is seen out on the land, low, sweeping a line, turning, coming back: searching. Where, by the phase, against the
+ // save's trail place (TrailOf): week one anywhere on the land, week two within EyesAwayRingM of it, week three nearer, in Retrieve
+ // over it. Its night: the EyesAway column against the seed's draw for the night, at most one a night, none while the crew is away; a
+ // night's that was never shown (the player in, out of sight of every place that fits) is owed to the next night, once.
+ // Shown only where a player driving or out of doors can see it (EyesAwaySeeMinM to EyesAwaySeeMaxM off, on foot EyesAwayFootMaxM),
+ // from EyesAwayFromH to EyesAwayToH of the night (FS47Happenings::NightHour: before their hours, never near, never a hand on anyone).
+ inline constexpr double EyesAwayFromH=21.,EyesAwayToH=24.75;
+ inline constexpr double EyesAwayRingM[int32(ES47AgendaPhase::Num)]={1e9,1800.,600.,160.,0.};
+ inline constexpr double EyesAwaySeeMinM=120.,EyesAwaySeeMaxM=1400.,EyesAwayFootMaxM=500.;
+ inline constexpr double EyesAwaySeconds=150.,EyesAwayUpM=9.,EyesAwaySweepM=45.,EyesAwayLegSeconds=16.,EyesAwayLaneM=9.;
+ SIGNAL47_API bool EyesAwayNight(int32 Seed,int32 Night);
+ // Whether one may start now: drawn or owed tonight, not yet shown tonight (ShownNight), the crew here.
+ SIGNAL47_API bool EyesAwayDue(int32 Seed,int32 Night,int32 ShownNight,int32 OwedNight);
+ // A place of the list fits: on the land away from the station (not indoors, not SARO's or the array's ground), open, a lot, a yard, a
+ // wash or the roadside.
+ SIGNAL47_API bool EyesAwayFits(const FS47EventPlace& P);
+ // Where tonight's is: a fitting place within the phase's ring of the trail place (the trail place itself is one), the seed's among
+ // them; with Player (road-local) only those the player can see from there (bOnFoot: nearer). False: none fits (wait). OutId: the
+ // place's id, or "trail:<name>".
+ SIGNAL47_API bool EyesAwayPick(const TArray<FS47EventPlace>& All,ETrail T,int32 Seed,int32 Night,const FVector2D* Player,bool bOnFoot,FVector2D& OutAt,FString& OutId);
+ // Its flight: road-local X, Z and metres over the ground at Age, from Anchor along Heading: a line of EyesAwaySweepM each way, slow
+ // through the turn at each end, a lane over each leg, a hover's small corrections. Pure.
+ SIGNAL47_API FVector EyesAwayAt(const FVector2D& Anchor,double Heading,double Age);
+ // 0 to 1: up from nothing, gone at the end.
+ SIGNAL47_API double EyesAwayLevel(double Age);
 
  // ---- the night now, for owners that have no session (the Pale One, the Tall One): FS47FreeformSession::Step sets it. 0: none. ----
  SIGNAL47_API void SetTonight(int32 Night);
@@ -100,6 +175,12 @@ namespace S47AlienAgenda
  SIGNAL47_API void TakeAnswer();          // the answer was shown: once
  // ---- night 30: the leaving ----
  SIGNAL47_API bool LeavingNight(int32 Night); // switch on and Night is 30 (or the last Retrieve night of a later cycle)
+ // ---- the return: the first Survey night of each later cycle (36, 64, ...; never with AfterThirty 0) ----
+ // The arrival as on night 1 (S47SkyVisitors: the schedule's first pass, a slow V, its distance and height), once, from ArriveFromH to
+ // ArriveToH of the night (FS47Happenings::NightHour); the leaving goes LeaveFromH to LeaveToH, a fast line that goes out. No word either way.
+ SIGNAL47_API bool ReturningNight(int32 Night);
+ inline constexpr double ArriveFromH=24.5,ArriveToH=26.75,LeaveFromH=27.5,LeaveToH=29.75;
+ inline constexpr double ArriveLateral=2000.,ArriveHeight=1500.,LeaveLateral=4200.,LeaveHeight=1400.;
 
  // ---- the trail from 1947: one of the land's own places, by the save ----
  // Wagon 23 on the flat off the old grade (FS47Predecessor's wagon, WagonX/Z), the water tank on the grade that was never laid (the

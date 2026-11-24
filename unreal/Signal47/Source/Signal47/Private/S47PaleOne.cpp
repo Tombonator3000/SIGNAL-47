@@ -127,7 +127,14 @@ S47AlienProfile::FGoalDo FS47PaleOne::Pursue(double Dt, const FKnow& K, FS47Fiel
 		Steered.Pursuit.KnownFor *= S47AlienAgenda::PaleKnownForK;
 	}
 	const S47AlienProfile::FGoalDo Do = S47AlienProfile::NextGoal(Steered, GoalIn(BodyFeet));
-	if (Do.Goal == S47AlienProfile::EGoal::Refind && Do.Act == S47AlienProfile::EAct::Search) Chase.Recentre(Do.Where, BodyFeet);
+	if (Do.Goal == S47AlienProfile::EGoal::Refind && Do.Act == S47AlienProfile::EAct::Search)
+	{
+		Chase.Recentre(Do.Where, BodyFeet);
+		// AGENDA2-20261124: its search for whom it saw tonight, steered by the agenda (a yard's or field's visit): the road's crossing
+		// this night is the crab's by preference (S47AlienAgenda::NoteRefind, CrabLowShare). Nothing with s47.alien.Agenda 0 or
+		// outside Sample and Retrieve.
+		if (S47AlienAgenda::PaleRefindsFirst(S47AlienAgenda::Tonight())) S47AlienAgenda::NoteRefind(S47AlienAgenda::Tonight());
+	}
 	return Do;
 }
 
