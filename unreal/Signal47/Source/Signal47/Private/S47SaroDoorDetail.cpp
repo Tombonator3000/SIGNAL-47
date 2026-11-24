@@ -6,6 +6,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -329,5 +330,181 @@ bool Audit(AS47Web* W, TArray<FString>& Lines)
  }
  Lines.Add(TEXT("SARO native doors: swinging, both-side use, existing-save restore and rendered fit require runtime verification"));
  return All;
+}
+
+// ---- DOORFIT2-20261125: the visitor entrance and the service door in their frames (s47.look.DoorFit, S47EastWing.cpp's switch) ----
+// Both leaves are the export's own boxes (g404 under annex.exitHinge, g168 under the service door's hinge), one material each, hung
+// off a hinge group that S47Web's door animation moves (SetLocal on the hinge only; the leaf's local transform is never written by
+// anything else). So the fit is the leaf's own local transform: scaled and moved in the hinge's frame, the hinge, its swing, the
+// door's state, its use box (exitDoor node 601, the service door's proxy) and the walking rectangles untouched; the leaf's QueryOnly
+// box (the use ray answers it as the door) grows with it by under 3 %. The handles and S47SaroArrival's Blender hardware hang on the
+// hinge, not on the leaf, and stay where they are. 0 puts back the export's transform.
+//   visitor entrance (hinge -6.27, 5.22; swings out to the ramp): the leaf z .005...955, y 0..2.08 in a 300 mm wall opening z 0...96,
+//   head 2.12, with SM_Arrival_Entrance's aluminium surround outside it (jambs' rubber at -.013 / .973, the head extrusion down to
+//   2.0975, the threshold .018 high under the outer 20 mm of the leaf, through which the leaf's foot cut). Seen from inside 5 mm at
+//   the jambs and 40 mm at the head (17.5 mm of sky under the extrusion); no stop. Fitted: z .003...957 (3 mm to the reveals), up to
+//   2.0945 (3 mm under the extrusion, which the leaf clears on its outward swing), its foot 3 mm over the threshold; a stop inside the
+//   opening (aluminium, the surround's) on the jambs and the head, lapping the leaf 15 mm 2 mm off its inner face, and the threshold
+//   carried on under the leaf to the stop.
+//   service door (hinge 6.06, 1.13; swings out to the yard): the leaf z .005...935, y 0..2.06 in the export's steel frame (jambs at
+//   -.010 / .950, head 2.12), 15 mm at the jambs, 60 mm at the head, on the bare floor, no stop. Fitted: z -.007...947, y .014..2.117
+//   (3 mm at jambs and head, 8 mm over a 6 mm saddle); a stop on the room side in the frame's paint, lapping 15 mm, 2 mm off.
+namespace
+{
+ struct FWebFit
+ {
+  const TCHAR* Id; const TCHAR* Name; int32 LeafGeo; bool bArrival; // (the visitor entrance: SM_Arrival_Entrance's aluminium)
+  double Z0, Z1, Y0, Y1;            // the leaf as exported, in its hinge's frame (Three metres)
+  double FZ0, FZ1, FY0, FY1;        // fitted
+  double X0, X1;                    // its thickness
+  double JambA, JambB, Head;        // the frame's faces the leaf fits (the hinge side, the latch side, the opening's head)
+  double HeadFit;                   // what the head's gap is to (the visitor entrance: the surround's extrusion under the wall's head)
+  double Floor;                     // what the leaf stands over: the threshold's top or the new saddle's
+  double StopSide;                  // +1 the stop on +x of the leaf, -1 on -x (the side it shuts toward)
+  double OpenAngle, OpenSign;       // the swing: angle, and +1 when +z turns toward +x
+  double SaddleX0, SaddleX1;        // the saddle under it (Floor high), 0 / 0: none
+ };
+ constexpr double WebFitGap = .003, WebStopLip = .015, WebStopClear = .002, WebStopDepth = .018;
+ const FWebFit WebFits[] = {
+  // (the visitor entrance opens to 80.2 degrees, the export's open matrix .16997 / .98545)
+  { TEXT("exit"), TEXT("visitor entrance"), 404, true, .005, .955, 0, 2.08, .003, .957, .021, 2.0945, -.025, .025, 0, .96, 2.12, 2.0975, .018, 1, 1.39985, -1, -.005, .045 },
+  { TEXT("east"), TEXT("service door"), 168, false, .005, .935, 0, 2.06, -.007, .947, .014, 2.117, -.0225, .0225, -.010, .950, 2.12, 2.12, .006, -1, HALF_PI, 1, -.08, .26 },
+ };
+ struct FWebFitGaps { double Hinge, Latch, Head, Bottom, StopLap; };
+ FWebFitGaps WebFitGaps(const FWebFit& F, bool bOn)
+ {
+  const double Z0 = bOn ? F.FZ0 : F.Z0, Z1 = bOn ? F.FZ1 : F.Z1, Y0 = bOn ? F.FY0 : F.Y0, Y1 = bOn ? F.FY1 : F.Y1;
+  return { Z0 - F.JambA, F.JambB - Z1, F.HeadFit - Y1, Y0 - (bOn ? F.Floor : 0.), bOn ? WebStopLip + WebFitGap - (Z0 - F.JambA) : 0. };
+ }
+ // the stop's pieces in the hinge's frame: min, max (x, y, z)
+ TArray<FBox> WebStops(const FWebFit& F)
+ {
+  const double Near = F.StopSide > 0 ? F.X1 + WebStopClear : F.X0 - WebStopClear - WebStopDepth, Far = Near + WebStopDepth;
+  const double Top = F.FY1 - WebStopLip;
+  return { FBox(FVector(Near, F.Floor, F.JambA), FVector(Far, Top, F.JambA + WebStopLip + WebFitGap)),
+           FBox(FVector(Near, F.Floor, F.JambB - WebStopLip - WebFitGap), FVector(Far, Top, F.JambB)),
+           FBox(FVector(Near, Top, F.JambA), FVector(Far, F.Head, F.JambB)) };
+ }
+ // the fitted leaf's corners through its swing (sampled): how near it comes to the latch jamb's face and into the stop
+ void WebSwing(const FWebFit& F, double& LatchClear, bool& bStopHit)
+ {
+  LatchClear = 1e9; bStopHit = false;
+  const TArray<FBox> Stops = WebStops(F);
+  for (int32 K = 0; K <= 180; ++K)
+  {
+   const double A = F.OpenAngle * K / 180., C = FMath::Cos(A), S = FMath::Sin(A) * F.OpenSign;
+   for (const double X : { F.X0, F.X1 }) for (const double Z : { F.FZ0, F.FZ1 }) for (const double Y : { F.FY0 + .01, F.FY1 - .01 })
+   {
+    const FVector P(C * X + S * Z, Y, -S * X + C * Z);
+    if (Z == F.FZ1) LatchClear = FMath::Min(LatchClear, F.JambB - P.Z);
+    for (const FBox& B : Stops) bStopHit |= B.ExpandBy(-1e-6).IsInside(P);
+   }
+  }
+ }
+ struct FWebFitDoor { FWebFit Spec; int32 Leaf = -1, Parent = -1; FVector P0, S0; FQuat Q0; FVector FitP, FitS; TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts; };
+ TMap<TWeakObjectPtr<AS47Web>, TArray<FWebFitDoor>> WebFitInstalled;
+ bool WebFitOn() { static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit")); return !Cv || Cv->GetInt() != 0; }
+ void ApplyWebFit()
+ {
+  const bool bOn = WebFitOn();
+  for (auto& KV : WebFitInstalled) if (AS47Web* W = KV.Key.Get())
+   for (FWebFitDoor& D : KV.Value)
+   {
+    W->SetLocal(D.Leaf, bOn ? D.FitP : D.P0, D.Q0, bOn ? D.FitS : D.S0);
+    for (const auto& P : D.Parts) if (UStaticMeshComponent* C = P.Get()) C->SetHiddenInGame(!bOn);
+   }
+ }
+}
+
+bool BuildFit(AS47Web* W)
+{
+ if (!W || !W->IsLoaded() || WebFitInstalled.Contains(W)) return W && WebFitInstalled.Contains(W);
+ UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+ UStaticMesh* Entrance = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Signal47/Art/ArrivalEntrance/SM_Arrival_Entrance.SM_Arrival_Entrance"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+ UMaterialInterface* Metal = LoadObject<UMaterialInterface>(nullptr, *(Office + TEXT("Materials/M_Office_BrushedMetal.M_Office_BrushedMetal")), nullptr, LOAD_NoWarn | LOAD_Quiet);
+ UMaterialInterface* Aluminium = nullptr;
+ if (Entrance) for (int32 I = 0; I < Entrance->GetStaticMaterials().Num(); ++I)
+  if (Entrance->GetStaticMaterials()[I].MaterialSlotName.ToString().Contains(TEXT("Aluminium"))) { Aluminium = Entrance->GetMaterial(I); break; }
+ if (!Cube) return false;
+ TArray<FWebFitDoor> Doors;
+ for (const FWebFit& Spec : WebFits)
+ {
+  // the door's hinge (its one moved node), the leaf under it by its geometry, the frame's own material (the service door's)
+  int32 Hinge = -1;
+  for (int32 I = 0; I < W->PartCount() && Hinge < 0; ++I)
+   if (const FS47WebNode* N = W->Node(I)) for (const int32 Ch : N->Children) if (const FS47WebNode* L = W->Node(Ch); L && L->Geo == Spec.LeafGeo && L->Parent == I) { Hinge = I; break; }
+  const FS47WebNode* H = W->Node(Hinge); const FS47WebNode* Par = H ? W->Node(H->Parent) : nullptr;
+  int32 Leaf = -1; if (H) for (const int32 Ch : H->Children) if (W->Node(Ch) && W->Node(Ch)->Geo == Spec.LeafGeo) Leaf = Ch;
+  const FS47WebNode* L = W->Node(Leaf);
+  UStaticMeshComponent* LeafC = L ? Cast<UStaticMeshComponent>(L->Comp.Get()) : nullptr;
+  const FBox Mesh = LeafC && LeafC->GetStaticMesh() ? LeafC->GetStaticMesh()->GetBoundingBox() : FBox(ForceInit);
+  // the leaf as the export has it: no rotation, no scale, its box where Spec says
+  bool bOk = H && Par && Par->Comp.IsValid() && LeafC && Mesh.IsValid && L->Q.Equals(FQuat::Identity, 1e-6) && L->S.Equals(FVector::OneVector, 1e-6);
+  FBox Got(ForceInit);
+  if (bOk) for (int32 K = 0; K < 8; ++K)
+   Got += L->P + S47Three::ToThree(FVector(K & 1 ? Mesh.Max.X : Mesh.Min.X, K & 2 ? Mesh.Max.Y : Mesh.Min.Y, K & 4 ? Mesh.Max.Z : Mesh.Min.Z));
+  bOk &= bool(Got.IsValid) && FMath::IsNearlyEqual(Got.Min.Z, Spec.Z0, .0015) && FMath::IsNearlyEqual(Got.Max.Z, Spec.Z1, .0015)
+   && FMath::IsNearlyEqual(Got.Min.Y, Spec.Y0, .0015) && FMath::IsNearlyEqual(Got.Max.Y, Spec.Y1, .0015)
+   && FMath::IsNearlyEqual(Got.Min.X, Spec.X0, .0015) && FMath::IsNearlyEqual(Got.Max.X, Spec.X1, .0015);
+  if (!bOk)
+  {
+   UE_LOG(LogTemp, Warning, TEXT("S47 door fit: %s not fitted, its leaf is not the export's (%s); as it was"), Spec.Name, Got.IsValid ? *Got.ToString() : TEXT("no leaf"));
+   continue;
+  }
+  FWebFitDoor D; D.Spec = Spec; D.Leaf = Leaf; D.Parent = H->Parent; D.P0 = L->P; D.Q0 = L->Q; D.S0 = L->S;
+  // p' = S p + t over the leaf's local box: its exported extent [Z0, Z1] to [FZ0, FZ1], the same for y
+  const double SZ = (Spec.FZ1 - Spec.FZ0) / (Spec.Z1 - Spec.Z0), SY = (Spec.FY1 - Spec.FY0) / (Spec.Y1 - Spec.Y0);
+  D.FitS = FVector(1, SY, SZ);
+  D.FitP = FVector(L->P.X, Spec.FY0 - SY * (Spec.Y0 - L->P.Y), Spec.FZ0 - SZ * (Spec.Z0 - L->P.Z));
+  // the stop in the frame's own finish: the surround's aluminium, or the service door's steel frame (its sibling over 2 m high)
+  UMaterialInterface* Paint = Spec.bArrival ? Aluminium : nullptr;
+  if (!Spec.bArrival) for (const int32 Ch : Par->Children) if (const FS47WebNode* Fr = W->Node(Ch); Fr && Ch != Hinge)
+   if (auto* C = Cast<UStaticMeshComponent>(Fr->Comp.Get()); C && C->GetStaticMesh() && C->GetStaticMesh()->GetBoundingBox().GetSize().Z > 200) { Paint = C->GetMaterial(0); break; }
+  if (!Paint) Paint = Metal;
+  UMaterialInterface* SaddleMat = Spec.bArrival && Aluminium ? Aluminium : Metal ? Metal : Paint;
+  // the pieces hang on the hinge's fixed parent: the hinge's place there (shut and open alike, only its turn changes), plus the
+  // point in the hinge's frame
+  auto Piece = [&](const FString& Name, const FBox& B, UMaterialInterface* Mat)
+  {
+   UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *Name);
+   C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(Par->Comp.Get()); C->SetStaticMesh(Cube);
+   if (Mat) C->SetMaterial(0, Mat);
+   C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false); C->SetCastShadow(true);
+   C->SetRelativeTransform(Three(H->P + B.GetCenter(), 0, B.GetSize()));
+   W->AddInstanceComponent(C); C->RegisterComponent(); W->AdoptNode(C, H->Parent, Name);
+   C->SetHiddenInGame(true); D.Parts.Add(C);
+  };
+  int32 K = 0;
+  for (const FBox& B : WebStops(Spec)) Piece(FString::Printf(TEXT("saroDoorFit:%s:stop%d"), Spec.Id, K++), B, Paint);
+  if (Spec.SaddleX1 > Spec.SaddleX0) Piece(FString::Printf(TEXT("saroDoorFit:%s:saddle"), Spec.Id), FBox(FVector(Spec.SaddleX0, 0, Spec.JambA), FVector(Spec.SaddleX1, Spec.Floor, Spec.JambB)), SaddleMat);
+  Doors.Add(MoveTemp(D));
+ }
+ if (Doors.IsEmpty()) return false;
+ WebFitInstalled.Add(W, MoveTemp(Doors));
+ static bool bHooked = false;
+ if (!bHooked)
+  if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit")))
+  { bHooked = true; Cv->OnChangedDelegate().AddLambda([](IConsoleVariable*) { ApplyWebFit(); }); }
+ ApplyWebFit();
+ UE_LOG(LogTemp, Display, TEXT("S47 door fit: %d of %d export doors fitted (the visitor entrance, the service door); s47.look.DoorFit %d"), WebFitInstalled[W].Num(), int32(UE_ARRAY_COUNT(WebFits)), int32(WebFitOn()));
+ return true;
+}
+
+bool FitSelfTest(TArray<FString>& Lines)
+{
+ bool bAll = true;
+ for (const FWebFit& F : WebFits)
+ {
+  const FWebFitGaps G = WebFitGaps(F, true), Was = WebFitGaps(F, false);
+  double LatchClear = 0; bool bStopHit = true; WebSwing(F, LatchClear, bStopHit);
+  auto Gap = [](double V) { return V >= .002 - 1e-9 && V <= .005 + 1e-9; };
+  const bool bOk = Gap(G.Hinge) && Gap(G.Latch) && Gap(G.Head) && G.Bottom >= .002 - 1e-9 && G.Bottom <= .010 + 1e-9
+   && G.StopLap >= .010 && !bStopHit && LatchClear > 0 && (Was.Hinge > .004 || Was.Head > .006) && F.FZ1 - F.FZ0 < F.JambB - F.JambA && F.FY1 < F.Head;
+  bAll &= bOk;
+  Lines.Add(FString::Printf(TEXT("SARO door fit %s %s: %.1f mm at the hinge, %.1f at the latch, %.1f at the head, %.1f over the floor, a stop lapping %.0f mm; the swing %s the stop and %.1f mm clear of the latch jamb (before %.1f / %.1f / %.1f mm, no stop)"),
+   F.Name, bOk ? TEXT("PASS") : TEXT("FAIL"), G.Hinge * 1000, G.Latch * 1000, G.Head * 1000, G.Bottom * 1000, G.StopLap * 1000, bStopHit ? TEXT("hits") : TEXT("clears"), LatchClear * 1000,
+   Was.Hinge * 1000, Was.Latch * 1000, Was.Head * 1000));
+ }
+ return bAll;
 }
 }
