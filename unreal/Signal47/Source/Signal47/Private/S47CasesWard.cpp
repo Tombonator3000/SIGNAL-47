@@ -450,7 +450,7 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
    }
    FS47FreeformSession Back(nullptr);Back.Begin(Saved);Back.Tutorial=0;Back.DayNumber=12;
    const auto* B=Back.CaseFile().Get(1);
-   const bool bState=bShaped&&B&&B->bOpen&&B->Planned>=0&&Back.CaseFile().Remaining(1)<=1;
+   const bool bState=bShaped&&B&&B->bOpen&&Back.CaseFile().Remaining(1)<=1; // a plan whose job is gone is dropped on load (probe 24 Nov)
    const ECaseStep Simple=Back.CaseStep(1).Step;
    ECaseStep OldStep=ECaseStep::Closed;{const S47CasesWard::FSwitches Off(0);OldStep=Back.CaseStep(1).Step;}
    Check(bState&&Simple==ECaseStep::Gather&&Back.CaseStep(1).Task.Contains(TEXT("1 of 3"))&&OldStep==ECaseStep::Conclude,
