@@ -24,6 +24,21 @@ class AS47Web;
 // finds that wall). Nothing of it stands outside the old machine's own box (wider, deeper or taller than the cabinet, the head and the
 // old sheet were), so what the old one cleared the new one clears.
 //
+// TELEX-R2-20261125 (the second look, after the pictures of d208: "a beige box with a dark slot, the keys cannot be read, stacked
+// boxes, flat colours"). Same size, place, switch and paper; the shape and the materials are new:
+//  - the keyboard is light keys (a darker cap on each) on a dark bed that lies ON the deck, not in a well, so the gaps between the
+//    keys are what is dark; four staggered rows and a space bar, two blocks of grey function keys (one red); the deck is steeper
+//    (16 degrees) and ends in a sloped brow instead of the housing's upright wall, so nothing stands over the keys;
+//  - the box is broken up: four rubber feet, a dark steel base set in under a lighter plastic shell, a rounded nose at the deck's
+//    front, rails beside the keys, the housing's top edges rounded (cylinders along them), a smoked half-round hood (a cylinder,
+//    translucent) with the platen, its paper, the head and its rail seen through it, the platen's shaft out of both ends with a knob
+//    on each, the roll's paper running low into the hood's back;
+//  - on the brow: the dark strip with the blank maker's plate, a rocker switch, the three lamps (dim);
+//  - the single parts wear the control room's own lived-in materials (/Game/Lived/Control: beige and black plastic, rack steel,
+//    chrome, ceramic; rubber from the archive props), which have colour and roughness maps; the instanced ones (keys, caps, teeth,
+//    vents), the paper, the hood and the lamps keep the web scene's lit material in a colour (the lived-in materials are not made
+//    for instances). s47.look.TelexPlainPaint 1: the colours only, everywhere.
+//
 // All in the machine's own terms: three.js metres, y up, the operator at -z, the wall at +z, the floor at y 0, the group's origin.
 namespace S47TelexMachine
 {
@@ -48,7 +63,9 @@ namespace S47TelexMachine
 
  // ---------- the machine (pure) ----------
  enum class EShape : uint8 { Box, Cylinder };
- enum class EMat : uint8 { Beige, Trim, Dark, KeyDark, KeyLight, KeyRed, Metal, Hood, Paper, Cable, Ivory, LampPower, LampLine, LampPaper, Count };
+ // Beige: the shell (plastic). Trim: the base under it (dark painted steel). KeyLight/KeyCap: a letter key and the darker cap on it.
+ // KeyDark: a function key (grey).
+ enum class EMat : uint8 { Beige, Trim, Dark, KeyDark, KeyLight, KeyRed, Metal, Hood, Paper, Cable, Ivory, LampPower, LampLine, LampPaper, KeyCap, Rubber, Count };
  struct FPart
  {
   const TCHAR* Name = TEXT("");
@@ -61,7 +78,7 @@ namespace S47TelexMachine
   bool bWire = false;                  // the cable and the jack: outside the machine's own box
   FBox Bounds() const;                 // its axis-aligned box
  };
- constexpr double CabinetTop = .72, Wide = .64, Front = -.27, Back = .235, Top = .98, KeyTilt = .21;
+ constexpr double CabinetTop = .72, Wide = .64, Front = -.27, Back = .235, Top = .98, KeyTilt = .28;
  // The old machine's own box (the cabinet 72 cm wide and 50 cm deep, the keyboard slab's front, the old sheet's top), from the
  // export's own measure of the thing (manifest items "telex": x -.36...36, y 0..1.277, z -.343...25).
  constexpr double OldHalfWide = .36, OldFront = -.343, OldBack = .25, OldTop = 1.277;
@@ -71,6 +88,9 @@ namespace S47TelexMachine
   FBox Body = FBox(ForceInit);         // every part but the cable and the jack
   int32 Keys = 0;
   bool bJack = false;
+  // TELEX-R2-20261125: the most the housing behind the keyboard rises over the top row's keys, as a slope from a key's top to the
+  // housing's front top edge (rise over run): what could stand between the keys and the room's light
+  double KeyShade = 0;
  };
  // WallZ: the wall's face behind the machine (0 or less: not found, the cable drops to the floor and there is no jack).
  SIGNAL47_API FLayout Layout(double WallZ);
