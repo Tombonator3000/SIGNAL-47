@@ -38,6 +38,8 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "S47PlaylogFixes.h"
+#include "S47SkyVisitors.h"
+#include "S47Taken.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FirstDay,Log,All);
 
@@ -422,6 +424,15 @@ void FS47Happenings::StepFirstDay()
  {
   const bool bAtSaro=M->Web->Area()==TEXT("saro")&&M->Web->IsLoaded()&&M->Web->DishCount()>0;
   if(Hour>=FirstTurnHour&&(!bAtSaro||bJumped))FirstDay.bMissed=true;
+  // SELF-TURN-SIGN-20261124 (s47.array.SelfTurnSign): away from SARO at the turn's hour (on the road, in the truck), the light that answers
+  // it is seen low in the sky on its bearing all the same; the dishes are found turned when he is back, as before. At SARO the live turn
+  // starts it (TurnFirstArray). Far off (an interior with no sky), the next morning's strip and Dale keep it.
+  if(!bAtSaro&&!BigOwns(1)&&S47SelfTurnSign::Due(S47SelfTurnSign::On(),Hour,FirstTurnHour,FirstDay.bSignDone,bJumped,bBusy))
+  {
+   FirstDay.bSignDone=true;
+   const double SignAz=FirstBearing();
+   if(SignAz>=0&&M->SkyVisitors)M->SkyVisitors->StartSelfTurnSign(SignAz,4.,F->Taken&&F->Taken->Indoors());
+  }
   const EFirstTurn Fate=BigOwns(1)?EFirstTurn::Never:FirstTurnFate(Hour,bAtSaro,F->HasPowerForReactiveLight(),FirstDay.bMissed,bBusy);
   if(Fate==EFirstTurn::Never){FirstDay.Done.Add(TEXT("array_turn"));UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: the array's turn was never looked at by the evening after"));}
   else if(Fate!=EFirstTurn::Wait)TurnFirstArray(Fate==EFirstTurn::Found);
@@ -576,6 +587,14 @@ void FS47Happenings::TurnFirstArray(bool bFound)
    }
   }
   if(M->Audio&&!FirstDay.bMotors&&!(bFh&&bIn)){M->Audio->StartMotors(TEXT("firstDay"));FirstDay.bMotors=true;FirstDay.MotorsAt=Paced;}
+  // SELF-TURN-SIGN-20261124 (s47.array.SelfTurnSign): the dishes turn in sight (PointDish above, all together at 3.5 degrees a second: the
+  // array sound's slew and thunk follow them, FS47FreeformWorld::StepArraySound, which hears any dish moving), and a light answers low in
+  // the sky on the same bearing; indoors the windows show it and the wall carries its boom. Once.
+  if(S47SelfTurnSign::On()&&!FirstDay.bSignDone)
+  {
+   FirstDay.bSignDone=true;
+   if(M->SkyVisitors)M->SkyVisitors->StartSelfTurnSign(Az,El,bIn);
+  }
   // Dale's set breaks up while they move; then the printer, one line by itself.
   FS47TvProgramme::JamFor(.6,9.);
   if(M->Audio){FS47Sound P;P.At=FVector(-4,1,2);P.Gain=.3f;P.When=6.f;const FS47Play Line=M->Audio->Sfx(TEXT("printer"),P);if(Line&&M->Audio->Ctx.IsValid())Line.Src->Stop(M->Audio->Ctx->CurrentTime()+8.5);}

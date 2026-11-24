@@ -26,7 +26,7 @@ S47Binder::FSource FS47FreeformSession::BinderSource() const
   S47Binder::FJobIn JobIn;JobIn.Id=J.Id;JobIn.Source=RunList.IsValidIndex(J.Source)?FString(RunList[J.Source].Source):FString(TEXT("SOURCE"));
   JobIn.Day=J.Day;JobIn.bFiled=J.Stage==EJobStage::Filed;JobIn.bPacket=J.Stage==EJobStage::Packet;JobIn.bControl=J.bControl;JobIn.bAnomaly=J.bAnomaly;
   JobIn.ControlAt=J.ControlAt;JobIn.MarkStart=J.MarkStart;JobIn.MarkEnd=J.MarkEnd;JobIn.Original=J.OriginalPage;
-  JobIn.Paid=J.bPaid?J.PaidAmount:-1;JobIn.Scheduled=J.bGenerated?J.Card.SuggestedClock:-1.;
+  JobIn.Paid=J.bPaid?J.PaidAmount:-1;JobIn.Scheduled=J.bGenerated?(J.CaseTest<0?FS47FreeformJobs::ShownSuggested(J.Card):J.Card.SuggestedClock):-1.; // DAY-WORK-20261124
   if(const FBinderStamp* Stamp=BinderFiled.Find(J.Id)){JobIn.FiledDay=Stamp->Day;JobIn.FiledClock=Stamp->Clock;}
   if(J.CaseTest>=0&&J.CaseTest<FS47FreeformCases::TestCount&&J.CaseLine>=0&&J.CaseLine<FS47FreeformCases::CaseCount)
   {
