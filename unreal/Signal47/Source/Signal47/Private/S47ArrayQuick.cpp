@@ -35,7 +35,35 @@
 namespace S47ArrayQuickLocal
 {
  FString AqUnitItem(const FS47ArrayWear::FBranch& B,int32 Index){for(const auto& N:B.Needs){if(Index<N.Count)return N.Item;Index-=N.Count;}return FString();}
- constexpr double AqHumGain=.2,AqSlewGain=.22,AqSlewReach=70,AqClunkReach=50;
+ // ARRAY-SOUND4-20261124 (Tom, 0.9.201: "I do not hear the arrays moving"): the slew was 0.22 of a 60-500 Hz drone falling from 6 m
+ // (within 70 m): at a dish under the idling truck and the pedestals' own hum, and from the control room (the nearest dish 40 m off)
+ // 0.04 of it behind a 550 Hz low-pass. Now 0.6 falling from 8 m within 150 m (at 5 m about the standby generator at 5 m and
+ // brighter with the whine; at 20 m 0.24), indoors never under AqIndoorSlew of its rank (the rumble through the wall).
+ constexpr double AqHumGain=.2,AqSlewGain=.6,AqSlewRef=8,AqSlewFar=200,AqSlewReach=150,AqClunkReach=120;
+ constexpr double AqIndoorSlew=.25,AqWhineGain=.3,AqWhineRate=2.3,AqDriveGain=.5,AqIndoorDrive=.2;
+ // the brakes' THUNK as the last dish reaches its target: at the three nearest of those that turned (1, 0.6, 0.4), after a turn of
+ // at least AqRunLeast seconds (the tracking's small corrections make none); indoors a thump through the wall
+ constexpr double AqThunkGain=1.8,AqThunkRef=10,AqThunkReach=200,AqIndoorThunk=.8,AqRunLeast=1.2,AqLogGap=3;
+ // what a voice of gain 1 comes to at Dist metres through its panner (the inverse law at roll-off 1, FS47PannerNode::DistanceGain)
+ double AqFall(double Dist,double Ref){return Ref/FMath::Max(Dist,Ref);}
+ // a voice's gain so that from indoors (Interior 0..1) it is heard at no less than Floor, whatever its distance
+ double AqLift(double Gain,double Dist,double Ref,double Interior,double Floor)
+ {
+  const double Heard=Gain*AqFall(Dist,Ref),Least=FMath::Clamp(Interior,0.,1.)*Floor;
+  return Heard>=Least||Heard<=1e-6?Gain:Gain*Least/Heard;
+ }
+ // The THUNK into Dest (a chain placed at the dish): the made clip (night/arraythunk, Scripts/make-array-sounds.py), else layered from
+ // what there is: the steel door's slam an octave down, a soft thud near two octaves down under it, a second knock. False: layered.
+ bool AqThunk(US47Audio* Au,const TSharedPtr<FS47AudioNode>& Dest,double Gain)
+ {
+  if(!Au||!Dest.IsValid()||Gain<=0)return true;
+  const FString Made=Au->Recorded(TEXT("arraythunk"),FString());
+  if(!Made.IsEmpty()){FS47Sound O;O.Gain=float(Gain);O.Rate=FMath::FRandRange(.95f,1.03f);O.DestNode=Dest;Au->Sfx(Made,O);return true;}
+  FS47Sound Door;Door.Gain=float(.25*Gain);Door.Rate=.5f;Door.DestNode=Dest;Au->Sfx(TEXT("doorMetal"),Door);
+  FS47Sound Thud;Thud.Gain=float(.3*Gain);Thud.Rate=.3f;Thud.DestNode=Dest;Au->Sfx(TEXT("thudSoft"),Thud);
+  FS47Sound Knock;Knock.Gain=float(.16*Gain);Knock.Rate=.45f;Knock.When=.11f;Knock.DestNode=Dest;Au->Sfx(TEXT("thudSoft"),Knock);
+  return false;
+ }
  const TCHAR* const AqHumKeys[3]={TEXT("arrayHum0"),TEXT("arrayHum1"),TEXT("arrayHum2")};
  const TCHAR* const AqSlewKeys[12]={TEXT("arraySlew0"),TEXT("arraySlew1"),TEXT("arraySlew2"),TEXT("arraySlew3"),TEXT("arraySlew4"),TEXT("arraySlew5"),TEXT("arraySlew6"),TEXT("arraySlew7"),TEXT("arraySlew8"),TEXT("arraySlew9"),TEXT("arraySlew10"),TEXT("arraySlew11")};
 }
@@ -364,7 +392,7 @@ TSharedPtr<FS47AudioNode> FS47FreeformWorld::WallChain(const FVector& At,double 
  if(!OutPan){TSharedPtr<FS47PannerNode> P=Pan;A->Ctx->SetTimeout(9.,[P]{P->Disconnect();});} // a one-shot's chain goes when it has played
  return Lp;
 }
-bool FS47FreeformWorld::ArrayVoiceTo(FArrayVoice& V,const FString& Key,const FString& Name,int32 Dish,const FVector& At,double Level,double Dt,double Ref,double Roll,double Far,bool bWalls,double Delay)
+bool FS47FreeformWorld::ArrayVoiceTo(FArrayVoice& V,const FString& Key,const FString& Name,int32 Dish,const FVector& At,double Level,double Dt,double Ref,double Roll,double Far,bool bWalls,double Delay,double RateMul)
 {
  US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
  if(!A||!A->Ctx.IsValid()||Name.IsEmpty())return false;
@@ -384,9 +412,14 @@ bool FS47FreeformWorld::ArrayVoiceTo(FArrayVoice& V,const FString& Key,const FSt
    Dest=Pan;
   }
   if(!Dest.IsValid())return false;
-  FS47Sound O;O.Gain=0;O.bLoop=true;O.DestNode=Dest;O.Rate=.97f+.006f*float((Dish*37)%10);O.From=FMath::FRandRange(0.f,6.f);
+  FS47Sound O;O.Gain=0;O.bLoop=true;O.DestNode=Dest;O.Rate=float(RateMul)*(.97f+.006f*float((Dish*37)%10));O.From=FMath::FRandRange(0.f,6.f);
   const FS47Play P=A->LoopSfx(Key,Name,O);
-  if(!P.IsValid()){FS47AudioContext::FBatch B(*A->Ctx);Pan->Disconnect();return false;}
+  if(!P.IsValid())
+  {
+   // ARRAY-SOUND4: said once: a voice that cannot be made (no recording of that name loaded) is silent
+   if(!(ArrayMissingSaid&1)){ArrayMissingSaid|=1;UE_LOG(LogTemp,Warning,TEXT("S47: array sound: voice %s could not start: sound id %s is not loaded (Content/Audio/Raw/index.json, or Audio/Raw/night for a night: name); it stays silent"),*Key,*Name);}
+   FS47AudioContext::FBatch B(*A->Ctx);Pan->Disconnect();return false;
+  }
   V.Pan=Pan;V.Wall=Wall;V.Lp=Lp;V.Gain=P.Gain;V.Src=P.Src;V.Dish=Dish;V.Level=0;V.Quiet=1;V.Interior=Inside;
  }
  double To=Level;
@@ -394,7 +427,7 @@ bool FS47FreeformWorld::ArrayVoiceTo(FArrayVoice& V,const FString& Key,const FSt
  {
   // another dish: down to nothing where it is, then moved there and up again (no jump in the air), at its own rate
   To=0;
-  if(V.Quiet>.35&&Dish>=0){FS47AudioContext::FBatch B(*A->Ctx);V.Pan->SetPosition(At.X,At.Y,At.Z);V.Src->PlaybackRate.SetValue(.97+.006*double((Dish*37)%10));V.Dish=Dish;To=Level;}
+  if(V.Quiet>.35&&Dish>=0){FS47AudioContext::FBatch B(*A->Ctx);V.Pan->SetPosition(At.X,At.Y,At.Z);V.Src->PlaybackRate.SetValue(RateMul*(.97+.006*double((Dish*37)%10)));V.Dish=Dish;To=Level;}
  }
  if(FMath::Abs(To-V.Level)>.004||(To<=0&&V.Level>0))
  {
@@ -421,6 +454,7 @@ void FS47FreeformWorld::StopArrayVoices(float Fade)
  for(int32 K=0;K<3;++K)StopVoice(HumVoice[K],AqHumKeys[K]);
  for(int32 K=0;K<12;++K)StopVoice(SlewVoice[K],AqSlewKeys[K]);
  StopVoice(WindVoice,TEXT("arrayMeshWind"));
+ StopVoice(WhineVoice,TEXT("arrayWhine"));
  ArrayCues.Reset();
 }
 void FS47FreeformWorld::ArrayBackSound(const TArray<FString>& Dishes)
@@ -436,8 +470,20 @@ void FS47FreeformWorld::StepArraySound(double Dt)
 {
  US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
  const bool bOn=S47ArrayWork::Sound()&&bActive&&A&&A->Ctx.IsValid()&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==TEXT("saro")&&M->Player&&M->Freeform;
- if(!bOn){StopArrayVoices(.4f);DishWasMoving.Reset();return;}
+ if(!bOn){StopArrayVoices(.4f);DishWasMoving.Reset();RunMoved.Reset();MovingWas=0;RunFor=0;bRunSaid=false;return;}
  ArraySoundT+=Dt;
+ // ARRAY-SOUND4: said once a session at SARO: what the array has to sound with (a missing id is a warning: that sound is silent)
+ if(!bArraySoundSaid)
+ {
+  bArraySoundSaid=true;
+  for(const TCHAR* Id:{TEXT("obsArraySlew"),TEXT("obsArrayDrive"),TEXT("thudSoft"),TEXT("doorMetal")})
+   if(!A->Buf.Contains(FString(Id)))UE_LOG(LogTemp,Warning,TEXT("S47: array sound: sound id %s is not loaded (Content/Audio/Raw/index.json and its file under sfx/); what it plays stays silent"),Id);
+  UE_LOG(LogTemp,Display,TEXT("S47: array sound: on at SARO: %d dishes, the %d nearest turning heard within %.0f m, slew gain %.2f from %.0f m, level %.2f, indoor gain %.2f; made clips: hum %s, whine %s, thunk %s"),
+   M->Web->DishCount(),S47ArrayWork::SoundDishes(),AqSlewReach,AqSlewGain,AqSlewRef,S47ArrayWork::SoundLevel(),S47ArrayWork::SoundIndoorGain(),
+   FS47Ambience::NightClip(TEXT("arrayhum")).IsValid()?TEXT("yes"):TEXT("no (hum0)"),FS47Ambience::NightClip(TEXT("arraywhine")).IsValid()?TEXT("yes"):TEXT("no (the slew pitched up)"),FS47Ambience::NightClip(TEXT("arraythunk")).IsValid()?TEXT("yes"):TEXT("no (layered from doorMetal and thudSoft)"));
+ }
+ const FVector Ear=S47Three::ToThree(M->Player->EyeUE());
+ const double Lv=S47ArrayWork::SoundLevel();
  const int32 N=M->Web->DishCount();
  if(PedestalAt.Num()!=N){PedestalAt.Init(FVector::ZeroVector,N);HumWas.Init(0.,N);}
  const FVector2D Me(M->Player->Pos.X,M->Player->Pos.Z);
@@ -497,7 +543,20 @@ void FS47FreeformWorld::StepArraySound(double Dt)
   {
    const int32 I=V<Count?Take[V]:-1;const int32 Rank=I>=0?Heard.IndexOfByKey(I):-1;
    if(I<0&&!SlewVoice[V].Src.IsValid())continue;
-   ArrayVoiceTo(SlewVoice[V],AqSlewKeys[V],TEXT("obsArraySlew"),I,I>=0?FVector(M->Web->DishX(I),3.,M->Web->DishZ(I)):FVector::ZeroVector,I>=0?AqSlewGain*S47ArrayWork::SlewWeight(Rank,Count):0.,Dt,6.,1.,80.,true,I>=0?Delay(I):0.);
+   const FVector Top=I>=0?FVector(M->Web->DishX(I),3.,M->Web->DishZ(I)):FVector::ZeroVector;
+   const double Weight=I>=0?S47ArrayWork::SlewWeight(Rank,Count):0.;
+   // (ARRAY-SOUND4: indoors never under AqIndoorSlew of its rank, whatever the distance)
+   ArrayVoiceTo(SlewVoice[V],AqSlewKeys[V],TEXT("obsArraySlew"),I,Top,I>=0?AqLift(Lv*AqSlewGain*Weight,FVector::Dist(Ear,Top),AqSlewRef,Inside,Lv*AqIndoorSlew*Weight):0.,Dt,AqSlewRef,1.,AqSlewFar,true,I>=0?Delay(I):0.);
+  }
+  // ARRAY-SOUND4: the drive's whine on top, at the nearest dish that turns: the made clip (night/arraywhine), else the slew pitched up
+  {
+   const int32 Near=Heard.Num()?Heard[0]:-1;
+   if(Near>=0||WhineVoice.Src.IsValid())
+   {
+    const bool bMade=FS47Ambience::NightClip(TEXT("arraywhine")).IsValid();
+    const FString Whine=!bMade?FString(TEXT("obsArraySlew")):WhineVoice.Src.IsValid()?FString(TEXT("night:arraywhine")):A->Recorded(TEXT("arraywhine"),FString());
+    ArrayVoiceTo(WhineVoice,TEXT("arrayWhine"),Whine,Near,Near>=0?FVector(M->Web->DishX(Near),3.,M->Web->DishZ(Near)):FVector::ZeroVector,Near>=0?Lv*AqWhineGain:0.,Dt,AqSlewRef,1.,AqSlewFar,true,Near>=0?Delay(Near):0.,bMade?1.:AqWhineRate);
+   }
   }
   if(DishWasMoving.Num()!=N){DishWasMoving.Init(0,N);for(int32 I=0;I<N;++I)DishWasMoving[I]=M->Web->DishMoving(I)?1:0;}
   else
@@ -507,6 +566,56 @@ void FS47FreeformWorld::StepArraySound(double Dt)
    for(const int32 I:S47ArrayWork::SlewPick(Started,Count,AqClunkReach)){FArrayCue Q;Q.At=ArraySoundT+Delay(I);Q.Dish=I;Q.Kind=0;ArrayCues.Add(Q);}
    for(const int32 I:S47ArrayWork::SlewPick(Stopped,Count,AqClunkReach)){FArrayCue Q;Q.At=ArraySoundT+.5*Delay(I);Q.Dish=I;Q.Kind=1;ArrayCues.Add(Q);}
   }
+  // ARRAY-SOUND4: the array as a whole. As the first dish starts: a line in the log (at most one every AqLogGap seconds). As the last
+  // one reaches its target after a turn of AqRunLeast seconds or more: the brakes' THUNK at the three nearest that turned, and a line.
+  {
+   int32 Moving=0;for(int32 I=0;I<N;++I)Moving+=M->Web->DishMoving(I)?1:0;
+   if(RunMoved.Num()!=N)RunMoved.Init(0,N);
+   const bool bStart=Moving>0&&MovingWas==0,bStop=Moving==0&&MovingWas>0;
+   if(bStart){RunFor=0;bRunSaid=false;for(uint8& Was:RunMoved)Was=0;}
+   for(int32 I=0;I<N;++I)if(M->Web->DishMoving(I))RunMoved[I]=1;
+   if(Moving>0)RunFor+=Dt;
+   ArrayLogIn=FMath::Max(0.,ArrayLogIn-Dt);
+   const TCHAR* Wall=Inside>.5?TEXT("indoors"):Inside>.02?TEXT("in a doorway"):TEXT("outdoors");
+   if(bStart&&ArrayLogIn<=0)
+   {
+    ArrayLogIn=AqLogGap;bRunSaid=true;
+    int32 Voices=0;for(int32 V=0;V<12;++V)Voices+=SlewVoice[V].Src.IsValid()&&SlewVoice[V].Dish>=0&&SlewVoice[V].Level>0?1:0;
+    int32 Any=-1;double AnyD=1e9;for(int32 I=0;I<N;++I)if(Turning[I]>=0&&Turning[I]<AnyD){AnyD=Turning[I];Any=I;}
+    if(Heard.Num())
+    {
+     const int32 Near=Heard[0];const FVector Top(M->Web->DishX(Near),3.,M->Web->DishZ(Near));const double Away=FVector::Dist(Ear,Top);
+     const double Gain=AqLift(Lv*AqSlewGain*S47ArrayWork::SlewWeight(0,Count),Away,AqSlewRef,Inside,Lv*AqIndoorSlew*S47ArrayWork::SlewWeight(0,Count));
+     UE_LOG(LogTemp,Display,TEXT("S47: array sound: START: %d dishes turning, %d heard, %d slew voices started%s; nearest %s at %.1f m: gain %.2f, heard %.3f, whine %.2f; %s (interior %.2f, wall gain %.2f, low-pass %.0f Hz); power %s; level %.2f"),
+      Moving,Heard.Num(),Voices,WhineVoice.Src.IsValid()?TEXT(" and the whine"):TEXT(", no whine"),*M->Web->DishId(Near),Away,Gain,Gain*AqFall(Away,AqSlewRef)*S47ArrayWork::WallGain(Inside),Lv*AqWhineGain*AqFall(Away,AqSlewRef),
+      Wall,Inside,S47ArrayWork::WallGain(Inside),S47ArrayWork::WallCut(Inside),bPower?TEXT("on"):TEXT("off"),Lv);
+    }
+    else UE_LOG(LogTemp,Display,TEXT("S47: array sound: START: %d dishes turning, none heard: the nearest, %s, is %.0f m off (reach %.0f m, s47.array.SoundDishes %d); %s (interior %.2f); level %.2f"),
+     Moving,Any>=0?*M->Web->DishId(Any):TEXT("-"),Any>=0?AnyD:0.,AqSlewReach,Count,Wall,Inside,Lv);
+   }
+   if(bStop)
+   {
+    TArray<double> Ran;Ran.Init(-1.,N);int32 Settled=0;
+    for(int32 I=0;I<N;++I)if(RunMoved[I]){++Settled;Ran[I]=FVector2D::Distance(Me,FVector2D(M->Web->DishX(I),M->Web->DishZ(I)));}
+    const bool bThunk=RunFor>=AqRunLeast&&Lv>0;
+    const TArray<int32> At=bThunk?S47ArrayWork::SlewPick(Ran,FMath::Min(3,Count),AqThunkReach):TArray<int32>();
+    for(int32 K=0;K<At.Num();++K){FArrayCue Q;Q.At=ArraySoundT+.05+.11*K;Q.Dish=At[K];Q.Kind=uint8(3+K);ArrayCues.Add(Q);}
+    if(bRunSaid||bThunk)
+    {
+     if(At.Num())
+     {
+      const FVector Low=Where(At[0])+FVector(0,.8,0);const double Away=FVector::Dist(Ear,Low);
+      const double Gain=AqLift(Lv*AqThunkGain,Away,AqThunkRef,Inside,Lv*AqIndoorThunk);
+      UE_LOG(LogTemp,Display,TEXT("S47: array sound: STOP after %.1f s: %d dishes settled; THUNK at %d of them (%s clip), nearest %s at %.1f m: gain %.2f, heard %.3f; %s (interior %.2f)"),
+       RunFor,Settled,At.Num(),FS47Ambience::NightClip(TEXT("arraythunk")).IsValid()?TEXT("made"):TEXT("layered"),*M->Web->DishId(At[0]),Away,Gain,Gain*AqFall(Away,AqThunkRef)*S47ArrayWork::WallGain(Inside),Wall,Inside);
+     }
+     else UE_LOG(LogTemp,Display,TEXT("S47: array sound: STOP after %.1f s: %d dishes settled; no thunk (%s); %s (interior %.2f)"),
+      RunFor,Settled,!bThunk?TEXT("a turn under 1.2 s, or level 0"):TEXT("none within reach, or s47.array.SoundDishes 0"),Wall,Inside);
+    }
+    for(uint8& Was:RunMoved)Was=0;
+   }
+   MovingWas=Moving;
+  }
  }
  // the cues that are due: the drive's contactor pulling in (and its start), the brake falling as it stops, a dish back in service
  for(int32 C=ArrayCues.Num()-1;C>=0;--C)
@@ -515,8 +624,15 @@ void FS47FreeformWorld::StepArraySound(double Dt)
   ArrayCues.RemoveAtSwap(C);
   if(Q.Dish<0||Q.Dish>=N||Q.At-ArraySoundT>=2.)continue;
   const FVector P=Where(Q.Dish)+FVector(0,.8,0);
-  A->Contactor(P,float((Q.Kind==1?.3:.4)*(1.-.25*Inside))); // (a thump: it comes through the walls as it is, a little less)
-  if(Q.Kind==0){FS47Sound O;O.Gain=.3f;O.Rate=FMath::FRandRange(.94f,1.06f);O.When=.08f;O.DestNode=WallChain(P,6.,1.,80.,Inside,nullptr,nullptr,nullptr);if(O.DestNode.IsValid())A->Sfx(TEXT("obsArrayDrive"),O);}
+  A->Contactor(P,float((Q.Kind>=3?.6:Q.Kind==1?.3:.4)*(1.-.25*Inside))); // (a thump: it comes through the walls as it is, a little less)
+  if(Q.Kind==0){FS47Sound O;O.Gain=float(AqLift(Lv*AqDriveGain,FVector::Dist(Ear,P),AqSlewRef,Inside,Lv*AqIndoorDrive));O.Rate=FMath::FRandRange(.94f,1.06f);O.When=.08f;O.DestNode=WallChain(P,AqSlewRef,1.,AqSlewFar,Inside,nullptr,nullptr,nullptr);if(O.DestNode.IsValid())A->Sfx(TEXT("obsArrayDrive"),O);}
+  if(Q.Kind>=3)
+  {
+   // ARRAY-SOUND4: the brake falling in (the nearest full, the next 0.6, the third 0.4); indoors a thump through the wall
+   const double Weight=Q.Kind==3?1.:Q.Kind==4?.6:.4;
+   if(!AqThunk(A,WallChain(P,AqThunkRef,1.,AqSlewFar,Inside,nullptr,nullptr,nullptr),AqLift(Lv*AqThunkGain*Weight,FVector::Dist(Ear,P),AqThunkRef,Inside,Lv*AqIndoorThunk*Weight))&&!(ArrayFallbackSaid&8))
+   {ArrayFallbackSaid|=8;UE_LOG(LogTemp,Display,TEXT("S47: array sound: no arraythunk in Audio/Raw/night (Scripts/make-array-sounds.py --make --stage); the brake's thunk is layered from doorMetal and thudSoft"));}
+  }
   if(Q.Kind==2){FS47Sound O;O.Gain=.7f;O.When=.12f;O.DestNode=WallChain(P,4.,1.,60.,Inside,nullptr,nullptr,nullptr);if(O.DestNode.IsValid())A->Sfx(S47ArrayMini::Synth(A,TEXT("clack")),O);}
  }
  // ARRAY-SOUND3: the burnt relay chattering now and then, two seconds of it at a time
@@ -570,13 +686,23 @@ namespace S47ArrayQuickLocal
  // a dish turning from Start for Len seconds: its contactor and drive start, the slew at its rank's level, the contactor as it stops
  void AqTurn(US47Audio* Au,const FVector& At,int32 Rank,int32 Count,int32 Dish,double Start,double Len,double Interior)
  {
-  FS47Sound D;D.Gain=.3f;D.Rate=1.f;D.When=float(Start+.08);D.DestNode=AqChain(Au,At,6.,1.,80.,Interior);Au->Sfx(TEXT("obsArrayDrive"),D);
-  FS47Sound O;O.Gain=0;O.bLoop=true;O.Rate=.97f+.006f*float((Dish*37)%10);O.From=float(Dish%5);O.DestNode=AqChain(Au,At,6.,1.,80.,Interior);
+  // (the listener at the origin, its ear at the ground: the distance is At's length)
+  const double Lv=S47ArrayWork::SoundLevel(),Away=At.Size(),Weight=S47ArrayWork::SlewWeight(Rank,Count);
+  FS47Sound D;D.Gain=float(AqLift(Lv*AqDriveGain,Away,AqSlewRef,Interior,Lv*AqIndoorDrive));D.Rate=1.f;D.When=float(Start+.08);D.DestNode=AqChain(Au,At,AqSlewRef,1.,AqSlewFar,Interior);Au->Sfx(TEXT("obsArrayDrive"),D);
+  FS47Sound O;O.Gain=0;O.bLoop=true;O.Rate=.97f+.006f*float((Dish*37)%10);O.From=float(Dish%5);O.DestNode=AqChain(Au,At,AqSlewRef,1.,AqSlewFar,Interior);
   const FS47Play P=Au->Sfx(TEXT("obsArraySlew"),O);
   if(P.IsValid())
   {
-   FS47AudioContext::FBatch B(*Au->Ctx);const double T=Au->Ctx->CurrentTime();const double G=AqSlewGain*S47ArrayWork::SlewWeight(Rank,Count);
+   FS47AudioContext::FBatch B(*Au->Ctx);const double T=Au->Ctx->CurrentTime();const double G=AqLift(Lv*AqSlewGain*Weight,Away,AqSlewRef,Interior,Lv*AqIndoorSlew*Weight);
    P.Gain->Gain.SetTargetAtTime(G,T+Start,.12);P.Gain->Gain.SetTargetAtTime(0,T+Start+Len,.12);P.Src->Stop(T+Start+Len+1.5);
+  }
+  // ARRAY-SOUND4: the whine on top at the nearest (rank 0), the made clip or the slew pitched up, as StepArraySound
+  if(Rank==0)
+  {
+   const FString Made=Au->Recorded(TEXT("arraywhine"),FString());
+   FS47Sound W;W.Gain=0;W.bLoop=true;W.Rate=float((Made.IsEmpty()?AqWhineRate:1.)*(.97+.006*double((Dish*37)%10)));W.DestNode=AqChain(Au,At,AqSlewRef,1.,AqSlewFar,Interior);
+   const FS47Play H=Au->Sfx(Made.IsEmpty()?FString(TEXT("obsArraySlew")):Made,W);
+   if(H.IsValid()){FS47AudioContext::FBatch B(*Au->Ctx);const double T=Au->Ctx->CurrentTime();H.Gain->Gain.SetTargetAtTime(Lv*AqWhineGain,T+Start,.12);H.Gain->Gain.SetTargetAtTime(0,T+Start+Len,.12);H.Src->Stop(T+Start+Len+1.5);}
   }
  }
 }
@@ -629,6 +755,12 @@ void S47SoundExport::ArraySoundClips(const US47Audio& Live,TArray<FClip>& Out)
   for(int32 K=0;K<6;++K){const FVector At(Dist[K]*FMath::Sin(Side[K]),3.8,-Dist[K]*FMath::Cos(Side[K]));Au->Contactor(At,float(.4*(1.-.25*Interior)));R.Go(S47ArrayWork::StartDelay(Dist[K])-(K?S47ArrayWork::StartDelay(Dist[K-1]):0.));}
   R.Go(7.-S47ArrayWork::StartDelay(Dist[5]));
   for(int32 K=0;K<6;++K){const FVector At(Dist[K]*FMath::Sin(Side[K]),3.8,-Dist[K]*FMath::Cos(Side[K]));Au->Contactor(At,float(.3*(1.-.25*Interior)));R.Go(.06);}
+  // ARRAY-SOUND4: the last one there: the brakes' THUNK at the three nearest (1, 0.6, 0.4), as StepArraySound
+  for(int32 K=0;K<3;++K)
+  {
+   const FVector At(Dist[K]*FMath::Sin(Side[K]),1.,-Dist[K]*FMath::Cos(Side[K]));const double Weight=K==0?1.:K==1?.6:.4,Lv=S47ArrayWork::SoundLevel();
+   Au->Contactor(At,float(.6*(1.-.25*Interior)));AqThunk(Au,AqChain(Au,At,AqThunkRef,1.,AqSlewFar,Interior),AqLift(Lv*AqThunkGain*Weight,At.Size(),AqThunkRef,Interior,Lv*AqIndoorThunk*Weight));R.Go(.11);
+  }
   if(bIn)Au->StopMotors(TEXT("export"));
   R.Go(2.);
   Out.Add({bIn?TEXT("array_turn_control_room"):TEXT("array_turn_outdoor_20m"),bIn
@@ -643,7 +775,8 @@ void S47SoundExport::ArraySoundClips(const US47Audio& Live,TArray<FClip>& Out)
    const FVector At(1.5,3.,-2.6),Low(1.5,1.2,-2.6);
    Au->Contactor(Low,.4f);AqTurn(Au,At,0,1,5,0.,2.3,0.);R.Go(2.4);
    Au->Contactor(Low,.3f);R.Go(.5);Au->Contactor(Low,.4f);AqTurn(Au,At,0,1,5,0.,2.3,0.);R.Go(2.4);
-   Au->Contactor(Low,.3f);R.Go(.6);
+   Au->Contactor(Low,.3f);R.Go(.05);
+   Au->Contactor(Low,.6f);AqThunk(Au,AqChain(Au,Low,AqThunkRef,1.,AqSlewFar,0.),S47ArrayWork::SoundLevel()*AqThunkGain);R.Go(.9); // ARRAY-SOUND4: the brake's THUNK as it settles
    Au->Contactor(Low,.4f);{FS47Sound O;O.Gain=.7f;O.When=.12f;O.DestNode=AqChain(Au,Low,4.,1.,60.,0.);Au->Sfx(S47ArrayMini::Synth(Au,TEXT("clack")),O);}
    R.Go(1.5);
    Out.Add({TEXT("array_repair_test_turn"),TEXT("ARRAY-SOUND2: a repaired dish's movement test from 3 m: the contactor, the drive and the slew five degrees out (2.3 s), the stop, the same back, then its report back in service (the contactor and the relay's clack)."),MoveTemp(R.Pcm)});

@@ -11,6 +11,11 @@ sample: the licence is ours). Pure Python (wave, math, random), no numpy. Mono, 
                             little cooling-fan air with its blade flutter, a faint servo/gearbox whine
   arraychatter0..2.wav      one-shots: a burnt drive relay failing to hold: an irregular fast clatter of its contacts with the
                             coil's 120 Hz buzz between (SKEWED)
+  arraywhine0.wav           8 s loop (ARRAY-SOUND4): a dish's drive as it turns: the gear train's whine (a mesh tone near 640 Hz
+                            with its harmonics, wavering with the load), the motor's brushes hissing above it, a slow growl
+                            under it (on top of the recorded slew, at the nearest turning dish: heard on any speaker)
+  arraythunk0..1.wav        one-shots (ARRAY-SOUND4): a dish's brake falling in as it reaches its target: a heavy THUNK (the
+                            pedestal's steel knocked low, a sub thump, a short ring), then the contactor dropping out
 
 1986 character: everything through a soft saturation, a tape-ish low-pass near 9 kHz, a high-pass at 40 Hz, a breath of hiss.
 
@@ -257,6 +262,63 @@ def chatter(rng, kind):
     return level(fades(analog(out, rng, 1.8), .002, .04))
 
 
+def whine(rng):
+    L, X = 8.0, 1.5
+    n = int(RATE * L)
+    out = [0.0] * n
+    # the gear mesh: every wobble a whole number of cycles in the loop, the carrier 640 Hz (5120 cycles), so it needs no crossfade
+    for i in range(n):
+        t = i / RATE
+        load = .5 + .5 * math.sin(TAU * 3 * t / L + .6)  # the load coming and going as the dish swings its weight
+        ph = TAU * 640 * t + 5.0 * math.sin(TAU * 2 * t / L) + 1.6 * math.sin(TAU * 7 * t / L + 1.3) + .5 * math.sin(TAU * 11 * t)
+        v = (.50 * math.sin(ph) + .30 * math.sin(2 * ph + .7) + .17 * math.sin(3 * ph + 1.9) + .09 * math.sin(5 * ph + .2)) * (.75 + .25 * load)
+        # the motor's shaft under it: a growl at 80 Hz with its teeth (a pulse train softened)
+        g = math.sin(TAU * 80 * t) + .5 * math.sin(TAU * 160 * t + .9) + .3 * math.sin(TAU * 240 * t + 2.2)
+        v += .22 * math.tanh(1.5 * g) * (.8 + .2 * math.sin(TAU * 13 * t))
+        out[i] = v
+    # the brushes: hiss between 2 and 5 kHz, fluttering at the commutator's rate (crossfaded as noise)
+    m = int(RATE * (L + X))
+    hiss = highpass(lowpass(pink(m, rng), 5200), 1900)
+    hiss = loop_xfade(hiss, X)
+    for i in range(n):
+        t = i / RATE
+        out[i] += hiss[i] * 2.4 * (.7 + .3 * math.sin(TAU * 40 * t))
+    return level(analog_loop(out, rng, 1.5, .001))
+
+
+def thunk(rng, kind):
+    # the brake's shoe falling onto its drum and the pedestal taking the knock: a sub thump sinking, the steel's low modes rung by a
+    # burst, a short higher ring of the housing; 0.14 s later (0.19 s) the contactor dropping out, smaller
+    dur = 1.5
+    n = int(RATE * dur)
+    ex = [0.0] * n
+    hits = ((.012, 1.0), ((.15, .20)[kind], .42), ((.30, .38)[kind], .12))
+    for at, amp in hits:
+        j = int(at * RATE)
+        for d in range(220):
+            if j + d < n:
+                ex[j + d] += amp * (1 - d / 220) ** 2 * rng.uniform(-1, 1)
+    k = (1.0, .92)[kind]
+    # the steel's modes, each rung by every hit and dying at its own rate (the low ones long, the housing's ring short)
+    modes = [(96 * k, .20, 1.0), (148 * k, .17, .85), (236 * k, .13, .65), (410 * k, .09, .40), (890 * k, .05, .20), (1460 * k, .035, .12)]
+    modes = [(hz * rng.uniform(.98, 1.02), tau, g, rng.uniform(0, TAU)) for hz, tau, g in modes]
+    click = highpass(lowpass(ex, 3200), 700)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / RATE
+        v = 0.0
+        for at, amp in hits:
+            if t >= at:
+                u = t - at
+                for hz, tau, g, ph in modes:
+                    v += amp * g * math.sin(TAU * hz * u + ph) * math.exp(-u / tau) * min(1.0, u / .002)
+                # the thump under it: 62 Hz sinking to 40 as it dies (felt more than heard; the knock above carries on small speakers)
+                v += amp * .55 * math.sin(TAU * (40 * u + 22 * .09 * (1 - math.exp(-u / .09)))) * math.exp(-u / .16)
+        out[i] = v + click[i] * 1.6
+    out = fades(out, .001, .25)
+    return level(fades(analog(out, rng, 2.0), .001, .2))
+
+
 def make():
     os.makedirs(OUT, exist_ok=True)
     rng = random.Random(1986)
@@ -265,6 +327,11 @@ def make():
         files['arraycreak%d' % k] = creak(rng, k)
     for k in range(3):
         files['arraychatter%d' % k] = chatter(rng, k)
+    # (ARRAY-SOUND4: made last, from their own seed, so the files above stay the same to the sample)
+    rng4 = random.Random(19861124)
+    files['arraywhine0'] = whine(rng4)
+    for k in range(2):
+        files['arraythunk%d' % k] = thunk(rng4, k)
     for name, x in files.items():
         write(os.path.join(OUT, name + '.wav'), x)
         print('S47: array sound %s: %.2f s' % (name, len(x) / RATE))
