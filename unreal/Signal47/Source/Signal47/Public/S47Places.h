@@ -130,7 +130,17 @@ public:
  // the player has found to where the take leaned (RefX, RefZ road-local; bRef false: from SARO), on the bearings' own ladder (SpreadFor of
  // Branches+Steps), live until noon. Once a day; takes none of the night's pointing-out. The place's title, empty when none was ringed.
  static constexpr const TCHAR* NoteCare=TEXT("care");
- FString CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef);
+ // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): LeanAz, the degrees the take leaned on when its branch was out (DeafFor; negative: not
+ // known). With it and no source to lean on (bRef false), the found place nearest that line (PickOnLine) is ringed first; with no place
+ // found that way, or none found at all, the place of the land nearest that line (else nearest RefX, RefZ) that nobody has looked at yet,
+ // put on the map with a question mark (Hear) as the tally book's are; bOutGuess says so. Off: as before.
+ FString CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef,double LeanAz=-1,bool* bOutGuess=nullptr);
+ // Pure: of Spots (road-local), the one whose bearing from From is nearest Az, within Half degrees (ties: the nearer); INDEX_NONE none.
+ static int32 PickOnLine(const TArray<FVector2D>& Spots,double FromX,double FromZ,double Az,double Half);
+ static constexpr double LineHalf=45.; // a branch's quarter of the sky either side of the line (S47ArrayWork's sectors are 90 degrees)
+ // LOOP-ARRAYPULLS-20261124: the job whose registration leaned toward a branch that was out (AfterRegistered: no bearing), that branch's
+ // id and the degrees; the last one only. Saved ("deaf", optional). True for that job.
+ bool DeafFor(const FString& Job,FString& OutBranch,double& OutAz) const;
  bool NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor);
  bool HasNote(const FString& Why,int32 Day=-1) const;
  // Its NOW row, in plain words (pure).
@@ -379,6 +389,9 @@ private:
  static FString WideKeyOf(const FBearing& B);
  int32 LastFixDay=0;
  int32 MissCount=0; // PHOTO-LOOP-20261122: trips in a row that brought nothing back (saved "misses")
+ // LOOP-ARRAYPULLS-20261124: the last take that leaned toward a branch that was out (DeafFor), and the week of nights the OPS toast for it
+ // was last said (S47LoopLedger::WeekDue). Saved "deaf" and "deafWeek", each only when set; an older save has neither.
+ FString DeafJob,DeafBranch;double DeafAz=0;int32 DeafWeek=0;
  void JudgeTrip(FBearing& B,double Now); // PHOTO-LOOP-20261122: the trip into B's circle is over: a miss or not
  void StepSlips(double Dt); // D45-20261110: the player inside a live slip's circle checks it
  // FIELD-SOURCES-20261114 trinn 2: the feed cable under the printer (built once SARO's room is there), usable while it is loose

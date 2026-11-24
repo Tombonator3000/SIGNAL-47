@@ -88,6 +88,10 @@ public:
  // 0 calm, 1 warnings, 2 sabotage, 3 a visit.
  static int32 TierOf(double Score);
  static double Fall(double Score,double GameSeconds);
+ // LOOP-ATTN-20261124 (s47.loop.WeekAttention, S47WeekCurve.h): the fall at PerDay a game day; and what Night's fall and floor are.
+ static double Fall(double Score,double GameSeconds,double PerDay);
+ static double FallPerDayOn(int32 Night);
+ static double FloorOn(int32 Night);
  // What a held stare adds over Dt, HeldFor seconds into it.
  static double StareGain(double HeldFor,double Dt,bool bCamera);
  // What walking into the same fresh marks adds, the Nth time that night (1: the first, nothing).
@@ -203,7 +207,15 @@ private:
  double Kinds[KindN]={0,0,0,0};
  bool bScary=false;EKind VisitLead=EKind::Num;int32 SignsDone=0;
  void CapKinds(){for(double& K:Kinds)K=FMath::Clamp(K,0.,Value);}
- void FallBy(double GameSeconds){Value=Fall(Value,GameSeconds);for(double& K:Kinds)K=Fall(K,GameSeconds);CapKinds();}
+ // LOOP-ATTN-20261124: the night the fall is at (its week's rate, FallPerDayOn; 0: week 1's), and the night the week's floor was last
+ // said in the log (not saved).
+ int32 FallNight=0,FloorNight=0;
+ void FallBy(double GameSeconds);
+ void StepFloor(int32 Night);
+ // LOOP-ATTN-20261124 (s47.loop.LookedBackOnce): the full "they looked back" line said (saved "lookedBack"), and the week the full or a
+ // short line was last said (saved "lookedBackWeek"); an older save's per-night records say it was (LoudWarn).
+ bool bLookedFull=false;int32 LookedWeek=0;
+ void LoudWarn(int32 Night);
  bool DangerFree() const;
  void StepScarySigns();
  // What has been counted already: anomalous cards recorded, photo claims. Saved, so a Continue does not count them again.

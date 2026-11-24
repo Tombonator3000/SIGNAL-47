@@ -1,14 +1,24 @@
 #include "S47LoopLedger.h"
 #include "HAL/IConsoleManager.h"
+#include "S47ArrayWear.h"
 #include "S47Attention.h"
 #include "S47Dossier.h"
 #include "S47Freeform.h"
+#include "S47NightTiers.h"
 
 // LOOP-LEDGER-20261120: see S47LoopLedger.h. The words and the numbers here; the hooks where the costs and pays already are.
 // (Not the Caliche Ledger, the town's paper: S47Ledger.)
 namespace S47LoopLedgerLocal
 {
  TAutoConsoleVariable<int32> CVarLoopLedger(TEXT("s47.loop.Ledger"),1,TEXT("LOOP-LEDGER-20261120: the player sees what things cost and earned (darkroom, truck wear, one pay slip, the night card's choice, careful takes, hot frames). 1 on, 0 as before."));
+ TAutoConsoleVariable<int32> CVarLookedBackOnce(TEXT("s47.loop.LookedBackOnce"),1,TEXT("LOOP-ATTN-20261124 (proof30: 'THEY LOOKED BACK' came as new on ten nights): the full notebook line once a game (from night 2), later warnings the burst and flicker and at most one short line a week. 0 = the full line every warning night."));
+ TAutoConsoleVariable<int32> CVarArrayPulls(TEXT("s47.loop.ArrayPulls"),1,TEXT("LOOP-ARRAYPULLS-20261124: a take that leaned toward a branch that is out names that branch's fault and parts on its packet, a careful take rings the nearest place on that line with a question mark when none is found there, and the branch-out toast and the slow-receiver thought come once a week. 1 on, 0 as before."));
+ FString PartWords(const FString& Item,int32 Count)
+ {
+  const TCHAR* One=Item==TEXT("fuse")?TEXT("fuse"):Item==TEXT("relay")?TEXT("relay"):Item==TEXT("splice_kit")?TEXT("splice kit"):Item==TEXT("drive_motor")?TEXT("drive motor"):nullptr;
+  if(!One)return FString();
+  return FString::Printf(TEXT("%d %s%s"),FMath::Max(1,Count),One,Count>1?TEXT("s"):TEXT(""));
+ }
  uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  FString CareWho(bool bHandFix,bool bTight)
  {
@@ -87,21 +97,49 @@ int32 S47LoopLedger::VirgoCarrier(int32 Seed,int32 Day,int32 Base)
  const uint32 V=S47LoopLedgerLocal::Mix(uint32(Seed)*0x9E3779B1u^S47LoopLedgerLocal::Mix(uint32(Day)+0x5649524fu));
  return (V&8u)?2:1;
 }
-FString S47LoopLedger::CareSection(bool bHandFix,bool bTight,const FString& PlaceTitle)
+FString S47LoopLedger::CareSection(bool bHandFix,bool bTight,const FString& PlaceTitle,bool bGuess)
 {
  const FString Who=S47LoopLedgerLocal::CareWho(bHandFix,bTight);
  if(Who.IsEmpty())return FString();
  FString T=Who+TEXT("\nNO BEARING COULD BE FIXED TONIGHT, BUT THE CAREFUL WORK IS ON FILE.");
  T+=PlaceTitle.IsEmpty()?FString(TEXT("\nTHERE IS NO PLACE ON YOUR MAP TO RING YET."))
+  :bGuess?FString::Printf(TEXT("\nTHE PLOTTER PENCILLED A RING AND A QUESTION MARK ROUND %s, THE NEAREST PLACE OF THE LAND TO THE LINE THIS TAKE LEANED ON. NOBODY HAS LOOKED THERE YET. GO BEFORE NOON."),*PlaceTitle.ToUpper())
   :FString::Printf(TEXT("\nTHE PLOTTER PENCILLED A RING ROUND %s, THE NEAREST PLACE YOU HAVE FOUND TO WHERE THIS TAKE LEANED. LOOK THERE AGAIN BEFORE NOON."),*PlaceTitle.ToUpper());
  return T;
 }
-FString S47LoopLedger::CareToast(bool bHandFix,bool bTight,const FString& PlaceTitle)
+FString S47LoopLedger::CareToast(bool bHandFix,bool bTight,const FString& PlaceTitle,bool bGuess)
 {
  const FString Who=S47LoopLedgerLocal::CareWho(bHandFix,bTight);
  if(Who.IsEmpty())return FString();
  return PlaceTitle.IsEmpty()?FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but the careful work is on file."),*Who)
+  :bGuess?FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but a ring and a question mark are pencilled round %s on your map."),*Who,*PlaceTitle)
   :FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but a ring is pencilled round %s on your map."),*Who,*PlaceTitle);
+}
+bool S47LoopLedger::ArrayPulls(){return S47LoopLedgerLocal::CVarArrayPulls.GetValueOnAnyThread()!=0;}
+bool S47LoopLedger::WeekDue(bool bOn,int32 Night,int32 SaidWeek){return !bOn||WeekOf(Night)!=SaidWeek;}
+bool S47LoopLedger::DeafToastDue(bool bOn,bool bNamed,int32 Night,int32 SaidWeek){return !(bOn&&bNamed)||WeekDue(true,Night,SaidWeek);}
+FString S47LoopLedger::BranchFault(const FString& BranchId)
+{
+ const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(BranchId);
+ if(!B||!B->Title||!B->Fault||!*B->Fault)return FString();
+ FString Fault=FString(B->Fault).TrimEnd();Fault.RemoveFromEnd(TEXT("."));
+ if(Fault.Len()>1)Fault=Fault.Left(1).ToLower()+Fault.Mid(1);
+ TArray<FString> Parts;for(const auto& Need:B->Needs){const FString P=S47LoopLedgerLocal::PartWords(Need.Item?FString(Need.Item):FString(),Need.Count);if(!P.IsEmpty())Parts.Add(P);}
+ return FString(B->Title)+TEXT(": ")+Fault+(Parts.IsEmpty()?FString():TEXT("; parts ")+FString::Join(Parts,TEXT(", ")));
+}
+FString S47LoopLedger::DeafSection(const FString& BranchId,const FString& Sky)
+{
+ const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(BranchId);const FString Fault=BranchFault(BranchId);
+ if(!B||Fault.IsEmpty())return FString();
+ FString T=FString::Printf(TEXT("NO BEARING / THE TAKE LEANED OFF TOWARD %s, AND NO ANTENNA THAT WAY IS WORKING.\n%s.\nARRAY (LEFT PC) / MAINTENANCE HAS THE WORK ORDER. MENDED, THE %s FIXES BEARINGS THAT WAY"),
+  *(Sky.IsEmpty()?FString(TEXT("ITS SIDE OF THE SKY")):Sky.ToUpper()),*Fault.ToUpper(),B->Title);
+ if(B->Gives&&*B->Gives)T+=TEXT(", AND GIVES ")+FString(B->Gives).ToUpper();
+ return T+TEXT(".");
+}
+FString S47LoopLedger::DeafTail(const FString& BranchId)
+{
+ const FString Fault=BranchFault(BranchId);
+ return Fault.IsEmpty()?FString():FString::Printf(TEXT(" NO BEARING / %s. MAINTENANCE has it; mended, it gives the bearing."),*Fault);
 }
 FString S47LoopLedger::CareRow(const FString& Where)
 {
@@ -114,6 +152,37 @@ FString S47LoopLedger::LookedBackLine()
 FString S47LoopLedger::LookedBackToast()
 {
  return FString::Printf(TEXT("NOTEBOOK / Pencilled: THEY LOOKED BACK. A frame of them now pays $%d more at OPS, and draws them closer."),HotFramePay);
+}
+bool S47LoopLedger::LookedBackOnce(){return S47LoopLedgerLocal::CVarLookedBackOnce.GetValueOnAnyThread()!=0;}
+S47LoopLedger::ELookedBack S47LoopLedger::LookedBackSay(bool bOnce,int32 Night,bool bFullSaid,int32 SaidWeek)
+{
+ if(!bOnce)return ELookedBack::Full;
+ if(Night<2)return ELookedBack::None;
+ if(!bFullSaid)return ELookedBack::Full;
+ const int32 W=S47NightTiers::WeekOf(Night);
+ return W<2||SaidWeek>=W?ELookedBack::None:ELookedBack::Short;
+}
+FString S47LoopLedger::LookedBackShort(int32 Week)
+{
+ switch(Week)
+ {
+ case 2:return TEXT("They look longer now.");
+ case 3:return TEXT("They look longer now, and from closer.");
+ case 4:return TEXT("They do not look away any more.");
+ default:return FString();
+ }
+}
+FString S47LoopLedger::LookedBackShortToast(int32 Week)
+{
+ const FString L=LookedBackShort(Week);
+ return L.IsEmpty()?FString():TEXT("THEY LOOKED BACK / ")+L;
+}
+int32 S47LoopLedger::LookedBackOldNight(const FString& Id)
+{
+ const FString Pre=FString(LookedBackKey())+TEXT("-");
+ if(!Id.StartsWith(Pre))return 0;
+ const FString Tail=Id.Mid(Pre.Len());
+ return !Tail.IsEmpty()&&Tail.IsNumeric()&&!Tail.Contains(TEXT("."))&&!Tail.Contains(TEXT("-"))?FMath::Max(0,FCString::Atoi(*Tail)):0;
 }
 bool S47LoopLedger::HotFrame(double Attention){return On()&&FMath::IsFinite(Attention)&&Attention>=HotAt;}
 FString S47LoopLedger::HotShutterTail(){return FString::Printf(TEXT(" HOT FRAME: they are watching. +$%d at OPS."),HotFramePay);}
@@ -186,6 +255,48 @@ bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
   Check(LookedBackLine().Contains(TEXT("They looked back"))&&LookedBackLine().Contains(TEXT("$5 more"))&&LookedBackToast().Contains(TEXT("THEY LOOKED BACK"))&&HotShutterTail().Contains(TEXT("+$5"))
    &&S47Dossier::LintWords({LookedBackLine(),LookedBackToast(),HotShutterTail()}).IsEmpty(),
    TEXT("the notebook pencils they looked back and says what a hot frame pays, before the player takes one"));
+ }
+ { // LOOP-ATTN-20261124 (s47.loop.LookedBackOnce): the full line once a game, from night 2; a short line at most once a week after it
+  using E=ELookedBack;
+  bool bOff=true;for(int32 N=1;N<=30;++N)bOff&=LookedBackSay(false,N,true,4)==E::Full;
+  // A game's warnings every night: what is said, by the same rule the warning keeps.
+  int32 Full=0,Short=0,FirstFull=0;bool bSaid=false,bOneAWeek=true;int32 SaidWeek=0,PerWeek[5]={0,0,0,0,0};
+  for(int32 N=1;N<=30;++N)
+  {
+   const E Say=LookedBackSay(true,N,bSaid,SaidWeek);const int32 W=S47NightTiers::WeekOf(N);
+   if(Say==E::Full){++Full;if(!FirstFull)FirstFull=N;bSaid=true;SaidWeek=W;++PerWeek[W];}
+   else if(Say==E::Short){++Short;SaidWeek=W;++PerWeek[W];}
+  }
+  for(int32 W=1;W<=4;++W)bOneAWeek&=PerWeek[W]<=1;
+  Check(bOff&&Full==1&&FirstFull==2&&Short==3&&bOneAWeek&&LookedBackSay(true,1,false,0)==E::None&&LookedBackSay(true,9,false,0)==E::Full&&LookedBackSay(true,9,true,2)==E::None&&LookedBackSay(true,16,true,2)==E::Short,
+   TEXT("LOOKED-BACK: the full line once a game, first on night 2 (never night 1), then at most one short line a week from week 2; off, every warning night as before"));
+  const FString W2=LookedBackShort(2),W3=LookedBackShort(3),W4=LookedBackShort(4);
+  Check(!W2.IsEmpty()&&!W3.IsEmpty()&&!W4.IsEmpty()&&W2!=W3&&W3!=W4&&LookedBackShort(1).IsEmpty()&&LookedBackShort(5).IsEmpty()&&LookedBackShortToast(3).StartsWith(TEXT("THEY LOOKED BACK / "))
+   &&W2.Len()<60&&W3.Len()<60&&W4.Len()<60&&S47Dossier::LintWords({W2,W3,W4,LookedBackShortToast(4)}).IsEmpty(),
+   TEXT("LOOKED-BACK: the short lines rise with the week (2, 3, 4), short and clean"));
+  Check(LookedBackOldNight(TEXT("attention-looked-back-7"))==7&&LookedBackOldNight(TEXT("attention-looked-back-23"))==23&&LookedBackOldNight(LookedBackKey())==0
+   &&LookedBackOldNight(TEXT("attention-looked-back-w2"))==0&&LookedBackOldNight(TEXT("attention-rule"))==0&&LookedBackOldNight(TEXT("attention-looked-back-"))==0,
+   TEXT("LOOKED-BACK: an older save's per-night record is read as said (its night), the once key and other records are not"));
+  }
+ { // 8: LOOP-ARRAYPULLS-20261124: a deaf branch names itself, its fault and its parts, and its lines come once a week
+  const FString Far=BranchFault(TEXT("far")),Sec=DeafSection(TEXT("far"),TEXT("the south")),Tail=DeafTail(TEXT("far"));
+  Check(Far==TEXT("FAR BRANCH: seized drive motor and its relay on the long run out; parts 1 drive motor, 1 relay")
+   &&BranchFault(TEXT("west")).Contains(TEXT("2 fuses"))&&BranchFault(TEXT("east")).StartsWith(TEXT("EAST BRANCH: burned-out command relays"))&&BranchFault(TEXT("nowhere")).IsEmpty(),
+   TEXT("ARRAY-PULLS: the branch that is out is named with its own fault and parts from the array's table"));
+  Check(Sec.StartsWith(TEXT("NO BEARING / THE TAKE LEANED OFF TOWARD THE SOUTH"))&&Sec.Contains(TEXT("SEIZED DRIVE MOTOR"))&&Sec.Contains(TEXT("MAINTENANCE HAS THE WORK ORDER"))&&Sec.Contains(TEXT("27 OF 27"))
+   &&Tail.Contains(TEXT("FAR BRANCH: seized drive motor"))&&Tail.Contains(TEXT("MAINTENANCE has it"))&&DeafSection(TEXT("nowhere"),TEXT("x")).IsEmpty()&&DeafTail(TEXT("nowhere")).IsEmpty()
+   &&S47Dossier::LintWords({Far,Sec,Tail,BranchFault(TEXT("west")),BranchFault(TEXT("east")),DeafSection(TEXT("west"),TEXT("the west")),DeafSection(TEXT("east"),TEXT("the east"))}).IsEmpty(),
+   TEXT("ARRAY-PULLS: the packet says the take leaned toward the south where the FAR BRANCH is out, that MAINTENANCE has it, and what mending gives"));
+  Check(WeekOf(1)==1&&WeekOf(7)==1&&WeekOf(8)==2&&WeekOf(14)==2&&WeekOf(15)==3&&WeekOf(0)==1&&WeekOf(30)==5
+   &&WeekDue(true,3,0)&&!WeekDue(true,5,1)&&WeekDue(true,8,1)&&!WeekDue(true,14,2)&&WeekDue(false,5,1)&&WeekDue(false,5,0),
+   TEXT("ARRAY-PULLS: the branch-out toast and the slow thought once a week of nights (nights 1-7, 8-14 ...); off, every time as before"));
+  Check(DeafToastDue(true,true,3,0)&&!DeafToastDue(true,true,5,1)&&DeafToastDue(true,true,8,1)&&DeafToastDue(true,false,5,1)&&DeafToastDue(true,false,14,2)
+   &&DeafToastDue(false,true,5,1)&&DeafToastDue(false,false,5,1),
+   TEXT("ARRAY-PULLS: the branch-out toast is weekly only when a packet names the branch; with no packet to carry it, every time as before"));
+  const FString Guess=CareSection(true,false,TEXT("the line shack"),true),GuessToast=CareToast(true,false,TEXT("the line shack"),true);
+  Check(Guess.Contains(TEXT("A RING AND A QUESTION MARK ROUND THE LINE SHACK"))&&!Guess.Contains(TEXT("YOU HAVE FOUND"))&&GuessToast.Contains(TEXT("question mark"))
+   &&CareSection(true,false,TEXT("the line shack"))==CareSection(true,false,TEXT("the line shack"),false)&&S47Dossier::LintWords({Guess,GuessToast}).IsEmpty(),
+   TEXT("ARRAY-PULLS: a careful take with nothing found that way rings a place not looked at yet, with a question mark, and says so"));
  }
  return bOk;
 }

@@ -766,6 +766,24 @@ TArray<TPair<FString,bool>> FS47Missions::Rows() const
  if(const FS47MissionPhase* P=Def().Phase(St.Phase))if(!P->Row.IsEmpty())Out.Add({P->Row,false});
  return Out;
 }
+bool FS47Missions::HandOverRow(const FString& Row,int32 Night,bool bDo,FString& OutTitle)
+{
+ OutTitle.Empty();
+ if(Row.IsEmpty())return false;
+ const auto Owns=[&Row](const TArray<TPair<FString,bool>>& Rows){return Rows.ContainsByPredicate([&Row](const TPair<FString,bool>& R){return !R.Value&&R.Key==Row;});};
+ bool bDone=false;FString Who;
+ if(Arroyo&&Owns(Arroyo->Rows())){bDone=Arroyo->HandOver(Night,bDo);Who=TEXT("arroyo");OutTitle=FS47Arroyo::Def().Title;}
+ else if(Esperanza&&Owns(Esperanza->Rows())){bDone=Esperanza->HandOver(Night,bDo);Who=TEXT("mine");OutTitle=FS47MissionMine::Def().Title;}
+ else if(Saucer&&Owns(Saucer->Rows())){bDone=Saucer->HandOver(Night,bDo);Who=TEXT("rock");OutTitle=FS47MissionRock::Def().Title;}
+ else if(WaterTank&&Owns(WaterTank->Rows())){bDone=WaterTank->HandOver(Night,bDo);Who=TEXT("tank");OutTitle=FS47MissionTank::Def().Title;}
+ else if(FeedStore&&Owns(FeedStore->Rows())){bDone=FeedStore->HandOver(Night,bDo);Who=TEXT("feed");OutTitle=FS47MissionFeed::Def().Title;}
+ else if(bOn&&!St.Phase.IsEmpty()&&Owns(Rows())){bDone=!HoldsSlot()&&S47Mission::HandOver(St,Def(),Night,bDo);Who=TEXT("alderete");OutTitle=Def().Title;}
+ if(Who.IsEmpty()){OutTitle.Empty();return false;}
+ if(!bDo)return bDone;
+ UE_LOG(LogS47Mission,Display,TEXT("S47 mission %s: %s to Dr. Ward's office on night %d (its row stood unvisited): %s"),*Who,bDone?TEXT("handed over"):TEXT("not handed over while under way"),Night,*Row);
+ if(bDone&&M)M->RequestAutosave();
+ return bDone;
+}
 FString FS47Missions::Gives() const
 {
  // LOOP-R3A-20261116: the windmill pays MillPay from the week's field allowance (EarnFieldFor, not a first of its kind); the full report

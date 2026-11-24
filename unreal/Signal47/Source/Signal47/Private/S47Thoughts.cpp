@@ -2,6 +2,7 @@
 #include "HAL/PlatformTime.h"
 #include "S47Dossier.h"
 #include "S47FieldRadio.h"
+#include "S47LoopLedger.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47M1Follow.h"
@@ -104,6 +105,7 @@ namespace
   FString SlowTake;             // the job whose take had the slow thought (cleared as the take ends)
   double SlowClock=-1e9,SaidRate=-1,AwayFor=0,StartClock=0;
   int32 ThreeNight=0,RainDay=-1,WalkieNight=0;
+  int32 SlowWeek=0; // LOOP-ARRAYPULLS-20261124: the week of nights the slow thought was last said (0 never)
   bool bWasSaro=true,bTraceSaid=false;
  } ThoughtWatch;
  void WatchNight(US47Main* M,FS47FreeformSession& F,double Clock);
@@ -379,7 +381,10 @@ namespace
   else
   {
    const double Rate=F.ArrayMeasurementRate();
-   if(S47Thoughts::SlowSays(true,Rate,J->Elapsed,T.SlowTake==J->Id,Clock,T.SlowClock)){T.SlowTake=J->Id;T.SlowClock=Clock;T.SaidRate=Rate;S47Thoughts::Later(TEXT("slow_rx"),1.);}
+   // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): once a week of nights, not every night (off: as before)
+   const int32 Night=FS47FreeformSession::NightOf(Clock);
+   if(S47Thoughts::SlowSays(true,Rate,J->Elapsed,T.SlowTake==J->Id,Clock,T.SlowClock)&&S47LoopLedger::WeekDue(S47LoopLedger::ArrayPulls(),Night,T.SlowWeek))
+   {T.SlowTake=J->Id;T.SlowClock=Clock;T.SaidRate=Rate;T.SlowWeek=S47LoopLedger::WeekOf(Night);S47Thoughts::Later(TEXT("slow_rx"),1.);}
    else if(J->Elapsed>=S47Thoughts::SlowAfter&&S47Thoughts::Better(T.SaidRate,Rate)){T.SaidRate=-1;S47Thoughts::Later(TEXT("rx_better"),1.);}
   }
   // back at SARO after a while out on the land

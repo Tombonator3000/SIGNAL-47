@@ -16,6 +16,9 @@ namespace S47AlienProfileLocal
 
 	TAutoConsoleVariable<int32> CvProfiles(TEXT("s47.alien.Profiles"), 1, TEXT("ALIEN-PROFILE-20261123 (TODO ALIEN-AI: profiles that differ on their goals, after one decision owner per figure): 1 each figure's owner and legs read its card in the figures' one profile table (S47AlienProfile.h: its goal, its signature, its four leans, and the numbers it acts by: its senses and speeds at a visit, FS47FieldChase::Temper; its waits, reaches, seat, lights and listen, FS47TallOne::Numbers and FS47PaleOne::Numbers; as a watcher and in INVASION the shared brain's numbers for its kind, S47AlienAI::Profile, as before); 0 the owners' and the legs' own numbers, as before. The cards are those numbers of 23 November to the bit, so both give the same play today; 0 is the way back once a card is tuned. Read every step."));
 	int32 Force = -1;              // FTestHold: 1 the cards, 0 the owners' own, -1 the switch
+	// ALIEN-GOALS-20261124 (S47AlienProfile.h, NextGoal): read every step.
+	TAutoConsoleVariable<int32> CvGoals(TEXT("s47.alien.Goals"), 1, TEXT("ALIEN-GOALS-20261124 (TODO ALIEN-AI: profiles that differ on their goals): 1 each figure's decision owner picks its next intent from its card's goals, on what it saw and heard only, and maps it onto a state it already has: the Pale One, come to where it lost the player, investigates a sound newer than its sighting, else searches past its last sighting the way the player was going (find again); the Tall One, having lost the player, does not ring the place but holds where it lost them, or stands beside the truck left idling near there, and presses on at its slow pace only once it sees them again; the small ones keep further off in cover (observe) and now and then, unwatched, stand up plain to see at their cover a moment and then slip away (show). 0 as before, the same answers tick for tick. Read every step."));
+	int32 GoalsForce = -1;         // FGoalsHold: 1 on, 0 off, -1 the switch
 	const FCard* Tuned = nullptr;  // FTestHold: cards in place of the table
 	constexpr int32 NumCards = int32(EKind::Num);
 
@@ -28,6 +31,10 @@ namespace S47AlienProfileLocal
 		C.Wants = TEXT("investigate the unexpected from a safe distance: it watches a long while before it comes, and goes to look where something fell");
 		C.Shows = TEXT("it goes from cover to cover and peeks out; a fresh sound or a lamp on it stops it dead");
 		C.Owner = TEXT("FS47SmallOne");
+		// ALIEN-GOALS-20261124: a fresh sound it goes to look at (as before); else it shows itself a moment now and then; else it keeps
+		// its distance in cover.
+		C.Pursuit.Order[0] = EGoal::Investigate; C.Pursuit.Order[1] = EGoal::Show; C.Pursuit.Order[2] = EGoal::Observe;
+		C.Pursuit.InvestigateFor = 4; C.Pursuit.KnownFor = 12; C.Pursuit.ObserveM = 10; C.Pursuit.ShowEvery = 18; C.Pursuit.ShowSeconds = 2;
 		FS47FieldChase::FTemper& T = C.Legs;
 		T.SeeReach = 24; T.ViewDot = .34; T.HearK = 1; T.NoticeSeconds = .6; T.MemorySeconds = 6; T.SearchSeconds = 10; T.SearchRadius = 3.5;
 		T.WalkSpeed = .9; T.HuntSpeed = 2.8; T.NearSpeed = 0; T.NearWithin = 0; T.BlindSpeed = 1.15; T.SearchSpeed = 1; T.ReacquireK = .5; T.bFreezesInLamp = false;
@@ -42,6 +49,9 @@ namespace S47AlienProfileLocal
 		C.Wants = TEXT("find again someone it sensed: it follows the last place it was sure of the player, and searches there longest");
 		C.Shows = TEXT("come to where it lost the player and finding nobody, it stops dead, holds its breath and turns its head before it searches");
 		C.Owner = TEXT("FS47PaleOne");
+		// ALIEN-GOALS-20261124: the last sound newer than its sighting it investigates; else it searches past where it last saw the player.
+		C.Pursuit.Order[0] = EGoal::Investigate; C.Pursuit.Order[1] = EGoal::Refind;
+		C.Pursuit.InvestigateFor = 8; C.Pursuit.KnownFor = 20; C.Pursuit.RefindAheadM = 4;
 		FS47FieldChase::FTemper& T = C.Legs;
 		T.SeeReach = 28; T.ViewDot = .1; T.HearK = 1.3; T.NoticeSeconds = .45; T.MemorySeconds = 8; T.SearchSeconds = 20; T.SearchRadius = 4.5;
 		T.WalkSpeed = 1; T.HuntSpeed = 1.8; T.NearSpeed = 3.2; T.NearWithin = 13; T.BlindSpeed = 2.2; T.SearchSpeed = 1.2; T.ReacquireK = .5; T.bFreezesInLamp = false;
@@ -59,6 +69,9 @@ namespace S47AlienProfileLocal
 		C.Wants = TEXT("hold its place and wait for a sure opening: it stands to be found, sits far off, and comes only once it has the player");
 		C.Shows = TEXT("the first time a lamp finds it, it stops dead in the middle of a step");
 		C.Owner = TEXT("FS47TallOne");
+		// ALIEN-GOALS-20261124: seen, it presses on at its slow pace; lost, it holds (where it lost them, or by the idling truck near there).
+		C.Pursuit.Order[0] = EGoal::Press; C.Pursuit.Order[1] = EGoal::Hold;
+		C.Pursuit.KnownFor = 30; C.Pursuit.HoldAnchorM = 10; C.Pursuit.HoldShortM = 2.5; C.Pursuit.HoldClearM = 1.1; // (its body about .5 m round, .6 m to spare)
 		FS47FieldChase::FTemper& T = C.Legs;
 		T.SeeReach = 40; T.ViewDot = .35; T.HearK = .7; T.NoticeSeconds = 1.2; T.MemorySeconds = 5; T.SearchSeconds = 13; T.SearchRadius = 3.5;
 		T.WalkSpeed = .75; T.HuntSpeed = 1.35; T.NearSpeed = .75; T.NearWithin = 30; T.BlindSpeed = 1; T.SearchSpeed = .6; T.ReacquireK = .7; T.bFreezesInLamp = true;
@@ -78,18 +91,21 @@ namespace S47AlienProfileLocal
 		{
 		case EKind::Crab:
 			C.Id = TEXT("the crab"); C.Goal = EGoal::Press; C.Sign = ESign::LowRush;
+			C.Pursuit.Order[0] = EGoal::Press; // (ALIEN-GOALS-20261124: the shared brain's figures have their goal on the card; no owner acts on it yet)
 			C.Leans.Curious = ELean::Low; C.Leans.Aggressive = ELean::High; C.Leans.Cautious = ELean::Low; C.Leans.Persistent = ELean::Mid;
 			C.Wants = TEXT("press a sure target in short, low runs");
 			C.Shows = TEXT("low to the ground and weaving, it comes in fast, then straight at the last");
 			break;
 		case EKind::Nordic:
 			C.Id = TEXT("the Nordic"); C.Night = ES47AlienKind::Nordic; C.Goal = EGoal::Observe; C.Sign = ESign::CloseRound;
+			C.Pursuit.Order[0] = EGoal::Observe; C.Pursuit.ObserveM = 14;
 			C.Leans.Curious = ELean::Mid; C.Leans.Aggressive = ELean::Low; C.Leans.Cautious = ELean::High; C.Leans.Persistent = ELean::Mid;
 			C.Wants = TEXT("keep its distance and observe; with its own, close round a place they know");
 			C.Shows = TEXT("they keep together and close round in a ring that tightens");
 			break;
 		default:
 			C.Id = TEXT("the Cosmic one"); C.Night = ES47AlienKind::Cosmic; C.Goal = EGoal::Show; C.Sign = ESign::Blink;
+			C.Pursuit.Order[0] = EGoal::Show; C.Pursuit.KnownFor = 30; C.Pursuit.ShowEvery = 20; C.Pursuit.ShowSeconds = 1.5;
 			C.Leans.Curious = ELean::Mid; C.Leans.Aggressive = ELean::Low; C.Leans.Cautious = ELean::High; C.Leans.Persistent = ELean::Low;
 			C.Wants = TEXT("show its light and go");
 			C.Shows = TEXT("looked at squarely a moment, it is somewhere else");
@@ -169,6 +185,104 @@ FString S47AlienProfile::Describe(const FCard& C)
 	Out += FString::Printf(TEXT("; as a watcher and in INVASION (S47AlienAI::Profile) pace x%.2f, sight %.0f m, comes straight in from %.0f m"), B.Pace, B.SightM, B.RushM);
 	return Out;
 }
+
+// ---------------- ALIEN-GOALS-20261124: the next intent from the card's goals ----------------
+
+bool S47AlienProfile::GoalsOn()
+{
+	const int32 Forced = S47AlienProfileLocal::GoalsForce;
+	return Forced >= 0 ? Forced != 0 : S47AlienProfileLocal::CvGoals.GetValueOnGameThread() != 0;
+}
+
+const TCHAR* S47AlienProfile::ActName(EAct Act)
+{
+	switch (Act)
+	{
+	case EAct::Search: return TEXT("search"); case EAct::Approach: return TEXT("approach"); case EAct::Hold: return TEXT("hold");
+	case EAct::Peek: return TEXT("peek"); case EAct::Withdraw: return TEXT("withdraw"); default: return TEXT("none");
+	}
+}
+
+S47AlienProfile::FGoalDo S47AlienProfile::NextGoal(const FCard& C, const FGoalIn& In)
+{
+	const FPursuit& P = C.Pursuit;
+	const auto GoalFlat = [](const FVector& A, const FVector& B) { return FVector2D::Distance(FVector2D(A.X, A.Z), FVector2D(B.X, B.Z)); };
+	const auto GoalFin = [](const FVector& V) { return FMath::IsFinite(V.X) && FMath::IsFinite(V.Y) && FMath::IsFinite(V.Z); };
+	const bool bSighting = In.SeenAge < 1e8 && GoalFin(In.SeenAt);
+	const bool bSound = In.HeardAge < 1e8 && GoalFin(In.HeardAt);
+	for (const EGoal G : P.Order)
+	{
+		FGoalDo Do; Do.Goal = G;
+		switch (G)
+		{
+		case EGoal::Investigate:
+			// A sound it took for the player, fresh, and newer than its last sighting: that place.
+			if (In.bSeen || !bSound || In.HeardAge > P.InvestigateFor || (bSighting && In.HeardAge > In.SeenAge)) continue;
+			Do.Act = EAct::Approach; Do.Where = In.HeardAt;
+			return Do;
+		case EGoal::Refind:
+			// Lost from sight, the sighting fresh: past it, the way the player was going (two sightings apart), else at it.
+			if (In.bSeen || !bSighting || In.SeenAge > P.KnownFor) continue;
+			Do.Act = EAct::Search; Do.Where = In.SeenAt;
+			if (In.bHasBefore && GoalFin(In.SeenBefore))
+			{
+				FVector Way = In.SeenAt - In.SeenBefore; Way.Y = 0;
+				if (Way.SizeSquared() > .09) Do.Where += Way.GetSafeNormal() * P.RefindAheadM;
+			}
+			return Do;
+		case EGoal::Hold:
+		{
+			// Lost from sight: where it lost them (else where it stands); the anchor near there, beside it toward that place.
+			if (In.bSeen) continue;
+			const FVector Lost = bSighting && In.SeenAge <= P.KnownFor ? In.SeenAt : In.Body;
+			Do.Act = EAct::Hold; Do.Where = Lost;
+			if (In.bHasAnchor && GoalFin(In.Anchor) && GoalFlat(In.Anchor, Lost) <= P.HoldAnchorM)
+			{
+				FVector Out = Lost - In.Anchor; Out.Y = 0;
+				if (Out.SizeSquared() < .01) { Out = In.Body - In.Anchor; Out.Y = 0; }
+				FVector Fwd = In.AnchorFwd; Fwd.Y = 0;
+				if (In.AnchorHalfLength > 0 && In.AnchorHalfWidth > 0 && Fwd.SizeSquared() > 1e-6)
+				{
+					// Outside its hull, along its own axes: off the face nearest where it lost the player (the end or the side it stands
+					// furthest out past), level with that point along the face, HoldClearM clear of it.
+					Fwd = Fwd.GetSafeNormal();
+					const FVector Side(Fwd.Z, 0, -Fwd.X);
+					const double L = FVector::DotProduct(Out, Fwd), W = FVector::DotProduct(Out, Side);
+					const double HL = In.AnchorHalfLength, HW = In.AnchorHalfWidth;
+					if (FMath::Abs(L) - HL >= FMath::Abs(W) - HW)
+						Do.Where = In.Anchor + Fwd * ((L < 0 ? -1. : 1.) * (HL + P.HoldClearM)) + Side * FMath::Clamp(W, -HW, HW);
+					else
+						Do.Where = In.Anchor + Side * ((W < 0 ? -1. : 1.) * (HW + P.HoldClearM)) + Fwd * FMath::Clamp(L, -HL, HL);
+				}
+				else Do.Where = In.Anchor + (Out.SizeSquared() < .01 ? FVector(1, 0, 0) : Out.GetSafeNormal()) * P.HoldShortM;
+				Do.Where.Y = In.Anchor.Y;
+			}
+			return Do;
+		}
+		case EGoal::Press:
+			if (!In.bSeen || !bSighting) continue;
+			Do.Act = EAct::Approach; Do.Where = In.SeenAt;
+			return Do;
+		case EGoal::Show:
+			// Unwatched at its cover, the player fresh in mind, not too often: upright a moment, then away.
+			if (In.bWatched || !In.bAtCover || In.SinceShow < P.ShowEvery || P.ShowSeconds <= 0) continue;
+			if (!((bSighting && In.SeenAge <= P.KnownFor) || (bSound && In.HeardAge <= P.KnownFor))) continue;
+			Do.Act = EAct::Peek; Do.Where = bSighting ? In.SeenAt : In.HeardAt; Do.bShow = true;
+			return Do;
+		case EGoal::Observe:
+			// From cover, at its distance; felt looked at, it draws back.
+			Do.Act = In.bWatched ? EAct::Withdraw : EAct::Peek;
+			Do.Where = bSighting ? In.SeenAt : bSound ? In.HeardAt : In.Body;
+			return Do;
+		default:
+			continue;
+		}
+	}
+	return FGoalDo();
+}
+
+S47AlienProfile::FGoalsHold::FGoalsHold(bool bOn) : Was(S47AlienProfileLocal::GoalsForce) { S47AlienProfileLocal::GoalsForce = bOn ? 1 : 0; }
+S47AlienProfile::FGoalsHold::~FGoalsHold() { S47AlienProfileLocal::GoalsForce = Was; }
 
 S47AlienProfile::FTestHold::FTestHold(bool bCards, TConstArrayView<FCard> InTuned)
 	: WasForce(S47AlienProfileLocal::Force), WasTuned(S47AlienProfileLocal::Tuned)

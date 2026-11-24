@@ -246,6 +246,9 @@ public:
  bool PulsePatchLoose() const;
  bool SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId=FString());
  FString PulsePacketLine(const FJob& J) const;
+ // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): the packet's section (bTail false) or the collect line's tail (true) for a take that
+ // leaned toward a branch that was out (FS47Places::DeafFor): the branch, its fault and parts, MAINTENANCE, what mending gives. Empty: none.
+ FString DeafPacketLine(const FString& JobId,bool bTail) const;
  // Each frame: the walkie near the rig, the click under the printer, the late card held for field work.
  void StepPulse(double Dt);
  // DISCOVER-20261114 (S47FreeformDiscover.cpp; a reader followed a new player through Freeform and found the new systems could not
@@ -1247,6 +1250,31 @@ public:
  static bool DirectionOn();
  struct FErrand{FString Kind,Full,Short,Dale,Place;double X=0,Z=0;bool bPlace=false;bool IsSet() const{return !Kind.IsEmpty();}};
  FErrand ErrandNow() const;
+ // ERRAND-AGES-20261124 (s47.loop.ErrandAges, 1; 0: as before. The 30-night proof of 0.9.193: the Alderete row was the errand on nights
+ // 2 to 11, the dry wash's on 12 to 19, while the water tank's and the feed store's stayed hidden): a mission's NOW row has an age, the
+ // night it was first seen open (ErrandRowNight, saved "errandRows"; a row not in it, as with an older save, counts from tonight). A row
+ // open ErrandAgeNights nights is no longer the errand; the errand is the newest open row (ErrandRowPick), else the steps after it. The
+ // next evening, in the errand's place on the walkie or at OPS, one line says Dr. Ward's office has the oldest such mission now
+ // (ErrandHandOverWords): it is over, filed by the office (FS47Missions::HandOverRow, S47Mission::HandOver), its pay given up, a record kept.
+ // Never a SARO row (a report the player has earned), nor one under way.
+ static bool ErrandAgesOn();
+ static constexpr int32 ErrandAgeNights=2;
+ static bool ErrandRowAged(int32 OpenedNight,int32 Night){return OpenedNight>0&&Night-OpenedNight>=ErrandAgeNights;}
+ // The row that is the errand (-1: none): without ages the first open one, as before; with them the newest not aged, the first of a
+ // night first. Opened: each row's first night (missing: Night). Pure.
+ static int32 ErrandRowPick(const TArray<TPair<FString,bool>>& Rows,const TMap<FString,int32>& Opened,int32 Night,bool bAges);
+ // The oldest aged open row Dr. Ward's office may take (-1: none; never one at SARO). Pure.
+ static int32 ErrandHandOverPick(const TArray<TPair<FString,bool>>& Rows,const TMap<FString,int32>& Opened,int32 Night);
+ static FString ErrandHandOverWords(const FString& MissionTitle);
+ TMap<FString,int32> ErrandRowNight;
+ static constexpr int32 ErrandRowsMost=24;
+ // Each open mission row gets its first night (StepDirection, once a minute of the clock, and before the hand-over is asked).
+ // ERRAND-AGES review: a row no longer open (closed, or gone from the rows, as the barn's on the way to the report) loses its first
+ // night, so a row that comes back on a later phase starts again from that night; a full list adds no more (never drops an open one).
+ void NoteErrandRows(int32 Night);
+ // The pure part: Opened keeps only Rows' open rows, and each new open row gets Night (MostRows at most). Pure.
+ static void ErrandRowsNote(TMap<FString,int32>& Opened,const TArray<TPair<FString,bool>>& Rows,int32 Night,int32 MostRows=ErrandRowsMost);
+ int64 ErrandNotedMinute=-1; // the clock's minute the rows were last noted (not saved)
  // The errand's own hours: from night 2, 20:30 until the night watch is up (01:15 without one), nothing up at OPS. PT160-LOOPS-20261121
  // (playtest d160: one card left up till its 23:30 shut kept the errand silent all evening): bWithCards, the same hours with cards up,
  // the errand then said as what comes after them (the notebook's row, and Dale from ErrandLateHour).

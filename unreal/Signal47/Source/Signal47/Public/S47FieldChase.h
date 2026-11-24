@@ -77,6 +77,9 @@ public:
 	/** LOOP-R3C-20261116: a chase already on (hunting or searching after a shown sign) learns where the player is now: it hunts At,
 	 *  the sign's clock and everything else as they were (no new start, no new sign). False: no chase was on (use Spot). */
 	bool Know(const FVector& At);
+	/** ALIEN-GOALS-20261124 (S47AlienProfile::NextGoal, Refind): a search on now looks round At instead, from where the body stands
+	 *  (its time left as it was; a new ring from there). False: not searching, or At not finite. Its owner's, on what it knows. */
+	bool Recentre(const FVector& At, const FVector& BodyFeet);
 	// The old read (s47.alien.Contract 0, and the older tests): the player's feet handed in, read only where it sees them.
 	ECue Step(double Dt, bool bSeen, const TOptional<FVector>& Heard, EBy HeardBy, const FVector& PlayerFeet, const FVector& BodyFeet);
 	/** ALIEN-AI-CONTRACT-20261122: the chase on what the body knows this step (Observe). It takes no rumours (FS47Observed::Told) yet. */

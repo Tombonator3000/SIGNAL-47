@@ -49,6 +49,8 @@ public:
 		double Near = Nowhere;           // from its feet to there (Nowhere: it does not know where the player is now)
 		double Stir = Nowhere;           // the nearest it perceives of the player now: that, or a sound it heard (what gets a sitter up)
 		ES47From From = ES47From::Sight;
+		bool bHeard = false;             // ALIEN-GOALS-20261124: a sound it heard this step, and where (never a reach to light or take by)
+		FVector HeardAt = FVector::ZeroVector;
 	};
 	// From the clues alone: Seen, else Held when it is a lamp; Heard only stirs it.
 	static FKnow Know(const FS47Observed& Obs, const FVector& BodyFeet);
@@ -113,6 +115,25 @@ public:
 	double FreezeSecondsLeft() const { return FreezeLeft; }
 	double ShhSecondsLeft() const { return ShhLeft; }
 
+	// ---- ALIEN-GOALS-20261124 (S47AlienProfile.h, its card's goals: press, then hold) ----
+	// Once a frame at a visit, after its chase's step (FS47FarmSite::StepVisit): it keeps what it knows (its last sighting, from K alone)
+	// and picks where its legs go. Seen, it presses: its chase's goal and pace, as before. Its chase searching (it has lost the player),
+	// it holds: in place of the ring round the last place, it goes to where it lost them, or (an anchor the scene gives: the truck
+	// left idling, never the player; null none) beside the anchor near there, at its blind pace, and stands there facing where it lost
+	// them for what is left of its search, which ends as its chase's does. bMay: the scene lets it (not a planned visit, the truck's lure,
+	// a lamp or sound holding it). With s47.alien.Goals 0, or none of that, it is its chase's goal and pace, exactly as before.
+	struct FLegs
+	{
+		FVector Goal = FVector::ZeroVector;  // where it walks
+		FVector Face = FVector::ZeroVector;  // what it faces (its goal, but where it lost the player once it stands at its hold)
+		double Pace = 0;                     // its legs' pace before its own holds (the caller's, unless it holds)
+		bool bHolds = false;
+		S47AlienProfile::FGoalDo Do;         // its choice this frame (Goal Num: none)
+	};
+	FLegs Pursue(double Dt, const FKnow& K, const FS47FieldChase& Chase, const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, double ChasePace, bool bMay);
+	// What it knows for its goals now: no field of it is where the player truly is.
+	S47AlienProfile::FGoalIn GoalIn(const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, bool bSeenNow) const;
+
 	// ---- Watch and Invasion (FS47DevWaves): the shared brain for the Tall One, on what its role lets it know ----
 	static S47AlienAI::FIntent Think(S47AlienAI::FBrain& B, S47AlienAI::FKnown& Mem, const S47AlienAI::FSense& Real, const FVector2D& Body,
 		const FVector2D& Player, double BodyYaw, S47AlienAI::EUse Use, double Dt);
@@ -120,4 +141,8 @@ public:
 private:
 	bool bSits = false, bFreezeTried = false, bShhTried = false;
 	double FreezeLeft = 0, ShhLeft = 0;
+	// ALIEN-GOALS-20261124: its last sighting and its age; its hold, chosen once a search (bHoldChosen), and where.
+	FVector SeenAt = FVector::ZeroVector, HoldAt = FVector::ZeroVector, HoldFace = FVector::ZeroVector;
+	double SeenAge = 1e9;
+	bool bHoldChosen = false, bHolding = false;
 };

@@ -308,7 +308,7 @@ void FS47Glimpses::SetVisible(bool bOn)
 
 void FS47Glimpses::Hide() { SetVisible(false); Up.Reset(); }
 
-void FS47Glimpses::Reset() { if (Group) { Group->Clear(); Group->NightCount=0; } Hide(); Count = 0; Wait = Rnd(120, 300); }
+void FS47Glimpses::Reset() { if (Group) { Group->Clear(); Group->NightCount=0; Group->ShowNight=0; } Hide(); Count = 0; Wait = Rnd(120, 300); }
 
 bool FS47Glimpses::SelfTest(TArray<FString>& Lines)
 {

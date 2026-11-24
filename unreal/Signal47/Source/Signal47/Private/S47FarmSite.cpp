@@ -810,7 +810,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   bTallOwned=VisitWho==2&&FS47TallOne::On();
   // (ALIEN-PROFILE-20261123: an owned Tall One's chance to sit is its card's, s47.alien.Profiles; the same .5)
   bSitsFar=(bPlanBegan&&PlanNow.bSits)||(SitRoll>=0?SitRoll:FMath::FRand())<(bTallOwned?FS47TallOne::Numbers().Tall.SitChance:SitChance);SitRoll=-1; // SCEN-WATERTANK-20261121: the planned one sits first
-  Tall.BeginVisit(bSitsFar);TallKnow=FS47TallOne::FKnow();TallDrawn=Feet;bTallSaidUnseen=false;
+  Tall.BeginVisit(bSitsFar);TallHolds=false;TallKnow=FS47TallOne::FKnow();TallDrawn=Feet;bTallSaidUnseen=false;
   if(VisitWho==2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's decisions are %s"),bTallOwned?TEXT("its owner's (FS47TallOne)"):TEXT("the site's old reads (s47.alien.TallOwner 0)"));
   // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's owner for the whole visit, or the old reads (s47.alien.PaleOwner 0); drawn, as the
   // Tall One is, to where the player stands as the visit begins (what the visit was told)
@@ -1056,10 +1056,34 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's listen where it found nobody; seen to, its thought in place of the chase's line
    const bool bPaleSaid=PaleOwned()&&StepPaleListen(Dt,Cue,true);
    SayChase(Cue,By,BodyAt,!bPaleSaid);
+   // ALIEN-GOALS-20261124 (S47AlienProfile.h): what its owner pursues, from its card's goals on what it knows. The scene lets it as its
+   // listen (bMay): not the stillness rule's break, the truck's lure, a lamp or sound holding it, nor a planned visit's mission.
+   const bool bGoalMay=bBodyOut&&!RuleBreak.Active()&&!Lure.Active()&&!Attention.Holding()&&!(bPlanBegan&&PlanNow.Who>=0);
+   if(PaleOwned())
+   {
+    // The Pale One: as its search begins, a sound newer than its sighting it investigates there; else it finds again, past its sighting.
+    const S47AlienProfile::FGoalDo Do=Pale.Pursue(Dt,PaleKnow,Chase,Cue,BodyAt,bGoalMay);
+    if(Do.Goal!=S47AlienProfile::EGoal::Num)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's goal: %s (%s), %.1f m from it"),S47AlienProfile::GoalName(Do.Goal),S47AlienProfile::ActName(Do.Act),FVector::Dist(Do.Where,BodyAt));
+   }
    const FVector Goal=Chase.Goal();
-   ChaseGoal=Goal;
    // The tall one stands its first seconds to be found and the low one gathers itself, whatever it knows; then the chase's pace.
    Speed=BodyClock<BodyWaitSeconds()?0.:FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Goal.X,Goal.Z))<.5?0.:Chase.Speed(TallOwned()?TallKnow.Near:PaleOwned()?FS47PaleOne::RushFrom(PaleKnow):To); // (read only while it sees the player)
+   FVector Face=Goal;
+   if(TallOwned())
+   {
+    // The Tall One: seen, it presses on (its chase's own goal and pace); lost, it holds where it lost the player, or beside the truck
+    // left idling near there (the scene's place, never the player), facing where it lost them, until its search's time is up.
+    const FS47Truck* Idle=M->World?M->World->IdleTruckNow():nullptr;
+    // (the truck's hull: its long axis from its heading, as the lure reads it, and its half extents, so it holds outside it)
+    S47AlienProfile::FAnchor Anchor;
+    if(Idle){Anchor.At=Idle->Position;const double Heading=Idle->Rotation.Y;Anchor.Fwd=FVector(-FMath::Sin(Heading),0,-FMath::Cos(Heading));Anchor.HalfLength=Idle->HalfLength();Anchor.HalfWidth=Idle->HalfWidth();}
+    const bool bWasHolding=TallHolds;
+    const FS47TallOne::FLegs L=Tall.Pursue(Dt,TallKnow,Chase,BodyAt,Idle?&Anchor:nullptr,Speed,bGoalMay);
+    TallHolds=L.bHolds;
+    if(L.bHolds){Face=L.Face;Speed=BodyClock<BodyWaitSeconds()?0.:L.Pace;}
+    if(L.bHolds&&!bWasHolding)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's goal: hold (%s), %.1f m off"),Idle&&FVector::Dist(L.Goal,Anchor.At)<5.?TEXT("beside the idling truck"):TEXT("where it lost the player"),FVector::Dist(L.Goal,BodyAt));
+   }
+   ChaseGoal=Face;
    // The tall one freezes in a lamp: while the beam is on it, it does not come on.
    if(FS47FieldChase::Temper(VisitWho).bFreezesInLamp&&bBeamOnBody&&Chase.Phase()==FS47FieldChase::EPhase::Hunt)Speed=0;
    // Given up: it goes, and the visit is over once it is out of sight (or after a while, wherever it is).

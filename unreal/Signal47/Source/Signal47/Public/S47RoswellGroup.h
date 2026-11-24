@@ -52,6 +52,8 @@ public:
  // UE-space closed doorway bounds against actual active native body bounds.
  bool DoorOccupied(const FBox& DoorwayUE) const;
  int32 NightCount=0;
+ // ALIEN-GOALS-20261124 (review): the night one of them last showed itself away from the town's four places (saved, "showNight").
+ int32 ShowNight=0;
 private:
  struct FImpl;
  TUniquePtr<FImpl> P;
