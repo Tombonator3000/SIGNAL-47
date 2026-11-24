@@ -131,7 +131,7 @@ namespace S47TownDay
  // What Who is doing at Hour that can be noticed ("" if nothing in particular), and the place from the table.
  SIGNAL47_API FString HabitAt(const FString& Who, double Hour, FString* OutPlace = nullptr);
  // NPC-DAY-FOLLOW-20261109 (14 November, Freeform only, never on a Story night). The bodies drawn by others are there only while
- // their own plan has them there: the Mesa's night waitress Arlene (the same figure as Darlene, at the hatch: "diner.night"), Earl in the 1420 studio
+ // their own plan has them there: the Mesa's night waitress Marlene (the same figure as Darlene, at the hatch: "diner.night"), Earl in the 1420 studio
  // (FS47TripoNpcs: "radio.air", midnight to four as the studio's card says; from just before eight with s47.town.EarlNightLine) and the woman on the laundromat bench (FS47Town's
  // woman: "bench", not in a shower or blowing sand). A change is held while the player could see it (the walkers' own rule, Seen),
  // so nobody pops in or out in view. Present: false when the day is not running here (Story, -S47TownDayOff): keep your own rule.
@@ -147,9 +147,9 @@ namespace S47TownDay
  SIGNAL47_API FString Counter();
  // SISTERS-20261124 (Tom: the lady in blue has breaks, and "a twin with another name on the night shift"). The same figure (FS47TripoNpcs'
  // "waitress"): DARLENE by day (the key "cook": the kitchen side of the counter, a smoke mid-morning and mid-afternoon, a meal in the
- // second booth, home at dusk), ARLENE on the night shift (the key "mesa_waitress", at the hatch). NightSister: Arlene is the one drawn now.
+ // second booth, home at dusk), MARLENE on the night shift (the key "mesa_waitress", at the hatch). NightSister: Marlene is the one drawn now.
  SIGNAL47_API bool NightSister();
- inline const TCHAR* SisterName(bool bNight) { return bNight ? TEXT("Arlene") : TEXT("Darlene"); }
+ inline const TCHAR* SisterName(bool bNight) { return bNight ? TEXT("Marlene") : TEXT("Darlene"); }
  // Pure: the night sister is shown only when her plan has her on and the day sister is not drawn (never both).
  inline bool NightSisterShows(bool bNightPlan, bool bDayDrawn) { return bNightPlan && !bDayDrawn; }
  // WAITRESS-BLUE-20261124: the hours the kitchen's cook (never seen) pours through the hatch when the waitress is not at her counter.

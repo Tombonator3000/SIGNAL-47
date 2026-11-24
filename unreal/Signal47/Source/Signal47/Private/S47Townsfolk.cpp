@@ -705,18 +705,18 @@ void FS47Townsfolk::OpenDiner()
 }
 
 // SISTERS-20261124 (Tom: "Let the lady in blue have breaks, or, more absurd, a twin with another name on the night shift." Both.) The
-// counter's talk is the sister's on shift: Darlene by day (the figure in blue on her day), Arlene at night (the same figure at the hatch,
-// S47TownDay::NightSister). Arlene is quieter and knows the player's day; she never speaks of her sister unless asked, and then only
+// counter's talk is the sister's on shift: Darlene by day (the figure in blue on her day), Marlene at night (the same figure at the hatch,
+// S47TownDay::NightSister). Marlene is quieter and knows the player's day; she never speaks of her sister unless asked, and then only
 // "That's my sister."
-TArray<FString> FS47Townsfolk::ArleneLines()
+TArray<FString> FS47Townsfolk::MarleneLines()
 {
 	return {
-		TEXT("ARLENE: You parked facing the road this morning. Most people don't."),
-		TEXT("ARLENE: You were out past the cattle guard about four. The wind was on your left."),
-		TEXT("ARLENE: Pie's cherry. You were going to ask."),
-		TEXT("ARLENE: You've been sleeping in the chair again. It shows on that side of your face."),
-		TEXT("ARLENE: You came in by the south road. The dust on you is the white kind."),
-		TEXT("ARLENE: Black, the way you had it at noon. You didn't finish that one either."),
+		TEXT("MARLENE: You parked facing the road this morning. Most people don't."),
+		TEXT("MARLENE: You were out past the cattle guard about four. The wind was on your left."),
+		TEXT("MARLENE: Pie's cherry. You were going to ask."),
+		TEXT("MARLENE: You've been sleeping in the chair again. It shows on that side of your face."),
+		TEXT("MARLENE: You came in by the south road. The dust on you is the white kind."),
+		TEXT("MARLENE: Black, the way you had it at noon. You didn't finish that one either."),
 	};
 }
 
@@ -737,12 +737,12 @@ void FS47Townsfolk::OpenSister(bool bAskedSister)
 	}
 	else if (bAskedSister)
 	{
-		Texts.Add(TEXT("ARLENE: That's my sister."));
+		Texts.Add(TEXT("MARLENE: That's my sister."));
 	}
 	else
 	{
-		Texts.Add(TEXT("She pours before you have sat down. Her name tag says ARLENE, in the same hand as the one on days."));
-		const TArray<FString> Odd = ArleneLines();
+		Texts.Add(TEXT("She pours before you have sat down. Her name tag says MARLENE, in the same hand as the one on days."));
+		const TArray<FString> Odd = MarleneLines();
 		const int32 Day = FMath::FloorToInt(M->Freeform->Clock() / 86400.);
 		Texts.Add(Odd[((Day % Odd.Num()) + Odd.Num()) % Odd.Num()]);
 		if (!Said.IsEmpty()) Texts.Add(Said);
@@ -902,9 +902,9 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 	// NPC-TALK-20261124 and NPC-PANEL-V2-20261124: the talk box on the walkers' bodies, and the lower-third band's lines and measure
 	bAll &= S47NpcTalk::SelfTest(Lines);
 	{
-		// NPC-TALK-C-20261124: the notebook's TALKS go with the save and come back, newest first; Arlene's lines through the word check
+		// NPC-TALK-C-20261124: the notebook's TALKS go with the save and come back, newest first; Marlene's lines through the word check
 		const TArray<FString> Was = S47NpcPanel::TalkLog();
-		S47NpcPanel::TalkLog() = { TEXT("APR.16 1986  02:10 - MESA DINER - ARLENE\nARLENE: \"That's my sister.\""), TEXT("APR.15 1986  19:52 - MESA DINER - DARLENE") };
+		S47NpcPanel::TalkLog() = { TEXT("APR.16 1986  02:10 - MESA DINER - MARLENE\nARLENE: \"That's my sister.\""), TEXT("APR.15 1986  19:52 - MESA DINER - DARLENE") };
 		FS47Townsfolk Saver(nullptr);
 		const S47J::FObj Out = Saver.Save();
 		S47NpcPanel::TalkLog().Reset();
@@ -912,8 +912,8 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		const bool bBack = S47NpcPanel::TalkLog().Num() == 2 && S47NpcPanel::TalkLog()[0].StartsWith(TEXT("APR.16")) && S47NpcPanel::TalkLog()[0].Contains(TEXT("That's my sister."));
 		S47NpcPanel::TalkLog() = Was;
 		bool bWords = true;
-		for (const FString& L : ArleneLines()) bWords &= S47Script::LintText(L).IsEmpty() && !L.ToLower().Contains(TEXT("sister")) && !L.ToLower().Contains(TEXT("taken"));
-		Check(bBack && bWords && ArleneLines().Num() >= 5, TEXT("the talks written into the notebook are saved with the game and come back newest first; Arlene's own lines pass the word check and never speak of her sister"));
+		for (const FString& L : MarleneLines()) bWords &= S47Script::LintText(L).IsEmpty() && !L.ToLower().Contains(TEXT("sister")) && !L.ToLower().Contains(TEXT("taken"));
+		Check(bBack && bWords && MarleneLines().Num() >= 5, TEXT("the talks written into the notebook are saved with the game and come back newest first; Marlene's own lines pass the word check and never speak of her sister"));
 	}
 	bAll &= S47NpcPanel::SelfTest(Lines);
 	return bAll;

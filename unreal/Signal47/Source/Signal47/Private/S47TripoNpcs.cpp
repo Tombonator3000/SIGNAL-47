@@ -254,7 +254,7 @@ void FS47TripoNpcs::Update()
    const FS47Obj Old = W->Obj(TEXT("world.diner.objs.waitress"));
    // WAITRESS-ONE / SISTERS-20261124 (Tom: "the lady in blue is the waitress"; "a twin with another name on the night shift"). In
    // Freeform this figure, animated and on the day's plan, is the Mesa's waitress at every hour: Darlene by day on her walk
-   // (S47TownDay's "cook" key), and her twin Arlene on the night shift (S47TownDay "mesa_waitress", on only once Darlene is out of
+   // (S47TownDay's "cook" key), and her twin Marlene on the night shift (S47TownDay "mesa_waitress", on only once Darlene is out of
    // sight, never swapped in the player's sight) standing at the hatch where the old figure stood. One look, one talk box (S47NpcTalk).
    const bool bNight = M->IsFreeform() && S47TownDay::NightSister();
    if (M->IsFreeform() && Old) { Mask(NodeComponent(Old)); Mask(NodeComponent(W->Obj(TEXT("world.diner.objs.waitressHead")))); }

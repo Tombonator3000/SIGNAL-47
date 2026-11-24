@@ -1110,7 +1110,7 @@ void S47TownDay::Step(US47Main* M, double Dt)
   {
    const FString Who = B.Who;
    bool bWant = BodyAt(Who, SpotIn(Plans.FindRef(Who), Hour)) && !FS47Townsfolk::AwayNow(FolkOf(Who));
-   // SISTERS-20261124: Arlene (the night shift, the same figure as Darlene) comes on only once Darlene is out of sight (home, out back):
+   // SISTERS-20261124: Marlene (the night shift, the same figure as Darlene) comes on only once Darlene is out of sight (home, out back):
    // never both, and the hand-over is never seen (held while the hatch could be seen, HeldShow)
    if (Who == TEXT("mesa_waitress")) { const FWalker* Day = Walkers.Find(TEXT("cook")); bWant = NightSisterShows(bWant, Day && Day->bPlaced && !Day->bHidden && !FS47Townsfolk::AwayNow(TEXT("waitress"))); }
    bool* Was = BodyShown.Find(Who);

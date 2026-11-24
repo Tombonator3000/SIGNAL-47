@@ -62,10 +62,10 @@ public:
 	// The waitress has no talk of her own in Freeform: the diner's counter (FS47FreeformSession::Use, "diner:waitress").
 	bool Use(const FString& Id);
 	void OpenDiner();
-	// SISTERS-20261124: the counter's talk of the sister on shift (Darlene by day, Arlene at night); bAskedSister: Arlene asked about the
-	// one who works days. ArleneLines: what she knows of the player's day, one a day.
+	// SISTERS-20261124: the counter's talk of the sister on shift (Darlene by day, Marlene at night); bAskedSister: Marlene asked about the
+	// one who works days. MarleneLines: what she knows of the player's day, one a day.
 	void OpenSister(bool bAskedSister);
-	static TArray<FString> ArleneLines();
+	static TArray<FString> MarleneLines();
 	// TIP-TRUE-20261124: the counter's "Leave a quarter and go" as the cash stands, taking it when chosen (FS47Fatigue::LeaveTip)
 	S47NpcPanel::FChoice TipChoice();
 
