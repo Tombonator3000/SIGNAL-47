@@ -149,6 +149,37 @@ namespace S47ArrayWork
  // to the old sound (one log line). The mesh's wind follows S47Wind's strength: nothing in calm air (MeshWindLevel).
  constexpr double MeshReach=18;
  SIGNAL47_API double MeshWindLevel(double Strength,double Dist); // 0..1
+ // ---- TURN-ENVELOPE-20261124 (Tom, playing 0.9.203: twice "no array sound"). The TRACKING cross steps (half a degree at 2.2 deg/s)
+ // turned the dishes for 0.2 to 0.7 s: the slew voices came up and went down inside their own start delay and the thunk (turns of
+ // 1.2 s or more) never came, so nothing was heard. Under s47.array.Sound every turn now has a sound envelope: the motor spins up
+ // over EnvSpinUp, holds for max(the turn, EnvHoldLeast), spins down over EnvTail; a dish that starts again within EnvMerge of
+ // stopping (the next step) carries on in the same envelope instead of starting its voices again. The end of every turn is heard: a
+ // short step the contactor's light clack and a small brake clunk, a turn of 1.2 s or more the brakes' full THUNK as before.
+ constexpr double EnvSpinUp=.4,EnvHoldLeast=1.2,EnvTail=.6,EnvMerge=1.5,EnvLongTurn=1.2;
+ SIGNAL47_API double EnvelopeSeconds(double Turn); // how long a turn of Turn seconds is heard: spin-up + max(Turn, hold) + tail
+ struct SIGNAL47_API FTurnEnvelope
+ {
+  double Age=-1;   // seconds since the turn began, below 0: waiting its start (Delay) or not turning (bLive false)
+  double Span=0;   // from the start to the dish's last movement (merged steps count as one turn)
+  double Idle=0;   // seconds since it last moved
+  double StepAt=0; // when the latest step began (a merged step holds the sound its own spin-up and hold after it)
+  bool bLive=false,bTail=false;
+  // A frame: Moving whether the dish turns now; Delay its drive's start after the command (StartDelay), for a new envelope.
+  // Returns 1 the frame a new envelope begins, 2 the frame the spin-down (and the end sound) begins, 3 the frame it ends, 0 else.
+  int32 Step(bool bMoving,double Dt,double Delay=0);
+  double Gain() const; // 0..1: up over the spin-up, held, down over the tail
+  double TailAt() const; // when the spin-down begins (seconds of Age)
+  double Length() const{return TailAt()+EnvTail;} // the whole envelope, merged steps and all
+ };
+ enum class EEndSound : uint8 { None, Clack, Thunk };
+ SIGNAL47_API EEndSound EndSoundFor(double Turn,double Level); // a short step's clack and clunk, a long turn's THUNK; Level 0: none
+ // s47.array.SlewTime (1): POINT ARRAY's big moves take a believable time (a real 1986 array slewed 0.5 to 2 deg/s, tens of seconds
+ // for a big move; the game's drives ran 9 deg/s az and 5.4 el): a move takes the longer of its old time and Angle / SlewRealRate,
+ // at most SlewCapSeconds (so the job flow is barely slowed: a 90 degree swing that took 10 s takes the cap). 0: the old speed.
+ constexpr double SlewRealRate=2.0,SlewCapSeconds=8.0,SlewElShare=.6;
+ SIGNAL47_API bool SlewTime(); // s47.array.SlewTime
+ SIGNAL47_API double SlewSeconds(double DAz,double DEl,double Slew); // a move's time at Slew deg/s (elevation at SlewElShare of it)
+ SIGNAL47_API double BelievableSlew(double DAz,double DEl,double Base); // the speed (deg/s, az) for that move; Base when it is small
 
  // ---- the sounds, made (and exported with -S47ExportSounds) ----
  // "arc": a short circuit at a cabinet, crack and crackle with a 120 Hz buzz under it, 1.1 s. "hum": a stalled drive motor trying, 1.7 s.

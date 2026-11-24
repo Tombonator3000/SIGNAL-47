@@ -1547,6 +1547,22 @@ void FS47FreeformSession::PointBeamControl()
  FJob* J=Job();if(!J)return;J->BeamSettle=J->BeamSample=0;
  if(M&&M->Web)M->Web->PointDishes(TargetAz()+BeamOffsets[J->BeamPoint],TargetEl(),2.2);
 }
+// TURN-ENVELOPE-20261124 (s47.array.SlewTime): POINT ARRAY's move at a believable pace, each dish at its own speed for its own
+// move so that they arrive together (S47ArrayWork::BelievableSlew: the angle at 2 deg/s, never quicker than Base, at most 8 s);
+// off: every dish at Base as before. The encoders (PointReady) and Settle wait for the real arrival either way.
+static void S47PointArrayAtPace(AS47Web* W,double Az,double El,double Base)
+{
+ if(!W)return;
+ if(!S47ArrayWork::SlewTime()){W->PointDishes(Az,El,Base);return;}
+ const double ToEl=FMath::Clamp(El,-5.,90.);double Most=0,Old=0,Wide=0;
+ for(int32 I=0;I<W->DishCount();++I)
+ {
+  const double DAz=Az-W->DishAz(I),DEl=ToEl-W->DishEl(I); // (the drives step the plain difference, AS47Web::Tick)
+  const double Slew=S47ArrayWork::BelievableSlew(DAz,DEl,Base);
+  if(W->PointDish(I,Az,El,Slew)){Most=FMath::Max(Most,S47ArrayWork::SlewSeconds(DAz,DEl,Slew));Old=FMath::Max(Old,S47ArrayWork::SlewSeconds(DAz,DEl,Base));Wide=FMath::Max(Wide,FMath::Max(FMath::Abs(DAz),FMath::Abs(DEl)));}
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: array slew: to az %.1f el %.1f, the widest move %.1f deg in %.1f s (the old drives at %.0f deg/s: %.1f s; s47.array.SlewTime 1)"),Az,ToEl,Wide,Most,Base,Old);
+}
 void FS47FreeformSession::ReleaseForNewJob()
 {
  // D48-20261110 (Tom: many array tests in a row with only RECORDS and POINT ARRAY): a job is its own pointing and its own tuning. When the
@@ -1559,7 +1575,7 @@ void FS47FreeformSession::ReleaseForNewJob()
  auto& R=M->Story->Rx;const auto P=EffectiveProfile(*J);
  const bool bTuned=R.Pass(P);
  if(!(Count>0&&bThere)&&!bTuned)return;
- if(Count>0&&bThere)M->Web->PointDishes(0,90,9);
+ if(Count>0&&bThere)S47PointArrayAtPace(M->Web.Get(),0,90,9); // TURN-ENVELOPE-20261124
  if(bTuned)
  {
   R.Frequency=P.F+(P.F+.4<=S47Signal::FMax?.4:-.4);
@@ -1598,7 +1614,8 @@ bool FS47FreeformSession::PointSelected()
  FieldFocus=-1;bGuideFocus=false;
  J->Stage=EJobStage::Pointed;Settle=0;bCrossRunning=false;ArrayJob=J->Id; // D48-20261110: this job now holds the array
  M->Story->Rx.Azimuth=TargetAz(); // The physical pointing command is the receiver bearing too.
- M->Web->PointDishes(TargetAz(),TargetEl(),9);CommandFeedback();Changed(SkyAcquired()?TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then tune and start recording at RECEIVER (centre PC)."):FindOnReceiver()?TEXT("TRACKING (right PC): Command sent. The array turns to the card's field. At RECEIVER (centre PC), find the source on the ACQUIRE sky chart, then tune and record."):TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then at RECEIVER (centre PC) find the source on the ACQUIRE sky chart, then tune and record."));return true; // RX-ACQUIRE-SKY-20261113, FIND-ONCE-20261124
+ // TURN-ENVELOPE-20261124: at a believable pace (S47PointArrayAtPace)
+ S47PointArrayAtPace(M->Web.Get(),TargetAz(),TargetEl(),9);CommandFeedback();Changed(SkyAcquired()?TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then tune and start recording at RECEIVER (centre PC)."):FindOnReceiver()?TEXT("TRACKING (right PC): Command sent. The array turns to the card's field. At RECEIVER (centre PC), find the source on the ACQUIRE sky chart, then tune and record."):TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then at RECEIVER (centre PC) find the source on the ACQUIRE sky chart, then tune and record."));return true; // RX-ACQUIRE-SKY-20261113, FIND-ONCE-20261124
 }
 bool FS47FreeformSession::ReceiverReady() const
 {
