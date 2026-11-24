@@ -25,6 +25,15 @@ namespace S47AuthoredArrayLocal
 	TAutoConsoleVariable<float> CvAnyMetres(TEXT("s47.look.AnyDishMetres"), 15.f,
 		TEXT("ANYMACHINE (Tom 23 Nov: «15m»): the AnyMachine dish's reflector across, in metres, for the antennas of scale 0.85 (S-03 at 0.9 is a little larger): 15 (default, about the authored array's 15.3 m), clamped 4..18; 0: the sheet's 4 m, as built. Read when the world is built."));
 
+	// DISH-LADDER-20261124 (Tom 24 Nov, 0.9.198: «leideren ser gigantisk ut ... de står på blokker»): the 15 m dish with its
+	// hand-height parts at human size (ArtSource/AnyMachineDish + fix_ladder.py: ladders with 0.29-0.30 m rungs and a cage,
+	// a walkway at the bearing, a 2 m door, a 0.6 x 0.8 m junction box) on a pad 0.30 m over the land instead of the
+	// 1.75 m block, from /Game/RadioArray/AnyDish15. The same pivots and rig. 0: the d186 meshes, the whole model scaled.
+	TAutoConsoleVariable<int32> CvAnyHuman(TEXT("s47.look.AnyDishHuman"), 1,
+		TEXT("DISH-LADDER (Tom 24 Nov): 1 (default) draws the 15 m AnyMachine dish with human-size ladders, walkway, door and junction box on a low pad (/Game/RadioArray/AnyDish15, once imported, and only near 15 m: s47.look.AnyDishMetres 13.5..16.5); else the d186 meshes stay. 0: the d186 meshes, the whole 4 m model scaled up, on its block (0.9.186-0.9.198). Read when the world is built."));
+	// fix_ladder.py's pad in the model's metres: its bottom (buried) and its top (0.30 m over the land at x3.75)
+	constexpr double HumanPadBot = -0.20, HumanPadTop = (-0.62 + 0.30) / 3.75;
+
 	// The build script's contract (anydish.py contract(): metres, pivots on the game's axes), for the sheet's 4 m dish. The meshes
 	// are drawn AnySize times their size (S47AuthoredArray::AnySize): 1/0.85 makes the export's scale-0.85 dishes 4.0 m across, 15/3.4
 	// makes them 15 m (S-03 at 0.9: 4.2 m and 15.9 m).
@@ -47,7 +56,9 @@ namespace S47AuthoredArrayLocal
 	const TCHAR* const AnyNames[] = { TEXT("SM_AnyDish_Base"), TEXT("SM_AnyDish_Azimuth"), TEXT("SM_AnyDish_Elevation"), TEXT("SM_AnyDish_Dish") };
 	const int32 AnyLevels[] = { 0, 1, 2, 2 };
 
-	FString AnyPath(const TCHAR* Name) { return FString::Printf(TEXT("/Game/RadioArray/AnyDish/%s.%s"), Name, Name); }
+	FString AnyPath(const TCHAR* Name, bool bHuman = false) { return FString::Printf(TEXT("/Game/RadioArray/%s/%s.%s"), bHuman ? TEXT("AnyDish15") : TEXT("AnyDish"), Name, Name); }
+	// DISH-LADDER-20261124: the human-scale set is built for 15 m (x3.75 at 0.85); far from it its rungs would be wrong
+	bool WantHuman(double Metres) { return CvAnyHuman.GetValueOnGameThread() == 1 && FMath::Abs(Metres - 15.0) <= 1.5; }
 	// The land under a foot of half side H at (X, Z): the lowest and highest of nine points (corners, edge middles and middle)
 	void LandUnder(double X, double Z, double H, double& Lo, double& Hi)
 	{
@@ -86,16 +97,24 @@ void AS47Web::BuildAuthoredArray()
 	TArray<UStaticMesh*, TInlineAllocator<4>> Meshes;
 	const TCHAR* const* Names = AA::LegacyNames;
 	const int32* Levels = AA::LegacyLevels;
-	bool bAny = false;
+	bool bAny = false, bHuman = false;
 	// TOM-ANSWERS-20261123: the dish's size (s47.look.AnyDishMetres; the sheet's 4 m at 0) and the meshes' scale for it
 	const double AnyM = S47AuthoredArray::AnyMetres(), AnyK = S47AuthoredArray::AnySize(AnyM);
 	if (AA::CvAnyDish.GetValueOnGameThread() == 1)
 	{
 		// (asked first, quietly: on by default, a missing import is one line below, not four loader warnings)
-		for (const TCHAR* Name : AA::AnyNames)
-			if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AA::AnyPath(Name))))
-				if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *AA::AnyPath(Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) Meshes.Add(M);
-		bAny = Meshes.Num() == int32(UE_ARRAY_COUNT(AA::AnyNames));
+		// DISH-LADDER-20261124: the human-scale set first when asked for and imported, else the d186 set
+		for (const bool bTry : { true, false })
+		{
+			if (bTry && !AA::WantHuman(AnyM)) continue;
+			Meshes.Reset();
+			for (const TCHAR* Name : AA::AnyNames)
+				if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AA::AnyPath(Name, bTry))))
+					if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *AA::AnyPath(Name, bTry), nullptr, LOAD_NoWarn | LOAD_Quiet)) Meshes.Add(M);
+			bAny = Meshes.Num() == int32(UE_ARRAY_COUNT(AA::AnyNames));
+			if (bAny) { bHuman = bTry; break; }
+			if (bTry) UE_LOG(LogTemp, Warning, TEXT("S47: AnyDish15 missing, the d186 dish is drawn (s47.look.AnyDishHuman 1, /Game/RadioArray/AnyDish15 has %d of 4 meshes: not imported or not cooked)"), Meshes.Num());
+		}
 		if (bAny) { Names = AA::AnyNames; Levels = AA::AnyLevels; }
 		else
 		{
@@ -158,6 +177,7 @@ void AS47Web::BuildAuthoredArray()
 		DishRigNow.Radius = AA::AnyRadius * AnyK;
 		DishRigNow.Subject = AA::AnyElY * AnyK;
 		DishRigNow.MeshScale = AnyK;
+		DishRigNow.bHuman = bHuman;   // (DISH-LADDER-20261124: the self test reads it)
 	}
 	// The authored plinths end at root Y=0, while the graded array ground is
 	// Y=-0.62. Extend only their concrete below grade: the moving assemblies,
@@ -190,7 +210,8 @@ void AS47Web::BuildAuthoredArray()
 			// (TOM-ANSWERS-20261123: the AnyMachine foot is some 6 m across at 15 m: the edge middles too, so no dip under it is missed)
 			if (bAny) { double Lo = 0, Hi = 0; AA::LandUnder(X, Z, HalfWidth, Lo, Hi); Bottom = FMath::Min(Bottom, Lo); }
 			Bottom -= .08; // Bury the bottom under the rendered land, including the pad's edge.
-			const double Top = .02 * D.Scale;
+			// (DISH-LADDER-20261124: the human-scale pad reaches 0.75 m into the land itself; only a dip under its bottom is filled)
+			const double Top = bHuman ? AA::HumanPadBot * AnyK * D.Scale + .04 : .02 * D.Scale;
 			if (Bottom >= Top) continue;
 			Footings->AddInstance(FTransform(FQuat::Identity,
 				S47Three::ToUE(FVector(X, (Top + Bottom) * .5, Z)),
@@ -202,8 +223,8 @@ void AS47Web::BuildAuthoredArray()
 	DrawDishes();
 	if (bAny)
 	{
-		UE_LOG(LogTemp, Display, TEXT("S47: AnyMachine array (s47.look.AnyDish 1): %d antennas, 4 instanced parts, reflector %.1f m across at scale 0.85 (s47.look.AnyDishMetres; meshes x%.3f), axes %.2f/%.2f m at scale 1, red lamp %.2f m out, foot %.2f m square"),
-			Dishes.Num(), AnyM, AnyK, DishRigNow.AzY, DishRigNow.AzY + DishRigNow.ElRise, DishRigNow.Beacon, 2 * AA::AnyFootHalf * AnyK);
+		UE_LOG(LogTemp, Display, TEXT("S47: AnyMachine array (s47.look.AnyDish 1, s47.look.AnyDishHuman %d): %d antennas, 4 instanced parts, reflector %.1f m across at scale 0.85 (s47.look.AnyDishMetres; meshes x%.3f), axes %.2f/%.2f m at scale 1, red lamp %.2f m out, foot %.2f m square"),
+			bHuman ? 1 : 0, Dishes.Num(), AnyM, AnyK, DishRigNow.AzY, DishRigNow.AzY + DishRigNow.ElRise, DishRigNow.Beacon, 2 * AA::AnyFootHalf * AnyK);
 	}
 	else
 	{
@@ -229,6 +250,13 @@ bool S47AuthoredArray::SelfTest(TArray<FString>& Lines, AS47Web* Web)
 	// The reflector's lowest edge (elevation -5) over a head where one can stand: over 1.8 m, or inside the walk box where no one stands
 	const double Low = AA::AnyLowRim * K * S, Out = AA::AnyLowOut * K * S;
 	Check(Low >= AA::Head || Out <= Box, FString::Printf(TEXT("at elevation -5 the rim's lowest point is %.2f m up, %.2f m out from the axis (a head is %.1f m; the walk box %.2f m)"), Low, Out, AA::Head, Box));
+	// DISH-LADDER-20261124: the human-scale pad (s47.look.AnyDishHuman 1) at most 0.35 m over the graded land (three Y -0.62) at this
+	// size, for the antennas of 0.85 and S-03's 0.9 (a pure function of the model's pad and the scale; the world check is below)
+	if (AA::WantHuman(M))
+	{
+		const double Over85 = AA::HumanPadTop * K * S + .62, Over90 = AA::HumanPadTop * K * .9 + .62;
+		Check(FMath::Max(Over85, Over90) <= .35 && FMath::Min(Over85, Over90) >= .15, FString::Printf(TEXT("the AnyDish15 pad's top %.2f m over the graded land at scale 0.85, %.2f m at 0.9 (0.15..0.35 m; s47.look.AnyDishHuman 1)"), Over85, Over90));
+	}
 	if (!Web || Web->DishCount() == 0) { Lines.Add(TEXT("SKIP anydish: no array in this world (its dishes, their spacing and their footing are checked where one is built)")); return bOk; }
 	// In the world, with the dish drawn: its own rig (the authored array's if the AnyMachine meshes are not imported)
 	const AS47Web::FDishRig& R = Web->DishRig();
@@ -249,7 +277,7 @@ bool S47AuthoredArray::SelfTest(TArray<FString>& Lines, AS47Web* Web)
 	// half the foot's height above its bottom (the root's Y 0; the extension goes down to the lowest land)
 	TArray<FS47Rect> NoWalk;
 	const TArray<FS47Rect>& Walk = Web->HasWalkArea(TEXT("saro")) ? Web->CollidersMutable(TEXT("saro")) : NoWalk;
-	int32 Boxed = 0, Seated = 0; double WorstBox = 1e9, WorstSeat = 1e9; FString BadBox, BadSeat;
+	int32 Boxed = 0, Seated = 0, LowPads = 0; double WorstBox = 1e9, WorstSeat = 1e9, HighestPad = -1e9; FString BadBox, BadSeat, BadPad;
 	for (int32 I = 0; I < Web->DishCount(); ++I)
 	{
 		const double X = Web->DishX(I), Z = Web->DishZ(I), Half = AA::AnyFootHalf * R.MeshScale * Web->DishScale(I);
@@ -263,13 +291,30 @@ bool S47AuthoredArray::SelfTest(TArray<FString>& Lines, AS47Web* Web)
 		WorstBox = FMath::Min(WorstBox, Spare);
 		double Lo = 0, Hi = 0;
 		AA::LandUnder(X, Z, Half, Lo, Hi);
-		const double Buried = Hi - .02 * Web->DishScale(I), Allowed = .5 * AA::AnyFootHeight * R.MeshScale * Web->DishScale(I);
-		if (Buried <= Allowed) ++Seated; else if (BadSeat.IsEmpty()) BadSeat = Web->DishId(I);
-		WorstSeat = FMath::Min(WorstSeat, Allowed - Buried);
+		double SeatSpare;
+		if (R.bHuman)
+		{
+			// DISH-LADDER-20261124: the pad shows 0.15..0.45 m over the land all round (one step up to the ladder, no block)
+			const double PadTop = AA::HumanPadTop * R.MeshScale * Web->DishScale(I);
+			SeatSpare = FMath::Min((PadTop - .15) - Hi, Lo - (PadTop - .45));
+			// and its top at most 0.35 m over the land at the dish's middle (the ladder's foot is one low step up)
+			const double PadOver = PadTop - S47GroundCover::SaroLand(X, Z);
+			if (PadOver <= .35) ++LowPads; else if (BadPad.IsEmpty()) BadPad = Web->DishId(I);
+			HighestPad = FMath::Max(HighestPad, PadOver);
+		}
+		else
+			SeatSpare = .5 * AA::AnyFootHeight * R.MeshScale * Web->DishScale(I) - (Hi - .02 * Web->DishScale(I));
+		if (SeatSpare >= 0) ++Seated; else if (BadSeat.IsEmpty()) BadSeat = Web->DishId(I);
+		WorstSeat = FMath::Min(WorstSeat, SeatSpare);
 	}
 	Check(Boxed == Web->DishCount(), FString::Printf(TEXT("%d of %d AnyMachine feet inside their walk box with the walker's radius (%.2f m to spare at the tightest)%s"),
 		Boxed, Web->DishCount(), WorstBox, BadBox.IsEmpty() ? TEXT("") : *(TEXT("; not: ") + BadBox)));
 	Check(Seated == Web->DishCount(), FString::Printf(TEXT("%d of %d AnyMachine feet seated: the land under each no higher than half the foot over its bottom (%.2f m to spare at the worst)%s"),
 		Seated, Web->DishCount(), WorstSeat, BadSeat.IsEmpty() ? TEXT("") : *(TEXT("; not: ") + BadSeat)));
+	if (R.bHuman)
+		Check(LowPads == Web->DishCount(), FString::Printf(TEXT("%d of %d AnyDish15 pads at most 0.35 m over the land at the dish's middle (%.2f m at the highest)%s"),
+			LowPads, Web->DishCount(), HighestPad, BadPad.IsEmpty() ? TEXT("") : *(TEXT("; not: ") + BadPad)));
+	else if (AA::WantHuman(M))
+		Lines.Add(TEXT("SKIP anydish: s47.look.AnyDishHuman is 1 but the d186 dish is drawn (/Game/RadioArray/AnyDish15 not imported or not cooked); its pad height is checked where it is drawn"));
 	return bOk;
 }

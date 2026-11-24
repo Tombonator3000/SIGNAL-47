@@ -322,7 +322,8 @@ public:
 	// along the boresight from the axle, the reflector's radius, the point the album frames a dish by,
 	// and the meshes' own scale. The authored VLA-style array's by default; s47.look.AnyDish 1 sets
 	// the AnyMachine dish's once its meshes are imported (S47AuthoredArray.cpp).
-	struct FDishRig { double AzY = 7.8, ElRise = 4.6, Beacon = 1.1 + 7.2 + 0.9, Bowl = 1.1 + 81.0 / 28.8, Radius = 9, Subject = 9, MeshScale = 1; };
+	// (DISH-LADDER-20261124: bHuman, the AnyDish15 set with human-size ladders on a low pad; S47AuthoredArray.cpp)
+	struct FDishRig { double AzY = 7.8, ElRise = 4.6, Beacon = 1.1 + 7.2 + 0.9, Bowl = 1.1 + 81.0 / 28.8, Radius = 9, Subject = 9, MeshScale = 1; bool bHuman = false; };
 	const FDishRig& DishRig() const { return DishRigNow; }
 	/** A dish's elevation axle over the ground, in metres. */
 	double DishAxle(int32 I) const { return (DishRigNow.AzY + DishRigNow.ElRise) * DishScale(I); }
