@@ -30,6 +30,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WeekCurve.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
 
@@ -65,7 +66,29 @@ namespace S47AttentionLocal
 // ---------- the rule ----------
 
 int32 FS47Attention::TierOf(double Score){return Score>=VisitAt?3:Score>=SabotageAt?2:Score>=WarnAt?1:0;}
-double FS47Attention::Fall(double Score,double GameSeconds){return FMath::Clamp(Score-FallPerDay*FMath::Max(0.,GameSeconds)/86400.,0.,Top);}
+double FS47Attention::Fall(double Score,double GameSeconds){return Fall(Score,GameSeconds,FallPerDay);}
+double FS47Attention::Fall(double Score,double GameSeconds,double PerDay){return FMath::Clamp(Score-FMath::Max(0.,PerDay)*FMath::Max(0.,GameSeconds)/86400.,0.,Top);}
+double FS47Attention::FallPerDayOn(int32 Night){return S47WeekCurve::AttentionFallPerDay(Night,FallPerDay);}
+double FS47Attention::FloorOn(int32 Night){return S47WeekCurve::AttentionFloor(Night);}
+void FS47Attention::FallBy(double GameSeconds)
+{
+ const double PerDay=FallPerDayOn(FallNight);
+ Value=Fall(Value,GameSeconds,PerDay);for(double& K:Kinds)K=Fall(K,GameSeconds,PerDay);CapKinds();
+}
+// LOOP-ATTN-20261124: the night starts from the week's floor, and the number does not fall under it while the rules run (the one
+// number: the kinds keep their own, so who comes and whether meaning harm is still the player's doing). Nothing in week 1.
+void FS47Attention::StepFloor(int32 Night)
+{
+ const double Floor=FloorOn(Night);
+ if(!(Floor>Value))return;
+ const double Was=Value;
+ Value=FMath::Min(Floor,Top);
+ if(FloorNight!=Night)
+ {
+  FloorNight=Night;
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the week's floor %.0f (night %d, week %d, s47.loop.WeekAttention), was %.1f"),Value,Night,S47NightTiers::WeekOf(Night),Was);
+ }
+}
 double FS47Attention::StareGain(double HeldFor,double Dt,bool bCamera)
 {
  const double Grace=bCamera?CameraGrace:StareGrace;
@@ -210,6 +233,7 @@ void FS47Attention::Begin(const S47J::FObj& Saved)
  WarnNight=S47J::Int(Saved,TEXT("warnNight"));WarnCount=S47J::Int(Saved,TEXT("warns"));
  SabNight=S47J::Int(Saved,TEXT("sabNight"));SabCount=S47J::Int(Saved,TEXT("sabs"));Sab=SabFrom(S47J::Str(Saved,TEXT("sab")));LastSab=SabFrom(S47J::Str(Saved,TEXT("lastSab")));
  VisitNight=S47J::Int(Saved,TEXT("visitNight"));VisitCount=S47J::Int(Saved,TEXT("visits"));
+ bLookedFull=S47J::Bool(Saved,TEXT("lookedBack"));LookedWeek=S47J::Int(Saved,TEXT("lookedBackWeek"));FallNight=FloorNight=0; // LOOP-ATTN-20261124 (optional)
  // ATTENTION-KINDS-20261114: optional; an older save's are nothing.
  {const S47J::FObj Kn=S47J::Obj(Saved,TEXT("kinds"));for(int32 I=0;I<KindN;++I)Kinds[I]=FMath::Clamp(S47J::Num(Kn,S47AttentionLocal::KindNames[I]),0.,Top);CapKinds();}
  bScary=false;VisitLead=EKind::Num;SignsDone=0;
@@ -237,13 +261,15 @@ void FS47Attention::Stop()
 S47J::FObj FS47Attention::Save() const
 {
  const S47J::FObj O=S47J::New();
- if(Value<=0&&WarnCount==0&&SabCount==0&&VisitCount==0&&Sab==ESab::None)return O;
+ if(Value<=0&&WarnCount==0&&SabCount==0&&VisitCount==0&&Sab==ESab::None&&!bLookedFull&&LookedWeek==0)return O;
  S47J::Set(O,TEXT("score"),FMath::RoundToDouble(Value*100.)/100.);
  if(WarnCount){S47J::Set(O,TEXT("warnNight"),WarnNight);S47J::Set(O,TEXT("warns"),WarnCount);}
  if(SabCount){S47J::Set(O,TEXT("sabNight"),SabNight);S47J::Set(O,TEXT("sabs"),SabCount);}
  if(LastSab!=ESab::None)S47J::Set(O,TEXT("lastSab"),SabName(LastSab));
  if(Sab!=ESab::None&&Sab!=ESab::Truck)S47J::Set(O,TEXT("sab"),SabName(Sab)); // the truck's is not saved (S47World's bKeyStall is not)
  if(VisitCount){S47J::Set(O,TEXT("visitNight"),VisitNight);S47J::Set(O,TEXT("visits"),VisitCount);}
+ if(bLookedFull)S47J::Set(O,TEXT("lookedBack"),true); // LOOP-ATTN-20261124
+ if(LookedWeek>0)S47J::Set(O,TEXT("lookedBackWeek"),LookedWeek);
  {
   // ATTENTION-KINDS-20261114: only the kinds that have any.
   const S47J::FObj Kn=S47J::New();
@@ -311,6 +337,7 @@ void FS47Attention::Step(double Dt)
  StepShafts(Dt); // T16-14: the held visit's light, and its lift after the visit is over
  // It falls by the game's clock: a rest or a wait falls it as much as the hours it skips.
  const double Clock=F->Clock();
+ FallNight=FS47FreeformSession::NightOf(Clock); // LOOP-ATTN-20261124: the fall at this night's week's rate
  // SCEN-CE5-20261121: an exposed night: nothing falls until its end (a rest across it falls only what is after it).
  if(LastClock>=0&&Clock>LastClock){const double From=FMath::Max(LastClock,HoldUntil);if(Clock>From)FallBy(Clock-From);}
  LastClock=Clock;
@@ -319,6 +346,7 @@ void FS47Attention::Step(double Dt)
  if(!bBaseline){bBaseline=true;TakeBaseline();}
  const double Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
  const int32 Night=FS47FreeformSession::NightOf(Clock),Day=F->Day();
+ StepFloor(Night); // LOOP-ATTN-20261124
  if(Visit!=EVisit::None){StepVisit(Dt);return;}
  Gains(Dt);
  StepSabotage(Dt,Hour,Night,Day);
@@ -444,8 +472,10 @@ bool FS47Attention::Play(const FString& Id) const
 
 // LOOP-LEDGER-20261120 (s47.loop.Ledger): the warning louder and plainer, on top of its own script: a burst of static, the lamp and the
 // gear flickering as near a sign (FS47Omen, as the first long look's answer is), and the notebook pencils "they looked back" with what a
-// hot frame pays from now on (S47LoopLedger::HotFrame: the same number as this warning), once a night.
-static void S47AttentionLoudWarn(US47Main* M,int32 Night)
+// hot frame pays from now on (S47LoopLedger::HotFrame: the same number as this warning).
+// LOOP-ATTN-20261124 (s47.loop.LookedBackOnce): the full line once a game, from night 2 (was once a night, and came as new on ten
+// nights); a later night's warning has the burst and the flicker, and at most one short line a week (S47LoopLedger::LookedBackSay).
+void FS47Attention::LoudWarn(int32 Night)
 {
  FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
  if(!F)return;
@@ -462,10 +492,37 @@ static void S47AttentionLoudWarn(US47Main* M,int32 Night)
   M->Omen->Post(Src,2.5);
  }
  if(FS47Flashlight* L=S47AttentionLocal::Lamp(M);L&&L->bHave&&L->bOn)L->FlickerOut(.5);
- const FString Key=FString::Printf(TEXT("attention-looked-back-%d"),Night);
- if(F->HasFinding(Key))return;
- F->RecordEvidence(Key,S47LoopLedger::LookedBackLine());
- if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackToast(),6);
+ const bool bOnce=S47LoopLedger::LookedBackOnce();
+ if(!bOnce)
+ {
+  const FString Key=FString::Printf(TEXT("attention-looked-back-%d"),Night);
+  if(F->HasFinding(Key))return;
+  F->RecordEvidence(Key,S47LoopLedger::LookedBackLine());
+  if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackToast(),6);
+  return;
+ }
+ // An older save said it once a night under the night's key: said, in the week of the last of them.
+ if(!bLookedFull)
+ {
+  if(F->HasFinding(S47LoopLedger::LookedBackKey()))bLookedFull=true;
+  for(const FString& Id:F->FindingIdsFrom(0))if(const int32 Old=S47LoopLedger::LookedBackOldNight(Id)){bLookedFull=true;LookedWeek=FMath::Max(LookedWeek,S47NightTiers::WeekOf(Old));}
+ }
+ const int32 W=S47NightTiers::WeekOf(Night);
+ switch(S47LoopLedger::LookedBackSay(true,Night,bLookedFull,LookedWeek))
+ {
+ case S47LoopLedger::ELookedBack::Full:
+  bLookedFull=true;LookedWeek=W;
+  F->RecordEvidence(S47LoopLedger::LookedBackKey(),S47LoopLedger::LookedBackLine());
+  if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackToast(),6);
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: they looked back, the full line (night %d, once a game)"),Night);
+  break;
+ case S47LoopLedger::ELookedBack::Short:
+  LookedWeek=W;
+  if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackShortToast(W),4.5f);
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: they looked back, week %d's short line (night %d)"),W,Night);
+  break;
+ default:break;
+ }
 }
 
 void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
@@ -482,7 +539,7 @@ void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
   if(Id==TEXT("attention_warn_lights")&&M->SkyVisitors&&AtSaro())M->SkyVisitors->DevFormation(ES47SkyForm::Circle,0,900.,450.);
   if(!Play(Id)&&M->UI)M->UI->Thought(TEXT("I can't shake the feeling something is looking back."),4.5f);
   if(WarnCount==0&&!bHintSaid){bHintSaid=true;Play(S47AttentionLocal::HintRule);}
-  if(S47LoopLedger::On())S47AttentionLoudWarn(M,Night); // LOOP-LEDGER-20261120
+  if(S47LoopLedger::On())LoudWarn(Night); // LOOP-LEDGER-20261120
   WarnNight=Night;++WarnCount;
   return;
  }
@@ -899,6 +956,39 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
  // The curve: it falls slowly, over days.
  Check(FMath::IsNearlyEqual(Fall(80,86400.),80.-FallPerDay)&&Fall(10,2*86400.)==0&&Fall(50,-5)==50,TEXT("it falls by itself, FallPerDay a game day, never below nothing"));
  Check(Fall(VisitAt,2*86400.)>WarnAt&&Fall(Top,7*86400.)<WarnAt&&Fall(WarnAt+FallPerDay*.5,86400.)<WarnAt,TEXT("from a visit's level it still warns two days on, a quiet week is calm again, and a calm day cools a warning level below it"));
+ // LOOP-ATTN-20261124 (s47.loop.WeekAttention): week 1 falls and starts as before; then the desk player's card a night climbs the ladder.
+ {
+  Check(FMath::IsNearlyEqual(Fall(80,86400.,5.),75.)&&Fall(80,86400.,-3.)==80.&&Fall(80,86400.,FallPerDay)==Fall(80,86400.)&&FallPerDayOn(0)==FallPerDay&&FloorOn(0)==0.
+   &&[]{bool B=true;for(int32 N=1;N<=7;++N)B&=FallPerDayOn(N)==FallPerDay&&FloorOn(N)==0.;return B;}(),
+   TEXT("WEEK-ATTENTION: week 1 falls FallPerDay a day from nothing, whatever the switch"));
+  // A game at the desk: Gain a night (ten: one strange card recorded again), a day's fall at the week's rate, the night from the floor,
+  // a visit's level spent as a held visit (AfterVisit) and at most one in two nights (VisitMay).
+  struct FRun{int32 Warn2=0,Sab=0,Visit=0,TopW1=0;double W1[8]={};};
+  const auto DeskRun=[](bool bOn,double Gain){
+   FRun R;double V=0;int32 Last=0;
+   for(int32 N=1;N<=30;++N)
+   {
+    V=Fall(V,86400.,S47WeekCurve::AttentionFallWith(bOn,N,FallPerDay));V=FMath::Max(V,S47WeekCurve::AttentionFloorWith(bOn,N));V=FMath::Min(Top,V+Gain);
+    if(N<=7){R.W1[N]=V;R.TopW1=FMath::Max(R.TopW1,TierOf(V));}
+    if(N>=8&&!R.Warn2&&TierOf(V)>=1)R.Warn2=N;
+    if(!R.Sab&&TierOf(V)>=2)R.Sab=N;
+    if(TierOf(V)>=3&&VisitMay(N,N,Last)){if(!R.Visit)R.Visit=N;Last=N;V=AfterVisit(EOutcome::Held,false,V);}
+   }
+   return R;
+  };
+  const FRun On=DeskRun(true,10.),Off=DeskRun(false,10.),Idle=DeskRun(true,0.),OffIdle=DeskRun(false,0.);
+  bool bSameW1=true;for(int32 N=1;N<=7;++N)bSameW1&=On.W1[N]==Off.W1[N]&&Idle.W1[N]==OffIdle.W1[N];
+  Check(bSameW1&&On.TopW1==0&&On.Warn2>=8&&On.Warn2<=14&&On.Sab>=15&&On.Sab<=21&&On.Visit>=22&&Off.Warn2==0&&Off.Sab==0&&Off.Visit==0,
+   FString::Printf(TEXT("WEEK-ATTENTION: a card a night warns in week 2 (night %d), reaches sabotage in week 3 (night %d) and a visit in week 4 (night %d); week 1 the same as before; off, calm every night after week 1"),On.Warn2,On.Sab,On.Visit));
+  Check(Idle.Sab==0&&Idle.Visit==0&&Idle.Warn2>=15&&OffIdle.Warn2==0,
+   FString::Printf(TEXT("WEEK-ATTENTION: with nothing done the floor alone warns from week 3 (night %d), never sabotage or a visit"),Idle.Warn2));
+  FS47Attention A(nullptr);A.Begin(S47J::FObj());
+  A.Value=50;A.Kinds[1]=30;A.FallNight=16;A.FallBy(86400.);
+  const double Rate=FallPerDayOn(16);
+  A.Value=0;A.StepFloor(3);const double W1Floor=A.Value;A.StepFloor(16);const double W3Floor=A.Value;A.Kinds[1]=0;A.Value=1;A.StepFloor(16);
+  Check(W1Floor==0.&&W3Floor==FloorOn(16)&&A.Value==FMath::Max(1.,FloorOn(16))&&A.KindScore(EKind::Low)==0.&&Rate<=FallPerDay,
+   TEXT("WEEK-ATTENTION: the night starts from its week's floor (none in week 1), the one number only; the kinds keep their own"));
+ }
  // A look costs nothing; a long one does, more through the camera.
  const auto Look=[](double Seconds,bool bCamera){double Sum=0,Held=0;for(double T=0;T<Seconds-1e-9;T+=.05){Held+=.05;Sum+=StareGain(Held,.05,bCamera);}return Sum;};
  Check(Look(3,false)==0&&Look(1.5,true)==0,TEXT("a glance, even through the camera, adds nothing"));
@@ -1042,6 +1132,10 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
   Check(FMath::IsNearlyEqual(B.Value,63.25)&&B.WarnCount==2&&B.WarnNight==5&&B.SabCount==1&&B.Sab==ESab::Relay&&B.VisitCount==1&&B.VisitNight==4&&B.Tracked.Contains(TEXT("j-3-1"))&&B.Claims.Contains(TEXT("strange.body.n5"))&&B.bBaseline,TEXT("what it has counted and done comes back from the save"));
   A.Sab=ESab::Truck;FS47Attention C(nullptr);C.Begin(A.Save());
   Check(C.Sab==ESab::None,TEXT("the truck's sabotage is not saved, as the stall it arms is not"));
+  // LOOP-ATTN-20261124: "they looked back" said, and the week of its last line, come back; an older save has neither.
+  A.bLookedFull=true;A.LookedWeek=3;FS47Attention D(nullptr);D.Begin(S47J::Read(S47J::Write(A.Save())));
+  FS47Attention E(nullptr);E.bLookedFull=true;E.LookedWeek=0;FS47Attention G(nullptr);G.Begin(S47J::Read(S47J::Write(E.Save())));
+  Check(D.bLookedFull&&D.LookedWeek==3&&!B.bLookedFull&&B.LookedWeek==0&&G.bLookedFull&&!C.bLookedFull,TEXT("LOOKED-BACK: whether the full line was said and the week of the last line come back from the save; an older save starts with neither (its per-night records are read at the next warning)"));
  }
  // The scripts it plays: there, and clean (the spoiler rules and the word never said to the player).
  {

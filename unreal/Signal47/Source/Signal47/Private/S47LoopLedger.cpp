@@ -3,12 +3,14 @@
 #include "S47Attention.h"
 #include "S47Dossier.h"
 #include "S47Freeform.h"
+#include "S47NightTiers.h"
 
 // LOOP-LEDGER-20261120: see S47LoopLedger.h. The words and the numbers here; the hooks where the costs and pays already are.
 // (Not the Caliche Ledger, the town's paper: S47Ledger.)
 namespace S47LoopLedgerLocal
 {
  TAutoConsoleVariable<int32> CVarLoopLedger(TEXT("s47.loop.Ledger"),1,TEXT("LOOP-LEDGER-20261120: the player sees what things cost and earned (darkroom, truck wear, one pay slip, the night card's choice, careful takes, hot frames). 1 on, 0 as before."));
+ TAutoConsoleVariable<int32> CVarLookedBackOnce(TEXT("s47.loop.LookedBackOnce"),1,TEXT("LOOP-ATTN-20261124 (proof30: 'THEY LOOKED BACK' came as new on ten nights): the full notebook line once a game (from night 2), later warnings the burst and flicker and at most one short line a week. 0 = the full line every warning night."));
  uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  FString CareWho(bool bHandFix,bool bTight)
  {
@@ -115,6 +117,37 @@ FString S47LoopLedger::LookedBackToast()
 {
  return FString::Printf(TEXT("NOTEBOOK / Pencilled: THEY LOOKED BACK. A frame of them now pays $%d more at OPS, and draws them closer."),HotFramePay);
 }
+bool S47LoopLedger::LookedBackOnce(){return S47LoopLedgerLocal::CVarLookedBackOnce.GetValueOnAnyThread()!=0;}
+S47LoopLedger::ELookedBack S47LoopLedger::LookedBackSay(bool bOnce,int32 Night,bool bFullSaid,int32 SaidWeek)
+{
+ if(!bOnce)return ELookedBack::Full;
+ if(Night<2)return ELookedBack::None;
+ if(!bFullSaid)return ELookedBack::Full;
+ const int32 W=S47NightTiers::WeekOf(Night);
+ return W<2||SaidWeek>=W?ELookedBack::None:ELookedBack::Short;
+}
+FString S47LoopLedger::LookedBackShort(int32 Week)
+{
+ switch(Week)
+ {
+ case 2:return TEXT("They look longer now.");
+ case 3:return TEXT("They look longer now, and from closer.");
+ case 4:return TEXT("They do not look away any more.");
+ default:return FString();
+ }
+}
+FString S47LoopLedger::LookedBackShortToast(int32 Week)
+{
+ const FString L=LookedBackShort(Week);
+ return L.IsEmpty()?FString():TEXT("THEY LOOKED BACK / ")+L;
+}
+int32 S47LoopLedger::LookedBackOldNight(const FString& Id)
+{
+ const FString Pre=FString(LookedBackKey())+TEXT("-");
+ if(!Id.StartsWith(Pre))return 0;
+ const FString Tail=Id.Mid(Pre.Len());
+ return !Tail.IsEmpty()&&Tail.IsNumeric()&&!Tail.Contains(TEXT("."))&&!Tail.Contains(TEXT("-"))?FMath::Max(0,FCString::Atoi(*Tail)):0;
+}
 bool S47LoopLedger::HotFrame(double Attention){return On()&&FMath::IsFinite(Attention)&&Attention>=HotAt;}
 FString S47LoopLedger::HotShutterTail(){return FString::Printf(TEXT(" HOT FRAME: they are watching. +$%d at OPS."),HotFramePay);}
 
@@ -186,6 +219,28 @@ bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
   Check(LookedBackLine().Contains(TEXT("They looked back"))&&LookedBackLine().Contains(TEXT("$5 more"))&&LookedBackToast().Contains(TEXT("THEY LOOKED BACK"))&&HotShutterTail().Contains(TEXT("+$5"))
    &&S47Dossier::LintWords({LookedBackLine(),LookedBackToast(),HotShutterTail()}).IsEmpty(),
    TEXT("the notebook pencils they looked back and says what a hot frame pays, before the player takes one"));
+ }
+ { // LOOP-ATTN-20261124 (s47.loop.LookedBackOnce): the full line once a game, from night 2; a short line at most once a week after it
+  using E=ELookedBack;
+  bool bOff=true;for(int32 N=1;N<=30;++N)bOff&=LookedBackSay(false,N,true,4)==E::Full;
+  // A game's warnings every night: what is said, by the same rule the warning keeps.
+  int32 Full=0,Short=0,FirstFull=0;bool bSaid=false,bOneAWeek=true;int32 SaidWeek=0,PerWeek[5]={0,0,0,0,0};
+  for(int32 N=1;N<=30;++N)
+  {
+   const E Say=LookedBackSay(true,N,bSaid,SaidWeek);const int32 W=S47NightTiers::WeekOf(N);
+   if(Say==E::Full){++Full;if(!FirstFull)FirstFull=N;bSaid=true;SaidWeek=W;++PerWeek[W];}
+   else if(Say==E::Short){++Short;SaidWeek=W;++PerWeek[W];}
+  }
+  for(int32 W=1;W<=4;++W)bOneAWeek&=PerWeek[W]<=1;
+  Check(bOff&&Full==1&&FirstFull==2&&Short==3&&bOneAWeek&&LookedBackSay(true,1,false,0)==E::None&&LookedBackSay(true,9,false,0)==E::Full&&LookedBackSay(true,9,true,2)==E::None&&LookedBackSay(true,16,true,2)==E::Short,
+   TEXT("LOOKED-BACK: the full line once a game, first on night 2 (never night 1), then at most one short line a week from week 2; off, every warning night as before"));
+  const FString W2=LookedBackShort(2),W3=LookedBackShort(3),W4=LookedBackShort(4);
+  Check(!W2.IsEmpty()&&!W3.IsEmpty()&&!W4.IsEmpty()&&W2!=W3&&W3!=W4&&LookedBackShort(1).IsEmpty()&&LookedBackShort(5).IsEmpty()&&LookedBackShortToast(3).StartsWith(TEXT("THEY LOOKED BACK / "))
+   &&W2.Len()<60&&W3.Len()<60&&W4.Len()<60&&S47Dossier::LintWords({W2,W3,W4,LookedBackShortToast(4)}).IsEmpty(),
+   TEXT("LOOKED-BACK: the short lines rise with the week (2, 3, 4), short and clean"));
+  Check(LookedBackOldNight(TEXT("attention-looked-back-7"))==7&&LookedBackOldNight(TEXT("attention-looked-back-23"))==23&&LookedBackOldNight(LookedBackKey())==0
+   &&LookedBackOldNight(TEXT("attention-looked-back-w2"))==0&&LookedBackOldNight(TEXT("attention-rule"))==0&&LookedBackOldNight(TEXT("attention-looked-back-"))==0,
+   TEXT("LOOKED-BACK: an older save's per-night record is read as said (its night), the once key and other records are not"));
  }
  return bOk;
 }

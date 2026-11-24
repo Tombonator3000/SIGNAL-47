@@ -48,6 +48,19 @@ namespace S47LoopLedger
  FString CareRow(const FString& Where);
  FString LookedBackLine();
  FString LookedBackToast();
+ // LOOP-ATTN-20261124 (s47.loop.LookedBackOnce, 1 by default; proof30 of 0.9.193: the full line came as new on ten nights, its key was
+ // the night's). The full notebook line once a game, from night 2 (FS47Attention keeps that it was said, "lookedBack" in its save; an
+ // older save that has any "attention-looked-back-<night>" record has said it). On a later night's warning the burst and the flicker
+ // as before, and at most one short line a week, rising with the week (LookedBackShort). 0: the full line on every warning night.
+ bool LookedBackOnce();
+ enum class ELookedBack : uint8 { None, Full, Short };
+ // What tonight's warning says (pure): bFullSaid, the full line said already; SaidWeek, the week either line was last said (0: none).
+ ELookedBack LookedBackSay(bool bOnce,int32 Night,bool bFullSaid,int32 SaidWeek);
+ FString LookedBackShort(int32 Week); // weeks 2 to 4; "" for any other
+ FString LookedBackShortToast(int32 Week);
+ // The night of an older save's per-night record ("attention-looked-back-<night>"); 0 for any other id.
+ int32 LookedBackOldNight(const FString& Id);
+ inline const TCHAR* LookedBackKey(){return TEXT("attention-looked-back");}
  bool HotFrame(double Attention);
  FString HotShutterTail();
  bool SelfTest(TArray<FString>& Lines);
