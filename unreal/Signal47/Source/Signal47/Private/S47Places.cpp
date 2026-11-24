@@ -1739,11 +1739,13 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
   // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): the packet names the branch, its fault and its parts (S47LoopLedger::DeafSection, at
   // the collect); the OPS toast, said every night before, once a week of nights. Off: the toast every time, nothing kept, as before.
   const bool bPulls=S47LoopLedger::ArrayPulls();
-  if(bPulls&&bPacket&&FS47ArrayWear::Branches().IsValidIndex(Sector)){DeafJob=Packet->Job.Left(64);DeafBranch=FS47ArrayWear::Branches()[Sector].Id;DeafAz=B.Az;}
-  const bool bSay=S47LoopLedger::WeekDue(bPulls,Night,DeafWeek);
-  if(bSay&&bPulls)DeafWeek=S47LoopLedger::WeekOf(Night);
+  // review 1: weekly only when the packet will name the branch; with no packet (a routine card, FirstHourDev/Test) the toast is the only word
+  const bool bNamed=bPulls&&bPacket&&FS47ArrayWear::Branches().IsValidIndex(Sector);
+  if(bNamed){DeafJob=Packet->Job.Left(64);DeafBranch=FS47ArrayWear::Branches()[Sector].Id;DeafAz=B.Az;}
+  const bool bSay=S47LoopLedger::DeafToastDue(bPulls,bNamed,Night,DeafWeek);
+  if(bSay&&bNamed)DeafWeek=S47LoopLedger::WeekOf(Night);
   if(bSay&&M->UI)M->UI->Toast(FString::Printf(TEXT("OPS / The take pointed off toward %s, but no antenna there is working to fix a bearing: the %s is out."),*S47ArrayWork::SkyWord(B.Az),Deaf),6);
-  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f toward %s not fixed: the %s sector has no working antenna%s%s"),B.Az,*Target,Deaf,bSay?TEXT(""):TEXT(" (toast said this week)"),bPulls&&bPacket?*FString::Printf(TEXT(", packet of %s names it"),*Packet->Job):TEXT(""));
+  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f toward %s not fixed: the %s sector has no working antenna%s%s"),B.Az,*Target,Deaf,bSay?TEXT(""):TEXT(" (toast said this week)"),bNamed?*FString::Printf(TEXT(", packet of %s names it"),*Packet->Job):TEXT(""));
   if(bPulls)M->RequestAutosave();
   return false;
  }

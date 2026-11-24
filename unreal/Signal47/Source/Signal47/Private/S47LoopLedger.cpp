@@ -115,6 +115,7 @@ FString S47LoopLedger::CareToast(bool bHandFix,bool bTight,const FString& PlaceT
 }
 bool S47LoopLedger::ArrayPulls(){return S47LoopLedgerLocal::CVarArrayPulls.GetValueOnAnyThread()!=0;}
 bool S47LoopLedger::WeekDue(bool bOn,int32 Night,int32 SaidWeek){return !bOn||WeekOf(Night)!=SaidWeek;}
+bool S47LoopLedger::DeafToastDue(bool bOn,bool bNamed,int32 Night,int32 SaidWeek){return !(bOn&&bNamed)||WeekDue(true,Night,SaidWeek);}
 FString S47LoopLedger::BranchFault(const FString& BranchId)
 {
  const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(BranchId);
@@ -234,6 +235,9 @@ bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
   Check(WeekOf(1)==1&&WeekOf(7)==1&&WeekOf(8)==2&&WeekOf(14)==2&&WeekOf(15)==3&&WeekOf(0)==1&&WeekOf(30)==5
    &&WeekDue(true,3,0)&&!WeekDue(true,5,1)&&WeekDue(true,8,1)&&!WeekDue(true,14,2)&&WeekDue(false,5,1)&&WeekDue(false,5,0),
    TEXT("ARRAY-PULLS: the branch-out toast and the slow thought once a week of nights (nights 1-7, 8-14 ...); off, every time as before"));
+  Check(DeafToastDue(true,true,3,0)&&!DeafToastDue(true,true,5,1)&&DeafToastDue(true,true,8,1)&&DeafToastDue(true,false,5,1)&&DeafToastDue(true,false,14,2)
+   &&DeafToastDue(false,true,5,1)&&DeafToastDue(false,false,5,1),
+   TEXT("ARRAY-PULLS: the branch-out toast is weekly only when a packet names the branch; with no packet to carry it, every time as before"));
   const FString Guess=CareSection(true,false,TEXT("the line shack"),true),GuessToast=CareToast(true,false,TEXT("the line shack"),true);
   Check(Guess.Contains(TEXT("A RING AND A QUESTION MARK ROUND THE LINE SHACK"))&&!Guess.Contains(TEXT("YOU HAVE FOUND"))&&GuessToast.Contains(TEXT("question mark"))
    &&CareSection(true,false,TEXT("the line shack"))==CareSection(true,false,TEXT("the line shack"),false)&&S47Dossier::LintWords({Guess,GuessToast}).IsEmpty(),

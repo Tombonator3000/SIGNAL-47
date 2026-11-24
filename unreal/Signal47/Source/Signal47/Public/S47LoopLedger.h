@@ -58,11 +58,15 @@ namespace S47LoopLedger
  //     own table, that ARRAY / MAINTENANCE has the work order, and what the mended branch gives (its Gives), so the repair reads as the bearing;
  //  2. a careful take with no place found on that side rings the place of the land nearest the line it leaned on, pencilled with a question
  //     mark as the tally book marks the tank and the line shack (FS47Places::CareRing, Hear);
- //  3. the OPS "no antenna there is working" toast and the slow-receiver thought come at most once a week of nights (WeekDue).
+ //  3. the OPS "no antenna there is working" toast (when a packet names the branch; DeafToastDue) and the slow-receiver thought come at
+ //     most once a week of nights (WeekDue).
  bool ArrayPulls();
  inline int32 WeekOf(int32 Night){return (FMath::Max(1,Night)-1)/7+1;} // nights 1-7 week 1, 8-14 week 2 ...
  // Pure: whether a once-a-week line may be said on Night, it last having been said in week SaidWeek (0 never). bOn false: always (as before).
  bool WeekDue(bool bOn,int32 Night,int32 SaidWeek);
+ // Pure: whether the OPS branch-out toast is said. Only weekly when a packet will name the branch (bNamed: ArrayPulls on, a packet, a known
+ // branch); with no packet to carry it the toast is the only word and comes every time, as before (review 1 of LOOP-ARRAYPULLS-20261124).
+ bool DeafToastDue(bool bOn,bool bNamed,int32 Night,int32 SaidWeek);
  // Pure: the branch's fault in the station's words ("FAR BRANCH: seized drive motor and its relay on the long run out; parts 1 drive motor,
  // 1 relay"), from FS47ArrayWear::Branches(); empty for an unknown id.
  FString BranchFault(const FString& BranchId);
