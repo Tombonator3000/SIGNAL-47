@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 17:58 (d203), versjon 0.9.203
+
+Ikke spilt av menneske.
+
+- **Alarmlampa ved ARRAY-PC-en (`s47.look.ArrayAlarmLamp`):** en liten varsellampe med rød linse, festet med plate og to skruer på høyre side av skjermen, med kabel og lapp. Den gamle røde kuben som svevde 36 cm over PC-en, er borte, og lyset farger ikke lenger hele rommet (5 lm, 2,5 m). Sett på bilder fra spillet etter tre runder med lyset.
+- **Dale om det som skjer der spilleren står (`s47.dale.PlaceHint`):** 36 linjer for låven, vindmølla, antennene som snur seg selv, troa, kadaver, kveg, hunder, bilen, lysene i byen og varden, og åtte grupper som dekker 96 hendelser. Rekkefølge per kall: støyadvarsel, sted, lysene.
+- **Dales vanlige svar** har 11 nye varianter og gjentas ikke rett etter hverandre.
+- **Prøver:** forprøve med selvtest OK, F10 3/3 og 8/8, regresjon PASS. Full gate PASS, pakke installert.
+- **Ikke gjort:** Dales stemme til 63 nye linjer (vises som tekst). Scenariene (Red Hill, pumpa, Tafoya Flat, vogna) har ingen egne linjer.
+
 ## Installert 24. november kl. 16:55 (d202), versjon 0.9.202
 
 Toms funn fra spillprøven på 0.9.201 (kl. 14:30–15:36, dag 1 og natta til 02:13). Ikke spilt av menneske.
