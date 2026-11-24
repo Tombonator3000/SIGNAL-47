@@ -43,8 +43,9 @@ namespace S47LoopLedger
  // The day's carrier of the night's odd take (FS47FreeformSession::OddCarrier: 1 the pulsar, 2 the night card) with a Virgo A card that
  // day: the night card on Base 2, else on half the days by the seed (the same every time).
  int32 VirgoCarrier(int32 Seed,int32 Day,int32 Base);
- FString CareSection(bool bHandFix,bool bTight,const FString& PlaceTitle);
- FString CareToast(bool bHandFix,bool bTight,const FString& PlaceTitle);
+ // bGuess (LOOP-ARRAYPULLS-20261124): the ring is round a place not found yet, pencilled with a question mark (FS47Places::CareRing)
+ FString CareSection(bool bHandFix,bool bTight,const FString& PlaceTitle,bool bGuess=false);
+ FString CareToast(bool bHandFix,bool bTight,const FString& PlaceTitle,bool bGuess=false);
  FString CareRow(const FString& Where);
  FString LookedBackLine();
  FString LookedBackToast();
@@ -63,5 +64,27 @@ namespace S47LoopLedger
  inline const TCHAR* LookedBackKey(){return TEXT("attention-looked-back");}
  bool HotFrame(double Attention);
  FString HotShutterTail();
+ // ---- LOOP-ARRAYPULLS-20261124 (critic of the 30-night proofs, gap 4: "a deaf array never pulls the player outward"; s47.loop.ArrayPulls,
+ // 1 the default, 0 as before). A take that leaned toward a branch that is out got no bearing and said only "the FAR BRANCH is out", every
+ // night, with the slow-receiver thoughts on top; a careful take's packet said "there is no place on your map to ring yet". Nothing new to do:
+ //  1. the packet (its page and the "Packet collected." line) names the branch that is out, its fault and its parts from FS47ArrayWear's
+ //     own table, that ARRAY / MAINTENANCE has the work order, and what the mended branch gives (its Gives), so the repair reads as the bearing;
+ //  2. a careful take with no place found on that side rings the place of the land nearest the line it leaned on, pencilled with a question
+ //     mark as the tally book marks the tank and the line shack (FS47Places::CareRing, Hear);
+ //  3. the OPS "no antenna there is working" toast (when a packet names the branch; DeafToastDue) and the slow-receiver thought come at
+ //     most once a week of nights (WeekDue).
+ bool ArrayPulls();
+ inline int32 WeekOf(int32 Night){return (FMath::Max(1,Night)-1)/7+1;} // nights 1-7 week 1, 8-14 week 2 ...
+ // Pure: whether a once-a-week line may be said on Night, it last having been said in week SaidWeek (0 never). bOn false: always (as before).
+ bool WeekDue(bool bOn,int32 Night,int32 SaidWeek);
+ // Pure: whether the OPS branch-out toast is said. Only weekly when a packet will name the branch (bNamed: ArrayPulls on, a packet, a known
+ // branch); with no packet to carry it the toast is the only word and comes every time, as before (review 1 of LOOP-ARRAYPULLS-20261124).
+ bool DeafToastDue(bool bOn,bool bNamed,int32 Night,int32 SaidWeek);
+ // Pure: the branch's fault in the station's words ("FAR BRANCH: seized drive motor and its relay on the long run out; parts 1 drive motor,
+ // 1 relay"), from FS47ArrayWear::Branches(); empty for an unknown id.
+ FString BranchFault(const FString& BranchId);
+ // Pure: the packet's section for a take that leaned toward Sky ("the south") where BranchId is out (upper case), and the toast's tail.
+ FString DeafSection(const FString& BranchId,const FString& Sky);
+ FString DeafTail(const FString& BranchId);
  bool SelfTest(TArray<FString>& Lines);
 }

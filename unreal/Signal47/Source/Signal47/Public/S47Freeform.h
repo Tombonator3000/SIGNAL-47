@@ -246,6 +246,9 @@ public:
  bool PulsePatchLoose() const;
  bool SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId=FString());
  FString PulsePacketLine(const FJob& J) const;
+ // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): the packet's section (bTail false) or the collect line's tail (true) for a take that
+ // leaned toward a branch that was out (FS47Places::DeafFor): the branch, its fault and parts, MAINTENANCE, what mending gives. Empty: none.
+ FString DeafPacketLine(const FString& JobId,bool bTail) const;
  // Each frame: the walkie near the rig, the click under the printer, the late card held for field work.
  void StepPulse(double Dt);
  // DISCOVER-20261114 (S47FreeformDiscover.cpp; a reader followed a new player through Freeform and found the new systems could not
