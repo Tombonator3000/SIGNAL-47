@@ -107,6 +107,8 @@ bool FS47FreeformSession::FileAtBinder(FString& Words)
  const FJob* Waiting=CurrentJob()&&CurrentJob()->Stage==EJobStage::Packet?CurrentJob():Work.FindByPredicate([](const FJob& X){return X.Stage==EJobStage::Packet;});
  if(!Waiting){Words=TEXT("No packet in hand.");return false;}
  const FString Id=Waiting->Id;const int32 CashBefore=Cash,LoanBefore=Loan;
+ // CASES-WARD-20261124 (s47.ward.OriginalsEarly): an original asks first: sent up with the weekly report, or kept here (AskOriginalRoute)
+ if(RouteNext==0&&OriginalAsks(*Waiting)){bRouteAskDue=true;Words=TEXT("AN ORIGINAL. SEND IT UP WITH THE WEEKLY REPORT, OR KEEP IT HERE?");return false;}
  const bool bFiled=FilePacket();
  UE_LOG(LogTemp,Display,TEXT("S47: binder filing %s: %s"),*Id,bFiled?TEXT("filed"):*Feedback);
  if(!bFiled){Words=Feedback;return false;}

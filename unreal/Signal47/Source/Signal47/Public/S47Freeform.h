@@ -71,6 +71,9 @@ public:
   // Critic 12 Nov (GAMEPLAY-LOOP-01): what the take will be, decided once as the tuned receiver first shows it (DecideTake), so that
   // ANOMALY DETECTED and the take agree whatever the Director says later. -1 not yet, 0 routine, 1 unusual. Saved while Pointed.
   int32 TakeDecided=-1;bool bTakeOut=false;FString TakePhen;
+  // CASES-WARD-20261124 (s47.ward.OriginalsEarly): an original filed after ROUTING 7's telex of week three: 0 as before (sent up), 1 sent
+  // up with the weekly report by choice, 2 kept at the station (not paid; FS47Predecessor counts it as kept). Saved as "routed" when set.
+  int32 Routed=0;
   // FIELD-SOURCES-20261114 trinn 1: the source the take was odd because of (bTakeOut); saved as "src" (optional).
   FString SourceId;
   // RX-ACQUIRE-SKY-20261113: the source found on the receiver's sky chart (ACQUIRE) for this pointing. Saved while Pointed ("sky");
@@ -444,7 +447,9 @@ public:
  // FIX-20261110: the station's files (S47StationFiles), a new one marks RECORDS. FIX10-10 (12 Nov): the files opened are saved
  // (stationFilesSeen, by key), so a released file stays marked until it is read, across days and Continue.
  uint32 StationFilesSeen=0;bool StationFileDue() const;
- void OpenCaseBoard(int32 Line=-1,bool bNotes=false); // D48-20261110: bNotes opens it with the case notes (traces, leads, records) unfolded
+ void OpenCaseBoard(int32 Line=-1,bool bNotes=false);
+ void OpenSimpleCaseBoard(int32 Line); // CASES-WARD-20261124: the board as one question and what was brought to it
+ void AskOriginalRoute(); // CASES-WARD-20261124: the paper at the binder: send it up with the weekly report, or keep it here // D48-20261110: bNotes opens it with the case notes (traces, leads, records) unfolded
  bool PlanCaseTest(int32 Line,int32 Test);
  bool FocusFieldTest(int32 Line);
  bool FocusFieldCase(int32 Line);
@@ -840,7 +845,32 @@ public:
  bool StartReferenceCheck();
  // The optional reference check's job (StartReferenceCheck): free, so it is not paid observing work (FS47Predecessor::Count).
  static bool ReferenceCheck(const FJob& Job){return Job.Id.Contains(TEXT("-REFERENCE-"));}
- bool ConcludeCase(int32 Line,int32 Cause);
+ // bByPieces (CASES-WARD-20261124): closed because enough pieces were brought in (FS47FreeformCases::ConcludeByPieces); Cause unused.
+ bool ConcludeCase(int32 Line,int32 Cause,bool bByPieces=false);
+ // ---- CASES-WARD-20261124 (S47CasesWard.cpp): the case engine made simple, the board shut in week one, the originals' choice ----
+ // s47.loop.SimpleCases: a case is one open question; each fitting piece brought in (a recording, a photograph, a field record, a
+ // sample) ticks it on with one plain line, and PiecesNeeded close it. No explanations to pick, no control tests.
+ static bool SimpleCasesOn();
+ // s47.loop.CasesFromWeek2: the case board is shut in week one (nights 1 to 7), and the instrument comparisons on the job cards wait too.
+ static bool CasesFromWeek2On();
+ bool CasesHeld() const;
+ bool ControlStepsHeld(int32 JobDay) const;
+ FString CaseBoardOpensLine() const;
+ // The question's line of news when a case opens (Old: what it said before); in week one the board is shut, so it says that.
+ FString CaseNewsLine(int32 Line,const FString& Old) const;
+ int32 CasePieces(int32 Line) const{return Cases.PieceCount(Line);}
+ // One piece of evidence for a question (a finding, an observation, a registered take). Nothing unless the simple cases are on, the
+ // board is open, and the question is open; a duplicate is nothing. Closes the question at PiecesNeeded.
+ bool BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand);
+ // The one plain line a finding gives as a piece: its kind and its first sentence.
+ FString PieceLine(const FString& Id,const FString& Text) const;
+ bool PieceFromLand(int32 Line,const FString& Id) const;
+ // s47.ward.OriginalsEarly: once ROUTING 7's telex of week three is in, an original filed at the binder asks: send it up, or keep it.
+ bool OriginalChoiceLive() const;
+ bool OriginalAsks(const FJob& J) const;
+ // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
+ int32 RouteNext=0;bool bRouteAskDue=false;
+ static bool CasesWardSelfTest(TArray<FString>& Lines);
  // Critic round 5: the line has something behind it as Dr. Ward counts it (FS47FreeformCases::Supported, with the traces kept):
  // FS47Predecessor::Count and the case board's warning before a filing go by the same sum.
  bool CaseSupported(int32 Line) const;
@@ -856,7 +886,9 @@ public:
  // left, its trail cold or no control to be had. AWAIT_REPLY: filed, the morning's reply not in, or in on the telex and not torn off
  // yet (TELEX-20261109). CLOSED: nothing (or not open; the interval case opens when its comparison is registered at OPS).
  // (Tom, 13 November: WAIT_WINDOW, the repeat test's wait for its dated window, went with the repeat test.)
- enum class ECaseStep : uint8 { Closed, ChooseTest, RunPlan, Conclude, File, AwaitReply };
+ // CASES-WARD-20261124 (s47.loop.SimpleCases): GATHER, the question is open and waits for the next piece of evidence brought in;
+ // nothing to choose on the board (never a star, never an action).
+ enum class ECaseStep : uint8 { Closed, ChooseTest, RunPlan, Conclude, File, AwaitReply, Gather };
  struct FCaseStep
  {
   ECaseStep Step=ECaseStep::Closed;
@@ -866,6 +898,8 @@ public:
   FString Task; // the task list's line: "CASE / THE SAME MINUTE: file your assessment on the OPS case board"; empty: not a task
  };
  FCaseStep CaseStep(int32 Line) const;
+ FCaseStep GatherStep(int32 Line) const; // CASES-WARD-20261124: an open question under s47.loop.SimpleCases
+ void SettlePieces(int32 Line); // CASES-WARD-20261124: closes the question once enough is in (BringPiece, Step)
  // The open case whose step is most pressing: CONCLUDE, RUN_PLAN, FILE, CHOOSE_TEST, then (bActionOnly false) AWAIT_REPLY; the
  // lower line first among equals. -1: none.
  int32 UrgentCase(bool bActionOnly=false) const;

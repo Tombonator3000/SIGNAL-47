@@ -379,6 +379,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
    J.SkyBy=J.Stage==EJobStage::New?0:FMath::Clamp(SafeInt(O,TEXT("skyBy")),0,2);J.bOwnMarks=S47J::Bool(O,TEXT("ownMarks")); // LOOP-CAREFUL-PAYS-20261113 (absent: not known, no marks of his own)
    if(J.Stage>EJobStage::Pointed)J.bTakeOut=S47J::Bool(O,TEXT("takeOut")); // LOOP-SLIP-IN-PACKET-20261113 (absent: not said to be the same thing)
    J.SourceId=J.Stage==EJobStage::New?FString():S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1, trinn 2: any pulse's source (absent: none)
+   J.Routed=FMath::Clamp(S47J::Int(O,TEXT("routed")),0,2); // CASES-WARD-20261124 (absent: sent up, as before)
    J.bHeldLate=J.Stage==EJobStage::New&&S47J::Bool(O,TEXT("heldLate")); // trinn 2, LATE-CARD (absent: not held)
    J.ReceiverClock=SafeNum(O,TEXT("receiverClock"));J.ReferenceClock=SafeNum(O,TEXT("referenceClock"));J.ControlReceiverClock=SafeNum(O,TEXT("controlReceiverClock"));J.ControlReferenceClock=SafeNum(O,TEXT("controlReferenceClock"));J.DuplicateClock=SafeNum(O,TEXT("duplicateClock"));J.DuplicateInterval=SafeNum(O,TEXT("duplicateInterval"));
    J.BeamPoint=FMath::Clamp(SafeInt(O,TEXT("beamPoint")),0,2);J.BeamSettle=FMath::Clamp(SafeNum(O,TEXT("beamSettle")),0.,1.);J.BeamSample=FMath::Clamp(SafeNum(O,TEXT("beamSample")),0.,8./3.);J.BeamAz=S47J::Nums(O,TEXT("beamAz"));J.BeamEl=S47J::Nums(O,TEXT("beamEl"));J.BeamAmplitude=S47J::Nums(O,TEXT("beamAmplitude"));
@@ -1123,6 +1124,8 @@ void FS47FreeformSession::Step(double Dt)
  StepSopCard();
  StepTelex(D); // TELEX-20261109
  IngestObservations();
+ if(SimpleCasesOn())for(int32 PieceAt=0;PieceAt<FS47FreeformCases::CaseCount;++PieceAt)SettlePieces(PieceAt); // CASES-WARD-20261124
+ if(bRouteAskDue){bRouteAskDue=false;AskOriginalRoute();} // CASES-WARD-20261124: the binder's question, asked off the binder's own key
  StepEquipmentFeedback();
  StepTutorial();
  StepDaleAsks(); // TASKS-TEN-20261113 (change 7)
@@ -1743,11 +1746,14 @@ bool FS47FreeformSession::StartAcquisition()
 bool FS47FreeformSession::TakeAnomalous(const FJob& J,FString& Phen,bool& bOutThere)const
 {
  const bool bFirstPulse=FirstPulseDue(J);
+ // CASES-WARD-20261124 (s47.loop.CasesFromWeek2): the instrument comparisons wait for week two: a card of week one is not made odd by one
+ const bool bHeldControls=ControlStepsHeld(J.Day);
+ const bool bOddEvent=bAnomaly&&!(bHeldControls&&Specialized(PhenomenonId));
  // After the first case, the next ordinary evening pulsar card can expose the receiver clock path.
  // A live instrument event keeps its own reading. An original already on the desk is the route into the case.
  const auto* First=Cases.Get(0);
  const auto* ClockCase=Cases.Get(1);
- const bool bClockFollowup=Tutorial==0&&J.Day>=2&&J.Source==1&&J.Slot==1&&J.CaseTest<0&&!bAnomaly&&!bFirstPulse
+ const bool bClockFollowup=!bHeldControls&&Tutorial==0&&J.Day>=2&&J.Source==1&&J.Slot==1&&J.CaseTest<0&&!bOddEvent&&!bFirstPulse
   &&First&&First->bConcluded&&ClockCase&&!ClockCase->bOpen
   &&!Work.ContainsByPredicate([&J](const FJob& Existing)
    {return &Existing!=&J&&Existing.Phenomenon==TEXT("time_disagreement")&&Existing.Stage>=EJobStage::Integrating&&Existing.Stage<EJobStage::Filed;});
@@ -1759,10 +1765,10 @@ bool FS47FreeformSession::TakeAnomalous(const FJob& J,FString& Phen,bool& bOutTh
  // plain discrepancy, extra ticks outside the reference period, with no instrument cause to find.
  // LOOP-ANOMALY-ANY-CARD-20261113 (→ M7): from day AnyCardFrom on the third card too (OddCarries); the instrument faults stay the pulsar's.
  // FIELD-SOURCES-20261114 trinn 2: a local cause left as it is (the loose cable, the rig) stays on the pulsar card (PulseStanding)
- const bool bStands=J.CaseTest<0&&!bAnomaly&&!bFirstPulse&&PulseStanding(J)!=nullptr;
- bOutThere=!bStands&&OddCarries(J)&&J.CaseTest<0&&!bAnomaly&&!bFirstPulse&&OutThereTonight();
- const bool bOdd=(J.Slot==1&&bAnomaly&&J.CaseTest<0)||bFirstPulse||bOutThere||bStands;
- Phen=bOdd&&!bOutThere&&!bStands&&!(bFirstPulse&&!bAnomaly)?PhenomenonId:FString();
+ const bool bStands=J.CaseTest<0&&!bOddEvent&&!bFirstPulse&&PulseStanding(J)!=nullptr;
+ bOutThere=!bStands&&OddCarries(J)&&J.CaseTest<0&&!bOddEvent&&!bFirstPulse&&OutThereTonight();
+ const bool bOdd=(J.Slot==1&&bOddEvent&&J.CaseTest<0)||bFirstPulse||bOutThere||bStands;
+ Phen=bOdd&&!bOutThere&&!bStands&&!(bFirstPulse&&!bOddEvent)?PhenomenonId:FString();
  return bOdd;
 }
 int32 FS47FreeformSession::OddCarrier(int32 Seed,int32 Day)
@@ -2433,6 +2439,8 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  J->Stage=EJobStage::Registered;
  // Tom, 9 November: the reviewed pulsar comparison, registered as unresolved, is what opens THE REPEATED INTERVAL.
  const bool bOpened=J->bAnomaly&&!Specialized(J->Phenomenon)&&J->CaseTest<0&&OpenFirstCase(*J);
+ // CASES-WARD-20261124 (s47.loop.SimpleCases): a registered odd take is a recording brought to THE REPEATED INTERVAL
+ if(J->bAnomaly&&!Specialized(J->Phenomenon)&&J->CaseTest<0)BringPiece(0,TEXT("take-")+J->Id,FString::Printf(TEXT("A recording, job %s: extra ticks outside the reference period."),*J->Id),false);
  // The OPS computer has accepted an actual result; opening its screen alone is silent.
  // The whole modem recording: nothing in the panel transition cuts it short.
  if(M&&M->Audio)M->Audio->PcTransferAtOps(M->Web,27.);
@@ -2473,7 +2481,7 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  const bool WasTutorial=InTutorial();StepTutorial();ClearCompletedSelection();
  if(WasTutorial&&!InTutorial())return true;
  const TCHAR* const Last=bBearingInPacket?TEXT(" Its last page is an off-beam bearing."):TEXT("");
- Feedback=bOpened||bClockOpened?FString::Printf(TEXT("CASE OPENED: %s (OPS / CASE BOARD). Registered: the packet is printing%s Collect it and file its originals in the binder."),FS47FreeformCases::Def(bClockOpened?1:0).Title,bBearingInPacket?TEXT("; its last page is an off-beam bearing."):TEXT("."))
+ Feedback=(bOpened||bClockOpened)&&!CasesHeld()?FString::Printf(TEXT("CASE OPENED: %s (OPS / CASE BOARD). Registered: the packet is printing%s Collect it and file its originals in the binder."),FS47FreeformCases::Def(bClockOpened?1:0).Title,bBearingInPacket?TEXT("; its last page is an off-beam bearing."):TEXT("."))
   :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):!RoutineSlip.IsEmpty()?FString::Printf(TEXT("Routine result registered; the pay is on the slip. %s%s"),bAutoFiled?TEXT("It is filed in the binder by itself."):TEXT("The original remains in EARLIER WORK and the notebook."),*DeskLine)
   :FString::Printf(TEXT("Routine result registered. $%d credited%s; %s%s"),LastPay,*PayWhy,bAutoFiled?TEXT("it is filed in the binder by itself."):TEXT("the original remains in EARLIER WORK and the notebook."),*DeskLine);Changed(Feedback);return true;
 }
@@ -2510,13 +2518,17 @@ bool FS47FreeformSession::FilePacket()
  FJob* J=Work.FindByPredicate([](const FJob& X){return X.Stage==EJobStage::Packet;});if(Job()&&Job()->Stage==EJobStage::Packet)J=Job();if(!J)return false;
  if(!NearBinder()){Feedback=TEXT("Take the registered paper packet to the actual records-room binder. The remote archive is read-only.");Changed(Feedback);return false;}
  PaperLine.Empty(); // ECON-FOLLOW-20261122: the write-up's sentence only for a card paid now
- J->Stage=EJobStage::Filed;if(!J->bPaid){J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;Earn(LastPay);DeskWork(*J);}
+ // CASES-WARD-20261124 (s47.ward.OriginalsEarly): the route chosen at the binder (AskOriginalRoute); kept at the station is not paid
+ {const int32 Route=RouteNext;RouteNext=0;if(Route>0&&OriginalAsks(*J))J->Routed=FMath::Clamp(Route,1,2);}
+ const bool bKeptHere=J->Routed==2&&!J->bPaid;
+ J->Stage=EJobStage::Filed;if(bKeptHere){J->bPaid=true;J->PaidAmount=0;LastPay=0;}else if(!J->bPaid){J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;Earn(LastPay);DeskWork(*J);}
  if(J->bAnomaly)
  {
   RecordEvidence(TEXT("pulse-archive"),TEXT("Original, tape check and registered conclusion physically filed under one reference."));
   if(Director)Director->Use(TEXT("ff:archive"));
  }
  const bool WasTutorial=InTutorial();StepTutorial();ClearCompletedSelection();
+ if(bKeptHere){Changed(TEXT("Original kept at the station. It does not go up with the weekly report, and it is not paid."),S47Feedback::TierOf(S47Feedback::EEvent::Filed));return true;} // CASES-WARD-20261124
  if(!(WasTutorial&&!InTutorial()))Changed(FString(TEXT("OPS (corner PC): Select DAILY WORK or RECORDS for follow-up. Originals filed; work credited."))+PaperLine,S47Feedback::TierOf(S47Feedback::EEvent::Filed));return true;
 }
 
@@ -2645,6 +2657,10 @@ void FS47FreeformSession::RecordEvidence(const FString& Id,const FString& Text)
   M->Story->AddDoc(D);
  }
  OpenCaseFor(Id);
+ // CASES-WARD-20261124 (s47.loop.SimpleCases): a finding that fits a question is a piece brought to it. THE REPEATED INTERVAL (line 0)
+ // counts its registered takes instead (RegisterComparison), so that one take with its review is not three pieces.
+ if(const int32 PieceLine_=FS47FreeformCases::LineForFinding(Id);PieceLine_>0&&!FS47FreeformCases::IsCaseRecord(Id)&&!Id.StartsWith(TEXT("taken-"))&&!Id.StartsWith(TEXT("flood-room-")))
+  BringPiece(PieceLine_,Id,PieceLine(Id,Text),PieceFromLand(PieceLine_,Id));
  UpdateMysteries();Changed();
  LandRecord(Id);
  NoteGeigerOpen(Id); // DISCOVER-20261114: the first field record that opens the Geiger tube says what a counter is built from
@@ -4185,6 +4201,7 @@ void FS47FreeformSession::OpenArchive(bool bBinderOffGlass)
    Rows.Add(Plain(FString::Printf(TEXT("TO FILE / PACKET %s IN HAND"),*Waiting->Id)));
    Rows.Add(S47Kit::Action(TEXT("FILE PACKET IN THIS BINDER"),[this,Id=Waiting->Id]
    {
+    if(RouteNext==0){const FJob* Asking=Work.FindByPredicate([&Id](const FJob& X){return X.Id==Id;});if(Asking&&OriginalAsks(*Asking)){AskOriginalRoute();return;}} // CASES-WARD-20261124
     const bool Filed=FilePacket();UE_LOG(LogTemp,Display,TEXT("S47: binder filing %s: %s"),*Id,Filed?TEXT("filed"):*Feedback);
     ArchiveNote=Filed?FString::Printf(TEXT("FILED / %s IN THE BINDER / CREDITED"),*Id):Feedback;
     OpenArchive(false);
@@ -4432,7 +4449,7 @@ namespace
  int32 CaseStepRank(FS47FreeformSession::ECaseStep S)
  {
   using E=FS47FreeformSession::ECaseStep;
-  switch(S){case E::Conclude:return 6;case E::RunPlan:return 5;case E::File:return 4;case E::ChooseTest:return 3;case E::AwaitReply:return 1;default:return 0;}
+  switch(S){case E::Conclude:return 6;case E::RunPlan:return 5;case E::File:return 4;case E::ChooseTest:return 3;case E::Gather:return 2;case E::AwaitReply:return 1;default:return 0;}
  }
 }
 int32 FS47FreeformSession::CaseAwaitingChoice()const
@@ -4467,6 +4484,9 @@ FS47FreeformSession::FCaseStep FS47FreeformSession::CaseStep(int32 Line)const
   }
   return S;
  }
+ // CASES-WARD-20261124: the board shut in week one (s47.loop.CasesFromWeek2); one question and its pieces (s47.loop.SimpleCases)
+ if(CasesHeld())return S;
+ if(SimpleCasesOn()&&C->Planned<0)return GatherStep(Line); // (a plan an older save made is run out first, and counts as a piece)
  // One explanation left: that is the step, whatever is still planned (an older save's plan; Plan refuses a new one).
  const int32 Left=Cases.Remaining(Line);
  if(C->Planned>=0&&Left>1)
@@ -4623,6 +4643,7 @@ FString FS47FreeformSession::CaseNextLine(int32 Line)const
     return FString::Printf(TEXT("NEXT > TEST SPOILED: RECORD JOB %s (%s) AGAIN AT DAILY WORK, NO NEW PLAN"),*C->PlannedJob,*CaseTestName(Line,C->Planned).ToUpper());
    return FString::Printf(TEXT("NEXT > RUN JOB %s (%s) AT DAILY WORK"),*C->PlannedJob,*CaseTestName(Line,C->Planned).ToUpper());
   case ECaseStep::AwaitReply:return C->bReplied?FString(TEXT("NEXT > THE REPLY IS IN: TEAR IT OFF AT THE TELEX")):FString(TEXT("NEXT > THE REPLY COMES BY TELEX AT 08:00"));
+  case ECaseStep::Gather:return FString::Printf(TEXT("NEXT > BRING IN WHAT YOU FIND / %d OF %d"),Cases.PieceCount(Line),FS47FreeformCases::PiecesNeeded(Line)); // CASES-WARD-20261124
   default:break;
  }
  if(!C->bConcluded||C->Conclusion<0)return FString();
@@ -4704,8 +4725,10 @@ void FS47FreeformSession::IngestObservations()
   const bool WasOpen=Cases.Get(Line)&&Cases.Get(Line)->bOpen;
   if(Cases.AddLead(Line,O.Id,O.Day,FMath::Fmod(O.Clock,86400.)))
   {
-   if(!WasOpen){if(S47Feedback::TierOf(S47Feedback::EEvent::NewCase)==S47Feedback::ETier::Phase)TierSound(S47Feedback::ETier::Phase,true);Changed(TEXT("New case opened: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". Retained observations are leads, not yet one cause. See the OPS case board."));} // FEEL-TIERS-20261117: the hint, a phase
+   if(!WasOpen){if(S47Feedback::TierOf(S47Feedback::EEvent::NewCase)==S47Feedback::ETier::Phase)TierSound(S47Feedback::ETier::Phase,true);Changed(CaseNewsLine(Line,TEXT("New case opened: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". Retained observations are leads, not yet one cause. See the OPS case board.")));} // FEEL-TIERS-20261117: the hint, a phase
    else Changed();
+   // CASES-WARD-20261124: what was seen or heard out there, where, is a piece brought to the question
+   BringPiece(Line,O.Id,FString::Printf(TEXT("%s at %s, day %d."),!O.PhotoId.IsEmpty()?TEXT("A photograph"):O.bHeard?TEXT("Something heard"):TEXT("Something seen"),O.Place.IsEmpty()?TEXT("the station"):*O.Place,O.Day),PieceFromLand(Line,O.Id));
   }
  }
 }
@@ -5305,7 +5328,7 @@ FString FS47FreeformSession::TakenCosts(double SafeClock)
  }
  Settle=0;bCrossRunning=false;
  const int32 Lost=FS47FreeformCases::LostLine;
- if(Cases.Open(Lost,DayNumber,FMath::Fmod(WorldClock,SecondsPerDay))){if(S47Feedback::TierOf(S47Feedback::EEvent::NewCase)==S47Feedback::ETier::Phase)TierSound(S47Feedback::ETier::Phase,true);Changed(TEXT("New case opened: ")+FString(FS47FreeformCases::Def(Lost).Title)+TEXT(". See the OPS case board."));}
+ if(Cases.Open(Lost,DayNumber,FMath::Fmod(WorldClock,SecondsPerDay))){if(S47Feedback::TierOf(S47Feedback::EEvent::NewCase)==S47Feedback::ETier::Phase)TierSound(S47Feedback::ETier::Phase,true);Changed(CaseNewsLine(Lost,TEXT("New case opened: ")+FString(FS47FreeformCases::Def(Lost).Title)+TEXT(". See the OPS case board.")));}
  UE_LOG(LogTemp,Display,TEXT("S47: taken costs: docked %d, windows gone by %d, array let go %d"),Docked,Missed,Unpointed);
  FString Text;
  if(Missed>0)Text+=FString::Printf(TEXT(" %d observation %s went by with nobody at the receiver."),Missed,Missed==1?TEXT("window"):TEXT("windows"));
@@ -5995,7 +6018,7 @@ void FS47FreeformSession::OpenCaseFor(const FString& FindingId)
  // The reel deck's review says it in its own one message, with the job's next step (CASES-OPS-20261109).
  if(FindingId==TEXT("pulse-review")){Changed();return;}
  // A late line (M7) has no test to choose until there is something to compare: its other place first.
- if(S47Feedback::TierOf(S47Feedback::EEvent::NewCase)==S47Feedback::ETier::Phase)TierSound(S47Feedback::ETier::Phase,true);Changed(TEXT("New case opened: ")+FString(FS47FreeformCases::Def(Line).Title)+(bBeyondWind?TEXT(". Wind is ruled out. Two explanations are left. Choose a test on the OPS case board."):Line==FS47FreeformCases::LandLine?TEXT(". Three explanations fit. A control uses the kit you have; see the OPS case board."):Line>=FS47FreeformCases::LateFirst?TEXT(". Three explanations fit. The OPS case board says where else to look."):TEXT(". Three explanations fit. Choose a test on the OPS case board.")));
+ if(S47Feedback::TierOf(S47Feedback::EEvent::NewCase)==S47Feedback::ETier::Phase)TierSound(S47Feedback::ETier::Phase,true);Changed(CaseNewsLine(Line,TEXT("New case opened: ")+FString(FS47FreeformCases::Def(Line).Title)+(bBeyondWind?TEXT(". Wind is ruled out. Two explanations are left. Choose a test on the OPS case board."):Line==FS47FreeformCases::LandLine?TEXT(". Three explanations fit. A control uses the kit you have; see the OPS case board."):Line>=FS47FreeformCases::LateFirst?TEXT(". Three explanations fit. The OPS case board says where else to look."):TEXT(". Three explanations fit. Choose a test on the OPS case board."))));
 }
 bool FS47FreeformSession::FirstCaseHeld()const
 {
@@ -6011,13 +6034,14 @@ bool FS47FreeformSession::OpenFirstHourCase(double RefClock,const FString& Lead)
  if(!Lead.IsEmpty())Cases.AddLead(0,Lead,DayNumber,FMath::Fmod(WorldClock,86400.));
  UpdateMysteries();
  TierSound(S47Feedback::ETier::Phase,true);
- Changed(TEXT("New case opened: ")+FString(FS47FreeformCases::Def(0).Title)+TEXT(". The first night's signal is filed with it. Three explanations fit. Choose a test on the OPS case board."));
+ Changed(CaseNewsLine(0,TEXT("New case opened: ")+FString(FS47FreeformCases::Def(0).Title)+TEXT(". The first night's signal is filed with it. Three explanations fit. Choose a test on the OPS case board.")));
  UE_LOG(LogTemp,Display,TEXT("S47: first hour: case %s opened, source %s%s"),FS47FreeformCases::Def(0).Title,*FS47FreeformCases::Clock(FMath::Fmod(FMath::Max(0.,RefClock),86400.)),Lead.IsEmpty()?TEXT(""):*(TEXT(", lead ")+Lead));
  return true;
 }
 bool FS47FreeformSession::FirstHourCaseRows(TArray<FS47Task>& Result) const
 {
  if(!FS47Happenings::FirstHourOn()||!HasFinding(TEXT("firsthour-morning")))return false;
+ if(SimpleCasesOn()||CasesHeld())return false; // CASES-WARD-20261124: no tests to choose
  const auto* C=Cases.Get(0);
  if(!C||!C->bOpen||C->bConcluded||C->Planned>=0||Cases.Remaining(0)<=1)return false;
  int32 N=0;
@@ -6179,6 +6203,7 @@ bool FS47FreeformSession::CaseFromField(int32 Line) const
  const auto* C=Cases.Get(Line);
  if(!C||!C->bConcluded||!CaseSupported(Line))return false;
  if(Line==FS47FreeformCases::LandLine)return true;
+ if(C->LandPieces>0)return true; // CASES-WARD-20261124: a piece brought in from out on the land
  const auto& D=FS47FreeformCases::Def(Line);
  for(int32 T=0;T<FS47FreeformCases::TestCount;++T)if(C->Results[T].bDone&&D.Tests[T].Condition==FS47FreeformCases::ECondition::FieldWork)return true;
  if(D.Mystery)for(const auto& Clue:D.Mystery->Clues)
@@ -6189,10 +6214,12 @@ bool FS47FreeformSession::CaseFromField(int32 Line) const
  for(const FString& L:C->Leads)if(FieldRecordKey(L))return true;
  return false;
 }
-bool FS47FreeformSession::ConcludeCase(int32 Line,int32 Cause)
+bool FS47FreeformSession::ConcludeCase(int32 Line,int32 Cause,bool bByPieces)
 {
  const bool bFieldPlan=PlannedFieldTest(Line)>=0;
- FString Why;if(!Cases.Conclude(Line,Cause,Why,DayNumber)){Feedback=Why;Changed(Why);return false;}
+ FString Why;
+ if(bByPieces){if(!Cases.ConcludeByPieces(Line,DayNumber))return false;Cause=Cases.Get(Line)->Conclusion;} // CASES-WARD-20261124
+ else if(!Cases.Conclude(Line,Cause,Why,DayNumber)){Feedback=Why;Changed(Why);return false;}
  if(FieldFocus==Line)FieldFocus=-1;
  const auto& D=FS47FreeformCases::Def(Line);const FString Name=D.Causes[Cause];
  // A test recording not yet started no longer tests anything: it goes back to being a day's ordinary paid work. One already under
@@ -6242,6 +6269,9 @@ FString FS47FreeformSession::TonightPlan()const
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
  {
   const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)continue;const auto& D=FS47FreeformCases::Def(Line);
+  // CASES-WARD-20261124: shut in week one; under SimpleCases one line, what is in and what it wants
+  if(CasesHeld())continue;
+  if(SimpleCasesOn()&&C->Planned<0){Out.Add(FString::Printf(TEXT("CASE / %s / %d OF %d IN\nBring in what you find for it: a recording, a photograph, a field record, a sample."),D.Title,Cases.PieceCount(Line),FS47FreeformCases::PiecesNeeded(Line)));continue;}
   if(C->Planned<0)
   {
    // CASES-OPS-20261109: what is next, as CaseStep has it: a test to choose, a conclusion to register, an assessment to file.
@@ -6275,6 +6305,7 @@ FString FS47FreeformSession::TonightPlan()const
 void FS47FreeformSession::OpenCaseBoard(int32 Line,bool bNotes)
 {
  if(!RequirePower()||!M||!M->UI)return;
+ if(SimpleCasesOn()||CasesHeld()){OpenSimpleCaseBoard(Line);return;} // CASES-WARD-20261124
  if(Line<0){Line=CaseAwaitingChoice();if(Line<0)Line=UrgentCase();if(Line<0)for(int32 I=0;I<FS47FreeformCases::CaseCount;++I)if(Cases.Get(I)&&Cases.Get(I)->bOpen&&!Cases.Get(I)->bConcluded){Line=I;break;}if(Line<0)Line=0;}
  // D48-20261110 (Tom: a better design and a logical layout): one glass, no page scroll. Left, the cases and what belongs to the case
  // itself: where it came from, its notes, and the filing. Right, the work: the amber NEXT line, the three explanations with their
@@ -7021,6 +7052,7 @@ S47J::FObj FS47FreeformSession::Save()const
   if(J.bOwnMarks)S47J::Set(A,TEXT("ownMarks"),true);
   if(J.Stage>EJobStage::Pointed&&J.bTakeOut)S47J::Set(A,TEXT("takeOut"),true);
   if(J.Stage!=EJobStage::New&&!J.SourceId.IsEmpty())S47J::Set(A,TEXT("src"),J.SourceId); // FIELD-SOURCES-20261114 trinn 1 and 2 (optional)
+  if(J.Routed>0)S47J::Set(A,TEXT("routed"),J.Routed); // CASES-WARD-20261124
   if(J.Stage==EJobStage::New&&J.bHeldLate)S47J::Set(A,TEXT("heldLate"),true); // trinn 2, LATE-CARD (optional)
   if(J.DeskCounted>0)S47J::Set(A,TEXT("deskHold"),TArray<double>{J.DeskHeld,J.DeskCounted}); // LOOP-DESK-20261120 (optional)
   if(J.CaptureOriginal.Enabled())S47J::Set(A,TEXT("captureOriginal"),J.CaptureOriginal.Save());

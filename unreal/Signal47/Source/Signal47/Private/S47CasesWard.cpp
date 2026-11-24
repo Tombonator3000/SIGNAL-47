@@ -1,0 +1,355 @@
+#include "S47CasesWard.h"
+#include "S47Freeform.h"
+#include "S47FreeformCases.h"
+#include "S47FreeformTerminal.h"
+#include "S47Kit.h"
+#include "S47Main.h"
+#include "S47Predecessor.h"
+#include "S47SaroKnows.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+// CASES-WARD-20261124 (Docs: the analysis of 24 November, sections 6 and 7, "Det jeg anbefaler" 2 and 3). Everything here sits behind
+// one of four switches; 0 is the game exactly as before. Nothing is taken from an older save: a case it carried half way under the
+// old rules goes on with what it has (its kept test results are pieces brought), and one closed under the old rules stays closed.
+
+namespace
+{
+ TAutoConsoleVariable<int32> CVarSimpleCases(TEXT("s47.loop.SimpleCases"),1,
+  TEXT("CASES-WARD-20261124: 1 a case is one open question on the OPS case board; each fitting piece of evidence brought in (a recording, a photograph, a field record, a sample) ticks it on with one plain line, and three (a two-place question: two) close it. No explanations to pick, no control tests. 0 the three explanations and their tests as before."));
+ TAutoConsoleVariable<int32> CVarCasesFromWeek2(TEXT("s47.loop.CasesFromWeek2"),1,
+  TEXT("CASES-WARD-20261124: 1 the case board is shut in week one (nights 1 to 7) with one line saying it opens Monday, and the job cards' instrument comparisons wait for week two. 0 as before."));
+ TAutoConsoleVariable<int32> CVarWardLedger(TEXT("s47.ward.Ledger"),1,
+  TEXT("CASES-WARD-20261124: 1 Dr. Ward's Monday note ends with her five conditions as plain lines (questions carried through, one from out on the land, owed on the sheet, cards filed, and the rest as thin, fair or sound). 0 as before."));
+ TAutoConsoleVariable<int32> CVarOriginalsEarly(TEXT("s47.ward.OriginalsEarly"),1,
+  TEXT("CASES-WARD-20261124: 1 MERIDIAN / ROUTING 7's telex comes at the turn into week three, not after the assessment, and from then on each original filed at the binder is sent up with the weekly report (paid, counts for Dr. Ward) or kept at the station (not paid, counted as kept). 0 as before."));
+ IConsoleVariable* const* Vars()
+ {
+  static IConsoleVariable* const All[4]={CVarSimpleCases.AsVariable(),CVarCasesFromWeek2.AsVariable(),CVarWardLedger.AsVariable(),CVarOriginalsEarly.AsVariable()};
+  return All;
+ }
+ const TCHAR* const DayNames[]={TEXT("Monday"),TEXT("Tuesday"),TEXT("Wednesday"),TEXT("Thursday"),TEXT("Friday"),TEXT("Saturday"),TEXT("Sunday")};
+ // The first sentence (or line) of a record, plain and short.
+ FString FirstSentence(const FString& Text)
+ {
+  FString S=Text;int32 Stop=INDEX_NONE;
+  if(S.FindChar(TEXT('\n'),Stop))S=S.Left(Stop);
+  if(S.FindChar(TEXT('.'),Stop)&&Stop>0)S=S.Left(Stop);
+  S.TrimStartAndEndInline();
+  if(S.Len()>110){const int32 Space=S.Left(110).Find(TEXT(" "),ESearchCase::CaseSensitive,ESearchDir::FromEnd);S=S.Left(Space>30?Space:110)+TEXT("...");}
+  return S;
+ }
+}
+
+bool S47CasesWard::OldRulesRun()
+{
+ static const bool bOld=[]
+ {
+  const TCHAR* Line=FCommandLine::Get();if(!Line||FParse::Param(Line,TEXT("S47NewCases")))return false;
+  const FString L=Line;
+  for(const TCHAR* Flag:{TEXT("-S47AssessMonthTest"),TEXT("-S47CaseField"),TEXT("-S47FirstHourTest"),TEXT("-S47FieldPlanTest"),TEXT("-S47MenuPointer"),TEXT("-S47FreeformTest"),TEXT("-S47FreeformEvidenceTest")})
+   if(L.Contains(Flag))return true;
+  return false;
+ }();
+ return bOld;
+}
+bool S47CasesWard::On(ESwitch S)
+{
+ return Vars()[int32(S)]->GetInt()!=0&&!OldRulesRun();
+}
+S47CasesWard::FSwitches::FSwitches(int32 Value)
+{
+ for(int32 I=0;I<4;++I){Was[I]=Vars()[I]->GetInt();Vars()[I]->Set(Value,ECVF_SetByCode);}
+}
+S47CasesWard::FSwitches::~FSwitches()
+{
+ for(int32 I=0;I<4;++I)Vars()[I]->Set(Was[I],ECVF_SetByCode);
+}
+
+// ---------------------------------------------------------------- the session: one question, a few pieces
+bool FS47FreeformSession::SimpleCasesOn(){return S47CasesWard::On(S47CasesWard::ESwitch::SimpleCases);}
+bool FS47FreeformSession::CasesFromWeek2On(){return S47CasesWard::On(S47CasesWard::ESwitch::CasesFromWeek2);}
+bool FS47FreeformSession::CasesHeld() const{return CasesFromWeek2On()&&DayNumber<=7;}
+bool FS47FreeformSession::ControlStepsHeld(int32 JobDay) const{return CasesFromWeek2On()&&JobDay<=7;}
+FString FS47FreeformSession::CaseBoardOpensLine() const
+{
+ const int32 Day=int32(DateOfDay(8).GetDayOfWeek());
+ return FString::Printf(TEXT("The case board opens on %s. Until then, the cards and the land."),DayNames[FMath::Clamp(Day,0,6)]);
+}
+FString FS47FreeformSession::CaseNewsLine(int32 Line,const FString& Old) const
+{
+ if(Line<0||Line>=FS47FreeformCases::CaseCount)return Old;
+ const FString Title=FS47FreeformCases::Def(Line).Title;
+ if(CasesHeld())return TEXT("Noted for the case board: ")+Title+TEXT(". ")+CaseBoardOpensLine();
+ if(SimpleCasesOn())return FString::Printf(TEXT("A new question on the OPS case board: %s. Bring in what you find for it."),*Title);
+ return Old;
+}
+FString FS47FreeformSession::PieceLine(const FString& Id,const FString& Text) const
+{
+ const TCHAR* Kind=TEXT("A record");
+ if(Id.Contains(TEXT("sample")))Kind=TEXT("A sample");
+ else if(Id.StartsWith(TEXT("tripcam_d"))||Id.Contains(TEXT("photo")))Kind=TEXT("A photograph");
+ else if(Id==TEXT("pulse-review")||Id.StartsWith(TEXT("extra_pulse"))||Id.StartsWith(TEXT("mains-ride"))||Id.StartsWith(TEXT("fieldlogger"))||Id.StartsWith(TEXT("time_disagreement"))||Id.StartsWith(TEXT("duplicate_print")))Kind=TEXT("A recording");
+ else if(Id.StartsWith(TEXT("unsigned_telex")))Kind=TEXT("A telex");
+ else if(FieldRecordKey(Id))Kind=TEXT("A field record");
+ const FString First=FirstSentence(Text);
+ return First.IsEmpty()?FString::Printf(TEXT("%s, day %d."),Kind,DayNumber):FString::Printf(TEXT("%s: %s."),Kind,*First);
+}
+bool FS47FreeformSession::PieceFromLand(int32 Line,const FString& Id) const
+{
+ if(Line==FS47FreeformCases::LandLine||FieldRecordKey(Id))return true;
+ if(Line>=0&&Line<FS47FreeformCases::CaseCount)if(const auto* Y=FS47FreeformCases::Def(Line).Mystery)for(const auto& Clue:Y->Clues)
+ {
+  const FString Where=Clue.Place;
+  if((Id==Clue.Finding||Id.StartsWith(FString(Clue.Finding)+TEXT(".day")))&&!Where.StartsWith(TEXT("SARO"))&&!Where.StartsWith(TEXT("The OPS")))return true;
+ }
+ // Brought in where it was found: away from the station's own ground (as RecordEvidence stamps a field record).
+ if(!M||!IsValid(M->Web.Get())||!IsValid(M->Player.Get()))return false;
+ return M->Web->Area()!=TEXT("saro")||FVector2D(M->Player->Pos.X,M->Player->Pos.Z).Size()>=220;
+}
+bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand)
+{
+ if(!SimpleCasesOn()||CasesHeld())return false;
+ const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)return false;
+ if(!Cases.AddPiece(Line,Id,Said,bLand))return false;
+ const int32 Need=FS47FreeformCases::PiecesNeeded(Line),Have=FMath::Min(Cases.PieceCount(Line),Need);
+ Changed(FString::Printf(TEXT("%s, %d of %d: %s"),FS47FreeformCases::Def(Line).Title,Have,Need,*Said));
+ UE_LOG(LogTemp,Display,TEXT("S47: case %d piece %d of %d: %s%s"),Line+1,Have,Need,*Id,bLand?TEXT(" (from the land)"):TEXT(""));
+ SettlePieces(Line);
+ return true;
+}
+void FS47FreeformSession::SettlePieces(int32 Line)
+{
+ if(!SimpleCasesOn()||CasesHeld())return;
+ const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded||Cases.PieceCount(Line)<FS47FreeformCases::PiecesNeeded(Line))return;
+ if(!ConcludeCase(Line,0,true))return;
+ const auto& D=FS47FreeformCases::Def(Line);
+ Feedback=FString(D.Title)+(D.Mystery?TEXT(": that is enough to close the question. The reply comes by telex in the morning."):TEXT(": that is enough to close the question. The records reply is at the telex."));
+ Changed(Feedback);
+ UE_LOG(LogTemp,Display,TEXT("S47: case %d closed on %d pieces, %d from the land, day %d"),Line+1,Cases.PieceCount(Line),Cases.Get(Line)->LandPieces,DayNumber);
+}
+FS47FreeformSession::FCaseStep FS47FreeformSession::GatherStep(int32 Line) const
+{
+ FCaseStep S;const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)return S;
+ const FString Title=FS47FreeformCases::Def(Line).Title;
+ const int32 Need=FS47FreeformCases::PiecesNeeded(Line),Have=FMath::Min(Cases.PieceCount(Line),Need);
+ S.Step=ECaseStep::Gather;
+ S.Next=FString::Printf(TEXT("OPS / CASE BOARD: %s, %d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),*Title,Have,Need);
+ S.Card=FString::Printf(TEXT("CASE // %s: %d OF %d IN."),*Title,Have,Need);S.Short=S.Card;
+ S.Task=FString::Printf(TEXT("CASE / %s: bring in what you find (%d of %d)"),*Title,Have,Need);
+ return S;
+}
+void FS47FreeformSession::OpenSimpleCaseBoard(int32 Line)
+{
+ namespace T=S47FreeformTerminal;
+ TArray<S47Kit::FW> Rows,Left,Right;
+ if(CasesHeld())
+ {
+  Rows.Add(T::Paper(TEXT("OPS / CASE BOARD\n")+CaseBoardOpensLine().ToUpper()));
+  OpenTerminal(3,TEXT("OPS / CASE BOARD"),OpsShell(2,S47Kit::Col(Rows,4)));return;
+ }
+ TArray<int32> Order;for(int32 I=0;I<FS47FreeformCases::CaseCount;++I)if(const auto* X=Cases.Get(I);X&&X->bOpen)Order.Add(I);
+ // open questions first, then those closed
+ Order.StableSort([this](int32 A,int32 B){return !Cases.Get(A)->bConcluded&&Cases.Get(B)->bConcluded;});
+ if(!Order.Contains(Line))Line=Order.IsEmpty()?-1:Order[0];
+ if(Line<0)
+ {
+  Rows.Add(T::Paper(TEXT("OPS / CASE BOARD\nNO OPEN QUESTION. AN ODD TAKE REGISTERED AT DAILY WORK, OR SOMETHING FOUND OUT ON THE LAND, OPENS ONE HERE.")));
+  OpenTerminal(3,TEXT("OPS / CASE BOARD"),OpsShell(2,S47Kit::Col(Rows,4)));return;
+ }
+ {
+  TArray<T::FRow> CaseRows;
+  for(const int32 I:Order)
+  {
+   const auto* X=Cases.Get(I);const int32 Need=FS47FreeformCases::PiecesNeeded(I);
+   const FString State=X->bConcluded?FString(CaseStep(I).Step==ECaseStep::AwaitReply?TEXT("REPLY DUE"):TEXT("CLOSED")):FString::Printf(TEXT("%d OF %d IN"),FMath::Min(Cases.PieceCount(I),Need),Need);
+   T::FRow R;R.Cells={FString::Printf(TEXT("%s\n%s"),FS47FreeformCases::Def(I).Title,*State)};R.bSelected=I==Line;
+   R.Action=[this,I]{Feedback.Empty();OpenCaseBoard(I);};
+   CaseRows.Add(R);
+  }
+  Left.Add(T::Table({TEXT("QUESTIONS")},{1.f},CaseRows,19));
+  Left.Add(T::Small(CaseTotalLine(CasesConcluded(),DayNumber)));
+ }
+ const auto* C=Cases.Get(Line);const auto& D=FS47FreeformCases::Def(Line);
+ const int32 Need=FS47FreeformCases::PiecesNeeded(Line),Have=Cases.PieceCount(Line);
+ {
+  FString Question=Cases.QuestionText(Line);int32 Stop=INDEX_NONE;
+  for(int32 I=0;I<Question.Len();++I)if(Question[I]==TEXT('?')||Question[I]==TEXT('.')){Stop=I;break;}
+  if(Stop>0)Question=Question.Left(Stop+1);
+  FString Page=FString(D.Title)+TEXT("\n")+Question+TEXT("\n\n");
+  Page+=C->bConcluded?CaseNextLine(Line):FString::Printf(TEXT("%d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),FMath::Min(Have,Need),Need);
+  Right.Add(T::Paper(Page));
+ }
+ {
+  FString Brought=TEXT("WHAT WAS BROUGHT IN");int32 Shown=0;
+  for(const FString& Said:C->PieceSaid)if(!Said.IsEmpty()){Brought+=TEXT("\n- ")+Said;++Shown;}
+  for(int32 Test=0;Test<FS47FreeformCases::TestCount;++Test)if(C->Results[Test].bDone){Brought+=FString::Printf(TEXT("\n- Day %d, %s: %s"),C->Results[Test].Day,D.Tests[Test].Name,*FS47FreeformCases::TestResultText(Line,Test,C->Results[Test].bPresent));++Shown;}
+  if(Shown==0)Brought+=TEXT("\nNothing yet. A recording, a photograph, a field record or a sample that fits it counts.");
+  Right.Add(T::Small(Brought));
+ }
+ if(!Feedback.IsEmpty())Left.Add(T::Small(Feedback));
+ Rows.Add(T::Columns({{.3f,S47Kit::Col(Left,6)},{.7f,S47Kit::Col(Right,4)}},14));
+ Rows.Add(T::Small(FString::Printf(TEXT("A QUESTION CLOSES WHEN ENOUGH IS BROUGHT IN (%d, OR BOTH PLACES OF A TWO-PLACE QUESTION). DR. WARD WANTS ONE CARRIED THROUGH WITH SOMETHING FROM OUT ON THE LAND."),FS47FreeformCases::PiecesToClose)));
+ OpenTerminal(3,TEXT("OPS / CASE BOARD"),OpsShell(2,S47Kit::Col(Rows,4)));
+}
+
+// ---------------------------------------------------------------- the originals: sent up or kept (s47.ward.OriginalsEarly)
+bool FS47FreeformSession::OriginalChoiceLive() const
+{
+ return Predecessor&&FS47Predecessor::OriginalsEarlyOn()&&Predecessor->EarlyRouted();
+}
+bool FS47FreeformSession::OriginalAsks(const FJob& J) const
+{
+ return J.Stage==EJobStage::Packet&&J.bAnomaly&&J.CaseTest<0&&J.Routed==0&&!J.bPaid&&OriginalChoiceLive();
+}
+void FS47FreeformSession::AskOriginalRoute()
+{
+ if(!M||!M->UI)return;
+ const FJob* J=CurrentJob()&&CurrentJob()->Stage==EJobStage::Packet?CurrentJob():Work.FindByPredicate([](const FJob& X){return X.Stage==EJobStage::Packet;});
+ if(!J||!OriginalAsks(*J))return;
+ const FString Id=J->Id;
+ auto Route=[this](int32 Way)
+ {
+  RouteNext=Way;FString Words;const bool bFiled=FileAtBinder(Words);RouteNext=0;
+  if(!bFiled&&!Words.IsEmpty()){Feedback=Words;Changed(Words);}
+  if(M&&M->UI)M->UI->Close();
+  OpenBinder();
+ };
+ TArray<S47Kit::FW> Rows;
+ Rows.Add(S47Kit::Paper(FString::Printf(TEXT("PACKET %s\nAN ORIGINAL THAT MATCHES NO KNOWN SOURCE.\n\nSent up with the weekly report, it is paid as before and Dr. Ward counts it. Kept here at the station, it is not paid, and it stays with you."),*Id)));
+ Rows.Add(S47Kit::Button(TEXT("Send it up with the weekly report"),[Route]{Route(1);},true));
+ Rows.Add(S47Kit::Button(TEXT("Keep it here at the station"),[Route]{Route(2);}));
+ M->UI->Open(S47Kit::Shell(M->UI,TEXT("THE BINDER / AN ORIGINAL"),S47Kit::Col(Rows),760));
+}
+
+// ---------------------------------------------------------------- Dr. Ward: the ledger, ROUTING 7 at week three
+bool FS47Predecessor::LedgerOn(){return S47CasesWard::On(S47CasesWard::ESwitch::Ledger);}
+bool FS47Predecessor::OriginalsEarlyOn(){return S47CasesWard::On(S47CasesWard::ESwitch::OriginalsEarly);}
+const TCHAR* FS47Predecessor::PointsWord(int32 P){return P*2<PointsToStay?TEXT("thin"):P<PointsToStay?TEXT("fair"):TEXT("sound");}
+FString FS47Predecessor::LedgerText(const FTally& C)
+{
+ // Decide's five conditions, in the order she asks them, each as far as it has got; the points as a word.
+ const auto Met=[](bool bMet){return bMet?TEXT(" Met."):TEXT("");};
+ const int32 Cap=FS47FreeformSession::ArrearsCap;
+ return FString::Printf(TEXT("\n\nWHERE THE STATION STANDS\nQuestions carried to the end: %d of %d.%s\nOf those, with something from out on the land: %d of %d.%s\nOwed on the weekly sheet: $%d (must stay under $%d).%s\nCards filed: %d of %d.%s\nThe rest of the record: %s."),
+  C.Concluded,CasesToStay,Met(C.Concluded>=CasesToStay),C.Field,FieldToStay,Met(C.Field>=FieldToStay),C.Arrears,Cap,Met(C.Arrears<Cap),C.Filed,FiledFloor,Met(C.Filed>=FiledFloor),PointsWord(Points(C)));
+}
+FString FS47Predecessor::EarlyRoutingText(int32 Check,const FString& AssessOn)
+{
+ FString Out=FString::Printf(TEXT("ZCZC MRD 0690\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\nRE   CANDLEWOOD, SERVICES CONTRACT\n\n1. THE COUNTY ASSESSES THE STATION ON %s. THAT IS DR. WARD'S BUSINESS. THE CONTRACT DOES NOT WAIT FOR IT.\n"),*AssessOn.ToUpper());
+ Out+=TEXT("2. ROUTING 7 HOLDS THE CONTRACT. IT SITS ABOVE THE DISTRICT OFFICE. DR. WARD ASSESSES THE STATION. THIS OFFICE COLLECTS FROM IT.\n");
+ Out+=TEXT("3. WHAT IS COLLECTED: THE ORIGINAL OF EVERY RECORDING THE ARRAY MAKES THAT MATCHES NO KNOWN SOURCE. RECEIVER LOGS, STRIP CHARTS, TAPES, PRINTS. COPY 2 OF EACH NIGHT FILE COMES HERE.\n");
+ Out+=TEXT("4. THE NIGHTS OF APRIL 1 TO 13 WERE COLLECTED IN FULL FROM THE NIGHT OPERATOR BEFORE YOU, ORIGINALS INCLUDED.\n");
+ Out+=TEXT("5. FROM THIS DATE AN ORIGINAL SENT UP WITH YOUR WEEKLY REPORT IS PAID AS BEFORE. AN ORIGINAL KEPT AT THE STATION IS NOT PAID. SAY WHICH WHEN YOU FILE IT IN THE BINDER.\n");
+ if(Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
+ else if(Check==1)Out+=TEXT("6. PAYMENT NO. 0002 HAS BEEN CASHED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
+ else if(Check==2)Out+=TEXT("6. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED.\n");
+ return Out+TEXT("\nNNNN");
+}
+FString FS47Predecessor::OriginalsSaid(int32 Sent,int32 Kept,bool bAfter)
+{
+ if(bAfter)return Kept>0?FString(TEXT("The originals you kept are still at the station, where you left them.")):Sent>0?FString(TEXT("The originals you sent up are not at the station any more.")):FString();
+ if(Kept>0&&Sent>0)return FString::Printf(TEXT("Some of your originals went up with the weekly reports, and %d you kept at the station. Both have been noticed, and not by me."),Kept);
+ if(Kept>0)return TEXT("You kept your originals at the station. None of them went up with your reports, and somebody above my office has noticed.");
+ if(Sent>0)return TEXT("Your originals went up with the weekly reports, as the contract asks. I have not seen them since.");
+ return FString();
+}
+void FS47Predecessor::StepEarlyRouting()
+{
+ if(!M||!M->Freeform)return;
+ auto& F=*M->Freeform;
+ const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
+ if(!EarlyRoutingDue(OriginalsEarlyOn(),Outcome,EarlyRouted()||Seen.Contains(TEXT("routing7")),F.Day(),OpensDay,Hour))return;
+ const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
+ if(!F.QueueTelex(EarlyRoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),EarlyRoutingText(Check,DateText(AssessDay))))return;
+ // Once: the telex after the assessment is then not sent a second time (RoutingDue, and the credits' RoutingRead, go by "routing7").
+ Seen.Add(TEXT("routing7-early"));Seen.Add(TEXT("routing7"));
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex at the turn into week three (check %d), day %d"),Check,F.Day());
+ M->RequestAutosave();
+}
+
+// ---------------------------------------------------------------- self test
+bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;auto Check=[&](bool B,const TCHAR* Name){OK&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+Name);};
+ using FC=FS47FreeformCases;
+ {
+  const S47CasesWard::FSwitches On(1);
+  // Week one: the question opens, nothing is counted, the board says when it opens.
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.DayNumber=3;
+  S.RecordEvidence(TEXT("roof_steps"),TEXT("Steps on the roof over the control room."));
+  Check(S.CasesHeld()&&S.Cases.Get(2)->bOpen&&S.CasePieces(2)==0&&S.CaseStep(2).Step==ECaseStep::Closed&&S.CaseNewsLine(2,TEXT("old")).Contains(TEXT("case board opens"))&&S.ControlStepsHeld(3)&&!S.ControlStepsHeld(8),
+   TEXT("CASES-WARD: s47.loop.CasesFromWeek2: in week one the question is noted, nothing counts, the board says when it opens, the instrument steps wait"));
+  // Week two: each piece ticks it on; three close it, supported, with no test.
+  S.DayNumber=9;
+  S.RecordEvidence(TEXT("observer.day9"),TEXT("A figure at the array fence. It did not move."));
+  const bool bOne=S.CasePieces(2)==1&&S.CaseStep(2).Step==ECaseStep::Gather&&S.CaseStep(2).Task.Contains(TEXT("1 of 3"))&&S.Cases.Get(2)->PieceSaid[0].Contains(TEXT("A figure at the array fence"));
+  S.RecordEvidence(TEXT("observer.day9"),TEXT("again"));
+  S.RecordEvidence(TEXT("roof_steps.day9"),TEXT("Steps again."));
+  const bool bTwo=S.CasePieces(2)==2&&!S.Cases.Get(2)->bConcluded;
+  S.RecordEvidence(TEXT("landing_trace.day9"),TEXT("A ring of pressed grass."));
+  const auto* V=S.Cases.Get(2);
+  Check(bOne&&bTwo&&V->bConcluded&&V->bByPieces&&S.CaseSupported(2)&&S.CaseFile().ConclusionText(2).Contains(TEXT("WHAT WAS BROUGHT IN"))&&S.CasesConcluded()>=1,
+   TEXT("CASES-WARD: s47.loop.SimpleCases: a piece ticks the question on once (a repeat does not), and the third closes it, supported, with no test"));
+  Check(FC::PiecesNeeded(0)==3&&FC::PiecesNeeded(FC::LandLine)==3&&FC::PiecesNeeded(FC::MysteryLine)==FC::ClueCount,TEXT("CASES-WARD: three pieces close a question; a two-place question closes on its two places"));
+  // Out on the land: a field case for Ward; it survives Save and Continue.
+  S.RecordEvidence(TEXT("tripcam_d9"),TEXT("The trip camera's frame shows a light low over the wash."));
+  S.RecordEvidence(TEXT("road_tracks_d10"),TEXT("Tyre tracks off the road."));
+  S.RecordEvidence(TEXT("place_trace_d10"),TEXT("The ground at the windmill is scorched."));
+  const auto* L=S.Cases.Get(FC::LandLine);
+  const bool bLand=L&&L->bConcluded&&L->bByPieces&&L->LandPieces>0&&S.CaseFromField(FC::LandLine);
+  FS47FreeformSession R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));
+  Check(bLand&&R.CaseFile().Get(FC::LandLine)->bConcluded&&R.CaseFile().Get(FC::LandLine)->bByPieces&&R.CaseFromField(FC::LandLine)&&R.CaseFile().Get(2)->bConcluded&&R.CaseFile().Get(2)->PieceSaid.Num()==3,
+   TEXT("CASES-WARD: a question closed with a piece from out on the land is a field case for Dr. Ward, and both closes survive Save and Continue"));
+  // An older save, half way under the old rules: its kept test result is a piece brought, and the question goes on.
+  FS47FreeformSession Old(nullptr);Old.Begin(nullptr);Old.Tutorial=0;Old.DayNumber=12;Old.Cases.Open(0,2,22*3600.);
+  int32 Kind=-1;for(int32 Test=0;Test<FC::TestCount&&Kind<0;++Test)if(FC::Offered(0,Test))Kind=Test;
+  bool bFirst=false;const bool bPlanned=Kind>=0&&Old.Cases.Plan(0,Kind,TEXT("old-plan"))&&Old.Cases.Record(0,Kind,4,true,FC::PresentFor(0,Old.Cases.Get(0)->Truth,Kind),bFirst);
+  FS47FreeformSession OldBack(nullptr);OldBack.Begin(S47J::Read(S47J::Write(Old.Save())));OldBack.Tutorial=0;OldBack.DayNumber=12;
+  Check(bPlanned&&OldBack.CasePieces(0)==1&&OldBack.CaseStep(0).Step==ECaseStep::Gather&&!OldBack.CaseFile().Get(0)->bConcluded,TEXT("CASES-WARD: a case half way under the old rules loads with its test as a piece brought, and goes on"));
+  if(OldBack.Work.Num()>0)
+  {
+   OldBack.Work[0].Routed=2;FS47FreeformSession Routed(nullptr);Routed.Begin(S47J::Read(S47J::Write(OldBack.Save())));
+   Check(Routed.Work.Num()>0&&Routed.Work[0].Routed==2&&!Routed.OriginalChoiceLive(),TEXT("CASES-WARD: an original kept at the station stays kept after Save and Continue; no choice without ROUTING 7's telex"));
+  }
+  else Check(false,TEXT("CASES-WARD: an original kept at the station stays kept after Save and Continue; no choice without ROUTING 7's telex"));
+  S.Stop();R.Stop();Old.Stop();OldBack.Stop();
+ }
+ {
+  const S47CasesWard::FSwitches Off(0);
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.DayNumber=3;S.Cases.Open(0,3,22*3600.);
+  S.RecordEvidence(TEXT("extra_pulse.day3"),TEXT("An extra pulse group."));
+  Check(!S.CasesHeld()&&!S.ControlStepsHeld(3)&&S.CaseStep(0).Step==ECaseStep::ChooseTest&&S.CasePieces(0)==0&&S.CaseNewsLine(0,TEXT("old"))==TEXT("old"),TEXT("CASES-WARD: with both switches at 0 the case asks for a test as before, and nothing is counted as a piece"));
+  S.Stop();
+ }
+ return OK;
+}
+bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;auto Check=[&](bool B,const TCHAR* Name){OK&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+Name);};
+ FTally T;T.Filed=6;T.Arrears=12;
+ const FString Ledger=LedgerText(T);
+ Check(Ledger.Contains(TEXT("Questions carried to the end: 0 of 1."))&&Ledger.Contains(TEXT("Of those, with something from out on the land: 0 of 1."))&&Ledger.Contains(TEXT("Owed on the weekly sheet: $12 (must stay under $80). Met."))
+  &&Ledger.Contains(TEXT("Cards filed: 6 of 10."))&&Ledger.Contains(TEXT("The rest of the record: thin.")),TEXT("CASES-WARD: s47.ward.Ledger: the Monday note's five conditions as plain lines, the points as a word"));
+ Check(FCString::Strcmp(PointsWord(0),TEXT("thin"))==0&&FCString::Strcmp(PointsWord(PointsToStay-1),TEXT("fair"))==0&&FCString::Strcmp(PointsWord(PointsToStay),TEXT("sound"))==0,TEXT("CASES-WARD: thin below half of what she needs, fair below it, sound at it"));
+ FTally Kept;Kept.Kept=2;
+ Check(Decide(Kept)==EOutcome::ClosedOriginals&&Decide(FTally())==EOutcome::ClosedNothing,TEXT("CASES-WARD: originals kept at the station are the station's originals for the closing; none is as before"));
+ Check(EarlyRoutingDue(true,EOutcome::None,false,15,1,8)&&!EarlyRoutingDue(true,EOutcome::None,false,14,1,9)&&!EarlyRoutingDue(false,EOutcome::None,false,15,1,9)&&!EarlyRoutingDue(true,EOutcome::Stays,false,31,1,9)&&!EarlyRoutingDue(true,EOutcome::None,true,16,1,9)&&!EarlyRoutingDue(true,EOutcome::None,false,15,1,7.5),
+  TEXT("CASES-WARD: s47.ward.OriginalsEarly: ROUTING 7's telex from day 15 at 08:00, once, never after the verdict"));
+ const FString Telex=EarlyRoutingText(0,TEXT("Friday, May 30"));
+ Check(Telex.Contains(TEXT("FM   MERIDIAN / ROUTING 7"))&&Telex.Contains(TEXT("MATCHES NO KNOWN SOURCE"))&&Telex.Contains(TEXT("KEPT AT THE STATION IS NOT PAID"))&&!Telex.Contains(TEXT("STAYS OPEN"))&&!Telex.Contains(TEXT("CLOSES")),
+  TEXT("CASES-WARD: the early telex says who collects what, and that a kept original is not paid, without the verdict"));
+ Check(OriginalsSaid(3,0,false).Contains(TEXT("went up"))&&OriginalsSaid(0,2,false).Contains(TEXT("kept"))&&OriginalsSaid(1,1,false).Contains(TEXT("1 you kept"))&&OriginalsSaid(0,0,false).IsEmpty()&&OriginalsSaid(0,1,true).Contains(TEXT("still at the station"))&&OriginalsSaid(0,0,true).IsEmpty(),
+  TEXT("CASES-WARD: the letter and the page after the credits say whether the originals went up or were kept"));
+ return OK;
+}
+bool S47CasesWard::SelfTest(TArray<FString>& Lines)
+{
+ bool bOk=FS47FreeformSession::CasesWardSelfTest(Lines);
+ bOk&=FS47Predecessor::CasesWardSelfTest(Lines);
+ return bOk;
+}
