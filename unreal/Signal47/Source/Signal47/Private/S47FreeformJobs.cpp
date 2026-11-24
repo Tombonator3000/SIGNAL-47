@@ -87,8 +87,17 @@ double FS47FreeformJobs::DayWorkUp(int32 Day,int32 Slot,int32 Source,double Late
 {
  const double From=DayTarget(Slot);
  if(Day<2||From<0||!FMath::IsFinite(Latest))return -1;
- for(double T=From;T<FMath::Min(Latest,20*3600.);T+=5*60.)if(SourceUp(Source,Day,T))return T;
- return -1;
+ // REVIEW2-20261124: the sky's answer depends on these four only, so it is worked out once per card and day (EveningUp, OpensAt and
+ // the card texts ask it many times a frame); a small cache of its own per thread, emptied when it grows
+ thread_local TMap<uint64,double> Cache;
+ const int64 L=int64(FMath::RoundToDouble(Latest));
+ const bool bKeyed=Day<(1<<24)&&Slot>=0&&Slot<16&&Source>=0&&Source<16&&L>=0&&L<=int64(MAX_uint32)&&double(L)==Latest; // (whole seconds, as the cards have them)
+ const uint64 Id=(uint64(uint32(Day))<<40)|(uint64(Slot)<<36)|(uint64(Source)<<32)|uint64(uint32(L));
+ if(const double* Was=bKeyed?Cache.Find(Id):nullptr)return *Was;
+ double Up=-1;
+ for(double T=From;T<FMath::Min(Latest,20*3600.);T+=5*60.)if(SourceUp(Source,Day,T)){Up=T;break;}
+ if(bKeyed){if(Cache.Num()>512)Cache.Reset();Cache.Add(Id,Up);}
+ return Up;
 }
 double FS47FreeformJobs::OpensAt(const FCard& C)
 {

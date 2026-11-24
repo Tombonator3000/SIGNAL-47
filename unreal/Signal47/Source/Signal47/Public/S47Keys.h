@@ -88,6 +88,11 @@ namespace S47Keys
 		// Recent, else Took: true when the use goes ahead
 		bool Pass(const FString& Target, double Now, double Window, double* Gap = nullptr);
 	};
+	// REVIEW2-20261124: the key gate's target for a key handler, per action and per world target, never one shared "key:use": E is
+	// "key:use:<focus>", a raw click handler (the darkroom pin, the shutter, the cab) "key:click<handler>:<focus>", so that E and the
+	// clicks and two different targets never swallow one another; the radio, the ignition and the work lights keep "key:<action>"; the
+	// torch ("light") is not gated (a double tap is two). Empty: no gate. Pure.
+	SIGNAL47_API FString KeyGateId(FName Action, bool bRawClick, int32 Handler, const FString& Focus);
 	SIGNAL47_API double UseDebounce(); // s47.input.UseDebounce in seconds (0: off)
 	SIGNAL47_API FUseGate& UseGate();  // the game's one
 

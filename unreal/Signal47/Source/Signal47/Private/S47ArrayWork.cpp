@@ -171,7 +171,9 @@ double S47ArrayWork::BelievableSlew(double DAz,double DEl,double Base)
 {
  const double Old=SlewSeconds(DAz,DEl,Base);
  if(Old<=0)return Base;
- const double Want=FMath::Min(SlewCapSeconds,FMath::Max(Old,SlewSeconds(DAz,DEl,SlewRealRate)));
+ // REVIEW2-20261124: never quicker than the old speed: the real rate's time, capped at SlewCapSeconds, only ever lengthens a move
+ // (a 90 degree swing that took 10 s still takes 10 s; a 5 degree step takes 2.5 s)
+ const double Want=FMath::Max(Old,FMath::Min(SlewCapSeconds,SlewSeconds(DAz,DEl,SlewRealRate)));
  return Want>0?Base*Old/Want:Base;
 }
 TArray<int32> S47ArrayWork::SlewPick(const TArray<double>& Dist,int32 Count,double Reach)
@@ -533,8 +535,9 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
    Run({{true,.2},{false,1.},{true,.2},{false,4.}},S2,T2,H2,L2);
    const double Slew90=BelievableSlew(90,0,9),T90=SlewSeconds(90,0,Slew90),T5=SlewSeconds(5,0,BelievableSlew(5,0,9)),T180=SlewSeconds(180,30,BelievableSlew(180,30,9));
    C(EnvelopeSeconds(.2)>=2.&&H1>=1.&&S1==1&&T1==1&&S2==1&&T2==1&&L2>L1&&H2>H1&&EndSoundFor(.2,1)==EEndSound::Clack&&EndSoundFor(.7,1)==EEndSound::Clack&&EndSoundFor(1.2,1)==EEndSound::Thunk&&EndSoundFor(5,0)==EEndSound::None
-     &&T90<=SlewCapSeconds+1e-6&&T90>=5.&&T5>SlewSeconds(5,0,9)&&T5<=SlewCapSeconds&&T180<=SlewCapSeconds+1e-6&&BelievableSlew(0,0,9)==9,
-     FString::Printf(TEXT("TURN-ENVELOPE: a 0.2 s step is heard %.2f s (envelope %.1f s) and ends with the clack, two steps 1 s apart are one envelope (%.1f s), a turn of 1.2 s or more ends with the THUNK; POINT ARRAY 90 deg in %.1f s (was %.1f), 5 deg in %.1f s (was %.2f), within the %.0f s cap"),
+     &&T90>=SlewSeconds(90,0,9)-1e-6&&T90<=FMath::Max(SlewSeconds(90,0,9),SlewCapSeconds)+1e-6&&T5>SlewSeconds(5,0,9)&&T5<=SlewCapSeconds&&T180>=SlewSeconds(180,30,9)-1e-6&&T180<=FMath::Max(SlewSeconds(180,30,9),SlewCapSeconds)+1e-6&&BelievableSlew(0,0,9)==9
+     &&BelievableSlew(90,0,9)<=9+1e-9&&BelievableSlew(180,30,9)<=9+1e-9, // REVIEW2-20261124: never quicker than the old 9 deg/s
+     FString::Printf(TEXT("TURN-ENVELOPE: a 0.2 s step is heard %.2f s (envelope %.1f s) and ends with the clack, two steps 1 s apart are one envelope (%.1f s), a turn of 1.2 s or more ends with the THUNK; POINT ARRAY 90 deg in %.1f s (was %.1f), 5 deg in %.1f s (was %.2f), lengthened at most to the %.0f s cap, never quicker than before"),
       H1,EnvelopeSeconds(.2),L2,T90,SlewSeconds(90,0,9),T5,SlewSeconds(5,0,9),SlewCapSeconds));
   }
   C(bTools&&FString(ToolSound(TEXT("drive_motor"),0))==TEXT("ratchet")&&FString(ToolSound(TEXT("fuse"),0))==TEXT("tester")&&FString(MeshWind)==TEXT("array_mesh_wind"),TEXT("ARRAY-SOUND: every knock of the work at a box is one of the hand tools' own sounds; the mesh's wind is a named silent placeholder"));

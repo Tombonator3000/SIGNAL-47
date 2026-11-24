@@ -1549,7 +1549,7 @@ void FS47FreeformSession::PointBeamControl()
  if(M&&M->Web)M->Web->PointDishes(TargetAz()+BeamOffsets[J->BeamPoint],TargetEl(),2.2);
 }
 // TURN-ENVELOPE-20261124 (s47.array.SlewTime): POINT ARRAY's move at a believable pace, each dish at its own speed for its own
-// move so that they arrive together (S47ArrayWork::BelievableSlew: the angle at 2 deg/s, never quicker than Base, at most 8 s);
+// move so that they arrive together (S47ArrayWork::BelievableSlew: the angle at 2 deg/s, never quicker than Base, lengthened to at most 8 s);
 // off: every dish at Base as before. The encoders (PointReady) and Settle wait for the real arrival either way.
 static void S47PointArrayAtPace(AS47Web* W,double Az,double El,double Base)
 {
@@ -3123,7 +3123,7 @@ void FS47FreeformSession::OpenOperations()
    NowRows.Add(T::Small(FString::Printf(TEXT("STATION GOAL / %s AT %s (+%d ANTENNAS)"),GoalBranch->Title,GoalBranch->Junction,GoalBranch->Dishes.Num())));
    if(GoalBranch->Gives&&*GoalBranch->Gives)NowRows.Add(T::Small(TEXT("GIVES ")+FString(GoalBranch->Gives).ToUpper()+TEXT("."))); // LOOP-R4A-20261117
    for(const auto& Need:GoalBranch->Needs){const int32 Have=Field->PartsOwned(Need.Item);NowRows.Add(T::Value(SupplyPartName(Need.Item),FString::Printf(TEXT("NEED %d / HAVE %d"),Need.Count,Have),Have<Need.Count));} // PARTS-AT-HAND-20261124: the parcel too
-   NowRows.Add(T::Small(FString(GoalBranch->Id)==TEXT("centre")?FString(TEXT("The splice is made up at CALIBRATION / REPAIR from two good antenna leads and foil.")):S47PartsAtHand::On()?FString(TEXT("A parcel with you or in the truck counts. ")+Field->PartsSource(FString(GoalBranch->Needs[0].Item),FString())):FString(TEXT("The CALICHE STORE sells the parts. Unpack the parcel at GARAGE RECEIVING."))));
+   NowRows.Add(T::Small(FString(GoalBranch->Id)==TEXT("centre")?FString(TEXT("The splice is made up at CALIBRATION / REPAIR from two good antenna leads and foil.")):S47PartsAtHand::On()?FString(TEXT("A parcel with you or in the truck counts. ")+(GoalBranch->Needs.Num()>0?Field->PartsSource(FString(GoalBranch->Needs[0].Item),FString()):FString())) /* REVIEW2-20261124: a branch with no parts */:FString(TEXT("The CALICHE STORE sells the parts. Unpack the parcel at GARAGE RECEIVING."))));
   }
   if(Field&&(Field->HasArrayFault()||ServiceGuide==1))
   {

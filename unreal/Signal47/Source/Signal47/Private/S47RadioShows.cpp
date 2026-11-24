@@ -347,6 +347,29 @@ FString S47RadioShows::Folder(const FString& Station)
 {
  return Station==TEXT("caliche")?TEXT("1420"):Station==TEXT("roswell")?TEXT("1230"):Station==TEXT("far")?TEXT("1090"):FString();
 }
+double S47RadioShows::WaveSeconds(const TArray<uint8>& Head,int64 FileLen)
+{
+ namespace L=S47RadioShowsLocal;
+ if(Head.Num()<12||!(Head[0]=='R'&&Head[1]=='I'&&Head[2]=='F'&&Head[3]=='F'&&Head[8]=='W'&&Head[9]=='A'&&Head[10]=='V'&&Head[11]=='E'))return 0;
+ // the chunks: fmt's bytes a second, data's size (a data chunk past the first 64 KB: its size from the file's). REVIEW2-20261124: sizes
+ // are unsigned 32-bit, walked in 64-bit, and a chunk said to run past the file ends the walk
+ uint32 ByteRate=0;int64 At=12;
+ while(At+8<=int64(Head.Num())&&At+8<=FileLen)
+ {
+  const int32 I=int32(At);
+  const uint32 Size=L::U32(Head,I+4);
+  if(Head[I]=='f'&&Head[I+1]=='m'&&Head[I+2]=='t'&&At+20<=int64(Head.Num()))ByteRate=L::U32(Head,I+16);
+  if(Head[I]=='d'&&Head[I+1]=='a'&&Head[I+2]=='t'&&Head[I+3]=='a')
+  {
+   const int64 Data=FMath::Max(int64(0),FMath::Min(int64(Size),FileLen-At-8));
+   return ByteRate>0?double(Data)/double(ByteRate):0;
+  }
+  const int64 Next=At+8+int64(Size)+int64(Size&1u);
+  if(Next>FileLen)return 0;
+  At=Next;
+ }
+ return 0;
+}
 double S47RadioShows::FileSeconds(const FString& Path)
 {
  namespace L=S47RadioShowsLocal;
@@ -355,20 +378,7 @@ double S47RadioShows::FileSeconds(const FString& Path)
  TArray<uint8> Head;L::ReadAll(*Ar,0,Head,65536);
  if(Head[0]=='R'&&Head[1]=='I'&&Head[2]=='F'&&Head[3]=='F'&&Head[8]=='W'&&Head[9]=='A'&&Head[10]=='V'&&Head[11]=='E')
  {
-  // the chunks: fmt's bytes a second, data's size (a data chunk past the first 64 KB: its size from the file's)
-  uint32 ByteRate=0;int32 At=12;
-  while(At+8<=Head.Num())
-  {
-   const uint32 Size=L::U32(Head,At+4);
-   if(Head[At]=='f'&&Head[At+1]=='m'&&Head[At+2]=='t')ByteRate=L::U32(Head,At+16);
-   if(Head[At]=='d'&&Head[At+1]=='a'&&Head[At+2]=='t'&&Head[At+3]=='a')
-   {
-    const int64 Data=FMath::Min(int64(Size),Ar->TotalSize()-At-8);
-    return ByteRate>0?double(Data)/double(ByteRate):0;
-   }
-   At+=8+int32(Size)+(Size&1);
-  }
-  return 0;
+  return WaveSeconds(Head,Ar->TotalSize()); // REVIEW2-20261124
  }
  if(Head[0]=='O'&&Head[1]=='g'&&Head[2]=='g'&&Head[3]=='S')
  {
@@ -543,16 +553,17 @@ bool S47RadioShows::SelfTest(TArray<FString>& Lines)
    FString::Printf(TEXT("1420: %d programmes woven into a night's eight hours; every Night Line item still plays in order, each hour as long (%.0f s / %.0f s); the Night Line's own talk %.1f%% of the air before and %.1f%% after"),
     Woven,Before,After,100.*TalkBefore/FMath::Max(1.,Before),100.*TalkAfter/FMath::Max(1.,After)));
  }
- // 5. the folder's records: a WAVE's and an Ogg's length from their headers (a WAVE written here, then removed)
+ // 5. the folder's records: a WAVE's length from its header bytes (made here in memory: REVIEW2-20261124, nothing on disk)
  {
-  const FString Path=FPaths::ProjectSavedDir()/TEXT("s47-radioshows-test.wav");
   TArray<uint8> B;const auto Put32=[&B](uint32 V){for(int32 I=0;I<4;++I)B.Add(uint8(V>>(8*I)));};const auto Put16=[&B](uint16 V){B.Add(uint8(V));B.Add(uint8(V>>8));};
   const uint32 Rate=22050,Frames=22050*3;
   B.Append((const uint8*)"RIFF",4);Put32(36+Frames*2);B.Append((const uint8*)"WAVE",4);
   B.Append((const uint8*)"fmt ",4);Put32(16);Put16(1);Put16(1);Put32(Rate);Put32(Rate*2);Put16(2);Put16(16);
   B.Append((const uint8*)"data",4);Put32(Frames*2);B.AddZeroed(Frames*2);
-  const bool bWrote=FFileHelper::SaveArrayToFile(B,*Path);
-  const double Secs=bWrote?FileSeconds(Path):0;IFileManager::Get().Delete(*Path);
+  // REVIEW2-20261124: from the bytes, nothing written on disk; and a chunk said to be 4 GB long (a negative index before) ends the walk
+  const double Secs=WaveSeconds(B,B.Num());
+  TArray<uint8> Huge=B;for(int32 I=0;I<4;++I)Huge[16+I]=0xF0; // the fmt chunk's size: 0xF0F0F0F0
+  const bool bWrote=Secs>0&&WaveSeconds(Huge,Huge.Num())==0&&WaveSeconds(TArray<uint8>(B.GetData(),20),B.Num())==0;
   Check(bWrote&&FMath::Abs(Secs-3.)<.01&&FileSeconds(TEXT("/nonexistent/x.ogg"))==0&&Folder(TEXT("caliche"))==TEXT("1420")&&Folder(TEXT("roswell"))==TEXT("1230")&&Folder(TEXT("far"))==TEXT("1090"),
    FString::Printf(TEXT("a record's length is read from its file (%.2f s of 3), and each station has its folder under media/radio"),Secs));
  }

@@ -782,6 +782,8 @@ FString S47NpcPanel::LogHead(const FString& Stamp, const FPanel& P)
 
 namespace { FString GLastKey; double GLastAt = -1e9; }
 
+void S47NpcPanel::ResetLogMerge() { GLastKey.Reset(); GLastAt = -1e9; } // REVIEW2-20261124
+
 void S47NpcPanel::LogPanel(const FPanel& P)
 {
 	const TArray<FString> Body = LogBody(P);
@@ -828,10 +830,14 @@ bool S47NpcPanel::FitsSubs(const FPanel& Panel, int32 ScreenW, int32 ScreenH, FS
 void S47NpcPanel::Open(US47UI* UI, const FPanel& InPanel, TFunction<void()> OnClose)
 {
 	if (!UI) return;
-	// C: the talk into the notebook, and each choice as it is made
-	LogPanel(InPanel);
+	// C: the talk into the notebook, and each choice as it is made (REVIEW2-20261124: with the new panel only; s47.ui.NpcPanelV2 0 is
+	// the old game, which kept no TALKS)
 	FPanel Panel = InPanel;
-	for (FChoice& Ch : Panel.Choices) { const TFunction<void()> Do = Ch.Do; const FString Label = Ch.Label; Ch.Do = [Do, Label] { LogChoice(Label); if (Do) Do(); }; }
+	if (On())
+	{
+		LogPanel(InPanel);
+		for (FChoice& Ch : Panel.Choices) { const TFunction<void()> Do = Ch.Do; const FString Label = Ch.Label; Ch.Do = [Do, Label] { LogChoice(Label); if (Do) Do(); }; }
+	}
 	if (!On())
 	{
 		// as the call sites built it: the narration on paper, a spoken line as "WHO: text", the choices as the Kit's keys

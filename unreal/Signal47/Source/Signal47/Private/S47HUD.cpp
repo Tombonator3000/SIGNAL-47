@@ -1480,19 +1480,19 @@ void AS47HUD::Tick(float DeltaSeconds)
 	if (M && PC)
 	{
 		TSet<FKey> Taken;
-		for (const US47Main::FKeyHandler& K : M->Keys)
+		const FString Focus = Walker.IsValid() ? Walker->FocusedId() : FString(); // REVIEW2-20261124: the gate's target (S47Keys::KeyGateId)
+		for (int32 Hi = 0; Hi < M->Keys.Num(); ++Hi)
 		{
+			const US47Main::FKeyHandler& K = M->Keys[Hi];
 			if (Modal.IsValid() && !K.bEvenModal) continue;
 			// (an action's keys as S47Keys has them bound; the handler answers once a frame)
 			const TArray<FKey, TInlineAllocator<2>> Ks = K.Action.IsNone() ? TArray<FKey, TInlineAllocator<2>>{ K.Key } : S47Keys::KeysOf(K.Action);
 			for (const FKey& Key : Ks)
 			{
 				if (!Key.IsValid() || Taken.Contains(Key) || !S47Keys::WasPressed(PC, Key)) continue;
-				// USE-ONCE-20261124: a toggle the keys answer (use, a click, the radio, the ignition, the work lights, the torch) once
-				// a press: a second within s47.input.UseDebounce of the one that went ahead is swallowed
-				const FName Gated = K.Action.IsNone() ? (Key == EKeys::LeftMouseButton ? FName(TEXT("use")) : NAME_None)
-					: (K.Action == TEXT("use") || K.Action == TEXT("radio") || K.Action == TEXT("ignition") || K.Action == TEXT("worklights") || K.Action == TEXT("light")) ? K.Action : NAME_None;
-				const FString GateId = Gated.IsNone() ? FString() : TEXT("key:") + Gated.ToString();
+				// USE-ONCE-20261124: a toggle the keys answer once a press: a second within s47.input.UseDebounce of the one that went
+				// ahead is swallowed. REVIEW2-20261124: per handler, action and world target (S47Keys::KeyGateId), not one "key:use"
+				const FString GateId = S47Keys::KeyGateId(K.Action, K.Action.IsNone() && Key == EKeys::LeftMouseButton, Hi, Focus);
 				double Gap = 0;
 				if (!GateId.IsEmpty() && S47Keys::UseGate().Recent(GateId, FPlatformTime::Seconds(), S47Keys::UseDebounce(), &Gap)) { UseSwallowed(GateId, Gap); Taken.Add(Key); break; }
 				if (K.Fn && K.Fn()) { Taken.Add(Key); S47PlayLog::Key(M, K.Action, Key); if (!GateId.IsEmpty()) S47Keys::UseGate().Took(GateId, FPlatformTime::Seconds()); } // PLAYLOG-20261115

@@ -191,10 +191,11 @@ FString S47NpcTalk::UseId(const FString& Role) { return TEXT("npc:") + Role; }
 
 void S47NpcTalk::BoxAt(const FVector& Feet, double Sit, FVector& OutCentre, FVector& OutHalf)
 {
-	// standing: 10 cm over the feet to 1.85 m (the torso and the head, the legs left to what is behind them); seated (the figure
-	// lowered or sitting in its clip): the same over a lower top, a little wider (the knees out front)
+	// standing: the torso and the head, 85 cm over the feet to 1.85 m (REVIEW2-20261124: no longer the legs and the full capsule width,
+	// so the till, a counter or a door beside or behind a standing person stays usable); seated (the figure lowered or sitting in its
+	// clip): from the seat up to a lower top, a little wider (the knees out front)
 	const double S = FMath::Clamp(Sit, 0., 1.);
-	const double Bottom = 10., Top = FMath::Lerp(185., 150., S), Half = FMath::Lerp(32., 40., S);
+	const double Bottom = FMath::Lerp(85., 45., S), Top = FMath::Lerp(185., 150., S), Half = FMath::Lerp(22., 30., S);
 	OutCentre = Feet + FVector(0, 0, (Bottom + Top) * .5);
 	OutHalf = FVector(Half, Half, (Top - Bottom) * .5);
 }
@@ -292,7 +293,7 @@ bool S47NpcTalk::SelfTest(TArray<FString>& Lines)
 					const FVector Feet = S47Three::ToUE(FVector(Spot->X, 4.3 - .42 * Sit, Spot->Z));
 					FVector Centre, Half; BoxAt(Feet, Sit, Centre, Half);
 					const double Across = FVector::Dist2D(Centre, Feet) / 100.;
-					const bool bHolds = Centre.Z - Half.Z <= Feet.Z + 40. && Centre.Z + Half.Z >= Feet.Z + 140.;
+					const bool bHolds = Centre.Z - Half.Z <= Feet.Z + 90. && Centre.Z + Half.Z >= Feet.Z + 140.; // (the torso and the head: REVIEW2-20261124)
 					++Samples;
 					if (Across > .3 || !bHolds) { ++Off; if (First.IsEmpty()) First = FString::Printf(TEXT(" (%s at %s, %.2f h: %.2f m off)"), Mv.Folk, Spot->Id, Hour, Across); }
 				}
@@ -302,8 +303,8 @@ bool S47NpcTalk::SelfTest(TArray<FString>& Lines)
 	// walking: the box goes where the body is, each frame (the same rule on a point along a path)
 	{
 		FVector Centre, Half; BoxAt(FVector(798000, 205750, 430), 0., Centre, Half);
-		Check(FVector::Dist2D(Centre, FVector(798000, 205750, 430)) < 1. && Half.X * 2 >= 60 && Half.X * 2 <= 90 && TalkRange >= 2.2 && TalkRange <= 2.8,
-			TEXT("on the way the box is over the feet, a body's width, answering from about 2.5 m"));
+		Check(FVector::Dist2D(Centre, FVector(798000, 205750, 430)) < 1. && Half.X * 2 >= 40 && Half.X * 2 <= 60 && TalkRange >= 2.2 && TalkRange <= 2.8,
+			TEXT("on the way the box is over the feet, a torso's width (REVIEW2-20261124), answering from about 2.5 m"));
 	}
 	Check(Movers().Num() == 4 && UseId(TEXT("deputy")) == TEXT("npc:deputy"), TEXT("the deputy, the waitress, the attendant and the shop man each have a body box"));
 	// WAITRESS-BLUE-20261124: the lady in blue is the waitress; nothing points a prompt, a label or a speaker at a cook

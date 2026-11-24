@@ -175,7 +175,8 @@ namespace S47ArrayWork
  SIGNAL47_API EEndSound EndSoundFor(double Turn,double Level); // a short step's clack and clunk, a long turn's THUNK; Level 0: none
  // s47.array.SlewTime (1): POINT ARRAY's big moves take a believable time (a real 1986 array slewed 0.5 to 2 deg/s, tens of seconds
  // for a big move; the game's drives ran 9 deg/s az and 5.4 el): a move takes the longer of its old time and Angle / SlewRealRate,
- // at most SlewCapSeconds (so the job flow is barely slowed: a 90 degree swing that took 10 s takes the cap). 0: the old speed.
+ // at most SlewCapSeconds of lengthening (REVIEW2-20261124: never quicker than the old speed: a 90 degree swing that took 10 s still takes
+ // 10 s, a 5 degree step 2.5 s). 0: the old speed.
  constexpr double SlewRealRate=2.0,SlewCapSeconds=8.0,SlewElShare=.6;
  SIGNAL47_API bool SlewTime(); // s47.array.SlewTime
  SIGNAL47_API double SlewSeconds(double DAz,double DEl,double Slew); // a move's time at Slew deg/s (elevation at SlewElShare of it)

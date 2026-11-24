@@ -269,6 +269,7 @@ void FS47Townsfolk::Begin(const S47J::FObj& Saved)
 	}
 	// NPC-TALK-C-20261124: the talks written into the notebook come back with the game (none in a new one or an older save)
 	S47NpcPanel::TalkLog().Reset();
+	S47NpcPanel::ResetLogMerge(); // REVIEW2-20261124
 	if (Saved.IsValid()) for (const FString& E : S47J::Strs(Saved, TEXT("talks"))) if (!E.IsEmpty() && S47NpcPanel::TalkLog().Num() < S47NpcPanel::LogMax) S47NpcPanel::TalkLog().Add(E.Left(4000));
 	if (M)
 	{
