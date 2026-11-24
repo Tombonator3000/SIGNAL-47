@@ -75,6 +75,13 @@ public:
 	static EJudge Judge(bool bUsable, bool bInReach, bool bOffers, bool bSolidSight, bool bStartInside, bool bInSight);
 	static constexpr double TruckNearM = 2.6;
 	static bool TruckAimOk(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double ReachM, double& OutDistM, double& OutNearX, double& OutNearZ);
+	// PLAY2-TRUCKREAR-20261124 (Tom, 0.9.201: "only a small area at the back can be pressed, or it registers as getting in"): the truck's
+	// boarding box covers the whole truck, so only a 62 x 52 cm slab at the bed answered the cargo. Where the aim meets the truck's
+	// footprint (metres, three's X/Z) decides: the rear RearShare of the half length and beyond (tailgate, rack, the bed from behind and
+	// from its sides) is the cargo, the rest (cab, doors, hood) gets in. RearSign: +1 when the bed is the box's +Z end.
+	static constexpr double TruckRearShare = 0.3;
+	static bool TruckFootAim(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double& OutDistM, double& OutLocalZ);
+	static bool TruckRearZone(double LocalZ, double HalfL, double RearSign) { return LocalZ * RearSign >= TruckRearShare * HalfL; }
 	static bool DoorLike(const FString& Id, bool bWebDoor);
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -87,4 +94,5 @@ private:
 	bool Occluded(const FVector& EyeUE, const FVector& AtUE, double SlackCm, const UPrimitiveComponent* Target) const;
 	FString PickDoorNear(const FVector& EyeUE, const FVector& DirUE) const;
 	FString PickTruckNear(const FVector& EyeUE, const FVector& DirUE) const;
+	FString TruckRearCargo(const FVector& EyeUE, const FVector& DirUE, const double* NearLocalZ = nullptr) const;
 };

@@ -9,6 +9,7 @@
 #include "S47StrikeField.h"
 #include "S47DirectorCam.h"
 #include "S47OrbBuzz.h"
+#include "S47OrbAscent.h"
 #include "S47StrangeLight.h"
 #include "Misc/App.h"
 #include "S47DevWaves.h"
@@ -290,6 +291,10 @@ struct FS47FreeformDirector::FEffects
  FS47StrangeLights TruckRig;
  bool bTruckRig=false;
  FS47OrbBuzz TruckBuzz;
+ // ORB-ASCENT-20261124: their going up heard (S47OrbAscent.h): the whoosh with each, one boom for those that go together. Begun once a
+ // climb: the last of these is the one over the truck.
+ FS47OrbAscent Ascent;
+ bool OrbAscending[FS47DuskOrb::Count+1]={};
  bool OrbShadow[FS47DuskOrb::Count]={};
  TArray<bool> OrbShadowPick;
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
@@ -772,6 +777,7 @@ void FS47FreeformDirector::OrbSawPlayer()
  if(!M||!M->Freeform||!M->Freeform->RulesLive()||!M->Freeform->Attention)return;
  const double Points=S47AlienAgenda::EyesSeen(FS47FreeformSession::NightOf(M->Freeform->Clock()));
  if(Points>0)M->Freeform->Attention->Add(Points,TEXT("seen close by the low lights"),FS47Attention::EKind::Lights);
+ if(M->Freeform->Predecessor)M->Freeform->Predecessor->LightsSeen(M->Freeform->Clock(),false); // DALE-ORBHINT-20261124
 }
 void FS47FreeformDirector::OrbSite(int32 Seed,FVector2D& OutShift,FString& OutPair)const
 {
@@ -1150,8 +1156,11 @@ void FS47FreeformDirector::Draw()
   const int32 OrbSeed=DuskOrb.VisitSeed();const double OrbSeconds=DuskOrb.VisitSeconds();
   const double V=Event==TEXT("dusk_orb")?FS47DuskOrb::Visibility(Age,OrbSeconds):0;
   const bool Here=V>0&&M->Web->Area()==Scene;
-  Orb->SetVisibility(Here);Orb->SetWorldScale3D(FVector(.85*V));
-  if(V>0)Orb->SetWorldLocation(S47Three::ToUE(OrbAt()+FVector(0,OrbFleeAge>=0?FS47DuskOrb::FleeRise(OrbFleeAge):0.,0)));
+  // ORB-ASCENT-20261124 (s47.orb.AscentSound): at the visit's end each climbs straight up and out of sight where it used to fade.
+  const bool bAscent=FS47OrbAscent::On();
+  const double Leave0=bAscent&&V>0&&OrbFleeAge<0?FS47DuskOrb::LeaveAge(Age,0,OrbSeed,OrbSeconds):-1;
+  Orb->SetVisibility(Here);Orb->SetWorldScale3D(FVector(.85*(Leave0>=0?FS47OrbAscent::Shown(Leave0,FS47OrbAscent::LeaveSeconds):V)));
+  if(V>0)Orb->SetWorldLocation(S47Three::ToUE(OrbAt()+FVector(0,OrbFleeAge>=0?FS47DuskOrb::FleeRise(OrbFleeAge):Leave0>=0?FS47OrbAscent::Rise(Leave0,FS47OrbAscent::LeavePace):0.,0)));
   const bool Low=M->Flow&&M->Flow->Graphics.Effects==0;
   const bool bCalmOrb=M->Flow&&M->Flow->bCalmFlash;
   // SKY-FX-20261115: the orbs' shared drone and the world's answer (S47StrangeLight); their own hum and crackle stay OrbBuzz's.
@@ -1160,16 +1169,24 @@ void FS47FreeformDirector::Draw()
   for(int32 I=0;I<FS47DuskOrb::Count;++I)
   {
    auto* Fx=Effects->OrbFx[I].Get();auto* L=Effects->OrbLight[I].Get();if(!Fx||!L)continue;
-   const double Own=FS47DuskOrb::Presence(Age,I,OrbSeed,OrbSeconds);
+   const double Leave=bAscent&&OrbFleeAge<0?FS47DuskOrb::LeaveAge(Age,I,OrbSeed,OrbSeconds):-1;
+   const double Own=Leave>=0?FS47OrbAscent::Shown(Leave,FS47OrbAscent::LeaveSeconds):FS47DuskOrb::Presence(Age,I,OrbSeed,OrbSeconds);
    const bool Use=Here&&I<DuskOrb.VisitLights()&&Own>0&&(!Low||I==0);
+   if(OrbFleeAge<0&&Leave<0)Effects->OrbAscending[I]=false;
    auto* Film=Effects->OrbFilm[I].Get();
    if(!Use){Effects->OrbBuzz[I].Frame(M->Audio,false,FVector::ZeroVector,FVector::ZeroVector,0,FApp::GetDeltaTime());if(Fx->IsActive())Fx->DeactivateImmediate();L->SetVisibility(false);if(Film&&I>0)Film->SetVisibility(false,false);continue;}
    if(!Fx->IsActive())Fx->Activate(true);
    Fx->SetVisibility(OrbLightProbe==0);
    // A startled orb goes first; the others follow a beat apart.
    const double Flee=OrbFleeAge>=0?FMath::Max(0.,OrbFleeAge-I*.12):-1;
-   const FVector At=OrbAt(I)+FVector(0,Flee>=0?FS47DuskOrb::FleeRise(Flee):0.,0);
-   const double Looking=Flee>=0?0.:FS47DuskOrb::ScanLevel(Age,I,OrbSeed);
+   const FVector At=OrbAt(I)+FVector(0,Flee>=0?FS47DuskOrb::FleeRise(Flee):Leave>=0?FS47OrbAscent::Rise(Leave,FS47OrbAscent::LeavePace):0.,0);
+   const double Looking=Flee>=0||Leave>=0?0.:FS47DuskOrb::ScanLevel(Age,I,OrbSeed);
+   // ORB-ASCENT-20261124: the climb is heard from its start, startled or at the visit's end (one boom for those going together)
+   if(bAscent&&(Flee>=0||Leave>=0)&&!Effects->OrbAscending[I])
+   {
+    Effects->OrbAscending[I]=true;
+    Effects->Ascent.Begin(M->Audio,OrbAt(I),OrbEar,Flee>=0?FS47DuskOrb::FleeSeconds:FS47OrbAscent::LeaveSeconds,Flee>=0?1.:FS47OrbAscent::LeavePace,Flee>=0?Flee:Leave,uint32(OrbSeed*7+I*31+DuskOrb.VisitsSoFar()*101));
+   }
    const double Pulse=.86+.14*FMath::Sin(Age*3.1+I)*FMath::Sin(Age*1.3+I*.7);
    const double Show=Own*(I==0?1.:.7)*(Flee>=0?FMath::Clamp(1.-Flee/FS47DuskOrb::FleeSeconds,0.,1.):1.);
    Fx->SetWorldLocation(S47Three::ToUE(At));
@@ -1182,7 +1199,7 @@ void FS47FreeformDirector::Draw()
    const int32 OrbOwn=OrbSeed*7+I*31;const double Flick=bCalmOrb?1.:S47StrangeLook::Flicker(Age,OrbOwn);const FLinearColor OrbTint=S47StrangeLook::Tint(OrbOwn,Age);
    Fx->SetVariableLinearColor(TEXT("User.OrbColor"),OrbTint*FLinearColor(1.f,.86f,.66f));
    Fx->SetVariableFloat(TEXT("User.Phase"),float(Age+I*2.));Fx->SetVariableFloat(TEXT("User.Brightness"),float(Show*Flick*(1.+.3*Looking)));Fx->SetVariableFloat(TEXT("User.Size"),float((I==0?90.:62.)*S47StrangeLook::LeaveSize(FMath::Min(1.,Show/(I==0?1.:.7)))));
-   L->SetWorldLocation(S47Three::ToUE(At+(Flee>=0?FVector::ZeroVector:FS47DuskOrb::LightOffset(Age,I,OrbSeed))));L->SetIntensity(float((Flee>=0?2400.:900.)*Show*Pulse*Flick*(1.+.6*Looking)));L->SetVisibility(Show>0&&OrbLightProbe!=2);
+   L->SetWorldLocation(S47Three::ToUE(At+(Flee>=0||Leave>=0?FVector::ZeroVector:FS47DuskOrb::LightOffset(Age,I,OrbSeed))));L->SetIntensity(float((Flee>=0?2400.:900.)*Show*Pulse*Flick*(1.+.6*Looking)));L->SetVisibility(Show>0&&OrbLightProbe!=2);
    L->SetLightColor(S47Three::Hex(0xffc98a)*.6f+OrbTint*FLinearColor(1.f,.86f,.66f)*.4f);
    OrbAts.Add(At);OrbShows.Add(Show);if(Show>0)OrbDists[I]=FVector::Distance(At,OrbEar);
   }
@@ -1201,6 +1218,13 @@ void FS47FreeformDirector::Draw()
    {
     if(bT){TArray<FS47StrangeLights::FSlot> Slot;FS47StrangeLights::FSlot S;S.At=TAt;S.Show=TShow;S.Size=.8;S.Seed=OrbSeed*7+97;Slot.Add(S);Effects->TruckRig.Frame(Slot,M->Player->EyeUE(),M->Player->ForwardUE(),Age,Low,bCalmOrb);}
     else Effects->TruckRig.Hide();
+   }
+   // ORB-ASCENT-20261124: up with the others, in their boom
+   if(OrbFleeAge<0)Effects->OrbAscending[FS47DuskOrb::Count]=false;
+   else if(bAscent&&bT&&!Effects->OrbAscending[FS47DuskOrb::Count])
+   {
+    Effects->OrbAscending[FS47DuskOrb::Count]=true;const double TFlee=FMath::Max(0.,OrbFleeAge-.2);
+    Effects->Ascent.Begin(M->Audio,TAt-FVector(0,FS47DuskOrb::FleeRise(TFlee),0),OrbEar,FS47DuskOrb::FleeSeconds,1.,TFlee,uint32(OrbSeed*7+97));
    }
    if(bT&&OrbFleeAge<0)Effects->TruckBuzz.Frame(M->Audio,true,TAt,M->Player->Pos,TShow,FApp::GetDeltaTime());
    else if(Effects->TruckBuzz.Playing())Effects->TruckBuzz.Stop(OrbFleeAge>=0?.03:.25);
@@ -1865,6 +1889,18 @@ void FS47FreeformDirector::Step(double Dt)
    const int32 StopNow=OrbStopNow(I);if(StopNow==OrbStopLogged[I])continue;
    OrbStopLogged[I]=StopNow;if(StopNow>=0){UE_LOG(LogTemp,Display,TEXT("S47: dusk orb %d stops at %s at %.1f s"),I,FS47DuskOrb::Stops()[StopNow].Name,Age);}
   }
+  // DALE-ORBHINT-20261124: the lights seen, for Dale's word if he is called soon after: one in view (150 m), or close out of doors.
+  if((OrbSeenCheck-=Dt)<=0&&M->Freeform&&M->Freeform->Predecessor)
+  {
+   OrbSeenCheck=.5;
+   for(int32 I=0;I<DuskOrb.VisitLights();++I)
+   {
+    if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())<=.5)continue;
+    const FVector At=OrbAt(I);
+    if(!InView(At,150)&&(PlayerIndoors(M)||FVector::Dist(M->Player->Pos,At)>25))continue;
+    M->Freeform->Predecessor->LightsSeen(M->Freeform->Clock(),false);break;
+   }
+  }
   // The one line about them, the first time one is close or in sight: not from a room it cannot be seen from, and never again.
   if(OrbFleeAge<0&&!DuskOrb.Told()&&!DuskOrb.WasPhotographed())for(int32 I=0;I<DuskOrb.VisitLights();++I)
   {
@@ -1883,7 +1919,8 @@ void FS47FreeformDirector::Step(double Dt)
   // SCEN-ARRAYORBS-20261121: the one over the truck keeps its distance as the others do (they go together).
   else if(FVector TruckOrb;[&]{double Show=0;return ArrayOrbsTruck(TruckOrb,Show)&&Show>.5;}()&&FVector::Dist(M->Player->Pos,TruckOrb)<FS47DuskOrb::FleeRange)
   {OrbFleeAge=0;OrbSawPlayer();UE_LOG(LogTemp,Display,TEXT("S47: dusk orb over the truck startled at %.1f s"),Age);}
-  else for(int32 I=0;I<DuskOrb.VisitLights();++I)if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())>.5&&FVector::Dist(M->Player->Pos,OrbAt(I))<FS47DuskOrb::FleeRange)
+  else for(int32 I=0;I<DuskOrb.VisitLights();++I)if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())>.5&&FVector::Dist(M->Player->Pos,OrbAt(I))<FS47DuskOrb::FleeRange
+   &&(!FS47OrbAscent::On()||FS47DuskOrb::LeaveAge(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())<0)) // ORB-ASCENT-20261124: not one already climbing out
   {
    OrbFleeAge=0;OrbSawPlayer();UE_LOG(LogTemp,Display,TEXT("S47: dusk orb %d startled at %.1f s"),I,Age);
    if(M->Audio){FS47Sound O;O.Gain=.2f;O.At=OrbAt(I);O.Dest=TEXT("radio");const auto H=M->Audio->Sfx(TEXT("alienRadio"),O);if(H&&M->Audio->Ctx)H.Src->Stop(M->Audio->Ctx->CurrentTime()+.8);}
@@ -3369,6 +3406,7 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  }
  Ok=FS47DuskOrb::SelfTest(Lines)&&Ok;
  Ok=FS47OrbBuzz::SelfTest(Lines)&&Ok;
+ Ok=FS47OrbAscent::SelfTest(Lines)&&Ok; // ORB-ASCENT-20261124
  Ok=FS47ArrayOrbs::SelfTest(Lines)&&Ok; // SCEN-ARRAYORBS-20261121
  Ok=S47StrangeLight::SelfTest(Lines)&&Ok;
  return Ok;

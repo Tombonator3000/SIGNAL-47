@@ -264,6 +264,7 @@
 #include "S47ImpactSite.h"
 #include "S47GreyErrand.h"
 #include "S47SaroToilet.h"
+#include "S47SaroInterior.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
@@ -453,6 +454,7 @@ void AS47HUD::Start()
 		// D37-SARO-EMPTY-20261109: the fleet cars keep their paint; no parked staff cars at SARO, no S-03 text on any car.
 		bOk &= S47CarPaint::SelfTest(Lines);
 		if (Saro.IsValid() && !Saro->AuditStaffFleet(Lines) && !Lines.Last().StartsWith(TEXT("SKIP"))) bOk = false;
+		if (Saro.IsValid()) bOk &= Saro->AuditDoorReach(Lines); // PLAY2-DOORLEAF-20261124: every SARO door usable from 1.5 m in front of its leaf, both sides
 		// D45-20261110 (D45-14): the array fence's panel layout (counts, stretch within 10 %), and the fence as built when the kit is imported.
 		bOk &= S47ArrayFence::SelfTest(Lines);
 		if (Saro.IsValid() && S47ArrayFence::Audit(Saro.Get(), Lines) > 0) bOk = false;
@@ -512,6 +514,7 @@ void AS47HUD::Start()
 		bOk &= S47CloseEncounter::SelfTest(Lines); // (CLOSE-ENCOUNTERS-20261118: Hynek's kinds over the night's records, the planner's month, CE-4 and CE-5's gates)
 		bOk &= S47GreyErrand::SelfTest(Lines); // (GREY-ERRAND-20261114: the small grey ones' round: the draw, the way, what they do about the player)
 		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
+		bOk &= S47SaroInterior::SelfTest(Lines); // (ROOM-VIS-20261124: every annex door's opening and .3 m either side draws the annex interior)
 		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
 		bOk &= S47CowTracks::SelfTest(Lines); // (COW-TRACKS-20261122: the cows' trails to cast by the herd and at the waters, ten feet short of the trough, none near the tank's rim)
 		bOk &= S47ImpactSite::SelfTest(Lines); // (IMPACT-SITE-20261117: the big night's mark: fresh, cooling and cold by age, what is laid, the smoke, sparks and glow capped, the maps)
@@ -536,6 +539,7 @@ void AS47HUD::Start()
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)
 		bOk &= S47CalicheNewHomes::SelfTest(Lines); // (CALICHE-HOMES: no house in the road or in another, a home for each of the town's people)
 		bOk &= FS47Openings::SelfTest(Lines);
+		bOk &= FS47FreeformWorld::PartsSelfTest(Lines); // (PARTS-AT-HAND-20261124: a part in the truck's parcel close by counts and is spent, out of reach not, the pouch first, the counts, the counter)
 		bOk &= S47GearEdge::SelfTest(Lines); // (GEAR-EDGE-20261124: each piece of gear eases one number, its words; the parcel to the depot, the kit from week 2)
 		bOk &= S47LoopWeek1::SelfTest(Lines); // (LOOP-WEEK1-20261120: the big night's take or frame and its sheet, the lamps and recorder on day 4, the mid-week sheet)
 		bOk &= S47CameraKit::SelfTest(Lines); // (CAMERA-UPGRADES-20261116: the long lens, the flash, the hunt it starts, buying and old saves)

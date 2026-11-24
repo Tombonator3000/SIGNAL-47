@@ -407,7 +407,7 @@ void US47Phones::LookStep(double Dt)
 
 void US47Phones::ExamineStep()
 {
-	FString Text;
+	FString Text, ExamineId;
 	const bool bRaised = M->FieldCamera && M->FieldCamera->bRaised;
 	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && !bRaised && !Driving())
 	{
@@ -417,13 +417,23 @@ void US47Phones::ExamineStep()
 		{
 			FString Id;
 			if (!M->Inter->ExamineAt(M->Player->EyeUE(), M->Player->ForwardUE(), Id, Text) && StarHoleExamine) Text = StarHoleExamine();
+			else ExamineId = Id;
 		}
 	}
 	if (M->UI) M->UI->Examine(Text);
 	if (Text != ExamineLogged)
 	{
-		ExamineLogged = Text;
-		if (!Text.IsEmpty()) { UE_LOG(LogS47Phones, Display, TEXT("S47: closer look: %s"), *Text); S47PlayLog::Note(M, TEXT("LOOK"), Text); } // PLAYLOG-20261115
+		// LOOK-LOG-20261124 (Tom's play log of 0.9.201: a turning dish's line, its azimuth counting, written many times a second): the
+		// log takes a thing's line at most once a second (what the player reads is untouched: UI->Examine above). A line held back is
+		// written when the second is over, if it is still what is looked at.
+		const FString Key = ExamineId.IsEmpty() ? Text.Left(24) : ExamineId;
+		const double Now = FPlatformTime::Seconds();
+		if (Text.IsEmpty()) ExamineLogged = Text;
+		else if (Key != ExamineLogKey || Now - ExamineLogAt >= 1.0)
+		{
+			ExamineLogged = Text; ExamineLogKey = Key; ExamineLogAt = Now;
+			UE_LOG(LogS47Phones, Display, TEXT("S47: closer look: %s"), *Text); S47PlayLog::Note(M, TEXT("LOOK"), Text); // PLAYLOG-20261115
+		}
 	}
 }
 

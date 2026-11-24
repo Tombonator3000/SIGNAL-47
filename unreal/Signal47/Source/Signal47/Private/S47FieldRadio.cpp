@@ -31,6 +31,11 @@
 #include "S47DoorLoop.h"
 #include "S47GreyErrand.h"
 #include "S47RadioTips.h"
+#include "S47WalkieNoise.h"
+#include "S47Noise.h"
+#include "S47Attention.h"
+#include "S47Ambience.h"
+#include "S47AlienVoice.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -311,6 +316,8 @@ bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
  const FString Whole=Said;
  // TASKS-TEN-20261113 (change 7): what he asks is kept on the night's list and in the night log (FS47FreeformSession::DaleSaid)
  if(!Who.IsEmpty()&&M->IsFreeform()&&M->Freeform)M->Freeform->DaleSaid(Whole);
+ // WALKIE-NOISE-20261124: his voice squawks out of the carried set (not the one on the desk)
+ if(!Who.IsEmpty()&&bOwned)WalkieNoise(S47WalkieNoise::ReplyLoud,false);
  // GEAR-FLICKER-20261108: near something, words of his are lost in the noise, and the set crackles over them.
  if(!Who.IsEmpty()&&M->IsFreeform()&&M->Gear.IsValid())
  {
@@ -422,6 +429,38 @@ void FS47FieldRadio::KeyUp(const FString& Says)
  if(M&&M->Audio){S47FieldRadioSet::Click(M->Audio);S47FieldRadioSet::Squelch(M->Audio,1.36,.22,.12,true);S47FieldRadioSet::Roger(M->Audio,1.3);}
  if(M&&M->UI)M->UI->Toast(FString(TEXT("YOU: "))+Says,2.6f);
  UE_LOG(LogTemp,Display,TEXT("S47: walkie keyed on channel %d"),Chan);
+ WalkieNoise(S47WalkieNoise::CallLoud,true); // WALKIE-NOISE-20261124
+}
+void FS47FieldRadio::WalkieNoise(double Loud,bool bCall)
+{
+ if(!S47WalkieNoise::On()||!M||!M->IsFreeform()||!M->Freeform||!M->Player||!bOwned||bLeftOut||M->Freeform->InTutorial())return;
+ const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
+ // On the world's noise channel, as the flash: whatever hears noises hears it by its own rules (S47Noise.h)
+ S47Noise::Make(Eye,Loud,bCall?TEXT("the walkie keyed"):TEXT("Dale's voice from the walkie"),true);
+ const bool bIn=M->Freeform->Taken&&M->Freeform->Taken->Indoors();
+ double Best=TNumericLimits<double>::Max();ES47Appearance Who=ES47Appearance::Num;
+ for(const FPresence& P:Nearby()){if(!P.bActive||P.Who==ES47Appearance::Taken)continue;const double D=FVector::Distance(Eye,P.At);if(D<Best){Best=D;Who=P.Who;}}
+ // Fair play: nothing near enough, nothing more
+ if(!S47WalkieNoise::Heard(Best,Loud,bIn,true))return;
+ const double Points=bCall?S47WalkieNoise::CallAttention:S47WalkieNoise::ReplyAttention;
+ if(M->Freeform->RulesLive()&&M->Freeform->Attention)M->Freeform->Attention->Add(Points,bCall?TEXT("the walkie keyed with something near"):TEXT("Dale's voice on the walkie with something near"));
+ // What the player hears: the set's hiss breaks open after the over, the crackle over it, the night's small life goes still a moment
+ SinceLoud=0;
+ if(M->Audio)
+ {
+  S47FieldRadioSet::Squelch(M->Audio,bCall?1.6:.1,.9,.14);
+  if(Sound.Crackle(M->Audio,1.))++Crackled;
+  if(M->Audio->Night&&M->Audio->Ctx.IsValid()&&!M->Audio->Night->IsStill())
+  {
+   M->Audio->Night->Still();
+   const TWeakObjectPtr<US47Audio> W=M->Audio;
+   M->Audio->Ctx->SetTimeout(8.,[W]{if(W.IsValid()&&W->Night&&W->Night->IsStill())W->Night->Back(3.);});
+  }
+ }
+ if(!bNoiseThought&&M->UI){bNoiseThought=true;M->UI->Thought(S47WalkieNoise::Thought(),4.f);}
+ if(bCall&&M->Freeform->Predecessor)M->Freeform->Predecessor->WalkieCarried(FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ UE_LOG(LogTemp,Display,TEXT("S47: walkie noise: heard by %s at %.0f m (%s, loudness %.1f, range %.0f m%s), attention +%.1f, night %d"),
+  Who==ES47Appearance::Num?TEXT("a visit"):S47AlienVoice::Name(Who),Best,bCall?TEXT("the call"):TEXT("Dale's voice"),Loud,S47WalkieNoise::Range(Loud,bIn),bIn?TEXT(", through walls"):TEXT(""),Points,FS47FreeformSession::NightOf(M->Freeform->Clock()));
 }
 bool FS47FieldRadio::PressTalk()
 {
@@ -441,6 +480,7 @@ bool FS47FieldRadio::PressTalk()
   ++Ch3Keys;Ch3Idle=0;TxLeft=FMath::Max(TxLeft,.25);SinceTouch=0;SinceLoud=0;++MessageCount;
   if(M->Audio){S47FieldRadioSet::Click(M->Audio);S47FieldRadioSet::Squelch(M->Audio,0,.14,.1);}
   if(Ch3Keys==1&&M->UI)M->UI->Toast(TEXT("YOU: (keying the set on nobody's channel)"),2.6f);
+  if(Ch3Keys==1)WalkieNoise(S47WalkieNoise::CallLoud,true); // WALKIE-NOISE-20261124: once a pattern
   UE_LOG(LogTemp,Display,TEXT("S47: walkie keyed on channel 3 at their lights (%d)"),Ch3Keys);
   return true;
  }

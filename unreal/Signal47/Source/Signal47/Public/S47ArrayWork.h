@@ -91,7 +91,9 @@ namespace S47ArrayWork
  SIGNAL47_API double QuickSeconds(const FString& Part,bool bTwist);
  // The one line for a dish's fault: what it reads, the part and whether the pouch has it, and the single next step. K None: the old
  // relay order. Have: that part in the pouch.
- SIGNAL47_API FString QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have);
+ // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): HaveWords ("have 2, in the truck") and Source (where to get it, a sentence) say the
+ // part's clause; both empty: the old words (Have alone)
+ SIGNAL47_API FString QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have,const FString& HaveWords=FString(),const FString& Source=FString());
  SIGNAL47_API FString QuickWorkLine(const FString& Dish,const FString& What,double Done); // What: the hand step in hand; Done 0..1
  // QUICK-REPAIR (Tom, 24 Nov: "short hand repair"): the job by hand stays, short. s47.loop.RepairSteps (4; 1 to 12, 0 reads 1) presses of
  // E at the box, each a real step of the work on that part (HandStep); the part's swap time passes between them, a share after each
@@ -127,6 +129,12 @@ namespace S47ArrayWork
  // POINT ARRAY, a repair's movement test, a skewed dish's sag, the big night, a scripted beat, the predecessor's salute and stow.
  SIGNAL47_API int32 SoundDishes();     // s47.array.SoundDishes
  SIGNAL47_API double SoundIndoorGain(); // s47.array.SoundIndoorGain
+ // ARRAY-SOUND4-20261124 (Tom, playing 0.9.201: "I do not hear the arrays moving, and no THUNK when they have finished setting"). The
+ // voices were there and far too low and dull (0.22 of a 60-500 Hz drone falling from 6 m: from the control room the nearest dish is
+ // 40 m off). Now: the slew at 0.6 falling from 8 m, a drive whine on top at the nearest turning dish, indoors never under a floor
+ // (the rumble through the wall whatever the distance), the brake's THUNK at the nearest dishes when the last of them has reached
+ // its target, and a line in the log as the array starts and stops turning. s47.array.SoundLevel scales the three (1).
+ SIGNAL47_API double SoundLevel(); // s47.array.SoundLevel
  constexpr double IndoorLp=550,OpenLp=18000,SlewSumMost=1.6;
  SIGNAL47_API double SlewWeight(int32 Rank,int32 Count); // 0..1
  SIGNAL47_API double WallGain(double Interior); // 1 out .. SoundIndoorGain shut in

@@ -24,6 +24,17 @@
 //   render target again), until the next graphics change.
 // - s47.display.VramLog (seconds, default 60; 0: off): one line while playing with fps, GPU ms, video memory, the shadow page pool and
 //   its overflows, and the allocation failures since the last line.
+// TOWN-VRAM-20261124 (Tom 24 Nov, 0.9.201, High on the 10 GB card): 537 MB of the budget were free at the gas station in Caliche, 11 MB
+// seventeen seconds later when he got into the truck, and the driver refused 15 allocations; the pressure step looked only with each
+// minute's line and under 256 MB. The engine's streamer keeps mips nobody wants while its pool has room (TryKeepMips), so a pool of
+// 1000 MB stays full of the last place's textures. So:
+// - s47.display.VramEarly (MB, default 640; 0: as before): every two seconds of play, and at once when the area changes, the free part
+//   of the budget is read; under that many MB the texture pool first goes to the streamer's measured demand (what it only kept goes,
+//   nothing wanted does) and the ray geometry pool to 400 MB, then the texture pool steps down 50 MB a check to the level's own floor
+//   while memory stays short. The minute's line gives the pool back once that much and 200 MB more are free.
+// - s47.display.VramLogArea (default 1; 0: the line as before): the line names the area, the place and the share of it in the truck,
+//   and an area change closes the line (after 5 s at least), so that a line is one place.
+// - the pool under pressure grows back within two seconds when memory allows (GrowPoolMB): it followed the demand once a minute only.
 struct FS47VramPlan
 {
 	int32 TexturePoolMB = 1000;       // r.Streaming.PoolSize
@@ -63,6 +74,14 @@ struct FS47VramDecision
 	bool bSettled = false;            // checked again after the switch, and the move up did not fit: the choice applies at the next start
 };
 
+// TOWN-VRAM-20261124: where the player is, for the watch's line (Area null: not said)
+struct FS47VramWhere
+{
+	const FString* Area = nullptr;
+	double X = 0., Z = 0.;
+	bool bDriving = false;
+};
+
 namespace S47VramGuard
 {
 	// the model and the decision (pure, self-tested)
@@ -80,6 +99,19 @@ namespace S47VramGuard
 	bool Pressure(int32 UsedMB, int32 BudgetMB, int32 Failures, int32 DemotedGrowthMB);
 	// the texture pool under pressure: the streamer's measured demand with room to move, never over the plan's pool nor under 400 MB
 	int32 PressurePoolMB(int32 WantedMB, int32 PlanPoolMB);
+	// TOWN-VRAM-20261124: short before anything is refused: under EarlyMB of the budget free (0, or no budget known: never)
+	bool Early(int32 UsedMB, int32 BudgetMB, int32 EarlyMB);
+	// the texture pool's next early step: first down to what the demand asks (PressurePoolMB, never up), then 50 MB at a time to the
+	// level's floor (FloorMB, never over the plan's pool); a pool already at or under the floor stays
+	int32 EarlyPoolMB(int32 PoolMB, int32 WantedMB, int32 PlanPoolMB, int32 FloorMB);
+	// the pool the minute's line sets under pressure: the demand's, but never above the pool that runs while under EarlyMB + 200 are free
+	int32 LinePoolMB(int32 PoolMB, int32 WantedMB, int32 PlanPoolMB, int32 FreeMB, int32 EarlyMB);
+	// TOWN-VRAM-20261124 (15:28 on 24 Nov: pool 630 MB with 671 wanted and 1481 MB free, for up to a minute): the pool under pressure
+	// was set only with the minute's line, so a demand that rose inside the minute stood over it. Looked at every two seconds: with over
+	// 700 MB free and the demand over 85 % of the pool, the pool grows to the demand's (x1.3 + 64, never over the plan's); else it stays.
+	int32 GrowPoolMB(int32 PoolMB, int32 WantedMB, int32 PlanPoolMB, int32 FreeMB);
+	// "S47: vram: 60 s at diner (7981 2069), 23 % driving:" (bArea false: "S47: vram: 60 s:", the line of 0.9.201)
+	FString WatchHead(double Seconds, bool bArea, const FString& Area, double X, double Z, int32 Frames, int32 DrivingFrames);
 	bool MovesUp(const FS47VramDecision& D, const FS47VramRunning& Running); // the decision fits and runs fuller than what runs now
 	FString NoticeText(const FS47VramDecision& D);
 	FString LevelName(const FS47GraphicsSettings& G);
@@ -91,7 +123,8 @@ namespace S47VramGuard
 	// VRAM-GUARD-20261124: the level that runs ("HIGH") when Chosen is what was asked for and the guard runs another; else empty
 	FString RunsAs(const FS47GraphicsSettings& Chosen);
 	// VRAM-GUARD-20261124: once a frame from the flow; every s47.display.VramLog seconds of play one line, and the pressure step
-	void Watch(double NowSeconds, bool bPlaying);
+	// (Where: TOWN-VRAM-20261124, the area for the line and the early step; s47.display.VramLogArea, VramEarly)
+	void Watch(double NowSeconds, bool bPlaying, const FS47VramWhere& Where = FS47VramWhere());
 	// after a switch that held the level lighter: true once its few seconds are over (a compare, for the flow's step)
 	bool SettleDue(double NowSeconds);
 	// checks the chosen level again from what runs now; true with the level to give the renderer when it moves up

@@ -180,6 +180,57 @@ bool US47Inter::TruckAimOk(double EyeX, double EyeZ, double DirX, double DirZ, d
 	return (Ex * DirX + Ez * DirZ) / (OutDistM * DLen) >= 0.3420; // cos 70 degrees
 }
 
+static TAutoConsoleVariable<int32> CVarTruckRearCargo(TEXT("s47.m1.TruckRearCargo"), 1,
+	TEXT("PLAY2-TRUCKREAR: aiming at the rear of the parked truck (tailgate, rack, the bed from behind or its sides) offers the cargo rack; the cab, doors and hood get in. 0 = as before (only the small rack slab)."), ECVF_Default);
+
+bool US47Inter::TruckFootAim(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double& OutDistM, double& OutLocalZ)
+{
+	// Into the truck's frame (as TruckAimOk), then the 2-D ray against its rectangle: where the aim first meets the footprint (the eye
+	// inside it: the eye's own point), its horizontal distance and its place along the length.
+	const double C = FMath::Cos(Heading), S = FMath::Sin(Heading), Dx = EyeX - BoxX, Dz = EyeZ - BoxZ;
+	const double Ex = Dx * C - Dz * S, Ez = Dx * S + Dz * C, Vx = DirX * C - DirZ * S, Vz = DirX * S + DirZ * C;
+	const double VLen = FMath::Sqrt(Vx * Vx + Vz * Vz);
+	if (FMath::Abs(Ex) <= HalfW && FMath::Abs(Ez) <= HalfL) { OutDistM = 0; OutLocalZ = Ez; return true; }
+	if (VLen < 1e-3) return false;
+	const double Ux = Vx / VLen, Uz = Vz / VLen;
+	double T0 = 0, T1 = 1e9;
+	for (int32 Ax = 0; Ax < 2; ++Ax)
+	{
+		const double O = Ax == 0 ? Ex : Ez, U = Ax == 0 ? Ux : Uz, Hh = Ax == 0 ? HalfW : HalfL;
+		if (FMath::Abs(U) < 1e-9) { if (FMath::Abs(O) > Hh) return false; continue; }
+		double Ta = (-Hh - O) / U, Tb = (Hh - O) / U;
+		if (Ta > Tb) Swap(Ta, Tb);
+		T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
+		if (T0 > T1) return false;
+	}
+	OutDistM = T0; OutLocalZ = Ez + Uz * T0;
+	return true;
+}
+
+FString US47Inter::TruckRearCargo(const FVector& EyeUE, const FVector& DirUE, const double* NearLocalZ) const
+{
+	if (CVarTruckRearCargo.GetValueOnGameThread() == 0 || !Web) return FString();
+	US47Main* M = US47Main::Get(Web);
+	if (!M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || !M->Freeform->Field || !M->Player || !M->Player->TruckBox || !M->World) return FString();
+	if (M->World->bDriving || M->World->bCommuteVehicle) return FString(); // (the rack is drawn only then: FS47FreeformWorld::Apply)
+	const AS47Walker::FTruckBox& B = *M->Player->TruckBox;
+	if (B.Area != Web->Area() || B.HalfW <= 0 || B.HalfL <= 0) return FString();
+	// which end is the bed: the rack's own point (FS47FreeformWorld::TruckPoint) in the truck's frame
+	const FVector Rack = M->Freeform->Field->InteractionPoint(TEXT("ff:cargo"));
+	const double C = FMath::Cos(B.Heading), S = FMath::Sin(B.Heading);
+	const double RackZ = (Rack.X - B.X) * S + (Rack.Z - B.Z) * C, Sign = RackZ < 0 ? -1.0 : 1.0;
+	double Dist = 0, Lz = 0;
+	const bool bHit = TruckFootAim(EyeUE.X / 100.0, EyeUE.Y / 100.0, DirUE.X, DirUE.Y, B.X, B.Z, B.Heading, B.HalfW, B.HalfL, Dist, Lz);
+	if (!bHit) { if (!NearLocalZ) return FString(); Lz = *NearLocalZ; }
+	if (!TruckRearZone(Lz, B.HalfL, Sign)) return FString();
+	// the horizontal distance back to the slanted view's own length
+	const double Flat = FVector2D(DirUE.X, DirUE.Y).Size(), Full = DirUE.Size();
+	const double Along = Flat > 1e-3 && Full > 1e-3 ? Dist * Full / Flat : Dist;
+	const double R = RangeOf(TEXT("ff:cargo"));
+	if (Along > (R > 0 ? R : 3.0) || LabelOf(TEXT("ff:cargo")).IsEmpty()) return FString();
+	return TEXT("ff:cargo");
+}
+
 FString US47Inter::PickTruckNear(const FVector& EyeUE, const FVector& DirUE) const
 {
 	// The last fallback of Pick: nothing else was picked, so this steals nothing nearer.
@@ -196,6 +247,12 @@ FString US47Inter::PickTruckNear(const FVector& EyeUE, const FVector& DirUE) con
 	// not through a wall: a building between the eye and the truck hides the prompt as it does for any other thing (the near point
 	// is taken at the eye's height, a metre of slack for the cab's own sides)
 	if (Occluded(EyeUE, FVector(Nx * 100.0, Nz * 100.0, EyeUE.Z), 50.0, nullptr)) return FString();
+	// PLAY2-TRUCKREAR-20261124: at the rear, the cargo rack (the near point's place along the truck when the view misses the footprint)
+	{
+		const double C = FMath::Cos(B.Heading), S = FMath::Sin(B.Heading), NearZ = (Nx - B.X) * S + (Nz - B.Z) * C;
+		const FString Rear = TruckRearCargo(EyeUE, DirUE, &NearZ);
+		if (!Rear.IsEmpty()) return Rear;
+	}
 	if (!ById.Contains(TEXT("truck")) || LabelOf(TEXT("truck")).IsEmpty()) return FString();
 	static bool bLogged = false;
 	if (!bLogged) { bLogged = true; UE_LOG(LogTemp, Display, TEXT("S47: truck near pick: %s at %.2f m"), TEXT("truck"), Dist); }
@@ -267,6 +324,13 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 						}
 					}
 				}
+			}
+			// PLAY2-TRUCKREAR-20261124: the rear of the truck (tailgate, rack, the bed from behind or its sides) is the cargo rack; the
+			// cab, its doors and the hood keep the boarding (s47.m1.TruckRearCargo 0: as before)
+			if (bInReach && (Id == TEXT("truck") || Id == TEXT("dinerTruck")))
+			{
+				const FString Rear = TruckRearCargo(EyeUE, Dir);
+				if (!Rear.IsEmpty()) return Rear;
 			}
 			const bool bOffers = bInReach && !LabelOf(Id).IsEmpty();
 			// in reach and with something to offer: only if the eye sees it (no wall between)
@@ -373,6 +437,20 @@ bool US47Inter::SelfTest(TArray<FString>& Lines)
 		const bool bFar = !TruckAimOk(-5.05, 0, 1, 0, 0, 0, 0, 1.05, 2.75, TruckNearM, D, Nx, Nz);
 		const bool bAway = !TruckAimOk(-2.05, 0, -1, 0, 0, 0, 0, 1.05, 2.75, TruckNearM, D, Nx, Nz);
 		Check(bBeside && bTurned && bFar && bAway, TEXT("the parked truck answers 1 m beside its box looking at it, not from 4 m and not looking away (s47.m1.TruckNear)"));
+	}
+	// PLAY2-TRUCKREAR-20261124: the Tripo Jeep's footprint (1.02 x 2.12 half sizes), heading 0, the bed at +Z: from 1.5 m behind the
+	// tailgate, beside the bed and at the bed's corner it is the rack; at the driver's door and the hood it is the cab
+	{
+		double D = 0, Z = 0;
+		const bool bBehind = TruckFootAim(0, 3.62, 0, -1, 0, 0, 0, 1.02, 2.12, D, Z) && FMath::Abs(D - 1.5) < .01 && TruckRearZone(Z, 2.12, 1);
+		const bool bBedSide = TruckFootAim(-2.5, 1.4, 1, 0, 0, 0, 0, 1.02, 2.12, D, Z) && TruckRearZone(Z, 2.12, 1);
+		const bool bCorner = TruckFootAim(-1.8, 3.4, .6, -.8, 0, 0, 0, 1.02, 2.12, D, Z) && TruckRearZone(Z, 2.12, 1);
+		const bool bDoor = TruckFootAim(-2.5, -.1, 1, 0, 0, 0, 0, 1.02, 2.12, D, Z) && !TruckRearZone(Z, 2.12, 1);
+		const bool bHood = TruckFootAim(0, -3.62, 0, 1, 0, 0, 0, 1.02, 2.12, D, Z) && !TruckRearZone(Z, 2.12, 1);
+		const bool bFlip = TruckFootAim(0, -3.62, 0, 1, 0, 0, 0, 1.02, 2.12, D, Z) && TruckRearZone(Z, 2.12, -1); // the bed at -Z: the other end
+		const bool bQuarter = TruckFootAim(3.62, 0, -1, 0, 0, 0, HALF_PI, 1.02, 2.12, D, Z) && TruckRearZone(Z, 2.12, 1); // turned a quarter, +Z local is world +X
+		Check(bBehind && bBedSide && bCorner && bDoor && bHood && bFlip && bQuarter,
+			TEXT("the parked truck's rear (tailgate, the bed from behind, its side and corner) offers the cargo rack; the driver's door and the hood get in (s47.m1.TruckRearCargo)"));
 	}
 	return bOk;
 }

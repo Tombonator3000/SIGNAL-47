@@ -103,6 +103,7 @@ namespace
 		EastWingClips(Live, Out); // EASTWING-SOUND-20261120
 		RoomToneClips(Live, Out); // ROOMTONE-20261120
 		ArcadeWakesClips(Live, Out); // ARCADE-WAKES-20261122
+		OrbAscentClips(Live, Out); // ORB-ASCENT-20261124
 
 		{ // the receiver's synthesised references, in the order a player meets them on the list: radar, hum, beacon, pulsar
 			static const int32 Index[] = { 7, 8, 9, 6 };

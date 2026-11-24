@@ -1,4 +1,5 @@
 #include "S47Predecessor.h"
+#include "S47WalkieNoise.h"
 #include "S47SaroKnows.h"
 #include "S47Balloon.h"
 #include "S47Album.h"
@@ -690,6 +691,30 @@ FString FS47Predecessor::AnswerWalkie()
  {
   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale does not answer the walkie at %.1f h (%d today)"),C.Hour,DaleAnswered);
   return FString();
+ }
+ // WALKIE-NOISE-20261124 and DALE-ORBHINT-20261124: one word of his own in place of anything but "enough" and his word at a place he
+ // sent the player to, at most one a call: first that the set carried out there tonight, else the lights just seen.
+ if(FCString::Strcmp(Id,TEXT("enough"))!=0&&FCString::Strcmp(Id,TEXT("ask"))!=0&&!F.InTutorial())
+ {
+  const int32 NightNow=FS47FreeformSession::NightOf(ClockNow);
+  const uint32 Roll=uint32(Today)*2654435761u+uint32(DaleAnswered)*7919u+uint32(Lights.Sighting)*31u+uint32(NightNow);
+  if(bNoiseOwed&&NoiseNight!=NightNow)bNoiseOwed=false;
+  if(bNoiseOwed&&S47WalkieNoise::On())
+  {
+   bNoiseOwed=false;NoiseLast=S47WalkieNoise::PickDale(NoiseLast,Roll);
+   ++DaleAnswered;DaleLastClock=ClockNow;
+   const TCHAR* Line=S47WalkieNoise::DaleIds()[NoiseLast];
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale heard the set break up out there tonight: %s (in place of %s)"),Line,Id);
+   return FString(TEXT("DALE: "))+X::WalkieLine(Line);
+  }
+  if(S47DaleLights::On())
+   if(const TCHAR* Line=S47DaleLights::Take(Lights,ClockNow,NightNow,!Seen.Contains(TEXT("dale_lights_first")),Roll))
+   {
+    ++DaleAnswered;DaleLastClock=ClockNow;
+    if(FCString::Strcmp(Line,TEXT("lights_first"))==0){Seen.Add(TEXT("dale_lights_first"));M->RequestAutosave();}
+    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: called %.0f game min after the low lights were seen%s: Dale's word %s (in place of %s), %d tonight"),(ClockNow-Lights.SeenClock)/60.,Lights.bAway?TEXT(" away on the land"):TEXT(""),Line,Id,Lights.Tonight);
+    return FString(TEXT("DALE: "))+X::WalkieLine(Line);
+   }
  }
  ++DaleAnswered;DaleLastClock=ClockNow;
  // A line of his that is due he says now, in place of the grumble: he was going to call anyway. Not to a call he has had enough of.
@@ -2079,6 +2104,8 @@ TArray<FString> FS47Predecessor::AllText()
 bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
+ OK=S47DaleLights::SelfTest(Lines)&&OK; // DALE-ORBHINT-20261124
+ OK=S47WalkieNoise::SelfTest(Lines)&&OK; // WALKIE-NOISE-20261124
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s predecessor: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  // The line: the outside only. Nothing from Story's far side, in any paper or any mouth.
  static const TCHAR* const Far[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("vega"),TEXT("silhouette"),TEXT("cable"),TEXT("the cut"),TEXT("sight line"),TEXT("closing point"),TEXT("kinski"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("taken"),TEXT("photograph of"),TEXT("8.15"),TEXT("old road"),TEXT("the event"),TEXT("chevy"),TEXT("chevrolet"),TEXT("winnebago"),TEXT("cadillac"),TEXT("pepsi"),TEXT("tyre"),TEXT("windscreen"),TEXT("grey"),TEXT("programme")};

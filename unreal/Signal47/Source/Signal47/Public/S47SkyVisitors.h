@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47Seen.h"
+#include "S47OrbAscent.h"
 
 class US47Main;
 class FS47StrangeSound;
@@ -188,6 +189,9 @@ private:
   FString Place;
  } Away;
  TUniquePtr<FS47StrangeSound> AwaySound;
+ // ORB-ASCENT-20261124: its going up heard (startled, or at its end: a climb in place of the fade)
+ FS47OrbAscent AwayAscent;
+ bool bAwayAscending=false;
  bool StepEyesAway(double Dt,const FString& Area,bool bOutdoor);
  bool StartEyesAway(bool bDev);
  void EndEyesAway();

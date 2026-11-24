@@ -249,6 +249,10 @@ private:
  void Answer();
  void EndHail(bool bHeardGiveUp);
  void KeyUp(const FString& Says);
+ // WALKIE-NOISE-20261124 (S47WalkieNoise.h): the set keyed (bCall) or Dale's voice out of it: a noise where the player is, and with
+ // something near enough to hear it, its cues. Loud: S47Noise's loudness.
+ void WalkieNoise(double Loud,bool bCall);
+ bool bNoiseThought=false;
  // WALKIE-CE5-20261118 (Tom: «Kanal 3: 5. grad også svarer»): on channel 3 while their lights are seen, or within the window after a
  // SEND BACK (FS47FreeformSession::WalkieListens), each press of the walkie key is one key-click of a pattern; a pause of SignalGap
  // ends it, and the session decides (AnswerWalkie): something may come up on the channel with the same count of clicks in a
