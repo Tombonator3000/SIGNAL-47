@@ -5,6 +5,9 @@
 #include "S47Web.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "NiagaraEmitter.h"
+#include "NiagaraEmitterHandle.h"
+#include "NiagaraScript.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FxPass, Log, All);
 
@@ -43,6 +46,27 @@ bool S47FxPass::Has(const TCHAR* Path)
 	const bool bHas = S && S->IsValid();
 	Known.Add(Path, bHas);
 	UE_LOG(LogS47FxPass, Display, TEXT("S47: fx pass %s %s"), Path, bHas ? TEXT("present") : TEXT("absent; its owner draws as before"));
+	// D209-TESTFIX: why a system that loads is not valid (NS_S47_Rain and NS_S47_Glow in -game runs of the editor build): its system
+	// scripts' compile state and each enabled emitter's (CPU/GPU, valid, allowed by scalability), as UNiagaraSystem::IsValidInternal reads them
+	if (S && !bHas)
+	{
+		const auto Scr = [](const UNiagaraScript* X) -> FString
+		{
+			if (!X) return TEXT("none");
+			return X->IsScriptCompilationPending(false) ? TEXT("pending") : X->DidScriptCompilationSucceed(false) ? TEXT("ok") : TEXT("not compiled");
+		};
+		FString Em;
+		for (const FNiagaraEmitterHandle& H : S->GetEmitterHandles())
+		{
+			const FVersionedNiagaraEmitterData* D = H.GetEmitterData();
+			Em += FString::Printf(TEXT(" [%s %s%s]"), *H.GetName().ToString(), !H.GetIsEnabled() ? TEXT("disabled") : !D ? TEXT("no data")
+				: D->SimTarget == ENiagaraSimTarget::GPUComputeSim ? TEXT("gpu") : TEXT("cpu"),
+				H.GetIsEnabled() && D ? (D->IsValid() ? TEXT(" valid") : D->IsAllowedByScalability() ? TEXT(" INVALID") : TEXT(" invalid, cut by scalability")) : TEXT(""));
+		}
+		UE_LOG(LogS47FxPass, Warning, TEXT("S47: fx pass %s invalid: system spawn %s, update %s, %d emitters:%s"), Path,
+			*Scr(S->GetSystemSpawnScript()), *Scr(S->GetSystemUpdateScript()), S->GetEmitterHandles().Num(), *Em);
+	}
+	else if (!S) UE_LOG(LogS47FxPass, Warning, TEXT("S47: fx pass %s did not load"), Path);
 	return bHas;
 }
 

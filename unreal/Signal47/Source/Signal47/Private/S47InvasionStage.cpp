@@ -287,6 +287,10 @@ void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
    if (!bStorm && R.Cpu == 0 && R.Gpu == 0) C->DeactivateImmediate();
   }
  }
+ // D209-TESTFIX: with NS_S47_Rain not loaded (S47FxPass::Has false: "fx pass ... NS_S47_Rain absent", seen in -game runs of the
+ // editor build) there is no component to drive, but the cover is still measured in a storm, so the state -S47RainShots reads (and
+ // the rain as soon as the system loads) follows the roofs and the rooms. Nothing is drawn; with RainOcclusion 0 Step only sets alpha 1.
+ else if (bStorm && M->Player) S47RainCover::Step(RainCover, M, FeetThree, Dt);
  // the lightning: a strike every few seconds (with Calm flashes rarer, and its light softer)
  if (bStorm)
  {

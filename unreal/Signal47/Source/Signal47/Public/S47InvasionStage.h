@@ -37,6 +37,8 @@ public:
  void Stop();
  // RAIN-INDOOR-20261124: the rain's cover now (for -S47RainShots' log)
  const S47RainCover::FState& RainCoverNow() const { return RainCover; }
+ // D209-TESTFIX: whether NS_S47_Rain loaded (false: the cover is measured, nothing drawn; the shots show no streaks)
+ bool RainFxOn() const { return RainFx.IsValid(); }
 
  // ---- the pure rules (tested) ----
  // Which weather the live system shows for a wave's weather.
