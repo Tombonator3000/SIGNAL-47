@@ -53,9 +53,27 @@ struct FS47RhythmData;
 //    never on a calm night), the small ones after it.
 // s47.loop.WeekRiseQuiet (1): the director's small budget (night_hush, roof_steps, the printer line...) one fewer a day in weeks 3 and 4,
 //    never under two.
+// LOOP-ATTN-20261124 (the 30-night proof of 0.9.193: the attention number was in the warning tier on nights 2 to 6, then calm from
+// night 7 to 30, mostly 2.1; no sabotage and no attention visit in 30 nights: a player at the desk records about one strange card a
+// night, ten points, and the number fell twenty a day, so it was back at nothing by every next night). One switch, 0 for as before:
+// s47.loop.WeekAttention (1): FS47Attention's number falls slower each week (AttnFall, a game day: 20 in week 1, as before, then 12, 6
+//    and 2) and each night starts from the week's floor (AttnFloor: nothing in week 1, as before, then 10, 22 and 40; the one number
+//    only, the kinds keep their own). With a card a night (ten points) that is a warning every night of week 2, the sabotage level on
+//    night 20 and a visit's level on night 24 (FS47Attention's self-test plays it); with nothing done, warnings from the floor in weeks
+//    3 and 4, never the sabotage level by the floor alone; staring, the lamp and photographs bring it sooner. Everything after the number stands as
+//    it is: the warnings, the sabotage, the visit and VisitMay, the night's one danger, FS47Taken::Gate and no taking at SARO before 15.
 namespace S47WeekCurve
 {
  SIGNAL47_API bool On();
+ // LOOP-ATTN-20261124
+ SIGNAL47_API bool WeekAttention();
+ inline constexpr double AttnFall[4]={20.,12.,6.,2.},AttnFloor[4]={0.,10.,22.,40.};
+ // A day's fall of the attention number on Night (Usual: FS47Attention::FallPerDay, week 1's) and the floor Night starts from. Pure
+ // with bOn; the others read the switch.
+ SIGNAL47_API double AttentionFallWith(bool bOn,int32 Night,double Usual);
+ SIGNAL47_API double AttentionFloorWith(bool bOn,int32 Night);
+ SIGNAL47_API double AttentionFallPerDay(int32 Night,double Usual);
+ SIGNAL47_API double AttentionFloor(int32 Night);
  SIGNAL47_API bool Gates();
  SIGNAL47_API bool Screen();
  // LOOP-CURVE-20261123

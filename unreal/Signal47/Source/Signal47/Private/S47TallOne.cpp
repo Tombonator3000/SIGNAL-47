@@ -42,7 +42,7 @@ FS47TallOne::FKnow FS47TallOne::Know(const FS47Observed& Obs, const FVector& Bod
 	if (Obs.Heard)
 	{
 		const double Heard = FVector::Dist(BodyFeet, Obs.Heard->At);
-		if (FMath::IsFinite(Heard)) K.Stir = FMath::Min(K.Stir, Heard);
+		if (FMath::IsFinite(Heard)) { K.Stir = FMath::Min(K.Stir, Heard); K.bHeard = true; K.HeardAt = Obs.Heard->At; }
 	}
 	return K;
 }
@@ -106,6 +106,59 @@ bool FS47TallOne::Lights(const FKnow& K, const FReachIn& R) const
 	if (R.Clock < V.WaitSeconds || R.Rounds >= V.Tall.MaxRounds || !R.bMayLight || FreezeLeft > 0) return false;
 	const bool bLampFirst = !bFreezeTried && R.bLampOn;
 	return K.Near < (R.Rounds == 0 ? (bLampFirst ? V.Tall.LightReachLamp : V.Tall.LightReach) : V.Tall.LightReachAgain);
+}
+
+S47AlienProfile::FGoalIn FS47TallOne::GoalIn(const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, bool bSeenNow) const
+{
+	S47AlienProfile::FGoalIn In;
+	In.Body = BodyFeet; In.bSeen = bSeenNow;
+	In.SeenAge = SeenAge; In.SeenAt = SeenAt;
+	if (Anchor) { In.bHasAnchor = true; In.Anchor = Anchor->At; In.AnchorFwd = Anchor->Fwd; In.AnchorHalfLength = Anchor->HalfLength; In.AnchorHalfWidth = Anchor->HalfWidth; }
+	return In;
+}
+
+FS47TallOne::FLegs FS47TallOne::Pursue(double Dt, const FKnow& K, const FS47FieldChase& Chase, const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, double ChasePace, bool bMay)
+{
+	FLegs L; L.Goal = L.Face = Chase.Goal(); L.Pace = ChasePace;
+	if (!S47AlienProfile::GoalsOn()) return L;
+	Dt = FMath::IsFinite(Dt) ? FMath::Max(0., Dt) : 0.;
+	// What it knows, from K alone: seen, or its lamp held on it. A sound only stirs it.
+	SeenAge = FMath::Min(1e9, SeenAge + Dt);
+	if (K.bHas) { SeenAt = K.At; SeenAge = 0; }
+	const bool bSearch = Chase.Phase() == FS47FieldChase::EPhase::Search;
+	if (!bSearch) { bHoldChosen = bHolding = false; }
+	// (held by a lamp, a sound or the truck's lure: it lets its hold go, and chooses again once that lets it go, if it still searches)
+	if (!bMay) { bHolding = bHoldChosen = false; return L; }
+	if (bSearch && !bHoldChosen)
+	{
+		// Its search begins: it chooses once, on what it knows then.
+		bHoldChosen = true;
+		L.Do = S47AlienProfile::NextGoal(S47AlienProfile::Card(S47AlienAI::EKind::Tall), GoalIn(BodyFeet, Anchor, K.bHas));
+		bHolding = L.Do.Goal == S47AlienProfile::EGoal::Hold && L.Do.Act == S47AlienProfile::EAct::Hold;
+		if (bHolding)
+		{
+			HoldAt = L.Do.Where;
+			HoldFace = SeenAge < 1e8 ? SeenAt : Chase.SearchCentre();
+			// (standing where it lost them: it faces on the way it came, over the ground; three-space x and z)
+			if (FVector2D::Distance(FVector2D(HoldFace.X, HoldFace.Z), FVector2D(HoldAt.X, HoldAt.Z)) < .5)
+			{
+				FVector On = HoldAt - BodyFeet; On.Y = 0;
+				HoldFace = HoldAt + (On.SizeSquared() < .01 ? FVector(1, 0, 0) : On.GetSafeNormal()) * 4.;
+			}
+		}
+	}
+	else if (!bSearch && K.bHas)
+	{
+		// Seen: it presses on, its chase's own goal and pace (its slow one).
+		L.Do = S47AlienProfile::NextGoal(S47AlienProfile::Card(S47AlienAI::EKind::Tall), GoalIn(BodyFeet, Anchor, true));
+	}
+	if (!bHolding || !bSearch) return L;
+	// Holding: to its place at its blind pace, then still there, facing where it lost them.
+	L.bHolds = true; L.Goal = HoldAt;
+	const bool bThere = FVector2D::Distance(FVector2D(BodyFeet.X, BodyFeet.Z), FVector2D(HoldAt.X, HoldAt.Z)) < .5;
+	L.Face = bThere ? HoldFace : HoldAt;
+	L.Pace = bThere ? 0. : FS47FieldChase::Temper(2).BlindSpeed;
+	return L;
 }
 
 S47AlienAI::FIntent FS47TallOne::Think(S47AlienAI::FBrain& B, S47AlienAI::FKnown& Mem, const S47AlienAI::FSense& Real, const FVector2D& Body,

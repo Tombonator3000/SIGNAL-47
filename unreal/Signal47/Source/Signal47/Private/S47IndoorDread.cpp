@@ -100,6 +100,8 @@ void FS47IndoorDread::Begin(const S47J::FObj& Saved)
  DoorVisit->Begin(S47J::Obj(Saved,TEXT("door")));
  MovedThings->Begin(S47J::Obj(Saved,TEXT("moved")));TakenGlimpse->Begin(S47J::Obj(Saved,TEXT("glimpse"))); // HORROR-IDEAS-20261106-11, -10
  ScreenTallNight=S47J::Int(Saved,TEXT("screenTallNight"));bScreenTallDev=bWasAtScreen=false;ScreenSitFor=ScreenSitWait=0;
+ // ROSWELL-TOWNPEEK-20261124: the night the last town peek came (a save from before it has none: 0, never yet)
+ TownPeekNight=FMath::Max(0,S47J::Int(Saved,TEXT("townPeekNight")));TownWant.Empty();TownWhy.Empty();TownAt.Reset();TownNearFor=TownRetry=TownWantLeft=TownHold=TownLook=0;TownTries=0;TownOrder.Reset();TownNext=0;TownWhyCode=255;
 }
 
 void FS47IndoorDread::Stop()
@@ -110,6 +112,7 @@ void FS47IndoorDread::Stop()
  if(bLive&&Scene.Get()==M->Web.Get()&&Body.Ready())Body.Peek(false,1,0,0);
  if(bLive)HideScreenTall(TEXT("the night stopped"));else bScreenTall=false;
  Stage=EStage::None;T=Noticed=0;Withdraw=-1;ExposureNow=0;
+ bTownPeek=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownWant.Empty();TownOrder.Reset();TownNext=0;
 }
 
 S47J::FObj FS47IndoorDread::Save() const
@@ -122,6 +125,7 @@ S47J::FObj FS47IndoorDread::Save() const
  if(PeekCount>0)S47J::Set(O,TEXT("peeks"),PeekCount);
  if(bPeekTonight)S47J::Set(O,TEXT("peekTonight"),true);
  if(ScreenTallNight>0)S47J::Set(O,TEXT("screenTallNight"),ScreenTallNight);
+ if(TownPeekNight>0)S47J::Set(O,TEXT("townPeekNight"),TownPeekNight); // ROSWELL-TOWNPEEK-20261124
  if(!FloodArea.IsEmpty())
  {
   const auto R=S47J::New();
@@ -366,10 +370,27 @@ void FS47IndoorDread::Draw()
 
 void FS47IndoorDread::EndPeek()
 {
- if(M&&M->Rhythm)M->Rhythm->Ended(TEXT("peek"));
+ // ROSWELL-TOWNPEEK-20261124: a town peek is the town's own (its rhythm row, if the file ever has one), its line names the place
+ // The rest after it, for everything else: the town's own row if the file has one; else the indoor peek's, whose rest the rhythm honours
+ // (FS47Rhythm::Ended, its "other" rest). Not its Began: that would take the night's danger slot and the indoor peek's night for a glimpse.
+ if(M&&M->Rhythm)M->Rhythm->Ended(bTownPeek&&M->Rhythm->Data().Find(TEXT("town_peek"))?TEXT("town_peek"):TEXT("peek"));
  if(Body.Ready())Body.Peek(false,1,0,0);
  Stage=EStage::None;ExposureNow=0;Withdraw=-1;
- UE_LOG(LogTemp,Display,TEXT("S47: peek over, seen %d, after %.1f s"),bSeen,T);
+ UE_LOG(LogTemp,Display,TEXT("S47: peek over, seen %d, after %.1f s%s%s"),bSeen,T,bTownPeek?TEXT(", town spot "):TEXT(""),bTownPeek?*TownSpotId:TEXT(""));
+ if(bTownPeek)
+ {
+  const bool bWasWindow=bWindow;const S47TownPeek::EPlace Was=TownPlace;
+  bTownPeek=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;
+  // Nothing else of this begins for a while after it (the indoor draw too): one small thing at a time.
+  TownHold=120;
+  if(bSeen&&M&&M->Freeform&&Was!=S47TownPeek::EPlace::Num)
+  {
+   const FString Key=FString::Printf(TEXT("town-peek-%d"),M->Freeform->Day());
+   if(!M->Freeform->HasFinding(Key))M->Freeform->RecordEvidence(Key,S47TownPeek::Record(Was,bWasWindow));
+  }
+  if(M)M->RequestAutosave();
+  return;
+ }
  if(bSeen&&M&&M->Freeform)
  {
   const FString Key=FString::Printf(TEXT("peek-%d"),M->Freeform->Day());
@@ -538,8 +559,164 @@ void FS47IndoorDread::Step(double Dt)
  if(bScreenTall)return;
  if(Stage!=EStage::None){StepPeek(Dt);return;}
  if(DoorVisit->Step(Dt))return;
- StepPeekDraw(Dt);
+ // ROSWELL-TOWNPEEK-20261124: for a while after a town peek the indoor draw waits too (TownHold; 0 always with s47.roswell.TownPeek 0)
+ if(TownHold>0)TownHold=FMath::Max(0.,TownHold-Dt);
+ if(TownHold<=0)StepPeekDraw(Dt);
  if(Stage==EStage::None)StepFloodRoom(Dt);
+ if(Stage==EStage::None)StepTownPeek(Dt);
+}
+
+bool FS47IndoorDread::TryTownCorner(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Covers,FCandidate& Out) const
+{
+ // The spot's ground near the player's (the town's lots fall a little), a step's height to each cover's.
+ const double Floor=M->Player->FloorY;
+ const auto Ground=GroundUnder(At.X,At.Z,Floor+2.,Floor-2.5);
+ if(!Ground.IsSet())return false;
+ const FVector Feet(At.X,Ground.GetValue(),At.Z);
+ // Leant out, its head and its middle in plain sight of the eyes now.
+ if(!Sight.ClearSight(Cam.Pos,Feet+FVector(0,HighHead,0))||!Sight.ClearSight(Cam.Pos,Feet+FVector(0,.5,0)))return false;
+ for(const FVector& Along:Covers)
+ {
+  const FVector To=Feet+Along;
+  const auto Behind=GroundUnder(To.X,To.Z,Feet.Y+1.2,Feet.Y-1.);
+  if(!Behind.IsSet()||FMath::Abs(Behind.GetValue()-Feet.Y)>.3)continue;
+  const FVector Hid(To.X,Behind.GetValue(),To.Z);
+  // Behind the wall from the eyes now, all of it; the step out along the wall clear.
+  if(Sight.ClearSight(Cam.Pos,Hid+FVector(0,HighHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,.5,0)))continue;
+  if(!Sight.ClearSight(Feet+FVector(0,.7,0),Hid+FVector(0,.7,0)))continue;
+  Out.bFound=true;Out.bIsWindow=false;Out.Feet=Feet;Out.Cover=Hid-Feet;
+  return true;
+ }
+ return false;
+}
+
+void FS47IndoorDread::StepTownPeek(double Dt)
+{
+ // s47.roswell.TownPeek 0: none of it, nothing counted (the old behaviour).
+ if(!S47TownPeek::On()||!M||!M->Freeform||!M->Web||!M->Player||!M->Night||bDevWanted)
+ {TownNearFor=0;TownAt.Reset();TownOrder.Reset();TownNext=0;if(!S47TownPeek::On())TownWant.Empty();return;}
+ bool bForced=!TownWant.IsEmpty();
+ if(bForced&&(TownWantLeft-=Dt)<=0)
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: town peek (F10) at %s gave up: %s"),*TownWant,*TownWhy);
+  if(M->UI)M->UI->Toast(FString::Printf(TEXT("Developer event: no town peek: %s."),*TownWhy),4);
+  TownWant.Empty();bForced=false;
+ }
+ // A search under way tries one spot a step (each is a handful of sight lines, some through glass), while its gate held at the last look.
+ if(TownNext<TownOrder.Num()){TownTrySpot(bForced);return;}
+ // The rest is looked at four times a second, and the costly parts only when the cheap ones let it: where (pure boxes), the roof (one
+ // line up, only at a place's boxes), the clock's gates, and last the quiet and the rhythm.
+ TownLook+=Dt;
+ if(TownLook<.25)return;
+ const double Step=TownLook;TownLook=0;
+ if(TownRetry>0)TownRetry=FMath::Max(0.,TownRetry-Step);
+ const FString Area=M->Web->Area();
+ const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+ TOptional<S47TownPeek::EPlace> Here;
+ if(S47TownPeek::NearAny(Area,Feet.X,Feet.Z))
+ {
+  const bool bUnderRoof=M->Freeform->Taken&&M->Freeform->Taken->Indoors();
+  Here=S47TownPeek::PlaceAt(Area,Feet.X,Feet.Z,bUnderRoof);
+ }
+ if(bForced){S47TownPeek::EPlace Want;if(!S47TownPeek::PlaceFromId(TownWant,Want)||Here!=TOptional<S47TownPeek::EPlace>(Want))Here.Reset();}
+ // How long at this place now (the settling): a new place starts it again.
+ if(!Here){TownAt.Reset();TownNearFor=0;}
+ else if(TownAt!=Here){TownAt=Here;TownNearFor=0;}
+ else TownNearFor+=Step;
+ if(!Here&&!bForced)return;
+ const double Clock=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const bool bInside=Here&&S47TownPeek::Inside(*Here,Feet.X,Feet.Z);
+ S47TownPeek::FGate G;
+ G.bOn=true;G.bLive=bForced||M->Freeform->RulesLive();G.bForced=bForced;G.bAtPlace=Here.IsSet();
+ G.Seed=M->Freeform->Seed();G.Night=Night;G.Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;G.ShownNight=TownPeekNight;G.NearFor=TownNearFor;
+ G.bAwayOutdoors=M->Freeform->AwayOutdoorsNow();
+ G.bWindow=bInside;G.bTheirHours=bInside&&M->Freeform->TheirHoursNow(Clock);
+ if(M->Rhythm)
+ {
+  // its "town_peek" row's chance if the file ever has one, worth the week's glimpse number on the curve
+  const float Weight=M->Rhythm->Data().Week(Night).Glimpse;
+  G.Share=M->Rhythm->PerNight(TEXT("town_peek"),S47TownPeek::TonightShare,-1)*(Weight>0.f?Weight:1.f);
+ }
+ S47TownPeek::EWhy Why=S47TownPeek::Gate(G,true);
+ if(Why==S47TownPeek::EWhy::Go)
+ {
+  // The world's own, now that the clock lets it: the quiet, and the rhythm as every system reads it (what holds the ground, the rest after
+  // a meeting, the spacing after the last start, a calm night).
+  G.bQuiet=Quiet()&&!M->ModalOpen();
+  if(M->Rhythm){const FS47RhythmNow Now=M->Rhythm->ReadNow();G.Busy=Now.Busy;G.RestLeft=Now.RestLeft;G.SinceStart=Now.SinceStart;G.StartGap=Now.StartGap;G.bCalm=Now.bQuiet;}
+  Why=S47TownPeek::Gate(G);
+ }
+ if(Why!=S47TownPeek::EWhy::Go)
+ {
+  // Said (and logged) only when it changes.
+  if(uint8(Why)!=TownWhyCode)
+  {
+   TownWhyCode=uint8(Why);TownWhy=S47TownPeek::WhyName(Why);
+   if(bForced||Why!=S47TownPeek::EWhy::Settle)UE_LOG(LogTemp,Display,TEXT("S47: town peek at %s held: %s (night %d, %.2f h)"),Here?S47TownPeek::PlaceId(*Here):TEXT("-"),*TownWhy,Night,G.Hour);
+  }
+  return;
+ }
+ TownWhyCode=uint8(S47TownPeek::EWhy::Go);
+ if(!bForced&&M->Rhythm&&!M->Rhythm->Allow(TEXT("town_peek"))){TownWhy=TEXT("the rhythm");return;}
+ if(TownRetry>0)return;
+ // Its spots, best first from where the eyes are and look now; tried one a step from the next (TownTrySpot), the first the world bears out used.
+ const auto In=M->Night->GlimpseIn(true);
+ S47TownPeek::FEye Eye;Eye.Pos=In.Cam.Pos;Eye.Forward=In.Cam.Forward;Eye.bIndoors=bInside;
+ TownOrder=S47TownPeek::Order(*Here,Eye,G.Seed^(Night*7919)^(TownTries++));TownNext=0;TownSearchNight=Night;
+ if(TownOrder.IsEmpty())
+ {
+  TownWhy=FString::Printf(TEXT("no spot of %s in front of you in reach"),S47TownPeek::PlaceTitle(*Here));TownRetry=1.5;TownWhyCode=255;
+  return;
+ }
+ TownTrySpot(bForced);
+}
+
+void FS47IndoorDread::TownTrySpot(bool bForced)
+{
+ const TConstArrayView<S47TownPeek::FSpot> Spots=S47TownPeek::Spots();
+ if(!TownOrder.IsValidIndex(TownNext)||!M||!M->Night||!M->Player){TownOrder.Reset();TownNext=0;return;}
+ const int32 Index=TownOrder[TownNext++];
+ const bool bLast=TownNext>=TownOrder.Num();
+ if(Spots.IsValidIndex(Index))
+ {
+  const S47TownPeek::FSpot& S=Spots[Index];
+  const auto In=M->Night->GlimpseIn(true);
+  FCandidate C;const FVector At(S.X,In.Cam.Pos.Y,S.Z);
+  const bool bOk=S.bWindow?TryWindow(In.Cam,At,C,true):TryTownCorner(In.Cam,At,S47TownPeek::CoversOf(S),C);
+  // Never where it would be seen coming: the pose it starts from is hidden from the eyes now.
+  if(bOk&&StillHidden(In.Cam,C))
+  {
+   TownOrder.Reset();TownNext=0;
+   ScoreOf(In.Cam,C);
+   // The night's one is spent before the peek's own autosave is asked for (StartPeek), so that a save made then has it.
+   const int32 WasNight=TownPeekNight;
+   if(!bForced)TownPeekNight=TownSearchNight;
+   bTownPeek=true;TownSpotId=S.Id;TownPlace=S.Place;
+   StartPeek(In.Cam,C);
+   if(Stage==EStage::None){bTownPeek=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownPeekNight=WasNight;TownWhy=TEXT("no body in this build");TownWant.Empty();return;}
+   // The rhythm's own log of starts: the town's row, if the file has one (its spacing and its counts then hold for everything else).
+   if(M->Rhythm&&M->Rhythm->Data().Find(TEXT("town_peek")))M->Rhythm->Began(TEXT("town_peek"));
+   TownWant.Empty();TownWhy.Empty();TownWhyCode=255;
+   UE_LOG(LogTemp,Display,TEXT("S47: town peek at %s, spot %s (%s): %s, %.1f m from the eyes, night %d%s"),S47TownPeek::PlaceId(S.Place),S.Id,
+    S.bWindow?TEXT("window"):TEXT("corner"),S.Sees,FVector::Dist(In.Cam.Pos,C.Feet),TownSearchNight,bForced?TEXT(", F10"):TEXT(""));
+   return;
+  }
+ }
+ if(!bLast)return;
+ const FString Said=FString::Printf(TEXT("none of %d spots bears out from here"),TownOrder.Num());
+ if(Said!=TownWhy)UE_LOG(LogTemp,Display,TEXT("S47: town peek: %s"),*Said);
+ TownWhy=Said;TownWhyCode=255;TownRetry=1.5;TownOrder.Reset();TownNext=0;
+}
+
+bool FS47IndoorDread::DevTownPeek(const FString& Place,FString& Why)
+{
+ S47TownPeek::EPlace P;
+ if(!S47TownPeek::PlaceFromId(Place,P)){Why=TEXT("no such place");return false;}
+ if(!S47TownPeek::On()){Why=TEXT("s47.roswell.TownPeek is 0");return false;}
+ if(!M||!M->Freeform||!M->Freeform->Active()){Why=TEXT("Freeform only");return false;}
+ if(Stage!=EStage::None){Why=TEXT("something is already at a window");return false;}
+ TownWant=Place;TownWantLeft=14;TownRetry=0;TownLook=1;TownOrder.Reset();TownNext=0;TownWhy=TEXT("waiting");TownWhyCode=255;
+ return true;
 }
 
 bool FS47IndoorDread::DevPeek()
@@ -551,7 +728,7 @@ bool FS47IndoorDread::DevPeek()
 
 void FS47IndoorDread::DevCancel()
 {
- bDevWanted=false;
+ bDevWanted=false;TownWant.Empty();TownOrder.Reset();TownNext=0;
  if(Stage!=EStage::None)EndPeek();
  if(DoorVisit)DoorVisit->DevEnd();
 }
@@ -570,6 +747,13 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
  Check(Copy.HasFloodRoom()&&Copy.FloodRoomClock()==90000&&Copy.FloodRoomAt().Equals(FVector(1,2,3))&&Copy.FloodRoomRollDay()==3&&Copy.PeekRollDayOf()==4&&Copy.ScreenTallNightOf()==6,TEXT("the lit room and the night's draws survive Continue"));
  FS47IndoorDread Again(nullptr);Again.Begin(Copy.Save());
  Check(S47J::Write(Copy.Save())==S47J::Write(Again.Save()),TEXT("saving again changes nothing"));
+ // ROSWELL-TOWNPEEK-20261124: the town peek's night is kept; an older save without it loads as never yet, and writes nothing for it.
+ {
+  const auto Town=S47J::Read(S47J::Write(Saved));S47J::Set(Town,TEXT("townPeekNight"),9);
+  FS47IndoorDread T9(nullptr);T9.Begin(Town);FS47IndoorDread T9b(nullptr);T9b.Begin(T9.Save());
+  Check(T9.TownPeekNightOf()==9&&T9b.TownPeekNightOf()==9&&Copy.TownPeekNightOf()==0&&!Copy.Save()->HasField(TEXT("townPeekNight"))&&!Copy.TownPeekActive(),
+   TEXT("town peek: its night survives Continue; an older save has none and saves none"));
+ }
  // SCREEN-TALL-20261117: the tall one at the screen's edge, its rules alone.
  {
   FScreenTallIn In;In.Seed=47;In.Hour=1.;In.AtScreenFor=30;In.bAtScreen=true;
@@ -597,6 +781,7 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
   Check(bTier&&bLate,TEXT("screen tall: from 22:00 to six (from dark in the fourth week)"));
  }
  OK&=FS47DoorVisit::SelfTest(Lines);
+ OK&=S47TownPeek::SelfTest(Lines); // ROSWELL-TOWNPEEK-20261124
  OK&=FS47SaroMoved::SelfTest(Lines);    // HORROR-IDEAS-20261106-11
  OK&=FS47TakenGlimpse::SelfTest(Lines); // HORROR-IDEAS-20261106-10
  OK&=FS47VisitAttention::SelfTest(Lines);

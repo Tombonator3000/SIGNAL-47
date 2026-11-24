@@ -31,6 +31,9 @@ namespace S47WeekCurveLocal
   TEXT("LOOP-CURVE-20261123: unease three a night on most second-week nights; the lull fill sooner and more often in weeks 3-4 (60 min/3, 45 min/4) and a stronger thing at the player first from week 3. 0 = as WEEK-CURVE-20261122 left it."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47WeekRiseQuiet(TEXT("s47.loop.WeekRiseQuiet"),1,
   TEXT("LOOP-CURVE-20261123: the director's small budget one fewer a day in weeks 3-4 (never under two): fewer filler small sounds late. 0 = as drawn."),ECVF_Default);
+ // LOOP-ATTN-20261124 (S47WeekCurve.h)
+ TAutoConsoleVariable<int32> CVarS47WeekAttention(TEXT("s47.loop.WeekAttention"),1,
+  TEXT("LOOP-ATTN-20261124 (proof30 of 0.9.193: attention calm from night 7 to 30, no sabotage, no visit): the attention number falls slower each week (20, 12, 6, 2 a day) and each night starts from the week's floor (0, 10, 22, 40); week 1 as before. 0 = 20 a day and no floor."),ECVF_Default);
  constexpr double LullW3=60.,LullW4=45.;constexpr int32 LullMostW3=3,LullMostW4=4,MinorFloor=2;
  constexpr float Week2Third=.2f;
  double LullMinutesWith(bool bRise,int32 Night,double Usual){const int32 W=S47NightTiers::WeekOf(Night);return !bRise||W<3?Usual:FMath::Min(Usual,W>=4?LullW4:LullW3);}
@@ -130,6 +133,19 @@ namespace S47WeekCurveLocal
  }
 }
 
+double S47WeekCurve::AttentionFallWith(bool bOn,int32 Night,double Usual)
+{
+ const int32 W=S47NightTiers::WeekOf(Night);
+ return !bOn||W<=1?Usual:AttnFall[FMath::Clamp(W,1,4)-1];
+}
+double S47WeekCurve::AttentionFloorWith(bool bOn,int32 Night)
+{
+ const int32 W=S47NightTiers::WeekOf(Night);
+ return !bOn||W<=1?0.:AttnFloor[FMath::Clamp(W,1,4)-1];
+}
+bool S47WeekCurve::WeekAttention(){return S47WeekCurveLocal::CVarS47WeekAttention.GetValueOnAnyThread()!=0;}
+double S47WeekCurve::AttentionFallPerDay(int32 Night,double Usual){return AttentionFallWith(WeekAttention(),Night,Usual);}
+double S47WeekCurve::AttentionFloor(int32 Night){return AttentionFloorWith(WeekAttention(),Night);}
 bool S47WeekCurve::On(){return S47WeekCurveLocal::CVarS47WeekCurve.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Gates(){return S47WeekCurveLocal::CVarS47WeekCurveGates.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Screen(){return S47WeekCurveLocal::CVarS47WeekCurveScreen.GetValueOnAnyThread()!=0;}
@@ -316,6 +332,20 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
   bool bLines=true;
   for(int32 W=2;W<=4;++W){const FString L=WeekLine(W);bLines&=L.StartsWith(TEXT("TO   SARO NIGHT DESK"))&&L.EndsWith(TEXT("WARD"))&&L.Len()<600&&!L.Contains(TEXT("%"))&&!L.Contains(TEXT("?"));}
   Check(bLines&&WeekLine(1).IsEmpty()&&WeekLine(5).IsEmpty(),TEXT("a telex from Dr. Ward's office on days 8, 15 and 22, plain orders and no question, and none on any other"));
+ }
+ // LOOP-ATTN-20261124: the attention number's week term: week 1 as before, then slower and from a rising floor; off, as before.
+ {
+  bool bW1=true,bOff=true,bRise=true;
+  for(int32 Night=0;Night<=31;++Night)
+  {
+   const int32 W=S47NightTiers::WeekOf(Night);
+   if(W<=1)bW1&=AttentionFallWith(true,Night,20.)==20.&&AttentionFloorWith(true,Night)==0.;
+   bOff&=AttentionFallWith(false,Night,20.)==20.&&AttentionFloorWith(false,Night)==0.;
+   if(Night>1)bRise&=AttentionFallWith(true,Night,20.)<=AttentionFallWith(true,Night-1,20.)&&AttentionFloorWith(true,Night)>=AttentionFloorWith(true,Night-1);
+  }
+  Check(bW1&&bOff&&bRise&&AttentionFallWith(true,8,20.)<20.&&AttentionFloorWith(true,8)>0.&&AttentionFloorWith(true,15)>AttentionFloorWith(true,14)&&AttentionFloorWith(true,22)>AttentionFloorWith(true,21)
+   &&AttentionFallWith(true,30,20.)>0.&&AttentionFloorWith(true,30)<50.,
+   TEXT("WEEK-ATTENTION: week 1's attention falls 20 a day from nothing, as before; then slower each week (12, 6, 2) from a rising floor (10, 22, 40, never the sabotage level by itself); off, 20 and nothing every night"));
  }
  // The gates' nights: as Tom has them unless switched on.
  Check(CountyTakeFrom>S47CloseEncounter::LateNight&&RoofTakeFrom>CountyTakeFrom&&TakeFrom(S47CloseEncounter::LateNight)==(Gates()?CountyTakeFrom:S47CloseEncounter::LateNight)&&StrongUneaseFrom(false)==StrongFrom&&NameFrom<StrongFrom,

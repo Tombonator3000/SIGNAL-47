@@ -5,6 +5,7 @@
 #include "S47TripoCreature.h"
 #include "S47DoorVisit.h"
 #include "S47PaleBody.h"
+#include "S47TownPeek.h"
 
 class US47Main;
 class AS47Web;
@@ -68,6 +69,20 @@ public:
  bool DevPeek();
  // Developer menu: whatever is at a window or a door now is over, at once.
  void DevCancel();
+ // ROSWELL-TOWNPEEK-20261124 (S47TownPeek.h, s47.roswell.TownPeek): the same peek at the feed store, the church, the gas station and the
+ // motel, at their authored windows (the player inside) and corners (the player outside near it), a glimpse in its own night's draw.
+ // Saved: the night the last one came (townPeekNight); a peek under way is not saved, as the indoor one is not.
+ int32 TownPeekNightOf() const{return TownPeekNight;}
+ // ALIEN-GOALS-20261124 (review): a small one that showed itself at one of the town's places tonight takes the place's glimpse: the town
+ // peek waits for another night (and a town peek tonight keeps them from showing: FS47SmallOne::MayShow reads TownPeekNightOf).
+ void NoteTownGlimpse(int32 Night){if(Night>TownPeekNight)TownPeekNight=Night;}
+ bool TownPeekActive() const{return Stage!=EStage::None&&bTownPeek;}
+ const FString& TownPeekSpot() const{return TownSpotId;}
+ // F10: at that place (S47TownPeek's id: "feed", "church", "gas", "motel") within the next few seconds, past the night, the hour, the
+ // draw and once a night; the player has to be there, and the ground, the quiet and the world's measures still hold. False: Why.
+ bool DevTownPeek(const FString& Place,FString& Why);
+ // What last held a town peek back, for F10 (S47TownPeek::WhyName, or a spot that the world did not bear out).
+ const FString& TownPeekWhy() const{return TownWhy;}
  static bool SelfTest(TArray<FString>& Lines);
 
  // SCREEN-TALL-20261117 (Tom, 17 November: «we SHOULD put in a tall one to scare players at random when they look at the PC
@@ -175,6 +190,23 @@ private:
  void StepPeek(double Dt);
  void StepPeekDraw(double Dt);
  void StepFloodRoom(double Dt);
+ // ROSWELL-TOWNPEEK-20261124: the town's places (S47TownPeek), after the indoor draw; and the corner's own measure (the head seen at the
+ // spot, the body hidden at one of its covers from the eyes now, the step between clear, the ground level between them).
+ void StepTownPeek(double Dt);
+ bool TryTownCorner(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Covers,FCandidate& Out) const;
+ bool bTownPeek=false;                // the peek under way is a town one
+ S47TownPeek::EPlace TownPlace=S47TownPeek::EPlace::Num;
+ FString TownSpotId,TownWant,TownWhy;   // the spot under way; F10's place; what last held it
+ int32 TownPeekNight=0,TownTries=0;
+ double TownNearFor=0,TownRetry=0,TownWantLeft=0,TownHold=0;
+ TOptional<S47TownPeek::EPlace> TownAt;
+ // The search spread over steps: the spots in order (indices into S47TownPeek::Spots), the next to try, the night it was made on; how long
+ // since the place was last looked at (four times a second); what last held it (S47TownPeek::EWhy, 255 none), so it is said only on change.
+ TArray<int32> TownOrder;
+ int32 TownNext=0,TownSearchNight=0;
+ double TownLook=0;
+ uint8 TownWhyCode=255;
+ void TownTrySpot(bool bForced);
  void SearchStep(const FS47Cam& Cam);
  bool TryWindow(const FS47Cam& Cam,const FVector& At,FCandidate& Out,bool bKnownWindow=false) const;
  bool InSaroBuilding() const;

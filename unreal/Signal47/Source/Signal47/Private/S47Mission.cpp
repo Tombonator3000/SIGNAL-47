@@ -18,6 +18,13 @@ bool FS47MissionEvidence::Read(const S47J::FObj& O,FS47MissionEvidence& Out)
  Out=E;return true;
 }
 
+bool S47Mission::HandOver(FS47MissionState& S,const FS47MissionDef& Def,int32 Night,bool bDo)
+{
+ if(S.Phase.IsEmpty()||Def.LastPhase.IsEmpty()||S.Phase==Def.LastPhase||!S.Active.IsEmpty()||!S.Pending.IsEmpty()||Night<1)return false;
+ if(!bDo)return true;
+ S.Phase=Def.LastPhase;S.ReportLevel=FMath::Max(1,S.ReportLevel);S.ReportNight=Night;S.Vars.Add(TEXT("handedOver"),Night);
+ return true;
+}
 bool FS47MissionState::Has(const FString& Id) const
 {
  if(Id.IsEmpty())return false;
@@ -204,6 +211,18 @@ namespace S47Mission
    Q.Phase=TEXT("c");Q.Note(E);Q.Seen.Add(TEXT("big"),2);
    const TArray<FString> N1=HeldPlaces(P,Q,1),N2=HeldPlaces(P,Q,2),N3=HeldPlaces(P,Q,3);
    Check(N1==TArray<FString>{TEXT("mill")}&&N2==TArray<FString>{TEXT("yard")}&&N3.IsEmpty(),TEXT("places: once over, only where it was followed up that night"));
+  }
+  // ERRAND-AGES-20261124: Ward's office takes it over: over, provisional, nothing under way, once
+  {
+   FS47MissionDef P=D;P.LastPhase=TEXT("c");
+   FS47MissionState Q;
+   const bool bNone=!HandOver(Q,P,4);
+   Q.Phase=TEXT("a");Q.Active=TEXT("big");const bool bBusy=!HandOver(Q,P,4)&&Q.Phase==TEXT("a");
+   Q.Active.Empty();const bool bAsk=HandOver(Q,P,4,false)&&Q.Phase==TEXT("a")&&Q.ReportNight==0;
+   const bool bDone=HandOver(Q,P,4)&&Q.Phase==TEXT("c")&&Q.ReportLevel==1&&Q.ReportNight==4&&Q.Var(TEXT("handedOver"))==4;
+   const bool bOnce=!HandOver(Q,P,5)&&Q.ReportNight==4;
+   FS47MissionState Full;Full.Phase=TEXT("b");Full.ReportLevel=2;HandOver(Full,P,6);
+   Check(bNone&&bBusy&&bAsk&&bDone&&bOnce&&Full.ReportLevel==2,TEXT("ERRAND-AGES: Ward's office takes over an open mission once (over, provisional, the night kept), never one not open, under way or over"));
   }
   return bAll;
  }

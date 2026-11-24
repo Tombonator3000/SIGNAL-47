@@ -111,6 +111,12 @@ namespace S47Mission
  SIGNAL47_API bool EventHoldsScene(bool bHoldsPlayer,bool bOwnDramatic,bool bWhereKnown,double DistanceM,double RangeM=HoldRangeM);
  // MISSION-PLACES-20261116: the places random events keep away from on this night (FS47MissionPlace).
  SIGNAL47_API TArray<FString> HeldPlaces(const FS47MissionDef& Def,const FS47MissionState& S,int32 Night);
+ // ERRAND-AGES-20261124 (s47.loop.ErrandAges, S47LoopDirection.cpp): Dr. Ward's office takes over a mission whose NOW row has stood
+ // FS47FreeformSession::ErrandAgeNights nights without the player going: it is over (Def.LastPhase), filed by the office as provisional
+ // (ReportLevel at least 1 and ReportNight, so what opens from this one's report still opens on a later night), "handedOver" the night,
+ // nothing paid (its report is never filed by the player). False and unchanged when it is not open, already over, or a scene is under
+ // way or waiting. bDo false: only whether it would. Pure.
+ SIGNAL47_API bool HandOver(FS47MissionState& S,const FS47MissionDef& Def,int32 Night,bool bDo=true);
  // -S47SelfTest: phases, gates, waiting, interruptions, the save, one credit per photograph.
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

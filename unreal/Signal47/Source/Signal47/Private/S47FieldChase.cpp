@@ -122,6 +122,15 @@ bool FS47FieldChase::Know(const FVector& At)
 	return true;
 }
 
+bool FS47FieldChase::Recentre(const FVector& At, const FVector& BodyFeet)
+{
+	if (Now != EPhase::Search || !Finite(At) || !Finite(BodyFeet)) return false;
+	const double Kept = Left;
+	StartSearch(At, BodyFeet);
+	Left = Kept;
+	return true;
+}
+
 void FS47FieldChase::StartSearch(const FVector& At, const FVector& BodyFeet)
 {
 	Now = EPhase::Search; Centre = At; Left = Temper(Who).SearchSeconds; RingAge = 0; Notice = 0;

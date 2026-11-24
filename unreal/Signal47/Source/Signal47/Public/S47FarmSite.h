@@ -291,6 +291,7 @@ private:
  FS47TallOne::FKnow TallKnow;
  FVector TallDrawn=FVector::ZeroVector;
  bool bTallOwned=false,bTallSaidUnseen=false;
+ bool TallHolds=false; // ALIEN-GOALS-20261124: its owner holds it now (FS47TallOne::Pursue), for the log's one line
  bool TallOwned() const{return bTallOwned&&VisitWho==2;}
  bool TallSits() const{return TallOwned()?Tall.Sitting():bSitsFar;}
  bool TallFreezeTried() const{return TallOwned()?Tall.TriedFreeze():bFreezeTried;}
