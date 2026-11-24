@@ -1,6 +1,9 @@
 #include "S47DarkroomWall.h"
 #include "S47Album.h"
 #include "S47Audio.h"
+#include "S47Darkroom.h"
+#include "S47Freeform.h"
+#include "S47PhotoLoop.h"
 #include "S47FieldCamera.h"
 #include "S47Image.h"
 #include "S47Inter.h"
@@ -14,6 +17,7 @@
 #include "S47Yard.h"
 #include "CollisionQueryParams.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "CoreGlobals.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -35,6 +39,8 @@ namespace S47DarkroomWallLocal
  const TCHAR* const WlPlane=TEXT("/Game/Signal47/Art/CinemaPosters/SM_CinemaPosterPlane.SM_CinemaPosterPlane");
  // Off the wall's face: the first print a few millimetres out, each later one a little more, so overlaps never flicker.
  constexpr double WlOff=.004,WlLayer=.00035;
+ // PHOTO-WALL-FIX-20261124: the back of a print (no pixels to show): photographic paper's white, a little warm
+ const FLinearColor WlPaper(.86,.83,.76);
  uint32 WlHash(uint32 X){X^=X>>16;X*=0x7feb352dU;X^=X>>15;X*=0x846ca68bU;X^=X>>16;return X;}
 }
 using namespace S47DarkroomWallLocal;
@@ -60,6 +66,34 @@ bool FS47DarkroomWall::WallOk(const FVector& P,const FVector& N,double FloorY,bo
  if(P.X<=WallMinX+NearWall&&P.Z>=DoorMinZ&&P.Z<=DoorMaxZ){Why=TEXT("Not on the door. It has to open.");return false;}
  return true;
 }
+FString FS47DarkroomWall::PixelsWhy(const TArray<FS47AlbumShot>& Shots,const FString& Id)
+{
+ const FS47AlbumShot* S=Id.IsEmpty()?nullptr:Shots.FindByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;});
+ if(!S)return TEXT("not in the album");
+ if(!S->IsDeveloped())return FString::Printf(TEXT("not developed (lab stage %d)"),S->LabStage);
+ if(S->bUnavailable)return TEXT("the original is unavailable (a stand-in image)");
+ if(S->Url.IsEmpty())return TEXT("no image on the print");
+ if(!S->Url.StartsWith(TEXT("data:image/"))||!S->Url.Contains(TEXT(",")))return FString::Printf(TEXT("the image is not a data URL (%s)"),*S->Url.Left(24));
+ return FString();
+}
+FString FS47DarkroomWall::BackWord(const TArray<FS47AlbumShot>& Shots,const FString& Id)
+{
+ const FS47AlbumShot* S=Id.IsEmpty()?nullptr:Shots.FindByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;});
+ return S&&S->IsDeveloped()?S47PhotoLoop::GradeWord(S->Grade):FString();
+}
+bool FS47DarkroomWall::Gone(const TArray<FS47AlbumShot>& Shots,const FString& Id,bool bSeen)
+{
+ if(Shots.ContainsByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;}))return false;
+ return Shots.Num()>0||bSeen;
+}
+FLinearColor FS47DarkroomWall::GlowFor(bool bPhoto,bool bSafelight)
+{
+ // (a photograph: its own picture as light, as the room's frames show theirs (S47RoomDecor .45); the safelight's red only, so it
+ //  reads red as the room does; the plain back a faint glow only, so it is not black in the red)
+ if(bPhoto)return bSafelight?FLinearColor(.55f,.09f,.06f):FLinearColor(.3f,.3f,.3f);
+ return bSafelight?FLinearColor(.12f,.02f,.014f):FLinearColor(.05f,.05f,.05f);
+}
+
 void FS47DarkroomWall::AddPin(TArray<FPin>& Pins,const FPin& P)
 {
  Pins.Add(P);
@@ -110,6 +144,8 @@ TArray<FS47DarkroomWall::FPin> FS47DarkroomWall::ReadPins(const S47J::FObj& Save
 void FS47DarkroomWall::Begin(const S47J::FObj& Saved)
 {
  bActive=true;Wall=ReadPins(Saved);Held.Empty();Serial=Wall.Num();bDirty=true;bToldWhere=false;
+ Seen.Reset();ToldNoPixels.Reset();bRestoreTold=Wall.Num()==0;
+ for(FSlot& S:Slots)S.Shown.Empty();Ghost.Shown.Empty();
  if(!bKeys&&M)
  {
   bKeys=true;
@@ -209,6 +245,11 @@ bool FS47DarkroomWall::Place()
  FPin P;P.Id=Held;P.At=At;P.N=N;P.Tilt=TiltFor(Serial++ +int32(WlHash(GetTypeHash(Held))&1023));
  const bool bFull=Wall.Num()>=Cap;
  AddPin(Wall,P);Held.Empty();bDirty=true;
+ {
+  FString NoPix;const bool bPix=TextureOf(P.Id,NoPix)!=nullptr;
+  UE_LOG(LogTemp,Display,TEXT("S47: wall: %s pinned at (%.2f %.2f %.2f) facing (%.2f %.2f), tilt %.1f, %d on the wall, %s"),*P.Id,At.X,At.Y,At.Z,N.X,N.Z,P.Tilt,Wall.Num(),
+   bPix?TEXT("its photograph"):*(TEXT("the back of the print: ")+NoPix));
+ }
  Put(Ghost,FPin(),0,false,false);
  if(M->Audio){FS47Sound S;S.At=At;S.Gain=.35f;S.Rate=1.25f;M->Audio->Sfx(TEXT("paper1"),S);FS47Sound T;T.At=At;T.Gain=.25f;T.Rate=1.6f;T.When=.12f;M->Audio->Sfx(TEXT("metalTap"),T);}
  if(M->UI)M->UI->Toast(bFull?TEXT("Up on the wall. The oldest one there came down to make room; it is still in the album."):TEXT("Up on the wall."),2.4f);
@@ -256,13 +297,28 @@ bool FS47DarkroomWall::MakeSlot(FSlot& S,bool bProxy,const FString& Name)
  };
  UStaticMeshComponent* Pic=Make(Name,Plane?Plane:Cube);
  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web);
- Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::White);Mat->SetScalarParameterValue(TEXT("Roughness"),.55f);Mat->SetScalarParameterValue(TEXT("NativeLighting"),1);
+ Mat->SetVectorParameterValue(ParamColor,FLinearColor::White);Mat->SetScalarParameterValue(TEXT("Roughness"),.55f);
+ Mat->SetScalarParameterValue(TEXT("MapIsLinear"),0.f);
+ Mat->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
+ Mat->SetVectorParameterValue(TEXT("EmU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("EmV"),FLinearColor(0,1,0,0));
  Pic->SetMaterial(0,Mat);
- S.Pic=Pic;S.Mat=Mat;S.Shown.Empty();
+ S.Pic=Pic;S.Mat=Mat;S.Shown.Empty();S.Url.Empty();
+ // the grade word in grease pencil on the back of a print that has no picture to show (hidden otherwise)
+ {
+  auto* W=NewObject<UTextRenderComponent>(M->Web,MakeUniqueObjectName(M->Web,UTextRenderComponent::StaticClass(),FName(*(Name+TEXT("Word")))));
+  W->SetupAttachment(Node->Comp.Get());W->SetMobility(EComponentMobility::Movable);W->SetTextRenderColor(FColor(40,32,30));W->SetWorldSize(3.4f);
+  W->SetHorizontalAlignment(EHTA_Center);W->SetVerticalAlignment(EVRTA_TextCenter);W->SetCollisionEnabled(ECollisionEnabled::NoCollision);W->SetCastShadow(false);
+  W->SetVisibility(false);W->RegisterComponent();
+  S.Word=W;
+ }
  if(bProxy)
  {
   // A thin box over the print for the use ray (the plane has no collision of its own); never drawn.
   UStaticMeshComponent* Box=Make(Name+TEXT("Pick"),Cube);
+  // PHOTO-WALL-FIX-20261124 (Tom 24 Nov, 0.9.201: «bildene vises ikke, bare en plassholder»): hidden in game, as every other pick box
+  // (S47RoomDecor's shelf, S47MailBox). SetVisibility(false) alone did not hold: AdoptNode below runs the Web's ApplyVisibility, which
+  // sets a node visible under a shown parent, so this 2 cm engine cube (its grey default material) stood drawn over the print.
+  Box->SetHiddenInGame(true);
   Box->SetCollisionResponseToAllChannels(ECR_Ignore);Box->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
   const FS47Obj O=M->Web->ObjAt(M->Web->AdoptNode(Box,Parent.I,Name+TEXT(":pick")));
   M->Web->MarkUsable(O.I,WlId);
@@ -270,39 +326,66 @@ bool FS47DarkroomWall::MakeSlot(FSlot& S,bool bProxy,const FString& Name)
  }
  return true;
 }
-UTexture2D* FS47DarkroomWall::TextureOf(const FString& ShotId)
+UTexture2D* FS47DarkroomWall::TextureOf(const FString& ShotId,FString& Why) const
 {
- if(const TWeakObjectPtr<UTexture2D>* T=Tex.Find(ShotId);T&&T->IsValid())return T->Get();
- if(!M||!M->Night||!M->Night->Album)return nullptr;
- const FS47AlbumShot* S=M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& X){return X.Id==ShotId;});
- UTexture2D* Made=S&&S->IsDeveloped()&&!S->bUnavailable&&!S->Url.IsEmpty()?S47Image::FromDataUrl(S->Url):nullptr;
- if(Made)Tex.Add(ShotId,Made);
- return Made;
+ Why.Empty();
+ if(!M||!M->Night||!M->Night->Album){Why=TEXT("no album");return nullptr;}
+ const TArray<FS47AlbumShot>& Shots=M->Night->Album->Shots();
+ Why=PixelsWhy(Shots,ShotId);
+ if(!Why.IsEmpty())return nullptr;
+ // the same call the wet bench's result, the enlarger and the room's frames show a print with (cached by the image there)
+ const FS47AlbumShot* S=Shots.FindByPredicate([&ShotId](const FS47AlbumShot& X){return X.Id==ShotId;});
+ UTexture2D* T=S?S47Image::FromDataUrl(S->Url):nullptr;
+ if(!T)Why=TEXT("the image does not decode");
+ return T;
+}
+bool FS47DarkroomWall::SafeNow() const
+{
+ return M&&M->Freeform&&M->Freeform->Darkroom&&M->Freeform->Darkroom->SafelightOn();
+}
+void FS47DarkroomWall::Light(FSlot& S) const
+{
+ S.bSafeLook=SafeNow();
+ if(UMaterialInstanceDynamic* Mat=S.Mat.Get())Mat->SetVectorParameterValue(ParamEmissive,GlowFor(S.bPhoto,S.bSafeLook));
+ if(UTextRenderComponent* W=S.Word.Get())W->SetTextRenderColor(S.bSafeLook?FColor(30,6,5):FColor(40,32,30));
+}
+void FS47DarkroomWall::Face(FSlot& S,const FString& Id)
+{
+ FString Why;
+ UTexture2D* T=TextureOf(Id,Why);
+ S.Shown=Id;S.bPhoto=T!=nullptr;
+ if(const FS47AlbumShot* Sh=M&&M->Night&&M->Night->Album?M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;}):nullptr)S.Url=Sh->Url;else S.Url.Empty();
+ if(UMaterialInstanceDynamic* Mat=S.Mat.Get())
+ {
+  // the photograph as its map and as its own light (as the room's frames show a print, S47RoomDecor), or the plain back of the paper
+  Mat->SetVectorParameterValue(ParamColor,T?FLinearColor::White:WlPaper);
+  Mat->SetScalarParameterValue(ParamUseMap,T?1.f:0.f);Mat->SetScalarParameterValue(ParamUseEmissiveMap,T?1.f:0.f);
+  if(T){Mat->SetTextureParameterValue(ParamMap,T);Mat->SetTextureParameterValue(ParamEmissiveMap,T);}
+ }
+ const FString Word=T||!M||!M->Night||!M->Night->Album?FString():BackWord(M->Night->Album->Shots(),Id);
+ S.bWord=!Word.IsEmpty();
+ if(UTextRenderComponent* W=S.Word.Get())W->SetText(FText::FromString(Word));
+ Light(S);
+ if(!T&&!Id.IsEmpty()&&!ToldNoPixels.Contains(Id))
+ {
+  ToldNoPixels.Add(Id);
+  UE_LOG(LogTemp,Warning,TEXT("S47: wall: frame %s has no pixels: %s; the back of the print is shown%s"),*Id,*Why,Word.IsEmpty()?TEXT(""):*(TEXT(" (")+Word+TEXT(")")));
+ }
 }
 void FS47DarkroomWall::Put(FSlot& S,const FPin& P,int32 Layer,bool bShow,bool bCollide)
 {
  UStaticMeshComponent* Pic=S.Pic.Get();UStaticMeshComponent* Box=S.Proxy.Get();
+ UTextRenderComponent* Word=S.Word.Get();
  if(!bShow)
  {
   if(Pic){Pic->SetVisibility(false);Pic->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
   if(Box)Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  if(Word)Word->SetVisibility(false);
   return;
  }
  if(!Pic)return;
- if(S.Shown!=P.Id)
- {
-  UTexture2D* T=TextureOf(P.Id);
-  if(UMaterialInstanceDynamic* Mat=S.Mat.Get())
-  {
-   // as the room's frames show a print (S47RoomDecor): the map, and a little of its own light so a night print reads on a dim wall
-   Mat->SetScalarParameterValue(TEXT("UseMap"),T?1.f:0.f);Mat->SetScalarParameterValue(TEXT("MapIsLinear"),0.f);
-   Mat->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
-   Mat->SetScalarParameterValue(TEXT("UseEmissiveMap"),T?1.f:0.f);
-   if(T){Mat->SetTextureParameterValue(TEXT("Map"),T);Mat->SetTextureParameterValue(TEXT("EmissiveMap"),T);Mat->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(.3f,.3f,.3f));Mat->SetVectorParameterValue(TEXT("EmU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("EmV"),FLinearColor(0,1,0,0));}
-   else Mat->SetVectorParameterValue(TEXT("Emissive"),FLinearColor::Black);
-  }
-  S.Shown=P.Id;
- }
+ if(S.Shown!=P.Id)Face(S,P.Id);
+ else if(S.bSafeLook!=SafeNow())Light(S);
  const FVector NU=S47Three::DirToUE(P.N).GetSafeNormal();
  const FQuat Tilt(NU,FMath::DegreesToRadians(P.Tilt));
  const FVector Down=Tilt.RotateVector(FVector(0,0,-1)),Right=FVector::CrossProduct(Down,NU);
@@ -311,6 +394,11 @@ void FS47DarkroomWall::Put(FSlot& S,const FPin& P,int32 Layer,bool bShow,bool bC
  if(bPlane){Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXY(Right,Down).ToQuat());Pic->SetWorldScale3D(FVector(PrintW,PrintH,1));}
  else{Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Pic->SetWorldScale3D(FVector(.004,PrintW,PrintH));}
  Pic->SetVisibility(true);
+ if(Word)
+ {
+  Word->SetWorldLocationAndRotation(S47Three::ToUE(P.At+P.N*(WlOff+WlLayer*Layer+.0015)),FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());
+  Word->SetVisibility(!S.bPhoto&&S.bWord);
+ }
  if(Box)
  {
   Box->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Box->SetWorldScale3D(FVector(.02,PrintW,PrintH));
@@ -321,13 +409,23 @@ void FS47DarkroomWall::Refresh()
 {
  bDirty=false;
  const bool bShow=Shown();
- // a print thrown away from the album comes down with it
+ // a print thrown away from the album comes down with it (one that is there but cannot be shown stays up, its back to the room)
  if(M&&M->Night&&M->Night->Album)
  {
+  const TArray<FS47AlbumShot>& Shots=M->Night->Album->Shots();
+  for(const FPin& P:Wall)if(Shots.ContainsByPredicate([&P](const FS47AlbumShot& S){return S.Id==P.Id;}))Seen.Add(P.Id);
   const int32 Was=Wall.Num();
-  Wall.RemoveAll([this](const FPin& P){return !M->Night->Album->Shots().ContainsByPredicate([&P](const FS47AlbumShot& S){return S.Id==P.Id&&!S.bUnavailable&&S.IsDeveloped();});});
-  if(Wall.Num()!=Was)M->RequestAutosave();
+  Wall.RemoveAll([this,&Shots](const FPin& P){return Gone(Shots,P.Id,Seen.Contains(P.Id));});
+  if(Wall.Num()!=Was){UE_LOG(LogTemp,Display,TEXT("S47: wall: %d print(s) came down, thrown away from the album"),Was-Wall.Num());M->RequestAutosave();}
+  if(!bRestoreTold&&bShow)
+  {
+   bRestoreTold=true;
+   int32 Found=0;for(const FPin& P:Wall)Found+=PixelsWhy(Shots,P.Id).IsEmpty()?1:0;
+   UE_LOG(LogTemp,Display,TEXT("S47: wall: %d pin(s) restored, %d found their photo, %d came off (album %d prints)"),Was,Found,Was-Wall.Num(),Shots.Num());
+  }
  }
+ // a print shown as its back is looked for again (Face) each time the wall is refreshed
+ for(FSlot& S:Slots)if(!S.bPhoto)S.Shown.Empty();
  if(bShow)while(Slots.Num()<Wall.Num())
  {
   FSlot S;if(!MakeSlot(S,true,FString::Printf(TEXT("DarkroomWallPrint%d"),Slots.Num())))break;
@@ -350,6 +448,7 @@ void FS47DarkroomWall::Step(double /*Dt*/)
  }
  const bool bShow=Shown();
  if(bShow!=bWasShown){bWasShown=bShow;bDirty=true;}
+ if(bShow&&SafeNow()!=bSafeNow){bSafeNow=SafeNow();for(FSlot& S:Slots)if(S.Mat.IsValid())Light(S);if(Ghost.Mat.IsValid())Light(Ghost);}
  if(bDirty)Refresh();
  if(!On()&&Holding())Held.Empty();
  // the held print: a faint copy where it would go
@@ -387,6 +486,28 @@ bool FS47DarkroomWall::SelfTest(TArray<FString>& Lines)
   TEXT("the wall survives JSON Continue: which print, where, its wall and its tilt"));
  Check(!SavePins(TArray<FPin>()).IsValid()&&ReadPins(S47J::FObj()).Num()==0&&ReadPins(S47J::Read(TEXT("{\"pins\":[{\"id\":\"x\",\"at\":[1,2]},{\"at\":[1,2,3],\"n\":[1,0,0]}]}"))).Num()==0,
   TEXT("an empty wall writes nothing; an older save has none; a broken entry is dropped"));
+ // PHOTO-WALL-FIX-20261124: what a pinned print shows, found by its frame id
+ {
+  auto Shot=[](const TCHAR* Id,int32 Stage,const TCHAR* Url,bool bUn,int32 Grade){FS47AlbumShot S;S.Id=Id;S.LabStage=Stage;S.Url=Url;S.bUnavailable=bUn;S.Grade=Grade;return S;};
+  const TCHAR* Jpeg=TEXT("data:image/jpeg;base64,/9j/4AAQ");
+  const TArray<FS47AlbumShot> Shots{Shot(TEXT("free1@10"),3,Jpeg,false,2),Shot(TEXT("free2@20"),1,Jpeg,false,1),Shot(TEXT("free3@30"),3,Jpeg,true,3),
+   Shot(TEXT("free4@40"),3,TEXT(""),false,-1),Shot(TEXT("free5@50"),-1,Jpeg,false,-1),Shot(TEXT("free6@60"),3,TEXT("blob:xyz"),false,0)};
+  Check(PixelsWhy(Shots,TEXT("free1@10")).IsEmpty()&&PixelsWhy(Shots,TEXT("free5@50")).IsEmpty(),TEXT("a developed original's frame id finds its pixels (a data URL of an image), an old instant print's too"));
+  Check(PixelsWhy(Shots,TEXT("free9@90")).Contains(TEXT("not in the album"))&&PixelsWhy(Shots,TEXT("free2@20")).Contains(TEXT("not developed"))
+   &&PixelsWhy(Shots,TEXT("free3@30")).Contains(TEXT("unavailable"))&&PixelsWhy(Shots,TEXT("free4@40")).Contains(TEXT("no image"))&&PixelsWhy(Shots,TEXT("free6@60")).Contains(TEXT("not a data URL"))&&!PixelsWhy(Shots,FString()).IsEmpty(),
+   TEXT("each frame without pixels says why (the log line \"wall: frame X has no pixels\")"));
+  Check(BackWord(Shots,TEXT("free3@30"))==TEXT("CLOSE")&&BackWord(Shots,TEXT("free4@40")).IsEmpty()&&BackWord(Shots,TEXT("free6@60"))==TEXT("FAINT")&&BackWord(Shots,TEXT("free2@20")).IsEmpty(),
+   TEXT("the back of a print that cannot be shown: the grade word in grease pencil when graded, plain paper when not, nothing before it is developed"));
+  Check(!Gone(Shots,TEXT("free3@30"),true)&&Gone(Shots,TEXT("free9@90"),false)&&!Gone(TArray<FS47AlbumShot>(),TEXT("free1@10"),false)&&Gone(TArray<FS47AlbumShot>(),TEXT("free1@10"),true),
+   TEXT("a pin comes off when its print is thrown away; one that cannot be shown stays up; an album not yet restored takes nothing down"));
+  const FLinearColor Red=GlowFor(true,true),White=GlowFor(true,false),PaperRed=GlowFor(false,true);
+  Check(Red.R>.4f&&Red.R>Red.G*4&&Red.R>Red.B*4&&FMath::IsNearlyEqual(White.R,White.G)&&FMath::IsNearlyEqual(White.G,White.B)&&White.R>=.25f&&PaperRed.R<Red.R*.5f&&GlowFor(false,false).R<White.R,
+   TEXT("a print reads red under the safelight and as itself in white light; the plain back glows less"));
+  // the master's texture, scalar and vector parameters (M_Web_Lit_Opaque, master_parameters as read 22 Nov): a wrong name leaves its default
+  const TArray<FString> Master{TEXT("Map"),TEXT("EmissiveMap"),TEXT("UseMap"),TEXT("UseEmissiveMap"),TEXT("MapIsLinear"),TEXT("Roughness"),TEXT("Color"),TEXT("Emissive"),TEXT("MapU"),TEXT("MapV"),TEXT("EmU"),TEXT("EmV")};
+  bool bNames=true;for(const TCHAR* N:{ParamMap,ParamUseMap,ParamEmissiveMap,ParamUseEmissiveMap,ParamEmissive,ParamColor})bNames&=Master.Contains(FString(N));
+  Check(bNames&&FString(ParamMap)==TEXT("Map")&&FString(ParamEmissiveMap)==TEXT("EmissiveMap"),TEXT("the print's parameter names are the master material's (Map, EmissiveMap, UseMap, UseEmissiveMap, Color, Emissive)"));
+ }
  FS47DarkroomWall W(nullptr);W.Begin(S47J::FObj());
  Check(!W.CanPin(TEXT("free1@1"))&&!W.Hold(TEXT("free1@1"))&&!W.Holding()&&!W.Save().IsValid(),TEXT("without a game nothing can be pinned"));
  W.Stop();
