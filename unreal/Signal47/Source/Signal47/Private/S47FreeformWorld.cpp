@@ -810,6 +810,7 @@ bool FS47FreeformWorld::Build()
  FeederLever=Box(TEXT("FreeformFeederLever"),InteractionPoint(TEXT("ff:feeder"))+FVector(.11,0,-.06),FVector(.035,.18,.04),0x92663e,Road);
  FeederLamp=Box(TEXT("FreeformFeederIndicator"),InteractionPoint(TEXT("ff:feeder"))+FVector(-.1,.08,-.07),FVector(.07,.07,.04),0x58a769,Road);
  M->Web->MarkUsable(FeederLever.I,TEXT("ff:feeder"));M->Web->MarkUsable(FeederLamp.I,TEXT("ff:feeder"));
+ MakeFeederLook(Road); // FEEDER-V2-20261124: the isolation switch's enclosure (s47.look.FeederV2), the three boxes above its use boxes
  auto LabelPart=[&](const TCHAR* Name,const FString& Text,const FVector& At,float Yaw,float Size,int32 Parent)
  {
   const auto* P=M->Web->Node(Parent);if(!P||!P->Comp.IsValid())return;
@@ -904,8 +905,13 @@ void FS47FreeformWorld::Apply()
   if(const auto* N=Selector.W->Node(Selector.I))if(auto* C=N->Comp.Get())
    C->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(DoorYaw),Service>=3&&Service<=8?FMath::RadiansToDegrees(.65):0));
  }
- if(FeederLamp)FeederLamp.SetColor(S47Three::Hex(M&&M->Freeform&&M->Freeform->PowerFault()?0xc57d32:0x58a769));
- if(FeederLever)FeederLever.SetRotX(Feeder>=2&&Feeder<5?.55:0);
+ // FEEDER-V2-20261124: with the enclosure the old boxes are hidden use boxes at their made size. (SetRotX lays a run-time part's scale
+ // back to 1: that was the one-metre orange cube on the cabinet's corner. s47.look.FeederV2 0 has it as it was.)
+ if(!ApplyFeederLook())
+ {
+  if(FeederLamp)FeederLamp.SetColor(S47Three::Hex(M&&M->Freeform&&M->Freeform->PowerFault()?0xc57d32:0x58a769));
+  if(FeederLever)FeederLever.SetRotX(Feeder>=2&&Feeder<5?.55:0);
+ }
  const bool Road=M&&M->World&&(M->World->Area==TEXT("road")||M->World->Area==TEXT("diner"));
  if(Carry)Carry->Step(0,bActive?Payload:0,Item,Payload==1?ParcelShopPoint():Payload==3?TruckPoint():Dropped);
  for(auto Pair:TArray<TPair<FS47Obj,bool>>{{CargoSaro,!Road},{CargoRoad,Road}})if(Pair.Key)
@@ -1874,7 +1880,7 @@ double FS47FreeformWorld::GeneratorBurn() const
 bool FS47FreeformWorld::FeederUse()
 {
  if(!Near(InteractionPoint(TEXT("ff:feeder")),3.0))return true;
- if(!M->Freeform->PowerFault()){Change(TEXT("SARO feeder voltage and local fuse are normal."));return true;}
+ if(!M->Freeform->PowerFault()){Change(TEXT("SARO feeder voltage and local fuse are normal."));FeederPeek();return true;} // FEEDER-V2-20261124: the door stands open a moment on the steady meters
  if(Feeder<=1){Feeder=2;Change(TEXT("SERVICE BAY FEEDER: Low supply confirmed. Open the enclosed isolation switch."));}
  else if(Feeder==2){Feeder=3;Change(TEXT("SERVICE BAY FEEDER: Supply isolated. Replace the blown control fuse from your service stock."));}
  else if(Feeder==3){PullParts(TEXT("fuse"),1);if(!Consume(TEXT("fuse"))){Change(TEXT("No spare fuse in stock. The CALICHE STORE COUNTER sells a $5 feeder fuse on requisition, any hour, even with a balance standing. Unpack it at GARAGE RECEIVING, then come back here."));return true;}Feeder=4;Change(TEXT("SERVICE BAY FEEDER: Replacement fuse seated. Start the enclosed three-second test."));}
@@ -2018,6 +2024,7 @@ void FS47FreeformWorld::Step(double Dt)
  S47FabFactory::Step(M,bActive); // FAB-FACTORY2-20261120: F10 at once, and Caliche's FAB pieces when the town is first drawn
  SetFieldZone(true);StepServiceDoor(Dt);
  StepCharger(Dt); // D45-20261110
+ StepFeederLook(Dt); // FEEDER-V2-20261124: the enclosure's door, handle, needles and lamps follow the feeder as it stood after the last step
  const bool bFaultBefore=bTrackedPowerFault;
  TrackPowerFault(M->Freeform->PowerFault());
  // M7 (C): the transfer switch from OPS (week 3 on, FS47Openings "transfer"): a feeder fault as it starts throws the backup generator

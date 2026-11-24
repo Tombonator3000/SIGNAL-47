@@ -182,6 +182,10 @@ public:
  int32 ServiceStage() const { return Service; }
  int32 FeederStage() const { return Feeder; }
  bool FeederIsolated() const { return Feeder == 3 || Feeder == 4; }
+ bool FeederTesting() const { return Feeder == 4 && FeederSeconds > 0; } // the three-second test after the fuse
+ // FEEDER-V2-20261124 (S47FeederLook.h): the isolation switch's enclosure as it stands, read from its own parts. For -S47FeederShots.
+ struct FFeederLookSnapshot { bool bMade=false,bShown=false,bOldHidden=false; int32 OldParts=0; double DoorDeg=0,HandleDeg=0,VoltsDeg=0,AmpsDeg=0; float Red=0,Green=0,CageLumens=0,ArcLumens=0; };
+ FFeederLookSnapshot FeederLookSnapshot() const;
  void DiagnoseService();
  FString ServiceStatus() const;
  bool GeneratorRunning() const { return bGenerator && GeneratorSeconds > 0; }
@@ -356,6 +360,13 @@ private:
   int32 State=0,Wait=0,Parent=-1; // State: 0 not made yet, 1 made, 2 could not be made (the red box stays)
   bool bTraced=false,bShown=false;
  } AlarmLamp;
+ // FEEDER-V2-20261124 (S47FeederLook.h, S47FeederLook.cpp): the fused isolation switch's enclosure at the CALICHE FEEDER cabinet that takes
+ // the three feeder boxes' place with s47.look.FeederV2 1. The look only: FeederUse and the feeder's state are as they were.
+ TSharedPtr<struct FS47FeederRig> FeederRig;
+ void MakeFeederLook(int32 Road);
+ void StepFeederLook(double Dt);
+ bool ApplyFeederLook(); // true: the enclosure has the feeder's look (the old boxes are hidden in game and are not turned or coloured)
+ void FeederPeek();
  bool MakeAlarmLamp();
  bool StepAlarmLamp(double Dt,bool bLit); // true: the lamp shows the alarm (the red box and its light are put away)
  void ShowAlarmLamp(bool bOn);
