@@ -1532,7 +1532,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   // followed up keeps only its circle, ticked and pale, «followed up»; no wedge to drive along. The farm's circle comes below.
   if(Followed(B))
   {
-   if(B.bRing)
+   if(B.bRing&&!S47FieldMap::DoneCirclesOn()) // MAP-DONE-CIRCLES-20261124: with it on, drawn below with every done circle
    {
     S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Label=S.Label+TEXT(", followed up");Ring.Where=SlipWhere(B);Ring.Fade=.3f;Ring.bChecked=true;
     S47FieldMap::AddSlipCircle(View,Ring);
@@ -1549,7 +1549,25 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   {
    S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Label=S.Label;Ring.Where=SlipWhere(B);Ring.Fade=S.Fade; // GEAR-EDGE-20261124
    Ring.bChecked=Checked(B);
-   S47FieldMap::AddSlipCircle(View,Ring);
+   if(!Ring.bChecked||!S47FieldMap::DoneCirclesOn())S47FieldMap::AddSlipCircle(View,Ring); // MAP-DONE-CIRCLES-20261124: a done one below
+  }
+ }
+ // MAP-DONE-CIRCLES-20261124 (Tom, day 2: «there are still two red circles even though I have taken them?»; s47.map.DoneCircles): a
+ // slip's circle whose job is done (its place found, followed up, resolved, its source put right: Checked) is a thin grey ring with its
+ // label struck through from then to the next 08:00 (S47FieldMap::CircleState), live or not; the newest four. An older bearing (no
+ // time) has none.
+ if(S47FieldMap::DoneCirclesOn())
+ {
+  int32 Grey=0;
+  for(int32 I=Fixes.Num()-1;I>=0&&Grey<4;--I)
+  {
+   const FBearing& B=Fixes[I];
+   if(B.bCar||!B.bRing||B.Clock<0||!Checked(B))continue;
+   if(S47FieldMap::CircleState(true,FMath::Max(B.Clock,B.VisitAt),Now,B.Until)!=S47FieldMap::ECircleState::Grey)continue;
+   S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Where=SlipWhere(B);Ring.Fade=.3f;Ring.bChecked=true;
+   Ring.Label=FString::Printf(TEXT("Day %d slip"),B.Day)+TEXT(", ")+SlipClock(B.Clock);
+   if(Followed(B))Ring.Label+=TEXT(", followed up");
+   S47FieldMap::AddSlipCircle(View,Ring);++Grey;
   }
  }
  for(int32 A=0;A<Shown.Num();++A)for(int32 C=A+1;C<Shown.Num();++C)
@@ -2098,7 +2116,10 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   const bool bWas=S47FieldMap::SlipCircles(Before).Num()==1&&Before.Sectors.Num()==1&&!P.Fixes[0].bResolved;
   const bool bRes=P.ResolveAt(TEXT("mine"),Now)==0&&P.ResolveAt(TEXT("tank"),Now)==1&&P.ResolveAt(TEXT("tank"),Now+60)==0&&P.Fixes[0].bResolved&&!P.LiveSlipAt(TEXT("tank"),Now+60);
   FS47MapView After;P.FillMapAt(After,Now+60);
-  const bool bGone=S47FieldMap::SlipCircles(After).IsEmpty()&&After.Sectors.IsEmpty();
+  // MAP-DONE-CIRCLES-20261124: with s47.map.DoneCircles on, a thin grey ring, ticked, stays to the next 08:00, then nothing
+  const TArray<S47FieldMap::FSlipCircle> AfterRings=S47FieldMap::SlipCircles(After);
+  FS47MapView Morning;P.FillMapAt(Morning,S47FieldMap::NextMorning(Now+60));
+  const bool bGone=After.Sectors.IsEmpty()&&(S47FieldMap::DoneCirclesOn()?AfterRings.Num()==1&&AfterRings[0].bChecked&&S47FieldMap::SlipCircles(Morning).IsEmpty():AfterRings.IsEmpty());
   const TArray<TPair<FString,bool>> Rows=P.SlipRows(Now+60);const bool bTick=Rows.Num()==1&&Rows[0].Value;
   FBearing Back;const bool bSave=ReadFix(S47J::Read(S47J::Write(WriteFix(P.Fixes[0]))),Back)&&Back.bResolved&&ReadFix(S47J::Read(S47J::Write(WriteFix(B))),Back)&&!Back.bResolved;
   FBearing Car=B;Car.bCar=true;FBearing Note=B;Note.Why=NoteSide;
@@ -2109,7 +2130,8 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   // review: a slip first looked at after its noon resolves while its circle is on the sheet; one never looked at, gone off it, offers no photograph
   FS47Places Late(nullptr);FBearing L=B;L.Target=TEXT("mine");Late.Fixes.Add(L);
   const bool bLate=Late.SlipPlaces(B.Until+3600)==TArray<FString>{TEXT("mine")}&&Late.SlipPlaces(B.Until+86400.+60).IsEmpty()&&Late.ResolveAt(TEXT("mine"),B.Until+3600)==1&&Late.SlipPlaces(B.Until+86400.+60)==TArray<FString>{TEXT("mine")};
-  FS47MapView LateMap;Late.FillMapAt(LateMap,B.Until+3700);const bool bLateGone=S47FieldMap::SlipCircles(LateMap).IsEmpty();
+  FS47MapView LateMap;Late.FillMapAt(LateMap,B.Until+3700);const TArray<S47FieldMap::FSlipCircle> LateRings=S47FieldMap::SlipCircles(LateMap);
+  const bool bLateGone=S47FieldMap::DoneCirclesOn()?LateRings.Num()==1&&LateRings[0].bChecked:LateRings.IsEmpty();
   FS47Places Gone(nullptr);Gone.Fixes.Add(L);const bool bTooLate=Gone.ResolveAt(TEXT("mine"),B.Until+86400.+60)==0;
   bRule&=bLate&&bLateGone&&bTooLate;
   Check(bWas&&bRes&&bGone&&bTick&&bSave&&bRule&&bNoFind,TEXT("TOM-SLIPFINDS: a slip resolved at its place has no circle or wedge on the map and a ticked row, find taken or not; once, live only, never the mission's or a trace slip still waiting, kept over a save"));

@@ -1609,6 +1609,8 @@ static bool S47HapBurstCircle(double SaroX,double SaroZ,double X,double Z,int32 
 {
  Out=S47FieldMap::FSlipCircle();
  if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Now)||Now<At||Now>=FS47Happenings::BurstNoon(At))return false;
+ // MAP-DONE-CIRCLES-20261124 (s47.map.DoneCircles): its mark found, a grey ring (drawn by the sheet) to the 08:00 after the burst, then none
+ if(bDone&&S47FieldMap::DoneCirclesOn()&&S47FieldMap::CircleState(true,At,Now,FS47Happenings::BurstNoon(At))==S47FieldMap::ECircleState::Gone)return false;
  constexpr double BurstRingR=140.; // the narrowest slip's circle (FS47Places::RingFor): the place itself is known
  const FVector2D BurstTo(X,Z),BurstFrom(SaroX,SaroZ);
  const FVector2D BurstMid=BurstTo+(BurstFrom-BurstTo).GetSafeNormal()*FMath::Min(BurstRingR*.4,FVector2D::Distance(BurstFrom,BurstTo));
