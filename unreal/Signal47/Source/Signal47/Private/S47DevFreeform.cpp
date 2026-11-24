@@ -1168,6 +1168,10 @@ void FS47DevFreeform::StepCards()
    if(F->Clock()-CardsWait>=600){Say(FString::Printf(TEXT("recording would not start: %s"),*F->NextAction().Left(200)));Give(TEXT("the recording would not start"));}
    return;
   }
+  // RX-STUCK-20261124: while the big night has the array, START RECORDING keeps the night's take (FS47Happenings::BigTakeNow) and the
+  // card is not recording. A player presses it again for the card once the take is in; so does this (0.9.197 proof: the card sat at
+  // stage 1 until GAVE UP).
+  if(Card.Stage<=J::Pointed){Say(FString::Printf(TEXT("START RECORDING kept the big night's take, not %s; pressing again for the card"),*Card.Id));CardsWait=F->Clock();return;}
   Say(FString::Printf(TEXT("recording %s, discrepancy %d, phenomenon '%s'%s"),*Card.Id,Card.bAnomaly?1:0,*Card.Phenomenon,bCase?*FString::Printf(TEXT(", case %d test %d"),Card.CaseLine+1,Card.CaseTest):TEXT("")));
   CardsStage=3;CardsWait=F->Clock();CardsSaid=F->Clock();CardsOlder=0;return;
  }
@@ -1200,6 +1204,16 @@ void FS47DevFreeform::StepCards()
    Say(FString::Printf(TEXT("anomaly on tape: retained at the receiver %d, reference %d, next %s"),bKept?1:0,Card.bControl?1:0,*F->NextAction().Left(160)));
    if(!bKept){Give(*(FString(TEXT("RETAIN TAKE on the receiver's RECORD tab refused: "))+F->FeedbackText()));return;}
    CardsStage=26;CardsWait=F->Clock();return;
+  }
+  // RX-STUCK-20261124: a finished bearing slip (the big night's take, LOOP-WEEK1) holds the platen ahead of the card's chart
+  // (FS47FreeformSession::SheetIndex); a player takes it off at the printer as the task line says, and so does this. Before, the card's
+  // chart waited at 0.00 behind it every night after (0.9.197 proof: "next PRINTER: Collect the bearing slip", GAVE UP each card).
+  if(const auto& Sheets=F->ResultSheets();!Sheets.IsEmpty()&&FS47FreeformSession::IsBearingSlip(Sheets[0])&&F->SheetProgress()>=1)
+  {
+   const bool bOk=F->CollectChart();if(M->UI)M->UI->Close(true);
+   Say(FString::Printf(TEXT("bearing slip on the printer collected %d, next %s"),bOk?1:0,*F->NextAction().Left(160)));
+   if(!bOk){Give(TEXT("could not collect the bearing slip"));return;}
+   F->SelectJob(CardsJob);return;
   }
   if(Card.Stage!=J::Chart||F->PrinterProgress()<1)
   {
