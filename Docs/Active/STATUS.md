@@ -6,6 +6,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 13:07 (d200), versjon 0.9.200
+
+Toms valg kl. 11 ([DECISIONS](DECISIONS.md)). Tom hopper over denne og venter på d201. Ikke spilt av menneske.
+
+- **Mottakeren:** alle fire stegene er påkrevd (`s47.rx.FindOnReceiver 0`). Søket på TRACKING har tydelig lås med lyd og lampe (`s47.rx.TrackPeak`), og tuningen ser forskjellig ut for hvert kort (`s47.rx.TuneVariety`).
+- **Reparasjon av antenner (`s47.loop.QuickRepair`):** én linje sier feil, sted og del. Ett trykk ved skapet åpner den tegnede boksen, og fire klikk gjør jobben (`s47.loop.RepairSteps`). Test, tilbakemelding og kvittering går av seg selv. Klokka går, og Esc lagrer jobben.
+- **Lyd på antennene (`s47.array.Sound`):** summing ved sokkelene, drivlyd ved de to nærmeste som svinger, verktøylyder.
+- **Lommelykta (`s47.light.Flashlight`):** vanlig lommelykt fra start. Seksvolts håndlykt til $18 på bensinstasjonen, og batteripakke som bygges på benken.
+- **Bevis gir poeng og litt penger (`s47.econ.EvidenceStanding`):** merker etter bildekarakter, høyst ti per uke, og halv betaling. Uke 1 er beregnet til +$100 (skrivebord) og +$137 (med felt).
+- **Agendaen:** crawleren er lagets krabbe. Lysdronene er lagets øyne og ses også ute i landet, nærmere stedet fra 1947 uke for uke. Laget kommer tilbake natt 36, og natt 31–35 har mer cryptid-aktivitet.
+- **Prøver:** forprøve med selvtest OK (8 089 kontroller), F10 «Low lights (orbs)» 3/3 og «Roswell aliens» 8/8. Første kjede stoppet i regresjonen (trinn 46 gikk den gamle reparasjonen); trinnene holder nå den gamle flyten. Full gate PASS, pakke installert.
+- **Ikke prøvd:** 30-nattersprøven, lydnivåene, størrelsen på reparasjonsboksen, og dronen ute i landet på bilde.
+
 ## Installert 24. november kl. 11:44 (d199), versjon 0.9.199
 
 Toms valg 24. nov etter analysen og spillprøven på 0.9.198 ([DECISIONS](DECISIONS.md)). Alt er nytt som standard, og hver bryter gir det gamle på 0. Ikke spilt av menneske.
