@@ -218,6 +218,8 @@ public:
  static FVector ServiceDoorWay(){return FVector(7.6,0,1.6);}
  // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
  static int32 ClaimReward(const FPhotoClaim& Claim);
+ // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads): a source's base by the frame's quality, 3/4 of it (quality 0) to twice it (.25 or more). Pure.
+ static int32 SourceReward(int32 Base,double Quality);
  // Review (trinn 3): a print is secured when it is out of the camera (in the tank or further, or an instant print) and not fogged.
  // A claim's print secured is never swapped for one that is not (MaySwap); a fogged one gives way to any secured print of the same
  // claim (SecureClaims, from SyncFog: the claims changed). ShotCounts: whether OPS may register that print (RegisterPhotoClaim).

@@ -1200,8 +1200,10 @@ void FS47DevFreeform::StepCards()
   {
    // RX-ANOMALY-FLOW-20261113: retained on the receiver's RECORD tab with its 8-second reference first, then the reel deck
    if(M->UI)M->UI->Close(true);F->SelectJob(CardsJob);
+   // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides): the station has retained it by itself as it ended; RETAIN TAKE only if it still waits
+   const bool bByItself=!FS47FreeformSession::RetainWaits(Card)&&Card.bPrinted;
    const bool bKept=FS47FreeformSession::RetainWaits(Card)?F->RetainTake():Card.bPrinted;
-   Say(FString::Printf(TEXT("anomaly on tape: retained at the receiver %d, reference %d, next %s"),bKept?1:0,Card.bControl?1:0,*F->NextAction().Left(160)));
+   Say(FString::Printf(TEXT("anomaly on tape: retained %s %d, reference %d, next %s"),bByItself&&FS47FreeformSession::DeckDecides()?TEXT("by the station itself"):TEXT("at the receiver"),bKept?1:0,Card.bControl?1:0,*F->NextAction().Left(160)));
    if(!bKept){Give(*(FString(TEXT("RETAIN TAKE on the receiver's RECORD tab refused: "))+F->FeedbackText()));return;}
    CardsStage=26;CardsWait=F->Clock();return;
   }
@@ -1214,6 +1216,13 @@ void FS47DevFreeform::StepCards()
    Say(FString::Printf(TEXT("bearing slip on the printer collected %d, next %s"),bOk?1:0,*F->NextAction().Left(160)));
    if(!bOk){Give(TEXT("could not collect the bearing slip"));return;}
    F->SelectJob(CardsJob);return;
+  }
+  // LOOP-SIMPLE-20261124 (s47.loop.AutoFile): a routine take keeps its original by itself as it ends; no chart, OPS next
+  if(Card.Stage==J::Recorded&&!Card.bAnomaly&&Card.CaseTest<0&&Card.bPrinted)
+  {
+   if(M->UI)M->UI->Close(true);F->SelectJob(CardsJob);
+   Say(FString::Printf(TEXT("routine take kept by itself, no chart to collect, next %s"),*F->NextAction().Left(160)));
+   CardsStage=9;return;
   }
   if(Card.Stage!=J::Chart||F->PrinterProgress()<1)
   {

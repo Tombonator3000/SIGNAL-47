@@ -49,6 +49,7 @@
 #include "S47Outfit.h"
 #include "S47Places.h"
 #include "S47LoopLedger.h"
+#include "S47LoopWeek1.h" // LOOP-SIMPLE-20261124: the mid-week sheet's switch in the self test
 #include "S47Script.h"
 #include "S47Witness.h"
 #include "S47EventPlaces.h"
@@ -331,7 +332,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
   WorldClock=FMath::Clamp(SafeNum(Saved,TEXT("clock"),8*3600),0.,3153600000.);
   // Older saves have no review behind them: nothing is charged for weeks already played.
   ReviewWeek=FMath::Max(0,SafeInt(Saved,TEXT("reviewWeek"),-1));Carried=FMath::Clamp(SafeInt(Saved,TEXT("carried")),0,int32(ArrearsCap));StandbyTotal=FMath::Max(0,SafeInt(Saved,TEXT("standbyPaid")));
-  SideWeek=FMath::Max(0,SafeInt(Saved,TEXT("sideWeek")));SidePaid=FMath::Clamp(SafeInt(Saved,TEXT("sidePaid")),0,int32(SideCap));OddDay=FMath::Max(0,SafeInt(Saved,TEXT("oddDay")));OddPaid=FMath::Clamp(SafeInt(Saved,TEXT("oddPaid")),0,int32(OddCap));Repairs=FMath::Clamp(SafeInt(Saved,TEXT("repairs")),0,int32(RepairCap));TakenRep=FMath::Clamp(SafeInt(Saved,TEXT("takenRepairs")),0,Repairs);TakenRepWhat=TakenRep>0?S47J::Str(Saved,TEXT("takenRepairWhat")).Left(40):FString(); // T16-POWER-20261124
+  SideWeek=FMath::Max(0,SafeInt(Saved,TEXT("sideWeek")));SidePaid=FMath::Clamp(SafeInt(Saved,TEXT("sidePaid")),0,FMath::Max(int32(SideCap),int32(SideCapLead)));OddDay=FMath::Max(0,SafeInt(Saved,TEXT("oddDay")));OddPaid=FMath::Clamp(SafeInt(Saved,TEXT("oddPaid")),0,int32(OddCap));Repairs=FMath::Clamp(SafeInt(Saved,TEXT("repairs")),0,int32(RepairCap));TakenRep=FMath::Clamp(SafeInt(Saved,TEXT("takenRepairs")),0,Repairs);TakenRepWhat=TakenRep>0?S47J::Str(Saved,TEXT("takenRepairWhat")).Left(40):FString(); // T16-POWER-20261124
   WokenNight=FMath::Max(0,SafeInt(Saved,TEXT("wokenNight")));RousedNight=FMath::Max(0,SafeInt(Saved,TEXT("rousedNight")));FloorWokeNight=FMath::Max(0,SafeInt(Saved,TEXT("floorWokeNight"))); // FLOOR-SLEEP-20261117 (review): a Continue the same night is not woken for the floor twice
   if(!FMath::IsFinite(WorldClock)) {bActive=false;return;}
   DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600)/SecondsPerDay))+1);
@@ -1365,6 +1366,9 @@ void FS47FreeformSession::StepWork(double Dt)
 {
  FJob* J=Job();if(!J)return;
  if(J->Stage==EJobStage::New&&!ArrayJob.IsEmpty()&&ArrayJob!=J->Id)ReleaseForNewJob(); // D48-20261110: a job selected some other way (planned case test, OPS)
+ // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides): a take left waiting for RETAIN TAKE (an older save, or no power as it ended) is retained
+ // by the station once it can be
+ if(DeckDecides()&&RetainWaits(*J)&&DeckRetain())Changed(DeckNextLine());
  S47CaptureSound::FFrame CaptureInput;
  if(M&&M->Story){CaptureInput.Frequency=M->Story->Rx.Frequency;CaptureInput.Gain=M->Story->Rx.Gain;CaptureInput.Bandwidth=M->Story->Rx.Bandwidth;CaptureInput.Quality=M->Story->Rx.Quality(EffectiveProfile(*J))*ReceiverReception();}
  if(J->Stage==EJobStage::Integrating&&J->CaptureOriginal.Eligible()&&(!PointReady()||Settle<1||!M||!M->Story||!M->Story->Rx.Pass(EffectiveProfile(*J))))InterruptCapture(TEXT("Receiver lock interrupted; retained measurements use compatible reference sound."));
@@ -1466,7 +1470,10 @@ void FS47FreeformSession::StepWork(double Dt)
     // GAMEPLAY-LOOP-01 (Tom, 12 November): the unusual take has no chart to fetch. RX-ANOMALY-FLOW-20261113 (Tom 13 November): it is
     // retained on the receiver's RECORD tab, with its 8-second reference (RetainTake), before the reel deck. The instrument
     // discrepancies and routine work keep their chart.
-    if(PlainAnomaly(*J)){J->Stage=EJobStage::Recorded;Changed(TEXT("ANOMALY ON TAPE. RECEIVER (centre PC), RECORD tab: press RETAIN TAKE."),S47Feedback::TierOf(S47Feedback::EEvent::AnomalyOnTape));}
+    // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides): the station retains it by itself; the reel deck is the next step
+    if(PlainAnomaly(*J)){J->Stage=EJobStage::Recorded;Changed(DeckRetain()?FString(DeckNextLine()):FString(TEXT("ANOMALY ON TAPE. RECEIVER (centre PC), RECORD tab: press RETAIN TAKE.")),S47Feedback::TierOf(S47Feedback::EEvent::AnomalyOnTape));}
+    // LOOP-SIMPLE-20261124 (s47.loop.AutoFile): a routine take keeps its original by itself; no chart to fetch, OPS next
+    else if(AutoKeepRoutine(*J))Changed(TEXT("RECORDING COMPLETE. The original is kept in the notebook by itself; no chart to collect. NEXT: OPS (corner PC), DAILY WORK: register the routine result."),S47Feedback::TierOf(S47Feedback::EEvent::ChartQueued));
     else {J->Stage=EJobStage::Chart;Changed(TEXT("PRINTER: Recording complete; paper feed queued. Wait for the printer to finish, then collect the original chart."),S47Feedback::TierOf(S47Feedback::EEvent::ChartQueued));}
    }
   }
@@ -1596,11 +1603,11 @@ FString FS47FreeformSession::ReceiverNextAction() const
   // Critic 12 Nov: the extra-tick take keeps its original as it ends (RetainOriginal): its next place is the reel deck, not the printer.
   if(bCrossRunning&&CrossWaiting())return FString::Printf(TEXT("TRACKING (right PC), CALIBRATION / 5-POINT: click %s on the cross (AUTO SCAN does it slower)."),S47LoopDesk::PointName(CrossPoint)); // LOOP-DESK-20261120
   if((!PointReady()||Settle<1)&&bCrossRunning&&CrossByHand())return FString::Printf(TEXT("TRACKING (right PC): The array is slewing to %s on the cross; its level reads once the dishes settle."),S47LoopDesk::PointName(CrossPoint));
-  if((!PointReady()||Settle<1)&&bCrossRunning&&PlainAnomaly(*J))return TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; the take goes on, then RETAIN TAKE on the RECORD tab.");
-  if(!PointReady()||Settle<1)return bCrossRunning?TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; collect the original at the PRINTER when recording finishes."):TEXT("TRACKING (right PC): Restore array pointing to resume recording; valid seconds are retained.");
+  if((!PointReady()||Settle<1)&&bCrossRunning&&PlainAnomaly(*J))return DeckDecides()?TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; the take goes on, then the REEL DECK (wall table)."):TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; the take goes on, then RETAIN TAKE on the RECORD tab."); // LOOP-SIMPLE-20261124
+  if(!PointReady()||Settle<1)return bCrossRunning?(AutoFiles(*J)?TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; register the result at OPS when recording finishes."):TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; collect the original at the PRINTER when recording finishes.")):TEXT("TRACKING (right PC): Restore array pointing to resume recording; valid seconds are retained.");
  }
  // GAMEPLAY-LOOP-01: the unusual take says so for as long as it is written
- if(J->Stage==EJobStage::Integrating&&PlainAnomaly(*J))return AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. Let the take run to the end; then RETAIN TAKE on the RECORD tab."):TEXT("RECEIVER (centre PC): Recording. Let the take run to the end."); // Tom 15 Nov: nothing of the anomaly before the reveal
+ if(J->Stage==EJobStage::Integrating&&PlainAnomaly(*J))return AnomalyShow()>=EAnomalyShow::BlinkOn?(DeckDecides()?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. Let the take run to the end; then the REEL DECK (wall table)."):TEXT("RECEIVER (centre PC): ANOMALY DETECTED. Let the take run to the end; then RETAIN TAKE on the RECORD tab.")):TEXT("RECEIVER (centre PC): Recording. Let the take run to the end."); // Tom 15 Nov: nothing of the anomaly before the reveal
  // D45-20261110 (Tom: the task card flickered with the count): the line names the step, the receiver's own readout counts.
  if(J->Stage==EJobStage::Integrating&&DriftLive(*J)&&M&&M->Story)return DeskStatus(*J); // LOOP-DESK-20261120
  if(J->Stage==EJobStage::Integrating)return FString::Printf(TEXT("RECEIVER (centre PC): Recording at the receiver (%s/27 antennas). Keep the tuning, pointing and power valid until the take ends."),*S47RxLook::Num(double(AvailableDishCount())));
@@ -1729,7 +1736,7 @@ bool FS47FreeformSession::StartAcquisition()
  J->DeskHeld=J->DeskCounted=0;DeskWas=-1;bCrossAuto=false;CrossIdle=0; // LOOP-DESK-20261120: a take begins unmeasured; the cross by hand again
  if(bCrossRunning&&!CrossByHand())PointCross();
  else if(bCrossRunning)Settle=CrossSample=0;
- if(PlainAnomaly(*J)){DetectedJob=J->Id;Changed(TEXT("ANOMALY DETECTED. RECEIVER (centre PC): Recording. Let the take run to the end, then RETAIN TAKE on the RECORD tab."),S47Feedback::TierOf(S47Feedback::EEvent::AnomalyDetected));return true;}
+ if(PlainAnomaly(*J)){DetectedJob=J->Id;Changed(DeckDecides()?TEXT("ANOMALY DETECTED. RECEIVER (centre PC): Recording. Let the take run to the end, then the REEL DECK (wall table)."):TEXT("ANOMALY DETECTED. RECEIVER (centre PC): Recording. Let the take run to the end, then RETAIN TAKE on the RECORD tab."),S47Feedback::TierOf(S47Feedback::EEvent::AnomalyDetected));return true;}
  if(bCrossRunning&&CrossByHand()){Changed(TEXT("RECEIVER (centre PC): Recording started. TRACKING (right PC), CALIBRATION / 5-POINT: click NORTH to slew the array onto the first point of the cross."),S47Feedback::TierOf(S47Feedback::EEvent::RecordingStarted));return true;} // LOOP-DESK-20261120
  Changed(TEXT("RECEIVER (centre PC): Recording started. Keep tuning, pointing and power valid until the take ends."),S47Feedback::TierOf(S47Feedback::EEvent::RecordingStarted));return true; // D45-20261110: the end of the take says what comes next
 }
@@ -1912,6 +1919,27 @@ bool FS47FreeformSession::RetainTake()
  const TCHAR* Deck=RepeatReview()?TEXT("NEXT: REEL DECK (wall table). Cue to the extra ticks and play them, then MARK and RETAIN."):nullptr;
  if(!J->bControl&&StartControl())Feedback=Deck?FString(TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. "))+Deck:FString(TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."));
  else {Feedback=Deck?FString(J->bControl?TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. "):TEXT("ORIGINAL RETAINED. "))+Deck:FString(J->bControl?TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."):TEXT("ORIGINAL RETAINED. NEXT: REEL DECK (wall table), play the take, mark the extra ticks, press RETAIN."));Changed(Feedback);}
+ return true;
+}
+bool FS47FreeformSession::DeckRetain()
+{
+ FJob* J=Job();
+ if(!DeckDecides()||!J||!RetainWaits(*J)||!M||!M->Story||!HasPower())return false;
+ const FString Was=Feedback;
+ bHushChanged=true;const bool bOk=RetainTake()&&J->bPrinted;bHushChanged=false;
+ if(!bOk)Feedback=Was;
+ UE_LOG(LogTemp,Display,TEXT("S47: deck decides: %s retained by the station itself %d (reference %d)"),*J->Id,bOk?1:0,J->bControl?1:0);
+ return bOk;
+}
+bool FS47FreeformSession::AutoKeepRoutine(FJob& J)
+{
+ if(!AutoFiles(J)||Specialized(J.Phenomenon)||!M||!M->Story)return false;
+ const EJobStage Was=J.Stage;J.Stage=EJobStage::Recorded;
+ RetainOriginal(J);
+ if(!J.bPrinted){J.Stage=Was;return false;}
+ // CHAIN-5B-20261109: the array's line of tonight, once a night, that came under the chart
+ if(Happenings){const FString Said=Happenings->WordOfTonight(TEXT("printer"));if(!Said.IsEmpty()&&M->UI)M->UI->Toast(Said,8);}
+ UE_LOG(LogTemp,Display,TEXT("S47: auto file: routine take %s kept by itself, no chart"),*J.Id);
  return true;
 }
 bool FS47FreeformSession::ConfirmOnTape(FJob& J)
@@ -2408,7 +2436,7 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  // The OPS computer has accepted an actual result; opening its screen alone is silent.
  // The whole modem recording: nothing in the panel transition cuts it short.
  if(M&&M->Audio)M->Audio->PcTransferAtOps(M->Web,27.);
- FString PayWhy;
+ FString PayWhy;bool bAutoFiled=false;
  FString RoutineSlip; // PT160-LOOPS-20261121 (playtest d160: a card's pay was a sentence, never a slip): a routine card's pay, stamped
  if(!J->bAnomaly)
  {
@@ -2425,6 +2453,8 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
    if(bSlip)RoutineSlip=CloseSlip(TEXT("ROUTINE RESULT ")+J->Id,FString(),false);
   }
   J->Stage=EJobStage::Filed;
+  // LOOP-SIMPLE-20261124 (s47.loop.AutoFile): the binder has it filed, stamped now, with no walk to it
+  if(AutoFiles(*J)&&!BinderFiled.Contains(J->Id)){FBinderStamp Stamp;Stamp.Day=DayNumber;Stamp.Clock=FMath::Fmod(FMath::Max(0.,WorldClock),86400.);BinderFiled.Add(J->Id,Stamp);bAutoFiled=true;}
  }
  if(J->CaseTest>=0&&!J->bCaseRecorded){RecordCaseResult(*J);ClearCompletedSelection();return true;}
  // LOOP-1-20261109: a discrepancy points out even with no branch mended. LOOP-SLIP-IN-PACKET-20261113 (→ M3): a discrepancy's bearing is
@@ -2444,8 +2474,8 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
  if(WasTutorial&&!InTutorial())return true;
  const TCHAR* const Last=bBearingInPacket?TEXT(" Its last page is an off-beam bearing."):TEXT("");
  Feedback=bOpened||bClockOpened?FString::Printf(TEXT("CASE OPENED: %s (OPS / CASE BOARD). Registered: the packet is printing%s Collect it and file its originals in the binder."),FS47FreeformCases::Def(bClockOpened?1:0).Title,bBearingInPacket?TEXT("; its last page is an off-beam bearing."):TEXT("."))
-  :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):!RoutineSlip.IsEmpty()?FString::Printf(TEXT("Routine result registered; the pay is on the slip. The original remains in EARLIER WORK and the notebook.%s"),*DeskLine)
-  :FString::Printf(TEXT("Routine result registered. $%d credited%s; the original remains in EARLIER WORK and the notebook.%s"),LastPay,*PayWhy,*DeskLine);Changed(Feedback);return true;
+  :J->Stage==EJobStage::Registered?FString::Printf(TEXT("Registered. Packet feed queued; wait for the printer to finish, collect the labelled packet, then file its originals in the binder.%s"),Last):AlreadyPaid?FString(TEXT("Reference check registered. Original retained; no additional payment is due.")):!RoutineSlip.IsEmpty()?FString::Printf(TEXT("Routine result registered; the pay is on the slip. %s%s"),bAutoFiled?TEXT("It is filed in the binder by itself."):TEXT("The original remains in EARLIER WORK and the notebook."),*DeskLine)
+  :FString::Printf(TEXT("Routine result registered. $%d credited%s; %s%s"),LastPay,*PayWhy,bAutoFiled?TEXT("it is filed in the binder by itself."):TEXT("the original remains in EARLIER WORK and the notebook."),*DeskLine);Changed(Feedback);return true;
 }
 bool FS47FreeformSession::NearBinder() const
 {
@@ -2714,7 +2744,7 @@ void FS47FreeformSession::Changed(const FString& Text,S47Feedback::ETier Tier)
  using ETier=S47Feedback::ETier;
  if(!M)return;
  M->RequestAutosave();
- if(Text.IsEmpty())return;
+ if(Text.IsEmpty()||bHushChanged)return; // LOOP-SIMPLE-20261124: DeckRetain's caller says the line
  if(Tier==ETier::Milestone)
  {
   // "FIRST SHIFT COMPLETE / Your normal observation..." is the card's lines, split at " / "
@@ -3018,7 +3048,7 @@ void FS47FreeformSession::OpenOperations()
    else if(!J->bPaid)D.Add(T::Value(TEXT("PAYS NOW"),FString::Printf(TEXT("$%d%s%s"),JobPay(*J),J->bDocked?TEXT(" / HALF RATE"):DayNumber-J->Day>1?TEXT(" / LATE"):TEXT(""),
     RulesLive()&&!TrainingCard(*J)&&!CleanBonusFor(*J)?TEXT(" / FIX BY ASSIST / NO CLEAN BONUS"):RulesLive()&&!TrainingCard(*J)&&J->Stage<EJobStage::Recorded?*FString::Printf(TEXT(" / +$%d IF THE RECORDING READS"),CleanBonus):TEXT("")))); // LOOP-CAREFUL-PAYS-20261113
    // M7: what the evening's cards have taken (time is the second currency)
-   if(RulesLive())D.Add(T::Value(TEXT("TONIGHT"),FString::Printf(TEXT("%d CARDS FILED / FIELD ALLOWANCE LEFT THIS WEEK $%d OF $%d (PHOTOS, RECORDS AND TIPS PAY FROM IT)"),CardsTonight(),SideLeftThisWeek(),int32(SideCap))));
+   if(RulesLive())D.Add(T::Value(TEXT("TONIGHT"),FString::Printf(TEXT("%d CARDS FILED / FIELD ALLOWANCE LEFT THIS WEEK $%d OF $%d (PHOTOS, RECORDS AND TIPS PAY FROM IT)"),CardsTonight(),SideLeftThisWeek(),SideCapNow())));
    D.Add(T::Small(TEXT("NEXT STEP")));D.Add(T::Banner(TAttribute<FString>::CreateLambda([this]{return Objective().ToUpper();}),true));
   }
   else D.Add(T::Small(TEXT("NO JOB SELECTED")));
@@ -5011,6 +5041,32 @@ static TAutoConsoleVariable<int32> CVarCaseTestsUnpaid(TEXT("s47.econ.CaseTestsU
 static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),1,TEXT("LOOP-CASH-20261123: 1 (default, Tom 24 Nov: week one inside $0-150): the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0: $25 (then $40, $55, $70, ECON-TUNE21 as approved 21 Nov). Only with s47.econ.Tune21 1."));
 bool FS47FreeformSession::CaseTestsUnpaid(){return CVarCaseTestsUnpaid.GetValueOnAnyThread()!=0;}
 int32 FS47FreeformSession::UpkeepFirst(){return CVarFirstSheet40.GetValueOnAnyThread()!=0?40:25;}
+// LOOP-SIMPLE-20261124 (Tom 24 Nov: the loop is too advanced; ANALYSE-SPILLET-20261124 section 7, proposals 1, 2, 3 and 5). Each 0 = old.
+static TAutoConsoleVariable<int32> CVarEvidenceLeads(TEXT("s47.econ.EvidenceLeads"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): field evidence leads the income: the field allowance is $120 a week, a photograph at a field source pays by its quality, a card's base is $1 less ($3 on its day). 0 = old ($60 allowance, flat source photographs, $4 base)."));
+static TAutoConsoleVariable<int32> CVarDeckDecides(TEXT("s47.loop.DeckDecides"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): the reel deck decides odd or not; an odd take is kept with its 8 s reference by itself as it ends (no RETAIN TAKE on the receiver), and MARK IN/OUT + RETAIN at the deck registers it and prints the packet with the bearing. 0 = old (RETAIN TAKE on the receiver's RECORD tab first)."));
+static TAutoConsoleVariable<int32> CVarAutoFile(TEXT("s47.loop.AutoFile"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): a routine card keeps its original by itself (no chart to collect at the printer) and is stamped filed in the binder when OPS registers it. Anomaly packets still come off the printer. 0 = old."));
+static TAutoConsoleVariable<int32> CVarOneLineBill(TEXT("s47.econ.OneLineBill"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): the weekly sheet shows one upkeep line plus repairs, and there is no mid-week sheet; the sums charged are the same. 0 = old (the detailed lines and the day-5 sheet)."));
+bool FS47FreeformSession::EvidenceLeads(){return CVarEvidenceLeads.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::DeckDecides(){return CVarDeckDecides.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::AutoFile(){return CVarAutoFile.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::OneLineBill(){return CVarOneLineBill.GetValueOnAnyThread()!=0;}
+FS47FreeformSession::FSwitchScope::FSwitchScope(const TCHAR* Name,int32 Value)
+{
+ Cv=IConsoleManager::Get().FindConsoleVariable(Name);
+ if(Cv){Was=Cv->GetInt();Cv->Set(Value,ECVF_SetByCode);}
+}
+FS47FreeformSession::FSwitchScope::~FSwitchScope(){if(Cv)Cv->Set(Was,ECVF_SetByCode);}
+void FS47FreeformSession::JourneyLadder()
+{
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47LoopSimple")))return;
+ static const TCHAR* const Names[]={TEXT("s47.loop.DeckDecides"),TEXT("s47.loop.AutoFile")};
+ for(const TCHAR* Name:Names)if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(Name))Cv->Set(0,ECVF_SetByCode);
+ UE_LOG(LogTemp,Display,TEXT("S47: journey test on the old ladder (s47.loop.DeckDecides 0, s47.loop.AutoFile 0; -S47LoopSimple keeps them on)"));
+}
+bool FS47FreeformSession::AutoFiles(const FJob& J)const
+{
+ return AutoFile()&&!J.bAnomaly&&J.CaseTest<0&&!TrainingCard(J)&&!InTutorial();
+}
 int32 FS47FreeformSession::JobPay(const FJob& J)const
 {
  if(!RulesLive()||TrainingCard(J))return 20;
@@ -5064,7 +5120,7 @@ void FS47FreeformSession::DeskWork(const FJob& J)
 }
 int32 FS47FreeformSession::SideLeftThisWeek()const
 {
- const int32 Week=(DayNumber-1)/7+1;return SideWeek==Week?FMath::Max(0,SideCap-SidePaid):SideCap;
+ const int32 Week=(DayNumber-1)/7+1;return SideWeek==Week?FMath::Max(0,SideCapNow()-SidePaid):SideCapNow();
 }
 int32 FS47FreeformSession::EarnSide(int32 Amount,const TCHAR* Kind)
 {
@@ -5072,8 +5128,8 @@ int32 FS47FreeformSession::EarnSide(int32 Amount,const TCHAR* Kind)
  if(!RulesLive()){Earn(Amount);return Amount;}
  const int32 Week=(DayNumber-1)/7+1;
  if(SideWeek!=Week){SideWeek=Week;SidePaid=0;}
- const int32 Pay=FMath::Min(Amount,SideCap-SidePaid);
- UE_LOG(LogTemp,Display,TEXT("S47: side money %s: $%d offered, $%d paid, $%d of $%d this week"),Kind?Kind:TEXT("?"),Amount,FMath::Max(0,Pay),SidePaid+FMath::Max(0,Pay),int32(SideCap));
+ const int32 Pay=FMath::Min(Amount,SideCapNow()-SidePaid);
+ UE_LOG(LogTemp,Display,TEXT("S47: side money %s: $%d offered, $%d paid, $%d of $%d this week"),Kind?Kind:TEXT("?"),Amount,FMath::Max(0,Pay),SidePaid+FMath::Max(0,Pay),SideCapNow());
  if(Pay<=0)return 0;
  // LOOP-R2A-20261116: field money is counted as such (Dr. Ward's replies apart), and says what is left of the week's allowance
  SidePaid+=Pay;PayAs=Kind&&FCString::Strcmp(Kind,TEXT("sample to Dr. Ward"))==0?EPayAs::Ward:EPayAs::Field;Earn(Pay);PayAs=EPayAs::Desk;
@@ -5127,6 +5183,11 @@ FString FS47FreeformSession::UpkeepLine(int32 Week)
 {
  if(!Tune21())return FString();
  return FString::Printf(TEXT("\nSTATION UPKEEP, WEEK %d: $%d (rises $15 a week, at most $70)"),Week,UpkeepRamp(Week));
+}
+FString FS47FreeformSession::OneLineSheet(int32 Week,int32 Upkeep,const FString& RepairLines,int32 Charges,int32 Before,int32 Paid,int32 CarriedOn,int32 Forgiven)
+{
+ return FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nSTATION UPKEEP: POWER, FUEL, TRUCK, FILM AND TAPE $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF."),
+  Week,FMath::Max(0,Upkeep),*RepairLines,Charges,Before,Paid,CarriedOn,*ForgivenLine(Forgiven));
 }
 FString FS47FreeformSession::ForgivenLine(int32 Forgiven)
 {
@@ -5197,11 +5258,13 @@ void FS47FreeformSession::StepWeeklyReview()
   const int32 TakenPart=FMath::Min(TakenRep,X.Repairs);const FString TakenWhat=TakenRepWhat; // T16-POWER-20261124
   Repairs=0;TakenRep=0;TakenRepWhat.Empty();
   FString Running=FString::Printf(TEXT("\nTRUCK: TIRES, OIL AND WEAR, %.0f KM $%d\nFILM AND DARKROOM CHEMICALS, %d %s $%d"),X.Km,X.Wear,X.Prints,X.Prints==1?TEXT("PRINT"):TEXT("PRINTS"),X.Film);
-  Running+=FString::Printf(TEXT("\nFIELD ALLOWANCE FROM THE UNIVERSITY, FIXED AT $%d A WEEK, NOT A DOLLAR MORE. RECEIVED $%d THIS WEEK"),int32(SideCap),SideWeek==ReviewWeek?SidePaid:0); // CHAIN-5-20261109
+  Running+=FString::Printf(TEXT("\nFIELD ALLOWANCE FROM THE UNIVERSITY, FIXED AT $%d A WEEK, NOT A DOLLAR MORE. RECEIVED $%d THIS WEEK"),SideCapNow(),SideWeek==ReviewWeek?SidePaid:0); // CHAIN-5-20261109
   if(X.Tapes>0)Running+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),X.Tapes,X.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),X.Tape);
   Running+=S47TakenBill::SheetLines(X.Repairs,TakenPart,TakenWhat); // T16-POWER-20261124: the lost hours' own line, the field's as before
   if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. TUNE BEFORE YOU RECORD."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
-  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d%s\nFUEL AND STORES ACCOUNT $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount())-UpkeepRamp(ReviewWeek),*UpkeepLine(ReviewWeek),ReviewFuel,*Running,Bill-Before,Tune21()&&ReviewWeek==1?*FString::Printf(TEXT("\nTHE STATION'S UPKEEP IS A LINE OF ITS OWN FROM THIS SHEET: IT STARTS AT $%d AND RISES $15 A WEEK, AT MOST $70, WHATEVER THE ARRAY DOES."),UpkeepRampFor(1,true)):TEXT(""),Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
+  // LOOP-SIMPLE-20261124 (s47.econ.OneLineBill): one upkeep line and the repairs; the same total, carry and payment as the old sheet
+  if(OneLineBill())RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),OneLineSheet(ReviewWeek,Bill-Before-X.Repairs,S47TakenBill::SheetLines(X.Repairs,TakenPart,TakenWhat),Bill-Before,Before,Paid,Carried,Forgiven)+(Predecessor?Predecessor->ReviewLine():FString()));
+  else RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d%s\nFUEL AND STORES ACCOUNT $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount())-UpkeepRamp(ReviewWeek),*UpkeepLine(ReviewWeek),ReviewFuel,*Running,Bill-Before,Tune21()&&ReviewWeek==1?*FString::Printf(TEXT("\nTHE STATION'S UPKEEP IS A LINE OF ITS OWN FROM THIS SHEET: IT STARTS AT $%d AND RISES $15 A WEEK, AT MOST $70, WHATEVER THE ARRAY DOES."),UpkeepRampFor(1,true)):TEXT(""),Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
   // The statement comes by post as well (FS47Mail): the same figures, on paper.
   if(Mail)Mail->PostWeekStatement(ReviewWeek);
   // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp.
@@ -6773,7 +6836,7 @@ FString FS47FreeformSession::JobNextAction(const FJob& JobValue)const
  {
   case EJobStage::New:return FS47Observing::Runs().IsValidIndex(J->Source)?FString(TEXT("TRACKING (right PC): POINT THE ARRAY AT "))+FString(FS47Observing::Runs()[J->Source].Source).ToUpper():FString(TEXT("TRACKING (right PC): POINT THE ARRAY AT THE SELECTED SOURCE"));
   case EJobStage::Pointed:if(&JobValue!=CurrentJob())return TEXT("TRACKING (right PC): FOLLOW THIS JOB AND VERIFY ITS ACTUAL POINTING BEFORE RECORDING");return PointReady()&&Settle>=1?(ReceiverReady()&&AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD TAB: PRESS START RECORDING"):!SkyAcquired()?TEXT("RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"):TEXT("RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")):SlewLine(PointReady(),ArrayErrorDeg());
-  case EJobStage::Integrating:return PlainAnomaly(*J)?(AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN RETAIN IT ON RECORD"):TEXT("RECEIVER (centre PC): RECORDING. LET THE TAKE RUN TO THE END")):TEXT("RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"); // the printer stays on the card (critic round 5)
+  case EJobStage::Integrating:return PlainAnomaly(*J)?(AnomalyShow()>=EAnomalyShow::BlinkOn?(DeckDecides()?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN THE REEL DECK"):TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN RETAIN IT ON RECORD")):TEXT("RECEIVER (centre PC): RECORDING. LET THE TAKE RUN TO THE END")):AutoFiles(*J)?TEXT("RECEIVER (centre PC): KEEP TUNING; THEN REGISTER IT AT OPS"):TEXT("RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"); // LOOP-SIMPLE-20261124 // the printer stays on the card (critic round 5)
   case EJobStage::Chart:
    // GAMEPLAY-LOOP-01 (Tom, 12 November): ANOMALY DETECTED, record, reel deck, OPS, printer, binder. An extra-tick take has no chart
    // to fetch (an older save's waits here until OPS keeps it).
@@ -8360,6 +8423,9 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Hours.Stop();Reread.Stop();
  }
  {
+  // LOOP-SIMPLE-20261124: this block measures the old numbers and the old sheet (s47.econ.EvidenceLeads and s47.econ.OneLineBill at 0);
+  // the new ones are measured in the LOOP-SIMPLE block after it
+  const FSwitchScope OldLead(TEXT("s47.econ.EvidenceLeads"),0),OldBill(TEXT("s47.econ.OneLineBill"),0);
   const bool bT=Tune21();
   Check(bT?PayAfterDays(0)==4&&PayAfterDays(1)==4&&PayAfterDays(2)==3&&PayAfterDays(3)==2&&PayAfterDays(4)==1&&PayAfterDays(30)==1
    :PayAfterDays(0)==8&&PayAfterDays(1)==8&&PayAfterDays(2)==6&&PayAfterDays(3)==4&&PayAfterDays(4)==2&&PayAfterDays(30)==2,TEXT("ECON-R3/TUNE21: a card's base pays in full ($4, $8 with s47.econ.Tune21 0) on its day and the next, then less, and never nothing"));
@@ -8474,12 +8540,12 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   {
    // M7: side money is capped by the week, and the cap comes back the next week.
    FS47FreeformSession Side(nullptr);Side.Begin(nullptr);Side.TestLiveRules();const int32 Was=Side.Budget();
-   const int32 A=Side.EarnSide(20,TEXT("test")),B=Side.EarnSide(SideCap,TEXT("test")),C2=Side.EarnSide(5,TEXT("test")); // ECON-R3: B offers more than is left, so it takes the rest of the $60
-   Check(A==20&&B==SideCap-20&&C2==0&&Side.Budget()==Was+SideCap&&Side.SideLeftThisWeek()==0,*FString::Printf(TEXT("M7: field-work money is capped at $%d a week (paid %d, %d, %d)"),int32(SideCap),A,B,C2));
+   const int32 A=Side.EarnSide(20,TEXT("test")),B=Side.EarnSide(SideCapNow(),TEXT("test")),C2=Side.EarnSide(5,TEXT("test")); // ECON-R3: B offers more than is left, so it takes the rest of the $60
+   Check(A==20&&B==SideCapNow()-20&&C2==0&&Side.Budget()==Was+SideCapNow()&&Side.SideLeftThisWeek()==0,*FString::Printf(TEXT("M7: field-work money is capped at $%d a week (paid %d, %d, %d)"),SideCapNow(),A,B,C2));
    FS47FreeformSession SideAgain(nullptr);SideAgain.Begin(S47J::Read(S47J::Write(Side.Save())));SideAgain.TestLiveRules();
    Check(SideAgain.SideLeftThisWeek()==0&&SideAgain.EarnSide(10,TEXT("test"))==0,TEXT("M7: the week's side money survives a Continue"));
-   SideAgain.TestAdvance(7*86400);Check(SideAgain.SideLeftThisWeek()==SideCap&&SideAgain.EarnSide(10,TEXT("test"))==10,TEXT("M7: a new week, a new cap"));
-   Check(SideCap>=7*PayAfterDays(0)&&SideCap<7*3*(PayAfterDays(0)+OnTimeBonus+CleanBonus),TEXT("ECON-R3: a week's field allowance is at least a base card a night, and under a week of three good cards (the desk stays the floor)"));
+   SideAgain.TestAdvance(7*86400);Check(SideAgain.SideLeftThisWeek()==SideCapNow()&&SideAgain.EarnSide(10,TEXT("test"))==10,TEXT("M7: a new week, a new cap"));
+   Check(SideCapNow()>=7*PayAfterDays(0)&&SideCapNow()<7*3*(PayAfterDays(0)+OnTimeBonus+CleanBonus),TEXT("ECON-R3: a week's field allowance is at least a base card a night, and under a week of three good cards (the desk stays the floor)"));
    {
     // CRIT6-20261109: the pickup's reward, the geiger jar and the stuck rig go through the cap too (FS47Happenings): two jars after it is used, nothing.
     const int32 Before=Side.Budget();const int32 Jar1=Side.EarnSide(10,TEXT("geiger jar")),Jar2=Side.EarnSide(10,TEXT("geiger jar")),Reward=Side.EarnSide(20,TEXT("pickup reward")),Rig=Side.EarnSide(15,TEXT("stuck rig"));
@@ -8546,7 +8612,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Fees.Work[0].Stage=EJobStage::Filed;Fees.Work[0].CaseTest=-1;Fees.Work[0].Day=1;Fees.Work[0].RecordingSoundVersion=2;Fees.Work[0].RecordingQuality=.1;
   Fees.Cash=200;const int32 FeeStart=Fees.Budget();Fees.TestAdvance(7*86400);Fees.StepWeeklyReview();
   Check(Fees.Budget()==FeeStart-ReviewPowerFor(1,Fees.AvailableDishCount())-ReviewFuel-PoorRecordFee&&Fees.FindingText(TEXT("week-review-1")).Contains(TEXT("RE-CHECK")),TEXT("Time: Ward charges for a recording nobody can read, on the sheet, and not much"));
-  Check(WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<=(Tune21()?260:170)&&WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<7*3*(PayAfterDays(0)+OnTimeBonus+CleanBonus)+(Tune21()?int32(SideCap):0),TEXT("ECON-R3/TUNE21: the worst week (week four, every antenna out, every cost at its cap) costs at most $260 ($170 old), under a week of three good cards plus the field allowance ($189 alone, old)"));
+  Check(WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<=(Tune21()?260:170)&&WearCap+FilmCap+FeeCap+TapeCap+RepairCap+ReviewPowerFor(4,0)+ReviewFuel<7*3*(PayAfterDays(0)+OnTimeBonus+CleanBonus)+(Tune21()?SideCapNow():0),TEXT("ECON-R3/TUNE21: the worst week (week four, every antenna out, every cost at its cap) costs at most $260 ($170 old), under a week of three good cards plus the field allowance ($189 alone, old)"));
   Check(ReviewPowerFor(1,0)<ReviewPowerFor(2,0)&&ReviewPowerFor(3,0)<ReviewPowerFor(4,0)&&ReviewPowerFor(1,0)==64+UpkeepRamp(1)&&ReviewPowerFor(4,0)==91+UpkeepRamp(4),TEXT("ECON-R3/TUNE21: the fault tariff goes up with the weeks, $64 to $91 with every antenna out, $89 to $161 with the rising upkeep"));
   Check(ReviewPowerFor(1,12)-ReviewPowerFor(1,16)==8&&2*25<=6*(ReviewPowerFor(2,12)-ReviewPowerFor(2,16))&&2*25>=4*(ReviewPowerFor(4,12)-ReviewPowerFor(4,16)),TEXT("ECON-R3: the east branch (two $25 relays, four antennas back) saves $8 to $12 a week: it pays for itself in four to six weeks"));
   Check(ReviewPowerFor(1,12)==40+UpkeepRamp(1)&&ReviewPowerFor(1,13)<ReviewPowerFor(1,12)&&ReviewPowerFor(4,26)<ReviewPowerFor(4,25)&&ReviewPowerFor(4,27)==ReviewPowerBase+UpkeepRamp(4),TEXT("CHAIN-5-20261109: every repaired antenna makes the sheet cheaper, a full array costs the base only"));
@@ -8571,6 +8637,117 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Check(GoneAgain.Work.Last().bDocked&&GoneAgain.CaseFile().Get(FS47FreeformCases::LostLine)->bOpen,TEXT("Taken: all of that survives a Continue"));
   Check(GoneAgain.ConcludeCase(FS47FreeformCases::LostLine,1)&&GoneAgain.CaseFile().HasAccess(TEXT("access.lostHours")),TEXT("Taken: an assessment can be filed, and opens what follows"));
   Gone.Stop();GoneAgain.Stop();
+ }
+ { // LOOP-SIMPLE-20261124 (Tom 24 Nov: the loop simpler, each change behind its switch, 0 = old): the four switches' own checks
+  using FCv=FSwitchScope;
+  { // s47.econ.EvidenceLeads: the card a dollar less, the allowance $120, a source's photograph by its quality
+   bool bBase=false,bCap=false,bPhoto=false;int32 Low=-1,High=-1,Flat=-1;
+   {
+    const FCv On(TEXT("s47.econ.EvidenceLeads"),1);
+    bBase=!Tune21()||(PayAfterDays(0)==3&&PayAfterDays(1)==3&&PayAfterDays(2)==2&&PayAfterDays(3)==1&&PayAfterDays(30)==1);
+    FS47FreeformSession L(nullptr);L.Begin(nullptr);L.TestLiveRules();
+    const int32 A=L.EarnSide(SideCapLead-20,TEXT("test")),B=L.EarnSide(50,TEXT("test"));
+    bCap=SideCapNow()==SideCapLead&&A==SideCapLead-20&&B==20&&L.SideLeftThisWeek()==0;
+    FS47FreeformDirector::FPhotoClaim C;C.Id=TEXT("strange.pale.n3");C.SourceId=TEXT("src.n3.1");
+    C.Quality=.02;Low=FS47FreeformDirector::ClaimReward(C);C.Quality=.3;High=FS47FreeformDirector::ClaimReward(C);
+    FS47FreeformDirector::FPhotoClaim P;P.Id=TEXT("strange.place.n9.saucer_rock");P.SourceId=TEXT("src.n9.1");P.Quality=.5;
+    bPhoto=High==2*FS47FreeformDirector::StrangeBase(TEXT("pale"))&&Low<High&&Low>=FS47FreeformDirector::StrangeBase(TEXT("pale"))*3/4&&FS47FreeformDirector::ClaimReward(P)==FS47FreeformDirector::StrangeBase(TEXT("place"));
+    L.Stop();
+   }
+   {
+    const FCv Off(TEXT("s47.econ.EvidenceLeads"),0);
+    bBase&=!Tune21()||(PayAfterDays(0)==4&&PayAfterDays(2)==3);
+    FS47FreeformSession L(nullptr);L.Begin(nullptr);L.TestLiveRules();
+    bCap&=SideCapNow()==SideCap&&L.EarnSide(SideCapLead,TEXT("test"))==SideCap;
+    FS47FreeformDirector::FPhotoClaim C;C.Id=TEXT("strange.pale.n3");C.SourceId=TEXT("src.n3.1");C.Quality=.3;Flat=FS47FreeformDirector::ClaimReward(C);
+    bPhoto&=Flat==FS47FreeformDirector::StrangeBase(TEXT("pale"));
+    L.Stop();
+   }
+   Check(bBase,TEXT("LOOP-SIMPLE: with s47.econ.EvidenceLeads a card's base is $3 on its day and the next, then $2, then $1 ($4, $3 with 0)"));
+   Check(bCap,*FString::Printf(TEXT("LOOP-SIMPLE: the field allowance is $%d a week with s47.econ.EvidenceLeads, $%d with 0"),int32(SideCapLead),int32(SideCap)));
+   Check(bPhoto,*FString::Printf(TEXT("LOOP-SIMPLE: a photograph at a field source pays by its quality ($%d poor, $%d good; $%d flat with 0); a place's own stays flat"),Low,High,Flat));
+   // Week one, after its sheet, with 11 antennas in service as the 30-night proof had them (0.9.193: desk only, earned $246, $27 of it
+   // in three case tests, unpaid now). The desk-only player: the proof's cards a dollar less each (22 paid cards in week one, 21 after).
+   // The player who also goes out three nights: three cards fewer, two photographs at sources ($40 good, $27 fair), a logger tape ($6),
+   // a jar to Dr. Ward ($8), two firsts of their kind and one close work outside the allowance, and the field's costs on the sheet
+   // (truck wear at its cap, two prints, one cassette).
+   const FCv On(TEXT("s47.econ.EvidenceLeads"),1);
+   const int32 Cut=PayAfterDaysFor(0,true)-PayAfterDaysLead(0);
+   const int32 Earned[4]={246-27-22*Cut,195-21*Cut,205-21*Cut,195-21*Cut};
+   bool bDesk=true;int32 Net[4];
+   for(int32 W=0;W<4;++W){Net[W]=Earned[W]-(ReviewPowerFor(W+1,11,true)+ReviewFuel);bDesk&=Net[W]>=0;}
+   const int32 Card=PayAfterDaysLead(0)+OnTimeBonus+CleanBonus;
+   const int32 Photos=FS47FreeformDirector::SourceReward(20,.25)+FS47FreeformDirector::SourceReward(20,.12);
+   const int32 Allowance=FMath::Min(int32(SideCapLead),Photos+LoggerPay+8),Outside=2*FirstKindPay+CloseWorkPay,FieldCosts=WearCap+2*FilmPerPrint+TapePerTake;
+   const int32 FieldNet=Earned[0]-3*Card+Allowance+Outside-(ReviewPowerFor(1,11,true)+ReviewFuel+FieldCosts);
+   Check(Tune21()&&UpkeepFirst()==40&&bDesk&&Net[0]>=0&&Net[0]<=150&&FieldNet>=Net[0]+50,
+    *FString::Printf(TEXT("LOOP-SIMPLE: week one desk-only keeps $%d after its $%d sheet (weeks 2-4: $%d, $%d, $%d, never under nothing); out in the field too $%d (allowance $%d, outside it $%d, field costs $%d)"),
+     Net[0],ReviewPowerFor(1,11,true)+ReviewFuel,Net[1],Net[2],Net[3],FieldNet,Allowance,Outside,FieldCosts));
+  }
+  { // s47.loop.DeckDecides: the station retains the odd take itself; the reel deck is the next step named
+   FS47FreeformSession D(nullptr);D.Begin(nullptr);FJob& K=D.Work[0];K.bAnomaly=true;K.CaseTest=-1;K.Phenomenon.Empty();K.Stage=EJobStage::Recorded;K.bPrinted=false;K.bAudioReviewed=false;
+   bool bNoM=false,bWords=false;FString Waits,Kept;
+   {
+    const FCv On(TEXT("s47.loop.DeckDecides"),1);
+    bNoM=!D.DeckRetain()&&RetainWaits(K); // no world, no paper: the old step stands, never a silent skip
+    Waits=D.JobNextAction(K);K.bPrinted=true;Kept=D.JobNextAction(K);K.bPrinted=false;
+    bWords=FString(DeckNextLine()).Contains(TEXT("REEL DECK"))&&!FString(DeckNextLine()).Contains(TEXT("RECORD tab"))&&S47LoopLedger::PulsarControl().Contains(TEXT("kept by itself"))&&!S47LoopLedger::ReferenceControl().Contains(TEXT("RETAIN TAKE"));
+   }
+   {
+    const FCv Off(TEXT("s47.loop.DeckDecides"),0);
+    bWords&=S47LoopLedger::PulsarControl().Contains(TEXT("RETAIN TAKE on the RECORD tab"));
+    bNoM&=!D.DeckRetain();
+   }
+   Check(bNoM&&Waits.Contains(TEXT("RETAIN THE TAKE"))&&Kept.StartsWith(TEXT("REEL DECK")),*(TEXT("LOOP-SIMPLE: with s47.loop.DeckDecides a take the station could not keep still asks for RETAIN TAKE; once kept the task line names the reel deck: ")+Kept));
+   Check(bWords,TEXT("LOOP-SIMPLE: the card's words say the odd take is kept by itself with s47.loop.DeckDecides, and RETAIN TAKE on the RECORD tab with 0"));
+   D.Stop();
+  }
+  { // s47.loop.AutoFile: a routine card is stamped filed in the binder as OPS registers it; anomalies, case tests and the first shift's not
+   const auto Register=[](int32 On,bool& bStamped,FString& Said,bool& bWho)
+   {
+    const FCv Cv(TEXT("s47.loop.AutoFile"),On);
+    FS47FreeformSession R(nullptr);R.Begin(nullptr);R.Tutorial=0;R.TestLiveRules();R.AddDay(2);R.DayNumber=2;R.WorldClock=86400.+21*3600.;
+    const int32 Card=R.Work.IndexOfByPredicate([](const FJob& X){return X.Day==2&&X.Slot==1&&X.bGenerated&&X.CaseTest<0;});
+    bool bReg=false;bStamped=false;Said.Reset();bWho=false;
+    if(Card>=0)
+    {
+     FJob& Jb=R.Work[Card];Jb.bAnomaly=false;
+     FJob Odd=Jb;Odd.bAnomaly=true;FJob Test=Jb;Test.CaseTest=0;
+     bWho=R.AutoFiles(Jb)==(On!=0)&&!R.AutoFiles(Odd)&&!R.AutoFiles(Test);
+     Jb.Stage=EJobStage::Recorded;Jb.RecordingSoundVersion=2;Jb.RecordingQuality=.95;Jb.SkyBy=1;R.Selected=Card;
+     bReg=R.RegisterComparison(TEXT("normal"))&&R.Work[Card].Stage==EJobStage::Filed;
+     bStamped=R.BinderFiled.Contains(R.Work[Card].Id);Said=R.Feedback;
+    }
+    R.Stop();return bReg;
+   };
+   bool bOnStamp=false,bOffStamp=true,bOnWho=false,bOffWho=false;FString OnSaid,OffSaid;
+   const bool bOn=Register(1,bOnStamp,OnSaid,bOnWho),bOff=Register(0,bOffStamp,OffSaid,bOffWho);
+   Check(bOn&&bOff&&bOnStamp&&!bOffStamp&&bOnWho&&bOffWho&&OnSaid.Contains(TEXT("filed in the binder by itself"))&&OffSaid.Contains(TEXT("EARLIER WORK")),
+    TEXT("LOOP-SIMPLE: with s47.loop.AutoFile a routine card is filed and stamped in the binder when OPS registers it, an anomaly or a case test is not; with 0 no stamp, the old words"));
+  }
+  { // s47.econ.OneLineBill: one upkeep line and the repairs, the same money; no mid-week sheet
+   const auto Sheet=[](int32 On,int32& Cash,int32& Owed,FString& Text)
+   {
+    const FCv Cv(TEXT("s47.econ.OneLineBill"),On);
+    FS47FreeformSession B(nullptr);B.Begin(nullptr);B.TestLiveRules();B.BreakGear(TEXT("flashlight"),4);
+    B.Work[0].Stage=EJobStage::Filed;B.Work[0].CaseTest=-1;B.Work[0].Day=1;B.Work[0].RecordingSoundVersion=2;B.Work[0].RecordingQuality=.1;
+    B.Cash=60;B.Carried=10;B.TestAdvance(7*86400);B.StepWeeklyReview();
+    Cash=B.Budget();Owed=B.Arrears();Text=B.FindingText(TEXT("week-review-1"));B.Stop();
+   };
+   int32 CashOn=0,CashOff=0,OwedOn=0,OwedOff=0;FString On,Off;
+   Sheet(1,CashOn,OwedOn,On);Sheet(0,CashOff,OwedOff,Off);
+   const int32 At=Off.Find(TEXT("TOTAL OF THIS WEEK'S CHARGES $"));const FString Total=At>=0?Off.Mid(At).Left(Off.Mid(At).Find(TEXT("\n"))):FString(TEXT("none"));
+   Check(CashOn==CashOff&&OwedOn==OwedOff&&!Total.IsEmpty()&&On.Contains(Total+TEXT("\n"))&&On.Contains(TEXT("STATION UPKEEP: POWER, FUEL, TRUCK, FILM AND TAPE $"))&&On.Contains(TEXT("REPAIRS TO GEAR DAMAGED IN THE FIELD $4"))
+    &&!On.Contains(TEXT("COUNTY LINE"))&&!On.Contains(TEXT("FUEL AND STORES"))&&!On.Contains(TEXT("RE-CHECK"))&&Off.Contains(TEXT("COUNTY LINE"))&&Off.Contains(TEXT("RE-CHECK")),
+    *FString::Printf(TEXT("LOOP-SIMPLE: with s47.econ.OneLineBill the weekly sheet is one upkeep line and the repairs, and charges the same (budget $%d/$%d, carried $%d/$%d, %s)"),CashOn,CashOff,OwedOn,OwedOff,*Total));
+   const auto Mid=[](int32 Cv)
+   {
+    const FCv Bill(TEXT("s47.econ.OneLineBill"),Cv);
+    FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;S.Cash=120;
+    const bool bPrinted=S.StepMidWeekSheet()&&S.HasFinding(TEXT("midweek-sheet-1"));S.Stop();return bPrinted;
+   };
+   Check(!Mid(1)&&Mid(0)==S47LoopWeek1::On(),TEXT("LOOP-SIMPLE: no mid-week sheet with s47.econ.OneLineBill; with 0 it prints on day 5 as before"));
+  }
  }
  {
   // The stores list: priced, waiting on something real, kept by name.
