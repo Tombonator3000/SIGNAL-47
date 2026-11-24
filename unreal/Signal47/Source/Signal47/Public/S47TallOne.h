@@ -130,9 +130,9 @@ public:
 		bool bHolds = false;
 		S47AlienProfile::FGoalDo Do;         // its choice this frame (Goal Num: none)
 	};
-	FLegs Pursue(double Dt, const FKnow& K, const FS47FieldChase& Chase, const FVector& BodyFeet, const FVector* Anchor, double ChasePace, bool bMay);
+	FLegs Pursue(double Dt, const FKnow& K, const FS47FieldChase& Chase, const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, double ChasePace, bool bMay);
 	// What it knows for its goals now: no field of it is where the player truly is.
-	S47AlienProfile::FGoalIn GoalIn(const FVector& BodyFeet, const FVector* Anchor, bool bSeenNow) const;
+	S47AlienProfile::FGoalIn GoalIn(const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, bool bSeenNow) const;
 
 	// ---- Watch and Invasion (FS47DevWaves): the shared brain for the Tall One, on what its role lets it know ----
 	static S47AlienAI::FIntent Think(S47AlienAI::FBrain& B, S47AlienAI::FKnown& Mem, const S47AlienAI::FSense& Real, const FVector2D& Body,

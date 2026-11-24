@@ -157,6 +157,13 @@ public:
  // Its Show is a glimpse (FS47SmallOne::MayShow, set by its group each step: the glimpse hours, once a night at a place); false it
  // observes without standing up. Off unless its owner grants it.
  bool bMayShow = false;
+ // Its body is on the player's screen now (set by its group each step, as bMayShow; the peek's own "seen" asks the same with its look).
+ bool bDrawn = false;
+ // A show the player saw: looked at it (bPlayerSeesMe) while it was drawn, within its ShowSeconds. Only such a show spends the night's
+ // glimpse; its owner takes it once (TakeSeenShow). Cleared by Start, so a reused or restored body never carries one over.
+ bool bShowSeen = false;
+ int32 SeenShows = 0;
+ bool TakeSeenShow() { const bool bWas = bShowSeen; bShowSeen = false; return bWas; }
  S47AlienProfile::EGoal GoalNow = S47AlienProfile::EGoal::Num;
  int32 Shows = 0;
  bool Showing() const { return bShowing; }
@@ -238,7 +245,7 @@ private:
  bool bLampBefore = false, bFearGo = false;
  // ALIEN-GOALS-20261124: since it last saw the player (its own eyes) and last showed itself; showing now.
  double SeenAge = 1e6, SinceShow = 1e6;
- bool bShowing = false;
+ bool bShowing = false, bShowLooked = false;
 
  void Step(double Dt, const FS47Observed& Obs, const FRules& Rules, const FWorld& World);
  void Enter(EState NewState);

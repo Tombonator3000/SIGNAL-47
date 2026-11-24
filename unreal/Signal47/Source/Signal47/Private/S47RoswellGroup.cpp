@@ -41,7 +41,7 @@ struct FS47RoswellGroup::FImpl
 {
  struct FIndividual
  {
-  int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0,LoggedShows=0;
+  int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0;
   bool bActive=false,bRoof=false,bNatural=false;
   TWeakObjectPtr<USceneComponent> Root;
   FS47TripoCreature OwnedBody; FS47TripoCreature* Body=nullptr;
@@ -332,15 +332,16 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   In.bStareFreeze=bStare;
   W.FreeFrom=MoveTemp(A.FreeFrom); // PLAY-31-19: lent for this tick (FS47RoswellBrain::FreeStep), and taken back
   // ALIEN-OWNER-20261123 (S47SmallOne.h): the small one's one decision owner, its Roswell role (the same step); s47.alien.SmallOwner 0: here
-  A.Brain.bMayShow=bMayShow;
+  A.Brain.bMayShow=bMayShow; A.Brain.bDrawn=A.Body && A.Body->Rendered();
   if (FS47SmallOne::On()) FS47SmallOne::Tick(A.Brain,Dt,In,W); else { A.Brain.bGoals=false; A.Brain.Tick(Dt,In,W); } // (ALIEN-GOALS-20261124: the goals are its owner's)
   A.FreeFrom=MoveTemp(W.FreeFrom);
-  if (A.Brain.Shows!=A.LoggedShows)
+  if (A.Brain.TakeSeenShow())
   {
-   // ALIEN-GOALS-20261124 (review): it showed itself: tonight's glimpse at this place is spent, for the others and the town peek
-   A.LoggedShows=A.Brain.Shows; bMayShow=false;
+   // ALIEN-GOALS-20261124 (review): it showed itself and the player saw it: tonight's glimpse at this place is spent, for the others
+   // and the town peek (an unseen show spends nothing; the brain's own flag, so a reused or restored slot never fakes one)
+   bMayShow=false;
    if (bTownShow && M->Freeform && M->Freeform->IndoorDread) M->Freeform->IndoorDread->NoteTownGlimpse(ShowNightNow); else ShowNight=ShowNightNow;
-   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d shows itself at its cover, %.1f m from the player (night %d, %s)"),A.Id,FVector::Dist(A.Brain.Pos,Feet),ShowNightNow,bTownShow?TEXT("the town's glimpse tonight"):TEXT("its glimpse tonight"));
+   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d shows itself at its cover and is seen, %.1f m from the player (night %d, %s)"),A.Id,FVector::Dist(A.Brain.Pos,Feet),ShowNightNow,bTownShow?TEXT("the town's glimpse tonight"):TEXT("its glimpse tonight"));
   }
   if (A.Brain.Freezes!=A.LoggedFreezes)
   {

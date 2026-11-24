@@ -108,16 +108,16 @@ bool FS47TallOne::Lights(const FKnow& K, const FReachIn& R) const
 	return K.Near < (R.Rounds == 0 ? (bLampFirst ? V.Tall.LightReachLamp : V.Tall.LightReach) : V.Tall.LightReachAgain);
 }
 
-S47AlienProfile::FGoalIn FS47TallOne::GoalIn(const FVector& BodyFeet, const FVector* Anchor, bool bSeenNow) const
+S47AlienProfile::FGoalIn FS47TallOne::GoalIn(const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, bool bSeenNow) const
 {
 	S47AlienProfile::FGoalIn In;
 	In.Body = BodyFeet; In.bSeen = bSeenNow;
 	In.SeenAge = SeenAge; In.SeenAt = SeenAt;
-	if (Anchor) { In.bHasAnchor = true; In.Anchor = *Anchor; }
+	if (Anchor) { In.bHasAnchor = true; In.Anchor = Anchor->At; In.AnchorFwd = Anchor->Fwd; In.AnchorHalfLength = Anchor->HalfLength; In.AnchorHalfWidth = Anchor->HalfWidth; }
 	return In;
 }
 
-FS47TallOne::FLegs FS47TallOne::Pursue(double Dt, const FKnow& K, const FS47FieldChase& Chase, const FVector& BodyFeet, const FVector* Anchor, double ChasePace, bool bMay)
+FS47TallOne::FLegs FS47TallOne::Pursue(double Dt, const FKnow& K, const FS47FieldChase& Chase, const FVector& BodyFeet, const S47AlienProfile::FAnchor* Anchor, double ChasePace, bool bMay)
 {
 	FLegs L; L.Goal = L.Face = Chase.Goal(); L.Pace = ChasePace;
 	if (!S47AlienProfile::GoalsOn()) return L;
@@ -127,7 +127,8 @@ FS47TallOne::FLegs FS47TallOne::Pursue(double Dt, const FKnow& K, const FS47Fiel
 	if (K.bHas) { SeenAt = K.At; SeenAge = 0; }
 	const bool bSearch = Chase.Phase() == FS47FieldChase::EPhase::Search;
 	if (!bSearch) { bHoldChosen = bHolding = false; }
-	if (!bMay) { bHolding = false; return L; }
+	// (held by a lamp, a sound or the truck's lure: it lets its hold go, and chooses again once that lets it go, if it still searches)
+	if (!bMay) { bHolding = bHoldChosen = false; return L; }
 	if (bSearch && !bHoldChosen)
 	{
 		// Its search begins: it chooses once, on what it knows then.

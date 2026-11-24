@@ -94,7 +94,9 @@ namespace S47AlienProfile
 		double KnownFor = 0;         // Refind and Show: a sighting (Show: any clue) this fresh at most (s)
 		double RefindAheadM = 0;     // Refind: this far past its last sighting, the way the player was going
 		double HoldAnchorM = 0;      // Hold: the anchor this near where it lost the player is where it holds; else where it lost them
-		double HoldShortM = 0;       // Hold at the anchor: this far out from it, toward where it lost the player
+		double HoldShortM = 0;       // Hold at an anchor without a hull: this far out from it, toward where it lost the player
+		double HoldClearM = 0;       // Hold at an anchor with a hull (the truck): this far outside it (its body's radius and a margin),
+		                             // off the face nearest where it lost the player
 		double ObserveM = 0;         // Observe: the distance it keeps from where it knows the player
 		double ShowEvery = 0, ShowSeconds = 0; // Show: once in so long at most, upright this long
 	};
@@ -113,7 +115,11 @@ namespace S47AlienProfile
 		double SinceShow = 1e9;
 		bool bHasAnchor = false;                     // the scene's place to hold (the truck left idling): never the player
 		FVector Anchor = FVector::ZeroVector;
+		FVector AnchorFwd = FVector::ZeroVector;     // its hull, if it has one: the long axis (three-space, Y up), and its half extents
+		double AnchorHalfLength = 0, AnchorHalfWidth = 0;
 	};
+	// A place the scene gives to hold (the truck left idling): where, and its hull (HalfLength along Fwd, HalfWidth across; 0 none).
+	struct FAnchor { FVector At = FVector::ZeroVector, Fwd = FVector::ZeroVector; double HalfLength = 0, HalfWidth = 0; };
 	struct FGoalDo
 	{
 		EGoal Goal = EGoal::Num;                     // Num: no goal applies (as before)

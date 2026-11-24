@@ -1074,12 +1074,14 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     // The Tall One: seen, it presses on (its chase's own goal and pace); lost, it holds where it lost the player, or beside the truck
     // left idling near there (the scene's place, never the player), facing where it lost them, until its search's time is up.
     const FS47Truck* Idle=M->World?M->World->IdleTruckNow():nullptr;
-    const FVector Anchor=Idle?Idle->Position:FVector::ZeroVector;
+    // (the truck's hull: its long axis from its heading, as the lure reads it, and its half extents, so it holds outside it)
+    S47AlienProfile::FAnchor Anchor;
+    if(Idle){Anchor.At=Idle->Position;const double Heading=Idle->Rotation.Y;Anchor.Fwd=FVector(-FMath::Sin(Heading),0,-FMath::Cos(Heading));Anchor.HalfLength=Idle->HalfLength();Anchor.HalfWidth=Idle->HalfWidth();}
     const bool bWasHolding=TallHolds;
     const FS47TallOne::FLegs L=Tall.Pursue(Dt,TallKnow,Chase,BodyAt,Idle?&Anchor:nullptr,Speed,bGoalMay);
     TallHolds=L.bHolds;
     if(L.bHolds){Face=L.Face;Speed=BodyClock<BodyWaitSeconds()?0.:L.Pace;}
-    if(L.bHolds&&!bWasHolding)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's goal: hold (%s), %.1f m off"),Idle&&FVector::Dist(L.Goal,Anchor)<5.?TEXT("beside the idling truck"):TEXT("where it lost the player"),FVector::Dist(L.Goal,BodyAt));
+    if(L.bHolds&&!bWasHolding)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's goal: hold (%s), %.1f m off"),Idle&&FVector::Dist(L.Goal,Anchor.At)<5.?TEXT("beside the idling truck"):TEXT("where it lost the player"),FVector::Dist(L.Goal,BodyAt));
    }
    ChaseGoal=Face;
    // The tall one freezes in a lamp: while the beam is on it, it does not come on.

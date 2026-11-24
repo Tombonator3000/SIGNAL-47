@@ -701,7 +701,7 @@ namespace
 		}
 		return Out;
 	}
-	FRiskGoalRun RiskGoalTall(const FVector& Hidden, bool bTrue, bool bPursue, const FVector* Anchor)
+	FRiskGoalRun RiskGoalTall(const FVector& Hidden, bool bTrue, bool bPursue, const S47AlienProfile::FAnchor* Anchor)
 	{
 		FS47TallOne Tall; Tall.BeginVisit(false);
 		FS47FieldChase Chase; Chase.Reset(2, FVector(0, 0, 9));
@@ -1620,6 +1620,7 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		// choose by their goals, hunting they have none (their hunt is explicit).
 		const S47AlienProfile::FGoalsHold GoalsOn(true);
 		const FVector West(-10, 0, 20), East(15, 0, 22), Truck(6, 0, 16);
+		S47AlienProfile::FAnchor TruckAt; TruckAt.At = Truck; // (a point, no hull: G5 holds the hull)
 		const FRiskGoalRun PW = RiskGoalPale(West, false, true), PE = RiskGoalPale(East, false, true);
 		const FString PD = RiskGoalFirstDiff(PW.Rows, PE.Rows);
 		const bool bPaleLive = PW.bSearched && PW.bGaveUp && PW.First.Goal == S47AlienProfile::EGoal::Refind
@@ -1633,7 +1634,7 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		FRiskGoalRun TallBare, TallTruck;
 		for (const bool bTruck : { false, true })
 		{
-			const FVector* A = bTruck ? &Truck : nullptr;
+			const S47AlienProfile::FAnchor* A = bTruck ? &TruckAt : nullptr;
 			const FRiskGoalRun W = RiskGoalTall(West, false, true, A), E = RiskGoalTall(East, false, true, A);
 			const FString D = RiskGoalFirstDiff(W.Rows, E.Rows);
 			if (!D.IsEmpty() && TD.IsEmpty()) TD = FString::Printf(TEXT("%s: %s"), bTruck ? TEXT("the truck idling") : TEXT("no truck"), *D);
@@ -1697,7 +1698,8 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		bool bOnParts = true, bOffGoalIsChase = true;
 		{
 			const S47AlienProfile::FGoalsHold GoalsOff(false);
-			const FVector West(-10, 0, 20), Truck(6, 0, 16);
+			const FVector West(-10, 0, 20);
+			S47AlienProfile::FAnchor Truck; Truck.At = FVector(6, 0, 16);
 			const FRiskGoalRun POff = RiskGoalPale(West, false, true), POld = RiskGoalPale(West, false, false);
 			FString D = RiskGoalFirstDiff(POff.Rows, POld.Rows);
 			if (!D.IsEmpty()) Bad = FString::Printf(TEXT("the Pale One: %s"), *D);
@@ -1779,6 +1781,84 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		Check(bSameRule && bHours && bOnce && bShowTakes && bPeekTakes && NotGranted == 0,
 			FString::Printf(TEXT("G4 a small one's Show is a glimpse: the town peek's glimpse hours exactly %d (not at noon, not at 18 out in the county, yes at 19:30 there and at 00:30 in town %d), a live night; once a night at a place %d, shared with the town peek both ways (a show takes the town's night and its gate says shown %d; a town peek tonight keeps them from showing, tomorrow not %d); not granted, it never stands up (%d)"),
 				bSameRule ? 1 : 0, bHours ? 1 : 0, bOnce ? 1 : 0, bShowTakes ? 1 : 0, bPeekTakes ? 1 : 0, NotGranted));
+	}
+	{
+		// G5 the review's fixes. (a) The Tall One holds outside the truck's hull, off the face nearest where it lost the player, along the
+		// truck's own axes (a pickup and the Jeep, two headings, lost behind, beside and ahead), never inside it. (b) Held by a lamp or the
+		// lure as it holds, it lets the hold go and, let go, chooses again and holds. (c) A small one's show spends the night only when seen:
+		// a reused or restored body carries no show over (Start clears it), and granted, drawn and never looked at, its shows spend nothing.
+		using namespace S47AlienProfile;
+		const FCard& TallC = Card(S47AlienAI::EKind::Tall);
+		bool bOutside = true, bNearFace = true;
+		FString HullNote;
+		for (const double Half : { 2.75, 2.12 }) for (const FVector& Fwd : { FVector(0, 0, 1), FVector(1, 0, 0) }) for (const FVector& Off : { FVector(0, 0, -6), FVector(-3, 0, .5), FVector(.4, 0, 5) })
+		{
+			FGoalIn In; In.SeenAge = 2; In.bHasAnchor = true; In.Anchor = FVector(6, 0, 16); In.AnchorFwd = Fwd; In.AnchorHalfLength = Half; In.AnchorHalfWidth = Half > 2.5 ? 1.05 : 1.02;
+			// (Off in the truck's own frame: along it, then across)
+			const FVector Side(Fwd.Z, 0, -Fwd.X);
+			In.SeenAt = In.Anchor + Fwd * Off.Z + Side * Off.X;
+			const FGoalDo D = NextGoal(TallC, In);
+			const FVector Rel = D.Where - In.Anchor;
+			const double L = FVector::DotProduct(Rel, Fwd), W = FVector::DotProduct(Rel, Side);
+			const bool bOut = FMath::Abs(L) >= In.AnchorHalfLength + TallC.Pursuit.HoldClearM - 1e-6 || FMath::Abs(W) >= In.AnchorHalfWidth + TallC.Pursuit.HoldClearM - 1e-6;
+			const bool bEnd = FMath::Abs(Off.Z) - In.AnchorHalfLength >= FMath::Abs(Off.X) - In.AnchorHalfWidth;
+			const bool bFace = D.Goal == EGoal::Hold && (bEnd ? FMath::Sign(L) == FMath::Sign(Off.Z) && FMath::Abs(L) > In.AnchorHalfLength : FMath::Sign(W) == FMath::Sign(Off.X) && FMath::Abs(W) > In.AnchorHalfWidth);
+			bOutside &= bOut; bNearFace &= bFace;
+			if ((!bOut || !bFace) && HullNote.IsEmpty()) HullNote = FString::Printf(TEXT(" (half length %.2f, lost at %.1f %.1f in its frame: held at %.2f %.2f)"), Half, Off.X, Off.Z, W, L);
+		}
+		// (b) the hold, let go by a lamp, taken up again
+		bool bResume = false;
+		{
+			const FGoalsHold GoalsOn(true);
+			FS47TallOne T; T.BeginVisit(false);
+			FS47FieldChase C; C.Reset(2, FVector(0, 0, 9));
+			const FVector Lost(3, 0, 14);
+			C.Spot(Lost, true);
+			const FS47TallOne::FKnow Saw = FS47TallOne::Know(FS47FieldChase::Observe(true, Lost, {}, FS47FieldChase::EBy::Sight), FVector::ZeroVector);
+			T.Pursue(RiskDt, Saw, C, FVector::ZeroVector, nullptr, 0, true);   // seen: it presses (and keeps the sighting)
+			C.Step(RiskDt, FS47Observed(), Lost);                               // at the place, nobody: its search
+			const FS47TallOne::FKnow None;
+			const FVector Body(1, 0, 12);
+			const bool bHeld0 = T.Pursue(RiskDt, None, C, Body, nullptr, .6, true).bHolds;
+			const bool bLamp = !T.Pursue(RiskDt, None, C, Body, nullptr, .6, false).bHolds;
+			const FS47TallOne::FLegs Again = T.Pursue(RiskDt, None, C, Body, nullptr, .6, true);
+			bResume = C.Phase() == FS47FieldChase::EPhase::Search && bHeld0 && bLamp && Again.bHolds && RiskFlat(Again.Goal, Lost) < .01;
+		}
+		// (c) the show and the slot
+		bool bReuse = true, bUnseen = true;
+		int32 Shown = 0;
+		{
+			FRiskBrain Used; Used.bShowSeen = true; Used.SeenShows = 1; Used.Shows = 2;
+			Used.Start(ERiskMode::Curious, FVector::ZeroVector, 0, 47);
+			bReuse &= !Used.TakeSeenShow() && Used.SeenShows == 0 && Used.Shows == 0;
+			FRiskBrain Taken; Taken.bShowSeen = true;
+			bReuse &= Taken.TakeSeenShow() && !Taken.TakeSeenShow();
+			const FGoalsHold GoalsOn(true);
+			FRiskMap Map;
+			Map.Walls.Add({ FVector2D(-40, 6), FVector2D(40, 6), -1, false });
+			Map.Points = { { TEXT("crate-west"), FVector(-5, 0, 2), true, false, false }, { TEXT("crate-east"), FVector(5, 0, 3), true, false, false },
+				{ TEXT("open-south"), FVector(0, 0, -6), false, false, false }, { TEXT("window"), FVector(-2, 0, 4.5), true, false, true } };
+			const FS47RoswellBrain::FWorld W = Map.World();
+			for (const int32 Seed : Seeds)
+			{
+				// Granted and drawn, the player behind the wall with their back to it: never looked at, so nothing is spent.
+				FRiskBrain B; B.Start(ERiskMode::Curious, FVector::ZeroVector, 0, Seed);
+				for (int32 Tick = 0; Tick < 600; ++Tick)
+				{
+					FRiskIn In; const FVector At = Tick < 20 ? FVector(1.5, 0, 5) : FVector(1.5, 0, 7);
+					In.PlayerFeet = At; In.PlayerEye = At + FVector(0, 1.62, 0); In.PlayerForward = FVector(0, 0, 1);
+					B.bMayShow = true; B.bDrawn = true;
+					FS47SmallOne::Tick(B, RiskDt, In, W);
+					bUnseen &= !B.TakeSeenShow() && !B.bPlayerSeesMe;
+				}
+				Shown += B.Shows; bUnseen &= B.SeenShows == 0;
+				// The same slot, reused for the next body: nothing of the last one's show.
+				B.Start(ERiskMode::Curious, FVector(2, 0, 0), 0, Seed + 1);
+				bReuse &= !B.TakeSeenShow() && B.Shows == 0 && B.SeenShows == 0;
+			}
+		}
+		Check(bOutside && bNearFace && bResume && bReuse && bUnseen, FString::Printf(TEXT("G5 the Tall One holds outside the truck's hull %d, off the face nearest where it lost the player %d%s; let go by a lamp, it holds again %d; a small one's show spends the night only when seen: a reused body carries none %d, unseen shows spend nothing %d (%d shown, never looked at)"),
+			bOutside ? 1 : 0, bNearFace ? 1 : 0, *HullNote, bResume ? 1 : 0, bReuse ? 1 : 0, bUnseen ? 1 : 0, Shown));
 	}
 	return bOk;
 }

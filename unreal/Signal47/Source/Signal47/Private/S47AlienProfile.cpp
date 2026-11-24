@@ -71,7 +71,7 @@ namespace S47AlienProfileLocal
 		C.Owner = TEXT("FS47TallOne");
 		// ALIEN-GOALS-20261124: seen, it presses on at its slow pace; lost, it holds (where it lost them, or by the idling truck near there).
 		C.Pursuit.Order[0] = EGoal::Press; C.Pursuit.Order[1] = EGoal::Hold;
-		C.Pursuit.KnownFor = 30; C.Pursuit.HoldAnchorM = 10; C.Pursuit.HoldShortM = 2.5;
+		C.Pursuit.KnownFor = 30; C.Pursuit.HoldAnchorM = 10; C.Pursuit.HoldShortM = 2.5; C.Pursuit.HoldClearM = 1.1; // (its body about .5 m round, .6 m to spare)
 		FS47FieldChase::FTemper& T = C.Legs;
 		T.SeeReach = 40; T.ViewDot = .35; T.HearK = .7; T.NoticeSeconds = 1.2; T.MemorySeconds = 5; T.SearchSeconds = 13; T.SearchRadius = 3.5;
 		T.WalkSpeed = .75; T.HuntSpeed = 1.35; T.NearSpeed = .75; T.NearWithin = 30; T.BlindSpeed = 1; T.SearchSpeed = .6; T.ReacquireK = .7; T.bFreezesInLamp = true;
@@ -240,7 +240,21 @@ S47AlienProfile::FGoalDo S47AlienProfile::NextGoal(const FCard& C, const FGoalIn
 			{
 				FVector Out = Lost - In.Anchor; Out.Y = 0;
 				if (Out.SizeSquared() < .01) { Out = In.Body - In.Anchor; Out.Y = 0; }
-				Do.Where = In.Anchor + (Out.SizeSquared() < .01 ? FVector(1, 0, 0) : Out.GetSafeNormal()) * P.HoldShortM;
+				FVector Fwd = In.AnchorFwd; Fwd.Y = 0;
+				if (In.AnchorHalfLength > 0 && In.AnchorHalfWidth > 0 && Fwd.SizeSquared() > 1e-6)
+				{
+					// Outside its hull, along its own axes: off the face nearest where it lost the player (the end or the side it stands
+					// furthest out past), level with that point along the face, HoldClearM clear of it.
+					Fwd = Fwd.GetSafeNormal();
+					const FVector Side(Fwd.Z, 0, -Fwd.X);
+					const double L = FVector::DotProduct(Out, Fwd), W = FVector::DotProduct(Out, Side);
+					const double HL = In.AnchorHalfLength, HW = In.AnchorHalfWidth;
+					if (FMath::Abs(L) - HL >= FMath::Abs(W) - HW)
+						Do.Where = In.Anchor + Fwd * ((L < 0 ? -1. : 1.) * (HL + P.HoldClearM)) + Side * FMath::Clamp(W, -HW, HW);
+					else
+						Do.Where = In.Anchor + Side * ((W < 0 ? -1. : 1.) * (HW + P.HoldClearM)) + Fwd * FMath::Clamp(L, -HL, HL);
+				}
+				else Do.Where = In.Anchor + (Out.SizeSquared() < .01 ? FVector(1, 0, 0) : Out.GetSafeNormal()) * P.HoldShortM;
 				Do.Where.Y = In.Anchor.Y;
 			}
 			return Do;

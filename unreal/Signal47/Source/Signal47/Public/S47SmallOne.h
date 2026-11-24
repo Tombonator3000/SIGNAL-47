@@ -45,10 +45,10 @@ public:
 	// ---- ALIEN-GOALS-20261124 (review): its Show is a glimpse ----
 	// It may stand up plain to see (FS47RoswellBrain::bMayShow, set by its group each step) only in the town peek's hours for a glimpse
 	// (S47TownPeek::GlimpseHour: dark, and the glimpse tier where the player is), in a live Freeform night, and not on a night something
-	// has already shown itself at that place (ShownNight: at the town's four places the town peek's own night, FS47IndoorDread's
+	// has already shown itself at that place, from the town peek's first night (S47TownPeek::FromNight) (ShownNight: at the town's four places the town peek's own night, FS47IndoorDread's
 	// townPeekNight, which a show sets in turn; elsewhere the group's ShowNight). Outside that it observes without standing up.
 	static bool MayShow(bool bLive, double Hour, int32 Night, bool bAwayOutdoors, int32 ShownNight)
-	{ return bLive && Night >= 1 && ShownNight != Night && S47TownPeek::GlimpseHour(Hour, Night, bAwayOutdoors); }
+	{ return bLive && Night >= S47TownPeek::FromNight && ShownNight != Night && S47TownPeek::GlimpseHour(Hour, Night, bAwayOutdoors); }
 
 	// ---- the lesson at a small ones' visit: Out of them out now, Seeing of those that see the player with their own eyes ----
 	// The player's stillness is passing them: someone is out, and none of them sees the player. (The old read: someone is out.)

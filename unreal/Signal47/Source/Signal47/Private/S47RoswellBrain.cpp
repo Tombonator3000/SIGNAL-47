@@ -49,7 +49,7 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0; bLeaving=false; LeaveFrom=Pos; KnownBy=ES47From::Sight;
  StartleAge=1e6; FearHold=0; StartleAt=Pos; bStartleLamp=false; QuietFor=1e6; FearBeat=0; LastSoundAt=Pos; bLampBefore=bFearGo=false;
  Unsticks=TurnBacks=0; ResetDoorway();
- SeenAge=SinceShow=1e6; bShowing=false; GoalNow=S47AlienProfile::EGoal::Num; Shows=0; // ALIEN-GOALS-20261124
+ SeenAge=SinceShow=1e6; bShowing=bShowLooked=bShowSeen=false; GoalNow=S47AlienProfile::EGoal::Num; Shows=SeenShows=0; // ALIEN-GOALS-20261124
 }
 
 S47AlienProfile::FGoalIn FS47RoswellBrain::GoalIn() const
@@ -491,6 +491,8 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
  bSeesPlayer=Obs.Seen.IsSet(); bPlayerSeesMe=Obs.bWatched;
  SeenAge=bSeesPlayer?0.:SeenAge+Dt; SinceShow+=Dt; // ALIEN-GOALS-20261124
  if (State!=EState::Peek) bShowing=false;
+ // (a show seen: looked at while drawn, the first time in that show)
+ if (bShowing && !bShowLooked && bPlayerSeesMe && bDrawn) { bShowLooked=true; bShowSeen=true; ++SeenShows; }
  // PHYSICS-20261108: a sound from a thing somewhere (a stone, a can), as against their feet, their breath or the walkie.
  // ALIEN-AI-RISK-20261120: told by what the sound is (FNoise::bOwn). It was told by whether the player stood within two metres of
  // it, which let where an unseen, silent player stood decide whether a curious one went to look at a can.
@@ -771,7 +773,7 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
       const S47AlienProfile::FCard& Card=S47AlienProfile::Card(S47AlienAI::EKind::Small);
       const S47AlienProfile::FGoalDo Do=S47AlienProfile::NextGoal(Card,GoalIn());
       GoalNow=Do.Goal;
-      if (Do.bShow) { bShowing=true; SinceShow=0; ++Shows; DecisionAt=FMath::Min(DecisionAt,Age+Card.Pursuit.ShowSeconds); }
+      if (Do.bShow) { bShowing=true; bShowLooked=false; SinceShow=0; ++Shows; DecisionAt=FMath::Min(DecisionAt,Age+Card.Pursuit.ShowSeconds); }
      }
     }
     else if (Path.IsEmpty() && Age>=RepathAt) { Enter(EState::Listen); DecisionAt=Age+1.; }
