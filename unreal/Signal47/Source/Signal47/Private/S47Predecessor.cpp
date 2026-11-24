@@ -2113,7 +2113,7 @@ TArray<FString> FS47Predecessor::AllText()
  for(const X::FWalkieLine& L:X::WalkieLines())Out.Add(L.Line);
  for(const X::FAskLine& L:X::AskLines())Out.Add(L.Line); // DALEHINT-20261117
  const FString D=TEXT("MONDAY, JUNE 2");
- Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
+ Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::LetterV1(false,D,D));Out.Add(X::LetterV1(true,D,D));Out.Add(X::RulesSheetV1(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
  Out.Add(X::Stays(D,30,2,25,0,true));Out.Add(X::KnowsEnough(D,3,0,20,5,D));Out.Add(X::WhatYouKnow());Out.Add(X::ClosedOriginals(D,3,0,20,5,6,2,D));Out.Add(X::ClosedNothing(D,0,0,20,5,D));Out.Add(X::NextOperator(D,D,6,2,3));
  Out.Add(X::TakenWarning(D,2));Out.Add(X::ClosedNow(D));
  Out.Add(X::TakenWarning(D,1));Out.Add(X::HoursSaid(1));Out.Add(X::HoursSaid(2));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1)); // LOOP-GONE-LEGIBLE-20261113
@@ -2373,6 +2373,13 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const FString L=X::Letter(false,FString(),FString());
   Check(Words.Num()<=185&&L.Contains(TEXT("Start at OPS (corner PC)"))&&L.Contains(TEXT("photo lab"))&&L.Contains(TEXT("garage"))&&L.Contains(TEXT("Monday's post"))&&!L.Contains(TEXT("case board"))&&!L.Contains(TEXT("$80")),
    TEXT("the first letter: keys, lights, radio, camera, truck, start at OPS (corner PC), at most ~180 words; the assessment comes on its own sheet"));
+  // WARD-LETTER-20261124 (s47.ward.LetterV2): the texts from before it are still there and hold what the code leans on: the phrase
+  // MakeDoc turns into "in tomorrow's post" (s47.ward.RulesDay2), the limit on the sheet, the case board, why you got the job.
+  const FString Old=X::LetterV1(false,FString(),FString()),OldRules=X::RulesSheetV1(FString(),TEXT("MAY 28")),NowRules=X::RulesSheet(FString(),TEXT("MAY 28"));
+  Check(Old.Contains(TEXT("in Monday's post"))&&L.Contains(TEXT("in Monday's post"))&&Old.Contains(TEXT("Start at OPS (corner PC)"))&&X::LetterV1(true,FString(),FString()).Contains(TEXT("less than $80"))
+   &&OldRules.Contains(TEXT("case board"))&&OldRules.Contains(TEXT("less than $80"))&&OldRules.Contains(TEXT("nobody else wanted it"))&&OldRules.Contains(TEXT("MAY 28"))
+   &&NowRules.Contains(TEXT("case board"))&&NowRules.Contains(TEXT("nobody else wanted it"))&&NowRules.Contains(TEXT("MAY 28"))&&(L==Old||L.Contains(TEXT("\n~ P.S. "))),
+   TEXT("WARD-LETTER: s47.ward.LetterV2 keeps the old letter and sheet reachable; both letters carry 'in Monday's post', both sheets the limit, the case board and why you got the job; the new letter ends on a pencilled P.S."));
  }
  FTally Knows;Knows.Known=KnownEnough;Knows.bWagon=Knows.bGap=true;Check(Decide(Knows)==EOutcome::KnowsEnough,TEXT("closed, but knowing what can be known"));
  FTally NoWagon=Knows;NoWagon.bWagon=false;NoWagon.Originals=1;Check(Decide(NoWagon)==EOutcome::ClosedOriginals,TEXT("without the wagon it is not enough; the originals remain"));
