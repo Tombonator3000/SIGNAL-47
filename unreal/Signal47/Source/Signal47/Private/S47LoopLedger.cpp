@@ -1,5 +1,6 @@
 #include "S47LoopLedger.h"
 #include "HAL/IConsoleManager.h"
+#include "S47ArrayWear.h"
 #include "S47Attention.h"
 #include "S47Dossier.h"
 #include "S47Freeform.h"
@@ -9,6 +10,13 @@
 namespace S47LoopLedgerLocal
 {
  TAutoConsoleVariable<int32> CVarLoopLedger(TEXT("s47.loop.Ledger"),1,TEXT("LOOP-LEDGER-20261120: the player sees what things cost and earned (darkroom, truck wear, one pay slip, the night card's choice, careful takes, hot frames). 1 on, 0 as before."));
+ TAutoConsoleVariable<int32> CVarArrayPulls(TEXT("s47.loop.ArrayPulls"),1,TEXT("LOOP-ARRAYPULLS-20261124: a take that leaned toward a branch that is out names that branch's fault and parts on its packet, a careful take rings the nearest place on that line with a question mark when none is found there, and the branch-out toast and the slow-receiver thought come once a week. 1 on, 0 as before."));
+ FString PartWords(const FString& Item,int32 Count)
+ {
+  const TCHAR* One=Item==TEXT("fuse")?TEXT("fuse"):Item==TEXT("relay")?TEXT("relay"):Item==TEXT("splice_kit")?TEXT("splice kit"):Item==TEXT("drive_motor")?TEXT("drive motor"):nullptr;
+  if(!One)return FString();
+  return FString::Printf(TEXT("%d %s%s"),FMath::Max(1,Count),One,Count>1?TEXT("s"):TEXT(""));
+ }
  uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  FString CareWho(bool bHandFix,bool bTight)
  {
@@ -87,21 +95,48 @@ int32 S47LoopLedger::VirgoCarrier(int32 Seed,int32 Day,int32 Base)
  const uint32 V=S47LoopLedgerLocal::Mix(uint32(Seed)*0x9E3779B1u^S47LoopLedgerLocal::Mix(uint32(Day)+0x5649524fu));
  return (V&8u)?2:1;
 }
-FString S47LoopLedger::CareSection(bool bHandFix,bool bTight,const FString& PlaceTitle)
+FString S47LoopLedger::CareSection(bool bHandFix,bool bTight,const FString& PlaceTitle,bool bGuess)
 {
  const FString Who=S47LoopLedgerLocal::CareWho(bHandFix,bTight);
  if(Who.IsEmpty())return FString();
  FString T=Who+TEXT("\nNO BEARING COULD BE FIXED TONIGHT, BUT THE CAREFUL WORK IS ON FILE.");
  T+=PlaceTitle.IsEmpty()?FString(TEXT("\nTHERE IS NO PLACE ON YOUR MAP TO RING YET."))
+  :bGuess?FString::Printf(TEXT("\nTHE PLOTTER PENCILLED A RING AND A QUESTION MARK ROUND %s, THE NEAREST PLACE OF THE LAND TO THE LINE THIS TAKE LEANED ON. NOBODY HAS LOOKED THERE YET. GO BEFORE NOON."),*PlaceTitle.ToUpper())
   :FString::Printf(TEXT("\nTHE PLOTTER PENCILLED A RING ROUND %s, THE NEAREST PLACE YOU HAVE FOUND TO WHERE THIS TAKE LEANED. LOOK THERE AGAIN BEFORE NOON."),*PlaceTitle.ToUpper());
  return T;
 }
-FString S47LoopLedger::CareToast(bool bHandFix,bool bTight,const FString& PlaceTitle)
+FString S47LoopLedger::CareToast(bool bHandFix,bool bTight,const FString& PlaceTitle,bool bGuess)
 {
  const FString Who=S47LoopLedgerLocal::CareWho(bHandFix,bTight);
  if(Who.IsEmpty())return FString();
  return PlaceTitle.IsEmpty()?FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but the careful work is on file."),*Who)
+  :bGuess?FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but a ring and a question mark are pencilled round %s on your map."),*Who,*PlaceTitle)
   :FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but a ring is pencilled round %s on your map."),*Who,*PlaceTitle);
+}
+bool S47LoopLedger::ArrayPulls(){return S47LoopLedgerLocal::CVarArrayPulls.GetValueOnAnyThread()!=0;}
+bool S47LoopLedger::WeekDue(bool bOn,int32 Night,int32 SaidWeek){return !bOn||WeekOf(Night)!=SaidWeek;}
+FString S47LoopLedger::BranchFault(const FString& BranchId)
+{
+ const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(BranchId);
+ if(!B||!B->Title||!B->Fault||!*B->Fault)return FString();
+ FString Fault=FString(B->Fault).TrimEnd();Fault.RemoveFromEnd(TEXT("."));
+ if(Fault.Len()>1)Fault=Fault.Left(1).ToLower()+Fault.Mid(1);
+ TArray<FString> Parts;for(const auto& Need:B->Needs){const FString P=S47LoopLedgerLocal::PartWords(Need.Item?FString(Need.Item):FString(),Need.Count);if(!P.IsEmpty())Parts.Add(P);}
+ return FString(B->Title)+TEXT(": ")+Fault+(Parts.IsEmpty()?FString():TEXT("; parts ")+FString::Join(Parts,TEXT(", ")));
+}
+FString S47LoopLedger::DeafSection(const FString& BranchId,const FString& Sky)
+{
+ const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(BranchId);const FString Fault=BranchFault(BranchId);
+ if(!B||Fault.IsEmpty())return FString();
+ FString T=FString::Printf(TEXT("NO BEARING / THE TAKE LEANED OFF TOWARD %s, AND NO ANTENNA THAT WAY IS WORKING.\n%s.\nARRAY (LEFT PC) / MAINTENANCE HAS THE WORK ORDER. MENDED, THE %s FIXES BEARINGS THAT WAY"),
+  *(Sky.IsEmpty()?FString(TEXT("ITS SIDE OF THE SKY")):Sky.ToUpper()),*Fault.ToUpper(),B->Title);
+ if(B->Gives&&*B->Gives)T+=TEXT(", AND GIVES ")+FString(B->Gives).ToUpper();
+ return T+TEXT(".");
+}
+FString S47LoopLedger::DeafTail(const FString& BranchId)
+{
+ const FString Fault=BranchFault(BranchId);
+ return Fault.IsEmpty()?FString():FString::Printf(TEXT(" NO BEARING / %s. MAINTENANCE has it; mended, it gives the bearing."),*Fault);
 }
 FString S47LoopLedger::CareRow(const FString& Where)
 {
@@ -186,6 +221,23 @@ bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
   Check(LookedBackLine().Contains(TEXT("They looked back"))&&LookedBackLine().Contains(TEXT("$5 more"))&&LookedBackToast().Contains(TEXT("THEY LOOKED BACK"))&&HotShutterTail().Contains(TEXT("+$5"))
    &&S47Dossier::LintWords({LookedBackLine(),LookedBackToast(),HotShutterTail()}).IsEmpty(),
    TEXT("the notebook pencils they looked back and says what a hot frame pays, before the player takes one"));
+ }
+ { // 8: LOOP-ARRAYPULLS-20261124: a deaf branch names itself, its fault and its parts, and its lines come once a week
+  const FString Far=BranchFault(TEXT("far")),Sec=DeafSection(TEXT("far"),TEXT("the south")),Tail=DeafTail(TEXT("far"));
+  Check(Far==TEXT("FAR BRANCH: seized drive motor and its relay on the long run out; parts 1 drive motor, 1 relay")
+   &&BranchFault(TEXT("west")).Contains(TEXT("2 fuses"))&&BranchFault(TEXT("east")).StartsWith(TEXT("EAST BRANCH: burned-out command relays"))&&BranchFault(TEXT("nowhere")).IsEmpty(),
+   TEXT("ARRAY-PULLS: the branch that is out is named with its own fault and parts from the array's table"));
+  Check(Sec.StartsWith(TEXT("NO BEARING / THE TAKE LEANED OFF TOWARD THE SOUTH"))&&Sec.Contains(TEXT("SEIZED DRIVE MOTOR"))&&Sec.Contains(TEXT("MAINTENANCE HAS THE WORK ORDER"))&&Sec.Contains(TEXT("27 OF 27"))
+   &&Tail.Contains(TEXT("FAR BRANCH: seized drive motor"))&&Tail.Contains(TEXT("MAINTENANCE has it"))&&DeafSection(TEXT("nowhere"),TEXT("x")).IsEmpty()&&DeafTail(TEXT("nowhere")).IsEmpty()
+   &&S47Dossier::LintWords({Far,Sec,Tail,BranchFault(TEXT("west")),BranchFault(TEXT("east")),DeafSection(TEXT("west"),TEXT("the west")),DeafSection(TEXT("east"),TEXT("the east"))}).IsEmpty(),
+   TEXT("ARRAY-PULLS: the packet says the take leaned toward the south where the FAR BRANCH is out, that MAINTENANCE has it, and what mending gives"));
+  Check(WeekOf(1)==1&&WeekOf(7)==1&&WeekOf(8)==2&&WeekOf(14)==2&&WeekOf(15)==3&&WeekOf(0)==1&&WeekOf(30)==5
+   &&WeekDue(true,3,0)&&!WeekDue(true,5,1)&&WeekDue(true,8,1)&&!WeekDue(true,14,2)&&WeekDue(false,5,1)&&WeekDue(false,5,0),
+   TEXT("ARRAY-PULLS: the branch-out toast and the slow thought once a week of nights (nights 1-7, 8-14 ...); off, every time as before"));
+  const FString Guess=CareSection(true,false,TEXT("the line shack"),true),GuessToast=CareToast(true,false,TEXT("the line shack"),true);
+  Check(Guess.Contains(TEXT("A RING AND A QUESTION MARK ROUND THE LINE SHACK"))&&!Guess.Contains(TEXT("YOU HAVE FOUND"))&&GuessToast.Contains(TEXT("question mark"))
+   &&CareSection(true,false,TEXT("the line shack"))==CareSection(true,false,TEXT("the line shack"),false)&&S47Dossier::LintWords({Guess,GuessToast}).IsEmpty(),
+   TEXT("ARRAY-PULLS: a careful take with nothing found that way rings a place not looked at yet, with a question mark, and says so"));
  }
  return bOk;
 }

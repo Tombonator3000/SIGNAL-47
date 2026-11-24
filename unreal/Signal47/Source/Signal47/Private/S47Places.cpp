@@ -589,6 +589,14 @@ void FS47Places::Begin(const S47J::FObj& Saved)
  Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();
  bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideKey.Reset();WideIn=0; // PLAYTEST-20261115
  MissCount=FMath::Clamp(S47J::Int(Saved,TEXT("misses")),0,S47PhotoLoop::MostMisses); // PHOTO-LOOP-20261122 (an older save: none)
+ { // LOOP-ARRAYPULLS-20261124 (an older save: none)
+  DeafJob.Reset();DeafBranch.Reset();DeafAz=0;DeafWeek=FMath::Clamp(S47J::Int(Saved,TEXT("deafWeek")),0,99);
+  if(const auto Deaf=S47J::Obj(Saved,TEXT("deaf"));Deaf.IsValid())
+  {
+   const FString Job=S47J::Str(Deaf,TEXT("job")).Left(64),Br=S47J::Str(Deaf,TEXT("branch"));const double Az=S47J::Num(Deaf,TEXT("az"));
+   if(!Job.IsEmpty()&&FS47ArrayWear::Branch(Br)&&FMath::IsFinite(Az)){DeafJob=Job;DeafBranch=Br;DeafAz=FMath::Fmod(FMath::Fmod(Az,360.)+360.,360.);}
+  }
+ }
  for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(Def(H))HeardOf.Add(H);
  {
   // The player's own marks on the map: x and z, two numbers each, inside the rim.
@@ -649,6 +657,8 @@ S47J::FObj FS47Places::Save() const
  }
  if(bWideSaid)S47J::Set(O,TEXT("wideSaid"),true); // PLAYTEST-20261115
  if(MissCount>0)S47J::Set(O,TEXT("misses"),MissCount); // PHOTO-LOOP-20261122 (optional)
+ if(!DeafJob.IsEmpty()){auto D=S47J::New();S47J::Set(D,TEXT("job"),DeafJob);S47J::Set(D,TEXT("branch"),DeafBranch);S47J::Set(D,TEXT("az"),FMath::RoundToDouble(DeafAz));O->SetObjectField(TEXT("deaf"),D);} // LOOP-ARRAYPULLS-20261124 (optional)
+ if(DeafWeek>0)S47J::Set(O,TEXT("deafWeek"),DeafWeek);
  if(!Marks.IsEmpty()){TArray<double> Xz;for(const FVector2D& Mk:Marks){Xz.Add(FMath::RoundToDouble(Mk.X*10)/10);Xz.Add(FMath::RoundToDouble(Mk.Y*10)/10);}S47J::Set(O,TEXT("marks"),Xz);}
  return O;
 }
@@ -1726,8 +1736,15 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  if(!bFree&&!bArc&&F.Field&&!F.Field->SkyHeard(B.Az))
  {
   const int32 Sector=S47ArrayWork::SectorBranch(B.Az);const TCHAR* Deaf=FS47ArrayWear::Branches().IsValidIndex(Sector)?FS47ArrayWear::Branches()[Sector].Title:TEXT("BRANCH");
-  if(M->UI)M->UI->Toast(FString::Printf(TEXT("OPS / The take pointed off toward %s, but no antenna there is working to fix a bearing: the %s is out."),*S47ArrayWork::SkyWord(B.Az),Deaf),6);
-  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f toward %s not fixed: the %s sector has no working antenna"),B.Az,*Target,Deaf);
+  // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): the packet names the branch, its fault and its parts (S47LoopLedger::DeafSection, at
+  // the collect); the OPS toast, said every night before, once a week of nights. Off: the toast every time, nothing kept, as before.
+  const bool bPulls=S47LoopLedger::ArrayPulls();
+  if(bPulls&&bPacket&&FS47ArrayWear::Branches().IsValidIndex(Sector)){DeafJob=Packet->Job.Left(64);DeafBranch=FS47ArrayWear::Branches()[Sector].Id;DeafAz=B.Az;}
+  const bool bSay=S47LoopLedger::WeekDue(bPulls,Night,DeafWeek);
+  if(bSay&&bPulls)DeafWeek=S47LoopLedger::WeekOf(Night);
+  if(bSay&&M->UI)M->UI->Toast(FString::Printf(TEXT("OPS / The take pointed off toward %s, but no antenna there is working to fix a bearing: the %s is out."),*S47ArrayWork::SkyWord(B.Az),Deaf),6);
+  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f toward %s not fixed: the %s sector has no working antenna%s%s"),B.Az,*Target,Deaf,bSay?TEXT(""):TEXT(" (toast said this week)"),bPulls&&bPacket?*FString::Printf(TEXT(", packet of %s names it"),*Packet->Job):TEXT(""));
+  if(bPulls)M->RequestAutosave();
   return false;
  }
  const FString HeardOn=F.Field?F.Field->HeardBy(B.Az,uint32(F.Seed())^uint32(F.Day())*7919u):FString();
@@ -1746,6 +1763,7 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
   H.Info.bOwnMarks=Packet->bOwnMarks&&Packet->MarkIn>=0&&Packet->MarkOut>Packet->MarkIn;H.Info.MarkIn=H.Info.bOwnMarks?Packet->MarkIn:-1;H.Info.MarkOut=H.Info.bOwnMarks?Packet->MarkOut:-1;
   Held.RemoveAll([&H](const FHeldFix& X){return X.Info.Job==H.Info.Job;});
   Held.Add(H);while(Held.Num()>MaxHeld)Held.RemoveAt(0);
+  if(DeafJob==H.Info.Job){DeafJob.Reset();DeafBranch.Reset();} // LOOP-ARRAYPULLS-20261124: it got its bearing after all
   UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f within %.0f toward %s held for the packet of %s, %d branches, %d careful steps (why %d), same %d, night %d"),B.Az,Spread,*Target,*H.Info.Job,Branches,Steps,int32(H.Info.Why),H.Info.bSame?1:0,Night);
   M->RequestAutosave();
   return true;
@@ -1861,24 +1879,65 @@ FString FS47Places::NoteRow(const FBearing& B)
  if(B.Why==NoteCall)return S47PhotoLoop::NowRow(SlipWhere(B)); // PHOTO-LOOP-20261122 (S47DriveOut.cpp)
  return FString::Printf(TEXT("SIDE LOG / Apart from the ticks, a faint return off the main beam. Circled on your map, %s. Drive out and look."),*SlipWhere(B));
 }
-FString FS47Places::CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef)
+FString FS47Places::CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef,double LeanAz,bool* bOutGuess)
 {
+ if(bOutGuess)*bOutGuess=false;
  // LOOP-LEDGER-20261120: the nearest place found, never at SARO or the motel, never one inside the old house; on the land
  if(HasNote(NoteCare,Day))return FString();
  if(!bRef)SaroRoad(RefX,RefZ);
  const FDef* Best=nullptr;double BestX=0,BestZ=0,BestD=1e18;
+ // LOOP-ARRAYPULLS-20261124: the land's places by whether they are found, for the line the take leaned on
+ TArray<const FDef*> FoundDefs,OpenDefs;TArray<FVector2D> FoundAt,OpenAt;
  for(const FDef& D:Defs())
  {
-  if(AtSaro(D.Id)||!bHasFound(D.Id))continue;
+  if(AtSaro(D.Id))continue;
   double X=0,Z=0;if(!Spot(D.Id,X,Z)||!S47OpenLand::InRim(X,Z))continue;
+  if(!bHasFound(D.Id)){OpenDefs.Add(&D);OpenAt.Add(FVector2D(X,Z));continue;}
+  FoundDefs.Add(&D);FoundAt.Add(FVector2D(X,Z));
   const double Dist=FMath::Square(X-RefX)+FMath::Square(Z-RefZ);
   if(Dist<BestD){BestD=Dist;Best=&D;BestX=X;BestZ=Z;}
+ }
+ bool bGuess=false;
+ if(S47LoopLedger::ArrayPulls())
+ {
+  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
+  const bool bLine=!bRef&&FMath::IsFinite(LeanAz)&&LeanAz>=0;
+  const int32 OnFound=bLine?PickOnLine(FoundAt,SaroX,SaroZ,LeanAz,LineHalf):INDEX_NONE;
+  const int32 OnOpen=bLine&&OnFound==INDEX_NONE?PickOnLine(OpenAt,SaroX,SaroZ,LeanAz,LineHalf):INDEX_NONE;
+  if(OnFound!=INDEX_NONE){Best=FoundDefs[OnFound];BestX=FoundAt[OnFound].X;BestZ=FoundAt[OnFound].Y;}
+  else if(OnOpen!=INDEX_NONE){Best=OpenDefs[OnOpen];BestX=OpenAt[OnOpen].X;BestZ=OpenAt[OnOpen].Y;bGuess=true;}
+  else if(!Best)
+  {
+   double Near=1e18;
+   for(int32 I=0;I<OpenDefs.Num();++I){const double Dist=FVector2D::DistSquared(OpenAt[I],FVector2D(RefX,RefZ));if(Dist<Near){Near=Dist;Best=OpenDefs[I];BestX=OpenAt[I].X;BestZ=OpenAt[I].Y;bGuess=true;}}
+  }
  }
  if(!Best)return FString();
  const double Spread=SpreadFor(FMath::Clamp(Branches,0,4)+StepsTaken(Branches,Steps));
  if(!NoteCircle(NoteCare,Best->Id,BestX,BestZ,Clock,Day,Spread,ColdAt(Clock)-Clock))return FString();
- UE_LOG(LogTemp,Display,TEXT("S47: careful take: no bearing, ring round %s (give or take %.0f)"),Best->Id,Spread);
+ if(bGuess)Hear(Best->Id); // the question mark, as the tally book's (T16-17)
+ if(bOutGuess)*bOutGuess=bGuess;
+ UE_LOG(LogTemp,Display,TEXT("S47: careful take: no bearing, ring round %s (give or take %.0f)%s"),Best->Id,Spread,bGuess?TEXT(", not found yet: a question mark on the map"):TEXT(""));
  return Best->Title;
+}
+int32 FS47Places::PickOnLine(const TArray<FVector2D>& Spots,double FromX,double FromZ,double Az,double Half)
+{
+ if(!FMath::IsFinite(Az)||!FMath::IsFinite(Half)||Half<0)return INDEX_NONE;
+ int32 Best=INDEX_NONE;double BestOff=1e18,BestD=1e18;
+ for(int32 I=0;I<Spots.Num();++I)
+ {
+  const FVector2D& P=Spots[I];if(!FMath::IsFinite(P.X)||!FMath::IsFinite(P.Y))continue;
+  const double D=FMath::Square(P.X-FromX)+FMath::Square(P.Y-FromZ);if(D<1)continue;
+  const double Off=FMath::Abs(FMath::FindDeltaAngleDegrees(Az,AzimuthOf(FromX,FromZ,P.X,P.Y)));
+  if(Off>Half)continue;
+  if(Off<BestOff-.5||(Off<BestOff+.5&&D<BestD)){Best=I;BestOff=FMath::Min(Off,BestOff);BestD=D;}
+ }
+ return Best;
+}
+bool FS47Places::DeafFor(const FString& Job,FString& OutBranch,double& OutAz) const
+{
+ if(Job.IsEmpty()||DeafJob!=Job.Left(64)||DeafBranch.IsEmpty())return false;
+ OutBranch=DeafBranch;OutAz=DeafAz;return true;
 }
 FString FS47Places::SidePlace(const FS47Places* In,int32 Seed,int32 Night,const FString& LeadPlace)
 {
@@ -2400,6 +2459,30 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   FBearing SrcBack,PlainBack;
   Check(ReadFix(S47J::Read(S47J::Write(WriteFix(Src))),SrcBack)&&SrcBack.SourceId==Src.SourceId&&ReadFix(WriteFix(Plain),PlainBack)&&PlainBack.SourceId.IsEmpty()&&!WriteFix(Plain)->HasField(TEXT("src")),
    TEXT("FIELD-SOURCES: a bearing keeps its SourceId over a save; one without reads and writes as before"));
+ }
+ { // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): the line a deaf take leaned on, the question mark, the deaf take over a save
+  double Sx=0,Sz=0;SaroRoad(Sx,Sz);
+  const TArray<FVector2D> Spots={FVector2D(Sx+100,Sz+1000),FVector2D(Sx-30,Sz+300),FVector2D(Sx+800,Sz),FVector2D(Sx,Sz)};
+  const int32 South=PickOnLine(Spots,Sx,Sz,180,LineHalf),East=PickOnLine(Spots,Sx,Sz,90,LineHalf),North=PickOnLine(Spots,Sx,Sz,0,LineHalf);
+  Check(South==1&&East==2&&North==INDEX_NONE&&PickOnLine(Spots,Sx,Sz,FMath::Sqrt(-1.),LineHalf)==INDEX_NONE&&PickOnLine({},Sx,Sz,180,LineHalf)==INDEX_NONE,
+   TEXT("ARRAY-PULLS: the place nearest the line a take leaned on, within the branch's quarter of the sky, never SARO itself"));
+  const double Clock=5*86400.+2*3600.;
+  const double ToShack=Whole(AzimuthOf(Sx,Sz,440,930));
+  FS47Places Lean(nullptr);Lean.Begin(nullptr);bool bGuess=false;
+  const FString Ringed=Lean.CareRing(5,Clock,0,1,0,0,false,ToShack,&bGuess);
+  if(S47LoopLedger::ArrayPulls())
+   Check(Ringed==FString(Def(TEXT("shack"))->Title)&&bGuess&&Lean.Heard(TEXT("shack"))&&Lean.HasNote(NoteCare,5)&&Lean.Bearings().Num()==1&&Lean.Bearings()[0].Target==TEXT("shack")
+    &&Lean.CareRing(5,Clock+60,0,1,0,0,false,ToShack).IsEmpty(),
+    TEXT("ARRAY-PULLS: a careful take with nothing found rings the place nearest its line (the line shack) with a question mark, once a day"));
+  FS47Places Old(nullptr);Old.Begin(nullptr);bool bOldGuess=true;
+  const bool bOldRing=!Old.CareRing(5,Clock,0,1,0,0,false,-1,&bOldGuess).IsEmpty();
+  Check(S47LoopLedger::ArrayPulls()?(bOldRing&&bOldGuess&&Old.HeardOf.Num()==1):(!bOldRing&&!bOldGuess&&Old.HeardOf.IsEmpty()),
+   TEXT("ARRAY-PULLS: with no line known and nothing found, the nearest place not looked at is ringed with a question mark (off: none, as before)"));
+  FS47Places Deaf(nullptr);Deaf.Begin(nullptr);Deaf.DeafJob=TEXT("D05-PSR");Deaf.DeafBranch=TEXT("far");Deaf.DeafAz=165;Deaf.DeafWeek=1;
+  FS47Places DeafBack(nullptr);DeafBack.Begin(S47J::Read(S47J::Write(Deaf.Save())));
+  FString Br;double Az=0,Az2=0;FString Br2;
+  Check(DeafBack.DeafFor(TEXT("D05-PSR"),Br,Az)&&Br==TEXT("far")&&Az==165.&&DeafBack.DeafWeek==1&&!DeafBack.DeafFor(TEXT("D06-PSR"),Br2,Az2)&&!Lean.DeafFor(TEXT("D05-PSR"),Br2,Az2),
+   TEXT("ARRAY-PULLS: the take that leaned toward a branch that was out, and the week its toast was said, survive a Continue (optional keys)"));
  }
  auto O=S47J::New();S47J::Set(O,TEXT("heard"),TArray<FString>{TEXT("mine"),TEXT("nowhere")});
  auto Fix=S47J::New();S47J::Set(Fix,TEXT("day"),3);S47J::Set(Fix,TEXT("az"),31.);S47J::Set(Fix,TEXT("spread"),12.);S47J::Set(Fix,TEXT("target"),TEXT("mine"));

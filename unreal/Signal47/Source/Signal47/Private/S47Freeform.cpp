@@ -1982,8 +1982,19 @@ void FS47FreeformSession::PrintJob(bool bPacket,bool bShow)
   // FIELD-SOURCES-20261114 trinn 2: what the take shows of its source when there is no bearing of its own to print (never its name)
   if(const FString Pulse=PulsePacketLine(*J);!Pulse.IsEmpty()&&!(Places&&Places->HeldFor(J->Id)))D.Page+=TEXT("\n\n")+Pulse;
   if(!CarePage.IsEmpty())D.Page+=TEXT("\n\n")+CarePage; // LOOP-LEDGER-20261120: HAND FIX / MARKS TIGHT with no bearing
+  if(const FString Deaf=DeafPacketLine(J->Id,false);!Deaf.IsEmpty())D.Page+=TEXT("\n\n")+Deaf; // LOOP-ARRAYPULLS-20261124
  }
  D.Transcript=D.Page;M->Story->AddDoc(D);if(bShow&&M->UI)M->UI->Document(D);
+}
+// LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): a take whose registration leaned toward a branch that was out (FS47Places::DeafFor) and
+// got no bearing: its packet's section (bTail false) or the collect line's tail (true) names the branch, its fault and its parts, that
+// MAINTENANCE has it and what mending it gives. Empty when off, when a bearing was held for it after all, or the branch is mended since.
+FString FS47FreeformSession::DeafPacketLine(const FString& JobId,bool bTail) const
+{
+ if(!S47LoopLedger::ArrayPulls()||!Places||Places->HeldFor(JobId))return FString();
+ FString Branch;double Az=0;if(!Places->DeafFor(JobId,Branch,Az))return FString();
+ if(Field&&Field->ArrayWear().bActive&&Field->ArrayWear().IsRestored(Branch))return FString();
+ return bTail?S47LoopLedger::DeafTail(Branch):S47LoopLedger::DeafSection(Branch,S47ArrayWork::SkyWord(Az));
 }
 bool FS47FreeformSession::CollectChart()
 {
@@ -2000,15 +2011,18 @@ bool FS47FreeformSession::CollectChart()
  // LOOP-LEDGER-20261120 (S47LoopLedger): a careful take (a sky fix by hand, marks tight round the ticks) whose registration got no bearing
  // (none held for its packet) still prints so on its packet, stamped, with a ring round the nearest place found to where it leaned
  const bool bHandFix=J->SkyBy==1,bTightMarks=J->bOwnMarks&&MarksTight(J->MarkStart,J->MarkEnd);
- bool bCare=false;FString CarePlace;
+ bool bCare=false,bCareGuess=false;FString CarePlace;
  if(Kind!=0&&Kind!=2&&S47LoopLedger::On()&&RulesLive()&&Places&&PlainAnomaly(*J)&&(bHandFix||bTightMarks)&&!Places->HeldFor(J->Id))
  {
   double RefX=0,RefZ=0;bool bRef=false;
   if(const FS47FieldSources::FSource* Src=J->SourceId.IsEmpty()?nullptr:FieldSources.Find(J->SourceId)){RefX=Src->X;RefZ=Src->Z;bRef=true;}
   else if(Happenings){const int32 Night=NightOf(WorldClock);FString Event,Title;bool bAhead=false;bRef=Happenings->OutTonight(Night,Event,Title,RefX,RefZ,bAhead)&&(!Director||Director->MayPointAt(Event,WorldClock,Night));}
   const int32 Branches=Field&&Field->ArrayWear().bActive?Field->ArrayWear().Restored.Num():0;
-  CarePlace=Places->CareRing(DayNumber,WorldClock,Branches,FS47Places::CarefulSteps(bHandFix,bTightMarks),RefX,RefZ,bRef);
-  CarePage=S47LoopLedger::CareSection(bHandFix,bTightMarks,CarePlace);bCare=!CarePage.IsEmpty();
+  // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): the line the take leaned on when its branch was out, and the question mark
+  FString DeafBranch;double LeanAz=-1;if(!(S47LoopLedger::ArrayPulls()&&Places->DeafFor(J->Id,DeafBranch,LeanAz)))LeanAz=-1;
+  bool bGuess=false;
+  CarePlace=Places->CareRing(DayNumber,WorldClock,Branches,FS47Places::CarefulSteps(bHandFix,bTightMarks),RefX,RefZ,bRef,LeanAz,&bGuess);
+  CarePage=S47LoopLedger::CareSection(bHandFix,bTightMarks,CarePlace,bGuess);bCare=!CarePage.IsEmpty();bCareGuess=bGuess;
  }
  // The motor needs power; an already completed sheet does not.
  if(Kind==0)
@@ -2044,9 +2058,9 @@ bool FS47FreeformSession::CollectChart()
  {
   if(M&&IsValid(M->Audio))M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.55f,.Rate=1.3f});
   PaySoundAt=-1e9;PaySound();
-  Changed(S47LoopLedger::CareToast(bHandFix,bTightMarks,CarePlace),S47Feedback::TierOf(S47Feedback::EEvent::ChartCollected));return true;
+  Changed(S47LoopLedger::CareToast(bHandFix,bTightMarks,CarePlace,bCareGuess)+DeafPacketLine(J->Id,true),S47Feedback::TierOf(S47Feedback::EEvent::ChartCollected));return true;
  }
- Changed(Kind==0?TEXT("Chart collected."):TEXT("Packet collected."),S47Feedback::TierOf(S47Feedback::EEvent::ChartCollected));return true;
+ Changed(Kind==0?FString(TEXT("Chart collected.")):TEXT("Packet collected.")+DeafPacketLine(J->Id,true),S47Feedback::TierOf(S47Feedback::EEvent::ChartCollected));return true;
 }
 
 void FS47FreeformSession::CollectDuplicate()
