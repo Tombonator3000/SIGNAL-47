@@ -276,6 +276,7 @@
 #include "S47WildLife.h"
 #include "S47AlienAgenda.h"
 #include "S47PlaylogFixes.h"
+#include "S47HighwayPower.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -498,6 +499,7 @@ void AS47HUD::Start()
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
 		bOk &= S47AimDot::SelfTest(Lines); // AIM-DOT-20261124: when the aim point shows, and as what
+		bOk &= S47HighwayPower::SelfTest(Lines); // POLE-FIX-20261124: every roadside pole seated on the land, wired, its dead ends guyed
 		bOk &= S47FreeformTerminal::SelfTest(Lines); // (D45-20261110: the tubes' rare, faint hum bar)
 		bOk &= FS47SaroRoomThings::SelfTest(Lines); // (STORY-OUT-20261123: the SARO room's things in Freeform, the Story host's words and the routine's fields)
 		bOk &= FS47Fatigue::SelfTest(Lines) & FS47WeatherLive::SelfTest(Lines); // (M5: FATIGUE-20261108, WEATHER-20261108; the day's weather itself with the paper's: FS47Mail)
