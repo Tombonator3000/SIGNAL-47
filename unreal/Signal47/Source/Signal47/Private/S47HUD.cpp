@@ -233,6 +233,7 @@
 #include "S47Town.h"
 #include "S47Saves.h"
 #include "S47Keys.h"
+#include "S47DevWaves.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
 #include "S47Warmup.h"
@@ -1673,6 +1674,9 @@ void AS47HUD::Tick(float DeltaSeconds)
 			for (const FKey& Key : Ks)
 			{
 				if (!Key.IsValid() || Taken.Contains(Key) || !S47Keys::WasPressed(PC, Key)) continue;
+				// INVASION-PAD-20261124: a key INVASION uses for something else (the pad's X reloads, D-pad left and right change the gun, LB is
+				// the flash), or an action with no place in it (the field camera, the walkie), is not the game's while it runs
+				if (!K.Action.IsNone() && FS47DevWaves::TakesKey(M, K.Action, Key)) continue;
 				// USE-ONCE-20261124: a toggle the keys answer once a press: a second within s47.input.UseDebounce of the one that went
 				// ahead is swallowed. REVIEW2-20261124: per handler, action and world target (S47Keys::KeyGateId), not one "key:use"
 				const FString GateId = S47Keys::KeyGateId(K.Action, K.Action.IsNone() && Key == EKeys::LeftMouseButton, Hi, Focus);
