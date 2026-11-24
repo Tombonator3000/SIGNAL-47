@@ -84,12 +84,18 @@ bool FS47FreeformWorld::HandBegin(const FS47ArrayWear::FBranch& B)
  TMap<FString,int32> Have;HandUnits.Reset();
  for(int32 U=Wear.Swapped;U<Wear.NeedUnits(B.Id);++U)
  {
-  const FString Part=AqUnitItem(B,U);int32& H=Have.FindOrAdd(Part,-1);if(H<0)H=InventoryCount(Part);
+  const FString Part=AqUnitItem(B,U);int32& H=Have.FindOrAdd(Part,-1);if(H<0)H=PartsAtHand(Part); // PARTS-AT-HAND-20261124: the parcel at hand too
   if(H<=0)break;--H;HandUnits.Add(Part);
  }
  double Total=0;for(const double T:HandRunTimes())Total+=T;
  if(Total<=0){HandUnits.Reset();HandTotal=0;return false;}
  HandTotal=Total;HandDone=0;HandSteps=S47ArrayWork::RepairSteps();HandPressed=0;MiniRun=-1;StepSaid.Empty();
+ {
+  // PARTS-AT-HAND-20261124: what the job covers comes out of the parcel into the pouch now (the parts are spent as they go in, as before)
+  TMap<FString,int32> Need;for(const FString& U:HandUnits)++Need.FindOrAdd(U);
+  TArray<FString> Out;for(const auto& N:Need){const FString Line=PullParts(N.Key,N.Value);if(!Line.IsEmpty())Out.Add(Line);}
+  if(Out.Num()&&M&&M->UI)M->UI->Toast(FString::Join(Out,TEXT(" ")),4);
+ }
  UE_LOG(LogTemp,Display,TEXT("S47: quick repair: %s by hand, %d units, %d steps each run, %.0f s of work"),B.Id,HandUnits.Num(),HandSteps,Total);
  return true;
 }
@@ -154,7 +160,7 @@ FString FS47FreeformWorld::QuickTaskLine() const
   if(DishWaits())return FString::Printf(TEXT("%s / In the open cabinet: %s (step %d of %d). E at the cabinet if the box is shut."),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps);
   return S47ArrayWork::QuickWorkLine(ServiceTarget,S47ArrayWork::HandStep(QuickPart,FMath::Max(0,QuickPressed-1),QuickSteps),QuickTotal>0?QuickDone/QuickTotal:0.);
  }
- if(Service<=4)return S47ArrayWork::QuickFaultLine(ServiceTarget,ServiceKind,bSabotaged&&S47ArrayWork::Sabotage(),Title,InventoryCount(Part));
+ if(Service<=4)return S47ArrayWork::QuickFaultLine(ServiceTarget,ServiceKind,bSabotaged&&S47ArrayWork::Sabotage(),Title,PartsOwned(Part),S47PartsAtHand::On()?PartsHave(Part):FString(),S47PartsAtHand::On()?PartsSource(Part,FString()):FString()); // PARTS-AT-HAND-20261124: the part's clause
  if(Service==5||Service==6)return TestPower()?FString::Printf(TEXT("%s / The %s is in. Its test starts by itself."),*ServiceTarget,*Title)
   :FString::Printf(TEXT("%s / The %s is in. Next: power for its test, the mains or the generator behind the control room; it then runs by itself."),*ServiceTarget,*Title);
  return FString::Printf(TEXT("%s / Test running: it turns out and back by itself and reports back in service."),*ServiceTarget);
@@ -169,7 +175,8 @@ FString FS47FreeformWorld::QuickLabel() const
   if(DishWaits())return FString::Printf(TEXT("%s / carry on: %s (step %d of %d)"),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps);
   return FString::Printf(TEXT("%s / %s, %d%%"),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,FMath::Max(0,QuickPressed-1),QuickSteps),FMath::Clamp(FMath::FloorToInt32(100*(QuickTotal>0?QuickDone/QuickTotal:0.)),0,99));
  }
- return InventoryCount(Part)>0?FString::Printf(TEXT("%s / %s / fit the %s"),*ServiceTarget,*Status,*Title):FString::Printf(TEXT("%s / %s / needs a %s, none in your pouch"),*ServiceTarget,*Status,*Title);
+ if(S47PartsAtHand::On()&&PartsAtHand(Part)<=0)return FString::Printf(TEXT("%s / %s / needs a %s, %s"),*ServiceTarget,*Status,*Title,*PartsHave(Part,true)); // PARTS-AT-HAND-20261124
+ return PartsAtHand(Part)>0?FString::Printf(TEXT("%s / %s / fit the %s"),*ServiceTarget,*Status,*Title):FString::Printf(TEXT("%s / %s / needs a %s, none in your pouch"),*ServiceTarget,*Status,*Title);
 }
 FString FS47FreeformWorld::BranchWorkLine(const FS47ArrayWear::FBranch& B) const
 {
@@ -185,7 +192,7 @@ FString FS47FreeformWorld::BranchWorkLine(const FS47ArrayWear::FBranch& B) const
  case EStep::Open:
  {
   if(Wear.Swapped>=Need)return TEXT("closing the box");
-  if(InventoryCount(Part)<=0)return FString::Printf(TEXT("box open: it needs a %s, none in your pouch"),*SupplyTitle(Part));
+  if(PartsAtHand(Part)<=0)return S47PartsAtHand::On()?FString::Printf(TEXT("box open: it needs a %s, %s"),*SupplyTitle(Part),*PartsHave(Part,true)):FString::Printf(TEXT("box open: it needs a %s, none in your pouch"),*SupplyTitle(Part)); // PARTS-AT-HAND-20261124
   return HandTotal>0?FString(TEXT("box open")):FString::Printf(TEXT("box open: E to fit the %s"),*SupplyTitle(Part));
  }
  case EStep::Swapping:
@@ -226,16 +233,18 @@ bool FS47FreeformWorld::QuickServiceUse()
  const FString Trace=bSab?S47ArrayWork::TraceWords(SabTrace)+TEXT(" "):FString();
  const FString Inside=ServiceKind==S47ArrayWork::EFault::None?FString(TEXT("The command relay has failed. It needs a drive relay.")):S47ArrayWork::Inside(ServiceKind,bSab);
  if(Service<4){Service=4;if(M->Audio){FS47Sound O;O.At=At+FVector(0,.5,0);O.Gain=.7f;M->Audio->Sfx(TEXT("doorMetal"),O);}} // LOCAL and the hatch open, as before
- if(InventoryCount(Part)<=0)
+ if(PartsAtHand(Part)<=0) // PARTS-AT-HAND-20261124: the pouch, the parcel carried, the truck close by
  {
-  Change(FString::Printf(TEXT("%s: hatch open. %s%s Your pouch has none: Caliche sells them; unpack the parcel at GARAGE RECEIVING and come back."),*ServiceTarget,*Trace,*Inside));
+  Change(S47PartsAtHand::On()?FString::Printf(TEXT("%s: hatch open. %s%s None at hand (%s). %s"),*ServiceTarget,*Trace,*Inside,*PartsHave(Part,true),*PartsSource(Part,FString(),true))
+   :FString::Printf(TEXT("%s: hatch open. %s%s Your pouch has none: Caliche sells them; unpack the parcel at GARAGE RECEIVING and come back."),*ServiceTarget,*Trace,*Inside));
   return true;
  }
+ const FString Pulled=PullParts(Part,1);
  bQuickWork=true;bQuickAway=false;QuickPart=Part;bQuickTwist=bSab&&ServiceKind==S47ArrayWork::EFault::NoPower&&!bMiniSpliced;
  QuickTotal=S47ArrayWork::QuickSeconds(Part,bQuickTwist);QuickDone=0;ToolBeat=0;QuickSaid.Empty();
  QuickSteps=S47ArrayWork::RepairSteps();QuickPressed=0;
  UE_LOG(LogTemp,Display,TEXT("S47: quick repair: %s, %s in, %.0f s, %d steps%s"),*ServiceTarget,*Part,QuickTotal,QuickSteps,bQuickTwist?TEXT(" (the cut feed first)"):TEXT(""));
- Change(FString::Printf(TEXT("%s: hatch open. %s%s %sStay at the cabinet."),*ServiceTarget,*Trace,*Inside,bQuickTwist?TEXT("The cut feed is twisted back first. "):TEXT("")));
+ Change(FString::Printf(TEXT("%s: hatch open. %s%s %s%sStay at the cabinet."),*ServiceTarget,*Trace,*Inside,Pulled.IsEmpty()?TEXT(""):*(Pulled+TEXT(" ")),bQuickTwist?TEXT("The cut feed is twisted back first. "):TEXT("")));
  OpenQuickMini(nullptr);
  return true;
 }
@@ -266,6 +275,7 @@ void FS47FreeformWorld::StepQuick(double Dt)
   if(QuickDone<QuickTotal-1e-6)return;
   bQuickWork=false;CloseQuickMini(); // the last step's time has run: the box closes by itself
   const FString Part=QuickPart,Title=SupplyTitle(Part);
+  PullParts(Part,1); // PARTS-AT-HAND-20261124: (normally out of the parcel as the job began)
   if(!Consume(Part)){Change(FString::Printf(TEXT("%s: the %s is no longer in your pouch."),*ServiceTarget,*Title));return;}
   Service=5;
   UE_LOG(LogTemp,Display,TEXT("S47: quick repair: %s fitted at %s"),*Part,*ServiceTarget);
@@ -311,12 +321,12 @@ bool FS47FreeformWorld::QuickBranchUse(const FS47ArrayWear::FBranch& B)
   return true;
  }
  // shut: it opens and the work starts only with the first part in the pouch
- const FString First=AqUnitItem(B,0);const FString Missing=BranchNeeds(B);
- if(InventoryCount(First)<=0)
+ const FString First=AqUnitItem(B,0);const FString Missing=BranchNeeds(B,true); // PARTS-AT-HAND-20261124: what is at hand at this box
+ if(PartsAtHand(First)<=0)
  {
   const bool bSplice=First==TEXT("splice_kit");
   Change(FString::Printf(TEXT("%s: %d antennas out, %s. It takes %s. %s"),B.Title,B.Dishes.Num(),*S47ArrayWork::StatusWord(S47ArrayWork::BranchFault(Id),false),*Missing,
-   bSplice?TEXT("Make up the splice at CALIBRATION / REPAIR from two good antenna leads and foil."):TEXT("Caliche sells them; unpack the parcel at GARAGE RECEIVING.")));
+   bSplice?TEXT("Make up the splice at CALIBRATION / REPAIR from two good antenna leads and foil."):*PartsSource(First,TEXT("Caliche sells them; unpack the parcel at GARAGE RECEIVING."),true)));
   return true;
  }
  if(First==TEXT("fuse")&&BranchStrandsFeeder(B,M->Freeform->PowerFault())){Change(FString(B.Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then repair this branch; the parts stay in your pouch."));return true;}
@@ -336,7 +346,8 @@ void FS47FreeformWorld::QuickBranchNext(const FS47ArrayWear::FBranch& B,bool bHe
   const FString Part=AqUnitItem(B,Wear.Swapped);
   if(HandTotal>0&&(BranchWaits()||HandPressed==0)){if(!Mini.IsValid())Say(FString::Printf(TEXT("%s: E at the box to carry on: %s."),B.Title,*S47ArrayWork::HandStep(BranchPart(B),HandPressed%FMath::Max(1,HandSteps),HandSteps)));return;}
   if(HandTotal>0&&HandDone>=HandTotal-1e-6){HandTotal=0;HandUnits.Reset();CloseQuickMini();} // what the pouch had is in; the rest waits for its parts
-  if(InventoryCount(Part)<=0){HandTotal=0;HandUnits.Reset();CloseQuickMini();Say(FString::Printf(TEXT("%s: the box stays open; it needs a %s and your pouch has none. Caliche sells them; unpack the parcel at GARAGE RECEIVING."),B.Title,*SupplyTitle(Part)));return;}
+  if(PartsAtHand(Part)<=0){HandTotal=0;HandUnits.Reset();CloseQuickMini();Say(S47PartsAtHand::On()?FString::Printf(TEXT("%s: the box stays open; it needs a %s (%s). %s"),B.Title,*SupplyTitle(Part),*PartsHave(Part,true),*PartsSource(Part,FString(),true)) // PARTS-AT-HAND-20261124
+   :FString::Printf(TEXT("%s: the box stays open; it needs a %s and your pouch has none. Caliche sells them; unpack the parcel at GARAGE RECEIVING."),B.Title,*SupplyTitle(Part)));return;}
   if(HandTotal<=0){Say(FString::Printf(TEXT("%s: the box is open. E to fit the %s."),B.Title,*SupplyTitle(Part)));return;}
   if(Part==TEXT("fuse")&&BranchStrandsFeeder(B,M->Freeform->PowerFault())){Say(FString(B.Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then go on here; the parts stay in your pouch."));return;}
   Wear.Step=int32(EStep::Swapping);Wear.JobSeconds=0;

@@ -536,6 +536,7 @@ void AS47HUD::Start()
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)
 		bOk &= S47CalicheNewHomes::SelfTest(Lines); // (CALICHE-HOMES: no house in the road or in another, a home for each of the town's people)
 		bOk &= FS47Openings::SelfTest(Lines);
+		bOk &= FS47FreeformWorld::PartsSelfTest(Lines); // (PARTS-AT-HAND-20261124: a part in the truck's parcel close by counts and is spent, out of reach not, the pouch first, the counts, the counter)
 		bOk &= S47GearEdge::SelfTest(Lines); // (GEAR-EDGE-20261124: each piece of gear eases one number, its words; the parcel to the depot, the kit from week 2)
 		bOk &= S47LoopWeek1::SelfTest(Lines); // (LOOP-WEEK1-20261120: the big night's take or frame and its sheet, the lamps and recorder on day 4, the mid-week sheet)
 		bOk &= S47CameraKit::SelfTest(Lines); // (CAMERA-UPGRADES-20261116: the long lens, the flash, the hunt it starts, buying and old saves)

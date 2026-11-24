@@ -91,7 +91,9 @@ namespace S47ArrayWork
  SIGNAL47_API double QuickSeconds(const FString& Part,bool bTwist);
  // The one line for a dish's fault: what it reads, the part and whether the pouch has it, and the single next step. K None: the old
  // relay order. Have: that part in the pouch.
- SIGNAL47_API FString QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have);
+ // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): HaveWords ("have 2, in the truck") and Source (where to get it, a sentence) say the
+ // part's clause; both empty: the old words (Have alone)
+ SIGNAL47_API FString QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have,const FString& HaveWords=FString(),const FString& Source=FString());
  SIGNAL47_API FString QuickWorkLine(const FString& Dish,const FString& What,double Done); // What: the hand step in hand; Done 0..1
  // QUICK-REPAIR (Tom, 24 Nov: "short hand repair"): the job by hand stays, short. s47.loop.RepairSteps (4; 1 to 12, 0 reads 1) presses of
  // E at the box, each a real step of the work on that part (HandStep); the part's swap time passes between them, a share after each

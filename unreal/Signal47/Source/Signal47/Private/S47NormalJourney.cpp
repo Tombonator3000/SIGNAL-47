@@ -779,6 +779,7 @@ void S47NormalJourney::Start(US47Main* M)
 {
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47NormalJourney")))return;static bool Started=false;if(Started)return;Started=true;
  FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
+ if(IConsoleVariable* Pa=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.PartsAtHand")))Pa->Set(0,ECVF_SetByCode); // PARTS-AT-HAND-20261124: the paid basket of fuses and a relay and its delivery walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
  auto R=MakeShared<FRun>();R->Main=M;FParse::Value(FCommandLine::Get(),TEXT("S47JourneyPhase="),R->Phase);FParse::Value(FCommandLine::Get(),TEXT("UserDir="),R->User);
  const FString Dir=FPaths::ConvertRelativePathToFull(R->User);const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
  if(R->User.Contains(TEXT(".."))||!R->User.StartsWith(TEXT("/tmp/S47-normal-journey-"))||!FPaths::IsUnderDirectory(Saved,Dir)||R->Phase<1||R->Phase>7||!FParse::Param(FCommandLine::Get(),TEXT("S47Title"))||!FParse::Param(FCommandLine::Get(),TEXT("S47SmokeTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47Freeform"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")))

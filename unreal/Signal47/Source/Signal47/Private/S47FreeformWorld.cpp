@@ -983,7 +983,7 @@ void FS47FreeformWorld::TrackPowerFault(bool bFault)
 bool FS47FreeformWorld::CanIssueEmergencyFuse(bool bFault) const
 {
  return bFault&&PowerFaultSerial>0&&EmergencyFuseFault!=PowerFaultSerial&&
-  Feeder!=4&&InventoryCount(TEXT("fuse"))==0&&Payload==0;
+  Feeder!=4&&PartsOwned(TEXT("fuse"))==0&&(Payload==0||S47PartsAtHand::On()); // PARTS-AT-HAND-20261124: into the pouch, no parcel
 }
 bool FS47FreeformWorld::EmergencyFuseAvailable() const
 {
@@ -995,13 +995,18 @@ bool FS47FreeformWorld::RequestEmergencyFuse()
  TrackPowerFault(M->Freeform->PowerFault());
  if(!CanIssueEmergencyFuse(M->Freeform->PowerFault()))
  {
-  Change(Payload!=0?TEXT("Finish or recover your existing parcel first. The hatch handles one physical parcel at a time."):
-   InventoryCount(TEXT("fuse"))>0||Feeder==4?TEXT("A control fuse is already retained or fitted. Use it to finish the feeder repair."):
+  Change(Payload!=0&&!S47PartsAtHand::On()?TEXT("Finish or recover your existing parcel first. The hatch handles one physical parcel at a time."):
+   PartsOwned(TEXT("fuse"))>0||Feeder==4?TEXT("A control fuse is already retained or fitted. Use it to finish the feeder repair."):
    !M->Freeform->PowerFault()?TEXT("The feeder has no active supply fault."):
    TEXT("The emergency fuse for this outage has already been issued. Recover its parcel or use the retained fuse."));
   return false;
  }
  if(!M->Freeform->ChargeEmergencyFeederFuse()){Change(TEXT("The requisition balance cannot cover another $5. No parcel was issued or budget charged."));return false;}
+ if(S47PartsAtHand::On()) // PARTS-AT-HAND-20261124: the fuse is in the pouch at once
+ {
+  EmergencyFuseFault=PowerFaultSerial;Stock.FindOrAdd(TEXT("fuse"))=FMath::Clamp(Stock.FindRef(TEXT("fuse"))+1,0,99);
+  Change(TEXT("One feeder-repair fuse, labeled for SARO, in your pouch: $5 on the budget or the requisition. Fit it at the SERVICE BAY FEEDER."));return true;
+ }
  EmergencyFuseFault=PowerFaultSerial;Item=TEXT("fuse");Contents.Reset();Contents.Add(Item,1);Payload=1;bParcelWasLoaded=false;
  Change(TEXT("One feeder-repair fuse, labeled for SARO: $5 on the budget or the requisition. Collect the parcel, unpack it at SARO and repair the feeder."));return true;
 }
@@ -1038,6 +1043,8 @@ bool FS47FreeformWorld::TakePostedParcel(const TMap<FString,int32>& Posted,const
 }
 bool FS47FreeformWorld::Purchase(const FString& Id,bool Emergency)
 {
+ // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): parts and the small things used by hand go straight in the pouch, no parcel
+ if(S47PartsAtHand::On()&&S47PartsAtHand::HandItem(Id)&&AtShopCounter()&&Price(Id)>0)return BuyToPouch(Id,Emergency);
  if(!AtShopCounter()||Price(Id)<=0||(Emergency?Payload!=0:!CanAddShopItem()))return false;
  if(InventoryCount(Id)+(Contents.FindRef(Id)+1)*UnitsPer(Id)>99){Change(TEXT("SARO stock plus this paid parcel has reached the 99-item storage limit for that supply."));return false;}
  // M7 (Tom, 9 November): one parcel is what the truck's rack takes (FS47Outfit: eight items, twenty with the bed rack)
@@ -1066,10 +1073,14 @@ void FS47FreeformWorld::OpenShop()
 {
  if(!AtShopCounter()||!M->UI)return;TArray<S47Kit::FW> Rows;
  TrackPowerFault(M->Freeform->PowerFault());
- Rows.Add(S47Kit::Paper(FString::Printf(TEXT("CALICHE GAS / SUPPLY COUNTER / 08:00–20:00 / BUDGET $%d\nBuy items here, then close this list and collect your parcel.\nLoad the Truck; unpack at GARAGE RECEIVING to add stock.\nTHE TRUCK'S RACK TAKES %d ITEMS IN ONE PARCEL"),M->Freeform->Budget(),ParcelRoom())));
+ const bool bHand=S47PartsAtHand::On(); // PARTS-AT-HAND-20261124
+ Rows.Add(S47Kit::Paper(bHand?FString::Printf(TEXT("CALICHE GAS / SUPPLY COUNTER / 08:00–20:00 / BUDGET $%d\nParts, film, cells and cigarettes go straight in your pouch as you pay.\nBulky supplies make a parcel: collect it, load the truck, open it anywhere.\nTHE TRUCK'S RACK TAKES %d ITEMS IN ONE PARCEL"),M->Freeform->Budget(),ParcelRoom())
+  :FString::Printf(TEXT("CALICHE GAS / SUPPLY COUNTER / 08:00–20:00 / BUDGET $%d\nBuy items here, then close this list and collect your parcel.\nLoad the Truck; unpack at GARAGE RECEIVING to add stock.\nTHE TRUCK'S RACK TAKES %d ITEMS IN ONE PARCEL"),M->Freeform->Budget(),ParcelRoom())));
  if(Payload>0)Rows.Add(S47Kit::Paper(TEXT("PAID PARCEL / ")+ParcelDescription()));
- if(!CanAddShopItem())Rows.Add(S47Kit::Small(TEXT("The counter handles one parcel at a time, and you already have one out. GARAGE RECEIVING: Unpack supplies. CALIBRATION / REPAIR: Return a service case or logger. Then buy here again.")));
- if(Fuel<=.001)Rows.Add(S47Kit::Small(TEXT("TANK EMPTY: A fuel can from this counter must be unpacked at SARO before it can be poured. Roadside return from the truck costs money and a long wait.")));
+ if(!CanAddShopItem())Rows.Add(S47Kit::Small(bHand?TEXT("Bulky supplies wait: the counter handles one parcel at a time, and you already have one out. Parts and small things still go straight in your pouch.")
+  :TEXT("The counter handles one parcel at a time, and you already have one out. GARAGE RECEIVING: Unpack supplies. CALIBRATION / REPAIR: Return a service case or logger. Then buy here again.")));
+ if(Fuel<=.001)Rows.Add(S47Kit::Small(bHand?TEXT("TANK EMPTY: A fuel can from this counter pours straight from its parcel at the truck's rack. Roadside return from the truck costs money and a long wait.")
+  :TEXT("TANK EMPTY: A fuel can from this counter must be unpacked at SARO before it can be poured. Roadside return from the truck costs money and a long wait.")));
  // TOWN-SHOPS-20261114: the same supplies (and labels) as before, in the counter's three corners: the register by the pumps, the
  // drugstore's film counter in the corner by the door (Caliche Drug's agency), and SARO's parts on the county contract.
  struct FCorner{const TCHAR* Title;const TCHAR* Note;TArray<const TCHAR*> Ids;};
@@ -1158,16 +1169,18 @@ void FS47FreeformWorld::OpenShop()
    const int32 Cost=M->Freeform->Mail?M->Freeform->Mail->CounterPrice(Key,Price(Key)):Price(Key);
    const FString Tag=Cost<Price(Key)?FString::Printf(TEXT("%s / $%d WITH THE LEDGER'S COUPON (was $%d)"),*ItemTitle(Key),Cost,Price(Key)):FString::Printf(TEXT("%s / $%d"),*ItemTitle(Key),Price(Key));
    // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): each grey line says why, in Purchase's own order
+   const bool bToPouch=bHand&&S47PartsAtHand::HandItem(Key); // PARTS-AT-HAND-20261124: no parcel, no rack room asked
    const FString Why=!ShopOpen()?FString(TEXT("Counter closed: supplies are sold 08:00 to 20:00. The essential requisitions below work after hours."))
+    :bToPouch?(InventoryCount(Key)+UnitsPer(Key)>99?FString(TEXT("SARO stock is at the 99-item limit for this supply.")):FString())
     :!CanAddShopItem()?FString(Payload==2?TEXT("Hands full: unpack or set down the parcel you carry first."):TEXT("A parcel is still out: bring it in or load it first."))
     :InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)>99?FString(TEXT("SARO stock is at the 99-item limit for this supply."))
     :Payload==1&&ParcelCount()>=ParcelRoom()?FString::Printf(TEXT("The parcel is as big as the truck's rack takes (%d items): collect it first."),ParcelRoom()):FString();
-   Rows.Add(S47Kit::Button(Tag,[this,Key]{Purchase(Key);OpenShop();},false,CanAddShopItem()&&ShopOpen()&&InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)<=99&&(Payload!=1||ParcelCount()<ParcelRoom()),Why));
+   Rows.Add(S47Kit::Button(bToPouch?Tag+TEXT(" / IN YOUR POUCH"):Tag,[this,Key]{Purchase(Key);OpenShop();},false,bToPouch?ShopOpen()&&InventoryCount(Key)+UnitsPer(Key)<=99:CanAddShopItem()&&ShopOpen()&&InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)<=99&&(Payload!=1||ParcelCount()<ParcelRoom()),Why));
   }
  }
  Rows.Add(S47Kit::Small(TEXT("Essential after-hours/credit requisition: one per day, charged against future work, and only with no requisition balance already standing. Donor controllers require bench testing before harvesting their relay.")));
- for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("fuel")}){const FString Key(Id);Rows.Add(S47Kit::Button(FString(TEXT("Emergency "))+ItemTitle(Key),[this,Key]{if(Purchase(Key,true))M->UI->Close();},false,Payload==0&&EmergencyDay!=M->Freeform->Day(),
-  Payload!=0?FString(TEXT("A parcel is still out: bring it in first.")):FString(TEXT("Today's essential parcel is used: one a day, the next from 08:00."))));}
+ for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("fuel")}){const FString Key(Id);const bool bFree=Payload==0||(bHand&&S47PartsAtHand::HandItem(Key));Rows.Add(S47Kit::Button(FString(TEXT("Emergency "))+ItemTitle(Key),[this,Key]{if(Purchase(Key,true))M->UI->Close();},false,bFree&&EmergencyDay!=M->Freeform->Day(),
+  !bFree?FString(TEXT("A parcel is still out: bring it in first.")):FString(TEXT("Today's essential parcel is used: one a day, the next from 08:00."))));}
  if(M->Freeform->PowerFault())
  {
   Rows.Add(S47Kit::Small(TEXT("ACTIVE FEEDER FAULT: one repair fuse may be charged to the requisition even with an older balance or today's essential parcel already used. Use existing stock or a paid parcel first.")));
@@ -1193,6 +1206,8 @@ void FS47FreeformWorld::OpenCarryMenu()
  TArray<S47Kit::FW> R;R.Add(S47Kit::Paper(ParcelDescription()+TEXT("\nHeld in both hands. The package remains part of the same paid delivery.")));
  R.Add(S47Kit::Button(TEXT("Set down on a clear surface"),[this]{M->UI->Close();DropParcel(false);},true));
  R.Add(S47Kit::Button(TEXT("Drop from your hands"),[this]{M->UI->Close();DropParcel(true);}));
+ if(S47PartsAtHand::On()&&!Contents.IsEmpty()&&Item!=TEXT("fieldlogger")&&Item!=TEXT("service_case")) // PARTS-AT-HAND-20261124
+  R.Add(S47Kit::Button(TEXT("Open the parcel here: all of it into your pouch and the stores"),[this]{M->UI->Close();OpenParcelHere();},true));
  R.Add(S47Kit::Small(TEXT("A heavier package slows walking and trails a turn. Walls stop it. Loading the truck secures it for travel.")));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("CARRIED PARCEL"),S47Kit::Col(R),800));
 }
@@ -1200,7 +1215,7 @@ void FS47FreeformWorld::OpenCarryMenu()
 bool FS47FreeformWorld::ParcelUse()
 {
  if(!Payload||Payload==2)return true;if(Payload==1&&!AtShopCounter())return true;if(!Near(InteractionPoint(TEXT("ff:parcel")),2.8))return true;
- Payload=2;Change(TEXT("Parcel carried. Load it at the truck or unpack at SARO. Use parcel handling to set it down or drop it safely."));return true;
+ Payload=2;Change(S47PartsAtHand::On()?TEXT("Parcel carried. Its parts count at any box you work at. Load it at the truck, or open it anywhere from parcel handling."):TEXT("Parcel carried. Load it at the truck or unpack at SARO. Use parcel handling to set it down or drop it safely."));return true;
 }
 bool FS47FreeformWorld::CargoUse()
 {
@@ -1225,11 +1240,12 @@ bool FS47FreeformWorld::CargoUse()
    TArray<TPair<FString,FString>> Lines;
    for(const TCHAR* Key:AllItems())if(const int32 Count=Contents.FindRef(Key);Count>0)Lines.Add({ItemTitle(Key),FString::FromInt(Count)});
    if(!Lines.IsEmpty())R.Add(S47Kit::Table(TEXT("CONTENTS"),TEXT("QTY"),Lines));
-   if(!Lines.IsEmpty())R.Add(S47Kit::Small(TEXT("Still packed: none of this is in the truck's kit or the stock until it is unpacked at SARO's GARAGE RECEIVING.")));
+   if(!Lines.IsEmpty())R.Add(S47Kit::Small(S47PartsAtHand::On()?FString::Printf(TEXT("Still packed. Its parts count at any box within %.0f m of the truck; or open it here."),S47PartsAtHand::TruckReach):FString(TEXT("Still packed: none of this is in the truck's kit or the stock until it is unpacked at SARO's GARAGE RECEIVING."))));
+   if(!Lines.IsEmpty()&&S47PartsAtHand::On())R.Add(S47Kit::Button(TEXT("Open the parcel in the rack: all of it into your pouch and the stores"),[this]{M->UI->Close();OpenParcelHere();},true)); // PARTS-AT-HAND-20261124
   }
   R.Add(S47Kit::Small(Payload==1?FString(TEXT("Your paid parcel is still on the shop counter. Carry it here and use the rack to load it.")):Payload==4?FString(TEXT("Your paid parcel is set down where you left it. Carry it here and use the rack to load it.")):FS47TruckCare::RackNote(Payload==3)));
-  R.Add(S47Kit::Button(TEXT("Refuel from a stock can"),[this]{RefuelTruck();M->UI->Close();},true,InventoryCount(TEXT("fuel"))>0&&Fuel<TankCap()-.01,
-   InventoryCount(TEXT("fuel"))<=0?FString(TEXT("No fuel can in SARO stock: buy one at the CALICHE store counter.")):FString(TEXT("The tank is full.")))); // WHY-GREY-20261115
+  R.Add(S47Kit::Button(TEXT("Refuel from a stock can"),[this]{RefuelTruck();M->UI->Close();},true,PartsAtHand(TEXT("fuel"))>0&&Fuel<TankCap()-.01, // PARTS-AT-HAND-20261124: a can in the rack's parcel too
+   PartsAtHand(TEXT("fuel"))<=0?FString(TEXT("No fuel can in SARO stock: buy one at the CALICHE store counter.")):FString(TEXT("The tank is full.")))); // WHY-GREY-20261115
   // The truck's own trouble: what the player can do about it, and the county if not.
   const auto* Care=M->Freeform->Care.Get();const bool bCare=Care&&Care->NeedsRescue();
   if(bCare)R.Add(S47Kit::Paper(Care->Steps(InventoryCount(TEXT("spare")),InventoryCount(TEXT("water")))));
@@ -1292,12 +1308,9 @@ bool FS47FreeformWorld::Deposit(const FString& Station)
   if(Contents.IsEmpty()){Change(TEXT("This parcel has no verified paid contents; no stock was added."));return true;}
   for(const auto& Pair:Contents)if(InventoryCount(Pair.Key)+Pair.Value*UnitsPer(Pair.Key)>99){Change(TEXT("Not enough stock space for the whole parcel. Use existing supplies first; your paid parcel remains intact."));return true;}
   const FString Description=ParcelDescription();
-  Delivered=FMath::Min(1000000,Delivered+1);
-  if(bParcelWasLoaded){DeliveredByTruck=FMath::Min(1000000,DeliveredByTruck+1);if(Contents.FindRef(TEXT("relay"))>0||Contents.FindRef(TEXT("donor"))>0)ServiceDeliveries=FMath::Min(1000000,ServiceDeliveries+1);}
-  // Commit the whole paid contents before one autosave; no partial parcel credit.
-  for(const auto& Pair:Contents)Stock.FindOrAdd(Pair.Key)+=Pair.Value*UnitsPer(Pair.Key); // a carton of jars is six jars (TOWN-SHOPS)
-  Contents.Reset();bParcelWasLoaded=false;Payload=0;Item.Empty();
-  Change(TEXT("Delivered to SARO stock: ")+Description+TEXT(". Parcel unpacked."));return true;
+  // Commit the whole paid contents before one autosave; no partial parcel credit (PARTS-AT-HAND-20261124: UnpackParcel, one line of where it went).
+  const FString Said=UnpackParcel();
+  Change(S47PartsAtHand::On()?Said:TEXT("Delivered to SARO stock: ")+Description+TEXT(". Parcel unpacked."));return true;
  }
  if(Station==TEXT("ff:depot"))OpenDepot();
  else if(Station==TEXT("ff:bench"))OpenWorkbench();
@@ -1532,10 +1545,11 @@ void FS47FreeformWorld::ApplyWear()
   M->Web->SetDishRemoteAvailable(I,false);M->Web->SnapDish(I,bSkew?Skew.X:WearPose[I].X,bSkew?Skew.Y:12);
  }
 }
-FString FS47FreeformWorld::BranchNeeds(const FS47ArrayWear::FBranch& B) const
+FString FS47FreeformWorld::BranchNeeds(const FS47ArrayWear::FBranch& B,bool bHere) const
 {
  TArray<FString> Out;
- for(const auto& N:B.Needs){const int32 Have=InventoryCount(N.Item);if(Have<N.Count)Out.Add(FString::Printf(TEXT("%d x %s (have %d)"),N.Count,*ItemTitle(N.Item),Have));}
+ // PARTS-AT-HAND-20261124: at the box what is at hand there, elsewhere the parcel wherever it is ("have %d" as before with the switch off)
+ for(const auto& N:B.Needs){const int32 Have=bHere?PartsAtHand(N.Item):PartsOwned(N.Item);if(Have<N.Count)Out.Add(FString::Printf(TEXT("%d x %s (%s)"),N.Count,*ItemTitle(N.Item),*PartsHave(N.Item,bHere)));}
  return FString::Join(Out,TEXT(", "));
 }
 void FS47FreeformWorld::OpenBranch(const FString& BranchId)
@@ -1545,14 +1559,14 @@ void FS47FreeformWorld::OpenBranch(const FString& BranchId)
  TArray<S47Kit::FW> R;R.Add(S47Kit::Banner(TEXT("BRANCH STATUS"),FString::Printf(TEXT("%d antenna%s out of service"),B->Dishes.Num(),B->Dishes.Num()==1?TEXT(""):TEXT("s")),B->Fault,TEXT("FAULT"),-1));
  for(const auto& N:B->Needs)
  {
-  const int32 Have=InventoryCount(N.Item);const bool Enough=Have>=N.Count;
+  const int32 Have=PartsAtHand(N.Item);const bool Enough=Have>=N.Count; // PARTS-AT-HAND-20261124
   const FString Needed=ItemTitle(N.Item);
   R.Add(S47Kit::Status(Needed.Left(1).ToUpper()+Needed.Mid(1),Enough?TEXT("READY"):TEXT("MISSING"),Enough?1:-1,FString::Printf(TEXT("Required: %d / in stock: %d"),N.Count,Have),true));
  }
- const FString Id(B->Id),Missing=BranchNeeds(*B);
+ const FString Id(B->Id),Missing=BranchNeeds(*B,true);
  if(Missing.IsEmpty()&&Wear.Job.IsEmpty())R.Add(S47Kit::Action(TEXT("Repair and test this branch"),[this,Id]{RepairBranch(Id);}));else R.Add(S47Kit::Button(TEXT("Repair and test this branch"),[]{},false,false));
  if(FString(B->Id)==TEXT("centre"))R.Add(S47Kit::Small(TEXT("CALIBRATION / REPAIR: make up the splice in the workshop from two good antenna leads and foil.")));
- else if(!Missing.IsEmpty())R.Add(S47Kit::Small(TEXT("Caliche sells these. Unpack the parcel at GARAGE RECEIVING and bring them back in your pouch.")));
+ else if(!Missing.IsEmpty())R.Add(S47Kit::Small(PartsSource(FString(B->Needs[0].Item),TEXT("Caliche sells these. Unpack the parcel at GARAGE RECEIVING and bring them back in your pouch."),true)));
  M->UI->Open(S47Kit::Shell(M->UI,FString(B->Title)+TEXT(" JUNCTION"),S47Kit::Col(R),760));
 }
 bool FS47FreeformWorld::BranchStrandsFeeder(const FS47ArrayWear::FBranch& B,bool bFault) const
@@ -1568,7 +1582,7 @@ bool FS47FreeformWorld::RepairBranch(const FString& BranchId)
  if(!Ready()||!B||Wear.IsRestored(BranchId)||!Wear.bActive||!Wear.Job.IsEmpty())return false;
  if(S47ArrayWork::Steps())return BranchStep(BranchId,0); // ARRAY-WORK-20261120: the first step, opening the box
  if(!Near(InteractionPoint(FString(TEXT("field:"))+B->Junction),4.0)){Change(FString::Printf(TEXT("%s: work at its junction beside %s."),B->Title,B->Junction));return false;}
- if(!BranchNeeds(*B).IsEmpty()){Change(FString(B->Title)+TEXT(" needs ")+BranchNeeds(*B)+TEXT("."));return false;}
+ if(!BranchNeeds(*B,true).IsEmpty()){Change(FString(B->Title)+TEXT(" needs ")+BranchNeeds(*B,true)+TEXT("."));return false;}
  if(BranchStrandsFeeder(*B,M->Freeform->PowerFault())){Change(FString(B->Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then repair this branch; the parts stay in your pouch."));return false;}
  Wear.Job=BranchId;Wear.JobSeconds=0;if(M->UI)M->UI->Close();
  Change(FString(B->Title)+TEXT(": Parts fitted, running the three-second branch test."));return true;
@@ -1579,8 +1593,8 @@ void FS47FreeformWorld::FinishBranch(const FString& BranchId)
  // ARRAY-WORK-20261120: in steps each part was spent as it was fitted
  if(!S47ArrayWork::Steps()||Wear.Swapped<Wear.NeedUnits(BranchId))
  {
-  if(!BranchNeeds(*B).IsEmpty()){Change(FString(B->Title)+TEXT(": Test abandoned; the parts are no longer in your pouch."));return;}
-  for(const auto& N:B->Needs)for(int32 I=0;I<N.Count;++I)Consume(N.Item);
+  if(!BranchNeeds(*B,true).IsEmpty()){Change(FString(B->Title)+TEXT(": Test abandoned; the parts are no longer in your pouch."));return;}
+  for(const auto& N:B->Needs){PullParts(N.Item,N.Count);for(int32 I=0;I<N.Count;++I)Consume(N.Item);} // PARTS-AT-HAND-20261124
  }
  Wear.Restore(BranchId);
  for(const TCHAR* D:B->Dishes)Repaired.AddUnique(D);
@@ -1655,7 +1669,7 @@ void FS47FreeformWorld::AddCounterRows(TArray<TSharedRef<SWidget>>& Rows)
 bool FS47FreeformWorld::LoadFilmAtPhotoLab()
 {
  if(!Ready()||M->Web->Area()!=TEXT("saro")||!Near(FilmAt,2.6)||!M->Night||!M->Night->Album)return false;
- if(InventoryCount(TEXT("film"))<=0){Change(TEXT("PHOTO LAB: No photographic film in stock. Buy a 36-exposure pack at the Caliche shop, deliver it at GARAGE RECEIVING, then load it here."));return false;}
+ if(InventoryCount(TEXT("film"))<=0){Change(S47PartsAtHand::On()?TEXT("PHOTO LAB: No photographic film in stock. Buy a 36-exposure pack at the Caliche shop (it goes in your pouch as you pay), then load it here."):TEXT("PHOTO LAB: No photographic film in stock. Buy a 36-exposure pack at the Caliche shop, deliver it at GARAGE RECEIVING, then load it here."));return false;}
  if(!M->Night->Album->AddFilm(FS47Album::ROLL)){Change(TEXT("PHOTO LAB: Film capacity limit reached. Your stock and existing photographs are unchanged."));return false;}
  --Stock.FindOrAdd(TEXT("film")); // Film and stock change together before the single world autosave.
  Change(TEXT("PHOTO LAB: 36-exposure photographic film loaded. Expose, develop at the wet bench, then register the developed original at OPS. Earlier photographs are retained."));return true;
@@ -1698,7 +1712,7 @@ double FS47FreeformWorld::FuelPerDollar()const
  const int32 Week=M&&M->Freeform&&M->Freeform->RulesLive()?(M->Freeform->Day()-1)/7:0;
  return Per[FMath::Clamp(Week,0,3)];
 }
-void FS47FreeformWorld::RefuelTruck(){if(Ready()&&Near(TruckPoint(),3.3)&&Fuel<TankCap()-.01&&Consume(TEXT("fuel"))){Fuel=FMath::Min(TankCap(),Fuel+2.);Change(TEXT("Fuel can transferred to the service truck."));}}
+void FS47FreeformWorld::RefuelTruck(){if(Ready()&&Near(TruckPoint(),3.3)&&Fuel<TankCap()-.01){const FString Out=PullParts(TEXT("fuel"),1);if(Consume(TEXT("fuel"))){Fuel=FMath::Min(TankCap(),Fuel+2.);Change(Out.IsEmpty()?FString(TEXT("Fuel can transferred to the service truck.")):Out+TEXT(" Poured into the service truck."));}}} // PARTS-AT-HAND-20261124
 void FS47FreeformWorld::RoadsideAssist()
 {
  const bool bTrouble=M&&M->Freeform&&M->Freeform->Care&&M->Freeform->Care->NeedsRescue();
@@ -1764,7 +1778,7 @@ bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& Reques
  Change(TEXT("ARRAY (left PC): Select S-03 to diagnose its failed remote link, or inspect the S-03 CABLE JUNCTION cabinet beside the antenna. Other antennas remain available."));return true;
 }
 void FS47FreeformWorld::DiagnoseService(){if(Ready()&&Service==1&&S47ArrayWork::QuickRepair()){Service=2;Change(QuickTaskLine());return;} // QUICK-REPAIR-20261124: the part and the next step, plain
- if(Ready()&&Service==1&&ServiceKind!=S47ArrayWork::EFault::None){Service=2;Change(FString::Printf(TEXT("%s does not answer remote: %s on the PC. Go out to it; the dish and its drive cabinet show what failed. Parts go in your pouch at GARAGE RECEIVING."),*ServiceTarget,*DishStatus(ServiceTarget)));return;} // ARRAY-WORK-20261120: the PC does not know the part
+ if(Ready()&&Service==1&&ServiceKind!=S47ArrayWork::EFault::None){Service=2;Change(FString::Printf(TEXT("%s does not answer remote: %s on the PC. Go out to it; the dish and its drive cabinet show what failed. %s"),*ServiceTarget,*DishStatus(ServiceTarget),S47PartsAtHand::On()?TEXT("The parts in your pouch, in a parcel with you or in the truck parked by it are at hand there."):TEXT("Parts go in your pouch at GARAGE RECEIVING.")));return;} // ARRAY-WORK-20261120: the PC does not know the part
  if(Ready()&&Service==1){Service=2;Change(TEXT("S-03 command relay failed. At the S-03 CABLE JUNCTION cabinet: open the hatch, fit one drive relay, close it and run the movement test. Any relays from stock are in your service pouch."));}}
 FString FS47FreeformWorld::ServiceStatus() const
 {
@@ -1782,7 +1796,7 @@ FString FS47FreeformWorld::ServiceStatus() const
   return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: the S-03 CABLE JUNCTION cabinet at ground level.\n%s\nNEXT: %s\n%s"),*Kinded,*Encoder,*Pouch,*Next,
    Service>=5?TEXT("Replacement already fitted. Nothing more is used for closing, testing or Continue."):TEXT("What it needs shows at the dish: open its hatch.")));
  }
- return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: existing S-03 CABLE JUNCTION cabinet at ground level.\nDRIVE RELAYS IN POUCH: %d / required: %d\nNEXT: %s\n%s"),*State,*Encoder,InventoryCount(TEXT("relay")),HasArrayFault()&&Service<5?1:0,*Next,Service>=5?TEXT("Replacement already fitted. No further relay is consumed for closing, testing or Continue."):InventoryCount(TEXT("relay"))>0?TEXT("Stock relays can be fitted directly; no upgrade or service case is required."):TEXT("CALICHE GAS STATION: Buy a drive relay. GARAGE RECEIVING: Unload and unpack its parcel. CALIBRATION / REPAIR: Test donor controllers before use.")));
+ return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: existing S-03 CABLE JUNCTION cabinet at ground level.\nDRIVE RELAYS IN POUCH: %d / required: %d\nNEXT: %s\n%s"),*State,*Encoder,InventoryCount(TEXT("relay")),HasArrayFault()&&Service<5?1:0,*Next,Service>=5?TEXT("Replacement already fitted. No further relay is consumed for closing, testing or Continue."):PartsAtHand(TEXT("relay"))>0?TEXT("Stock relays can be fitted directly; no upgrade or service case is required."):TEXT("CALICHE GAS STATION: Buy a drive relay. GARAGE RECEIVING: Unload and unpack its parcel. CALIBRATION / REPAIR: Test donor controllers before use.")));
 }
 bool FS47FreeformWorld::ServiceUse()
 {
@@ -1801,10 +1815,12 @@ bool FS47FreeformWorld::ServiceUse()
    {
     const FString Part=ServicePart(),Title=SupplyTitle(Part);
     if(S47ArrayMini::On()&&ServiceMini())return true; // ARRAY-MINI-20261120: fitted by hand in the open hatch (none in the pouch: the line below)
-    if(!Consume(Part)){Change(FString::Printf(TEXT("S-03 CABLE JUNCTION: It needs a %s and there is none in your pouch. Caliche sells them; unpack the parcel at GARAGE RECEIVING and come back."),*Title));return true;}
+    PullParts(Part,1); // PARTS-AT-HAND-20261124
+    if(!Consume(Part)){Change(S47PartsAtHand::On()?FString::Printf(TEXT("S-03 CABLE JUNCTION: It needs a %s, none at hand (%s). %s"),*Title,*PartsHave(Part,true),*PartsSource(Part,FString(),true)):FString::Printf(TEXT("S-03 CABLE JUNCTION: It needs a %s and there is none in your pouch. Caliche sells them; unpack the parcel at GARAGE RECEIVING and come back."),*Title));return true;}
     Service=5;Change(FString::Printf(TEXT("S-03 CABLE JUNCTION: The %s is fitted. Close the cover and run the movement test."),*Title));break;
    }
-   if(!Consume(TEXT("relay"))){Change(TEXT("CALICHE GAS STATION: Buy a relay; your pouch is empty. GARAGE RECEIVING: Unpack its parcel. CALIBRATION / REPAIR: Test a donor before using its relay."));return true;}Service=5;Change(TEXT("S-03 CABLE JUNCTION: Replacement relay seated. Close the cover and run the movement test."));break;
+   PullParts(TEXT("relay"),1); // PARTS-AT-HAND-20261124
+   if(!Consume(TEXT("relay"))){Change(S47PartsAtHand::On()?TEXT("S-03 CABLE JUNCTION: No drive relay at hand. ")+PartsSource(TEXT("relay"),FString(),true):FString(TEXT("CALICHE GAS STATION: Buy a relay; your pouch is empty. GARAGE RECEIVING: Unpack its parcel. CALIBRATION / REPAIR: Test a donor before using its relay.")));return true;}Service=5;Change(TEXT("S-03 CABLE JUNCTION: Replacement relay seated. Close the cover and run the movement test."));break;
   case 5:Service=6; // Closing the hatch and requesting the test are one physical action.
    // Retain legacy stage 6 if power or the encoder prevents movement.
    [[fallthrough]];
@@ -1827,7 +1843,7 @@ bool FS47FreeformWorld::GeneratorUse()
  if(!Near(GeneratorAt,2.9))return true;
  // D45-20261110: each use is heard at the generator: the stop, a dry crank, the start (the loop follows in StepGeneratorSound)
  if(bGenerator){bGenerator=false;GeneratorSound(EGenSound::Off);Change(TEXT("Backup generator stopped. Remaining tank fuel is retained."));return true;}
- if(GeneratorSeconds<=0){if(!Consume(TEXT("fuel"))){GeneratorSound(EGenSound::Dry);Change(TEXT("Generator tank empty. Bring a fuel can from the depot or Caliche."));return true;}GeneratorSeconds=6*3600.;}
+ if(GeneratorSeconds<=0){PullParts(TEXT("fuel"),1);if(!Consume(TEXT("fuel"))){GeneratorSound(EGenSound::Dry);Change(TEXT("Generator tank empty. Bring a fuel can from the depot or Caliche."));return true;}GeneratorSeconds=6*3600.;}
  bGenerator=bGenStarted=true;bGenTestSaid=false;GenRunFor=0;GeneratorSound(EGenSound::Start);
  Change(M&&M->Freeform&&!M->Freeform->PowerFault()?TEXT("Backup generator running. The mains carry the station, so it only idles: a test run, then shut it down to save fuel."):TEXT("Backup generator running. A full can keeps it going for six hours."));return true;
 }
@@ -1858,7 +1874,7 @@ bool FS47FreeformWorld::FeederUse()
  if(!M->Freeform->PowerFault()){Change(TEXT("SARO feeder voltage and local fuse are normal."));return true;}
  if(Feeder<=1){Feeder=2;Change(TEXT("SERVICE BAY FEEDER: Low supply confirmed. Open the enclosed isolation switch."));}
  else if(Feeder==2){Feeder=3;Change(TEXT("SERVICE BAY FEEDER: Supply isolated. Replace the blown control fuse from your service stock."));}
- else if(Feeder==3){if(!Consume(TEXT("fuse"))){Change(TEXT("No spare fuse in stock. The CALICHE STORE COUNTER sells a $5 feeder fuse on requisition, any hour, even with a balance standing. Unpack it at GARAGE RECEIVING, then come back here."));return true;}Feeder=4;Change(TEXT("SERVICE BAY FEEDER: Replacement fuse seated. Start the enclosed three-second test."));}
+ else if(Feeder==3){PullParts(TEXT("fuse"),1);if(!Consume(TEXT("fuse"))){Change(TEXT("No spare fuse in stock. The CALICHE STORE COUNTER sells a $5 feeder fuse on requisition, any hour, even with a balance standing. Unpack it at GARAGE RECEIVING, then come back here."));return true;}Feeder=4;Change(TEXT("SERVICE BAY FEEDER: Replacement fuse seated. Start the enclosed three-second test."));}
  else if(Feeder==4){if(FeederSeconds<=0){FeederSeconds=.001;Change(TEXT("SERVICE BAY FEEDER: Wait for the automatic three-second test. The indicator settles and mains supply returns when it passes."));}}
  return true;
 }
@@ -1959,7 +1975,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
     if(!Wear.DownJunction(Id.Mid(6)))return FString::Printf(TEXT("%s / %s / %s junction at %s"),*Id.Mid(6),*Reads,Down->Title,Down->Junction);
     const bool bMine=Wear.Job==Down->Id;
     // QUICK-REPAIR-20261124: E does the whole job; the label says whether the parts are there, and how far it is
-    if(S47ArrayWork::QuickRepair()&&S47ArrayWork::Steps())return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),bMine?*BranchWorkLine(*Down):BranchNeeds(*Down).IsEmpty()?TEXT("repair the branch (parts in your pouch)"):*(TEXT("needs ")+BranchNeeds(*Down)));
+    if(S47ArrayWork::QuickRepair()&&S47ArrayWork::Steps())return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),bMine?*BranchWorkLine(*Down):BranchNeeds(*Down,true).IsEmpty()?(S47PartsAtHand::On()?TEXT("repair the branch (parts at hand)"):TEXT("repair the branch (parts in your pouch)")):*(TEXT("needs ")+BranchNeeds(*Down,true))); // PARTS-AT-HAND-20261124
     return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),!bMine?TEXT("open the junction box"):Wear.Step==2?TEXT("box open: swap the parts"):Wear.Step==5?TEXT("test running"):Wear.Step==6?TEXT("peak the dishes"):TEXT("work in hand"));
    }
    return Wear.DownJunction(Id.Mid(6))?FString::Printf(TEXT("%s JUNCTION / %s / OUT OF SERVICE"),Down->Title,*Id.Mid(6)):FString::Printf(TEXT("%s / OUT OF SERVICE / %s junction at %s"),*Id.Mid(6),Down->Title,Down->Junction);
@@ -1974,9 +1990,9 @@ FString FS47FreeformWorld::Label(const FString& Id) const
   if(ServiceKind!=S47ArrayWork::EFault::None&&HasArrayFault())
   {
    if(Service<=3)return ServiceWords(FString::Printf(TEXT("S-03 / %s / open the hatch and look"),*S47ArrayWork::Reading(ServiceKind)));
-   if(Service==4)return ServiceWords(InventoryCount(ServicePart())>0?FString::Printf(TEXT("Fit the %s"),*SupplyTitle(ServicePart())):FString::Printf(TEXT("S-03 needs a %s / none in your pouch"),*SupplyTitle(ServicePart())));
+   if(Service==4)return ServiceWords(PartsAtHand(ServicePart())>0?FString::Printf(TEXT("Fit the %s"),*SupplyTitle(ServicePart())):FString::Printf(TEXT("S-03 needs a %s / none in your pouch"),*SupplyTitle(ServicePart())));
   }
-  if(Service==4&&InventoryCount(TEXT("relay"))<=0)return ServiceWords(TEXT("GARAGE RECEIVING: Unpack a drive relay for S-03"));
+  if(Service==4&&PartsAtHand(TEXT("relay"))<=0)return ServiceWords(S47PartsAtHand::On()?FString(TEXT("S-03 needs a drive relay / ")+PartsHave(TEXT("relay"),true)):FString(TEXT("GARAGE RECEIVING: Unpack a drive relay for S-03"))); // PARTS-AT-HAND-20261124
   static const TCHAR* Labels[]={TEXT("Inspect healthy S-03 control"),TEXT("Inspect, isolate and open S-03 relay hatch"),TEXT("Isolate and open S-03 relay hatch"),TEXT("Open S-03 relay hatch"),TEXT("Seat compatible replacement relay"),TEXT("Close S-03 hatch and run movement test"),TEXT("Run S-03 local movement test"),TEXT("Local test: outward movement"),TEXT("Local test: return movement"),TEXT("S-03 verified / REMOTE restored")};return ServiceWords(Labels[FMath::Clamp(Service,0,9)]);
  }
  return FString();

@@ -63,8 +63,10 @@ FString FS47FreeformSession::ServiceObjective()const
   }
  }
  if(Field->BenchBusy())return TEXT("EAST WING CALIBRATION BENCH: WAIT FOR THE AUTOMATIC CONTROLLER TEST; THE RESULT AND HARVESTED RELAY ARE RETAINED");
- if(bKind&&S==4&&Field->InventoryCount(Field->ServicePart())<=0)return FString::Printf(TEXT("PARTS: %s NEEDS A %s AND YOUR POUCH HAS NONE / CALICHE SELLS THEM, UNPACK AT GARAGE RECEIVING"),*Field->ServiceDishId(),*FS47FreeformWorld::SupplyTitle(Field->ServicePart()).ToUpper());
- if(!bKind&&S>=2&&S<=4&&Field->InventoryCount(TEXT("relay"))<=0)
+ // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): a part in the parcel carried or in the truck counts; when none, the nearest real source
+ if(bKind&&S==4&&Field->PartsOwned(Field->ServicePart())<=0)return S47PartsAtHand::On()?FString::Printf(TEXT("PARTS: %s NEEDS A %s AND YOU HAVE NONE / %s"),*Field->ServiceDishId(),*FS47FreeformWorld::SupplyTitle(Field->ServicePart()).ToUpper(),*Field->PartsSource(Field->ServicePart(),FString()).ToUpper())
+  :FString::Printf(TEXT("PARTS: %s NEEDS A %s AND YOUR POUCH HAS NONE / CALICHE SELLS THEM, UNPACK AT GARAGE RECEIVING"),*Field->ServiceDishId(),*FS47FreeformWorld::SupplyTitle(Field->ServicePart()).ToUpper());
+ if(!bKind&&S>=2&&S<=4&&Field->PartsOwned(TEXT("relay"))<=0)
   return Field->InventoryCount(TEXT("donor"))>0?TEXT("EAST WING CALIBRATION BENCH: TEST THE DONOR AND HARVEST ITS COMPATIBLE RELAY"):TEXT("PARTS STORAGE: CHECK RELAY STOCK; ENTER CALICHE'S STORE AND BUY A REPLACEMENT AT THE COUNTER IF EMPTY");
  switch(S)
  {

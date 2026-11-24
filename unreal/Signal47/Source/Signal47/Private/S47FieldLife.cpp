@@ -232,6 +232,9 @@ TArray<TPair<FString,FString>> FS47TruckCare::LoadLines(int32 Spares,int32 Water
 }
 FString FS47TruckCare::RackNote(bool bParcelLoaded)
 {
+ // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): its parts count at a box near the truck, and it opens where it stands
+ if(S47PartsAtHand::On())return bParcelLoaded?FString::Printf(TEXT("The paid parcel rides in the rack. Its parts count at any box within %.0f m of the truck; open it here, or at SARO's GARAGE RECEIVING table."),S47PartsAtHand::TruckReach)
+  :FString(TEXT("The rack is empty until you buy something bulky. Parts and small things go in your pouch at the counter; a parcel from the Caliche gas station or the Feed & Seed loads here and opens here or at SARO's GARAGE RECEIVING."));
  return bParcelLoaded?FString(TEXT("The paid parcel rides in the rack until you unpack it at SARO's GARAGE RECEIVING table."))
   :FString(TEXT("The rack is empty until you buy something. Pay at the Caliche gas station counter or the Feed & Seed, carry the parcel here and use the rack to load it; unpack it at SARO's GARAGE RECEIVING."));
 }
