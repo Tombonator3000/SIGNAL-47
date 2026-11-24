@@ -6,6 +6,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 23:10 (d204), versjon 0.9.204
+
+Toms funn og valg fra kveldsprøven på 0.9.203 (24. nov). Ikke spilt av menneske.
+
+- **Lagring:** autolagring hvert 45. sekund og ved milepæler, og lagring når spillet lukkes.
+- **Dales stemme** til 64 linjer (`dale_de_design`): lys, støy, steder, varianter.
+- **SARO:** dørene i østfløyen, alarmlampa, kontrollrommet (plakat, eske, utskrift), telex runde 1, trykksperre på knapper (en ny trykk innen kort tid svelges).
+- **Antennene:** lyd og svingetid, og antennene som snur seg selv når lys er på himmelen; lysglimtet over dronene.
+- **Verden:** stolpene langs veien sitter i bakken, trafostasjonen med ny sikringsboks (feeder V2), postkasse og radioprogrammer, dagjobber, kartsirkler.
+- **Personene:** filmteksting uten boks og logg i notatboka (Toms valg B+C), Darlene om dagen og Marlene om natta. MetaHuman er fjernet (mappa og tilleggene).
+- **Velkomstbrevet** og meldingskøen. 13 rettelser fra en uavhengig gjennomlesing og 5 fra selvtesten.
+- **Prøver:** forprøve med selvtest OK, F10 4/4 og 8/8, regresjon PASS; bilder av alt nytt (dører, telex, rekvisitter, stolper, sikringsboks, alarmlampe). Full gate PASS (bygg, selvtest, mottaker, bevis, regresjon), pakke installert.
+
 ## Installert 24. november kl. 17:58 (d203), versjon 0.9.203
 
 Ikke spilt av menneske.
