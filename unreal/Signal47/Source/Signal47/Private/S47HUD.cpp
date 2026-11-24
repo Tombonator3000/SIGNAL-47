@@ -453,6 +453,7 @@ void AS47HUD::Start()
 		// D37-SARO-EMPTY-20261109: the fleet cars keep their paint; no parked staff cars at SARO, no S-03 text on any car.
 		bOk &= S47CarPaint::SelfTest(Lines);
 		if (Saro.IsValid() && !Saro->AuditStaffFleet(Lines) && !Lines.Last().StartsWith(TEXT("SKIP"))) bOk = false;
+		if (Saro.IsValid()) bOk &= Saro->AuditDoorReach(Lines); // PLAY2-DOORLEAF-20261124: every SARO door usable from 1.5 m in front of its leaf, both sides
 		// D45-20261110 (D45-14): the array fence's panel layout (counts, stretch within 10 %), and the fence as built when the kit is imported.
 		bOk &= S47ArrayFence::SelfTest(Lines);
 		if (Saro.IsValid() && S47ArrayFence::Audit(Saro.Get(), Lines) > 0) bOk = false;

@@ -127,6 +127,7 @@ public:
 	bool AuditCalicheHomes(TArray<FString>& Lines) const;
 	// D37-SARO-EMPTY-20261109: SARO's staff corner is empty (no parked staff cars), false with a SKIP line when it was not built.
 	bool AuditStaffFleet(TArray<FString>& Lines) const;
+	bool AuditDoorReach(TArray<FString>& Lines) const; // PLAY2-DOORLEAF-20261124: each SARO door usable from 1.5 m in front of its leaf, both sides
 	void RadioWomanAfterTownStep();
 	TArray<FString> PathsUnder(const FString& Prefix) const;
 	// what FS47Obj and FS47Mat use

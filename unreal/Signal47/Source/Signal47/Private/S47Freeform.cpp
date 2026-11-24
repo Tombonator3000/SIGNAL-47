@@ -2781,7 +2781,7 @@ void FS47FreeformSession::Changed(const FString& Text,S47Feedback::ETier Tier)
  if(Text.IsEmpty()||bHushChanged)return; // LOOP-SIMPLE-20261124: DeckRetain's caller says the line
  if(Tier==ETier::Milestone)
  {
-  // "FIRST SHIFT COMPLETE / Your normal observation..." is the card's lines, split at " / "
+  // "TRAINING CARD DONE / Your first card..." is the card's lines, split at " / "
   TArray<FString> L;Text.ParseIntoArray(L,TEXT(" / "),true);while(L.Num()<3)L.Add(FString());
   for(int32 I=3;I<L.Num();++I)L[2]+=TEXT(" / ")+L[I];
   Milestone(L[0],L[1],L[2]);return;
@@ -3547,7 +3547,9 @@ void FS47FreeformSession::OpenStatus()
  auto State=[this](int32 I){if(DriveCheckAt>=0)return I==DriveCheckDish?1:!M->Web->DishRemoteAvailable(I)?2:0;if(I==SelectedDish)return 1;if(!M->Web->DishRemoteAvailable(I))return 2;return FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(I),M->Web->DishTargetAz(I)))>.1||FMath::Abs(M->Web->DishEl(I)-M->Web->DishTargetEl(I))>.1?3:0;};
  // D45-20261110: a fault picked on the grid is also the one MAINTENANCE opens on
  auto Pick=[this](int32 I){SelectedDish=I;if(Field){if(const auto* Down=Field->ArrayWear().BranchOfDish(M->Web->DishId(I)))MaintPick=Down->Id;else if(M->Web->DishId(I)==Field->ServiceDishId()&&(Field->HasArrayFault()||ServiceGuide==1))MaintPick=TEXT("relay");}
-  if(Field&&M->Web->DishId(I)==Field->ServiceDishId()){Field->DiagnoseService();RecordEvidence(TEXT("service-diagnosed-")+Field->ServiceDishId(),Field->ServiceDishId()+TEXT(" command/encoder status inspected at the status terminal."));}OpenStatus();};
+  if(Field&&M->Web->DishId(I)==Field->ServiceDishId()){Field->DiagnoseService();RecordEvidence(TEXT("service-diagnosed-")+Field->ServiceDishId(),Field->ServiceDishId()+TEXT(" command/encoder status inspected at the status terminal."));}
+  if(RepairRowOn())ChooseRepair(RepairForDish(M->Web->DishId(I))); // PLAY2-REPAIR-20261124: on the task list
+  OpenStatus();};
  auto Grid=T::Panel(FString::Printf(TEXT("ARRAY STATUS / %d ANTENNAS"),Count),S47Kit::Col({T::AntennaGrid(Count,Short,State,Pick),
   T::Columns({{.5f,T::Banner(TAttribute<FString>::CreateLambda([this,Count]{return FString::Printf(TEXT("%d / %d AVAILABLE"),AvailableDishCount(),Count);}),TAttribute<bool>::CreateLambda([this,Count]{return AvailableDishCount()<Count;}))},
               {.5f,T::Banner(TAttribute<FString>::CreateLambda([this]{return bPowerFault?FString(HasPower()?TEXT("FEEDER FAULT / ON GENERATOR"):TEXT("FEEDER VOLTAGE UNSTABLE")):SkySag>0?FString(TEXT("LINE VOLTAGE SAGGING")):SkyOut>0?FString(TEXT("MAINS LOST / ON GENERATOR")):FString(TEXT("FEEDER NORMAL"));}),TAttribute<bool>::CreateLambda([this]{return bPowerFault||SkyCutLive();}))}}),
@@ -3575,7 +3577,7 @@ void FS47FreeformSession::OpenStatus()
  TArray<S47Kit::FW> Rows;Rows.Add(T::Tabs(TabItems));
  // ARRAY-WORK-20261120 (s47.array.Alarm): the alarm across the top, and the key that silences it
  if(Field&&Field->AlarmLive())Rows.Add(T::Columns({{.68f,T::Banner(TAttribute<FString>::CreateLambda([this]{return Field&&Field->AlarmLive()?FString::Printf(TEXT("ALARM / %s STOPPED WORKING / SEE MAINTENANCE"),*FString::Join(Field->AlarmDishes(),TEXT(" "))):FString(TEXT("ALARM ACKNOWLEDGED"));}),TAttribute<bool>(true))},
-  {.32f,T::Big(FString(TEXT("ACKNOWLEDGE ALARM")),[this]{if(Field)Field->AckAlarm();OpenStatus();},1)}},10));
+  {.32f,T::Big(FString(TEXT("ACKNOWLEDGE ALARM")),[this]{if(Field){const TArray<FString> Rang=Field->AlarmDishes();Field->AckAlarm();if(RepairRowOn()&&Rang.Num())ChooseRepair(RepairForDish(Rang[0]));}OpenStatus();},1)}},10));
  // R8A-20261117: on this PC the worn line says where to start: "Repair the west branch at S13 (OPEN MAINTENANCE)"
  Rows.Add(T::Text(TAttribute<FString>::CreateLambda([this]
  {
@@ -3650,14 +3652,14 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  for(int32 I=0;I<Faults.Num();++I)
  {
   const FFault& Fa=Faults[I];const FString Pick=Fa.Id;
-  Lines.Add({{Fa.Kind==2?FString(TEXT("-")):FString::FromInt(I+1),Fa.Unit,Fa.Where,Fa.Parts},Fa.Id==MaintPick,[this,Pick]{MaintPick=Pick;OpenStatus();},I==0&&Fa.Kind!=2?FString(TEXT("NEXT")):FString()});
+  Lines.Add({{Fa.Kind==2?FString(TEXT("-")):FString::FromInt(I+1),Fa.Unit,Fa.Where,Fa.Parts},Fa.Id==MaintPick,[this,Pick]{MaintPick=Pick;if(RepairRowOn())ChooseRepair(Pick);OpenStatus();},I==0&&Fa.Kind!=2?FString(TEXT("NEXT")):FString()});
  }
  TArray<S47Kit::FW> Left;
  // ARRAY-WORK-20261120 (s47.array.Alarm): the alarm, until it is acknowledged here
  if(Field&&Field->AlarmLive())
  {
   Left.Add(T::Banner(TAttribute<FString>::CreateLambda([this]{return Field&&Field->AlarmLive()?FString::Printf(TEXT("ALARM / %s STOPPED WORKING"),*FString::Join(Field->AlarmDishes(),TEXT(" "))):FString(TEXT("ALARM ACKNOWLEDGED"));}),TAttribute<bool>(true)));
-  Left.Add(T::Big(FString(TEXT("ACKNOWLEDGE ALARM")),[this]{if(Field)Field->AckAlarm();OpenStatus();},1));
+  Left.Add(T::Big(FString(TEXT("ACKNOWLEDGE ALARM")),[this]{if(Field){const TArray<FString> Rang=Field->AlarmDishes();Field->AckAlarm();if(RepairRowOn()&&Rang.Num())ChooseRepair(RepairForDish(Rang[0]));}OpenStatus();},1)); // PLAY2-REPAIR-20261124
  }
  if(Faults.Num())Left.Add(T::Table({TEXT("#"),TEXT("FAULT"),TEXT("ANTENNAS"),bKinds?TEXT("STATUS"):TEXT("PARTS")},bKinds?TArray<float>{.06f,.30f,.40f,.24f}:TArray<float>{.08f,.40f,.27f,.25f},Lines));
  else Left.Add(T::Text(TEXT("NO OPEN FAULTS. RUN THE DRIVE CHECK ON THE STATUS TAB TO CATCH THE NEXT ONE BEFORE IT FAILS."),0));
@@ -3686,6 +3688,7 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
   R.Add(T::Big(FString(TEXT("MAKE THIS NEXT")),[this,Id]{
    Field->PlanBranch(Id,0);bGuideFocus=false; // an open relay order is kept, only no longer first
    if(const auto* Picked=FS47ArrayWear::Branch(Id))Feedback=FString::Printf(TEXT("%s IS NEXT. The station goal and the lamps in the field now point to its junction at %s. Marked on your map."),Picked->Title,Picked->Junction); // D45-20261110
+   if(RepairRowOn()&&ChooseRepair(Id,false))Feedback+=TEXT(" Its repair is on your task list."); // PLAY2-REPAIR-20261124
    Changed(Feedback);OpenStatus();},1,!bFirst));
   R.Add(T::Columns({{.5f,T::Button(TEXT("MOVE UP"),[this,Id,At]{Field->PlanBranch(Id,At-1);OpenStatus();},false,At>0)},{.5f,T::Button(TEXT("MOVE DOWN"),[this,Id,At]{Field->PlanBranch(Id,At+1);OpenStatus();},false,At>=0&&At<Order.Num()-1)}},10));
  }
@@ -5778,6 +5781,8 @@ void FS47FreeformSession::PinRow(const FString& Key,const FString& Row)
 void FS47FreeformSession::StepPin()
 {
  if(PinKey.IsEmpty())return;
+ // PLAY2-REPAIR-20261124: a chosen repair stands until its dish or branch is back in service, then it goes by itself
+ if(PinKey.StartsWith(TEXT("repair:"))){if(RepairRow(PinKey.Mid(7)).IsEmpty()){PinKey.Reset();PinText.Reset();bPinLive=false;Changed();}return;}
  // a new night (08:00) clears it, whatever became of it
  if(PinNight!=NightOf(WorldClock)){PinKey.Reset();PinText.Reset();bPinLive=false;Changed();return;}
  if(PinCheckAt>=0&&WorldClock>=PinCheckAt&&WorldClock<PinCheckAt+60)return; // once a game minute is enough
@@ -5818,6 +5823,7 @@ bool FS47FreeformSession::PinnedStep(FString& Full,FString& Short)const
   return true;
  }
  if(PinKey==TEXT("matter:station")){Full=ServiceGuide==1?ServiceObjective():StationGoalLine();return !Full.IsEmpty();}
+ if(PinKey.StartsWith(TEXT("repair:"))){Full=RepairRow(PinKey.Mid(7));return !Full.IsEmpty();} // PLAY2-REPAIR-20261124: the row as it reads now
  // a case's row: its step as the case board says it
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line){const FCaseStep S=CaseStep(Line);if(!S.Task.IsEmpty()&&S.Task==PinText){Full=S.Next;Short=S.Card;return !Full.IsEmpty();}}
  Full=PinText;
@@ -5928,7 +5934,7 @@ FString FS47FreeformSession::WorkActivities(FString* Card)const
  // a paper waiting like the printer's
  if(const FString Telex=TelexLine();!Telex.IsEmpty())return Say(TEXT("TELEX (control room): ")+Telex.Mid(7)+TEXT(". TEAR IT OFF AT THE TELEX."),TEXT("TELEX // ")+Telex.Mid(7).ToUpper()+TEXT("."));
  // TASKS-TEN-20261113 (change 10): the pinned matter's next step, once nothing blocks
- {FString PinFull,PinShort;if(PinnedStep(PinFull,PinShort))return Say(PinFull,PinShort,PinKey.StartsWith(TEXT("card"))||PinKey.StartsWith(TEXT("matter:"))?PinKey:PinText);}
+ {FString PinFull,PinShort;if(PinnedStep(PinFull,PinShort))return Say(PinFull,PinShort,PinKey.StartsWith(TEXT("card"))||PinKey.StartsWith(TEXT("matter:"))?PinKey:PinKey.StartsWith(TEXT("repair:"))?PinFull:PinText);} // PLAY2-REPAIR-20261124: a repair's row as Tasks has it now
  // 2. A WINDOW OPEN NOW (TASKS-TEN-20261113): be there for it.
  {FString Open;if(WindowOpenStep(Open))return Say(Open);}
  const int32 Urgent=UrgentCase(true);const FCaseStep Step=Urgent>=0?CaseStep(Urgent):FCaseStep();
@@ -6724,7 +6730,8 @@ void FS47FreeformSession::StepTutorial()
   if(M&&M->UI)M->UI->ClearToasts();
   // M7-HUD-20261109: the whole next step stays on the OPS screen; the toast says the shift is done, and the HUD's card comes in with
   // what is next (Ward's letter in the box at the road, then the day's work).
-  Feedback=TEXT("FIRST SHIFT COMPLETE / Your normal observation is registered and paid. ")+AvailableActivities();Changed(FString::Printf(TEXT("FIRST SHIFT COMPLETE / Your normal observation is registered and paid. / SARO, day %d"),DayNumber),S47Feedback::TierOf(S47Feedback::EEvent::FirstShiftComplete));
+  // PLAY2-20261124 (Tom: «first shift done after one job??»): the milestone is the training card, not the night; the shift runs to 08:00
+  Feedback=TEXT("TRAINING CARD DONE / Your first card is registered and paid. The shift runs on until 08:00. ")+AvailableActivities();Changed(FString::Printf(TEXT("TRAINING CARD DONE / Your first card is registered and paid. / The shift runs on until 08:00; more cards wait at OPS. SARO, day %d"),DayNumber),S47Feedback::TierOf(S47Feedback::EEvent::FirstShiftComplete));
   return;
  }
  static const TCHAR* Why[]={nullptr,nullptr,nullptr,
@@ -7049,9 +7056,14 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Field&&!Field->HasVehicleFuel())Result.Add({Tank,false});
  if(Field)NoteChore(Result,TEXT("tank"),Field->HasVehicleFuel()?FString():Tank,TEXT("SERVICE TRUCK / Tank filled."));
  // PT160 (playtest d160, 421): the plain fault's line by its kind (ServiceFaultLine); it goes with the fault
- if(Field&&Field->HasArrayFault()&&ServiceGuide!=1)Result.Add({ServiceFaultLine(),false});
+ // PLAY2-REPAIR-20261124 (s47.loop.RepairRow): the repair chosen on the ARRAY PC is the fault's row, with the part, where it comes from
+ // and the next step; a chosen branch has its row here as well (the goal's row is not said twice)
+ const FString RepairId=RepairPicked();
+ const FString FaultRow=RepairId==TEXT("relay")?RepairRow(RepairId):ServiceFaultLine();
+ if(Field&&Field->HasArrayFault()&&(ServiceGuide!=1||RepairId==TEXT("relay")))Result.Add({FaultRow,false});
  // The relay under the service guide is the guide's own line (ServiceGuide==2 is ticked off below): only the plain fault here.
- if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?ServiceFaultLine():FString(),FString());
+ if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?FaultRow:FString(),FString());
+ if(!RepairId.IsEmpty()&&RepairId!=TEXT("relay"))Result.Add({RepairRow(RepairId),false});
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
  {
   if(Line==0&&FirstHourCaseRows(Result))continue; // FIRSTHOUR-20261122: the first case's tests, a row each, until one is chosen
@@ -7062,7 +7074,9 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  for(const FDaleAsk& Ask:DaleAskList)if(Ask.Night==NightOf(Clock()))Result.Add({Ask.Row,Ask.bDone}); // TASKS-TEN-20261113 (change 7): ticked off once done, gone at 08:00
  // LOOP-NIGHT-WATCH-20261113: in the night the night's cards first, the station goal after them (NightBeforeGoal)
  // TASKS-TEN-20261113 (change 3): a goal that only waits for daylight is no task at night (it is the half-line after the night's last line)
- const bool bNightFirst=NightBeforeGoal();const FString Goal=GoalWaits(WorldClock)?FString():StationGoalLine();
+ const bool bNightFirst=NightBeforeGoal();
+ const auto* GoalBranch=Field&&Field->ArrayWear().bActive?Field->ArrayWear().NextBranch():nullptr;
+ const FString Goal=GoalWaits(WorldClock)||(GoalBranch&&RepairId==GoalBranch->Id)?FString():StationGoalLine(); // (PLAY2-REPAIR: the chosen branch's row says it)
  if(!Goal.IsEmpty()&&!bNightFirst)Result.Add({Goal,false});
  if(ServiceGuide>0)Result.Add({ServiceGuide==2?FString(TEXT("Service work order / verified and archived")):ServiceObjective(),ServiceGuide==2});
  for(const FJob& J:Work)if(J.Day==DayNumber||J.Stage!=EJobStage::Filed)Result.Add({JobLine(J),J.Stage==EJobStage::Filed});
@@ -7219,6 +7233,13 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   const FString B2=TraceBookLine(0,-1,FString(),TEXT("RECORD"),TEXT("A light over the ridge."));
   Check(A==TEXT("D2 22:10 / ARRAY SERVICE AREA / BEARING / NE, heard"),TEXT("trace book line: day, time, place, kind"));
   Check(B2==TEXT("D1 / RECORD / A light over the ridge."),TEXT("trace book line: no time or place"));
+ }
+ { // PLAY2-REPAIR-20261124: the chosen repair's place in words, and nothing chosen where nothing is open to repair
+  FS47FreeformSession Rp(nullptr);Rp.Begin(nullptr);
+  Check(RepairPlace(47,-89)==TEXT("north-northeast of the station")&&RepairPlace(-60,60)==TEXT("southwest of the station")&&RepairPlace(5,-5)==TEXT("beside the station")
+   &&!Rp.ChooseRepair(TEXT("relay"))&&!Rp.ChooseRepair(TEXT("west"))&&Rp.RepairPicked().IsEmpty()&&Rp.PinnedKey().IsEmpty(),
+   TEXT("PLAY2-REPAIR: a chosen repair's dish is placed from the station by compass (S-05 north-northeast); with no fault open nothing is chosen or pinned (s47.loop.RepairRow)"));
+  Rp.Stop();
  }
  { // FIX10-10: the drive check's result of the day and the mailbox start survive a Continue; a record from before has neither
   FS47FreeformSession Old(nullptr);Old.Begin(nullptr);auto OldState=Old.Save();Old.Stop();
