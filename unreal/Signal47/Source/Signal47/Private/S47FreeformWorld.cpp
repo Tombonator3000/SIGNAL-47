@@ -2449,9 +2449,12 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
   const bool bHandKept=AwI.bQuickWork&&AwI.QuickPart==TEXT("drive_motor")&&AwI.QuickSteps==4&&AwI.QuickPressed==2&&FMath::IsNearlyEqual(AwI.QuickDone,8.)&&AwI.Service==4&&!AwI.DishWaits();
   AwI.QuickDone=S47ArrayWork::HandGate(AwI.QuickTotal,4,2);const bool bWaits=AwI.DishWaits();
   auto AwHOld=AwH.Save();AwHOld->RemoveField(TEXT("handJob"));FS47FreeformWorld AwJ(nullptr);AwJ.Begin(AwHOld);
-  FS47FreeformWorld AwK(nullptr);AwK.Begin();AwK.Wear.Start();AwK.Wear.Job=TEXT("far");AwK.Wear.Step=3;AwK.HandUnits={TEXT("drive_motor"),TEXT("relay")};AwK.HandTotal=29;AwK.HandSteps=4;AwK.HandPressed=5;AwK.HandDone=23;
+  FS47FreeformWorld AwK(nullptr);AwK.Begin();AwK.Wear.Start();AwK.Wear.Job=TEXT("far");AwK.Wear.Step=3;AwK.HandUnits={TEXT("drive_motor"),TEXT("relay")};AwK.HandSteps=4;AwK.HandPressed=5;
+  const double AwRun=S47ArrayWork::SwapSeconds(TEXT("drive_motor")),AwAll=AwRun+S47ArrayWork::SwapSeconds(TEXT("relay")),AwGate=AwRun+S47ArrayWork::SwapSeconds(TEXT("relay"))/4.; // (the swap times alone: 20 + 7; the hatch is a dish's only)
+  AwK.HandTotal=AwAll;AwK.HandDone=AwGate-.75;
   FS47FreeformWorld AwL(nullptr);AwL.Begin(S47J::Read(S47J::Write(AwK.Save())));
-  const bool bBranchKept=AwL.Wear.Job==TEXT("far")&&AwL.HandUnits==AwK.HandUnits&&FMath::IsNearlyEqual(AwL.HandTotal,29.)&&AwL.HandPressed==5&&FMath::IsNearlyEqual(AwL.HandDone,23.)&&!AwL.BranchWaits()&&FMath::IsNearlyEqual(AwL.HandGateNow(),23.75);
+  const bool bBranchKept=AwL.Wear.Job==TEXT("far")&&AwL.HandUnits==AwK.HandUnits&&FMath::IsNearlyEqual(AwL.HandTotal,AwAll,1e-6)&&AwL.HandPressed==5&&FMath::IsNearlyEqual(AwL.HandDone,AwGate-.75,1e-6)&&!AwL.BranchWaits()&&FMath::IsNearlyEqual(AwL.HandGateNow(),AwGate,1e-6);
+  UE_LOG(LogTemp,Display,TEXT("S47: quick-repair save probe: job %s/%s, units %d/%d, total %.3f/%.3f, pressed %d/%d, done %.3f/%.3f, gate %.3f/%.3f, waits %d"),*AwK.Wear.Job,*AwL.Wear.Job,AwK.HandUnits.Num(),AwL.HandUnits.Num(),AwK.HandTotal,AwL.HandTotal,AwK.HandPressed,AwL.HandPressed,AwK.HandDone,AwL.HandDone,AwK.HandGateNow(),AwL.HandGateNow(),AwL.BranchWaits()?1:0);
   C(bBranchKept,TEXT("QUICK-REPAIR: a branch's hand job (motor in, the relay's first step done) survives Save/Continue at the same step and time"));
   C(bHandKept&&bWaits&&!AwJ.bQuickWork&&AwJ.Service==4,TEXT("QUICK-REPAIR: a hand job half done (2 of 4 presses) survives Save/Continue and waits for its next press once its share has run; an older save has the hatch open and E starts it"));
  }
