@@ -8,6 +8,7 @@
 #include "S47Marginalia.h"
 #include "S47Night.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoLoop.h"
 #include "S47Places.h"
 #include "HAL/IConsoleManager.h"
 
@@ -147,6 +148,7 @@ double Score(const FPrint& P)
  if(P.bEnlarged)S*=.5; // its size is the enlargement's, and so is its grain
  if(P.bClose)S+=CloseBonus;
  if(P.bPlaced)S+=PlacedBonus;
+ if(P.Grade>=0)S+=GradeBonus*FMath::Min(P.Grade,3); // PHOTO-GRADE-20261124
  return S;
 }
 
@@ -166,6 +168,7 @@ bool Good(const FPrint& P)
  // a place of the land a slip pointed at is a landmark, not the week's work
  if(P.Subject.IsEmpty()||P.bEmpty||P.Subject.StartsWith(TEXT("night:"))||P.bEnlarged||GroupOf(P.Subject)==TEXT("place"))return false;
  const double Q=P.bClaimPhoto&&FMath::IsFinite(P.Quality)?P.Quality:0.;
+ if(P.Grade>=0&&P.bClaimPhoto)return P.Grade>=2; // PHOTO-GRADE-20261124: the grade on the back is her measure (CLEAR or CLOSE)
  return P.bClose||Q>=FS47FreeformDirector::CloseQuality||(P.bPlaced&&Q>=SmallQ);
 }
 
@@ -234,6 +237,11 @@ FString Read(const FPrint* P,bool bFilmWaiting)
  else if(bGood&&(Pr.bClose||Q>=FS47FreeformDirector::CloseQuality))Said.Add(TEXT("It fills a good part of the frame, and the edges hold."));
  else if(Q>=SmallQ)Said.Add(TEXT("It is clear enough to measure, if not large."));
  else Said.Add(TEXT("It is small in the frame, a few grains across; I can say where it is and little more."));
+ // PHOTO-GRADE-20261124: what she makes of the grade on the back
+ if(Pr.bClaimPhoto&&Pr.Grade>=0)Said.Add(Pr.Grade>=3?TEXT("It is marked CLOSE on the back, and it is: near, and taken at the moment it counted.")
+  :Pr.Grade==2?TEXT("It is marked CLEAR on the back, and I agree.")
+  :Pr.Grade==1?TEXT("It is marked FAIR on the back. Fair is what it is.")
+  :TEXT("It is marked FAINT on the back. Nearer, square in the frame, and hold still."));
  if(Lamp(Pr.Subject))Said.Add(TEXT("A light on film is a round spot of silver: it tells me where, not what."));
  else if(Pr.bFlash)Said.Add(TEXT("The flash has flattened it: a hard shadow behind, no depth."));
  // What she wants next time.
@@ -286,6 +294,7 @@ TArray<FPrint> Gather(US47Main* M,int32 First,int32 Last,bool& bFilmWaiting)
    P.Subject=C->Id;P.Title=C->Title;P.Quality=C->Quality;P.bClaimPhoto=true;P.bClose=C->bClose;P.bRegistrable=!C->bPaid;
    P.bEnlarged|=FS47FreeformDirector::FoundOnPrint(S,C->Id);
    P.bControlOpen=C->Id.StartsWith(TEXT("dusk_orb."))&&C->ControlPlannedAt<0&&S.Pose.IsSet();
+   P.Grade=S47PhotoLoop::Grade()?S.Grade:-1; // PHOTO-GRADE-20261124
   }
   else
   {
@@ -347,6 +356,12 @@ bool SelfTest(TArray<FString>& Lines)
   const FPrint Landmark=Print(TEXT("free30@9"),N9,TEXT("strange.place.n9.cairn"),.4,true);
   Check(Good(Close)&&!Good(Mid)&&Good(Placed)&&!Good(NightRec)&&!Good(Plain)&&!Good(Black)&&!Good(Enl)&&!Good(Landmark),
    TEXT("good work: close, or placed and clear; never a night record, an enlargement, a slip's landmark or a frame with nothing"));
+  // PHOTO-GRADE-20261124: the grade on the back ranks and judges a claim's photograph
+  FPrint MidClear=Mid;MidClear.Grade=2;FPrint CloseFaint=Close;CloseFaint.Grade=0;FPrint MidClose=Mid;MidClose.Grade=3;
+  Check(Score(MidClose)>Score(MidClear)&&Score(MidClear)>Score(Mid)&&Good(MidClear)&&Good(MidClose)&&!Good(CloseFaint)&&Best({Mid,MidClose})==1,
+   TEXT("a graded print ranks by its grade, and from CLEAR it is good work; a FAINT one is not, however close"));
+  FPrint NightGraded=NightRec;NightGraded.Grade=3;
+  Check(!Good(NightGraded)&&Score(NightGraded)<Score(Print(TEXT("free1@1"),N9,TEXT("strange.sky.n9"),.025,true)),TEXT("a grade lifts no night record over a claim and makes none good work"));
  }
  // ---- the words ----
  TArray<FString> Said;
@@ -359,6 +374,12 @@ bool SelfTest(TArray<FString>& Lines)
  Check(GoodText.StartsWith(TEXT("The best print of the week is frame 12, from night 9 at 02:14: a line of prints"))&&GoodText.Contains(TEXT("Tafoya Flat in the frame"))
   &&GoodText.Contains(TEXT("edges hold"))&&GoodText.Contains(TEXT("flash"))&&GoodText.Contains(TEXT("second frame from another side"))&&GoodText.Contains(TEXT("another night"))&&GoodText.Contains(TEXT("my file")),
   TEXT("a good print: the frame and night, what is in it, why it is good, what she wants next, where to go, her file"));
+ {
+  FPrint G1=Good1;G1.Grade=3;FPrint G0=Print(TEXT("free8@3"),N9,TEXT("strange.prints.n9"),.04,true);G0.Grade=0;
+  const FString CloseText=Read(&G1,false),FaintText=Read(&G0,false);Said.Add(CloseText);Said.Add(FaintText);
+  Check(CloseText.Contains(TEXT("marked CLOSE on the back"))&&CloseText.Contains(TEXT("my file"))&&FaintText.Contains(TEXT("marked FAINT"))&&!FaintText.Contains(TEXT("my file"))&&!GoodText.Contains(TEXT("on the back")),
+   TEXT("she reads the grade on the back (PHOTO-GRADE-20261124); an ungraded print is read as before"));
+ }
  FPrint Weak1=Print(TEXT("free7@2"),N9-6*86400.,TEXT("strange.sky.n3"),.03,true);Weak1.bRegistrable=true;Weak1.bNegative=true;
  const FString WeakText=Read(&Weak1,false);Said.Add(WeakText);
  Check(WeakText.StartsWith(TEXT("The best print of the week is frame 7, from night 3 at 02:14: a point of light high in the sky."))&&WeakText.Contains(TEXT("small in the frame"))

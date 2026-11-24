@@ -3031,6 +3031,7 @@ FReply SS47Notebook::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (Big != INDEX_NONE)
 	{
 		if (K == EKeys::X || K == EKeys::Delete || K == EKeys::Gamepad_FaceButton_Left) { DiscardBig(); return FReply::Handled(); }
+		if (K == EKeys::T) { if (PinBig()) return FReply::Handled(); } // PHOTO-WALL-20261124 (the pad's Y stays the board's)
 		if (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left || K == EKeys::Gamepad_LeftShoulder) { ShowBig(Big - 1); return FReply::Handled(); }
 		if (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right || K == EKeys::Gamepad_RightShoulder) { ShowBig(Big + 1); return FReply::Handled(); }
 		if (K == EKeys::Escape || K == EKeys::E || K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom || K == EKeys::Gamepad_FaceButton_Right) { CloseBig(); return FReply::Handled(); }
@@ -3137,6 +3138,17 @@ void SS47Notebook::DiscardBig()
 	Fn(Id); // Rebuilds the notebook: this widget is gone afterwards.
 }
 
+// PHOTO-WALL-20261124 (S47DarkroomWall.h): the print open big taken to the darkroom's walls; the notebook closes.
+bool SS47Notebook::PinBig()
+{
+	if (!Album || !Album->OnPin || !Album->Shots.IsValidIndex(Big)) return false;
+	const FString Id = Album->Shots[Big].Id;
+	if (Album->CanPin && !Album->CanPin(Id)) return false;
+	TFunction<void(const FString&)> Fn = Album->OnPin;
+	Fn(Id); // Closes the notebook: this widget is gone afterwards.
+	return true;
+}
+
 void SS47Notebook::ShowBig(int32 I)
 {
 	using namespace S47Game;
@@ -3193,6 +3205,17 @@ void SS47Notebook::ShowBig(int32 I)
 				[
 					SNew(STextBlock).Font(Term(22)).ColorAndOpacity_Lambda([this] { return bDiscardArmed ? C(0xff8a5c) : C(0xcfc8b5); })
 					.Text_Lambda([this] { return FText::FromString(DiscardLabel()); })
+				]
+			]
+			// PHOTO-WALL-20261124: up on the darkroom's walls
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(P(12), 0, 0, P(14))
+			[
+				SNew(SButton).ButtonStyle(Flat()).ContentPadding(FMargin(P(10), P(6))).IsFocusable(false)
+				.Visibility_Lambda([this] { return Album && Album->OnPin && Album->Shots.IsValidIndex(Big) && (!Album->CanPin || Album->CanPin(Album->Shots[Big].Id)) ? EVisibility::Visible : EVisibility::Collapsed; })
+				.OnClicked_Lambda([this] { PinBig(); return FReply::Handled(); })
+				[
+					SNew(STextBlock).Font(Term(22)).ColorAndOpacity(C(0xcfc8b5))
+					.Text_Lambda([] { return FText::FromString(S47Gamepad::UsingGamepad() ? TEXT("PIN TO THE DARKROOM WALL") : TEXT("T  PIN TO THE DARKROOM WALL")); })
 				]
 			]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, P(8), P(12), 0)

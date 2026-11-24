@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 struct FS47AlbumShot;
+class US47Main;
 
 // PHOTO-LOOP-20261122 (Tom 22 November, A4 (a) to (d) of the question sheet: yes to all four; PHOTO-OWN-20261120 and the critics' reading
 // of the photo loop, Docs/Research/Gameplay/FOTO_LOKKE_KRITIKK_2026-11-20.md): a photograph a skill, a wasted trip something learned.
@@ -111,6 +112,46 @@ namespace S47PhotoLoop
  SIGNAL47_API FString NearLine();
  SIGNAL47_API FString NowRow(const FString& Where);
  SIGNAL47_API FString MapSaid(const FString& MapKey);
+
+ // ---- (e) PHOTO-GRADE-20261124 (Tom 24 November: Fatal Frame for the photo part, «bedre bilder gir mer»; evidence, never a weapon)
+ //   s47.photo.Grade  1: each free frame with a subject the station records is graded at the shutter from what is measured there, and
+ //                       the grade is written on the back of the print, seen only once it is developed (the wet bench, the town lab):
+ //                       FAINT, FAIR, CLEAR, CLOSE. It multiplies the claim's own pay at registration (GradeFactor) and is what Dr. Ward's
+ //                       weekly reading ranks and reads (S47WardPhoto). 0: no grade, pay and reading as before.
+ // The points (GradePoints): how near (by the subject's distance from the lens: CloseM 3, NearM 2, FarM 1; by its size in the frame when
+ // the distance is not known; never more than 1 for a thing under SmallSize of the frame), centred (1), it was watching the player (1:
+ // their attention at the hot frame's number, or a body out at a visit that knows where the player is), it was coming (2: a body out
+ // at a visit walking at the player, or hunting with the player in its sight: the late frame), a known landmark in the frame with it (1),
+ // and the hand: walking costs 1, running 2. FAINT under 2, FAIR 2 to 3, CLEAR 4 to 5, CLOSE 6 and up. CLOSE needs a near frame of one
+ // that is watching, or a late one; the existing danger rules (the attention, the hunt, the taking at FS47Taken::Gate) are what it costs.
+ // Saved: the grade on the frame ("grade", only when graded); an older save's frames have none (pay times 1, read as before).
+ SIGNAL47_API bool Grade();
+ inline constexpr int32 GradeNone=-1,GradeFaint=0,GradeFair=1,GradeClear=2,GradeClose=3;
+ inline constexpr double CloseM=12.,NearM=30.,FarM=70.,SmallSize=.04,CentredOff=.18,WalkHand=1.2,RunHand=3.2;
+ struct FGradeIn
+ {
+  double Size=0;                       // the subject's size in the frame (the Director's TaggedQuality), 0 to 1
+  double DistM=-1;                     // the lens to the subject in metres; -1 not known (a mission frame, the sky)
+  FVector2D Centre=FVector2D(.5,.5);   // where the subject is in the frame (u right, v down)
+  bool bWatching=false,bComing=false,bLandmark=false;
+  double HandSpeed=0;                  // how fast the player was moving at the shutter, metres a second
+ };
+ SIGNAL47_API int32 GradePoints(const FGradeIn& In);
+ SIGNAL47_API int32 GradeFromPoints(int32 Points);
+ inline int32 GradeOf(const FGradeIn& In){return GradeFromPoints(GradePoints(In));}
+ // "FAINT" .. "CLOSE"; empty for none. The pay's factor (1 for none: an older save's frame, or a frame with the setting at 0).
+ SIGNAL47_API FString GradeWord(int32 Grade);
+ SIGNAL47_API double GradeFactor(int32 Grade);
+ SIGNAL47_API int32 GradedPay(int32 Reward,int32 Grade);
+ // The words: on the back of the print (the bench's result, the album's line), and the pay slip's.
+ SIGNAL47_API FString GradeBackLine(int32 Grade);
+ SIGNAL47_API FString GradeSlipLine(int32 Grade,int32 Base,int32 Paid);
+ // The hand at the shutter: the photo lab's camera step says how fast the player moves while the camera is up (smoothed).
+ SIGNAL47_API void NoteHand(double MetresPerSecond);
+ SIGNAL47_API double HandSpeed();
+ // The game's side: the grade of a frame just tagged with a claim (Quality, Region: the Director's; At: the subject in three-space, or
+ // unset). GradeNone with the setting off or nothing to grade.
+ SIGNAL47_API int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D& Region,const TOptional<FVector>& At);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

@@ -2252,6 +2252,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  // that are out (below), not dropped.
  const bool bOwn=RoadPhoto||!(Event.IsEmpty()||IncidentId.IsEmpty()||!SameScene());
  auto* Camera=M->FieldCamera.Get();
+ TOptional<FVector> GradeAt,CurAt,BestAt; // PHOTO-GRADE-20261124: where the graded subject is (three-space), for its distance
  auto Qualify=[&](const FVector& At,double Height,const UPrimitiveComponent* Target,double Minimum=.025)->double
  {
   const auto P=Camera->Project(At),Top=Camera->Project(At+FVector(0,Height*.5,0)),Bottom=Camera->Project(At-FVector(0,Height*.5,0));
@@ -2268,7 +2269,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
     const FVector Corner((I&1)?Box.Max.X:Box.Min.X,(I&2)?Box.Max.Y:Box.Min.Y,(I&4)?Box.Max.Z:Box.Min.Z);
     const auto Q=Camera->Project(S47Three::ToThree(Corner));Front&=Q.bFront;Bounds+=FVector2D(Q.U,Q.V);
    }
-   TaggedRegion=Front?Bounds:FBox2D(ForceInit);
+   TaggedRegion=Front?Bounds:FBox2D(ForceInit);GradeAt=At;
   }
   return FMath::Clamp(Size,0.,1.);
  };
@@ -2389,7 +2390,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  }
  // MISSION-ALDERETE-20261115: the barn's light in the frame while a planned scene shows it, the barn's frame round it (S47MissionAlderete).
  FString MissionKey,MissionTitle;
- if(Missions&&TaggedQuality<.025){double Q=0;if(Missions->TagPhoto(Shot,MissionKey,MissionTitle,Q)&&Q>=.025){TaggedQuality=Q;TaggedRegion=FBox2D(ForceInit);}else MissionKey.Empty();}
+ if(Missions&&TaggedQuality<.025){double Q=0;if(Missions->TagPhoto(Shot,MissionKey,MissionTitle,Q)&&Q>=.025){TaggedQuality=Q;TaggedRegion=FBox2D(ForceInit);GradeAt.Reset();}else MissionKey.Empty();}
  // FIRSTHOUR-20261122: the small figure in the hay door, whatever else the frame claims: too small for the print from the fence (about
  // .017 of the frame), kept on the frame for the enlarger alone (strange.visor.n1.barn; the developing passes it by, FS47Enlarger::Developed)
  const bool bFhFigure=FS47Happenings::FirstHourOn()&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->FirstHourFigureShown();
@@ -2422,22 +2423,24 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   };
   auto Offer=[&](const FString& Group,const FString& Title,bool bLamps,double Q,const FBox2D& Region,const FString& Extra=FString())
   {
+   const TOptional<FVector> OfferAt=CurAt;CurAt.Reset(); // PHOTO-GRADE-20261124: where this offer's subject is (set by Body and Boxed)
    if(Q<.025)return;
    const FString Key=FString::Printf(TEXT("strange.%s.n%d%s"),*Group,NightNo,*Extra);
    const int32 Pay=PhotoReward(Key,Q);
    // A group already registered this night does not offer again; one still waiting offers its better frame.
    const auto* Have=Claims.FindByPredicate([&](const FPhotoClaim& C){return C.Id==Key;});
    if(Pay<=0||(Have&&Have->bPaid))return;
-   if(Pay>BestPay||(Pay==BestPay&&Q>BestQ)){BestPay=Pay;BestQ=Q;BestRegion=Region;StrangeKey=Key;StrangeTitle=Title;bStrangeLamps=bLamps;}
+   if(Pay>BestPay||(Pay==BestPay&&Q>BestQ)){BestPay=Pay;BestQ=Q;BestRegion=Region;StrangeKey=Key;StrangeTitle=Title;bStrangeLamps=bLamps;BestAt=OfferAt;}
   };
   // A single native body: Qualify sets the region of its bounds in TaggedRegion, read and cleared here for each.
   auto Body=[&](const FString& Group,const FString& Title,const FVector& At,double Height,const UPrimitiveComponent* C)
   {
    TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);
    const double Q=C?Qualify(At,Height,C,SmallSubject):0.;
+   CurAt=At;
    if(Q>=.025)Offer(Group,Title,false,Q,TaggedRegion);
    else if(Q>0){const auto P=Camera->Project(At);Small(Group,Q,FVector2D(P.U,P.V));}
-   TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);
+   TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);CurAt.Reset();
   };
   // Boxes of drawn props (UE centimetres), any of whose parts may stand in the line (BoxSight).
   auto Boxed=[&](const FString& Group,const FString& Title,const FBox& Box,const TArray<const UPrimitiveComponent*>& Parts,bool bLamps,const FString& Extra=FString())
@@ -2446,6 +2449,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    const double Size=BoxSight(Box,Parts,Centre,Bounds);
    if(Size<SmallSubject)return;
    if(Size<.025){if(Extra.IsEmpty())Small(Group,Size,Centre);return;}
+   CurAt=S47Three::ToThree(Box.GetCenter());
    Offer(Group,Title,bLamps,Size,Bounds,Extra);
   };
   // The small ones: the glimpses' bodies, wherever they came from (the base, the cabinets, a site's cover, a window).
@@ -2536,7 +2540,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   // the ring of frost. The whole middle of the frame must be readable.
   if(Shot.bOdd&&(Shot.Text.Contains(TEXT("SARO jacket"))||Shot.Text.Contains(TEXT("ring of flattened grass"))))
    Offer(TEXT("aftermath"),TEXT("what was left out there"),false,.08,FBox2D(FVector2D(.2,.2),FVector2D(.8,.8)));
-  TaggedQuality=BestQ;TaggedRegion=BestRegion;
+  TaggedQuality=BestQ;TaggedRegion=BestRegion;GradeAt=BestAt;
  }
  if(TaggedQuality<.025)
  {
@@ -2548,6 +2552,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  TaggedTitle=!MissionKey.IsEmpty()?MissionTitle:!StrangeKey.IsEmpty()?StrangeTitle:RoadPhoto?FString(TEXT("highway light")):Event.Replace(TEXT("_"),TEXT(" "));
  bTaggedLamps=!MissionKey.IsEmpty()||bStrangeLamps||(StrangeKey.IsEmpty()&&(RoadPhoto||Event==TEXT("flyover")||Event==TEXT("close_pass")||Event==TEXT("response_lights")||Event==TEXT("farm_lights")||Event==TEXT("town_lights")));
  Shot.Targets.Add({TEXT("freeform:")+TaggedIncident,FVector2D(.5,.5)});
+ // PHOTO-GRADE-20261124 (S47PhotoLoop.h, s47.photo.Grade): graded at the shutter, said only on the developed print; never a trail camera's
+ if(!bQuietPhoto)Shot.Grade=S47PhotoLoop::GradeNow(M,Shot,TaggedQuality,TaggedRegion,GradeAt);
 }
 void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
 {
@@ -2628,7 +2634,10 @@ FString FS47FreeformDirector::PrintLine(const FString& ShotId) const
 {
  if(!S47PhotoOwn::LateTitle()||ShotId.IsEmpty())return FString();
  const FPhotoClaim* C=Claims.FindByPredicate([&ShotId](const FPhotoClaim& P){return P.PhotoId==ShotId&&!P.bPaid;});
- return C?S47PhotoOwn::CollectLine(C->Title,C->Reward):FString();
+ if(!C)return FString();
+ // PHOTO-GRADE-20261124: what OPS gives for it is the graded pay (s47.photo.Grade)
+ const FS47AlbumShot* Graded=S47PhotoLoop::Grade()&&M&&M->Night&&M->Night->Album?M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& S){return S.Id==ShotId;}):nullptr;
+ return S47PhotoOwn::CollectLine(C->Title,Graded?S47PhotoLoop::GradedPay(C->Reward,Graded->Grade):C->Reward);
 }
 bool FS47FreeformDirector::PrintEmpty(const FString& ShotId) const
 {
@@ -2653,8 +2662,12 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  // LOOP-LEDGER-20261120 (s47.loop.Ledger): every pay of this registration on one stamped slip (FS47FreeformSession::OpenSlip)
  const bool bSlip=M->Freeform->OpenSlip();
  const int32 FilmPay=M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0,FlashPay=Shot->bFlash&&FigureClaim(C->Id)&&!FoundOnPrint(*Shot,C->Id)?S47CameraKit::FlashFigurePay:0;
- C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+FilmPay+FlashPay,TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
+ C->Reward=ClaimReward(*C);C->bPaid=true;
+ // PHOTO-GRADE-20261124 (s47.photo.Grade): the grade on the back of the print multiplies the claim's own pay (an ungraded frame: x1)
+ const int32 GradedReward=S47PhotoLoop::Grade()?S47PhotoLoop::GradedPay(C->Reward,Shot->Grade):C->Reward;
+ const int32 Credit=M->Freeform->EarnFieldFor(GradedReward+FilmPay+FlashPay,TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
  const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
+ if(Credit>0&&GradedReward!=C->Reward)M->Freeform->SlipNote(S47PhotoLoop::GradeSlipLine(Shot->Grade,C->Reward,GradedReward)); // PHOTO-GRADE-20261124
  if(Credit>0&&(FilmPay>0||FlashPay>0))M->Freeform->SlipNote(FilmPay>0&&FlashPay>0?FString::Printf(TEXT("of it $%d night film, $%d the flash on a figure"),FilmPay,FlashPay)
   :FilmPay>0?FString::Printf(TEXT("of it $%d night film"),FilmPay):FString::Printf(TEXT("of it $%d the flash on a figure"),FlashPay));
  // LOOP-LEDGER-20261120: a frame taken while they were watching (FS47Attention at the first warning or more) pays the hot frame, outside

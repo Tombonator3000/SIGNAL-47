@@ -160,5 +160,6 @@ private:
 	void CloseBig();
 	FString DiscardLabel() const;
 	void DiscardBig();
+	bool PinBig(); // PHOTO-WALL-20261124
 	bool bDiscardArmed = false;
 };
