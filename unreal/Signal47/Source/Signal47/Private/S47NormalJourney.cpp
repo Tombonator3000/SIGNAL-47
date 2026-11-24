@@ -778,6 +778,7 @@ namespace
 void S47NormalJourney::Start(US47Main* M)
 {
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47NormalJourney")))return;static bool Started=false;if(Started)return;Started=true;
+ FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
  auto R=MakeShared<FRun>();R->Main=M;FParse::Value(FCommandLine::Get(),TEXT("S47JourneyPhase="),R->Phase);FParse::Value(FCommandLine::Get(),TEXT("UserDir="),R->User);
  const FString Dir=FPaths::ConvertRelativePathToFull(R->User);const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
  if(R->User.Contains(TEXT(".."))||!R->User.StartsWith(TEXT("/tmp/S47-normal-journey-"))||!FPaths::IsUnderDirectory(Saved,Dir)||R->Phase<1||R->Phase>7||!FParse::Param(FCommandLine::Get(),TEXT("S47Title"))||!FParse::Param(FCommandLine::Get(),TEXT("S47SmokeTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47Freeform"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")))

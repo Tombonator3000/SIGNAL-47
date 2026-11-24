@@ -57,6 +57,10 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/GarbageCollection.h"
+#include "HAL/IConsoleManager.h"
+
+// WARD-DAY2-20261124 (Tom: "la brev fra ward komme dag to"): her sheet on how SARO is assessed comes with the second day's round
+static TAutoConsoleVariable<int32> CVarS47WardRulesDay2(TEXT("s47.ward.RulesDay2"),1,TEXT("Dr. Ward's assessment sheet comes on day two (0 = old: with the first day's round)"),ECVF_Default);
 
 static_assert(FS47Predecessor::CarriedWarn==S47PredecessorText::CarriedWarn,"Ward names the carried line's limit from the same sum");
 static_assert(FS47Predecessor::TakenTooOften==3,"WeekNote's words for three stretches of lost time follow TakenTooOften");
@@ -150,7 +154,7 @@ FS47Predecessor::EOutcome FS47Predecessor::Decide(const FTally& C)
  const bool bWorks=C.Concluded>=CasesToStay&&C.Field>=FieldToStay&&C.Arrears<FS47FreeformSession::ArrearsCap&&C.Filed>=FiledFloor&&Points(C)>=PointsToStay;
  if(bWorks)return EOutcome::Stays;
  if(C.Known>=KnownEnough&&C.bWagon&&C.bGap)return EOutcome::KnowsEnough;
- if(C.Originals>0||C.Photos>0)return EOutcome::ClosedOriginals;
+ if(C.Originals>0||C.Photos>0||C.Kept>0)return EOutcome::ClosedOriginals; // (CASES-WARD-20261124: the originals kept here are the station's too)
  return EOutcome::ClosedNothing;
 }
 const TCHAR* FS47Predecessor::NameOf(EOutcome O){return OutcomeNames[FMath::Clamp(int32(O),0,5)];}
@@ -173,7 +177,7 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
    // A recording from before its quality was kept is given the benefit of the doubt.
    if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.Clean;
   }
-  if(J.bPrinted||!J.OriginalPage.IsEmpty())++C.Originals;
+  if(J.bPrinted||!J.OriginalPage.IsEmpty()){if(J.Routed==2)++C.Kept;else{++C.Originals;C.OddSent+=J.bAnomaly?1:0;}} // CASES-WARD-20261124: kept here is not sent up
  }
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)
  {
@@ -394,7 +398,7 @@ void FS47Predecessor::StepNews(double Dt)
  if(!Seen.Contains(Letter)&&!Tray.Contains(Letter)&&!InMailbox(Letter))Send(Letter,true);
  // LOOP-R3A-20261116: the new game's letter is short; how she assesses the station comes on its own sheet with the day's round (Monday,
  // the first day), never twice (read: Seen; waiting: the tray, the box or the carrier's bag)
- {const FString Rules=TEXT("rules");if(!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
+ {const FString Rules=TEXT("rules");const bool bRulesDue=CVarS47WardRulesDay2.GetValueOnGameThread()<=0||Today>OpensDay;if(bRulesDue&&!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
  // Ward's office is shut from 21:00 to 08:00: her letter and her answers wait in the tray and are told the next morning.
  const bool bWardOpen=WardAvailable();
  // Not during the first shift, which clears its own messages at the end: told after it, wherever the letter lies (M7).
@@ -411,6 +415,7 @@ void FS47Predecessor::StepNews(double Dt)
  // A third stretch of lost time is answered before anything else that morning (M7).
  StepWarnings();
  if(Outcome==EOutcome::Gone)return;
+ StepEarlyRouting(); // CASES-WARD-20261124 (s47.ward.OriginalsEarly): ROUTING 7 at the turn into week three
  // The Monday sheet; after KEPT OPEN, a shorter one with nothing to win.
  const int32 Week=(Today-1)/7;
  if(bWardOpen&&Week>WeekNoted&&Today>=OpensDay&&(Outcome==EOutcome::None||KeptOpen()))
@@ -420,7 +425,7 @@ void FS47Predecessor::StepNews(double Dt)
   const double Pace=double(C.Filed)/FMath::Max(1.,double(Today-OpensDay));
   F.RecordEvidence(TEXT("ward-")+Id,KeptOpen()?X::KeptNote(Week,C.Filed,C.Dishes,C.Arrears,DateText(FiscalEndDay()),C.Taken,C.Arrears>=CarriedWarn?LeverWords(C):FString())
    :X::WeekNote(Week,C.Filed,C.Concluded,C.Dishes,C.Clean,C.Arrears,FMath::Max(0,AssessDay-Today),DateText(AssessDay),Points(C),PointsToStay,C.Taken,C.Land,Decide(C)==EOutcome::Stays,LeverWords(C),C.Reprieved,C.Field)
-    +MondayExtra(Week,C,Today));
+    +MondayExtra(Week,C,Today)+(KeptOpen()||!LedgerOn()?FString():LedgerText(C))); // CASES-WARD-20261124 (s47.ward.Ledger)
   // By post, with the next round (the flag says so), or in the tray where there is none.
   const bool bByPost=F.Mail&&F.Mail->Live();
   Send(Id);
@@ -933,6 +938,18 @@ FString FS47Predecessor::LetterText() const
 }
 FString FS47Predecessor::OutcomeLetter(EOutcome O) const
 {
+ // CASES-WARD-20261124 (s47.ward.OriginalsEarly): after the telex of week three she says what went up and what was kept, before her name
+ FString Letter=OutcomeLetterBody(O);
+ if(O!=EOutcome::None&&O!=EOutcome::Gone&&EarlyRouted()&&!Letter.IsEmpty())
+ {
+  const FTally C=Count();const FString Said=OriginalsSaid(C.OddSent,C.Kept,false);
+  const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+  if(!Said.IsEmpty())Letter=Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+Said+Letter.Mid(Sign):Letter+TEXT("\n\n")+Said;
+ }
+ return Letter;
+}
+FString FS47Predecessor::OutcomeLetterBody(EOutcome O) const
+{
  const FTally C=Count();
  const FString Dated=DateText(M&&M->Freeform?M->Freeform->Day():AssessDay);
  const FString CloseOn=DateText(CloseDay>0?CloseDay:(M&&M->Freeform?M->Freeform->Day():AssessDay)+NoticeDays);
@@ -940,7 +957,7 @@ FString FS47Predecessor::OutcomeLetter(EOutcome O) const
  {
   case EOutcome::Stays:return X::Stays(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Known>=KnownEnough,X::Followed(Found(WagonId),Found(TEXT("talk_deputy_ortiz")),bPayReturned,LateThermosDay>0,Found(TEXT("talk_deputy_book"))));
   case EOutcome::KnowsEnough:return X::KnowsEnough(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
-  case EOutcome::ClosedOriginals:return X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals,C.Photos,CloseOn);
+  case EOutcome::ClosedOriginals:return X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals+C.Kept,C.Photos,CloseOn);
   case EOutcome::ClosedNothing:return X::ClosedNothing(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
   case EOutcome::Gone:return X::NextOperator(DateText((M&&M->Freeform?M->Freeform->Day():AssessDay)+3),Dated,C.Originals,C.Photos,C.Filed);
   default:return FString();
@@ -949,7 +966,7 @@ FString FS47Predecessor::OutcomeLetter(EOutcome O) const
 FS47Doc FS47Predecessor::MakeDoc(const FString& Id) const
 {
  FS47Doc D;D.Id=TEXT("reyes_")+Id;D.Kind=TEXT("typed");D.Stamp=TEXT("SARO / DUTY OFFICER");
- if(Id==TEXT("letter")){D.Title=TEXT("Letter from Dr. Ward");D.Page=LetterText();}
+ if(Id==TEXT("letter")){D.Title=TEXT("Letter from Dr. Ward");D.Page=LetterText();if(CVarS47WardRulesDay2.GetValueOnGameThread()>0)D.Page.ReplaceInline(TEXT("in Monday's post"),TEXT("in tomorrow's post"));}
  else if(Id==TEXT("rules")){D.Title=TEXT("Dr. Ward, how SARO is assessed");D.Page=X::RulesSheet(DateText(OpensDay),DateText(AssessDay));} // LOOP-R3A-20261116
  else if(Id.StartsWith(TEXT("week-"))&&M&&M->Freeform){D.Title=FString::Printf(TEXT("Dr. Ward, %s"),*Id.Replace(TEXT("week-"),TEXT("week ")));D.Page=M->Freeform->FindingText(TEXT("ward-")+Id);}
  else if(Id==TEXT("assessment")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward's assessment");D.Page=M->Freeform->FindingText(AssessKey());}
@@ -1523,12 +1540,12 @@ void FS47Predecessor::StepAfterAssess()
  if(bTest)return;
  const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
  // The telex: the morning after the letter was read (a full machine: the next look).
- if(RoutingDue(Outcome,bOutcomeRead,ReadDay,Seen.Contains(TEXT("routing7")),F.Day(),Hour))
+ if(RoutingDue(Outcome,bOutcomeRead,ReadDay,RoutingSent(),F.Day(),Hour))
  {
   const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
   if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
   {
-   Seen.Add(TEXT("routing7"));
+   Seen.Add(TEXT("routing7"));Seen.Add(TEXT("routing7-late"));
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex after the assessment (%s, check %d), day %d"),NameOf(Outcome),Check,F.Day());
    M->RequestAutosave();
   }
@@ -1542,7 +1559,7 @@ void FS47Predecessor::StepAfterAssess()
  if(bCreditsEnded)return;
  const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
  const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
- if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(Seen.Contains(TEXT("routing7")),F.OnTelex(RoutingDoc()),ReadDay,F.Day()),bAtSaro,Hour,bCalm))RollCredits();
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(RoutingSent(),F.OnTelex(RoutingDoc()),ReadDay,F.Day()),bAtSaro,Hour,bCalm))RollCredits();
 }
 void FS47Predecessor::RollCredits()
 {
@@ -1577,7 +1594,9 @@ void FS47Predecessor::AfterCredits()
  if(!M||!M->UI||!M->Freeform)return;
  if(M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.5f);
  TArray<S47Kit::FW> Rows;
- Rows.Add(Para(AfterCreditsText(Outcome,DateText(CloseDay),bClosed),760.f));
+ FString After=AfterCreditsText(Outcome,DateText(CloseDay),bClosed);
+ if(EarlyRouted()&&M->Freeform){const FTally C=Count();const FString Said=OriginalsSaid(C.OddSent,C.Kept,true);if(!Said.IsEmpty())After+=TEXT(" ")+Said;} // CASES-WARD-20261124
+ Rows.Add(Para(After,760.f));
  Rows.Add(S47Kit::Button(TEXT("Continue"),[this]{if(M&&M->UI)M->UI->Close();},true));
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: after the credits, Continue"));
  // Opening the page closes the credits' own (and with it the roll, OnClose above).

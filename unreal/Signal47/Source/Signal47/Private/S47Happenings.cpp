@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
 #include "S47AlienVoice.h"
@@ -46,6 +47,7 @@
 #include "S47Omen.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "S47GearEdge.h"
 #include "SS47FieldMap.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Radio.h"
@@ -5825,7 +5827,10 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   // On the rise at the edge of the view, a long way off; nearer as the weeks go. Before the full tier (TIERS-20261109: a glimpse, from
   // midnight) it keeps farther off, never nearer than 170 m, and is gone sooner when the player comes (GlimpseGoneAt).
   const bool bGlimpse=GlimpseOnly(Clock,F->AwayOutdoorsNow()); // DARK-OUT-20261117: out on foot, the county's tiers
-  const double Off=bForced?.15:.5,Far=bForced?110:FMath::Max(FMath::Clamp(190.*NearK,100.,190.),bGlimpse||bPane?170.:0.);
+  double Far=bForced?110:FMath::Max(FMath::Clamp(190.*NearK,100.,190.),bGlimpse||bPane?170.:0.);const double Off=bForced?.15:.5;
+  // ALIEN-AGENDA-20261124: in Retrieve the observer stands nearer each night (S47AlienAgenda::ObserverDistanceK), in the full tier only
+  // and never nearer than ObserverNearestM: the glimpse's and the window's 170 m stand (1 with s47.alien.Agenda 0)
+  if(!bForced&&!bGlimpse&&!bPane&&Body==TEXT("nordic"))Far=FMath::Max(S47AlienAgenda::ObserverNearestM,Far*double(S47AlienAgenda::ObserverDistanceK(FS47FreeformSession::NightOf(Clock))));
   // From the window: along the line out through its glass, never nearer than a glimpse's 170 m, whatever the hour.
   FVector At=bPane&&!bForced?Feet+Through*Far:Feet+(Fwd*FMath::Cos(Off)+Side*FMath::Sin(Off))*Far;
   double X=0,Z=0;
@@ -7507,9 +7512,23 @@ void FS47Happenings::StepGeiger(double Dt)
  GeigerNoteIn-=Dt;
  // TEXT-CALM-20261115 (Tom, d74: «bare når geigeren er oppe og brukes?»): the clicks and the dial as ever; the words only while the
  // player holds it up, and only when its level climbs (S47TickText). The sleeve's climb lifts it once a taking, said or not.
- GeigerLevel=S47TickText::CounterLevel(Lifts,Dose,GeigerLevel);
+ // GEAR-EDGE-20261124 (s47.gear.Edge): the built counter says it climbs a fifth sooner (its climb read against a lower mark), and which
+ // way the count is stronger: four readings a few steps off, the strongest's way in words. 0: as before.
+ const double Sooner=S47GearEdge::Frac(TEXT("geiger_tube"));
+ GeigerLevel=S47TickText::CounterLevel(Sooner>0?Lifts/float(1.-Sooner):Lifts,Dose,GeigerLevel);
  if(GeigerLevel>0&&Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;
- if(S47TickText::CounterSays(bGeigerHeld,GeigerLevel,GeigerSaid)&&M->UI)M->UI->Toast(GeigerLevel>=2?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);
+ if(S47TickText::CounterSays(bGeigerHeld,GeigerLevel,GeigerSaid)&&M->UI)
+ {
+  FString Way;
+  if(Sooner>0&&GeigerLevel==1)
+  {
+   const FVector Foot=M->Player->Pos;float Top=Dose;FVector Best=Foot;FString Near2;double NearM2=0;
+   for(const FVector& Step:{FVector(6,0,0),FVector(-6,0,0),FVector(0,0,6),FVector(0,0,-6)})
+    if(const float D=DoseAt(Foot+Step,Near2,NearM2);D>Top*1.05f){Top=D;Best=Foot+Step;}
+   if(Best!=Foot)Way=FString::Printf(TEXT(" Stronger to the %s."),*S47GearEdge::WayWord(Foot,Best));
+  }
+  M->UI->Toast(GeigerLevel>=2?FString(TEXT("COUNTER / Pegged.")):FString(TEXT("COUNTER / It's climbing."))+Way,3);
+ }
  auto* F=M->Freeform.Get();
  StepSurvey(Dt); // GEIGER-USE-20261114
  // EVIDENCE-DOSSIER slice 2: out and ticking (held up, or up on its own as it climbs), close to what came (its marks, or itself) for a

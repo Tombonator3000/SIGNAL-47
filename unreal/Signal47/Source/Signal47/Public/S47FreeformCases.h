@@ -83,6 +83,10 @@ public:
   TArray<FString> Leads; // retained observation ids, first-hand facts only
   int32 FoldedLeads=0; // leads past the cap, oldest first: counted and said on the board, each still a record in the notebook
   int32 LastLeadDay=0; // the newest lead's day: the land's trail goes cold from it, not from the opening (TrailCold)
+ // CASES-WARD-20261124 (s47.loop.SimpleCases, S47CasesWard.cpp): the pieces of evidence brought to the question, each with the one
+ // plain line of what it showed; LandPieces of them came in from out on the land. bByPieces: closed by enough pieces, not by tests
+ // (Load keeps such a close whatever the tests say). Saved only when there are any, so an older save loads as it was.
+ TArray<FString> Pieces,PieceSaid;int32 LandPieces=0;bool bByPieces=false;
  };
  static const FCaseDef& Def(int32 Line);
  static int32 LineForFinding(const FString& FindingId);
@@ -151,15 +155,28 @@ public:
  static FString ResultText(int32 Line,bool bPresent);
  static FString TestResultText(int32 Line,int32 Test,bool bPresent);
  static FString Clock(double DayClock);
+ // CASES-WARD-20261124 (s47.loop.SimpleCases): one question, a few pieces of evidence, closed. PiecesToClose for a question; a mystery
+ // with its two places (not the land's) closes on ClueCount, its two places' worth. PieceCount counts a test result an older save kept.
+ static constexpr int32 PiecesToClose=3;
+ static int32 PiecesNeeded(int32 Line){return Line!=LandLine&&Line>=0&&Line<CaseCount&&Def(Line).Mystery?ClueCount:PiecesToClose;}
+ int32 PieceCount(int32 Line) const;
+ // False: no open case, already closed, or the piece is already there. Said: one plain line, kept as it is.
+ bool AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand);
+ // Closes the question on what was brought: on the hidden cause (or the next one still possible), never refused for want of tests.
+ bool ConcludeByPieces(int32 Line,int32 Day);
  // LOOP-WHOLE-20261109: the save loaded had fewer lines than now (from before OUT ON THE LAND): the session gives the land the records
  // it already holds (FS47FreeformSession::Begin). Not saved.
  bool FromBeforeLand() const { return bBeforeLand; }
+ // review 24 Nov: loaded from a save made before the pieces (no "pieceRules"): its kept traces are counted as pieces once
+ // (FS47FreeformSession::FillOlderPieces). Reset and a newer save: false.
+ bool FromBeforePieces() const { return bBeforePieces; }
  static bool SelfTest(TArray<FString>& Lines);
 private:
  TArray<FCase> Cases;
  TSet<FString> Access;
  int32 CaseSeed=0;
  bool bBeforeLand=false;
+ bool bBeforePieces=false;
  static int32 Seeded(int32 Seed,int32 Line);
  // The land: what the trip camera's own frames show is a world record, not drawn from the hidden cause; the cause follows the records
  // kept (to the next cause they all agree with, from the seed's own), and stays put when they disagree.

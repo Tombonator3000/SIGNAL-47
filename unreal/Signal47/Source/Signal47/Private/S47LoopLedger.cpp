@@ -72,10 +72,13 @@ FString S47LoopLedger::SlipText(const FString& Title,const TArray<FString>& Part
 }
 FString S47LoopLedger::PulsarControl()
 {
+ // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides): the station keeps the take by itself; the reel deck decides
+ if(FS47FreeformSession::DeckDecides())return TEXT("Pulsar timing against the 1.18791 s reference. A routine take goes straight to OPS. If the receiver says ANOMALY DETECTED: the take is kept by itself; at the reel deck mark the extra ticks and press RETAIN.");
  return TEXT("Pulsar timing against the 1.18791 s reference. A routine take goes straight to OPS. If the receiver says ANOMALY DETECTED: RETAIN TAKE on the RECORD tab, then mark the extra ticks at the reel deck.");
 }
 FString S47LoopLedger::ReferenceControl()
 {
+ if(FS47FreeformSession::DeckDecides())return TEXT("A routine take goes straight to OPS. If the receiver says ANOMALY DETECTED: the take and its reference are kept by themselves; compare them at the reel deck, mark what differs and press RETAIN."); // LOOP-SIMPLE-20261124
  return TEXT("A routine take goes straight to OPS. If the receiver says ANOMALY DETECTED: RETAIN TAKE on the RECORD tab (the original is kept), then compare it with the station reference at the reel deck and mark what differs.");
 }
 FString S47LoopLedger::NightCardLine(int32 Source,int32 Day)
@@ -224,7 +227,7 @@ bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
    TEXT("one stamped pay slip: the total first, then each part of the pay, what was held against credit, the allowance left"));
  }
  { // 4: the cards' words never ask a routine take for RETAIN TAKE
-  Check(PulsarControl().Contains(TEXT("A routine take goes straight to OPS"))&&PulsarControl().Contains(TEXT("If the receiver says ANOMALY DETECTED: RETAIN TAKE"))
+  Check(PulsarControl().Contains(TEXT("A routine take goes straight to OPS"))&&PulsarControl().Contains(FS47FreeformSession::DeckDecides()?TEXT("If the receiver says ANOMALY DETECTED: the take is kept by itself"):TEXT("If the receiver says ANOMALY DETECTED: RETAIN TAKE"))
    &&ReferenceControl().Contains(TEXT("A routine take goes straight to OPS"))&&!PulsarControl().StartsWith(TEXT("RETAIN")),
    TEXT("the pulsar card and the reference cards say RETAIN TAKE only for a take with ANOMALY DETECTED (RETAIN refuses a routine one)"));
  }

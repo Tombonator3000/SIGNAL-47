@@ -69,6 +69,7 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(!bInit)
  {
   bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest"))){bDone=true;return;}
+  FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary profile required"));return;}
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformJourneyTest");IFileManager::Get().MakeDirectory(*Root,true);

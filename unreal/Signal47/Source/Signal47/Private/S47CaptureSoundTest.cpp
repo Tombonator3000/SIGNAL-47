@@ -183,5 +183,6 @@ void S47CaptureSoundTest::Start(US47Main* M)
 {
  FString RestorePath;FParse::Value(FCommandLine::Get(),TEXT("S47CaptureSoundRestore="),RestorePath);
  if(RestorePath.IsEmpty()&&!FParse::Param(FCommandLine::Get(),TEXT("S47CaptureSoundTest")))return;static bool Started=false;if(Started)return;Started=true;
+ FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
  auto R=MakeShared<FRun>();R->Main=M;R->RestorePath=RestorePath;FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([R](float Dt){return R->Tick(Dt);}));
 }

@@ -3132,6 +3132,7 @@ void S47MenuPointerTest::Start(US47Main* Main)
  FString PauseQuitFlag;
  FParse::Value(FCommandLine::Get(),TEXT("S47MenuPointerPauseQuit="),PauseQuitFlag);
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerTest"))&&PauseQuitFlag.IsEmpty()) return;
+ FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
  FString User;
  FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
  if(!(User.StartsWith(TEXT("/tmp/S47-menu-pointer-"))||User.StartsWith(TEXT("/tmp/s47-mergegate-"))) || !FParse::Param(FCommandLine::Get(),TEXT("S47Title")))

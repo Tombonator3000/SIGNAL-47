@@ -6,6 +6,11 @@
 #include "S47NightRhythm.h"
 #include "S47Places.h"
 #include "S47Json.h"
+#include "S47Attention.h"
+#include "S47Dossier.h"
+#include "S47FarmSite.h"
+#include "S47LoopLedger.h"
+#include "S47Main.h"
 #include "HAL/IConsoleManager.h"
 
 // PHOTO-LOOP-20261122 (S47PhotoLoop.h): the four settings and the pure rules behind them. The world's side is where each was woven in:
@@ -18,6 +23,8 @@ namespace
  TAutoConsoleVariable<int32> CvCoherence(TEXT("s47.photo.Coherence"),1,TEXT("Photographs: 1 a frame that shows its subject and a known landmark (the dish array from out on the land, the Baca windmill, the trailer park's water tower, the Mesa Diner's sign) pays $10 more outside the field allowance, said on the slip and the print; 0 as before."));
  TAutoConsoleVariable<int32> CvPayAtPickup(TEXT("s47.photo.PayAtPickup"),1,TEXT("Photographs: 1 a print's claims and its night's field record are registered and paid as it is picked up (SARO's wet bench, the Caliche film counter); OPS files what is left. 0 as before (the bench only with s47.loop.Desk, the counter never)."));
  TAutoConsoleVariable<int32> CvNarrowAfterMiss(TEXT("s47.photo.NarrowAfterMiss"),1,TEXT("Bearings: 1 after two trips into a circle that brought nothing back, the next bearing given is a step narrower (a called-in one never under 15 degrees), and the slip says so; 0 as before."));
+ TAutoConsoleVariable<int32> CvPhotoGrade(TEXT("s47.photo.Grade"),1,TEXT("Photographs (PHOTO-GRADE-20261124): 1 each frame with a recorded subject is graded at the shutter (near, centred, watching, coming at the last moment, a landmark with it, a still hand) and the grade, FAINT, FAIR, CLEAR or CLOSE, is on the back of the developed print; it multiplies the claim's pay (x0.75 to x1.6) and Dr. Ward reads it. 0 no grade, as before."));
+ double GPhotoHand=0; // the hand at the shutter, smoothed (NoteHand)
  TAutoConsoleVariable<int32> CvDriveOut(TEXT("s47.photo.DriveOut"),1,TEXT("Night: 1 once in four nights from night 3, two lights backing a stock trailer to a far gate, called in on the CB or by Dale: a circle on the map, harmless, a photo chance; 0 none."));
 
  // The mended branches' ladder (FS47Places::SpreadFor 0 to 4), widest first.
@@ -178,6 +185,72 @@ FString NowRow(const FString& Where){return FString::Printf(TEXT("CB / Two light
 FString MapSaid(const FString& MapKey){return FString::Printf(TEXT("On your map: about where he said the two lights are (%s)."),*MapKey);}
 
 // ---------------------------------------------------------------- self-test
+// ---------------------------------------------------------------- (e) PHOTO-GRADE-20261124
+bool Grade(){return CvPhotoGrade.GetValueOnAnyThread()!=0;}
+int32 GradePoints(const FGradeIn& In)
+{
+ int32 Near=0;
+ if(In.DistM>=0&&FMath::IsFinite(In.DistM))Near=In.DistM<=CloseM?3:In.DistM<=NearM?2:In.DistM<=FarM?1:0;
+ else{const double Q=FMath::IsFinite(In.Size)?In.Size:0.;Near=Q>=.30?3:Q>=.15?2:Q>=.06?1:0;}
+ if(!(In.Size>=SmallSize))Near=FMath::Min(Near,1); // a speck is a speck however near
+ const double Off=FMath::Sqrt(FMath::Square((In.Centre.X-.5)*1.6)+FMath::Square(In.Centre.Y-.5));
+ int32 P=Near+(FMath::IsFinite(Off)&&Off<=CentredOff?1:0)+(In.bWatching?1:0)+(In.bComing?2:0)+(In.bLandmark?1:0);
+ const double Hand=FMath::IsFinite(In.HandSpeed)?In.HandSpeed:0.;
+ P-=Hand>RunHand?2:Hand>WalkHand?1:0;
+ return P;
+}
+int32 GradeFromPoints(int32 Points){return Points>=6?GradeClose:Points>=4?GradeClear:Points>=2?GradeFair:GradeFaint;}
+FString GradeWord(int32 G)
+{
+ switch(G){case GradeFaint:return TEXT("FAINT");case GradeFair:return TEXT("FAIR");case GradeClear:return TEXT("CLEAR");case GradeClose:return TEXT("CLOSE");default:return FString();}
+}
+double GradeFactor(int32 G){return G==GradeFaint?.75:G==GradeClear?1.25:G==GradeClose?1.6:1.;}
+int32 GradedPay(int32 Reward,int32 G){return Reward<=0?Reward:FMath::Max(1,FMath::RoundToInt(Reward*GradeFactor(G)));}
+FString GradeBackLine(int32 G)
+{
+ switch(G)
+ {
+ case GradeFaint:return TEXT("On the back, in grease pencil: FAINT. Far off, soft, or off to one side.");
+ case GradeFair:return TEXT("On the back, in grease pencil: FAIR. It is there and it can be read.");
+ case GradeClear:return TEXT("On the back, in grease pencil: CLEAR. Near enough, held still, square in the frame.");
+ case GradeClose:return TEXT("On the back, in grease pencil: CLOSE. Shot near, and at the last moment.");
+ default:return FString();
+ }
+}
+FString GradeSlipLine(int32 G,int32 Base,int32 Paid)
+{
+ if(G<0||Paid==Base)return FString();
+ return FString::Printf(TEXT("graded %s on the back: $%d for $%d"),*GradeWord(G),Paid,Base);
+}
+void NoteHand(double V){if(FMath::IsFinite(V)&&V>=0)GPhotoHand=FMath::Min(V,20.);}
+double HandSpeed(){return GPhotoHand;}
+int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D& Region,const TOptional<FVector>& At)
+{
+ if(!Grade()||!M||!M->Freeform||Quality<.025||!FMath::IsFinite(Quality))return GradeNone;
+ if(Shot.Id.StartsWith(TEXT("trail"))||Shot.Id.StartsWith(TEXT("trip")))return GradeNone; // nobody's hand framed it
+ FGradeIn In;In.Size=Quality;In.HandSpeed=HandSpeed();
+ if(Region.bIsValid)In.Centre=Region.GetCenter();
+ if(At&&Shot.Pose.IsSet())In.DistM=FVector::Dist(Shot.Pose->Eye,*At);
+ In.bLandmark=!LandmarkIn(Shot.Targets,false).IsEmpty();
+ const FS47FreeformSession& F=*M->Freeform;
+ In.bWatching=F.Attention&&S47LoopLedger::HotFrame(F.Attention->Score());
+ if(const FS47FarmSite* Site=F.FarmSite.Get())
+ {
+  // the body out at a visit, when it is the subject (or the subject is not placed): what it knows of the player, and whether it comes
+  const TOptional<FVector> Eye=Site->VisitBodyEye();
+  const bool bIt=Eye&&(!At||FVector::Dist(*Eye,*At)<=3.);
+  if(bIt)
+  {
+   const FS47FieldChase& C=Site->FieldChase();
+   In.bWatching|=C.Alert();
+   In.bComing=Site->VisitBodyComing()||(C.Phase()==FS47FieldChase::EPhase::Hunt&&C.SeenNow());
+  }
+ }
+ const int32 G=GradeOf(In);
+ UE_LOG(LogTemp,Display,TEXT("S47: photo grade %s for %s: size %.3f, %.1f m, centre %.2f %.2f, watching %d, coming %d, landmark %d, hand %.1f m/s"),*GradeWord(G),*Shot.Id,In.Size,In.DistM,In.Centre.X,In.Centre.Y,In.bWatching?1:0,In.bComing?1:0,In.bLandmark?1:0,In.HandSpeed);
+ return G;
+}
+
 bool SelfTest(TArray<FString>& Lines)
 {
  bool bOk=true;
@@ -261,6 +334,32 @@ bool SelfTest(TArray<FString>& Lines)
   Check(!Low.Contains(TEXT("47"))&&!Low.Contains(TEXT("taken"))&&!Low.Contains(TEXT("alien"))&&!Low.Contains(TEXT("ufo"))&&!Low.Contains(TEXT("nobody in it"))&&All.Contains(TEXT("the windmill"))
    &&Record(TEXT("23:40"),TEXT("x"),false).EndsWith(TEXT("holding there."))&&Record(TEXT("23:40"),TEXT("x"),true).EndsWith(NearLine())&&FString(RecordKey)!=FString(CallKey).Left(FCString::Strlen(RecordKey)),
    TEXT("(d) its words name the place and explain nothing; the far record is the lights only, the near one what was made out; the call's note is no night record"));
+ }
+ { // (e) PHOTO-GRADE-20261124
+  FGradeIn Far;Far.Size=.03;Far.DistM=120;Far.Centre=FVector2D(.85,.2);
+  FGradeIn Plain;Plain.Size=.08;Plain.DistM=45;
+  FGradeIn Near;Near.Size=.2;Near.DistM=10;
+  FGradeIn NearWatched=Near;NearWatched.bWatching=true;NearWatched.bLandmark=true;
+  FGradeIn Late;Late.Size=.1;Late.DistM=25;Late.bComing=true;Late.bWatching=true;
+  FGradeIn LateFar=Late;LateFar.DistM=90;LateFar.Size=.05;
+  Check(Grade(),TEXT("(e) s47.photo.Grade is 1 as shipped (Tom 24 Nov)"));
+  Check(GradeOf(Far)==GradeFaint&&GradeOf(Plain)==GradeFair&&GradeOf(Near)==GradeClear&&GradeOf(NearWatched)==GradeClose&&GradeOf(Late)==GradeClose,
+   TEXT("(e) far and off to the side FAINT; a plain frame FAIR; near and centred CLEAR; near with it watching and a landmark, or late, CLOSE"));
+  FGradeIn Safe=Near;Safe.bLandmark=true;
+  Check(GradeOf(Safe)==GradeClear&&GradeOf(LateFar)<=GradeClear,TEXT("(e) CLOSE is never had without the danger: near, centred and a landmark with nothing watching is CLEAR, and a late frame from far is no more"));
+  FGradeIn Ran=NearWatched;Ran.HandSpeed=4;FGradeIn Walked=Near;Walked.HandSpeed=1.6;FGradeIn Speck=Near;Speck.Size=.02;Speck.DistM=5;
+  Check(GradeOf(Ran)<GradeClose&&GradeOf(Walked)<GradeClear&&GradeOf(Speck)<=GradeFair,TEXT("(e) a frame taken at a run or walking grades lower; a speck in the frame grades low however near"));
+  FGradeIn Zoom;Zoom.Size=.32;Zoom.Centre=FVector2D(.5,.5); // no distance known: the size in the frame stands for it
+  Check(GradePoints(Zoom)==4&&GradeOf(Zoom)==GradeClear,TEXT("(e) without a distance the size in the frame grades nearness"));
+  Check(GradedPay(20,GradeFaint)==15&&GradedPay(20,GradeFair)==20&&GradedPay(20,GradeClear)==25&&GradedPay(20,GradeClose)==32&&GradedPay(20,GradeNone)==20&&GradedPay(1,GradeFaint)==1&&GradedPay(0,GradeClose)==0,
+   TEXT("(e) the grade multiplies the claim's pay x0.75, x1, x1.25, x1.6; an ungraded (older) frame pays as before; never under $1"));
+  bool bWords=true;TArray<FString> Said;
+  for(int32 G=GradeFaint;G<=GradeClose;++G){bWords&=!GradeWord(G).IsEmpty()&&GradeBackLine(G).Contains(GradeWord(G));Said.Add(GradeBackLine(G));}
+  Said.Add(GradeSlipLine(GradeClose,20,32));
+  Check(bWords&&GradeWord(GradeNone).IsEmpty()&&GradeBackLine(GradeNone).IsEmpty()&&GradeSlipLine(GradeFair,20,20).IsEmpty()&&GradeSlipLine(GradeClose,20,32).Contains(TEXT("CLOSE"))&&S47Dossier::LintWords(Said).IsEmpty(),
+   TEXT("(e) four named grades on the back in plain words; nothing for an ungraded frame or a pay the grade did not change"));
+  FS47AlbumShot G1;G1.Id=TEXT("free3@9000");G1.Grade=GradeClear;
+  Check(GradeNow(nullptr,G1,.2,FBox2D(ForceInit),TOptional<FVector>())==GradeNone,TEXT("(e) nothing is graded without a game"));
  }
  return bOk;
 }

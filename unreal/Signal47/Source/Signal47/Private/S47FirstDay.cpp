@@ -88,7 +88,7 @@ namespace
 //   11:15   7.5  n1_generator      the standby generator, started once in daylight (chore $3)
 //   12:50  11.2  n1_slip           the noon slip is a bearing; it goes on the map
 //   14:25  14.8  n1_west           the west branch: blown fuses in the S-13 junction box (chore $4)
-//   16:00  18.5  n1_camera         the camera from the photo lab, one frame, developed (chore $3)
+//   16:00  18.5  n1_camera         the camera from the photo lab, one frame, developed (chore $3; s47.loop.NoArrayPhoto: below)
 //   17:35  22.1  n1_drive          the truck down the county road toward the windmill in daylight (chore $2)
 //   19:55  29.1  n1_plan           tonight on the printer (the lights at nine, the loud hour); NOW has the rest
 //   20:40  32.2  n1_fault          a dish drops off remote: ARRAY PC, the dish, a fuse (chore $3)
@@ -223,6 +223,24 @@ namespace
  const FFn1Lesson* Fn1Find(const FString& Beat){return Fn1Lessons().FindByPredicate([&](const FFn1Lesson& L){return Beat==L.Beat;});}
  FString Fn1Key(const FString& Beat){return TEXT("night1-")+(Beat.StartsWith(TEXT("n1_"))?Beat.Mid(3):Beat).Replace(TEXT("_"),TEXT("-"));}
  const TCHAR* const Fn1FaultDish=TEXT("night1-fault-dish"); // the lesson's fault came at SARO (the chore is its repair)
+ // NO-ARRAY-PHOTO-20261124 (Tom 24 Nov, day 1: «we drop that you must take a picture of the array.. seems a bit unnecessary»). At 1 the
+ // camera lesson at 16:00 only says where the camera is (no frame of the dishes asked for; its slot stays, so the day keeps its pace),
+ // and its chore is done, paid ($3, on the 08:00 slip with the first hour) and the photo lab introduced (his chore line, "One frame. Now
+ // the lab: ...") the first time the player has an exposed frame waiting for the tanks, any subject, the lesson heard or not. A save with
+ // the old errand pending is done by that frame too; one with it done keeps it. The array stays an ordinary landmark (S47PhotoLoop).
+ // These lessons are caption-only on the walkie (no take in Dale's bank for any of them): the words are the old lines' own, cut short.
+ TAutoConsoleVariable<int32> CvNoArrayPhoto(TEXT("s47.loop.NoArrayPhoto"),1,TEXT("First day: 1 no frame of the dishes asked for; the 16:00 lesson says where the camera is, and the camera chore (its pay, the photo lab's introduction) comes with the first exposed frame of anything; 0 the array-photo errand as before."));
+ bool NapOn(){return CvNoArrayPhoto.GetValueOnGameThread()!=0;}
+ const TCHAR* const NapNote=TEXT("{at} The camera lives in the photo lab, loaded.");
+ const TCHAR* const NapDale=TEXT("Camera is in the photo lab, loaded. Take it. Out.");
+ const TCHAR* const NapOps=TEXT("OPS / The field camera is in the photo lab, loaded.");
+ const TCHAR* const NapList=TEXT("FIRST DAY LIST / Camera from the photo lab.");
+ const TCHAR* const NapAhead=TEXT("You have the camera already. Out.");
+ // an exposed frame of the player's own waiting for the tanks at SARO (not away at the town lab, not in a trail camera, not an extra frame)
+ bool NapFrameWaits(const TArray<FS47AlbumShot>& Shots)
+ {
+  return Shots.ContainsByPredicate([](const FS47AlbumShot& S){return S.LabStage==0&&!S.bUnavailable&&!S.Url.IsEmpty()&&!S.IsAway()&&!S.bInTrail&&!S.bExtraFrame;});
+ }
 }
 
 bool FS47Happenings::Night1On(){return CvFn1Night1.GetValueOnGameThread()!=0;}
@@ -619,6 +637,12 @@ bool FS47Happenings::Night1ChoreDone(const FString& Beat)
 {
  auto* F=M->Freeform.Get();
  const FS47FreeformWorld* W=F?F->Field.Get():nullptr;
+ if(Beat==TEXT("n1_camera")&&NapOn())
+ {
+  // NO-ARRAY-PHOTO-20261124: the first exposed frame waiting for the tanks, whatever it shows
+  const FS47Album* Album=M->Night?M->Night->Album.Get():nullptr;
+  return Album&&NapFrameWaits(Album->Shots());
+ }
  if(Beat==TEXT("n1_camera"))
  {
   // a frame more on the album than when the lesson was said (after a load: than at the first look)
@@ -640,7 +664,9 @@ void FS47Happenings::StepNight1Chores()
  {
   if(!L.Chore)continue;
   const FString Key=Fn1Key(L.Beat),Done=Key+TEXT("-done");
-  if(!F->HasFinding(Key)||F->HasFinding(Done)||!Night1ChoreDone(L.Beat))continue;
+  // (NO-ARRAY-PHOTO-20261124: the camera's chore without its lesson first: the photo lab comes with the first frame, whenever)
+  const bool bAnyTime=NapOn()&&FCString::Strcmp(L.Beat,TEXT("n1_camera"))==0;
+  if((!bAnyTime&&!F->HasFinding(Key))||F->HasFinding(Done)||!Night1ChoreDone(L.Beat))continue;
   F->RecordEvidence(Done,FString::Printf(TEXT("FIRST NIGHT / %s Done: %s."),*FdClock(F->Clock()),L.Teaches));
   // FIRSTHOUR-20261122: the pay waits for the morning's slip, every chore on it (StepFirstMorning); after that morning, at once as before.
   // (Review:) held by name (FhHeld, saved), so that what an older build or the cvar at 0 paid at once is not paid again on the slip
@@ -767,6 +793,14 @@ bool FS47Happenings::Night1Beat(const FString& Id)
   const bool bCame=Night1Ahead(Id);
   if(!Night1Tell(bCame?L->Ahead:L->Dale,bCame?FString(TEXT("OPS / The burst's bearing is on the printer. Lay it on the field map beside the noon line; where they agree is the place.")):FString(L->Ops),L->List))return false;
   Night1Note(Id,bCame?FString():FString(TEXT("{at} Nothing on the main beam yet. The big dishes run loud until a quarter past eleven some nights: stay near the receiver.")));
+  return true;
+ }
+ if(Id==TEXT("n1_camera")&&NapOn())
+ {
+  // NO-ARRAY-PHOTO-20261124: where the camera is, nothing asked of it; with the first frame through already (its chore), only the note
+  if(F->HasFinding(Key+TEXT("-done"))){FhHow=EFirstHow::Text;Night1Note(Id,NapNote);return true;}
+  if(!Night1Tell(Night1Ahead(Id)?NapAhead:NapDale,NapOps,NapList))return false;
+  Night1Note(Id,NapNote);
   return true;
  }
  // Dale's lessons: in his words, shorter when it is in hand already; a returning hand who did it ahead is paid for the chore at once
@@ -1371,6 +1405,23 @@ bool FS47Happenings::FirstHourSelfTest(TArray<FString>& Lines)
   &&Fn1Before(TEXT("Go. Out."),TEXT("Now."))==TEXT("Go. Now. Out.")&&Fn1Before(TEXT("OPS / Go."),TEXT("Now."))==TEXT("OPS / Go. Now.")&&Fn1Before(nullptr,TEXT("Now.")).IsEmpty()
   &&Fn1Before(Fn1Find(TEXT("n1_west"))->Dale,Fn1FirstHourAdd(TEXT("n1_west"))).Len()<260,
   TEXT("Dale's west-branch and drive lessons say what they do for tonight's line, before his Out., within the walkie's line; the drive names no place past the windmill"));
+ {
+  // NO-ARRAY-PHOTO-20261124: the camera lesson's words without the errand, each in its place's form and plain; the lab's introduction is
+  // the chore line already there (no new words for it), and the chore pays as before
+  const FFn1Lesson* Cam=Fn1Find(TEXT("n1_camera"));
+  bool bWords=Cam&&Cam->Chore&&FString(Cam->Chore).Contains(TEXT("Now the lab"))&&Cam->Pay==3&&FString(NapDale).EndsWith(TEXT(" Out."))&&FString(NapAhead).EndsWith(TEXT(" Out."))
+   &&FString(NapOps).StartsWith(TEXT("OPS / "))&&FString(NapList).StartsWith(TEXT("FIRST DAY LIST / "))&&FString(NapNote).StartsWith(TEXT("{at} "));
+  for(const TCHAR* W:{NapNote,NapDale,NapOps,NapList,NapAhead}){const FString S=W;bWords&=S47Hap::Clean(S)&&!S.Contains(TEXT("47"))&&!S.Contains(TEXT("dish"))&&!S.Contains(TEXT("frame"))&&!S.Contains(TEXT("array"))&&S.Len()<120;}
+  Check(bWords,TEXT("NO-ARRAY-PHOTO the 16:00 camera lesson asks for no frame of the dishes, in plain words; the photo lab comes in Dale's existing chore line, the chore still $3"));
+ }
+ {
+  // NO-ARRAY-PHOTO-20261124: what does the camera's chore: an exposed frame of the player's own waiting at SARO, nothing else
+  FS47AlbumShot Ok;Ok.Url=TEXT("data:x");Ok.LabStage=0;
+  FS47AlbumShot Gone=Ok;Gone.bUnavailable=true;FS47AlbumShot Away=Ok;Away.TownUntil=100.;FS47AlbumShot Trail=Ok;Trail.bInTrail=true;
+  FS47AlbumShot Extra=Ok;Extra.bExtraFrame=true;FS47AlbumShot Collected=Ok;Collected.LabStage=3;FS47AlbumShot Instant=Ok;Instant.LabStage=-1;
+  Check(NapFrameWaits({Ok})&&NapFrameWaits({Collected,Ok})&&!NapFrameWaits({})&&!NapFrameWaits({Gone,Away,Trail,Extra,Collected,Instant}),
+   TEXT("NO-ARRAY-PHOTO the camera's chore comes with the first exposed frame waiting for the tanks (not one away, in a trail camera, extra, unavailable or through already)"));
+ }
  Check(!FirstHourOn()||Night1On(),TEXT("the first hour only with the paced first night (s47.loop.Night1)"));
  return OK;
 }

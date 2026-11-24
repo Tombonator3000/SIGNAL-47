@@ -1,4 +1,7 @@
 #include "S47SkyVisitors.h"
+#include "S47AlienAgenda.h"
+#include "S47NightTiers.h"
+#include "S47Taken.h"
 #include "S47Rhythm.h"
 
 #include "S47Freeform.h"
@@ -859,6 +862,25 @@ void FS47SkyVisitors::StepFormation(double Dt)
   if (Session->RulesLive()) { ++Formation.TonightShown; if (M->Rhythm) M->Rhythm->Began(TEXT("sky_formation")); }
   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: sky formation %d: %s, %d lights, %s%s, from the schedule at %.2f h on day %d; next at %.2f h"), Formation.Passes, FS47SkyFormationState::Name(Formation.Form), Formation.Lights, Formation.bFast ? TEXT("fast") : TEXT("slow"), Formation.bVanish ? TEXT(", goes out") : TEXT(""), FMath::Fmod(Clock, 86400.) / 3600., Session->Day(), FMath::Fmod(Formation.NextClock, 86400.) / 3600.);
   M->RequestAutosave();
+ }
+ // ALIEN-AGENDA-20261124 (S47AlienAgenda.h): two beats of the lights that are already here, never a word. The light that answers: after
+ // a taking or an anomaly on tape, once, a few lights for a short while over a player out of doors in the dark, and gone (the Cosmic
+ // one's card: show its light and go). And on night 30 (a later cycle's last night) the leaving: from 03:30 a line that goes fast and
+ // goes out. Shown as the F10 formation is (no observation, nothing saved, the night's own schedule untouched). s47.alien.Agenda 0: neither.
+ if (!Formation.bActive && bQuiet && !Session->InTutorial() && !Preview.bEnabled && Session->RulesLive() && !(Session->Taken && Session->Taken->Indoors()) && S47AlienAgenda::On())
+ {
+  const int32 Night = FS47FreeformSession::NightOf(Clock);
+  const double H = S47NightTiers::NightHour(FMath::Fmod(Clock, 86400.) / 3600.);
+  if (S47NightTiers::Dark(FMath::Fmod(Clock, 86400.) / 3600.) && S47AlienAgenda::AnswerOpen(Clock, Night) && DevFormation(ES47SkyForm::Circle, 2))
+  {
+   S47AlienAgenda::TakeAnswer();
+   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: a light answers (night %d, %.2f h)"), Night, H);
+  }
+  else if (LeftNight != Night && H >= 27.5 && H < 29.75 && S47AlienAgenda::LeavingNight(Night) && DevFormation(ES47SkyForm::Line, 1, 4200., 1400.))
+  {
+   LeftNight = Night;
+   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights leave (night %d, %.2f h)"), Night, H);
+  }
  }
  if (!Formation.bActive) return;
  Formation.Age += FMath::Max(0., Dt);

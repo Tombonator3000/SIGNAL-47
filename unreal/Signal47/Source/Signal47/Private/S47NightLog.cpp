@@ -126,7 +126,7 @@ FString FS47NightLog::Type(const FNight& Nt)
 	if (!bAnyWork) Page += TEXT("Nothing outstanding.\n");
 	// CHAIN-2-20261109: what the night delivered, the same three lines every morning.
 	FString Money = Nt.Side > 0 ? FString::Printf(TEXT("Field allowance tonight: $%d%s."), Nt.Side, Nt.bSameNight ? TEXT(", the same-night rate in it") : TEXT("")) : FString(TEXT("No field allowance tonight."));
-	if (Nt.SideLeft >= 0) Money += FString::Printf(TEXT(" $%d left of the week's $%d."), Nt.SideLeft, int32(FS47FreeformSession::SideCap));
+	if (Nt.SideLeft >= 0) Money += FString::Printf(TEXT(" $%d left of the week's $%d."), Nt.SideLeft, FS47FreeformSession::SideCapNow());
 	Page += TEXT("\nDELIVERED\nMONEY   ") + Money + TEXT("\n");
 	Page += TEXT("OPENED  ") + (Nt.Opened.IsEmpty() ? FString(TEXT("Nothing new.")) : TEXT("On the stores list now: ") + FString::Join(Nt.Opened, TEXT("; ")) + TEXT(".")) + TEXT("\n");
 	Page += TEXT("WARD    ") + (Nt.Ward.IsEmpty() ? FString(TEXT("Nothing from out on the land tonight.")) : Nt.Ward) + TEXT("\n");
@@ -781,7 +781,7 @@ bool FS47NightLog::SelfTest(TArray<FString>& Lines)
 		FNight Paid = Nt;
 		Paid.Side = 12; Paid.SideLeft = 23; Paid.bSameNight = true; Paid.Opened.Add(TEXT("Survey magnetometer, used ($40)")); Paid.Ward = TEXT("1 field record from out on the land tonight.");
 		const FString Sheet = Type(Paid);
-		Check(Sheet.Contains(TEXT("MONEY   Field allowance tonight: $12, the same-night rate in it. $23 left of the week's $60.\n")) && Sheet.Contains(TEXT("OPENED  On the stores list now: Survey magnetometer, used ($40).\n")) && Sheet.Contains(TEXT("WARD    1 field record from out on the land tonight.\n")),
+		Check(Sheet.Contains(FString::Printf(TEXT("MONEY   Field allowance tonight: $12, the same-night rate in it. $23 left of the week's $%d.\n"), FS47FreeformSession::SideCapNow())) && Sheet.Contains(TEXT("OPENED  On the stores list now: Survey magnetometer, used ($40).\n")) && Sheet.Contains(TEXT("WARD    1 field record from out on the land tonight.\n")),
 			TEXT("CHAIN-2: the money tonight with what is left of the week's cap, what opened on the stores list, and how it counts for Ward"));
 	}
 	for (int32 I = 0; I < 8; ++I) Nt.Lines.Add({ 23 * 3600. + I * 60, EPart::Seen, FString::Printf(TEXT("%02d:%02d"), 23, I), FString::Printf(TEXT("Thing %d."), I) });

@@ -411,10 +411,10 @@ bool FS47FreeformSession::MinuteSelfTest(TArray<FString>& Lines)
    Check(Undecided.IsEmpty()&&FS47Happenings::NightFindingKinds().Contains(TEXT("animals_flee"))&&S47FreeformMinuteLocal::NightSubjectsOf(TEXT("dogs_hush"))&&!*S47FreeformMinuteLocal::NightSubjectsOf(TEXT("dogs_hush")),
     *(TEXT("every kind of night record says what a photograph of it must show, or that none can")+(Undecided.IsEmpty()?FString():TEXT(" (none for: ")+Undecided.TrimEnd()+TEXT(")"))));
   }
-  S.TestLiveRules();S.SideWeek=1;S.SidePaid=FS47FreeformSession::SideCap-5;const int32 Cash0=S.Budget();
+  S.TestLiveRules();S.SideWeek=1;S.SidePaid=FS47FreeformSession::SideCapNow()-5;const int32 Cash0=S.Budget();
   const bool bRockRefused=S.RegisterNightPhoto(TEXT("F-0011"),Shot,true,TEXT("Saucer Rock."),Rock)==-1&&S.Budget()==Cash0&&!S.NightPhotoRegistered(TEXT("F-0011"));
   const int32 Paid=S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"),Lander);
-  Check(bRockRefused&&Paid==5&&S.Budget()==Cash0+5&&S.SidePaid==FS47FreeformSession::SideCap&&S.NightPhotoRegistered(TEXT("F-0012"))&&S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"),Lander)==-1
+  Check(bRockRefused&&Paid==5&&S.Budget()==Cash0+5&&S.SidePaid==FS47FreeformSession::SideCapNow()&&S.NightPhotoRegistered(TEXT("F-0012"))&&S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"),Lander)==-1
    &&S.RegisterNightPhoto(TEXT("F-0020"),Night4+12*3600.,true,TEXT("Kodak"),Lander)==-1&&S.RegisterNightPhoto(TEXT("F-0021"),Shot,false,TEXT("Kodak"),Lander)==-1&&S.RegisterNightPhoto(TEXT("F-0022"),Shot+60,true,TEXT("Kodak"),Lander)==0,
    TEXT("a night photograph registered at OPS pays once, under the week's $60 cap (then nothing); undeveloped, from no night out there or without its subject in the frame it is refused"));
   {

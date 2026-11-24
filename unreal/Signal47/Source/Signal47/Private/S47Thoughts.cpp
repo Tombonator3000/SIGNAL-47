@@ -201,7 +201,7 @@ namespace S47Thoughts
   using EStage=FS47FreeformSession::EJobStage;
   if(Was==Now)return TEXT("");
   if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Chart))return bAnomaly?TEXT("take_odd"):TEXT("take_clean");
-  if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Recorded))return TEXT("take_odd");
+  if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Recorded))return bAnomaly?TEXT("take_odd"):TEXT("take_clean"); // LOOP-SIMPLE-20261124: a routine take kept by itself (s47.loop.AutoFile)
   if(Now==uint8(EStage::Filed)&&Was<Now)return TEXT("filed");
   return TEXT("");
  }

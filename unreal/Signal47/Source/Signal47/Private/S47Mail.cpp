@@ -1,4 +1,5 @@
 #include "S47Mail.h"
+#include "S47GearEdge.h"
 #include "S47SaroKnows.h"
 #include "S47Audio.h"
 #include "S47Balloon.h"
@@ -433,6 +434,9 @@ void FS47Mail::Round(int32 OnDay)
  {
   const FOrder Ord=Orders[I];Orders.RemoveAt(I);
   FPiece Pc;Pc.Id=FString::Printf(TEXT("parcel:%d"),Ord.Serial);Pc.Kind=TEXT("parcel");Pc.Ref=FString::FromInt(Ord.Serial);Pc.Day=OnDay;Pc.Goods=Ord.Goods;Pc.Text=SlipText(Ord.Serial,Ord.Goods,Ord.Paid);
+  // GEAR-EDGE-20261124 (s47.loop.ParcelToDepot): the carrier leaves it at GARAGE RECEIVING, unpacked into the stock, its gear signed for;
+  // the slip is filed as a lifted parcel's is. When the stock has no room for it, it goes on the box as before.
+  if(DropAtDepot(Pc)){Posted.Add(Pc.Id);UE_LOG(LogTemp,Display,TEXT("S47: mail: parcel %d left at GARAGE RECEIVING, day %d"),Ord.Serial,OnDay);continue;}
   Box.Add(Pc);Posted.Add(Pc.Id);++Left;
   UE_LOG(LogTemp,Display,TEXT("S47: mail: parcel %d on the box, day %d"),Ord.Serial,OnDay);
  }
@@ -1112,6 +1116,21 @@ void FS47Mail::ReadPiece(const FPiece& Pc)
  D.Page=PieceText(Pc);D.Transcript=D.Page;
  M->UI->Document(D);
 }
+bool FS47Mail::DropAtDepot(const FPiece& Pc)
+{
+ namespace L=S47MailLocal;
+ if(!S47GearEdge::ParcelToDepot()||!M||!M->Freeform||!M->Freeform->Field||Pc.Kind!=TEXT("parcel"))return false;
+ auto& Ses=*M->Freeform;
+ TMap<FString,int32> Stock;TArray<FString> Gear;
+ for(const auto& G:Pc.Goods){const FString Kit=L::KitOf(G.Key);if(Kit.IsEmpty())Stock.Add(G.Key,G.Value);else Gear.Add(Kit);}
+ for(const auto& G:Stock)if(G.Value<1||G.Value>99||FS47FreeformWorld::ShopPrice(G.Key)<=0||Ses.InventoryCount(G.Key)+G.Value*FS47FreeformWorld::SupplyUnits(G.Key)>99)return false;
+ for(const auto& G:Stock)Ses.Field->AddItem(G.Key,G.Value*FS47FreeformWorld::SupplyUnits(G.Key));
+ for(const FString& Kit:Gear)Ses.ReceiveKit(Kit);
+ Fetched.Add(Pc);FileDoc(Pc);
+ if(M->UI)M->UI->Toast(TEXT("The carrier left a parcel at GARAGE RECEIVING. It is unpacked into SARO's stock."),6);
+ M->RequestAutosave();
+ return true;
+}
 bool FS47Mail::LiftParcel(const FString& Id)
 {
  namespace L=S47MailLocal;
@@ -1344,6 +1363,7 @@ void FS47Mail::OpenCatalog()
   It.There=It.Kit.IsEmpty()?FS47FreeformWorld::ShopPrice(It.Id):M->Freeform->KitPrice(It.Kit);
   // TOWN-SHOPS-20261114: the special orders say so; the personal field gear is not at OPS any more
   It.Detail=It.Kit.IsEmpty()?FString():FS47Openings::ByMail(It.Kit)?FString(TEXT("special order / about a round longer")):FString::Printf(TEXT("special order / $%d at OPS, SUPPLIES"),It.There);
+  if(!It.Kit.IsEmpty())if(const FString Edge=S47GearEdge::Words(It.Kit);!Edge.IsEmpty())It.Detail+=TEXT(" / ")+Edge; // GEAR-EDGE-20261124: what it eases
   Items->Add(It);
  }
  const bool bWaiting=Orders.ContainsByPredicate([](const FOrder& O){return O.Picked==0;});

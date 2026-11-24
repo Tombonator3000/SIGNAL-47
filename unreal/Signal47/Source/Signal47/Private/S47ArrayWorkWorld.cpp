@@ -1,5 +1,6 @@
 // ARRAY-WORK-20261120: the array's faults, sectors, repair steps, sabotage and alarm in the world (S47ArrayWork.h has the rules).
 #include "S47FreeformWorld.h"
+#include "S47AlienAgenda.h"
 #include "S47ArrayWork.h"
 #include "S47FreeformDirector.h"
 #include "S47Freeform.h"
@@ -116,6 +117,14 @@ void FS47FreeformWorld::AckAlarm()
 bool FS47FreeformWorld::SabotageDish(const FString& Dish)
 {
  if(!Ready()||HasArrayFault())return false;
+ // ALIEN-AGENDA-20261124: in Listener and Retrieve the hand goes to the dish the player mended last (the last fault's dish, mended), when
+ // the station's round would pick for it; a worn branch or a dish asked for by name as before (S47AlienAgenda::SabotageMended; 0 as before)
+ if(Dish.IsEmpty()&&M&&M->Freeform&&!ServiceTarget.IsEmpty()&&Repaired.Contains(ServiceTarget)&&!Wear.BranchOfDish(ServiceTarget)&&S47AlienAgenda::SabotageMended(FS47FreeformSession::NightOf(M->Freeform->Clock())))
+ {
+  const FString Mended=ServiceTarget;
+  UE_LOG(LogTemp,Display,TEXT("S47: array work: the hand goes to %s, mended last"),*Mended);
+  if(SabotageDish(Mended))return true;
+ }
  if(!S47ArrayWork::Sabotage())return TriggerServiceFault(false,Dish); // as before: a plain relay fault
  const int32 Day=M->Freeform->Day();
  return TriggerServiceFault(false,Dish,S47ArrayWork::DrawSabotage(uint32(M->Freeform->Seed()),Day,OrdinaryServiceSerial),true);

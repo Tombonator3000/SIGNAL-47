@@ -213,6 +213,9 @@ public:
 	void EndIdle(bool bDied = false);
 	/** The key, stopped in the cab (the ignition action; F10's check). */
 	bool CabIgnition();
+	/** AIM-DOT-20261124: in the cab, whether Use or a click now lands on something aimed at (the radio, the key, the CB), by the
+	 *  same rules as the cab's prompt (Frame) and CabUse: not while the key is wanted or in a cinematic. */
+	bool CabAimReady() const;
 	/** Getting out by hand, as Use does in the cab (the engine left as it is). */
 	bool CabGetOut();
 	/** The idling truck's headlights, 0..1 (0 when none idles). */

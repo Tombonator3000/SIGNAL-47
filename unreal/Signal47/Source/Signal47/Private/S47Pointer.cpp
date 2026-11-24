@@ -26,6 +26,15 @@ static TAutoConsoleVariable<int32> CVarS47DisplayLinuxExclusive(TEXT("s47.displa
 	TEXT("Display, Linux only (FULLSCREEN-MOUSE-20261123): 0 (default) the settings' FULLSCREEN is a borderless window at the monitor's size, ")
 	TEXT("the steady choice under KDE, Wayland and Vulkan; 1 true exclusive fullscreen, as up to 0.9.185."));
 
+// POINTER-ORIGIN-20261124 (Tom, 24 Nov, 0.9.198: menu clicks dead until the window lost and regained the focus): MoviePlayer's
+// WaitForMovieToFinish (the start tape, a loading screen) calls UGameEngine::SwitchGameWindowToUseGameViewport, whose ResizeFrame moves
+// a covering window to the monitor GameUserSettings names (display0 at 0,0); on Wayland that sets Slate's origin to 0,0 while SDL keeps
+// the window on its monitor (2560,0), and the pointer is SDL's origin plus the local position. It happens inside one long frame, so the
+// watch's first look already takes 0,0 as the window's own origin and never asks again; only a focus change re-synced it.
+static TAutoConsoleVariable<int32> CVarS47PointerOriginWatch(TEXT("s47.pointer.OriginWatch"), 1,
+	TEXT("Linux (POINTER-ORIGIN-20261124): 1 (default) Slate's window origin is compared with the native one twice a second while the ")
+	TEXT("pointer is watched and set to it when they are a monitor apart; 0 only after a mode, size or focus change, as up to 0.9.198."));
+
 namespace S47PointerLocal
 {
 	const TCHAR* ChoiceSection = TEXT("S47Display");
@@ -39,6 +48,8 @@ namespace S47PointerLocal
 	// how long a new size or origin must hold before it counts, and how long after a new mode SDL's origin is not believed (Wayland's
 	// configure and SDL's own position come a frame or more after the mode)
 	constexpr double SettleTime = 0.3;
+	// how often the watch compares Slate's origin with the native one (s47.pointer.OriginWatch)
+	constexpr double OriginCheckEvery = 0.5;
 
 	// The window as Slate has it, frame by frame: a new mode is a reason at once; a new size, or (covering the screen) a new origin, only
 	// once it has held for SettleTime, so a drag or a resize, which change them each frame, is one reason at its end.
@@ -85,6 +96,7 @@ namespace S47PointerLocal
 		int32 Pass = 0;
 		bool bPending = false;
 		FWindowSettle Settle;
+		double OriginCheckAt = 0;
 	};
 	FPointerWatch GWatch;
 
@@ -128,10 +140,25 @@ namespace S47PointerLocal
 			S47Pointer::Resync(Why);
 	}
 
+	// POINTER-ORIGIN-20261124: whatever moved Slate's origin (MoviePlayer's ResizeFrame, a move inside one long frame), it is set back to the
+	// native one within half a second; SyncOrigin acts only when they are a monitor apart and not just after a new mode.
+	void WatchOrigin()
+	{
+		if (CVarS47PointerOriginWatch.GetValueOnGameThread() == 0 || !FSlateApplication::IsInitialized()) return;
+		const double CheckNow = FPlatformTime::Seconds();
+		if (CheckNow < GWatch.OriginCheckAt) return;
+		GWatch.OriginCheckAt = CheckNow + OriginCheckEvery;
+		FString Fixed;
+		if (!S47Pointer::SyncOrigin(&Fixed)) return;
+		const FVector2D At = FSlateApplication::Get().GetCursorPos();
+		UE_LOG(LogS47Pointer, Display, TEXT("S47: pointer origin re-synced by the watch (s47.pointer.OriginWatch 1): %s; cursor at %.0f,%.0f"), *Fixed, At.X, At.Y);
+	}
+
 	bool TickWatch(float)
 	{
 		if (GIsEditor) return true;
 		Observe();
+		WatchOrigin();
 		if (!GWatch.bPending) return true;
 		const double Now = FPlatformTime::Seconds();
 		// (a run that never has a player and a window: nothing to set)

@@ -67,6 +67,8 @@ public:
  // TOWN-USE-20261108: with the Feed & Seed's tow rope and come-along in stock, hooked to a fence post or a bumper: quicker out.
  static constexpr double RopeDigMinutes=10;
  double DigTime() const;
+ // GEAR-EDGE-20261124: WheelMinutes as the gear leaves it (the bed rack, the work lights after dark)
+ double WheelTime() const;
  // How soft the ground is here, road-local: 0 hard, 1 the deepest of a wash's bed.
  static double SandAt(double RoadX,double RoadZ);
  // ECON-FOLLOW-20261122 (with s47.econ.FollowWinch on; 0 everywhere with it off): the churned mud round scenario K's water, the stock tank on
