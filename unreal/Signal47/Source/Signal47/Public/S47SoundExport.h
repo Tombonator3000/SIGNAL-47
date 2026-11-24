@@ -43,6 +43,8 @@ namespace S47SoundExport
 	SIGNAL47_API void RoomToneClips(const US47Audio& Live, TArray<FClip>& Out);
 	/** S47ArcadeWakes.cpp (ARCADE-WAKES-20261122): the diner's cabinet waking (its tune with and without a take's ticks) and its table's jingle. */
 	SIGNAL47_API void ArcadeWakesClips(const US47Audio& Live, TArray<FClip>& Out);
+	/** S47OrbAscent.cpp (ORB-ASCENT-20261124): a low light going straight up and its boom: orb_ascent_near, orb_ascent_far, orb_ascent_indoors. */
+	SIGNAL47_API void OrbAscentClips(const US47Audio& Live, TArray<FClip>& Out);
 	/** A clip's 48 kHz stereo as a 16-bit WAVE file (what the export writes; ROOMTONE-20261120 writes its own set with it). */
 	SIGNAL47_API bool WriteWave(const FString& Path, const TArray<float>& Stereo);
 }

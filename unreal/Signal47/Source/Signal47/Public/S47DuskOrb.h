@@ -72,6 +72,9 @@ public:
  static double ScanLevel(double Age,int32 Index=0,int32 Seed=0);
  // One orb's own fade: the first is there for the whole visit, the others come later and go earlier, each in its own time.
  static double Presence(double Age,int32 Index=0,int32 Seed=0,double VisitLength=Duration);
+ // ORB-ASCENT-20261124: seconds since this one began to leave at the visit's end (where Presence begins its fade), or -1. With
+ // s47.orb.AscentSound 1 the Director draws that as a climb straight up (FS47OrbAscent::Rise, Shown) in place of the fade.
+ static double LeaveAge(double Age,int32 Index=0,int32 Seed=0,double VisitLength=Duration);
  // Over a whole visit, for what a test or a log line says about it.
  struct FFlight { int32 Hops=0; double ShortestHold=0,LongestHold=0,LongestHop=0,Fastest=0,FirstHopAt=0; };
  static FFlight Flight(int32 Index,int32 Seed,double VisitLength=Duration);

@@ -413,6 +413,7 @@ private:
  void RollTonight(int32 Day);
  bool SameScene() const;
  double OrbFleeAge=-1; // running, not saved: a Continue finds the lights where their route puts them
+ double OrbSeenCheck=0; // DALE-ORBHINT-20261124: the next look whether the lights are in sight, for Dale (every half second)
  bool bTestOrbNight=false;
  int32 OrbLightProbe=0;
  int32 OrbStopLogged[FS47DuskOrb::Count]={-1,-1,-1};
