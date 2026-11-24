@@ -52,6 +52,7 @@
 #include "S47World.h"
 #include "S47Night.h"
 #include "S47SkyVisitors.h"
+#include "S47OrbPhoto.h"
 #include "S47Glimpses.h"
 #include "S47Aftermath.h"
 #include "S47Audio.h"
@@ -2230,7 +2231,7 @@ int32 FS47FreeformDirector::StrangeBase(const FString& G)
   {TEXT("sky"),14},{TEXT("marks"),12},{TEXT("prints"),12},{TEXT("scorch"),14},{TEXT("cattle"),16},{TEXT("bigmark"),28},{TEXT("bigglow"),35},
   {TEXT("shade"),20},{TEXT("shadow"),22},{TEXT("tallfigure"),26},{TEXT("crawler"),24},{TEXT("nordic"),28},{TEXT("cosmic"),30},
   {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12},{TEXT("place"),FS47Places::PlacePhotoPay},{TEXT("sabotage"),14},
-  {TEXT("visor"),24},{TEXT("claws"),24},{TEXT("siege"),24},{TEXT("redmist"),26},{TEXT("haul"),24}}; // (STRIKE-FIELD-20261116: Tafoya Flat; ARRAY-WORK-20261120: a forced cabinet, as a scorched ring pays; SCEN-DOSSIER-JN-20261122: the Tripo figures what their old groups paid)
+  {TEXT("visor"),24},{TEXT("claws"),24},{TEXT("siege"),24},{TEXT("redmist"),26},{TEXT("haul"),24},{TEXT("lowlight"),16}}; // (STRIKE-FIELD-20261116: Tafoya Flat; ARRAY-WORK-20261120: a forced cabinet, as a scorched ring pays; SCEN-DOSSIER-JN-20261122: the Tripo figures what their old groups paid)
  for(const auto& T:Table)if(G==T.Key)return T.Value;
  return 0;
 }
@@ -2248,7 +2249,8 @@ namespace
    {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")},{TEXT("place"),TEXT("the place the slip pointed at")},{TEXT("sabotage"),TEXT("forced service cabinet")},
    // SCEN-DOSSIER-JN-20261122: the Tripo figures, each by its look
    {TEXT("visor"),TEXT("short figure with a dark visor")},{TEXT("claws"),TEXT("broad figure with claws")},{TEXT("siege"),TEXT("small figure with big ears")},
-   {TEXT("redmist"),TEXT("tall figure in a red light")},{TEXT("haul"),TEXT("small hairy figure")}};
+   {TEXT("redmist"),TEXT("tall figure in a red light")},{TEXT("haul"),TEXT("small hairy figure")},
+   {TEXT("lowlight"),TEXT("light over the land")}}; // ORB-PHOTO-20261125
   for(const auto& N:Names)if(G==N.Key)return N.Value;
   return G;
  }
@@ -2601,11 +2603,31 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   }
   // The lights in the high sky (a formation, the lone track): the points drawn, each in the clear of roofs and mesas; three in the
   // frame make a formation, fewer a track.
+  // ORB-PHOTO-20261125 (S47OrbPhoto, s47.orb.PhotoClaim): a low light out over the land (the eyes away) on screen, within its reach and
+  // in the clear is its own subject, "light over the land": one claim a sighting, its distance the quality and the grade's nearness, where
+  // it stands the centring, its coming (S47PhotoLoop::GradeNow). Its point is then not counted again among the high sky's below.
+  TOptional<FVector> OrbAt;
+  if(M->SkyVisitors&&S47OrbPhoto::On())
+  {
+   FVector At;bool bComing=false;double Start=0;
+   if(M->SkyVisitors->AwayPhoto(At,bComing,Start))
+   {
+    OrbAt=At;
+    const FVector Eye=S47Three::ToThree(Camera->PhotoLoc);const auto P=Camera->Project(At);const double Dist=FVector::Dist(Eye,At);
+    if(S47OrbPhoto::InFrame(P.bFront,P.U,P.V,Dist,M->SkyVisitors->ClearLine(Eye,At),true))
+    {
+     CurAt=At;
+     Offer(S47OrbPhoto::Group(),StrangeTitleOf(S47OrbPhoto::Group()),true,S47OrbPhoto::Quality(Dist),FBox2D(FVector2D(P.U-.01,P.V-.01),FVector2D(P.U+.01,P.V+.01)),S47OrbPhoto::ClaimTail(Start));
+     UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: orb photo: the light over the land on frame %s at %.0f m, centre %.2f %.2f, coming %d"),*Shot.Id,Dist,P.U,P.V,bComing?1:0);
+    }
+   }
+  }
   if(M->SkyVisitors)
   {
    const FVector Eye=S47Three::ToThree(Camera->PhotoLoc);int32 Seen=0;double L=1,R=0,T=1,B=0;
    for(const FVector& At:M->SkyVisitors->ShownPoints())
    {
+    if(OrbAt&&FVector::Dist(At,*OrbAt)<1.)continue; // ORB-PHOTO-20261125: the light over the land is its own subject
     const auto P=Camera->Project(At);
     if(!P.bFront||P.U<.06||P.U>.94||P.V<.04||P.V>.96||!M->SkyVisitors->ClearLine(Eye,At))continue;
     ++Seen;L=FMath::Min(L,P.U);R=FMath::Max(R,P.U);T=FMath::Min(T,P.V);B=FMath::Max(B,P.V);

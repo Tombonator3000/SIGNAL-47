@@ -244,6 +244,9 @@ public:
  // The district's service band (the walkie's channel 2): wagon 23's open carrier, while its radio is on, in its part of the
  // land. Empty: nothing on it. The first time it puts the wagon on the map, as the CB's talk of it does.
  FString ServiceBand();
+ // DALE-SCEN-20261125 (S47ScenLive): wagon 23 standing with its set keyed open (as ServiceBand hears it: the game live, the radio not
+ // switched off today, nobody gone), once the player has found or heard of it; where it stands, road-local. False: not now.
+ bool WagonOpenAt(double& OutX,double& OutZ) const;
  // What Dale's answer goes by. Hour: the Freeform clock's, 0 to 24. SinceLast: world-clock seconds since he last answered.
  // bAtAsk: the player is at the place of what he last sent them to check, and he has not had his word there yet (DALEHINT).
  struct FDaleCall{double Hour=20;bool bDriving=false,bInside=false,bAtStation=false,bFarOut=false,bMissed=false,bLostTime=false,bArrayDown=false,bAtAsk=false;double SinceLast=1e9;int32 Answered=0;};
