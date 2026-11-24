@@ -1,4 +1,5 @@
 #include "S47Rhythm.h"
+#include "S47AlienAgenda.h"
 #include "S47ArcadeWakes.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
@@ -573,10 +574,12 @@ void FS47RhythmData::InvestRange(int32 Day,int32& Min,int32& Max) const
 float FS47RhythmData::PickWeight(FName Id,int32 Day) const
 {
  const FS47RhythmEvent* E=Find(Id);
- if(!E||E->PerNight>=0||Day<=0)return 1.f;
+ // ALIEN-AGENDA-20261124: the phase's weight on the Director's pick too (1 with s47.alien.Agenda 0, or for an id it does not list)
+ const float Agenda=Day>0?S47AlienAgenda::EventWeight(Id,Day):1.f;
+ if(!E||E->PerNight>=0||Day<=0)return Agenda;
  float W=1.f;
  for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)W=float(L.Value);
- return W;
+ return W*Agenda;
 }
 int32 FS47RhythmData::PickIndex(const TArray<float>& Weights,float U)
 {
@@ -630,7 +633,7 @@ float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day) const
  if(Day<=0)return Base;
  if(Day<E->FromDay)return 0.f;
  for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)Base=float(L.Value);
- return FMath::Clamp(Base*Rules.WorthOf(*E,Day),0.f,1.f);
+ return FMath::Clamp(Base*Rules.WorthOf(*E,Day)*S47AlienAgenda::EventWeight(Id,Day),0.f,1.f); // ALIEN-AGENDA-20261124: the phase's weight (1 when off)
 }
 bool FS47Rhythm::SameGame() const{return M&&M->Freeform&&BeganSeed==M->Freeform->Seed();}
 int32 FS47Rhythm::BeganOn(FName Id) const

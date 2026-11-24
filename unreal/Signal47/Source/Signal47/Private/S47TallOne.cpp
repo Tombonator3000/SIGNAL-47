@@ -1,4 +1,5 @@
 #include "S47TallOne.h"
+#include "S47AlienAgenda.h"
 #include "HAL/IConsoleManager.h"
 
 // ALIEN-OWNER-20261123: see the header. Held by S47AlienAIRisk's self-test (lines "alien-ai-risk: O...").
@@ -133,7 +134,14 @@ FS47TallOne::FLegs FS47TallOne::Pursue(double Dt, const FKnow& K, const FS47Fiel
 	{
 		// Its search begins: it chooses once, on what it knows then.
 		bHoldChosen = true;
-		L.Do = S47AlienProfile::NextGoal(S47AlienProfile::Card(S47AlienAI::EKind::Tall), GoalIn(BodyFeet, Anchor, K.bHas));
+		// ALIEN-AGENDA-20261124: the leader in Listener holds where it lost them before it presses (S47AlienAgenda::TallHolds; 0: the card)
+		S47AlienProfile::FCard Steered = S47AlienProfile::Card(S47AlienAI::EKind::Tall);
+		if (S47AlienAgenda::TallHolds(S47AlienAgenda::Tonight()))
+		{
+			S47AlienProfile::EGoal* Order = Steered.Pursuit.Order;
+			for (int32 I = 1; I < 3; ++I) if (Order[I] == S47AlienProfile::EGoal::Hold) { for (int32 J = I; J > 0; --J) Order[J] = Order[J - 1]; Order[0] = S47AlienProfile::EGoal::Hold; break; }
+		}
+		L.Do = S47AlienProfile::NextGoal(Steered, GoalIn(BodyFeet, Anchor, K.bHas));
 		bHolding = L.Do.Goal == S47AlienProfile::EGoal::Hold && L.Do.Act == S47AlienProfile::EAct::Hold;
 		if (bHolding)
 		{

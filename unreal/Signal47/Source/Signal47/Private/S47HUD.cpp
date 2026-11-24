@@ -271,6 +271,7 @@
 #include "S47TownCars.h"
 #include "S47TownHumour.h"
 #include "S47WildLife.h"
+#include "S47AlienAgenda.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -401,7 +402,11 @@ void AS47HUD::Start()
 		// CASES-WARD-20261124: the checks written for the old case board, telex and Monday note run with its four switches at 0 (their own
 		// checks set them to 1); put back as they were at the end of this block
 		const S47CasesWard::FSwitches CasesWardOld(0);
+		// ALIEN-AGENDA-20261124: the checks before it hold the behaviour they were written for (s47.alien.Agenda 0, as before); the agenda's own
+		// checks (S47AlienAgenda::SelfTest, below) hold it on where they ask
+		const S47AlienAgenda::FTestHold AgendaAsBefore(0);
 		bool bOk = S47Docs::SelfTest(Lines);
+		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
 		bOk &= FS47OpsTerminal::SelfTest(Lines);
 		bOk &= S47RxSelfTest(Lines);
 		bOk &= FS47RuleBook::SelfTest(Lines);

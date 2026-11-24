@@ -1,4 +1,5 @@
 #include "S47FarmSite.h"
+#include "S47AlienAgenda.h"
 #include "S47WeekCurve.h"
 #include "S47EconFollow.h"
 #include "S47Arroyo.h"
@@ -147,7 +148,7 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  const int32 WasFieldNight=FieldNight;FieldNight=Night;FieldDwell=0;
  const float Roll=FieldRoll>=0?FieldRoll:FS47NightRhythm::Roll(F.Seed(),Night,0x4649454cu);FieldRoll=-1;bFieldForced=false;
  const bool bLit=S47EconFollow::RoofLitTonight(F,Night); // (ECON-FOLLOW-20261122: the roof spotlight, or the work lights, lit in the dark)
- const float Chance=FieldChanceFor(Night,FieldMisses,bLit);
+ const float Chance=S47AlienAgenda::CrewAway(Night)?0.f:FieldChanceFor(Night,FieldMisses,bLit); // (ALIEN-AGENDA-20261124: none once the crew has gone)
  // LOOP-R13A (11): week one's owed danger reaches the player out on foot too, at its county hour, through this same visit.
  const bool bOwedTonight=M->Rhythm&&M->Rhythm->SlotAtLeast(F.Seed(),Night)>0&&F.Happenings;
  const int32 Owed=!bOwedTonight?0:OwedField(FS47Happenings::NightHour(Clock),F.Happenings->SlotOutTonight(Night),true,

@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
 #include "S47AlienVoice.h"
@@ -5826,7 +5827,10 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   // On the rise at the edge of the view, a long way off; nearer as the weeks go. Before the full tier (TIERS-20261109: a glimpse, from
   // midnight) it keeps farther off, never nearer than 170 m, and is gone sooner when the player comes (GlimpseGoneAt).
   const bool bGlimpse=GlimpseOnly(Clock,F->AwayOutdoorsNow()); // DARK-OUT-20261117: out on foot, the county's tiers
-  const double Off=bForced?.15:.5,Far=bForced?110:FMath::Max(FMath::Clamp(190.*NearK,100.,190.),bGlimpse||bPane?170.:0.);
+  double Far=bForced?110:FMath::Max(FMath::Clamp(190.*NearK,100.,190.),bGlimpse||bPane?170.:0.);const double Off=bForced?.15:.5;
+  // ALIEN-AGENDA-20261124: in Retrieve the observer stands nearer each night (S47AlienAgenda::ObserverDistanceK), in the full tier only
+  // and never nearer than ObserverNearestM: the glimpse's and the window's 170 m stand (1 with s47.alien.Agenda 0)
+  if(!bForced&&!bGlimpse&&!bPane&&Body==TEXT("nordic"))Far=FMath::Max(S47AlienAgenda::ObserverNearestM,Far*double(S47AlienAgenda::ObserverDistanceK(FS47FreeformSession::NightOf(Clock))));
   // From the window: along the line out through its glass, never nearer than a glimpse's 170 m, whatever the hour.
   FVector At=bPane&&!bForced?Feet+Through*Far:Feet+(Fwd*FMath::Cos(Off)+Side*FMath::Sin(Off))*Far;
   double X=0,Z=0;
