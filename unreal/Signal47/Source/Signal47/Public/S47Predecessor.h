@@ -40,7 +40,11 @@ public:
  // EVIDENCE-DOSSIER-20261113 slice 3: Archived, of the near three, how many are FILED each in a file of its own (FS47Dossier::KindsFiled):
  // one point for two, two for all three (Tom, 13 November; S47Dossier::WardPoints). The threshold of PointsToStay is unchanged.
  // LOOP-R4A-20261117: bWhole, the worn array mended to its far branch (27 of 27, FS47ArrayWear "far"): two points (Points).
- struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0,Kept=0,OddSent=0;bool bWagon=false,bGap=false,bWhole=false;};
+ struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0,Kept=0,OddSent=0,KeptFiled=0,KeptClean=0,Evidence=0,WeekMarks=0;bool bWagon=false,bGap=false,bWhole=false,bOldEvidence=false;};
+ // STANDING-20261124 (s47.econ.EvidenceStanding, FS47FreeformSession::EvidenceStanding): Evidence, the month's standing marks counted under
+ // each week's cap (StandingCounted); WeekMarks, the marks of the last whole week (her Monday note's); bOldEvidence, a save from before
+ // the marks were kept, whose photographs and land records count at least as before; KeptFiled and KeptClean, of Filed and Clean, the
+ // originals kept at the station: she never sees them, so with the switch on they count nowhere in the points (Points).
  // CASES-WARD-20261124 (s47.ward.OriginalsEarly): Kept, the originals the operator kept at the station after ROUTING 7's telex of week
  // three (FS47FreeformSession::FJob::Routed 2); not in Originals, which are those that went up. OddSent: of Originals, the odd takes. Always 0 with the switch off.
  // CHAIN-2-20261109: Field, of the cases carried through, those with something brought in from out there (FS47FreeformSession::
@@ -135,6 +139,10 @@ public:
  static bool LedgerOn();
  static FString LedgerText(const FTally& T);
  static const TCHAR* PointsWord(int32 Points);
+ // STANDING-20261124: the points the evidence brought (pure; used by Points with the switch on), and the ledger's second line on what moved
+ // it in the week ("Mostly on the strength of what came in from the land."); empty with the switch off.
+ static int32 EvidencePoints(const FTally& T);
+ static FString MovedLine(int32 WeekMarks);
  // s47.ward.OriginalsEarly: ROUTING 7's telex at the turn into week three (day 15), worded without the verdict; after it, the
  // originals are a choice (FS47FreeformSession::OriginalChoiceLive), and the telex after the assessment is not sent again.
  static bool OriginalsEarlyOn();

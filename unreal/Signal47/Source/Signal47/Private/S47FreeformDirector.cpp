@@ -2238,6 +2238,11 @@ int32 FS47FreeformDirector::SecureClaims(const TArray<FS47AlbumShot>& Shots,cons
 }
 int32 FS47FreeformDirector::ClaimReward(const FPhotoClaim& Claim)
 {
+ // STANDING-20261124 (s47.econ.EvidenceStanding): the photograph's pay is half the EvidenceLeads level; its standing is the reward
+ return FS47FreeformSession::EvidencePay(ClaimRewardLead(Claim));
+}
+int32 FS47FreeformDirector::ClaimRewardLead(const FPhotoClaim& Claim)
+{
  // FIELD-SOURCES-20261114 trinn 3 (Tom, decision 4: distance gives no bonus): a claim at a field source pays its group's base
  // whatever its size in the frame; one with no source pays by quality as before.
  if(Claim.SourceId.IsEmpty())return PhotoReward(Claim.Id,Claim.Quality);
@@ -2687,12 +2692,17 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
  // LOOP-LEDGER-20261120 (s47.loop.Ledger): every pay of this registration on one stamped slip (FS47FreeformSession::OpenSlip)
  const bool bSlip=M->Freeform->OpenSlip();
- const int32 FilmPay=M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0,FlashPay=Shot->bFlash&&FigureClaim(C->Id)&&!FoundOnPrint(*Shot,C->Id)?S47CameraKit::FlashFigurePay:0;
+ const int32 FilmPay=FS47FreeformSession::EvidencePay(M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0),FlashPay=FS47FreeformSession::EvidencePay(Shot->bFlash&&FigureClaim(C->Id)&&!FoundOnPrint(*Shot,C->Id)?S47CameraKit::FlashFigurePay:0); // (STANDING-20261124: half with s47.econ.EvidenceStanding)
  C->Reward=ClaimReward(*C);C->bPaid=true;
  // PHOTO-GRADE-20261124 (s47.photo.Grade): the grade on the back of the print multiplies the claim's own pay (an ungraded frame: x1)
  const int32 GradedReward=S47PhotoLoop::Grade()?S47PhotoLoop::GradedPay(C->Reward,Shot->Grade):C->Reward;
  const int32 Credit=M->Freeform->EarnFieldFor(GradedReward+FilmPay+FlashPay,TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
  const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
+ // STANDING-20261124 (s47.econ.EvidenceStanding): the photograph goes in Dr. Ward's file by its grade, paid or not (the allowance is
+ // money, the file is not); one of a place and night paid before is the same evidence again and adds nothing
+ M->Freeform->LastStandingOffered=M->Freeform->LastStandingCounted=0;
+ if(!bBefore)M->Freeform->NoteStanding(FS47FreeformSession::PhotoMarks(S47PhotoLoop::Grade()?Shot->Grade:S47PhotoLoop::GradeNone));
+ const FString Standing=M->Freeform->StandingNow();
  if(Credit>0&&GradedReward!=C->Reward)M->Freeform->SlipNote(S47PhotoLoop::GradeSlipLine(Shot->Grade,C->Reward,GradedReward)); // PHOTO-GRADE-20261124
  if(Credit>0&&(FilmPay>0||FlashPay>0))M->Freeform->SlipNote(FilmPay>0&&FlashPay>0?FString::Printf(TEXT("of it $%d night film, $%d the flash on a figure"),FilmPay,FlashPay)
   :FilmPay>0?FString::Printf(TEXT("of it $%d night film"),FilmPay):FString::Printf(TEXT("of it $%d the flash on a figure"),FlashPay));
@@ -2707,16 +2717,17 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  if(CoPay>0&&!M->Freeform->SlipNote(S47PhotoLoop::SlipLine(Mark,CoPay))&&M->UI)M->UI->Toast(S47PhotoLoop::ToastLine(Mark,CoPay),5);
  if(FS47Places::PlaceOfClaim(C->Id).IsEmpty())FS47Witness::PayPhoto(M,*Shot); // (TOM-SLIPFINDS-20261117: never on a place's $1) N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,
-  bBefore?TEXT(""):TEXT(" (applied to outstanding supply credit first)"),bBefore?*FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):TEXT("Paid once per incident.")));Changed();
+  bBefore?TEXT(""):TEXT(" (applied to outstanding supply credit first)"),bBefore?*FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):TEXT("Paid once per incident."))+(Standing.IsEmpty()?FString():TEXT("\n")+Standing));Changed(); // STANDING-20261124
  if(CoPay>0)M->Freeform->AppendFinding(TEXT("photo-registration.")+C->Id,S47PhotoLoop::ReceiptLine(Mark,CoPay)); // PHOTO-LOOP-20261122
  const FString Plain=Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):bBefore?FString(TEXT("OPS registered the field photograph. "))+FS47FreeformSession::PaidBeforeLine(TEXT("photograph"))
   :FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment."));
+ if(bSlip&&!Standing.IsEmpty())M->Freeform->SlipNote(Standing); // STANDING-20261124: on the slip with the smaller pay
  if(bSlip)
  {
   const FString Slip=M->Freeform->CloseSlip(TEXT("FIELD PHOTOGRAPH"),Credit>0?FString():bBefore?FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):FString(TEXT("This week's field allowance is used up: no allowance for it.")));
   M->Freeform->AppendFinding(TEXT("photo-registration.")+C->Id,TEXT("\n")+Slip);
  }
- else if(M->UI)M->UI->Toast(Plain,5);
+ else if(M->UI)M->UI->Toast(Standing.IsEmpty()?Plain:Plain+TEXT(" ")+Standing,5);
  return true;
 }
 bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
@@ -2746,8 +2757,10 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  }
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03
  Changed();
+ const FString Standing=M->Freeform->StandingNow(); // STANDING-20261124: RegisterNightPhoto noted it; said with the pay
+ if(bSlip&&!Standing.IsEmpty())M->Freeform->SlipNote(Standing);
  if(bSlip)M->Freeform->CloseSlip(TEXT("FIELD RECORD"),Paid>0?FString():FString(TEXT("This week's field allowance is used up: no allowance for it.")));
- else if(M->UI)M->UI->Toast(Paid>0?FString::Printf(TEXT("OPS registered the field record: $%d field allowance."),Paid):FString(TEXT("OPS registered the field record. This week's field allowance is used up: no payment.")),5);
+ else if(M->UI)M->UI->Toast((Paid>0?FString::Printf(TEXT("OPS registered the field record: $%d field allowance."),Paid):FString(TEXT("OPS registered the field record. This week's field allowance is used up: no payment.")))+(Standing.IsEmpty()?FString():TEXT(" ")+Standing),5);
  return true;
 }
 // ENLARGE-20261108 (-> M3, 13 Nov): what the print was too small for, made legible by the enlarger.
