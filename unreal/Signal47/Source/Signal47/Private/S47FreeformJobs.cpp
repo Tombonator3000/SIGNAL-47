@@ -3,6 +3,7 @@
 #include "S47Freeform.h"
 #include "S47Observing.h"
 #include "S47Json.h"
+#include "S47SkySphere.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
@@ -48,6 +49,46 @@ namespace
    A.Receiver.Card==B.Receiver.Card&&A.Receiver.F==B.Receiver.F&&A.Receiver.Az[0]==B.Receiver.Az[0]&&A.Receiver.Az[1]==B.Receiver.Az[1]&&
    A.Receiver.Gain[0]==B.Receiver.Gain[0]&&A.Receiver.Gain[1]==B.Receiver.Gain[1]&&A.Receiver.Bw[0]==B.Receiver.Bw[0]&&A.Receiver.Bw[1]==B.Receiver.Bw[1];
  }
+}
+namespace
+{
+ TAutoConsoleVariable<int32> CVarDayWork(TEXT("s47.jobs.DayWork"),1,
+  TEXT("DAY-WORK-20261124: 1 (default): from day 2 the first two cards open by day, each as soon as its source is up (18 degrees high, in the console's azimuth range, clear of the Sun), from the late morning and the afternoon; the night card keeps its hours. Same cards and pay. 0: every card from 19:00 as before."));
+}
+bool FS47FreeformJobs::DayWork(){return CVarDayWork.GetValueOnAnyThread()!=0;}
+bool FS47FreeformJobs::SourceSky(int32 Source,int32 Day,double DayClock,double& Az,double& El,double& FromSun)
+{
+ Az=El=FromSun=0;
+ for(const S47SkySphere::FKnown& K:S47SkySphere::Known)
+ {
+  if(K.Run!=Source)continue;
+  double Ra=K.RaDeg,Dec=K.DecDeg;S47SkySphere::FromJ2000(Ra,Dec);
+  // Freeform's calendar: Monday 28 April 1986 is day 1 (S47GameStyle::GameDate); JulianDay counts a day past the month's end on
+  const int32 Date=28+FMath::Max(1,Day)-1;
+  const double Lst=S47SkySphere::LstOf(1986,4,Date,DayClock);
+  const FVector2D AzEl=S47SkySphere::RaDecToAzEl(Ra,Dec,Lst);Az=AzEl.X;El=AzEl.Y;
+  // the Sun of date, to a fraction of a degree (the almanac's low-precision rule)
+  const double N=S47SkySphere::JulianDay(1986,4,Date)+(DayClock+S47SkySphere::UtcBehindHours*3600.)/86400.-2451545.;
+  const double G=FMath::DegreesToRadians(357.528+.9856003*N);
+  const double Lam=FMath::DegreesToRadians(280.460+.9856474*N+1.915*FMath::Sin(G)+.020*FMath::Sin(2*G)),Eps=FMath::DegreesToRadians(23.439-.0000004*N);
+  const double SunRa=FMath::RadiansToDegrees(FMath::Atan2(FMath::Cos(Eps)*FMath::Sin(Lam),FMath::Cos(Lam))),SunDec=FMath::RadiansToDegrees(FMath::Asin(FMath::Sin(Eps)*FMath::Sin(Lam)));
+  const double Dot=FVector::DotProduct(S47SkySphere::Dir(Ra,Dec),S47SkySphere::Dir(SunRa,SunDec));
+  FromSun=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot,-1.,1.)));
+  return true;
+ }
+ return false;
+}
+bool FS47FreeformJobs::SourceUp(int32 Source,int32 Day,double DayClock)
+{
+ double Az=0,El=0,Sun=0;
+ return SourceSky(Source,Day,DayClock,Az,El,Sun)&&El>=FS47SkyAcquire::ElMin&&Az>=FS47SkyAcquire::AzMin&&Az<=FS47SkyAcquire::AzMax&&Sun>=SunClear;
+}
+double FS47FreeformJobs::DayWorkUp(int32 Day,int32 Slot,int32 Source,double Latest)
+{
+ const double From=DayTarget(Slot);
+ if(Day<2||From<0||!FMath::IsFinite(Latest))return -1;
+ for(double T=From;T<FMath::Min(Latest,20*3600.);T+=5*60.)if(SourceUp(Source,Day,T))return T;
+ return -1;
 }
 FString FS47FreeformJobs::ControlText(EControl Control)
 {

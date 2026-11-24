@@ -5544,7 +5544,8 @@ bool FS47FreeformSession::WindowShut(const FJob& J)const
 FString FS47FreeformSession::GateWord(const FJob& J)const
 {
  if(!EveningGated(J))return FString();
- return WindowShut(J)?FString(NightWatch(J)?TEXT("CLOSED / NEXT NIGHT"):TEXT("CLOSED / NEXT EVENING")):TEXT("OPENS ")+FS47FreeformCases::Clock(EveningUp(J));
+ // DAY-WORK-20261124: a card that opens by day (s47.jobs.DayWork) is the day's, not the evening's
+ return WindowShut(J)?FString(NightWatch(J)?TEXT("CLOSED / NEXT NIGHT"):EveningUp(J)<18*3600.?TEXT("CLOSED / NEXT DAY"):TEXT("CLOSED / NEXT EVENING")):TEXT("OPENS ")+FS47FreeformCases::Clock(EveningUp(J));
 }
 FString FS47FreeformSession::WorkNow()const
 {
@@ -5619,7 +5620,7 @@ FString FS47FreeformSession::EveningLine(const FJob& J)const
    *FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)),bTwoIn?TEXT("TONIGHT'S TWO CARDS ARE IN. "):TEXT(""),
    *Own,*FS47FreeformCases::Clock(EveningUp(J)));
  }
- return FString::Printf(TEXT("EVENING OBSERVATION / %s IN VIEW FROM %s. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA. AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."),*FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)));
+ return FString::Printf(TEXT("%s / %s IN VIEW FROM %s. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA. AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."),EveningUp(J)<18*3600.?TEXT("DAY OBSERVATION"):TEXT("EVENING OBSERVATION"),*FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)));
 }
 bool FS47FreeformSession::RestSuggestedAt(double AtClock,int32 ShiftDay,bool bLive,bool bWorn)
 {
@@ -8334,12 +8335,41 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Odd.Stop();
  }
  {
+  // DAY-WORK-20261124 (s47.jobs.DayWork): from day 2 the first two cards open by day, each when its source is up and clear of the DayRun,
+  // the night watch as before; same cards (the cards' own figures and pay are untouched: only the hour each opens)
+  FSwitchScope DayHours(TEXT("s47.jobs.DayWork"),1);
+  FS47FreeformSession DayRun(nullptr);DayRun.Begin(nullptr);DayRun.TestAdvance(86400);
+  TArray<const FJob*> D2;for(const FJob& J:DayRun.Work)if(J.Day==2)D2.Add(&J);
+  bool bDay=D2.Num()==3;
+  if(bDay)
+  {
+   const double Up0=EveningUp(*D2[0]),Up1=EveningUp(*D2[1]),Up2=EveningUp(*D2[2]);
+   bDay=Up0>=FS47FreeformJobs::DayTarget(0)&&Up0<EveningOpens&&Up1>=FS47FreeformJobs::DayTarget(1)&&Up1<EveningOpens&&NightWatch(*D2[2])&&Up2>=25*3600.&&Up2<=25*3600.+45*60.
+    &&FS47FreeformJobs::SourceUp(D2[0]->Source,2,Up0)&&FS47FreeformJobs::SourceUp(D2[1]->Source,2,Up1)&&!FS47FreeformJobs::SourceUp(D2[0]->Source,2,Up0-5*60.)
+    &&EveningShut(*D2[0])==EveningCloses&&D2[0]->Card.SuggestedClock>=18*3600.&&FS47FreeformJobs::Valid(D2[0]->Card);
+   DayRun.TestAdvance(FMath::Max(0.,86400.+Up1+60.-DayRun.Clock()));
+   bDay&=!DayRun.EveningGated(*D2[1])&&DayRun.EveningGated(*D2[2])&&DayRun.GateWord(*D2[2]).StartsWith(TEXT("OPENS 01:"));
+  }
+  // over the month every day's early cards open by day and never with the source within ten degrees of the DayRun; a run with no
+  // catalogue place (the hydrogen strip) and the night card keep the old hour
+  bool bMonth=true;double DwAz=0,DwEl=0,DwSun=0;
+  for(int32 Day=2;Day<=31;++Day)for(int32 Slot=0;Slot<2;++Slot)
+  {
+   const double Up=FS47FreeformJobs::DayWorkUp(Day,Slot,Slot,EveningOpens);
+   bMonth&=Up>=FS47FreeformJobs::DayTarget(Slot)&&Up<EveningOpens&&FS47FreeformJobs::SourceSky(Slot,Day,Up,DwAz,DwEl,DwSun)&&DwEl>=FS47SkyAcquire::ElMin&&DwSun>=FS47FreeformJobs::SunClear;
+  }
+  bMonth&=FS47FreeformJobs::DayWorkUp(5,2,3,26*3600.)<0&&FS47FreeformJobs::DayWorkUp(5,0,2,EveningOpens)<0&&FS47FreeformJobs::DayWorkUp(1,0,0,EveningOpens)<0;
+  Check(bDay&&bMonth,TEXT("DAY-WORK: from day two the first two cards open by day when their source is up (18 degrees, clear of the DayRun), before 19:00, the night watch after midnight as before; same cards"));
+  DayRun.Stop();
+ }
+ {
   // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): tight marks are close round the ticks; a loose pair still covers them but is not tight.
   Check(MarksTight(9.,13.)&&MarksTight(9.3,12.6)&&MarksTight(8.9,13.2)&&!MarksTight(8.,13.5)&&!MarksTight(9.5,13.)&&!MarksTight(-1,-1)&&MarkCoversTicks(8.,13.5),
    TEXT("LOOP-CAREFUL-PAYS: marks are tight with at most a second to spare round the extra ticks; looser marks still pass RETAIN"));
  }
  {
   // The evening's cards, from the planner's own rules, for every source and slot.
+  FSwitchScope OldHours(TEXT("s47.jobs.DayWork"),0); // DAY-WORK-20261124: the evening hours as they were (the day's own checks below)
   FS47FreeformSession Eve(nullptr);Eve.Begin(nullptr);Eve.TestAdvance(86400);
   TArray<const FJob*> Day2;for(const FJob& J:Eve.Work)if(J.Day==2)Day2.Add(&J);
   // LOOP-NIGHT-WATCH-20261113: the two early cards come up at 19:00 and about 19:30, the night watch between 01:15 and 01:45 (shift clock)
