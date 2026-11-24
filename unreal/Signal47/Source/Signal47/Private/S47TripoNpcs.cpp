@@ -252,12 +252,11 @@ void FS47TripoNpcs::Update()
   else if (R == TEXT("waitress"))
   {
    const FS47Obj Old = W->Obj(TEXT("world.diner.objs.waitress"));
-   // WAITRESS-ONE-20261124 (Tom: "the lady in blue is the waitress; we have no cook NPC figure"). In Freeform this figure, animated and
-   // on the day's plan, is the Mesa's waitress at every hour: by day on her walk (S47TownDay's "cook" key), and on the night shift
-   // (S47TownDay "mesa_waitress": about seven at night to five, never swapped in the player's sight) standing at her hatch, where the
-   // MetaHuman (S47Waitress, not shown in Freeform now) and the old figure stood. One woman, one look, one talk box (S47NpcTalk).
-   bool bShift = false;
-   const bool bNight = M->IsFreeform() && S47TownDay::Present(TEXT("mesa_waitress"), bShift) && bShift;
+   // WAITRESS-ONE / SISTERS-20261124 (Tom: "the lady in blue is the waitress"; "a twin with another name on the night shift"). In
+   // Freeform this figure, animated and on the day's plan, is the Mesa's waitress at every hour: Darlene by day on her walk
+   // (S47TownDay's "cook" key), and her twin Arlene on the night shift (S47TownDay "mesa_waitress", on only once Darlene is out of
+   // sight, never swapped in the player's sight) standing at the hatch where the old figure stood. One look, one talk box (S47NpcTalk).
+   const bool bNight = M->IsFreeform() && S47TownDay::NightSister();
    if (M->IsFreeform() && Old) { Mask(NodeComponent(Old)); Mask(NodeComponent(W->Obj(TEXT("world.diner.objs.waitressHead")))); }
    if (Old && DinerInterior && bNight)
    {
@@ -472,7 +471,7 @@ void FS47TripoNpcs::Step()
   bChecked=true;
   int32 Loaded=0; TArray<UStaticMeshComponent*> Components;
   for (const auto& S : State->Slots) if (auto* C=S.Mesh.Get()) { ++Loaded; Components.Add(C); }
-  UE_LOG(LogS47TripoNpcs,Display,TEXT("S47: Tripo mannequins %d/14 loaded; %d bound, %d waiting for ordinary scene anchors; original SC02 actor and MetaHuman retained"),
+  UE_LOG(LogS47TripoNpcs,Display,TEXT("S47: Tripo mannequins %d/14 loaded; %d bound, %d waiting for ordinary scene anchors; original SC02 actor retained"),
    Loaded,BoundCount(),Loaded-BoundCount());
   if (FParse::Param(FCommandLine::Get(),TEXT("S47TripoNpcsTest")))
   {

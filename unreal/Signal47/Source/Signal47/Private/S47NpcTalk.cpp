@@ -36,8 +36,6 @@ namespace S47NpcTalkLocal
 	TWeakObjectPtr<AS47Web> BuiltFor;
 	TWeakObjectPtr<US47Main> Main;
 	FString Held;                          // the role whose walk a talk holds
-	TWeakObjectPtr<AActor> Waitress;       // the Mesa's MetaHuman (S47Waitress), for the view's turn
-	bool bLookedForWaitress = false;
 
 	const S47NpcTalk::FMover* MoverOf(const FString& Role)
 	{
@@ -66,29 +64,34 @@ namespace S47NpcTalkLocal
 	// WAITRESS-BLUE-20261124 (Tom: "the lady in blue is the waitress"): she is behind the counter (the range or the hatch, got there).
 	bool AtCounter()
 	{
-		// (WAITRESS-ONE-20261124: or on her night shift at the hatch, FS47TripoNpcs)
-		bool bShift = false;
-		if (S47TownDay::Present(TEXT("mesa_waitress"), bShift) && bShift) return true;
+		// (SISTERS-20261124: or Arlene on the night shift at the hatch, FS47TripoNpcs)
+		if (S47TownDay::NightSister()) return true;
 		const FString Spot = S47TownDay::SpotNow(TEXT("waitress"));
 		return (Spot == TEXT("diner.range") || Spot == TEXT("diner.kitchen")) && !S47TownDay::OnTheWay(TEXT("waitress"));
 	}
-	// The waitress met away from her counter: a tired, friendly word on the night shift's road, and she goes on.
+	// SISTERS-20261124: Darlene (the day waitress) met away from her counter: a tired, friendly word, and she goes on.
 	void OpenWaitress(US47Main* M)
 	{
-		const bool bIn = S47TownDay::PlaceOf(S47TownDay::SpotNow(TEXT("waitress"))) == TEXT("diner");
+		const FString Spot = S47TownDay::SpotNow(TEXT("waitress"));
+		const bool bIn = S47TownDay::PlaceOf(Spot) == TEXT("diner");
 		TArray<FString> Texts;
-		if (bIn)
+		if (Spot == TEXT("diner.booth") && !S47TownDay::OnTheWay(TEXT("waitress")))
+		{
+			Texts.Add(TEXT("She is on her break in the second booth, her shoes off under the table and a plate of eggs half eaten."));
+			Texts.Add(TEXT("DARLENE: Ten minutes, hon. Then I'm all yours. Coffee's on the warmer if you can't wait."));
+		}
+		else if (bIn)
 		{
 			Texts.Add(TEXT("She stops with the coffee pot in one hand and a rag in the other, and gives you the smile she keeps for the truckers."));
-			Texts.Add(TEXT("THE WAITRESS: Sit anywhere you like, hon. I'll be at the counter in two shakes."));
+			Texts.Add(TEXT("DARLENE: Sit anywhere you like, hon. I'll be at the counter in two shakes."));
 		}
 		else
 		{
 			Texts.Add(TEXT("She has a cardigan on over her uniform and her purse on her arm, and she stops under the light to see who it is."));
-			Texts.Add(TEXT("THE WAITRESS: Oh, it's you. My feet are done for the day, hon. The pot's still on if you're headed in."));
+			Texts.Add(TEXT("DARLENE: Oh, it's you. My feet are done for the day, hon. The pot's still on if you're headed in."));
 		}
 		const TWeakObjectPtr<US47Main> Wk(M);
-		S47NpcPanel::OpenTexts(M->UI, bIn ? TEXT("MESA DINER / THE WAITRESS") : TEXT("CALICHE / THE WAITRESS"), Texts,
+		S47NpcPanel::OpenTexts(M->UI, bIn ? TEXT("MESA DINER / DARLENE") : TEXT("CALICHE / DARLENE"), Texts,
 			{ { FString(TEXT("Let her go")), [Wk] { if (US47Main* Run = Wk.Get()) if (Run->UI) Run->UI->Close(); }, true } }, 800);
 	}
 
@@ -141,7 +144,8 @@ namespace S47NpcTalkLocal
 			const int32 Node = W->AdoptNode(C, INDEX_NONE, Id);
 			if (Node < 0) { C->DestroyComponent(); continue; }
 			FS47Interactable I; I.Id = Id; I.Object = W->ObjAt(Node); I.Range = S47NpcTalk::TalkRange;
-			I.Label = [Role, Label] { const FBody* B = Bodies.Find(Role); return B && B->bLive && S47NpcTalk::On() ? Label : FString(); };
+			// (SISTERS-20261124: the waitress's prompt is the name of the sister on shift)
+			I.Label = [Role, Label] { const FBody* B = Bodies.Find(Role); return B && B->bLive && S47NpcTalk::On() ? (Role == TEXT("waitress") ? FString(S47TownDay::SisterName(S47TownDay::NightSister())) : Label) : FString(); };
 			I.Use = [Role] { const FBody* B = Bodies.Find(Role); if (B && B->bLive && S47NpcTalk::On()) Talk(Role); };
 			M->Inter->Add(I); W->MarkUsable(Node, Id);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision); // (MarkUsable turns a box's query on: Step decides)
@@ -157,22 +161,9 @@ namespace S47NpcTalkLocal
 		for (const S47NpcTalk::FMover& Mv : S47NpcTalk::Movers()) if (Speaker == Mv.Speaker) Role = Mv.Role;
 		if (Speaker == TEXT("EARL")) Role = TEXT("earl");
 		if (Speaker == TEXT("THE WOMAN")) Role = TEXT("radio_woman");
-		// (the lady in blue when she is drawn, else the Mesa's night MetaHuman)
-		if (Speaker == TEXT("THE WAITRESS")) if (const UStaticMeshComponent* Blue = Npcs.Component(TEXT("waitress")); Blue && Blue->GetVisibleFlag())
-		{
-			Out = Blue->GetComponentLocation() + FVector(0, 0, 160);
-			return true;
-		}
-		if (Speaker == TEXT("THE WAITRESS"))
-		{
-			if (!Waitress.IsValid() && !bLookedForWaitress && M->Web && M->Web->GetWorld())
-			{
-				bLookedForWaitress = true;
-				for (TActorIterator<AActor> It(M->Web->GetWorld()); It; ++It) if (It->ActorHasTag(TEXT("S47Waitress"))) { Waitress = *It; break; }
-			}
-			if (const AActor* A = Waitress.Get(); A && !A->IsHidden()) { Out = A->GetActorLocation() + FVector(0, 0, 155); return true; }
-			return false;
-		}
+		// (SISTERS-20261124: either sister is the figure in blue)
+		if (Speaker == TEXT("DARLENE") || Speaker == TEXT("ARLENE") || Speaker == TEXT("THE WAITRESS")) Role = TEXT("waitress");
+		(void)M;
 		const UStaticMeshComponent* C = Role.IsEmpty() ? nullptr : Npcs.Component(Role);
 		if (!C || !C->GetVisibleFlag()) return false;
 		double Sit = 0; S47TownDay::SitNow(Role, Sit);
@@ -189,7 +180,7 @@ const TArray<S47NpcTalk::FMover>& S47NpcTalk::Movers()
 	// gone-ness FS47Townsfolk's "cook" as the body's own; the cook in the kitchen has no figure, no prompt and no speaker)
 	static const TArray<FMover> T = {
 		{ TEXT("deputy"), TEXT("deputy"), TEXT("The deputy"), TEXT("THE DEPUTY") },
-		{ TEXT("waitress"), TEXT("waitress"), TEXT("The waitress"), TEXT("THE WAITRESS") },
+		{ TEXT("waitress"), TEXT("waitress"), TEXT("Darlene"), TEXT("DARLENE") }, // (by day; Arlene at night: SISTERS-20261124)
 		{ TEXT("attendant"), TEXT("attendant"), TEXT("The attendant"), TEXT("THE ATTENDANT") },
 		{ TEXT("souvenir_man"), TEXT("souvenir_man"), TEXT("The shop man"), TEXT("THE SHOP MAN") },
 	};
@@ -208,17 +199,18 @@ void S47NpcTalk::BoxAt(const FVector& Feet, double Sit, FVector& OutCentre, FVec
 	OutHalf = FVector(Half, Half, (Top - Bottom) * .5);
 }
 
-FString S47NpcTalk::HatchLabelOf(const FString& Behind)
+FString S47NpcTalk::HatchLabelOf(const FString& Behind, bool bNight)
 {
-	// the waitress behind her counter; the cook (no figure) through the hatch: the hatch itself, its talk narrated; nobody: no prompt
-	return Behind == TEXT("waitress") ? FString(TEXT("The waitress")) : Behind == TEXT("cook") ? FString(TEXT("The hatch")) : FString();
+	// the waitress behind her counter, by the name of the sister on shift; the cook (no figure) through the hatch: the hatch itself,
+	// its talk narrated; nobody: no prompt
+	return Behind == TEXT("waitress") ? FString(S47TownDay::SisterName(bNight)) : Behind == TEXT("cook") ? FString(TEXT("The hatch")) : FString();
 }
 
 FString S47NpcTalk::HatchLabel(const US47Main* M, const FString& Label)
 {
 	if (!On() || !M || !M->IsFreeform() || !S47TownDay::Active() || Label.IsEmpty()) return Label;
 	const FString Behind = S47TownDay::Counter();
-	return HatchLabelOf(Behind);
+	return HatchLabelOf(Behind, S47TownDay::NightSister());
 }
 
 bool S47NpcTalk::AwayFromPost(const FString& Role)
@@ -234,7 +226,7 @@ void S47NpcTalk::Step(US47Main* M, const FS47TripoNpcs& Npcs, double Dt)
 	using namespace S47NpcTalkLocal;
 	if (!M || !M->Web || !M->Inter || !M->Web->IsLoaded()) return;
 	Main = M;
-	if (BuiltFor.Get() != M->Web.Get()) { Build(M); bLookedForWaitress = false; Waitress.Reset(); }
+	if (BuiltFor.Get() != M->Web.Get()) Build(M);
 	const bool bOn = On() && M->IsFreeform() && M->Freeform && M->Freeform->Active() && S47TownDay::Active();
 	for (const FMover& Mv : Movers())
 	{
@@ -319,10 +311,35 @@ bool S47NpcTalk::SelfTest(TArray<FString>& Lines)
 		bool bNoCook = true;
 		for (const FMover& Mv : Movers()) bNoCook &= !FString(Mv.Label).Contains(TEXT("cook")) && !FString(Mv.Speaker).Contains(TEXT("COOK"));
 		const FMover* Blue = Movers().FindByPredicate([](const FMover& Mv) { return FCString::Strcmp(Mv.Role, TEXT("waitress")) == 0; });
-		Check(bNoCook && Blue && FString(Blue->Label) == TEXT("The waitress") && FString(Blue->Speaker) == TEXT("THE WAITRESS")
-			&& HatchLabelOf(TEXT("waitress")) == TEXT("The waitress") && HatchLabelOf(TEXT("cook")) == TEXT("The hatch") && HatchLabelOf(FString()).IsEmpty()
+		Check(bNoCook && Blue && FString(Blue->Label) == TEXT("Darlene") && FString(Blue->Speaker) == TEXT("DARLENE")
+			&& HatchLabelOf(TEXT("waitress"), false) == TEXT("Darlene") && HatchLabelOf(TEXT("waitress"), true) == TEXT("Arlene") && HatchLabelOf(TEXT("cook"), false) == TEXT("The hatch") && HatchLabelOf(FString(), true).IsEmpty()
 			&& S47TownDay::KitchenOpen(7) && S47TownDay::KitchenOpen(20.5) && !S47TownDay::KitchenOpen(5.5) && !S47TownDay::KitchenOpen(22),
-			TEXT("the figure in blue is THE WAITRESS (prompt and speaker); the hatch reads The waitress while she is behind it, The hatch for the unseen cook's narrated cup in the kitchen's hours, nothing outside them"));
+			TEXT("the figure in blue is the waitress (Darlene by day, Arlene at night: prompt and speaker follow the shift); the hatch reads her name while she is behind it, The hatch for the unseen cook's narrated cup in the kitchen's hours, nothing outside them"));
+	}
+	// SISTERS-20261124: never both on screen. Over two weeks of seeds and days, every five minutes: the night sister is drawn only while
+	// her plan has her on and the day sister is not drawn; the label follows the one drawn; and the day sister has her breaks.
+	{
+		int32 Both = 0, Night = 0, Breaks = 0, Days = 0; bool bLabel = true;
+		for (int32 Seed : { 7, 1986, 40417 })
+			for (int32 Day = 0; Day < 14; ++Day)
+			{
+				const TArray<S47TownDay::FRow> D = S47TownDay::Plan(Seed, Day, Day % 7, TEXT("cook")), Nt = S47TownDay::Plan(Seed, Day, Day % 7, TEXT("mesa_waitress"));
+				bool bSmoke = false, bMeal = false;
+				for (double H = 0; H < 24; H += 1. / 12.)
+				{
+					const S47TownDay::FSpot* DS = S47TownDay::Spot(S47TownDay::SpotIn(D, H));
+					const bool bDayDrawn = DS && DS->Kind != S47TownDay::FSpot::Hidden && DS->Kind != S47TownDay::FSpot::Away;
+					const bool bNightPlan = S47TownDay::BodyAt(TEXT("mesa_waitress"), S47TownDay::SpotIn(Nt, H));
+					const bool bNight = S47TownDay::NightSisterShows(bNightPlan, bDayDrawn);
+					Both += bNight && bDayDrawn; Night += bNight;
+					bLabel &= FString(S47TownDay::SisterName(bNight)) == (bNight ? TEXT("Arlene") : TEXT("Darlene"));
+					const FString Sp = S47TownDay::SpotIn(D, H);
+					bSmoke |= H > 9.5 && H < 10.6 && Sp == TEXT("diner.back");
+					bMeal |= Sp == TEXT("diner.booth");
+				}
+				Breaks += bSmoke && bMeal; ++Days;
+			}
+		Check(Both == 0 && Night > 0 && bLabel && Breaks == Days, FString::Printf(TEXT("Darlene and Arlene are never drawn at the same time (%d five-minute steps of the night shift drawn, none with the day sister), the name follows the shift, and every day has her smoke mid-morning and her meal in the booth (%d of %d)"), Night, Breaks, Days));
 	}
 	return bOk;
 }

@@ -1291,7 +1291,7 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 	];
 	// show(): the tab used last, if this notebook has it; D45-20261110: opened with its own key (not at a page asked for), NOW when
 	// something new is on it
-	const FString Last = UI.IsValid() && (Order.Contains(UI->NbTab) || (UI->NbTab == TEXT("events") && X.bEvents) || UI->NbTab == TEXT("notes") || UI->NbTab == TEXT("people") || UI->NbTab == TEXT("photos") || UI->NbTab == TEXT("controls")) ? UI->NbTab : FString(TEXT("tasks"));
+	const FString Last = UI.IsValid() && (Order.Contains(UI->NbTab) || (UI->NbTab == TEXT("events") && X.bEvents) || UI->NbTab == TEXT("notes") || (UI->NbTab == TEXT("talks") && X.Talks.Num()) || UI->NbTab == TEXT("people") || UI->NbTab == TEXT("photos") || UI->NbTab == TEXT("controls")) ? UI->NbTab : FString(TEXT("tasks"));
 	const bool bPlain = S47TonightNote::Seen().bPlain; S47TonightNote::Seen().bPlain = false;
 	Show(bPlain ? OpenOn(X, Last) : Last);
 }
@@ -1860,6 +1860,16 @@ void SS47Notebook::Build()
 			RightSlot->SetContent(Lay(Head(TEXT("Log an observation"), X.EventPlace.ToUpper() + TEXT(" · ") + X.EventNow), R, RightScroll, 146.f, true));
 			Read.Add(TEXT("Log something you saw. Pick what it was and a note. The place is where you stand and the time is now."));
 		}
+	}
+	else if (Tab == TEXT("talks"))
+	{
+		// NPC-TALK-C-20261124 (Tom: "B + C"): every talk with the town's people, in pencil as the observations are, newest first: the date
+		// and time, the place, who; what was said, and what you chose ("> ..."). The last hundred, kept with the game.
+		const FString Line = FString::Printf(TEXT("TALKS · %d"), X.Talks.Num());
+		const int32 Half = (X.Talks.Num() + 1) / 2;
+		LeftSlot->SetContent(Lay(Head(TEXT("Talks"), Line), X.Talks.Num() ? Lines(X.Talks, 0, Half, false) : Empty(TEXT("Nobody in town has said a word to you yet.")), LeftScroll));
+		if (X.Talks.Num() > Half) RightSlot->SetContent(Lay(SNullWidget::NullWidget, Lines(X.Talks, Half, X.Talks.Num(), false), RightScroll, 146.f, true));
+		if (X.Talks.Num()) Read = X.Talks; else Read.Add(TEXT("Nobody in town has said a word to you yet."));
 	}
 	else if (Tab == TEXT("notes"))
 	{
@@ -2798,7 +2808,7 @@ void SS47Notebook::Activate()
 
 FString SS47Notebook::MainTab() const
 {
-	if (Tab == TEXT("notes") || Tab == TEXT("people") || Tab == TEXT("events")) return TEXT("findings");
+	if (Tab == TEXT("notes") || Tab == TEXT("people") || Tab == TEXT("events") || Tab == TEXT("talks")) return TEXT("findings");
 	if (Tab == TEXT("controls")) return TEXT("guide");
 	return Tab;
 }
@@ -2914,6 +2924,7 @@ TArray<TPair<FString, const TCHAR*>> SS47Notebook::Sections() const
 		TArray<TPair<FString, const TCHAR*>> Tabs = { { TEXT("findings"), TEXT("EVIDENCE") }, { TEXT("people"), TEXT("WHO & WHAT") } };
 		if (X.bEvents) Tabs.Emplace(TEXT("events"), TEXT("EVENTS"));
 		if (Notes.Num()) Tabs.Emplace(TEXT("notes"), TEXT("NOTES"));
+		if (X.Talks.Num()) Tabs.Emplace(TEXT("talks"), TEXT("TALKS")); // NPC-TALK-C-20261124: every talk in pencil, newest first
 		return Tabs;
 	}
 	if (Main == TEXT("papers")) return X.bFreeform ? TArray<TPair<FString, const TCHAR*>>{} : TArray<TPair<FString, const TCHAR*>>{ { TEXT("papers"), TEXT("ORIGINALS") }, { TEXT("photos"), TEXT("PHOTOS") } };

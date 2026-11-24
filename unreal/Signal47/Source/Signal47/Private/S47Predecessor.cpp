@@ -1432,7 +1432,12 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
   Band.Portrait=Pic.IsEmpty()?nullptr:S47Image::Art(Pic);
   S47NpcPanel::Open(M->UI,Band,MoveTemp(PutDown));
  }
- else M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
+ else
+ {
+  // (NPC-TALK-C-20261124: the old panel's talk goes into the notebook's TALKS too)
+  S47NpcPanel::FPanel Log;Log.Title=P->Title;Log.Lines=Model;S47NpcPanel::LogPanel(Log);
+  M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
+ }
  if(bDaleLine)SpeakPhone(DaleSays);
 }
 void FS47Predecessor::SpeakPhone(const TArray<FString>& Lines)

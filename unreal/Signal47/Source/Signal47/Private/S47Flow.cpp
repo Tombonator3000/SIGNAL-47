@@ -74,6 +74,7 @@
 #include "S47HudGauges.h"
 #include "S47Script.h"
 #include "S47Marginalia.h"
+#include "S47NpcPanel.h"
 #include "S47PinBoard.h"
 #include "S47TonightNote.h"
 #include "S47GoalLine.h"
@@ -2608,6 +2609,8 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		X.People = Folk;
 		// MARGINALIA-20261109: WHO & WHAT's pencil, PEOPLE and THEM, from what has really happened (S47Marginalia; nothing new is saved)
 		if (M->Story) S47Marginalia::Fill(S47Marginalia::FactsOf(*M->Freeform, M->Story->Docs()), X.Scribbles);
+		// NPC-TALK-C-20261124: KNOWLEDGE > TALKS, every talk in pencil, newest first (S47NpcPanel::TalkLog, saved with FS47Townsfolk)
+		X.Talks = S47NpcPanel::TalkLog();
 		// EVIDENCE-DOSSIER-20261113: THEM's files of the unknown as they stand now (S47Dossier): always in the pocket, never a trip to a PC
 		const TArray<S47Dossier::FFile> UnknownFiles = M->Freeform->Unknowns.Files();
 		for (const S47Dossier::FFile& UnknownFile : UnknownFiles)

@@ -31,6 +31,29 @@ namespace S47NpcPanel
 	};
 
 	SIGNAL47_API bool On();
+	// NPC-TALK-B-20261124 (Tom: "B + C"): s47.ui.NpcPanelV2 1 (default) film subtitles without a box: the speaker's name small over the
+	// line, the line large and centred near the foot with a dark outline and shadow, narration muted above it and fading before the
+	// line is typed; long lines in pages; the choices on one row (left and right move, A picks, the current one marked >..< and
+	// underlined, its cost tag); B closes. 2: the lower-third band (NPC-PANEL-V2). 0: the old centred box.
+	SIGNAL47_API int32 Mode();
+	// C: every talk written into the notebook (TALKS, in pencil): newest first, at most LogMax entries, saved with the game
+	// (FS47Townsfolk's save). An entry: its head (date and time, place, speaker) and the lines said, each choice as "> label".
+	constexpr int32 LogMax = 100;
+	SIGNAL47_API TArray<FString>& TalkLog();
+	// The date and clock for an entry's head (FS47Townsfolk sets it for the running game; unset: none).
+	SIGNAL47_API TFunction<FString()>& StampFn();
+	// Pure: an entry into Log (bMerge: onto the newest, a talk going on), kept to LogMax.
+	SIGNAL47_API void AppendLog(TArray<FString>& Log, const FString& Head, const TArray<FString>& Body, bool bMerge);
+	// The lines said of a panel as the log writes them, and its head.
+	SIGNAL47_API TArray<FString> LogBody(const FPanel& P);
+	SIGNAL47_API FString LogHead(const FString& Stamp, const FPanel& P);
+	SIGNAL47_API void LogPanel(const FPanel& P);
+	SIGNAL47_API void LogChoice(const FString& Label);
+	// The subtitles' measures (Slate units at the 1080-high design size).
+	constexpr float SubWidth = 1500.f;
+	// Pure: whether every page of P shows whole as subtitles on a ScreenW x ScreenH screen (a page's line in at most three rows, its
+	// narration in four, each choice with its tag on the one row). Why: the pages, or what does not fit.
+	SIGNAL47_API bool FitsSubs(const FPanel& P, int32 ScreenW, int32 ScreenH, FString& Why);
 	// "MESA DINER / THE COOK": "THE COOK" and "MESA DINER" (no " / ": no speaker, all of it the place).
 	SIGNAL47_API FString SpeakerOf(const FString& Title);
 	SIGNAL47_API FString PlaceOf(const FString& Title);

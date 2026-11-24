@@ -31,7 +31,7 @@
 namespace
 {
 	TAutoConsoleVariable<int32> CVarNpcPanelV2(TEXT("s47.ui.NpcPanelV2"), 1,
-		TEXT("NPC-PANEL-V2: 1 a talk with the town's people is a lower-third band (the speaker's name on the left, narration muted apart from the spoken line in quotes, typed out fast, A skips; a long talk in pages, A goes on; numbered choices with the pad's key, a cost tag, Close on B); 0 the old centred panel. Read when a talk opens."));
+		TEXT("NPC talks: 1 film subtitles without a box (the name small over the line, the line large at the foot with an outline, narration muted above it fading before the line, pages, the choices on one row: left/right, A picks, B closes); 2 the lower-third band (name left, narration apart from speech, numbered choices); 0 the old centred panel. Every talk is also written into the notebook (TALKS). Read when a talk opens."));
 
 	using namespace S47Game;
 
@@ -483,9 +483,355 @@ TSharedRef<SWidget> S47NpcPanel::Build(US47UI* UI, const FPanel& Panel, TFunctio
 	return Band.ToSharedRef();
 }
 
-void S47NpcPanel::Open(US47UI* UI, const FPanel& Panel, TFunction<void()> OnClose)
+// ---------- B: the subtitles ----------
+
+namespace
+{
+	constexpr float SubPx = 26.f, SubNarrPx = 19.f, SubNamePx = 18.f, SubChoicePx = 22.f;
+	constexpr double NarrRate = 30.0; // characters a second the narration is up for, before it fades
+
+	// A page of the subtitles: what is seen first (narration), then who says what.
+	struct FBeat { TArray<FString> Narr; FString Who, Line; };
+
+	FSlateFontInfo SubFont(float Px, bool bLive, bool bMono = false)
+	{
+		if (bLive) return bMono ? Term(Px) : Type(Px);
+		return S47Style::FontRaw(bMono ? TEXT("VT323-Regular.ttf") : TEXT("SpecialElite-Regular.ttf"), S47Style::TextPx(Px * U, 1.f, true));
+	}
+	FSlateFontInfo Outlined(FSlateFontInfo F)
+	{
+		F.OutlineSettings = FFontOutlineSettings(2, FLinearColor(0, 0, 0, .85f));
+		return F;
+	}
+	// The pages: narration gathered until a line is said; a line too long for three rows split at its sentences (its words unchanged).
+	TArray<FBeat> Beats(const S47NpcPanel::FPanel& Panel, const FSlateFontInfo& LineFont, float Width, bool& bCut)
+	{
+		const FString Speaker = Panel.Speaker.IsEmpty() ? S47NpcPanel::SpeakerOf(Panel.Title) : Panel.Speaker;
+		TArray<FBeat> Out; FBeat Now;
+		for (const S47NpcPanel::FLine& L : Panel.Lines)
+		{
+			if (!L.bSpoken) { Now.Narr.Add(L.Text.TrimStartAndEnd()); continue; }
+			const FString Who = L.Who.IsEmpty() ? Speaker : L.Who;
+			TArray<FString> Parts;
+			{
+				// sentences, then as many of them on a page as three rows hold
+				TArray<FString> Sentences; FString Cur;
+				const FString T = L.Text.TrimStartAndEnd();
+				for (int32 I = 0; I < T.Len(); ++I)
+				{
+					Cur.AppendChar(T[I]);
+					if ((T[I] == TEXT('.') || T[I] == TEXT('?') || T[I] == TEXT('!')) && I + 1 < T.Len() && T[I + 1] == TEXT(' ')) { Sentences.Add(Cur.TrimStartAndEnd()); Cur.Reset(); }
+				}
+				if (!Cur.TrimStartAndEnd().IsEmpty()) Sentences.Add(Cur.TrimStartAndEnd());
+				FString Page;
+				for (const FString& Sn : Sentences)
+				{
+					const FString Try = Page.IsEmpty() ? Sn : Page + TEXT(" ") + Sn;
+					bool bWide = false;
+					if (!Page.IsEmpty() && Wrapped(Quoted(Try), LineFont, Width, bWide) > 3) { Parts.Add(Page); Page = Sn; }
+					else Page = Try;
+				}
+				if (!Page.IsEmpty()) Parts.Add(Page);
+			}
+			for (const FString& Part : Parts)
+			{
+				if (Wrapped(Quoted(Part), LineFont, Width, bCut) > 3) bCut = true;
+				Now.Who = Who; Now.Line = Part; Out.Add(Now); Now = FBeat();
+			}
+		}
+		if (Now.Narr.Num() || Out.IsEmpty()) Out.Add(Now);
+		return Out;
+	}
+
+	struct FSubs
+	{
+		TArray<FBeat> Beats;
+		int32 Beat = 0, Sel = 0, Choices = 0;
+		double Start = 0;
+		bool bAll = false;
+		static double Now() { return FPlatformTime::Seconds(); }
+		const FBeat& B() const { return Beats[Beat]; }
+		int32 NarrChars() const { int32 N = 0; for (const FString& S : B().Narr) N += S.Len(); return N; }
+		// the narration is up this long before the line (none when the page has no line: then it stays)
+		double NarrSecs() const { return B().Line.IsEmpty() || B().Narr.IsEmpty() ? 0. : FMath::Clamp(NarrChars() / NarrRate, 1.4, 4.5); }
+		float NarrAlpha() const
+		{
+			if (B().Narr.IsEmpty()) return 0.f;
+			if (B().Line.IsEmpty()) return 1.f;
+			if (bAll) return 0.f;
+			const double T = Now() - Start, D = NarrSecs();
+			return float(FMath::Clamp(FMath::Min(T / .25, (D - T) / .45), 0., 1.));
+		}
+		int32 Typed() const
+		{
+			const int32 Len = Quoted(B().Line).Len();
+			if (bAll || B().Line.IsEmpty()) return Len;
+			return FMath::Clamp(FMath::FloorToInt32((Now() - Start - NarrSecs() - RevealDelay) * RevealRate), 0, Len);
+		}
+		bool Done() const { return bAll || Typed() >= Quoted(B().Line).Len(); }
+		bool Last() const { return Beat >= Beats.Num() - 1; }
+		void Next() { if (!Last()) { ++Beat; Start = Now(); bAll = false; } }
+	};
+}
+
+// The subtitles take the keys themselves: A (Enter, Space) shows a page whole, then goes on, then picks the current choice; left and
+// right (the D-pad, the stick, the arrows, Tab) move along the choices; 1 to 9 pick one; B or Esc closes. A click shows all or goes on.
+class SS47NpcSubs : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SS47NpcSubs) {}
+		SLATE_ARGUMENT(TFunction<void()>, OnBack)
+		SLATE_ARGUMENT(TSharedPtr<FSubs>, Subs)
+		SLATE_ARGUMENT(TArray<TFunction<void()>>, Picks)
+		SLATE_DEFAULT_SLOT(FArguments, Content)
+	SLATE_END_ARGS()
+	void Construct(const FArguments& In) { OnBack = In._OnBack; Subs = In._Subs; Picks = In._Picks; ChildSlot[In._Content.Widget]; }
+	virtual bool SupportsKeyboardFocus() const override { return true; }
+	void Press()
+	{
+		if (!Subs.IsValid()) return;
+		if (!Subs->Done()) { Subs->bAll = true; return; }
+		if (!Subs->Last()) { Subs->Next(); return; }
+		if (Picks.IsValidIndex(Subs->Sel)) { const TFunction<void()> Fn = Picks[Subs->Sel]; if (Fn) Fn(); }
+	}
+	void Move(int32 D) { if (Subs.IsValid() && Subs->Choices > 0 && Subs->Last() && Subs->Done()) Subs->Sel = (Subs->Sel + D + Subs->Choices) % Subs->Choices; }
+	virtual FReply OnKeyDown(const FGeometry& G, const FKeyEvent& E) override
+	{
+		const FKey K = E.GetKey();
+		if (IsBack(E)) { if (!E.IsRepeat()) { const TFunction<void()> Fn = OnBack; if (Fn) Fn(); } return FReply::Handled(); }
+		if (IsAccept(E)) { if (!E.IsRepeat()) Press(); return FReply::Handled(); }
+		if (K == EKeys::Left || K == EKeys::Gamepad_DPad_Left || K == EKeys::Gamepad_LeftStick_Left || (K == EKeys::Tab && E.IsShiftDown())) { Move(-1); return FReply::Handled(); }
+		if (K == EKeys::Right || K == EKeys::Gamepad_DPad_Right || K == EKeys::Gamepad_LeftStick_Right || K == EKeys::Tab) { Move(1); return FReply::Handled(); }
+		const int32 N = NumberOf(K);
+		if (N >= 0 && !E.IsRepeat() && Subs.IsValid())
+		{
+			if (!Subs->Last() || !Subs->Done()) { Press(); return FReply::Handled(); }
+			if (Picks.IsValidIndex(N)) { Subs->Sel = N; Press(); }
+			return FReply::Handled();
+		}
+		return FReply::Unhandled();
+	}
+	virtual FNavigationReply OnNavigation(const FGeometry& G, const FNavigationEvent& E) override { return FNavigationReply::Stop(); }
+	virtual FReply OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override
+	{
+		if (Subs.IsValid() && (!Subs->Done() || !Subs->Last())) { Press(); return FReply::Handled(); }
+		return FReply::Handled(); // (the scene above is not a way out: B, Esc or the Close word)
+	}
+private:
+	TFunction<void()> OnBack;
+	TSharedPtr<FSubs> Subs;
+	TArray<TFunction<void()>> Picks;
+};
+
+namespace
+{
+	TSharedRef<SWidget> BuildSubs(US47UI* UI, const S47NpcPanel::FPanel& Panel, TFunction<void()> Back)
+	{
+		const TSharedPtr<FSubs> S = MakeShared<FSubs>();
+		bool bCut = false;
+		S->Beats = Beats(Panel, Outlined(SubFont(SubPx, true)), S47NpcPanel::SubWidth, bCut);
+		S->Start = FSubs::Now(); S->Choices = Panel.Choices.Num();
+		const FLinearColor Shadow(0, 0, 0, .9f);
+		const FVector2D Off(2, 2);
+		TArray<TFunction<void()>> Picks;
+		for (const S47NpcPanel::FChoice& Ch : Panel.Choices) Picks.Add(Ch.Do);
+
+		// the choices on one row: each its number; the current one with its words, marked and underlined, and its cost tag
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		for (int32 I = 0; I < Panel.Choices.Num(); ++I)
+		{
+			const S47NpcPanel::FChoice& Ch = Panel.Choices[I];
+			const FString Label = Ch.Label, Cost = S47NpcPanel::CostOf(Ch.Cents);
+			const TFunction<void()> Do = Ch.Do;
+			const auto On = [S, I] { return S->Sel == I; };
+			Row->AddSlot().AutoWidth().VAlign(VAlign_Bottom).Padding(P(9), 0)
+			[
+				SNew(SButton).ButtonStyle(PlainStyle()).ContentPadding(FMargin(0)).IsFocusable(false)
+				.OnClicked_Lambda([S, I, Do] { if (S->Sel == I) { if (Do) Do(); } else S->Sel = I; return FReply::Handled(); })
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Font(Outlined(SubFont(SubChoicePx, true))).ShadowOffset(Off).ShadowColorAndOpacity(Shadow)
+							.Text_Lambda([On, I, Label] { return FText::FromString(On() ? FString::Printf(TEXT("> %d. %s <"), I + 1, *Label) : FString::Printf(TEXT("%d"), I + 1)); })
+							.ColorAndOpacity_Lambda([On] { return FSlateColor(On() ? Amber() : Muted()); })
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(8), 0, 0, 0)
+						[
+							SNew(STextBlock).Visibility_Lambda([On, Cost] { return On() && !Cost.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+							.Text(FText::FromString(Cost)).Font(Outlined(SubFont(KeyPx, true, true))).ColorAndOpacity(Amber()).ShadowOffset(Off).ShadowColorAndOpacity(Shadow)
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, P(2), 0, 0)
+					[
+						SNew(SBox).HeightOverride(3.f).Visibility_Lambda([On] { return On() ? EVisibility::Visible : EVisibility::Hidden; })[SNew(SBorder).BorderImage(Box(Amber()))]
+					]
+				]
+			];
+		}
+		const FString Speaker = Panel.Speaker.IsEmpty() ? S47NpcPanel::SpeakerOf(Panel.Title) : Panel.Speaker;
+		const TSharedRef<SVerticalBox> Col = SNew(SVerticalBox)
+			// narration, muted, above the line, fading before it
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, P(10))
+			[
+				SNew(STextBlock).Font(Outlined(SubFont(SubNarrPx, true))).Justification(ETextJustify::Center).AutoWrapText(true)
+				.ShadowOffset(Off).ShadowColorAndOpacity(Shadow)
+				.Text_Lambda([S] { return FText::FromString(FString::Join(S->B().Narr, TEXT(" "))); })
+				.ColorAndOpacity_Lambda([S] { FLinearColor Cl = Narration(); Cl.A = S->NarrAlpha(); return FSlateColor(Cl); })
+				.Visibility_Lambda([S] { return S->NarrAlpha() > 0.f ? EVisibility::Visible : EVisibility::Hidden; })
+			]
+			// the speaker's name, small, over the line
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(STextBlock).Font(Outlined(SubFont(SubNamePx, true, true))).ColorAndOpacity(Amber()).ShadowOffset(Off).ShadowColorAndOpacity(Shadow)
+				.Text_Lambda([S] { return FText::FromString(S->B().Line.IsEmpty() ? FString() : S->B().Who.ToUpper()); })
+			]
+			// the line, large: its whole room kept while it is typed
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, P(4), 0, 0)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[
+					SNew(STextBlock).Font(Outlined(SubFont(SubPx, true))).Justification(ETextJustify::Center).AutoWrapText(true).ColorAndOpacity(FLinearColor::Transparent)
+					.Text_Lambda([S] { return FText::FromString(S->B().Line.IsEmpty() ? FString() : Quoted(S->B().Line)); })
+				]
+				+ SOverlay::Slot()
+				[
+					SNew(STextBlock).Font(Outlined(SubFont(SubPx, true))).Justification(ETextJustify::Center).AutoWrapText(true).ColorAndOpacity(Spoken())
+					.ShadowOffset(Off).ShadowColorAndOpacity(Shadow)
+					.Text_Lambda([S] { return FText::FromString(S->B().Line.IsEmpty() ? FString() : Quoted(S->B().Line).Left(S->Typed())); })
+				]
+			]
+			// the choices' row on the last page, once it is all said
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, P(14), 0, 0)
+			[
+				SNew(SBox).Visibility_Lambda([S] { return S->Last() && S->Done() && S->Choices > 0 ? EVisibility::Visible : EVisibility::Hidden; })[Row]
+			]
+			// the keys, small
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, P(8), 0, 0)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Outlined(SubFont(KeyPx, true, true))).ColorAndOpacity(Hint()).ShadowOffset(Off).ShadowColorAndOpacity(Shadow)
+					.Text_Lambda([S]
+					{
+						const bool bPad = S47Gamepad::UsingGamepad();
+						const FString Page = S->Beats.Num() > 1 ? FString::Printf(TEXT("%d / %d    "), S->Beat + 1, S->Beats.Num()) : FString();
+						if (!S->Done()) return FText::FromString(Page + (bPad ? TEXT("A  SHOW ALL") : TEXT("ENTER  SHOW ALL")));
+						if (!S->Last()) return FText::FromString(Page + (bPad ? TEXT("A  GO ON") : TEXT("ENTER  GO ON")));
+						if (S->Choices == 0) return FText::FromString(Page);
+						return FText::FromString(Page + (bPad ? TEXT("D-PAD  CHOOSE    A  SELECT") : TEXT("ARROWS OR 1-9  CHOOSE    ENTER  SELECT")));
+					})
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(24), 0, 0, 0)
+				[
+					SNew(SButton).ButtonStyle(PlainStyle()).ContentPadding(FMargin(0)).IsFocusable(false)
+					.OnClicked_Lambda([Back] { if (Back) Back(); return FReply::Handled(); })
+					[
+						SNew(STextBlock).Font(Outlined(SubFont(KeyPx, true, true))).ColorAndOpacity(Hint()).ShadowOffset(Off).ShadowColorAndOpacity(Shadow)
+						.Text_Lambda([] { return FText::FromString(S47Gamepad::UsingGamepad() ? TEXT("B  CLOSE") : TEXT("ESC  CLOSE")); })
+					]
+				]
+			];
+		(void)UI; (void)Speaker;
+		S47Kit::FirstFrameWrap(Col, S47NpcPanel::SubWidth);
+		return SNew(SS47NpcSubs).OnBack(Back).Subs(S).Picks(Picks)
+		[
+			SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(S47NpcPanel::Gutter, 12.f, S47NpcPanel::Gutter, P(46)))
+			[
+				SNew(SBox).WidthOverride(S47NpcPanel::SubWidth)[Col]
+			]
+		];
+	}
+}
+
+// ---------- C: the talks in the notebook ----------
+
+TArray<FString>& S47NpcPanel::TalkLog() { static TArray<FString> Log; return Log; }
+TFunction<FString()>& S47NpcPanel::StampFn() { static TFunction<FString()> Fn; return Fn; }
+
+void S47NpcPanel::AppendLog(TArray<FString>& Log, const FString& Head, const TArray<FString>& Body, bool bMerge)
+{
+	const FString Said = FString::Join(Body, TEXT("\n"));
+	if (bMerge && Log.Num()) { if (!Said.IsEmpty()) Log[0] += TEXT("\n") + Said; }
+	else Log.Insert(Said.IsEmpty() ? Head : Head + TEXT("\n") + Said, 0);
+	while (Log.Num() > LogMax) Log.Pop();
+	for (FString& E : Log) if (E.Len() > 4000) E = E.Left(4000);
+}
+
+TArray<FString> S47NpcPanel::LogBody(const FPanel& P)
+{
+	const FString Speaker = P.Speaker.IsEmpty() ? SpeakerOf(P.Title) : P.Speaker;
+	TArray<FString> Out;
+	for (const FLine& L : P.Lines) if (L.bSpoken) Out.Add(FString::Printf(TEXT("%s: \"%s\""), *(L.Who.IsEmpty() ? Speaker : L.Who), *L.Text.TrimStartAndEnd()));
+	return Out;
+}
+
+FString S47NpcPanel::LogHead(const FString& Stamp, const FPanel& P)
+{
+	const FString Speaker = P.Speaker.IsEmpty() ? SpeakerOf(P.Title) : P.Speaker;
+	const FString Place = P.Speaker.IsEmpty() ? PlaceOf(P.Title) : P.Title;
+	TArray<FString> Parts;
+	for (const FString& X : { Stamp, Place, Speaker }) if (!X.IsEmpty()) Parts.Add(X);
+	return FString::Join(Parts, TEXT(" - "));
+}
+
+namespace { FString GLastKey; double GLastAt = -1e9; }
+
+void S47NpcPanel::LogPanel(const FPanel& P)
+{
+	const TArray<FString> Body = LogBody(P);
+	if (Body.IsEmpty() && P.Choices.Num() <= 1) return; // (a narrated counter with nobody speaking: not a talk)
+	const FString Key = P.Title;
+	const double Now = FPlatformTime::Seconds();
+	const bool bMerge = Key == GLastKey && Now - GLastAt < 180.;
+	const TFunction<FString()>& Stamp = StampFn();
+	AppendLog(TalkLog(), LogHead(Stamp ? Stamp() : FString(), P), Body, bMerge);
+	GLastKey = Key; GLastAt = Now;
+}
+
+void S47NpcPanel::LogChoice(const FString& Label)
+{
+	if (TalkLog().IsEmpty() || FPlatformTime::Seconds() - GLastAt > 600.) return;
+	TalkLog()[0] += TEXT("\n> ") + Label;
+	GLastAt = FPlatformTime::Seconds();
+}
+
+bool S47NpcPanel::FitsSubs(const FPanel& Panel, int32 ScreenW, int32 ScreenH, FString& Why)
+{
+	const float DesignW = float(ScreenW) / (float(ScreenH) / 1080.f);
+	const float W = FMath::Min(SubWidth, DesignW - 2 * Gutter);
+	bool bCut = false;
+	const FSlateFontInfo LineF = Outlined(SubFont(SubPx, false)), NarrF = Outlined(SubFont(SubNarrPx, false)), ChoiceF = Outlined(SubFont(SubChoicePx, false)), KeyF = SubFont(KeyPx, false, true);
+	const TArray<FBeat> Bs = Beats(Panel, LineF, W, bCut);
+	int32 MostNarr = 0;
+	for (const FBeat& B : Bs) MostNarr = FMath::Max(MostNarr, Wrapped(FString::Join(B.Narr, TEXT(" ")), NarrF, W, bCut));
+	if (bCut) { Why = TEXT("a line longer than three rows in one sentence, or a word wider than the screen"); return false; }
+	if (MostNarr > 4) { Why = FString::Printf(TEXT("narration of %d rows"), MostNarr); return false; }
+	// the row: every number, and the current one's words and tag in place of its number
+	float Numbers = 0;
+	for (int32 I = 0; I < Panel.Choices.Num(); ++I) Numbers += Measure(FString::Printf(TEXT("%d"), I + 1), ChoiceF) + P(18);
+	for (int32 I = 0; I < Panel.Choices.Num(); ++I)
+	{
+		const FChoice& Ch = Panel.Choices[I];
+		const float Wd = Numbers + Measure(FString::Printf(TEXT("> %d. %s <"), I + 1, *Ch.Label), ChoiceF) + Measure(CostOf(Ch.Cents), KeyF) + P(8);
+		if (Wd > W) { Why = FString::Printf(TEXT("choice %d on the row is %.0f wide, the row %.0f"), I + 1, Wd, W); return false; }
+	}
+	Why = FString::Printf(TEXT("%d page%s"), Bs.Num(), Bs.Num() == 1 ? TEXT("") : TEXT("s"));
+	return true;
+}
+
+void S47NpcPanel::Open(US47UI* UI, const FPanel& InPanel, TFunction<void()> OnClose)
 {
 	if (!UI) return;
+	// C: the talk into the notebook, and each choice as it is made
+	LogPanel(InPanel);
+	FPanel Panel = InPanel;
+	for (FChoice& Ch : Panel.Choices) { const TFunction<void()> Do = Ch.Do; const FString Label = Ch.Label; Ch.Do = [Do, Label] { LogChoice(Label); if (Do) Do(); }; }
 	if (!On())
 	{
 		// as the call sites built it: the narration on paper, a spoken line as "WHO: text", the choices as the Kit's keys
@@ -498,7 +844,8 @@ void S47NpcPanel::Open(US47UI* UI, const FPanel& Panel, TFunction<void()> OnClos
 		return;
 	}
 	const TWeakObjectPtr<US47UI> Ui = UI;
-	const TSharedRef<SWidget> W = Build(UI, Panel, [Ui] { if (Ui.IsValid()) Ui->Close(); });
+	const TFunction<void()> Back = [Ui] { if (Ui.IsValid()) Ui->Close(); };
+	const TSharedRef<SWidget> W = Mode() == 2 ? Build(UI, Panel, Back) : BuildSubs(UI, Panel, Back);
 	OpenSpeakerNow = Panel.Speaker.IsEmpty() ? SpeakerOf(Panel.Title) : Panel.Speaker;
 	OpenBand = W;
 	UI->Open(W, MoveTemp(OnClose));
@@ -537,6 +884,7 @@ bool S47NpcPanel::Fits(const FPanel& Panel, int32 ScreenW, int32 ScreenH, FStrin
 }
 
 bool S47NpcPanel::On() { return CVarNpcPanelV2.GetValueOnGameThread() != 0; }
+int32 S47NpcPanel::Mode() { return FMath::Clamp(CVarNpcPanelV2.GetValueOnGameThread(), 0, 2); }
 
 FString S47NpcPanel::SpeakerOf(const FString& Title)
 {
@@ -696,12 +1044,32 @@ bool S47NpcPanel::SelfTest(TArray<FString>& Lines)
 		for (const FPanel& Pg : Pages)
 			for (const FIntPoint Screen : { FIntPoint(1280, 720), FIntPoint(2560, 1440) })
 			{
-				FString Why;
-				if (Fits(Pg, Screen.X, Screen.Y, Why)) ++Fit;
-				else if (Bad.Len() < 400) Bad += FString::Printf(TEXT(" [%s, %dx%d: %s]"), *Pg.Title, Screen.X, Screen.Y, *Why);
+				// (the subtitles, the default, and the band, s47.ui.NpcPanelV2 2)
+				FString Why, WhyBand;
+				const bool bSubs = FitsSubs(Pg, Screen.X, Screen.Y, Why), bBand = Fits(Pg, Screen.X, Screen.Y, WhyBand);
+				if (bSubs && bBand) ++Fit;
+				else if (Bad.Len() < 400) Bad += FString::Printf(TEXT(" [%s, %dx%d: %s]"), *Pg.Title, Screen.X, Screen.Y, bSubs ? *(TEXT("band: ") + WhyBand) : *Why);
 			}
-		Check(Pages.Num() > 20 && Fit == Pages.Num() * 2, FString::Printf(TEXT("%d of %d talk pages shown whole at 1280x720 and 2560x1440 (%s)%s"),
+		Check(Pages.Num() > 20 && Fit == Pages.Num() * 2, FString::Printf(TEXT("%d of %d talk pages shown whole as subtitles (each page's line in three rows, the choices on one row) and in the band at 1280x720 and 2560x1440 (%s)%s"),
 			Fit, Pages.Num() * 2, FSlateApplication::IsInitialized() && FSlateApplication::Get().GetRenderer() ? TEXT("font measure") : TEXT("character bound"), *Bad));
+	}
+	// C: a talk is written into the notebook's TALKS, newest first, a page of it and its choice onto the same entry, at most LogMax kept
+	{
+		TArray<FString> Log;
+		FPanel Pg; Pg.Title = TEXT("MESA DINER / DARLENE");
+		Pg.Lines = { { FString(), TEXT("She pours."), false }, { TEXT("DARLENE"), TEXT("Sit anywhere you like, hon."), true } };
+		AppendLog(Log, LogHead(TEXT("APR.15 1986  19:52"), Pg), LogBody(Pg), false);
+		AppendLog(Log, LogHead(TEXT("APR.15 1986  19:53"), Pg), { TEXT("> Leave a quarter and go") }, true);
+		FPanel Other; Other.Title = TEXT("GAS STATION / THE ATTENDANT"); Other.Lines = { { TEXT("THE ATTENDANT"), TEXT("Cold one tonight."), true } };
+		AppendLog(Log, LogHead(TEXT("APR.15 1986  23:10"), Other), LogBody(Other), false);
+		for (int32 I = 0; I < LogMax + 20; ++I) AppendLog(Log, FString::Printf(TEXT("E%d"), I), {}, false);
+		TArray<FString> Two;
+		AppendLog(Two, LogHead(TEXT("APR.15 1986  19:52"), Pg), LogBody(Pg), false);
+		AppendLog(Two, LogHead(TEXT("APR.15 1986  19:53"), Pg), { TEXT("> Leave a quarter and go") }, true);
+		const FString E = Two.Num() == 1 ? Two[0] : FString();
+		Check(Log.Num() == LogMax && Log[0] == FString::Printf(TEXT("E%d"), LogMax + 19)
+			&& E == TEXT("APR.15 1986  19:52 - MESA DINER - DARLENE\nDARLENE: \"Sit anywhere you like, hon.\"\n> Leave a quarter and go"),
+			TEXT("a talk goes into the notebook as one entry (date and time, place, speaker, the lines said, the choice), newest first, the last 100 kept"));
 	}
 	return bOk;
 }

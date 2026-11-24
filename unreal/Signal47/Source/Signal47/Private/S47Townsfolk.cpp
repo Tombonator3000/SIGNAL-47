@@ -1,6 +1,7 @@
 #include "S47Townsfolk.h"
 #include "S47EventPlaces.h"
 #include "S47Fatigue.h"
+#include "S47GameStyle.h"
 #include "S47Freeform.h"
 #include "S47GameStyle.h"
 #include "S47Kit.h"
@@ -266,6 +267,20 @@ void FS47Townsfolk::Begin(const S47J::FObj& Saved)
 		LastVanishDay = FMath::Clamp(S47J::Int(Saved, TEXT("lastGoneDay"), -100), -100, 1000000);
 		CheckedNight = FMath::Clamp(S47J::Int(Saved, TEXT("checkedNight")), 0, 1000000);
 	}
+	// NPC-TALK-C-20261124: the talks written into the notebook come back with the game (none in a new one or an older save)
+	S47NpcPanel::TalkLog().Reset();
+	if (Saved.IsValid()) for (const FString& E : S47J::Strs(Saved, TEXT("talks"))) if (!E.IsEmpty() && S47NpcPanel::TalkLog().Num() < S47NpcPanel::LogMax) S47NpcPanel::TalkLog().Add(E.Left(4000));
+	if (M)
+	{
+		const TWeakObjectPtr<US47Main> Wk(M);
+		S47NpcPanel::StampFn() = [Wk]() -> FString
+		{
+			const US47Main* Run = Wk.Get();
+			if (!Run || !Run->Freeform) return FString();
+			const double Clock = Run->Freeform->Clock();
+			return S47Game::OsdLine(Run->Freeform->DateOfDay(FMath::FloorToInt(Clock / 86400.) + 1), Clock);
+		};
+	}
 	Publish();
 }
 
@@ -306,6 +321,8 @@ S47J::FObj FS47Townsfolk::Save() const
 	if (!LastSaid.IsEmpty()) { auto D = S47J::New(); TArray<FString> K; LastSaid.GetKeys(K); K.Sort(); for (const FString& Key : K) S47J::Set(D, *Key, LastSaid[Key]); S47J::Set(O, TEXT("lastSaid"), D); }
 	if (LastVanishDay > -100) S47J::Set(O, TEXT("lastGoneDay"), LastVanishDay);
 	if (CheckedNight) S47J::Set(O, TEXT("checkedNight"), CheckedNight);
+	// NPC-TALK-C-20261124: the notebook's TALKS (S47NpcPanel::TalkLog), the last 100, newest first
+	if (!S47NpcPanel::TalkLog().IsEmpty()) S47J::Set(O, TEXT("talks"), S47NpcPanel::TalkLog());
 	return O;
 }
 
@@ -672,10 +689,7 @@ void FS47Townsfolk::OpenDiner()
 			S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER"), { Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour) }, MoveTemp(Choices), 800);
 			return;
 		}
-		Choices.Add(TipChoice());
-		TArray<FString> Texts = { TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it.") };
-		if (const FString Said = Gossip(TEXT("waitress")); !Said.IsEmpty()) Texts.Add(Said);
-		S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER / THE WAITRESS"), Texts, MoveTemp(Choices), 820);
+		OpenSister(false);
 		return;
 	}
 	if (Behind != TEXT("waitress"))
@@ -687,11 +701,55 @@ void FS47Townsfolk::OpenDiner()
 		M->UI->Open(S47Kit::Shell(M->UI, TEXT("MESA DINER"), S47Kit::Col(Rows), 800)); // (WAITRESS-BLUE-20261124: the cook has no figure: narrated, no speaker)
 		return;
 	}
-	Rows.Add(S47Kit::Paper(TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it.")));
-	const FString Said = Gossip(TEXT("waitress"));
-	if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said));
-	{ const S47NpcPanel::FChoice Tip = TipChoice(); Rows.Add(S47Kit::Button(Tip.Label, Tip.Do)); }
-	M->UI->Open(S47Kit::Shell(M->UI, TEXT("MESA DINER / THE WAITRESS"), S47Kit::Col(Rows), 820));
+	OpenSister(false); // (the same lines as Kit rows with s47.ui.NpcPanelV2 0: S47NpcPanel::Open)
+}
+
+// SISTERS-20261124 (Tom: "Let the lady in blue have breaks, or, more absurd, a twin with another name on the night shift." Both.) The
+// counter's talk is the sister's on shift: Darlene by day (the figure in blue on her day), Arlene at night (the same figure at the hatch,
+// S47TownDay::NightSister). Arlene is quieter and knows the player's day; she never speaks of her sister unless asked, and then only
+// "That's my sister."
+TArray<FString> FS47Townsfolk::ArleneLines()
+{
+	return {
+		TEXT("ARLENE: You parked facing the road this morning. Most people don't."),
+		TEXT("ARLENE: You were out past the cattle guard about four. The wind was on your left."),
+		TEXT("ARLENE: Pie's cherry. You were going to ask."),
+		TEXT("ARLENE: You've been sleeping in the chair again. It shows on that side of your face."),
+		TEXT("ARLENE: You came in by the south road. The dust on you is the white kind."),
+		TEXT("ARLENE: Black, the way you had it at noon. You didn't finish that one either."),
+	};
+}
+
+void FS47Townsfolk::OpenSister(bool bAskedSister)
+{
+	if (!M || !M->UI || !M->Freeform) return;
+	const bool bNight = S47TownDay::NightSister();
+	const FString Name = FString(S47TownDay::SisterName(bNight)).ToUpper();
+	TArray<FString> Texts;
+	TArray<S47NpcPanel::FChoice> Choices;
+	// (her gossip is the Mesa waitress's: what she remembers of the player; in her own name)
+	FString Said = Gossip(TEXT("waitress"));
+	Said.ReplaceInline(TEXT("THE WAITRESS:"), *(Name + TEXT(":")));
+	if (!bNight)
+	{
+		Texts.Add(TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it. Her name tag says DARLENE."));
+		if (!Said.IsEmpty()) Texts.Add(Said);
+	}
+	else if (bAskedSister)
+	{
+		Texts.Add(TEXT("ARLENE: That's my sister."));
+	}
+	else
+	{
+		Texts.Add(TEXT("She pours before you have sat down. Her name tag says ARLENE, in the same hand as the one on days."));
+		const TArray<FString> Odd = ArleneLines();
+		const int32 Day = FMath::FloorToInt(M->Freeform->Clock() / 86400.);
+		Texts.Add(Odd[((Day % Odd.Num()) + Odd.Num()) % Odd.Num()]);
+		if (!Said.IsEmpty()) Texts.Add(Said);
+		Choices.Add({ FString(TEXT("Ask about the waitress who works days")), [this] { OpenSister(true); }, false });
+	}
+	Choices.Add(TipChoice());
+	S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER / ") + Name, Texts, MoveTemp(Choices), 820);
 }
 
 FString FS47Townsfolk::DinerLine(const FString& Behind, double Hour)
@@ -843,6 +901,20 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 	}
 	// NPC-TALK-20261124 and NPC-PANEL-V2-20261124: the talk box on the walkers' bodies, and the lower-third band's lines and measure
 	bAll &= S47NpcTalk::SelfTest(Lines);
+	{
+		// NPC-TALK-C-20261124: the notebook's TALKS go with the save and come back, newest first; Arlene's lines through the word check
+		const TArray<FString> Was = S47NpcPanel::TalkLog();
+		S47NpcPanel::TalkLog() = { TEXT("APR.16 1986  02:10 - MESA DINER - ARLENE\nARLENE: \"That's my sister.\""), TEXT("APR.15 1986  19:52 - MESA DINER - DARLENE") };
+		FS47Townsfolk Saver(nullptr);
+		const S47J::FObj Out = Saver.Save();
+		S47NpcPanel::TalkLog().Reset();
+		FS47Townsfolk Loader(nullptr); Loader.Begin(S47J::Read(S47J::Write(Out)));
+		const bool bBack = S47NpcPanel::TalkLog().Num() == 2 && S47NpcPanel::TalkLog()[0].StartsWith(TEXT("APR.16")) && S47NpcPanel::TalkLog()[0].Contains(TEXT("That's my sister."));
+		S47NpcPanel::TalkLog() = Was;
+		bool bWords = true;
+		for (const FString& L : ArleneLines()) bWords &= S47Script::LintText(L).IsEmpty() && !L.ToLower().Contains(TEXT("sister")) && !L.ToLower().Contains(TEXT("taken"));
+		Check(bBack && bWords && ArleneLines().Num() >= 5, TEXT("the talks written into the notebook are saved with the game and come back newest first; Arlene's own lines pass the word check and never speak of her sister"));
+	}
 	bAll &= S47NpcPanel::SelfTest(Lines);
 	return bAll;
 }

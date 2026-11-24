@@ -580,6 +580,8 @@ const TArray<S47TownDay::FHabit>& S47TownDay::Routine()
   // (WAITRESS-BLUE-20261124: the day key "cook" is the waitress in blue, Tom; the cook in the kitchen is never seen)
   { TEXT("cook"), 6, 14, TEXT("diner"), TEXT("The diner's lights are on at six, and by half past the waitress has the first pot going.") },
   { TEXT("cook"), 15, 15.3, TEXT("diner"), TEXT("The waitress smokes behind the diner at three, a hand on the wall, for about as long as one cigarette takes.") },
+  // SISTERS-20261124: Darlene's meal in the second booth (13:12 to 14:00, the middle always inside it)
+  { TEXT("cook"), 13.35, 13.6, TEXT("diner"), TEXT("At half past one she eats in the second booth with her shoes off under the table, the radio on the counter turned up.") },
  };
  // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): the same table, Earl's rows as his Night Line from eight has them (the few minutes
  // before eight he is on his way: no row).
@@ -729,6 +731,12 @@ bool S47TownDay::Present(const FString& Who, bool& bOut)
  if (!B) return false;
  bOut = *B;
  return true;
+}
+bool S47TownDay::NightSister()
+{
+ using namespace S47TownDayLocal;
+ const bool* B = bActive ? BodyShown.Find(TEXT("mesa_waitress")) : nullptr;
+ return B && *B;
 }
 FString S47TownDay::Counter()
 {
@@ -888,6 +896,17 @@ TArray<S47TownDay::FRow> S47TownDay::Plan(int32 Seed, int32 Day, int32 WeekDay, 
   const auto Kitchen = [&](double From, double To)
   { Fill(Rows, From, To, R, { { TEXT("diner.range"), 3.f, .2f, .6f }, { TEXT("diner.kitchen"), 2.f, .1f, .35f } }); };
   Kitchen(Arrive, B0); Add(Rows, B0, B0 + .5, TEXT("diner.back")); Kitchen(B0 + .5, Leave);
+  // SISTERS-20261124 (Tom: "Let the lady in blue have breaks"): Darlene's smoke out back mid-morning (the afternoon one is B0's), and
+  // her meal in the second booth after the deputy's lunch: out the kitchen's back, round by the back door and in at the front, and
+  // back the same way (the kitchen has no door to the room on the day's paths). Their own stream: R's draws above are as they were.
+  {
+   const uint32 K = Key(Seed, Day, Who);
+   const double Smoke = 9.85 + .35 * Unit(K, 0x534d4f4bu), Meal = 13.2 + .2 * Unit(K, 0x4d45414cu);
+   Overlay(Rows, Smoke, Smoke + .25, TEXT("diner.back"));
+   Overlay(Rows, Meal - .1, Meal - .09, TEXT("diner.back")); Overlay(Rows, Meal - .09, Meal - .08, TEXT("diner.backdoor"));
+   Overlay(Rows, Meal - .08, Meal + .45, TEXT("diner.booth"));
+   Overlay(Rows, Meal + .45, Meal + .5, TEXT("diner.backdoor")); Overlay(Rows, Meal + .5, Meal + .51, TEXT("diner.back"));
+  }
   // (WalkHome: into the back as ever, out of the diner's back door, and home along the street: S47TownDayLocal::WalkHomeWay)
   if (L.bWalkHome) { Add(Rows, Leave, Leave + .04, TEXT("diner.back")); Add(Rows, Leave + .04, Leave + .05, TEXT("diner.backdoor")); Add(Rows, Leave + .05, Sleep, TEXT("home.cookdoor")); }
   else Add(Rows, Leave, Sleep, TEXT("home.cook"));
@@ -1090,7 +1109,10 @@ void S47TownDay::Step(US47Main* M, double Dt)
   for (const FBody& B : Bodies)
   {
    const FString Who = B.Who;
-   const bool bWant = BodyAt(Who, SpotIn(Plans.FindRef(Who), Hour)) && !FS47Townsfolk::AwayNow(FolkOf(Who));
+   bool bWant = BodyAt(Who, SpotIn(Plans.FindRef(Who), Hour)) && !FS47Townsfolk::AwayNow(FolkOf(Who));
+   // SISTERS-20261124: Arlene (the night shift, the same figure as Darlene) comes on only once Darlene is out of sight (home, out back):
+   // never both, and the hand-over is never seen (held while the hatch could be seen, HeldShow)
+   if (Who == TEXT("mesa_waitress")) { const FWalker* Day = Walkers.Find(TEXT("cook")); bWant = NightSisterShows(bWant, Day && Day->bPlaced && !Day->bHidden && !FS47Townsfolk::AwayNow(TEXT("waitress"))); }
    bool* Was = BodyShown.Find(Who);
    if (!Was || bJump) BodyShown.Add(Who, bWant);
    else
