@@ -1,4 +1,5 @@
 #include "S47FreeformTerrain.h"
+#include "S47HighwayPower.h"
 #include "S47Fab1116.h"
 #include "S47GroundEdits.h"
 #include "S47FarmWorld.h"
@@ -110,6 +111,8 @@ namespace
 			if (!C || !C->GetStaticMesh()) continue;
 			// Flora makes its cells again on the live ground; the herd and the tumbleweeds read it as they go.
 			if (N->Name.StartsWith(TEXT("flora")) || N->Name.StartsWith(TEXT("herd:")) || N->Name.StartsWith(TEXT("life:"))) continue;
+			// POLE-FIX-20261124: the roadside line seats itself on the land as it is (S47HighwayPower::Reseat), poles and wires together.
+			if (N->Name.StartsWith(TEXT("highway:power:")) && S47HighwayPower::Reseats(W)) continue;
 			const EReliefFrame Frame = ReliefFrameOf(W, I);
 			if (Frame == EReliefFrame::None) continue;
 			const FTransform CompT = C->GetComponentTransform();
@@ -502,7 +505,7 @@ namespace S47FreeformTerrain
 		const bool bWant = S47FarmWorld::Enabled(Main) && W->HighwayLandscapeReady();
 		if (bWant && !S.bPrepared && !S.bFailed) PrepareRelief(W, S);
 		const bool bNext = bWant && S.bPrepared;
-		if (bNext != S.bOn) { ApplyRelief(S, bNext); HideOldSoil(W, bNext); }
+		if (bNext != S.bOn) { ApplyRelief(S, bNext); HideOldSoil(W, bNext); S47HighwayPower::Reseat(W); }
 		else if (S.bOn)
 		{
 			// Whoever sets a material on the ground later must not take it back to the flat land's.

@@ -6,6 +6,7 @@
 #include "S47SoundExport.h"
 #include "S47WebAudio.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47OrbAscent, Log, All);
 
@@ -13,6 +14,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47OrbAscent, Log, All);
 namespace S47OrbAscentLocal
 {
 	TAutoConsoleVariable<int32> CvAscent(TEXT("s47.orb.AscentSound"), 1, TEXT("ORB-ASCENT-20261124 (Tom 24 Nov): 1 the low lights leave by going straight up, at the end of a visit too (a short accelerating climb, shrinking to a point, where before they only faded), and each climb is heard: a rising whoosh at the light that goes up with it, and a moment after the last is gone a low boom from the sky that rolls off (a dull thump indoors); lights going together share one boom. Sound and the climb only: no danger, attention or taking. 0 exactly as before. Read each time."));
+	TAutoConsoleVariable<int32> CvFlash(TEXT("s47.orb.AscentFlash"), 1, TEXT("ORB-FLASH-20261124 (Tom 24 Nov): 1 with the boom of the low lights going up (s47.orb.AscentSound), at the same moment, a short flash high where they vanished, like far sheet lightning: the sky's own lightning flash on the dome and the land (never the stars), about 150 ms and one weaker flicker, at most 0.6 of a storm's strike; indoors only through the windows. Once a boom. 0 no flash. Read each time."));
+	struct FFlashNow { double Start = -1e9, Peak = 0; FVector Dir = FVector(0, 1, 0); } FlashState;
 	constexpr double WhiteRms = .577, BrownRms = .19, WindRms = .059, ThunderPeakRms = .143, Nyquist = 24000.;
 	double Sat(double I) { return FMath::IsFinite(I) ? FMath::Clamp(I, 0., 1.) : 0.; }
 	double Frac(uint32 Seed)
@@ -63,6 +66,8 @@ namespace S47OrbAscentLocal
 		G->bFired = true;
 		const double In = Interior(*G), Level = FS47OrbAscent::BoomLevel(G->Dist);
 		PlayBoom(A, Level, In);
+		// ORB-FLASH-20261124: the flash with the bang, once a boom
+		if (FS47OrbAscent::FlashOn() && G->Interior < 0) FS47OrbAscent::StartFlash(G->Top, G->Ear, G->Dist, In, FPlatformTime::Seconds());
 		UE_LOG(LogS47OrbAscent, Display, TEXT("S47: orb ascent: %d light%s, %.0f m, %s, whoosh %.2f/%.2f (heard %.3f), boom %.2f s after (sub %.2f, roll %.2f, thunder %.2f, x%.2f; heard %.3f, sub %.3f)%s"),
 			G->Lights, G->Lights == 1 ? TEXT("") : TEXT("s"), G->Dist, In > .5 ? TEXT("indoors") : TEXT("outdoors"), FS47OrbAscent::WhooshNoise, FS47OrbAscent::WhooshWind, G->Whoosh,
 			FS47OrbAscent::BoomDelay(G->Dist, G->Seed), FS47OrbAscent::BoomSub, FS47OrbAscent::BoomRumble, FS47OrbAscent::BoomRoll, Level, FS47OrbAscent::HeardRumble(G->Dist, In), FS47OrbAscent::HeardSub(G->Dist, In),
@@ -114,6 +119,34 @@ double FS47OrbAscent::HeardRumble(double Dist, double Interior)
 	return FMath::Max(BrownRms * BoomRumble, ThunderPeakRms * BoomRoll) * BoomLevel(Dist) * FMath::Lerp(1., IndoorRoll, Sat(Interior));
 }
 double FS47OrbAscent::HeardSub(double Dist, double Interior) { return UE_INV_SQRT_2 * BoomSub * BoomLevel(Dist) * FMath::Lerp(1., IndoorSub, S47OrbAscentLocal::Sat(Interior)); }
+bool FS47OrbAscent::FlashOn() { return S47OrbAscentLocal::CvFlash.GetValueOnGameThread() != 0; }
+double FS47OrbAscent::FlashEnvelope(double T)
+{
+	if (!FMath::IsFinite(T) || T < 0 || T >= FlashEnd) return 0;
+	const double Main = T < FlashRise ? T / FlashRise : FMath::Exp(-(T - FlashRise) / FlashFall);
+	const double After = FlashAfter * FMath::Exp(-FMath::Square((T - FlashAfterAt) / FlashAfterWidth));
+	return FMath::Clamp(FMath::Max(Main, After), 0., 1.);
+}
+double FS47OrbAscent::FlashPeak(double Dist)
+{
+	const double D = FMath::IsFinite(Dist) ? FMath::Max(1., Dist) : 1e9;
+	return FlashMax * FMath::Clamp(FMath::Sqrt(300. / D), 1. / 3., 1.);
+}
+double FS47OrbAscent::FlashNow(double PlatformNow, FVector& OutDir)
+{
+	const S47OrbAscentLocal::FFlashNow& F = S47OrbAscentLocal::FlashState;
+	OutDir = F.Dir;
+	return F.Peak * FlashEnvelope(PlatformNow - F.Start);
+}
+void FS47OrbAscent::StartFlash(const FVector& Top, const FVector& Ear, double Dist, double Interior, double PlatformNow)
+{
+	S47OrbAscentLocal::FFlashNow& F = S47OrbAscentLocal::FlashState;
+	// one at a time: a second boom while one still shows waits for nothing, it starts again from its own bang
+	F.Start = PlatformNow; F.Peak = FlashPeak(Dist);
+	const FVector D = Top - Ear; F.Dir = D.IsNearlyZero() ? FVector(0, 1, 0) : D.GetSafeNormal();
+	UE_LOG(LogS47OrbAscent, Display, TEXT("S47: orb flash: at (%.0f %.0f), height %.0f m, distance %.0f m, %s, peak %.2f of a storm's strike, %.0f ms"),
+		Top.X, Top.Z, Top.Y, Dist, Interior > .5 ? TEXT("indoors (the windows only)") : TEXT("outdoors"), F.Peak, FlashEnd * 1000.);
+}
 bool FS47OrbAscent::Joins(double LastVanish, bool bFired, double Vanish) { return !bFired && FMath::IsFinite(Vanish) && FMath::Abs(Vanish - LastVanish) <= JoinSeconds; }
 
 bool FS47OrbAscent::Begin(US47Audio* A, const FVector& From, const FVector& Ear, double Secs, double Pace, double Elapsed, uint32 Seed)
@@ -181,7 +214,7 @@ bool FS47OrbAscent::Begin(US47Audio* A, const FVector& From, const FVector& Ear,
 		return true;
 	}
 	Group = MakeShared<FGroup>();
-	Group->Lights = 1; Group->LastVanish = Vanish; Group->Due = Due; Group->Dist = Dist; Group->Whoosh = Heard; Group->Interior = InteriorOverride; Group->Seed = Seed;
+	Group->Lights = 1; Group->LastVanish = Vanish; Group->Due = Due; Group->Dist = Dist; Group->Whoosh = Heard; Group->Interior = InteriorOverride; Group->Seed = Seed; Group->Top = Top; Group->Ear = Ear;
 	const TWeakObjectPtr<US47Audio> Weak(A); const TSharedPtr<FGroup> G = Group;
 	Ctx->SetTimeout(Due - T, [Weak, G] { S47OrbAscentLocal::Fire(Weak, G); });
 	return true;
@@ -207,6 +240,15 @@ bool FS47OrbAscent::SelfTest(TArray<FString>& Lines)
 	Check(R >= .5 * GeneratorRms && R <= 2 * GeneratorRms && R <= 2 * ThunderRms && RIn >= .3 * GeneratorRms && RIn < R && SIn >= .75 * S && SIn < S && BoomLevel(1400) < BoomLevel(150) && BoomLevel(1e7) >= .35,
 		FString::Printf(TEXT("the boom is felt rather than loud: roll %.3f (%.1fx the generator, %.1fx the night's thunder), sub %.3f; indoors a dull thump, roll %.3f, sub %.3f"), R, R / GeneratorRms, R / ThunderRms, S, RIn, SIn));
 	Check(Joins(10, false, 10.6) && !Joins(10, true, 10.2) && !Joins(10, false, 12.) && JoinSeconds >= .5, TEXT("lights that go up together share one boom; a boom already heard is not joined"));
+	{ // ORB-FLASH-20261124: the flash with the bang, short, capped
+		const double Pk = FlashPeak(150), Far = FlashPeak(1e6);
+		double Above = 0; for (double T = .2; T < FlashEnd; T += .005) if (FlashEnvelope(T) > .5) Above = T;
+		double After = 0; for (double T = .2; T < .3; T += .005) After = FMath::Max(After, FlashEnvelope(T));
+		Check(FlashEnvelope(-.01) == 0 && FlashEnvelope(FlashRise) > .99 && FlashEnvelope(.08) < .4 && FlashEnvelope(.2) < .1 && After > .25 && After < .5 && FlashEnvelope(FlashEnd) == 0 && Above == 0
+			&& Pk <= FlashMax && FlashMax < 1 && Far >= FlashMax / 3 - 1e-9 && Far < Pk,
+			FString::Printf(TEXT("the flash comes with the bang (the same timeout as the boom's sound, %.2f-%.2f s after the yard's light is gone), up in %.0f ms, below half by %.0f ms, one flicker at %.0f ms, gone by %.0f ms; at most %.2f of a storm's strike"),
+				BoomDelay(150, 0) , DesignMax + Travel(150), FlashRise * 1000, FlashRise * 1000 + FlashFall * 693, FlashAfterAt * 1000, FlashEnd * 1000, FlashMax));
+	}
 	FS47OrbAscent Bare; Check(!Bare.Begin(nullptr, FVector::ZeroVector, FVector(5, 0, 0), 1.4, 1., 0, 1) && Bare.Started() == 0, TEXT("without audio nothing is made"));
 	return bOk;
 }

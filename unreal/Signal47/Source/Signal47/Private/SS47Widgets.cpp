@@ -67,6 +67,13 @@
 #include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+#include "HAL/IConsoleManager.h"
+#include "S47PlayLog.h"
+
+// TOAST-PACING-20261124 (FS47MessageQueue::bPacing): read each frame by the HUD
+static TAutoConsoleVariable<int32> CVarToastPacing(TEXT("s47.ui.ToastPacing"), 1,
+	TEXT("On-screen lines: 1 paced (two on screen in all, danger and Dale first, then the NEXT step, results, flavour; results within 1.5 s one block, the same words not again within a minute unless the state changed, readouts one line, a thought only in a quiet moment), 0 the queue exactly as before."),
+	ECVF_Default);
 
 namespace S47Style
 {
@@ -371,6 +378,9 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	NotebooksShut = SS47Notebook::Shut();
 	// MSG-ONE-20261109: while Dale's own voice is on the set, nobody else's caption starts (danger does)
 	Queue.Hold = [](const FS47MessageQueue::FItem& I) { const US47Main* Mn = Main(); return I.Pri > FS47MessageQueue::EPri::Dale && Mn && Mn->FieldRadio.IsValid() && Mn->FieldRadio->DaleSpeaking(); };
+	// TOAST-PACING-20261124: what the paced queue did with a line goes in the play log beside the line itself ("TOAST(merged)", ...)
+	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0;
+	Queue.OnNote = [](const FString& Kind, const FString& Text) { S47PlayLog::Note(Main(), *Kind, Text); };
 	PromptAttr = InArgs._Prompt; AltAttr = InArgs._PromptAlt; ClockAttr = InArgs._Clock;
 	ShowPromptAttr = InArgs._ShowPrompt; ShowAimAttr = InArgs._ShowAim;
 	auto Aim = [this] { return ShowAimAttr.Get(true); };
@@ -526,7 +536,7 @@ void SS47Hud::Objective(const FString& Text)
 	else { ObjectiveHead.Reset(); ObjectiveBody = Text.TrimStartAndEnd(); }
 }
 
-void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, int32 Pri)
+void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, int32 Pri, bool bOnce)
 {
 	// Captions already have their own radio/telephone delivery. Do not turn them
 	// into a second narrator or replace the last environmental description.
@@ -536,6 +546,7 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 	// MSG-ONE-20261109: into the one queue, which shows it when it is its turn (SyncToasts). A CB line holds only while the player
 	// sits at the CB (Freeform), a walkie line only while the set is on them; out of date, it is let go unseen.
 	using FQ = FS47MessageQueue;
+	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0; // TOAST-PACING-20261124
 	const FQ::EPri P = Pri >= 0 && Pri <= int32(FQ::EPri::Hint) ? FQ::EPri(Pri) : FQ::Classify(Text, bool(Clock));
 	const FString Head = FQ::Speaker(Text).ToUpper();
 	TFunction<bool()> Valid;
@@ -543,8 +554,23 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 		Valid = [] { US47Main* Mn = Main(); return !Mn || !Mn->IsFreeform() || FS47FieldRadio::CbAtHand(Mn); };
 	else if (Head.StartsWith(TEXT("WALKIE")))
 		Valid = [] { const US47Main* Mn = Main(); return !Mn || !Mn->FieldRadio.IsValid() || (Mn->FieldRadio->Owned() && !Mn->FieldRadio->LeftOut()); };
-	Queue.Push(Text, Secs, P, MoveTemp(Clock), MoveTemp(Valid));
+	Queue.Push(Text, Secs, P, MoveTemp(Clock), MoveTemp(Valid), bOnce);
 	if (Queue.Step(Now, 0.)) SyncToasts();
+}
+
+void SS47Hud::StepToastPacing(float Dt)
+{
+	// TOAST-PACING-20261124: the cvar, read each frame; every ten minutes of play one line of what the queue did (in both settings,
+	// so that a log of either can be set beside the other)
+	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0;
+	if (!Playing()) return;
+	ToastSummaryPlay += FMath::Max(0.f, Dt);
+	if (ToastSummaryPlay < 600.) return;
+	ToastSummaryPlay = 0;
+	const FString Sum = FString::Printf(TEXT("shown %d, merged %d, suppressed %d, dropped %d, max on screen %d (pacing %d)"),
+		Queue.Shown, Queue.Merged, Queue.Suppressed, Queue.Dropped, Queue.MostOnScreen, Queue.bPacing ? 1 : 0);
+	UE_LOG(LogTemp, Display, TEXT("S47: toasts: %s"), *Sum);
+	S47PlayLog::Note(Main(), TEXT("TOASTS"), Sum);
 }
 
 void SS47Hud::SyncToasts()
@@ -562,11 +588,22 @@ void SS47Hud::SyncToasts()
 		TSharedPtr<FToast> Live;
 		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->Slot == Slot) Live = X;
 		if (Live.IsValid() && (!Shown || Shown->Id != Live->Id)) { Live->Out = 0.f; Live.Reset(); bChanged = true; }
+		// TOAST-PACING-20261124: a block or a readout that took more words keeps its place and shows them
+		if (Live.IsValid() && Shown && Shown->Rev != Live->Rev && !Live->bThought)
+		{
+			FString Who;
+			Live->Text = Shown->Text;
+			Live->Rev = Shown->Rev;
+			S47Game::SplitCaption(Shown->Text, Who, Live->Line);
+			if (!Who.IsEmpty()) Live->Who = Who; // (a plain line keeps the clock it came at)
+			bChanged = true;
+		}
 		if (Shown && !Live.IsValid())
 		{
 			const TSharedRef<FToast> T = MakeShared<FToast>();
 			T->Text = Shown->Text;
 			T->Id = Shown->Id;
+			T->Rev = Shown->Rev;
 			T->bHint = bHint;
 			T->Slot = Slot;
 			T->bCorner = bHint && bCaption;
@@ -807,6 +844,7 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 	Now += Dt;
 	// MSG-ONE-20261109: the queue holds each line to its time (on its own clock when it has one) and says which comes next; a line
 	// waits only while the game is being played. Here they come in and go out.
+	StepToastPacing(Dt);
 	if (Queue.Step(Now, Playing() && !ModalOpen() ? double(Dt) : 0.)) SyncToasts();
 	bool bGone = false;
 	for (const TSharedRef<FToast>& T : Toasts)

@@ -3,6 +3,7 @@
 #include "S47Freeform.h"
 #include "S47Observing.h"
 #include "S47Json.h"
+#include "S47SkySphere.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
@@ -48,6 +49,74 @@ namespace
    A.Receiver.Card==B.Receiver.Card&&A.Receiver.F==B.Receiver.F&&A.Receiver.Az[0]==B.Receiver.Az[0]&&A.Receiver.Az[1]==B.Receiver.Az[1]&&
    A.Receiver.Gain[0]==B.Receiver.Gain[0]&&A.Receiver.Gain[1]==B.Receiver.Gain[1]&&A.Receiver.Bw[0]==B.Receiver.Bw[0]&&A.Receiver.Bw[1]==B.Receiver.Bw[1];
  }
+}
+namespace
+{
+ TAutoConsoleVariable<int32> CVarDayWork(TEXT("s47.jobs.DayWork"),1,
+  TEXT("DAY-WORK-20261124: 1 (default): from day 2 the first two cards open by day, each as soon as its source is up (18 degrees high, in the console's azimuth range, clear of the Sun), from the late morning and the afternoon; the night card keeps its hours. Same cards and pay. 0: every card from 19:00 as before."));
+}
+bool FS47FreeformJobs::DayWork(){return CVarDayWork.GetValueOnAnyThread()!=0;}
+bool FS47FreeformJobs::SourceSky(int32 Source,int32 Day,double DayClock,double& Az,double& El,double& FromSun)
+{
+ Az=El=FromSun=0;
+ for(const S47SkySphere::FKnown& K:S47SkySphere::Known)
+ {
+  if(K.Run!=Source)continue;
+  double Ra=K.RaDeg,Dec=K.DecDeg;S47SkySphere::FromJ2000(Ra,Dec);
+  // Freeform's calendar: Monday 28 April 1986 is day 1 (S47GameStyle::GameDate); JulianDay counts a day past the month's end on
+  const int32 Date=28+FMath::Max(1,Day)-1;
+  const double Lst=S47SkySphere::LstOf(1986,4,Date,DayClock);
+  const FVector2D AzEl=S47SkySphere::RaDecToAzEl(Ra,Dec,Lst);Az=AzEl.X;El=AzEl.Y;
+  // the Sun of date, to a fraction of a degree (the almanac's low-precision rule)
+  const double N=S47SkySphere::JulianDay(1986,4,Date)+(DayClock+S47SkySphere::UtcBehindHours*3600.)/86400.-2451545.;
+  const double G=FMath::DegreesToRadians(357.528+.9856003*N);
+  const double Lam=FMath::DegreesToRadians(280.460+.9856474*N+1.915*FMath::Sin(G)+.020*FMath::Sin(2*G)),Eps=FMath::DegreesToRadians(23.439-.0000004*N);
+  const double SunRa=FMath::RadiansToDegrees(FMath::Atan2(FMath::Cos(Eps)*FMath::Sin(Lam),FMath::Cos(Lam))),SunDec=FMath::RadiansToDegrees(FMath::Asin(FMath::Sin(Eps)*FMath::Sin(Lam)));
+  const double Dot=FVector::DotProduct(S47SkySphere::Dir(Ra,Dec),S47SkySphere::Dir(SunRa,SunDec));
+  FromSun=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot,-1.,1.)));
+  return true;
+ }
+ return false;
+}
+bool FS47FreeformJobs::SourceUp(int32 Source,int32 Day,double DayClock)
+{
+ double Az=0,El=0,Sun=0;
+ return SourceSky(Source,Day,DayClock,Az,El,Sun)&&El>=FS47SkyAcquire::ElMin&&Az>=FS47SkyAcquire::AzMin&&Az<=FS47SkyAcquire::AzMax&&Sun>=SunClear;
+}
+double FS47FreeformJobs::DayWorkUp(int32 Day,int32 Slot,int32 Source,double Latest)
+{
+ const double From=DayTarget(Slot);
+ if(Day<2||From<0||!FMath::IsFinite(Latest))return -1;
+ // REVIEW2-20261124: the sky's answer depends on these four only, so it is worked out once per card and day (EveningUp, OpensAt and
+ // the card texts ask it many times a frame); a small cache of its own per thread, emptied when it grows
+ thread_local TMap<uint64,double> Cache;
+ const int64 L=int64(FMath::RoundToDouble(Latest));
+ const bool bKeyed=Day<(1<<24)&&Slot>=0&&Slot<16&&Source>=0&&Source<16&&L>=0&&L<=int64(MAX_uint32)&&double(L)==Latest; // (whole seconds, as the cards have them)
+ const uint64 Id=(uint64(uint32(Day))<<40)|(uint64(Slot)<<36)|(uint64(Source)<<32)|uint64(uint32(L));
+ if(const double* Was=bKeyed?Cache.Find(Id):nullptr)return *Was;
+ double Up=-1;
+ for(double T=From;T<FMath::Min(Latest,20*3600.);T+=5*60.)if(SourceUp(Source,Day,T)){Up=T;break;}
+ if(bKeyed){if(Cache.Num()>512)Cache.Reset();Cache.Add(Id,Up);}
+ return Up;
+}
+double FS47FreeformJobs::OpensAt(const FCard& C)
+{
+ const double Old=FMath::Max(19*3600.,ShiftClock(C.SuggestedClock)-OpenLead);
+ if(C.Day<2||NightWatch(C)||!DayWork())return Old;
+ const double Day=DayWorkUp(C.Day,C.Slot,C.Source,Old);
+ return Day>=0?Day:Old;
+}
+double FS47FreeformJobs::ShownSuggested(const FCard& C)
+{
+ const double Old=FMath::Max(19*3600.,ShiftClock(C.SuggestedClock)-OpenLead),Up=OpensAt(C);
+ return Up<Old?Up+OpenLead:C.SuggestedClock;
+}
+FString FS47FreeformJobs::Restamp(const FString& Text,double Clock)
+{
+ const int32 At=Text.Find(TEXT("SUGGESTED "),ESearchCase::CaseSensitive);
+ if(At==INDEX_NONE||!FMath::IsFinite(Clock)||Text.Len()<At+15||Text[At+12]!=TEXT(':'))return Text;
+ const int32 Of=int32(FMath::Fmod(FMath::Max(0.,Clock),86400.)/60.);
+ return Text.Left(At+10)+FString::Printf(TEXT("%02d:%02d"),Of/60,Of%60)+Text.Mid(At+15);
 }
 FString FS47FreeformJobs::ControlText(EControl Control)
 {
@@ -105,8 +174,10 @@ FS47FreeformJobs::FCard FS47FreeformJobs::MakeWith(int32 Seed,int32 Day,int32 Sl
  const int32 Spread=bFirst?Rule.FirstSpread:Rule.MinuteSpread;
  const int32 Minute=(bFirst?Rule.FirstMinute:Rule.StartMinute)+Random.RandRange(-Spread/5,Spread/5)*5,OfDay=Minute%(24*60);
  Out.SuggestedClock=OfDay*60.;
- P.Stage=FString::Printf(TEXT("FREEFORM D%02d / JOB %d"),Out.Day,Out.Slot+1);P.Action=TEXT("START RECORDING");
- P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):TEXT(""),OfDay/60,OfDay%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
+ P.Stage=FString::Printf(TEXT("FREEFORM D%02d / JOB %d"),Out.Day,Out.Slot+1);
+ const int32 ShownOf=int32(FMath::Fmod(ShownSuggested(Out),86400.)/60.); // DAY-WORK-20261124: the hour the card shows follows its opening
+ P.Action=TEXT("START RECORDING");
+ P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):TEXT(""),ShownOf/60,ShownOf%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
  if(Out.Slot==2&&S47LoopLedger::On())if(const FString Choice=S47LoopLedger::NightCardLine(Out.Source,Out.Day);!Choice.IsEmpty())P.Card+=TEXT("\n")+Choice; // LOOP-LEDGER-20261120: the choice, said
  P.Note=TEXT("Observation card retains its original settings and source identity. Normal measurements remain valid; an anomaly requires independent control before interpretation.");
  return Out;

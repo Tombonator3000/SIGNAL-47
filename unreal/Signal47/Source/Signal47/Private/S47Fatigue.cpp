@@ -414,6 +414,33 @@ int32 FS47Fatigue::DinerDollarsOf(int32 ChangeCents, int32& OutChangeAfter)
 	return Dollars;
 }
 
+int32 FS47Fatigue::TipOf(int32 Want, int32 ChangeCents, int32 BudgetDollars, int32& OutDollars, int32& OutChangeAfter)
+{
+	const int32 C = FMath::Clamp(ChangeCents, 0, 99), W = FMath::Max(0, Want);
+	OutDollars = 0; OutChangeAfter = C;
+	if (C >= W) { OutChangeAfter = C - W; return W; }
+	if (BudgetDollars >= 1) { OutDollars = 1; OutChangeAfter = C + 100 - W; return W; }
+	OutChangeAfter = 0; return C;
+}
+
+int32 FS47Fatigue::TipNow(int32 Want) const
+{
+	if (!M || !M->IsFreeform() || !M->Freeform || !M->Freeform->RulesLive()) return 0;
+	int32 Dollars = 0, After = 0;
+	return TipOf(Want, Change, M->Freeform->Budget(), Dollars, After);
+}
+
+int32 FS47Fatigue::LeaveTip(int32 Want)
+{
+	if (TipNow(Want) <= 0) return 0;
+	int32 Dollars = 0, After = 0;
+	const int32 Paid = TipOf(Want, Change, M->Freeform->Budget(), Dollars, After);
+	if (Dollars > 0 && !M->Freeform->Spend(Dollars)) return 0;
+	Change = After;
+	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: a tip at the Mesa, %d cents (%d dollar broken, %d cents left)"), Paid, Dollars, Change);
+	return Paid;
+}
+
 void FS47Fatigue::AtDiner(bool bCharge)
 {
 	if (!M || !M->IsFreeform() || !M->Freeform) return;

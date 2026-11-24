@@ -14,8 +14,8 @@ class AS47Web;
 // at his car, and on some afternoons out on patrol in the car (car gone). Lunch at the Mesa Diner about 12, in a booth or at the
 // counter. He drives home about five (the car goes with him) and is at home in the evening, his lamp lit until he goes to bed.
 // On a night the county's round comes by (FS47DeputyRound: the letter said it would), he is out in the car for it. Saturday a
-// half day, Sunday at home. The diner's cook (the spare waitress figure, FS47TripoNpcs' "waitress": the MetaHuman at the counter
-// is not this) works the kitchen 06:00 to 21:00 with a break; the gas station's attendant is the town's night man and is always at
+// half day, Sunday at home. The diner's day key "cook" is Darlene, the Mesa's day waitress (FS47TripoNpcs' "waitress", SISTERS-20261124),
+// on the kitchen side of the counter from six until dusk with breaks; the gas station's attendant is the town's night man and is always at
 // the station (the night window), now and then out at the pumps or for a smoke; the souvenir man keeps the shop's hours
 // (FS47TownUse: 10 to 17), at the counter or on his stoop, and walks home up the east side in the evening.
 //
@@ -111,6 +111,14 @@ namespace S47TownDay
  SIGNAL47_API bool SitNow(const FString& Role, double& OutSit);
  // The spot the running plan has Role at now (empty: none).
  SIGNAL47_API FString SpotNow(const FString& Role);
+ // NPC-TALK-20261124 (s47.npc.TalkOnBody, S47NpcTalk): a talk with Role's body (FS47TripoNpcs' role: "waitress" is the cook) holds its
+ // day: it stops where it is (on its way or at its spot), and unless seated turns to face (FaceX, FaceZ), three-space metres, as it
+ // turns into a walk. bHold false lets it go on with its plan. A hold lets go by itself after HoldTalkMax real seconds. False: no day
+ // runs for it now.
+ SIGNAL47_API bool HoldForTalk(const FString& Role, bool bHold, double FaceX = 0, double FaceZ = 0);
+ constexpr double HoldTalkMax = 180;
+ // Whether Role's body is on its way somewhere now (a path still to walk, or not yet at its plan's spot).
+ SIGNAL47_API bool OnTheWay(const FString& Role);
  SIGNAL47_API FString DevState(US47Main* M);
  // In the running game: every planned standing spot and every path between them against the walk's colliders (diner/road), and
  // inside the rooms against their furniture. Lines: a summary first. Returns how many are in something.
@@ -123,7 +131,7 @@ namespace S47TownDay
  // What Who is doing at Hour that can be noticed ("" if nothing in particular), and the place from the table.
  SIGNAL47_API FString HabitAt(const FString& Who, double Hour, FString* OutPlace = nullptr);
  // NPC-DAY-FOLLOW-20261109 (14 November, Freeform only, never on a Story night). The bodies drawn by others are there only while
- // their own plan has them there: the Mesa's waitress (the MetaHuman, S47Waitress: "diner.night"), Earl in the 1420 studio
+ // their own plan has them there: the Mesa's night waitress Marlene (the same figure as Darlene, at the hatch: "diner.night"), Earl in the 1420 studio
  // (FS47TripoNpcs: "radio.air", midnight to four as the studio's card says; from just before eight with s47.town.EarlNightLine) and the woman on the laundromat bench (FS47Town's
  // woman: "bench", not in a shower or blowing sand). A change is held while the player could see it (the walkers' own rule, Seen),
  // so nobody pops in or out in view. Present: false when the day is not running here (Story, -S47TownDayOff): keep your own rule.
@@ -137,6 +145,15 @@ namespace S47TownDay
  // Who is behind the Mesa's counter now: "waitress" (her shift), "cook" (by day, through the hatch), "" nobody (before the kitchen
  // opens, the cook's break): then the coffee machine is cold (FS47Fatigue::AtDiner, FS47Townsfolk::OpenDiner). Not running: "waitress".
  SIGNAL47_API FString Counter();
+ // SISTERS-20261124 (Tom: the lady in blue has breaks, and "a twin with another name on the night shift"). The same figure (FS47TripoNpcs'
+ // "waitress"): DARLENE by day (the key "cook": the kitchen side of the counter, a smoke mid-morning and mid-afternoon, a meal in the
+ // second booth, home at dusk), MARLENE on the night shift (the key "mesa_waitress", at the hatch). NightSister: Marlene is the one drawn now.
+ SIGNAL47_API bool NightSister();
+ inline const TCHAR* SisterName(bool bNight) { return bNight ? TEXT("Marlene") : TEXT("Darlene"); }
+ // Pure: the night sister is shown only when her plan has her on and the day sister is not drawn (never both).
+ inline bool NightSisterShows(bool bNightPlan, bool bDayDrawn) { return bNightPlan && !bDayDrawn; }
+ // WAITRESS-BLUE-20261124: the hours the kitchen's cook (never seen) pours through the hatch when the waitress is not at her counter.
+ inline bool KitchenOpen(double Hour) { return Hour >= 6. && Hour < 21.; }
  // Eloy Baca has no body and no plan above: where Routine has him at Hour, "baca" (his porch, his door) or "feed" (noon, in town at
  // the Feed & Seed counter: S47TownUse, S47Visitors::OpenBaca).
  SIGNAL47_API FString EloyAt(double Hour);

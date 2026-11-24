@@ -87,6 +87,9 @@ private:
 	void Start();
 	void StartTests();
 	void Use(const FString& Id);
+	// USE-ONCE-20261124: one physical press, one use (S47Keys::FUseGate); a swallowed second use is logged (USE(swallowed))
+	bool UseOnce(const FString& Target);
+	void UseSwallowed(const FString& Target, double Gap);
 	void SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed);
 	void DrawCrts(float DeltaSeconds);
 	void FinishSmokeTest();

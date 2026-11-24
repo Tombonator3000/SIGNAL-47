@@ -29,6 +29,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47StreetLamps.h"
+#include "S47HighwayPower.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
@@ -91,7 +92,18 @@ bool FS47FarmNight::Build()
    break;
   }
  }
- UE_LOG(LogTemp,Display,TEXT("S47: farm lamps use pole mesh %s, head at %.1f m"),*GetNameSafe(PoleMesh),PoleTop);
+ // POLE-FIX-20261124 (s47.look.PoleFix as the roadside line was built with it): both lamps hang on poles of the line, which stand on the
+ // land as it is and are seated again when it changes. The arm goes ArmOverGround over the pole's foot, under the crossarm and over the
+ // neutral; the trafo pole is the line's own (tapped off the highway), not a lone copy at a height set by hand.
+ const S47HighwayPower::FStatus Line=S47HighwayPower::Status(M->Web);
+ const bool bPoleFix=Line.bPoleFix;
+ if(bPoleFix){PoleTop=S47HighwayPower::ArmOverGround;PoleScale=FVector::OneVector;}
+ auto PoleFoot=[&](double X,double Z,FVector& Foot)
+ {
+  if(S47HighwayPower::PoleFootNear(M->Web,X,Z,1.,Foot))return true;
+  Foot=FVector(X,S47RoadTerrain::SurfaceY(X,Z),Z);return false;
+ };
+ UE_LOG(LogTemp,Display,TEXT("S47: farm lamps use pole mesh %s, head at %.1f m%s"),*GetNameSafe(PoleMesh),PoleTop,bPoleFix?TEXT(" over the line pole's foot (pole fix)"):TEXT(""));
  // M6 part 2: on a wooden pole the lamp is the street lamps' own wood-pole arm (bolted to the pole's side) and cobra head, as the
  // highway's and Caliche's are (S47StreetLamps, unreal/ArtSource/StreetLamps). Without the models, the old boxes.
  UStaticMesh* WoodArm=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_WoodArm.SM_StreetLamp_WoodArm"));
@@ -139,12 +151,21 @@ bool FS47FarmNight::Build()
  };
  { // On the pole already standing by the farm's turn-off, reaching over the entrance.
   FLamp L;L.bRoadLocal=true;
-  LampOn(L,TEXT("FarmLamp"),EntryLampRoad(),FVector(15,0,S47RoadTerrain::RanchZ(15)),1100);Lamps.Add(L);
+  FVector Foot=EntryLampRoad();
+  if(bPoleFix){PoleFoot(Foot.X,Foot.Z,Foot);L.bOnPole=true;L.PoleFoot=Foot;}
+  LampOn(L,TEXT("FarmLamp"),Foot,FVector(15,0,S47RoadTerrain::RanchZ(15)),1100);Lamps.Add(L);
  }
  { // Where the service track to the substation leaves the highway: no pole stands on that side, so one of the same kind does.
   FLamp L;
   // STREETLAMPS-20261108: its foot on the ground measured under it (it was set at y -1 by hand): the first thing straight down.
   FVector Foot=TrafoLampWorld();
+  if(bPoleFix)
+  {
+   FVector Road;const bool bLine=PoleFoot(Foot.X-8000,Foot.Z,Road);
+   UE_LOG(LogTemp,Display,TEXT("S47: the trafo lamp's pole (pole fix): %s, its foot on y %.3f (it stood at %.3f by hand: %+.0f cm)"),bLine?TEXT("the roadside line's, wired"):TEXT("its own, on the terrain"),Road.Y,Foot.Y,(Foot.Y-Road.Y)*100);
+   Foot=Road+FVector(8000,0,0);L.bOnPole=true;L.PoleFoot=Road;
+  }
+  else
   {
    FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47TrafoLampFoot),true);
    if(UWorld* World=M->Web->GetWorld())
@@ -185,11 +206,13 @@ bool FS47FarmNight::Build()
    if(M->World)if(IS47DriveArea* Leg=M->World->LegArea(Where))
     if(!Leg->Obstacles.ContainsByPredicate([&](const FS47Obstacle& O){return O.bCircle&&FMath::Abs(O.X-P.X)<.01&&FMath::Abs(O.Z-P.Z)<.01;}))Leg->Obstacles.Add(FS47Obstacle::Circle(P.X,P.Z,.3));
   }
-  if(PoleMesh)
+  if(PoleMesh&&!(bPoleFix&&Line.bTrafoPole))
   {
    auto* C=NewObject<UStaticMeshComponent>(M->Web,TEXT("S47TrafoLampPole"));C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(PoleMesh);
    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetWorldScale3D(PoleScale);C->RegisterComponent();
-   L.Parts.Add(C);L.Offsets.Add(FootRoad);
+   // (pole fix without the line's own: seated as the line's are, 1.5 m in the ground, its crossarm across the way to the highway)
+   if(bPoleFix){C->SetWorldRotation(FRotator(0,90,0));C->SetWorldScale3D(FVector(1,1,S47HighwayPower::Stretch()));}
+   L.Parts.Add(C);L.Offsets.Add(bPoleFix?FootRoad-FVector(0,S47HighwayPower::Bury,0):FootRoad);
   }
   Lamps.Add(L);
  }
@@ -268,6 +291,17 @@ void FS47FarmNight::Step(double Dt)
  if(Scene.Get()!=M->Web){Scene=M->Web;bBuilt=false;Lamps.Reset();LastArea.Empty();Hazes.Reset();}
  if(!Build())return;
  const FString Area=M->Web->Area();
+ // POLE-FIX-20261124: a lamp goes up and down with its pole when the line is seated again on the land (Freeform's relief on or off).
+ bool bMoved=false;
+ for(FLamp& L:Lamps)if(L.bOnPole)
+ {
+  FVector Now;
+  if(!S47HighwayPower::PoleFootNear(M->Web,L.PoleFoot.X,L.PoleFoot.Z,1.,Now))continue;
+  const double Dy=Now.Y-L.PoleFoot.Y;if(FMath::Abs(Dy)<.005)continue;
+  for(FVector& O:L.Offsets)O.Y+=Dy;
+  L.At.Y+=Dy;L.Aim.Y+=Dy;L.PoleFoot=Now;bMoved=true;
+ }
+ if(bMoved&&!LastArea.IsEmpty())Place(LastArea);
  const double Hour=FMath::Fmod(M->Freeform->Clock(),86400.)/3600.;const bool bNight=Hour>=18.75||Hour<6.25;
  const bool bAreaChanged=Area!=LastArea;
  if(bAreaChanged){Place(Area);LastArea=Area;}

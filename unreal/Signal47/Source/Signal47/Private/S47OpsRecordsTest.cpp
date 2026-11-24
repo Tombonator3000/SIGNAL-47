@@ -38,7 +38,7 @@ void FS47FreeformTest::StepOpsRecords(double Dt)
    TEXT("Out toward the line shack, the walkie picked up dry ticks under the hiss, about a second apart, on every channel."),
    TEXT("At %s every antenna on remote turned by itself, all together, to about 212 degrees and 9 up, low on the horizon, and stayed there."),
    TEXT("The county car went by on the highway at %s, slow, roof lights off. It did not stop."),
-   TEXT("At %s a light was on in a window at the trailer past the cook's house, where nobody lives."),
+   TEXT("At %s a light was on in a window at the trailer past the last house, where nobody lives."),
    TEXT("Steps on the roof over the records room. Nobody was up there.")};
   static const TCHAR* const Bench[]={TEXT("Battery pack built at the SARO bench from tested donor parts. Tested on the dummy load."),TEXT("Station round. One drive relay swapped before it failed. Nothing else out of order.")};
   static const TCHAR* const Clocks[]={TEXT("21:12"),TEXT("23:40"),TEXT("01:05"),TEXT("03:47"),TEXT("22:18"),TEXT("02:30"),TEXT("20:55"),TEXT("04:10"),TEXT("00:20")};

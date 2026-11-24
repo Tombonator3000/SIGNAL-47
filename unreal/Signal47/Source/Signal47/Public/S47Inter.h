@@ -83,6 +83,10 @@ public:
 	static bool TruckFootAim(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double& OutDistM, double& OutLocalZ);
 	static bool TruckRearZone(double LocalZ, double HalfL, double RearSign) { return LocalZ * RearSign >= TruckRearShare * HalfL; }
 	static bool DoorLike(const FString& Id, bool bWebDoor);
+	// REVIEW2-20261124: a point on a box (Local: in the box's frame, centimetres, from its centre; Half: its half sizes) within Margin of
+	// the edge of the face it lies on. A use ray that meets a person's talk box there (npc:*) first asks what is behind it (Pick).
+	static bool NearBoxEdge(const FVector& Local, const FVector& Half, double Margin);
+	static constexpr double NpcEdgeCm = 10.;
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:

@@ -72,7 +72,7 @@ public:
 
 	// MSG-ONE-20261109: every line goes through one queue (FS47MessageQueue): one caption at a time at the foot, a plain line beside it
 	// small in the corner. Pri: an FS47MessageQueue::EPri, or -1 to tell it from the words (FS47MessageQueue::Classify).
-	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1);
+	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1, bool bOnce = false); // bOnce: FS47MessageQueue::Push's (REVIEW2-20261124)
 	void ClearToasts();
 	// UI-20261112 (Tom): the location card, typed out bottom left (S47LocationCards). False while one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3);
@@ -106,7 +106,7 @@ private:
 	// beside a caption, small in the corner)
 	// UI-20261112 (Tom): GoSecs: how long it takes to go (a thought longer, as it drifts off); Way: the way a thought drifts as it
 	// goes, degrees (S47Thoughts::DriftAngle), a new one each time (LastWay: the last one given)
-	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
+	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0, Rev = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
 	TArray<TSharedRef<FToast>> Toasts;
 	TSharedPtr<SVerticalBox> ToastBox, CornerBox, ThoughtBox;
 	double LastWay = 200.;
@@ -118,6 +118,9 @@ private:
 	void PaintPlaceCard(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer) const;
 	FS47MessageQueue Queue;
 	void SyncToasts();
+	// TOAST-PACING-20261124: seconds of play since the last "S47: toasts: ..." summary (every ten minutes)
+	double ToastSummaryPlay = 0;
+	void StepToastPacing(float Dt);
 	TUniquePtr<FSlateBrush> WhiteBrush;
 	TAttribute<FText> PromptAttr, AltAttr, ClockAttr;
 	TAttribute<bool> ShowPromptAttr, ShowAimAttr;

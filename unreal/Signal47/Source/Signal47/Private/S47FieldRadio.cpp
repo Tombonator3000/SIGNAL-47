@@ -457,7 +457,7 @@ void FS47FieldRadio::WalkieNoise(double Loud,bool bCall)
    M->Audio->Ctx->SetTimeout(8.,[W]{if(W.IsValid()&&W->Night&&W->Night->IsStill())W->Night->Back(3.);});
   }
  }
- if(!bNoiseThought&&M->UI){bNoiseThought=true;M->UI->Thought(S47WalkieNoise::Thought(),4.f);}
+ if(!bNoiseThought&&M->UI){bNoiseThought=true;M->UI->Thought(S47WalkieNoise::Thought(),4.f,true);} // (once: the queue keeps it until it is shown, REVIEW2-20261124)
  if(bCall&&M->Freeform->Predecessor)M->Freeform->Predecessor->WalkieCarried(FS47FreeformSession::NightOf(M->Freeform->Clock()));
  UE_LOG(LogTemp,Display,TEXT("S47: walkie noise: heard by %s at %.0f m (%s, loudness %.1f, range %.0f m%s), attention +%.1f, night %d"),
   Who==ES47Appearance::Num?TEXT("a visit"):S47AlienVoice::Name(Who),Best,bCall?TEXT("the call"):TEXT("Dale's voice"),Loud,S47WalkieNoise::Range(Loud,bIn),bIn?TEXT(", through walls"):TEXT(""),Points,FS47FreeformSession::NightOf(M->Freeform->Clock()));

@@ -84,6 +84,14 @@ namespace
  constexpr double LabX=26.0,GarageX=31.6,StoreZ=.5;
  struct FGap{double A,B,Y0,Y1;};
  const FGap SouthGaps[]={{21.3,22.4,0,2.15},{33.2,37.6,0,3.0}};            // personnel door, roll-up door
+ // DOORFIT-20261124: the authored leaf from its hinge anchor (Shell/layout.py: along the wall .05..1.05, up .02..2.12, its outer face
+ // 45 mm outside the wall plane), the frame's opening, and what s47.look.DoorFit makes of it: the leaf scaled and moved in its own
+ // frame so it ends 3 mm from both jambs and the head and 8 mm over a 6 mm saddle; a stop on the outside of the frame laps it.
+ TAutoConsoleVariable<int32> CvDoorFit(TEXT("s47.look.DoorFit"),1,TEXT("DOORFIT-20261124: 1 (default) the east wing's personnel and service leaves fill their frames (3 mm at jambs and head, a stop outside, a saddle under). 0: as before (50 mm at the jambs, 30 mm at the head, no stop)."));
+ constexpr double EwLeafA0=.05,EwLeafA1=1.05,EwLeafY0=.02,EwLeafY1=2.12,EwLeafFace=.045,EwFrameW=1.10,EwFrameH=2.15;
+ constexpr double EwFitGap=.003,EwFitSaddle=.006,EwFitUnder=.008,EwStopLip=.018,EwStopDepth=.018,EwStopClear=.002,EwStopCover=.054;
+ constexpr double EwFitSX=(EwFrameW-2*EwFitGap)/(EwLeafA1-EwLeafA0),EwFitDX=EwFitGap-EwLeafA0*EwFitSX;
+ constexpr double EwFitSY=(EwFrameH-EwFitGap-EwFitSaddle-EwFitUnder)/(EwLeafY1-EwLeafY0),EwFitDY=EwFitSaddle+EwFitUnder-EwLeafY0*EwFitSY;
  const FGap NorthGaps[]={{21.4,23.0,1.0,2.25},{23.6,25.2,1.0,2.25},{27.0,28.6,1.0,2.25},{29.2,30.8,1.0,2.25},{33.0,34.6,1.6,2.4},{35.6,37.2,1.6,2.4}};
 }
 
@@ -847,12 +855,17 @@ bool FS47EastWing::Step(float Dt)
     if(UStaticMeshComponent* Mesh=Cast<UStaticMeshComponent>(C)){Mesh->SetCollisionEnabled(Visible?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);Mesh->SetCastShadow(Visible);}
    }
   }
+  const bool bDoorFit=CvDoorFit.GetValueOnGameThread()!=0;
+  // (hidden in game, not by visibility: the area's show and hide above sets every part's visibility)
+  if(DoorFitShown!=int32(bDoorFit)){DoorFitShown=int32(bDoorFit);for(const auto& Fp:DoorFitParts)if(UStaticMeshComponent* Fc=Fp.Get())Fc->SetHiddenInGame(!bDoorFit);}
   for(int32 I=0;I<NativeDoors.Num();++I)if(UStaticMeshComponent* C=NativeDoors[I].Get())
   {
-   const FVector At=I==0?FVector(21.3,0,5.5):I==1?FVector(35.4,3,5.5):FVector(38.6,0,1.2);
+   FVector At=I==0?FVector(21.3,0,5.5):I==1?FVector(35.4,3,5.5):FVector(38.6,0,1.2);
    // The roll-up curtain (I==1) shrinks toward its top pivot as it rolls into the head drum.
-   const FQuat Q=I!=1?S47Three::Euler(0,(I==0?PI/2:-PI/2)*LeafAmount[I==0?0:1],0):FQuat::Identity;
-   const FVector Scale=I==1?FVector(1,FMath::Max(.04,1.-.96*DoorOpen),1):FVector::OneVector;
+   const FQuat Q=I!=1?S47Three::Euler(0,LeafAngle(I==0?0:1,LeafAmount[I==0?0:1]),0):FQuat::Identity;
+   FVector Scale=I==1?FVector(1,FMath::Max(.04,1.-.96*DoorOpen),1):FVector::OneVector;
+   // DOORFIT-20261124: the leaf to its frame, in the leaf's own frame (the hinge line stays the anchor: about it the leaf still turns)
+   if(I!=1&&bDoorFit){Scale=I==0?FVector(EwFitSX,EwFitSY,1):FVector(1,EwFitSY,EwFitSX);At+=Q.RotateVector(I==0?FVector(EwFitDX,EwFitDY,0):FVector(0,EwFitDY,EwFitDX));}
    double Matrix[16];S47Three::Compose(At,Q,Scale,Matrix);C->SetWorldTransform(S47Three::MatToUE(Matrix));
    const bool Blocks=I==1?(!Free||DoorOpen<.9):(!Free||LeafAmount[I==0?0:1]<.85);
    C->SetVisibility(Shown&&(I!=1||DoorOpen<.995));
@@ -870,6 +883,7 @@ bool FS47EastWing::Step(float Dt)
   DoorTest();
  }
  DriveTest();
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47DoorFitShots")))return DoorFitShots(); // DOORFIT-20261124
  // Developer views (-S47EastWingShots): exterior and each room, then exit.
  const bool bFrameShots=FParse::Param(FCommandLine::Get(),TEXT("S47FrameFlickerShots"));
  if((!bFrameShots&&!FParse::Param(FCommandLine::Get(),TEXT("S47EastWingShots")))||!M||!M->Player||!bBuilt||S47Startup::Blocking()||M->Mode!=US47Main::EMode::Play||!M->World||M->World->Area!=TEXT("saro"))return true;
@@ -977,11 +991,135 @@ bool FS47EastWing::Step(float Dt)
  ++ShotStage;return true;
 }
 
+// DOORFIT-20261124, -S47DoorFitShots: SARO's doors shut, each from 2 m inside and 2 m outside at 10:00 (the sky behind a gap shows by
+// day), first with s47.look.DoorFit 1 and then 0: the east wing's personnel and service doors (the ones the switch changes), the
+// visitor entrance, the office door and the restroom door (not changed here: for a look at how they sit). Pictures in
+// <Saved>/DoorFitShots: doorfit-<fit|old>-<door>-<in|out>.png; the game quits after the last. An isolated profile only:
+//   -S47Freeform -S47Relaunched -S47DoorFitShots -UserDir=/tmp/<isolated dir> -unattended
+bool FS47EastWing::DoorFitShots()
+{
+ if(!M||!M->Player||!M->Web||!bBuilt||S47Startup::Blocking()||M->Mode!=US47Main::EMode::Play||!M->World||M->World->Area!=TEXT("saro"))return true;
+ struct FShot{const TCHAR* Name;double X,Z,Tx,Tz;};
+ static const FShot Shots[]={
+  {TEXT("eastwing-personnel-in"),21.85,3.5,21.85,5.5},{TEXT("eastwing-personnel-out"),21.85,7.5,21.85,5.5},
+  {TEXT("eastwing-service-in"),36.6,1.75,38.6,1.75},{TEXT("eastwing-service-out"),40.6,1.75,38.6,1.75},
+  {TEXT("visitor-entrance-in"),-4.27,5.70,-6.27,5.70},{TEXT("visitor-entrance-out"),-8.27,5.70,-6.27,5.70},
+  {TEXT("office-in"),.47,9.2,.47,7.2},{TEXT("office-out"),.47,5.2,.47,7.2},
+  {TEXT("restroom-in"),4.1,5.70,2.15,5.70},{TEXT("restroom-out"),.15,5.70,2.15,5.70}};
+ constexpr int32 Count=int32(UE_ARRAY_COUNT(Shots));
+ IConsoleVariable* Fit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit"));
+ const double Now=FPlatformTime::Seconds();
+ auto Shut=[this]
+ {
+  for(int32 I=0;I<2;++I){LeafOpen[I]=false;LeafAmount[I]=0.;}
+  for(const TCHAR* Id:{TEXT("exit"),TEXT("east"),TEXT("south"),TEXT("lab"),TEXT("records")})M->Web->SetDoorOpen(Id,false,true);
+ };
+ if(ShotStage==0)
+ {
+  FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+  if(!User.StartsWith(TEXT("/tmp/"))||!M->IsFreeform()||!M->Freeform||!Fit||NativeDoors.Num()!=3)
+  {UE_LOG(LogS47EastWing,Error,TEXT("S47: door fit shots require an isolated /tmp profile, Freeform and the wing's native doors"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
+  M->Freeform->TestAdvance(FMath::Fmod(10*3600.-FMath::Fmod(M->Freeform->Clock(),86400.)+86400.,86400.));
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: door fit shot dir: %s"),*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("DoorFitShots")));
+  ShotAt=Now+6;ShotStage=1;return true;
+ }
+ if(Now<ShotAt)return true;
+ const int32 Index=(ShotStage-1)/2;
+ if(Index>=Count*2)
+ {
+  Fit->Set(1,ECVF_SetByCode);
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: door fit shots done, %d pictures"),Count*2);FPlatformMisc::RequestExit(false);return false;
+ }
+ const bool bOld=Index>=Count;const FShot& V=Shots[Index%Count];
+ Fit->Set(bOld?0:1,ECVF_SetByCode);Shut();
+ const double Dx=V.Tx-V.X,Dz=V.Tz-V.Z;
+ M->Player->Place(V.X,V.Z,FMath::Atan2(-Dx,-Dz));M->Player->bHeadMotion=false;
+ M->Player->Pitch=FMath::Clamp(FMath::Atan2(1.15-(M->Player->FloorY+M->Player->Eye),FMath::Sqrt(Dx*Dx+Dz*Dz)),-1.2,1.2);
+ if((ShotStage-1)%2==0){if(M->UI)M->UI->Close(true);ShotAt=Now+1.8;}
+ else
+ {
+  if(M->UI)M->UI->ClearToasts();
+  const FString Dir=FPaths::ProjectSavedDir()/TEXT("DoorFitShots");IFileManager::Get().MakeDirectory(*Dir,true);
+  const FString Name=FString::Printf(TEXT("doorfit-%s-%s"),bOld?TEXT("old"):TEXT("fit"),V.Name);
+  FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);ShotAt=Now+1.2;
+  const FDoorFit F=DoorFit(!bOld);
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: door fit shot %s from (%.2f %.2f) floor %.2f; east wing leaf %.0f x %.0f mm, hinge %.1f latch %.1f head %.1f mm, stop %d"),*Name,V.X,V.Z,M->Player->FloorY,
+   F.LeafW*1000,F.LeafH*1000,F.Hinge*1000,F.Latch*1000,F.Head*1000,int32(F.bStop));
+ }
+ ++ShotStage;return true;
+}
+
+FS47EastWing::FDoorFit FS47EastWing::DoorFit(bool bOn)
+{
+ FDoorFit F;const double SX=bOn?EwFitSX:1.,DX=bOn?EwFitDX:0.,SY=bOn?EwFitSY:1.,DY=bOn?EwFitDY:0.;
+ const double A0=EwLeafA0*SX+DX,A1=EwLeafA1*SX+DX,Y0=EwLeafY0*SY+DY,Y1=EwLeafY1*SY+DY;
+ F.RebateW=EwFrameW;F.RebateH=EwFrameH;F.LeafW=A1-A0;F.LeafH=Y1-Y0;F.Hinge=A0;F.Latch=EwFrameW-A1;F.Head=EwFrameH-Y1;
+ F.Bottom=Y0-(bOn?EwFitSaddle:0.);F.bStop=bOn;F.StopLap=bOn?EwStopLip-EwFitGap:0.;F.ClosedAngle=FMath::Max(FMath::Abs(LeafAngle(0,0.)),FMath::Abs(LeafAngle(1,0.)));
+ return F;
+}
+bool FS47EastWing::DoorFitGood(const FDoorFit& F)
+{
+ auto Gap=[](double G){return G>=.002-1e-9&&G<=.005+1e-9;};
+ return Gap(F.Hinge)&&Gap(F.Latch)&&Gap(F.Head)&&F.Bottom>=.006-1e-9&&F.Bottom<=.010+1e-9&&F.bStop&&F.StopLap>=.010&&F.ClosedAngle==0.
+  &&F.LeafW<F.RebateW&&F.LeafH<F.RebateH;
+}
+double FS47EastWing::LeafAngle(int32 Leaf,double Amount){return (Leaf==0?PI/2:-PI/2)*Amount;}
+
+// DOORFIT-20261124: what the frames lacked: a stop on the outside of each frame (the leaves open into the wing, so they shut against
+// it), as a flat plate over the frame's face that reaches 18 mm into the opening and laps the leaf by 15 mm, in the frame's own paint;
+// and a 6 mm saddle under each leaf. No collision (the use ray and the walking rectangles are as they were); shown by the switch.
+void FS47EastWing::BuildDoorFit(UStaticMesh* Trim,UStaticMesh* Door)
+{
+ static UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ AS47Web* W=M?M->Web:nullptr;if(!Cube||!W||!Trim||!Door)return;
+ auto Slot=[](UStaticMesh* Mesh,const TCHAR* Name)->UMaterialInterface*
+ {for(int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)if(Mesh->GetStaticMaterials()[I].MaterialSlotName==Name)return Mesh->GetMaterial(I);return nullptr;};
+ UMaterialInterface* Paint=Slot(Trim,TEXT("EW_Shell_GreenTrim"));if(!Paint)Paint=Slot(Door,TEXT("EW_Shell_GreenSteel"));
+ UMaterialInterface* Metal=Slot(Door,TEXT("EW_Shell_Galvanized"));if(!Metal)Metal=Paint;
+ if(!Paint){UE_LOG(LogS47EastWing,Warning,TEXT("S47: east wing door fit: the frame's paint not found, no stops made"));return;}
+ auto Box=[&](const TCHAR* Name,const FVector& Min,const FVector& Max,UMaterialInterface* Mat)
+ {
+  const FVector C=(Min+Max)*.5,S=(Max-Min).GetAbs();
+  UStaticMeshComponent* Comp=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("EastWingDoorFit_%s"),Name));
+  Comp->SetStaticMesh(Cube);Comp->SetMaterial(0,Mat);Comp->SetMobility(EComponentMobility::Movable);Comp->SetCastShadow(true);
+  Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);Comp->SetGenerateOverlapEvents(false);
+  Comp->SetupAttachment(W->GetRootComponent());Comp->RegisterComponent();
+  Comp->SetWorldTransform(FTransform(FQuat::Identity,S47Three::ToUE(C),FVector(S.X,S.Z,S.Y))); // engine cube is 1 m
+  Comp->SetHiddenInGame(true);Parts.Add(Comp);DoorFitParts.Add(Comp);
+ };
+ // Along the wall A..B, out from the wall plane O0..O1 (outside positive), up Y0..Y1; the personnel door in the south wall, the service door in the east.
+ for(int32 I=0;I<2;++I)
+ {
+  const double A=I==0?SouthGaps[0].A:1.2,B=A+EwFrameW,Plane=I==0?Z1:X1;
+  auto Put=[&](const TCHAR* Part,double S0,double S1,double Y0,double Y1,double O0,double O1,UMaterialInterface* Mat)
+  {
+   const FString Name=FString::Printf(TEXT("%s_%s"),I==0?TEXT("Personnel"):TEXT("Service"),Part);
+   if(I==0)Box(*Name,FVector(S0,Y0,Plane+O0),FVector(S1,Y1,Plane+O1),Mat);else Box(*Name,FVector(Plane+O0,Y0,S0),FVector(Plane+O1,Y1,S1),Mat);
+  };
+  const double Near=EwLeafFace+EwStopClear,Far=Near+EwStopDepth;
+  Put(TEXT("StopHinge"),A-EwStopCover,A+EwStopLip,0,EwFrameH-EwStopLip,Near,Far,Paint);
+  Put(TEXT("StopLatch"),B-EwStopLip,B+EwStopCover,0,EwFrameH-EwStopLip,Near,Far,Paint);
+  Put(TEXT("StopHead"),A-EwStopCover,B+EwStopCover,EwFrameH-EwStopLip,EwFrameH+EwStopCover,Near,Far,Paint);
+  Put(TEXT("Saddle"),A,B,0,EwFitSaddle,-.010,EwLeafFace+.012,Metal);
+ }
+ UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing door fit: %d parts (a stop of three pieces and a saddle at the personnel and the service door); s47.look.DoorFit shows them"),DoorFitParts.Num());
+}
+
 bool FS47EastWing::SelfTest(TArray<FString>& Lines)
 {
  bool Good=true;double Area=0;for(int32 I=0;I<4;++I){const FBox2D R=Room(I);Good&=R.bIsValid&&R.GetArea()>15;Area+=R.GetArea();}
  Good&=Area>150&&Area<200&&Room(3).GetSize().X>6.5&&Room(3).GetSize().Y>10;
  Lines.Add(FString::Printf(TEXT("%s / East wing: four rooms on the exported footprint, garage wide and deep enough for the Jeep"),Good?TEXT("PASS"):TEXT("FAIL")));
+ // DOORFIT-20261124: the personnel and service leaves in their frames (s47.look.DoorFit 1), and what Tom saw (0) is told apart
+ {
+  const FDoorFit F=DoorFit(true),Was=DoorFit(false);
+  const bool Ok=DoorFitGood(F)&&!DoorFitGood(Was)&&FMath::IsNearlyEqual(Was.Hinge,.05,1e-6)&&FMath::IsNearlyEqual(Was.Latch,.05,1e-6)&&FMath::IsNearlyEqual(Was.Head,.03,1e-6)
+   &&FMath::IsNearlyEqual(F.RebateW,SouthGaps[0].B-SouthGaps[0].A,1e-9)&&FMath::IsNearlyEqual(F.RebateH,SouthGaps[0].Y1,1e-9)
+   &&FMath::Abs(FMath::Abs(LeafAngle(0,1.))-PI/2)<1e-9&&FMath::Abs(FMath::Abs(LeafAngle(1,1.))-PI/2)<1e-9&&LeafAngle(0,1.)*LeafAngle(1,1.)<0;
+  Good&=Ok;
+  Lines.Add(FString::Printf(TEXT("%s / East wing door fit: leaf %.0f x %.0f mm in a %.0f x %.0f mm frame, %.1f mm at the hinge, %.1f at the latch, %.1f at the head, %.1f over the saddle, a stop lapping %.0f mm, shut at 0 (before: %.0f x %.0f mm, %.0f / %.0f / %.0f mm, no stop)"),
+   Ok?TEXT("PASS"):TEXT("FAIL"),F.LeafW*1000,F.LeafH*1000,F.RebateW*1000,F.RebateH*1000,F.Hinge*1000,F.Latch*1000,F.Head*1000,F.Bottom*1000,F.StopLap*1000,Was.LeafW*1000,Was.LeafH*1000,Was.Hinge*1000,Was.Latch*1000,Was.Head*1000));
+ }
  // Tom d98: the wing's two light switches glow in the dark as SARO's do (FS47RoomLights: amber, EmissivePower 4, lights off and current on)
  {
   const bool Ok=SwitchGlows(true,true,false,false)&&!SwitchGlows(true,true,false,true)&&!SwitchGlows(true,true,true,false)&&!SwitchGlows(false,true,false,false)&&!SwitchGlows(true,false,false,false)
@@ -1213,6 +1351,7 @@ bool FS47EastWing::BuildDetailed()
   C->SetupAttachment(W->GetRootComponent());C->RegisterComponent();C->SetWorldTransform(FTransform::Identity);Parts.Add(C);
   if(I>=5)NativeDoors.Add(C);
  }
+ BuildDoorFit(Meshes[2],Meshes[5]);
  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing authored shell mounted: eight meshes, three LODs, retained sign art, native mode-controlled doors"));
  return true;
 }

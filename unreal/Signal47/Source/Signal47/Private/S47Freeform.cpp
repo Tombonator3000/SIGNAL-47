@@ -413,6 +413,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
     P.F=SafeNum(C,TEXT("f"),P.F);P.FTol=SafeNum(C,TEXT("ftol"),P.FTol);
     P.Gain[0]=SafeNum(C,TEXT("g0"),P.Gain[0]);P.Gain[1]=SafeNum(C,TEXT("g1"),P.Gain[1]);P.Bw[0]=SafeNum(C,TEXT("bw0"),P.Bw[0]);P.Bw[1]=SafeNum(C,TEXT("bw1"),P.Bw[1]);P.Az[0]=SafeNum(C,TEXT("az0"),P.Az[0]);P.Az[1]=SafeNum(C,TEXT("az1"),P.Az[1]);P.Card=S47J::Str(C,TEXT("text"),P.Card);P.Card.ReplaceInline(TEXT(" / FLEXIBLE ORDER, NO EXPIRY"),TEXT(" / FULL PAY FOR TWO DAYS"));
     Card.El=SafeNum(C,TEXT("el"),Card.El);Card.Seconds=SafeNum(C,TEXT("seconds"),Card.Seconds);Card.SuggestedClock=SafeNum(C,TEXT("suggested"),Card.SuggestedClock);
+    P.Card=FS47FreeformJobs::Restamp(P.Card,J.CaseTest<0?FS47FreeformJobs::ShownSuggested(Card):Card.SuggestedClock); // DAY-WORK-20261124: a saved card shows the hour it opens by (a case test its own)
     if(FS47FreeformJobs::Valid(Card)){J.Card=Card;J.bGenerated=true;}
    }
    if(!J.Id.IsEmpty()&&!Work.ContainsByPredicate([&](const FJob& X){return X.Id==J.Id;}))Work.Add(J);
@@ -1547,6 +1548,22 @@ void FS47FreeformSession::PointBeamControl()
  FJob* J=Job();if(!J)return;J->BeamSettle=J->BeamSample=0;
  if(M&&M->Web)M->Web->PointDishes(TargetAz()+BeamOffsets[J->BeamPoint],TargetEl(),2.2);
 }
+// TURN-ENVELOPE-20261124 (s47.array.SlewTime): POINT ARRAY's move at a believable pace, each dish at its own speed for its own
+// move so that they arrive together (S47ArrayWork::BelievableSlew: the angle at 2 deg/s, never quicker than Base, lengthened to at most 8 s);
+// off: every dish at Base as before. The encoders (PointReady) and Settle wait for the real arrival either way.
+static void S47PointArrayAtPace(AS47Web* W,double Az,double El,double Base)
+{
+ if(!W)return;
+ if(!S47ArrayWork::SlewTime()){W->PointDishes(Az,El,Base);return;}
+ const double ToEl=FMath::Clamp(El,-5.,90.);double Most=0,Old=0,Wide=0;
+ for(int32 I=0;I<W->DishCount();++I)
+ {
+  const double DAz=Az-W->DishAz(I),DEl=ToEl-W->DishEl(I); // (the drives step the plain difference, AS47Web::Tick)
+  const double Slew=S47ArrayWork::BelievableSlew(DAz,DEl,Base);
+  if(W->PointDish(I,Az,El,Slew)){Most=FMath::Max(Most,S47ArrayWork::SlewSeconds(DAz,DEl,Slew));Old=FMath::Max(Old,S47ArrayWork::SlewSeconds(DAz,DEl,Base));Wide=FMath::Max(Wide,FMath::Max(FMath::Abs(DAz),FMath::Abs(DEl)));}
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: array slew: to az %.1f el %.1f, the widest move %.1f deg in %.1f s (the old drives at %.0f deg/s: %.1f s; s47.array.SlewTime 1)"),Az,ToEl,Wide,Most,Base,Old);
+}
 void FS47FreeformSession::ReleaseForNewJob()
 {
  // D48-20261110 (Tom: many array tests in a row with only RECORDS and POINT ARRAY): a job is its own pointing and its own tuning. When the
@@ -1559,7 +1576,7 @@ void FS47FreeformSession::ReleaseForNewJob()
  auto& R=M->Story->Rx;const auto P=EffectiveProfile(*J);
  const bool bTuned=R.Pass(P);
  if(!(Count>0&&bThere)&&!bTuned)return;
- if(Count>0&&bThere)M->Web->PointDishes(0,90,9);
+ if(Count>0&&bThere)S47PointArrayAtPace(M->Web.Get(),0,90,9); // TURN-ENVELOPE-20261124
  if(bTuned)
  {
   R.Frequency=P.F+(P.F+.4<=S47Signal::FMax?.4:-.4);
@@ -1598,7 +1615,8 @@ bool FS47FreeformSession::PointSelected()
  FieldFocus=-1;bGuideFocus=false;
  J->Stage=EJobStage::Pointed;Settle=0;bCrossRunning=false;ArrayJob=J->Id; // D48-20261110: this job now holds the array
  M->Story->Rx.Azimuth=TargetAz(); // The physical pointing command is the receiver bearing too.
- M->Web->PointDishes(TargetAz(),TargetEl(),9);CommandFeedback();Changed(SkyAcquired()?TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then tune and start recording at RECEIVER (centre PC)."):FindOnReceiver()?TEXT("TRACKING (right PC): Command sent. The array turns to the card's field. At RECEIVER (centre PC), find the source on the ACQUIRE sky chart, then tune and record."):TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then at RECEIVER (centre PC) find the source on the ACQUIRE sky chart, then tune and record."));return true; // RX-ACQUIRE-SKY-20261113, FIND-ONCE-20261124
+ // TURN-ENVELOPE-20261124: at a believable pace (S47PointArrayAtPace)
+ S47PointArrayAtPace(M->Web.Get(),TargetAz(),TargetEl(),9);CommandFeedback();Changed(SkyAcquired()?TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then tune and start recording at RECEIVER (centre PC)."):FindOnReceiver()?TEXT("TRACKING (right PC): Command sent. The array turns to the card's field. At RECEIVER (centre PC), find the source on the ACQUIRE sky chart, then tune and record."):TEXT("TRACKING (right PC): Command sent. Wait for encoder agreement, then at RECEIVER (centre PC) find the source on the ACQUIRE sky chart, then tune and record."));return true; // RX-ACQUIRE-SKY-20261113, FIND-ONCE-20261124
 }
 bool FS47FreeformSession::ReceiverReady() const
 {
@@ -3105,7 +3123,7 @@ void FS47FreeformSession::OpenOperations()
    NowRows.Add(T::Small(FString::Printf(TEXT("STATION GOAL / %s AT %s (+%d ANTENNAS)"),GoalBranch->Title,GoalBranch->Junction,GoalBranch->Dishes.Num())));
    if(GoalBranch->Gives&&*GoalBranch->Gives)NowRows.Add(T::Small(TEXT("GIVES ")+FString(GoalBranch->Gives).ToUpper()+TEXT("."))); // LOOP-R4A-20261117
    for(const auto& Need:GoalBranch->Needs){const int32 Have=Field->PartsOwned(Need.Item);NowRows.Add(T::Value(SupplyPartName(Need.Item),FString::Printf(TEXT("NEED %d / HAVE %d"),Need.Count,Have),Have<Need.Count));} // PARTS-AT-HAND-20261124: the parcel too
-   NowRows.Add(T::Small(FString(GoalBranch->Id)==TEXT("centre")?FString(TEXT("The splice is made up at CALIBRATION / REPAIR from two good antenna leads and foil.")):S47PartsAtHand::On()?FString(TEXT("A parcel with you or in the truck counts. ")+Field->PartsSource(FString(GoalBranch->Needs[0].Item),FString())):FString(TEXT("The CALICHE STORE sells the parts. Unpack the parcel at GARAGE RECEIVING."))));
+   NowRows.Add(T::Small(FString(GoalBranch->Id)==TEXT("centre")?FString(TEXT("The splice is made up at CALIBRATION / REPAIR from two good antenna leads and foil.")):S47PartsAtHand::On()?FString(TEXT("A parcel with you or in the truck counts. ")+(GoalBranch->Needs.Num()>0?Field->PartsSource(FString(GoalBranch->Needs[0].Item),FString()):FString())) /* REVIEW2-20261124: a branch with no parts */:FString(TEXT("The CALICHE STORE sells the parts. Unpack the parcel at GARAGE RECEIVING."))));
   }
   if(Field&&(Field->HasArrayFault()||ServiceGuide==1))
   {
@@ -4274,7 +4292,7 @@ void FS47FreeformSession::OpenArchive(bool bBinderOffGlass)
   const FString Conclusion=!J.bAnomaly?TEXT("ROUTINE RESULT"):!J.bAudioReviewed?TEXT("COMPARISON PENDING"):J.Phenomenon==TEXT("wrong_source")?TEXT("OFF-SOURCE RESPONSE"):J.Phenomenon==TEXT("time_disagreement")?TEXT("CLOCK DISAGREEMENT"):J.Phenomenon==TEXT("duplicate_print")?TEXT("DUPLICATE ORIGINAL"):TEXT("SOURCE UNRESOLVED");
   FEntry E;E.Key=J.Id;E.Title=FString::Printf(TEXT("%s / ORIGINAL %s-original"),*J.Id,*J.Id);E.Tag=Conclusion+TEXT(" / ")+StageText(J.Stage);
   E.Detail=FString::Printf(TEXT("%s%s\n%s / %s"),*Control,*Mark,*Conclusion,*StageText(J.Stage));
-  E.Day=J.Day;E.Time=J.bGenerated&&J.Card.SuggestedClock>=0?FS47FreeformCases::Clock(J.Card.SuggestedClock):FString();
+  E.Day=J.Day;E.Time=J.bGenerated&&J.Card.SuggestedClock>=0?FS47FreeformCases::Clock(J.CaseTest<0?FS47FreeformJobs::ShownSuggested(J.Card):J.Card.SuggestedClock):FString(); // DAY-WORK-20261124
   E.Place=RunList.IsValidIndex(J.Source)?FString(RunList[J.Source].Source):FString();E.State=StageText(J.Stage);
   E.Head=TEXT("RETAINED ORIGINAL / ")+E.Title;
   E.Facts={DayLine(J.Day,E.Time),TEXT("SOURCE / ")+(E.Place.IsEmpty()?FString(TEXT("NOT RECORDED")):E.Place),TEXT("RESULT / ")+Conclusion,TEXT("STAGE / ")+StageText(J.Stage),
@@ -5544,7 +5562,8 @@ bool FS47FreeformSession::WindowShut(const FJob& J)const
 FString FS47FreeformSession::GateWord(const FJob& J)const
 {
  if(!EveningGated(J))return FString();
- return WindowShut(J)?FString(NightWatch(J)?TEXT("CLOSED / NEXT NIGHT"):TEXT("CLOSED / NEXT EVENING")):TEXT("OPENS ")+FS47FreeformCases::Clock(EveningUp(J));
+ // DAY-WORK-20261124: a card that opens by day (s47.jobs.DayWork) is the day's, not the evening's
+ return WindowShut(J)?FString(NightWatch(J)?TEXT("CLOSED / NEXT NIGHT"):EveningUp(J)<18*3600.?TEXT("CLOSED / NEXT DAY"):TEXT("CLOSED / NEXT EVENING")):TEXT("OPENS ")+FS47FreeformCases::Clock(EveningUp(J));
 }
 FString FS47FreeformSession::WorkNow()const
 {
@@ -5619,7 +5638,7 @@ FString FS47FreeformSession::EveningLine(const FJob& J)const
    *FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)),bTwoIn?TEXT("TONIGHT'S TWO CARDS ARE IN. "):TEXT(""),
    *Own,*FS47FreeformCases::Clock(EveningUp(J)));
  }
- return FString::Printf(TEXT("EVENING OBSERVATION / %s IN VIEW FROM %s. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA. AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."),*FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)));
+ return FString::Printf(TEXT("%s / %s IN VIEW FROM %s. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA. AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."),EveningUp(J)<18*3600.?TEXT("DAY OBSERVATION"):TEXT("EVENING OBSERVATION"),*FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)));
 }
 bool FS47FreeformSession::RestSuggestedAt(double AtClock,int32 ShiftDay,bool bLive,bool bWorn)
 {
@@ -5640,7 +5659,7 @@ bool FS47FreeformSession::NightWatchOpen(double& UpHours,double& SuggestedHours)
  UpHours=SuggestedHours=0;
  if(!RulesLive()||DayNumber<2)return false;
  for(const FJob& J:Work)if(J.Day==DayNumber&&NightWatch(J)&&J.Stage<EJobStage::Registered&&!J.bDuplicateRejected)
- {UpHours=EveningUp(J)/3600.;SuggestedHours=FS47FreeformJobs::ShiftClock(J.Card.SuggestedClock)/3600.;return true;}
+ {UpHours=EveningUp(J)/3600.;SuggestedHours=FS47FreeformJobs::ShiftClock(FS47FreeformJobs::ShownSuggested(J.Card))/3600.;return true;}
  return false;
 }
 bool FS47FreeformSession::SlipToFollow()const
@@ -6131,7 +6150,7 @@ bool FS47FreeformSession::PlanCaseTest(int32 Line,int32 Test)
  FJob J;J.Id=FString::Printf(TEXT("FF-D%04d-CT%d-%d"),DayNumber,Test+1,Work.Num());J.Day=DayNumber;J.Slot=1;J.Source=1; // Tom 13 Nov: no case number in the job id shown at DAILY WORK; the job keeps CaseLine
  J.Card=FS47FreeformJobs::Make(JobSeed,DayNumber,1,1);J.bGenerated=true;J.CaseLine=Line;J.CaseTest=Test;
  const auto& T=FS47FreeformCases::Def(Line).Tests[Test];
- J.Card.Receiver.Card=TEXT("CASE TEST / ")+FString(T.Name).ToUpper()+TEXT("\n")+T.Instruction+TEXT("\n\n")+J.Card.Receiver.Card;
+ J.Card.Receiver.Card=TEXT("CASE TEST / ")+FString(T.Name).ToUpper()+TEXT("\n")+T.Instruction+TEXT("\n\n")+FS47FreeformJobs::Restamp(J.Card.Receiver.Card,J.Card.SuggestedClock); // DAY-WORK-20261124: a case test keeps its own hour
  if(!Cases.Plan(Line,Test,J.Id))return false;
  FieldFocus=-1;bGuideFocus=false;
  Work.Add(J);
@@ -8334,12 +8353,54 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Odd.Stop();
  }
  {
+  // DAY-WORK-20261124 (s47.jobs.DayWork): from day 2 the first two cards open by day, each when its source is up and clear of the Sun,
+  // the night watch as before; same cards (the cards' own figures and pay are untouched: only the hour each opens)
+  FSwitchScope DayHours(TEXT("s47.jobs.DayWork"),1);
+  FS47FreeformSession DayRun(nullptr);DayRun.Begin(nullptr);DayRun.TestAdvance(86400);
+  TArray<const FJob*> D2;for(const FJob& J:DayRun.Work)if(J.Day==2)D2.Add(&J);
+  bool bDay=D2.Num()==3;
+  if(bDay)
+  {
+   const double Up0=EveningUp(*D2[0]),Up1=EveningUp(*D2[1]),Up2=EveningUp(*D2[2]);
+   bDay=Up0>=FS47FreeformJobs::DayTarget(0)&&Up0<EveningOpens&&Up1>=FS47FreeformJobs::DayTarget(1)&&Up1<EveningOpens&&NightWatch(*D2[2])&&Up2>=25*3600.&&Up2<=25*3600.+45*60.
+    &&FS47FreeformJobs::SourceUp(D2[0]->Source,2,Up0)&&FS47FreeformJobs::SourceUp(D2[1]->Source,2,Up1)&&!FS47FreeformJobs::SourceUp(D2[0]->Source,2,Up0-5*60.)
+    &&EveningShut(*D2[0])==EveningCloses&&D2[0]->Card.SuggestedClock>=18*3600.&&FS47FreeformJobs::Valid(D2[0]->Card)
+    // the card shows SUGGESTED half an hour after it opens, the same on the card, after a Continue and in the binder's hour; the night watch's own
+    &&FS47FreeformJobs::ShownSuggested(D2[0]->Card)==Up0+FS47FreeformJobs::OpenLead&&D2[0]->Card.Receiver.Card.Contains(TEXT("SUGGESTED ")+FS47FreeformCases::Clock(Up0+FS47FreeformJobs::OpenLead))
+    &&FS47FreeformJobs::ShownSuggested(D2[2]->Card)==D2[2]->Card.SuggestedClock
+    &&FS47FreeformJobs::Restamp(TEXT("X\nSUGGESTED 19:00 / FULL PAY"),16.5*3600.)==TEXT("X\nSUGGESTED 16:30 / FULL PAY")&&FS47FreeformJobs::Restamp(TEXT("NO HOUR"),3600.)==TEXT("NO HOUR");
+   {
+    FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(DayRun.Save())));
+    const FJob* Again=Back.Work.FindByPredicate([&](const FJob& X){return X.Id==D2[0]->Id;});
+    bDay&=Again&&Again->Card.Receiver.Card==D2[0]->Card.Receiver.Card;
+    {FSwitchScope Off(TEXT("s47.jobs.DayWork"),0);FS47FreeformSession DwOld(nullptr);DwOld.Begin(S47J::Read(S47J::Write(DayRun.Save())));
+     const FJob* Was=DwOld.Work.FindByPredicate([&](const FJob& X){return X.Id==D2[0]->Id;});
+     bDay&=Was&&Was->Card.Receiver.Card.Contains(TEXT("SUGGESTED ")+FS47FreeformCases::Clock(D2[0]->Card.SuggestedClock))&&EveningUp(*Was)>=EveningOpens;DwOld.Stop();}
+    Back.Stop();
+   }
+   DayRun.TestAdvance(FMath::Max(0.,86400.+Up1+60.-DayRun.Clock()));
+   bDay&=!DayRun.EveningGated(*D2[1])&&DayRun.EveningGated(*D2[2])&&DayRun.GateWord(*D2[2]).StartsWith(TEXT("OPENS 01:"));
+  }
+  // over the month every day's early cards open by day and never with the source within ten degrees of the Sun; a run with no
+  // catalogue place (the hydrogen strip) and the night card keep the old hour
+  bool bMonth=true;double DwAz=0,DwEl=0,DwSun=0;
+  for(int32 Day=2;Day<=31;++Day)for(int32 Slot=0;Slot<2;++Slot)
+  {
+   const double Up=FS47FreeformJobs::DayWorkUp(Day,Slot,Slot,EveningOpens);
+   bMonth&=Up>=FS47FreeformJobs::DayTarget(Slot)&&Up<EveningOpens&&FS47FreeformJobs::SourceSky(Slot,Day,Up,DwAz,DwEl,DwSun)&&DwEl>=FS47SkyAcquire::ElMin&&DwSun>=FS47FreeformJobs::SunClear;
+  }
+  bMonth&=FS47FreeformJobs::DayWorkUp(5,2,3,26*3600.)<0&&FS47FreeformJobs::DayWorkUp(5,0,2,EveningOpens)<0&&FS47FreeformJobs::DayWorkUp(1,0,0,EveningOpens)<0;
+  Check(bDay&&bMonth,TEXT("DAY-WORK: from day two the first two cards open by day when their source is up (18 degrees, clear of the Sun), before 19:00, the night watch after midnight as before; same cards"));
+  DayRun.Stop();
+ }
+ {
   // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): tight marks are close round the ticks; a loose pair still covers them but is not tight.
   Check(MarksTight(9.,13.)&&MarksTight(9.3,12.6)&&MarksTight(8.9,13.2)&&!MarksTight(8.,13.5)&&!MarksTight(9.5,13.)&&!MarksTight(-1,-1)&&MarkCoversTicks(8.,13.5),
    TEXT("LOOP-CAREFUL-PAYS: marks are tight with at most a second to spare round the extra ticks; looser marks still pass RETAIN"));
  }
  {
   // The evening's cards, from the planner's own rules, for every source and slot.
+  FSwitchScope OldHours(TEXT("s47.jobs.DayWork"),0); // DAY-WORK-20261124: the evening hours as they were (the day's own checks below)
   FS47FreeformSession Eve(nullptr);Eve.Begin(nullptr);Eve.TestAdvance(86400);
   TArray<const FJob*> Day2;for(const FJob& J:Eve.Work)if(J.Day==2)Day2.Add(&J);
   // LOOP-NIGHT-WATCH-20261113: the two early cards come up at 19:00 and about 19:30, the night watch between 01:15 and 01:45 (shift clock)

@@ -19,7 +19,8 @@ namespace S47ArrayWorkLocal
  TAutoConsoleVariable<int32> CvArwSoundDishes(TEXT("s47.array.SoundDishes"),6,TEXT("ARRAY-SOUND2-20261124: how many of the nearest turning dishes are heard where they stand (0 to 12; 6)."));
  TAutoConsoleVariable<float> CvArwSoundIndoor(TEXT("s47.array.SoundIndoorGain"),1.2f,TEXT("ARRAY-SOUND2-20261124: the turning dishes heard from inside a building, low-passed to 550 Hz, at this times their level outdoors at the same distance (1.2; 0 silent indoors)."));
  TAutoConsoleVariable<float> CvArwSoundLevel(TEXT("s47.array.SoundLevel"),1.f,TEXT("ARRAY-SOUND4-20261124: the turning dishes, their whine and the brake's thunk as they settle, at this times their made level (1; 0 to 4)."));
- TAutoConsoleVariable<int32> CvArwSound(TEXT("s47.array.Sound"),1,TEXT("ARRAY-SOUND-20261124: 1 the array is heard: a low hum at each working pedestal, a dead one silent, a burnt relay stuttering, the turning dishes where they stand with their contactors, the hand tools at a box during a repair; 0 as before."));
+ TAutoConsoleVariable<int32> CvArwSlewTime(TEXT("s47.array.SlewTime"),1,TEXT("TURN-ENVELOPE-20261124: 1 POINT ARRAY's moves take a believable time (the angle at 2 deg/s, never quicker than the old drives, at most 8 s); 0 the old drives (9 deg/s az, 5.4 el)."));
+TAutoConsoleVariable<int32> CvArwSound(TEXT("s47.array.Sound"),1,TEXT("ARRAY-SOUND-20261124: 1 the array is heard: a low hum at each working pedestal, a dead one silent, a burnt relay stuttering, the turning dishes where they stand with their contactors, the hand tools at a box during a repair; 0 as before."));
  uint32 ArwMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
  double ArwRoll(uint32 Seed,int32 Day,int32 Serial,uint32 Salt){return double(ArwMix(Seed*2654435761u^uint32(Day)*40503u^uint32(Serial)*2246822519u^Salt)&0xffffff)/double(0x1000000);}
  double ArwWrap(double Az){const double A=FMath::Fmod(Az,360.);return A<0?A+360:A;}
@@ -126,6 +127,54 @@ double S47ArrayWork::MeshWindLevel(double Strength,double Dist)
  if(!FMath::IsFinite(Strength)||!FMath::IsFinite(Dist)||Dist<0||Dist>=MeshReach)return 0;
  const double K=FMath::Clamp((Strength-.045)/.16,0.,1.),Near=Dist<=6?1.:1.-(Dist-6)/(MeshReach-6);
  return K*Near;
+}
+// TURN-ENVELOPE-20261124 (S47ArrayWork.h): every turn heard for at least the spin-up and the hold, then its tail
+double S47ArrayWork::EnvelopeSeconds(double Turn){const double T=FMath::IsFinite(Turn)?FMath::Max(0.,Turn):0.;return FMath::Max(T,EnvSpinUp+EnvHoldLeast)+EnvTail;}
+int32 S47ArrayWork::FTurnEnvelope::Step(bool bMoving,double Dt,double Delay)
+{
+ const double D=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.;
+ int32 Ev=0;
+ if(bMoving)
+ {
+  // a new turn, or the next step within EnvMerge of the last: the same envelope carries on (its voices are not started again)
+  if(!bLive||Idle>EnvMerge){bLive=true;Age=-(FMath::IsFinite(Delay)?FMath::Clamp(Delay,0.,2.):0.);Span=0;StepAt=0;Ev=1;}
+  else if(Idle>0)StepAt=FMath::Max(0.,Age); // the next step, merged
+  bTail=false;Idle=0;Age+=D;Span=FMath::Max(Span,FMath::Max(0.,Age));
+  return Ev;
+ }
+ if(!bLive)return 0;
+ Age+=D;Idle+=D;
+ if(!bTail){if(Age>=TailAt()){bTail=true;return 2;}return 0;}
+ if(Age>=TailAt()+EnvTail){*this=FTurnEnvelope();return 3;}
+ return 0;
+}
+double S47ArrayWork::FTurnEnvelope::TailAt() const{return FMath::Max(Span,StepAt+EnvSpinUp+EnvHoldLeast);} // (a long turn's tail starts as it stops; a short step's after the hold)
+double S47ArrayWork::FTurnEnvelope::Gain() const
+{
+ if(!bLive||Age<=0)return 0;
+ double G=FMath::Min(1.,Age/EnvSpinUp);
+ if(bTail)G=FMath::Min(G,FMath::Clamp(1.-(Age-TailAt())/EnvTail,0.,1.));
+ return G;
+}
+S47ArrayWork::EEndSound S47ArrayWork::EndSoundFor(double Turn,double Level)
+{
+ if(!(Level>0)||!FMath::IsFinite(Turn)||Turn<=0)return EEndSound::None;
+ return Turn>=EnvLongTurn?EEndSound::Thunk:EEndSound::Clack;
+}
+bool S47ArrayWork::SlewTime(){return CvArwSlewTime.GetValueOnGameThread()!=0;}
+double S47ArrayWork::SlewSeconds(double DAz,double DEl,double Slew)
+{
+ if(!(Slew>0)||!FMath::IsFinite(Slew)||!FMath::IsFinite(DAz)||!FMath::IsFinite(DEl))return 0;
+ return FMath::Max(FMath::Abs(DAz)/Slew,FMath::Abs(DEl)/(Slew*SlewElShare)); // (AS47Web::Tick: elevation at 0.6 of the step)
+}
+double S47ArrayWork::BelievableSlew(double DAz,double DEl,double Base)
+{
+ const double Old=SlewSeconds(DAz,DEl,Base);
+ if(Old<=0)return Base;
+ // REVIEW2-20261124: never quicker than the old speed: the real rate's time, capped at SlewCapSeconds, only ever lengthens a move
+ // (a 90 degree swing that took 10 s still takes 10 s; a 5 degree step takes 2.5 s)
+ const double Want=FMath::Max(Old,FMath::Min(SlewCapSeconds,SlewSeconds(DAz,DEl,SlewRealRate)));
+ return Want>0?Base*Old/Want:Base;
 }
 TArray<int32> S47ArrayWork::SlewPick(const TArray<double>& Dist,int32 Count,double Reach)
 {
@@ -472,6 +521,24 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
    const TArray<int32> One=SlewPick(Turning,6,70.);for(int32 I=0;I<27;++I)Turning[I]=10.+I;const TArray<int32> Six=SlewPick(Turning,6,70.),None=SlewPick(Turning,0,70.);Turning[0]=80;
    C(One==TArray<int32>{16}&&Six==TArray<int32>{0,1,2,3,4,5}&&None.IsEmpty()&&SlewPick(Turning,6,70.)[0]==1&&StartDelay(0)==0&&StartDelay(100)>StartDelay(20)&&StartDelay(1e6)<=.6,
     TEXT("ARRAY-SOUND2: a repaired dish turning on its own in its movement test is heard; of the whole array the six nearest within reach; none at 0; the farther from the building, the later it starts"));
+  }
+  {
+   // TURN-ENVELOPE-20261124: a 0.2 s cross step at 60 frames a second is heard for at least a second; steps 1 s apart are one
+   // envelope (started once); the short step ends with the clack, a long turn with the THUNK; a 90 degree POINT ARRAY within the cap
+   const auto Run=[](const TArray<TPair<bool,double>>& Plan,int32& Starts,int32& Tails,double& Heard,double& Len)
+   {
+    FTurnEnvelope E;Starts=Tails=0;Heard=Len=0;
+    for(const auto& P:Plan)for(double T=0;T<P.Value-1e-9;T+=1./60){const int32 Ev=E.Step(P.Key,1./60,.3);Starts+=Ev==1?1:0;if(Ev==2){++Tails;Len=E.Length();}if(E.Gain()>.05)Heard+=1./60;}
+   };
+   int32 S1=0,T1=0,S2=0,T2=0;double H1=0,L1=0,H2=0,L2=0;
+   Run({{true,.2},{false,4.}},S1,T1,H1,L1);
+   Run({{true,.2},{false,1.},{true,.2},{false,4.}},S2,T2,H2,L2);
+   const double Slew90=BelievableSlew(90,0,9),T90=SlewSeconds(90,0,Slew90),T5=SlewSeconds(5,0,BelievableSlew(5,0,9)),T180=SlewSeconds(180,30,BelievableSlew(180,30,9));
+   C(EnvelopeSeconds(.2)>=2.&&H1>=1.&&S1==1&&T1==1&&S2==1&&T2==1&&L2>L1&&H2>H1&&EndSoundFor(.2,1)==EEndSound::Clack&&EndSoundFor(.7,1)==EEndSound::Clack&&EndSoundFor(1.2,1)==EEndSound::Thunk&&EndSoundFor(5,0)==EEndSound::None
+     &&T90>=SlewSeconds(90,0,9)-1e-6&&T90<=FMath::Max(SlewSeconds(90,0,9),SlewCapSeconds)+1e-6&&T5>SlewSeconds(5,0,9)&&T5<=SlewCapSeconds&&T180>=SlewSeconds(180,30,9)-1e-6&&T180<=FMath::Max(SlewSeconds(180,30,9),SlewCapSeconds)+1e-6&&BelievableSlew(0,0,9)==9
+     &&BelievableSlew(90,0,9)<=9+1e-9&&BelievableSlew(180,30,9)<=9+1e-9, // REVIEW2-20261124: never quicker than the old 9 deg/s
+     FString::Printf(TEXT("TURN-ENVELOPE: a 0.2 s step is heard %.2f s (envelope %.1f s) and ends with the clack, two steps 1 s apart are one envelope (%.1f s), a turn of 1.2 s or more ends with the THUNK; POINT ARRAY 90 deg in %.1f s (was %.1f), 5 deg in %.1f s (was %.2f), lengthened at most to the %.0f s cap, never quicker than before"),
+      H1,EnvelopeSeconds(.2),L2,T90,SlewSeconds(90,0,9),T5,SlewSeconds(5,0,9),SlewCapSeconds));
   }
   C(bTools&&FString(ToolSound(TEXT("drive_motor"),0))==TEXT("ratchet")&&FString(ToolSound(TEXT("fuse"),0))==TEXT("tester")&&FString(MeshWind)==TEXT("array_mesh_wind"),TEXT("ARRAY-SOUND: every knock of the work at a box is one of the hand tools' own sounds; the mesh's wind is a named silent placeholder"));
  }

@@ -1,4 +1,5 @@
 #include "S47RadioTips.h"
+#include "S47RadioShows.h"
 #include "S47Ledger.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
@@ -89,6 +90,8 @@ const TArray<FS47RadioTips::FLine>& FS47RadioTips::CbLines()
   {TEXT("cb65"),TEXT("You know those white posts by the old mine? On the way in they look like lights. On the way out they look like posts."),nullptr,nullptr,0},
   {TEXT("cb66"),TEXT("Caliche bound, can you tell the cook I owe him for the cup? I put it down on the bumper. It's a long story."),nullptr,nullptr,0},
   {TEXT("cb67"),TEXT("When you pass the trailer park, cut those high beams. Everybody out there knows how bright they are."),nullptr,nullptr,0},
+  // SISTERS-20261124: the Mesa's two waitresses, remarked on once
+  {TEXT("cb69"),TEXT("Which one of the Mesa girls poured for you last night? I can't tell them apart myself, and I asked."),nullptr,nullptr,0},
   {TEXT("cb68"),TEXT("Anybody gets the same station twice down in the wash, try it again up on the grade. I want to know if it's this set or the hill."),nullptr,nullptr,0},
   // Once you have opened the locker next to yours, the air has more to say about who had it (FS47Predecessor).
   {TEXT("cb35"),TEXT("Anybody with a scanner picking up an open carrier on the service band out off the old grade? Been sitting there for weeks. Nobody ever comes on it."),nullptr,TEXT("reyes_locker"),0},
@@ -641,6 +644,8 @@ bool FS47RadioTips::SelfTest(TArray<FString>& Lines)
  auto O=S47J::New();S47J::Set(O,TEXT("said"),TArray<FString>{TEXT("am02"),TEXT("cb01")});FS47RadioTips Back(nullptr);Back.Begin(S47J::Read(S47J::Write(O)));Check(Back.Said().Num()==2&&S47J::Write(Back.Save())==S47J::Write(O),TEXT("what was said stays said after a Continue"));
  // NIGHT-RADIO-20261109: Earl's Night Line, made for each night (S47NightLine).
  OK&=S47NightLine::SelfTest(Lines);
+ // RADIO-SHOWS-20261124: the stations' new programmes (S47RadioShows)
+ OK&=S47RadioShows::SelfTest(Lines);
  // N1110 PHOTO-03: witness statements and the photograph that backs them up
  OK&=FS47Witness::SelfTest(Lines);
  return OK;

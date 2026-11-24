@@ -19,6 +19,9 @@
 #include "S47GameStyle.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
+#include "S47NpcPanel.h"
+#include "S47Image.h"
+#include "S47Panels.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Legs.h"
 #include "S47Mail.h"
@@ -1325,9 +1328,19 @@ bool FS47Predecessor::UsePhone()
 }
 
 // ---------- people ----------
+bool FS47Predecessor::TalkAbroad(const FString& Who,const FString& Narration)
+{
+ if(!M||!M->UI)return false;
+ if(M->Freeform&&M->Freeform->Townsfolk&&M->Freeform->Townsfolk->ShowAway(Who))return true;
+ if(!X::Person(Who))return false;
+ Abroad=Narration;
+ ShowTalk(Who,FString());
+ return true;
+}
 bool FS47Predecessor::Talk(const FString& Who)
 {
  if(!M||!M->UI)return false;
+ Abroad.Reset();
  // Gone from their post (TOWNSFOLK-20261108): the empty place, and what the others say.
  if(M->Freeform&&M->Freeform->Townsfolk&&M->Freeform->Townsfolk->ShowAway(Who))return true;
  if(!X::Person(Who))
@@ -1343,27 +1356,37 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
 {
  const X::FPerson* P=X::Person(Who);if(!P||!M||!M->UI||!M->Freeform)return;
  TArray<S47Kit::FW> Rows;
+ // NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same lines for the lower-third band: narration apart from what is said
+ const FString Speaker=S47NpcPanel::SpeakerOf(P->Title);
+ TArray<S47NpcPanel::FLine> Model;
  // DALE-WIRE-20261109: what Dale says on this page, in order, for his takes on the line.
  const bool bDaleLine=Who==TEXT("dale");
  TArray<FString> DaleSays;
- const auto Say=[&Rows,&DaleSays,bDaleLine](const X::FSay& L)
+ const auto Say=[&Rows,&Model,&DaleSays,bDaleLine](const X::FSay& L)
  {
   const FString Line(L.Line);
-  if(FCString::Strlen(L.Who)==0)Rows.Add(Para(Line,860.f,true));
-  else Rows.Add(Para(FString(L.Who)+TEXT(": ")+Line,860.f));
+  if(FCString::Strlen(L.Who)==0){Rows.Add(Para(Line,860.f,true));Model.Add({FString(),Line,false});}
+  else{Rows.Add(Para(FString(L.Who)+TEXT(": ")+Line,860.f));Model.Add({FString(L.Who),Line,true});}
   if(bDaleLine&&FCString::Strcmp(L.Who,TEXT("DALE"))==0)DaleSays.Add(Line);
  };
+ // a line as it was written ("DR. WARD: ...", a remembered line, the day's gossip): split for the band, as it is for the old panel
+ const auto Written=[&Rows,&Model,&Speaker](const FString& Text){Rows.Add(Para(Text,860.f));Model.Append(S47NpcPanel::Split(Text,Speaker));};
+ // NPC-TALK-20261124: away from the post, the post's own narration gives way to Abroad, and a topic told with a hand on something
+ // there waits for the post
+ const bool bAbroad=!Abroad.IsEmpty();
+ const auto AtPostOnly=[](const X::FTopic& Q){for(const X::FSay& L:Q.Says)if(FCString::Strlen(L.Who)==0)return true;return false;};
  const X::FTopic* Topic=TopicId.IsEmpty()?nullptr:P->Topics.FindByPredicate([&](const X::FTopic& Q){return TopicId==Q.Id;});
  if(!Topic)
  {
-  for(const X::FSay& L:P->First)Say(L);
+  if(bAbroad){Rows.Add(Para(Abroad,860.f,true));Model.Add({FString(),Abroad,false});}
+  for(const X::FSay& L:P->First)if(!bAbroad||FCString::Strlen(L.Who)>0)Say(L);
   // Today's one thing: what they remember of you, or what is going round town (TOWNSFOLK-20261108).
-  if(M->Freeform->Townsfolk){const FString Said=M->Freeform->Townsfolk->Gossip(Who);if(!Said.IsEmpty())Rows.Add(Para(Said,860.f));}
+  if(M->Freeform->Townsfolk){const FString Said=M->Freeform->Townsfolk->Gossip(Who);if(!Said.IsEmpty())Written(Said);}
  }
  else if(Who==TEXT("ward")&&TopicId==TEXT("review"))
  {
   const FTally C=Count();
-  const auto Line=[&Rows](const FString& Text){Rows.Add(Para(Text,860.f));};
+  const auto Line=[&Written](const FString& Text){Written(Text);};
   Line(TEXT("YOU: Where does the review stand?"));
   if(Outcome==EOutcome::None)
   {
@@ -1385,19 +1408,36 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
  }
  Rows.Add(S47Kit::Section(TEXT("ASK")));
  const TWeakPtr<uint8> Guard=Life;
+ TArray<S47NpcPanel::FChoice> Choices;
  for(const X::FTopic& Q:P->Topics)
  {
   if(!Meets(Q.Needs))continue;
   if(TopicId==Q.Id)continue;
+  if(bAbroad&&AtPostOnly(Q))continue;
   const FString Id=Q.Id,Name=Who;
-  Rows.Add(S47Kit::Button(Q.Label,[this,Guard,Name,Id]{if(Guard.IsValid())ShowTalk(Name,Id);}));
+  TFunction<void()> Ask=[this,Guard,Name,Id]{if(Guard.IsValid())ShowTalk(Name,Id);};
+  Rows.Add(S47Kit::Button(Q.Label,Ask));
+  Choices.Add({FString(Q.Label),Ask,false});
  }
  Rows.Add(S47Kit::Button(TEXT("Leave it there"),[this]{if(M&&M->UI)M->UI->Close();}));
+ Choices.Add({FString(TEXT("Leave it there")),[this]{if(M&&M->UI)M->UI->Close();},true});
  // DALE-WIRE-20261109: the page goes (put down, or the next page of his in its place, whose own takes start after it opens): so does
  // his voice.
  TFunction<void()> PutDown;
  if(bDaleLine)PutDown=[this,Guard]{if(Guard.IsValid()&&Phone)Phone->Stop();};
- M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
+ if(S47NpcPanel::On())
+ {
+  S47NpcPanel::FPanel Band;Band.Title=P->Title;Band.Lines=MoveTemp(Model);Band.Choices=MoveTemp(Choices);Band.OldWidth=860;
+  const FString Pic=Speaker==TEXT("THE SHOP MAN")?FString(TEXT("portrait_souvenir_man")):S47Panels::PortraitOf(Speaker);
+  Band.Portrait=Pic.IsEmpty()?nullptr:S47Image::Art(Pic);
+  S47NpcPanel::Open(M->UI,Band,MoveTemp(PutDown));
+ }
+ else
+ {
+  // (NPC-TALK-C-20261124 put the old panel's talk into the notebook's TALKS too; REVIEW2-20261124: s47.ui.NpcPanelV2 0 is the old game,
+  // which kept no TALKS)
+  M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
+ }
  if(bDaleLine)SpeakPhone(DaleSays);
 }
 void FS47Predecessor::SpeakPhone(const TArray<FString>& Lines)
@@ -2113,7 +2153,7 @@ TArray<FString> FS47Predecessor::AllText()
  for(const X::FWalkieLine& L:X::WalkieLines())Out.Add(L.Line);
  for(const X::FAskLine& L:X::AskLines())Out.Add(L.Line); // DALEHINT-20261117
  const FString D=TEXT("MONDAY, JUNE 2");
- Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
+ Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::LetterV1(false,D,D));Out.Add(X::LetterV1(true,D,D));Out.Add(X::RulesSheetV1(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
  Out.Add(X::Stays(D,30,2,25,0,true));Out.Add(X::KnowsEnough(D,3,0,20,5,D));Out.Add(X::WhatYouKnow());Out.Add(X::ClosedOriginals(D,3,0,20,5,6,2,D));Out.Add(X::ClosedNothing(D,0,0,20,5,D));Out.Add(X::NextOperator(D,D,6,2,3));
  Out.Add(X::TakenWarning(D,2));Out.Add(X::ClosedNow(D));
  Out.Add(X::TakenWarning(D,1));Out.Add(X::HoursSaid(1));Out.Add(X::HoursSaid(2));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1)); // LOOP-GONE-LEGIBLE-20261113
@@ -2373,6 +2413,13 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const FString L=X::Letter(false,FString(),FString());
   Check(Words.Num()<=185&&L.Contains(TEXT("Start at OPS (corner PC)"))&&L.Contains(TEXT("photo lab"))&&L.Contains(TEXT("garage"))&&L.Contains(TEXT("Monday's post"))&&!L.Contains(TEXT("case board"))&&!L.Contains(TEXT("$80")),
    TEXT("the first letter: keys, lights, radio, camera, truck, start at OPS (corner PC), at most ~180 words; the assessment comes on its own sheet"));
+  // WARD-LETTER-20261124 (s47.ward.LetterV2): the texts from before it are still there and hold what the code leans on: the phrase
+  // MakeDoc turns into "in tomorrow's post" (s47.ward.RulesDay2), the limit on the sheet, the case board, why you got the job.
+  const FString Old=X::LetterV1(false,FString(),FString()),OldRules=X::RulesSheetV1(FString(),TEXT("MAY 28")),NowRules=X::RulesSheet(FString(),TEXT("MAY 28"));
+  Check(Old.Contains(TEXT("in Monday's post"))&&L.Contains(TEXT("in Monday's post"))&&Old.Contains(TEXT("Start at OPS (corner PC)"))&&X::LetterV1(true,FString(),FString()).Contains(TEXT("less than $80"))
+   &&OldRules.Contains(TEXT("case board"))&&OldRules.Contains(TEXT("less than $80"))&&OldRules.Contains(TEXT("nobody else wanted it"))&&OldRules.Contains(TEXT("MAY 28"))
+   &&NowRules.Contains(TEXT("case board"))&&NowRules.Contains(TEXT("nobody else wanted it"))&&NowRules.Contains(TEXT("MAY 28"))&&(L==Old||L.Contains(TEXT("\n~ P.S. "))),
+   TEXT("WARD-LETTER: s47.ward.LetterV2 keeps the old letter and sheet reachable; both letters carry 'in Monday's post', both sheets the limit, the case board and why you got the job; the new letter ends on a pencilled P.S."));
  }
  FTally Knows;Knows.Known=KnownEnough;Knows.bWagon=Knows.bGap=true;Check(Decide(Knows)==EOutcome::KnowsEnough,TEXT("closed, but knowing what can be known"));
  FTally NoWagon=Knows;NoWagon.bWagon=false;NoWagon.Originals=1;Check(Decide(NoWagon)==EOutcome::ClosedOriginals,TEXT("without the wagon it is not enough; the originals remain"));

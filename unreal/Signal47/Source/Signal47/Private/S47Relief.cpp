@@ -377,6 +377,10 @@ namespace S47Relief
 		FReliefTable Saved = MoveTemp(ReliefTable);
 		const bool bSavedActive = bReliefActive, bSavedLoaded = bReliefLoaded;
 		ReliefTable = FReliefTable(); bReliefActive = false; bReliefLoaded = true;
+		// SELFTEST4-20261124: the hills' foot too (HillLift adds it to SurfaceY while the flag is on). Whoever asked Ready() before this
+		// test (S47HighwayPower::SelfTest since POLE-FIX) has it loaded, and the made-up table's mask would then rise by the real hills.
+		FFootTable SavedFootTable = MoveTemp(FootTable);
+		FootTable = FFootTable();
 
 		// A ring 60 to 280 m round road (-600, 1100), open desert grid with no strip near it, and 0 in the middle and at the edges.
 		const double CentreX = -600, CentreZ = 1100;
@@ -526,6 +530,7 @@ namespace S47Relief
 		}
 
 		ReliefTable = MoveTemp(Saved); bReliefActive = bSavedActive; bReliefLoaded = bSavedLoaded;
+		FootTable = MoveTemp(SavedFootTable);
 
 		// The foot, on a made-up table too: 2 x 2 cells of 10 m, under the ground at one side and 8 m over it at the other.
 		{

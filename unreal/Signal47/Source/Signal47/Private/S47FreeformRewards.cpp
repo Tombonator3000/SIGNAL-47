@@ -170,12 +170,18 @@ FString FS47FreeformSession::NewOnCatalogLine(const FString& Title,int32 Price,b
 {
  return FString::Printf(TEXT("NEW ON THE CATALOG: %s, $%d%s"),*Title,Price,bField?TEXT(" - your field record opened it."):TEXT("."));
 }
+FString FS47FreeformSession::CatalogDigestToast(int32 Count,const FString& Title,int32 Price)
+{
+ if(Count<=1)return FString::Printf(TEXT("NEW ON THE CATALOG: %s, $%d. The Western Surplus flyer comes with the mail."),*Title,Price);
+ return FString::Printf(TEXT("NEW ON THE CATALOG: %d items. The Western Surplus flyer comes with the mail."),Count);
+}
 int32 FS47FreeformSession::StepKitOpenings()
 {
  TArray<FString> Now;
  for(const FS47KitOffer& O:FS47Openings::Defs())if(!HasKit(O.Id)&&KitWaits(O.Id).IsEmpty())Now.Add(O.Id);
  if(!bKitOpenedKnown){bKitOpenedKnown=true;for(const FString& Id:Now)KitOpened.Add(Id);return 0;} // a new game or an older save: no word for what is open already
- int32 Said=0;
+ int32 Said=0,FirstPrice=0;FString FirstTitle;
+ const bool bMail=Mail&&Mail->Live(),bDigest=bMail&&FS47Mail::CatalogDigest();
  for(const FString& Id:Now)
  {
   if(KitOpened.Contains(Id)||KitOpened.Num()>=64)continue;
@@ -183,10 +189,17 @@ int32 FS47FreeformSession::StepKitOpenings()
   const FS47KitOffer* O=FS47Openings::Def(Id);if(!O)continue;
   const FString Line=NewOnCatalogLine(O->Title,KitPrice(Id),KitOpenedByField(Id));
   RecordEvidence(TEXT("catalog-open.")+Id,Line);
-  if(M&&M->UI)M->UI->Toast(Line,6);
-  if(Mail&&Mail->Live()){FS47Mail::FPiece P;P.Id=TEXT("catalog-new:")+Id;P.Kind=TEXT("letter");P.Ref=FString::Printf(TEXT("Western Surplus: new on the catalog, %s"),O->Title);P.Text=Line;Mail->Post(P);}
+  // CATALOG-DIGEST-20261124: with the post running, the items go on one flyer and the toast is one line a day (below)
+  if(M&&M->UI&&!bDigest)M->UI->Toast(Line,6);
+  if(bMail)Mail->PostCatalogNews(Id,KitPrice(Id),KitOpenedByField(Id));
   UE_LOG(LogTemp,Display,TEXT("S47: catalog: %s opened, said once"),*Id);
+  if(Said==0){FirstTitle=O->Title;FirstPrice=KitPrice(Id);}
   ++Said;
+ }
+ if(Said>0&&bDigest&&CatalogToastDay!=Day())
+ {
+  CatalogToastDay=Day();
+  if(M&&M->UI)M->UI->Toast(CatalogDigestToast(Said,FirstTitle,FirstPrice),7);
  }
  if(Said>0)Changed();
  return Said;
@@ -388,6 +401,9 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   Check(bSeed&&Said>=1&&bOnce&&Back.StepKitOpenings()==0&&Back.KitOpened.Contains(TEXT("magnetometer"))&&!Old.Save()->HasField(TEXT("kitOpen"))
    &&NewOnCatalogLine(TEXT("X"),40,true)==TEXT("NEW ON THE CATALOG: X, $40 - your field record opened it.")&&S47Dossier::LintWords({NewOnCatalogLine(TEXT("X"),40,true)}).IsEmpty(),
    TEXT("a catalog line the field opened is said once (toast, notebook, mailbox), never again after a Continue"));
+  Check(CatalogDigestToast(3,TEXT("X"),40)==TEXT("NEW ON THE CATALOG: 3 items. The Western Surplus flyer comes with the mail.")&&CatalogDigestToast(1,TEXT("X"),40).StartsWith(TEXT("NEW ON THE CATALOG: X, $40."))
+   &&S47Dossier::LintWords({CatalogDigestToast(3,TEXT("X"),40),CatalogDigestToast(1,TEXT("X"),40)}).IsEmpty(),
+   TEXT("CATALOG-DIGEST: the day's catalog toast is one line: the count and where the flyer is"));
   S.Stop();Back.Stop();Old.Stop();
  }
  if(S47LoopLedger::On())

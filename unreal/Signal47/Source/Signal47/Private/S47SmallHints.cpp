@@ -109,7 +109,7 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
   // As Story's own (FS47NightEvents): one ring, cut off.
   PhoneScareUntil=FPlatformTime::Seconds()+PhoneScareWindow;
   // Out of reach (outdoors, another room): not a fault, the player's own line, said once.
-  if(!bPhoneFarSaid&&M->Player&&M->UI&&(M->Player->Pos-Anchor).Size()>PhoneFar){bPhoneFarSaid=true;M->UI->Thought(PhoneFarLine(),4.f);}
+  if(!bPhoneFarSaid&&M->Player&&M->UI&&(M->Player->Pos-Anchor).Size()>PhoneFar){bPhoneFarSaid=true;M->UI->Thought(PhoneFarLine(),4.f,true);}
   FS47Sound O;O.At=Anchor;
   const FS47Play H=A.Sfx(TEXT("phoneRing"),O);
   if(H&&A.Ctx.IsValid()){const double T=A.Ctx->CurrentTime();H.Gain->Gain.SetValueAtTime(1,T+1.7);H.Gain->Gain.LinearRampToValueAtTime(0,T+1.85);H.Src->Stop(T+1.9);}

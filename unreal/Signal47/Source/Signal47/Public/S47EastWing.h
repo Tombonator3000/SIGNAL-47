@@ -39,7 +39,20 @@ public:
  // 0 to 1: the brightest of them as last drawn (switch, power and flicker). -1: the wing is not built or not shown.
  float RoomLight(int32 Room) const;
  static bool SelfTest(TArray<FString>& Lines);
+ // DOORFIT-20261124 (Tom, 0.9.203, a picture from inside the test lab: "Doors don't go all the way to the frames"): the personnel
+ // and the service leaf (one authored leaf, 1.00 x 2.10 m, in a 1.10 x 2.15 m frame with no stop: 50 mm of sky at each jamb, 30 mm
+ // at the head). s47.look.DoorFit 1 (default): the leaf fills the frame less 3 mm at the jambs and the head, over a 6 mm saddle
+ // with 8 mm under it, and closes against a stop on the outside of the frame. 0: as it was. The opening, the hinge line, the
+ // walking rectangles, the use box and the sound are the same either way. Metres; the gaps are frame to leaf.
+ struct FDoorFit{double LeafW=0,LeafH=0,RebateW=0,RebateH=0,Hinge=0,Latch=0,Head=0,Bottom=0,StopLap=0,ClosedAngle=0;bool bStop=false;};
+ static FDoorFit DoorFit(bool bOn);
+ // a shut door sits in its frame: 2 to 5 mm at the head and both jambs, 6 to 10 mm over the saddle, a stop it laps by 10 mm or more, shut at 0
+ static bool DoorFitGood(const FDoorFit& F);
+ static double LeafAngle(int32 Leaf,double Amount); // radians about the hinge: 0 shut, a quarter turn into the wing open (0 personnel, 1 service)
 private:
+ TArray<TWeakObjectPtr<class UStaticMeshComponent>> DoorFitParts;int32 DoorFitShown=-1; // the stops and saddles (s47.look.DoorFit)
+ void BuildDoorFit(class UStaticMesh* Trim,class UStaticMesh* Door);
+ bool DoorFitShots(); // -S47DoorFitShots
  US47Main* M=nullptr;
  bool bBuilt=false;
  int32 Parent=-1;

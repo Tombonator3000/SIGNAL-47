@@ -28,6 +28,7 @@
 #include "Algo/Reverse.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "InputCoreTypes.h"
 #include "Input/Events.h"
@@ -726,6 +727,22 @@ void S47FieldMap::AddSlipCircle(FS47MapView& V, const FSlipCircle& C)
 	FS47MapMark Mk; Mk.Kind = TEXT("slip_circle"); Mk.Line = C.Label; Mk.Clock = C.Fade;
 	FS47MapAt At; At.Spot = C.Where; At.T = C.X; At.M = C.Z; At.Mi = C.R; At.bT = C.bChecked; Mk.At = At;
 	V.Marks.Add(Mk);
+}
+
+static TAutoConsoleVariable<int32> CVarMapDoneCircles(TEXT("s47.map.DoneCircles"), 1,
+	TEXT("MAP-DONE-CIRCLES-20261124: 1 a circle whose place is found turns to a thin grey ring with its label struck through and is gone at the next 08:00; an unfound one stays red until it goes cold. 0 as before (pale red until noon)."));
+bool S47FieldMap::DoneCirclesOn() { return CVarMapDoneCircles.GetValueOnAnyThread() != 0; }
+double S47FieldMap::NextMorning(double T)
+{
+	if (!FMath::IsFinite(T) || T < 0) return -1;
+	const double Eight = 8 * 3600.;
+	return (FMath::FloorToDouble((T - Eight) / 86400.) + 1) * 86400. + Eight;
+}
+S47FieldMap::ECircleState S47FieldMap::CircleState(bool bDone, double DoneAt, double Now, double ColdAt)
+{
+	if (!bDone) return ColdAt < 0 || Now < ColdAt ? ECircleState::Red : ECircleState::Gone;
+	const double Gone = NextMorning(DoneAt);
+	return Gone > 0 && Now < Gone ? ECircleState::Grey : ECircleState::Gone;
 }
 
 bool S47FieldMap::IsBurstCircle(const FSlipCircle& C) { return C.Label.StartsWith(TEXT("Night ")) && C.Label.Contains(TEXT(" array, ")); }
@@ -1475,13 +1492,15 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		const float Rp = FMath::Max(10.f, float(Ring.R * Sc));
 		// Tom 12 Nov: the area to search is marked in a clear red ring (a red grease pencil), drawn twice so it reads at a glance;
 		// once stood in it stays red but paler, with a tick.
-		const FLinearColor Red = Ring.bChecked ? FLinearColor(.62f, .16f, .12f, .75f) : FLinearColor(.86f, .07f, .05f, 1.f);
-		Pen.Lines(Pen.Circle(Ctr, Rp, 64), Red, 3.2f, LPencil);
-		Pen.Lines(Pen.Circle(Ctr, Rp + 2.5f, 64), Red, 1.4f, LPencil);
-		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-7, 0), Ctr + FVector2f(-2, 6), Ctr + FVector2f(9, -9) }, Red, 2.6f, LPencil);
+		// MAP-DONE-CIRCLES-20261124 (s47.map.DoneCircles): a done circle is a thin grey pencil ring, ticked, its label struck through
+		const bool bGrey = Ring.bChecked && S47FieldMap::DoneCirclesOn();
+		const FLinearColor Red = bGrey ? FLinearColor(.40f, .40f, .40f, .7f) : Ring.bChecked ? FLinearColor(.62f, .16f, .12f, .75f) : FLinearColor(.86f, .07f, .05f, 1.f);
+		Pen.Lines(Pen.Circle(Ctr, Rp, 64), Red, bGrey ? 1.3f : 3.2f, LPencil);
+		if (!bGrey) Pen.Lines(Pen.Circle(Ctr, Rp + 2.5f, 64), Red, 1.4f, LPencil);
+		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-7, 0), Ctr + FVector2f(-2, 6), Ctr + FVector2f(9, -9) }, Red, bGrey ? 1.8f : 2.6f, LPencil);
 		// FEEL-TIERS-20261117 (the critic: a done circle looked like one still to do): struck through, one pencil stroke corner to corner
-		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-Rp * .8f, Rp * .55f), Ctr + FVector2f(Rp * .8f, -Rp * .55f) }, Red, 2.2f, LPencil);
-		else Pen.Text(TEXT("?"), Ctr + FVector2f(0, 1), Pencil(Rp >= 14.f ? 28.f : 22.f), Red, LPencilWords, .5f, .5f);
+		if (Ring.bChecked && !bGrey) Pen.Lines({ Ctr + FVector2f(-Rp * .8f, Rp * .55f), Ctr + FVector2f(Rp * .8f, -Rp * .55f) }, Red, 2.2f, LPencil);
+		else if (!Ring.bChecked) Pen.Text(TEXT("?"), Ctr + FVector2f(0, 1), Pencil(Rp >= 14.f ? 28.f : 22.f), Red, LPencilWords, .5f, .5f);
 		const FVector2f Size = FPen::Measure(Ring.Label, Pencil(24));
 		const float Out45 = Rp * .72f + 6.f;
 		static const FVector2f Sides[] = { FVector2f(1, -1), FVector2f(-1, -1), FVector2f(1, 1), FVector2f(-1, 1) };
@@ -1500,6 +1519,11 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Occupied.Add(FBox2f(TopLeft, TopLeft + Size));
 		}
 		Pen.Text(Ring.Label, Corner, Pencil(24), Red, LPencilWords, AlignX, AlignY, true);
+		if (bGrey)
+		{
+			const FVector2f TopLeft = Corner - FVector2f(Size.X * AlignX, Size.Y * AlignY);
+			Pen.Lines({ TopLeft + FVector2f(-2, Size.Y * .55f), TopLeft + FVector2f(Size.X + 2, Size.Y * .45f) }, Red, 1.5f, LPencilWords + 2);
+		}
 	}
 	// Where two bearings from different places cross: a ring round it, the way one would pencil it.
 	for (const FVector2D& Cross : View.Crossings)
@@ -1922,6 +1946,17 @@ bool S47FieldMap::SelfTest(TArray<FString>& Lines)
 		for (const FString& Words : Said) bPlain &= !Words.IsEmpty() && Words.Len() <= 28 && S47Script::LintText(Words).IsEmpty();
 		Check(bPlain && FS47CaseFieldTests::MapLabel(0, true) == TEXT("case test: roof plate (set)") && FS47CaseFieldTests::MapLabel(1, false) == TEXT("case test: gate seal"),
 			TEXT("the case test's, the logger's and the key's pencil words are short and plain"));
+	}
+	{ // MAP-DONE-CIRCLES-20261124: found, grey until the next 08:00; cold, gone; unfound, red until cold
+		const double D2 = 86400.;
+		const double Found = D2 + 3 * 3600., Slip = D2 + 2.5 * 3600., Cold = D2 + 12 * 3600.;
+		using E = ECircleState;
+		const bool bStates = CircleState(true, Found, Found + 60, Cold) == E::Grey && CircleState(true, Found, D2 + 8 * 3600. - 1, Cold) == E::Grey
+			&& CircleState(true, Found, D2 + 8 * 3600., Cold) == E::Gone && CircleState(false, -1, Slip + 60, Cold) == E::Red
+			&& CircleState(false, -1, Cold, Cold) == E::Gone && CircleState(false, -1, D2 * 9, -1) == E::Red && CircleState(true, -1, Found, Cold) == E::Gone
+			&& CircleState(true, D2 + 10 * 3600., D2 + 23 * 3600., Cold) == E::Grey && CircleState(true, D2 + 10 * 3600., 2 * D2 + 8 * 3600., Cold) == E::Gone
+			&& NextMorning(D2 + 8 * 3600.) == 2 * D2 + 8 * 3600. && NextMorning(D2 + 7 * 3600.) == D2 + 8 * 3600.;
+		Check(bStates, TEXT("MAP-DONE-CIRCLES: a found circle is grey to the next 08:00, then gone; an unfound one red until cold, then gone"));
 	}
 	// MAP-D62-20261112 (Tom, d62): the sheet opened again, the circle already framed once, zoomed in on the player elsewhere and with
 	// no wedge left: it frames the circle again, which is drawn without its wedge; the map's hand cursor is one that shows.

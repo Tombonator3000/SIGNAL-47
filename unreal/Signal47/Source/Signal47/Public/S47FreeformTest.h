@@ -51,7 +51,11 @@ private:
  void StepSkyCut(double Dt); // -S47SkyCutTest (S47SkyCutTest.cpp)
  void StepStationFiles(double Dt); // -S47StationFilesTest (S47StationFilesTest.cpp)
  void StepTerminalShots(double Dt); // -S47TerminalShots (S47TerminalShotsTest.cpp): the four PCs of SARO opened and shot, TERMINAL-SHOTS-20261116
+ void StepPoleShots(double Dt); // -S47PoleShots (S47PoleShotsTest.cpp): POLE-FIX-20261124, the trafo lamp pole and two roadside poles by day and night, seats measured
  void StepAlarmLampShots(double Dt); // -S47AlarmLampShots (S47AlarmLampShotsTest.cpp): ALARM-LAMP-20261124, the pilot lamp on the ARRAY monitor checked and shot
+ void StepTelexShots(double Dt); // -S47TelexShots (S47TelexShotsTest.cpp): TELEX-V2-20261124, the telex checked and shot with 0, 1 and 3 papers waiting
+ void StepPropFixShots(double Dt); // -S47PropFixShots (S47PropFixShotsTest.cpp): PROP-FIX-20261124, Tom's four pictures of the control room before and after, and the prop walk
+ void StepFeederShots(double Dt); // -S47FeederShots (S47FeederShotsTest.cpp): FEEDER-V2-20261124, the feeder's isolation switch shut, open, at night, at the arc
  void StepOpsRecords(double Dt); // -S47OpsRecordsTest (S47OpsRecordsTest.cpp): OPS-RECORDS-20261115, the records list on the glass for a look
  void StepTvChannel(double Dt); // -S47TvChannelTest (S47TvChannelTest.cpp)
  void StepDevMenu(double Dt); // -S47DevMenuTest (S47DevMenuTest.cpp)

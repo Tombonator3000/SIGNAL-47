@@ -43,6 +43,15 @@ namespace S47FieldMap
 	struct FSlipCircle { double X = 0, Z = 0, R = 0; FString Label, Where; bool bChecked = false; float Fade = 1.f; };
 	void AddSlipCircle(FS47MapView& V, const FSlipCircle& C);
 	TArray<FSlipCircle> SlipCircles(const FS47MapView& V);
+	// MAP-DONE-CIRCLES-20261124 (Tom, day 2: «there are still two red circles even though I have taken them?»; s47.map.DoneCircles,
+	// 1 on, 0 as before): a circle whose place has been found (its mark ticked, the slip's job done) is a thin grey pencil ring with its
+	// label struck through for the rest of that day and is gone at the next 08:00; one not yet found keeps its red until it goes cold.
+	enum class ECircleState : uint8 { Gone, Red, Grey };
+	bool DoneCirclesOn();
+	// Pure: the first 08:00 strictly after T (the session's clock, seconds; time of day is T mod 86400). T < 0: -1.
+	double NextMorning(double T);
+	// Pure: bDone, found or done at DoneAt (-1: unknown, gone); ColdAt the unfound circle's end (< 0: never cold).
+	ECircleState CircleState(bool bDone, double DoneAt, double Now, double ColdAt);
 	// TOM-BURST-20261117: the array burst's circle («Night 1 array, 00:04», FS47Happenings::FillMap), not a slip's or the mission's. Pure.
 	bool IsBurstCircle(const FSlipCircle& C);
 	// The circle the sheet frames when it opens: the newest not yet stood in, a slip's or the mission's before the burst's (the burst's

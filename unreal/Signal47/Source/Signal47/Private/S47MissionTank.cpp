@@ -439,7 +439,7 @@ void FS47MissionTank::StepVisit()
  else if(Clip!=ES47Clip::Freeze&&bFrozeNow){bFrozeNow=false;UE_LOG(LogS47MissionTank,Display,TEXT("S47 mission watertank: the freeze ends, %.0f m off"),To);}
  if(Clip==ES47Clip::Shh&&!bShh)
  {
-  bShh=true;Thought(S47MTank::Say::Shh,4);Fs.AppendFinding(Key,S47MTank::Say::ShhRecord);
+  bShh=true;Thought(S47MTank::Say::Shh,4,true);Fs.AppendFinding(Key,S47MTank::Say::ShhRecord);
   UE_LOG(LogS47MissionTank,Display,TEXT("S47 mission watertank: shh, %.0f m off"),To);
  }
  // Then back off: frozen once, now far enough or in the truck, and not being taken. The habit, said and kept.
@@ -579,7 +579,7 @@ TArray<FString> FS47MissionTank::HeldPlaces(int32 Night) const
  return Out;
 }
 void FS47MissionTank::Toast(const FString& Text,double Secs) const{if(M&&M->UI)M->UI->Toast(Text,float(Secs));}
-void FS47MissionTank::Thought(const FString& Text,double Secs) const{if(M&&M->UI)M->UI->Thought(Text,float(Secs));}
+void FS47MissionTank::Thought(const FString& Text,double Secs,bool bOnce) const{if(M&&M->UI)M->UI->Thought(Text,float(Secs),bOnce);}
 bool FS47MissionTank::Record(const FString& Key,const FString& Text) const
 {
  if(!M||!M->Freeform||M->Freeform->HasFinding(Key))return false;
