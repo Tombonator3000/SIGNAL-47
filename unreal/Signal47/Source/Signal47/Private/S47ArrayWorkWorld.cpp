@@ -279,19 +279,20 @@ void FS47FreeformWorld::OpenBranchSteps(const FS47ArrayWear::FBranch& B)
   int32 Unit=0;
   for(const auto& N:B.Needs)
   {
-   const int32 Fitted=FMath::Clamp(Wear.Swapped-Unit,0,N.Count);const int32 Have=InventoryCount(N.Item);const int32 Still=N.Count-Fitted;
-   R.Add(S47Kit::Status(BranchPartTitle(N.Item),Fitted>=N.Count?TEXT("FITTED"):Have>=Still?TEXT("IN POUCH"):TEXT("MISSING"),Fitted>=N.Count?1:Have>=Still?0:-1,FString::Printf(TEXT("Fitted %d of %d / in your pouch: %d"),Fitted,N.Count,Have),true));
+   const int32 Fitted=FMath::Clamp(Wear.Swapped-Unit,0,N.Count);const int32 Have=PartsAtHand(N.Item);const int32 Still=N.Count-Fitted; // PARTS-AT-HAND-20261124: the parcel at hand too
+   R.Add(S47Kit::Status(BranchPartTitle(N.Item),Fitted>=N.Count?TEXT("FITTED"):Have>=Still?(S47PartsAtHand::On()?TEXT("AT HAND"):TEXT("IN POUCH")):TEXT("MISSING"),Fitted>=N.Count?1:Have>=Still?0:-1,
+    S47PartsAtHand::On()?FString::Printf(TEXT("Fitted %d of %d / %s"),Fitted,N.Count,*PartsHave(N.Item,true)):FString::Printf(TEXT("Fitted %d of %d / in your pouch: %d"),Fitted,N.Count,Have),true));
    Unit+=N.Count;
   }
   if(Wear.Swapped<Units)
   {
-   const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(B,Wear.Swapped);const bool bHave=InventoryCount(Part)>0;
+   const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(B,Wear.Swapped);const bool bHave=PartsAtHand(Part)>0; // PARTS-AT-HAND-20261124
    // ARRAY-MINI-20261120: by hand, in the box (the old line is the timed button)
    const S47ArrayMini::EGame Hand=S47ArrayMini::On()?S47ArrayMini::GameFor(Part):S47ArrayMini::EGame::None;
    const FString WorkLabel=Hand==S47ArrayMini::EGame::Fuse?FString(TEXT("Work on the control fuses")):Hand==S47ArrayMini::EGame::Relay?FString(TEXT("Work on the command relays")):Hand==S47ArrayMini::EGame::Splice?FString(TEXT("Splice the feed cable")):Hand==S47ArrayMini::EGame::Motor?FString(TEXT("Change the drive motor"))
     :FString::Printf(TEXT("Swap in a %s (about %.0f s)"),*SupplyTitle(Part),S47ArrayWork::SwapSeconds(Part));
    R.Add(S47Kit::Button(WorkLabel,[this,Id]{BranchStep(Id,1);},true,bHave,
-    FString(Part==TEXT("splice_kit")?TEXT("No splice in your pouch: make one up at CALIBRATION / REPAIR from two good antenna leads and foil."):TEXT("None in your pouch: Caliche sells them; unpack the parcel at GARAGE RECEIVING."))));
+    FString(Part==TEXT("splice_kit")?TEXT("No splice in your pouch: make one up at CALIBRATION / REPAIR from two good antenna leads and foil."):*PartsSource(Part,TEXT("None in your pouch: Caliche sells them; unpack the parcel at GARAGE RECEIVING."),true))));
   }
   else
   {
@@ -330,19 +331,21 @@ bool FS47FreeformWorld::BranchStep(const FString& BranchId,int32 What)
  {
   if(Wear.Swapped>=Wear.NeedUnits(BranchId))return false;
   const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(*B,Wear.Swapped);
-  if(InventoryCount(Part)<=0){Change(FString::Printf(TEXT("%s: no %s in your pouch."),B->Title,*SupplyTitle(Part)));return false;}
+  if(PartsAtHand(Part)<=0){Change(S47PartsAtHand::On()?FString::Printf(TEXT("%s: no %s at hand (%s). %s"),B->Title,*SupplyTitle(Part),*PartsHave(Part,true),*PartsSource(Part,FString(),true)):FString::Printf(TEXT("%s: no %s in your pouch."),B->Title,*SupplyTitle(Part)));return false;} // PARTS-AT-HAND-20261124
   if(Part==TEXT("fuse")&&BranchStrandsFeeder(*B,M->Freeform->PowerFault())){Change(FString(B->Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then repair this branch; the parts stay in your pouch."));return false;}
   if(S47ArrayMini::On()&&S47ArrayMini::GameFor(Part)!=S47ArrayMini::EGame::None)
   {
    // ARRAY-MINI-20261120: the parts of this kind still to fit are one job by hand; each is spent and counted as it goes in (MiniTakePart)
    int32 Left=0,Index=Wear.Swapped;for(const auto& N:B->Needs){if(Index<N.Count){Left=N.Count-Index;break;}Index-=N.Count;}
+   {const FString Pulled=PullParts(Part,FMath::Min(Left,PartsAtHand(Part)));if(!Pulled.IsEmpty()&&M->UI)M->UI->Toast(Pulled,4);} // PARTS-AT-HAND-20261124
    if(M->Audio)M->Audio->Sfx(TEXT("metalTap"),Here);
    return OpenMini(1,S47ArrayMini::GameFor(Part),Left,FString(B->Title)+TEXT(" JUNCTION / ")+S47ArrayMini::Title(S47ArrayMini::GameFor(Part)),Part,BranchId);
   }
+  const FString Pulled=PullParts(Part,1); // PARTS-AT-HAND-20261124
   Wear.Step=int32(EStep::Swapping);Wear.JobSeconds=0;
   if(M->Audio)M->Audio->Sfx(TEXT("metalTap"),Here);
   if(M->UI)M->UI->Close(true);
-  Change(FString::Printf(TEXT("%s: swapping in a %s. Stay at the cabinet."),B->Title,*SupplyTitle(Part)));return true;
+  Change(FString::Printf(TEXT("%s%s: swapping in a %s. Stay at the cabinet."),Pulled.IsEmpty()?TEXT(""):*(Pulled+TEXT(" ")),B->Title,*SupplyTitle(Part)));return true;
  }
  if(What==2)
  {
@@ -389,6 +392,7 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   if(Wear.JobSeconds>=S47ArrayWork::SwapSeconds(Part))
   {
    Wear.Step=int32(EStep::Open);Wear.JobSeconds=0;StepSaid.Empty();
+   PullParts(Part,1); // PARTS-AT-HAND-20261124: (normally out of the parcel as the job began)
    if(!Consume(Part)){Change(FString::Printf(TEXT("%s: the %s is no longer in your pouch."),B->Title,*SupplyTitle(Part)));break;}
    ++Wear.Swapped;
    if(M->Audio){FS47Sound O;O.At=At+FVector(0,.5,0);O.Gain=.6f;M->Audio->Sfx(TEXT("click"),O);}

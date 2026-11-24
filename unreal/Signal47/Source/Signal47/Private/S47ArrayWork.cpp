@@ -40,11 +40,14 @@ bool S47ArrayWork::Sound(){return CvArwSound.GetValueOnGameThread()!=0;}
 
 // ---- QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (see the header) ----
 double S47ArrayWork::QuickSeconds(const FString& Part,bool bTwist){return QuickHatchSeconds+(bTwist?QuickTwistSeconds:0.)+SwapSeconds(Part);}
-FString S47ArrayWork::QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have)
+FString S47ArrayWork::QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have,const FString& HaveWords,const FString& Source)
 {
  if(Dish.IsEmpty())return FString();
  const FString What=K==EFault::None?FString(TEXT("OFF REMOTE, its command relay failed")):StatusWord(K,bSabotage)+TEXT(", ")+Reading(K);
- const FString Part=Have>0?FString::Printf(TEXT("It takes a %s; one is in your pouch. Next: E at its cabinet at the foot of %s."),*PartTitle,*Dish)
+ // PARTS-AT-HAND-20261124: what is at hand and where, or the nearest real source
+ const FString Part=!HaveWords.IsEmpty()?(Have>0?FString::Printf(TEXT("It takes a %s; %s. Next: E at its cabinet at the foot of %s."),*PartTitle,*HaveWords,*Dish)
+   :FString::Printf(TEXT("It takes a %s and you have none. %s"),*PartTitle,*Source))
+  :Have>0?FString::Printf(TEXT("It takes a %s; one is in your pouch. Next: E at its cabinet at the foot of %s."),*PartTitle,*Dish)
   :FString::Printf(TEXT("It takes a %s and your pouch has none. Next: buy one at Caliche and unpack it at GARAGE RECEIVING."),*PartTitle);
  return FString::Printf(TEXT("%s / %s. %s"),*Dish,*What,*Part);
 }

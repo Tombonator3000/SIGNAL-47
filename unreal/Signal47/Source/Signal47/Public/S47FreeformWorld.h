@@ -7,6 +7,7 @@
 #include "S47ArrayWear.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayMini.h"
+#include "S47PartsAtHand.h"
 #include "UObject/StrongObjectPtr.h"
 class US47Main;
 class UStaticMeshComponent;
@@ -69,7 +70,29 @@ public:
  // D45-20261110: what an antenna's cabinet pilot shows: -1 not set by Freeform, 0 green, 1 red, 2 amber (local work or test), 3 red blinking (next);
  // ARRAY-WORK-20261120: 4 dark (NO POWER: the lamp is dead), 5 flickering (a sabotaged cabinet shorting)
  int32 PilotState(int32 Dish) const { return Dish>=0&&Dish<27?PilotShown[Dish]:-1; }
- FString BranchNeeds(const FS47ArrayWear::FBranch& B) const; // empty when stock covers the repair
+ // empty when stock covers the repair. PARTS-AT-HAND-20261124: bHere false (the PC, the task list) counts the parcel wherever it is;
+ // true (at the box) only what is at hand there (PartsAtHand)
+ FString BranchNeeds(const FS47ArrayWear::FBranch& B,bool bHere=false) const;
+ // ---- PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand, S47PartsAtHand.h, S47PartsAtHand.cpp) ----
+ // Where a part is: the pouch (SARO's stock), the parcel in the hands, in the truck's rack, set down. bHere: the truck and a set-down
+ // parcel only within reach of the operator (TruckReach, DownReach); else wherever they are. A paid parcel still on the counter is not in it.
+ struct FAtHand { int32 Pouch=0, Carried=0, Truck=0, Down=0; int32 Total() const { return Pouch+Carried+Truck+Down; } };
+ FAtHand PartsWhere(const FString& Part,bool bHere=true) const;
+ int32 PartsAtHand(const FString& Part) const; // InventoryCount with the switch off
+ int32 PartsOwned(const FString& Part) const;  // pouch and the parcel wherever it is; InventoryCount with the switch off
+ // "have 2, in the truck" / "have 3: 1 in your pouch, 2 in the truck" / "have 0" ("have %d" with the switch off)
+ FString PartsHave(const FString& Part,bool bHere=false) const;
+ // the nearest real source of a part that is missing, one clause ending in a full stop; Old is said with the switch off
+ FString PartsSource(const FString& Part,const FString& Old,bool bHere=false) const;
+ // Before a repair consumes Count of Part: what the pouch lacks comes out of the parcel at hand into the pouch. The line that says so
+ // ("Two drive relays out of the parcel in the truck."), empty when nothing moved (or the switch is off).
+ FString PullParts(const FString& Part,int32 Count=1);
+ bool TruckInReach() const;
+ bool DownInReach() const;
+ // the parcel opened where it is, all of it into the pouch and SARO's stores in one go (false: none, or not a supply parcel)
+ bool OpenParcelHere();
+ int8 TestReach = -1; // the self-test's: -1 the real positions, 0 the truck and a set-down parcel out of reach, 1 within
+ static bool PartsSelfTest(TArray<FString>& Lines);
  bool BranchStrandsFeeder(const FS47ArrayWear::FBranch& B,bool bFault) const; // would spend the outage's credit fuse
  void RestoreWholeArrayFixture(); // declared test fixture: no parts, evidence or player feedback
  bool LoadFilmAtPhotoLab();
@@ -410,6 +433,8 @@ private:
  int32 Payload = 0;
  TMap<FString,int32> Contents;
  bool CanAddShopItem() const;
+ bool BuyToPouch(const FString& Id,bool bEmergency); // PARTS-AT-HAND-20261124: a hand item paid over the counter, into the pouch
+ FString UnpackParcel(); // PARTS-AT-HAND-20261124: Deposit's commit, said in one line; empty: it does not fit (nothing changed)
  int32 Delivered = 0, DeliveredByTruck = 0, ServiceDeliveries = 0, DonorTests = 0, ServiceTests = 0;
  bool bParcelWasLoaded = false;
  bool bPumping = false;

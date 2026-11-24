@@ -3027,7 +3027,7 @@ void FS47FreeformSession::OpenOperations()
    if(Album&&Album->PendingLabPhoto())Photo=TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. Keep its original before submitting it at OPS."); // D45-20261110
    else if(CameraLeftOut())Photo=TEXT("YOUR CAMERA is still out where you stood before the gap. Your film and prints are safe here; go and get it.");
    else if(M&&M->FieldCamera&&!M->FieldCamera->bHave)Photo=TEXT("PHOTO LAB / ARCHIVE BENCH: collect the camera before going out. The reserve-film carton is beside it; prepare for an observation whenever you choose.");
-   else if(Album&&Album->Left()<=0)Photo=InventoryCount(TEXT("film"))>0?TEXT("PHOTO LAB / RESERVE-FILM CARTON: load one stock roll into your camera; retained photographs remain unchanged."):TEXT("CALICHE STORE: buy a film roll and deliver it to GARAGE RECEIVING; then load it at PHOTO LAB. Your existing photographs remain retained.");
+   else if(Album&&Album->Left()<=0)Photo=InventoryCount(TEXT("film"))>0?TEXT("PHOTO LAB / RESERVE-FILM CARTON: load one stock roll into your camera; retained photographs remain unchanged."):S47PartsAtHand::On()?TEXT("CALICHE STORE: buy a film roll (it goes in your pouch as you pay); then load it at PHOTO LAB. Your existing photographs remain retained."):TEXT("CALICHE STORE: buy a film roll and deliver it to GARAGE RECEIVING; then load it at PHOTO LAB. Your existing photographs remain retained.");
    else if(Album)Photo=FString::Printf(TEXT("CAMERA READY / %d exposures remain. You can take a field photograph now; return to PHOTO LAB to develop it before OPS registration. A photograph does not guarantee a paid finding."),Album->Left());
    // LOOP-R3A-20261116: only the job in the box; the camera and the station goal under it, as notes (the goal is also on NOW)
    Rows.Add(T::Panel(TEXT("CONTINUE TODAY"),S47Kit::Col(Continue)));
@@ -3104,8 +3104,8 @@ void FS47FreeformSession::OpenOperations()
   {
    NowRows.Add(T::Small(FString::Printf(TEXT("STATION GOAL / %s AT %s (+%d ANTENNAS)"),GoalBranch->Title,GoalBranch->Junction,GoalBranch->Dishes.Num())));
    if(GoalBranch->Gives&&*GoalBranch->Gives)NowRows.Add(T::Small(TEXT("GIVES ")+FString(GoalBranch->Gives).ToUpper()+TEXT("."))); // LOOP-R4A-20261117
-   for(const auto& Need:GoalBranch->Needs){const int32 Have=InventoryCount(Need.Item);NowRows.Add(T::Value(SupplyPartName(Need.Item),FString::Printf(TEXT("NEED %d / HAVE %d"),Need.Count,Have),Have<Need.Count));}
-   NowRows.Add(T::Small(FString(GoalBranch->Id)==TEXT("centre")?TEXT("The splice is made up at CALIBRATION / REPAIR from two good antenna leads and foil."):TEXT("The CALICHE STORE sells the parts. Unpack the parcel at GARAGE RECEIVING.")));
+   for(const auto& Need:GoalBranch->Needs){const int32 Have=Field->PartsOwned(Need.Item);NowRows.Add(T::Value(SupplyPartName(Need.Item),FString::Printf(TEXT("NEED %d / HAVE %d"),Need.Count,Have),Have<Need.Count));} // PARTS-AT-HAND-20261124: the parcel too
+   NowRows.Add(T::Small(FString(GoalBranch->Id)==TEXT("centre")?FString(TEXT("The splice is made up at CALIBRATION / REPAIR from two good antenna leads and foil.")):S47PartsAtHand::On()?FString(TEXT("A parcel with you or in the truck counts. ")+Field->PartsSource(FString(GoalBranch->Needs[0].Item),FString())):FString(TEXT("The CALICHE STORE sells the parts. Unpack the parcel at GARAGE RECEIVING."))));
   }
   if(Field&&(Field->HasArrayFault()||ServiceGuide==1))
   {
@@ -3635,7 +3635,7 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  auto AddRelay=[this,&Faults,bKinds,BranchOf]{const int32 S=Field->ServiceStage();const FString Dish=Field->ServiceDishId();
   // PT160 (playtest d160, 355): the order keeps its fault's kind after the test passed (OrderFaultKind), so a fuse job never reads RELAY
   if(bKinds&&Field->OrderFaultKind()!=S47ArrayWork::EFault::None){Faults.Add({TEXT("relay"),Dish+TEXT(" / ")+BranchOf(Dish),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->DishStatus(Dish),1});return;}
-  Faults.Add({TEXT("relay"),Dish+TEXT(" RELAY"),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->InventoryCount(TEXT("relay"))>0?TEXT("READY"):TEXT("SHORT"),1});};
+  Faults.Add({TEXT("relay"),Dish+TEXT(" RELAY"),Dish,S==9?TEXT("TESTED"):S>=5?TEXT("FITTED"):Field->PartsOwned(TEXT("relay"))>0?TEXT("READY"):TEXT("SHORT"),1});};
  if(bRelayFirst)AddRelay();
  if(bWear)for(const auto* B:Field->ArrayWear().Ordered())Faults.Add(bKinds?FFault{B->Id,B->Title,Numbers(*B),S47ArrayWork::StatusWord(S47ArrayWork::BranchFault(B->Id),false),0}
   :FFault{B->Id,B->Title,FString::Printf(TEXT("%s +%d"),B->Junction,B->Dishes.Num()-1),Field->BranchNeeds(*B).IsEmpty()?TEXT("READY"):TEXT("SHORT"),0});
@@ -3664,7 +3664,9 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
  if(Faults.Num())Left.Add(T::Table({TEXT("#"),TEXT("FAULT"),TEXT("ANTENNAS"),bKinds?TEXT("STATUS"):TEXT("PARTS")},bKinds?TArray<float>{.06f,.30f,.40f,.24f}:TArray<float>{.08f,.40f,.27f,.25f},Lines));
  else Left.Add(T::Text(TEXT("NO OPEN FAULTS. RUN THE DRIVE CHECK ON THE STATUS TAB TO CATCH THE NEXT ONE BEFORE IT FAILS."),0));
  if(Faults.Num()&&!bRelay)Left.Add(T::Button(ServiceGuide==0?TEXT("FIRST RELAY SERVICE / S-03"):TEXT("PLANNED RELAY SERVICE"),[this]{MaintPick=TEXT("planned");OpenStatus();}));
- Left.Add(T::Small(bKinds?TEXT("What failed shows at the dish: NO DRIVE hums and does not turn, NO POWER has a dead pilot lamp, SKEWED hangs off the array. Parts go in your pouch from GARAGE RECEIVING."):TEXT("Parts go in your pouch from GARAGE RECEIVING. The repair itself is done at the cabinet in the field.")));
+ // PARTS-AT-HAND-20261124: the parts' line (s47.loop.PartsAtHand)
+ const TCHAR* PartsAt=S47PartsAtHand::On()?TEXT("Parts in your pouch, in a parcel with you or in the truck parked by the box are at hand there."):TEXT("Parts go in your pouch from GARAGE RECEIVING.");
+ Left.Add(T::Small(bKinds?FString(TEXT("What failed shows at the dish: NO DRIVE hums and does not turn, NO POWER has a dead pilot lamp, SKEWED hangs off the array. "))+PartsAt:FString(PartsAt)+TEXT(" The repair itself is done at the cabinet in the field.")));
  if(Field&&!Field->TestPower())Left.Add(T::Text(TEXT("NO POWER: a repair's movement test needs mains or the backup generator running."),-1));
  TArray<S47Kit::FW> R;FString Title;
  if(const auto* B=bWear?FS47ArrayWear::Branch(MaintPick):nullptr;B&&!Field->ArrayWear().IsRestored(MaintPick))
@@ -3679,7 +3681,7 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
   else
   {
    R.Add(T::Text(FString(B->Fault),0));
-   for(const auto& Need:B->Needs){const int32 Have=Field->InventoryCount(Need.Item);R.Add(T::Text(FString::Printf(TEXT("%s / NEED %d / HAVE %d"),*SupplyPartName(Need.Item),Need.Count,Have),Have<Need.Count?-1:0));}
+   for(const auto& Need:B->Needs){const int32 Have=Field->PartsOwned(Need.Item);R.Add(T::Text(S47PartsAtHand::On()?FString::Printf(TEXT("%s / NEED %d / %s"),*SupplyPartName(Need.Item),Need.Count,*Field->PartsHave(Need.Item).ToUpper()):FString::Printf(TEXT("%s / NEED %d / HAVE %d"),*SupplyPartName(Need.Item),Need.Count,Have),Have<Need.Count?-1:0));} // PARTS-AT-HAND-20261124
    R.Add(T::Small(FString::Printf(TEXT("Work at the junction cabinet beside %s. %d antennas come back with it."),B->Junction,B->Dishes.Num())));
   }
   if(B->Gives&&*B->Gives)R.Add(T::Text(TEXT("GIVES / ")+FString(B->Gives).ToUpper(),0)); // LOOP-R4A-20261117
@@ -3722,7 +3724,7 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
    if(bKind)R.Add(T::Text(Pouch,0));else R.Add(T::Text(FString::Printf(TEXT("DRIVE RELAY / NEED 1 / HAVE %d"),Have),Have<1?-1:0));
    R.Add(T::Big(FString(TEXT("ISSUE WORK ORDER / USE STOCK")),[this]{const bool bGo=StartServiceGuide(false);T::Answer(bGo);if(bGo)MaintPick=TEXT("relay");OpenStatus();},1));
    R.Add(T::Button(TEXT("ISSUE WORK ORDER / BUY AND HAUL PARTS"),[this]{if(StartServiceGuide(true))MaintPick=TEXT("relay");OpenStatus();}));
-   R.Add(T::Small(TEXT("Buy and haul: a relay or donor bought in Caliche, carried in the truck and unpacked at GARAGE RECEIVING. Donors are tested at CALIBRATION / REPAIR first.")));
+   R.Add(T::Small(S47PartsAtHand::On()?TEXT("Buy and haul: a relay bought in Caliche is in your pouch at once; a donor rides in the truck's parcel. Donors are tested at CALIBRATION / REPAIR first."):TEXT("Buy and haul: a relay or donor bought in Caliche, carried in the truck and unpacked at GARAGE RECEIVING. Donors are tested at CALIBRATION / REPAIR first."))); // PARTS-AT-HAND-20261124
   }
  }
  return T::Columns({{.58f,T::Panel(TEXT("FAULT LIST / YOUR ORDER"),S47Kit::Col(Left))},{.42f,T::Panel(Title,S47Kit::Col(R),true)}},12);
