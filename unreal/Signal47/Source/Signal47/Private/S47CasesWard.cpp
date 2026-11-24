@@ -1,6 +1,7 @@
 #include "S47CasesWard.h"
 #include "S47Freeform.h"
 #include "S47FreeformCases.h"
+#include "S47FreeformJobs.h"
 #include "S47FreeformTerminal.h"
 #include "S47Kit.h"
 #include "S47Main.h"
@@ -61,13 +62,24 @@ bool S47CasesWard::On(ESwitch S)
 {
  return Vars()[int32(S)]->GetInt()!=0&&!OldRulesRun();
 }
+void S47CasesWard::HoldSet(IConsoleVariable* V,int32 Value,int32& Was,uint32& WasFlags)
+{
+ if(!V)return;
+ Was=V->GetInt();WasFlags=uint32(V->GetFlags());
+ V->Set(Value,ECVF_SetByConsole); // the strongest SetBy: never refused
+}
+void S47CasesWard::HoldRestore(IConsoleVariable* V,int32 Was,uint32 WasFlags)
+{
+ if(!V)return;
+ V->Set(Was,ECVF_SetByConsole);V->SetFlags(EConsoleVariableFlags(WasFlags)); // the value and the priority it was set by, as before
+}
 S47CasesWard::FSwitches::FSwitches(int32 Value)
 {
- for(int32 I=0;I<4;++I){Was[I]=Vars()[I]->GetInt();Vars()[I]->Set(Value,ECVF_SetByCode);}
+ for(int32 I=0;I<4;++I)HoldSet(Vars()[I],Value,Was[I],WasFlags[I]);
 }
 S47CasesWard::FSwitches::~FSwitches()
 {
- for(int32 I=0;I<4;++I)Vars()[I]->Set(Was[I],ECVF_SetByCode);
+ for(int32 I=0;I<4;++I)HoldRestore(Vars()[I],Was[I],WasFlags[I]);
 }
 
 // ---------------------------------------------------------------- the session: one question, a few pieces
@@ -99,7 +111,7 @@ FString FS47FreeformSession::PieceLine(const FString& Id,const FString& Text) co
  const FString First=FirstSentence(Text);
  return First.IsEmpty()?FString::Printf(TEXT("%s, day %d."),Kind,DayNumber):FString::Printf(TEXT("%s: %s."),Kind,*First);
 }
-bool FS47FreeformSession::PieceFromLand(int32 Line,const FString& Id) const
+bool FS47FreeformSession::PieceFromLand(int32 Line,const FString& Id,bool bWhereNow) const
 {
  if(Line==FS47FreeformCases::LandLine||FieldRecordKey(Id))return true;
  if(Line>=0&&Line<FS47FreeformCases::CaseCount)if(const auto* Y=FS47FreeformCases::Def(Line).Mystery)for(const auto& Clue:Y->Clues)
@@ -108,14 +120,54 @@ bool FS47FreeformSession::PieceFromLand(int32 Line,const FString& Id) const
   if((Id==Clue.Finding||Id.StartsWith(FString(Clue.Finding)+TEXT(".day")))&&!Where.StartsWith(TEXT("SARO"))&&!Where.StartsWith(TEXT("The OPS")))return true;
  }
  // Brought in where it was found: away from the station's own ground (as RecordEvidence stamps a field record).
- if(!M||!IsValid(M->Web.Get())||!IsValid(M->Player.Get()))return false;
+ if(!bWhereNow||!M||!IsValid(M->Web.Get())||!IsValid(M->Player.Get()))return false;
  return M->Web->Area()!=TEXT("saro")||FVector2D(M->Player->Pos.X,M->Player->Pos.Z).Size()>=220;
+}
+FString FS47FreeformSession::PieceKey(const FString& Id,int32 Day)
+{
+ // Already dated (Base.dayN), or a key of its own (with a dot: an observation's, a photograph's): as it is. A bare kind: its night.
+ int32 Dot=INDEX_NONE;
+ if(Id.FindLastChar(TEXT('.'),Dot))return Id;
+ return FString::Printf(TEXT("%s.day%d"),*Id,FMath::Max(0,Day));
+}
+FString FS47FreeformSession::RepeatKey(const FString& Base) const
+{
+ return Findings.Contains(Base)?FString::Printf(TEXT("%s.day%d"),*Base,DayNumber):Base;
+}
+void FS47FreeformSession::FillOlderPieces()
+{
+ // An older save's open question counts what it already kept: its leads, and the findings of its kind in the notebook (those
+ // RecordEvidence brings as pieces today), each once and by its night; its kept test results count too (PieceCount). A save made
+ // since carries its pieces itself ("pieceRules"), and this is not done again. Closed questions stay as they were.
+ if(!Cases.FromBeforePieces())return;
+ for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
+ {
+  const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded||!C->Pieces.IsEmpty())continue;
+  TArray<FString> Kept=C->Leads;
+  if(Line>0)for(const auto& F:Findings)if(FS47FreeformCases::LineForFinding(F.Key)==Line&&!FS47FreeformCases::IsCaseRecord(F.Key)&&!F.Key.StartsWith(TEXT("taken-"))&&!F.Key.StartsWith(TEXT("flood-room-")))Kept.AddUnique(F.Key);
+  Kept.Sort([this](const FString& A,const FString& B){const int32 DA=FindingDays.FindRef(A),DB=FindingDays.FindRef(B);return DA==DB?A<B:DA<DB;});
+  int32 Added=0;
+  for(const FString& Id:Kept)
+  {
+   const int32 Night=FindingDays.Contains(Id)?FindingDays.FindRef(Id):DayNumber;
+   Added+=Cases.AddPiece(Line,PieceKey(Id,Night),PieceLine(Id,Findings.FindRef(Id)),PieceFromLand(Line,Id,false))?1:0;
+  }
+  if(Added>0)UE_LOG(LogTemp,Display,TEXT("S47: case %d from an older save: %d kept traces counted as pieces"),Line+1,Added);
+ }
 }
 bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand)
 {
- if(!SimpleCasesOn()||CasesHeld())return false;
+ if(!SimpleCasesOn())return false;
  const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)return false;
- if(!Cases.AddPiece(Line,Id,Said,bLand))return false;
+ if(!Cases.AddPiece(Line,PieceKey(Id,DayNumber),Said,bLand))return false;
+ // review 24 Nov: in week one the piece is kept and counted when the board opens (SettlePieces from day 8); the line says just that
+ if(CasesHeld())
+ {
+  // (the first piece of a question just opened: its news line has said this already, CaseNewsLine)
+  if(Cases.Get(Line)->Pieces.Num()>1)Changed(TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine());
+  UE_LOG(LogTemp,Display,TEXT("S47: case %d piece noted in week one: %s"),Line+1,*Id);
+  return true;
+ }
  const int32 Need=FS47FreeformCases::PiecesNeeded(Line),Have=FMath::Min(Cases.PieceCount(Line),Need);
  Changed(FString::Printf(TEXT("%s, %d of %d: %s"),FS47FreeformCases::Def(Line).Title,Have,Need,*Said));
  UE_LOG(LogTemp,Display,TEXT("S47: case %d piece %d of %d: %s%s"),Line+1,Have,Need,*Id,bLand?TEXT(" (from the land)"):TEXT(""));
@@ -202,9 +254,13 @@ bool FS47FreeformSession::OriginalChoiceLive() const
 {
  return Predecessor&&FS47Predecessor::OriginalsEarlyOn()&&Predecessor->EarlyRouted();
 }
+bool FS47FreeformSession::OriginalKind(const FJob& J)
+{
+ return J.Stage==EJobStage::Packet&&PlainAnomaly(J)&&J.Routed==0&&!J.bPaid; // review 24 Nov: PlainAnomaly, not a clock or a duplicate print
+}
 bool FS47FreeformSession::OriginalAsks(const FJob& J) const
 {
- return J.Stage==EJobStage::Packet&&J.bAnomaly&&J.CaseTest<0&&J.Routed==0&&!J.bPaid&&OriginalChoiceLive();
+ return OriginalKind(J)&&OriginalChoiceLive();
 }
 void FS47FreeformSession::AskOriginalRoute()
 {
@@ -282,17 +338,18 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
   // Week one: the question opens, nothing is counted, the board says when it opens.
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.DayNumber=3;
   S.RecordEvidence(TEXT("roof_steps"),TEXT("Steps on the roof over the control room."));
-  Check(S.CasesHeld()&&S.Cases.Get(2)->bOpen&&S.CasePieces(2)==0&&S.CaseStep(2).Step==ECaseStep::Closed&&S.CaseNewsLine(2,TEXT("old")).Contains(TEXT("case board opens"))&&S.ControlStepsHeld(3)&&!S.ControlStepsHeld(8),
-   TEXT("CASES-WARD: s47.loop.CasesFromWeek2: in week one the question is noted, nothing counts, the board says when it opens, the instrument steps wait"));
-  // Week two: each piece ticks it on; three close it, supported, with no test.
-  S.DayNumber=9;
+  Check(S.CasesHeld()&&S.Cases.Get(2)->bOpen&&S.CasePieces(2)==1&&S.CaseStep(2).Step==ECaseStep::Closed&&S.CaseNewsLine(2,TEXT("old")).Contains(TEXT("case board opens"))&&S.ControlStepsHeld(3)&&!S.ControlStepsHeld(8),
+   TEXT("CASES-WARD: s47.loop.CasesFromWeek2: in week one the question is noted and its piece kept for the board, the board says when it opens, the instrument steps wait"));
+  // Week two: the week-one piece counts; each further piece ticks it on; three close it, supported, with no test.
+  S.DayNumber=9;S.SettlePieces(2);
+  const bool bHeldCounts=S.CasePieces(2)==1&&!S.Cases.Get(2)->bConcluded&&S.CaseStep(2).Task.Contains(TEXT("1 of 3"));
   S.RecordEvidence(TEXT("observer.day9"),TEXT("A figure at the array fence. It did not move."));
-  const bool bOne=S.CasePieces(2)==1&&S.CaseStep(2).Step==ECaseStep::Gather&&S.CaseStep(2).Task.Contains(TEXT("1 of 3"))&&S.Cases.Get(2)->PieceSaid[0].Contains(TEXT("A figure at the array fence"));
+  const bool bOne=S.CasePieces(2)==2&&S.CaseStep(2).Step==ECaseStep::Gather&&S.CaseStep(2).Task.Contains(TEXT("2 of 3"))&&S.Cases.Get(2)->PieceSaid[1].Contains(TEXT("A figure at the array fence"));
   S.RecordEvidence(TEXT("observer.day9"),TEXT("again"));
-  S.RecordEvidence(TEXT("roof_steps.day9"),TEXT("Steps again."));
   const bool bTwo=S.CasePieces(2)==2&&!S.Cases.Get(2)->bConcluded;
   S.RecordEvidence(TEXT("landing_trace.day9"),TEXT("A ring of pressed grass."));
   const auto* V=S.Cases.Get(2);
+  Check(bHeldCounts,TEXT("CASES-WARD: a piece brought in week one is kept and counts when the board opens on day 8 (review 24 Nov)"));
   Check(bOne&&bTwo&&V->bConcluded&&V->bByPieces&&S.CaseSupported(2)&&S.CaseFile().ConclusionText(2).Contains(TEXT("WHAT WAS BROUGHT IN"))&&S.CasesConcluded()>=1,
    TEXT("CASES-WARD: s47.loop.SimpleCases: a piece ticks the question on once (a repeat does not), and the third closes it, supported, with no test"));
   Check(FC::PiecesNeeded(0)==3&&FC::PiecesNeeded(FC::LandLine)==3&&FC::PiecesNeeded(FC::MysteryLine)==FC::ClueCount,TEXT("CASES-WARD: three pieces close a question; a two-place question closes on its two places"));
@@ -318,6 +375,111 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
   }
   else Check(false,TEXT("CASES-WARD: an original kept at the station stays kept after Save and Continue; no choice without ROUTING 7's telex"));
   S.Stop();R.Stop();Old.Stop();OldBack.Stop();
+  // review 24 Nov: every question can reach its closing count by means that can come again. A mystery's places are each found once,
+  // and it needs as many as it has; the rest need a kind that comes back on another night, each night one more piece (PieceKey),
+  // the station's record and the director's of the same night one piece; THE REPEATED INTERVAL counts its registered takes.
+  {
+   bool bAll=true;FString Stuck;
+   for(int32 Line=0;Line<FC::CaseCount;++Line)
+   {
+    const auto& D=FC::Def(Line);const int32 Need=FC::PiecesNeeded(Line);
+    if(D.Mystery&&Line!=FC::LandLine)
+    {
+     TArray<FString> Places;for(const auto& Clue:D.Mystery->Clues)if(FC::LineForFinding(Clue.Finding)==Line)Places.AddUnique(Clue.Finding);
+     if(Need>Places.Num()){bAll=false;Stuck+=FString::Printf(TEXT(" %d"),Line+1);}
+     continue;
+    }
+    FS47FreeformSession K(nullptr);K.Begin(nullptr);K.Tutorial=0;K.DayNumber=9;
+    const TCHAR* Again=Line==1?TEXT("time_disagreement"):Line==2?TEXT("observer"):Line==FC::LandLine?TEXT("mains-ride"):nullptr;
+    if(Line==0)
+    {
+     K.Cases.Open(0,9,22*3600.);
+     for(int32 N=0;N<Need;++N){K.DayNumber=9+N;K.BringPiece(0,FString::Printf(TEXT("take-J%d"),N+1),TEXT("A recording."),false);}
+    }
+    else if(!Again||FC::LineForFinding(Again)!=Line){bAll=false;Stuck+=FString::Printf(TEXT(" %d(no kind)"),Line+1);K.Stop();continue;}
+    else for(int32 N=0;N<Need;++N)
+    {
+     K.DayNumber=9+N;
+     K.RecordEvidence(K.RepeatKey(Again),TEXT("The same again."));
+     if(N==0){K.RecordEvidence(FString(Again)+TEXT(".day9"),TEXT("The director's record of the same night."));bAll&=K.CasePieces(Line)==1;}
+    }
+    const auto* X=K.Cases.Get(Line);
+    if(!X||!X->bConcluded||!X->bByPieces){bAll=false;Stuck+=FString::Printf(TEXT(" %d(%d of %d)"),Line+1,K.CasePieces(Line),Need);}
+    K.Stop();
+   }
+   Check(bAll&&FS47FreeformSession::PieceKey(TEXT("duplicate_print"),4)==TEXT("duplicate_print.day4")&&FS47FreeformSession::PieceKey(TEXT("observer.day9"),3)==TEXT("observer.day9"),
+    *(TEXT("CASES-WARD: every question can reach its closing count by means that come again (the same kind on another night is a further piece)")+(Stuck.IsEmpty()?FString():TEXT(", stuck:")+Stuck)));
+  }
+  // review 24 Nov: an older save (before the pieces) with a question half way: its kept traces count, and a further one closes it.
+  {
+   FS47FreeformSession Was(nullptr);Was.Begin(nullptr);Was.Tutorial=0;Was.DayNumber=9;
+   Was.RecordEvidence(TEXT("observer"),TEXT("A figure at the fence."));Was.DayNumber=10;Was.RecordEvidence(TEXT("roof_steps.day10"),TEXT("Steps on the roof."));
+   Was.Cases.AddLead(2,TEXT("observer"),9,0);
+   // as an older save has it: no pieces, no "pieceRules"
+   auto Saved=S47J::Read(S47J::Write(Was.Save()));
+   bool bShaped=false;
+   if(auto CasesObj=S47J::Obj(Saved,TEXT("cases")))
+   {
+    CasesObj->RemoveField(TEXT("pieceRules"));
+    const auto List=S47J::Arr(CasesObj,TEXT("cases"));
+    if(List.IsValidIndex(2)&&List[2]&&List[2]->Type==EJson::Object){List[2]->AsObject()->RemoveField(TEXT("pieces"));List[2]->AsObject()->RemoveField(TEXT("pieceSaid"));bShaped=List[2]->AsObject()->GetBoolField(TEXT("open"));}
+   }
+   FS47FreeformSession Back(nullptr);Back.Begin(Saved);Back.Tutorial=0;Back.DayNumber=11;
+   const bool bCounted=bShaped&&Back.CaseFile().FromBeforePieces()&&Back.CasePieces(2)==2&&Back.CaseStep(2).Task.Contains(TEXT("2 of 3"))&&Back.CaseFile().Get(2)->PieceSaid.Num()==2&&!Back.CaseFile().Get(2)->PieceSaid[0].IsEmpty();
+   Back.RecordEvidence(TEXT("landing_trace.day11"),TEXT("A ring of pressed grass."));
+   FS47FreeformSession Again(nullptr);Again.Begin(S47J::Read(S47J::Write(Back.Save())));
+   Check(bCounted&&Back.CaseFile().Get(2)->bConcluded&&!Again.CaseFile().FromBeforePieces()&&Again.CasePieces(2)==3,
+    TEXT("CASES-WARD: an older save counts the traces it kept as pieces (once), and a further one closes the question (review 24 Nov)"));
+   Was.Stop();Back.Stop();Again.Stop();
+  }
+  // review 24 Nov: an older save's plan with one explanation left: the simple board gathers it, it does not ask for a conclusion
+  {
+   FS47FreeformSession Was(nullptr);Was.Begin(nullptr);Was.Tutorial=0;Was.DayNumber=12;Was.Cases.Open(1,10,22*3600.);
+   const int32 Truth=Was.CaseFile().Get(1)->Truth;
+   auto Saved=S47J::Read(S47J::Write(Was.Save()));bool bShaped=false;
+   if(auto CasesObj=S47J::Obj(Saved,TEXT("cases")))
+   {
+    const auto List=S47J::Arr(CasesObj,TEXT("cases"));
+    if(List.IsValidIndex(1)&&List[1]&&List[1]->Type==EJson::Object)
+    {
+     const auto O=List[1]->AsObject();const int32 Planned=(Truth+1)%FC::TestCount;
+     S47J::Set(O,TEXT("planned"),Planned);S47J::Set(O,TEXT("plannedJob"),TEXT("old-plan"));
+     const auto Res=S47J::Arr(O,TEXT("results"));
+     if(Res.IsValidIndex(Truth)&&Res[Truth]&&Res[Truth]->Type==EJson::Object){const auto X=Res[Truth]->AsObject();S47J::Set(X,TEXT("done"),true);S47J::Set(X,TEXT("present"),FC::PresentFor(1,Truth,Truth));S47J::Set(X,TEXT("day"),11);bShaped=true;}
+    }
+   }
+   FS47FreeformSession Back(nullptr);Back.Begin(Saved);Back.Tutorial=0;Back.DayNumber=12;
+   const auto* B=Back.CaseFile().Get(1);
+   const bool bState=bShaped&&B&&B->bOpen&&B->Planned>=0&&Back.CaseFile().Remaining(1)<=1;
+   const ECaseStep Simple=Back.CaseStep(1).Step;
+   ECaseStep OldStep=ECaseStep::Closed;{const S47CasesWard::FSwitches Off(0);OldStep=Back.CaseStep(1).Step;}
+   Check(bState&&Simple==ECaseStep::Gather&&Back.CaseStep(1).Task.Contains(TEXT("1 of 3"))&&OldStep==ECaseStep::Conclude,
+    TEXT("CASES-WARD: an older save's case with a plan and one explanation left gathers on the simple board, and asks for the conclusion only with the switches at 0"));
+   Was.Stop();Back.Stop();
+  }
+  // review 24 Nov: only an original that matches no known source asks to be sent up or kept, never an instrument fault
+  {
+   FJob P;P.Stage=EJobStage::Packet;P.bAnomaly=true;P.CaseTest=-1;
+   const bool bOdd=FS47FreeformSession::OriginalKind(P);
+   P.Phenomenon=TEXT("time_disagreement");const bool bClock=FS47FreeformSession::OriginalKind(P);
+   P.Phenomenon=TEXT("duplicate_print");const bool bPrint=FS47FreeformSession::OriginalKind(P);
+   P.Phenomenon=TEXT("wrong_source");const bool bOff=FS47FreeformSession::OriginalKind(P);
+   P.Phenomenon.Empty();P.CaseTest=0;const bool bTest=FS47FreeformSession::OriginalKind(P);
+   Check(bOdd&&!bClock&&!bPrint&&!bOff&&!bTest,TEXT("CASES-WARD: an explained clock, duplicate print or off-source packet does not ask send up or keep; an odd take does"));
+  }
+  // review 24 Nov: with s47.loop.DeckDecides the cards' words never send the player to RETAIN TAKE, the ledger's or the fallback
+  {
+   bool bWords=true;
+   {
+    const FSwitchScope Deck(TEXT("s47.loop.DeckDecides"),1),Ledger(TEXT("s47.loop.Ledger"),0);
+    bWords&=!FS47FreeformJobs::ControlText(FS47FreeformJobs::EControl::PulsarTiming).Contains(TEXT("RETAIN TAKE"))&&!FS47FreeformJobs::ControlText(FS47FreeformJobs::EControl::InternalReference).Contains(TEXT("RETAIN TAKE"));
+   }
+   {
+    const FSwitchScope Deck(TEXT("s47.loop.DeckDecides"),0),Ledger(TEXT("s47.loop.Ledger"),0);
+    bWords&=FS47FreeformJobs::ControlText(FS47FreeformJobs::EControl::PulsarTiming).Contains(TEXT("RETAIN TAKE"));
+   }
+   Check(bWords,TEXT("CASES-WARD: the cards' fallback words follow s47.loop.DeckDecides (no RETAIN TAKE with it on, as before with it off)"));
+  }
  }
  {
   const S47CasesWard::FSwitches Off(0);
@@ -345,6 +507,21 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
   TEXT("CASES-WARD: the early telex says who collects what, and that a kept original is not paid, without the verdict"));
  Check(OriginalsSaid(3,0,false).Contains(TEXT("went up"))&&OriginalsSaid(0,2,false).Contains(TEXT("kept"))&&OriginalsSaid(1,1,false).Contains(TEXT("1 you kept"))&&OriginalsSaid(0,0,false).IsEmpty()&&OriginalsSaid(0,1,true).Contains(TEXT("still at the station"))&&OriginalsSaid(0,0,true).IsEmpty(),
   TEXT("CASES-WARD: the letter and the page after the credits say whether the originals went up or were kept"));
+ // review 24 Nov: a save that had the early telex, played on with s47.ward.OriginalsEarly at 0, is still owed the one after the
+ // assessment, once; with the switch at 1 the early one stands for it, and an older save without the early one is as before
+ {
+  auto J=S47J::New();S47J::Set(J,TEXT("opens"),1);S47J::Set(J,TEXT("assess"),30);
+  S47J::Set(J,TEXT("seen"),TArray<FString>{TEXT("routing7-early"),TEXT("routing7")});
+  FS47Predecessor Early(nullptr);Early.Begin(S47J::Read(S47J::Write(J)),false,31);
+  bool bOn=false,bOff=false,bLate=false,bPlain=false;
+  {const S47CasesWard::FSwitches On(1);bOn=Early.RoutingSent();}
+  {
+   const S47CasesWard::FSwitches Off(0);bOff=!Early.RoutingSent();
+   Early.Seen.Add(TEXT("routing7-late"));bLate=Early.RoutingSent();
+   S47J::Set(J,TEXT("seen"),TArray<FString>{TEXT("routing7")});FS47Predecessor Plain(nullptr);Plain.Begin(S47J::Read(S47J::Write(J)),false,31);bPlain=Plain.RoutingSent();
+  }
+  Check(bOn&&bOff&&bLate&&bPlain,TEXT("CASES-WARD: with s47.ward.OriginalsEarly at 0 a save that had the early ROUTING 7 telex still gets the one after the assessment, once"));
+ }
  return OK;
 }
 bool S47CasesWard::SelfTest(TArray<FString>& Lines)

@@ -602,7 +602,7 @@ public:
  // film, cassettes, re-checks) and the repairs, and no mid-week sheet. What is charged is the same to the dollar.
  static bool OneLineBill();
  // LOOP-SIMPLE-20261124: for self-tests, a console switch set for a scope and put back as it was after it (nothing without the variable).
- struct FSwitchScope{class IConsoleVariable* Cv=nullptr;int32 Was=0;FSwitchScope(const TCHAR* Name,int32 Value);~FSwitchScope();FSwitchScope(const FSwitchScope&)=delete;FSwitchScope& operator=(const FSwitchScope&)=delete;};
+ struct FSwitchScope{class IConsoleVariable* Cv=nullptr;int32 Was=0;uint32 WasFlags=0;FSwitchScope(const TCHAR* Name,int32 Value);~FSwitchScope();FSwitchScope(const FSwitchScope&)=delete;FSwitchScope& operator=(const FSwitchScope&)=delete;};
  static constexpr int32 OnTimeBonus=2,CleanBonus=3,ControlBonus=1;
  static constexpr double CleanRecordQuality=.6;
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): the clean bonus only for a sky fix the operator made himself (FJob::SkyBy 2: none). Hints cost nothing.
@@ -859,15 +859,26 @@ public:
  // The question's line of news when a case opens (Old: what it said before); in week one the board is shut, so it says that.
  FString CaseNewsLine(int32 Line,const FString& Old) const;
  int32 CasePieces(int32 Line) const{return Cases.PieceCount(Line);}
- // One piece of evidence for a question (a finding, an observation, a registered take). Nothing unless the simple cases are on, the
- // board is open, and the question is open; a duplicate is nothing. Closes the question at PiecesNeeded.
+ // One piece of evidence for a question (a finding, an observation, a registered take). Nothing unless the simple cases are on and
+ // the question is open; a duplicate is nothing. In week one (CasesHeld) it is kept, noted, and counted when the board opens on day 8.
+ // Closes the question at PiecesNeeded. Pieces are keyed by night (PieceKey): the same kind again on another night is a further piece.
  bool BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand);
+ // review 24 Nov: a finding's key and night as a piece ("time_disagreement" on day 9 and "time_disagreement.day9" are one piece).
+ static FString PieceKey(const FString& Id,int32 Day);
+ // The key a finding of this kind is kept under: Base the first time, Base.dayN after (as the director keys its repeats).
+ FString RepeatKey(const FString& Base) const;
+ // An older save (before the pieces) counts the traces it already kept as pieces brought: their lines and the land's (Begin).
+ void FillOlderPieces();
  // The one plain line a finding gives as a piece: its kind and its first sentence.
  FString PieceLine(const FString& Id,const FString& Text) const;
- bool PieceFromLand(int32 Line,const FString& Id) const;
+ // bWhereNow: also by where the player stands now (not for a piece read from an older save)
+ bool PieceFromLand(int32 Line,const FString& Id,bool bWhereNow=true) const;
  // s47.ward.OriginalsEarly: once ROUTING 7's telex of week three is in, an original filed at the binder asks: send it up, or keep it.
  bool OriginalChoiceLive() const;
  bool OriginalAsks(const FJob& J) const;
+ // The packet is an original that matches no known source: an odd take, not an instrument fault (a clock, a duplicate print, an
+ // off-source response explained at the rack) and not a case test. Only such a packet is asked about.
+ static bool OriginalKind(const FJob& J);
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
  static bool CasesWardSelfTest(TArray<FString>& Lines);

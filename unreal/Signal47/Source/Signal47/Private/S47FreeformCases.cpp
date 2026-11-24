@@ -410,12 +410,14 @@ FString FS47FreeformCases::UnavailableReason(int32 Line,int32 Test,bool bSecondL
 }
 void FS47FreeformCases::Reset(int32 Seed)
 {
- Cases.SetNum(CaseCount);Access.Reset();CaseSeed=Seed;bBeforeLand=false;
+ Cases.SetNum(CaseCount);Access.Reset();CaseSeed=Seed;bBeforeLand=false;bBeforePieces=false;
  for(int32 I=0;I<CaseCount;++I){Cases[I]=FCase();Cases[I].Truth=Seeded(Seed,I);}
 }
 void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
 {
  Reset(Seed);if(!Saved||S47J::Int(Saved,TEXT("v"))!=1)return;
+ // review 24 Nov: a save from before the pieces has no "pieceRules"; the traces its open questions kept are then pieces brought (below)
+ bBeforePieces=!Saved->HasField(TEXT("pieceRules"));
  for(const FString& A:S47J::Strs(Saved,TEXT("access")))if(!A.IsEmpty()&&A.Len()<64)Access.Add(A);
  const auto List=S47J::Arr(Saved,TEXT("cases"));
  for(int32 I=0;I<FMath::Min(CaseCount,List.Num());++I)
@@ -480,7 +482,7 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
 }
 S47J::FObj FS47FreeformCases::Save() const
 {
- auto O=S47J::New();S47J::Set(O,TEXT("v"),1);
+ auto O=S47J::New();S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("pieceRules"),1); // review 24 Nov: pieces kept by this save itself (Load)
  TArray<FString> A=Access.Array();A.Sort();S47J::Set(O,TEXT("access"),A);
  TArray<TSharedPtr<FJsonValue>> List;
  for(const FCase& C:Cases)
