@@ -352,6 +352,22 @@ bool AS47Web::Load()
 		if (O->TryGetObjectField(TEXT("leaf"), L)) D.Leaf = ToRect(*L);
 		Doors.Add(D);
 	}
+	// PLAY2-DOORLEAF-20261124 (Tom, 0.9.201: "the door to SARO: you must stand right inside the door before it can be opened"): the
+	// visitor entrance's pick box (exitDoor, node 601) stands 30-50 cm inside the corridor, behind the leaf (hinged at x -6.27); seen from
+	// the ramp the leaf hid it, so the prompt came only with the eye in the leaf. A door's leaf is the door: every moved part not already
+	// under the door's own item answers the use ray as that door (the others' leaves already hang under their pick box).
+	for (const FDoor& D : Doors)
+	{
+		const int32 Idx = ItemList.IndexOfByPredicate([&](const FS47WebItem& I) { return I.Id == D.Inter; });
+		if (Idx < 0) continue;
+		for (const int32 Mv : D.MovedNodes)
+		{
+			if (!Nodes.IsValidIndex(Mv)) continue;
+			int32 Owner = -1;
+			for (int32 P = Mv; P >= 0 && Owner < 0; P = Nodes[P].Parent) if (const int32* It = NodeItem.Find(P)) Owner = *It;
+			if (Owner != Idx) NodeItem.Add(Mv, Idx);
+		}
+	}
 	const TSharedPtr<FJsonObject>* Sp = nullptr;
 	if (J->TryGetObjectField(TEXT("spawn"), Sp)) Spawn = FVector(Num(*Sp, TEXT("x")), Num(*Sp, TEXT("yaw")), Num(*Sp, TEXT("z")));
 	ToneMappingExposure = Num(J, TEXT("toneMappingExposure"), 1.05);
@@ -1693,6 +1709,82 @@ void AS47Web::DoorwayPick(FDoor& D)
 		D.Doorway = B;
 	}
 	if (UBoxComponent* B = D.Doorway.Get()) B->SetCollisionEnabled(D.bOpen ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+}
+
+// PLAY2-DOORLEAF-20261124: every SARO door answers the use ray from 1.5 m in front of its shut leaf, on both sides: from an eye there
+// (60 cm above the leaf's middle) toward the leaf's middle, the first thing that would hide it (shown, solid on ECC_Visibility, not
+// part of the door, not within US47Inter::NearCm of a use box) lies behind the door's nearest use box (less the 10 cm slack), and that
+// box is within the door's reach. Geometry only, from the built components' bounds (the rules of US47Inter::Pick and Occluded).
+bool AS47Web::AuditDoorReach(TArray<FString>& Lines) const
+{
+	auto RayBox = [](const FVector& O, const FVector& Dir, const FBox& B, double& OutT)
+	{
+		double T0 = 0, T1 = 1e9;
+		for (int32 A = 0; A < 3; ++A)
+		{
+			if (FMath::Abs(Dir[A]) < 1e-9) { if (O[A] < B.Min[A] || O[A] > B.Max[A]) return false; continue; }
+			double Ta = (B.Min[A] - O[A]) / Dir[A], Tb = (B.Max[A] - O[A]) / Dir[A];
+			if (Ta > Tb) Swap(Ta, Tb);
+			T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
+			if (T0 > T1) return false;
+		}
+		OutT = T0; return true;
+	};
+	bool bOk = true; int32 Checked = 0;
+	for (const FDoor& D : Doors)
+	{
+		if (D.Area != TEXT("saro")) continue;
+		if (D.bOpen || D.T0 >= 0) { Lines.Add(FString::Printf(TEXT("INFO door reach: %s open at the check, not measured"), *D.Inter)); continue; }
+		const FS47WebItem* It = Item(D.Inter);
+		const double Range = (It && It->Range > 0 ? It->Range : 2.4) * 100.0;
+		// the shut leaf: every part under the moved nodes
+		FBox Leaf(ForceInit);
+		TArray<int32> Stack(D.MovedNodes);
+		while (!Stack.IsEmpty())
+		{
+			const int32 I = Stack.Pop();
+			if (!Nodes.IsValidIndex(I)) continue;
+			if (const UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Nodes[I].Comp.Get()); P && P->IsRegistered()) Leaf += P->Bounds.GetBox(); // (drawn or not at the check)
+			Stack.Append(Nodes[I].Children);
+		}
+		if (!Leaf.IsValid) { Lines.Add(FString::Printf(TEXT("INFO door reach: %s has no drawn leaf here, not measured"), *D.Inter)); continue; }
+		const FVector Ext = Leaf.GetExtent(), Mid = Leaf.GetCenter();
+		const FVector N = Ext.X < Ext.Y ? FVector(1, 0, 0) : FVector(0, 1, 0); // the leaf's thin axis (SARO's doors stand square)
+		const FBox Near = Leaf.ExpandBy(120.0);
+		TArray<FBox> Use, Block;
+		for (const FS47WebNode& W : Nodes)
+		{
+			const UPrimitiveComponent* P = Cast<UPrimitiveComponent>(W.Comp.Get());
+			if (!P || !P->IsRegistered() || !P->Bounds.GetBox().Intersect(Near)) continue;
+			const bool bDoor = UsableAt(P) == D.Inter;
+			if (bDoor && P->IsQueryCollisionEnabled() && P->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block) Use.Add(P->Bounds.GetBox());
+			else if (!bDoor && P->IsVisible() && !P->bHiddenInGame && P->IsQueryCollisionEnabled() && P->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block && UsableAt(P).IsEmpty())
+			{
+				// (a shell or a long wall's box is no measure of where it stands: only leaf-sized things, 3 m at most, are counted)
+				if (P->Bounds.GetBox().GetSize().GetMax() <= 300.0) Block.Add(P->Bounds.GetBox());
+			}
+		}
+		for (const double Side : { 1.0, -1.0 })
+		{
+			const FVector From = Mid + N * Side * (N.Dot(Ext) + 150.0) + FVector(0, 0, 60.0), Dir = (Mid - From).GetSafeNormal();
+			double TUse = 1e9, T = 0;
+			for (const FBox& B : Use) if (RayBox(From, Dir, B, T)) TUse = FMath::Min(TUse, T);
+			double TBlock = 1e9;
+			for (const FBox& B : Block)
+				if (!B.IsInside(From) && RayBox(From, Dir, B, T) && T < TBlock) // (a shell the eye stands in is the trace's start inside: looked past)
+				{
+					const FVector At = From + Dir * T;
+					bool bAtUse = false; for (const FBox& U : Use) bAtUse |= U.ExpandBy(25.0).IsInside(At); // US47Inter::NearCm
+					if (!bAtUse) TBlock = T;
+				}
+			const bool bGood = TUse <= Range && TBlock >= TUse - 10.0; // US47Inter::SightSlackCm
+			bOk &= bGood; ++Checked;
+			Lines.Add(FString::Printf(TEXT("%s door reach: %s from 1.5 m %s its leaf: use box at %.2f m (reach %.1f), first thing in the way at %s"), bGood ? TEXT("PASS") : TEXT("FAIL"),
+				*D.Inter, Side > 0 ? TEXT("on the +side of") : TEXT("on the -side of"), TUse < 1e8 ? TUse / 100.0 : -1.0, Range / 100.0, TBlock < 1e8 ? *FString::Printf(TEXT("%.2f m"), TBlock / 100.0) : TEXT("none")));
+		}
+	}
+	if (Checked == 0) Lines.Add(TEXT("INFO door reach: no SARO door measured (the station not built here)"));
+	return bOk;
 }
 
 TMap<FString, bool> AS47Web::DoorStates() const

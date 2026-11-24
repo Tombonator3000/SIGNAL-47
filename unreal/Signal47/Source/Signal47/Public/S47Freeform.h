@@ -1101,6 +1101,18 @@ public:
  // be planned): the trip camera built, the magnetometer bought (the field logger's loan is the test's own access).
  FString LandTestNeeds(int32 Line,int32 Test) const;
  void OpenServiceGuide();
+ // PLAY2-REPAIR-20261124 (Tom, 0.9.201: "the one you choose to repair could come up on the player's todo list"; "SHOW ON ARRAY PC has
+ // no function"). s47.loop.RepairRow 1 (0: as before): a repair chosen (a down dish picked on the ARRAY PC's grid or its MAINTENANCE
+ // list, MAKE THIS NEXT, the alarm acknowledged, or OPS's SHOW ON ARRAY PC) is the pinned row "repair:<id>" (Id "relay" for the dish's
+ // own fault, else a branch's id): one line on the note, NOW and the HUD, "S-05 / REPAIR: ...", the part and where it comes from, the
+ // dish's place and the one next step; kept until the dish or branch is back in service (not cleared at 08:00), one at a time.
+ static bool RepairRowOn();
+ bool ChooseRepair(const FString& Id,bool bSay=true);
+ FString RepairRow(const FString& Id) const; // empty: nothing open to repair under that id
+ FString RepairPicked() const;               // the chosen repair's id while it is open; empty: none
+ FString RepairDish(const FString& Id) const; // the dish it is done at ("S-05"; a branch's junction)
+ FString RepairForDish(const FString& Dish) const; // the repair a down dish belongs to ("relay", a branch's id); empty: none open
+ static FString RepairPlace(double X,double Z); // "south-west of the station", from SARO's own X (east) and Z (south)
  bool StartServiceGuide(bool bSupplyTrip);
  // QUICK-REPAIR-20261124: bByItself, the passed test signs the open order off where the player is (no desk, no power asked); QuickSignOff
  // does that when s47.loop.QuickRepair is 1 and the order can be completed (false otherwise: it waits for the desk as before)

@@ -1943,7 +1943,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  if(Id==TEXT("ff:depot"))return LoggerAccess()&&!Logger.bLoanIssued?TEXT("PARTS STORAGE: Field logger ready / spare stock (also at CALIBRATION / REPAIR)"):TEXT("PARTS STORAGE: Spare stock");
  if(Id==TEXT("ff:delivery"))return Payload==2?TEXT("GARAGE RECEIVING: Unpack carried supplies into SARO stock"):TEXT("GARAGE RECEIVING: Delivery instructions");
  if(Id==TEXT("ff:parcel"))return Payload>0&&Payload!=2?FString(TEXT("Carry "))+ParcelDescription():FString();
- if(Id==TEXT("ff:cargo"))return Payload==2?TEXT("Secure carried parcel in truck"):(M&&M->Freeform&&M->Freeform->Care&&M->Freeform->Care->NeedsRescue())?TEXT("Truck in trouble / dig out, change the wheel or call the tow"):Fuel<=.001?TEXT("Tank empty / roadside return and cargo rack"):Payload==3?TEXT("Cargo rack / parcel loaded"):TEXT("Truck fuel / cargo rack");
+ if(Id==TEXT("ff:cargo"))return Payload==2?TEXT("Secure carried parcel in truck"):(M&&M->Freeform&&M->Freeform->Care&&M->Freeform->Care->NeedsRescue())?TEXT("Truck in trouble / dig out, change the wheel or call the tow"):Fuel<=.001?TEXT("Tank empty / roadside return and cargo rack"):Payload==3?TEXT("Cargo rack / parcel loaded"):TEXT("Cargo rack / fuel can, water and spare wheel"); // PLAY2-TRUCKREAR-20261124: one target, the bed's kit (was "Truck fuel / cargo rack")
  // GENERATOR-20261120: what is in the tank, so the choice to run it can be weighed where it is made
  if(Id==TEXT("ff:generator")||Id==TEXT("obs:generator"))return bGenerator?FString::Printf(TEXT("Stop backup generator (%.1f h left in the tank)"),GeneratorHours())
   :GeneratorSeconds>0?FString::Printf(TEXT("Start backup generator (%.1f h in the tank)"),GeneratorHours())
