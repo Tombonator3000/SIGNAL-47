@@ -21,6 +21,7 @@
 #include "SS47RxLook.h"
 #include "SS47ScreenView.h"
 #include "SS47SkyChart.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Widgets/Layout/SBox.h"
@@ -40,6 +41,13 @@ namespace
 	const TCHAR* const S47SkySoundNames[] = { TEXT("sweep_tick"), TEXT("converge"), TEXT("line_lock"), TEXT("lock_ring"), TEXT("lock_confirm"), TEXT("lock_confirm_open"), TEXT("blurt"), TEXT("key_blip"), TEXT("hint") };
 	const TCHAR* const S47SkySoundDir = TEXT("RxAcquire/Audio");
 	FString S47SkySoundKey(const TCHAR* Name) { return FString(TEXT("rxa:")) + Name; }
+	// ACQUIRE-GATE-20261124 (Tom 24 Nov on d198: "the array receiver search skips that you must use ACQUIRE and goes straight to
+	// tuning"): PT159-S6 carried a source found on TRACKING over as the receiver's fix. TRACKING's POINT ARRAY is only offered once the
+	// source is found there, so every live card skipped the sky chart. 0 (default): ACQUIRE is always asked for on the receiver.
+	// 1: the PT159-S6 carry-over as before.
+	TAutoConsoleVariable<int32> CVarSkyTrackingCarries(TEXT("s47.rx.TrackingCarriesFix"), 0,
+		TEXT("ACQUIRE-GATE-20261124: 0 (default, Tom 24 Nov): the receiver asks for the ACQUIRE sky-chart fix on every card. 1: a source found on TRACKING carries over as the fix (PT159-S6, d160-d198)."));
+	bool S47SkyTrackingCarries() { return CVarSkyTrackingCarries.GetValueOnGameThread() != 0; }
 }
 
 namespace
@@ -240,6 +248,7 @@ bool FS47FreeformSession::CarrySkyFix(FJob& SkyJob)
 	// the array standing steady on the card: the model's fix is taken at once, as a fix made by hand (SkyBy 1, clean bonus kept). The
 	// chart then shows FIX HELD and the page goes over to TUNE. Until the array is steady the model has no bearings to hold; the
 	// next step tries again, before the assist's clock (FS47SkyAcquire::AssistAfter) can run out on a steady array.
+	if (!S47SkyTrackingCarries()) return false; // ACQUIRE-GATE-20261124: off by default, ACQUIRE is asked for
 	if (SkyJob.Stage != EJobStage::Pointed || SkyJob.bSky || !FoundJobs.Contains(SkyJob.Id)) return false; // (cheap, every step)
 	if (!CarriesFix(true, false, true, SkyRuleLive(), HasPower(), PointReady(), Settle >= 1)) return false;
 	SyncSkyFix();
@@ -537,6 +546,31 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 		}
 		else Check(false, TEXT("a fresh session has a job to carry a tracking fix for"));
 		C.Stop();
+	}
+	{
+		// ACQUIRE-GATE-20261124 (Tom 24 Nov): TUNE cannot begin until the source is acquired on the sky chart, on every card kind, even
+		// with the source found on TRACKING (POINT ARRAY is only offered then, so every live card has it) and the job pointed
+		const IConsoleVariable* Carry = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.rx.TrackingCarriesFix"));
+		const bool bDefault = Carry && (uint32(Carry->GetFlags()) & uint32(ECVF_SetByMask)) == uint32(ECVF_SetByConstructor);
+		Check(Carry && (!bDefault || !S47SkyTrackingCarries()), TEXT("at its default s47.rx.TrackingCarriesFix carries no TRACKING fix over: ACQUIRE is asked for"));
+		FS47FreeformSession G(nullptr); G.Begin(nullptr);
+		int32 Kinds = 0;
+		FString Skipped;
+		if (G.Work.Num() > 0)
+		{
+			G.TestSkyRule();
+			for (int32 Src = 0; Src < FS47Observing::Runs().Num(); ++Src)
+			{
+				FJob& GJob = G.Work[0];
+				GJob.Stage = EJobStage::New; G.StepSkyFix(); // (any fix from the kind before is dropped with the pointing)
+				GJob.Source = Src; GJob.Stage = EJobStage::Pointed; G.FoundJobs.Add(GJob.Id);
+				G.SyncSkyFix(); G.StepSkyFix(); G.SkyHandAt = -1;
+				++Kinds;
+				if (bDefault && (GJob.bSky || G.SkyAcquired())) Skipped += FString::Printf(TEXT(" %d"), Src);
+			}
+		}
+		Check(Kinds > 0 && Skipped.IsEmpty(), *FString::Printf(TEXT("on every card kind (%d), pointed and found on TRACKING, TUNE waits for the ACQUIRE fix%s"), Kinds, Skipped.IsEmpty() ? TEXT("") : *(TEXT(": NOT for sources") + Skipped)));
+		G.Stop();
 	}
 	// a save from before the sky chart: no field, no fix, and none written back for it
 	auto Old = S.Save();
