@@ -65,7 +65,8 @@ namespace S47DalePlacesLocal
  {
   TArray<FString> Out;
   const bool bScen=Key.StartsWith(TEXT("scen_"));
-  for(int32 N=1;N<10;++N){const FString Id=FString::Printf(bScen?TEXT("%s_%d"):TEXT("place_%s_%d"),*Key,N);if(S47PredecessorText::WalkieLine(*Id).IsEmpty())break;Out.Add(Id);}
+  // (REVIEW3-20261125: a literal format each, as FString::Printf requires)
+  for(int32 N=1;N<10;++N){const FString Id=bScen?FString::Printf(TEXT("%s_%d"),*Key,N):FString::Printf(TEXT("place_%s_%d"),*Key,N);if(S47PredecessorText::WalkieLine(*Id).IsEmpty())break;Out.Add(Id);}
   return Out;
  }
 }
