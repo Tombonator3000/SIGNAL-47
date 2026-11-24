@@ -1,0 +1,296 @@
+#include "S47NpcTalk.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
+#include "S47Freeform.h"
+#include "S47Inter.h"
+#include "S47Main.h"
+#include "S47NpcPanel.h"
+#include "S47Predecessor.h"
+#include "S47Three.h"
+#include "S47TownDay.h"
+#include "S47Townsfolk.h"
+#include "S47TripoNpcs.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47NpcTalk, Log, All);
+
+namespace S47NpcTalkLocal
+{
+	TAutoConsoleVariable<int32> CVarTalkOnBody(TEXT("s47.npc.TalkOnBody"), 1,
+		TEXT("NPC-TALK: 1 the talk prompt of each of Caliche's people who walk (the deputy, the cook, the attendant, the shop man) is on the body and goes with it (2.5 m); talking holds their walk, they turn to the player and go on after; the Mesa's hatch answers only while someone is behind it; the view turns gently to the speaker while the talk is open. 0 as before (the fixed spots only). Read live."));
+
+	struct FBody
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Box;
+		bool bLive = false;     // drawn, here, and the switch on: its prompt and use answer
+		bool bCollide = false;
+	};
+	TMap<FString, FBody> Bodies;          // by FS47TripoNpcs' role
+	TWeakObjectPtr<AS47Web> BuiltFor;
+	TWeakObjectPtr<US47Main> Main;
+	FString Held;                          // the role whose walk a talk holds
+	TWeakObjectPtr<AActor> Waitress;       // the Mesa's MetaHuman (S47Waitress), for the view's turn
+	bool bLookedForWaitress = false;
+
+	const S47NpcTalk::FMover* MoverOf(const FString& Role)
+	{
+		return S47NpcTalk::Movers().FindByPredicate([&Role](const S47NpcTalk::FMover& X) { return Role == X.Role; });
+	}
+
+	// Their posts: where the talk is the post's own (the office inside, the night window, the stoop and the shop's counter).
+	bool AtPost(const FString& Role)
+	{
+		if (S47TownDay::OnTheWay(Role)) return false;
+		const FString Spot = S47TownDay::SpotNow(Role);
+		if (Role == TEXT("deputy")) return Spot.StartsWith(TEXT("off.")) && Spot != TEXT("off.step") && Spot != TEXT("off.car");
+		if (Role == TEXT("attendant")) return Spot == TEXT("gas.counter");
+		if (Role == TEXT("souvenir_man")) return Spot == TEXT("souv.stoop") || Spot == TEXT("souv.counter");
+		return false;
+	}
+
+	// Met away from the post: what is seen instead of the post's own narration (the window, the door, the counter).
+	FString AbroadLine(const FString& Role)
+	{
+		if (Role == TEXT("deputy")) return TEXT("He stops and looks at your jacket before he looks at you.");
+		if (Role == TEXT("attendant")) return TEXT("He stops, wipes his hands on a rag and turns to you.");
+		return TEXT("He stops and turns to you, a cigarette cupped in one hand.");
+	}
+
+	// The cook met anywhere but pouring at the hatch: a word, and she goes on.
+	void OpenCook(US47Main* M)
+	{
+		const bool bIn = S47TownDay::PlaceOf(S47TownDay::SpotNow(TEXT("waitress"))) == TEXT("diner") && !S47TownDay::OnTheWay(TEXT("waitress"));
+		TArray<FString> Texts;
+		if (bIn)
+		{
+			Texts.Add(TEXT("She stops with a dish towel over her shoulder and looks at you, then at the door you came in by."));
+			Texts.Add(TEXT("THE COOK: Kitchen's back here, hon. Coffee's out front at the counter."));
+		}
+		else
+		{
+			Texts.Add(TEXT("She has a coat on over her apron and her bag on her arm. She stops and waits for you to say it."));
+			Texts.Add(TEXT("THE COOK: I'm off home. The counter's the waitress's till five."));
+		}
+		const TWeakObjectPtr<US47Main> Wk(M);
+		S47NpcPanel::OpenTexts(M->UI, bIn ? TEXT("MESA DINER / THE COOK") : TEXT("CALICHE / THE COOK"), Texts,
+			{ { FString(TEXT("Let her go")), [Wk] { if (US47Main* Run = Wk.Get()) if (Run->UI) Run->UI->Close(); }, true } }, 800);
+	}
+
+	void Talk(const FString& Role)
+	{
+		US47Main* M = Main.Get();
+		const S47NpcTalk::FMover* Mv = MoverOf(Role);
+		if (!M || !M->UI || !M->Freeform || !M->Player || !Mv) return;
+		// they stop where they are and turn to the player; the hold lets go when the talk closes (Step)
+		const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
+		if (S47TownDay::HoldForTalk(Role, true, Eye.X, Eye.Z)) Held = Role;
+		UE_LOG(LogS47NpcTalk, Display, TEXT("S47: npc talk: %s at %s%s"), Mv->Folk, *S47TownDay::SpotNow(Role), S47TownDay::OnTheWay(Role) ? TEXT(" (on the way)") : TEXT(""));
+		if (Role == TEXT("waitress"))
+		{
+			// pouring through the hatch: the hatch's own talk (the coffee and its price as the hatch has them)
+			if (S47TownDay::Counter() == TEXT("cook")) { M->Freeform->Use(TEXT("diner:waitress")); return; }
+			OpenCook(M);
+			return;
+		}
+		// the deputy at lunch in his booth: the booth's own talk
+		if (Role == TEXT("deputy") && S47TownDay::SpotNow(Role) == TEXT("diner.booth") && !S47TownDay::OnTheWay(Role) && M->Inter && M->Inter->Get(TEXT("townday:sheriffLunch")))
+		{
+			M->Inter->UseId(TEXT("townday:sheriffLunch"));
+			return;
+		}
+		FS47Predecessor* P = M->Freeform->Predecessor.Get();
+		if (!P) return;
+		if (AtPost(Role)) P->Talk(Mv->Folk);
+		else P->TalkAbroad(Mv->Folk, AbroadLine(Role));
+	}
+
+	void Build(US47Main* M)
+	{
+		AS47Web* W = M->Web.Get();
+		BuiltFor = W;
+		for (auto& Each : Bodies) if (UStaticMeshComponent* C = Each.Value.Box.Get()) C->DestroyComponent();
+		Bodies.Reset();
+		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+		if (!W || !Cube || !M->Inter) return;
+		for (const S47NpcTalk::FMover& Mv : S47NpcTalk::Movers())
+		{
+			const FString Role = Mv.Role, Id = S47NpcTalk::UseId(Role), Label = Mv.Label;
+			auto* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("NpcTalkBox_%s"), Mv.Role));
+			C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Cube);
+			C->SetHiddenInGame(true); C->SetCastShadow(false); C->SetCanEverAffectNavigation(false); C->SetGenerateOverlapEvents(false);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+			C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+			C->RegisterComponent();
+			// a loose node: its owner (here) keeps its place and when it answers; the use trace names it by its id
+			const int32 Node = W->AdoptNode(C, INDEX_NONE, Id);
+			if (Node < 0) { C->DestroyComponent(); continue; }
+			FS47Interactable I; I.Id = Id; I.Object = W->ObjAt(Node); I.Range = S47NpcTalk::TalkRange;
+			I.Label = [Role, Label] { const FBody* B = Bodies.Find(Role); return B && B->bLive && S47NpcTalk::On() ? Label : FString(); };
+			I.Use = [Role] { const FBody* B = Bodies.Find(Role); if (B && B->bLive && S47NpcTalk::On()) Talk(Role); };
+			M->Inter->Add(I); W->MarkUsable(Node, Id);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision); // (MarkUsable turns a box's query on: Step decides)
+			FBody& B = Bodies.Add(Role); B.Box = C;
+		}
+		UE_LOG(LogS47NpcTalk, Display, TEXT("S47: npc talk: %d body boxes for the people who walk"), Bodies.Num());
+	}
+
+	// Where an open band's speaker is (Unreal space, at the eyes), for the view's turn.
+	bool SpeakerAt(US47Main* M, const FS47TripoNpcs& Npcs, const FString& Speaker, FVector& Out)
+	{
+		FString Role;
+		for (const S47NpcTalk::FMover& Mv : S47NpcTalk::Movers()) if (Speaker == Mv.Speaker) Role = Mv.Role;
+		if (Speaker == TEXT("EARL")) Role = TEXT("earl");
+		if (Speaker == TEXT("THE WOMAN")) Role = TEXT("radio_woman");
+		if (Speaker == TEXT("THE WAITRESS"))
+		{
+			if (!Waitress.IsValid() && !bLookedForWaitress && M->Web && M->Web->GetWorld())
+			{
+				bLookedForWaitress = true;
+				for (TActorIterator<AActor> It(M->Web->GetWorld()); It; ++It) if (It->ActorHasTag(TEXT("S47Waitress"))) { Waitress = *It; break; }
+			}
+			if (const AActor* A = Waitress.Get(); A && !A->IsHidden()) { Out = A->GetActorLocation() + FVector(0, 0, 155); return true; }
+			return false;
+		}
+		const UStaticMeshComponent* C = Role.IsEmpty() ? nullptr : Npcs.Component(Role);
+		if (!C || !C->GetVisibleFlag()) return false;
+		double Sit = 0; S47TownDay::SitNow(Role, Sit);
+		Out = C->GetComponentLocation() + FVector(0, 0, FMath::Lerp(160., 120., FMath::Clamp(Sit, 0., 1.)));
+		return true;
+	}
+}
+
+bool S47NpcTalk::On() { return S47NpcTalkLocal::CVarTalkOnBody.GetValueOnGameThread() != 0; }
+
+const TArray<S47NpcTalk::FMover>& S47NpcTalk::Movers()
+{
+	// (FS47TripoNpcs' "waitress" is the cook's body: the spare waitress figure, S47TownDay's "cook"; the Mesa's waitress stands at her hatch)
+	static const TArray<FMover> T = {
+		{ TEXT("deputy"), TEXT("deputy"), TEXT("The deputy"), TEXT("THE DEPUTY") },
+		{ TEXT("waitress"), TEXT("cook"), TEXT("The cook"), TEXT("THE COOK") },
+		{ TEXT("attendant"), TEXT("attendant"), TEXT("The attendant"), TEXT("THE ATTENDANT") },
+		{ TEXT("souvenir_man"), TEXT("souvenir_man"), TEXT("The shop man"), TEXT("THE SHOP MAN") },
+	};
+	return T;
+}
+
+FString S47NpcTalk::UseId(const FString& Role) { return TEXT("npc:") + Role; }
+
+void S47NpcTalk::BoxAt(const FVector& Feet, double Sit, FVector& OutCentre, FVector& OutHalf)
+{
+	// standing: 10 cm over the feet to 1.85 m (the torso and the head, the legs left to what is behind them); seated (the figure
+	// lowered or sitting in its clip): the same over a lower top, a little wider (the knees out front)
+	const double S = FMath::Clamp(Sit, 0., 1.);
+	const double Bottom = 10., Top = FMath::Lerp(185., 150., S), Half = FMath::Lerp(32., 40., S);
+	OutCentre = Feet + FVector(0, 0, (Bottom + Top) * .5);
+	OutHalf = FVector(Half, Half, (Top - Bottom) * .5);
+}
+
+FString S47NpcTalk::HatchLabel(const US47Main* M, const FString& Label)
+{
+	if (!On() || !M || !M->IsFreeform() || !S47TownDay::Active() || Label.IsEmpty()) return Label;
+	const FString Behind = S47TownDay::Counter();
+	return Behind == TEXT("waitress") ? Label : Behind == TEXT("cook") ? FString(TEXT("The cook")) : FString();
+}
+
+bool S47NpcTalk::AwayFromPost(const FString& Role)
+{
+	// (gone: the post's own empty panel says so, FS47Townsfolk::ShowAway)
+	const S47NpcTalk::FMover* Mv = S47NpcTalkLocal::MoverOf(Role);
+	if (Mv && FS47Townsfolk::AwayNow(Mv->Folk)) return false;
+	return On() && S47TownDay::Active() && !S47TownDay::SpotNow(Role).IsEmpty() && !S47NpcTalkLocal::AtPost(Role);
+}
+
+void S47NpcTalk::Step(US47Main* M, const FS47TripoNpcs& Npcs, double Dt)
+{
+	using namespace S47NpcTalkLocal;
+	if (!M || !M->Web || !M->Inter || !M->Web->IsLoaded()) return;
+	Main = M;
+	if (BuiltFor.Get() != M->Web.Get()) { Build(M); bLookedForWaitress = false; Waitress.Reset(); }
+	const bool bOn = On() && M->IsFreeform() && M->Freeform && M->Freeform->Active() && S47TownDay::Active();
+	for (const FMover& Mv : Movers())
+	{
+		FBody* B = Bodies.Find(Mv.Role);
+		UStaticMeshComponent* Box = B ? B->Box.Get() : nullptr;
+		if (!Box) continue;
+		const UStaticMeshComponent* Body = Npcs.Component(Mv.Role);
+		// drawn where the day has it (a body inside a house or a back room is not drawn), and not gone
+		const bool bLive = bOn && Body && Body->GetVisibleFlag() && !FS47Townsfolk::AwayNow(Mv.Folk);
+		if (bLive)
+		{
+			double Sit = 0; S47TownDay::SitNow(Mv.Role, Sit);
+			FVector Centre, Half; BoxAt(Body->GetComponentLocation(), Sit, Centre, Half);
+			Box->SetWorldLocationAndRotation(Centre, FRotator(0, Body->GetComponentRotation().Yaw, 0));
+			Box->SetWorldScale3D(Half / 50.);
+		}
+		if (bLive != B->bCollide) { B->bCollide = bLive; Box->SetCollisionEnabled(bLive ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); }
+		B->bLive = bLive;
+	}
+	// the talk closed (or never opened a panel): the walk goes on
+	if (!Held.IsEmpty() && (!M->UI || !M->UI->Modal())) { S47TownDay::HoldForTalk(Held, false); Held.Reset(); }
+	// the view turns gently to the open band's speaker, when that body is near and roughly ahead (never spun round)
+	const FString Speaker = On() ? S47NpcPanel::OpenSpeaker() : FString();
+	if (!Speaker.IsEmpty() && M->Player && Dt > 0)
+	{
+		FVector At;
+		if (SpeakerAt(M, Npcs, Speaker, At))
+		{
+			const FVector Eye = M->Player->EyeUE();
+			if (FVector::Dist(Eye, At) < 600.)
+			{
+				const FVector D = S47Three::ToThree(At) - S47Three::ToThree(Eye);
+				const double Want = FMath::Atan2(-D.X, -D.Z); // (the walker looks along (-sin yaw, -cos yaw))
+				const double Delta = FMath::FindDeltaAngleRadians(M->Player->Yaw, Want);
+				if (FMath::Abs(Delta) > .03 && FMath::Abs(Delta) < FMath::DegreesToRadians(110.))
+					M->Player->Yaw += FMath::Clamp(Delta * FMath::Min(1., 3. * Dt), -1.4 * Dt, 1.4 * Dt);
+			}
+		}
+	}
+}
+
+bool S47NpcTalk::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const FString& What) { bOk &= bPass; Lines.Add(FString(bPass ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("npc talk: ") + What); };
+	// For each one who walks, through two weeks of seeds and days, every half hour of the plan where the body is drawn standing or
+	// seated: the box is on the body (its centre within .3 m of the feet across the ground) and holds the torso and head.
+	int32 Samples = 0, Off = 0;
+	FString First;
+	for (const FMover& Mv : Movers())
+	{
+		const FString Key = FString(Mv.Role) == TEXT("waitress") ? FString(TEXT("cook")) : FString(Mv.Role);
+		for (int32 Seed : { 7, 1986, 40417 })
+			for (int32 Day = 0; Day < 14; ++Day)
+			{
+				const TArray<S47TownDay::FRow> Plan = S47TownDay::Plan(Seed, Day, Day % 7, Key);
+				for (double Hour = 0; Hour < 24; Hour += .5)
+				{
+					const S47TownDay::FSpot* Spot = S47TownDay::Spot(S47TownDay::SpotIn(Plan, Hour));
+					if (!Spot || Spot->Kind == S47TownDay::FSpot::Hidden || Spot->Kind == S47TownDay::FSpot::Away || Spot->Kind == S47TownDay::FSpot::Anchor) continue;
+					const double Sit = Spot->Kind == S47TownDay::FSpot::Sit ? 1. : 0.;
+					// the body's feet where the day stands it (S47TownDay::Pose: the spot's place, lowered .42 m behind a table when seated)
+					const FVector Feet = S47Three::ToUE(FVector(Spot->X, 4.3 - .42 * Sit, Spot->Z));
+					FVector Centre, Half; BoxAt(Feet, Sit, Centre, Half);
+					const double Across = FVector::Dist2D(Centre, Feet) / 100.;
+					const bool bHolds = Centre.Z - Half.Z <= Feet.Z + 40. && Centre.Z + Half.Z >= Feet.Z + 140.;
+					++Samples;
+					if (Across > .3 || !bHolds) { ++Off; if (First.IsEmpty()) First = FString::Printf(TEXT(" (%s at %s, %.2f h: %.2f m off)"), Mv.Folk, Spot->Id, Hour, Across); }
+				}
+			}
+	}
+	Check(Samples > 200 && Off == 0, FString::Printf(TEXT("the talk box is on the body at %d sampled times of the walkers' days, %d off%s"), Samples, Off, *First));
+	// walking: the box goes where the body is, each frame (the same rule on a point along a path)
+	{
+		FVector Centre, Half; BoxAt(FVector(798000, 205750, 430), 0., Centre, Half);
+		Check(FVector::Dist2D(Centre, FVector(798000, 205750, 430)) < 1. && Half.X * 2 >= 60 && Half.X * 2 <= 90 && TalkRange >= 2.2 && TalkRange <= 2.8,
+			TEXT("on the way the box is over the feet, a body's width, answering from about 2.5 m"));
+	}
+	Check(Movers().Num() == 4 && UseId(TEXT("deputy")) == TEXT("npc:deputy"), TEXT("the deputy, the cook, the attendant and the shop man each have a body box"));
+	return bOk;
+}

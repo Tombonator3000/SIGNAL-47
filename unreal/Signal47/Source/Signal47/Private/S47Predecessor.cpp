@@ -19,6 +19,9 @@
 #include "S47GameStyle.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
+#include "S47NpcPanel.h"
+#include "S47Image.h"
+#include "S47Panels.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Legs.h"
 #include "S47Mail.h"
@@ -1325,9 +1328,19 @@ bool FS47Predecessor::UsePhone()
 }
 
 // ---------- people ----------
+bool FS47Predecessor::TalkAbroad(const FString& Who,const FString& Narration)
+{
+ if(!M||!M->UI)return false;
+ if(M->Freeform&&M->Freeform->Townsfolk&&M->Freeform->Townsfolk->ShowAway(Who))return true;
+ if(!X::Person(Who))return false;
+ Abroad=Narration;
+ ShowTalk(Who,FString());
+ return true;
+}
 bool FS47Predecessor::Talk(const FString& Who)
 {
  if(!M||!M->UI)return false;
+ Abroad.Reset();
  // Gone from their post (TOWNSFOLK-20261108): the empty place, and what the others say.
  if(M->Freeform&&M->Freeform->Townsfolk&&M->Freeform->Townsfolk->ShowAway(Who))return true;
  if(!X::Person(Who))
@@ -1343,27 +1356,37 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
 {
  const X::FPerson* P=X::Person(Who);if(!P||!M||!M->UI||!M->Freeform)return;
  TArray<S47Kit::FW> Rows;
+ // NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same lines for the lower-third band: narration apart from what is said
+ const FString Speaker=S47NpcPanel::SpeakerOf(P->Title);
+ TArray<S47NpcPanel::FLine> Model;
  // DALE-WIRE-20261109: what Dale says on this page, in order, for his takes on the line.
  const bool bDaleLine=Who==TEXT("dale");
  TArray<FString> DaleSays;
- const auto Say=[&Rows,&DaleSays,bDaleLine](const X::FSay& L)
+ const auto Say=[&Rows,&Model,&DaleSays,bDaleLine](const X::FSay& L)
  {
   const FString Line(L.Line);
-  if(FCString::Strlen(L.Who)==0)Rows.Add(Para(Line,860.f,true));
-  else Rows.Add(Para(FString(L.Who)+TEXT(": ")+Line,860.f));
+  if(FCString::Strlen(L.Who)==0){Rows.Add(Para(Line,860.f,true));Model.Add({FString(),Line,false});}
+  else{Rows.Add(Para(FString(L.Who)+TEXT(": ")+Line,860.f));Model.Add({FString(L.Who),Line,true});}
   if(bDaleLine&&FCString::Strcmp(L.Who,TEXT("DALE"))==0)DaleSays.Add(Line);
  };
+ // a line as it was written ("DR. WARD: ...", a remembered line, the day's gossip): split for the band, as it is for the old panel
+ const auto Written=[&Rows,&Model,&Speaker](const FString& Text){Rows.Add(Para(Text,860.f));Model.Append(S47NpcPanel::Split(Text,Speaker));};
+ // NPC-TALK-20261124: away from the post, the post's own narration gives way to Abroad, and a topic told with a hand on something
+ // there waits for the post
+ const bool bAbroad=!Abroad.IsEmpty();
+ const auto AtPostOnly=[](const X::FTopic& Q){for(const X::FSay& L:Q.Says)if(FCString::Strlen(L.Who)==0)return true;return false;};
  const X::FTopic* Topic=TopicId.IsEmpty()?nullptr:P->Topics.FindByPredicate([&](const X::FTopic& Q){return TopicId==Q.Id;});
  if(!Topic)
  {
-  for(const X::FSay& L:P->First)Say(L);
+  if(bAbroad){Rows.Add(Para(Abroad,860.f,true));Model.Add({FString(),Abroad,false});}
+  for(const X::FSay& L:P->First)if(!bAbroad||FCString::Strlen(L.Who)>0)Say(L);
   // Today's one thing: what they remember of you, or what is going round town (TOWNSFOLK-20261108).
-  if(M->Freeform->Townsfolk){const FString Said=M->Freeform->Townsfolk->Gossip(Who);if(!Said.IsEmpty())Rows.Add(Para(Said,860.f));}
+  if(M->Freeform->Townsfolk){const FString Said=M->Freeform->Townsfolk->Gossip(Who);if(!Said.IsEmpty())Written(Said);}
  }
  else if(Who==TEXT("ward")&&TopicId==TEXT("review"))
  {
   const FTally C=Count();
-  const auto Line=[&Rows](const FString& Text){Rows.Add(Para(Text,860.f));};
+  const auto Line=[&Written](const FString& Text){Written(Text);};
   Line(TEXT("YOU: Where does the review stand?"));
   if(Outcome==EOutcome::None)
   {
@@ -1385,19 +1408,31 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
  }
  Rows.Add(S47Kit::Section(TEXT("ASK")));
  const TWeakPtr<uint8> Guard=Life;
+ TArray<S47NpcPanel::FChoice> Choices;
  for(const X::FTopic& Q:P->Topics)
  {
   if(!Meets(Q.Needs))continue;
   if(TopicId==Q.Id)continue;
+  if(bAbroad&&AtPostOnly(Q))continue;
   const FString Id=Q.Id,Name=Who;
-  Rows.Add(S47Kit::Button(Q.Label,[this,Guard,Name,Id]{if(Guard.IsValid())ShowTalk(Name,Id);}));
+  TFunction<void()> Ask=[this,Guard,Name,Id]{if(Guard.IsValid())ShowTalk(Name,Id);};
+  Rows.Add(S47Kit::Button(Q.Label,Ask));
+  Choices.Add({FString(Q.Label),Ask,false});
  }
  Rows.Add(S47Kit::Button(TEXT("Leave it there"),[this]{if(M&&M->UI)M->UI->Close();}));
+ Choices.Add({FString(TEXT("Leave it there")),[this]{if(M&&M->UI)M->UI->Close();},true});
  // DALE-WIRE-20261109: the page goes (put down, or the next page of his in its place, whose own takes start after it opens): so does
  // his voice.
  TFunction<void()> PutDown;
  if(bDaleLine)PutDown=[this,Guard]{if(Guard.IsValid()&&Phone)Phone->Stop();};
- M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
+ if(S47NpcPanel::On())
+ {
+  S47NpcPanel::FPanel Band;Band.Title=P->Title;Band.Lines=MoveTemp(Model);Band.Choices=MoveTemp(Choices);Band.OldWidth=860;
+  const FString Pic=Speaker==TEXT("THE SHOP MAN")?FString(TEXT("portrait_souvenir_man")):S47Panels::PortraitOf(Speaker);
+  Band.Portrait=Pic.IsEmpty()?nullptr:S47Image::Art(Pic);
+  S47NpcPanel::Open(M->UI,Band,MoveTemp(PutDown));
+ }
+ else M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
  if(bDaleLine)SpeakPhone(DaleSays);
 }
 void FS47Predecessor::SpeakPhone(const TArray<FString>& Lines)

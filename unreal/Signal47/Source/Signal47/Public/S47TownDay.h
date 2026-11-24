@@ -111,6 +111,14 @@ namespace S47TownDay
  SIGNAL47_API bool SitNow(const FString& Role, double& OutSit);
  // The spot the running plan has Role at now (empty: none).
  SIGNAL47_API FString SpotNow(const FString& Role);
+ // NPC-TALK-20261124 (s47.npc.TalkOnBody, S47NpcTalk): a talk with Role's body (FS47TripoNpcs' role: "waitress" is the cook) holds its
+ // day: it stops where it is (on its way or at its spot), and unless seated turns to face (FaceX, FaceZ), three-space metres, as it
+ // turns into a walk. bHold false lets it go on with its plan. A hold lets go by itself after HoldTalkMax real seconds. False: no day
+ // runs for it now.
+ SIGNAL47_API bool HoldForTalk(const FString& Role, bool bHold, double FaceX = 0, double FaceZ = 0);
+ constexpr double HoldTalkMax = 180;
+ // Whether Role's body is on its way somewhere now (a path still to walk, or not yet at its plan's spot).
+ SIGNAL47_API bool OnTheWay(const FString& Role);
  SIGNAL47_API FString DevState(US47Main* M);
  // In the running game: every planned standing spot and every path between them against the walk's colliders (diner/road), and
  // inside the rooms against their furniture. Lines: a summary first. Returns how many are in something.

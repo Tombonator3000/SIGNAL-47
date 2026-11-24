@@ -4,6 +4,8 @@
 #include "S47GameStyle.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47NpcPanel.h"
+#include "S47NpcTalk.h"
 #include "S47NightRhythm.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
@@ -640,6 +642,24 @@ void FS47Townsfolk::OpenDiner()
 	// NPC-DAY-FOLLOW-20261109: her shift is the night (S47TownDay, about seven at night to five). By day the cook pours through the
 	// hatch and has nothing to say; before the kitchen opens, and on the cook's break, nobody is behind the counter and the coffee is cold.
 	const FString Behind = S47TownDay::Counter();
+	// NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same words in the lower-third band, the quarter with its cost
+	if (S47NpcPanel::On())
+	{
+		TArray<S47NpcPanel::FChoice> Choices;
+		const auto Close = [this] { if (M && M->UI) M->UI->Close(); };
+		if (Behind != TEXT("waitress"))
+		{
+			const double Hour = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.;
+			Choices.Add({ Behind == TEXT("cook") ? FString(TEXT("Leave a quarter and go")) : FString(TEXT("Leave")), Close, Behind != TEXT("cook") });
+			S47NpcPanel::OpenTexts(M->UI, Behind == TEXT("cook") ? TEXT("MESA DINER / THE COOK") : TEXT("MESA DINER"), { Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour) }, MoveTemp(Choices), 800);
+			return;
+		}
+		Choices.Add({ FString(TEXT("Leave a quarter and go")), Close, false });
+		TArray<FString> Texts = { TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it.") };
+		if (const FString Said = Gossip(TEXT("waitress")); !Said.IsEmpty()) Texts.Add(Said);
+		S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER / THE WAITRESS"), Texts, MoveTemp(Choices), 820);
+		return;
+	}
 	if (Behind != TEXT("waitress"))
 	{
 		const double Hour = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.;
@@ -802,5 +822,8 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		Check(bClean && Cook != Early && Early != Break && Early.Contains(TEXT("cold")) && Break.Contains(TEXT("cold")) && !Cook.Contains(TEXT("cold")) && Cook.Contains(TEXT("seven at night")),
 			TEXT("off her shift the counter says who pours (the cook through the hatch) or that nobody does and the coffee is cold"));
 	}
+	// NPC-TALK-20261124 and NPC-PANEL-V2-20261124: the talk box on the walkers' bodies, and the lower-third band's lines and measure
+	bAll &= S47NpcTalk::SelfTest(Lines);
+	bAll &= S47NpcPanel::SelfTest(Lines);
 	return bAll;
 }

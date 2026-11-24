@@ -4,6 +4,7 @@
 
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47NpcTalk.h"
 #include "S47Glimpses.h"
 #include "S47Herd.h"
 #include "S47Story.h"
@@ -452,6 +453,8 @@ void FS47TripoNpcs::Step()
  if (bOff || !M || !M->Web || !M->Web->IsLoaded()) return;
  if (!bInitialized) Build();
  Update();
+ // NPC-TALK-20261124 (s47.npc.TalkOnBody): the talk boxes of the people who walk follow the bodies just placed
+ S47NpcTalk::Step(M, *this, M->Web->GetWorld() ? M->Web->GetWorld()->GetDeltaSeconds() : 0.);
  if (!bChecked)
  {
   bChecked=true;

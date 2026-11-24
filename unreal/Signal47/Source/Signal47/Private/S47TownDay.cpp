@@ -9,6 +9,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47NpcPanel.h"
 #include "S47NightLine.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
@@ -340,6 +341,8 @@ namespace S47TownDayLocal
   bool bPlaced = false, bHidden = true, bSeated = false;
   FVector Anchor = FVector::ZeroVector; double AnchorYaw = 0; bool bAnchor = false;
   double HomeSince = -1; // CALICHE-HOMELIFE: the game clock it came in at home awake (-1: not in); its lamp goes on LampDelay later
+  // NPC-TALK-20261124: held for a talk (S47TownDay::HoldForTalk): where the player is, and real seconds held
+  bool bTalk = false; FVector2D TalkAt = FVector2D::ZeroVector; double TalkFor = 0;
  };
  TWeakObjectPtr<US47Main> Main;
  bool bActive = false;
@@ -488,8 +491,18 @@ namespace S47TownDayLocal
  {
   if (!M || !M->UI) return;
   TArray<S47Kit::FW> Rows;
-  Rows.Add(S47Kit::Paper(TEXT("MESA DINER, THE SECOND BOOTH. He doesn't get up. He nods at the seat across from him and goes on with the special.")));
   const FString Said = M->Freeform && M->Freeform->Townsfolk ? M->Freeform->Townsfolk->Gossip(TEXT("deputy")) : FString();
+  // NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same words in the lower-third band
+  if (S47NpcPanel::On())
+  {
+   TArray<FString> Texts = { TEXT("MESA DINER, THE SECOND BOOTH. He doesn't get up. He nods at the seat across from him and goes on with the special.") };
+   if (!Said.IsEmpty()) Texts.Add(Said);
+   Texts.Add(TEXT("THE DEPUTY: I'm on my lunch. Anything for a file, bring it by the office this afternoon."));
+   const TWeakObjectPtr<US47Main> Wk(M);
+   S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER / THE DEPUTY"), Texts, { { FString(TEXT("Let him eat")), [Wk] { if (US47Main* Run = Wk.Get()) if (Run->UI) Run->UI->Close(); }, true } });
+   return;
+  }
+  Rows.Add(S47Kit::Paper(TEXT("MESA DINER, THE SECOND BOOTH. He doesn't get up. He nods at the seat across from him and goes on with the special.")));
   if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said));
   Rows.Add(S47Kit::Text(TEXT("THE DEPUTY: I'm on my lunch. Anything for a file, bring it by the office this afternoon.")));
   const TWeakObjectPtr<US47Main> Weak(M);
@@ -666,6 +679,21 @@ namespace S47TownDayLocal
    }
   }
   const bool bMorning = Hour < 12, bDay = !bMorning && Hour < 18; // (a Sunday, a Saturday afternoon: at home by day)
+  // NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same words in the lower-third band
+  if (S47NpcPanel::On())
+  {
+   TArray<FString> Texts = { bMorning ? TEXT("THE DEPUTY'S HOUSE. A radio goes off inside. He opens the door on the chain, shaved and in his uniform shirt, a coffee cup in his hand.")
+    : bDay ? TEXT("THE DEPUTY'S HOUSE. A ball game goes quiet inside. He opens the door on the chain in his shirtsleeves, reading glasses pushed up on his head.")
+    : TEXT("THE DEPUTY'S HOUSE. The television inside goes quiet. The porch light comes on, and he opens the door on the chain in his shirtsleeves, a napkin still in one hand.") };
+   const FString Word = M->Freeform && M->Freeform->Townsfolk ? M->Freeform->Townsfolk->Gossip(TEXT("deputy")) : FString();
+   if (!Word.IsEmpty()) Texts.Add(Word);
+   Texts.Add(bMorning ? TEXT("THE DEPUTY: Office opens at eight. Bring it by then if it's for a file.") : bDay ? TEXT("THE DEPUTY: That's what I know today. Anything for a file, bring it by the office on a weekday.")
+    : TEXT("THE DEPUTY: That's what I know tonight. Anything for a file, the office opens at eight."));
+   const TWeakObjectPtr<US47Main> Wk(M);
+   S47NpcPanel::OpenTexts(M->UI, TEXT("CALICHE / THE DEPUTY'S DOOR"), Texts, { { FString(TEXT("Let him get back to it")), [Wk] { if (US47Main* Run = Wk.Get()) if (Run->UI) Run->UI->Close(); }, true } });
+   UE_LOG(LogS47TownDay, Display, TEXT("S47: town day: the deputy answers his own door at %.2f%s"), Hour, Word.IsEmpty() ? TEXT("") : TEXT(", with the day's word"));
+   return;
+  }
   TArray<S47Kit::FW> Rows;
   Rows.Add(S47Kit::Paper(bMorning ? TEXT("THE DEPUTY'S HOUSE. A radio goes off inside. He opens the door on the chain, shaved and in his uniform shirt, a coffee cup in his hand.")
    : bDay ? TEXT("THE DEPUTY'S HOUSE. A ball game goes quiet inside. He opens the door on the chain in his shirtsleeves, reading glasses pushed up on his head.")
@@ -1001,6 +1029,15 @@ void S47TownDay::Step(US47Main* M, double Dt)
  for (const FString& Who : People())
  {
   FWalker& W = Walkers.FindOrAdd(Who);
+  // NPC-TALK-20261124: held for a talk: it stands where it is and turns to the player (not seated, not out of sight), its day waits
+  if (W.bTalk && (W.TalkFor += Dt) > HoldTalkMax) W.bTalk = false;
+  if (W.bTalk && !bJump)
+  {
+   const FVector2D D = W.TalkAt - W.At;
+   if (!W.bHidden && W.Sit < .05 && D.SizeSquared() > .04) W.Yaw += FMath::Clamp(FMath::FindDeltaAngleRadians(W.Yaw, FMath::Atan2(D.X, D.Y)), -3. * Dt, 3. * Dt);
+   W.Age += Dt;
+   continue;
+  }
   const FString Want = SpotIn(Plans.FindRef(Who), Hour);
   const FSpot* To = SpotOf(Want);
   if (!To) continue;
@@ -1165,6 +1202,20 @@ FString S47TownDay::SpotNow(const FString& Role)
 {
  const S47TownDayLocal::FWalker* W = S47TownDayLocal::Walkers.Find(S47TownDayLocal::DayKey(Role));
  return S47TownDayLocal::bActive && W ? W->Target : FString();
+}
+bool S47TownDay::HoldForTalk(const FString& Role, bool bHold, double FaceX, double FaceZ)
+{
+ using namespace S47TownDayLocal;
+ FWalker* W = bActive ? Walkers.Find(DayKey(Role)) : nullptr;
+ if (!W || !W->bPlaced) return false;
+ W->bTalk = bHold; W->TalkFor = 0; W->TalkAt = FVector2D(FaceX, FaceZ);
+ return true;
+}
+bool S47TownDay::OnTheWay(const FString& Role)
+{
+ using namespace S47TownDayLocal;
+ const FWalker* W = bActive ? Walkers.Find(DayKey(Role)) : nullptr;
+ return W && (W->Path.Num() > 0 || W->Arrived != W->Target);
 }
 
 bool S47TownDay::LampNow(const FString& Who, FString* OutWhy)
