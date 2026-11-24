@@ -112,6 +112,8 @@ public:
  static FString BurstMarkKey(int32 Night){return FString::Printf(TEXT("place_burst_d%d"),Night);}
  // The fresh mark at the burst's place, in plain words (pure); and its noon: the first 12:00 after Clock.
  static FString BurstMark(double Az);
+ // MAP-DONE-CIRCLES-20261124: the burst of Night has had its mark found at Clock (its circle grey to the 08:00 after). Once.
+ void BurstMarkFound(int32 Night,double Clock);
  static double BurstNoon(double Clock){const double Day=FMath::FloorToDouble(Clock/86400.)*86400.;return Clock<Day+12*3600.?Day+12*3600.:Day+36*3600.;}
  // What the dash clock shows: the game's own, or forty minutes ahead after a passing, until the morning.
  static FString DashClock(const US47Main* M,const FString& Usual);
@@ -779,6 +781,8 @@ private:
   double X=0,Z=0,Yaw=0,Az=-1,Spread=0,Until=0;
   // bKnown: a landing's bearing may go on the map (seen, logged or found); its Az is set when it comes down, known or not.
   bool bFound=false,bDone=false,bHeard=false,bKnown=false;
+  // MAP-DONE-CIRCLES-20261124: a burst's mark found at (clock; -1 not yet). Saved "markAt"; an older save's found mark takes the load's clock.
+  double MarkAt=-1;
  };
  // For what the interaction list holds on to: lives as long as this does, across every Begin.
  TSharedPtr<uint8> Alive=MakeShared<uint8>(0);

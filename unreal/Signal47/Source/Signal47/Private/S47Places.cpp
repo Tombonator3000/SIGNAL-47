@@ -1164,7 +1164,7 @@ bool FS47Places::Use(const FString& Id)
    double Sx=0,Sz=0,Mx=0,Mz=0;SaroRoad(Sx,Sz);const double Az=Spot(Id,Mx,Mz)?AzimuthOf(Sx,Sz,Mx,Mz):0.;
    const FString Mark=FS47Happenings::BurstMark(Az);
    Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+Mark;
-   if(!F.HasFinding(FS47Happenings::BurstMarkKey(BurstNight)))F.RecordEvidence(FS47Happenings::BurstMarkKey(BurstNight),FString::Printf(TEXT("At %s, where the array's burst pointed: %s"),D->Title,*Mark));
+   if(!F.HasFinding(FS47Happenings::BurstMarkKey(BurstNight))){F.RecordEvidence(FS47Happenings::BurstMarkKey(BurstNight),FString::Printf(TEXT("At %s, where the array's burst pointed: %s"),D->Title,*Mark));F.Happenings->BurstMarkFound(BurstNight,F.Clock());} // MAP-DONE-CIRCLES-20261124
   }
  }
 // N1110 (rhythm, item 12): by day, the place may carry the night's one unexplained trace; said once a day, kept once.

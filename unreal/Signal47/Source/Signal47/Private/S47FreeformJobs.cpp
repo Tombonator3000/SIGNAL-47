@@ -90,6 +90,25 @@ double FS47FreeformJobs::DayWorkUp(int32 Day,int32 Slot,int32 Source,double Late
  for(double T=From;T<FMath::Min(Latest,20*3600.);T+=5*60.)if(SourceUp(Source,Day,T))return T;
  return -1;
 }
+double FS47FreeformJobs::OpensAt(const FCard& C)
+{
+ const double Old=FMath::Max(19*3600.,ShiftClock(C.SuggestedClock)-OpenLead);
+ if(C.Day<2||NightWatch(C)||!DayWork())return Old;
+ const double Day=DayWorkUp(C.Day,C.Slot,C.Source,Old);
+ return Day>=0?Day:Old;
+}
+double FS47FreeformJobs::ShownSuggested(const FCard& C)
+{
+ const double Old=FMath::Max(19*3600.,ShiftClock(C.SuggestedClock)-OpenLead),Up=OpensAt(C);
+ return Up<Old?Up+OpenLead:C.SuggestedClock;
+}
+FString FS47FreeformJobs::Restamp(const FString& Text,double Clock)
+{
+ const int32 At=Text.Find(TEXT("SUGGESTED "),ESearchCase::CaseSensitive);
+ if(At==INDEX_NONE||!FMath::IsFinite(Clock)||Text.Len()<At+15||Text[At+12]!=TEXT(':'))return Text;
+ const int32 Of=int32(FMath::Fmod(FMath::Max(0.,Clock),86400.)/60.);
+ return Text.Left(At+10)+FString::Printf(TEXT("%02d:%02d"),Of/60,Of%60)+Text.Mid(At+15);
+}
 FString FS47FreeformJobs::ControlText(EControl Control)
 {
  switch(Control)
@@ -146,8 +165,9 @@ FS47FreeformJobs::FCard FS47FreeformJobs::MakeWith(int32 Seed,int32 Day,int32 Sl
  const int32 Spread=bFirst?Rule.FirstSpread:Rule.MinuteSpread;
  const int32 Minute=(bFirst?Rule.FirstMinute:Rule.StartMinute)+Random.RandRange(-Spread/5,Spread/5)*5,OfDay=Minute%(24*60);
  Out.SuggestedClock=OfDay*60.;
- P.Stage=FString::Printf(TEXT("FREEFORM D%02d / JOB %d"),Out.Day,Out.Slot+1);P.Action=TEXT("START RECORDING");
- P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):TEXT(""),OfDay/60,OfDay%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
+ P.Stage=FString::Printf(TEXT("FREEFORM D%02d / JOB %d"),Out.Day,Out.Slot+1);
+ const int32 ShownOf=int32(FMath::Fmod(ShownSuggested(Out),86400.)/60.); // DAY-WORK-20261124: the hour the card shows follows its openingP.Action=TEXT("START RECORDING");
+ P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):TEXT(""),ShownOf/60,ShownOf%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
  if(Out.Slot==2&&S47LoopLedger::On())if(const FString Choice=S47LoopLedger::NightCardLine(Out.Source,Out.Day);!Choice.IsEmpty())P.Card+=TEXT("\n")+Choice; // LOOP-LEDGER-20261120: the choice, said
  P.Note=TEXT("Observation card retains its original settings and source identity. Normal measurements remain valid; an anomaly requires independent control before interpretation.");
  return Out;

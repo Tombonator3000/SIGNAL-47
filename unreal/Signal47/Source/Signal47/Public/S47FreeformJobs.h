@@ -45,6 +45,13 @@ public:
  // The clock of day (seconds) a day-2-or-later card of Slot opens: from DayTarget in five-minute steps the first SourceUp, if that is
  // before Latest (its old evening hour, on the shift's clock); -1 (keep the old hour) for the night card, a run with no place or none.
  static double DayWorkUp(int32 Day,int32 Slot,int32 Source,double Latest);
+ // The card's opening on the shift's clock as FS47FreeformSession::EveningUp has it (19:00 at the earliest, half an hour before its
+ // suggested time; by day with DayWork), and the suggested time the card shows (clock of day): half an hour after a by-day opening,
+ // else SuggestedClock. A night watch and day 1 as they were. Restamp: Text with its "SUGGESTED hh:mm" set to Clock. Pure.
+ static constexpr double OpenLead=30*60.;
+ static double OpensAt(const FCard& Card);
+ static double ShownSuggested(const FCard& Card);
+ static FString Restamp(const FString& Text,double Clock);
  static FString ControlText(EControl Control);
  static bool Valid(const FCard& Card);
  static bool SelfTest(TArray<FString>& Results);
