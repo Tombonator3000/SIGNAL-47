@@ -238,7 +238,7 @@ FString Read(const FPrint* P,bool bFilmWaiting)
  else if(Q>=SmallQ)Said.Add(TEXT("It is clear enough to measure, if not large."));
  else Said.Add(TEXT("It is small in the frame, a few grains across; I can say where it is and little more."));
  // PHOTO-GRADE-20261124: what she makes of the grade on the back
- if(Pr.bClaimPhoto&&Pr.Grade>=0)Said.Add(Pr.Grade>=3?TEXT("It is marked CLOSE on the back, and it is: near, and taken at the moment it counted.")
+ if(Pr.bClaimPhoto&&Pr.Grade>=0)Said.Add(Pr.Grade>=3?TEXT("It is marked CLOSE on the back, and it is: near, and shot at the moment it counted.")
   :Pr.Grade==2?TEXT("It is marked CLEAR on the back, and I agree.")
   :Pr.Grade==1?TEXT("It is marked FAIR on the back. Fair is what it is.")
   :TEXT("It is marked FAINT on the back. Nearer, square in the frame, and hold still."));

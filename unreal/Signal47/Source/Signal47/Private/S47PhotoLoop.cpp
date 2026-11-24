@@ -213,7 +213,7 @@ FString GradeBackLine(int32 G)
  case GradeFaint:return TEXT("On the back, in grease pencil: FAINT. Far off, soft, or off to one side.");
  case GradeFair:return TEXT("On the back, in grease pencil: FAIR. It is there and it can be read.");
  case GradeClear:return TEXT("On the back, in grease pencil: CLEAR. Near enough, held still, square in the frame.");
- case GradeClose:return TEXT("On the back, in grease pencil: CLOSE. Taken near, and at the last moment.");
+ case GradeClose:return TEXT("On the back, in grease pencil: CLOSE. Shot near, and at the last moment.");
  default:return FString();
  }
 }
