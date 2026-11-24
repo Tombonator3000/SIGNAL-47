@@ -2,6 +2,9 @@
 #include "S47Album.h"
 #include "S47Audio.h"
 #include "S47Darkroom.h"
+#include "S47Docs.h"
+#include "S47Kit.h"
+#include "S47Keys.h"
 #include "S47Freeform.h"
 #include "S47PhotoLoop.h"
 #include "S47FieldCamera.h"
@@ -94,6 +97,19 @@ FLinearColor FS47DarkroomWall::GlowFor(bool bPhoto,bool bSafelight)
  return bSafelight?FLinearColor(.12f,.02f,.014f):FLinearColor(.05f,.05f,.05f);
 }
 
+bool FS47DarkroomWall::ClearOfControls(const FVector& P,const TArray<FVector>& Controls,FString& Why)
+{
+ for(const FVector& C:Controls)if(FVector::Dist(P,C)<ControlMargin){Why=TEXT("Not there. The switch has to stay in reach.");return false;}
+ return true;
+}
+FString FS47DarkroomWall::LookLine(const FS47AlbumShot& S)
+{
+ FString L=S.Place.IsEmpty()?FString(TEXT("SARO")):S.Place;
+ if(FMath::IsFinite(S.Clock))L+=TEXT(", ")+S47Text::ClockText(S.Clock,false);
+ if(S.Grade>=0&&S47PhotoLoop::Grade())if(const FString W=S47PhotoLoop::GradeWord(S.Grade);!W.IsEmpty())L+=TEXT(" / ")+W;
+ return L;
+}
+
 void FS47DarkroomWall::AddPin(TArray<FPin>& Pins,const FPin& P)
 {
  Pins.Add(P);
@@ -155,6 +171,9 @@ void FS47DarkroomWall::Begin(const S47J::FObj& Saved)
   M->Keys.Insert(US47Main::FKeyHandler{FKey(),Use,false,FName(TEXT("use"))},0);
   M->Keys.Insert(US47Main::FKeyHandler{EKeys::LeftMouseButton,Use,false,NAME_None},0);
   M->Keys.Insert(US47Main::FKeyHandler{FKey(),[this,Guard]{if(!Guard.IsValid()||!Holding())return false;Cancel(true);return true;},false,FName(TEXT("pause"))},0);
+  // PHOTO-WALL-FIX2-20261124: the print looked at closely: Use closes it (not in the frame the same press opened it), X takes it down
+  M->Keys.Insert(US47Main::FKeyHandler{FKey(),[this,Guard]{if(!Guard.IsValid()||!bLooking||GFrameCounter==LookFrame||!M->UI)return false;M->UI->Close();return true;},true,FName(TEXT("use"))},0);
+  M->Keys.Insert(US47Main::FKeyHandler{EKeys::X,[this,Guard]{if(!Guard.IsValid()||!bLooking||!M->UI)return false;const FString Id=LookId;M->UI->Close();TakeDown(Id);return true;},true,NAME_None},0);
  }
 }
 S47J::FObj FS47DarkroomWall::Save() const{return SavePins(Wall);}
@@ -235,6 +254,11 @@ bool FS47DarkroomWall::Aim(FVector& OutAt,FVector& OutN,FString& Why) const
  const FVector EyeT=S47Three::ToThree(Eye);
  if(FVector::DotProduct(Face,EyeT-P)<0)Face=-Face;
  if(!WallOk(P,FVector(Face.X,N.Y,Face.Z),M->Player->FloorY,bDoor,bBench,Why))return false;
+ // PHOTO-WALL-FIX2-20261124: not over what the room is used by: the safelight switch with a margin, and whatever else Use would find there
+ TArray<FVector> Controls;
+ if(M->Freeform&&M->Freeform->Darkroom)Controls.Add(M->Freeform->Darkroom->InteractionPoint());
+ if(!ClearOfControls(P,Controls,Why))return false;
+ if(M->Inter)if(const FString Other=M->Inter->Pick(Eye,Dir,Reach);!Other.IsEmpty()&&Other!=WlId){Why=TEXT("Not there. That has to stay in reach.");return false;}
  OutAt=P;OutN=Face.GetSafeNormal();
  return !OutN.IsNearlyZero();
 }
@@ -269,15 +293,37 @@ int32 FS47DarkroomWall::PinAimed() const
   if(Slots[I].Proxy.Get()==H.GetComponent()&&(H.Distance<BestD-.5||(FMath::Abs(H.Distance-BestD)<=.5&&I>Best))){Best=I;BestD=H.Distance;}
  return Best;
 }
-void FS47DarkroomWall::TakeDown()
+void FS47DarkroomWall::TakeDown(const FString& Id)
 {
- const int32 I=PinAimed();
- if(!Wall.IsValidIndex(I))return;
+ const int32 I=Wall.IndexOfByPredicate([&Id](const FPin& P){return P.Id==Id;});
+ if(!Wall.IsValidIndex(I)||!M)return;
  const FVector At=Wall[I].At;
  Wall.RemoveAt(I);bDirty=true;
  if(M->Audio){FS47Sound S;S.At=At;S.Gain=.35f;S.Rate=.9f;M->Audio->Sfx(TEXT("paper0"),S);}
  if(M->UI)M->UI->Toast(TEXT("Taken down. It is still in the album."),2.4f);
+ UE_LOG(LogTemp,Display,TEXT("S47: wall: %s taken down, %d on the wall"),*Id,Wall.Num());
  M->RequestAutosave();
+}
+void FS47DarkroomWall::Look(int32 I)
+{
+ if(!Wall.IsValidIndex(I)||!M||!M->UI||!M->Night||!M->Night->Album)return;
+ const FString Id=Wall[I].Id;
+ const FS47AlbumShot* S=M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;});
+ if(!S)return;
+ // as the wet bench shows a print just collected (S47PhotoLab): the picture, its line, the grade on its back
+ TArray<S47Kit::FW> Rows;
+ FString Why;
+ if(UTexture2D* T=TextureOf(Id,Why))Rows.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(T,560.f)]);
+ else Rows.Add(S47Kit::Text(TEXT("Only the back of the print shows. The picture will not come.")));
+ Rows.Add(S47Kit::Small(LookLine(*S)));
+ if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S->Text));
+ if(S->Grade>=0&&S47PhotoLoop::Grade())Rows.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(S->Grade)));
+ const TWeakPtr<uint8> Guard=Life;
+ Rows.Add(S47Kit::Row({
+  S47Kit::Button(TEXT("X  TAKE IT DOWN"),[this,Guard,Id]{if(!Guard.IsValid()||!M||!M->UI)return;M->UI->Close();TakeDown(Id);}),
+  S47Kit::Button(S47Keys::Said(TEXT("use"))+TEXT(" / ESC  LEAVE IT UP"),[this,Guard]{if(Guard.IsValid()&&M&&M->UI)M->UI->Close();},true)}));
+ LookId=Id;bLooking=true;LookFrame=GFrameCounter;
+ M->UI->Open(S47Kit::Shell(M->UI,TEXT("DARKROOM WALL"),S47Kit::Col(Rows),760),[this,Guard]{if(Guard.IsValid()){bLooking=false;LookId.Empty();}});
 }
 bool FS47DarkroomWall::MakeSlot(FSlot& S,bool bProxy,const FString& Name)
 {
@@ -441,10 +487,14 @@ void FS47DarkroomWall::Step(double /*Dt*/)
   bItem=true;
   const TWeakPtr<uint8> Guard=Life;
   FS47Interactable It;It.Id=WlId;It.Range=Reach;
-  It.Label=[this,Guard]{return Guard.IsValid()&&On()&&!Holding()&&InLab()?FString(TEXT("Print on the wall / take it down")):FString();};
-  It.Use=[this,Guard]{if(Guard.IsValid()&&On()&&!Holding()&&InLab())TakeDown();};
+  It.Label=[this,Guard]{return Guard.IsValid()&&On()&&!Holding()&&InLab()?FString(TEXT("Print: look closer")):FString();};
+  It.Use=[this,Guard]{if(Guard.IsValid()&&On()&&!Holding()&&InLab())Look(PinAimed());};
   It.Examine=[this,Guard]{return Guard.IsValid()&&On()?FString(TEXT("One of your prints, stuck up on the darkroom wall.")):FString();};
   M->Inter->Add(It);
+  // PHOTO-WALL-FIX2-20261124 (0.9.201, 15:18:30: one press switched the safelight and pinned the print): with a print in hand in the
+  // darkroom the Use key is the pin's, as it is the shutter's while the field camera is raised (S47PhotoLab's hold): nothing in the
+  // room is picked or offered until the print is up or Esc puts it back.
+  M->Inter->Holds.Add([this,Guard]{return Guard.IsValid()&&On()&&Holding()&&InLab();});
  }
  const bool bShow=Shown();
  if(bShow!=bWasShown){bWasShown=bShow;bDirty=true;}
@@ -507,6 +557,15 @@ bool FS47DarkroomWall::SelfTest(TArray<FString>& Lines)
   const TArray<FString> Master{TEXT("Map"),TEXT("EmissiveMap"),TEXT("UseMap"),TEXT("UseEmissiveMap"),TEXT("MapIsLinear"),TEXT("Roughness"),TEXT("Color"),TEXT("Emissive"),TEXT("MapU"),TEXT("MapV"),TEXT("EmU"),TEXT("EmV")};
   bool bNames=true;for(const TCHAR* N:{ParamMap,ParamUseMap,ParamEmissiveMap,ParamUseEmissiveMap,ParamEmissive,ParamColor})bNames&=Master.Contains(FString(N));
   Check(bNames&&FString(ParamMap)==TEXT("Map")&&FString(ParamEmissiveMap)==TEXT("EmissiveMap"),TEXT("the print's parameter names are the master material's (Map, EmissiveMap, UseMap, UseEmissiveMap, Color, Emissive)"));
+ }
+ {
+  const FVector Switch(12.80+.028,1.35,-2.05);
+  Check(!ClearOfControls(FVector(12.8,1.4,-2.2),{Switch},Why)&&Why.StartsWith(TEXT("Not there"))&&ClearOfControls(FVector(12.8,1.4,-2.6),{Switch},Why)&&ClearOfControls(South,TArray<FVector>(),Why),
+   TEXT("never over the safelight switch or within 30 cm of it; clear of it, anywhere"));
+  FS47AlbumShot S;S.Place=TEXT("Baca lease");S.Clock=3600.*25+12*60;S.Grade=-1;
+  const FString Plain=LookLine(S);S.Grade=2;const FString Graded=LookLine(S);S.Place.Empty();
+  Check(Plain.StartsWith(TEXT("Baca lease, "))&&Plain.Contains(TEXT("01:12"))&&(!S47PhotoLoop::Grade()||Graded.EndsWith(TEXT(" / CLEAR")))&&LookLine(S).StartsWith(TEXT("SARO, ")),
+   TEXT("a print looked at on the wall says where, when and its grade, as the album does"));
  }
  FS47DarkroomWall W(nullptr);W.Begin(S47J::FObj());
  Check(!W.CanPin(TEXT("free1@1"))&&!W.Hold(TEXT("free1@1"))&&!W.Holding()&&!W.Save().IsValid(),TEXT("without a game nothing can be pinned"));

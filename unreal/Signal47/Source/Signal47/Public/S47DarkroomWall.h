@@ -65,6 +65,12 @@ public:
  static bool Gone(const TArray<FS47AlbumShot>& Shots,const FString& Id,bool bSeen);
  // The print's own light (the material's Emissive): a photograph readable on a dim wall, red under the safelight, as the room is.
  static FLinearColor GlowFor(bool bPhoto,bool bSafelight);
+ // PHOTO-WALL-FIX2-20261124: never over a control the room is used by (the safelight switch): a print's centre stays ControlMargin
+ // clear of each control point (three-space, on the wall). Why: the plain line when not.
+ static constexpr double ControlMargin=.3;
+ static bool ClearOfControls(const FVector& P,const TArray<FVector>& Controls,FString& Why);
+ // The line under a print looked at closely on the wall: its place and time, and its grade word as the album writes it.
+ static FString LookLine(const FS47AlbumShot& S);
  // The master's parameters set here (/Game/Web/Base/M_Web_Lit_Opaque, as its master_parameters were read on 22 November).
  static constexpr const TCHAR* ParamMap=TEXT("Map");
  static constexpr const TCHAR* ParamUseMap=TEXT("UseMap");
@@ -90,7 +96,12 @@ private:
  bool InLab() const;
  bool Aim(FVector& OutAt,FVector& OutN,FString& Why) const;
  bool Place();
- void TakeDown();
+ void TakeDown(const FString& Id);
+ // PHOTO-WALL-FIX2-20261124: Use on a pinned print opens it large (the wet bench's print panel); TAKE IT DOWN is there, deliberate.
+ void Look(int32 I);
+ FString LookId;
+ bool bLooking=false;
+ uint64 LookFrame=0;
  int32 PinAimed() const;
  bool MakeSlot(FSlot& S,bool bProxy,const FString& Name);
  UTexture2D* TextureOf(const FString& ShotId,FString& Why) const;
