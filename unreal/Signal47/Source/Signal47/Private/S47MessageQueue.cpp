@@ -40,7 +40,7 @@ FS47MessageQueue::EPri FS47MessageQueue::Classify(const FString& Text, bool bSou
 	return bSound ? EPri::Radio : EPri::Hint;
 }
 
-int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock, TFunction<bool()> Valid)
+int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock, TFunction<bool()> Valid, bool bOnce)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return 0;
 	const ELane L = LaneOf(Pri);
@@ -64,6 +64,7 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 		Note(Pri, TEXT("suppressed dup"), Text);
 		W.Pri = FMath::Min(W.Pri, Pri);
 		W.Secs = FMath::Max(W.Secs, Secs);
+		W.bOnce |= bOnce;
 		if (Clock) { W.Clock = MoveTemp(Clock); W.SoundEnd = W.Clock() + Secs; }
 		if (Valid) W.Valid = MoveTemp(Valid);
 		return W.Id;
@@ -80,6 +81,7 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 	I.Text = Text;
 	I.Secs = FMath::Max(.1f, Secs);
 	I.Pri = Pri;
+	I.bOnce = bOnce;
 	I.Parts = { Text };
 	I.Tier = TierOf(Text, Pri);
 	I.bNext = I.Tier == 1;
@@ -221,6 +223,7 @@ void FS47MessageQueue::Recompose(FItem& I, float Secs)
 	// up already: it stays up for the new words too, but not for ever
 	if (I.ShownAt >= 0 && !I.Clock) I.Until = I.ReadKey.IsEmpty() ? FMath::Min(FMath::Max(I.Until, T + double(Secs)), I.ShownAt + BlockMost) : FMath::Max(I.Until, T + double(Secs));
 	bChanged = true;
+	if (I.ShownAt >= 0) StampShown(I); // REVIEW2-20261124: the new words are up now
 }
 
 int32 FS47MessageQueue::PacedPush(const FString& Text, float Secs, EPri Pri, TFunction<double()>& Clock, TFunction<bool()>& Valid, bool& bDone)
@@ -235,15 +238,14 @@ int32 FS47MessageQueue::PacedPush(const FString& Text, float Secs, EPri Pri, TFu
 	const FString Subj = Subject(Text);
 	if (FString& Last = SubjectLast.FindOrAdd(Subj); Last != Text) { Last = Text; ++SubjectEpoch.FindOrAdd(Subj); }
 	const int32 Ep = SubjectEpoch.FindRef(Subj);
-	if (const FSeen* W = Seen.Find(Text); W && T - W->At <= DupWithin && W->Epoch == Ep)
+	// REVIEW2-20261124: Seen is stamped when the words are shown (StampShown), not here; a short line's window is DupShort
+	if (const FSeen* W = Seen.Find(Text); W && T - W->At <= DupWindow(Text) && W->Epoch == Ep)
 	{
 		++Suppressed;
 		Note(Pri, TEXT("suppressed dup"), Text);
 		bDone = true;
 		return 0;
 	}
-	Seen.Add(Text, { T, Ep });
-	if (Seen.Num() > 256) for (auto It = Seen.CreateIterator(); It; ++It) if (T - It.Value().At > DupWithin) It.RemoveCurrent();
 	if (SubjectLast.Num() > 256) { SubjectLast.Empty(); SubjectEpoch.Empty(); }
 	if (Pri != EPri::Hint) return 0; // a thought, an instrument: on its own
 	// every line up or waiting in the short lane, newest first among those waiting
@@ -321,6 +323,15 @@ int32 FS47MessageQueue::PacedPush(const FString& Text, float Secs, EPri Pri, TFu
 	return 0;
 }
 
+void FS47MessageQueue::StampShown(const FItem& I)
+{
+	// REVIEW2-20261124: the dup rule's time runs from the showing, for the lines the dup rule is for (PacedPush's: the short lane's,
+	// without their own clock or test); each part of a block on its own words, with what its subject says now
+	if (!bPacing || I.Lane() != ELane::Hint || I.Clock || I.Valid) return;
+	for (const FString& P : I.Parts) Seen.Add(P, { T, SubjectEpoch.FindRef(Subject(P)) });
+	if (Seen.Num() > 256) for (auto It = Seen.CreateIterator(); It; ++It) if (T - It.Value().At > DupWithin) It.RemoveCurrent();
+}
+
 bool FS47MessageQueue::Over(const FItem& I) const
 {
 	return (I.Clock ? I.Clock() : T) >= I.Until;
@@ -328,7 +339,7 @@ bool FS47MessageQueue::Over(const FItem& I) const
 
 bool FS47MessageQueue::Stale(const FItem& I) const
 {
-	if (I.Age > MaxWait) return true;
+	if (I.Age > MaxWait && !I.bOnce) return true; // REVIEW2-20261124: a one-time line is not let go for its age
 	if (I.Valid && !I.Valid()) return true;
 	// timed by its sound, and the sound is (all but) over: the words have gone by
 	if (I.Clock && I.SoundEnd >= 0 && I.Clock() > I.SoundEnd - MinShow * .5) return true;
@@ -371,7 +382,7 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 		// TOAST-PACING-20261124: flavour that has waited long is let go, a thought sooner (it was about a moment that has passed)
 		// (a thought that teaches a key, "... [O]", is not flavour: it waits as a plain line does)
 		const bool bKey = I.Text.Contains(TEXT("[")) && I.Text.TrimEnd().EndsWith(TEXT("]"));
-		const bool bGo = Stale(I) || (bPacing && !bKey && I.Lane() == ELane::Hint && ((I.Pri == EPri::Thought && I.Age > ThoughtStale) || (I.Tier >= 3 && I.Age > FlavourStale)));
+		const bool bGo = Stale(I) || (bPacing && !bKey && !I.bOnce && I.Lane() == ELane::Hint && (I.Pri == EPri::Thought ? I.Age > ThoughtStale : I.Tier >= 3 && I.Age > FlavourStale)); // REVIEW2-20261124: a thought by its own time
 		if (bGo) Note(I.Pri, TEXT("dropped stale"), I.Text);
 		return bGo;
 	});
@@ -448,6 +459,7 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 		I.Until = I.Clock ? FMath::Max(I.SoundEnd, I.Clock() + MinShow) : T + I.Secs;
 		I.ShownAt = T;
 		if (!I.bBack) ++Shown;
+		StampShown(I);
 		C = MoveTemp(I);
 		bDid = true;
 	}
@@ -697,7 +709,7 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		// the same words within a minute: once, unless the subject's state changed in between
 		FS47MessageQueue Q;
 		Q.bPacing = true;
-		const FString Low = TEXT("TAKE LEVEL DRIFTING LOW. Trim GAIN up."), High = TEXT("TAKE LEVEL DRIFTING HIGH. Trim GAIN down.");
+		const FString Low = TEXT("TAKE LEVEL DRIFTING LOW. Trim GAIN up a step or two."), High = TEXT("TAKE LEVEL DRIFTING HIGH. Trim GAIN down a step or two."); // (40 characters or more: the minute's window)
 		Q.Step(0, 0); Q.Push(Low, 4.f, E::Hint); Q.Step(.1, .1); Q.Step(5, 4.9);
 		Q.Step(16, 11); Q.Push(Low, 4.f, E::Hint); Q.Step(16.1, .1);
 		const bool bOnce = Q.Suppressed == 1 && Q.OnScreen() == 0;
@@ -710,6 +722,26 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		Q.Step(100, 53.9); Q.Push(Low, 4.f, E::Hint); Q.Step(100.1, .1);
 		Check(bOnce && bHigh && bFlip && bAgain && Shows(Q, ELane::Hint) == Low,
 			TEXT("pacing: the same words within a minute are not shown again unless the state changed between (LOW, HIGH, LOW); after a minute they may"));
+		// REVIEW2-20261124: a short line has 10 s; the time runs from the showing; a NEXT step replaced unseen comes again
+		FS47MessageQueue S;
+		S.bPacing = true;
+		const FString Wall = TEXT("Closer to the wall.");
+		S.Step(0, 0); S.Push(Wall, 3.f, E::Hint); S.Step(.1, .1); S.Step(4, 3.9);
+		S.Step(15, 11); S.Push(Wall, 3.f, E::Hint); S.Step(15.1, .1);
+		const bool bShortAgain = Shows(S, ELane::Hint) == Wall && S.Suppressed == 0 && DupWindow(Wall) == DupShort && DupWindow(Low) == DupWithin;
+		FS47MessageQueue N;
+		N.bPacing = true;
+		const FString Pr = TEXT("PRINTER: Collect the chart from the tray now.");
+		N.Step(0, 0);
+		N.Push(TEXT("Parcel carried."), 40.f, E::Hint); N.Step(.1, .1);
+		N.Step(2, 1.9); N.Push(TEXT("Field pay $6."), 40.f, E::Hint); N.Step(2.1, .1);
+		N.Step(4, 1.9); N.Push(Pr, 4.f, E::Hint); N.Step(4.1, .1);
+		N.Step(6, 1.9); N.Push(TEXT("TRACKING (right PC): Command sent."), 4.f, E::Hint); N.Step(6.1, .1);
+		const bool bGone = !N.Queue.ContainsByPredicate([&Pr](const FItem& I) { return I.Parts.Contains(Pr); });
+		N.Step(9, 2.9); N.Push(Pr, 4.f, E::Hint); N.Step(9.1, .1);
+		const bool bBackIn = N.Queue.ContainsByPredicate([&Pr](const FItem& I) { return I.Parts.Contains(Pr); }) && N.Suppressed == 0;
+		Check(bShortAgain && bGone && bBackIn,
+			TEXT("pacing: a short line again after 10 s is shown; a NEXT step replaced before it was seen is not a duplicate when it comes again"));
 		// readouts: one updating line
 		FS47MessageQueue T3;
 		T3.bPacing = true;
@@ -732,10 +764,23 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		Q.Step(8, 1.9); Q.Push(TEXT("TRACKING (right PC): Command sent."), 4.f, E::Hint); Q.Step(8.1, .1);
 		const bool bReplaced = Q.Waiting() == 3 && Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Text.StartsWith(TEXT("TRACKING")); }) && !Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Text.StartsWith(TEXT("PRINTER")); });
 		Q.Step(13, 4.9);
-		const bool bThoughtGone = !Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Pri == E::Thought; });
+		const bool bThoughtWaits = Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Pri == E::Thought; });
 		Q.Step(25, 12);
-		Check(bReplaced && bThoughtGone && Q.Waiting() == 1 && Q.Queue[0].Text.StartsWith(TEXT("TRACKING")) && Q.Dropped == 3,
-			TEXT("pacing: a newer NEXT step takes the older one's place; a thought goes after 8 s of waiting, flavour after 20 s"));
+		Check(bReplaced && bThoughtWaits && Q.Waiting() == 2 && Q.Queue.ContainsByPredicate([](const FItem& I) { return I.Text.StartsWith(TEXT("TRACKING")); }) && Q.Dropped == 2,
+			TEXT("pacing: a newer NEXT step takes the older one's place; flavour goes after 20 s of waiting, a thought waits on (REVIEW2-20261124: up to 60 s, as before)"));
+		// REVIEW2-20261124: a one-time line is never let go for its age; a plain thought goes after 60 s
+		FS47MessageQueue On;
+		On.bPacing = true;
+		On.Step(0, 0);
+		On.Push(TEXT("Parcel carried."), 100.f, E::Hint); On.Step(.1, .1);
+		On.Step(2, 1.9); On.Push(TEXT("Field pay $6."), 100.f, E::Hint); On.Step(2.1, .1);
+		On.Push(TEXT("~ The walkie hisses out here."), 4.f, E::Thought, {}, {}, true);
+		On.Push(TEXT("~ Quiet out here."), 4.f, E::Thought);
+		On.Step(2.2, .1); On.Step(70, 67.8);
+		const bool bOnceWaits = On.Waiting() == 1 && On.Queue[0].bOnce;
+		On.Step(103, 33); On.Step(106, 3);
+		Check(bOnceWaits && Shows(On, ELane::Hint) == TEXT("~ The walkie hisses out here."),
+			TEXT("pacing: a one-time line waits as long as it must and is shown; a plain thought is let go after a minute"));
 		FS47MessageQueue W;
 		W.bPacing = true;
 		W.Step(0, 0);

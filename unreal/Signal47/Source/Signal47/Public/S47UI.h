@@ -188,7 +188,8 @@ public:
 
 	void Toast(const FString& Text, float Secs = 3.2f, TFunction<double()> Clock = {}); void Alert(const FString& Text, float Secs = 4.f); // Alert, MSG-ONE-20261109: a line of danger, first in the one queue (FS47MessageQueue)
 	// WEEKLY-CASE-20261109: the player's own thought (S47Thought, at the end of this file): through the queue, one at a time. Empty does nothing.
-	void Thought(const FString& Text, float Secs = 4.5f);
+	// REVIEW2-20261124: bOnce for a one-time thought whose caller sets its once-flag as it sends it: the queue never lets it go for its age
+	void Thought(const FString& Text, float Secs = 4.5f, bool bOnce = false);
 	// UI-20261112 (Tom): the location card, bottom left: the place, the town and state, the time, typed out a letter at a time
 	// (S47LocationCards has what and when; SS47Hud draws and ticks it). False when there is no HUD to show it or one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3 = FString());

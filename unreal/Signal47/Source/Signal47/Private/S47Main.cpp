@@ -132,6 +132,11 @@ void US47Main::RequestAutosave(bool bMilestone)
 	if (Flow) Flow->RequestAutosave(bMilestone);
 }
 
+void US47Main::MarkSaveMilestone(const FString& Why)
+{
+	if (Flow) Flow->MarkSaveMilestone(Why);
+}
+
 void US47Main::Step(double Dt)
 {
 	T += Dt;

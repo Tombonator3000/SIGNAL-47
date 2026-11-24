@@ -340,11 +340,11 @@ void US47UI::Alert(const FString& Text, float Secs)
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, {}, int32(FS47MessageQueue::EPri::Danger));
 }
 
-void US47UI::Thought(const FString& Text, float Secs)
+void US47UI::Thought(const FString& Text, float Secs, bool bOnce)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return;
 	S47PlayLog::Note(US47Main::Get(this), TEXT("THOUGHT"), Text); // PLAYLOG-20261115
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(S47Thought::Line(Text), Secs, {}, int32(FS47MessageQueue::EPri::Thought));
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(S47Thought::Line(Text), Secs, {}, int32(FS47MessageQueue::EPri::Thought), bOnce);
 }
 
 bool US47UI::LocationCard(const FString& Line1, const FString& Line2, const FString& Line3)
