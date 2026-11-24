@@ -124,6 +124,20 @@ FString S47AlienAgenda::CrewAlias(const FString& Id)
  const FString L=Id.ToLower();
  return L==TEXT("crawler")||L==TEXT("glimpse_crawler")?FString(TEXT("crab")):Id;
 }
+bool S47AlienAgenda::IsEyes(const FString& Id)
+{
+ const FString L=Id.ToLower();
+ return L==TEXT("dusk_orb")||L==TEXT("orb")||L==TEXT("orbs")||L==TEXT("array_orbs")||L==TEXT("low lights");
+}
+bool S47AlienAgenda::EyesKeep(int32 Seed,int32 Night)
+{
+ if(!On()||Night<=0)return true;
+ if(CrewAway(Night))return false;
+ const float K=FMath::Clamp(PullWith(ES47AgendaPull::Eyes,Night,AfterThirty()),0.f,1.f);
+ return K>=1.f||FS47NightRhythm::Roll(Seed,Night,0x45594553u)<K; // "EYES"
+}
+bool S47AlienAgenda::EyesAtMended(int32 Night,float Roll){return On()&&Night>0&&Phase(Night)==ES47AgendaPhase::Listener&&Roll<EyesMendedShare;}
+double S47AlienAgenda::EyesSeen(int32 Night){return On()&&Night>0&&!CrewAway(Night)?EyesSeenPoints:0.;}
 double S47AlienAgenda::CrabLowShare(double Base,int32 Night)
 {
  if(!On()||Night<=0)return Base;
@@ -305,6 +319,21 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
   {const FTestHold H(0,1);B&=CrabLowShare(.42,9)==.42&&CrabLowShare(.42,33)==.42&&EventWeight(TEXT("road_glimpse"),25)==1.f;NoteRefind(9);B&=!RefindTonight(9);}
   RefindNight=WasRefind;
   Check(B,TEXT("the crawler is the crab (one card, CrewAlias), the crew's and no cryptid; its crossing more often and more often the low one in sample and retrieve, the low one by preference after the Pale One's search, never once the crew has gone; nothing with the switch off"));
+ }
+ // 6e AGENDA2-EYES-20261124: the low lights are the crew's eyes: most in Survey, none while the crew is away, back from night 36
+ {
+  bool B=IsEyes(TEXT("dusk_orb"))&&IsEyes(TEXT("Low Lights"))&&!IsCryptid(FString(TEXT("dusk_orb")))&&!IsCryptid(FString(TEXT("orb")))&&!IsEyes(TEXT("cosmic"));
+  const auto E=[](P Ph){return Pulls[int32(Ph)][int32(ES47AgendaPull::Eyes)];};
+  B&=E(P::Survey)>E(P::Sample)&&E(P::Survey)>E(P::Listener)&&E(P::Survey)>E(P::Retrieve)&&E(P::Survey)<=1.f&&E(P::Gone)==0.f;
+  ES47AgendaPull Pl;B&=!PullOf(TEXT("dusk_orb"),Pl); // (their visits are a written-out schedule, never a rhythm chance)
+  int32 Kept[5]={},Seeds=0;
+  {const FTestHold H(1,1);
+   for(int32 Sd=1;Sd<=200;++Sd){++Seeds;for(int32 N=1;N<=7;++N)Kept[0]+=EyesKeep(Sd,N);for(int32 N=8;N<=14;++N)Kept[1]+=EyesKeep(Sd,N);for(int32 N=31;N<=35;++N)Kept[2]+=EyesKeep(Sd,N);for(int32 N=36;N<=42;++N)Kept[3]+=EyesKeep(Sd,N);B&=EyesKeep(Sd,9)==EyesKeep(Sd,9);}
+   B&=EyesAtMended(17,.1f)&&!EyesAtMended(17,.9f)&&!EyesAtMended(9,.1f)&&EyesSeen(9)==EyesSeenPoints&&EyesSeen(33)==0.;}
+  {const FTestHold H(1,0);B&=!EyesKeep(1,40);}
+  {const FTestHold H(0,1);bool All=true;for(int32 N=1;N<=40;++N)All&=EyesKeep(7,N);B&=All&&!EyesAtMended(17,.1f)&&EyesSeen(9)==0.;}
+  B&=Kept[0]==Seeds*7&&Kept[1]<Seeds*7&&Kept[1]>Seeds*7/2&&Kept[2]==0&&Kept[3]==Seeds*7;
+  Check(B,FString::Printf(TEXT("the low lights are the crew's eyes, no cryptid: every visit in survey (%d of %d), fewer in sample (%d), none on nights 31-35 (%d), back in full from night 36 (%d); in listener mostly at the dish mended last; seen by them the attention a little up; nothing with the switch off"),Kept[0],Seeds*7,Kept[1],Kept[2],Kept[3]));
  }
  // 6c AGENDA2-20261124: the gap is not thin: the cryptids' weight on nights 31-35 never under week four's floor, their scenarios more often
  {

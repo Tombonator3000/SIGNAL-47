@@ -27,14 +27,20 @@ enum class ES47Taker : uint8;
 // tool, seen at work, not a cryptid. One card for both (S47AlienProfile's crab; CrewAlias maps "crawler" to "crab"). Its crossing is
 // weighted with the crew (the Crab column, the low share CrabLow: more in Sample and Retrieve, when the Pale One searches; none in Gone),
 // and on a night the Pale One has searched for whom it saw (NoteRefind) the road's crossing is the low one by preference.
+// AGENDA2-EYES-20261124 (Tom, 24 November): the low lights that hover and look things over (FS47DuskOrb, the Director's "dusk_orb" at
+// dusk and in the dark; S47OrbBuzz their hum, S47StrangeLight their look) are the crew's eyes, not cryptids and not the Cosmic one's
+// light (that stays their signal and answer). Their visits keep to their written-out schedule; the Eyes column is the share of them that
+// come by the phase (Survey all, the most; none in Gone; back with the crew from night 36), in Listener most go to the dish mended last
+// (the sabotage's own target), and a player they flee from at FleeRange adds EyesSeenPoints to the attention. They never harm or take.
 //
 // s47.alien.Agenda (1): 0 exactly the behaviour before, tick for tick (every weight 1, nothing moved). s47.alien.AfterThirty (1).
 // Saved: the trail's place (FS47FreeformSession::AgendaTrail; an old save has none and takes the seed's, the same every load).
 enum class ES47AgendaPhase : uint8 { Survey, Sample, Listener, Retrieve, Gone, Num };
 // What a weight pulls on: each rhythm event id belongs to at most one (PullOf). Unlisted ids are never moved.
 // Crab: the road's crossing (road_glimpse; in Gone the shade's, weighted as a cryptid's). Cryptid: the figures on the rise and in the beam
-// (the shade, or the crew's when the lean draws it: 1 in the crew's phases, the Cryptid weight in Gone).
-enum class ES47AgendaPull : uint8 { Errand, Peek, Touch, FarLight, Animal, Missing, Signal, AtSaro, Retrieve, Crab, Cryptid, Num };
+// (the shade, or the crew's when the lean draws it: 1 in the crew's phases, the Cryptid weight in Gone). Eyes: the low lights' visits
+// (no rhythm id: the share of their scheduled visits that come, EyesKeep; at most 1).
+enum class ES47AgendaPull : uint8 { Errand, Peek, Touch, FarLight, Animal, Missing, Signal, AtSaro, Retrieve, Crab, Cryptid, Eyes, Num };
 
 namespace S47AlienAgenda
 {
@@ -52,15 +58,15 @@ namespace S47AlienAgenda
  SIGNAL47_API int32 NightInPhase(int32 Night,bool bAfterThirty);
 
  // ---- the table (Tom tunes these). Rows: the phase; columns: ES47AgendaPull. 1 is as before. ----
- // Errand Peek Touch FarLight Animal Missing Signal AtSaro Retrieve Crab Cryptid. The mean over the crew's listed events (all but the
+ // Errand Peek Touch FarLight Animal Missing Signal AtSaro Retrieve Crab Cryptid Eyes. The mean over the crew's listed events (all but the
  // Cryptid column) rises week by week (1.06, 1.09, 1.09, 1.15: the self-test holds it), so no week is thinner than before and week four
  // is the heaviest. The Cryptid column is 1 in the crew's phases; in Gone it is the cryptids' weight, never under week four's mean.
  inline constexpr float Pulls[int32(ES47AgendaPhase::Num)][int32(ES47AgendaPull::Num)]={
-  {1.6f,1.4f,1.25f,1.25f,.75f,.8f,.85f,.9f,.6f,1.f,1.f},     // Survey
-  {1.f,1.f,1.f,1.f,1.6f,1.6f,1.f,1.f,.8f,1.15f,1.f},         // Sample
-  {.9f,1.f,.95f,1.f,1.f,1.f,1.5f,1.4f,1.f,1.f,1.f},          // Listener
-  {.85f,1.1f,1.f,1.15f,1.f,1.f,1.2f,1.25f,1.8f,1.4f,1.f},    // Retrieve
-  {0.f,0.f,.6f,.3f,.6f,.6f,.6f,0.f,0.f,1.4f,1.4f},          // Gone: the crew's own things do not come; what could be anything comes seldom; the cryptids more
+  {1.6f,1.4f,1.25f,1.25f,.75f,.8f,.85f,.9f,.6f,1.f,1.f,1.f},     // Survey: the eyes map the place, every visit comes
+  {1.f,1.f,1.f,1.f,1.6f,1.6f,1.f,1.f,.8f,1.15f,1.f,.7f},         // Sample
+  {.9f,1.f,.95f,1.f,1.f,1.f,1.5f,1.4f,1.f,1.f,1.f,.85f},         // Listener
+  {.85f,1.1f,1.f,1.15f,1.f,1.f,1.2f,1.25f,1.8f,1.4f,1.f,.7f},    // Retrieve
+  {0.f,0.f,.6f,.3f,.6f,.6f,.6f,0.f,0.f,1.4f,1.4f,0.f},          // Gone: the crew's own things do not come; what could be anything comes seldom; the cryptids more
  };
  // The road's crossing: the share of its draws that is the low one (S47RoadGlimpse::PlanFor's .42), times this by the phase. Gone: never
  // the crab (the crossing is the shade's). On a night the Pale One has searched for whom it saw, at least RefindLowShare.
@@ -95,6 +101,19 @@ namespace S47AlienAgenda
  SIGNAL47_API bool IsCryptid(const FString& Id);
  // One figure, two names: the road's crawler ("crawler", "glimpse_crawler", any case) is the crab ("crab"); any other id as it is.
  SIGNAL47_API FString CrewAlias(const FString& Id);
+ // ---- the eyes: the low lights (AGENDA2-EYES-20261124) ----
+ // "dusk_orb", "orb", "orbs", "array_orbs", "low lights" (any case): the crew's eyes.
+ SIGNAL47_API bool IsEyes(const FString& Id);
+ // A scheduled visit of theirs comes tonight: the Eyes weight of the phase against the seed's draw for the night (one draw a night, the
+ // same every tick and after Continue). Always with the switch off; never while the crew is away.
+ SIGNAL47_API bool EyesKeep(int32 Seed,int32 Night);
+ // In Listener a visit goes to the dish mended last (the sabotage's target, FS47FreeformWorld::ServiceDishId when repaired) on this share
+ // of its draws (Roll: the visit's own); else where its seed sends it.
+ inline constexpr float EyesMendedShare=.7f;
+ SIGNAL47_API bool EyesAtMended(int32 Night,float Roll);
+ // A player close enough that they flee (FS47DuskOrb::FleeRange): seen by them, the attention a little up (FS47Attention::Add, Lights).
+ inline constexpr double EyesSeenPoints=.5;
+ SIGNAL47_API double EyesSeen(int32 Night); // EyesSeenPoints, or 0 (switch off, crew away)
 
  // ---- the night now, for owners that have no session (the Pale One, the Tall One): FS47FreeformSession::Step sets it. 0: none. ----
  SIGNAL47_API void SetTonight(int32 Night);
