@@ -81,8 +81,10 @@ public:
  // F10: at that place (S47TownPeek's id: "feed", "church", "gas", "motel") within the next few seconds, past the night, the hour, the
  // draw and once a night; the player has to be there, and the ground, the quiet and the world's measures still hold. False: Why.
  bool DevTownPeek(const FString& Place,FString& Why);
- // What last held a town peek back, for F10 (S47TownPeek::WhyName, or a spot that the world did not bear out).
- const FString& TownPeekWhy() const{return TownWhy;}
+ // What last held a town peek back, for F10 (S47TownPeek::WhyName, or a spot that the world did not bear out, with each spot's reason).
+ // PEEK-SPOTS-20261124: once F10's wait has given up, the reason it gave up on (what the next look says after it, the gates of a natural
+ // peek, such as "not a live Freeform night" in a developer's night, is not why F10 found nothing), until the next F10 asks again.
+ const FString& TownPeekWhy() const{return TownWant.IsEmpty()&&!TownDevWhy.IsEmpty()?TownDevWhy:TownWhy;}
  static bool SelfTest(TArray<FString>& Lines);
 
  // SCREEN-TALL-20261117 (Tom, 17 November: «we SHOULD put in a tall one to scare players at random when they look at the PC
@@ -193,7 +195,18 @@ private:
  // ROSWELL-TOWNPEEK-20261124: the town's places (S47TownPeek), after the indoor draw; and the corner's own measure (the head seen at the
  // spot, the body hidden at one of its covers from the eyes now, the step between clear, the ground level between them).
  void StepTownPeek(double Dt);
- bool TryTownCorner(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Covers,FCandidate& Out) const;
+ // bShoulders (PEEK-SPOTS-20261124, Fit): the head and shoulders in sight at the spot, not the head and the knees. Why: the last reason a
+ // measure refused it (static text), for the log.
+ bool TryTownCorner(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Covers,FCandidate& Out,bool bShoulders=false,const TCHAR** Why=nullptr) const;
+ // PEEK-SPOTS-20261124 (Fit): a window stepped into from beside it: the head and the face seen through it at the spot, the body hidden
+ // behind the wall beside it (head, crouched head and middle) a step along the wall (Sides), the step clear and the ground level. A
+ // corner's lean, by the window.
+ bool TryWindowSide(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Sides,FCandidate& Out,const TCHAR** Why=nullptr) const;
+ // A town spot measured in the world now: its table point by the old rules; with Fit, fitted round it as S47TownPeek::FitOn says. The
+ // candidate is hidden from the eyes in the pose it starts from (StillHidden). Why: the table point's own reason when it fails.
+ bool TownFit(const FS47Cam& Cam,const S47TownPeek::FSpot& S,FCandidate& Out,FString& Why) const;
+ FString TownFails,TownDevWhy;        // this search's refusals, spot by spot (the log, F10); why F10's last wait gave up
+ bool bTownInside=false;              // the peek under way is at a window spot (the player inside): the notebook says window
  bool bTownPeek=false;                // the peek under way is a town one
  S47TownPeek::EPlace TownPlace=S47TownPeek::EPlace::Num;
  FString TownSpotId,TownWant,TownWhy;   // the spot under way; F10's place; what last held it
@@ -208,7 +221,7 @@ private:
  uint8 TownWhyCode=255;
  void TownTrySpot(bool bForced);
  void SearchStep(const FS47Cam& Cam);
- bool TryWindow(const FS47Cam& Cam,const FVector& At,FCandidate& Out,bool bKnownWindow=false) const;
+ bool TryWindow(const FS47Cam& Cam,const FVector& At,FCandidate& Out,bool bKnownWindow=false,const TCHAR** Why=nullptr) const;
  bool InSaroBuilding() const;
  bool TryCorner(const FS47Cam& Cam,const FVector& At,FCandidate& Out) const;
  void ScoreOf(const FS47Cam& Cam,FCandidate& C) const;

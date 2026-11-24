@@ -7,6 +7,8 @@ namespace
 {
  TAutoConsoleVariable<int32> CvTownPeek(TEXT("s47.roswell.TownPeek"),1,
   TEXT("ROSWELL-TOWNPEEK-20261124 (PLAY-31-37): 1 the small curious one may peek at the Feed & Seed, the church, the gas station and the motel: over a window's sill for a player inside, round a corner for one out of doors near it, at night in the glimpse tier, on about one night in five, once a night; it ducks or pulls back once looked at, and goes in the notebook when seen. 0 the old behaviour: none of this (the indoor peek's own search and draw are unchanged either way)."));
+ TAutoConsoleVariable<int32> CvTownPeekFit(TEXT("s47.roswell.TownPeekFit"),1,
+  TEXT("PEEK-SPOTS-20261124: 1 each town peek spot is fitted to the world round its table point before it is refused (a window's point slid along its wall, or stepped into from beside it behind the wall; a corner's point a little further out, its cover nearer or farther, its head and shoulders in sight rather than its knees), and the open front doors of the church and the gas station's shop are spots for a player inside; every one is measured by the same sight lines. 0 the old behaviour: the table's points exactly, the old rules, no door spots."));
 
  using S47TownPeek::EPlace;
  using S47TownPeek::FSpot;
@@ -48,6 +50,14 @@ namespace
   {EPlace::Motel,TEXT("motel-front-south"),-43.25,671.15,false,1,-1,TEXT("round the south front corner, by the reception")},
   {EPlace::Motel,TEXT("motel-back-north"),-50.25,720.95,false,-1,1,TEXT("round the north back corner, on the rear path")},
   {EPlace::Motel,TEXT("motel-back-south"),-50.25,671.15,false,-1,-1,TEXT("round the south back corner, on the rear path")},
+  // PEEK-SPOTS-20261124 (Fit only): the church's tall windows are high and their glass stops a sight line, so from inside it is the open
+  // front arch (church_convent.json's front door, x -0.2..0.2, z -0.9..0.9 of its root): 0.55 m out of the front wall, either side of the
+  // middle, stepped into from behind the wall beside the arch. The gas station's storefront sill is far over the forecourt; its shop's
+  // door (town.json gasStation: the door z 1.743..2.843 of the pivot, its landing and steps to x 1.356) is seen into from the shop: on
+  // the forecourt 1.8 m out and level with the door's middle, past the steps' handrail, stepped into from beside it.
+  {EPlace::Church,TEXT("church-door-south"),8020.25,2095.95,true,0,0,TEXT("in the open front door, stepping in from beside it"),true},
+  {EPlace::Church,TEXT("church-door-north"),8020.25,2095.05,true,0,0,TEXT("in the open front door, stepping in from beside it"),true},
+  {EPlace::Gas,TEXT("gas-door"),7985.14,2066.91,true,0,0,TEXT("in the shop's open door, from beside it on the forecourt"),true},
  };
  // Each building's inside (the area's metres): min x, max x, min z, max z. A place may have two (the church's nave and its sacristy).
  struct FBox2 { double X0,X1,Z0,Z1; };
@@ -106,6 +116,31 @@ TArray<FVector,TInlineAllocator<2>> CoversOf(const FSpot& S)
  // the wall that runs along x.
  Out.Add(FVector(-S.SX*CoverM,0,0));
  Out.Add(FVector(0,0,-S.SZ*CoverM));
+ return Out;
+}
+
+bool FitOn(){return CvTownPeekFit.GetValueOnAnyThread()!=0;}
+
+FVector WallAlong(const FSpot& S)
+{
+ // The nearest of its place's inside boxes; outside it further in x than in z: the wall runs along z, else along x.
+ double Best=1e18;bool bAlongZ=true;
+ for(const FInside& I:InsideBoxes)if(I.Place==S.Place)
+ {
+  const double DX=FMath::Max3(I.B.X0-S.X,0.,S.X-I.B.X1),DZ=FMath::Max3(I.B.Z0-S.Z,0.,S.Z-I.B.Z1);
+  const double D=DX*DX+DZ*DZ;
+  if(D<Best){Best=D;bAlongZ=DX>=DZ;}
+ }
+ return bAlongZ?FVector(0,0,1):FVector(1,0,0);
+}
+
+TArray<FVector,TInlineAllocator<2>> SidesOf(const FSpot& S)
+{
+ TArray<FVector,TInlineAllocator<2>> Out;
+ if(!S.bWindow)return Out;
+ if(S.SX!=0||S.SZ!=0){Out.Add(FVector(double(S.SX),0,double(S.SZ)).GetSafeNormal());return Out;}
+ const FVector A=WallAlong(S);
+ Out.Add(A);Out.Add(-A);
  return Out;
 }
 
@@ -168,12 +203,13 @@ double ScoreOf(const FSpot& S,const FEye& Eye,int32 Salt,bool* bOutUsable)
  return 1.-FMath::Abs(Dot-.82)*2.+(Dot>.985?-.5:0.)-Len*.01+Jitter;
 }
 
-TArray<int32> Order(EPlace P,const FEye& Eye,int32 Salt)
+TArray<int32> Order(EPlace P,const FEye& Eye,int32 Salt,int32 Fit)
 {
  struct FScored{int32 I;double S;};
  TArray<FScored> All;
  const TConstArrayView<FSpot> L=Spots();
- for(int32 I=0;I<L.Num();++I)if(L[I].Place==P)
+ const bool bFit=Fit<0?FitOn():Fit!=0;
+ for(int32 I=0;I<L.Num();++I)if(L[I].Place==P&&(bFit||!L[I].bFitOnly))
  {
   bool bUse=false;const double S=ScoreOf(L[I],Eye,Salt,&bUse);
   if(bUse)All.Add({I,S});
@@ -318,6 +354,29 @@ bool SelfTest(TArray<FString>& Lines)
   const bool bSame=Order(EPlace::Feed,Street,47)==A;
   Check(bFront&&Order(EPlace::Feed,Away,47).IsEmpty()&&bWin&&bNear&&bEdge&&bSame,
    FString::Printf(TEXT("the spot: a front corner from the street (%d), none behind the eyes, a window from inside the shop (%d), the distance band kept, the edge of the view before dead ahead, the same order for the same eyes"),A.Num(),B.Num()));
+ }
+ // PEEK-SPOTS-20261124: each window's wall is one of the two ground axes and runs along the side of its building it stands out of; its
+ // sides are both ways along that wall; the door spots come in only with Fit: from the middle of the nave looking at the front, the
+ // front door's; from the shop looking at its door, the shop door's.
+ {
+  bool bWall=true;
+  for(const FSpot& S:Spots())if(S.bWindow)
+  {
+   const FVector A=WallAlong(S);const auto Sides=SidesOf(S);
+   const FBox2& B=FirstInside(S.Place);
+   const double DX=FMath::Max3(B.X0-S.X,0.,S.X-B.X1),DZ=FMath::Max3(B.Z0-S.Z,0.,S.Z-B.Z1);
+   bWall&=(A.Equals(FVector(0,0,1))||A.Equals(FVector(1,0,0)))&&Sides.Num()==2&&Sides[0].Equals(-Sides[1]);
+   if(DX>.3&&DZ<.05)bWall&=A.Equals(FVector(0,0,1));
+   if(DZ>.3&&DX<.05)bWall&=A.Equals(FVector(1,0,0));
+  }
+  FEye Nave;Nave.Pos=FVector(8026,12.5,2095.5);Nave.Forward=FVector(-1,0,-.4);Nave.bIndoors=true;
+  const TArray<int32> Old=Order(EPlace::Church,Nave,47,0),New=Order(EPlace::Church,Nave,47,1);
+  bool bOldNoDoor=true;for(int32 I:Old)bOldNoDoor&=!Spots()[I].bFitOnly;
+  bool bNewDoor=New.Num()>Old.Num();bool bAnyDoor=false;for(int32 I:New)bAnyDoor|=FString(Spots()[I].Id).StartsWith(TEXT("church-door"));bNewDoor&=bAnyDoor;
+  FEye Shop;Shop.Pos=FVector(7979.94,12.5,2067.41);Shop.Forward=FVector(.93,0,.37);Shop.bIndoors=true;
+  bool bGasDoor=false;for(int32 I:Order(EPlace::Gas,Shop,47,1))bGasDoor|=FString(Spots()[I].Id)==TEXT("gas-door");
+  bool bGasOld=true;for(int32 I:Order(EPlace::Gas,Shop,47,0))bGasOld&=!Spots()[I].bFitOnly;
+  Check(bWall&&bOldNoDoor&&bNewDoor&&bGasDoor&&bGasOld,FString::Printf(TEXT("fit: each window's wall along its side of the building, both ways; the door spots only with Fit (church %d -> %d spots, the front door among them; the shop's door from inside)"),Old.Num(),New.Num()));
  }
  // The gates.
  {

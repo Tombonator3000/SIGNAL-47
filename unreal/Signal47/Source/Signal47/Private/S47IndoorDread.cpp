@@ -101,7 +101,7 @@ void FS47IndoorDread::Begin(const S47J::FObj& Saved)
  MovedThings->Begin(S47J::Obj(Saved,TEXT("moved")));TakenGlimpse->Begin(S47J::Obj(Saved,TEXT("glimpse"))); // HORROR-IDEAS-20261106-11, -10
  ScreenTallNight=S47J::Int(Saved,TEXT("screenTallNight"));bScreenTallDev=bWasAtScreen=false;ScreenSitFor=ScreenSitWait=0;
  // ROSWELL-TOWNPEEK-20261124: the night the last town peek came (a save from before it has none: 0, never yet)
- TownPeekNight=FMath::Max(0,S47J::Int(Saved,TEXT("townPeekNight")));TownWant.Empty();TownWhy.Empty();TownAt.Reset();TownNearFor=TownRetry=TownWantLeft=TownHold=TownLook=0;TownTries=0;TownOrder.Reset();TownNext=0;TownWhyCode=255;
+ TownPeekNight=FMath::Max(0,S47J::Int(Saved,TEXT("townPeekNight")));TownWant.Empty();TownWhy.Empty();TownDevWhy.Empty();TownFails.Empty();TownAt.Reset();TownNearFor=TownRetry=TownWantLeft=TownHold=TownLook=0;TownTries=0;TownOrder.Reset();TownNext=0;TownWhyCode=255;
 }
 
 void FS47IndoorDread::Stop()
@@ -112,7 +112,7 @@ void FS47IndoorDread::Stop()
  if(bLive&&Scene.Get()==M->Web.Get()&&Body.Ready())Body.Peek(false,1,0,0);
  if(bLive)HideScreenTall(TEXT("the night stopped"));else bScreenTall=false;
  Stage=EStage::None;T=Noticed=0;Withdraw=-1;ExposureNow=0;
- bTownPeek=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownWant.Empty();TownOrder.Reset();TownNext=0;
+ bTownPeek=false;bTownInside=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownWant.Empty();TownOrder.Reset();TownNext=0;TownFails.Empty();TownDevWhy.Empty();
 }
 
 S47J::FObj FS47IndoorDread::Save() const
@@ -227,12 +227,14 @@ TOptional<double> FS47IndoorDread::GroundUnder(double X,double Z,double FromY,do
 // Outside a window: open sky over it, its crouched head behind the sill from here, its raised head over it from here,
 // close behind whatever hides it. The feet may stand a little above the ground, on something: they can only be seen
 // from outside, by which time it has gone.
-bool FS47IndoorDread::TryWindow(const FS47Cam& Cam,const FVector& At,FCandidate& Out,bool bKnownWindow) const
+bool FS47IndoorDread::TryWindow(const FS47Cam& Cam,const FVector& At,FCandidate& Out,bool bKnownWindow,const TCHAR** Why) const
 {
+ // PEEK-SPOTS-20261124: the last measure that refused it, for the town peek's log (the indoor search passes none)
+ const auto Say=[Why](const TCHAR* W){if(Why)*Why=W;};
  auto* World=M->Web->GetWorld();
  const double Floor=M->Player->FloorY;
  const auto Ground=GroundUnder(At.X,At.Z,Cam.Pos.Y+.6,Floor-3);
- if(!Ground.IsSet()||Ground.GetValue()>Floor+.35||Ground.GetValue()<Floor-1.6)return false;
+ if(!Ground.IsSet()||Ground.GetValue()>Floor+.35||Ground.GetValue()<Floor-1.6){Say(TEXT("no ground near the floor's height under it"));return false;}
  if(!bKnownWindow)
  {
   FHitResult Roof;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PeekRoof),true);
@@ -243,12 +245,14 @@ bool FS47IndoorDread::TryWindow(const FS47Cam& Cam,const FVector& At,FCandidate&
  {
   const FVector Feet(At.X,Ground.GetValue()+Lift,At.Z);
   const FVector Low=Feet+FVector(0,LowHead,0),High=Feet+FVector(0,HighHead,0);
-  if(Sight.ClearSight(Cam.Pos,Low)||Sight.ClearSight(Cam.Pos,Feet+FVector(0,.1,0))||!Sight.ClearSight(Cam.Pos,High))continue;
+  if(Sight.ClearSight(Cam.Pos,Low)){Say(TEXT("its crouched head is seen over the sill"));continue;}
+  if(Sight.ClearSight(Cam.Pos,Feet+FVector(0,.1,0))){Say(TEXT("its feet are seen"));continue;}
+  if(!Sight.ClearSight(Cam.Pos,High)){Say(TEXT("its raised head is not seen over the sill (a high sill, or glass that stops sight)"));continue;}
   // Whatever hides it is close in front of it, and it is not standing in that wall.
   FHitResult Sill;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PeekSill),true);
-  if(!World->LineTraceSingleByChannel(Sill,S47Three::ToUE(Cam.Pos),S47Three::ToUE(Low),ECC_Visibility,Q))continue;
+  if(!World->LineTraceSingleByChannel(Sill,S47Three::ToUE(Cam.Pos),S47Three::ToUE(Low),ECC_Visibility,Q)){Say(TEXT("nothing in front of its crouched head"));continue;}
   const double Behind=FVector::Dist(S47Three::ToThree(Sill.ImpactPoint),Low);
-  if(Behind<.45||Behind>2.2)continue;
+  if(Behind<.45||Behind>2.2){Say(TEXT("what hides it is not 0.45 to 2.2 m in front of it"));continue;}
   Out.bFound=true;Out.bIsWindow=true;Out.Feet=Feet;Out.Cover=FVector::ZeroVector;
   return true;
  }
@@ -379,8 +383,9 @@ void FS47IndoorDread::EndPeek()
  UE_LOG(LogTemp,Display,TEXT("S47: peek over, seen %d, after %.1f s%s%s"),bSeen,T,bTownPeek?TEXT(", town spot "):TEXT(""),bTownPeek?*TownSpotId:TEXT(""));
  if(bTownPeek)
  {
-  const bool bWasWindow=bWindow;const S47TownPeek::EPlace Was=TownPlace;
-  bTownPeek=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;
+  // (a window spot stepped into from beside it is drawn as a corner's lean, but the player was inside: the notebook says window)
+  const bool bWasWindow=bWindow||bTownInside;const S47TownPeek::EPlace Was=TownPlace;
+  bTownPeek=false;bTownInside=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;
   // Nothing else of this begins for a while after it (the indoor draw too): one small thing at a time.
   TownHold=120;
   if(bSeen&&M&&M->Freeform&&Was!=S47TownPeek::EPlace::Num)
@@ -566,26 +571,102 @@ void FS47IndoorDread::Step(double Dt)
  if(Stage==EStage::None)StepTownPeek(Dt);
 }
 
-bool FS47IndoorDread::TryTownCorner(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Covers,FCandidate& Out) const
+bool FS47IndoorDread::TryTownCorner(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Covers,FCandidate& Out,bool bShoulders,const TCHAR** Why) const
 {
+ const auto Say=[Why](const TCHAR* W){if(Why)*Why=W;};
  // The spot's ground near the player's (the town's lots fall a little), a step's height to each cover's.
  const double Floor=M->Player->FloorY;
  const auto Ground=GroundUnder(At.X,At.Z,Floor+2.,Floor-2.5);
- if(!Ground.IsSet())return false;
+ if(!Ground.IsSet()){Say(TEXT("no ground under it"));return false;}
  const FVector Feet(At.X,Ground.GetValue(),At.Z);
- // Leant out, its head and its middle in plain sight of the eyes now.
- if(!Sight.ClearSight(Cam.Pos,Feet+FVector(0,HighHead,0))||!Sight.ClearSight(Cam.Pos,Feet+FVector(0,.5,0)))return false;
+ // Leant out, its head and its middle in plain sight of the eyes now (PEEK-SPOTS-20261124, Fit: its head and its shoulders; a deck's
+ // edge, a rail or a kerb may hide its knees).
+ if(!Sight.ClearSight(Cam.Pos,Feet+FVector(0,HighHead,0))||!Sight.ClearSight(Cam.Pos,Feet+FVector(0,bShoulders?HighHead-.3:.5,0)))
+ {Say(bShoulders?TEXT("its head and shoulders are not in sight there"):TEXT("its head and middle are not in sight there"));return false;}
+ Say(TEXT("no cover beside it"));
  for(const FVector& Along:Covers)
  {
   const FVector To=Feet+Along;
   const auto Behind=GroundUnder(To.X,To.Z,Feet.Y+1.2,Feet.Y-1.);
-  if(!Behind.IsSet()||FMath::Abs(Behind.GetValue()-Feet.Y)>.3)continue;
+  if(!Behind.IsSet()||FMath::Abs(Behind.GetValue()-Feet.Y)>.3){Say(TEXT("the ground behind the wall is not level with it (a step, a deck or something standing there)"));continue;}
   const FVector Hid(To.X,Behind.GetValue(),To.Z);
   // Behind the wall from the eyes now, all of it; the step out along the wall clear.
-  if(Sight.ClearSight(Cam.Pos,Hid+FVector(0,HighHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,.5,0)))continue;
-  if(!Sight.ClearSight(Feet+FVector(0,.7,0),Hid+FVector(0,.7,0)))continue;
+  if(Sight.ClearSight(Cam.Pos,Hid+FVector(0,HighHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,.5,0))){Say(TEXT("behind the wall it is seen too"));continue;}
+  if(!Sight.ClearSight(Feet+FVector(0,.7,0),Hid+FVector(0,.7,0))){Say(TEXT("the step out along the wall is blocked"));continue;}
   Out.bFound=true;Out.bIsWindow=false;Out.Feet=Feet;Out.Cover=Hid-Feet;
   return true;
+ }
+ return false;
+}
+
+bool FS47IndoorDread::TryWindowSide(const FS47Cam& Cam,const FVector& At,TConstArrayView<FVector> Sides,FCandidate& Out,const TCHAR** Why) const
+{
+ const auto Say=[Why](const TCHAR* W){if(Why)*Why=W;};
+ const double Floor=M->Player->FloorY;
+ const auto Ground=GroundUnder(At.X,At.Z,Cam.Pos.Y+.6,Floor-3);
+ if(!Ground.IsSet()||Ground.GetValue()>Floor+.35||Ground.GetValue()<Floor-1.6){Say(TEXT("beside it: no ground near the floor's height"));return false;}
+ const FVector Feet(At.X,Ground.GetValue(),At.Z);
+ // In the window (or the open door): its head and its face seen through it.
+ if(!Sight.ClearSight(Cam.Pos,Feet+FVector(0,HighHead,0))||!Sight.ClearSight(Cam.Pos,Feet+FVector(0,HighHead-.25,0)))
+ {Say(TEXT("beside it: its head would not be seen in the window (the sill, the frame or glass that stops sight)"));return false;}
+ Say(TEXT("beside it: no wall to stand behind"));
+ for(const FVector& Dir:Sides)for(const double Step:{1.,1.4,1.9})
+ {
+  const FVector To=Feet+Dir*Step;
+  const auto Behind=GroundUnder(To.X,To.Z,Feet.Y+1.2,Feet.Y-1.);
+  if(!Behind.IsSet()||FMath::Abs(Behind.GetValue()-Feet.Y)>.3){Say(TEXT("beside it: the ground along the wall is not level with it"));continue;}
+  const FVector Hid(To.X,Behind.GetValue(),To.Z);
+  // All of it behind the wall beside the opening from the eyes now: the head, the crouched head and the middle.
+  if(Sight.ClearSight(Cam.Pos,Hid+FVector(0,HighHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,LowHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,.5,0)))
+  {Say(TEXT("beside it: the place beside the window is seen too"));continue;}
+  if(!Sight.ClearSight(Feet+FVector(0,.7,0),Hid+FVector(0,.7,0))){Say(TEXT("beside it: the step along the wall is blocked"));continue;}
+  Out.bFound=true;Out.bIsWindow=false;Out.Feet=Feet;Out.Cover=Hid-Feet;
+  return true;
+ }
+ return false;
+}
+
+bool FS47IndoorDread::TownFit(const FS47Cam& Cam,const S47TownPeek::FSpot& S,FCandidate& Out,FString& Why) const
+{
+ const FVector At(S.X,Cam.Pos.Y,S.Z);
+ const TCHAR* W=TEXT("?");
+ // s47.roswell.TownPeekFit 0: the table's point, the old rules (as before PEEK-SPOTS-20261124).
+ if(!S47TownPeek::FitOn())
+ {
+  bool bOk=S.bWindow?TryWindow(Cam,At,Out,true,&W):TryTownCorner(Cam,At,S47TownPeek::CoversOf(S),Out,false,&W);
+  if(bOk&&!StillHidden(Cam,Out)){W=TEXT("the pose it starts from is seen");bOk=false;}
+  Why=W;
+  return bOk;
+ }
+ if(S.bWindow)
+ {
+  // Along its wall from the table's point, nearest first: over the sill where a sill hides it, else stepped into from beside it.
+  const FVector Along=S47TownPeek::WallAlong(S);
+  const auto Sides=S47TownPeek::SidesOf(S);
+  for(const double Slide:{0.,-.5,.5,-1.,1.,-1.5,1.5})
+  {
+   const FVector P=At+Along*Slide;
+   const TCHAR* Over=TEXT("-");const TCHAR* Side=TEXT("-");
+   FCandidate C;
+   if(!S.bFitOnly&&TryWindow(Cam,P,C,true,&Over)&&StillHidden(Cam,C)){Out=C;return true;}
+   C=FCandidate();
+   if(TryWindowSide(Cam,P,Sides,C,&Side)&&StillHidden(Cam,C)){Out=C;return true;}
+   // the table point's reasons (over the sill, then beside it; a door spot has only the second)
+   if(Slide==0.)Why=S.bFitOnly?FString(Side):FString::Printf(TEXT("%s; %s"),Over,Side);
+  }
+  return false;
+ }
+ // A corner: a little further out along its signs, its cover nearer or farther along each wall; its head and shoulders in sight.
+ const auto Base=S47TownPeek::CoversOf(S);
+ TArray<FVector,TInlineAllocator<6>> Covers;
+ for(const double K:{1.,.7,1.4})for(const FVector& B:Base)Covers.Add(B*K);
+ static const FVector2D Outs[]={{0.,0.},{.3,.3},{.3,0.},{0.,.3},{.6,.6}};
+ for(const FVector2D& O:Outs)
+ {
+  const FVector P=At+FVector(S.SX*O.X,0,S.SZ*O.Y);
+  FCandidate C;
+  if(TryTownCorner(Cam,P,Covers,C,true,&W)&&StillHidden(Cam,C)){Out=C;return true;}
+  if(O.IsZero())Why=W;
  }
  return false;
 }
@@ -600,7 +681,8 @@ void FS47IndoorDread::StepTownPeek(double Dt)
  {
   UE_LOG(LogTemp,Display,TEXT("S47: town peek (F10) at %s gave up: %s"),*TownWant,*TownWhy);
   if(M->UI)M->UI->Toast(FString::Printf(TEXT("Developer event: no town peek: %s."),*TownWhy),4);
-  TownWant.Empty();bForced=false;
+  // PEEK-SPOTS-20261124: F10's answer is this, not what the next look's gates say (a developer's night is no live Freeform night)
+  TownDevWhy=TownWhy;TownWant.Empty();bForced=false;
  }
  // A search under way tries one spot a step (each is a handful of sight lines, some through glass), while its gate held at the last look.
  if(TownNext<TownOrder.Num()){TownTrySpot(bForced);return;}
@@ -662,7 +744,7 @@ void FS47IndoorDread::StepTownPeek(double Dt)
  // Its spots, best first from where the eyes are and look now; tried one a step from the next (TownTrySpot), the first the world bears out used.
  const auto In=M->Night->GlimpseIn(true);
  S47TownPeek::FEye Eye;Eye.Pos=In.Cam.Pos;Eye.Forward=In.Cam.Forward;Eye.bIndoors=bInside;
- TownOrder=S47TownPeek::Order(*Here,Eye,G.Seed^(Night*7919)^(TownTries++));TownNext=0;TownSearchNight=Night;
+ TownOrder=S47TownPeek::Order(*Here,Eye,G.Seed^(Night*7919)^(TownTries++));TownNext=0;TownSearchNight=Night;TownFails.Empty();
  if(TownOrder.IsEmpty())
  {
   TownWhy=FString::Printf(TEXT("no spot of %s in front of you in reach"),S47TownPeek::PlaceTitle(*Here));TownRetry=1.5;TownWhyCode=255;
@@ -681,31 +763,34 @@ void FS47IndoorDread::TownTrySpot(bool bForced)
  {
   const S47TownPeek::FSpot& S=Spots[Index];
   const auto In=M->Night->GlimpseIn(true);
-  FCandidate C;const FVector At(S.X,In.Cam.Pos.Y,S.Z);
-  const bool bOk=S.bWindow?TryWindow(In.Cam,At,C,true):TryTownCorner(In.Cam,At,S47TownPeek::CoversOf(S),C);
-  // Never where it would be seen coming: the pose it starts from is hidden from the eyes now.
-  if(bOk&&StillHidden(In.Cam,C))
+  FCandidate C;FString Refused;
+  // Never where it would be seen coming: the pose it starts from is hidden from the eyes now (TownFit asks StillHidden). PEEK-SPOTS-20261124:
+  // fitted round the table's point with s47.roswell.TownPeekFit 1; each refusal is kept for the log line when none bears out.
+  if(TownFit(In.Cam,S,C,Refused))
   {
    TownOrder.Reset();TownNext=0;
    ScoreOf(In.Cam,C);
    // The night's one is spent before the peek's own autosave is asked for (StartPeek), so that a save made then has it.
    const int32 WasNight=TownPeekNight;
    if(!bForced)TownPeekNight=TownSearchNight;
-   bTownPeek=true;TownSpotId=S.Id;TownPlace=S.Place;
+   bTownPeek=true;TownSpotId=S.Id;TownPlace=S.Place;bTownInside=S.bWindow;TownFails.Empty();
    StartPeek(In.Cam,C);
-   if(Stage==EStage::None){bTownPeek=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownPeekNight=WasNight;TownWhy=TEXT("no body in this build");TownWant.Empty();return;}
+   if(Stage==EStage::None){bTownPeek=false;bTownInside=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownPeekNight=WasNight;TownWhy=TEXT("no body in this build");if(!TownWant.IsEmpty())TownDevWhy=TownWhy;TownWant.Empty();return;}
    // The rhythm's own log of starts: the town's row, if the file has one (its spacing and its counts then hold for everything else).
    if(M->Rhythm&&M->Rhythm->Data().Find(TEXT("town_peek")))M->Rhythm->Began(TEXT("town_peek"));
    TownWant.Empty();TownWhy.Empty();TownWhyCode=255;
-   UE_LOG(LogTemp,Display,TEXT("S47: town peek at %s, spot %s (%s): %s, %.1f m from the eyes, night %d%s"),S47TownPeek::PlaceId(S.Place),S.Id,
-    S.bWindow?TEXT("window"):TEXT("corner"),S.Sees,FVector::Dist(In.Cam.Pos,C.Feet),TownSearchNight,bForced?TEXT(", F10"):TEXT(""));
+   UE_LOG(LogTemp,Display,TEXT("S47: town peek at %s, spot %s (%s%s): %s, %.1f m from the eyes, %.2f m from the table's point, night %d%s"),S47TownPeek::PlaceId(S.Place),S.Id,
+    S.bWindow?TEXT("window"):TEXT("corner"),C.bIsWindow||!S.bWindow?TEXT(""):TEXT(", stepped into from beside it"),S.Sees,FVector::Dist(In.Cam.Pos,C.Feet),
+    FVector2D::Distance(FVector2D(C.Feet.X,C.Feet.Z),FVector2D(S.X,S.Z)),TownSearchNight,bForced?TEXT(", F10"):TEXT(""));
    return;
   }
+  TownFails+=FString::Printf(TEXT("%s%s: %s"),TownFails.IsEmpty()?TEXT(""):TEXT("; "),S.Id,*Refused);
  }
  if(!bLast)return;
- const FString Said=FString::Printf(TEXT("none of %d spots bears out from here"),TownOrder.Num());
+ // PEEK-SPOTS-20261124: what refused each, in the log (once per change) and for F10's toast.
+ const FString Said=FString::Printf(TEXT("none of %d spots bears out from here (%s)"),TownOrder.Num(),*TownFails);
  if(Said!=TownWhy)UE_LOG(LogTemp,Display,TEXT("S47: town peek: %s"),*Said);
- TownWhy=Said;TownWhyCode=255;TownRetry=1.5;TownOrder.Reset();TownNext=0;
+ TownWhy=Said;TownWhyCode=255;TownRetry=1.5;TownOrder.Reset();TownNext=0;TownFails.Empty();
 }
 
 bool FS47IndoorDread::DevTownPeek(const FString& Place,FString& Why)
@@ -715,7 +800,7 @@ bool FS47IndoorDread::DevTownPeek(const FString& Place,FString& Why)
  if(!S47TownPeek::On()){Why=TEXT("s47.roswell.TownPeek is 0");return false;}
  if(!M||!M->Freeform||!M->Freeform->Active()){Why=TEXT("Freeform only");return false;}
  if(Stage!=EStage::None){Why=TEXT("something is already at a window");return false;}
- TownWant=Place;TownWantLeft=14;TownRetry=0;TownLook=1;TownOrder.Reset();TownNext=0;TownWhy=TEXT("waiting");TownWhyCode=255;
+ TownWant=Place;TownWantLeft=14;TownRetry=0;TownLook=1;TownOrder.Reset();TownNext=0;TownWhy=TEXT("waiting");TownWhyCode=255;TownDevWhy.Empty();TownFails.Empty();
  return true;
 }
 
