@@ -134,7 +134,8 @@ void FS47FreeformTest::StepLoggerJourney(double Dt)
  if(Stage==9812)
  {
   const int32 CashBefore=F.Budget(),DebtBefore=F.Debt(),ArrearsBefore=F.Arrears(),FirstKindsBefore=F.FirstKindsPaid();
-  const int32 ExpectedPay=F.RulesLive()?FMath::Min(int32(FS47FreeformSession::LoggerPay),F.SideLeftThisWeek()):int32(FS47FreeformSession::LoggerPay);
+  const int32 Logger=FS47FreeformSession::EvidencePay(FS47FreeformSession::LoggerPay); // STANDING-20261124: half with s47.econ.EvidenceStanding
+  const int32 ExpectedPay=F.RulesLive()?FMath::Min(Logger,F.SideLeftThisWeek()):Logger;
   S.Findings=F.FindingCount();if(!Use(TEXT("ff:bench")))return;M->UI->Close(true);
   S.ReturnedCash=F.Budget();S.ReturnedDebt=F.Debt();S.ReturnedArrears=F.Arrears();
   if(!Check(S.ReturnedCash-CashBefore+DebtBefore-S.ReturnedDebt+ArrearsBefore-S.ReturnedArrears==ExpectedPay+F.FirstKindsPaid()-FirstKindsBefore,
