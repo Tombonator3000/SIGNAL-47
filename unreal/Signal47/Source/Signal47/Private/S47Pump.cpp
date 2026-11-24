@@ -1,4 +1,5 @@
 #include "S47Pump.h"
+#include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
 #include "HAL/IConsoleManager.h"
 
@@ -41,7 +42,7 @@ bool FS47Pump::HisNight(int32 Seed,int32 Night,bool bEarly)
  if(S47EarlyJN::InWeek(ES47Jn::Pump,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::Pump,Seed,Night);
  if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47PumpLocal::SaltFirst)*3.f));
- return Night==First||FS47NightRhythm::Roll(Seed,Night,S47PumpLocal::SaltNight)<NightShare;
+ return Night==First||FS47NightRhythm::Roll(Seed,Night,S47PumpLocal::SaltNight)<S47AlienAgenda::CryptidShare(NightShare,Night); // (AGENDA2-20261124: raised in the gap 31-35, S47AlienAgenda::CryptidShare; as before with s47.alien.Agenda 0)
 }
 FVector2D FS47Pump::StandAt(const FVector2D& Water,const FVector2D& Player,int32 Kind)
 {

@@ -34,6 +34,7 @@
 #include "S47HighwayUfo.h"
 #include "S47Freeform.h"
 #include "S47Attention.h"
+#include "S47AlienAgenda.h"
 #include "S47LoopLedger.h"
 #include "S47Happenings.h"
 #include "S47AlienInPlay.h"
@@ -764,6 +765,14 @@ FString FS47FreeformDirector::PreviewPlace(const FString& Id)const
  if(Id==TEXT("landing_trace")&&PickTrace(Place,At))return Place;
  return FString();
 }
+void FS47FreeformDirector::OrbSawPlayer()
+{
+ // AGENDA2-EYES-20261124: the crew's eyes have seen the player close: how the crew knows what the player does. A little attention, once a
+ // visit (they flee once), on the lights' share (S47AlienAgenda::EyesSeen; 0 with s47.alien.Agenda 0). Nothing said.
+ if(!M||!M->Freeform||!M->Freeform->RulesLive()||!M->Freeform->Attention)return;
+ const double Points=S47AlienAgenda::EyesSeen(FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ if(Points>0)M->Freeform->Attention->Add(Points,TEXT("seen close by the low lights"),FS47Attention::EKind::Lights);
+}
 void FS47FreeformDirector::OrbSite(int32 Seed,FVector2D& OutShift,FString& OutPair)const
 {
  // The flight is written round S-03 with S-02 beside it. Somewhere else on the array it is the same flight round another antenna;
@@ -788,9 +797,23 @@ void FS47FreeformDirector::OrbSite(int32 Seed,FVector2D& OutShift,FString& OutPa
  if(From2.IsEmpty())return;
  // The game's own seed with the visit's: another game sends them elsewhere, and a Continue keeps them where they are.
  const int32 Game=M->Freeform?M->Freeform->Seed():47;
- const TPair<int32,int32>& Pick=From2[FMath::Min(From2.Num()-1,int32(FS47NightRhythm::Roll(Game,Seed,0x4f524253u)*From2.Num()))];
- OutShift=FVector2D(W.DishX(Pick.Key),W.DishZ(Pick.Key))-From;
- OutPair=Pick.Value!=INDEX_NONE?FString::Printf(TEXT("%s and %s"),*W.DishId(Pick.Value),*W.DishId(Pick.Key)):FString::Printf(TEXT("the antennas around %s"),*W.DishId(Pick.Key));
+ const auto Put=[&](const TPair<int32,int32>& Pick)
+ {
+  OutShift=FVector2D(W.DishX(Pick.Key),W.DishZ(Pick.Key))-From;
+  OutPair=Pick.Value!=INDEX_NONE?FString::Printf(TEXT("%s and %s"),*W.DishId(Pick.Value),*W.DishId(Pick.Key)):FString::Printf(TEXT("the antennas around %s"),*W.DishId(Pick.Key));
+ };
+ // AGENDA2-EYES-20261124: in Listener the eyes go mostly to the dish the player mended last, the one the sabotage's hand goes to
+ // (S47AlienAgenda::EyesAtMended; S-03 is the flight's own place). s47.alien.Agenda 0: as the seed sends them.
+ if(const FS47FreeformWorld* Fw=M->Freeform?M->Freeform->Field.Get():nullptr;Fw&&S47AlienAgenda::EyesAtMended(FS47FreeformSession::NightOf(M->Freeform->Clock()),FS47NightRhythm::Roll(Game,Seed,0x45594d44u)))
+ {
+  const FString& Mended=Fw->ServiceDishId();
+  if(!Mended.IsEmpty()&&Fw->RepairedDishes().Contains(Mended))
+  {
+   if(Mended==TEXT("S-03"))return; // (where the flight is written: no shift, S-02 and S-03)
+   for(const TPair<int32,int32>& Pk:From2)if(W.DishId(Pk.Key)==Mended){Put(Pk);return;}
+  }
+ }
+ Put(From2[FMath::Min(From2.Num()-1,int32(FS47NightRhythm::Roll(Game,Seed,0x4f524253u)*From2.Num()))]);
 }
 bool FS47FreeformDirector::ForceLights(const FString& Place)
 {
@@ -1741,7 +1764,10 @@ void FS47FreeformDirector::Step(double Dt)
  if(Event.IsEmpty())
  {
   if(StartArrayOrbsFlat())return; // SCEN-ARRAYORBS-20261121: the flat north's evening takes the visit's place
-  if(!M->Freeform->InTutorial()&&!ArrayOrbsHoldsDusk()&&DuskOrb.Ready(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false))return; // (M1-ORBS-NIGHT-20261122: not the night before scenario A's first)
+  // AGENDA2-EYES-20261124: the low lights are the crew's eyes: the phase's share of their visits comes (S47AlienAgenda::EyesKeep; all
+  // with s47.alien.Agenda 0 or fixed rules; none while the crew is away). One not come passes as a missed one does: rescheduled.
+  const bool bEyes=!M->Freeform->RulesLive()||S47AlienAgenda::EyesKeep(M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock()));
+  if(!M->Freeform->InTutorial()&&!ArrayOrbsHoldsDusk()&&bEyes&&DuskOrb.Ready(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false))return; // (M1-ORBS-NIGHT-20261122: not the night before scenario A's first)
   // Twelve metres on one scheduler tick would almost never be met: this looks every second, for the player's arrival.
   if(PendingSiteNight==Day&&bNight&&ActiveTime>=SiteCheckAt)
   {
@@ -1749,7 +1775,7 @@ void FS47FreeformDirector::Step(double Dt)
    if(StartPendingNightChoice(TEXT("feeder_presence"),Day,PendingSiteNight)||StartPendingNightChoice(TEXT("array_presence"),Day,PendingSiteNight))return;
   }
   // Not only at dusk: the low lights keep their own hour in the dark. The same event, the same path, the same photograph.
-  if(!M->Freeform->InTutorial()&&!ArrayOrbsHoldsDusk()&&(bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(Day)))&&DuskOrb.ReadyNight(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false)) // M1-ORBS-NIGHT-20261122: held on night 1 like the dusk schedule
+  if(!M->Freeform->InTutorial()&&!ArrayOrbsHoldsDusk()&&(bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(Day)&&bEyes))&&DuskOrb.ReadyNight(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false)) // M1-ORBS-NIGHT-20261122: held on night 1 like the dusk schedule
   {UE_LOG(LogTemp,Display,TEXT("S47: dusk orb night visit %d starts at %.2f h, from the schedule"),DuskOrb.NightVisitCount(),FMath::Fmod(M->Freeform->Clock(),86400.)/3600.);return;}
   if(ActiveTime<NextAt||ActiveTime<RestUntil)return;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;NextAt=ActiveTime+Random.FRandRange(float(R.TickMin),float(R.TickMaxAt(Day,M->Freeform->Clock())));}
   if(bNight)
@@ -1856,10 +1882,10 @@ void FS47FreeformDirector::Step(double Dt)
   }
   // SCEN-ARRAYORBS-20261121: the one over the truck keeps its distance as the others do (they go together).
   else if(FVector TruckOrb;[&]{double Show=0;return ArrayOrbsTruck(TruckOrb,Show)&&Show>.5;}()&&FVector::Dist(M->Player->Pos,TruckOrb)<FS47DuskOrb::FleeRange)
-  {OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: dusk orb over the truck startled at %.1f s"),Age);}
+  {OrbFleeAge=0;OrbSawPlayer();UE_LOG(LogTemp,Display,TEXT("S47: dusk orb over the truck startled at %.1f s"),Age);}
   else for(int32 I=0;I<DuskOrb.VisitLights();++I)if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())>.5&&FVector::Dist(M->Player->Pos,OrbAt(I))<FS47DuskOrb::FleeRange)
   {
-   OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: dusk orb %d startled at %.1f s"),I,Age);
+   OrbFleeAge=0;OrbSawPlayer();UE_LOG(LogTemp,Display,TEXT("S47: dusk orb %d startled at %.1f s"),I,Age);
    if(M->Audio){FS47Sound O;O.Gain=.2f;O.At=OrbAt(I);O.Dest=TEXT("radio");const auto H=M->Audio->Sfx(TEXT("alienRadio"),O);if(H&&M->Audio->Ctx)H.Src->Stop(M->Audio->Ctx->CurrentTime()+.8);}
    break;
   }

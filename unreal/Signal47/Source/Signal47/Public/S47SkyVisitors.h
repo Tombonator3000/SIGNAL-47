@@ -153,6 +153,11 @@ public:
  // The lone high track, the night's 22 percent, now and from where you stand. Only time is asked of it. False: not outdoors in Freeform.
  bool DevHighTrack();
  bool HighTrackOn() const { return FreeformState.Active(); }
+ // AGENDA2-EYES-AWAY-20261124 (F10 "Low lights (orbs)"): one of the crew's eyes out on the land now, at the nearest place that fits
+ // within sight of the player (S47AlienAgenda::EyesAwayFits), sweeping. Nothing saved, no trace, the night's own untouched. False:
+ // not in Freeform out of doors.
+ bool DevEyesAway();
+ bool EyesAwayOn() const { return Away.bOn; }
  const FS47SkyFormationState& FormationData() const { return Formation; }
  // What is actually drawn: the registered, visible points' places, in three's metres.
  TArray<FVector> ShownPoints() const;
@@ -172,6 +177,20 @@ private:
  FVector PreviewShift=FVector::ZeroVector; // Freeform: the preview's track, moved to where this player can see it
  FS47SkyFormationState Formation;
  int32 LeftNight=0; // ALIEN-AGENDA-20261124: the night the lights left on (StepFormation), once a night
+ int32 ReturnedNight=0; // AGENDA2-20261124: the night the lights came back on (StepFormation: 36, 64, ...), once a night
+ // AGENDA2-EYES-AWAY-20261124: one of the low lights seen away from SARO (S47AlienAgenda::EyesAwayNight), on the first of the nine points.
+ // Saved: the night one was last shown and the night one is owed to ("eyesShown", "eyesOwed"); the sighting itself is not.
+ struct FAway
+ {
+  bool bOn=false,bDev=false,bSeen=false;
+  double Age=0,Flee=-1,Looking=0,Wait=0,X=0,Z=0,Heading=0;
+  int32 Night=0,ShownNight=0,OwedNight=0,CheckedNight=0;
+  FString Place;
+ } Away;
+ TUniquePtr<FS47StrangeSound> AwaySound;
+ bool StepEyesAway(double Dt,const FString& Area,bool bOutdoor);
+ bool StartEyesAway(bool bDev);
+ void EndEyesAway();
  void StepFormation(double Dt);
  bool FormationTonight(double Clock);
  void DrawFormation(double Dt,const FString& Area);

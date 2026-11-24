@@ -1,4 +1,5 @@
 #include "S47Grade.h"
+#include "S47AlienAgenda.h"
 #include "S47Dossier.h"
 #include "S47NightRhythm.h"
 #include "S47Taken.h"
@@ -35,7 +36,7 @@ bool FS47Grade::HisNight(int32 Seed,int32 Night,bool bEarly)
  if(S47EarlyJN::InWeek(ES47Jn::Grade,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::Grade,Seed,Night);
  if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47GradeLocal::SaltFirst)*3.f));
- return Night==First||FS47NightRhythm::Roll(Seed,Night,S47GradeLocal::SaltNight)<NightShare;
+ return Night==First||FS47NightRhythm::Roll(Seed,Night,S47GradeLocal::SaltNight)<S47AlienAgenda::CryptidShare(NightShare,Night); // (AGENDA2-20261124: raised in the gap 31-35, S47AlienAgenda::CryptidShare; as before with s47.alien.Agenda 0)
 }
 double FS47Grade::LandHour(int32 Seed,int32 Night){return LandFrom+LandSpan*double(FS47NightRhythm::Roll(Seed,Night,S47GradeLocal::SaltLand));}
 double FS47Grade::HeldFor(int32 Seed,int32 Night){return HeldMin+(HeldMax-HeldMin)*double(FS47NightRhythm::Roll(Seed,Night,S47GradeLocal::SaltHeld));}

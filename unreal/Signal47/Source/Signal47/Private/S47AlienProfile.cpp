@@ -3,6 +3,7 @@
 #include "S47TallOne.h"
 #include "S47PaleOne.h"
 #include "S47RoswellBrain.h"
+#include "S47AlienAgenda.h"
 
 // ALIEN-PROFILE-20261123: see the header. The cards are written out here, number by number, and the self-test holds them to the owners'
 // and the legs' own (FS47TallOne, FS47PaleOne, FS47FieldChase::OwnTemper), so that tuning a card is a decision.
@@ -91,7 +92,9 @@ namespace S47AlienProfileLocal
 		{
 		case EKind::Crab:
 			C.Id = TEXT("the crab"); C.Goal = EGoal::Press; C.Sign = ESign::LowRush;
-			C.Pursuit.Order[0] = EGoal::Press; // (ALIEN-GOALS-20261124: the shared brain's figures have their goal on the card; no owner acts on it yet)
+			C.Pursuit.Order[0] = EGoal::Press; // (ALIEN-GOALS-20261124: the shared brain's figures have their goal on the card; no owner acts on it yet.
+			// AGENDA2-20261124: in Freeform it is seen at work as the crawler on the road, S47RoadGlimpse's staged crossing, the crew's
+			// tool and not a cryptid: this card is that one's too, S47AlienProfile::OfFigure; a kind-1 visit's crab body still plays the Pale One's card)
 			C.Leans.Curious = ELean::Low; C.Leans.Aggressive = ELean::High; C.Leans.Cautious = ELean::Low; C.Leans.Persistent = ELean::Mid;
 			C.Wants = TEXT("press a sure target in short, low runs");
 			C.Shows = TEXT("low to the ground and weaving, it comes in fast, then straight at the last");
@@ -140,6 +143,18 @@ const S47AlienProfile::FCard& S47AlienProfile::OfVisit(int32 Who)
 {
 	// As FS47FieldChase::Temper and S47AlienKinds::OfVisit have it: 1 the low one, 2 the Tall One, anything else the small ones.
 	return Card(Who == 1 ? S47AlienAI::EKind::Pale : Who == 2 ? S47AlienAI::EKind::Tall : S47AlienAI::EKind::Small);
+}
+
+const S47AlienProfile::FCard* S47AlienProfile::OfFigure(const FString& Id)
+{
+	const FString L = S47AlienAgenda::CrewAlias(Id).ToLower();
+	if (L == TEXT("crab")) return &Card(S47AlienAI::EKind::Crab);
+	if (L == TEXT("small") || L == TEXT("roswell")) return &Card(S47AlienAI::EKind::Small);
+	if (L == TEXT("pale")) return &Card(S47AlienAI::EKind::Pale);
+	if (L == TEXT("tall")) return &Card(S47AlienAI::EKind::Tall);
+	if (L == TEXT("nordic")) return &Card(S47AlienAI::EKind::Nordic);
+	if (L == TEXT("cosmic")) return &Card(S47AlienAI::EKind::Cosmic);
+	return nullptr;
 }
 
 const TCHAR* S47AlienProfile::GoalName(EGoal Goal)

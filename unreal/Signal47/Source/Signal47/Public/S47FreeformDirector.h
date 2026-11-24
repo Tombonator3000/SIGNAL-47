@@ -356,6 +356,7 @@ private:
  // The low lights' visit: which antennas it is over (ARRAY-ORBS). The shift from the first spot is in Anchor, saved.
  FString OrbPair;
  void OrbSite(int32 Seed,FVector2D& OutShift,FString& OutPair) const;
+ void OrbSawPlayer(); // AGENDA2-EYES-20261124: the low lights fled from the player: seen by the crew's eyes (attention, S47AlienAgenda::EyesSeen)
  FString TaggedIncident,TaggedTitle;
  bool bTaggedLamps=false;
  int32 IncidentSerial=0;

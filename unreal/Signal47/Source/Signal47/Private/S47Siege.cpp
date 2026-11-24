@@ -1,4 +1,5 @@
 #include "S47Siege.h"
+#include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
 #include "HAL/IConsoleManager.h"
 
@@ -31,7 +32,7 @@ bool FS47Siege::SiegeNight(int32 Seed,int32 Night,int32 ForcedNight,bool bEarly)
  const int32 First=FirstSiege(Seed);
  if(Night<First)return false;
  if(Night==First)return true;
- return FS47NightRhythm::Roll(Seed,Night,S47SiegeLocal::SaltNight)<NightShare;
+ return FS47NightRhythm::Roll(Seed,Night,S47SiegeLocal::SaltNight)<S47AlienAgenda::CryptidShare(NightShare,Night); // (AGENDA2-20261124: raised in the gap 31-35, S47AlienAgenda::CryptidShare; as before with s47.alien.Agenda 0)
 }
 int32 FS47Siege::EarlyCall(int32 Seed)
 {
