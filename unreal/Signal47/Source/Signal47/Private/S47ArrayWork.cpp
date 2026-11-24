@@ -16,6 +16,8 @@ namespace S47ArrayWorkLocal
  TAutoConsoleVariable<int32> CvArwAlarm(TEXT("s47.array.Alarm"),1,TEXT("Array alarm: 1 the array PC sounds and blinks when an antenna stops working (heard in the control building, a line on the HUD elsewhere at SARO) until acknowledged there; 0 none."));
  TAutoConsoleVariable<int32> CvArwQuick(TEXT("s47.loop.QuickRepair"),1,TEXT("QUICK-REPAIR-20261124: 1 an array fault is one line with its part and where; E at the cabinet with the part in the pouch starts the repair at once (time at the box, no panels, no peaking), the test runs by itself and the dish reports itself back in service; 0 the panels, steps, jobs by hand and the sign-off at the array PC as before."));
  TAutoConsoleVariable<int32> CvArwRepairSteps(TEXT("s47.loop.RepairSteps"),4,TEXT("QUICK-REPAIR-20261124: the presses of E at the box in a repair by hand (s47.loop.QuickRepair 1), each a step of the work (loosen, swap, tighten, reconnect); 1 to 12, 0 or 1 one press and the rest by itself."));
+ TAutoConsoleVariable<int32> CvArwSoundDishes(TEXT("s47.array.SoundDishes"),6,TEXT("ARRAY-SOUND2-20261124: how many of the nearest turning dishes are heard where they stand (0 to 12; 6)."));
+ TAutoConsoleVariable<float> CvArwSoundIndoor(TEXT("s47.array.SoundIndoorGain"),1.2f,TEXT("ARRAY-SOUND2-20261124: the turning dishes heard from inside a building, low-passed to 550 Hz, at this times their level outdoors at the same distance (1.2; 0 silent indoors)."));
  TAutoConsoleVariable<int32> CvArwSound(TEXT("s47.array.Sound"),1,TEXT("ARRAY-SOUND-20261124: 1 the array is heard: a low hum at each working pedestal, a dead one silent, a burnt relay stuttering, the turning dishes where they stand with their contactors, the hand tools at a box during a repair; 0 as before."));
  uint32 ArwMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
  double ArwRoll(uint32 Seed,int32 Day,int32 Serial,uint32 Salt){return double(ArwMix(Seed*2654435761u^uint32(Day)*40503u^uint32(Serial)*2246822519u^Salt)&0xffffff)/double(0x1000000);}
@@ -99,6 +101,26 @@ double S47ArrayWork::PedestalHum(EFault K,double Dist,double T,uint32 Salt)
  }
  default:return Near*(.9+.1*FMath::Sin(T*.6+double(H%628u)/100.)); // a slow waver, each its own
  }
+}
+int32 S47ArrayWork::SoundDishes(){return FMath::Clamp(CvArwSoundDishes.GetValueOnGameThread(),0,12);}
+double S47ArrayWork::SoundIndoorGain(){const float G=CvArwSoundIndoor.GetValueOnGameThread();return FMath::IsFinite(G)?FMath::Clamp(double(G),0.,4.):1.2;}
+double S47ArrayWork::SlewWeight(int32 Rank,int32 Count)
+{
+ const auto Raw=[](int32 K){return K<=0?1.:K==1?.8:.39*FMath::Pow(.75,double(K-2));};
+ const int32 N=FMath::Clamp(Count,0,12);if(Rank<0||Rank>=N)return 0;
+ double Sum=0;for(int32 K=0;K<N;++K)Sum+=Raw(K);
+ const double Most=SlewSumMost*(Raw(0)+Raw(1));
+ return Raw(Rank)*(Sum>Most?Most/Sum:1.);
+}
+double S47ArrayWork::WallGain(double Interior){const double I=FMath::IsFinite(Interior)?FMath::Clamp(Interior,0.,1.):0.;return FMath::Lerp(1.,SoundIndoorGain(),I);}
+double S47ArrayWork::WallCut(double Interior){const double I=FMath::IsFinite(Interior)?FMath::Clamp(Interior,0.,1.):0.;return OpenLp*FMath::Pow(IndoorLp/OpenLp,I);}
+double S47ArrayWork::StartDelay(double FromBuilding){return FMath::IsFinite(FromBuilding)?FMath::Clamp(FromBuilding*.004,0.,.6):0.;}
+TArray<int32> S47ArrayWork::SlewPick(const TArray<double>& Dist,int32 Count,double Reach)
+{
+ TArray<int32> Out;for(int32 I=0;I<Dist.Num();++I)if(Dist[I]>=0&&Dist[I]<Reach)Out.Add(I);
+ Out.Sort([&Dist](int32 A,int32 B){return Dist[A]<Dist[B]||(Dist[A]==Dist[B]&&A<B);});
+ if(Out.Num()>FMath::Max(0,Count))Out.SetNum(FMath::Max(0,Count));
+ return Out;
 }
 const TCHAR* S47ArrayWork::ToolSound(const FString& Part,int32 Beat)
 {
@@ -422,6 +444,21 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
   C(OkNear>=.8&&OkFar==0&&PedestalHum(EFault::None,16,0,7)<PedestalHum(EFault::None,5,0,7)&&Dead==0&&Weak>0&&Weak<OkNear&&On>40&&Off>40&&bAllIn&&PedestalHum(EFault::None,-1,0,1)==0,
    FString::Printf(TEXT("ARRAY-SOUND: a working pedestal hums full within %.0f m and is gone at %.0f m; NO POWER dead quiet; NO DRIVE weak; a burnt relay stutters (%.0f on, %.0f off of 200)"),HumFull,HumGone,On,Off));
   bool bTools=true;for(const TCHAR* Part:{TEXT("fuse"),TEXT("relay"),TEXT("drive_motor"),TEXT("splice_kit"),TEXT("")})for(int32 B=0;B<9;++B){const FString N=ToolSound(Part,B);bTools&=S47ArrayMini::SoundNames().ContainsByPredicate([&N](const TCHAR* X){return N==X;});}
+  // ARRAY-SOUND2-20261124: six nearest, their sum held, the walls, a repaired dish's test turn is picked
+  {
+   IConsoleVariable* Nv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.SoundDishes"));IConsoleVariable* Iv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.SoundIndoorGain"));
+   C(Nv&&Iv&&SoundDishes()==FMath::Clamp(Nv->GetInt(),0,12)&&SoundIndoorGain()>=0&&SoundIndoorGain()<=4,FString::Printf(TEXT("ARRAY-SOUND2: s47.array.SoundDishes (6 by default, 0 to 12; now %d) and s47.array.SoundIndoorGain (1.2; now %.2f) exist"),SoundDishes(),SoundIndoorGain()));
+   const auto Sum=[](int32 N){double S=0;for(int32 K=0;K<N;++K)S+=SlewWeight(K,N);return S;};
+   bool bBound=true,bFalls=true;for(int32 N=0;N<=12;++N){bBound&=Sum(N)<=SlewSumMost*Sum(2)+1e-9;for(int32 K=1;K<N;++K)bFalls&=SlewWeight(K,N)<=SlewWeight(K-1,N);}
+   C(bBound&&bFalls&&SlewWeight(0,6)==1.&&FMath::IsNearlyEqual(SlewWeight(1,6),.8)&&SlewWeight(6,6)==0&&SlewWeight(0,0)==0&&Sum(6)>Sum(2),
+    FString::Printf(TEXT("ARRAY-SOUND2: the turning voices fall with rank and never sum past 1.6 times the two nearest (six: %.2f against %.2f; twelve: %.2f)"),Sum(6),Sum(2),Sum(12)));
+   C(FMath::IsNearlyEqual(WallCut(0),OpenLp)&&FMath::IsNearlyEqual(WallCut(1),IndoorLp)&&WallCut(1)>=400&&WallCut(1)<=700&&WallGain(0)==1.&&FMath::IsNearlyEqual(WallGain(1),SoundIndoorGain())&&WallCut(.5)<WallCut(0)&&WallCut(.5)>WallCut(1),
+    TEXT("ARRAY-SOUND2: from inside a building the turning dishes are low-passed to 550 Hz, at SoundIndoorGain of their outdoor level, eased between"));
+   TArray<double> Turning;Turning.Init(-1.,27);Turning[16]=3.;
+   const TArray<int32> One=SlewPick(Turning,6,70.);for(int32 I=0;I<27;++I)Turning[I]=10.+I;const TArray<int32> Six=SlewPick(Turning,6,70.),None=SlewPick(Turning,0,70.);Turning[0]=80;
+   C(One==TArray<int32>{16}&&Six==TArray<int32>{0,1,2,3,4,5}&&None.IsEmpty()&&SlewPick(Turning,6,70.)[0]==1&&StartDelay(0)==0&&StartDelay(100)>StartDelay(20)&&StartDelay(1e6)<=.6,
+    TEXT("ARRAY-SOUND2: a repaired dish turning on its own in its movement test is heard; of the whole array the six nearest within reach; none at 0; the farther from the building, the later it starts"));
+  }
   C(bTools&&FString(ToolSound(TEXT("drive_motor"),0))==TEXT("ratchet")&&FString(ToolSound(TEXT("fuse"),0))==TEXT("tester")&&FString(MeshWind)==TEXT("array_mesh_wind"),TEXT("ARRAY-SOUND: every knock of the work at a box is one of the hand tools' own sounds; the mesh's wind is a named silent placeholder"));
  }
  {

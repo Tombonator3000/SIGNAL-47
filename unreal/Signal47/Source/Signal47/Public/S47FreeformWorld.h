@@ -355,10 +355,15 @@ private:
  void StepQuick(double Dt);
  void QuickSay(const FString& Line);
  void ToolKnock(double Dt,const FVector& At,const FString& Part);
- struct FArrayVoice { TSharedPtr<FS47PannerNode> Pan; TSharedPtr<FS47GainNode> Gain; TSharedPtr<FS47BufferSourceNode> Src; int32 Dish=-1; double Level=0,Quiet=0; };
- FArrayVoice HumVoice[3],SlewVoice[2];
+ // (ARRAY-SOUND2: a voice through the walls has its own low-pass and gain before its panner, Wall and Lp, set by how far indoors)
+ struct FArrayVoice { TSharedPtr<FS47PannerNode> Pan; TSharedPtr<FS47GainNode> Gain,Wall; TSharedPtr<FS47BiquadFilterNode> Lp; TSharedPtr<FS47BufferSourceNode> Src; int32 Dish=-1; double Level=0,Quiet=0,Interior=-1; };
+ FArrayVoice HumVoice[3],SlewVoice[12];
+ struct FArrayCue { double At=0; int32 Dish=-1; uint8 Kind=0; }; // ARRAY-SOUND2: a contactor and drive start (0), stop (1), back in service (2), due at At
+ TArray<FArrayCue> ArrayCues;
+ void ArrayBackSound(const TArray<FString>& Dishes); // a dish or a branch reports back in service: its contactor and the relay's clack
+ TSharedPtr<FS47AudioNode> WallChain(const FVector& At,double Ref,double Roll,double Far,double Interior,TSharedPtr<FS47PannerNode>* OutPan,TSharedPtr<FS47GainNode>* OutWall,TSharedPtr<FS47BiquadFilterNode>* OutLp);
  TArray<FVector> PedestalAt;TArray<uint8> DishWasMoving;TArray<double> HumWas;double ArraySoundT=0,WindIn=6;
- bool ArrayVoiceTo(FArrayVoice& V,const FString& Key,const FString& Name,int32 Dish,const FVector& At,double Level,double Dt,double Ref,double Roll,double Far);
+ bool ArrayVoiceTo(FArrayVoice& V,const FString& Key,const FString& Name,int32 Dish,const FVector& At,double Level,double Dt,double Ref,double Roll,double Far,bool bWalls=false,double Delay=0);
  void StopArrayVoices(float Fade);
  void StepArraySound(double Dt);
  void StepBranchJob(double Dt);
