@@ -35,6 +35,15 @@ namespace
 	TAutoConsoleVariable<int32> CvVramLog(TEXT("s47.display.VramLog"), 60,
 		TEXT("VRAM-GUARD-20261124: seconds of play between two 'S47: vram:' lines (fps, GPU ms, video memory used and budget, texture pool and demand, ")
 		TEXT("shadow page pool and its overflows, allocation failures since the last line). 0: off (and with it the pressure step)."));
+	TAutoConsoleVariable<int32> CvEarly(TEXT("s47.display.VramEarly"), 640,
+		TEXT("TOWN-VRAM-20261124: MB of the video memory budget. Every two seconds of play, and at once when the area changes, the free part is read; ")
+		TEXT("under this the texture pool goes to the streamer's measured demand (mips it only kept go, none it wants) and the ray geometry pool to ")
+		TEXT("400 MB, then the texture pool steps down 50 MB a check to the level's floor while memory stays short; the minute's line gives it back ")
+		TEXT("once this and 200 MB more are free. Default 640 (24 Nov: 537 MB free at the gas station, 11 MB 17 s later, 15 allocations refused). ")
+		TEXT("0: as before (looked at with each line only, under 256 MB). Needs s47.display.VramPressure 1 and VramLog over 0."));
+	TAutoConsoleVariable<int32> CvLogArea(TEXT("s47.display.VramLogArea"), 1,
+		TEXT("TOWN-VRAM-20261124: 1: the 'S47: vram:' line names the area (saro, road, diner...), the place and the share of the line spent in the ")
+		TEXT("truck, and an area change closes the line after 5 s at least, so a line is one place. 0: the line as in 0.9.201."));
 
 	// The model, in MB, anchored to the Vulkan memory dump at Tom's crash (23 Nov, 0.9.185, SARO, 2560x1440). Every term is an upper
 	// estimate: the guard is there so the game never meets the budget's wall.
@@ -291,6 +300,40 @@ int32 S47VramGuard::PressurePoolMB(int32 WantedMB, int32 PlanPoolMB)
 	return FMath::Min(PlanPoolMB, FMath::Max(400, Want));
 }
 
+bool S47VramGuard::Early(int32 UsedMB, int32 BudgetMB, int32 EarlyMB)
+{
+	return EarlyMB > 0 && BudgetMB > 0 && BudgetMB - UsedMB < EarlyMB;
+}
+
+int32 S47VramGuard::EarlyPoolMB(int32 PoolMB, int32 WantedMB, int32 PlanPoolMB, int32 FloorMB)
+{
+	// what the demand asks is free of cost in the picture: the streamer only kept the rest (TryKeepMips). Below it the far and the
+	// hidden textures lose a mip first (TryDropMips drops from the lowest priority), so that part goes a step at a time.
+	const int32 Demand = PressurePoolMB(WantedMB, PlanPoolMB);
+	if (Demand < PoolMB) return Demand;
+	const int32 Floor = FMath::Min(FloorMB, PlanPoolMB);
+	return PoolMB <= Floor ? PoolMB : FMath::Max(Floor, PoolMB - 50);
+}
+
+int32 S47VramGuard::LinePoolMB(int32 PoolMB, int32 WantedMB, int32 PlanPoolMB, int32 FreeMB, int32 EarlyMB)
+{
+	const int32 Demand = PressurePoolMB(WantedMB, PlanPoolMB);
+	return EarlyMB > 0 && FreeMB < EarlyMB + 200 ? FMath::Min(Demand, PoolMB) : Demand;
+}
+
+int32 S47VramGuard::GrowPoolMB(int32 PoolMB, int32 WantedMB, int32 PlanPoolMB, int32 FreeMB)
+{
+	if (FreeMB <= 700 || WantedMB * 100 <= PoolMB * 85) return PoolMB;
+	return FMath::Max(PoolMB, PressurePoolMB(WantedMB, PlanPoolMB));
+}
+
+FString S47VramGuard::WatchHead(double Seconds, bool bArea, const FString& Area, double X, double Z, int32 Frames, int32 DrivingFrames)
+{
+	if (!bArea) return FString::Printf(TEXT("S47: vram: %.0f s:"), Seconds);
+	return FString::Printf(TEXT("S47: vram: %.0f s at %s (%.0f %.0f), %d %% driving:"), Seconds, Area.IsEmpty() ? TEXT("?") : *Area, X, Z,
+		Frames > 0 ? FMath::RoundToInt32(100. * DrivingFrames / Frames) : 0);
+}
+
 FString S47VramGuard::NoticeText(const FS47VramDecision& D)
 {
 	const double Margin = FMath::Max(0, D.BudgetMB - UsableMB(D.BudgetMB));
@@ -541,6 +584,11 @@ namespace
 		int32 Frames = 0;
 		double SumGpu = 0.;
 		int32 SessionFailures = 0, DemotedMB = -1;
+		// TOWN-VRAM-20261124: the line's area (the areas in turn when a stay was under 5 s: "diner>road"), the frames of it in the
+		// truck, and when the free memory is read next
+		FString Area, Path;
+		int32 DriveFrames = 0, Hops = 0;
+		double CheckAt = 0.;
 	};
 	FWatch GWatch;
 
@@ -565,7 +613,7 @@ FString S47VramGuard::RunsAs(const FS47GraphicsSettings& InChosen)
 	return LevelName(GRunning->Settings);
 }
 
-void S47VramGuard::Watch(double NowSeconds, bool bPlaying)
+void S47VramGuard::Watch(double NowSeconds, bool bPlaying, const FS47VramWhere& Where)
 {
 	FWatch& W = GWatch;
 	const int32 Every = CvVramLog.GetValueOnGameThread();
@@ -577,16 +625,71 @@ void S47VramGuard::Watch(double NowSeconds, bool bPlaying)
 		FCoreDelegates::OnEnginePreExit.AddLambda([] { if (GWatch.Listen && GLog) GLog->RemoveOutputDevice(GWatch.Listen); });
 	}
 	if (!bPlaying) { W.WindowAt = 0.; return; }
-	if (W.WindowAt <= 0.) { W.WindowAt = W.LastAt = NowSeconds; W.Away = 0.; W.Frames = 0; W.SumGpu = 0.; return; }
+	const bool bArea = CvLogArea.GetValueOnGameThread() > 0 && Where.Area;
+	if (W.WindowAt <= 0.)
+	{
+		W.WindowAt = W.LastAt = NowSeconds; W.Away = 0.; W.Frames = 0; W.SumGpu = 0.;
+		W.DriveFrames = 0; W.Hops = 0; W.CheckAt = 0.;
+		if (bArea) W.Area = W.Path = *Where.Area; else { W.Area.Reset(); W.Path.Reset(); }
+		return;
+	}
 	if (NowSeconds - W.LastAt > 1.) W.Away += NowSeconds - W.LastAt;
 	W.LastAt = NowSeconds;
 	++W.Frames;
+	if (Where.bDriving) ++W.DriveFrames;
 	W.SumGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
 	const double Span = NowSeconds - W.WindowAt - W.Away;
+	// TOWN-VRAM-20261124: an area change closes the line when it has 5 s; a shorter stay goes on in the same line, named in turn
+	const bool bMoved = bArea && *Where.Area != W.Area;
+	const bool bClose = bMoved && Span >= 5.;
+	if (bMoved && !bClose)
+	{
+		W.Area = *Where.Area;
+		if (++W.Hops <= 3) W.Path += TEXT(">") + W.Area;
+	}
+	// TOWN-VRAM-20261124: the early step, every two seconds and at once on an area change (s47.display.VramEarly)
+	const int32 EarlyMB = CvPressure.GetValueOnGameThread() > 0 && GActive && GRunning.IsSet() ? FMath::Max(0, CvEarly.GetValueOnGameThread()) : 0;
+	const bool bWatchPool = CvPressure.GetValueOnGameThread() > 0 && GActive && GRunning.IsSet() && (EarlyMB > 0 || GTight);
+	if (bWatchPool && (bMoved || NowSeconds >= W.CheckAt))
+	{
+		W.CheckAt = NowSeconds + 2.;
+		FRHIMemoryStats Now;
+		if (GDynamicRHI) RHIGetMemoryStats(Now);
+		const int32 UsedNow = WatchMb(int64(Now.UsedLocal)), BudgetNow = WatchMb(int64(Now.BudgetLocal));
+		// (15:28 on 24 Nov: the trimmed pool stood under a demand that had risen since the minute's line, with 1481 MB free)
+		if (const int32 Grown = GTight && BudgetNow > 0 && BudgetNow - UsedNow >= (EarlyMB > 0 ? EarlyMB + 200 : 0) ? GrowPoolMB(GRunning->Plan.TexturePoolMB, WatchMb(int64(IStreamingManager::Get().GetRenderAssetStreamingManager().GetRequiredPoolSize())), GCeilingPoolMB, BudgetNow - UsedNow) : 0;
+			Grown > GRunning->Plan.TexturePoolMB)
+		{
+			UE_LOG(LogS47Vram, Display, TEXT("S47: vram: texture pool %d -> %d: demand %d, free %d"), GRunning->Plan.TexturePoolMB, Grown,
+				WatchMb(int64(IStreamingManager::Get().GetRenderAssetStreamingManager().GetRequiredPoolSize())), BudgetNow - UsedNow);
+			GRunning->Plan.TexturePoolMB = Grown; SetByGame(TEXT("r.Streaming.PoolSize"), Grown);
+		}
+		else if (Early(UsedNow, BudgetNow, EarlyMB))
+		{
+			FS47VramPlan& P = GRunning->Plan;
+			const int32 WantedNow = WatchMb(int64(IStreamingManager::Get().GetRenderAssetStreamingManager().GetRequiredPoolSize()));
+			const int32 Floor = TextureFloor(GRunning->Settings.Textures);
+			const int32 NewPool = EarlyPoolMB(P.TexturePoolMB, WantedNow, GCeilingPoolMB, Floor), NewRay = FMath::Min(P.RayGeometryPoolMB, 400);
+			GTight = true; // from here the minute's line lets the pool follow the demand, as after a refusal
+			if (NewPool != P.TexturePoolMB || NewRay != P.RayGeometryPoolMB)
+			{
+				UE_LOG(LogS47Vram, Display, TEXT("S47: vram early: %d MB free of %d (under %d) at %s: texture pool %d -> %d MB (the streamer wants %d, floor %d), ray geometry pool %d -> %d MB"),
+					FMath::Max(0, BudgetNow - UsedNow), BudgetNow, EarlyMB, Where.Area && !Where.Area->IsEmpty() ? **Where.Area : TEXT("?"),
+					P.TexturePoolMB, NewPool, WantedNow, FMath::Min(Floor, GCeilingPoolMB), P.RayGeometryPoolMB, NewRay);
+				if (NewPool != P.TexturePoolMB) { P.TexturePoolMB = NewPool; SetByGame(TEXT("r.Streaming.PoolSize"), NewPool); }
+				if (NewRay != P.RayGeometryPoolMB)
+				{
+					P.RayGeometryPoolMB = NewRay;
+					if (P.RayResidentMB > 0) P.RayResidentMB = FMath::Max(NewRay, RayGeometryReferencedMB);
+					SetByGame(TEXT("r.RayTracing.ResidentGeometryMemoryPoolSizeInMB"), NewRay);
+				}
+			}
+		}
+	}
 	// the line is due after its seconds of play, or 5 s after the last when the driver has refused an allocation since (a storm in the
 	// town on 24 Nov was 35 in 30 s: the pressure step should not wait a minute for it)
 	const bool bRefused = Span >= 5. && W.Listen && W.Listen->Failures.load(std::memory_order_relaxed) > 0;
-	if (Span < double(Every) && !bRefused) return;
+	if (Span < double(Every) && !bRefused && !bClose) return;
 
 	FRHIMemoryStats Mem;
 	if (GDynamicRHI) RHIGetMemoryStats(Mem);
@@ -601,11 +704,13 @@ void S47VramGuard::Watch(double NowSeconds, bool bPlaying)
 	W.SessionFailures += Failures;
 	const int32 N = FMath::Max(1, W.Frames);
 	// (the renderer keeps the shadow pages in use to itself: the line has the pool and what the pool refused; no overflow, the pool held)
-	UE_LOG(LogS47Vram, Display, TEXT("S47: vram: %.0f s: %.1f fps, gpu %.1f ms; video memory %d of %d MB (%d free, %d demoted); texture pool %d MB, wanted %d; shadow page pool %d, %d overflows (most %d pages not served); allocations refused %d (%d this session); level %s, asked %s"),
-		Span, W.Frames / FMath::Max(0.001, Span), W.SumGpu / N, Used, Budget, FMath::Max(0, Budget - Used), Demoted, Pool, Wanted,
+	UE_LOG(LogS47Vram, Display, TEXT("%s %.1f fps, gpu %.1f ms; video memory %d of %d MB (%d free, %d demoted); texture pool %d MB, wanted %d; shadow page pool %d, %d overflows (most %d pages not served); allocations refused %d (%d this session); level %s, asked %s"),
+		*WatchHead(Span, bArea, W.Path, Where.X, Where.Z, W.Frames, W.DriveFrames), W.Frames / FMath::Max(0.001, Span), W.SumGpu / N, Used, Budget, FMath::Max(0, Budget - Used), Demoted, Pool, Wanted,
 		CvarInt(TEXT("r.Shadow.Virtual.MaxPhysicalPages")), Overflows, Unserved, Failures, W.SessionFailures,
 		GRunning.IsSet() ? *GRunning->Settings.PresetId() : TEXT("-"), *GAsked.PresetId());
 	W.WindowAt = NowSeconds; W.Away = 0.; W.Frames = 0; W.SumGpu = 0.;
+	W.DriveFrames = 0; W.Hops = 0;
+	if (bArea) W.Area = W.Path = *Where.Area; else { W.Area.Reset(); W.Path.Reset(); }
 
 	// The pressure step: only what frees memory without making a render target, a shadow pool or a Lumen atlas again (those take both
 	// the old and the new for some frames, the worst thing to ask of a full card).
@@ -613,7 +718,8 @@ void S47VramGuard::Watch(double NowSeconds, bool bPlaying)
 	if (Pressure(Used, Budget, Failures, DemotedGrowth)) GTight = true;
 	if (!GTight) return;
 	FS47VramPlan& P = GRunning->Plan;
-	const int32 NewPool = PressurePoolMB(Wanted, GCeilingPoolMB), NewRay = FMath::Min(P.RayGeometryPoolMB, 400);
+	// (TOWN-VRAM-20261124: with the early step on, the line does not give back what that step took while memory is still short)
+	const int32 NewPool = LinePoolMB(P.TexturePoolMB, Wanted, GCeilingPoolMB, FMath::Max(0, Budget - Used), EarlyMB), NewRay = FMath::Min(P.RayGeometryPoolMB, 400);
 	const bool bPool = NewPool != P.TexturePoolMB && (FMath::Abs(NewPool - P.TexturePoolMB) >= 50 || NewPool == GCeilingPoolMB);
 	if (!bPool && NewRay == P.RayGeometryPoolMB) return;
 	UE_LOG(LogS47Vram, Display, TEXT("S47: vram pressure: %d MB free of %d, %d allocations refused, %d MB newly demoted: texture pool %d -> %d MB (the streamer wants %d), ray geometry pool %d -> %d MB; until the next graphics change"),
@@ -860,5 +966,21 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 		TEXT("pressure: an allocation refused, memory newly demoted or under 256 MB free (24 Nov: not at +5 s with 781 MB free, yes at the end with 173)"));
 	Check(PressurePoolMB(401, 1000) == 590 && PressurePoolMB(401, 740) == 590 && PressurePoolMB(100, 1000) == 400 && PressurePoolMB(900, 1000) == 1000 && PressurePoolMB(900, 740) == 740 && PressurePoolMB(0, 400) == 400,
 		TEXT("under pressure the texture pool follows the measured demand (401 MB wanted: 590 MB), at least 400 MB, never over the level's pool"));
+
+	// TOWN-VRAM-20261124: the early step's pure parts, on the numbers of Tom's town visit (0.9.201, High, pool 1000, floor 700)
+	Check(!Early(5972, 7021, 640) && !Early(6312, 7023, 640) && Early(6484, 7021, 640) && Early(7013, 7024, 640) && !Early(7013, 7024, 0) && !Early(7013, 0, 640),
+		TEXT("early: under 640 MB free (24 Nov: not with 1049 or 711 MB free on the way in, yes with 537 at the gas station, 17 s before the first refusal); never with 0 or no budget"));
+	Check(EarlyPoolMB(1000, 465, 1000, 700) == 670 && EarlyPoolMB(670, 465, 1000, 700) == 670 && EarlyPoolMB(1000, 840, 1000, 700) == 950 && EarlyPoolMB(950, 840, 1000, 700) == 900
+		&& EarlyPoolMB(720, 840, 1000, 700) == 700 && EarlyPoolMB(700, 840, 1000, 700) == 700 && EarlyPoolMB(560, 380, 1000, 700) == 560 && EarlyPoolMB(600, 900, 600, 700) == 600,
+		TEXT("early: the texture pool first goes to the demand's (465 MB wanted: 1000 to 670 and stays), then 50 MB a step to the level's floor (840 wanted: 950, 900 ... 700), never up, never over the plan's pool"));
+	Check(LinePoolMB(700, 840, 1000, 537, 640) == 700 && LinePoolMB(700, 840, 1000, 839, 640) == 700 && LinePoolMB(700, 840, 1000, 840, 640) == 1000 && LinePoolMB(1000, 465, 1000, 300, 640) == 670
+		&& LinePoolMB(700, 840, 1000, 100, 0) == PressurePoolMB(840, 1000),
+		TEXT("early: the minute's line gives the pool back only with 840 MB free (640 + 200), still follows a falling demand down, and is the 0.9.201 rule with s47.display.VramEarly 0"));
+	Check(WatchHead(60., false, TEXT("diner"), 7981., 2069., 2700, 600) == TEXT("S47: vram: 60 s:") && WatchHead(17.2, true, TEXT("diner>road"), 7991.4, 2067., 660, 152) == TEXT("S47: vram: 17 s at diner>road (7991 2067), 23 % driving:")
+		&& WatchHead(5., true, FString(), 0., 0., 0, 0) == TEXT("S47: vram: 5 s at ? (0 0), 0 % driving:"),
+		TEXT("the line's head names the area, the place and the share in the truck; with s47.display.VramLogArea 0 it is the line of 0.9.201"));
+	Check(GrowPoolMB(630, 671, 1000, 1481) == 940 && GrowPoolMB(630, 671, 1000, 700) == 630 && GrowPoolMB(760, 434, 1000, 1477) == 760 && GrowPoolMB(630, 536, 1000, 1481) == 760
+		&& GrowPoolMB(940, 900, 1000, 1481) == 1000 && GrowPoolMB(1000, 914, 1000, 1481) == 1000 && GrowPoolMB(630, 671, 600, 1481) == 630,
+		TEXT("the trimmed pool grows back when memory allows (24 Nov 15:28: 1481 MB free, 671 wanted, pool 630: to 940), not at 700 MB free or less, not while the demand is under 85 % of it, never over the plan's pool"));
 	return Ok;
 }
