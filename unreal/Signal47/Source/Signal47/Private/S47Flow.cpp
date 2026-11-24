@@ -310,7 +310,9 @@ namespace
 		if (!bPending) return false;
 		if (bForce) return true;
 		if (Gap <= 0.) return RoutineAutosaveDue(Now, LastWritten, OldSpacing, MilestoneSince >= 0.);
-		if (MilestoneSince >= 0. && Now - MilestoneSince >= MilestoneSettle && Now - LastWritten >= MilestoneMinGap) return true;
+		// a waiting milestone holds the whole request until its settle is over (else a gap already passed wrote it in the first frame,
+		// and a second milestone 3 s later was a second save); the gap is longer than MilestoneMinGap, so nothing waits past it
+		if (MilestoneSince >= 0.) return Now - MilestoneSince >= MilestoneSettle && Now - LastWritten >= MilestoneMinGap;
 		return Now - LastWritten >= Gap;
 	}
 	double AutosaveMinGap()
