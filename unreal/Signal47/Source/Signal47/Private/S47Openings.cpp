@@ -9,6 +9,7 @@
 #include "S47Drive.h"
 #include "S47FarmSite.h"
 #include "S47Flow.h"
+#include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
 #include "S47Glimpses.h"
@@ -39,20 +40,26 @@ namespace S47OpeningsLocal
  const TArray<FS47KitOffer>& All();
  bool IsWinch(const FS47KitOffer& O){return O.Id&&FCString::Strcmp(O.Id,TEXT("truck_winch"))==0;}
  bool IsWorkLights(const FS47KitOffer& O){return O.Id&&FCString::Strcmp(O.Id,TEXT("truck_worklights"))==0;}
- TArray<FS47KitOffer> ListFor(bool bWinch,bool bWorkLights)
+ // FLASHLIGHT-20261124: the two hand-lamp offers stand on the list only while s47.light.Flashlight is on
+ bool IsHandLamp(const FS47KitOffer& O){return O.Id&&FS47Openings::HandLamp(O.Id);}
+ TArray<FS47KitOffer> ListFor(bool bWinch,bool bWorkLights,bool bLamps)
  {
   TArray<FS47KitOffer> Out;
-  for(const FS47KitOffer& O:All())if((bWinch||!IsWinch(O))&&(bWorkLights||!IsWorkLights(O)))Out.Add(O);
+  for(const FS47KitOffer& O:All())if((bWinch||!IsWinch(O))&&(bWorkLights||!IsWorkLights(O))&&(bLamps||!IsHandLamp(O)))Out.Add(O);
   return Out;
  }
 }
 const TArray<FS47KitOffer>& FS47Openings::Defs(){return DefsFor(S47EconFollow::Winch(),S47EconFollow::WorkLights());}
 const TArray<FS47KitOffer>& FS47Openings::DefsFor(bool bWinch,bool bWorkLights)
 {
- // (made once each: asked every frame by some)
- static const TArray<FS47KitOffer> Lists[4]={S47OpeningsLocal::ListFor(false,false),S47OpeningsLocal::ListFor(true,false),S47OpeningsLocal::ListFor(false,true),S47OpeningsLocal::ListFor(true,true)};
- return Lists[(bWinch?1:0)|(bWorkLights?2:0)];
+ // (made once each: asked every frame by some). FLASHLIGHT-20261124: and with the hand lamps or without them, as s47.light.Flashlight stands
+ using S47OpeningsLocal::ListFor;
+ static const TArray<FS47KitOffer> Lists[8]={ListFor(false,false,false),ListFor(true,false,false),ListFor(false,true,false),ListFor(true,true,false),
+  ListFor(false,false,true),ListFor(true,false,true),ListFor(false,true,true),ListFor(true,true,true)};
+ return Lists[(bWinch?1:0)|(bWorkLights?2:0)|(HandLampsListed()?4:0)];
 }
+bool FS47Openings::HandLamp(const FString& Id){return Id==TEXT("lamp_6v")||Id==TEXT("lamp_parts");}
+bool FS47Openings::HandLampsListed(){return FS47Flashlight::FlashlightOn();}
 const TArray<FS47KitOffer>& S47OpeningsLocal::All()
 {
  static const TArray<FS47KitOffer> Table={
@@ -86,6 +93,11 @@ const TArray<FS47KitOffer>& S47OpeningsLocal::All()
   // month's money model. The long lens by mail (Western Surplus, a used 135 mm), the flash over the film counter in Caliche.
   {TEXT("zoom_lens"),TEXT("135 mm telephoto lens for the field camera"),55,TEXT("nothing: it is on the Western Surplus catalog"),TEXT("Raised, hold the zoom key (right mouse) for the full 135 mm, or step it with the wheel. Far things stand nearly three times as big in the frame and count from much farther off. The aim is slower and the hand shakes.")},
   {TEXT("flash"),TEXT("Electronic flash unit for the field camera"),32,TEXT("nothing: it is at the film counter in Caliche"),TEXT("F with the camera raised arms it. It lights the dark near you for the picture. The light carries a long way: anything out there with a line to you sees it go off, and knows exactly where you are.")} /* PHOTO-OWN-20261120: WhatOf has the old words */,
+  // FLASHLIGHT-20261124 (Tom, 24 November: a better flashlight to buy or make; S47Flashlight.h): by the register at the Caliche gas
+  // station with the dry cells, paid over the counter (InTown); the parts as the Geiger tube's, built at the bench (FS47Workshop
+  // "lamp_pack"). Small personal pieces outside the month's money model, as the camera's. Only while s47.light.Flashlight is on.
+  {TEXT("lamp_6v"),TEXT("Six-volt hand lamp, sealed beam"),18,TEXT("nothing: it is by the register at the Caliche gas station"),TEXT("A square lantern battery under a sealed-beam head and a pistol grip. Its beam reaches about twice as far as the two-cell flashlight and lights a wider path, and a cell lasts most of a night instead of half. It takes the same dry cells. Anything out there sees it as well as any lamp.")},
+  {TEXT("lamp_parts"),TEXT("Spare reflector and a second cell holder"),6,TEXT("the six-volt hand lamp in hand"),TEXT("Parts, not a lamp. At the CALIBRATION / REPAIR bench, with an antenna lead, two dry cells and a strip of foil, they make a second cell pack for the six-volt hand lamp: it then burns about a whole night.")},
   {TEXT("rdf"),TEXT("Radio direction finder loop for the truck"),120,TEXT("the county's surplus sale, from day 15, and three kinds of night record from out on the land, or a field time that matched the array to the minute"),TEXT("A loop antenna on the cab roof. At night, sitting in the cab, you can turn it toward anything transmitting within about two miles and hear which direction it's coming from. It can't tell you what is sending."),3},
   // ECON-FOLLOW-20261122 (TODO ECON-FOLLOW-20261109 points 3 and 4; S47EconFollow.h): the truck's own two more, each behind its switch
   // (s47.econ.FollowWorkLights, s47.econ.FollowWinch). The work lights as cheap as the driving lamps; the winch the month's dear buy for
@@ -124,7 +136,7 @@ bool FS47Openings::ByMail(const FString& Id)
 {
  return Id==TEXT("magnetometer")||Id==TEXT("film")||Id==TEXT("field_recorder")||Id==TEXT("night_camera")||Id==TEXT("zoom_lens");
 }
-bool FS47Openings::InTown(const FString& Id){return Id==TEXT("flash");}
+bool FS47Openings::InTown(const FString& Id){return Id==TEXT("flash")||HandLamp(Id);} // FLASHLIGHT-20261124: the hand lamps by the register
 // PHOTO-OWN-20261120: what an offer says of itself; the flash's without its pay unless s47.photo.LateTitle is 0
 // C4A-SECURITY-LIGHTS-20261122: the yard alarm's as it is with s47.saro.SecurityLights on: what the floods do, and what they cost
 namespace S47OpeningsLocal
@@ -172,7 +184,7 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  for(const auto& O:Base)
  {
   Ids.Add(O.Id);bWords&=O.Price>0&&FCString::Strlen(O.Waits)>3&&FCString::Strlen(O.What)>10;
-  if(CameraKit(O.Id))continue; // CAMERA-UPGRADES-20261116: small personal pieces, outside the month's money model (checked below)
+  if(CameraKit(O.Id)||HandLamp(O.Id))continue; // CAMERA-UPGRADES-20261116: small personal pieces, outside the month's money model (checked below); FLASHLIGHT-20261124 the hand lamps too
   if(S47OpeningsLocal::Late(O.Id)){LateTotal+=O.Price;++LateCount;Cheapest=FMath::Min(Cheapest,O.Price);}
   else if(O.Week==2){MidTotal+=O.Price;++MidCount;MidDearest=FMath::Max(MidDearest,O.Price);MidCheapest=FMath::Min(MidCheapest,O.Price);}
   else{Total+=O.Price;EarlyDearest=FMath::Max(EarlyDearest,O.Price);}
@@ -186,7 +198,8 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
   int32 Trucks=0,Fields=0,Stations=0;
   for(const auto& O:Base){const FString K=Kind(O.Id);Trucks+=K==TEXT("TRUCK")?1:0;Fields+=K==TEXT("FIELD")?1:0;Stations+=K==TEXT("STATION")?1:0;}
   int32 Follow=0;for(const auto& O:DefsFor(true,true))Follow+=(!Base.ContainsByPredicate([&O](const FS47KitOffer& B){return FCString::Strcmp(B.Id,O.Id)==0;})&&FString(Kind(O.Id))==TEXT("TRUCK"))?1:0;
-  Check(Trucks+Fields+Stations==Base.Num()&&Trucks==9&&Fields==8&&Stations==3&&Follow==2&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION (ECON-FOLLOW's two more are TRUCK)"));
+  const int32 Lamps=HandLampsListed()?2:0; // FLASHLIGHT-20261124
+  Check(Trucks+Fields+Stations==Base.Num()&&Trucks==9&&Fields==8+Lamps&&Stations==3&&Follow==2&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION (ECON-FOLLOW's two more are TRUCK)"));
  }
  Check(Total<=300,TEXT("all the early ones together are about five days' full pay"));
  // M7 (C): the money model for days 1 to 30 leaves $150 to $300 a week unspent in weeks 3 and 4 on two or three cards an evening.
@@ -201,6 +214,24 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
    Check(Z&&F&&Z->Price>=40&&Z->Price<=70&&F->Price>=20&&F->Price<=40&&Z->Week==1&&F->Week==1&&InTown(TEXT("flash"))&&!ByMail(TEXT("flash"))&&!InTown(TEXT("zoom_lens"))&&CameraKit(TEXT("flash"))&&!CameraKit(TEXT("film")),
     TEXT("CAMERA-UPGRADES: the long lens ($40-70) by mail and the flash ($20-40) at the film counter, from the first week"));}
   Check(Mail==5&&bOwn&&!ByMail(TEXT("geiger_tube"))&&!ByMail(TEXT("logger2"))&&!ByMail(TEXT("truck_rack"))&&!ByMail(TEXT("alarm")),TEXT("TOWN-SHOPS: five pieces of personal field gear (with the long lens) come by mail, not from OPS; the Geiger tube, the logger, the truck and the station stay"));
+ }
+ { // FLASHLIGHT-20261124 (s47.light.Flashlight): the two hand-lamp offers, by the register in Caliche, cheap, on the list only with the switch on
+  const auto* H=Def(TEXT("lamp_6v"));const auto* P=Def(TEXT("lamp_parts"));
+  const auto Listed=[](const TCHAR* Id){return Defs().ContainsByPredicate([Id](const FS47KitOffer& O){return FCString::Strcmp(O.Id,Id)==0;});};
+  Check(H&&P&&H->Price>=12&&H->Price<=25&&P->Price<H->Price&&P->Price<=10&&H->Week==1&&P->Week==1&&InTown(TEXT("lamp_6v"))&&InTown(TEXT("lamp_parts"))&&!ByMail(TEXT("lamp_6v"))
+   &&FString(Kind(TEXT("lamp_6v")))==TEXT("FIELD")&&HandLamp(TEXT("lamp_parts"))&&!HandLamp(TEXT("flash"))&&Listed(TEXT("lamp_6v"))==HandLampsListed()&&Listed(TEXT("lamp_parts"))==HandLampsListed(),
+   TEXT("FLASHLIGHT: the six-volt hand lamp ($12-25) and its pack's parts (up to $10) by the register in Caliche, on the list only with s47.light.Flashlight on"));
+ }
+ if(HandLampsListed())
+ { // FLASHLIGHT-20261124: the lamp over the register from day one, its parts only after it, neither from OPS; both kept by a Continue
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);
+  const bool bPartsWait=!S.KitWaits(TEXT("lamp_parts")).IsEmpty()&&!S.BuyKitAtCounter(TEXT("lamp_parts"));
+  const int32 Cash=S.Budget();
+  const bool bLamp=S.KitWaits(TEXT("lamp_6v")).IsEmpty()&&!S.BuyKit(TEXT("lamp_6v"))&&S.BuyKitAtCounter(TEXT("lamp_6v"))&&S.HasKit(TEXT("lamp_6v"))&&S.Budget()==Cash-Def(TEXT("lamp_6v"))->Price&&!S.BuyKitAtCounter(TEXT("lamp_6v"));
+  const bool bParts=S.KitWaits(TEXT("lamp_parts")).IsEmpty()&&S.BuyKitAtCounter(TEXT("lamp_parts"))&&S.HasKit(TEXT("lamp_parts"));
+  FS47FreeformSession Again(nullptr);Again.Begin(S47J::Read(S47J::Write(S.Save())));
+  Check(bPartsWait&&bLamp&&bParts&&Again.HasKit(TEXT("lamp_6v"))&&Again.HasKit(TEXT("lamp_parts")),
+   TEXT("FLASHLIGHT: the six-volt lamp is paid over the register from the first day, once; its parts only after it; OPS sells neither; both survive a Continue"));
  }
  bool bTruck=true;for(const TCHAR* Truck:{TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine"),TEXT("truck_lamps"),TEXT("truck_lightbar")})bTruck&=Def(Truck)!=nullptr;
  {const auto* L=Def(TEXT("truck_lamps"));const auto* B=Def(TEXT("truck_lightbar"));
