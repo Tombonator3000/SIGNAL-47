@@ -75,8 +75,11 @@ namespace
 		TArray<int32> Len;    // characters of each line
 		TArray<bool> Typed;   // whether it is typed out (a spoken line)
 		TArray<int32> PageOf; // the page each line is on
+		TArray<int32> ChoicePageOf; // the page each choice is on (the last, unless there are more than a page holds)
 		static double Now() { return FPlatformTime::Seconds(); }
 		bool Here(int32 I) const { return PageOf.IsValidIndex(I) && PageOf[I] == Page; }
+		bool ChoiceHere(int32 I) const { return ChoicePageOf.IsValidIndex(I) && ChoicePageOf[I] == Page; }
+		bool ChoicesUp() const { for (const int32 P : ChoicePageOf) if (P == Page) return true; return false; }
 		int32 Shown(int32 I) const
 		{
 			if (!Len.IsValidIndex(I)) return 0;
@@ -181,14 +184,40 @@ namespace
 	float Frame(const FFonts& F) { return P(PadTop + PadBottom) + P(10) + 1.f + P(6) + LineH(F.Key, 1.f) + P(10); }
 	// A long talk in pages that each fit the band: the last page holds the choices and as many of the last lines as fit with them, the
 	// pages before it a "go on" key each. Out: the page of each line. Returns the number of pages; bCut: a word wider than the column.
-	int32 Paginate(const S47NpcPanel::FPanel& Panel, const FFonts& F, TArray<int32>& OutPage, bool& bCut, float* OutTallest = nullptr)
+	// SELFTEST4-20261124: more choices than a page holds (Dale's ten topics and the way out): the lines on pages of their own, then the
+	// choices a page at a time, each such page but the last with a "More" key under them (OutChoicePage: the page of each choice).
+	int32 Paginate(const S47NpcPanel::FPanel& Panel, const FFonts& F, TArray<int32>& OutPage, bool& bCut, float* OutTallest = nullptr, TArray<int32>* OutChoicePage = nullptr)
 	{
 		const FString Speaker = Panel.Speaker.IsEmpty() ? S47NpcPanel::SpeakerOf(Panel.Title) : Panel.Speaker;
 		TArray<float> H; for (const S47NpcPanel::FLine& L : Panel.Lines) H.Add(LineHeight(L, Speaker, F, bCut));
-		float Choices = 0; for (const S47NpcPanel::FChoice& Ch : Panel.Choices) Choices += ChoiceHeight(Ch.Label, F, bCut);
+		TArray<float> CH; float Choices = 0;
+		for (const S47NpcPanel::FChoice& Ch : Panel.Choices) { CH.Add(ChoiceHeight(Ch.Label, F, bCut)); Choices += CH.Last(); }
 		const float Room = S47NpcPanel::MaxHeight - Frame(F);
 		const float GoOn = ChoiceHeight(TEXT("Go on"), F, bCut);
 		OutPage.Init(0, H.Num());
+		if (OutChoicePage) OutChoicePage->Init(0, CH.Num());
+		if (Choices > Room)
+		{
+			int32 Page = 0; float Now = GoOn, Tallest = 0;
+			for (int32 I = 0; I < H.Num(); ++I)
+			{
+				if (Now + H[I] > Room && Now > GoOn) { Tallest = FMath::Max(Tallest, Now); ++Page; Now = GoOn; }
+				Now += H[I]; OutPage[I] = Page;
+			}
+			if (H.Num()) { Tallest = FMath::Max(Tallest, Now); ++Page; }
+			Now = 0;
+			for (int32 C = 0; C < CH.Num(); ++C)
+			{
+				float Rest = 0; for (int32 K = C; K < CH.Num(); ++K) Rest += CH[K];
+				// on this page if all that is left fits (the last page), or this one and the "More" key under it do
+				if (Now > 0 && Now + Rest > Room && Now + CH[C] + GoOn > Room) { Tallest = FMath::Max(Tallest, Now + GoOn); ++Page; Now = 0; }
+				Now += CH[C];
+				if (OutChoicePage) (*OutChoicePage)[C] = Page;
+			}
+			Tallest = FMath::Max(Tallest, Now);
+			if (OutTallest) *OutTallest = Tallest + Frame(F);
+			return Page + 1;
+		}
 		// the last page, from the end: the lines that fit over the choices (none, when the choices fill it)
 		int32 FirstOfLast = H.Num(); float Last = Choices;
 		while (FirstOfLast > 0 && Last + H[FirstOfLast - 1] <= Room) { Last += H[FirstOfLast - 1]; --FirstOfLast; }
@@ -201,6 +230,7 @@ namespace
 		}
 		if (FirstOfLast > 0) { Tallest = FMath::Max(Tallest, Now); ++Page; }
 		for (int32 I = FirstOfLast; I < H.Num(); ++I) OutPage[I] = Page;
+		if (OutChoicePage) for (int32& C : *OutChoicePage) C = Page;
 		if (OutTallest) *OutTallest = Tallest + Frame(F);
 		return Page + 1;
 	}
@@ -250,8 +280,15 @@ public:
 		const int32 N = NumberOf(E.GetKey());
 		if (N >= 0 && !E.IsRepeat() && Reveal.IsValid())
 		{
-			if (!Reveal->Last()) { if (N == 0) TurnPage(); return FReply::Handled(); }
-			if (Picks.IsValidIndex(N)) { const TFunction<void()> Fn = Picks[N]; if (Fn) Fn(); return FReply::Handled(); }
+			// (the choices up on this page are numbered from 1 on it; a page of them with more to come has "More" after them)
+			if (Reveal->ChoicesUp())
+			{
+				int32 K = 0;
+				for (int32 I = 0; I < Picks.Num(); ++I)
+					if (Reveal->ChoiceHere(I) && K++ == N) { const TFunction<void()> Fn = Picks[I]; if (Fn) Fn(); return FReply::Handled(); }
+				if (N == K && !Reveal->Last()) { TurnPage(); return FReply::Handled(); }
+			}
+			else if (!Reveal->Last()) { if (N == 0) TurnPage(); return FReply::Handled(); }
 		}
 		if (IsAccept(E) && !E.IsRepeat() && !HasFocusedDescendants())
 			if (const TSharedPtr<SWidget> Key = S47Kit::DefaultFocus(ChildSlot.GetWidget())) { Key->OnKeyDown(G, E); Key->OnKeyUp(G, E); return FReply::Handled(); }
@@ -329,7 +366,7 @@ TSharedRef<SWidget> S47NpcPanel::Build(US47UI* UI, const FPanel& Panel, TFunctio
 	// the pages, measured with the type as it is drawn now on a 16:9 screen (the band's own width at most)
 	const FFonts Fonts = FontsFor(1920.f, true);
 	bool bCut = false;
-	Reveal->Pages = Paginate(Panel, Fonts, Reveal->PageOf, bCut);
+	Reveal->Pages = Paginate(Panel, Fonts, Reveal->PageOf, bCut, nullptr, &Reveal->ChoicePageOf);
 
 	// ---- the lines, each shown on its own page ----
 	const TSharedRef<SVerticalBox> LinesCol = SNew(SVerticalBox);
@@ -374,19 +411,28 @@ TSharedRef<SWidget> S47NpcPanel::Build(US47UI* UI, const FPanel& Panel, TFunctio
 	{
 		const TSharedRef<SButton> GoOn = ChoiceKey(1, TEXT("Go on"), false, FString(), [BandRef] { if (const TSharedPtr<SS47NpcBand> B = BandRef->Pin()) B->TurnPage(); });
 		S47Kit::Default(GoOn);
-		ChoiceCol->AddSlot().AutoHeight().Padding(0, P(2))[SNew(SBox).Visibility_Lambda([Reveal] { return Reveal->Last() ? EVisibility::Collapsed : EVisibility::Visible; })[GoOn]];
+		ChoiceCol->AddSlot().AutoHeight().Padding(0, P(2))[SNew(SBox).Visibility_Lambda([Reveal] { return Reveal->Last() || Reveal->ChoicesUp() ? EVisibility::Collapsed : EVisibility::Visible; })[GoOn]];
 	}
 	TArray<TFunction<void()>> Picks;
 	const TSharedRef<SVerticalBox> Last = SNew(SVerticalBox);
-	for (int32 I = 0; I < Panel.Choices.Num(); ++I)
+	// (each choice on its page, numbered from 1 there; a page of them with more to come ends in "More")
+	for (int32 I = 0, OnPage = 0; I < Panel.Choices.Num(); ++I)
 	{
 		const FChoice& Ch = Panel.Choices[I];
+		const int32 Pg = Reveal->ChoicePageOf.IsValidIndex(I) ? Reveal->ChoicePageOf[I] : Reveal->Pages - 1;
+		if (I == 0 || Reveal->ChoicePageOf[I - 1] != Pg) OnPage = 0;
 		Picks.Add(Ch.Do);
-		const TSharedRef<SButton> Key = ChoiceKey(I + 1, Ch.Label, Ch.bBye, CostOf(Ch.Cents), Ch.Do);
-		if (I == 0) S47Kit::Default(Key);
-		Last->AddSlot().AutoHeight().Padding(0, P(2))[Key];
+		const TSharedRef<SButton> Key = ChoiceKey(++OnPage, Ch.Label, Ch.bBye, CostOf(Ch.Cents), Ch.Do);
+		if (OnPage == 1) S47Kit::Default(Key);
+		const auto OnIt = [Reveal, Pg] { return Reveal->Page == Pg ? EVisibility::Visible : EVisibility::Collapsed; };
+		Last->AddSlot().AutoHeight().Padding(0, P(2))[SNew(SBox).Visibility_Lambda(OnIt)[Key]];
+		if (Pg < Reveal->Pages - 1 && (I + 1 == Panel.Choices.Num() || Reveal->ChoicePageOf[I + 1] != Pg))
+		{
+			const TSharedRef<SButton> More = ChoiceKey(OnPage + 1, TEXT("More"), false, FString(), [BandRef] { if (const TSharedPtr<SS47NpcBand> B = BandRef->Pin()) B->TurnPage(); });
+			Last->AddSlot().AutoHeight().Padding(0, P(2))[SNew(SBox).Visibility_Lambda(OnIt)[More]];
+		}
 	}
-	ChoiceCol->AddSlot().AutoHeight()[SNew(SBox).Visibility_Lambda([Reveal] { return Reveal->Last() ? EVisibility::Visible : EVisibility::Collapsed; })[Last]];
+	ChoiceCol->AddSlot().AutoHeight()[Last];
 
 	// ---- Close, on B ----
 	const TSharedRef<SButton> CloseKey = SNew(SButton).ButtonStyle(PlainStyle()).ContentPadding(FMargin(P(6), P(2)))
@@ -415,7 +461,7 @@ TSharedRef<SWidget> S47NpcPanel::Build(US47UI* UI, const FPanel& Panel, TFunctio
 				const bool bPad = S47Gamepad::UsingGamepad();
 				FString Page = Reveal->Pages > 1 ? FString::Printf(TEXT("%d / %d    "), Reveal->Page + 1, Reveal->Pages) : FString();
 				if (!Reveal->Done()) return FText::FromString(Page + (bPad ? TEXT("A  SHOW ALL") : TEXT("ENTER  SHOW ALL")));
-				if (!Reveal->Last()) return FText::FromString(Page + (bPad ? TEXT("A  GO ON") : TEXT("ENTER  GO ON")));
+				if (!Reveal->Last() && !Reveal->ChoicesUp()) return FText::FromString(Page + (bPad ? TEXT("A  GO ON") : TEXT("ENTER  GO ON")));
 				return FText::FromString(Page + (!bAny ? FString() : bPad ? TEXT("D-PAD  CHOOSE    A  SELECT") : TEXT("1-9 OR ARROWS  CHOOSE    ENTER  SELECT")));
 			})
 		]

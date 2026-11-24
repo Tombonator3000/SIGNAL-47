@@ -1498,23 +1498,34 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
    TEXT("out of a running Freeform day (Story, -S47TownDayOff) the bodies and the Mesa's counter keep their own rule"));
  }
  {
-  bool bRoutes = true;
+  bool bRoutes = true; FString NoWay;
   // (CALICHE-HOMELIFE: the town as it was, both switches off; with them on the cook's way home is a second set of nodes off the
   // street, joined to her kitchen by an unseen step only: every change of a plan is checked below instead)
+  // SELFTEST4-20261124 (SISTERS: Darlene's meal in the second booth goes out the kitchen's back and in at the front, so her kitchen
+  // and the street are joined by that unseen step, diner.back to diner.backdoor, with the switches off too): every change of spot a
+  // plan makes, as Lead walks it. Two unseen spots: put there, nothing walked. Else a known path joins the two ways in.
   FLife Old; Old.bWalkHome = Old.bHomeLife = false;
   for (const FString& Who : People())
   {
-   TSet<FString> Used;
-   for (int32 Day = 0; Day < 14; ++Day) for (const FRow& R : Plan(47, Day, Day % 7, Who, FNight(), FNight(), &Old)) Used.Add(R.Spot);
-   for (const FString& A : Used) for (const FString& B : Used)
+   FString Prev;
+   for (int32 Day = 0; Day < 14; ++Day) for (const FRow& R : Plan(47, Day, Day % 7, Who, FNight(), FNight(), &Old))
    {
-    const FSpot* SA = Spot(A); const FSpot* SB = Spot(B);
-    bRoutes &= SA && SB && NodeIndex(SA->Via) >= 0 && NodeIndex(SB->Via) >= 0 && Route(NodeIndex(SA->Via), NodeIndex(SB->Via)).Num() > 0;
+    const FSpot* SB = Spot(R.Spot);
+    bRoutes &= SB && NodeIndex(SB->Via) >= 0;
+    const FSpot* SA = Prev.IsEmpty() ? nullptr : Spot(Prev);
+    if (SA && SB && Prev != R.Spot && (Visible(SA) || Visible(SB)))
+    {
+     const int32 A = NodeIndex(SA->Via), B = NodeIndex(SB->Via);
+     const bool bWay = A >= 0 && B >= 0 && (A == B || Route(A, B).Num() > 0);
+     if (!bWay && NoWay.IsEmpty()) NoWay = FString::Printf(TEXT(" (%s: no known path from %s to %s, day %d %.2f)"), *Who, *Prev, *R.Spot, Day, R.From);
+     bRoutes &= bWay;
+    }
+    Prev = R.Spot;
    }
   }
   bRoutes &= Route(NodeIndex(TEXT("OffBack")), NodeIndex(TEXT("DinBooth"))).Num() > 6 && Route(NodeIndex(TEXT("SouvIn")), NodeIndex(TEXT("H03Door"))).Num() == 7;
   for (const FSpot& S : Graph().Spots) bRoutes &= NodeIndex(S.Via) >= 0;
-  Check(bRoutes, TEXT("a way along the known paths between every two spots of a place, office to booth, shop to home"));
+  Check(bRoutes, FString(TEXT("a way along the known paths for every change of spot a plan makes (unseen to unseen is a step), office to booth, shop to home")) + NoWay);
  }
  // The planned spots and the paths against the rooms' furniture and walls (Content/CalicheAccess/assembly.json) and the diner's
  // tables, counter and kitchen (Tools/mesadiner/diner_geometry.py, in world terms).
@@ -1658,7 +1669,8 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
      const bool bWalked = A && B && (Visible(A) ? Joined(NodeIndex(A->Via), NodeIndex(B->Via)) : WalkHomeWay(A, B, true).Num() > 1);
      if (!bWalked) { bWays = false; Bad = FString::Printf(TEXT("%s: no known path from %s to the door"), H.Who, *Rows[K - 1].Spot); }
      for (const FRow& R : Plan(Seed, Day, Day % 7, H.Who, FNight(), FNight(), &Off))
-      bAsBefore &= R.Spot != TEXT("souv.evening") && R.Spot != TEXT("diner.backdoor") && R.Spot != TEXT("home.cookdoor");
+      // (SELFTEST4-20261124: Darlene's meal at about 13:15 goes out by the back door whatever WalkHome is: not after 17:00)
+      bAsBefore &= R.Spot != TEXT("souv.evening") && !(R.Spot == TEXT("diner.backdoor") && R.From >= 17.) && R.Spot != TEXT("home.cookdoor");
     }
    Check(bHomes && bDusk && bWays && bAsBefore, TEXT("CALICHE-HOMELIFE: every walker has a home (the attendant his station); the souvenir man (18:30 to 19:18) and the cook (19:21 to 20:00) walk home at dusk along known paths to their own front door; with WalkHome 0 the day as before")
     + (Bad.IsEmpty() ? FString() : TEXT(" (") + Bad + TEXT(")")));
