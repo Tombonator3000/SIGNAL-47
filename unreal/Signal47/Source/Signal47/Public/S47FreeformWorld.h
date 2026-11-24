@@ -139,6 +139,8 @@ public:
  FString QuickLabel() const;
  FString BranchWorkLine(const FS47ArrayWear::FBranch& B) const;
  bool QuickWorking() const { return bQuickWork; }
+ // the short hand job (s47.loop.RepairSteps) waits for the next press of E at the box (a dish's or the branch's in hand)
+ bool HandWaits() const;
  FVector CabinetPoint(const FString& Dish) const; // the drive cabinet beside a dish (S-03: its cable junction)
  const FString& ServiceDishId() const { return ServiceTarget; }
  int32 ServiceDishIndex() const;
@@ -323,9 +325,16 @@ private:
  void StepMini();
  void MiniTick(double Dt);bool bMiniEnding=false;
  FVector MiniAt() const;
- // QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (S47ArrayQuick.cpp). The work at a dish's cabinet is not saved: after a load the hatch
- // stands open (stage 4) with the part still in the pouch, and E starts it again.
- bool bQuickWork=false,bQuickTwist=false,bQuickAway=false;double QuickDone=0,QuickTotal=0,ToolIn=0;int32 ToolBeat=0;FString QuickPart,QuickSaid;
+ // QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (S47ArrayQuick.cpp). The short hand job at a dish's cabinet (QuickDone of QuickTotal,
+ // QuickPressed of QuickSteps presses) and at a branch's box (HandDone of HandTotal over the parts the pouch had as it began) are saved
+ // (SaveArrayWork "handJob"): after Continue the hatch stands open and the next E carries on.
+ bool bQuickWork=false,bQuickTwist=false,bQuickAway=false;double QuickDone=0,QuickTotal=0,ToolIn=0;int32 ToolBeat=0,QuickSteps=1,QuickPressed=1;FString QuickPart,QuickSaid;
+ double HandTotal=0,HandDone=0;int32 HandSteps=1,HandPressed=1;
+ bool DishWaits() const;
+ bool BranchWaits() const;
+ bool HandBegin(const FS47ArrayWear::FBranch& B);
+ void HandPressSound(const FVector& At,const FString& Part,int32 Index,int32 Steps);
+ FString BranchPart(const FS47ArrayWear::FBranch& B) const;
  bool QuickServiceUse();
  bool QuickBranchUse(const FS47ArrayWear::FBranch& B);
  void QuickBranchNext(const FS47ArrayWear::FBranch& B,bool bHere);

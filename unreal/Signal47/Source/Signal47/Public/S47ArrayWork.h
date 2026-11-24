@@ -92,7 +92,14 @@ namespace S47ArrayWork
  // The one line for a dish's fault: what it reads, the part and whether the pouch has it, and the single next step. K None: the old
  // relay order. Have: that part in the pouch.
  SIGNAL47_API FString QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have);
- SIGNAL47_API FString QuickWorkLine(const FString& Dish,const FString& PartTitle,double Done); // Done 0..1
+ SIGNAL47_API FString QuickWorkLine(const FString& Dish,const FString& What,double Done); // What: the hand step in hand; Done 0..1
+ // QUICK-REPAIR (Tom, 24 Nov: "short hand repair"): the job by hand stays, short. s47.loop.RepairSteps (4; 1 to 12, 0 reads 1) presses of
+ // E at the box, each a real step of the work on that part (HandStep); the part's swap time passes between them, a share after each
+ // press (HandGate: how much of Total the presses so far let run), and stops while the player is away. 1: one press, the rest by itself.
+ SIGNAL47_API int32 RepairSteps();
+ SIGNAL47_API double HandGate(double Total,int32 Steps,int32 Pressed);
+ SIGNAL47_API FString HandStep(const FString& Part,int32 Index,int32 Steps); // "undo the four mounting bolts", ...
+ SIGNAL47_API const TCHAR* PressSound(const FString& Part,int32 Index,int32 Steps); // the tool heard as that press is made
  // ---- ARRAY-SOUND-20261124 (Tom, 24 Nov: "The array lacks sound?"). s47.array.Sound 1 (default): every working pedestal hums low
  // within some metres (the transformer hum already in the project, night/hum0), a dish with NO POWER is dead quiet, a burnt relay
  // (SKEWED) stutters and ticks, a NO DRIVE pedestal hums weak under its stalled grind (StepJudder); the dishes that turn are heard

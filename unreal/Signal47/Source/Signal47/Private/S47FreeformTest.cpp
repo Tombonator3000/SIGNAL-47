@@ -556,10 +556,12 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==9301)
   {
    if(!Check(!(M->Hud&&M->Hud->ModalWidget().IsValid()),TEXT("QUICK-REPAIR: no panel opens during the repair")))return;
+   static int32 Presses=1;if(W.ServiceStage()==4&&W.QuickWorking()&&W.HandWaits()){W.Use(TEXT("field:S-05"));++Presses;return;} // the short hand job: E for each step
    if(W.ServiceStage()!=9){if(Age>175)Check(false,FString::Printf(TEXT("QUICK-REPAIR: S-05 did not come back (stage %d, working %d)"),W.ServiceStage(),W.QuickWorking()?1:0));return;}
    const int32 I=W.ServiceDishIndex();
    if(!Check(I!=INDEX_NONE&&M->Web->DishRemoteAvailable(I)&&F.AvailableDishCount()==27&&W.ServiceCompletions()==ServiceBefore+1&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays-1&&!W.HasArrayFault()&&F.ServiceFaultLine().IsEmpty(),
     TEXT("QUICK-REPAIR: S-05 reports itself back in service, one drive motor spent, counted once, no terminal visit")))return;
+   if(!Check(Presses==S47ArrayWork::RepairSteps(),FString::Printf(TEXT("QUICK-REPAIR: the hand job took %d presses of E (s47.loop.RepairSteps %d)"),Presses,S47ArrayWork::RepairSteps())))return;
    Finish(true,TEXT("Initial tutorial and three ordinary arm repairs (stepwise), wrong cabinet guards, fitted-part and power-loss recovery, six disk Continue restores, and the one-go repair at S-05 passed."));return;
   }
   return;

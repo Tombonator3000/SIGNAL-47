@@ -205,6 +205,7 @@ void FS47FreeformTest::StepArrayWear(double Dt)
     if(!Check(Click(TEXT("Peak the branch")),TEXT("ARRAY-MINI: the branch is peaked on the meter after the movement test")))return;
     Hold=.3;return;
    }
+   if(bQuickLeg&&W.HandWaits()){if(!Use(Junctions[B]))return;Hold=.3;return;} // QUICK-REPAIR: E for each step of the short hand job
    if(bQuickLeg&&!A.Job.IsEmpty()){if(!Check(!(M->Hud&&M->Hud->ModalWidget().IsValid())&&A.Step!=6,TEXT("QUICK-REPAIR: no panel and no peaking during the far branch's job")))return;return;}
    if(!A.Job.IsEmpty()){if(S47ArrayWork::Steps()&&A.Step==2)Go(Stage+1,.1);return;}
    static const int32 Expect[]={15,19,23,27};

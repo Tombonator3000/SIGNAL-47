@@ -2441,6 +2441,15 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
   const bool bKept=AwM.ServiceFaultKind()==EK::None&&!AwM.HasArrayFault()&&AwM.OrderFaultKind()==EK::NoPower&&AwN.OrderFaultKind()==EK::NoPower&&AwN.ServiceFaultKind()==EK::None;
   AwN.Service=0;
   C(bOpenKind&&bKept&&AwN.OrderFaultKind()==EK::None,TEXT("PT160: a NO POWER order tested and waiting for its sign-off still reads NO POWER (not RELAY), after Save/Continue too; none with no order"));
+  // QUICK-REPAIR-20261124: a short hand job half done at S-05's cabinet (two of four presses, 8 s of 22) carries on after Save/Continue,
+  // waiting for its third press when its share has run; an older save has none and the hatch simply stands open
+  FS47FreeformWorld AwH(nullptr);AwH.Begin();AwH.Wear=FS47ArrayWear();AwH.Service=4;AwH.ServiceTarget=TEXT("S-05");AwH.ServiceKind=EK::NoDrive;
+  AwH.bQuickWork=true;AwH.QuickPart=TEXT("drive_motor");AwH.QuickTotal=S47ArrayWork::QuickSeconds(TEXT("drive_motor"),false);AwH.QuickSteps=4;AwH.QuickPressed=2;AwH.QuickDone=8;
+  FS47FreeformWorld AwI(nullptr);AwI.Begin(S47J::Read(S47J::Write(AwH.Save())));
+  const bool bHandKept=AwI.bQuickWork&&AwI.QuickPart==TEXT("drive_motor")&&AwI.QuickSteps==4&&AwI.QuickPressed==2&&FMath::IsNearlyEqual(AwI.QuickDone,8.)&&AwI.Service==4&&!AwI.DishWaits();
+  AwI.QuickDone=S47ArrayWork::HandGate(AwI.QuickTotal,4,2);const bool bWaits=AwI.DishWaits();
+  auto AwHOld=AwH.Save();AwHOld->RemoveField(TEXT("handJob"));FS47FreeformWorld AwJ(nullptr);AwJ.Begin(AwHOld);
+  C(bHandKept&&bWaits&&!AwJ.bQuickWork&&AwJ.Service==4,TEXT("QUICK-REPAIR: a hand job half done (2 of 4 presses) survives Save/Continue and waits for its next press once its share has run; an older save has the hatch open and E starts it"));
  }
  OK &= FS47FreeformCarry::SelfTest(Lines);return OK;
 }

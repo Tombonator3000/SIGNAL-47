@@ -368,6 +368,12 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
  {
   if(!bHere){Say(FString(B->Title)+TEXT(": the part is half in. Go back to the cabinet to finish."));break;}
   const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(*B,Wear.Swapped);
+  // QUICK-REPAIR-20261124: in the short hand job the time runs only as far as the presses so far let it (S47ArrayWork::HandGate)
+  if(bQuick&&HandTotal>0)
+  {
+   if(BranchWaits()){Say(FString::Printf(TEXT("%s: done. Next, E: %s (step %d of %d)."),B->Title,*S47ArrayWork::HandStep(Part,HandPressed,HandSteps),HandPressed+1,HandSteps));break;}
+   HandDone=FMath::Min(HandTotal,HandDone+D);
+  }
   Wear.JobSeconds+=D;
   ToolKnock(D,At,Part); // ARRAY-SOUND-20261124: the hand tools at the box
   if(Wear.JobSeconds>=S47ArrayWork::SwapSeconds(Part))
@@ -555,6 +561,14 @@ void FS47FreeformWorld::HideArrayWork()
 // ---- save ----
 void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
 {
+ // QUICK-REPAIR-20261124: the short hand job in hand, at a dish's cabinet or a branch's box (all optional: an older save has none)
+ if(bQuickWork||HandTotal>0)
+ {
+  auto H=S47J::New();
+  if(bQuickWork){S47J::Set(H,TEXT("part"),QuickPart);S47J::Set(H,TEXT("done"),QuickDone);S47J::Set(H,TEXT("steps"),QuickSteps);S47J::Set(H,TEXT("pressed"),QuickPressed);S47J::Set(H,TEXT("twist"),bQuickTwist);}
+  if(HandTotal>0){S47J::Set(H,TEXT("branchTotal"),HandTotal);S47J::Set(H,TEXT("branchDone"),HandDone);S47J::Set(H,TEXT("branchSteps"),HandSteps);S47J::Set(H,TEXT("branchPressed"),HandPressed);}
+  S47J::Set(O,TEXT("handJob"),H);
+ }
  // ARRAY-WORK-20261120: all optional; an older save has none and keeps the old relay order, no trace, no alarm
  S47J::Set(O,TEXT("serviceKind"),S47ArrayWork::FaultId(ServiceKind));S47J::Set(O,TEXT("mendedKind"),S47ArrayWork::FaultId(MendedKind));S47J::Set(O,TEXT("sabotaged"),bSabotaged);S47J::Set(O,TEXT("sabTrace"),SabTrace);S47J::Set(O,TEXT("sabDay"),SabDay);
  S47J::Set(O,TEXT("preAz"),PreAz);S47J::Set(O,TEXT("preEl"),PreEl);S47J::Set(O,TEXT("repairedDishes"),Repaired);S47J::Set(O,TEXT("arrayAlarm"),Alarm.Save());
@@ -562,7 +576,7 @@ void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
 void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
 {
  Mini.Reset();MiniFor=0;bMiniSpliced=false; // ARRAY-MINI-20261120: a job in hand is not saved
- bQuickWork=false;QuickSaid.Empty(); // QUICK-REPAIR-20261124: nor the work at a dish's cabinet (its part is still in the pouch)
+ bQuickWork=false;QuickSaid.Empty();HandTotal=HandDone=0;QuickDone=0;QuickSteps=QuickPressed=HandSteps=HandPressed=1; // QUICK-REPAIR-20261124: the hand job, below
  ServiceKind=MendedKind=EArrayFault::None;bSabotaged=false;SabTrace=SabDay=0;PreAz=PreEl=0;Repaired.Reset();Alarm=S47ArrayWork::FAlarm();bAlarmBase=false;AlarmBeepIn=0;AlarmTold=0;StepSaid.Empty();
  if(!O)return;
  ServiceKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("serviceKind")));MendedKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("mendedKind")));
@@ -571,4 +585,21 @@ void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
  for(const FString& D:S47J::Strs(O,TEXT("repairedDishes")))if(D.Len()==4&&D.StartsWith(TEXT("S-"))&&Repaired.Num()<27)Repaired.AddUnique(D);
  Alarm.Load(S47J::Obj(O,TEXT("arrayAlarm")));
  if(!HasArrayFault())ServiceKind=EArrayFault::None;
+ // QUICK-REPAIR-20261124: the hand job carries on where it stood (the hatch open, its part still in the pouch, the next E goes on)
+ if(const S47J::FObj H=S47J::Obj(O,TEXT("handJob")))
+ {
+  const FString Part=S47J::Str(H,TEXT("part"));
+  if(!Part.IsEmpty()&&HasArrayFault()&&Service==4&&Part==ServicePart())
+  {
+   bQuickWork=true;QuickPart=Part;bQuickTwist=S47J::Bool(H,TEXT("twist"));QuickTotal=S47ArrayWork::QuickSeconds(Part,bQuickTwist);
+   QuickSteps=FMath::Clamp(S47J::Int(H,TEXT("steps")),1,12);QuickPressed=FMath::Clamp(S47J::Int(H,TEXT("pressed")),1,QuickSteps);
+   const double Done=S47J::Num(H,TEXT("done"));QuickDone=FMath::IsFinite(Done)?FMath::Clamp(Done,0.,S47ArrayWork::HandGate(QuickTotal,QuickSteps,QuickPressed)):0.;
+  }
+  const double Total=S47J::Num(H,TEXT("branchTotal")),Done=S47J::Num(H,TEXT("branchDone"));
+  if(!Wear.Job.IsEmpty()&&FMath::IsFinite(Total)&&Total>0&&Total<600)
+  {
+   HandTotal=Total;HandSteps=FMath::Clamp(S47J::Int(H,TEXT("branchSteps")),1,12);HandPressed=FMath::Clamp(S47J::Int(H,TEXT("branchPressed")),1,HandSteps);
+   HandDone=FMath::IsFinite(Done)?FMath::Clamp(Done,0.,S47ArrayWork::HandGate(HandTotal,HandSteps,HandPressed)):0.;
+  }
+ }
 }
