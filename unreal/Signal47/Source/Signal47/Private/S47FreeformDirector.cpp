@@ -2215,9 +2215,17 @@ int32 FS47FreeformDirector::ClaimReward(const FPhotoClaim& Claim)
  // FIELD-SOURCES-20261114 trinn 3 (Tom, decision 4: distance gives no bonus): a claim at a field source pays its group's base
  // whatever its size in the frame; one with no source pays by quality as before.
  if(Claim.SourceId.IsEmpty())return PhotoReward(Claim.Id,Claim.Quality);
- if(!Claim.Id.StartsWith(TEXT("strange.")))return 20;
+ // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads): at a source the frame's own quality scales the base, 3/4 to twice it (a place's own
+ // photograph keeps its flat pay); with the switch off the base, flat, as before
+ if(!Claim.Id.StartsWith(TEXT("strange.")))return FS47FreeformSession::EvidenceLeads()?SourceReward(20,Claim.Quality):20;
  FString G=Claim.Id.Mid(8);int32 Dot=INDEX_NONE;if(G.FindChar('.',Dot))G.LeftInline(Dot);
- return StrangeBase(G);
+ return FS47FreeformSession::EvidenceLeads()&&G!=TEXT("place")?SourceReward(StrangeBase(G),Claim.Quality):StrangeBase(G);
+}
+int32 FS47FreeformDirector::SourceReward(int32 Base,double Quality)
+{
+ if(Base<=0)return 0;
+ const double Q=FMath::IsFinite(Quality)?FMath::Clamp(Quality/.25,0.,1.):0.;
+ return FMath::Max(1,FMath::RoundToInt(Base*FMath::Lerp(.75,2.,Q)));
 }
 int32 FS47FreeformDirector::PhotoReward(const FString& ClaimId,double Quality)
 {

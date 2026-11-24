@@ -90,7 +90,7 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
  // LOOP-R2A-20261116: the first of each kind of source, outside the allowance (also when it is used up); ECON-R3: else the week's new kind
  if(PayFirstKind(Ref,Type)<=0)PayWeekKind(Ref,Type);
  UE_LOG(LogTemp,Display,TEXT("S47: field pay %s for %s / %s: $%d of $%d offered; %s"),Kind?Kind:TEXT("?"),*Ref,*Type,Paid,Amount,*FieldPay.SourceLine(Ref));
- UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCap,SideWeek==Week?SidePaid:-1));
+ UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCapNow(),SideWeek==Week?SidePaid:-1));
  return Said(Paid);
 }
 FString FS47FreeformSession::FieldPayLine(int32 Paid,EFieldPay Why)
@@ -422,7 +422,7 @@ void FS47FreeformSession::FieldEvidenceStep()
  if(S47SaroSave::InStation(M))Samples.BringIn();
  WardReplies();
  // the week's line in the log once it is over (Tom measures what a field week costs against what it paid)
- if(FieldWeekLogged>0&&Week!=FieldWeekLogged)UE_LOG(LogTemp,Display,TEXT("S47: week over: %s"),*FieldPay.WeekLine(FieldWeekLogged,SideCap,SideWeek==FieldWeekLogged?SidePaid:-1));
+ if(FieldWeekLogged>0&&Week!=FieldWeekLogged)UE_LOG(LogTemp,Display,TEXT("S47: week over: %s"),*FieldPay.WeekLine(FieldWeekLogged,SideCapNow(),SideWeek==FieldWeekLogged?SidePaid:-1));
  FieldWeekLogged=Week;
 }
 
@@ -466,6 +466,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 3: ")+Name);};
  const double Night3=2*86400.;
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue
+  const FSwitchScope OldCap(TEXT("s47.econ.EvidenceLeads"),0); // LOOP-SIMPLE-20261124: the $60 cap's own arithmetic
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   const int32 Cash0=S.Budget();
   const int32 A=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo")),B=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo"));
@@ -493,7 +494,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const FString C=S.PayRecording(TEXT("tape_2"),TEXT("cassette"),TapePay);
   Check(A==FString::Printf(TEXT("$%d from the field allowance."),LoggerPay)&&B.Contains(TEXT("Paid for before"))&&C.StartsWith(TEXT("$"))&&S.Budget()==Cash0+LoggerPay+TapePay+FirstKindPay&&S.FieldPaidFor(TEXT("tape_2"),TEXT("logger")),
    TEXT("LOOP-R1: a field logger's tape and a cassette pay once each (type logger), under the week's cap; the first recording adds $15 outside it (LOOP-R2A)"));
-  S.SidePaid=SideCap;S.SideWeek=1;
+  S.SidePaid=SideCapNow();S.SideWeek=1;
   Check(S.PayRecording(TEXT("fieldlogger01.tape3"),TEXT("field logger"),LoggerPay)==TEXT("Field allowance used up this week: no payment.")&&FieldPayLine(4,EFieldPay::Capped).Contains(TEXT("$4")),
    TEXT("LOOP-R1: the week's allowance used up is said, never a silent $0"));
   Check(HeldLine(20,12)==TEXT("Pay $20 ($12 went to supply credit).")&&S47Dossier::LintWords({HeldLine(20,12),A,B,FieldPayLine(0,EFieldPay::Paid),FieldPayLine(4,EFieldPay::Capped),FirstShiftRowText(),FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)}).IsEmpty(),
@@ -611,7 +612,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const bool bLostFirst=S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album21");
   const int32 Fell=S.Director->SecureClaims(TArray<FS47AlbumShot>{Roll,Tank,Old,Fogged},S.FoggedShots);
   S.SyncFog();
-  const bool bBack=Fell==1&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album12")&&!S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].Reward==FS47FreeformDirector::StrangeBase(TEXT("pale"))
+  const bool bBack=Fell==1&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album12")&&!S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].Reward==FS47FreeformDirector::ClaimReward(S.Director->PhotoClaims()[0])
    &&S.Director->SecureClaims(TArray<FS47AlbumShot>{Roll,Tank,Old,Fogged},S.FoggedShots)==0;
   Check(bSwap&&bCounts&&bLostFirst&&bBack,TEXT("review: a secured print is never swapped for one on the roll; a fogged print falls back to the claim's secured print, and the file has it on film again; OPS counts only a developed, unfogged print"));
   S.Stop();

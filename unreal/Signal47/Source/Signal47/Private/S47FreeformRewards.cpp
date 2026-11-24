@@ -84,7 +84,7 @@ int32 FS47FreeformSession::EarnOutside(int32 Amount,const TCHAR* Kind)
 }
 FString FS47FreeformSession::AllowanceLine() const
 {
- return FString::Printf(TEXT("Allowance $%d of $%d left this week."),SideLeftThisWeek(),int32(SideCap));
+ return FString::Printf(TEXT("Allowance $%d of $%d left this week."),SideLeftThisWeek(),SideCapNow());
 }
 
 // ---------- the pay's sound and the morning sheet ----------
@@ -265,7 +265,7 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   const FString Src=S.FieldSources.Ensure(3,TEXT("landing"),TEXT("the dry wash"),812,-1440,Night3+22*3600.,Night3+23*3600.);
   const int32 Cash0=S.Budget();
   const int32 A=S.EarnFieldFor(20,TEXT("photo credit"),Src,TEXT("photo")),B=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n4.1"),TEXT("photo"));
-  S.SidePaid=SideCap;S.SideWeek=1;
+  S.SidePaid=SideCapNow();S.SideWeek=1;
   const int32 Cash1=S.Budget();const int32 C=S.EarnFieldFor(6,TEXT("field logger"),TEXT("tape_9"),TEXT("logger"));
   const bool bOutside=C==0&&S.Budget()==Cash1+FirstKindPay&&S.FieldPay.HasFirst(TEXT("logger"));
   const int32 Cash2=S.Budget();const int32 D=S.EarnFieldFor(6,TEXT("field logger"),TEXT("tape_10"),TEXT("logger"));
@@ -298,7 +298,7 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   const int32 Near=S.EarnFieldFor(20,TEXT("photo credit"),Src,TEXT("photo"),nullptr,From+600); // a photograph while it was down
   const int32 CashNear=S.Budget();
   const int32 Late=S.EarnFieldFor(8,TEXT("sample"),Carcass,TEXT("photo"),nullptr,From+5*3600.); // hours later: no close work
-  const bool bClose=Near==20&&CashNear==Cash0+20+CloseWorkPay+FirstKindPay&&Late==8&&S.Budget()==CashNear+8+FirstKindPay&&S.SideLeftThisWeek()==SideCap-28;
+  const bool bClose=Near==20&&CashNear==Cash0+20+CloseWorkPay+FirstKindPay&&Late==8&&S.Budget()==CashNear+8+FirstKindPay&&S.SideLeftThisWeek()==SideCapNow()-28;
   const int32 Again=S.EarnFieldFor(20,TEXT("photo credit"),Src,TEXT("photo"),nullptr,From+600);
   const bool bOnce=Again==0&&S.Budget()==CashNear+8+FirstKindPay;
   // week 2: a landing again pays the week's new kind once, a second landing that week does not
@@ -328,7 +328,7 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+22*3600.;S.DayNumber=3;
   S.Earn(20);S.EarnSide(8,TEXT("sample to Dr. Ward"));S.EarnSide(6,TEXT("photo credit"));S.EarnOutside(15,TEXT("first"));S.Loan=4;S.Earn(10); // ECON-R3: $6, not $5: $47 left of $60 would print 47 (LintWords)
   const FNightPay P=S.NightPay;
-  const bool bLine=S.AllowanceLine()==FString::Printf(TEXT("Allowance $%d of $60 left this week."),60-14);
+  const bool bLine=S.AllowanceLine()==FString::Printf(TEXT("Allowance $%d of $%d left this week."),SideCapNow()-14,SideCapNow()); // LOOP-SIMPLE-20261124: $120 with s47.econ.EvidenceLeads
   const bool bQuiet=!S.StepMorningSheet();
   S.WorldClock=Night3+32*3600.+30;S.DayNumber=4;
   const bool bSheet=S.StepMorningSheet()&&S.HasFinding(TEXT("morning-sheet-3"))&&S.FindingText(TEXT("morning-sheet-3")).Contains(TEXT("The night paid $59 in all."))&&!S.StepMorningSheet();

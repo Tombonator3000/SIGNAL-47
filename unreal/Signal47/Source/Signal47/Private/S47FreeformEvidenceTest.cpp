@@ -236,6 +236,7 @@ namespace S47FreeformEvidenceTest
  void Update(AS47Web* W)
  {
   if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformEvidenceTest"))||S.Done)return;
+  {static bool bLadder=false;if(!bLadder){bLadder=true;FS47FreeformSession::JourneyLadder();}} // LOOP-SIMPLE-20261124
   auto* M=W?US47Main::Get(W):nullptr;if(!M)return;const double Now=FPlatformTime::Seconds();
   if(!S.PickFailure.IsEmpty())
   {

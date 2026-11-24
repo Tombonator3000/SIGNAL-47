@@ -115,7 +115,7 @@ FString FS47FreeformSession::MidWeekSheetText(const FMidWeek& W)
  const int32 Bill=MidWeekBill(W),Proj=MidWeekProjection(W);
  T+=Proj>=0?FString::Printf(TEXT("\nAT THIS RATE THE DAY 8 SHEET ASKS ABOUT $%d AND LEAVES ABOUT $%d IN THE BUDGET."),Bill,Proj)
   :FString::Printf(TEXT("\nAT THIS RATE THE DAY 8 SHEET ASKS ABOUT $%d AND THE BUDGET COMES UP ABOUT $%d SHORT."),Bill,-Proj);
- if(Proj<0)T+=FString::Printf(TEXT("\nACCOUNT LOW\nWHAT IS SHORT IS CARRIED, UP TO $%d. THE DESK PAYS EVERY NIGHT; THE FIELD ALLOWANCE IS $%d A WEEK."),int32(ArrearsCap),int32(SideCap));
+ if(Proj<0)T+=FString::Printf(TEXT("\nACCOUNT LOW\nWHAT IS SHORT IS CARRIED, UP TO $%d. THE DESK PAYS EVERY NIGHT; THE FIELD ALLOWANCE IS $%d A WEEK."),int32(ArrearsCap),SideCapNow());
  return T;
 }
 FS47FreeformSession::FMidWeek FS47FreeformSession::MidWeekNow() const
@@ -139,7 +139,7 @@ bool FS47FreeformSession::StepMidWeekSheet()
  static const TCHAR* const Key=TEXT("midweek-sheet-1");
  // the night's own morning sheet first (StepMorningSheet), so that its pay is in the sum
  const bool bOwed=NightPay.Night>0&&NightOf(WorldClock)>NightPay.Night;
- if(!MidWeekDue(S47LoopWeek1::On(),DayNumber,ReviewWeek,HasFinding(Key),bOwed))return false;
+ if(!MidWeekDue(S47LoopWeek1::On()&&!OneLineBill(),DayNumber,ReviewWeek,HasFinding(Key),bOwed))return false; // LOOP-SIMPLE-20261124: none with s47.econ.OneLineBill
  const FMidWeek W=MidWeekNow();
  const FString Sheet=MidWeekSheetText(W);
  RecordEvidence(Key,Sheet);
@@ -196,6 +196,7 @@ bool FS47FreeformSession::LoopWeek1SelfTest(TArray<FString>& Lines)
   Check(bWhen,TEXT("the mid-week sheet comes from 08:00 on day 5 of week one, after the morning sheet, once; never with s47.loop.Week1 0"));
  }
  { // played through a session: nights 1 to 4 paid, day 5 at 08:00, the sheet once, a Continue does not print it again
+  const FSwitchScope OldBill(TEXT("s47.econ.OneLineBill"),0); // LOOP-SIMPLE-20261124: the mid-week sheet is the old bill's
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   for(int32 N=1;N<=4;++N){FNightPay P;P.Night=N;P.Desk=30+N;S.RecordEvidence(FString::Printf(TEXT("morning-sheet-%d"),N),MorningSheetText(P));}
   S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;S.Cash=120;

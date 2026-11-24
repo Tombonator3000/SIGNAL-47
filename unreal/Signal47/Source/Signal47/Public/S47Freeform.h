@@ -578,7 +578,26 @@ public:
  // stay, so quality is what pays ($9 for a good card, $6 on time and muddy), and the station's upkeep rises (UpkeepRamp).
  static bool Tune21();
  static int32 PayAfterDaysFor(int32 Days,bool bTune){return bTune?(Days<=1?4:Days==2?3:Days==3?2:1):(Days<=1?8:Days==2?6:Days==3?4:2);}
- static int32 PayAfterDays(int32 Days){return PayAfterDaysFor(Days,Tune21());}
+ // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads, 1 = new, 0 = old; Tom 24 Nov: «bedre bevis gir mer penger»): with Tune21 the card's
+ // base is a dollar less ($3 on its day and the next, then $2, then $1), the field allowance is SideCapLead a week, and a photograph
+ // at a field source pays by its quality (FS47FreeformDirector::ClaimReward). A desk-only week still covers its sheet; going out pays more.
+ static bool EvidenceLeads();
+ static int32 PayAfterDaysLead(int32 Days){return Days<=1?3:Days==2?2:1;}
+ static int32 PayAfterDays(int32 Days){return EvidenceLeads()&&Tune21()?PayAfterDaysLead(Days):PayAfterDaysFor(Days,Tune21());}
+ // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides, 1 = new, 0 = old): the reel deck decides odd or not. An odd take is kept with its 8 s
+ // reference by the station itself as it ends (no RETAIN TAKE on the receiver); MARK IN/OUT and RETAIN at the deck register it and print
+ // the packet with the bearing (ConfirmOnTape, as REEL-DIRECT-20261114), so the step at OPS is not asked for either.
+ static bool DeckDecides();
+ // LOOP-SIMPLE-20261124 (s47.loop.AutoFile, 1 = new, 0 = old): a routine card (no anomaly, no case test, not the first shift's) keeps
+ // its original by itself as the take ends (no chart to collect at the printer) and is stamped filed in the binder when OPS registers
+ // it. Anomaly packets still come off the printer, with the bearing.
+ static bool AutoFile();
+ bool AutoFiles(const FJob& J) const;
+ // LOOP-SIMPLE-20261124 (s47.econ.OneLineBill, 1 = new, 0 = old): the weekly sheet shows one upkeep line (power, fuel and stores, truck,
+ // film, cassettes, re-checks) and the repairs, and no mid-week sheet. What is charged is the same to the dollar.
+ static bool OneLineBill();
+ // LOOP-SIMPLE-20261124: for self-tests, a console switch set for a scope and put back as it was after it (nothing without the variable).
+ struct FSwitchScope{class IConsoleVariable* Cv=nullptr;int32 Was=0;FSwitchScope(const TCHAR* Name,int32 Value);~FSwitchScope();FSwitchScope(const FSwitchScope&)=delete;FSwitchScope& operator=(const FSwitchScope&)=delete;};
  static constexpr int32 OnTimeBonus=2,CleanBonus=3,ControlBonus=1;
  static constexpr double CleanRecordQuality=.6;
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): the clean bonus only for a sky fix the operator made himself (FJob::SkyBy 2: none). Hints cost nothing.
@@ -632,6 +651,10 @@ public:
  // night's field record). The small change of the town (a souvenir copy, a tip read on 1420) is paid outside it, OddCap a day in all
  // (EarnOdd; saved as "oddDay", "oddPaid", optional). StartCash: what a new game begins with ($120 to $60: the first buys are choices).
  static constexpr int32 SideCap=60,OddCap=3,StartCash=60;
+ // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads): the allowance is $120 a week with the switch on, SideCap ($60) with it off. SideCapNow
+ // is the one every rule and line reads; a saved week's paid sum is kept up to SideCapLead.
+ static constexpr int32 SideCapLead=120;
+ static int32 SideCapNow(){return EvidenceLeads()?int32(SideCapLead):int32(SideCap);}
  int32 EarnSide(int32 Amount,const TCHAR* Kind);
  int32 EarnOdd(int32 Amount,const TCHAR* Kind);
  int32 OddLeftToday() const{return OddDay==DayNumber?FMath::Max(0,OddCap-OddPaid):OddCap;}
@@ -686,6 +709,9 @@ public:
  static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
  static FString BillWarnText(int32 Bill,int32 InHand);
  static FString ForgivenLine(int32 Forgiven);
+ // LOOP-SIMPLE-20261124 (s47.econ.OneLineBill): the weekly sheet as one upkeep line, the repairs' lines (S47TakenBill::SheetLines) and the
+ // totals. Upkeep: everything charged but the repairs and what was carried. Pure.
+ static FString OneLineSheet(int32 Week,int32 Upkeep,const FString& RepairLines,int32 Charges,int32 Before,int32 Paid,int32 CarriedOn,int32 Forgiven);
  static FString UpkeepLine(int32 Week); // ECON-TUNE21: "STATION UPKEEP, WEEK n: $x (...)", empty with the switch off
  bool StepBillWarning(); // true when the warning was said now
  int32 BillWarnedDay=0;
@@ -1037,6 +1063,16 @@ public:
  static bool RetainWaits(const FJob& J);
  static FString PlainAnomalyNext(const FJob& J); // the next step of an extra-tick take after its take ends
  bool RetainTake();
+ // LOOP-SIMPLE-20261124 (s47.loop.DeckDecides): RETAIN TAKE done by the station itself for the selected job, without a line of its own
+ // (the caller says the next step); false when off, nothing waits, no power or no paper. Its words for the next step after it.
+ bool DeckRetain();
+ static const TCHAR* DeckNextLine(){return TEXT("ANOMALY ON TAPE. The station keeps the take and its 8 s reference by itself. NEXT: REEL DECK (wall table): play the take, MARK IN and MARK OUT round the extra ticks, press RETAIN.");}
+ // LOOP-SIMPLE-20261124 (s47.loop.AutoFile): the routine take's original kept by itself as it ends; false when it is not one or no paper.
+ bool AutoKeepRoutine(FJob& J);
+ // LOOP-SIMPLE-20261124: the scripted journey tests (FS47FreeformTest and its kin) were written for the old ladder: they run with
+ // s47.loop.DeckDecides and s47.loop.AutoFile at 0 unless -S47LoopSimple is given. The card bot (S47DevFreeform) and the self test run the new.
+ static void JourneyLadder();
+ bool bHushChanged=false; // LOOP-SIMPLE-20261124: Changed keeps its line to itself while set (DeckRetain); not saved
  // The receiver's RECORD tab holds the extra-tick take from ANOMALY DETECTED until it is retained there.
  bool RecordTabHoldsAnomaly() const;
  // The receiver tab open and the tab due (-1 none): 0 ACQUIRE, 1 TUNE, 2 ARRAY, 3 RECORD, 4 DATA (read by the native test).
