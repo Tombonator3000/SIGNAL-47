@@ -205,6 +205,12 @@ private:
  // A town spot measured in the world now: its table point by the old rules; with Fit, fitted round it as S47TownPeek::FitOn says. The
  // candidate is hidden from the eyes in the pose it starts from (StillHidden). Why: the table point's own reason when it fails.
  bool TownFit(const FS47Cam& Cam,const S47TownPeek::FSpot& S,FCandidate& Out,FString& Why) const;
+ // PEEK-SPOTS-20261124 round 2: what the player's eyes see, by the Glimpses/SC03 policy (FS47HighwayUfo::ClearSight): a hidden mesh, a
+ // "proxy" node (an interaction box in a doorway), clear glass, what is out of the area and the peek's own body do not stop the line;
+ // anything drawn does. Used for a window stepped into from beside it (Fit) and for a town peek under way with Fit on. By: what stopped it.
+ bool SeenLine(const FVector& Eye,const FVector& At,FString* By=nullptr) const;
+ // The peek under way: SeenLine for a town peek with Fit, else the walker's sight (Sight.ClearSight), as before.
+ bool PeekSight(const FVector& Eye,const FVector& At) const;
  FString TownFails,TownDevWhy;        // this search's refusals, spot by spot (the log, F10); why F10's last wait gave up
  bool bTownInside=false;              // the peek under way is at a window spot (the player inside): the notebook says window
  bool bTownPeek=false;                // the peek under way is a town one

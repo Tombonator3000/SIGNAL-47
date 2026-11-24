@@ -27,6 +27,7 @@
 #include "S47Thoughts.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "Materials/MaterialInterface.h"
 #include "S47World.h"
 #include "S47WorldLife.h"
 #include "Components/PoseableMeshComponent.h"
@@ -419,7 +420,7 @@ void FS47IndoorDread::StepPeek(double Dt)
  const bool bInView=N.Z<1&&FMath::Abs(N.X)<.96&&FMath::Abs(N.Y)<.96;
  const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(In.Cam.Forward,(Eye-In.Cam.Pos).GetSafeNormal()),-1.,1.)));
  const double Dist=FVector::Dist(In.Cam.Pos,Eye);
- const bool bClear=Sight.ClearSight(In.Cam.Pos,Eye);
+ const bool bClear=PeekSight(In.Cam.Pos,Eye); // (PEEK-SPOTS-20261124: a town peek with Fit, as the eyes see)
  if(Stage==EStage::Leaving)
  {
   // Caught still in plain sight after it ducked: off it goes, along the ground, until something is in the way.
@@ -445,7 +446,7 @@ void FS47IndoorDread::StepPeek(double Dt)
  {
   // Down, or back round: gone if that hides it from where the player is now. Otherwise it has been watched doing it.
   const FVector Start=BasePos+Cover+FVector(0,bWindow?LowHead:HighHead,0);
-  if(!bInView||!Sight.ClearSight(In.Cam.Pos,Start)){EndPeek();return;}
+  if(!bInView||!PeekSight(In.Cam.Pos,Start)){EndPeek();return;}
   if(T-Withdraw>=DuckSeconds+1.5){Stage=EStage::Leaving;LeftAt=T;BasePos+=Cover;Cover=FVector::ZeroVector;}
  }
 }
@@ -606,9 +607,14 @@ bool FS47IndoorDread::TryWindowSide(const FS47Cam& Cam,const FVector& At,TConstA
  const auto Ground=GroundUnder(At.X,At.Z,Cam.Pos.Y+.6,Floor-3);
  if(!Ground.IsSet()||Ground.GetValue()>Floor+.35||Ground.GetValue()<Floor-1.6){Say(TEXT("beside it: no ground near the floor's height"));return false;}
  const FVector Feet(At.X,Ground.GetValue(),At.Z);
- // In the window (or the open door): its head and its face seen through it.
- if(!Sight.ClearSight(Cam.Pos,Feet+FVector(0,HighHead,0))||!Sight.ClearSight(Cam.Pos,Feet+FVector(0,HighHead-.25,0)))
- {Say(TEXT("beside it: its head would not be seen in the window (the sill, the frame or glass that stops sight)"));return false;}
+ // In the window (or the open door): its head and its face seen through it, as the eyes see (SeenLine: an interaction box in a doorway
+ // is not a wall). What stopped it is kept for the log.
+ FString By;
+ if(!SeenLine(Cam.Pos,Feet+FVector(0,HighHead,0),&By)||!SeenLine(Cam.Pos,Feet+FVector(0,HighHead-.25,0),&By))
+ {
+  static FString Said;Said=FString::Printf(TEXT("beside it: its head would not be seen in the window (stopped by %s)"),*By);
+  Say(*Said);return false;
+ }
  Say(TEXT("beside it: no wall to stand behind"));
  for(const FVector& Dir:Sides)for(const double Step:{1.,1.4,1.9})
  {
@@ -617,13 +623,48 @@ bool FS47IndoorDread::TryWindowSide(const FS47Cam& Cam,const FVector& At,TConstA
   if(!Behind.IsSet()||FMath::Abs(Behind.GetValue()-Feet.Y)>.3){Say(TEXT("beside it: the ground along the wall is not level with it"));continue;}
   const FVector Hid(To.X,Behind.GetValue(),To.Z);
   // All of it behind the wall beside the opening from the eyes now: the head, the crouched head and the middle.
-  if(Sight.ClearSight(Cam.Pos,Hid+FVector(0,HighHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,LowHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,.5,0)))
+  // (by both measures: what the eyes see, and the walker's; seen by either is seen)
+  if(SeenLine(Cam.Pos,Hid+FVector(0,HighHead,0))||SeenLine(Cam.Pos,Hid+FVector(0,LowHead,0))||SeenLine(Cam.Pos,Hid+FVector(0,.5,0))
+   ||Sight.ClearSight(Cam.Pos,Hid+FVector(0,HighHead,0))||Sight.ClearSight(Cam.Pos,Hid+FVector(0,.5,0)))
   {Say(TEXT("beside it: the place beside the window is seen too"));continue;}
   if(!Sight.ClearSight(Feet+FVector(0,.7,0),Hid+FVector(0,.7,0))){Say(TEXT("beside it: the step along the wall is blocked"));continue;}
   Out.bFound=true;Out.bIsWindow=false;Out.Feet=Feet;Out.Cover=Hid-Feet;
   return true;
  }
  return false;
+}
+
+bool FS47IndoorDread::SeenLine(const FVector& Eye,const FVector& At,FString* By) const
+{
+ if(By)By->Empty();
+ if(!M||!M->Web||!M->Web->GetWorld()){if(By)*By=TEXT("no world");return false;}
+ AS47Web* Web=M->Web.Get();
+ FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PeekSeen),true);
+ if(M->Player)Q.AddIgnoredActor(M->Player);
+ for(int32 I=0;I<24;++I)
+ {
+  FHitResult Hit;
+  if(!Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(Eye),S47Three::ToUE(At),ECC_Visibility,Q))return true;
+  const UPrimitiveComponent* C=Hit.GetComponent();
+  if(!C){if(By)*By=TEXT("something without a component");return false;}
+  bool bSolid=C->IsVisible()&&!C->bHiddenInGame&&!Web->OutOfArea(C)&&!(Root.IsValid()&&C->IsAttachedTo(Root.Get()));
+  const auto* Node=Web->Node(Web->NodeOf(C));
+  if(Node&&Node->Name.StartsWith(TEXT("proxy")))bSolid=false;
+  if(const UMaterialInterface* Mat=C->GetMaterial(FMath::Max<int32>(0,Hit.ElementIndex)))
+  {
+   float Opacity=1;Mat->GetScalarParameterValue(TEXT("Opacity"),Opacity);
+   if(Mat->GetBlendMode()==BLEND_Additive||(Mat->GetBlendMode()==BLEND_Translucent&&Opacity<.5f))bSolid=false;
+  }
+  if(bSolid){if(By)*By=Node&&!Node->Name.IsEmpty()?Node->Name:C->GetName();return false;}
+  Q.AddIgnoredComponent(C);
+ }
+ if(By)*By=TEXT("too many things in the line");
+ return false;
+}
+
+bool FS47IndoorDread::PeekSight(const FVector& Eye,const FVector& At) const
+{
+ return bTownPeek&&S47TownPeek::FitOn()?SeenLine(Eye,At):Sight.ClearSight(Eye,At);
 }
 
 bool FS47IndoorDread::TownFit(const FS47Cam& Cam,const S47TownPeek::FSpot& S,FCandidate& Out,FString& Why) const
