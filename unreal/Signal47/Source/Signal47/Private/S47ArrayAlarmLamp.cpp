@@ -22,7 +22,7 @@ namespace S47AlarmLampLocal
 {
  TAutoConsoleVariable<int32> CvLamp(TEXT("s47.look.ArrayAlarmLamp"),1,TEXT("ALARM-LAMP-20261124: 1 (default) the array alarm is a red panel pilot lamp on a bracket screwed to the right side of the ARRAY PC's monitor, with a small red light on the keyboard; 0 the red box over the PC and its room-wide red light as before. The alarm itself (when it rings, the blink, the tone, acknowledging it) is the same in both."));
  TAutoConsoleVariable<int32> CvTest(TEXT("s47.look.ArrayAlarmLampTest"),0,TEXT("ALARM-LAMP-20261124, for a look: 0 (default) the alarm decides; 1 the lamp (or, with s47.look.ArrayAlarmLamp 0, the red box) blinks as in a live alarm; 2 lit steadily. The look only: no tone, no alarm."));
- TAutoConsoleVariable<float> CvLight(TEXT("s47.look.ArrayAlarmLampLight"),420.f,TEXT("ALARM-LAMP-20261124: the pilot lamp's red point light at full glow, lumens (reach 2.5 m, no shadows). 0: no light."));
+ TAutoConsoleVariable<float> CvLight(TEXT("s47.look.ArrayAlarmLampLight"),45.f,TEXT("ALARM-LAMP-20261124: the pilot lamp's red point light at full glow, lumens (reach 2.5 m, no shadows). 0: no light."));
 
  // The monitor as it stands: the terminal's box, its screen's rectangle, the bought terminal's instances (null: the plain monitor
  // of boxes) and the PC's own shown meshes. Three.js terms.
@@ -255,7 +255,7 @@ bool FS47FreeformWorld::MakeAlarmLamp()
  for(const double Y:{Yc-.050,Yc+.025})for(const double Z:{Zp-.045,Zp-.005})
  {double X=0;if(SideAt(W,Mon,Y,Z,X)){Out=FMath::Max(Out,X);In=FMath::Min(In,X);++Hits;}}
  const bool bTraced=Hits>=2;
- const double SideX=bTraced?Out:Mon.Body.Max.X;
+ const double SideX=bTraced?Out+.006:Mon.Body.Max.X; // 24 Nov, from the pictures' run: the housing bulges 5 mm at the plate's middle, so the plate sat inside it
  const FLayout L=Layout(Mon.Body,Mon.Screen,SideX,[&](double Y,double Z,double& X){return bTraced&&SideAt(W,Mon,Y,Z,X);});
  if(!L.bValid)return false;
  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -351,7 +351,7 @@ bool FS47FreeformWorld::StepAlarmLamp(double Dt,bool bLit)
  const double Tau=bLit?.035:.09;
  AlarmLamp.Level=FMath::Clamp(AlarmLamp.Level+((bLit?1.:0.)-AlarmLamp.Level)*(1.-FMath::Exp(-FMath::Max(Dt,0.)/Tau)),0.,1.);
  const float Glow=float(AlarmLamp.Level*AlarmLamp.Level);
- if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff2010)*FMath::Lerp(.04f,10.f,Glow));
+ if(UMaterialInstanceDynamic* Mid=AlarmLamp.LensMat.Get())Mid->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff2010)*FMath::Lerp(.04f,2.4f,Glow));
  if(UPointLightComponent* L=AlarmLamp.Light.Get())
  {
   const bool bGlow=Glow>.01f&&S47AlarmLamp::Lumens()>0&&M->Web->Area()==TEXT("saro");
