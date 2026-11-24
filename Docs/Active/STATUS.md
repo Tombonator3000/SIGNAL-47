@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 06:18 (d198), versjon 0.9.198
+
+- **Roswell-vesenene titter frem i byen, rettet (`s47.roswell.TownPeekFit`, 0 = punktene fra d197):** punktene stemte ikke med byggene.
+  - Ved Feed & Seed var karmen for lav, og ved bensinstasjonen sto telefonkiosken i veien.
+  - Ved motellet sto en bil i siktlinjen, og i kirken stoppet glasset sikten.
+  - Vesenet kan nå flytte seg langs veggen og titte frem fra kirkedøra og døra inn til bensinstasjonen.
+  - Usynlige kollisjonsbokser i døråpninger stopper ikke lenger sikten. Alt som tegnes, gjør det fortsatt.
+  - F10 sier nå hvorfor et punkt ble avvist. Alle 8 F10-stedene besto.
+- **Prøveboten i 30-natters-beviset:** den sto fast fra natt 2 i 0.9.197. Den trykket opptak midt i den store nattas opptak og hentet aldri peilingslappen som kom ut. Boten henter nå slappen og trykker på nytt. En spiller ledes til slappen av oppgavelinja, så spillet selv var ikke låst. Det er lest i koden, ikke spilt.
+- Prøver: forprøve med selvtest OK og F10 «Roswell aliens» 8/8 PASS. Full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 24. november kl. 04:00 (d197), versjon 0.9.197
 
 - **Løkka, hullene fra kritikerrunden (LOOP-GAPS-20261124):**
