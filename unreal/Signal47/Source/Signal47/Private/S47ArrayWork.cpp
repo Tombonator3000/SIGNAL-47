@@ -64,7 +64,7 @@ namespace S47ArrayWorkLocal
  int32 ArwHandKind(const FString& Part){return Part==TEXT("drive_motor")?0:Part==TEXT("fuse")?1:Part==TEXT("splice_kit")||Part.IsEmpty()?3:2;}
  const TCHAR* const ArwHandWords[4][4]={
   {TEXT("undo the four mounting bolts"),TEXT("lift the seized motor out"),TEXT("seat the new motor on its shaft key"),TEXT("bolt it down and reconnect the drive")},
-  {TEXT("test the holders and mark the dead ones"),TEXT("pull the blown fuses"),TEXT("push the new fuses home"),TEXT("close the breaker and watch the pilot")},
+  {TEXT("test the holders and mark the dead ones"),TEXT("pull the blown fuses"),TEXT("push the new fuses home"),TEXT("test the new row and close up")},
   {TEXT("throw the breaker off"),TEXT("unclip and pull the burnt relay"),TEXT("seat the new relay on its key"),TEXT("breaker back on and hear it clack")},
   {TEXT("strip the cut feed ends"),TEXT("twist each pair by colour"),TEXT("crimp and tape the joints"),TEXT("power the feed back on")}};
  const TCHAR* const ArwHandSounds[4][4]={
@@ -72,6 +72,13 @@ namespace S47ArrayWorkLocal
   {TEXT("tester"),TEXT("pull"),TEXT("push"),TEXT("breaker")},
   {TEXT("breaker"),TEXT("pull"),TEXT("push"),TEXT("clack")},
   {TEXT("twist"),TEXT("twist"),TEXT("crimp"),TEXT("breaker")}};
+}
+int32 S47ArrayWork::HandIndex(int32 Index,int32 Steps){return ArwHandIndex(Index,Steps);}
+double S47ArrayWork::HandGateRuns(const TArray<double>& Times,int32 StepsEach,int32 Pressed)
+{
+ const int32 N=FMath::Max(1,StepsEach);const int32 P=FMath::Max(0,Pressed);double Sum=0;
+ for(int32 G=0;G<Times.Num();++G){const double T=FMath::Max(0.,Times[G]);if(P>=(G+1)*N)Sum+=T;else{Sum+=T*double(P-G*N)/double(N);break;}}
+ return Sum;
 }
 FString S47ArrayWork::HandStep(const FString& Part,int32 Index,int32 Steps){return ArwHandWords[ArwHandKind(Part)][ArwHandIndex(Index,Steps)];}
 const TCHAR* S47ArrayWork::PressSound(const FString& Part,int32 Index,int32 Steps){return ArwHandSounds[ArwHandKind(Part)][ArwHandIndex(Index,Steps)];}
@@ -386,6 +393,8 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
   // the short hand job: the presses, what each is, the time between them
   IConsoleVariable* Sv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.RepairSteps"));
   C(Sv&&RepairSteps()==FMath::Clamp(Sv->GetInt(),1,12)&&RepairSteps()>=1&&RepairSteps()<=12,FString::Printf(TEXT("QUICK-REPAIR: s47.loop.RepairSteps exists (4 by default, 1 to 12, 0 reads 1); now %d"),RepairSteps()));
+  C(FMath::IsNearlyEqual(HandGateRuns({22,7},4,0),0.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,2),11.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,4),22.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,5),23.75)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,8),29.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,99),29.),
+   TEXT("QUICK-REPAIR: over a branch's parts in turn (motor 22 s, relay 7 s, four steps each) the time runs part by part, so the motor is in as its last step's share ends"));
   C(FMath::IsNearlyEqual(HandGate(22,4,1),5.5)&&FMath::IsNearlyEqual(HandGate(22,4,4),22.)&&FMath::IsNearlyEqual(HandGate(22,4,9),22.)&&HandGate(22,4,0)==0&&FMath::IsNearlyEqual(HandGate(22,1,1),22.)&&HandGate(-3,4,2)==0,
    TEXT("QUICK-REPAIR: each press lets its share of the part's swap time run (a quarter of 22 s for each of four); one press lets all of it run"));
   bool bWords=true;

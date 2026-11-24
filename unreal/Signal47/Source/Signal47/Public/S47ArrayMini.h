@@ -43,7 +43,7 @@ namespace S47ArrayMini
  enum class EKey : uint8 { Left, Right, Act, Turn };
  // What an action asks of the world. Sound: Name is one of Make's, at Gain and Rate. Tone: PEAK's tick, Rate the signal 0 to 1.
  // Fail: something went wrong (bLoud: an arc, heard across the field). Judder: the dish jerks the wrong way. Fit: a part went in.
- enum class EEvent : uint8 { Sound, Tone, Fit, Fail, Judder, Done };
+ enum class EEvent : uint8 { Sound, Tone, Fit, Fail, Judder, Done, Step }; // Step: a step of the short job done (QUICK-REPAIR)
  struct FEvent { EEvent Kind=EEvent::Sound; FString Name; float Gain=1.f,Rate=1.f; bool bLoud=false; double Seconds=0; }; // Seconds: what a Fail costs
  struct FHot { FBox2D Box=FBox2D(ForceInit); int32 Id=0; bool bHold=false; };
  struct FSpark { FVector2D At=FVector2D::ZeroVector,Vel=FVector2D::ZeroVector; double Life=0; };
@@ -72,6 +72,21 @@ namespace S47ArrayMini
   void Tick(double Dt);
   // The next right thing, done through Down/Up/Key as a hand would (for the tests). False when there is nothing left to do.
   bool Auto();
+
+  // ---- QUICK-REPAIR-20261124 (Tom, 24 Nov: "combine the mini-game with the simplification"): the short job ----
+  // Steps>0 (s47.loop.RepairSteps): the job is Steps actions on the drawn box, each a real step of the work on this part
+  // (S47ArrayWork::HandStep: the motor's bolts out, the motor lifted out, the new one seated on its key, bolted and reconnected; the
+  // fuses tested, the dead ones pulled, new ones pushed home, the row tested; the relay's breaker off, the burnt one pulled, the new one
+  // seated, breaker on; the cut feed stripped, twisted by colour, crimped, powered). Only the spot the next step is done on answers;
+  // nothing goes wrong and nothing is spent here (the world spends the part as the swap time runs) and the box never finishes by
+  // itself: the world closes it when the work is in. bWorking (the world sets it each frame) holds the hands while the step's share of
+  // the swap time runs, WorkK its progress 0..1. Each step done is an EEvent::Step. BeginShort after Begin: Done steps already done
+  // (a job resumed after Esc or Continue), the box drawn as they left it.
+  void BeginShort(int32 InSteps,int32 Done);
+  int32 Steps=0,StepsDone=0;bool bWorking=false;double WorkK=0;
+  bool ShortAll() const { return Steps>0&&StepsDone>=Steps; }
+  int32 ShortPhase(int32 Step) const; // 0..3: which of the four real steps the Step-th action is
+  TArray<int32> ShortSpots() const;   // the spots the next step is done on
 
   // ---- state, read by the drawing and the tests ----
   EGame Game=EGame::None;
@@ -130,6 +145,9 @@ namespace S47ArrayMini
   void ActMotor(int32 Id);
   void TrimTo(double X);
   void Press(int32 Id); // (Auto) Down and Up at the middle of a spot
+  void ActShort(int32 Id);
+  void ShortState(int32 Real); // the box as that real step leaves it
+  FString ShortPrompt() const;
  };
 
  // ---- the sounds, made (and exported with -S47ExportSounds) ----

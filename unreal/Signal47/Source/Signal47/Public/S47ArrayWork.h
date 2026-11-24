@@ -99,6 +99,10 @@ namespace S47ArrayWork
  SIGNAL47_API int32 RepairSteps();
  SIGNAL47_API double HandGate(double Total,int32 Steps,int32 Pressed);
  SIGNAL47_API FString HandStep(const FString& Part,int32 Index,int32 Steps); // "undo the four mounting bolts", ...
+ SIGNAL47_API int32 HandIndex(int32 Index,int32 Steps); // 0..3: which of the four real steps the Index-th of Steps presses is
+ // The gate over several parts in turn (a branch's motor, then its relay): Times each part's (or run of like parts') swap time, StepsEach
+ // the presses for each; how much of the whole the presses so far let run
+ SIGNAL47_API double HandGateRuns(const TArray<double>& Times,int32 StepsEach,int32 Pressed);
  SIGNAL47_API const TCHAR* PressSound(const FString& Part,int32 Index,int32 Steps); // the tool heard as that press is made
  // ---- ARRAY-SOUND-20261124 (Tom, 24 Nov: "The array lacks sound?"). s47.array.Sound 1 (default): every working pedestal hums low
  // within some metres (the transformer hum already in the project, night/hum0), a dish with NO POWER is dead quiet, a burnt relay

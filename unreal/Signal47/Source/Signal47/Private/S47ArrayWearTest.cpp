@@ -150,9 +150,10 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   }
   if(Sub==1&&bQuickLeg)
   {
-   // QUICK-REPAIR: one E at the junction opens the box and the work goes on by itself while the player stands there
+   // QUICK-REPAIR: one E at the junction opens the drawn box straight on the short job for the parts in the pouch (motor, then relay)
    if(!Use(Junctions[B]))return;
-   if(!Check(A.Job==Br.Id&&!(M->Hud&&M->Hud->ModalWidget().IsValid()),TEXT("QUICK-REPAIR: one E at the far junction starts the job, no panel")))return;
+   const S47ArrayMini::FGame* Mg=W.MiniGame();
+   if(!Check(A.Job==Br.Id&&Mg&&Mg->Steps==S47ArrayWork::RepairSteps()&&Mg->Game==S47ArrayMini::EGame::Motor&&W.MiniRunsClock(),TEXT("QUICK-REPAIR: one E at the far junction opens the box on the drive motor's short job, no menu before it")))return;
    Go(Stage+3,.4);return;
   }
   if(Sub==1){if(!Use(Junctions[B]))return;Go(Stage+1,.4);return;}
@@ -205,8 +206,13 @@ void FS47FreeformTest::StepArrayWear(double Dt)
     if(!Check(Click(TEXT("Peak the branch")),TEXT("ARRAY-MINI: the branch is peaked on the meter after the movement test")))return;
     Hold=.3;return;
    }
-   if(bQuickLeg&&W.HandWaits()){if(!Use(Junctions[B]))return;Hold=.3;return;} // QUICK-REPAIR: E for each step of the short hand job
-   if(bQuickLeg&&!A.Job.IsEmpty()){if(!Check(!(M->Hud&&M->Hud->ModalWidget().IsValid())&&A.Step!=6,TEXT("QUICK-REPAIR: no panel and no peaking during the far branch's job")))return;return;}
+   if(bQuickLeg)
+   {
+    // QUICK-REPAIR: the steps in the box as a hand does them; the box moves on to the relay by itself; no other panel, no peaking
+    if(S47ArrayMini::FGame* Mg=W.MiniGame()){if(!Check(Mg->Steps>0&&A.Step!=6,TEXT("QUICK-REPAIR: only the short job's box during the far branch's job")))return;if(!Mg->bWorking)Mg->Auto();Hold=.1;return;}
+    if(W.HandWaits()){if(!Use(Junctions[B]))return;Hold=.3;return;}
+    if(!A.Job.IsEmpty()){if(!Check(!(M->Hud&&M->Hud->ModalWidget().IsValid())&&A.Step!=6,TEXT("QUICK-REPAIR: no panel and no peaking after the box closes")))return;return;}
+   }
    if(!A.Job.IsEmpty()){if(S47ArrayWork::Steps()&&A.Step==2)Go(Stage+1,.1);return;}
    static const int32 Expect[]={15,19,23,27};
    if(!Check(A.IsRestored(Br.Id)&&F.AvailableDishCount()==Expect[B],FString::Printf(TEXT("%s back in service: %d antennas"),Br.Id,Expect[B])))return;

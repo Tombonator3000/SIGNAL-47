@@ -2,6 +2,7 @@
 #include "S47ArrayWear.h"
 #include "S47Audio.h"
 #include "S47SoundExport.h"
+#include "S47ArrayWork.h"
 #include "HAL/IConsoleManager.h"
 
 // ARRAY-MINI-20261120: see the header.
@@ -191,9 +192,109 @@ FBox2D S47ArrayMini::FGame::BoxOf(int32 Id) const
  }
  return FBox2D(ForceInit);
 }
+// ---- QUICK-REPAIR-20261124: the short job (see the header) ----
+namespace S47ArrayMiniLocal
+{
+ const TCHAR* ArmPartOf(S47ArrayMini::EGame G){using S47ArrayMini::EGame;return G==EGame::Motor?TEXT("drive_motor"):G==EGame::Fuse?TEXT("fuse"):G==EGame::Splice?TEXT("splice_kit"):TEXT("relay");}
+}
+int32 S47ArrayMini::FGame::ShortPhase(int32 Step) const{return S47ArrayWork::HandIndex(FMath::Clamp(Step,0,FMath::Max(1,Steps)-1),FMath::Max(1,Steps));}
+TArray<int32> S47ArrayMini::FGame::ShortSpots() const
+{
+ TArray<int32> Out;if(Steps<=0||ShortAll())return Out;
+ const int32 K=ShortPhase(StepsDone);
+ switch(Game)
+ {
+ case EGame::Motor:if(K==1||K==2)Out.Add(MotorBody);else for(int32 I=0;I<4;++I)Out.Add(I);break;
+ case EGame::Fuse:
+  if(K==0||K==3)Out.Add(FuseTester);
+  else if(K==1){Out.Add(FuseHand);for(int32 I=0;I<6;++I)if(Fuse[I]==1)Out.Add(I);}
+  else{Out.Add(FuseNew);for(int32 I=0;I<6;++I)if(Fuse[I]==2)Out.Add(I);}
+  break;
+ case EGame::Relay:
+  if(K==0||K==3)Out.Add(RelayBreaker);
+  else{if(K==2)Out.Add(RelayTray);for(int32 I=1;I<=Units;++I)Out.Add(I);}
+  break;
+ case EGame::Splice:
+  if(K==0)for(int32 I=0;I<4;++I)Out.Add(I);
+  else if(K==1)for(int32 I=4;I<8;++I)Out.Add(I);
+  else if(K==2)for(int32 I=0;I<4;++I)Out.Add(SpliceJoint+I);
+  else Out.Add(SplicePower);
+  break;
+ default:break;
+ }
+ Out.RemoveAll([this](int32 Id){return !BoxOf(Id).bIsValid;});
+ return Out;
+}
+void S47ArrayMini::FGame::ShortState(int32 Real)
+{
+ switch(Game)
+ {
+ case EGame::Motor:
+  if(Real==0){Phase=0;for(int32 I=0;I<4;++I)Bolt[I]=true;BoltCount=4;}
+  else if(Real==1){Phase=2;for(int32 I=0;I<4;++I){Bolt[I]=false;BoltOrder[I]=-1;}BoltCount=0;Shaft=0;}
+  else if(Real==2){Phase=3;for(int32 I=0;I<4;++I)Bolt[I]=false;BoltCount=0;}
+  else{Phase=3;for(int32 I=0;I<4;++I)Bolt[I]=true;BoltCount=4;}
+  break;
+ case EGame::Fuse:
+  if(Real==0){for(int32 I=0;I<6;++I)Known[I]=Fuse[I]==1?2:1;Tool=1;LampAt=-1;}
+  else if(Real==1){for(int32 I=0;I<6;++I)if(Fuse[I]==1){Fuse[I]=2;Known[I]=0;}Tool=0;}
+  else if(Real==2){for(int32 I=0;I<6;++I)if(Fuse[I]==2||Fuse[I]==1){Fuse[I]=3;Known[I]=1;}Tool=2;}
+  else{for(int32 I=0;I<6;++I){if(Fuse[I]!=0)Fuse[I]=3;Known[I]=1;}Tool=1;LampAt=0;Lamp=1.3;bLampLit=true;}
+  break;
+ case EGame::Relay:
+  if(Real==0)bBreaker=false;
+  else if(Real==1){for(int32 I=0;I<Units;++I)if(Sock[I]<2)Sock[I]=2;}
+  else if(Real==2){for(int32 I=0;I<Units;++I)Sock[I]=4;bHand=false;}
+  else{bBreaker=true;for(int32 I=0;I<Units;++I)Sock[I]=3;}
+  break;
+ case EGame::Splice:
+  if(Real==0)PickL=-1;
+  else if(Real==1){for(int32 L=0;L<4;++L)for(int32 R=0;R<4;++R)if(WireR[R]==WireL[L])Join[L]=R;}
+  else if(Real==2){for(int32 L=0;L<4;++L)if(Join[L]<0)for(int32 R=0;R<4;++R)if(WireR[R]==WireL[L])Join[L]=R;for(int32 L=0;L<4;++L)Crimp[L]=true;}
+  break;
+ default:break;
+ }
+}
+FString S47ArrayMini::FGame::ShortPrompt() const
+{
+ if(Steps<=0)return FString();
+ const int32 K=ShortPhase(StepsDone);
+ FString What=S47ArrayWork::HandStep(ArmPartOf(Game),StepsDone,Steps);if(!What.IsEmpty())What[0]=FChar::ToUpper(What[0]);
+ static const TCHAR* const Where[4][4]={
+  {TEXT("Click a bolt."),TEXT("Click the motor."),TEXT("Click the motor."),TEXT("Click a bolt.")},
+  {TEXT("Click the tester."),TEXT("Click a dead fuse."),TEXT("Click the new fuses."),TEXT("Click the tester.")},
+  {TEXT("Click the breaker."),TEXT("Click the relay."),TEXT("Click the relay."),TEXT("Click the breaker.")},
+  {TEXT("Click a wire end on the left."),TEXT("Click the ends on the right."),TEXT("Click a joint."),TEXT("Click the power switch.")}};
+ const int32 G=Game==EGame::Motor?0:Game==EGame::Fuse?1:Game==EGame::Relay?2:3;
+ return Steps>1?FString::Printf(TEXT("Step %d of %d: %s. %s"),StepsDone+1,Steps,*What,Where[G][K]):FString::Printf(TEXT("%s. %s"),*What,Where[G][K]);
+}
+void S47ArrayMini::FGame::BeginShort(int32 InSteps,int32 Done)
+{
+ Steps=FMath::Clamp(InSteps,1,12);StepsDone=FMath::Clamp(Done,0,Steps);bWorking=false;WorkK=0;Lock=0;
+ // the box as the steps already done left it (and, ahead of the next step, the real steps it passes over)
+ const int32 Upto=ShortAll()?3:ShortPhase(StepsDone)-1;
+ for(int32 K=0;K<=Upto;++K)ShortState(K);
+ Say(ShortAll()?FString(TEXT("Done. The box closes up.")):ShortPrompt());
+}
+void S47ArrayMini::FGame::ActShort(int32 Id)
+{
+ if(bWorking||ShortAll()||Lock>0)return; // the hands are still at the last step
+ if(!ShortSpots().Contains(Id)){Say(ShortPrompt());return;}
+ const int32 K=ShortPhase(StepsDone);
+ Sound(S47ArrayWork::PressSound(ArmPartOf(Game),StepsDone,Steps),.9f,float(.96+.08*Rand()));
+ ++StepsDone;
+ // this step's real work, and any real steps the next press passes over
+ const int32 Next=ShortAll()?4:ShortPhase(StepsDone);
+ for(int32 J=K;J<Next;++J)ShortState(J);
+ if(Game==EGame::Relay&&K==3)Sound(TEXT("clack"),1.f);
+ FEvent E;E.Kind=EEvent::Step;Events.Add(E);
+ bWorking=true;WorkK=0; // (the world holds it there until the step's share of the swap time has run)
+}
+
 TArray<S47ArrayMini::FHot> S47ArrayMini::FGame::Hots() const
 {
  TArray<FHot> Out;const auto Add=[&](int32 Id,bool bHold=false){const FBox2D B=BoxOf(Id);if(B.bIsValid)Out.Add({B,Id,bHold});};
+ if(Steps>0){for(const int32 Id:ShortSpots())Add(Id);return Out;} // QUICK-REPAIR: only where the next step is done
  switch(Game)
  {
  case EGame::Fuse:for(int32 I=0;I<6;++I)Add(I);Add(FuseTester);Add(FuseHand);Add(FuseNew);break;
@@ -371,6 +472,7 @@ void S47ArrayMini::FGame::ActMotor(int32 Id)
 }
 void S47ArrayMini::FGame::Act(int32 Id)
 {
+ if(Steps>0){ActShort(Id);return;}
  switch(Game)
  {
  case EGame::Fuse:ActFuse(Id);break;
@@ -428,6 +530,13 @@ void S47ArrayMini::FGame::Tick(double Dt)
  Age+=D;Lock=FMath::Max(0.,Lock-D);Flash=FMath::Max(0.,Flash-D*1.6);Shake=FMath::Max(0.,Shake-D);Lamp=FMath::Max(0.,Lamp-D);Judder=FMath::Max(0.,Judder-D);Bind=FMath::Max(0.,Bind-D*.7);
  for(int32 I=Sparks.Num()-1;I>=0;--I){FSpark& S=Sparks[I];S.Life-=D;S.Vel.Y+=620.*D;S.At+=S.Vel*D;if(S.Life<=0)Sparks.RemoveAtSwap(I);}
  if(bDone){DoneFor+=D;return;}
+ if(Steps>0)
+ {
+  // QUICK-REPAIR: what the hands are doing, and how far, or the next step
+  if(bWorking){FString What=S47ArrayWork::HandStep(ArmPartOf(Game),FMath::Max(0,StepsDone-1),Steps);if(!What.IsEmpty())What[0]=FChar::ToUpper(What[0]);Say(FString::Printf(TEXT("%s... %d%%"),*What,FMath::Clamp(FMath::FloorToInt32(100*WorkK),0,99)));}
+  else Say(ShortAll()?FString(TEXT("Done. The box closes up.")):ShortPrompt(),ShortAll()?1:0);
+  return;
+ }
  if(Game==EGame::Motor&&Phase==2&&Held==MotorCrank&&Lock<=0)
  {
   const double Was=Shaft;Shaft=FMath::Fmod(Shaft+CrankRate*D,360.);
@@ -447,6 +556,7 @@ void S47ArrayMini::FGame::Tick(double Dt)
 void S47ArrayMini::FGame::Press(int32 Id){const FBox2D B=BoxOf(Id);if(B.bIsValid){Down(B.GetCenter());Up();}}
 bool S47ArrayMini::FGame::Auto()
 {
+ if(Steps>0){if(bWorking||ShortAll()||Lock>0)return !ShortAll();const TArray<int32> S=ShortSpots();if(S.IsEmpty())return false;Press(S[0]);return true;} // QUICK-REPAIR
  if(bDone||Game==EGame::None||bNoPart)return false;
  if(Lock>0)return true;
  switch(Game)
@@ -720,6 +830,33 @@ bool S47ArrayMini::SelfTest(TArray<FString>& Lines)
    const double Rms=S.Num()?FMath::Sqrt(Sum/S.Num()):0;bAll&=S.Num()>2400&&S.Num()<48000&&Top<=.86&&Rms>.01;Said+=FString::Printf(TEXT(" %s %.2f"),Name,S.Num()/48000.);
   }
   C(bAll&&Make(TEXT("nothing"),48000).IsEmpty()&&SoundNames().Num()==15,TEXT("the fifteen hand sounds are made (seconds):")+Said);
+ }
+{
+  // QUICK-REPAIR-20261124: the short job on the drawn box: each part in s47.loop.RepairSteps actions (4: the four real steps), only the
+  // next step's spot answers, a step waits while its share of the time runs, nothing is spent here, nothing goes wrong, and the box
+  // ends as the full job leaves it; resumed half way it is drawn as it was left
+  bool bAll=true;FString Said;
+  for(const EGame Gm:{EGame::Motor,EGame::Fuse,EGame::Relay,EGame::Splice})for(const int32 N:{1,2,4,8})
+  {
+   bool bTook=false;FGame G;G.TakePart=[&bTook]{bTook=true;return true;};G.Begin(Gm,Gm==EGame::Fuse||Gm==EGame::Relay?2:1,77);G.BeginShort(N,0);
+   int32 Presses=0,Held=0;
+   for(int32 T=0;T<400&&!G.ShortAll();++T)
+   {
+    const int32 Was=G.StepsDone;
+    if(G.bWorking){++Held;if(G.ShortSpots().Num()){G.Down(G.BoxOf(G.ShortSpots()[0]).GetCenter());G.Up();}bAll&=G.StepsDone==Was;G.bWorking=false;G.Tick(.1);continue;} // (a press while the hands are busy does nothing)
+    G.Auto();G.Tick(.1);if(G.StepsDone==Was+1)++Presses;
+   }
+   bool bEnd=G.ShortAll()&&!G.Done()&&!bTook&&G.Fails==0&&Count(G,EEvent::Step)==N&&Count(G,EEvent::Fit)==0&&Presses==N&&Held>=N-1;
+   if(Gm==EGame::Motor)bEnd&=G.Phase==3&&G.Bolt[0]&&G.Bolt[3];
+   if(Gm==EGame::Fuse){for(int32 I=0;I<6;++I)bEnd&=G.Fuse[I]==0||G.Fuse[I]==3;}
+   if(Gm==EGame::Relay)bEnd&=G.bBreaker&&G.Sock[0]==3&&G.Sock[1]==3;
+   if(Gm==EGame::Splice){for(int32 I=0;I<4;++I)bEnd&=G.Crimp[I]&&G.Join[I]>=0&&G.WireR[G.Join[I]]==G.WireL[I];}
+   bAll&=bEnd;if(!bEnd)Said+=FString::Printf(TEXT(" %s/%d"),Title(Gm),N);
+  }
+  FGame R;R.Begin(EGame::Motor,1,5);R.BeginShort(4,2);
+  const bool bResume=R.Phase==2&&!R.Bolt[0]&&R.ShortSpots()==TArray<int32>{MotorBody}&&R.Line.Contains(TEXT("Step 3 of 4"));
+  FGame F;F.Begin(EGame::Fuse,2,9);F.BeginShort(4,0);const TArray<FHot> Only=F.Hots();
+  C(bAll&&bResume&&Only.Num()==1&&Only[0].Id==FuseTester,TEXT("QUICK-REPAIR: the short job on the drawn box: motor, fuses, relay and splice in 1, 2, 4 and 8 steps, one spot at a time, held while the time runs, nothing spent or failed, the box left as the full job leaves it; resumed at step 3 it is drawn half done")+Said);
  }
  return Good;
 }

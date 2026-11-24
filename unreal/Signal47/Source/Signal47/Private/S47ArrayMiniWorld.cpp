@@ -12,6 +12,7 @@
 #include "SS47Widgets.h"
 #include "S47Noise.h"
 #include "S47Web.h"
+#include "S47Story.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Layout/SBox.h"
 #include "Rendering/DrawElements.h"
@@ -831,7 +832,7 @@ FVector FS47FreeformWorld::MiniAt() const
  if(MiniFor==1||MiniFor==2){if(const auto* B=FS47ArrayWear::Branch(MiniBranch))return CabinetPoint(B->Junction);return FVector::ZeroVector;}
  return CabinetPoint(ServiceTarget);
 }
-bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,const FString& Title,const FString& Part,const FString& BranchId,bool bPart,bool bLoose)
+bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,const FString& Title,const FString& Part,const FString& BranchId,bool bPart,bool bLoose,bool bShort)
 {
  if(!Ready()||!M->UI||!M->Hud||Game==S47ArrayMini::EGame::None)return false;
  const TSharedRef<S47ArrayMini::FGame> G=MakeShared<S47ArrayMini::FGame>();
@@ -860,12 +861,16 @@ bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,
   const TSharedRef<SOverlay> Over=SNew(SOverlay)
    +SOverlay::Slot()[Drawn]
    +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(12.f,0.f,12.f,6.f)
-   [SNew(SBox).WidthOverride(1180.f).Visibility(EVisibility::HitTestInvisible)[S47Kit::Col({Said,S47Kit::Small(S47ArrayMini::Keys(Game))})]];
+   [SNew(SBox).WidthOverride(1180.f).Visibility(EVisibility::HitTestInvisible)[S47Kit::Col({Said,S47Kit::Small(bShort?TEXT("Mouse: the step on the part. Left/Right and Space: the same by keys. Esc: step back; the job stays as it is."):S47ArrayMini::Keys(Game))})]];
   Root=Over;
+  // QUICK-REPAIR-20261124: the short job's photograph is a framed box low in the view, not the whole screen: the field round it stays
+  // live (the night goes on: MiniRunsClock), its edges and what moves in them still in sight
+  if(bShort)Root=SNew(SOverlay)+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f,0.f,0.f,40.f)[SNew(SBox).WidthOverride(1060.f).HeightOverride(640.f)[Over]];
  }
  else Root=S47Kit::Shell(M->UI,Title,S47Kit::Col({Said,Drawn,S47Kit::Small(S47ArrayMini::Keys(Game))}),S47ArrayMini::CanvasW+48);
  const S47Kit::FW Shown=Root.ToSharedRef();
  M->UI->Open(Shown);
+ if(bShort&&M->Story)M->Story->SetPaused(false); // QUICK-REPAIR-20261124: the panel holds nothing (AS47HUD::SetModal pauses the story's own clock)
  Mini=G;MiniFor=For;MiniBranch=BranchId;MiniPart=Part;MiniPanel=Shown;MiniCanvas=Drawn;bMiniEnding=false;
  const TCHAR* const LookName=Drawn->PhotoLook()?TEXT("photo look"):TEXT("drawn box");
  UE_LOG(LogTemp,Display,TEXT("S47: array mini: %s opened (%d), %d to fit, at %s, %s"),S47ArrayMini::Title(Game),For,G->Units,BranchId.IsEmpty()?*ServiceTarget:*BranchId,LookName);
@@ -930,6 +935,12 @@ void FS47FreeformWorld::MiniEvent(const S47ArrayMini::FEvent& E)
    if(!At.IsNearlyZero()){ShortAt(At,false);S47Noise::Make(At+FVector(0,.6,0),2.,TEXT("an arc at an array junction"),true);}
    UE_LOG(LogTemp,Display,TEXT("S47: array mini: an arc (%s)"),Mini.IsValid()?S47ArrayMini::Title(Mini->Game):TEXT("-"));
   }
+  break;
+ case EE::Step:
+  // QUICK-REPAIR-20261124: a step of the short job done in the box: its share of the swap time may run now
+  if(MiniFor==3&&bQuickWork)QuickPressed=FMath::Min(QuickPressed+1,QuickSteps);
+  else if(MiniFor==1&&HandTotal>0)HandPressed=FMath::Min(HandPressed+1,HandSteps*FMath::Max(1,HandRunTimes().Num()));
+  if(M->Freeform)M->RequestAutosave();
   break;
  case EE::Judder:
   // the wrong pair drives the junction's dish the wrong way for a moment (StepJudder shakes it and puts it back)

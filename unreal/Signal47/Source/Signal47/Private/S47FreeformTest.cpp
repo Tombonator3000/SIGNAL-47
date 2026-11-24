@@ -441,6 +441,7 @@ void FS47FreeformTest::Step(double Dt)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest")))
  {
   if(Age>180){Finish(false,TEXT("bounded four-antenna service timeout"));return;} // (QUICK-REPAIR-20261124: and the one-go repair after them)
+  static double QuickClock0=0;static int32 QuickMost=0; // QUICK-REPAIR-20261124: the night's clock as the box opened, the most steps seen
   static bool bQuickAfter=false; // QUICK-REPAIR-20261124: the four trials walk the stepwise flow (s47.loop.QuickRepair 0); the one-go repair follows if it was on
   if(!F.Field||!M->Player||!M->World)return;auto& W=*F.Field;
   auto Click=[&](const FString& Label)
@@ -550,19 +551,27 @@ void FS47FreeformTest::Step(double Dt)
    const FString Line=F.ServiceFaultLine();
    if(!Check(Line.StartsWith(TEXT("S-05 / NO DRIVE"))&&Line.Contains(TEXT("drive motor"))&&Line.Contains(TEXT("Next: E at its cabinet")),TEXT("QUICK-REPAIR: NOW's line says what, where, the part and the next step: ")+Line))return;
    Approach(TEXT("field:S-05"));W.Use(TEXT("field:S-05"));
-   if(!Check(W.ServiceStage()==4&&W.QuickWorking()&&!(M->Hud&&M->Hud->ModalWidget().IsValid())&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays,TEXT("QUICK-REPAIR: one E opens the hatch and starts the work, no panel, nothing spent yet")))return;
-   Go(9301,.2);return;
+   const S47ArrayMini::FGame* G=W.MiniGame();
+   if(!Check(W.ServiceStage()==4&&W.QuickWorking()&&G&&G->Steps==S47ArrayWork::RepairSteps()&&G->Game==S47ArrayMini::EGame::Motor&&G->StepsDone==0&&W.MiniRunsClock()&&!M->ModalOpen()&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays,
+    TEXT("QUICK-REPAIR: one E opens the hatch and the drawn box straight on the drive motor's short job; the box holds no night; nothing spent yet")))return;
+   QuickClock0=F.Clock();QuickMost=0;Go(9301,.2);return;
   }
   if(Stage==9301)
   {
-   if(!Check(!(M->Hud&&M->Hud->ModalWidget().IsValid()),TEXT("QUICK-REPAIR: no panel opens during the repair")))return;
-   static int32 Presses=1;if(W.ServiceStage()==4&&W.QuickWorking()&&W.HandWaits()){W.Use(TEXT("field:S-05"));++Presses;return;} // the short hand job: E for each step
+   // the steps done in the box as a hand does them (Auto: a press on the step's own spot), the time running between them
+   QuickMost=FMath::Max(QuickMost,W.QuickPressedNow());
+   if(S47ArrayMini::FGame* G=W.MiniGame())
+   {
+    if(!Check(G->Steps>0&&W.MiniRunsClock(),TEXT("QUICK-REPAIR: only the short job's box is up during the repair")))return;
+    if(!G->bWorking)G->Auto();Hold=.1;return;
+   }
+   if(W.ServiceStage()==4&&W.QuickWorking()){if(Age>175)Check(false,TEXT("QUICK-REPAIR: the box closed before the job was done"));return;}
    if(W.ServiceStage()!=9){if(Age>175)Check(false,FString::Printf(TEXT("QUICK-REPAIR: S-05 did not come back (stage %d, working %d)"),W.ServiceStage(),W.QuickWorking()?1:0));return;}
    const int32 I=W.ServiceDishIndex();
    if(!Check(I!=INDEX_NONE&&M->Web->DishRemoteAvailable(I)&&F.AvailableDishCount()==27&&W.ServiceCompletions()==ServiceBefore+1&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays-1&&!W.HasArrayFault()&&F.ServiceFaultLine().IsEmpty(),
     TEXT("QUICK-REPAIR: S-05 reports itself back in service, one drive motor spent, counted once, no terminal visit")))return;
-   if(!Check(Presses==S47ArrayWork::RepairSteps(),FString::Printf(TEXT("QUICK-REPAIR: the hand job took %d presses of E (s47.loop.RepairSteps %d)"),Presses,S47ArrayWork::RepairSteps())))return;
-   Finish(true,TEXT("Initial tutorial and three ordinary arm repairs (stepwise), wrong cabinet guards, fitted-part and power-loss recovery, six disk Continue restores, and the one-go repair at S-05 passed."));return;
+   if(!Check(QuickMost==S47ArrayWork::RepairSteps()&&F.Clock()>QuickClock0+10.&&!(M->Hud&&M->Hud->ModalWidget().IsValid()),FString::Printf(TEXT("QUICK-REPAIR: %d steps in the box (s47.loop.RepairSteps %d), the night's clock ran while it was open (%.0f s), and it closed by itself"),QuickMost,S47ArrayWork::RepairSteps(),F.Clock()-QuickClock0)))return;
+   Finish(true,TEXT("Initial tutorial and three ordinary arm repairs (stepwise), wrong cabinet guards, fitted-part and power-loss recovery, six disk Continue restores, and the short repair in the box at S-05 passed."));return;
   }
   return;
  }

@@ -23,6 +23,7 @@
 #include "S47WebAudio.h"
 #include "S47Web.h"
 #include "S47UI.h"
+#include "S47HUD.h"
 #include "S47Walker.h"
 #include "S47World.h"
 
@@ -35,34 +36,107 @@ namespace S47ArrayQuickLocal
 }
 using namespace S47ArrayQuickLocal;
 
-// ---- the short hand job (s47.loop.RepairSteps): a press of E for each step, the time between ----
+// ---- the short hand job (s47.loop.RepairSteps): its steps done in the drawn box, the swap time running between them ----
+TArray<double> FS47FreeformWorld::HandRunTimes(TArray<FString>* Items) const
+{
+ TArray<double> Times;if(Items)Items->Reset();
+ for(int32 U=0;U<HandUnits.Num();++U)
+ {
+  if(U==0||HandUnits[U]!=HandUnits[U-1]){Times.Add(0);if(Items)Items->Add(HandUnits[U]);}
+  Times.Last()+=S47ArrayWork::SwapSeconds(HandUnits[U]);
+ }
+ return Times;
+}
+double FS47FreeformWorld::HandGateNow() const{return S47ArrayWork::HandGateRuns(HandRunTimes(),HandSteps,HandPressed);}
 bool FS47FreeformWorld::DishWaits() const{return bQuickWork&&QuickPressed<QuickSteps&&QuickDone>=S47ArrayWork::HandGate(QuickTotal,QuickSteps,QuickPressed)-1e-6;}
-bool FS47FreeformWorld::BranchWaits() const{return !Wear.Job.IsEmpty()&&HandTotal>0&&HandPressed<HandSteps&&HandDone>=S47ArrayWork::HandGate(HandTotal,HandSteps,HandPressed)-1e-6;}
+bool FS47FreeformWorld::BranchWaits() const{return !Wear.Job.IsEmpty()&&HandTotal>0&&HandPressed<HandSteps*HandRunTimes().Num()&&HandDone>=HandGateNow()-1e-6;}
 bool FS47FreeformWorld::HandWaits() const{return S47ArrayWork::QuickRepair()&&(DishWaits()||BranchWaits());}
-FString FS47FreeformWorld::BranchPart(const FS47ArrayWear::FBranch& B) const{return AqUnitItem(B,FMath::Min(Wear.Swapped,FMath::Max(0,Wear.NeedUnits(B.Id)-1)));}
+bool FS47FreeformWorld::MiniRunsClock() const
+{
+ return S47ArrayWork::QuickRepair()&&Mini.IsValid()&&Mini->Steps>0&&M&&M->Hud&&MiniPanel.IsValid()&&M->Hud->ModalWidget()==MiniPanel.Pin();
+}
+FString FS47FreeformWorld::BranchPart(const FS47ArrayWear::FBranch& B) const
+{
+ // the part the job's next (or current) step is on: the run the presses so far have reached
+ if(HandTotal>0&&HandUnits.Num())
+ {
+  TArray<FString> Items;HandRunTimes(&Items);
+  const int32 Run=FMath::Clamp((BranchWaits()?HandPressed:FMath::Max(0,HandPressed-1))/FMath::Max(1,HandSteps),0,Items.Num()-1);
+  return Items[Run];
+ }
+ return AqUnitItem(B,FMath::Min(Wear.Swapped,FMath::Max(0,Wear.NeedUnits(B.Id)-1)));
+}
 void FS47FreeformWorld::HandPressSound(const FVector& At,const FString& Part,int32 Index,int32 Steps)
 {
  if(!S47ArrayWork::Sound()||!M||!IsValid(M->Audio)||At.IsNearlyZero())return;
  FS47Sound O;O.At=At+FVector(0,.6,0);O.Gain=.8f;O.Rate=FMath::FRandRange(.96f,1.04f);O.Dest=TEXT("outdoor");
  M->Audio->Sfx(S47ArrayMini::Synth(M->Audio.Get(),S47ArrayWork::PressSound(Part,Index,Steps)),O);
- ToolIn=S47ArrayWork::ToolBeatSeconds; // the knocks of the work go on after it
+ ToolIn=S47ArrayWork::ToolBeatSeconds;
 }
 bool FS47FreeformWorld::HandBegin(const FS47ArrayWear::FBranch& B)
 {
  // one hand job for the parts the pouch has from here on (in their order); the rest, if any, is a second job when they are brought
- TMap<FString,int32> Have;double Total=0;
+ TMap<FString,int32> Have;HandUnits.Reset();
  for(int32 U=Wear.Swapped;U<Wear.NeedUnits(B.Id);++U)
  {
   const FString Part=AqUnitItem(B,U);int32& H=Have.FindOrAdd(Part,-1);if(H<0)H=InventoryCount(Part);
-  if(H<=0)break;--H;Total+=S47ArrayWork::SwapSeconds(Part);
+  if(H<=0)break;--H;HandUnits.Add(Part);
  }
- if(Total<=0)return false;
- HandTotal=Total;HandDone=0;HandSteps=S47ArrayWork::RepairSteps();HandPressed=1;StepSaid.Empty();
- const FString Part=BranchPart(B);
- HandPressSound(CabinetPoint(B.Junction),Part,0,HandSteps);
- if(M&&M->UI)M->UI->Toast(HandSteps>1?FString::Printf(TEXT("%s: step 1 of %d, %s. Stay at the box."),B.Title,HandSteps,*S47ArrayWork::HandStep(Part,0,HandSteps)):FString::Printf(TEXT("%s: %s, about %.0f s. Stay at the box."),B.Title,*S47ArrayWork::HandStep(Part,0,1),Total),4);
- UE_LOG(LogTemp,Display,TEXT("S47: quick repair: %s by hand, %d presses, %.0f s of work"),B.Id,HandSteps,Total);
+ double Total=0;for(const double T:HandRunTimes())Total+=T;
+ if(Total<=0){HandUnits.Reset();HandTotal=0;return false;}
+ HandTotal=Total;HandDone=0;HandSteps=S47ArrayWork::RepairSteps();HandPressed=0;MiniRun=-1;StepSaid.Empty();
+ UE_LOG(LogTemp,Display,TEXT("S47: quick repair: %s by hand, %d units, %d steps each run, %.0f s of work"),B.Id,HandUnits.Num(),HandSteps,Total);
  return true;
+}
+bool FS47FreeformWorld::OpenQuickMini(const FS47ArrayWear::FBranch* B)
+{
+ // the drawn box, on the job the fault and the pouch call for, at the step the job stands at
+ if(!Ready()||!M->UI)return false;
+ if(B)
+ {
+  if(HandTotal<=0||!HandUnits.Num())return false;
+  TArray<FString> Items;const TArray<double> Times=HandRunTimes(&Items);
+  const int32 Run=FMath::Clamp((BranchWaits()||HandPressed==0?HandPressed:HandPressed-1)/FMath::Max(1,HandSteps),0,Items.Num()-1);
+  int32 Units=0;{int32 R=-1;for(int32 U=0;U<HandUnits.Num();++U){if(U==0||HandUnits[U]!=HandUnits[U-1])++R;if(R==Run)++Units;}}
+  const S47ArrayMini::EGame G=S47ArrayMini::GameFor(Items[Run]);if(G==S47ArrayMini::EGame::None)return false;
+  if(!OpenMini(1,G,FMath::Max(1,Units),FString(B->Title)+TEXT(" JUNCTION / ")+S47ArrayMini::Title(G),Items[Run],B->Id,false,false,true))return false;
+  Mini->BeginShort(HandSteps,FMath::Clamp(HandPressed-Run*HandSteps,0,HandSteps));MiniRun=Run;
+  return true;
+ }
+ if(!bQuickWork)return false;
+ const S47ArrayMini::EGame G=S47ArrayMini::GameFor(QuickPart);if(G==S47ArrayMini::EGame::None)return false;
+ if(!OpenMini(3,G,1,ServiceTarget+TEXT(" DRIVE CABINET / ")+S47ArrayMini::Title(G),QuickPart,FString(),false,false,true))return false;
+ Mini->BeginShort(QuickSteps,QuickPressed);MiniRun=0;
+ return true;
+}
+void FS47FreeformWorld::CloseQuickMini()
+{
+ if(!Mini.IsValid()||Mini->Steps<=0)return;
+ const bool bUp=M&&M->Hud&&MiniPanel.IsValid()&&M->Hud->ModalWidget()==MiniPanel.Pin();
+ Mini.Reset();MiniFor=0;MiniRun=-1;
+ if(bUp&&M->UI)M->UI->Close(true);
+}
+void FS47FreeformWorld::SyncQuickMini()
+{
+ // each frame: the box's hands held while a step's share of the time runs, and how far it is; a branch's next run of parts on the box
+ if(!Mini.IsValid()||Mini->Steps<=0)return;
+ if(MiniFor==3)
+ {
+  if(!bQuickWork){CloseQuickMini();return;}
+  const double From=S47ArrayWork::HandGate(QuickTotal,QuickSteps,FMath::Max(0,QuickPressed-1)),To=S47ArrayWork::HandGate(QuickTotal,QuickSteps,QuickPressed);
+  Mini->bWorking=QuickPressed>0&&!DishWaits()&&QuickDone<QuickTotal-1e-6;Mini->WorkK=To>From?(QuickDone-From)/(To-From):1.;
+  return;
+ }
+ if(MiniFor==1)
+ {
+  const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(MiniBranch);
+  if(!B||Wear.Job!=MiniBranch||HandTotal<=0){CloseQuickMini();return;}
+  const double Gate=HandGateNow(),From=S47ArrayWork::HandGateRuns(HandRunTimes(),HandSteps,FMath::Max(0,HandPressed-1));
+  const bool bWaits=BranchWaits()||HandPressed==0;
+  Mini->bWorking=!bWaits&&HandDone<HandTotal-1e-6;Mini->WorkK=Gate>From?(HandDone-From)/(Gate-From):1.;
+  // the steps of this run done and its time run: the next part's job on the same box
+  if(bWaits&&HandPressed>0&&HandPressed%FMath::Max(1,HandSteps)==0&&HandPressed/FMath::Max(1,HandSteps)!=MiniRun)OpenQuickMini(B);
+ }
 }
 
 // ---- the words ----
@@ -72,8 +146,8 @@ FString FS47FreeformWorld::QuickTaskLine() const
  const FString Part=ServicePart(),Title=SupplyTitle(Part);
  if(bQuickWork&&Service==4)
  {
-  if(DishWaits())return FString::Printf(TEXT("%s / Next: E at its cabinet, %s (step %d of %d)."),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps);
-  return S47ArrayWork::QuickWorkLine(ServiceTarget,S47ArrayWork::HandStep(QuickPart,QuickPressed-1,QuickSteps),QuickTotal>0?QuickDone/QuickTotal:0.);
+  if(DishWaits())return FString::Printf(TEXT("%s / In the open cabinet: %s (step %d of %d). E at the cabinet if the box is shut."),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps);
+  return S47ArrayWork::QuickWorkLine(ServiceTarget,S47ArrayWork::HandStep(QuickPart,FMath::Max(0,QuickPressed-1),QuickSteps),QuickTotal>0?QuickDone/QuickTotal:0.);
  }
  if(Service<=4)return S47ArrayWork::QuickFaultLine(ServiceTarget,ServiceKind,bSabotaged&&S47ArrayWork::Sabotage(),Title,InventoryCount(Part));
  if(Service==5||Service==6)return TestPower()?FString::Printf(TEXT("%s / The %s is in. Its test starts by itself."),*ServiceTarget,*Title)
@@ -87,8 +161,8 @@ FString FS47FreeformWorld::QuickLabel() const
  const FString Status=ServiceKind==S47ArrayWork::EFault::None?FString(TEXT("OFF REMOTE")):DishStatus(ServiceTarget);
  if(bQuickWork)
  {
-  if(DishWaits())return FString::Printf(TEXT("%s / %s (step %d of %d)"),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps);
-  return FString::Printf(TEXT("%s / %s, %d%%"),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed-1,QuickSteps),FMath::Clamp(FMath::FloorToInt32(100*(QuickTotal>0?QuickDone/QuickTotal:0.)),0,99));
+  if(DishWaits())return FString::Printf(TEXT("%s / carry on: %s (step %d of %d)"),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps);
+  return FString::Printf(TEXT("%s / %s, %d%%"),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,FMath::Max(0,QuickPressed-1),QuickSteps),FMath::Clamp(FMath::FloorToInt32(100*(QuickTotal>0?QuickDone/QuickTotal:0.)),0,99));
  }
  return InventoryCount(Part)>0?FString::Printf(TEXT("%s / %s / fit the %s"),*ServiceTarget,*Status,*Title):FString::Printf(TEXT("%s / %s / needs a %s, none in your pouch"),*ServiceTarget,*Status,*Title);
 }
@@ -98,7 +172,8 @@ FString FS47FreeformWorld::BranchWorkLine(const FS47ArrayWear::FBranch& B) const
  if(Wear.Job!=B.Id)return FString();
  const int32 Need=Wear.NeedUnits(B.Id);
  const FString Part=BranchPart(B);
- if(BranchWaits())return FString::Printf(TEXT("E: %s (step %d of %d)"),*S47ArrayWork::HandStep(Part,HandPressed,HandSteps),HandPressed+1,HandSteps);
+ const int32 All=HandSteps*FMath::Max(1,HandRunTimes().Num());
+ if(HandTotal>0&&(BranchWaits()||HandPressed==0))return FString::Printf(TEXT("in the box: %s (step %d of %d)"),*S47ArrayWork::HandStep(Part,HandPressed%FMath::Max(1,HandSteps),HandSteps),HandPressed+1,All);
  switch(EStep(Wear.Step))
  {
  case EStep::Opening:return TEXT("opening the box");
@@ -110,7 +185,7 @@ FString FS47FreeformWorld::BranchWorkLine(const FS47ArrayWear::FBranch& B) const
  }
  case EStep::Swapping:
  {
-  if(HandTotal>0)return FString::Printf(TEXT("%s, step %d of %d, %d%%"),*S47ArrayWork::HandStep(Part,HandPressed-1,HandSteps),HandPressed,HandSteps,FMath::Clamp(FMath::FloorToInt32(100*HandDone/HandTotal),0,99));
+  if(HandTotal>0)return FString::Printf(TEXT("%s, step %d of %d, %d%%"),*S47ArrayWork::HandStep(Part,FMath::Max(0,HandPressed-1)%FMath::Max(1,HandSteps),HandSteps),HandPressed,All,FMath::Clamp(FMath::FloorToInt32(100*HandDone/HandTotal),0,99));
   const double K=FMath::Clamp(Wear.JobSeconds/FMath::Max(.1,S47ArrayWork::SwapSeconds(Part)),0.,.99);
   return FString::Printf(TEXT("fitting %s %d of %d, %d%%"),*SupplyTitle(Part),Wear.Swapped+1,Need,FMath::FloorToInt32(100*K));
  }
@@ -123,7 +198,7 @@ FString FS47FreeformWorld::BranchWorkLine(const FS47ArrayWear::FBranch& B) const
 void FS47FreeformWorld::QuickSay(const FString& Line)
 {
  if(Line.IsEmpty()||Line==QuickSaid)return;
- QuickSaid=Line;if(M&&M->UI)M->UI->Toast(ServiceWords(Line),4);
+ QuickSaid=Line;if(M&&M->UI&&!MiniRunsClock())M->UI->Toast(ServiceWords(Line),4); // (with the box up, the box says it)
 }
 void FS47FreeformWorld::ToolKnock(double Dt,const FVector& At,const FString& Part)
 {
@@ -135,24 +210,13 @@ void FS47FreeformWorld::ToolKnock(double Dt,const FVector& At,const FString& Par
  M->Audio->Sfx(S47ArrayMini::Synth(M->Audio.Get(),S47ArrayWork::ToolSound(Part,ToolBeat++)),O);
 }
 
-// ---- a single dish: E at its cabinet starts the hand job, each E after it the next step ----
+// ---- a single dish: E at its cabinet opens the box on its short job ----
 bool FS47FreeformWorld::QuickServiceUse()
 {
  if(!S47ArrayWork::QuickRepair()||!Ready()||!HasArrayFault()||Service>4)return false;
  const FString Part=ServicePart(),Title=SupplyTitle(Part);
  const FVector At=InteractionPoint(TEXT("ff:service"));
- if(bQuickWork)
- {
-  QuickSaid.Empty();
-  if(DishWaits())
-  {
-   const FString Next=S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps);
-   HandPressSound(At,QuickPart,QuickPressed,QuickSteps);++QuickPressed;
-   QuickSay(FString::Printf(TEXT("%s: step %d of %d, %s."),*ServiceTarget,QuickPressed,QuickSteps,*Next));
-  }
-  else QuickSay(QuickTaskLine());
-  return true;
- }
+ if(bQuickWork){QuickSaid.Empty();if(!OpenQuickMini(nullptr))QuickSay(QuickTaskLine());return true;} // the job in hand: the box again, where it stood
  const bool bSab=bSabotaged&&S47ArrayWork::Sabotage();
  const FString Trace=bSab?S47ArrayWork::TraceWords(SabTrace)+TEXT(" "):FString();
  const FString Inside=ServiceKind==S47ArrayWork::EFault::None?FString(TEXT("The command relay has failed. It needs a drive relay.")):S47ArrayWork::Inside(ServiceKind,bSab);
@@ -164,10 +228,10 @@ bool FS47FreeformWorld::QuickServiceUse()
  }
  bQuickWork=true;bQuickAway=false;QuickPart=Part;bQuickTwist=bSab&&ServiceKind==S47ArrayWork::EFault::NoPower&&!bMiniSpliced;
  QuickTotal=S47ArrayWork::QuickSeconds(Part,bQuickTwist);QuickDone=0;ToolBeat=0;QuickSaid.Empty();
- QuickSteps=S47ArrayWork::RepairSteps();QuickPressed=1;HandPressSound(At,Part,0,QuickSteps);
- UE_LOG(LogTemp,Display,TEXT("S47: quick repair: %s, %s in, %.0f s, %d presses%s"),*ServiceTarget,*Part,QuickTotal,QuickSteps,bQuickTwist?TEXT(" (the cut feed first)"):TEXT(""));
- const FString First=QuickSteps>1?FString::Printf(TEXT("Step 1 of %d: %s."),QuickSteps,*S47ArrayWork::HandStep(Part,0,QuickSteps)):FString::Printf(TEXT("Fitting the %s, about %.0f s."),*Title,QuickTotal);
- Change(FString::Printf(TEXT("%s: hatch open. %s%s %s%s Stay at the cabinet."),*ServiceTarget,*Trace,*Inside,bQuickTwist?TEXT("The cut feed is twisted back first. "):TEXT(""),*First));
+ QuickSteps=S47ArrayWork::RepairSteps();QuickPressed=0;
+ UE_LOG(LogTemp,Display,TEXT("S47: quick repair: %s, %s in, %.0f s, %d steps%s"),*ServiceTarget,*Part,QuickTotal,QuickSteps,bQuickTwist?TEXT(" (the cut feed first)"):TEXT(""));
+ Change(FString::Printf(TEXT("%s: hatch open. %s%s %sStay at the cabinet."),*ServiceTarget,*Trace,*Inside,bQuickTwist?TEXT("The cut feed is twisted back first. "):TEXT("")));
+ OpenQuickMini(nullptr);
  return true;
 }
 bool FS47FreeformWorld::StartQuickTest()
@@ -184,17 +248,18 @@ void FS47FreeformWorld::StepQuick(double Dt)
  if(!Ready())return;
  const double D=FMath::Min(Dt,.1);
  if(bQuickWork&&(!HasArrayFault()||Service!=4||QuickPart!=ServicePart()))bQuickWork=false; // mended some other way, or another fault
+ SyncQuickMini();
  if(bQuickWork)
  {
   const FVector At=InteractionPoint(TEXT("ff:service"));
   if(!Near(At,S47ArrayWork::QuickReach)){bQuickAway=true;QuickSay(FString::Printf(TEXT("%s: the %s is half in. Go back to its cabinet to finish."),*ServiceTarget,*SupplyTitle(QuickPart)));return;}
   if(bQuickAway){bQuickAway=false;QuickSaid.Empty();}
-  if(DishWaits()){QuickSay(FString::Printf(TEXT("%s: done. Next, E: %s (step %d of %d)."),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps));return;} // the hands wait for the next press
+  if(QuickPressed==0||DishWaits()){if(!Mini.IsValid())QuickSay(FString::Printf(TEXT("%s: E at the cabinet to carry on: %s (step %d of %d)."),*ServiceTarget,*S47ArrayWork::HandStep(QuickPart,QuickPressed,QuickSteps),QuickPressed+1,QuickSteps));return;} // the hands wait for the next step
   QuickDone=FMath::Min(QuickDone+D,S47ArrayWork::HandGate(QuickTotal,QuickSteps,QuickPressed));
   ToolKnock(D,At,bQuickTwist&&QuickDone<S47ArrayWork::QuickHatchSeconds+S47ArrayWork::QuickTwistSeconds?FString(TEXT("splice_kit")):QuickPart);
   if(bQuickTwist&&QuickDone>=S47ArrayWork::QuickHatchSeconds+S47ArrayWork::QuickTwistSeconds)bMiniSpliced=true;
   if(QuickDone<QuickTotal-1e-6)return;
-  bQuickWork=false;
+  bQuickWork=false;CloseQuickMini(); // the last step's time has run: the box closes by itself
   const FString Part=QuickPart,Title=SupplyTitle(Part);
   if(!Consume(Part)){Change(FString::Printf(TEXT("%s: the %s is no longer in your pouch."),*ServiceTarget,*Title));return;}
   Service=5;
@@ -217,7 +282,7 @@ bool FS47FreeformWorld::QuickBackInService()
  return true;
 }
 
-// ---- a branch: E at its junction starts one hand job for the parts in the pouch, each E after it the next step ----
+// ---- a branch: E at its junction opens the box on one short job for the parts in the pouch ----
 bool FS47FreeformWorld::QuickBranchUse(const FS47ArrayWear::FBranch& B)
 {
  using S47ArrayWork::EStep;
@@ -231,17 +296,11 @@ bool FS47FreeformWorld::QuickBranchUse(const FS47ArrayWear::FBranch& B)
  }
  if(Wear.Job==Id)
  {
-  // in hand: the next press, or where it is; a box that waits for parts (or, from an older save, for the peaking) goes on from here
+  // in hand: the box again where it stood; a box that waits for parts (or, from an older save, for the peaking) goes on from here
   StepSaid.Empty();
   if(Wear.Step==int32(EStep::Peaking)){FinishBranch(Id);return true;}
-  if(BranchWaits())
-  {
-   const FString Part=BranchPart(B);
-   HandPressSound(CabinetPoint(B.Junction),Part,HandPressed,HandSteps);++HandPressed;
-   if(M->UI)M->UI->Toast(FString::Printf(TEXT("%s: step %d of %d, %s."),B.Title,HandPressed,HandSteps,*S47ArrayWork::HandStep(Part,HandPressed-1,HandSteps)),4);
-   return true;
-  }
-  if(Wear.Step==int32(EStep::Open)&&HandTotal<=0&&Wear.Swapped<Wear.NeedUnits(Id)&&Near(CabinetPoint(B.Junction),S47ArrayWork::StepReach)&&HandBegin(B))return true; // the parts brought: a second job
+  if(HandTotal>0&&HandDone<HandTotal-1e-6&&OpenQuickMini(&B))return true;
+  if(Wear.Step==int32(EStep::Open)&&Wear.Swapped<Wear.NeedUnits(Id)&&Near(CabinetPoint(B.Junction),S47ArrayWork::StepReach)&&HandBegin(B)){OpenQuickMini(&B);return true;} // the parts brought: a second job
   if(Wear.Step==int32(EStep::Open)){QuickBranchNext(B,true);return true;}
   if(M->UI)M->UI->Toast(FString::Printf(TEXT("%s: %s."),B.Title,*BranchWorkLine(B)),4);
   return true;
@@ -256,30 +315,30 @@ bool FS47FreeformWorld::QuickBranchUse(const FS47ArrayWear::FBranch& B)
   return true;
  }
  if(First==TEXT("fuse")&&BranchStrandsFeeder(B,M->Freeform->PowerFault())){Change(FString(B.Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then repair this branch; the parts stay in your pouch."));return true;}
- if(BranchStep(Id,0))HandBegin(B); // the box opens (and the line says so) with the first step in hand; StepBranchJob carries on from there
+ if(BranchStep(Id,0)&&HandBegin(B))OpenQuickMini(&B); // the box opens on its first step; StepBranchJob carries the time on from there
  return true;
 }
 void FS47FreeformWorld::QuickBranchNext(const FS47ArrayWear::FBranch& B,bool bHere)
 {
  using S47ArrayWork::EStep;
- if(Wear.Job!=B.Id){HandTotal=0;return;}
+ if(Wear.Job!=B.Id){HandTotal=0;HandUnits.Reset();CloseQuickMini();return;}
+ SyncQuickMini();
  if(!bHere||Wear.Step!=int32(EStep::Open)||!Near(CabinetPoint(B.Junction),S47ArrayWork::StepReach))return; // the box waits for the hands
  const FString Id(B.Id);const int32 Need=Wear.NeedUnits(Id);
- const auto Say=[this](const FString& Line){if(Line!=StepSaid){StepSaid=Line;if(M->UI)M->UI->Toast(Line,4);}};
+ const auto Say=[this](const FString& Line){if(Line!=StepSaid){StepSaid=Line;if(M->UI&&!MiniRunsClock())M->UI->Toast(Line,4);}};
  if(Wear.Swapped<Need)
  {
   const FString Part=AqUnitItem(B,Wear.Swapped);
-  if(BranchWaits()){Say(FString::Printf(TEXT("%s: done. Next, E: %s (step %d of %d)."),B.Title,*S47ArrayWork::HandStep(Part,HandPressed,HandSteps),HandPressed+1,HandSteps));return;}
-  if(HandTotal>0&&HandDone>=HandTotal-1e-6)HandTotal=0; // what the pouch had is in; the rest waits for its parts
-  if(InventoryCount(Part)<=0){HandTotal=0;Say(FString::Printf(TEXT("%s: the box stays open; it needs a %s and your pouch has none. Caliche sells them; unpack the parcel at GARAGE RECEIVING."),B.Title,*SupplyTitle(Part)));return;}
+  if(HandTotal>0&&(BranchWaits()||HandPressed==0)){if(!Mini.IsValid())Say(FString::Printf(TEXT("%s: E at the box to carry on: %s."),B.Title,*S47ArrayWork::HandStep(BranchPart(B),HandPressed%FMath::Max(1,HandSteps),HandSteps)));return;}
+  if(HandTotal>0&&HandDone>=HandTotal-1e-6){HandTotal=0;HandUnits.Reset();CloseQuickMini();} // what the pouch had is in; the rest waits for its parts
+  if(InventoryCount(Part)<=0){HandTotal=0;HandUnits.Reset();CloseQuickMini();Say(FString::Printf(TEXT("%s: the box stays open; it needs a %s and your pouch has none. Caliche sells them; unpack the parcel at GARAGE RECEIVING."),B.Title,*SupplyTitle(Part)));return;}
   if(HandTotal<=0){Say(FString::Printf(TEXT("%s: the box is open. E to fit the %s."),B.Title,*SupplyTitle(Part)));return;}
   if(Part==TEXT("fuse")&&BranchStrandsFeeder(B,M->Freeform->PowerFault())){Say(FString(B.Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then go on here; the parts stay in your pouch."));return;}
   Wear.Step=int32(EStep::Swapping);Wear.JobSeconds=0;
-  if(M->Audio&&Wear.Swapped==0){FS47Sound O;O.At=CabinetPoint(B.Junction)+FVector(0,.5,0);O.Gain=.7f;M->Audio->Sfx(TEXT("metalTap"),O);}
   return;
  }
- HandTotal=0;
- BranchStep(Id,2); // every part in: the box shuts and the movement test runs
+ HandTotal=0;HandUnits.Reset();CloseQuickMini(); // every part in: the box closes by itself, the movement test runs
+ BranchStep(Id,2);
 }
 
 // ---- ARRAY-SOUND: the pedestals, the turning dishes, the mesh ----
