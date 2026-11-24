@@ -1314,6 +1314,8 @@ public:
  // The catalog opened by what was done: offers open now that were not (KitWaits), each said once with a toast, a notebook line and a
  // row in the mailbox. Saved as "kitOpen" (optional; an older save takes what is open as known, without a word).
  TSet<FString> KitOpened;bool bKitOpenedKnown=false;double KitOpenLook=0;
+ int32 CatalogToastDay=-1; // CATALOG-DIGEST-20261124: the day the one NEW ON THE CATALOG line was said (not saved)
+ static FString CatalogDigestToast(int32 Count,const FString& Title,int32 Price);
  static bool KitOpenedByField(const FString& Id);
  static FString NewOnCatalogLine(const FString& Title,int32 Price,bool bField);
  int32 StepKitOpenings();
