@@ -4,6 +4,15 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 24. november: romvesenenes skjulte agenda
+
+Forslaget står i [ALIEN_AGENDA](../Design/World/ALIEN_AGENDA.md). Agendaen sies aldri til spilleren. Den styrer hva figurene gjør uke for uke.
+
+- **Agendaen:** de er et feltlag som gjør samme jobb som spilleren (observere, ta prøver, registrere), og de leter samtidig etter noe som ble igjen i 1947. Tom: «forslaget ditt i forbindelse med at de leter etter noe fra 1947 i samme slengen».
+- **Fasene:** uke 1 kartlegging, uke 2 prøver, uke 3 lytteren og originalene, uke 4 henting.
+- **Cryptids:** Skyggemannen «og de andre rare vesnene» er ikke en del av laget. De er cryptids som krydrer spillet med merkelige hendelser.
+- **Natt 30:** de drar. For dem som spiller videre etter Fortsett, lages det mer: «bare gjenbruk men farligere uker».
+
 ## Tom 24. november: enklere løkke, bilder, utstyr og agenda
 
 Etter analysen (`~/scratch-bm/m1-20261121/ANALYSE-SPILLET-20261124.md`) sa Tom: spillet er «for avansert», og løkka skal bli enklere. «Dine anbefalinger følges og legges bak bryter tilfelle vi endrer mening.» Ny oppførsel er standard, og 0 gir den gamle.
@@ -19,7 +28,7 @@ Etter analysen (`~/scratch-bm/m1-20261121/ANALYSE-SPILLET-20261124.md`) sa Tom: 
 - **Mørkerommet:** «må mere til der». Fremkalling tar tid, og det skjer ting der (`s47.darkroom.Life`).
 - **Bildevegg:** bildene kan limes på veggene i mørkerommet der spilleren vil, uten faste rammer, «kaotisk men morsomt» (`s47.photo.Wall`).
 - **Bilder:** Fatal Frame er inspirasjon. Bedre bilder gir bedre karakter og mer penger (`s47.photo.Grade`). Kameraet er aldri et våpen.
-- **Åpent, trenger Tom:** en skjult agenda for romvesenene uke for uke, som aldri sies til spilleren.
+- **Agendaen:** avgjort samme dag, se bolken over.
 
 ## Tom 24. november: penger i uke 1 og porten
 
