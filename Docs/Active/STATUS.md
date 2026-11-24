@@ -6,6 +6,20 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 14:09 (d201), versjon 0.9.201
+
+Det Tom venter på og tester. Inneholder alt fra d200, pluss dette. Ikke spilt av menneske.
+
+- **Lyd på antennene, runde 2 (`s47.array.Sound`):**
+  - De seks nærmeste antennene som svinger, høres (`s47.array.SoundDishes 6`), med litt ulik tonehøyde og forskjøvet start.
+  - Inne høres svingingen dempet gjennom veggen (lavpass 550 Hz, `s47.array.SoundIndoorGain 1.2`). Før gikk lyden i utekanalen, som er av inne.
+  - Alt som beveger en antenne, høres: testen etter reparasjon, den store natta, parkering. En antenne som melder seg tilbake, får kontaktorklikk.
+  - Tre egne lyder fra `Scripts/make-array-sounds.py` (laget av kode, ingen opptak): vind og knirk i nettet, summing ved sokkelen, relé som hakker.
+- **Grafikkminnet (PLAYLOG-20261124):** vernet fra d187 fikk alltid Ultra til å passe ved å krympe teksturlageret til null margin. Et nivå over High må nå ha 800 MB til overs (`s47.display.VramSessionReserve`), så Ultra kjører som High på 10 GB i 1440p. Lagre krympes når minnet blir trangt (`s47.display.VramPressure`), og loggen får én linje i minuttet (`s47.display.VramLog`). Ikke målt.
+- **Småfeil fra Toms logg:** «the night is over» om dagen, «tonight» i en tanke om morgenen, stopp-hintet i bilen som gjentok seg (`s47.ui.StopHintOnce`), «On tomorrow's 08:00 slip.», og fokusfeilen når paneler åpnes. Stansen etter pause er bare målt (`s47.pause.ResumeProbe`).
+- **Prøver:** forprøve med selvtest OK, F10 «Low lights (orbs)» 3/3 og «Roswell aliens» 8/8, regresjon PASS. Full gate PASS, pakke installert. Lydfiler fra `-S47ExportSounds` er sendt til Tom.
+- **Ikke prøvd:** lydnivåene (arrayen er målt fire til fem ganger svakere enn låsen på TRACKING), grafikkminnet i byen, og 30-nattersprøven.
+
 ## Installert 24. november kl. 13:07 (d200), versjon 0.9.200
 
 Toms valg kl. 11 ([DECISIONS](DECISIONS.md)). Tom hopper over denne og venter på d201. Ikke spilt av menneske.
