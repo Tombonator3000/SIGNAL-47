@@ -6,6 +6,22 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 04:00 (d197), versjon 0.9.197
+
+- **Løkka, hullene fra kritikerrunden (LOOP-GAPS-20261124):**
+  - **Oppmerksomheten** faller saktere uke for uke, og den har et gulv i uke 2–4 (`s47.loop.WeekAttention`). Siden gulvet i uke 3–4 er over terskelen, blir hvert bilde en «varm ramme» (+$5). «LOOKED BACK» vises én gang og ikke ved hver hendelse (`s47.loop.LookedBackOnce`).
+  - **Advarselen** som roper ulv, holdes fra natt 8 (`s47.loop.WarningKept`), og ærend eldes og faller bort (`s47.loop.ErrandAges`).
+  - **Antennen** svarer på det du trekker i (`s47.loop.ArrayPulls`).
+  - **Under opptak** gir stille stunder bare hørt uro (`s47.loop.TapeLull`).
+- **Hvile etter bortføring (PROOF-1):** porten holder stengt fire netter etter en bortføring (`s47.loop.TakenRest 4`, 0 = som før). 30-nattersprøven på 0.9.196 fikk bortføringer natt 14, 16 og 17, og neste operatør tok over dag 18 før advarslene kunne brukes.
+- **Roswell-vesenene titter frem i byen (PLAY-31-37):** fra hjørnet eller vinduet ved Feed & Seed, kirken, bensinstasjonen og motellet (`s47.roswell.TownPeek`). F10-runden fant bare kirkehjørnet. Rettelsen er på `claude/peek-spots-20261124` og er ikke levert ennå.
+- **Egne mål for vesenene (ALIEN-AI, `s47.alien.Goals`):**
+  - Den bleke leter der spilleren er på vei.
+  - Den høye holder seg utenfor bilen.
+  - De små iakttar fra 10 m og viser seg i sine timer, én gang per natt.
+- **T16:** nøklene for reparasjon etter bortføring lagres.
+- Prøver: forprøve med selvtest OK (0 FAIL) og F10 «School (M4)» 23/23 PASS. Full gate PASS (selvtest, rx, bevis, regresjon), pakke installert. Ikke spilt av menneske.
+
 ## Installert 24. november kl. 00:26 (d196), versjon 0.9.196
 
 - **Ladera, runde 2:** farmmaterialene tegnet seg som motorens grå rutenett. De mangler flagget for instanserte modeller, så murer og hus lages nå som egne modeller med varme adobefarger. Kirken har lys kalket leirpuss, klokkegavl, klokke og kors. Torg og tomter har grus og caliche-jord, og veien flytter seg ikke lenger når stedet bygges på nytt.
