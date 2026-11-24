@@ -6,6 +6,36 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 24. november kl. 11:44 (d199), versjon 0.9.199
+
+Toms valg 24. nov etter analysen og spillprøven på 0.9.198 ([DECISIONS](DECISIONS.md)). Alt er nytt som standard, og hver bryter gir det gamle på 0. Ikke spilt av menneske.
+
+- **Penger i uke 1 og porten:** `s47.econ.CaseTestsUnpaid 1` og `s47.econ.FirstSheet40 1`. Selvtesten kjører i et Freeform-spill, ikke i Story-prologen.
+- **Enklere løkke (LOOP-SIMPLE):**
+  - Feltbevis betaler etter kvalitet (`s47.econ.EvidenceLeads`): feltkvote $120 i uka, og et kort gir $3.
+  - Båndspilleren avgjør om opptaket er rart (`s47.loop.DeckDecides`).
+  - Rutinekort arkiverer seg selv (`s47.loop.AutoFile`).
+  - Ukeregningen er én linje pluss reparasjoner (`s47.econ.OneLineBill`).
+- **Saker og Ward:**
+  - En sak er ett spørsmål som lukkes med tre bevis (`s47.loop.SimpleCases`). Tavla åpner dag 8 (`s47.loop.CasesFromWeek2`).
+  - Mandagsnotatet viser de fem kravene som linjer (`s47.ward.Ledger`).
+  - Telexen fra ROUTING 7 kommer dag 15, og et rart opptak kan sendes opp eller beholdes (`s47.ward.OriginalsEarly`).
+  - Arket om vurderingen kommer dag to (`s47.ward.RulesDay2`).
+- **Utstyr gir fordeler (`s47.gear.Edge`):** én tabell med prosent per ting, og butikkteksten sier fordelen. Pakker går rett til lageret (`s47.loop.ParcelToDepot`), og butikklista er kortere i uke 1 (`s47.loop.KitFromWeek2`).
+- **Bilder og mørkerom:**
+  - Bildekarakter FAINT, FAIR, CLEAR og CLOSE (`s47.photo.Grade`).
+  - Fremkalling tar spilletid, og det skjer ting i mørkerommet (`s47.darkroom.Life`).
+  - Kopier kan festes hvor som helst på veggene i mørkerommet (`s47.photo.Wall`).
+  - Bildet av antennene er ute av førstedagslista (`s47.loop.NoArrayPhoto`).
+- **Romvesenenes agenda (`s47.alien.Agenda`, [ALIEN_AGENDA](../Design/World/ALIEN_AGENDA.md)):** fire faser uke for uke, sporet fra 1947, cryptids som egen gruppe, og farligere uker etter natt 30 (`s47.alien.AfterThirty`).
+- **Feil Tom fant i 0.9.198:**
+  - Museklikk i menyene: en vakt retter vindusposisjonen som drev til 0,0 (`s47.pointer.OriginWatch`).
+  - Mottakeren hoppet over ACQUIRE (`s47.rx.TrackingCarriesFix 0`). **Merk:** 0.9.199 har `s47.rx.FindOnReceiver 1`, der TRACKING ikke har søk. Tom snudde dette kl. 11:10, og d200 setter 0.
+  - Siktepunkt, også i bilen (`s47.hud.AimDot`, innstilling under Picture).
+  - Antennens stige, gangbro, dør og fot i menneskestørrelse (`s47.look.AnyDishHuman`, nye modeller i `RadioArray/AnyDish15`).
+- **Prøver:** forprøve med selvtest OK (8 043 kontroller) og F10 «Roswell aliens» 8/8. Full gate PASS (bygg, selvtest, rx, bevis, regresjon), pakke installert. En uavhengig gjennomlesing fant åtte feil i de nye sakene, og alle er rettet.
+- **Ikke prøvd:** 30-nattersprøven er ikke kjørt på 0.9.199. Ingenting av dette er sett i spill av et menneske, og lyd og utseende er ikke vurdert.
+
 ## Installert 24. november kl. 06:18 (d198), versjon 0.9.198
 
 - **Roswell-vesenene titter frem i byen, rettet (`s47.roswell.TownPeekFit`, 0 = punktene fra d197):** punktene stemte ikke med byggene.

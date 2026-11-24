@@ -4,6 +4,20 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 24. november kl. 11: mottakeren, reparasjon, bevis og droner
+
+- **Mottakeren:** «spiller MÅ utføre TRACKING med høyere lyd når punkt er nådd så Point array DÅ acquire riktige punkt på himmelen SÅ tune (og gjør så Tuning signaler og ser forskjell ut hver gang)». Alle fire stegene er påkrevd. Dette erstatter valget tidligere samme dag om at kilden finnes én gang (`s47.rx.FindOnReceiver 0` er standard fra d200).
+- **Reparasjon av antenner:** «Kombiner minispill med forenkling». Ett trykk åpner det tegnede minispillet, som er kort (`s47.loop.RepairSteps 4`). Alt rundt er forenklet (`s47.loop.QuickRepair`).
+- **Bevis:** «Bygg blanding». Bilder og bevis gir først og fremst poeng mot å holde SARO åpen, pluss litt penger (`s47.econ.EvidenceStanding`).
+- **Lommelykta:** «Likte ikke at lommelykt er byttet ut med en lykt». Spilleren starter med en vanlig lommelykt, og en bedre kan kjøpes og bygges ut (`s47.light.Flashlight`).
+- **Agendaen:**
+  - «Krabbe og crawler er samme Alien egentlig.» Crawleren er lagets krabbe, ikke en cryptid.
+  - «lysdrone er øynene». Dronene er lagets øyne, og «må de synes andre steder innimellom» for å hinte om at de leter.
+  - Etter natt 30 kommer laget tilbake, og det er mer cryptid-aktivitet imens.
+  - De tre stedene for sporet fra 1947 og én bryter: «enig».
+- **Grafikk venter:** «grafikk tar vi etter at alt av gameplay loops er spikret (men fx som gnister og lys er greit)». Grange-hallen trenger bedre bakke rundt bygget.
+- **Flyt:** «Kanskje vi må på sikt optimalisere spill for å bedre flyt.»
+
 ## Tom 24. november: romvesenenes skjulte agenda
 
 Forslaget står i [ALIEN_AGENDA](../Design/World/ALIEN_AGENDA.md). Agendaen sies aldri til spilleren. Den styrer hva figurene gjør uke for uke.

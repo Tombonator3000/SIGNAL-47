@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="nb">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alien-AI · SIGNAL / 47</title>
+<style>
+:root{color-scheme:dark;--bg:#151a17;--panel:#1d2520;--line:#39483d;--ink:#efeee2;--muted:#bbc7bb;--accent:#d6e497;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink)}
+main{width:min(1140px,100% - 36px);margin:auto;padding:36px 0}
+header{border-bottom:1px solid var(--line);padding-bottom:24px}
+header p{margin:.5rem 0;color:var(--muted)}
+.wordmark,dt,.stage{font:.75rem/1.4 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+h1,h2,h3,p{margin:0}
+h1{font:clamp(2.7rem,8vw,5rem)/1 Georgia,serif;letter-spacing:-.05em;margin:.4rem 0 .65rem}
+h2{font:1.55rem/1.2 Georgia,serif}
+.flow{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:0;margin:18px 0 28px}
+.flow li,.card,.control{border:1px solid var(--line);background:var(--panel);padding:14px}
+.flow small{display:block;margin-top:.25rem;color:var(--muted)}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:12px 0}
+label{display:block;font-size:.82rem;font-weight:650;margin-bottom:5px}
+select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--bg);color:var(--ink);font:inherit}
+select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{padding:18px;min-width:0}
+.card header{display:flex;gap:14px;align-items:center;min-height:100px;padding-bottom:14px}
+.card header p{margin:4px 0 0;font-size:.8rem}
+.portrait{width:90px;height:78px;object-fit:contain;background:#d5d3bf;border-radius:3px;flex:none}
+dl{margin:.8rem 0}
+dt{margin:.7rem 0 .15rem}
+dd{margin:0}
+.axes{display:grid;grid-template-columns:1fr 1fr;gap:.55rem .75rem;margin:14px 0}
+.axes div{border-top:1px solid var(--line);padding-top:5px}
+.axes dt{color:var(--muted);margin:0}
+.result{border-left:3px solid var(--accent);background:#273025;padding:10px 12px;margin-top:14px}
+.result dt{margin-top:0}
+details{margin:24px 0}
+summary{cursor:pointer;color:var(--accent)}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;margin-top:.75rem;min-width:540px}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+footer{border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:.85rem}
+a{color:var(--accent)}
+@media(max-width:670px){main{padding-top:22px}.flow{grid-template-columns:1fr 1fr}.cards{grid-template-columns:1fr}.controls{grid-template-columns:1fr 1fr}.control:last-child{grid-column:1/-1}}
+</style>
+<main>
+<header>
+<div class="wordmark">SIGNAL / 47</div>
+<h1>Alien-AI</h1>
+<p>Oppførselsmodell med 14 figurer og fenomener. Situasjonene viser forhåndsdefinert oppførsel i en tenkt scene. LLM-prototypen er beskrevet i lærdomsnotatet.</p>
+</header>
+<ol class="flow" aria-label="Beslutningssløyfe">
+<li><span class="stage">Sans</span><small>Samle faktiske inntrykk.</small></li>
+<li><span class="stage">Husk</span><small>Behold kilde, alder og sikkerhet.</small></li>
+<li><span class="stage">Velg</span><small>Vekt gyldige mål etter profil og møterolle.</small></li>
+<li><span class="stage">Utfør</span><small>Bruk kropp, rute og signaturhandling.</small></li>
+<li><span class="stage">Vurder</span><small>La resultatet påvirke neste valg.</small></li>
+</ol>
+<section aria-labelledby="compare-title">
+<h2 id="compare-title">Sammenlign oppførsel</h2>
+<div class="controls">
+<div class="control"><label for="first">Figur A</label><select id="first"></select></div>
+<div class="control"><label for="second">Figur B</label><select id="second"></select></div>
+<div class="control"><label for="situation">Situasjon</label><select id="situation">
+<option>Kort, hørbar lyd</option><option>Spilleren ser figuren i direkte lys</option><option>Ruten foran figuren er blokkert</option>
+</select></div>
+</div>
+<div class="cards" id="comparison" aria-live="polite"></div>
+</section>
+<details>
+<summary>Hele figurregisteret</summary>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Figur</th><th scope="col">Grunnlag</th><th scope="col">Mål</th></tr></thead>
+<tbody id="roster"></tbody>
+</table></div>
+</details>
+<noscript>Åpne profilregisteret nedenfor for å lese alle figurene.</noscript>
+<footer><a href="ALIENPROFILER.md">Profilregister og kilder</a> · <a href="FELLES_AI_ARKITEKTUR.md">Arkitektur og pilot</a> · <a href="LAERDOM.md">Lærdom og teststatus</a></footer>
+</main>
+<script>
+const sketches = "../AlienDossierSketches/";
+const concepts = "../AlienEncounterConcepts/";
+const field = "Spillkode og designforslag";
+const newFigure = "Tripo3D-konsept og foreslått oppførsel";
+const profiles = [
+  ["Roswell", field, sketches + "roswell.png", ["Høy","Lav","Høy","Middels"],
+    "Undersøk det uventede fra trygg avstand.", "Stans, vend hodet og titt fra skjul.",
+    "Lokking og siktbrudd gir tid til å komme unna.", [
+      "Lytter mot lyden og velger et tilgjengelig utsiktspunkt.",
+      "Stanser eller trekker seg unna etter feltreglene for møtet.",
+      "Prøver et annet utsiktspunkt eller avbryter undersøkelsen."
+    ]],
+  ["Pale One", field, sketches + "pale-one.png", ["Middels","Høy ved bekreftelse","Middels","Høy"],
+    "Gjenfinn en person den faktisk har sanset.", "Følg et troverdig spor, stans ved siktbrudd og lytt.",
+    "Raspende pust varsler leting. En dør kan gi tid til å bruke en annen utgang.", [
+      "Vurderer lyden som et spor. Fortsetter mot siste sikre observasjon hvis lyden er svakere.",
+      "Kan bevege seg i blikket og følge bekreftet sikt der møtet tillater det.",
+      "Lytter ved sperringen og prøver en faktisk omvei hvis sporet fortsatt er ferskt."
+    ]],
+  ["Tall One", field, sketches + "tall.png", ["Lav","Høy ved åpning","Høy","Høy"],
+    "Hold posisjon og vent på en bekreftet åpning.", "Lav puls og vektforskyvning varsler bevegelse.",
+    "Den første lyktreaksjonen i Farm Site gir et øyeblikk til å velge vei.", [
+      "Holder posisjonen og følger retningen. Venter på bedre grunnlag.",
+      "Stanser i første lyskjegle i Farm Site når den regelen gjelder.",
+      "Holder posisjonen og vurderer en tilgjengelig ny venteplass."
+    ]],
+  ["Crab", field, null, ["Lav","Høy når scenen tillater det","Lav","Middels"],
+    "Legg press på et bekreftet mål.", "Senk kroppen og rykk frem i korte etapper.",
+    "Oppbremsing ved tapt vei gir spilleren tid til å skifte rute.", [
+      "Vender seg mot lyden. En spurt krever et bekreftet mål og tillatelse i møtet.",
+      "Ved bekreftet sikt kan den varsle et rykk med en synlig senking.",
+      "Bremser før sperringen. Søker ny rute hvis den fortsatt har et ferskt spor."
+    ]],
+  ["Crawler", "Veiglimt i spillkode og profilforslag", sketches + "crawler.png", ["Lav","Lav","Høy","Lav"],
+    "Kryss et åpent område og kom deg ut av eksponering.", "Kort, lavt veiglimt langs en lesbar rute.",
+    "Et spor i veikanten kan gi retning etter at figuren forsvinner.", [
+      "Fortsetter mot kanten av det åpne området.",
+      "Velger rask retrett til nærmeste brukbare utgang.",
+      "Bryter kryssingen og bruker en ledig skulder eller skjul på samme side."
+    ]],
+  ["Nordic", field, sketches + "nordic.png", ["Middels","Lav i felt","Høy","Middels"],
+    "Observer eller svar fra avstand.", "Gi et kort signal eller del en observert ledetråd med gruppa.",
+    "Spilleren kan vente, dokumentere signalet eller holde avstand.", [
+      "Vurderer observerbar retning fra avstand uten å miste oversikt.",
+      "Holder avstand. Et kort svar kan gi tid til dokumentasjon.",
+      "Holder posisjonen eller flytter seg til et annet utsiktspunkt."
+    ]],
+  ["Cosmic", field, sketches + "cosmic.png", ["Middels","Lav i felt","Høy","Lav"],
+    "Vis en kort lys- eller radiosignatur.", "Send en avgrenset puls før tilbaketrekning.",
+    "Et kort vindu for måling eller foto før signalet stilner.", [
+      "Fullfører signalet så lenge den observerte lyden ikke tilsier fare.",
+      "Avslutter den synlige pulsen og trekker seg unna etter en lesbar pause.",
+      "Avslutter møtet fra en validert posisjon eller bruker en klar retrett."
+    ]],
+  ["Skyggemannen", "Designbibel og Tripo3D-kandidat", sketches + "shadow-man.png", ["Lav","Lav","Høy","Høy"],
+    "Hold en plass ved kanten av synsfeltet.", "Frys under observasjon, også i søker, zoom og periferi. Vent gjennom pause og panel.",
+    "Spilleren kan holde blikket, orientere seg og rygge mot en kjent rute.", [
+      "Kan velge å bli stående. Flytting forutsetter usett avgang og ankomst.",
+      "Fryser så lenge spilleren faktisk observerer den.",
+      "Blir stående til både en gyldig flytting og observasjonsregelen tillater den."
+    ]],
+  ["Fjern skygge", "Skriptet Freeform-fenomen", null, null,
+    "Gi en kort og tvetydig observasjon.", "Vis skikkelsen i et avgrenset forløp.",
+    "Spilleren kan dokumentere det som faktisk var synlig.", [
+      "Den forfattede sekvensen fortsetter.",
+      "Spilleren kan få et glimt. Figurens identitet forblir åpen.",
+      "Bruk gyldig oppstillingssted i hendelsen, eller la glimtet utebli."
+    ]],
+  ["Pascagoula", newFigure, concepts + "pascagoula.png", ["Lav","Middels ved trengsel","Middels","Høy"],
+    "Flytt en bestemt, tilgjengelig gjenstand.", "Åpne klørne, løft og før gjenstanden videre.",
+    "Spilleren kan gi plass og undersøke merket etter løftet.", [
+      "Stanser kort før den fortsetter løftet hvis veien fortsatt er fri.",
+      "Vurderer avstand. Holder gjenstanden eller fortsetter hvis den får plass.",
+      "Stanser løftet eller velger en annen farbar vei med lasten."
+    ]],
+  ["Quarouble", newFigure, concepts + "quarouble.png", ["Middels","Lav","Høy","Middels"],
+    "Mål et lite antall punkter og returner.", "Drei visiret før hver måling.",
+    "Spilleren kan følge rekkefølgen og måle samme punkt etterpå.", [
+      "Vender visiret mot lyden. Fortsetter målingen hvis ingenting bekreftes.",
+      "Ved nær eksponering trekker den seg mot det kjente utgangspunktet.",
+      "Prøver neste tilgjengelige målepunkt eller snur tilbake."
+    ]],
+  ["Kelly–Hopkinsville", newFigure, concepts + "kelly-hopkinsville.png", ["Høy","Lav","Høy","Lav alene"],
+    "Finn en skjermet utkikkspost.", "Titt fra dekning og bruk korte kall dersom flere er til stede.",
+    "Spilleren kan skille et kall fra det visuelle sporet ved et vindu.", [
+      "Titter mot lydkilden fra skjul hvis den har en trygg vinkel.",
+      "Trekker seg bort fra lyskjeglen til skjul.",
+      "Finner en annen tilgjengelig utkikkspost eller venter i skjul."
+    ]],
+  ["Flatwoods", newFigure, concepts + "flatwoods.png", ["Lav","Lav","Middels","Høy"],
+    "Avsøk et område rundt et landemerke.", "Vri krage og lys før et langsomt, svevende sveip.",
+    "Opak skjerming bryter sikten og gir en annen observasjonsvinkel.", [
+      "Fortsetter det langsomme sveipet så lenge ruten er gyldig.",
+      "Fortsetter sveipet og kan observeres fra skjerming eller en annen vinkel.",
+      "Stanser sveipet ved sperringen og velger en klar del av ruten eller trekker seg ut."
+    ]],
+  ["Petare", newFigure, concepts + "petare.png", ["Middels","Middels ved trengsel","Høy","Lav"],
+    "Finn tilbake til dekning.", "Spenn kroppen synlig før et kort sprang.",
+    "Spilleren kan tre til side og lese retningen fra brede fotspor.", [
+      "Lytter. En nær og faktisk bevegelse utløser retretten.",
+      "Viser spenningsposen og springer mot nærmeste brukbare skjul.",
+      "Velger annet skjul eller holder avstand mens den venter."
+    ]]
+];
+
+const first = document.getElementById("first");
+const second = document.getElementById("second");
+const situation = document.getElementById("situation");
+const comparison = document.getElementById("comparison");
+const roster = document.getElementById("roster");
+const traits = ["Nysgjerrighet", "Aggresjon", "Forsiktighet", "Utholdenhet"];
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function detail(list, label, value) {
+  list.append(element("dt", label), element("dd", value));
+}
+
+function card(profile, scenario) {
+  const [name, status, image, temperament, goal, action, evidence, reactions] = profile;
+  const article = element("article", "", "card");
+  const heading = element("header");
+  if (image) {
+    const portrait = element("img", "", "portrait");
+    portrait.src = image;
+    portrait.alt = "";
+    heading.append(portrait);
+  }
+  const title = element("div");
+  title.append(element("h3", name), element("p", status));
+  heading.append(title);
+  const overview = element("dl");
+  detail(overview, "Mål", goal);
+  detail(overview, "Signaturhandling", action);
+  detail(overview, "Spillerens valg og feltbevis", evidence);
+  article.append(heading, overview);
+
+  const axes = element("dl", "", "axes");
+  if (temperament) {
+    traits.forEach((trait, index) => {
+      const entry = element("div");
+      detail(entry, trait, temperament[index]);
+      axes.append(entry);
+    });
+  } else {
+    const entry = element("div");
+    detail(entry, "Oppførsel", "Fast forløp");
+    axes.append(entry);
+  }
+  const result = element("dl", "", "result");
+  detail(result, "Reaksjon i valgt situasjon", reactions[scenario]);
+  article.append(axes, result);
+  return article;
+}
+
+function update() {
+  comparison.replaceChildren(
+    card(profiles[first.selectedIndex], situation.selectedIndex),
+    card(profiles[second.selectedIndex], situation.selectedIndex)
+  );
+}
+
+profiles.forEach(([name, status, , , goal]) => {
+  first.add(new Option(name));
+  second.add(new Option(name));
+  const row = element("tr");
+  const label = element("th", name);
+  label.scope = "row";
+  row.append(label, element("td", status), element("td", goal));
+  roster.append(row);
+});
+second.selectedIndex = 1;
+[first, second, situation].forEach(control => control.addEventListener("change", update));
+update();
+</script>
+</html>
