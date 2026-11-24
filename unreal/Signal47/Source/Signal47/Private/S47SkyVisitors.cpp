@@ -863,7 +863,7 @@ void FS47SkyVisitors::StepFormation(double Dt)
   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: sky formation %d: %s, %d lights, %s%s, from the schedule at %.2f h on day %d; next at %.2f h"), Formation.Passes, FS47SkyFormationState::Name(Formation.Form), Formation.Lights, Formation.bFast ? TEXT("fast") : TEXT("slow"), Formation.bVanish ? TEXT(", goes out") : TEXT(""), FMath::Fmod(Clock, 86400.) / 3600., Session->Day(), FMath::Fmod(Formation.NextClock, 86400.) / 3600.);
   M->RequestAutosave();
  }
- // ALIEN-AGENDA-20261124 (S47AlienAgenda.h): two beats of the lights that are already here, never a word. The light that answers: after
+ // ALIEN-AGENDA-20261124 (S47AlienAgenda.h): three beats of the lights that are already here, never a word. The light that answers: after
  // a taking or an anomaly on tape, once, a few lights for a short while over a player out of doors in the dark, and gone (the Cosmic
  // one's card: show its light and go). And on night 30 (a later cycle's last night) the leaving: from 03:30 a line that goes fast and
  // goes out. Shown as the F10 formation is (no observation, nothing saved, the night's own schedule untouched). s47.alien.Agenda 0: neither.
@@ -876,10 +876,17 @@ void FS47SkyVisitors::StepFormation(double Dt)
    S47AlienAgenda::TakeAnswer();
    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: a light answers (night %d, %.2f h)"), Night, H);
   }
-  else if (LeftNight != Night && H >= 27.5 && H < 29.75 && S47AlienAgenda::LeavingNight(Night) && DevFormation(ES47SkyForm::Line, 1, 4200., 1400.))
+  else if (LeftNight != Night && H >= S47AlienAgenda::LeaveFromH && H < S47AlienAgenda::LeaveToH && S47AlienAgenda::LeavingNight(Night) && DevFormation(ES47SkyForm::Line, 1, S47AlienAgenda::LeaveLateral, S47AlienAgenda::LeaveHeight))
   {
    LeftNight = Night;
    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights leave (night %d, %.2f h)"), Night, H);
+  }
+  // AGENDA2-20261124: the night they come back after Continue (36, 64, ...): the arrival as night 1 had it, the schedule's first pass (a
+  // slow V of seven at its distance and height, coming up from nothing), from half past midnight, once; the leaving the other way round.
+  else if (ReturnedNight != Night && H >= S47AlienAgenda::ArriveFromH && H < S47AlienAgenda::ArriveToH && S47AlienAgenda::ReturningNight(Night) && DevFormation(ES47SkyForm::V, 0, S47AlienAgenda::ArriveLateral, S47AlienAgenda::ArriveHeight))
+  {
+   ReturnedNight = Night;
+   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights come back (night %d, %.2f h)"), Night, H);
   }
  }
  if (!Formation.bActive) return;

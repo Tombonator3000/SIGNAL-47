@@ -2,19 +2,22 @@
 #include "HAL/IConsoleManager.h"
 #include "S47Taken.h"
 #include "S47NightRhythm.h"
+#include "S47AlienProfile.h"
 
 // ALIEN-AGENDA-20261124: see the header. Pure but the two switches, the night now and the answer's window.
 namespace S47AlienAgendaLocal
 {
  TAutoConsoleVariable<int32> CvAgenda(TEXT("s47.alien.Agenda"),1,TEXT("ALIEN-AGENDA-20261124 (Tom 24 Nov, ALIEN_AGENDA.md): 1 the crew's hidden agenda steers what already exists, one phase a night (Survey 1-7, Sample 8-14, Listener 15-21, Retrieve 22-30, Gone after 30): a table of weights on the rhythm's per-night chances (S47AlienAgenda.h), the Pale One finds again first in Sample and Retrieve, the Tall One holds in Listener, the sabotage takes the dish mended last, the far observer nearer each night in Retrieve, a light that answers after a big take or a taking, the lights leaving on night 30, the land's traces drawn toward one place of the save. Never a gate opened: every taking through FS47Taken::Gate, the danger caps as they are. Nothing is said. 0 exactly as before. Read each time."));
- TAutoConsoleVariable<int32> CvAfter(TEXT("s47.alien.AfterThirty"),1,TEXT("ALIEN-AGENDA-20261124: after Continue past night 30: 1 nights 31-35 the cryptids only, from night 36 the crew's four phases again a week each, every 28-night cycle a step harder (S47AlienAgenda::HarderPerStep, at most MaxStep); 0 the crew does not come back after night 30. Only with s47.alien.Agenda 1."));
+ TAutoConsoleVariable<int32> CvAfter(TEXT("s47.alien.AfterThirty"),1,TEXT("ALIEN-AGENDA-20261124: after Continue past night 30: 1 nights 31-35 the cryptids only, and more of them, from night 36 the crew's four phases again a week each (their lights come in that night as on night 1), every 28-night cycle a step harder (S47AlienAgenda::HarderPerStep, at most MaxStep); 0 the crew does not come back after night 30. Only with s47.alien.Agenda 1."));
  int32 ForceOn=-1,ForceAfter=-1;
  int32 NightNow=0;
  double AnswerFrom=-1;bool bAnswered=true;
  int32 TrailSeed=0;bool bTrailSet=false;S47AlienAgenda::ETrail TrailSaved=S47AlienAgenda::ETrail::Wagon;
+ int32 RefindNight=0; // AGENDA2-20261124: the night the Pale One last searched for whom it saw (NoteRefind)
 
- // The rhythm's ids by what they pull on (director.json's events; S47RhythmDefaults.inl). The figures that may be a cryptid (the figure
- // on the rise, in the beam, across the road: S47RoadGlimpse's shade) and every danger shape are not here: they stay as they are.
+ // The rhythm's ids by what they pull on (director.json's events; S47RhythmDefaults.inl). Every danger shape is not here: it stays as it
+ // is. AGENDA2-20261124: the road's crossing is the crab's (Crab: the crew's; in Gone the shade's), the figures on the rise and in the
+ // beam are the shade's once the crew has gone (Cryptid: 1 in the crew's phases).
  struct FIdPull{const TCHAR* Id;ES47AgendaPull Pull;};
  const FIdPull IdPulls[]={
   {TEXT("grey_errand"),ES47AgendaPull::Errand},
@@ -34,6 +37,8 @@ namespace S47AlienAgendaLocal
   {TEXT("service_presence"),ES47AgendaPull::AtSaro},{TEXT("close_pass"),ES47AgendaPull::AtSaro},{TEXT("array_presence"),ES47AgendaPull::AtSaro},
   {TEXT("observer"),ES47AgendaPull::AtSaro},{TEXT("door_visit"),ES47AgendaPull::AtSaro},
   {TEXT("town_blackout"),ES47AgendaPull::Retrieve},{TEXT("landing"),ES47AgendaPull::Retrieve},{TEXT("car_dies"),ES47AgendaPull::Retrieve},
+  {TEXT("road_glimpse"),ES47AgendaPull::Crab},
+  {TEXT("horizon_figure"),ES47AgendaPull::Cryptid},{TEXT("beam_figure"),ES47AgendaPull::Cryptid},
  };
 }
 
@@ -105,12 +110,36 @@ bool S47AlienAgenda::CrewAway(int32 Night){return On()&&Night>0&&Phase(Night)==E
 bool S47AlienAgenda::IsCryptid(ES47Taker Who){return Who==ES47Taker::Shade||Who==ES47Taker::Grade||Who==ES47Taker::Ridge;}
 bool S47AlienAgenda::IsCryptid(const FString& Id)
 {
- static const TCHAR* Ids[]={TEXT("shade"),TEXT("shadow"),TEXT("crawler"),TEXT("grade"),TEXT("pump"),TEXT("redhill"),TEXT("siege"),TEXT("haulroad"),
+ // (AGENDA2-20261124: not the crawler: it is the crab, CrewAlias)
+ static const TCHAR* Ids[]={TEXT("shade"),TEXT("shadow"),TEXT("grade"),TEXT("pump"),TEXT("redhill"),TEXT("siege"),TEXT("haulroad"),
   TEXT("quarouble"),TEXT("flatwoods"),TEXT("kelly"),TEXT("hopkinsville"),TEXT("pascagoula"),TEXT("petare")};
  const FString L=Id.ToLower();
  if(L.IsEmpty())return false;
  for(const TCHAR* I:Ids)if(L.Contains(I))return true;
  return false;
+}
+
+FString S47AlienAgenda::CrewAlias(const FString& Id)
+{
+ const FString L=Id.ToLower();
+ return L==TEXT("crawler")||L==TEXT("glimpse_crawler")?FString(TEXT("crab")):Id;
+}
+double S47AlienAgenda::CrabLowShare(double Base,int32 Night)
+{
+ if(!On()||Night<=0)return Base;
+ const ES47AgendaPhase P=Phase(Night);
+ if(P==ES47AgendaPhase::Gone)return 0.;
+ const double K=FMath::Clamp(Base*CrabLow[int32(P)],0.,1.);
+ return RefindTonight(Night)?FMath::Max(K,RefindLowShare):K;
+}
+void S47AlienAgenda::NoteRefind(int32 Night){if(On()&&Night>0)S47AlienAgendaLocal::RefindNight=Night;}
+bool S47AlienAgenda::RefindTonight(int32 Night){return On()&&Night>0&&S47AlienAgendaLocal::RefindNight==Night&&PaleRefindsFirst(Night);}
+bool S47AlienAgenda::CryptidGap(int32 Night){return On()&&Night>LastNight&&Night<ReturnNight;}
+bool S47AlienAgenda::CryptidsAfter(int32 Night){return On()&&Night>LastNight;}
+float S47AlienAgenda::CryptidShare(float Share,int32 Night)
+{
+ if(!CryptidGap(Night))return Share;
+ return FMath::Min(Share*Pulls[int32(ES47AgendaPhase::Gone)][int32(ES47AgendaPull::Cryptid)],FMath::Max(Share,CryptidShareMax));
 }
 
 void S47AlienAgenda::SetTonight(int32 Night){S47AlienAgendaLocal::NightNow=FMath::Max(0,Night);}
@@ -152,6 +181,12 @@ bool S47AlienAgenda::LeavingNight(int32 Night)
  if(Night==LastNight)return true;
  // a later cycle's last Retrieve night (the seventh of its week)
  return Night>LastNight&&Phase(Night)==ES47AgendaPhase::Retrieve&&NightInPhase(Night,AfterThirty())==WeekNights;
+}
+
+bool S47AlienAgenda::ReturningNight(int32 Night)
+{
+ if(!On()||!AfterThirty()||Night<=LastNight)return false;
+ return Phase(Night)==ES47AgendaPhase::Survey&&NightInPhase(Night,true)==1&&(Night-ReturnNight)%CycleNights==0;
 }
 
 const TCHAR* S47AlienAgenda::TrailName(ETrail T)
@@ -236,9 +271,10 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
  // 4 no dead weeks, and week four heavier than week three
  {
   double Mean[int32(P::Num)]={};
-  for(int32 Ph=0;Ph<int32(P::Num);++Ph){for(const FIdPull& I:IdPulls)Mean[Ph]+=Pulls[Ph][int32(I.Pull)];Mean[Ph]/=double(UE_ARRAY_COUNT(IdPulls));}
+  int32 Crew=0;for(const FIdPull& I:IdPulls)Crew+=I.Pull!=ES47AgendaPull::Cryptid;
+  for(int32 Ph=0;Ph<int32(P::Num);++Ph){for(const FIdPull& I:IdPulls)if(I.Pull!=ES47AgendaPull::Cryptid)Mean[Ph]+=Pulls[Ph][int32(I.Pull)];Mean[Ph]/=double(FMath::Max(1,Crew));}
   Check(Mean[0]>=1.&&Mean[1]>Mean[0]&&Mean[2]>Mean[1]&&Mean[3]>Mean[2]&&Mean[3]>=1.1,
-   FString::Printf(TEXT("the mean weight of the listed events: survey %.2f, sample %.2f, listener %.2f, retrieve %.2f (rising week by week, none under 1: no week thinner than before; week four the heaviest), gone %.2f"),Mean[0],Mean[1],Mean[2],Mean[3],Mean[4]));
+   FString::Printf(TEXT("the mean weight of the crew's listed events: survey %.2f, sample %.2f, listener %.2f, retrieve %.2f (rising week by week, none under 1: no week thinner than before; week four the heaviest), gone %.2f"),Mean[0],Mean[1],Mean[2],Mean[3],Mean[4]));
  }
  // 5 harder each cycle after Continue, to the step's cap
  {
@@ -254,6 +290,49 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
   {const FTestHold H(1,0);B&=CrewAway(40)&&CrewAway(31);}
   {const FTestHold H(0,1);B&=!CrewAway(33);}
   Check(B,TEXT("the Shadow Man and the scenario figures are cryptids, the small ones, the crab and the Tall One the crew; the crew is away on nights 31-35 (for good with AfterThirty 0), never with the switch off"));
+ }
+ // 6b AGENDA2-20261124: the crawler is the crab, the crew's: one card, its crossing weighted with the crew, none once the crew has gone
+ {
+  bool B=!IsCryptid(FString(TEXT("crawler")))&&!IsCryptid(FString(TEXT("glimpse_crawler")))&&CrewAlias(TEXT("crawler"))==TEXT("crab")&&CrewAlias(TEXT("Glimpse_Crawler"))==TEXT("crab")&&CrewAlias(TEXT("nordic"))==TEXT("nordic");
+  B&=S47AlienProfile::OfFigure(TEXT("crawler"))==&S47AlienProfile::Card(S47AlienAI::EKind::Crab)&&S47AlienProfile::OfFigure(TEXT("crab"))==S47AlienProfile::OfFigure(TEXT("glimpse_crawler"));
+  ES47AgendaPull Pl=ES47AgendaPull::Num;B&=PullOf(TEXT("road_glimpse"),Pl)&&Pl==ES47AgendaPull::Crab;
+  B&=Pulls[int32(P::Sample)][int32(ES47AgendaPull::Crab)]>1&&Pulls[int32(P::Retrieve)][int32(ES47AgendaPull::Crab)]>1&&CrabLow[int32(P::Sample)]>1&&CrabLow[int32(P::Retrieve)]>1&&CrabLow[int32(P::Gone)]==0.;
+  const int32 WasRefind=RefindNight;
+  {const FTestHold H(1,1);
+   B&=CrabLowShare(.42,9)>.42&&CrabLowShare(.42,25)>.42&&FMath::IsNearlyEqual(CrabLowShare(.42,17),.42)&&CrabLowShare(.42,33)==0.&&CrabLowShare(.42,43)>.42;
+   NoteRefind(10);B&=RefindTonight(10)&&CrabLowShare(.42,10)>=RefindLowShare&&!RefindTonight(11);
+   NoteRefind(17);B&=!RefindTonight(17);} // (no search for whom it saw in Listener: the card's own order)
+  {const FTestHold H(0,1);B&=CrabLowShare(.42,9)==.42&&CrabLowShare(.42,33)==.42&&EventWeight(TEXT("road_glimpse"),25)==1.f;NoteRefind(9);B&=!RefindTonight(9);}
+  RefindNight=WasRefind;
+  Check(B,TEXT("the crawler is the crab (one card, CrewAlias), the crew's and no cryptid; its crossing more often and more often the low one in sample and retrieve, the low one by preference after the Pale One's search, never once the crew has gone; nothing with the switch off"));
+ }
+ // 6c AGENDA2-20261124: the gap is not thin: the cryptids' weight on nights 31-35 never under week four's floor, their scenarios more often
+ {
+  double Gap=0,Four=0;int32 NG=0,NF=0;bool B=true;
+  {const FTestHold H(1,1);
+   for(const FIdPull& I:IdPulls)
+   {
+    if(I.Pull!=ES47AgendaPull::Cryptid&&I.Pull!=ES47AgendaPull::Crab)continue;
+    for(int32 N=31;N<=35;++N){Gap+=EventWeight(FName(I.Id),N);++NG;}
+    for(int32 N=22;N<=30;++N){Four+=EventWeight(FName(I.Id),N);++NF;}
+   }
+   for(int32 N=31;N<=35;++N)B&=CryptidGap(N)&&CryptidShare(.45f,N)>.45f&&CryptidShare(.45f,N)<=CryptidShareMax&&CryptidShare(.9f,N)==.9f;
+   B&=!CryptidGap(30)&&!CryptidGap(36)&&CryptidShare(.45f,30)==.45f&&CryptidShare(.45f,36)==.45f&&CryptidsAfter(31)&&CryptidsAfter(70)&&!CryptidsAfter(30);}
+  {const FTestHold H(1,0);B&=CryptidGap(33)&&!CryptidGap(40);}
+  {const FTestHold H(0,1);B&=!CryptidGap(33)&&CryptidShare(.45f,33)==.45f&&!CryptidsAfter(40);}
+  double Floor=0;for(const FIdPull& I:IdPulls)if(I.Pull!=ES47AgendaPull::Cryptid)Floor+=Pulls[int32(P::Retrieve)][int32(I.Pull)];
+  int32 Crew=0;for(const FIdPull& I:IdPulls)Crew+=I.Pull!=ES47AgendaPull::Cryptid;Floor/=double(FMath::Max(1,Crew));
+  Gap/=double(FMath::Max(1,NG));Four/=double(FMath::Max(1,NF));
+  Check(B&&NG>0&&Gap>=Four&&Gap>=Floor,FString::Printf(TEXT("the gap: the cryptids' figures' mean weight on nights 31-35 %.2f (week four %.2f, week four's floor %.2f), the scenarios' own night shares raised in 31-35 only, never over %.2f; nothing with the switch off"),Gap,Four,Floor,CryptidShareMax));
+ }
+ // 6d AGENDA2-20261124: the return is shown the way the arrival was, on night 36 (and 64), never with AfterThirty 0 or the switch off
+ {
+  bool B;
+  {const FTestHold H(1,1);B=ReturningNight(36)&&ReturningNight(64)&&!ReturningNight(35)&&!ReturningNight(37)&&!ReturningNight(43)&&!ReturningNight(1)&&!ReturningNight(8)&&!LeavingNight(36);}
+  {const FTestHold H(1,0);B&=!ReturningNight(36)&&!ReturningNight(64);}
+  {const FTestHold H(0,1);B&=!ReturningNight(36);}
+  B&=ArriveFromH<ArriveToH&&ArriveToH<=LeaveFromH&&LeaveFromH<LeaveToH;
+  Check(B,TEXT("the return: on night 36 (and 64) the lights come in as on night 1, before the hours the leaving of night 30 has; never with AfterThirty 0 or the switch off"));
  }
  // 7 the figures' roles by the phase
  {

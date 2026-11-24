@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47AlienAgenda.h"
 
 // SCEN-SHADOWMAN-20261121 (ALIEN_SCENARIOS_20261121, scenario I «Plaza etter siste forestilling»; DECISIONS, Tom 21 November: one scenario
 // for each of them, the order shuffled by the seed within each week's danger level; «Skyggemannen kan gi tapt tid eller jakt»). The Shadow
@@ -57,9 +58,11 @@ public:
  static constexpr int32 MostSteps=7;
  static constexpr double ScreenX=-20.546;
  static bool Enabled(); // s47.scen.ShadowMan
- static bool NightOpen(int32 Night){return Night>=FirstNight&&Night<=LastNight;}
+ // AGENDA2-20261124: and every night after the month (S47AlienAgenda::CryptidsAfter; s47.alien.Agenda 0: not), oftener in the gap
+ static bool NightOpen(int32 Night){return (Night>=FirstNight&&Night<=LastNight)||S47AlienAgenda::CryptidsAfter(Night);}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
- // His nights: the seed's draw, NightShare of the open nights and always one of 22 to 24.
+ // His nights: the seed's draw, NightShare of the open nights and always one of 22 to 24; in the gap the share raised
+ // (S47AlienAgenda::CryptidShare).
  static bool HisNight(int32 Seed,int32 Night);
  // The place: the Plaza's hall (the doc's other two, the station's east wing and the motel's rooms, are not staged: ALIEN_SCENARIOS note).
  static FString PlaceFor(int32 Seed);

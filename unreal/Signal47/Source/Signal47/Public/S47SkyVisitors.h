@@ -172,6 +172,7 @@ private:
  FVector PreviewShift=FVector::ZeroVector; // Freeform: the preview's track, moved to where this player can see it
  FS47SkyFormationState Formation;
  int32 LeftNight=0; // ALIEN-AGENDA-20261124: the night the lights left on (StepFormation), once a night
+ int32 ReturnedNight=0; // AGENDA2-20261124: the night the lights came back on (StepFormation: 36, 64, ...), once a night
  void StepFormation(double Dt);
  bool FormationTonight(double Clock);
  void DrawFormation(double Dt,const FString& Area);
