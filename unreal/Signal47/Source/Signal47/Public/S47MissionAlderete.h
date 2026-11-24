@@ -55,6 +55,10 @@ public:
  void Exposure(bool bOn);
  // NOW rows (done or not) and the map's mark (road-local).
  TArray<TPair<FString,bool>> Rows() const;
+ // ERRAND-AGES-20261124 (s47.loop.ErrandAges, S47LoopDirection.cpp): the mission whose NOW row (Rows) is Row is taken over by Dr. Ward's
+ // office tonight (S47Mission::HandOver: over, provisional, nothing paid). False when no open mission has that row, or it is under way.
+ // bDo false only asks. OutTitle: the mission's title ("The signal at the Alderete place").
+ bool HandOverRow(const FString& Row,int32 Night,bool bDo,FString& OutTitle);
  // LOOP-R3A-20261116: what the first open row pays, as NOW's TONIGHT row says it ("$15 field pay"); empty when it pays nothing more
  FString Gives() const;
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;

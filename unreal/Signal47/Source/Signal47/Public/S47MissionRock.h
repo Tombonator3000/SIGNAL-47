@@ -35,6 +35,8 @@ public:
  bool HoldsSlot() const;
  void EndForRest();
  TArray<TPair<FString,bool>> Rows() const;
+ // ERRAND-AGES-20261124 (S47Mission::HandOver): Dr. Ward's office takes it over (S47LoopDirection.cpp says it); false while under way; bDo false only asks.
+ bool HandOver(int32 Night,bool bDo=true){return bOn&&!HoldsSlot()&&S47Mission::HandOver(St,Def(),Night,bDo);}
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;
  TArray<FString> HeldPlaces(int32 Night) const;
  const FS47MissionState& State() const{return St;}
