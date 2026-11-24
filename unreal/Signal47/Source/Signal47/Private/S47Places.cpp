@@ -1,4 +1,5 @@
 #include "S47Places.h"
+#include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
 #include "S47Album.h"
 #include "S47Night.h"
@@ -1234,6 +1235,14 @@ FString FS47Places::DayTrace(const FString& Id,int32 Seed,int32 Day)
  TArray<const FDef*> Open;
  for(const FDef& D:Defs())if(FCString::Strcmp(D.Id,TEXT("cairn"))!=0&&FCString::Strcmp(D.Id,TEXT("saucer_rock"))!=0&&!InOldHouse(D.Id))Open.Add(&D); // (T16-17: the house's two are not the land's, and the days' picks stay as they were)
  if(Open.IsEmpty())return FString();
+ // ALIEN-AGENDA-20261124: the day's trace closes in on the save's place from 1947: the draw keeps the places nearest it, fewer each day
+ // (S47AlienAgenda::TrailKeep; all of them with s47.alien.Agenda 0, as before)
+ if(const int32 Keep=S47AlienAgenda::TrailKeep(Open.Num(),Day);Keep<Open.Num())
+ {
+  const FVector2D At=S47AlienAgenda::TrailAt(S47AlienAgenda::TrailOf(Seed));
+  Open.StableSort([&At](const FDef& A,const FDef& B){return FVector2D::DistSquared(FVector2D(A.X,A.Z),At)<FVector2D::DistSquared(FVector2D(B.X,B.Z),At);});
+  Open.SetNum(Keep);
+ }
  const int32 Pick=int32(FS47NightRhythm::Roll(Seed,Day,0x54524331u)*Open.Num())%Open.Num();
  if(Id!=Open[Pick]->Id)return FString();
  switch((Day+int32(FS47NightRhythm::Roll(Seed,0,0x54524332u)*6.f))%6)

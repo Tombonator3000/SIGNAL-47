@@ -59,6 +59,7 @@ public:
  // SARO from night 15; such a refusal owes the night its relief (FS47Calm::OweRelief).
  // GateSession: a test's session in place of the game's; GateAsked and GateRefused count the questions (the self-test's proof).
  bool Gate(bool bForced=false);
+ bool CrewAwayRefuses(ES47Taker Who,bool bForced); // ALIEN-AGENDA-20261124: the crew (not a cryptid) after night 30's leaving (S47AlienAgenda::CrewAway)
  const class FS47FreeformSession* GateSession=nullptr;
  int32 GateAsked=0,GateRefused=0;
  int32 GateOpenNight=-1; // the night whose open gate is already logged (Gate is asked every tick by some callers); reset when a taking begins

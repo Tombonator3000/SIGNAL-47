@@ -1,4 +1,5 @@
 #include "S47Taken.h"
+#include "S47AlienAgenda.h"
 #include "S47CloseEncounter.h"
 #include "S47AlienVoice.h"
 #include "S47DirectorCam.h"
@@ -130,9 +131,20 @@ bool FS47Taken::Gate(bool bForced)
  UE_LOG(LogTemp,Display,TEXT("S47: taken: not tonight, not at this hour (night %d, %.2f h); the meeting ends without it"),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C));
  return false;
 }
+bool FS47Taken::CrewAwayRefuses(ES47Taker Who,bool bForced)
+{
+ const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
+ if(bForced||!F||!F->RulesLive()||S47AlienAgenda::IsCryptid(Who))return false;
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(!S47AlienAgenda::CrewAway(Night))return false;
+ ++GateRefused;
+ UE_LOG(LogTemp,Display,TEXT("S47: taken: not the crew, they have gone (night %d, s47.alien.Agenda); the meeting ends without it"),Night);
+ return true;
+}
 bool FS47Taken::Begin(ES47Taker Who,const FString& Title,bool bOnlyDread,bool bForced)
 {
  if(Now==EStage::None&&!Gate(bForced))return false; // CLOSE-ENCOUNTERS-20261118
+ if(Now==EStage::None&&CrewAwayRefuses(Who,bForced))return false; // ALIEN-AGENDA-20261124: after night 30's leaving the crew takes no one (only rarer: the gate was asked first)
  if((S47DirectorCam::On(M)||FS47DevWaves::On(M)))return false; // DIRECTOR-MODE-01: nobody is taken while the director's camera flies
  if(Busy()||!M||!M->Player||!M->Freeform||(M->World&&M->World->bDriving))return false;
  if(!RulesAllow(M))return false;
@@ -155,6 +167,7 @@ bool FS47Taken::Begin(ES47Taker Who,const FString& Title,bool bOnlyDread,bool bF
 bool FS47Taken::BeginOver(ES47Taker Who,const FString& Title,const FVector& Over,bool bForced)
 {
  if(Now==EStage::None&&!Gate(bForced))return false; // CLOSE-ENCOUNTERS-20261118
+ if(Now==EStage::None&&CrewAwayRefuses(Who,bForced))return false; // ALIEN-AGENDA-20261124: after night 30's leaving the crew takes no one (only rarer: the gate was asked first)
  if((S47DirectorCam::On(M)||FS47DevWaves::On(M)))return false; // DIRECTOR-MODE-01
  if(Busy()||!M||!M->Player||!M->Freeform||(M->World&&M->World->bDriving)||Indoors())return false;
  if(!RulesAllow(M))return false;

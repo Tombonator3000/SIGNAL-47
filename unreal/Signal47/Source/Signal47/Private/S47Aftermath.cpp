@@ -1,4 +1,6 @@
 #include "S47Aftermath.h"
+#include "S47AlienAgenda.h"
+#include "S47Taken.h"
 #include "S47Audio.h"
 #include "S47FreeformDirector.h"
 #include "S47Flow.h"
@@ -95,6 +97,7 @@ void FS47Aftermath::AfterTaken(int32 Kind,double SafeClock)
  PcAt=FMath::Max(0.,SafeClock);PcUntil=M->Freeform->Clock()+PcDays*AftermathDay;LogOn=0;
  // LOOP-R4C: the next night at the same minute (EchoClock)
  LastTaken=FMath::Max(0.,SafeClock);EchoSafe=LastTaken;EchoAt=EchoClock(SafeClock);EchoTry=0;
+ if(!S47AlienAgenda::IsCryptid(ES47Taker(Kind)))S47AlienAgenda::Answer(M->Freeform->Clock()); // ALIEN-AGENDA-20261124: the light answers the crew's taking (S47SkyVisitors)
  if(EchoAt>0)UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the take comes back at clock %.0f"),EchoAt);
  Line.Empty();
  if(!M->Story)return;

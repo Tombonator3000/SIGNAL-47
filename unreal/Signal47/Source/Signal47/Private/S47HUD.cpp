@@ -269,6 +269,7 @@
 #include "S47TownCars.h"
 #include "S47TownHumour.h"
 #include "S47WildLife.h"
+#include "S47AlienAgenda.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -396,7 +397,11 @@ void AS47HUD::Start()
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SelfTest")))
 	{
 		TArray<FString> Lines;
+		// ALIEN-AGENDA-20261124: the checks before it hold the behaviour they were written for (s47.alien.Agenda 0, as before); the agenda's own
+		// checks (S47AlienAgenda::SelfTest, below) hold it on where they ask
+		const S47AlienAgenda::FTestHold AgendaAsBefore(0);
 		bool bOk = S47Docs::SelfTest(Lines);
+		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
 		bOk &= FS47OpsTerminal::SelfTest(Lines);
 		bOk &= S47RxSelfTest(Lines);
 		bOk &= FS47RuleBook::SelfTest(Lines);

@@ -1,4 +1,5 @@
 #include "S47IndoorDread.h"
+#include "S47AlienAgenda.h"
 #include "S47EventPlaces.h"
 #include "S47Rhythm.h"
 #include "S47SaroMoved.h"
@@ -758,7 +759,7 @@ void FS47IndoorDread::StepTownPeek(double Dt)
  {
   // its "town_peek" row's chance if the file ever has one, worth the week's glimpse number on the curve
   const float Weight=M->Rhythm->Data().Week(Night).Glimpse;
-  G.Share=M->Rhythm->PerNight(TEXT("town_peek"),S47TownPeek::TonightShare,-1)*(Weight>0.f?Weight:1.f);
+  G.Share=M->Rhythm->PerNight(TEXT("town_peek"),S47TownPeek::TonightShare,-1)*(Weight>0.f?Weight:1.f)*S47AlienAgenda::EventWeight(TEXT("town_peek"),Night); // (ALIEN-AGENDA-20261124: the phase's peek weight; 1 when off)
  }
  S47TownPeek::EWhy Why=S47TownPeek::Gate(G,true);
  if(Why==S47TownPeek::EWhy::Go)

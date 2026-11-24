@@ -1,4 +1,5 @@
 #include "S47RoadGlimpse.h"
+#include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
 #include "S47TripoNew.h"
 #include "S47Tripo5.h"
@@ -105,6 +106,8 @@ FString S47RoadGlimpse::FigureFor(int32 Seed,int32 Night,uint32 Salt,TFunctionRe
   // shade on the Tall and Pale ones' nights (was a quarter each, the shade half).
   const float Roll=FS47NightRhythm::Roll(Seed,Night,Salt^0x46494755u);
   Pick=S47AlienKinds::LeanFigure(S47AlienKinds::NightLean(Seed,Night),Roll);
+  // ALIEN-AGENDA-20261124: the observer on the rise in Retrieve, and only the shade once the crew has gone (as drawn with the switch off)
+  Pick=S47AlienAgenda::SteerFigure(Pick,Night,FS47NightRhythm::Roll(Seed,Night,Salt^0x4f425352u));
  }
  // Only Tom's own: without it the shade stands there as before.
  const TCHAR* Path=Pick.IsEmpty()?nullptr:PathOf(Pick);

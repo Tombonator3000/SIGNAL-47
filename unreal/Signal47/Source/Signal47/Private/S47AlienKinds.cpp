@@ -1,4 +1,5 @@
 #include "S47AlienKinds.h"
+#include "S47AlienAgenda.h"
 #include "S47Audio.h"
 #include "S47NightRhythm.h"
 #include "S47WebAudio.h"
@@ -189,6 +190,15 @@ ES47AlienKind S47AlienKinds::NightLean(int32 Seed,int32 Night)
  // SCEN-ARROYO-20261121: in weeks two and three the week's near kind of the night, by the seed's order (Nordic and Cosmic nights kept)
  ES47AlienKind Week;
  if(Drawn!=ES47AlienKind::Nordic&&Drawn!=ES47AlienKind::Cosmic&&WeekKind(Seed,Night,Week))return Week;
+ // ALIEN-AGENDA-20261124: the survey is the small ones' week (some of the Tall One's nights theirs), the retrieval the leader's (some of
+ // the small ones' nights his). s47.alien.Agenda 0: as drawn. (S47AlienAgenda::LeanSwap)
+ if(S47AlienAgenda::On())
+ {
+  const ES47AgendaPhase P=S47AlienAgenda::Phase(Night);
+  const bool bSwap=FS47NightRhythm::Roll(Seed,Night,0x41474e44u)<S47AlienAgenda::LeanSwap;
+  if(bSwap&&P==ES47AgendaPhase::Survey&&Drawn==ES47AlienKind::Tall)return ES47AlienKind::Roswell;
+  if(bSwap&&P==ES47AgendaPhase::Retrieve&&Drawn==ES47AlienKind::Roswell)return ES47AlienKind::Tall;
+ }
  return Drawn;
 }
 

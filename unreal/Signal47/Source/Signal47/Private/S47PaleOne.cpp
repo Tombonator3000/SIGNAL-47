@@ -1,4 +1,5 @@
 #include "S47PaleOne.h"
+#include "S47AlienAgenda.h"
 #include "HAL/IConsoleManager.h"
 
 // ALIEN-OWNER-20261123: see the header. Held by S47AlienAIRisk's self-test (lines "alien-ai-risk: P...").
@@ -116,7 +117,16 @@ S47AlienProfile::FGoalDo FS47PaleOne::Pursue(double Dt, const FKnow& K, FS47Fiel
 	}
 	if (K.bHeard) { HeardAt = K.HeardAt; HeardAge = 0; }
 	if (Cue != FS47FieldChase::ECue::Searching || !bMay) return S47AlienProfile::FGoalDo();
-	const S47AlienProfile::FGoalDo Do = S47AlienProfile::NextGoal(S47AlienProfile::Card(S47AlienAI::EKind::Pale), GoalIn(BodyFeet));
+	// ALIEN-AGENDA-20261124: the sampler in Sample and Retrieve finds again whom it has seen first, and keeps its sighting longer
+	// (S47AlienAgenda::PaleRefindsFirst; s47.alien.Agenda 0: the card as it is)
+	S47AlienProfile::FCard Steered = S47AlienProfile::Card(S47AlienAI::EKind::Pale);
+	if (S47AlienAgenda::PaleRefindsFirst(S47AlienAgenda::Tonight()))
+	{
+		S47AlienProfile::EGoal* Order = Steered.Pursuit.Order;
+		for (int32 I = 1; I < 3; ++I) if (Order[I] == S47AlienProfile::EGoal::Refind) { for (int32 J = I; J > 0; --J) Order[J] = Order[J - 1]; Order[0] = S47AlienProfile::EGoal::Refind; break; }
+		Steered.Pursuit.KnownFor *= S47AlienAgenda::PaleKnownForK;
+	}
+	const S47AlienProfile::FGoalDo Do = S47AlienProfile::NextGoal(Steered, GoalIn(BodyFeet));
 	if (Do.Goal == S47AlienProfile::EGoal::Refind && Do.Act == S47AlienProfile::EAct::Search) Chase.Recentre(Do.Where, BodyFeet);
 	return Do;
 }
