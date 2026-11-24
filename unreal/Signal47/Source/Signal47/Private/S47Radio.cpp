@@ -182,7 +182,16 @@ TArray<TSharedPtr<FS47RadioSeg>> FAR()
 	// with the dark, also has the yodel song and "Night Freight", our own late synth record. Roswell keeps its three.
 	// "Cattails" and "Anamalie" stay where they were: light folk sits beside a steel guitar from 1920 without a clash.
 	// ("De gospel train am comin'" from the same download is left out: a minstrel-dialect number.)
+	TArray<FTrack> RecordsBuilt(const FString& Tune, const FString& Station);
+	// RADIO-SHOWS-20261124 (s47.radio.FolderPlaylist): the station's own folder's records (Tom's music) after the ones it had
 	TArray<FTrack> Records(const FString& Tune, const FString& Station)
+	{
+		TArray<FTrack> All = RecordsBuilt(Tune, Station);
+		if (S47RadioShows::FolderOn() && !Station.IsEmpty()) for (const S47RadioShows::FTrack& Own : S47RadioShows::FolderTracks(Station)) All.Add({ Own.File, Own.Dur });
+		return All;
+	}
+	bool FolderRecords(const FString& Station) { return S47RadioShows::FolderOn() && !Station.IsEmpty() && !S47RadioShows::FolderTracks(Station).IsEmpty(); }
+	TArray<FTrack> RecordsBuilt(const FString& Tune, const FString& Station)
 	{
 		if (Tune == TEXT("ballad")) return { { TEXT("drankin_song"), 246.4 } };
 		if (Tune == TEXT("twostep")) return { { TEXT("bama_country"), 211.8 } };
@@ -204,7 +213,8 @@ TArray<TSharedPtr<FS47RadioSeg>> FAR()
 	{
 		const TArray<FTrack> All = Records(Tune, Station);
 		if (All.Num() < 2) return All[0];
-		const int32 Extras = All.Num() - 1, Firsts = Station == TEXT("caliche") ? Extras : 1;
+		// (RADIO-SHOWS-20261124: with the station's folder in, the first record is one among all the others)
+		const int32 Extras = All.Num() - 1, Firsts = FolderRecords(Station) ? 1 : Station == TEXT("caliche") ? Extras : 1;
 		// (talk and music alternate, so the turn's own parity would always give the same record: mix its bits first)
 		uint32 Mixed = uint32(Turn) + 0x9E3779B9u;
 		Mixed ^= Mixed >> 16; Mixed *= 0x85EBCA6Bu; Mixed ^= Mixed >> 13; Mixed *= 0xC2B2AE35u; Mixed ^= Mixed >> 16;
@@ -509,7 +519,17 @@ TArray<TSharedPtr<FS47RadioSeg>> FS47Station::Refill(double Clock)
 	if (Id == TEXT("caliche") && !Radio.bBoyCalled && D >= (Radio.bEveningTimeline ? 26 * 60 : S47Radio::BOY_AT) && D < S47Radio::SIGN_OFF - 300) { Radio.bBoyCalled = true; return BOY_CALL(); }
 	// Midnight to the residual is normal broadcasting; no caller can describe a future dropout.
  const int32 Count = Radio.bEveningTimeline && Id == TEXT("caliche") && !bEveningProgramme && D < 14 * 60 ? 4 : Cfg.Loop.Num();
- const auto S = Cfg.Loop[LoopAt % Count]; LoopAt++; return {S};
+ const auto S = Cfg.Loop[LoopAt % Count]; LoopAt++;
+ // RADIO-SHOWS-20261124: 1230 a programme before every other record, 1090 before every third; on top of what the station had
+ if (Id != TEXT("caliche") && S->Kind == TEXT("music") && S47RadioShows::On() && ++ShowGap >= (Id == TEXT("roswell") ? 2 : 3))
+ {
+  FS47NightLineIn In; const bool bIn = Radio.NightLineIn && Radio.NightLineIn(In);
+  if (const S47RadioShows::FShow* Show = S47RadioShows::Pick(ShowsRot, Id, bIn ? &In : nullptr, Clock, D / 3600))
+  {
+   ShowGap = 0; TArray<TSharedPtr<FS47RadioSeg>> Out = S47RadioShows::Segs(*Show, bIn ? &In : nullptr); Out.Add(S); return Out;
+  }
+ }
+ return {S};
 }
 void FS47Station::FreeformFixed(double Clock)
 {
@@ -555,6 +575,8 @@ void FS47Station::FreeformFixed(double Clock)
 			if (Ids.IsValidIndex(At) && Ids[At].StartsWith(TEXT("tn_")) && Ids[At].EndsWith(TEXT("1"))) { TonightSeg = S; TonightSegKind = Ids[At].Mid(3).LeftChop(1); TonightSegNight = In.Night; }
 			++At;
 		}
+		// RADIO-SHOWS-20261124: a few programmes between the hour's records, each record before one cut short by its length
+		if (S47RadioShows::On()) S47RadioShows::Weave(Cfg.Loop, ShowsRot, &In, Clock - (NightH - Hour) * 3600, Hour);
 	}
 	BlockHour = Hour;
 	if (After == TEXT("loop") && !bJump) return; // the hour turned: its call comes after what is on now
@@ -693,6 +715,8 @@ void FS47Station::Sync()
 	// host sources, so the StopHostSources above ends a line that was sounding
 	const S47CB::FStaticBed Bed = S.Kind == TEXT("talk") ? S47CB::StaticBed(Radio.Audio) : S47CB::FStaticBed();
 	const TSharedPtr<FS47AudioBuffer> Pop = Radio.Audio->Lic(TEXT("radio_crackle_short"));
+	// RADIO-SHOWS-20261124: a programme's lines are the CB's recorded murmur (loaded here, out of the context's lock); without it, static
+	const bool bMurmur = S.Kind == TEXT("talk") && !S.Show.IsEmpty() && S47CB::Clips(TEXT("cbmumble")) > 0;
 	{
 		FS47AudioContext::FBatch Batch(*Ctx);
 		if (S.Kind == TEXT("talk") && bHostReady)
@@ -720,7 +744,8 @@ void FS47Station::Sync()
 				{
 					// D45-20261110 (Tom: no "wah wah"): the rest of the line as static breaking up in its syllables, at the old voice's .42 of the CB's .5
 					TArray<TSharedPtr<FS47BufferSourceNode>> Made;
-					S47CB::StaticLine(Ctx.ToSharedRef(), X->Voice, Bed, Pop, L.Text, L.Secs, Now + L.At - At, FMath::Max(0., At - L.At), 0.85, Made);
+					if (!bMurmur || !S47RadioShows::Murmur(Ctx.ToSharedRef(), X->Voice, L.Secs, Now + L.At - At, FMath::Max(0., At - L.At), 1.4, Made))
+						S47CB::StaticLine(Ctx.ToSharedRef(), X->Voice, Bed, Pop, L.Text, L.Secs, Now + L.At - At, FMath::Max(0., At - L.At), 0.85, Made);
 					for (const auto& Source : Made)
 					{
 						TWeakPtr<FS47Station> Weak = AsShared(); TWeakPtr<FS47BufferSourceNode> Ws = Source;

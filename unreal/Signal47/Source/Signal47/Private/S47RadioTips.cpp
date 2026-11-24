@@ -1,4 +1,5 @@
 #include "S47RadioTips.h"
+#include "S47RadioShows.h"
 #include "S47Ledger.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
@@ -641,6 +642,8 @@ bool FS47RadioTips::SelfTest(TArray<FString>& Lines)
  auto O=S47J::New();S47J::Set(O,TEXT("said"),TArray<FString>{TEXT("am02"),TEXT("cb01")});FS47RadioTips Back(nullptr);Back.Begin(S47J::Read(S47J::Write(O)));Check(Back.Said().Num()==2&&S47J::Write(Back.Save())==S47J::Write(O),TEXT("what was said stays said after a Continue"));
  // NIGHT-RADIO-20261109: Earl's Night Line, made for each night (S47NightLine).
  OK&=S47NightLine::SelfTest(Lines);
+ // RADIO-SHOWS-20261124: the stations' new programmes (S47RadioShows)
+ OK&=S47RadioShows::SelfTest(Lines);
  // N1110 PHOTO-03: witness statements and the photograph that backs them up
  OK&=FS47Witness::SelfTest(Lines);
  return OK;

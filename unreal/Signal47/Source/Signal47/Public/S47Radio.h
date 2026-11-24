@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47WebAudio.h"
 #include "S47RadioVoice.h"
+#include "S47RadioShows.h"
 #include <limits>
 
 class US47Audio;
@@ -28,6 +29,7 @@ struct FS47RadioSeg
 	double Len = 0;
 	TOptional<double> Duration;
 	bool bSlotted = false;
+	FString Show; // RADIO-SHOWS-20261124: the programme it belongs to (S47RadioShows); empty for the stations' own items
 };
 #ifndef S47_ARCHIVE_PROGRESS
 #define S47_ARCHIVE_PROGRESS
@@ -108,6 +110,8 @@ private:
 	int32 BlockKey = -1, BlockHour = -1;
 	// RADIO-CONTENT-20261118: tonight's first call about tonight's own thing, once it was really on the air (its segment came up), so
 	// that the night's second call about it follows only a first (S47NightLine, FS47NightLineIn::TonightFirst).
+	// RADIO-SHOWS-20261124: what this station's programmes were on (S47RadioShows::Pick), and its records since the last one (1230, 1090).
+	S47RadioShows::FRotation ShowsRot; int32 ShowGap = 0;
 	TSharedPtr<FS47RadioSeg> TonightSeg; FString TonightSegKind, TonightAired; int32 TonightSegNight = 0, TonightAiredNight = 0;
 	// STORY-DRIVE-OWN-CAR-20261113: BlockKey while Cfg.Loop is the Story night's evening programme (never a Night Line key: night x 100 + hour).
 	static constexpr int32 StoryEveningKey = 2000000000;
