@@ -133,6 +133,19 @@ public:
  // (F10) a job opened anywhere to try it: nothing is spent, nothing is mended
  bool DevMini(S47ArrayMini::EGame Game);
  bool TestPower() const; // mains, or the generator running
+ // QUICK-REPAIR-20261124 (s47.loop.QuickRepair, S47ArrayQuick.cpp): the open fault's one line with its single next step (empty: none, or
+ // the switch off), the cabinet's short label, a branch job's progress in words ("fitting control fuse 2 of 3, 40%"; empty: none)
+ FString QuickTaskLine() const;
+ FString QuickLabel() const;
+ FString BranchWorkLine(const FS47ArrayWear::FBranch& B) const;
+ bool QuickWorking() const { return bQuickWork; }
+ // the short hand job (s47.loop.RepairSteps) waits for its next step (done in the drawn box: S47ArrayMini::FGame::BeginShort)
+ bool HandWaits() const;
+ // QUICK-REPAIR-20261124: the short job's box is up. It is a panel that does not hold the night: US47Main::ModalOpen reads it as no
+ // panel, so the clock, the night's events, the warnings and what may come for the player at the box all go on round it. Esc closes it
+ // (the job kept where it stood; E at the box opens it again).
+ bool MiniRunsClock() const;
+ int32 QuickPressedNow() const { return bQuickWork?QuickPressed:HandPressed; }
  FVector CabinetPoint(const FString& Dish) const; // the drive cabinet beside a dish (S-03: its cable junction)
  const FString& ServiceDishId() const { return ServiceTarget; }
  int32 ServiceDishIndex() const;
@@ -310,13 +323,44 @@ private:
  void StepArrayWork(double Dt);
  // ARRAY-MINI-20261120
  TSharedPtr<S47ArrayMini::FGame> Mini;TWeakPtr<class SWidget> MiniPanel,MiniCanvas;int32 MiniFor=0;uint32 MiniSerial=0;FString MiniBranch,MiniPart;bool bMiniSpliced=false;
- bool OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,const FString& Title,const FString& Part,const FString& BranchId,bool bPart=true,bool bLoose=false);
+ // bShort (QUICK-REPAIR-20261124): the short job of s47.loop.RepairSteps steps, drawn smaller so the view round it stays live, the night
+ // running while it is open (MiniRunsClock)
+ bool OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,const FString& Title,const FString& Part,const FString& BranchId,bool bPart=true,bool bLoose=false,bool bShort=false);
  bool ServiceMini();
  bool MiniTakePart();
  void MiniEvent(const S47ArrayMini::FEvent& E);
  void StepMini();
  void MiniTick(double Dt);bool bMiniEnding=false;
  FVector MiniAt() const;
+ // QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (S47ArrayQuick.cpp). The short hand job at a dish's cabinet (QuickDone of QuickTotal,
+ // QuickPressed of QuickSteps presses) and at a branch's box (HandDone of HandTotal over the parts the pouch had as it began) are saved
+ // (SaveArrayWork "handJob"): after Continue the hatch stands open and the next E carries on.
+ bool bQuickWork=false,bQuickTwist=false,bQuickAway=false;double QuickDone=0,QuickTotal=0,ToolIn=0;int32 ToolBeat=0,QuickSteps=1,QuickPressed=1;FString QuickPart,QuickSaid;
+ double HandTotal=0,HandDone=0;int32 HandSteps=1,HandPressed=0,MiniRun=-1;TArray<FString> HandUnits; // the units the branch's job covers, in order
+ TArray<double> HandRunTimes(TArray<FString>* Items=nullptr) const; // the runs of like parts in HandUnits, and their swap times
+ double HandGateNow() const;
+ bool OpenQuickMini(const FS47ArrayWear::FBranch* B);
+ void CloseQuickMini();
+ void SyncQuickMini();
+ bool DishWaits() const;
+ bool BranchWaits() const;
+ bool HandBegin(const FS47ArrayWear::FBranch& B);
+ void HandPressSound(const FVector& At,const FString& Part,int32 Index,int32 Steps);
+ FString BranchPart(const FS47ArrayWear::FBranch& B) const;
+ bool QuickServiceUse();
+ bool QuickBranchUse(const FS47ArrayWear::FBranch& B);
+ void QuickBranchNext(const FS47ArrayWear::FBranch& B,bool bHere);
+ bool QuickBackInService();
+ bool StartQuickTest();
+ void StepQuick(double Dt);
+ void QuickSay(const FString& Line);
+ void ToolKnock(double Dt,const FVector& At,const FString& Part);
+ struct FArrayVoice { TSharedPtr<FS47PannerNode> Pan; TSharedPtr<FS47GainNode> Gain; TSharedPtr<FS47BufferSourceNode> Src; int32 Dish=-1; double Level=0,Quiet=0; };
+ FArrayVoice HumVoice[3],SlewVoice[2];
+ TArray<FVector> PedestalAt;TArray<uint8> DishWasMoving;TArray<double> HumWas;double ArraySoundT=0,WindIn=6;
+ bool ArrayVoiceTo(FArrayVoice& V,const FString& Key,const FString& Name,int32 Dish,const FVector& At,double Level,double Dt,double Ref,double Roll,double Far);
+ void StopArrayVoices(float Fade);
+ void StepArraySound(double Dt);
  void StepBranchJob(double Dt);
  void StepAlarm(double Dt);
  void StepSabotage(double Dt);

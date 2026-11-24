@@ -5,7 +5,7 @@
 // SCEN-SHADOWMAN-20261121: the pure part of scenario I (S47ShadowMan.h). The world's part is S47ShadowManPlay.cpp.
 namespace S47ShadowManLocal
 {
- TAutoConsoleVariable<int32> CvShadowMan(TEXT("s47.scen.ShadowMan"),1,TEXT("Scenario I, the Shadow Man in the Plaza (ALIEN_SCENARIOS_20261121): 1 on some nights from 22 to 30, from 01:00, the projector running by itself in the empty cinema and a black figure in the front row that moves only when it is not looked at; 0 off (nothing starts, an open one stops)."),ECVF_Default);
+ TAutoConsoleVariable<int32> CvShadowMan(TEXT("s47.scen.ShadowMan"),1,TEXT("Scenario I, the Shadow Man in the Plaza (ALIEN_SCENARIOS_20261121): 1 on some nights from 22 to 30 (and after the month with s47.alien.Agenda 1, oftener on 31 to 35), from 01:00, the projector running by itself in the empty cinema and a black figure in the front row that moves only when it is not looked at; 0 off (nothing starts, an open one stops)."),ECVF_Default);
  constexpr uint32 SaltSide=0x53484431u,SaltNight=0x5348444eu,SaltFirst=0x53484446u;
  // The words a record may not have (the brief's list, as S47Cairn's): no kind of being, nothing explained.
  bool Plain(const FString& Text)
@@ -23,7 +23,7 @@ bool FS47ShadowMan::HisNight(int32 Seed,int32 Night)
 {
  if(!NightOpen(Night))return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47ShadowManLocal::SaltFirst)*3.f));
- return Night==First||FS47NightRhythm::Roll(Seed,Night,S47ShadowManLocal::SaltNight)<NightShare;
+ return Night==First||FS47NightRhythm::Roll(Seed,Night,S47ShadowManLocal::SaltNight)<S47AlienAgenda::CryptidShare(NightShare,Night); // (AGENDA2-20261124: raised in the gap)
 }
 FVector2D FS47ShadowMan::StepAt(int32 Seed,int32 Step)
 {
@@ -255,7 +255,9 @@ bool FS47ShadowMan::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s shadow man: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  using namespace S47ShadowManLocal;
  // Gating: his nights only within 22 to 30, about NightShare of them, always one of 22 to 24; from 01:00 to 05:30; never before night 22.
+ // (AGENDA2-20261124: as before with s47.alien.Agenda 0; the gap after the month is the next check's)
  {
+  const S47AlienAgenda::FTestHold Off(0);
   bool bWindow=true,bEarly=true;int32 His=0,Open=0;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
@@ -266,6 +268,16 @@ bool FS47ShadowMan::SelfTest(TArray<FString>& Lines)
   const float Share=float(His)/Open;
   bool bHours=true;for(double H=17;H<32;H+=.05)bHours&=HourOpen(H)==(H>=25.&&H<29.5);
   Check(bWindow&&bEarly&&bHours&&Share>.4f&&Share<.7f,FString::Printf(TEXT("his nights only from 22 to 30 (%.0f%% of them), one of 22 to 24 always; from 01:00 to 05:30; none in nights 1 to 21"),Share*100));
+ }
+ // AGENDA2-20261124: after the month the Plaza is open again, every night; his nights oftener while the others are away (31-35), at
+ // his own share from 36; never with s47.alien.Agenda 0.
+ {
+  int32 Gap=0,GapOpen=0,Late=0,LateOpen=0;bool bAfter=true,bOff=true;
+  {const S47AlienAgenda::FTestHold On(1,1);
+   for(int32 Seed=1;Seed<=200;++Seed)for(int32 N=31;N<=50;++N){const bool H=HisNight(Seed,N);bAfter&=NightOpen(N);if(N<=35){++GapOpen;Gap+=H;}else{++LateOpen;Late+=H;}}}
+  {const S47AlienAgenda::FTestHold Off(0);for(int32 Seed=1;Seed<=50;++Seed)for(int32 N=31;N<=40;++N)bOff&=!HisNight(Seed,N)&&!NightOpen(N);}
+  const float GapShare=float(Gap)/float(FMath::Max(1,GapOpen)),LateShare=float(Late)/float(FMath::Max(1,LateOpen));
+  Check(bAfter&&bOff&&GapShare>LateShare+.05f&&GapShare<.9f&&LateShare>.35f&&LateShare<.65f,FString::Printf(TEXT("after the month: the Plaza open again, %.0f%% of nights 31 to 35 his while the others are away, %.0f%% from 36; none after 30 with s47.alien.Agenda 0"),GapShare*100,LateShare*100));
  }
  // Where he stands: nearer each step, inside the hall, 8 to 10 m from the hall's back door the first time, never behind the screen.
  {

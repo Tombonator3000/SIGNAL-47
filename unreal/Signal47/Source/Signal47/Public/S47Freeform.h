@@ -659,7 +659,39 @@ public:
  // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads): the allowance is $120 a week with the switch on, SideCap ($60) with it off. SideCapNow
  // is the one every rule and line reads; a saved week's paid sum is kept up to SideCapLead.
  static constexpr int32 SideCapLead=120;
- static int32 SideCapNow(){return EvidenceLeads()?int32(SideCapLead):int32(SideCap);}
+ // STANDING-20261124 (s47.econ.EvidenceStanding): with it on as well, the allowance is SideCap again ($60): the evidence pays half.
+ static int32 SideCapNow(){return EvidenceLeads()&&!EvidenceStanding()?int32(SideCapLead):int32(SideCap);}
+ // ---- STANDING-20261124 (s47.econ.EvidenceStanding, 1 = new, 0 = exactly as before; Tom 24 Nov: "instead of money, photos and
+ // evidence give points that increase the chance of keeping SARO open", the BLEND): S47EvidenceStanding.cpp.
+ //  Standing is the main reward for evidence. Each photograph registered at OPS (or at the bench or the counter) and each piece of field
+ //  evidence paid from the allowance (a jar, a logger tape or recording, a plaster cast) adds marks to Dr. Ward's file by its quality: a photograph by
+ //  its grade (PhotoMarks: FAINT 1, FAIR 2, CLEAR 4, CLOSE 6; no grade 2, as its pay is x1), other evidence by its offered pay at the
+ //  EvidenceLeads level (RecordMarks: a quarter of it, 1 to 4). At most StandingWeekCap marks a week count; StandingPerPoint marks of
+ //  the month's counted sum make one of Ward's points (FS47Predecessor::Points: in place of the photographs' and land records' part).
+ //  The pay for evidence is half the EvidenceLeads level (EvidencePay; only with EvidenceLeads on), the allowance SideCap.
+ //  Not with the heavy tests written for the old rules (S47CasesWard::OldRulesRun). Kept: "standing" (week: marks), only with the switch on;
+ //  a save without it (older, or made with the switch at 0) is "standingOld": its photographs and land records count at least as before.
+ static bool EvidenceStanding();
+ static constexpr int32 StandingWeekCap=10,StandingPerPoint=5;
+ static int32 EvidencePay(int32 Amount){return EvidenceStanding()&&EvidenceLeads()&&Amount>0?FMath::Max(1,(Amount+1)/2):Amount;}
+ static int32 PhotoMarks(int32 Grade);
+ static int32 RecordMarks(int32 Offered){return Offered<=0?0:FMath::Clamp((Offered+2)/4,1,4);}
+ // Adds marks in the given week (raw; the cap is applied when they are counted). Returns the marks that counted under the week's cap.
+ int32 AddStanding(int32 Week,int32 Marks);
+ // Marks for evidence brought in now (this week), with the switch on; 0 marks or off: nothing. Sets LastStandingOffered/Counted.
+ int32 NoteStanding(int32 Marks);
+ int32 StandingMarksIn(int32 Week) const{const int32* N=StandingWeeks.Find(Week);return N?*N:0;}
+ int32 StandingCounted() const; // the month's marks, each week up to StandingWeekCap
+ bool StandingOld() const{return bStandingOld;}
+ int32 ShotGrade(const FString& ShotId) const; // the album's grade for a frame (GradeNone: none, or no album)
+ // The receipt's words for marks offered and counted ("Dr. Ward's file on the station is clearly the better for it."); empty with the
+ // switch off or nothing offered. StandingNow: the last NoteStanding's.
+ static FString StandingSaid(int32 Offered,int32 Counted);
+ FString StandingNow() const{return StandingSaid(LastStandingOffered,LastStandingCounted);}
+ void LoadStanding(const S47J::FObj& Saved);
+ void SaveStanding(const S47J::FObj& Record) const;
+ static bool StandingSelfTest(TArray<FString>& Lines);
+ TMap<int32,int32> StandingWeeks;bool bStandingOld=false;int32 LastStandingOffered=0,LastStandingCounted=0;
  int32 EarnSide(int32 Amount,const TCHAR* Kind);
  int32 EarnOdd(int32 Amount,const TCHAR* Kind);
  int32 OddLeftToday() const{return OddDay==DayNumber?FMath::Max(0,OddCap-OddPaid):OddCap;}
@@ -879,6 +911,7 @@ public:
  // The packet is an original that matches no known source: an odd take, not an instrument fault (a clock, a duplicate print, an
  // off-source response explained at the rack) and not a case test. Only such a packet is asked about.
  static bool OriginalKind(const FJob& J);
+ static FString OriginalAskText(const FString& Id); // the binder's question (STANDING-20261124: a kept one is never seen by Dr. Ward)
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
  static bool CasesWardSelfTest(TArray<FString>& Lines);
@@ -1069,7 +1102,10 @@ public:
  FString LandTestNeeds(int32 Line,int32 Test) const;
  void OpenServiceGuide();
  bool StartServiceGuide(bool bSupplyTrip);
- bool CompleteServiceGuide();
+ // QUICK-REPAIR-20261124: bByItself, the passed test signs the open order off where the player is (no desk, no power asked); QuickSignOff
+ // does that when s47.loop.QuickRepair is 1 and the order can be completed (false otherwise: it waits for the desk as before)
+ bool CompleteServiceGuide(bool bByItself=false);
+ bool QuickSignOff();
  bool CanCompleteServiceGuide() const;
  FString ServiceObjective() const;
  bool SelectJob(int32 Index);
@@ -1517,12 +1553,24 @@ public:
  // (the marker on it, held for the job even if dragged off after), or the array is already pointed there. Until then no page gives
  // the source's AZ / EL. Kept for the session, not saved (a Continue finds it again, or the job is already pointed).
  bool SourceFound() const;
- // FIND-ONCE-20261124 (Tom 24 Nov: the source is found once, on the receiver). s47.rx.FindOnReceiver, 1 by default: TRACKING has no
- // search (the card's figures are shown, POINT ARRAY is offered at once and slews the array to the card's field); the source is found
- // on the receiver's ACQUIRE sky chart, and TUNE does not open on a card until that fix is held. 0: the search on TRACKING as before.
+ // FIND-ONCE-20261124 / TRACK-REQUIRED-20261124. s47.rx.FindOnReceiver, 0 by default (Tom 24 Nov: TRACKING is required): the source
+ // is found by ear on TRACKING, then POINT ARRAY, then the ACQUIRE fix on the receiver's sky chart, then TUNE. 1: TRACKING has no
+ // search (the card's figures are shown, POINT ARRAY is offered at once); the source is found on the ACQUIRE chart only.
  static bool FindOnReceiver();
+ // TRACK-REQUIRED-20261124: the work card's four steps in order (bTrack: the find by ear on TRACKING; bAcquire: the receiver's fix). Pure.
+ static FString JobSteps(bool bTrack,bool bAcquire);
+ // TUNE-VARIETY-20261124: the seed of a job's own TUNE look (S47FreeformTerminal::TuneLook): its id, its night and the game's seed.
+ uint32 TuneSeed(const FJob& J) const;
+ // TRACK-PEAK-20261124 (S47FreeformScreens.cpp): s47.rx.TrackPeak, 1 by default: the search tick on TRACKING climbs steeply as the
+ // marker closes in and locks on the source (louder, steady, the hiss gone, a relay once); 0: the tick as before.
+ static bool TrackPeak();
+ // The search tick's level, its hiss and its gap at a nearness (0 far off, 1 on the source), for the switch's value. Pure.
+ struct FProbeLevel { float Freq=0,Dur=0,Gain=0,Hiss=0; double Gap=0; };
+ static FProbeLevel ProbeLevel(float Near,bool bPeak);
  static bool PointOffers(bool bFind,bool bStageOk,bool bOnTarget,bool bGated){return bStageOk&&!bGated&&(bFind||bOnTarget);}
- static bool TuneOpens(bool bFind,bool bAcquired,bool bBigTake){return !bFind||bAcquired||bBigTake;}
+ // TRACK-REQUIRED-20261124 (Tom 24 Nov: TRACKING, POINT ARRAY, ACQUIRE, TUNE, in that order): s47.rx.FindOnReceiver 0 by default; the
+ // TUNE page waits for the ACQUIRE fix at either value.
+ static bool TuneOpens(bool bAcquired,bool bBigTake){return bAcquired||bBigTake;}
  bool PointOffered(); // POINT ARRAY's enable on TRACKING
  bool TuneOpen() const; // the receiver's TUNE page may open for the selected card
  int32 ReceiverTabFor(int32 Want) const; // the tab a pick of Want opens (TUNE before the fix: ACQUIRE)
@@ -1604,7 +1652,7 @@ private:
  // After POINT ARRAY: the next place first (the receiver) and how far the array still has to slew, or that it is settling. Pure.
  static FString SlewLine(bool bOnTarget,double ErrorDeg,bool bThenAcquire=false);
  // The first job's acceptance: the steps, the training rate and what regular cards pay (JobPay's numbers). Pure.
- static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire=false);
+ static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular,bool bAcquire=false,bool bTrack=false);
  int32 FieldFocus=-1;
  // The case board's "file anyway?" for a filing with nothing behind it yet (critic round 5): its line and cause, -1 none. Not saved.
  int32 FileAskLine=-1,FileAskCause=-1;

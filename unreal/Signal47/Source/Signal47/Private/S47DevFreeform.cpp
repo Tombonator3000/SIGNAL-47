@@ -372,6 +372,12 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
  };
  E.AddFreeform(Orbs,TEXT("At dusk among the antennas"),TEXT("18:40, 18 m from S-02 and S-03, looking at them"),[Orb]{Orb(18.66,19.25,TEXT("One to three low lights among the antennas for up to five minutes. They flee at 7 m. The camera keeps a record."));});
  E.AddFreeform(Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
+ // AGENDA2-EYES-AWAY-20261124: one of them away from the station, out on the land, now, where you are (FS47SkyVisitors::DevEyesAway)
+ E.AddFreeform(Orbs,TEXT("Somewhere on the land, searching"),TEXT("now, where you are: one low light sweeping over the nearest place in sight, 120 to 1400 m off"),[this]
+ {
+  const bool bOn=M&&M->SkyVisitors&&M->SkyVisitors->DevEyesAway();
+  Tell(bOn,bOn?FString(TEXT("A low light sweeps over the land nearby for two and a half minutes, slow at each turn. It flees at 7 m. Nothing is kept.")):FString(TEXT("Only out of doors or at the wheel in Freeform.")));
+ });
 }
 
 void FS47DevFreeform::StartRoomLight()

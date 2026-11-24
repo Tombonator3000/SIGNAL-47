@@ -297,13 +297,16 @@ int32 FS47FreeformSession::RegisterNightPhoto(const FString& ShotId,double ShotC
  const bool bSameNight=!bTrip&&Happenings&&Happenings->Lead().IsSet()&&Happenings->Lead().bPointed&&Happenings->Lead().Night==ShotNight&&NightOf(WorldClock)==ShotNight;
  // CLOSE-ENCOUNTERS-20261118: the record's kind on Hynek's scale (S47CloseEncounter.h): a higher kind is worth a little more, still capped
  const S47CloseEncounter::EKind Kind=bTrip?S47CloseEncounter::EKind::None:S47CloseEncounter::OfRecord(From);
- const int32 Offered=FieldRecordPay+S47CloseEncounter::PayBonus(Kind)+(bSameNight?SameNightPay:0);
+ // STANDING-20261124 (s47.econ.EvidenceStanding): half the pay; the frame goes in Dr. Ward's file by its grade, paid or not
+ const int32 Offered=EvidencePay(FieldRecordPay+S47CloseEncounter::PayBonus(Kind)+(bSameNight?SameNightPay:0));
  const int32 Paid=EarnSide(Offered,TEXT("field record"));
- const int32 Base=FieldRecordPay+S47CloseEncounter::PayBonus(Kind);
+ const int32 Base=EvidencePay(FieldRecordPay+S47CloseEncounter::PayBonus(Kind));
+ LastStandingOffered=LastStandingCounted=0;NoteStanding(PhotoMarks(ShotGrade(ShotId)));
+ const FString Standing=StandingNow();
  const FString SameLine=bSameNight&&Paid>Base?FString::Printf(TEXT("\n%s: brought in the night the station's own work pointed out there, $%d more."),SameNightMark,Paid-Base):FString();
  RecordEvidence(TEXT("field-registration.")+ShotId,FString::Printf(TEXT("OPS FIELD RECORD RECEIPT\nPhotograph: %s, %s\nFrom: %s\nField record credit: $%d%s.%s\nPaid once per photograph."),
   *ShotId,*FS47Places::SlipClock(ShotClock),bTrip?TEXT("the trip camera, read in the morning"):TEXT("a night out on the land"),Paid,Paid<Offered?TEXT(" (this week's field allowance is used up)"):TEXT(""),
-  *(SameLine+(Kind==S47CloseEncounter::EKind::None?FString():TEXT("\nKind: ")+S47CloseEncounter::RecordLine(Kind)))));
+  *(SameLine+(Kind==S47CloseEncounter::EKind::None?FString():TEXT("\nKind: ")+S47CloseEncounter::RecordLine(Kind))+(Standing.IsEmpty()?FString():TEXT("\n")+Standing))));
  UE_LOG(LogS47FreeformMinute,Display,TEXT("S47: field record %s registered at OPS (%s), $%d"),*ShotId,bTrip?TEXT("trip camera"):*From,Paid);
  return Paid;
 }

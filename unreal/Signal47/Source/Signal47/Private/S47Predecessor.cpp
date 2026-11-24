@@ -132,10 +132,17 @@ int32 FS47Predecessor::Points(const FTally& C)
  int32 P=2*FMath::Min(C.Concluded,3);
  P+=C.Dishes>=24?2:C.Dishes>=20?1:0;
  // Records that can be read: most of what is filed, or at least half of it.
- if(C.Filed>0)P+=C.Clean*10>=C.Filed*7?2:C.Clean*2>=C.Filed?1:0;
- P+=C.Photos>=3?1:0;
- // What the land gave at night, kept as records of different kinds.
- P+=C.Land>=8?2:C.Land>=4?1:0;
+ // STANDING-20261124 (s47.econ.EvidenceStanding): an original kept at the station is not seen, so it counts in neither side of the share.
+ const bool bStanding=FS47FreeformSession::EvidenceStanding();
+ const int32 Shown=bStanding?FMath::Max(0,C.Filed-C.KeptFiled):C.Filed,Legible=bStanding?FMath::Clamp(C.Clean-C.KeptClean,0,Shown):C.Clean;
+ if(Shown>0)P+=Legible*10>=Shown*7?2:Legible*2>=Shown?1:0;
+ if(bStanding)P+=EvidencePoints(C); // STANDING-20261124: the photographs and the land's records by their quality, a week's cap at a time
+ else
+ {
+  P+=C.Photos>=3?1:0;
+  // What the land gave at night, kept as records of different kinds.
+  P+=C.Land>=8?2:C.Land>=4?1:0;
+ }
  // M7: the count of cards earns nothing past the floor (FiledFloor, in Decide): "Filing cards is not what I am asked about".
  // Night logs her office has had and initialed: a station that reports its nights counts a little, once.
  P+=C.Logs>=LogsForPoint?1:0;
@@ -178,6 +185,7 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
    if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.Clean;
   }
   if(J.bPrinted||!J.OriginalPage.IsEmpty()){if(J.Routed==2)++C.Kept;else{++C.Originals;C.OddSent+=J.bAnomaly?1:0;}} // CASES-WARD-20261124: kept here is not sent up
+  if(J.Routed==2&&J.Stage==FS47FreeformSession::EJobStage::Filed&&!FS47FreeformSession::ReferenceCheck(J)){++C.KeptFiled;if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.KeptClean;} // STANDING-20261124
  }
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)
  {
@@ -195,6 +203,8 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
  C.bWhole=F.Field&&F.Field->ArrayWear().bActive&&F.Field->ArrayWear().IsRestored(TEXT("far"))&&F.Field->ArrayWear().DownCount()==0;
  // Prints made in the camera: an enlargement is the same frame again, and is not counted twice (M7).
  if(M->Night&&M->Night->Album)for(const FS47AlbumShot& P:M->Night->Album->Shots())if(!P.bUnavailable&&!P.Url.IsEmpty()&&P.IsDeveloped()&&P.Enlarged.IsEmpty())++C.Photos;
+ // STANDING-20261124: the standing marks (kept with the switch on), the last whole week's, and whether the save is from before them
+ C.Evidence=F.StandingCounted();C.WeekMarks=F.StandingMarksIn((F.Day()-1)/7);C.bOldEvidence=F.StandingOld();
  return C;
 }
 int32 FS47Predecessor::Known() const
@@ -1136,7 +1146,9 @@ FString FS47Predecessor::MissingWords(const FTally& C)
 FString FS47Predecessor::StandingText(int32 Day,const FTally& C)
 {
  const FString Missing=MissingWords(C);
- return FString::Printf(TEXT("DR. WARD / DAY %d: %d OF %d. %s"),Day,Points(C),PointsToStay,Missing.IsEmpty()?TEXT("NOTHING MISSING."):*(TEXT("MISSING: ")+Missing.ToUpper()+TEXT(".")));
+ // STANDING-20261124: with s47.econ.EvidenceStanding the word of her Monday ledger as well ("4 OF 6, THE RECORD FAIR.")
+ const FString Word=FS47FreeformSession::EvidenceStanding()?FString(TEXT(", THE RECORD "))+FString(PointsWord(Points(C))).ToUpper():FString();
+ return FString::Printf(TEXT("DR. WARD / DAY %d: %d OF %d%s. %s"),Day,Points(C),PointsToStay,*Word,Missing.IsEmpty()?TEXT("NOTHING MISSING."):*(TEXT("MISSING: ")+Missing.ToUpper()+TEXT(".")));
 }
 FString FS47Predecessor::StandingLine() const
 {

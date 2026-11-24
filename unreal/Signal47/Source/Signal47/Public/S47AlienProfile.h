@@ -25,8 +25,10 @@
 // S47CameraKit read FS47FieldChase::Temper(0)), and the self-test holds that their hunt paces on the card are their brain's.
 // The card is the figure's profile, not its body (a kind-1 visit's crab body plays the Pale One's card), its scene's role (what a
 // meeting allows: FS47Taken::Gate, the night's one dangerous meeting, no takings in week 1) or its evidence (what the archive files it
-// as): LAERDOM, «profil, møterolle, kropp og bevis hver for seg». The figures staged by a script (the Shadow Man, the crawler on the
-// road, the farm's scares, S47Observe::Owners' old path) have no card: they decide nothing.
+// as): LAERDOM, «profil, møterolle, kropp og bevis hver for seg». The figures staged by a script (the Shadow Man, the farm's scares,
+// S47Observe::Owners' old path) have no card: they decide nothing. AGENDA2-20261124 (Tom: «krabben og crawleren er egentlig samme
+// romvesen»): the crawler on the road is the crab seen at work, staged on its fixed path (S47RoadGlimpse): the crab's card is its card
+// (OfFigure), no second one; what it wants and shows are the card's words.
 //
 // Today the cards are the owners' and the legs' own numbers of 23 November to the bit (FS47TallOne's and FS47PaleOne's constants,
 // FS47FieldChase::OwnTemper), which stay where they were as the old path. The self-test (lines "alien-ai-profile:") holds them the same,
@@ -40,7 +42,8 @@ namespace S47AlienProfile
 {
 	enum class ELean : uint8 { Low, Mid, High };
 	// What it wants (the card's goal): investigate the unexpected from a safe distance (the small ones); find again someone it sensed
-	// (the Pale One); hold its place and wait for a sure opening (the Tall One); press a sure target in short low runs (the crab);
+	// (the Pale One); hold its place and wait for a sure opening (the Tall One); press a sure target in short low runs (the crab, which
+	// is also the crawler on the road);
 	// keep its distance and observe (the Nordic); show its light and go (the Cosmic one).
 	enum class EGoal : uint8 { Investigate, Refind, Hold, Press, Observe, Show, Num };
 	// The act the player knows it by: from cover to cover it peeks; it stops and listens where it lost the player; it stops dead in
@@ -153,6 +156,9 @@ namespace S47AlienProfile
 	SIGNAL47_API const FCard& Card(S47AlienAI::EKind Kind);
 	// A site visit's figure: 1 the low one (the Pale One's card), 2 the Tall One's, anything else the small ones' (as FS47FieldChase::Temper).
 	SIGNAL47_API const FCard& OfVisit(int32 Who);
+	// AGENDA2-20261124: a figure's card by the id the game shows it under (S47AlienAgenda::CrewAlias first): "crab", "crawler" and
+	// "glimpse_crawler" the crab's one card; "small"/"roswell", "pale", "tall", "nordic", "cosmic" theirs; nullptr for a cryptid or anything else.
+	SIGNAL47_API const FCard* OfFigure(const FString& Id);
 	SIGNAL47_API const TCHAR* GoalName(EGoal Goal);
 	SIGNAL47_API const TCHAR* SignName(ESign Sign);
 	SIGNAL47_API const TCHAR* LeanName(ELean Lean);

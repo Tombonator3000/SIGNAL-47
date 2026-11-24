@@ -4,6 +4,7 @@
 #include "S47Breather.h"
 #include "S47CB.h"
 #include "S47EncounterSound.h"
+#include "S47Freeform.h"
 #include "S47ReceiverSound.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
@@ -134,6 +135,30 @@ namespace
 				R.Go(0.5);
 			}
 			Add(TEXT("probe_ticks"), TEXT("Tracking terminal (FREEFORM terminal, search plot): the tick while the pointer searches, in five steps from far off (low, slow) to on the source (1480 Hz, steady)."), R);
+		}
+		{ // TRACK-PEAK-20261124: the same at s47.rx.TrackPeak 1 (FS47FreeformSession::ProbeLevel; the hiss grain is TerminalProbe's, copied,
+		  // keep in step): far off, closing in, then the lock (the relay, the chip) and the steady tick on the source
+			FRun R(Live);
+			US47Audio* Au = R.Audio();
+			for (const float Near : { 0.f, 0.5f, 0.75f, 0.9f, 0.97f, 1.f })
+			{
+				const auto Lv = FS47FreeformSession::ProbeLevel(Near, true);
+				if (Near >= 1.f) { Au->Play(TEXT("rack_switch"), .28f); Au->Beep(1320.f, .12f, .16f, .05f); R.Go(.3); }
+				for (double T = 0; T < (Near >= 1.f ? 2.4 : 1.2); T += Lv.Gap)
+				{
+					Au->Beep(Lv.Freq, Lv.Dur, Lv.Gain, 0.f, TEXT("square"));
+					if (Lv.Hiss > 0.f && Au->Ctx.IsValid() && Au->NoiseBuffer().IsValid())
+					{
+						FS47AudioContext::FBatch Bt(*Au->Ctx); const double At = Au->Ctx->CurrentTime();
+						auto Ns = Au->NoiseSrc(false, false); auto Bp = Au->Ctx->CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Frequency.SetValue(2600); Bp->Q.SetValue(.8);
+						auto Gn = Au->Ctx->CreateGain(); Gn->Gain.SetValueAtTime(0, At); Gn->Gain.LinearRampToValueAtTime(Lv.Hiss, At + .006); Gn->Gain.LinearRampToValueAtTime(0, At + .07);
+						Ns->Connect(Bp); Bp->Connect(Gn); Gn->Connect(Au->SfxBus); Ns->Start(At); Ns->Stop(At + .09);
+					}
+					R.Go(Lv.Gap);
+				}
+				R.Go(0.4);
+			}
+			Add(TEXT("probe_ticks_peak"), TEXT("Tracking terminal at s47.rx.TrackPeak 1: the search tick from far off (quiet, under a hiss) through closing in (steeply louder, the hiss thinning) to the lock on the source (relay, chip, then a louder even tick with no hiss)."), R);
 		}
 		if (Live.Buf.Contains(TEXT("engineStart")) && Live.Buf.Contains(TEXT("engineIdle")) && Live.Buf.Contains(TEXT("engineOff")))
 		{ // the backup generator at SARO (FS47FreeformWorld::GeneratorSound / StepGeneratorSound, copied, keep in step), unplaced

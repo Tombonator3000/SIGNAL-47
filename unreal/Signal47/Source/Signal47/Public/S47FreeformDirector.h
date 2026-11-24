@@ -218,6 +218,7 @@ public:
  static FVector ServiceDoorWay(){return FVector(7.6,0,1.6);}
  // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
  static int32 ClaimReward(const FPhotoClaim& Claim);
+ static int32 ClaimRewardLead(const FPhotoClaim& Claim); // STANDING-20261124: before s47.econ.EvidenceStanding halves it (ClaimReward)
  // LOOP-SIMPLE-20261124 (s47.econ.EvidenceLeads): a source's base by the frame's quality, 3/4 of it (quality 0) to twice it (.25 or more). Pure.
  static int32 SourceReward(int32 Base,double Quality);
  // Review (trinn 3): a print is secured when it is out of the camera (in the tank or further, or an instant print) and not fogged.
@@ -356,6 +357,7 @@ private:
  // The low lights' visit: which antennas it is over (ARRAY-ORBS). The shift from the first spot is in Anchor, saved.
  FString OrbPair;
  void OrbSite(int32 Seed,FVector2D& OutShift,FString& OutPair) const;
+ void OrbSawPlayer(); // AGENDA2-EYES-20261124: the low lights fled from the player: seen by the crew's eyes (attention, S47AlienAgenda::EyesSeen)
  FString TaggedIncident,TaggedTitle;
  bool bTaggedLamps=false;
  int32 IncidentSerial=0;

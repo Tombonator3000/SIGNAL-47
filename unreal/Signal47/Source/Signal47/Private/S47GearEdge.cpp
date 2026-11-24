@@ -39,6 +39,9 @@ namespace S47GearEdgeLocal
    {TEXT("logger2"),       TEXT("opens the two-site test on VISITORS AROUND THE BASE"),0,false,nullptr},
    {TEXT("transfer"),      TEXT("the walk to the generator when the feeder fails"), 0,  false,nullptr},
    {TEXT("rdf"),           TEXT("hears which way a transmitter is, within two miles"),0,false,nullptr},
+   // FLASHLIGHT-20261124 (s47.light.Flashlight, S47Flashlight.h): the item's own effect, said by its own words; on the list only with that switch on
+   {TEXT("lamp_6v"),       TEXT("how far the hand light reaches (100 m instead of 45), how wide (30 degrees instead of 22), and a cell's burn (1.6 times)"),100,false,nullptr},
+   {TEXT("lamp_parts"),    TEXT("a cell's burn in the six-volt hand lamp once its second pack is built at the bench (2.1 times the flashlight's instead of 1.6)"),30,false,nullptr},
   };
   return T;
  }
@@ -120,14 +123,21 @@ bool S47GearEdge::SelfTest(TArray<FString>& Lines)
  {
   // every offer there is has its row, once, and every row is an offer
   bool bAll=true;for(const FS47KitOffer& O:FS47Openings::DefsFor(true,true))bAll&=Of(O.Id)!=nullptr;
-  TSet<FString> Ids;bool bReal=true;for(const FEdge& E:Table()){Ids.Add(E.Id);bReal&=FS47Openings::Def(E.Id)!=nullptr&&FCString::Strlen(E.Eases)>8;}
-  Check(bAll&&bReal&&Ids.Num()==Table().Num()&&Table().Num()==FS47Openings::DefsFor(true,true).Num(),TEXT("one row for each piece of gear and truck upgrade on the stores list, none twice, none that is not sold"));
+  // (FLASHLIGHT-20261124: the hand lamps' rows count only while s47.light.Flashlight puts them on the list)
+  TSet<FString> Ids;bool bReal=true;int32 Listed=0;for(const FEdge& E:Table()){Ids.Add(E.Id);bReal&=FS47Openings::Def(E.Id)!=nullptr&&FCString::Strlen(E.Eases)>8;Listed+=FS47Openings::HandLamp(E.Id)&&!FS47Openings::HandLampsListed()?0:1;}
+  Check(bAll&&bReal&&Ids.Num()==Table().Num()&&Listed==FS47Openings::DefsFor(true,true).Num(),TEXT("one row for each piece of gear and truck upgrade on the stores list, none twice, none that is not sold"));
  }
  {
   // the new ones modest (10 to 25 percent) and each said with its number; the old ones change nothing
   bool bModest=true;int32 New=0;for(const FEdge& E:Table())if(E.bNew){++New;bModest&=E.Percent>=10&&E.Percent<=25&&E.Says&&FString(E.Says).Contains(TEXT("%s"))&&!FString(E.Says).Contains(TEXT("$"));}
   bool bOld=true;for(const FEdge& E:Table())if(!E.bNew)bOld&=L::FracFor(E.Id,true)==0&&(!E.Says||!FString(E.Says).Contains(TEXT("%s")));
   Check(bModest&&bOld&&New>=10,TEXT("ten or more new advantages, each 10 to 25 percent and said in words; the item's own effects add nothing"));
+ }
+ {
+  // FLASHLIGHT-20261124: the hand lamps are in the table as their own effects (the beam and the burn, S47Flashlight), with no percent added
+  const FEdge* H=Of(TEXT("lamp_6v"));const FEdge* P=Of(TEXT("lamp_parts"));
+  Check(H&&P&&!H->bNew&&!P->bNew&&H->Percent>0&&P->Percent>0&&L::FracFor(TEXT("lamp_6v"),true)==0&&L::FracFor(TEXT("lamp_parts"),true)==0&&!H->Says&&!P->Says,
+   TEXT("the six-volt hand lamp and its bench pack are in the table with their own sizes, and Edge adds nothing to them"));
  }
  Check(FMath::IsNearlyEqual(L::FracFor(TEXT("magnetometer"),true),.2)&&L::FracFor(TEXT("magnetometer"),false)==0&&L::FracFor(TEXT("nothing"),true)==0&&L::FracFor(TEXT("cot"),true)==0,
   TEXT("s47.gear.Edge 0 is as before: no percent anywhere"));

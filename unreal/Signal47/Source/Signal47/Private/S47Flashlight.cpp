@@ -46,6 +46,22 @@ namespace
 	// and the light thins out gradually beyond it.
 	TAutoConsoleVariable<float> CvFlashTilt(TEXT("s47.flash.Tilt"), 7.f, TEXT("Flashlight: degrees under the line of sight it points."));
 
+	// FLASHLIGHT-20261124 (S47Flashlight.h): the two-cell flashlight and the six-volt hand lamp. The reflector's profile below is drawn for a
+	// 30 degree spill; a lamp with another cone has it scaled to its own (the core, the ring and the spill all narrower or wider together).
+	TAutoConsoleVariable<int32> CvLightFlashlight(TEXT("s47.light.Flashlight"), 1,
+		TEXT("FLASHLIGHT-20261124 (Tom: the flashlight, not a lantern): 1 (default) the hand light is a two-cell flashlight, a narrow warm beam drawn as a torch; ")
+		TEXT("the six-volt hand lamp (the register in Caliche) and its bench-built second cell pack make it reach farther and wider and burn longer. ")
+		TEXT("0 exactly as before: the s47.flash.* beam, the lantern model in the hand, one battery time, neither lamp on any list. Read live."));
+	TAutoConsoleVariable<float> CvBasicCd(TEXT("s47.light.BasicCd"), 520.f, TEXT("FLASHLIGHT-20261124: the two-cell flashlight's candelas on the axis."));
+	TAutoConsoleVariable<float> CvBasicRange(TEXT("s47.light.BasicRange"), 45.f, TEXT("FLASHLIGHT-20261124: the two-cell flashlight's reach in metres."));
+	TAutoConsoleVariable<float> CvBasicCone(TEXT("s47.light.BasicCone"), 22.f, TEXT("FLASHLIGHT-20261124: the two-cell flashlight's spill, half angle in degrees (the hotspot scales with it)."));
+	TAutoConsoleVariable<float> CvSixCd(TEXT("s47.light.SixVoltCd"), 1100.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's candelas on the axis."));
+	TAutoConsoleVariable<float> CvSixRange(TEXT("s47.light.SixVoltRange"), 100.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's reach in metres."));
+	TAutoConsoleVariable<float> CvSixCone(TEXT("s47.light.SixVoltCone"), 30.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's spill, half angle in degrees."));
+	constexpr float ProfileCone = 30.f;
+	// the bulb's colour: today's, the two cells' warmer one, the sealed beam's
+	constexpr uint32 HexToday = 0xffe6c0, HexTwoCell = 0xffd8a8, HexSixVolt = 0xffe2b8;
+
 	// The profile over the angle off the axis (degrees) and round it (radians), 1 on the axis.
 	float TorchProfile(float Deg, float Round)
 	{
@@ -56,9 +72,11 @@ namespace
 		const float Uneven = 1.f + FMath::SmoothStep(2.f, 6.f, Deg) * (.035f * FMath::Sin(5.f * Round + Deg * .9f) + .025f * FMath::Sin(11.f * Round - Deg * 1.7f) + .02f * FMath::Sin(Deg * 2.3f));
 		return FMath::Max(0.f, (Core + Ring + Spill) * Uneven);
 	}
+	// FLASHLIGHT-20261124: the same profile for a cone Scale times today's 30 degrees (1: as it was)
+	float ScaledProfile(float Deg, float Round, float Scale) { return TorchProfile(Deg / FMath::Max(.2f, Scale), Round); }
 
 	// An IES-like light profile made here, so there is no asset to import: 256 steps from the axis (U = angle / 180) by 64 round it.
-	UTextureLightProfile* MakeTorchProfile()
+	UTextureLightProfile* MakeTorchProfile(float Scale = 1.f)
 	{
 		constexpr int32 W = 256, H = 64;
 		UTextureLightProfile* T = NewObject<UTextureLightProfile>(GetTransientPackage(), NAME_None, RF_Transient);
@@ -72,7 +90,7 @@ namespace
 		float* Px = reinterpret_cast<float*>(Mip->BulkData.Realloc(int64(W) * H * sizeof(float)));
 		for (int32 Y = 0; Y < H; ++Y)
 			for (int32 X = 0; X < W; ++X)
-				Px[Y * W + X] = TorchProfile((X + .5f) / W * 180.f, ((Y + .5f) / H - .5f) * 2.f * UE_PI);
+				Px[Y * W + X] = ScaledProfile((X + .5f) / W * 180.f, ((Y + .5f) / H - .5f) * 2.f * UE_PI, Scale);
 		Mip->BulkData.Unlock();
 		T->SRGB = false;
 		T->Filter = TF_Bilinear;
@@ -160,16 +178,37 @@ FS47Flashlight::FS47Flashlight(AActor* Owner)
 	ApplyBeam();
 }
 
+bool FS47Flashlight::FlashlightOn() { return CvLightFlashlight.GetValueOnAnyThread() != 0; }
+
+double FS47Flashlight::RunFor(bool bFlashlight, int32 Which, bool bWithPack)
+{
+	if (!bFlashlight || Which <= 0) return RunSeconds;
+	return RunSeconds * (SixVoltRunK + (bWithPack ? PackRunK : 0.0));
+}
+
+void FS47Flashlight::BeamFor(bool bFlashlight, int32 Which, float& Cd, float& Range, float& Cone)
+{
+	const bool bSix = bFlashlight && Which >= 1;
+	Cd = FMath::Max(0.f, (!bFlashlight ? CvFlashCd : bSix ? CvSixCd : CvBasicCd).GetValueOnAnyThread());
+	Range = FMath::Clamp((!bFlashlight ? CvFlashRange : bSix ? CvSixRange : CvBasicRange).GetValueOnAnyThread(), 10.f, 200.f);
+	Cone = FMath::Clamp((!bFlashlight ? CvFlashCone : bSix ? CvSixCone : CvBasicCone).GetValueOnAnyThread(), 10.f, 60.f);
+}
+
 void FS47Flashlight::ApplyBeam()
 {
 	USpotLightComponent* L = Spot.Get();
 	if (!L) return;
 	if (const float Scatter = FMath::Clamp(CvFlashScatter.GetValueOnGameThread(), 0.f, 4.f); !FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, Scatter)) L->SetVolumetricScatteringIntensity(Scatter);
 	const bool bProfile = CvFlashProfile.GetValueOnGameThread() != 0;
-	const float Cone = FMath::Clamp(CvFlashCone.GetValueOnGameThread(), 10.f, 60.f), Range = FMath::Clamp(CvFlashRange.GetValueOnGameThread(), 10.f, 200.f);
-	if (bProfile == bBeamProfile && Cone == BeamCone && Range == BeamRange) return;
+	const bool bFlashlight = FlashlightOn();
+	float Cd = 0, Range = 0, Cone = 0;
+	BeamFor(bFlashlight, Grade, Cd, Range, Cone);
+	// FLASHLIGHT-20261124: the reflector's profile drawn for this lamp's cone (the switch off: the profile as it was)
+	const float Scale = bFlashlight ? Cone / ProfileCone : 1.f;
+	if (bProfile == bBeamProfile && Cone == BeamCone && Range == BeamRange && Scale == ProfileScale && (!bProfile || Profile.IsValid())) return;
 	bBeamProfile = bProfile; BeamCone = Cone; BeamRange = Range;
-	if (bProfile && !Profile.IsValid()) Profile = MakeTorchProfile();
+	if (bProfile && (!Profile.IsValid() || Scale != ProfileScale)) Profile = MakeTorchProfile(Scale);
+	ProfileScale = Scale;
 	L->SetIESTexture(bProfile ? Profile.Get() : nullptr);
 	L->SetAttenuationRadius(Range * 100.f);
 	L->SetOuterConeAngle(Cone);
@@ -245,7 +284,7 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	if (bDrains && bHave && bOn && !bOff && !bHeld && FMath::IsFinite(Dt) && Dt > 0)
 	{
 		const double Was = Battery;
-		Battery = FMath::Max(0.0, Battery - Dt / RunSeconds);
+		Battery = FMath::Max(0.0, Battery - Dt / RunNow()); // FLASHLIGHT-20261124: the six-volt lamp and its pack burn longer (RunSeconds with the switch off)
 		if (Was >= LowLevel && Battery < LowLevel && Battery > 0) SputterT = SputterSeconds; // N1110: one short sputter as it goes weak
 		if (Battery <= 0) bOn = false;
 	}
@@ -295,10 +334,11 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	if (L->IsVisible() != (ThreeIntensity > 0)) L->SetVisibility(ThreeIntensity > 0);
 	// N1110: a weak cell turns the beam warmer and amber (a steady colour change; interference flicker leaves the colour alone)
 	const double Warm = bDrains ? WarmShare(Battery) : 0.0;
-	if (Warm != WarmNow)
+	const uint32 Hex = !FlashlightOn() ? HexToday : Grade >= 1 ? HexSixVolt : HexTwoCell; // FLASHLIGHT-20261124
+	if (Warm != WarmNow || Hex != BaseHex)
 	{
-		WarmNow = Warm;
-		L->SetLightColor(FMath::Lerp(S47Three::Hex(0xffe6c0), S47Three::Hex(0xff9a4a), float(Warm)));
+		WarmNow = Warm; BaseHex = Hex;
+		L->SetLightColor(FMath::Lerp(S47Three::Hex(Hex), S47Three::Hex(0xff9a4a), float(Warm)));
 	}
 	// held a little right of and below the eyes, pointing 10 m out where they look. VISIBLE-GEAR-20261114: in Freeform it is held in the
 	// lower left of the picture (S47HeldView) and drawn there while lit, the beam from its lens
@@ -321,7 +361,9 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	else if (!bNativeNearReady) { NativeNearGain = TargetGain; bNativeNearReady = true; }
 	else NativeNearGain = FilterGain(NativeNearGain, TargetGain, Dt);
 	if (ThreeIntensity > 0) ApplyBeam();
-	L->SetIntensity(ThreeIntensity > 0 ? float(FMath::Max(0.f, CvFlashCd.GetValueOnGameThread()) * Level * K * NativeNearGain) : 0.f);
+	float BeamCd = 0, BeamM = 0, BeamDeg = 0;
+	BeamFor(FlashlightOn(), Grade, BeamCd, BeamM, BeamDeg); // FLASHLIGHT-20261124 (the switch off: s47.flash.Cd as before)
+	L->SetIntensity(ThreeIntensity > 0 ? float(BeamCd * Level * K * NativeNearGain) : 0.f);
 	if (bLogNear)
 	{
 		const double Now = FPlatformTime::Seconds();
@@ -344,8 +386,10 @@ void FS47Flashlight::MakeLamp()
 	USpotLightComponent* L = Spot.Get();
 	AActor* Owner = L ? L->GetOwner() : nullptr;
 	if (!Owner || !Lamp.IsEmpty()) return;
+	// FLASHLIGHT-20261124: the flashlight is the torch of basic shapes below, never the lantern (s47.light.Flashlight 0: as before)
+	bLampForFlashlight = FlashlightOn();
 	// GEAR-MODELS-20261115: the lantern model when s47.gear.Models is on and this build has it; else the torch of basic shapes below
-	if (UStaticMesh* Model = S47HeldView::Model(S47HeldView::EModel::Lantern))
+	if (UStaticMesh* Model = bLampForFlashlight ? nullptr : S47HeldView::Model(S47HeldView::EModel::Lantern))
 	{
 		auto* C = NewObject<UStaticMeshComponent>(Owner);
 		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Model);
@@ -391,6 +435,12 @@ void FS47Flashlight::MakeLamp()
 
 void FS47Flashlight::PoseLamp(const FVector& LensUE, const FVector& Dir, bool bShow, double Glow)
 {
+	// FLASHLIGHT-20261124: the switch turned since the lamp was made: it is made again the next time it shows (lantern or torch)
+	if (!Lamp.IsEmpty() && bLampForFlashlight != FlashlightOn())
+	{
+		for (const auto& C : Lamp) if (C.IsValid()) C->DestroyComponent();
+		Lamp.Reset(); Lens = nullptr; Bulb = nullptr; bLantern = false; bLampShown = false; GlowSet = -1.f;
+	}
 	if (bShow && Lamp.IsEmpty()) MakeLamp();
 	if (bShow != bLampShown)
 	{
@@ -424,9 +474,12 @@ void FS47Flashlight::PoseLamp(const FVector& LensUE, const FVector& Dir, bool bS
 	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Dir);
 	struct FAlong { double Back, Across, Long; };
 	const FAlong Along[] = { { 11.0, .030, .14 }, { 2.1, .036, .04 }, { .12, .032, .003 } };
+	// FLASHLIGHT-20261124: the six-volt hand lamp the same torch, shorter and stouter with a wide sealed-beam head (no model of one yet)
+	const FAlong SixVolt[] = { { 10.0, .058, .10 }, { 2.5, .088, .05 }, { .12, .080, .003 } };
+	const FAlong* Use = bLampForFlashlight && Grade >= 1 ? SixVolt : Along;
 	for (int32 I = 0; I < 3; ++I)
 		if (UStaticMeshComponent* C = Lamp[I].Get())
-			C->SetWorldTransform(FTransform(Q, LensUE - Dir * Along[I].Back, FVector(Along[I].Across, Along[I].Across, Along[I].Long)));
+			C->SetWorldTransform(FTransform(Q, LensUE - Dir * Use[I].Back, FVector(Use[I].Across, Use[I].Across, Use[I].Long)));
 	if (UMaterialInstanceDynamic* Glass = Lens.Get()) Glass->SetScalarParameterValue(TEXT("EmissivePower"), float(FMath::Clamp(Glow, 0.0, 2.0) * 3.0));
 }
 
@@ -552,6 +605,26 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 		}
 		Check(FS47Flashlight::BatteryGain(1) == 1 && FS47Flashlight::BatteryGain(0.2) == 1 && FS47Flashlight::BatteryGain(0) == 0
 			&& FS47Flashlight::BatteryGain(0.1) < 1 && FS47Flashlight::BatteryGain(0.1) > FS47Flashlight::BatteryGain(0.05), TEXT("the beam thins steadily below the low mark"));
+	}
+	// FLASHLIGHT-20261124: the flashlight, the six-volt lamp and its pack; the switch off is today's lamp
+	{
+		float Cd0 = 0, R0 = 0, C0 = 0, CdB = 0, RB = 0, CB = 0, CdS = 0, RS = 0, CS = 0;
+		BeamFor(false, 1, Cd0, R0, C0); BeamFor(true, 0, CdB, RB, CB); BeamFor(true, 1, CdS, RS, CS);
+		Check(Cd0 == FMath::Max(0.f, CvFlashCd.GetValueOnAnyThread()) && R0 == FMath::Clamp(CvFlashRange.GetValueOnAnyThread(), 10.f, 200.f) && C0 == FMath::Clamp(CvFlashCone.GetValueOnAnyThread(), 10.f, 60.f),
+			TEXT("s47.light.Flashlight 0: the beam is the s47.flash.* one, whatever lamp is held (FLASHLIGHT-20261124)"));
+		Check(CS > CB && RS > RB && CdS > CdB && CB >= 10 && RB >= 10, TEXT("the six-volt hand lamp throws wider, farther and brighter than the two-cell flashlight (FLASHLIGHT-20261124)"));
+		Check(RunFor(false, 1, true) == RunSeconds && RunFor(true, 0, true) == RunSeconds && RunFor(true, 1, false) > RunSeconds * 1.5 && RunFor(true, 1, true) > RunFor(true, 1, false)
+			&& RunFor(true, 1, true) <= 2700 * 1.1, TEXT("a cell burns longer in the six-volt lamp and longer again with its pack, about a night at most; the flashlight and the switch off as before (FLASHLIGHT-20261124)"));
+		FS47Flashlight S6(nullptr);
+		S6.bHave = true; S6.bDrains = true; S6.Grade = 1; S6.Toggle();
+		const double Before = S6.RunNow();
+		for (int32 I = 0, N = int32(Before / 2); I < N; ++I) S6.Update(1.0, I, Cam, false);
+		Check(FMath::IsNearlyEqual(S6.BatteryLevel(), 0.5, 0.002) && FMath::IsNearlyEqual(S6.Intensity(), 64, 0.01),
+			TEXT("the lamp in hand runs down over its own time, and its story intensity (what the rules read) is the same for every lamp (FLASHLIGHT-20261124)"));
+		const float Sc = 22.f / ProfileCone;
+		Check(ScaledProfile(0, 0, 1) == TorchProfile(0, 0) && ScaledProfile(12, 2, 1) == TorchProfile(12, 2) && ScaledProfile(0, 0, Sc) == TorchProfile(0, 0)
+			&& ScaledProfile(22.f, 0, Sc) < .005f && ScaledProfile(4.5f * Sc, 1, Sc) < .6f && ScaledProfile(15.f, 0, Sc) < ScaledProfile(15.f, 0, 1),
+			TEXT("the reflector's profile scaled to a narrower cone: the same on the axis, its hotspot and spill closer in, gone by the cone (FLASHLIGHT-20261124)"));
 	}
 	Check(TorchProfile(0, 0) > .9f && TorchProfile(0, 0) < 1.01f && TorchProfile(4.5f, 1) < .6f && TorchProfile(12, 2) < .3f && TorchProfile(20, 3) < .15f && TorchProfile(30, 0) < .005f,
 		TEXT("the reflector's profile: full on the axis, half by 4.5 degrees, a dim spill gone by 30"));

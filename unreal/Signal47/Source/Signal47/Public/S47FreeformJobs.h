@@ -17,6 +17,12 @@ public:
  static constexpr int32 DailyCount=3;
  // Source override is meaningful only for slot 2: HI(2) or Virgo(3).
  static FCard Make(int32 Seed,int32 Day,int32 Slot,int32 Source=-1);
+ // TUNE-VARIETY-20261124: s47.rx.TuneVariety (1 by default): a new card's frequency is its own (TuneShift, fixed by seed, day, slot
+ // and source); MakeWith is Make at a given value of the switch. MaxTuneShift: the largest move for a source (Valid allows it).
+ static bool TuneVariety();
+ static FCard MakeWith(int32 Seed,int32 Day,int32 Slot,int32 Source,bool bTuneVariety);
+ static double TuneShift(int32 Seed,int32 Day,int32 Slot,int32 Source);
+ static double MaxTuneShift(int32 Source);
  // M7-SPREAD-20261113: slot 2's own survey for that day's week (days 1-7, 8-14, ...): HI(2) and Virgo(3) by turns, from the seed.
  static int32 WeekSource(int32 Seed,int32 Day);
  static TArray<FCard> Generate(int32 Seed,int32 Day);

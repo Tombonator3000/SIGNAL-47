@@ -39,14 +39,18 @@ S47RoadGlimpse::FPlan S47RoadGlimpse::PlanFor(int32 Seed,int32 Night,double Truc
  // Which: something low a little less often than the tall one; Tom's two in an order of the seed's, then what stands in for them.
  const bool bCosmicFirst=R(0x52474232u)<.5;
  const TArray<FString> TallOrder=bCosmicFirst?TArray<FString>{TEXT("cosmic"),TEXT("nordic"),TEXT("tall"),TEXT("shadow")}:TArray<FString>{TEXT("nordic"),TEXT("cosmic"),TEXT("tall"),TEXT("shadow")};
- bool bLow=R(0x52474231u)<.42;
+ // AGENDA2-20261124: the low one is the crab at work, the crew's (S47AlienAgenda::CrabLowShare: more in Sample and Retrieve, the low
+ // one by preference after the Pale One's search, never once the crew has gone; .42 with s47.alien.Agenda 0). Once the crew has gone
+ // the tall crossing is the shade's alone (a cryptid's), unless F10 asks for a body.
+ bool bLow=R(0x52474231u)<S47AlienAgenda::CrabLowShare(.42,Night);
+ const bool bAway=Want.IsEmpty()&&S47AlienAgenda::CrewAway(Night);
  TArray<FString> Order;
  if(Want==TEXT("tall"))bLow=false;
  else if(Want==TEXT("low"))bLow=true;
  else if(PathOf(Want))Order.Add(Want);
  if(Want==TEXT("crawler"))bLow=true;else if(Order.Num())bLow=false;
  if(bLow)Order.Add(TEXT("crawler"));
- Order.Append(TallOrder);
+ if(bAway)Order.Add(TEXT("shadow"));else Order.Append(TallOrder);
  for(const FString& Id:Order)if(const TCHAR* Path=PathOf(Id);Path&&Have(Path)){P.Id=Id;break;}
  P.Body=P.Id==TEXT("crawler")?EBody::Low:EBody::Tall;
  P.Side=R(0x52474233u)<.5?1.:-1.;
@@ -191,11 +195,11 @@ bool S47RoadGlimpse::SelfTest(TArray<FString>& Lines)
   bool bStand=true,bLowTall=true,bNone=true;
   for(int32 Night=1;Night<=40;++Night)
   {
-   const FPlan S=PlanFor(3,Night,20,StandIns);bStand&=S.Id==TEXT("tall")||S.Id==TEXT("crawler");
+   const FPlan S=PlanFor(3,Night,20,StandIns);bStand&=S.Id==TEXT("tall")||S.Id==TEXT("crawler")||(S47AlienAgenda::CrewAway(Night)&&S.Id==TEXT("shadow"));
    const FPlan L=PlanFor(3,Night,20,NoCrawler,TEXT("low"));bLowTall&=L.Body==EBody::Tall&&!L.Id.IsEmpty();
    bNone&=PlanFor(3,Night,20,None).Id.IsEmpty();
   }
-  Check(bStand&&bLowTall&&bNone,TEXT("a build without Tom's models has the stand-ins, and one without any figure has none"));
+  Check(bStand&&bLowTall&&bNone,TEXT("a build without Tom's models has the stand-ins (the shade alone once the crew has gone), and one without any figure has none"));
   Check(PlanFor(5,5,20,All,TEXT("low")).Id==TEXT("crawler")&&PlanFor(5,5,20,All,TEXT("tall")).Body==EBody::Tall&&PlanFor(5,5,20,All,TEXT("nordic")).Id==TEXT("nordic")&&PlanFor(5,5,20,All,TEXT("cosmic")).Id==TEXT("cosmic"),TEXT("F10 can ask for each"));
   Check(!PathOf(TEXT("zet"))&&!PathOf(TEXT("singer"))&&!PathOf(TEXT("bigfoot")),TEXT("Zet and the humorous ones are never a glimpse"));
  }

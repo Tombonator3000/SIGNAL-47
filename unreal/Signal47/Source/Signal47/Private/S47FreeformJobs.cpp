@@ -3,6 +3,7 @@
 #include "S47Freeform.h"
 #include "S47Observing.h"
 #include "S47Json.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -28,6 +29,14 @@ namespace
   {{-2,0,2},{-1,0,1},{-.003,0,.003},{18,20,22},26*60,15,FS47FreeformJobs::EControl::InternalReference,20*60+45,25},
   {{-2,0,2},{-1,0,1},{-.005,0,.005},{14,16,18},26*60,15,FS47FreeformJobs::EControl::InternalReference,22*60+5,25}
  };
+ // TUNE-VARIETY-20261124 (Tom 24 Nov: "make the tuning signals look different every time"): with s47.rx.TuneVariety a new card's
+ // frequency is moved off the source's usual channel, from a stream of its own (so the card's other figures are drawn as before),
+ // by at least the near and at most the far figure, either way (lower, upper). The ranges keep each kind inside the receiver's dial,
+ // the continuum clear of the hydrogen line and the 1420.11 relay, and the hydrogen line on the line (a Doppler shift of some km/s).
+ struct FTuneShift { double Near,Lower,Upper; };
+ const FTuneShift TuneShifts[4]={{.03,.20,.12},{.03,.08,.25},{.015,.07,.07},{.03,.20,.12}};
+ TAutoConsoleVariable<int32> CVarTuneVariety(TEXT("s47.rx.TuneVariety"),1,
+  TEXT("TUNE-VARIETY-20261124: 1 (default, Tom 24 Nov): every new card has its own frequency off the source's usual channel (saved with the card), and the TUNE page draws its own signal for the job: the source kind's shape, where the peak stands in the zoom, its width and strength, a weaker lobe, the drift, the noise floor and spurs, all fixed per job. 0: the cards and the TUNE zoom as before."));
  // Explicit integer mixing: no GetTypeHash implementation/order dependency.
  uint32 Mix(uint32 V)
  {V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
@@ -54,7 +63,18 @@ FString FS47FreeformJobs::ControlText(EControl Control)
   return TEXT("Keep the original: RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the station reference at the reel deck and mark what differs.");
  }
 }
-FS47FreeformJobs::FCard FS47FreeformJobs::Make(int32 Seed,int32 Day,int32 Slot,int32 Source)
+bool FS47FreeformJobs::TuneVariety(){return CVarTuneVariety.GetValueOnGameThread()!=0;}
+double FS47FreeformJobs::MaxTuneShift(int32 Source){const auto& T=TuneShifts[FMath::Clamp(Source,0,3)];return FMath::Max(T.Lower,T.Upper);}
+double FS47FreeformJobs::TuneShift(int32 Seed,int32 Day,int32 Slot,int32 Source)
+{
+ const auto& T=TuneShifts[FMath::Clamp(Source,0,3)];
+ FRandomStream R(int32(Mix(uint32(Seed)^0x54554e45u)^Mix(uint32(Day)+0x56415259u)^Mix(uint32(Slot)+0x53484654u)^Mix(uint32(Source)+0x4b494e44u)));
+ const bool bUp=R.FRand()<T.Upper/(T.Lower+T.Upper);
+ const double Off=FMath::RoundToDouble(1000.*FMath::Lerp(T.Near,bUp?T.Upper:T.Lower,double(R.FRand())))/1000.;
+ return bUp?Off:-Off;
+}
+FS47FreeformJobs::FCard FS47FreeformJobs::Make(int32 Seed,int32 Day,int32 Slot,int32 Source){return MakeWith(Seed,Day,Slot,Source,TuneVariety());}
+FS47FreeformJobs::FCard FS47FreeformJobs::MakeWith(int32 Seed,int32 Day,int32 Slot,int32 Source,bool bTuneVariety)
 {
  FCard Out;Out.Day=FMath::Max(1,Day);Out.Slot=FMath::Clamp(Slot,0,DailyCount-1);
  // M7-SPREAD-20261113 (M7): the third card's survey by the week, not the day: a week of hydrogen drift, then a week of Virgo A,
@@ -67,6 +87,12 @@ FS47FreeformJobs::FCard FS47FreeformJobs::Make(int32 Seed,int32 Day,int32 Slot,i
  P.Az[0]=Az-1.5;P.Az[1]=Az+1.5;
  Out.El=Run.El+Rule.ElOffsets[Random.RandRange(0,2)];
  P.F+=Rule.FrequencyOffsets[Random.RandRange(0,2)];
+ if(bTuneVariety)
+ {
+  // TUNE-VARIETY-20261124: the card's own channel, on the dial's .001 MHz steps, and never one that reads 47
+  P.F=FMath::RoundToDouble((P.F+TuneShift(Seed,Out.Day,Out.Slot,Out.Source))*1000.)/1000.;
+  for(int32 Step=0;Step<20&&FString::Printf(TEXT("%.3f"),P.F).Contains(TEXT("47"));++Step)P.F=FMath::RoundToDouble((P.F+.001)*1000.)/1000.;
+ }
  // Two legal tuning windows per source alter the receiver operation, while all
  // midpoint knob settings remain on integer gain/bandwidth and .001 MHz steps.
  const double G0=P.Gain[0],G1=P.Gain[1],B0=P.Bw[0],B1=P.Bw[1];
@@ -96,7 +122,7 @@ bool FS47FreeformJobs::Valid(const FCard& C)
 {
  if(C.Day<1||C.Slot<0||C.Slot>=DailyCount||C.Source<0||C.Source>3||(C.Slot<2&&C.Source!=C.Slot)||(C.Slot==2&&C.Source<2))return false;
  const auto& P=C.Receiver;const auto& Base=FS47Observing::Runs()[C.Source].P;
- if(!FMath::IsFinite(P.F)||P.F<S47Signal::FMin||P.F>S47Signal::FMax||FMath::Abs(P.F-Base.F)>Base.FTol||P.FTol!=Base.FTol)return false;
+ if(!FMath::IsFinite(P.F)||P.F<S47Signal::FMin||P.F>S47Signal::FMax||FMath::Abs(P.F-Base.F)>Base.FTol+MaxTuneShift(C.Source)+.002||P.FTol!=Base.FTol)return false; // TUNE-VARIETY-20261124: a card's own channel (an older card's stays inside its tolerance)
  if(!FMath::IsFinite(C.El)||C.El<5||C.El>85||!FMath::IsFinite(C.Seconds)||C.Seconds<12||C.Seconds>24||(C.Source==1&&C.Seconds!=18))return false;
  // the evening's hours, or (the third card only) the night watch's small hours; a saved card keeps whichever it was issued with
  const bool bEvening=C.SuggestedClock>=18*3600&&C.SuggestedClock<23*3600,bWatch=C.Slot==2&&C.SuggestedClock>=0&&C.SuggestedClock<3*3600;
@@ -170,6 +196,33 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
   const bool bOld=Valid(Old)&&!NightWatch(Old)&&Valid(OldPulsar)&&ShiftClock(1.5*3600.)==25.5*3600.&&ShiftClock(19*3600.)==19*3600.;
   const bool bAll=bEarly&&bWatch&&bFirst&&bText&&bOld;Good&=bAll;
   Results.Add(FString::Printf(TEXT("%s / Freeform jobs: from day 2 two early cards (19:00, 19:50-20:10) and the night watch suggested 01:45-02:15 on the same shift; day 1 keeps its own times; old evening cards stay valid (LOOP-NIGHT-WATCH)"),bAll?TEXT("PASS"):TEXT("FAIL")));
+ }
+ // TUNE-VARIETY-20261124: both values of s47.rx.TuneVariety. At 1 the cards of one kind sit at many places on the dial, each legal
+ // and passing at its own channel, never reading 47, the same card twice the same; at 0 within the old tolerance as before. The card's
+ // other figures are the same at both values.
+ {
+  bool bLegal=true,bSame=true,bOldClose=true,bOthers=true,bNo47=true,bSpread=true;
+  for(int32 Source=0;Source<4;++Source)
+  {
+   TSet<int32> Places;double Lo=1e9,Hi=-1e9;
+   const auto& Base=FS47Observing::Runs()[Source].P;
+   for(int32 Seed:{0,47,470047})for(int32 Day=2;Day<=22;++Day)
+   {
+    const int32 Slot=Source<2?Source:2;
+    const auto On=MakeWith(Seed,Day,Slot,Source,true),Again=MakeWith(Seed,Day,Slot,Source,true),Off=MakeWith(Seed,Day,Slot,Source,false);
+    bLegal&=Valid(On)&&Valid(Off)&&On.Receiver.F>=S47Signal::FMin+.01&&On.Receiver.F<=S47Signal::FMax-.01;
+    bSame&=Same(On,Again);
+    bOldClose&=FMath::Abs(Off.Receiver.F-Base.F)<=.005+1e-9;
+    bOthers&=On.Receiver.Gain[0]==Off.Receiver.Gain[0]&&On.Receiver.Bw[1]==Off.Receiver.Bw[1]&&On.El==Off.El&&On.Seconds==Off.Seconds&&On.SuggestedClock==Off.SuggestedClock;
+    bNo47&=!FString::Printf(TEXT("%.3f"),On.Receiver.F).Contains(TEXT("47"));
+    // the continuum away from the hydrogen line and the relay; the line on it
+    bLegal&=Source==2?FMath::Abs(On.Receiver.F-1420.405)<.2:On.Receiver.F<1420.08;
+    Places.Add(int32(FMath::RoundToDouble(On.Receiver.F*1000.)));Lo=FMath::Min(Lo,On.Receiver.F);Hi=FMath::Max(Hi,On.Receiver.F);
+   }
+   bSpread&=Places.Num()>=12&&Hi-Lo>=(Source==2?.06:.15);
+  }
+  const bool bAll=bLegal&&bSame&&bOldClose&&bOthers&&bNo47&&bSpread;Good&=bAll;
+  Results.Add(FString::Printf(TEXT("%s / Freeform jobs: TUNE-VARIETY at 1 puts each kind's cards on many channels of the dial (legal, passing, never 47, the same card twice the same); at 0 as before; the other figures alike (legal %d same %d old %d others %d no47 %d spread %d)"),bAll?TEXT("PASS"):TEXT("FAIL"),int32(bLegal),int32(bSame),int32(bOldClose),int32(bOthers),int32(bNo47),int32(bSpread)));
  }
  Results.Add(FString::Printf(TEXT("%s / %d deterministic legal daily cards, JSON seed/day replay, measured off-frequency/off-azimuth rejection, both survey choices, stable overrides, source-correct controls, pulsar recording retained"),Good?TEXT("PASS"):TEXT("FAIL"),Cards));
  return Good;

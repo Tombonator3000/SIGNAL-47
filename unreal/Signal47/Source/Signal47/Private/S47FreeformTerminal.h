@@ -76,6 +76,9 @@ namespace S47FreeformTerminal
  // owner gives both while its terminal is open and clears them when it closes.
  void SetProbeSound(TFunction<void(float Near)> Sink);
  void SetNearness(TFunction<double(FVector2D AzEl)> Near);
+ // TRACK-PEAK-20261124: the plot holds an even search tick at nearness 1 for Seconds after the marker reaches the source, one every
+ // Gap seconds (0: none, as before). The owner sets it with the sinks.
+ void SetProbeHold(double Seconds,double Gap);
  // TOM-TRACK-20261117: one search tick at this nearness (the AZ/EL keys' step heard, as a drag is); nothing without a sink
  void Probe(float Near);
  bool SelfTest(TArray<FString>& Report);
@@ -168,7 +171,23 @@ namespace S47FreeformTerminal
  FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required,TFunction<void(int32)> Pick=nullptr);
  // D48-20261110 (D46-14): the TUNE page's fine-tuning window (the spectrum zoomed on the target, the tuned marker moving as the dial turns,
  // the peak growing with the carrier lock) and the DATA page's spectrogram (Sample: time 0..1, frequency 0..1 to brightness 0..1; Has false: nothing yet).
- FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height=190);
+ // TUNE-VARIETY-20261124 (Tom 24 Nov: "make the tuning signals look different every time"): the zoom's own look for one job, fixed by
+ // a seed (the job's id, its night and the game's seed), never drawn again per frame. The kind keeps its meaning (0 a point source: a
+ // narrow peak; 1 the pulsar: a narrow peak that ticks; 2 the hydrogen line: a broad hump with its core); then within the kind where
+ // the target stands in the window (Place, -1..1 of the half window from the centre, never at it), the peak's width and strength, a
+ // weaker lobe beside it (in peak widths, past the hold window) that sways (Drift: signed, the noise runs that way too), the noise
+ // floor and its grain, and up to two narrow spurs well clear of the target. bOn false: the look as before. Pure.
+ struct FTuneLook
+ {
+  bool bOn=false;int32 Kind=0;
+  float Place=0,Width=1,Strength=1,LobeAt=0,LobeGain=0,Drift=0,Floor=1,Grain=1;
+  int32 Spurs=0;float SpurAt[2]={0,0},SpurGain[2]={0,0};
+  bool Same(const FTuneLook& O)const;
+  float Apart(const FTuneLook& O)const; // how far apart two looks are by eye (1: plainly different)
+ };
+ FTuneLook TuneLook(uint32 Seed,int32 Source,bool bOn);
+ int32 TuneKind(int32 Source); // 0 point source, 1 pulsar, 2 hydrogen line
+ FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height=190,TFunction<FTuneLook()> Look=nullptr);
  FW Spectrogram(TFunction<float(float,float)> Sample,TFunction<bool()> Has,float Height);
  // State per element: 0 ready, 1 selected, 2 isolated/fault, 3 moving
  FW AntennaGrid(int32 Count,TFunction<FString(int32)> Label,TFunction<int32(int32)> State,TFunction<void(int32)> Pick);

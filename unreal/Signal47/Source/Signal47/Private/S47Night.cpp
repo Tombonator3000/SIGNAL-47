@@ -817,6 +817,12 @@ void US47Night::FlashlightStep(double Dt)
 	// M7 (C): on the station's power: with the feeder down and no generator running, the charger on the shelf is dark too.
 	Flashlight->bDrains = M->IsFreeform();
 	Flashlight->bCalm = M->Flow && M->Flow->bCalmFlash; // NIGHT-20261110: reduced flicker also softens the weak cell
+	// FLASHLIGHT-20261124 (s47.light.Flashlight): which lamp is in hand, from the kit and the bench (the two-cell flashlight in the Story)
+	{
+		const FS47FreeformSession* F = M->IsFreeform() && M->Freeform ? M->Freeform.Get() : nullptr;
+		Flashlight->Grade = F && F->HasKit(TEXT("lamp_6v")) ? 1 : 0;
+		Flashlight->bPack = Flashlight->Grade >= 1 && F && F->Field.IsValid() && F->Field->Workshop().IsBuilt(TEXT("lamp_pack"));
+	}
 	if (Flashlight->bDrains && Flashlight->bHave && !Flashlight->bOn && M->Mode == EMode::Play && !M->bPausedByMenu && !Modal()
 		&& M->Space == TEXT("room") && Area() == TEXT("saro") && Flashlight->BatteryLevel() < 1 && (!M->Freeform || M->Freeform->HasPowerForReactiveLight()))
 		Flashlight->Charge(Dt / FS47Flashlight::ChargeSeconds);

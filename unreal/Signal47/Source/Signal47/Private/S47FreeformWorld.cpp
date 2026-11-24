@@ -32,6 +32,7 @@
 #include "S47Audio.h"
 #include "S47Night.h"
 #include "S47Flashlight.h"
+#include "S47GearEdge.h"
 #include "S47Props.h"
 #include "S47Glow.h"
 #include "S47Album.h"
@@ -162,6 +163,15 @@ void FS47FreeformWorld::AddItem(const FString& Id,int32 Count) { if(ValidItem(Id
 bool FS47FreeformWorld::Consume(const FString& Id) { int32* N=Stock.Find(Id); if(!N||*N<=0)return false;--*N;Change();return true; }
 namespace
 {
+ // FLASHLIGHT-20261124: the bench's hand-lamp pack wants the six-volt lamp and its parts from the register (empty: both in hand)
+ bool LampRecipe(const FString& Id){return Id==TEXT("lamp_pack");}
+ FString LampBench(const US47Main* Main)
+ {
+  TArray<FString> Out;
+  if(!Main||!Main->Freeform||!Main->Freeform->HasKit(TEXT("lamp_6v")))Out.Add(TEXT("the six-volt hand lamp from the register in Caliche"));
+  if(!Main||!Main->Freeform||!Main->Freeform->HasKit(TEXT("lamp_parts")))Out.Add(TEXT("the spare reflector and cell holder from the register in Caliche"));
+  return FString::Join(Out,TEXT(", "));
+ }
  bool ValidServiceDish(const FString& Id)
  {
   for(int32 N=1;N<=27;++N)if(Id==FString::Printf(TEXT("S-%02d"),N))return true;
@@ -1128,6 +1138,20 @@ void FS47FreeformWorld::OpenShop()
     bHave?FString(TEXT("You have one on the camera.")):!ShopOpen()?FString(TEXT("Counter closed: open 08:00 to 20:00.")):FString::Printf(TEXT("It costs $%d; the budget has $%d."),Cost,M->Freeform->Budget())));
    Rows.Add(S47Kit::Small(TEXT("\"Takes four AA cells, they're in it. Don't go firing it at the cattle at night, the Baca boy did and they ran through his fence.\" With the camera raised, F arms it.")));
   }
+  // FLASHLIGHT-20261124 (s47.light.Flashlight, S47Flashlight.h): by the register, with the cells, the six-volt hand lamp and its pack's parts,
+  // paid over the counter and in hand at once (as the flash). The parts only once the lamp is in hand.
+  if(FS47Flashlight::FlashlightOn()&&FCString::Strcmp(Corner.Title,TEXT("AT THE REGISTER / GAS AND DRY CELLS"))==0)
+  {
+   for(const TCHAR* LampId:{TEXT("lamp_6v"),TEXT("lamp_parts")})if(const FS47KitOffer* Lo=FS47Openings::Def(LampId))
+   {
+    const FString Key(LampId);
+    const bool bHave=M->Freeform->HasKit(Key);const int32 Cost=M->Freeform->KitPrice(Key);const FString Waits=M->Freeform->KitWaits(Key);
+    Rows.Add(S47Kit::Button(bHave?FString::Printf(TEXT("%s / IN HAND"),Lo->Title):FString::Printf(TEXT("%s / $%d"),Lo->Title,Cost),[this,Key]{M->Freeform->BuyKitAtCounter(Key);OpenShop();},false,
+     !bHave&&Waits.IsEmpty()&&ShopOpen()&&M->Freeform->Budget()>=Cost,
+     bHave?FString(TEXT("You have it already.")):!Waits.IsEmpty()?FString::Printf(TEXT("It wants %s first."),*Waits):!ShopOpen()?FString(TEXT("Counter closed: open 08:00 to 20:00.")):FString::Printf(TEXT("It costs $%d; the budget has $%d."),Cost,M->Freeform->Budget())));
+    if(!bHave)Rows.Add(S47Kit::Small(S47GearEdge::ShopWords(*Lo)));
+   }
+  }
   for(const TCHAR* Id:Corner.Ids)
   {
    const FString Key(Id);
@@ -1351,12 +1375,13 @@ FString FS47FreeformWorld::WorkshopBlock(const FString& Action,const FString& Ar
   const auto* P=Crafting.Part(FCString::Atoi(*Arg));if(!P)return TEXT("That part is no longer on the tray.");
   return Action==TEXT("test")&&P->bTested?TEXT("That part has already been tested."):TEXT("");
  }
- const auto* R=FS47Workshop::Recipe(Arg);if(!R)return TEXT("Unknown workshop job.");
+ const auto* R=FS47Workshop::Recipe(Arg);if(!R||(LampRecipe(Arg)&&!FS47Flashlight::FlashlightOn()))return TEXT("Unknown workshop job."); // FLASHLIGHT-20261124
  const bool LoggerOut=Logger.Site>=0||Logger.bCheckedOut;
  if(Action==TEXT("build"))
  {
   FString Missing=Crafting.Missing(*R,InventoryCount(TEXT("cell")),InventoryCount(TEXT("foil")));
   if(Arg==TEXT("geiger")&&!Crafting.IsBuilt(Arg)){const FString Tube=FS47Happenings::GeigerBench(M);if(!Tube.IsEmpty())Missing+=(Missing.IsEmpty()?FString():TEXT(", "))+Tube;}
+  if(LampRecipe(Arg)&&!Crafting.IsBuilt(Arg)){const FString Lamp=LampBench(M);if(!Lamp.IsEmpty())Missing+=(Missing.IsEmpty()?FString():TEXT(", "))+Lamp;} // FLASHLIGHT-20261124
   if(!Missing.IsEmpty())return TEXT("Needs: ")+Missing+TEXT(".");
   return LoggerOut?TEXT("Return the logger to this bench first."):TEXT("");
  }
@@ -1453,10 +1478,11 @@ void FS47FreeformWorld::OpenWorkshop()
  // Right: the known recipes, one in detail.
  TArray<S47Kit::FW> R;R.Add(S47Kit::Section(TEXT("BUILD")));
  const FS47Workshop::FRecipe* Pick=FS47Workshop::Recipe(WorkshopPick);if(Pick&&!Crafting.Known(*Pick))Pick=nullptr;
- for(const auto& Recipe:FS47Workshop::Recipes())if(Crafting.Known(Recipe))
+ if(Pick&&LampRecipe(Pick->Id)&&!FS47Flashlight::FlashlightOn())Pick=nullptr;
+ for(const auto& Recipe:FS47Workshop::Recipes())if(Crafting.Known(Recipe)&&(!LampRecipe(Recipe.Id)||FS47Flashlight::FlashlightOn())) // FLASHLIGHT-20261124: the lamp pack only with s47.light.Flashlight on
  {
   if(!Pick)Pick=&Recipe;const FString Id(Recipe.Id);
-  const FString State=Crafting.IsBuilt(Id)?TEXT("BUILT"):Crafting.Missing(Recipe,Cells,Foil).IsEmpty()&&(Id!=TEXT("geiger")||FS47Happenings::GeigerBench(M).IsEmpty())?TEXT("READY"):TEXT("NEEDS PARTS");
+  const FString State=Crafting.IsBuilt(Id)?TEXT("BUILT"):Crafting.Missing(Recipe,Cells,Foil).IsEmpty()&&(Id!=TEXT("geiger")||FS47Happenings::GeigerBench(M).IsEmpty())&&(!LampRecipe(Id)||LampBench(M).IsEmpty())?TEXT("READY"):TEXT("NEEDS PARTS");
   // the recipe name left, its state in the right-hand column, as the parts list
   R.Add(S47Kit::Choice(FString(Recipe.Title),Pick==&Recipe,[this,Id]{WorkshopPick=Id;OpenWorkshop();},false,State));
  }
@@ -1483,6 +1509,8 @@ void FS47FreeformWorld::OpenWorkshop()
    if(Pick->Cells>0)R.Add(S47Kit::Status(TEXT("Dry cell"),FString::Printf(TEXT("NEED %d / HAVE %d"),Pick->Cells,Cells),Cells>=Pick->Cells?1:-1));
    if(Pick->Foil>0)R.Add(S47Kit::Status(TEXT("Shielding foil"),FString::Printf(TEXT("NEED %d / HAVE %d"),Pick->Foil,Foil),Foil>=Pick->Foil?1:-1));
    if(Id==TEXT("geiger")){const bool bTube=FS47Happenings::GeigerBench(M).IsEmpty();R.Add(S47Kit::Status(TEXT("Geiger-Muller tube"),bTube?TEXT("HAVE"):TEXT("FROM THE STORES (OPS)"),bTube?1:-1));}
+   if(LampRecipe(Id)) // FLASHLIGHT-20261124
+    for(const TCHAR* Kit:{TEXT("lamp_6v"),TEXT("lamp_parts")}){const bool bHas=M->Freeform->HasKit(Kit);const FS47KitOffer* O=FS47Openings::Def(Kit);R.Add(S47Kit::Status(O?FString(O->Title):FString(Kit),bHas?TEXT("HAVE"):TEXT("AT THE REGISTER IN CALICHE"),bHas?1:-1));}
    const FString Block=WorkshopBlock(TEXT("build"),Id);
    if(Block.IsEmpty())R.Add(S47Kit::Action(TEXT("Build"),[Act,Id]{Act(TEXT("build"),Id);}));else R.Add(S47Kit::Button(TEXT("Build"),[]{},false,false));
    if(Crafting.Missing(*Pick,Cells,Foil).IsEmpty()&&!Block.IsEmpty())R.Add(S47Kit::Small(Block));
@@ -1513,7 +1541,7 @@ FString FS47FreeformWorld::BranchNeeds(const FS47ArrayWear::FBranch& B) const
 void FS47FreeformWorld::OpenBranch(const FString& BranchId)
 {
  const auto* B=FS47ArrayWear::Branch(BranchId);if(!Ready()||!B||!M->UI||Wear.IsRestored(BranchId))return;
- if(S47ArrayWork::Steps()){OpenBranchSteps(*B);return;} // ARRAY-WORK-20261120: the job in steps at the cabinet
+ if(S47ArrayWork::Steps()){if(!QuickBranchUse(*B))OpenBranchSteps(*B);return;} // ARRAY-WORK-20261120: the job in steps at the cabinet (QUICK-REPAIR-20261124: in one go, no panel)
  TArray<S47Kit::FW> R;R.Add(S47Kit::Banner(TEXT("BRANCH STATUS"),FString::Printf(TEXT("%d antenna%s out of service"),B->Dishes.Num(),B->Dishes.Num()==1?TEXT(""):TEXT("s")),B->Fault,TEXT("FAULT"),-1));
  for(const auto& N:B->Needs)
  {
@@ -1734,7 +1762,8 @@ bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& Reques
  if(ServiceKind!=EK::None){Change(S47ArrayWork::Alarm()?FString():FString::Printf(TEXT("%s has stopped working. ARRAY (left PC) lists it; the dish itself shows what failed."),*Target));return true;}
  Change(TEXT("ARRAY (left PC): Select S-03 to diagnose its failed remote link, or inspect the S-03 CABLE JUNCTION cabinet beside the antenna. Other antennas remain available."));return true;
 }
-void FS47FreeformWorld::DiagnoseService(){if(Ready()&&Service==1&&ServiceKind!=S47ArrayWork::EFault::None){Service=2;Change(FString::Printf(TEXT("%s does not answer remote: %s on the PC. Go out to it; the dish and its drive cabinet show what failed. Parts go in your pouch at GARAGE RECEIVING."),*ServiceTarget,*DishStatus(ServiceTarget)));return;} // ARRAY-WORK-20261120: the PC does not know the part
+void FS47FreeformWorld::DiagnoseService(){if(Ready()&&Service==1&&S47ArrayWork::QuickRepair()){Service=2;Change(QuickTaskLine());return;} // QUICK-REPAIR-20261124: the part and the next step, plain
+ if(Ready()&&Service==1&&ServiceKind!=S47ArrayWork::EFault::None){Service=2;Change(FString::Printf(TEXT("%s does not answer remote: %s on the PC. Go out to it; the dish and its drive cabinet show what failed. Parts go in your pouch at GARAGE RECEIVING."),*ServiceTarget,*DishStatus(ServiceTarget)));return;} // ARRAY-WORK-20261120: the PC does not know the part
  if(Ready()&&Service==1){Service=2;Change(TEXT("S-03 command relay failed. At the S-03 CABLE JUNCTION cabinet: open the hatch, fit one drive relay, close it and run the movement test. Any relays from stock are in your service pouch."));}}
 FString FS47FreeformWorld::ServiceStatus() const
 {
@@ -1757,6 +1786,7 @@ FString FS47FreeformWorld::ServiceStatus() const
 bool FS47FreeformWorld::ServiceUse()
 {
  if(!Near(InteractionPoint(TEXT("ff:service")),2.6)){Change(TEXT("Approach the S-03 CABLE JUNCTION cabinet beside the antenna. Use the hatch from ground level."));return true;}
+ if(QuickServiceUse())return true; // QUICK-REPAIR-20261124: one E opens the hatch and starts the work (S47ArrayQuick.cpp)
  switch(Service)
  {
   case 0:case 9:Change(ServiceStatus());return true;
@@ -1927,6 +1957,8 @@ FString FS47FreeformWorld::Label(const FString& Id) const
     const FString Reads=S47ArrayWork::Reading(S47ArrayWork::BranchFault(Down->Id));
     if(!Wear.DownJunction(Id.Mid(6)))return FString::Printf(TEXT("%s / %s / %s junction at %s"),*Id.Mid(6),*Reads,Down->Title,Down->Junction);
     const bool bMine=Wear.Job==Down->Id;
+    // QUICK-REPAIR-20261124: E does the whole job; the label says whether the parts are there, and how far it is
+    if(S47ArrayWork::QuickRepair()&&S47ArrayWork::Steps())return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),bMine?*BranchWorkLine(*Down):BranchNeeds(*Down).IsEmpty()?TEXT("repair the branch (parts in your pouch)"):*(TEXT("needs ")+BranchNeeds(*Down)));
     return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),!bMine?TEXT("open the junction box"):Wear.Step==2?TEXT("box open: swap the parts"):Wear.Step==5?TEXT("test running"):Wear.Step==6?TEXT("peak the dishes"):TEXT("work in hand"));
    }
    return Wear.DownJunction(Id.Mid(6))?FString::Printf(TEXT("%s JUNCTION / %s / OUT OF SERVICE"),Down->Title,*Id.Mid(6)):FString::Printf(TEXT("%s / OUT OF SERVICE / %s junction at %s"),*Id.Mid(6),Down->Title,Down->Junction);
@@ -1936,6 +1968,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  if(Id==TEXT("ff:service")||Id==TEXT("obs:service")||Id==TEXT("field:")+ServiceTarget)
  {
   if(Service>=6&&Service<=8&&M->Freeform->PowerFault()&&!HasBackupPower())return ServiceWords(TEXT("S-03 NO POWER / restore feeder or generator"));
+  if(const FString Quick=QuickLabel();!Quick.IsEmpty())return Quick; // QUICK-REPAIR-20261124
   // ARRAY-WORK-20261120: the new kinds by how they read, then by the part once the hatch is open
   if(ServiceKind!=S47ArrayWork::EFault::None&&HasArrayFault())
   {
@@ -2026,7 +2059,7 @@ void FS47FreeformWorld::Step(double Dt)
   const int32 I=ServiceDishIndex();if(I>=0){const double Target=ServiceAz+(Service==7?5.:0.);
    const bool On=FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(I),Target))<=.1&&FMath::Abs(M->Web->DishEl(I)-ServiceEl)<=.1;
    Settle=On?Settle+FMath::Min(Dt,.1):0;
-   if(Settle>=1){Settle=0;if(Service==7){Service=8;M->Web->PointDish(I,ServiceAz,ServiceEl,2.2,true);}else{Service=9;ServiceTests=FMath::Min(1000000,ServiceTests+1);M->Web->SetDishRemoteAvailable(I,true);ServiceMended();M->Freeform->RecordEvidence(TEXT("service-")+ServiceTarget.ToLower().Replace(TEXT("-"),TEXT("")),ServiceWords(TEXT("S-03 replacement relay passed local five-degree out-and-back test. Remote pointing restored.")));Change(FString(M->Freeform->ActiveServiceGuide()==1?TEXT("ARRAY (left PC) / MAINTENANCE: Local test passed and REMOTE is back. Sign off the work order there."):TEXT("TRACKING (right PC): S-03 local test passed and REMOTE is restored. Resume the selected observation."))+FString::Printf(TEXT(" ARRAY %d/27."),M->Freeform->ArrayUpCount()));}} // D45-20261110: a relay fix moves the count too
+   if(Settle>=1){Settle=0;if(Service==7){Service=8;M->Web->PointDish(I,ServiceAz,ServiceEl,2.2,true);}else{Service=9;ServiceTests=FMath::Min(1000000,ServiceTests+1);M->Web->SetDishRemoteAvailable(I,true);ServiceMended();M->Freeform->RecordEvidence(TEXT("service-")+ServiceTarget.ToLower().Replace(TEXT("-"),TEXT("")),ServiceWords(TEXT("S-03 replacement relay passed local five-degree out-and-back test. Remote pointing restored.")));if(!QuickBackInService())Change(FString(M->Freeform->ActiveServiceGuide()==1?TEXT("ARRAY (left PC) / MAINTENANCE: Local test passed and REMOTE is back. Sign off the work order there."):TEXT("TRACKING (right PC): S-03 local test passed and REMOTE is restored. Resume the selected observation."))+FString::Printf(TEXT(" ARRAY %d/27."),M->Freeform->ArrayUpCount()));}} // D45-20261110: a relay fix moves the count too
   }
  }
  if(!Wear.Job.IsEmpty()&&!S47ArrayWork::Steps())
@@ -2436,6 +2469,22 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
   const bool bKept=AwM.ServiceFaultKind()==EK::None&&!AwM.HasArrayFault()&&AwM.OrderFaultKind()==EK::NoPower&&AwN.OrderFaultKind()==EK::NoPower&&AwN.ServiceFaultKind()==EK::None;
   AwN.Service=0;
   C(bOpenKind&&bKept&&AwN.OrderFaultKind()==EK::None,TEXT("PT160: a NO POWER order tested and waiting for its sign-off still reads NO POWER (not RELAY), after Save/Continue too; none with no order"));
+  // QUICK-REPAIR-20261124: a short hand job half done at S-05's cabinet (two of four presses, 8 s of 22) carries on after Save/Continue,
+  // waiting for its third press when its share has run; an older save has none and the hatch simply stands open
+  FS47FreeformWorld AwH(nullptr);AwH.Begin();AwH.Wear=FS47ArrayWear();AwH.Service=4;AwH.ServiceTarget=TEXT("S-05");AwH.ServiceKind=EK::NoDrive;
+  AwH.bQuickWork=true;AwH.QuickPart=TEXT("drive_motor");AwH.QuickTotal=S47ArrayWork::QuickSeconds(TEXT("drive_motor"),false);AwH.QuickSteps=4;AwH.QuickPressed=2;AwH.QuickDone=8;
+  FS47FreeformWorld AwI(nullptr);AwI.Begin(S47J::Read(S47J::Write(AwH.Save())));
+  const bool bHandKept=AwI.bQuickWork&&AwI.QuickPart==TEXT("drive_motor")&&AwI.QuickSteps==4&&AwI.QuickPressed==2&&FMath::IsNearlyEqual(AwI.QuickDone,8.)&&AwI.Service==4&&!AwI.DishWaits();
+  AwI.QuickDone=S47ArrayWork::HandGate(AwI.QuickTotal,4,2);const bool bWaits=AwI.DishWaits();
+  auto AwHOld=AwH.Save();AwHOld->RemoveField(TEXT("handJob"));FS47FreeformWorld AwJ(nullptr);AwJ.Begin(AwHOld);
+  FS47FreeformWorld AwK(nullptr);AwK.Begin();AwK.Wear.Start();AwK.Wear.Job=TEXT("far");AwK.Wear.Step=3;AwK.HandUnits={TEXT("drive_motor"),TEXT("relay")};AwK.HandSteps=4;AwK.HandPressed=5;
+  const double AwRun=S47ArrayWork::SwapSeconds(TEXT("drive_motor")),AwAll=AwRun+S47ArrayWork::SwapSeconds(TEXT("relay")),AwGate=AwRun+S47ArrayWork::SwapSeconds(TEXT("relay"))/4.; // (the swap times alone: 20 + 7; the hatch is a dish's only)
+  AwK.HandTotal=AwAll;AwK.HandDone=AwGate-.75;
+  FS47FreeformWorld AwL(nullptr);AwL.Begin(S47J::Read(S47J::Write(AwK.Save())));
+  const bool bBranchKept=AwL.Wear.Job==TEXT("far")&&AwL.HandUnits==AwK.HandUnits&&FMath::IsNearlyEqual(AwL.HandTotal,AwAll,1e-6)&&AwL.HandPressed==5&&FMath::IsNearlyEqual(AwL.HandDone,AwGate-.75,1e-6)&&!AwL.BranchWaits()&&FMath::IsNearlyEqual(AwL.HandGateNow(),AwGate,1e-6);
+  UE_LOG(LogTemp,Display,TEXT("S47: quick-repair save probe: job %s/%s, units %d/%d, total %.3f/%.3f, pressed %d/%d, done %.3f/%.3f, gate %.3f/%.3f, waits %d"),*AwK.Wear.Job,*AwL.Wear.Job,AwK.HandUnits.Num(),AwL.HandUnits.Num(),AwK.HandTotal,AwL.HandTotal,AwK.HandPressed,AwL.HandPressed,AwK.HandDone,AwL.HandDone,AwK.HandGateNow(),AwL.HandGateNow(),AwL.BranchWaits()?1:0);
+  C(bBranchKept,TEXT("QUICK-REPAIR: a branch's hand job (motor in, the relay's first step done) survives Save/Continue at the same step and time"));
+  C(bHandKept&&bWaits&&!AwJ.bQuickWork&&AwJ.Service==4,TEXT("QUICK-REPAIR: a hand job half done (2 of 4 presses) survives Save/Continue and waits for its next press once its share has run; an older save has the hatch open and E starts it"));
  }
  OK &= FS47FreeformCarry::SelfTest(Lines);return OK;
 }
