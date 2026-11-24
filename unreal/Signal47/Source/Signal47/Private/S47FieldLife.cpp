@@ -1,4 +1,5 @@
 #include "S47FieldLife.h"
+#include "S47GearEdge.h"
 #include "S47Attention.h"
 #include "S47EconFollow.h"
 #include "S47Noise.h"
@@ -243,14 +244,14 @@ FString FS47TruckCare::Steps(int32 Spares,int32 Waters) const
   T+=bInMud?TEXT("STUCK IN MUD. The back wheels have dug in; driving only digs deeper.\n"):TEXT("STUCK IN SAND. The back wheels have dug in; driving only digs deeper.\n"); // (ECON-FOLLOW-20261122: the mud)
   T+=TEXT("1. Get out of the truck (the exit key; the truck cannot move).\n");
   // ECON-FOLLOW-20261122: with the winch fitted it is the first way out
-  if(WinchFitted())T+=FString::Printf(TEXT("2. Stand by the truck, look at the cargo rack on the back and use it: SERVICE TRUCK / CARGO opens.\n3. Choose \"Run the winch\" (the winch on the front bumper, its cable to a fence post or a rock, about %.0f minutes), or dig it out with the spade (about %.0f minutes%s).\n"),S47EconFollow::WinchMinutes,DigTime(),DigTime()<DigMinutes?TEXT(", with the come-along"):TEXT(""));
-  else T+=FString::Printf(TEXT("2. Stand by the truck, look at the cargo rack on the back and use it: SERVICE TRUCK / CARGO opens.\n3. Choose \"Dig it out with the spade\" (the spade is behind the seat, about %.0f minutes%s).\n"),DigTime(),DigTime()<DigMinutes?TEXT(", with the come-along"):TEXT(""));
+  if(WinchFitted())T+=FString::Printf(TEXT("2. Stand by the truck, look at the cargo rack on the back and use it: SERVICE TRUCK / CARGO opens.\n3. Choose \"Run the winch\" (the winch on the front bumper, its cable to a fence post or a rock, about %.0f minutes), or dig it out with the spade (about %.0f minutes%s).\n"),S47EconFollow::WinchMinutes,DigTime(),DigTime()<DigMinutes*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr)-.01?TEXT(", with the come-along"):TEXT(""));
+  else T+=FString::Printf(TEXT("2. Stand by the truck, look at the cargo rack on the back and use it: SERVICE TRUCK / CARGO opens.\n3. Choose \"Dig it out with the spade\" (the spade is behind the seat, about %.0f minutes%s).\n"),DigTime(),DigTime()<DigMinutes*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr)-.01?TEXT(", with the come-along"):TEXT(""));
  }
  if(bFlat)
  {
   T+=Spares>0?TEXT("FLAT TIRE. Jack and lug wrench are behind the seat; the spare wheel is in your pouch (you have it).\n")
               :TEXT("FLAT TIRE, AND NO SPARE WHEEL. The jack is no use without one. Buy a spare at the Caliche gas station ($15), or call the county tow.\n");
-  T+=FString::Printf(TEXT("%sGet out, use the cargo rack on the truck and choose \"Jack it up and change the wheel\" (about %.0f minutes).\n"),bStuck?TEXT("Then: "):TEXT("1. "),WheelMinutes);
+  T+=FString::Printf(TEXT("%sGet out, use the cargo rack on the truck and choose \"Jack it up and change the wheel\" (about %.0f minutes).\n"),bStuck?TEXT("Then: "):TEXT("1. "),WheelTime());
  }
  if(Hot())
  {
@@ -370,7 +371,7 @@ void FS47TruckCare::Step(double Dt)
  const double Step=FMath::Abs(D->Speed)*FMath::Min(Dt,.2);
  if(Step<=0)return;
  const bool bWasHot=Hot();
- WaterLeft=FMath::Max(0.,WaterLeft-Step/WaterRange);
+ WaterLeft=FMath::Max(0.,WaterLeft-Step/WaterRange*(1.-S47GearEdge::Held(M->Freeform.Get(),TEXT("truck_engine")))); // GEAR-EDGE-20261124: the rebuilt engine runs cooler
  WeekMetres+=Step;
  if(WaterLeft<.25&&!bWarned){bWarned=true;if(M->UI)M->UI->Toast(StatusLine(),5);}
  if(!bWasHot&&Hot())
@@ -382,7 +383,7 @@ void FS47TruckCare::Step(double Dt)
  Metres+=Step;if(Metres<100)return;Metres=0;
  if(bStuck||bFlat)return;
  // a tyre goes on rough ground taken fast: never on the blacktop, seldom at a crawl (no dice for the sand: that is StepGround's)
- if(FMath::FRand()<FlatChance(D->Speed,D->Surface.Kind))
+ if(FMath::FRand()<FlatChance(D->Speed,D->Surface.Kind)*S47GearEdge::FlatK(M->Freeform.Get())) // GEAR-EDGE-20261124: the tires, and the lamps after dark
  {
   bFlat=true;PullSide=FMath::RandBool()?1.:-1.;ThumpIn=.4;
   if(M->Audio)M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=1.f,.Rate=.5f});
@@ -522,9 +523,11 @@ void FS47TruckCare::ShowMud(const FString& Area,bool bWant,double Rx,double Rz)
  }
  Shown->SetVisibility(Shown->GetInstanceCount()>0);
 }
+double FS47TruckCare::WheelTime() const{return WheelMinutes*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr);}
 double FS47TruckCare::DigTime() const
 {
- return M&&M->Freeform&&M->Freeform->InventoryCount(TEXT("rope"))>0?RopeDigMinutes:DigMinutes;
+ // GEAR-EDGE-20261124: the bed rack's tools to hand, the work lights after dark (S47GearEdge::HandsK; 1 with s47.gear.Edge 0)
+ return (M&&M->Freeform&&M->Freeform->InventoryCount(TEXT("rope"))>0?RopeDigMinutes:DigMinutes)*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr);
 }
 bool FS47TruckCare::WinchFitted() const
 {
@@ -591,7 +594,7 @@ bool FS47TruckCare::ChangeWheel()
 {
  if(!bFlat||!M||!M->Freeform)return false;
  if(!M->Freeform->Consume(TEXT("spare"))){if(M->UI)M->UI->Toast(TEXT("The spare is already on. The gas station sells them, or call the county."),5);return false;}
- bFlat=false;M->Freeform->SpendTime(WheelMinutes*60);
+ bFlat=false;M->Freeform->SpendTime(WheelTime()*60); // GEAR-EDGE-20261124
  if(M->UI)M->UI->Toast(TEXT("Jack, lug wrench, spare. The flat goes in the back."),5);
  UE_LOG(LogTemp,Display,TEXT("S47: truck: wheel changed"));M->RequestAutosave();return true;
 }

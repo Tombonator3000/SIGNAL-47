@@ -46,6 +46,7 @@
 #include "S47Omen.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "S47GearEdge.h"
 #include "SS47FieldMap.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Radio.h"
@@ -7507,9 +7508,23 @@ void FS47Happenings::StepGeiger(double Dt)
  GeigerNoteIn-=Dt;
  // TEXT-CALM-20261115 (Tom, d74: «bare når geigeren er oppe og brukes?»): the clicks and the dial as ever; the words only while the
  // player holds it up, and only when its level climbs (S47TickText). The sleeve's climb lifts it once a taking, said or not.
- GeigerLevel=S47TickText::CounterLevel(Lifts,Dose,GeigerLevel);
+ // GEAR-EDGE-20261124 (s47.gear.Edge): the built counter says it climbs a fifth sooner (its climb read against a lower mark), and which
+ // way the count is stronger: four readings a few steps off, the strongest's way in words. 0: as before.
+ const double Sooner=S47GearEdge::Frac(TEXT("geiger_tube"));
+ GeigerLevel=S47TickText::CounterLevel(Sooner>0?Lifts/float(1.-Sooner):Lifts,Dose,GeigerLevel);
  if(GeigerLevel>0&&Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;
- if(S47TickText::CounterSays(bGeigerHeld,GeigerLevel,GeigerSaid)&&M->UI)M->UI->Toast(GeigerLevel>=2?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);
+ if(S47TickText::CounterSays(bGeigerHeld,GeigerLevel,GeigerSaid)&&M->UI)
+ {
+  FString Way;
+  if(Sooner>0&&GeigerLevel==1)
+  {
+   const FVector Foot=M->Player->Pos;float Top=Dose;FVector Best=Foot;FString Near2;double NearM2=0;
+   for(const FVector& Step:{FVector(6,0,0),FVector(-6,0,0),FVector(0,0,6),FVector(0,0,-6)})
+    if(const float D=DoseAt(Foot+Step,Near2,NearM2);D>Top*1.05f){Top=D;Best=Foot+Step;}
+   if(Best!=Foot)Way=FString::Printf(TEXT(" Stronger to the %s."),*S47GearEdge::WayWord(Foot,Best));
+  }
+  M->UI->Toast(GeigerLevel>=2?FString(TEXT("COUNTER / Pegged.")):FString(TEXT("COUNTER / It's climbing."))+Way,3);
+ }
  auto* F=M->Freeform.Get();
  StepSurvey(Dt); // GEIGER-USE-20261114
  // EVIDENCE-DOSSIER slice 2: out and ticking (held up, or up on its own as it climbs), close to what came (its marks, or itself) for a

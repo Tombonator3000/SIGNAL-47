@@ -1,4 +1,5 @@
 #include "S47Openings.h"
+#include "S47GearEdge.h"
 #include "S47SaroClip.h"
 #include "S47LoopWeek1.h"
 #include "S47EconFollow.h"
@@ -102,7 +103,8 @@ int32 FS47Openings::FirstDayFor(const FString& Id,bool bWeek1)
 {
  const auto* O=Def(Id);if(!O)return 1;
  if(bWeek1&&S47LoopWeek1::EarlyKit(Id))return S47LoopWeek1::EarlyKitDay;
- return (FMath::Max(1,O->Week)-1)*7+1;
+ const int32 Day=(FMath::Max(1,O->Week)-1)*7+1;
+ return S47GearEdge::KitFromWeek2()&&S47GearEdge::HeldToWeek2(Id)?FMath::Max(Day,S47GearEdge::Week2Day):Day; // GEAR-EDGE-20261124 (s47.loop.KitFromWeek2): the logger from day 8
 }
 const TCHAR* FS47Openings::WaitsFor(const FS47KitOffer& O,bool bWeek1)
 {
@@ -148,6 +150,10 @@ namespace S47OpeningsLocal
  // The trip wires along the antenna field: this close to a dish counts as among them.
  constexpr double DishReach=14;
  constexpr float ArrayKnockedOutChance=.45f;
+ // GEAR-EDGE-20261124 (s47.gear.Edge): the yard alarm reaches a fifth farther (earlier warning), the trip wires are knocked out a quarter
+ // less often (S47GearEdge's table; 0: Reach and ArrayKnockedOutChance as they were)
+ double AlarmReach(){return FS47YardAlarm::Reach*(1.+S47GearEdge::Frac(TEXT("alarm")));}
+ float ArrayOutChance(){return ArrayKnockedOutChance*float(1.-S47GearEdge::Frac(TEXT("array_alarm")));}
 }
 bool FS47Openings::SelfTest(TArray<FString>& Lines)
 {
@@ -587,7 +593,7 @@ bool FS47YardAlarm::SenseYard(bool& bOutYard,bool bMay)
  if(M->Freeform->FarmSite)if(const auto Eye=M->Freeform->FarmSite->VisitBodyEye())Moving.Add(*Eye);
  // the horn: anything within its reach of the station, as before (never the player)
  const FVector2D Station(9,0);
- for(const FVector& B:Moving)if(FVector2D::Distance(FVector2D(B.X,B.Z),Station)<Reach){bOutYard=true;break;}
+ for(const FVector& B:Moving)if(FVector2D::Distance(FVector2D(B.X,B.Z),Station)<S47OpeningsLocal::AlarmReach()){bOutYard=true;break;}
  // the floods' sensors see movement: theirs, and the player's on foot or at the wheel while the player stirs (stood still, it goes out)
  if(M->Player)
  {
@@ -646,8 +652,8 @@ bool FS47YardAlarm::BodyNear() const
 {
  if(!M||!M->Web||M->Web->Area()!=TEXT("saro")||!M->Freeform)return false;
  const FVector2D Station(9,0);
- if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(FVector2D::Distance(FVector2D(I.Pos.X,I.Pos.Z),Station)<Reach)return true;
- if(M->Freeform->FarmSite)if(const auto Eye=M->Freeform->FarmSite->VisitBodyEye())if(FVector2D::Distance(FVector2D(Eye->X,Eye->Z),Station)<Reach)return true;
+ if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(FVector2D::Distance(FVector2D(I.Pos.X,I.Pos.Z),Station)<S47OpeningsLocal::AlarmReach())return true;
+ if(M->Freeform->FarmSite)if(const auto Eye=M->Freeform->FarmSite->VisitBodyEye())if(FVector2D::Distance(FVector2D(Eye->X,Eye->Z),Station)<S47OpeningsLocal::AlarmReach())return true;
  return false;
 }
 void FS47YardAlarm::Show()
@@ -694,7 +700,7 @@ void FS47YardAlarm::Step(double Dt)
   if(M->UI)M->UI->Toast(bField?TEXT("The yard alarm is going off. The trip wires, out by the dishes."):TEXT("The yard alarm is going off."),5);
   UE_LOG(LogTemp,Display,TEXT("S47: yard alarm trips at %02d:%02d (%s)"),S/3600,(S/60)%60,bField?TEXT("antenna field"):TEXT("yard"));
   const float Roll=TestRoll>=0?TestRoll:FMath::FRand();TestRoll=-1;
-  if(Roll<(bField?S47OpeningsLocal::ArrayKnockedOutChance:KnockedOutChance))
+  if(Roll<(bField?S47OpeningsLocal::ArrayOutChance():KnockedOutChance)) // GEAR-EDGE-20261124
   {
    // Not at once: it gets a few seconds out first, which is worse.
    RingLeft=FMath::Min(RingLeft,5.);bDead=true;

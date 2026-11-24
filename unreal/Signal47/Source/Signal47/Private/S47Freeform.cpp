@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47GearEdge.h"
 #include "S47M1Follow.h"
 #include "S47EconFollow.h"
 #include "HAL/IConsoleManager.h"
@@ -3087,7 +3088,7 @@ void FS47FreeformSession::OpenOperations()
   {
    const FString Id=O.Def->Id;
    Offers->AddSlot()[T::Button(FString::Printf(TEXT("%s / $%d"),*Tagged(O),O.Price),[this,Id]{BuyKit(Id);OpenOperations();},false,Cash>=O.Price)];
-   Offers->AddSlot()[Under(FS47Openings::WhatOf(*O.Def))];
+   Offers->AddSlot()[Under(S47GearEdge::ShopWords(*O.Def))]; // GEAR-EDGE-20261124: with what it eases
   }
   if(!Coming.IsEmpty())Offers->AddSlot()[T::Text(TEXT("COMING"),1)];
   for(int32 I=0;I<Coming.Num();++I)
@@ -5265,7 +5266,7 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   // The first field work away from the station opens it; being taken is not the way in (critic, 8 November). An assessment on
   // THE LOST HOURS still opens it, and makes it cheaper (KitPrice).
   :Id==TEXT("magnetometer")?(FieldRecordKept()||Cases.HasAccess(TEXT("access.lostHours")))
-  :Id==TEXT("logger2")?Cases.HasAccess(TEXT("access.fieldlogger"))
+  :Id==TEXT("logger2")?(Cases.HasAccess(TEXT("access.fieldlogger"))&&!S47GearEdge::HeldBack(Id,DayNumber)) // GEAR-EDGE-20261124 (s47.loop.KitFromWeek2): not before day 8
   :Id==TEXT("film")?HasFinding(TEXT("body_photo"))
   :Id==TEXT("geiger_tube")?FieldRecordKept()
   // M7 (C): the dearer kit of weeks three and four, once there is money to spend and a reason to
@@ -5288,6 +5289,7 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   :FS47Openings::CameraKit(Id)?true
   :Id==TEXT("rdf")?(DayNumber>=KitDay(Id)&&(NightRecordKinds()>=3||[this]{for(const auto& Kept:Findings)if(Kept.Key.StartsWith(TEXT("minute_yes_")))return true;return false;}())):false;
  if(!bOpen&&O->Week>=3&&KitDay(Id)>FS47Openings::FirstDay(Id)&&DayNumber<KitDay(Id))return FString::Printf(TEXT("the county's surplus sale, from day %d on Dr. Ward's word"),KitDay(Id)); // LOOP-R4A-20261117
+ if(!bOpen&&S47GearEdge::HeldBack(Id,DayNumber))return FString::Printf(TEXT("a week on the job (day %d), and %s"),S47GearEdge::Week2Day,FS47Openings::WaitsOf(*O)); // GEAR-EDGE-20261124
  return bOpen?FString():FString(FS47Openings::WaitsOf(*O)); // LOOP-WEEK1-20261120: the lamps and the recorder say day 4
 }
 bool FS47FreeformSession::FieldRecordKept()const
@@ -5323,7 +5325,8 @@ bool FS47FreeformSession::ReceiveKit(const FString& Id)
  UE_LOG(LogTemp,Display,TEXT("S47: opening come by post: %s"),*Id);
  // FEEL-TIERS-20261117: the box set down and the slip signed, and its name said (FS47Mail::LiftParcel's own line says where it went)
  if(M&&M->Audio)M->Audio->Sfx(TEXT("paper1"),FS47Sound{.Gain=.3f,.When=.18f}); // (the box's thudSoft is FS47Mail::LiftParcel's)
- Changed(FString::Printf(TEXT("%s, by post. Signed for."),FS47Openings::Def(Id)->Title),S47Feedback::TierOf(S47Feedback::EEvent::KitByPost));return true;
+ const FString Edge=S47GearEdge::Words(Id); // GEAR-EDGE-20261124: and what it eases, with its number
+ Changed(FString::Printf(TEXT("%s, by post. Signed for.%s%s"),FS47Openings::Def(Id)->Title,Edge.IsEmpty()?TEXT(""):TEXT(" "),*Edge),S47Feedback::TierOf(S47Feedback::EEvent::KitByPost));return true;
 }
 TArray<FString> FS47FreeformSession::FindingIdsFrom(int32 FromDay)const
 {
@@ -5343,7 +5346,7 @@ bool FS47FreeformSession::BuyKit(const FString& Id)
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);
  if(Id==TEXT("film")&&M&&M->Night&&M->Night->Album)M->Night->Album->AddFilm();
- Feedback=FString::Printf(TEXT("%s: delivered and signed for, $%d. %s"),O->Title,Price,FS47Openings::WhatOf(*O));
+ Feedback=FString::Printf(TEXT("%s: delivered and signed for, $%d. %s"),O->Title,Price,*S47GearEdge::ShopWords(*O)); // GEAR-EDGE-20261124
  UE_LOG(LogTemp,Display,TEXT("S47: opening bought: %s for $%d, cash %d"),*Id,Price,Cash);
  Changed(Feedback);return true;
 }
@@ -5353,7 +5356,7 @@ bool FS47FreeformSession::BuyKitAtCounter(const FString& Id)
  const int32 Price=KitPrice(Id);
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);
- Feedback=FString::Printf(TEXT("%s: paid over the counter, $%d. %s"),O->Title,Price,FS47Openings::WhatOf(*O));
+ Feedback=FString::Printf(TEXT("%s: paid over the counter, $%d. %s"),O->Title,Price,*S47GearEdge::ShopWords(*O)); // GEAR-EDGE-20261124
  UE_LOG(LogTemp,Display,TEXT("S47: counter kit bought: %s for $%d, cash %d"),*Id,Price,Cash);
  Changed(Feedback);return true;
 }
