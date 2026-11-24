@@ -608,7 +608,9 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 {
 	if (BasketAt != Counter) { Basket.Reset(); BasketAt = Counter; }
 	int32 Total = 0, Items = 0;
-	for (const auto& Pair : Basket) Items += Pair.Value;
+	// PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): parts and the small things used by hand go in the pouch; only the rest is a parcel
+	const bool bSplit = S47PartsAtHand::On();
+	for (const auto& Pair : Basket) if (!bSplit || !S47PartsAtHand::HandItem(Pair.Key)) Items += Pair.Value;
 	// M7 (Tom, 9 November): a parcel is what the truck's rack takes (FS47Outfit: eight items, twenty with the bed rack)
 	const int32 Room = M->Freeform->Field ? M->Freeform->Field->ParcelRoom() : FS47Outfit::StockLoad;
 	bool bHeldBack = false;
@@ -627,12 +629,13 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 			S47Kit::Col({ S47Kit::Text(FString::Printf(TEXT("%s / $%d"), *FS47FreeformWorld::SupplyTitle(Id), Ware.Price)), S47Kit::Small(FString::Printf(TEXT("%s %s"), Ware.For, *HaveWords)) }, 2.f),
 			S47Kit::Row({ S47Kit::Button(TEXT("-"), [this, Id, Reopen] { if (int32* N = Basket.Find(Id)) { if (--*N <= 0) Basket.Remove(Id); } Reopen(); }, false, Count > 0),
 				S47Kit::Text(FString::Printf(TEXT("  %d  "), Count)),
-				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= Most && Items < Room) }),
+				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= Most && (Items < Room || (bSplit && S47PartsAtHand::HandItem(Id)))) }),
 			.72f, .28f));
 	}
 	if (bHeldBack) Rows.Add(S47Kit::Small(FString::Printf(TEXT("Sample jars, plaster, flagging and the trail camera come in on the truck from Socorro: on the shelf from day %d."), S47GearEdge::Week2Day)));
 	if (Items >= Room) Rows.Add(S47Kit::Small(FString::Printf(TEXT("That is all the truck's rack takes in one parcel: %d items.%s"), Room, Room < FS47Outfit::RackLoad ? TEXT(" A bed rack (OPS stores list) takes more.") : TEXT(""))));
-	const bool bHands = M->Freeform->Field && M->Freeform->Field->ParcelStage() == 0;
+	const bool bHands = (M->Freeform->Field && M->Freeform->Field->ParcelStage() == 0) || (bSplit && Items == 0); // (PARTS-AT-HAND: no parcel asked)
+	if (bSplit) Rows.Add(S47Kit::Small(TEXT("Parts and the small things used by hand go straight in your pouch as you pay; the rest makes one parcel.")));
 	if (!bHands) Rows.Add(S47Kit::Small(TEXT("You already have a parcel out. Load it in the truck or unpack it at SARO's receiving table first; one parcel at a time.")));
 	Rows.Add(S47Kit::Button(Total > 0 ? FString::Printf(TEXT("Pay $%d and take the parcel / budget $%d"), Total, M->Freeform->Budget()) : FString(TEXT("Nothing in the basket")),
 		[this, Counter, Wares] { if (Pay(Counter, Wares) && M && M->UI) M->UI->Close(); }, true, Total > 0 && bHands && M->Freeform->Budget() >= Total));
@@ -649,21 +652,32 @@ bool FS47TownUse::Pay(const FString& Counter, const TArray<FWare>& Wares)
 		Total += Ware->Price * Pair.Value;
 	}
 	FS47FreeformWorld& Field = *M->Freeform->Field;
+	// PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): what is used by hand goes in the pouch as it is paid for; the rest is the parcel
+	const bool bSplit = S47PartsAtHand::On();
+	TMap<FString, int32> ToPouch, Parcel;
+	for (const auto& Pair : Basket) (bSplit && S47PartsAtHand::HandItem(Pair.Key) ? ToPouch : Parcel).Add(Pair.Key, Pair.Value);
 	int32 Items = 0;
-	for (const auto& Pair : Basket) Items += Pair.Value;
+	for (const auto& Pair : Parcel) Items += Pair.Value;
 	if (Items > Field.ParcelRoom()) { if (M->UI) M->UI->Toast(FString::Printf(TEXT("The truck's rack takes %d items in one parcel."), Field.ParcelRoom()), 4); return false; }
-	if (Field.ParcelStage() != 0 || (M->World && M->World->bDriving)) { if (M->UI) M->UI->Toast(TEXT("One parcel at a time: load or unpack the one you have first."), 4); return false; }
+	if ((!Parcel.IsEmpty() && Field.ParcelStage() != 0) || (M->World && M->World->bDriving)) { if (M->UI) M->UI->Toast(TEXT("One parcel at a time: load or unpack the one you have first."), 4); return false; }
+	for (const auto& Pair : ToPouch) if (Field.InventoryCount(Pair.Key) + Pair.Value * FS47FreeformWorld::SupplyUnits(Pair.Key) > 99) { if (M->UI) M->UI->Toast(TEXT("Your pouch and SARO's stores already hold 99 of that supply, the limit."), 4); return false; }
 	if (!M->Freeform->Spend(Total)) { if (M->UI) M->UI->Toast(M->Freeform->FeedbackText(), 4); return false; }
 	const FString Where = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("the Feed & Seed") : TEXT("the souvenir shop");
-	if (!Field.TakePostedParcel(Basket, CounterPoint(Counter), FString::Printf(TEXT("Parcel from %s carried. Load it in the truck, then unpack it at SARO's GARAGE RECEIVING table into stock."), *Where)))
+	if (!Parcel.IsEmpty() && !Field.TakePostedParcel(Parcel, CounterPoint(Counter), bSplit ? FString::Printf(TEXT("Parcel from %s carried. Load it in the truck, or open it anywhere from parcel handling."), *Where)
+		: FString::Printf(TEXT("Parcel from %s carried. Load it in the truck, then unpack it at SARO's GARAGE RECEIVING table into stock."), *Where)))
 	{
 		// Handed back in cash: a refund is not earnings, and never goes to the requisition (FS47FreeformSession::Refund).
 		M->Freeform->Refund(Total);
 		if (M->UI) M->UI->Toast(TEXT("The parcel could not be handed over here. Nothing was charged."), 4);
 		return false;
 	}
-	UE_LOG(LogS47TownUse, Display, TEXT("S47: town: paid $%d at %s for %d kinds of supply"), Total, *Counter, Basket.Num());
-	if (M->UI) M->UI->Toast(FString::Printf(TEXT("Paid $%d. The parcel is in your hands: load it in the truck and unpack it at SARO."), Total), 5);
+	TArray<FString> InPouch;
+	for (const auto& Pair : ToPouch) { Field.AddItem(Pair.Key, Pair.Value * FS47FreeformWorld::SupplyUnits(Pair.Key)); InPouch.Add(FString::Printf(TEXT("%d x %s"), Pair.Value, *FS47FreeformWorld::SupplyTitle(Pair.Key))); }
+	UE_LOG(LogS47TownUse, Display, TEXT("S47: town: paid $%d at %s for %d kinds of supply (%d into the pouch)"), Total, *Counter, Basket.Num(), ToPouch.Num());
+	if (M->UI) M->UI->Toast(!bSplit ? FString::Printf(TEXT("Paid $%d. The parcel is in your hands: load it in the truck and unpack it at SARO."), Total)
+		: Parcel.IsEmpty() ? FString::Printf(TEXT("Paid $%d. In your pouch: %s."), Total, *FString::Join(InPouch, TEXT(", ")))
+		: InPouch.IsEmpty() ? FString::Printf(TEXT("Paid $%d. The parcel is in your hands: load it in the truck, or open it anywhere."), Total)
+		: FString::Printf(TEXT("Paid $%d. In your pouch: %s. The rest is in a parcel in your hands."), Total, *FString::Join(InPouch, TEXT(", "))), 5);
 	S47TownUseLocal::Paper(M, TEXT("paper1"), .5f); // TOWN-USE-20261123: the receipt torn out of the book
 	Basket.Reset();
 	M->RequestAutosave();

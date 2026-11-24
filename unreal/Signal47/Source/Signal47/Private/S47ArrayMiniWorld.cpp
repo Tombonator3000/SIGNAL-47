@@ -880,7 +880,7 @@ bool FS47FreeformWorld::ServiceMini()
 {
  // a work order's part by hand in the open hatch; a sabotaged feed (cut through, the ends touched) is twisted back first, then its fuse
  const FString Part=ServicePart();const S47ArrayMini::EGame G=S47ArrayMini::GameFor(Part);
- if(!Ready()||Service!=4||G==S47ArrayMini::EGame::None||InventoryCount(Part)<=0)return false;
+ if(!Ready()||Service!=4||G==S47ArrayMini::EGame::None||PartsAtHand(Part)<=0)return false; // PARTS-AT-HAND-20261124: the parcel at hand too
  const bool bSab=bSabotaged&&S47ArrayWork::Sabotage();
  if(bSab&&ServiceKind==S47ArrayWork::EFault::NoPower&&!bMiniSpliced)
   return OpenMini(4,S47ArrayMini::EGame::Splice,1,ServiceTarget+TEXT(" DRIVE CABINET / THE CUT FEED"),FString(),FString(),false);
@@ -889,6 +889,7 @@ bool FS47FreeformWorld::ServiceMini()
 bool FS47FreeformWorld::MiniTakePart()
 {
  if(!Ready()||MiniPart.IsEmpty())return false;
+ if(MiniFor==1||MiniFor==3)if(const FString Out=PullParts(MiniPart,1);!Out.IsEmpty()&&M->UI)M->UI->Toast(Out,4); // PARTS-AT-HAND-20261124: a part still in the parcel at hand comes out of it as it goes in
  if(MiniFor==1)
  {
   const FS47ArrayWear::FBranch* B=FS47ArrayWear::Branch(MiniBranch);

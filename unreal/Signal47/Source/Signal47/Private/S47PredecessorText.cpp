@@ -367,6 +367,26 @@ const TArray<FWalkieLine>& WalkieLines()
   {TEXT("array"),TEXT("Antennas down, and you call me? The sheet has the order. Read the sheet, then mend them. Dale out.")},
   {TEXT("far"),TEXT("Where are you, out there with my truck? You bring it back with four tires and gas in it. Dale out.")},
   {TEXT("evening"),TEXT("What. Is it the amber lamps? The amber is normal. Do the card. Dale out.")},
+  // DALE-ORBHINT-20261124 (Tom, 24 November): called soon after the low lights were seen, his word about them instead of the grumble
+  // (S47DaleLights: once a sighting, twice a night). He does not believe in anything; he has seen them for years. A practical word,
+  // never what they are. No takes yet: caption and the set's chatter until Narrative/DaleVoice makes them.
+  {TEXT("lights_first"),TEXT("The lights by the dishes? Ja. I have seen them for years. They come to look, then they go straight up. You do not chase them. Out.")},
+  {TEXT("lights_walk"),TEXT("You walked at them, yes? They do not like that. Stand still and they look longer. Out.")},
+  {TEXT("lights_mended"),TEXT("They go to what was just mended. Every time. So now you know where to look. Out.")},
+  {TEXT("lights_counter"),TEXT("Where they hung, you take the counter there after. Not now. After. Write down what it reads. Out.")},
+  {TEXT("lights_flash"),TEXT("No flash on them. You want a picture, you hold still and you do not use the flash. Out.")},
+  {TEXT("lights_alone"),TEXT("The lights are never alone for long. Some weeks, then something else comes after them. Keep the log tidy. Out.")},
+  {TEXT("lights_up"),TEXT("Straight up and gone, yes? That is what they do. Where to is not your business. Out.")},
+  {TEXT("lights_away"),TEXT("If it is searching, let it search. Mark where. Out.")},
+  {TEXT("lights_week1"),TEXT("Curious, are you? So are they. They look at everything once. Do your card. Out.")},
+  {TEXT("lights_week3"),TEXT("It was at the dish you mended, yes? Check the bolts. Out.")},
+  {TEXT("lights_week4"),TEXT("Lights. I know. Log it. Out.")},
+  // WALKIE-NOISE-20261124: the set keyed out there with something near enough to hear it: the next time he is reached that night.
+  {TEXT("noise_1"),TEXT("You called me from out there with the set wide open. Do not. Whisper or wait. Out.")},
+  {TEXT("noise_2"),TEXT("Your set was screaming on my channel. Out there that carries. Off my channel, and call me later. Out.")},
+  {TEXT("noise_3"),TEXT("I heard you break up. Next time you go somewhere quiet first, then you call. Out.")},
+  {TEXT("noise_4"),TEXT("That was loud, your set. In the dark a radio is a lamp. Think about it. Out.")},
+  {TEXT("noise_5"),TEXT("You key the set out there, everything hears it. Off my channel until you are inside. Out.")},
   // What a stranger rang in, passed on.
   {TEXT("relay_pre"),TEXT("The county put a call through to my bench, so now it is your problem.")},
   {TEXT("relay_post"),TEXT("I am not driving out there. Dale out.")},

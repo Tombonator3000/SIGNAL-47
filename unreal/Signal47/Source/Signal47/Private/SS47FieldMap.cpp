@@ -602,10 +602,16 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 		double Rx = 0, Rz = 0, Hd = 0;
 		if (OnSheet(Area, X, Z, 0, Rx, Rz, Hd)) Put(Key, Rx, Rz, Text);
 	};
+	// PLAY2-REPAIR-20261124 (s47.loop.RepairRow): the repair chosen on the ARRAY PC says so at its dish
+	const FString Repair = Fs.RepairPicked();
 	// A dish that is down, by its number.
 	if (Fs.Field && Fs.Field->HasArrayFault() && M->Web)
 		for (int32 I = 0; I < M->Web->DishCount(); ++I)
-			if (M->Web->DishId(I) == Fs.Field->ServiceDishId()) { Write(TEXT("fault:") + Fs.Field->ServiceDishId(), TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Fs.Field->ServiceDishId() + TEXT(" drive fault")); break; }
+			if (M->Web->DishId(I) == Fs.Field->ServiceDishId()) { Write(TEXT("fault:") + Fs.Field->ServiceDishId(), TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Fs.Field->ServiceDishId() + (Repair == TEXT("relay") ? TEXT(": your repair") : TEXT(" drive fault"))); break; }
+	// a chosen branch that is not the station goal's next one: its junction, by its number
+	if (const FS47ArrayWear::FBranch* Chosen = !Repair.IsEmpty() && Repair != TEXT("relay") && Fs.Field ? FS47ArrayWear::Branch(Repair) : nullptr; Chosen && M->Web && Chosen != Fs.Field->ArrayWear().NextBranch())
+		for (int32 I = 0; I < M->Web->DishCount(); ++I)
+			if (M->Web->DishId(I) == Chosen->Junction) { Write(FString(TEXT("mend:")) + Chosen->Junction, TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), FString::Printf(TEXT("%s: your repair, the %s"), Chosen->Junction, *FString(Chosen->Title).ToLower())); break; }
 	// D45-20261110 (Tom: told to repair S-13, and it was not on the map): the station goal's junction, by its number. Only the next
 	// branch, so the sheet stays clean; the fault lamp on its box says the same out there.
 	if (Fs.Field && Fs.Field->ArrayWear().bActive && M->Web)
@@ -613,7 +619,7 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 			for (int32 I = 0; I < M->Web->DishCount(); ++I)
 				if (M->Web->DishId(I) == Goal->Junction)
 				{
-					const FString Mend = FString::Printf(TEXT("%s: mend the %s%s"), Goal->Junction, *FString(Goal->Title).ToLower(), FS47FreeformSession::GoalWaits(Fs.Clock()) ? TEXT(", by daylight") : TEXT(""));
+					const FString Mend = FString::Printf(TEXT("%s: %s the %s%s"), Goal->Junction, Repair == Goal->Id ? TEXT("your repair,") : TEXT("mend"), *FString(Goal->Title).ToLower(), FS47FreeformSession::GoalWaits(Fs.Clock()) ? TEXT(", by daylight") : TEXT(""));
 					Write(FString(TEXT("mend:")) + Goal->Junction, TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Mend);
 					break;
 				}

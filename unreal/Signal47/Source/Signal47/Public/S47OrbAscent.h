@@ -1,0 +1,69 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class US47Audio;
+
+// ORB-ASCENT-20261124 (Tom, 24 November: «når spilleren ser lys droner og de stiger opp i himmelen: kanskje en lyd med et sus og et
+// smell på slutten?»). The low lights leave by going straight up: from a person at FleeRange (FS47DuskOrb::FleeRise, FleeSeconds), and,
+// with s47.orb.AscentSound 1, at the end of their visit too, where before they only faded where they hung: a short accelerating climb
+// (the same rise at LeavePace, LeaveSeconds), shrinking to a point as it dims (FS47DuskOrb::LeaveAge). The away sighting on the land
+// (FS47SkyVisitors, S47AlienAgenda::EyesAwayAt) leaves the same way at its end. As one goes up:
+//   the whoosh   at the light and up with it (its own panner, scheduled along the climb on the audio clock): the shared noise through a
+//                band-pass sweeping up (BandHz) and the "wind" recording pitched up (WindRate), swelling over the first third of
+//                the climb and thinning as it climbs out (Envelope). Outdoors only (Dest "outdoor": nothing of it shut in a building).
+//   the boom     a moment after the last of them is gone (BoomDelay: a designed DesignMin..DesignMax, plus the sound's way down
+//                from where it vanished at SecondsPerKm, at most TravelCap): a low sine falling (felt), the shared brown noise
+//                low-passed down (the roll) and the first of the night's thunder recordings slowed (Raw/night/thunder0; without it the
+//                made parts alone). Unplaced, from the sky, on the ambience bus. Shut in it is a dull thump: the roll at IndoorRoll,
+//                low-passed to IndoorCut, the sine nearly whole (walls pass the lowest).
+// Lights that go up within JoinSeconds of each other share one boom. Nothing of this touches danger, attention or a taking: sound
+// only (the attention the flight from a person adds stays where it was, FS47FreeformDirector::OrbSawPlayer). One log line per
+// boom: "S47: orb ascent: ...". s47.orb.AscentSound 0: today's behaviour (no climb at a visit's end, no whoosh, no boom).
+class SIGNAL47_API FS47OrbAscent
+{
+public:
+	static bool On();
+	// ---- the climb (pure) ----
+	static constexpr double LeavePace = .6, LeaveSeconds = 2.2; // a visit's end: FleeRise at 0.6 of the pace, about 130 m in 2.2 s
+	static double Rise(double T, double Pace);                   // metres up after T seconds (FS47DuskOrb::FleeRise at Pace)
+	static double Shown(double T, double Secs);                  // 1 at the start of the climb, 0 at its end
+	// ---- the whoosh (pure) ----
+	static constexpr double WhooshNoise = .8, WhooshWind = 1.6;  // the band of noise and the wind recording, before the envelope
+	static constexpr double WhooshRef = 12., WhooshRoll = .6, WhooshMax = 1500.; // its panner: inverse, gentle, far
+	static constexpr double WhooshQ = .8, WhooshTail = .25;
+	static double Envelope(double U);                            // 0..1 over the climb (U 0..1)
+	static double BandHz(double U);                              // the band-pass, 300 Hz up to 2400 Hz
+	static double WindRate(double U);                            // the wind's playback rate, 0.7 up to 1.8
+	static double SourceRms(double U);                           // estimated RMS of both layers at U, at the panner's reference
+	static double Falloff(double Dist);                          // the panner's distance gain
+	// The loudest the whoosh reaches the ear (estimated RMS, before the pan law) for a light Ground metres off along the ground and
+	// Up over the ear when it starts: the envelope against the falloff as it climbs. Interior: 0 out .. 1 shut in (the outdoor bus).
+	static double HeardWhoosh(double Ground, double Up, double Secs, double Pace, double Interior = 0);
+	// ---- the boom (pure) ----
+	static constexpr double DesignMin = .8, DesignMax = 1.6, SecondsPerKm = 3., TravelCap = 2.5, JoinSeconds = 1.;
+	static constexpr double BoomSub = .25, BoomRumble = .25, BoomRoll = .3; // the falling sine, the brown roll, the thunder recording
+	static constexpr double IndoorRoll = .4, IndoorSub = .8, IndoorCut = 150., OutdoorCut = 420.;
+	static double Design(uint32 Seed);                           // the designed wait after the light is gone, DesignMin..DesignMax
+	static double Travel(double Dist);                           // the sound's way down, SecondsPerKm, at most TravelCap
+	static double BoomDelay(double Dist, uint32 Seed);           // seconds from the last light gone to the boom
+	static double BoomLevel(double Dist);                        // 1 within 300 m, less far off (an away sighting a kilometre off)
+	static double HeardRumble(double Dist, double Interior);     // the roll's estimated RMS at its peak (the part above 60 Hz)
+	static double HeardSub(double Dist, double Interior);        // the sine's RMS at its peak (27-58 Hz: felt more than heard)
+	static bool Joins(double LastVanish, bool bFired, double Vanish); // one more light into the boom that is coming
+	// What the game's own references reach the ear at (estimated RMS): the generator close to, the night's distant thunder.
+	static constexpr double GeneratorRms = .033, ThunderRms = .037;
+
+	// A light starts its climb: From where it hung (three-space, before any rise), Ear the listener, the climb's length and pace,
+	// Elapsed of it already gone (a player who came into the area mid-climb). False: switched off, no audio, or nothing left of it.
+	bool Begin(US47Audio* Audio, const FVector& From, const FVector& Ear, double Secs, double Pace, double Elapsed, uint32 Seed);
+	// The export (-S47ExportSounds) and tests: the listener's interior to use instead of S47IndoorAudio::Current().
+	double InteriorOverride = -1;
+	int32 Started() const { return Count; }
+	static bool SelfTest(TArray<FString>& Lines);
+
+	struct FGroup { int32 Lights = 0; double LastVanish = 0, Due = 0, Dist = 1e9, Whoosh = 0, Interior = -1; bool bFired = false; uint32 Seed = 0; };
+private:
+	TSharedPtr<FGroup> Group;
+	int32 Count = 0;
+};

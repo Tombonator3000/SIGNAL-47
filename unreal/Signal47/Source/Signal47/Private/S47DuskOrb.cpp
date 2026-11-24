@@ -296,6 +296,14 @@ double FS47DuskOrb::Presence(double Age,int32 Index,int32 Seed,double VisitLengt
  const double Comes=6.+26.*OrbRand(Seed,Index,0,31),Goes=VisitLength-8.-40.*OrbRand(Seed,Index,0,32);
  return Whole*FMath::Clamp((Age-Comes)/2.,0.,1.)*FMath::Clamp((Goes-Age)/2.,0.,1.);
 }
+double FS47DuskOrb::LeaveAge(double Age,int32 Index,int32 Seed,double VisitLength)
+{
+ // ORB-ASCENT-20261124: where Presence begins to fade each one out (the first with the visit, eight seconds before its end; the
+ // others two seconds before their own going), that one climbs instead (FS47OrbAscent::Rise, Shown).
+ if(!FMath::IsFinite(Age)||!FMath::IsFinite(VisitLength))return -1;
+ const double From=Index==0?VisitLength-8.:VisitLength-8.-40.*OrbRand(Seed,Index,0,32)-2.;
+ return Age>=From?Age-From:-1;
+}
 FS47DuskOrb::FFlight FS47DuskOrb::Flight(int32 Index,int32 Seed,double VisitLength)
 {
  FFlight F;F.ShortestHold=1e9;double Start=0;FVector Was=Position(FVector::ZeroVector,0,Index,Seed);
@@ -401,6 +409,9 @@ bool FS47DuskOrb::SelfTest(TArray<FString>& Lines)
  Check(Own>=42&&FVector::Dist(Position(Anchor,60,0,3),Position(Anchor,70,0,3))>.5&&!Position(Anchor,60,0,3).Equals(Position(Anchor,60,0,4),.05),TEXT("Each orb flies for itself, and no two visits fly alike"));
  bool Fades=true;for(int32 Seed=0;Seed<12;++Seed)for(int32 I=1;I<Count;++I)Fades&=Presence(0,I,Seed)==0&&Presence(150,I,Seed)==1&&Presence(Duration,I,Seed)==0&&Presence(5.5,I,Seed)==0;
  Check(Fades&&Presence(10,0,0)==1,TEXT("The others come later and go earlier than the first, each by a fade"));
+ // ORB-ASCENT-20261124: the climb at a visit's end begins where the fade did, while each is still fully there.
+ bool Leaves=true;for(int32 Seed=0;Seed<12;++Seed)for(int32 I=0;I<Count;++I){double At=-1;for(double T=0;T<Duration;T+=.05)if(LeaveAge(T,I,Seed)>=0){At=T;break;}Leaves&=At>30&&Presence(At-.05,I,Seed)>.99&&LeaveAge(At-.1,I,Seed)<0&&(I>0||FMath::IsNearlyEqual(At,Duration-8.,.06));}
+ Check(Leaves&&LeaveAge(10,0,0)<0&&LeaveAge(Duration-7,0,0)>.9,TEXT("At a visit's end each light begins its climb where it would have begun to fade, still fully lit"));
  Check(ScanLevel(0)==0&&!LightOffset(30,1,2).IsNearlyZero(),TEXT("The light hangs under its orb and dips as it looks"));
  Check(FleeRise(0)==0&&FleeRise(FleeSeconds)>100.,TEXT("A startled orb is far overhead within its flight time"));
  Check(Visibility(0)==0&&Visibility(10)==1&&Visibility(Duration)==0&&Visibility(130,130)==0&&Visibility(100,130)==1,TEXT("Orb fades in and out without an abrupt visible teleport, whatever the visit's length"));

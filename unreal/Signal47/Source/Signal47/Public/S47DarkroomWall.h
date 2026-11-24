@@ -7,6 +7,8 @@ class US47Main;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UTexture2D;
+class UTextRenderComponent;
+struct FS47AlbumShot;
 
 // PHOTO-WALL-20261124 (Tom 24 November: «lime bildene jeg tar opp på veggene i mørkerommet hvor jeg vil, ikke i faste rammer, kaotisk men
 // gøy»). Any developed print can be stuck up on the photo lab's walls wherever the player aims. From the wet bench's result ("PIN TO THE
@@ -54,28 +56,58 @@ public:
  // The tilt (degrees) for the Nth print stuck up: random-looking, never more than MaxTilt either way.
  static double TiltFor(int32 Seed);
  static S47J::FObj SavePins(const TArray<FPin>& Pins);
+ // PHOTO-WALL-FIX-20261124: what a pinned print shows. Why it has no pixels ("" when it has: developed, the original, a data URL
+ // of an image); the face then is the photograph, else the back of a print (plain paper) with the grade word, if any.
+ static FString PixelsWhy(const TArray<FS47AlbumShot>& Shots,const FString& Id);
+ static FString BackWord(const TArray<FS47AlbumShot>& Shots,const FString& Id);
+ // A pin comes off when its print is no longer in the album: thrown away. An empty album takes nothing down unless the print was
+ // seen in it this session (on Continue the album may not be restored yet when the wall first looks).
+ static bool Gone(const TArray<FS47AlbumShot>& Shots,const FString& Id,bool bSeen);
+ // The print's own light (the material's Emissive): a photograph readable on a dim wall, red under the safelight, as the room is.
+ static FLinearColor GlowFor(bool bPhoto,bool bSafelight);
+ // PHOTO-WALL-FIX2-20261124: never over a control the room is used by (the safelight switch): a print's centre stays ControlMargin
+ // clear of each control point (three-space, on the wall). Why: the plain line when not.
+ static constexpr double ControlMargin=.3;
+ static bool ClearOfControls(const FVector& P,const TArray<FVector>& Controls,FString& Why);
+ // The line under a print looked at closely on the wall: its place and time, and its grade word as the album writes it.
+ static FString LookLine(const FS47AlbumShot& S);
+ // The master's parameters set here (/Game/Web/Base/M_Web_Lit_Opaque, as its master_parameters were read on 22 November).
+ static constexpr const TCHAR* ParamMap=TEXT("Map");
+ static constexpr const TCHAR* ParamUseMap=TEXT("UseMap");
+ static constexpr const TCHAR* ParamEmissiveMap=TEXT("EmissiveMap");
+ static constexpr const TCHAR* ParamUseEmissiveMap=TEXT("UseEmissiveMap");
+ static constexpr const TCHAR* ParamEmissive=TEXT("Emissive");
+ static constexpr const TCHAR* ParamColor=TEXT("Color");
  static TArray<FPin> ReadPins(const S47J::FObj& Saved);
  static bool SelfTest(TArray<FString>& Lines);
 
 private:
- struct FSlot { TWeakObjectPtr<UStaticMeshComponent> Pic, Proxy; TWeakObjectPtr<UMaterialInstanceDynamic> Mat; FString Shown; };
+ struct FSlot { TWeakObjectPtr<UStaticMeshComponent> Pic, Proxy; TWeakObjectPtr<UMaterialInstanceDynamic> Mat; TWeakObjectPtr<UTextRenderComponent> Word; FString Shown, Url; bool bPhoto=false, bWord=false, bSafeLook=false; };
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
  TArray<FPin> Wall;
  TArray<FSlot> Slots;
  FSlot Ghost;
- TMap<FString,TWeakObjectPtr<UTexture2D>> Tex;
+ TSet<FString> Seen, ToldNoPixels;
  FString Held;
  int32 Serial=0;
- bool bActive=false,bKeys=false,bItem=false,bDirty=true,bWasShown=false,bToldWhere=false;
+ bool bActive=false,bKeys=false,bItem=false,bDirty=true,bWasShown=false,bToldWhere=false,bRestoreTold=true,bSafeNow=false;
  bool Click();
  bool InLab() const;
  bool Aim(FVector& OutAt,FVector& OutN,FString& Why) const;
  bool Place();
- void TakeDown();
+ void TakeDown(const FString& Id);
+ // PHOTO-WALL-FIX2-20261124: Use on a pinned print opens it large (the wet bench's print panel); TAKE IT DOWN is there, deliberate.
+ void Look(int32 I);
+ FString LookId;
+ bool bLooking=false;
+ uint64 LookFrame=0;
  int32 PinAimed() const;
  bool MakeSlot(FSlot& S,bool bProxy,const FString& Name);
- UTexture2D* TextureOf(const FString& ShotId);
+ UTexture2D* TextureOf(const FString& ShotId,FString& Why) const;
+ void Face(FSlot& S,const FString& Id);
+ void Light(FSlot& S) const;
+ bool SafeNow() const;
  void Put(FSlot& S,const FPin& P,int32 Layer,bool bShow,bool bCollide);
  void Refresh();
  bool Shown() const;

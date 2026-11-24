@@ -114,6 +114,7 @@ private:
 	double DrawerZ = 0;
 	bool bForceZoom = false;
 	FString ExamineLogged;
+	FString ExamineLogKey; double ExamineLogAt = 0; // LOOK-LOG-20261124: the thing last written to the log, and when (once a second a thing)
 	bool bClockShown = false;
 	TArray<class FS47RuleBook*> Mine;
 	// seenStep's was, and the entries it ends

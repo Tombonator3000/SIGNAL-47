@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47DaleLights.h"
 #include "S47Obj.h"
 #include "Widgets/SWidget.h"
 class US47Main;
@@ -229,6 +230,11 @@ public:
  // WALKIE-USE-20261108: Dale on the walkie when the player calls him on channel 1. What comes back ("DALE: ..."), or empty: he
  // does not answer. Angry and short, by the hour and by what the player is doing; a line of his that is due comes first.
  FString AnswerWalkie();
+ // DALE-ORBHINT-20261124: the low lights seen now (in view or close at the array, startled, or one away on the land): Dale's word on them
+ // if he is called soon after (S47DaleLights).
+ void LightsSeen(double Clock,bool bAway){S47DaleLights::Seen(Lights,Clock,bAway);}
+ // WALKIE-NOISE-20261124: a call of the player's carried to something out there this night: his warning the next time he is reached.
+ void WalkieCarried(int32 Night){NoiseNight=Night;bNoiseOwed=true;}
  // CB-WALKIE-20261108: a stranger's report as Dale passes it on over the walkie ("DALE: ..."). Empty when there is no Dale here.
  FString RelayLine(const FString& Tip) const;
  // The district's service band (the walkie's channel 2): wagon 23's open carrier, while its radio is on, in its part of the
@@ -495,6 +501,8 @@ private:
  double DaleLastClock=-1e9,DaleRetryClock=0;
  bool bDaleMissed=false;
  FDaleAsk Asked; // DALEHINT-20261117
+ S47DaleLights::FState Lights; // DALE-ORBHINT-20261124 (not saved, as his answers today; his first word about them is, in Seen)
+ int32 NoiseNight=0,NoiseLast=-1;bool bNoiseOwed=false; // WALKIE-NOISE-20261124 (not saved)
  void SayBark(const FString& Id);
  void MissedHail();
  void Mark(const FString& Id,const FString& Summary);

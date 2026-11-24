@@ -2,6 +2,7 @@
 #include "S47AlienAgenda.h"
 #include "S47Attention.h"
 #include "S47DuskOrb.h"
+#include "S47Predecessor.h"
 #include "S47EventPlaces.h"
 #include "S47FarmWorld.h"
 #include "S47Happenings.h"
@@ -749,6 +750,7 @@ bool FS47SkyVisitors::StartEyesAway(bool bDev)
  }
  Away=FAway{.bOn=true,.bDev=bDev,.bSeen=false,.Age=0,.Flee=-1,.Looking=0,.Wait=0,.X=At.X,.Z=At.Y,
   .Heading=double(FS47NightRhythm::Roll(Seed,Night,0x45594844u))*2.*UE_DOUBLE_PI,.Night=Night,.ShownNight=Away.ShownNight,.OwedNight=Away.OwedNight,.CheckedNight=Away.CheckedNight,.Place=Id};
+ bAwayAscending=false; // ORB-ASCENT-20261124
  if(!bDev){Away.ShownNight=Night;if(Away.OwedNight==Night)Away.OwedNight=0;M->RequestAutosave();}
  const FVector2D T=S47AlienAgenda::TrailAt(Trail);
  UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: place %s, distance to trail %.0f m (%s), phase %s, %.0f m from the player%s%s"),*Id,FVector2D::Distance(At,T),S47AlienAgenda::TrailName(Trail),
@@ -810,9 +812,19 @@ bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
  if(!bBuilt||!bSees||!M->Player||!M->Web||Points.IsEmpty()){HidePoints();if(AwaySound)AwaySound->Stop(.4);return true;}
  const FVector Q=S47AlienAgenda::EyesAwayAt(FVector2D(Away.X,Away.Z),Away.Heading,Away.Age);
  FVector W=S47OpenLand::FromRoad(Area,Q.X,Q.Y);
- W.Y=S47FarmWorld::FloorRoad(Q.X,Q.Y)+Q.Z+(Area==TEXT("station01")?S47Geo::STATION_DY():0.)+(Away.Flee>=0?FS47DuskOrb::FleeRise(Away.Flee):0.);
- const double Level=S47AlienAgenda::EyesAwayLevel(Away.Age)*(Away.Flee>=0?FMath::Clamp(1.-Away.Flee/FS47DuskOrb::FleeSeconds,0.,1.):1.);
+ // ORB-ASCENT-20261124 (s47.orb.AscentSound): at its end it goes straight up where it used to fade out (from where the fade began)
+ const bool bAscent=FS47OrbAscent::On();
+ const double Leave=bAscent&&Away.Flee<0&&Away.Age>=S47AlienAgenda::EyesAwaySeconds-4.?Away.Age-(S47AlienAgenda::EyesAwaySeconds-4.):-1;
+ W.Y=S47FarmWorld::FloorRoad(Q.X,Q.Y)+Q.Z+(Area==TEXT("station01")?S47Geo::STATION_DY():0.);
+ const FVector Base=W;
+ W.Y+=Away.Flee>=0?FS47DuskOrb::FleeRise(Away.Flee):Leave>=0?FS47OrbAscent::Rise(Leave,FS47OrbAscent::LeavePace):0.;
+ const double Level=Leave>=0?FS47OrbAscent::Shown(Leave,FS47OrbAscent::LeaveSeconds):S47AlienAgenda::EyesAwayLevel(Away.Age)*(Away.Flee>=0?FMath::Clamp(1.-Away.Flee/FS47DuskOrb::FleeSeconds,0.,1.):1.);
  const FS47Cam Cam=FS47Cam::Of(M->Player,30000);
+ if(bAscent&&(Away.Flee>=0||Leave>=0)&&!bAwayAscending)
+ {
+  bAwayAscending=true;
+  AwayAscent.Begin(M->Audio,Base,Cam.Pos,Away.Flee>=0?FS47DuskOrb::FleeSeconds:FS47OrbAscent::LeaveSeconds,Away.Flee>=0?1.:FS47OrbAscent::LeavePace,Away.Flee>=0?Away.Flee:Leave,uint32(Seed*13+Night*7));
+ }
  for(int32 I=1;I<Points.Num();++I)if(auto* B=Points[I].Get())B->SetVisibility(false);
  auto* B=Points[0].Get();
  const bool bClear=Level>0&&B&&!B->Elements.IsEmpty()&&M->Web->CloudSightClear(S47Three::ToUE(Cam.Pos),S47Three::ToUE(W));
@@ -829,6 +841,8 @@ bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
  const FVector P=Cam.Project(W);
  const bool bInView=bClear&&Level>=.5&&P.Z<1&&FMath::Abs(P.X)<.94&&FMath::Abs(P.Y)<.94&&ClearLine(Cam.Pos,W);
  Away.Looking=bInView?Away.Looking+FMath::Min(Step,.2):0;
+ // DALE-ORBHINT-20261124: seen, it is Dale's to have a word about if he is called soon after (each second it stays in view)
+ if(Away.Looking>=1.&&!Away.bDev&&Session->Predecessor)Session->Predecessor->LightsSeen(Clock,true);
  if(!Away.bSeen&&Away.Looking>=1.){Away.bSeen=true;UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: agenda eyes away: seen over %s at %.0f m"),*Away.Place,FVector::Dist(Cam.Pos,W));}
  // Too near, and it is gone straight up, as at SARO; they saw the player (the attention, S47AlienAgenda::EyesSeen).
  if(Away.Flee<0&&Level>.5&&FVector::Dist(M->Player->Pos,W)<FS47DuskOrb::FleeRange)

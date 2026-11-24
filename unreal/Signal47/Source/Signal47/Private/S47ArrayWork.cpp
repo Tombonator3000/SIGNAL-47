@@ -18,6 +18,7 @@ namespace S47ArrayWorkLocal
  TAutoConsoleVariable<int32> CvArwRepairSteps(TEXT("s47.loop.RepairSteps"),4,TEXT("QUICK-REPAIR-20261124: the presses of E at the box in a repair by hand (s47.loop.QuickRepair 1), each a step of the work (loosen, swap, tighten, reconnect); 1 to 12, 0 or 1 one press and the rest by itself."));
  TAutoConsoleVariable<int32> CvArwSoundDishes(TEXT("s47.array.SoundDishes"),6,TEXT("ARRAY-SOUND2-20261124: how many of the nearest turning dishes are heard where they stand (0 to 12; 6)."));
  TAutoConsoleVariable<float> CvArwSoundIndoor(TEXT("s47.array.SoundIndoorGain"),1.2f,TEXT("ARRAY-SOUND2-20261124: the turning dishes heard from inside a building, low-passed to 550 Hz, at this times their level outdoors at the same distance (1.2; 0 silent indoors)."));
+ TAutoConsoleVariable<float> CvArwSoundLevel(TEXT("s47.array.SoundLevel"),1.f,TEXT("ARRAY-SOUND4-20261124: the turning dishes, their whine and the brake's thunk as they settle, at this times their made level (1; 0 to 4)."));
  TAutoConsoleVariable<int32> CvArwSound(TEXT("s47.array.Sound"),1,TEXT("ARRAY-SOUND-20261124: 1 the array is heard: a low hum at each working pedestal, a dead one silent, a burnt relay stuttering, the turning dishes where they stand with their contactors, the hand tools at a box during a repair; 0 as before."));
  uint32 ArwMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
  double ArwRoll(uint32 Seed,int32 Day,int32 Serial,uint32 Salt){return double(ArwMix(Seed*2654435761u^uint32(Day)*40503u^uint32(Serial)*2246822519u^Salt)&0xffffff)/double(0x1000000);}
@@ -39,11 +40,14 @@ bool S47ArrayWork::Sound(){return CvArwSound.GetValueOnGameThread()!=0;}
 
 // ---- QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (see the header) ----
 double S47ArrayWork::QuickSeconds(const FString& Part,bool bTwist){return QuickHatchSeconds+(bTwist?QuickTwistSeconds:0.)+SwapSeconds(Part);}
-FString S47ArrayWork::QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have)
+FString S47ArrayWork::QuickFaultLine(const FString& Dish,EFault K,bool bSabotage,const FString& PartTitle,int32 Have,const FString& HaveWords,const FString& Source)
 {
  if(Dish.IsEmpty())return FString();
  const FString What=K==EFault::None?FString(TEXT("OFF REMOTE, its command relay failed")):StatusWord(K,bSabotage)+TEXT(", ")+Reading(K);
- const FString Part=Have>0?FString::Printf(TEXT("It takes a %s; one is in your pouch. Next: E at its cabinet at the foot of %s."),*PartTitle,*Dish)
+ // PARTS-AT-HAND-20261124: what is at hand and where, or the nearest real source
+ const FString Part=!HaveWords.IsEmpty()?(Have>0?FString::Printf(TEXT("It takes a %s; %s. Next: E at its cabinet at the foot of %s."),*PartTitle,*HaveWords,*Dish)
+   :FString::Printf(TEXT("It takes a %s and you have none. %s"),*PartTitle,*Source))
+  :Have>0?FString::Printf(TEXT("It takes a %s; one is in your pouch. Next: E at its cabinet at the foot of %s."),*PartTitle,*Dish)
   :FString::Printf(TEXT("It takes a %s and your pouch has none. Next: buy one at Caliche and unpack it at GARAGE RECEIVING."),*PartTitle);
  return FString::Printf(TEXT("%s / %s. %s"),*Dish,*What,*Part);
 }
@@ -103,6 +107,7 @@ double S47ArrayWork::PedestalHum(EFault K,double Dist,double T,uint32 Salt)
  }
 }
 int32 S47ArrayWork::SoundDishes(){return FMath::Clamp(CvArwSoundDishes.GetValueOnGameThread(),0,12);}
+double S47ArrayWork::SoundLevel(){const float G=CvArwSoundLevel.GetValueOnGameThread();return FMath::IsFinite(G)?FMath::Clamp(double(G),0.,4.):1.;}
 double S47ArrayWork::SoundIndoorGain(){const float G=CvArwSoundIndoor.GetValueOnGameThread();return FMath::IsFinite(G)?FMath::Clamp(double(G),0.,4.):1.2;}
 double S47ArrayWork::SlewWeight(int32 Rank,int32 Count)
 {
