@@ -60,6 +60,7 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
  TArray<bool> FiledBefore;
  for(int32 N=1;N<=FilesBefore;++N)FiledBefore.Add(Unknowns.Filed(N));
  if(!Unknowns.Tag(Key,Kind,Type,Night>0?Night:DayNumber,Hour,Where))return false;
+ if(M)M->MarkSaveMilestone(TEXT("case piece")); // REVIEW2-20261124: a piece in a file is not left to wait out s47.save.MinGap
  const int32 Number=Unknowns.FileOf(Key);
  const bool bNewFile=Number>FilesBefore;
  const S47Dossier::EStage Before=bNewFile?S47Dossier::EStage::NoFile:Stages[Number-1],After=Unknowns.StageOfFile(Number);

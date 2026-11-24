@@ -62,6 +62,9 @@ namespace S47RadioShows
  SIGNAL47_API FString Folder(const FString& Station);
  // The length of an Ogg Vorbis or PCM WAVE file from its headers (0: not one).
  SIGNAL47_API double FileSeconds(const FString& Path);
+ // REVIEW2-20261124, pure: a WAVE's length from its first bytes (Head) and the file's length; chunk sizes read unsigned and kept inside
+ // the file (0: not a WAVE, or no data chunk in Head)
+ SIGNAL47_API double WaveSeconds(const TArray<uint8>& Head,int64 FileLen);
  // One line said as the CB's murmur (the recorded clips one after another) into Dest from LineAt, Skip seconds already gone. False
  // when the build has no clips (the caller says it as static). Call under the context's lock, after S47CB::Clips has loaded them.
  SIGNAL47_API bool Murmur(const TSharedRef<FS47AudioContext>& Ctx,const TSharedPtr<FS47AudioNode>& Dest,double Secs,double LineAt,double Skip,double Level,TArray<TSharedPtr<FS47BufferSourceNode>>& Sources);

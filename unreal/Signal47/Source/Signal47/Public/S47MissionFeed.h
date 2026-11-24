@@ -190,7 +190,7 @@ private:
  void HideBody();
  void Voice(double Dt,bool bBodies);
  void Toast(const FString& Text,double Secs=6) const;
- void Thought(const FString& Text,double Secs=4.5) const;
+ void Thought(const FString& Text,double Secs=4.5,bool bOnce=false) const; // bOnce: US47UI::Thought's
  bool Record(const FString& Key,const FString& Text) const;
  void Note(const TCHAR* Id,const TCHAR* Kind,const FString& Where=FString());
  void Sound(const TCHAR* Id,const TCHAR* Old,const FVector& At,float Gain) const;

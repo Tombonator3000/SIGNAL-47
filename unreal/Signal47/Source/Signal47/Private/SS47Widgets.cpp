@@ -536,7 +536,7 @@ void SS47Hud::Objective(const FString& Text)
 	else { ObjectiveHead.Reset(); ObjectiveBody = Text.TrimStartAndEnd(); }
 }
 
-void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, int32 Pri)
+void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, int32 Pri, bool bOnce)
 {
 	// Captions already have their own radio/telephone delivery. Do not turn them
 	// into a second narrator or replace the last environmental description.
@@ -554,7 +554,7 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 		Valid = [] { US47Main* Mn = Main(); return !Mn || !Mn->IsFreeform() || FS47FieldRadio::CbAtHand(Mn); };
 	else if (Head.StartsWith(TEXT("WALKIE")))
 		Valid = [] { const US47Main* Mn = Main(); return !Mn || !Mn->FieldRadio.IsValid() || (Mn->FieldRadio->Owned() && !Mn->FieldRadio->LeftOut()); };
-	Queue.Push(Text, Secs, P, MoveTemp(Clock), MoveTemp(Valid));
+	Queue.Push(Text, Secs, P, MoveTemp(Clock), MoveTemp(Valid), bOnce);
 	if (Queue.Step(Now, 0.)) SyncToasts();
 }
 

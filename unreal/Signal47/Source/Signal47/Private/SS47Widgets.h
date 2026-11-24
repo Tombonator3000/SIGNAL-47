@@ -72,7 +72,7 @@ public:
 
 	// MSG-ONE-20261109: every line goes through one queue (FS47MessageQueue): one caption at a time at the foot, a plain line beside it
 	// small in the corner. Pri: an FS47MessageQueue::EPri, or -1 to tell it from the words (FS47MessageQueue::Classify).
-	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1);
+	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1, bool bOnce = false); // bOnce: FS47MessageQueue::Push's (REVIEW2-20261124)
 	void ClearToasts();
 	// UI-20261112 (Tom): the location card, typed out bottom left (S47LocationCards). False while one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3);

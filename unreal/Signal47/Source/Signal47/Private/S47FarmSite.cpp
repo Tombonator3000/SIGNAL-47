@@ -1117,7 +1117,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     if(PlanHighFor-Dt<=0&&M->UI)M->UI->Thought(FS47Arroyo::Say::HighThought(),4.f);
     if(PlanHighFor>=FS47Arroyo::HighGiveUpSeconds)
     {
-     bPlanHigh=true;if(M->UI)M->UI->Thought(FS47Arroyo::Say::HighGone(),5.f);
+     bPlanHigh=true;if(M->UI)M->UI->Thought(FS47Arroyo::Say::HighGone(),5.f,true);
      UE_LOG(LogTemp,Display,TEXT("S47: arroyo: the player is up high (%.1f m over it), it stood below %.0f s and went"),Feet.Y-BodyAt.Y,PlanHighFor);
      EndVisit(false);return;
     }

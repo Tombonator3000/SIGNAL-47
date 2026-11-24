@@ -1031,7 +1031,7 @@ void FS47Places::StepSlips(double Dt)
    const FString Target=B.Target;const int32 Day=B.Day;const double R=B.RingR;
    const int32 Says=WideSays(Def(Target)&&!AtSaro(Target)&&!bHasFound(Target)&&!HeardOf.Contains(Target),bWideSaid);
    if(Says==1){Hear(Target);if(M->UI)M->UI->Thought(WidePinThought(),5.f);} // R9A-20261117: the plotter's guess, a question mark on the map
-   else if(Says==2){bWideSaid=true;if(M->UI)M->UI->Thought(WideThought(),5.f);}
+   else if(Says==2){bWideSaid=true;if(M->UI)M->UI->Thought(WideThought(),5.f,true);}
    UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: a long search in a wide circle (r%.0f), %s"),Day,R,Says==1?TEXT("its place pencilled on the map"):Says==2?TEXT("thought once"):TEXT("nothing said"));
    M->RequestAutosave();
   }

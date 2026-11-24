@@ -70,6 +70,13 @@ namespace S47PropFixLocal
  const FBox PapersBox(FVector(-5.885, 1.555, -.775), FVector(-5.57, 1.572, -.42)), SheetBox(FVector(-.75, .355, -3.46), FVector(-.49, .781, -3.425));
  const TCHAR* const StackIds[] = { TEXT("control-detail-cabinet-retained-file"), TEXT("control-detail-cabinet-retained-pages"), TEXT("control-detail-cabinet-retained-notebook") };
  const TCHAR* const LivedPackage = TEXT("/Game/Lived/Control/SM_Lived_ControlDressing");
+ // REVIEW2-20261124: whether the lived-in dressing is in the build, asked once (Step and Wanted ran it every frame in SARO); a cooked
+ // build's packages do not come and go while it runs
+ bool LivedThere()
+ {
+  static const bool bThere = FPackageName::DoesPackageExist(LivedPackage);
+  return bThere;
+ }
  const TCHAR* const BasePath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
 
  // ---------- the rules ----------
@@ -325,7 +332,7 @@ namespace S47PropFixLocal
 
  void Step(FState& S, AS47Web* W, bool bWant)
  {
-  const bool bLived = FPackageName::DoesPackageExist(LivedPackage);   // without the lived-in dressing there is no pail to make room for
+  const bool bLived = LivedThere();   // without the lived-in dressing there is no pail to make room for
   const auto Turn = [](bool& bIs, bool bTo, TFunctionRef<bool(bool)> Do) { if (bIs != bTo && Do(bTo)) bIs = bTo; };
   S.Why.Reset();
   Turn(S.bPoster, bWant, [&](bool b) { return Poster(S, W, b); });
@@ -345,7 +352,7 @@ namespace S47PropFixLocal
  }
  bool Wanted(const FState& S, bool bWant)
  {
-  const bool bLived = FPackageName::DoesPackageExist(LivedPackage);
+  const bool bLived = LivedThere();
   return S.bPoster == bWant && S.bCarton == (bWant && bLived) && S.bPapers == S.bCarton && S.bStack == S.bCarton && S.bSheet == bWant && S.bNote == bWant;
  }
 }
@@ -435,7 +442,7 @@ int32 S47PropFix::Walk(US47Main* M, TArray<FString>& Lines)
   Add(Name, ThreeBox(C->Bounds.GetBox()), Object, C);
  }
  // what is baked into a batch and so has no box of its own, by its measures; and the tops things stand on
- if (FPackageName::DoesPackageExist(LivedPackage))
+ if (LivedThere())
  {
   Items.Add(Fixed(TEXT("lived: lunch pail on the cabinets"), PailBox));
   Items.Add(Fixed(TEXT("lived: tape shelf"), TapeShelfBox, true));

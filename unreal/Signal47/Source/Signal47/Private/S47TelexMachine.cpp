@@ -21,7 +21,7 @@ namespace S47TelexMachineLocal
 {
  TAutoConsoleVariable<int32> CvLook(TEXT("s47.look.TelexV2"),1,TEXT("TELEX-V2-20261124: 1 (default) the control room's telex is a 1980s office teleprinter on the old cabinet (sloped keyboard with keys, printer section with a smoked hood, tear bar, paper roll on a spindle, POWER and LINE lamps, a cable to the wall), its paper a sheet that curls back over the hood; 0 the boxes as before with the flat paper. The use, the walk box and where one stands are the same in both. At once."));
  TAutoConsoleVariable<int32> CvTest(TEXT("s47.look.TelexV2Test"),-1,TEXT("TELEX-V2-20261124, for a look: -1 (default) the session decides; 0..8 the paper on the telex is drawn as with that many printed papers waiting. The look only: nothing is queued, nothing can be torn off."));
- TAutoConsoleVariable<int32> CvLitter(TEXT("s47.look.TelexFloorSheet"),0,TEXT("TELEX-V2-20261124: 0 (default) the loose printout and its roll on the floor in front of the telex (the web scene's clutter) are taken out, so paper at the telex means a paper waits; 1 they lie there as before. Read when the session's room is first stepped."));
+ TAutoConsoleVariable<int32> CvLitter(TEXT("s47.look.TelexFloorSheet"),-1,TEXT("TELEX-V2-20261124: -1 (default, REVIEW2-20261124) as s47.look.TelexV2: with the new telex (1) the loose printout and its roll on the floor in front of it (the web scene's clutter) are taken out, so paper at the telex means a paper waits; with the old one (0) they lie there as before; 0 always taken out; 1 always there. Read when the session's room is first stepped."));
 
  // The old machine's meshes by their geometry in the export (Content/WebData/manifest.json, node 327's children): the cabinet, the
  // head, the keyboard slab, its key picture, the roll, the Story's sheet. By their order when the export is another.
@@ -217,7 +217,7 @@ namespace S47TelexMachineLocal
 
 bool S47TelexMachine::On(){return S47TelexMachineLocal::CvLook.GetValueOnAnyThread()!=0;}
 int32 S47TelexMachine::Forced(){return FMath::Clamp(S47TelexMachineLocal::CvTest.GetValueOnAnyThread(),-1,MostSheets);}
-bool S47TelexMachine::KeepLitter(){return S47TelexMachineLocal::CvLitter.GetValueOnAnyThread()!=0;}
+bool S47TelexMachine::KeepLitter(){const int32 V=S47TelexMachineLocal::CvLitter.GetValueOnAnyThread();return V<0?!On():V!=0;} // REVIEW2-20261124: 0 = old (TelexV2 0 keeps the floor sheet)
 
 // ---------- the paper ----------
 

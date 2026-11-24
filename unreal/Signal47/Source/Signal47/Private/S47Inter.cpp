@@ -121,6 +121,17 @@ US47Inter::EJudge US47Inter::Judge(bool bUsable, bool bInReach, bool bOffers, bo
 	return bInSight ? EJudge::Take : EJudge::Stop;
 }
 
+bool US47Inter::NearBoxEdge(const FVector& Local, const FVector& Half, double Margin)
+{
+	if (Half.X <= 0 || Half.Y <= 0 || Half.Z <= 0) return false;
+	// the face is the axis the point stands furthest out along (relative to the half size); the edge is the nearest of the other two
+	const FVector R(FMath::Abs(Local.X) / Half.X, FMath::Abs(Local.Y) / Half.Y, FMath::Abs(Local.Z) / Half.Z);
+	const int32 Face = R.X >= R.Y && R.X >= R.Z ? 0 : R.Y >= R.Z ? 1 : 2;
+	double Edge = 1e30;
+	for (int32 A = 0; A < 3; ++A) if (A != Face) Edge = FMath::Min(Edge, Half[A] - FMath::Abs(Local[A]));
+	return Edge <= Margin;
+}
+
 bool US47Inter::DoorLike(const FString& Id, bool bWebDoor)
 {
 	if (bWebDoor) return true;
@@ -336,6 +347,27 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 			// in reach and with something to offer: only if the eye sees it (no wall between)
 			const bool bInSight = !bOffers || H.bStartPenetrating || !Occluded(EyeUE, H.ImpactPoint, SightSlackCm, Hc);
 			const EJudge J = Judge(bUsable, bInReach, bOffers, bSolid, H.bStartPenetrating, bInSight);
+			// REVIEW2-20261124: a person's talk box met within NpcEdgeCm of its edge: what is behind it (the till, a door) answers first,
+			// when it is in reach, offers something and is seen; else the talk
+			if (J == EJudge::Take && Id.StartsWith(TEXT("npc:")) && Hc && !H.bStartPenetrating)
+			{
+				const FTransform& Tm = Hc->GetComponentTransform();
+				const FVector Local = Tm.InverseTransformPositionNoScale(H.ImpactPoint), Half = Tm.GetScale3D().GetAbs() * 50.; // (the engine's cube: 100 cm)
+				if (NearBoxEdge(Local, Half, NpcEdgeCm))
+				{
+					FCollisionQueryParams Behind(Q); Behind.AddIgnoredComponent(Hc);
+					TArray<FHitResult> Back;
+					Web->GetWorld()->LineTraceMultiByChannel(Back, EyeUE, EyeUE + Dir * 600.0, ECC_GameTraceChannel1, Behind);
+					for (const FHitResult& B : Back)
+					{
+						const FString BId = Web->UsableAt(B.GetComponent());
+						if (BId.IsEmpty() || IsLook(BId) || BId.StartsWith(TEXT("npc:"))) { if (S47InterLocal::SolidSight(B.GetComponent())) break; continue; }
+						const double BR = RangeOf(BId);
+						if (B.Distance / 100.0 <= (BR > 0 ? BR : MaxDist) && !LabelOf(BId).IsEmpty() && !Occluded(EyeUE, B.ImpactPoint, SightSlackCm, B.GetComponent())) return BId;
+						break;
+					}
+				}
+			}
 			if (J == EJudge::Take) return Id;
 			if (J == EJudge::Pass) { Q.AddIgnoredComponent(Hc); continue; }
 			bStop = true; break;
@@ -406,6 +438,10 @@ bool US47Inter::SelfTest(TArray<FString>& Lines)
 	// PT159-S4/S7: the use ray's rules as numbers, from the d159 playtest's cases (centimetres from the eye).
 	bool bOk = true;
 	auto Check = [&](bool bPass, const TCHAR* What) { bOk &= bPass; Lines.Add(FString(bPass ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("use prompt: ") + What); };
+	// REVIEW2-20261124: a talk box's edge (the till beside a standing person's shoulder) and its middle
+	Check(NearBoxEdge(FVector(20, 18, 40), FVector(20, 22, 50), NpcEdgeCm) && !NearBoxEdge(FVector(20, 0, 0), FVector(20, 22, 50), NpcEdgeCm) && NearBoxEdge(FVector(20, 0, 45), FVector(20, 22, 50), NpcEdgeCm)
+		&& !NearBoxEdge(FVector(0, 0, 0), FVector(0, 1, 1), NpcEdgeCm),
+		TEXT("a use ray on a person's talk box within 10 cm of its edge asks what is behind first; in its middle it is the talk"));
 	// The printer from the yard (22:01): eye 1.0 m from its box through the outer wall, the wall's outer face 48 cm away, shown and solid.
 	Check(SightBlockedBy(true, false, false, false, false, false, 48, 100, SightSlackCm),
 		TEXT("a shown, solid wall between the eye and a thing in reach hides its prompt (the printer through the control room's outer wall)"));

@@ -872,7 +872,7 @@ void FS47MissionFeed::StepVisit(double Dt)
   const double Ang=FMath::Abs(FMath::UnwindRadians(FMath::Atan2(-(BodyAt.X-Pl.X),-(BodyAt.Z-Pl.Z))-M->Player->Yaw));
   if(Ang<FMath::DegreesToRadians(24.)&&Body->Rendered())
   {
-   bLampTold=true;Thought(S47MFeed::Say::LampNo,5);Note(TEXT("lamp"),TEXT("field"),PlaceId());
+   bLampTold=true;Thought(S47MFeed::Say::LampNo,5,true);Note(TEXT("lamp"),TEXT("field"),PlaceId());
    if(Record(TEXT("feedstore-lamp"),S47MFeed::Say::LampRecord(Now)))Fs.TagEvidence(TEXT("feedstore-lamp"),S47Dossier::EKind::Low,S47Dossier::EType::Lamp,VisitNight);
   }
  }
@@ -1126,7 +1126,7 @@ TArray<FString> FS47MissionFeed::HeldPlaces(int32 Night) const
  return Out;
 }
 void FS47MissionFeed::Toast(const FString& Text,double Secs) const{if(M&&M->UI)M->UI->Toast(Text,float(Secs));}
-void FS47MissionFeed::Thought(const FString& Text,double Secs) const{if(M&&M->UI)M->UI->Thought(Text,float(Secs));}
+void FS47MissionFeed::Thought(const FString& Text,double Secs,bool bOnce) const{if(M&&M->UI)M->UI->Thought(Text,float(Secs),bOnce);}
 bool FS47MissionFeed::Record(const FString& Key,const FString& Text) const
 {
  if(!M||!M->Freeform||M->Freeform->HasFinding(Key))return false;

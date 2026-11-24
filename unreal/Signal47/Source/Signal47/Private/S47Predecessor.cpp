@@ -1434,8 +1434,8 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
  }
  else
  {
-  // (NPC-TALK-C-20261124: the old panel's talk goes into the notebook's TALKS too)
-  S47NpcPanel::FPanel Log;Log.Title=P->Title;Log.Lines=Model;S47NpcPanel::LogPanel(Log);
+  // (NPC-TALK-C-20261124 put the old panel's talk into the notebook's TALKS too; REVIEW2-20261124: s47.ui.NpcPanelV2 0 is the old game,
+  // which kept no TALKS)
   M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
  }
  if(bDaleLine)SpeakPhone(DaleSays);

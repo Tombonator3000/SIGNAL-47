@@ -395,6 +395,14 @@ void S47Keys::FUseGate::Took(const FString& Target, double Now)
 	if (Last.Num() > 64) for (auto It = Last.CreateIterator(); It; ++It) if (Now - It.Value() > 10 || Now < It.Value()) It.RemoveCurrent(); // (old targets go)
 	Last.Add(Target, Now);
 }
+FString S47Keys::KeyGateId(FName Action, bool bRawClick, int32 Handler, const FString& Focus)
+{
+	const FString On = Focus.IsEmpty() ? FString(TEXT("-")) : Focus;
+	if (Action.IsNone()) return bRawClick ? FString::Printf(TEXT("key:click%d:%s"), Handler, *On) : FString();
+	if (Action == TEXT("use")) return TEXT("key:use:") + On;
+	if (Action == TEXT("radio") || Action == TEXT("ignition") || Action == TEXT("worklights")) return TEXT("key:") + Action.ToString();
+	return FString(); // the torch and the rest
+}
 bool S47Keys::FUseGate::Pass(const FString& Target, double Now, double Window, double* Gap)
 {
 	if (Recent(Target, Now, Window, Gap)) return false;
@@ -416,6 +424,13 @@ bool S47Keys::SelfTest(TArray<FString>& Out)
 		FUseGate Z; Z.Pass(TEXT("x"), 1.0, 0); const bool bOff = Z.Pass(TEXT("x"), 1.0, 0);
 		Check(bFirst && !bSecond && FMath::IsNearlyEqual(Gap, .05, 1e-6) && bLater && bOther && bOtherToo && bHeld && bOff && UseDebounce() >= 0 && UseDebounce() <= 2,
 			TEXT("USE-ONCE: one press is one use: a second use of the same target 50 ms later is swallowed, 400 ms later goes ahead, another target goes ahead at once (s47.input.UseDebounce)"));
+		// REVIEW2-20261124: per target and per action: a pin click, the shutter and E do not swallow one another; the torch is free
+		FUseGate K;
+		const FString Pin = KeyGateId(NAME_None, true, 3, TEXT("darkroom-wall")), Shutter = KeyGateId(NAME_None, true, 5, TEXT("darkroom-wall")), E = KeyGateId(TEXT("use"), false, 0, TEXT("darkroom-wall"));
+		const bool bApart = K.Pass(Pin, 10.0, .25) && K.Pass(Shutter, 10.05, .25) && K.Pass(E, 10.1, .25) && !K.Pass(Pin, 10.15, .25)
+			&& K.Pass(KeyGateId(TEXT("use"), false, 0, TEXT("till")), 10.12, .25) && Pin != Shutter && Pin != E;
+		Check(bApart && KeyGateId(TEXT("light"), false, 1, FString()).IsEmpty() && KeyGateId(NAME_None, false, 2, TEXT("x")).IsEmpty() && KeyGateId(TEXT("radio"), false, 4, TEXT("x")) == TEXT("key:radio"),
+			TEXT("USE-ONCE: the gate is per target and per action: a click, another click handler and E within 250 ms all go ahead, the same click again does not; the torch is not gated"));
 	}
 	const TSharedPtr<FJsonObject> Before = Save();
 	ResetAll();

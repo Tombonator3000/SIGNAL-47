@@ -40,6 +40,8 @@ namespace S47NpcPanel
 	// (FS47Townsfolk's save). An entry: its head (date and time, place, speaker) and the lines said, each choice as "> label".
 	constexpr int32 LogMax = 100;
 	SIGNAL47_API TArray<FString>& TalkLog();
+	// REVIEW2-20261124: a load or a new game: the next talk is a new entry, never merged into the loaded log's newest
+	SIGNAL47_API void ResetLogMerge();
 	// The date and clock for an entry's head (FS47Townsfolk sets it for the running game; unset: none).
 	SIGNAL47_API TFunction<FString()>& StampFn();
 	// Pure: an entry into Log (bMerge: onto the newest, a talk going on), kept to LogMax.
