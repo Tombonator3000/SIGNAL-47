@@ -88,6 +88,7 @@ void FS47InvasionStage::Begin(const FVector& ArenaThree)
 {
  Stop();
  Arena = ArenaThree;
+ RainCover = S47RainCover::FState();
  bBegun = true; Age = 0; NextBolt = 4; CraftK = 0; Spin = 0; WaveNow = 0; CueNow.Empty(); WeatherNow = S47DevWaves::EWeather::Num;
  Build();
  UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: begun at %.1f %.1f (craft %s, the craft's system %s, rain %s)"), Arena.X, Arena.Z,
@@ -280,9 +281,9 @@ void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
   if (bStorm && !C->IsActive()) C->Activate(true);
   if (C->IsActive())
   {
-   C->SetWorldLocation(S47Three::ToUE(FeetThree));
+   // RAIN-INDOOR-20261124: in the sky-open columns round the player only, faded out in SARO's rooms (S47RainCover)
    const S47Weather::FLive& L = S47Weather::Live();
-   S47FxPass::Apply(C, S47FxPass::RainFrame(R, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(Flash, .1)));
+   S47RainCover::Drive(RainCover, M, C, FeetThree, Dt, R.Cpu, R.Gpu, R.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(Flash, .1));
    if (!bStorm && R.Cpu == 0 && R.Gpu == 0) C->DeactivateImmediate();
   }
  }

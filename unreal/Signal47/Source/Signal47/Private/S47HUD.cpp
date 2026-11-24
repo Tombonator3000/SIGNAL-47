@@ -272,6 +272,7 @@
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
+#include "S47RainCover.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
 #include "S47TownCars.h"
@@ -534,6 +535,7 @@ void AS47HUD::Start()
 		bOk &= FS47Places::SelfTest(Lines);
 		bOk &= S47StrikeField::SelfTest(Lines); // STRIKE-FIELD-20261116: Tafoya Flat's storms, thunder and danger (pure)
 		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
+		bOk &= S47RainCover::SelfTest(Lines); // RAIN-INDOOR-20261124: the rain fades out indoors and falls only under open sky (pure)
 		bOk &= S47PlaylogFix::SelfTest(Lines); // (PLAYLOG-20261124: the truck's stop hint once a stop, the first day's slip said as tomorrow's)
 		bOk &= S47LandPlaceFixes::SelfTest(Lines); // (LAND-PLACES-FIXES-20261114: the shack's lamp in its window, lights and marks outside, the cairn's tag and ring, the walk boxes)
 		bOk &= FS47Balloon::SelfTest(Lines); // (D48-20261110: the balloon find, its beacon and its instrument box)
