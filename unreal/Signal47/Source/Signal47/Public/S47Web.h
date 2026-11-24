@@ -33,7 +33,7 @@ class FS47MotelV2;
 class FS47RouteNature;
 struct FS47HighwayRanch;
 struct FS47FreeformTerrainState;
-class FS47RadioWoman;
+// (METAHUMAN-OUT-20261124: FS47RadioWoman, the radio woman's MetaHuman bake prototype, is gone)
 
 // A walkable rectangle or a collider, in the web version's terms (metres, x and z).
 struct FS47Rect { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0; FString Id; bool bEnabled = true; double MinY = -1e9, MaxY = 1e9; }; // MinY, MaxY (SCHOOL-V2, 12 November): the heights of the walker's feet a collider holds at (a rail on the floor above, not on the flight under it); every height by default
@@ -128,7 +128,6 @@ public:
 	// D37-SARO-EMPTY-20261109: SARO's staff corner is empty (no parked staff cars), false with a SKIP line when it was not built.
 	bool AuditStaffFleet(TArray<FString>& Lines) const;
 	bool AuditDoorReach(TArray<FString>& Lines) const; // PLAY2-DOORLEAF-20261124: each SARO door usable from 1.5 m in front of its leaf, both sides
-	void RadioWomanAfterTownStep();
 	TArray<FString> PathsUnder(const FString& Prefix) const;
 	// what FS47Obj and FS47Mat use
 	TArray<class UMaterialInstanceDynamic*> NodeMids(int32 Node);
@@ -393,7 +392,6 @@ private:
 	TSharedPtr<FS47CalicheHomes> CalicheHomes;
 	TSharedPtr<FS47MotelV2> MotelV2;
 	TSharedPtr<FS47RouteNature> RouteNature;
-	TSharedPtr<FS47RadioWoman> RadioWoman;
 	void BeginProductionViews();
 	void UpdateHighwayLandscape();
 	TSharedPtr<FS47HighwayRanch> HighwayRanch;

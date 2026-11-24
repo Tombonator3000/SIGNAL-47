@@ -62,6 +62,14 @@ public:
 	void FillThermos() { Thermos = ThermosHolds; }
 	/** The Mesa's price paid from loose change (cents), breaking a dollar when short: the dollars to take off the budget now (0 or 1). */
 	static int32 DinerDollarsOf(int32 ChangeCents, int32& OutChangeAfter);
+	/** TIP-TRUE-20261124: a tip of Want cents left at the Mesa, the coffee's way: from the change, a dollar broken (OutDollars 1) when it is
+	 *  short and the budget has one, else what change there is (never below nothing). Returns the cents left. */
+	static int32 TipOf(int32 Want, int32 ChangeCents, int32 BudgetDollars, int32& OutDollars, int32& OutChangeAfter);
+	/** The change in hand (cents) and the tip as it would be now (0 when the counter's rules do not charge: no tip is taken then). */
+	int32 ChangeCents() const { return Change; }
+	int32 TipNow(int32 Want) const;
+	/** Leaves it: the budget's dollar spent if broken, the change down; the cents left. */
+	int32 LeaveTip(int32 Want);
 	/** What a wait of this long here will be as sleep, in words and no numbers (FS47FreeformSession::WaitConsequences).
 	 *  PT160: InBed names the bed in the line ("On the field cot in the east wing test lab"); empty, the bed of Where. */
 	FString BedLine(double Seconds, EBed Where, const FString& InBed = FString()) const;

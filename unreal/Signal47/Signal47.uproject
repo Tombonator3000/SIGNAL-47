@@ -14,11 +14,11 @@
 		{ "Name": "ModelContextProtocol", "Enabled": true },
 		{ "Name": "AllToolsets", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
-		{ "Name": "RigLogic", "Enabled": true },
-		{ "Name": "HairStrands", "Enabled": true },
+		{ "Name": "RigLogic", "Enabled": false },
+		{ "Name": "HairStrands", "Enabled": false },
 		{ "Name": "Niagara", "Enabled": true },
 		{ "Name": "ControlRig", "Enabled": true },
-		{ "Name": "MetaHumanSDK", "Enabled": true }
+		{ "Name": "MetaHumanSDK", "Enabled": false }
 	],
 	"TargetPlatforms": [ "Linux" ]
 }

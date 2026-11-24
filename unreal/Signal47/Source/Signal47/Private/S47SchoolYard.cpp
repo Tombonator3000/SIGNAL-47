@@ -168,12 +168,12 @@ void FS47SchoolYard::Load(const S47J::FObj& O)
 FString FS47SchoolYard::PlaceWords(const FString& PlaceId)
 {
  if(PlaceId==TEXT("cemetery"))return TEXT("the cemetery behind the church");
- if(PlaceId==TEXT("h08"))return TEXT("the trailer past the cook's house");
+ if(PlaceId==TEXT("h08"))return TEXT("the trailer past the last house");
  return TEXT("the school yard");
 }
 FString FS47SchoolYard::CallerLine(const FString& PlaceId)
 {
- const FString Where=PlaceId==TEXT("cemetery")?TEXT("the fence round the cemetery behind the church"):PlaceId==TEXT("h08")?TEXT("the trailer past the cook's house"):TEXT("the school fence");
+ const FString Where=PlaceId==TEXT("cemetery")?TEXT("the fence round the cemetery behind the church"):PlaceId==TEXT("h08")?TEXT("the trailer past the last house"):TEXT("the school fence");
  return FString::Printf(TEXT("Earl, the kids on our street say they saw small faces at %s after supper. Small, and pale, with eyes too big. Three or four of them, just standing there looking in. The kids weren't scared, that's what bothers me. They were curious."),*Where);
 }
 FString FS47SchoolYard::PrintsRecord(const FString& PlaceId,bool bAfter)

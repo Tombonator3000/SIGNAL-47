@@ -8,6 +8,7 @@
 #include "S47Drawings.h"
 #include "S47Inter.h"
 #include "S47Main.h"
+#include "S47NpcTalk.h"
 #include "S47TownLayer.h"
 #include "S47UI.h"
 #include "S47Web.h"
@@ -92,6 +93,9 @@ namespace
 		};
 		auto Say = [M](const TCHAR* Text, float Secs) { const FString T = Text; return [M, T, Secs] { Toast(M, T, Secs); }; };
 		Add(TEXT("waitress"), TEXT("The waitress"), Say(TEXT("She is wiping the same stretch of counter."), 2.8f), 2.8);
+		// NPC-TALK-20261124 (s47.npc.TalkOnBody): the hatch answers only while somebody is behind it (the waitress on her shift, the cook
+		// pouring); before, "The waitress" stood on the hatch at any hour, with her away and the cook's body walking elsewhere
+		if (FS47Interactable* Hatch = Inter->Get(TEXT("diner:waitress"))) Hatch->Label = [M] { return InDiner(M) ? S47NpcTalk::HatchLabel(M, TEXT("The waitress")) : FString(); };
 		Add(TEXT("driver"), TEXT("A driver at the counter"), Say(TEXT("He is eating eggs and not looking up."), 2.8f), 2.6);
 		Add(TEXT("coffee"), TEXT("The coffee pot"), Say(TEXT("Fresh, or near enough."), 2.4f));
 		Add(TEXT("counter"), TEXT("The radio behind the counter"), [M] { Radio(M); });

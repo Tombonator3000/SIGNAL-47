@@ -9,6 +9,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47NpcPanel.h"
 #include "S47NightLine.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
@@ -157,7 +158,8 @@ namespace S47TownDayLocal
    : Who == TEXT("regular") ? TEXT("H08") : FString();
  }
  // FS47Townsfolk's name for one of the day's people, where it has them ("waitress" is the one at the counter): who can be gone.
- FString FolkOf(const FString& Who) { return Who == TEXT("mesa_waitress") ? FString(TEXT("waitress")) : Who; }
+ // (WAITRESS-ONE-20261124: the day key "cook" is the waitress in blue too, Tom: gone, she is gone from both shifts)
+ FString FolkOf(const FString& Who) { return Who == TEXT("mesa_waitress") || Who == TEXT("cook") ? FString(TEXT("waitress")) : Who; }
  // FS47TripoNpcs' body for the cook is its spare "waitress" figure; the day calls her "cook" (critics, round 8: under "waitress" she
  // went, and her lamp went out, whenever the waitress at the counter (FS47Townsfolk's "waitress") was gone).
  FString DayKey(const FString& Role) { return Role == TEXT("waitress") ? FString(TEXT("cook")) : Role; }
@@ -340,6 +342,8 @@ namespace S47TownDayLocal
   bool bPlaced = false, bHidden = true, bSeated = false;
   FVector Anchor = FVector::ZeroVector; double AnchorYaw = 0; bool bAnchor = false;
   double HomeSince = -1; // CALICHE-HOMELIFE: the game clock it came in at home awake (-1: not in); its lamp goes on LampDelay later
+  // NPC-TALK-20261124: held for a talk (S47TownDay::HoldForTalk): where the player is, and real seconds held
+  bool bTalk = false; FVector2D TalkAt = FVector2D::ZeroVector; double TalkFor = 0;
  };
  TWeakObjectPtr<US47Main> Main;
  bool bActive = false;
@@ -488,8 +492,18 @@ namespace S47TownDayLocal
  {
   if (!M || !M->UI) return;
   TArray<S47Kit::FW> Rows;
-  Rows.Add(S47Kit::Paper(TEXT("MESA DINER, THE SECOND BOOTH. He doesn't get up. He nods at the seat across from him and goes on with the special.")));
   const FString Said = M->Freeform && M->Freeform->Townsfolk ? M->Freeform->Townsfolk->Gossip(TEXT("deputy")) : FString();
+  // NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same words in the lower-third band
+  if (S47NpcPanel::On())
+  {
+   TArray<FString> Texts = { TEXT("MESA DINER, THE SECOND BOOTH. He doesn't get up. He nods at the seat across from him and goes on with the special.") };
+   if (!Said.IsEmpty()) Texts.Add(Said);
+   Texts.Add(TEXT("THE DEPUTY: I'm on my lunch. Anything for a file, bring it by the office this afternoon."));
+   const TWeakObjectPtr<US47Main> Wk(M);
+   S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER / THE DEPUTY"), Texts, { { FString(TEXT("Let him eat")), [Wk] { if (US47Main* Run = Wk.Get()) if (Run->UI) Run->UI->Close(); }, true } });
+   return;
+  }
+  Rows.Add(S47Kit::Paper(TEXT("MESA DINER, THE SECOND BOOTH. He doesn't get up. He nods at the seat across from him and goes on with the special.")));
   if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said));
   Rows.Add(S47Kit::Text(TEXT("THE DEPUTY: I'm on my lunch. Anything for a file, bring it by the office this afternoon.")));
   const TWeakObjectPtr<US47Main> Weak(M);
@@ -563,8 +577,11 @@ const TArray<S47TownDay::FHabit>& S47TownDay::Routine()
   { TEXT("mesa_waitress"), 13, 18, TEXT("home"), TEXT("Her lamp is lit in the afternoon, and her shoes are on the step.") },
   { TEXT("mesa_waitress"), 19, 23, TEXT("diner"), TEXT("She wipes the same stretch of counter whenever nobody is talking to her.") },
   { TEXT("mesa_waitress"), 0, 5, TEXT("diner"), TEXT("She tops up the coffee before you ask, and watches the road.") },
-  { TEXT("cook"), 6, 14, TEXT("diner"), TEXT("The kitchen light is on at six and the smell of grease is out the door by half past.") },
-  { TEXT("cook"), 15, 15.3, TEXT("diner"), TEXT("The cook smokes behind the diner at three, a hand on the wall, for about as long as one cigarette takes.") },
+  // (WAITRESS-BLUE-20261124: the day key "cook" is the waitress in blue, Tom; the cook in the kitchen is never seen)
+  { TEXT("cook"), 6, 14, TEXT("diner"), TEXT("The diner's lights are on at six, and by half past the waitress has the first pot going.") },
+  { TEXT("cook"), 15, 15.3, TEXT("diner"), TEXT("The waitress smokes behind the diner at three, a hand on the wall, for about as long as one cigarette takes.") },
+  // SISTERS-20261124: Darlene's meal in the second booth (13:12 to 14:00, the middle always inside it)
+  { TEXT("cook"), 13.35, 13.6, TEXT("diner"), TEXT("At half past one she eats in the second booth with her shoes off under the table, the radio on the counter turned up.") },
  };
  // NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): the same table, Earl's rows as his Night Line from eight has them (the few minutes
  // before eight he is on his way: no row).
@@ -666,6 +683,21 @@ namespace S47TownDayLocal
    }
   }
   const bool bMorning = Hour < 12, bDay = !bMorning && Hour < 18; // (a Sunday, a Saturday afternoon: at home by day)
+  // NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same words in the lower-third band
+  if (S47NpcPanel::On())
+  {
+   TArray<FString> Texts = { bMorning ? TEXT("THE DEPUTY'S HOUSE. A radio goes off inside. He opens the door on the chain, shaved and in his uniform shirt, a coffee cup in his hand.")
+    : bDay ? TEXT("THE DEPUTY'S HOUSE. A ball game goes quiet inside. He opens the door on the chain in his shirtsleeves, reading glasses pushed up on his head.")
+    : TEXT("THE DEPUTY'S HOUSE. The television inside goes quiet. The porch light comes on, and he opens the door on the chain in his shirtsleeves, a napkin still in one hand.") };
+   const FString Word = M->Freeform && M->Freeform->Townsfolk ? M->Freeform->Townsfolk->Gossip(TEXT("deputy")) : FString();
+   if (!Word.IsEmpty()) Texts.Add(Word);
+   Texts.Add(bMorning ? TEXT("THE DEPUTY: Office opens at eight. Bring it by then if it's for a file.") : bDay ? TEXT("THE DEPUTY: That's what I know today. Anything for a file, bring it by the office on a weekday.")
+    : TEXT("THE DEPUTY: That's what I know tonight. Anything for a file, the office opens at eight."));
+   const TWeakObjectPtr<US47Main> Wk(M);
+   S47NpcPanel::OpenTexts(M->UI, TEXT("CALICHE / THE DEPUTY'S DOOR"), Texts, { { FString(TEXT("Let him get back to it")), [Wk] { if (US47Main* Run = Wk.Get()) if (Run->UI) Run->UI->Close(); }, true } });
+   UE_LOG(LogS47TownDay, Display, TEXT("S47: town day: the deputy answers his own door at %.2f%s"), Hour, Word.IsEmpty() ? TEXT("") : TEXT(", with the day's word"));
+   return;
+  }
   TArray<S47Kit::FW> Rows;
   Rows.Add(S47Kit::Paper(bMorning ? TEXT("THE DEPUTY'S HOUSE. A radio goes off inside. He opens the door on the chain, shaved and in his uniform shirt, a coffee cup in his hand.")
    : bDay ? TEXT("THE DEPUTY'S HOUSE. A ball game goes quiet inside. He opens the door on the chain in his shirtsleeves, reading glasses pushed up on his head.")
@@ -700,15 +732,24 @@ bool S47TownDay::Present(const FString& Who, bool& bOut)
  bOut = *B;
  return true;
 }
+bool S47TownDay::NightSister()
+{
+ using namespace S47TownDayLocal;
+ const bool* B = bActive ? BodyShown.Find(TEXT("mesa_waitress")) : nullptr;
+ return B && *B;
+}
 FString S47TownDay::Counter()
 {
  using namespace S47TownDayLocal;
  bool bWaitress = true;
  if (!bActive || !Present(TEXT("mesa_waitress"), bWaitress)) return TEXT("waitress");
  if (bWaitress) return TEXT("waitress");
- const FWalker* Cook = Walkers.Find(TEXT("cook"));
- // The cook at the range or the hatch pours through it; out the back on her break, or not in yet, nobody does.
- return Cook && CookPours(Cook->Target, Cook->Arrived, !Cook->Path.IsEmpty(), FS47Townsfolk::AwayNow(TEXT("cook"))) ? TEXT("cook") : TEXT("");
+ // WAITRESS-BLUE-20261124 (Tom: "the lady in blue is the waitress; we have no cook NPC figure"): the day key "cook" is her body (the
+ // Tripo figure in blue). Behind the counter (at the range or the hatch, got there, not away) the counter is hers; elsewhere, in the
+ // kitchen's hours, the cook (never seen) pours through the hatch; outside them nobody does.
+ const FWalker* Day = Walkers.Find(TEXT("cook"));
+ if (Day && CookPours(Day->Target, Day->Arrived, !Day->Path.IsEmpty(), FS47Townsfolk::AwayNow(TEXT("waitress")))) return TEXT("waitress");
+ return KitchenOpen(Hour) ? TEXT("cook") : TEXT("");
 }
 void S47TownDay::Reseat() { S47TownDayLocal::MakeGraph(S47TownDayLocal::Graph()); }
 const TArray<S47TownDay::FSpot>& S47TownDay::Spots() { return S47TownDayLocal::Graph().Spots; }
@@ -855,6 +896,17 @@ TArray<S47TownDay::FRow> S47TownDay::Plan(int32 Seed, int32 Day, int32 WeekDay, 
   const auto Kitchen = [&](double From, double To)
   { Fill(Rows, From, To, R, { { TEXT("diner.range"), 3.f, .2f, .6f }, { TEXT("diner.kitchen"), 2.f, .1f, .35f } }); };
   Kitchen(Arrive, B0); Add(Rows, B0, B0 + .5, TEXT("diner.back")); Kitchen(B0 + .5, Leave);
+  // SISTERS-20261124 (Tom: "Let the lady in blue have breaks"): Darlene's smoke out back mid-morning (the afternoon one is B0's), and
+  // her meal in the second booth after the deputy's lunch: out the kitchen's back, round by the back door and in at the front, and
+  // back the same way (the kitchen has no door to the room on the day's paths). Their own stream: R's draws above are as they were.
+  {
+   const uint32 K = Key(Seed, Day, Who);
+   const double Smoke = 9.85 + .35 * Unit(K, 0x534d4f4bu), Meal = 13.2 + .2 * Unit(K, 0x4d45414cu);
+   Overlay(Rows, Smoke, Smoke + .25, TEXT("diner.back"));
+   Overlay(Rows, Meal - .1, Meal - .09, TEXT("diner.back")); Overlay(Rows, Meal - .09, Meal - .08, TEXT("diner.backdoor"));
+   Overlay(Rows, Meal - .08, Meal + .45, TEXT("diner.booth"));
+   Overlay(Rows, Meal + .45, Meal + .5, TEXT("diner.backdoor")); Overlay(Rows, Meal + .5, Meal + .51, TEXT("diner.back"));
+  }
   // (WalkHome: into the back as ever, out of the diner's back door, and home along the street: S47TownDayLocal::WalkHomeWay)
   if (L.bWalkHome) { Add(Rows, Leave, Leave + .04, TEXT("diner.back")); Add(Rows, Leave + .04, Leave + .05, TEXT("diner.backdoor")); Add(Rows, Leave + .05, Sleep, TEXT("home.cookdoor")); }
   else Add(Rows, Leave, Sleep, TEXT("home.cook"));
@@ -1001,6 +1053,15 @@ void S47TownDay::Step(US47Main* M, double Dt)
  for (const FString& Who : People())
  {
   FWalker& W = Walkers.FindOrAdd(Who);
+  // NPC-TALK-20261124: held for a talk: it stands where it is and turns to the player (not seated, not out of sight), its day waits
+  if (W.bTalk && (W.TalkFor += Dt) > HoldTalkMax) W.bTalk = false;
+  if (W.bTalk && !bJump)
+  {
+   const FVector2D D = W.TalkAt - W.At;
+   if (!W.bHidden && W.Sit < .05 && D.SizeSquared() > .04) W.Yaw += FMath::Clamp(FMath::FindDeltaAngleRadians(W.Yaw, FMath::Atan2(D.X, D.Y)), -3. * Dt, 3. * Dt);
+   W.Age += Dt;
+   continue;
+  }
   const FString Want = SpotIn(Plans.FindRef(Who), Hour);
   const FSpot* To = SpotOf(Want);
   if (!To) continue;
@@ -1048,7 +1109,10 @@ void S47TownDay::Step(US47Main* M, double Dt)
   for (const FBody& B : Bodies)
   {
    const FString Who = B.Who;
-   const bool bWant = BodyAt(Who, SpotIn(Plans.FindRef(Who), Hour)) && !FS47Townsfolk::AwayNow(FolkOf(Who));
+   bool bWant = BodyAt(Who, SpotIn(Plans.FindRef(Who), Hour)) && !FS47Townsfolk::AwayNow(FolkOf(Who));
+   // SISTERS-20261124: Marlene (the night shift, the same figure as Darlene) comes on only once Darlene is out of sight (home, out back):
+   // never both, and the hand-over is never seen (held while the hatch could be seen, HeldShow)
+   if (Who == TEXT("mesa_waitress")) { const FWalker* Day = Walkers.Find(TEXT("cook")); bWant = NightSisterShows(bWant, Day && Day->bPlaced && !Day->bHidden && !FS47Townsfolk::AwayNow(TEXT("waitress"))); }
    bool* Was = BodyShown.Find(Who);
    if (!Was || bJump) BodyShown.Add(Who, bWant);
    else
@@ -1105,7 +1169,7 @@ bool S47TownDay::Pose(const FString& InRole, const FVector& DefaultFeet, double 
  US47Main* M = Main.Get();
  const FSpot* To = SpotOf(W.Target);
  const bool bThere = W.Path.IsEmpty() && To;
- bOutShow = !W.bHidden && !FS47Townsfolk::AwayNow(Role);
+ bOutShow = !W.bHidden && !FS47Townsfolk::AwayNow(FolkOf(Role));
  double Y = bThere && To->Kind == FSpot::Anchor ? DefaultFeet.Y : GroundAt(M, W.At.X, W.At.Y);
  // Alive: a slow breath and a little weight shifting standing; lowered behind the table sitting, eased down and up.
  const double T = W.Age + FCrc::StrCrc32(*Role) % 97;
@@ -1165,6 +1229,20 @@ FString S47TownDay::SpotNow(const FString& Role)
 {
  const S47TownDayLocal::FWalker* W = S47TownDayLocal::Walkers.Find(S47TownDayLocal::DayKey(Role));
  return S47TownDayLocal::bActive && W ? W->Target : FString();
+}
+bool S47TownDay::HoldForTalk(const FString& Role, bool bHold, double FaceX, double FaceZ)
+{
+ using namespace S47TownDayLocal;
+ FWalker* W = bActive ? Walkers.Find(DayKey(Role)) : nullptr;
+ if (!W || !W->bPlaced) return false;
+ W->bTalk = bHold; W->TalkFor = 0; W->TalkAt = FVector2D(FaceX, FaceZ);
+ return true;
+}
+bool S47TownDay::OnTheWay(const FString& Role)
+{
+ using namespace S47TownDayLocal;
+ const FWalker* W = bActive ? Walkers.Find(DayKey(Role)) : nullptr;
+ return W && (W->Path.Num() > 0 || W->Arrived != W->Target);
 }
 
 bool S47TownDay::LampNow(const FString& Who, FString* OutWhy)

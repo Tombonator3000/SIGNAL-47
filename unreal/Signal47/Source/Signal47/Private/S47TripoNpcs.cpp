@@ -4,6 +4,7 @@
 
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47NpcTalk.h"
 #include "S47Glimpses.h"
 #include "S47Herd.h"
 #include "S47Story.h"
@@ -251,9 +252,20 @@ void FS47TripoNpcs::Update()
   else if (R == TEXT("waitress"))
   {
    const FS47Obj Old = W->Obj(TEXT("world.diner.objs.waitress"));
-   // A spare mannequin by the kitchen has no dialogue proxy. The working
-   // MetaHuman remains the waitress at the counter.
-   if (Old && DinerInterior)
+   // WAITRESS-ONE / SISTERS-20261124 (Tom: "the lady in blue is the waitress"; "a twin with another name on the night shift"). In
+   // Freeform this figure, animated and on the day's plan, is the Mesa's waitress at every hour: Darlene by day on her walk
+   // (S47TownDay's "cook" key), and her twin Marlene on the night shift (S47TownDay "mesa_waitress", on only once Darlene is out of
+   // sight, never swapped in the player's sight) standing at the hatch where the old figure stood. One look, one talk box (S47NpcTalk).
+   const bool bNight = M->IsFreeform() && S47TownDay::NightSister();
+   if (M->IsFreeform() && Old) { Mask(NodeComponent(Old)); Mask(NodeComponent(W->Obj(TEXT("world.diner.objs.waitressHead")))); }
+   if (Old && DinerInterior && bNight)
+   {
+    const FVector At = Old.WorldPosition();
+    const FS47Obj Counter = W->Obj(TEXT("world.diner.proxies.counter"));
+    const FVector To = Counter ? Counter.WorldPosition() - At : FVector(1, 0, 0);
+    Place(Slot, At, S47Three::Euler(0, FMath::Atan2(To.X, To.Z), 0), DinerInterior.Shown());
+   }
+   else if (Old && DinerInterior)
    {
     const FVector At = Old.WorldPosition() + FVector(.03,0,-2.40); const FQuat Q = S47Three::Euler(0,PI/2,0);
     // CALICHE-HOMELIFE-20261122 (s47.town.WalkHome): the cook out of the diner on her way home is drawn with the town, not the diner's inside
@@ -452,12 +464,14 @@ void FS47TripoNpcs::Step()
  if (bOff || !M || !M->Web || !M->Web->IsLoaded()) return;
  if (!bInitialized) Build();
  Update();
+ // NPC-TALK-20261124 (s47.npc.TalkOnBody): the talk boxes of the people who walk follow the bodies just placed
+ S47NpcTalk::Step(M, *this, M->Web->GetWorld() ? M->Web->GetWorld()->GetDeltaSeconds() : 0.);
  if (!bChecked)
  {
   bChecked=true;
   int32 Loaded=0; TArray<UStaticMeshComponent*> Components;
   for (const auto& S : State->Slots) if (auto* C=S.Mesh.Get()) { ++Loaded; Components.Add(C); }
-  UE_LOG(LogS47TripoNpcs,Display,TEXT("S47: Tripo mannequins %d/14 loaded; %d bound, %d waiting for ordinary scene anchors; original SC02 actor and MetaHuman retained"),
+  UE_LOG(LogS47TripoNpcs,Display,TEXT("S47: Tripo mannequins %d/14 loaded; %d bound, %d waiting for ordinary scene anchors; original SC02 actor retained"),
    Loaded,BoundCount(),Loaded-BoundCount());
   if (FParse::Param(FCommandLine::Get(),TEXT("S47TripoNpcsTest")))
   {

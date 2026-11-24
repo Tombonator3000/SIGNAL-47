@@ -17,6 +17,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47NpcTalk.h"
 #include "S47Seen.h"
 #include "S47Story.h"
 #include "S47Town.h"
@@ -315,7 +316,7 @@ void FS47Caliche::BindTown()
 	// Unreal only (Tom, 23.10): the station is walked into now, its door (S47Props) opens; where the
 	// model is not there the door is locked as in the web version
 	Add(TEXT("gasDoor"), [] { return AS47Props::IsDoorOpen(TEXT("gasDoor")) ? TEXT("Close the door") : TEXT("Gas station door"); }, [this, Flyer] { if (AS47Props::UseDoor(TEXT("gasDoor"))) { Flyer(); return; } M->UI->Toast(TEXT("Locked, with a night window and a bell. The attendant looks up, sees you are not a car, and goes back to his magazine. Taped inside the glass: SEEN LIGHTS? CALL THE NIGHT LINE."), 5.4); Flyer(); }, [Flyer, Hours] { Flyer(); return TEXT("SEEN LIGHTS? CALL THE NIGHT LINE. 1420 AM, ") + Hours(true) + TEXT(". Typed, copied, and copied again."); });
-	Add(TEXT("gasWindow"), [] { return TEXT("Night window"); }, [this] { Talk(TEXT("attendant")); }, [] { return TEXT("Oil cans in rows, a calendar still on April, the register. Behind the counter a man in a pressed shirt turns a page. He has not looked at the clock once."); });
+	Add(TEXT("gasWindow"), [] { return TEXT("Night window"); }, [this] { if (M->IsFreeform() && S47NpcTalk::AwayFromPost(TEXT("attendant"))) { M->UI->Toast(TEXT("The night window is shut and the stool behind it is empty."), 3.2); return; } Talk(TEXT("attendant")); }, [] { return TEXT("Oil cans in rows, a calendar still on April, the register. Behind the counter a man in a pressed shirt turns a page. He has not looked at the clock once."); });
 	Add(TEXT("pumps"), [] { return TEXT("Pumps"); }, Say(TEXT("Regular, 89.9. It has come down all spring. The nozzles are padlocked for the night."), 3.8), [] { return TEXT("Two pumps on a concrete island. The counters stand at zero."); });
 	// A ringing night call keeps its own answer first. (STORY-OUT-20261123: Story's SC03 report and missing-person call went with FS47Horror.)
 	Add(TEXT("payphone"), [this] { return Town->bRinging ? TEXT("Answer the payphone") : TEXT("Payphone"); }, [this] { if (Town->bRinging) { if (Town->OnAnswer) Town->OnAnswer(); return; } M->UI->Toast(M->TownSeen.Contains(TEXT("nickel")) ? TEXT("A dial tone. The coin return is empty now.") : TEXT("A dial tone, and under it something like wind. Nobody to call at this hour."), 3.6); }, [] { return TEXT("A payphone on a post, a phone book on a chain with half its pages gone."); });
