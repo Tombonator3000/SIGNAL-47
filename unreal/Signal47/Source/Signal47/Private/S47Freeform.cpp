@@ -267,12 +267,16 @@ namespace
  // earlier night or ran over four hours; the hours left to 06:00 only while the night lasts.
  FString DeskText(bool bKnown,bool bEarlier,double Minutes,int32 Tonight,double Hour)
  {
+  // PLAYLOG-20261124 (Tom's play, day 1 11:45: "2 cards tonight, the night is over"): the shift turns at 08:00, so from 08:00 to 18:00
+  // its cards are the day's ("of the day", "today", the night still to come); "the night is over" only from 06:00 to 08:00.
+  const bool bDay=Hour>=8&&Hour<18;
+  const TCHAR* Of=bDay?TEXT("the day"):TEXT("the night");
   FString Took;
   if(bKnown&&bEarlier)Took=TEXT(" That card ran on from an earlier night;");
-  else if(bKnown&&Minutes>240)Took=TEXT(" That card took more than four hours of the night;");
-  else if(bKnown){const int32 Min=FMath::Max(0,int32(Minutes));Took=FString::Printf(TEXT(" That card took %d %s of the night;"),Min,Min==1?TEXT("minute"):TEXT("minutes"));}
-  const FString Left=Hour>=6&&Hour<12?FString(TEXT("the night is over")):Hour>=12&&Hour<18?FString(TEXT("the night still to come")):FString::Printf(TEXT("%.1f hours left to 06:00"),FMath::Max(0.,(Hour>=12?30.:6.)-Hour));
-  return Took+FString::Printf(TEXT(" %d %s tonight, %s.%s"),Tonight,Tonight==1?TEXT("card"):TEXT("cards"),*Left,Tonight>=3?TEXT(" A third card at the screens: your eyes feel it."):TEXT(""));
+  else if(bKnown&&Minutes>240)Took=FString::Printf(TEXT(" That card took more than four hours of %s;"),Of);
+  else if(bKnown){const int32 Min=FMath::Max(0,int32(Minutes));Took=FString::Printf(TEXT(" That card took %d %s of %s;"),Min,Min==1?TEXT("minute"):TEXT("minutes"),Of);}
+  const FString Left=Hour>=6&&Hour<8?FString(TEXT("the night is over")):bDay?FString(TEXT("the night still to come")):FString::Printf(TEXT("%.1f hours left to 06:00"),FMath::Max(0.,(Hour>=12?30.:6.)-Hour));
+  return Took+FString::Printf(TEXT(" %d %s %s, %s.%s"),Tonight,Tonight==1?TEXT("card"):TEXT("cards"),bDay?TEXT("today"):TEXT("tonight"),*Left,Tonight>=3?TEXT(" A third card at the screens: your eyes feel it."):TEXT(""));
  }
  FString StageText(FS47FreeformSession::EJobStage Stage)
  {
@@ -8588,6 +8592,9 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(Why.Contains(TEXT("for being on time and a clean recording"))&&JoinAnd({TEXT("a"),TEXT("b"),TEXT("c")})==TEXT("a, b and c"),TEXT("CRIT6: the pay line's reasons in plain English: for being on time and a clean recording"));
    Check(DeskText(true,false,95,1,23.5).Contains(TEXT("took 95 minutes"))&&DeskText(true,false,95,1,23.5).Contains(TEXT("6.5 hours left to 06:00"))&&!DeskText(true,false,300,2,1).Contains(TEXT("300"))&&DeskText(true,true,700,1,1).Contains(TEXT("earlier night"))&&!DeskText(true,true,700,1,1).Contains(TEXT("minutes"))&&DeskText(true,false,30,1,7).Contains(TEXT("the night is over"))&&!DeskText(true,false,30,1,7).Contains(TEXT("0.0 hours"))&&!DeskText(false,false,0,1,23).Contains(TEXT("took")),
     TEXT("CRIT6: the desk line: its minutes up to four hours, none from an earlier night or unknown, and after 06:00 the night is over"));
+   Check(DeskText(true,false,29,2,11.75).Contains(TEXT("29 minutes of the day"))&&DeskText(true,false,29,2,11.75).Contains(TEXT("2 cards today, the night still to come"))
+    &&!DeskText(true,false,29,2,11.75).Contains(TEXT("night is over"))&&!DeskText(true,false,29,2,15).Contains(TEXT("tonight"))&&DeskText(true,false,29,2,23).Contains(TEXT("cards tonight"))&&DeskText(true,false,29,1,7.5).Contains(TEXT("of the night")),
+    TEXT("PLAYLOG-1124: a card filed at 11:45 on the first day is the day's (today, the night still to come), never \"the night is over\""));
    { // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): a routine card registered at OPS takes its write-up's 20 minutes of the clock, said
     // on the desk line; with the switch off the clock is as it was; never past the next 08:00
     IConsoleVariable* CardCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.FollowCardTime"));const int32 CardWas=CardCv?CardCv->GetInt():1;

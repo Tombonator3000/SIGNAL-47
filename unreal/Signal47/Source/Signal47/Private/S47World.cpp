@@ -66,6 +66,7 @@
 #include "UnrealClient.h"
 
 #include <limits>
+#include "S47PlaylogFixes.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
@@ -2395,10 +2396,13 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 		const FLegRec* KeyLeg = Leg.IsEmpty() ? nullptr : Legs.Find(Leg);
 		// (SLOPE-STOP-20261123: dug in at a bank with the wheels spinning it is still being driven, not stopped)
 		const double Spd = KeyLeg && KeyLeg->Drive ? (KeyLeg->Drive->Spin() > .3 ? 99. : FMath::Abs(KeyLeg->Drive->Speed)) : 99.;
-		if (Spd > 2.) { StoppedFor = 0; bStopHintSaid = false; }
+		// PLAYLOG-20261124 (s47.ui.StopHintOnce): said again only once the truck has really moved on from where it was said (three
+		// times in 22 s parked at the garage in Tom's play: a frame of spinning wheels read as driving off)
+		const FVector HintPos = KeyLeg && KeyLeg->Drive ? KeyLeg->Drive->Pos : StopHintAt;
+		if (Spd > 2.) { StoppedFor = 0; if (S47PlaylogFix::StopHintRearm(S47PlaylogFix::StopHintOnce(), FMath::Sqrt(FMath::Square(HintPos.X - StopHintAt.X) + FMath::Square(HintPos.Z - StopHintAt.Z)), FPlatformTime::Seconds() - StopHintClock)) bStopHintSaid = false; }
 		else if (Spd < .3 && !bStopHintSaid && StopHints < 4 && (StoppedFor += Dt) > 1.5)
 		{
-			bStopHintSaid = true; ++StopHints;
+			bStopHintSaid = true; ++StopHints; StopHintAt = HintPos; StopHintClock = FPlatformTime::Seconds();
 			Toast(FString::Printf(TEXT("Stopped. %s: get out. %s: turn the key, engine %s."), *S47Keys::Said(TEXT("use")), *S47Keys::Said(TEXT("ignition")),
 				KeyLeg && KeyLeg->Drive && KeyLeg->Drive->bEngine ? TEXT("off") : TEXT("on")), 4.f);
 		}
