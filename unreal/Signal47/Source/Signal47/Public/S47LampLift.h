@@ -59,6 +59,10 @@ namespace S47LampLift
 	/** FX-LOOSE-20261125: a lamp's reach in metres for its lift and its pocket: Caliche's street heads TownM (s47.look.LampLiftAirTownReach,
 	 *  0 off) if that is further, every other lamp BaseM (pure). */
 	SIGNAL47_API float AirReachFor(EKind Kind, const FString& Name, float BaseM, float TownM);
+	/** FX-LOOSE-20261125 (review): a pocket's fade K one step toward Target over FadeS seconds (0: at once), and a lamp's place in the
+	 *  pockets' order (its distance, 20 % nearer when it has a pocket and bHold: s47.look.LampLiftAirHold) (pure). */
+	SIGNAL47_API float AirFadeStep(float K, float Target, float Dt, float FadeS);
+	SIGNAL47_API float AirRank(float Dist, bool bHeld, bool bHold);
 	/** FX-LOOSE-20261125: whether a pocket (centre At, radius in cm) is within HalfConeDeg of the view (Fwd; zero: always), widened by its
 	 *  own size; the eye inside it counts as in view (pure). */
 	SIGNAL47_API bool InView(const FVector& Eye, const FVector& Fwd, const FVector& At, float RadiusCm, float HalfConeDeg);

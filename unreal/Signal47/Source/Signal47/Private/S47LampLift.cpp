@@ -121,6 +121,13 @@ namespace S47LampLiftLocal
 		TEXT("FX-LOOSE-20261125: 1 the pockets of air follow the graphics level: none without volumetric fog (Fog Off, r.VolumetricFog 0, or local fog volumes not rendered into it), at most s47.look.LampLiftAirReduced with Effects reduced (Medium), their density clamped per fog tier. 0 as before (only the menu's Fog Off hides them)."));
 	TAutoConsoleVariable<int32> CvAirReduced(TEXT("s47.look.LampLiftAirReduced"), 4,
 		TEXT("FX-LOOSE-20261125: at most this many pockets of air with the graphics menu's Effects reduced (Medium) (s47.look.LampLiftAirTier)."));
+	// FX-LOOSE-20261125 (review): with the view first and more lamps in reach than the cap, turning the camera handed the pockets to other
+	// lamps at every check, and a pocket's density was set at once: one near the cone's edge popped. A lamp that has a pocket keeps it
+	// until another beats it clearly, and a pocket fades in and out when its lamp gains or loses it.
+	TAutoConsoleVariable<int32> CvAirHold(TEXT("s47.look.LampLiftAirHold"), 1,
+		TEXT("FX-LOOSE-20261125: 1 a lamp that has a pocket of air keeps it until another beats it clearly (counted 20 % nearer, its view cone 15 degrees wider), and keeps its own slot; 0 as before (the order at each check)."));
+	TAutoConsoleVariable<float> CvAirFade(TEXT("s47.look.LampLiftAirFade"), .4f,
+		TEXT("FX-LOOSE-20261125: seconds a pocket of air takes to fade in when its lamp gains it and out when it loses it (a new lamp takes a slot once it has faded out); 0 at once, as before."));
 	bool FlatOn() { return CvAirFlat.GetValueOnGameThread() != 0; }
 	bool CarStillOn() { return CvAirCarStill.GetValueOnGameThread() != 0; }
 	bool IsFarmLamp(const FString& Name) { return Name.StartsWith(TEXT("S47FarmLight")); }
@@ -160,20 +167,41 @@ namespace S47LampLiftLocal
 		}
 		TruckStill = Truck;
 	}
-	struct FAir { TWeakObjectPtr<ULocalFogVolumeComponent> F; TWeakObjectPtr<ULocalLightComponent> L; float Ext0 = 0.f; bool bHead = false; };
+	// (K the pocket's fade, 0 to 1, toward Target: 1 while its lamp has it, 0 once it lost it; FX-LOOSE-20261125)
+	struct FAir { TWeakObjectPtr<ULocalFogVolumeComponent> F; TWeakObjectPtr<ULocalLightComponent> L; float Ext0 = 0.f; float K = 0.f, Target = 0.f; bool bHead = false; };
 	TArray<FAir> Airs;
 	int32 AirsNow = 0;
-	// a headlight pocket's density with its car's stillness, each frame (the pockets are placed a few times a second)
+	double FadedAt = -1;
+	// a pocket's density with its fade and a headlight's car's stillness, each frame (the pockets are placed a few times a second)
 	void ShowAir(FAir& A, float Still)
 	{
 		ULocalFogVolumeComponent* F = A.F.Get();
 		if (!F) return;
-		const float Ext = A.Ext0 * Still;
+		const float Ext = A.Ext0 * A.K * Still;
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .0005f)) F->SetRadialFogExtinction(Ext);
-		const bool bShow = !(A.bHead && Still <= .01f);
+		const bool bShow = A.K > .001f && !(A.bHead && Still <= .01f);
 		if (F->IsVisible() != bShow) F->SetVisibility(bShow);
 	}
-	struct FAirWant { ULocalLightComponent* L; S47LampLift::EKind Kind; float Dist; float Reach = 0.f; bool bView = true; };
+	// whether a lamp has a pocket now (not one fading out)
+	bool HeldNow(const ULocalLightComponent* L)
+	{
+		for (const FAir& A : Airs) if (A.Target > 0.f && A.L.Get() == L) return true;
+		return false;
+	}
+	// each frame: every pocket fades toward its target; one faded out is free for another lamp
+	void FadeAirs(double Now)
+	{
+		const float Dt = FadedAt < 0 || Now < FadedAt ? 0.f : float(FMath::Min(Now - FadedAt, 1.0));
+		FadedAt = Now;
+		const float FadeS = FMath::Max(0.f, CvAirFade.GetValueOnGameThread());
+		for (FAir& A : Airs)
+		{
+			A.K = S47LampLift::AirFadeStep(A.K, A.Target, Dt, FadeS);
+			if (A.Target <= 0.f && A.K <= 0.f) A.L.Reset();
+			ShowAir(A, A.bHead ? StillOf(A.L.Get()) : 1.f);
+		}
+	}
+	struct FAirWant { ULocalLightComponent* L; S47LampLift::EKind Kind; float Dist; float Reach = 0.f; bool bView = true; float Rank = 0.f; };
 	// the pockets' tier as the graphics have it (FX-LOOSE-20261125: S47LampLift::AirTierFor), the last one asked (logs)
 	S47LampLift::FAirTier TierNow;
 	int32 TierFog = -1, TierEffects = -1;
@@ -204,7 +232,11 @@ namespace S47LampLiftLocal
 	}
 	void HideAir()
 	{
-		for (FAir& A : Airs) if (ULocalFogVolumeComponent* F = A.F.Get(); F && F->IsVisible()) F->SetVisibility(false);
+		for (FAir& A : Airs)
+		{
+			A.K = A.Target = 0.f; A.L.Reset();
+			if (ULocalFogVolumeComponent* F = A.F.Get(); F && F->IsVisible()) F->SetVisibility(false);
+		}
 		AirsNow = 0;
 	}
 	void StepAir(UWorld* World, const FVector& EyeUE, float Night, TArray<FAirWant>& Wants, const S47LampLift::FAirTier& Tier)
@@ -212,25 +244,49 @@ namespace S47LampLiftLocal
 		const int32 Want = FMath::Min(FMath::Clamp(CvAir.GetValueOnGameThread(), 0, 16), Tier.MaxCount);
 		AirsNow = 0;
 		if (Want <= 0 || Night <= .01f) { HideAir(); return; }
-		// (FX-LOOSE-20261125: those in the camera's view first when s47.look.LampLiftAirView; each by its own reach, town heads further)
-		Wants.Sort([](const FAirWant& A, const FAirWant& B) { return A.bView != B.bView ? A.bView : A.Dist < B.Dist; });
+		// (FX-LOOSE-20261125: those in the camera's view first when s47.look.LampLiftAirView; each by its own reach, town heads further; a lamp
+		// that has a pocket counted 20 % nearer with s47.look.LampLiftAirHold)
+		const bool bHold = CvAirHold.GetValueOnGameThread() != 0;
+		for (FAirWant& W : Wants) W.Rank = S47LampLift::AirRank(W.Dist, HeldNow(W.L), bHold);
+		Wants.Sort([](const FAirWant& A, const FAirWant& B) { return A.bView != B.bView ? A.bView : A.Rank < B.Rank; });
+		TArray<const FAirWant*> Picks;
+		for (const FAirWant& W : Wants)
+		{
+			if (Picks.Num() >= Want) break;
+			if (W.Dist > W.Reach || !W.L || !W.L->IsVisible() || W.L->Intensity <= 0.f) continue;
+			Picks.Add(&W);
+		}
+		// each picked lamp keeps its own slot; a new one takes a slot that has faded out (or a new slot, up to twice the count: the ones
+		// fading out still hold theirs), else it waits for the next check
+		TArray<int32> SlotOf; SlotOf.Init(INDEX_NONE, Picks.Num());
+		TArray<bool> Taken; Taken.Init(false, Airs.Num());
+		for (int32 P = 0; P < Picks.Num(); ++P)
+			for (int32 I = 0; I < Airs.Num(); ++I) if (!Taken[I] && Airs[I].L.Get() == Picks[P]->L) { SlotOf[P] = I; Taken[I] = true; break; }
+		const int32 MaxSlots = FMath::Min(32, Want * 2);
+		for (int32 P = 0; P < Picks.Num(); ++P)
+		{
+			if (SlotOf[P] != INDEX_NONE) continue;
+			for (int32 I = 0; I < Airs.Num(); ++I)
+				if (!Taken[I] && (!Airs[I].L.IsValid() || (Airs[I].Target <= 0.f && Airs[I].K <= .001f))) { SlotOf[P] = I; Taken[I] = true; break; }
+			if (SlotOf[P] == INDEX_NONE && Airs.Num() < MaxSlots) { SlotOf[P] = Airs.AddDefaulted(); Taken.Add(true); }
+		}
 		AActor* Owner = nullptr;
 		const float K0 = FMath::Max(0.f, CvAirK.GetValueOnGameThread()), SizeK = FMath::Clamp(CvAirSize.GetValueOnGameThread(), .25f, 4.f);
 		int32 Used = 0;
-		for (const FAirWant& W : Wants)
+		for (int32 I = 0; I < Airs.Num(); ++I) if (!Taken[I]) Airs[I].Target = 0.f; // (lost its lamp: fades out where it stands)
+		for (int32 P = 0; P < Picks.Num(); ++P)
 		{
-			if (Used >= Want) break;
+			const int32 Slot = SlotOf[P];
+			if (Slot == INDEX_NONE) continue;
+			const FAirWant& W = *Picks[P];
 			const float Reach = W.Reach;
-			if (W.Dist > Reach) continue;
 			ULocalLightComponent* L = W.L;
-			if (!L || !L->IsVisible() || L->Intensity <= 0.f) continue;
-			if (!Airs.IsValidIndex(Used)) Airs.SetNum(Used + 1);
-			ULocalFogVolumeComponent* F = Airs[Used].F.Get();
+			ULocalFogVolumeComponent* F = Airs[Slot].F.Get();
 			if (!F)
 			{
 				if (!Owner) if (TActorIterator<AS47Web> It(World); It) Owner = *It;
 				if (!Owner) break;
-				F = NewObject<ULocalFogVolumeComponent>(Owner, MakeUniqueObjectName(Owner, ULocalFogVolumeComponent::StaticClass(), FName(*FString::Printf(TEXT("S47LampLiftAir%d"), Used))));
+				F = NewObject<ULocalFogVolumeComponent>(Owner, MakeUniqueObjectName(Owner, ULocalFogVolumeComponent::StaticClass(), FName(*FString::Printf(TEXT("S47LampLiftAir%d"), Slot))));
 				F->SetupAttachment(Owner->GetRootComponent());
 				F->RegisterComponent();
 				F->SetFogEmissive(FLinearColor::Black);
@@ -238,7 +294,8 @@ namespace S47LampLiftLocal
 				// (Unreal combines the two modes as coverages, 1 - (1 - Tr)(1 - Th): a height mode of 0 makes the whole volume empty, which
 				// is what round 2's first pass drew. A flat, dense height mode covers all of it, so the radial mode alone sets the density.)
 				F->SetHeightFogExtinction(8.f); F->SetHeightFogFalloff(1.f); F->SetHeightFogOffset(1.f); // (its top at the sphere's top: at least 8 everywhere in it)
-				Airs[Used].F = F;
+				F->SetVisibility(false);
+				Airs[Slot].F = F;
 			}
 			float R = AirRadiusM(W.Kind) * SizeK;
 			const bool bFlat = FlatOn(), bFarm = bFlat && IsFarmLamp(L->GetName());
@@ -271,12 +328,13 @@ namespace S47LampLiftLocal
 			float Ext = K0 * (bFarm ? FMath::Max(0.f, CvAirFarm.GetValueOnGameThread()) : AirShare(W.Kind)) * Night * Fade;
 			if (bFlat && !Sp) Ext = FMath::Min(Ext, FMath::Max(0.f, CvAirPointMax.GetValueOnGameThread()));
 			Ext = FMath::Min(Ext, Tier.MaxExt); // (FX-LOOSE-20261125: the fog tier's ceiling; High's own values are under it)
-			FAir& A = Airs[Used];
-			A.L = L; A.Ext0 = Ext; A.bHead = W.Kind == S47LampLift::EKind::Head;
+			FAir& A = Airs[Slot];
+			if (A.L.Get() != L) A.K = 0.f; // (a new lamp in this slot fades in from nothing)
+			A.L = L; A.Ext0 = Ext; A.bHead = W.Kind == S47LampLift::EKind::Head; A.Target = 1.f;
+			if (CvAirFade.GetValueOnGameThread() <= 0.f) A.K = 1.f; // (s47.look.LampLiftAirFade 0: at once, as before)
 			ShowAir(A, A.bHead ? StillOf(L) : 1.f);
 			++Used;
 		}
-		for (int32 I = Used; I < Airs.Num(); ++I) if (ULocalFogVolumeComponent* F = Airs[I].F.Get(); F && F->IsVisible()) F->SetVisibility(false);
 		AirsNow = Used;
 	}
 
@@ -524,6 +582,16 @@ S47LampLift::FAirTier S47LampLift::AirTierFor(bool bTierOn, int32 FogTier, int32
 	return T;
 }
 
+float S47LampLift::AirFadeStep(float K, float Target, float Dt, float FadeS)
+{
+	return FadeS <= 0.f ? Target : FMath::FInterpConstantTo(K, Target, Dt, 1.f / FadeS);
+}
+
+float S47LampLift::AirRank(float Dist, bool bHeld, bool bHold)
+{
+	return bHeld && bHold ? Dist * .8f : Dist;
+}
+
 float S47LampLift::AirReachFor(EKind Kind, const FString& Name, float BaseM, float TownM)
 {
 	return Kind == EKind::Street && TownM > 0.f && Name.StartsWith(TEXT("S47Exterior_Caliche")) ? FMath::Max(BaseM, TownM) : BaseM;
@@ -543,7 +611,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 {
 	using namespace S47LampLiftLocal;
 	if (!World) return;
-	if (ForWorld.Get() != World) { Lifts.Reset(); Halos.Reset(); Motes.Reset(); Airs.Reset(); Known.Reset(); GasLights.Reset(); Moves.Reset(); MovesAt = -1; TruckStill = 1.f; KnownAt = CheckedAt = -100; ForWorld = World; }
+	if (ForWorld.Get() != World) { Lifts.Reset(); Halos.Reset(); Motes.Reset(); Airs.Reset(); FadedAt = -1; Known.Reset(); GasLights.Reset(); Moves.Reset(); MovesAt = -1; TruckStill = 1.f; KnownAt = CheckedAt = -100; ForWorld = World; }
 	// the night as the haze and the pockets have it: in as the dusk deepens, whole by full dark, out before the dawn
 	const float Night = 1.f - float(Smooth(.05, .45, FMath::Clamp(double(Daylight), 0.0, 1.0)));
 	const bool bOn = On() && bAllowed;
@@ -558,7 +626,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 	const double Now = World->GetTimeSeconds();
 	// TOMTEST-20261125: the headlights' cars moving or standing, and their pockets with it, every frame
 	StepMoves(Now);
-	if (CarStillOn()) for (int32 I = 0; I < AirsNow && I < Airs.Num(); ++I) if (Airs[I].bHead) ShowAir(Airs[I], StillOf(Airs[I].L.Get()));
+	FadeAirs(Now); // (FX-LOOSE-20261125: the pockets' fades and the headlights' stillness, every frame)
 	if (Now - CheckedAt < FMath::Max(.05f, CvEvery.GetValueOnGameThread()) && Now >= CheckedAt) return;
 	CheckedAt = Now;
 	if (Now - KnownAt > 2.0 || Now < KnownAt) { KnownAt = Now; FindLights(World); }
@@ -589,7 +657,9 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		const FVector At = L->GetComponentLocation();
 		const float D = float(FVector::Dist(EyeUE, At));
 		const float R = AirReachFor(K, L->GetName(), AirReachM, TownM) * 100.f;
-		if (D < R) AirWants.Add({ L, K, D, R, InView(EyeUE, ViewFwd, At, AirRadiusM(K) * SizeK * 100.f, Cone) });
+		// (a lamp that has a pocket keeps counting as in view 15 degrees further out: s47.look.LampLiftAirHold)
+		const float HoldCone = CvAirHold.GetValueOnGameThread() != 0 && HeldNow(L) ? FMath::Min(180.f, Cone + 15.f) : Cone;
+		if (D < R) AirWants.Add({ L, K, D, R, InView(EyeUE, ViewFwd, At, AirRadiusM(K) * SizeK * 100.f, HoldCone) });
 	};
 	for (const TWeakObjectPtr<ULocalLightComponent>& W : Known)
 	{
@@ -683,9 +753,10 @@ void S47LampLift::LogLifted(const FString& Label)
 		if (const ULocalLightComponent* L = P.Key.Get())
 			UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: %s (%s) %.0f m, scatter %.2f (had %.2f), volshadow %d, intensity %.1f"), *Label, *L->GetName(), KindName(P.Value.Kind),
 				P.Value.Dist, L->VolumetricScatteringIntensity, P.Value.Orig, L->bCastVolumetricShadow ? 1 : 0, L->Intensity);
-	for (int32 I = 0; I < AirsNow && I < Airs.Num(); ++I)
-		if (const ULocalFogVolumeComponent* F = Airs[I].F.Get())
-			UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: air %d at %s, %.1f m round, extinction %.3f"), *Label, I, *F->GetComponentLocation().ToCompactString(), F->GetComponentScale().X * 5.f, F->RadialFogExtinction);
+	for (int32 I = 0; I < Airs.Num(); ++I)
+		if (const ULocalFogVolumeComponent* F = Airs[I].F.Get(); F && F->IsVisible())
+			UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: air %d at %s, %.1f m round, extinction %.3f, fade %.2f toward %.0f, lamp %s"), *Label, I, *F->GetComponentLocation().ToCompactString(), F->GetComponentScale().X * 5.f, F->RadialFogExtinction,
+				Airs[I].K, Airs[I].Target, Airs[I].L.IsValid() ? *Airs[I].L->GetName() : TEXT("-"));
 	UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: %d lifted, %d halos drawn, %d air pockets (switch %d, gas %d; pockets at most %d, extinction at most %.3f, fog tier %d, effects %d, town reach %.0f m, view first %d)"), *Label, Lifts.Num(), HalosNow, AirsNow, On() ? 1 : 0, GasOn() ? 1 : 0,
 		TierNow.MaxCount, TierNow.MaxExt > 1e6f ? -1.f : TierNow.MaxExt, TierFog, TierEffects, CvAirTownReach.GetValueOnGameThread(), CvAirView.GetValueOnGameThread());
 }
@@ -747,6 +818,12 @@ bool S47LampLift::SelfTest(TArray<FString>& Lines)
 			&& AirReachFor(EKind::Wall, TEXT("S47Exterior_CalicheWall"), 60.f, 120.f) == 60.f && AirReachFor(EKind::Street, TEXT("S47Exterior_Caliche07"), 60.f, 0.f) == 60.f
 			&& AirReachFor(EKind::Street, TEXT("S47Exterior_Caliche07"), 150.f, 120.f) == 150.f,
 			TEXT("Caliche's street heads reach s47.look.LampLiftAirTownReach (120 m), the other lamps 60 m; 0 as before"));
+		// (review: no handing pockets about at each check, no popping)
+		Check(FMath::IsNearlyEqual(AirFadeStep(0.f, 1.f, .2f, .4f), .5f, .001f) && AirFadeStep(.5f, 1.f, .3f, .4f) == 1.f && FMath::IsNearlyEqual(AirFadeStep(1.f, 0.f, .1f, .4f), .75f, .001f)
+			&& AirFadeStep(1.f, 0.f, .1f, 0.f) == 0.f && AirFadeStep(0.f, 1.f, 0.f, .4f) == 0.f,
+			TEXT("a pocket fades in and out over s47.look.LampLiftAirFade (.4 s), at once with 0"));
+		Check(AirRank(50.f, true, true) < AirRank(45.f, false, true) && AirRank(35.f, false, true) < AirRank(50.f, true, true) && AirRank(45.f, false, false) < AirRank(50.f, true, false),
+			TEXT("a lamp with a pocket keeps it against one a little nearer (45 m against its 50), not against one clearly nearer (35); s47.look.LampLiftAirHold 0 as before"));
 		const FVector Eye = FVector::ZeroVector, Fwd(1, 0, 0);
 		Check(InView(Eye, Fwd, FVector(5000, 800, 300), 450.f, 65.f) && !InView(Eye, Fwd, FVector(-3000, 0, 400), 450.f, 65.f)
 			&& InView(Eye, Fwd, FVector(-300, 0, 200), 450.f, 65.f) && InView(Eye, FVector::ZeroVector, FVector(-3000, 0, 0), 450.f, 65.f)
