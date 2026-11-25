@@ -6,6 +6,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "CollisionQueryParams.h"
+#include "CoreGlobals.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
@@ -33,6 +34,9 @@ namespace S47RainCoverLocal
 }
 
 double S47RainCover::NightLit() { return FMath::Clamp(double(S47RainCoverLocal::CvRainNightLit.GetValueOnGameThread()), 0.0, 1.0); }
+static uint64 GS47RainClaimFrame = 0;
+void S47RainCover::Claim() { GS47RainClaimFrame = GFrameCounter + 1; } // +1: 0 is "never"
+bool S47RainCover::Claimed() { return GS47RainClaimFrame != 0 && GFrameCounter + 1 - GS47RainClaimFrame <= 2; }
 bool S47RainCover::Enabled() { return S47RainCoverLocal::CvRainOcclusion.GetValueOnGameThread() != 0; }
 
 double S47RainCover::AimOf(double Interior)

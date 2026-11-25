@@ -280,7 +280,8 @@ void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
  using namespace S47InvasionLocal;
  const bool bStorm = WeatherNow == S47DevWaves::EWeather::Storm;
  const bool bCalm = M->Flow && M->Flow->bCalmFlash;
- // the rain round the player
+ // the rain round the player (SHOWER-RAIN-20261125: Claim, so the weather's shower rain stands aside while the storm rains)
+ if (bStorm) S47RainCover::Claim();
  if (UNiagaraComponent* C = RainFx.Get())
  {
   const S47FxPass::FRain R = S47FxPass::RainRates(bStorm ? .85 : 0., S47FxPass::Tier(M));

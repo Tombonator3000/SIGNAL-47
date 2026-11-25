@@ -26,7 +26,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47WeatherSweep, Log, All);
 //   calm, blowing sand, a stray shower (in the rain, just after, two hours after), a storm night (shower with the rain at .85), haze,
 //   dry lightning on the horizon.
 // Each shot checks: the state is on the world (FS47WeatherLive::DevNow and what S47Weather::Live() says of it); the rain's Niagara
-// (NS_S47_Rain, driven by a test rig the way FS47InvasionStage drives it: the same S47RainCover::Drive) is active when the state rains,
+// (NS_S47_Rain: SHOWER-RAIN-20261125 with s47.weather.ShowerRain 1 the game's own, FS47WeatherLive's shower rain; the storm's .85, which
+// is INVASION's own rain, and every rain with the switch 0, a test rig driven the way FS47InvasionStage drives it, the same
+// S47RainCover::Drive, claimed so the weather's rain stands aside) is active when the state rains,
 // or SKIP when it is not loaded or invalid (the GPU emitter in an editor run); in SARO's control room with rain the cover's alpha is 0;
 // the sky is only READ (FS47Sky::StarDimming before and after, InvasionLift 1): never written. The weather is put back by the last line
 // and by any other F10 line (ClearRunning calls WeatherAllClear).
@@ -41,12 +43,13 @@ namespace
 		FTSTicker::FDelegateHandle H;
 		double K = 0, Force = -1;   // the rain now; Force >= 0 is a rain set by the state (the storm's .85)
 		bool bShower = false;       // follow the shower's own course (Live().ShowerH)
+		bool bReal = false;         // SHOWER-RAIN-20261125: this shot checks the game's own rain (FS47WeatherLive), no rig
 		bool bKnown = false, bWasLive = false;
 		void Clear()
 		{
 			if (H.IsValid()) { FTSTicker::GetCoreTicker().RemoveTicker(H); H.Reset(); }
 			if (UNiagaraComponent* N = C.Get()) N->DestroyComponent();
-			C.Reset(); Cover = S47RainCover::FState(); K = 0; Force = -1; bShower = false;
+			C.Reset(); Cover = S47RainCover::FState(); K = 0; Force = -1; bShower = false; bReal = false;
 		}
 	};
 
@@ -112,39 +115,45 @@ void FS47DevFreeform::AddWeatherAll(FS47DevEvents& E)
 			if (!Rig->bKnown) { Rig->bKnown = true; Rig->bWasLive = Wx->DevLiveOn(); }
 			Wx->DevLive(true);
 			Wx->Dev(S.Kind, 240, S.ShowerH);
-			// the rain rig: NS_S47_Rain driven as the INVASION stage drives it (S47RainCover::Drive), its rain the shower's own course or the state's
+			// the rain: the game's own shower rain (FS47WeatherLive, SHOWER-RAIN-20261125) when it is switched on; otherwise, and for the storm's
+			// .85 (INVASION's rain, not the weather's), the rig: NS_S47_Rain driven as the INVASION stage drives it (S47RainCover::Drive)
 			Rig->Clear();
-			Rig->bShower = S.Kind == EDev::Shower; Rig->Force = S.RainForce;
-			if (AS47Web* W = M->Web.Get()) Rig->C = S47FxPass::Make(W, W->GetRootComponent(), S47FxPass::Rain, TEXT("S47WeatherSweepRainFx"));
-			US47Main* Main = M;
-			const TWeakPtr<FWxRig> Weak = Rig;
-			Rig->H = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, Main](float DtF)
+			Rig->bReal = FS47WeatherLive::ShowerRainOn() && S.RainForce < 0;
+			if (!Rig->bReal)
 			{
-				const TSharedPtr<FWxRig> R = Weak.Pin();
-				if (!R.IsValid()) return false;
-				if (!Main || !Main->Player) return true;
-				const double Dt = FMath::Clamp(double(DtF), 0.0, .1);
-				const S47Weather::FLive& L = S47Weather::Live();
-				double K = 0;
-				if (R->Force >= 0) K = R->Force;
-				else if (R->bShower) { double Wet = 0, Cl = 0; bool bTh = false; S47Weather::ShowerCourse(L.ShowerH, true, K, Wet, Cl, bTh); }
-				R->K = K;
-				const S47FxPass::FRain Rt = S47FxPass::RainRates(K, S47FxPass::Tier(Main));
-				const bool bWant = Rt.Cpu + Rt.Gpu > 0;
-				const FVector Feet(Main->Player->Pos.X, Main->Player->FloorY, Main->Player->Pos.Z);
-				UNiagaraComponent* N = R->C.Get();
-				if (N)
+				Rig->bShower = S.Kind == EDev::Shower; Rig->Force = S.RainForce;
+				if (AS47Web* W = M->Web.Get()) Rig->C = S47FxPass::Make(W, W->GetRootComponent(), S47FxPass::Rain, TEXT("S47WeatherSweepRainFx"));
+				US47Main* Main = M;
+				const TWeakPtr<FWxRig> Weak = Rig;
+				Rig->H = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, Main](float DtF)
 				{
-					if (bWant)
+					const TSharedPtr<FWxRig> R = Weak.Pin();
+					if (!R.IsValid()) return false;
+					if (!Main || !Main->Player) return true;
+					const double Dt = FMath::Clamp(double(DtF), 0.0, .1);
+					const S47Weather::FLive& L = S47Weather::Live();
+					double K = 0;
+					if (R->Force >= 0) K = R->Force;
+					else if (R->bShower) { double Wet = 0, Cl = 0; bool bTh = false; S47Weather::ShowerCourse(L.ShowerH, true, K, Wet, Cl, bTh); }
+					R->K = K;
+					const S47FxPass::FRain Rt = S47FxPass::RainRates(K, S47FxPass::Tier(Main));
+					const bool bWant = Rt.Cpu + Rt.Gpu > 0;
+					const FVector Feet(Main->Player->Pos.X, Main->Player->FloorY, Main->Player->Pos.Z);
+					UNiagaraComponent* N = R->C.Get();
+					if (N)
 					{
-						if (!N->IsActive()) N->Activate(true);
-						S47RainCover::Drive(R->Cover, Main, N, Feet, Dt, Rt.Cpu, Rt.Gpu, Rt.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), 1.0);
+						if (bWant)
+						{
+							if (!N->IsActive()) N->Activate(true);
+							S47RainCover::Drive(R->Cover, Main, N, Feet, Dt, Rt.Cpu, Rt.Gpu, Rt.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), 1.0);
+						}
+						else if (N->IsActive()) N->DeactivateImmediate();
 					}
-					else if (N->IsActive()) N->DeactivateImmediate();
-				}
-				else if (bWant) S47RainCover::Step(R->Cover, Main, Feet, Dt); // (not loaded: the cover is still measured, nothing is drawn)
-				return true;
-			}), 0.f);
+					else if (bWant) S47RainCover::Step(R->Cover, Main, Feet, Dt); // (not loaded: the cover is still measured, nothing is drawn)
+					if (bWant) S47RainCover::Claim(); // the weather's own shower rain stands aside: no rain twice
+					return true;
+				}), 0.f);
+			}
 			After(Settle, [this, Rig, S, P, bRoom, Wx, Sky, Stars0]
 			{
 				const S47Weather::FLive& L = S47Weather::Live();
@@ -168,24 +177,32 @@ void FS47DevFreeform::AddWeatherAll(FS47DevEvents& E)
 				}
 				bOk &= bState;
 				Said += FString::Printf(TEXT("state %s (%s)"), bState ? TEXT("on") : TEXT("NOT on"), *Wx->Describe().Left(150));
-				// 2) the rain's Niagara runs when the state rains
-				const bool bRain = Rig->K > .02;
+				// 2) the rain's Niagara runs when the state rains (the game's own component, or the rig's)
+				const double K = Rig->bReal ? Wx->RainDrawn() : Rig->K;
+				const S47RainCover::FState& Cover = Rig->bReal ? Wx->RainCoverNow() : Rig->Cover;
+				const TCHAR* Whose = Rig->bReal ? TEXT("the weather's own") : TEXT("rig");
+				// (the game's rain counts as wanted by the shower's course too, so a rain the weather failed to draw is a FAIL, not "none wanted")
+				double CourseRain = 0;
+				if (Rig->bReal && S.Kind == EDev::Shower) { double Wet = 0, Cl = 0; bool bTh = false; S47Weather::ShowerCourse(L.ShowerH, true, CourseRain, Wet, Cl, bTh); }
+				const bool bRain = K > .02 || CourseRain > .05;
 				if (bRain)
 				{
-					UNiagaraComponent* N = Rig->C.Get();
-					const UNiagaraSystem* Sys = N ? N->GetAsset() : nullptr;
-					if (!N) { bSkip = true; Said += TEXT("; SKIP rain FX: NS_S47_Rain not loaded"); }
+					UNiagaraComponent* N = Rig->bReal ? nullptr : Rig->C.Get();
+					const bool bMade = Rig->bReal ? Wx->RainFxOn() : N != nullptr;
+					const bool bActive = Rig->bReal ? Wx->RainFxActive() : (N && N->IsActive());
+					const UNiagaraSystem* Sys = S47FxPass::Has(S47FxPass::Rain) ? LoadObject<UNiagaraSystem>(nullptr, S47FxPass::Rain, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+					if (!S47FxPass::Has(S47FxPass::Rain)) { bSkip = true; Said += TEXT("; SKIP rain FX: NS_S47_Rain not loaded"); }
 					else if (!Sys || !Sys->IsValid() || !Sys->IsReadyToRun()) { bSkip = true; Said += TEXT("; SKIP rain FX: NS_S47_Rain invalid here (the GPU emitter in an editor run)"); }
-					else if (N->IsActive()) Said += FString::Printf(TEXT("; rain FX active (%.2f)"), Rig->K);
-					else { bOk = false; Said += FString::Printf(TEXT("; rain FX NOT active (rain %.2f)"), Rig->K); }
+					else if (bMade && bActive) Said += FString::Printf(TEXT("; rain FX active (%s, %.2f)"), Whose, K);
+					else { bOk = false; Said += FString::Printf(TEXT("; rain FX NOT active (%s%s, rain %.2f, course %.2f)"), Whose, bMade ? TEXT("") : TEXT(", not made"), K, CourseRain); }
 				}
 				else Said += TEXT("; no rain wanted");
 				// 3) in the control room with rain the cover is out
 				if (bRoom)
 				{
-					const bool bCover = Rig->Cover.Cells.Num() > 0 && Rig->Cover.Alpha <= .01;
+					const bool bCover = Cover.Cells.Num() > 0 && Cover.Alpha <= .01;
 					bOk &= bCover;
-					Said += FString::Printf(TEXT("; control room cover alpha %.2f, %d cells seen%s"), Rig->Cover.Alpha, Rig->Cover.Cells.Num(), bCover ? TEXT("") : TEXT(" (WRONG: rain must be out indoors)"));
+					Said += FString::Printf(TEXT("; control room cover alpha %.2f, %d cells seen%s"), Cover.Alpha, Cover.Cells.Num(), bCover ? TEXT("") : TEXT(" (WRONG: rain must be out indoors)"));
 				}
 				// 4) the sky is only read: the stars as they were, INVASION's lift not on
 				const double Stars1 = Sky.IsValid() ? Sky->StarDimming() : -1.0;
