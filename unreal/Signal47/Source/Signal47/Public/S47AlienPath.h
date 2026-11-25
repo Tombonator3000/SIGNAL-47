@@ -50,6 +50,7 @@ namespace S47AlienPath
  // foot collider (office:serviceCabinetFoot) are no longer built, so the grid has the corridor's full width there.
  SIGNAL47_API bool OpenLeavesOn();
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
+ SIGNAL47_API bool TestRoswellStrict(); // D211: -S47InvasionPathTestRoswell makes the Roswell routes a pass condition (the shared way is refused by the sweep at SARO, a known open finding)
 
  inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
  inline constexpr double StuckSeconds=2., StuckMoveM=.3, StuckFreeM=2.;

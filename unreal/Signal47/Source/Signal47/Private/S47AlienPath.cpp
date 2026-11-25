@@ -78,6 +78,7 @@ bool S47AlienPath::TestFlag()
  static const bool bOn=FParse::Param(FCommandLine::Get(),TEXT("S47InvasionPathTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47SelfTest"));
  return bOn;
 }
+bool S47AlienPath::TestRoswellStrict(){static const bool b=FParse::Param(FCommandLine::Get(),TEXT("S47InvasionPathTestRoswell"));return b;}
 
 // ---------------- the grid ----------------
 

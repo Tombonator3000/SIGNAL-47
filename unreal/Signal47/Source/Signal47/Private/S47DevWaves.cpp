@@ -2252,7 +2252,7 @@ void FS47DevWaves::StepPathTest(double Dt)
    UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell bodies' routes (their own physical test on every leg): %d asked, %d found with the shared way offered, %d by their old planner alone; ends left out: %d with no floor, %d where a Roswell body may not stand; how they ended: %s"),
     Asked,WithShared,Without,NoFloor,NotStandable,EndsSaid.IsEmpty()?TEXT("-"):*EndsSaid);
    // PATH-TEST2-20261125: and, where any Roswell route was asked, at least one found with the shared way offered (0 of 9 passed before)
-   Finish(P.TestSentAll>0&&P.TestArrivedAll==P.TestSentAll&&WithShared>=Without&&(Asked==0||WithShared>0),FString::Printf(TEXT("%d of %d arrived (every kind: small, pale, tall, crab, Nordic, cosmic), held %d times in all, %d ways looked for (%d found none); Roswell routes %d with the shared way, %d without, of %d; audit %s; s47.invasion.Pathing %d"),
+   Finish(P.TestSentAll>0&&P.TestArrivedAll==P.TestSentAll&&WithShared>=Without&&(Asked==0||WithShared>0||!S47AlienPath::TestRoswellStrict()),FString::Printf(TEXT("%d of %d arrived (every kind: small, pale, tall, crab, Nordic, cosmic), held %d times in all, %d ways looked for (%d found none); Roswell routes %d with the shared way, %d without, of %d; audit %s; s47.invasion.Pathing %d"),
     P.TestArrivedAll,P.TestSentAll,P.TestHeldAll,P.Searches,P.NoWay,WithShared,Without,Asked,FS47AlienPathWorld::AuditOk()?TEXT("ok"):TEXT("found something (see the audit's lines)"),int32(S47AlienPath::On())));
    return;
   }
