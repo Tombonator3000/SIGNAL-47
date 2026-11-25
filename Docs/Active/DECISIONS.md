@@ -4,6 +4,13 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 25. november natt: originaler, regn, matboks og dagarbeid
+
+- **Matboksen** i kontrollrommet slettes fra spillet. Ingen ny modell i Blender.
+- **Originaler i uke 4:** et original som hentes, er borte bare midlertidig, ikke for alltid. Slutten skal ikke kunne tapes på dette alene.
+- **Regnet i INVASION-stormen** skal være lysere om natta, så det synes uten lyn.
+- **Arbeid om dagen:** spilleren skal ikke måtte vente til kl. 19 på arbeid etter at han har våknet. Alternativt flere enn tre jobber per dag, et tilfeldig antall opp til 6–7. (Svar på spørsmålet om Taurus A som formiddagskort: generelt, ikke bare ett kort.)
+
 ## Tom 24. november kveld: spilltest på 0.9.203
 
 - **Samtalevinduet:** «B Ta filmtekst uten boks og c som logg». Replikkene vises som filmteksting nederst uten boks, valgene på én linje, og samtalen skrives inn i notatboka som logg.
