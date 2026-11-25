@@ -84,6 +84,9 @@ namespace S47WeekCurve
  // A field visit begun at Start, over by Usual (FS47FarmSite::VisitDeadline): over by Hours after its start if that is sooner (Hours <=0: Usual). Pure.
  SIGNAL47_API double FieldVisitUntil(double Start,double Usual,double Hours);
  // The lull fill's wait (minutes) and its most a night, tonight (Usual: FS47Happenings::LullMinutes, LullMax). Pure but for the switch.
+ // PROOF-W4-20261125 (s47.loop.Week4Lull, 1; 0 = as before): in week 4 (night 22 on) the lull fill after 30 minutes with nothing noticed and
+ // up to six a night (WeekRise's 45 and four); the weeks before it untouched. Folded into LullMinutesFor and LullMaxFor.
+ SIGNAL47_API bool Week4Lull();
  SIGNAL47_API double LullMinutesFor(int32 Night,double Usual);
  SIGNAL47_API int32 LullMaxFor(int32 Night,int32 Usual);
  // Whether tonight's lull tries a stronger thing at the player before the small ones.

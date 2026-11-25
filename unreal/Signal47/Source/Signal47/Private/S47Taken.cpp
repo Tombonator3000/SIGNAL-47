@@ -32,6 +32,8 @@
 #include "S47WeekCurve.h"
 #include "S47TakenWake.h"
 #include "S47TakenBill.h"
+#include "S47Predecessor.h"
+#include "S47Calm.h"
 #include "S47Truck.h"
 #include "S47UfoPresentation.h"
 #include "S47OutsideLight.h"
@@ -64,6 +66,20 @@ namespace
  // this many nights, so the warning has time to be read and acted on. 0 = as before: any open night may take again.
  TAutoConsoleVariable<int32> CVarS47TakenRest(TEXT("s47.loop.TakenRest"),4,TEXT("Nights the gate stays shut after a taking (0 = old: no rest)"),ECVF_Default);
  bool RestRefuses(int32 Rest,int32 LastNight,int32 Night){return Rest>0&&LastNight>0&&Night>=LastNight&&Night-LastNight<Rest;}
+ // PROOF-W4-20261125 (proof30 of 0.9.208, night 22: the gate opened at 01:08, the light stood over the farm yard until "lifted" at 04:15
+ // and the waking came at 06:00; 20 real seconds, five hours of the clock, every other event refused "slot_taken:taken"). The stages age
+ // by real seconds (Dread 13, Flood up to 28, Lift 6.5) while F10's natural run turns the clock some 900 times faster: at the wheel a
+ // taking holds the night for minutes, in the run for hours, and the taking nights (17: felt 6, 22: felt 5) starved. As the Director's
+ // events, the highway passage and the sky's cut already do (FLERNATT-LENGRE-20261120, TestEventPace; 1 in a real game): at the night's pace.
+ TAutoConsoleVariable<int32> CVarS47TakenAgeAtPace(TEXT("s47.taken.AgeAtPace"),1,TEXT("PROOF-W4-20261125: a taking's stages age at the natural run's pace (the Director's TestEventPace; always 1 in a real game, so nothing changes at the wheel). 0 = real seconds, as before (in F10's x60 run a taking held the night for hours)."),ECVF_Default);
+ double AgePace(bool bOn,double TestPace){return bOn&&FMath::IsFinite(TestPace)?FMath::Clamp(TestPace,1.,60.):1.;}
+ // PROOF-W4-20261125 (proof30 of 0.9.208: the third stretch on night 22, the next operator on day 23, Ward's day-30 assessment never
+ // reached). Ward's letters after the first and the second stretch both say "Stay in the building after dark if you can", but from night
+ // 15 a door visit or the lit room can take the player indoors, so her advice did not hold for the one that ends the post. With the next
+ // stretch the last (TimesTaken one short of FS47Predecessor::TakenTooOften, her assessment still open), the gate refuses a taking under
+ // a roof or on SARO's ground (not AwayOutdoorsNow); out in the county it may still come, and the rule (three, then somebody else) stands.
+ TAutoConsoleVariable<int32> CVarS47LastStretchOut(TEXT("s47.loop.LastStretchOut"),0,TEXT("PROOF-W4-20261125: when the next stretch of lost time would be the one that gives the post to somebody else, no taking under a roof or at SARO's ground: Ward's 'stay in the building after dark' holds for it; out in the county it may still come. 0 = as before (indoors too from night 15)."),ECVF_Default);
+ bool LastStretchRefuses(bool bOn,int32 Taken,int32 TooOften,bool bAssessOpen,bool bAway){return bOn&&bAssessOpen&&TooOften>0&&Taken+1>=TooOften&&!bAway;}
  FString ClockText(double Seconds)
  {
   const int32 S=int32(FMath::Fmod(Seconds,86400.));
@@ -119,6 +135,22 @@ bool FS47Taken::Gate(bool bForced)
   const int32 Night=FS47FreeformSession::NightOf(C);
   if(GateRestNight!=Night){GateRestNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not yet, rest after the taking on night %d (night %d, %.2f h, s47.loop.TakenRest); the meeting ends without it"),F->Aftermath->TakenOn(),Night,FS47Happenings::NightHour(C));}
   return false;
+ }
+ // PROOF-W4-20261125 (s47.loop.LastStretchOut): the stretch that would end the post is not had in the building or at SARO.
+ if(!GateSession&&M&&M->Web&&M->Player)
+ {
+  const bool bAssessOpen=!F->Predecessor.IsValid()||F->Predecessor->Result()==FS47Predecessor::EOutcome::None;
+  if(LastStretchRefuses(CVarS47LastStretchOut.GetValueOnGameThread()!=0,F->TimesTaken(),FS47Predecessor::TakenTooOften,bAssessOpen,F->AwayOutdoorsNow()))
+  {
+   ++GateRefused;
+   const int32 Night=FS47FreeformSession::NightOf(C);
+   if(GateLastNight!=Night)
+   {
+    GateLastNight=Night;FS47Calm::OweRelief(); // as a refusal by the week's gates: the meeting ends as a scare, the night's relief owed
+    UE_LOG(LogTemp,Display,TEXT("S47: taken: not in the building or at SARO, the next would be the last stretch (night %d, %.2f h, taken %d, s47.loop.LastStretchOut); the meeting ends without it"),Night,FS47Happenings::NightHour(C),F->TimesTaken());
+   }
+   return false;
+  }
  }
  if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))
  {
@@ -589,6 +621,16 @@ void FS47Taken::Stop()
 void FS47Taken::Step(double Dt)
 {
  if(!M||!M->Player||!M->Freeform||!M->Audio||Dt<=0)return;
+ // PROOF-W4-20261125 (s47.taken.AgeAtPace): at the natural run's pace, in pieces of a quarter second (as the highway passage), so that
+ // every stage still sees each of its moments; at the wheel the pace is 1 and this is one piece of Dt, as before.
+ const double TakenPace=Now==EStage::None?1.:AgePace(CVarS47TakenAgeAtPace.GetValueOnGameThread()!=0,M->Freeform->Director?M->Freeform->Director->TestPaceNow():1.);
+ if(TakenPace<=1.){StepPiece(Dt);return;}
+ double Left=Dt*TakenPace;
+ while(Left>1e-9){const double Piece=FMath::Min(Left,.25);StepPiece(Piece);Left-=Piece;if(Now==EStage::None)break;}
+}
+void FS47Taken::StepPiece(double Dt)
+{
+ if(!M||!M->Player||!M->Freeform||!M->Audio||Dt<=0)return;
  StepMist(Dt);
  // FF-FARM-MISSING-TIME-01: getting up off the ground in town, held with the game behind a menu; anything new under way ends it.
  if(bRising){if(Now!=EStage::None)EndRise();else if(!(M->bPausedByMenu||M->ModalOpen())&&(RiseAge+=Dt)>=GetUpSeconds)EndRise();}
@@ -741,5 +783,13 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  OK&=FS47Aftermath::SelfTest(Lines);
  OK&=S47TakenWake::SelfTest(Lines); // FF-FARM-MISSING-TIME-01
  OK&=S47TakenBill::SelfTest(Lines); // T16-POWER-20261124
+ // PROOF-W4-20261125
+ Check(AgePace(true,60.)==60.&&AgePace(true,1.)==1.&&AgePace(true,.2)==1.&&AgePace(true,500.)==60.&&AgePace(false,60.)==1.,TEXT("PROOF-W4: a taking ages at the natural run's pace, never under real seconds, never over x60; at the wheel (pace 1) and with s47.taken.AgeAtPace 0 by real seconds"));
+ {
+  const int32 TooMany=FS47Predecessor::TakenTooOften;
+  Check(!LastStretchRefuses(true,TooMany-2,TooMany,true,false)&&LastStretchRefuses(true,TooMany-1,TooMany,true,false)&&!LastStretchRefuses(true,TooMany-1,TooMany,true,true)&&LastStretchRefuses(true,TooMany,TooMany,true,false)
+   &&!LastStretchRefuses(true,TooMany-1,TooMany,false,false)&&!LastStretchRefuses(false,TooMany-1,TooMany,true,false),
+   TEXT("PROOF-W4: with the next stretch the last, no taking in the building or at SARO, out in the county as before; not before, not once her assessment is decided, not with s47.loop.LastStretchOut 0"));
+ }
  return OK;
 }

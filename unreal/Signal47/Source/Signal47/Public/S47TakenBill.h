@@ -29,5 +29,13 @@ namespace S47TakenBill
  // The weekly sheet's repair lines for a week with Total due, of which Taken came from a taking (What: SheetWhat's word). Old shape
  // (one field line) when Taken is 0.
  SIGNAL47_API FString SheetLines(int32 Total,int32 Taken,const FString& What);
+ // PROOF-W4-20261125 (proof30 of 0.9.208, week 4: two takings put $12 on the sheet on top of the full $70 upkeep, and the hours they
+ // took cost about $21 of the desk's pay; the week closed at -$2, under the $0-150 band of 9 November and ECON-TUNE21). s47.taken.RepairWaive
+ // (1; 0 = as before): when what the week's nights paid (WeekPay) does not cover the week's charges (Charges, before anything carried),
+ // Dr. Ward signs off the repairs after the lost hours (Taken, the taking's part of the repairs): the whole of it, on its own line. The
+ // field's repairs, the upkeep and the rest of the sheet stay; ECON-TUNE21's values are not touched. Waived returns what is signed off.
+ SIGNAL47_API bool WaiveOn();
+ SIGNAL47_API int32 Waived(bool bOn,int32 Taken,int32 WeekPay,int32 Charges);
+ SIGNAL47_API FString WaivedLine(int32 Amount);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
