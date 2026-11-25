@@ -38,7 +38,10 @@ S47RoadGlimpse::FPlan S47RoadGlimpse::PlanFor(int32 Seed,int32 Night,double Truc
  FPlan P;
  // Which: something low a little less often than the tall one; Tom's two in an order of the seed's, then what stands in for them.
  const bool bCosmicFirst=R(0x52474232u)<.5;
- const TArray<FString> TallOrder=bCosmicFirst?TArray<FString>{TEXT("cosmic"),TEXT("nordic"),TEXT("tall"),TEXT("shadow")}:TArray<FString>{TEXT("nordic"),TEXT("cosmic"),TEXT("tall"),TEXT("shadow")};
+ TArray<FString> TallOrder=bCosmicFirst?TArray<FString>{TEXT("cosmic"),TEXT("nordic"),TEXT("tall"),TEXT("shadow")}:TArray<FString>{TEXT("nordic"),TEXT("cosmic"),TEXT("tall"),TEXT("shadow")};
+ // AGENDA-CARDS-20261125: the tall crossing is the observer's (the Nordic) first; the Cosmic one's only on a night she answers
+ const bool bCards=Want.IsEmpty()&&S47AlienAgenda::CardsOn();
+ if(bCards)TallOrder=S47AlienAgenda::AnsweredTonight(Night)?TArray<FString>{TEXT("cosmic"),TEXT("nordic"),TEXT("tall"),TEXT("shadow")}:TArray<FString>{TEXT("nordic"),TEXT("tall"),TEXT("shadow")};
  // AGENDA2-20261124: the low one is the crab at work, the crew's (S47AlienAgenda::CrabLowShare: more in Sample and Retrieve, the low
  // one by preference after the Pale One's search, never once the crew has gone; .42 with s47.alien.Agenda 0). Once the crew has gone
  // the tall crossing is the shade's alone (a cryptid's), unless F10 asks for a body.
@@ -55,12 +58,23 @@ S47RoadGlimpse::FPlan S47RoadGlimpse::PlanFor(int32 Seed,int32 Night,double Truc
  P.Body=P.Id==TEXT("crawler")?EBody::Low:EBody::Tall;
  P.Side=R(0x52474233u)<.5?1.:-1.;
  P.bTracks=R(0x52474234u)<.55;
+ // AGENDA-CARDS-20261125: the crab at work in Sample and Retrieve always leaves its prints on the far shoulder
+ if(bCards&&P.Body==EBody::Low&&S47AlienAgenda::CrabTracks(Night))P.bTracks=true;
  // How far ahead: the seed's, but never so near that the truck could come up to it before it is across.
  const double V=FMath::IsFinite(TruckSpeed)?FMath::Abs(TruckSpeed):0.;
  const double Seeded=FromM+(ToM-FromM)*R(0x52474235u);
  P.AheadM=FMath::Clamp(FMath::Max(Seeded,GoneWithinM+V*Seconds(P)+Spare),FromM,ToM);
  // The stop on the crown only when there is time for it.
  P.bLooks=P.Body==EBody::Tall&&R(0x52474236u)<.4&&GoneWithinM+V*(Seconds(P)+LookSeconds)+Spare<=P.AheadM;
+ // AGENDA-CARDS-20261125: the observer always stops and turns to the lights, ObserverLookSeconds when there is room for it ahead (the
+ // crossing set farther out for it, within ToM), else the usual stop, else none
+ if(bCards&&P.Id==TEXT("nordic"))
+ {
+  const double Long=S47AlienAgenda::ObserverLookSeconds;
+  const double NeedLong=GoneWithinM+V*(Seconds(P)+Long)+Spare;
+  if(NeedLong<=ToM){P.AheadM=FMath::Clamp(FMath::Max(P.AheadM,NeedLong),FromM,ToM);P.bLooks=true;P.Look=Long;}
+  else P.bLooks=GoneWithinM+V*(Seconds(P)+LookSeconds)+Spare<=P.AheadM;
+ }
  return P;
 }
 
@@ -111,7 +125,8 @@ FString S47RoadGlimpse::FigureFor(int32 Seed,int32 Night,uint32 Salt,TFunctionRe
   const float Roll=FS47NightRhythm::Roll(Seed,Night,Salt^0x46494755u);
   Pick=S47AlienKinds::LeanFigure(S47AlienKinds::NightLean(Seed,Night),Roll);
   // ALIEN-AGENDA-20261124: the observer on the rise in Retrieve, and only the shade once the crew has gone (as drawn with the switch off)
-  Pick=S47AlienAgenda::SteerFigure(Pick,Night,FS47NightRhythm::Roll(Seed,Night,Salt^0x4f425352u));
+  // AGENDA-CARDS-20261125: by the figures' cards and the cryptids' group (S47AlienAgenda::CardFigure; SteerFigure with both off)
+  Pick=S47AlienAgenda::CardFigure(Pick,S47AlienAgenda::FigureAtOfSalt(Salt),Night,FS47NightRhythm::Roll(Seed,Night,Salt^0x4f425352u));
  }
  // Only Tom's own: without it the shade stands there as before.
  const TCHAR* Path=Pick.IsEmpty()?nullptr:PathOf(Pick);

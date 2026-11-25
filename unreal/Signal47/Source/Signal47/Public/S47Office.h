@@ -36,6 +36,12 @@ public:
  // spare is still the player's to take, and Use shuts it as always. False: not built, or open already. Saved as "drawerOpen", as ever.
  bool OpenDrawerUnseen();
  bool DrawerOpen() const { return bReady && bDrawerTarget; }
+ // KEY-DRESSER-20261125: s47.saro.KeyInDresser (1; 0 as before): no service cabinet in the hall, the spare lies on the hall dresser beside
+ // the walkie. KeyOnDresser: this build of the office has it so (the cvar at build, the licensed dresser there, not -S47SaroFixesBefore);
+ // KeyPlacedOnDresser: and it is on the dresser now (the props are placed after the web).
+ static bool KeyInDresserOn();
+ bool KeyOnDresser() const;
+ bool KeyPlacedOnDresser() const;
  // Read means the actual text was opened; browsing the private folder is not a read.
  bool ReadLibraryDocument(const FString& Id);
  bool DocumentRead(const FString& Id) const;
@@ -62,6 +68,7 @@ private:
  TArray<FString> ReadDocuments;
  bool Here() const;
  bool InReach(const FString& Id) const;
+ bool PlaceKeyOnDresser();
  bool AccessAvailable() const;
  bool RecoverRestoredChairPose(FVector& P, double Radius);
  void Apply();

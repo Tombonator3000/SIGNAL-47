@@ -5,6 +5,7 @@
 #include "S47RoswellBrain.h"
 #include "S47Freeform.h"
 
+#include "HAL/IConsoleManager.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -25,6 +26,27 @@
 
 namespace
 {
+ // STALL-ROUTES-20261125: -S47InvasionPathTest asked 9 Roswell routes at SARO and found 0, with the shared way offered or without.
+ TAutoConsoleVariable<int32> CVarLiftGround(TEXT("s47.alien.RoswellLiftGround"),1,
+  TEXT("STALL-ROUTES-20261125: a Roswell route's point is planted on the floor near the start's height and, when there is none there, near the ")
+  TEXT("previous point's and on the ground the place says is there (1); or only near the start's height, so a way that climbs or falls more ")
+  TEXT("than 0.8 m over its length (SARO's yard to its floor) was never a route (0, as before)."));
+ TAutoConsoleVariable<int32> CVarFirmWay(TEXT("s47.alien.RoswellFirmWay"),1,
+  TEXT("STALL-ROUTES-20261125: the shared way offered to a Roswell body keeps to ground the walk may stand on (1); or the INVASION way, ")
+  TEXT("which crosses ground the walk refuses (a bank, a fence line) at a cost, and which the body's own physical test then always refused (0, as before)."));
+ TAutoConsoleVariable<int32> CVarSharedSampled(TEXT("s47.alien.RoswellSharedSampled"),1,
+  TEXT("PATH-TEST2-20261125: the shared way offered to a Roswell body is proved by its physical test at points SharedSampleM apart (a step ")
+  TEXT("that climbs more than a stair's worth between two is looked at every 0.2 m), the points so proved are the route, and the straight ")
+  TEXT("attempt is not made when the grid says the straight line is no firm walk (1); or every 0.2 m of every leg, the route then planted ")
+  TEXT("again every 0.2 m and the straight attempt always made first, so a way of 19-31 m spent the 1500 native queries and none was a route (0, as before)."));
+ constexpr double SharedSampleM = .5;
+ TAutoConsoleVariable<int32> CVarSweepFix(TEXT("s47.alien.RoswellSweepFix"),1,
+  TEXT("ROSWELL-SWEEP-20261125: where the body's capsule finds something solid on a point of the shared way that the grid cannot see (the grid ")
+  TEXT("is read off the walk's collider rects, the capsule meets every shown mesh: a stair's handrail post, a wall's plinth, a fence post, a ")
+  TEXT("decal plate standing out past its rect), a side step of 0.15, 0.3 or 0.45 m across the leg is tried, away from what was hit first, each ")
+  TEXT("proved by the same physical test and the grid's firm line from the point before, and carried on along the leg (1); or the whole shared ")
+  TEXT("way is dropped at the first such point (0, as before: 9 of 9 Roswell routes at SARO refused)."));
+ constexpr int32 SweepFixMaxSteps = 24;
  bool Finite(const FVector& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z); }
  FVector2D Flat(const FVector& P) { return FVector2D(P.X, P.Z); }
  FIntVector Millimetres(const FVector& P) { return FIntVector(FMath::RoundToInt(P.X * 1000), FMath::RoundToInt(P.Y * 1000), FMath::RoundToInt(P.Z * 1000)); }
@@ -208,6 +230,18 @@ TOptional<double> FS47RoswellWorld::Floor(const FVector& NearFoot) const
  return Y;
 }
 
+TOptional<double> FS47RoswellWorld::FloorOrGround(const FVector& NearFoot) const
+{
+ // STALL-ROUTES-20261125: the floor near this height, else (s47.alien.RoswellLiftGround) near the ground the place says is here
+ const auto Y = Floor(NearFoot);
+ if (Y.IsSet() || CVarLiftGround.GetValueOnGameThread() == 0 || !Finite(NearFoot) || RoofLayer(NearFoot)) return Y;
+ const double G = ExpectedGround(NearFoot.X, NearFoot.Z, NearFoot.Y);
+ if (!FMath::IsFinite(G) || FMath::Abs(G - NearFoot.Y) < .01) return Y;
+ FVector P = NearFoot; P.Y = G;
+ if (RoofLayer(P)) return Y;
+ return Floor(P);
+}
+
 TOptional<FVector> FS47RoswellWorld::GroundedStep(const FVector& From, const FVector& Desired) const
 {
  if (!Finite(From) || !Finite(Desired) || RoofLayer(From) != RoofLayer(Desired)) return {};
@@ -245,11 +279,17 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
  const FVector Lift(0, Height * .5 + .035, 0);
  const auto Capsule = FCollisionShape::MakeCapsule(Radius * 100, Height * 50);
  const bool bGroundQuery = !RoofLayer(From);
- auto Clear = [this, &Q, &H, &Capsule, bGroundQuery](const FVector& A, const FVector& B)
+ auto Clear = [this, &Q, &H, &Capsule, &Lift, bGroundQuery](const FVector& A, const FVector& B)
  {
   if (!NativeQueryAllowed()) return false;
   const bool Clear = !M->Web->GetWorld()->SweepSingleByChannel(H, S47Three::ToUE(A), S47Three::ToUE(B),
    FQuat::Identity, ECC_Visibility, Capsule, Q);
+  // ROSWELL-SWEEP-20261125: what was hit, for the shared way's "leg refused" line (DescribeBlock)
+  if (!Clear)
+  {
+   BlockComp = H.GetComponent(); BlockAt = S47Three::ToThree(H.ImpactPoint); BlockNormal = H.ImpactNormal;
+   bBlockPenetrating = H.bStartPenetrating; BlockFoot = A - Lift;
+  }
   if (!Clear && RoofDiagnostics() && A.Y > 3)
   {
    static int32 Logged = 0;
@@ -373,14 +413,39 @@ TOptional<FVector> FS47RoswellWorld::FreeFrom(const FVector& At, double BackYaw,
  return FS47RoswellBrain::NearestFree(At, BackYaw, Reach, Planted, ClearWay);
 }
 
+FString FS47RoswellWorld::LastPathShared() const
+{
+ // ROSWELL-SWEEP-20261125: and what the capsule hit (when that refused it), and the side steps taken round what the grid cannot see
+ return FString::Printf(TEXT("%s at %.1f %.1f%s%s, %d queries%s"), LastShared, LastSharedAt.X, LastSharedAt.Y,
+  LastSharedHit.IsEmpty() ? TEXT("") : TEXT(" ("), LastSharedHit.IsEmpty() ? TEXT("") : *(LastSharedHit + TEXT(")")), LastSharedQueries,
+  LastSharedSteps > 0 ? *FString::Printf(TEXT(", %d side steps"), LastSharedSteps) : TEXT(""));
+}
+
+FString FS47RoswellWorld::DescribeBlock() const
+{
+ // ROSWELL-SWEEP-20261125: the component, its actor, the web node it is (merged groups have no name: their index), where and how
+ const UPrimitiveComponent* C = BlockComp.Get();
+ FString Node = TEXT("none");
+ if (C && M && M->Web)
+ {
+  const int32 Id = M->Web->NodeOf(C);
+  if (const auto* N = M->Web->Node(Id)) Node = N->Name.IsEmpty() ? FString::Printf(TEXT("#%d (unnamed, geo %d)"), Id, N->Geo) : FString::Printf(TEXT("'%s' #%d"), *N->Name, Id);
+ }
+ return FString::Printf(TEXT("hit %s of %s, node %s, at %.2f %.2f %.2f (%.2f m above the foot), normal %.2f %.2f %.2f%s"),
+  *GetNameSafe(C), C ? *GetNameSafe(C->GetOwner()) : TEXT("none"), *Node, BlockAt.X, BlockAt.Y, BlockAt.Z, BlockAt.Y - BlockFoot.Y,
+  BlockNormal.X, BlockNormal.Y, BlockNormal.Z, bBlockPenetrating ? TEXT(", the capsule began inside it") : TEXT(""));
+}
+
 TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) const
 {
+ LastShared = TEXT("not offered"); LastSharedAt = Flat(From); LastSharedQueries = 0; LastSharedHit.Reset(); LastSharedSteps = 0;
  int32 ReturnedPoints = 0;
  bool bCounted = false;
  const TCHAR* Outcome = TEXT("invalid request");
  const TCHAR* Method = TEXT("none");
  ON_SCOPE_EXIT
  {
+  LastOutcome = Outcome; LastMethod = Method; LastQueries = bCounted ? PlanningQueries : 0; // STALL-ROUTES-20261125: for the path test
   if (GroundDiagnostics())
   {
    static int32 Logged = 0;
@@ -397,17 +462,33 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  TGuardValue<bool> PlanningScope(bPlanning, true);
  if (!IsStandable(From) || !IsStandable(To)) return {};
  const bool bRoof = RoofLayer(From);
- auto Lift = [this, &From](const FVector2D& P) -> TOptional<FVector>
+ // STALL-ROUTES-20261125 (s47.alien.RoswellLiftGround): a point is planted near the start's height, as before; when nothing is there,
+ // near NearY (the previous point's, where the route has one) and then on the ground the place says is there. Before, a route whose
+ // ground rose or fell more than 0.8 m from its start (Floor's own fallback) lost its support part way and was no route at all.
+ const bool bLiftGround = !bRoof && CVarLiftGround.GetValueOnGameThread() != 0;
+ auto LiftNear = [this, &From, bLiftGround](const FVector2D& P, double NearY) -> TOptional<FVector>
  {
   FVector V(P.X, From.Y, P.Y);
-  const auto Y = Floor(V);
+  auto Y = Floor(V);
+  if (!Y.IsSet() && bLiftGround)
+  {
+   if (FMath::IsFinite(NearY) && FMath::Abs(NearY - From.Y) > .01) { FVector N = V; N.Y = NearY; if (!RoofLayer(N)) Y = Floor(N); }
+   if (!Y.IsSet()) Y = FloorOrGround(V);
+  }
   if (!Y.IsSet()) return {};
   V.Y = Y.GetValue(); return V;
  };
+ auto Lift = [&LiftNear, &From](const FVector2D& P) -> TOptional<FVector> { return LiftNear(P, From.Y); };
  TArray<FVector2D> Route;
+ // PATH-TEST2-20261125 (s47.alien.RoswellSharedSampled): the grid asked first; where its straight line is no firm walk the straight
+ // physical attempt (every 0.2 m until it is refused, up to ~30 queries a metre) is not made
+ const bool bSampled = !bRoof && S47AlienPath::SharedOn() && CVarSharedSampled.GetValueOnGameThread() != 0;
+ const S47AlienPath::FGrid* SampledGrid = bSampled ? FS47AlienPathWorld::Use(M) : nullptr;
+ const bool bSkipDirect = SampledGrid && SampledGrid->In(Flat(From)) && SampledGrid->In(Flat(To)) && !SampledGrid->Line(Flat(From), Flat(To), nullptr, true);
+ TArray<FVector> SharedFeet; // (the shared way's proved points, when sampled: the route itself)
  // The common open-ground/roof case needs no graph or candidate collision pass.
  Method = TEXT("direct");
- if (MoveAllowed(From, To)) Route.Add(Flat(To));
+ if (!bSkipDirect && MoveAllowed(From, To)) Route.Add(Flat(To));
  else
  {
  Outcome = TEXT("native query budget");
@@ -418,24 +499,135 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  // where it is going, is dropped and the graph is asked as before, with its query budget as it stood.
  bool bShared = false;
  if (!bRoof && S47AlienPath::SharedOn())
-  if (const S47AlienPath::FGrid* Grid = FS47AlienPathWorld::Use(M))
+ {
+  LastShared = TEXT("no grid here");
+  if (const S47AlienPath::FGrid* Grid = bSampled ? SampledGrid : FS47AlienPathWorld::Use(M))
   {
    TArray<FVector2D> Way;
-   if (Grid->In(Flat(From)) && Grid->In(Flat(To)) && Grid->Path(Flat(From), Flat(To), Way) && Way.Num() > 0 && FVector2D::Distance(Way.Last(), Flat(To)) < .05)
+   // STALL-ROUTES-20261125 (s47.alien.RoswellFirmWay): only over ground the walk may stand on (GroundAllowed refuses the rest)
+   const bool bFirm = CVarFirmWay.GetValueOnGameThread() != 0;
+   LastShared = !Grid->In(Flat(From)) || !Grid->In(Flat(To)) ? TEXT("an end outside the grid") : TEXT("no firm way on the grid");
+   if (Grid->In(Flat(From)) && Grid->In(Flat(To)) && Grid->Path(Flat(From), Flat(To), Way, nullptr, bFirm) && Way.Num() > 0 && FVector2D::Distance(Way.Last(), Flat(To)) < .05)
    {
     const int32 QueriesWere = PlanningQueries;
     bShared = true;
+    if (bSampled)
+    {
+     // PATH-TEST2-20261125: the same physical test as MoveAllowed's, at points SharedSampleM apart along each leg (the capsule is swept
+     // the whole way between two, so nothing solid is passed over; a climb of more than MaxStep between two is looked at every 0.2 m),
+     // each point planted where the route will stand; so ~14 queries a metre, not ~30, and the points are the route
+     const TArray<FS47Rect> Obstacles = Blocks(false);
+     FVector Prev = From;
+     // the physical test of one point from Prev: null when it may stand there and step there, else why not
+     const auto Check = [&](const FVector2D& Q, FVector& Out) -> const TCHAR*
+     {
+      const auto Next = LiftNear(Q, Prev.Y);
+      if (!Next.IsSet()) return TEXT("a leg refused: no floor");
+      const FVector N = Next.GetValue();
+      if (FMath::Abs(N.Y - Prev.Y) > MaxStep) return TEXT("a leg refused: a step too high");
+      if (!GroundAllowed(N)) return TEXT("a leg refused: ground the walk refuses");
+      for (const FS47Rect& R : Obstacles) if (Inside(R, N, Radius)) return TEXT("a leg refused: a collider");
+      if (!BodyClear(Prev, N)) return TEXT("a leg refused: something solid in the sweep");
+      // REVIEW5-20261125: half-way between two points too (one trace, the planning cache's): a ditch or a gap narrower than the
+      // half-metre step, or a strip of ground the walk refuses, is not stepped over
+      if (!Prev.Equals(N, .001))
+      {
+       const FVector Half = (Prev + N) * .5;
+       if (!GroundAllowed(Half)) return TEXT("a leg refused: ground the walk refuses half-way");
+       const auto Mid = Support(Half);
+       if (!Mid.IsSet() || FMath::Abs(Mid.GetValue() - Half.Y) > MaxStep) return TEXT("a leg refused: no ground half-way");
+      }
+      for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
+      {
+       const auto Edge = Support(N + Offset);
+       if (!Edge.IsSet() || FMath::Abs(Edge.GetValue() - N.Y) > MaxStep) return TEXT("a leg refused: the sole unsupported");
+      }
+      Out = N; return nullptr;
+     };
+     // ROSWELL-SWEEP-20261125 (s47.alien.RoswellSweepFix): the grid knows only the walk's collider rects; the capsule meets every shown
+     // mesh, and some stand out past their rects (a handrail post at SARO's steps, the wing's plinth, a fence post). Where a point is
+     // refused, a side step across the leg (away from what was hit first) is tried, proved the same way and by the grid's firm line
+     // from the point before, and kept (Bias) for the leg's next points; the way's last point (To) is never moved.
+     const bool bSweepFix = CVarSweepFix.GetValueOnGameThread() != 0;
+     FVector2D Perp(0, 1);
+     double Bias = 0;
+     const auto Sample = [&](const FVector2D& Q, bool bEnd) -> bool
+     {
+      LastSharedAt = Q;
+      FVector N;
+      if (bSweepFix && !bEnd && Bias != 0)
+      {
+       const FVector2D B = Q + Perp * Bias;
+       if (SampledGrid->Line(Flat(Prev), B, nullptr, true) && !Check(B, N)) { SharedFeet.Add(N); Prev = N; return true; }
+      }
+      const TCHAR* Why = Check(Q, N);
+      if (!Why) { Bias = 0; SharedFeet.Add(N); Prev = N; return true; }
+      const bool bSolid = FCString::Strcmp(Why, TEXT("a leg refused: something solid in the sweep")) == 0;
+      const FVector BlockWas = BlockAt;
+      if (bSolid) LastSharedHit = DescribeBlock();
+      if (bSweepFix && !bEnd && LastSharedSteps < SweepFixMaxSteps && !bPlanningExhausted)
+      {
+       // away from what the capsule hit first (when it hit something), else either way
+       const double Away = bSolid && FVector2D::DotProduct(Perp, Q - Flat(BlockWas)) < 0 ? -1. : 1.;
+       for (const double Side : {.15 * Away, -.15 * Away, .30 * Away, -.30 * Away, .45 * Away, -.45 * Away})
+       {
+        if (bPlanningExhausted) break;
+        if (FMath::IsNearlyEqual(Side, Bias)) continue; // (tried above)
+        const FVector2D B = Q + Perp * Side;
+        if (!SampledGrid->Line(Flat(Prev), B, nullptr, true) || Check(B, N)) continue;
+        Bias = Side; ++LastSharedSteps; LastSharedHit.Reset();
+        SharedFeet.Add(N); Prev = N; return true;
+       }
+      }
+      LastShared = Why;
+      if (bSweepFix && !bEnd && LastSharedSteps < SweepFixMaxSteps) LastSharedHit += LastSharedHit.IsEmpty() ? TEXT("no side step within 0.45 m") : TEXT("; no side step within 0.45 m");
+      return false;
+     };
+     FVector2D LegFrom = Flat(From);
+     for (int32 Leg = 0; bShared && Leg < Way.Num(); ++Leg)
+     {
+      const FVector2D P = Way[Leg];
+      const int32 Count = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(LegFrom, P) / SharedSampleM));
+      const FVector2D Dir = (P - LegFrom).GetSafeNormal();
+      if (!Dir.IsNearlyZero()) Perp = FVector2D(-Dir.Y, Dir.X);
+      Bias = 0;
+      const bool bLastLeg = Leg == Way.Num() - 1;
+      for (int32 I = 1; bShared && I <= Count && !bPlanningExhausted; ++I)
+      {
+       const FVector2D A = FMath::Lerp(LegFrom, P, double(I - 1) / Count), Q = FMath::Lerp(LegFrom, P, double(I) / Count);
+       const bool bEnd = bLastLeg && I == Count;
+       // a climb between the two: the finer way (0.2 m), as before
+       const auto Probe = LiftNear(Q, Prev.Y);
+       if (Probe.IsSet() && FMath::Abs(Probe.GetValue().Y - Prev.Y) > MaxStep)
+       {
+        const int32 Fine = FMath::Max(2, FMath::CeilToInt(FVector2D::Distance(A, Q) / .20));
+        for (int32 F = 1; bShared && F <= Fine && !bPlanningExhausted; ++F) bShared = Sample(FMath::Lerp(A, Q, double(F) / Fine), bEnd && F == Fine);
+       }
+       else bShared = Sample(Q, bEnd);
+      }
+      LegFrom = P;
+     }
+     if (bPlanningExhausted) LastShared = TEXT("native query budget");
+     else if (bShared) LastShared = TEXT("proved, sampled");
+    }
+    else
+    {
     FVector2D At = Flat(From);
+    double AtY = From.Y;
     for (const FVector2D& P : Way)
     {
-     const auto X = Lift(At), Y = Lift(P);
-     if (!X.IsSet() || !Y.IsSet() || !MoveAllowed(X.GetValue(), Y.GetValue())) { bShared = false; break; }
-     At = P;
+     const auto X = LiftNear(At, AtY), Y = LiftNear(P, AtY);
+     if (!X.IsSet() || !Y.IsSet() || !MoveAllowed(X.GetValue(), Y.GetValue())) { bShared = false; LastSharedAt = P; LastShared = bPlanningExhausted ? TEXT("native query budget") : TEXT("a leg refused"); break; }
+     At = P; AtY = Y.GetValue().Y;
     }
+    if (bShared) LastShared = bPlanningExhausted ? TEXT("native query budget") : TEXT("proved, every 0.2 m");
+    }
+    LastSharedQueries = PlanningQueries - QueriesWere;
     if (bShared && !bPlanningExhausted) { Method = TEXT("shared"); Route = MoveTemp(Way); }
-    else { bShared = false; PlanningQueries = QueriesWere; bPlanningExhausted = false; }
+    else { bShared = false; SharedFeet.Reset(); PlanningQueries = QueriesWere; bPlanningExhausted = false; }
    }
   }
+ }
  if (!bShared)
  {
  Method = TEXT("graph");
@@ -455,16 +647,18 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  Outcome = TEXT("support lost while lifting route");
  TArray<FVector> Result;
  FVector Previous = From;
+ // PATH-TEST2-20261125: a shared way proved by samples is its proved points (each planted where it stands)
+ if (SharedFeet.Num() > 0) Result = MoveTemp(SharedFeet);
  // Densify returned 3D path so a raised strip/ramp's height is not interpolated as flat.
- for (const FVector2D& P : Route)
+ else for (const FVector2D& P : Route)
  {
-  const auto End = Lift(P);
+  const auto End = LiftNear(P, Previous.Y);
   if (!End.IsSet()) return {};
   const FVector Begin = Previous;
   const int32 Count = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Flat(Begin), P) / .20));
   for (int32 I = 1; I <= Count; ++I)
   {
-   const auto Next = Lift(FMath::Lerp(Flat(Begin), P, double(I) / Count));
+   const auto Next = LiftNear(FMath::Lerp(Flat(Begin), P, double(I) / Count), Previous.Y);
    if (!Next.IsSet() || FMath::Abs(Next.GetValue().Y - Previous.Y) > MaxStep) return {};
    Result.Add(Next.GetValue()); Previous = Next.GetValue();
   }

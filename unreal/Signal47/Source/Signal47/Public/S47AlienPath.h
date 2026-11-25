@@ -31,11 +31,30 @@ namespace S47AlienPath
  SIGNAL47_API bool SharedOn(); // s47.alien.SharedPathing (1; 0: Freeform's figures move as they did)
  SIGNAL47_API bool DebugOn();  // s47.invasion.PathDebug (0; 1: each one's state every 2 s in the log, its way drawn)
  SIGNAL47_API bool TilesOn();  // s47.alien.PathTiles (1; 0: every change of a collider works the whole grid out again, as before)
+ // REVIEW4-20261125: s47.alien.PathSettleSafe (1; 0 as before): while the connected parts are being worked out again after a change by
+ // tiles (Settle), Path does not refuse on the old parts and Same says yes for two open places (DevWaves puts nobody back on stale
+ // parts); a fill under way goes on through a change that cannot have touched what it has read, and a short rest is finished at once
+ SIGNAL47_API bool SettleSafeOn();
+ // REVIEW4-20261125: s47.alien.PathFirmParts (1; 0 as before): a firm Path (bFirm) is refused at once when its ends are in different
+ // firm parts (the parts over ground the walk may stand on), or its goal is on Soft ground, instead of looking at MaxExpandFirm cells
+ SIGNAL47_API bool FirmPartsOn();
+ // REVIEW4-20261125: s47.alien.PathRoomAnchor (1; 0 as before): outside SARO the rooms are taken round the nearest room under a roof to
+ // the player (whole: a room any part of which is in reach, and every room of its building), not round where the player stood; with
+ // none in reach, looked for again once the player has gone ReanchorM on
+ SIGNAL47_API bool RoomAnchorOn();
+ // PATH-TEST2-20261125: s47.alien.PathOpenLeaves (1; 0 as before): the leaf of a door that stands open is no wall in the grid, as a
+ // named leaf already was not (the toilet's, the office's: "not a door's lock or leaf: the door's own zone says whether it is a way
+ // through"). The web doors' open leaves have no id and so were read as colliders: SARO's corridor door, open, stands .82 m into the
+ // corridor, and with the service cabinet (PT-HALL, x -1.70..-1.02) 0.40 m off its end the corridor east of it (the passing bay, the
+ // Operations office, the restroom) was cut off from every way in. KEY-DRESSER-20261125 (s47.saro.KeyInDresser 1): the cabinet and its
+ // foot collider (office:serviceCabinetFoot) are no longer built, so the grid has the corridor's full width there.
+ SIGNAL47_API bool OpenLeavesOn();
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
+ SIGNAL47_API bool TestRoswellStrict(); // D211: -S47InvasionPathTestRoswell makes the Roswell routes a pass condition (the shared way is refused by the sweep at SARO, a known open finding)
 
  inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
  inline constexpr double StuckSeconds=2., StuckMoveM=.3, StuckFreeM=2.;
- inline constexpr int32 StuckReplans=3, MaxCells=700000, MaxExpand=MaxCells;
+ inline constexpr int32 StuckReplans=3, MaxCells=700000, MaxExpand=MaxCells, MaxExpandFirm=120000;
 
  enum class ECell : uint8 { Free, Soft, Hard };
  using FBoxId=S47AlienAI::FRoom; // a box in the ground plane (three metres, x and z) and its name
@@ -47,6 +66,9 @@ namespace S47AlienPath
  struct FInput
  {
   TArray<FBoxId> Walk, Solid, Hull, Rooms, Doors;
+  // PATH-TEST2-20261125: the zones of doors that are shut (no walk: no cell of them is Free by them). For the audit only: a room
+  // reached only through one is behind a shut door (said, not a finding), as the door rules have it while it is shut.
+  TArray<FBoxId> Shut;
   TFunction<bool(double X,double Z)> Land;
  };
  // A place a held body goes round for a while.
@@ -73,11 +95,19 @@ namespace S47AlienPath
   // The connected parts after a change by tiles, up to Cells cells a call; true when they are worked out (nothing waiting).
   bool Settle(int32 Cells);
   bool Settling() const { return FillI>=0; }
+  // REVIEW4-20261125: the parts (not the firm parts) still the old ones; about how many cells of work are left; how many times the
+  // fill began again since it last finished
+  bool PartsStale() const { return FillI>=0&&FillPhase==0; }
+  int32 SettleLeft() const { return FillI<0?0:(W*H-FillI)+FillStack.Num()+(FillPhase==0?W*H:0); }
+  int32 SettleRestarts() const { return FillRestarts; }
+  int32 LastExpanded() const { return Expands; } // cells the last Path looked at (for the self test)
+  bool FirmSame(const FVector2D& A,const FVector2D& B) const; // one could walk from A to B over firm ground only (the parts say so)
   int32 LastTiles() const { return TilesRead; } // tiles read again by the last Refresh (-1: the whole grid)
   int32 TileCount() const { return TW*TH; }
   // The same cells, room for a body and connected parts as O (for the self test).
   bool SameAs(const FGrid& O) const;
   static constexpr int32 TileN=32;
+  static constexpr int32 SettleFinishWork=60000,SettleMaxRestarts=4; // REVIEW4-20261125 (FS47AlienPathWorld::Use)
   bool Ready() const { return bReady; }
   bool In(const FVector2D& P) const { return bReady&&P.X>=Min.X&&P.Y>=Min.Y&&P.X<Max.X&&P.Y<Max.Y; }
   ECell At(const FVector2D& P) const;      // (outside the bounds: Soft)
@@ -86,11 +116,14 @@ namespace S47AlienPath
   bool Nearest(const FVector2D& P,double MaxM,FVector2D& Out) const; // the nearest place a body may stand
   bool Same(const FVector2D& A,const FVector2D& B) const;            // one can walk from A to B (both in the bounds and open)
   // A straight walk from A to B with room for a body (the first AgentM from A is not asked: it may stand against a wall).
-  bool Line(const FVector2D& A,const FVector2D& B,const TArray<FAvoid>* Avoid=nullptr) const;
+  // STALL-ROUTES-20261125: bFirm, ground the walk refuses (Soft) is never crossed, not even where the walk begins or ends on it
+  bool Line(const FVector2D& A,const FVector2D& B,const TArray<FAvoid>* Avoid=nullptr,bool bFirm=false) const;
   // A wall or something that stands there is between A and B (whatever room a body would need: for a reach, not a walk).
   bool Wall(const FVector2D& A,const FVector2D& B) const;
   // The way from From to To as points to walk to in turn (To's nearest open place last); false: none.
-  bool Path(const FVector2D& From,const FVector2D& To,TArray<FVector2D>& Out,const TArray<FAvoid>* Avoid=nullptr) const;
+  // STALL-ROUTES-20261125: bFirm, only over ground the walk may stand on (no Soft cell: a body held to the walk, as the Roswell bodies'
+  // physical test is, could never take a way across it), and at most MaxExpandFirm cells looked at (the parts count Soft as joined)
+  bool Path(const FVector2D& From,const FVector2D& To,TArray<FVector2D>& Out,const TArray<FAvoid>* Avoid=nullptr,bool bFirm=false) const;
   // Where a step from From towards To ends: To, or along the wall, or From. A body in a wall may only move out of it.
   FVector2D Slide(const FVector2D& From,const FVector2D& To) const;
   int32 Room(const FVector2D& P) const;    // the named room here, -1: none
@@ -108,6 +141,8 @@ namespace S47AlienPath
   TArray<uint8> Land;    // the walk's own answer for the cell's middle, read once
   TArray<uint16> Dist;   // to the nearest Hard cell, hundredths of a cell (chamfer), capped
   TArray<int32> Part;    // the connected part an open cell is in, -1: none
+  TArray<int32> FirmPart; // REVIEW4-20261125: the same over cells not Soft, joined as a firm Path steps (corners as it cuts them)
+  mutable int32 Expands=0;
   mutable TArray<float> Cost;
   mutable TArray<int32> Came;
   mutable TArray<uint32> Seen;
@@ -119,11 +154,15 @@ namespace S47AlienPath
   // ---- PATH-TILES-20261125 ----
   struct FCells { int32 X0=0,X1=-1,Z0=0,Z1=-1; };
   int32 TW=0,TH=0,TilesRead=-1,FillI=-1,FillLabel=0;
+  int32 FillPhase=0,FillRestarts=0,FirmCount=0; // REVIEW4-20261125: 0 the parts, 1 the firm parts
+  bool OpenFirmI(int32 I) const { return OpenI(I)&&Cell[I]!=uint8(ECell::Soft); }
+  void FillFirm(TArray<int32>& Out,int32& Count) const; // the firm parts, whole (Finish)
   TArray<uint32> TileSig,TileNew; // per tile: the colliders reaching into it (an order-free sum of their hashes)
   TArray<uint8> TileMark;
   TArray<int32> TileStack,PartNext,FillStack;
   TArray<FCells> Windows;
   TArray<uint16> Win;
+  TArray<uint8> WasOpen; // REVIEW4-20261125: the windows' openness before a change by tiles
   void Raster(const FCells& R);       // the ground, walls and colliders of the cells in R (inclusive), as Finish reads them
   void Sigs(TArray<uint32>& Out) const;
   void LocalDist(const FCells& D);    // the room for a body round D, exact
@@ -151,6 +190,8 @@ namespace S47AlienPath
  // ---- the audit (pure: over the grid and what it was read off) ----
  // Every named room can be reached from every way in (Spawns) and from every other room; every door is AgentM*2 wide or more at
  // its narrowest; every door touches two walk rects with no gap over GapM. A line for each finding; false if any fails.
+ // PATH-TEST2-20261125: a room that is not reached, but would be were the shut doors (In.Shut) open, is behind a shut door: one line
+ // that says so and which door (no finding: a locked office or a shut restroom is as the door rules say).
  SIGNAL47_API bool Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<FString>& Lines);
  // A door's narrowest opening, metres, across the way through it (its long side).
  SIGNAL47_API double DoorWidth(const FGrid& G,const FBoxId& Door);

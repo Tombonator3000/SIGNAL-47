@@ -173,6 +173,7 @@ static TAutoConsoleVariable<int32> CVarSaveThumbAsync(TEXT("s47.save.ThumbAsync"
 // autosaves do); 0: a new picture every time, as 0.9.185.
 // SAVE-THUMB-20261125: the save picture's GPU readback (176-288 ms in the save's frame) no longer holds the frame for an autosave
 static TAutoConsoleVariable<int32> CVarSaveAsyncThumb(TEXT("s47.save.AsyncThumb"), 1, TEXT("1: an autosave that wants a new save picture keeps the last one and has a new one read back from the GPU over the next frames, without waiting (the picture for the saves after it; also when the last one is a minute old); a manual save, the first picture of a case and a save under a menu still capture in the frame. 0: as before (every new picture read back in the save's frame)."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarSaveThumbGuard(TEXT("s47.save.ThumbGuard"), 1, TEXT("REVIEW4-20261125: 1: a save picture read back late is dropped when a newer one was taken in the frame since it began, and a readback still on its way is let go on the render thread at the engine's exit (never freed after the RHI is down). 0: as before."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarDepartureThumbAge(TEXT("s47.save.DepartureThumbAge"), 120.f, TEXT("The save on leaving SARO reuses a save picture taken within this many seconds (at most 120) instead of capturing a new one in that frame. 0: always a new picture, as 0.9.185."), ECVF_Default);
 
 // UI-TV-20261115 (game-ui-ux): the text size and the HUD's screen edge from the store, into S47Style (every font, the HUD).
@@ -2325,6 +2326,9 @@ void US47Flow::OnEnginePreExit()
 {
 	// REVIEW2-20261124: any other way out that still runs the engine's exit (a quit request, a signal), before modules shut down
 	ExitSave(TEXT("exit"));
+	// REVIEW4-20261125 (s47.save.ThumbGuard): a readback still on its way is let go now, on the render thread while it lives (later the
+	// last reference could be dropped on the game thread after the RHI is shut down), and no new one begins
+	if (CVarSaveThumbGuard.GetValueOnGameThread() != 0) { bThumbsClosed = true; DropThumbReadback(); }
 }
 
 void US47Flow::ExitSave(const TCHAR* Why)
@@ -2581,6 +2585,7 @@ struct US47Flow::FThumbReadback
 bool US47Flow::BeginThumbCapture()
 {
 	if (ThumbReadback.IsValid() || !FApp::CanEverRender()) return false;
+	if (bThumbsClosed && CVarSaveThumbGuard.GetValueOnGameThread() != 0) return false; // REVIEW4-20261125: the engine is going down
 	if (!AimThumbCapture() || !ThumbTarget) return false;
 	FTextureRenderTargetResource* Res = ThumbTarget->GameThread_GetRenderTargetResource();
 	if (!Res) return false;
@@ -2614,6 +2619,12 @@ void US47Flow::StepThumbReadback()
 			return;
 		}
 		if (Rb->CaseId != CaseId || CaseId == 0) return; // another game by now: not its picture
+		// REVIEW4-20261125 (s47.save.ThumbGuard): a picture taken in the frame since this one began is newer: it stays
+		if (CVarSaveThumbGuard.GetValueOnGameThread() != 0 && LastThumbCase == Rb->CaseId && !LastThumb.IsEmpty() && Rb->StartedAt < LastThumbAt)
+		{
+			UE_LOG(LogS47Flow, Display, TEXT("S47: save picture: the readback (%.0f ms) is older than the picture taken since; dropped"), Took * 1000.);
+			return;
+		}
 		for (FColor& C : Rb->Px) C.A = 255;
 		const FString Url = S47Image::ToDataUrl(Rb->Px, 192, 108, true, 72);
 		if (Url.IsEmpty()) return;
@@ -2655,7 +2666,12 @@ void US47Flow::DropThumbReadback()
 	if (!ThumbReadback.IsValid()) return;
 	TSharedPtr<FThumbReadback, ESPMode::ThreadSafe> Rb = MoveTemp(ThumbReadback);
 	ThumbReadback.Reset();
-	if (!GIsRHIInitialized) return;
+	if (!GIsRHIInitialized)
+	{
+		// REVIEW4-20261125 (s47.save.ThumbGuard): the RHI is down: never free the GPU readback now (left to the process's end)
+		if (CVarSaveThumbGuard.GetValueOnGameThread() != 0) (void)Rb->Readback.Release();
+		return;
+	}
 	ENQUEUE_RENDER_COMMAND(S47ThumbReadbackDrop)([Rb](FRHICommandListImmediate&) { Rb->Readback.Reset(); Rb->bDone.store(true); });
 }
 

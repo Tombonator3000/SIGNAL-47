@@ -130,6 +130,8 @@ public:
  // the player has found to where the take leaned (RefX, RefZ road-local; bRef false: from SARO), on the bearings' own ladder (SpreadFor of
  // Branches+Steps), live until noon. Once a day; takes none of the night's pointing-out. The place's title, empty when none was ringed.
  static constexpr const TCHAR* NoteCare=TEXT("care");
+ // CROSSTALK-20261125 (S47Crosstalk.h): a caught CROSSTALK's bearing from week two, the same pencilled circle (NoteCircle), its own NOW row.
+ static constexpr const TCHAR* NoteCrosstalk=TEXT("crosstalk");
  // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): LeanAz, the degrees the take leaned on when its branch was out (DeafFor; negative: not
  // known). With it and no source to lean on (bRef false), the found place nearest that line (PickOnLine) is ringed first; with no place
  // found that way, or none found at all, the place of the land nearest that line (else nearest RefX, RefZ) that nobody has looked at yet,

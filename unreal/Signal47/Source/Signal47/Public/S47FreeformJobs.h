@@ -15,6 +15,29 @@ public:
   EControl Control=EControl::PointingCross;
  };
  static constexpr int32 DailyCount=3;
+ // DAY-WORK-MORE-20261125 (Tom 25 Nov: «spilleren skal ikke måtte vente til kl. 19 på arbeid etter at han har våknet ... flere enn tre
+ // jobber per dag, et tilfeldig antall opp til 6-7»; s47.loop.DayWorkMore, 1 on, 0 as before): from day 2 a day has 5 to 7 cards (7
+ // rare), fixed by the seed and the day. The three cards as ever (slots 0-2), and the rest (slots 3 up) are day surveys: hydrogen-line
+ // drift strips (source 2, the HI run, which has no catalogue place and so is not held to the sky's hours), opening through the day
+ // from 08:00 to about 17:00 around the early cards (DaySurveyOpens), each open until the evening's close (23:30) and then the next day, as any card, so a
+ // late sleeper finds them waiting, never failed. DAY-PAY-20261125 (Tom: «Full pay, small extras»): the three cards pay as before
+ // and a day survey a flat SurveyPay, at most SurveyWeekCap a week (FS47FreeformSession::SurveyPayFor).
+ static constexpr int32 MaxDaily=7;
+ static bool DayWorkMore();
+ static int32 DayCountFor(int32 Seed,int32 Day,bool bMore);
+ static int32 DayCount(int32 Seed,int32 Day){return DayCountFor(Seed,Day,DayWorkMore());}
+ static bool DaySurveySlot(int32 Slot){return Slot>=DailyCount;}
+ static bool DaySurvey(const FCard& Card){return DaySurveySlot(Card.Slot);}
+ // The clock of day a day survey opens: 08:00 for the first, the rest placed so that the longest wait from 08:00 to 19:00 over all the
+ // day's openings (the early cards' by day included) is as short as the count allows (DaySurveyPlan: the plan's openings, sorted, the
+ // early cards' fixed ones and the widest gap), on the five-minute steps.
+ static double DaySurveyOpens(int32 Seed,int32 Day,int32 Slot);
+ static void DaySurveyPlan(int32 Seed,int32 Day,TArray<double>& Opens,TArray<double>* Fixed=nullptr,double* Widest=nullptr);
+ static constexpr double DaySurveyFrom=8*3600.,DaySurveyUntil=19*3600.;
+ // DAY-PAY-20261125: a day survey's pay ($1, on time; $0 once lapsed) and the most the day surveys pay in a week. Week one's
+ // most: 6 days of at most 4 surveys = 24 cards, capped at $10, so the week-one band ($90 to $130 after the sheet, LOOP-CASH) stays
+ // under $150 ($140 at the top).
+ static constexpr int32 SurveyPay=1,SurveyWeekCap=10;
  // Source override is meaningful only for slot 2: HI(2) or Virgo(3).
  static FCard Make(int32 Seed,int32 Day,int32 Slot,int32 Source=-1);
  // TUNE-VARIETY-20261124: s47.rx.TuneVariety (1 by default): a new card's frequency is its own (TuneShift, fixed by seed, day, slot
@@ -25,7 +48,9 @@ public:
  static double MaxTuneShift(int32 Source);
  // M7-SPREAD-20261113: slot 2's own survey for that day's week (days 1-7, 8-14, ...): HI(2) and Virgo(3) by turns, from the seed.
  static int32 WeekSource(int32 Seed,int32 Day);
- static TArray<FCard> Generate(int32 Seed,int32 Day);
+ static TArray<FCard> Generate(int32 Seed,int32 Day); // the three cards (slots 0-2), as ever
+ // DAY-WORK-MORE-20261125: the day's whole deck: the three cards and, with bMore from day 2, its day surveys (DayCountFor cards).
+ static TArray<FCard> GenerateWith(int32 Seed,int32 Day,bool bMore);
  // LOOP-NIGHT-WATCH-20261113: a clock of day on the shift's clock, which runs from 08:00 to 08:00: the small hours after 24:00.
  static double ShiftClock(double DayClock){return DayClock<8*3600.?DayClock+86400.:DayClock;}
  // The third card from day 2 is the night watch: its suggested time is in the small hours, after midnight on its own shift day.

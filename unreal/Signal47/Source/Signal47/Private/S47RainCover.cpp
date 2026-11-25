@@ -6,6 +6,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "CollisionQueryParams.h"
+#include "CoreGlobals.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
@@ -15,6 +16,9 @@ namespace S47RainCoverLocal
 {
  TAutoConsoleVariable<int32> CvRainOcclusion(TEXT("s47.weather.RainOcclusion"), 1,
   TEXT("RAIN-INDOOR-20261124: 1 (default) the rain (NS_S47_Rain, INVASION's storm wave and Tafoya Flat's storms) fades out inside a building by the interior the indoor sounds use, and falls only in the sky-open columns round the player (roof rays, cached), so at a door it rains outside only; 0: as before, the box at the feet whatever is over it."));
+ TAutoConsoleVariable<float> CvRainNightLit(TEXT("s47.weather.RainNightLit"), .55f,
+  TEXT("PAIL-RAIN-20261125 (Tom 25 Nov: the storm's rain must show at night without lightning): the least light (0..1) the rain catches, for INVASION's storm and Tafoya Flat's storms; 0.55 (the default) lifts the streaks' tint alpha from about .23 to .45; 0 is the old floor (INVASION .1, Tafoya Flat none). At once."),
+  ECVF_Default);
  constexpr int32 Half = S47RainCover::Grid / 2;
  // the grid's cells, nearest the player first (the rays go out from the middle)
  const TArray<FIntPoint>& Order()
@@ -29,6 +33,10 @@ namespace S47RainCoverLocal
  }
 }
 
+double S47RainCover::NightLit() { return FMath::Clamp(double(S47RainCoverLocal::CvRainNightLit.GetValueOnGameThread()), 0.0, 1.0); }
+static uint64 GS47RainClaimFrame = 0;
+void S47RainCover::Claim() { GS47RainClaimFrame = GFrameCounter + 1; } // +1: 0 is "never"
+bool S47RainCover::Claimed() { return GS47RainClaimFrame != 0 && GFrameCounter + 1 - GS47RainClaimFrame <= 2; }
 bool S47RainCover::Enabled() { return S47RainCoverLocal::CvRainOcclusion.GetValueOnGameThread() != 0; }
 
 double S47RainCover::AimOf(double Interior)
@@ -145,7 +153,7 @@ void S47RainCover::Drive(FState& S, US47Main* M, UNiagaraComponent* C, const FVe
  const FPlace P = Step(S, M, FeetThree, Dt);
  C->SetWorldLocation(P.Loc);
  S47FxPass::FRain R; R.Cpu = Cpu * float(P.K); R.Gpu = Gpu * float(P.K); R.Splash = Splash * float(P.K);
- S47FxPass::Apply(C, S47FxPass::RainFrame(R, WindCmS, Lit, P.Alpha));
+ S47FxPass::Apply(C, S47FxPass::RainFrame(R, WindCmS, FMath::Max(Lit, NightLit()), P.Alpha));
  // the box: the rectangle's, or the asset's own again once the switch is off
  static const FVector Default(2200., 2200., BoxHighCm);
  if (P.bBox) { S47FxPass::Apply(C, S47FxPass::RainBox(P.Extent)); S.bBoxOut = true; }

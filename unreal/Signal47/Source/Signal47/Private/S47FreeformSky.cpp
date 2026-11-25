@@ -233,6 +233,12 @@ void FS47FreeformSession::StepRxSearch(double Dt)
 		const FS47Profile P = EffectiveProfile(*SearchJob);
 		In.Use = EUse::Tune; In.Closeness = M->Story->Rx.Quality(P); In.bLocked = M->Story->Rx.Pass(P);
 	}
+	// CROSSTALK-20261125 (S47Crosstalk.h): an unscheduled carrier on the air: on TUNE the layer follows the dial onto it too (the nearer of the two)
+	{
+		double XtClose = 0; bool bXtLocked = false;
+		if (bHeard && ReceiverTab == 1 && CrosstalkTune(XtClose, bXtLocked) && XtClose > (In.Use == EUse::Tune ? In.Closeness : 0.))
+		{ In.Use = EUse::Tune; In.Closeness = XtClose; In.bLocked = bXtLocked; }
+	}
 	In.bDuck = bAudioPlaying || M->Audio->PhonePlaying() || (M->FieldRadio.IsValid() && M->FieldRadio->DaleSpeaking());
 	In.bCalm = M->Flow && M->Flow->bCalmFlash;
 	if (In.Use == EUse::Off && !RxSearch.IsValid()) return; // nothing heard yet: nothing loaded

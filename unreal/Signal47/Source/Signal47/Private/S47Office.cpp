@@ -9,6 +9,7 @@
 #include "S47SaroDoorDetail.h"
 #include "S47OfficeOwned.h"
 #include "S47OfficePapers.h"
+#include "S47Props.h"
 #include "SS47Dev.h"
 #include "S47OfficeTv.h"
 #include "S47OfficeWindow.h"
@@ -172,12 +173,23 @@ namespace
  }
 }
 
+namespace S47OfficeLocal
+{
+ TAutoConsoleVariable<int32> CVarKeyInDresser(TEXT("s47.saro.KeyInDresser"), 1,
+  TEXT("KEY-DRESSER-20261125 (Tom: the corridor is narrow): 1 (the default): no service cabinet in the SARO hall; Dale's tagged spare lies on the hall dresser's top beside the walkie, taken as the old key was. 0: as before (PT-HALL's service cabinet with its drawer in the hall). Read when the office is built."));
+ const TCHAR* const DresserPackage = TEXT("/Game/Licensed/Models/dresser/StaticMeshes/dresser");
+}
+bool FS47Office::KeyInDresserOn() { return S47OfficeLocal::CVarKeyInDresser.GetValueOnAnyThread() != 0; }
+
 struct FS47Office::FVisual
 {
  FS47Obj Root, Leaf;
  TMap<FString, FS47Obj> Objects;
  TArray<TPair<FS47Obj, FVector>> DrawerParts;
  TArray<FS47Obj> KeyParts;
+ // KEY-DRESSER-20261125: the spare on the hall dresser (no cabinet, no drawer); placed from the dresser's bounds once the props are in.
+ bool bKeyOnDresser = false, bKeyPlaced = false;
+ double KeyRetry = 0;
  TWeakObjectPtr<URectLightComponent> Light, TaskLight, DeskBounce, WindowLight;
  bool bRecoverLegacyPose = false, bRestoredCurrentLayout = false;
  bool bMigrationFailed = false;
@@ -318,18 +330,29 @@ void FS47Office::Init()
  // PT-HALL: it still stood across the bay's west corner: 0.57 m deep in a 0.5 m bay, so from the corridor its back went into the
  // corner's wall. It now stands out in the corridor against the records partition (its painted face about z 6.586), clear of the
  // bay, the records door (x -4.4..-3.4), the poster (x -2.51..-2.09) and the clock over it (x -1.15, 2.3 m).
+ // KEY-DRESSER-20261125 (Tom: "remove the cabinet with the key, put the key in the dresser ... the same place as the walkie-talkie"):
+ // s47.saro.KeyInDresser 1 builds no cabinet, foot collider or drawer in the hall; the key and its tag are made here and put on the hall
+ // dresser's top beside the walkie (PlaceKeyOnDresser). Without the licensed dresser (or with -S47SaroFixesBefore) the cabinet as before.
+ const bool bOnDresser = KeyInDresserOn() && !bHallBefore && FPackageName::DoesPackageExist(S47OfficeLocal::DresserPackage);
+ Visual->bKeyOnDresser = bOnDresser; Visual->bKeyPlaced = false; Visual->KeyRetry = 0;
  const double CabinetDx = bHallBefore ? .12 : -1.35 + .59, CabinetDz = bHallBefore ? FrontOffset : -.02;
- Mesh(TEXT("office:serviceCabinet"), Cabinet, FVector(-.59 + CabinetDx, .525, 6.32 + CabinetDz), FVector::OneVector, nullptr);
- Collider(TEXT("office:serviceCabinetFoot"), -.94 + CabinetDx, -.26 + CabinetDx, 6.045 + CabinetDz, 6.60 + CabinetDz);
- FS47Obj DrawerFront = Mesh(TEXT("office:serviceDrawer"), Drawer, FVector(-.59 + CabinetDx, .85, 6.22 + CabinetDz), FVector::OneVector, nullptr);
- Visual->DrawerParts.Add({DrawerFront, DrawerFront.Position()});
+ FS47Obj DrawerFront;
+ if (!bOnDresser)
+ {
+  Mesh(TEXT("office:serviceCabinet"), Cabinet, FVector(-.59 + CabinetDx, .525, 6.32 + CabinetDz), FVector::OneVector, nullptr);
+  Collider(TEXT("office:serviceCabinetFoot"), -.94 + CabinetDx, -.26 + CabinetDx, 6.045 + CabinetDz, 6.60 + CabinetDz);
+  DrawerFront = Mesh(TEXT("office:serviceDrawer"), Drawer, FVector(-.59 + CabinetDx, .85, 6.22 + CabinetDz), FVector::OneVector, nullptr);
+  Visual->DrawerParts.Add({DrawerFront, DrawerFront.Position()});
+ }
  FS47Obj KeyBody = Mesh(TEXT("office:taggedSpare"), Spare, FVector(-.59 + CabinetDx, .805, 6.17 + CabinetDz), FVector::OneVector, nullptr);
- Visual->DrawerParts.Add({KeyBody, KeyBody.Position()}); Visual->KeyParts.Add(KeyBody);
+ if (!bOnDresser) Visual->DrawerParts.Add({KeyBody, KeyBody.Position()});
+ Visual->KeyParts.Add(KeyBody);
  // The real paper inset on the plastic tag is the usable face. The bounds centre
  // of the entire cut key falls inside its open split ring and is not a surface.
  FS47Obj KeyTag = Box(TEXT("office:keyTagPaper"), FVector(-.513 + CabinetDx, .8086, 6.215 + CabinetDz), FVector(.053, .001, .025), Paper);
- Visual->DrawerParts.Add({KeyTag, KeyTag.Position()}); Visual->KeyParts.Add(KeyTag);
- if (bHallBefore) Label(TEXT("office:drawerLabel"), TEXT("SERVICE / SPARE"), FVector(-.59 + CabinetDx, 1.14, 6.565 + CabinetDz), -90, 3.f);
+ if (!bOnDresser) Visual->DrawerParts.Add({KeyTag, KeyTag.Position()});
+ Visual->KeyParts.Add(KeyTag);
+ if (bHallBefore && !bOnDresser) Label(TEXT("office:drawerLabel"), TEXT("SERVICE / SPARE"), FVector(-.59 + CabinetDx, 1.14, 6.565 + CabinetDz), -90, 3.f);
  // The native desk's measured top is .790m. A 10mm height offset retains the
  // existing .800m work surface and all six independent document/use anchors.
  Mesh(TEXT("office:desk"), Desk, FVector(.37, .01, 9.73), FVector::OneVector, nullptr, PI);
@@ -471,7 +494,8 @@ void FS47Office::Init()
  FS47Obj Depart = Box(TEXT("office:departureCard"), FVector(1.39, 1.45, 6.815 + FrontOffset), FVector(.55, .30, .015), Paper);
  Label(TEXT("office:departureText"), TEXT("SURVEY FILE\nSTATION 01"), FVector(1.39, 1.45, 6.829 + FrontOffset), 90, 3.8f);
  Visual->Objects.Add(TEXT("office:door"), DoorPanel); Visual->Objects.Add(TEXT("officeDoor"), DoorPanel);
- Visual->Objects.Add(TEXT("office:drawer"), DrawerFront); Visual->Objects.Add(TEXT("office:key"), KeyTag);
+ if (DrawerFront) Visual->Objects.Add(TEXT("office:drawer"), DrawerFront);
+ Visual->Objects.Add(TEXT("office:key"), KeyTag);
  Visual->Objects.Add(TEXT("office:desk"), DeskPaper); Visual->Objects.Add(TEXT("office:folder"), Folder); Visual->Objects.Add(TEXT("office:index"), Index);
  Visual->Objects.Add(TEXT("office:private"), PrivateFolder); Visual->Objects.Add(TEXT("office:arrayService"), ArraySheet);
  Visual->Objects.Add(TEXT("office:clippings"), Clippings); Visual->Objects.Add(TEXT("office:note"), Note); Visual->Objects.Add(TEXT("office:contact"), Contact);
@@ -485,7 +509,7 @@ void FS47Office::Init()
    if (!Here() || !AccessAvailable()) return {};
    if (Id == TEXT("office:door") || Id == TEXT("officeDoor")) return !bKey ? TEXT("Operations office / locked") : !bUnlocked ? TEXT("Use the Operations spare") : bDoorTarget ? TEXT("Close Operations door") : TEXT("Open Operations door");
    if (Id == TEXT("office:drawer")) return !bDrawerTarget ? TEXT("Open service drawer") : !bKey ? TEXT("Take Operations spare key") : TEXT("Close service drawer");
-   if (Id == TEXT("office:key")) return !bKey && DrawerK >= .995 ? TEXT("Take Operations spare key") : FString();
+   if (Id == TEXT("office:key")) return !bKey && (Visual->bKeyOnDresser ? Visual->bKeyPlaced : DrawerK >= .995) ? TEXT("Take Operations spare key") : FString();
    if (!Contains(M->Player->Pos) || !WasUnlocked()) return {};
    if (Id == TEXT("office:desk")) return TEXT("Examine the working desk");
    if (Id == TEXT("office:folder")) return bFieldSheet ? TEXT("Read retained field sheet") : TEXT("Take the field sheet");
@@ -504,6 +528,7 @@ void FS47Office::Init()
    // PT-HALL moved the cabinet out into the hall (critic round 7: as the locked door's toast says it, one place to look).
    if (Id == TEXT("office:door") || Id == TEXT("officeDoor")) return FString(S47SaroFixes::Before()
     ? TEXT("OPERATIONS. The spare is in the service drawer at the workbench. The office uses its own tagged key.")
+    : Visual->bKeyOnDresser ? TEXT("OPERATIONS. Dale keeps a spare on the hall dresser, by the walkie. The office uses its own tagged key.")
     : TEXT("OPERATIONS. Dale keeps a spare in the service cabinet in the hall. The office uses its own tagged key."));
    if (Id == TEXT("office:tape")) return FString(TEXT("SERVICE ROAD / FIELD 01. The deck is present, but this tape cannot be played. The paper beside the maintenance forms gives the camera position."));
    return FString(TEXT("An ordinary Operations working copy. Survey-station records keep their separate file."));
@@ -586,6 +611,7 @@ void FS47Office::Begin(const S47J::FObj& Saved, bool bNewNight)
   }
  }
  Init();
+ if (Visual->bKeyOnDresser) bDrawerTarget = false; // KEY-DRESSER-20261125: an old save's open cabinet drawer has no drawer now; its key state stays
  // Rebuild the saved opening before the host validates the restored walking pose.
  // A saved mid-open door resumes fully open; it never traps a valid room occupant.
  DoorK = bDoorTarget ? 1 : 0; DrawerK = bDrawerTarget ? 1 : 0;
@@ -846,10 +872,30 @@ bool FS47Office::AuditDocumentArt(TArray<FString>& Lines) const
  return bOk;
 }
 
+// KEY-DRESSER-20261125: the tagged spare on the hall dresser's top, beside the walkie. The props come after the web, so Step looks once a
+// second (as FS47FieldRadio::Rest and the flashlight charger do). The walkie lies at (C.X+.34, top, C.Z-.03) and the charger at C.X+.04:
+// the key goes to the walkie's corridor side (+Z, the dresser's face), about 15 cm from it, flat on the top, its tag towards the front edge.
+bool FS47Office::KeyOnDresser() const { return Visual && Visual->bKeyOnDresser; }
+bool FS47Office::KeyPlacedOnDresser() const { return Visual && Visual->bKeyOnDresser && Visual->bKeyPlaced; }
+
+bool FS47Office::PlaceKeyOnDresser()
+{
+ if (!Visual || !Visual->bKeyOnDresser || Visual->KeyParts.Num() < 2 || !Visual->Root) return false;
+ const UStaticMeshComponent* Dresser = AS47Props::PlacedMesh(TEXT("hallDresser"));
+ if (!Dresser) return false;
+ const FBox B = Dresser->Bounds.GetBox(); const FVector C = S47Three::ToThree(B.GetCenter()); const double Top = B.Max.Z / 100.;
+ const FVector KeyAt(C.X + .28, Top + .004, C.Z + .10), TagAt(C.X + .357, Top + .0076, C.Z + .145);
+ Visual->KeyParts[0].SetPosition(Visual->Root.WorldToLocal(KeyAt));
+ Visual->KeyParts[1].SetPosition(Visual->Root.WorldToLocal(TagAt));
+ Visual->bKeyPlaced = true; Apply();
+ UE_LOG(LogS47Office, Display, TEXT("S47: office spare: on the hall dresser beside the walkie (%.2f %.2f %.2f)%s"), KeyAt.X, KeyAt.Y, KeyAt.Z, bKey ? TEXT(", already taken") : TEXT(""));
+ return true;
+}
+
 // HORROR-IDEAS-20261106-11 (S47SaroMoved): out at once (nobody sees it slide), the spare left as it was.
 bool FS47Office::OpenDrawerUnseen()
 {
- if (!bReady || bDrawerTarget) return false;
+ if (!bReady || bDrawerTarget || !Visual || Visual->bKeyOnDresser) return false; // KEY-DRESSER: no drawer to open
  bDrawerTarget = true; DrawerK = 1; Changed();
  return true;
 }
@@ -866,12 +912,14 @@ bool FS47Office::Use(const FString& Id)
  }
  if (Id == TEXT("office:key"))
  {
-  if (bKey || !bDrawerTarget || DrawerK < .995) return false;
+  if (bKey || (Visual->bKeyOnDresser ? !Visual->bKeyPlaced : !bDrawerTarget || DrawerK < .995)) return false;
   bKey = true; Changed(); M->UI->Toast(TEXT("Operations spare key retained."), 3); return true;
  }
  if (Id == TEXT("office:door") || Id == TEXT("officeDoor"))
  {
-  if (!bKey) { bDoorInspected = true; Changed(); M->UI->Toast(S47SaroFixes::Before() ? TEXT("OPERATIONS / LOCKED. The paper label reads: SPARE IN SERVICE DRAWER.") : TEXT("OPERATIONS / LOCKED. Dale keeps a spare in the service cabinet in the hall."), 4); return true; }
+  if (!bKey) { bDoorInspected = true; Changed(); M->UI->Toast(S47SaroFixes::Before() ? TEXT("OPERATIONS / LOCKED. The paper label reads: SPARE IN SERVICE DRAWER.")
+   : Visual->bKeyOnDresser ? TEXT("OPERATIONS / LOCKED. Dale keeps a spare on the hall dresser, by the walkie.")
+   : TEXT("OPERATIONS / LOCKED. Dale keeps a spare in the service cabinet in the hall."), 4); return true; }
   if (bDoorTarget && InDoorSweep(M->Player->Pos, M->Player->Radius)) { M->UI->Toast(TEXT("Step clear of the doorway before closing it."), 3); return true; }
   bUnlocked = true; bDoorTarget = !bDoorTarget; Changed(); return true;
  }
@@ -914,7 +962,7 @@ void FS47Office::Apply()
  Visual->Root.SetVisible(Visible);
  Visual->Leaf.SetRotation(FVector(0, -PI * .5 * DoorK, 0));
  for (auto& Part : Visual->DrawerParts) Part.Key.SetPosition(Part.Value + FVector(0, 0, -.24 * DrawerK));
- for (FS47Obj Part : Visual->KeyParts) Part.SetVisible(!bKey && DrawerK >= .995);
+ for (FS47Obj Part : Visual->KeyParts) Part.SetVisible(!bKey && (Visual->bKeyOnDresser ? Visual->bKeyPlaced : DrawerK >= .995));
  for (const auto& Entry : Visual->Objects) if (const FS47WebNode* N = M->Web->Node(Entry.Value.I)) if (UPrimitiveComponent* C = Cast<UPrimitiveComponent>(N->Comp.Get()))
   C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, Entry.Value.Shown() ? ECR_Block : ECR_Ignore);
  // bPowered belongs to RX bank 3, not the building lighting circuit. The office
@@ -1074,6 +1122,7 @@ void FS47Office::Step(double Dt)
  }
  DoorK = FMath::Clamp(DoorK + (bDoorTarget ? 1 : -1) * SafeDt * 1.8, 0., 1.);
  DrawerK = FMath::Clamp(DrawerK + (bDrawerTarget ? 1 : -1) * SafeDt * 3.0, 0., 1.);
+ if (Visual->bKeyOnDresser && !Visual->bKeyPlaced && bReady) { Visual->KeyRetry -= SafeDt; if (Visual->KeyRetry <= 0) { Visual->KeyRetry = 1; PlaceKeyOnDresser(); } }
  Apply();
  if (!WasOpen && DoorOpen()) { bEverOpened = true; Changed(); }
  if (!bEntered && WasUnlocked() && bEverOpened && Here() && Contains(M->Player->Pos)) { bEntered = true; Changed(); }

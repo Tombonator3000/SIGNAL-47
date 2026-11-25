@@ -27,6 +27,17 @@ public:
  static constexpr double Radius = .22, Height = 1.20, MaxStep = .24;
 
  TOptional<double> Floor(const FVector& NearFoot) const;
+ // STALL-ROUTES-20261125: Floor, and when there is none near this height (s47.alien.RoswellLiftGround), Floor near the ground the
+ // place says is here (its props' floor, the land, SARO's floor); the roof layer as Floor
+ TOptional<double> FloorOrGround(const FVector& NearFoot) const;
+ // How the last Path call ended (a fixed text: "complete native route", "native query budget", "no complete graph route", ...), by
+ // which way ("direct", "shared", "graph") and with how many of its native queries (the path test says them)
+ const TCHAR* LastPathOutcome() const { return LastOutcome; }
+ const TCHAR* LastPathMethod() const { return LastMethod; }
+ int32 LastPathQueries() const { return LastQueries; }
+ // PATH-TEST2-20261125: how the shared way fared in the last Path call ("not offered", "no grid", "no firm way on the grid", "proved,
+ // sampled", "a leg refused at x z: <why>", "query budget", ...), for the path test
+ FString LastPathShared() const;
  // Project a proposed horizontal microstep onto its measured support BEFORE
  // the brain commits its position. A bool-only collision callback cannot plant Y.
  TOptional<FVector> GroundedStep(const FVector& From, const FVector& Desired) const;
@@ -54,6 +65,20 @@ private:
  mutable bool bPlanningExhausted = false;
  mutable TMap<FIntVector, TOptional<double>> PlanningSupport;
  mutable TMap<FIntVector, bool> PlanningStand;
+ mutable const TCHAR* LastOutcome = TEXT("none");
+ mutable const TCHAR* LastMethod = TEXT("none");
+ mutable int32 LastQueries = 0;
+ mutable const TCHAR* LastShared = TEXT("not offered");
+ mutable FVector2D LastSharedAt = FVector2D::ZeroVector;
+ mutable int32 LastSharedQueries = 0;
+ // ROSWELL-SWEEP-20261125: what the capsule last hit (BodyClear records every refusal; the shared way says it in its "leg refused"
+ // line), and how many side steps the shared way took round something the grid cannot see (s47.alien.RoswellSweepFix)
+ mutable TWeakObjectPtr<UPrimitiveComponent> BlockComp;
+ mutable FVector BlockAt = FVector::ZeroVector, BlockNormal = FVector::ZeroVector, BlockFoot = FVector::ZeroVector;
+ mutable bool bBlockPenetrating = false;
+ mutable FString LastSharedHit;
+ mutable int32 LastSharedSteps = 0;
+ FString DescribeBlock() const;
  bool NativeQueryAllowed() const;
  bool RoofLayer(const FVector& P) const;
  bool InRoof(const FVector& P) const;

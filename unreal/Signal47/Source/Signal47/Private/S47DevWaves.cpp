@@ -2094,12 +2094,14 @@ bool FS47DevWaves::Relocate(FS47DevWaveBody& B)
  const AS47Walker* W=Shooter.Get();
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: a %s held at %.1f %.1f, out of sight: taken out, in again at %.1f %.1f (%.0f m off)"),S47DevWavesLocal::KindName(B.Kind),B.At.X,B.At.Z,At.X,At.Z,Spot.Dist);
  const int32 Events=B.Held.Events,Respawns=B.Respawns+1;
- const bool bTest=B.bTestGoal;const FVector2D TestGoal=B.TestGoal;const double TestT=B.TestT;
+ // PATH-TEST2-20261125: and whether it has already been counted as there (-S47InvasionPathTest): PathReset cleared it, so a body
+ // that arrived, was held at the goal among the others and was put in again was counted a second time ("13 of 12 arrived")
+ const bool bTest=B.bTestGoal,bTestDone=B.bTestDone;const FVector2D TestGoal=B.TestGoal;const double TestT=B.TestT;
  B.At=At;
  if(W)B.Yaw=FMath::Atan2(W->Pos.Z-At.Z,W->Pos.X-At.X);
  B.PathReset();
  S47AlienPath::Free(B.Held,FVector2D(At.X,At.Z));
- B.Held.Events=Events;B.Respawns=Respawns;B.bTestGoal=bTest;B.TestGoal=TestGoal;B.TestT=TestT;
+ B.Held.Events=Events;B.Respawns=Respawns;B.bTestGoal=bTest;B.bTestDone=bTestDone;B.TestGoal=TestGoal;B.TestT=TestT;
  B.Stuck=S47AlienAI::FStuck();B.Stuck.Mark=FVector2D(At.X,At.Z);B.SideLeft=0;B.Blocked=0;B.Speed=0;
  B.Arrive=S47DevWavesLocal::ArriveSeconds;
  B.Motion.Reset();
@@ -2207,6 +2209,11 @@ void FS47DevWaves::StepPathTest(double Dt)
    // ALIEN-PATH-20261124: and the Roswell bodies' own planner (FS47RoswellWorld::Path, each leg proved by their physical test) from
    // every way in within its 35 m to every room: how many routes it finds with the shared way offered first, and without
    int32 Asked=0,WithShared=0,Without=0;
+   // STALL-ROUTES-20261125: the ends were put at the shooter's floor height and kept only when a floor was within 0.3 m of it
+   // (Floor), so ways in out on SARO's sloping yard were mostly not asked; now the ground there is asked too (FloorOrGround), the
+   // ends that are left out are counted by why, and each route asked says how it ended (bounded: at most 16 lines)
+   int32 NoFloor=0,NotStandable=0,Lines=0;
+   TMap<FString,int32> Ends;
    if(IConsoleVariable* Shared=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.SharedPathing")))
    {
     const int32 Was=Shared->GetInt();
@@ -2220,19 +2227,32 @@ void FS47DevWaves::StepPathTest(double Dt)
      {
       if(FVector2D::Distance(Way,To2)>34.)continue;
       FVector From(Way.X,W->FloorY,Way.Y),To(To2.X,W->FloorY,To2.Y);
-      const TOptional<double> Fy=Roswell.Floor(From),Ty=Roswell.Floor(To);
-      if(!Fy.IsSet()||!Ty.IsSet())continue;
+      const TOptional<double> Fy=Roswell.FloorOrGround(From),Ty=Roswell.FloorOrGround(To);
+      if(!Fy.IsSet()||!Ty.IsSet()){++NoFloor;continue;}
       From.Y=Fy.GetValue();To.Y=Ty.GetValue();
-      if(!Roswell.IsStandable(From)||!Roswell.IsStandable(To))continue;
+      if(!Roswell.IsStandable(From)||!Roswell.IsStandable(To)){++NotStandable;continue;}
       ++Asked;
-      Shared->Set(1,ECVF_SetByCode);WithShared+=Roswell.Path(From,To).Num()>0;
-      Shared->Set(0,ECVF_SetByCode);Without+=Roswell.Path(From,To).Num()>0;
+      Shared->Set(1,ECVF_SetByCode);
+      const bool bWith=Roswell.Path(From,To).Num()>0;WithShared+=bWith;
+      // (PATH-TEST2-20261125: and how the shared way itself fared: offered or not, where a leg was refused, its queries)
+      const FString WithHow=FString::Printf(TEXT("%s/%s, %d queries; the shared way: %s"),Roswell.LastPathMethod(),Roswell.LastPathOutcome(),Roswell.LastPathQueries(),*Roswell.LastPathShared());
+      ++Ends.FindOrAdd(FString(TEXT("shared offered: "))+Roswell.LastPathOutcome());
+      Shared->Set(0,ECVF_SetByCode);
+      const bool bOld=Roswell.Path(From,To).Num()>0;Without+=bOld;
+      ++Ends.FindOrAdd(FString(TEXT("old planner: "))+Roswell.LastPathOutcome());
+      if(Lines++<16)UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell route from the way in at %.1f %.1f (floor %.2f) to the %s (%.1f %.1f, floor %.2f), %.1f m apart: shared offered %s (%s); old planner %s (%s/%s, %d queries)"),
+       From.X,From.Z,From.Y,*R.Id,To.X,To.Z,To.Y,FVector2D::Distance(Way,To2),bWith?TEXT("found"):TEXT("none"),*WithHow,bOld?TEXT("found"):TEXT("none"),
+       Roswell.LastPathMethod(),Roswell.LastPathOutcome(),Roswell.LastPathQueries());
      }
     }
     Shared->Set(Was,ECVF_SetByCode);
    }
-   UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell bodies' routes (their own physical test on every leg): %d asked, %d found with the shared way offered, %d by their old planner alone"),Asked,WithShared,Without);
-   Finish(P.TestSentAll>0&&P.TestArrivedAll==P.TestSentAll&&WithShared>=Without,FString::Printf(TEXT("%d of %d arrived (every kind: small, pale, tall, crab, Nordic, cosmic), held %d times in all, %d ways looked for (%d found none); Roswell routes %d with the shared way, %d without, of %d; audit %s; s47.invasion.Pathing %d"),
+   FString EndsSaid;
+   for(const TPair<FString,int32>& E:Ends)EndsSaid+=FString::Printf(TEXT("%s%s %d"),EndsSaid.IsEmpty()?TEXT(""):TEXT("; "),*E.Key,E.Value);
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell bodies' routes (their own physical test on every leg): %d asked, %d found with the shared way offered, %d by their old planner alone; ends left out: %d with no floor, %d where a Roswell body may not stand; how they ended: %s"),
+    Asked,WithShared,Without,NoFloor,NotStandable,EndsSaid.IsEmpty()?TEXT("-"):*EndsSaid);
+   // PATH-TEST2-20261125: and, where any Roswell route was asked, at least one found with the shared way offered (0 of 9 passed before)
+   Finish(P.TestSentAll>0&&P.TestArrivedAll==P.TestSentAll&&WithShared>=Without&&(Asked==0||WithShared>0||!S47AlienPath::TestRoswellStrict()),FString::Printf(TEXT("%d of %d arrived (every kind: small, pale, tall, crab, Nordic, cosmic), held %d times in all, %d ways looked for (%d found none); Roswell routes %d with the shared way, %d without, of %d; audit %s; s47.invasion.Pathing %d"),
     P.TestArrivedAll,P.TestSentAll,P.TestHeldAll,P.Searches,P.NoWay,WithShared,Without,Asked,FS47AlienPathWorld::AuditOk()?TEXT("ok"):TEXT("found something (see the audit's lines)"),int32(S47AlienPath::On())));
    return;
   }
