@@ -1,0 +1,396 @@
+#include "S47LampLift.h"
+
+#include "Components/LocalLightComponent.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "NiagaraComponent.h"
+#include "S47Atmos.h"
+#include "S47FxPass.h"
+#include "S47Props.h"
+#include "S47Web.h"
+#include "UObject/UObjectIterator.h"
+#include "UObject/WeakObjectPtrTemplates.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47LampLift, Log, All);
+
+// LAMP-LIFT-20261125: see S47LampLift.h.
+namespace S47LampLiftLocal
+{
+	TAutoConsoleVariable<int32> CvOn(TEXT("s47.look.LampLift"), 1,
+		TEXT("LAMP-LIFT-20261125 (Tom 25 Nov: the lamps look glued on, «a weak cone of fog in the light»): 1 the practical lamps near the eye scatter in the night air (a soft cone under a street head, a ball round a wall pack), their heads get a soft halo, the police bar flashes onto the ground and the air, the headlights' beams show; the global fog and the star sky untouched. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvGas(TEXT("s47.look.LampLiftGas"), 1,
+		TEXT("LAMP-LIFT: 1 the gas station's canopy lights take part, the air only (its look is signed off: no halo, no light changed but its scattering); 0 the canopy as before. Needs s47.look.LampLift."));
+	TAutoConsoleVariable<float> CvReach(TEXT("s47.look.LampLiftReach"), 60.f,
+		TEXT("LAMP-LIFT: metres from the eye within which a lamp scatters more (faded over the last 15 m)."));
+	TAutoConsoleVariable<int32> CvMax(TEXT("s47.look.LampLiftMax"), 24,
+		TEXT("LAMP-LIFT: at most this many lamps lifted at once, the nearest first."));
+	TAutoConsoleVariable<float> CvEvery(TEXT("s47.look.LampLiftEvery"), .25f,
+		TEXT("LAMP-LIFT: seconds between the lamps' distance checks (the light list is found again every 2 s)."));
+	TAutoConsoleVariable<float> CvStreet(TEXT("s47.look.LampLiftStreet"), 1.6f,
+		TEXT("LAMP-LIFT: a street or yard cobra head's volumetric scattering in the reach at night (it had 0 since M6; no volumetric shadow)."));
+	TAutoConsoleVariable<float> CvWall(TEXT("s47.look.LampLiftWall"), 1.4f,
+		TEXT("LAMP-LIFT: a wall pack's, porch's or yard lamp's volumetric scattering in the reach at night (they had .3 to .6)."));
+	TAutoConsoleVariable<float> CvGasMul(TEXT("s47.look.LampLiftGasMul"), 2.5f,
+		TEXT("LAMP-LIFT: the canopy lights' own scattering (their 'haze' in town.json, .2 to .6) times this, with s47.look.LampLiftGas."));
+	TAutoConsoleVariable<float> CvBar(TEXT("s47.look.LampLiftBar"), 3.f,
+		TEXT("LAMP-LIFT: the police light bar's beams' volumetric scattering (1.2 before; its lamps without a beam get half)."));
+	TAutoConsoleVariable<float> CvHead(TEXT("s47.look.LampLiftHead"), 1.f,
+		TEXT("LAMP-LIFT: the sheriff's and the deputy's cars' headlights' volumetric scattering in the reach at night (0 before)."));
+	TAutoConsoleVariable<float> CvHeadGain(TEXT("s47.look.LampLiftHeadGain"), 1.5f,
+		TEXT("LAMP-LIFT: the truck's headlights' volumetric scattering times this (.8 without the night haze before: 1.2)."));
+	TAutoConsoleVariable<float> CvHalo(TEXT("s47.look.LampLiftHalo"), .12f,
+		TEXT("LAMP-LIFT: a cobra head's halo near the lamp, its centre's share of the bowl's glow (.04 before: a hard disc)."));
+	TAutoConsoleVariable<float> CvHaloSize(TEXT("s47.look.LampLiftHaloSize"), 1.35f,
+		TEXT("LAMP-LIFT: a cobra head's halo wider by this (1.1 m before)."));
+	TAutoConsoleVariable<float> CvWallHalo(TEXT("s47.look.LampLiftWallHalo"), .35f,
+		TEXT("LAMP-LIFT: a wall pack's, station lamp's or porch's own halo, its centre's share of the lens's glow (0: none)."));
+	TAutoConsoleVariable<float> CvWallHaloSize(TEXT("s47.look.LampLiftWallHaloSize"), .55f,
+		TEXT("LAMP-LIFT: that halo's width in metres."));
+	TAutoConsoleVariable<float> CvHaloReach(TEXT("s47.look.LampLiftHaloReach"), 220.f,
+		TEXT("LAMP-LIFT: metres from the eye within which a wall lamp's halo is drawn."));
+	TAutoConsoleVariable<float> CvBarHalo(TEXT("s47.look.LampLiftBarHalo"), .05f,
+		TEXT("LAMP-LIFT: the police bar's lens halo, its centre's share of the lens's flash."));
+	TAutoConsoleVariable<float> CvBarHaloSize(TEXT("s47.look.LampLiftBarHaloSize"), .9f,
+		TEXT("LAMP-LIFT: the police bar's lens halo's width in metres."));
+	TAutoConsoleVariable<int32> CvMotes(TEXT("s47.look.LampLiftMotes"), 3,
+		TEXT("LAMP-LIFT: dust motes drifting in the cones of this many of the nearest street and yard heads (NS_S47_BeamDust, the flashlight's, at its Low count); 0 none."));
+	TAutoConsoleVariable<float> CvMoteReach(TEXT("s47.look.LampLiftMoteReach"), 30.f,
+		TEXT("LAMP-LIFT: metres from the eye within which a head's cone has motes."));
+	TAutoConsoleVariable<float> CvMoteK(TEXT("s47.look.LampLiftMoteK"), .45f,
+		TEXT("LAMP-LIFT: the motes' strength (0 to 1: their tint's opacity is .55 of it)."));
+	TAutoConsoleVariable<float> CvBarWash(TEXT("s47.look.LampLiftBarWash"), 160.f,
+		TEXT("LAMP-LIFT: candelas of the low shadowless wash under each half of the police bar at a full flash (the car and the ground round it go red and blue); 0 none."));
+
+	// a wall lamp's halo: M_WebGlow (additive, unlit, Color x Brightness, 1 at the centre to 0 at the rim) facing the camera
+	struct FHalo
+	{
+		TWeakObjectPtr<UMaterialBillboardComponent> B;
+		TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
+		float Peak = 0.f, Size = 0.f;
+	};
+	struct FLift { float Orig = 0.f, Set = 0.f; S47LampLift::EKind Kind = S47LampLift::EKind::None; float Dist = 0.f; };
+	TWeakObjectPtr<UWorld> ForWorld;
+	TArray<TWeakObjectPtr<ULocalLightComponent>> Known;
+	TSet<TWeakObjectPtr<ULocalLightComponent>> GasLights;
+	TMap<TWeakObjectPtr<ULocalLightComponent>, FLift> Lifts;
+	TMap<TWeakObjectPtr<ULocalLightComponent>, FHalo> Halos;
+	double KnownAt = -100, CheckedAt = -100;
+	bool bSaid = false;
+	int32 HalosNow = 0;
+	// the motes: a few NS_S47_BeamDust components made once and moved to the nearest heads
+	TArray<TWeakObjectPtr<UNiagaraComponent>> Motes;
+	TWeakObjectPtr<UMaterialInterface> GlowBase;
+	bool bGlowTried = false;
+
+	double Smooth(double A, double B, double X) { const double K = FMath::Clamp((X - A) / (B - A), 0.0, 1.0); return K * K * (3 - 2 * K); }
+	const TCHAR* KindName(S47LampLift::EKind K)
+	{
+		switch (K)
+		{
+		case S47LampLift::EKind::Street: return TEXT("street");
+		case S47LampLift::EKind::Wall: return TEXT("wall");
+		case S47LampLift::EKind::Gas: return TEXT("gas");
+		case S47LampLift::EKind::Bar: return TEXT("bar");
+		case S47LampLift::EKind::Head: return TEXT("head");
+		default: return TEXT("none");
+		}
+	}
+	// The halo's own lamps: SARO's wall packs and lab door, the station lamps, the motel's porches (S47ExteriorLighting's spots, whose
+	// lens has no glow of its own: an authored lens is a flat lit face), not the cobra heads (they have theirs, S47StreetLamps).
+	bool WantsHalo(const ULocalLightComponent* L, S47LampLift::EKind K)
+	{
+		return K == S47LampLift::EKind::Wall && L->GetName().StartsWith(TEXT("S47Exterior_")) && L->IntensityUnits == ELightUnits::Candelas;
+	}
+
+	void GiveBack(ULocalLightComponent* L, const FLift& F)
+	{
+		if (L && FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, F.Set, .002f) && !FMath::IsNearlyEqual(F.Orig, F.Set, .0005f)) L->SetVolumetricScatteringIntensity(F.Orig);
+	}
+	void GiveAllBack()
+	{
+		for (const auto& P : Lifts) GiveBack(P.Key.Get(), P.Value);
+		if (Lifts.Num()) UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift: %d lights given back their scattering"), Lifts.Num());
+		Lifts.Reset();
+		for (const auto& H : Halos) if (UMaterialBillboardComponent* B = H.Value.B.Get()) if (B->GetVisibleFlag()) B->SetVisibility(false);
+		HalosNow = 0;
+	}
+
+	void FindLights(UWorld* World)
+	{
+		Known.Reset();
+		for (TObjectIterator<ULocalLightComponent> It; It; ++It)
+			if (It->GetWorld() == World && !It->IsTemplate() && It->IsRegistered()) Known.Add(*It);
+		GasLights.Reset();
+		if (UStaticMeshComponent* Canopy = AS47Props::PlacedMesh(TEXT("gasCanopyTubes")))
+			if (Canopy->GetWorld() == World)
+				for (USceneComponent* K : Canopy->GetAttachChildren()) if (ULocalLightComponent* L = Cast<ULocalLightComponent>(K)) GasLights.Add(L);
+	}
+
+	UMaterialBillboardComponent* MakeHalo(ULocalLightComponent* L, FHalo& H)
+	{
+		if (!bGlowTried) { bGlowTried = true; GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow")); }
+		UMaterialInterface* Base = GlowBase.Get();
+		AActor* Owner = L->GetOwner();
+		if (!Base || !Owner) return nullptr;
+		UMaterialBillboardComponent* B = NewObject<UMaterialBillboardComponent>(Owner, MakeUniqueObjectName(Owner, UMaterialBillboardComponent::StaticClass(), FName(*(TEXT("S47LampLiftHalo_") + L->GetName()))));
+		B->SetupAttachment(L); B->SetMobility(EComponentMobility::Movable);
+		// (a hand out along the beam: the quad faces the camera and the wall behind a wall pack would cut a halo standing on its lens)
+		B->SetRelativeLocation(FVector(10.f, 0.f, 0.f));
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, Owner);
+		D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); D->SetScalarParameterValue(TEXT("Brightness"), 1.f);
+		H.Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
+		B->AddElement(D, nullptr, false, H.Size * 50.f, H.Size * 50.f, nullptr);
+		B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
+		B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
+		B->SetVisibility(false);
+		B->RegisterComponent();
+		H.B = B; H.Mid = D;
+		return B;
+	}
+
+	// Each frame: a wall lamp's halo follows its light (the feed's ramp, a flicker, an outage), from the brightest it has been seen.
+	void StepHalos(const FVector& EyeUE, float Night)
+	{
+		HalosNow = 0;
+		const float Share = FMath::Max(0.f, CvWallHalo.GetValueOnGameThread());
+		const float Reach = FMath::Max(1.f, CvHaloReach.GetValueOnGameThread()) * 100.f;
+		for (auto It = Halos.CreateIterator(); It; ++It)
+		{
+			ULocalLightComponent* L = It->Key.Get();
+			FHalo& H = It->Value;
+			UMaterialBillboardComponent* B = H.B.Get();
+			if (!L || !B) { if (B) B->DestroyComponent(); It.RemoveCurrent(); continue; }
+			const bool bLit = L->IsVisible() && L->Intensity > 0.f;
+			if (bLit) H.Peak = FMath::Max(H.Peak, L->Intensity);
+			const float K = bLit && H.Peak > 0.f ? L->Intensity / H.Peak : 0.f;
+			const float Dist = float(FVector::Dist(EyeUE, L->GetComponentLocation()));
+			const bool bShow = Share > 0.f && K > .002f && Night > .01f && Dist < Reach;
+			if (bShow)
+			{
+				// the lens's own glow is 1.5 times the feed in the light's colour (S47ExteriorLighting); the halo a share of it
+				const FLinearColor C = L->GetLightColor() * (1.5f * K * Share * Night);
+				if (UMaterialInstanceDynamic* D = H.Mid.Get())
+					if (!D->K2_GetVectorParameterValue(TEXT("Color")).Equals(C, .0005f)) D->SetVectorParameterValue(TEXT("Color"), FLinearColor(C.R, C.G, C.B, 1.f));
+				const float Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
+				if (B->Elements.Num() && !FMath::IsNearlyEqual(Size, H.Size, .01f)) { B->Elements[0].BaseSizeX = B->Elements[0].BaseSizeY = Size * 50.f; H.Size = Size; B->UpdateBounds(); B->MarkRenderStateDirty(); }
+				++HalosNow;
+			}
+			if (B->GetVisibleFlag() != bShow) B->SetVisibility(bShow);
+		}
+	}
+}
+
+namespace S47LampLiftLocal
+{
+	void HideMotes()
+	{
+		for (const TWeakObjectPtr<UNiagaraComponent>& W : Motes)
+			if (UNiagaraComponent* N = W.Get(); N && N->IsActive())
+			{ S47FxPass::Apply(N, S47FxPass::BeamFrame(600, 200, 0, 0, FVector::ZeroVector, S47FxPass::ETier::Low, FLinearColor::Black)); N->Deactivate(); }
+	}
+	// Faint dust in the cones of the nearest heads (Niagara tutorials, Tom 25 Nov: motes in a lamp's cone give the air its depth). The
+	// flashlight's own system and contract (S47FxPass::BeamFrame: along the component's X, Length and Radius in cm), at the Low count.
+	void StepMotes(UWorld* World, const FVector& EyeUE, float Night, const TArray<TPair<ULocalLightComponent*, float>>& Heads)
+	{
+		const int32 Want = FMath::Clamp(CvMotes.GetValueOnGameThread(), 0, 8);
+		if (Want <= 0 || Night <= .01f || !S47FxPass::Has(S47FxPass::BeamDust)) { HideMotes(); return; }
+		AS47Web* Web = nullptr;
+		if (TActorIterator<AS47Web> It(World); It) Web = *It;
+		if (!Web) return;
+		while (Motes.Num() < Want)
+		{
+			UNiagaraComponent* N = S47FxPass::Make(Web, Web->GetRootComponent(), S47FxPass::BeamDust, *FString::Printf(TEXT("S47LampLiftMotes%d"), Motes.Num()));
+			if (!N) break;
+			Motes.Add(N);
+		}
+		const float Reach = FMath::Max(2.f, CvMoteReach.GetValueOnGameThread()) * 100.f;
+		int32 Used = 0;
+		for (const TPair<ULocalLightComponent*, float>& H : Heads)
+		{
+			if (Used >= Motes.Num() || H.Value > Reach) break;
+			USpotLightComponent* S = Cast<USpotLightComponent>(H.Key);
+			UNiagaraComponent* N = Motes[Used].Get();
+			if (!S || !N || !S->IsVisible() || S->Intensity <= 0.f) continue;
+			// down the cone to about the ground under it (the eye's floor), at most 9 m; as wide as its inner part
+			const double Len = FMath::Clamp(S->GetComponentLocation().Z - (EyeUE.Z - 170.0), 300.0, 900.0);
+			const double Rad = Len * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(S->OuterConeAngle) * .55, 10.0, 45.0)));
+			const float Fade = float(FMath::Clamp((Reach - H.Value) / 500.f, 0.f, 1.f));
+			N->SetWorldLocationAndRotation(S->GetComponentLocation(), S->GetComponentRotation());
+			S47FxPass::Apply(N, S47FxPass::BeamFrame(Len, Rad, FMath::Clamp(CvMoteK.GetValueOnGameThread(), 0.f, 1.f) * Night * Fade, 0, FVector(18, 6, -2), S47FxPass::ETier::Low, S->GetLightColor()));
+			if (!N->IsActive()) N->Activate(true);
+			++Used;
+		}
+		for (int32 I = Used; I < Motes.Num(); ++I)
+			if (UNiagaraComponent* N = Motes[I].Get(); N && N->IsActive())
+			{ S47FxPass::Apply(N, S47FxPass::BeamFrame(600, 200, 0, 0, FVector::ZeroVector, S47FxPass::ETier::Low, FLinearColor::Black)); N->Deactivate(); }
+	}
+}
+
+const FName S47LampLift::HeadTag(TEXT("S47LampLiftHead"));
+const FName S47LampLift::BarTag(TEXT("S47LampLiftBar"));
+
+bool S47LampLift::On() { return S47LampLiftLocal::CvOn.GetValueOnGameThread() != 0; }
+bool S47LampLift::GasOn() { return On() && S47LampLiftLocal::CvGas.GetValueOnGameThread() != 0; }
+float S47LampLift::HaloShare(float Otherwise) { return On() ? FMath::Max(Otherwise, S47LampLiftLocal::CvHalo.GetValueOnAnyThread()) : Otherwise; }
+float S47LampLift::HaloSize(float Otherwise) { return On() ? Otherwise * FMath::Clamp(S47LampLiftLocal::CvHaloSize.GetValueOnAnyThread(), .5f, 3.f) : Otherwise; }
+float S47LampLift::HeadScatter(float Otherwise) { return On() ? Otherwise * FMath::Clamp(S47LampLiftLocal::CvHeadGain.GetValueOnGameThread(), 0.f, 4.f) : Otherwise; }
+float S47LampLift::BarScatter(float Otherwise) { return On() ? FMath::Max(Otherwise, FMath::Clamp(S47LampLiftLocal::CvBar.GetValueOnGameThread(), 0.f, 8.f)) : Otherwise; }
+float S47LampLift::BarHaloShare() { return On() ? FMath::Max(0.f, S47LampLiftLocal::CvBarHalo.GetValueOnGameThread()) : 0.f; }
+float S47LampLift::BarHaloSize() { return FMath::Max(.05f, S47LampLiftLocal::CvBarHaloSize.GetValueOnGameThread()); }
+float S47LampLift::BarWash() { return On() ? FMath::Max(0.f, S47LampLiftLocal::CvBarWash.GetValueOnGameThread()) : 0.f; }
+
+S47LampLift::EKind S47LampLift::KindOf(const FString& Name, const TArray<FName>& Tags, bool bGasCanopy, bool bInterior)
+{
+	for (const FName& T : Tags) { if (T == HeadTag) return EKind::Head; if (T == BarTag) return EKind::Bar; }
+	// (the town patrol car's own bar, S47Props' PropBeaconBeam0/1, is lifted by S47Props::UpdateBeacon itself each frame)
+	if (Name.StartsWith(TEXT("PropBeaconBeam"))) return EKind::None;
+	if (bGasCanopy) return EKind::Gas;
+	if (Name.StartsWith(TEXT("S47Exterior_")))
+	{
+		// S47ExteriorLighting's sodium heads (the highway's, Caliche's, SARO's yard and the motel lot's cobra heads) and its wall packs
+		const FString Rest = Name.Mid(12);
+		for (const TCHAR* Head : { TEXT("Highway"), TEXT("Caliche"), TEXT("Yard"), TEXT("CourtLot") }) if (Rest.StartsWith(Head)) return EKind::Street;
+		return EKind::Wall;
+	}
+	// the farm's yard light, barn and house lamps; the cemetery's lamp; the trailer court's porch lights (their fog pocket usually owns them)
+	for (const TCHAR* W : { TEXT("S47FarmLight"), TEXT("S47CemeteryLampSpot"), TEXT("S47TempLamp_") }) if (Name.StartsWith(W)) return EKind::Wall;
+	// the town's rebuilt buildings' outdoor lamps (porches, door lamps); their rooms' lights stay as they are
+	if (!bInterior) for (const FName& T : Tags) if (T.ToString().StartsWith(TEXT("S47TownLight_"))) return EKind::Wall;
+	return EKind::None;
+}
+
+float S47LampLift::TargetFor(EKind Kind, float Orig, bool bPoint)
+{
+	using namespace S47LampLiftLocal;
+	float T = Orig;
+	switch (Kind)
+	{
+	case EKind::Street: T = CvStreet.GetValueOnGameThread(); break;
+	case EKind::Wall: T = CvWall.GetValueOnGameThread(); break;
+	case EKind::Gas: T = Orig * CvGasMul.GetValueOnGameThread(); break;
+	case EKind::Bar: T = CvBar.GetValueOnGameThread() * (bPoint ? .5f : 1.f); break;
+	case EKind::Head: T = CvHead.GetValueOnGameThread(); break;
+	default: break;
+	}
+	// never less than it had, and never into the range the night haze's beam pass reads as an effect of its own beyond 8
+	return FMath::Clamp(FMath::Max(Orig, T), 0.f, 8.f);
+}
+
+void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed)
+{
+	using namespace S47LampLiftLocal;
+	if (!World) return;
+	if (ForWorld.Get() != World) { Lifts.Reset(); Halos.Reset(); Motes.Reset(); Known.Reset(); GasLights.Reset(); KnownAt = CheckedAt = -100; ForWorld = World; }
+	// the night as the haze and the pockets have it: in as the dusk deepens, whole by full dark, out before the dawn
+	const float Night = 1.f - float(Smooth(.05, .45, FMath::Clamp(double(Daylight), 0.0, 1.0)));
+	const bool bOn = On() && bAllowed;
+	if (!bOn || Night <= .001f)
+	{
+		if (Lifts.Num() || HalosNow > 0) GiveAllBack();
+		HideMotes();
+		return;
+	}
+	// the halos follow their lights every frame; the air is asked a few times a second
+	StepHalos(EyeUE, Night);
+	const double Now = World->GetTimeSeconds();
+	if (Now - CheckedAt < FMath::Max(.05f, CvEvery.GetValueOnGameThread()) && Now >= CheckedAt) return;
+	CheckedAt = Now;
+	if (Now - KnownAt > 2.0 || Now < KnownAt) { KnownAt = Now; FindLights(World); }
+	const float Reach = FMath::Max(5.f, CvReach.GetValueOnGameThread()) * 100.f;
+	const float Fade = 1500.f;
+	const bool bGas = GasOn();
+	// with Fog Off there is no volumetric fog to scatter in: the lights keep what they had (the halos stay: they are not fog)
+	const bool bAir = FogTier > 0;
+	struct FCand { ULocalLightComponent* L; EKind Kind; float Dist; };
+	TArray<FCand> Cands;
+	for (const TWeakObjectPtr<ULocalLightComponent>& W : Known)
+	{
+		ULocalLightComponent* L = W.Get();
+		if (!L || L->ComponentHasTag(S47Atmos::BeamTag)) continue; // (the flashlight and the truck's headlights set their own each frame)
+		const bool bGasLight = GasLights.Contains(L);
+		const EKind K = KindOf(L->GetName(), L->ComponentTags, bGasLight, L->MaxDrawDistance > 0.f);
+		if (K == EKind::None || (K == EKind::Gas && !bGas)) continue;
+		// a wall lamp's halo is made the first time it is seen lit at night (and kept for the world)
+		if (WantsHalo(L, K) && !Halos.Contains(L) && L->IsVisible() && L->Intensity > 0.f) { FHalo H; if (MakeHalo(L, H)) Halos.Add(L, H); }
+		if (!bAir || S47Atmos::OwnsLight(L)) continue; // (a fog pocket's or the haze's beam pass's lamp is theirs)
+		const float D = float(FVector::Dist(EyeUE, L->GetComponentLocation()));
+		if (D < Reach) Cands.Add({ L, K, D });
+	}
+	Cands.Sort([](const FCand& A, const FCand& B) { return A.Dist < B.Dist; });
+	{
+		TArray<TPair<ULocalLightComponent*, float>> Heads;
+		for (const FCand& C : Cands) if (C.Kind == EKind::Street) Heads.Emplace(C.L, C.Dist);
+		StepMotes(World, EyeUE, Night, Heads);
+	}
+	if (Cands.Num() > FMath::Max(0, CvMax.GetValueOnGameThread())) Cands.SetNum(FMath::Max(0, CvMax.GetValueOnGameThread()));
+	TSet<ULocalLightComponent*> Want;
+	for (const FCand& C : Cands)
+	{
+		ULocalLightComponent* L = C.L;
+		Want.Add(L);
+		FLift* F = Lifts.Find(L);
+		if (!F) { F = &Lifts.Add(L); F->Orig = F->Set = L->VolumetricScatteringIntensity; }
+		else if (!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, F->Set, .002f)) F->Orig = L->VolumetricScatteringIntensity; // its owner set it again
+		F->Kind = C.Kind; F->Dist = C.Dist / 100.f;
+		const float K = Night * float(FMath::Clamp((Reach - C.Dist) / Fade, 0.f, 1.f));
+		const float Set = FMath::Lerp(F->Orig, TargetFor(C.Kind, F->Orig, L->IsA<UPointLightComponent>() && !L->IsA<USpotLightComponent>()), K);
+		// (a step under .03 is not worth the light's render state; the last of the fade goes all the way)
+		if (FMath::Abs(Set - L->VolumetricScatteringIntensity) > .03f || (K >= 1.f && !FMath::IsNearlyEqual(Set, L->VolumetricScatteringIntensity, .002f)))
+			L->SetVolumetricScatteringIntensity(Set);
+		F->Set = L->VolumetricScatteringIntensity;
+	}
+	for (auto It = Lifts.CreateIterator(); It; ++It)
+	{
+		ULocalLightComponent* L = It->Key.Get();
+		if (L && Want.Contains(L)) continue;
+		GiveBack(L, It->Value);
+		It.RemoveCurrent();
+	}
+	if (!bSaid && Lifts.Num())
+	{
+		bSaid = true;
+		UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift on: %d lamps lifted within %.0f m, %d halos (gas %d)"), Lifts.Num(), Reach / 100.f, Halos.Num(), bGas ? 1 : 0);
+	}
+}
+
+int32 S47LampLift::Lifted() { return S47LampLiftLocal::Lifts.Num(); }
+int32 S47LampLift::HalosShown() { return S47LampLiftLocal::HalosNow; }
+
+void S47LampLift::LogLifted(const FString& Label)
+{
+	using namespace S47LampLiftLocal;
+	for (const auto& P : Lifts)
+		if (const ULocalLightComponent* L = P.Key.Get())
+			UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: %s (%s) %.0f m, scatter %.2f (had %.2f), volshadow %d, intensity %.1f"), *Label, *L->GetName(), KindName(P.Value.Kind),
+				P.Value.Dist, L->VolumetricScatteringIntensity, P.Value.Orig, L->bCastVolumetricShadow ? 1 : 0, L->Intensity);
+	UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: %d lifted, %d halos drawn (switch %d, gas %d)"), *Label, Lifts.Num(), HalosNow, On() ? 1 : 0, GasOn() ? 1 : 0);
+}
+
+bool S47LampLift::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	const auto Check = [&](bool V, const TCHAR* Text) { Lines.Add(FString::Printf(TEXT("%s lamp lift: %s"), V ? TEXT("PASS") : TEXT("FAIL"), Text)); bOk &= V; };
+	const TArray<FName> None;
+	Check(KindOf(TEXT("S47Exterior_Yard02"), None, false, false) == EKind::Street && KindOf(TEXT("S47Exterior_Caliche04"), None, false, false) == EKind::Street
+		&& KindOf(TEXT("S47Exterior_Highway03"), None, false, false) == EKind::Street && KindOf(TEXT("S47Exterior_CourtLot01"), None, false, false) == EKind::Street,
+		TEXT("the cobra heads (highway, Caliche, SARO's yard, the motel lot) are street heads"));
+	Check(KindOf(TEXT("S47Exterior_WestSouth"), None, false, false) == EKind::Wall && KindOf(TEXT("S47Exterior_CourtPorch03"), None, false, false) == EKind::Wall
+		&& KindOf(TEXT("S47FarmLightYardLight"), None, false, false) == EKind::Wall, TEXT("wall packs, porches and the farm's yard light are wall lamps"));
+	Check(KindOf(TEXT("PropBeaconBeam0"), None, false, false) == EKind::None && KindOf(TEXT("PointLightComponent_3"), { BarTag }, false, false) == EKind::Bar
+		&& KindOf(TEXT("SpotLightComponent_7"), { HeadTag }, false, false) == EKind::Head, TEXT("the highway patrol's bar and the patrol cars' headlights by tag (the town car's bar is S47Props' own)"));
+	Check(KindOf(TEXT("PropLit3_0"), None, true, false) == EKind::Gas && KindOf(TEXT("PropLit3_0"), None, false, false) == EKind::None,
+		TEXT("the canopy's lights only as the canopy's"));
+	Check(KindOf(TEXT("RectLightComponent_2"), { FName(TEXT("S47TownLight_feed_porch_door")) }, false, false) == EKind::Wall
+		&& KindOf(TEXT("RectLightComponent_2"), { FName(TEXT("S47TownLight_feed_office_a")) }, false, true) == EKind::None
+		&& KindOf(TEXT("S47NeonSpill_diner"), None, false, false) == EKind::None, TEXT("a town building's outdoor lamp lifts, its rooms' lights and the neon do not"));
+	Check(TargetFor(EKind::Street, 0.f, false) > 1.f && TargetFor(EKind::Wall, 2.5f, true) == 2.5f && TargetFor(EKind::Bar, 1.2f, true) < TargetFor(EKind::Bar, 1.2f, false)
+		&& TargetFor(EKind::None, .6f, false) == .6f, TEXT("a lamp is lifted, never lowered; a bar's point lamp gets half its beams'"));
+	return bOk;
+}

@@ -1,4 +1,5 @@
 #include "S47DeputyRound.h"
+#include "S47LampLift.h"
 #include "S47NightRhythm.h"
 #include "S47Audio.h"
 #include "S47CarPaint.h"
@@ -61,7 +62,7 @@ struct FS47DeputyRound::FCar
   for(int32 I=0;I<2;++I)
   {
    auto* L=NewObject<USpotLightComponent>(Main->Web.Get());L->SetupAttachment(R);L->SetMobility(EComponentMobility::Movable);L->SetRelativeLocation(S47Three::ToUE(I==0?-.78:.78,.72,-2.15));L->SetRelativeRotation(FVector(0,-1,-.035).Rotation());
-   L->SetLightColor(FLinearColor(1,.8,.52));L->SetInnerConeAngle(12);L->SetOuterConeAngle(28);L->SetAttenuationRadius(7000);L->SetIntensity(0);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0);L->RegisterComponent();Parts.Add(L);Lamps.Add(L);
+   L->SetLightColor(FLinearColor(1,.8,.52));L->SetInnerConeAngle(12);L->SetOuterConeAngle(28);L->SetAttenuationRadius(7000);L->SetIntensity(0);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0);L->ComponentTags.Add(S47LampLift::HeadTag);L->RegisterComponent();Parts.Add(L);Lamps.Add(L); // (LAMP-LIFT: a headlight for the lift)
   }
   bReady=true;return true;
  }

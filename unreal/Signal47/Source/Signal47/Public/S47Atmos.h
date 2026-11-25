@@ -45,6 +45,8 @@ namespace S47Atmos
 	SIGNAL47_API extern const FName BeamTag;
 	/** An exterior lamp's scattering: as LampScatter, but a chosen beam lamp (s47.nighthaze.Beams) gets s47.nighthaze.LampBeam. */
 	SIGNAL47_API float LampScatterFor(const ULightComponent* L, float Unscaled);
+	/** LAMP-LIFT-20261125: the haze's beam pass or a fog pocket holds this light's scattering now (S47LampLift leaves it to them). */
+	SIGNAL47_API bool OwnsLight(const ULightComponent* L);
 	/** Each frame: with the haze on, every light but the beams scatters 0 (and gets its own back when the haze goes); chosen lamps a beam. */
 	SIGNAL47_API void StepBeams(UWorld* World, const FVector& EyeUE);
 	/** NIGHTHAZE3 (19 Nov): the night's local fog pockets round chosen light sources (the gas station's canopy, Caliche's street heads,

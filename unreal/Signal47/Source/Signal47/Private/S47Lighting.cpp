@@ -5,6 +5,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "S47Atmos.h"
+#include "S47LampLift.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -727,6 +728,8 @@ void AS47Web::UpdateNativeFog()
 	S47Atmos::StepBeams(GetWorld(), Eye); // ATMOS2: only the beams scatter in it
 	// NIGHTHAZE3: the local fog pockets at the lamps (the same gate as the haze; the global fog is not touched)
 	S47Atmos::StepPockets(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
+	// LAMP-LIFT-20261125: the practical lamps near the eye scatter in the night air and get their halos (the global fog untouched; s47.look.LampLift 0: as before)
+	S47LampLift::Step(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell"));
 	LightingFog->SetVolumetricFogDistance(GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : S47Atmos::NightHazeVolumetricDistance(FMath::Lerp(14000.f, FMath::Max(140.f, CvCalicheVolReach.GetValueOnGameThread()) * 100.f, Caliche)));
 }
 
