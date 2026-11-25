@@ -802,6 +802,8 @@ bool FS47YardAlarm::SelfTest(TArray<FString>& Lines)
   bool bRoofs=Slabs.Num()>0;
   for(const auto& W:Slabs)
   {
+   // SARO-TOILET-V2-20261125: the restroom's own inner walls stand under the restroom's ceiling, not one of the yard's roofs
+   if(W.Key.StartsWith(TEXT("toilet ")))continue;
    int32 In=-1;
    for(int32 R=0;R<S47OpeningsLocal::RoofN&&In<0;++R)
    {
