@@ -25,6 +25,8 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 - [ ] **GPU-FPS-20261123:** spillet er GPU-bundet, 45–55 fps på High i 1440p. Finn de dyreste passene (Lumen, skygger, tåke, Nanite) og kutt uten å endre bildet.
 - [ ] **STARTUP-FLOOD-PROBE:** `-S47MenuPointerFloodIndoors` ga 0 bilder på 25 min i d186. Finn ut om prøven eller menyen er feil før den brukes som bevis.
 
+- [ ] **PARTS-COUNTER-20261124:** fra Toms kveld 24. nov: deler kjøpt over disken i Caliche ligger i pakken i bilen og teller ikke ved koblingsboksen («have 0») før pakken er pakket ut på GARAGE RECEIVING. Ikke vist rettet i STATUS. (Grenene for grafikkminne, bildevegg og meldingskø fra samme kveld er flettet.)
+
 ## Levert, venter på Toms test
 
 Bygget og levert; det som gjenstår er at Tom spiller eller lytter. Når han har testet, strykes punktet eller flyttes tilbake som åpent funn.
