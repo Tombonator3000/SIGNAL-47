@@ -1,0 +1,1209 @@
+{
+  "takes": {
+    "AT_first_1": {
+      "line_id": "AT_first_1",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Pumps are locked till six. You want something from in here, I can pass it through.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Pumps are locked till six. You want something from in here, I can pass it through."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "dab22bf7",
+        "audio_path": "dab22bf7.wav",
+        "duration": 4.36,
+        "gen_time": 1.51,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "436d5dc5b79c83cef9a7cb19c3d9ca59e2d4fbee1303f712bae5f7fdb52ba83b",
+      "file": "AT_first_1.wav",
+      "audio": {
+        "duration_seconds": 4.3,
+        "peak_dbfs": -2.244528625119861,
+        "rms_dbfs": -21.15477076658417,
+        "nonsilent_rms_dbfs": -20.08361453938835,
+        "nonsilent_seconds": 3.36,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.1,
+        "longest_internal_pause_seconds": 0.39,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          4.36
+        ],
+        "raw_duration_seconds": 4.36,
+        "constant_gain_db": -0.2901,
+        "integrated_lufs": -20.2,
+        "bytes": 412844,
+        "sha256": "a7a59ab54c706d3efd67f33c948604789748e72a976860d021af8965689ce8f5",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "ae90d12e86fd43b2",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_first_2": {
+      "line_id": "AT_first_2",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Cold one tonight. Radio says it'll",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Cold one tonight. Radio says it'll"
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "377cddd3",
+        "audio_path": "377cddd3.wav",
+        "duration": 2.01,
+        "gen_time": 1.18,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "6619b10676311d1de586ba7bbff92862add4cefba3dc0cab8e07d837f127a499",
+      "file": "AT_first_2.wav",
+      "audio": {
+        "duration_seconds": 1.89,
+        "peak_dbfs": -4.762775115713758,
+        "rms_dbfs": -20.67043269739944,
+        "nonsilent_rms_dbfs": -20.00101771273232,
+        "nonsilent_seconds": 1.62,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.78,
+        "longest_internal_pause_seconds": 0.11,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.01
+        ],
+        "raw_duration_seconds": 2.01,
+        "constant_gain_db": -2.8419,
+        "integrated_lufs": -20.2,
+        "bytes": 181484,
+        "sha256": "929a335e90028aa4d06b42976bd7e3261d5624eb8c4a2d61fd96560337679d13",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "1bade3ba34194a83",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_first_3": {
+      "line_id": "AT_first_3",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "warm up by Wednesday.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "warm up by Wednesday."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "bcef83fb",
+        "audio_path": "bcef83fb.wav",
+        "duration": 1.66,
+        "gen_time": 1.07,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "1d860c92978d1be98fdc5faa405881471060d4c8468ce6cae4a7adf4f2f361c1",
+      "file": "AT_first_3.wav",
+      "audio": {
+        "duration_seconds": 1.58,
+        "peak_dbfs": -4.3031773636527255,
+        "rms_dbfs": -21.41760002437917,
+        "nonsilent_rms_dbfs": -19.76566409136754,
+        "nonsilent_seconds": 1.08,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.37,
+        "longest_internal_pause_seconds": 0.17,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.08,
+          1.66
+        ],
+        "raw_duration_seconds": 1.66,
+        "constant_gain_db": -2.1474,
+        "integrated_lufs": -20.8,
+        "bytes": 151724,
+        "sha256": "cab29f0a0cbfed6626ee6eec46af7ef00dafaf7c90f674b6dc373e9dfbbd53c5",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "1361036d89f0bb20",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_again": {
+      "line_id": "AT_again",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Still out, huh.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Still out, huh."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "f523f343",
+        "audio_path": "f523f343.wav",
+        "duration": 1.32,
+        "gen_time": 1.05,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "a4001c07e649ec339bf068175624c98a21c69bfdc89cef860522db4230dbbad8",
+      "file": "AT_again.wav",
+      "audio": {
+        "duration_seconds": 1.26,
+        "peak_dbfs": -4.462104822382519,
+        "rms_dbfs": -21.86566257989742,
+        "nonsilent_rms_dbfs": -20.000204648817494,
+        "nonsilent_seconds": 0.82,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.06,
+        "longest_internal_pause_seconds": 0.16,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          1.32
+        ],
+        "raw_duration_seconds": 1.32,
+        "constant_gain_db": -2.6967,
+        "integrated_lufs": -21.1,
+        "bytes": 121004,
+        "sha256": "ef80dddf46327ac23c274dd5f37b69b149f0c7e580d217b81618fa3cbc180185",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "67e1f25042d8e4bb",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_roads_1": {
+      "line_id": "AT_roads_1",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Highway north. There is no other way that goes anywhere.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Highway north. There is no other way that goes anywhere."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "b4a53861",
+        "audio_path": "b4a53861.wav",
+        "duration": 3.19,
+        "gen_time": 1.4,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "3ed2327d8aa6663d79d94ba762201638dbf1fc5b743d2d874857dc26993dda4b",
+      "file": "AT_roads_1.wav",
+      "audio": {
+        "duration_seconds": 3.11,
+        "peak_dbfs": -2.44557012245656,
+        "rms_dbfs": -20.84543535745851,
+        "nonsilent_rms_dbfs": -19.96629599121784,
+        "nonsilent_seconds": 2.54,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.91,
+        "longest_internal_pause_seconds": 0.27,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          3.18
+        ],
+        "raw_duration_seconds": 3.19,
+        "constant_gain_db": -0.5408,
+        "integrated_lufs": -20.8,
+        "bytes": 298604,
+        "sha256": "bc6850cc7702ca3328e9be21132b2c2af159a7429212c8d88e48c8537326e207",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "f54531e0cc418c1e",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_roads_2": {
+      "line_id": "AT_roads_2",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "The old road's closed at the crossing. County says they'll grade it this summer. County says that every summer.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "The old road's closed at the crossing. County says they'll grade it this summer. County says that every summer."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "67a35a70",
+        "audio_path": "67a35a70.wav",
+        "duration": 6.11,
+        "gen_time": 1.89,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "49f112fd9ca1c4c3a21a08f0fb0bb176a8899b3ba383a7a4a0e05d17c165ae27",
+      "file": "AT_roads_2.wav",
+      "audio": {
+        "duration_seconds": 5.84,
+        "peak_dbfs": -3.8820019787685505,
+        "rms_dbfs": -20.999759776188057,
+        "nonsilent_rms_dbfs": -19.963317568771078,
+        "nonsilent_seconds": 4.6,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 5.63,
+        "longest_internal_pause_seconds": 0.5,
+        "first_2ms_peak": 0.00018310546875,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.27,
+          6.11
+        ],
+        "raw_duration_seconds": 6.11,
+        "constant_gain_db": -2.021,
+        "integrated_lufs": -20.4,
+        "bytes": 560684,
+        "sha256": "e9905301c6e45991d28bd97df9a2929b88344cb0cd2f10e00fd8f9676df08077",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "01975e8597ca1652",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_roads_3": {
+      "line_id": "AT_roads_3",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Your people come down for gas on Fridays. Nice folks. Don't say much.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Your people come down for gas on Fridays. Nice folks. Don't say much."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "37a776f2",
+        "audio_path": "37a776f2.wav",
+        "duration": 3.83,
+        "gen_time": 1.59,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "7e2b9d692bafd002ccbc5badf01531a521a9db60dd7b5e9d1c6eb6f740f212f5",
+      "file": "AT_roads_3.wav",
+      "audio": {
+        "duration_seconds": 3.74,
+        "peak_dbfs": -3.7785948571235557,
+        "rms_dbfs": -20.624339306623646,
+        "nonsilent_rms_dbfs": -19.920015236719035,
+        "nonsilent_seconds": 3.18,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.54,
+        "longest_internal_pause_seconds": 0.11,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.09,
+          3.83
+        ],
+        "raw_duration_seconds": 3.83,
+        "constant_gain_db": -2.0605,
+        "integrated_lufs": -20.4,
+        "bytes": 359084,
+        "sha256": "aa1f903fe2a56248a77d62f7a63fc9aad906d3e9a559f2862fac6cb69e0da29b",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "81e92bb153162b0e",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_roads_4": {
+      "line_id": "AT_roads_4",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "They say it holds its breath around two in the morning. The cave, I mean. Under Main Street.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "They say it holds its breath around two in the morning. The cave, I mean. Under Main Street."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "8bdd4c20",
+        "audio_path": "8bdd4c20.wav",
+        "duration": 4.93,
+        "gen_time": 1.67,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "efe7084dac00aa8f7e09b9515294115ac607be58a3bcd330ffd310bf1b59597d",
+      "file": "AT_roads_4.wav",
+      "audio": {
+        "duration_seconds": 4.86,
+        "peak_dbfs": -4.338049997620238,
+        "rms_dbfs": -21.00120930972674,
+        "nonsilent_rms_dbfs": -19.97827316538514,
+        "nonsilent_seconds": 3.84,
+        "speech_start_seconds": 0.27,
+        "speech_end_seconds": 4.65,
+        "longest_internal_pause_seconds": 0.32,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          4.93
+        ],
+        "raw_duration_seconds": 4.93,
+        "constant_gain_db": -2.5218,
+        "integrated_lufs": -20.8,
+        "bytes": 466604,
+        "sha256": "c90b93ac856df6d5966fcdc490514659ec146c68f9469239de24f5fda1558849",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "4b5b21bb059c646c",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_flyer_1": {
+      "line_id": "AT_flyer_1",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Earl brings those. The radio fella, across the street.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Earl brings those. The radio fella, across the street."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "90e7b32a",
+        "audio_path": "90e7b32a.wav",
+        "duration": 3.02,
+        "gen_time": 1.46,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "771d2b8b83e2dfbb8b6704e1d6c0466c6a072d4c82696b6dd576b511eda219d0",
+      "file": "AT_flyer_1.wav",
+      "audio": {
+        "duration_seconds": 2.93,
+        "peak_dbfs": -3.1005388126093862,
+        "rms_dbfs": -20.655849888626705,
+        "nonsilent_rms_dbfs": -19.966650520384277,
+        "nonsilent_seconds": 2.5,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 2.73,
+        "longest_internal_pause_seconds": 0.07,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.09,
+          3.02
+        ],
+        "raw_duration_seconds": 3.02,
+        "constant_gain_db": -1.1093,
+        "integrated_lufs": -20.6,
+        "bytes": 281324,
+        "sha256": "0dc507a12e4ee7cc40e8c54af77b709f27163f55c83815045cbb63ff92ff0be9",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "2d899723fe657458",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_flyer_2": {
+      "line_id": "AT_flyer_2",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "I let him tape them up. He buys his gas here.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "I let him tape them up. He buys his gas here."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "20ac8975",
+        "audio_path": "20ac8975.wav",
+        "duration": 2.44,
+        "gen_time": 1.26,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "d8b39e644a596f3d05a8159fb26b09b6f830a572cdf2c582882302444332fc91",
+      "file": "AT_flyer_2.wav",
+      "audio": {
+        "duration_seconds": 2.36,
+        "peak_dbfs": -2.7990185388066786,
+        "rms_dbfs": -21.128885536570294,
+        "nonsilent_rms_dbfs": -20.000665492397594,
+        "nonsilent_seconds": 1.82,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.16,
+        "longest_internal_pause_seconds": 0.17,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.08,
+          2.44
+        ],
+        "raw_duration_seconds": 2.44,
+        "constant_gain_db": -0.8829,
+        "integrated_lufs": -20.8,
+        "bytes": 226604,
+        "sha256": "5bca792b3c647e3bef521c148281de36f7305cfba5d46aac953d74b37d890951",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "f2e671c07e044f09",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_flyer_3": {
+      "line_id": "AT_flyer_3",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "People call him. I couldn't tell you why they'd want to.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "People call him. I couldn't tell you why they'd want to."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "20ae7f3d",
+        "audio_path": "20ae7f3d.wav",
+        "duration": 2.92,
+        "gen_time": 1.4,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "dfd69dd116794490845f7b3af4ffed193e5aff01aab1114c65d63955a5969550",
+      "file": "AT_flyer_3.wav",
+      "audio": {
+        "duration_seconds": 2.8,
+        "peak_dbfs": -3.1777742848967696,
+        "rms_dbfs": -21.249449027573796,
+        "nonsilent_rms_dbfs": -19.958727723883452,
+        "nonsilent_seconds": 2.08,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.6,
+        "longest_internal_pause_seconds": 0.42,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.92
+        ],
+        "raw_duration_seconds": 2.92,
+        "constant_gain_db": -1.1473,
+        "integrated_lufs": -21.1,
+        "bytes": 268844,
+        "sha256": "dc75f1e6269d8de3e7016df3e859e653e5207dc6ad679b0aff0b780ada6807df",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "28d62c2d746a621f",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_old_1": {
+      "line_id": "AT_old_1",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Towed a rig in off it once. Last October.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 46,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Towed a rig in off it once. Last October."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "c3afb602",
+        "audio_path": "c3afb602.wav",
+        "duration": 2.2,
+        "gen_time": 1.2,
+        "seed": 46,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "82a50b747c1668d83d6f0d9080b81be72495f085affa4c7f3303327fbdda2637",
+      "file": "AT_old_1.wav",
+      "audio": {
+        "duration_seconds": 2.15,
+        "peak_dbfs": -4.520341422178634,
+        "rms_dbfs": -20.629744782540563,
+        "nonsilent_rms_dbfs": -19.953610082282506,
+        "nonsilent_seconds": 1.84,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 1.95,
+        "longest_internal_pause_seconds": 0.04,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.05,
+          2.2
+        ],
+        "raw_duration_seconds": 2.2,
+        "constant_gain_db": -2.6647,
+        "integrated_lufs": -20.5,
+        "bytes": 206444,
+        "sha256": "cd64407f160474b8e49439bf3e26c4279f0d3ad0ad681914e05a3e709501212b",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "3429f87664464b07",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_old_2": {
+      "line_id": "AT_old_2",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Left here a quarter to two. Got back twenty-five past four.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Left here a quarter to two. Got back twenty-five past four."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "f5eb3d05",
+        "audio_path": "f5eb3d05.wav",
+        "duration": 3.36,
+        "gen_time": 1.42,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "2c5aeb1a72a1cfda10f4cbcbbabbeddd334f2c83c8db84bc72c0ba5ecd085e04",
+      "file": "AT_old_2.wav",
+      "audio": {
+        "duration_seconds": 3.19,
+        "peak_dbfs": -3.374117607097382,
+        "rms_dbfs": -20.99069309435619,
+        "nonsilent_rms_dbfs": -20.00129927475188,
+        "nonsilent_seconds": 2.54,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.06,
+        "longest_internal_pause_seconds": 0.29,
+        "first_2ms_peak": 0.001617431640625,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.17,
+          3.36
+        ],
+        "raw_duration_seconds": 3.36,
+        "constant_gain_db": -1.3688,
+        "integrated_lufs": -21.0,
+        "bytes": 306284,
+        "sha256": "543e7763625321f10715daaa4eedc8dea879df5169fd212e53371cde91879756",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "ac48121e805b3ff6",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_old_3": {
+      "line_id": "AT_old_3",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "It's a forty minute job.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "It's a forty minute job."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "23fd00ad",
+        "audio_path": "23fd00ad.wav",
+        "duration": 1.8,
+        "gen_time": 1.26,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "70ef6a9a9b75c6f2c71a40cce3271878dc3dec9a781af74f8c39aefa78dbdd57",
+      "file": "AT_old_3.wav",
+      "audio": {
+        "duration_seconds": 1.74,
+        "peak_dbfs": -3.8778585404234778,
+        "rms_dbfs": -20.823702526474186,
+        "nonsilent_rms_dbfs": -20.00193991436881,
+        "nonsilent_seconds": 1.44,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.54,
+        "longest_internal_pause_seconds": 0.08,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          1.8
+        ],
+        "raw_duration_seconds": 1.8,
+        "constant_gain_db": -1.8094,
+        "integrated_lufs": -20.0,
+        "bytes": 167084,
+        "sha256": "5d4e53aa1ab4dc6d47af0a12993a3114c330494c0f817e9224e691b3e369e985",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "12d16051f983cb17",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_old_4": {
+      "line_id": "AT_old_4",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Anyway. Cold one tonight.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Anyway. Cold one tonight."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "b9de4760",
+        "audio_path": "b9de4760.wav",
+        "duration": 1.85,
+        "gen_time": 1.23,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "7cc4a0b30f7830f23f742f37135dffdfd8cd70765a3324eb92d829e473eeff64",
+      "file": "AT_old_4.wav",
+      "audio": {
+        "duration_seconds": 1.77,
+        "peak_dbfs": -2.527095232110643,
+        "rms_dbfs": -21.274027621017126,
+        "nonsilent_rms_dbfs": -20.000114452084926,
+        "nonsilent_seconds": 1.32,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.57,
+        "longest_internal_pause_seconds": 0.23,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.08,
+          1.85
+        ],
+        "raw_duration_seconds": 1.85,
+        "constant_gain_db": -0.567,
+        "integrated_lufs": -21.7,
+        "bytes": 169964,
+        "sha256": "64a082ba8a8ecdb52edb306d0b4444b557ada93e281e94cd16b089b12ade0e5b",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "311c99e0ab1e8f12",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_tow_3": {
+      "line_id": "AT_tow_3",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Keep it. I write down what goes in the till. I want it to add up.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Keep it. I write down what goes in the till. I want it to add up."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "a8b2d052",
+        "audio_path": "a8b2d052.wav",
+        "duration": 3.46,
+        "gen_time": 1.46,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "052d73d9c7bf7124a09e0b14cecd51e5ca9c966450fd4eadec6763b349337b3c",
+      "file": "AT_tow_3.wav",
+      "audio": {
+        "duration_seconds": 3.39,
+        "peak_dbfs": -3.645294538139114,
+        "rms_dbfs": -21.219706918744265,
+        "nonsilent_rms_dbfs": -20.000297613805714,
+        "nonsilent_seconds": 2.56,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.19,
+        "longest_internal_pause_seconds": 0.36,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          3.46
+        ],
+        "raw_duration_seconds": 3.46,
+        "constant_gain_db": -1.7858,
+        "integrated_lufs": -21.1,
+        "bytes": 325484,
+        "sha256": "1cb4f2181d769c968c9c1b60940c081b251eea035406c345821bee5018006bd6",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "a72837867c9e5bc9",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_earlier": {
+      "line_id": "AT_earlier",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "Wasn't me, then. I've been here since ten.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "Wasn't me, then. I've been here since ten."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "25ef871b",
+        "audio_path": "25ef871b.wav",
+        "duration": 2.36,
+        "gen_time": 1.28,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "24df680eb51d25262af94439fa689229fb21de5cab9979d8a1f1d9d70adb6aba",
+      "file": "AT_earlier.wav",
+      "audio": {
+        "duration_seconds": 2.26,
+        "peak_dbfs": -3.2526183651969514,
+        "rms_dbfs": -20.84707077789424,
+        "nonsilent_rms_dbfs": -19.906855432033876,
+        "nonsilent_seconds": 1.82,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.06,
+        "longest_internal_pause_seconds": 0.19,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.09,
+          2.35
+        ],
+        "raw_duration_seconds": 2.36,
+        "constant_gain_db": -1.1223,
+        "integrated_lufs": -20.5,
+        "bytes": 217004,
+        "sha256": "79478d70888d69a39d0dbd5a142206813d3872cc4cac804ba85e94c64cdffc16",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "df98ae3ded4bec93",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_phone_1": {
+      "line_id": "AT_phone_1",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "That phone takes dimes.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "That phone takes dimes."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "8a484f78",
+        "audio_path": "8a484f78.wav",
+        "duration": 1.69,
+        "gen_time": 1.22,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "40b6924870e4280ce6a9f4f3538272605b1f9047806ed21083608d659586c89c",
+      "file": "AT_phone_1.wav",
+      "audio": {
+        "duration_seconds": 1.63,
+        "peak_dbfs": -2.2369807488287443,
+        "rms_dbfs": -21.653203243191502,
+        "nonsilent_rms_dbfs": -20.73715910367989,
+        "nonsilent_seconds": 1.32,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.43,
+        "longest_internal_pause_seconds": 0.05,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          1.69
+        ],
+        "raw_duration_seconds": 1.69,
+        "constant_gain_db": -0.0921,
+        "integrated_lufs": -20.8,
+        "bytes": 156524,
+        "sha256": "a6cc9b0351c6cbd982494fab7c6d48d7fdd377eccb40186c172186fd11a43487",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "85a6e298f992ba1a",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    },
+    "AT_phone_2": {
+      "line_id": "AT_phone_2",
+      "actor": "ATTENDANT",
+      "channel": "room",
+      "voice_profile": "attendant",
+      "text": "I can read it.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "4d0520a0",
+        "text": "I can read it."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "5197e87e",
+        "audio_path": "5197e87e.wav",
+        "duration": 1.6,
+        "gen_time": 1.06,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "09de5e644a7bd41b376bd13a134ab45605b0faa9ffa091927e3c4a50bee3f308",
+      "file": "AT_phone_2.wav",
+      "audio": {
+        "duration_seconds": 1.56,
+        "peak_dbfs": -2.2951311967287666,
+        "rms_dbfs": -22.619858351645085,
+        "nonsilent_rms_dbfs": -20.775043774510213,
+        "nonsilent_seconds": 1.02,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.38,
+        "longest_internal_pause_seconds": 0.15,
+        "first_2ms_peak": 9.1552734375e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.04,
+          1.6
+        ],
+        "raw_duration_seconds": 1.6,
+        "constant_gain_db": -0.0918,
+        "integrated_lufs": -21.3,
+        "bytes": 149804,
+        "sha256": "58d2d48819a8bbe7e048ee1eb3c2f37be401071c13ed2d97590e9500f9312799",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "21474ee461ecbba7",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb"
+    }
+  },
+  "base_settings": {
+    "language": "en",
+    "engine": "omnivoice",
+    "num_step": 32,
+    "seed": 42,
+    "speed": 1,
+    "denoise": true,
+    "stream": true,
+    "effect_preset": "broadcast"
+  },
+  "profiles": {
+    "attendant": {
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb",
+      "cache_identity": "5131f4d273276b6f",
+      "profile_id": "4d0520a0"
+    }
+  },
+  "output_format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1,
+    "container": "WAV"
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "updated_utc": "2026-11-25T19:20:40.537244+00:00"
+}

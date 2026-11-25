@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "human_listened": false,
+  "note_nb": "Stemmeprofilene for byfolket i Caliche (VOICE-DESIGNED-20261123). Bare ren stemmedesign i OmniVoice (kjønn, alder, tonehøyde, amerikansk aksent) med egne identitetsprøver: ingen opptak av noen virkelig person og ingen av de gamle klonene (stack, stanton, lynch). Profil-ID og referansehash festes av create_profiles.py --pin; generate.py avviser en endret referanse.",
+  "profiles": {
+    "deputy": {
+      "actors": [
+        "DEPUTY"
+      ],
+      "status": "pinned",
+      "profile_id": "7b205063",
+      "profile_name": "SIGNAL 47 town voice candidate deputy_flat (synthetic design)",
+      "kind": "design",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729",
+      "proposed_candidate": "deputy_flat",
+      "chosen_by_nb": "Valgt av agenten 25. november etter ASR i prøven (alle tre prøvelinjer treffer, utenom SARO), uten lytting (UNVERIFIED). Tom velger etter lytting; alternativet ligger i profiles.json.",
+      "basis_nb": "Visesheriffen i Caliche (New Mexico, 1986), i 30-årene: flat, trøtt-høflig, litt sørvestlig. OmniVoice har ingen sørvest-tag; amerikansk aksent og en rolig, flat identitetsprøve er det nærmeste.",
+      "candidates": {
+        "deputy_flat": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "male, young adult, low pitch, american accent",
+          "vd_states": {
+            "Gender": "male",
+            "Age": "young adult",
+            "Pitch": "low pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "Evening. No, nothing's wrong. I'm just making the rounds. Long night, same as most of them. You have a good one, and drive careful on the way home. The road gets dark past the cattle guard.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Anbefalt: ung voksen (30-årene), lav stemme, amerikansk. Flat og rolig identitetsprøve, egen tekst."
+        },
+        "deputy_tired": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "male, middle-aged, moderate pitch, american accent",
+          "vd_states": {
+            "Gender": "male",
+            "Age": "middle-aged",
+            "Pitch": "moderate pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "I've been up since five. Coffee's gone, radio's quiet, and there's paperwork on that desk older than my truck. So if it can keep till morning, let it keep. If it can't, sit down and tell me slow.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Alternativ: middelaldrende, middels tonehøyde. Kan bli for gammel for 30-årene."
+        }
+      }
+    },
+    "attendant": {
+      "actors": [
+        "ATTENDANT"
+      ],
+      "status": "pinned",
+      "profile_id": "4d0520a0",
+      "profile_name": "SIGNAL 47 town voice candidate attendant_dry (synthetic design)",
+      "kind": "design",
+      "reference_sha256": "efa94ff8967b952d6be53c8c00437cf747cd45233bd085d9587117c389895cbb",
+      "proposed_candidate": "attendant_dry",
+      "chosen_by_nb": "Valgt av agenten 25. november etter ASR i prøven (alle tre prøvelinjer treffer, utenom SARO), uten lytting (UNVERIFIED). Tom velger etter lytting; alternativet ligger i profiles.json.",
+      "basis_nb": "Mannen bak nattluka på bensinstasjonen: arbeidsmann i 50-årene, lav, tørr, ordknapp, hoster.",
+      "candidates": {
+        "attendant_dry": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "male, middle-aged, low pitch, american accent",
+          "vd_states": {
+            "Gender": "male",
+            "Age": "middle-aged",
+            "Pitch": "low pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "Regular's a dollar and two cents. Diesel's more. Oil's on the shelf by the door, and the restroom key is on the wrench. Bring it back. Last fella didn't, and I had to saw the lock off.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Anbefalt: middelaldrende, lav stemme, amerikansk, tørr og ordknapp prøve."
+        },
+        "attendant_old": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "male, elderly, moderate pitch, american accent",
+          "vd_states": {
+            "Gender": "male",
+            "Age": "elderly",
+            "Pitch": "moderate pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "Been pumping gas at this corner since the highway was gravel. Seen every kind of car there is come through here, and most of them going too fast. Not much else to see.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Alternativ: eldre, middels tonehøyde."
+        }
+      }
+    },
+    "radio_woman": {
+      "actors": [
+        "WOMAN"
+      ],
+      "status": "pinned",
+      "profile_id": "963714f4",
+      "profile_name": "SIGNAL 47 town voice candidate woman_low (synthetic design)",
+      "kind": "design",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1",
+      "proposed_candidate": "woman_low",
+      "chosen_by_nb": "Valgt av agenten 25. november etter ASR i prøven (alle tre prøvelinjer treffer, utenom SARO), uten lytting (UNVERIFIED). Tom velger etter lytting; alternativet ligger i profiles.json.",
+      "basis_nb": "Kvinnen på benken utenfor vaskeriet med transistorradioen: middelaldrende, stille, innadvendt, lavmælt.",
+      "candidates": {
+        "woman_low": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "female, middle-aged, low pitch, american accent",
+          "vd_states": {
+            "Gender": "female",
+            "Age": "middle-aged",
+            "Pitch": "low pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "The kettle used to whistle at six every morning. Now I wake up before it. I sit by the window and wait for the light to come over the mesa. It always does, sooner or later.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Anbefalt: middelaldrende kvinne, lav stemme, amerikansk, stille prøve."
+        },
+        "woman_old": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "female, elderly, moderate pitch, american accent",
+          "vd_states": {
+            "Gender": "female",
+            "Age": "elderly",
+            "Pitch": "moderate pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "My mother kept a garden out back, tomatoes and squash, and never once lost a plant to the frost. I never had her hands for it. I have her chair, though, and her clock.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Alternativ: eldre kvinne, middels tonehøyde."
+        }
+      }
+    },
+    "souvenir_man": {
+      "actors": [
+        "SOUVENIR"
+      ],
+      "status": "pinned",
+      "profile_id": "e88865d5",
+      "profile_name": "SIGNAL 47 town voice candidate souvenir_teller (synthetic design)",
+      "kind": "design",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414",
+      "proposed_candidate": "souvenir_teller",
+      "chosen_by_nb": "Valgt av agenten 25. november etter ASR i prøven (alle tre prøvelinjer treffer, utenom SARO), uten lytting (UNVERIFIED). Tom velger etter lytting; alternativet ligger i profiles.json.",
+      "basis_nb": "Suvenirmannen ved Saucer Crash 1947: eldre forteller, joviale vendinger, røyker, aldri sett noe selv. Må ikke ligne Earl (mann, eldre, lav).",
+      "candidates": {
+        "souvenir_teller": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "male, elderly, moderate pitch, american accent",
+          "vd_states": {
+            "Gender": "male",
+            "Age": "elderly",
+            "Pitch": "moderate pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "Postcards are a quarter, the shirts are six, and the little rubber fellas are two for a dollar. Everybody wants the rubber fellas. Take a map, too. The map's free. Everything else costs.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Anbefalt: eldre, middels tonehøyde (Earl er eldre, lav), amerikansk."
+        },
+        "souvenir_bright": {
+          "kind": "design",
+          "language": "English",
+          "instruct": "male, middle-aged, high pitch, american accent",
+          "vd_states": {
+            "Gender": "male",
+            "Age": "middle-aged",
+            "Pitch": "high pitch",
+            "EnglishAccent": "american accent"
+          },
+          "sample_script": "Step right in, folks, mind the cardboard fella by the door. He doesn't bite. We've got books, we've got buttons, and we've got the best story in the whole state of New Mexico.",
+          "source": "OmniVoice voice design (k2-fsa/OmniVoice c5fdb5cc), no human recording",
+          "license": "Synthetic output; model weights CC-BY-NC as for every take in this project. No third-party voice.",
+          "basis_nb": "Alternativ: middelaldrende, høy tonehøyde."
+        }
+      }
+    }
+  }
+}

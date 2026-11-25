@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "cues": {
+    "RW_why": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Washers broke at home.'",
+          "utc": "2026-11-25T19:09:57.425952+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Washers broke at home.'",
+          "utc": "2026-11-25T19:09:59.728979+00:00"
+        }
+      ]
+    }
+  }
+}

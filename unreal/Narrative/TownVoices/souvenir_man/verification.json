@@ -1,0 +1,323 @@
+{
+  "version": 1,
+  "completed_utc": "2026-11-25T19:11:07.192483+00:00",
+  "status": "PASS",
+  "word_status": "CHECKED",
+  "unresolved_asr": [],
+  "required_takes": 13,
+  "present_takes": 13,
+  "missing": [],
+  "failures": [],
+  "format": "WAV PCM16 mono 48000 Hz",
+  "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
+  "by_actor": {
+    "SOUVENIR": {
+      "takes": 13,
+      "seconds": 41.59
+    }
+  },
+  "total_seconds": 41.59,
+  "integrated_lufs_range": [
+    -21.7,
+    -19.9
+  ],
+  "asr_summary": {
+    "checked": 13,
+    "strict_exact": 10,
+    "normalized_exact": 13,
+    "reviewed_differences": []
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "takes": {
+    "SM_first": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_first.wav",
+      "sha256": "79699754712a19f87639058b6c05b4571a71264f369c663c0fb702d250a77009",
+      "seed": 42,
+      "duration_seconds": 3.0,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 2.87,
+      "peak_dbfs": -5.51,
+      "nonsilent_rms_dbfs": -19.898,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.17,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Shop's closed, friend. Open at 10. Tours on Saturdays.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 9
+      },
+      "problems": []
+    },
+    "SM_again": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_again.wav",
+      "sha256": "4572aede1fff927c21a72ceb497a9a6f02646eac40b0f43e9a2084a1a1f08984",
+      "seed": 42,
+      "duration_seconds": 1.11,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.91,
+      "peak_dbfs": -5.312,
+      "nonsilent_rms_dbfs": -19.79,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.03,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Still closed.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 2
+      },
+      "problems": []
+    },
+    "SM_crash_1": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_crash_1.wav",
+      "sha256": "3bddaee6bc70962eb7f8f0c236393c4b001f0dbb438a74c89c07df7fe2a0ffe3",
+      "seed": 42,
+      "duration_seconds": 7.01,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.8,
+      "peak_dbfs": -4.915,
+      "nonsilent_rms_dbfs": -19.861,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.37,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Summer of 47. A rancher out north finds a pasture full of junk. Foil you can't crease. Little beams with writing on them.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 24
+      },
+      "problems": []
+    },
+    "SM_crash_2": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_crash_2.wav",
+      "sha256": "5903fb7c4c31ef7b2904de81cadc1fe06427583b3c5b8070fa96c1efa61971cb",
+      "seed": 42,
+      "duration_seconds": 3.29,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.06,
+      "peak_dbfs": -6.855,
+      "nonsilent_rms_dbfs": -19.848,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.17,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The Army says flying disc. Same day, they say weather balloon.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 11
+      },
+      "problems": []
+    },
+    "SM_crash_3": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_crash_3.wav",
+      "sha256": "e6ff32f4b4132eb5c34a954836499b48a03dc7fb23504e7d683b617a55c723cd",
+      "seed": 43,
+      "duration_seconds": 2.57,
+      "speech_start_seconds": 0.3,
+      "speech_end_seconds": 2.36,
+      "peak_dbfs": -6.921,
+      "nonsilent_rms_dbfs": -19.787,
+      "integrated_lufs": -20.7,
+      "longest_internal_pause_seconds": 0.18,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Then nothing for 30 years till the book.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "SM_crash_4": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_crash_4.wav",
+      "sha256": "0beb15ab48f0663492ca4a39b84e9102ed78eafdef4075d0b146b0091443436e",
+      "seed": 42,
+      "duration_seconds": 2.99,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.78,
+      "peak_dbfs": -6.34,
+      "nonsilent_rms_dbfs": -19.928,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.4,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The boys from 47, that's what I call them. The boys.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "SM_seen_1": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_seen_1.wav",
+      "sha256": "62d0a60abe8eed7204cd816f545709f08e23e7e1e80431db78b9e00e65262cb5",
+      "seed": 42,
+      "duration_seconds": 0.59,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.38,
+      "peak_dbfs": -9.355,
+      "nonsilent_rms_dbfs": -19.737,
+      "integrated_lufs": -21.7,
+      "longest_internal_pause_seconds": 0.0,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Me?",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 1
+      },
+      "problems": []
+    },
+    "SM_seen_2": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_seen_2.wav",
+      "sha256": "47c3d36c36c371cd1d7a00601b54209f6f164cd4d4a539b55517aad275aa3bfb",
+      "seed": 42,
+      "duration_seconds": 4.69,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.48,
+      "peak_dbfs": -4.48,
+      "nonsilent_rms_dbfs": -19.933,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.22,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "40 years on this street, everybody I sell to has a story. Lights, cattle, the hum.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 16
+      },
+      "problems": []
+    },
+    "SM_seen_3": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_seen_3.wav",
+      "sha256": "e2f443e461f20e3dd1ee430c236afd5c0eeeb316cf0f8c8309490ca31d670773",
+      "seed": 42,
+      "duration_seconds": 3.15,
+      "speech_start_seconds": 0.27,
+      "speech_end_seconds": 2.94,
+      "peak_dbfs": -5.1,
+      "nonsilent_rms_dbfs": -19.76,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.34,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I sit out here every night it's clear, never seen a thing.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "SM_seen_4": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_seen_4.wav",
+      "sha256": "2d61779a0fe3a8bc4c0657b296580d2096f125899a440f4549e589abcc017998",
+      "seed": 42,
+      "duration_seconds": 2.84,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.64,
+      "peak_dbfs": -4.332,
+      "nonsilent_rms_dbfs": -19.925,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.24,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You'd think they'd come by the shop once, out of courtesy.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 11
+      },
+      "problems": []
+    },
+    "SM_alien_1": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_alien_1.wav",
+      "sha256": "17971d03bb80b071e839ffacc5a0467d218848cf609d5590ee8a9eb9d9637a68",
+      "seed": 42,
+      "duration_seconds": 4.3,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 4.1,
+      "peak_dbfs": -4.463,
+      "nonsilent_rms_dbfs": -19.928,
+      "integrated_lufs": -20.6,
+      "longest_internal_pause_seconds": 0.42,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Had it made in Albuquerque. Kids take it about once a month. It always turns up.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 16
+      },
+      "problems": []
+    },
+    "SM_alien_2": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_alien_2.wav",
+      "sha256": "d081f8d7088dc4b39ac28c3640f7479272b110aaf3b54711bfe8f126efa8c09d",
+      "seed": 42,
+      "duration_seconds": 4.51,
+      "speech_start_seconds": 0.34,
+      "speech_end_seconds": 4.3,
+      "peak_dbfs": -5.594,
+      "nonsilent_rms_dbfs": -19.912,
+      "integrated_lufs": -20.3,
+      "longest_internal_pause_seconds": 0.23,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Last time it was out on the highway north of town, standing up, facing the traffic.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 16
+      },
+      "problems": []
+    },
+    "SM_alien_3": {
+      "actor": "SOUVENIR",
+      "voice_profile": "souvenir_man",
+      "file": "SM_alien_3.wav",
+      "sha256": "ba32fe4be5a98570d30f4bde75acd546dfaa3508d054844a3faa5f0a3b15570f",
+      "seed": 42,
+      "duration_seconds": 1.54,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.32,
+      "peak_dbfs": -8.159,
+      "nonsilent_rms_dbfs": -19.72,
+      "integrated_lufs": -20.3,
+      "longest_internal_pause_seconds": 0.06,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Somebody's idea of a joke.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 5
+      },
+      "problems": []
+    }
+  },
+  "voice": "souvenir_man",
+  "role": "souvenir_man"
+}

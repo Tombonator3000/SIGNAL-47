@@ -403,8 +403,9 @@ void FS47Caliche::Refresh()
 	const bool bEarl = Who == TEXT("host") && EarlDialogue->Enabled() && Lines.ContainsByPredicate([](const FS47TalkLine& L) { return L.Who == TEXT("EARL"); });
 	// (VOICE-OUT-3, Tom 9 November 2026: the souvenir man's voice was the lynch clone, now gone; his lines are text.
 	// VOICE-CLONES-20261122, Tom 22 November: the attendant's stanton and the deputy's stack were clones too; their lines are text.
-	// A designed voice of the game's own for one of them goes here, with its role in FS47NpcDialogue::CharacterSpeakers.)
-	const FString Voice;
+	// VOICE-DESIGNED-20261123: the townsfolk's own designed voices (bank townvoices): the role is the person's id when
+	// FS47NpcDialogue::CharacterSpeakers has it (deputy, attendant, radio_woman, souvenir_man); Earl keeps his own.)
+	const FString Voice = FS47NpcDialogue::CharacterSpeakers().Contains(Who) ? Who : FString();
 	const bool bCharacter = !Voice.IsEmpty() && NpcDialogue->Enabled() && !FS47NpcDialogue::CharacterLines(Voice, Lines).IsEmpty();
 	const TArray<FS47TalkLine> Speech = Lines;
 	Body->ClearChildren();
