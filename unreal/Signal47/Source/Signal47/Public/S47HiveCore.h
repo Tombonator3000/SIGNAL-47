@@ -487,6 +487,13 @@ namespace S47HiveCore
   P.Why|=WhyAdd;
   if(bReplan)P.Why|=YReplan;
   else{M.TacticRun=M.LastTactic==P.Tactic?uint8(M.TacticRun+1):uint8(0);M.LastTactic=P.Tactic;}
+  // REVIEW5-20261125: a replan keeps what the player made of an emission whose act stays (in whatever slot it now has; its emission is
+  // the act's own draw, the same), so a caught one still leads to its act and is not caught a second time; the lure's, while it lures
+  if(bReplan)
+  {
+   for(int32 K=0;K<P.Count;++K)for(int32 J=0;J<Old.Count;++J)if(Old.Act[J]>=0&&Old.Act[J]==P.Act[K]){P.EmitHeard[K]=Old.EmitHeard[J];break;}
+   if(P.bLure&&Old.bLure)P.EmitHeard[MaxPlan]=Old.EmitHeard[MaxPlan];
+  }
   M.Plan=P;
  }
  // Something big happened in the night (a taking, a visit held off with the lights on, a photograph): the rest of the plan thought over,

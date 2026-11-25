@@ -38,7 +38,9 @@ namespace S47HiveGameLocal
  double LastClock=-1;
  FString SkipWhy[MaxPlan];
  TArray<FString> NightSaid,Recent;
- bool bLinesAdded=false;
+ // REVIEW5-20261125: F10's lines are added to one US47Main's DevEvents; another (a new world, a new DevEvents) gets them again
+ TWeakObjectPtr<US47Main> LinesMain;TWeakPtr<FS47DevEvents> LinesEvents;
+ bool LinesAddedTo(const US47Main* M){return M&&M->DevEvents.IsValid()&&LinesMain.Get()==M&&LinesEvents.Pin()==M->DevEvents;}
 
  struct FNow{bool bAtSaro=false,bAway=false,bDriving=false,bInside=false,bLit=false;FString Area;};
  FNow Read(US47Main* M,const FS47FreeformSession& S)
@@ -117,20 +119,23 @@ namespace S47HiveGameLocal
  }
  void AddDevLines(US47Main* M)
  {
-  bLinesAdded=true;
-  if(!M||!M->DevEvents)return;
+  if(!M||!M->DevEvents)return; // (none yet: tried again next step)
+  LinesMain=M;LinesEvents=M->DevEvents;
   static const TCHAR* const Group=TEXT("Hive journal (HIVE-20261125)");
   US47Main* Main=M;
-  const auto Add=[Main](const TCHAR* Label,const TCHAR* Note,TFunction<FString(FMind&)> Fn)
+  const TWeakObjectPtr<US47Main> WeakMain(M); // (REVIEW5-20261125: the line may outlive this world)
+  const auto Add=[Main,WeakMain](const TCHAR* Label,const TCHAR* Note,TFunction<FString(FMind&)> Fn)
   {
    const FString Name(Label);
    if(Main->DevEvents->Events().ContainsByPredicate([&Name](const FS47DevEvents::FEvent& E){return E.Group==Group&&E.Label==Name;}))return;
-   Main->DevEvents->AddFreeform(Group,Label,Note,[Main,Fn]
+   Main->DevEvents->AddFreeform(Group,Label,Note,[WeakMain,Fn]
    {
+    US47Main* Live=WeakMain.Get();
+    if(!Live)return;
     FMind* Mind=S47Hive::LiveMind();
     const FString Said=Mind?Fn(*Mind):FString(TEXT("the hive is off (s47.alien.Hive 1, s47.alien.Agenda 1)"));
     UE_LOG(LogTemp,Display,TEXT("S47: hive: F10: %s"),*Said);
-    if(Main->UI)Main->UI->Toast(TEXT("Hive: ")+Said,14);
+    if(Live->UI)Live->UI->Toast(TEXT("Hive: ")+Said,14);
    });
   };
   Add(TEXT("Hive: tonight's plan"),TEXT("the night's acts in order, why, and which have come"),[](FMind& Mind)
@@ -179,7 +184,7 @@ void S47Hive::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
  FMind* Mind=LiveMind();
  if(!Mind||GameSeed()!=S.Seed())return; // (a session that is not the game the mind was begun for)
  if(ForSeed!=S.Seed()){StopGame();ForSeed=S.Seed();}
- if(!bLinesAdded)AddDevLines(M);
+ if(!LinesAddedTo(M))AddDevLines(M);
  const TArray<FAct>& A=Catalog();
  const double Clock=S.Clock(),Hour=FS47Happenings::NightHour(Clock);
  const int32 Night=FS47FreeformSession::NightOf(Clock);

@@ -112,7 +112,9 @@ int32 FS47FreeformJobs::SharePay(int32 Pay,int32 Slot,int32 DayCards)
  if(DayCards<=DailyCount||Pay<=0)return Pay;
  // the day's three cards' worth laid out over its cards in whole dollars: card S has [S, S+1) of it
  const int64 S=FMath::Clamp(Slot,0,DayCards-1),Worth=int64(Pay)*DailyCount;
- return int32((S+1)*Worth/DayCards-S*Worth/DayCards);
+ // REVIEW5-20261125: never under $1 for a card that pays (Pay 2 over 7 cards gave slot 0 nothing); only a day whose three cards'
+ // worth is less than its count of cards (Pay 1, or 2 over 7) pays a little more than three cards did
+ return FMath::Max(1,int32((S+1)*Worth/DayCards-S*Worth/DayCards));
 }
 bool FS47FreeformJobs::SourceSky(int32 Source,int32 Day,double DayClock,double& Az,double& El,double& FromSun)
 {
@@ -414,9 +416,12 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
    {
     const int32 N=DayCountFor(Seed,Day,true),Old=DayCountFor(Seed,Day,false);
     for(int32 S=0;S<Old;++S){Was+=Pay;Off+=SharePay(Pay,S,Old);}
-    for(int32 S=0;S<N;++S){const int32 Share=SharePay(Pay,S,N);Now+=Share;bPay&=Share>=0&&Share<=Pay;}
+    for(int32 S=0;S<N;++S){const int32 Share=SharePay(Pay,S,N);Now+=Share;bPay&=Share>=1&&Share<=Pay;} // REVIEW5-20261125: a paying card pays $1 at least
    }
-   bPay&=FMath::Abs(Now-Was)*10<=Was&&Off==Was;
+   // REVIEW5-20261125: the $1 floor lifts a week only where three cards' worth is under the day's count (Pay*3 < 7); there at most a
+   // dollar a card over it
+   if(Pay*DailyCount>=MaxDaily)bPay&=FMath::Abs(Now-Was)*10<=Was;else bPay&=Now>=Was&&Now<=Was+7*MaxDaily;
+   bPay&=Off==Was;
    if(Was>0)WorstPct=FMath::Max(WorstPct,FMath::Abs(Now-Was)*100/Was);
   }
   for(int32 Seed:Seeds)for(int32 Day=2;Day<=60;++Day)

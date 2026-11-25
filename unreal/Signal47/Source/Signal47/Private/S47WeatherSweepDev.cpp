@@ -123,13 +123,15 @@ void FS47DevFreeform::AddWeatherAll(FS47DevEvents& E)
 			{
 				Rig->bShower = S.Kind == EDev::Shower; Rig->Force = S.RainForce;
 				if (AS47Web* W = M->Web.Get()) Rig->C = S47FxPass::Make(W, W->GetRootComponent(), S47FxPass::Rain, TEXT("S47WeatherSweepRainFx"));
-				US47Main* Main = M;
+				const TWeakObjectPtr<US47Main> WeakMain(M); // REVIEW5-20261125: the ticker can outlive the world (a map change, PIE end)
 				const TWeakPtr<FWxRig> Weak = Rig;
-				Rig->H = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, Main](float DtF)
+				Rig->H = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, WeakMain](float DtF)
 				{
 					const TSharedPtr<FWxRig> R = Weak.Pin();
 					if (!R.IsValid()) return false;
-					if (!Main || !Main->Player) return true;
+					US47Main* Main = WeakMain.Get();
+					if (!Main) { R->H.Reset(); R->C.Reset(); return false; } // (the world is gone: the ticker with it)
+					if (!Main->Player) return true;
 					const double Dt = FMath::Clamp(double(DtF), 0.0, .1);
 					const S47Weather::FLive& L = S47Weather::Live();
 					double K = 0;
@@ -154,8 +156,11 @@ void FS47DevFreeform::AddWeatherAll(FS47DevEvents& E)
 					return true;
 				}), 0.f);
 			}
-			After(Settle, [this, Rig, S, P, bRoom, Wx, Sky, Stars0]
+			After(Settle, [this, Rig, S, P, bRoom, Sky, Stars0]
 			{
+				// REVIEW5-20261125: the session and its weather fetched again after the wait (not the pointer from before it)
+				FS47FreeformSession* Fs = Session(); FS47WeatherLive* Wx = Fs ? Fs->Weather.Get() : nullptr;
+				if (!Wx || !M || !M->Web) { Tell(false, TEXT("Freeform only (the session went during the wait)")); return; }
 				const S47Weather::FLive& L = S47Weather::Live();
 				bool bOk = true, bSkip = false; FString Said;
 				// 1) the state is on the world

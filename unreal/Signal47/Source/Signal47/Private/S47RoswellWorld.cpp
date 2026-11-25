@@ -497,6 +497,15 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
       if (!GroundAllowed(N)) { LastShared = TEXT("a leg refused: ground the walk refuses"); return false; }
       for (const FS47Rect& R : Obstacles) if (Inside(R, N, Radius)) { LastShared = TEXT("a leg refused: a collider"); return false; }
       if (!BodyClear(Prev, N)) { LastShared = TEXT("a leg refused: something solid in the sweep"); return false; }
+      // REVIEW5-20261125: half-way between two points too (one trace, the planning cache's): a ditch or a gap narrower than the
+      // half-metre step, or a strip of ground the walk refuses, is not stepped over
+      if (!Prev.Equals(N, .001))
+      {
+       const FVector Half = (Prev + N) * .5;
+       if (!GroundAllowed(Half)) { LastShared = TEXT("a leg refused: ground the walk refuses half-way"); return false; }
+       const auto Mid = Support(Half);
+       if (!Mid.IsSet() || FMath::Abs(Mid.GetValue() - Half.Y) > MaxStep) { LastShared = TEXT("a leg refused: no ground half-way"); return false; }
+      }
       for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
       {
        const auto Edge = Support(N + Offset);

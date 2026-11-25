@@ -32,8 +32,9 @@ public:
 
 	/** Every frame of a Freeform game (game time). */
 	void Step(double Dt);
-	/** Out of Freeform, the title, a save opened: the world's weather off. */
-	void Stop();
+	/** Out of Freeform, the title, a save opened: the world's weather off. bKillRain (REVIEW5-20261125: the session's own Stop, with the
+	 *  world still there): the rain's Niagara component destroyed too, here and not in the destructor (which never touches a UObject). */
+	void Stop(bool bKillRain = false);
 
 	/** F10: this weather now, for this long, over the day's own (None: the day's own again). A shower runs its own course on the
 	 *  clock from ShowerHours after it set in (S47Weather::ShowerCourse): the rain, then the wet dirt drying over the hours after.

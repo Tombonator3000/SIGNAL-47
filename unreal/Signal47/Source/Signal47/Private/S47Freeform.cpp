@@ -533,7 +533,14 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  DiscoveredSaid.Reset();for(const FString& Said:S47J::Strs(Saved,TEXT("discovered")))if(Said==TEXT("jars")||Said==TEXT("geiger")||Said==TEXT("first_voice")||Said==TEXT("flash"))DiscoveredSaid.Add(Said);
  PauseEasedNight=FMath::Clamp(S47J::Int(Saved,TEXT("pauseEased")),0,1000000);DiscoverIn=0;
  AgPullNight=FMath::Clamp(S47J::Int(Saved,TEXT("agendaPullNight")),0,1000000); // REVIEW4-20261125: the night a hand last took an original out (optional, an older save: 0)
- S47Hive::Begin(JobSeed,S47J::Obj(Saved,TEXT("hive"))); // HIVE-20261125: the hive's mind ("hive", optional; a new game, an older save: a fresh one from the seed)
+ // REVIEW5-20261125: the hive's mind and the agenda's answered nights are process-wide, the one game's: only a real session (a world)
+ // begins them; a self-test's throw-away session (FS47FreeformSession(nullptr)) leaves the live game's as they are
+ if(M)
+ {
+  S47Hive::Begin(JobSeed,S47J::Obj(Saved,TEXT("hive"))); // HIVE-20261125: the hive's mind ("hive", optional; a new game, an older save: a fresh one from the seed)
+  TArray<int32> Answered;for(const double A:S47J::Nums(Saved,TEXT("agendaAnswered")))if(FMath::IsFinite(A)&&A>=1&&A<=1000000)Answered.Add(int32(A));
+  S47AlienAgenda::SetAnswered(Answered); // REVIEW5-20261125: optional, absent (a new game, an older save) = none
+ }
  if(!Places)Places=MakeShared<FS47Places>(M);Places->Begin(S47J::Obj(Saved,TEXT("places")));
  if(!EventPlaces)EventPlaces=MakeShared<FS47EventPlaces>(M);EventPlaces->Begin(S47J::Obj(Saved,TEXT("eventPlaces")));
  if(S47StrikeField::On()){if(!StrikeField)StrikeField=MakeShared<FS47StrikeField>(M);StrikeField->Begin(S47J::Obj(Saved,TEXT("strike")));} // STRIKE-FIELD-20261116 (optional, absent = nothing struck yet)
@@ -622,7 +629,7 @@ void FS47FreeformSession::Stop()
  if(Darkroom)Darkroom->Stop(); // D45-20261110: white light back for Story or the next case (it checks the world itself)
  if(WardReport)WardReport->Stop();
  if(SkyAnswer)SkyAnswer->Stop();
- if(bCanRestore&&Weather)Weather->Stop();else S47Weather::Live().bOn=false;
+ if(bCanRestore&&Weather)Weather->Stop(true);else S47Weather::Live().bOn=false; // REVIEW5-20261125: (true) the rain's component goes here, with the world, not in the destructor
  if(bCanRestore&&Fatigue)Fatigue->Stop();
  if(bCanRestore&&Handling)Handling->Stop();
  if(bCanRestore&&Cot)Cot->Stop();
@@ -5172,7 +5179,9 @@ int32 FS47FreeformSession::JobPay(const FJob& J)const
  if(J.CaseTest>=0&&CaseTestsUnpaid())return 0; // LOOP-CASH-20261123
  const int32 Pay=DayShare(J,PayAfterDays(FMath::Max(0,DayNumber-J.Day))+JobBonus(J)); // DAY-WORK-MORE-20261125: its share of the day's
  // docked (the night the player was taken): half of it, never under the latest card's base
- return J.bDocked?FMath::Max(PayAfterDays(4),Pay/2):Pay;
+ // REVIEW5-20261125: a docked card never pays more than the same card clean (a split share can be under the latest base), nor under
+ // $1 when it pays
+ return J.bDocked?(Pay>0?FMath::Clamp(FMath::Max(PayAfterDays(4),Pay/2),1,Pay):Pay):Pay;
 }
 int32 FS47FreeformSession::DayShare(const FJob& J,int32 Pay)const
 {
@@ -7146,7 +7155,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
 const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
 {
  static const TSet<FString> Listed={
- TEXT("aftermath"),TEXT("agendaPullNight"),TEXT("agendaTrail"),TEXT("alarm"),TEXT("anomaly"),TEXT("arrayJob"),TEXT("audioCursor"),TEXT("audioSource"),TEXT("balloon"),TEXT("brokenTubes"),
+ TEXT("aftermath"),TEXT("agendaAnswered"),TEXT("agendaPullNight"),TEXT("agendaTrail"),TEXT("alarm"),TEXT("anomaly"),TEXT("arrayJob"),TEXT("audioCursor"),TEXT("audioSource"),TEXT("balloon"),TEXT("brokenTubes"),
  TEXT("calendar"),TEXT("camFlash"),TEXT("care"),TEXT("carried"),TEXT("cases"),TEXT("caseSheets"),TEXT("cash"),TEXT("clock"),TEXT("cross"),
  TEXT("crossRunning"),TEXT("crossSample"),TEXT("darkroom"),TEXT("dead"),TEXT("decor"),TEXT("deputy"),TEXT("director"),TEXT("discovered"),TEXT("doorLocks"),
  TEXT("driveCheck"),TEXT("economyRevision"),TEXT("eventPlaces"),TEXT("farmSite"),TEXT("fatigue"),TEXT("field"),TEXT("fieldFocus"),TEXT("fieldTests"),
@@ -7251,6 +7260,7 @@ S47J::FObj FS47FreeformSession::Save()const
  if(!DiscoveredSaid.IsEmpty()){TArray<FString> Said=DiscoveredSaid.Array();Said.Sort();S47J::Set(O,TEXT("discovered"),Said);} // DISCOVER-20261114: optional
  if(PauseEasedNight>0)S47J::Set(O,TEXT("pauseEased"),PauseEasedNight); // DISCOVER-20261114: optional
  if(const S47J::FObj Hive=S47Hive::Save();Hive.IsValid()&&S47Hive::GameSeed()==JobSeed)S47J::Set(O,TEXT("hive"),Hive); // HIVE-20261125: optional, absent = a fresh mind from the seed (never written with s47.alien.Hive 0)
+ if(M){TArray<double> Answered;for(const int32 A:S47AlienAgenda::AnsweredList())Answered.Add(A);if(!Answered.IsEmpty())S47J::Set(O,TEXT("agendaAnswered"),Answered);} // REVIEW5-20261125: optional, the Cosmic one's answered nights (a Continue draws the same)
  if(AgPullNight>0)S47J::Set(O,TEXT("agendaPullNight"),AgPullNight); // REVIEW4-20261125: optional, absent = 0 (a put-back, a save and Continue the same night: no second pull)
  if(Attention){const S47J::FObj Heed=Attention->Save();if(Heed->Values.Num()>0)S47J::Set(O,TEXT("attention"),Heed);} // N1110: optional, absent = nothing yet
  if(PinBoard){const auto Pinned=PinBoard->Save();if(Pinned->Values.Num()>0)S47J::Set(O,TEXT("pinBoard"),Pinned);}
@@ -8726,9 +8736,14 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     DwmbSaved=true;for(int32 DwmI:DwmDay){const FString DwmId=DwmD.Work[DwmI].Id;const FJob* DwmBack=DwmB.Work.FindByPredicate([&DwmId](const FJob& DwmX){return DwmX.Id==DwmId;});DwmbSaved&=DwmBack&&DwmBack->DayCards==DwmN&&DwmBack->Slot==DwmD.Work[DwmI].Slot&&FS47FreeformJobs::Valid(DwmBack->Card);}
     DwmB.Stop();
     DwmSum=0;DwmThree=0;int32 DwmCuts=0;
+    // REVIEW5-20261125: every split card that pays pays $1 at least, at any age, and docked never more than clean
+    bool DwmbFloor=true;
+    {const int32 DwmDayWas=DwmD.DayNumber;
+     for(int32 DwmAge=0;DwmAge<=6;++DwmAge){DwmD.DayNumber=DwmDayWas+DwmAge;for(int32 DwmI:DwmDay){FJob DwmY=DwmD.Work[DwmI];DwmGood(DwmY);const int32 DwmClean=DwmD.JobPay(DwmY);DwmY.bDocked=true;const int32 DwmDock=DwmD.JobPay(DwmY);DwmbFloor&=DwmClean>=1&&DwmDock>=1&&DwmDock<=DwmClean;}}
+     DwmD.DayNumber=DwmDayWas;}
     for(int32 DwmI:DwmDay){FJob& DwmX=DwmD.Work[DwmI];DwmGood(DwmX);DwmSum+=DwmD.JobPay(DwmX);DwmCuts+=DwmD.DayShareCut(DwmX);if(DwmX.Slot<FS47FreeformJobs::DailyCount){FJob DwmWhole=DwmX;DwmWhole.DayCards=FS47FreeformJobs::DailyCount;DwmThree+=DwmD.JobPay(DwmWhole);}}
     DwmbWorth=DwmThree>0&&DwmSum==DwmThree;
-    DwmbCut=DwmCuts>0&&DwmD.DayShareCut(DwmD.Work[DwmDay[0]])+DwmD.JobPay(DwmD.Work[DwmDay[0]])==PayAfterDays(0)+DwmD.JobBonus(DwmD.Work[DwmDay[0]]);
+    DwmbCut=DwmbFloor&&DwmCuts>0&&DwmD.DayShareCut(DwmD.Work[DwmDay[0]])+DwmD.JobPay(DwmD.Work[DwmDay[0]])==PayAfterDays(0)+DwmD.JobBonus(DwmD.Work[DwmDay[0]]);
     DwmD.Stop();
    }
    {

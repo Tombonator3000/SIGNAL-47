@@ -67,6 +67,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "TextureResource.h"
+#include "UObject/SoftObjectPath.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47PropFix, Log, All);
 
@@ -190,7 +191,10 @@ namespace S47PropFixLocal
   bool bWas = true, bNoRadioWas = true;
   bool bPoster = false, bCarton = false, bPapers = false, bStack = false, bSheet = false, bNote = false, bNoteTried = false, bCalendar = false, bRadio = false;
   bool bPail = false, bPailFailed = false, bPailSaid = false;   // PAIL-RAIN-20261125: the lunch pail's triangles cut out of the dressing mesh
-  TWeakObjectPtr<UStaticMeshComponent> PailComp; TWeakObjectPtr<UStaticMesh> PailMeshWas; TArray<TObjectPtr<UMaterialInterface>> PailMats;
+  // REVIEW5-20261125: FState lives in a plain map the GC does not see: the mesh and materials as they were are held weakly with their asset
+  // paths, so a restore loads one again by path if it was collected meanwhile (a TObjectPtr here kept nothing alive)
+  TWeakObjectPtr<UStaticMeshComponent> PailComp; TWeakObjectPtr<UStaticMesh> PailMeshWas; FSoftObjectPath PailMeshPath;
+  TArray<TWeakObjectPtr<UMaterialInterface>> PailMats; TArray<FSoftObjectPath> PailMatPaths;
   bool bGone = false, bNotice = false, bNoticeTried = false; // NO-RADIO-20261125: the radio's node hidden, the station's notice up
   TArray<TWeakObjectPtr<UPrimitiveComponent>> GoneParts; TArray<ECollisionEnabled::Type> GoneWas;
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Notice;
@@ -539,12 +543,25 @@ namespace S47PropFixLocal
   if (!C || !C->GetStaticMesh()) { S.Why = TEXT("waiting for the lived-in control room dressing (LivedControlDressing)"); return false; }
   if (!bOn)
   {
-   if (UStaticMesh* Was = S.PailMeshWas.Get()) { C->SetStaticMesh(Was); for (int32 I = 0; I < S.PailMats.Num(); ++I) if (S.PailMats[I]) C->SetMaterial(I, S.PailMats[I]); }
-   S.PailMeshWas.Reset(); S.PailMats.Reset();
+   UStaticMesh* Was = S.PailMeshWas.Get();
+   if (!Was && S.PailMeshPath.IsValid()) Was = Cast<UStaticMesh>(S.PailMeshPath.TryLoad());   // REVIEW5-20261125: collected meanwhile: by its path
+   if (!Was && (S.PailMeshWas.IsValid() || S.PailMeshPath.IsValid())) { S.Why = TEXT("the lived-in dressing's own mesh could not be loaded again"); return false; }
+   if (Was)
+   {
+    C->SetStaticMesh(Was);
+    for (int32 I = 0; I < S.PailMats.Num(); ++I)
+    {
+     UMaterialInterface* Mat = S.PailMats[I].Get();
+     if (!Mat && S.PailMatPaths.IsValidIndex(I) && S.PailMatPaths[I].IsValid()) Mat = Cast<UMaterialInterface>(S.PailMatPaths[I].TryLoad());
+     if (Mat) C->SetMaterial(I, Mat);
+    }
+   }
+   S.PailMeshWas.Reset(); S.PailMeshPath.Reset(); S.PailMats.Reset(); S.PailMatPaths.Reset();
    return true;
   }
   if (C->GetStaticMesh()->IsCompiling()) { S.Why = TEXT("the lived-in dressing mesh is compiling"); return false; }
-  UStaticMesh* Was = C->GetStaticMesh(); TArray<TObjectPtr<UMaterialInterface>> Mats; for (UMaterialInterface* M : C->GetMaterials()) Mats.Add(M);
+  UStaticMesh* Was = C->GetStaticMesh(); TArray<TWeakObjectPtr<UMaterialInterface>> Mats; TArray<FSoftObjectPath> MatPaths;
+  for (UMaterialInterface* M : C->GetMaterials()) { Mats.Add(M); MatPaths.Add(M && M->IsAsset() ? FSoftObjectPath(M) : FSoftObjectPath()); }
   S47SaroLegacyCleanup::FEdit E;
   E.Id = FString::Printf(TEXT("propfix-pail-%d"), S.Seq); E.ThreeBounds = PailCutBox; E.bRemove = true; E.MinTriangles = 4; E.MaxTriangles = 4000;
   for (const FStaticMaterial& SM : Was->GetStaticMaterials()) E.MaterialSlotNames.AddUnique(SM.MaterialSlotName);   // PAIL-FIX2: every slot, all triangles inside the pail's box
@@ -556,7 +573,7 @@ namespace S47PropFixLocal
    S.Tries = FMath::Max(S.Tries, 12);   // not worth a retry every second: this does not come by waiting
    return false;
   }
-  ++S.Seq; S.PailComp = C; S.PailMeshWas = Was; S.PailMats = MoveTemp(Mats);
+  ++S.Seq; S.PailComp = C; S.PailMeshWas = Was; S.PailMeshPath = Was->IsAsset() ? FSoftObjectPath(Was) : FSoftObjectPath(); S.PailMats = MoveTemp(Mats); S.PailMatPaths = MoveTemp(MatPaths);
   return true;
  }
 

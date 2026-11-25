@@ -61,7 +61,9 @@ namespace S47Hive
 {
  // ---- HIVE-SIGNALS-20261125: the emissions (for the receiver's side) ----
  // Everything tonight's plan leaks, in order of start; empty with the hive off, with no plan, once the crew is gone.
- SIGNAL47_API TArray<FS47HiveEmission> TonightEmissions();
+ // REVIEW5-20261125: worked out once per plan (its night, replans, what was heard, the acts' places) and kept, not every frame; the array
+ // is filled again in place when that changes (its length only when the plan does), so hold no reference across Plan or Begin.
+ SIGNAL47_API const TArray<FS47HiveEmission>& TonightEmissions();
  // Those on the air at the game's clock.
  SIGNAL47_API TArray<FS47HiveEmission> EmissionsAt(double Clock);
  // What the player made of one (its Slot): caught at the receiver, followed out to its bearing, or ignored while it could have been
@@ -138,5 +140,18 @@ namespace S47Hive
   FTestHold& operator=(const FTestHold&)=delete;
  private:
   int32 WasOn=-1,WasLearn=-1;
+ };
+ // REVIEW5-20261125: for a self-test only, on the game thread: the live game's hive as it is (the mind, its seed, the hour, the queues,
+ // the acts' places) is put back when it ends, and while one lives Begin does not stop the game's side (S47HiveGame's watches stay).
+ struct FLiveState;
+ class SIGNAL47_API FLiveHold
+ {
+ public:
+  FLiveHold();
+  ~FLiveHold();
+  FLiveHold(const FLiveHold&)=delete;
+  FLiveHold& operator=(const FLiveHold&)=delete;
+ private:
+  TUniquePtr<FLiveState> Was;
  };
 }

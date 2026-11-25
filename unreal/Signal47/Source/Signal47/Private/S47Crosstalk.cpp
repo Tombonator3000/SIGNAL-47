@@ -62,9 +62,44 @@ namespace S47CrosstalkLocal
 		bool bLocked = false;
 		S47Crosstalk::FShape Shape;
 		ES47HivePattern Pattern = ES47HivePattern::Survey;
+		// REVIEW5-20261125: which emission each slot's state is for (its act and its start): a replan can put another act in a slot
+		bool bKey[Slots] = {};
+		FName KeyAct[Slots];
+		double KeyStart[Slots] = {};
 	};
 	FEar Ear;
-	uint32 Bit(int32 Slot) { return Slot >= 0 && Slot < 32 ? 1u << uint32(Slot) : 0u; }
+	uint32 Bit(int32 Slot) { return Slot >= 0 && Slot < Slots ? 1u << uint32(Slot) : 0u; }
+
+	// REVIEW5-20261125: the ear's state follows the emission, not the slot. When tonight's emissions are not the ones the slots were
+	// for (a replan), each one's hold, listening and said bits move with it to its new slot, and a slot with another emission in it starts
+	// afresh (no instant catch on an old hold, no Ended bit hiding a new one).
+	void Rekey(FEar& E, const TArray<FS47HiveEmission>& Tonight)
+	{
+		bool bSame = true;
+		for (const FS47HiveEmission& X : Tonight)
+		{
+			const int32 S = X.Slot;
+			if (S < 0 || S >= Slots) continue;
+			bSame &= E.bKey[S] && E.KeyAct[S] == X.ActId && E.KeyStart[S] == X.StartClock;
+		}
+		if (bSame) return;
+		const FEar Was = E;
+		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid };
+		for (const auto Mk : Masks) E.*Mk = 0;
+		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = 0; E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
+		for (const FS47HiveEmission& X : Tonight)
+		{
+			const int32 S = X.Slot;
+			if (S < 0 || S >= Slots) continue;
+			E.bKey[S] = true; E.KeyAct[S] = X.ActId; E.KeyStart[S] = X.StartClock;
+			for (int32 J = 0; J < Slots; ++J) if (Was.bKey[J] && Was.KeyAct[J] == X.ActId && Was.KeyStart[J] == X.StartClock)
+			{
+				E.Hold[S] = Was.Hold[J]; E.Listened[S] = Was.Listened[J];
+				for (const auto Mk : Masks) if (Was.*Mk & Bit(J)) E.*Mk |= Bit(S);
+				break;
+			}
+		}
+	}
 }
 
 // ---------------------------------------------------------------- the pure rules
@@ -331,8 +366,9 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		}
 	}
 
-	const TArray<FS47HiveEmission> Tonight = S47Hive::TonightEmissions();
+	const TArray<FS47HiveEmission>& Tonight = S47Hive::TonightEmissions(); // (REVIEW5-20261125: the hive's cache, no array a frame)
 	if (Tonight.IsEmpty()) return;
+	Rekey(Ear, Tonight);
 	const bool bStation = HasPower() && FS47FieldRadio::InSaroBuilding(M);
 	const FJob* Job = CurrentJob();
 	const bool bReceiver = Job && HasPower() && M->Story && M->Story->Rx.bPowered && !Held() && TerminalOnGlass() && ActiveTerminal == 1 && M->World && M->World->Area == TEXT("saro");
@@ -436,6 +472,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	if (!Ear.bLocked) return;
 
 	// caught: the hive told, the record on the monitor reel, the bearing's circle, the mark with Dr. Ward, Dale
+	Ear.Hold[K] = 0; // REVIEW5-20261125: the hold is spent on this catch
 	S47Hive::NoteEmission(K, ES47HiveHeard::Caught);
 	S47Hive::NotePlayerSignal(false, 2.);
 	int32 All = 0, ThisWeek = 0, Bearing = 0, Lures = 0;
@@ -553,6 +590,7 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 	}
 	// 5. through the hive: caught, followed, ignored noted once each; an act's real place is where it points; the switches
 	{
+		const S47Hive::FLiveHold LiveAsItWas; // REVIEW5-20261125: the live game's hive (mind, seed, queues, places) back after, its game side untouched
 		const S47AlienAgenda::FTestHold AgendaOn(1, 1);
 		const S47Hive::FTestHold HiveOn(1, 1);
 		const int32 Was = ForceOn;
