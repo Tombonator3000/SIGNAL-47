@@ -103,13 +103,9 @@ double FS47FreeformJobs::DaySurveyOpens(int32 Seed,int32 Day,int32 Slot)
  TArray<double> Plan;DaySurveyPlan(Seed,Day,Plan);
  if(Plan.IsEmpty())return DaySurveyFrom;
  const int32 K=FMath::Clamp(Slot-DailyCount,0,Plan.Num()-1);
- double At=Plan[K];
- if(K>0)
- {
-  FRandomStream R(int32(Mix(uint32(Seed)^0x53525659u)^Mix(uint32(Day)+0x4f50454eu)^Mix(uint32(Slot)+0x534c4f54u)));
-  At+=R.RandRange(-1,1)*300.; // five minutes either way, on the five-minute steps
- }
- return FMath::Clamp(FMath::RoundToDouble(At/300.)*300.,DaySurveyFrom,DaySurveyUntil-OpenLead);
+ // review 25 Nov (engine self-test d211): no jitter; two neighbours moved apart by it stretched the plan's widest gap by up to 15 min.
+ // Only the five-minute step: each opening within 2.5 min of the plan, a gap within 5 min of it.
+ return FMath::Clamp(FMath::RoundToDouble(Plan[K]/300.)*300.,DaySurveyFrom,DaySurveyUntil-OpenLead);
 }
 int32 FS47FreeformJobs::SharePay(int32 Pay,int32 Slot,int32 DayCards)
 {
@@ -369,7 +365,7 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
  // switch off (bMore false) three cards and the old pay. Bounded: 6 seeds, 120 days (decks for 40 of them), 8 weeks.
  {
   bool bCount=true,bSame=true,bOff=true,bDeck=true,bOpens=true,bText=true,bSpread=true,bPay=true,bMixed=true,bIdentity=true;
-  int32 Days=0,Sevens=0,Hist[MaxDaily+1]={0};int32 WorstPct=0;double WorstWait[5]={0,0,0,0,0};
+  int32 Days=0,Sevens=0,Hist[MaxDaily+1]={0};int32 WorstPct=0;double WorstWait[5]={0,0,0,0,0};FString SpreadMiss;
   const int32 Seeds[]={0,1,47,-1,MAX_int32,470047};
   for(int32 Seed:Seeds)for(int32 Day=1;Day<=120;++Day)
   {
@@ -393,14 +389,16 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
     Prev=Open;
    }
    // the longest wait from 08:00 to 19:00 over all the day's openings (the surveys, the early cards by day, 19:00): the plan's best
-   // within the surveys' five minutes either way; with the early cards by day at most 3.5 h with three surveys, 3 h with four (two
+   // within the five-minute step (5 min a gap; 10 allowed); with the early cards by day at most 3.5 h with three surveys, 3 h with four (two
    // surveys cannot do better than about 3.5-4 h: 08:00, one more, and the early cards from 14:00-17:30)
    {
     TArray<double> Plan,Fixed,At;double Best=0;DaySurveyPlan(Seed,Day,Plan,&Fixed,&Best);
     for(int32 I=DailyCount;I<N;++I)At.Add(OpensAt(Deck[I]));
     At.Append(Fixed);At.Add(DaySurveyUntil);At.Sort();
     double Wait=0,Was=DaySurveyFrom;for(double T:At){Wait=FMath::Max(Wait,T-Was);Was=T;}
-    bSpread&=Plan.Num()==N-DailyCount&&Wait<=Best+600.+1e-6&&(!DayWork()||((N-DailyCount<3||Wait<=3.5*3600.+600.+1e-6)&&(N-DailyCount<4||Wait<=3*3600.+600.+1e-6)));
+    const bool bThis=Plan.Num()==N-DailyCount&&Wait<=Best+600.+1e-6&&(!DayWork()||((N-DailyCount<3||Wait<=3.5*3600.+600.+1e-6)&&(N-DailyCount<4||Wait<=3*3600.+600.+1e-6)));
+    if(!bThis&&SpreadMiss.IsEmpty())SpreadMiss=FString::Printf(TEXT("; first miss seed %d day %d: %d surveys, wait %.0f min, best %.0f min"),Seed,Day,N-DailyCount,Wait/60.,Best/60.);
+    bSpread&=bThis;
     WorstWait[FMath::Clamp(N-DailyCount,1,4)]=FMath::Max(WorstWait[FMath::Clamp(N-DailyCount,1,4)],Wait);
    }
   }
@@ -429,8 +427,8 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
    bMixed&=FMath::Abs(Got-Worth)<=N*N; // |Σ share - 3/N·Σ P| <= N, times N
   }
   const bool bAll=bCount&&bSame&&bOff&&bDeck&&bOpens&&bText&&bSpread&&bPay&&bMixed&&bIdentity&&bAllSeen&&bRare;Good&=bAll;
-  Results.Add(FString::Printf(TEXT("%s / Freeform jobs: DAY-WORK-MORE: 5-7 cards a day from day 2 (5:%d 6:%d 7:%d of %d days), fixed by seed and day, day surveys from 08:00 through the day, legal, the longest wait to 19:00 %.1f/%.1f/%.1f h with 2/3/4 surveys (5/6/7 cards); the week's pay within %d%% of three cards a day; off: three as before (count %d same %d off %d deck %d opens %d text %d spread %d pay %d mixed %d identity %d)"),
-   bAll?TEXT("PASS"):TEXT("FAIL"),Hist[5],Hist[6],Hist[7],Days,WorstWait[2]/3600.,WorstWait[3]/3600.,WorstWait[4]/3600.,WorstPct,int32(bCount),int32(bSame),int32(bOff),int32(bDeck),int32(bOpens),int32(bText),int32(bSpread),int32(bPay),int32(bMixed),int32(bIdentity)));
+  Results.Add(FString::Printf(TEXT("%s / Freeform jobs: DAY-WORK-MORE: 5-7 cards a day from day 2 (5:%d 6:%d 7:%d of %d days), fixed by seed and day, day surveys from 08:00 through the day, legal, the longest wait to 19:00 %.1f/%.1f/%.1f h with 2/3/4 surveys (5/6/7 cards); the week's pay within %d%% of three cards a day; off: three as before (count %d same %d off %d deck %d opens %d text %d spread %d pay %d mixed %d identity %d)%s"),
+   bAll?TEXT("PASS"):TEXT("FAIL"),Hist[5],Hist[6],Hist[7],Days,WorstWait[2]/3600.,WorstWait[3]/3600.,WorstWait[4]/3600.,WorstPct,int32(bCount),int32(bSame),int32(bOff),int32(bDeck),int32(bOpens),int32(bText),int32(bSpread),int32(bPay),int32(bMixed),int32(bIdentity),*SpreadMiss));
  }
  Results.Add(FString::Printf(TEXT("%s / %d deterministic legal daily cards, JSON seed/day replay, measured off-frequency/off-azimuth rejection, both survey choices, stable overrides, source-correct controls, pulsar recording retained"),Good?TEXT("PASS"):TEXT("FAIL"),Cards));
  return Good;
