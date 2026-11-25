@@ -23,6 +23,7 @@ struct FS47Task;
 struct FS47AlbumShot;
 struct FS47Doc;
 struct FS47MapView;
+struct FS47HiveEmission; // CROSSTALK-20261125 (S47Hive.h)
 
 // Separate, persistent SARO working life. Story progression never grants its jobs or facts.
 struct FS47RxLive;
@@ -953,6 +954,14 @@ public:
  bool AgendaAway(const FJob& J) const;
  void StepAgendaOriginals(double Dt);
  static bool AgendaOriginalsSelfTest(TArray<FString>& Lines);
+ // CROSSTALK-20261125 (S47Crosstalk.h, S47Crosstalk.cpp; s47.signal.Crosstalk with s47.alien.Hive): the hive's emissions at the receiver.
+ // StepCrosstalk: each step (the acts' places for the hive, what is on the air, the catch on the TUNE page, followed, ignored).
+ // CrosstalkEar: the monitor's frame, its key as far as the band reaches it (beside the neighbour's). CrosstalkTune: the search layer's
+ // closeness to it on TUNE (false: nothing to tune to). CrosstalkTarget: the road-local place a caught one points at (false: none).
+ void StepCrosstalk(double Dt);
+ void CrosstalkEar(double AudioFrom,double AudioTo,float Gain);
+ bool CrosstalkTune(double& OutCloseness,bool& bOutLocked) const;
+ bool CrosstalkTarget(const FS47HiveEmission& E,FVector2D& Out,FString& OutTarget) const;
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
  // AGENDA-W3W4-20261125 (not saved: the jobs carry their own state): the visits and sabotages seen (-1 not yet read), the last night

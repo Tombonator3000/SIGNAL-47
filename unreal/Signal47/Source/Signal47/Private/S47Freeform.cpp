@@ -972,6 +972,7 @@ void FS47FreeformSession::Step(double Dt)
  S47AlienAgenda::SetTonight(RulesLive()?NightOf(Clock()):0); // ALIEN-AGENDA-20261124: the night the figures' owners read (no session of their own)
  StepAgendaOriginals(D); // AGENDA-W3W4-20261125: the originals kept here, sought in weeks three and four (S47AgendaOriginals.cpp)
  S47Hive::StepGame(M,*this,D); // HIVE-20261125: the night's plan, the memory and the journal (S47HiveGame.cpp; nothing with s47.alien.Hive 0)
+ StepCrosstalk(D); // CROSSTALK-20261125: the hive's emissions at the receiver (S47Crosstalk.cpp; nothing with s47.alien.Hive 0 or s47.signal.Crosstalk 0)
  // FLERNATT-LENGRE-20261120: the cut's seconds are the night's seconds, as the Director's events are (TestEventPace; 1 outside F10's
  // natural run). At x60 its 45 + 140 real seconds held the station dark for two days and every card of three nights gave up.
  if(!Held())StepSky(D*(Director?FMath::Max(1.,Director->TestPaceNow()):1.));
@@ -1226,6 +1227,7 @@ void FS47FreeformSession::Step(double Dt)
        const float KeyGain=InBand*float(1.-.7*FMath::SmoothStep(.55,1.,M->Story->Rx.Quality(RxCard)*Heard))*float(Shape.Far)*Dial.Level;
        S47SignalInstrument::NeighbourMarks(BasisEar.AudioWas,AudioNow,[this,KeyGain](const S47SignalBasis::FSound& X){M->Audio->Beep(X.Hz,X.Len,X.Gain*KeyGain,0,X.Wave);});
       }
+      CrosstalkEar(BasisEar.AudioWas,AudioNow,float(Shape.Far)*Dial.Level); // CROSSTALK-20261125: an unscheduled carrier keys beside the neighbour, as far as the band reaches it
      }
      BasisEar.AudioWas=AudioNow;Shape.bOwnNeighbour=true;
     }

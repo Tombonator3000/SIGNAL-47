@@ -69,6 +69,10 @@ namespace S47Hive
  SIGNAL47_API void NoteEmission(int32 Slot,ES47HiveHeard Heard);
  // The player's own radio work, for the listener's week: listening on the array or sending (Points as the attention's own, about 1 to 5).
  SIGNAL47_API void NotePlayerSignal(bool bSending,double Points);
+ // CROSSTALK-20261125: where an act of Night's plan really is, as the game's side knows it (a scenario's place: road-local X east, Z south,
+ // and its place id). An emission of that act then points there (PlaceId "place:<id>"), before the trail's pull and the seed's way. Kept
+ // for Night only; a new night and Begin clear it. Not saved: the game's side says it again each step.
+ SIGNAL47_API void SetActPlace(int32 Night,FName ActId,double RoadX,double RoadZ,const FString& PlaceId);
  SIGNAL47_API FString JournalEmission(const FS47HiveEmission& E,ES47HiveHeard Heard);
  SIGNAL47_API const TCHAR* PatternName(ES47HivePattern P);
  SIGNAL47_API bool On();        // s47.alien.Hive and s47.alien.Agenda

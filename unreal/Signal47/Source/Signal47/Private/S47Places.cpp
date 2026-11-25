@@ -1,4 +1,5 @@
 #include "S47Places.h"
+#include "S47Crosstalk.h"
 #include "S47GearEdge.h"
 #include "S47Openings.h"
 #include "S47AlienAgenda.h"
@@ -558,7 +559,7 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  if(!FMath::IsFinite(B.Until)||B.Until<0||(B.Clock>=0&&B.Until<=B.Clock))B.Until=-1;
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
  B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
- {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare||Why==NoteCall)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip) (PHOTO-LOOP-20261122: NoteCall)
+ {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare||Why==NoteCall||Why==NoteCrosstalk)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip) (PHOTO-LOOP-20261122: NoteCall)
  // PHOTO-LOOP-20261122 (all optional: an older save has none)
  {const double V=S47J::Num(O,TEXT("visitAt"),-1);B.VisitAt=FMath::IsFinite(V)&&V>=0?V:-1;B.bJudged=B.VisitAt>=0&&S47J::Bool(O,TEXT("judged"));B.bNarrowed=S47J::Bool(O,TEXT("narrowed"));}
  B.bResolved=!B.bCar&&S47J::Bool(O,TEXT("resolved")); // TOM-SLIPFINDS-20261117 (absent: not yet)
@@ -1857,7 +1858,7 @@ bool FS47Places::PointAt(const FString& Target,double ToX,double ToZ)
 // ---- LOOP-R2-NOTE-20261116: a circle pencilled from a paper, not printed by the array ----
 bool FS47Places::NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor)
 {
- if((Why!=NoteFile&&Why!=NoteSide&&Why!=NoteCare)||Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(Why,Day))return false;
+ if((Why!=NoteFile&&Why!=NoteSide&&Why!=NoteCare&&Why!=NoteCrosstalk)||Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(Why,Day))return false;
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
  FBearing B;B.Day=FMath::Max(1,Day);B.Spread=FMath::Clamp(Spread,4.,40.);B.Az=Whole(AzimuthOf(SaroX,SaroZ,ToX,ToZ));B.Target=Target;B.Why=Why;
  B.Clock=FMath::Max(0.,Clock);B.Until=B.Clock+FMath::Clamp(LiveFor,3600.,7*86400.);B.FromX=SaroX;B.FromZ=SaroZ;
@@ -1923,6 +1924,7 @@ FString FS47Places::NoteRow(const FBearing& B)
  if(B.Why==NoteFile)return FString::Printf(TEXT("APRIL'S FILE / The last line gives a bearing, %03.0f. Circled on your map, %s."),Whole(B.Az),*SlipWhere(B));
  if(B.Why==NoteCare)return S47LoopLedger::CareRow(SlipWhere(B)); // LOOP-LEDGER-20261120
  if(B.Why==NoteCall)return S47PhotoLoop::NowRow(SlipWhere(B)); // PHOTO-LOOP-20261122 (S47DriveOut.cpp)
+ if(B.Why==NoteCrosstalk)return S47Crosstalk::NowRow(SlipWhere(B)); // CROSSTALK-20261125
  return FString::Printf(TEXT("SIDE LOG / Apart from the ticks, a faint return off the main beam. Circled on your map, %s. Drive out and look."),*SlipWhere(B));
 }
 FString FS47Places::CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef,double LeanAz,bool* bOutGuess)

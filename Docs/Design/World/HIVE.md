@@ -126,7 +126,7 @@ Skriptet leser mange journaler og viser per handling: planlagt, kommet, hvorfor 
 
 ## Signaler
 
-Tom 25. november: radioarbeidet på SARO skal svare på Hives plan. Her er bare Hives side bygget. Mottakeren bygges etterpå, av en annen agent.
+Tom 25. november: radioarbeidet på SARO skal svare på Hives plan. Mottakeren er CROSSTALK, se under.
 
 - En planlagt handling kan lekke et radiosignal en halv til tre timer før den kommer. Spilleren kan fange det på mottakeren, og det kan lede til det som kommer.
 - Signalet har natt, start og slutt på klokka, handling, peiling og avstand fra SARO, styrke 0 til 1, mønster og nivå. Mønsteret følger hva handlingen er for: kartlegging, prøve, lytting, henting eller lokking.
@@ -152,6 +152,25 @@ void S47Hive::NotePlayerSignal(bool bSending, double Points); // spillerens egen
 ```
 
 Svarene er tomme når Hive er av, uten plan og når laget er borte. De er like ved hvert kall og etter Fortsett.
+
+### CROSSTALK på mottakeren
+
+Bygd 25. november (`S47Crosstalk.h`, `S47Crosstalk.cpp`). Ingen ny mekanikk: signalet er en uplanlagt bærebølge i TUNE-zoomen, forbi kortets vindu på motsatt side av nabostasjonen. Det høres på monitoren når båndet når det, og Toms søkelyd vokser når FREQUENCY-hjulet nærmer seg.
+
+| Uke | Spilleren ser og hører |
+|---|---|
+| 1 | Svakt. `CROSSTALK, no bearing`. Fem sekunder på hjulet for å fange det |
+| 2 | Fanget gir peiling: en blyantsirkel fra SARO på kartet (give or take 25) |
+| 3 | Svarer på lyttingen (`NotePlayerSignal`): et forsiktig hode glir noen kHz unna, ellers taster det dobbelt så fort og høyere. Sirkel 15 |
+| 4 | Sterkt. Monitorhøyttaleren i kontrollrommet taster det også utenfor mottakersiden. Sirkel 8 |
+
+- **Fange:** hold FREQUENCY innenfor 2,5 kHz på TUNE i noen sekunder. Det gir en feltnote på monitorspolen (`CROSSTALK, 23:41 MST ...`), `Caught` til Hive og ett poeng hos Dr. Ward (som et FAINT-bilde), høyst to i uka fra CROSSTALK. Ingen betaling.
+- **Følge:** kjør ut til sirkelen (260 m) mens vinduet er åpent (til to timer etter at handlingen skulle komme) og vær der når handlingen kommer. Et lokkesignal teller ved ankomst. Da `Followed`.
+- **La passere:** på lufta mens spilleren er på stasjonen, og ikke fanget. Da `Ignored`.
+- **Mønster:** kartlegging tre langsomme stigende toner, prøve korte par, lytting én lang tone og så ingenting, henting raske fallende rekker på fem, lokking et rent slag hvert sekund.
+- **Peiling mot ekte sted:** spillets side melder hvor scenariene står i natt (`S47Hive::SetActPlace`: kvegristen, skolegården, beleiringen, pumpa, Red Hill, graderingen, røysa, CE-5). Da peker signalet dit, før sporets trekk og frøets retning.
+- **Dale:** fire nye korte replikker, én gang hver: første fangst, første peiling, første lokkesignal, fulgt ut. De mangler opptak (VOICE LATER).
+- Bryter `s47.signal.Crosstalk` (1). Gjør ingenting så lenge `s47.alien.Hive` er 0. Ingenting nytt lagres: det som ble hørt ligger i Hives plan, fangsten er en feltnote.
 
 ## Brytere
 
