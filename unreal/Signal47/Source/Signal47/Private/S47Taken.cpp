@@ -78,7 +78,7 @@ namespace
  // 15 a door visit or the lit room can take the player indoors, so her advice did not hold for the one that ends the post. With the next
  // stretch the last (TimesTaken one short of FS47Predecessor::TakenTooOften, her assessment still open), the gate refuses a taking under
  // a roof or on SARO's ground (not AwayOutdoorsNow); out in the county it may still come, and the rule (three, then somebody else) stands.
- TAutoConsoleVariable<int32> CVarS47LastStretchOut(TEXT("s47.loop.LastStretchOut"),1,TEXT("PROOF-W4-20261125: when the next stretch of lost time would be the one that gives the post to somebody else, no taking under a roof or at SARO's ground: Ward's 'stay in the building after dark' holds for it; out in the county it may still come. 0 = as before (indoors too from night 15)."),ECVF_Default);
+ TAutoConsoleVariable<int32> CVarS47LastStretchOut(TEXT("s47.loop.LastStretchOut"),0,TEXT("PROOF-W4-20261125: when the next stretch of lost time would be the one that gives the post to somebody else, no taking under a roof or at SARO's ground: Ward's 'stay in the building after dark' holds for it; out in the county it may still come. 0 = as before (indoors too from night 15)."),ECVF_Default);
  bool LastStretchRefuses(bool bOn,int32 Taken,int32 TooOften,bool bAssessOpen,bool bAway){return bOn&&bAssessOpen&&TooOften>0&&Taken+1>=TooOften&&!bAway;}
  FString ClockText(double Seconds)
  {

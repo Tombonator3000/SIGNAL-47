@@ -7,7 +7,7 @@
 namespace S47TakenBillLocal
 {
  TAutoConsoleVariable<int32> CvRepairBill(TEXT("s47.taken.RepairBill"),1,TEXT("T16-POWER-20261124 (T16-17 point 7): being taken leaves a repair bill on the next weekly sheet: the truck's battery and lamps if it was in the light, else the flashlight and the recorder; said in the morning note and the waking toast. 1 on, 0 as before (no bill)."));
- TAutoConsoleVariable<int32> CvRepairWaive(TEXT("s47.taken.RepairWaive"),1,TEXT("PROOF-W4-20261125: when the week's nights did not pay for the week's charges, Dr. Ward signs off the repairs after the lost hours on the weekly sheet (their own line), so the hours nobody can account for do not put a desk week in the red. 0 = as before (always charged)."));
+ TAutoConsoleVariable<int32> CvRepairWaive(TEXT("s47.taken.RepairWaive"),0,TEXT("PROOF-W4-20261125: when the week's nights did not pay for the week's charges, Dr. Ward signs off the repairs after the lost hours on the weekly sheet (their own line), so the hours nobody can account for do not put a desk week in the red. 0 = as before (always charged)."));
 }
 
 bool S47TakenBill::On(){return S47TakenBillLocal::CvRepairBill.GetValueOnAnyThread()!=0;}
