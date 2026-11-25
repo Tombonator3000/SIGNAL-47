@@ -311,6 +311,7 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
   FS47FreeformSession OldBack(nullptr);OldBack.Begin(S47J::Read(S47J::Write(Saved)));
   B&=OldBack.Work.Num()==1&&OldBack.Work[0].OutNight==0&&OldBack.Work[0].GoneNight==0&&OldBack.AgendaKept()==1&&AgendaSleeveWords(OldBack.Work[0]).IsEmpty();
  if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 301"));}
+ if(!B)Lines.Add(FString::Printf(TEXT("FAIL agenda originals: an older save back: %d jobs (ids %s), out %d, gone %d, kept %d, routed %d, stage %d, words '%s'"),OldBack.Work.Num(),*FString::JoinBy(OldBack.Work,TEXT(","),[](const FJob& J){return J.Id;}),OldBack.Work.Num()?OldBack.Work[0].OutNight:-1,OldBack.Work.Num()?OldBack.Work[0].GoneNight:-1,OldBack.AgendaKept(),OldBack.Work.Num()?OldBack.Work[0].Routed:-1,OldBack.Work.Num()?(int32)OldBack.Work[0].Stage:-1,OldBack.Work.Num()?*AgendaSleeveWords(OldBack.Work[0]):TEXT("")));
   // the words the player reads: short, plain, never the forbidden one
   for(const TCHAR* Said:{TEXT("Somebody has been at the binder in the records room."),TEXT("They came back for it."),TEXT("Somebody went through the originals."),TEXT(" Left out, it may not be here tomorrow."),TEXT(" / SLEEVE EMPTY"),TEXT(" / OUT OF ITS SLEEVE")})
    B&=!FString(Said).Contains(TEXT("taken"))&&FString(Said).Len()<=60;
