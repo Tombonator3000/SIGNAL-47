@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 25. november kl. 13:37 (d208), versjon 0.9.208
+
+FX-LIFT (Toms ønske 25. nov). Ikke spilt av menneske.
+
+- **Lamper (`s47.look.LampLift`, `LampLiftAir*`):** de åtte nærmeste lampene innen 60 m får en svak lomme av opplyst tåke under seg, så lyset står som en kjegle i lufta: gårdslampene på SARO, veggarmaturene, taket på bensinstasjonen, lastebillysene, politilysene. Styrken stilles med `s47.look.LampLiftAirK`. F10 «Lamps (lift)».
+- **Lys på himmelen (`s47.fx.SkyGlow`, `SkyGlowSprite`):** de rare lysene har glød, stråler og streker og er minst like sterke som dronelysene. Stjernehimmelen er urørt.
+- **UFO (`s47.fx.UfoLift`, `UfoAir`, `UfoBeamDust`):** strålen står i opplyst luft, mindre støv. F10 «Highway (lift)».
+- **Uke 4 (`s47.alien.AgendaFarSigns`):** fjerne tegn på nettene 22–29, så kurven ikke faller i siste uke. Ikke bekreftet med 30-nattersprøve ennå.
+- **Lagring (`s47.save.BakTrust`, `s47.save.TimeLog`):** sikkerhetskopien brukes bare når den er nyere og hel.
+- **Prøver:** selvtest OK, F10 Lamps 12/12, Sky 4/4, Highway 6/6, First big night (M7) 50/50 (prøven gir nå walkien før kallet); full gate PASS, levering ALL PASS. Åpent: politibilen kommer ikke i bildet i prøven, Caliche-lampene ligger mest over 60 m unna, tåkelommene er bare prøvd på høy grafikk.
+
 ## Installert 25. november kl. 08:33 (d207), versjon 0.9.207
 
 Ikke spilt av menneske.
