@@ -1414,6 +1414,146 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 4.74
     },
+    "FF_WALKIE_scen_redhill_1": {
+      "file": "DaleVoice/FF_WALKIE_scen_redhill_1.wav",
+      "sha256": "7105015f91ffffacf37acbde215033b4cf3659da74d697a8f19bcf12d17ec4f9",
+      "duration_seconds": 6.19,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.99
+    },
+    "FF_WALKIE_scen_redhill_2": {
+      "file": "DaleVoice/FF_WALKIE_scen_redhill_2.wav",
+      "sha256": "d9182848d2689413e883554537bbc40afa8e495daa72a819d45e49b316f92d68",
+      "duration_seconds": 6.28,
+      "speech_start_seconds": 0.21,
+      "speech_end_seconds": 6.07
+    },
+    "FF_WALKIE_scen_redhill_3": {
+      "file": "DaleVoice/FF_WALKIE_scen_redhill_3.wav",
+      "sha256": "527fd7ffbf3f9d243abb49cdda4706eb60df0cc1a8d15952c87f4caae8546caf",
+      "duration_seconds": 5.46,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.26
+    },
+    "FF_WALKIE_scen_grade_1": {
+      "file": "DaleVoice/FF_WALKIE_scen_grade_1.wav",
+      "sha256": "ebf041edeb23af20f43e8ad3812e2c361b45d5d24fc9b6426d51450d9539e0c1",
+      "duration_seconds": 6.0,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.82
+    },
+    "FF_WALKIE_scen_grade_2": {
+      "file": "DaleVoice/FF_WALKIE_scen_grade_2.wav",
+      "sha256": "e1f0042c5935fdd9621f164da422ec3319b24a75829933ff98a8fe1781a5cdb7",
+      "duration_seconds": 7.13,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.93
+    },
+    "FF_WALKIE_scen_grade_3": {
+      "file": "DaleVoice/FF_WALKIE_scen_grade_3.wav",
+      "sha256": "2bb0e0337a38176d6da9cfd540cf544820d228b5d6374f24c61bfeacccf693ea",
+      "duration_seconds": 6.47,
+      "speech_start_seconds": 0.1,
+      "speech_end_seconds": 6.31
+    },
+    "FF_WALKIE_scen_pump_1": {
+      "file": "DaleVoice/FF_WALKIE_scen_pump_1.wav",
+      "sha256": "7ab27877ab44dec2b5a1c60aeba10397cde990ecb5f4e228d834277b549af2fb",
+      "duration_seconds": 5.93,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.73
+    },
+    "FF_WALKIE_scen_pump_2": {
+      "file": "DaleVoice/FF_WALKIE_scen_pump_2.wav",
+      "sha256": "6127981d39928de623fa395ac98490690136c5a3f7183ae433b938ddf6815d01",
+      "duration_seconds": 6.09,
+      "speech_start_seconds": 0.21,
+      "speech_end_seconds": 5.89
+    },
+    "FF_WALKIE_scen_pump_3": {
+      "file": "DaleVoice/FF_WALKIE_scen_pump_3.wav",
+      "sha256": "50d051061f8964f18ea878b6acc5d71ca0c73d9dd593cd3828553365d0f1fee7",
+      "duration_seconds": 5.98,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.78
+    },
+    "FF_WALKIE_scen_haulroad_1": {
+      "file": "DaleVoice/FF_WALKIE_scen_haulroad_1.wav",
+      "sha256": "f82eac9be0616b006525314fcb7d5e0c1a0181084e01c6a5d475d48f57fe0fce",
+      "duration_seconds": 5.46,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.25
+    },
+    "FF_WALKIE_scen_haulroad_2": {
+      "file": "DaleVoice/FF_WALKIE_scen_haulroad_2.wav",
+      "sha256": "4b4838f8e1d2ae12dd39e8dd54cd9532e0fe216e4e615f9709b3009da21e36ad",
+      "duration_seconds": 6.51,
+      "speech_start_seconds": 0.12,
+      "speech_end_seconds": 6.31
+    },
+    "FF_WALKIE_scen_haulroad_3": {
+      "file": "DaleVoice/FF_WALKIE_scen_haulroad_3.wav",
+      "sha256": "b81288c5848f017b31dd3940b6e808995cd3d93e24b7a8defb43f7f7e2f10cb7",
+      "duration_seconds": 5.58,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.37
+    },
+    "FF_WALKIE_scen_cattleguard_1": {
+      "file": "DaleVoice/FF_WALKIE_scen_cattleguard_1.wav",
+      "sha256": "cbdec08d46b06b7ba0086b9aae75ee916c037aa233c8bddbd1bc335011bb21d9",
+      "duration_seconds": 6.72,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.53
+    },
+    "FF_WALKIE_scen_cattleguard_2": {
+      "file": "DaleVoice/FF_WALKIE_scen_cattleguard_2.wav",
+      "sha256": "694f8e1c3da07197883df17306a2c6259215e7761496ee772080058508509d9b",
+      "duration_seconds": 6.75,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.55
+    },
+    "FF_WALKIE_scen_tafoya_1": {
+      "file": "DaleVoice/FF_WALKIE_scen_tafoya_1.wav",
+      "sha256": "35c3b97db53eaae6844b7cda55c692fdeecda65b3dd41cdf94727cccc496573d",
+      "duration_seconds": 5.17,
+      "speech_start_seconds": 0.11,
+      "speech_end_seconds": 4.97
+    },
+    "FF_WALKIE_scen_tafoya_2": {
+      "file": "DaleVoice/FF_WALKIE_scen_tafoya_2.wav",
+      "sha256": "41b75f018c8fe22c9933a22c333049483b92e24c6b69e1c2a88f340845af5b91",
+      "duration_seconds": 5.37,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.17
+    },
+    "FF_WALKIE_scen_tafoya_3": {
+      "file": "DaleVoice/FF_WALKIE_scen_tafoya_3.wav",
+      "sha256": "4d7401d9a314d931450e8086c187b7af660435cf174c5cc918b8c60c47826ba8",
+      "duration_seconds": 6.08,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.87
+    },
+    "FF_WALKIE_scen_wagon_1": {
+      "file": "DaleVoice/FF_WALKIE_scen_wagon_1.wav",
+      "sha256": "df40ce550b74be4313843137e7dc5b17c0586c606c61e94536deed23a9197187",
+      "duration_seconds": 6.34,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.14
+    },
+    "FF_WALKIE_scen_wagon_2": {
+      "file": "DaleVoice/FF_WALKIE_scen_wagon_2.wav",
+      "sha256": "452ab07399b1c18be09cb4a8f472cba948f974c5873c78182570a785da8f7fe1",
+      "duration_seconds": 6.32,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.12
+    },
+    "FF_WALKIE_scen_wagon_3": {
+      "file": "DaleVoice/FF_WALKIE_scen_wagon_3.wav",
+      "sha256": "693b7fd6aa54ab4eee41abba8d7ea2b18e3a4f2ecf346de4b8db69bbbc0d6e81",
+      "duration_seconds": 6.29,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.13
+    },
     "FF_WALKIE_relay_pre": {
       "file": "DaleVoice/FF_WALKIE_relay_pre.wav",
       "sha256": "cada180d61ca40e78de0ed4f3bfae35c5137b03d5a94e0861a004e6821edabee",

@@ -6,6 +6,31 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 25. november kl. 01:09 (d205), versjon 0.9.205
+
+Ikke spilt av menneske.
+
+- **INVASION og romvesenene:** felles veifinning (`s47.invasion.Pathing`, `s47.alien.SharedPathing`); SARO får et ekte veigitter (rommene innen 40 m), og gitteret oppdateres bare der en kollider flyttet seg (`s47.alien.PathTiles`, idé fra Recast TileCache). Håndkontroll i INVASION, og Freeform-meldinger stopper der. Prøve `-S47InvasionPathTest`: 48 av 48 kom fram (alle seks typer) til kontrollrommet, fotolaben, østfløyen og garasjen.
+- **Regn inne (`s47.weather.RainOcclusion`):** regnet faller bare under åpen himmel. Måles nå også uten effekten; bilder av streker må tas i installert spill (effekten er gyldig der, ikke i editorprøven).
+- **SARO:** radioen er ute av stasjonen, med skilt om radioforbud (`s47.saro.NoRadio`); toalettdøra, inngangsdøra og den østre servicedøra fyller karmen (`s47.look.DoorFit`); telex runde 2, kalenderen fram fra båndhylla.
+- **Dale** om scenariene (20 linjer, tekst til stemmen er laget); dronen kan fotograferes ute i landet og gir krav (`s47.orb.PhotoClaim`).
+- **Autolagring uten hakk:** bildet til lagringsruta leses fra grafikkortet i bakgrunnen (`s47.save.AsyncThumb`).
+- **Rettelser:** 8 fra en uavhengig gjennomlesing (kø-låsen i INVASION, reserveruta, gittersignaturen, dronebildet, regnbryter 0, Printf, selvtestløkker) og 2 prøvefeil.
+- **Prøver:** forprøve med selvtest OK, F10 4/4 og 8/8, regresjon PASS, bilder av dører, telex, rekvisitter og regn. Full gate PASS, pakke installert.
+
+## Installert 24. november kl. 23:10 (d204), versjon 0.9.204
+
+Toms funn og valg fra kveldsprøven på 0.9.203 (24. nov). Ikke spilt av menneske.
+
+- **Lagring:** autolagring hvert 45. sekund og ved milepæler, og lagring når spillet lukkes.
+- **Dales stemme** til 64 linjer (`dale_de_design`): lys, støy, steder, varianter.
+- **SARO:** dørene i østfløyen, alarmlampa, kontrollrommet (plakat, eske, utskrift), telex runde 1, trykksperre på knapper (en ny trykk innen kort tid svelges).
+- **Antennene:** lyd og svingetid, og antennene som snur seg selv når lys er på himmelen; lysglimtet over dronene.
+- **Verden:** stolpene langs veien sitter i bakken, trafostasjonen med ny sikringsboks (feeder V2), postkasse og radioprogrammer, dagjobber, kartsirkler.
+- **Personene:** filmteksting uten boks og logg i notatboka (Toms valg B+C), Darlene om dagen og Marlene om natta. MetaHuman er fjernet (mappa og tilleggene).
+- **Velkomstbrevet** og meldingskøen. 13 rettelser fra en uavhengig gjennomlesing og 5 fra selvtesten.
+- **Prøver:** forprøve med selvtest OK, F10 4/4 og 8/8, regresjon PASS; bilder av alt nytt (dører, telex, rekvisitter, stolper, sikringsboks, alarmlampe). Full gate PASS (bygg, selvtest, mottaker, bevis, regresjon), pakke installert.
+
 ## Installert 24. november kl. 17:58 (d203), versjon 0.9.203
 
 Ikke spilt av menneske.
