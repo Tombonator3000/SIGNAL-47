@@ -863,7 +863,7 @@ namespace S47SaroToiletLocal
   {
    // SARO-TOILET-V2: the wraparound fixture; its lens (slot 1) is driven as the old diffuser was. No shadow: the light is under it.
    St.Diffuser = Part(W, Interior, TEXT("v2Tube"), V2Tube, nullptr, FVector::ZeroVector, FVector(1), FRotator::ZeroRotator, false);
-   if (UStaticMeshComponent* C = St.Diffuser.Get()) St.DiffuserMat = C->CreateDynamicMaterialInstance(1);
+   if (UStaticMeshComponent* TubeC = St.Diffuser.Get()) St.DiffuserMat = TubeC->CreateDynamicMaterialInstance(1);
   }
   else
   {
