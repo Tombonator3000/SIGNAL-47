@@ -1,5 +1,6 @@
 #include "S47Haulroad.h"
 #include "S47NightRhythm.h"
+#include "S47AlienAgenda.h"
 #include "HAL/IConsoleManager.h"
 
 // SCEN-HAULROAD-20261122: the pure part of scenario N (S47Haulroad.h). The world's part is S47HaulroadPlay.cpp.
@@ -31,7 +32,7 @@ bool FS47Haulroad::TheirNight(int32 Seed,int32 Night,bool bEarly)
  if(S47EarlyJN::InWeek(ES47Jn::Haulroad,Night))return bEarly&&S47EarlyJN::EarlyNight(ES47Jn::Haulroad,Seed,Night);
  if(Night<FirstNight||Night>LastNight)return false;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47HaulroadLocal::SaltFirst)*3.f));
- return Night==First||FS47NightRhythm::Roll(Seed,Night,S47HaulroadLocal::SaltNight)<NightShare;
+ return Night==First||FS47NightRhythm::Roll(Seed,Night,S47HaulroadLocal::SaltNight)<S47AlienAgenda::CryptidShare(NightShare,Night); // (AGENDA-CARDS-20261125: the cryptids' own table, s47.alien.CryptidGroup: raised only with the crew gone for good, AfterThirty 0; as before otherwise)
 }
 int32 FS47Haulroad::CountFor(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,S47HaulroadLocal::SaltCount)<.5f?2:3;}
 FVector2D FS47Haulroad::SpotFor(int32 Seed,int32 Night,int32 Index,const FVector2D& Place)

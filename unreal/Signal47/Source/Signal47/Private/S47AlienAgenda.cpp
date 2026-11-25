@@ -4,6 +4,8 @@
 #include "S47NightRhythm.h"
 #include "S47AlienProfile.h"
 #include "S47EventPlaces.h"
+#include "S47Freeform.h"
+#include "S47RoadGlimpse.h"
 
 // ALIEN-AGENDA-20261124: see the header. Pure but the two switches, the night now and the answer's window.
 namespace S47AlienAgendaLocal
@@ -19,6 +21,11 @@ namespace S47AlienAgendaLocal
  double AnswerFrom=-1;bool bAnswered=true;
  int32 TrailSeed=0;bool bTrailSet=false;S47AlienAgenda::ETrail TrailSaved=S47AlienAgenda::ETrail::Wagon;
  int32 RefindNight=0; // AGENDA2-20261124: the night the Pale One last searched for whom it saw (NoteRefind)
+ // AGENDA-CARDS-20261125 (S47AlienAgenda.h: the Nordic, the Cosmic one and the crab on their cards; the cryptids their own group)
+ TAutoConsoleVariable<int32> CvCards(TEXT("s47.alien.AgendaCards"),1,TEXT("AGENDA-CARDS-20261125 (ALIEN_AGENDA.md roles): 1 the Nordic is the observer (the crew's figure on the rise is his, on the road he crosses first and stops on the crown turned to the lights; never the one on foot that comes nearer nor the one in the beam), the Cosmic one only answers (on a night after a big recording kept or a taking by the crew: the crew's figure on the rise, on foot and in the beam is hers, the rise and the road a little more often), the crab crosses the road seldom in weeks one and three, mostly in weeks two and four, and then always leaves its prints. 0 as before. Only with s47.alien.Agenda 1."));
+ TAutoConsoleVariable<int32> CvCryptids(TEXT("s47.alien.CryptidGroup"),1,TEXT("AGENDA-CARDS-20261125: 1 the cryptids (the Shadow Man, the scenarios J to N, the shade on the rise, in the beam and over the road) are their own group with their own table by their own tide (nights 1-30 their own nights, 31-35 more, from 36 with the crew back the shade never under week four's mean, with s47.alien.AfterThirty 0 more for good); the crew's week never turns the shade into one of the crew. 0 as before. Only with s47.alien.Agenda 1."));
+ int32 ForceCards=-1,ForceCryptids=-1;
+ int32 AnsweredNights[S47AlienAgenda::AnsweredKeep]={};int32 AnsweredNext=0;
 
  // The rhythm's ids by what they pull on (director.json's events; S47RhythmDefaults.inl). Every danger shape is not here: it stays as it
  // is. AGENDA2-20261124: the road's crossing is the crab's (Crab: the crew's; in Gone the shade's), the figures on the rise and in the
@@ -113,6 +120,16 @@ float S47AlienAgenda::EventWeight(FName EventId,int32 Night)
 {
  if(!On())return 1.f;
  float W=EventWeightWith(true,AfterThirty(),EventId,Night);
+ // AGENDA-CARDS-20261125: the shade's events by the cryptids' own table (their tide, never the crew's week); and on the night the
+ // Cosmic one answers, the rise and the road a little more often (her card)
+ {
+  ES47AgendaPull Pl;
+  if(Night>0&&PullOf(EventId,Pl))
+  {
+   if(CryptidGroupOn()&&(Pl==ES47AgendaPull::Cryptid||(Pl==ES47AgendaPull::Crab&&CrewAway(Night))))W=CryptidPullWith(ES47CryptidPull::Shade,Night,AfterThirty());
+   if(AnsweredTonight(Night)&&(EventId==FName(TEXT("horizon_figure"))||EventId==FName(TEXT("road_glimpse"))))W*=AnswerFigureK;
+  }
+ }
  // AGENDA-W3W4-20261125 (s47.alien.AgendaRetrieve): in Retrieve the visits at SARO weigh more while originals are kept there
  ES47AgendaPull P;
  if(Night>0&&RetrieveOn()&&Phase(Night)==ES47AgendaPhase::Retrieve&&PullOf(EventId,P)&&P==ES47AgendaPull::AtSaro)W*=KeptAtSaroK(KeptHere());
@@ -212,7 +229,7 @@ double S47AlienAgenda::CrabLowShare(double Base,int32 Night)
  if(!On()||Night<=0)return Base;
  const ES47AgendaPhase P=Phase(Night);
  if(P==ES47AgendaPhase::Gone)return 0.;
- const double K=FMath::Clamp(Base*CrabLow[int32(P)],0.,1.);
+ const double K=FMath::Clamp(Base*(CardsOn()?CardsCrabLow[int32(P)]:CrabLow[int32(P)]),0.,1.); // (AGENDA-CARDS-20261125: the crab's card)
  return RefindTonight(Night)?FMath::Max(K,RefindLowShare):K;
 }
 void S47AlienAgenda::NoteRefind(int32 Night){if(On()&&Night>0)S47AlienAgendaLocal::RefindNight=Night;}
@@ -221,6 +238,12 @@ bool S47AlienAgenda::CryptidGap(int32 Night){return On()&&Night>LastNight&&Night
 bool S47AlienAgenda::CryptidsAfter(int32 Night){return On()&&Night>LastNight;}
 float S47AlienAgenda::CryptidShare(float Share,int32 Night)
 {
+ // AGENDA-CARDS-20261125: the cryptids' own table by their tide (the gap, and with AfterThirty 0 every night after the month)
+ if(CryptidGroupOn()&&Night>0)
+ {
+  const float K=CryptidPullWith(ES47CryptidPull::Scenario,Night,AfterThirty());
+  return K==1.f?Share:FMath::Clamp(Share*K,0.f,FMath::Max(Share,CryptidShareMax));
+ }
  if(!CryptidGap(Night))return Share;
  return FMath::Min(Share*Pulls[int32(ES47AgendaPhase::Gone)][int32(ES47AgendaPull::Cryptid)],FMath::Max(Share,CryptidShareMax));
 }
@@ -250,7 +273,17 @@ FString S47AlienAgenda::SteerFigure(const FString& Pick,int32 Night,float Roll)
  if(Phase(Night)==ES47AgendaPhase::Retrieve&&Roll<RetrieveObserverShare)return FString(TEXT("nordic"));
  return Pick;
 }
-void S47AlienAgenda::Answer(double Clock){S47AlienAgendaLocal::AnswerFrom=Clock;S47AlienAgendaLocal::bAnswered=false;}
+void S47AlienAgenda::Answer(double Clock,bool bTaking)
+{
+ using namespace S47AlienAgendaLocal;
+ AnswerFrom=Clock;bAnswered=false;
+ // AGENDA-CARDS-20261125: the night it answers (the Cosmic one's card), kept for a few nights so that a later look back draws the same.
+ // A taking always; a big take only AnswerGapNights after the last answered night (she answers now and then, not every take).
+ if(!FMath::IsFinite(Clock)||Clock<0)return;
+ const int32 N=FS47FreeformSession::NightOf(Clock);
+ for(const int32 A:AnsweredNights)if(A>0&&(A==N||(!bTaking&&A<N&&N-A<AnswerGapNights)))return;
+ AnsweredNights[AnsweredNext]=N;AnsweredNext=(AnsweredNext+1)%AnsweredKeep;
+}
 bool S47AlienAgenda::AnswerOpen(double Clock,int32 Night)
 {
  using namespace S47AlienAgendaLocal;
@@ -264,6 +297,67 @@ bool S47AlienAgenda::LeavingNight(int32 Night)
  if(Night==LastNight)return true;
  // a later cycle's last Retrieve night (the seventh of its week)
  return Night>LastNight&&Phase(Night)==ES47AgendaPhase::Retrieve&&NightInPhase(Night,AfterThirty())==WeekNights;
+}
+
+// ---------------------------------------------------------------- AGENDA-CARDS-20261125: the figures' cards, the cryptids' group
+bool S47AlienAgenda::CardsOn()
+{
+ using namespace S47AlienAgendaLocal;
+ return On()&&(ForceCards>=0?ForceCards!=0:CvCards.GetValueOnGameThread()!=0);
+}
+bool S47AlienAgenda::CryptidGroupOn()
+{
+ using namespace S47AlienAgendaLocal;
+ return On()&&(ForceCryptids>=0?ForceCryptids!=0:CvCryptids.GetValueOnGameThread()!=0);
+}
+S47AlienAgenda::FCardsHold::FCardsHold(int32 bCards,int32 bGroup)
+{
+ WasCards=S47AlienAgendaLocal::ForceCards;WasGroup=S47AlienAgendaLocal::ForceCryptids;
+ S47AlienAgendaLocal::ForceCards=bCards;S47AlienAgendaLocal::ForceCryptids=bGroup;
+}
+S47AlienAgenda::FCardsHold::~FCardsHold(){S47AlienAgendaLocal::ForceCards=WasCards;S47AlienAgendaLocal::ForceCryptids=WasGroup;}
+S47AlienAgenda::EFigureAt S47AlienAgenda::FigureAtOfSalt(uint32 Salt)
+{
+ return Salt==0x46494731u?EFigureAt::Near:Salt==0x4245414du?EFigureAt::Beam:EFigureAt::Rise;
+}
+bool S47AlienAgenda::AnsweredTonight(int32 Night)
+{
+ if(!CardsOn()||Night<=0||CrewAway(Night))return false;
+ for(const int32 A:S47AlienAgendaLocal::AnsweredNights)if(A==Night)return true;
+ return false;
+}
+bool S47AlienAgenda::CrabTracks(int32 Night)
+{
+ if(!CardsOn()||Night<=0)return false;
+ const ES47AgendaPhase P=Phase(Night);return P==ES47AgendaPhase::Sample||P==ES47AgendaPhase::Retrieve;
+}
+FString S47AlienAgenda::CardFigure(const FString& Pick,EFigureAt At,int32 Night,float Roll)
+{
+ if(!On()||Night<=0)return Pick;
+ const bool bCards=CardsOn(),bGroup=CryptidGroupOn();
+ if(!bCards&&!bGroup)return SteerFigure(Pick,Night,Roll); // as before
+ if(CrewAway(Night))return FString(); // only the shade, which is no one's
+ const bool bRetrieveObserver=Phase(Night)==ES47AgendaPhase::Retrieve&&Roll<RetrieveObserverShare;
+ if(Pick.IsEmpty())
+ {
+  // the shade, a cryptid: with the group its own draw stands; without it, the old observer in Retrieve (with the cards on the rise only)
+  if(bGroup)return Pick;
+  return bRetrieveObserver&&(!bCards||At==EFigureAt::Rise)?FString(TEXT("nordic")):Pick;
+ }
+ if(!bCards)return bRetrieveObserver?FString(TEXT("nordic")):Pick; // the old steer on the crew's own picks
+ // the cards: the Cosmic one answers; the Nordic observes, from far off only
+ if(AnsweredTonight(Night))return FString(TEXT("cosmic"));
+ return At==EFigureAt::Rise?FString(TEXT("nordic")):FString();
+}
+S47AlienAgenda::ES47CryptidTide S47AlienAgenda::CryptidTideWith(int32 Night,bool bAfterThirty)
+{
+ if(Night<=LastNight)return ES47CryptidTide::Month;
+ if(Night<ReturnNight)return ES47CryptidTide::Gap;
+ return bAfterThirty?ES47CryptidTide::Back:ES47CryptidTide::Alone;
+}
+float S47AlienAgenda::CryptidPullWith(ES47CryptidPull Pull,int32 Night,bool bAfterThirty)
+{
+ return CryptidPulls[int32(CryptidTideWith(Night,bAfterThirty))][FMath::Clamp(int32(Pull),0,int32(ES47CryptidPull::Num)-1)];
 }
 
 // ---------------------------------------------------------------- AGENDA-W3W4-20261125: the originals kept at the station
@@ -386,6 +480,10 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s alien agenda: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  using P=ES47AgendaPhase;
+ // AGENDA-CARDS-20261125: the checks written before the cards and the cryptids' group hold the behaviour they were written for (both 0);
+ // their own checks (10 and 11, below) set them
+ const FCardsHold CardsAsBefore(0,0);
+ int32 WasAnswered[AnsweredKeep];FMemory::Memcpy(WasAnswered,AnsweredNights,sizeof(WasAnswered));const int32 WasAnsweredNext=AnsweredNext;
  // 1 the phases by the night
  {
   bool B=PhaseWith(1,true)==P::Survey&&PhaseWith(7,true)==P::Survey&&PhaseWith(8,true)==P::Sample&&PhaseWith(14,true)==P::Sample&&PhaseWith(15,true)==P::Listener
@@ -566,5 +664,86 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
   {const FTestHold H(0,1);B&=TrailPull(25)==0.f&&TrailKeep(12,25)==12&&TrailWeight(ETrail::Wagon,-300.,830.,25)==1.f;}
   Check(B&&Count[0]>40&&Count[1]>40&&Count[2]>40,FString::Printf(TEXT("the trail: the wagon %d, the grade's tank %d, Tafoya Flat %d of 300 seeds, the same each time, saved by name (an old save takes its seed's); the traces close in over three weeks, there in retrieve, nowhere after the leaving or with the switch off"),Count[0],Count[1],Count[2]));
  }
+ // 10 AGENDA-CARDS-20261125: the Nordic observes from far off, the Cosmic one only answers, the crab works in weeks two and four
+ {
+  const double WasFrom=AnswerFrom;const bool bWas=bAnswered;
+  FMemory::Memzero(AnsweredNights,sizeof(AnsweredNights));AnsweredNext=0;
+  const auto ClockOf=[](int32 N){return double(N-1)*FS47FreeformSession::SecondsInDay+23.*3600.;}; // 23:00 of night N
+  using A=EFigureAt;
+  bool BN=true,BC=true,BK=true,BRoad=true,BOff=true;
+  int32 Low[4]={},Cross[4]={},LowTracks=0,LowSR=0,NordicN=0,NordicLooks=0,CosmicNo=0,CosmicYes=0,YesN=0;
+  {const FTestHold H(1,1);const FCardsHold C(1,1);
+   // the Nordic: the crew's figure on the rise every night the crew is out; never on foot nor in the beam; none while it is away
+   for(int32 N=1;N<=42;++N)
+   {
+    const bool bAway=N>LastNight&&N<ReturnNight;
+    for(const float R:{.1f,.6f})
+    {
+     BN&=CardFigure(TEXT("cosmic"),A::Rise,N,R)==(bAway?TEXT(""):TEXT("nordic"))&&CardFigure(TEXT("nordic"),A::Rise,N,R)==(bAway?TEXT(""):TEXT("nordic"));
+     BN&=CardFigure(TEXT("nordic"),A::Near,N,R).IsEmpty()&&CardFigure(TEXT("nordic"),A::Beam,N,R).IsEmpty()&&CardFigure(TEXT("cosmic"),A::Near,N,R).IsEmpty();
+     BN&=CardFigure(FString(),A::Rise,N,R).IsEmpty(); // the shade is the cryptids' own (the group on)
+    }
+   }
+   BN&=FigureAtOfSalt(0x484f525au)==A::Rise&&FigureAtOfSalt(0x46494731u)==A::Near&&FigureAtOfSalt(0x4245414du)==A::Beam&&ObserverDistanceK(28)<1.f;
+   // the Cosmic one: only on a night she answers; a taking always, a big take only AnswerGapNights after the last; never once the crew has gone
+   BC&=!AnsweredTonight(10);
+   Answer(ClockOf(10));
+   BC&=AnsweredTonight(10)&&!AnsweredTonight(11)&&CardFigure(TEXT("nordic"),A::Near,10,.5f)==TEXT("cosmic")&&CardFigure(TEXT("nordic"),A::Rise,10,.5f)==TEXT("cosmic")&&CardFigure(TEXT("nordic"),A::Beam,10,.5f)==TEXT("cosmic");
+   BC&=CardFigure(FString(),A::Rise,10,.5f).IsEmpty()&&EventWeight(TEXT("horizon_figure"),10)>=EventWeight(TEXT("horizon_figure"),11)*(AnswerFigureK-.01f)&&EventWeight(TEXT("road_glimpse"),10)>EventWeight(TEXT("road_glimpse"),11);
+   Answer(ClockOf(11));BC&=!AnsweredTonight(11);
+   Answer(ClockOf(11),true);BC&=AnsweredTonight(11);
+   Answer(ClockOf(14));BC&=AnsweredTonight(14);
+   Answer(ClockOf(33),true);BC&=!AnsweredTonight(33);
+   // the crab: seldom in survey and listener, mostly in sample and retrieve, never in gone; its prints always in sample and retrieve
+   BK&=CrabLowShare(.42,3)<.3&&CrabLowShare(.42,17)<.3&&CrabLowShare(.42,9)>.6&&CrabLowShare(.42,25)>.6&&CrabLowShare(.42,33)==0.&&CrabLowShare(.42,43)>.6;
+   BK&=CrabTracks(9)&&CrabTracks(25)&&!CrabTracks(3)&&!CrabTracks(17)&&!CrabTracks(33)&&CrabTracks(43);
+   // the road, on the cards (bounded: 60 seeds, nights 1-30, three speeds)
+   const auto All=[](const TCHAR*){return true;};
+   for(int32 Sd=1;Sd<=60;++Sd)for(int32 N=1;N<=30;++N)for(const double V:{0.,12.,30.})
+   {
+    const S47RoadGlimpse::FPlan Pl=S47RoadGlimpse::PlanFor(Sd,N,V,All);
+    const bool bAns=AnsweredTonight(N);const int32 Wk=FMath::Min(3,(N-1)/WeekNights);
+    if(bAns){if(Pl.Body==S47RoadGlimpse::EBody::Tall){++YesN;CosmicYes+=Pl.Id==TEXT("cosmic");}}else CosmicNo+=Pl.Id==TEXT("cosmic");
+    ++Cross[Wk];
+    if(Pl.Body==S47RoadGlimpse::EBody::Low){++Low[Wk];if(Wk==1||Wk==3){++LowSR;LowTracks+=Pl.bTracks;}}
+    // (the observer's long stop where there is room for it: at a crawl or at town speeds; at highway speed none fits in 120 m)
+    if(Pl.Id==TEXT("nordic")){if(V<=12.){++NordicN;NordicLooks+=Pl.bLooks&&FMath::IsNearlyEqual(S47RoadGlimpse::LookOf(Pl),ObserverLookSeconds);}BRoad&=!Pl.bLooks||Pl.AheadM-V*S47RoadGlimpse::CrossSeconds(Pl)>=S47RoadGlimpse::GoneWithinM-1e-6;}
+    BRoad&=Pl.AheadM>=S47RoadGlimpse::FromM&&Pl.AheadM<=S47RoadGlimpse::ToM;
+   }
+  }
+  // the switches off: as before
+  {const FTestHold H(1,1);const FCardsHold C(0,0);
+   BOff&=!AnsweredTonight(10)&&FMath::IsNearlyEqual(CrabLowShare(.42,3),.42)&&!CrabTracks(9)&&CardFigure(TEXT("cosmic"),A::Near,10,.9f)==TEXT("cosmic")&&CardFigure(FString(),A::Rise,25,.1f)==SteerFigure(FString(),25,.1f);}
+  {const FTestHold H(0,1);const FCardsHold C(1,1);BOff&=!CardsOn()&&!CryptidGroupOn()&&CardFigure(TEXT("cosmic"),A::Near,10,.9f)==TEXT("cosmic")&&!AnsweredTonight(10)&&!CrabTracks(9);}
+  FMemory::Memcpy(AnsweredNights,WasAnswered,sizeof(WasAnswered));AnsweredNext=WasAnsweredNext;AnswerFrom=WasFrom;bAnswered=bWas;
+  const float LS[4]={float(Low[0])/FMath::Max(1,Cross[0]),float(Low[1])/FMath::Max(1,Cross[1]),float(Low[2])/FMath::Max(1,Cross[2]),float(Low[3])/FMath::Max(1,Cross[3])};
+  BRoad&=CosmicNo==0&&YesN>0&&CosmicYes*2>YesN&&NordicN>0&&NordicLooks==NordicN&&LowTracks==LowSR&&LS[1]>LS[0]+.2f&&LS[3]>LS[2]+.2f;
+  Check(BN,TEXT("cards: the Nordic is the crew's figure on the rise every night it is out (nearer each night of retrieve), never the one on foot nor in the beam; the shade is left to the cryptids"));
+  Check(BC,TEXT("cards: the Cosmic one only on a night she answers (a taking by the crew always, a big take at most every third night), then on the rise, on foot and in the beam, the rise and the road more often; never once the crew has gone"));
+  Check(BK,TEXT("cards: the crab crosses the road seldom in survey and listener, mostly in sample and retrieve (the low one after the Pale One's search as before), never once the crew has gone, and leaves its prints in sample and retrieve"));
+  Check(BRoad,FString::Printf(TEXT("cards on the road: the low share by week %.2f %.2f %.2f %.2f, the crab's prints %d of %d in sample and retrieve, the Nordic stops to look %d of %d at up to 12 m/s, the Cosmic one %d on nights unanswered, %d of %d on answered ones; always 60 to 120 m ahead and off the road in time"),
+   LS[0],LS[1],LS[2],LS[3],LowTracks,LowSR,NordicLooks,NordicN,CosmicNo,CosmicYes,YesN));
+  Check(BOff,TEXT("s47.alien.AgendaCards and s47.alien.CryptidGroup 0 (or s47.alien.Agenda 0): the old picks, the old crab share, no prints forced, no answered night"));
+ }
+ // 11 AGENDA-CARDS-20261125 (step 6): the cryptids their own group: their own table by their own tide, never by the crew's week
+ {
+  double Floor=0;int32 Crew=0;for(const FIdPull& I:IdPulls)if(I.Pull!=ES47AgendaPull::Cryptid){Floor+=Pulls[int32(P::Retrieve)][int32(I.Pull)];++Crew;}Floor/=double(FMath::Max(1,Crew));
+  using T=ES47CryptidTide;using Q=ES47CryptidPull;
+  const auto W=[](T Ti,Q Pu){return CryptidPulls[int32(Ti)][int32(Pu)];};
+  bool B=W(T::Month,Q::Shade)==1.f&&W(T::Month,Q::Scenario)==1.f&&W(T::Gap,Q::Shade)>=Floor&&W(T::Back,Q::Shade)>=Floor&&W(T::Alone,Q::Shade)>=Floor&&W(T::Gap,Q::Scenario)>1.f&&W(T::Alone,Q::Scenario)>1.f;
+  B&=CryptidTideWith(30,true)==T::Month&&CryptidTideWith(31,true)==T::Gap&&CryptidTideWith(35,false)==T::Gap&&CryptidTideWith(36,true)==T::Back&&CryptidTideWith(36,false)==T::Alone&&CryptidTideWith(1,true)==T::Month;
+  double GapMin=9,BackMin=9;bool bMonth=true,bShade=true,bAlone=true;
+  {const FTestHold H(1,1);const FCardsHold C(0,1);
+   for(int32 N=1;N<=30;++N){bMonth&=EventWeight(TEXT("horizon_figure"),N)==1.f&&EventWeight(TEXT("beam_figure"),N)==1.f&&CryptidShare(.45f,N)==.45f;for(const float R:{.1f,.4f,.9f})bShade&=CardFigure(FString(),EFigureAt::Rise,N,R).IsEmpty();}
+   for(int32 N=31;N<=35;++N){GapMin=FMath::Min<double>(GapMin,FMath::Min(EventWeight(TEXT("horizon_figure"),N),EventWeight(TEXT("road_glimpse"),N)));B&=CryptidShare(.45f,N)>.45f&&CryptidShare(.45f,N)<=CryptidShareMax&&CryptidGap(N)&&CryptidsAfter(N)&&CrewAway(N);}
+   for(int32 N=36;N<=70;++N){BackMin=FMath::Min<double>(BackMin,FMath::Min(EventWeight(TEXT("horizon_figure"),N),EventWeight(TEXT("beam_figure"),N)));B&=CryptidShare(.45f,N)==.45f&&!CrewAway(N);}
+   B&=SteerFigure(FString(),25,.1f)==TEXT("nordic");} // (the old pick turned the shade into the observer in retrieve; the group does not)
+  {const FTestHold H(1,0);const FCardsHold C(0,1);for(int32 N=36;N<=50;++N)bAlone&=CrewAway(N)&&CryptidShare(.45f,N)>.45f&&EventWeight(TEXT("horizon_figure"),N)>=Floor;}
+  {const FTestHold H(1,1);const FCardsHold C(0,0);B&=CryptidShare(.45f,40)==.45f&&EventWeight(TEXT("horizon_figure"),40)==1.f&&FMath::IsNearlyEqual(CryptidShare(.45f,33),FMath::Min(.45f*Pulls[int32(P::Gone)][int32(ES47AgendaPull::Cryptid)],CryptidShareMax));}
+  {const FTestHold H(1,0);const FCardsHold C(0,0);B&=CryptidShare(.45f,40)==.45f;}
+  {const FTestHold H(0,1);const FCardsHold C(1,1);B&=CryptidShare(.45f,33)==.45f&&EventWeight(TEXT("horizon_figure"),33)==1.f;}
+  Check(B&&bMonth&&bShade&&bAlone&&GapMin>=Floor&&BackMin>=Floor,FString::Printf(TEXT("cryptids, their own group: nights 1-30 their own nights whatever the crew's week (the shade never the crew's); nights 31-35 the shade's weight at least %.2f and the scenarios' shares raised; from 36 with the crew back at least %.2f (week four's mean %.2f); with AfterThirty 0 raised for good; 0 as before"),GapMin,BackMin,Floor));
+ }
+ FMemory::Memcpy(AnsweredNights,WasAnswered,sizeof(WasAnswered));AnsweredNext=WasAnsweredNext;
  return OK;
 }
