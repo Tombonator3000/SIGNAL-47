@@ -13,7 +13,7 @@ game's own Web Audio (S47WebAudio.h, US47Audio::DecodeAll), with the tables it l
                                           pieces Tools/music/build_music.py stages there: MUSIC-20261113)
   Content/Audio/Raw/voice/<bank>/*.wav    the voice banks read a clip at a time, decoded lazily by RadioVoice: the
                                           radio callers (radiocast) and the designed banks the narrative catalogs import
-                                          (evening, horror, dale, radiohost, radiohost-town)
+                                          (evening, horror, dale, radiohost, radiohost-town, townvoices)
   Content/Audio/Raw/voices.json           every voice bank's catalog (radiocast here; the narrative catalogs add theirs)
                                           with the asset each clip is imported as (/Game/Audio/Voice/<Bank>/v_<file>) and
                                           its raw file (raw: voice/<bank>/<file>.wav), for RecordedDialogue and RadioVoice
@@ -315,6 +315,16 @@ try:
     print('S47: raw voice radiohost-town: %d takes' % radiohost_catalog.import_raw(radiohost_catalog.build(which='town'), Path(RAW)))
 except (ValueError, OSError, KeyError, TypeError, NameError) as exc:
     print('S47: raw voice radiohost-town left out: %s' % exc, file=sys.stderr)
+# VOICE-DESIGNED-20261123: the Caliche townsfolk's own designed voices (deputy, attendant, the woman at the laundromat, the
+# souvenir man) as the "townvoices" bank (Narrative/TownVoices/catalog.py, which keeps every other bank as it is).
+# FS47NpcDialogue (kind ensemble) reads it by role and text; a reply without every take stays text. Never the retired clones.
+try:
+    spec = importlib.util.spec_from_file_location('s47_townvoices_catalog', os.path.join(ROOT, 'unreal', 'Narrative', 'TownVoices', 'catalog.py'))
+    town_catalog = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(town_catalog)
+    print('S47: raw voice townvoices: %d takes' % town_catalog.import_raw(town_catalog.build(), Path(RAW)))
+except (ValueError, OSError, KeyError, TypeError) as exc:
+    print('S47: raw voice townvoices left out: %s' % exc, file=sys.stderr)
 
 # core/radioVoice.ts and core/readAloud.ts decode only the selected clips, so keep the banks outside
 # index.sources. This lets their LRUs (24 buffers / 24 MiB, 4 buffers / 32 MiB) work without US47Audio
