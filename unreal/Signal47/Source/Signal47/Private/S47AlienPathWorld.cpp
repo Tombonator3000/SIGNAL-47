@@ -1,5 +1,6 @@
 #include "S47AlienPathWorld.h"
 #include "S47Main.h"
+#include "S47Props.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -37,6 +38,19 @@ namespace S47AlienPathWorldLocal
  // room under a roof within BuildingGapM of one taken, so long as any of it is within BuildingReachM); none found: looked for again
  // once the player is ReanchorM from where it was looked for
  constexpr double AnchorSeekM=80.,BuildingGapM=1.2,BuildingReachM=RoomReachM*2.,ReanchorM=20.;
+ // ROSWELL-HITS-20261125 (s47.alien.PathSaroProps): SARO's solid things with no rect of the walk, three.js x0 x1 z0 z1 (measured from the
+ // export's meshes, geo_003.glb of 22 Oct 2026): a Roswell body's capsule meets each, the grid did not know them
+ struct FSaroProp { double X0,X1,Z0,Z1; const TCHAR* Id; };
+ const FSaroProp SaroProps[]={
+  {7.03,8.01,-12.57,-12.52,TEXT("prop:arraySteps:railN")},  // geo 436: post at x 7.05 (-0.61..0.34) and rail (0.30..1.02) over the treads
+  {7.03,8.01,-11.48,-11.43,TEXT("prop:arraySteps:railS")},
+  {-5.58,-5.42,18.27,18.43,TEXT("prop:southFence:postW")},  // geo 449 (node #652's mesh): 1 m posts just south of the sign's rect
+  {-1.78,-1.62,18.27,18.43,TEXT("prop:southFence:postE")},
+  {26.10,27.90,6.35,6.55,TEXT("prop:staffLot:stopW")},      // dress/site/props: 0.13 m wheel stops before the wing's south wall
+  {30.10,31.90,6.35,6.55,TEXT("prop:staffLot:stopE")},
+  {30.04,32.13,10.58,13.18,TEXT("prop:staffLot:table")},    // dress/site/props: a table, top 0.5 m over the lot, its legs
+  {0.80,1.07,17.28,17.84,TEXT("prop:south:postBase")},      // dress/site/props: 0.4 m base by the fence
+ };
  inline double BoxDist(const FBox2D& B,const FVector2D& P)
  {
   const double Dx=FMath::Max3(0.,B.Min.X-P.X,P.X-B.Max.X),Dz=FMath::Max3(0.,B.Min.Y-P.Y,P.Y-B.Max.Y);
@@ -67,6 +81,7 @@ namespace S47AlienPathWorldLocal
   H=HashCombineFast(H,0x5eedu);
   const bool bLeaves=S47AlienPath::OpenLeavesOn();
   H=HashCombineFast(H,bLeaves?1u:0u);
+  H=HashCombineFast(H,uint32(S47AlienPath::StepEdgesMode()*2+(S47AlienPath::SaroPropsOn()?1:0))); // ROSWELL-HITS-20261125
   for(const FS47Rect& C:Web->Colliders())
   {
    if(!C.bEnabled||C.Id.Contains(TEXT("lock-"))||C.Id.Contains(TEXT("leaf"),ESearchCase::IgnoreCase)||C.Id.Contains(TEXT("door"),ESearchCase::IgnoreCase))continue;
@@ -167,6 +182,8 @@ namespace S47AlienPathWorldLocal
    if(bLeaves&&Web->IsOpenDoorLeaf(C))continue;
    In.Solid.Add({FBox2D(FVector2D(C.MinX,C.MinZ),FVector2D(C.MaxX,C.MaxZ)),C.Id});
   }
+  // ROSWELL-HITS-20261125 (s47.alien.PathSaroProps): and what stands there with no rect
+  if(bSaro&&S47AlienPath::SaroPropsOn())for(const FSaroProp& P:SaroProps)In.Solid.Add({FBox2D(FVector2D(P.X0,P.Z0),FVector2D(P.X1,P.Z1)),FString(P.Id)});
   // the east wing at SARO has no walk zones (its floor is the land, its walls colliders): its four rooms by their walls, named,
   // no hull. Wing lab, parts, calibration, garage: between the colliders eastwing:w, lab0, g0, e0 and n, s0, st0.
   if(bSaro)
@@ -187,6 +204,23 @@ namespace S47AlienPathWorldLocal
   // the land: the walk's own open land (AS47Walker::Walkable's second answer; its zones are the rects above)
   const TWeakObjectPtr<AS47Walker> Walker=W;
   In.Land=[Walker](double X,double Z){return Walker.IsValid()&&Walker->OpenLand&&Walker->OpenLand(X,Z);};
+  // ROSWELL-HITS-20261125 (s47.alien.PathStepEdges): the walk's own floor there, as AS47Walker::FloorAt asks it (a prop's floors, the open
+  // land's ground, the area's floor; no ray: NaN where none of them says), and a step over a Roswell body's (FS47RoswellWorld::MaxStep)
+  const int32 Edges=S47AlienPath::StepEdgesMode();
+  if(Edges==2||(Edges==1&&bSaro))
+  {
+   In.EdgeM=.24;
+   In.Ground=[Walker](double X,double Z)
+   {
+    const double None=std::numeric_limits<double>::quiet_NaN();
+    if(!Walker.IsValid())return None;
+    double Y=AS47Props::FloorAt(X,Z);
+    if(!FMath::IsNaN(Y))return Y;
+    if(Walker->LandFloor){Y=Walker->LandFloor(X,Z);if(!FMath::IsNaN(Y))return Y;}
+    if(Walker->Floor){Y=Walker->Floor(X,Z);if(!FMath::IsNaN(Y))return Y;}
+    return None;
+   };
+  }
   return bFound;
  }
 }

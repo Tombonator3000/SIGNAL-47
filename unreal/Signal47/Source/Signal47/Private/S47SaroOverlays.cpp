@@ -8,8 +8,120 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
 namespace
 {
+// ROSWELL-HITS-20261125: the photo lab's grime (web node 'clutter:lab:dirt', geo 311: a transparent overlay, no depth write, no shadow)
+// was laid by the web's room-dirt pass round the room's own bounds, so eight of its floor plates (y 0.004, the lab's floor) run past the
+// lab's north wall (z -5.8) and east wall (x 19.0) out over the yard (y -0.62): x 12.0..19.8, z -6.6..-5.8 and the gap by the east wing
+// (x 19.0..19.8), 0.6 m over the ground. Like every web mesh it blocked Visibility, so a Roswell body's capsule met a floating plate at
+// 19.7 -6.5 (path4: "hit N473 ... 'clutter:lab:dirt' #473 at 19.66 0.00 -6.46, the capsule began inside it"), and the lab's dirt stood
+// in the way of every other Visibility query in the yard there (alien sight lines, the walker's own floor ray, a look ray).
+TAutoConsoleVariable<int32> CVarHideLabDirt(TEXT("s47.saro.HideLabDirt"),1,
+ TEXT("ROSWELL-HITS-20261125: the photo lab's grime overlay (clutter:lab:dirt) answers no query (it is a transparent dirt film) and the floor ")
+ TEXT("plates of it that lie outside the lab, 0.6 m over the yard, are cut away (1); or no query and the whole overlay hidden (2); or as ")
+ TEXT("before: it blocks Visibility queries and its yard plates float by the north wall (0)."));
+// the lab's floor (the walk zone 'lab', x 12.8..19.0, z -5.8..0.8; its grime mesh begins at x 11.7): a floor plate whose middle lies
+// outside it is in the yard
+bool LabYardPlate(const FVector& A,const FVector& B,const FVector& C)
+{
+ if(FMath::Max3(A.Y,B.Y,C.Y)>.05||FMath::Min3(A.Y,B.Y,C.Y)<-.05)return false;
+ const FVector M=(A+B+C)/3.;
+ return M.Z<-5.8||M.X>19.0;
+}
+UStaticMesh* LabDirtCut(AS47Web* W,UStaticMesh* Original,int32& Removed)
+{
+ Removed=0;
+ if(!Original||!Original->bAllowCPUAccess||!Original->GetRenderData()||Original->GetRenderData()->LODResources.Num()!=1)return nullptr;
+ const auto& Src=Original->GetRenderData()->LODResources[0];const auto& B=Src.VertexBuffers;
+ if(!B.PositionVertexBuffer.GetVertexData()||!B.StaticMeshVertexBuffer.GetTangentData()||!B.StaticMeshVertexBuffer.GetTexCoordData()||Src.IndexBuffer.GetIndexDataSize()==0)return nullptr;
+ TArray<uint32> Old,Keep;Src.IndexBuffer.GetCopy(Old);Keep.Reserve(Old.Num());
+ TArray<FStaticMeshSection> Sections;
+ const auto At=[&B](uint32 I){return S47Three::ToThree(FVector(B.PositionVertexBuffer.VertexPosition(I)));};
+ for(const FStaticMeshSection& Section:Src.Sections)
+ {
+  FStaticMeshSection Copy=Section;Copy.FirstIndex=Keep.Num();Copy.NumTriangles=0;
+  for(uint32 I=Section.FirstIndex;I<Section.FirstIndex+Section.NumTriangles*3;I+=3)
+  {
+   if(I+2>=uint32(Old.Num()))return nullptr;
+   const uint32 A=Old[I],Bb=Old[I+1],Cc=Old[I+2];
+   if(FMath::Max3(A,Bb,Cc)>=B.PositionVertexBuffer.GetNumVertices())return nullptr;
+   if(LabYardPlate(At(A),At(Bb),At(Cc))){++Removed;continue;}
+   Keep.Append({A,Bb,Cc});++Copy.NumTriangles;
+  }
+  if(Copy.NumTriangles)Sections.Add(Copy);
+ }
+ if(Removed==0||Sections.Num()==0)return nullptr;
+ // the same runtime render-data clone as S47ExteriorFixtures' Patch: every vertex, normal, UV and colour kept, only the yard's triangles gone
+ auto* Cut=NewObject<UStaticMesh>(W,TEXT("SaroLabDirtIndoors"),RF_Transient);
+ Cut->bAllowCPUAccess=true;Cut->NeverStream=true;Cut->bSupportRayTracing=Original->bSupportRayTracing;
+ Cut->GetStaticMaterials()=Original->GetStaticMaterials();
+ auto Data=MakeUnique<FStaticMeshRenderData>();Data->AllocateLODResources(1);
+ Data->Bounds=Original->GetRenderData()->Bounds;Data->ScreenSize[0].Default=1;
+ Data->NumInlinedLODs=1;Data->CurrentFirstLODIdx=0;Data->bReadyForStreaming=false;
+ auto& Dst=Data->LODResources[0];Dst.Sections.Append(Sections);
+ Dst.VertexBuffers.PositionVertexBuffer.Init(B.PositionVertexBuffer,true);
+ auto& Tangents=Dst.VertexBuffers.StaticMeshVertexBuffer;
+ Tangents.SetUseHighPrecisionTangentBasis(B.StaticMeshVertexBuffer.GetUseHighPrecisionTangentBasis());
+ Tangents.SetUseFullPrecisionUVs(B.StaticMeshVertexBuffer.GetUseFullPrecisionUVs());
+ Tangents.Init(B.StaticMeshVertexBuffer.GetNumVertices(),B.StaticMeshVertexBuffer.GetNumTexCoords(),true);
+ for(uint32 I=0;I<B.StaticMeshVertexBuffer.GetNumVertices();++I)
+ {
+  Tangents.SetVertexTangents(I,FVector3f(B.StaticMeshVertexBuffer.VertexTangentX(I)),B.StaticMeshVertexBuffer.VertexTangentY(I),FVector3f(B.StaticMeshVertexBuffer.VertexTangentZ(I)));
+  for(uint32 U=0;U<B.StaticMeshVertexBuffer.GetNumTexCoords();++U)Tangents.SetVertexUV(I,U,B.StaticMeshVertexBuffer.GetVertexUV(I,U));
+ }
+ const uint32 Colors=B.ColorVertexBuffer.GetNumVertices();
+ if(Colors)
+ {
+  if(!B.ColorVertexBuffer.GetVertexData())return nullptr;
+  Dst.VertexBuffers.ColorVertexBuffer.Init(Colors,true);
+  for(uint32 I=0;I<Colors;++I)Dst.VertexBuffers.ColorVertexBuffer.VertexColor(I)=B.ColorVertexBuffer.VertexColor(I);
+ }
+ Dst.bHasColorVertexData=Colors>0;Dst.bBuffersInlined=true;Dst.bIsOptionalLOD=false;
+ Dst.SourceMeshBounds=Data->Bounds;Dst.MaxDeviation=0;Dst.IndexBuffer.SetIndices(Keep,EIndexBufferStride::Force32Bit);
+ bool InitRT=Cut->bSupportRayTracing;
+#if !WITH_EDITOR
+ InitRT=InitRT&&IsRayTracingAllowed();
+#endif
+ if(InitRT)Data->InitializeRayTracingRepresentationFromRenderingLODs();
+ Cut->SetRenderData(MoveTemp(Data));Cut->SetExtendedBounds(Original->GetBounds());Cut->InitResources();
+ return Cut;
+}
+// s47.saro.HideLabDirt, asked each update (cheap: the node is found once; a change of the cvar is applied, and a query another system
+// turned back on is turned off again)
+void LabDirt(AS47Web* W)
+{
+ struct FLab { int32 Node=-2; TWeakObjectPtr<UStaticMesh> Original,Cut; int32 Mode=0; bool bCutTried=false; };
+ static TMap<TWeakObjectPtr<AS47Web>,FLab> Labs;
+ for(auto It=Labs.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
+ FLab& L=Labs.FindOrAdd(TWeakObjectPtr<AS47Web>(W));
+ if(L.Node==-2)
+ {
+  L.Node=-1;
+  for(int32 I=0;I<W->PartCount();++I)if(const auto* N=W->Node(I))if(N->Geo==311&&N->Name==TEXT("clutter:lab:dirt")){L.Node=I;break;}
+ }
+ const auto* N=W->Node(L.Node);
+ auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+ if(!C)return;
+ const int32 Mode=FMath::Clamp(CVarHideLabDirt.GetValueOnGameThread(),0,2);
+ if(Mode>0&&C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ if(Mode==L.Mode)return;
+ if(!L.Original.IsValid())L.Original=C->GetStaticMesh();
+ if(Mode==0)C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); // (as AS47Web made it: QueryOnly, Visibility blocked)
+ if(Mode==1&&!L.bCutTried)
+ {
+  L.bCutTried=true;int32 Removed=0;
+  // (its node sits at the web's origin, so its vertices are the world's three.js metres, as S47ExteriorFixtures' Patch asks)
+  if(W->NodeWorldThree(L.Node).Equals(FTransform::Identity,.0001))L.Cut=LabDirtCut(W,L.Original.Get(),Removed);
+  UE_LOG(LogTemp,Display,TEXT("S47: the photo lab's grime answers no query; %s"),L.Cut.IsValid()?*FString::Printf(TEXT("%d triangles of its floor plates out over the yard cut away"),Removed)
+   :TEXT("its yard plates could not be cut (no CPU copy of the mesh, or not at the origin): they stay"));
+ }
+ UStaticMesh* Want=Mode==1&&L.Cut.IsValid()?L.Cut.Get():L.Original.Get();
+ if(Want&&C->GetStaticMesh()!=Want)C->SetStaticMesh(Want);
+ if(Mode==2||L.Mode==2)C->SetHiddenInGame(Mode==2);
+ L.Mode=Mode;
+}
+
 struct FOverlayVertex { float X,Y,Z,NX,NY,NZ,U,V,R,G,B,A; };
 #include "S47SaroOverlayGeometry.inl"
 UStaticMesh* Finish(AS47Web* W,const FName Name,TUniquePtr<FStaticMeshRenderData> Data,UMaterialInterface* Material,const FBox& Bounds)
@@ -85,6 +197,7 @@ UStaticMesh* PipeMesh(AS47Web* W,UStaticMesh* Source,UMaterialInterface* Materia
 void S47SaroOverlays::Update(AS47Web* W)
 {
  if(!W||!W->IsLoaded()||FParse::Param(FCommandLine::Get(),TEXT("S47SaroOverlayOriginal")))return;
+ LabDirt(W); // ROSWELL-HITS-20261125 (s47.saro.HideLabDirt)
  struct FProgress { uint8 Done=0; double NextAttempt=0; };
  static TMap<TWeakObjectPtr<AS47Web>,FProgress> Progress;
  for(auto It=Progress.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();

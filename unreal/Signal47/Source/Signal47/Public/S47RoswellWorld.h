@@ -42,6 +42,10 @@ public:
  // the brain commits its position. A bool-only collision callback cannot plant Y.
  TOptional<FVector> GroundedStep(const FVector& From, const FVector& Desired) const;
  bool IsStandable(const FVector& Foot) const;
+ // ROSWELL-HITS2-20261125: why IsStandable refuses Foot (nullptr: it may stand there; the same tests in the same order, uncached); for a
+ // capsule that meets something, StandHit() says what (as the shared way's "leg refused" line does)
+ const TCHAR* StandWhy(const FVector& Foot) const;
+ FString StandHit() const { return DescribeBlock(); }
  bool MoveAllowed(const FVector& From, const FVector& To) const;
  // Empty means no complete physical route; no partial/direct fallback is supplied.
  TArray<FVector> Path(const FVector& From, const FVector& To) const;
