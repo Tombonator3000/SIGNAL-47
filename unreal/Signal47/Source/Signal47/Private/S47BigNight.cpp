@@ -39,6 +39,9 @@
 #include "S47WeekCase.h"
 #include "S47SkyVisitors.h"
 #include "S47Three.h"
+#include "S47FxLift.h"
+#include "S47FxPass.h"
+#include "NiagaraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -422,6 +425,11 @@ struct FS47Happenings::FBigNow
  TWeakObjectPtr<AS47Web> Web;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Planes;TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Mids;
  TWeakObjectPtr<UPointLightComponent> FootLight,UpLight;
+ // FX-LIFT-SKY-20261125 (s47.fx.BigNightLift): NS_S47_Glow on its head, points, foot and flash, a hazed lamp at its foot when near,
+ // and NS_S47_Smoke for the dust at its foot (made once, per web)
+ TSharedPtr<FS47FxGlowPool> Lift;
+ TWeakObjectPtr<UNiagaraComponent> LiftDust;
+ bool bLiftDustTried=false;
  bool bShown=false;
  TArray<uint8> Roles; // LOOP-WEEK1-20261120: each plane's part as last drawn (S47BigLook::ERole), 0 when hidden; for the camera
  // T16-14 (s47.look.OutsideShafts): its light at SARO's windows, seen from inside: the massive light far out that way (DrawBig).
@@ -899,6 +907,12 @@ void FS47Happenings::HideBigLook()
  // T16-14: its light at SARO's windows goes with it (and what that held of the renderer comes back)
  if(BigNow->Shafts&&BigNow->Shafts->Shown()&&!IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting()){BigNow->Shafts->Hide();BigNow->Shafts->SetAir(0,FVector::ZeroVector,FLinearColor::White,true);}
  BigNow->bShaftWay=false;BigNow->bShaftIn=false;BigNow->ShaftInAt=-1;
+ // FX-LIFT-SKY-20261125: its glows and dust go with it
+ if(!IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting())
+ {
+  if(BigNow->Lift)BigNow->Lift->Hide();
+  if(UNiagaraComponent* D=BigNow->LiftDust.Get())if(D->IsActive())D->DeactivateImmediate();
+ }
  if(!BigNow->bShown)return;
  BigNow->bShown=false;
  if(IsEngineExitRequested()||GExitPurge||IsGarbageCollecting())return;
@@ -913,7 +927,7 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  FBigNow& B=BigState();
  AS47Web* W=M&&M->Web?M->Web.Get():nullptr;
  if(!bHere||!IsValid(W)||!W->IsLoaded()||IsEngineExitRequested()||IsGarbageCollecting()||Age<Flick||Age>=ClimaxEnd+8){HideBigLook();return;}
- if(B.Web.Get()!=W){B.Planes.Reset();B.Mids.Reset();B.Roles.Reset();B.FootLight.Reset();B.UpLight.Reset();B.Web=W;B.bShown=false;}
+ if(B.Web.Get()!=W){B.Planes.Reset();B.Mids.Reset();B.Roles.Reset();B.FootLight.Reset();B.UpLight.Reset();B.Web=W;B.bShown=false;B.Lift.Reset();B.LiftDust.Reset();B.bLiftDustTried=false;}
  const double T=(Age-Climax)/(ClimaxEnd-Climax);
  const double Pre=Smooth(Flick,HoldAt,Age)*(1-Smooth(Climax,ClimaxEnd,Age));
  const FVector EyeAt=Eye();
@@ -978,6 +992,49 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  const float FootLm=Var==1?120000000.f:Var==0?80000000.f:30000000.f;
  if(UPointLightComponent* Lc=B.FootLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+FVector(0,30,0)));Lc->SetLightColor(Col);Lc->SetIntensity(float(FootLm*FMath::Clamp(L.FootK,0.,1.5)*Flick2*LK));Lc->SetVisibility(L.FootK>.001);}
  if(UPointLightComponent* Lc=B.UpLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+L.UpAt));Lc->SetLightColor(Col);Lc->SetIntensity(float(20000000.f*FMath::Clamp(L.UpK,0.,1.)*Flick2*LK));Lc->SetVisibility(L.UpK>.001);}
+ // FX-LIFT-SKY-20261125 (s47.fx.BigNightLift; 0 exactly as before): the drone lights' look on its bright parts. Its soft planes stay (they
+ // are the shaft and the glow over the horizon); a glow on each head, point, foot and flash (at most twelve), sized from the part; within
+ // 300 m of its foot a lamp with volumetric scattering (the fog asked to reach it), within 900 m its dust (NS_S47_Smoke).
+ if(S47FxLift::BigNightLiftOn()&&K>0)
+ {
+  if(!B.Lift)B.Lift=MakeShared<FS47FxGlowPool>();
+  const bool bLowFx=W->GetGraphicsSettings().Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
+  const double FootDist=FVector::Dist(S47Three::ToUE(Ground),EyeUE)/100.;
+  if(B.Lift->Build(W,S47FxLift::MaxGlows,1,TEXT("S47BigGlowFx")))
+  {
+   B.Lift->Begin();
+   int32 Slot=0;bool bLamp=false;
+   for(const S47BigLook::FSprite& S:Spr)
+   {
+    if(Slot>=B.Lift->Num())break;
+    if(S.Bright<=1e-3||(S.Role!=S47BigLook::Head&&S.Role!=S47BigLook::Point&&S.Role!=S47BigLook::Foot&&S.Role!=S47BigLook::Flash))continue;
+    const FVector AtUE=S47Three::ToUE(Ground+S.At);
+    const double Dist=FVector::Dist(AtUE,EyeUE)/100.;
+    S47FxLift::FGlow G;
+    G.SizeCm=FMath::Min(S.W,S.H)*100.*.45;
+    G.Brightness=FMath::Clamp(S.Bright*K*.6,0.,1.6);
+    G.Rays=S.Role==S47BigLook::Head||S.Role==S47BigLook::Point?3.:0.;
+    G.Motes=Dist<S47FxLift::MotesM?8.:0.;
+    // the foot's lamp: one, by the ground it lights (its candela many times a sky light's: this is the massive light)
+    const double LampK=!bLamp&&S.Role==S47BigLook::Foot?20.*S47FxLift::NearK(FootDist)*FMath::Clamp(L.FootK,0.,1.):0.;
+    bLamp|=LampK>0;
+    B.Lift->Put(Slot++,AtUE,S.Colour,G,S.Id*1.7+(bCalm?0.:M->T*.35),Dist,LampK,bLowFx,bCalm);
+   }
+   B.Lift->End();
+  }
+  if(!B.bLiftDustTried){B.bLiftDustTried=true;B.LiftDust=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::Smoke,TEXT("S47BigFootDust"));}
+  if(UNiagaraComponent* D=B.LiftDust.Get())
+  {
+   const S47FxPass::FSmoke Sm=S47FxLift::BigDust(1.-FMath::Clamp((FootDist-500.)/400.,0.,1.),L.FootK,S47FxPass::Tier(M),Col);
+   if(Sm.Rate>.01f){D->SetWorldLocation(S47Three::ToUE(Ground+FVector(0,2,0)));S47FxPass::Apply(D,S47FxPass::SmokeFrame(Sm));if(!D->IsActive())D->Activate(true);}
+   else if(D->IsActive())D->DeactivateImmediate();
+  }
+ }
+ else
+ {
+  if(B.Lift)B.Lift->Hide();
+  if(UNiagaraComponent* D=B.LiftDust.Get())if(D->IsActive())D->DeactivateImmediate();
+ }
  // T16-14 (s47.look.OutsideShafts): seen from inside SARO, the light of it comes in at the windows that face it, near level across the
  // rooms and through their haze, while SARO's own lamps are out under it: the massive light outside (FS47OutsideLight, the 7 November
  // rig) far out that way, with nothing drawn out there, its strength the ground light's own (the horizon's faint glow while it waits

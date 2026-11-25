@@ -1,5 +1,6 @@
 #include "S47UfoPresentation.h"
 
+#include "S47FxLift.h"
 #include "S47SkyVisitors.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -46,6 +47,8 @@ struct FS47UfoPresentation::FVisual
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Meshes;
 	TWeakObjectPtr<USpotLightComponent> Beam;
 	TWeakObjectPtr<UPointLightComponent> RimLight, NearLight;
+	// FX-LIFT-SKY-20261125 (s47.fx.UfoLift, S47FxLift.h): Niagara, the volumetric cone and the Lumen bounce, on what this decided
+	TUniquePtr<FS47FxUfoLift> Lift;
 	FFrame Frame;
 	FVector NativeCentre = FVector::ZeroVector;
 	double NativeWidth = 100, NativeHalfHeight = 3;
@@ -64,6 +67,7 @@ struct FS47UfoPresentation::FVisual
 	{
 		bShown = false; ShownDust = ShownHaze = 0; AppliedBeam = AppliedScatter = 0;
 		if (!CanTouch()) return;
+		if (Lift) Lift->Hide();
 		for (auto& C : Meshes) if (C.IsValid()) C->SetVisibility(false, false);
 		for (ULightComponent* L : { static_cast<ULightComponent*>(Beam.Get()), static_cast<ULightComponent*>(RimLight.Get()), static_cast<ULightComponent*>(NearLight.Get()) })
 			if (IsValid(L)) { L->SetIntensity(0); L->SetVisibility(false); }
@@ -82,6 +86,7 @@ struct FS47UfoPresentation::FVisual
 		Hull.Reset(); Core.Reset(); CoreHalo.Reset(); CoreMid.Reset(); CoreHaloMid.Reset();
 		for (int32 I = 0; I < 3; ++I) { Lamps[I].Reset(); Halos[I].Reset(); LampMids[I].Reset(); HaloMids[I].Reset(); }
 		Beam.Reset(); RimLight.Reset(); NearLight.Reset(); bReady = false;
+		Lift.Reset(); // (its components go with it; on teardown with the web)
 	}
 	UMaterialInstanceDynamic* Material(UMaterialInterface* Base, const FLinearColor& Color, bool bGlow)
 	{
@@ -267,6 +272,27 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	V.NearLight->SetWorldLocation(CoreAt); V.NearLight->SetLightColor(NearWhite);
 	V.NearLight->SetAttenuationRadius(float(F.Width * 280));
 	V.NearLight->SetIntensity(float(CoreK * 110)); V.NearLight->SetVisibility(CoreK > .001);
+	// FX-LIFT-SKY-20261125 (s47.fx.UfoLift; 0 exactly as before): Lumen bounces the shadowed ground light and the rim's (they were direct
+	// only), and the lift draws the craft in Niagara, its cone in the volumetric fog, its dust and its kick on arrival and leaving.
+	const bool bLift = S47FxLift::UfoLiftOn();
+	if (!FMath::IsNearlyEqual(V.Beam->IndirectLightingIntensity, bLift ? 1.f : 0.f)) V.Beam->SetIndirectLightingIntensity(bLift ? 1.f : 0.f);
+	if (!FMath::IsNearlyEqual(V.RimLight->IndirectLightingIntensity, bLift ? .6f : 0.f)) V.RimLight->SetIndirectLightingIntensity(bLift ? .6f : 0.f);
+	if (!FMath::IsNearlyEqual(V.NearLight->IndirectLightingIntensity, bLift ? .6f : 0.f)) V.NearLight->SetIndirectLightingIntensity(bLift ? .6f : 0.f);
+	if (bLift)
+	{
+		if (!V.Lift) V.Lift = MakeUnique<FS47FxUfoLift>();
+		if (V.Lift->Build(V.Web.Get()))
+		{
+			FS47FxUfoLift::FFrame L;
+			L.BellyUE = CoreAt; L.GroundUE = TargetUE; L.EyeUE = EyeUE;
+			L.WidthM = F.Width; L.RadiusM = Radius; L.OuterDeg = Outer; L.Opacity = F.Opacity; L.Beam = F.Beam; L.NearWhite = F.NearWhite; L.Seconds = F.Seconds;
+			L.Light = BeamColor; L.Lamp = FMath::Lerp(FMath::Lerp(Red, WarmWhite, .3f), NearWhite, float(F.NearWhite));
+			L.bLowFx = V.bLow; L.bCalm = F.bCalm; L.bFog = V.Web->GetGraphicsSettings().Fog > 0;
+			L.Tier = S47FxPass::TierOf(FString(), V.Web->GetGraphicsSettings().Effects, V.Web->GetGraphicsSettings().Detail);
+			V.Lift->Frame(L);
+		}
+	}
+	else if (V.Lift) V.Lift->Hide();
 
 	V.ShownDust = F.Beam > .05 ? (V.bLow ? 3 : DustCount) : 0;
 	const FLinearColor DustColor = FMath::Lerp(FLinearColor(1.f, .24f, .11f), NearWhite, float(F.NearWhite));
@@ -334,6 +360,8 @@ S47J::FObj FS47UfoPresentation::Readback() const
 	S47J::Set(O, TEXT("calm"), V.Frame.bCalm); S47J::Set(O, TEXT("beamCandela"), V.AppliedBeam);
 	S47J::Set(O, TEXT("volumetricScattering"), V.AppliedScatter); S47J::Set(O, TEXT("dustCount"), V.ShownDust);
 	S47J::Set(O, TEXT("hazeCount"), V.ShownHaze);
+	S47J::Set(O, TEXT("fxLift"), V.Lift.IsValid() && V.Lift->Shown()); S47J::Set(O, TEXT("fxLiftActive"), V.Lift ? V.Lift->ActiveFx() : 0);
+	S47J::Set(O, TEXT("fxLiftConeScatter"), V.Lift ? V.Lift->ConeScatter() : 0.);
 	S47J::Set(O, TEXT("componentCount"), V.Meshes.Num() + int32(V.Beam.IsValid()) + int32(V.RimLight.IsValid()) + int32(V.NearLight.IsValid()));
 	return O;
 }

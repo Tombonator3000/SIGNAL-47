@@ -24,6 +24,7 @@
 #include "S47World.h"
 #include "S47FieldRadio.h"
 #include "S47Keys.h"
+#include "S47FxLift.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
@@ -741,6 +742,12 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    },[this,Haps]{FS47Happenings* Hn=Haps();Tell(false,FString::Printf(TEXT("it did not start at its hour (happened on night %d)"),Hn?Hn->BigHappened():0));});
   });
  });
+ // FX-LIFT-SKY-20261125: before and after (start one of these, flip while it stands)
+ E.AddFreeform(B,TEXT("FX lift: the big night on / off (s47.fx.BigNightLift)"),TEXT("anywhere; flips the Niagara glows on its head, points, foot and flash, its hazed lamp and its dust (1 the lift, 0 as before)"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.fx.BigNightLift"));
+  Tell(Now>=0,Now>0?FString(TEXT("Big night lift ON.")):FString(TEXT("Big night lift OFF: as before.")));
+ });
  for(const TCHAR* Shape:{TEXT("column"),TEXT("fall"),TEXT("rise")})
  {
   const FString V=Shape;
@@ -846,6 +853,9 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
  {
   FS47Happenings* H=Haps();FString Why;
   if(!H||!H->DevBigSlept(FString(),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+  // BIGNIGHT-HAIL-20261125: the walkie on the player before the jump to the morning. Given only after Go (DevBigMorning), the first
+  // frame at 09:00 already found no set and read Dale's slip by the phone (the game's right answer without a walkie), so no hail came.
+  if(M->FieldRadio.IsValid()&&!M->FieldRadio->Owned())M->FieldRadio->TestOwn();
   FStage Stage;Stage.From=9;Stage.To=12;Stage.Area=TEXT("saro");Stage.Where=[]{return S47HapDev::ControlRoom();};Stage.Yaw=UE_DOUBLE_PI;
   Go(Stage,[this,Haps,Shot,Report]
   {

@@ -1,4 +1,5 @@
 #include "S47StreetLamps.h"
+#include "S47LampLift.h"
 #include "S47Night.h"
 #include "S47SaroPower.h"
 #include "S47Three.h"
@@ -760,10 +761,10 @@ void Shine(FGlow& G, const FLinearColor& Emissive)
   const float Far = float(FMath::SmoothStep(HaloNear, HaloFar, Dist));
   if (UMaterialInstanceDynamic* H = G.HaloMid.Get())
   {
-   const FLinearColor Want = FLinearColor(Emissive.R, Emissive.G, Emissive.B, 1.f) * (FMath::Lerp(HaloShare, HaloFarShare, Far) * Scale);
+   const FLinearColor Want = FLinearColor(Emissive.R, Emissive.G, Emissive.B, 1.f) * (FMath::Lerp(S47LampLift::HaloShare(HaloShare), HaloFarShare, Far) * Scale); // (LAMP-LIFT: brighter near with s47.look.LampLift)
    if (!H->K2_GetVectorParameterValue(TEXT("Color")).Equals(Want, Dark)) H->SetVectorParameterValue(TEXT("Color"), FLinearColor(Want.R, Want.G, Want.B, 1.f));
   }
-  const float Size = FMath::Max3(.05f, CVarHaloSize.GetValueOnAnyThread(), float(Dist * HaloMinAngle));
+  const float Size = FMath::Max3(.05f, S47LampLift::HaloSize(CVarHaloSize.GetValueOnAnyThread()), float(Dist * HaloMinAngle));
   if (B->Elements.Num() && FMath::Abs(Size - G.HaloSize) > FMath::Max(.001f, Size * .02f))
   {
    B->Elements[0].BaseSizeX = B->Elements[0].BaseSizeY = Size * 50.f; G.HaloSize = Size;

@@ -31,6 +31,8 @@ namespace S47AlienAgendaLocal
  // AGENDA-LEAVE-20261125 (S47AlienAgenda.h: the leaving and the coming back as a show over the array)
  TAutoConsoleVariable<int32> CvLeaveShow(TEXT("s47.alien.AgendaLeaveShow"),1,TEXT("AGENDA-LEAVE-20261125 (ALIEN_AGENDA.md, night 30 and night 36): 1 on the leaving night (30, and a later cycle's last) from 01:30 the lights gather over the array, hang, go off in a fast line to the west-north-west and wink out far off, a faint burst on the receiver; on the night they come back (36, 64, ...) from 00:30 a slow V winks in far out on that same bearing, comes in over the array, hangs, spreads and fades. Out of doors at SARO or on the road, once per save each, no word. 0 neither is shown. 0 exactly as before: the plain passes of AGENDA2-20261124 (a fast line from 03:30, a slow V from 00:30, once a session). Only with s47.alien.Agenda 1 (the coming back also with s47.alien.AfterThirty 1)."));
  int32 AnsweredNights[S47AlienAgenda::AnsweredKeep]={};int32 AnsweredNext=0;
+ // WEEK4-CURVE-20261125 (S47AlienAgenda.h: the crew's far signs in Retrieve)
+ TAutoConsoleVariable<int32> CvFarSigns(TEXT("s47.alien.AgendaFarSigns"),1,TEXT("WEEK4-CURVE-20261125 (ALIEN_AGENDA.md: week four the heaviest, the observer nearer each night): 1 in Retrieve (nights 22-29, not the leaving night) the crew's two far signs of week three go on from SARO's yard, once a night each at their own hours: the pale point on the rise toward the cairn (the Nordic observer, nearer each night, never under 70 m) and the vane's screech with the tall shape on the sky line by the tank (the Tall One). Never dangerous, nothing met, no gate. 0 as before (the cairn's nights 8-21, the tank's to 21). Only with s47.alien.Agenda 1."));
 
  // The rhythm's ids by what they pull on (director.json's events; S47RhythmDefaults.inl). Every danger shape is not here: it stays as it
  // is. AGENDA2-20261124: the road's crossing is the crab's (Crab: the crew's; in Gone the shade's), the figures on the rise and in the
@@ -460,6 +462,18 @@ bool S47AlienAgenda::ReturningNightWith(bool bOn,bool bAfterThirty,int32 Night)
  return PhaseWith(Night,true)==ES47AgendaPhase::Survey&&NightInPhase(Night,true)==1&&(Night-ReturnNight)%CycleNights==0;
 }
 bool S47AlienAgenda::LeaveShowOn(){return On()&&S47AlienAgendaLocal::CvLeaveShow.GetValueOnGameThread()!=0;}
+// WEEK4-CURVE-20261125
+bool S47AlienAgenda::FarSignsOn(){return On()&&S47AlienAgendaLocal::CvFarSigns.GetValueOnGameThread()!=0;}
+bool S47AlienAgenda::FarSignsWith(bool bOn,bool bAfterThirty,int32 Night)
+{
+ return bOn&&Night>0&&PhaseWith(Night,bAfterThirty)==ES47AgendaPhase::Retrieve&&!LeavingNightWith(true,bAfterThirty,Night);
+}
+bool S47AlienAgenda::FarSignsTonight(int32 Night){return FarSignsWith(FarSignsOn(),AfterThirty(),Night);}
+double S47AlienAgenda::FarObserverM(double BaseM,int32 Night)
+{
+ if(!FarSignsTonight(Night))return BaseM;
+ return FMath::Max(FMath::Min(BaseM,ObserverNearestM),BaseM*double(ObserverDistanceK(Night)));
+}
 S47AlienAgenda::EShow S47AlienAgenda::ShowDueWith(bool bShow,bool bOn,bool bAfterThirty,int32 Night,double H,int32 LeftNight,int32 BackNight)
 {
  if(!bOn||Night<=0||!FMath::IsFinite(H))return EShow::None;
@@ -818,6 +832,26 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
   {const FTestHold H(1,0);const FCardsHold C(0,0);B&=CryptidShare(.45f,40)==.45f;}
   {const FTestHold H(0,1);const FCardsHold C(1,1);B&=CryptidShare(.45f,33)==.45f&&EventWeight(TEXT("horizon_figure"),33)==1.f;}
   Check(B&&bMonth&&bShade&&bAlone&&GapMin>=Floor&&BackMin>=Floor,FString::Printf(TEXT("cryptids, their own group: nights 1-30 their own nights whatever the crew's week (the shade never the crew's); nights 31-35 the shade's weight at least %.2f and the scenarios' shares raised; from 36 with the crew back at least %.2f (week four's mean %.2f); with AfterThirty 0 raised for good; 0 as before"),GapMin,BackMin,Floor));
+ }
+ // 12 WEEK4-CURVE-20261125: the crew's far signs in Retrieve, never on the leaving night, never before 22 nor once the crew has gone;
+ // the observer's sign nearer each night, never under ObserverNearestM; the switch off (or the agenda off): nothing moved
+ {
+  bool B=true;
+  for(int32 N=1;N<=70;++N)
+  {
+   const bool bWant=(N>=22&&N<=29)||(N>=57&&N<=62);
+   B&=FarSignsWith(true,true,N)==bWant&&!FarSignsWith(false,true,N)&&FarSignsWith(true,false,N)==(N>=22&&N<=29);
+  }
+  double Near=1e9,Far=0;bool bOff=true,bSteps=true;
+  {const FTestHold H(1,1);
+   if(FarSignsOn())
+   {
+    double Was=1e9;
+    for(int32 N=22;N<=29;++N){const double D=FarObserverM(90.,N);Near=FMath::Min(Near,D);Far=FMath::Max(Far,D);bSteps&=D<=Was;Was=D;}
+    bOff&=FarObserverM(90.,21)==90.&&FarObserverM(90.,30)==90.&&FarObserverM(90.,33)==90.;
+   }}
+  {const FTestHold H(0,1);for(int32 N=1;N<=40;++N)bOff&=!FarSignsTonight(N)&&FarObserverM(90.,N)==90.;}
+  Check(B&&bOff&&bSteps&&(Near==1e9||(Near>=ObserverNearestM-1e-6&&Far<90.)),FString::Printf(TEXT("far signs in retrieve (s47.alien.AgendaFarSigns): nights 22-29 (and 57-62), never 30, never 31-35; the observer's point %.0f to %.0f m (from 90, never under %.0f); off with the agenda"),Far,Near==1e9?0.:Near,ObserverNearestM));
  }
  FMemory::Memcpy(AnsweredNights,WasAnswered,sizeof(WasAnswered));AnsweredNext=WasAnsweredNext;
  return OK;

@@ -1,4 +1,5 @@
 #include "S47Truck.h"
+#include "S47LampLift.h"
 #include "S47EveningVisual.h"
 #include "S47Atmos.h"
 #include "S47CloseEncounter.h"
@@ -264,6 +265,7 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 			L->ContactShadowCastingIntensity = 0.7f;
 			L->SetVolumetricScatteringIntensity(0.8f);
 			L->ComponentTags.Add(S47Atmos::BeamTag); // ATMOS2: a beam in the night haze
+			L->ComponentTags.Add(S47LampLift::HeadTag); // FX-LIFT-R2: its beam gets a pocket of air (S47LampLift; its scattering stays its own)
 			L->SetVisibility(false);
 			L->RegisterComponent();
 			Headlights[I] = L;

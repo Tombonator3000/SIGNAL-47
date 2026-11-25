@@ -6,6 +6,9 @@
 #include "S47DevEvents.h"
 #include "S47FarmWorld.h"
 #include "S47Look86.h"
+#include "S47LampLift.h"
+#include "S47Props.h"
+#include "S47Truck.h"
 #include "S47Main.h"
 #include "S47TownRemodel.h"
 #include "S47SaroClip.h"
@@ -525,6 +528,78 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  { View(TEXT("diner"), 11, FVector2D(-481.4, 518.85), FVector(-634.4, 1.0, 512.75), TEXT("STATION 01 from the track: the hut, the yard light, the land round it")); });
  E.AddFreeform(StationGroup, TEXT("Station 01 at night, from the gate"), TEXT("23:00 on the pad by the gate, looking at the hut"), [View]
  { View(TEXT("station01"), 23, FVector2D(-601.4, 536.75), FVector(-630.4, .2, 522.75), TEXT("The hut from the gate at night: its lamps, the dark round it")); });
+ // ---- LAMP-LIFT-20261125 (Tom 25 Nov: the lamps look glued on; «a weak cone of fog in the light»): each view at night with
+ // s47.look.LampLift 0 (before) and then 1 (after, the default), so -S47DevSweep=<dir> -S47DevSweepGroup="Lamps (lift)" gives the pairs and
+ // ends with the lift on. Each line logs the lamps lifted there (LogS47LampLift) and says how many, and how many halos are drawn.
+ {
+  static const TCHAR* const LampGroup = TEXT("Lamps (lift)");
+  enum class ELampView : uint8 { Walk, Sheriff, Truck };
+  struct FLampView { const TCHAR* Label; const TCHAR* Note; const TCHAR* Area; double Hour, X, Z, LX, LY, LZ; ELampView Kind; };
+  static const FLampView LampViews[] = {
+   { TEXT("SARO yard lamp"), TEXT("23:00 at the yard's end on the walk, looking along the path under the four sodium heads (Tom's picture)"), TEXT("saro"), 23, 9.5, 16, 9.5, .8, -6, ELampView::Walk },
+   { TEXT("SARO wall lamp"), TEXT("23:00 west of the entrance, looking at the west wall packs over the door"), TEXT("saro"), 23, -14, 8.2, -6.7, -.37, 5.7, ELampView::Walk },
+   { TEXT("Caliche street lamps"), TEXT("22:30 on Main Street, looking north up the street under the cobra heads"), TEXT("diner"), 22.5, 8000, 2052, 8000.5, 6, 2120, ELampView::Walk },
+   { TEXT("Gas station canopy"), TEXT("22:30 on the road, looking at the canopy (only its air changes: s47.look.LampLiftGas)"), TEXT("diner"), 22.5, 8000, 2052, 7989.75, 3, 2054.99, ELampView::Walk },
+   { TEXT("Sheriff's car lights"), TEXT("23:00 eight metres from the town patrol car, its bar lit for the picture (the bar stays lit until another Lamps line)"), TEXT("diner"), 23, 0, 0, 0, 0, 0, ELampView::Sheriff },
+   { TEXT("Truck headlights"), TEXT("23:15 in SARO 07's cab on its pad, headlights on, looking out along the beams toward the road"), TEXT("saro"), 23.25, 0, 0, 0, 0, 0, ELampView::Truck },
+  };
+  for (const FLampView& V : LampViews)
+   for (const int32 On : { 0, 1 })
+    E.AddFreeform(LampGroup, FString::Printf(TEXT("%s: %s"), V.Label, On ? TEXT("after") : TEXT("before")),
+     FString::Printf(TEXT("%s; s47.look.LampLift %d%s"), V.Note, On, On ? TEXT(" (the default)") : TEXT(" (as before)")), [this, &V, On]
+    {
+     if (IConsoleVariable* Sw = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.LampLift"))) Sw->Set(On, ECVF_SetByConsole);
+     FVector CarUE = FVector::ZeroVector;
+     const bool bCar = AS47Props::ForceBeacons(V.Kind == ELampView::Sheriff, CarUE);
+     if (V.Kind == ELampView::Sheriff && !bCar) { Tell(false, TEXT("no patrol car with a light bar is placed in this world")); return; }
+     const FString Label = FString::Printf(TEXT("%s %s"), V.Label, On ? TEXT("after") : TEXT("before"));
+     const auto Report = [this, Label, On]
+     {
+      After(1.5, [this, Label, On]
+      {
+       S47LampLift::LogLifted(Label);
+       Tell(true, FString::Printf(TEXT("%s (s47.look.LampLift %d): %d lamps lifted, %d halos drawn (the list in the log)"), *Label, On, S47LampLift::Lifted(), S47LampLift::HalosShown()), 8);
+      });
+     };
+     FStage S; S.From = V.Hour; S.To = V.Hour + 1.5; S.Area = V.Area;
+     if (V.Kind == ELampView::Sheriff)
+     {
+      S.Where = [] { FVector Ue; if (!AS47Props::ForceBeacons(true, Ue)) return FVector2D(8000, 2052); const FVector T = S47Three::ToThree(Ue); return FVector2D(T.X + 5.6, T.Z + 5.6); };
+      Go(S, [this, Report]
+      {
+       FVector Ue; if (M->Player && AS47Props::ForceBeacons(true, Ue)) { const FVector T = S47Three::ToThree(Ue); AimAt(FVector(T.X, T.Y + 1.0, T.Z)); }
+       // (FX-LIFT-R2: again once the player stands: round 1's picture had the car out of frame)
+       After(.8, [this] { FVector U2; if (M->Player && AS47Props::ForceBeacons(true, U2)) { const FVector T = S47Three::ToThree(U2); AimAt(FVector(T.X, T.Y + .6, T.Z)); } });
+       Report();
+      });
+      return;
+     }
+     if (V.Kind == ELampView::Truck)
+     {
+      S.Where = [] { return FVector2D(0, 0); };
+      Go(S, [this, Report]
+      {
+       if (!M->World) { Tell(false, TEXT("no world")); return; }
+       M->World->PlaceTruck(TEXT("saro")); M->World->Roam(TEXT("saro"));
+       WaitFor([this] { return M->World && M->World->bDriving; }, 20, [this, Report]
+       {
+        M->World->HoldTruck(1);
+        if (FS47Truck* T = M->World->CabTruck()) { T->SetLightLevel(1); T->SetHeadlights(true); }
+        Report();
+       }, [this] { Tell(false, TEXT("the cab was not entered within 20 seconds")); });
+      });
+      return;
+     }
+     const FVector2D At(V.X, V.Z);
+     S.Where = [At] { return At; };
+     Go(S, [this, &V, Report]
+     {
+      if (!M->Player) { Tell(false, TEXT("no player")); return; }
+      AimAt(FVector(V.LX, M->Player->FloorY + M->Player->Eye + V.LY, V.LZ));
+      Report();
+     });
+    });
+ }
  // CALICHE-REAL: every building shell's feet against the land, the list to the log; the picture is the worst corner, if one floats.
  E.AddFreeform(Group, TEXT("Caliche: buildings in the ground"), TEXT("11:00 on Main Street: each building's corners and edge middles against the ground outside them; the list goes to the log"), [this, Log]
  {
