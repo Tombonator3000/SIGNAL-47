@@ -242,6 +242,15 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
   FS47FreeformSession R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));
   int32 RGone=0,ROut=0;for(const FJob& J:R.Work){RGone+=J.GoneNight>0?1:0;ROut+=J.OutNight>0&&J.GoneNight<=0?1:0;}
   B&=R.AgendaKept()==1&&RGone==1&&ROut==1;
+  // REVIEW4-20261125: the night of the last pull is kept through Save and Continue (put back the same night: no second pull); an older save: 0
+  {
+   FS47FreeformSession P(nullptr);P.Begin(nullptr);P.Tutorial=0;P.Work=S.Work;P.AgPullNight=25;
+   FS47FreeformSession PB(nullptr);PB.Begin(S47J::Read(S47J::Write(P.Save())));
+   B&=PB.AgPullNight==25;
+   P.AgPullNight=0;FS47FreeformSession P0(nullptr);P0.Begin(S47J::Read(S47J::Write(P.Save())));
+   B&=P0.AgPullNight==0;
+   P.Stop();PB.Stop();P0.Stop();
+  }
   // an older save: no keys, every kept one in its sleeve and here
   FS47FreeformSession Old(nullptr);Old.Begin(nullptr);Old.Tutorial=0;Old.Work.Reset();
   {FJob J;J.Id=TEXT("D20-1");J.Day=20;J.Stage=EJobStage::Filed;J.bPrinted=true;J.bPaid=true;J.Routed=2;Old.Work.Add(J);}

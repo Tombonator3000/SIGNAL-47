@@ -31,6 +31,17 @@ namespace S47AlienPath
  SIGNAL47_API bool SharedOn(); // s47.alien.SharedPathing (1; 0: Freeform's figures move as they did)
  SIGNAL47_API bool DebugOn();  // s47.invasion.PathDebug (0; 1: each one's state every 2 s in the log, its way drawn)
  SIGNAL47_API bool TilesOn();  // s47.alien.PathTiles (1; 0: every change of a collider works the whole grid out again, as before)
+ // REVIEW4-20261125: s47.alien.PathSettleSafe (1; 0 as before): while the connected parts are being worked out again after a change by
+ // tiles (Settle), Path does not refuse on the old parts and Same says yes for two open places (DevWaves puts nobody back on stale
+ // parts); a fill under way goes on through a change that cannot have touched what it has read, and a short rest is finished at once
+ SIGNAL47_API bool SettleSafeOn();
+ // REVIEW4-20261125: s47.alien.PathFirmParts (1; 0 as before): a firm Path (bFirm) is refused at once when its ends are in different
+ // firm parts (the parts over ground the walk may stand on), or its goal is on Soft ground, instead of looking at MaxExpandFirm cells
+ SIGNAL47_API bool FirmPartsOn();
+ // REVIEW4-20261125: s47.alien.PathRoomAnchor (1; 0 as before): outside SARO the rooms are taken round the nearest room under a roof to
+ // the player (whole: a room any part of which is in reach, and every room of its building), not round where the player stood; with
+ // none in reach, looked for again once the player has gone ReanchorM on
+ SIGNAL47_API bool RoomAnchorOn();
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
 
  inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
@@ -73,11 +84,19 @@ namespace S47AlienPath
   // The connected parts after a change by tiles, up to Cells cells a call; true when they are worked out (nothing waiting).
   bool Settle(int32 Cells);
   bool Settling() const { return FillI>=0; }
+  // REVIEW4-20261125: the parts (not the firm parts) still the old ones; about how many cells of work are left; how many times the
+  // fill began again since it last finished
+  bool PartsStale() const { return FillI>=0&&FillPhase==0; }
+  int32 SettleLeft() const { return FillI<0?0:(W*H-FillI)+FillStack.Num()+(FillPhase==0?W*H:0); }
+  int32 SettleRestarts() const { return FillRestarts; }
+  int32 LastExpanded() const { return Expands; } // cells the last Path looked at (for the self test)
+  bool FirmSame(const FVector2D& A,const FVector2D& B) const; // one could walk from A to B over firm ground only (the parts say so)
   int32 LastTiles() const { return TilesRead; } // tiles read again by the last Refresh (-1: the whole grid)
   int32 TileCount() const { return TW*TH; }
   // The same cells, room for a body and connected parts as O (for the self test).
   bool SameAs(const FGrid& O) const;
   static constexpr int32 TileN=32;
+  static constexpr int32 SettleFinishWork=60000,SettleMaxRestarts=4; // REVIEW4-20261125 (FS47AlienPathWorld::Use)
   bool Ready() const { return bReady; }
   bool In(const FVector2D& P) const { return bReady&&P.X>=Min.X&&P.Y>=Min.Y&&P.X<Max.X&&P.Y<Max.Y; }
   ECell At(const FVector2D& P) const;      // (outside the bounds: Soft)
@@ -111,6 +130,8 @@ namespace S47AlienPath
   TArray<uint8> Land;    // the walk's own answer for the cell's middle, read once
   TArray<uint16> Dist;   // to the nearest Hard cell, hundredths of a cell (chamfer), capped
   TArray<int32> Part;    // the connected part an open cell is in, -1: none
+  TArray<int32> FirmPart; // REVIEW4-20261125: the same over cells not Soft, joined as a firm Path steps (corners as it cuts them)
+  mutable int32 Expands=0;
   mutable TArray<float> Cost;
   mutable TArray<int32> Came;
   mutable TArray<uint32> Seen;
@@ -122,11 +143,15 @@ namespace S47AlienPath
   // ---- PATH-TILES-20261125 ----
   struct FCells { int32 X0=0,X1=-1,Z0=0,Z1=-1; };
   int32 TW=0,TH=0,TilesRead=-1,FillI=-1,FillLabel=0;
+  int32 FillPhase=0,FillRestarts=0,FirmCount=0; // REVIEW4-20261125: 0 the parts, 1 the firm parts
+  bool OpenFirmI(int32 I) const { return OpenI(I)&&Cell[I]!=uint8(ECell::Soft); }
+  void FillFirm(TArray<int32>& Out,int32& Count) const; // the firm parts, whole (Finish)
   TArray<uint32> TileSig,TileNew; // per tile: the colliders reaching into it (an order-free sum of their hashes)
   TArray<uint8> TileMark;
   TArray<int32> TileStack,PartNext,FillStack;
   TArray<FCells> Windows;
   TArray<uint16> Win;
+  TArray<uint8> WasOpen; // REVIEW4-20261125: the windows' openness before a change by tiles
   void Raster(const FCells& R);       // the ground, walls and colliders of the cells in R (inclusive), as Finish reads them
   void Sigs(TArray<uint32>& Out) const;
   void LocalDist(const FCells& D);    // the room for a body round D, exact

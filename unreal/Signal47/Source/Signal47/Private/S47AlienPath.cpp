@@ -54,6 +54,18 @@ namespace S47AlienPathLocal
   TEXT("PATH-TILES-20261125: 1 (the default): when only colliders change in the alien path grid (a cow walking at SARO), only the tiles they touch are read again, the room for a body worked out round them, and the connected parts a slice a frame, so nothing hitches. 0: the whole grid worked out again at once, as before."));
 }
 bool S47AlienPath::TilesOn(){return S47AlienPathLocal::CVarTiles.GetValueOnAnyThread()!=0;}
+namespace S47AlienPathLocal
+{
+ TAutoConsoleVariable<int32> CVarSettleSafe(TEXT("s47.alien.PathSettleSafe"),1,
+  TEXT("REVIEW4-20261125: 1 (the default): while the alien path grid's connected parts are worked out again after a collider moved (s47.alien.PathTiles), a way is still looked for where the old parts say none and two open places count as joined (nobody is put back on stale parts); a fill under way goes on through a change that cannot touch what it has read, and a short rest is finished at once. 0: as before."));
+ TAutoConsoleVariable<int32> CVarFirmParts(TEXT("s47.alien.PathFirmParts"),1,
+  TEXT("REVIEW4-20261125: 1 (the default): a firm way (the Roswell bodies') with no way over firm ground is refused at once by the firm connected parts (or a goal on ground the walk refuses), not after 120000 cells looked at. 0: as before."));
+ TAutoConsoleVariable<int32> CVarRoomAnchor(TEXT("s47.alien.PathRoomAnchor"),1,
+  TEXT("REVIEW4-20261125: 1 (the default): outside SARO the alien path grid is read round the nearest room under a roof to the player, whole buildings in it; with none in reach it is looked for again once the player has gone 20 m on. 0: as before (the rooms whose middle is within 40 m of where the player stood on arriving)."));
+}
+bool S47AlienPath::SettleSafeOn(){return S47AlienPathLocal::CVarSettleSafe.GetValueOnAnyThread()!=0;}
+bool S47AlienPath::FirmPartsOn(){return S47AlienPathLocal::CVarFirmParts.GetValueOnAnyThread()!=0;}
+bool S47AlienPath::RoomAnchorOn(){return S47AlienPathLocal::CVarRoomAnchor.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::DebugOn(){return S47AlienPathLocal::CVarPathDebug.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::TestFlag()
 {
@@ -66,8 +78,8 @@ bool S47AlienPath::TestFlag()
 void S47AlienPath::FGrid::Begin(const FInput& In)
 {
  Src=In;bReady=false;Read=0;PartCount=0;W=H=0;
- TW=TH=0;TilesRead=-1;FillI=-1;FillLabel=0;TileSig.Reset();
- Cell.Reset();Dist.Reset();Part.Reset();Cost.Reset();Came.Reset();Seen.Reset();Stamp=0;
+ TW=TH=0;TilesRead=-1;FillI=-1;FillLabel=0;FillPhase=0;FillRestarts=0;FirmCount=0;TileSig.Reset();
+ Cell.Reset();Dist.Reset();Part.Reset();FirmPart.Reset();Cost.Reset();Came.Reset();Seen.Reset();Stamp=0;
  FBox2D B(ForceInit);
  for(const FBoxId& R:Src.Hull)B+=R.Box;
  for(const FBoxId& R:Src.Rooms)B+=R.Box;
@@ -151,12 +163,41 @@ void S47AlienPath::FGrid::Finish()
   }
   ++PartCount;
  }
+ FillFirm(FirmPart,FirmCount); // REVIEW4-20261125
  Cost.Init(0.f,W*H);Came.Init(-1,W*H);Seen.Init(0u,W*H);Stamp=0;
  // PATH-TILES-20261125: the tiles and what reaches into each (nothing waiting to be worked out: the parts above are whole)
  TW=(W+TileN-1)/TileN;TH=(H+TileN-1)/TileN;
  Sigs(TileSig);
- FillI=-1;TilesRead=-1;
+ FillI=-1;TilesRead=-1;FillPhase=0;FillRestarts=0;
  bReady=true;
+}
+
+void S47AlienPath::FGrid::FillFirm(TArray<int32>& Out,int32& Count) const
+{
+ // REVIEW4-20261125: as Path steps with bFirm: to a cell not Soft that a body may stand in, square or across a corner whose two
+ // sides are open (Path's own rule)
+ Out.Init(-1,W*H);Count=0;
+ TArray<int32> Stack;
+ for(int32 I=0;I<W*H;++I)
+ {
+  if(Out[I]>=0||!OpenFirmI(I))continue;
+  Out[I]=Count;Stack.Reset();Stack.Add(I);
+  while(Stack.Num()>0)
+  {
+   const int32 C=Stack.Pop(EAllowShrinking::No),X=C%W,Z=C/W;
+   for(int32 Dz=-1;Dz<=1;++Dz)for(int32 Dx=-1;Dx<=1;++Dx)
+   {
+    if(!Dx&&!Dz)continue;
+    const int32 Nx=X+Dx,Nz=Z+Dz;
+    if(Nx<0||Nz<0||Nx>=W||Nz>=H)continue;
+    const int32 J=Nx+Nz*W;
+    if(Out[J]>=0||!OpenFirmI(J))continue;
+    if(Dx&&Dz&&(!OpenI(X+Dx+Z*W)||!OpenI(X+Nz*W)))continue;
+    Out[J]=Count;Stack.Add(J);
+   }
+  }
+  ++Count;
+ }
 }
 
 void S47AlienPath::FGrid::Raster(const FCells& R)
@@ -269,6 +310,18 @@ bool S47AlienPath::FGrid::LocalRefresh(const FInput& In)
   FCells D;D.X0=Tx0*TileN;D.X1=FMath::Min(W-1,(Tx1+1)*TileN-1);D.Z0=Tz0*TileN;D.Z1=FMath::Min(H-1,(Tz1+1)*TileN-1);
   Windows.Add(D);
  }
+ // REVIEW4-20261125 (s47.alien.PathSettleSafe): which cells round the windows a body could stand in before, to tell what changed
+ constexpr int32 R=DistCap/100;
+ const bool bSafe=SettleSafeOn();
+ if(bSafe)
+ {
+  WasOpen.Reset();
+  for(const FCells& D:Windows)
+  {
+   const int32 Ax0=FMath::Max(0,D.X0-R),Ax1=FMath::Min(W-1,D.X1+R),Az0=FMath::Max(0,D.Z0-R),Az1=FMath::Min(H-1,D.Z1+R);
+   for(int32 Z=Az0;Z<=Az1;++Z)for(int32 X=Ax0;X<=Ax1;++X)WasOpen.Add(OpenI(X+Z*W)?1:0);
+  }
+ }
  // every changed tile read again first (a window's room may be read off another's tiles), then the room round each window
  for(int32 T=0;T<TW*TH;++T)if(TileMark[T])
  {
@@ -278,26 +331,46 @@ bool S47AlienPath::FGrid::LocalRefresh(const FInput& In)
  for(const FCells& D:Windows)LocalDist(D);
  // the connected parts: where a cell's openness changed they may join or split anywhere, so they are worked out again a slice a
  // frame (Settle); meanwhile the parts kept say none for a cell now shut, and a cell now open takes a neighbour's
- constexpr int32 R=DistCap/100;
- bool bChanged=Settling();
+ // REVIEW4-20261125: with s47.alien.PathSettleSafe a fill is begun (again) only where a cell's openness really changed, and a fill
+ // of the parts under way goes on when the change cannot touch what it has read: every changed cell not yet reached, a cell now
+ // open not yet passed by the scan and with no reached neighbour (it is reached, or seeded, as a whole fill would); else it begins again
+ const bool bWasFilling=Settling();
+ bool bChanged=bSafe?false:bWasFilling;
+ bool bGoOn=bSafe&&bWasFilling&&FillPhase==0&&PartNext.Num()==W*H&&FillI>=0;
+ int32 K=0;
  for(const FCells& D:Windows)
  {
   const int32 Ax0=FMath::Max(0,D.X0-R),Ax1=FMath::Min(W-1,D.X1+R),Az0=FMath::Max(0,D.Z0-R),Az1=FMath::Min(H-1,D.Z1+R);
   for(int32 Z=Az0;Z<=Az1;++Z)for(int32 X=Ax0;X<=Ax1;++X)
   {
    const int32 I=X+Z*W;const bool bOpen=OpenI(I);
+   if(bSafe&&WasOpen.IsValidIndex(K)&&(WasOpen[K++]!=0)!=bOpen)
+   {
+    bChanged=true;
+    if(bGoOn)
+    {
+     if(PartNext[I]>=0)bGoOn=false;
+     else if(bOpen)
+     {
+      if(I<FillI)bGoOn=false;
+      const int32 Nb[4]={X>0?I-1:-1,Z>0?I-W:-1,X<W-1?I+1:-1,Z<H-1?I+W:-1};
+      for(const int32 N:Nb)if(N>=0&&PartNext[N]>=0)bGoOn=false;
+     }
+    }
+   }
    if(bOpen==(Part[I]>=0))continue;
-   bChanged=true;
+   if(!bSafe)bChanged=true;
    if(!bOpen){Part[I]=-1;continue;}
    const int32 Next[4]={X>0?I-1:-1,Z>0?I-W:-1,X<W-1?I+1:-1,Z<H-1?I+W:-1};
    for(const int32 N:Next)if(N>=0&&Part[N]>=0&&OpenI(N)){Part[I]=Part[N];break;}
   }
  }
- if(bChanged)
+ if(bChanged&&!bGoOn)
  {
   PartNext.SetNumUninitialized(W*H,EAllowShrinking::No);
   for(int32 I=0;I<W*H;++I)PartNext[I]=-1;
-  FillStack.Reset();FillI=0;FillLabel=0;
+  FillStack.Reset();FillI=0;FillLabel=0;FillPhase=0;
+  if(bWasFilling)++FillRestarts;
  }
  return true;
 }
@@ -306,20 +379,42 @@ bool S47AlienPath::FGrid::Settle(int32 Cells)
 {
  // (the very fill Finish does, in its order, so the parts are numbered as the whole grid's would be)
  if(FillI<0)return true;
- if(!bReady||PartNext.Num()!=W*H){FillI=-1;return true;}
+ if(!bReady||PartNext.Num()!=W*H){FillI=-1;FillPhase=0;return true;}
+ // REVIEW4-20261125: then the firm parts the same way (FillFirm's fill, in its order)
+ const bool bFirmFill=FillPhase==1;
  for(int32 Work=0;Work<FMath::Max(1,Cells);++Work)
  {
   if(FillStack.Num()>0)
   {
    const int32 C=FillStack.Pop(EAllowShrinking::No),X=C%W,Z=C/W;
-   const int32 Next[4]={X>0?C-1:-1,X<W-1?C+1:-1,Z>0?C-W:-1,Z<H-1?C+W:-1};
-   for(const int32 N:Next)if(N>=0&&PartNext[N]<0&&OpenI(N)){PartNext[N]=FillLabel-1;FillStack.Add(N);}
+   if(!bFirmFill)
+   {
+    const int32 Next[4]={X>0?C-1:-1,X<W-1?C+1:-1,Z>0?C-W:-1,Z<H-1?C+W:-1};
+    for(const int32 N:Next)if(N>=0&&PartNext[N]<0&&OpenI(N)){PartNext[N]=FillLabel-1;FillStack.Add(N);}
+   }
+   else for(int32 Dz=-1;Dz<=1;++Dz)for(int32 Dx=-1;Dx<=1;++Dx)
+   {
+    if(!Dx&&!Dz)continue;
+    const int32 Nx=X+Dx,Nz=Z+Dz;
+    if(Nx<0||Nz<0||Nx>=W||Nz>=H)continue;
+    const int32 J=Nx+Nz*W;
+    if(PartNext[J]>=0||!OpenFirmI(J))continue;
+    if(Dx&&Dz&&(!OpenI(X+Dx+Z*W)||!OpenI(X+Nz*W)))continue;
+    PartNext[J]=FillLabel-1;FillStack.Add(J);
+   }
    continue;
   }
-  while(FillI<W*H&&(PartNext[FillI]>=0||!OpenI(FillI))){++FillI;++Work;}
+  while(FillI<W*H&&(PartNext[FillI]>=0||!(bFirmFill?OpenFirmI(FillI):OpenI(FillI)))){++FillI;++Work;}
   if(FillI>=W*H)
   {
-   Swap(Part,PartNext);PartCount=FillLabel;FillI=-1;
+   if(!bFirmFill)
+   {
+    Swap(Part,PartNext);PartCount=FillLabel;
+    for(int32 I=0;I<W*H;++I)PartNext[I]=-1;
+    FillStack.Reset();FillI=0;FillLabel=0;FillPhase=1;
+    return false;
+   }
+   Swap(FirmPart,PartNext);FirmCount=FillLabel;FillI=-1;FillPhase=0;FillRestarts=0;
    return true;
   }
   PartNext[FillI]=FillLabel++;FillStack.Add(FillI);
@@ -329,7 +424,8 @@ bool S47AlienPath::FGrid::Settle(int32 Cells)
 
 bool S47AlienPath::FGrid::SameAs(const FGrid& O) const
 {
- return bReady==O.bReady&&W==O.W&&H==O.H&&Min.Equals(O.Min,1e-9)&&PartCount==O.PartCount&&Cell==O.Cell&&Dist==O.Dist&&Part==O.Part;
+ return bReady==O.bReady&&W==O.W&&H==O.H&&Min.Equals(O.Min,1e-9)&&PartCount==O.PartCount&&Cell==O.Cell&&Dist==O.Dist&&Part==O.Part
+  &&FirmCount==O.FirmCount&&FirmPart==O.FirmPart; // (REVIEW4-20261125: the firm parts too)
 }
 
 S47AlienPath::ECell S47AlienPath::FGrid::At(const FVector2D& P) const { return In(P)?ECell(Cell[Ix(P)]):ECell::Soft; }
@@ -339,6 +435,14 @@ bool S47AlienPath::FGrid::Same(const FVector2D& A,const FVector2D& B) const
 {
  if(!In(A)||!In(B))return false;
  const int32 Pa=Part[Ix(A)],Pb=Part[Ix(B)];
+ if(Pa>=0&&Pa==Pb)return true;
+ // REVIEW4-20261125 (s47.alien.PathSettleSafe): the parts are the old ones while they are worked out again: two open places may be joined
+ return PartsStale()&&SettleSafeOn()&&OpenI(Ix(A))&&OpenI(Ix(B));
+}
+bool S47AlienPath::FGrid::FirmSame(const FVector2D& A,const FVector2D& B) const
+{
+ if(!In(A)||!In(B)||Settling()||FirmPart.Num()!=W*H)return false;
+ const int32 Pa=FirmPart[Ix(A)],Pb=FirmPart[Ix(B)];
  return Pa>=0&&Pa==Pb;
 }
 
@@ -410,8 +514,33 @@ bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<
  if(!Nearest(FVector2D(FMath::Clamp(From.X,Lo.X,Hi.X),FMath::Clamp(From.Y,Lo.Y,Hi.Y)),3.,A))return false;
  if(!Nearest(FVector2D(FMath::Clamp(To.X,Lo.X,Hi.X),FMath::Clamp(To.Y,Lo.Y,Hi.Y)),3.,B))return false;
  const int32 Start=Ix(A),Goal=Ix(B);
- if(Part[Start]<0||Part[Start]!=Part[Goal])return false;
+ Expands=0;
+ // REVIEW4-20261125 (s47.alien.PathSettleSafe): while the parts are worked out again they may say two parts where there is one now
+ if(!(PartsStale()&&SettleSafeOn())&&(Part[Start]<0||Part[Start]!=Part[Goal]))return false;
  if(Start==Goal){Out.Add(B);return true;}
+ // REVIEW4-20261125 (s47.alien.PathFirmParts): a firm way never ends on Soft ground, and none joins two firm parts (from a start on
+ // Soft ground: none of the firm cells it may step to is in the goal's)
+ if(bFirm&&FirmPartsOn())
+ {
+  if(Cell[Goal]==uint8(ECell::Soft))return false;
+  if(!Settling()&&FirmPart.Num()==W*H)
+  {
+   const int32 Fg=FirmPart[Goal];
+   bool bMay=Fg>=0&&FirmPart[Start]==Fg;
+   if(!bMay&&Cell[Start]==uint8(ECell::Soft)&&Fg>=0)
+   {
+    const int32 X=Start%W,Z=Start/W;
+    for(int32 Dz=-1;Dz<=1&&!bMay;++Dz)for(int32 Dx=-1;Dx<=1&&!bMay;++Dx)
+    {
+     const int32 Nx=X+Dx,Nz=Z+Dz;
+     if((!Dx&&!Dz)||Nx<0||Nz<0||Nx>=W||Nz>=H)continue;
+     if(Dx&&Dz&&(!OpenI(X+Dx+Z*W)||!OpenI(X+Nz*W)))continue;
+     bMay=FirmPart[Nx+Nz*W]==Fg;
+    }
+   }
+   if(!bMay)return false;
+  }
+ }
  if(++Stamp==0){FMemory::Memzero(Seen.GetData(),Seen.Num()*sizeof(uint32));Stamp=1;}
  const int32 Gx=Goal%W,Gz=Goal/W;
  const auto Guess=[this,Gx,Gz](int32 I){const int32 Dx=FMath::Abs(I%W-Gx),Dz=FMath::Abs(I/W-Gz);return float((FMath::Max(Dx,Dz)+.4142*FMath::Min(Dx,Dz))*CellM);};
@@ -450,6 +579,7 @@ bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<
    Heap.HeapPush(FOpenNode{G+Guess(J),J},FOpenLess());
   }
  }
+ Expands=Expanded;
  if(!bFound)return false;
  // back along it; only the cells where it turns are kept, then pulled straight where a straight walk has room
  TArray<FVector2D> Raw;
@@ -749,12 +879,32 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
    if(K<3)Next.Solid.Last()=Cow(Steps[K].X,Steps[K].Y);else Next.Solid.Pop();
    const bool bAgain=Gl.Refresh(Next,1);
    Check(!bAgain&&Gl.Ready()&&Gl.LastTiles()>0&&Gl.LastTiles()<Gl.TileCount()/4,TEXT("tiles: a cow that moved reads only the tiles it touches, and the grid stays in use"));
+   // REVIEW4-20261125 (s47.alien.PathSettleSafe): the cow gone from the doorway, the old parts still say the store is cut off; it is
+   // reached at once all the same, and nobody would be put back for going there
+   if(K==2&&SettleSafeOn()){TArray<FVector2D> Q2;Check(Gl.PartsStale()&&Gl.Same(Yard,Store)&&Gl.Path(Yard,Store,Q2),TEXT("settle safe: while the parts are worked out again, a way the old parts say is cut is found, and the two places count as joined"));}
    int32 Slices=0;while(!Gl.Settle(5000)&&++Slices<1000){}
    Check(!Gl.Settling()&&(K==0?Slices>1:true),TEXT("tiles: the connected parts are worked out a slice at a time and finish"));
    Check(Whole(Next,Gw)&&Gl.SameAs(Gw),K==0?TEXT("tiles: a cow moved .4 m in the yard: the same grid as read whole"):K==1?TEXT("tiles: a cow in the store's doorway: the same grid as read whole"):K==2?TEXT("tiles: the cow back in the yard: the same grid as read whole"):TEXT("tiles: the cow gone: the same grid as read whole"));
    if(K==1)Check(Gl.Parts()>PartsAtFirst&&!Gl.Same(Yard,Store),TEXT("tiles: the cow in the doorway cuts the store off, and the parts say so"));
    if(K==2)Check(Gl.Parts()==PartsAtFirst&&Gl.Same(Yard,Store),TEXT("tiles: the cow gone from the doorway, the store is joined again"));
    Herd=Next;
+  }
+  // REVIEW4-20261125: a fill under way goes on through a change it has not read yet (the cow moved again in the yard, the fill only at
+  // its first cell) and still ends as the whole grid; it never begins again for nothing
+  if(SettleSafeOn())
+  {
+   FInput C1=Herd;C1.Solid.Add(Cow(9.,-4.8));
+   Gl.Refresh(C1,1);
+   const bool bBegan=Gl.Settling();
+   Gl.Settle(1);
+   const int32 Was=Gl.SettleRestarts();
+   FInput C2=Herd;C2.Solid.Add(Cow(9.4,-4.6));
+   Gl.Refresh(C2,1);
+   Check(bBegan&&Gl.PartsStale()&&Gl.SettleRestarts()==Was,TEXT("settle safe: a fill under way goes on through a change it has not reached"));
+   Check(Gl.SettleLeft()>0&&Gl.SettleLeft()<=Gl.TileCount()*FGrid::TileN*FGrid::TileN*2+64,TEXT("settle safe: the work left is counted"));
+   int32 Slices=0;while(!Gl.Settle(5000)&&++Slices<1000){}
+   Check(!Gl.Settling()&&Gl.SettleRestarts()==0&&Whole(C2,Gw)&&Gl.SameAs(Gw),TEXT("settle safe: the fill gone on with ends as the whole grid, firm parts too"));
+   Herd=C2;
   }
   // nothing changed: nothing read; s47.alien.PathTiles 0: the whole grid at once, the same
   Check(!Gl.Refresh(Herd,1)&&Gl.LastTiles()==0&&!Gl.Settling(),TEXT("tiles: the same colliders again read no tile"));
@@ -763,6 +913,23 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   // a door opened is no collider: the whole grid, as before
   FInput Shut=Back;Shut.Walk.RemoveAt(2);Shut.Doors.RemoveAt(0);
   Check(!Gl.Refresh(Shut,1)&&Gl.LastTiles()==-1&&Whole(Shut,Gw)&&Gl.SameAs(Gw),TEXT("tiles: a walk rect changed reads the whole grid"));
+ }
+ // REVIEW4-20261125 (s47.alien.PathFirmParts): a room with a door onto ground the walk refuses, and a patch of walk out in it: a
+ // firm way there is refused at once (no cell looked at), any way is found; a firm way to Soft ground too
+ if(FirmPartsOn())
+ {
+  FInput Is;
+  Is.Walk={Box(0,4,0,4,TEXT("room")),Box(3.6,5.4,1.4,2.6,TEXT("roomDoor")),Box(8,10,0,2,TEXT("patch"))};
+  Is.Hull={Is.Walk[0]};Is.Rooms=Is.Hull;Is.Doors={Is.Walk[1]};
+  FGrid Gi;Gi.Begin(Is);{int32 N=0;while(!Gi.Build(1<<20)&&++N<400){}}
+  TArray<FVector2D> Q;
+  const FVector2D In0(2,2),Patch(9,1),SoftAt(7,-3);
+  const bool bFirm=Gi.Ready()&&Gi.Path(In0,Patch,Q,nullptr,true);const int32 Looked=Gi.LastExpanded();
+  const bool bAny=Gi.Ready()&&Gi.Path(In0,Patch,Q);
+  Check(Gi.Ready()&&!bFirm&&Looked==0&&bAny&&Gi.Same(In0,Patch)&&!Gi.FirmSame(In0,Patch),TEXT("firm parts: no firm way to a patch of walk across refused ground: refused at once; any way is found"));
+  const bool bSoft=Gi.At(SoftAt)==ECell::Soft&&!Gi.Path(In0,SoftAt,Q,nullptr,true)&&Gi.LastExpanded()==0&&Gi.Path(In0,SoftAt,Q);
+  Check(bSoft,TEXT("firm parts: a firm way onto refused ground is refused at once; any way still goes there"));
+  Check(G.FirmSame(FVector2D(11,2),FVector2D(0,-7)),TEXT("firm parts: the station's firm way round the hall is one firm part"));
  }
  // held: under .3 m in 2 s while trying: three new ways, then back off, then out and in again; free again 2 m on
  {
