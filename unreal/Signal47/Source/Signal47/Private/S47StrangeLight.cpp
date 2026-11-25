@@ -11,6 +11,7 @@
 #include "S47Three.h"
 #include "S47SkyVisitors.h"
 #include "S47Sky.h"
+#include "S47SkyFlicker.h"
 #include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -207,6 +208,9 @@ bool FS47StrangeLights::Build(AS47Web* W, int32 Count, ES47StrangeKind InKind, c
   }
  }
  bReady = Made > 0;
+ // SKY-FLICKER-20261125: the flare layer behind the loading screen too (absent asset or switch off: nothing)
+ FlareName = Name;
+ if (bReady) { Flare = MakeShared<FS47SkyFlare>(); Flare->Build(W, Count, Name); }
  UE_LOG(LogS47StrangeLight, Display, TEXT("S47: strange lights %s (%s): %d of %d glows ready, %d lights, behind the loading screen"), Name, S47StrangeLook::Name(InKind), Made, Count, T.Candela > 0 ? FMath::Min(Count, FMath::Max(T.MaxLights, 1) + 2) : 0);
  return bReady;
 }
@@ -221,6 +225,14 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
  const int32 Budget = bLowFx ? FMath::Min(1, T.ShadowBudget) : T.ShadowBudget;
  TArray<double> Dists; Dists.Init(TNumericLimits<double>::Max(), Slots.Num());
  TArray<int32> Want;
+ // SKY-FLICKER-20261125 (S47SkyFlicker.h): the aircraft character. Roles only for lights over the land (the Low kind without an
+ // owner's own tune); the air's twinkle and shimmer for all (they grow with distance, so a near orb barely moves). Off: all ones.
+ const S47SkyFlicker::FKnobs FK = S47SkyFlicker::Knobs();
+ const bool bAircraft = FK.bOn && Type == ES47StrangeKind::Low && !Own.IsSet();
+ TArray<double> SourceK; SourceK.Init(1., Slots.Num());
+ if (FK.bOn && S47SkyFlicker::FlareOn() && Flare && !Flare->Ready()) Flare->Build(Web.Get(), Slots.Num(), *FlareName);
+ const bool bFlare = FK.bOn && S47SkyFlicker::FlareOn() && Flare && Flare->Ready();
+ if (Flare && Flare->Ready()) Flare->Begin(EyeUE);
  for (int32 I = 0; I < Slots.Num(); ++I)
  {
   FRig& R = Slots[I];
@@ -239,20 +251,24 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
   const FLinearColor Color = SeenColour(S.Color.IsSet() ? S.Color.GetValue() : Tint(S.Seed, Time), S.Seed, bCalm ? 0. : Time, SeenSwell); // Calm flashes: the colour is held
   const double Breath = bCalm ? 1. : Pulse(Time, S.Seed), Flick = bCalm ? 1. : Flicker(Time, S.Seed);
   const double Glow = LeaveGlow(S.Show) * Breath * Flick * FMath::Max(0.0, S.Boost), Grow = LeaveSize(S.Show);
+  const S47SkyFlicker::FFlick FL = FK.bOn ? S47SkyFlicker::Eval(S47SkyFlicker::RoleOf(Color, S.Seed, bAircraft, S.Role), S.Seed, Time, Dist, S47SkyFlicker::ElevationDeg(EyeUE, AtUE), bCalm, FK) : S47SkyFlicker::FFlick();
+  SourceK[I] = FL.Source;
+  const double FlashK = FMath::Min(FL.Flare, 1.0);
+  const FVector DrawUE = AtUE + S47SkyFlicker::WobbleOffset(FL.Wobble, Dist * 100, EyeUE, AtUE);
   if (bSee)
   {
    if (UNiagaraComponent* C = R.Core.Get())
    {
     if (!C->IsActive()) C->Activate(true);
-    C->SetWorldLocation(AtUE);
-    C->SetVariableLinearColor(TEXT("User.OrbColor"), Color);
+    C->SetWorldLocation(DrawUE);
+    C->SetVariableLinearColor(TEXT("User.OrbColor"), Color * FL.Tint);
     // UFO-SEEN-20261122: the size wanted is SeenScale times the old; User.Size stays under the system's culling cap and the rest goes
     // to the component's scale (its bounds grow with it, so the halo is not culled whole).
-    const double SeenWant = T.CoreCm * S.Size * Grow * (.9 + .1 * Breath) * SeenK;
+    const double SeenWant = T.CoreCm * S.Size * Grow * (.9 + .1 * Breath) * SeenK * (1. + .3 * FlashK); // (SKY-FLICKER: a flash swells the core)
     const double Used = FMath::Min(S47StrangeLocal::MaxSizeCm, SeenWant);
     if (SeenK > 1.) C->SetWorldScale3D(FVector(Used > 1. ? SeenWant / Used : 1.)); else if (!C->GetComponentScale().Equals(FVector::OneVector)) C->SetWorldScale3D(FVector::OneVector);
     C->SetVariableFloat(TEXT("User.Size"), float(Used));
-    C->SetVariableFloat(TEXT("User.Brightness"), float(T.CoreGlow * Glow * (SeenK > 1. ? SeenSwell : 1.)));
+    C->SetVariableFloat(TEXT("User.Brightness"), float(T.CoreGlow * Glow * (SeenK > 1. ? SeenSwell : 1.) * FL.Bright));
     C->SetVariableFloat(TEXT("User.Phase"), float(S.Seed * 1.7)); // the system's own breath held still: this one breathes for it
     if (R.bGlow)
     {
@@ -260,8 +276,10 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
      C->SetVariableFloat(TEXT("User.Phase"), float(S.Seed * 1.7 + (bCalm ? 0.0 : FMath::Fmod(Time, 3600.0) * .35)));
      const double KRays = Type == ES47StrangeKind::Low ? 4 : Type == ES47StrangeKind::Orb ? 3 : Type == ES47StrangeKind::Craft ? 2 : 0;
      const double KMotes = Type == ES47StrangeKind::Low ? 10 : Type == ES47StrangeKind::Orb ? 6 : 0;
-     S47FxPass::Apply(C, S47FxPass::GlowExtra(T.Rays >= 0 ? T.Rays : KRays, (T.Motes >= 0 ? T.Motes : KMotes) * FMath::Clamp(Glow, 0.0, 1.0), T.Glint, bLowFx, bCalm));
+     // SKY-FLICKER: a flash throws out two more rays and a cold glint in the motes
+     S47FxPass::Apply(C, S47FxPass::GlowExtra(FMath::Min(6.0, (T.Rays >= 0 ? T.Rays : KRays) + 2.0 * FlashK), (T.Motes >= 0 ? T.Motes : KMotes) * FMath::Clamp(Glow, 0.0, 1.0), FMath::Min(1.0, T.Glint + .5 * FlashK), bLowFx, bCalm));
     }
+    if (bFlare) Flare->Put(I, DrawUE, Color, SeenWant, FL, Dist, Time, bLowFx, bCalm);
    }
    if (UNiagaraComponent* C = R.Haze.Get())
    {
@@ -269,12 +287,12 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
     else
     {
      if (!C->IsActive()) C->Activate(true);
-     C->SetWorldLocation(AtUE);
+     C->SetWorldLocation(DrawUE);
      C->SetVariableLinearColor(TEXT("User.OrbColor"), Color);
      const double HazeWant = T.CoreCm * S.Size * 3.2 * Grow * SeenK, HazeUsed = FMath::Min(S47StrangeLocal::MaxSizeCm, HazeWant);
      if (SeenK > 1.) C->SetWorldScale3D(FVector(HazeUsed > 1. ? HazeWant / HazeUsed : 1.)); else if (!C->GetComponentScale().Equals(FVector::OneVector)) C->SetWorldScale3D(FVector::OneVector);
      C->SetVariableFloat(TEXT("User.Size"), float(HazeUsed));
-     C->SetVariableFloat(TEXT("User.Brightness"), float(T.HazeGlow * Glow));
+     C->SetVariableFloat(TEXT("User.Brightness"), float(T.HazeGlow * Glow * (FK.bOn ? (.6 + .4 * FL.Bright) * FL.Halo : 1.)));
     }
    }
   }
@@ -284,6 +302,7 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
    if (LightWanted(Dist, FVector::DotProduct(To, ForwardUE.GetSafeNormal()), T.RadiusM, T.LightM)) { Want.Add(I); Dists[I] = Dist; }
   }
  }
+ if (Flare && Flare->Ready()) Flare->End();
  // The nearest MaxLit of those that may matter, lit; the rest dark.
  Want.Sort([&](int32 A, int32 B) { return Dists[A] < Dists[B]; });
  TArray<bool> Lit; Lit.Init(false, Slots.Num());
@@ -312,7 +331,7 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
   double LightSwell = 1.;
   L->SetLightColor(SeenColour(S.Color.IsSet() ? S.Color.GetValue() : Tint(S.Seed, Time), S.Seed, bCalm ? 0. : Time, LightSwell));
   const double SeenLight = SeenK > 1. ? 1.5 : 1., SeenReach = SeenK > 1. ? 1.25 : 1.; // a bigger light lights more of what is round it
-  L->SetIntensity(float(T.Candela * Glow * SeenLight * (SeenK > 1. ? LightSwell : 1.)));
+  L->SetIntensity(float(T.Candela * Glow * SeenLight * (SeenK > 1. ? LightSwell : 1.) * SourceK[I])); // (SKY-FLICKER: the strobe lights the ground; the air's twinkle does not)
   L->SetAttenuationRadius(float(T.RadiusM * 100 * SeenReach * (.6 + .4 * LeaveSize(S.Show))));
   const bool bShadow = Shadowed.IsValidIndex(I) && Shadowed[I];
   if (bShadow != R.bShadow) { L->SetCastShadows(bShadow); R.bShadow = bShadow; }
@@ -335,6 +354,7 @@ void FS47StrangeLights::Hide()
   R.bOn = R.bShadow = false;
  }
  for (bool& B : Shadowed) B = false;
+ if (Flare) Flare->Hide();
 }
 
 int32 FS47StrangeLights::LitLights() const { int32 N = 0; for (const FRig& R : Slots) N += R.bOn && R.Light.IsValid(); return N; }

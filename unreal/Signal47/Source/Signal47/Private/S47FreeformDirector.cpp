@@ -11,6 +11,7 @@
 #include "S47OrbBuzz.h"
 #include "S47OrbAscent.h"
 #include "S47StrangeLight.h"
+#include "S47SkyFlicker.h"
 #include "Misc/App.h"
 #include "S47DevWaves.h"
 #include <limits>
@@ -284,6 +285,7 @@ struct FS47FreeformDirector::FEffects
  // drawn only in the field camera's exposure (as the orbs' films). The shared sound for them, the orbs and the close pass.
  FS47StrangeLights LowRig;
  bool bLowRig=false;
+ bool bLowFilmShown=false; // SKY-FLICKER-20261125: the field camera's exposure has the spheres drawn (OnExposure); else FilmOnly keeps them out
  FS47StrangeSound LowSound{ES47StrangeKind::Low};
  FS47StrangeSound OrbSound{ES47StrangeKind::Orb,false,true};
  FS47StrangeSound PassSound{ES47StrangeKind::Craft,true,false};
@@ -358,7 +360,8 @@ struct FS47FreeformDirector::FEffects
   // SKY-FX-20261115: eight glows with their own light, behind the loading screen; without NS_S47_Orb (or -S47FxOff) the spheres draw as before.
   bLowRig=LowRig.Build(M->Web.Get(),8,ES47StrangeKind::Low,TEXT("FreeformLowLight"));
   bTruckRig=TruckRig.Build(M->Web.Get(),1,ES47StrangeKind::Orb,TEXT("FreeformTruckOrb")); // SCEN-ARRAYORBS-20261121
-  if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(false);
+  // SKY-FLICKER-20261125: out of the depth pass too (FilmOnly): with depth on, each sphere punched a black speck through its glow
+  if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())S47SkyFlicker::FilmOnly(C,false);
   Orb=Mesh(TEXT("FreeformDuskOrb"),TEXT("/Engine/BasicShapes/Sphere.Sphere"),FVector(-3.25,2,-47),FVector(.85),0xffe7bd);
   if(Orb.IsValid())if(auto* Mat=Cast<UMaterialInstanceDynamic>(Orb->GetMaterial(0))){Mat->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xffe7bd));Mat->SetScalarParameterValue(TEXT("EmissivePower"),4.f);}
   for(int32 I=0;I<FS47DuskOrb::Count;++I)
@@ -384,7 +387,7 @@ struct FS47FreeformDirector::FEffects
   if(M->FieldCamera)
   {
    const TWeakPtr<uint8> Alive=Life;
-   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(!Alive.IsValid())return;for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(bOn);if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->MissionExposure(bOn);if(M&&M->Freeform&&M->Freeform->StrikeField)M->Freeform->StrikeField->Exposure(bOn);}; // (NIAGARA-PASS-20261116: the strike's film-only segments)
+   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(!Alive.IsValid())return;for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);bLowFilmShown=bOn;if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())S47SkyFlicker::FilmOnly(C,bOn);if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->MissionExposure(bOn);if(M&&M->Freeform&&M->Freeform->StrikeField)M->Freeform->StrikeField->Exposure(bOn);}; // (NIAGARA-PASS-20261116: the strike's film-only segments)
   }
   auto Register=[&](UStaticMeshComponent* C,const TCHAR* Name,const TCHAR* Id,FS47Obj& Obj)
   {
@@ -1297,6 +1300,8 @@ void FS47FreeformDirector::Draw()
  // and the wiring and the dogs once they come within 220 m.
  {
   const TArray<UStaticMeshComponent*> LowMeshes=Effects->LowMeshes();
+  // SKY-FLICKER-20261125: s47.fx.FilmNoDepth read each frame (F10's before and after; a no-op when nothing changes)
+  if(Effects->bLowRig)for(UStaticMeshComponent* C:LowMeshes)S47SkyFlicker::FilmOnly(C,Effects->bLowFilmShown);
   const bool bShownHere=Sky&&SameScene()&&M->Player!=nullptr;
   const bool bLowFx=M->Flow&&M->Flow->Graphics.Effects==0,bCalmLow=M->Flow&&M->Flow->bCalmFlash;
   TArray<FS47StrangeLights::FSlot> Slots;TArray<FVector> Ats;TArray<double> Shows;
@@ -1312,6 +1317,7 @@ void FS47FreeformDirector::Draw()
     S.Show=Farm?double(FarmFade)*Flee:1.;
     S.Size=Farm?FarmScale/3.5:.35;
     if(!Farm)S.Color=S47Three::Hex(K==1?0xffe9df:0xff4936);
+    if(!Farm)S.Role=K==1?2:1; // SKY-FLICKER-20261125: the white one the strobe's double flash, the red ones beacons (S47SkyFlicker.h)
    }
    Slots.Add(S);Ats.Add(S.At);Shows.Add(S.Show);
   }

@@ -1,5 +1,6 @@
 #include "S47FxLift.h"
 #include "S47Fx.h"
+#include "S47SkyFlicker.h"
 #include "S47Web.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/PointLightComponent.h"
@@ -209,7 +210,23 @@ bool FS47FxGlowPool::Build(AS47Web* W, int32 Count, int32 Lights, const TCHAR* N
 	return bReady;
 }
 
-void FS47FxGlowPool::Begin() { for (FRig& R : Rigs) R.bUsed = false; Wants.Reset(); }
+void FS47FxGlowPool::SetFlicker(bool bOn, double Time, const FVector& EyeUE)
+{
+	bFlicker = bOn && bReady && S47SkyFlicker::On();
+	FlickTime = Time; FlickEye = EyeUE;
+	if (bFlicker && S47SkyFlicker::FlareOn() && Web.IsValid())
+	{
+		if (!Flare) Flare = MakeShared<FS47SkyFlare>();
+		if (!Flare->Ready()) Flare->Build(Web.Get(), Rigs.Num(), TEXT("S47SkyGlow"));
+	}
+}
+
+void FS47FxGlowPool::Begin()
+{
+	for (FRig& R : Rigs) R.bUsed = false;
+	Wants.Reset();
+	if (Flare && Flare->Ready()) Flare->Begin(FlickEye);
+}
 
 void FS47FxGlowPool::Put(int32 Slot, const FVector& AtUE, const FLinearColor& Color, const S47FxLift::FGlow& G, double Phase, double DistM, double LampK, bool bLowFx, bool bCalm)
 {
@@ -218,17 +235,36 @@ void FS47FxGlowPool::Put(int32 Slot, const FVector& AtUE, const FLinearColor& Co
 	UNiagaraComponent* C = R.Fx.Get(); if (!C) return;
 	R.bUsed = true;
 	SFL::On(C);
-	C->SetWorldLocation(AtUE);
-	double Size = 0, Scale = 1; S47FxLift::SplitSize(G.SizeCm, Size, Scale);
+	// SKY-FLICKER-20261125: the light's role (by its colour and slot), the air's twinkle and shimmer, the flare layer
+	S47FxLift::FGlow GF = G;
+	FVector DrawUE = AtUE;
+	FLinearColor Col = Color;
+	double Source = 1;
+	if (bFlicker)
+	{
+		const int32 Seed = Slot * 7 + 3;
+		const S47SkyFlicker::FFlick FL = S47SkyFlicker::Eval(S47SkyFlicker::RoleOf(Color, Seed, true), Seed, FlickTime, DistM, S47SkyFlicker::ElevationDeg(FlickEye, AtUE), bCalm, S47SkyFlicker::Knobs());
+		const double FlashK = FMath::Min(FL.Flare, 1.0);
+		GF.Brightness = FMath::Clamp(G.Brightness * FL.Bright, 0.0, 3.0);
+		GF.SizeCm = G.SizeCm * (1.0 + .3 * FlashK);
+		GF.Rays = FMath::Min(6.0, G.Rays + 2.0 * FlashK);
+		GF.Glint = FMath::Min(1.0, G.Glint + .5 * FlashK);
+		DrawUE = AtUE + S47SkyFlicker::WobbleOffset(FL.Wobble, FVector::Dist(AtUE, FlickEye), FlickEye, AtUE);
+		Col = Color * FL.Tint; Col.A = Color.A;
+		Source = FL.Source;
+		if (Flare && Flare->Ready()) Flare->Put(Slot, DrawUE, Color, GF.SizeCm, FL, DistM, FlickTime, bLowFx, bCalm);
+	}
+	C->SetWorldLocation(DrawUE);
+	double Size = 0, Scale = 1; S47FxLift::SplitSize(GF.SizeCm, Size, Scale);
 	if (!FMath::IsNearlyEqual(C->GetComponentScale().X, Scale, Scale * 1e-3)) C->SetWorldScale3D(FVector(Scale));
-	C->SetVariableLinearColor(TEXT("User.OrbColor"), Color);
+	C->SetVariableLinearColor(TEXT("User.OrbColor"), Col);
 	C->SetVariableFloat(TEXT("User.Size"), float(Size));
-	C->SetVariableFloat(TEXT("User.Brightness"), float(G.Brightness));
+	C->SetVariableFloat(TEXT("User.Brightness"), float(GF.Brightness));
 	C->SetVariableFloat(TEXT("User.Phase"), float(Phase));
-	S47FxPass::Apply(C, S47FxPass::GlowExtra(G.Rays, G.Motes, G.Glint, bLowFx, bCalm));
+	S47FxPass::Apply(C, S47FxPass::GlowExtra(GF.Rays, GF.Motes, GF.Glint, bLowFx, bCalm));
 	if (LampK > 0 && !Lamps.IsEmpty())
 	{
-		FWant Wn; Wn.At = AtUE; Wn.Color = Color; Wn.Dist = DistM; Wn.K = FMath::Clamp(LampK, 0.0, 50.0) * FMath::Min(1.0, G.Brightness);
+		FWant Wn; Wn.At = AtUE; Wn.Color = Color; Wn.Dist = DistM; Wn.K = FMath::Clamp(LampK, 0.0, 50.0) * FMath::Min(1.0, G.Brightness) * Source;
 		Wants.Add(Wn);
 	}
 }
@@ -237,6 +273,7 @@ void FS47FxGlowPool::End()
 {
 	if (!bReady || !SFL::CanTouch(Web.Get())) return;
 	for (FRig& R : Rigs) if (!R.bUsed) SFL::Off(R.Fx.Get());
+	if (Flare && Flare->Ready()) Flare->End();
 	Wants.Sort([](const FWant& A, const FWant& B) { return A.Dist < B.Dist; });
 	for (int32 I = 0; I < Lamps.Num(); ++I)
 	{
@@ -258,6 +295,7 @@ void FS47FxGlowPool::Hide()
 	if (!SFL::CanTouch(Web.Get())) return;
 	for (FRig& R : Rigs) { R.bUsed = false; SFL::Off(R.Fx.Get()); }
 	for (auto& L : Lamps) SFL::Dark(L.Get());
+	if (Flare) Flare->Hide();
 }
 
 int32 FS47FxGlowPool::ActiveFx() const { int32 N = 0; for (const FRig& R : Rigs) N += R.Fx.IsValid() && R.Fx->IsActive(); return N; }

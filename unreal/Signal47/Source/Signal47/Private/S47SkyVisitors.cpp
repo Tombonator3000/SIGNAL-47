@@ -1049,6 +1049,7 @@ void FS47SkyVisitors::LiftSync()
  const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
  const double Time=GlintTime(M);
  if(LiftWrote.Num()!=Points.Num()*(FS47SkyGlint::Sprites-1))LiftWrote.Init(FLinearColor(-1,-1,-1,-1),Points.Num()*(FS47SkyGlint::Sprites-1));
+ Lift->SetFlicker(true,Time,EyeUE); // SKY-FLICKER-20261125 (S47SkyFlicker.h): the aircraft character and the flare layer (s47.fx.SkyFlicker 0: as before)
  Lift->Begin();
  for(int32 I=0;I<Points.Num()&&I<Lift->Num();++I)
  {
