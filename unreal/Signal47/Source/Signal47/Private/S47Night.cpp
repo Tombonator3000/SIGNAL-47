@@ -36,8 +36,6 @@
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Calls.h"
-#include "S47Anomaly.h"
-#include "S47AnomalyWorld.h"
 #include "S47Curve.h"
 #include "S47FieldCamera.h"
 #include "S47FilmFace.h"
@@ -216,8 +214,7 @@ void US47Night::Init(US47Main* InM)
 	A.Negative = [Self] { return Self.IsValid() && Self->M->IsFreeform(); };
 	A.Extra = [Self] { return Self.IsValid() && !Self->M->IsFreeform() && Self->Hooks.AbductionExtra ? Self->Hooks.AbductionExtra() : 0; };
 	// (ext.dishArray.cull(photoCam): Unreal culls the instances per view by itself)
-	A.Before = [Self] { if (Self.IsValid() && !Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->BeforePhoto(); };
-	A.After = [Self] { if (Self.IsValid() && !Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->AfterPhoto(); };
+	// (STORY-OUT 26: Before/After hid the Story anomaly pilot's film-only figures; nothing else sets them)
 	// someone on the film only: out in the night where the glimpses are (SARO, the highway, Caliche)
 	A.GhostGround = [Self]() -> TFunction<double(double, double)>
 	{
@@ -227,7 +224,7 @@ void US47Night::Init(US47Main* InM)
 		// (Caliche's own ground by the diner's lot, world/Town.ts floorAt, is the town's: the road's ground here)
 		return G.Ground;
 	};
-	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->TagPhoto(Shot); } };
+	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); } };
 	// TRAIL-CAM-20261114: a trail camera's frame is registered as any frame is (its claim once an incident), quietly: the player is not there.
 	A.Remote = [Self](const FS47AlbumShot& Shot)
 	{
@@ -246,7 +243,6 @@ void US47Night::Init(US47Main* InM)
 	{
 		if (!Self.IsValid()) return;
 		US47Main* Mn = Self->M;
-		if (!Mn->IsFreeform() && Mn->Anomaly) Mn->Anomaly->Photo(Shot);
 		if (Mn->IsFreeform() && Mn->Freeform && Mn->Freeform->Director) Mn->Freeform->Director->Photo(Shot);
 		if (Mn->Audio) Mn->Audio->Shutter();
 		Mn->UI->ShutterFlash();
@@ -473,7 +469,6 @@ FString US47Night::SurfaceAt() const
 bool US47Night::OneAtATime() const
 {
 	if (M && M->Evening && M->Evening->MealBusy()) return true;
-	if (M && M->AnomalyWorld && M->AnomalyWorld->Busy()) return true;
 	// one of the night's things is going: nothing else starts (the one-at-a-time rule; each of them
 	// also waits for the others itself, as before)
 	return NightGoing() || Is(Hooks.NinthQuiet);
