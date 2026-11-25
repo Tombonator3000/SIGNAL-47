@@ -6,6 +6,23 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 25. november kl. 19:19 (d209), versjon 0.9.209
+
+Toms spilltest av 0.9.208 i kveld. Ikke spilt av menneske etter rettelsene.
+
+- **Billys (`s47.look.LampLiftAirCarStill`):** tåkelommen i frontlysene toner ut når bilen kjører, inn igjen når den står.
+- **Alderete-låven (`s47.look.LampLiftAirFlat`, `LampLiftAirFarm`, `LampLiftFarm`):** gårdslampene var regnet som vegglamper og ble en hvit kule; nå egen, svak andel og lomma ligger under lampa. Lysene inne i låven står lavt mot bakveggen og under loftsbjelkene (`s47.farm.BarnLightLow`).
+- **Telefonen (`s47.phone.RingEarshot` 40 m):** høres og varsles bare nær kontrollromstelefonen, lyden kommer fra telefonen; også Dales og Wards anrop.
+- **Kranlyden kl. 03 (`s47.unease.TapSeconds` 10):** uro-hendelsen med rennende kran stopper av seg selv, også gjennom pause.
+- **Motell-TV-en (`s47.motel.TvSteady`):** jevnt sus etter sendeslutt, ingen pumpende brumming.
+- **Kartet (`s47.map.WorthALookMark`):** WORTH A LOOK-kort om feederen og veiskulderen får merke på kartet mens de er åpne.
+- **Feederen (`s47.place.FeederArrival`):** funnet kommer også når feederen ligger i diner-området.
+- **Esperanza-gruva (`s47.mission.MineDay`):** besøk om dagen gir trekken og plankene og sier at du må komme tilbake etter mørkets frembrudd.
+- **Intro Drive (`s47.score.IntroDriveRadioOnly`):** bare på radioen (1090-stasjonen), ikke i bakgrunnsmusikken.
+- **Himmellys (`s47.fx.SkyFlicker`, `SkyStrobe`, `SkyTwinkle`, `SkyShimmer`, `SkyFlare`, `SkyTrail`, `FilmNoDepth`):** flyblink (dobbel strobe, rødt fyr), glimt og flimmer, ny Niagara `NS_S47_SkyFlare` (glorie, striper, gnister, spor); den mørke prikken i kjernen er borte. Stjernehimmelen urørt.
+- **Butikken (`s47.ui.ShopClear`, `s47.ui.TabCash`):** CASH øverst, én kort rad per vare med pris og status, det du har samlet på én linje, detaljer nederst; notatboka viser CASH øverst.
+- **Prøver:** selvtest OK (8440), F10 Sky 7/7 og Lamps 12/12; full gate PASS, levering ALL PASS.
+
 ## Installert 25. november kl. 13:37 (d208), versjon 0.9.208
 
 FX-LIFT (Toms ønske 25. nov). Ikke spilt av menneske.
