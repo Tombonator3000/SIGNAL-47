@@ -31,7 +31,7 @@ struct FS47Task;
 //    US47Flow (PauseStatus' clock, WriteSave's card clock, the "evening" checkpoint, GameSaveBlock), US47TownLayer (the motel broadcast
 //    held through the opening), SS47Widgets (the card's LATE AFTERNOON), (the waitress's speech and her place in the supper scene: S47Waitress, gone with the MetaHuman, METAHUMAN-OUT-20261124);
 //  - callers that only a Story game reaches (by the session, the evening timeline or Enabled()): AS47Story (title, tasks, objective
-//    toast, logbook, the feeder wrappers, SignalOutage), FS47Anomaly (the pilot), FS47Takeaway (held here), US47World (the Story truck
+//    toast, logbook, the feeder wrappers, SignalOutage), FS47Takeaway (held here), US47World (the Story truck
 //    choice, RestoreTransport's wagon pose), FS47SkyVisitors (the Story stage, the early pass), FS47Office (SyncFacts, the Story
 //    office's papers), US47Flow (Begin, the -S47Evening start);
 //  - FS47Substation's T01/T02: Commit only while Enabled(); SyncFacts and SyncFollowupFacts set ctx_* flags on this Pack in any session

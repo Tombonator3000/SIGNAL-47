@@ -55,8 +55,6 @@ public:
 	UPROPERTY() TObjectPtr<class US47Station> Station; // world.site: STATION 01 (built from the export); shared, not chapter three's
 	UPROPERTY() TObjectPtr<class US47Room6> Room6;    // World.ts: room 6 at the motel; shared, not chapter four's
 	UPROPERTY() TObjectPtr<class US47Motel> Motel;    // World.ts: the motel's front (MotelFront); shared, not chapter four's
-	TSharedPtr<class FS47Anomaly> Anomaly;
-	TSharedPtr<class FS47AnomalyWorld> AnomalyWorld;
 	TSharedPtr<class FS47Substation> Substation; // local, persistent Caliche Junction inspection circuit
 	TSharedPtr<class FS47RoomLights> RoomLights; // saved room switches; electrical supply remains upstream
 	TSharedPtr<class FS47EastWing> EastWing; // native east wing: test lab, parts, calibration, garage

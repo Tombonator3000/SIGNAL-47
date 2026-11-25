@@ -8,7 +8,6 @@
 #include "S47PhotoOwn.h"
 #include "S47LoopDesk.h"
 #include "S47PhotoLoop.h"
-#include "S47Anomaly.h"
 #include "S47Audio.h"
 #include "S47CameraKit.h"
 #include "S47Darkroom.h"
@@ -59,7 +58,8 @@ bool FS47PhotoLab::InDark(const FString& Text) const
 }
 bool FS47PhotoLab::EarlyCamera() const
 {
-	return M && ((M->IsFreeform() && M->FieldCamera && M->FieldCamera->bHave) || (M->Anomaly && M->Anomaly->Data.bEarlyCamera));
+	// (STORY-OUT 26: the Story anomaly pilot's early camera went with the pilot)
+	return M && M->IsFreeform() && M->FieldCamera && M->FieldCamera->bHave;
 }
 
 // ---------- construction (main.ts: the field camera, the yard, the keys) ----------

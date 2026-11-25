@@ -11,6 +11,8 @@
 #include "S47Truck.h"
 #include "S47Main.h"
 #include "S47TownRemodel.h"
+#include "S47Town.h"
+#include "S47TownLayer.h"
 #include "S47SaroClip.h"
 #include "S47StationLook.h"
 #include "S47StationSeam.h"
@@ -566,6 +568,9 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
   // in the picture; then the camera as it renders is read back and the line FAILs, saying why, when the bar is out of the frame or hidden.
   const auto SheriffShot = [this](const FString& Label, int32 On)
   {
+   // (the d216 sweep: "the patrol car is not drawn now": in Freeform the deputy sleeps at home at night and his car with him; the line
+   // parks it at the office as the town does while he is on duty, S47Town::PlaceCar; ClearRunning gives the town its own state back)
+   if (M->TownLayer && M->TownLayer->Town) M->TownLayer->Town->SetDevCar(true);
    UStaticMeshComponent* Car = nullptr; FVector BarUE = FVector::ZeroVector; bool bShown = false;
    UWorld* World = M->Player ? M->Player->GetWorld() : nullptr;
    if (!World || !AS47Props::PatrolBar(Car, BarUE, bShown) || !Car) { UE_LOG(LogS47Looks, Error, TEXT("S47: %s FAIL: no patrol car with a light bar"), *Label); Tell(false, TEXT("FAIL: no patrol car with a light bar is placed in this world")); return; }

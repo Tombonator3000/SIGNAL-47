@@ -17,7 +17,7 @@
 #include "S47MessageQueue.h"
 #include "S47Gamepad.h"
 #include "S47Evening.h"
-#include "S47EveningVisual.h"
+#include "S47ArrivalArea.h"
 #include "S47Timeline.h"
 #include "S47CalicheAccess.h"
 #include "S47CB.h"
@@ -1252,7 +1252,7 @@ void US47World::TripStep(double Dt)
 	{
 		for (const TCHAR* Pl : PLACES)
 		{
-			if ((Pl == T.To || T.bLeft) && S47Legs::LegOf(Pl) == Id && (bCommuteVehicle && FString(Pl)==TEXT("saro") ? FS47EveningVisual::FitsArrivalArea(D.Pos,D.Heading) : InBox(ParkBox(Pl), D.Pos))) { Stop = Pl; break; }
+			if ((Pl == T.To || T.bLeft) && S47Legs::LegOf(Pl) == Id && (bCommuteVehicle && FString(Pl)==TEXT("saro") ? S47ArrivalArea::Fits(D.Pos,D.Heading) : InBox(ParkBox(Pl), D.Pos))) { Stop = Pl; break; }
 		}
 	}
 	if (!Stop.IsEmpty())
@@ -1265,7 +1265,7 @@ void US47World::TripStep(double Dt)
 
 TOptional<FS47Box2> US47World::ParkBox(const FString& Place) const
 {
-	if (Place == TEXT("saro") && bCommuteVehicle) return FS47Box2{FS47EveningVisual::ArrivalMinX,FS47EveningVisual::ArrivalMaxX,FS47EveningVisual::ArrivalMinZ,FS47EveningVisual::ArrivalMaxZ};
+	if (Place == TEXT("saro") && bCommuteVehicle) return FS47Box2{S47ArrivalArea::MinX,S47ArrivalArea::MaxX,S47ArrivalArea::MinZ,S47ArrivalArea::MaxZ};
  // Select a bounded parking region only around the actual vehicle. Normal arrivals
  // still target the original pad; parking at the wing requires its full footprint to fit.
  if(Place==TEXT("saro"))if(const FLegRec* Saro=Legs.Find(TEXT("saro")))
@@ -1757,7 +1757,7 @@ bool US47World::TruckOnLot() const
 	const FS47Truck* T = TruckAt.IsEmpty() ? nullptr : TruckOf(TruckAt);
 	const TOptional<FS47Box2> B = TruckAt.IsEmpty() ? TOptional<FS47Box2>() : ParkBox(TruckAt);
 	if (!T || !B) return false;
-	if (bCommuteVehicle && TruckAt==TEXT("saro")) return FS47EveningVisual::FitsArrivalArea(T->Position,T->Rotation.Y);
+	if (bCommuteVehicle && TruckAt==TEXT("saro")) return S47ArrivalArea::Fits(T->Position,T->Rotation.Y);
 	const FVector& Q = T->Position;
 	return Q.X > B->MinX - 2 && Q.X < B->MaxX + 2 && Q.Z > B->MinZ - 2 && Q.Z < B->MaxZ + 2;
 }
@@ -1808,7 +1808,7 @@ FS47DriveIn US47World::AutoInput(double Dt)
 	if (!Key.IsEmpty()) Route = Id == TEXT("road") ? &S47Legs::RoadRoute(RoadTo, D.Pos.Z - ROAD_ORIGIN.Z) : L->Area->Routes.Find(Key);
 	const bool Visitor = bCommuteVehicle && Id==TEXT("saro") && Next==TEXT("park") && Trip->To==TEXT("saro");
 	// Personal arrival turns off before the ramp. Service routes remain unchanged.
-	static const TArray<FVector> VisitorRoute={FVector(-22.2,-.62,60),FVector(-22.2,-.62,32),FVector(-20,-.62,26),FVector(-16.8,-.62,24),FVector(-13,-.62,22),FVector(-12.8,-.62,18),FS47EveningVisual::ArrivalPark()};
+	static const TArray<FVector> VisitorRoute={FVector(-22.2,-.62,60),FVector(-22.2,-.62,32),FVector(-20,-.62,26),FVector(-16.8,-.62,24),FVector(-13,-.62,22),FVector(-12.8,-.62,18),S47ArrivalArea::Park()};
 	if (Visitor) Route=&VisitorRoute;
 	// JOURNEY-GARAGE-20261117: a new game's Jeep stands in the east wing's garage (US47Flow::StartGame, 35.4 -0.4, facing the roll-up
 	// door). The road route starts on the old pad (9, 9); aimed at from the garage, the autopilot turned into the wing's wall (eastwing:g1/g2).
@@ -2597,7 +2597,7 @@ void US47World::SetPersonalPark(const FVector& Position, double Heading, bool bV
   R.MinX=R.MaxX=R.MinZ=R.MaxZ=1e9;M->Player->PersonalCarBox.Reset();return;
  }
  AS47Walker::FTruckBox B; B.Area=WalkArea; B.X=Position.X; B.Z=Position.Z; B.Heading=Heading;
- B.HalfW=bService?1.05:FS47EveningVisual::PersonalHalfWidth();B.HalfL=bService?2.75:FS47EveningVisual::PersonalHalfLength();
+ B.HalfW=bService?1.05:S47ArrivalArea::PersonalHalfWidth();B.HalfL=bService?2.75:S47ArrivalArea::PersonalHalfLength();
  const double C=FMath::Abs(FMath::Cos(Heading)),S=FMath::Abs(FMath::Sin(Heading));
  const double Hx=B.HalfW*C+B.HalfL*S,Hz=B.HalfW*S+B.HalfL*C;
  R.MinX=B.X-Hx;R.MaxX=B.X+Hx;R.MinZ=B.Z-Hz;R.MaxZ=B.Z+Hz;
@@ -2637,7 +2637,7 @@ FString US47World::PersonalPlace() const { return S47J::Str(ParkedVehicle(true),
 FVector US47World::PersonalPosition() const
 {
  const auto P=S47J::Obj(ParkedVehicle(true),TEXT("pose"));
- return P?FVector(S47J::Num(P,TEXT("x")),S47J::Num(P,TEXT("y")),S47J::Num(P,TEXT("z"))):FS47EveningVisual::ArrivalPark();
+ return P?FVector(S47J::Num(P,TEXT("x")),S47J::Num(P,TEXT("y")),S47J::Num(P,TEXT("z"))):S47ArrivalArea::Park();
 }
 double US47World::PersonalHeading() const { return S47J::Num(S47J::Obj(ParkedVehicle(true),TEXT("pose")),TEXT("h")); }
 FString US47World::ServicePlace() const { return S47J::Str(ParkedVehicle(false),TEXT("at"),TEXT("saro")); }
@@ -2672,7 +2672,7 @@ void US47World::RestoreTransport(const S47J::FObj& Saved)
  }
  if (!PersonalVehicle)
  {
-  const FVector P=M && M->Evening?M->Evening->PersonalCarPosition():FS47EveningVisual::ArrivalPark();
+  const FVector P=M && M->Evening?M->Evening->PersonalCarPosition():S47ArrivalArea::Park();
   const double H=M && M->Evening?M->Evening->PersonalCarHeading():0;
   PersonalVehicle=S47J::New(); auto Pose=S47J::New(); S47J::Set(Pose,TEXT("at"),TEXT("saro"));
   S47J::Set(Pose,TEXT("x"),P.X); S47J::Set(Pose,TEXT("y"),P.Y); S47J::Set(Pose,TEXT("z"),P.Z); S47J::Set(Pose,TEXT("h"),H);

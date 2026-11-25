@@ -61,8 +61,6 @@
 #include "S47PlasterCast.h"
 #include "S47GreyErrand.h"
 #include "S47LandPlaceFixes.h"
-#include "S47Anomaly.h"
-#include "S47AnomalyWorld.h"
 #include "SS47Widgets.h"
 #include "S47TownLayer.h"
 #include "S47Diner.h"
@@ -125,7 +123,7 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 // QUICK-REPAIR-20261124: the short repair's box does not count as a panel: the night goes on round it (FS47FreeformWorld::MiniRunsClock)
 bool US47Main::ModalOpen() const { return UI && UI->Modal() && !(Freeform && Freeform->Field && Freeform->Field->MiniRunsClock()); }
 
-bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
+bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()); }
 
 void US47Main::RequestAutosave(bool bMilestone)
 {
@@ -185,8 +183,6 @@ void US47Main::Step(double Dt)
 		if (bFree) Substation->StepVisuals(Dt); // Shared site feedback, without advancing authored T01/T02.
 		else Substation->Step(Dt);
 	}
-	if (!bFree && Mode == EMode::Play && Anomaly) Anomaly->Step(Dt);
-	if (!bFree && Mode == EMode::Play && AnomalyWorld) AnomalyWorld->Step(Dt);
 	const bool bOpening = Evening && Evening->Opening();
 	// main.ts, after game.update: the walk gap to STATION 01 from chapter three, the old road's barricades
 	// open from chapter five's road (World.setStoryPlaces)
@@ -227,7 +223,6 @@ void US47Main::Step(double Dt)
 		Tv.Jam = FMath::Max(Freeform ? double(Freeform->ScreenInterference()) : 0.0, FS47TvProgramme::JamAsked());
 		TownLayer->MotelTv->Update(Dt, Tv);
 	}
-	if (!bFree && AnomalyWorld) AnomalyWorld->DreadStep(Dt);
 	// main.ts: the closer look, the lens narrowing while right mouse is held (S47Phones.cpp)
 	if (Phones) Phones->LookStep(Dt);
 	// M2: what is out there near the player, then what reads it: the gear (before the flashlight's own update, which shows it),
