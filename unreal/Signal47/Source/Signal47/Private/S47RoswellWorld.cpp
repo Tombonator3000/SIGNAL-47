@@ -366,23 +366,29 @@ bool FS47RoswellWorld::IsStandable(const FVector& Foot) const
  if (!Finite(Foot)) return false;
  const FIntVector Key = Millimetres(Foot);
  if (bPlanning) if (const bool* Existing = PlanningStand.Find(Key)) return *Existing;
- auto Check = [this, &Foot]()
- {
- if (!GroundAllowed(Foot)) return false;
+ const bool bClear = StandWhy(Foot) == nullptr;
+ if (bPlanning) PlanningStand.Add(Key, bClear);
+ return bClear;
+}
+
+const TCHAR* FS47RoswellWorld::StandWhy(const FVector& Foot) const
+{
+ // (IsStandable's own tests, ROSWELL-HITS2-20261125: each refusal named)
+ if (!Finite(Foot)) return TEXT("not a place");
+ if (!GroundAllowed(Foot)) return RoofLayer(Foot) ? TEXT("off the roof's slab") : TEXT("ground the walk refuses");
  const auto Y = Floor(Foot);
- if (!Y.IsSet() || FMath::Abs(Y.GetValue() - Foot.Y) > .10) return false;
- for (const FS47Rect& R : Blocks(RoofLayer(Foot))) if (Inside(R, Foot, Radius)) return false;
+ if (!Y.IsSet()) return TEXT("no floor under the foot");
+ if (FMath::Abs(Y.GetValue() - Foot.Y) > .10) return TEXT("the floor more than 0.1 m from the foot");
+ for (const FS47Rect& R : Blocks(RoofLayer(Foot))) if (Inside(R, Foot, Radius)) return TEXT("within a body's radius of a collider rect");
  // Centre plus four sole samples rejects cracks and unsupported roof/terrain edges.
  for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
  {
   const auto Edge = Support(Foot + Offset);
-  if (!Edge.IsSet() || FMath::Abs(Edge.GetValue() - Foot.Y) > MaxStep) return false;
+  if (!Edge.IsSet()) return TEXT("the sole unsupported (no floor 0.16 m off)");
+  if (FMath::Abs(Edge.GetValue() - Foot.Y) > MaxStep) return TEXT("the sole unsupported (a step 0.16 m off)");
  }
- return BodyClear(Foot, Foot);
- };
- const bool bClear = Check();
- if (bPlanning) PlanningStand.Add(Key, bClear);
- return bClear;
+ if (!BodyClear(Foot, Foot)) return bPlanningExhausted ? TEXT("native query budget") : TEXT("something solid in the body's capsule");
+ return nullptr;
 }
 
 bool FS47RoswellWorld::MoveAllowed(const FVector& From, const FVector& To) const
