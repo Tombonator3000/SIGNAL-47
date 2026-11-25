@@ -28,6 +28,8 @@ namespace S47AlienAgendaLocal
  TAutoConsoleVariable<int32> CvCards(TEXT("s47.alien.AgendaCards"),1,TEXT("AGENDA-CARDS-20261125 (ALIEN_AGENDA.md roles): 1 the Nordic is the observer (the crew's figure on the rise is his, on the road he crosses first and stops on the crown turned to the lights; never the one on foot that comes nearer nor the one in the beam), the Cosmic one only answers (on a night after a big recording kept or a taking by the crew: the crew's figure on the rise, on foot and in the beam is hers, the rise and the road a little more often), the crab crosses the road seldom in weeks one and three, mostly in weeks two and four, and then always leaves its prints. 0 as before. Only with s47.alien.Agenda 1."));
  TAutoConsoleVariable<int32> CvCryptids(TEXT("s47.alien.CryptidGroup"),1,TEXT("AGENDA-CARDS-20261125: 1 the cryptids (the Shadow Man, the scenarios J to N, the shade on the rise, in the beam and over the road) are their own group with their own table by their own tide (nights 1-30 their own nights, 31-35 more, from 36 with the crew back the shade never under week four's mean, with s47.alien.AfterThirty 0 more for good); the crew's week never turns the shade into one of the crew. 0 as before. Only with s47.alien.Agenda 1."));
  int32 ForceCards=-1,ForceCryptids=-1;
+ // AGENDA-LEAVE-20261125 (S47AlienAgenda.h: the leaving and the coming back as a show over the array)
+ TAutoConsoleVariable<int32> CvLeaveShow(TEXT("s47.alien.AgendaLeaveShow"),1,TEXT("AGENDA-LEAVE-20261125 (ALIEN_AGENDA.md, night 30 and night 36): 1 on the leaving night (30, and a later cycle's last) from 01:30 the lights gather over the array, hang, go off in a fast line to the west-north-west and wink out far off, a faint burst on the receiver; on the night they come back (36, 64, ...) from 00:30 a slow V winks in far out on that same bearing, comes in over the array, hangs, spreads and fades. Out of doors at SARO or on the road, once per save each, no word. 0 neither is shown. Only with s47.alien.Agenda 1 (the coming back also with s47.alien.AfterThirty 1)."));
  int32 AnsweredNights[S47AlienAgenda::AnsweredKeep]={};int32 AnsweredNext=0;
 
  // The rhythm's ids by what they pull on (director.json's events; S47RhythmDefaults.inl). Every danger shape is not here: it stays as it
@@ -308,12 +310,13 @@ bool S47AlienAgenda::AnswerOpen(double Clock,int32 Night)
  return Clock>=AnswerFrom&&Clock<AnswerFrom+AnswerWindowSeconds;
 }
 void S47AlienAgenda::TakeAnswer(){S47AlienAgendaLocal::bAnswered=true;}
-bool S47AlienAgenda::LeavingNight(int32 Night)
+bool S47AlienAgenda::LeavingNight(int32 Night){return LeavingNightWith(On(),AfterThirty(),Night);}
+bool S47AlienAgenda::LeavingNightWith(bool bOn,bool bAfterThirty,int32 Night)
 {
- if(!On()||Night<=0)return false;
+ if(!bOn||Night<=0)return false;
  if(Night==LastNight)return true;
  // a later cycle's last Retrieve night (the seventh of its week)
- return Night>LastNight&&Phase(Night)==ES47AgendaPhase::Retrieve&&NightInPhase(Night,AfterThirty())==WeekNights;
+ return Night>LastNight&&PhaseWith(Night,bAfterThirty)==ES47AgendaPhase::Retrieve&&NightInPhase(Night,bAfterThirty)==WeekNights;
 }
 
 // ---------------------------------------------------------------- AGENDA-CARDS-20261125: the figures' cards, the cryptids' group
@@ -450,10 +453,23 @@ float S47AlienAgenda::KeptAtSaroK(int32 Kept){return 1.f+KeptAtSaroStep*float(FM
 void S47AlienAgenda::SetKeptHere(int32 Kept){S47AlienAgendaLocal::KeptNow=FMath::Max(0,Kept);}
 int32 S47AlienAgenda::KeptHere(){return S47AlienAgendaLocal::KeptNow;}
 
-bool S47AlienAgenda::ReturningNight(int32 Night)
+bool S47AlienAgenda::ReturningNight(int32 Night){return ReturningNightWith(On(),AfterThirty(),Night);}
+bool S47AlienAgenda::ReturningNightWith(bool bOn,bool bAfterThirty,int32 Night)
 {
- if(!On()||!AfterThirty()||Night<=LastNight)return false;
- return Phase(Night)==ES47AgendaPhase::Survey&&NightInPhase(Night,true)==1&&(Night-ReturnNight)%CycleNights==0;
+ if(!bOn||!bAfterThirty||Night<=LastNight)return false;
+ return PhaseWith(Night,true)==ES47AgendaPhase::Survey&&NightInPhase(Night,true)==1&&(Night-ReturnNight)%CycleNights==0;
+}
+bool S47AlienAgenda::LeaveShowOn(){return On()&&S47AlienAgendaLocal::CvLeaveShow.GetValueOnGameThread()!=0;}
+S47AlienAgenda::EShow S47AlienAgenda::ShowDueWith(bool bShow,bool bOn,bool bAfterThirty,int32 Night,double H,int32 LeftNight,int32 BackNight)
+{
+ if(!bShow||!bOn||Night<=0||!FMath::IsFinite(H))return EShow::None;
+ if(LeftNight!=Night&&H>=LeaveFromH&&H<LeaveToH&&LeavingNightWith(bOn,bAfterThirty,Night))return EShow::Leave;
+ if(BackNight!=Night&&H>=ArriveFromH&&H<ArriveToH&&ReturningNightWith(bOn,bAfterThirty,Night))return EShow::Back;
+ return EShow::None;
+}
+S47AlienAgenda::EShow S47AlienAgenda::ShowDue(int32 Night,double H,int32 LeftNight,int32 BackNight)
+{
+ return ShowDueWith(S47AlienAgendaLocal::CvLeaveShow.GetValueOnGameThread()!=0,On(),AfterThirty(),Night,H,LeftNight,BackNight);
 }
 
 const TCHAR* S47AlienAgenda::TrailName(ETrail T)
@@ -651,8 +667,29 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
   {const FTestHold H(1,1);B=ReturningNight(36)&&ReturningNight(64)&&!ReturningNight(35)&&!ReturningNight(37)&&!ReturningNight(43)&&!ReturningNight(1)&&!ReturningNight(8)&&!LeavingNight(36);}
   {const FTestHold H(1,0);B&=!ReturningNight(36)&&!ReturningNight(64);}
   {const FTestHold H(0,1);B&=!ReturningNight(36);}
-  B&=ArriveFromH<ArriveToH&&ArriveToH<=LeaveFromH&&LeaveFromH<LeaveToH;
-  Check(B,TEXT("the return: on night 36 (and 64) the lights come in as on night 1, before the hours the leaving of night 30 has; never with AfterThirty 0 or the switch off"));
+  B&=ArriveFromH<ArriveToH&&LeaveFromH<LeaveToH&&ArriveFromH==24.5&&LeaveFromH==25.5&&LeaveToH<=29.5;
+  Check(B,TEXT("the return: on night 36 (and 64) the lights come in as on night 1, from half past midnight; never with AfterThirty 0 or the switch off"));
+ }
+ // 6e AGENDA-LEAVE-20261125: the leaving and the coming back as a show: their hours, once each, the cycles' nights, nothing with a switch off
+ {
+  using E=EShow;
+  const auto D=[](bool bShow,bool bOn,bool bAfter,int32 N,double H,int32 Left=0,int32 Back=0){return ShowDueWith(bShow,bOn,bAfter,N,H,Left,Back);};
+  // night 30: from 01:30 to 05:30, not before, not after; never on 29 or 31; once (the night it was shown is kept)
+  bool B=D(true,true,true,30,25.5)==E::Leave&&D(true,true,true,30,27.)==E::Leave&&D(true,true,true,30,25.4)==E::None&&D(true,true,true,30,29.5)==E::None
+   &&D(true,true,true,30,23.)==E::None&&D(true,true,true,29,26.)==E::None&&D(true,true,true,31,26.)==E::None&&D(true,true,true,30,26.,30)==E::None&&D(true,true,true,30,26.,29)==E::Leave;
+  // with AfterThirty 0 the crew still leaves on 30, never again; the later cycles' leaving nights 63 and 91
+  B&=D(true,true,false,30,26.)==E::Leave&&D(true,true,false,63,26.)==E::None&&D(true,true,true,63,26.)==E::Leave&&D(true,true,true,91,26.)==E::Leave&&D(true,true,true,62,26.)==E::None;
+  // the coming back: 36, 64, 92 from 00:30 to 02:45, once; never 35, 37, 43, 50 or 1; never with AfterThirty 0
+  for(const int32 N:{36,64,92})B&=D(true,true,true,N,24.5)==E::Back&&D(true,true,true,N,26.)==E::Back&&D(true,true,true,N,24.4)==E::None&&D(true,true,true,N,26.75)==E::None&&D(true,true,true,N,25.,0,N)==E::None&&D(true,true,false,N,25.)==E::None;
+  for(const int32 N:{1,8,35,37,43,50,65})B&=D(true,true,true,N,25.)==E::None;
+  // the switches: AgendaLeaveShow 0 or the agenda off, nothing at all
+  for(const int32 N:{30,36,63,64,92})for(const double H:{24.6,25.6,26.,28.})B&=D(false,true,true,N,H)==E::None&&D(true,false,true,N,H)==E::None;
+  // and by the switches read (the agenda's own hold)
+  {const FTestHold H(1,1);B&=ShowDueWith(true,On(),AfterThirty(),36,25.,0,0)==E::Back&&ShowDueWith(true,On(),AfterThirty(),30,26.,0,0)==E::Leave;}
+  {const FTestHold H(1,0);B&=ShowDueWith(true,On(),AfterThirty(),36,25.,0,0)==E::None&&ShowDueWith(true,On(),AfterThirty(),30,26.,0,0)==E::Leave;}
+  {const FTestHold H(0,1);B&=ShowDueWith(true,On(),AfterThirty(),30,26.,0,0)==E::None&&ShowDueWith(true,On(),AfterThirty(),36,25.,0,0)==E::None;}
+  B&=LeaveBearing>=0.&&LeaveBearing<360.;
+  Check(B,TEXT("the leaving show: night 30 (and 63, 91) from 01:30 to 05:30, the coming back 36, 64, 92 from 00:30 to 02:45, each once a save; with AfterThirty 0 only the leaving of 30; nothing with s47.alien.AgendaLeaveShow 0 or the agenda off"));
  }
  // 7 the figures' roles by the phase
  {

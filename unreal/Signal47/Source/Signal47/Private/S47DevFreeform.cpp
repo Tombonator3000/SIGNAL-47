@@ -1,6 +1,7 @@
 #include "S47DevFreeform.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Aftermath.h"
+#include "S47AlienAgenda.h"
 #include "S47CalicheAccess.h"
 #include "S47CaseFieldTests.h"
 #include "S47DevEvents.h"
@@ -692,6 +693,25 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
   if(!bOn){Tell(false,TEXT("Freeform only"));return;}
   Tell(true,TEXT("One point of light, very high, for four minutes. Look up. From outdoors only."));
  });
+ // AGENDA-LEAVE-20261125 (s47.alien.AgendaLeaveShow, FS47SkyVisitors::StartAgendaShow): the crew's leaving and coming back over the array,
+ // on its night and hour, from SARO's yard looking out along the bearing; for pictures (-S47DevSweep). Nothing kept: the night's own still comes.
+ for(const int32 Show:{1,2})
+ {
+  const bool bLeave=Show==1;
+  E.AddFreeform(TEXT("Sky"),bLeave?TEXT("Crew leaves (night 30)"):TEXT("Crew returns (night 36)"),
+   bLeave?TEXT("night 30, 01:30, the yard: the lights gather over the array and go off in a fast line west-north-west; about 40 s"):TEXT("night 36, 00:30, the yard: a slow V comes in from the west-north-west and hangs over the array; about 2 minutes"),[this,Show,bLeave]
+  {
+   FStage Stage;Stage.Day=bLeave?S47AlienAgenda::LastNight:S47AlienAgenda::ReturnNight;Stage.From=bLeave?1.5:.5;Stage.To=bLeave?5.5:2.75;Stage.Area=TEXT("saro");
+   Stage.Where=[]{return Yard();};
+   Go(Stage,[this,Show,bLeave]
+   {
+    FVector Aim;
+    if(!M->SkyVisitors||!M->SkyVisitors->StartAgendaShow(Show,true,&Aim)){Tell(false,TEXT("Only at SARO or on the road in Freeform."));return;}
+    AimAt(Aim);
+    Tell(true,bLeave?TEXT("The lights gather over the array, flare, and go off in a line, out one by one far off. Listen for the receiver."):TEXT("A V winks in far off and comes in slowly over the array, hangs, spreads and fades. Listen for the receiver."),8);
+   });
+  });
+ }
 }
 
 // ---- the highway ----

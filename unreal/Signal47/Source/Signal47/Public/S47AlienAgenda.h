@@ -297,8 +297,26 @@ namespace S47AlienAgenda
  // The arrival as on night 1 (S47SkyVisitors: the schedule's first pass, a slow V, its distance and height), once, from ArriveFromH to
  // ArriveToH of the night (FS47Happenings::NightHour); the leaving goes LeaveFromH to LeaveToH, a fast line that goes out. No word either way.
  SIGNAL47_API bool ReturningNight(int32 Night);
- inline constexpr double ArriveFromH=24.5,ArriveToH=26.75,LeaveFromH=27.5,LeaveToH=29.75;
+ // The same two by switches given (LeavingNight and ReturningNight read On() and AfterThirty() themselves).
+ SIGNAL47_API bool LeavingNightWith(bool bOn,bool bAfterThirty,int32 Night);
+ SIGNAL47_API bool ReturningNightWith(bool bOn,bool bAfterThirty,int32 Night);
+ // AGENDA-LEAVE-20261125: the leaving from 01:30 (LeaveFromH), after the night's own beats have had the evening and long before the
+ // assessment's day (the credits are by day only, FS47Predecessor::CreditsDue); the coming back from half past midnight.
+ inline constexpr double ArriveFromH=24.5,ArriveToH=26.75,LeaveFromH=25.5,LeaveToH=29.5;
  inline constexpr double ArriveLateral=2000.,ArriveHeight=1500.,LeaveLateral=4200.,LeaveHeight=1400.;
+ // AGENDA-LEAVE-20261125 (Tom: «Lysene går i en rask linje og slukker» / «kommer inn som natt 1: en langsom V fra halv ett. Avreisen natt
+ // 30, bare motsatt vei»). s47.alien.AgendaLeaveShow (1; with s47.alien.Agenda): the two as a show over SARO's array rather than a pass
+ // across the view: on the leaving night the lights gather over the array, hang a moment, go off in a fast line toward LeaveBearing and
+ // wink out one by one far off, with a faint burst on the receiver; on the returning night a slow V winks in far out on that same bearing,
+ // comes in over the array, hangs, spreads and fades (the leaving the other way round), the receiver's burst as it arrives. Seen from the
+ // yard and the road (FS47SkyVisitors::StartAgendaShow), once per save each (the save's "agendaLeft" and "agendaBack": the night shown;
+ // an old save has neither and is fine). No word, no observation, the star sky untouched. 0: neither is shown (nor the plain pass that was).
+ SIGNAL47_API bool LeaveShowOn(); // s47.alien.AgendaLeaveShow and s47.alien.Agenda
+ inline constexpr double LeaveBearing=305.; // degrees from north, clockwise: out over the west-north-west
+ enum class EShow : uint8 { None, Leave, Back };
+ // Which show is due at NightHour H of Night (FS47Happenings::NightHour), with the night each was last shown (0: never). Pure.
+ SIGNAL47_API EShow ShowDueWith(bool bShow,bool bOn,bool bAfterThirty,int32 Night,double H,int32 LeftNight,int32 BackNight);
+ SIGNAL47_API EShow ShowDue(int32 Night,double H,int32 LeftNight,int32 BackNight); // the switches read
 
  // ---- the trail from 1947: one of the land's own places, by the save ----
  // Wagon 23 on the flat off the old grade (FS47Predecessor's wagon, WagonX/Z), the water tank on the grade that was never laid (the

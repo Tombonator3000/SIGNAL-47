@@ -1,5 +1,6 @@
 #include "S47SkyVisitors.h"
 #include "S47AlienAgenda.h"
+#include "S47Audio.h"
 #include "S47OrbPhoto.h"
 #include "S47Attention.h"
 #include "S47DuskOrb.h"
@@ -465,7 +466,7 @@ void FS47SkyFormationState::StartNatural(double Clock,double X,double Z)
  const double Hour=FormationHour(Clock);const bool bEvening=Hour>=12;
  const int32 N=Passes;Passes=FMath::Min(1000000,Passes+1);
  Form=FormationAt(N,bEvening);Lights=FormationLights(Form,bEvening);
- bActive=true;bDev=false;Age=From=0;LeaveAt=-1;Looking=0;
+ bActive=true;bDev=false;Show=0;Age=From=0;LeaveAt=-1;Looking=0;
  bFast=!bEvening&&N%3==2;bVanish=!bEvening&&!bFast&&N%4==1;
  // Each from another quarter and at its own distance: round the sky by the golden angle, off to either side of whoever is out there.
  Heading=FMath::Fmod(N*2.399963,2.*UE_DOUBLE_PI);AnchorX=X;AnchorZ=Z;
@@ -475,10 +476,58 @@ void FS47SkyFormationState::StartNatural(double Clock,double X,double Z)
 }
 void FS47SkyFormationState::StartDev(ES47SkyForm InForm,int32 Pace,double X,double Z,double InHeading,double InLateral,double InHeight)
 {
- Form=InForm;Lights=FormationLights(InForm,false);bActive=bDev=true;bFast=Pace==1;bVanish=Pace==2;LeaveAt=-1;Looking=0;
+ Form=InForm;Lights=FormationLights(InForm,false);bActive=bDev=true;Show=0;bFast=Pace==1;bVanish=Pace==2;LeaveAt=-1;Looking=0;
  // Already in the view: a slow pass starts part of the way along its crossing, and comes up from nothing where it is.
  Age=From=Seconds()*(bFast?.33:.25);
  AnchorX=X;AnchorZ=Z;Heading=InHeading;Lateral=InLateral;Height=InHeight;
+}
+void FS47SkyFormationState::StartShow(int32 InShow,double X,double Y,double Z,double BearingDeg)
+{
+ Show=FMath::Clamp(InShow,1,2);Form=Show==1?ES47SkyForm::Line:ES47SkyForm::V;Lights=ShowLights;
+ bActive=bDev=true;bFast=Show==1;bVanish=false;LeaveAt=-1;Looking=0;Age=From=0;
+ AnchorX=X;AnchorZ=Z;Height=Y;Heading=HeadingOf(BearingDeg);Lateral=0;
+}
+// AGENDA-LEAVE-20261125: the leaving: in over the array from nothing, scattered loose, drawn together into the line, a hang and a flare,
+// then off along the bearing faster and faster, each a beat behind the one ahead so the line draws out, climbing a little, and out one
+// after another from the front, far off and low. The coming back is the same the other way round, slower and as a V nose first: they
+// wink in far out on the bearing from the last to the first, come in slowing over the array, hang, spread loose and fade.
+FVector FS47SkyFormationState::ShowAt(int32 InShow,int32 Light,int32 Count,double T,double X,double Y,double Z,double InHeading)
+{
+ const FVector Ahead(FMath::Sin(InHeading),0,FMath::Cos(InHeading)),Side(FMath::Cos(InHeading),0,-FMath::Sin(InHeading));
+ const auto Smooth=[](double A){const double C=FMath::Clamp(A,0.,1.);return C*C*(3.-2.*C);};
+ const FVector2D Loose=Slot(ES47SkyForm::Scatter,Light,FMath::Max(1,Count),T)*1.8;
+ FVector2D O;double Out=0,Rise=0;
+ if(InShow==2)
+ {
+  FVector2D V=Slot(ES47SkyForm::V,Light,Count,T);V.X=-V.X; // nose first, toward the array
+  O=FMath::Lerp(V,Loose,Smooth((T-BackHold)/(ShowBackSeconds-BackHold-4.)));
+  const double U=1.-FMath::Clamp((T-BackWinked)/(BackHere-BackWinked),0.,1.);
+  Out=ShowFar*U*U;Rise=ShowRise*U;
+ }
+ else
+ {
+  O=FMath::Lerp(Loose,Slot(ES47SkyForm::Line,Light,Count,0.),Smooth((T-1.)/(LeaveGathered-1.)));
+  const double U=FMath::Clamp((T-LeaveGo-Light*.3)/(ShowLeaveSeconds-LeaveGo),0.,1.);
+  Out=ShowFar*FMath::Pow(U,2.2);Rise=ShowRise*U;
+ }
+ // a slow bob while they hang, each its own
+ const double Bob=18.*FMath::Sin(T*.7+Light*1.3);
+ return FVector(X,Y+Rise+Bob,Z)+Ahead*(ShowOut+Out+O.X)+Side*O.Y;
+}
+double FS47SkyFormationState::ShowLevel(int32 InShow,int32 Light,int32 Count,double T)
+{
+ if(!(T>=0))return 0.;
+ if(InShow==2)
+ {
+  const double In=2.+(Count-1-Light)*2.6; // the last to go out on night 30 is the first back
+  const double L=FMath::Clamp((T-In)/.6,0.,1.)*FMath::Clamp((ShowBackSeconds-T)/12.,0.,1.);
+  // a brief swell as they come to hang over the array
+  return L*(1.+.45*FMath::Clamp(1.-FMath::Abs(T-BackHere)/3.,0.,1.));
+ }
+ const double Wink=LeaveWink+Light*.9; // the front one first
+ const double L=FMath::Clamp(T/LeaveIn,0.,1.)*FMath::Clamp((Wink-T)/.2,0.,1.);
+ // the flare before they go
+ return L*(1.+.6*FMath::Clamp(1.-FMath::Abs(T-(LeaveGo-.4))/1.4,0.,1.));
 }
 bool FS47SkyFormationState::Finished()const
 {
@@ -520,6 +569,7 @@ FVector2D FS47SkyFormationState::Slot(ES47SkyForm InForm,int32 Light,int32 Count
 }
 FVector FS47SkyFormationState::MapPosition(int32 Light)const
 {
+ if(Show)return ShowAt(Show,Light,Lights,Age,AnchorX,Height,AnchorZ,Heading);
  const double P=FMath::Clamp(Age/Seconds(),0.,1.),Along=bFast?22000.:7000.;
  const FVector Ahead(FMath::Sin(Heading),0,FMath::Cos(Heading)),Side(FMath::Cos(Heading),0,-FMath::Sin(Heading));
  const FVector2D O=Slot(Form,Light,Lights,Age);
@@ -529,6 +579,12 @@ FVector FS47SkyFormationState::MapPosition(int32 Light)const
 }
 double FS47SkyFormationState::Level(int32 Light)const
 {
+ if(Show)
+ {
+  double L=ShowLevel(Show,Light,Lights,Age);
+  if(LeaveAt>=0)L*=FMath::Clamp(1.-(Age-LeaveAt)/1.5,0.,1.);
+  return L*(.86+.14*FMath::Sin(Age*(2.1+Light*.37)+Light*1.9));
+ }
  double L=FMath::Clamp((Age-From)/3.,0.,1.)*FMath::Clamp((Seconds()-Age)/4.,0.,1.);
  // Going out where they are, one after another and quickly.
  if(bVanish)L*=FMath::Clamp((Seconds()*.6+Light*.4-Age)/.25,0.,1.);
@@ -613,12 +669,16 @@ void FS47SkyVisitors::BeginFreeform(const S47J::FObj& Saved)
  FreeformState.Begin(Saved,M&&M->Flow&&M->Flow->bDevRun?4701986:int32(FDateTime::UtcNow().GetTicks()^FPlatformTime::Cycles64()));
  Formation.Begin(Saved?S47J::Obj(Saved,TEXT("formation")):S47J::FObj());
  Away=FAway();Away.ShownNight=S47J::Int(Saved,TEXT("eyesShown"));Away.OwedNight=S47J::Int(Saved,TEXT("eyesOwed")); // (AGENDA2-EYES-AWAY-20261124)
+ // AGENDA-LEAVE-20261125: the nights the crew was seen leave and come back, so each is once a save (an old save: neither, 0)
+ LeftNight=FMath::Max(0,S47J::Int(Saved,TEXT("agendaLeft")));ReturnedNight=FMath::Max(0,S47J::Int(Saved,TEXT("agendaBack")));bShowBurst=false;
 }
 S47J::FObj FS47SkyVisitors::SaveFreeform()const
 {
  auto O=FreeformState.Save();S47J::Set(O,TEXT("formation"),Formation.Save());
  if(Away.ShownNight>0)S47J::Set(O,TEXT("eyesShown"),Away.ShownNight);
  if(Away.OwedNight>0)S47J::Set(O,TEXT("eyesOwed"),Away.OwedNight);
+ if(LeftNight>0)S47J::Set(O,TEXT("agendaLeft"),LeftNight);
+ if(ReturnedNight>0)S47J::Set(O,TEXT("agendaBack"),ReturnedNight);
  return O;
 }
 void FS47SkyVisitors::StopFreeform()
@@ -1036,6 +1096,22 @@ bool FS47SkyVisitors::DevFormation(ES47SkyForm InForm, int32 Pace, double InLate
  UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: sky formation %s, developer, %s%s, %d lights, in %s"), FS47SkyFormationState::Name(InForm), Formation.bFast ? TEXT("fast") : TEXT("slow"), Formation.bVanish ? TEXT(", goes out") : TEXT(""), Formation.Lights, *Area);
  return true;
 }
+bool FS47SkyVisitors::StartAgendaShow(int32 InShow, bool bDev, FVector* OutAim)
+{
+ if (InShow < 1 || InShow > 2 || !M || !M->World || !M->Player || !M->Web || M->Mode != US47Main::EMode::Play) return false;
+ const FString Area = M->World->Area;
+ // Over the array: seen from SARO's yard and from the road (and, for a developer's picture, from STATION 01's ground).
+ if (Area != TEXT("saro") && Area != TEXT("road") && !(bDev && Area == TEXT("station01"))) return false;
+ if (!bDev && Formation.bActive) return false;
+ ClearPreview();
+ double X = 0, Z = 0; S47OpenLand::RoadOf(TEXT("saro"), 9, 0, X, Z);
+ const double Y = S47FarmWorld::FloorRoad(X, Z) + FS47SkyFormationState::ShowUp;
+ Formation.StartShow(InShow, X, Y, Z, S47AlienAgenda::LeaveBearing);
+ bShowBurst = false;
+ if (OutAim) *OutAim = WorldPosition(Formation.ShowAt(InShow, 0, Formation.Lights, InShow == 1 ? FS47SkyFormationState::LeaveGathered : FS47SkyFormationState::BackWinked + 20., X, Y, Z, Formation.Heading), Area);
+ UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda show: the lights %s over the array, bearing %03.0f, %d lights, in %s%s"), InShow == 1 ? TEXT("leave") : TEXT("come back"), S47AlienAgenda::LeaveBearing, Formation.Lights, *Area, bDev ? TEXT(" (developer)") : TEXT(""));
+ return true;
+}
 void FS47SkyVisitors::DevFormationStop()
 {
  if (Formation.bActive && Formation.bDev) { Formation.bActive = false; HidePoints(); }
@@ -1137,8 +1213,8 @@ void FS47SkyVisitors::StepFormation(double Dt)
  }
  // ALIEN-AGENDA-20261124 (S47AlienAgenda.h): three beats of the lights that are already here, never a word. The light that answers: after
  // a taking or an anomaly on tape, once, a few lights for a short while over a player out of doors in the dark, and gone (the Cosmic
- // one's card: show its light and go). And on night 30 (a later cycle's last night) the leaving: from 03:30 a line that goes fast and
- // goes out. Shown as the F10 formation is (no observation, nothing saved, the night's own schedule untouched). s47.alien.Agenda 0: neither.
+ // one's card: show its light and go). And on night 30 (a later cycle's last night) the leaving: from 01:30 a line that goes fast and
+ // goes out (AGENDA-LEAVE-20261125: a show over the array, below). Shown as the F10 formation is (no observation, nothing saved, the night's own schedule untouched). s47.alien.Agenda 0: neither.
  if (!Formation.bActive && bQuiet && !Session->InTutorial() && !Preview.bEnabled && Session->RulesLive() && !(Session->Taken && Session->Taken->Indoors()) && S47AlienAgenda::On())
  {
   const int32 Night = FS47FreeformSession::NightOf(Clock);
@@ -1148,21 +1224,34 @@ void FS47SkyVisitors::StepFormation(double Dt)
    S47AlienAgenda::TakeAnswer();
    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: a light answers (night %d, %.2f h)"), Night, H);
   }
-  else if (LeftNight != Night && H >= S47AlienAgenda::LeaveFromH && H < S47AlienAgenda::LeaveToH && S47AlienAgenda::LeavingNight(Night) && DevFormation(ES47SkyForm::Line, 1, S47AlienAgenda::LeaveLateral, S47AlienAgenda::LeaveHeight))
+  // AGENDA-LEAVE-20261125 (s47.alien.AgendaLeaveShow): the leaving of night 30 (a later cycle's last) from 01:30 and the coming back
+  // (36, 64, ...) from half past midnight, as a show over the array (FS47SkyFormationState::StartShow), once a save each, in the dark.
+  // AGENDA2-20261124 had them as a pass across the view (a line, a V); 0 now shows neither.
+  else if (S47NightTiers::Dark(FMath::Fmod(Clock, 86400.) / 3600.))
   {
-   LeftNight = Night;
-   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights leave (night %d, %.2f h)"), Night, H);
-  }
-  // AGENDA2-20261124: the night they come back after Continue (36, 64, ...): the arrival as night 1 had it, the schedule's first pass (a
-  // slow V of seven at its distance and height, coming up from nothing), from half past midnight, once; the leaving the other way round.
-  else if (ReturnedNight != Night && H >= S47AlienAgenda::ArriveFromH && H < S47AlienAgenda::ArriveToH && S47AlienAgenda::ReturningNight(Night) && DevFormation(ES47SkyForm::V, 0, S47AlienAgenda::ArriveLateral, S47AlienAgenda::ArriveHeight))
-  {
-   ReturnedNight = Night;
-   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights come back (night %d, %.2f h)"), Night, H);
+   const S47AlienAgenda::EShow Show = S47AlienAgenda::LeaveShowOn() ? S47AlienAgenda::ShowDue(Night, H, LeftNight, ReturnedNight) : S47AlienAgenda::EShow::None;
+   if (Show != S47AlienAgenda::EShow::None && StartAgendaShow(int32(Show), false))
+   {
+    (Show == S47AlienAgenda::EShow::Leave ? LeftNight : ReturnedNight) = Night;
+    M->RequestAutosave();
+    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights %s (night %d, %.2f h)"), Show == S47AlienAgenda::EShow::Leave ? TEXT("leave") : TEXT("come back"), Night, H);
+   }
   }
  }
  if (!Formation.bActive) return;
  Formation.Age += FMath::Max(0., Dt);
+ // AGENDA-LEAVE-20261125: a faint burst on the receiver as the line goes, or as the V comes to hang over the array; once a show
+ if (Formation.Show && !bShowBurst && Formation.Age >= (Formation.Show == 1 ? FS47SkyFormationState::LeaveGo : FS47SkyFormationState::BackHere - 4.))
+ {
+  bShowBurst = true;
+  if (M->Audio)
+  {
+   const FString Burst = M->Audio->Or(TEXT("radio_crackle_short"), TEXT("alienRadio"));
+   FS47Sound First; First.Gain = .3f; First.Lp = 2600.f; M->Audio->Sfx(Burst, First);
+   FS47Sound Again; Again.Gain = .2f; Again.Rate = .82f; Again.When = .4f; Again.Lp = 2200.f; M->Audio->Sfx(Burst, Again);
+  }
+  UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the receiver bursts as the lights %s"), Formation.Show == 1 ? TEXT("go") : TEXT("come in"));
+ }
  // Whatever begins out here has the night to itself: they go, and do not stand over it.
  if (!Formation.bDev && !bQuiet && Formation.LeaveAt < 0)
  {
@@ -1184,8 +1273,9 @@ void FS47SkyVisitors::DrawFormation(double Dt, const FString& Area)
  const FS47Cam Cam = FS47Cam::Of(M->Player, 30000);
  FVector2D Size(1600, 900);
  if (M->Web->GetWorld() && M->Web->GetWorld()->GetGameViewport()) M->Web->GetWorld()->GetGameViewport()->GetViewportSize(Size);
- const double DiscPixels = (Formation.bDev ? 10. : 8.5) * FMath::Max(1., Size.Y) / 900.;
- const double Boost = Formation.bDev ? DevBoost() : 1.;
+ // AGENDA-LEAVE-20261125: the crew's leaving and coming back a little larger and brighter than any pass, to be noticed
+ const double DiscPixels = (Formation.Show ? 12.5 : Formation.bDev ? 10. : 8.5) * FMath::Max(1., Size.Y) / 900.;
+ const double Boost = (Formation.bDev ? DevBoost() : 1.) * (Formation.Show ? 1.35 : 1.);
  int32 Seen = 0; FVector SeenAt = FVector::ZeroVector;
  TArray<FVector> Heard; TArray<double> HeardShow;
  for (int32 I = 0; I < Points.Num(); ++I)
@@ -1695,6 +1785,42 @@ bool FS47SkyVisitors::SelfTest(TArray<FString>& Lines)
   Check(HaloLow>HaloHigh&&HaloLow>=4.&&HaloHigh>=2.&&GainLow*4.<1.&&GainHigh*4.<1.&&GainLow>GainHigh&&GainBoost*60.<1.&&HaloBoost>HaloHigh,TEXT("the halo is wide and dim, wider low over the horizon, and never clips at any power"));
   Check(StreakGainFull>.25&&StreakGainFaint==0.&&StreakLow>StreakHigh&&FGlint::CoreK<.7,TEXT("glare streaks on the brightest only, longer low down; the hot core is small"));
   Check(FGlint::Sprites==4&&FGlint::Breath(12.,3)==FGlint::Breath(12.,3)&&FGlint::Wander(12.,3)==FGlint::Wander(12.,3)&&FGlint::Tint(12.,3,Amber)==FGlint::Tint(12.,3,Amber),TEXT("the look is fixed by time and light (nothing drawn at random, nothing saved)"));
+ }
+ // AGENDA-LEAVE-20261125: the crew's leaving and coming back over the array (FS47SkyFormationState::StartShow): quick out, slow in, on
+ // the one bearing, gathered over the array between, every light out by the end; the other way round coming back
+ {
+  using AgF = FS47SkyFormationState;
+  const double AgX = 33, AgY = 1200, AgZ = -300, AgHd = AgF::HeadingOf(S47AlienAgenda::LeaveBearing);
+  const int32 AgN = AgF::ShowLights;
+  const auto Flat = [&](const FVector& AgP) { return FVector2D(AgP.X - AgX, AgP.Z - AgZ); };
+  const auto BearingOf = [&](const FVector& AgP) { const FVector2D AgD = Flat(AgP); return FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(AgD.X, -AgD.Y)) + 360., 360.); };
+  bool bOut = true, bIn = true, bGathered = true, bLevels = true;
+  // the leaving: each light farther out each second once it goes, never back; gathered within 900 m of the point over the array
+  for (int32 AgL = 0; AgL < AgN; ++AgL)
+  {
+   double AgWas = -1;
+   for (double AgT = AgF::LeaveGo; AgT < AgF::ShowLeaveSeconds; AgT += .5) { const double AgD = Flat(AgF::ShowAt(1, AgL, AgN, AgT, AgX, AgY, AgZ, AgHd)).Size(); bOut &= AgD >= AgWas - .01; AgWas = AgD; }
+   bOut &= AgWas > AgF::ShowFar * .6 && FMath::Abs(BearingOf(AgF::ShowAt(1, AgL, AgN, AgF::ShowLeaveSeconds - 1., AgX, AgY, AgZ, AgHd)) - S47AlienAgenda::LeaveBearing) < 3.;
+   bGathered &= FVector::Dist(AgF::ShowAt(1, AgL, AgN, AgF::LeaveGathered, AgX, AgY, AgZ, AgHd), FVector(AgX, AgY, AgZ) + FVector(FMath::Sin(AgHd), 0, FMath::Cos(AgHd)) * AgF::ShowOut) < 900.;
+   // coming back: far out on the same bearing as they wink in, nearer each second, gathered over the array when they hang
+   AgWas = 1e12;
+   for (double AgT = AgF::BackWinked; AgT <= AgF::BackHere; AgT += .5) { const double AgD = Flat(AgF::ShowAt(2, AgL, AgN, AgT, AgX, AgY, AgZ, AgHd)).Size(); bIn &= AgD <= AgWas + .01; AgWas = AgD; }
+   bIn &= Flat(AgF::ShowAt(2, AgL, AgN, AgF::BackWinked, AgX, AgY, AgZ, AgHd)).Size() > AgF::ShowFar * .9 && FMath::Abs(BearingOf(AgF::ShowAt(2, AgL, AgN, AgF::BackWinked, AgX, AgY, AgZ, AgHd)) - S47AlienAgenda::LeaveBearing) < 3.;
+   bGathered &= FVector::Dist(AgF::ShowAt(2, AgL, AgN, AgF::BackHere + 2., AgX, AgY, AgZ, AgHd), FVector(AgX, AgY, AgZ) + FVector(FMath::Sin(AgHd), 0, FMath::Cos(AgHd)) * AgF::ShowOut) < 900.;
+   // levels: nothing at the start, all up while gathered or hanging, all out at the end; out one after another from the front
+   bLevels &= AgF::ShowLevel(1, AgL, AgN, 0.) == 0. && AgF::ShowLevel(1, AgL, AgN, AgF::LeaveGathered) > .5 && AgF::ShowLevel(1, AgL, AgN, AgF::ShowLeaveSeconds - .05) == 0.;
+   bLevels &= AgF::ShowLevel(2, AgL, AgN, 0.) == 0. && AgF::ShowLevel(2, AgL, AgN, AgF::BackWinked) > .5 && AgF::ShowLevel(2, AgL, AgN, AgF::BackHold) > .5 && AgF::ShowLevel(2, AgL, AgN, AgF::ShowBackSeconds) == 0.;
+  }
+  bLevels &= AgF::ShowLevel(1, 0, AgN, AgF::LeaveWink + .3) == 0. && AgF::ShowLevel(1, AgN - 1, AgN, AgF::LeaveWink + .3) > .5 && AgF::ShowLevel(2, AgN - 1, AgN, 5.) > .5 && AgF::ShowLevel(2, 0, AgN, 5.) == 0.;
+  AgF AgS; AgS.StartShow(1, AgX, AgY, AgZ, S47AlienAgenda::LeaveBearing);
+  const bool bLeave = AgS.bActive && AgS.bDev && AgS.Show == 1 && AgS.Lights == AgN && AgS.Seconds() == AgF::ShowLeaveSeconds && !AgS.Finished() && !AgS.Save()->HasField(TEXT("pass"));
+  AgS.Age = AgF::ShowLeaveSeconds; const bool bDone = AgS.Finished();
+  AgS.StartShow(2, AgX, AgY, AgZ, S47AlienAgenda::LeaveBearing); const bool bBack = AgS.Show == 2 && AgS.Form == ES47SkyForm::V && AgS.Seconds() == AgF::ShowBackSeconds && AgF::ShowBackSeconds > 2. * AgF::ShowLeaveSeconds;
+  AgS.StartDev(ES47SkyForm::V, 0, AgX, AgZ, 0., 2600., 950.); const bool bPlain = AgS.Show == 0 && AgS.Seconds() == 95.;
+  const double UpYard = FMath::RadiansToDegrees(FMath::Atan2(AgF::ShowUp, AgF::ShowOut)), UpFar = FMath::RadiansToDegrees(FMath::Atan2(AgF::ShowUp + AgF::ShowRise, AgF::ShowOut + AgF::ShowFar));
+  Check(bOut && bIn && bGathered && bLevels && bLeave && bDone && bBack && bPlain && UpYard > 20. && UpYard < 35. && UpFar < 6.,
+   *FString::Printf(TEXT("the crew's leaving: gathered over the array %.0f degrees up, a fast line out on %03.0f in %.0f s winking out from the front %.1f degrees up; the coming back the other way, a slow V in %.0f s; nothing of either kept in the save"),
+    UpYard, S47AlienAgenda::LeaveBearing, AgF::ShowLeaveSeconds, UpFar, AgF::ShowBackSeconds));
  }
  Good &= S47SelfTurnSign::SelfTest(Lines); // SELF-TURN-SIGN-20261124
  return Good;
