@@ -64,6 +64,7 @@ public:
  int32 GateAsked=0,GateRefused=0;
  int32 GateOpenNight=-1; // the night whose open gate is already logged (Gate is asked every tick by some callers); reset when a taking begins
  int32 GateRestNight=-1; // PROOF-1: the night whose rest refusal is already logged
+ int32 GateLastNight=-1; // PROOF-W4-20261125 (s47.loop.LastStretchOut): the night whose refusal is already logged and its relief owed
  // SCEN-PUMP-20261122: a caller's own terms for the taking it is about to begin (TakeNow), used once when the time goes (Apply) and then
  // let go; unset, the taker's own (Terms). The caller lets go of what it set when its taking was refused or is over.
  TOptional<FS47TakenTerms> NextTerms;
@@ -99,6 +100,7 @@ private:
  TWeakObjectPtr<AS47Walker> RiseHooked;
  void BeginRise();
  void EndRise();
+ void StepPiece(double Dt); // PROOF-W4-20261125: one piece of Step at the night's pace (s47.taken.AgeAtPace)
  US47Main* M=nullptr;
  EStage Now=EStage::None;
  ES47Taker Taker=ES47Taker::Roswell;

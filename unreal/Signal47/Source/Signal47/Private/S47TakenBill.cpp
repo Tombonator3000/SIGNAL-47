@@ -7,9 +7,16 @@
 namespace S47TakenBillLocal
 {
  TAutoConsoleVariable<int32> CvRepairBill(TEXT("s47.taken.RepairBill"),1,TEXT("T16-POWER-20261124 (T16-17 point 7): being taken leaves a repair bill on the next weekly sheet: the truck's battery and lamps if it was in the light, else the flashlight and the recorder; said in the morning note and the waking toast. 1 on, 0 as before (no bill)."));
+ TAutoConsoleVariable<int32> CvRepairWaive(TEXT("s47.taken.RepairWaive"),1,TEXT("PROOF-W4-20261125: when the week's nights did not pay for the week's charges, Dr. Ward signs off the repairs after the lost hours on the weekly sheet (their own line), so the hours nobody can account for do not put a desk week in the red. 0 = as before (always charged)."));
 }
 
 bool S47TakenBill::On(){return S47TakenBillLocal::CvRepairBill.GetValueOnAnyThread()!=0;}
+bool S47TakenBill::WaiveOn(){return S47TakenBillLocal::CvRepairWaive.GetValueOnAnyThread()!=0;}
+int32 S47TakenBill::Waived(bool bOn,int32 Taken,int32 WeekPay,int32 Charges){return bOn&&Taken>0&&WeekPay<Charges?Taken:0;}
+FString S47TakenBill::WaivedLine(int32 Amount)
+{
+ return Amount>0?FString::Printf(TEXT("\nSIGNED OFF BY DR. WARD, THE REPAIRS AFTER THE LOST HOURS -$%d: THE WEEK'S NIGHTS DID NOT PAY FOR THE WEEK"),Amount):FString();
+}
 
 int32 S47TakenBill::Fee(bool bTruck,int32 Week)
 {
@@ -62,6 +69,10 @@ bool S47TakenBill::SelfTest(TArray<FString>& Lines)
  Check(SheetLines(0,0,FString()).IsEmpty()&&SheetLines(4,0,FString())==TEXT("\nREPAIRS TO GEAR DAMAGED IN THE FIELD $4")
   &&SheetLines(12,8,SheetWhat(true))==TEXT("\nREPAIRS AFTER THE LOST HOURS, TRUCK BATTERY AND LAMPS $8\nREPAIRS TO GEAR DAMAGED IN THE FIELD $4")&&SheetLines(5,9,SheetWhat(false))==TEXT("\nREPAIRS AFTER THE LOST HOURS, FLASHLIGHT AND RECORDER $5"),
   TEXT("the sheet has a line of its own for the lost hours, the field's as before, and the old line alone when no taking is in it"));
+ // ---- PROOF-W4-20261125: signed off only when the week's pay falls short of its charges, all of the taking's part, nothing else ----
+ Check(Waived(true,12,153,155)==12&&Waived(true,12,175,155)==0&&Waived(true,12,155,155)==0&&Waived(true,0,10,155)==0&&Waived(false,12,0,155)==0
+  &&WaivedLine(0).IsEmpty()&&WaivedLine(12).Contains(TEXT("-$12"))&&WaivedLine(12).StartsWith(TEXT("\n"))&&!WaivedLine(12).Contains(TEXT("TAKEN")),
+  TEXT("RepairWaive: the lost hours' repairs signed off when the week's nights paid less than its charges (week 4 of proof30-d208: $153 against $155), never when they covered it, never the field's, its own line; off, always charged"));
  // ---- the session: into the week's repairs under the cap, on the sheet once, kept over a Continue, nothing with the switch off ----
  {
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.TestAdvance(86400.+20*3600.);
@@ -83,6 +94,21 @@ bool S47TakenBill::SelfTest(TArray<FString>& Lines)
    Old.Stop();
   }
   S.Stop();Again.Stop();
+ }
+ {
+  // PROOF-W4-20261125 (s47.taken.RepairWaive): the same week twice, the lost hours' repair on it; once the nights paid for the week, once not
+  FS47FreeformSession Paid(nullptr),Short(nullptr);
+  for(FS47FreeformSession* W:{&Paid,&Short}){W->Begin(nullptr);W->TestLiveRules();W->TestAdvance(86400.+20*3600.);W->Refund(500);}
+  const int32 FeeP=Paid.TakenRepair(false,2),FeeS=Short.TakenRepair(false,2);
+  Paid.NightPay.Night=2;Paid.NightPay.Desk=400; // the week's nights so far, as the morning sheets would count them
+  const int32 B0=Paid.Budget(),B1=Short.Budget();
+  for(FS47FreeformSession* W:{&Paid,&Short}){W->TestAdvance(6*86400.);W->StepWeeklyReview();}
+  const FString SheetP=Paid.FindingText(TEXT("week-review-1")),SheetS=Short.FindingText(TEXT("week-review-1"));
+  const int32 SpentP=B0-Paid.Budget(),SpentS=B1-Short.Budget();
+  Check(FeeP>0&&FeeP==FeeS&&Paid.WeekPaid(1)==400&&Short.WeekPaid(1)==0&&!SheetP.Contains(TEXT("SIGNED OFF"))&&(S47TakenBill::WaiveOn()?SheetS.Contains(TEXT("SIGNED OFF"))&&SpentP-SpentS==FeeP:SpentP==SpentS)
+   &&SheetS.Contains(TEXT("REPAIRS AFTER THE LOST HOURS")),
+   FString::Printf(TEXT("RepairWaive: a week whose nights paid for it is charged the lost hours' $%d; one whose nights did not has it signed off on its own line (spent $%d against $%d)"),FeeP,SpentS,SpentP));
+  Paid.Stop();Short.Stop();
  }
  {
   IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.RepairBill"));
