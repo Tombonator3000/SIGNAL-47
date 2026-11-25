@@ -8,6 +8,7 @@
 class US47Main;
 class FS47StrangeSound;
 class UMaterialBillboardComponent;
+class FS47FxGlowPool;
 
 // Unreal addition: optional world-space overflights, independent of the comet,
 // meteors, star hole and the old three lights along B. No mission or photo quota.
@@ -269,6 +270,11 @@ private:
  // One stage's track on the points. Fade and Count for the observation that follows it in Story.
  void DrawTrack(const FS47SkyVisitorState& Track,const FVector& Shift,double Boost,double& Fade,int32& Count);
  TArray<TWeakObjectPtr<UMaterialBillboardComponent>> Points;
+ // FX-LIFT-SKY-20261125 (s47.fx.SkyGlow, S47FxLift.h): an NS_S47_Glow on each point as drawn this frame, read back from its sprite
+ // at the end of Step (whatever drew it), and the sprite's halo and glare colours as the lift last wrote them (so they are lowered once)
+ TUniquePtr<FS47FxGlowPool> Lift;
+ TArray<FLinearColor> LiftWrote;
+ void LiftSync();
  // SKY-FX-20261115: the formation's low drone, heard only when it passes low enough (S47StrangeLight, Sky).
  TUniquePtr<FS47StrangeSound> FormationSound;
  bool bBuilt = false;

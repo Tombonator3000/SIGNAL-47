@@ -64,6 +64,7 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Text/STextBlock.h"
 #include "S47TownMapDev.h"
+#include "S47FxLift.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47DevFreeform,Log,All);
 
@@ -312,6 +313,12 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
    StartDirector(Id,Stage,true,bFeeder?TEXT("A figure comes to the feeder in six seconds. Stay within 12 m or it does not."):TEXT("A figure comes to the cabinet in six seconds. Stay within 12 m or it does not."));
   });
  }
+ // FX-LIFT-SKY-20261125: the close pass's before and after (the same switch as the highway's)
+ E.AddFreeform(Figures,TEXT("FX lift: the craft on / off (s47.fx.UfoLift)"),TEXT("anywhere; start the close pass above, flip while it goes over (1 the lift, 0 as before)"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.fx.UfoLift"));
+  Tell(Now>=0,Now>0?FString(TEXT("Craft lift ON.")):FString(TEXT("Craft lift OFF: as before.")));
+ });
  // The small things: where each can be noticed, at 22:00, and with the screen saying so, since some are easy to miss.
  for(const FString& Id:S47SmallHints::Ids())
  {
@@ -712,6 +719,12 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
    });
   });
  }
+ // FX-LIFT-SKY-20261125: the before and after for pictures; run one of the above, then flip this while it is up (nothing kept)
+ E.AddFreeform(TEXT("Sky"),TEXT("FX lift: sky glow on / off (s47.fx.SkyGlow)"),TEXT("anywhere; flips the Niagara glow on every sky and formation light (1 the lift, 0 the sprites alone, as before)"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.fx.SkyGlow"));
+  Tell(Now>=0,Now>0?FString(TEXT("Sky glow ON: each light has the drone lights' glow and slow rays; near ones light the air round them.")):FString(TEXT("Sky glow OFF: the sprites alone, as before.")));
+ });
 }
 
 // ---- the highway ----
@@ -752,6 +765,12 @@ void FS47DevFreeform::AddHighway(FS47DevEvents& E)
   FS47TripOpts O;O.AtPos=FVector(8000+StartX,S47RoadTerrain::SurfaceY(StartX,StartZ),StartZ);O.AtHeading=0.;O.Leg=TEXT("road");
   M->World->StartTrip(TEXT("road"),TEXT("diner"),O);
   Tell(true,TEXT("You have the truck. Drive north: the open stretch is about 50 m ahead."),6);
+ });
+ // FX-LIFT-SKY-20261125: before and after on the craft (start one above, flip while it is over the road)
+ E.AddFreeform(G,TEXT("FX lift: the craft on / off (s47.fx.UfoLift)"),TEXT("anywhere; flips the craft's Niagara, its cone in the fog, its dust and the Lumen bounce (1 the lift, 0 as before); every craft: highway, close pass, abduction, cow lift"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.fx.UfoLift"));
+  Tell(Now>=0,Now>0?FString(TEXT("Craft lift ON: rim lights and beam in Niagara, the cone stands in the fog, dust rises, the ground light bounces.")):FString(TEXT("Craft lift OFF: the meshes and planes as before.")));
  });
 }
 
