@@ -455,9 +455,12 @@ bool FS47YardAlarm::Build()
 void FS47YardAlarm::Mend()
 {
  if(!bDead||!M||!M->Freeform)return;
- if(!M->Freeform->Consume(TEXT("fuse"))){if(M->UI)M->UI->Toast(TEXT("It needs a fuse, and you have none on you."),4);return;}
+ // PARTS-COUNTER-20261125 (s47.loop.PartsAtHand): a fuse in the parcel at hand (carried, set down, the truck parked close) comes out of it
+ FS47FreeformWorld* const Fw=M->Freeform->Field.Get();
+ const FString Pulled=Fw?Fw->PullParts(TEXT("fuse"),1):FString();
+ if(!M->Freeform->Consume(TEXT("fuse"))){if(M->UI)M->UI->Toast(S47PartsAtHand::On()&&Fw?FString::Printf(TEXT("It needs a fuse, none at hand (%s). %s"),*Fw->PartsHave(TEXT("fuse"),true),*Fw->PartsSource(TEXT("fuse"),FString(),true)):FString(TEXT("It needs a fuse, and you have none on you.")),5);return;}
  bDead=false;if(M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f});
- if(M->UI)M->UI->Toast(TEXT("New fuse. The yard alarm's lamp comes back on."),4);
+ if(M->UI)M->UI->Toast(Pulled.IsEmpty()?FString(TEXT("New fuse. The yard alarm's lamp comes back on.")):Pulled+TEXT(" New fuse. The yard alarm's lamp comes back on."),4);
  UE_LOG(LogTemp,Display,TEXT("S47: yard alarm mended"));M->RequestAutosave();
 }
 void FS47YardAlarm::UseBox()

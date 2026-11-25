@@ -1054,7 +1054,7 @@ bool FS47FreeformWorld::TakePostedParcel(const TMap<FString,int32>& Posted,const
 bool FS47FreeformWorld::Purchase(const FString& Id,bool Emergency)
 {
  // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): parts and the small things used by hand go straight in the pouch, no parcel
- if(S47PartsAtHand::On()&&S47PartsAtHand::HandItem(Id)&&AtShopCounter()&&Price(Id)>0)return BuyToPouch(Id,Emergency);
+ if(S47PartsAtHand::CounterToPouch(Id)&&AtShopCounter()&&Price(Id)>0)return BuyToPouch(Id,Emergency);
  if(!AtShopCounter()||Price(Id)<=0||(Emergency?Payload!=0:!CanAddShopItem()))return false;
  if(InventoryCount(Id)+(Contents.FindRef(Id)+1)*UnitsPer(Id)>99){Change(TEXT("SARO stock plus this paid parcel has reached the 99-item storage limit for that supply."));return false;}
  // M7 (Tom, 9 November): one parcel is what the truck's rack takes (FS47Outfit: eight items, twenty with the bed rack)
@@ -1184,7 +1184,7 @@ void FS47FreeformWorld::OpenShop()
    const int32 Cost=M->Freeform->Mail?M->Freeform->Mail->CounterPrice(Key,Price(Key)):Price(Key);
    const FString Tag=Cost<Price(Key)?FString::Printf(TEXT("%s / $%d WITH THE LEDGER'S COUPON (was $%d)"),*ItemTitle(Key),Cost,Price(Key)):FString::Printf(TEXT("%s / $%d"),*ItemTitle(Key),Price(Key));
    // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): each grey line says why, in Purchase's own order
-   const bool bToPouch=bHand&&S47PartsAtHand::HandItem(Key); // PARTS-AT-HAND-20261124: no parcel, no rack room asked
+   const bool bToPouch=S47PartsAtHand::CounterToPouch(Key); // PARTS-AT-HAND-20261124: no parcel, no rack room asked
    const FString Why=!ShopOpen()?FString(TEXT("Counter closed: supplies are sold 08:00 to 20:00. The essential requisitions below work after hours."))
     :bToPouch?(InventoryCount(Key)+UnitsPer(Key)>99?FString(TEXT("SARO stock is at the 99-item limit for this supply.")):FString())
     :!CanAddShopItem()?FString(Payload==2?TEXT("Hands full: unpack or set down the parcel you carry first."):TEXT("A parcel is still out: bring it in or load it first."))
@@ -1194,7 +1194,7 @@ void FS47FreeformWorld::OpenShop()
   }
  }
  Rows.Add(S47Kit::Small(TEXT("Essential after-hours/credit requisition: one per day, charged against future work, and only with no requisition balance already standing. Donor controllers require bench testing before harvesting their relay.")));
- for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("fuel")}){const FString Key(Id);const bool bFree=Payload==0||(bHand&&S47PartsAtHand::HandItem(Key));Rows.Add(S47Kit::Button(FString(TEXT("Emergency "))+ItemTitle(Key),[this,Key]{if(Purchase(Key,true))M->UI->Close();},false,bFree&&EmergencyDay!=M->Freeform->Day(),
+ for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("fuel")}){const FString Key(Id);const bool bFree=Payload==0||S47PartsAtHand::CounterToPouch(Key);Rows.Add(S47Kit::Button(FString(TEXT("Emergency "))+ItemTitle(Key),[this,Key]{if(Purchase(Key,true))M->UI->Close();},false,bFree&&EmergencyDay!=M->Freeform->Day(),
   !bFree?FString(TEXT("A parcel is still out: bring it in first.")):FString(TEXT("Today's essential parcel is used: one a day, the next from 08:00."))));}
  if(M->Freeform->PowerFault())
  {
@@ -1807,11 +1807,11 @@ FString FS47FreeformWorld::ServiceStatus() const
  if(ServiceKind!=S47ArrayWork::EFault::None&&HasArrayFault())
  {
   const FString Kinded=!Powered?FString(TEXT("NO POWER / movement held")):Service<=2?FString::Printf(TEXT("FAULT / %s"),*DishStatus(ServiceTarget)):State;
-  const FString Pouch=FString::Printf(TEXT("IN YOUR POUCH: relays %d / fuses %d / drive motors %d"),InventoryCount(TEXT("relay")),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("drive_motor")));
+  const FString Pouch=ServicePartsLine(true,0); // PARTS-COUNTER-20261125: the parcel with you or in the truck too
   return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: the S-03 CABLE JUNCTION cabinet at ground level.\n%s\nNEXT: %s\n%s"),*Kinded,*Encoder,*Pouch,*Next,
    Service>=5?TEXT("Replacement already fitted. Nothing more is used for closing, testing or Continue."):TEXT("What it needs shows at the dish: open its hatch.")));
  }
- return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: existing S-03 CABLE JUNCTION cabinet at ground level.\nDRIVE RELAYS IN POUCH: %d / required: %d\nNEXT: %s\n%s"),*State,*Encoder,InventoryCount(TEXT("relay")),HasArrayFault()&&Service<5?1:0,*Next,Service>=5?TEXT("Replacement already fitted. No further relay is consumed for closing, testing or Continue."):PartsAtHand(TEXT("relay"))>0?TEXT("Stock relays can be fitted directly; no upgrade or service case is required."):TEXT("CALICHE GAS STATION: Buy a drive relay. GARAGE RECEIVING: Unload and unpack its parcel. CALIBRATION / REPAIR: Test donor controllers before use.")));
+ return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: existing S-03 CABLE JUNCTION cabinet at ground level.\n%s\nNEXT: %s\n%s"),*State,*Encoder,*ServicePartsLine(false,HasArrayFault()&&Service<5?1:0),*Next,*(Service>=5?FString(TEXT("Replacement already fitted. No further relay is consumed for closing, testing or Continue.")):ServiceRelayHint()))); // PARTS-COUNTER-20261125
 }
 bool FS47FreeformWorld::ServiceUse()
 {
@@ -1889,7 +1889,7 @@ bool FS47FreeformWorld::FeederUse()
  if(!M->Freeform->PowerFault()){Change(TEXT("SARO feeder voltage and local fuse are normal."));FeederPeek();return true;} // FEEDER-V2-20261124: the door stands open a moment on the steady meters
  if(Feeder<=1){Feeder=2;Change(TEXT("SERVICE BAY FEEDER: Low supply confirmed. Open the enclosed isolation switch."));}
  else if(Feeder==2){Feeder=3;Change(TEXT("SERVICE BAY FEEDER: Supply isolated. Replace the blown control fuse from your service stock."));}
- else if(Feeder==3){PullParts(TEXT("fuse"),1);if(!Consume(TEXT("fuse"))){Change(TEXT("No spare fuse in stock. The CALICHE STORE COUNTER sells a $5 feeder fuse on requisition, any hour, even with a balance standing. Unpack it at GARAGE RECEIVING, then come back here."));return true;}Feeder=4;Change(TEXT("SERVICE BAY FEEDER: Replacement fuse seated. Start the enclosed three-second test."));}
+ else if(Feeder==3){PullParts(TEXT("fuse"),1);if(!Consume(TEXT("fuse"))){Change(FeederNoFuse());return true;}Feeder=4;Change(TEXT("SERVICE BAY FEEDER: Replacement fuse seated. Start the enclosed three-second test."));} // PARTS-COUNTER-20261125: no fuse, the words count what is at hand
  else if(Feeder==4){if(FeederSeconds<=0){FeederSeconds=.001;Change(TEXT("SERVICE BAY FEEDER: Wait for the automatic three-second test. The indicator settles and mains supply returns when it passes."));}}
  return true;
 }
@@ -2005,7 +2005,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
   if(ServiceKind!=S47ArrayWork::EFault::None&&HasArrayFault())
   {
    if(Service<=3)return ServiceWords(FString::Printf(TEXT("S-03 / %s / open the hatch and look"),*S47ArrayWork::Reading(ServiceKind)));
-   if(Service==4)return ServiceWords(PartsAtHand(ServicePart())>0?FString::Printf(TEXT("Fit the %s"),*SupplyTitle(ServicePart())):FString::Printf(TEXT("S-03 needs a %s / none in your pouch"),*SupplyTitle(ServicePart())));
+   if(Service==4)return ServiceWords(PartsAtHand(ServicePart())>0?FString::Printf(TEXT("Fit the %s"),*SupplyTitle(ServicePart())):S47PartsAtHand::On()?FString::Printf(TEXT("S-03 needs a %s / %s"),*SupplyTitle(ServicePart()),*PartsHave(ServicePart(),true)):FString::Printf(TEXT("S-03 needs a %s / none in your pouch"),*SupplyTitle(ServicePart()))); // PARTS-COUNTER-20261125
   }
   if(Service==4&&PartsAtHand(TEXT("relay"))<=0)return ServiceWords(S47PartsAtHand::On()?FString(TEXT("S-03 needs a drive relay / ")+PartsHave(TEXT("relay"),true)):FString(TEXT("GARAGE RECEIVING: Unpack a drive relay for S-03"))); // PARTS-AT-HAND-20261124
   static const TCHAR* Labels[]={TEXT("Inspect healthy S-03 control"),TEXT("Inspect, isolate and open S-03 relay hatch"),TEXT("Isolate and open S-03 relay hatch"),TEXT("Open S-03 relay hatch"),TEXT("Seat compatible replacement relay"),TEXT("Close S-03 hatch and run movement test"),TEXT("Run S-03 local movement test"),TEXT("Local test: outward movement"),TEXT("Local test: return movement"),TEXT("S-03 verified / REMOTE restored")};return ServiceWords(Labels[FMath::Clamp(Service,0,9)]);
