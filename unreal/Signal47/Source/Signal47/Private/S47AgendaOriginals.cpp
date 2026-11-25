@@ -273,35 +273,35 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
   const auto Add=[&S](const TCHAR* Id,int32 Routed){FJob J;J.Id=Id;J.Day=16;J.Stage=EJobStage::Filed;J.bPrinted=true;J.bPaid=true;J.bAnomaly=true;J.Routed=Routed;S.Work.Add(J);};
   Add(TEXT("D16-1"),2);Add(TEXT("D16-2"),1);Add(TEXT("D17-1"),2);
   bool B=S.AgendaKept()==2;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 273"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 273"));}
   const FString First=S.AgendaPullOne(17),Second=S.AgendaPullOne(18),None=S.AgendaPullOne(19);
   B&=!First.IsEmpty()&&!Second.IsEmpty()&&First!=Second&&None.IsEmpty()&&First!=TEXT("D16-2")&&Second!=TEXT("D16-2")&&S.AgendaKept()==2;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 275"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 275"));}
   B&=AgendaSleeveWords(S.Work[0])==TEXT(" / OUT OF ITS SLEEVE")&&AgendaSleeveWords(S.Work[1]).IsEmpty();
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 276"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 276"));}
   B&=S.AgendaCollect(18,29.2,true)==0; // week three: never gone
   const TArray<FString> Back=S.AgendaPutBack();
   B&=Back.Num()==2&&S.Work[0].OutNight==0&&S.Work[2].OutNight==0&&S.AgendaPutBack().IsEmpty();
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 279"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 279"));}
   const FString Out=S.AgendaPullOne(23);
   B&=S.AgendaCollect(23,26.,true)==0&&S.AgendaCollect(24,26.,true)==1&&S.AgendaKept()==1;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 281"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 281"));}
   const FJob* Gone=S.Work.FindByPredicate([&Out](const FJob& J){return J.Id==Out;});
   B&=Gone&&Gone->GoneNight==24&&AgendaSleeveWords(*Gone)==TEXT(" / SLEEVE EMPTY")&&S.AgendaPullOne(25)!=Out;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 283"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 283"));}
   FS47FreeformSession R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));
   int32 RGone=0,ROut=0;for(const FJob& J:R.Work){RGone+=J.GoneNight>0?1:0;ROut+=J.OutNight>0&&J.GoneNight<=0?1:0;}
   B&=R.AgendaKept()==1&&RGone==1&&ROut==1;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 286"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 286"));}
   // REVIEW4-20261125: the night of the last pull is kept through Save and Continue (put back the same night: no second pull); an older save: 0
   {
    FS47FreeformSession P(nullptr);P.Begin(nullptr);P.Tutorial=0;P.Work=S.Work;P.AgPullNight=25;
    FS47FreeformSession PB(nullptr);PB.Begin(S47J::Read(S47J::Write(P.Save())));
    B&=PB.AgPullNight==25;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 291"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 291"));}
    P.AgPullNight=0;FS47FreeformSession P0(nullptr);P0.Begin(S47J::Read(S47J::Write(P.Save())));
    B&=P0.AgPullNight==0;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 293"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 293"));}
    P.Stop();PB.Stop();P0.Stop();
   }
   // an older save: no keys, every kept one in its sleeve and here
@@ -310,11 +310,11 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
   const S47J::FObj Saved=Old.Save();
   FS47FreeformSession OldBack(nullptr);OldBack.Begin(S47J::Read(S47J::Write(Saved)));
   B&=OldBack.Work.Num()==1&&OldBack.Work[0].OutNight==0&&OldBack.Work[0].GoneNight==0&&OldBack.AgendaKept()==1&&AgendaSleeveWords(OldBack.Work[0]).IsEmpty();
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 301"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 301"));}
   // the words the player reads: short, plain, never the forbidden one
   for(const TCHAR* Said:{TEXT("Somebody has been at the binder in the records room."),TEXT("They came back for it."),TEXT("Somebody went through the originals."),TEXT(" Left out, it may not be here tomorrow."),TEXT(" / SLEEVE EMPTY"),TEXT(" / OUT OF ITS SLEEVE")})
    B&=!FString(Said).Contains(TEXT("taken"))&&FString(Said).Len()<=60;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 304"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 304"));}
   S.Stop();R.Stop();Old.Stop();OldBack.Stop();
   Check(B,TEXT("the session: a hand takes a kept original out of its sleeve (never one sent up), the binder puts it back, in week four one left out is gone and no longer counted as kept; it survives Save and Continue; an older save has every original in its sleeve"));
  }
@@ -322,11 +322,11 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
  {
   const auto R=[](int32 G,int32 N,double H){return A::ReturnDueWith(true,true,G,N,H);};
   bool B=!R(24,24,29.4)&&!R(24,25,26.)&&!R(24,25,8.)&&R(24,25,29.2)&&R(24,26,8.)&&R(24,26,12.);
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 311"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 311"));}
   B&=R(29,30,8.)&&!R(30,30,29.4)&&R(30,31,8.)&&!R(57,58,26.)&&R(57,58,29.2)&&R(63,64,8.);
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 312"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 312"));}
   B&=!A::ReturnDueWith(false,true,24,40,12.)&&!R(0,25,29.2)&&!R(24,25,std::numeric_limits<double>::quiet_NaN());
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 313"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 313"));}
   for(int32 G=22;G<=29;++G)B&=R(G,FS47Predecessor::FirstAssess,8.); // every one gone in the first Retrieve is back by Dr. Ward's day
   {const A::FOriginalsHold O(1,1,0);B&=!A::ReturnOn()&&!A::ReturnDue(24,26,12.);}
   {const A::FTestHold H(0,1);const A::FOriginalsHold O(0,0,1);B&=A::ReturnOn()&&A::ReturnDue(24,26,12.);} // not gated by the agenda
@@ -340,28 +340,28 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
   for(const TCHAR* Id:{TEXT("D23-1"),TEXT("D23-2")}){FJob J;J.Id=Id;J.Day=23;J.Stage=EJobStage::Filed;J.bPrinted=true;J.bPaid=true;J.bAnomaly=true;J.Routed=2;S.Work.Add(J);}
   S.Work[0].OutNight=23;
   bool B=S.AgendaCollect(24,29.2,false)==1&&S.Work[0].GoneNight==24&&S.AgendaKept()==1;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 326"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 326"));}
   S.WorldClock=At(24,29.3);B&=S.AgendaAway(S.Work[0])&&!S.AgendaAway(S.Work[1])&&S.AgendaReturn(24,29.3)==0;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 327"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 327"));}
   S.WorldClock=At(25,29.2);B&=!S.AgendaAway(S.Work[0]); // due: counted again even before the step has it back
   S.WorldClock=At(25,20.);
   FS47FreeformSession C(nullptr);C.Begin(S47J::Read(S47J::Write(S.Save()))); // Save and Continue mid-absence: the goneNight is the schedule
   const auto Find=[](FS47FreeformSession& X,const TCHAR* Id){return X.Work.FindByPredicate([Id](const FJob& J){return J.Id==Id;});};
   FJob* CG=Find(C,TEXT("D23-1"));
   B&=CG&&CG->GoneNight==24&&CG->BackNight==0&&C.AgendaKept()==1&&C.AgendaAway(*CG)&&C.AgendaReturn(25,26.)==0;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 333"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 333"));}
   {const A::FOriginalsHold O0(1,1,0);B&=C.AgendaReturn(26,12.)==0&&CG&&CG->GoneNight==24&&C.AgendaKept()==1;C.WorldClock=At(27,12.);B&=CG&&C.AgendaAway(*CG);C.WorldClock=At(25,20.);} // 0: gone for good
   B&=C.AgendaReturn(25,29.2)==1&&CG&&CG->GoneNight==0&&CG->OutNight==0&&CG->BackNight==25&&!CG->bBackSeen&&C.AgendaKept()==2&&!C.AgendaAway(*CG);
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 335"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 335"));}
   B&=CG&&AgendaSleeveWords(*CG)==TEXT(" / ON THE FLOOR BY THE BINDER")&&C.AgendaPullOne(26)==TEXT("D23-2")&&C.AgendaPullOne(27).IsEmpty(); // not one on the floor
   FS47FreeformSession CB(nullptr);CB.Begin(S47J::Read(S47J::Write(C.Save())));
   const FJob* BG=Find(CB,TEXT("D23-1"));
   B&=BG&&BG->BackNight==25&&!BG->bBackSeen&&BG->GoneNight==0&&CB.AgendaKept()==2;
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 339"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 339"));}
   if(CG){CG->bBackSeen=true;B&=AgendaSleeveWords(*CG).IsEmpty();}
   for(const TCHAR* Said:{TEXT("They brought it back."),TEXT(" / ON THE FLOOR BY THE BINDER")})B&=!FString(Said).Contains(TEXT("taken"))&&FString(Said).Len()<=60;
   B&=!FString(TEXT("Original D23-1 is back. It was on the floor by the binder.")).Contains(TEXT("taken"));
- if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("note agenda originals: first false at line 342"));}
+ if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 342"));}
   S.Stop();C.Stop();CB.Stop();
   Check(B,TEXT("the session: one gone is not counted as kept, survives Save and Continue with its return to come, is back on the floor by the binder at its dawn and counted as kept again (saved), never pulled again from the floor; s47.alien.AgendaReturn 0 keeps it gone"));
  }
