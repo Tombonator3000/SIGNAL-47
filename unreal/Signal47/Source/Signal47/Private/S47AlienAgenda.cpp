@@ -13,7 +13,9 @@ namespace S47AlienAgendaLocal
  // AGENDA-W3W4-20261125 (S47AlienAgenda.h, S47AgendaOriginals.cpp)
  TAutoConsoleVariable<int32> CvOriginals(TEXT("s47.alien.AgendaOriginals"),1,TEXT("AGENDA-W3W4-20261125 (ALIEN_AGENDA.md rule 4): 1 in weeks 3 and 4 the originals kept at the station draw a little of their attention each night hour (at most three counted), and a sabotage at SARO or a visit at SARO not held off with the lights leaves one original out of its sleeve (one a night): a cue on entering the station, the id in the records room with a creak, the soft hit and a notebook line; opening the binder puts it back. 0 as before. Only with s47.alien.Agenda 1."));
  TAutoConsoleVariable<int32> CvRetrieve(TEXT("s47.alien.AgendaRetrieve"),1,TEXT("AGENDA-W3W4-20261125: 1 in week 4 (Retrieve) an original left out of its sleeve since an earlier night is gone from the station at the next sabotage or visit at SARO, or at 05:00 of the night after (night 30: its own dawn), never by day, never with the player in the records room; an empty sleeve in the binder, a notebook line, no longer counted as kept; and the visits at SARO weigh a little more while originals are kept there. 0 as before. Only with s47.alien.Agenda 1."));
- int32 ForceOriginals=-1,ForceRetrieve=-1,KeptNow=0;
+ // ORIGINALS-BACK-20261125 (Tom 25 Nov: the loss is for a while, never the ending's): S47AlienAgenda::ReturnDue
+ TAutoConsoleVariable<int32> CvReturn(TEXT("s47.alien.AgendaReturn"),1,TEXT("ORIGINALS-BACK-20261125 (Tom 25 Nov): 1 an original gone from the station in week 4 (s47.alien.AgendaRetrieve) comes back: at 05:00 of the night after the night it went, at once once the crew has gone or on night 30 (before Dr. Ward's day), two nights on at the latest; found on the floor of the records room by the binder, said and written down, counted as kept again. Never with the player in the records room (but on night 30). 0 gone for good, as in AGENDA-W3W4-20261125. Read each time; not gated by s47.alien.Agenda (one gone comes back with the agenda off too)."));
+ int32 ForceOriginals=-1,ForceRetrieve=-1,ForceReturn=-1,KeptNow=0;
  int32 ForceOn=-1,ForceAfter=-1;
  int32 NightNow=0;
  double AnswerFrom=-1;bool bAnswered=true;
@@ -287,12 +289,17 @@ bool S47AlienAgenda::RetrieveOn()
  using namespace S47AlienAgendaLocal;
  return On()&&(ForceRetrieve>=0?ForceRetrieve!=0:CvRetrieve.GetValueOnGameThread()!=0);
 }
-S47AlienAgenda::FOriginalsHold::FOriginalsHold(int32 bOriginals,int32 bRetrieve)
+bool S47AlienAgenda::ReturnOn()
 {
- WasOriginals=S47AlienAgendaLocal::ForceOriginals;WasRetrieve=S47AlienAgendaLocal::ForceRetrieve;
- S47AlienAgendaLocal::ForceOriginals=bOriginals;S47AlienAgendaLocal::ForceRetrieve=bRetrieve;
+ using namespace S47AlienAgendaLocal;
+ return ForceReturn>=0?ForceReturn!=0:CvReturn.GetValueOnGameThread()!=0;
 }
-S47AlienAgenda::FOriginalsHold::~FOriginalsHold(){S47AlienAgendaLocal::ForceOriginals=WasOriginals;S47AlienAgendaLocal::ForceRetrieve=WasRetrieve;}
+S47AlienAgenda::FOriginalsHold::FOriginalsHold(int32 bOriginals,int32 bRetrieve,int32 bReturn)
+{
+ WasOriginals=S47AlienAgendaLocal::ForceOriginals;WasRetrieve=S47AlienAgendaLocal::ForceRetrieve;WasReturn=S47AlienAgendaLocal::ForceReturn;
+ S47AlienAgendaLocal::ForceOriginals=bOriginals;S47AlienAgendaLocal::ForceRetrieve=bRetrieve;S47AlienAgendaLocal::ForceReturn=bReturn;
+}
+S47AlienAgenda::FOriginalsHold::~FOriginalsHold(){S47AlienAgendaLocal::ForceOriginals=WasOriginals;S47AlienAgendaLocal::ForceRetrieve=WasRetrieve;S47AlienAgendaLocal::ForceReturn=WasReturn;}
 bool S47AlienAgenda::OriginalsSoughtWith(bool bOn,bool bAfterThirty,int32 Night)
 {
  if(!bOn||Night<=0)return false;
@@ -315,6 +322,15 @@ bool S47AlienAgenda::CollectDueWith(bool bRetrieve,bool bAfterThirty,int32 OutNi
  return S47AlienAgendaLocal::LeavingWith(Night,bAfterThirty)&&NightHour>=CollectDawnH; // the leaving night: with them, at its dawn
 }
 bool S47AlienAgenda::CollectDue(int32 OutNight,int32 Night,double NightHour,bool bOccasion){return CollectDueWith(RetrieveOn(),AfterThirty(),OutNight,Night,NightHour,bOccasion);}
+bool S47AlienAgenda::ReturnDueWith(bool bReturn,bool bAfterThirty,int32 GoneNight,int32 Night,double NightHour)
+{
+ if(!bReturn||GoneNight<=0||Night<=GoneNight||!FMath::IsFinite(NightHour))return false; // never the night it went
+ if(Night>=GoneNight+2)return true;            // two nights on at the latest
+ if(NightHour>=ReturnDawnH)return true;        // the dawn of the night after: a day away
+ if(PhaseWith(Night,bAfterThirty)!=ES47AgendaPhase::Retrieve)return true; // the crew has gone (night 31 on): at once
+ return Night==LastNight;                      // night 30 from its morning: back before Dr. Ward's day (FS47Predecessor::FirstAssess)
+}
+bool S47AlienAgenda::ReturnDue(int32 GoneNight,int32 Night,double NightHour){return ReturnDueWith(ReturnOn(),AfterThirty(),GoneNight,Night,NightHour);}
 int32 S47AlienAgenda::PickOriginal(int32 Seed,int32 Night,int32 Count)
 {
  if(Count<=1)return 0;

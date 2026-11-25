@@ -393,7 +393,8 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
    J.SourceId=J.Stage==EJobStage::New?FString():S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1, trinn 2: any pulse's source (absent: none)
    J.Routed=FMath::Clamp(S47J::Int(O,TEXT("routed")),0,2); // CASES-WARD-20261124 (absent: sent up, as before)
    if(J.Routed==2) // AGENDA-W3W4-20261125 (absent: in its sleeve, at the station)
-   {J.OutNight=FMath::Clamp(S47J::Int(O,TEXT("outNight")),0,100000);J.GoneNight=FMath::Clamp(S47J::Int(O,TEXT("goneNight")),0,100000);J.bOutSeen=S47J::Bool(O,TEXT("outSeen"));J.bGoneSeen=S47J::Bool(O,TEXT("goneSeen"));}
+   {J.OutNight=FMath::Clamp(S47J::Int(O,TEXT("outNight")),0,100000);J.GoneNight=FMath::Clamp(S47J::Int(O,TEXT("goneNight")),0,100000);J.bOutSeen=S47J::Bool(O,TEXT("outSeen"));J.bGoneSeen=S47J::Bool(O,TEXT("goneSeen"));
+    J.BackNight=J.GoneNight>0?0:FMath::Clamp(S47J::Int(O,TEXT("backNight")),0,100000);J.bBackSeen=J.BackNight>0&&S47J::Bool(O,TEXT("backSeen"));} // ORIGINALS-BACK-20261125 (absent: not back; one gone keeps its goneNight and so the return schedule)
    J.bHeldLate=J.Stage==EJobStage::New&&S47J::Bool(O,TEXT("heldLate")); // trinn 2, LATE-CARD (absent: not held)
    J.ReceiverClock=SafeNum(O,TEXT("receiverClock"));J.ReferenceClock=SafeNum(O,TEXT("referenceClock"));J.ControlReceiverClock=SafeNum(O,TEXT("controlReceiverClock"));J.ControlReferenceClock=SafeNum(O,TEXT("controlReferenceClock"));J.DuplicateClock=SafeNum(O,TEXT("duplicateClock"));J.DuplicateInterval=SafeNum(O,TEXT("duplicateInterval"));
    J.BeamPoint=FMath::Clamp(SafeInt(O,TEXT("beamPoint")),0,2);J.BeamSettle=FMath::Clamp(SafeNum(O,TEXT("beamSettle")),0.,1.);J.BeamSample=FMath::Clamp(SafeNum(O,TEXT("beamSample")),0.,8./3.);J.BeamAz=S47J::Nums(O,TEXT("beamAz"));J.BeamEl=S47J::Nums(O,TEXT("beamEl"));J.BeamAmplitude=S47J::Nums(O,TEXT("beamAmplitude"));
@@ -7163,6 +7164,7 @@ S47J::FObj FS47FreeformSession::Save()const
   if(J.Routed>0)S47J::Set(A,TEXT("routed"),J.Routed); // CASES-WARD-20261124
   if(J.OutNight>0){S47J::Set(A,TEXT("outNight"),J.OutNight);if(J.bOutSeen)S47J::Set(A,TEXT("outSeen"),true);} // AGENDA-W3W4-20261125 (optional)
   if(J.GoneNight>0){S47J::Set(A,TEXT("goneNight"),J.GoneNight);if(J.bGoneSeen)S47J::Set(A,TEXT("goneSeen"),true);}
+  if(J.BackNight>0&&J.GoneNight<=0){S47J::Set(A,TEXT("backNight"),J.BackNight);if(J.bBackSeen)S47J::Set(A,TEXT("backSeen"),true);} // ORIGINALS-BACK-20261125 (optional)
   if(J.Stage==EJobStage::New&&J.bHeldLate)S47J::Set(A,TEXT("heldLate"),true); // trinn 2, LATE-CARD (optional)
   if(J.DeskCounted>0)S47J::Set(A,TEXT("deskHold"),TArray<double>{J.DeskHeld,J.DeskCounted}); // LOOP-DESK-20261120 (optional)
   if(J.CaptureOriginal.Enabled())S47J::Set(A,TEXT("captureOriginal"),J.CaptureOriginal.Save());

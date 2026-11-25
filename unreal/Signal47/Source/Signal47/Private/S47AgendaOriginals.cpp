@@ -7,6 +7,7 @@
 #include "S47FreeformCases.h"
 #include "S47Happenings.h"
 #include "S47Main.h"
+#include "S47Predecessor.h"
 #include "S47SaroSave.h"
 #include "S47Taken.h"
 #include "S47UI.h"
@@ -20,6 +21,9 @@
 // one number it is. Week three (Listener): an original kept at the station is what a hand at SARO goes through; week four (Retrieve):
 // one left out of its sleeve is gone from the station. Never while the player is in the records room, never deleted unsaid: the job and
 // its pages stay in the binder (the sleeve empty), the notebook says it, FS47Predecessor no longer counts it as kept.
+// ORIGINALS-BACK-20261125 (Tom 25 Nov: the loss is for a while, and the ending is never lost to it alone; s47.alien.AgendaReturn): one
+// gone comes back (S47AlienAgenda::ReturnDue: the next dawn, or at once once the crew has gone or on night 30), found on the floor of the
+// records room by the binder: a cue on entering the station, then the id, a notebook line, back in its sleeve and counted as kept again.
 
 namespace
 {
@@ -41,7 +45,7 @@ int32 FS47FreeformSession::AgendaKept() const
 FString FS47FreeformSession::AgendaPullOne(int32 Night)
 {
  TArray<int32> In;
- for(int32 I=0;I<Work.Num();++I)if(AgendaKeptKind(Work[I])&&Work[I].OutNight<=0)In.Add(I);
+ for(int32 I=0;I<Work.Num();++I)if(AgendaKeptKind(Work[I])&&Work[I].OutNight<=0&&(Work[I].BackNight<=0||Work[I].bBackSeen))In.Add(I); // not one still on the floor
  if(In.IsEmpty()||Night<=0)return FString();
  FJob& J=Work[In[S47AlienAgenda::PickOriginal(JobSeed,Night,In.Num())]];
  J.OutNight=Night;J.bOutSeen=false;
@@ -52,6 +56,21 @@ int32 FS47FreeformSession::AgendaCollect(int32 Night,double NightHour,bool bOcca
  int32 N=0;
  for(FJob& J:Work)if(AgendaKeptKind(J)&&J.OutNight>0&&S47AlienAgenda::CollectDue(J.OutNight,Night,NightHour,bOccasion)){J.GoneNight=Night;J.bGoneSeen=false;++N;}
  return N;
+}
+int32 FS47FreeformSession::AgendaReturn(int32 Night,double NightHour)
+{
+ int32 N=0;
+ for(FJob& J:Work)if(J.Routed==2&&J.GoneNight>0&&S47AlienAgenda::ReturnDue(J.GoneNight,Night,NightHour))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: agenda originals: %s back at the station (gone night %d, back night %d, %.2f h)"),*J.Id,J.GoneNight,Night,NightHour);
+  J.GoneNight=0;J.OutNight=0;J.bOutSeen=J.bGoneSeen=false;J.BackNight=FMath::Max(1,Night);J.bBackSeen=false;++N;
+ }
+ return N;
+}
+bool FS47FreeformSession::AgendaAway(const FJob& J) const
+{
+ if(J.Routed!=2||J.GoneNight<=0)return false;
+ return !S47AlienAgenda::ReturnDue(J.GoneNight,NightOf(WorldClock),FS47Happenings::NightHour(WorldClock)); // due but not yet stepped: back already
 }
 TArray<FString> FS47FreeformSession::AgendaPutBack()
 {
@@ -65,27 +84,30 @@ FString FS47FreeformSession::AgendaSleeveWords(const FJob& J)
  if(J.Routed!=2)return FString();
  if(J.GoneNight>0)return TEXT(" / SLEEVE EMPTY");
  if(J.OutNight>0&&J.Stage==EJobStage::Filed)return TEXT(" / OUT OF ITS SLEEVE");
+ if(J.BackNight>0&&!J.bBackSeen)return TEXT(" / ON THE FLOOR BY THE BINDER"); // ORIGINALS-BACK-20261125
  return FString();
 }
 
 void FS47FreeformSession::StepAgendaOriginals(double Dt)
 {
- const bool bLive=M&&RulesLive()&&!InTutorial()&&S47AlienAgenda::OriginalsOn();
+ const bool bRules=M&&RulesLive()&&!InTutorial();
+ const bool bLive=bRules&&S47AlienAgenda::OriginalsOn();
  const int32 Kept=bLive?AgendaKept():0;
  S47AlienAgenda::SetKeptHere(bLive&&S47AlienAgenda::RetrieveOn()?Kept:0);
- if(!bLive||!FMath::IsFinite(Dt)||Dt<=0)return;
+ // ORIGINALS-BACK-20261125: the return and what is seen of it go on with the agenda's switches off too (one gone is never stranded)
+ if(!bRules||!FMath::IsFinite(Dt)||Dt<=0)return;
  const double Clock=WorldClock,Hour=FS47Happenings::NightHour(Clock);
  const int32 Night=NightOf(Clock);
  // 1 the draw: a station that keeps them is more interesting to them, a little each night hour (the clock's own: a rest skips it)
  const double Step=AgLastClock>=0?Clock-AgLastClock:0.;AgLastClock=Clock;
- if(Attention&&Kept>0&&Step>0&&Step<=600.)
+ if(bLive&&Attention&&Kept>0&&Step>0&&Step<=600.)
  {
   const double Points=S47AlienAgenda::KeptDraw(Night,Hour,Kept)*Step/3600.;
   if(Points>0)Attention->Add(Points,TEXT("originals kept at the station"));
  }
  // 2 a hand at SARO: a sabotage there (the dish's relay, the mains) or a visit there that was not held off with the lights on
  bool bHand=false;const TCHAR* Why=TEXT("");
- if(Attention)
+ if(bLive&&Attention)
  {
   const int32 V=Attention->Visits(),S=Attention->Sabotages();
   if(AgSeenVisits<0||V<AgSeenVisits)
@@ -124,7 +146,7 @@ void FS47FreeformSession::StepAgendaOriginals(double Dt)
  AgTryT-=Dt;if(AgTryT>0)return;
  AgTryT=1.;
  // 3 week four: one left out of its sleeve is gone at the dawn after it lay out a day (never with the player in the room)
- if(!bInRecords&&!bBusy)
+ if(bLive&&!bInRecords&&!bBusy)
  {
   const int32 Gone=AgendaCollect(Night,Hour,false);
   if(Gone>0)
@@ -135,8 +157,20 @@ void FS47FreeformSession::StepAgendaOriginals(double Dt)
    M->RequestAutosave();
   }
  }
+ // 3b ORIGINALS-BACK-20261125: one gone is back when its return is due, never with the player in the records room or in a taking,
+ // but on night 30 (before Dr. Ward's day) whatever: it lies on the floor by the binder till seen
+ if(S47AlienAgenda::ReturnOn()&&((!bInRecords&&!bBusy)||Night==S47AlienAgenda::LastNight))
+ {
+  const int32 Back=AgendaReturn(Night,Hour);
+  if(Back>0)
+  {
+   bAgCue=false;
+   if(AtSaro(M)&&M->Audio&&!bInRecords)M->Audio->Play(TEXT("door_creak1"),.08f,M->Web->PropLocation(TEXT("binder")),.45f); // somewhere in the annex
+   M->RequestAutosave();
+  }
+ }
  // 4 seen: a cue on coming into the station, then the room itself says which
- bool bUnseen=false;for(const FJob& J:Work)if(J.Routed==2&&((J.OutNight>0&&!J.bOutSeen&&J.GoneNight<=0)||(J.GoneNight>0&&!J.bGoneSeen)))bUnseen=true;
+ bool bUnseen=false;for(const FJob& J:Work)if(J.Routed==2&&((J.OutNight>0&&!J.bOutSeen&&J.GoneNight<=0)||(J.GoneNight>0&&!J.bGoneSeen)||(J.GoneNight<=0&&J.BackNight>0&&!J.bBackSeen)))bUnseen=true;
  if(!bUnseen||bBusy||!M->UI)return;
  if(!bInRecords)
  {
@@ -144,7 +178,7 @@ void FS47FreeformSession::StepAgendaOriginals(double Dt)
   return;
  }
  const FString When=FString::Printf(TEXT("Night %d, %s."),Night,*FS47FreeformCases::Clock(Clock));
- bool bSaid=false;
+ bool bSaid=false,bHandSaid=false; // bHandSaid: a gone or an out one said (the attention); one back alone: the creak and the hit only
  for(FJob& J:Work)
  {
   if(J.Routed!=2)continue;
@@ -152,7 +186,15 @@ void FS47FreeformSession::StepAgendaOriginals(double Dt)
   {
    J.bGoneSeen=true;J.bOutSeen=true;
    if(!bSaid){M->UI->Toast(FString::Printf(TEXT("The sleeve for original %s is empty. It is gone from the station."),*J.Id),7);M->UI->Thought(TEXT("They came back for it."),4.5f);}
-   RecordEvidence(FString::Printf(TEXT("originals_gone_%s"),*J.Id),FString::Printf(TEXT("%s The sleeve for original %s is empty. Gone from the station."),*When,*J.Id));
+   RecordEvidence(FString::Printf(TEXT("originals_gone_%s_d%d"),*J.Id,J.GoneNight),FString::Printf(TEXT("%s The sleeve for original %s is empty. Gone from the station."),*When,*J.Id));
+   bSaid=bHandSaid=true;
+  }
+  else if(J.GoneNight<=0&&J.BackNight>0&&!J.bBackSeen)
+  {
+   // ORIGINALS-BACK-20261125: back, on the floor by the binder; picked up, in its sleeve again (it counts as kept from its return)
+   J.bBackSeen=true;
+   if(!bSaid){M->UI->Toast(FString::Printf(TEXT("Original %s is back. It was on the floor by the binder."),*J.Id),7);M->UI->Thought(TEXT("They brought it back."),4.5f);}
+   RecordEvidence(FString::Printf(TEXT("originals_back_%s_d%d"),*J.Id,J.BackNight),FString::Printf(TEXT("%s Original %s was back, on the floor of the records room by the binder. In its sleeve again."),*When,*J.Id));
    bSaid=true;
   }
   else if(J.GoneNight<=0&&J.OutNight>0&&!J.bOutSeen)
@@ -161,14 +203,14 @@ void FS47FreeformSession::StepAgendaOriginals(double Dt)
    if(!bSaid){M->UI->Toast(FString::Printf(TEXT("Original %s is out of its sleeve. Open the binder to put it back."),*J.Id),7);M->UI->Thought(TEXT("Somebody went through the originals."),4.5f);}
    RecordEvidence(FString::Printf(TEXT("originals_out_%s_d%d"),*J.Id,J.OutNight),FString::Printf(TEXT("%s Original %s was out of its sleeve in the records room.%s"),*When,*J.Id,
     S47AlienAgenda::RetrieveOn()?TEXT(" Left out, it may not be here tomorrow."):TEXT("")));
-   bSaid=true;
+   bSaid=bHandSaid=true;
   }
  }
  if(!bSaid)return;
  // theatrical, and a consequence: the creak at the binder, the soft hit, a little more of their attention
  if(M->Audio)M->Audio->Play(TEXT("door_creak0"),.14f,M->Web->PropLocation(TEXT("binder")),.68f);
  if(M->FieldRadio)M->FieldRadio->Scare(int32(FS47EncounterSound::EScare::Soft),.55);
- if(Attention)Attention->Add(2.,TEXT("the originals gone through"));
+ if(Attention&&bHandSaid)Attention->Add(2.,TEXT("the originals gone through"));
  M->RequestAutosave();
 }
 
@@ -262,6 +304,44 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
    B&=!FString(Said).Contains(TEXT("taken"))&&FString(Said).Len()<=60;
   S.Stop();R.Stop();Old.Stop();OldBack.Stop();
   Check(B,TEXT("the session: a hand takes a kept original out of its sleeve (never one sent up), the binder puts it back, in week four one left out is gone and no longer counted as kept; it survives Save and Continue; an older save has every original in its sleeve"));
+ }
+ // 6 ORIGINALS-BACK-20261125: the return, pure: the next dawn, at once once the crew has gone or on night 30, two nights on at the latest
+ {
+  const auto R=[](int32 G,int32 N,double H){return A::ReturnDueWith(true,true,G,N,H);};
+  bool B=!R(24,24,29.4)&&!R(24,25,26.)&&!R(24,25,8.)&&R(24,25,29.2)&&R(24,26,8.)&&R(24,26,12.);
+  B&=R(29,30,8.)&&!R(30,30,29.4)&&R(30,31,8.)&&!R(57,58,26.)&&R(57,58,29.2)&&R(63,64,8.);
+  B&=!A::ReturnDueWith(false,true,24,40,12.)&&!R(0,25,29.2)&&!R(24,25,std::numeric_limits<double>::quiet_NaN());
+  for(int32 G=22;G<=29;++G)B&=R(G,FS47Predecessor::FirstAssess,8.); // every one gone in the first Retrieve is back by Dr. Ward's day
+  {const A::FOriginalsHold O(1,1,0);B&=!A::ReturnOn()&&!A::ReturnDue(24,26,12.);}
+  {const A::FTestHold H(0,1);const A::FOriginalsHold O(0,0,1);B&=A::ReturnOn()&&A::ReturnDue(24,26,12.);} // not gated by the agenda
+  Check(B,TEXT("return: one gone comes back at the dawn of the night after, at once once the crew has gone or on night 30, two nights on at the latest, never the night it went; all are back by Dr. Ward's day; s47.alien.AgendaReturn 0: never"));
+ }
+ // 7 the session: gone, away from the tally, through Save and Continue mid-absence, back on the floor, kept again; cvar 0 for good
+ {
+  const A::FTestHold H(1,1);const A::FOriginalsHold O(1,1,1);
+  const auto At=[](int32 N,double Hr){return double(N-1)*SecondsInDay+Hr*3600.;};
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.Work.Reset();
+  for(const TCHAR* Id:{TEXT("D23-1"),TEXT("D23-2")}){FJob J;J.Id=Id;J.Day=23;J.Stage=EJobStage::Filed;J.bPrinted=true;J.bPaid=true;J.bAnomaly=true;J.Routed=2;S.Work.Add(J);}
+  S.Work[0].OutNight=23;
+  bool B=S.AgendaCollect(24,29.2,false)==1&&S.Work[0].GoneNight==24&&S.AgendaKept()==1;
+  S.WorldClock=At(24,29.3);B&=S.AgendaAway(S.Work[0])&&!S.AgendaAway(S.Work[1])&&S.AgendaReturn(24,29.3)==0;
+  S.WorldClock=At(25,29.2);B&=!S.AgendaAway(S.Work[0]); // due: counted again even before the step has it back
+  S.WorldClock=At(25,20.);
+  FS47FreeformSession C(nullptr);C.Begin(S47J::Read(S47J::Write(S.Save()))); // Save and Continue mid-absence: the goneNight is the schedule
+  const auto Find=[](FS47FreeformSession& X,const TCHAR* Id){return X.Work.FindByPredicate([Id](const FJob& J){return J.Id==Id;});};
+  FJob* CG=Find(C,TEXT("D23-1"));
+  B&=CG&&CG->GoneNight==24&&CG->BackNight==0&&C.AgendaKept()==1&&C.AgendaAway(*CG)&&C.AgendaReturn(25,26.)==0;
+  {const A::FOriginalsHold O0(1,1,0);B&=C.AgendaReturn(26,12.)==0&&CG&&CG->GoneNight==24&&C.AgendaKept()==1;C.WorldClock=At(27,12.);B&=CG&&C.AgendaAway(*CG);C.WorldClock=At(25,20.);} // 0: gone for good
+  B&=C.AgendaReturn(25,29.2)==1&&CG&&CG->GoneNight==0&&CG->OutNight==0&&CG->BackNight==25&&!CG->bBackSeen&&C.AgendaKept()==2&&!C.AgendaAway(*CG);
+  B&=CG&&AgendaSleeveWords(*CG)==TEXT(" / ON THE FLOOR BY THE BINDER")&&C.AgendaPullOne(26)==TEXT("D23-2")&&C.AgendaPullOne(27).IsEmpty(); // not one on the floor
+  FS47FreeformSession CB(nullptr);CB.Begin(S47J::Read(S47J::Write(C.Save())));
+  const FJob* BG=Find(CB,TEXT("D23-1"));
+  B&=BG&&BG->BackNight==25&&!BG->bBackSeen&&BG->GoneNight==0&&CB.AgendaKept()==2;
+  if(CG){CG->bBackSeen=true;B&=AgendaSleeveWords(*CG).IsEmpty();}
+  for(const TCHAR* Said:{TEXT("They brought it back."),TEXT(" / ON THE FLOOR BY THE BINDER")})B&=!FString(Said).Contains(TEXT("taken"))&&FString(Said).Len()<=60;
+  B&=!FString(TEXT("Original D23-1 is back. It was on the floor by the binder.")).Contains(TEXT("taken"));
+  S.Stop();C.Stop();CB.Stop();
+  Check(B,TEXT("the session: one gone is not counted as kept, survives Save and Continue with its return to come, is back on the floor by the binder at its dawn and counted as kept again (saved), never pulled again from the floor; s47.alien.AgendaReturn 0 keeps it gone"));
  }
  return OK;
 }

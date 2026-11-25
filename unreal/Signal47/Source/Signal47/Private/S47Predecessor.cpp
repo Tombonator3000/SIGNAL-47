@@ -191,8 +191,8 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
    if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.Clean;
   }
   // AGENDA-W3W4-20261125: an original gone from the station (FJob::GoneNight, s47.alien.AgendaRetrieve) is neither sent up nor kept
-  // here (still never seen by Dr. Ward: KeptFiled below as before)
-  if(J.bPrinted||!J.OriginalPage.IsEmpty()){if(J.Routed==2){if(J.GoneNight<=0)++C.Kept;}else{++C.Originals;C.OddSent+=J.bAnomaly?1:0;}} // CASES-WARD-20261124: kept here is not sent up
+  // here (still never seen by Dr. Ward: KeptFiled below as before); ORIGINALS-BACK-20261125: counted again once its return is due
+  if(J.bPrinted||!J.OriginalPage.IsEmpty()){if(J.Routed==2){if(!F.AgendaAway(J))++C.Kept;}else{++C.Originals;C.OddSent+=J.bAnomaly?1:0;}} // CASES-WARD-20261124: kept here is not sent up
   if(J.Routed==2&&J.Stage==FS47FreeformSession::EJobStage::Filed&&!FS47FreeformSession::ReferenceCheck(J)){++C.KeptFiled;if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.KeptClean;} // STANDING-20261124
  }
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)

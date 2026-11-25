@@ -200,6 +200,14 @@ namespace S47AlienAgenda
  // Whether one out of its sleeve since OutNight is gone now (Night, NightHour; bOccasion: a sabotage or a visit at SARO just now).
  SIGNAL47_API bool CollectDueWith(bool bRetrieve,bool bAfterThirty,int32 OutNight,int32 Night,double NightHour,bool bOccasion);
  SIGNAL47_API bool CollectDue(int32 OutNight,int32 Night,double NightHour,bool bOccasion);
+ // ORIGINALS-BACK-20261125 (Tom 25 Nov: the loss is for a while; the ending is never lost to it alone). s47.alien.AgendaReturn (1; not
+ // gated by s47.alien.Agenda): one gone on GoneNight is back (on the floor of the records room by the binder, FS47FreeformSession::AgendaReturn)
+ // from ReturnDawnH of the night after, at once once the crew has gone (a night past GoneNight out of Retrieve) or on LastNight (before
+ // Dr. Ward's assessment day, FS47Predecessor::FirstAssess), and from GoneNight+2 whatever the hour; never the night it went. 0: gone for good.
+ inline constexpr double ReturnDawnH=29.;
+ SIGNAL47_API bool ReturnOn();
+ SIGNAL47_API bool ReturnDueWith(bool bReturn,bool bAfterThirty,int32 GoneNight,int32 Night,double NightHour);
+ SIGNAL47_API bool ReturnDue(int32 GoneNight,int32 Night,double NightHour);
  // Which of Count originals in their sleeves a hand takes out (the seed's and the night's): 0 to Count-1 (0 for Count<=1).
  SIGNAL47_API int32 PickOriginal(int32 Seed,int32 Night,int32 Count);
  // The AtSaro pull in Retrieve with Kept originals at the station: 1 + KeptAtSaroStep a kept one, at most KeptDrawMax counted.
@@ -211,12 +219,12 @@ namespace S47AlienAgenda
  class SIGNAL47_API FOriginalsHold
  {
  public:
-  FOriginalsHold(int32 bOriginals,int32 bRetrieve);
+  FOriginalsHold(int32 bOriginals,int32 bRetrieve,int32 bReturn=-1); // bReturn: s47.alien.AgendaReturn (-1: the switch)
   ~FOriginalsHold();
   FOriginalsHold(const FOriginalsHold&)=delete;
   FOriginalsHold& operator=(const FOriginalsHold&)=delete;
  private:
-  int32 WasOriginals=-1,WasRetrieve=-1;
+  int32 WasOriginals=-1,WasRetrieve=-1,WasReturn=-1;
  };
  // ---- the return: the first Survey night of each later cycle (36, 64, ...; never with AfterThirty 0) ----
  // The arrival as on night 1 (S47SkyVisitors: the schedule's first pass, a slow V, its distance and height), once, from ArriveFromH to
