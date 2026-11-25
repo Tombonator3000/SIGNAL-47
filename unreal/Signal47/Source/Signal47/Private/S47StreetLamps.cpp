@@ -14,6 +14,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformProperties.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -481,6 +482,9 @@ namespace
  // A cobra head throws down and out (its peak some 65 degrees from straight down, cut off above the horizontal by the housing): the
  // spot's axis 40 degrees out from straight down, towards the antenna, its 62 degree cone up to the horizontal.
  constexpr double FieldAimFromDown = 40;
+ // LOOKS-M6-20261125: how many old posts the last build cut (all or none: Field() cuts only when every one is found), for MeasureField
+ // where the drawn batch cannot be read again (a package)
+ int32 FieldCutAtBuild = 0;
  const TCHAR* const FieldPrefix = TEXT("Array");
  // Each old post whole: the cylinder 0.16 m round at its foot, from -0.6 to its top (the batch's own terms are the site's).
  FBox FieldBox(const FFieldPost& P) { return FBox(FVector(P.X - .3, -.7, P.Z - .3), FVector(P.X + .3, P.Height - .5, P.Z + .3)); }
@@ -519,6 +523,7 @@ namespace
  }
  bool Field(AS47Web* W, UStaticMesh* PoleMesh, UStaticMesh* ArmMesh, UStaticMesh* HeadMesh, TArray<FLamp>& Out)
  {
+  FieldCutAtBuild = 0;
   // after Highway, which cut its own poles from the same batch: what is drawn now is that copy, with CPU data
   UStaticMeshComponent* Batch = NodeMesh(W, 35, 26);
   const int32 Parent = W->Handle(TEXT("ext.group"));
@@ -560,6 +565,7 @@ namespace
    UE_LOG(LogS47StreetLamps, Display, TEXT("S47: street lamp array x %.0f z %.0f: a %.0f m pole on the ground at y %.3f, its arm to dish %d (%.2f, %.2f)"), F.X, F.Z, F.Height, Y, F.Dish, To.X, To.Y);
   }
   Without->InitResources(); Batch->SetStaticMesh(Without);
+  FieldCutAtBuild = Counts.Num();
   // The glow over each old top goes: the bowl and its halo are the lamp now (its colour and place stay, for ArrayBack and SARO's power).
   int32 Hidden = 0;
   if (FS47GlowPoints* G = W->Glow(TEXT("ext.glow.points")))
@@ -897,6 +903,10 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
  for (const FFieldPost& F : FieldPosts) Boxes.Add(FieldBox(F));
  TArray<int32> Counts;
  const bool bRead = CountIn(NodeMesh(W, 35, 26), Boxes, Counts);
+ // LOOKS-M6-20261125 (as S47CookCoverage): in a package the drawn batch's triangles may not be readable on the CPU; then the old posts
+ // are not checked here (an INFO line), and only the rest decides. In the editor an unread batch is still wrong.
+ const bool bPackaged = FPlatformProperties::RequiresCookedData();
+ const bool bPostsUnchecked = !bRead && bPackaged;
  int32 Left = 0;
  for (const int32 N : Counts) Left += N;
  // the old glows over the posts' tops
@@ -909,8 +919,9 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
   const FLamp* L = FieldLampAt(W, F.X, F.Z);
   const UStaticMeshComponent* Head = L ? L->Head.Get() : nullptr;
   Built += Head != nullptr;
-  bool bOk = !bGlow && bRead && Counts.IsValidIndex(I) && Counts[I] == 0 && Head && L->Pole.IsValid() && L->Arm.IsValid();
-  FString What = FString::Printf(TEXT("old post %s, old glow %s"), !bRead ? TEXT("unread (no CPU data)") : Counts[I] ? *FString::Printf(TEXT("%d triangles LEFT"), Counts[I]) : TEXT("gone"),
+  const bool bPostGone = bPostsUnchecked || (bRead && Counts.IsValidIndex(I) && Counts[I] == 0);
+  bool bOk = !bGlow && bPostGone && Head && L->Pole.IsValid() && L->Arm.IsValid();
+  FString What = FString::Printf(TEXT("old post %s, old glow %s"), bPostsUnchecked ? TEXT("not checked here (no CPU data in this package)") : !bRead ? TEXT("unread (no CPU data)") : Counts[I] ? *FString::Printf(TEXT("%d triangles LEFT"), Counts[I]) : TEXT("gone"),
    bGlow ? TEXT("SHOWN") : Gi == INDEX_NONE ? TEXT("not found") : TEXT("hidden"));
   if (Head)
   {
@@ -930,7 +941,10 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
   Each.Add(FString::Printf(TEXT("  %s post %d at x %.0f z %.0f (%.0f m): %s"), bOk ? TEXT("ok") : TEXT("WRONG"), I + 1, F.X, F.Z, F.Height, *What));
  }
  Lines.Add(FString::Printf(TEXT("Array field lamps: %d of %d are cobra heads, %s old post triangles left, %d wrong"), Built, int32(UE_ARRAY_COUNT(FieldPosts)),
-  bRead ? *FString::FromInt(Left) : TEXT("(unread)"), Bad));
+  bRead ? *FString::FromInt(Left) : bPostsUnchecked ? TEXT("(not checked here)") : TEXT("(unread)"), Bad));
+ if (bPostsUnchecked)
+  Lines.Add(FString::Printf(TEXT("INFO array field lamps: the old posts are not checked here (the pole batch g26 cannot be read in this package); at build %d of %d were cut (the build's own line)"),
+   FieldCutAtBuild, int32(UE_ARRAY_COUNT(FieldPosts))));
  Lines.Append(Each);
  return Bad;
 }
