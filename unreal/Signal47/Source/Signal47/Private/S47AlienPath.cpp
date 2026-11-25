@@ -363,14 +363,15 @@ bool S47AlienPath::FGrid::Nearest(const FVector2D& P,double MaxM,FVector2D& Out)
  return true;
 }
 
-bool S47AlienPath::FGrid::Line(const FVector2D& A,const FVector2D& B,const TArray<FAvoid>* Avoid) const
+bool S47AlienPath::FGrid::Line(const FVector2D& A,const FVector2D& B,const TArray<FAvoid>* Avoid,bool bFirm) const
 {
  if(!bReady)return true;
  const double Len=FVector2D::Distance(A,B);
  if(Len<1e-6)return true;
  const FVector2D Dir=(B-A)/Len;
- // ground the walk refuses is crossed only when the walk begins or ends on it (a way round it is not cut short across it)
- const bool bSoftOk=At(A)==ECell::Soft||At(B)==ECell::Soft;
+ // ground the walk refuses is crossed only when the walk begins or ends on it (a way round it is not cut short across it); a firm
+ // walk never (STALL-ROUTES-20261125)
+ const bool bSoftOk=!bFirm&&(At(A)==ECell::Soft||At(B)==ECell::Soft);
  for(double T=FMath::Min(AgentM,Len);;T+=CellM*.5)
  {
   const bool bLast=T>=Len;
@@ -398,7 +399,7 @@ bool S47AlienPath::FGrid::Wall(const FVector2D& A,const FVector2D& B) const
  return false;
 }
 
-bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<FVector2D>& Out,const TArray<FAvoid>* Avoid) const
+bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<FVector2D>& Out,const TArray<FAvoid>* Avoid,bool bFirm) const
 {
  using namespace S47AlienPathLocal;
  Out.Reset();
@@ -433,7 +434,7 @@ bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<
   FOpenNode N;Heap.HeapPop(N,FOpenLess(),EAllowShrinking::No);
   if(N.I==Goal){bFound=true;break;}
   if(N.F>Cost[N.I]+Guess(N.I)+1e-4f)continue; // (an older, dearer entry of a cell since reached cheaper)
-  if(++Expanded>MaxExpand)break;
+  if(++Expanded>(bFirm?MaxExpandFirm:MaxExpand))break;
   const int32 X=N.I%W,Z=N.I/W;
   for(int32 Dz=-1;Dz<=1;++Dz)for(int32 Dx=-1;Dx<=1;++Dx)
   {
@@ -441,7 +442,7 @@ bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<
    const int32 Nx=X+Dx,Nz=Z+Dz;
    if(Nx<0||Nz<0||Nx>=W||Nz>=H)continue;
    const int32 J=Nx+Nz*W;
-   if(!OpenI(J))continue;
+   if(!OpenI(J)||(bFirm&&Cell[J]==uint8(ECell::Soft)))continue;
    if(Dx&&Dz&&(!OpenI(X+Dx+Z*W)||!OpenI(X+Nz*W)))continue; // never across a corner
    const float G=Cost[N.I]+StepCost(J,(Dx&&Dz?1.4142:1.)*CellM);
    if(Seen[J]==Stamp&&G>=Cost[J])continue;
@@ -464,7 +465,7 @@ bool S47AlienPath::FGrid::Path(const FVector2D& From,const FVector2D& To,TArray<
  for(int32 K=0;K<Raw.Num();)
  {
   int32 J=K;
-  while(J+1<Raw.Num()&&Line(Anchor,Raw[J+1],Avoid))++J;
+  while(J+1<Raw.Num()&&Line(Anchor,Raw[J+1],Avoid,bFirm))++J;
   Out.Add(Raw[J]);Anchor=Raw[J];K=J+1;
  }
  return true;
@@ -682,6 +683,21 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   TArray<FAvoid> Avoid;Avoid.Add({FVector2D(5.3,1.),1.2});
   TArray<FVector2D> Q;
   Check(G.Path(Yard,FVector2D(3,-3),Q,&Avoid)&&Length(Q,0,Yard)>8.,TEXT("a way is still found with a place to go round"));
+ }
+ // STALL-ROUTES-20261125: a firm way (the Roswell bodies' walk) keeps off the ground the walk refuses; without, the same two ends are
+ // joined too (the yard south of the hall is Soft between the landing and the land beyond z -6)
+ {
+  const FVector2D A(11,2),B(0,-7);
+  TArray<FVector2D> Firm,Any;
+  const bool bFirm=G.Path(A,B,Firm,nullptr,true),bAny=G.Path(A,B,Any);
+  bool bNoSoft=bFirm&&Firm.Num()>0;FVector2D From=A;
+  for(const FVector2D& Q:Firm)
+  {
+   const double L=FVector2D::Distance(From,Q);
+   for(int32 K=0;bNoSoft&&K<=FMath::Min(4000,FMath::CeilToInt32(L/(CellM*.5)));++K){const FVector2D S=L>1e-6?From+(Q-From)*FMath::Min(1.,K*CellM*.5/L):From;bNoSoft&=G.At(S)!=ECell::Soft;}
+   From=Q;
+  }
+  Check(bAny&&bNoSoft&&FVector2D::Distance(Firm.Last(),B)<.2,TEXT("a firm way from the yard round the hall keeps to ground the walk may stand on, and arrives"));
  }
  // the audit: this station passes; with the door zone taken out the corridor and the store are cut off and it says so; a door made
  // .4 m wide is refused; a door that ends .25 m short of the room it leads to is reported as a gap
