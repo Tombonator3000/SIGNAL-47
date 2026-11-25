@@ -266,7 +266,10 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
   for (int32 I = 0; I < Land->Num(); ++I) { const FS47Box2& Bx = (*Land)[I]; All.Add({ TEXT("land"), FString::Printf(TEXT("%s#%d"), *Area, I), Bx.MinX, Bx.MaxX, Bx.MinZ, Bx.MaxZ, false }); ++NLand; }
  // ---- each against what is drawn ----
  int32 Away = 0, Seen = 0;
- TArray<FString> KnownLines;
+ TArray<FString> KnownLines, ByBoxLines;
+ TMap<int32, bool> StrungOf;
+ int32 Unread = 0;
+ for (const FDrawn& D : Drawn) Unread += D.bBig;
  FCollisionQueryParams Q(SCENE_QUERY_STAT(S47Blockers), true);
  for (const FBlocker& Bk : All)
  {
@@ -286,11 +289,30 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
   }
   if (!bGround) { ++Away; continue; }
   ++Seen;
+  // LOOKS-M6-20261125: a thin flat thing (under 0.15 m high, under 5 cm across in plan) with nothing under it within 0.1 m is a wire,
+  // a strand or a rail held up in the air (the cemetery's wire fence: three 1 cm strands at 0.30, 0.62 and 0.94 m, the middle one
+  // its walk box), drawn and seen, not a decal on the ground. Asked once for each such thing, only when it is the one by a point.
+  const auto Strung = [&](int32 I) -> bool
+  {
+   if (const bool* Was = StrungOf.Find(I)) return *Was;
+   const FBox& D = Drawn[I].Box;
+   bool bStrung = false;
+   if (FMath::Min(D.Max.X - D.Min.X, D.Max.Z - D.Min.Z) < .05)
+   {
+    const FVector C = D.GetCenter();
+    FHitResult Under;
+    bStrung = !World->LineTraceSingleByChannel(Under, S47Three::ToUE(C.X, D.Min.Y - .005, C.Z), S47Three::ToUE(C.X, D.Min.Y - .1, C.Z), ECC_Visibility, Q);
+   }
+   StrungOf.Add(I, bStrung);
+   return bStrung;
+  };
   // Whatever is drawn standing within Pad of a point: a small thing taller than a decal, or a standing face of a big mesh.
+  // 0: nothing; 1: drawn; 2 (LOOKS-M6-20261125): only the whole box of a big mesh whose triangles could not be read stands there
   const double Slack = Pad + TempStrip(Bk);
-  const auto DrawnAt = [&](double PX, double PZ)
+  const auto DrawnAt = [&](double PX, double PZ) -> int32
   {
    const FBox2D Sq(FVector2D(PX - Slack, PZ - Slack), FVector2D(PX + Slack, PZ + Slack));
+   bool bByBox = false;
    const FIntPoint GA = CellOf(Sq.Min.X, Sq.Min.Y, Cell), GB = CellOf(Sq.Max.X, Sq.Max.Y, Cell);
    for (int32 GX = GA.X; GX <= GB.X; ++GX) for (int32 GZ = GA.Y; GZ <= GB.Y; ++GZ)
     if (const TArray<int32>* In = Grid.Find(FIntPoint(GX, GZ)))
@@ -298,9 +320,10 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
      {
       const FBox& D = Drawn[I].Box;
       if (D.Max.X < Sq.Min.X || D.Min.X > Sq.Max.X || D.Max.Z < Sq.Min.Y || D.Min.Z > Sq.Max.Y) continue;
-      if (D.Max.Y - D.Min.Y < .15) continue; // a decal or a flat patch on the ground
-     return true;
-    }
+      if (D.Max.Y - D.Min.Y < .15 && !Strung(I)) continue; // a decal or a flat patch on the ground
+      if (Drawn[I].bBig) { bByBox = true; continue; }
+      return 1;
+     }
    const FIntPoint A = CellOf(Sq.Min.X, Sq.Min.Y, Fine), B = CellOf(Sq.Max.X, Sq.Max.Y, Fine);
    for (int32 X = A.X; X <= B.X; ++X) for (int32 Z = A.Y; Z <= B.Y; ++Z)
     if (const TArray<int32>* In = FaceGrid.Find(FIntPoint(X, Z)))
@@ -308,9 +331,9 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
      {
       const FFace& F = Faces[I];
       const FVector2D T2[3] = { { F.A.X, F.A.Z }, { F.B.X, F.B.Z }, { F.C.X, F.C.Z } };
-      if (Meets(T2, Sq)) return true;
+      if (Meets(T2, Sq)) return 1;
      }
-   return false;
+   return bByBox ? 2 : 0;
   };
   // Round its edge every half metre (the edge is what one walks or drives into): the share with nothing drawn by it.
   TArray<FVector2D> Edge;
@@ -330,10 +353,20 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
     for (int32 I = 0; I < N; ++I) Edge.Add(A + (B - A) * (double(I) / N));
    }
   }
-  int32 Bare = 0, Open = Edge.Num();
+  int32 Bare = 0, ByBox = 0, Open = Edge.Num();
   FBox2D BareBox(ForceInit);
   // (BLOCKERS-20261109: a point inside others of its kind is no edge one meets, and does not count)
-  for (const FVector2D& P : Edge) if (!DrawnAt(P.X, P.Y)) { if (Inside(All, Bk, P)) --Open; else { ++Bare; BareBox += P; } }
+  for (const FVector2D& P : Edge)
+  {
+   const int32 By = DrawnAt(P.X, P.Y);
+   if (By == 1) continue;
+   if (Inside(All, Bk, P)) { --Open; continue; }
+   if (By == 2) ++ByBox; else { ++Bare; BareBox += P; }
+  }
+  // LOOKS-M6-20261125: passed only because a big mesh's whole box stands for what it draws (a package: no CPU data for its triangles);
+  // the editor reads the same mesh face by face. Said, so a pass here is not taken for a measure (the editor run decides these).
+  if (Open > 0 && Bare * 4 <= Open && (Bare + ByBox) * 4 > Open)
+   ByBoxLines.Add(FString::Printf(TEXT("  not measured here: %s %s (%d%% of its edge only by a big mesh's whole box, its triangles unread)"), *Bk.Kind, *Bk.Id, ByBox * 100 / Open));
   if (Open > 0 && Bare * 4 > Open)
   {
    if (const FKnown* K = KnownOf(Walk, Bk))
@@ -352,11 +385,13 @@ TArray<FBlocker> Run(US47Main* M, double Pad, TArray<FString>& Lines)
   }
  }
  Out.Sort([](const FBlocker& A, const FBlocker& B) { return (A.MaxX - A.MinX) * (A.MaxZ - A.MinZ) > (B.MaxX - B.MinX) * (B.MaxZ - B.MinZ); });
- Lines.Add(FString::Printf(TEXT("Blockers in %s (walk %s): %d walk, %d drive, %d land; %d here, %d with no visible ground under them (other places); %d with nothing drawn within %.2f m, %d more known to stand for something drawn (%d small things, %d big meshes read)"),
-  *Area, *Walk, NWalk, NDrive, NLand, Seen, Away, Out.Num(), Pad, KnownLines.Num(), Drawn.Num(), Big));
+ Lines.Add(FString::Printf(TEXT("Blockers in %s (walk %s): %d walk, %d drive, %d land; %d here, %d with no visible ground under them (other places); %d with nothing drawn within %.2f m, %d more known to stand for something drawn (%d small things, %d big meshes read)%s"),
+  *Area, *Walk, NWalk, NDrive, NLand, Seen, Away, Out.Num(), Pad, KnownLines.Num(), Drawn.Num() - Unread, Big,
+  Unread ? *FString::Printf(TEXT("; INFO %d big meshes only by their whole box (triangles unread: no CPU data), %d blockers not measured here by them"), Unread, ByBoxLines.Num()) : TEXT("")));
  for (const FBlocker& Bk : Out)
   Lines.Add(FString::Printf(TEXT("  %s %s: x %.2f..%.2f z %.2f..%.2f (%.2f x %.2f m%s)"), *Bk.Kind, *Bk.Id, Bk.MinX, Bk.MaxX, Bk.MinZ, Bk.MaxZ, Bk.MaxX - Bk.MinX, Bk.MaxZ - Bk.MinZ, Bk.bCircle ? TEXT(", a circle") : TEXT("")));
  Lines.Append(KnownLines);
+ Lines.Append(ByBoxLines);
  S47SaroClip::Forget();
  return Out;
 }
