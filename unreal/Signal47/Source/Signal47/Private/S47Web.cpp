@@ -1893,6 +1893,14 @@ void AS47Web::CloseAllDoors()
 	for (FDoor& D : Doors) SetDoor(D, false, true);
 }
 
+bool AS47Web::IsOpenDoorLeaf(const FS47Rect& R) const
+{
+	// (the very rect SetDoor added: the same four numbers)
+	for (const FDoor& D : Doors)
+		if (D.bOpen && D.Leaf && D.Area == CurrentArea && R.MinX == D.Leaf->MinX && R.MaxX == D.Leaf->MaxX && R.MinZ == D.Leaf->MinZ && R.MaxZ == D.Leaf->MaxZ) return true;
+	return false;
+}
+
 // ---------- per frame ----------
 
 void AS47Web::Tick(float Dt)

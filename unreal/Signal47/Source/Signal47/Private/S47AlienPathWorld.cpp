@@ -65,9 +65,12 @@ namespace S47AlienPathWorldLocal
   };
   for(const FS47Rect& Z:Web->Zones())if(Z.bEnabled)Add(Z);
   H=HashCombineFast(H,0x5eedu);
+  const bool bLeaves=S47AlienPath::OpenLeavesOn();
+  H=HashCombineFast(H,bLeaves?1u:0u);
   for(const FS47Rect& C:Web->Colliders())
   {
    if(!C.bEnabled||C.Id.Contains(TEXT("lock-"))||C.Id.Contains(TEXT("leaf"),ESearchCase::IgnoreCase)||C.Id.Contains(TEXT("door"),ESearchCase::IgnoreCase))continue;
+   if(bLeaves&&Web->IsOpenDoorLeaf(C))continue; // PATH-TEST2-20261125 (s47.alien.PathOpenLeaves), as Read
    if(bBounds&&(C.MaxX<Lo.X||C.MinX>Hi.X||C.MaxZ<Lo.Y||C.MinZ>Hi.Y))continue;
    Add(C);
   }
@@ -102,10 +105,11 @@ namespace S47AlienPathWorldLocal
   for(int32 Zi=0;Zi<Zones.Num();++Zi)
   {
    const FS47Rect& Z=Zones[Zi];
-   if(!Z.bEnabled)continue; // (a shut door's zone: no way through)
    const FBox2D Box(FVector2D(Z.MinX,Z.MinZ),FVector2D(Z.MaxX,Z.MaxZ));
+   const bool bDoor=Z.Id.EndsWith(TEXT("Door"))||Z.Id==TEXT("gate")||Z.Id.Contains(TEXT("threshold"),ESearchCase::IgnoreCase);
+   if(!Z.bEnabled){if(bDoor)In.Shut.Add({Box,Z.Id});continue;} // (a shut door's zone: no way through; PATH-TEST2-20261125: kept for the audit)
    In.Walk.Add({Box,Z.Id});
-   if(Z.Id.EndsWith(TEXT("Door"))||Z.Id==TEXT("gate")||Z.Id.Contains(TEXT("threshold"),ESearchCase::IgnoreCase)){In.Doors.Add({Box,Z.Id});continue;}
+   if(bDoor){In.Doors.Add({Box,Z.Id});continue;}
    const FVector2D Size=Box.GetSize();
    if(Size.X>30.||Size.Y>30.||!World)continue;
    Cands.Add({Zi,Box});
@@ -154,10 +158,13 @@ namespace S47AlienPathWorldLocal
    In.Hull.Add({Box,Name});
    In.Rooms.Add({Box,Name});
   }
+  const bool bLeaves=S47AlienPath::OpenLeavesOn();
   for(const FS47Rect& C:Web->Colliders())
   {
    // (not a door's lock or leaf: the door's own zone says whether it is a way through)
    if(!C.bEnabled||C.Id.Contains(TEXT("lock-"))||C.Id.Contains(TEXT("leaf"),ESearchCase::IgnoreCase)||C.Id.Contains(TEXT("door"),ESearchCase::IgnoreCase))continue;
+   // PATH-TEST2-20261125 (s47.alien.PathOpenLeaves): nor an open web door's leaf, which has no id (SetDoor adds it while open)
+   if(bLeaves&&Web->IsOpenDoorLeaf(C))continue;
    In.Solid.Add({FBox2D(FVector2D(C.MinX,C.MinZ),FVector2D(C.MaxX,C.MaxZ)),C.Id});
   }
   // the east wing at SARO has no walk zones (its floor is the land, its walls colliders): its four rooms by their walls, named,

@@ -42,6 +42,12 @@ namespace S47AlienPath
  // the player (whole: a room any part of which is in reach, and every room of its building), not round where the player stood; with
  // none in reach, looked for again once the player has gone ReanchorM on
  SIGNAL47_API bool RoomAnchorOn();
+ // PATH-TEST2-20261125: s47.alien.PathOpenLeaves (1; 0 as before): the leaf of a door that stands open is no wall in the grid, as a
+ // named leaf already was not (the toilet's, the office's: "not a door's lock or leaf: the door's own zone says whether it is a way
+ // through"). The web doors' open leaves have no id and so were read as colliders: SARO's corridor door, open, stands .82 m into the
+ // corridor, and with the service cabinet (PT-HALL, x -1.70..-1.02) 0.40 m off its end the corridor east of it (the passing bay, the
+ // Operations office, the restroom) was cut off from every way in.
+ SIGNAL47_API bool OpenLeavesOn();
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
 
  inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
@@ -58,6 +64,9 @@ namespace S47AlienPath
  struct FInput
  {
   TArray<FBoxId> Walk, Solid, Hull, Rooms, Doors;
+  // PATH-TEST2-20261125: the zones of doors that are shut (no walk: no cell of them is Free by them). For the audit only: a room
+  // reached only through one is behind a shut door (said, not a finding), as the door rules have it while it is shut.
+  TArray<FBoxId> Shut;
   TFunction<bool(double X,double Z)> Land;
  };
  // A place a held body goes round for a while.
@@ -179,6 +188,8 @@ namespace S47AlienPath
  // ---- the audit (pure: over the grid and what it was read off) ----
  // Every named room can be reached from every way in (Spawns) and from every other room; every door is AgentM*2 wide or more at
  // its narrowest; every door touches two walk rects with no gap over GapM. A line for each finding; false if any fails.
+ // PATH-TEST2-20261125: a room that is not reached, but would be were the shut doors (In.Shut) open, is behind a shut door: one line
+ // that says so and which door (no finding: a locked office or a shut restroom is as the door rules say).
  SIGNAL47_API bool Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<FString>& Lines);
  // A door's narrowest opening, metres, across the way through it (its long side).
  SIGNAL47_API double DoorWidth(const FGrid& G,const FBoxId& Door);

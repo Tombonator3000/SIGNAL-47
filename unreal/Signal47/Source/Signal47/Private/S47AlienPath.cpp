@@ -66,6 +66,12 @@ namespace S47AlienPathLocal
 bool S47AlienPath::SettleSafeOn(){return S47AlienPathLocal::CVarSettleSafe.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::FirmPartsOn(){return S47AlienPathLocal::CVarFirmParts.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::RoomAnchorOn(){return S47AlienPathLocal::CVarRoomAnchor.GetValueOnAnyThread()!=0;}
+namespace S47AlienPathLocal
+{
+ TAutoConsoleVariable<int32> CVarOpenLeaves(TEXT("s47.alien.PathOpenLeaves"),1,
+  TEXT("PATH-TEST2-20261125: 1 (the default): the leaf of a door that stands open is no wall in the alien path grid, as a named leaf already was not (SARO's open corridor door and the service cabinet cut the corridor east of it off: the passing bay, the Operations office, the restroom). 0: as before (an open web door's leaf, which has no id, a collider)."));
+}
+bool S47AlienPath::OpenLeavesOn(){return S47AlienPathLocal::CVarOpenLeaves.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::DebugOn(){return S47AlienPathLocal::CVarPathDebug.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::TestFlag()
 {
@@ -718,21 +724,84 @@ bool S47AlienPath::Audit(const FGrid& G,const TArray<FVector2D>& Spawns,TArray<F
   Stand.Add(P);Has.Add(bHas);
   if(!bHas)Fail(FString::Printf(TEXT("room %s: nowhere in it a body may stand"),*R.Id));
  }
+ // PATH-TEST2-20261125: where one could walk were the shut doors open (In.Shut): the connected parts over the open cells and the
+ // cells of a shut door's zone that no collider stands in (bounded: one fill of the grid, worked out only when a way is not found)
+ const FVector2D Lo=G.BoundsMin();
+ const int32 GW=FMath::Max(0,FMath::RoundToInt32((G.BoundsMax().X-Lo.X)/CellM)),GH=FMath::Max(0,FMath::RoundToInt32((G.BoundsMax().Y-Lo.Y)/CellM));
+ TArray<int32> Through;
+ const auto ThroughAt=[&](const FVector2D& P)->int32
+ {
+  if(In.Shut.Num()==0||GW<=0||GH<=0||int64(GW)*int64(GH)>int64(MaxCells)||!G.In(P))return -1;
+  if(Through.Num()!=GW*GH)
+  {
+   TArray<uint8> Pass;Pass.Init(0,GW*GH);
+   for(int32 I=0;I<GW*GH;++I)
+   {
+    const FVector2D C(Lo.X+(I%GW+.5)*CellM,Lo.Y+(I/GW+.5)*CellM);
+    if(G.Open(C)){Pass[I]=1;continue;}
+    bool bShut=false;
+    for(const FBoxId& D:In.Shut)if(InBox(D.Box,C.X,C.Y)){bShut=true;break;}
+    if(!bShut)continue;
+    bool bSolid=false;
+    for(const FBoxId& B:In.Solid)if(C.X>B.Box.Min.X+.02&&C.X<B.Box.Max.X-.02&&C.Y>B.Box.Min.Y+.02&&C.Y<B.Box.Max.Y-.02){bSolid=true;break;}
+    Pass[I]=bSolid?0:1;
+   }
+   Through.Init(-1,GW*GH);
+   TArray<int32> Stack;int32 Label=0;
+   for(int32 I=0;I<GW*GH;++I)
+   {
+    if(!Pass[I]||Through[I]>=0)continue;
+    Through[I]=Label;Stack.Reset();Stack.Add(I);
+    while(Stack.Num()>0)
+    {
+     const int32 C=Stack.Pop(EAllowShrinking::No),X=C%GW,Z=C/GW;
+     const int32 Next[4]={X>0?C-1:-1,X<GW-1?C+1:-1,Z>0?C-GW:-1,Z<GH-1?C+GW:-1};
+     for(const int32 N:Next)if(N>=0&&Pass[N]&&Through[N]<0){Through[N]=Label;Stack.Add(N);}
+    }
+    ++Label;
+   }
+  }
+  const int32 X=FMath::Clamp(int32((P.X-Lo.X)/CellM),0,GW-1),Z=FMath::Clamp(int32((P.Y-Lo.Y)/CellM),0,GH-1);
+  return Through[X+Z*GW];
+ };
+ // the shut doors at a room (within HullM of its box), by name
+ const auto ShutAt=[&In](const FBox2D& Room)
+ {
+  FString Ids;
+  for(const FBoxId& D:In.Shut)if(BoxGap(D.Box,Room)<=HullM)Ids+=(Ids.IsEmpty()?TEXT(""):TEXT(", "))+D.Id;
+  return Ids.IsEmpty()?FString(TEXT("a shut door on the way")):Ids;
+ };
  // every room from every way in, and from the first room
- int32 Ways=0,Reached=0;
+ int32 Ways=0,Reached=0,Behind=0;
  for(int32 R=0;R<In.Rooms.Num();++R)
  {
   if(!Has[R])continue;
   TArray<FVector2D> P;
+  int32 Shut=0,ShutFrom0=0;
   for(int32 S=0;S<Spawns.Num();++S)
   {
    ++Ways;
-   if(G.Path(Spawns[S],Stand[R],P))++Reached;
+   if(G.Path(Spawns[S],Stand[R],P)){++Reached;continue;}
+   FVector2D From;
+   const int32 T=G.Nearest(Spawns[S],3.,From)?ThroughAt(From):-1;
+   if(T>=0&&T==ThroughAt(Stand[R]))++Shut;
    else Fail(FString::Printf(TEXT("room %s cannot be reached from the way in %d (%.1f %.1f)"),*In.Rooms[R].Id,S,Spawns[S].X,Spawns[S].Y));
   }
-  if(R>0&&Has[0]){++Ways;if(G.Same(Stand[0],Stand[R]))++Reached;else Fail(FString::Printf(TEXT("room %s cannot be reached from room %s"),*In.Rooms[R].Id,*In.Rooms[0].Id));}
+  if(R>0&&Has[0])
+  {
+   ++Ways;
+   if(G.Same(Stand[0],Stand[R]))++Reached;
+   else if(const int32 T=ThroughAt(Stand[0]);T>=0&&T==ThroughAt(Stand[R]))ShutFrom0=1;
+   else Fail(FString::Printf(TEXT("room %s cannot be reached from room %s"),*In.Rooms[R].Id,*In.Rooms[0].Id));
+  }
+  if(Shut+ShutFrom0>0)
+  {
+   Behind+=Shut+ShutFrom0;
+   Lines.Add(FString::Printf(TEXT("room %s is behind a shut door (%s): not reached from %d way(s) in%s while it is shut, as the door rules say; reached through it when it is open"),
+    *In.Rooms[R].Id,*ShutAt(In.Rooms[R].Box),Shut,ShutFrom0?*FString::Printf(TEXT(" nor from room %s"),*In.Rooms[0].Id):TEXT("")));
+  }
  }
- Lines.Add(FString::Printf(TEXT("%d rooms, %d ways in: %d of %d ways through found; %d connected parts"),In.Rooms.Num(),Spawns.Num(),Reached,Ways,G.Parts()));
+ Lines.Add(FString::Printf(TEXT("%d rooms, %d ways in: %d of %d ways through found, %d behind a shut door; %d connected parts"),In.Rooms.Num(),Spawns.Num(),Reached,Ways,Behind,G.Parts()));
  // every door: wide enough for a body, and joined to walk on both sides with no gap
  for(const FBoxId& D:In.Doors)
  {
@@ -841,6 +910,19 @@ bool S47AlienPath::SelfTest(TArray<FString>& Lines)
   Check(Gc.Ready(),TEXT("the grid with the south door cut is read"));
   L.Reset();
   Check(!Audit(Gc,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("corridor cannot be reached"));}),TEXT("the audit finds rooms cut off when a threshold has no walk across it"));
+  // PATH-TEST2-20261125: the same door shut (its zone in Shut, as FS47AlienPathWorld reads a disabled door zone): no finding, the
+  // corridor and the store said to be behind it; and with a crate standing in the shut doorway they are cut off again
+  {
+   FInput Shut=Cut;Shut.Shut={In.Walk[2]};
+   FGrid Gs;Gs.Begin(Shut);{int32 N=0;while(!Gs.Build(1<<20)&&++N<400){}}
+   L.Reset();
+   Check(Gs.Ready()&&Audit(Gs,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("corridor is behind a shut door (southDoor)"));})
+    &&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("store is behind a shut door"));}),TEXT("a room behind a shut door is said to be, and is no finding"));
+   FInput Blocked=Shut;Blocked.Solid.Add(FBoxId{FBox2D(FVector2D(-3.,3.4),FVector2D(-1.8,5.6)),FString(TEXT("crate across the shut door"))});
+   FGrid Gb;Gb.Begin(Blocked);{int32 N=0;while(!Gb.Build(1<<20)&&++N<400){}}
+   L.Reset();
+   Check(Gb.Ready()&&!Audit(Gb,Spawns,L)&&L.ContainsByPredicate([](const FString& S){return S.Contains(TEXT("corridor cannot be reached"));}),TEXT("a room behind a shut door that something stands in is still a finding"));
+  }
   FInput Thin=In;Thin.Solid.Add(FBoxId{FBox2D(FVector2D(-2.9,4.),FVector2D(-2.3,4.8)),FString(TEXT("crate in the doorway"))});
   FGrid Gt;Gt.Begin(Thin);{int32 N=0;while(!Gt.Build(1<<20)&&++N<400){}}
   Check(Gt.Ready(),TEXT("the grid with a crate in the doorway is read"));
