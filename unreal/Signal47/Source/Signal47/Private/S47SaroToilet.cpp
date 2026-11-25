@@ -409,7 +409,7 @@ namespace S47SaroToiletLocal
     for (const FS47Rect& Z : Zones) bIn |= Z.bEnabled && P.X >= Z.MinX && P.X <= Z.MaxX && P.Y >= Z.MinZ && P.Y <= Z.MaxZ;
     if (!bIn) return FString::Printf(TEXT("(%.2f, %.2f) is in no walk zone"), P.X, P.Y);
     for (const FS47Rect& C : Cols)
-     if (C.bEnabled && P.X > C.MinX - R && P.X < C.MaxX + R && P.Y > C.MinZ - R && P.Y < C.MaxZ + R) return FString::Printf(TEXT("(%.2f, %.2f) runs into %s"), P.X, P.Y, *C.Id);
+     if (C.bEnabled && P.X > C.MinX - R && P.X < C.MaxX + R && P.Y > C.MinZ - R && P.Y < C.MaxZ + R) return FString::Printf(TEXT("(%.2f, %.2f) runs into %s (x %.2f..%.2f z %.2f..%.2f)"), P.X, P.Y, C.Id.IsEmpty() ? TEXT("an unnamed collider") : *C.Id, C.MinX, C.MaxX, C.MinZ, C.MaxZ);
    }
   }
   return FString();
@@ -1461,10 +1461,10 @@ namespace S47SaroToiletLocal
  void TestGeometry(US47Main* M, FState& St)
  {
   AS47Web* W = M->Web.Get();
-  bool bWalk = W && M->Player;
+  const bool bWorld = W && M->Player; bool bWalk = bWorld;
   for (const bool bFwd : { true, false })
   {
-   const FString Why = bWalk ? PassageBlock(W->Zones(), W->Colliders(), M->Player->Radius, bFwd) : FString(TEXT("no world"));
+   const FString Why = bWorld ? PassageBlock(W->Zones(), W->Colliders(), M->Player->Radius, bFwd) : FString(TEXT("no world"));
    Line(Why.IsEmpty(), FString::Printf(TEXT("walking %s through the open doorway: %s"), bFwd ? TEXT("in") : TEXT("out"), Why.IsEmpty() ? TEXT("clear") : *Why));
    bWalk &= Why.IsEmpty();
   }
