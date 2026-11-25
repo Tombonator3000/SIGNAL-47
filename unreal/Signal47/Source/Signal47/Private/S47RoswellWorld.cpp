@@ -47,6 +47,32 @@ namespace
   TEXT("proved by the same physical test and the grid's firm line from the point before, and carried on along the leg (1); or the whole shared ")
   TEXT("way is dropped at the first such point (0, as before: 9 of 9 Roswell routes at SARO refused)."));
  constexpr int32 SweepFixMaxSteps = 24;
+ TAutoConsoleVariable<int32> CVarGrassThrough(TEXT("s47.alien.RoswellGrassThrough"),1,
+  TEXT("ROSWELL-HITS-20261125: at SARO a Roswell body's capsule goes through the weeds at a wall's foot (the grass cards and pebbles of the ")
+  TEXT("merged site dressing, 'dress/site/props', in the 26 tufts measured from its export) as the player does: a hit on that mesh in a tuft, ")
+  TEXT("under 0.9 m over the foot, is swept again without it (1); or the tufts are as solid as a wall to it (0, as before: path4, \"hit N660 ")
+  TEXT("'dress/site/props' at 21.39 0.02 -6.31\", the tuft at the east wing's north-west corner)."));
+ TAutoConsoleVariable<int32> CVarLiftNearFirst(TEXT("s47.alien.RoswellLiftNearFirst"),1,
+  TEXT("ROSWELL-HITS-20261125: a point of a Roswell route is planted on the floor near the point before it first, then near the start's ")
+  TEXT("height (1); or near the start's height first (0, as before: on a stair or a ramp the start's height is under the tread, the ray from ")
+  TEXT("0.28 m over it begins inside the step and finds the yard under it, and the way was refused as 'a step too high' half-way up: path4 ")
+  TEXT("at 7.6 -11.5 and 7.4 -11.4 on the array steps, -9.1 5.6 on the visitor ramp)."));
+ // ROSWELL-HITS-20261125: the weed tufts of 'dress/site/props' (geo 454) at SARO, three.js x0 x1 z0 z1: its grass cards (6 vertices)
+ // and pebbles (60, under 0.3 m) within 0.3 m of a walk zone that stand into a body's capsule, merged where 0.1 m apart (measured from
+ // the export's geo_003.glb, 22 Oct 2026)
+ constexpr double SaroTufts[][4] = {
+  {-7.52,-5.75,-6.61,-4.39},{-7.36,-6.68,1.93,2.50},{-7.21,-6.65,-2.91,-2.31},{-7.20,-5.56,10.17,11.80},{-7.07,-6.68,0.38,0.87},
+  {-4.69,-2.29,11.04,11.82},{-0.55,-0.02,11.07,11.67},{0.71,1.41,-6.41,-5.77},{3.78,4.90,-6.55,-5.87},{5.18,6.58,-6.60,-5.76},
+  {12.68,13.38,-6.52,-5.89},{15.03,15.71,0.86,1.48},{15.70,16.64,-6.79,-5.88},{18.25,19.20,-6.51,-5.88},{20.24,20.88,5.84,6.35},
+  {20.47,21.56,-6.72,-5.75},{25.40,26.20,-6.51,-5.85},{29.96,30.86,-6.48,-5.79},{31.14,32.10,-6.47,-5.81},{38.29,39.65,5.05,6.45},
+  {38.92,39.42,1.68,2.09},{38.93,39.39,-1.99,-1.44},{38.93,39.36,-4.56,-4.09},{38.95,39.92,-5.94,-5.07},{38.97,39.62,-0.87,-0.37},
+  {39.03,39.56,-3.20,-2.75},
+ };
+ bool InSaroTuft(const FVector& P)
+ {
+  for (const auto& T : SaroTufts) if (P.X >= T[0] - .05 && P.X <= T[1] + .05 && P.Z >= T[2] - .05 && P.Z <= T[3] + .05) return true;
+  return false;
+ }
  bool Finite(const FVector& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z); }
  FVector2D Flat(const FVector& P) { return FVector2D(P.X, P.Z); }
  FIntVector Millimetres(const FVector& P) { return FIntVector(FMath::RoundToInt(P.X * 1000), FMath::RoundToInt(P.Y * 1000), FMath::RoundToInt(P.Z * 1000)); }
@@ -282,8 +308,20 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
  auto Clear = [this, &Q, &H, &Capsule, &Lift, bGroundQuery](const FVector& A, const FVector& B)
  {
   if (!NativeQueryAllowed()) return false;
-  const bool Clear = !M->Web->GetWorld()->SweepSingleByChannel(H, S47Three::ToUE(A), S47Three::ToUE(B),
+  bool Clear = !M->Web->GetWorld()->SweepSingleByChannel(H, S47Three::ToUE(A), S47Three::ToUE(B),
    FQuat::Identity, ECC_Visibility, Capsule, Q);
+  // ROSWELL-HITS-20261125 (s47.alien.RoswellGrassThrough): a weed tuft of the site dressing is no wall; swept again without that mesh
+  if (!Clear && bGroundQuery && CVarGrassThrough.GetValueOnGameThread() != 0 && M->Web->Area() == TEXT("saro"))
+  {
+   UPrimitiveComponent* C = H.GetComponent();
+   const auto* N = C ? M->Web->Node(M->Web->NodeOf(C)) : nullptr;
+   const FVector At = S47Three::ToThree(H.ImpactPoint);
+   if (N && N->Geo == 454 && N->Name == TEXT("dress/site/props") && At.Y - (A - Lift).Y <= .9 && InSaroTuft(At) && NativeQueryAllowed())
+   {
+    FCollisionQueryParams Q2 = Q; Q2.AddIgnoredComponent(C);
+    Clear = !M->Web->GetWorld()->SweepSingleByChannel(H, S47Three::ToUE(A), S47Three::ToUE(B), FQuat::Identity, ECC_Visibility, Capsule, Q2);
+   }
+  }
   // ROSWELL-SWEEP-20261125: what was hit, for the shared way's "leg refused" line (DescribeBlock)
   if (!Clear)
   {
@@ -469,10 +507,15 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  auto LiftNear = [this, &From, bLiftGround](const FVector2D& P, double NearY) -> TOptional<FVector>
  {
   FVector V(P.X, From.Y, P.Y);
-  auto Y = Floor(V);
+  // ROSWELL-HITS-20261125 (s47.alien.RoswellLiftNearFirst): near the point before first (a stair's tread, a ramp's), then near the start's
+  const bool bNear = bLiftGround && FMath::IsFinite(NearY) && FMath::Abs(NearY - From.Y) > .01;
+  const bool bNearFirst = bNear && CVarLiftNearFirst.GetValueOnGameThread() != 0;
+  TOptional<double> Y;
+  if (bNearFirst) { FVector N = V; N.Y = NearY; if (!RoofLayer(N)) Y = Floor(N); }
+  if (!Y.IsSet()) Y = Floor(V);
   if (!Y.IsSet() && bLiftGround)
   {
-   if (FMath::IsFinite(NearY) && FMath::Abs(NearY - From.Y) > .01) { FVector N = V; N.Y = NearY; if (!RoofLayer(N)) Y = Floor(N); }
+   if (bNear && !bNearFirst) { FVector N = V; N.Y = NearY; if (!RoofLayer(N)) Y = Floor(N); }
    if (!Y.IsSet()) Y = FloorOrGround(V);
   }
   if (!Y.IsSet()) return {};
