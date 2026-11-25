@@ -8,6 +8,7 @@ class US47Audio;
 class US47Main;
 class UNiagaraComponent;
 class UPointLightComponent;
+class FS47SkyFlare;
 class FS47GainNode;
 class FS47PannerNode;
 class FS47OscillatorNode;
@@ -110,6 +111,7 @@ public:
   int32 Seed = 0;
   TOptional<FLinearColor> Color;         // the owner's colour (the response lamps' red); else Tint(Seed)
   double Boost = 1;                      // on the light and the core (an orb that looks, one fleeing)
+  int32 Role = -1;                       // SKY-FLICKER-20261125: the owner's hint, 0 steady, 1 beacon, 2 strobe (S47SkyFlicker::ERole); -1 from its colour
  };
  ~FS47StrangeLights();
  // Behind the loading screen. False with -S47FxOff or without NS_S47_Orb: then the owner keeps drawing its meshes.
@@ -137,6 +139,9 @@ private:
  };
  TArray<FRig> Slots;
  TArray<bool> Shadowed;
+ // SKY-FLICKER-20261125 (S47SkyFlicker.h): the flare layer, one per slot, when NS_S47_SkyFlare is in the build and s47.fx.SkyFlare is on
+ TSharedPtr<FS47SkyFlare> Flare;
+ FString FlareName;
  TWeakObjectPtr<AS47Web> Web;
  ES47StrangeKind Type = ES47StrangeKind::Low;
  TOptional<S47StrangeLook::FTune> Own;

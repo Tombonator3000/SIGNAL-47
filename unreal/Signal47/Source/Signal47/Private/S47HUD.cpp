@@ -276,6 +276,7 @@
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
 #include "S47FxLift.h"
+#include "S47SkyFlicker.h"
 #include "S47RainCover.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
@@ -670,6 +671,8 @@ void AS47HUD::Start()
 		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
 		S47SelfTestStep(TEXT("S47FxLift::SelfTest"));
 		bOk &= S47FxLift::SelfTest(Lines); // FX-LIFT-SKY-20261125: the sky glow, the craft's cone and dust, the fog reach (pure)
+		S47SelfTestStep(TEXT("S47SkyFlicker::SelfTest"));
+		bOk &= S47SkyFlicker::SelfTest(Lines); // SKY-FLICKER-20261125: the strobe rule, Calm, roles, the air's twinkle, off is the old look (pure)
 		S47SelfTestStep(TEXT("S47RainCover::SelfTest"));
 		bOk &= S47RainCover::SelfTest(Lines); // RAIN-INDOOR-20261124: the rain fades out indoors and falls only under open sky (pure)
 		S47SelfTestStep(TEXT("S47PlaylogFix::SelfTest"));
