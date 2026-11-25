@@ -2,6 +2,7 @@
 #include "S47Atmos.h"
 
 #include "Materials/MaterialInstanceDynamic.h"
+#include "CoreGlobals.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "S47Audio.h"
@@ -17,6 +18,11 @@
 #include "S47World.h"
 #include "S47WorldLife.h"
 #include "S47StrikeField.h"
+#include "S47FxPass.h"
+#include "S47Three.h"
+#include "S47Walker.h"
+#include "HAL/IConsoleManager.h"
+#include "NiagaraComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WeatherLive, Log, All);
 
@@ -29,6 +35,61 @@ namespace S47WeatherLiveLocal
 	// indoors most of it stays: the fog is the whole world's, and the land outside the control room's big windows must stay brown in the
 	// sand (M5 critic 3; a small room shows almost no haze at that density)
 	constexpr double IndoorShare = .65;
+	// SHOWER-RAIN-20261125: a Freeform shower (S47Weather::ShowerCourse) was wet ground and drops on the roof but no streaks in the air:
+	// NS_S47_Rain was only driven by INVASION's storm and Tafoya Flat
+	TAutoConsoleVariable<int32> CvShowerRain(TEXT("s47.weather.ShowerRain"), 1,
+		TEXT("SHOWER-RAIN-20261125: 1 (default) the live Freeform weather draws NS_S47_Rain round the player while it rains (a shower, by its course's rain), through S47RainCover (no rain under roofs, faded out indoors); INVASION's storm and Tafoya Flat keep their own rain and this stands aside there. The sky is not touched. 0: as before, no streaks in a shower."),
+		ECVF_Default);
+}
+
+bool FS47WeatherLive::ShowerRainOn() { return S47WeatherLiveLocal::CvShowerRain.GetValueOnGameThread() != 0; }
+
+FS47WeatherLive::~FS47WeatherLive() { if (!IsEngineExitRequested()) RainOff(true); }
+
+bool FS47WeatherLive::RainFxOn() const { return RainFx.IsValid(); }
+bool FS47WeatherLive::RainFxActive() const { const UNiagaraComponent* C = RainFx.Get(); return C && C->IsActive(); }
+
+void FS47WeatherLive::RainOff(bool bKill)
+{
+	RainK = 0; RainIdle = 0;
+	if (UNiagaraComponent* C = RainFx.Get())
+	{
+		if (bKill) { if (IsValid(C)) C->DestroyComponent(); RainFx.Reset(); }
+		else if (C->IsActive()) C->DeactivateImmediate();
+	}
+	RainCover = S47RainCover::FState();
+}
+
+void FS47WeatherLive::StepRain(double Dt)
+{
+	const S47Weather::FLive& L = S47Weather::Live();
+	// INVASION's storm and Tafoya Flat draw their own: they win; the switch off is the old shower without streaks
+	const bool bMine = ShowerRainOn() && L.bOn && !S47RainCover::Claimed() && M && M->Player;
+	RainK = bMine ? FMath::Clamp(L.Rain, 0.0, 1.0) : 0.0;
+	const S47FxPass::FRain R = S47FxPass::RainRates(RainK, S47FxPass::Tier(M));
+	const bool bWant = R.Cpu + R.Gpu > 0;
+	UNiagaraComponent* C = RainFx.Get();
+	if (!bWant)
+	{
+		// the drops in the air fall out, then it sleeps (handed over to a claim at once: no rain twice)
+		if (C && C->IsActive())
+		{
+			if (!bMine) C->DeactivateImmediate();
+			else { S47FxPass::Apply(C, S47FxPass::RainFrame(R, FVector::ZeroVector, 0)); if ((RainIdle += Dt) > 2.5) C->DeactivateImmediate(); }
+		}
+		if (!bMine) RainCover = S47RainCover::FState();
+		return;
+	}
+	RainIdle = 0;
+	// made on the first rain only (S47FxPass::Make answers null quietly when the asset is absent or -S47FxOff)
+	if (!C && M->Web) { C = S47FxPass::Make(M->Web.Get(), M->Web->GetRootComponent(), S47FxPass::Rain, TEXT("S47ShowerRainFx")); RainFx = C; }
+	const FVector Feet = S47RainCover::Enabled() ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : M->Player->Pos;
+	if (!C) { S47RainCover::Step(RainCover, M, Feet, Dt); return; } // not loaded: the cover is still measured, nothing is drawn
+	const FVector Wind = S47Three::DirToUE(FVector(L.DirX, 0, L.DirZ)).GetSafeNormal2D() * (L.Mph * 44.7 * .5);
+	// the light it catches: the day's, a flash; at night s47.weather.RainNightLit's floor (in Drive)
+	const double Daylight = M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 1.0;
+	S47RainCover::Drive(RainCover, M, C, Feet, Dt, R.Cpu, R.Gpu, R.Splash, Wind, FMath::Max(.8 * Daylight, double(FS47Sky::Strike.Flash)));
+	if (!C->IsActive()) C->Activate(true);
 }
 
 void FS47WeatherLive::Shown(const S47Weather::FNow& Now, double Daylight, double InOutdoors, S47Weather::FLive& Out)
@@ -100,6 +161,7 @@ void FS47WeatherLive::Stop()
 	S47Atmos::State() = S47Atmos::FState();
 	bHave = false; LastClock = -1; DevLeft = 0; DevWhat = EDev::None; DevShowerFrom = -1;
 	ApplyGroundWet(0);
+	RainOff(false);
 	if (Spray.IsValid() && M && M->Audio && M->Audio->Ctx) { FS47AudioContext::FBatch Batch(*M->Audio->Ctx); Spray->Gain.SetTargetAtTime(0, M->Audio->Ctx->CurrentTime(), 0.3); }
 	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->DayThunder = 0;
 	if (FogApplied > 0 && M && M->Web) M->Web->RefreshFog();
@@ -115,6 +177,7 @@ void FS47WeatherLive::Step(double Dt)
 	if (!M || !F || !M->IsFreeform() || !F->Active() || M->Mode != US47Main::EMode::Play || !(F->RulesLive() || bCmd || bForceLive || DevLeft > 0 || FS47StrikeField::StormK() > 0))
 	{
 		if (S47Weather::Live().bOn || bHave) Stop();
+		else if (RainFxActive()) RainOff(false);
 		return;
 	}
 	const double Clock = F->Clock();
@@ -156,6 +219,7 @@ void FS47WeatherLive::Step(double Dt)
 	}
 	StepWet();
 	ApplyGroundWet(GroundWet(L));
+	StepRain(Dt);
 	StepNightThought(Dt);
 	if (LoggedDay != CalDay)
 	{

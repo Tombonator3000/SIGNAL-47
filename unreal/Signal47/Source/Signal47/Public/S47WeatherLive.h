@@ -1,10 +1,12 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Weather.h"
+#include "S47RainCover.h"
 
 class US47Main;
 class FS47GainNode;
 class UMaterialInstanceDynamic;
+class UNiagaraComponent;
 
 // WEATHER-20261108: the day's weather on the world, in Freeform. S47Weather::Day() is the truth (the paper prints it); each frame this
 // reads what it is doing now (S47Weather::Now, for the calendar day and the clock of the session), eases toward it over a few seconds
@@ -26,6 +28,7 @@ class SIGNAL47_API FS47WeatherLive
 {
 public:
 	explicit FS47WeatherLive(US47Main* Main) : M(Main) {}
+	~FS47WeatherLive();
 
 	/** Every frame of a Freeform game (game time). */
 	void Step(double Dt);
@@ -44,6 +47,13 @@ public:
 	bool DevLiveOn() const { return bForceLive; }
 	/** What it is doing now, for F10. */
 	FString Describe() const;
+	// SHOWER-RAIN-20261125: the shower's rain drawn round the player (s47.weather.ShowerRain, default 1; 0 = no streaks, as before)
+	static bool ShowerRainOn();
+	/** The rain the streaks follow now (Live().Rain, 0 when another owner rains or the switch is off). */
+	double RainDrawn() const { return RainK; }
+	bool RainFxOn() const;     // the component is made (NS_S47_Rain loaded)
+	bool RainFxActive() const; // and drawing
+	const S47RainCover::FState& RainCoverNow() const { return RainCover; }
 	/** The calendar day and the clock read last (F10). */
 	int32 CalendarDay() const { return CalDay; }
 
@@ -81,4 +91,11 @@ private:
 	double OutFor = 0;
 	int32 ThoughtNight = -100000;
 	void StepNightThought(double Dt);
+	// SHOWER-RAIN-20261125: one NS_S47_Rain made on the first rain, at the player's feet through S47RainCover::Drive (the roofs, the
+	// rooms), asleep when dry; it stands aside while S47RainCover::Claimed (INVASION's storm, Tafoya Flat). The sky is never touched.
+	TWeakObjectPtr<UNiagaraComponent> RainFx;
+	S47RainCover::FState RainCover;
+	double RainK = 0, RainIdle = 0;
+	void StepRain(double Dt);
+	void RainOff(bool bKill);
 };
