@@ -22,7 +22,7 @@
 namespace S47ShopClearLocal
 {
  TAutoConsoleVariable<int32> CvShopClear(TEXT("s47.ui.ShopClear"),1,TEXT("SHOP-CLEAR-20261125 (Tom, 25 November: the shop is far too messy, and you must see how much money you have): CALICHE / SHOP COUNTER as a plain price list with CASH $N in its heading, short tags (TO POUCH, need $N more, parcel out), what you own in one line per corner, the notices said once at the top and the item's words at the foot. 1 on, 0 the old panel exactly. Read live."));
- TAutoConsoleVariable<int32> CvTabCash(TEXT("s47.ui.TabCash"),1,TEXT("SHOP-CLEAR-20261125: the notebook (TAB) shows CASH $N (and OWED $N) across its top, with the week so far (what the nights paid, the upkeep the next weekly sheet asks). 1 on, 0 as before. Read live."));
+ TAutoConsoleVariable<int32> CvTabCash(TEXT("s47.ui.TabCash"),1,TEXT("SHOP-CLEAR-20261125: the notebook (its key) shows CASH $N (and OWED $N) across its top, with the week so far (what the nights paid, the upkeep the next weekly sheet asks). 1 on, 0 as before. Read live."));
 
  // the row pressed last, and when: the list is built again after each purchase, and the keys go back to that row
  FString FocusKey;
