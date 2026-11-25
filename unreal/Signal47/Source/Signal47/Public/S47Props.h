@@ -94,6 +94,10 @@ public:
 	/** LAMP-LIFT-20261125 (F10 "Lamps (lift)"): bForce lights every patrol car's bar whatever its story switch (false: as the story has
 	 *  it); returns where the first car with a bar stands (Unreal), false when none is placed. */
 	static bool ForceBeacons(bool bForce, FVector& OutCarUE);
+	/** FX-LOOSE-20261125 (F10 "Sheriff's car lights"): the first patrol car with a bar: its body (the component the story moves with the
+	 *  town's car node), the middle of the bar between its two lenses (Unreal; the body's place 1.5 m up when it has none), and whether the
+	 *  body is drawn now. False when none is placed. */
+	static bool PatrolBar(UStaticMeshComponent*& OutCar, FVector& OutBarUE, bool& bOutShown);
 	static bool RetargetPatrolCar(UStaticMesh* Body,UStaticMesh* Door,const FVector& HingeThree);
 
 	/** The floor a prop lays down there (its "floors": a building one walks into, its steps), NaN

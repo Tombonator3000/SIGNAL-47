@@ -730,7 +730,7 @@ void AS47Web::UpdateNativeFog()
 	// NIGHTHAZE3: the local fog pockets at the lamps (the same gate as the haze; the global fog is not touched)
 	S47Atmos::StepPockets(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
 	// LAMP-LIFT-20261125: the practical lamps near the eye scatter in the night air and get their halos (the global fog untouched; s47.look.LampLift 0: as before)
-	S47LampLift::Step(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell"));
+	S47LampLift::Step(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell"), Graphics.Effects);
 	// FX-LIFT-SKY-20261125 (S47FxLift::AskFogReach): a lifted light near the eye (a craft's cone, a near sky light, the big night's foot)
 	// has the volumetric fog reach out to it while it is up, at most 320 m; never over the massive light's own reach, never with Fog Off
 	const float VolDist = GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : FMath::Max(S47Atmos::NightHazeVolumetricDistance(FMath::Lerp(14000.f, FMath::Max(140.f, CvCalicheVolReach.GetValueOnGameThread()) * 100.f, Caliche)), S47FxLift::FogReachCm());
