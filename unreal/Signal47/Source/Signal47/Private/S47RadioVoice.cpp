@@ -25,10 +25,12 @@ namespace
 	// (Narrative/RadioHostVoice/catalog.py). The old "artbell" bank is a clone of a real radio host's voice and is never
 	// read: a host line without a take in radiohost stays text with the station's chatter. EARL-TOWN-20261118: Earl met in
 	// town (kind earl, FS47EarlDialogue) is "radiohost-town", the same designed voice (RadioHostVoice/catalog.py --set town),
-	// never the old "artbell-town" clone: a reply without every take stays text.
+	// never the old "artbell-town" clone: a reply without every take stays text. VOICE-DESIGNED-20261123: the townsfolk (kind
+	// ensemble, FS47NpcDialogue) are "townvoices", their own designed voices (Narrative/TownVoices/catalog.py), keyed by role and
+	// text; the old "ensemble" bank (the stack and stanton clones) is never read.
 	FString BankFor(const FString& Kind)
 	{
-		return Kind == TEXT("horror") ? TEXT("horror") : Kind == TEXT("evening") ? TEXT("evening") : Kind == TEXT("ensemble") ? TEXT("ensemble") : Kind == TEXT("dale") ? TEXT("dale") : Kind == TEXT("earl") ? TEXT("radiohost-town") : Kind == TEXT("caller") ? TEXT("radiocast") : TEXT("radiohost");
+		return Kind == TEXT("horror") ? TEXT("horror") : Kind == TEXT("evening") ? TEXT("evening") : Kind == TEXT("ensemble") ? TEXT("townvoices") : Kind == TEXT("dale") ? TEXT("dale") : Kind == TEXT("earl") ? TEXT("radiohost-town") : Kind == TEXT("caller") ? TEXT("radiocast") : TEXT("radiohost");
 	}
 }
 

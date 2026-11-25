@@ -91,6 +91,11 @@ public:
  bool DownInReach() const;
  // the parcel opened where it is, all of it into the pouch and SARO's stores in one go (false: none, or not a supply parcel)
  bool OpenParcelHere();
+ // PARTS-COUNTER-20261125: the words at the SERVICE BAY FEEDER without a fuse, and on the S-03 panel, that count the parts at hand
+ // (no "unpack it at GARAGE RECEIVING" while the parts already count); the old words with the switch off
+ FString FeederNoFuse() const;
+ FString ServicePartsLine(bool bKinded,int32 Required) const;
+ FString ServiceRelayHint() const;
  int8 TestReach = -1; // the self-test's: -1 the real positions, 0 the truck and a set-down parcel out of reach, 1 within
  static bool PartsSelfTest(TArray<FString>& Lines);
  // ALARM-LAMP-20261124: the lamp as it stands in the world against the monitor (bNew: s47.look.ArrayAlarmLamp 1; else the red box as

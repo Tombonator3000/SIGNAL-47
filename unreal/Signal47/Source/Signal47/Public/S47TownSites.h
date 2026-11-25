@@ -135,6 +135,10 @@ namespace S47TownSites
 		TArray<FWall> Walls;
 		FWall ModelFoot;
 		TArray<FWall> Yards; // more ground kept clear of plants and of the truck (the playground), beside ModelFoot
+		// TRUCK-FOOT-20261125 (Looks M6, Main Street "drive road#1702": the Grange's whole ModelFoot, 25.9 x 16.3 m, held the truck,
+		// 86 % of its edge bare): what the model itself stands on, in ModelFoot's place in the truck's list (s47.town.TruckFoot 1).
+		// Empty: ModelFoot, as before. Plants, visitors and the survey sheet keep ModelFoot (SolidFootprints).
+		TArray<FWall> TruckFoot;
 		// Floors: where the walker's feet go (AS47Props::AddFloor): Y0 and Y1 are over the ground floor, which stands ModelFloorUp over the
 		// pivot; a ramp when they differ, Y0 at the rectangle's low end of Axis ("x" or "z"); bToLand: Y1 is the land at the far end instead.
 		struct FFloorPad { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0, Y0 = 0, Y1 = 0; FString Axis = TEXT("x"); bool bToLand = false; };
@@ -178,6 +182,9 @@ namespace S47TownSites
 	FBox2D ModelRect(const FSite& S, const FSite::FWall& R);
 	// All of them, for the survey sheet.
 	TArray<FBox2D> SolidFootprints();
+	// TRUCK-FOOT-20261125: what holds the truck (FS47TownSites::SetDrive): as SolidFootprints, with a standing model's TruckFoot in its
+	// ModelFoot's place while s47.town.TruckFoot is 1.
+	TArray<FBox2D> DriveFootprints();
 	/** PCG-TOWN-BARE: a late site (S47TownMap's roads, lots, terraces, stairs) has registered bare ground (S47GroundEdits::SetBare): the plants
 	 *  already standing there are to be hidden again, on the next Step. */
 	void PlantsStale();

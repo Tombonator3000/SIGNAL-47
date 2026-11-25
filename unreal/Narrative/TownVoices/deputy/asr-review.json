@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "note_nb": "Godtatte ASR-avvik for deputy (TownVoices, 25. november), bundet til takens sha256. Bare navn og apostrof. Ikke lyttet (UNVERIFIED).",
+ "cues": {
+  "DP_first_2": {
+   "sha256": "968a9c43072feac57ef0ccdff61c70e9aad8ef4242ea0d1c137ad50d8d16ff6f",
+   "asr": "Sorrow, sure. You folks lose something.",
+   "verdict": "accepted: the station name SARO (an acronym) is written \"Sorrow\" by the ASR; the words after it are the same (as Dale's accepted place names)"
+  }
+ }
+}

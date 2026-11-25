@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "cues": {
+    "DP_first_2": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Sorrow. Sure, you folks lose something.'",
+          "utc": "2026-11-25T19:07:21.169534+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Sorrow, sure. You folks lose something.'",
+          "utc": "2026-11-25T19:07:23.810884+00:00"
+        }
+      ]
+    },
+    "DP_map_1": {
+      "seed": 46,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Calls. Every call I get that I can't write up is anything.\"",
+          "utc": "2026-11-25T19:07:27.392733+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"Calls. Every call I get that I can't write up is anything.\"",
+          "utc": "2026-11-25T19:07:30.135915+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"Calls. Every call I get that I can't write up is anything.\"",
+          "utc": "2026-11-25T19:19:31.373347+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"Calls. Every call I get that I can't write up is anything.\"",
+          "utc": "2026-11-25T19:19:33.951288+00:00"
+        }
+      ]
+    },
+    "DP_green_5": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Don't go asking them about it. They don't know they've got a pen.\"",
+          "utc": "2026-11-25T19:07:33.910194+00:00"
+        }
+      ]
+    },
+    "DP_again": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "active RMS -23.11 dBFS outside ±3 dB of target",
+          "utc": "2026-11-25T19:19:22.157651+00:00"
+        }
+      ]
+    }
+  }
+}

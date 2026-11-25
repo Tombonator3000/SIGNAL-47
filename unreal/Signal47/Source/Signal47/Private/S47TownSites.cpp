@@ -299,6 +299,15 @@ namespace S47TownSitesLocal
 		// E4's steps to E2's) holds the truck and the plants; the pad (the bounds 1.5 m out, level with the land at the front steps) with
 		// banks 3 m wide where the land falls away (5 at the school: here the north bank would reach the junked car by H08).
 		S.ModelFoot = { -11.6, 14.32, -6.24, 10.04 };
+		// TRUCK-FOOT-20261125: the truck is held by the hall itself (the walls above): the main block, the kitchen wing, the porch and
+		// E1's steps, the stage door's landing (E3), the ramp, E2's landing and steps, E4's steps. Not the open ground between them.
+		S.TruckFoot.Add({ -9.000, 12.000, -3.900, 3.900 });    // the main block (walls X -9 to 12, Z +-3.9)
+		S.TruckFoot.Add({ -9.000, -3.000, 3.900, 7.500 });     // the kitchen wing
+		S.TruckFoot.Add({ 12.000, 14.320, -1.200, 1.200 });    // the porch, its cheek walls and E1's steps
+		S.TruckFoot.Add({ -10.330, -9.000, -3.700, 0.930 });   // E3: the stage door's landing and its stair
+		S.TruckFoot.Add({ -11.600, -5.600, 7.500, 8.930 });    // the ramp
+		S.TruckFoot.Add({ -5.600, -4.000, 7.500, 10.020 });    // E2's landing and steps
+		S.TruckFoot.Add({ 3.800, 5.200, -6.220, -3.900 });     // E4's steps
 		S.PadX0 = -13.1; S.PadX1 = 15.82; S.PadZ0 = -7.74; S.PadZ1 = 11.54; S.PadBank = 3;
 		const double Yard = S.ModelLift - S.ModelFloorUp;   // -0.75: the land at the steps' feet (Z_GRADE)
 		const auto Pad = [&S](double MinX, double MaxX, double MinZ, double MaxZ, double Y0, double Y1, const TCHAR* Axis, bool bToLand = false)
@@ -1444,6 +1453,7 @@ bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ)
 		if (!ModelsUp().Contains(S.Id)) continue;
 		if (Same(ModelRect(S, S.ModelFoot))) return true;
 		for (const FSite::FWall& Y : S.Yards) if (Same(ModelRect(S, Y))) return true;
+		for (const FSite::FWall& T : S.TruckFoot) if (Same(ModelRect(S, T))) return true; // (TRUCK-FOOT: the hall's walls hold the walker)
 	}
 	return false;
 }
@@ -1459,6 +1469,28 @@ TArray<FBox2D> S47TownSites::SolidFootprints()
 		const bool bModel = ModelsUp().Contains(S.Id);
 		for (const FPart& P : S.Parts) if (P.bSolid && (!bModel || P.bKeep)) Out.Append(Footprint(S, P));
 		if (bModel) { Out.Add(ModelRect(S, S.ModelFoot)); for (const FSite::FWall& Y : S.Yards) Out.Add(ModelRect(S, Y)); }
+	}
+	return Out;
+}
+
+namespace S47TownSitesLocal
+{
+	TAutoConsoleVariable<int32> CVarTruckFoot(TEXT("s47.town.TruckFoot"), 1,
+		TEXT("TRUCK-FOOT-20261125: 1 the truck is held by what a standing town model stands on (the Grange: its main block, kitchen wing, porch, ramp, landings and steps; FSite::TruckFoot), not by the whole box round everything it exported (ModelFoot, 25.9 x 16.3 m with the open ground between the ramp and the steps); 0 the whole box, as before. Plants and visitors keep the whole box either way. Read when the truck's list for the town is first made (the first drive on Main Street)."));
+}
+
+TArray<FBox2D> S47TownSites::DriveFootprints()
+{
+	if (S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() == 0) return SolidFootprints();
+	TArray<FBox2D> Out;
+	for (const FSite& S : Sites())
+	{
+		const bool bModel = ModelsUp().Contains(S.Id);
+		for (const FPart& P : S.Parts) if (P.bSolid && (!bModel || P.bKeep)) Out.Append(Footprint(S, P));
+		if (!bModel) continue;
+		if (S.TruckFoot.IsEmpty()) Out.Add(ModelRect(S, S.ModelFoot));
+		else for (const FSite::FWall& T : S.TruckFoot) Out.Add(ModelRect(S, T));
+		for (const FSite::FWall& Y : S.Yards) Out.Add(ModelRect(S, Y));
 	}
 	return Out;
 }
@@ -2446,7 +2478,7 @@ void FS47TownSites::SetDrive(bool bOn)
 	if (!Area) return;
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	if (Obstacles.IsEmpty())
-		for (const FBox2D& B : SolidFootprints()) Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
+		for (const FBox2D& B : DriveFootprints()) Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
 	// Others keep places in the list by index (the farm's controlled spans): never removed, only sent far off and brought back.
 	constexpr double Away = 1000000;
 	for (const FS47Obstacle& Mine : Obstacles)

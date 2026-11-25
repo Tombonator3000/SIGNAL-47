@@ -34,6 +34,10 @@ private:
  struct FBlock { FString Area,Id; FVector4 Limits; };
  TArray<FBlock> Blocks;
  int32 RockColliders=0, RetiredInstances=0, SeamTriangles=0;
+ // ROCK-STRIPS-BAKED-20261125: how many rocks' feet came from the box alone, the baked outlines, their own vertices (S47RouteNature.cpp
+ // RockFoot); whether s47.walk.RockStripsBaked was on as they were built and Config/Walk/rock_strips.json was read.
+ int32 Feet[3]={0,0,0};
+ bool bFeetBaked=false, bFeetFile=false;
  struct FRockSet { FString Family; TWeakObjectPtr<class UInstancedStaticMeshComponent> C; TArray<FTransform> Now, Before; };
  TArray<FRockSet> RockSets;
  bool bDevBefore=false;

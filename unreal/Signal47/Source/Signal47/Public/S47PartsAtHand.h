@@ -23,6 +23,12 @@ namespace S47PartsAtHand
  // cigarettes, the trail camera's film, flagging, gloves). Bulky supplies (fuel cans, water, the spare wheel, rope, wire, salt, feed,
  // the tubes, the jars, plaster, bags, the trail camera, a donor controller of 8 kg, a used recorder) stay a parcel.
  SIGNAL47_API bool HandItem(const FString& Id);
+ // PARTS-COUNTER-20261125: the shop's promise in one place ("Parts ... go straight in your pouch"): On() and a HandItem. Every
+ // counter that sells (Purchase, the requisition, the town baskets, the price list's tags) asks this.
+ SIGNAL47_API bool CounterToPouch(const FString& Id);
+ // PARTS-COUNTER-20261125: the notebook's line for a paid parcel at Stage (1 on the counter, 2 carried, 3 in the truck, 4 set down);
+ // Item its look (a service case or logger parcel keeps the old line); with the switch off the old line ("... Unpack it at GARAGE RECEIVING.")
+ SIGNAL47_API FString ParcelNote(int32 Stage,const FString& Item);
  // "two" for 2, up to twelve; digits after
  SIGNAL47_API FString CountWord(int32 N);
 }

@@ -30,6 +30,13 @@ namespace S47PartsAtHandLocal
 }
 bool S47PartsAtHand::On(){return S47PartsAtHandLocal::CvPartsAtHand.GetValueOnGameThread()!=0;}
 bool S47PartsAtHand::HandItem(const FString& Id){for(const TCHAR* H:S47PartsAtHandLocal::Hand)if(Id==H)return true;return false;}
+bool S47PartsAtHand::CounterToPouch(const FString& Id){return On()&&HandItem(Id);}
+FString S47PartsAtHand::ParcelNote(int32 Stage,const FString& Item)
+{
+ if(!On()||!S47PartsAtHandLocal::Supply(Item))return TEXT("One physical parcel, not yet delivered stock. Unpack it at GARAGE RECEIVING.");
+ if(Stage==1)return TEXT("Paid, waiting on the Caliche counter: collect it there.");
+ return FString::Printf(TEXT("What is in it counts at a repair while you carry it, set down within %.0f m, or in the truck parked within %.0f m. Open it anywhere from parcel handling."),DownReach,TruckReach);
+}
 FString S47PartsAtHand::CountWord(int32 N)
 {
  static const TCHAR* const W[]={TEXT("no"),TEXT("one"),TEXT("two"),TEXT("three"),TEXT("four"),TEXT("five"),TEXT("six"),TEXT("seven"),TEXT("eight"),TEXT("nine"),TEXT("ten"),TEXT("eleven"),TEXT("twelve")};
@@ -115,6 +122,29 @@ FString FS47FreeformWorld::PullParts(const FString& Part,int32 Count)
  UE_LOG(LogTemp,Display,TEXT("S47: parts at hand: %d %s out of the parcel %s%s"),Items,*Part,Where,bEmpty?TEXT(" (now empty)"):TEXT(""));
  Change();
  return FString::Printf(TEXT("%s %s out of the parcel %s.%s"),*L::Cap(Items==1?FString(TEXT("a")):S47PartsAtHand::CountWord(Items)),*L::Many(Part,Items),Where,bEmpty?TEXT(" That was the last of it."):TEXT(""));
+}
+
+// ---- PARTS-COUNTER-20261125: the feeder and the S-03 panel count what is at hand ----
+FString FS47FreeformWorld::FeederNoFuse() const
+{
+ const FString Old=TEXT("No spare fuse in stock. The CALICHE STORE COUNTER sells a $5 feeder fuse on requisition, any hour, even with a balance standing. Unpack it at GARAGE RECEIVING, then come back here.");
+ if(!S47PartsAtHand::On())return Old;
+ const FString Fuse(TEXT("fuse"));
+ // a fuse in a parcel out of reach, or still on the counter: where it is
+ if(PartsOwned(Fuse)>0||(Payload==1&&Contents.FindRef(Fuse)>0))return FString::Printf(TEXT("SERVICE BAY FEEDER: No fuse at hand (%s). %s"),*PartsHave(Fuse,true),*PartsSource(Fuse,Old,true));
+ return TEXT("SERVICE BAY FEEDER: No spare fuse at hand. The CALICHE STORE COUNTER sells a $5 feeder fuse on requisition, any hour, even with a balance standing; it goes straight in your pouch. Then come back here.");
+}
+FString FS47FreeformWorld::ServicePartsLine(bool bKinded,int32 Required) const
+{
+ const bool bOn=S47PartsAtHand::On();
+ if(bKinded)return bOn?FString::Printf(TEXT("PARTS, POUCH AND PARCEL: relays %d / fuses %d / drive motors %d"),PartsOwned(TEXT("relay")),PartsOwned(TEXT("fuse")),PartsOwned(TEXT("drive_motor")))
+  :FString::Printf(TEXT("IN YOUR POUCH: relays %d / fuses %d / drive motors %d"),InventoryCount(TEXT("relay")),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("drive_motor")));
+ return bOn?FString::Printf(TEXT("DRIVE RELAYS: %s / required: %d"),*PartsHave(TEXT("relay"),true),Required):FString::Printf(TEXT("DRIVE RELAYS IN POUCH: %d / required: %d"),InventoryCount(TEXT("relay")),Required);
+}
+FString FS47FreeformWorld::ServiceRelayHint() const
+{
+ if(PartsAtHand(TEXT("relay"))>0)return TEXT("Stock relays can be fitted directly; no upgrade or service case is required.");
+ return PartsSource(TEXT("relay"),TEXT("CALICHE GAS STATION: Buy a drive relay. GARAGE RECEIVING: Unload and unpack its parcel. CALIBRATION / REPAIR: Test donor controllers before use."),true);
 }
 
 // ---- a parcel unpacked in one go ----
@@ -238,9 +268,45 @@ bool FS47FreeformWorld::PartsSelfTest(TArray<FString>& Lines)
    TEXT("s47.loop.PartsAtHand 0: the pouch only, the old words"));
  }
  {
+  // PARTS-COUNTER-20261125 (Tom, 24 November: parts bought over the counter lay in the parcel and the box said "have 0" until GARAGE
+  // RECEIVING): the counter's promise is one rule, and what it pays into the pouch counts at a branch box at once, no truck near
+  FS47FreeformWorld W(nullptr);Fresh(W,0,0,0);W.TestReach=0;W.Stock.FindOrAdd(TEXT("fuse"))=0;
+  const bool bRule=S47PartsAtHand::CounterToPouch(TEXT("fuse"))&&S47PartsAtHand::CounterToPouch(TEXT("relay"))&&S47PartsAtHand::CounterToPouch(TEXT("drive_motor"))
+   &&S47PartsAtHand::CounterToPouch(TEXT("foil"))&&S47PartsAtHand::CounterToPouch(TEXT("cell"))&&!S47PartsAtHand::CounterToPouch(TEXT("fuel"))&&!S47PartsAtHand::CounterToPouch(TEXT("donor"));
+  bool bOffRule=false;{FS47FreeformSession::FSwitchScope Off(TEXT("s47.loop.PartsAtHand"),0);bOffRule=!S47PartsAtHand::CounterToPouch(TEXT("fuse"))&&!S47PartsAtHand::CounterToPouch(TEXT("relay"));}
+  const FS47ArrayWear::FBranch* West=FS47ArrayWear::Branch(TEXT("west"));
+  const bool bShort=West&&W.BranchNeeds(*West,true)==TEXT("2 x control fuse (have 0)");
+  for(int32 I=0;I<2;++I)W.Stock.FindOrAdd(TEXT("fuse"))+=SupplyUnits(TEXT("fuse")); // (BuyToPouch's commit, twice; its counter and budget need a live session)
+  const bool bCounts=W.Payload==0&&W.Contents.IsEmpty()&&W.PartsAtHand(TEXT("fuse"))==2&&West&&W.BranchNeeds(*West,true).IsEmpty()&&W.PartsHave(TEXT("fuse"),true)==TEXT("have 2, in your pouch");
+  Check(bRule&&bOffRule&&bShort&&bCounts,TEXT("counter parts are one rule (CounterToPouch: parts, cells, foil, film; not fuel cans or donors) and count at the branch box at once"));
+ }
+ {
+  // PARTS-COUNTER-20261125: the feeder, the S-03 panel and the notebook say where the parts are, not "unpack it at GARAGE RECEIVING"
+  FS47FreeformWorld W(nullptr);Fresh(W,0,3,2);W.TestReach=1;W.Stock.FindOrAdd(TEXT("fuse"))=0;W.Stock.FindOrAdd(TEXT("drive_motor"))=0;
+  const bool bS03=W.ServicePartsLine(false,1)==TEXT("DRIVE RELAYS: have 2, in the truck / required: 1")&&W.ServiceRelayHint().StartsWith(TEXT("Stock relays can be fitted directly"))
+   &&W.ServicePartsLine(true,0).StartsWith(TEXT("PARTS, POUCH AND PARCEL: relays 2 / fuses 0"));
+  W.TestReach=0;
+  const bool bFar=W.ServiceRelayHint().Contains(TEXT("Bring the truck within 40 m"))&&W.ServicePartsLine(false,1)==TEXT("DRIVE RELAYS: have 0 here; 2 in the truck, out of reach / required: 1");
+  const FString NoFuse=W.FeederNoFuse();
+  W.Contents.Add(TEXT("fuse"),1);
+  const FString FarFuse=W.FeederNoFuse();
+  const bool bFeeder=!NoFuse.Contains(TEXT("GARAGE RECEIVING"))&&NoFuse.Contains(TEXT("straight in your pouch"))&&FarFuse.Contains(TEXT("1 in the truck, out of reach"))&&FarFuse.Contains(TEXT("Bring the truck"));
+  const bool bNote=!S47PartsAtHand::ParcelNote(3,TEXT("relay")).Contains(TEXT("GARAGE RECEIVING"))&&S47PartsAtHand::ParcelNote(3,TEXT("relay")).Contains(TEXT("Open it anywhere"))
+   &&S47PartsAtHand::ParcelNote(1,TEXT("relay")).Contains(TEXT("Caliche counter"))&&S47PartsAtHand::ParcelNote(2,TEXT("service_case")).Contains(TEXT("GARAGE RECEIVING"));
+  bool bOff=false;
+  {
+   FS47FreeformSession::FSwitchScope Off(TEXT("s47.loop.PartsAtHand"),0);
+   bOff=W.ServicePartsLine(false,1)==TEXT("DRIVE RELAYS IN POUCH: 0 / required: 1")&&W.ServiceRelayHint().Contains(TEXT("GARAGE RECEIVING: Unload and unpack its parcel"))
+    &&W.ServicePartsLine(true,0)==TEXT("IN YOUR POUCH: relays 0 / fuses 0 / drive motors 0")&&W.FeederNoFuse().Contains(TEXT("Unpack it at GARAGE RECEIVING"))&&S47PartsAtHand::ParcelNote(3,TEXT("relay")).Contains(TEXT("Unpack it at GARAGE RECEIVING"));
+  }
+  Check(bS03&&bFar&&bFeeder&&bNote&&bOff,TEXT("the feeder, the S-03 panel and the notebook count the parts at hand and say where they are (the old words with the switch off)"));
+ }
+ {
   FS47FreeformWorld W(nullptr);Fresh(W,1,3,2);W.TestReach=0;
   const TArray<FString> Said={W.PartsHave(TEXT("relay")),W.PartsHave(TEXT("relay"),true),W.PartsSource(TEXT("relay"),FString(),true),W.PartsSource(TEXT("fuse"),FString()),W.PartsSource(TEXT("drive_motor"),FString()),W.PartsSource(TEXT("splice_kit"),FString()),
-   TEXT("Two drive relays out of the parcel in the truck. That was the last of it."),TEXT("Paid: one drive relay. In your pouch. The rest is in a parcel on the counter."),TEXT("Parcel unpacked: 2 x drive relay in your pouch; 1 x six-hour fuel can in SARO's stores.")};
+   TEXT("Two drive relays out of the parcel in the truck. That was the last of it."),TEXT("Paid: one drive relay. In your pouch. The rest is in a parcel on the counter."),TEXT("Parcel unpacked: 2 x drive relay in your pouch; 1 x six-hour fuel can in SARO's stores."),
+   W.FeederNoFuse(),W.ServicePartsLine(false,1),W.ServicePartsLine(true,0),W.ServiceRelayHint(),S47PartsAtHand::ParcelNote(1,TEXT("relay")),S47PartsAtHand::ParcelNote(3,TEXT("relay")),
+   TEXT("It needs a fuse, none at hand (have 0). The Caliche gas station sells them, 08:00 to 20:00, and one a day on requisition after hours.")};
   const FString Lint=S47Dossier::LintWords(Said);
   bool bNoTaken=true;for(const FString& S:Said)bNoTaken&=!S.Contains(TEXT("taken"));
   Check(Lint.IsEmpty()&&bNoTaken,TEXT("the new words pass the word check"));

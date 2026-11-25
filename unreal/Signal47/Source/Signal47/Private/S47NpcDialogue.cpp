@@ -13,14 +13,20 @@
 // VOICE-CLONES-20261122 (Tom 22 November, A5: "sterling Stack og Stanton må fjernes"): the attendant's stanton and the deputy's
 // stack were clones too and are gone with the ensemble bank. No role has a voice now; the attendant's and the deputy's lines are
 // text until a designed voice of the game's own (as dale_de_design and radiohost are) has a role here.
+// VOICE-DESIGNED-20261123: the townsfolk of Caliche have their own designed voices now (OmniVoice voice design from attributes only,
+// no recording of any real person; Narrative/TownVoices), in the bank townvoices (FS47RadioVoice kind ensemble). The key is the voice
+// in that bank and the person's id in FS47Caliche; the value the speaker whose lines it says. Lines that were text get a voice; no
+// voiced line changes. A reply with a line that has no take stays text as a whole.
 const TMap<FString, FString>& FS47NpcDialogue::CharacterSpeakers()
 {
-	static const TMap<FString, FString> Speakers;
+	static const TMap<FString, FString> Speakers = { { TEXT("deputy"), TEXT("THE DEPUTY") }, { TEXT("attendant"), TEXT("THE ATTENDANT") },
+		{ TEXT("radio_woman"), TEXT("THE WOMAN") }, { TEXT("souvenir_man"), TEXT("THE SOUVENIR MAN") } };
 	return Speakers;
 }
 const TMap<FString, FString>& FS47NpcDialogue::CharacterLabels()
 {
-	static const TMap<FString, FString> Labels;
+	static const TMap<FString, FString> Labels = { { TEXT("deputy"), TEXT("The deputy") }, { TEXT("attendant"), TEXT("The gas attendant") },
+		{ TEXT("radio_woman"), TEXT("The woman at the laundromat") }, { TEXT("souvenir_man"), TEXT("The souvenir man") } };
 	return Labels;
 }
 TArray<FS47DialogueLine> FS47NpcDialogue::CharacterLines(const FString& Voice, const TArray<FS47DialogueLine>& Lines)
@@ -67,14 +73,20 @@ bool FS47NpcDialogue::SelfTest(TArray<FString>& Lines)
 	bool bOk = true;
 	auto Check = [&](bool bCond, const TCHAR* What) { Lines.Add(FString(bCond ? TEXT("ok npcDialogue: ") : TEXT("FAIL npcDialogue: ")) + What); bOk &= bCond; };
 	const TArray<FS47DialogueLine> Speech = { {TEXT("YOU"), TEXT("You.")}, {TEXT("THE ATTENDANT"), TEXT("Cold one tonight.")}, {TEXT("N. VEGA"), TEXT("Nora.")}, {TEXT("THE LINE"), TEXT("The line.")}, {TEXT(""), TEXT("An aside.")} };
-	// VOICE-CLONES-20261122: no role at all, the attendant's and the deputy's old voices among them
-	Check(CharacterLines(TEXT("stanton"), Speech).IsEmpty() && CharacterLines(TEXT("stack"), Speech).IsEmpty() && CharacterLines(TEXT("other"), Speech).IsEmpty()
-		&& CharacterSpeakers().Num() == 0 && CharacterLabels().Num() == 0 && Label(TEXT("stack")).IsEmpty() && Speaker(TEXT("stanton")).IsEmpty(),
-		TEXT("no voice role: the attendant (stanton) and the deputy (stack) are text, as N. Vega, the line and the souvenir man are"));
-	// VOICE-OUT-3: no role, bank or catalog clip carries a retired voice, and N. Vega, the line and the
-	// souvenir man are text only
+	// VOICE-CLONES-20261122: the old clones' names have no role, the attendant's and the deputy's among them.
+	// VOICE-DESIGNED-20261123: the designed townsfolk voices do, each speaking only its own speaker's lines.
+	const auto A = CharacterLines(TEXT("attendant"), Speech);
+	Check(CharacterLines(TEXT("stanton"), Speech).IsEmpty() && CharacterLines(TEXT("stack"), Speech).IsEmpty() && CharacterLines(TEXT("lynch"), Speech).IsEmpty()
+		&& CharacterLines(TEXT("other"), Speech).IsEmpty() && Label(TEXT("stack")).IsEmpty() && Speaker(TEXT("stanton")).IsEmpty(),
+		TEXT("no voice role for a clone's name (stanton, stack, lynch)"));
+	Check(A.Num() == 1 && A[0].Who == TEXT("THE ATTENDANT") && CharacterLines(TEXT("deputy"), Speech).IsEmpty() && CharacterSpeakers().Num() == 4
+		&& Speaker(TEXT("deputy")) == TEXT("THE DEPUTY") && Speaker(TEXT("radio_woman")) == TEXT("THE WOMAN") && Speaker(TEXT("souvenir_man")) == TEXT("THE SOUVENIR MAN")
+		&& Label(TEXT("deputy")) == TEXT("The deputy") && CharacterLabels().Num() == 4,
+		TEXT("the designed townsfolk voices (deputy, attendant, radio_woman, souvenir_man) speak only their own speaker's lines"));
+	// VOICE-OUT-3: no role, bank or catalog clip carries a retired voice, and N. Vega and the line are text only
+	// (the souvenir man's lynch clone is gone; his designed voice is the role souvenir_man)
 	bool bRoles = true;
-	for (const auto& Pair : CharacterSpeakers()) bRoles &= !FS47RadioVoice::RetiredVoice(Pair.Key) && Pair.Value != TEXT("N. VEGA") && Pair.Value != TEXT("THE LINE") && Pair.Value != TEXT("THE SOUVENIR MAN");
+	for (const auto& Pair : CharacterSpeakers()) bRoles &= !FS47RadioVoice::RetiredVoice(Pair.Key) && Pair.Value != TEXT("N. VEGA") && Pair.Value != TEXT("THE LINE");
 	for (const auto& Pair : CharacterLabels()) bRoles &= !FS47RadioVoice::RetiredVoice(Pair.Key);
 	for (const FString& Retired : FS47RadioVoice::RetiredVoices()) bRoles &= CharacterLines(Retired, Speech).IsEmpty() && Label(Retired).IsEmpty();
 	Check(bRoles && FS47RadioVoice::RetiredVoices().Num() == 8 && FS47RadioVoice::RetiredVoice(TEXT("Bacall")) && FS47RadioVoice::RetiredVoice(TEXT("price")) && FS47RadioVoice::RetiredVoice(TEXT("LYNCH"))

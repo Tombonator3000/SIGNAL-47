@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "note_nb": "Godtatte ASR-avvik for radio_woman (TownVoices, 25. november), bundet til takens sha256. Bare navn og apostrof. Ikke lyttet (UNVERIFIED).",
+ "cues": {
+  "RW_why": {
+   "sha256": "6b41403407e690e50d27df641279260f571c8185424f3f0e7776f227efcc9808",
+   "asr": "Washers broke at home.",
+   "verdict": "accepted: ASR drops the apostrophe: \"Washer's\" written \"Washers\" (same words)"
+  }
+ }
+}

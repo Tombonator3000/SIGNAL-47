@@ -140,7 +140,7 @@ void FS47FreeformWorld::OpenShopClear()
   FRow R;R.Key=Key;
   const int32 Base=ShopPrice(Key);
   const int32 Cost=F.Mail?F.Mail->CounterPrice(Key,Base):Base;
-  const bool bToPouch=bHand&&S47PartsAtHand::HandItem(Key);
+  const bool bToPouch=S47PartsAtHand::CounterToPouch(Key);
   R.Name=NamePart(SupplyTitle(Key))+(Cost<Base?TEXT(" (coupon)"):TEXT(""));
   R.Price=FString::Printf(TEXT("$%d"),Cost);
   R.Ready=bToPouch?TEXT("TO POUCH"):TEXT("TO PARCEL");
@@ -232,7 +232,7 @@ void FS47FreeformWorld::OpenShopClear()
    FRow R;R.Key=TEXT("credit:")+Key;R.Name=NamePart(SupplyTitle(Key));
    const int32 Cost=ShopPrice(Key);R.Price=FString::Printf(TEXT("$%d"),Cost);
    R.Ready=Cash>=Cost?TEXT("PAY NOW"):TEXT("ON CREDIT");
-   const bool bFree=Payload==0||(bHand&&S47PartsAtHand::HandItem(Key));
+   const bool bFree=Payload==0||S47PartsAtHand::CounterToPouch(Key);
    if(!bFree)R.Block=EBlock::ParcelOut;
    else if(EmergencyDay==F.Day())R.Block=EBlock::UsedToday;
    else if(Cash<Cost&&F.Debt()>0)R.Block=EBlock::Owed;

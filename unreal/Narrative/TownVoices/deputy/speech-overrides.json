@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "note_nb": "Uttale for visesheriffen: teksten i spillet står urørt, bare det som sendes til stemmen. Årstallene leses som år.",
+ "cues": {
+  "DP_green_3": {"spoken": "A man whose wife sits out at the laundromat nights. March of eighty-three."},
+  "DP_green_4": {"spoken": "And a kid who called the radio station in September of eighty-one. Family moved away after."}
+ }
+}

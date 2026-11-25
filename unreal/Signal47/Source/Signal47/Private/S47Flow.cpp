@@ -3467,7 +3467,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	{
 		static const TCHAR* Places[] = { TEXT("None"), TEXT("Shop counter"), TEXT("Carried"), TEXT("Loaded in truck"), TEXT("Set down") };
 		const int32 Stage = FMath::Clamp(F->ParcelStage(), 0, 4);
-		Put(TEXT("parcel"), { TEXT("Paid parcel"), F->ParcelDescription() + TEXT(". One physical parcel, not yet delivered stock. Unpack it at GARAGE RECEIVING."), Places[Stage], FString(), FString() },
+		Put(TEXT("parcel"), { TEXT("Paid parcel"), F->ParcelDescription() + TEXT(". ") + S47PartsAtHand::ParcelNote(Stage, F->ParcelItem()), Places[Stage], FString(), FString() }, // PARTS-COUNTER-20261125
 			Stage >= 2 && !bOut, Stage == 3 ? EWhere::Truck : Stage == 4 && !bOut ? EWhere::Saro : EWhere::OnMe);
 	}
 

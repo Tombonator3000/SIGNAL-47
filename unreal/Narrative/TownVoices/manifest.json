@@ -1,0 +1,707 @@
+{
+ "version": 1,
+ "note_nb": "Alle replikkene byfolket i Caliche sier til spilleren (S47Caliche.cpp, People()), per rolle. Laget av build_manifest.py; ikke rediger for hånd.",
+ "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp",
+ "statistics": {
+  "deputy": {
+   "alias": 1,
+   "voice": 19
+  },
+  "attendant": {
+   "alias": 3,
+   "voice": 19
+  },
+  "radio_woman": {
+   "voice": 13
+  },
+  "souvenir_man": {
+   "voice": 13
+  }
+ },
+ "lines": [
+  {
+   "id": "DP_first_1",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Help you?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:106",
+   "channel": "room",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "DP_first_2",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "SARO. Sure. You folks lose something?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:106",
+   "channel": "room",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "DP_again",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Back again.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:107",
+   "channel": "room",
+   "kind": "town_again",
+   "status": "voice"
+  },
+  {
+   "id": "DP_back",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Quiet night. Drove the loop out to the county line and back.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:108",
+   "channel": "room",
+   "kind": "town_back",
+   "status": "voice"
+  },
+  {
+   "id": "DP_map_1",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Calls. Every call I get that I can't write up as anything.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:109",
+   "channel": "room",
+   "kind": "town_map",
+   "status": "voice"
+  },
+  {
+   "id": "DP_map_2",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Red is engines dying. Blue is cattle. Yellow is lights. Green is people who lost track of the time.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:109",
+   "channel": "room",
+   "kind": "town_map",
+   "status": "voice"
+  },
+  {
+   "id": "DP_map_3",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "I don't believe in little men. I believe in maps.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:109",
+   "channel": "room",
+   "kind": "town_map",
+   "status": "voice"
+  },
+  {
+   "id": "DP_map_4",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Most of them are all over. But you put enough pins in anything, and some of them start to line up.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:109",
+   "channel": "room",
+   "kind": "town_map",
+   "status": "voice"
+  },
+  {
+   "id": "DP_east_1",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "The old road. Red, mostly. Engines. Out past where the county stops grading.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:112",
+   "channel": "room",
+   "kind": "town_east",
+   "status": "voice"
+  },
+  {
+   "id": "DP_east_2",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Every one of those is a car somebody had to tow back.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:112",
+   "channel": "room",
+   "kind": "town_east",
+   "status": "voice"
+  },
+  {
+   "id": "DP_east_3",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "You want to know where, drive it with your eyes open. I'm not putting it in writing.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:112",
+   "channel": "room",
+   "kind": "town_east",
+   "status": "voice"
+  },
+  {
+   "id": "DP_green_1",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Three of them are right here in town.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:115",
+   "channel": "room",
+   "kind": "town_green",
+   "status": "voice"
+  },
+  {
+   "id": "DP_green_2",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "The fella at the gas station. October nineteenth, last year. Went out to tow a rig and lost two hours he can't account for.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:115",
+   "channel": "room",
+   "kind": "town_green",
+   "status": "voice"
+  },
+  {
+   "id": "DP_green_3",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "A man whose wife sits out at the laundromat nights. March of '83.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:115",
+   "channel": "room",
+   "kind": "town_green",
+   "status": "voice"
+  },
+  {
+   "id": "DP_green_4",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "And a kid who called the radio station in September of '81. Family moved away after.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:115",
+   "channel": "room",
+   "kind": "town_green",
+   "status": "voice"
+  },
+  {
+   "id": "DP_green_5",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Don't go asking them about it. They don't know they've got a pin.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:115",
+   "channel": "room",
+   "kind": "town_green",
+   "status": "voice"
+  },
+  {
+   "id": "DP_nose",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "I drove the loop. I came straight back.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:119",
+   "channel": "room",
+   "kind": "town_nose",
+   "status": "voice"
+  },
+  {
+   "id": "DP_car_1",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "I drove the loop. I came straight back.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:123",
+   "channel": "room",
+   "kind": "town_car",
+   "status": "alias",
+   "alias_of": "DP_nose"
+  },
+  {
+   "id": "DP_car_2",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Write down where you saw it.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:123",
+   "channel": "room",
+   "kind": "town_car",
+   "status": "voice"
+  },
+  {
+   "id": "DP_car_3",
+   "role": "deputy",
+   "speaker": "THE DEPUTY",
+   "text": "Here. In your own words.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:123",
+   "channel": "room",
+   "kind": "town_car",
+   "status": "voice"
+  },
+  {
+   "id": "AT_first_1",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Pumps are locked till six. You want something from in here, I can pass it through.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:63",
+   "channel": "room",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "AT_first_2",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Cold one tonight. Radio says it'll",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:63",
+   "channel": "room",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "AT_first_3",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "warm up by Wednesday.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:63",
+   "channel": "room",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "AT_again",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Still out, huh.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:64",
+   "channel": "room",
+   "kind": "town_again",
+   "status": "voice"
+  },
+  {
+   "id": "AT_roads_1",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Highway north. There is no other way that goes anywhere.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:65",
+   "channel": "room",
+   "kind": "town_roads",
+   "status": "voice"
+  },
+  {
+   "id": "AT_roads_2",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "The old road's closed at the crossing. County says they'll grade it this summer. County says that every summer.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:65",
+   "channel": "room",
+   "kind": "town_roads",
+   "status": "voice"
+  },
+  {
+   "id": "AT_roads_3",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Your people come down for gas on Fridays. Nice folks. Don't say much.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:65",
+   "channel": "room",
+   "kind": "town_roads",
+   "status": "voice"
+  },
+  {
+   "id": "AT_roads_4",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "They say it holds its breath around two in the morning. The cave, I mean. Under Main Street.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:65",
+   "channel": "room",
+   "kind": "town_roads",
+   "status": "voice"
+  },
+  {
+   "id": "AT_flyer_1",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Earl brings those. The radio fella, across the street.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:67",
+   "channel": "room",
+   "kind": "town_flyer",
+   "status": "voice"
+  },
+  {
+   "id": "AT_flyer_2",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "I let him tape them up. He buys his gas here.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:67",
+   "channel": "room",
+   "kind": "town_flyer",
+   "status": "voice"
+  },
+  {
+   "id": "AT_flyer_3",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "People call him. I couldn't tell you why they'd want to.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:67",
+   "channel": "room",
+   "kind": "town_flyer",
+   "status": "voice"
+  },
+  {
+   "id": "AT_old_1",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Towed a rig in off it once. Last October.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:69",
+   "channel": "room",
+   "kind": "town_old",
+   "status": "voice"
+  },
+  {
+   "id": "AT_old_2",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Left here a quarter to two. Got back twenty-five past four.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:69",
+   "channel": "room",
+   "kind": "town_old",
+   "status": "voice"
+  },
+  {
+   "id": "AT_old_3",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "It's a forty minute job.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:69",
+   "channel": "room",
+   "kind": "town_old",
+   "status": "voice"
+  },
+  {
+   "id": "AT_old_4",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Anyway. Cold one tonight.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:69",
+   "channel": "room",
+   "kind": "town_old",
+   "status": "voice"
+  },
+  {
+   "id": "AT_tow_1",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Left here a quarter to two. Got back twenty-five past four.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:72",
+   "channel": "room",
+   "kind": "town_tow",
+   "status": "alias",
+   "alias_of": "AT_old_2"
+  },
+  {
+   "id": "AT_tow_2",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "It's a forty minute job.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:72",
+   "channel": "room",
+   "kind": "town_tow",
+   "status": "alias",
+   "alias_of": "AT_old_3"
+  },
+  {
+   "id": "AT_tow_3",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Keep it. I write down what goes in the till. I want it to add up.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:72",
+   "channel": "room",
+   "kind": "town_tow",
+   "status": "voice"
+  },
+  {
+   "id": "AT_earlier",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Wasn't me, then. I've been here since ten.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:85",
+   "channel": "room",
+   "kind": "town_earlier",
+   "status": "voice"
+  },
+  {
+   "id": "AT_phone_1",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "That phone takes dimes.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:88",
+   "channel": "room",
+   "kind": "town_phone",
+   "status": "voice"
+  },
+  {
+   "id": "AT_phone_2",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "I can read it.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:88",
+   "channel": "room",
+   "kind": "town_phone",
+   "status": "voice"
+  },
+  {
+   "id": "AT_phone_3",
+   "role": "attendant",
+   "speaker": "THE ATTENDANT",
+   "text": "Keep it. I write down what goes in the till. I want it to add up.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:88",
+   "channel": "room",
+   "kind": "town_phone",
+   "status": "alias",
+   "alias_of": "AT_tow_3"
+  },
+  {
+   "id": "RW_first",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "It's louder tonight.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:176",
+   "channel": "room",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "RW_again",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "Still louder.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:177",
+   "channel": "room",
+   "kind": "town_again",
+   "status": "voice"
+  },
+  {
+   "id": "RW_radio_1",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "Nothing. That's the point. In between.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:178",
+   "channel": "room",
+   "kind": "town_radio",
+   "status": "voice"
+  },
+  {
+   "id": "RW_radio_2",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "My husband said you could hear it in between, if you were quiet enough.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:178",
+   "channel": "room",
+   "kind": "town_radio",
+   "status": "voice"
+  },
+  {
+   "id": "RW_radio_3",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "Most nights it's just this. Tonight it's louder.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:178",
+   "channel": "room",
+   "kind": "town_radio",
+   "status": "voice"
+  },
+  {
+   "id": "RW_husband_1",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "He went out to look at the cattle one night. March, three years ago.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:180",
+   "channel": "room",
+   "kind": "town_husband",
+   "status": "voice"
+  },
+  {
+   "id": "RW_husband_2",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "Forty-seven minutes. I had the clock right there on the stove.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:180",
+   "channel": "room",
+   "kind": "town_husband",
+   "status": "voice"
+  },
+  {
+   "id": "RW_husband_3",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "He came back in and sat down and took off his boots, and he never said one word about it. Not then, not since.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:180",
+   "channel": "room",
+   "kind": "town_husband",
+   "status": "voice"
+  },
+  {
+   "id": "RW_husband_4",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "He sleeps fine. I don't.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:180",
+   "channel": "room",
+   "kind": "town_husband",
+   "status": "voice"
+  },
+  {
+   "id": "RW_why",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "Washer's broke at home.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:184",
+   "channel": "room",
+   "kind": "town_why",
+   "status": "voice"
+  },
+  {
+   "id": "RW_cattle_1",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "You counted them?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:186",
+   "channel": "room",
+   "kind": "town_cattle",
+   "status": "voice"
+  },
+  {
+   "id": "RW_cattle_2",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "Write both numbers. Before you start thinking you counted wrong.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:186",
+   "channel": "room",
+   "kind": "town_cattle",
+   "status": "voice"
+  },
+  {
+   "id": "RW_cattle_3",
+   "role": "radio_woman",
+   "speaker": "THE WOMAN",
+   "text": "He never said.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:186",
+   "channel": "room",
+   "kind": "town_cattle",
+   "status": "voice"
+  },
+  {
+   "id": "SM_first",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Shop's closed, friend. Open at ten. Tours on Saturdays.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:204",
+   "channel": "room",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "SM_again",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Still closed.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:205",
+   "channel": "room",
+   "kind": "town_again",
+   "status": "voice"
+  },
+  {
+   "id": "SM_crash_1",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Summer of '47. A rancher out north finds a pasture full of junk. Foil you can't crease. Little beams with writing on them.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:206",
+   "channel": "room",
+   "kind": "town_crash",
+   "status": "voice"
+  },
+  {
+   "id": "SM_crash_2",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "The Army says flying disc. Same day, they say weather balloon.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:206",
+   "channel": "room",
+   "kind": "town_crash",
+   "status": "voice"
+  },
+  {
+   "id": "SM_crash_3",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Then nothing for thirty years, till the book.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:206",
+   "channel": "room",
+   "kind": "town_crash",
+   "status": "voice"
+  },
+  {
+   "id": "SM_crash_4",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "The boys from '47. That's what I call them. The boys.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:206",
+   "channel": "room",
+   "kind": "town_crash",
+   "status": "voice"
+  },
+  {
+   "id": "SM_seen_1",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Me?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:208",
+   "channel": "room",
+   "kind": "town_seen",
+   "status": "voice"
+  },
+  {
+   "id": "SM_seen_2",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Forty years on this street. Everybody I sell to has a story. Lights. Cattle. The hum.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:208",
+   "channel": "room",
+   "kind": "town_seen",
+   "status": "voice"
+  },
+  {
+   "id": "SM_seen_3",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "I sit out here every night it's clear. Never seen a thing.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:208",
+   "channel": "room",
+   "kind": "town_seen",
+   "status": "voice"
+  },
+  {
+   "id": "SM_seen_4",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "You'd think they'd come by the shop once. Out of courtesy.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:208",
+   "channel": "room",
+   "kind": "town_seen",
+   "status": "voice"
+  },
+  {
+   "id": "SM_alien_1",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Had it made in Albuquerque. Kids take it about once a month. It always turns up.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:212",
+   "channel": "room",
+   "kind": "town_alien",
+   "status": "voice"
+  },
+  {
+   "id": "SM_alien_2",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Last time it was out on the highway north of town. Standing up, facing the traffic.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:212",
+   "channel": "room",
+   "kind": "town_alien",
+   "status": "voice"
+  },
+  {
+   "id": "SM_alien_3",
+   "role": "souvenir_man",
+   "speaker": "THE SOUVENIR MAN",
+   "text": "Somebody's idea of a joke.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:212",
+   "channel": "room",
+   "kind": "town_alien",
+   "status": "voice"
+  }
+ ]
+}

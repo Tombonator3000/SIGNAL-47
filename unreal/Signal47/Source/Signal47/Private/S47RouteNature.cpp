@@ -15,9 +15,14 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "StaticMeshResources.h"
 
 namespace
@@ -173,10 +178,10 @@ namespace
  }
 
  // BLOCKERS-20261109: the strips a big rock's foot is held by (Unreal centimetres; Ground the foot's points, Foot their box, In how far
- // in from the outline). None for a foot under 2.5 m either way: there one box is close enough, and the walk keeps few boxes.
- void SliceFoot(const TArray<FVector2D>& Ground,const FBox& Foot,const FVector& In,double Z0,double Z1,TArray<FBox>& Out)
+ // in from the outline). None for a foot under Big (2.5 m) either way: there one box is close enough, and the walk keeps few boxes.
+ void SliceFoot(const TArray<FVector2D>& Ground,const FBox& Foot,const FVector& In,double Z0,double Z1,TArray<FBox>& Out,double Big=250)
  {
-  constexpr double Big=250,Strip=60;
+  constexpr double Strip=60;
   const FVector Size=Foot.GetSize();
   if(Ground.Num()<3||Size.X<Big||Size.Y<Big)return;
   // The convex hull of the foot (Andrew's monotone chain), anticlockwise.
@@ -210,6 +215,99 @@ namespace
    Lo[Along]=S==0?S0+In[Along]:S0;Hi[Along]=S==N-1?S1-In[Along]:S1;Lo[Across]=C0;Hi[Across]=C1;
    Out.Add(FBox(Lo,Hi));
   }
+ }
+
+ // ROCK-STRIPS-BAKED-20261125 (Looks M6: SARO walks 468 boxes in the editor, 417 in the package): a cooked mesh without CPU access
+ // gives S47SaroClip::Vertices only its box, so in the shipped game every kit rock kept its one coarse box, an invisible wall round
+ // it, and the strips of BLOCKERS-20261109 were the editor's alone. Tools/routenature/bake_rock_strips.py reads each rock in the
+ // editor and writes Config/Walk/rock_strips.json: in the mesh's own centimetres, for heights over its lowest point in steps, the
+ // outline (convex hull) of every vertex at or under that height. The rocks are turned only about the vertical and scaled evenly
+ // (Place), so the outline of the foot at walking height is that outline turned and scaled, and SliceFoot cuts it as before.
+ TAutoConsoleVariable<int32> CvRockStripsBaked(TEXT("s47.walk.RockStripsBaked"),1,
+  TEXT("ROCK-STRIPS-BAKED-20261125: 1 a rock's foot at walking height comes from its own vertices where they can be read (the editor), else from the outlines baked by Tools/routenature/bake_rock_strips.py (Config/Walk/rock_strips.json, the package), and is cut into strips of at most 60 cm (the kit's rocks over 2.5 m, the Fab cluster rock over 1.5 m), each held a little in from the outline; 0 as before: the package keeps one box round each kit rock, and the Fab cluster rock one box a tenth in from its bounds. Read as the roadside nature is built."));
+ struct FBakedBand { double Z=0; TArray<FVector2D> Hull; };
+ struct FBakedFoot { FBox Bounds=FBox(ForceInit); TArray<FBakedBand> Bands; };
+ const FString& BakedFeetPath(){static const FString P=FPaths::ProjectConfigDir()/TEXT("Walk/rock_strips.json");return P;}
+ const TMap<FString,FBakedFoot>& BakedFeet()
+ {
+  static const TMap<FString,FBakedFoot> Data=[]
+  {
+   TMap<FString,FBakedFoot> Out;FString Text;TSharedPtr<FJsonObject> Root;const TSharedPtr<FJsonObject>* Meshes=nullptr;
+   if(!FFileHelper::LoadFileToString(Text,*BakedFeetPath())||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Root)||!Root.IsValid()||
+      !Root->TryGetObjectField(TEXT("meshes"),Meshes))
+   {
+    UE_LOG(LogTemp,Display,TEXT("S47: RouteNature: no baked rock feet at %s (Tools/routenature/bake_rock_strips.py); a rock that cannot be read keeps its box"),*BakedFeetPath());
+    return Out;
+   }
+   for(const auto& Pair:(*Meshes)->Values)
+   {
+    const TSharedPtr<FJsonObject>* M=nullptr;if(!Pair.Value.IsValid()||!Pair.Value->TryGetObject(M))continue;
+    const TArray<TSharedPtr<FJsonValue>>* Lo=nullptr,*Hi=nullptr,*Bands=nullptr;
+    if(!(*M)->TryGetArrayField(TEXT("bounds_min"),Lo)||!(*M)->TryGetArrayField(TEXT("bounds_max"),Hi)||Lo->Num()!=3||Hi->Num()!=3||
+       !(*M)->TryGetArrayField(TEXT("bands"),Bands))continue;
+    FBakedFoot F;
+    F.Bounds=FBox(FVector((*Lo)[0]->AsNumber(),(*Lo)[1]->AsNumber(),(*Lo)[2]->AsNumber()),FVector((*Hi)[0]->AsNumber(),(*Hi)[1]->AsNumber(),(*Hi)[2]->AsNumber()));
+    for(const TSharedPtr<FJsonValue>& V:*Bands)
+    {
+     const TSharedPtr<FJsonObject>* B=nullptr;const TArray<TSharedPtr<FJsonValue>>* H=nullptr;double Z=0;
+     if(!V.IsValid()||!V->TryGetObject(B)||!(*B)->TryGetNumberField(TEXT("z"),Z)||!(*B)->TryGetArrayField(TEXT("hull"),H)||H->Num()<6||H->Num()%2)continue;
+     FBakedBand Band;Band.Z=Z;
+     for(int32 I=0;I+1<H->Num();I+=2)Band.Hull.Add(FVector2D((*H)[I]->AsNumber(),(*H)[I+1]->AsNumber()));
+     F.Bands.Add(MoveTemp(Band));
+    }
+    F.Bands.Sort([](const FBakedBand& A,const FBakedBand& B){return A.Z<B.Z;});
+    if(!F.Bands.IsEmpty())Out.Add(FString(Pair.Key.ToView()),MoveTemp(F));
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47: RouteNature: baked rock feet for %d meshes from %s"),Out.Num(),*BakedFeetPath());
+   return Out;
+  }();
+  return Data;
+ }
+ enum class EFoot:uint8{Box,Baked,Exact};
+ // A rock's walk block at walking height (Unreal centimetres, world): B its box (the foot's box, a little in, when the foot is known),
+ // Parts the strips (none: B alone); Big: the least foot that is cut into strips; bBaked: the baked outlines may stand in for vertices.
+ // Box: neither could be had, and B is the rock's whole box.
+ EFoot RockFoot(UStaticMesh* Mesh,const FTransform& T,double Big,bool bBaked,FBox& B,TArray<FBox>& Parts)
+ {
+  B=Mesh->GetBoundingBox().TransformBy(T);
+  FBox Foot(ForceInit);const double Low=B.Min.Z+150;TArray<FVector2D> Ground;EFoot Source=EFoot::Box;
+  bool bExact=false;const TArray<FVector3f>& V=S47SaroClip::Vertices(Mesh,bExact);
+  if(bExact)
+  {
+   for(const FVector3f& Corner:V){const FVector At=T.TransformPosition(FVector(Corner));if(At.Z<=Low){Foot+=At;Ground.Add(FVector2D(At.X,At.Y));}}
+   Source=EFoot::Exact;
+  }
+  else if(bBaked)if(const FBakedFoot* Baked=BakedFeet().Find(Mesh->GetName()))
+  {
+   // (a mesh imported again since the bake has other bounds: its outlines are not this mesh's; it keeps its box and says so)
+   const FBox Local=Mesh->GetBoundingBox();
+   if(Local.Min.Equals(Baked->Bounds.Min,2.)&&Local.Max.Equals(Baked->Bounds.Max,2.))
+   {
+    // The lowest metre and a half of the turned rock is, in its own frame, every vertex under Local.Min.Z + 150 / scale: the
+    // outline baked at the step at or just under that (one step low: a little less foot, never more).
+    const double Scale=FMath::Max(T.GetMaximumAxisScale(),1e-3),Under=Local.Min.Z+150./Scale;
+    const FBakedBand* Band=&Baked->Bands[0];
+    for(const FBakedBand& Each:Baked->Bands)if(Each.Z<=Under+.01)Band=&Each;
+    for(const FVector2D& P:Band->Hull){const FVector At=T.TransformPosition(FVector(P.X,P.Y,Band->Z));Foot+=At;Ground.Add(FVector2D(At.X,At.Y));}
+    Source=EFoot::Baked;
+   }
+   else
+   {
+    static TSet<FString> Told;
+    if(!Told.Contains(Mesh->GetName())){Told.Add(Mesh->GetName());UE_LOG(LogTemp,Warning,TEXT("S47: RouteNature: %s bounds %s are not the baked %s: run Tools/routenature/bake_rock_strips.py again; it keeps its box"),*Mesh->GetName(),*Local.ToString(),*Baked->Bounds.ToString());}
+   }
+  }
+  if(!Foot.IsValid)return EFoot::Box;
+  // (critic round 4: a tenth of a cliff's width is half a metre and more, past the walker's 0.27 m radius: one walked into its corners;
+  // at most 15 cm in, which the radius covers)
+  const FVector In(FMath::Min((Foot.Max.X-Foot.Min.X)*.1,15.),FMath::Min((Foot.Max.Y-Foot.Min.Y)*.1,15.),0.);
+  // BLOCKERS-20261109: even so the one square box round a turned cliff stood out past its foot at the corners (F10 "Looks (M6)":
+  // routeNature:Cliff_A:0 and :1, 28 % of the edge bare). A big rock's foot is cut across its long side into strips of at most
+  // 60 cm, each as deep as the outline of the foot (its convex hull) at the strip's middle, the same distance in from that outline.
+  SliceFoot(Ground,Foot,In,B.Min.Z,B.Max.Z,Parts,Big);
+  Foot.Min+=FVector(In.X,In.Y,0);Foot.Max-=FVector(In.X,In.Y,0);
+  B=FBox(FVector(Foot.Min.X,Foot.Min.Y,B.Min.Z),FVector(Foot.Max.X,Foot.Max.Y,B.Max.Z));
+  return Source;
  }
 
  bool LegacyNature(const FString& Name)
@@ -506,6 +604,7 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
   }
  }
  auto Result=MakeShared<FS47RouteNature>();Result->W=W;
+ const bool bBaked=CvRockStripsBaked.GetValueOnAnyThread()!=0;Result->bFeetBaked=bBaked;Result->bFeetFile=!BakedFeet().IsEmpty();
  auto Block=[&](const FBox& B,const TCHAR* Area,const FString& Id)
  {
   AddBlock(W,B,Area,Id);Result->Blocks.Add({Area,Id,FVector4(B.Min.X/100.,B.Max.X/100.,B.Min.Y/100.,B.Max.Y/100.)});
@@ -532,29 +631,10 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
    if(F.Rock)
    {
     // FENCES-INVISIBLE-20261108: the turned rock's whole box held one off half a metre and more of bare ground at its corners.
-    // The block is what the rock stands on at walking height: its vertices in the lowest metre and a half, a tenth in from them.
-    FBox B=F.Mesh->GetBoundingBox().TransformBy(T);
-    TArray<FBox> Parts;
-    {
-     bool bExact=false;const TArray<FVector3f>& V=S47SaroClip::Vertices(F.Mesh,bExact);
-     if(bExact)
-     {
-      FBox Foot(ForceInit);const double Low=B.Min.Z+150;TArray<FVector2D> Ground;
-      for(const FVector3f& Corner:V){const FVector At=T.TransformPosition(FVector(Corner));if(At.Z<=Low){Foot+=At;Ground.Add(FVector2D(At.X,At.Y));}}
-      if(Foot.IsValid)
-      {
-       // (critic round 4: a tenth of a cliff's width is half a metre and more, past the walker's 0.27 m radius: one walked into its corners;
-       // at most 15 cm in, which the radius covers)
-       const FVector In(FMath::Min((Foot.Max.X-Foot.Min.X)*.1,15.),FMath::Min((Foot.Max.Y-Foot.Min.Y)*.1,15.),0.);
-       // BLOCKERS-20261109: even so the one square box round a turned cliff stood out past its foot at the corners (F10 "Looks (M6)":
-       // routeNature:Cliff_A:0 and :1, 28 % of the edge bare). A big rock's foot is cut across its long side into strips of at most
-       // 60 cm, each as deep as the outline of the foot (its convex hull) at the strip's middle, the same distance in from that outline.
-       SliceFoot(Ground,Foot,In,B.Min.Z,B.Max.Z,Parts);
-       Foot.Min+=FVector(In.X,In.Y,0);Foot.Max-=FVector(In.X,In.Y,0);
-       B=FBox(FVector(Foot.Min.X,Foot.Min.Y,B.Min.Z),FVector(Foot.Max.X,Foot.Max.Y,B.Max.Z));
-      }
-     }
-    }
+    // The block is what the rock stands on at walking height: its vertices in the lowest metre and a half, a tenth in from them
+    // (RockFoot: read, or baked for the package, ROCK-STRIPS-BAKED-20261125).
+    FBox B;TArray<FBox> Parts;
+    ++Result->Feet[int32(RockFoot(F.Mesh,T,250,bBaked,B,Parts))];
     if(Parts.IsEmpty())Parts.Add(B);
     const FString Id=FString::Printf(TEXT("routeNature:%s:%d"),F.Name,I);
     const FVector Pos=S47Three::ToThree(T.GetLocation());
@@ -596,10 +676,18 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
    const FTransform& T=F.Instances[I];C->AddInstance(T,true);
    if(!F.Rock)continue;
    // One box at walking height, a tenth in from its corners (as the kit's small rocks before BLOCKERS-20261109).
-   FBox B=F.Mesh->GetBoundingBox().TransformBy(T);const FVector In=B.GetSize()*.1;B.Min+=FVector(In.X,In.Y,0);B.Max-=FVector(In.X,In.Y,0);
+   // ROCK-STRIPS-BAKED-20261125 (Looks M6: SARO's routeNature:Fab1116_ClusterRock:1, 3.3 x 3.3 m, 50 % of its edge bare): with the
+   // cvar its foot as the kit's rocks', cut into strips from 1.5 m (it is low and wide: 3 x 2.4 m at scale 1, 0.7 m high).
+   FBox B;TArray<FBox> Parts;const EFoot Source=bBaked?RockFoot(F.Mesh,T,150,true,B,Parts):EFoot::Box;
+   if(bBaked)++Result->Feet[int32(Source)];
+   if(Source==EFoot::Box){B=F.Mesh->GetBoundingBox().TransformBy(T);const FVector In=B.GetSize()*.1;B.Min+=FVector(In.X,In.Y,0);B.Max-=FVector(In.X,In.Y,0);}
+   if(Parts.IsEmpty())Parts.Add(B);
    const FString Id=FString::Printf(TEXT("routeNature:%s:%d"),F.Name,I);
-   Block(B,TEXT("road"),Id);
-   if(S47Three::ToThree(T.GetLocation()).Z<600){const FVector Delta=S47Three::ToUE(SiteToCanonical);Block(FBox(B.Min-Delta,B.Max-Delta),TEXT("saro"),Id);}
+   for(const FBox& Part:Parts)
+   {
+    Block(Part,TEXT("road"),Id);
+    if(S47Three::ToThree(T.GetLocation()).Z<600){const FVector Delta=S47Three::ToUE(SiteToCanonical);Block(FBox(Part.Min-Delta,Part.Max-Delta),TEXT("saro"),Id);}
+   }
   }
   C->BuildTreeIfOutdated(false,true);
   W->AdoptNode(C,Parent,FString(TEXT("highway:routeNature:"))+F.Name);
@@ -620,6 +708,8 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
   S47Fab1123::Hold(C);
   UE_LOG(LogTemp,Display,TEXT("S47: RouteNature %s instances=%d (Fab 23 Nov) nativeBounds_cm=%s LODs=%d"),F.Name,F.Instances.Num(),*F.Mesh->GetBoundingBox().ToString(),F.Mesh->GetNumLODs());
  }
+ UE_LOG(LogTemp,Display,TEXT("S47: RouteNature rock feet: %d from their vertices, %d baked, %d their box alone (s47.walk.RockStripsBaked %d, %s)"),
+  Result->Feet[int32(EFoot::Exact)],Result->Feet[int32(EFoot::Baked)],Result->Feet[int32(EFoot::Box)],bBaked?1:0,Result->bFeetFile?TEXT("baked file read"):TEXT("no baked file"));
  Result->SeamTriangles=BuildSeam(W,Parent);
  // Only superseded old prop instances inside the new composed footprints retire.
  // Never hide entire merged terrain/fence nodes or the existing Caliche HISM kit.
@@ -677,6 +767,10 @@ bool FS47RouteNature::Audit(TArray<FString>& Lines)const
    }
   OK&=Driving;
  }
- Lines.Add(FString::Printf(TEXT("RouteNature families=%d solidRockFootprints=%d retired=%d seamTriangles=%d %s"),Nodes.Num(),RockColliders,RetiredInstances,SeamTriangles,OK?TEXT("PASS"):TEXT("FAIL")));
+ // ROCK-STRIPS-BAKED-20261125: with the cvar and the baked file, no rock may be left with its box alone (a mesh imported again since
+ // the bake: run Tools/routenature/bake_rock_strips.py again). Without the file it is said, not failed.
+ const bool bFeetOk=!bFeetBaked||!bFeetFile||Feet[0]==0;OK&=bFeetOk;
+ Lines.Add(FString::Printf(TEXT("RouteNature families=%d solidRockFootprints=%d retired=%d seamTriangles=%d feet exact=%d baked=%d box=%d%s %s"),Nodes.Num(),RockColliders,RetiredInstances,SeamTriangles,
+  Feet[2],Feet[1],Feet[0],bFeetBaked&&!bFeetFile?TEXT(" (INFO no Config/Walk/rock_strips.json)"):TEXT(""),OK?TEXT("PASS"):TEXT("FAIL")));
  return OK;
 }
