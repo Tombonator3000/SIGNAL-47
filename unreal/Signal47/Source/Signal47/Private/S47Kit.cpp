@@ -176,7 +176,8 @@ private:
 namespace
 {
 	// the Shell with its way back (the UI's Close; the self-test's own)
-	S47Kit::FW ShellWith(const FString& Title, S47Kit::FW Content, S47Kit::FW Footer, float Width, bool bLow, TFunction<void()> Back)
+	// SHOP-CLEAR-20261125: Right, when given, sits at the right of the heading before Close (the counter's CASH)
+	S47Kit::FW ShellWith(const FString& Title, S47Kit::FW Content, S47Kit::FW Footer, float Width, bool bLow, TFunction<void()> Back, S47Kit::FW Right = SNullWidget::NullWidget)
 	{
 		FSlateFontInfo H3 = Term(28.f);
 		H3.LetterSpacing = 60;
@@ -210,7 +211,11 @@ namespace
 						[
 							SNew(STextBlock).Text(FText::FromString(Title.ToUpper())).Font(H3).ColorAndOpacity(Css(0xf1e8cf))
 						]
-						+ SHorizontalBox::Slot().AutoWidth()
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16 * PX, 0, 16 * PX, 0)
+						[
+							Right
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 						[
 							CloseKey
 						]
@@ -234,6 +239,89 @@ S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW F
 {
 	const TWeakObjectPtr<US47UI> U = UI;
 	return ShellWith(Title, Content, Footer, Width, bLow, [U] { if (U.IsValid()) U->Close(); });
+}
+
+// SHOP-CLEAR-20261125 (Tom, 25 November, 0.9.208: "the shop is far too messy; you must see how much money you have"): the pieces of the
+// counter's plain panel (S47ShopClear.h). ShellTop: the Shell with a widget at the right of its heading and a footer that never scrolls.
+S47Kit::FW S47Kit::ShellTop(US47UI* UI, const FString& Title, FW Right, FW Body, FW Footer, float Width)
+{
+	FirstFrameWrap(Body, (Width - 44.f) * PX);
+	const TWeakObjectPtr<US47UI> U = UI;
+	return ShellWith(Title, SNew(SScrollBox) + SScrollBox::Slot()[Body] + SScrollBox::Slot()[UI ? UI->DescriptionReadings(Body) : SNullWidget::NullWidget], Footer, Width, false,
+		[U] { if (U.IsValid()) U->Close(); }, Right);
+}
+
+S47Kit::FW S47Kit::Money(TAttribute<FString> Cash, TAttribute<FString> Second)
+{
+	FSlateFontInfo Big = Term(27.f);
+	Big.LetterSpacing = 40;
+	return SNew(SBorder).BorderImage(Box(Css(0xffb052, 0.08f), Css(0xffb052, 0.7f), 1.5f)).Padding(FMargin(14, 4, 14, 5))
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[
+				SNew(STextBlock).Text_Lambda([Cash] { return FText::FromString(Cash.Get()); }).Font(Big).ColorAndOpacity(Css(0xffb052))
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[
+				SNew(STextBlock).Text_Lambda([Second] { return FText::FromString(Second.Get()); }).Font(Term(17.f)).ColorAndOpacity(Css(0xff8a70))
+				.Visibility_Lambda([Second] { return Second.Get().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+			]
+		];
+}
+
+S47Kit::FW S47Kit::TableKey(const FString& Name, const FString& Price, const FString& Tag, int32 TagTone, bool bLive, TFunction<void()> OnClick)
+{
+	// name | price | tag, one compact line; a row that cannot be bought now stays a key (the pad and the mouse can stand on it and the
+	// panel's foot reads its words), dim, and pressing it does nothing
+	const FLinearColor NameInk = bLive ? Css(0xf1e8d2) : Css(0x8f897b);
+	const FLinearColor PriceInk = bLive ? Css(0xffb052) : Css(0x8f897b);
+	const FLinearColor TagInk = TagTone > 0 ? Css(0xa4d890) : TagTone < 0 ? Css(0xff9a6a) : Css(0x8f897b);
+	return SNew(SButton)
+		.ButtonStyle(ButtonStyle(bLive ? Css(0xffd6aa, 0.45f) : Css(0xd9d0b4, 0.16f), bLive ? 0.05f : 0.01f, bLive ? 0.14f : 0.06f))
+		.ContentPadding(FMargin(12, 3))
+		.OnClicked_Lambda([OnClick, bLive] { if (bLive && OnClick) OnClick(); return FReply::Handled(); })
+		[
+			SNew(SBox).MinDesiredHeight(30.f).VAlign(VAlign_Center)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Text(FText::FromString(Name)).Font(Term(19.f)).ColorAndOpacity(NameInk).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SBox).WidthOverride(84.f * PX).HAlign(HAlign_Right)
+					[
+						SNew(STextBlock).Text(FText::FromString(Price)).Font(Term(19.f)).ColorAndOpacity(PriceInk)
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SBox).WidthOverride(190.f * PX).HAlign(HAlign_Right)
+					[
+						SNew(STextBlock).Text(FText::FromString(Tag)).Font(Term(16.f)).ColorAndOpacity(TagInk)
+					]
+				]
+			]
+		];
+}
+
+S47Kit::FW S47Kit::Footnote(TAttribute<FString> S)
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+		[
+			SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Box(Css(0xd9d0b4, 0.4f), FLinearColor::Transparent, 0.f))]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).MinDesiredHeight(44.f * PX)
+			[
+				Readable(SNew(STextBlock).Text_Lambda([S] { return FText::FromString(S.Get()); }).Font(Type(14.5f)).ColorAndOpacity(Css(0xddd5c2))
+				.AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).LineHeightPercentage(1.1f))
+			]
+		];
 }
 
 S47Kit::FW S47Kit::Text(const FString& S, int32 Tone)

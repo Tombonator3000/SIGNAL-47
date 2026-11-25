@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47ShopClear.h"
 #include "S47CasesWard.h"
 #include "S47EconFollow.h"
 #include "S47Kit.h"
@@ -707,6 +708,8 @@ void AS47HUD::Start()
 		bOk &= FS47Openings::SelfTest(Lines);
 		S47SelfTestStep(TEXT("FS47FreeformWorld::PartsSelfTest"));
 		bOk &= FS47FreeformWorld::PartsSelfTest(Lines); // (PARTS-AT-HAND-20261124: a part in the truck's parcel close by counts and is spent, out of reach not, the pouch first, the counts, the counter)
+		S47SelfTestStep(TEXT("S47ShopClear::SelfTest"));
+		bOk &= S47ShopClear::SelfTest(Lines); // (SHOP-CLEAR-20261125: the counter's tags, CASH and OWED, the rows as keys; the switches)
 		S47SelfTestStep(TEXT("S47GearEdge::SelfTest"));
 		bOk &= S47GearEdge::SelfTest(Lines); // (GEAR-EDGE-20261124: each piece of gear eases one number, its words; the parcel to the depot, the kit from week 2)
 		S47SelfTestStep(TEXT("S47LoopWeek1::SelfTest"));
