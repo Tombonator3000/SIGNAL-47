@@ -78,6 +78,9 @@ public:
   // sleeve since OutNight (0: in it), gone from the station on GoneNight (0: here); each seen by the player (the records room). Saved as
   // "outNight", "goneNight", "outSeen", "goneSeen" when set (an older save has none: in its sleeve, here).
   int32 OutNight=0,GoneNight=0;bool bOutSeen=false,bGoneSeen=false;
+  // ORIGINALS-BACK-20261125 (s47.alien.AgendaReturn): one gone came back on BackNight (0: not), lying on the floor of the records room
+  // until the player sees it there (bBackSeen); counted as kept again from its return. Saved as "backNight", "backSeen" when set.
+  int32 BackNight=0;bool bBackSeen=false;
   // FIELD-SOURCES-20261114 trinn 1: the source the take was odd because of (bTakeOut); saved as "src" (optional).
   FString SourceId;
   // RX-ACQUIRE-SKY-20261113: the source found on the receiver's sky chart (ACQUIRE) for this pointing. Saved while Pointed ("sky");
@@ -933,6 +936,10 @@ public:
  TArray<FString> AgendaPutBack();
  // The binder's words after the result: " / OUT OF ITS SLEEVE", " / SLEEVE EMPTY", or empty.
  static FString AgendaSleeveWords(const FJob& J);
+ // ORIGINALS-BACK-20261125: every one gone that S47AlienAgenda::ReturnDue lets come back is back on Night (on the floor by the binder); how many.
+ int32 AgendaReturn(int32 Night,double NightHour);
+ // Gone from the station now (GoneNight set and its return not yet due by this game's clock): FS47Predecessor's tally does not count it.
+ bool AgendaAway(const FJob& J) const;
  void StepAgendaOriginals(double Dt);
  static bool AgendaOriginalsSelfTest(TArray<FString>& Lines);
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
