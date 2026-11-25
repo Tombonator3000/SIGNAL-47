@@ -66,6 +66,8 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Text/STextBlock.h"
 #include "S47TownMapDev.h"
+#include "S47Town.h"
+#include "S47TownLayer.h"
 #include "S47FxLift.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47DevFreeform,Log,All);
@@ -196,6 +198,7 @@ void FS47DevFreeform::ClearRunning()
  if(Tripo5Clear)Tripo5Clear();
  if(WorldFixesClear)WorldFixesClear();
  if(WeatherAllClear)WeatherAllClear();
+ if(M->TownLayer&&M->TownLayer->Town)M->TownLayer->Town->SetDevCar(false); // FX-LOOSE-20261125: the sheriff line's parked car
  S47FloodProbe::StopLive(M);
  if(F->Happenings)F->Happenings->DevClear(false);
  // WEEKLY-CASE-20261109: the week's case on the ground is over, cleaned up, as it was before F10.
