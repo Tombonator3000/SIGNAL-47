@@ -175,6 +175,49 @@ namespace S47AlienAgenda
  SIGNAL47_API void TakeAnswer();          // the answer was shown: once
  // ---- night 30: the leaving ----
  SIGNAL47_API bool LeavingNight(int32 Night); // switch on and Night is 30 (or the last Retrieve night of a later cycle)
+ // ---- AGENDA-W3W4-20261125: the originals the player keeps at the station (ALIEN_AGENDA.md rule 4: «Originalene spilleren beholder
+ // på stasjonen, er det de kommer for i uke 3 og 4»). The originals are the jobs kept at the binder after ROUTING 7's telex
+ // (FS47FreeformSession::FJob::Routed 2, s47.ward.OriginalsEarly); the session's part is S47AgendaOriginals.cpp. ----
+ // s47.alien.AgendaOriginals (1; with s47.alien.Agenda): in Listener and Retrieve each original kept at the station draws a little of
+ // their attention through the night (KeptDraw: KeptDrawPerHour a game hour each, at most KeptDrawMax counted, DrawFromH to DrawToH),
+ // so sabotage and the visit at SARO come sooner to a station that keeps them; and a sabotage at SARO (the relay on the dish, the mains)
+ // or a visit at SARO that got in (not held off with the lights on) leaves one original out of its sleeve, at most one a night. Seen in
+ // the records room (a cue on entering the station, then the id, a creak, the soft hit, a notebook line), put back by opening the binder.
+ // s47.alien.AgendaRetrieve (1; with s47.alien.Agenda): in Retrieve an original left out of its sleeve since an earlier night is gone from
+ // the station at the next such hand (a sabotage, a visit), or at CollectDawnH of the night after (on the leaving night at its own dawn),
+ // only from CollectFromH to CollectToH and never with the player in the records room; seen as an empty sleeve, said plainly, written in
+ // the notebook, and no longer counted as kept (FS47Predecessor's tally). And the visits at SARO draw nearer a station that still keeps
+ // them (KeptAtSaroK on the AtSaro pull in Retrieve, EventWeight). 0 for either: as before (nothing drawn, nothing moved, nothing gone).
+ SIGNAL47_API bool OriginalsOn(); // s47.alien.AgendaOriginals and s47.alien.Agenda
+ SIGNAL47_API bool RetrieveOn();  // s47.alien.AgendaRetrieve and s47.alien.Agenda
+ SIGNAL47_API bool OriginalsSoughtWith(bool bOn,bool bAfterThirty,int32 Night); // Listener or Retrieve (never Gone)
+ SIGNAL47_API bool OriginalsSought(int32 Night);
+ inline constexpr double KeptDrawPerHour=.25,DrawFromH=18.,DrawToH=29.5;inline constexpr int32 KeptDrawMax=3;
+ // Attention a game hour from Kept originals at NightHour (FS47Happenings::NightHour) of Night: 0 outside the hours or the phases.
+ SIGNAL47_API double KeptDrawWith(bool bOn,bool bAfterThirty,int32 Night,double NightHour,int32 Kept);
+ SIGNAL47_API double KeptDraw(int32 Night,double NightHour,int32 Kept);
+ inline constexpr double CollectFromH=23.,CollectDawnH=29.,CollectToH=29.5;
+ // Whether one out of its sleeve since OutNight is gone now (Night, NightHour; bOccasion: a sabotage or a visit at SARO just now).
+ SIGNAL47_API bool CollectDueWith(bool bRetrieve,bool bAfterThirty,int32 OutNight,int32 Night,double NightHour,bool bOccasion);
+ SIGNAL47_API bool CollectDue(int32 OutNight,int32 Night,double NightHour,bool bOccasion);
+ // Which of Count originals in their sleeves a hand takes out (the seed's and the night's): 0 to Count-1 (0 for Count<=1).
+ SIGNAL47_API int32 PickOriginal(int32 Seed,int32 Night,int32 Count);
+ // The AtSaro pull in Retrieve with Kept originals at the station: 1 + KeptAtSaroStep a kept one, at most KeptDrawMax counted.
+ inline constexpr float KeptAtSaroStep=.1f;
+ SIGNAL47_API float KeptAtSaroK(int32 Kept);
+ SIGNAL47_API void SetKeptHere(int32 Kept); // the session, each step (0: none, or the switches off)
+ SIGNAL47_API int32 KeptHere();
+ // For the self-test only: while one lives, OriginalsOn's and RetrieveOn's own switches read bOriginals and bRetrieve (-1: the switch).
+ class SIGNAL47_API FOriginalsHold
+ {
+ public:
+  FOriginalsHold(int32 bOriginals,int32 bRetrieve);
+  ~FOriginalsHold();
+  FOriginalsHold(const FOriginalsHold&)=delete;
+  FOriginalsHold& operator=(const FOriginalsHold&)=delete;
+ private:
+  int32 WasOriginals=-1,WasRetrieve=-1;
+ };
  // ---- the return: the first Survey night of each later cycle (36, 64, ...; never with AfterThirty 0) ----
  // The arrival as on night 1 (S47SkyVisitors: the schedule's first pass, a slow V, its distance and height), once, from ArriveFromH to
  // ArriveToH of the night (FS47Happenings::NightHour); the leaving goes LeaveFromH to LeaveToH, a fast line that goes out. No word either way.

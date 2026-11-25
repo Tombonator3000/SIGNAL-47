@@ -820,7 +820,7 @@ void FS47Attention::StepVisit(double Dt)
 
 void FS47Attention::EndVisit(EOutcome O,bool bTaken)
 {
- Value=AfterVisit(O,bTaken,Value);Visit=EVisit::None;VisitT=0;++VisitCount;
+ Value=AfterVisit(O,bTaken,Value);Visit=EVisit::None;VisitT=0;++VisitCount;LastOutcome=O; // (AGENDA-W3W4-20261125: LastVisitOutcome)
  // ATTENTION-KINDS-20261114: the one who came falls as the one number does; none stays above it.
  if(VisitLead<EKind::Num)Kinds[int32(VisitLead)]=AfterVisit(O,bTaken,Kinds[int32(VisitLead)]);
  CapKinds();bScary=false;VisitLead=EKind::Num;SignsDone=0;
