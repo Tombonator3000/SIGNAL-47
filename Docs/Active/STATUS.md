@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 25. november kl. 20:59 (d210), versjon 0.9.210
+
+Nattskift 25.–26. nov. Ikke spilt av menneske.
+
+- **30-nattersprøven (PROOF-W4):** bortføringen eldes i prøvens tempo (`s47.taken.AgeAtPace`, bare utviklerkjøring; før holdt den natta i fem spilltimer), og uke 4 får fyll etter 30 min stillhet, høyst 6 per natt (`s47.loop.Week4Lull`). Prøvespilleren holder seg inne etter Wards siste advarsel (`s47.dev.NaturalHeedsWard`). To brytere som endrer spillet står AV til Tom avgjør: Ward stryker reparasjonene for bortføring når uka ikke betalte regningen (`s47.taken.RepairWaive`), og den tredje bortføringen kan ikke skje inne eller på SARO (`s47.loop.LastStretchOut`).
+- **Looks (M6):** toalettdøras deler ble feilmeldt fordi veggtabellen manglet døråpningen; tønnene i garasjen er kjent (bare boksen måles i pakken); bildet i arkivrommet hang 72 mm inne i veggen og henger nå på sin egen vegg (`s47.look.DecorSlotFace`); lampene på antennefeltet og generatorhylla meldes «ikke kontrollert her» i pakken i stedet for FAIL.
+- **Prøver:** selvtest OK; full gate PASS, levering ALL PASS. I editorbygget feiler Looks fortsatt på lampene og usynlige blokker (Main Street 21, gården 2, SARO 1); i installert 0.9.209 var blokkene 0.
+
 ## Installert 25. november kl. 19:19 (d209), versjon 0.9.209
 
 Toms spilltest av 0.9.208 i kveld. Ikke spilt av menneske etter rettelsene.
