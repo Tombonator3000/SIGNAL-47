@@ -28,6 +28,9 @@
 static TAutoConsoleVariable<int32> CVarRoomDecor(TEXT("s47.room.Decor"),1,
  TEXT("ROOM-DECOR-20261106-03: 1 (default) frames in the photo lab, Dale's office, the records room and over the field cot, posters bought in Caliche or found, and a shelf at SARO for kept things (a stone, a nodding spaceman, a plaster positive); 0 the four frames on the control room's west wall only, as before (what was had and hung is kept in the save)."),
  ECVF_Default);
+static TAutoConsoleVariable<int32> CVarDecorSlotFace(TEXT("s47.look.DecorSlotFace"),1,
+ TEXT("LOOKS-M6-20261125: 1 (default) a room's frame whose measuring line goes on past the wall its slot names (the records room's east face at x -1.0 stops no trace; the line met the office's west wall 0.11 m further, so frame and poster hung inside the wall) hangs on the named face; 0 where the line met something, as up to 0.9.209. Read when a frame is placed (a new load)."),
+ ECVF_Default);
 
 namespace
 {
@@ -46,6 +49,8 @@ namespace
  const TCHAR* const PlanePath=TEXT("/Game/Signal47/Art/CinemaPosters/SM_CinemaPosterPlane.SM_CinemaPosterPlane");
  const TCHAR* const ShelfId=TEXT("ff:decor:shelf");
  constexpr int32 CotSpec=-2,MaxTries=3;
+ // LOOKS-M6-20261125: how far past a room slot's Reach a measured face may lie before the frame goes on the slot's own face instead
+ constexpr double SlotFaceSlack=.03;
  // The rooms' frames: where to stand to measure (three: x, the frame's middle's height, z), the way to the wall, and how far it is
  // (S47SaroClip's wall boxes). The room's group, so the frame shows and hides with the room.
  struct FRoomSlot{const TCHAR* Key;const TCHAR* Room;const TCHAR* Parent;double X,Y,Z,DX,DZ,Reach;};
@@ -626,6 +631,17 @@ bool FS47RoomDecor::PlaceFrame(FFrame& F)
  {
   if(++F.Tries>=MaxTries)UE_LOG(LogTemp,Warning,TEXT("S47: room decor: no frame %s in the %s: %s"),*F.Key,*F.Room,*Why);
   return false;
+ }
+ // LOOKS-M6-20261125 (s47.look.DecorSlotFace): a room slot's Reach is its wall's drawn face (S47SaroClip's wall boxes); a line that met
+ // something further on went through a face that stops no trace, and the frame on it would hang inside the wall
+ if(F.Spec>=0&&CVarDecorSlotFace.GetValueOnGameThread()!=0)
+ {
+  const double Met=FVector::DotProduct(At-From,Toward);
+  if(Met>Reach+SlotFaceSlack)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: room decor: frame %s: the line met a face %.2f m past the slot's wall; hung on the wall's face (s47.look.DecorSlotFace)"),*F.Key,Met-Reach);
+   At=From+Toward*Reach;
+  }
  }
  F.At=At;F.N=N;
  if(!MakePieces(F,P,TEXT("_")+F.Key.Replace(TEXT(":"),TEXT("_"))))return false;
