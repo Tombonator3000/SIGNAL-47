@@ -44,7 +44,9 @@ namespace S47WeatherLiveLocal
 
 bool FS47WeatherLive::ShowerRainOn() { return S47WeatherLiveLocal::CvShowerRain.GetValueOnGameThread() != 0; }
 
-FS47WeatherLive::~FS47WeatherLive() { if (!IsEngineExitRequested()) RainOff(true); }
+// REVIEW5-20261125: no DestroyComponent from a destructor (it can run in a purge, off a world being torn down, after GC): the
+// component is the actor's and goes with it; the session's Stop (Stop(true)) destroys it while the world is there.
+FS47WeatherLive::~FS47WeatherLive() { RainFx.Reset(); }
 
 bool FS47WeatherLive::RainFxOn() const { return RainFx.IsValid(); }
 bool FS47WeatherLive::RainFxActive() const { const UNiagaraComponent* C = RainFx.Get(); return C && C->IsActive(); }
@@ -155,13 +157,13 @@ void FS47WeatherLive::Dev(EDev Kind, double Seconds, double ShowerHours)
 	UE_LOG(LogS47WeatherLive, Display, TEXT("S47: weather: developer %d for %.0f s"), int32(Kind), DevLeft);
 }
 
-void FS47WeatherLive::Stop()
+void FS47WeatherLive::Stop(bool bKillRain)
 {
 	S47Weather::Live() = S47Weather::FLive();
 	S47Atmos::State() = S47Atmos::FState();
 	bHave = false; LastClock = -1; DevLeft = 0; DevWhat = EDev::None; DevShowerFrom = -1;
 	ApplyGroundWet(0);
-	RainOff(false);
+	RainOff(bKillRain);
 	if (Spray.IsValid() && M && M->Audio && M->Audio->Ctx) { FS47AudioContext::FBatch Batch(*M->Audio->Ctx); Spray->Gain.SetTargetAtTime(0, M->Audio->Ctx->CurrentTime(), 0.3); }
 	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->DayThunder = 0;
 	if (FogApplied > 0 && M && M->Web) M->Web->RefreshFog();

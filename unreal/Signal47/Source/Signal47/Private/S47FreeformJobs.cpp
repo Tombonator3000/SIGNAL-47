@@ -59,7 +59,7 @@ bool FS47FreeformJobs::DayWork(){return CVarDayWork.GetValueOnAnyThread()!=0;}
 namespace
 {
  TAutoConsoleVariable<int32> CVarDayWorkMore(TEXT("s47.loop.DayWorkMore"),1,
-  TEXT("DAY-WORK-MORE-20261125 (Tom 25 Nov): 1 (default): from day 2 a day has 5 to 7 cards (7 rare, fixed by the seed and the day): the three as before and day surveys (hydrogen-line strips) opening from 08:00 through the day, so there is work from waking; the day's card pay is split over its cards, so a week pays as before. 0: three cards a day as before."));
+  TEXT("DAY-WORK-MORE-20261125 (Tom 25 Nov): 1 (default): from day 2 a day has 5 to 7 cards (7 rare, fixed by the seed and the day): the three as before and day surveys (hydrogen-line strips) opening from 08:00 through the day, so there is work from waking; DAY-PAY-20261125 (Tom: «Full pay, small extras»): the three cards pay as before and each day survey a flat $1 (on time; $0 once lapsed), at most $10 a week. 0: three cards a day as before."));
 }
 bool FS47FreeformJobs::DayWorkMore(){return CVarDayWorkMore.GetValueOnAnyThread()!=0;}
 int32 FS47FreeformJobs::DayCountFor(int32 Seed,int32 Day,bool bMore)
@@ -106,13 +106,6 @@ double FS47FreeformJobs::DaySurveyOpens(int32 Seed,int32 Day,int32 Slot)
  // review 25 Nov (engine self-test d211): no jitter; two neighbours moved apart by it stretched the plan's widest gap by up to 15 min.
  // Only the five-minute step: each opening within 2.5 min of the plan, a gap within 5 min of it.
  return FMath::Clamp(FMath::RoundToDouble(Plan[K]/300.)*300.,DaySurveyFrom,DaySurveyUntil-OpenLead);
-}
-int32 FS47FreeformJobs::SharePay(int32 Pay,int32 Slot,int32 DayCards)
-{
- if(DayCards<=DailyCount||Pay<=0)return Pay;
- // the day's three cards' worth laid out over its cards in whole dollars: card S has [S, S+1) of it
- const int64 S=FMath::Clamp(Slot,0,DayCards-1),Worth=int64(Pay)*DailyCount;
- return int32((S+1)*Worth/DayCards-S*Worth/DayCards);
 }
 bool FS47FreeformJobs::SourceSky(int32 Source,int32 Day,double DayClock,double& Az,double& El,double& FromSun)
 {
@@ -238,7 +231,7 @@ FS47FreeformJobs::FCard FS47FreeformJobs::MakeWith(int32 Seed,int32 Day,int32 Sl
  P.Stage=FString::Printf(TEXT("FREEFORM D%02d / JOB %d"),Out.Day,Out.Slot+1);
  const int32 ShownOf=int32(FMath::Fmod(ShownSuggested(Out),86400.)/60.); // DAY-WORK-20261124: the hour the card shows follows its opening
  P.Action=TEXT("START RECORDING");
- P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):DaySurvey(Out)?TEXT("DAY SURVEY / "):TEXT(""),ShownOf/60,ShownOf%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
+ P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / %s\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):DaySurvey(Out)?TEXT("DAY SURVEY / "):TEXT(""),ShownOf/60,ShownOf%60,DaySurvey(Out)?TEXT("$1 FOR TWO DAYS"):TEXT("FULL PAY FOR TWO DAYS"),P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
  if(Out.Slot==2&&S47LoopLedger::On())if(const FString Choice=S47LoopLedger::NightCardLine(Out.Source,Out.Day);!Choice.IsEmpty())P.Card+=TEXT("\n")+Choice; // LOOP-LEDGER-20261120: the choice, said
  P.Note=TEXT("Observation card retains its original settings and source identity. Normal measurements remain valid; an anomaly requires independent control before interpretation.");
  return Out;
@@ -361,11 +354,11 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
  }
  // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): from day 2 a day has 5 to 7 cards (7 rare), the same every time for a seed and day;
  // the three as ever, the rest day surveys (hydrogen strips) that open from 08:00 through the day and are legal cards of their own;
- // the day's pay split over its cards comes to three cards' worth (a week within 10 % of the old, exactly so for even work); with the
+ // DAY-PAY-20261125: a survey pays $1 (at most $10 a week; week one's most from them inside the $150 band); with the
  // switch off (bMore false) three cards and the old pay. Bounded: 6 seeds, 120 days (decks for 40 of them), 8 weeks.
  {
-  bool bCount=true,bSame=true,bOff=true,bDeck=true,bOpens=true,bText=true,bSpread=true,bPay=true,bMixed=true,bIdentity=true;
-  int32 Days=0,Sevens=0,Hist[MaxDaily+1]={0};int32 WorstPct=0;double WorstWait[5]={0,0,0,0,0};FString SpreadMiss;
+  bool bCount=true,bSame=true,bOff=true,bDeck=true,bOpens=true,bText=true,bSpread=true,bPay=true;
+  int32 Days=0,Sevens=0,Hist[MaxDaily+1]={0};int32 WeekOnePaid=0;double WorstWait[5]={0,0,0,0,0};FString SpreadMiss;
   const int32 Seeds[]={0,1,47,-1,MAX_int32,470047};
   for(int32 Seed:Seeds)for(int32 Day=1;Day<=120;++Day)
   {
@@ -385,7 +378,7 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
     const double Open=OpensAt(C);
     bDeck&=DaySurvey(C)&&C.Source==2&&!NightWatch(C)&&ShownSuggested(C)==C.SuggestedClock;
     bOpens&=Open>=DaySurveyFrom&&Open<DaySurveyUntil&&(I==DailyCount?Open==DaySurveyFrom:Open>=Prev+10*60.);
-    bText&=C.Receiver.Card.Contains(TEXT("DAY SURVEY / SUGGESTED "))&&!C.Receiver.Card.Contains(TEXT("taken"),ESearchCase::IgnoreCase);
+    bText&=C.Receiver.Card.Contains(TEXT("DAY SURVEY / SUGGESTED "))&&C.Receiver.Card.Contains(TEXT(" / $1 FOR TWO DAYS"))&&!C.Receiver.Card.Contains(TEXT("taken"),ESearchCase::IgnoreCase);
     Prev=Open;
    }
    // the longest wait from 08:00 to 19:00 over all the day's openings (the surveys, the early cards by day, 19:00): the plan's best
@@ -404,31 +397,21 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
   }
   bool bAllSeen=true;for(int32 N=DailyCount+2;N<=MaxDaily;++N)bAllSeen&=Hist[N]>0;
   const bool bRare=Sevens>0&&Sevens*100<=Days*20&&Sevens*2<Hist[5]&&Hist[4]==0;
-  // the pay: a week of the day's cards, each paying P, against the old week of three cards at P; and an uneven day stays within a
-  // dollar a card of its three cards' worth. SharePay is the identity for a day of three.
-  for(int32 Pay=0;Pay<=24;++Pay)for(int32 N=1;N<=MaxDaily;++N)for(int32 S=0;S<N;++S)if(N<=DailyCount)bIdentity&=SharePay(Pay,S,N)==Pay;
-  for(int32 Seed:Seeds)for(int32 Week=0;Week<8;++Week)for(int32 Pay:{1,2,3,5,8,9,12})
+  // DAY-PAY-20261125: the pay. The three cards are paid as ever (FS47FreeformSession::JobPay; the session's self-test); a day survey pays
+  // SurveyPay, at most SurveyWeekCap a week. Week one's most from the surveys (days 2 to 7, every survey done on time): its count of
+  // survey cards, capped; with the top of LOOP-CASH's week-one band ($130 after the sheet) still inside $150.
+  int32 WeekOneMost=0;
+  for(int32 Seed:Seeds)
   {
-   int32 Was=0,Now=0,Off=0;
-   for(int32 Day=Week*7+1;Day<=Week*7+7;++Day)
-   {
-    const int32 N=DayCountFor(Seed,Day,true),Old=DayCountFor(Seed,Day,false);
-    for(int32 S=0;S<Old;++S){Was+=Pay;Off+=SharePay(Pay,S,Old);}
-    for(int32 S=0;S<N;++S){const int32 Share=SharePay(Pay,S,N);Now+=Share;bPay&=Share>=0&&Share<=Pay;}
-   }
-   bPay&=FMath::Abs(Now-Was)*10<=Was&&Off==Was;
-   if(Was>0)WorstPct=FMath::Max(WorstPct,FMath::Abs(Now-Was)*100/Was);
+   int32 Surveys=0;for(int32 Day=1;Day<=7;++Day)Surveys+=DayCountFor(Seed,Day,true)-DailyCount;
+   bPay&=Surveys>=0&&Surveys<=6*(MaxDaily-DailyCount);
+   WeekOneMost=FMath::Max(WeekOneMost,FMath::Min(Surveys*SurveyPay,SurveyWeekCap));
   }
-  for(int32 Seed:Seeds)for(int32 Day=2;Day<=60;++Day)
-  {
-   const int32 N=DayCountFor(Seed,Day,true);int32 Worth=0,Got=0;
-   FRandomStream R(int32(Mix(uint32(Seed)^0x50415953u)^Mix(uint32(Day))));
-   for(int32 S=0;S<N;++S){const int32 P=R.RandRange(1,12);Worth+=P*DailyCount;Got+=SharePay(P,S,N)*N;}
-   bMixed&=FMath::Abs(Got-Worth)<=N*N; // |Σ share - 3/N·Σ P| <= N, times N
-  }
-  const bool bAll=bCount&&bSame&&bOff&&bDeck&&bOpens&&bText&&bSpread&&bPay&&bMixed&&bIdentity&&bAllSeen&&bRare;Good&=bAll;
-  Results.Add(FString::Printf(TEXT("%s / Freeform jobs: DAY-WORK-MORE: 5-7 cards a day from day 2 (5:%d 6:%d 7:%d of %d days), fixed by seed and day, day surveys from 08:00 through the day, legal, the longest wait to 19:00 %.1f/%.1f/%.1f h with 2/3/4 surveys (5/6/7 cards); the week's pay within %d%% of three cards a day; off: three as before (count %d same %d off %d deck %d opens %d text %d spread %d pay %d mixed %d identity %d)%s"),
-   bAll?TEXT("PASS"):TEXT("FAIL"),Hist[5],Hist[6],Hist[7],Days,WorstWait[2]/3600.,WorstWait[3]/3600.,WorstWait[4]/3600.,WorstPct,int32(bCount),int32(bSame),int32(bOff),int32(bDeck),int32(bOpens),int32(bText),int32(bSpread),int32(bPay),int32(bMixed),int32(bIdentity),*SpreadMiss));
+  bPay&=SurveyPay==1&&SurveyWeekCap>0&&130+SurveyWeekCap<=150&&WeekOneMost<=SurveyWeekCap;
+  WeekOnePaid=WeekOneMost;
+  const bool bAll=bCount&&bSame&&bOff&&bDeck&&bOpens&&bText&&bSpread&&bPay&&bAllSeen&&bRare;Good&=bAll;
+  Results.Add(FString::Printf(TEXT("%s / Freeform jobs: DAY-WORK-MORE: 5-7 cards a day from day 2 (5:%d 6:%d 7:%d of %d days), fixed by seed and day, day surveys from 08:00 through the day, legal, the longest wait to 19:00 %.1f/%.1f/%.1f h with 2/3/4 surveys (5/6/7 cards); DAY-PAY: the surveys $1 each, at most $%d of week one (cap $%d a week); off: three as before (count %d same %d off %d deck %d opens %d text %d spread %d pay %d)%s"),
+   bAll?TEXT("PASS"):TEXT("FAIL"),Hist[5],Hist[6],Hist[7],Days,WorstWait[2]/3600.,WorstWait[3]/3600.,WorstWait[4]/3600.,WeekOnePaid,SurveyWeekCap,int32(bCount),int32(bSame),int32(bOff),int32(bDeck),int32(bOpens),int32(bText),int32(bSpread),int32(bPay),*SpreadMiss));
  }
  Results.Add(FString::Printf(TEXT("%s / %d deterministic legal daily cards, JSON seed/day replay, measured off-frequency/off-azimuth rejection, both survey choices, stable overrides, source-correct controls, pulsar recording retained"),Good?TEXT("PASS"):TEXT("FAIL"),Cards));
  return Good;

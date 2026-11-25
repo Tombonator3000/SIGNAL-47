@@ -199,8 +199,11 @@ namespace S47AlienAgenda
  // The event a figure draw is for, by the draw's salt (FS47Happenings and S47Marginalia: 0x484f525a the rise, 0x46494731 on foot,
  // 0x4245414d the beam; anything else the rise).
  SIGNAL47_API EFigureAt FigureAtOfSalt(uint32 Salt);
- // An answer was given on Night (Answer's clock's night; the last AnsweredKeep nights remembered, not saved: after a load, none).
+ // An answer was given on Night (Answer's clock's night; the last AnsweredKeep nights remembered). REVIEW5-20261125: one game's: a
+ // session's Begin sets them (SetAnswered: a save's "agendaAnswered", none for a new game) and its save writes AnsweredList.
  inline constexpr int32 AnsweredKeep=16;
+ SIGNAL47_API TArray<int32> AnsweredList(); // oldest first
+ SIGNAL47_API void SetAnswered(const TArray<int32>& Nights); // the last AnsweredKeep of them, oldest first; empty: none
  inline constexpr int32 AnswerGapNights=3; // a big take is her night only this many nights after the last (a taking always)
  SIGNAL47_API bool AnsweredTonight(int32 Night); // never with the cards off, never while the crew is away
  inline constexpr float AnswerFigureK=1.5f;

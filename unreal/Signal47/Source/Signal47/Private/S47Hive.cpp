@@ -110,6 +110,11 @@ namespace S47HiveLocal
  double HourNow=0;
  TArray<int32> ShownQueue;
  TArray<FString> JournalQueue;
+ // REVIEW5-20261125: a self-test's hold (S47Hive::FLiveHold): Begin leaves the game's side alone while one lives
+ int32 HoldDepth=0;
+ // REVIEW5-20261125: TonightEmissions' cache (filled again in place when its key changes); the places' version moves when one changes
+ uint32 ActPlacesVersion=0,LiveVersion=0;
+ TArray<FS47HiveEmission> EmitCache;uint32 EmitKey=0;bool bEmitKeyed=false;
 
  const TCHAR* PhaseWord(uint8 Phase){return S47AlienAgenda::PhaseName(ES47AgendaPhase(FMath::Min<int32>(Phase,int32(ES47AgendaPhase::Gone))));}
  FString Line(const S47J::FObj& O)
@@ -167,6 +172,25 @@ S47Hive::FTestHold::FTestHold(int32 bOn,int32 bLearn)
  S47HiveLocal::ForceOn=bOn;if(bLearn>=0)S47HiveLocal::ForceLearn=bLearn;
 }
 S47Hive::FTestHold::~FTestHold(){S47HiveLocal::ForceOn=WasOn;S47HiveLocal::ForceLearn=WasLearn;}
+struct S47Hive::FLiveState
+{
+ S47HiveCore::FMind Live;bool bLive=false;int32 GameSeed=0;double Hour=0;
+ TArray<int32> Shown;TArray<FString> Journal;
+ TMap<FName,S47HiveLocal::FActPlace> Places;int32 PlacesNight=0;
+};
+S47Hive::FLiveHold::FLiveHold():Was(MakeUnique<FLiveState>())
+{
+ using namespace S47HiveLocal;
+ Was->Live=Live;Was->bLive=bLive;Was->GameSeed=LiveGameSeed;Was->Hour=HourNow;Was->Shown=ShownQueue;Was->Journal=JournalQueue;Was->Places=ActPlaces;Was->PlacesNight=ActPlacesNight;
+ ++HoldDepth;
+}
+S47Hive::FLiveHold::~FLiveHold()
+{
+ using namespace S47HiveLocal;
+ Live=Was->Live;bLive=Was->bLive;LiveGameSeed=Was->GameSeed;HourNow=Was->Hour;ShownQueue=MoveTemp(Was->Shown);JournalQueue=MoveTemp(Was->Journal);
+ ActPlaces=MoveTemp(Was->Places);ActPlacesNight=Was->PlacesNight;++ActPlacesVersion;++LiveVersion;
+ --HoldDepth;
+}
 
 const TArray<S47HiveCore::FAct>& S47Hive::Catalog(){return S47HiveLocal::Cat().Acts;}
 int32 S47Hive::Find(FName Id){const int32* I=S47HiveLocal::Cat().ByName.Find(Id);return I?*I:-1;}
@@ -248,9 +272,9 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
  const TArray<FAct>& A=Catalog();
  const int32 Forced=ForceOn>=0?0:CvSeed.GetValueOnGameThread(); // (a self-test's hold: the seed asked for)
  const int32 Seed=Forced!=0?Forced:InGameSeed;
- StopGame(); // (what the game's step held of another game)
+ if(HoldDepth==0)StopGame(); // (what the game's step held of another game; REVIEW5-20261125: never from a self-test, the live game's stays)
  Reset(Live,Seed);
- bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();ActPlaces.Reset();ActPlacesNight=0;
+ bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();ActPlaces.Reset();ActPlacesNight=0;++ActPlacesVersion;++LiveVersion;
  // A save's block: only this mind's (another seed, a testing seed set since: a fresh one). Every field optional and held to its bounds.
  if(!Saved.IsValid()||S47J::Int(Saved,TEXT("seed"))!=Seed)return;
  FMind& M=Live;
@@ -397,6 +421,7 @@ bool S47Hive::Plan(int32 Night,bool bReplan,uint32 Why)
  Live.bLearn=ForceLearn>=0?ForceLearn!=0:CvLearn.GetValueOnGameThread()!=0;
  if(bReplan){if(!Replan(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed,Why))return false;}
  else PlanNight(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed);
+ ++LiveVersion; // REVIEW5-20261125: (the emissions' cache)
  UE_LOG(LogTemp,Display,TEXT("S47: hive: %s%s"),bReplan?TEXT("replan: "):TEXT(""),*PlanLine(A,Live));
  Journal(JournalPlan(A,Live));
  return true;
@@ -548,11 +573,24 @@ const TCHAR* S47Hive::PatternName(ES47HivePattern P)
  switch(P){case ES47HivePattern::Sample:return TEXT("sample");case ES47HivePattern::Listen:return TEXT("listen");case ES47HivePattern::Retrieve:return TEXT("retrieve");
   case ES47HivePattern::Lure:return TEXT("lure");default:return TEXT("survey");}
 }
-TArray<FS47HiveEmission> S47Hive::TonightEmissions()
+const TArray<FS47HiveEmission>& S47Hive::TonightEmissions()
 {
  using namespace S47HiveLocal;
- TArray<FS47HiveEmission> Out;
- if(!bLive||Live.Plan.Night<=0||!On())return Out;
+ // REVIEW5-20261125: the answer is pure on these; worked out again only when one of them changes (the plan's own bytes cover its night,
+ // replans, acts, roles, mood and what was heard)
+ const bool bOn=bLive&&Live.Plan.Night>0&&On();
+ uint32 Key=FCrc::MemCrc32(&Live.Plan,sizeof(Live.Plan),uint32(bOn));
+ {
+  const uint32 Trail=bOn?uint32(S47AlienAgenda::TrailOf(LiveGameSeed)):0u;
+  const float Pull=bOn?S47AlienAgenda::TrailPull(Live.Plan.Night):0.f,Listens=Live.Mem.Listens;
+  const uint32 More[]={uint32(Live.Seed),uint32(LiveGameSeed),uint32(ActPlacesNight),ActPlacesVersion,LiveVersion,Trail};
+  Key=FCrc::MemCrc32(More,sizeof(More),Key);Key=FCrc::MemCrc32(&Pull,sizeof(Pull),Key);Key=FCrc::MemCrc32(&Listens,sizeof(Listens),Key);
+ }
+ if(bEmitKeyed&&Key==EmitKey)return EmitCache;
+ bEmitKeyed=true;EmitKey=Key;
+ TArray<FS47HiveEmission>& Out=EmitCache;
+ Out.Reset();Out.Reserve(MaxEmit); // (in place: the buffer is kept)
+ if(!bOn)return Out;
  const TArray<FAct>& A=Catalog();
  FEmission Em[MaxEmit];
  const int32 EmN=Emissions(A.GetData(),A.Num(),Live,Em);
@@ -605,8 +643,9 @@ void S47Hive::NoteEmission(int32 Slot,ES47HiveHeard Heard)
 {
  using namespace S47HiveLocal;
  if(!bLive||Live.Plan.Night<=0||Heard==ES47HiveHeard::None||!On())return;
- for(const FS47HiveEmission& E:TonightEmissions())if(E.Slot==Slot)
+ for(const FS47HiveEmission& Cached:TonightEmissions())if(Cached.Slot==Slot)
  {
+  const FS47HiveEmission E=Cached; // (REVIEW5-20261125: its own copy; the cache is filled again once the plan's heard moves)
   if(E.Heard==Heard)return; // said already
   S47HiveCore::NoteEmission(Live,Slot,uint8(Heard));
   UE_LOG(LogTemp,Display,TEXT("S47: hive: emission %s (%s%s, strength %.2f): %s; they believe the operator follows their signals %.2f after %d"),*E.ActId.ToString(),PatternName(E.Pattern),E.bLure?TEXT(", a lure"):TEXT(""),E.Strength,
@@ -619,8 +658,10 @@ void S47Hive::SetActPlace(int32 Night,FName ActId,double RoadX,double RoadZ,cons
 {
  using namespace S47HiveLocal;
  if(Night<=0||ActId.IsNone()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return;
- if(ActPlacesNight!=Night){ActPlaces.Reset();ActPlacesNight=Night;}
- FActPlace& P=ActPlaces.FindOrAdd(ActId);P.X=RoadX;P.Z=RoadZ;P.Id=PlaceId.Left(64);
+ if(ActPlacesNight!=Night){ActPlaces.Reset();ActPlacesNight=Night;++ActPlacesVersion;}
+ FActPlace& P=ActPlaces.FindOrAdd(ActId);
+ const FString Id=PlaceId.Left(64);
+ if(P.X!=RoadX||P.Z!=RoadZ||P.Id!=Id){P.X=RoadX;P.Z=RoadZ;P.Id=Id;++ActPlacesVersion;} // REVIEW5-20261125: (the emissions' cache)
 }
 void S47Hive::NotePlayerSignal(bool bSending,double Points)
 {
@@ -647,9 +688,8 @@ bool S47Hive::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s hive: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  const TArray<FAct>& A=Catalog();
  const int32 N=A.Num();
- // the live mind and the queues as they were, after
- const FMind WasLive=Live;const bool bWasLive=bLive;const int32 WasGameSeed=LiveGameSeed;const double WasHour=HourNow;
- const TArray<int32> WasShown=ShownQueue;const TArray<FString> WasJournal=JournalQueue;
+ // the live mind and the queues as they were, after (REVIEW5-20261125: and the acts' places; Begin here leaves the game's side alone)
+ const FLiveHold LiveAsItWas;
  // 1 the catalog is the code's: every event of the rhythm is in it once, the scenarios A to N and the rest after them
  {
   FS47Rhythm Rhythm(nullptr);Rhythm.UseEmbedded();
@@ -847,14 +887,15 @@ bool S47Hive::SelfTest(TArray<FString>& Lines)
   PlanNight(A.GetData(),N,M,24,3,false,Fixed);
   const int32 Kept=M.Plan.Act[0];
   S47HiveCore::NoteShown(M,Kept,24);
+  S47HiveCore::NoteEmission(M,0,EHCaught); // REVIEW5-20261125: its emission caught before the replan
   bool B=Replan(A.GetData(),N,M,24,3,false,Fixed,YRest);
-  bool bHas=false;
-  for(int32 K=0;K<M.Plan.Count;++K){bHas|=M.Plan.Act[K]==Kept&&M.Plan.bShown[K];B&=M.Plan.Act[K]==Kept||A[M.Plan.Act[K]].Tier==1;}
+  bool bHas=false,bHeard=false,bFresh=true;
+  for(int32 K=0;K<M.Plan.Count;++K){bHas|=M.Plan.Act[K]==Kept&&M.Plan.bShown[K];B&=M.Plan.Act[K]==Kept||A[M.Plan.Act[K]].Tier==1;if(M.Plan.Act[K]==Kept)bHeard|=M.Plan.EmitHeard[K]==EHCaught;else bFresh&=M.Plan.EmitHeard[K]==EHNone;}
+  B&=bHeard&&bFresh; // REVIEW5-20261125: the act that stays keeps what was heard of it, in its new slot; another act in the slot starts unheard
   B&=bHas&&M.Plan.Count>=MinPlan&&M.Plan.Tactic==TCoverTracks&&(M.Plan.Why&YRest)&&(M.Plan.Why&YReplan);
   B&=Replan(A.GetData(),N,M,24,3,false,Fixed,YPhotographed)&&!Replan(A.GetData(),N,M,24,3,false,Fixed,YPhotographed);
   for(int32 K=0;K<M.Plan.Count;++K)B&=A[M.Plan.Act[K]].Tier<=4;
-  Check(B,TEXT("a replan in the night keeps what has already been shown, after a taking plans only the smallest things (they never take more than they need), and comes at most twice a night"));
+  Check(B,TEXT("a replan in the night keeps what has already been shown (and what was heard of its emission), after a taking plans only the smallest things (they never take more than they need), and comes at most twice a night"));
  }
- Live=WasLive;bLive=bWasLive;LiveGameSeed=WasGameSeed;HourNow=WasHour;ShownQueue=WasShown;JournalQueue=WasJournal;
  return OK;
 }

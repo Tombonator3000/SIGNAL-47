@@ -288,6 +288,19 @@ void S47AlienAgenda::Answer(double Clock,bool bTaking)
  for(const int32 A:AnsweredNights)if(A>0&&(A==N||(!bTaking&&A<N&&N-A<AnswerGapNights)))return;
  AnsweredNights[AnsweredNext]=N;AnsweredNext=(AnsweredNext+1)%AnsweredKeep;
 }
+TArray<int32> S47AlienAgenda::AnsweredList()
+{
+ using namespace S47AlienAgendaLocal;
+ TArray<int32> Out;
+ for(int32 K=0;K<AnsweredKeep;++K){const int32 A=AnsweredNights[(AnsweredNext+K)%AnsweredKeep];if(A>0)Out.Add(A);}
+ return Out;
+}
+void S47AlienAgenda::SetAnswered(const TArray<int32>& Nights)
+{
+ using namespace S47AlienAgendaLocal;
+ FMemory::Memzero(AnsweredNights,sizeof(AnsweredNights));AnsweredNext=0;
+ for(int32 K=FMath::Max(0,Nights.Num()-AnsweredKeep);K<Nights.Num();++K)if(Nights[K]>0){AnsweredNights[AnsweredNext]=Nights[K];AnsweredNext=(AnsweredNext+1)%AnsweredKeep;}
+}
 bool S47AlienAgenda::AnswerOpen(double Clock,int32 Night)
 {
  using namespace S47AlienAgendaLocal;
@@ -712,6 +725,9 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
    Answer(ClockOf(11),true);BC&=AnsweredTonight(11);
    Answer(ClockOf(14));BC&=AnsweredTonight(14);
    Answer(ClockOf(33),true);BC&=!AnsweredTonight(33);
+   // REVIEW5-20261125: the answered nights go into a save and come back the same (a Continue draws the same); a new game has none
+   {const TArray<int32> Was=AnsweredList();BC&=Was==TArray<int32>({10,11,14,33});SetAnswered(TArray<int32>());BC&=!AnsweredTonight(10)&&AnsweredList().IsEmpty();
+    SetAnswered(Was);BC&=AnsweredList()==Was&&AnsweredTonight(10)&&AnsweredTonight(14)&&!AnsweredTonight(12);}
    // the crab: seldom in survey and listener, mostly in sample and retrieve, never in gone; its prints always in sample and retrieve
    BK&=CrabLowShare(.42,3)<.3&&CrabLowShare(.42,17)<.3&&CrabLowShare(.42,9)>.6&&CrabLowShare(.42,25)>.6&&CrabLowShare(.42,33)==0.&&CrabLowShare(.42,43)>.6;
    BK&=CrabTracks(9)&&CrabTracks(25)&&!CrabTracks(3)&&!CrabTracks(17)&&!CrabTracks(33)&&CrabTracks(43);
