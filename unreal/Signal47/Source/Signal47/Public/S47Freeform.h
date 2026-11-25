@@ -744,6 +744,9 @@ public:
  // added (0 with the switch off, the rules not live, or the week's repairs already at the cap).
  int32 TakenRepair(bool bTruck,int32 Week);
  int32 TakenRepairsDue() const{return TakenRep;}
+ // PROOF-W4-20261125 (S47TakenBill::Waived, s47.taken.RepairWaive): what the nights of Week (1-based) paid, from their morning sheets, and
+ // for the night whose sheet is not printed yet (the review comes at the same 08:00, before it) what it has paid so far.
+ int32 WeekPaid(int32 Week) const;
  // The running costs on the weekly sheet besides power and stores (critic, 8 November; Claude's numbers, kept low): truck wear per
  // two kilometres driven, film and darkroom chemicals per print developed, and Ward's re-check of a recording nobody can read.
  static constexpr int32 WearPerTwoKm=1,WearCap=15,FilmPerPrint=2,FilmCap=10,PoorRecordFee=3,FeeCap=15;

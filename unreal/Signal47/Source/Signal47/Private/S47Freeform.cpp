@@ -5373,6 +5373,14 @@ FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
  X.Repairs=Repairs;
  return X;
 }
+int32 FS47FreeformSession::WeekPaid(int32 Week) const
+{
+ // PROOF-W4-20261125: the week's nights by their morning sheets; the last one's sheet is printed after the review, so its pay so far
+ if(Week<1)return 0;
+ int32 Sum=0;
+ for(int32 N=(Week-1)*7+1;N<=Week*7;++N)Sum+=NightPay.Night==N?NightPay.Total():SheetPaid(FindingText(FString::Printf(TEXT("morning-sheet-%d"),N)));
+ return Sum;
+}
 void FS47FreeformSession::StepWeeklyReview()
 {
  if(!RulesLive()||Tutorial>0)return;
@@ -5381,20 +5389,24 @@ void FS47FreeformSession::StepWeeklyReview()
  {
   ++ReviewWeek;
   const FWeekCosts X=WeekCosts(ReviewWeek);
-  const int32 Before=Carried,Bill=ReviewPowerFor(ReviewWeek,AvailableDishCount())+ReviewFuel+X.Total()+Before;
+  const int32 TakenPart=FMath::Min(TakenRep,X.Repairs);const FString TakenWhat=TakenRepWhat; // T16-POWER-20261124
+  // PROOF-W4-20261125 (s47.taken.RepairWaive): the lost hours' repairs signed off when the week's nights did not pay for the week
+  const int32 WeekCharges=ReviewPowerFor(ReviewWeek,AvailableDishCount())+ReviewFuel+X.Total();
+  const int32 Waive=S47TakenBill::Waived(S47TakenBill::WaiveOn()&&RulesLive(),TakenPart,WeekPaid(ReviewWeek),WeekCharges);
+  const int32 Before=Carried,Bill=WeekCharges-Waive+Before;
   const int32 Paid=FMath::Min(Cash,Bill);
   Cash-=Paid;Carried=FMath::Min(ArrearsCap,Bill-Paid);
   const int32 Forgiven=Bill-Paid-Carried; // LOOP-R8B-20261117: named on the sheet, no longer dropped without a word
   if(Care)Care->WeekBilled();
-  const int32 TakenPart=FMath::Min(TakenRep,X.Repairs);const FString TakenWhat=TakenRepWhat; // T16-POWER-20261124
   Repairs=0;TakenRep=0;TakenRepWhat.Empty();
   FString Running=FString::Printf(TEXT("\nTRUCK: TIRES, OIL AND WEAR, %.0f KM $%d\nFILM AND DARKROOM CHEMICALS, %d %s $%d"),X.Km,X.Wear,X.Prints,X.Prints==1?TEXT("PRINT"):TEXT("PRINTS"),X.Film);
   Running+=FString::Printf(TEXT("\nFIELD ALLOWANCE FROM THE UNIVERSITY, FIXED AT $%d A WEEK, NOT A DOLLAR MORE. RECEIVED $%d THIS WEEK"),SideCapNow(),SideWeek==ReviewWeek?SidePaid:0); // CHAIN-5-20261109
   if(X.Tapes>0)Running+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),X.Tapes,X.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),X.Tape);
   Running+=S47TakenBill::SheetLines(X.Repairs,TakenPart,TakenWhat); // T16-POWER-20261124: the lost hours' own line, the field's as before
+  Running+=S47TakenBill::WaivedLine(Waive); // PROOF-W4-20261125
   if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. TUNE BEFORE YOU RECORD."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
   // LOOP-SIMPLE-20261124 (s47.econ.OneLineBill): one upkeep line and the repairs; the same total, carry and payment as the old sheet
-  if(OneLineBill())RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),OneLineSheet(ReviewWeek,Bill-Before-X.Repairs,S47TakenBill::SheetLines(X.Repairs,TakenPart,TakenWhat),Bill-Before,Before,Paid,Carried,Forgiven)+(Predecessor?Predecessor->ReviewLine():FString()));
+  if(OneLineBill())RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),OneLineSheet(ReviewWeek,Bill-Before-X.Repairs+Waive,S47TakenBill::SheetLines(X.Repairs,TakenPart,TakenWhat)+S47TakenBill::WaivedLine(Waive),Bill-Before,Before,Paid,Carried,Forgiven)+(Predecessor?Predecessor->ReviewLine():FString()));
   else RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d%s\nFUEL AND STORES ACCOUNT $%d%s\nTOTAL OF THIS WEEK'S CHARGES $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount())-UpkeepRamp(ReviewWeek),*UpkeepLine(ReviewWeek),ReviewFuel,*Running,Bill-Before,Tune21()&&ReviewWeek==1?*FString::Printf(TEXT("\nTHE STATION'S UPKEEP IS A LINE OF ITS OWN FROM THIS SHEET: IT STARTS AT $%d AND RISES $15 A WEEK, AT MOST $70, WHATEVER THE ARRAY DOES."),UpkeepRampFor(1,true)):TEXT(""),Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
   // The statement comes by post as well (FS47Mail): the same figures, on paper.
   if(Mail)Mail->PostWeekStatement(ReviewWeek);
@@ -5406,6 +5418,7 @@ void FS47FreeformSession::StepWeeklyReview()
    else{if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);} /* LOOP-R7A-20261117: at the printer */ PaySoundAt=-1e9;PaySound();Changed(Said,S47Feedback::TierOf(S47Feedback::EEvent::WeekReview));}
    if(ReviewWeek==1)Changed();}
   UE_LOG(LogTemp,Display,TEXT("S47: weekly review %d: bill %d, paid %d, carried %d, written off %d, cash %d"),ReviewWeek,Bill,Paid,Carried,Forgiven,Cash);
+  if(Waive>0)UE_LOG(LogTemp,Display,TEXT("S47: weekly review %d: the lost hours' repairs $%d signed off, the week's nights paid $%d against $%d (s47.taken.RepairWaive)"),ReviewWeek,Waive,WeekPaid(ReviewWeek),WeekCharges);
   S47WeekCurve::WeekTurns(M,*this,ReviewWeek+1); // WEEK-CURVE-20261122: Dr. Ward's telex at the turn into weeks 2 to 4 (s47.loop.WeekCurve)
  }
 }

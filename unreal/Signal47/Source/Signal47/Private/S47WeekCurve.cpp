@@ -35,6 +35,12 @@ namespace S47WeekCurveLocal
  TAutoConsoleVariable<int32> CVarS47WeekAttention(TEXT("s47.loop.WeekAttention"),1,
   TEXT("LOOP-ATTN-20261124 (proof30 of 0.9.193: attention calm from night 7 to 30, no sabotage, no visit): the attention number falls slower each week (20, 12, 6, 2 a day) and each night starts from the week's floor (0, 10, 22, 40); week 1 as before. 0 = 20 a day and no floor."),ECVF_Default);
  constexpr double LullW3=60.,LullW4=45.;constexpr int32 LullMostW3=3,LullMostW4=4,MinorFloor=2;
+ // PROOF-W4-20261125 (s47.loop.Week4Lull, S47WeekCurve.h)
+ TAutoConsoleVariable<int32> CVarS47Week4Lull(TEXT("s47.loop.Week4Lull"),1,
+  TEXT("PROOF-W4-20261125 (proof30 of 0.9.208: felt a night w3 10.6, w4 9.9; week 4's ordinary nights no fuller than week 3's): in week 4 the lull fill after 30 minutes with nothing noticed (was 45) and up to six a night (was four); weeks 1-3 as before. 0 = 45 and four."),ECVF_Default);
+ constexpr double LullW4Late=30.;constexpr int32 LullMostW4Late=6;
+ double Lull4MinutesWith(bool bOn,int32 Night,double Was){return bOn&&S47NightTiers::WeekOf(Night)>=4?FMath::Min(Was,LullW4Late):Was;}
+ int32 Lull4MaxWith(bool bOn,int32 Night,int32 Was){return bOn&&S47NightTiers::WeekOf(Night)>=4?FMath::Max(Was,LullMostW4Late):Was;}
  constexpr float Week2Third=.2f;
  double LullMinutesWith(bool bRise,int32 Night,double Usual){const int32 W=S47NightTiers::WeekOf(Night);return !bRise||W<3?Usual:FMath::Min(Usual,W>=4?LullW4:LullW3);}
  int32 LullMaxWith(bool bRise,int32 Night,int32 Usual){const int32 W=S47NightTiers::WeekOf(Night);return !bRise||W<3?Usual:FMath::Max(Usual,W>=4?LullMostW4:LullMostW3);}
@@ -153,8 +159,9 @@ int32 S47WeekCurve::UneaseWant(int32 Night,float Many,bool bCalm){return S47Week
 bool S47WeekCurve::Rise(){return S47WeekCurveLocal::CVarS47WeekRise.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::RiseQuiet(){return S47WeekCurveLocal::CVarS47WeekRiseQuiet.GetValueOnAnyThread()!=0;}
 double S47WeekCurve::FieldVisitHours(){return double(S47WeekCurveLocal::CVarS47FieldVisitHours.GetValueOnAnyThread());}
-double S47WeekCurve::LullMinutesFor(int32 Night,double Usual){return S47WeekCurveLocal::LullMinutesWith(Rise(),Night,Usual);}
-int32 S47WeekCurve::LullMaxFor(int32 Night,int32 Usual){return S47WeekCurveLocal::LullMaxWith(Rise(),Night,Usual);}
+bool S47WeekCurve::Week4Lull(){return S47WeekCurveLocal::CVarS47Week4Lull.GetValueOnAnyThread()!=0;}
+double S47WeekCurve::LullMinutesFor(int32 Night,double Usual){return S47WeekCurveLocal::Lull4MinutesWith(Week4Lull(),Night,S47WeekCurveLocal::LullMinutesWith(Rise(),Night,Usual));} // (PROOF-W4-20261125)
+int32 S47WeekCurve::LullMaxFor(int32 Night,int32 Usual){return S47WeekCurveLocal::Lull4MaxWith(Week4Lull(),Night,S47WeekCurveLocal::LullMaxWith(Rise(),Night,Usual));}
 bool S47WeekCurve::LullStrongFirst(int32 Night,bool bCalm){return S47WeekCurveLocal::LullStrongWith(Rise(),Night,bCalm);}
 double S47WeekCurve::FieldVisitUntil(double Start,double Usual,double Hours){return Hours>0.&&FMath::IsFinite(Hours)?FMath::Min(Usual,FMath::Max(0.,Start)+Hours*3600.):Usual;}
 int32 S47WeekCurve::MinorBudgetFor(int32 Day,int32 Usual){return S47WeekCurveLocal::MinorBudgetWith(RiseQuiet(),Day,Usual);}
@@ -258,6 +265,20 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
   }
   Check(bOff&&bEarly&&bLadder&&LullMinutesWith(true,16,75.)==60.&&LullMaxWith(true,16,2)==3&&LullMinutesWith(true,22,75.)==45.&&LullMaxWith(true,22,2)==4,
    TEXT("WeekRise: the lull 75 min and two a night in weeks 1-2, 60 and three in week 3, 45 and four in week 4, never later or fewer than the night before; a stronger one first from week 3 (never on a calm night); the director's small budget one fewer in weeks 3-4, never under two; off, all as before"));
+  // PROOF-W4-20261125 (s47.loop.Week4Lull): week 4 the lull after 30 minutes and six a night; weeks 1-3 untouched; still never later or fewer
+  {
+   bool bW4=true,bOthers=true,bOff4=true;double Prev4=1e9;int32 PrevMost4=-1;
+   for(int32 Night=1;Night<=35;++Night)
+   {
+    const double Was=LullMinutesWith(true,Night,75.);const int32 WasMost=LullMaxWith(true,Night,2);
+    const double Min4=Lull4MinutesWith(true,Night,Was);const int32 Most4=Lull4MaxWith(true,Night,WasMost);
+    if(S47NightTiers::WeekOf(Night)>=4)bW4&=Min4==30.&&Most4==6;else bOthers&=Min4==Was&&Most4==WasMost;
+    bOff4&=Lull4MinutesWith(false,Night,Was)==Was&&Lull4MaxWith(false,Night,WasMost)==WasMost;
+    bW4&=Min4<=Prev4&&Most4>=PrevMost4;Prev4=Min4;PrevMost4=Most4;
+   }
+   Check(bW4&&bOthers&&bOff4&&Lull4MinutesWith(true,21,60.)==60.&&Lull4MinutesWith(true,22,45.)==30.,
+    TEXT("Week4Lull: week 4's lull after 30 minutes and up to six a night, never later or fewer than the night before; weeks 1-3 as WeekRise has them; off, 45 and four"));
+  }
   const double Start=22*3600.,Usual=25*3600.;
   Check(FieldVisitUntil(Start,Usual,1.5)==Start+1.5*3600.&&FieldVisitUntil(Start,Usual,0.)==Usual&&FieldVisitUntil(Start,Usual,-1.)==Usual&&FieldVisitUntil(Start,Usual,5.)==Usual&&FieldVisitUntil(Start,Start+600.,1.5)==Start+600.,
    TEXT("FieldVisitHours: a field visit over 1.5 hours after it began, or by its own deadline if sooner (dawn); 0 the three hours as before"));

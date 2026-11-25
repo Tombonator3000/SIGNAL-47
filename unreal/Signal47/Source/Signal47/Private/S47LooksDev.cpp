@@ -233,12 +233,26 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
       int32 At = Thing.Find(TEXT("[N")); // an unnamed node of the export: [N123]
       return At >= 0 && At + 2 < Thing.Len() && FChar::IsDigit(Thing[At + 2]);
      };
-     TArray<S47SaroClip::FHit> Hits, Built;
-     for (const auto& H : Every) (IsBuiltIn(H.Thing) ? Built : Hits).Add(H);
-     TArray<FString> Lines; Lines.Add(FString::Printf(TEXT("SARO walls, all rooms: %d things into a wall deeper than 20 mm (and %d parts built into walls by design, listed after)"), Hits.Num(), Built.Num()));
+     // LOOKS-M6-20261125: known, with the reason, and only while the thing was read by its bounding box alone (the package: no CPU data);
+     // read vertex by vertex (the editor) it is measured as anything else.
+     struct FKnownClip { const TCHAR* Word; const TCHAR* Why; };
+     static const FKnownClip KnownRough[] = {
+      // the garage's three drums (S47FabFactory Garage: x 38.0 z 4.86 yaw 70, x 37.98 z 4.16 yaw 200, x 36.72 z -4.88 yaw 15): a turned
+      // box's corner reaches up to 0.41 r past a round drum; the corners met put r at 0.33 m, so the drums stand 20 to 40 mm off the walls
+      { TEXT("SM_Barrel_02"), TEXT("a round drum measured by its turned bounding box: the box's corner, not the drum, is in the wall (the drum stands 20-40 mm clear)") } };
+     const auto KnownOf = [](const S47SaroClip::FHit& H) -> const TCHAR*
+     {
+      if (H.bExact) return nullptr;
+      for (const FKnownClip& K : KnownRough) if (H.Thing.Contains(K.Word, ESearchCase::CaseSensitive)) return K.Why;
+      return nullptr;
+     };
+     TArray<S47SaroClip::FHit> Hits, Built, Known;
+     for (const auto& H : Every) (IsBuiltIn(H.Thing) ? Built : KnownOf(H) ? Known : Hits).Add(H);
+     TArray<FString> Lines; Lines.Add(FString::Printf(TEXT("SARO walls, all rooms: %d things into a wall deeper than 20 mm (and %d parts built into walls by design, %d known, listed after)"), Hits.Num(), Built.Num(), Known.Num()));
      for (const auto& H : Hits) Lines.Add(FString::Printf(TEXT("  %.0f mm into %s: %s, %d vertices at x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f"), H.Depth * 1000, *H.Wall, *H.Thing, H.Count,
       H.Where.Min.X, H.Where.Max.X, H.Where.Min.Y, H.Where.Max.Y, H.Where.Min.Z, H.Where.Max.Z));
      for (const auto& H : Built) Lines.Add(FString::Printf(TEXT("  built in: %.0f mm into %s: %s"), H.Depth * 1000, *H.Wall, *H.Thing));
+     for (const auto& H : Known) Lines.Add(FString::Printf(TEXT("  known: %.0f mm into %s: %s: %s"), H.Depth * 1000, *H.Wall, *H.Thing, KnownOf(H)));
      Log(Lines);
      FString Worst; for (int32 K = 0; K < FMath::Min(3, Hits.Num()); ++K) Worst += FString::Printf(TEXT("; %.0f mm %s in %s"), Hits[K].Depth * 1000, *Hits[K].Thing.Left(60), *Hits[K].Wall);
      Tell(Hits.IsEmpty(), FString::Printf(TEXT("%d things go into SARO's walls (the log has each)%s"), Hits.Num(), *Worst), 12);

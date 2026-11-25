@@ -90,6 +90,13 @@ namespace
  }
  const TCHAR* const SpeedLabels[]={TEXT("x1"),TEXT("x5"),TEXT("x15"),TEXT("x30"),TEXT("x60")};
  const double SpeedValues[]={1,5,15,30,60};
+ // PROOF-W4-20261125 (proof30 of 0.9.208: the tour stood in the farm yard at 00:30-02:00 and out on the open land at 03:18-04:36 every
+ // night, Ward's letters or not; the third stretch came on night 22 in the farm yard and the next operator on day 23). A player who has
+ // read her second letter ("If there is another, I will give the post to somebody else ... Stay in the building after dark if you can")
+ // keeps the small hours in the building: with the next stretch the last, those two legs of the tour are the control room. Only F10's
+ // natural run (stand=tour); its other legs (the street, the wheel) as before.
+ TAutoConsoleVariable<int32> CVarS47NaturalHeedsWard(TEXT("s47.dev.NaturalHeedsWard"),1,TEXT("PROOF-W4-20261125: F10's natural tour, once the next stretch of lost time would be the last, spends the farm yard's and the open land's legs in the control room, as a player who read Dr. Ward's letter would. 0 = the tour as before, whatever she wrote."),ECVF_Default);
+ int32 HeedLeg(bool bOn,int32 Leg,int32 Taken,int32 TooOften,bool bAssessOpen){return bOn&&bAssessOpen&&TooOften>0&&Taken+1>=TooOften&&(Leg==3||Leg==4)?0:Leg;}
  FString ClockText(double Clock)
  {
   const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),86400.));
@@ -1485,7 +1492,10 @@ void FS47DevFreeform::StepTour()
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  if(Leg<0||(TourNight==Night&&TourLeg==Leg))return;
  TourNight=Night;TourLeg=Leg;
- const int32 To=Legs[Leg];
+ // PROOF-W4-20261125 (s47.dev.NaturalHeedsWard): after Ward's last warning the small hours in the building
+ const bool bAssessOpen=!F->Predecessor.IsValid()||F->Predecessor->Result()==FS47Predecessor::EOutcome::None;
+ const int32 To=HeedLeg(CVarS47NaturalHeedsWard.GetValueOnGameThread()!=0,Legs[Leg],F->TimesTaken(),FS47Predecessor::TakenTooOften,bAssessOpen);
+ if(To!=Legs[Leg])UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 natural tour night %d: Ward's last warning read (taken %d), the building instead of the open (s47.dev.NaturalHeedsWard)"),Night,F->TimesTaken());
  static const TCHAR* const Names[]={TEXT("the control room"),TEXT("Caliche's street"),TEXT("the wheel on the highway"),TEXT("the farm yard"),TEXT("the open land past the farm")};
  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 natural tour night %d: to %s, %s"),Night,Names[To],*ClockText(F->Clock()));
  GoLeg(To);
@@ -2190,6 +2200,12 @@ bool FS47DevFreeform::SelfTest(TArray<FString>& Lines)
  Check(!PutsDownUnread(false,true,true)&&!PutsDownUnread(false,false,true),TEXT("without Natural rhythm nothing is put down"));
  Check(SummaryWaits(true,true,8,8,0)&&!SummaryWaits(true,true,8,15,0)&&!SummaryWaits(false,true,8,8,0)&&!SummaryWaits(true,false,8,8,0)&&!SummaryWaits(true,true,8,8,SummaryWaitMax),
   TEXT("LOOP-CASH: the night line waits for the weekly sheet the 08:00 turn owes (day 8, sheet due day 8), not once it is paid, not with s47.dev.SummaryAfterReview 0 or no rules, and never past its limit"));
+ {
+  const int32 TooMany=FS47Predecessor::TakenTooOften;
+  Check(HeedLeg(true,3,TooMany-1,TooMany,true)==0&&HeedLeg(true,4,TooMany-1,TooMany,true)==0&&HeedLeg(true,1,TooMany-1,TooMany,true)==1&&HeedLeg(true,2,TooMany-1,TooMany,true)==2
+   &&HeedLeg(true,3,TooMany-2,TooMany,true)==3&&HeedLeg(true,3,TooMany-1,TooMany,false)==3&&HeedLeg(false,3,TooMany-1,TooMany,true)==3,
+   TEXT("PROOF-W4: with the next stretch the last, the natural tour keeps the farm yard's and the open land's legs in the control room; the street and the wheel as before; not before, not once the assessment is decided, not with s47.dev.NaturalHeedsWard 0"));
+ }
  bOk&=FS47DevWaves::SelfTest(Lines); // DEV TOY: the wave shooter's rules ("devWaves:")
  return bOk;
 }

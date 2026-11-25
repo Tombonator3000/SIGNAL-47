@@ -19,6 +19,7 @@ namespace S47SaroClip
   int32 Count = 0;   // vertices inside
   double Depth = 0;  // the deepest, metres from the nearer face
   FBox Where = FBox(ForceInit); // the vertices inside, three metres
+  bool bExact = true; // false: the mesh was read only by its bounding box's corners (a cooked mesh without CPU data)
  };
  // Measure. Hits deeper than Tol (metres), the worst first. Lines: a line each, and a summary first. DumpDir: when not empty, every
  // measured mesh's vertices in world three metres go to saro-geo.bin with saro-geo.json beside it (for measuring again offline).

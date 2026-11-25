@@ -1,4 +1,5 @@
 #include "S47DevFreeform.h"
+#include "HAL/PlatformProperties.h"
 #include "S47Blockers.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
@@ -161,10 +162,14 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
     const UPrimitiveComponent* CardC = Card ? Cast<UPrimitiveComponent>(Card->Comp.Get()) : nullptr;
     int32 ShelfBox = 0;
     for (const FS47Rect& R : M->Web->Colliders()) if (R.bEnabled && FMath::Abs(R.MinX - 5.6) < .02 && FMath::Abs(R.MaxX - 6.0) < .02 && FMath::Abs(R.MinZ - .3) < .02 && FMath::Abs(R.MaxZ - 1.05) < .02) ++ShelfBox;
-    const bool bGood = bOutside && Picked == TEXT("ff:generator") && !Label.IsEmpty() && (!CardC || !CardC->IsVisible()) && Shelf.Contains(TEXT("gone")) && ShelfBox == 0;
-    const FString Text = FString::Printf(TEXT("SARO-GEN: start point %.2f %.2f %.2f %s; the eye picks %s, \"%s\"; card %s; %s; shelf walk box %s"), At.X, At.Y, At.Z,
+    // LOOKS-M6-20261125 (as S47CookCoverage): in a package without g55/g60's CPU data (Tools/sarofixes/prepare_cpu.py) the shelf is kept
+    // with its walk box by design (S47SaroFixes: "no CPU data"); there the shelf is not checked (INFO), in the editor it still is
+    const bool bShelfUnchecked = FPlatformProperties::RequiresCookedData() && Shelf.Contains(TEXT("no CPU data"));
+    const bool bShelfGood = bShelfUnchecked || (Shelf.Contains(TEXT("gone")) && ShelfBox == 0);
+    const bool bGood = bOutside && Picked == TEXT("ff:generator") && !Label.IsEmpty() && (!CardC || !CardC->IsVisible()) && bShelfGood;
+    const FString Text = FString::Printf(TEXT("SARO-GEN: start point %.2f %.2f %.2f %s; the eye picks %s, \"%s\"; card %s; %s; shelf walk box %s%s"), At.X, At.Y, At.Z,
      bOutside ? TEXT("outside") : TEXT("INSIDE"), Picked.IsEmpty() ? TEXT("nothing") : *Picked, *Label, CardC && CardC->IsVisible() ? TEXT("STILL SHOWN") : TEXT("hidden"),
-     Shelf.IsEmpty() ? TEXT("no shelf line") : *Shelf, ShelfBox ? TEXT("STILL ON") : TEXT("off"));
+     Shelf.IsEmpty() ? TEXT("no shelf line") : *Shelf, ShelfBox ? TEXT("STILL ON") : TEXT("off"), bShelfUnchecked ? TEXT(" (INFO: the shelf not checked here, no CPU data in this package)") : TEXT(""));
     UE_LOG(LogS47SaroFixesDev, Display, TEXT("S47: %s %s"), bGood ? TEXT("PASS") : TEXT("FAIL"), *Text);
     Tell(bGood, Text.Left(400), 14);
    });
