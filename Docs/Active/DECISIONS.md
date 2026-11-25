@@ -15,7 +15,7 @@ Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notat
 - **Matboksen** i kontrollrommet slettes fra spillet. Ingen ny modell i Blender.
 - **Originaler i uke 4:** et original som hentes, er borte bare midlertidig, ikke for alltid. Slutten skal ikke kunne tapes på dette alene.
 - **Regnet i INVASION-stormen** skal være lysere om natta, så det synes uten lyn.
-- **Korridoren på SARO** (Tom 25. nov ca. 03): serviceskapet med reservenøkkelen til Dales kontor fjernes fra gangen (trang gang); nøkkelen legges i kommoden i gangen.
+- **Korridoren på SARO** (Tom 25. nov ca. 03): serviceskapet med reservenøkkelen til Dales kontor fjernes fra gangen (trang gang); nøkkelen legges på kommoden i gangen, der walkien ligger.
 - **Penger for dagarbeidet** (Tom 25. nov ca. 03): de tre vanlige kortene betaler som før; dagsurveyene gir $1 hver, og uke 1 holder seg innenfor $0–150. Ingen taper på gamle vaner.
 - **Arbeid om dagen:** spilleren skal ikke måtte vente til kl. 19 på arbeid etter at han har våknet. Alternativt flere enn tre jobber per dag, et tilfeldig antall opp til 6–7. (Svar på spørsmålet om Taurus A som formiddagskort: generelt, ikke bare ett kort.)
 
