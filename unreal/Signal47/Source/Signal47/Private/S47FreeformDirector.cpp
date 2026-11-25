@@ -87,6 +87,13 @@
 #include "UObject/GarbageCollection.h"
 #include "S47SaroLocks.h"
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
+#include "HAL/IConsoleManager.h"
+
+// TOMTEST-20261125 (Tom, 0.9.208, day 4 10:52: at the remote feeder before noon with WORTH A LOOK on the note, "nothing happens there"):
+// the feeder's substation stands where the land is the diner's area, not the road's (the play log: "diner (7885 526)"), and the trail's
+// find and the feeder's presence asked for the road's alone. 1: the road's or the diner's, as everything else on the land has it; 0 = old.
+static TAutoConsoleVariable<int32> CVarS47PlaceFeederArrival(TEXT("s47.place.FeederArrival"),1,TEXT("TOMTEST-20261125: 1 the remote feeder's find (WORTH A LOOK) and its presence work in the diner's area too, where the substation stands; 0 = old: the road's area only."),ECVF_Default);
+static bool S47FeederLand(const FString& Area){return Area==TEXT("road")||(CVarS47PlaceFeederArrival.GetValueOnGameThread()!=0&&Area==TEXT("diner"));}
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FreeformDirector,Log,All);
 namespace
@@ -858,7 +865,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  }
  // The initial catalogue is anchored to the actual SARO yard and apparatus.
  if(Id==TEXT("feeder_presence"))
- {if(M->Web->Area()!=TEXT("road")||!M->Freeform->Field||!Near(M->Freeform->Field->InteractionPoint(TEXT("ff:feeder")),12))return false;}
+ {if(!S47FeederLand(M->Web->Area())||!M->Freeform->Field||!Near(M->Freeform->Field->InteractionPoint(TEXT("ff:feeder")),12))return false;}
  else if(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))
  {
   // Heard about from SARO too: the point is to drive there. Seen from wherever the player is on the land, the farm among the rest.
@@ -1633,7 +1640,7 @@ int32 FS47FreeformDirector::MysteryClueHere() const
  if(Here==TEXT("saro"))return Near(FVector(-3,1,1),18)?0:-1; // in earshot of the rack that makes the sound
  // The evening keeps to small hints: a kick of a meter. Nothing is there to be found at the feeder before midnight.
  const double Hour=FMath::Fmod(M->Freeform->Clock(),86400.)/3600.;
- if(Here==TEXT("road")&&Hour<12&&M->Freeform->Field&&Near(M->Freeform->Field->InteractionPoint(TEXT("ff:feeder")),12))return 1;
+ if(S47FeederLand(Here)&&Hour<12&&M->Freeform->Field&&Near(M->Freeform->Field->InteractionPoint(TEXT("ff:feeder")),12))return 1;
  return -1;
 }
 bool FS47FreeformDirector::MysteryQuiet() const
