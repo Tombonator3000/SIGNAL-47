@@ -36,6 +36,9 @@ namespace S47Saves
 	// deletes the target first). Good (when set) decides whether the file being replaced is kept as Path.bak first.
 	SIGNAL47_API bool WriteAtomic(const FString& Path, const FString& Text, TFunctionRef<bool(const FString&)> Good);
 	SIGNAL47_API bool WriteAtomic(const FString& Path, const FString& Text);
+	// PLAYLOG-FIX-20261125 (s47.save.BakTrust): pure: whether the file about to become a .bak is the one this store wrote itself (its
+	// size and CRC as written, KnownSize -1: not written by it), so that it is cloned without being parsed and checked again
+	SIGNAL47_API bool BakTrusted(bool bOn, int64 KnownSize, uint32 KnownCrc, int64 SizeNow, uint32 CrcNow);
 	// tests: the next atomic write to a path ending so stops after the .tmp is on disk, before the rename (a kill between the two).
 	// Set it with FTestStop, which clears it when it goes out of scope (a test that never reaches the write leaves nothing behind).
 	SIGNAL47_API FString& TestStopBeforeRename();
@@ -190,6 +193,8 @@ public:
 	TFunction<FString()> MissingPrint;
 	// tests: the next N photograph reads fail (a failed transaction)
 	int32 FailReads = 0;
+	// PLAYLOG-FIX-20261125: the last Save's writes (size, JSON, disk with its .bak and fsyncs, sweep), for the save timing line
+	FString LastTiming;
 
 private:
  bool bStoryCompleted=false,bTitle47Erased=false,bCompletionWritable=true;

@@ -1,5 +1,8 @@
 // Unreal only (departs from the web version): the free models placed in the world, see S47Props.h.
 #include "S47Props.h"
+#include "S47LampLift.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Components/PointLightComponent.h"
 #include "S47PropCatalogue.h"
 #include "S47StationPhone.h"
 #include "S47StationWorldRoute.h"
@@ -41,6 +44,8 @@
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Props, Log, All);
+
+namespace { bool GForceBeacons = false; } // LAMP-LIFT-20261125: F10's "Lamps (lift)" lights the patrol car's bar
 
 TWeakObjectPtr<AS47Props> AS47Props::Instance;
 TArray<AS47Props::FFloor> AS47Props::Floors;
@@ -1113,6 +1118,57 @@ void AS47Props::AddBeacon(UStaticMeshComponent* Car, const TSharedPtr<FJsonObjec
 	Beacons.Add(B);
 }
 
+void AS47Props::LiftBeacon(FBeacon& B)
+{
+	// LAMP-LIFT-20261125: made once per bar, the first time the switch wants them (M_WebGlow as the street heads' halos)
+	UStaticMeshComponent* Car = B.Car.Get();
+	if (!Car || (B.Halo[0].IsValid() && B.Wash[0].IsValid())) return;
+	static TWeakObjectPtr<UMaterialInterface> GlowBase;
+	if (!GlowBase.IsValid()) GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"));
+	const FLinearColor Beam[2] = { FLinearColor(1.f, 0.06f, 0.03f), FLinearColor(0.12f, 0.28f, 1.f) };
+	for (int32 H = 0; H < 2; ++H)
+	{
+		const UStaticMeshComponent* Lens = B.Lens[H].Get();
+		if (!Lens) continue;
+		const FVector Mid = Lens->GetRelativeLocation();
+		if (!B.Halo[H].IsValid() && GlowBase.IsValid())
+		{
+			UMaterialBillboardComponent* Hb = NewObject<UMaterialBillboardComponent>(Car, *FString::Printf(TEXT("PropBeaconHalo%d"), H));
+			Hb->SetupAttachment(Car); Hb->SetMobility(EComponentMobility::Movable);
+			Hb->SetRelativeLocation(Mid + FVector(0, 0, 4));
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(GlowBase.Get(), this);
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); D->SetScalarParameterValue(TEXT("Brightness"), 1.f);
+			const float Size = S47LampLift::BarHaloSize() * 50.f;
+			Hb->AddElement(D, nullptr, false, Size, Size, nullptr);
+			Hb->SetCollisionEnabled(ECollisionEnabled::NoCollision); Hb->SetCastShadow(false);
+			Hb->bVisibleInRayTracing = false; Hb->bVisibleInReflectionCaptures = false; Hb->bVisibleInRealTimeSkyCaptures = false;
+			Hb->RegisterComponent();
+			B.Halo[H] = Hb; B.HaloMid[H] = D;
+		}
+		if (!B.Wash[H].IsValid())
+		{
+			// a little over the bar, shadowless and short: the roof, the hood, the doors and some three metres of ground round the car
+			UPointLightComponent* W = NewObject<UPointLightComponent>(Car, *FString::Printf(TEXT("PropBeaconWash%d"), H));
+			W->SetupAttachment(Car); W->SetMobility(EComponentMobility::Movable);
+			W->SetRelativeLocation(Mid + FVector(0, 0, 25));
+			W->SetIntensityUnits(ELightUnits::Candelas); W->SetIntensity(0);
+			W->SetLightColor(Beam[H]); W->SetAttenuationRadius(650.f); W->SetSourceRadius(6.f);
+			W->SetCastShadows(false); W->SetVolumetricScatteringIntensity(0.f); W->SetIndirectLightingIntensity(.3f);
+			W->RegisterComponent();
+			B.Wash[H] = W;
+		}
+	}
+}
+
+bool AS47Props::ForceBeacons(bool bForce, FVector& OutCarUE)
+{
+	GForceBeacons = bForce;
+	AS47Props* P = Instance.Get();
+	if (!P) return false;
+	for (const FBeacon& B : P->Beacons) if (const UStaticMeshComponent* Car = B.Car.Get()) { OutCarUE = Car->GetComponentLocation(); return true; }
+	return false;
+}
+
 void AS47Props::BeaconAt(double T, float Lens[2], float Turn[2])
 {
 	// a rotating beacon of the early eighties: 1.5 turns a second, the halves half a turn apart; each
@@ -1132,7 +1188,7 @@ void AS47Props::BeaconAt(double T, float Lens[2], float Turn[2])
 void AS47Props::UpdateBeacon(FBeacon& B, float Dt)
 {
 	UStaticMeshComponent* Car = B.Car.Get();
-	const bool bLit = Car && B.On >= 0 && Shown(B.On) && Car->IsVisible();
+	const bool bLit = Car && ((B.On >= 0 && Shown(B.On)) || GForceBeacons) && Car->IsVisible();
 	if (bLit != B.bLit)
 	{
 		B.bLit = bLit;
@@ -1143,7 +1199,15 @@ void AS47Props::UpdateBeacon(FBeacon& B, float Dt)
 		}
 	}
 	for (int32 H = 0; H < 2; ++H) if (B.Lens[H].IsValid()) B.Lens[H]->SetVisibility(Car && Car->IsVisible());
+	// LAMP-LIFT-20261125: the lift's halos and washes only while the bar is lit and the switch on (0: none drawn, as before)
+	const float HaloK = bLit ? S47LampLift::BarHaloShare() : 0.f, WashCd = bLit ? S47LampLift::BarWash() : 0.f;
+	for (int32 H = 0; H < 2; ++H)
+	{
+		if (UMaterialBillboardComponent* Hb = B.Halo[H].Get(); Hb && Hb->GetVisibleFlag() != (HaloK > 0.f)) Hb->SetVisibility(HaloK > 0.f);
+		if (UPointLightComponent* Wl = B.Wash[H].Get(); Wl && Wl->IsVisible() != (WashCd > 0.f)) Wl->SetVisibility(WashCd > 0.f);
+	}
 	if (!bLit) return;
+	if (HaloK > 0.f || WashCd > 0.f) LiftBeacon(B);
 	B.T += Dt;
 	float Lens[2], Turn[2];
 	BeaconAt(B.T, Lens, Turn);
@@ -1157,7 +1221,12 @@ void AS47Props::UpdateBeacon(FBeacon& B, float Dt)
 		{
 			S->SetRelativeRotation(FRotator(-4.f, Turn[H], 0.f));
 			S->SetIntensity(Candela[H] * (0.55f + 0.45f * Lens[H]));
+			// LAMP-LIFT: the turning beams scatter more in the night air (1.2 as before with the switch 0)
+			if (const float Sc = S47LampLift::BarScatter(1.2f); !FMath::IsNearlyEqual(S->VolumetricScatteringIntensity, Sc, .002f)) S->SetVolumetricScatteringIntensity(Sc);
 		}
+		// LAMP-LIFT: the lens's halo flashes with it; the wash throws the flash onto the car and the ground
+		if (UMaterialInstanceDynamic* Hm = B.HaloMid[H].Get(); Hm && HaloK > 0.f) { const FLinearColor C = Glow[H] * (HaloK * Lens[H]); Hm->SetVectorParameterValue(TEXT("Color"), FLinearColor(C.R, C.G, C.B, 1.f)); }
+		if (UPointLightComponent* Wl = B.Wash[H].Get(); Wl && WashCd > 0.f) Wl->SetIntensity(WashCd * Lens[H] * Lens[H]);
 	}
 }
 

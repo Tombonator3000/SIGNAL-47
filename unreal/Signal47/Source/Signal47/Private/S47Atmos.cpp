@@ -19,6 +19,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "S47LampLift.h"
 #include "S47Sky.h"
 #include "S47TownSites.h"
 #include "S47Web.h"
@@ -194,7 +195,14 @@ double S47Atmos::HeatAt(int32 HighF, double Clock, double Cloud, double Rain, do
 }
 
 double S47Atmos::DuskStretchMinutes() { return FMath::Clamp(double(S47AtmosLocal::CvStretch.GetValueOnGameThread()), 0.0, 30.0); }
-float S47Atmos::HeadlightScatter() { return S47AtmosLocal::HazeNow > .01f ? FMath::Clamp(S47AtmosLocal::CvHeadScatter.GetValueOnGameThread(), 0.f, 4.f) : .8f; }
+// (LAMP-LIFT-20261125: times s47.look.LampLiftHeadGain with s47.look.LampLift; as before with it 0)
+float S47Atmos::HeadlightScatter() { return S47LampLift::HeadScatter(S47AtmosLocal::HazeNow > .01f ? FMath::Clamp(S47AtmosLocal::CvHeadScatter.GetValueOnGameThread(), 0.f, 4.f) : .8f); }
+bool S47Atmos::OwnsLight(const ULightComponent* L)
+{
+	using namespace S47AtmosLocal;
+	const TWeakObjectPtr<ULightComponent> W(const_cast<ULightComponent*>(L));
+	return L && (Saved.Contains(W) || Taken.Contains(W));
+}
 float S47Atmos::LampScatter(float Unscaled) { using namespace S47AtmosLocal; return Unscaled * FMath::Lerp(1.f, FMath::Max(0.f, CvLampScatter.GetValueOnGameThread()), FMath::Clamp(HazeNow, 0.f, 1.f)); }
 float S47Atmos::NightHazePhase(float Otherwise)
 {
@@ -307,6 +315,11 @@ void S47Atmos::ApplyNightHaze(UExponentialHeightFogComponent* Fog, float Dayligh
 const FName S47Atmos::BeamTag(TEXT("S47Beam"));
 
 float S47Atmos::LampScatterFor(const ULightComponent* L, float Unscaled)
+{
+	return S47LampLift::Scatter(L, LampScatterOwn(L, Unscaled)); // FX-LIFT-R2: a lifted lamp keeps its lift
+}
+
+float S47Atmos::LampScatterOwn(const ULightComponent* L, float Unscaled)
 {
 	using namespace S47AtmosLocal;
 	// NIGHTHAZE3: a pocket's lamp (StepPockets ran first this frame): its own value raised by the pocket's strength

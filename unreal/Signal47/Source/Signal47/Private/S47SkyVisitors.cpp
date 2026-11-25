@@ -29,6 +29,9 @@
 #include "S47Image.h"
 #include "S47Main.h"
 #include "S47StrangeLight.h"
+#include "S47FxLift.h"
+#include "S47FxPass.h"
+#include "Misc/ScopeExit.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Story.h"
@@ -1029,6 +1032,56 @@ bool S47SelfTurnSign::SelfTest(TArray<FString>& Lines)
   TEXT("(a, d) due once, from the turn's hour for a quarter of an hour; not when shown, slept through, busy with a danger, or switched off"));
  return bOk;
 }
+// FX-LIFT-SKY-20261125 (s47.fx.SkyGlow; S47FxLift.h). Every way the nine points are drawn ends in DressLight, which places the billboard
+// and colours its four sprites; this reads that back once a frame (where it is, the core's size and colour) and puts an NS_S47_Glow
+// there in the drone lights' look: core, halo and slow rays, motes only within 400 m, and a weak hazed point light under 300 m. The
+// sprite keeps its core (the field camera's picture and the depth test have it as before), its halo is lowered to a third and its glare
+// streaks go (the glow's rays take their place). Off, absent (or -S47FxOff), or F10's plain comparison: nothing here is touched.
+void FS47SkyVisitors::LiftSync()
+{
+ using namespace S47FxLift;
+ const bool bWant=SkyGlowOn()&&!FS47SkyGlint::Plain()&&bBuilt&&M&&M->Web&&M->Player&&!Points.IsEmpty();
+ if(!bWant){if(Lift)Lift->Hide();LiftWrote.Reset();return;}
+ if(!Lift)Lift=MakeUnique<FS47FxGlowPool>();
+ if(!Lift->Build(M->Web,Points.Num(),MaxNearLights,TEXT("S47SkyGlow"))){LiftWrote.Reset();return;}
+ const FVector EyeUE=M->Player->EyeUE();
+ const bool bLowFx=S47FxPass::Tier(M)==S47FxPass::ETier::Low||(M->Flow&&M->Flow->Graphics.Effects==0);
+ const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
+ const double Time=GlintTime(M);
+ if(LiftWrote.Num()!=Points.Num()*(FS47SkyGlint::Sprites-1))LiftWrote.Init(FLinearColor(-1,-1,-1,-1),Points.Num()*(FS47SkyGlint::Sprites-1));
+ Lift->Begin();
+ for(int32 I=0;I<Points.Num()&&I<Lift->Num();++I)
+ {
+  UMaterialBillboardComponent* B=Points[I].Get();
+  if(!B||!B->IsVisible()||B->Elements.Num()<FS47SkyGlint::Sprites)continue;
+  auto* Core=Cast<UMaterialInstanceDynamic>(B->Elements[0].Material);if(!Core)continue;
+  FLinearColor C=FLinearColor::Black;Core->GetVectorParameterValue(TEXT("Color"),C);
+  const double Lum=FMath::Max3(C.R,C.G,C.B);if(!(Lum>1e-4))continue;
+  const FVector AtUE=B->GetComponentLocation();
+  const double Dist=FVector::Dist(AtUE,EyeUE)/100.;
+  // FX-LIFT-R2: sized on the halo sprite (round 1 used the core's, and the glow's halo and rays hid inside the core)
+  const FGlow G=SkyGlow(FMath::Max(B->Elements[0].BaseSizeX,B->Elements[1].BaseSizeX),Lum,Dist,bLowFx,bCalm);
+  // FX-LIFT-R2: drawn on the same line of sight but no further than 300 m, its size scaled to match (round 2's log: a glow 4 to 10 km out
+  // wanted 110 to 180 m but was drawn at the system's 3.6 m: a speck)
+  // (and near enough that it fits the system's own sprite size, MaxCoreCm: the sprites do not grow with the component's scale)
+  const double Near=FMath::Min3(1.,30000./FMath::Max(1.,FVector::Dist(AtUE,EyeUE)),MaxCoreCm*.95/FMath::Max(1.,G.SizeCm));
+  const FVector GlowAt=EyeUE+(AtUE-EyeUE)*Near;
+  FGlow GNear=G;GNear.SizeCm=FMath::Max(20.,G.SizeCm*Near);
+  Lift->Put(I,GlowAt,FLinearColor(float(C.R/Lum),float(C.G/Lum),float(C.B/Lum),1.f),GNear,I*1.7+(bCalm?0.:FMath::Fmod(Time,3600.)*.35),Dist,NearK(Dist),bLowFx,bCalm);
+  // the sprite: its halo to a third, its streaks gone; each lowered once from what DressLight wrote (not again while it stands)
+  if(!SkyGlowKeepsSprite())for(int32 E=1;E<FS47SkyGlint::Sprites;++E)
+  {
+   auto* D=Cast<UMaterialInstanceDynamic>(B->Elements[E].Material);if(!D)continue;
+   FLinearColor Was=FLinearColor::Black;D->GetVectorParameterValue(TEXT("Color"),Was);
+   FLinearColor& Wrote=LiftWrote[I*(FS47SkyGlint::Sprites-1)+E-1];
+   if(Was.Equals(Wrote,1e-6f))continue;
+   Wrote=E==1?Was*.33f:FLinearColor::Black;Wrote.A=Was.A;
+   D->SetVectorParameterValue(TEXT("Color"),Wrote);
+  }
+  B->MarkRenderStateDirty();
+ }
+ Lift->End();
+}
 void FS47SkyVisitors::HidePoints()
 {
  for (auto& B : Points) if (B.IsValid()) B->SetVisibility(false);
@@ -1365,6 +1418,7 @@ void FS47SkyVisitors::RecordObservation(int32 Visible)
 }
 void FS47SkyVisitors::Step(double Dt)
 {
+ ON_SCOPE_EXIT { LiftSync(); }; // FX-LIFT-SKY-20261125: whichever way this frame drew the points
  if(bFreeform&&M&&M->Freeform&&M->Freeform->Active()){StepFreeform(Dt);return;}
  ControlTest(Dt);
  if (!M || !M->Story || !M->Player || !M->World || M->Mode != US47Main::EMode::Play)

@@ -1,4 +1,5 @@
 #include "S47HighwayUfo.h"
+#include "S47LampLift.h"
 #include "S47EconFollow.h"
 #include "S47CarPaint.h"
 #include "S47Dossier.h"
@@ -174,8 +175,8 @@ struct FS47HighwayUfo::FVisual
     auto* TailMid=UMaterialInstanceDynamic::Create(Base,Web.Get());TailMid->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0xc8170b));TailMid->SetScalarParameterValue(TEXT("EmissivePower"),3);Tail->SetMaterial(0,TailMid);
    }
    auto* B=NewObject<UPointLightComponent>(Web.Get());B->SetupAttachment(CarBody);B->SetMobility(EComponentMobility::Movable);B->SetRelativeLocation(S47Three::ToUE(Lamp));
-   B->SetLightColor(I==0?FLinearColor(1,.025,.01):FLinearColor(.12,.28,1));B->SetAttenuationRadius(1300);B->SetIntensity(0);B->SetCastShadows(false);B->SetVolumetricScatteringIntensity(0);B->RegisterComponent();Components.Add(B);Beacons.Add(B);
-   auto* H=NewObject<USpotLightComponent>(Web.Get());H->SetupAttachment(R);H->SetMobility(EComponentMobility::Movable);H->SetRelativeLocation(S47Three::ToUE(I==0?-.78:.78,.72,-2.15));H->SetRelativeRotation(FVector(0,-1,-.035).Rotation());H->SetLightColor(FLinearColor(1,.8,.52));H->SetInnerConeAngle(12);H->SetOuterConeAngle(28);H->SetAttenuationRadius(7000);H->SetIntensity(0);H->SetCastShadows(false);H->SetVolumetricScatteringIntensity(0);H->RegisterComponent();Components.Add(H);Headlights.Add(H);
+   B->SetLightColor(I==0?FLinearColor(1,.025,.01):FLinearColor(.12,.28,1));B->SetAttenuationRadius(1300);B->SetIntensity(0);B->SetCastShadows(false);B->SetVolumetricScatteringIntensity(0);B->ComponentTags.Add(S47LampLift::BarTag);B->RegisterComponent();Components.Add(B);Beacons.Add(B);
+   auto* H=NewObject<USpotLightComponent>(Web.Get());H->SetupAttachment(R);H->SetMobility(EComponentMobility::Movable);H->SetRelativeLocation(S47Three::ToUE(I==0?-.78:.78,.72,-2.15));H->SetRelativeRotation(FVector(0,-1,-.035).Rotation());H->SetLightColor(FLinearColor(1,.8,.52));H->SetInnerConeAngle(12);H->SetOuterConeAngle(28);H->SetAttenuationRadius(7000);H->SetIntensity(0);H->SetCastShadows(false);H->SetVolumetricScatteringIntensity(0);H->ComponentTags.Add(S47LampLift::HeadTag);H->RegisterComponent();Components.Add(H);Headlights.Add(H); // (LAMP-LIFT: tagged for the lift)
   }
   {
    // SHERIFF-AFTER-20261115: the door-post spotlight on the side towards the shoulder, outside the body so the car does not shade it

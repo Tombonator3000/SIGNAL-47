@@ -1,4 +1,5 @@
 #include "S47FarSigns.h"
+#include "S47AlienAgenda.h"
 #include "S47Arroyo.h"
 #include "S47Cairn.h"
 #include "S47MissionFeed.h"
@@ -27,8 +28,9 @@ bool FS47FarSigns::NightOn(EKind K,int32 Seed,int32 Night)
  switch(K)
  {
   case EKind::Arroyo:return FS47Arroyo::Enabled()&&FS47Arroyo::LowNight(Seed,Night);
-  case EKind::Cairn:return FS47Cairn::Enabled()&&FS47Cairn::HisNight(Seed,Night);
-  case EKind::Tank:return FS47MissionTank::Enabled()&&Night>=FS47MissionTank::OpenNight(Seed)&&Night<=FS47MissionTank::LastNight;
+  // WEEK4-CURVE-20261125 (s47.alien.AgendaFarSigns, S47AlienAgenda.h): the observer's point and the tall shape go on in Retrieve.
+  case EKind::Cairn:return FS47Cairn::Enabled()&&(FS47Cairn::HisNight(Seed,Night)||S47AlienAgenda::FarSignsTonight(Night));
+  case EKind::Tank:return FS47MissionTank::Enabled()&&((Night>=FS47MissionTank::OpenNight(Seed)&&Night<=FS47MissionTank::LastNight)||S47AlienAgenda::FarSignsTonight(Night));
   case EKind::Feed:return FS47MissionFeed::Enabled()&&Night>=FS47MissionFeed::OpenNight(Seed)&&Night<=FS47MissionFeed::LastNight;
   default:return false;
  }
@@ -107,6 +109,10 @@ bool FS47FarSigns::SelfTest(TArray<FString>& Lines)
  const int32 Was=Cv?Cv->GetInt():1;
  if(Cv)Cv->Set(1,ECVF_SetByCode);
  // Only on the scenario's own nights: C on the low one's nights of week two, E on his nights of 8 to 21, F from its open night to 21, G from its open night to 24.
+ // (WEEK4-CURVE-20261125: with s47.alien.AgendaFarSigns 0, as written; its own check follows.)
+ IConsoleVariable* CvRet=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.AgendaFarSigns"));
+ const int32 WasRet=CvRet?CvRet->GetInt():1;
+ if(CvRet)CvRet->Set(0,ECVF_SetByCode);
  {
   bool bC=true,bE=true,bF=true,bG=true;int32 NC=0,NE=0,NF=0,NG=0;
   for(int32 Seed=1;Seed<=120;++Seed)for(int32 N=1;N<=30;++N)
@@ -119,6 +125,27 @@ bool FS47FarSigns::SelfTest(TArray<FString>& Lines)
    NC+=C;NE+=E;NF+=F;NG+=G;
   }
   Check(bC&&bE&&bF&&bG&&NC>0&&NE>0&&NF>0&&NG>0,FString::Printf(TEXT("each sign comes only on its scenario's own nights (arroyo %d, cairn %d, tank %d, feed %d of 3600 seed-nights)"),NC,NE,NF,NG));
+ }
+ // WEEK4-CURVE-20261125: with s47.alien.AgendaFarSigns 1 (and the agenda on) the cairn's and the tank's signs come on every night of
+ // 22 to 29 as well, never on the leaving night (30); nights 1 to 21 and the arroyo's and the feed store's as with it 0.
+ if(CvRet)
+ {
+  bool bSame=true,bFour=true;
+  const S47AlienAgenda::FTestHold H(1,1);
+  TArray<uint8> Before;
+  for(int32 Seed=1;Seed<=120;++Seed)for(int32 N=1;N<=30;++N)for(int32 K=0;K<Count;++K)Before.Add(NightOn(EKind(K),Seed,N)?1:0);
+  {
+   CvRet->Set(1,ECVF_SetByCode);
+   int32 I=0;
+   for(int32 Seed=1;Seed<=120;++Seed)for(int32 N=1;N<=30;++N)for(int32 K=0;K<Count;++K)
+   {
+    const bool bWas=Before[I++]!=0,bNow=NightOn(EKind(K),Seed,N);
+    const bool bExtra=(EKind(K)==EKind::Cairn&&FS47Cairn::Enabled())||(EKind(K)==EKind::Tank&&FS47MissionTank::Enabled());
+    if(N>=22&&N<=29&&bExtra)bFour&=bNow;else bSame&=bNow==bWas;
+   }
+   CvRet->Set(0,ECVF_SetByCode);
+  }
+  Check(bSame&&bFour,TEXT("s47.alien.AgendaFarSigns 1: the cairn's point and the tank's shape every night of 22 to 29 (Retrieve), never on night 30; every other night and kind as with it 0"));
  }
  // Never nights 1 to 4 (the first week has no scenario), and off with the cvar.
  {
@@ -184,5 +211,6 @@ bool FS47FarSigns::SelfTest(TArray<FString>& Lines)
   Check(bLen&&bStart&&R.Active==-1,TEXT("a run lasts as long as its beats and stops clean"));
  }
  if(Cv)Cv->Set(Was,ECVF_SetByCode);
+ if(CvRet)CvRet->Set(WasRet,ECVF_SetByCode);
  return OK;
 }

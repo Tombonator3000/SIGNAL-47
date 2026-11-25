@@ -91,6 +91,9 @@ public:
 	static bool ShutSwing(const FString& PropId);
 	static bool IsSwingOpen(const FString& PropId);
 	/** Retarget the existing deputy car, story swing and beacon to inspected source parts. */
+	/** LAMP-LIFT-20261125 (F10 "Lamps (lift)"): bForce lights every patrol car's bar whatever its story switch (false: as the story has
+	 *  it); returns where the first car with a bar stands (Unreal), false when none is placed. */
+	static bool ForceBeacons(bool bForce, FVector& OutCarUE);
 	static bool RetargetPatrolCar(UStaticMesh* Body,UStaticMesh* Door,const FVector& HingeThree);
 
 	/** The floor a prop lays down there (its "floors": a building one walks into, its steps), NaN
@@ -152,6 +155,10 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Lens[2];
 		TWeakObjectPtr<class UMaterialInstanceDynamic> Mid[2];
 		TWeakObjectPtr<class USpotLightComponent> Light[2];
+		// LAMP-LIFT-20261125 (s47.look.LampLift): a soft halo on each lens and a low wash under each half, made the first time they are wanted
+		TWeakObjectPtr<class UMaterialBillboardComponent> Halo[2];
+		TWeakObjectPtr<class UMaterialInstanceDynamic> HaloMid[2];
+		TWeakObjectPtr<class UPointLightComponent> Wash[2];
 		bool bLit = false;
 		double T = 0;
 	};
@@ -214,6 +221,7 @@ private:
 	void AddSwing(UStaticMeshComponent* C, const TSharedPtr<FJsonObject>& Swing);
 	void AddBeacon(UStaticMeshComponent* Car, const TSharedPtr<FJsonObject>& Beacon);
 	void UpdateBeacon(FBeacon& B, float Dt);
+	void LiftBeacon(FBeacon& B); // LAMP-LIFT-20261125
 	void AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJsonObject>& Lit);
 	void UpdateLit(FLit& L, float Dt);
 	bool Shown(int32 Node) const;

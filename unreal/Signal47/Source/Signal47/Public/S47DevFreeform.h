@@ -143,7 +143,7 @@ private:
  FString ChosenPlace;
  void GoReyes(const FString& Id,const FString& Say);
  void ToLandPlace(const FString& Id,double Off,double From,double To,TFunction<void(double,double)> Then);
- void StartHighway(bool bNorth,bool bFollow);
+ void StartHighway(bool bNorth,bool bFollow,bool bQuiet=false);
  void StartRoomLight();
  void StartDoor(const FString& Place,bool bLight);
  void StartPeek(const FString& Place);
