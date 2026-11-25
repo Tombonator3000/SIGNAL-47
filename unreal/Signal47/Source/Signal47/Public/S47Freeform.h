@@ -74,6 +74,10 @@ public:
   // CASES-WARD-20261124 (s47.ward.OriginalsEarly): an original filed after ROUTING 7's telex of week three: 0 as before (sent up), 1 sent
   // up with the weekly report by choice, 2 kept at the station (not paid; FS47Predecessor counts it as kept). Saved as "routed" when set.
   int32 Routed=0;
+  // AGENDA-W3W4-20261125 (S47AgendaOriginals.cpp; s47.alien.AgendaOriginals, AgendaRetrieve): a kept original (Routed 2) out of its
+  // sleeve since OutNight (0: in it), gone from the station on GoneNight (0: here); each seen by the player (the records room). Saved as
+  // "outNight", "goneNight", "outSeen", "goneSeen" when set (an older save has none: in its sleeve, here).
+  int32 OutNight=0,GoneNight=0;bool bOutSeen=false,bGoneSeen=false;
   // FIELD-SOURCES-20261114 trinn 1: the source the take was odd because of (bTakeOut); saved as "src" (optional).
   FString SourceId;
   // RX-ACQUIRE-SKY-20261113: the source found on the receiver's sky chart (ACQUIRE) for this pointing. Saved while Pointed ("sky");
@@ -918,8 +922,24 @@ public:
  // off-source response explained at the rack) and not a case test. Only such a packet is asked about.
  static bool OriginalKind(const FJob& J);
  static FString OriginalAskText(const FString& Id); // the binder's question (STANDING-20261124: a kept one is never seen by Dr. Ward)
+ // ---- AGENDA-W3W4-20261125 (S47AgendaOriginals.cpp, S47AlienAgenda.h): the originals kept here, sought in weeks three and four ----
+ static bool AgendaKeptKind(const FJob& J); // kept at the station and not gone (in its sleeve or out of it)
+ int32 AgendaKept() const;
+ // A hand at the binder: one kept original in its sleeve out of it (the seed's pick) on Night; its id, empty for none.
+ FString AgendaPullOne(int32 Night);
+ // Every one out of its sleeve that S47AlienAgenda::CollectDue lets go is gone on Night; how many.
+ int32 AgendaCollect(int32 Night,double NightHour,bool bOccasion);
+ // Opening the binder at the binder: every one out of its sleeve back in it; their ids.
+ TArray<FString> AgendaPutBack();
+ // The binder's words after the result: " / OUT OF ITS SLEEVE", " / SLEEVE EMPTY", or empty.
+ static FString AgendaSleeveWords(const FJob& J);
+ void StepAgendaOriginals(double Dt);
+ static bool AgendaOriginalsSelfTest(TArray<FString>& Lines);
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
+ // AGENDA-W3W4-20261125 (not saved: the jobs carry their own state): the visits and sabotages seen (-1 not yet read), the last night
+ // a hand took one out, the cue on entering the station said, the next try, the clock last stepped.
+ int32 AgSeenVisits=-1,AgSeenSabs=-1,AgPullNight=0;bool bAgCue=false;double AgTryT=0,AgLastClock=-1;
  static bool CasesWardSelfTest(TArray<FString>& Lines);
  // Critic round 5: the line has something behind it as Dr. Ward counts it (FS47FreeformCases::Supported, with the traces kept):
  // FS47Predecessor::Count and the case board's warning before a filing go by the same sum.

@@ -10,6 +10,10 @@ namespace S47AlienAgendaLocal
 {
  TAutoConsoleVariable<int32> CvAgenda(TEXT("s47.alien.Agenda"),1,TEXT("ALIEN-AGENDA-20261124 (Tom 24 Nov, ALIEN_AGENDA.md): 1 the crew's hidden agenda steers what already exists, one phase a night (Survey 1-7, Sample 8-14, Listener 15-21, Retrieve 22-30, Gone after 30): a table of weights on the rhythm's per-night chances (S47AlienAgenda.h), the Pale One finds again first in Sample and Retrieve, the Tall One holds in Listener, the sabotage takes the dish mended last, the far observer nearer each night in Retrieve, a light that answers after a big take or a taking, the lights leaving on night 30, the land's traces drawn toward one place of the save. Never a gate opened: every taking through FS47Taken::Gate, the danger caps as they are. Nothing is said. 0 exactly as before. Read each time."));
  TAutoConsoleVariable<int32> CvAfter(TEXT("s47.alien.AfterThirty"),1,TEXT("ALIEN-AGENDA-20261124: after Continue past night 30: 1 nights 31-35 the cryptids only, and more of them, from night 36 the crew's four phases again a week each (their lights come in that night as on night 1), every 28-night cycle a step harder (S47AlienAgenda::HarderPerStep, at most MaxStep); 0 the crew does not come back after night 30. Only with s47.alien.Agenda 1."));
+ // AGENDA-W3W4-20261125 (S47AlienAgenda.h, S47AgendaOriginals.cpp)
+ TAutoConsoleVariable<int32> CvOriginals(TEXT("s47.alien.AgendaOriginals"),1,TEXT("AGENDA-W3W4-20261125 (ALIEN_AGENDA.md rule 4): 1 in weeks 3 and 4 the originals kept at the station draw a little of their attention each night hour (at most three counted), and a sabotage at SARO or a visit at SARO not held off with the lights leaves one original out of its sleeve (one a night): a cue on entering the station, the id in the records room with a creak, the soft hit and a notebook line; opening the binder puts it back. 0 as before. Only with s47.alien.Agenda 1."));
+ TAutoConsoleVariable<int32> CvRetrieve(TEXT("s47.alien.AgendaRetrieve"),1,TEXT("AGENDA-W3W4-20261125: 1 in week 4 (Retrieve) an original left out of its sleeve since an earlier night is gone from the station at the next sabotage or visit at SARO, or at 05:00 of the night after (night 30: its own dawn), never by day, never with the player in the records room; an empty sleeve in the binder, a notebook line, no longer counted as kept; and the visits at SARO weigh a little more while originals are kept there. 0 as before. Only with s47.alien.Agenda 1."));
+ int32 ForceOriginals=-1,ForceRetrieve=-1,KeptNow=0;
  int32 ForceOn=-1,ForceAfter=-1;
  int32 NightNow=0;
  double AnswerFrom=-1;bool bAnswered=true;
@@ -105,7 +109,15 @@ float S47AlienAgenda::EventWeightWith(bool bOn,bool bAfterThirty,FName EventId,i
  if(!bOn||Night<=0||!PullOf(EventId,P))return 1.f;
  return PullWith(P,Night,bAfterThirty);
 }
-float S47AlienAgenda::EventWeight(FName EventId,int32 Night){return On()?EventWeightWith(true,AfterThirty(),EventId,Night):1.f;}
+float S47AlienAgenda::EventWeight(FName EventId,int32 Night)
+{
+ if(!On())return 1.f;
+ float W=EventWeightWith(true,AfterThirty(),EventId,Night);
+ // AGENDA-W3W4-20261125 (s47.alien.AgendaRetrieve): in Retrieve the visits at SARO weigh more while originals are kept there
+ ES47AgendaPull P;
+ if(Night>0&&RetrieveOn()&&Phase(Night)==ES47AgendaPhase::Retrieve&&PullOf(EventId,P)&&P==ES47AgendaPull::AtSaro)W*=KeptAtSaroK(KeptHere());
+ return W;
+}
 
 bool S47AlienAgenda::CrewAway(int32 Night){return On()&&Night>0&&Phase(Night)==ES47AgendaPhase::Gone;}
 bool S47AlienAgenda::IsCryptid(ES47Taker Who){return Who==ES47Taker::Shade||Who==ES47Taker::Grade||Who==ES47Taker::Ridge;}
@@ -253,6 +265,65 @@ bool S47AlienAgenda::LeavingNight(int32 Night)
  // a later cycle's last Retrieve night (the seventh of its week)
  return Night>LastNight&&Phase(Night)==ES47AgendaPhase::Retrieve&&NightInPhase(Night,AfterThirty())==WeekNights;
 }
+
+// ---------------------------------------------------------------- AGENDA-W3W4-20261125: the originals kept at the station
+namespace S47AlienAgendaLocal
+{
+ // The leaving night by the switch given (LeavingNight reads the switch itself).
+ bool LeavingWith(int32 Night,bool bAfterThirty)
+ {
+  using namespace S47AlienAgenda;
+  if(Night==LastNight)return true;
+  return Night>LastNight&&PhaseWith(Night,bAfterThirty)==ES47AgendaPhase::Retrieve&&NightInPhase(Night,bAfterThirty)==WeekNights;
+ }
+}
+bool S47AlienAgenda::OriginalsOn()
+{
+ using namespace S47AlienAgendaLocal;
+ return On()&&(ForceOriginals>=0?ForceOriginals!=0:CvOriginals.GetValueOnGameThread()!=0);
+}
+bool S47AlienAgenda::RetrieveOn()
+{
+ using namespace S47AlienAgendaLocal;
+ return On()&&(ForceRetrieve>=0?ForceRetrieve!=0:CvRetrieve.GetValueOnGameThread()!=0);
+}
+S47AlienAgenda::FOriginalsHold::FOriginalsHold(int32 bOriginals,int32 bRetrieve)
+{
+ WasOriginals=S47AlienAgendaLocal::ForceOriginals;WasRetrieve=S47AlienAgendaLocal::ForceRetrieve;
+ S47AlienAgendaLocal::ForceOriginals=bOriginals;S47AlienAgendaLocal::ForceRetrieve=bRetrieve;
+}
+S47AlienAgenda::FOriginalsHold::~FOriginalsHold(){S47AlienAgendaLocal::ForceOriginals=WasOriginals;S47AlienAgendaLocal::ForceRetrieve=WasRetrieve;}
+bool S47AlienAgenda::OriginalsSoughtWith(bool bOn,bool bAfterThirty,int32 Night)
+{
+ if(!bOn||Night<=0)return false;
+ const ES47AgendaPhase P=PhaseWith(Night,bAfterThirty);
+ return P==ES47AgendaPhase::Listener||P==ES47AgendaPhase::Retrieve;
+}
+bool S47AlienAgenda::OriginalsSought(int32 Night){return OriginalsSoughtWith(OriginalsOn(),AfterThirty(),Night);}
+double S47AlienAgenda::KeptDrawWith(bool bOn,bool bAfterThirty,int32 Night,double NightHour,int32 Kept)
+{
+ if(Kept<=0||!FMath::IsFinite(NightHour)||NightHour<DrawFromH||NightHour>=DrawToH||!OriginalsSoughtWith(bOn,bAfterThirty,Night))return 0.;
+ return KeptDrawPerHour*double(FMath::Min(Kept,KeptDrawMax));
+}
+double S47AlienAgenda::KeptDraw(int32 Night,double NightHour,int32 Kept){return KeptDrawWith(OriginalsOn(),AfterThirty(),Night,NightHour,Kept);}
+bool S47AlienAgenda::CollectDueWith(bool bRetrieve,bool bAfterThirty,int32 OutNight,int32 Night,double NightHour,bool bOccasion)
+{
+ if(!bRetrieve||OutNight<=0||Night<OutNight||!FMath::IsFinite(NightHour)||PhaseWith(Night,bAfterThirty)!=ES47AgendaPhase::Retrieve)return false;
+ if(NightHour<CollectFromH||NightHour>=CollectToH)return false; // the dark hours only: never by day, never in the evening
+ if(Night>OutNight+1)return true;   // out a whole day and night and more
+ if(Night>OutNight)return bOccasion||NightHour>=CollectDawnH; // the next hand at SARO, or the dawn after the day it lay out
+ return S47AlienAgendaLocal::LeavingWith(Night,bAfterThirty)&&NightHour>=CollectDawnH; // the leaving night: with them, at its dawn
+}
+bool S47AlienAgenda::CollectDue(int32 OutNight,int32 Night,double NightHour,bool bOccasion){return CollectDueWith(RetrieveOn(),AfterThirty(),OutNight,Night,NightHour,bOccasion);}
+int32 S47AlienAgenda::PickOriginal(int32 Seed,int32 Night,int32 Count)
+{
+ if(Count<=1)return 0;
+ const uint32 H=HashCombine(GetTypeHash(Seed),GetTypeHash(Night*7919+433));
+ return int32(H%uint32(Count));
+}
+float S47AlienAgenda::KeptAtSaroK(int32 Kept){return 1.f+KeptAtSaroStep*float(FMath::Clamp(Kept,0,KeptDrawMax));}
+void S47AlienAgenda::SetKeptHere(int32 Kept){S47AlienAgendaLocal::KeptNow=FMath::Max(0,Kept);}
+int32 S47AlienAgenda::KeptHere(){return S47AlienAgendaLocal::KeptNow;}
 
 bool S47AlienAgenda::ReturningNight(int32 Night)
 {

@@ -167,6 +167,8 @@ public:
  int32 Warnings() const{return WarnCount;}
  int32 Sabotages() const{return SabCount;}
  int32 Visits() const{return VisitCount;}
+ // AGENDA-W3W4-20261125: how the last visit at SARO ended (not saved: Gone before any this session)
+ EOutcome LastVisitOutcome() const{return LastOutcome;}
  FString Status() const;
  // Points to the one number, and to Kind's (Num: none known).
  void Add(double Points,const TCHAR* Why,EKind Kind=EKind::Num);
@@ -188,6 +190,7 @@ private:
  double HoldUntil=-1,HoldFloor=0;EKind HoldKind=EKind::Num; // SCEN-CE5-20261121
  void ApplyHold();
  int32 WarnNight=0,WarnCount=0,SabNight=0,SabCount=0,VisitNight=0,VisitCount=0,TakenBefore=0;
+ EOutcome LastOutcome=EOutcome::Gone; // AGENDA-W3W4-20261125
  ESab Sab=ESab::None,LastSab=ESab::None; // LastSab: the kind before, so it is not drawn twice in a row (saved as lastSab, optional)
  bool bSabB=false;
  bool bBaseline=false,bDev=false,bTruckArmed=false,bLinesAdded=false;

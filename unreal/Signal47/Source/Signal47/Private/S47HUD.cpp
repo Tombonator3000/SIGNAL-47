@@ -431,6 +431,8 @@ void AS47HUD::Start()
 		bool bOk = S47Docs::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47AlienAgenda::SelfTest"));
 		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
+		S47SelfTestStep(TEXT("FS47FreeformSession::AgendaOriginalsSelfTest"));
+		bOk &= FS47FreeformSession::AgendaOriginalsSelfTest(Lines); // AGENDA-W3W4-20261125: the originals kept here in weeks three and four (bounded)
 		S47SelfTestStep(TEXT("FS47OpsTerminal::SelfTest"));
 		bOk &= FS47OpsTerminal::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47RxSelfTest(Lines);"));
