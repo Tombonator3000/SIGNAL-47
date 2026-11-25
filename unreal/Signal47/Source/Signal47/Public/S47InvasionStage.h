@@ -39,6 +39,10 @@ public:
  const S47RainCover::FState& RainCoverNow() const { return RainCover; }
  // D209-TESTFIX: whether NS_S47_Rain loaded (false: the cover is measured, nothing drawn; the shots show no streaks)
  bool RainFxOn() const { return RainFx.IsValid(); }
+ // RAIN-STORM-SHOTS-20261125: the rain component is running now (the streaks are being drawn); false when not loaded
+ bool RainFxActive() const;
+ // RAIN-STORM-SHOTS-20261125: test only (-S47RainShots): a floor for the light the rain catches, so the streaks show at night (0 = as the game)
+ void SetTestRainLit(double K) { TestRainLit = FMath::Clamp(K, 0., 1.); }
 
  // ---- the pure rules (tested) ----
  // Which weather the live system shows for a wave's weather.
@@ -60,7 +64,7 @@ private:
  int32 WaveNow = 0;
  FString CueNow;
  bool bBegun = false, bOwned = false;
- double Age = 0, NextBolt = 4, CraftK = 0, Spin = 0, Flash = 0;
+ double Age = 0, NextBolt = 4, CraftK = 0, Spin = 0, Flash = 0, TestRainLit = 0;
  S47DevWaves::EWeather WeatherNow = S47DevWaves::EWeather::Num;
  TArray<TWeakObjectPtr<USceneComponent>> Parts;
  TWeakObjectPtr<UStaticMeshComponent> Hull;

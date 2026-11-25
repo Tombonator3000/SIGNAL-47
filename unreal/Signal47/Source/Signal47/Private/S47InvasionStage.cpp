@@ -269,6 +269,12 @@ void FS47InvasionStage::Bolt(const FVector& FeetThree)
  }
 }
 
+bool FS47InvasionStage::RainFxActive() const
+{
+ const UNiagaraComponent* C = RainFx.Get();
+ return C && C->IsActive();
+}
+
 void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
 {
  using namespace S47InvasionLocal;
@@ -283,7 +289,7 @@ void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
   {
    // RAIN-INDOOR-20261124: in the sky-open columns round the player only, faded out in SARO's rooms (S47RainCover)
    const S47Weather::FLive& L = S47Weather::Live();
-   S47RainCover::Drive(RainCover, M, C, FeetThree, Dt, R.Cpu, R.Gpu, R.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(Flash, .1));
+   S47RainCover::Drive(RainCover, M, C, FeetThree, Dt, R.Cpu, R.Gpu, R.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(FMath::Max(Flash, .1), TestRainLit));
    if (!bStorm && R.Cpu == 0 && R.Gpu == 0) C->DeactivateImmediate();
   }
  }
