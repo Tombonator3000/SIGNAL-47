@@ -309,7 +309,8 @@ bool FS47FreeformSession::AgendaOriginalsSelfTest(TArray<FString>& Lines)
   {FJob J;J.Id=TEXT("D20-1");J.Day=20;J.Stage=EJobStage::Filed;J.bPrinted=true;J.bPaid=true;J.Routed=2;Old.Work.Add(J);}
   const S47J::FObj Saved=Old.Save();
   FS47FreeformSession OldBack(nullptr);OldBack.Begin(S47J::Read(S47J::Write(Saved)));
-  B&=OldBack.Work.Num()==1&&OldBack.Work[0].OutNight==0&&OldBack.Work[0].GoneNight==0&&OldBack.AgendaKept()==1&&AgendaSleeveWords(OldBack.Work[0]).IsEmpty();
+  const FJob* OB=OldBack.Work.FindByPredicate([](const FJob& J){return J.Id==TEXT("D20-1");}); // (a load may also issue the day's own cards)
+  B&=OB&&OB->OutNight==0&&OB->GoneNight==0&&OldBack.AgendaKept()==1&&AgendaSleeveWords(*OB).IsEmpty();
  if(!B&&!bStepSaid){bStepSaid=true;Lines.Add(TEXT("FAIL agenda originals: first false at line 301"));}
  if(!B)Lines.Add(FString::Printf(TEXT("FAIL agenda originals: an older save back: %d jobs (ids %s), out %d, gone %d, kept %d, routed %d, stage %d, words '%s'"),OldBack.Work.Num(),*FString::JoinBy(OldBack.Work,TEXT(","),[](const FJob& J){return J.Id;}),OldBack.Work.Num()?OldBack.Work[0].OutNight:-1,OldBack.Work.Num()?OldBack.Work[0].GoneNight:-1,OldBack.AgendaKept(),OldBack.Work.Num()?OldBack.Work[0].Routed:-1,OldBack.Work.Num()?(int32)OldBack.Work[0].Stage:-1,OldBack.Work.Num()?*AgendaSleeveWords(OldBack.Work[0]):TEXT("")));
   // the words the player reads: short, plain, never the forbidden one

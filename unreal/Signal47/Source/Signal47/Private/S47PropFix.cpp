@@ -86,7 +86,8 @@ namespace S47PropFixLocal
  constexpr int32 PosterNode = 163, PosterGeo = 65, CartonNode = 373, CartonGeo = 229, LidNode = 374, LidGeo = 230, LabelNode = 365, LabelGeo = 222, ClutterGeo = 219;
  constexpr double PosterShift = .65, CartonShift = .275, SheetShift = .016, CabinetTop = 1.32, PailBottom = 1.40;
  const FVector CartonAt(-5.70, 1.32, -.62), PailMiddle(-5.68, 0, -.72);
- const FBox PailBox(FVector(-5.78, 1.395, -.87), FVector(-5.58, 1.67, -.57));   // PAIL-FIX2: the whole pail (body +-.09 x .28, lid, handle to 1.656) + 1 cm; the cabinet top is at 1.32
+ const FBox PailBox(FVector(-5.775, 1.40, -.865), FVector(-5.585, 1.65, -.575));   // the pail as the prop walk measures it (0.9.203)
+ const FBox PailCutBox(FVector(-5.78, 1.395, -.87), FVector(-5.58, 1.67, -.57));   // PAIL-FIX2 (cut only): the whole pail (body +-.09 x .28, lid, handle to 1.656) + 1 cm; the cabinet top is at 1.32
  const FBox CabinetsBox(FVector(-5.975, 0, -1.48), FVector(-5.425, 1.32, .28)), ConsoleBox(FVector(-3.45, .73, -4.35), FVector(3.45, .78, -3.45));
  const FBox TapeShelfBox(FVector(-5.975, 0, -2.40), FVector(-5.50, 1.92, -1.56));
  // the folder and the sheet on the carton's lid, and the printout's hanging half (export g219)
@@ -545,7 +546,7 @@ namespace S47PropFixLocal
   if (C->GetStaticMesh()->IsCompiling()) { S.Why = TEXT("the lived-in dressing mesh is compiling"); return false; }
   UStaticMesh* Was = C->GetStaticMesh(); TArray<TObjectPtr<UMaterialInterface>> Mats; for (UMaterialInterface* M : C->GetMaterials()) Mats.Add(M);
   S47SaroLegacyCleanup::FEdit E;
-  E.Id = FString::Printf(TEXT("propfix-pail-%d"), S.Seq); E.ThreeBounds = PailBox; E.bRemove = true; E.MinTriangles = 4; E.MaxTriangles = 4000;
+  E.Id = FString::Printf(TEXT("propfix-pail-%d"), S.Seq); E.ThreeBounds = PailCutBox; E.bRemove = true; E.MinTriangles = 4; E.MaxTriangles = 4000;
   for (const FStaticMaterial& SM : Was->GetStaticMaterials()) E.MaterialSlotNames.AddUnique(SM.MaterialSlotName);   // PAIL-FIX2: every slot, all triangles inside the pail's box
   FString Why;
   if (!S47SaroLegacyCleanup::ApplyToComponent(W, C, { E }, &Why))
