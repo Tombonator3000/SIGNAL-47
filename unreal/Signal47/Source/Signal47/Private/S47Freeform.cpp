@@ -2513,10 +2513,12 @@ bool FS47FreeformSession::RegisterComparison(const FString& Conclusion)
    const bool bSlip=LastPay>0&&OpenSlip();
    if(bSlip)
    {
-    const int32 Cut=J->bDocked?0:DayShareCut(*J); // DAY-WORK-MORE-20261125: the day's rate split over its cards
-    SlipNote(J->bDocked?FString::Printf(TEXT("$%d half the card's pay, docked"),LastPay):TrainingCard(*J)?FString::Printf(TEXT("$%d the first shift's card"),LastPay):FString::Printf(TEXT("$%d the card's rate"),LastPay-Bonus+Cut));
-    if(!J->bDocked)for(const FString& P:Parts)SlipNote(P);
-    if(Cut>0)SlipNote(FString::Printf(TEXT("-$%d the day's rate is split over its %d cards"),Cut,J->DayCards));
+    if(DaySurveyCard(*J))SlipNote(FString::Printf(TEXT("DAY SURVEY $%d"),LastPay)); // DAY-PAY-20261125: flat, no split, no bonus
+    else
+    {
+     SlipNote(J->bDocked?FString::Printf(TEXT("$%d half the card's pay, docked"),LastPay):TrainingCard(*J)?FString::Printf(TEXT("$%d the first shift's card"),LastPay):FString::Printf(TEXT("$%d the card's rate"),LastPay-Bonus));
+     if(!J->bDocked)for(const FString& P:Parts)SlipNote(P);
+    }
    }
    Earn(LastPay);DeskWork(*J);
    if(bSlip)RoutineSlip=CloseSlip(TEXT("ROUTINE RESULT ")+J->Id,FString(),false);
@@ -3122,8 +3124,8 @@ void FS47FreeformSession::OpenOperations()
    D.Add(T::Value(TEXT("FREQUENCY"),FString::Printf(TEXT("%.3f MHz"),P.F)));D.Add(T::Value(TEXT("INTEGRATION"),FString::Printf(TEXT("%.0f s"),SourceSeconds())));
    // LOOP-CASH-20261123 review: an unpaid case test (s47.econ.CaseTestsUnpaid) says it is for the case, with no bonus or assist words
    if(!J->bPaid&&J->CaseTest>=0&&JobPay(*J)==0)D.Add(T::Value(TEXT("PAYS NOW"),FString(TEXT("FOR THE CASE (NO CARD PAY)"))));
-   else if(!J->bPaid)D.Add(T::Value(TEXT("PAYS NOW"),FString::Printf(TEXT("$%d%s%s%s"),JobPay(*J),J->bDocked?TEXT(" / HALF RATE"):DayNumber-J->Day>1?TEXT(" / LATE"):TEXT(""),
-    J->DayCards>FS47FreeformJobs::DailyCount&&J->CaseTest<0?*FString::Printf(TEXT(" / ONE OF %d CARDS TODAY"),J->DayCards):TEXT(""),
+   else if(!J->bPaid&&DaySurveyCard(*J))D.Add(T::Value(TEXT("PAYS NOW"),FString::Printf(TEXT("DAY SURVEY $%d%s"),JobPay(*J),JobPay(*J)>0?TEXT(""):DayNumber-J->Day>1?TEXT(" / LAPSED"):TEXT(" / THE WEEK'S SURVEY PAY IS SPENT")))); // DAY-PAY-20261125
+   else if(!J->bPaid)D.Add(T::Value(TEXT("PAYS NOW"),FString::Printf(TEXT("$%d%s%s"),JobPay(*J),J->bDocked?TEXT(" / HALF RATE"):DayNumber-J->Day>1?TEXT(" / LATE"):TEXT(""),
     RulesLive()&&!TrainingCard(*J)&&!CleanBonusFor(*J)?TEXT(" / FIX BY ASSIST / NO CLEAN BONUS"):RulesLive()&&!TrainingCard(*J)&&J->Stage<EJobStage::Recorded?*FString::Printf(TEXT(" / +$%d IF THE RECORDING READS"),CleanBonus):TEXT("")))); // LOOP-CAREFUL-PAYS-20261113
    // M7: what the evening's cards have taken (time is the second currency)
    if(RulesLive())D.Add(T::Value(TEXT("TONIGHT"),FString::Printf(TEXT("%d CARDS FILED / FIELD ALLOWANCE LEFT THIS WEEK $%d OF $%d (PHOTOS, RECORDS AND TIPS PAY FROM IT)"),CardsTonight(),SideLeftThisWeek(),SideCapNow())));
@@ -5177,28 +5179,34 @@ int32 FS47FreeformSession::JobPay(const FJob& J)const
 {
  if(!RulesLive()||TrainingCard(J))return 20;
  if(J.CaseTest>=0&&CaseTestsUnpaid())return 0; // LOOP-CASH-20261123
- const int32 Pay=DayShare(J,PayAfterDays(FMath::Max(0,DayNumber-J.Day))+JobBonus(J)); // DAY-WORK-MORE-20261125: its share of the day's
+ if(DaySurveyCard(J))return SurveyPayFor(J); // DAY-PAY-20261125: a day survey's flat pay; the three cards are paid as ever
+ const int32 Pay=PayAfterDays(FMath::Max(0,DayNumber-J.Day))+JobBonus(J);
  // docked (the night the player was taken): half of it, never under the latest card's base
- // REVIEW5-20261125: a docked card never pays more than the same card clean (a split share can be under the latest base), nor under
- // $1 when it pays
- return J.bDocked?(Pay>0?FMath::Clamp(FMath::Max(PayAfterDays(4),Pay/2),1,Pay):Pay):Pay;
+ return J.bDocked?FMath::Max(PayAfterDays(4),Pay/2):Pay;
 }
-int32 FS47FreeformSession::DayShare(const FJob& J,int32 Pay)const
+bool FS47FreeformSession::DaySurveyCard(const FJob& J)
 {
- if(!J.bGenerated||J.CaseTest>=0||TrainingCard(J)||J.DayCards<=FS47FreeformJobs::DailyCount)return Pay;
- const int32 Virgo=FMath::Clamp(S47LoopLedger::VirgoPayFor(J.Slot,J.Source,J.CaseTest),0,FMath::Max(0,Pay));
- return FS47FreeformJobs::SharePay(Pay-Virgo,J.Slot,J.DayCards)+Virgo;
+ return J.bGenerated&&J.CaseTest<0&&FS47FreeformJobs::DaySurveySlot(J.Slot);
 }
-int32 FS47FreeformSession::DayShareCut(const FJob& J)const
+int32 FS47FreeformSession::SurveyPaidInWeek(int32 Week,const FString& Except)const
 {
- if(!RulesLive()||TrainingCard(J)||(J.CaseTest>=0&&CaseTestsUnpaid()))return 0;
- const int32 Whole=PayAfterDays(FMath::Max(0,DayNumber-J.Day))+JobBonus(J);
- return FMath::Max(0,Whole-DayShare(J,Whole));
+ int32 Paid=0;
+ for(const FJob& X:Work)if(X.bPaid&&X.Id!=Except&&DaySurveyCard(X)&&(FMath::Max(1,X.Day)-1)/7==Week)Paid+=FMath::Max(0,X.PaidAmount);
+ return Paid;
+}
+int32 FS47FreeformSession::SurveyPayFor(const FJob& J)const
+{
+ // DAY-PAY-20261125 (Tom 25 Nov: «Full pay, small extras»): $1 while the card is in its two days (as the cards' full pay), $0 once it has
+ // lapsed, never more (a docked one too); at most SurveyWeekCap a week from the day surveys (week one stays inside $0 to $150)
+ if(J.bPaid)return FMath::Clamp(J.PaidAmount,0,FS47FreeformJobs::SurveyPay);
+ if(DayNumber-J.Day>1)return 0;
+ const int32 Left=FS47FreeformJobs::SurveyWeekCap-SurveyPaidInWeek((FMath::Max(1,J.Day)-1)/7,J.Id);
+ return FMath::Clamp(Left,0,FS47FreeformJobs::SurveyPay);
 }
 int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why,TArray<FString>* Parts)const
 {
  if(Parts)Parts->Reset();
- if(!RulesLive()||TrainingCard(J)){if(Why)Why->Empty();return 0;}
+ if(!RulesLive()||TrainingCard(J)||DaySurveyCard(J)){if(Why)Why->Empty();return 0;} // DAY-PAY-20261125: a day survey's $1 is flat
  TArray<FString> For;int32 B=0;
  const auto Part=[Parts](int32 Amount,const TCHAR* What){if(Parts)Parts->Add(FString::Printf(TEXT("+$%d %s"),Amount,What));};
  if(DayNumber-J.Day<=1){B+=OnTimeBonus;For.Add(TEXT("being on time"));Part(OnTimeBonus,TEXT("on time"));}
@@ -8709,6 +8717,10 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     bLcWeeks&=LcNow[LcW]>0&&LcNow[LcW]<=150;
    }
    Check(bLcWeeks&&LcWas[0]>150&&LcNow[0]>=90&&LcNow[0]<=130&&LcNow[0]>LcNow[1]&&LcWas[1]==90&&LcWas[3]==52,*FString::Printf(TEXT("LOOP-CASH: the proof's weeks after their sheets: $%d, $%d, $%d, $%d (before $%d, $%d, $%d, $%d)"),LcNow[0],LcNow[1],LcNow[2],LcNow[3],LcWas[0],LcWas[1],LcWas[2],LcWas[3]));
+   // DAY-PAY-20261125: every day survey of week one done on time adds at most SurveyWeekCap ($10; 24 survey cards at most, $1 each,
+   // uncapped $24): the proof's week one stays inside $150, and so does the band's top ($130)
+   Check(LcNow[0]+FS47FreeformJobs::SurveyWeekCap<=150&&130+FS47FreeformJobs::SurveyWeekCap<=150,
+    *FString::Printf(TEXT("DAY-PAY: week one with every day survey done: $%d at most ($%d + the surveys' cap $%d; uncapped it could be $%d)"),LcNow[0]+FS47FreeformJobs::SurveyWeekCap,LcNow[0],FS47FreeformJobs::SurveyWeekCap,LcNow[0]+6*(FS47FreeformJobs::MaxDaily-FS47FreeformJobs::DailyCount)*FS47FreeformJobs::SurveyPay));
   }
   Check(StandbyFor(0)==0&&StandbyFor(3600)==1&&StandbyFor(9*3600.)==3&&StandbyFor(11*3600.)==4&&StandbyFor(40*3600.)==4,TEXT("Time: waiting costs a dollar per three hours, at most four"));
   FS47FreeformSession Econ(nullptr);Econ.Begin(nullptr);
@@ -8719,7 +8731,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   { // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): a real day 2 issues its day surveys after the three cards (5 to 7 in all), each
    // knowing the day's count; at 08:15 a day survey is up and the evening's cards are not; the day's cards all done well on the day pay
    // three cards' worth, the slip saying the split; the count survives a Continue; with the switch at 0 three cards and the old pay.
-   bool DwmbIssued=false,DwmbUp=false,DwmbWorth=false,DwmbCut=false,DwmbSaved=false,DwmbOff=false;int32 DwmN=0,DwmSum=-1,DwmThree=-1;
+   bool DwmbIssued=false,DwmbUp=false,DwmbWorth=false,DwmbCut=false,DwmbSaved=false,DwmbOff=false;int32 DwmN=0,DwmSum=-1,DwmThree=-1,DwmOffThree=-2;
    const auto DwmGood=[](FJob& DwmX){DwmX.Stage=EJobStage::Recorded;DwmX.RecordingSoundVersion=2;DwmX.RecordingQuality=.8;DwmX.SkyBy=1;};
    {
     FSwitchScope DwmOn(TEXT("s47.loop.DayWorkMore"),1);
@@ -8735,27 +8747,39 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     FS47FreeformSession DwmB(nullptr);DwmB.Begin(DwmSaved);
     DwmbSaved=true;for(int32 DwmI:DwmDay){const FString DwmId=DwmD.Work[DwmI].Id;const FJob* DwmBack=DwmB.Work.FindByPredicate([&DwmId](const FJob& DwmX){return DwmX.Id==DwmId;});DwmbSaved&=DwmBack&&DwmBack->DayCards==DwmN&&DwmBack->Slot==DwmD.Work[DwmI].Slot&&FS47FreeformJobs::Valid(DwmBack->Card);}
     DwmB.Stop();
-    DwmSum=0;DwmThree=0;int32 DwmCuts=0;
-    // REVIEW5-20261125: every split card that pays pays $1 at least, at any age, and docked never more than clean
-    bool DwmbFloor=true;
+    // DAY-PAY-20261125 (Tom: «Full pay, small extras»): the three cards pay as with s47.loop.DayWorkMore 0 (DwmOffThree, below), on time,
+    // docked and late; each day survey $1 on time and docked, $0 once lapsed, no bonus; the week's surveys at most SurveyWeekCap
+    DwmSum=0;DwmThree=0;
+    bool DwmbSurvey=true;int32 DwmSurveys=0;
     {const int32 DwmDayWas=DwmD.DayNumber;
-     for(int32 DwmAge=0;DwmAge<=6;++DwmAge){DwmD.DayNumber=DwmDayWas+DwmAge;for(int32 DwmI:DwmDay){FJob DwmY=DwmD.Work[DwmI];DwmGood(DwmY);const int32 DwmClean=DwmD.JobPay(DwmY);DwmY.bDocked=true;const int32 DwmDock=DwmD.JobPay(DwmY);DwmbFloor&=DwmClean>=1&&DwmDock>=1&&DwmDock<=DwmClean;}}
+     for(int32 DwmAge=0;DwmAge<=6;++DwmAge){DwmD.DayNumber=DwmDayWas+DwmAge;for(int32 DwmI:DwmDay){FJob DwmY=DwmD.Work[DwmI];DwmGood(DwmY);
+      const int32 DwmClean=DwmD.JobPay(DwmY);DwmY.bDocked=true;const int32 DwmDock=DwmD.JobPay(DwmY);
+      if(DaySurveyCard(DwmY))DwmbSurvey&=DwmClean==(DwmAge<=1?FS47FreeformJobs::SurveyPay:0)&&DwmDock==DwmClean&&DwmD.JobBonus(DwmY)==0;
+      else{const int32 DwmWhole=PayAfterDays(DwmAge)+DwmD.JobBonus(DwmY);DwmbSurvey&=DwmClean==DwmWhole&&DwmDock==FMath::Max(PayAfterDays(4),DwmWhole/2);}}}
      DwmD.DayNumber=DwmDayWas;}
-    for(int32 DwmI:DwmDay){FJob& DwmX=DwmD.Work[DwmI];DwmGood(DwmX);DwmSum+=DwmD.JobPay(DwmX);DwmCuts+=DwmD.DayShareCut(DwmX);if(DwmX.Slot<FS47FreeformJobs::DailyCount){FJob DwmWhole=DwmX;DwmWhole.DayCards=FS47FreeformJobs::DailyCount;DwmThree+=DwmD.JobPay(DwmWhole);}}
-    DwmbWorth=DwmThree>0&&DwmSum==DwmThree;
-    DwmbCut=DwmbFloor&&DwmCuts>0&&DwmD.DayShareCut(DwmD.Work[DwmDay[0]])+DwmD.JobPay(DwmD.Work[DwmDay[0]])==PayAfterDays(0)+DwmD.JobBonus(DwmD.Work[DwmDay[0]]);
+    for(int32 DwmI:DwmDay){FJob& DwmX=DwmD.Work[DwmI];DwmGood(DwmX);DwmSum+=DwmD.JobPay(DwmX);if(DwmX.Slot<FS47FreeformJobs::DailyCount)DwmThree+=DwmD.JobPay(DwmX);else ++DwmSurveys;}
+    {
+     FJob DwmS=DwmD.Work[DwmDay.Last()];DwmGood(DwmS);
+     const int32 DwmWas=DwmD.Work.Num();
+     for(int32 DwmK=0;DwmK<FS47FreeformJobs::SurveyWeekCap;++DwmK){FJob DwmP=DwmS;DwmP.Id+=FString::Printf(TEXT("-cap%d"),DwmK);DwmP.bPaid=true;DwmP.PaidAmount=FS47FreeformJobs::SurveyPay;DwmD.Work.Add(DwmP);}
+     DwmbCut=DaySurveyCard(DwmS)&&DwmD.JobPay(DwmS)==0;
+     DwmD.Work.SetNum(DwmWas);
+     DwmbCut&=DwmD.JobPay(DwmS)==FS47FreeformJobs::SurveyPay;
+    }
+    DwmbCut&=DwmbSurvey&&DwmSurveys==DwmN-FS47FreeformJobs::DailyCount&&DwmSum==DwmThree+DwmSurveys*FS47FreeformJobs::SurveyPay;
     DwmD.Stop();
    }
    {
     FSwitchScope DwmOff(TEXT("s47.loop.DayWorkMore"),0);
     FS47FreeformSession DwmD(nullptr);DwmD.Begin(nullptr);DwmD.Tutorial=0;DwmD.TestLiveRules();DwmD.TestDayMore();DwmD.AddDay(2);DwmD.DayNumber=2;
-    int32 DwmCards=0;DwmbOff=true;
-    for(FJob& DwmX:DwmD.Work)if(DwmX.Day==2&&DwmX.bGenerated&&DwmX.CaseTest<0){++DwmCards;DwmGood(DwmX);DwmbOff&=DwmX.DayCards==FS47FreeformJobs::DailyCount&&DwmD.DayShareCut(DwmX)==0&&DwmD.JobPay(DwmX)==PayAfterDays(0)+DwmD.JobBonus(DwmX);}
+    int32 DwmCards=0;DwmbOff=true;DwmOffThree=0;
+    for(FJob& DwmX:DwmD.Work)if(DwmX.Day==2&&DwmX.bGenerated&&DwmX.CaseTest<0){++DwmCards;DwmGood(DwmX);const int32 DwmP=DwmD.JobPay(DwmX);DwmOffThree+=DwmP;DwmbOff&=DwmX.DayCards==FS47FreeformJobs::DailyCount&&!DaySurveyCard(DwmX)&&DwmP==PayAfterDays(0)+DwmD.JobBonus(DwmX);}
     DwmbOff&=DwmCards==FS47FreeformJobs::DailyCount;
     DwmD.Stop();
    }
-   Check(DwmbIssued&&DwmbUp&&DwmbWorth&&DwmbCut&&DwmbSaved&&DwmbOff,*FString::Printf(TEXT("DAY-WORK-MORE: day 2 has %d cards, a day survey up at 08:15 before the evening's; done well they pay $%d, as the three did ($%d); the split on the slip; Continue keeps it; off: three cards and the old pay (issued %d up %d worth %d cut %d saved %d off %d)"),
-    DwmN,DwmSum,DwmThree,int32(DwmbIssued),int32(DwmbUp),int32(DwmbWorth),int32(DwmbCut),int32(DwmbSaved),int32(DwmbOff)));
+   DwmbWorth=DwmThree>0&&DwmThree==DwmOffThree;
+   Check(DwmbIssued&&DwmbUp&&DwmbWorth&&DwmbCut&&DwmbSaved&&DwmbOff,*FString::Printf(TEXT("DAY-WORK-MORE / DAY-PAY: day 2 has %d cards, a day survey up at 08:15 before the evening's; done well they pay $%d: the three $%d as with the switch off ($%d), each survey $1 (none once lapsed, at most $%d a week); Continue keeps it; off: three cards and the old pay (issued %d up %d worth %d pay %d saved %d off %d)"),
+    DwmN,DwmSum,DwmThree,DwmOffThree,FS47FreeformJobs::SurveyWeekCap,int32(DwmbIssued),int32(DwmbUp),int32(DwmbWorth),int32(DwmbCut),int32(DwmbSaved),int32(DwmbOff)));
   }
   {
    // M7: quality pays better than quantity. The same card on its day: clean, on time, the anomaly controlled; or a recording nobody can read.

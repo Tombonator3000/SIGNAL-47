@@ -20,7 +20,8 @@ public:
  // rare), fixed by the seed and the day. The three cards as ever (slots 0-2), and the rest (slots 3 up) are day surveys: hydrogen-line
  // drift strips (source 2, the HI run, which has no catalogue place and so is not held to the sky's hours), opening through the day
  // from 08:00 to about 17:00 around the early cards (DaySurveyOpens), each open until the evening's close (23:30) and then the next day, as any card, so a
- // late sleeper finds them waiting, never failed. The day's card pay is split over its cards (SharePay): more work, not more money.
+ // late sleeper finds them waiting, never failed. DAY-PAY-20261125 (Tom: «Full pay, small extras»): the three cards pay as before
+ // and a day survey a flat SurveyPay, at most SurveyWeekCap a week (FS47FreeformSession::SurveyPayFor).
  static constexpr int32 MaxDaily=7;
  static bool DayWorkMore();
  static int32 DayCountFor(int32 Seed,int32 Day,bool bMore);
@@ -33,9 +34,10 @@ public:
  static double DaySurveyOpens(int32 Seed,int32 Day,int32 Slot);
  static void DaySurveyPlan(int32 Seed,int32 Day,TArray<double>& Opens,TArray<double>* Fixed=nullptr,double* Widest=nullptr);
  static constexpr double DaySurveyFrom=8*3600.,DaySurveyUntil=19*3600.;
- // A day's card pay split over its cards: card Slot of a day of DayCards pays its share of three cards' worth. A day whose cards all
- // pay Pay comes to exactly 3*Pay; a share is never under $1 for a card that pays something. DayCards 3 or fewer: Pay. Pure.
- static int32 SharePay(int32 Pay,int32 Slot,int32 DayCards);
+ // DAY-PAY-20261125: a day survey's pay ($1, on time; $0 once lapsed) and the most the day surveys pay in a week. Week one's
+ // most: 6 days of at most 4 surveys = 24 cards, capped at $10, so the week-one band ($90 to $130 after the sheet, LOOP-CASH) stays
+ // under $150 ($140 at the top).
+ static constexpr int32 SurveyPay=1,SurveyWeekCap=10;
  // Source override is meaningful only for slot 2: HI(2) or Virgo(3).
  static FCard Make(int32 Seed,int32 Day,int32 Slot,int32 Source=-1);
  // TUNE-VARIETY-20261124: s47.rx.TuneVariety (1 by default): a new card's frequency is its own (TuneShift, fixed by seed, day, slot

@@ -95,8 +95,8 @@ public:
   bool bOwnMarks=false;
   // FIELD-SOURCES-20261114 trinn 2 (LATE-CARD): the night watch held for field work (FS47FreeformSession::ShutFor). Saved ("heldLate").
   bool bHeldLate=false;
-  // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): how many cards its day was issued with (3 to FS47FreeformJobs::MaxDaily); the day's card
-  // pay is split over them (FS47FreeformJobs::SharePay). Saved as "dayCards" when more than 3 (an older save has none: 3, the old pay).
+  // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): how many cards its day was issued with (3 to FS47FreeformJobs::MaxDaily). Saved as
+  // "dayCards" when more than 3 (an older save has none: 3). DAY-PAY-20261125: no longer splits the pay (a day survey pays its own $1).
   int32 DayCards=3;
   // LOOP-DESK-20261120 (S47LoopDesk.cpp): the take seconds measured while the level drift was live, and those with the TAKE LEVEL needle
   // centred. Saved as "deskHold" [held, counted] while counted (an older save has none: the take is judged on what is left of it).
@@ -635,11 +635,13 @@ public:
  static constexpr int32 AnyCardFrom=15;
  static int32 OddCarrier(int32 Seed,int32 Day);
  int32 JobPay(const FJob& Job) const;
- // DAY-WORK-MORE-20261125: Pay (a card's base and bonus) as the card's share of its day's (FS47FreeformJobs::SharePay over FJob::DayCards);
- // a case test, the training card and a day of three keep Pay, and the Virgo A watch's own pay is never split. DayShareCut: what the
- // split takes off the card's whole pay (0: none), for the pay slip's line.
- int32 DayShare(const FJob& Job,int32 Pay) const;
- int32 DayShareCut(const FJob& Job) const;
+ // DAY-PAY-20261125 (Tom 25 Nov: «Full pay, small extras»): the day's three cards pay as they always did (no split); a day survey
+ // (slots 3 up, DAY-WORK-MORE) pays a flat FS47FreeformJobs::SurveyPay ($1) while in its two days, $0 once lapsed, never more, no
+ // bonus; at most FS47FreeformJobs::SurveyWeekCap a week (by the card's day) from the day surveys. SurveyPaidInWeek: what the week's
+ // paid surveys took (Except: that card not counted).
+ static bool DaySurveyCard(const FJob& Job);
+ int32 SurveyPayFor(const FJob& Job) const;
+ int32 SurveyPaidInWeek(int32 Week,const FString& Except) const;
  // Whether AddDay issues a day's day surveys: the switch, in a real game (or a self-test that asks); developer fixtures keep three.
  bool DayWorkMoreLive() const{return FS47FreeformJobs::DayWorkMore()&&(bTestDayMore||LiveFlow());}
  void TestDayMore(){bTestDayMore=true;}
