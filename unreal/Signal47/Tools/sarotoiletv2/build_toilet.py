@@ -229,8 +229,12 @@ def boolean_cut(target_mb, cutter_mb, mats):
     t = target_mb.obj(mats)
     mod = t.modifiers.new('cut', 'BOOLEAN')
     mod.operation, mod.solver, mod.object = 'DIFFERENCE', 'EXACT', a
+    mod.use_self = True      # the body is two overlapping boxes
+    mod.use_hole_tolerant = True
+    bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(t.evaluated_get(dg))
+    assert len(me.polygons) > 50, ('boolean gave', len(me.polygons))
     bpy.data.objects.remove(a, do_unlink=True)
     bpy.data.objects.remove(t, do_unlink=True)
     return me
@@ -327,8 +331,9 @@ def build_context(mats):
     mb.box((X_E - .016, R['fan_y'] - .15, R['fan_z'] - .15), (X_E, R['fan_y'] + .15, R['fan_z'] + .15), 'slot_dark')
     mb.box((X_W, -5.02 - .057, 1.30 - .035), (X_W + .012, -5.02 + .057, 1.30 + .035), 'enamel_tube')
     # outside walls, so the AO and the light stop at the room's shell
-    for mn, mx in (((X_E, Y_S - .15, -.1), (X_E + .15, Y_N + .15, CEIL + .1)), ((X_W - .15, Y_S - .15, -.1), (X_E + .15, Y_S, CEIL + .1)),
-                   ((X_W - .15, Y_N, -.1), (X_E + .15, Y_N + .15, CEIL + .1)), ((X_W - .3, Y_S, -.1), (X_W - .02, DOOR_Y0, CEIL + .1)),
+    # 3 mm behind the shell's faces: coplanar faces make the AO and the render streak in triangles (the first trial's)
+    for mn, mx in (((X_E + .003, Y_S - .15, -.1), (X_E + .15, Y_N + .15, CEIL + .1)), ((X_W - .15, Y_S - .15, -.1), (X_E + .15, Y_S - .003, CEIL + .1)),
+                   ((X_W - .15, Y_N + .003, -.1), (X_E + .15, Y_N + .15, CEIL + .1)), ((X_W - .3, Y_S, -.1), (X_W - .02, DOOR_Y0, CEIL + .1)),
                    ((X_W - .3, DOOR_Y1, -.1), (X_W - .02, Y_N, CEIL + .1)), ((X_W - .3, DOOR_Y0, DOOR_TOP), (X_W - .02, DOOR_Y1, CEIL + .1))):
         mb.box(mn, mx, 'ctx_ceiling')
     return mb.obj(mats, coll=coll)
@@ -482,8 +487,8 @@ def build_bucket(mats):
         mid = col + Vector((math.cos(a) * rr * .6, math.sin(a) * rr * .6, -.03))
         end = Vector((c[0] + math.cos(a) * rr, c[1] + math.sin(a) * rr, .12))
         mb.tube([col + Vector((math.cos(a) * .012, math.sin(a) * .012, 0)), mid, end], .008, 'mop_strands', seg=6)
-    # a few strands over the rim, toward the room
-    for i in range(5):
+    # a few strands over the rim, toward the room (off: they read as a rake in the first trial)
+    for i in range(0):
         a = math.radians(150 + i * 12)
         r0, r1 = .11, .162
         p0 = col + Vector((math.cos(a) * .015, math.sin(a) * .015, .0))
@@ -858,6 +863,15 @@ def baked_material(name, ims):
     return m
 
 
+def set_mats(o, new, idx):
+    """Replace the material slots; Mesh.materials.clear() resets every face's index, so they are put back after."""
+    o.data.materials.clear()
+    for m in new:
+        o.data.materials.append(m)
+    o.data.polygons.foreach_set('material_index', idx)
+    o.data.update()
+
+
 def bake_and_swap(props, shell, mats):
     manifest = {}
     for o in props.values():
@@ -872,26 +886,17 @@ def bake_and_swap(props, shell, mats):
         # the baked look on the object (renders 'baked_*' and the FBX slot names)
         if o is shell:
             new = [baked_material('M_' + g[0], imgs[g[0]]) for g in groups]
-            o.data.materials.clear()
-            for m in new:
-                o.data.materials.append(m)
+            set_mats(o, new, [p.material_index for p in o.data.polygons])
             slots = [{'slot': m.name, 'textures': paths[g[0]]} for m, g in zip(new, groups)]
         elif o.name == 'SM_SaroToiletV2_Tube':
             lens_idx = [i for i, m in enumerate(o.data.materials) if m.name.startswith('tube_lens')][0]
             body = baked_material('M_SaroToiletV2_Tube', imgs[groups[0][0]])
             lens = baked_material('M_SaroToiletV2_TubeLens', imgs[groups[0][0]])
-            for p in o.data.polygons:
-                p.material_index = 1 if p.material_index == lens_idx else 0
-            o.data.materials.clear()
-            o.data.materials.append(body)
-            o.data.materials.append(lens)
+            set_mats(o, [body, lens], [1 if p.material_index == lens_idx else 0 for p in o.data.polygons])
             slots = [{'slot': body.name, 'textures': paths[groups[0][0]]}, {'slot': lens.name, 'textures': paths[groups[0][0]], 'emissive': True}]
         else:
             m = baked_material('M_' + groups[0][0], imgs[groups[0][0]])
-            for p in o.data.polygons:
-                p.material_index = 0
-            o.data.materials.clear()
-            o.data.materials.append(m)
+            set_mats(o, [m], [0] * len(o.data.polygons))
             slots = [{'slot': m.name, 'textures': paths[groups[0][0]]}]
         manifest[o.name] = slots
         print('SAROTOILET baked', o.name)

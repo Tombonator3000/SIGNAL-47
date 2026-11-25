@@ -224,7 +224,7 @@ def build_materials(R):
     mats[m.name] = m
 
     m, nt, b = new_mat('wc_seat', (0.026, 0.025, 0.023), 0.38)
-    col, rough = grime(nt, (0.026, 0.025, 0.023, 1), mixf(nt, noise(nt, coords(nt), 90.0), 0.3, 0.55), ao_k=0.3, edge=0.6, edge_col=(0.16, 0.15, 0.14))
+    col, rough = grime(nt, (0.026, 0.025, 0.023, 1), mixf(nt, noise(nt, coords(nt), 90.0), 0.3, 0.55), ao_k=0.3, edge=0.25, edge_col=(0.07, 0.065, 0.06))
     finish(nt, b, col, rough)
     mats[m.name] = m
 
@@ -247,7 +247,9 @@ def build_materials(R):
     col, rough = grime(nt, (0.88, 0.875, 0.83, 1), 0.08, ao_k=0.85, ao_dist=0.04, dust=0.25)
     run = M(nt, 'MULTIPLY', smooth(nt, M(nt, 'ABSOLUTE', M(nt, 'SUBTRACT', x, M(nt, 'ADD', R['basin_x'] + 0.012, M(nt, 'MULTIPLY', noise(nt, co, 9.0), 0.02)))), 0.028, 0.006),
             smooth(nt, z, 0.845, 0.80))
-    col, rough = stain(nt, col, rough, M(nt, 'MULTIPLY', run, M(nt, 'ADD', 0.5, noise(nt, scaled(nt, co, 20, 4, 20), 1.0))), (0.55, 0.30, 0.10), 1.0, 0.3)
+    in_bowl = smooth(nt, dist2(nt, co, R['basin_x'], R['basin_bowl_y'], 1 / 0.20, 1 / 0.14), 1.02, 0.9)   # the bowl only, not the front lip
+    run = M(nt, 'MULTIPLY', run, in_bowl)
+    col, rough = stain(nt, col, rough, M(nt, 'MULTIPLY', run, M(nt, 'ADD', 0.5, noise(nt, scaled(nt, co, 20, 4, 20), 1.0))), (0.55, 0.30, 0.10), 0.85, 0.3)
     drain = smooth(nt, dist2(nt, co, R['basin_x'], R['basin_bowl_y']), 0.045, 0.018)
     col, rough = stain(nt, col, rough, M(nt, 'MULTIPLY', drain, smooth(nt, z, 0.76, 0.72)), (0.30, 0.20, 0.12), 0.9, 0.5)
     deck = M(nt, 'MULTIPLY', smooth(nt, z, 0.83, 0.86), smooth(nt, noise(nt, co, 25.0), 0.5, 0.7))
@@ -268,8 +270,8 @@ def build_materials(R):
     v = M(nt, 'DIVIDE', M(nt, 'SUBTRACT', z, R['mirror_z0']), R['mirror_z1'] - R['mirror_z0'])
     e = M(nt, 'MINIMUM', M(nt, 'MINIMUM', u, M(nt, 'SUBTRACT', 1.0, u)), M(nt, 'MINIMUM', v, M(nt, 'SUBTRACT', 1.0, v)))
     blots = noise(nt, co, 24.0, 6.0, 0.7)
-    edge = M(nt, 'MULTIPLY', smooth(nt, e, 0.11, 0.0), smooth(nt, blots, 0.35, 0.6))
-    foot = M(nt, 'MULTIPLY', smooth(nt, v, 0.28, 0.0), smooth(nt, blots, 0.45, 0.62))
+    edge = M(nt, 'MULTIPLY', smooth(nt, e, 0.06, 0.0), smooth(nt, blots, 0.4, 0.62))
+    foot = M(nt, 'MULTIPLY', smooth(nt, v, 0.16, 0.0), smooth(nt, blots, 0.5, 0.66))
     spot = smooth(nt, voronoi(nt, co, 38.0), 0.09, 0.03)
     dsv = M(nt, 'ADD', M(nt, 'ADD', edge, foot), M(nt, 'MULTIPLY', spot, smooth(nt, e, 0.3, 0.05)), True)
     smudge = smooth(nt, noise(nt, scaled(nt, co, 6, 6, 10), 1.0, 3.0), 0.55, 0.75)
@@ -371,8 +373,8 @@ def shell_materials(R, mats):
     # wax and dirt built up where the mop does not reach: AO, wide
     a = M(nt, 'SUBTRACT', 1.0, ao(nt, 0.28))
     dirt = M(nt, 'MULTIPLY', smooth(nt, a, 0.05, 0.6), M(nt, 'ADD', 0.6, noise(nt, co, 9.0, 6.0, 0.65)))
-    col = mixc(nt, M(nt, 'MULTIPLY', dirt, 0.95, True), col, (0.16, 0.12, 0.07, 1), 'MULTIPLY')
-    rough = mixf(nt, M(nt, 'MULTIPLY', dirt, 0.8, True), rough, 0.8)
+    col = mixc(nt, M(nt, 'MULTIPLY', dirt, 0.7, True), col, (0.16, 0.12, 0.07, 1), 'MULTIPLY')
+    rough = mixf(nt, M(nt, 'MULTIPLY', dirt, 0.6, True), rough, 0.8)
     # the ring round the WC's foot
     ring = M(nt, 'MULTIPLY', smooth(nt, dist2(nt, co, R['wc_x'] + 0.07, R['wc_y'], 1 / 1.7, 1.0), 0.16, 0.12), smooth(nt, noise(nt, co, 14.0), 0.35, 0.55))
     col, rough = stain(nt, col, rough, ring, (0.48, 0.36, 0.18), 0.9, 0.7)
@@ -419,7 +421,7 @@ def shell_materials(R, mats):
     rough = mixf(nt, cap, rough, 0.18)
     a = M(nt, 'SUBTRACT', 1.0, ao(nt, 0.12))
     dirt = M(nt, 'MULTIPLY', smooth(nt, a, 0.05, 0.55), M(nt, 'ADD', 0.5, noise(nt, co, 8.0, 6.0, 0.6)))
-    col = mixc(nt, M(nt, 'MULTIPLY', dirt, 0.9, True), col, (0.14, 0.11, 0.07, 1), 'MULTIPLY')
+    col = mixc(nt, M(nt, 'MULTIPLY', dirt, 0.55, True), col, (0.14, 0.11, 0.07, 1), 'MULTIPLY')
     # splash at the foot
     col = mixc(nt, M(nt, 'MULTIPLY', smooth(nt, z, 0.14, 0.0), M(nt, 'ADD', 0.3, noise(nt, co, 25.0))), col, (0.45, 0.38, 0.27, 1), 'MULTIPLY')
     # runs under the basin (north wall) and behind the WC (east wall)
@@ -429,7 +431,7 @@ def shell_materials(R, mats):
     behind_wc = M(nt, 'MULTIPLY', M(nt, 'MULTIPLY', smooth(nt, M(nt, 'ABSOLUTE', M(nt, 'SUBTRACT', y, R['wc_y'])), 0.32, 0.18), smooth(nt, z, 0.45, 0.05)), smooth(nt, x, R['x_e'] - 0.02, R['x_e']))
     col, rough = stain(nt, col, rough, M(nt, 'MULTIPLY', behind_wc, M(nt, 'ADD', 0.4, runs)), (0.55, 0.42, 0.20), 0.8, 0.45)
     # two chipped tiles (west of the basin, and by the door)
-    chips = M(nt, 'ADD', smooth(nt, dist2(nt, co, 2.55, -4.83), 0.03, 0.018), smooth(nt, dist2(nt, uv, 6.40, 0.35), 0.025, 0.014))
+    chips = M(nt, 'ADD', smooth(nt, dist2(nt, uv, 0.23, 1.05), 0.03, 0.018), smooth(nt, dist2(nt, uv, 6.40, 0.35), 0.025, 0.014))   # on the perimeter (s, h)
     chip_mask = M(nt, 'MULTIPLY', chips, smooth(nt, noise(nt, co, 60.0), 0.4, 0.55), True)
     col = mixc(nt, chip_mask, col, (0.55, 0.50, 0.42, 1))
     rough = mixf(nt, chip_mask, rough, 0.9)
@@ -443,7 +445,7 @@ def shell_materials(R, mats):
     x, y, z = xyz(nt, co)
     col = mixc(nt, smooth(nt, noise(nt, co, 2.5, 4.0), 0.35, 0.7), (0.80, 0.76, 0.62, 1), (0.70, 0.64, 0.47, 1))
     rough = mixf(nt, noise(nt, co, 15.0), 0.42, 0.6)
-    col, rough = grime(nt, col, rough, ao_k=0.8, ao_dist=0.15)
+    col, rough = grime(nt, col, rough, ao_k=0.5, ao_dist=0.15)
     fan = M(nt, 'MULTIPLY', M(nt, 'MULTIPLY', smooth(nt, M(nt, 'ABSOLUTE', M(nt, 'SUBTRACT', y, R['fan_y'])), 0.24, 0.10), smooth(nt, z, R['fan_z'] - 0.65, R['fan_z'] - 0.1)),
             M(nt, 'MULTIPLY', smooth(nt, z, R['fan_z'] + 0.2, R['fan_z'] + 0.15), smooth(nt, x, R['x_e'] - 0.02, R['x_e'])))
     col, rough = stain(nt, col, rough, M(nt, 'MULTIPLY', fan, M(nt, 'ADD', 0.3, streaks(nt, co, 30.0, 1.2, 0.45, 0.7))), (0.40, 0.30, 0.18), 0.9, 0.7)
