@@ -81,6 +81,9 @@ private:
  void AddTown(FS47DevEvents& E);
  // M5: the day's weather on the world and the hours awake (WEATHER-20261108, FATIGUE-20261108); S47WeatherDev.cpp.
  void AddWeather(FS47DevEvents& E);
+ // WEATHER-ALL-20261125: "Weather (all)": every weather, day and night, at SARO's yard, the highway and the main street, each checked (S47WeatherSweepDev.cpp)
+ void AddWeatherAll(FS47DevEvents& E);
+ TFunction<void()> WeatherAllClear;
  // M5: loose things picked up, carried, thrown and heard, and the cot at SARO (PHYSICS-20261108, SARO-COT); S47PhysicsDev.cpp.
  void AddPhysics(FS47DevEvents& E);
  // M6: what goes into SARO's walls, what stops one with nothing drawn, the street lamps' feet, and the views of Dale's window, the
