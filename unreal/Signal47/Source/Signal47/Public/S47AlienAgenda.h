@@ -315,6 +315,18 @@ namespace S47AlienAgenda
  // an old save has neither and is fine). No word, no observation, the star sky untouched. 0: exactly as before (AGENDA2-20261124's plain
  // passes across the view: a fast line from 03:30, a slow V from 00:30, once a session, no burst, no anchor).
  SIGNAL47_API bool LeaveShowOn(); // s47.alien.AgendaLeaveShow and s47.alien.Agenda
+ // ---- WEEK4-CURVE-20261125 (ALIEN_AGENDA.md «Uke 4 er tyngst», «Observatøren står nærmere for hver natt»): the crew's far signs in Retrieve ----
+ // The 30-night proof on 0.9.207 (and 0.9.193 to 0.9.198 before it): felt a night w3 9.7, w4 8.9, mostly because the far signs of the
+ // cairn (8-21) and the tank (to 21) end with week three (w3 5 kept, w4 1). s47.alien.AgendaFarSigns (1; with s47.alien.Agenda): in
+ // Retrieve, but on the leaving night, the cairn's pale point on the rise (the Nordic, the observer: its apparent distance times
+ // ObserverDistanceK, never under ObserverNearestM) and the tank's vane with the tall shape on the sky line (the Tall One) keep their
+ // once-a-night far signs from SARO's yard at their own hours (FS47FarSigns::NightOn). Never dangerous, nothing met, no gate opened.
+ // 0: their scenarios' own nights only, as before.
+ SIGNAL47_API bool FarSignsOn(); // s47.alien.AgendaFarSigns and s47.alien.Agenda
+ SIGNAL47_API bool FarSignsWith(bool bOn,bool bAfterThirty,int32 Night); // Retrieve and not the leaving night (pure)
+ SIGNAL47_API bool FarSignsTonight(int32 Night); // the switches read
+ // The cairn sign's apparent distance for BaseM on Night: nearer each Retrieve night when FarSignsTonight, never under ObserverNearestM; else BaseM.
+ SIGNAL47_API double FarObserverM(double BaseM,int32 Night);
  inline constexpr double LeaveBearing=305.; // degrees from north, clockwise: out over the west-north-west
  enum class EShow : uint8 { None, Leave, Back };
  // Which is due at NightHour H of Night (FS47Happenings::NightHour), with the night each was last shown (0: never). Pure. bShow 0: the

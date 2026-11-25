@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47AlienAgenda.h"
 #include "S47AlienKinds.h"
 #include "S47Ambience.h"
 #include "S47Arroyo.h"
@@ -265,7 +266,12 @@ void FS47Happenings::StepFarSigns(double Dt)
   if(Area==TEXT("saro")){if(FarRunDone(K,Night,false))continue;}
   else if(K==EK::Feed&&Area==TEXT("road")&&Away<=FS47FarSigns::FlickerRoadM){if(FarRunDone(K,Night,true))continue;bRoad=true;}
   else continue;
-  const FVector2D Where=bRoad?Place:FS47FarSigns::Apparent(PlayerV,Place,FS47FarSigns::MaxFor(K));
+  // WEEK4-CURVE-20261125 (s47.alien.AgendaFarSigns): in Retrieve the tall shape waits while the Shadow Man holds the shade's body, and the
+  // observer's point stands nearer each night (S47AlienAgenda::FarObserverM; 1 to 21 and with the switch 0 as before).
+  const bool bRetrieve=S47AlienAgenda::FarSignsTonight(Night);
+  if(K==EK::Tank&&bRetrieve&&SMan.Up())continue;
+  const double MaxM=K==EK::Cairn?S47AlienAgenda::FarObserverM(FS47FarSigns::MaxFor(K),Night):FS47FarSigns::MaxFor(K);
+  const FVector2D Where=bRoad?Place:FS47FarSigns::Apparent(PlayerV,Place,MaxM);
   FVector Probe;if(!WorldOf(Where.X,Where.Y,Probe))continue;
   if(bRoad)FarRun.DoneRoad=Night;else FarRun.Done[I]=Night;
   FarRun.Start(K,bRoad,Where,Place);
