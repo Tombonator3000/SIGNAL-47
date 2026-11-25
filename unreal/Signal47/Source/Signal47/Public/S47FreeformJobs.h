@@ -16,7 +16,7 @@ public:
  };
  static constexpr int32 DailyCount=3;
  // DAY-WORK-MORE-20261125 (Tom 25 Nov: «spilleren skal ikke måtte vente til kl. 19 på arbeid etter at han har våknet ... flere enn tre
- // jobber per dag, et tilfeldig antall opp til 6-7»; s47.loop.DayWorkMore, 1 on, 0 as before): from day 2 a day has 4 to 7 cards (7
+ // jobber per dag, et tilfeldig antall opp til 6-7»; s47.loop.DayWorkMore, 1 on, 0 as before): from day 2 a day has 5 to 7 cards (7
  // rare), fixed by the seed and the day. The three cards as ever (slots 0-2), and the rest (slots 3 up) are day surveys: hydrogen-line
  // drift strips (source 2, the HI run, which has no catalogue place and so is not held to the sky's hours), opening through the day
  // from 08:00 to about 17:00 around the early cards (DaySurveyOpens), each open until the evening's close (23:30) and then the next day, as any card, so a

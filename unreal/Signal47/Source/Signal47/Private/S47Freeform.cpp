@@ -744,7 +744,7 @@ void FS47FreeformSession::AddDay(int32 Number)
  // REVIEW (14 Nov): not in front of the player: with him in the control room it waits until he is out (Step)
  if(const int32 Back=DayShiftTubes(Number,TubeWatched()))UE_LOG(LogTemp,Display,TEXT("S47: day shift replaced %d burned-out ceiling tube%s for day %d"),Back,Back==1?TEXT(""):TEXT("s"),Number);
  if(Work.ContainsByPredicate([&](const FJob& J){return J.Day==Number;}))return;
- // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): from day 2 the day's day surveys after its three cards (4 to 7 in all), each knowing how many
+ // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): from day 2 the day's day surveys after its three cards (5 to 7 in all), each knowing how many
  const TArray<FS47FreeformJobs::FCard> Deck=FS47FreeformJobs::GenerateWith(JobSeed,Number,DayWorkMoreLive());
  for(const auto& Card:Deck){FJob J;J.Id=FString::Printf(TEXT("FF-D%04d-J%d"),Number,Card.Slot+1);J.Day=Number;J.Slot=Card.Slot;J.Source=Card.Source;J.Card=Card;J.bGenerated=true;J.DayCards=Deck.Num();Work.Add(J);}
  if(Deck.Num()>FS47FreeformJobs::DailyCount)UE_LOG(LogTemp,Display,TEXT("S47: day %d has %d cards (%d day surveys from %s)"),Number,Deck.Num(),Deck.Num()-FS47FreeformJobs::DailyCount,*FS47FreeformCases::Clock(FS47FreeformJobs::OpensAt(Deck[FS47FreeformJobs::DailyCount])));
@@ -8698,7 +8698,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Econ.TestLiveRules();Econ.TestAdvance(2*86400);
   Check(Econ.JobPay(Econ.Work[0])==PayAfterDays(2)&&Econ.JobBonus(Econ.Work[0])==0,TEXT("ECON-R3: a card two days old, not yet recorded, pays its base ($3; $6 old) and no bonus"));
   Econ.Work[0].bDocked=true;Check(Econ.JobPay(Econ.Work[0])==FMath::Max(PayAfterDays(4),PayAfterDays(2)/2),TEXT("Time: docked, half that"));Econ.Work[0].bDocked=false;
-  { // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): a real day 2 issues its day surveys after the three cards (4 to 7 in all), each
+  { // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): a real day 2 issues its day surveys after the three cards (5 to 7 in all), each
    // knowing the day's count; at 08:15 a day survey is up and the evening's cards are not; the day's cards all done well on the day pay
    // three cards' worth, the slip saying the split; the count survives a Continue; with the switch at 0 three cards and the old pay.
    bool DwmbIssued=false,DwmbUp=false,DwmbWorth=false,DwmbCut=false,DwmbSaved=false,DwmbOff=false;int32 DwmN=0,DwmSum=-1,DwmThree=-1;
