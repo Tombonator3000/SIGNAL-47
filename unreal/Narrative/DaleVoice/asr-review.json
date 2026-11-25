@@ -133,6 +133,26 @@
     "FF_WALKIE_place_windmill_1": {
       "sha256": "b0f1dff1e3e8c4670abbc80cc8b9ec6e1be42f19ab24dd5f58eeb7fdebecf28e",
       "verdict": "accepted (agent ASR review 24 Nov 2026, not human listening): family name Baca (spoken 'Bah-ka', speech-overrides) transcribed as 'Bacca'; all other words exact; seed 52."
+    },
+    "FF_WALKIE_scen_redhill_1": {
+      "sha256": "7105015f91ffffacf37acbde215033b4cf3659da74d697a8f19bcf12d17ec4f9",
+      "verdict": "accepted (agent ASR review 25 Nov 2026, not human listening): 'write the hour' heard as 'ride the hour' (German accent on w/r, as designed); all other words exact over 6 seeds; seed 47. Tom to listen."
+    },
+    "FF_WALKIE_scen_grade_3": {
+      "sha256": "2bb0e0337a38176d6da9cfd540cf544820d228b5d6374f24c61bfeacccf693ea",
+      "verdict": "accepted (agent ASR review 25 Nov 2026, not human listening): 'Ja' heard as 'Yeah' (accepted before for Ja); all other words exact over 6 seeds; seed 47. Tom to listen."
+    },
+    "FF_WALKIE_scen_pump_3": {
+      "sha256": "50d051061f8964f18ea878b6acc5d71ca0c73d9dd593cd3828553365d0f1fee7",
+      "verdict": "accepted (agent ASR review 25 Nov 2026, not human listening): 'salt lick' heard as 'salt lake' and 'Count, write' as 'count right' (accent); all other words exact over 6 seeds; seed 47. Tom to listen."
+    },
+    "FF_WALKIE_scen_haulroad_2": {
+      "sha256": "4b4838f8e1d2ae12dd39e8dd54cd9532e0fe216e4e615f9709b3009da21e36ad",
+      "verdict": "accepted (agent ASR review 25 Nov 2026, not human listening): place name Caliche transcribed as Kallish/Kalic (accepted before for names); all other words exact over 6 seeds; seed 47. Tom to listen."
+    },
+    "FF_WALKIE_scen_haulroad_3": {
+      "sha256": "b81288c5848f017b31dd3940b6e808995cd3d93e24b7a8defb43f7f7e2f10cb7",
+      "verdict": "accepted (agent ASR review 25 Nov 2026, not human listening): 'Prints' heard as 'Prince' (accent, final s/ts); all other words exact over 6 seeds; seed 47. Tom to listen."
     }
   }
 }

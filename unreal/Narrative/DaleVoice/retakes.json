@@ -1745,6 +1745,211 @@
           "utc": "2026-11-24T17:12:09.532284+00:00"
         }
       ]
+    },
+    "FF_WALKIE_scen_redhill_1": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Something red on the ridge, yes? You stay off the slope, watch it from the road, count the beats, ride the hour. Out!'",
+          "utc": "2026-11-25T00:16:47.580035+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Something red on the ridge, yes? You stay off the slope, watch it from the road, count the beats, ride the hour out.'",
+          "utc": "2026-11-25T00:16:50.568683+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Something red on the ridge, yes? You stay off the slope. Watch it from the road, count the beats, ride the hour out.'",
+          "utc": "2026-11-25T00:16:53.454791+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Something red on the ridge, yes, you stay off the slope. Watch it from the road, count the beats, ride the hour. Out.'",
+          "utc": "2026-11-25T00:16:56.334217+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Something red on the ridge, yes? You stay off the slope, watch it from the road, count the beats, ride the hour. Out!'",
+          "utc": "2026-11-25T00:16:59.241124+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_scen_grade_3": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Your compass will not point north out there. Yeah, it does that. Write the bearing it gives you and do not walk closer. Out.'",
+          "utc": "2026-11-25T00:17:03.010999+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Your compass will not point north out there. Yeah, it does that. Write the bearing it gives you and do not walk closer. Out.'",
+          "utc": "2026-11-25T00:17:05.928079+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Your compass will not point north out there. Yeah, it does that. Write the bearing it gives you and do not walk closer. Out.'",
+          "utc": "2026-11-25T00:17:08.905337+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Your compass will not point north out there. Yeah, it does that. Write the bearing it gives you and do not walk closer. Out.'",
+          "utc": "2026-11-25T00:17:11.859606+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Your compass will not point north out there. Yeah, it does that. Write the bearing it gives you and do not walk closer. Out.'",
+          "utc": "2026-11-25T00:17:15.417300+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_scen_pump_3": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'The dogs gone quiet at the salt lake, so count right the hour and look at the rim of the trough by daylight out.'",
+          "utc": "2026-11-25T00:17:19.175380+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"The dog's gone quiet at the salt lake. So, count right the hour and look at the rim of the trough by daylight. Out.\"",
+          "utc": "2026-11-25T00:17:22.370858+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"The dog's gone quiet at the salt lake. So, count right the hour and look at the rim of the trough by daylight out.\"",
+          "utc": "2026-11-25T00:17:25.305690+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"The dog's gone quiet at the salt lake, so count, write the hour and look at the rim of the trough by daylight. Out!\"",
+          "utc": "2026-11-25T00:17:28.547596+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"The dog's gone quiet at the salt lake? So, count, write the hour and look at the rim of the trough by daylight. Out.\"",
+          "utc": "2026-11-25T00:17:31.472913+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_scen_haulroad_2": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'The engine quits south of Kallish. You do not open the hood out there. You wait, you try it again. The door stays shut. Out.'",
+          "utc": "2026-11-25T00:17:35.284732+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'The engine quits south of Kalić. You do not open the hood out there. You wait. You try it again. The doors stay shut. Out.'",
+          "utc": "2026-11-25T00:17:38.212940+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The engine quits south of Kallik. You do not open the hood out there. You wait. You try it again. The door stays shut. Out.'",
+          "utc": "2026-11-25T00:17:41.196800+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The engine quits south of Kaltsch. You do not open the hood out there. You wait, you try it again. The door stays shut. Out.'",
+          "utc": "2026-11-25T00:17:44.389883+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The engine quits south of Kallich. You do not open the hood out there. You wait, you try it again. The doors stay shut. Out.'",
+          "utc": "2026-11-25T00:17:47.460473+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_scen_haulroad_3": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Prince off the shoulder toward the east wash, you follow them tomorrow in daylight, not tonight, out.'",
+          "utc": "2026-11-25T00:17:51.242334+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Prince off the shoulder toward the east wash. You follow them tomorrow in daylight, not tonight. Out!'",
+          "utc": "2026-11-25T00:17:54.199310+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Prince of the shoulder toward the east wash? You follow them tomorrow in daylight. Not tonight. Out.'",
+          "utc": "2026-11-25T00:17:57.091677+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Prince off the shoulder towards the east wash? You follow them tomorrow in daylight. Not tonight. Out.'",
+          "utc": "2026-11-25T00:18:00.003759+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Prince of the shoulder toward the east wash? You follow them tomorrow in daylight, not tonight. Out!'",
+          "utc": "2026-11-25T00:18:02.864913+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_scen_cattleguard_1": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'At the kettle guard after midnight? Slow before it lamps on high and if something crosses you do not stop on top of it. Out!'",
+          "utc": "2026-11-25T00:18:06.548873+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'At the kettle guard after midnight? Slow before it, lamps on high, and if something crosses, you do not stop on top of it. Out.'",
+          "utc": "2026-11-25T00:18:09.927315+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'At the kettle guard after midnight, slow before it, lamps on high and if something crosses, you do not stop on top of it, out.'",
+          "utc": "2026-11-25T00:18:12.882694+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'At the kettle guard after midnight, slow before it, lamps on high and if something crosses you do not stop on top of it. Out.'",
+          "utc": "2026-11-25T00:18:16.199238+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'At the kettle guard after midnight, slow before it, lamps on high, and if something crosses, you do not stop on top of it. Out.'",
+          "utc": "2026-11-25T00:18:19.185908+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_scen_cattleguard_2": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Something went over the road at the kettle guard? Photographed the shoulder from the truck. The prints keep till evening. Out.'",
+          "utc": "2026-11-25T00:18:23.018959+00:00"
+        }
+      ]
+    },
+    "FF_WALKIE_scen_tafoya_3": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Count from the flash to the thunder from inside the cap. The burnt brush you look at when the storm has gone. Out.'",
+          "utc": "2026-11-25T00:18:27.040502+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Count from the flash to the thunder from inside the cap, the burnt brush you look at when the storm has gone out.'",
+          "utc": "2026-11-25T00:18:30.008392+00:00"
+        }
+      ]
     }
   }
 }
