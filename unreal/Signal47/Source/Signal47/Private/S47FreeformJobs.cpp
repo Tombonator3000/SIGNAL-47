@@ -56,6 +56,38 @@ namespace
   TEXT("DAY-WORK-20261124: 1 (default): from day 2 the first two cards open by day, each as soon as its source is up (18 degrees high, in the console's azimuth range, clear of the Sun), from the late morning and the afternoon; the night card keeps its hours. Same cards and pay. 0: every card from 19:00 as before."));
 }
 bool FS47FreeformJobs::DayWork(){return CVarDayWork.GetValueOnAnyThread()!=0;}
+namespace
+{
+ TAutoConsoleVariable<int32> CVarDayWorkMore(TEXT("s47.loop.DayWorkMore"),1,
+  TEXT("DAY-WORK-MORE-20261125 (Tom 25 Nov): 1 (default): from day 2 a day has 4 to 7 cards (7 rare, fixed by the seed and the day): the three as before and day surveys (hydrogen-line strips) opening from 08:00 through the day, so there is work from waking; the day's card pay is split over its cards, so a week pays as before. 0: three cards a day as before."));
+}
+bool FS47FreeformJobs::DayWorkMore(){return CVarDayWorkMore.GetValueOnAnyThread()!=0;}
+int32 FS47FreeformJobs::DayCountFor(int32 Seed,int32 Day,bool bMore)
+{
+ if(!bMore||Day<2)return DailyCount;
+ // 4 (22 %), 5 (38 %), 6 (32 %), 7 (8 %): about five cards a day
+ FRandomStream R(int32(Mix(uint32(Seed)^0x44415953u)^Mix(uint32(Day)+0x4d4f5245u)));
+ const float U=R.FRand();
+ return U<.22f?4:U<.60f?5:U<.92f?6:7;
+}
+double FS47FreeformJobs::DaySurveyOpens(int32 Seed,int32 Day,int32 Slot)
+{
+ const int32 Extra=FMath::Max(1,DayCountFor(Seed,Day,true)-DailyCount),K=FMath::Clamp(Slot-DailyCount,0,Extra-1);
+ double At=DaySurveyFrom+DaySurveySpan*double(K)/double(Extra);
+ if(K>0)
+ {
+  FRandomStream R(int32(Mix(uint32(Seed)^0x53525659u)^Mix(uint32(Day)+0x4f50454eu)^Mix(uint32(Slot)+0x534c4f54u)));
+  At+=R.RandRange(-3,3)*300.;
+ }
+ return FMath::RoundToDouble(At/300.)*300.;
+}
+int32 FS47FreeformJobs::SharePay(int32 Pay,int32 Slot,int32 DayCards)
+{
+ if(DayCards<=DailyCount||Pay<=0)return Pay;
+ // the day's three cards' worth laid out over its cards in whole dollars: card S has [S, S+1) of it
+ const int64 S=FMath::Clamp(Slot,0,DayCards-1),Worth=int64(Pay)*DailyCount;
+ return int32((S+1)*Worth/DayCards-S*Worth/DayCards);
+}
 bool FS47FreeformJobs::SourceSky(int32 Source,int32 Day,double DayClock,double& Az,double& El,double& FromSun)
 {
  Az=El=FromSun=0;
@@ -101,6 +133,7 @@ double FS47FreeformJobs::DayWorkUp(int32 Day,int32 Slot,int32 Source,double Late
 }
 double FS47FreeformJobs::OpensAt(const FCard& C)
 {
+ if(DaySurvey(C))return C.SuggestedClock-OpenLead; // DAY-WORK-MORE-20261125: a day survey opens at its own hour, by day
  const double Old=FMath::Max(19*3600.,ShiftClock(C.SuggestedClock)-OpenLead);
  if(C.Day<2||NightWatch(C)||!DayWork())return Old;
  const double Day=DayWorkUp(C.Day,C.Slot,C.Source,Old);
@@ -108,6 +141,7 @@ double FS47FreeformJobs::OpensAt(const FCard& C)
 }
 double FS47FreeformJobs::ShownSuggested(const FCard& C)
 {
+ if(DaySurvey(C))return C.SuggestedClock;
  const double Old=FMath::Max(19*3600.,ShiftClock(C.SuggestedClock)-OpenLead),Up=OpensAt(C);
  return Up<Old?Up+OpenLead:C.SuggestedClock;
 }
@@ -145,10 +179,10 @@ double FS47FreeformJobs::TuneShift(int32 Seed,int32 Day,int32 Slot,int32 Source)
 FS47FreeformJobs::FCard FS47FreeformJobs::Make(int32 Seed,int32 Day,int32 Slot,int32 Source){return MakeWith(Seed,Day,Slot,Source,TuneVariety());}
 FS47FreeformJobs::FCard FS47FreeformJobs::MakeWith(int32 Seed,int32 Day,int32 Slot,int32 Source,bool bTuneVariety)
 {
- FCard Out;Out.Day=FMath::Max(1,Day);Out.Slot=FMath::Clamp(Slot,0,DailyCount-1);
+ FCard Out;Out.Day=FMath::Max(1,Day);Out.Slot=FMath::Clamp(Slot,0,MaxDaily-1);
  // M7-SPREAD-20261113 (M7): the third card's survey by the week, not the day: a week of hydrogen drift, then a week of Virgo A,
  // which the game's seed starts on; the OPS choice (ChooseThird) still swaps it for the day.
- Out.Source=Out.Slot<2?Out.Slot:(Source==2||Source==3?Source:WeekSource(Seed,Out.Day));
+ Out.Source=Out.Slot<2?Out.Slot:DaySurvey(Out)?2:(Source==2||Source==3?Source:WeekSource(Seed,Out.Day)); // DAY-WORK-MORE-20261125: a day survey is a hydrogen strip
  const auto& Run=FS47Observing::Runs()[Out.Source];const auto& Rule=Rules[Out.Source];
  auto Random=Stream(Seed,Out.Day,Out.Slot,Out.Source);Out.Receiver=Run.P;
  auto& P=Out.Receiver;
@@ -174,10 +208,11 @@ FS47FreeformJobs::FCard FS47FreeformJobs::MakeWith(int32 Seed,int32 Day,int32 Sl
  const int32 Spread=bFirst?Rule.FirstSpread:Rule.MinuteSpread;
  const int32 Minute=(bFirst?Rule.FirstMinute:Rule.StartMinute)+Random.RandRange(-Spread/5,Spread/5)*5,OfDay=Minute%(24*60);
  Out.SuggestedClock=OfDay*60.;
+ if(DaySurvey(Out))Out.SuggestedClock=DaySurveyOpens(Seed,Out.Day,Out.Slot)+OpenLead; // DAY-WORK-MORE-20261125 (the stream drawn as for any card)
  P.Stage=FString::Printf(TEXT("FREEFORM D%02d / JOB %d"),Out.Day,Out.Slot+1);
  const int32 ShownOf=int32(FMath::Fmod(ShownSuggested(Out),86400.)/60.); // DAY-WORK-20261124: the hour the card shows follows its opening
  P.Action=TEXT("START RECORDING");
- P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):TEXT(""),ShownOf/60,ShownOf%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
+ P.Card=FString::Printf(TEXT("SARO / D%02d OBSERVATION %d / %s\n%sSUGGESTED %02d:%02d / FULL PAY FOR TWO DAYS\nF %.3f MHz / AZ %.1f / EL %.1f\nGAIN %.0f-%.0f / BW %.0f-%.0f kHz\nINTEGRATION %.0f s\n%s"),Out.Day,Out.Slot+1,Run.Source,NightWatch(Out)?TEXT("NIGHT WATCH / "):DaySurvey(Out)?TEXT("DAY SURVEY / "):TEXT(""),ShownOf/60,ShownOf%60,P.F,Az,Out.El,P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1],Out.Seconds,*ControlText(Out.Control));
  if(Out.Slot==2&&S47LoopLedger::On())if(const FString Choice=S47LoopLedger::NightCardLine(Out.Source,Out.Day);!Choice.IsEmpty())P.Card+=TEXT("\n")+Choice; // LOOP-LEDGER-20261120: the choice, said
  P.Note=TEXT("Observation card retains its original settings and source identity. Normal measurements remain valid; an anomaly requires independent control before interpretation.");
  return Out;
@@ -189,15 +224,18 @@ int32 FS47FreeformJobs::WeekSource(int32 Seed,int32 Day)
 }
 TArray<FS47FreeformJobs::FCard> FS47FreeformJobs::Generate(int32 Seed,int32 Day)
  {TArray<FCard> Out;for(int32 Slot=0;Slot<DailyCount;++Slot)Out.Add(Make(Seed,Day,Slot));return Out;}
+TArray<FS47FreeformJobs::FCard> FS47FreeformJobs::GenerateWith(int32 Seed,int32 Day,bool bMore)
+ {TArray<FCard> Out;const int32 N=DayCountFor(Seed,Day,bMore);for(int32 Slot=0;Slot<N;++Slot)Out.Add(Make(Seed,Day,Slot));return Out;}
 bool FS47FreeformJobs::Valid(const FCard& C)
 {
- if(C.Day<1||C.Slot<0||C.Slot>=DailyCount||C.Source<0||C.Source>3||(C.Slot<2&&C.Source!=C.Slot)||(C.Slot==2&&C.Source<2))return false;
+ if(C.Day<1||C.Slot<0||C.Slot>=MaxDaily||C.Source<0||C.Source>3||(C.Slot<2&&C.Source!=C.Slot)||(C.Slot==2&&C.Source<2)||(DaySurvey(C)&&(C.Source!=2||C.Day<2)))return false;
  const auto& P=C.Receiver;const auto& Base=FS47Observing::Runs()[C.Source].P;
  if(!FMath::IsFinite(P.F)||P.F<S47Signal::FMin||P.F>S47Signal::FMax||FMath::Abs(P.F-Base.F)>Base.FTol+MaxTuneShift(C.Source)+.002||P.FTol!=Base.FTol)return false; // TUNE-VARIETY-20261124: a card's own channel (an older card's stays inside its tolerance)
  if(!FMath::IsFinite(C.El)||C.El<5||C.El>85||!FMath::IsFinite(C.Seconds)||C.Seconds<12||C.Seconds>24||(C.Source==1&&C.Seconds!=18))return false;
  // the evening's hours, or (the third card only) the night watch's small hours; a saved card keeps whichever it was issued with
  const bool bEvening=C.SuggestedClock>=18*3600&&C.SuggestedClock<23*3600,bWatch=C.Slot==2&&C.SuggestedClock>=0&&C.SuggestedClock<3*3600;
- if(!FMath::IsFinite(C.SuggestedClock)||!(bEvening||bWatch)||C.Control!=Rules[C.Source].Control)return false;
+ const bool bDay=C.SuggestedClock>=DaySurveyFrom+OpenLead&&C.SuggestedClock<16*3600; // DAY-WORK-MORE-20261125: a day survey's hours
+ if(!FMath::IsFinite(C.SuggestedClock)||!(DaySurvey(C)?bDay:(bEvening||bWatch))||C.Control!=Rules[C.Source].Control)return false;
  for(double V:{P.FTol,P.Az[0],P.Az[1],P.Gain[0],P.Gain[1],P.Bw[0],P.Bw[1]})if(!FMath::IsFinite(V))return false;
  if(P.Az[0]<Base.Az[0]||P.Az[1]>Base.Az[1]||P.Az[0]>=P.Az[1]||P.Gain[0]<Base.Gain[0]||P.Gain[1]>Base.Gain[1]||P.Gain[0]>=P.Gain[1]||P.Bw[0]<Base.Bw[0]||P.Bw[1]>Base.Bw[1]||P.Bw[0]>=P.Bw[1])return false;
  FS47Rx Rx;Rx.Frequency=P.F;Rx.Gain=FMath::RoundToDouble((P.Gain[0]+P.Gain[1])*.5);Rx.Bandwidth=FMath::RoundToDouble((P.Bw[0]+P.Bw[1])*.5);Rx.Azimuth=(P.Az[0]+P.Az[1])*.5;
@@ -294,6 +332,65 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
   }
   const bool bAll=bLegal&&bSame&&bOldClose&&bOthers&&bNo47&&bSpread;Good&=bAll;
   Results.Add(FString::Printf(TEXT("%s / Freeform jobs: TUNE-VARIETY at 1 puts each kind's cards on many channels of the dial (legal, passing, never 47, the same card twice the same); at 0 as before; the other figures alike (legal %d same %d old %d others %d no47 %d spread %d)"),bAll?TEXT("PASS"):TEXT("FAIL"),int32(bLegal),int32(bSame),int32(bOldClose),int32(bOthers),int32(bNo47),int32(bSpread)));
+ }
+ // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): from day 2 a day has 4 to 7 cards (7 rare), the same every time for a seed and day;
+ // the three as ever, the rest day surveys (hydrogen strips) that open from 08:00 through the day and are legal cards of their own;
+ // the day's pay split over its cards comes to three cards' worth (a week within 10 % of the old, exactly so for even work); with the
+ // switch off (bMore false) three cards and the old pay. Bounded: 6 seeds, 120 days (decks for 40 of them), 8 weeks.
+ {
+  bool bCount=true,bSame=true,bOff=true,bDeck=true,bOpens=true,bText=true,bSpread=true,bPay=true,bMixed=true,bIdentity=true;
+  int32 Days=0,Sevens=0,Hist[MaxDaily+1]={0};int32 WorstPct=0;
+  const int32 Seeds[]={0,1,47,-1,MAX_int32,470047};
+  for(int32 Seed:Seeds)for(int32 Day=1;Day<=120;++Day)
+  {
+   const int32 N=DayCountFor(Seed,Day,true);bSame&=N==DayCountFor(Seed,Day,true);
+   bOff&=DayCountFor(Seed,Day,false)==DailyCount;
+   if(Day<2){bCount&=N==DailyCount;continue;}
+   bCount&=N>DailyCount&&N<=MaxDaily;++Days;Sevens+=N==MaxDaily?1:0;++Hist[FMath::Clamp(N,0,MaxDaily)];
+   if(Day>40)continue;
+   const auto Deck=GenerateWith(Seed,Day,true),Again=GenerateWith(Seed,Day,true),Old=GenerateWith(Seed,Day,false),Three=Generate(Seed,Day);
+   bDeck&=Deck.Num()==N&&Again.Num()==N&&Old.Num()==DailyCount&&Three.Num()==DailyCount;
+   if(Deck.Num()!=N||Again.Num()!=N||Old.Num()!=DailyCount||Three.Num()!=DailyCount)continue;
+   double Prev=-1;
+   for(int32 I=0;I<N;++I)
+   {
+    const FCard& C=Deck[I];bDeck&=C.Slot==I&&Valid(C)&&Same(C,Again[I]);
+    if(I<DailyCount){bDeck&=Same(C,Old[I])&&Same(C,Three[I])&&!DaySurvey(C);continue;}
+    const double Open=OpensAt(C);
+    bDeck&=DaySurvey(C)&&C.Source==2&&!NightWatch(C)&&ShownSuggested(C)==C.SuggestedClock;
+    bOpens&=Open>=DaySurveyFrom&&Open<=DaySurveyFrom+DaySurveySpan&&Open<19*3600.&&(I==DailyCount?Open==DaySurveyFrom:Open>=Prev+30*60.);
+    if(I>DailyCount&&N>DailyCount+1)bSpread&=Open-Prev<=4*3600.;
+    bText&=C.Receiver.Card.Contains(TEXT("DAY SURVEY / SUGGESTED "))&&!C.Receiver.Card.Contains(TEXT("taken"),ESearchCase::IgnoreCase);
+    Prev=Open;
+   }
+  }
+  bool bAllSeen=true;for(int32 N=DailyCount+1;N<=MaxDaily;++N)bAllSeen&=Hist[N]>0;
+  const bool bRare=Sevens>0&&Sevens*100<=Days*15&&Sevens*4<Hist[5];
+  // the pay: a week of the day's cards, each paying P, against the old week of three cards at P; and an uneven day stays within a
+  // dollar a card of its three cards' worth. SharePay is the identity for a day of three.
+  for(int32 Pay=0;Pay<=24;++Pay)for(int32 N=1;N<=MaxDaily;++N)for(int32 S=0;S<N;++S)if(N<=DailyCount)bIdentity&=SharePay(Pay,S,N)==Pay;
+  for(int32 Seed:Seeds)for(int32 Week=0;Week<8;++Week)for(int32 Pay:{1,2,3,5,8,9,12})
+  {
+   int32 Was=0,Now=0,Off=0;
+   for(int32 Day=Week*7+1;Day<=Week*7+7;++Day)
+   {
+    const int32 N=DayCountFor(Seed,Day,true),Old=DayCountFor(Seed,Day,false);
+    for(int32 S=0;S<Old;++S){Was+=Pay;Off+=SharePay(Pay,S,Old);}
+    for(int32 S=0;S<N;++S){const int32 Share=SharePay(Pay,S,N);Now+=Share;bPay&=Share>=0&&Share<=Pay;}
+   }
+   bPay&=FMath::Abs(Now-Was)*10<=Was&&Off==Was;
+   if(Was>0)WorstPct=FMath::Max(WorstPct,FMath::Abs(Now-Was)*100/Was);
+  }
+  for(int32 Seed:Seeds)for(int32 Day=2;Day<=60;++Day)
+  {
+   const int32 N=DayCountFor(Seed,Day,true);int32 Worth=0,Got=0;
+   FRandomStream R(int32(Mix(uint32(Seed)^0x50415953u)^Mix(uint32(Day))));
+   for(int32 S=0;S<N;++S){const int32 P=R.RandRange(1,12);Worth+=P*DailyCount;Got+=SharePay(P,S,N)*N;}
+   bMixed&=FMath::Abs(Got-Worth)<=N*N; // |Σ share - 3/N·Σ P| <= N, times N
+  }
+  const bool bAll=bCount&&bSame&&bOff&&bDeck&&bOpens&&bText&&bSpread&&bPay&&bMixed&&bIdentity&&bAllSeen&&bRare;Good&=bAll;
+  Results.Add(FString::Printf(TEXT("%s / Freeform jobs: DAY-WORK-MORE: 4-7 cards a day from day 2 (4:%d 5:%d 6:%d 7:%d of %d days), fixed by seed and day, day surveys from 08:00 through the day, legal; the week's pay within %d%% of three cards a day; off: three as before (count %d same %d off %d deck %d opens %d text %d spread %d pay %d mixed %d identity %d)"),
+   bAll?TEXT("PASS"):TEXT("FAIL"),Hist[4],Hist[5],Hist[6],Hist[7],Days,WorstPct,int32(bCount),int32(bSame),int32(bOff),int32(bDeck),int32(bOpens),int32(bText),int32(bSpread),int32(bPay),int32(bMixed),int32(bIdentity)));
  }
  Results.Add(FString::Printf(TEXT("%s / %d deterministic legal daily cards, JSON seed/day replay, measured off-frequency/off-azimuth rejection, both survey choices, stable overrides, source-correct controls, pulsar recording retained"),Good?TEXT("PASS"):TEXT("FAIL"),Cards));
  return Good;
