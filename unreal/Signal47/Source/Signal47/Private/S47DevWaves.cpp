@@ -2212,8 +2212,8 @@ void FS47DevWaves::StepPathTest(double Dt)
    // STALL-ROUTES-20261125: the ends were put at the shooter's floor height and kept only when a floor was within 0.3 m of it
    // (Floor), so ways in out on SARO's sloping yard were mostly not asked; now the ground there is asked too (FloorOrGround), the
    // ends that are left out are counted by why, and each route asked says how it ended (bounded: at most 16 lines)
-   int32 NoFloor=0,NotStandable=0,Lines=0;
-   TMap<FString,int32> Ends;
+   int32 NoFloor=0,NotStandable=0,Lines=0,StandLines=0;
+   TMap<FString,int32> Ends,StandWhy;
    if(IConsoleVariable* Shared=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.SharedPathing")))
    {
     const int32 Was=Shared->GetInt();
@@ -2230,7 +2230,22 @@ void FS47DevWaves::StepPathTest(double Dt)
       const TOptional<double> Fy=Roswell.FloorOrGround(From),Ty=Roswell.FloorOrGround(To);
       if(!Fy.IsSet()||!Ty.IsSet()){++NoFloor;continue;}
       From.Y=Fy.GetValue();To.Y=Ty.GetValue();
-      if(!Roswell.IsStandable(From)||!Roswell.IsStandable(To)){++NotStandable;continue;}
+      if(!Roswell.IsStandable(From)||!Roswell.IsStandable(To))
+      {
+       ++NotStandable;
+       // ROSWELL-HITS2-20261125: why, for each end (counted by reason; the first few with where and, for a capsule, what it met)
+       for(int32 E=0;E<2;++E)
+       {
+        const FVector& End=E==0?From:To;
+        const TCHAR* Why=Roswell.StandWhy(End);
+        if(!Why)continue;
+        ++StandWhy.FindOrAdd(FString::Printf(TEXT("%s: %s"),E==0?TEXT("the way in"):TEXT("the room's end"),Why));
+        if(StandLines++<12)UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell end not standable: %s at %.2f %.2f (floor %.2f) for the %s: %s%s"),
+         E==0?TEXT("the way in"):TEXT("the room's end"),End.X,End.Z,End.Y,*R.Id,Why,
+         FCString::Strcmp(Why,TEXT("something solid in the body's capsule"))==0?*(TEXT(" (")+Roswell.StandHit()+TEXT(")")):TEXT(""));
+       }
+       continue;
+      }
       ++Asked;
       Shared->Set(1,ECVF_SetByCode);
       const bool bWith=Roswell.Path(From,To).Num()>0;WithShared+=bWith;
@@ -2251,6 +2266,8 @@ void FS47DevWaves::StepPathTest(double Dt)
    for(const TPair<FString,int32>& E:Ends)EndsSaid+=FString::Printf(TEXT("%s%s %d"),EndsSaid.IsEmpty()?TEXT(""):TEXT("; "),*E.Key,E.Value);
    UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell bodies' routes (their own physical test on every leg): %d asked, %d found with the shared way offered, %d by their old planner alone; ends left out: %d with no floor, %d where a Roswell body may not stand; how they ended: %s"),
     Asked,WithShared,Without,NoFloor,NotStandable,EndsSaid.IsEmpty()?TEXT("-"):*EndsSaid);
+   // ROSWELL-HITS2-20261125: why the ends were not standable, a line a reason
+   for(const TPair<FString,int32>& E:StandWhy)UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell ends not standable: %s %d"),*E.Key,E.Value);
    // PATH-TEST2-20261125: and, where any Roswell route was asked, at least one found with the shared way offered (0 of 9 passed before)
    Finish(P.TestSentAll>0&&P.TestArrivedAll==P.TestSentAll&&WithShared>=Without&&(Asked==0||WithShared>0||!S47AlienPath::TestRoswellStrict()),FString::Printf(TEXT("%d of %d arrived (every kind: small, pale, tall, crab, Nordic, cosmic), held %d times in all, %d ways looked for (%d found none); Roswell routes %d with the shared way, %d without, of %d; audit %s; s47.invasion.Pathing %d"),
     P.TestArrivedAll,P.TestSentAll,P.TestHeldAll,P.Searches,P.NoWay,WithShared,Without,Asked,FS47AlienPathWorld::AuditOk()?TEXT("ok"):TEXT("found something (see the audit's lines)"),int32(S47AlienPath::On())));
