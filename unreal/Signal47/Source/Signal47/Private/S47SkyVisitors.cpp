@@ -1226,10 +1226,24 @@ void FS47SkyVisitors::StepFormation(double Dt)
   }
   // AGENDA-LEAVE-20261125 (s47.alien.AgendaLeaveShow): the leaving of night 30 (a later cycle's last) from 01:30 and the coming back
   // (36, 64, ...) from half past midnight, as a show over the array (FS47SkyFormationState::StartShow), once a save each, in the dark.
-  // AGENDA2-20261124 had them as a pass across the view (a line, a V); 0 now shows neither.
+  // 0: AGENDA2-20261124's plain passes across the view exactly as before (a fast line from 03:30, a slow V from 00:30, once a session).
+  else if (!S47AlienAgenda::LeaveShowOn())
+  {
+   const S47AlienAgenda::EShow Plain = S47AlienAgenda::ShowDue(Night, H, PlainLeftNight, PlainReturnedNight);
+   if (Plain == S47AlienAgenda::EShow::Leave && DevFormation(ES47SkyForm::Line, 1, S47AlienAgenda::LeaveLateral, S47AlienAgenda::LeaveHeight))
+   {
+    PlainLeftNight = Night;
+    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights leave (night %d, %.2f h)"), Night, H);
+   }
+   else if (Plain == S47AlienAgenda::EShow::Back && DevFormation(ES47SkyForm::V, 0, S47AlienAgenda::ArriveLateral, S47AlienAgenda::ArriveHeight))
+   {
+    PlainReturnedNight = Night;
+    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights come back (night %d, %.2f h)"), Night, H);
+   }
+  }
   else if (S47NightTiers::Dark(FMath::Fmod(Clock, 86400.) / 3600.))
   {
-   const S47AlienAgenda::EShow Show = S47AlienAgenda::LeaveShowOn() ? S47AlienAgenda::ShowDue(Night, H, LeftNight, ReturnedNight) : S47AlienAgenda::EShow::None;
+   const S47AlienAgenda::EShow Show = S47AlienAgenda::ShowDue(Night, H, LeftNight, ReturnedNight);
    if (Show != S47AlienAgenda::EShow::None && StartAgendaShow(int32(Show), false))
    {
     (Show == S47AlienAgenda::EShow::Leave ? LeftNight : ReturnedNight) = Night;

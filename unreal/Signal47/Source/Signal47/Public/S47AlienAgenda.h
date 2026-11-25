@@ -303,6 +303,8 @@ namespace S47AlienAgenda
  // AGENDA-LEAVE-20261125: the leaving from 01:30 (LeaveFromH), after the night's own beats have had the evening and long before the
  // assessment's day (the credits are by day only, FS47Predecessor::CreditsDue); the coming back from half past midnight.
  inline constexpr double ArriveFromH=24.5,ArriveToH=26.75,LeaveFromH=25.5,LeaveToH=29.5;
+ // With s47.alien.AgendaLeaveShow 0 the leaving is AGENDA2-20261124's plain pass at its own hours, exactly as before.
+ inline constexpr double PlainLeaveFromH=27.5,PlainLeaveToH=29.75;
  inline constexpr double ArriveLateral=2000.,ArriveHeight=1500.,LeaveLateral=4200.,LeaveHeight=1400.;
  // AGENDA-LEAVE-20261125 (Tom: «Lysene går i en rask linje og slukker» / «kommer inn som natt 1: en langsom V fra halv ett. Avreisen natt
  // 30, bare motsatt vei»). s47.alien.AgendaLeaveShow (1; with s47.alien.Agenda): the two as a show over SARO's array rather than a pass
@@ -310,11 +312,13 @@ namespace S47AlienAgenda
  // wink out one by one far off, with a faint burst on the receiver; on the returning night a slow V winks in far out on that same bearing,
  // comes in over the array, hangs, spreads and fades (the leaving the other way round), the receiver's burst as it arrives. Seen from the
  // yard and the road (FS47SkyVisitors::StartAgendaShow), once per save each (the save's "agendaLeft" and "agendaBack": the night shown;
- // an old save has neither and is fine). No word, no observation, the star sky untouched. 0: neither is shown (nor the plain pass that was).
+ // an old save has neither and is fine). No word, no observation, the star sky untouched. 0: exactly as before (AGENDA2-20261124's plain
+ // passes across the view: a fast line from 03:30, a slow V from 00:30, once a session, no burst, no anchor).
  SIGNAL47_API bool LeaveShowOn(); // s47.alien.AgendaLeaveShow and s47.alien.Agenda
  inline constexpr double LeaveBearing=305.; // degrees from north, clockwise: out over the west-north-west
  enum class EShow : uint8 { None, Leave, Back };
- // Which show is due at NightHour H of Night (FS47Happenings::NightHour), with the night each was last shown (0: never). Pure.
+ // Which is due at NightHour H of Night (FS47Happenings::NightHour), with the night each was last shown (0: never). Pure. bShow 0: the
+ // plain pass's hours (PlainLeaveFromH; the caller keeps its nights for the session only), 1: the show's.
  SIGNAL47_API EShow ShowDueWith(bool bShow,bool bOn,bool bAfterThirty,int32 Night,double H,int32 LeftNight,int32 BackNight);
  SIGNAL47_API EShow ShowDue(int32 Night,double H,int32 LeftNight,int32 BackNight); // the switches read
 
