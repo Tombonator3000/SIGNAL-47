@@ -94,6 +94,9 @@ public:
   bool bOwnMarks=false;
   // FIELD-SOURCES-20261114 trinn 2 (LATE-CARD): the night watch held for field work (FS47FreeformSession::ShutFor). Saved ("heldLate").
   bool bHeldLate=false;
+  // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): how many cards its day was issued with (3 to FS47FreeformJobs::MaxDaily); the day's card
+  // pay is split over them (FS47FreeformJobs::SharePay). Saved as "dayCards" when more than 3 (an older save has none: 3, the old pay).
+  int32 DayCards=3;
   // LOOP-DESK-20261120 (S47LoopDesk.cpp): the take seconds measured while the level drift was live, and those with the TAKE LEVEL needle
   // centred. Saved as "deskHold" [held, counted] while counted (an older save has none: the take is judged on what is left of it).
   double DeskHeld=0,DeskCounted=0;
@@ -631,6 +634,14 @@ public:
  static constexpr int32 AnyCardFrom=15;
  static int32 OddCarrier(int32 Seed,int32 Day);
  int32 JobPay(const FJob& Job) const;
+ // DAY-WORK-MORE-20261125: Pay (a card's base and bonus) as the card's share of its day's (FS47FreeformJobs::SharePay over FJob::DayCards);
+ // a case test, the training card and a day of three keep Pay, and the Virgo A watch's own pay is never split. DayShareCut: what the
+ // split takes off the card's whole pay (0: none), for the pay slip's line.
+ int32 DayShare(const FJob& Job,int32 Pay) const;
+ int32 DayShareCut(const FJob& Job) const;
+ // Whether AddDay issues a day's day surveys: the switch, in a real game (or a self-test that asks); developer fixtures keep three.
+ bool DayWorkMoreLive() const{return FS47FreeformJobs::DayWorkMore()&&(bTestDayMore||LiveFlow());}
+ void TestDayMore(){bTestDayMore=true;}
  // LOOP-CASH-20261123 (s47.econ.CaseTestsUnpaid, 1 = new, 0 = default: a case test paid as a routine card, as approved 13 Nov; Tom decides): a case test is the case's own work,
  // ordered from the case board on top of the night's cards. The proof of 0.9.193 paid three of them ($27) on nights 1 and 2, the early
  // nights' extra pay. What a test earns is the case: its result, the service relay the first one credits, the access a conclusion opens.
@@ -1720,7 +1731,7 @@ private:
  void StepDirection();
  void SaveDirection(const S47J::FObj& Out) const;
  void LoadDirection(const S47J::FObj& Saved);
- bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
+ bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false,bTestDayMore=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
  int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
  int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20;
@@ -1731,7 +1742,7 @@ private:
  FString DeskLine;
  // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): the write-up's own sentence of the last card paid (S47EconFollow::CardTimeLine), empty for none.
  FString PaperLine;
- int32 DeskNight=0,DeskCards=0;
+ int32 DeskNight=0,DeskCards=0,DeskDayCards=0; // DAY-WORK-MORE-20261125: of DeskCards, the day surveys (never a third card's eyes)
  void DeskWork(const FJob& J);
  TSet<FString> Kit;
  // N1110 (PLAY-31-34): the control room's ceiling tubes that have gone out for good in this game (indices 2 to 7 of room.tubes; 0 and 1 are the
