@@ -67,6 +67,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "TextureResource.h"
+#include "UObject/SoftObjectPath.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47PropFix, Log, All);
 
@@ -80,10 +81,14 @@ namespace S47PropFixLocal
   TEXT("PROP-FIX-20261124: set to 1 at SARO to walk the props of the control room and the annex once: \"S47: prop clash: A x B overlap ... cm\" for boxes more than 1 cm into each other on all three axes, \"S47: prop float\" for a bottom more than 2 cm over what is under it (not for what hangs on a wall), \"S47: prop cover\" for a thing on the wall over a print. Goes back to 0."),
   ECVF_Default);
 
+ TAutoConsoleVariable<int32> CvNoPail(TEXT("s47.look.NoLunchPail"), 1,
+  TEXT("PAIL-RAIN-20261125 (Tom 25 Nov: the food box is deleted from the game): 1 (the default) the dented lunch pail on the control room's west cabinets is cut out of the lived-in dressing's mesh (its triangles, no model) and the file/ledger that filled the gap under it is not made; 0 as before. At once. Needs the dressing mesh's CPU data (import_lived.py sets it); without it the log says so and the pail stays. The townsperson's lunch box (S47TownDay) is another object."),
+  ECVF_Default);
  constexpr int32 PosterNode = 163, PosterGeo = 65, CartonNode = 373, CartonGeo = 229, LidNode = 374, LidGeo = 230, LabelNode = 365, LabelGeo = 222, ClutterGeo = 219;
  constexpr double PosterShift = .65, CartonShift = .275, SheetShift = .016, CabinetTop = 1.32, PailBottom = 1.40;
  const FVector CartonAt(-5.70, 1.32, -.62), PailMiddle(-5.68, 0, -.72);
- const FBox PailBox(FVector(-5.775, 1.40, -.865), FVector(-5.585, 1.65, -.575));
+ const FBox PailBox(FVector(-5.775, 1.40, -.865), FVector(-5.585, 1.65, -.575));   // the pail as the prop walk measures it (0.9.203)
+ const FBox PailCutBox(FVector(-5.78, 1.395, -.87), FVector(-5.58, 1.67, -.57));   // PAIL-FIX2 (cut only): the whole pail (body +-.09 x .28, lid, handle to 1.656) + 1 cm; the cabinet top is at 1.32
  const FBox CabinetsBox(FVector(-5.975, 0, -1.48), FVector(-5.425, 1.32, .28)), ConsoleBox(FVector(-3.45, .73, -4.35), FVector(3.45, .78, -3.45));
  const FBox TapeShelfBox(FVector(-5.975, 0, -2.40), FVector(-5.50, 1.92, -1.56));
  // the folder and the sheet on the carton's lid, and the printout's hanging half (export g219)
@@ -185,6 +190,11 @@ namespace S47PropFixLocal
   int32 Seq = 0, Tries = 0, Said = -1;
   bool bWas = true, bNoRadioWas = true;
   bool bPoster = false, bCarton = false, bPapers = false, bStack = false, bSheet = false, bNote = false, bNoteTried = false, bCalendar = false, bRadio = false;
+  bool bPail = false, bPailFailed = false, bPailSaid = false;   // PAIL-RAIN-20261125: the lunch pail's triangles cut out of the dressing mesh
+  // REVIEW5-20261125: FState lives in a plain map the GC does not see: the mesh and materials as they were are held weakly with their asset
+  // paths, so a restore loads one again by path if it was collected meanwhile (a TObjectPtr here kept nothing alive)
+  TWeakObjectPtr<UStaticMeshComponent> PailComp; TWeakObjectPtr<UStaticMesh> PailMeshWas; FSoftObjectPath PailMeshPath;
+  TArray<TWeakObjectPtr<UMaterialInterface>> PailMats; TArray<FSoftObjectPath> PailMatPaths;
   bool bGone = false, bNotice = false, bNoticeTried = false; // NO-RADIO-20261125: the radio's node hidden, the station's notice up
   TArray<TWeakObjectPtr<UPrimitiveComponent>> GoneParts; TArray<ECollisionEnabled::Type> GoneWas;
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Notice;
@@ -306,13 +316,13 @@ namespace S47PropFixLocal
    Top = All.Max.Y;
   }
   const double Left = PailBottom - .0005 - Top;
-  if (Left > .003 && !Any(S.Under))
+  if (Left > .003 && !Any(S.Under) && !S.bPail)
   {
    const bool bBook = Left < .03;
    if (UStaticMeshComponent* C = Cube(W, bBook ? TEXT("PailLedger") : TEXT("PailFanfold"), FVector(PailMiddle.X, Top + Left * .5, PailMiddle.Z), FVector(bBook ? .20 : .24, Left, bBook ? .29 : .30), bBook ? 0x2f4a3a : 0xe4dfcc, .88f))
     S.Under.Add(C);
   }
-  Show(S.Under, true);
+  Show(S.Under, !S.bPail);
   return true;
  }
 
@@ -523,15 +533,62 @@ namespace S47PropFixLocal
   return true;
  }
 
+ bool PailWanted() { return CvNoPail.GetValueOnGameThread() != 0 && LivedThere(); }
+
+ // PAIL-RAIN-20261125: the pail (M_Lived_TrayGalv body and lid, M_Lived_Chrome handle, inside PailBox) out of LivedControlDressing.
+ bool Pail(FState& S, AS47Web* W, bool bOn)
+ {
+  UStaticMeshComponent* C = S.PailComp.Get();
+  if (!C) { TArray<UStaticMeshComponent*> All; W->GetComponents(All); for (UStaticMeshComponent* P : All) if (P && P->GetName() == TEXT("LivedControlDressing")) { C = P; break; } }
+  if (!C || !C->GetStaticMesh()) { S.Why = TEXT("waiting for the lived-in control room dressing (LivedControlDressing)"); return false; }
+  if (!bOn)
+  {
+   UStaticMesh* Was = S.PailMeshWas.Get();
+   if (!Was && S.PailMeshPath.IsValid()) Was = Cast<UStaticMesh>(S.PailMeshPath.TryLoad());   // REVIEW5-20261125: collected meanwhile: by its path
+   if (!Was && (S.PailMeshWas.IsValid() || S.PailMeshPath.IsValid())) { S.Why = TEXT("the lived-in dressing's own mesh could not be loaded again"); return false; }
+   if (Was)
+   {
+    C->SetStaticMesh(Was);
+    for (int32 I = 0; I < S.PailMats.Num(); ++I)
+    {
+     UMaterialInterface* Mat = S.PailMats[I].Get();
+     if (!Mat && S.PailMatPaths.IsValidIndex(I) && S.PailMatPaths[I].IsValid()) Mat = Cast<UMaterialInterface>(S.PailMatPaths[I].TryLoad());
+     if (Mat) C->SetMaterial(I, Mat);
+    }
+   }
+   S.PailMeshWas.Reset(); S.PailMeshPath.Reset(); S.PailMats.Reset(); S.PailMatPaths.Reset();
+   return true;
+  }
+  if (C->GetStaticMesh()->IsCompiling()) { S.Why = TEXT("the lived-in dressing mesh is compiling"); return false; }
+  UStaticMesh* Was = C->GetStaticMesh(); TArray<TWeakObjectPtr<UMaterialInterface>> Mats; TArray<FSoftObjectPath> MatPaths;
+  for (UMaterialInterface* M : C->GetMaterials()) { Mats.Add(M); MatPaths.Add(M && M->IsAsset() ? FSoftObjectPath(M) : FSoftObjectPath()); }
+  S47SaroLegacyCleanup::FEdit E;
+  E.Id = FString::Printf(TEXT("propfix-pail-%d"), S.Seq); E.ThreeBounds = PailCutBox; E.bRemove = true; E.MinTriangles = 4; E.MaxTriangles = 4000;
+  for (const FStaticMaterial& SM : Was->GetStaticMaterials()) E.MaterialSlotNames.AddUnique(SM.MaterialSlotName);   // PAIL-FIX2: every slot, all triangles inside the pail's box
+  FString Why;
+  if (!S47SaroLegacyCleanup::ApplyToComponent(W, C, { E }, &Why))
+  {
+   S.Why = FString(TEXT("lunch pail: ")) + Why;
+   if (!S.bPailSaid) { S.bPailSaid = true; UE_LOG(LogS47PropFix, Warning, TEXT("S47: lunch pail stays: %s (reimport the control dressing with CPU access: ArtSource/Lived/import_lived.py)"), *Why); }
+   S.Tries = FMath::Max(S.Tries, 12);   // not worth a retry every second: this does not come by waiting
+   return false;
+  }
+  ++S.Seq; S.PailComp = C; S.PailMeshWas = Was; S.PailMeshPath = Was->IsAsset() ? FSoftObjectPath(Was) : FSoftObjectPath(); S.PailMats = MoveTemp(Mats); S.PailMatPaths = MoveTemp(MatPaths);
+  return true;
+ }
+
  void Step(FState& S, AS47Web* W, bool bWant)
  {
   const bool bLived = LivedThere();   // without the lived-in dressing there is no pail to make room for
   const auto Turn = [](bool& bIs, bool bTo, TFunctionRef<bool(bool)> Do) { if (bIs != bTo && Do(bTo)) bIs = bTo; };
   S.Why.Reset();
+  if (!S.bPailFailed) { Turn(S.bPail, PailWanted(), [&](bool b) { return Pail(S, W, b); }); S.bPailFailed = !S.Why.IsEmpty() && S.Why.StartsWith(TEXT("lunch pail")); }
+  else if (!PailWanted()) S.bPailFailed = false;
   Turn(S.bPoster, bWant, [&](bool b) { return Poster(S, W, b); });
   Turn(S.bCarton, bWant && bLived, [&](bool b) { return Carton(S, W, b); });
   Turn(S.bPapers, S.bCarton, [&](bool b) { return Relocate(S, W, TEXT("carton-papers"), PapersBox, FVector(0, 0, CartonShift), b, 2, 40); });
-  Turn(S.bStack, S.bCarton, [&](bool b) { return Stack(S, W, b); });
+  Turn(S.bStack, S.bCarton && !S.bPail, [&](bool b) { return Stack(S, W, b); });
+  Show(S.Under, S.bStack && !S.bPail);   // no ledger under a pail that is gone
   Turn(S.bSheet, bWant, [&](bool b) { return Sheet(S, W, b); });
   const bool bNoRadio = S47SaroNoRadio::On();
   Turn(S.bNote, bWant && !bNoRadio, [&](bool b) { return Note(S, W, b); });
@@ -551,6 +608,7 @@ namespace S47PropFixLocal
  bool Wanted(const FState& S, bool bWant)
  {
   const bool bLived = LivedThere();
+  if (S.bPail != PailWanted() && !S.bPailFailed) return false;
   return S.bPoster == bWant && S.bCarton == (bWant && bLived) && S.bPapers == S.bCarton && S.bStack == S.bCarton && S.bSheet == bWant && S.bNote == (bWant && !S47SaroNoRadio::On()) && S.bCalendar == bWant && S.bRadio == bWant
    && S.bGone == S47SaroNoRadio::On() && S.bNotice == S47SaroNoRadio::On();
  }
@@ -644,7 +702,7 @@ int32 S47PropFix::Walk(US47Main* M, TArray<FString>& Lines)
  // what is baked into a batch and so has no box of its own, by its measures; and the tops things stand on
  if (LivedThere())
  {
-  Items.Add(Fixed(TEXT("lived: lunch pail on the cabinets"), PailBox));
+  { const FState* St = States.Find(TWeakObjectPtr<US47Main>(M)); if (!St || !St->bPail) Items.Add(Fixed(TEXT("lived: lunch pail on the cabinets"), PailBox)); }   // PAIL-RAIN-20261125: not when it is cut out
   Items.Add(Fixed(TEXT("lived: tape shelf"), TapeShelfBox, true));
   for (const double Z : { -1.8, -.6, .6 }) Items.Add(Fixed(TEXT("lived: cable tray bracket"), FBox(FVector(-5.99, 2.54, Z - .015), FVector(-5.78, 2.56, Z + .015)), true));
  }
@@ -671,7 +729,7 @@ bool S47PropFix::SelfTest(TArray<FString>& Lines)
 {
  using namespace S47PropFixLocal;
  // The west wall over the cabinets as measured in the sources (S47PropFix.cpp's head), in 0.9.203 and with the fix.
- const auto Wall = [](bool bFix)
+ const auto Wall = [](bool bFix, bool bPail = true)
  {
   const FVector CartonMove(0, 0, bFix ? CartonShift : 0), PrintMove(0, 0, bFix ? PosterShift : 0);
   TArray<FItem> A;
@@ -679,14 +737,14 @@ bool S47PropFix::SelfTest(TArray<FString>& Lines)
   A.Add(Fixed(TEXT("radio"), bFix ? RadioBox(true) : FBox(FVector(-5.84, 1.32, -1.375), FVector(-5.52, 1.60, -.925))));
   A.Add(Fixed(TEXT("tape shelf"), TapeShelfBox, true));
   A.Add(Fixed(TEXT("calendar"), CalendarBox(bFix), true));
-  A.Add(Fixed(TEXT("lunch pail"), PailBox));
+  if (bPail) A.Add(Fixed(TEXT("lunch pail"), PailBox));
   A.Add(Fixed(TEXT("carton"), FBox(FVector(-5.907, 1.32, -.776), FVector(-5.493, 1.562, -.464)).ShiftBy(CartonMove)));
   A.Add(Fixed(TEXT("fan"), FBox(FVector(-5.754, 1.32, -.115), FVector(-5.60, 1.745, .115))));
   A.Add(Fixed(TEXT("poster"), FBox(FVector(-5.981, 1.66, -.91), FVector(-5.979, 2.58, -.29)).ShiftBy(PrintMove), true));
   A.Add(Fixed(TEXT("keepsake shelf"), FBox(FVector(-5.993, 1.775, -1.2), FVector(-5.783, 1.80, -.4)), true));
   A.Add(Fixed(TEXT("first frame"), FBox(FVector(-5.993, 1.53, .47), FVector(-5.96, 2.11, 1.23)), true));
   for (const double Z : { -1.8, -.6, .6 }) A.Add(Fixed(TEXT("tray bracket"), FBox(FVector(-5.99, 2.54, Z - .015), FVector(-5.78, 2.56, Z + .015)), true));
-  if (bFix) A.Add(Fixed(TEXT("file and ledger"), FBox(FVector(-5.78, 1.32, -.865), FVector(-5.58, 1.3995, -.575))));
+  if (bFix && bPail) A.Add(Fixed(TEXT("file and ledger"), FBox(FVector(-5.78, 1.32, -.865), FVector(-5.58, 1.3995, -.575))));
   return A;
  };
  const auto None = [](const FItem&) { return false; };
@@ -698,6 +756,12 @@ bool S47PropFix::SelfTest(TArray<FString>& Lines)
   && Has(TEXT("prop cover: keepsake shelf over poster"), TEXT("cm")) && Has(TEXT("prop cover: tray bracket over poster"), TEXT("cm")) && Has(TEXT("prop cover: tape shelf over calendar"), TEXT("30.4 x 51.6 cm")) && Before.Num() == 5;
  Lines.Add(FString::Printf(TEXT("%s / PROP-FIX: 0.9.203's west wall is found out (%d of 5 lines: the pail in the carton, the pail 8 cm in the air, the shelf and the tray bracket over the poster, the tape shelf over all of the calendar)"), bFound ? TEXT("PASS") : TEXT("FAIL"), Before.Num()));
  Lines.Add(FString::Printf(TEXT("%s / PROP-FIX: with the fix nothing goes into another, nothing is in the air, nothing is over the poster (%d lines%s%s)"), Left == 0 ? TEXT("PASS") : TEXT("FAIL"), Left, After.Num() ? TEXT(": ") : TEXT(""), After.Num() ? *After[0] : TEXT("")));
+ // PAIL-RAIN-20261125: with the pail cut out (s47.look.NoLunchPail 1) the wall stays clean, and no pail line is found in the old one
+ TArray<FString> NoPail;
+ const int32 LeftNoPail = Judge(Wall(true, false), NoPail, None);
+ TArray<FString> OldNoPail; Judge(Wall(false, false), OldNoPail, None);
+ const bool bNoPail = LeftNoPail == 0 && !OldNoPail.ContainsByPredicate([](const FString& L) { return L.Contains(TEXT("lunch pail")); });
+ Lines.Add(FString::Printf(TEXT("%s / PROP-FIX: with the lunch pail cut out of the dressing the west wall has no line about it (%d lines left, %d lines in 0.9.203's wall)"), bNoPail ? TEXT("PASS") : TEXT("FAIL"), LeftNoPail, OldNoPail.Num()));
  // the printout's hanging half comes out past the rolled edge's face (-3.442), the carton fits the free top between pail and fan
  const bool bSheetOut = SheetBox.Min.Z + .005 + SheetShift > -3.442 && CartonAt.Z + CartonShift - .156 > PailBox.Max.Z + .05 && CartonAt.Z + CartonShift + .156 < -.115 - .05;
  Lines.Add(FString::Printf(TEXT("%s / PROP-FIX: the printout's top stands %.1f mm in front of the desk's rolled edge; the carton 5 cm or more from the pail and the fan"), bSheetOut ? TEXT("PASS") : TEXT("FAIL"), (SheetBox.Min.Z + .005 + SheetShift + 3.442) * 1000));
@@ -724,5 +788,5 @@ bool S47PropFix::SelfTest(TArray<FString>& Lines)
   && NoticeBox.Min.Y > CabinetTop + .15 && NoticeBox.Max.Y < 1.775 && NoticeBox.Min.Z < RadioBox(true).Max.Z && NoticeBox.Max.Z > RadioBox(true).Min.Z && NoticeBox.Min.Z < RadioWasBox.Max.Z && NoticeBox.Max.Z > RadioWasBox.Min.Z;
  Lines.Add(FString::Printf(TEXT("%s / NO-RADIO: the radio quiet notice hangs at z %.3f..%.3f, y %.3f..%.3f: %.1f cm from the tape shelf, %.1f cm from the keepsake shelf, %.1f cm under the calendar, over where the radio stood"),
   bNotice ? TEXT("PASS") : TEXT("FAIL"), NoticeBox.Min.Z, NoticeBox.Max.Z, NoticeBox.Min.Y, NoticeBox.Max.Y, (NoticeBox.Min.Z - TapeShelfBox.Max.Z) * 100, (ShelfNorth - NoticeBox.Max.Z) * 100, (Cal.Min.Y - NoticeBox.Max.Y) * 100));
- return bFound && Left == 0 && bSheetOut && bCal && bRadioNow && bWasUnder && bNotice;
+ return bFound && Left == 0 && bNoPail && bSheetOut && bCal && bRadioNow && bWasUnder && bNotice;
 }

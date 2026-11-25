@@ -1,4 +1,6 @@
 #include "S47Web.h"
+#include "S47PlaylogFixes.h"
+#include "Misc/ScopeExit.h"
 #include "S47Atmos.h"
 #include "S47Relief.h"
 #include "S47SaroSeam.h"
@@ -1891,10 +1893,21 @@ void AS47Web::CloseAllDoors()
 	for (FDoor& D : Doors) SetDoor(D, false, true);
 }
 
+bool AS47Web::IsOpenDoorLeaf(const FS47Rect& R) const
+{
+	// (the very rect SetDoor added: the same four numbers)
+	for (const FDoor& D : Doors)
+		if (D.bOpen && D.Leaf && D.Area == CurrentArea && R.MinX == D.Leaf->MinX && R.MaxX == D.Leaf->MaxX && R.MinZ == D.Leaf->MinZ && R.MaxZ == D.Leaf->MaxZ) return true;
+	return false;
+}
+
 // ---------- per frame ----------
 
 void AS47Web::Tick(float Dt)
 {
+	// STALL-ROUTES-20261125: this actor sits out a pause; its first ticks after one are timed by the resume probe (logging only)
+	const double TickFrom = FPlatformTime::Seconds();
+	ON_SCOPE_EXIT { S47PlaylogFix::ResumeWeb((FPlatformTime::Seconds() - TickFrom) * 1000.); };
 	UpdateFieldModels();
 	Super::Tick(Dt);
 	if (!bLoaded) return;

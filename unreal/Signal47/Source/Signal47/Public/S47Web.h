@@ -344,6 +344,9 @@ public:
 	int32 DoorHingeNode(const FString& ItemId) const { const FDoor* D = DoorByItem(ItemId); return D && D->MovedNodes.Num() ? D->MovedNodes[0] : -1; }
 	bool IsDoorSwinging(const FString& ItemId) const { const FDoor* D = DoorByItem(ItemId); return D && D->T0 >= 0; }
 	void CloseAllDoors();
+	// PATH-TEST2-20261125: R is the leaf of a door of the current area that stands open (SetDoor puts the leaf's rect among the walk's
+	// colliders while it is open, with no id); the alien path grid takes no door leaf as a wall (S47AlienPathWorld, s47.alien.PathOpenLeaves)
+	bool IsOpenDoorLeaf(const FS47Rect& R) const;
 	TFunction<void(const FString&, bool, const FVector&, bool)> OnDoor; // id, open, where (UE), heavy
 	// Doors.states / restore / set by the door's own id ('east', 'south', 'lab', 'exit', 'records'),
 	// and Doors.onChange: whenever a door changes, however it was moved

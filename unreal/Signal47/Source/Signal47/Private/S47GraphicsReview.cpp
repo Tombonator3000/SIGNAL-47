@@ -19,6 +19,7 @@
 #include "S47Freeform.h"
 #include "S47UI.h"
 #include "S47Keys.h"
+#include "S47PlaylogFixes.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -680,8 +681,15 @@ void S47SlowFrames::Tick(AS47Web* W)
  static constexpr double SlowFps = 10, RepeatAfter = 30;
  static constexpr int32 SlowSeconds = 3;
  static double SecondAt = 0, LastAt = 0, LoggedAt = -RepeatAfter; static int32 Count = 0, Slow = 0; static float Worst = 0;
+ static uint64 LastFrame = 0;
  const double Now = FPlatformTime::Seconds();
  if (SecondAt == 0) SecondAt = LastAt = Now;
+ // STALL-ROUTES-20261125 (s47.pause.ResumeCap): AS47Web, whose tick this is, does not tick while the game is paused. The first tick
+ // after a pause saw the whole pause as one frame of one second, and two pauses in a row (Tom 24 Nov: 4 s, then 4 minutes) made
+ // the "slow frames ... seconds=3" line at the 2 s stall after the second. A pause it sat out starts a new second (0: as before).
+ const uint64 FramesBetween = GFrameCounter - LastFrame;
+ LastFrame = GFrameCounter;
+ if (S47PlaylogFix::PausedGap(FramesBetween, Now - LastAt, S47PlaylogFix::ResumeCap())) { SecondAt = LastAt = Now; Count = 0; Worst = 0; Slow = 0; return; }
  Worst = FMath::Max(Worst, float((Now - LastAt) * 1000)); LastAt = Now; ++Count;
  if (Now - SecondAt < 1) return;
  const double Fps = Count / (Now - SecondAt);

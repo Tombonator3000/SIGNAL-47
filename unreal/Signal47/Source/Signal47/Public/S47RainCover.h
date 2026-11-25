@@ -36,6 +36,13 @@ namespace S47RainCover
  constexpr double FadeOutS = .35, FadeInS = .6;
 
  SIGNAL47_API bool Enabled(); // s47.weather.RainOcclusion
+ // PAIL-RAIN-20261125: s47.weather.RainNightLit (default 0.55; 0 = no floor): the least light the rain catches in Drive, so the storm's streaks show at night without lightning
+ SIGNAL47_API double NightLit();
+ // SHOWER-RAIN-20261125: the owners that drive their own NS_S47_Rain (FS47InvasionStage's storm, FS47StrikeField's Tafoya Flat, the F10
+ // sweep's storm rig) Claim each frame they rain; FS47WeatherLive's shower rain stands aside while Claimed (this frame or the last two),
+ // so the rain is never drawn twice over the player.
+ SIGNAL47_API void Claim();
+ SIGNAL47_API bool Claimed();
 
  // ---- the rules (pure) ----
  /** The rain's share for an interior 0 (open) .. 1 (shut in): 1 to .35, 0 from .85. */

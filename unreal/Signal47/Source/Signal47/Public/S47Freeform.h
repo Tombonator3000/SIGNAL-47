@@ -23,6 +23,7 @@ struct FS47Task;
 struct FS47AlbumShot;
 struct FS47Doc;
 struct FS47MapView;
+struct FS47HiveEmission; // CROSSTALK-20261125 (S47Hive.h)
 
 // Separate, persistent SARO working life. Story progression never grants its jobs or facts.
 struct FS47RxLive;
@@ -74,6 +75,13 @@ public:
   // CASES-WARD-20261124 (s47.ward.OriginalsEarly): an original filed after ROUTING 7's telex of week three: 0 as before (sent up), 1 sent
   // up with the weekly report by choice, 2 kept at the station (not paid; FS47Predecessor counts it as kept). Saved as "routed" when set.
   int32 Routed=0;
+  // AGENDA-W3W4-20261125 (S47AgendaOriginals.cpp; s47.alien.AgendaOriginals, AgendaRetrieve): a kept original (Routed 2) out of its
+  // sleeve since OutNight (0: in it), gone from the station on GoneNight (0: here); each seen by the player (the records room). Saved as
+  // "outNight", "goneNight", "outSeen", "goneSeen" when set (an older save has none: in its sleeve, here).
+  int32 OutNight=0,GoneNight=0;bool bOutSeen=false,bGoneSeen=false;
+  // ORIGINALS-BACK-20261125 (s47.alien.AgendaReturn): one gone came back on BackNight (0: not), lying on the floor of the records room
+  // until the player sees it there (bBackSeen); counted as kept again from its return. Saved as "backNight", "backSeen" when set.
+  int32 BackNight=0;bool bBackSeen=false;
   // FIELD-SOURCES-20261114 trinn 1: the source the take was odd because of (bTakeOut); saved as "src" (optional).
   FString SourceId;
   // RX-ACQUIRE-SKY-20261113: the source found on the receiver's sky chart (ACQUIRE) for this pointing. Saved while Pointed ("sky");
@@ -87,6 +95,9 @@ public:
   bool bOwnMarks=false;
   // FIELD-SOURCES-20261114 trinn 2 (LATE-CARD): the night watch held for field work (FS47FreeformSession::ShutFor). Saved ("heldLate").
   bool bHeldLate=false;
+  // DAY-WORK-MORE-20261125 (s47.loop.DayWorkMore): how many cards its day was issued with (3 to FS47FreeformJobs::MaxDaily). Saved as
+  // "dayCards" when more than 3 (an older save has none: 3). DAY-PAY-20261125: no longer splits the pay (a day survey pays its own $1).
+  int32 DayCards=3;
   // LOOP-DESK-20261120 (S47LoopDesk.cpp): the take seconds measured while the level drift was live, and those with the TAKE LEVEL needle
   // centred. Saved as "deskHold" [held, counted] while counted (an older save has none: the take is judged on what is left of it).
   double DeskHeld=0,DeskCounted=0;
@@ -624,6 +635,16 @@ public:
  static constexpr int32 AnyCardFrom=15;
  static int32 OddCarrier(int32 Seed,int32 Day);
  int32 JobPay(const FJob& Job) const;
+ // DAY-PAY-20261125 (Tom 25 Nov: «Full pay, small extras»): the day's three cards pay as they always did (no split); a day survey
+ // (slots 3 up, DAY-WORK-MORE) pays a flat FS47FreeformJobs::SurveyPay ($1) while in its two days, $0 once lapsed, never more, no
+ // bonus; at most FS47FreeformJobs::SurveyWeekCap a week (by the card's day) from the day surveys. SurveyPaidInWeek: what the week's
+ // paid surveys took (Except: that card not counted).
+ static bool DaySurveyCard(const FJob& Job);
+ int32 SurveyPayFor(const FJob& Job) const;
+ int32 SurveyPaidInWeek(int32 Week,const FString& Except) const;
+ // Whether AddDay issues a day's day surveys: the switch, in a real game (or a self-test that asks); developer fixtures keep three.
+ bool DayWorkMoreLive() const{return FS47FreeformJobs::DayWorkMore()&&(bTestDayMore||LiveFlow());}
+ void TestDayMore(){bTestDayMore=true;}
  // LOOP-CASH-20261123 (s47.econ.CaseTestsUnpaid, 1 = new, 0 = default: a case test paid as a routine card, as approved 13 Nov; Tom decides): a case test is the case's own work,
  // ordered from the case board on top of the night's cards. The proof of 0.9.193 paid three of them ($27) on nights 1 and 2, the early
  // nights' extra pay. What a test earns is the case: its result, the service relay the first one credits, the access a conclusion opens.
@@ -918,8 +939,36 @@ public:
  // off-source response explained at the rack) and not a case test. Only such a packet is asked about.
  static bool OriginalKind(const FJob& J);
  static FString OriginalAskText(const FString& Id); // the binder's question (STANDING-20261124: a kept one is never seen by Dr. Ward)
+ // ---- AGENDA-W3W4-20261125 (S47AgendaOriginals.cpp, S47AlienAgenda.h): the originals kept here, sought in weeks three and four ----
+ static bool AgendaKeptKind(const FJob& J); // kept at the station and not gone (in its sleeve or out of it)
+ int32 AgendaKept() const;
+ // A hand at the binder: one kept original in its sleeve out of it (the seed's pick) on Night; its id, empty for none.
+ FString AgendaPullOne(int32 Night);
+ // Every one out of its sleeve that S47AlienAgenda::CollectDue lets go is gone on Night; how many.
+ int32 AgendaCollect(int32 Night,double NightHour,bool bOccasion);
+ // Opening the binder at the binder: every one out of its sleeve back in it; their ids.
+ TArray<FString> AgendaPutBack();
+ // The binder's words after the result: " / OUT OF ITS SLEEVE", " / SLEEVE EMPTY", or empty.
+ static FString AgendaSleeveWords(const FJob& J);
+ // ORIGINALS-BACK-20261125: every one gone that S47AlienAgenda::ReturnDue lets come back is back on Night (on the floor by the binder); how many.
+ int32 AgendaReturn(int32 Night,double NightHour);
+ // Gone from the station now (GoneNight set and its return not yet due by this game's clock): FS47Predecessor's tally does not count it.
+ bool AgendaAway(const FJob& J) const;
+ void StepAgendaOriginals(double Dt);
+ static bool AgendaOriginalsSelfTest(TArray<FString>& Lines);
+ // CROSSTALK-20261125 (S47Crosstalk.h, S47Crosstalk.cpp; s47.signal.Crosstalk with s47.alien.Hive): the hive's emissions at the receiver.
+ // StepCrosstalk: each step (the acts' places for the hive, what is on the air, the catch on the TUNE page, followed, ignored).
+ // CrosstalkEar: the monitor's frame, its key as far as the band reaches it (beside the neighbour's). CrosstalkTune: the search layer's
+ // closeness to it on TUNE (false: nothing to tune to). CrosstalkTarget: the road-local place a caught one points at (false: none).
+ void StepCrosstalk(double Dt);
+ void CrosstalkEar(double AudioFrom,double AudioTo,float Gain);
+ bool CrosstalkTune(double& OutCloseness,bool& bOutLocked) const;
+ bool CrosstalkTarget(const FS47HiveEmission& E,FVector2D& Out,FString& OutTarget) const;
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
+ // AGENDA-W3W4-20261125 (not saved: the jobs carry their own state): the visits and sabotages seen (-1 not yet read), the last night
+ // a hand took one out, the cue on entering the station said, the next try, the clock last stepped.
+ int32 AgSeenVisits=-1,AgSeenSabs=-1,AgPullNight=0;bool bAgCue=false;double AgTryT=0,AgLastClock=-1;
  static bool CasesWardSelfTest(TArray<FString>& Lines);
  // Critic round 5: the line has something behind it as Dr. Ward counts it (FS47FreeformCases::Supported, with the traces kept):
  // FS47Predecessor::Count and the case board's warning before a filing go by the same sum.
@@ -1693,7 +1742,7 @@ private:
  void StepDirection();
  void SaveDirection(const S47J::FObj& Out) const;
  void LoadDirection(const S47J::FObj& Saved);
- bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
+ bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false,bTestDayMore=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
  int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
  int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20;
@@ -1704,7 +1753,7 @@ private:
  FString DeskLine;
  // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): the write-up's own sentence of the last card paid (S47EconFollow::CardTimeLine), empty for none.
  FString PaperLine;
- int32 DeskNight=0,DeskCards=0;
+ int32 DeskNight=0,DeskCards=0,DeskDayCards=0; // DAY-WORK-MORE-20261125: of DeskCards, the day surveys (never a third card's eyes)
  void DeskWork(const FJob& J);
  TSet<FString> Kit;
  // N1110 (PLAY-31-34): the control room's ceiling tubes that have gone out for good in this game (indices 2 to 7 of room.tubes; 0 and 1 are the

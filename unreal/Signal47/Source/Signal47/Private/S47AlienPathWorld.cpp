@@ -16,6 +16,8 @@ namespace S47AlienPathWorldLocal
   FString Area,Said;
   TArray<FVector2D> Ways;
   FVector2D Anchor=FVector2D::ZeroVector; // D209-TESTFIX: the rooms are taken within RoomReachM of this (see Read)
+  FVector2D NoneAt=FVector2D::ZeroVector; // REVIEW4-20261125: where the player was when no room was found in reach
+  bool bNoReach=false;                    // REVIEW4-20261125: none here because no room under a roof was in reach (looked for again)
   uint32 Sign=0;
   uint64 Frame=0,CheckedAt=0;
   int32 Frames=0;
@@ -30,6 +32,21 @@ namespace S47AlienPathWorldLocal
  // within RoomReachM of the place's anchor make the grid (at SARO the control room's middle, 0 0; elsewhere where the player was
  // when the place was entered); the walk rects and colliders are all still read.
  constexpr double RoomReachM=40.;
+ // REVIEW4-20261125 (s47.alien.PathRoomAnchor): outside SARO the anchor is the middle of the nearest room under a roof within
+ // AnchorSeekM of the player; a room is taken when any of it is within RoomReachM of that, and with it every room of its building (a
+ // room under a roof within BuildingGapM of one taken, so long as any of it is within BuildingReachM); none found: looked for again
+ // once the player is ReanchorM from where it was looked for
+ constexpr double AnchorSeekM=80.,BuildingGapM=1.2,BuildingReachM=RoomReachM*2.,ReanchorM=20.;
+ inline double BoxDist(const FBox2D& B,const FVector2D& P)
+ {
+  const double Dx=FMath::Max3(0.,B.Min.X-P.X,P.X-B.Max.X),Dz=FMath::Max3(0.,B.Min.Y-P.Y,P.Y-B.Max.Y);
+  return FMath::Sqrt(Dx*Dx+Dz*Dz);
+ }
+ inline double BoxGap(const FBox2D& A,const FBox2D& B)
+ {
+  const double Dx=FMath::Max3(0.,A.Min.X-B.Max.X,B.Min.X-A.Max.X),Dz=FMath::Max3(0.,A.Min.Y-B.Max.Y,B.Min.Y-A.Max.Y);
+  return FMath::Sqrt(Dx*Dx+Dz*Dz);
+ }
 
  // What the walk's rects say now: every rect's place and whether it is on (a door opened, a leaf swung, a thing moved changes it).
  // PATH-TILES-20261125: a cow walking inside the bounds (S47Herd MoveObstacle at SARO) still changes it; FGrid::Refresh then reads
@@ -48,9 +65,12 @@ namespace S47AlienPathWorldLocal
   };
   for(const FS47Rect& Z:Web->Zones())if(Z.bEnabled)Add(Z);
   H=HashCombineFast(H,0x5eedu);
+  const bool bLeaves=S47AlienPath::OpenLeavesOn();
+  H=HashCombineFast(H,bLeaves?1u:0u);
   for(const FS47Rect& C:Web->Colliders())
   {
    if(!C.bEnabled||C.Id.Contains(TEXT("lock-"))||C.Id.Contains(TEXT("leaf"),ESearchCase::IgnoreCase)||C.Id.Contains(TEXT("door"),ESearchCase::IgnoreCase))continue;
+   if(bLeaves&&Web->IsOpenDoorLeaf(C))continue; // PATH-TEST2-20261125 (s47.alien.PathOpenLeaves), as Read
    if(bBounds&&(C.MaxX<Lo.X||C.MinX>Hi.X||C.MaxZ<Lo.Y||C.MinZ>Hi.Y))continue;
    Add(C);
   }
@@ -58,34 +78,93 @@ namespace S47AlienPathWorldLocal
  }
 
  // What the grid is read off: the walk's own rects and colliders as they stand now, the rooms under a roof, the walk's land.
- void Read(US47Main* M,AS47Walker* W,const FVector2D& Anchor,S47AlienPath::FInput& In)
+ // bSeek: the anchor is looked for now (a new place, or again: REVIEW4-20261125); false when none was found (Anchor unchanged)
+ bool Read(US47Main* M,AS47Walker* W,FVector2D& Anchor,bool bSeek,S47AlienPath::FInput& In)
  {
   AS47Web* Web=M->Web.Get();
   UWorld* World=Web->GetWorld();
   const bool bSaro=Web->Area()==TEXT("saro");
-  for(const FS47Rect& Z:Web->Zones())
+  const bool bWhole=!bSaro&&S47AlienPath::RoomAnchorOn(); // REVIEW4-20261125
+  bool bFound=true;
+  if(bSeek)Anchor=bSaro?FVector2D::ZeroVector:FVector2D(W->Pos.X,W->Pos.Z);
+  // (REVIEW4-20261125: the zones that may be rooms, each asked about its roof at most once)
+  struct FCand{int32 Zone;FBox2D Box;int8 Roof=-1;};
+  TArray<FCand> Cands;
+  const auto UnderRoof=[World,W](FCand& K)
   {
-   if(!Z.bEnabled)continue; // (a shut door's zone: no way through)
+   if(K.Roof<0)
+   {
+    const FVector2D C=K.Box.GetCenter();
+    FCollisionQueryParams Up(SCENE_QUERY_STAT(S47AlienPathRoof),true,W);
+    FHitResult Roof;
+    K.Roof=World->LineTraceSingleByChannel(Roof,S47Three::ToUE(FVector(C.X,W->FloorY+.6,C.Y)),S47Three::ToUE(FVector(C.X,W->FloorY+9.,C.Y)),ECC_Visibility,Up)?1:0;
+   }
+   return K.Roof==1;
+  };
+  const TArray<FS47Rect>& Zones=Web->Zones();
+  for(int32 Zi=0;Zi<Zones.Num();++Zi)
+  {
+   const FS47Rect& Z=Zones[Zi];
    const FBox2D Box(FVector2D(Z.MinX,Z.MinZ),FVector2D(Z.MaxX,Z.MaxZ));
+   const bool bDoor=Z.Id.EndsWith(TEXT("Door"))||Z.Id==TEXT("gate")||Z.Id.Contains(TEXT("threshold"),ESearchCase::IgnoreCase);
+   if(!Z.bEnabled){if(bDoor)In.Shut.Add({Box,Z.Id});continue;} // (a shut door's zone: no way through; PATH-TEST2-20261125: kept for the audit)
    In.Walk.Add({Box,Z.Id});
-   if(Z.Id.EndsWith(TEXT("Door"))||Z.Id==TEXT("gate")||Z.Id.Contains(TEXT("threshold"),ESearchCase::IgnoreCase)){In.Doors.Add({Box,Z.Id});continue;}
-   const FVector2D Size=Box.GetSize(),C=Box.GetCenter();
+   if(bDoor){In.Doors.Add({Box,Z.Id});continue;}
+   const FVector2D Size=Box.GetSize();
    if(Size.X>30.||Size.Y>30.||!World)continue;
-   if(FVector2D::Distance(C,Anchor)>RoomReachM)continue; // (D209-TESTFIX: another place's room in the same walk)
+   Cands.Add({Zi,Box});
+  }
+  TArray<bool> Take;Take.Init(false,Cands.Num());
+  if(bWhole)
+  {
+   // the anchor: the nearest room under a roof to the player (within AnchorSeekM)
+   if(bSeek)
+   {
+    TArray<int32> Order;
+    for(int32 K=0;K<Cands.Num();++K)if(BoxDist(Cands[K].Box,Anchor)<=AnchorSeekM)Order.Add(K);
+    const FVector2D P=Anchor;
+    Order.Sort([&Cands,&P](int32 A,int32 B){return BoxDist(Cands[A].Box,P)<BoxDist(Cands[B].Box,P);});
+    bFound=false;
+    for(const int32 K:Order)if(UnderRoof(Cands[K])){Anchor=Cands[K].Box.GetCenter();bFound=true;break;}
+   }
+   if(bFound)
+   {
+    // whole rooms in reach, then the rest of each building they are in
+    for(int32 K=0;K<Cands.Num();++K)Take[K]=BoxDist(Cands[K].Box,Anchor)<=RoomReachM&&UnderRoof(Cands[K]);
+    for(bool bMore=true;bMore;)
+    {
+     bMore=false;
+     for(int32 K=0;K<Cands.Num();++K)
+     {
+      if(Take[K]||BoxDist(Cands[K].Box,Anchor)>BuildingReachM)continue;
+      bool bNext=false;
+      for(int32 J=0;J<Cands.Num()&&!bNext;++J)bNext=Take[J]&&BoxGap(Cands[J].Box,Cands[K].Box)<=BuildingGapM;
+      if(bNext&&UnderRoof(Cands[K])){Take[K]=true;bMore=true;}
+     }
+    }
+   }
+  }
+  else for(int32 K=0;K<Cands.Num();++K)Take[K]=FVector2D::Distance(Cands[K].Box.GetCenter(),Anchor)<=RoomReachM&&UnderRoof(Cands[K]); // (D209-TESTFIX: another place's room in the same walk)
+  for(int32 K=0;K<Cands.Num();++K)
+  {
+   if(!Take[K])continue;
    // under a roof: a room
-   FCollisionQueryParams Up(SCENE_QUERY_STAT(S47AlienPathRoof),true,W);
-   FHitResult Roof;
-   if(!World->LineTraceSingleByChannel(Roof,S47Three::ToUE(FVector(C.X,W->FloorY+.6,C.Y)),S47Three::ToUE(FVector(C.X,W->FloorY+9.,C.Y)),ECC_Visibility,Up))continue;
+   const FS47Rect& Z=Zones[Cands[K].Zone];
+   const FBox2D Box=Cands[K].Box;
+   const FVector2D Size=Box.GetSize(),C=Box.GetCenter();
    const bool bControl=bSaro&&Z.Id.IsEmpty()&&Z.MinX<0&&Z.MaxX>0&&Z.MinZ<0&&Z.MaxZ>0&&Size.X<14.;
    const FString Name=bControl?FString(TEXT("control room")):Z.Id==TEXT("lab")?FString(TEXT("photo lab")):Z.Id==TEXT("office:roomZone")?FString(TEXT("office")):Z.Id==TEXT("saroToilet:room")?FString(TEXT("toilet"))
     :Z.Id.IsEmpty()?FString::Printf(TEXT("room at %.0f %.0f"),C.X,C.Y):Z.Id;
    In.Hull.Add({Box,Name});
    In.Rooms.Add({Box,Name});
   }
+  const bool bLeaves=S47AlienPath::OpenLeavesOn();
   for(const FS47Rect& C:Web->Colliders())
   {
    // (not a door's lock or leaf: the door's own zone says whether it is a way through)
    if(!C.bEnabled||C.Id.Contains(TEXT("lock-"))||C.Id.Contains(TEXT("leaf"),ESearchCase::IgnoreCase)||C.Id.Contains(TEXT("door"),ESearchCase::IgnoreCase))continue;
+   // PATH-TEST2-20261125 (s47.alien.PathOpenLeaves): nor an open web door's leaf, which has no id (SetDoor adds it while open)
+   if(bLeaves&&Web->IsOpenDoorLeaf(C))continue;
    In.Solid.Add({FBox2D(FVector2D(C.MinX,C.MinZ),FVector2D(C.MaxX,C.MaxZ)),C.Id});
   }
   // the east wing at SARO has no walk zones (its floor is the land, its walls colliders): its four rooms by their walls, named,
@@ -108,6 +187,7 @@ namespace S47AlienPathWorldLocal
   // the land: the walk's own open land (AS47Walker::Walkable's second answer; its zones are the rects above)
   const TWeakObjectPtr<AS47Walker> Walker=W;
   In.Land=[Walker](double X,double Z){return Walker.IsValid()&&Walker->OpenLand&&Walker->OpenLand(X,Z);};
+  return bFound;
  }
 }
 
@@ -126,19 +206,27 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
  if(S.Frame==GFrameCounter&&S.bBegun)return S.Grid.Ready()&&!S.bNone?&S.Grid:nullptr;
  S.Frame=GFrameCounter;
  const bool bNewPlace=!S.bBegun||S.Web.Get()!=Web||S.Area!=Web->Area();
+ // REVIEW4-20261125 (s47.alien.PathRoomAnchor): none here for want of a room in reach: looked for again once the player has gone on
+ const bool bAgain=!bNewPlace&&S.bNoReach&&S47AlienPath::RoomAnchorOn()&&GFrameCounter-S.CheckedAt>=15&&FVector2D::Distance(FVector2D(W->Pos.X,W->Pos.Z),S.NoneAt)>ReanchorM;
  // has the walk changed? asked four times a second (and at once in a new place)
  if(bNewPlace||GFrameCounter-S.CheckedAt>=15)
  {
   S.CheckedAt=GFrameCounter;
   const uint32 Sign=Signature(Web,S.Grid);
-  if(bNewPlace||Sign!=S.Sign)
+  if(bNewPlace||bAgain||Sign!=S.Sign)
   {
    S47AlienPath::FInput In;
-   if(bNewPlace)S.Anchor=Web->Area()==TEXT("saro")?FVector2D::ZeroVector:FVector2D(W->Pos.X,W->Pos.Z);
-   Read(M,W,S.Anchor,In);
+   const bool bFresh=bNewPlace||bAgain;
+   Read(M,W,S.Anchor,bFresh,In);
    S.Sign=Sign;S.Web=Web;S.Area=Web->Area();
    S.bNone=In.Hull.Num()==0;
-   if(bNewPlace){S.Grid=S47AlienPath::FGrid();S.Grid.Begin(In);S.Frames=0;S.Seconds=0;S.bSaidReady=false;}
+   if(bFresh)
+   {
+    S.bNoReach=S.bNone&&Web->Area()!=TEXT("saro")&&S47AlienPath::RoomAnchorOn();
+    S.NoneAt=FVector2D(W->Pos.X,W->Pos.Z);
+    if(bAgain&&!S.bNone)UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: a room under a roof in reach of %s now (the player %.0f m on): the grid is read round %.0f %.0f"),*Web->Area(),ReanchorM,S.Anchor.X,S.Anchor.Y);
+   }
+   if(bFresh){S.Grid=S47AlienPath::FGrid();S.Grid.Begin(In);S.Frames=0;S.Seconds=0;S.bSaidReady=false;}
    else{const double T0=FPlatformTime::Seconds();if(S.Grid.Refresh(In)){S.Frames=0;S.Seconds=0;S.bSaidReady=false;}if(S.Grid.Ready())UE_LOG(LogS47AlienPath,Verbose,TEXT("S47: alien path: the walk of %s changed, the grid worked out again in %.1f ms (%s)"),*S.Area,(FPlatformTime::Seconds()-T0)*1000.,
     S.Grid.LastTiles()<0?TEXT("whole"):*FString::Printf(TEXT("%d of %d tiles"),S.Grid.LastTiles(),S.Grid.TileCount()));}
    // D209-TESTFIX: rooms whose bounds are more than MaxCells (Begin leaves no cells): said at once, and none, as with no room
@@ -153,7 +241,8 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
    S.Said=FString::Printf(TEXT("%s: %.0f by %.0f m, %d walk rects, %d colliders, %d rooms under a roof, %d rooms named, %d doors open"),*S.Area,Size.X,Size.Y,In.Walk.Num(),In.Solid.Num(),In.Hull.Num(),In.Rooms.Num(),In.Doors.Num());
    if(bNewPlace)
    {
-    if(S.bNone&&In.Hull.Num()==0)UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: no room under a roof found in %s: the figures move there as before"),*S.Area)
+    if(S.bNone&&In.Hull.Num()==0&&S.bNoReach)UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: no room under a roof within %.0f m of the player in %s: the figures move there as before (looked for again %.0f m on)"),AnchorSeekM,*S.Area,ReanchorM)
+    else if(S.bNone&&In.Hull.Num()==0)UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: no room under a roof found in %s: the figures move there as before"),*S.Area)
     else if(S.bNone){}
     else UE_LOG(LogS47AlienPath,Display,TEXT("S47: alien path: reading the grid of %s"),*S.Said);
    }
@@ -178,6 +267,15 @@ const S47AlienPath::FGrid* FS47AlienPathWorld::Use(US47Main* M)
  {
   const double T0=FPlatformTime::Seconds();
   while(!S.Grid.Settle(20000)&&FPlatformTime::Seconds()-T0<.002){}
+  // REVIEW4-20261125 (s47.alien.PathSettleSafe): a short rest finished now; and one begun again and again by a moving collider
+  // (a cow) finished at once, so the parts are never left stale (bounded: the whole grid's fill at most, a few ms, once)
+  if(S.Grid.Settling()&&S47AlienPath::SettleSafeOn()&&(S.Grid.SettleLeft()<=S47AlienPath::FGrid::SettleFinishWork||S.Grid.SettleRestarts()>=S47AlienPath::FGrid::SettleMaxRestarts))
+  {
+   const int32 Restarts=S.Grid.SettleRestarts();
+   const double T1=FPlatformTime::Seconds();
+   for(int32 N=0;N<8&&!S.Grid.Settle(1<<20);++N){}
+   if(Restarts>=S47AlienPath::FGrid::SettleMaxRestarts)UE_LOG(LogS47AlienPath,Verbose,TEXT("S47: alien path: the parts of %s begun again %d times; finished at once (%.1f ms)"),*S.Area,Restarts,(FPlatformTime::Seconds()-T1)*1000.);
+  }
  }
  if(!S.bSaidReady)
  {

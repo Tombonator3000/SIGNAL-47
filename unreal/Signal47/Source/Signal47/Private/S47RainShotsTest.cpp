@@ -70,6 +70,8 @@ void FS47FreeformTest::StepRainShots(double Dt)
   Cv->Set(1, ECVF_SetByCode);
   RainStage = MakeShared<FS47InvasionStage>(M);
   RainStage->Begin(FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z));
+  RainStage->SetTestRainLit(1.); // RAIN-STORM-SHOTS-20261125: at night the streaks are dim (alpha .23); lit as in a flash so the pictures show them
+  // the storm is started by Step (wave 3 -> Dev weather Storm -> StepStorm activates NS_S47_Rain); the first frames below run it before any picture
   UE_LOG(LogTemp, Display, TEXT("S47 rain shot dir: %s"), *FPaths::ConvertRelativePathToFull(Root));
   UE_LOG(LogTemp, Display, TEXT("S47 rain shot fx: NS_S47_Rain %s"), RainStage->RainFxOn() ? TEXT("loaded (the streaks drawn)")
    : TEXT("NOT loaded (S47FxPass: absent): the cover is measured and checked, the pictures show no streaks"));
@@ -108,6 +110,8 @@ void FS47FreeformTest::StepRainShots(double Dt)
    else if (View == 3) { bGood = C.Alpha >= .9 && C.Rect.Share > .2; Want = TEXT("outside: the rain whole"); }
    else { bGood = C.Rect.Roofed == 0 && (C.Alpha <= .01 || C.Rect.Share > 0); Want = TEXT("in the doorway: no roofed cell in the box"); }
   }
+  // RAIN-STORM-SHOTS-20261125: with NS_S47_Rain loaded the switch-off views and the yard view must have the rain running, or the pictures prove nothing
+  if (RainStage->RainFxOn() && (Mode == 1 || View == 3) && !RainStage->RainFxActive()) { bGood = false; Want += TEXT(" + the rain component active (it is not: no streaks)"); }
   if (!bGood) ++ServiceTrial;
   UE_LOG(LogTemp, Display, TEXT("S47 rain shot %s %s: %s from (%.2f %.2f) floor %.2f space %s, %s -> %s/%s.png"), bGood ? TEXT("PASS") : TEXT("FAIL"), *Want, *Name,
    Stand.X, Stand.Y, M->Player->FloorY, *M->Space, *S47RainCover::Describe(C), *FPaths::ConvertRelativePathToFull(Root), *Name);

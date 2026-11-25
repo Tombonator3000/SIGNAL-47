@@ -594,6 +594,7 @@ void FS47StrikeField::StepRain(double Dt)
 		return;
 	}
 	RainIdle = 0;
+	S47RainCover::Claim(); // SHOWER-RAIN-20261125: the weather's shower rain stands aside here
 	// at the player's feet (the streaks are short-lived, so they keep up with a walk; in the truck the cab keeps them out anyway);
 	// RAIN-INDOOR-20261124: only where the sky is open over the ground, and faded out inside a building (S47RainCover)
 	const S47Weather::FLive& Wx = S47Weather::Live();

@@ -269,12 +269,19 @@ void FS47InvasionStage::Bolt(const FVector& FeetThree)
  }
 }
 
+bool FS47InvasionStage::RainFxActive() const
+{
+ const UNiagaraComponent* C = RainFx.Get();
+ return C && C->IsActive();
+}
+
 void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
 {
  using namespace S47InvasionLocal;
  const bool bStorm = WeatherNow == S47DevWaves::EWeather::Storm;
  const bool bCalm = M->Flow && M->Flow->bCalmFlash;
- // the rain round the player
+ // the rain round the player (SHOWER-RAIN-20261125: Claim, so the weather's shower rain stands aside while the storm rains)
+ if (bStorm) S47RainCover::Claim();
  if (UNiagaraComponent* C = RainFx.Get())
  {
   const S47FxPass::FRain R = S47FxPass::RainRates(bStorm ? .85 : 0., S47FxPass::Tier(M));
@@ -283,7 +290,7 @@ void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
   {
    // RAIN-INDOOR-20261124: in the sky-open columns round the player only, faded out in SARO's rooms (S47RainCover)
    const S47Weather::FLive& L = S47Weather::Live();
-   S47RainCover::Drive(RainCover, M, C, FeetThree, Dt, R.Cpu, R.Gpu, R.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(Flash, .1));
+   S47RainCover::Drive(RainCover, M, C, FeetThree, Dt, R.Cpu, R.Gpu, R.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(FMath::Max(Flash, .1), TestRainLit));
    if (!bStorm && R.Cpu == 0 && R.Gpu == 0) C->DeactivateImmediate();
   }
  }

@@ -6,6 +6,7 @@
 #include "S47World.h"
 #include "S47DevEvents.h"
 #include "S47Main.h"
+#include "S47Office.h"
 #include "S47SaroClip.h"
 #include "S47SaroFixes.h"
 #include "S47Three.h"
@@ -55,7 +56,9 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
   // Tom's second picture: from the service road's mouth, looking at the highway.
   { TEXT("Stop sign: Tom's view of the corner"), 13.6, FVector2D(-15.2, 22.4), FVector(-26.0, .9, 21.2), TEXT("PT-STOP: the corner where the stop sign stood") },
   // Tom's third and fourth: the hall from the corridor's west, and the cabinet.
-  { TEXT("Hall: Tom's view east"), 11, FVector2D(-2.4, 5.55), FVector(1.9, 1.2, 6.1), TEXT("PT-HALL: the cabinet out of the bay, no bar over the door, the restroom door's note") },
+  { TEXT("Hall: Tom's view east"), 11, FVector2D(-2.4, 5.55), FVector(1.9, 1.2, 6.1), TEXT("PT-HALL: the hall past the bay (KEY-DRESSER: no cabinet), no bar over the door, the restroom door's note") },
+  // KEY-DRESSER-20261125: s47.saro.KeyInDresser 1 shows the spare on the hall dresser beside the walkie; 0 the old cabinet's view.
+  { TEXT("Hall: the key on the dresser"), 11, FVector2D(-4.0, 6.05), FVector(-4.02, .76, 5.18), TEXT("KEY-DRESSER: Dale's tagged spare on the hall dresser, by the walkie; no cabinet in the hall") },
   { TEXT("Hall: the cabinet"), 11, FVector2D(-1.35, 5.25), FVector(-1.35, .85, 6.45), TEXT("PT-HALL: the service cabinet, no sign over it") },
   { TEXT("Hall: the bay and the Operations door"), 11, FVector2D(-.3, 5.35), FVector(.45, 2.0, 7.1), TEXT("PT-HALL: the bay, the door and the space over it") },
   { TEXT("Hall: the restroom door"), 11, FVector2D(.75, 5.75), FVector(1.96, 1.4, 5.7), TEXT("PT-HALL: the restroom door, locked with Dale's note") },
@@ -76,9 +79,11 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
   { TEXT("Generator outside: the control box"), 22.5, FVector2D(6.1, 6.2), FVector(4.9, .45, 7.6), TEXT("SARO-GEN: Start / fuel at the standby generator's control box") },
   { TEXT("Truck ramp: Tom's view west off its side"), 22.5, FVector2D(7.6, 14.6), FVector(-7.3, .3, 15.5), TEXT("SARO-RAMP: the ramp's west side, open to the walk") },
  };
+ const bool bKeyOnDresser = FS47Office::KeyInDresserOn();
  for (const FView& V : Views)
  {
   const FView Copy = V;
+  if (FCString::Strcmp(Copy.Label, bKeyOnDresser ? TEXT("Hall: the cabinet") : TEXT("Hall: the key on the dresser")) == 0) continue;
   E.AddFreeform(Group, Copy.Label, FString::Printf(TEXT("%.0f:%02.0f at SARO; a picture in a sweep"), FMath::FloorToDouble(Copy.Hour), FMath::Frac(Copy.Hour) * 60), [View, Copy] { View(Copy.Hour, Copy.Stand, Copy.Look, Copy.Say); });
  }
 

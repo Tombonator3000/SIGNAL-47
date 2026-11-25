@@ -46,6 +46,7 @@ S47Binder::FSource FS47FreeformSession::BinderSource() const
    // Critic 12 Nov: the plain extra-tick take (GAMEPLAY-LOOP-01) has no phenomenon of its own: it belongs with Case 01, the pulsar's.
    if(J.bAnomaly)JobIn.CaseLine=PlainAnomaly(J)?0:FS47FreeformCases::LineForFinding(J.Phenomenon);
   }
+  JobIn.Showed+=AgendaSleeveWords(J); // AGENDA-W3W4-20261125: out of its sleeve, or its sleeve empty (empty otherwise)
   Src.Jobs.Add(MoveTemp(JobIn));
  }
  for(const TPair<FString,FString>& Kept:Findings)Src.Findings.Add({Kept.Key,Kept.Value,FindingDays.FindRef(Kept.Key)});
@@ -80,6 +81,12 @@ void FS47FreeformSession::OpenBinder()
 {
  // A packet in hand comes first, wherever the binder was left open: it opens at TODAY'S FILING with the packet chosen.
  if(Work.ContainsByPredicate([](const FJob& X){return X.Stage==EJobStage::Packet;}))BinderView->Tab=-1;
+ // AGENDA-W3W4-20261125: at the binder itself, an original out of its sleeve goes back in it, said
+ if(NearBinder())
+ {
+  const TArray<FString> Back=AgendaPutBack();
+  if(Back.Num()>0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("Back in its sleeve: original %s."),*FString::Join(Back,TEXT(", "))),5);
+ }
  ShowBinder();
 }
 void FS47FreeformSession::BinderShow(const FString& EntryKey,int32 Page)
