@@ -6,6 +6,21 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 25. november kl. 04:18 (d206), versjon 0.9.206
+
+Toms svar i natt og nye systemer. Ikke spilt av menneske.
+
+- **Dagarbeid (`s47.loop.DayWorkMore`):** 5–7 kort per dag fra dag 2, første kl. 08:00, spredt gjennom dagen. De tre vanlige kortene betaler som før; dagsurveyene gir $1 hver, høyst $10 i uka (uke 1 maks ca. $140).
+- **Originaler (`s47.alien.AgendaOriginals`, `AgendaRetrieve`, `AgendaReturn`):** i uke 3 trekker originaler oppmerksomhet og kan komme ut av lomma; i uke 4 hentes et som er latt ute, og kommer tilbake på gulvet ved permen natta etter (senest to netter). Slutten kan ikke tapes på dette.
+- **Romvesenenes roller (`s47.alien.AgendaCards`, `CryptidGroup`):** Nordic står på åsen og krysser veien, Cosmic viser seg bare netter hun svarer, krabben har egen andel per uke; kryptidene er egen gruppe.
+- **Regn:** vanlige byger i Freeform har nå synlig regn (`s47.weather.ShowerRain`), lysere om natta (`s47.weather.RainNightLit`), aldri inne. Stjernehimmelen urørt.
+- **SARO:** matboksen er borte fra kontrollrommet (`s47.look.NoLunchPail`); serviceskapet er ute av gangen og reservenøkkelen ligger på kommoden ved walkien (`s47.saro.KeyInDresser`).
+- **The Hive og CROSSTALK** er bygget, men av (`s47.alien.Hive 0`) til 30-nattersprøven er ren.
+- **F10 «Weather (all)»:** 11 værtilstander, 37 bilder, alle PASS.
+- **Veifinning:** kontoret nås gjennom åpen dør, Roswell-rutene går rundt rekkverk (sidesteg), telling og prøve rettet.
+- **Rettelser:** 11 fra uavhengig gjennomlesing (bl.a. lønnsgulv, Hive-tilstand i selvtester, CROSSTALK-fangst etter ny plan, regnkomponent).
+- **Prøver:** forprøve med selvtest OK, F10 4/4, 8/8 og 37/37, veifinning PASS 48/48, regresjon PASS. Full gate PASS, pakke installert.
+
 ## Installert 25. november kl. 01:09 (d205), versjon 0.9.205
 
 Ikke spilt av menneske.
