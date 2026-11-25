@@ -35,9 +35,13 @@ public:
 	void SetCarOut(bool bOn);
 	// NPC-DAY (S47TownDay, Freeform): the car stays parked outside while he is not in (gone to lunch on foot). Off: as before.
 	void SetCarHeld(bool bOn);
+	/** FX-LOOSE-20261125: the F10 sweep's "Sheriff's car lights" parks the patrol car at the office whoever is in (the deputy sleeps at home
+	 *  at night in Freeform); false gives the town its own state again. Dev lines only; never saved. */
+	void SetDevCar(bool bOn);
 	// TOWN-LOOK2: once a rebuilt substation stands, the parked car goes to its contract's spot.
 	void RePlaceCar() { PlaceCar(); }
 	bool bCarHeld = false;
+	bool bDevCar = false; // SetDevCar
 	void SetPaper(bool bOn);
 	void Update(double T, double Clock, bool bHold = false);
 	void Shine(int32 Src, const TArray<int32>& Slots, double K);

@@ -133,10 +133,11 @@ void FS47Town::SetDeputy(bool bOn)
 }
 void FS47Town::SetCarOut(bool bOn) { bCarOut = bOn && !bDeputyIn; PlaceCar(); }
 void FS47Town::SetCarHeld(bool bOn) { if (bCarHeld == bOn) return; bCarHeld = bOn; PlaceCar(); }
+void FS47Town::SetDevCar(bool bOn) { if (bDevCar == bOn) return; bDevCar = bOn; PlaceCar(); }
 
 void FS47Town::PlaceCar()
 {
-	const bool bOut = bCarOut, bHere = bDeputyIn || bOut || bCarHeld;
+	const bool bOut = bCarOut, bHere = bDeputyIn || bOut || bCarHeld || bDevCar;
 	double X = bOut ? CarShoulder.X : -12.3, Z = bOut ? CarShoulder.Z : 2106.5;
 	// TOWN-LOOK2-20261119: with the rebuilt substation standing, parked on its contract's `patrol` spot (3 m south, clear of the
 	// reception's street windows: sheriff findings r1, 3).

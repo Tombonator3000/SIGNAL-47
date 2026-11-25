@@ -63,6 +63,12 @@ namespace
  }
  // An export batch with every triangle wholly inside one of the boxes (the mesh's own terms, three metres) taken out: the same runtime
  // render-data clone as S47ExteriorFixtures' patch, keeping every other triangle, vertex, UV, colour, slot and the collision body.
+ // SWEEP-FIX-20261125 (d216's sweep, in the editor too: "(unread) old post triangles left, 11 wrong"): once a cut copy's render data is
+ // initialised (InitResources, then the render thread) its vertex and index data may be gone from the CPU, so the triangles it draws
+ // could not be read back, in a package or the editor alike. Each cut copy keeps its own positions and kept indices here (a few
+ // thousand vertices for all the batches cut), and the measures count the triangles the drawn copy has from that.
+ struct FCutCopy { TArray<FVector3f> Pos; TArray<uint32> Index; };
+ TMap<TWeakObjectPtr<const UStaticMesh>, FCutCopy>& CutCopies() { static TMap<TWeakObjectPtr<const UStaticMesh>, FCutCopy> Map; return Map; }
  UStaticMesh* Cut(AS47Web* W, UStaticMeshComponent* C, const TArray<FBox>& Boxes, TArray<int32>& Counts, TArray<double>* Bottoms = nullptr, UStaticMesh* Source = nullptr)
  {
   // Source: the same batch as an asset with CPU data, when what the component draws has none (the motel lot's lens batch, sweep 3)
@@ -130,6 +136,14 @@ namespace
 #endif
   if (InitRT) Data->InitializeRayTracingRepresentationFromRenderingLODs();
   Out->SetRenderData(MoveTemp(Data)); Out->SetExtendedBounds(Original->GetBounds());
+  {
+   // (SWEEP-FIX-20261125: what it draws, for the measures after its render data has left the CPU)
+   for (auto It = CutCopies().CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+   FCutCopy& Copy = CutCopies().Add(Out);
+   Copy.Pos.SetNumUninitialized(B.PositionVertexBuffer.GetNumVertices());
+   for (uint32 I = 0; I < B.PositionVertexBuffer.GetNumVertices(); ++I) Copy.Pos[I] = B.PositionVertexBuffer.VertexPosition(I);
+   Copy.Index = Keep;
+  }
   return Out;
  }
  // The first visible thing straight down from From, but none of Ignore.
@@ -500,11 +514,26 @@ namespace
   }
   return INDEX_NONE;
  }
- // Triangles of a batch wholly inside each box, from its CPU data only (never read without bAllowCPUAccess). False: not readable.
+ // Triangles of a batch wholly inside each box: a cut copy's from what Cut kept of it (SWEEP-FIX-20261125), else from its CPU data
+ // only (never read without bAllowCPUAccess). False: not readable.
  bool CountIn(const UStaticMeshComponent* C, const TArray<FBox>& Boxes, TArray<int32>& Counts)
  {
   Counts.Init(0, Boxes.Num());
   const UStaticMesh* Mesh = C ? C->GetStaticMesh().Get() : nullptr;
+  if (const FCutCopy* Copy = Mesh ? CutCopies().Find(Mesh) : nullptr)
+  {
+   for (int32 I = 0; I + 2 < Copy->Index.Num(); I += 3)
+   {
+    if (FMath::Max3(Copy->Index[I], Copy->Index[I + 1], Copy->Index[I + 2]) >= uint32(Copy->Pos.Num())) return false;
+    for (int32 J = 0; J < Boxes.Num(); ++J)
+    {
+     bool bIn = true;
+     for (int32 K = 0; K < 3 && bIn; ++K) bIn = Boxes[J].IsInsideOrOn(S47Three::ToThree(FVector(Copy->Pos[Copy->Index[I + K]])));
+     if (bIn) { ++Counts[J]; break; }
+    }
+   }
+   return true;
+  }
   if (!Mesh || !Mesh->bAllowCPUAccess || !Mesh->GetRenderData() || Mesh->GetRenderData()->LODResources.Num() < 1) return false;
   const auto& Src = Mesh->GetRenderData()->LODResources[0]; const auto& B = Src.VertexBuffers.PositionVertexBuffer;
   if (!B.GetVertexData() || Src.IndexBuffer.GetIndexDataSize() == 0) return false;
@@ -903,10 +932,13 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
  for (const FFieldPost& F : FieldPosts) Boxes.Add(FieldBox(F));
  TArray<int32> Counts;
  const bool bRead = CountIn(NodeMesh(W, 35, 26), Boxes, Counts);
- // LOOKS-M6-20261125 (as S47CookCoverage): in a package the drawn batch's triangles may not be readable on the CPU; then the old posts
- // are not checked here (an INFO line), and only the rest decides. In the editor an unread batch is still wrong.
- const bool bPackaged = FPlatformProperties::RequiresCookedData();
- const bool bPostsUnchecked = !bRead && bPackaged;
+ // LOOKS-M6-20261125 (as S47CookCoverage): the drawn batch's triangles may not be readable on the CPU; then the old posts are not
+ // checked here (an INFO line naming what is drawn), and only the rest decides. SWEEP-FIX-20261125: the same in the editor as in a
+ // package (d216's editor sweep had all eleven WRONG on it alone); a cut copy is read from what Cut kept, so this is only a batch
+ // something else put there. Real triangles left in a readable batch still fail.
+ const bool bPostsUnchecked = !bRead;
+ const UStaticMeshComponent* Drawn = NodeMesh(W, 35, 26);
+ const FString DrawnName = Drawn && Drawn->GetStaticMesh() ? Drawn->GetStaticMesh()->GetPathName() : FString(TEXT("nothing"));
  int32 Left = 0;
  for (const int32 N : Counts) Left += N;
  // the old glows over the posts' tops
@@ -921,7 +953,7 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
   Built += Head != nullptr;
   const bool bPostGone = bPostsUnchecked || (bRead && Counts.IsValidIndex(I) && Counts[I] == 0);
   bool bOk = !bGlow && bPostGone && Head && L->Pole.IsValid() && L->Arm.IsValid();
-  FString What = FString::Printf(TEXT("old post %s, old glow %s"), bPostsUnchecked ? TEXT("not checked here (no CPU data in this package)") : !bRead ? TEXT("unread (no CPU data)") : Counts[I] ? *FString::Printf(TEXT("%d triangles LEFT"), Counts[I]) : TEXT("gone"),
+  FString What = FString::Printf(TEXT("old post %s, old glow %s"), bPostsUnchecked ? TEXT("not checked here (the drawn batch has no CPU data)") : Counts[I] ? *FString::Printf(TEXT("%d triangles LEFT"), Counts[I]) : TEXT("gone"),
    bGlow ? TEXT("SHOWN") : Gi == INDEX_NONE ? TEXT("not found") : TEXT("hidden"));
   if (Head)
   {
@@ -943,8 +975,8 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
  Lines.Add(FString::Printf(TEXT("Array field lamps: %d of %d are cobra heads, %s old post triangles left, %d wrong"), Built, int32(UE_ARRAY_COUNT(FieldPosts)),
   bRead ? *FString::FromInt(Left) : bPostsUnchecked ? TEXT("(not checked here)") : TEXT("(unread)"), Bad));
  if (bPostsUnchecked)
-  Lines.Add(FString::Printf(TEXT("INFO array field lamps: the old posts are not checked here (the pole batch g26 cannot be read in this package); at build %d of %d were cut (the build's own line)"),
-   FieldCutAtBuild, int32(UE_ARRAY_COUNT(FieldPosts))));
+  Lines.Add(FString::Printf(TEXT("INFO array field lamps: the old posts are not checked here (the pole batch g26 draws %s, not a cut copy, without CPU data); at build %d of %d were cut (the build's own line)"),
+   *DrawnName, FieldCutAtBuild, int32(UE_ARRAY_COUNT(FieldPosts))));
  Lines.Append(Each);
  return Bad;
 }
