@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "S47ArrivalArea.h"
 
 class US47Main;
 class UStaticMeshComponent;
@@ -21,10 +22,9 @@ public:
 	/** Restore from intro_arrived. Visitor gravel is clear of the annex plinth and SARO 07. */
 	void SetParked(bool bOn);
 	void RestorePersonal(const FVector& Position,double Heading,int32 ParkingVersion);
-	static FVector ArrivalPark() { return FVector(-12.8,-.60,14.3); }
-	// Arrival is based on the whole asphalt visitor area, not paint or car orientation.
-	static constexpr double ArrivalMinX=-18.2, ArrivalMaxX=-7.8, ArrivalMinZ=10.5, ArrivalMaxZ=20.5;
-	static bool FitsArrivalArea(const FVector& Position,double Heading);
+	// STORY-OUT 27: the visitor area and the personal car's measures live in S47ArrivalArea.h (US47World and FS47Truck read them there)
+	static FVector ArrivalPark() { return S47ArrivalArea::Park(); }
+	static bool FitsArrivalArea(const FVector& Position,double Heading) { return S47ArrivalArea::Fits(Position, Heading); }
 	bool ServiceWaitingVisible() const;
 	void Hide();
 	FVector ParkedPosition() const { return PersonalPark; }
@@ -41,10 +41,9 @@ public:
 	void StepPersonalDoor(bool bShown, bool bDriving, bool bCarrier, double FromHinge, double Dt);
 	static constexpr double PersonalDoorOpenAngle = 1.02, PersonalDoorRoom = 2.6;
 	FVector PersonalPosition() const { return PresentedPosition; }
-	static FVector PersonalDriverEye() { return FVector(-0.35, 1.08, -0.05); }
-	/** Credited model bounds after preparation; pivot is exactly at the footprint centre. */
-	static double PersonalHalfWidth() { return 0.9280036428; }
-	static double PersonalHalfLength() { return 2.5138963728; }
+	static FVector PersonalDriverEye() { return S47ArrivalArea::PersonalDriverEye(); }
+	static double PersonalHalfWidth() { return S47ArrivalArea::PersonalHalfWidth(); }
+	static double PersonalHalfLength() { return S47ArrivalArea::PersonalHalfLength(); }
 
 private:
 	US47Main* M = nullptr;

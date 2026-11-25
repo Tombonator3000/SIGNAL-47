@@ -260,14 +260,6 @@ void FS47EveningVisual::ParkPersonal(const FVector& Position, double Heading)
 	bParked = true;
 }
 
-bool FS47EveningVisual::FitsArrivalArea(const FVector& P,double H)
-{
- // Unreal arrival correction: stopping anywhere on this paved visitor area counts.
- // The drive controller still enforces obstacles and a sustained stop; parking paint
- // and heading are guidance, never a second hidden gameplay gate.
- return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z) && FMath::IsFinite(H)
-  && P.X>=ArrivalMinX && P.X<=ArrivalMaxX && P.Z>=ArrivalMinZ && P.Z<=ArrivalMaxZ;
-}
 void FS47EveningVisual::RestorePersonal(const FVector& P,double H,int32 Version)
 {
  const bool OldFallback=FVector2D(P.X-4.5,P.Z-14).Size()<.15;
