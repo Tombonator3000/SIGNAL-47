@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 25. november kl. 08:33 (d207), versjon 0.9.207
+
+Ikke spilt av menneske.
+
+- **Avreise og hjemkomst (`s47.alien.AgendaLeaveShow`):** natt 30 samles lysene over antennene, blusser og drar i en rask linje mot vest-nordvest; natt 36 (og hver ny runde) kommer en langsom V inn fra samme retning. Et svakt knitter i mottakeren. Én gang per lagring. F10 «Sky»: «Crew leaves (night 30)» og «Crew returns (night 36)». 0 gir de gamle passeringene.
+- **Dales fire CROSSTALK-linjer** har stemme (230 av 230 Freeform-linjer med opptak).
+- **NS_S47_Glow** finnes nå i spillet (manglet i Content); de rare lysene får stråler og gnister.
+- **Roswell ved SARO:** fotolabens skittfilm svever ikke lenger som tak over gården (`s47.saro.HideLabDirt`), gresstuster stopper ikke kroppene (`s47.alien.RoswellGrassThrough`), stolper og rekkverk er i rutenettet (`s47.alien.PathSaroProps`), trappekanter er myke (`s47.alien.PathStepEdges`), sidesteg rundt utstikkende ting (`s47.alien.RoswellSweepFix`).
+- **Prøver:** selvtest OK, F10 Sky 3/3 og Roswell 8/8, veifinning PASS 48/48; full gate PASS, pakke installert. Kjent: F10 «SARO fixes (T)» 27/33 «Generator outside» feiler i bygget (mangler CPU-data for g55/g60), bare utviklervisning.
+
 ## Installert 25. november kl. 04:18 (d206), versjon 0.9.206
 
 Toms svar i natt og nye systemer. Ikke spilt av menneske.
