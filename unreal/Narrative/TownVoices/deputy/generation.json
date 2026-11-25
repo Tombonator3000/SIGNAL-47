@@ -1,0 +1,1209 @@
+{
+  "takes": {
+    "DP_first_1": {
+      "line_id": "DP_first_1",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Help you?",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Help you?"
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "7292b066",
+        "audio_path": "7292b066.wav",
+        "duration": 1.17,
+        "gen_time": 1.68,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "8f26da68888a6e3c4dfcb5fb2396fd6ae7d56d9c86e2fc357cb85b91039c6ef2",
+      "file": "DP_first_1.wav",
+      "audio": {
+        "duration_seconds": 0.67,
+        "peak_dbfs": -3.6784283218205447,
+        "rms_dbfs": -22.462820280436787,
+        "nonsilent_rms_dbfs": -20.000097171383302,
+        "nonsilent_seconds": 0.38,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 0.47,
+        "longest_internal_pause_seconds": 0.04,
+        "first_2ms_peak": 0.00018310546875,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.5,
+          1.17
+        ],
+        "raw_duration_seconds": 1.17,
+        "constant_gain_db": -1.587,
+        "integrated_lufs": -21.7,
+        "bytes": 64364,
+        "sha256": "dbad25a5ab3ef70984c25f2dd6c84a12e2dd25db8e951f1a5de06207598fafd5",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "2d054742226ecd02",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_first_2": {
+      "line_id": "DP_first_2",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "SARO. Sure. You folks lose something?",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "SARO. Sure. You folks lose something?"
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "8c18dc8a",
+        "audio_path": "8c18dc8a.wav",
+        "duration": 2.28,
+        "gen_time": 1.36,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "586908d385066469d512206df622e34d2fcb31864cd029bbade0d352edba5d56",
+      "file": "DP_first_2.wav",
+      "audio": {
+        "duration_seconds": 2.23,
+        "peak_dbfs": -2.6025942151761323,
+        "rms_dbfs": -21.230416607906847,
+        "nonsilent_rms_dbfs": -20.00059297391115,
+        "nonsilent_seconds": 1.68,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.11,
+        "longest_internal_pause_seconds": 0.32,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.05,
+          2.28
+        ],
+        "raw_duration_seconds": 2.28,
+        "constant_gain_db": -0.3642,
+        "integrated_lufs": -20.5,
+        "bytes": 214124,
+        "sha256": "968a9c43072feac57ef0ccdff61c70e9aad8ef4242ea0d1c137ad50d8d16ff6f",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "40222ff80e99b63c",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_again": {
+      "line_id": "DP_again",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Back again.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 43,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Back again."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "be4dc92e",
+        "audio_path": "be4dc92e.wav",
+        "duration": 1.29,
+        "gen_time": 1.67,
+        "seed": 43,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "e4eee4074f8bae6765148c8721f59738991eb8648389acc9d4d2700dded37dd9",
+      "file": "DP_again.wav",
+      "audio": {
+        "duration_seconds": 0.79,
+        "peak_dbfs": -2.2089053981869715,
+        "rms_dbfs": -25.16323071386147,
+        "nonsilent_rms_dbfs": -23.347277533181135,
+        "nonsilent_seconds": 0.52,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 0.59,
+        "longest_internal_pause_seconds": 0.03,
+        "first_2ms_peak": 9.1552734375e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.48,
+          1.27
+        ],
+        "raw_duration_seconds": 1.29,
+        "constant_gain_db": -0.2798,
+        "integrated_lufs": -24.5,
+        "bytes": 75884,
+        "sha256": "15e7cd4614a86c38a2b505f2c2f339e852b8477337a7a1d2ec9f1d42b16195e9",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "7fa8f8138c0289ff",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_back": {
+      "line_id": "DP_back",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Quiet night. Drove the loop out to the county line and back.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Quiet night. Drove the loop out to the county line and back."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "96a9e097",
+        "audio_path": "96a9e097.wav",
+        "duration": 3.35,
+        "gen_time": 1.48,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "6a53e2345bcb33c5a026c3f49a425039c6d97d2f289fbaea3a0d5c1f52b063bb",
+      "file": "DP_back.wav",
+      "audio": {
+        "duration_seconds": 3.29,
+        "peak_dbfs": -2.293405168934985,
+        "rms_dbfs": -21.919481872109404,
+        "nonsilent_rms_dbfs": -20.897493207341157,
+        "nonsilent_seconds": 2.6,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.09,
+        "longest_internal_pause_seconds": 0.2,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.05,
+          3.34
+        ],
+        "raw_duration_seconds": 3.35,
+        "constant_gain_db": -0.3135,
+        "integrated_lufs": -21.5,
+        "bytes": 315884,
+        "sha256": "42d372d1999ddf7e95ab65221981842ebac4612cb5e6c01badd985bc67e90d55",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "37c9977dec5285f0",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_map_1": {
+      "line_id": "DP_map_1",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Calls. Every call I get that I can't write up as anything.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 46,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Calls. Every call I get that I can't write up as anything."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "2cf29c54",
+        "audio_path": "2cf29c54.wav",
+        "duration": 3.24,
+        "gen_time": 1.48,
+        "seed": 46,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "28a202fb78d23f5a63bfb8f5e90206813d3175f42d72594f297399cec22983e0",
+      "file": "DP_map_1.wav",
+      "audio": {
+        "duration_seconds": 3.19,
+        "peak_dbfs": -2.310680900868304,
+        "rms_dbfs": -22.89561296935922,
+        "nonsilent_rms_dbfs": -21.83753514357339,
+        "nonsilent_seconds": 2.5,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.99,
+        "longest_internal_pause_seconds": 0.37,
+        "first_2ms_peak": 9.1552734375e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.05,
+          3.24
+        ],
+        "raw_duration_seconds": 3.24,
+        "constant_gain_db": -0.2372,
+        "integrated_lufs": -22.4,
+        "bytes": 306284,
+        "sha256": "a2740da1a34fcbd9fe967e518bd6f461a8cda212492ed8f26aea349accd27cd9",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "3678f0e3163e108a",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_map_2": {
+      "line_id": "DP_map_2",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Red is engines dying. Blue is cattle. Yellow is lights. Green is people who lost track of the time.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Red is engines dying. Blue is cattle. Yellow is lights. Green is people who lost track of the time."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "5c3c5c8a",
+        "audio_path": "5c3c5c8a.wav",
+        "duration": 5.62,
+        "gen_time": 1.61,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "70faedb95a8d03850e1feb7b6f59ab83ebc9b2329d332df2eccd451051892183",
+      "file": "DP_map_2.wav",
+      "audio": {
+        "duration_seconds": 5.49,
+        "peak_dbfs": -2.3048032959531244,
+        "rms_dbfs": -21.028924944657593,
+        "nonsilent_rms_dbfs": -20.146165852586858,
+        "nonsilent_seconds": 4.48,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 5.29,
+        "longest_internal_pause_seconds": 0.22,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          5.61
+        ],
+        "raw_duration_seconds": 5.62,
+        "constant_gain_db": -0.2597,
+        "integrated_lufs": -20.8,
+        "bytes": 527084,
+        "sha256": "053a899a8f56ab53363baa907e7600d155afae2dbd83d1e5734f9be76d42299b",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "548ea15383f7c0c9",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_map_3": {
+      "line_id": "DP_map_3",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "I don't believe in little men. I believe in maps.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "I don't believe in little men. I believe in maps."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "8ed7c3fd",
+        "audio_path": "8ed7c3fd.wav",
+        "duration": 2.75,
+        "gen_time": 1.47,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "6b4b196ce6dc782531bca795311f82611ae4d43af25fcce5d3abe4d9b38d3b80",
+      "file": "DP_map_3.wav",
+      "audio": {
+        "duration_seconds": 2.39,
+        "peak_dbfs": -2.3141401743371293,
+        "rms_dbfs": -21.858480463471928,
+        "nonsilent_rms_dbfs": -20.95268652514531,
+        "nonsilent_seconds": 1.94,
+        "speech_start_seconds": 0.1,
+        "speech_end_seconds": 2.19,
+        "longest_internal_pause_seconds": 0.15,
+        "first_2ms_peak": 0.000701904296875,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.35,
+          2.74
+        ],
+        "raw_duration_seconds": 2.75,
+        "constant_gain_db": -0.357,
+        "integrated_lufs": -21.8,
+        "bytes": 229484,
+        "sha256": "553ecb6c410ef046013f2832cbf1232a4d7de84d4a459ff9e5b2057b0b98327a",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b2b5882da7b862c5",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_map_4": {
+      "line_id": "DP_map_4",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Most of them are all over. But you put enough pins in anything, and some of them start to line up.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Most of them are all over. But you put enough pins in anything, and some of them start to line up."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "1860d008",
+        "audio_path": "1860d008.wav",
+        "duration": 5.42,
+        "gen_time": 1.68,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "017456f819ccbeb27a0aa34134e98e6339293f42932e0cea5e771078812677fa",
+      "file": "DP_map_4.wav",
+      "audio": {
+        "duration_seconds": 5.28,
+        "peak_dbfs": -2.2555190761084725,
+        "rms_dbfs": -21.453923378510503,
+        "nonsilent_rms_dbfs": -20.35568965059261,
+        "nonsilent_seconds": 4.1,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 5.08,
+        "longest_internal_pause_seconds": 0.47,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          5.4
+        ],
+        "raw_duration_seconds": 5.42,
+        "constant_gain_db": -0.3211,
+        "integrated_lufs": -20.8,
+        "bytes": 506924,
+        "sha256": "a93f56cef2c447c051fc9f0c8c18602275b33628e0541ad2783eb5633f0d6877",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "0c9161b06f1ea14f",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_east_1": {
+      "line_id": "DP_east_1",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "The old road. Red, mostly. Engines. Out past where the county stops grading.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "The old road. Red, mostly. Engines. Out past where the county stops grading."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "f5dad227",
+        "audio_path": "f5dad227.wav",
+        "duration": 4.38,
+        "gen_time": 1.65,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "bc0e2cdbbc5d5bc5802c7614fdddd8c597a23d8ee2300f4b1bcf9917750e803e",
+      "file": "DP_east_1.wav",
+      "audio": {
+        "duration_seconds": 4.25,
+        "peak_dbfs": -2.3207165919189525,
+        "rms_dbfs": -22.1181119710787,
+        "nonsilent_rms_dbfs": -21.27510300496081,
+        "nonsilent_seconds": 3.5,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.05,
+        "longest_internal_pause_seconds": 0.18,
+        "first_2ms_peak": 0.00018310546875,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          4.37
+        ],
+        "raw_duration_seconds": 4.38,
+        "constant_gain_db": -0.0273,
+        "integrated_lufs": -21.4,
+        "bytes": 408044,
+        "sha256": "7aa746346e7f6056ee89253a6a70a3de31f46da2e99c771d653adea2a963a9d1",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "8a05039d148e9a17",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_east_2": {
+      "line_id": "DP_east_2",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Every one of those is a car somebody had to tow back.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Every one of those is a car somebody had to tow back."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "fc11e422",
+        "audio_path": "fc11e422.wav",
+        "duration": 3.02,
+        "gen_time": 1.45,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "3d38c52b5723a443db219dd91983a179c6d5b81bc3beb72dd3624f78273b0d30",
+      "file": "DP_east_2.wav",
+      "audio": {
+        "duration_seconds": 2.59,
+        "peak_dbfs": -2.241440064737164,
+        "rms_dbfs": -21.195684240080574,
+        "nonsilent_rms_dbfs": -20.4870375740144,
+        "nonsilent_seconds": 2.2,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.39,
+        "longest_internal_pause_seconds": 0.06,
+        "first_2ms_peak": 0.000457763671875,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.41,
+          3.0
+        ],
+        "raw_duration_seconds": 3.02,
+        "constant_gain_db": -0.3201,
+        "integrated_lufs": -20.8,
+        "bytes": 248684,
+        "sha256": "3e4778b55638d598c7b68ca50de7ab0d7016bbf0a9c6bfe8ff87d6c6f1f5c2b6",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "c6fcf792a1b14610",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_east_3": {
+      "line_id": "DP_east_3",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "You want to know where, drive it with your eyes open. I'm not putting it in writing.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "You want to know where, drive it with your eyes open. I'm not putting it in writing."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "f585cc97",
+        "audio_path": "f585cc97.wav",
+        "duration": 4.72,
+        "gen_time": 1.55,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "e1b65f777b5001cde2677696198c2b3baf0934166c57a4a474407f403da19805",
+      "file": "DP_east_3.wav",
+      "audio": {
+        "duration_seconds": 4.18,
+        "peak_dbfs": -3.1858035000563683,
+        "rms_dbfs": -21.052922203488595,
+        "nonsilent_rms_dbfs": -19.865768180292925,
+        "nonsilent_seconds": 3.18,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.98,
+        "longest_internal_pause_seconds": 0.51,
+        "first_2ms_peak": 0.000274658203125,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.51,
+          4.69
+        ],
+        "raw_duration_seconds": 4.72,
+        "constant_gain_db": -1.1504,
+        "integrated_lufs": -20.8,
+        "bytes": 401324,
+        "sha256": "ddff167eff247d7b5f6ac8ea088152ac41f0df008e3b0be7668a33a795ebd311",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "e02f7432860dadaa",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_green_1": {
+      "line_id": "DP_green_1",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Three of them are right here in town.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Three of them are right here in town."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "c92f4d2e",
+        "audio_path": "c92f4d2e.wav",
+        "duration": 2.04,
+        "gen_time": 1.33,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "34a1cfa610d87dd132b1b7e8d3e538d1556221fccde7ba919c1fb5251b3eee21",
+      "file": "DP_green_1.wav",
+      "audio": {
+        "duration_seconds": 1.97,
+        "peak_dbfs": -2.280298554596958,
+        "rms_dbfs": -21.906714970967265,
+        "nonsilent_rms_dbfs": -20.664808191634314,
+        "nonsilent_seconds": 1.48,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.77,
+        "longest_internal_pause_seconds": 0.25,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          2.03
+        ],
+        "raw_duration_seconds": 2.04,
+        "constant_gain_db": -0.3185,
+        "integrated_lufs": -21.6,
+        "bytes": 189164,
+        "sha256": "5b2b4e9b3dafe8d649f88b1d6bf0899e8d774cc7d78f9f9979c603e2ebc99586",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "1e235c04b3214b25",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_green_2": {
+      "line_id": "DP_green_2",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "The fella at the gas station. October nineteenth, last year. Went out to tow a rig and lost two hours he can't account for.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "The fella at the gas station. October nineteenth, last year. Went out to tow a rig and lost two hours he can't account for."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "bfa02931",
+        "audio_path": "bfa02931.wav",
+        "duration": 6.79,
+        "gen_time": 2.23,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "87a63274f4739a3b16e59849160cdf9811ce3a1ab2c205dd6d103abd8896a522",
+      "file": "DP_green_2.wav",
+      "audio": {
+        "duration_seconds": 6.27,
+        "peak_dbfs": -2.2885741150210457,
+        "rms_dbfs": -21.287364906852698,
+        "nonsilent_rms_dbfs": -20.541243728012375,
+        "nonsilent_seconds": 5.28,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 6.07,
+        "longest_internal_pause_seconds": 0.25,
+        "first_2ms_peak": 0.000244140625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.51,
+          6.78
+        ],
+        "raw_duration_seconds": 6.79,
+        "constant_gain_db": -0.2637,
+        "integrated_lufs": -20.8,
+        "bytes": 601964,
+        "sha256": "8e453806451ce0f19c347a19e656d0c8b5213cec947193768ca404c9679183d7",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "ca0452f4574c4a96",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_green_3": {
+      "line_id": "DP_green_3",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "A man whose wife sits out at the laundromat nights. March of '83.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "A man whose wife sits out at the laundromat nights. March of eighty-three."
+      },
+      "pronunciation_override": true,
+      "response": {
+        "type": "done",
+        "id": "d74f73cd",
+        "audio_path": "d74f73cd.wav",
+        "duration": 4.2,
+        "gen_time": 1.6,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "a80fe60274014ab5466263c05113322bd538799ff6e924b05b268d269d171d13",
+      "file": "DP_green_3.wav",
+      "audio": {
+        "duration_seconds": 4.09,
+        "peak_dbfs": -2.1194662830549427,
+        "rms_dbfs": -20.708133564859015,
+        "nonsilent_rms_dbfs": -19.95669715678613,
+        "nonsilent_seconds": 3.44,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.89,
+        "longest_internal_pause_seconds": 0.33,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.1,
+          4.19
+        ],
+        "raw_duration_seconds": 4.2,
+        "constant_gain_db": -0.3145,
+        "integrated_lufs": -20.1,
+        "bytes": 392684,
+        "sha256": "3224fc47ed864f72c4d92ee3dd893afb5a2e320c83f247dce5a9df329841b3bc",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b3734f9db6c76a86",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_green_4": {
+      "line_id": "DP_green_4",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "And a kid who called the radio station in September of '81. Family moved away after.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "And a kid who called the radio station in September of eighty-one. Family moved away after."
+      },
+      "pronunciation_override": true,
+      "response": {
+        "type": "done",
+        "id": "c3e64f7d",
+        "audio_path": "c3e64f7d.wav",
+        "duration": 5.25,
+        "gen_time": 1.62,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "935b095ae687b6af1578eb0849c4d62716ba5269142bc254ade7a9b98b19c1d1",
+      "file": "DP_green_4.wav",
+      "audio": {
+        "duration_seconds": 5.07,
+        "peak_dbfs": -2.2232741188137126,
+        "rms_dbfs": -21.752349438056125,
+        "nonsilent_rms_dbfs": -21.117263996049715,
+        "nonsilent_seconds": 4.38,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.87,
+        "longest_internal_pause_seconds": 0.54,
+        "first_2ms_peak": 0.000823974609375,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.17,
+          5.24
+        ],
+        "raw_duration_seconds": 5.25,
+        "constant_gain_db": -0.2824,
+        "integrated_lufs": -21.0,
+        "bytes": 486764,
+        "sha256": "cb404496a1168f57ee0ce692c3f19f9725c81d33f12d06e356ef19f2aa4c3318",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "201b6beefb07d8a8",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_green_5": {
+      "line_id": "DP_green_5",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Don't go asking them about it. They don't know they've got a pin.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 43,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Don't go asking them about it. They don't know they've got a pin."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "edb729a6",
+        "audio_path": "edb729a6.wav",
+        "duration": 3.66,
+        "gen_time": 1.55,
+        "seed": 43,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "0e33cf0bf427eb39720991d9e4e579cca53693b6d6e08ec4a83248b56c2e0e18",
+      "file": "DP_green_5.wav",
+      "audio": {
+        "duration_seconds": 3.54,
+        "peak_dbfs": -2.558354806507346,
+        "rms_dbfs": -21.30693979919135,
+        "nonsilent_rms_dbfs": -19.967006278983174,
+        "nonsilent_seconds": 2.6,
+        "speech_start_seconds": 0.4,
+        "speech_end_seconds": 3.34,
+        "longest_internal_pause_seconds": 0.44,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          3.66
+        ],
+        "raw_duration_seconds": 3.66,
+        "constant_gain_db": -0.6935,
+        "integrated_lufs": -20.5,
+        "bytes": 339884,
+        "sha256": "3a3a6682bca7c30f8b3f33925bbefb5ce2398eb0aa50acb56ebfe46e88dea75d",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "ecee07224835a649",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_nose": {
+      "line_id": "DP_nose",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "I drove the loop. I came straight back.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "I drove the loop. I came straight back."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "d03aac14",
+        "audio_path": "d03aac14.wav",
+        "duration": 2.21,
+        "gen_time": 1.44,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "e9aa1bdd89546335fe2d6d1a96908b38fc74e1355bfba07a637caabc9095ba62",
+      "file": "DP_nose.wav",
+      "audio": {
+        "duration_seconds": 1.95,
+        "peak_dbfs": -2.306185904040419,
+        "rms_dbfs": -22.536654539523507,
+        "nonsilent_rms_dbfs": -21.45513994647629,
+        "nonsilent_seconds": 1.52,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.75,
+        "longest_internal_pause_seconds": 0.11,
+        "first_2ms_peak": 0.001312255859375,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.25,
+          2.2
+        ],
+        "raw_duration_seconds": 2.21,
+        "constant_gain_db": -0.2355,
+        "integrated_lufs": -22.0,
+        "bytes": 187244,
+        "sha256": "ea439975a4536dfdd293843007facc4245c5ce8d2ee0f9b3ae357606e2dc1fd1",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "38ac2a97348bcd01",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_car_2": {
+      "line_id": "DP_car_2",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Write down where you saw it.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Write down where you saw it."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "d5bb6693",
+        "audio_path": "d5bb6693.wav",
+        "duration": 1.94,
+        "gen_time": 1.24,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "5fde2afeaf27e8ad706fb38b938b085582dac98fa4c88dbedd087166d8481bda",
+      "file": "DP_car_2.wav",
+      "audio": {
+        "duration_seconds": 1.72,
+        "peak_dbfs": -2.3165624857596314,
+        "rms_dbfs": -21.522067495248937,
+        "nonsilent_rms_dbfs": -20.30639580913168,
+        "nonsilent_seconds": 1.3,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.52,
+        "longest_internal_pause_seconds": 0.09,
+        "first_2ms_peak": 0.000213623046875,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.21,
+          1.93
+        ],
+        "raw_duration_seconds": 1.94,
+        "constant_gain_db": -0.3215,
+        "integrated_lufs": -20.5,
+        "bytes": 165164,
+        "sha256": "19d076d60b692ec58beb15de91d4f092cac7a52961774db88974b4c63001452d",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "a714f142ba4367d8",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    },
+    "DP_car_3": {
+      "line_id": "DP_car_3",
+      "actor": "DEPUTY",
+      "channel": "room",
+      "voice_profile": "deputy",
+      "text": "Here. In your own words.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "7b205063",
+        "text": "Here. In your own words."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "95e2ea20",
+        "audio_path": "95e2ea20.wav",
+        "duration": 1.82,
+        "gen_time": 1.22,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "ca09b073cbcacc9fb26783ac7d83c62f394e2c02c4dc6321f1cb9fcb80ca6ede",
+      "file": "DP_car_3.wav",
+      "audio": {
+        "duration_seconds": 1.76,
+        "peak_dbfs": -3.231443117897527,
+        "rms_dbfs": -21.663263526881586,
+        "nonsilent_rms_dbfs": -19.853158555720828,
+        "nonsilent_seconds": 1.16,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.56,
+        "longest_internal_pause_seconds": 0.34,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          1.82
+        ],
+        "raw_duration_seconds": 1.82,
+        "constant_gain_db": -1.0973,
+        "integrated_lufs": -21.2,
+        "bytes": 169004,
+        "sha256": "7c4615b43aaa8b4f227b08ef3019ee4e2bc4137ec8f101ad50292c7f78e40aa7",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b04ee68e500c17d3",
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
+    }
+  },
+  "base_settings": {
+    "language": "en",
+    "engine": "omnivoice",
+    "num_step": 32,
+    "seed": 42,
+    "speed": 1,
+    "denoise": true,
+    "stream": true,
+    "effect_preset": "broadcast"
+  },
+  "profiles": {
+    "deputy": {
+      "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729",
+      "cache_identity": "47640270e18bb83b",
+      "profile_id": "7b205063"
+    }
+  },
+  "output_format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1,
+    "container": "WAV"
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "updated_utc": "2026-11-25T19:19:35.768101+00:00"
+}

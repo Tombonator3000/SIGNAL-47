@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "cues": {
+    "AT_roads_2": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"The old roads closed at the crossing. County says they'll grade it this summer. County says that every summer.\"",
+          "utc": "2026-11-25T19:08:46.448963+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"The old roads closed at the crossing. County says they'll grade it this summer. County says that every summer.\"",
+          "utc": "2026-11-25T19:08:49.660277+00:00"
+        }
+      ]
+    },
+    "AT_flyer_3": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"People call them. I couldn't tell you why they'd want to.\"",
+          "utc": "2026-11-25T19:08:53.883765+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"People call them. I couldn't tell you why they'd want to.\"",
+          "utc": "2026-11-25T19:08:56.620670+00:00"
+        }
+      ]
+    },
+    "AT_old_1": {
+      "seed": 46,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Tota Rigen off at once, last October.'",
+          "utc": "2026-11-25T19:09:00.249539+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Todorigin off at once, last October.'",
+          "utc": "2026-11-25T19:09:02.785866+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Toe to rig in off it once, last October.'",
+          "utc": "2026-11-25T19:20:36.005225+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Tota rigging off at once, last October.'",
+          "utc": "2026-11-25T19:20:39.004634+00:00"
+        }
+      ]
+    }
+  }
+}

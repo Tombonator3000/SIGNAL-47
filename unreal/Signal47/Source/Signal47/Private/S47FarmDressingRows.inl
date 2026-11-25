@@ -117,6 +117,21 @@ const FSolidRow SolidRows[]={
  {true,85.500,223.900,0.85,0,TEXT("coop")},
  {true,99.200,187.900,0.9,0,TEXT("headgate")},
 };
+// FIT-SOLIDS-20261125: these rows' circles on the mesh's own parts, in the place of their rows above while s47.farm.FitSolids is 1.
+const FSolidRow FitSolidRows[]={
+ {true,110.349,161.107,0.6,0,TEXT("rake")},
+ {true,109.475,160.753,0.6,0,TEXT("rake")},
+ {true,108.600,160.400,0.6,0,TEXT("rake")},
+ {true,107.725,160.047,0.6,0,TEXT("rake")},
+ {true,106.851,159.693,0.6,0,TEXT("rake")},
+ {true,109.683,159.630,0.3,0,TEXT("rake")},
+ {true,107.360,160.852,0.3,0,TEXT("rake")},
+ {true,105.938,161.428,0.25,0,TEXT("rake")},
+ {true,149.646,169.691,1.3,0,TEXT("stack")},
+ {true,149.500,168.500,1.3,0,TEXT("stack")},
+ {true,149.354,167.309,1.3,0,TEXT("stack")},
+};
+const TCHAR* const FitOwners[]={TEXT("rake"),TEXT("stack")};
 // What the game itself uses on the farm (layout.py keep_clear): no solid may reach into these. x, z, radius.
 const FClearRow ClearRows[]={
  {6.000,196.043,2.6,TEXT("the ranch road")},

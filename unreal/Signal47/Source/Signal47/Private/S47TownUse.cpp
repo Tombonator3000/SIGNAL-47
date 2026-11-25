@@ -610,7 +610,7 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 	int32 Total = 0, Items = 0;
 	// PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): parts and the small things used by hand go in the pouch; only the rest is a parcel
 	const bool bSplit = S47PartsAtHand::On();
-	for (const auto& Pair : Basket) if (!bSplit || !S47PartsAtHand::HandItem(Pair.Key)) Items += Pair.Value;
+	for (const auto& Pair : Basket) if (!S47PartsAtHand::CounterToPouch(Pair.Key)) Items += Pair.Value;
 	// M7 (Tom, 9 November): a parcel is what the truck's rack takes (FS47Outfit: eight items, twenty with the bed rack)
 	const int32 Room = M->Freeform->Field ? M->Freeform->Field->ParcelRoom() : FS47Outfit::StockLoad;
 	bool bHeldBack = false;
@@ -629,7 +629,7 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 			S47Kit::Col({ S47Kit::Text(FString::Printf(TEXT("%s / $%d"), *FS47FreeformWorld::SupplyTitle(Id), Ware.Price)), S47Kit::Small(FString::Printf(TEXT("%s %s"), Ware.For, *HaveWords)) }, 2.f),
 			S47Kit::Row({ S47Kit::Button(TEXT("-"), [this, Id, Reopen] { if (int32* N = Basket.Find(Id)) { if (--*N <= 0) Basket.Remove(Id); } Reopen(); }, false, Count > 0),
 				S47Kit::Text(FString::Printf(TEXT("  %d  "), Count)),
-				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= Most && (Items < Room || (bSplit && S47PartsAtHand::HandItem(Id)))) }),
+				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= Most && (Items < Room || S47PartsAtHand::CounterToPouch(Id))) }),
 			.72f, .28f));
 	}
 	if (bHeldBack) Rows.Add(S47Kit::Small(FString::Printf(TEXT("Sample jars, plaster, flagging and the trail camera come in on the truck from Socorro: on the shelf from day %d."), S47GearEdge::Week2Day)));
@@ -655,7 +655,7 @@ bool FS47TownUse::Pay(const FString& Counter, const TArray<FWare>& Wares)
 	// PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): what is used by hand goes in the pouch as it is paid for; the rest is the parcel
 	const bool bSplit = S47PartsAtHand::On();
 	TMap<FString, int32> ToPouch, Parcel;
-	for (const auto& Pair : Basket) (bSplit && S47PartsAtHand::HandItem(Pair.Key) ? ToPouch : Parcel).Add(Pair.Key, Pair.Value);
+	for (const auto& Pair : Basket) (S47PartsAtHand::CounterToPouch(Pair.Key) ? ToPouch : Parcel).Add(Pair.Key, Pair.Value);
 	int32 Items = 0;
 	for (const auto& Pair : Parcel) Items += Pair.Value;
 	if (Items > Field.ParcelRoom()) { if (M->UI) M->UI->Toast(FString::Printf(TEXT("The truck's rack takes %d items in one parcel."), Field.ParcelRoom()), 4); return false; }

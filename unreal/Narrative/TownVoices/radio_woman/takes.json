@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "note_nb": "Avledet fra de ferdige WAV-filene av verify.py. Tider er sekunder i hvert klipp (tale start/slutt).",
+  "format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1
+  },
+  "takes": {
+    "RW_first": {
+      "file": "TownVoices/radio_woman/RW_first.wav",
+      "sha256": "fe2d5ef2145b92fade85f100e0d4faa1334b4552e09c65b8e1e5ccc70f15a7aa",
+      "duration_seconds": 1.51,
+      "speech_start_seconds": 0.42,
+      "speech_end_seconds": 1.31
+    },
+    "RW_again": {
+      "file": "TownVoices/radio_woman/RW_again.wav",
+      "sha256": "452f920b992d9ea7bd45575f0ff7d672198ebfd907a81ad9412235ab32d2c653",
+      "duration_seconds": 1.24,
+      "speech_start_seconds": 0.31,
+      "speech_end_seconds": 1.03
+    },
+    "RW_radio_1": {
+      "file": "TownVoices/radio_woman/RW_radio_1.wav",
+      "sha256": "09f9a2ea90f23b48aed5f48ec07964a3087cf7516e1c416adbef302bd06dfccd",
+      "duration_seconds": 1.82,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.62
+    },
+    "RW_radio_2": {
+      "file": "TownVoices/radio_woman/RW_radio_2.wav",
+      "sha256": "e268449b7ea1edb01ed2aaa2329de4535b67e97f1a33fbfcfb1d8e9c9553afde",
+      "duration_seconds": 3.89,
+      "speech_start_seconds": 0.13,
+      "speech_end_seconds": 3.68
+    },
+    "RW_radio_3": {
+      "file": "TownVoices/radio_woman/RW_radio_3.wav",
+      "sha256": "48b77b302356e55eb6348d31627c763e8c2fbfd0e7034aaf7e5c51174b7fe7f4",
+      "duration_seconds": 2.6,
+      "speech_start_seconds": 0.29,
+      "speech_end_seconds": 2.4
+    },
+    "RW_husband_1": {
+      "file": "TownVoices/radio_woman/RW_husband_1.wav",
+      "sha256": "4f1bce872bc15d79f53275b9e27c1b398d2a94b6fd6f99fad1db57ee2fe4b9ba",
+      "duration_seconds": 3.62,
+      "speech_start_seconds": 0.12,
+      "speech_end_seconds": 3.42
+    },
+    "RW_husband_2": {
+      "file": "TownVoices/radio_woman/RW_husband_2.wav",
+      "sha256": "30ce68d6b11dca87005ea08b1a50887283dd78ba06d97855239bc7b639e8ab30",
+      "duration_seconds": 3.48,
+      "speech_start_seconds": 0.12,
+      "speech_end_seconds": 3.27
+    },
+    "RW_husband_3": {
+      "file": "TownVoices/radio_woman/RW_husband_3.wav",
+      "sha256": "981a96317809ffc352057b2eb71542e83b728d13c097e781b88a6f194524e8b8",
+      "duration_seconds": 6.05,
+      "speech_start_seconds": 0.32,
+      "speech_end_seconds": 5.93
+    },
+    "RW_husband_4": {
+      "file": "TownVoices/radio_woman/RW_husband_4.wav",
+      "sha256": "5a488eb73de126d62538b70c6e55391e0821cdf743302b48e470b07f542ee793",
+      "duration_seconds": 1.64,
+      "speech_start_seconds": 0.34,
+      "speech_end_seconds": 1.44
+    },
+    "RW_why": {
+      "file": "TownVoices/radio_woman/RW_why.wav",
+      "sha256": "6b41403407e690e50d27df641279260f571c8185424f3f0e7776f227efcc9808",
+      "duration_seconds": 1.66,
+      "speech_start_seconds": 0.1,
+      "speech_end_seconds": 1.46
+    },
+    "RW_cattle_1": {
+      "file": "TownVoices/radio_woman/RW_cattle_1.wav",
+      "sha256": "0777f4c7cfc97b776f608904511a19c151985d89bcb462001145b16b9557daa2",
+      "duration_seconds": 1.35,
+      "speech_start_seconds": 0.34,
+      "speech_end_seconds": 1.15
+    },
+    "RW_cattle_2": {
+      "file": "TownVoices/radio_woman/RW_cattle_2.wav",
+      "sha256": "163daca9de13e6db522538e56589ce5fc97fee98e34fa3f9071e49d9d995594c",
+      "duration_seconds": 3.54,
+      "speech_start_seconds": 0.41,
+      "speech_end_seconds": 3.34
+    },
+    "RW_cattle_3": {
+      "file": "TownVoices/radio_woman/RW_cattle_3.wav",
+      "sha256": "cd5f7113ef1cb02d4bb4606d17b89a6f417416bfa85d5d2d671cd69ef6bb7cd0",
+      "duration_seconds": 1.35,
+      "speech_start_seconds": 0.41,
+      "speech_end_seconds": 1.15
+    }
+  },
+  "voice": "radio_woman",
+  "role": "radio_woman"
+}

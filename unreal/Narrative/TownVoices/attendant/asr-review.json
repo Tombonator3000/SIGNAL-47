@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "note_nb": "Godtatte ASR-avvik for attendant (TownVoices, 25. november), bundet til takens sha256. Bare navn og apostrof. Ikke lyttet (UNVERIFIED).",
+ "cues": {
+  "AT_roads_2": {
+   "sha256": "e9905301c6e45991d28bd97df9a2929b88344cb0cd2f10e00fd8f9676df08077",
+   "asr": "The old roads closed at the crossing. County says they'll grade it this summer. County says that every summer.",
+   "verdict": "accepted: ASR drops the apostrophe: \"road's\" written \"roads\" (same words)"
+  }
+ }
+}

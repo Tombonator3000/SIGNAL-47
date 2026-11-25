@@ -1,0 +1,462 @@
+{
+  "version": 1,
+  "completed_utc": "2026-11-25T19:20:59.272928+00:00",
+  "status": "FAIL",
+  "word_status": "CHECKED",
+  "unresolved_asr": [],
+  "required_takes": 19,
+  "present_takes": 19,
+  "missing": [],
+  "failures": [
+    "AT_old_1"
+  ],
+  "format": "WAV PCM16 mono 48000 Hz",
+  "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
+  "by_actor": {
+    "ATTENDANT": {
+      "takes": 19,
+      "seconds": 52.36
+    }
+  },
+  "total_seconds": 52.36,
+  "integrated_lufs_range": [
+    -21.7,
+    -20.0
+  ],
+  "asr_summary": {
+    "checked": 19,
+    "strict_exact": 14,
+    "normalized_exact": 17,
+    "reviewed_differences": [
+      "AT_roads_2"
+    ]
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "takes": {
+    "AT_first_1": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_first_1.wav",
+      "sha256": "a7a59ab54c706d3efd67f33c948604789748e72a976860d021af8965689ce8f5",
+      "seed": 42,
+      "duration_seconds": 4.3,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.1,
+      "peak_dbfs": -2.245,
+      "nonsilent_rms_dbfs": -20.084,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.39,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Pumps are locked till six. You want something from in here. I can pass it through.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 16
+      },
+      "problems": []
+    },
+    "AT_first_2": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_first_2.wav",
+      "sha256": "929a335e90028aa4d06b42976bd7e3261d5624eb8c4a2d61fd96560337679d13",
+      "seed": 42,
+      "duration_seconds": 1.89,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.78,
+      "peak_dbfs": -4.763,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.11,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Cold one tonight, radio says it'll...",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 6
+      },
+      "problems": []
+    },
+    "AT_first_3": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_first_3.wav",
+      "sha256": "cab29f0a0cbfed6626ee6eec46af7ef00dafaf7c90f674b6dc373e9dfbbd53c5",
+      "seed": 42,
+      "duration_seconds": 1.58,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.37,
+      "peak_dbfs": -4.303,
+      "nonsilent_rms_dbfs": -19.766,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.17,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Warm up by Wednesday.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 4
+      },
+      "problems": []
+    },
+    "AT_again": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_again.wav",
+      "sha256": "ef80dddf46327ac23c274dd5f37b69b149f0c7e580d217b81618fa3cbc180185",
+      "seed": 42,
+      "duration_seconds": 1.26,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.06,
+      "peak_dbfs": -4.462,
+      "nonsilent_rms_dbfs": -20.0,
+      "integrated_lufs": -21.1,
+      "longest_internal_pause_seconds": 0.16,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Still out, huh?",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 3
+      },
+      "problems": []
+    },
+    "AT_roads_1": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_roads_1.wav",
+      "sha256": "bc6850cc7702ca3328e9be21132b2c2af159a7429212c8d88e48c8537326e207",
+      "seed": 42,
+      "duration_seconds": 3.11,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.91,
+      "peak_dbfs": -2.446,
+      "nonsilent_rms_dbfs": -19.966,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.27,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Highway North, there is no other way that goes anywhere.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 10
+      },
+      "problems": []
+    },
+    "AT_roads_2": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_roads_2.wav",
+      "sha256": "e9905301c6e45991d28bd97df9a2929b88344cb0cd2f10e00fd8f9676df08077",
+      "seed": 44,
+      "duration_seconds": 5.84,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.63,
+      "peak_dbfs": -3.882,
+      "nonsilent_rms_dbfs": -19.963,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.5,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The old roads closed at the crossing. County says they'll grade it this summer. County says that every summer.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 1,
+        "expected_tokens": 19,
+        "review": "accepted: ASR drops the apostrophe: \"road's\" written \"roads\" (same words)"
+      },
+      "problems": []
+    },
+    "AT_roads_3": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_roads_3.wav",
+      "sha256": "aa1f903fe2a56248a77d62f7a63fc9aad906d3e9a559f2862fac6cb69e0da29b",
+      "seed": 42,
+      "duration_seconds": 3.74,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.54,
+      "peak_dbfs": -3.779,
+      "nonsilent_rms_dbfs": -19.92,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.11,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Your people come down for gas on Fridays, nice folks, don't say much.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 13
+      },
+      "problems": []
+    },
+    "AT_roads_4": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_roads_4.wav",
+      "sha256": "c90b93ac856df6d5966fcdc490514659ec146c68f9469239de24f5fda1558849",
+      "seed": 42,
+      "duration_seconds": 4.86,
+      "speech_start_seconds": 0.27,
+      "speech_end_seconds": 4.65,
+      "peak_dbfs": -4.338,
+      "nonsilent_rms_dbfs": -19.978,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.32,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "They say it holds its breath around two in the morning, the cave, I mean, under Main Street.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 18
+      },
+      "problems": []
+    },
+    "AT_flyer_1": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_flyer_1.wav",
+      "sha256": "0dc507a12e4ee7cc40e8c54af77b709f27163f55c83815045cbb63ff92ff0be9",
+      "seed": 42,
+      "duration_seconds": 2.93,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 2.73,
+      "peak_dbfs": -3.101,
+      "nonsilent_rms_dbfs": -19.967,
+      "integrated_lufs": -20.6,
+      "longest_internal_pause_seconds": 0.07,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Earl brings those, the radio fella, across the street.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 9
+      },
+      "problems": []
+    },
+    "AT_flyer_2": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_flyer_2.wav",
+      "sha256": "5bca792b3c647e3bef521c148281de36f7305cfba5d46aac953d74b37d890951",
+      "seed": 42,
+      "duration_seconds": 2.36,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.16,
+      "peak_dbfs": -2.799,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.17,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I let him tape them up. He buys his gas here.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 11
+      },
+      "problems": []
+    },
+    "AT_flyer_3": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_flyer_3.wav",
+      "sha256": "dc75f1e6269d8de3e7016df3e859e653e5207dc6ad679b0aff0b780ada6807df",
+      "seed": 44,
+      "duration_seconds": 2.8,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.6,
+      "peak_dbfs": -3.178,
+      "nonsilent_rms_dbfs": -19.959,
+      "integrated_lufs": -21.1,
+      "longest_internal_pause_seconds": 0.42,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "People call him. I couldn't tell you why they'd want to.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 11
+      },
+      "problems": []
+    },
+    "AT_old_1": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_old_1.wav",
+      "sha256": "cd64407f160474b8e49439bf3e26c4279f0d3ad0ad681914e05a3e709501212b",
+      "seed": 46,
+      "duration_seconds": 2.15,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 1.95,
+      "peak_dbfs": -4.52,
+      "nonsilent_rms_dbfs": -19.954,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Toda Reagan off at once, last October.",
+        "strict_word_edits": 5,
+        "normalized_word_edits": 5,
+        "expected_tokens": 9
+      },
+      "problems": [
+        "ASR differs: 'Toda Reagan off at once, last October.'"
+      ]
+    },
+    "AT_old_2": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_old_2.wav",
+      "sha256": "543e7763625321f10715daaa4eedc8dea879df5169fd212e53371cde91879756",
+      "seed": 42,
+      "duration_seconds": 3.19,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.06,
+      "peak_dbfs": -3.374,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -21.0,
+      "longest_internal_pause_seconds": 0.29,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Left here a quarter to two, got back 25 past four.",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "AT_old_3": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_old_3.wav",
+      "sha256": "5d4e53aa1ab4dc6d47af0a12993a3114c330494c0f817e9224e691b3e369e985",
+      "seed": 42,
+      "duration_seconds": 1.74,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.54,
+      "peak_dbfs": -3.878,
+      "nonsilent_rms_dbfs": -20.002,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.08,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "It's a 40 minute job.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 5
+      },
+      "problems": []
+    },
+    "AT_old_4": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_old_4.wav",
+      "sha256": "64a082ba8a8ecdb52edb306d0b4444b557ada93e281e94cd16b089b12ade0e5b",
+      "seed": 42,
+      "duration_seconds": 1.77,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.57,
+      "peak_dbfs": -2.527,
+      "nonsilent_rms_dbfs": -20.0,
+      "integrated_lufs": -21.7,
+      "longest_internal_pause_seconds": 0.23,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Anyway, cold one tonight.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 4
+      },
+      "problems": []
+    },
+    "AT_tow_3": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_tow_3.wav",
+      "sha256": "1cb4f2181d769c968c9c1b60940c081b251eea035406c345821bee5018006bd6",
+      "seed": 42,
+      "duration_seconds": 3.39,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.19,
+      "peak_dbfs": -3.645,
+      "nonsilent_rms_dbfs": -20.0,
+      "integrated_lufs": -21.1,
+      "longest_internal_pause_seconds": 0.36,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Keep it. I write down what goes in the till. I want it to add up.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 16
+      },
+      "problems": []
+    },
+    "AT_earlier": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_earlier.wav",
+      "sha256": "79478d70888d69a39d0dbd5a142206813d3872cc4cac804ba85e94c64cdffc16",
+      "seed": 42,
+      "duration_seconds": 2.26,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.06,
+      "peak_dbfs": -3.253,
+      "nonsilent_rms_dbfs": -19.907,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.19,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Wasn't me then. I've been here since 10.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "AT_phone_1": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_phone_1.wav",
+      "sha256": "a6cc9b0351c6cbd982494fab7c6d48d7fdd377eccb40186c172186fd11a43487",
+      "seed": 42,
+      "duration_seconds": 1.63,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.43,
+      "peak_dbfs": -2.237,
+      "nonsilent_rms_dbfs": -20.737,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.05,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "That phone takes dimes.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 4
+      },
+      "problems": []
+    },
+    "AT_phone_2": {
+      "actor": "ATTENDANT",
+      "voice_profile": "attendant",
+      "file": "AT_phone_2.wav",
+      "sha256": "58d2d48819a8bbe7e048ee1eb3c2f37be401071c13ed2d97590e9500f9312799",
+      "seed": 42,
+      "duration_seconds": 1.56,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.38,
+      "peak_dbfs": -2.295,
+      "nonsilent_rms_dbfs": -20.775,
+      "integrated_lufs": -21.3,
+      "longest_internal_pause_seconds": 0.15,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I can read it.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 4
+      },
+      "problems": []
+    }
+  },
+  "voice": "attendant",
+  "role": "attendant"
+}
