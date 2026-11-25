@@ -104,6 +104,9 @@ namespace S47HiveLocal
 
  // the live mind
  FMind Live;bool bLive=false;int32 LiveGameSeed=0;
+ // CROSSTALK-20261125 (SetActPlace): the acts' real places tonight, as the game's side said them
+ struct FActPlace{double X=0,Z=0;FString Id;};
+ TMap<FName,FActPlace> ActPlaces;int32 ActPlacesNight=0;
  double HourNow=0;
  TArray<int32> ShownQueue;
  TArray<FString> JournalQueue;
@@ -247,7 +250,7 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
  const int32 Seed=Forced!=0?Forced:InGameSeed;
  StopGame(); // (what the game's step held of another game)
  Reset(Live,Seed);
- bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();
+ bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();ActPlaces.Reset();ActPlacesNight=0;
  // A save's block: only this mind's (another seed, a testing seed set since: a fresh one). Every field optional and held to its bounds.
  if(!Saved.IsValid()||S47J::Int(Saved,TEXT("seed"))!=Seed)return;
  FMind& M=Live;
@@ -569,8 +572,17 @@ TArray<FS47HiveEmission> S47Hive::TonightEmissions()
   X.bBearing=E.bBearing;X.bAtSaro=E.bAtSaro;
   if(!E.bAtSaro)
   {
-   // where it points: the save's place from 1947 as the search closes in on it (the agenda's own pull), else the seed's direction
-   if(E.Far<Pull)
+   // CROSSTALK-20261125: where its act really is, when the game's side knows it (a scenario's place); else the save's place from 1947 as
+   // the search closes in on it (the agenda's own pull), else the seed's direction
+   const FActPlace* Real=ActPlacesNight==Night&&!X.ActId.IsNone()?ActPlaces.Find(X.ActId):nullptr;
+   if(Real&&FMath::IsFinite(Real->X)&&FMath::IsFinite(Real->Z))
+   {
+    const double DX=Real->X-S47StrikeField::SaroX,DZ=Real->Z-S47StrikeField::SaroZ;
+    X.BearingDeg=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(DX,-DZ))+360.,360.);X.DistanceM=FMath::Sqrt(DX*DX+DZ*DZ);
+    if(!(X.BearingDeg>=0&&X.BearingDeg<360.))X.BearingDeg=0;
+    X.PlaceId=FString(TEXT("place:"))+Real->Id;
+   }
+   else if(E.Far<Pull)
    {
     const double DX=TrailAt.X-S47StrikeField::SaroX,DZ=TrailAt.Y-S47StrikeField::SaroZ;
     X.BearingDeg=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(DX,-DZ))+360.,360.);X.DistanceM=FMath::Sqrt(DX*DX+DZ*DZ);
@@ -602,6 +614,13 @@ void S47Hive::NoteEmission(int32 Slot,ES47HiveHeard Heard)
   Journal(JournalEmission(E,Heard));
   return;
  }
+}
+void S47Hive::SetActPlace(int32 Night,FName ActId,double RoadX,double RoadZ,const FString& PlaceId)
+{
+ using namespace S47HiveLocal;
+ if(Night<=0||ActId.IsNone()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return;
+ if(ActPlacesNight!=Night){ActPlaces.Reset();ActPlacesNight=Night;}
+ FActPlace& P=ActPlaces.FindOrAdd(ActId);P.X=RoadX;P.Z=RoadZ;P.Id=PlaceId.Left(64);
 }
 void S47Hive::NotePlayerSignal(bool bSending,double Points)
 {

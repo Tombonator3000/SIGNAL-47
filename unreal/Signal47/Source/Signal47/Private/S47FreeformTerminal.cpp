@@ -1,6 +1,7 @@
 #include "S47FreeformTerminal.h"
 #include "S47Kit.h"
 #include "S47RxLook.h"
+#include "S47Crosstalk.h"
 #include "S47SignalInstrument.h"
 #include "S47Gamepad.h"
 #include "SS47Widgets.h"
@@ -876,6 +877,10 @@ namespace S47FreeformTerminal
    S47SignalInstrument::FNow Heard;
    const bool bKey=!CalmNow()&&S47SignalInstrument::On()&&S47SignalInstrument::HeardNow(Heard)&&S47SignalInstrument::NeighbourKeyed(Heard.Audio)>0.f;
    const double KeyX=bKey?Fx(Heard.NeighbourMhz):-1e9,KeyAmp=bKey?70.*H/200.:0.,KeySigma=FMath::Max(2.5,double(Sigma)*.35);
+   // CROSSTALK-20261125 (S47Crosstalk.h): an unscheduled carrier on the air, a spike of its own while it keys, as tall as it is strong
+   S47Crosstalk::FLive Xt;
+   const bool bXt=!CalmNow()&&S47Crosstalk::LiveNow(Xt)&&Xt.bKeyed;
+   const double XtX=bXt?Fx(Xt.Mhz):-1e9,XtAmp=bXt?(25.+75.*double(Xt.Level))*H/200.:0.;
    TArray<FVector2f> Trace;Trace.Reserve(241);
    // TUNE-VARIETY-20261124: the kind's shape and the job's own figures. The highest point is always the target's: the lobe and the
    // spurs stay well under the locked peak and well away from the hold window, so finding the peak stays the same skill.
@@ -897,7 +902,7 @@ namespace S47FreeformTerminal
      const double SpurX=X0+W*(.5+.5*double(V.SpurAt[K]));
      Signal+=double(V.SpurGain[K])*H/200*(.75+.25*FMath::Sin(T*(7.+3*K)+K))*FMath::Exp(-FMath::Square((X-SpurX)/2.2));
     }
-    const double Y=Y0+H*.82-Noise-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma));
+    const double Y=Y0+H*.82-Noise-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/KeySigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);

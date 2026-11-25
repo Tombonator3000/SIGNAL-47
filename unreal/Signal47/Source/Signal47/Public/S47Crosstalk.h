@@ -1,0 +1,99 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Hive.h"
+#include "S47SignalBasis.h"
+
+struct FS47Profile;
+
+// CROSSTALK-20261125 (Tom's name, 25 November night; Docs/Active/DECISIONS.md «the Hive og CROSSTALK», Docs/Design/World/HIVE.md
+// "Signaler"): the receiver's side of the hive's emissions. "The Hive plans, CROSSTALK leaks." No new mechanic: an emission on the air
+// (S47Hive::EmissionsAt) is an unscheduled carrier at its own frequency in the TUNE zoom, past the card's window on the side away from
+// the neighbour station (S47SignalInstrument), keyed on the monitor in a pattern by what its act is for. It is heard as the neighbour
+// is, when the band reaches it, and Tom's search layer (S47RxSearch) swells as the dial closes on it. Holding the FREQUENCY dial on it
+// for a few seconds on the TUNE page is the catch, as a carrier lock is: on the monitor reel, a field record ("CROSSTALK, 23:41 MST"),
+// the hive told (NoteEmission Caught). From week two the catch gives a bearing: a pencilled circle from SARO on the map (FS47Places::
+// NoteCircle, NoteCrosstalk) toward where its act really is (S47Hive::SetActPlace), else the trail's or the seed's way. Driving out into
+// it while the window is open and being there when the act comes: Followed. On the air with the player in the station and let pass:
+// Ignored.
+//
+//   week 1   faint (about 0.2), "CROSSTALK, NO BEARING"; the longest hold to catch it
+//   week 2   a bearing, a wide circle (give or take 25)
+//   week 3   it answers the listening (S47Hive::NotePlayerSignal): tuned onto it a moment, a cautious mind slides it off a few kHz (tune
+//            again), another keys it twice as fast and louder; the circle narrower (15)
+//   week 4   strong (about 0.9) and direct: the monitor speaker keys it in the control room even off the receiver page; circle 8
+//
+// The value: a caught CROSSTALK is evidence at a reduced value: one standing mark with Dr. Ward (FS47FreeformSession::NoteStanding, a
+// FAINT frame's), at most CapMarks a week from CROSSTALK; never pay. Dale has four short lines of his own (once each a game).
+//
+// s47.signal.Crosstalk (1): only does anything with s47.alien.Hive 1 (0 for now). 0: nothing at all, as before. Nothing new is saved:
+// what was heard is the hive's (its plan's "heard"), what was caught a field record; an older save loads as it is.
+namespace S47Crosstalk
+{
+	SIGNAL47_API bool On(); // s47.signal.Crosstalk and S47Hive::On()
+
+	inline constexpr int32 CapMarks = 2;             // standing marks a week from CROSSTALK (a FAINT frame is 1, a jar 2; the week counts 10)
+	inline constexpr double CatchKHz = 2.5;          // the dial this near its carrier counts toward the catch
+	inline constexpr double NearKHz = 6.;            // the search layer's closeness falls off over this
+	inline constexpr double FollowM = 260.;          // road metres from where it pointed: there
+	inline constexpr double FollowAfterS = 2. * 3600.; // a caught one may be followed until this long after its act was due
+	inline constexpr double ListenS = 2.;            // tuned onto it this long: the hive hears the player listen (week 3 reacts)
+	inline constexpr double ShyKHz = 5.;             // a cautious mind's slide in week three
+
+	// The week, 1 to 4, as the hive's phase has it (S47AlienAgenda::Phase); 0 once the crew is gone.
+	SIGNAL47_API int32 WeekOf(int32 Night);
+
+	// What the receiver makes of one emission in its week. Pure.
+	struct FShape
+	{
+		int32 Week = 1;
+		bool bBearing = false;     // a bearing comes with the catch (week two on, and the emission has one)
+		bool bReacts = false;      // week three: it answers the listening
+		bool bStrong = false;      // week four: heard off the receiver page too
+		float Level = 0.f;         // how loud it keys, 0 to 1
+		double HoldS = 5.;         // seconds on it to catch it
+		double SpreadDeg = 0.;     // the circle's give or take
+		double Period = 6.;        // seconds from one group of its key to the next
+	};
+	SIGNAL47_API FShape Shape(const FS47HiveEmission& E, int32 Week, bool bQuick = false);
+
+	// Its carrier for the card on the dials: past the card's widest band and tolerance, on the side away from the neighbour station,
+	// inside the receiver's range. ShiftKHz: the week-three slide (away from the card). MHz.
+	SIGNAL47_API double CarrierMhz(const FS47Profile& Card, int32 Night, int32 Slot, double ShiftKHz = 0.);
+
+	// Its key, by pattern: the marks whose onset is in (From, To] on the monitor's clock, and whether it is down at T. Period from Shape.
+	//   survey    three slow tones rising          sample  short pairs          listen  one long tone, then nothing
+	//   retrieve  quick falling runs of five       lure    a clean beat, one a second, too regular
+	SIGNAL47_API void Marks(ES47HivePattern P, double Period, float Level, double From, double To, TFunctionRef<void(const S47SignalBasis::FSound&)> Out);
+	SIGNAL47_API bool Keyed(ES47HivePattern P, double Period, double T);
+	SIGNAL47_API double BasePeriod(ES47HivePattern P);
+
+	// The dial against its carrier: the search layer's closeness 0 to 1, and whether it is on it (within CatchKHz).
+	SIGNAL47_API double Closeness(double DialMhz, double CarrierAt);
+	SIGNAL47_API bool OnIt(double DialMhz, double CarrierAt);
+
+	// Words (plain, 1986 technician's; upper case on the receiver, sentence case in the notebook).
+	SIGNAL47_API const TCHAR* PatternWords(ES47HivePattern P);
+	SIGNAL47_API FString ClockWords(double Clock); // "23:41"
+	SIGNAL47_API FString OnAirToast(const FShape& S, double CarrierAt);
+	SIGNAL47_API FString RecordText(const FS47HiveEmission& E, const FShape& S, double CaughtAt, double CarrierAt);
+	SIGNAL47_API FString CaughtToast(const FShape& S, double BearingDeg, bool bCircled);
+	SIGNAL47_API FString NowRow(const FString& Where); // the map circle's NOW row
+	SIGNAL47_API FString RecordId(int32 Night, int32 Slot);
+	// A record id's night (0: not CROSSTALK's).
+	SIGNAL47_API int32 NightOfRecord(const FString& Id);
+	// Standing marks for one more caught this week, with Before already caught this week: 1 under the cap, else 0.
+	SIGNAL47_API int32 MarksFor(int32 Before);
+
+	// Where it points, road-local (X east, Z south) from SARO: along the bearing, at least 150 m out, kept on the land.
+	SIGNAL47_API FVector2D PointAt(double BearingDeg, double DistanceM);
+
+	// The one-frame record the TUNE zoom draws (the session writes it each frame it is on the air at the receiver).
+	struct FLive { bool bSet = false; double Mhz = 0; float Level = 0.f; bool bKeyed = false; uint64 Frame = 0; };
+	SIGNAL47_API void SetLive(const FLive& L);
+	SIGNAL47_API bool LiveNow(FLive& Out); // false: nothing on the air at the receiver in the last frames
+
+	// Dale's four lines (VOICE LATER: no take in the dale bank yet; heard as text until build_manifest.py and session.py make them).
+	SIGNAL47_API const TCHAR* DaleLine(int32 Which); // 0 first catch, 1 first bearing, 2 first lure, 3 followed
+
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
