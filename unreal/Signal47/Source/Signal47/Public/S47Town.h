@@ -18,14 +18,9 @@ public:
 	TFunction<void(const FS47Area&)> OnCarCollider;
 	FVector CutoutAt = FVector(-6.4, 0, 1450), CarShoulder = FVector(6.9, 0, 1690);
 	void SetCutout(bool bOn);
-	// Pilot owns one physical figure; the old town event keeps its historical flags only.
-	bool bAnomalyCutoutOwned = false, bAnomalyBaseline = false;
-	FS47Obj CutoutObject() const { return Cutout; }
+	// (STORY-OUT 26: the Story anomaly pilot's hold on the cutout, bAnomalyCutoutOwned/bAnomalyBaseline and the pilot's three calls, went with it)
 	/** WORLD-LIFE-20261114: the patrol car's node (world.town.car), for the town's cars to keep clear of and the humour's flat tyre. */
 	FS47Obj CarObject() const { return Car; }
-	void SetPilotCutout(bool bMoved);
-	void ReleasePilotCutout();
-	FVector PilotCutoutAt(bool bMoved) const;
 	void LampWave(double T) { WaveT0 = T; }
 	double WaveStart() const { return WaveT0; } // (TOWN-LOOK2: the rebuilt buildings go dark as the wave passes them)
 	TArray<FVector> WaveOrder() const;
@@ -35,9 +30,13 @@ public:
 	void SetCarOut(bool bOn);
 	// NPC-DAY (S47TownDay, Freeform): the car stays parked outside while he is not in (gone to lunch on foot). Off: as before.
 	void SetCarHeld(bool bOn);
+	/** FX-LOOSE-20261125: the F10 sweep's "Sheriff's car lights" parks the patrol car at the office whoever is in (the deputy sleeps at home
+	 *  at night in Freeform); false gives the town its own state again. Dev lines only; never saved. */
+	void SetDevCar(bool bOn);
 	// TOWN-LOOK2: once a rebuilt substation stands, the parked car goes to its contract's spot.
 	void RePlaceCar() { PlaceCar(); }
 	bool bCarHeld = false;
+	bool bDevCar = false; // SetDevCar
 	void SetPaper(bool bOn);
 	void Update(double T, double Clock, bool bHold = false);
 	void Shine(int32 Src, const TArray<int32>& Slots, double K);

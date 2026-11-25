@@ -2,7 +2,6 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Evening.h"
-#include "S47Anomaly.h"
 #include "S47Walker.h"
 #include "S47World.h"
 #include "S47Three.h"
@@ -344,7 +343,6 @@ FString AS47Story::Label(const FString& Id) const
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform)
 		if (const FString L = Main->Freeform->Label(Id); !L.IsEmpty()) return L;
-	if (Id == TEXT("logbook")) if (const auto* M=US47Main::Get(this); M && M->Anomaly && M->Evening && M->Evening->Enabled() && M->Evening->Pack.Flag(TEXT("handover_done"))) return TEXT("Shift folder / compare local records");
 	if (Id == TEXT("logbook")) return bLogRead ? TEXT("Read the shift log") : TEXT("Read Dale's shift log");
 	if (Id == TEXT("workOrder")) return TEXT("Read the work order");
 	if (Id == TEXT("coffeePot")) return At(ES47Phase::Event) ? TEXT("Coffee machine") : Coffee == ECoffee::None ? TEXT("Fill your mug") : TEXT("Coffee machine");
@@ -390,7 +388,6 @@ void AS47Story::Use(const FString& Id)
 	}
 	if (Id == TEXT("logbook"))
 	{
-		if (auto* M=US47Main::Get(this); M && M->Anomaly && M->Evening && M->Evening->Enabled() && M->Evening->Pack.Flag(TEXT("handover_done"))) { M->Anomaly->Open(TEXT("n01")); return; }
 		OpenDoc(S47Docs::ShiftLog(bEveningTimeline), [this] { LogClosed(); }); return;
 	}
 	if (Id == TEXT("workOrder")) { OpenDoc(S47Docs::WorkOrder(), [this] { WorkOrderClosed(); }); return; }

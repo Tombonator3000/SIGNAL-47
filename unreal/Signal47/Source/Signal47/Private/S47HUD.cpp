@@ -145,8 +145,6 @@
 #include "S47Graphics.h"
 #include "S47GraphicsTest.h"
 #include "S47SkyVisitors.h"
-#include "S47Anomaly.h"
-#include "S47AnomalyWorld.h"
 #include "S47Props.h"
 
 #include "Engine/Engine.h"
@@ -303,10 +301,11 @@ static void S47SelfTestStep(const TCHAR* Name)
 // STORY-OUT-20261123 (slice 3): the self check on a Freeform game. The merge gate's self check (-S47SmokeTest -S47Seconds=8 -S47SelfTest
 // -S47Face=room) runs every check in AS47HUD::Start on the checks' own fixtures, before US47Flow::Boot starts any game: -S47Freeform changes
 // nothing in them and gives the same "self test OK (N checks)". What differs is the 8 s of play after them: without -S47Freeform the old
-// Story prologue (Boot's test start: AS47Story::Start, FS47Anomaly and FS47AnomalyWorld begun); with it (and -UserDir under /tmp, or
+// Story prologue (Boot's test start: AS47Story::Start); with it (and -UserDir under /tmp, or
 // -S47Relaunched) a Freeform developer game that is never saved (US47Flow::StartGame). At the end of those 8 s FinishSmokeTest names the
 // game in "S47: self check session: ...". Asked for Freeform, the line says FAIL when the game was not a Freeform developer game with the
-// Story evening, its timeline and the anomaly pilot left alone. Not asked for Freeform it never says FAIL.
+// Story evening and its timeline left alone. Not asked for Freeform it never says FAIL. (STORY-OUT 26: the anomaly pilot and its two
+// facts went; nothing begins it any more.)
 // GATE-FREEFORM-20261124 (Tom 24 Nov): the gate's self check is asked for Freeform without -S47Freeform (US47Flow::SelfCheckOnFreeform:
 // -S47SelfTest -S47SmokeTest and no -S47Title), so it plays a Freeform developer game and a Story prologue there is its FAIL. The check
 // count is the same: every check above runs in AS47HUD::Start before Boot, whichever game follows.
@@ -323,8 +322,6 @@ namespace S47SelfSession
 		bool bSessionLive = false;     // the Freeform session there and not dead
 		bool bEveningOn = false;       // FS47Evening::Enabled()
 		bool bEveningTimeline = false; // AS47Story::bEveningTimeline
-		bool bAnomalyBegun = false;    // FS47Anomaly begun (its save carries the pilot's script)
-		bool bAnomalyBusy = false;     // FS47AnomalyWorld::Busy()
 		FString Chapter;               // AS47Story::ChapterKey
 	};
 
@@ -346,11 +343,9 @@ namespace S47SelfSession
 		if (!F.bSessionLive) Wrong.Add(TEXT("no live Freeform session"));
 		if (F.bEveningOn) Wrong.Add(TEXT("the Story evening is on"));
 		if (F.bEveningTimeline) Wrong.Add(TEXT("the evening timeline is on"));
-		if (F.bAnomalyBegun) Wrong.Add(TEXT("the anomaly pilot was begun"));
-		if (F.bAnomalyBusy) Wrong.Add(TEXT("the anomaly studio sound plays"));
 		if (Wrong.IsEmpty())
 		{
-			Line = TEXT("S47: self check session: Freeform developer game (case 0, never saved); the Story prologue not started, its evening off, the anomaly pilot idle");
+			Line = TEXT("S47: self check session: Freeform developer game (case 0, never saved); the Story prologue not started, its evening off");
 			return true;
 		}
 		Line = TEXT("S47: self check session FAIL: -S47Freeform asked for, but ") + FString::Join(Wrong, TEXT("; "));
@@ -373,11 +368,9 @@ namespace S47SelfSession
 		Check(TEXT("-S47Freeform that came up as the Story prologue is refused and says why"), !Judge(PrologueF, Got) && Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("the game is Story")) && Got.Contains(TEXT("chapter prologue")));
 		FFacts EveningF = FreeF; EveningF.bEveningOn = true; EveningF.bEveningTimeline = true;
 		Check(TEXT("a Freeform game with the Story evening and its timeline on is refused"), !Judge(EveningF, Got) && Got.Contains(TEXT("the Story evening is on")) && Got.Contains(TEXT("the evening timeline is on")));
-		FFacts AnomalyF = FreeF; AnomalyF.bAnomalyBegun = true; AnomalyF.bAnomalyBusy = true;
-		Check(TEXT("a Freeform game with the anomaly pilot begun or sounding is refused"), !Judge(AnomalyF, Got) && Got.Contains(TEXT("anomaly pilot was begun")) && Got.Contains(TEXT("studio sound")));
 		FFacts SavedF = FreeF; SavedF.bDevRun = false; SavedF.CaseId = 2;
 		Check(TEXT("a Freeform game that could be saved is refused"), !Judge(SavedF, Got) && Got.Contains(TEXT("case 2")));
-		FFacts OldF = PrologueF; OldF.bAskedFreeform = false; OldF.bEveningOn = true; OldF.bAnomalyBegun = true;
+		FFacts OldF = PrologueF; OldF.bAskedFreeform = false; OldF.bEveningOn = true;
 		Check(TEXT("a run not asked for Freeform (no -S47Freeform, not the gate's self check) names the prologue and is never refused"), Judge(OldF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("Story prologue (chapter prologue)")));
 		FFacts TitleF;
 		Check(TEXT("the title without -S47Freeform is named and never refused"), Judge(TitleF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("the title")));
@@ -790,11 +783,7 @@ void AS47HUD::Start()
 		bOk &= S47GasBayDoor::SelfTest(Lines); // (GAS-BAY-DOOR-20261113: the gas station's roll-up door, its height, its lock and the wall cut round it) // (HWY-FENCE-GONE-20261113: the highway's fence gone in Freeform, the pasture's remnants kept)
 		S47SelfTestStep(TEXT("FS47Substation::SelfTest"));
 		bOk &= FS47Substation::SelfTest(Lines);
-		// STORY-OUT-20261123: the anomaly pilot's own fixtures (FS47Anomaly(nullptr) and pure gates); no prologue state; they go with the pilot
-		S47SelfTestStep(TEXT("FS47Anomaly::SelfTest"));
-		bOk &= FS47Anomaly::SelfTest(Lines);
-		S47SelfTestStep(TEXT("FS47AnomalyWorld::SelfTest"));
-		bOk &= FS47AnomalyWorld::SelfTest(Lines);
+		// (STORY-OUT 26: FS47Anomaly::SelfTest and FS47AnomalyWorld::SelfTest went with the Story anomaly pilot)
 		S47SelfTestStep(TEXT("AS47Props::SelfTest"));
 		bOk &= AS47Props::SelfTest(Lines); // (Unreal only: the free models' data files, Config/Props)
 		S47SelfTestStep(TEXT("S47CookCoverage::SelfTest"));
@@ -1167,8 +1156,6 @@ void AS47HUD::Start()
 		M->Office->Init();
 		M->EastWing = MakeShared<FS47EastWing>(M);
 		M->EastWing->Init();
-		M->Anomaly = MakeShared<FS47Anomaly>(M);
-		M->AnomalyWorld = MakeShared<FS47AnomalyWorld>(M);
 		M->Substation = MakeShared<FS47Substation>(M);
 		M->Substation->Begin();
 		M->GraphicsTest = MakeShared<FS47GraphicsTest>(M);
@@ -1763,8 +1750,6 @@ void AS47HUD::FinishSmokeTest()
 			if (Mn->Flow) { Facts.bDevRun = Mn->Flow->bDevRun; Facts.CaseId = Mn->Flow->CaseId; }
 			Facts.bSessionLive = Mn->Freeform.IsValid() && !Mn->Freeform->Dead();
 			Facts.bEveningOn = Mn->Evening.IsValid() && Mn->Evening->Enabled();
-			Facts.bAnomalyBegun = Mn->Anomaly.IsValid() && Mn->Anomaly->Save()->HasField(TEXT("script"));
-			Facts.bAnomalyBusy = Mn->AnomalyWorld.IsValid() && Mn->AnomalyWorld->Busy();
 		}
 		if (Story.IsValid())
 		{

@@ -1,6 +1,6 @@
 #include "S47Truck.h"
 #include "S47LampLift.h"
-#include "S47EveningVisual.h"
+#include "S47ArrivalArea.h"
 #include "S47Atmos.h"
 #include "S47CloseEncounter.h"
 #include "HAL/IConsoleManager.h"
@@ -392,7 +392,7 @@ void FS47Truck::SetPersonalVehicle(bool bOn)
 {
 	if (bPersonalVehicle == bOn) { if (bOn) Group.SetVisible(false); return; }
 	bPersonalVehicle = bOn;
-	DriverEye = bOn ? FS47EveningVisual::PersonalDriverEye() : ServiceDriverEye;
+	DriverEye = bOn ? S47ArrivalArea::PersonalDriverEye() : ServiceDriverEye;
 	SetDriving(bDriving);
 	if (bOn) { Group.SetVisible(false); SetHeadlights(false); }
 }
@@ -922,7 +922,7 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
  bool Ok=Fleet&&Fleet->Audit(Lines);
  auto Check=[&](bool B,const TCHAR* N){Ok&=B;Lines.Add(FString(B?TEXT("PASS truck production: "):TEXT("FAIL truck production: "))+N);};
  Check(Fleet!=nullptr,TEXT("production art installed"));
- Check(DriverEye.Equals(bPersonalVehicle?FS47EveningVisual::PersonalDriverEye():ServiceDriverEye,.0001),TEXT("actual driver eye retained for current vehicle"));
+ Check(DriverEye.Equals(bPersonalVehicle?S47ArrivalArea::PersonalDriverEye():ServiceDriverEye,.0001),TEXT("actual driver eye retained for current vehicle"));
  Check(Needles.IsValid()&&Keys.IsValid()&&CompassCard.IsValid()&&WheelSpin.IsValid()&&DashRT.IsValid(),TEXT("live gauges, radio atlas, keys, compass and steering retained"));
  if(Fleet)for(int32 I=0;I<2;++I)
  {

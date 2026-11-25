@@ -45,8 +45,6 @@
 #include "S47RoomLights.h"
 #include "S47SkyVisitors.h"
 #include "S47WorldLife.h"
-#include "S47Anomaly.h"
-#include "S47AnomalyWorld.h"
 
 #include "AudioDevice.h"
 #include "Camera/CameraActor.h"
@@ -750,7 +748,6 @@ void US47Flow::Boot()
 		PlayInput();
 		// (startGame's: a new night for the night's layer, and its log listening once the night has begun)
 		// (Night::Restore puts SARO's, the times away, the town's and the phones' back too, in main.ts's order)
-		if (M->Anomaly) M->Anomaly->Data = FS47AnomalyData();
 		if (M->Night) M->Night->Restore(S47J::FObj());
 		FString Jump;
 		if (FParse::Value(FCommandLine::Get(), TEXT("S47Jump="), Jump)) { M->Story->bEveningTimeline=FParse::Param(FCommandLine::Get(),TEXT("S47EveningTimeline")); M->Story->bOpeningHeld=false; M->Story->Jump(Jump); }
@@ -772,8 +769,6 @@ void US47Flow::Boot()
 		if (M->SkyVisitors) M->SkyVisitors->Begin(nullptr, M->Story->bEveningTimeline);
 		if(M->FieldRadio) M->FieldRadio->Begin(nullptr);
 		if (M->Life) M->Life->PassageReset(false);
-		if (M->Anomaly) M->Anomaly->Begin(nullptr);
-		if (M->AnomalyWorld) M->AnomalyWorld->Begin();
 		if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
 
 		M->ResetRadio(M->Story ? M->Story->Clock() : 0);
@@ -786,7 +781,6 @@ void US47Flow::Boot()
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Evening) M->Evening->Stop();
-	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
 	M->Mode = EMode::Title;
 	ShowTitle();
@@ -1307,7 +1301,6 @@ void US47Flow::StartGame(const FStart& O)
 	// what is saved for the systems not ported yet goes back into the next save as it was
 	Carry = O.State.IsValid() ? S47J::Clone(O.State) : S47J::FObj();
 	// the flashlight, the seen log, the curve, townSeen, glimpses, nightEvents and the album (S47Night)
-	if (M->Anomaly) M->Anomaly->Data = FS47AnomalyData();
 	if (M->Night) M->Night->Restore(O.State);
 	// (Night::Restore puts the rest back in main.ts's order: the town's, the times away, the phones, the thread)
 	const FString Checkpoint = O.State.IsValid() ? S47J::Str(O.State, TEXT("checkpoint")) : FString();
@@ -1350,7 +1343,7 @@ void US47Flow::StartGame(const FStart& O)
 		if (A.bValid) M->Player->Place(A.X, A.Z, A.Yaw);
 	}
 	if (bEveningTimeline && M->Evening) M->Evening->Begin(EveningSaved,!bOpening);
-	if (bFreeform) { if(M->Office)M->Office->Begin(S47J::Obj(O.State,TEXT("office")),false); if(M->SkyVisitors)M->SkyVisitors->Begin(nullptr,false); if(M->AnomalyWorld)M->AnomalyWorld->Reset(); }
+	if (bFreeform) { if(M->Office)M->Office->Begin(S47J::Obj(O.State,TEXT("office")),false); if(M->SkyVisitors)M->SkyVisitors->Begin(nullptr,false); }
 	if (!bFreeform && M->Office) M->Office->Begin(S47J::Obj(O.State, TEXT("office")), !O.State.IsValid() && O.Jump.IsEmpty());
  if (M->RoomLights) M->RoomLights->Begin(S47J::Obj(O.State,TEXT("roomLights")));
  if (M->EastWing) M->EastWing->Begin(S47J::Obj(O.State,TEXT("eastWingDoors")));
@@ -1368,8 +1361,6 @@ void US47Flow::StartGame(const FStart& O)
  // STORY-OUT-20261123 (slice 5): a Story game's only. A Freeform game stopped the evening host above (Stop) and never begins it, so
  // both returned at once there (ValidateServiceRestore: no night sequence and no service route; ValidateInvestigationRestore: not on).
  if (!bFreeform && M->Evening) { M->Evening->ValidateServiceRestore(); M->Evening->ValidateInvestigationRestore(); }
-	if (!bFreeform && M->Anomaly) M->Anomaly->Begin(S47J::Obj(O.State,TEXT("anomaly")));
-	if (!bFreeform && M->AnomalyWorld) M->AnomalyWorld->Begin();
 	if (bFreeform && M->Freeform)
  {
   // Legacy Story recovery maps a generic road save back to SARO. Freeform
@@ -1516,7 +1507,6 @@ void US47Flow::LeavePlay()
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Evening) M->Evening->Stop();
-	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
 	if (M->World) M->World->Enter(TEXT("saro")); else if (M->Web) M->Web->Enter(TEXT("saro"));
 	ClearPendingAutosave();
@@ -1550,7 +1540,6 @@ void US47Flow::ToTitle()
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Evening) M->Evening->Stop();
-	if (M->AnomalyWorld) M->AnomalyWorld->Reset();
 	if (M->Story) M->Story->Reset();
 	if (M->World) M->World->Enter(TEXT("saro")); else if (M->Web) M->Web->Enter(TEXT("saro"));
 	ClearPendingAutosave();
@@ -2405,11 +2394,10 @@ S47J::FObj US47Flow::GameState()
 	S47J::Set(State,TEXT("journal"),Journal.Save());
 	S47J::Set(State,TEXT("timelineVersion"),M->Story && M->Story->bEveningTimeline ? 2 : 1);
 	if (M->Evening && M->Evening->Enabled()) S47J::Set(State,TEXT("evening"),M->Evening->Save());
-	// STORY-OUT-20261123 (slice 4): Freeform never begins the Story anomaly pilot (StartGame: FS47Anomaly::Begin only for Story), so its
-	// "anomaly" object here was the pilot's defaults, read by nothing. Not written in Freeform now, and an old Freeform save's copy is
-	// dropped as "observing" is; a Story save keeps it.
+	// STORY-OUT-20261123 (slice 4): Freeform never begins the Story anomaly pilot, so its "anomaly" object was the pilot's defaults, read by
+	// nothing. Not written in Freeform, and an old Freeform save's copy is dropped as "observing" is. STORY-OUT 26: the pilot (FS47Anomaly,
+	// FS47AnomalyWorld, FS47AnomalyDread) is gone; an old Story save's copy is carried on untouched (Carry) and read by nothing.
 	if (M->IsFreeform()) State->RemoveField(TEXT("anomaly"));
-	else if (M->Anomaly) S47J::Set(State,TEXT("anomaly"),M->Anomaly->Save());
 	if (M->Substation) S47J::Set(State,TEXT("substation"),M->Substation->Save());
 	if (M->Office) S47J::Set(State,TEXT("office"),M->Office->Save());
  if (M->RoomLights) S47J::Set(State,TEXT("roomLights"),M->RoomLights->Save());
@@ -2789,7 +2777,6 @@ FString US47Flow::GameSaveBlock() const
 	// Prologue.saveBlock: why the game cannot be saved right now, or empty when it can
 	const AS47Story* S = M->Story;
 	if (!S) return TEXT("There is no night running to save.");
-	if (M->AnomalyWorld && M->AnomalyWorld->Busy()) return TEXT("Let the short studio sound finish before saving.");
 	if (M->Evening && M->Evening->Opening()) return M->World && M->World->bBusy ? TEXT("Let the car finish parking first.") : FString();
 	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift && !S->IsCinematic() && (S->BootT < 0 || S->Gt()-S->BootT > 2)) return FString();
 	if (!S->At(ES47Phase::Residual)) return S->bEveningTimeline ? TEXT("The survey saves when the routine interval finishes at 00:13. The opening can be saved before the handover.") : TEXT("The night can be saved from 02:13, once the survey has been running for a while.");
@@ -2823,11 +2810,9 @@ void US47Flow::OpenNotebook()
 	// (game.openDoc: T. Vega's field book opens in a view of its own, story/fieldBook.ts)
 	TWeakObjectPtr<US47Main> Mn = M;
 	TArray<FS47Task> NotebookTasks = S->Tasks();
-	if (!M->IsFreeform() && M->Anomaly) NotebookTasks.Append(M->Anomaly->Tasks());
 	if (!M->IsFreeform() && M->Substation) NotebookTasks.Append(M->Substation->FollowupTasks());
 	M->UI->Notebook(NotebookTasks, S->Notes(), S->Docs(), [UI, Mn](const FS47Doc& Doc)
  {
-  if (Mn.IsValid() && !Mn->IsFreeform() && Mn->Anomaly && Mn->Anomaly->OpenDoc(Doc)) return;
   if (Mn.IsValid() && Mn->Phones && Mn->Phones->OpenDoc(Doc)) return;
   if (UI.IsValid() && Mn.IsValid() && Mn->Substation && Doc.Id == TEXT("EV_TRAFO_FOLLOWUP"))
   {
