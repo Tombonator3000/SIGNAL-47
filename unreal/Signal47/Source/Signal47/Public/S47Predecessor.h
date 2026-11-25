@@ -108,6 +108,11 @@ public:
  static bool AssessRings(bool bAtSaro,bool bDriving,bool bRinging){return bAtSaro&&!bDriving&&!bRinging;}
  static FString AssessNotice(bool bRings,bool bByPost){return bRings?AssessCall(bByPost):FString(AwayNotice());}
  static const TCHAR* AwayNotice(){return TEXT("A message from Dr. Ward's office is waiting at SARO.");}
+ // TOMTEST-20261125 (Tom heard the control room phone and read "The control room phone is ringing." at the Alderete barn, about 500 m
+ // off: SARO's area is the whole open land round it). With s47.phone.RingEarshot (m, 40) a ring is heard and told only within that of
+ // the phone (in the building or in the yard by it), with a few metres more to stay heard once in it (no flutter at the edge); away, the
+ // phone rings unheard and the "nobody answered" path is as before. Earshot 0: as before, anywhere in SARO's area.
+ static bool InEarshot(double DistM,double Earshot,bool bWasHeard){return Earshot<=0||(DistM>=0&&DistM<=Earshot+(bWasHeard?5.:0.));}
  // LOOP-R12A-20261117 (Tom, 17 November: «tydelig»): after the assessment letter is read, the morning after, one telex from MERIDIAN /
  // ROUTING 7 that says it plainly: the contract sits above Ward's office, it collects the array's originals that match no known source,
  // and April 1 to 13 went to it in full. By outcome (Stays: the contract goes on; a closing one: the originals collected on schedule
@@ -462,6 +467,7 @@ private:
  // bSawTutorial: the first shift ran in this sitting, so the HUD's card comes in with the letter when it is done (critic round 5:
  // the toast said it a third time).
  bool bLetterTold=false,bRinging=false,bRadioLoop=false,bSawTutorial=false;
+ bool bRingHeard=false,bRingToasted=false; // TOMTEST-20261125: the ring is heard now; its toast was given (once a ring)
  FString ToastSeen;double ToastAt=0;
  FString BackTo; // reopened on the next tick: not from inside the panel's own closing
  // In the world.
@@ -486,6 +492,8 @@ private:
  void StepRadio();
  void StepNews(double Dt);
  void StepRing(double Dt);
+ // TOMTEST-20261125: the ring loop on while the player is in earshot of the phone, off away from it (s47.phone.RingEarshot > 0)
+ void RingSound();
  void Hear(const FString& Id);
  // Dale's next line that is due, if any; marked said by whoever delivers it. D45-20261110 (D45-26): bSecondToday, a second line on the
  // first day: only one that answers something the player went and did (DayOneSecond: the windmill's tag, the locker, the mine).

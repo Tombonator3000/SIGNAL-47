@@ -7,6 +7,7 @@ class AS47Web;
 class UNiagaraComponent;
 class UPointLightComponent;
 class USpotLightComponent;
+class FS47SkyFlare;
 
 // FX-LIFT-SKY-20261125 (Tom, 25 November: «the drone lights look good, but all other UFOs and effects look lacking. Do we use Niagara
 // and Lumen?»). The drone lights he likes are FS47StrangeLights: NS_S47_Glow (core, halo, slow rays, motes) and a real point light with
@@ -79,6 +80,10 @@ public:
 	bool Ready() const { return bReady; }
 	int32 Num() const { return Rigs.Num(); }
 	void Begin();
+	/** SKY-FLICKER-20261125 (S47SkyFlicker.h): before Begin, each frame, by an owner whose lights are lights in the sky (the sky
+	 *  formations; not the big night). On: each Put gets its role (from its colour and slot), the air's twinkle and shimmer, and the
+	 *  NS_S47_SkyFlare layer when it is in the build. Off (or s47.fx.SkyFlicker 0): Put as before. */
+	void SetFlicker(bool bOn, double Time, const FVector& EyeUE);
 	/** LampK: the near point light's strength (times NearCandela), 0 for none; it is lit only for the nearest few. */
 	void Put(int32 Slot, const FVector& AtUE, const FLinearColor& Color, const S47FxLift::FGlow& G, double Phase, double DistM, double LampK, bool bLowFx, bool bCalm);
 	void End();
@@ -90,6 +95,10 @@ private:
 	struct FWant { FVector At = FVector::ZeroVector; FLinearColor Color = FLinearColor::White; double Dist = 0, K = 0; };
 	TArray<FRig> Rigs;
 	TArray<TWeakObjectPtr<UPointLightComponent>> Lamps;
+	TSharedPtr<FS47SkyFlare> Flare; // SKY-FLICKER-20261125
+	bool bFlicker = false;
+	double FlickTime = 0;
+	FVector FlickEye = FVector::ZeroVector;
 	TArray<FWant> Wants;
 	TWeakObjectPtr<AS47Web> Web;
 	bool bReady = false, bTried = false;

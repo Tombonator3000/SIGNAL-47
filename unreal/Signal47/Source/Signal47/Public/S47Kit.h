@@ -71,6 +71,16 @@ namespace S47Kit
 	// Shell with the page's own scrolling and a footer that never scrolls away: Content gets the height (it scrolls itself, if
 	// it must), Footer sits under it.
 	SIGNAL47_API FW ShellFixed(US47UI* UI, const FString& Title, FW Content, FW Footer, float Width = 1040.f, bool bLow = false);
+	// SHOP-CLEAR-20261125 (S47ShopClear.h): Shell with Right at the right of its heading, before Close (the counter's CASH), and a
+	// Footer under the scrolling Body that never scrolls away (the selected row's words).
+	SIGNAL47_API FW ShellTop(US47UI* UI, const FString& Title, FW Right, FW Body, FW Footer, float Width = 1040.f);
+	// a money chip: Cash large in amber ("CASH $3"), Second under it in red-orange ("OWED $10") while it is not empty; both read live
+	SIGNAL47_API FW Money(TAttribute<FString> Cash, TAttribute<FString> Second);
+	// one compact table row as a key: Name | Price | Tag. TagTone: 1 green (can be had now), -1 orange (money short), 0 dim (blocked).
+	// bLive false: dim, still focusable (so the panel's foot can say why), pressing it does nothing.
+	SIGNAL47_API FW TableKey(const FString& Name, const FString& Price, const FString& Tag, int32 TagTone, bool bLive, TFunction<void()> OnClick);
+	// the line at the foot of a panel under a thin rule (the selected row's words), read live, two lines high at least
+	SIGNAL47_API FW Footnote(TAttribute<FString> S);
 	// The one thing to do on a panel: filled, so it cannot be read as a heading.
 	SIGNAL47_API FW Action(const FString& Label, TFunction<void()> OnClick);
 

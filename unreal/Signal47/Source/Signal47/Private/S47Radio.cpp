@@ -1,4 +1,5 @@
 #include "S47Radio.h"
+#include "S47Score.h"
 
 #include "S47Audio.h"
 #include "S47CB.h"
@@ -200,7 +201,11 @@ TArray<TSharedPtr<FS47RadioSeg>> FAR()
 			if (Station != TEXT("caliche")) return { { TEXT("cattails"), 159.0 } };
 			return { { TEXT("cattails"), 159.0 }, { TEXT("hawaiian_hotel"), 175.9 }, { TEXT("till_the_sands"), 234.2 } };
 		}
-		return { { TEXT("anamalie"), 208.2 }, { TEXT("hawaiian_hotel"), 175.9 }, { TEXT("roll_on_silver_moon"), 163.4 }, { TEXT("till_the_sands"), 234.2 }, { TEXT("s47_night_freight"), 213.5 } };
+		TArray<FTrack> Far = { { TEXT("anamalie"), 208.2 }, { TEXT("hawaiian_hotel"), 175.9 }, { TEXT("roll_on_silver_moon"), 163.4 }, { TEXT("till_the_sands"), 234.2 }, { TEXT("s47_night_freight"), 213.5 } };
+		// TOMTEST-20261125 (s47.score.IntroDriveRadioOnly): Tom's Intro Drive is the radio's only, beside our own late synth record (its
+		// AM copy, radio/signal47_intro_drive, 186 s; played only when it is staged, as every extra record)
+		if (S47Score::IntroDriveRadioOnly()) Far.Add({ TEXT("signal47_intro_drive"), 185.9 });
+		return Far;
 	}
 	bool RecordStaged(const FTrack& Tr)
 	{
@@ -1008,7 +1013,7 @@ bool FS47Radio::SelfTest(TArray<FString>& Lines)
 			for (const FTrack& Record : Records(TuneId, StationId)) bClean &= !Record.File.Contains(TEXT("gospel")) && Record.Dur > 60;
 		Check(bFirst, TEXT("each tune's first record is the one in Git, and Roswell, the ballad and the two-step have no other"));
 		Check(bFirstOnly && bRoswell, TEXT("without the staged files, and on Roswell, the radio plays the first records only"));
-		Check(FarHeard.Num() == 5 && WaltzHeard.Num() == 3 && WaltzFirst > 60 && WaltzFirst < 140 && bLong, TEXT("staged: the far station turns through its five records, 1420's waltz is Cattails about half the time, and no record is shorter than its segment"));
+		Check(FarHeard.Num() == 5 + (S47Score::IntroDriveRadioOnly() ? 1 : 0) && WaltzHeard.Num() == 3 && WaltzFirst > 60 && WaltzFirst < 140 && bLong, TEXT("staged: the far station turns through its five records, 1420's waltz is Cattails about half the time, and no record is shorter than its segment"));
 		Check(bClean, TEXT("the dialect number from the same download is on no station"));
 	}
 	R.Reset(3 * 3600); const auto C = R.Stations[TEXT("caliche")], Ro = R.Stations[TEXT("roswell")], Far = R.Stations[TEXT("far")];

@@ -727,6 +727,47 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
   const int32 Now=S47FxLift::Flip(TEXT("s47.fx.SkyGlow"));
   Tell(Now>=0,Now>0?FString(TEXT("Sky glow ON: each light has the drone lights' glow and slow rays; near ones light the air round them.")):FString(TEXT("Sky glow OFF: the sprites alone, as before.")));
  });
+ // SKY-FLICKER-20261125 (S47SkyFlicker.h): before (s47.fx.SkyFlicker 0, the round-2 look) and after on the lights Tom saw from SARO's yard
+ // (the Director's distant lights: red, white, red) and on the crew's V; each "after" also takes a burst of frames 0.1 s apart beside the
+ // sweep's pictures (skyflicker-<what>-NN.png) so the strobe, the beacons and the twinkle can be judged. Ends with every switch at 1.
+ const auto SetCv=[](const TCHAR* Name,int32 V){if(IConsoleVariable* C=IConsoleManager::Get().FindConsoleVariable(Name))C->Set(V,ECVF_SetByConsole);};
+ const auto Burst=[this](const FString& What,double Delay,int32 Count,double Gap)
+ {
+  if(SweepDir.IsEmpty())return;
+  const FString Dir=SweepDir;
+  After(Delay,[this,Dir,What,Count,Gap]
+  {
+   const TSharedPtr<double> T=MakeShared<double>(0);const TSharedPtr<int32> K=MakeShared<int32>(0);
+   WaitFor([Dir,What,Count,Gap,T,K]
+   {
+    if(*T>=*K*Gap){FScreenshotRequest::RequestScreenshot(Dir/FString::Printf(TEXT("skyflicker-%s-%02d.png"),*What,*K),false,false);++*K;}
+    *T+=FMath::Clamp(double(FApp::GetDeltaTime()),0.,.1);
+    return *K>=Count;
+   },Count*Gap+10.,[]{},[]{});
+  });
+ };
+ for(const int32 On:{0,1})
+  E.AddFreeform(TEXT("Sky"),FString::Printf(TEXT("Sky flicker: distant lights, %s"),On?TEXT("after"):TEXT("before")),
+   FString::Printf(TEXT("22:00, the yard, looking at the Director's distant lights; s47.fx.SkyFlicker %d%s"),On,On?TEXT(", and a burst of frames"):TEXT("")),[this,On,SetCv,Burst]
+  {
+   SetCv(TEXT("s47.fx.SkyGlow"),1);SetCv(TEXT("s47.fx.SkyFlicker"),On);SetCv(TEXT("s47.fx.SkyFlare"),1);SetCv(TEXT("s47.fx.FilmNoDepth"),On);
+   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+   StartDirector(TEXT("response_lights"),Stage,true,On?FString(TEXT("Sky flicker ON: the white light double-flashes, the red ones swell as beacons, the air twinkles; no dark speck.")):FString(TEXT("Sky flicker OFF: the round-2 look.")));
+   if(On)Burst(TEXT("lights"),3.,12,.1);
+  });
+ E.AddFreeform(TEXT("Sky"),TEXT("Sky flicker: crew returns, after"),TEXT("night 36, 00:30, the yard: the slow V over the array with s47.fx.SkyFlicker 1, and a burst of frames"),[this,SetCv,Burst]
+ {
+  SetCv(TEXT("s47.fx.SkyGlow"),1);SetCv(TEXT("s47.fx.SkyFlicker"),1);SetCv(TEXT("s47.fx.SkyFlare"),1);SetCv(TEXT("s47.fx.FilmNoDepth"),1);
+  FStage Stage;Stage.Day=S47AlienAgenda::ReturnNight;Stage.From=.5;Stage.To=2.75;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};
+  Go(Stage,[this,Burst]
+  {
+   FVector Aim;
+   if(!M->SkyVisitors||!M->SkyVisitors->StartAgendaShow(2,true,&Aim)){Tell(false,TEXT("Only at SARO or on the road in Freeform."));return;}
+   AimAt(Aim);
+   Tell(true,TEXT("Sky flicker ON on the crew's V: strobes, a beacon or two, the air's twinkle, sparkles and the flare on each flash."),8);
+   Burst(TEXT("crew"),2.5,12,.1);
+  });
+ });
 }
 
 // ---- the highway ----

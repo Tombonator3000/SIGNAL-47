@@ -466,6 +466,11 @@ private:
  TMap<FString,int32> Contents;
  bool CanAddShopItem() const;
  bool BuyToPouch(const FString& Id,bool bEmergency); // PARTS-AT-HAND-20261124: a hand item paid over the counter, into the pouch
+ // SHOP-CLEAR-20261125 (s47.ui.ShopClear, S47ShopClear.h): the counter as a plain price list with CASH in its heading (S47ShopClear.cpp);
+ // the film counter's two keys (prints collected, frames left for Socorro), the same in both panels, each opening the counter again
+ void OpenShopClear();
+ void CounterCollectPrints();
+ void CounterLeaveFrames();
  FString UnpackParcel(); // PARTS-AT-HAND-20261124: Deposit's commit, said in one line; empty: it does not fit (nothing changed)
  int32 Delivered = 0, DeliveredByTruck = 0, ServiceDeliveries = 0, DonorTests = 0, ServiceTests = 0;
  bool bParcelWasLoaded = false;

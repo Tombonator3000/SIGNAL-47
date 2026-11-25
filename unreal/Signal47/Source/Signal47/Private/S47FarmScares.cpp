@@ -29,6 +29,7 @@
 #include "S47Omen.h"
 #include "S47GearFlicker.h"
 #include "S47Dossier.h"
+#include "HAL/IConsoleManager.h"
 #include "S47EyeGlint.h"
 #include "S47Taken.h"
 #include "Components/StaticMeshComponent.h"
@@ -752,6 +753,8 @@ void FS47FarmScares::Build()
  // Without the rig (-S47FxOff): plain glowing spheres where the lights are.
  for(int32 I=0;I<3;++I)if(UStaticMeshComponent* C=Make(*FString::Printf(TEXT("S47FarmScareGlow%d"),I),Sphere,0xdfe9ff,12))Look->Spheres[I]=C;
 }
+// TOMTEST-20261125: the barn's two lights (barn_in) where they can be seen from its floor and its door; 0 = old (outside the back boards, on the loft)
+static TAutoConsoleVariable<int32> CvFarmBarnLightLow(TEXT("s47.farm.BarnLightLow"),1,TEXT("TOMTEST-20261125: 1 the barn scare's two lights low against the back wall inside and hanging under the hay loft, seen from the floor and the door (the loft cannot be climbed); 0 = old: outside the back boards and up on the loft."),ECVF_Default);
 void FS47FarmScares::Draw(double Dt)
 {
  if(!Look||!M||!M->Player||!M->Web)return;
@@ -777,9 +780,17 @@ void FS47FarmScares::Draw(double Dt)
   FS47StrangeLights::FSlot S;S.Seed=8111;S.Show=bHere?Sweep:0;S.Size=.7;S.Color=Cold;S.At=ToArea(FMath::Lerp(SweepFrom,SweepTo,FMath::SmoothStep(0.,1.,U)));SweepSlots.Add(S);
  }
  static const double Behind[2][3]={{3.2,6.3,1.4},{1.8,3.6,3.7}}; // outside the north wall's boards, and up behind the loft's
+ // TOMTEST-20261125 (Tom, 0.9.208: "the lights inside the barn were impossible to see, hidden on the loft, and you cannot climb up"):
+ // barn.py's hay loft floor is 2.75 m up over the back half (y .95 to 5.4, joists to 2.57), so the second light stood on it, out of
+ // sight from the floor, and the first one outside solid boards. With s47.farm.BarnLightLow 1: the first low against the back wall's
+ // boards on the inside (still "behind the boards at the back", seen down the aisle from the door), the second hanging under the loft
+ // floor, beside the aisle. 0: where they were.
+ static const double Low[2][3]={{3.2,5.1,1.1},{2.6,3.0,2.15}};
+ const bool bLowLights=CvFarmBarnLightLow.GetValueOnGameThread()!=0;
+ const double (&Spots)[2][3]=bLowLights?Low:Behind;
  for(int32 I=0;I<2;++I)
  {
-  FS47StrangeLights::FSlot S;S.Seed=8131+I*17;S.Show=bHere?Pulse*(I==0?1.:.7):0;S.Size=.35;S.Color=Cold;S.At=ToArea(Barn(Behind[I][0],Behind[I][1],Behind[I][2]));BoardSlots.Add(S);
+  FS47StrangeLights::FSlot S;S.Seed=8131+I*17;S.Show=bHere?Pulse*(I==0?1.:.7):0;S.Size=.35;S.Color=Cold;S.At=ToArea(Barn(Spots[I][0],Spots[I][1],Spots[I][2]));BoardSlots.Add(S);
   if(S.Show>0){HumAt.Add(S.At);HumShow.Add(S.Show);}
  }
  const FVector EyeUE=M->Player->EyeUE(),FwdUE=M->Player->ForwardUE();const bool bLow=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;

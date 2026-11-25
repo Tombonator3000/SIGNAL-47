@@ -33,6 +33,7 @@
 #include "S47Night.h"
 #include "S47Flashlight.h"
 #include "S47GearEdge.h"
+#include "S47ShopClear.h"
 #include "S47Props.h"
 #include "S47Glow.h"
 #include "S47Album.h"
@@ -1078,9 +1079,42 @@ FString FS47FreeformWorld::ParcelDescription() const
  for(const TCHAR* Key:AllItems())if(const int32 Count=Contents.FindRef(Key);Count>0)Lines.Add(FString::Printf(TEXT("%d x %s"),Count,*ItemTitle(Key)));
  return FString::Join(Lines,TEXT(", "));
 }
+// TOWN-LAB-20261118: the film counter's two keys, out of OpenShop so that the plain list (SHOP-CLEAR-20261125) presses the same ones
+void FS47FreeformWorld::CounterCollectPrints()
+{
+ if(!M->Night||!M->Night->Album||!ShopOpen())return;
+ const TArray<FString> Got=M->Night->Album->CollectFromTown(M->Freeform->Clock());
+ FString Find;
+ for(const FString& Id:Got){const FString Line=M->Freeform->Enlarger?M->Freeform->Enlarger->Developed(Id):FString();if(Find.IsEmpty()&&!Line.IsEmpty())Find=Line;}
+ // PHOTO-LOOP-20261122 (s47.photo.PayAtPickup): what the prints are owed is registered and paid here, over the counter, as they are
+ // picked up (the finds the developing brought out included); OPS files what is left
+ int32 Paid=0;
+ if(S47PhotoLoop::PayAtPickup())for(const FString& Id:Got)Paid+=M->Freeform->RegisterAtCounter(Id);
+ // PHOTO-OWN-20261120: the first print that shows something says what, here at the counter (not at the shutter)
+ if(Find.IsEmpty()&&M->Freeform->Director)for(const FString& Id:Got){Find=M->Freeform->Director->PrintLine(Id);if(!Find.IsEmpty())break;}
+ // SHUTTER-QUIET-20261120: and how many came back with nothing on them, plainly
+ int32 Empty=0;if(M->Freeform->Director)for(const FString& Id:Got)Empty+=M->Freeform->Director->PrintEmpty(Id)?1:0;
+ if(Empty>0)Find=S47PhotoOwn::EmptyLine(Empty,Got.Num())+(Find.IsEmpty()?FString():TEXT(" ")+Find);
+ UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d prints collected at the Caliche film counter"),Got.Num());
+ Change(S47PhotoLoop::CounterLine(Got.Num(),Paid,S47PhotoLoop::PayAtPickup())+(Find.IsEmpty()?FString():TEXT(" ")+Find)); // (PHOTO-LOOP-20261122: the old line with PayAtPickup 0)
+ OpenShop();
+}
+void FS47FreeformWorld::CounterLeaveFrames()
+{
+ if(!M->Night||!M->Night->Album||!ShopOpen())return;
+ FS47Album& A=*M->Night->Album;
+ const int32 N=A.TownLabReadyToSend(),Price=FS47Album::TownLabPrice(N);
+ if(N<=0||!M->Freeform->Spend(Price)){Change(M->Freeform->FeedbackText());OpenShop();return;}
+ A.SendToTown(FS47Album::TownLabReady(M->Freeform->Clock()));
+ UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d frames left at the Caliche film counter for $%d, back at %s"),N,Price,*S47Script::PlayerClock(FS47Album::TownLabReady(M->Freeform->Clock())));
+ Change(FString::Printf(TEXT("FILM COUNTER: %d frame%s in the Socorro envelope, $%d. The prints are back here from noon tomorrow."),N,N==1?TEXT(""):TEXT("s"),Price));
+ OpenShop();
+}
 void FS47FreeformWorld::OpenShop()
 {
- if(!AtShopCounter()||!M->UI)return;TArray<S47Kit::FW> Rows;
+ if(!AtShopCounter()||!M->UI)return;
+ if(S47ShopClear::On()){OpenShopClear();return;} // SHOP-CLEAR-20261125: the plain price list (S47ShopClear.cpp); 0 the panel below exactly
+ TArray<S47Kit::FW> Rows;
  TrackPowerFault(M->Freeform->PowerFault());
  const bool bHand=S47PartsAtHand::On(); // PARTS-AT-HAND-20261124
  Rows.Add(S47Kit::Paper(bHand?FString::Printf(TEXT("CALICHE GAS / SUPPLY COUNTER / 08:00–20:00 / BUDGET $%d\nParts, film, cells and cigarettes go straight in your pouch as you pay.\nBulky supplies make a parcel: collect it, load the truck, open it anywhere.\nTHE TRUCK'S RACK TAKES %d ITEMS IN ONE PARCEL"),M->Freeform->Budget(),ParcelRoom())
@@ -1111,42 +1145,14 @@ void FS47FreeformWorld::OpenShop()
    const double Now=M->Freeform->Clock();
    const int32 Away=Album.AwayInTown();const double BackAt=Album.TownBackAt();
    int32 Back=0;for(const FS47AlbumShot& Sh:Album.Shots())Back+=Sh.IsAway()&&Now>=Sh.TownUntil?1:0;
-   if(Back>0)Rows.Add(S47Kit::Button(FString::Printf(TEXT("Collect your prints / %d back from Socorro"),Back),[this]
-   {
-    if(!M->Night||!M->Night->Album||!ShopOpen())return;
-    const TArray<FString> Got=M->Night->Album->CollectFromTown(M->Freeform->Clock());
-    FString Find;
-    for(const FString& Id:Got){const FString Line=M->Freeform->Enlarger?M->Freeform->Enlarger->Developed(Id):FString();if(Find.IsEmpty()&&!Line.IsEmpty())Find=Line;}
-    // PHOTO-LOOP-20261122 (s47.photo.PayAtPickup): what the prints are owed is registered and paid here, over the counter, as they are
-    // picked up (the finds the developing brought out included); OPS files what is left
-    int32 Paid=0;
-    if(S47PhotoLoop::PayAtPickup())for(const FString& Id:Got)Paid+=M->Freeform->RegisterAtCounter(Id);
-    // PHOTO-OWN-20261120: the first print that shows something says what, here at the counter (not at the shutter)
-    if(Find.IsEmpty()&&M->Freeform->Director)for(const FString& Id:Got){Find=M->Freeform->Director->PrintLine(Id);if(!Find.IsEmpty())break;}
-    // SHUTTER-QUIET-20261120: and how many came back with nothing on them, plainly
-    int32 Empty=0;if(M->Freeform->Director)for(const FString& Id:Got)Empty+=M->Freeform->Director->PrintEmpty(Id)?1:0;
-    if(Empty>0)Find=S47PhotoOwn::EmptyLine(Empty,Got.Num())+(Find.IsEmpty()?FString():TEXT(" ")+Find);
-    UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d prints collected at the Caliche film counter"),Got.Num());
-    Change(S47PhotoLoop::CounterLine(Got.Num(),Paid,S47PhotoLoop::PayAtPickup())+(Find.IsEmpty()?FString():TEXT(" ")+Find)); // (PHOTO-LOOP-20261122: the old line with PayAtPickup 0)
-    OpenShop();
-   },true,ShopOpen(),TEXT("Counter closed: open 08:00 to 20:00.")));
+   if(Back>0)Rows.Add(S47Kit::Button(FString::Printf(TEXT("Collect your prints / %d back from Socorro"),Back),[this]{CounterCollectPrints();},true,ShopOpen(),TEXT("Counter closed: open 08:00 to 20:00.")));
    if(Away>Back&&BackAt>Now)
    {
     const bool bToday=FMath::FloorToDouble(BackAt/86400.)==FMath::FloorToDouble(Now/86400.);
     Rows.Add(S47Kit::Small(FString::Printf(TEXT("%d frame%s at the lab in Socorro: back at this counter from noon %s."),Away-Back,Away-Back==1?TEXT(""):TEXT("s"),bToday?TEXT("today"):TEXT("tomorrow"))));
    }
    const int32 Ready=Album.TownLabReadyToSend();const int32 Cost=FS47Album::TownLabPrice(Ready);
-   if(Ready>0)Rows.Add(S47Kit::Button(FString::Printf(TEXT("Leave %d exposed frame%s for developing / $%d"),Ready,Ready==1?TEXT(""):TEXT("s"),Cost),[this]
-   {
-    if(!M->Night||!M->Night->Album||!ShopOpen())return;
-    FS47Album& A=*M->Night->Album;
-    const int32 N=A.TownLabReadyToSend(),Price=FS47Album::TownLabPrice(N);
-    if(N<=0||!M->Freeform->Spend(Price)){Change(M->Freeform->FeedbackText());OpenShop();return;}
-    A.SendToTown(FS47Album::TownLabReady(M->Freeform->Clock()));
-    UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d frames left at the Caliche film counter for $%d, back at %s"),N,Price,*S47Script::PlayerClock(FS47Album::TownLabReady(M->Freeform->Clock())));
-    Change(FString::Printf(TEXT("FILM COUNTER: %d frame%s in the Socorro envelope, $%d. The prints are back here from noon tomorrow."),N,N==1?TEXT(""):TEXT("s"),Price));
-    OpenShop();
-   },false,ShopOpen()&&M->Freeform->Budget()>=Cost,
+   if(Ready>0)Rows.Add(S47Kit::Button(FString::Printf(TEXT("Leave %d exposed frame%s for developing / $%d"),Ready,Ready==1?TEXT(""):TEXT("s"),Cost),[this]{CounterLeaveFrames();},false,ShopOpen()&&M->Freeform->Budget()>=Cost,
     !ShopOpen()?FString(TEXT("Counter closed: open 08:00 to 20:00.")):FString::Printf(TEXT("It costs $%d; the budget has $%d."),Cost,M->Freeform->Budget())));
   }
   // CAMERA-UPGRADES-20261116: the film counter also has a flash unit for the camera, paid over the counter and in hand at once
