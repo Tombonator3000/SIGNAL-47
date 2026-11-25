@@ -853,6 +853,9 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
  {
   FS47Happenings* H=Haps();FString Why;
   if(!H||!H->DevBigSlept(FString(),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+  // BIGNIGHT-HAIL-20261125: the walkie on the player before the jump to the morning. Given only after Go (DevBigMorning), the first
+  // frame at 09:00 already found no set and read Dale's slip by the phone (the game's right answer without a walkie), so no hail came.
+  if(M->FieldRadio.IsValid()&&!M->FieldRadio->Owned())M->FieldRadio->TestOwn();
   FStage Stage;Stage.From=9;Stage.To=12;Stage.Area=TEXT("saro");Stage.Where=[]{return S47HapDev::ControlRoom();};Stage.Yaw=UE_DOUBLE_PI;
   Go(Stage,[this,Haps,Shot,Report]
   {
