@@ -568,6 +568,8 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
       Go(S, [this, Report]
       {
        FVector Ue; if (M->Player && AS47Props::ForceBeacons(true, Ue)) { const FVector T = S47Three::ToThree(Ue); AimAt(FVector(T.X, T.Y + 1.0, T.Z)); }
+       // (FX-LIFT-R2: again once the player stands: round 1's picture had the car out of frame)
+       After(.8, [this] { FVector U2; if (M->Player && AS47Props::ForceBeacons(true, U2)) { const FVector T = S47Three::ToThree(U2); AimAt(FVector(T.X, T.Y + .6, T.Z)); } });
        Report();
       });
       return;

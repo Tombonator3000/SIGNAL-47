@@ -1,6 +1,7 @@
 #include "S47FxLift.h"
 #include "S47Fx.h"
 #include "S47Web.h"
+#include "Components/LocalFogVolumeComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "NiagaraComponent.h"
@@ -19,7 +20,10 @@ namespace S47FxLiftLocal
 	TAutoConsoleVariable<int32> CvUfo(TEXT("s47.fx.UfoLift"), 1, TEXT("FX-LIFT: 1 lifts the craft (highway UFO, close passes, abduction, cow lift, taken): NS_S47_Ufo at its belly, dust in its cone, a volumetric light cone, Lumen bounce on the ground, dust and sparks on arrival and leaving; 0 the old look."));
 	TAutoConsoleVariable<int32> CvBig(TEXT("s47.fx.BigNightLift"), 1, TEXT("FX-LIFT: 1 gives the big night's head, points, foot and flash an NS_S47_Glow, a hazed lamp at its foot when near and ground dust; 0 the old look."));
 	TAutoConsoleVariable<int32> CvFogReach(TEXT("s47.fx.FogReach"), 1, TEXT("FX-LIFT: 1 lets a lifted light near the eye ask the volumetric fog to reach out to it (at most 320 m, only while it is up); 0 never."));
-	TAutoConsoleVariable<float> CvSkySize(TEXT("s47.fx.SkyGlowSize"), 1.3f, TEXT("FX-LIFT: a sky light's glow size on its core sprite's size (.5 to 4)."));
+	TAutoConsoleVariable<float> CvSkySize(TEXT("s47.fx.SkyGlowSize"), 1.f, TEXT("FX-LIFT: a sky light's glow size on its halo sprite's size (.5 to 4; FX-LIFT-R2: round 1 sized it on the tiny core, so its halo and rays hid inside the core)."));
+	TAutoConsoleVariable<int32> CvSkySprite(TEXT("s47.fx.SkyGlowSprite"), 1, TEXT("FX-LIFT-R2: 1 the sky light's own sprite keeps its halo and glare streaks whole under the glow (Tom: the lights should look like the drone lights, core, halo and rays, not less); 0 round 1: its halo to a third and its streaks gone."));
+	TAutoConsoleVariable<float> CvUfoAir(TEXT("s47.fx.UfoAir"), .035f, TEXT("FX-LIFT-R2: the craft's beam stands in a soft pocket of air this dense (radial extinction per metre at its middle; round 1 had none and the night air is too thin for the cone to show); 0 none."));
+	TAutoConsoleVariable<float> CvUfoDust(TEXT("s47.fx.UfoBeamDust"), .35f, TEXT("FX-LIFT-R2: the dust in the craft's cone, its share (round 1's 1 read as a stack of pink balls down the beam)."));
 	TAutoConsoleVariable<float> CvSkyGain(TEXT("s47.fx.SkyGlowGain"), 1.f, TEXT("FX-LIFT: a sky light's glow brightness, times this (0 to 4)."));
 	double Smooth(double E0, double E1, double X)
 	{
@@ -55,6 +59,7 @@ namespace S47FxLiftLocal
 }
 namespace SFL = S47FxLiftLocal;
 
+bool S47FxLift::SkyGlowKeepsSprite() { return SFL::CvSkySprite.GetValueOnGameThread() != 0; }
 bool S47FxLift::SkyGlowOn() { return SFL::CvSky.GetValueOnGameThread() != 0; }
 bool S47FxLift::UfoLiftOn() { return SFL::CvUfo.GetValueOnGameThread() != 0; }
 bool S47FxLift::BigNightLiftOn() { return SFL::CvBig.GetValueOnGameThread() != 0; }
@@ -84,7 +89,7 @@ S47FxLift::FGlow S47FxLift::SkyGlow(double CoreSizeCm, double Lum, double DistM,
 	G.SizeCm = FMath::Clamp(CoreSizeCm * SizeK, 20.0, 2e6);
 	// the sprite's core is drawn at about four times the light's level (DressLight's Power); the glow's brightness one at full show, as
 	// the strange lights' (CoreGlow): a quarter of the core's brightest channel
-	G.Brightness = FMath::Clamp(Lum * .25 * Gain, 0.0, 1.6);
+	G.Brightness = FMath::Clamp(Lum * 6.0 * Gain, 0.0, .7); // (FX-LIFT-R2: round 1's .25 gave .008 to .02 for a core of .02 to .05: nothing showed; the drone lights' glow is .45 to .7)
 	G.Rays = bLowFx ? 2 : 3;
 	G.Motes = 6.0 * (1.0 - SFL::Smooth(MotesM * .6, MotesM, DistM)) * FMath::Min(1.0, G.Brightness);
 	G.Glint = 0;
@@ -162,8 +167,8 @@ bool S47FxLift::SelfTest(TArray<FString>& Lines)
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s fx lift: %s"), bCond ? TEXT("PASS") : TEXT("FAIL"), *What)); bOk &= bCond; };
 	Check(NearK(10) == 1 && NearK(NearM + 1) == 0 && NearK(220) > 0 && NearK(220) < 1 && NearK(-1) == 0, TEXT("the near light: full close, gone past 300 m"));
 	const FGlow Far = SkyGlow(900, 4, 3000, false, false), Near = SkyGlow(900, 4, 120, false, false), Low = SkyGlow(900, 4, 120, true, true), None = SkyGlow(0, 4, 100, false, false);
-	Check(Far.SizeCm > 900 && Far.Brightness > .5 && Far.Brightness <= 1.6 && Far.Motes == 0 && Near.Motes > 0 && Far.Rays == 3 && Low.Rays == 2 && Low.Motes < Near.Motes && None.Brightness == 0,
-		TEXT("a sky light's glow: sized from its core, bounded, slow rays, motes only near, fewer on Low and with Calm flashes"));
+	Check(Far.SizeCm >= 900 && Far.Brightness > .5 && Far.Brightness <= 1.6 && Far.Motes == 0 && Near.Motes > 0 && Far.Rays == 3 && Low.Rays == 2 && Low.Motes < Near.Motes && None.Brightness == 0,
+		TEXT("a sky light's glow: sized from its sprite (FX-LIFT-R2: its halo), bounded, slow rays, motes only near, fewer on Low and with Calm flashes"));
 	double Sz = 0, Sc = 0; SplitSize(5000, Sz, Sc);
 	double Sz2 = 0, Sc2 = 0; SplitSize(100, Sz2, Sc2);
 	Check(Sz == MaxCoreCm && FMath::IsNearlyEqual(Sz * Sc, 5000.0) && Sz2 == 100 && Sc2 == 1, TEXT("a glow's size: the system's under its bounds, the rest the component's scale"));
@@ -266,6 +271,7 @@ FS47FxUfoLift::~FS47FxUfoLift()
 	for (UNiagaraComponent* C : { Craft.Get(), Dust.Get(), Kicked.Get() }) if (C) C->DestroyComponent();
 	if (USpotLightComponent* L = Cone.Get()) L->DestroyComponent();
 	if (UPointLightComponent* L = Bounce.Get()) L->DestroyComponent();
+	if (ULocalFogVolumeComponent* A = Air.Get()) A->DestroyComponent();
 }
 
 bool FS47FxUfoLift::Build(AS47Web* W)
@@ -290,6 +296,15 @@ bool FS47FxUfoLift::Build(AS47Web* W)
 	UPointLightComponent* B = SFL::NewPoint(W, TEXT("S47UfoLiftBounce"), 0.f);
 	B->SetAttenuationRadius(2500); B->SetSpecularScale(.2f);
 	Bounce = B;
+	{
+		auto* A = NewObject<ULocalFogVolumeComponent>(W, MakeUniqueObjectName(W, ULocalFogVolumeComponent::StaticClass(), FName(TEXT("S47UfoLiftAir"))));
+		A->SetupAttachment(Root); A->RegisterComponent();
+		A->SetFogEmissive(FLinearColor::Black); A->SetFogAlbedo(FLinearColor(.75f, .76f, .8f)); A->SetFogPhaseG(.35f);
+		// (Unreal adds the two modes as coverages: a flat dense height mode lets the radial one alone set the density)
+		A->SetHeightFogExtinction(8.f); A->SetHeightFogFalloff(1.f); A->SetHeightFogOffset(1.f); A->SetRadialFogExtinction(0.f);
+		A->SetVisibility(false);
+		Air = A;
+	}
 	bReady = true;
 	UE_LOG(LogS47FxLift, Display, TEXT("S47: fx lift craft: %s, beam dust %s, ground dust %s"), bCraftUfo ? TEXT("NS_S47_Ufo") : Craft.IsValid() ? TEXT("NS_S47_Glow") : TEXT("none"),
 		Dust.IsValid() ? TEXT("yes") : TEXT("no"), Kicked.IsValid() ? TEXT("yes") : TEXT("no"));
@@ -351,7 +366,7 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 			const double Len = FMath::Min(DistCm, 3800.0);
 			const double Rad = Len * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(F.OuterDeg, 2.0, 55.0)));
 			C->SetWorldLocationAndRotation(F.BellyUE, Aim.Rotation());
-			S47FxPass::Apply(C, S47FxPass::BeamFrame(Len, Rad, Bm * Op, .3 + .7 * KickK, FVector(20, 10, 0), F.Tier, F.Light));
+			S47FxPass::Apply(C, S47FxPass::BeamFrame(Len, Rad, Bm * Op * FMath::Clamp(SFL::CvUfoDust.GetValueOnGameThread(), 0.f, 1.f), (.3 + .7 * KickK) * FMath::Clamp(SFL::CvUfoDust.GetValueOnGameThread(), 0.f, 1.f), FVector(20, 10, 0), F.Tier, F.Light));
 			SFL::On(C);
 		}
 		else if (C->IsActive()) S47FxPass::Apply(C, S47FxPass::BeamFrame(1400, 500, 0, 0, FVector::ZeroVector, F.Tier, FLinearColor::Black));
@@ -379,6 +394,20 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 		}
 		else SFL::Dark(L);
 	}
+	// FX-LIFT-R2: the air the cone stands in, a sphere round the beam's middle as wide as the beam is long (the sky over the craft is never in it)
+	if (ULocalFogVolumeComponent* A = Air.Get())
+	{
+		const float Ext = float(FMath::Max(0.f, SFL::CvUfoAir.GetValueOnGameThread()) * Op * Bm);
+		if (K.Scatter > 0 && Ext > .0005f)
+		{
+			const double R = FMath::Clamp(DistCm * .55, 400.0, 3000.0);
+			A->SetWorldLocation(F.BellyUE + Aim * (DistCm * .55));
+			A->SetWorldScale3D(FVector(R / 500.0));
+			if (!FMath::IsNearlyEqual(A->RadialFogExtinction, Ext, .0005f)) A->SetRadialFogExtinction(Ext);
+			if (!A->IsVisible()) A->SetVisibility(true);
+		}
+		else if (A->IsVisible()) A->SetVisibility(false);
+	}
 	// a fill a metre and a half over the lit ground, which Lumen bounces onto the road, the car and the brush
 	if (UPointLightComponent* L = Bounce.Get())
 	{
@@ -400,6 +429,7 @@ void FS47FxUfoLift::Hide()
 	if (!SFL::CanTouch(Web.Get())) return;
 	for (UNiagaraComponent* C : { Craft.Get(), Dust.Get(), Kicked.Get() }) SFL::Off(C);
 	SFL::Dark(Cone.Get()); SFL::Dark(Bounce.Get());
+	if (ULocalFogVolumeComponent* A = Air.Get(); A && A->IsVisible()) A->SetVisibility(false);
 }
 
 int32 FS47FxUfoLift::ActiveFx() const

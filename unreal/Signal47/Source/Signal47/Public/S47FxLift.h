@@ -45,6 +45,7 @@ namespace S47FxLift
 	SIGNAL47_API double NearK(double DistM);
 	struct FGlow { double SizeCm = 0, Brightness = 0, Rays = 0, Motes = 0, Glint = 0; };
 	/** A sky light's glow from its sprite: the core sprite's size (cm, at its distance), its brightest channel, its distance. */
+	SIGNAL47_API bool SkyGlowKeepsSprite();
 	SIGNAL47_API FGlow SkyGlow(double CoreSizeCm, double Lum, double DistM, bool bLowFx, bool bCalm);
 	/** A wanted glow size split into User.Size (at most MaxCoreCm) and the component's scale (at least one). */
 	SIGNAL47_API void SplitSize(double WantCm, double& OutSizeCm, double& OutScale);
@@ -118,6 +119,7 @@ private:
 	TWeakObjectPtr<UNiagaraComponent> Craft, Dust, Kicked;
 	TWeakObjectPtr<USpotLightComponent> Cone;
 	TWeakObjectPtr<UPointLightComponent> Bounce;
+	TWeakObjectPtr<class ULocalFogVolumeComponent> Air; // FX-LIFT-R2: the air the cone shows in
 	bool bReady = false, bTried = false, bCraftUfo = false, bShown = false, bHad = false;
 	double LastOpacity = 0, LastBeam = 0, KickAt = -1e9, Speed = 0, LastScatter = 0, LastSeconds = -1;
 	FVector LastBelly = FVector::ZeroVector;

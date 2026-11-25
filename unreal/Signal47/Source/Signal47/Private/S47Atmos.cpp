@@ -316,6 +316,11 @@ const FName S47Atmos::BeamTag(TEXT("S47Beam"));
 
 float S47Atmos::LampScatterFor(const ULightComponent* L, float Unscaled)
 {
+	return S47LampLift::Scatter(L, LampScatterOwn(L, Unscaled)); // FX-LIFT-R2: a lifted lamp keeps its lift
+}
+
+float S47Atmos::LampScatterOwn(const ULightComponent* L, float Unscaled)
+{
 	using namespace S47AtmosLocal;
 	// NIGHTHAZE3: a pocket's lamp (StepPockets ran first this frame): its own value raised by the pocket's strength
 	if (FTaken* T = Taken.Find(TWeakObjectPtr<ULightComponent>(const_cast<ULightComponent*>(L))))

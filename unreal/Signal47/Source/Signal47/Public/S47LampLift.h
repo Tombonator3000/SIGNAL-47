@@ -53,9 +53,13 @@ namespace S47LampLift
 	/** Each frame from AS47Web::UpdateNativeFog, after the fog pockets: Daylight as the sky has it, Eye the camera (Unreal), FogTier the
 	 *  graphics menu's (0 Off), bAllowed false (the finale's sky) gives everything back. */
 	SIGNAL47_API void Step(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed);
+	/** FX-LIFT-R2: a lamp's scattering as its owner sets it each frame (Otherwise), with the lift on it if it is lifted. */
+	SIGNAL47_API float Scatter(const ULightComponent* L, float Otherwise);
 	/** How many lights are lifted now, and how many halos drawn (logs and the F10 lines). */
 	SIGNAL47_API int32 Lifted();
 	SIGNAL47_API int32 HalosShown();
+	/** FX-LIFT-R2: how many lamp air pockets are drawn. */
+	SIGNAL47_API int32 AirShown();
 	/** Logs each lifted light (name, kind, distance, what it had and has). */
 	SIGNAL47_API void LogLifted(const FString& Label);
 	/** Self-test lines (pure parts). */

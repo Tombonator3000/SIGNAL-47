@@ -1059,10 +1059,17 @@ void FS47SkyVisitors::LiftSync()
   const double Lum=FMath::Max3(C.R,C.G,C.B);if(!(Lum>1e-4))continue;
   const FVector AtUE=B->GetComponentLocation();
   const double Dist=FVector::Dist(AtUE,EyeUE)/100.;
-  const FGlow G=SkyGlow(B->Elements[0].BaseSizeX,Lum,Dist,bLowFx,bCalm);
-  Lift->Put(I,AtUE,FLinearColor(float(C.R/Lum),float(C.G/Lum),float(C.B/Lum),1.f),G,I*1.7+(bCalm?0.:FMath::Fmod(Time,3600.)*.35),Dist,NearK(Dist),bLowFx,bCalm);
+  // FX-LIFT-R2: sized on the halo sprite (round 1 used the core's, and the glow's halo and rays hid inside the core)
+  const FGlow G=SkyGlow(FMath::Max(B->Elements[0].BaseSizeX,B->Elements[1].BaseSizeX),Lum,Dist,bLowFx,bCalm);
+  // FX-LIFT-R2: drawn on the same line of sight but no further than 300 m, its size scaled to match (round 2's log: a glow 4 to 10 km out
+  // wanted 110 to 180 m but was drawn at the system's 3.6 m: a speck)
+  // (and near enough that it fits the system's own sprite size, MaxCoreCm: the sprites do not grow with the component's scale)
+  const double Near=FMath::Min3(1.,30000./FMath::Max(1.,FVector::Dist(AtUE,EyeUE)),MaxCoreCm*.95/FMath::Max(1.,G.SizeCm));
+  const FVector GlowAt=EyeUE+(AtUE-EyeUE)*Near;
+  FGlow GNear=G;GNear.SizeCm=FMath::Max(20.,G.SizeCm*Near);
+  Lift->Put(I,GlowAt,FLinearColor(float(C.R/Lum),float(C.G/Lum),float(C.B/Lum),1.f),GNear,I*1.7+(bCalm?0.:FMath::Fmod(Time,3600.)*.35),Dist,NearK(Dist),bLowFx,bCalm);
   // the sprite: its halo to a third, its streaks gone; each lowered once from what DressLight wrote (not again while it stands)
-  for(int32 E=1;E<FS47SkyGlint::Sprites;++E)
+  if(!SkyGlowKeepsSprite())for(int32 E=1;E<FS47SkyGlint::Sprites;++E)
   {
    auto* D=Cast<UMaterialInstanceDynamic>(B->Elements[E].Material);if(!D)continue;
    FLinearColor Was=FLinearColor::Black;D->GetVectorParameterValue(TEXT("Color"),Was);
