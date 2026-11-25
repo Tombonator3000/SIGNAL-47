@@ -90,6 +90,7 @@ for name,c in contract['meshes'].items():
     collide=c.get('collision')=='complex'
     n=mesh.get_editor_property('nanite_settings');n.enabled=False;mesh.set_editor_property('nanite_settings',n)
     mesh.set_editor_property('support_ray_tracing',True)
+    if name=='SM_Lived_ControlDressing':mesh.set_editor_property('allow_cpu_access',True)  # PAIL-RAIN-20261125: S47PropFix cuts the lunch pail's triangles out at runtime
     body=mesh.get_editor_property('body_setup')
     if body:
         if collide:
