@@ -29,7 +29,7 @@ public:
  static bool DaySurvey(const FCard& Card){return DaySurveySlot(Card.Slot);}
  // The clock of day a day survey opens: 08:00 for the first, the rest placed so that the longest wait from 08:00 to 19:00 over all the
  // day's openings (the early cards' by day included) is as short as the count allows (DaySurveyPlan: the plan's openings, sorted, the
- // early cards' fixed ones and the widest gap), five minutes either way.
+ // early cards' fixed ones and the widest gap), on the five-minute steps.
  static double DaySurveyOpens(int32 Seed,int32 Day,int32 Slot);
  static void DaySurveyPlan(int32 Seed,int32 Day,TArray<double>& Opens,TArray<double>* Fixed=nullptr,double* Widest=nullptr);
  static constexpr double DaySurveyFrom=8*3600.,DaySurveyUntil=19*3600.;
