@@ -84,7 +84,22 @@ SOLIDS=[
  ('c','road',91.,209.8,.6,'doghouse'),('c','road',85.5,220.4,1.0,'coop'),('c','road',85.5,222.3,.85,'coop'),('c','road',85.5,223.9,.85,'coop'),
  ('c','road',99.2,187.9,.9,'headgate'),
 ]
-def solids_road():
+# FIT-SOLIDS-20261125 (Looks M6, the farm): two rows' circles stood off what is drawn. "drive saro#381": the hay rake's one circle
+# (r 1.6 round its origin) where the rake is a slanted row of five tined wheels, 47 % of the circle's edge over bare ground;
+# "drive saro#386": the bale stack's three circles (r 1.5, 1.9 m apart) reach a metre past each end of the 4.65 m stack.
+# In their place while s47.farm.FitSolids is 1 (S47FarmDressing): circles on the mesh's own parts (yard_props.py hay_rake: wheels
+# at (-1.6 + 0.8 i, -1 + 0.5 i), 0.74 round, the tyres, the drawbar's stand; bale_stack(5, 6, ...): 4.65 x 2.81 m), in the mesh's
+# own metres (x, z), turned by the row's yaw as the game turns the mesh (S47FarmDressing::Reconcile: Unreal yaw = -yaw). The wheels'
+# circles are 0.6 round (the wheels, 60 degrees across the row, reach 0.64 out of it): measured as S47Blockers does (every half metre
+# of the edge, something drawn within 0.35 m), the old circle is 48 % bare, these at most 12 %.
+def fitted(owner,parts):
+    p=[q for q in PROPS if q[0]==owner][0];x0,z0,a=p[3],p[4],math.radians(p[5]);c,n=math.cos(a),math.sin(a)
+    return [('c','road',round(x0+x*c+z*n,3),round(z0-x*n+z*c,3),r,owner) for x,z,r in parts]
+FIT=fitted('rake',[(-1.6+i*.8,-1.+i*.5,.6) for i in range(5)]+[(-1.2,.57,.3),(1.3,-.23,.3),(2.8,-.55,.25)])+\
+    fitted('stack',[(-1.2,0.,1.3),(0.,0.,1.3),(1.2,0.,1.3)])
+FIT_OWNERS=sorted({t[-1] for t in FIT})
+def solids_road(fit=False):
+    if fit:return [('c',s[2],s[3],s[4],s[5]) for s in FIT]
     out=[]
     for s in SOLIDS:
         if s[0]=='b':out.append(s)
@@ -130,7 +145,7 @@ def keep_clear():
     return K
 BUILDINGS=[(127.3,144.7,163.5,176.5,'barn'),(111.6,121.4,166.6,173.3,'machine shed'),(82.,87.,204.5,208.5,'feed shed'),(92.,104.,214.,225.,'house')]
 def check():
-    bad=[];S=solids_road();K=keep_clear()
+    bad=[];S=solids_road()+solids_road(True);K=keep_clear()
     for s in S:
         pts=[(s[1],s[2],s[3])] if s[0]=='c' else [(s[1]+(s[2]-s[1])*i/20,s[3]+(s[4]-s[3])*i/20,0.) for i in range(21)]
         for x,z,r in pts:
@@ -175,7 +190,10 @@ def cpp(path):
     for name,mesh,site,when,flags,cull in SETS:L.append(f' {{TEXT("{name}"),TEXT("{P}{mesh}.SM_Yard_{mesh}"),TEXT("{site}"),TEXT("{when}"),{flags},{cull}}},')
     L+=['};','// Circles (x, z, radius) and thin boxes (x0, x1, z0, z1): what holds the truck and one on foot, and the row each belongs to.','const FSolidRow SolidRows[]={']
     for s in solids_road():L.append(f' {{true,{s[1]:.3f},{s[2]:.3f},{s[3]},0,TEXT("{s[4]}")}},' if s[0]=='c' else f' {{false,{s[1]},{s[2]},{s[3]},{s[4]},TEXT("{s[5]}")}},')
-    L+=['};','// What the game itself uses on the farm (layout.py keep_clear): no solid may reach into these. x, z, radius.','const FClearRow ClearRows[]={']
+    L+=['};','// FIT-SOLIDS-20261125: these rows\' circles on the mesh\'s own parts, in the place of their rows above while s47.farm.FitSolids is 1.','const FSolidRow FitSolidRows[]={']
+    for s in solids_road(True):L.append(f' {{true,{s[1]:.3f},{s[2]:.3f},{s[3]},0,TEXT("{s[4]}")}},')
+    L+=['};','const TCHAR* const FitOwners[]={'+','.join(f'TEXT("{o}")' for o in FIT_OWNERS)+'};']
+    L+=['// What the game itself uses on the farm (layout.py keep_clear): no solid may reach into these. x, z, radius.','const FClearRow ClearRows[]={']
     for kx,kz,kr,what in keep_clear():L.append(f' {{{kx:.3f},{kz:.3f},{kr},TEXT("{what}")}},')
     L.append('};')
     Path(path).write_text('\n'.join(L)+'\n')
