@@ -4,6 +4,12 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 25. november natt: the Hive og CROSSTALK
+
+- **The Hive** (romvesenenes planlegger): går gjennom hendelsene og scenariene for alle ukene, lager en plan per natt og handler etter den, som en liten hjerne. Hvert spill blir ulikt, men uke 1–4 avslører fortsatt gradvis. Den fører journal i spillet (F10 og `Saved/S47Hive/`) for prøving, lærer innenfor et spill og kan justeres mellom versjoner. Bryter `s47.alien.Hive`, av til 30-nattersprøven er ren. Design: [HIVE](../Design/World/HIVE.md).
+- **CROSSTALK** (Toms navn): signalarbeidet på SARO svarer på det The Hive planlegger. Hver planlagt handling lekker et radiosignal før den skjer; spilleren kan fange det på mottakeren, og peilingen kan føre til scenariet. Uke 1 svake støt uten peiling, uke 2 peiling, uke 3 lytter The Hive tilbake, uke 4 sterke, direkte signaler. En dristig Hive kan bruke CROSSTALK som lokkemat. «The Hive planlegger, CROSSTALK lekker.»
+- **Fable 5.2** brukes bare til The Hive. Annen modellering og koding med Fable bare etter at Tom har sagt ja.
+
 ## Tom 25. november natt: originaler, regn, matboks og dagarbeid
 
 - **Matboksen** i kontrollrommet slettes fra spillet. Ingen ny modell i Blender.

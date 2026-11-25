@@ -5,6 +5,8 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 
 
 
+- [ ] **HIVE-CROSSTALK-20261125 (→ M7):** Toms valg 25. nov ([DECISIONS](DECISIONS.md)). The Hive (planlegger, journal, læring; gren `claude/hivemind-20261125`, Fable) skrives. Deretter CROSSTALK på mottakeren (Opus): signaler fra The Hives planlagte handlinger, peiling til stedet, kort og bånd som bevis, lokkemat i uke 3–4. Så 30-nattersprøve med `s47.alien.Hive 1` før bryteren slås på.
+
 - [ ] **JEEP2-ROUND2-20261118 (→ M6): Jeep 2, neste runde.** Runde 15 er levert (9d0430087, 414010d57; i d194): lavere panser (1,385 m ved skjermkanten til 1,285 m ved nesa), vippehodet på egen naglet pute på dashbordet, kremfarget lakk og kortere hale innenfor `HalfLength` 2,12, generatorene i Git (`Tools/tripofleet/jeep2_body.py`). Frontlyktene er koblet til lyssignalet i CE-5: F i førerhuset uten kjøpt lyskaster blinker lysene (mørkt i 0,3 s, `s47.truck.Blink`, `FS47Truck::Blink`, `S47CloseEncounter::SignalStep`). Åpent: ny kritikerrunde mot Toms firebildeark (sist 5/10), skjermbreddere som kan være for tunge, reservehjulets 2,22 mot `HalfLength` 2,12, og Toms vurdering i spillet. Bilen skal fortsatt være en generisk 1980-talls jeep uten varemerker: ingen logo, grill eller profil kopiert fra et bestemt merke (JEEP-FORM-20261108).
 
 - [ ] **MEGAPLANTS-20261123 (→ M6):** koden er klar (d191, `s47.look.Megaplants 0`). Åpent: Tom legger inn Greasewood, Dry Common Reed og Utah Juniper med Fab-pluginen i editoren (oppskrift: `~/scratch-bm/fab-20261123/MEGAPLANTS_TOM.md`). Så slås bryteren på etter en ytelsesmåling. Mappene holdes utenfor Git.
