@@ -1,4 +1,5 @@
 #include "S47Score.h"
+#include "HAL/IConsoleManager.h"
 #include "S47SaroToilet.h"
 #include "S47CosmicAmbient.h"
 
@@ -406,6 +407,10 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 	Begin(Next, Pick(Next), bUrgent ? 2.0 : 4.0);
 }
 
+// TOMTEST-20261125: Intro Drive on the radio only (S47Score.h); 0 = old (the score's drive pool has it)
+static TAutoConsoleVariable<int32> CVarS47IntroDriveRadioOnly(TEXT("s47.score.IntroDriveRadioOnly"),1,TEXT("TOMTEST-20261125: 1 Tom's Intro Drive is never picked for the score, only played on the radio (the far station's records); 0 = old: in the score's drive pool."),ECVF_Default);
+bool S47Score::IntroDriveRadioOnly() { return CVarS47IntroDriveRadioOnly.GetValueOnAnyThread() != 0; }
+
 // Score.pick: not the one just played, and the one heard longest ago.
 FString FS47Score::Pick(const FString& Cue) const
 {
@@ -418,7 +423,7 @@ FString FS47Score::Pick(const FString& Cue) const
 	if (!Found || Found->IsEmpty()) return FString();
 	// MUSIC-20261113: an optional piece is in the pool only while its file is there
 	TArray<FString> List;
-	for (const FString& K : *Found) if (Present(K)) List.Add(K);
+	for (const FString& K : *Found) if (Present(K) && !(K == S47Score::IntroDriveId && S47Score::IntroDriveRadioOnly())) List.Add(K);
 	if (List.IsEmpty()) return FString();
 	// MUSIC-SNEAK: the piece for the moment rather than the oldest: something near, or holding one's breath
 	if (Cue == S47Score::SneakCue)

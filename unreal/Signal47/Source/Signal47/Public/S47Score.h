@@ -29,6 +29,9 @@ namespace S47Score
 	inline const TCHAR* const IntroDriveId = TEXT("signal47_intro_drive");
 	inline const TCHAR* const IntroDriveFile = TEXT("music/signal47_intro_drive.mp3");
 	inline const TCHAR* const IntroDriveRadioFile = TEXT("radio/signal47_intro_drive.mp3");
+	// TOMTEST-20261125 (Tom, 0.9.208: "the song playing now must ONLY be played on the radio"): s47.score.IntroDriveRadioOnly 1, Intro
+	// Drive is never picked for the score (it stays in TRACKS and the drive's pool for 0) and is one of the far station's records.
+	SIGNAL47_API bool IntroDriveRadioOnly();
 	// MUSIC-SNEAK (Tom 15 November): the pool for keeping low where something may be, and its two pieces (both optional)
 	inline const TCHAR* const SneakCue = TEXT("sneak");
 	inline const TCHAR* const SneakStill = TEXT("stilleBakLaven");  // holding one's breath
