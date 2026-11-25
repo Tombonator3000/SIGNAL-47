@@ -68,6 +68,10 @@
 // WARD-DAY2-20261124 (Tom: "la brev fra ward komme dag to"): her sheet on how SARO is assessed comes with the second day's round
 static TAutoConsoleVariable<int32> CVarS47WardRulesDay2(TEXT("s47.ward.RulesDay2"),1,TEXT("Dr. Ward's assessment sheet comes on day two (0 = old: with the first day's round)"),ECVF_Default);
 
+// TOMTEST-20261125 (Tom, 0.9.208: the control room phone rang, and said so, while he was at the Alderete barn, ~500 m off): a ring is
+// heard and toasted only within this many metres of the control room phone (positional); away from it, it rings unheard. 0 = old.
+static TAutoConsoleVariable<float> CVarS47PhoneRingEarshot(TEXT("s47.phone.RingEarshot"),40.f,TEXT("TOMTEST-20261125: metres from the control room phone within which its ring is heard and told (positional); away it rings unheard. 0 = old: heard anywhere in SARO's area, not placed"),ECVF_Default);
+
 static_assert(FS47Predecessor::CarriedWarn==S47PredecessorText::CarriedWarn,"Ward names the carried line's limit from the same sum");
 static_assert(FS47Predecessor::TakenTooOften==3,"WeekNote's words for three stretches of lost time follow TakenTooOften");
 
@@ -88,6 +92,20 @@ namespace
  const TCHAR* const LongDays[]={TEXT("MONDAY"),TEXT("TUESDAY"),TEXT("WEDNESDAY"),TEXT("THURSDAY"),TEXT("FRIDAY"),TEXT("SATURDAY"),TEXT("SUNDAY")};
  const TCHAR* const LongMonths[]={TEXT("JANUARY"),TEXT("FEBRUARY"),TEXT("MARCH"),TEXT("APRIL"),TEXT("MAY"),TEXT("JUNE"),TEXT("JULY"),TEXT("AUGUST"),TEXT("SEPTEMBER"),TEXT("OCTOBER"),TEXT("NOVEMBER"),TEXT("DECEMBER")};
  const TCHAR* const OutcomeNames[]={TEXT(""),TEXT("stays"),TEXT("knows"),TEXT("closed-originals"),TEXT("closed"),TEXT("gone")};
+ // TOMTEST-20261125: is the control room phone heard now (At: where it is, three.js, for a placed ring)? With s47.phone.RingEarshot 0,
+ // as before: in SARO's area and not driving. Without the phone's object (an older scene) as before too.
+ bool PhoneHeard(US47Main* M,FVector& At,bool bWasHeard=false)
+ {
+  At=FVector::ZeroVector;
+  const bool bAt=M&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving;
+  const float R=CVarS47PhoneRingEarshot.GetValueOnGameThread();
+  if(R<=0||!bAt)return bAt;
+  if(!M->Player||!IsValid(M->Web.Get()))return bAt;
+  const FS47Obj Phone=M->Web->Obj(TEXT("room.objs.phone"));
+  if(!Phone)return bAt;
+  At=Phone.WorldPosition();
+  return FS47Predecessor::InEarshot(FVector::Dist(M->Player->Pos,At),R,bWasHeard);
+ }
  UStaticMeshComponent* Piece(AS47Web* Web,const TCHAR* Asset,const FString& Name,uint32 Colour)
  {
   auto* Mesh=LoadObject<UStaticMesh>(nullptr,Asset);if(!Mesh||!Web)return nullptr;
@@ -231,7 +249,7 @@ int32 FS47Predecessor::Known() const
 void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
 {
  Stop();Life=MakeShared<uint8>(0);
- Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
+ Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bRingHeard=bRingToasted=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
  DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;Asked=FDaleAsk();
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
  if(Saved.IsValid())
@@ -509,9 +527,13 @@ void FS47Predecessor::StepNews(double Dt)
   if(Hour>=20&&Hour<23.5&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving&&!M->OneAtATime()&&F.Clock()>=NoraNext)
   {
    bRinging=true;RingLeft=45;NoraNext=F.Clock()+86400.;
-   if(M->Audio){FS47Sound O;O.Gain=.45f;O.bLoop=true;M->Audio->LoopSfx(RingKey,TEXT("phoneRing"),O);}
-   if(M->UI)M->UI->Toast(TEXT("The control room phone is ringing."),5);
-   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the phone rings: %d known"),Known());
+   if(CVarS47PhoneRingEarshot.GetValueOnGameThread()<=0)
+   {
+    if(M->Audio){FS47Sound O;O.Gain=.45f;O.bLoop=true;M->Audio->LoopSfx(RingKey,TEXT("phoneRing"),O);}
+    if(M->UI)M->UI->Toast(TEXT("The control room phone is ringing."),5);
+   }
+   else{bRingHeard=bRingToasted=false;RingSound();} // TOMTEST-20261125: heard only in earshot of the phone
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the phone rings: %d known%s"),Known(),CVarS47PhoneRingEarshot.GetValueOnGameThread()>0&&!bRingHeard?TEXT(" (out of earshot: unheard)"):TEXT(""));
   }
  }
  StepBench();
@@ -647,7 +669,9 @@ void FS47Predecessor::MissedHail()
  {
   DaleDay=F.Day();
   // His line goes on the slip by the phone (UsePhone): the control room phone rings once, short, for whoever is in the building (M7).
-  if(!bRinging&&M->Audio&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving)M->Audio->Sfx(TEXT("phoneRing"),FS47Sound{.Gain=.3f});
+  // (TOMTEST-20261125: only in earshot of the phone, and from it; s47.phone.RingEarshot)
+  FVector PhoneAt;
+  if(!bRinging&&M->Audio&&PhoneHeard(M,PhoneAt)){FS47Sound O;O.Gain=.3f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
  }
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's hail went unanswered (%d today)"),DaleMisses);
 }
@@ -965,7 +989,21 @@ void FS47Predecessor::StepRing(double Dt)
 {
  if(!bRinging)return;
  RingLeft-=Dt;
- if(RingLeft<=0){bRinging=false;if(M->Audio)M->Audio->Stop(RingKey,.1f);UE_LOG(LogTemp,Display,TEXT("S47: predecessor: nobody answered; it will ring another night"));}
+ if(RingLeft<=0){bRinging=false;bRingHeard=false;if(M->Audio)M->Audio->Stop(RingKey,.1f);UE_LOG(LogTemp,Display,TEXT("S47: predecessor: nobody answered; it will ring another night"));return;}
+ if(CVarS47PhoneRingEarshot.GetValueOnGameThread()>0)RingSound();
+}
+void FS47Predecessor::RingSound()
+{
+ // TOMTEST-20261125: the loop from the phone while the player is in earshot of it (walking in on a ring: it is heard then, and said
+ // once); out of it again, the loop fades and the phone rings on unheard
+ if(!M)return;
+ FVector At;
+ const bool bHear=bRinging&&PhoneHeard(M,At,bRingHeard);
+ if(bHear==bRingHeard)return;
+ bRingHeard=bHear;
+ if(!bHear){if(M->Audio)M->Audio->Stop(RingKey,.4f);return;}
+ if(M->Audio){FS47Sound O;O.Gain=.45f;O.bLoop=true;if(!At.IsZero())O.At=At;M->Audio->LoopSfx(RingKey,TEXT("phoneRing"),O);}
+ if(!bRingToasted&&M->UI){bRingToasted=true;M->UI->Toast(TEXT("The control room phone is ringing."),5);}
 }
 void FS47Predecessor::Decided()
 {
@@ -983,8 +1021,11 @@ void FS47Predecessor::Decided()
  {
   if(Step==TEXT("call"))
   {
-   const bool bRings=AssessRings(M->World&&M->World->Area==TEXT("saro"),M->World&&M->World->bDriving,bRinging);
-   if(bRings&&M->Audio){FS47Sound O;O.Gain=.4f;M->Audio->Sfx(TEXT("phoneRing"),O);}
+   // (TOMTEST-20261125: "at the station" is in earshot of the phone, s47.phone.RingEarshot; the ring from the phone)
+   FVector PhoneAt;
+   const bool bHeard=PhoneHeard(M,PhoneAt);
+   const bool bRings=AssessRings(CVarS47PhoneRingEarshot.GetValueOnGameThread()>0?bHeard:M->World&&M->World->Area==TEXT("saro"),M->World&&M->World->bDriving,bRinging);
+   if(bRings&&M->Audio){FS47Sound O;O.Gain=.4f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
    if(M->UI)M->UI->Toast(AssessNotice(bRings,bByPost),8);
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dr. Ward %s about the assessment, day %d"),bRings?TEXT("rings"):TEXT("leaves word at SARO"),F.Day());
   }
@@ -2583,6 +2624,8 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   bHours&=AssessCall(true).Contains(TEXT("in the mail"))&&AssessCall(false).Contains(TEXT("tray"))&&!AssessCall(true).Contains(TEXT("47"));
   // only in the building, not driving, not over another ring; otherwise the word that a message waits, never the call
   bHours&=AssessRings(true,false,false)&&!AssessRings(false,false,false)&&!AssessRings(true,true,false)&&!AssessRings(true,false,true);
+  // TOMTEST-20261125: the phone heard within its earshot only (500 m off at the farm: not), a little more to stay heard; 0 as before
+  bHours&=InEarshot(12,40,false)&&InEarshot(40,40,false)&&!InEarshot(43,40,false)&&InEarshot(43,40,true)&&!InEarshot(500,40,true)&&InEarshot(500,0,false);
   bHours&=AssessNotice(true,true)==AssessCall(true)&&AssessNotice(false,true)==AwayNotice()&&AssessNotice(false,false)==AwayNotice()&&!FString(AwayNotice()).Contains(TEXT("phone"));
   Check(bHours,TEXT("LOOP-R11A: the assessment is decided on day 30 or after, from 08:00 to 21:00 only, and she rings before the letter, at the station only (else a waiting message)"));
  }

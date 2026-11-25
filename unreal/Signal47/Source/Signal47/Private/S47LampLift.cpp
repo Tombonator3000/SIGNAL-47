@@ -83,9 +83,76 @@ namespace S47LampLiftLocal
 		TEXT("FX-LIFT-R2: the pockets' size, times (a street head's is 4.5 m round, a wall pack's 2.5, a headlight's 11, the canopy's as wide as its roof)."));
 	TAutoConsoleVariable<float> CvAirPhase(TEXT("s47.look.LampLiftAirPhase"), .45f,
 		TEXT("FX-LIFT-R2: the pockets' phase g (forward scattering: the cone brightest looking toward the lamp)."));
-	struct FAir { TWeakObjectPtr<ULocalFogVolumeComponent> F; };
+	// TOMTEST-20261125 (Tom, 0.9.208 at night): «car headlights must not have the fog effect while driving, only when standing still»;
+	// and at the Alderete farm the yard's flood by the barn drew a big solid white ball of lit air ("for mye og må justeres ned").
+	TAutoConsoleVariable<int32> CvAirCarStill(TEXT("s47.look.LampLiftAirCarStill"), 1,
+		TEXT("TOMTEST-20261125: 1 a headlight's pocket of air, and its lift in scattering (the truck's s47.look.LampLiftHeadGain, the patrol cars' s47.look.LampLiftHead), fade out while its car moves and back in when it stands; 0 as before (always on)."));
+	TAutoConsoleVariable<float> CvAirCarStillSpeed(TEXT("s47.look.LampLiftAirCarStillSpeed"), 1.5f,
+		TEXT("TOMTEST-20261125: m/s over which a car counts as moving (it counts as standing again under .6 of it)."));
+	TAutoConsoleVariable<float> CvAirCarStillFade(TEXT("s47.look.LampLiftAirCarStillFade"), .5f,
+		TEXT("TOMTEST-20261125: seconds the headlights' air takes to fade out as the car moves off, and back in as it stops."));
+	TAutoConsoleVariable<int32> CvAirFlat(TEXT("s47.look.LampLiftAirFlat"), 1,
+		TEXT("TOMTEST-20261125: 1 a bare bulb's (point lamp's) and the farm's lamps' pockets sink so their top stands only s47.look.LampLiftAirTop over the lamp (no ball round the bulb), no pocket's centre over its lamp, a point lamp's pocket no denser than s47.look.LampLiftAirPointMax, and the farm's lamps on their own lower shares (s47.look.LampLiftAirFarm, s47.look.LampLiftFarm); 0 as before."));
+	TAutoConsoleVariable<float> CvAirTop(TEXT("s47.look.LampLiftAirTop"), .5f,
+		TEXT("TOMTEST-20261125: metres a sunk pocket's top stands over its lamp (s47.look.LampLiftAirFlat)."));
+	TAutoConsoleVariable<float> CvAirPointMax(TEXT("s47.look.LampLiftAirPointMax"), .03f,
+		TEXT("TOMTEST-20261125: a point lamp's pocket's radial extinction at most this per metre (s47.look.LampLiftAirFlat; a wall lamp's was .09)."));
+	TAutoConsoleVariable<float> CvAirFarm(TEXT("s47.look.LampLiftAirFarm"), .25f,
+		TEXT("TOMTEST-20261125: the farm's lamps' (the yard's 950 cd flood, the barn's bulb, the house lamp) share of s47.look.LampLiftAirK (they had a wall pack's 3; s47.look.LampLiftAirFlat)."));
+	TAutoConsoleVariable<float> CvFarm(TEXT("s47.look.LampLiftFarm"), 1.5f,
+		TEXT("TOMTEST-20261125: the farm's lamps' volumetric scattering in the reach at night, at most (a wall lamp's s47.look.LampLiftWall before; s47.look.LampLiftAirFlat)."));
+	bool FlatOn() { return CvAirFlat.GetValueOnGameThread() != 0; }
+	bool CarStillOn() { return CvAirCarStill.GetValueOnGameThread() != 0; }
+	bool IsFarmLamp(const FString& Name) { return Name.StartsWith(TEXT("S47FarmLight")); }
+	// a headlight's car moving or standing: its position over a tenth of a second at least, each frame; Still 1 standing, 0 moving
+	struct FMove { FVector Last = FVector::ZeroVector; bool bHas = false, bMoving = false; float Still = 1.f, AccD = 0.f, AccT = 0.f; double SeenAt = 0; };
+	TMap<TWeakObjectPtr<ULocalLightComponent>, FMove> Moves;
+	double MovesAt = -1;
+	float TruckStill = 1.f; // the truck's headlights' (their scattering is the truck's own, S47LampLift::HeadScatter)
+	// pure: a car's moving state from its speed (m/s), with the step down under .6 of the limit
+	bool MovingNow(bool bWas, float SpeedMs, float LimitMs) { return bWas ? SpeedMs > LimitMs * .6f : SpeedMs > LimitMs; }
+	float StillOf(const ULocalLightComponent* L)
+	{
+		if (!L || !CarStillOn()) return 1.f;
+		const FMove* Mv = Moves.Find(TWeakObjectPtr<ULocalLightComponent>(const_cast<ULocalLightComponent*>(L)));
+		return Mv ? Mv->Still : 1.f;
+	}
+	void WatchMove(ULocalLightComponent* L, double Now) { if (L && CarStillOn()) Moves.FindOrAdd(L).SeenAt = Now; }
+	void StepMoves(double Now)
+	{
+		const double Dt = MovesAt < 0 || Now < MovesAt ? 0.0 : FMath::Min(Now - MovesAt, 1.0);
+		MovesAt = Now;
+		if (!CarStillOn()) { Moves.Reset(); TruckStill = 1.f; return; }
+		const float Limit = FMath::Max(.1f, CvAirCarStillSpeed.GetValueOnGameThread());
+		const float Rate = 1.f / FMath::Max(.05f, CvAirCarStillFade.GetValueOnGameThread());
+		float Truck = 1.f;
+		for (auto It = Moves.CreateIterator(); It; ++It)
+		{
+			ULocalLightComponent* L = It->Key.Get();
+			if (!L || Now - It->Value.SeenAt > 3.0) { It.RemoveCurrent(); continue; }
+			FMove& Mv = It->Value;
+			const FVector P = L->GetComponentLocation();
+			if (!Mv.bHas) { Mv.bHas = true; Mv.Last = P; continue; }
+			Mv.AccD += float(FVector::Dist(P, Mv.Last)) / 100.f; Mv.AccT += float(Dt); Mv.Last = P;
+			if (Mv.AccT >= .1f) { Mv.bMoving = MovingNow(Mv.bMoving, Mv.AccD / Mv.AccT, Limit); Mv.AccD = Mv.AccT = 0.f; }
+			Mv.Still = FMath::FInterpConstantTo(Mv.Still, Mv.bMoving ? 0.f : 1.f, float(Dt), Rate);
+			if (L->ComponentHasTag(S47Atmos::BeamTag)) Truck = FMath::Min(Truck, Mv.Still);
+		}
+		TruckStill = Truck;
+	}
+	struct FAir { TWeakObjectPtr<ULocalFogVolumeComponent> F; TWeakObjectPtr<ULocalLightComponent> L; float Ext0 = 0.f; bool bHead = false; };
 	TArray<FAir> Airs;
 	int32 AirsNow = 0;
+	// a headlight pocket's density with its car's stillness, each frame (the pockets are placed a few times a second)
+	void ShowAir(FAir& A, float Still)
+	{
+		ULocalFogVolumeComponent* F = A.F.Get();
+		if (!F) return;
+		const float Ext = A.Ext0 * Still;
+		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .0005f)) F->SetRadialFogExtinction(Ext);
+		const bool bShow = !(A.bHead && Still <= .01f);
+		if (F->IsVisible() != bShow) F->SetVisibility(bShow);
+	}
 	struct FAirWant { ULocalLightComponent* L; S47LampLift::EKind Kind; float Dist; };
 	float AirRadiusM(S47LampLift::EKind K)
 	{
@@ -149,12 +216,21 @@ namespace S47LampLiftLocal
 				Airs[Used].F = F;
 			}
 			float R = AirRadiusM(W.Kind) * SizeK;
+			const bool bFlat = FlatOn(), bFarm = bFlat && IsFarmLamp(L->GetName());
 			// down the beam: a spot's centre sits .6 of the radius along its direction (a street head's sphere then reaches from a little
 			// over the head to about the ground); a point lamp's, and a turning police beam's, round the lamp itself
 			const USpotLightComponent* Sp = Cast<USpotLightComponent>(L);
 			FVector Centre = L->GetComponentLocation() + (Sp && W.Kind != S47LampLift::EKind::Bar ? Sp->GetForwardVector() * (R * 100.f * .6f) : FVector::ZeroVector);
 			// a headlight's: sunk so its top stands only 3 m over the lamp (round 2: a whole sphere ahead of the truck read as a lit dome over the road)
 			if (W.Kind == S47LampLift::EKind::Head) Centre.Z -= FMath::Max(0.f, R - 3.f) * 100.f;
+			// TOMTEST-20261125: a bare bulb's and the farm's lamps' sunk too, their top just over the lamp (a sphere round the bulb read as a
+			// solid white ball by the barn); and no pocket but the police bar's (it turns round its lamp) centred over its lamp
+			if (bFlat && W.Kind != S47LampLift::EKind::Head && W.Kind != S47LampLift::EKind::Gas && W.Kind != S47LampLift::EKind::Bar)
+			{
+				const float LampZ = float(L->GetComponentLocation().Z);
+				if (!Sp || bFarm) Centre.Z = FMath::Min(float(Centre.Z), LampZ + (FMath::Max(0.f, CvAirTop.GetValueOnGameThread()) - R) * 100.f);
+				Centre.Z = FMath::Min(float(Centre.Z), LampZ);
+			}
 			// the canopy: one wide pocket under the whole roof, its top at the tubes (round 2: one on a tube read as a glare spot)
 			if (W.Kind == S47LampLift::EKind::Gas)
 				if (const UStaticMeshComponent* Canopy = AS47Props::PlacedMesh(TEXT("gasCanopyTubes")))
@@ -167,9 +243,11 @@ namespace S47LampLiftLocal
 			F->SetWorldScale3D(FVector(R / 5.f)); // (a local fog volume's unit sphere is 5 m round)
 			F->SetFogPhaseG(FMath::Clamp(CvAirPhase.GetValueOnGameThread(), 0.f, .95f));
 			const float Fade = float(FMath::Clamp((Reach - W.Dist) / 1000.f, 0.f, 1.f));
-			const float Ext = K0 * AirShare(W.Kind) * Night * Fade;
-			if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .0005f)) F->SetRadialFogExtinction(Ext);
-			if (!F->IsVisible()) F->SetVisibility(true);
+			float Ext = K0 * (bFarm ? FMath::Max(0.f, CvAirFarm.GetValueOnGameThread()) : AirShare(W.Kind)) * Night * Fade;
+			if (bFlat && !Sp) Ext = FMath::Min(Ext, FMath::Max(0.f, CvAirPointMax.GetValueOnGameThread()));
+			FAir& A = Airs[Used];
+			A.L = L; A.Ext0 = Ext; A.bHead = W.Kind == S47LampLift::EKind::Head;
+			ShowAir(A, A.bHead ? StillOf(L) : 1.f);
 			++Used;
 		}
 		for (int32 I = Used; I < Airs.Num(); ++I) if (ULocalFogVolumeComponent* F = Airs[I].F.Get(); F && F->IsVisible()) F->SetVisibility(false);
@@ -183,7 +261,13 @@ namespace S47LampLiftLocal
 		TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
 		float Peak = 0.f, Size = 0.f;
 	};
-	struct FLift { float Orig = 0.f, Set = 0.f; S47LampLift::EKind Kind = S47LampLift::EKind::None; float Dist = 0.f, K = 0.f; bool bPoint = false; };
+	struct FLift { float Orig = 0.f, Set = 0.f; S47LampLift::EKind Kind = S47LampLift::EKind::None; float Dist = 0.f, K = 0.f; bool bPoint = false, bFarm = false; };
+	// what a lifted lamp is lifted to (TOMTEST-20261125: the farm's lamps no higher than s47.look.LampLiftFarm, never under what they had)
+	float LiftTarget(const FLift& F, float Orig)
+	{
+		const float T = S47LampLift::TargetFor(F.Kind, Orig, F.bPoint);
+		return F.bFarm ? FMath::Max(Orig, FMath::Min(T, FMath::Max(0.f, CvFarm.GetValueOnGameThread()))) : T;
+	}
 	TWeakObjectPtr<UWorld> ForWorld;
 	TArray<TWeakObjectPtr<ULocalLightComponent>> Known;
 	TSet<TWeakObjectPtr<ULocalLightComponent>> GasLights;
@@ -349,7 +433,14 @@ bool S47LampLift::On() { return S47LampLiftLocal::CvOn.GetValueOnGameThread() !=
 bool S47LampLift::GasOn() { return On() && S47LampLiftLocal::CvGas.GetValueOnGameThread() != 0; }
 float S47LampLift::HaloShare(float Otherwise) { return On() ? FMath::Max(Otherwise, S47LampLiftLocal::CvHalo.GetValueOnAnyThread()) : Otherwise; }
 float S47LampLift::HaloSize(float Otherwise) { return On() ? Otherwise * FMath::Clamp(S47LampLiftLocal::CvHaloSize.GetValueOnAnyThread(), .5f, 3.f) : Otherwise; }
-float S47LampLift::HeadScatter(float Otherwise) { return On() ? Otherwise * FMath::Clamp(S47LampLiftLocal::CvHeadGain.GetValueOnGameThread(), 0.f, 4.f) : Otherwise; }
+// (TOMTEST-20261125: the gain fades to none while the truck moves, s47.look.LampLiftAirCarStill)
+float S47LampLift::HeadScatter(float Otherwise)
+{
+	using namespace S47LampLiftLocal;
+	if (!On()) return Otherwise;
+	const float Gain = FMath::Clamp(CvHeadGain.GetValueOnGameThread(), 0.f, 4.f);
+	return Otherwise * (CarStillOn() ? FMath::Lerp(1.f, Gain, FMath::Clamp(TruckStill, 0.f, 1.f)) : Gain);
+}
 float S47LampLift::BarScatter(float Otherwise) { return On() ? FMath::Max(Otherwise, FMath::Clamp(S47LampLiftLocal::CvBar.GetValueOnGameThread(), 0.f, 8.f)) : Otherwise; }
 float S47LampLift::BarHaloShare() { return On() ? FMath::Max(0.f, S47LampLiftLocal::CvBarHalo.GetValueOnGameThread()) : 0.f; }
 float S47LampLift::BarHaloSize() { return FMath::Max(.05f, S47LampLiftLocal::CvBarHaloSize.GetValueOnGameThread()); }
@@ -396,7 +487,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 {
 	using namespace S47LampLiftLocal;
 	if (!World) return;
-	if (ForWorld.Get() != World) { Lifts.Reset(); Halos.Reset(); Motes.Reset(); Airs.Reset(); Known.Reset(); GasLights.Reset(); KnownAt = CheckedAt = -100; ForWorld = World; }
+	if (ForWorld.Get() != World) { Lifts.Reset(); Halos.Reset(); Motes.Reset(); Airs.Reset(); Known.Reset(); GasLights.Reset(); Moves.Reset(); MovesAt = -1; TruckStill = 1.f; KnownAt = CheckedAt = -100; ForWorld = World; }
 	// the night as the haze and the pockets have it: in as the dusk deepens, whole by full dark, out before the dawn
 	const float Night = 1.f - float(Smooth(.05, .45, FMath::Clamp(double(Daylight), 0.0, 1.0)));
 	const bool bOn = On() && bAllowed;
@@ -409,6 +500,9 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 	// the halos follow their lights every frame; the air is asked a few times a second
 	StepHalos(EyeUE, Night);
 	const double Now = World->GetTimeSeconds();
+	// TOMTEST-20261125: the headlights' cars moving or standing, and their pockets with it, every frame
+	StepMoves(Now);
+	if (CarStillOn()) for (int32 I = 0; I < AirsNow && I < Airs.Num(); ++I) if (Airs[I].bHead) ShowAir(Airs[I], StillOf(Airs[I].L.Get()));
 	if (Now - CheckedAt < FMath::Max(.05f, CvEvery.GetValueOnGameThread()) && Now >= CheckedAt) return;
 	CheckedAt = Now;
 	if (Now - KnownAt > 2.0 || Now < KnownAt) { KnownAt = Now; FindLights(World); }
@@ -432,12 +526,13 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		ULocalLightComponent* L = W.Get();
 		if (!L) continue;
 		// (the flashlight and the truck's headlights set their own scattering each frame; the truck's, tagged a headlight, get the air)
-		if (L->ComponentHasTag(S47Atmos::BeamTag)) { if (L->ComponentHasTag(HeadTag)) WantAir(L, EKind::Head); continue; }
+		if (L->ComponentHasTag(S47Atmos::BeamTag)) { if (L->ComponentHasTag(HeadTag)) { WatchMove(L, Now); WantAir(L, EKind::Head); } continue; }
 		// (the town patrol car's bar sets its own scattering: S47Props::UpdateBeacon; it gets the air)
 		if (L->GetName().StartsWith(TEXT("PropBeaconBeam"))) { WantAir(L, EKind::Bar); continue; }
 		const bool bGasLight = GasLights.Contains(L);
 		const EKind K = KindOf(L->GetName(), L->ComponentTags, bGasLight, L->MaxDrawDistance > 0.f);
 		if (K == EKind::None || (K == EKind::Gas && !bGas)) continue;
+		if (K == EKind::Head) WatchMove(L, Now);
 		if (!S47Atmos::OwnsLight(L)) WantAir(L, K);
 		// a wall lamp's halo is made the first time it is seen lit at night (and kept for the world)
 		if (WantsHalo(L, K) && !Halos.Contains(L) && L->IsVisible() && L->Intensity > 0.f) { FHalo H; if (MakeHalo(L, H)) Halos.Add(L, H); }
@@ -468,9 +563,11 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		if (!F) { F = &Lifts.Add(L); F->Orig = F->Set = L->VolumetricScatteringIntensity; }
 		else if (!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, F->Set, .002f)) F->Orig = L->VolumetricScatteringIntensity; // its owner set it again
 		F->Kind = C.Kind; F->Dist = C.Dist / 100.f;
-		const float K = Night * float(FMath::Clamp((Reach - C.Dist) / Fade, 0.f, 1.f));
+		// (TOMTEST-20261125: a patrol car's headlights lifted only while it stands, s47.look.LampLiftAirCarStill)
+		const float K = Night * float(FMath::Clamp((Reach - C.Dist) / Fade, 0.f, 1.f)) * (C.Kind == EKind::Head ? StillOf(L) : 1.f);
 		F->K = K; F->bPoint = L->IsA<UPointLightComponent>() && !L->IsA<USpotLightComponent>();
-		const float Set = FMath::Lerp(F->Orig, TargetFor(C.Kind, F->Orig, F->bPoint), K);
+		F->bFarm = FlatOn() && IsFarmLamp(L->GetName());
+		const float Set = FMath::Lerp(F->Orig, LiftTarget(*F, F->Orig), K);
 		// (a step under .03 is not worth the light's render state; the last of the fade goes all the way)
 		if (FMath::Abs(Set - L->VolumetricScatteringIntensity) > .03f || (K >= 1.f && !FMath::IsNearlyEqual(Set, L->VolumetricScatteringIntensity, .002f)))
 			L->SetVolumetricScatteringIntensity(Set);
@@ -499,7 +596,7 @@ float S47LampLift::Scatter(const ULightComponent* L, float Otherwise)
 	FLift* F = Local && On() ? Lifts.Find(TWeakObjectPtr<ULocalLightComponent>(const_cast<ULocalLightComponent*>(Local))) : nullptr;
 	if (!F) return Otherwise;
 	F->Orig = Otherwise;
-	F->Set = FMath::Lerp(Otherwise, TargetFor(F->Kind, Otherwise, F->bPoint), FMath::Clamp(F->K, 0.f, 1.f));
+	F->Set = FMath::Lerp(Otherwise, LiftTarget(*F, Otherwise), FMath::Clamp(F->K, 0.f, 1.f));
 	return F->Set;
 }
 
@@ -522,6 +619,7 @@ void S47LampLift::LogLifted(const FString& Label)
 
 bool S47LampLift::SelfTest(TArray<FString>& Lines)
 {
+	using namespace S47LampLiftLocal;
 	bool bOk = true;
 	const auto Check = [&](bool V, const TCHAR* Text) { Lines.Add(FString::Printf(TEXT("%s lamp lift: %s"), V ? TEXT("PASS") : TEXT("FAIL"), Text)); bOk &= V; };
 	const TArray<FName> None;
@@ -537,6 +635,16 @@ bool S47LampLift::SelfTest(TArray<FString>& Lines)
 	Check(KindOf(TEXT("RectLightComponent_2"), { FName(TEXT("S47TownLight_feed_porch_door")) }, false, false) == EKind::Wall
 		&& KindOf(TEXT("RectLightComponent_2"), { FName(TEXT("S47TownLight_feed_office_a")) }, false, true) == EKind::None
 		&& KindOf(TEXT("S47NeonSpill_diner"), None, false, false) == EKind::None, TEXT("a town building's outdoor lamp lifts, its rooms' lights and the neon do not"));
+	{
+		// TOMTEST-20261125: the farm's lamps known by name and lifted less; a car moving over the limit, standing again under .6 of it
+		FLift Farm; Farm.Kind = EKind::Wall; Farm.bFarm = true; FLift Wall; Wall.Kind = EKind::Wall;
+		const float Cap = FMath::Max(0.f, CvFarm.GetValueOnGameThread());
+		Check(IsFarmLamp(TEXT("S47FarmLightYardLight")) && IsFarmLamp(TEXT("S47FarmLightBarnLight")) && !IsFarmLamp(TEXT("S47Exterior_WestSouth"))
+			&& LiftTarget(Farm, 0.f) <= FMath::Max(Cap, 0.f) + .001f && LiftTarget(Farm, 2.f) >= 2.f && LiftTarget(Wall, 0.f) == TargetFor(EKind::Wall, 0.f, false),
+			TEXT("the farm's lamps lifted no higher than s47.look.LampLiftFarm, never lowered; a wall pack as before"));
+		Check(!MovingNow(false, 1.f, 1.5f) && MovingNow(false, 2.f, 1.5f) && MovingNow(true, 1.f, 1.5f) && !MovingNow(true, .8f, 1.5f),
+			TEXT("a headlight's car moves over 1.5 m/s and stands again under .9 m/s (no flutter)"));
+	}
 	Check(TargetFor(EKind::Street, 0.f, false) > 1.f && TargetFor(EKind::Wall, 7.5f, true) == 7.5f && TargetFor(EKind::Bar, 1.2f, true) < TargetFor(EKind::Bar, 1.2f, false)
 		&& TargetFor(EKind::None, .6f, false) == .6f, TEXT("a lamp is lifted, never lowered; a bar's point lamp gets half its beams'"));
 	return bOk;
