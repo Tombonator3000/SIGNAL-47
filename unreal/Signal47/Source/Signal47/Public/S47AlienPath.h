@@ -46,7 +46,8 @@ namespace S47AlienPath
  // named leaf already was not (the toilet's, the office's: "not a door's lock or leaf: the door's own zone says whether it is a way
  // through"). The web doors' open leaves have no id and so were read as colliders: SARO's corridor door, open, stands .82 m into the
  // corridor, and with the service cabinet (PT-HALL, x -1.70..-1.02) 0.40 m off its end the corridor east of it (the passing bay, the
- // Operations office, the restroom) was cut off from every way in.
+ // Operations office, the restroom) was cut off from every way in. KEY-DRESSER-20261125 (s47.saro.KeyInDresser 1): the cabinet and its
+ // foot collider (office:serviceCabinetFoot) are no longer built, so the grid has the corridor's full width there.
  SIGNAL47_API bool OpenLeavesOn();
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
 
