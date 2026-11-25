@@ -33,9 +33,10 @@ namespace
 	const FString REF = TEXT("idb:"), LS_REF = TEXT("ls:");
 
 	// SAVE-SAFETY-20261116: a file's bytes on the disk itself before it is renamed into place
-	bool WriteDurable(IPlatformFile& P, const FString& File, const FString& Text)
+	bool WriteDurable(IPlatformFile& P, const FString& File, const FString& Text, uint32* OutCrc = nullptr)
 	{
 		FTCHARToUTF8 U(*Text);
+		if (OutCrc) *OutCrc = FCrc::MemCrc32(U.Get(), U.Length()); // (PLAYLOG-FIX-20261125: what was written, for s47.save.BakTrust)
 		TUniquePtr<IFileHandle> H(P.OpenWrite(*File, false, false));
 		if (!H) return false;
 		const bool bOk = (U.Length() == 0 || H->Write(reinterpret_cast<const uint8*>(U.Get()), U.Length())) && H->Flush(true); // Flush(true): fsync
@@ -53,29 +54,53 @@ namespace
 		close(Fd);
 #endif
 	}
-	bool AtomicWrite(const FString& Path, const FString& Text, const TFunctionRef<bool(const FString&)>* Good, const TFunction<bool()>& BeforeRename = nullptr)
+	// PLAYLOG-FIX-20261125 (Tom's play of 0.9.198: a 176-264 ms hitch at each autosave; the picture's readback is off the frame since
+	// SAVE-THUMB-20261125, the write is still in it). The .bak of a save was made by reading the old file whole, parsing it to see that it
+	// is good, and writing its bytes again with an fsync. A file this store wrote itself, its bytes still those it wrote, is known
+	// good: its .bak is a clone of it (CloneFile: a reflink on Btrfs, no bytes copied). 0: read, check and copy every time, as before.
+	TAutoConsoleVariable<int32> CVarBakTrust(TEXT("s47.save.BakTrust"), 1,
+		TEXT("PLAYLOG-FIX-20261125: 1: a save file this store wrote itself, its bytes unchanged since (size and CRC), becomes the .bak as a clone without being parsed and checked again; 0: every .bak read, parsed, checked and copied byte for byte, as before."));
+	struct FWritten { int64 Size = -1; uint32 Crc = 0; };
+	TMap<FString, FWritten>& Written() { static TMap<FString, FWritten> W; return W; }
+
+	bool AtomicWrite(const FString& Path, const FString& Text, const TFunctionRef<bool(const FString&)>* Good, const TFunction<bool()>& BeforeRename = nullptr, bool bTrustNew = false)
 	{
 		// The physical layer, not IFileManager::Move: FFileManagerGeneric::Move deletes the target before it renames (a kill in
 		// between left only the .tmp). FUnixPlatformFile::MoveFile is rename(2), which replaces the target in one step.
 		IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
 		const FString Tmp = Path + TEXT(".tmp");
 		P.CreateDirectoryTree(*FPaths::GetPath(Path));
-		if (!WriteDurable(P, Tmp, Text)) return false;
+		uint32 NewCrc = 0;
+		if (!WriteDurable(P, Tmp, Text, &NewCrc)) return false;
 		if (!S47Saves::TestStopBeforeRename().IsEmpty() && Path.EndsWith(S47Saves::TestStopBeforeRename())) { S47Saves::TestStopBeforeRename().Reset(); return false; } // tests: killed here
 		// SAVE-SAFETY-20261117: what must happen just before the new file takes its place (NEW GAME puts the old case away here)
 		if (BeforeRename && !BeforeRename()) { P.DeleteFile(*Tmp); return false; }
 		if (Good && P.FileExists(*Path))
 		{
 			// the previous good generation is kept as .bak (a damaged one never replaces a good backup)
-			FString Old;
-			if (FFileHelper::LoadFileToString(Old, *Path) && (*Good)(Old))
+			const FString Bak = Path + TEXT(".bak"), BakTmp = Bak + TEXT(".tmp");
+			const FWritten* Was = Written().Find(Path);
+			bool bKnown = false;
+			if (Was && CVarBakTrust.GetValueOnAnyThread() != 0)
 			{
-				const FString Bak = Path + TEXT(".bak"), BakTmp = Bak + TEXT(".tmp");
-				if (WriteDurable(P, BakTmp, Old) && !P.MoveFile(*Bak, *BakTmp)) P.DeleteFile(*BakTmp);
+				// (reading the bytes back is cheap, the parse is not: the CRC says they are the ones written)
+				TArray<uint8> Bytes;
+				if (FFileHelper::LoadFileToArray(Bytes, *Path)) bKnown = S47Saves::BakTrusted(true, Was->Size, Was->Crc, Bytes.Num(), FCrc::MemCrc32(Bytes.GetData(), Bytes.Num()));
+			}
+			if (!bKnown || !S47Saves::CloneFile(Bak, Path))
+			{
+				FString Old;
+				if (FFileHelper::LoadFileToString(Old, *Path) && (*Good)(Old))
+				{
+					if (WriteDurable(P, BakTmp, Old) && !P.MoveFile(*Bak, *BakTmp)) P.DeleteFile(*BakTmp);
+				}
 			}
 		}
 		if (!P.MoveFile(*Path, *Tmp)) { P.DeleteFile(*Tmp); return false; }
 		SyncDir(FPaths::GetPath(Path));
+		// (PLAYLOG-FIX-20261125: what this store wrote itself, as it lies on the disk now; anything else is read and checked)
+		if (bTrustNew) Written().Add(Path, FWritten{ P.FileSize(*Path), NewCrc });
+		else Written().Remove(Path);
 		return true;
 	}
 	bool GoodRecord(const FString& Text)
@@ -260,6 +285,10 @@ bool S47Saves::CloneFile(const FString& To, const FString& From)
 	}
 	if (!P.MoveFile(*To, *Tmp)) { P.DeleteFile(*Tmp); return false; }
 	return true;
+}
+bool S47Saves::BakTrusted(bool bOn, int64 KnownSize, uint32 KnownCrc, int64 SizeNow, uint32 CrcNow)
+{
+	return bOn && KnownSize >= 0 && SizeNow == KnownSize && CrcNow == KnownCrc;
 }
 bool S47Saves::WriteAtomic(const FString& Path, const FString& Text, TFunctionRef<bool(const FString&)> Good) { return AtomicWrite(Path, Text, &Good); }
 bool S47Saves::WriteAtomic(const FString& Path, const FString& Text) { return AtomicWrite(Path, Text, nullptr); }
@@ -797,6 +826,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::Save(int32 CaseId, const FString& Kind, i
 	// SAVE-SAFETY-20261116/17: a new game over a taken case puts the old one away at its first save: the new save is written to its
 	// .tmp first and the old case moved to archive/ just before the rename (and back if the rename fails), so a stop in between
 	// leaves the old case in place, or the old case archived and the whole new save in its .tmp (taken into use at the next start)
+	LastTiming.Reset(); // (PLAYLOG-FIX-20261125: this save's writes, the timed copy's too)
 	const bool bReplace = PendingReplace.Contains(CaseId);
 	FString Arc;
 	int32 S = Slot;
@@ -1074,7 +1104,14 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 	// SAVE-SAFETY-20261117: the save about to become the .bak keeps copies of its prints in bak/photos (an older build's Sweep)
 	if (const FS47SaveMeta* Was = Metas.Find(Meta.Id); Was && !BeforeRename) CopyPhotos(Was->Photos, Dir / TEXT("bak"));
 	const TFunctionRef<bool(const FString&)> Good(GoodRecord);
-	if (!AtomicWrite(SavePath(Meta.Id), S47J::Write(Record), &Good, BeforeRename)) { if (OutError.IsEmpty()) OutError = TEXT("The save could not be written."); return {}; }
+	// PLAYLOG-FIX-20261125: the write's parts timed for US47Flow::WriteSave's timing line (s47.save.TimeLog); the record is built here
+	// with its id and state, so it is a good record as written (the next .bak may be its clone: s47.save.BakTrust)
+	double TimeAt = FPlatformTime::Seconds();
+	const auto Lap = [&TimeAt] { const double T = FPlatformTime::Seconds(), Ms = (T - TimeAt) * 1000.; TimeAt = T; return Ms; };
+	const FString RecordText = S47J::Write(Record);
+	const double JsonMs = Lap();
+	if (!AtomicWrite(SavePath(Meta.Id), RecordText, &Good, BeforeRename, true)) { if (OutError.IsEmpty()) OutError = TEXT("The save could not be written."); return {}; }
+	const double DiskMs = Lap();
 	// the generation before is the .bak now; its prints stay (Sweep)
 	if (const FS47SaveMeta* Was = Metas.Find(Meta.Id)) BakPhotos.Add(Meta.Id, Was->Photos);
 	Metas.Add(Meta.Id, Meta);
@@ -1087,6 +1124,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 	}
 	Sweep();
 	WriteSeen();
+	LastTiming += FString::Printf(TEXT("%s[%d KB: json %.1f, disk %.1f, sweep %.1f ms]"), LastTiming.IsEmpty() ? TEXT("") : TEXT(" "), RecordText.Len() / 1024, JsonMs, DiskMs, Lap());
 	UE_LOG(LogS47Saves, Display, TEXT("S47: saved %s (%s, %s, %s)"), *Meta.Id, *Meta.Chapter, *Meta.Place, *Meta.Clock);
 	return Meta;
 }
@@ -1336,6 +1374,27 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 		const S47J::FObj Newer = S47J::Read(Kept); S47J::Set(Newer, TEXT("savedAt"), Clock + 5000); S47J::Set(Newer, TEXT("place"), TEXT("Newer"));
 		FFileHelper::SaveStringToFile(S47J::Write(Newer), *(Main + TEXT(".tmp")));
 		Check(TEXT("interrupted write: a whole newer .tmp replaces the save"), Open(D)->List(1)[0].Place == TEXT("Newer"));
+	}
+	{
+		// PLAYLOG-FIX-20261125 (s47.save.BakTrust): a save this store wrote, unchanged, becomes the .bak as a clone; a file changed since
+		// (even to the same length) is read and checked as before, so a damaged one still never becomes the backup
+		Check(TEXT("bak trust: only this store's own bytes, unchanged, and only with the cvar on"), BakTrusted(true, 10, 7, 10, 7) && !BakTrusted(false, 10, 7, 10, 7)
+			&& !BakTrusted(true, -1, 0, 0, 0) && !BakTrusted(true, 10, 7, 11, 7) && !BakTrusted(true, 10, 7, 10, 8));
+		const FString D = Fresh();
+		TSharedRef<FS47SaveStore> S = Open(D);
+		S->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
+		const FString Main = D / TEXT("save-1-manual-0.json"), First = Text(Main);
+		Clock += 1000;
+		S->Save(1, TEXT("manual"), 0, CaseWith(SECOND), Card, Err);
+		const bool bCloned = Text(Main + TEXT(".bak")) == First && GoodRecord(First) && Text(Main) != First;
+		const FString BakBefore = Text(Main + TEXT(".bak"));
+		FString Same = Text(Main);
+		for (TCHAR& C : Same) if (C != TEXT('\n')) C = TEXT('x'); // as long as the save, not a record
+		FFileHelper::SaveStringToFile(Same, *Main, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		Clock += 1000;
+		S->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
+		Check(TEXT("bak trust: the generation before is its clone; a file changed to the same length is checked and kept out of the .bak"),
+			bCloned && Text(Main + TEXT(".bak")) == BakBefore && GoodRecord(Text(Main)) && !S->LastTiming.IsEmpty(), S->LastTiming);
 	}
 	{
 		// a damaged save: a copy in corrupt/, the .bak (the generation before) is used, and the prints of both are kept

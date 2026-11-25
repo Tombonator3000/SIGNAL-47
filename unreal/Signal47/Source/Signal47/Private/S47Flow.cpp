@@ -174,6 +174,9 @@ static TAutoConsoleVariable<int32> CVarSaveThumbAsync(TEXT("s47.save.ThumbAsync"
 // SAVE-THUMB-20261125: the save picture's GPU readback (176-288 ms in the save's frame) no longer holds the frame for an autosave
 static TAutoConsoleVariable<int32> CVarSaveAsyncThumb(TEXT("s47.save.AsyncThumb"), 1, TEXT("1: an autosave that wants a new save picture keeps the last one and has a new one read back from the GPU over the next frames, without waiting (the picture for the saves after it; also when the last one is a minute old); a manual save, the first picture of a case and a save under a menu still capture in the frame. 0: as before (every new picture read back in the save's frame)."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarSaveThumbGuard(TEXT("s47.save.ThumbGuard"), 1, TEXT("REVIEW4-20261125: 1: a save picture read back late is dropped when a newer one was taken in the frame since it began, and a readback still on its way is let go on the render thread at the engine's exit (never freed after the RHI is down). 0: as before."), ECVF_Default);
+// PLAYLOG-FIX-20261125 (Tom's play of 0.9.198: a 176-264 ms hitch at each autosave): a save that holds the frame this long or more says
+// where its time went (the game state, the sleeve, the picture, the store's JSON, disk and sweep), so the next play log shows what is left
+static TAutoConsoleVariable<float> CVarSaveTimeLog(TEXT("s47.save.TimeLog"), 50.f, TEXT("PLAYLOG-FIX-20261125: a save that takes this many ms or more in its frame logs its parts (state, sleeve, picture, the store's JSON, disk and sweep). 0: no such line, as before. Logging only."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarDepartureThumbAge(TEXT("s47.save.DepartureThumbAge"), 120.f, TEXT("The save on leaving SARO reuses a save picture taken within this many seconds (at most 120) instead of capturing a new one in that frame. 0: always a new picture, as 0.9.185."), ECVF_Default);
 
 // UI-TV-20261115 (game-ui-ux): the text size and the HUD's screen edge from the store, into S47Style (every font, the HUD).
@@ -2464,7 +2467,9 @@ S47J::FObj US47Flow::GameState()
 
 TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FString& OutError)
 {
+	const double SaveT0 = FPlatformTime::Seconds(); // (PLAYLOG-FIX-20261125: s47.save.TimeLog)
 	const S47J::FObj State = GameState();
+	const double SaveT1 = FPlatformTime::Seconds();
 	const bool bPrologue = S47J::Str(State, TEXT("checkpoint")) == TEXT("residual");
 	FS47SaveCard Card;
 	Card.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), TEXT("FREEFORM"), M->Freeform->Day()) : M->Story ? M->Story->ChapterTitle() : FString();
@@ -2488,6 +2493,7 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 		}
 		Card.Synopsis = S47Saves::Synopsis(In);
 	}
+	const double SaveT2 = FPlatformTime::Seconds();
 	// the picture without what stands over you on waking (story/abduction.ts)
 	const bool bOver = M->Away && M->Away->HideOver(true);
 	const double ThumbNow = FPlatformTime::Seconds();
@@ -2511,8 +2517,16 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	}
 	else { Card.Thumb = CaptureThumb(); LastThumb = Card.Thumb; LastThumbCase = CaseId; LastThumbAt = ThumbNow; LastThumbHow = TEXT("new"); }
 	if (bOver) M->Away->HideOver(false);
+	const double SaveT3 = FPlatformTime::Seconds();
 	TOptional<FS47SaveMeta> Meta = Saves.Save(CaseId, Kind, Slot, State, Card, OutError);
 	if (Meta.IsSet()) GLastSaveWrittenAt = FPlatformTime::Seconds(); // LAG-AUTOSAVE-20261123
+	// PLAYLOG-FIX-20261125 (s47.save.TimeLog): where a slow save's time went
+	const double SaveT4 = FPlatformTime::Seconds(), SlowMs = CVarSaveTimeLog.GetValueOnGameThread();
+	if (SlowMs > 0 && (SaveT4 - SaveT0) * 1000. >= SlowMs)
+	{
+		UE_LOG(LogS47Flow, Display, TEXT("S47: save timing: %s %.0f ms (state %.1f, sleeve %.1f, picture %.1f %s, store %.1f %s)"), *Kind, (SaveT4 - SaveT0) * 1000.,
+			(SaveT1 - SaveT0) * 1000., (SaveT2 - SaveT1) * 1000., (SaveT3 - SaveT2) * 1000., *LastThumbHow, (SaveT4 - SaveT3) * 1000., *Saves.LastTiming);
+	}
 	return Meta;
 }
 
