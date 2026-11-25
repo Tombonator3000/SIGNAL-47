@@ -184,6 +184,7 @@ void FS47DevFreeform::ClearRunning()
  if(TripoNewClear)TripoNewClear();
  if(Tripo5Clear)Tripo5Clear();
  if(WorldFixesClear)WorldFixesClear();
+ if(WeatherAllClear)WeatherAllClear();
  S47FloodProbe::StopLive(M);
  if(F->Happenings)F->Happenings->DevClear(false);
  // WEEKLY-CASE-20261109: the week's case on the ground is over, cleaned up, as it was before F10.
@@ -2037,6 +2038,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
   Go(Stage,MoveTemp(Then));
  });
  AddWeather(E);
+ AddWeatherAll(E); // WEATHER-ALL-20261125
  AddPhysics(E);
  AddLooks(E);
  AddEconomy(E);
