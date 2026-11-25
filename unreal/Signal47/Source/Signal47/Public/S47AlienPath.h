@@ -49,10 +49,17 @@ namespace S47AlienPath
  // Operations office, the restroom) was cut off from every way in. KEY-DRESSER-20261125 (s47.saro.KeyInDresser 1): the cabinet and its
  // foot collider (office:serviceCabinetFoot) are no longer built, so the grid has the corridor's full width there.
  SIGNAL47_API bool OpenLeavesOn();
+ // ROSWELL-HITS-20261125: s47.alien.PathStepEdges (1 at SARO, 2 everywhere; 0 as before): where the walk's own floor height (In.Ground)
+ // steps by more than In.EdgeM between two cells side by side (a raised walk's kerb, a stair's side, a plinth), the ground within
+ // EdgeBandM of the step is Soft (crossed at a cost; a firm way, the Roswell bodies', goes round it), but not in a door's zone
+ SIGNAL47_API int32 StepEdgesMode();
+ // ROSWELL-HITS-20261125: s47.alien.PathSaroProps (1; 0 as before): SARO's solid things the walk has no rect for are solids of the grid
+ // (FS47AlienPathWorld: the array steps' handrails, the south fence's end posts, the staff lot's wheel stops, a table, a post base)
+ SIGNAL47_API bool SaroPropsOn();
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
  SIGNAL47_API bool TestRoswellStrict(); // D211: -S47InvasionPathTestRoswell makes the Roswell routes a pass condition (the shared way is refused by the sweep at SARO, a known open finding)
 
- inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
+ inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05, EdgeBandM=.2;
  inline constexpr double StuckSeconds=2., StuckMoveM=.3, StuckFreeM=2.;
  inline constexpr int32 StuckReplans=3, MaxCells=700000, MaxExpand=MaxCells, MaxExpandFirm=120000;
 
@@ -70,6 +77,10 @@ namespace S47AlienPath
   // reached only through one is behind a shut door (said, not a finding), as the door rules have it while it is shut.
   TArray<FBoxId> Shut;
   TFunction<bool(double X,double Z)> Land;
+  // ROSWELL-HITS-20261125 (StepEdgesMode): the walk's own floor height (NaN: none known), read once a cell where a body may stand,
+  // and the step between two cells over which the ground round it is Soft (0: none, as before)
+  TFunction<double(double X,double Z)> Ground;
+  double EdgeM=0;
  };
  // A place a held body goes round for a while.
  struct FAvoid { FVector2D At=FVector2D::ZeroVector; double Radius=1.5; };
@@ -139,6 +150,12 @@ namespace S47AlienPath
   bool bReady=false;
   TArray<uint8> Cell;    // ECell
   TArray<uint8> Land;    // the walk's own answer for the cell's middle, read once
+  // ROSWELL-HITS-20261125: the walk's floor height of the cells (NaN: not read, none), read after the land (HeightRead of them),
+  // only where a body may stand (Want); Edge: within EdgeBandM of a step over Src.EdgeM (made once, kept through every Refresh)
+  TArray<float> Height;
+  TArray<uint8> Edge,Want;
+  int32 HeightRead=0;
+  void Edges();
   TArray<uint16> Dist;   // to the nearest Hard cell, hundredths of a cell (chamfer), capped
   TArray<int32> Part;    // the connected part an open cell is in, -1: none
   TArray<int32> FirmPart; // REVIEW4-20261125: the same over cells not Soft, joined as a firm Path steps (corners as it cuts them)
