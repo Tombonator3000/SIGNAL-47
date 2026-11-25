@@ -18,8 +18,8 @@ public:
  // DAY-WORK-MORE-20261125 (Tom 25 Nov: «spilleren skal ikke måtte vente til kl. 19 på arbeid etter at han har våknet ... flere enn tre
  // jobber per dag, et tilfeldig antall opp til 6-7»; s47.loop.DayWorkMore, 1 on, 0 as before): from day 2 a day has 4 to 7 cards (7
  // rare), fixed by the seed and the day. The three cards as ever (slots 0-2), and the rest (slots 3 up) are day surveys: hydrogen-line
- // drift strips (source 2, the HI run, which has no catalogue place and so is not held to the sky's hours), opening through the day,
- // the first at 08:00 and the last by about 13:30, each open until the evening's close (23:30) and then the next day, as any card, so a
+ // drift strips (source 2, the HI run, which has no catalogue place and so is not held to the sky's hours), opening through the day
+ // from 08:00 to about 17:00 around the early cards (DaySurveyOpens), each open until the evening's close (23:30) and then the next day, as any card, so a
  // late sleeper finds them waiting, never failed. The day's card pay is split over its cards (SharePay): more work, not more money.
  static constexpr int32 MaxDaily=7;
  static bool DayWorkMore();
@@ -27,9 +27,12 @@ public:
  static int32 DayCount(int32 Seed,int32 Day){return DayCountFor(Seed,Day,DayWorkMore());}
  static bool DaySurveySlot(int32 Slot){return Slot>=DailyCount;}
  static bool DaySurvey(const FCard& Card){return DaySurveySlot(Card.Slot);}
- // The clock of day a day survey opens: 08:00 for the first, then evenly over the seven hours to 15:00, a quarter hour either way.
+ // The clock of day a day survey opens: 08:00 for the first, the rest placed so that the longest wait from 08:00 to 19:00 over all the
+ // day's openings (the early cards' by day included) is as short as the count allows (DaySurveyPlan: the plan's openings, sorted, the
+ // early cards' fixed ones and the widest gap), five minutes either way.
  static double DaySurveyOpens(int32 Seed,int32 Day,int32 Slot);
- static constexpr double DaySurveyFrom=8*3600.,DaySurveySpan=7*3600.;
+ static void DaySurveyPlan(int32 Seed,int32 Day,TArray<double>& Opens,TArray<double>* Fixed=nullptr,double* Widest=nullptr);
+ static constexpr double DaySurveyFrom=8*3600.,DaySurveyUntil=19*3600.;
  // A day's card pay split over its cards: card Slot of a day of DayCards pays its share of three cards' worth. A day whose cards all
  // pay Pay comes to exactly 3*Pay; a share is never under $1 for a card that pays something. DayCards 3 or fewer: Pay. Pure.
  static int32 SharePay(int32 Pay,int32 Slot,int32 DayCards);
