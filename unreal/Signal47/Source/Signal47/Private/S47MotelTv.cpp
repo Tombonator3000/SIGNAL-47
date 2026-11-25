@@ -638,10 +638,10 @@ bool FS47MotelTv::SelfTest(TArray<FString>& Lines)
 	TvTest.Reset(); S.Clock = 5 * 3600 + 5 * 60; TvTest.Update(7, S); Check(!TvTest.bWaiting && TvTest.Mode == TEXT("card"), TEXT("the event's hours stop at 05:05"));
 	{
 		// TOMTEST-20261125: the waver held for .35 s, drawn again after it; none without unrest
-		FS47MotelTv W(nullptr, {});
-		const double A0 = W.WaverNow(.8, 10.0), A1 = W.WaverNow(.8, 10.2);
-		W.WaverNow(.8, 10.4);
-		Check(A0 == A1 && A0 <= 1 && A0 >= 1 - .8 && W.WaverAt == 10.4 && W.WaverNow(0, 11.0) == 1, TEXT("the set's waver is held a third of a second, not drawn every frame"));
+		FS47MotelTv WTv(nullptr, {});
+		const double A0 = WTv.WaverNow(.8, 10.0), A1 = WTv.WaverNow(.8, 10.2);
+		WTv.WaverNow(.8, 10.4);
+		Check(A0 == A1 && A0 <= 1 && A0 >= 1 - .8 && WTv.WaverAt == 10.4 && WTv.WaverNow(0, 11.0) == 1, TEXT("the set's waver is held a third of a second, not drawn every frame"));
 	}
 	const FS47Doc Doc = FrameDocument(TEXT("data:image/jpeg;base64,test"), TEXT("03:00"));
 	Check(Doc.Id == TEXT("motel-tv-frame") && Doc.Title == TEXT("TV FRAME / Sierra Motor Court (03:00)") && Doc.Transcript.Contains(TEXT("After 47 seconds of bare carrier")), TEXT("the recorded frame keeps the exact finding and transcript"));
