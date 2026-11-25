@@ -46,9 +46,11 @@ namespace S47AlienPath
  // named leaf already was not (the toilet's, the office's: "not a door's lock or leaf: the door's own zone says whether it is a way
  // through"). The web doors' open leaves have no id and so were read as colliders: SARO's corridor door, open, stands .82 m into the
  // corridor, and with the service cabinet (PT-HALL, x -1.70..-1.02) 0.40 m off its end the corridor east of it (the passing bay, the
- // Operations office, the restroom) was cut off from every way in.
+ // Operations office, the restroom) was cut off from every way in. KEY-DRESSER-20261125 (s47.saro.KeyInDresser 1): the cabinet and its
+ // foot collider (office:serviceCabinetFoot) are no longer built, so the grid has the corridor's full width there.
  SIGNAL47_API bool OpenLeavesOn();
  SIGNAL47_API bool TestFlag(); // -S47InvasionPathTest: the developer's run (FS47DevWaves: bodies sent from every way in to four rooms)
+ SIGNAL47_API bool TestRoswellStrict(); // D211: -S47InvasionPathTestRoswell makes the Roswell routes a pass condition (the shared way is refused by the sweep at SARO, a known open finding)
 
  inline constexpr double CellM=.1, AgentM=.25, HullM=.8, MarginM=10., NarrowM=.55, SoftTimes=3., GapM=.05;
  inline constexpr double StuckSeconds=2., StuckMoveM=.3, StuckFreeM=2.;

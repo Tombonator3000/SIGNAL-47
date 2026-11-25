@@ -71,6 +71,14 @@ private:
  mutable const TCHAR* LastShared = TEXT("not offered");
  mutable FVector2D LastSharedAt = FVector2D::ZeroVector;
  mutable int32 LastSharedQueries = 0;
+ // ROSWELL-SWEEP-20261125: what the capsule last hit (BodyClear records every refusal; the shared way says it in its "leg refused"
+ // line), and how many side steps the shared way took round something the grid cannot see (s47.alien.RoswellSweepFix)
+ mutable TWeakObjectPtr<UPrimitiveComponent> BlockComp;
+ mutable FVector BlockAt = FVector::ZeroVector, BlockNormal = FVector::ZeroVector, BlockFoot = FVector::ZeroVector;
+ mutable bool bBlockPenetrating = false;
+ mutable FString LastSharedHit;
+ mutable int32 LastSharedSteps = 0;
+ FString DescribeBlock() const;
  bool NativeQueryAllowed() const;
  bool RoofLayer(const FVector& P) const;
  bool InRoof(const FVector& P) const;

@@ -16,7 +16,8 @@ class FS47CameraMoment;
 //   chair    the control room: one of the three console chairs (the brown vinyl ones, S47SaroPeriodProps, on the same scene nodes)
 //            turned round on its own spot to face the room. Its floor rectangle is unchanged (the turn is about its centre).
 //   drawer   the hall: the service drawer in the cabinet by the bench (FS47Office) standing open. Never shut or locked by this; the
-//            spare stays the player's to take and Use shuts it as before.
+//            spare stays the player's to take and Use shuts it as before. KEY-DRESSER-20261125 (s47.saro.KeyInDresser 1): no cabinet,
+//            so no drawer: the hall gets the prints instead (FS47Office::OpenDrawerUnseen is false, the drawer is never found).
 //   prints   the control room, the hall or the records room: small bare prints in the dust, faint, along the way the player last
 //            walked through that room (the same print as the grey ones leave in the yard, S47GreyErrand::BarePrintTexel), so they are
 //            always on walkable floor and go the way the player went out.
