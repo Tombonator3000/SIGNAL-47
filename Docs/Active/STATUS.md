@@ -14,7 +14,7 @@ FX-LIFT (Toms ønske 25. nov). Ikke spilt av menneske.
 - **Lys på himmelen (`s47.fx.SkyGlow`, `SkyGlowSprite`):** de rare lysene har glød, stråler og streker og er minst like sterke som dronelysene. Stjernehimmelen er urørt.
 - **UFO (`s47.fx.UfoLift`, `UfoAir`, `UfoBeamDust`):** strålen står i opplyst luft, mindre støv. F10 «Highway (lift)».
 - **Uke 4 (`s47.alien.AgendaFarSigns`):** fjerne tegn på nettene 22–29, så kurven ikke faller i siste uke. Ikke bekreftet med 30-nattersprøve ennå.
-- **Lagring (`s47.save.BakTrust`, `s47.save.TimeLog`):** sikkerhetskopien brukes bare når den er nyere og hel.
+- **Lagring (`s47.save.BakTrust`, `s47.save.TimeLog`):** autolagringen kopierer en uendret lagringsfil til .bak som klone i stedet for å lese, sjekke og skrive den på nytt (mindre hakk); trege lagringer logges.
 - **Prøver:** selvtest OK, F10 Lamps 12/12, Sky 4/4, Highway 6/6, First big night (M7) 50/50 (prøven gir nå walkien før kallet); full gate PASS, levering ALL PASS. Åpent: politibilen kommer ikke i bildet i prøven, Caliche-lampene ligger mest over 60 m unna, tåkelommene er bare prøvd på høy grafikk.
 
 ## Installert 25. november kl. 08:33 (d207), versjon 0.9.207
