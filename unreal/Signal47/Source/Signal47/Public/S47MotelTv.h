@@ -92,6 +92,9 @@ private:
 	TWeakObjectPtr<UMaterialInstanceDynamic> ScreenMat;
 	bool bWarmed = false;
 	double Unrest = 0;
+	// TOMTEST-20261125 (s47.motel.TvSteady): the unrest's waver in the set's sound, drawn again a few times a second, not every frame
+	double WaverHeld = 1, WaverAt = -1;
+	double WaverNow(double U, double AudioNow);
 	struct FRoll { double Y = 0, V = 0; };
 	TOptional<FRoll> Roll;
 	double Dist = TNumericLimits<double>::Max();
