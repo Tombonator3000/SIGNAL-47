@@ -1,0 +1,837 @@
+{
+  "takes": {
+    "RW_first": {
+      "line_id": "RW_first",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "It's louder tonight.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "It's louder tonight."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "52212c9e",
+        "audio_path": "52212c9e.wav",
+        "duration": 1.58,
+        "gen_time": 1.07,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "8c8ff9bbae33fa20fad303df664100a6b0263e36057bd5f0599a7dcff51ee6ff",
+      "file": "RW_first.wav",
+      "audio": {
+        "duration_seconds": 1.51,
+        "peak_dbfs": -6.134798301066335,
+        "rms_dbfs": -21.147254689756544,
+        "nonsilent_rms_dbfs": -19.692008396743287,
+        "nonsilent_seconds": 1.08,
+        "speech_start_seconds": 0.42,
+        "speech_end_seconds": 1.31,
+        "longest_internal_pause_seconds": 0.03,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          1.58
+        ],
+        "raw_duration_seconds": 1.58,
+        "constant_gain_db": -4.1206,
+        "integrated_lufs": -19.4,
+        "bytes": 145004,
+        "sha256": "fe2d5ef2145b92fade85f100e0d4faa1334b4552e09c65b8e1e5ccc70f15a7aa",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b4424264168d9619",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_again": {
+      "line_id": "RW_again",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "Still louder.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "Still louder."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "4c8fc703",
+        "audio_path": "4c8fc703.wav",
+        "duration": 1.32,
+        "gen_time": 1.01,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "ae0e330e55207abe52a91274f8c060f7905b8a7442245343f0203e2f8475dba1",
+      "file": "RW_again.wav",
+      "audio": {
+        "duration_seconds": 1.24,
+        "peak_dbfs": -7.171355410406827,
+        "rms_dbfs": -21.39293138256303,
+        "nonsilent_rms_dbfs": -19.59712871046321,
+        "nonsilent_seconds": 0.82,
+        "speech_start_seconds": 0.31,
+        "speech_end_seconds": 1.03,
+        "longest_internal_pause_seconds": 0.04,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.08,
+          1.32
+        ],
+        "raw_duration_seconds": 1.32,
+        "constant_gain_db": -5.1501,
+        "integrated_lufs": -19.8,
+        "bytes": 119084,
+        "sha256": "452f920b992d9ea7bd45575f0ff7d672198ebfd907a81ad9412235ab32d2c653",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "8563724f429fc9fc",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_radio_1": {
+      "line_id": "RW_radio_1",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "Nothing. That's the point. In between.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "Nothing. That's the point. In between."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "29184b03",
+        "audio_path": "29184b03.wav",
+        "duration": 2.05,
+        "gen_time": 1.27,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "fb647e8e7bc25b3adfdbe439f3e6b304fa1a6fcb416bc05bb644d080112364cf",
+      "file": "RW_radio_1.wav",
+      "audio": {
+        "duration_seconds": 1.82,
+        "peak_dbfs": -6.865700428375227,
+        "rms_dbfs": -20.899681604881998,
+        "nonsilent_rms_dbfs": -19.882677389529665,
+        "nonsilent_seconds": 1.44,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.62,
+        "longest_internal_pause_seconds": 0.06,
+        "first_2ms_peak": 0.000213623046875,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.23,
+          2.05
+        ],
+        "raw_duration_seconds": 2.05,
+        "constant_gain_db": -5.278,
+        "integrated_lufs": -20.9,
+        "bytes": 174764,
+        "sha256": "09f9a2ea90f23b48aed5f48ec07964a3087cf7516e1c416adbef302bd06dfccd",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "0b8127b5adee8aec",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_radio_2": {
+      "line_id": "RW_radio_2",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "My husband said you could hear it in between, if you were quiet enough.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "My husband said you could hear it in between, if you were quiet enough."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "deedfacc",
+        "audio_path": "deedfacc.wav",
+        "duration": 3.96,
+        "gen_time": 1.45,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "1f226152a1f6cf5ad034901a6a7224b335f34661d671620ff9afa005b60db1af",
+      "file": "RW_radio_2.wav",
+      "audio": {
+        "duration_seconds": 3.89,
+        "peak_dbfs": -7.174382169205991,
+        "rms_dbfs": -20.876593669484734,
+        "nonsilent_rms_dbfs": -19.86275642929439,
+        "nonsilent_seconds": 3.08,
+        "speech_start_seconds": 0.13,
+        "speech_end_seconds": 3.68,
+        "longest_internal_pause_seconds": 0.35,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          3.96
+        ],
+        "raw_duration_seconds": 3.96,
+        "constant_gain_db": -5.4866,
+        "integrated_lufs": -20.4,
+        "bytes": 373484,
+        "sha256": "e268449b7ea1edb01ed2aaa2329de4535b67e97f1a33fbfcfb1d8e9c9553afde",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "2f866a1c5cbeb88b",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_radio_3": {
+      "line_id": "RW_radio_3",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "Most nights it's just this. Tonight it's louder.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "Most nights it's just this. Tonight it's louder."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "a898b470",
+        "audio_path": "a898b470.wav",
+        "duration": 2.67,
+        "gen_time": 1.22,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "d283fab3855ddbef232089753e25b02c1b19a47e26c810a41979cb9b82af0c0e",
+      "file": "RW_radio_3.wav",
+      "audio": {
+        "duration_seconds": 2.6,
+        "peak_dbfs": -6.695014673273664,
+        "rms_dbfs": -20.729165147555566,
+        "nonsilent_rms_dbfs": -19.842927090991527,
+        "nonsilent_seconds": 2.12,
+        "speech_start_seconds": 0.29,
+        "speech_end_seconds": 2.4,
+        "longest_internal_pause_seconds": 0.04,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          2.67
+        ],
+        "raw_duration_seconds": 2.67,
+        "constant_gain_db": -4.5963,
+        "integrated_lufs": -19.2,
+        "bytes": 249644,
+        "sha256": "48b77b302356e55eb6348d31627c763e8c2fbfd0e7034aaf7e5c51174b7fe7f4",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "d2f50e16732a4966",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_husband_1": {
+      "line_id": "RW_husband_1",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "He went out to look at the cattle one night. March, three years ago.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "He went out to look at the cattle one night. March, three years ago."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "2341eab6",
+        "audio_path": "2341eab6.wav",
+        "duration": 3.69,
+        "gen_time": 1.46,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "2d41068b61cf051d7831345f16760f38991cd8cb21d5f44fb300f10bcddc790f",
+      "file": "RW_husband_1.wav",
+      "audio": {
+        "duration_seconds": 3.62,
+        "peak_dbfs": -6.946123189275193,
+        "rms_dbfs": -20.96358868545261,
+        "nonsilent_rms_dbfs": -19.78581809519429,
+        "nonsilent_seconds": 2.76,
+        "speech_start_seconds": 0.12,
+        "speech_end_seconds": 3.42,
+        "longest_internal_pause_seconds": 0.32,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          3.69
+        ],
+        "raw_duration_seconds": 3.69,
+        "constant_gain_db": -5.0601,
+        "integrated_lufs": -20.6,
+        "bytes": 347564,
+        "sha256": "4f1bce872bc15d79f53275b9e27c1b398d2a94b6fd6f99fad1db57ee2fe4b9ba",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "0c121210897f71f9",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_husband_2": {
+      "line_id": "RW_husband_2",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "Forty-seven minutes. I had the clock right there on the stove.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "Forty-seven minutes. I had the clock right there on the stove."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "65ed2b49",
+        "audio_path": "65ed2b49.wav",
+        "duration": 3.55,
+        "gen_time": 1.54,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "83523313aa80fabb691740b41feaf8a1ceeac04c5b82a2a38c1953cd871ba927",
+      "file": "RW_husband_2.wav",
+      "audio": {
+        "duration_seconds": 3.48,
+        "peak_dbfs": -5.9099769840880185,
+        "rms_dbfs": -20.53231059161243,
+        "nonsilent_rms_dbfs": -19.8588095189864,
+        "nonsilent_seconds": 2.98,
+        "speech_start_seconds": 0.12,
+        "speech_end_seconds": 3.27,
+        "longest_internal_pause_seconds": 0.14,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          3.55
+        ],
+        "raw_duration_seconds": 3.55,
+        "constant_gain_db": -4.0274,
+        "integrated_lufs": -19.6,
+        "bytes": 334124,
+        "sha256": "30ce68d6b11dca87005ea08b1a50887283dd78ba06d97855239bc7b639e8ab30",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b14683f20bb29cae",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_husband_3": {
+      "line_id": "RW_husband_3",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "He came back in and sat down and took off his boots, and he never said one word about it. Not then, not since.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "He came back in and sat down and took off his boots, and he never said one word about it. Not then, not since."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "0bfa303c",
+        "audio_path": "0bfa303c.wav",
+        "duration": 6.12,
+        "gen_time": 1.65,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "6c0bf73b6505c38612b500fbce4cf7b7c45c9e77d6f2d61b4a08402d5c1b4491",
+      "file": "RW_husband_3.wav",
+      "audio": {
+        "duration_seconds": 6.05,
+        "peak_dbfs": -6.709924106563391,
+        "rms_dbfs": -20.70952560255091,
+        "nonsilent_rms_dbfs": -19.794109572010264,
+        "nonsilent_seconds": 4.9,
+        "speech_start_seconds": 0.32,
+        "speech_end_seconds": 5.93,
+        "longest_internal_pause_seconds": 0.49,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          6.12
+        ],
+        "raw_duration_seconds": 6.12,
+        "constant_gain_db": -4.6171,
+        "integrated_lufs": -20.1,
+        "bytes": 580844,
+        "sha256": "981a96317809ffc352057b2eb71542e83b728d13c097e781b88a6f194524e8b8",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "108456664d9b5b83",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_husband_4": {
+      "line_id": "RW_husband_4",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "He sleeps fine. I don't.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "He sleeps fine. I don't."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "69b17f0e",
+        "audio_path": "69b17f0e.wav",
+        "duration": 1.71,
+        "gen_time": 1.07,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "f2424d18e34ceb1c97d12b14f2a99c549bb5a3af8761e03e18986e7204c8bc80",
+      "file": "RW_husband_4.wav",
+      "audio": {
+        "duration_seconds": 1.64,
+        "peak_dbfs": -6.170862840577078,
+        "rms_dbfs": -21.012402355794052,
+        "nonsilent_rms_dbfs": -19.727781218666244,
+        "nonsilent_seconds": 1.22,
+        "speech_start_seconds": 0.34,
+        "speech_end_seconds": 1.44,
+        "longest_internal_pause_seconds": 0.04,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          1.71
+        ],
+        "raw_duration_seconds": 1.71,
+        "constant_gain_db": -4.1698,
+        "integrated_lufs": -19.6,
+        "bytes": 157484,
+        "sha256": "5a488eb73de126d62538b70c6e55391e0821cdf743302b48e470b07f542ee793",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "519cae9fe37ec4d5",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_why": {
+      "line_id": "RW_why",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "Washer's broke at home.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "Washer's broke at home."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "b99f7860",
+        "audio_path": "b99f7860.wav",
+        "duration": 1.72,
+        "gen_time": 1.04,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "9376f353b0944a7eea098188fa1b7d7d19484b0e0a668d89c827ee68524deb33",
+      "file": "RW_why.wav",
+      "audio": {
+        "duration_seconds": 1.66,
+        "peak_dbfs": -7.212001868779472,
+        "rms_dbfs": -21.33798784757266,
+        "nonsilent_rms_dbfs": -19.92886272894812,
+        "nonsilent_seconds": 1.2,
+        "speech_start_seconds": 0.1,
+        "speech_end_seconds": 1.46,
+        "longest_internal_pause_seconds": 0.16,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          1.72
+        ],
+        "raw_duration_seconds": 1.72,
+        "constant_gain_db": -5.3795,
+        "integrated_lufs": -20.7,
+        "bytes": 159404,
+        "sha256": "6b41403407e690e50d27df641279260f571c8185424f3f0e7776f227efcc9808",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "74219585a30042f4",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_cattle_1": {
+      "line_id": "RW_cattle_1",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "You counted them?",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "You counted them?"
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "d4558f7f",
+        "audio_path": "d4558f7f.wav",
+        "duration": 1.47,
+        "gen_time": 1.05,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "8b507550ee4b2b680e53a63872abbaa6af961a1d56661c3b706de415cb4e3379",
+      "file": "RW_cattle_1.wav",
+      "audio": {
+        "duration_seconds": 1.35,
+        "peak_dbfs": -7.6401367482124,
+        "rms_dbfs": -21.480768464892442,
+        "nonsilent_rms_dbfs": -19.522786456352065,
+        "nonsilent_seconds": 0.86,
+        "speech_start_seconds": 0.34,
+        "speech_end_seconds": 1.15,
+        "longest_internal_pause_seconds": 0.05,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          1.47
+        ],
+        "raw_duration_seconds": 1.47,
+        "constant_gain_db": -5.6366,
+        "integrated_lufs": -21.0,
+        "bytes": 129644,
+        "sha256": "0777f4c7cfc97b776f608904511a19c151985d89bcb462001145b16b9557daa2",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "23549ed8e1e7afa4",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_cattle_2": {
+      "line_id": "RW_cattle_2",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "Write both numbers. Before you start thinking you counted wrong.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "Write both numbers. Before you start thinking you counted wrong."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "1ea0eb5c",
+        "audio_path": "1ea0eb5c.wav",
+        "duration": 3.64,
+        "gen_time": 1.44,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "e5d444660e17e62f97b61c37d7ed565b5c01f0f4f1292938a0b15112ec09d84b",
+      "file": "RW_cattle_2.wav",
+      "audio": {
+        "duration_seconds": 3.54,
+        "peak_dbfs": -6.3265164067278565,
+        "rms_dbfs": -20.720452807179633,
+        "nonsilent_rms_dbfs": -19.733113537693345,
+        "nonsilent_seconds": 2.82,
+        "speech_start_seconds": 0.41,
+        "speech_end_seconds": 3.34,
+        "longest_internal_pause_seconds": 0.24,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.1,
+          3.64
+        ],
+        "raw_duration_seconds": 3.64,
+        "constant_gain_db": -4.6357,
+        "integrated_lufs": -20.4,
+        "bytes": 339884,
+        "sha256": "163daca9de13e6db522538e56589ce5fc97fee98e34fa3f9071e49d9d995594c",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "13a1d9883e8c1d53",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    },
+    "RW_cattle_3": {
+      "line_id": "RW_cattle_3",
+      "actor": "WOMAN",
+      "channel": "room",
+      "voice_profile": "radio_woman",
+      "text": "He never said.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "963714f4",
+        "text": "He never said."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "20d73369",
+        "audio_path": "20d73369.wav",
+        "duration": 1.43,
+        "gen_time": 1.04,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "fb9d3b550ac17638d3b40ffec1957bbfe301e6f008335bb05270ffcf934479e1",
+      "file": "RW_cattle_3.wav",
+      "audio": {
+        "duration_seconds": 1.35,
+        "peak_dbfs": -5.4671190215166945,
+        "rms_dbfs": -21.2200907687399,
+        "nonsilent_rms_dbfs": -19.45957245133231,
+        "nonsilent_seconds": 0.9,
+        "speech_start_seconds": 0.41,
+        "speech_end_seconds": 1.15,
+        "longest_internal_pause_seconds": 0.01,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.08,
+          1.43
+        ],
+        "raw_duration_seconds": 1.43,
+        "constant_gain_db": -3.7191,
+        "integrated_lufs": -19.3,
+        "bytes": 129644,
+        "sha256": "cd5f7113ef1cb02d4bb4606d17b89a6f417416bfa85d5d2d671cd69ef6bb7cd0",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "2533758550ebbc83",
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1"
+    }
+  },
+  "base_settings": {
+    "language": "en",
+    "engine": "omnivoice",
+    "num_step": 32,
+    "seed": 42,
+    "speed": 1,
+    "denoise": true,
+    "stream": true,
+    "effect_preset": "broadcast"
+  },
+  "profiles": {
+    "radio_woman": {
+      "reference_sha256": "b002ab273bd4416ed2d5969a8499c78383007488c8673ca8dc93b717013e83d1",
+      "cache_identity": "89c0d6430f2deda1",
+      "profile_id": "963714f4"
+    }
+  },
+  "output_format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1,
+    "container": "WAV"
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "updated_utc": "2026-11-25T19:10:01.101413+00:00"
+}

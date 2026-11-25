@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "note_nb": "Uttale for suvenirmannen: teksten i spillet står urørt, bare det som sendes til stemmen. «'47» leses som året.",
+ "cues": {
+  "SM_crash_1": {"spoken": "Summer of forty-seven. A rancher out north finds a pasture full of junk. Foil you can't crease. Little beams with writing on them."},
+  "SM_crash_4": {"spoken": "The boys from forty-seven. That's what I call them. The boys."}
+ }
+}

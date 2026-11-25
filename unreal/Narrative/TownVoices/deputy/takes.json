@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "note_nb": "Avledet fra de ferdige WAV-filene av verify.py. Tider er sekunder i hvert klipp (tale start/slutt).",
+  "format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1
+  },
+  "takes": {
+    "DP_first_1": {
+      "file": "TownVoices/deputy/DP_first_1.wav",
+      "sha256": "dbad25a5ab3ef70984c25f2dd6c84a12e2dd25db8e951f1a5de06207598fafd5",
+      "duration_seconds": 0.67,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 0.47
+    },
+    "DP_first_2": {
+      "file": "TownVoices/deputy/DP_first_2.wav",
+      "sha256": "968a9c43072feac57ef0ccdff61c70e9aad8ef4242ea0d1c137ad50d8d16ff6f",
+      "duration_seconds": 2.23,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.11
+    },
+    "DP_back": {
+      "file": "TownVoices/deputy/DP_back.wav",
+      "sha256": "42d372d1999ddf7e95ab65221981842ebac4612cb5e6c01badd985bc67e90d55",
+      "duration_seconds": 3.29,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.09
+    },
+    "DP_map_2": {
+      "file": "TownVoices/deputy/DP_map_2.wav",
+      "sha256": "053a899a8f56ab53363baa907e7600d155afae2dbd83d1e5734f9be76d42299b",
+      "duration_seconds": 5.49,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.29
+    },
+    "DP_map_3": {
+      "file": "TownVoices/deputy/DP_map_3.wav",
+      "sha256": "553ecb6c410ef046013f2832cbf1232a4d7de84d4a459ff9e5b2057b0b98327a",
+      "duration_seconds": 2.39,
+      "speech_start_seconds": 0.1,
+      "speech_end_seconds": 2.19
+    },
+    "DP_map_4": {
+      "file": "TownVoices/deputy/DP_map_4.wav",
+      "sha256": "a93f56cef2c447c051fc9f0c8c18602275b33628e0541ad2783eb5633f0d6877",
+      "duration_seconds": 5.28,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.08
+    },
+    "DP_east_1": {
+      "file": "TownVoices/deputy/DP_east_1.wav",
+      "sha256": "7aa746346e7f6056ee89253a6a70a3de31f46da2e99c771d653adea2a963a9d1",
+      "duration_seconds": 4.25,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.05
+    },
+    "DP_east_2": {
+      "file": "TownVoices/deputy/DP_east_2.wav",
+      "sha256": "3e4778b55638d598c7b68ca50de7ab0d7016bbf0a9c6bfe8ff87d6c6f1f5c2b6",
+      "duration_seconds": 2.59,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.39
+    },
+    "DP_east_3": {
+      "file": "TownVoices/deputy/DP_east_3.wav",
+      "sha256": "ddff167eff247d7b5f6ac8ea088152ac41f0df008e3b0be7668a33a795ebd311",
+      "duration_seconds": 4.18,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.98
+    },
+    "DP_green_1": {
+      "file": "TownVoices/deputy/DP_green_1.wav",
+      "sha256": "5b2b4e9b3dafe8d649f88b1d6bf0899e8d774cc7d78f9f9979c603e2ebc99586",
+      "duration_seconds": 1.97,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.77
+    },
+    "DP_green_2": {
+      "file": "TownVoices/deputy/DP_green_2.wav",
+      "sha256": "8e453806451ce0f19c347a19e656d0c8b5213cec947193768ca404c9679183d7",
+      "duration_seconds": 6.27,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.07
+    },
+    "DP_green_3": {
+      "file": "TownVoices/deputy/DP_green_3.wav",
+      "sha256": "3224fc47ed864f72c4d92ee3dd893afb5a2e320c83f247dce5a9df329841b3bc",
+      "duration_seconds": 4.09,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.89
+    },
+    "DP_green_4": {
+      "file": "TownVoices/deputy/DP_green_4.wav",
+      "sha256": "cb404496a1168f57ee0ce692c3f19f9725c81d33f12d06e356ef19f2aa4c3318",
+      "duration_seconds": 5.07,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.87
+    },
+    "DP_green_5": {
+      "file": "TownVoices/deputy/DP_green_5.wav",
+      "sha256": "3a3a6682bca7c30f8b3f33925bbefb5ce2398eb0aa50acb56ebfe46e88dea75d",
+      "duration_seconds": 3.54,
+      "speech_start_seconds": 0.4,
+      "speech_end_seconds": 3.34
+    },
+    "DP_nose": {
+      "file": "TownVoices/deputy/DP_nose.wav",
+      "sha256": "ea439975a4536dfdd293843007facc4245c5ce8d2ee0f9b3ae357606e2dc1fd1",
+      "duration_seconds": 1.95,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.75
+    },
+    "DP_car_2": {
+      "file": "TownVoices/deputy/DP_car_2.wav",
+      "sha256": "19d076d60b692ec58beb15de91d4f092cac7a52961774db88974b4c63001452d",
+      "duration_seconds": 1.72,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.52
+    },
+    "DP_car_3": {
+      "file": "TownVoices/deputy/DP_car_3.wav",
+      "sha256": "7c4615b43aaa8b4f227b08ef3019ee4e2bc4137ec8f101ad50292c7f78e40aa7",
+      "duration_seconds": 1.76,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.56
+    }
+  },
+  "voice": "deputy",
+  "role": "deputy"
+}

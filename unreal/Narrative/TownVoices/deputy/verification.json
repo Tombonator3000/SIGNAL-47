@@ -1,0 +1,465 @@
+{
+  "version": 1,
+  "completed_utc": "2026-11-25T19:19:52.756571+00:00",
+  "status": "FAIL",
+  "word_status": "CHECKED",
+  "unresolved_asr": [],
+  "required_takes": 19,
+  "present_takes": 19,
+  "missing": [],
+  "failures": [
+    "DP_again",
+    "DP_map_1"
+  ],
+  "format": "WAV PCM16 mono 48000 Hz",
+  "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
+  "by_actor": {
+    "DEPUTY": {
+      "takes": 19,
+      "seconds": 60.72
+    }
+  },
+  "total_seconds": 60.72,
+  "integrated_lufs_range": [
+    -24.5,
+    -20.1
+  ],
+  "asr_summary": {
+    "checked": 19,
+    "strict_exact": 16,
+    "normalized_exact": 17,
+    "reviewed_differences": [
+      "DP_first_2"
+    ]
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "takes": {
+    "DP_first_1": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_first_1.wav",
+      "sha256": "dbad25a5ab3ef70984c25f2dd6c84a12e2dd25db8e951f1a5de06207598fafd5",
+      "seed": 42,
+      "duration_seconds": 0.67,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 0.47,
+      "peak_dbfs": -3.678,
+      "nonsilent_rms_dbfs": -20.0,
+      "integrated_lufs": -21.7,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Help you.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 2
+      },
+      "problems": []
+    },
+    "DP_first_2": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_first_2.wav",
+      "sha256": "968a9c43072feac57ef0ccdff61c70e9aad8ef4242ea0d1c137ad50d8d16ff6f",
+      "seed": 44,
+      "duration_seconds": 2.23,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.11,
+      "peak_dbfs": -2.603,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.32,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Sorrow, sure. You folks lose something.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 1,
+        "expected_tokens": 6,
+        "review": "accepted: the station name SARO (an acronym) is written \"Sorrow\" by the ASR; the words after it are the same (as Dale's accepted place names)"
+      },
+      "problems": []
+    },
+    "DP_again": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_again.wav",
+      "sha256": "15e7cd4614a86c38a2b505f2c2f339e852b8477337a7a1d2ec9f1d42b16195e9",
+      "seed": 43,
+      "duration_seconds": 0.79,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.59,
+      "peak_dbfs": -2.209,
+      "nonsilent_rms_dbfs": -23.347,
+      "integrated_lufs": -24.5,
+      "longest_internal_pause_seconds": 0.03,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Back again.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 2
+      },
+      "problems": [
+        "active RMS -23.35 dBFS outside ±3 dB of target"
+      ]
+    },
+    "DP_back": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_back.wav",
+      "sha256": "42d372d1999ddf7e95ab65221981842ebac4612cb5e6c01badd985bc67e90d55",
+      "seed": 42,
+      "duration_seconds": 3.29,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.09,
+      "peak_dbfs": -2.293,
+      "nonsilent_rms_dbfs": -20.897,
+      "integrated_lufs": -21.5,
+      "longest_internal_pause_seconds": 0.2,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Quiet night drove the loop out to the county line and back.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "DP_map_1": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_map_1.wav",
+      "sha256": "a2740da1a34fcbd9fe967e518bd6f461a8cda212492ed8f26aea349accd27cd9",
+      "seed": 46,
+      "duration_seconds": 3.19,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.99,
+      "peak_dbfs": -2.311,
+      "nonsilent_rms_dbfs": -21.838,
+      "integrated_lufs": -22.4,
+      "longest_internal_pause_seconds": 0.37,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Calls. Every call I get that I can't write up is anything.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 1,
+        "expected_tokens": 12
+      },
+      "problems": [
+        "ASR differs: \"Calls. Every call I get that I can't write up is anything.\""
+      ]
+    },
+    "DP_map_2": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_map_2.wav",
+      "sha256": "053a899a8f56ab53363baa907e7600d155afae2dbd83d1e5734f9be76d42299b",
+      "seed": 42,
+      "duration_seconds": 5.49,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.29,
+      "peak_dbfs": -2.305,
+      "nonsilent_rms_dbfs": -20.146,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.22,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Red is engines dying, blue is cattle, yellow is lights, green is people who lost track of the time.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 19
+      },
+      "problems": []
+    },
+    "DP_map_3": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_map_3.wav",
+      "sha256": "553ecb6c410ef046013f2832cbf1232a4d7de84d4a459ff9e5b2057b0b98327a",
+      "seed": 42,
+      "duration_seconds": 2.39,
+      "speech_start_seconds": 0.1,
+      "speech_end_seconds": 2.19,
+      "peak_dbfs": -2.314,
+      "nonsilent_rms_dbfs": -20.953,
+      "integrated_lufs": -21.8,
+      "longest_internal_pause_seconds": 0.15,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I don't believe in little men, I believe in maps.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 10
+      },
+      "problems": []
+    },
+    "DP_map_4": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_map_4.wav",
+      "sha256": "a93f56cef2c447c051fc9f0c8c18602275b33628e0541ad2783eb5633f0d6877",
+      "seed": 42,
+      "duration_seconds": 5.28,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.08,
+      "peak_dbfs": -2.256,
+      "nonsilent_rms_dbfs": -20.356,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.47,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Most of them are all over but you put enough pins in anything and some of them start to line up.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 21
+      },
+      "problems": []
+    },
+    "DP_east_1": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_east_1.wav",
+      "sha256": "7aa746346e7f6056ee89253a6a70a3de31f46da2e99c771d653adea2a963a9d1",
+      "seed": 42,
+      "duration_seconds": 4.25,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.05,
+      "peak_dbfs": -2.321,
+      "nonsilent_rms_dbfs": -21.275,
+      "integrated_lufs": -21.4,
+      "longest_internal_pause_seconds": 0.18,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The old road, red mostly, engines, out past where the county stops grading.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 13
+      },
+      "problems": []
+    },
+    "DP_east_2": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_east_2.wav",
+      "sha256": "3e4778b55638d598c7b68ca50de7ab0d7016bbf0a9c6bfe8ff87d6c6f1f5c2b6",
+      "seed": 42,
+      "duration_seconds": 2.59,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.39,
+      "peak_dbfs": -2.241,
+      "nonsilent_rms_dbfs": -20.487,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.06,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Every one of those is a car somebody had to tow back.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "DP_east_3": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_east_3.wav",
+      "sha256": "ddff167eff247d7b5f6ac8ea088152ac41f0df008e3b0be7668a33a795ebd311",
+      "seed": 42,
+      "duration_seconds": 4.18,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.98,
+      "peak_dbfs": -3.186,
+      "nonsilent_rms_dbfs": -19.866,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.51,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You want to know where. Drive it with your eyes open. I'm not putting it in writing.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 17
+      },
+      "problems": []
+    },
+    "DP_green_1": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_green_1.wav",
+      "sha256": "5b2b4e9b3dafe8d649f88b1d6bf0899e8d774cc7d78f9f9979c603e2ebc99586",
+      "seed": 42,
+      "duration_seconds": 1.97,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.77,
+      "peak_dbfs": -2.28,
+      "nonsilent_rms_dbfs": -20.665,
+      "integrated_lufs": -21.6,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Three of them are right here in town.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "DP_green_2": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_green_2.wav",
+      "sha256": "8e453806451ce0f19c347a19e656d0c8b5213cec947193768ca404c9679183d7",
+      "seed": 42,
+      "duration_seconds": 6.27,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.07,
+      "peak_dbfs": -2.289,
+      "nonsilent_rms_dbfs": -20.541,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The fella at the gas station, October 19th last year, went out to tow a rig and lost two hours he can't account for.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 24
+      },
+      "problems": []
+    },
+    "DP_green_3": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_green_3.wav",
+      "sha256": "3224fc47ed864f72c4d92ee3dd893afb5a2e320c83f247dce5a9df329841b3bc",
+      "seed": 42,
+      "duration_seconds": 4.09,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.89,
+      "peak_dbfs": -2.119,
+      "nonsilent_rms_dbfs": -19.957,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.33,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "A man whose wife sits out at the laundromat nights, March of 83.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 14
+      },
+      "problems": []
+    },
+    "DP_green_4": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_green_4.wav",
+      "sha256": "cb404496a1168f57ee0ce692c3f19f9725c81d33f12d06e356ef19f2aa4c3318",
+      "seed": 42,
+      "duration_seconds": 5.07,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.87,
+      "peak_dbfs": -2.223,
+      "nonsilent_rms_dbfs": -21.117,
+      "integrated_lufs": -21.0,
+      "longest_internal_pause_seconds": 0.54,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "And a kid who called the radio station in September of 81. Family moved away after.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 17
+      },
+      "problems": []
+    },
+    "DP_green_5": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_green_5.wav",
+      "sha256": "3a3a6682bca7c30f8b3f33925bbefb5ce2398eb0aa50acb56ebfe46e88dea75d",
+      "seed": 43,
+      "duration_seconds": 3.54,
+      "speech_start_seconds": 0.4,
+      "speech_end_seconds": 3.34,
+      "peak_dbfs": -2.558,
+      "nonsilent_rms_dbfs": -19.967,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.44,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Don't go asking them about it. They don't know they've got a pin.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 13
+      },
+      "problems": []
+    },
+    "DP_nose": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_nose.wav",
+      "sha256": "ea439975a4536dfdd293843007facc4245c5ce8d2ee0f9b3ae357606e2dc1fd1",
+      "seed": 42,
+      "duration_seconds": 1.95,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.75,
+      "peak_dbfs": -2.306,
+      "nonsilent_rms_dbfs": -21.455,
+      "integrated_lufs": -22.0,
+      "longest_internal_pause_seconds": 0.11,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I drove the loop. I came straight back.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "DP_car_2": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_car_2.wav",
+      "sha256": "19d076d60b692ec58beb15de91d4f092cac7a52961774db88974b4c63001452d",
+      "seed": 42,
+      "duration_seconds": 1.72,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.52,
+      "peak_dbfs": -2.317,
+      "nonsilent_rms_dbfs": -20.306,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.09,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Write down where you saw it.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 6
+      },
+      "problems": []
+    },
+    "DP_car_3": {
+      "actor": "DEPUTY",
+      "voice_profile": "deputy",
+      "file": "DP_car_3.wav",
+      "sha256": "7c4615b43aaa8b4f227b08ef3019ee4e2bc4137ec8f101ad50292c7f78e40aa7",
+      "seed": 42,
+      "duration_seconds": 1.76,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.56,
+      "peak_dbfs": -3.231,
+      "nonsilent_rms_dbfs": -19.853,
+      "integrated_lufs": -21.2,
+      "longest_internal_pause_seconds": 0.34,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Here in your own words.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 5
+      },
+      "problems": []
+    }
+  },
+  "voice": "deputy",
+  "role": "deputy"
+}

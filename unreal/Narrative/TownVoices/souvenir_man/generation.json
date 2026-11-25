@@ -1,0 +1,837 @@
+{
+  "takes": {
+    "SM_first": {
+      "line_id": "SM_first",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Shop's closed, friend. Open at ten. Tours on Saturdays.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Shop's closed, friend. Open at ten. Tours on Saturdays."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "301067c1",
+        "audio_path": "301067c1.wav",
+        "duration": 3.16,
+        "gen_time": 1.42,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "2f9a1ac16e4b2538e4448ef2e7bf6c3d3563484099a99d880131393a2020f87e",
+      "file": "SM_first.wav",
+      "audio": {
+        "duration_seconds": 3.0,
+        "peak_dbfs": -5.5100025410193,
+        "rms_dbfs": -20.724681151318638,
+        "nonsilent_rms_dbfs": -19.898131185737938,
+        "nonsilent_seconds": 2.48,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 2.87,
+        "longest_internal_pause_seconds": 0.17,
+        "first_2ms_peak": 0.000518798828125,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.16,
+          3.16
+        ],
+        "raw_duration_seconds": 3.16,
+        "constant_gain_db": -3.6672,
+        "integrated_lufs": -20.2,
+        "bytes": 288044,
+        "sha256": "79699754712a19f87639058b6c05b4571a71264f369c663c0fb702d250a77009",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "7e8b5881354b4d00",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_again": {
+      "line_id": "SM_again",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Still closed.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Still closed."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "1e06a6fc",
+        "audio_path": "1e06a6fc.wav",
+        "duration": 1.43,
+        "gen_time": 1.17,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "02a89abcdb4e8f0f72e99955e2d6e074963b35aa8ebaae5919a1fad331a06a90",
+      "file": "SM_again.wav",
+      "audio": {
+        "duration_seconds": 1.11,
+        "peak_dbfs": -5.311829250846936,
+        "rms_dbfs": -21.21188982104257,
+        "nonsilent_rms_dbfs": -19.789764901536063,
+        "nonsilent_seconds": 0.8,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 0.91,
+        "longest_internal_pause_seconds": 0.03,
+        "first_2ms_peak": 0.000244140625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.32,
+          1.43
+        ],
+        "raw_duration_seconds": 1.43,
+        "constant_gain_db": -3.3745,
+        "integrated_lufs": -20.2,
+        "bytes": 106604,
+        "sha256": "4572aede1fff927c21a72ceb497a9a6f02646eac40b0f43e9a2084a1a1f08984",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "08bc0fde513a289e",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_crash_1": {
+      "line_id": "SM_crash_1",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Summer of '47. A rancher out north finds a pasture full of junk. Foil you can't crease. Little beams with writing on them.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Summer of forty-seven. A rancher out north finds a pasture full of junk. Foil you can't crease. Little beams with writing on them."
+      },
+      "pronunciation_override": true,
+      "response": {
+        "type": "done",
+        "id": "57ed2616",
+        "audio_path": "57ed2616.wav",
+        "duration": 7.07,
+        "gen_time": 2.15,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "21b5b230093d7930216acd022f22443add0f8fa9fe2e615bca7ae38aa74df574",
+      "file": "SM_crash_1.wav",
+      "audio": {
+        "duration_seconds": 7.01,
+        "peak_dbfs": -4.9150047515068955,
+        "rms_dbfs": -20.4651825686004,
+        "nonsilent_rms_dbfs": -19.861462595816242,
+        "nonsilent_seconds": 6.1,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 6.8,
+        "longest_internal_pause_seconds": 0.37,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          7.07
+        ],
+        "raw_duration_seconds": 7.07,
+        "constant_gain_db": -2.8659,
+        "integrated_lufs": -20.4,
+        "bytes": 673004,
+        "sha256": "3bddaee6bc70962eb7f8f0c236393c4b001f0dbb438a74c89c07df7fe2a0ffe3",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "dcbe1066bea12a20",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_crash_2": {
+      "line_id": "SM_crash_2",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "The Army says flying disc. Same day, they say weather balloon.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "The Army says flying disc. Same day, they say weather balloon."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "6fde82f0",
+        "audio_path": "6fde82f0.wav",
+        "duration": 3.47,
+        "gen_time": 1.56,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "ea3481eba5f006e9886c6b7e95589e6136042af8c76a83633eb81d8c403f10ed",
+      "file": "SM_crash_2.wav",
+      "audio": {
+        "duration_seconds": 3.29,
+        "peak_dbfs": -6.855189064077399,
+        "rms_dbfs": -20.57969150924714,
+        "nonsilent_rms_dbfs": -19.84830249242062,
+        "nonsilent_seconds": 2.78,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.06,
+        "longest_internal_pause_seconds": 0.17,
+        "first_2ms_peak": 0.00018310546875,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.18,
+          3.47
+        ],
+        "raw_duration_seconds": 3.47,
+        "constant_gain_db": -4.8558,
+        "integrated_lufs": -20.0,
+        "bytes": 315884,
+        "sha256": "5903fb7c4c31ef7b2904de81cadc1fe06427583b3c5b8070fa96c1efa61971cb",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "c11dd6358502e026",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_crash_3": {
+      "line_id": "SM_crash_3",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Then nothing for thirty years, till the book.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 43,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Then nothing for thirty years, till the book."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "92b15337",
+        "audio_path": "92b15337.wav",
+        "duration": 2.65,
+        "gen_time": 1.37,
+        "seed": 43,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "6308b47ea07c21cf938a787209a6d919f4690fdcee05a6186db6174a156e34c5",
+      "file": "SM_crash_3.wav",
+      "audio": {
+        "duration_seconds": 2.57,
+        "peak_dbfs": -6.920800736380346,
+        "rms_dbfs": -20.91948475613025,
+        "nonsilent_rms_dbfs": -19.786963067128724,
+        "nonsilent_seconds": 1.98,
+        "speech_start_seconds": 0.3,
+        "speech_end_seconds": 2.36,
+        "longest_internal_pause_seconds": 0.18,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.08,
+          2.65
+        ],
+        "raw_duration_seconds": 2.65,
+        "constant_gain_db": -5.1334,
+        "integrated_lufs": -20.7,
+        "bytes": 246764,
+        "sha256": "e6ff32f4b4132eb5c34a954836499b48a03dc7fb23504e7d683b617a55c723cd",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "c93e864d268d169a",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_crash_4": {
+      "line_id": "SM_crash_4",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "The boys from '47. That's what I call them. The boys.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "The boys from forty-seven. That's what I call them. The boys."
+      },
+      "pronunciation_override": true,
+      "response": {
+        "type": "done",
+        "id": "be7da47f",
+        "audio_path": "be7da47f.wav",
+        "duration": 3.34,
+        "gen_time": 1.46,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "439146f7eb1d21269d0412141e2085374ace87fabf7f626e370fa88cf5fbdb4c",
+      "file": "SM_crash_4.wav",
+      "audio": {
+        "duration_seconds": 2.99,
+        "peak_dbfs": -6.340255992683128,
+        "rms_dbfs": -20.992445679967076,
+        "nonsilent_rms_dbfs": -19.927961467033736,
+        "nonsilent_seconds": 2.34,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.78,
+        "longest_internal_pause_seconds": 0.4,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.35,
+          3.34
+        ],
+        "raw_duration_seconds": 3.34,
+        "constant_gain_db": -4.2876,
+        "integrated_lufs": -20.4,
+        "bytes": 287084,
+        "sha256": "0beb15ab48f0663492ca4a39b84e9102ed78eafdef4075d0b146b0091443436e",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "22c324a8117b5539",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_seen_1": {
+      "line_id": "SM_seen_1",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Me?",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Me?"
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "77387276",
+        "audio_path": "77387276.wav",
+        "duration": 0.86,
+        "gen_time": 1.06,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "2092baa73e372174151f50bd417e963a87b4fbf8e62ee3cca5267b08787c59f7",
+      "file": "SM_seen_1.wav",
+      "audio": {
+        "duration_seconds": 0.59,
+        "peak_dbfs": -9.354936536508271,
+        "rms_dbfs": -22.393684637277474,
+        "nonsilent_rms_dbfs": -19.7368190208612,
+        "nonsilent_seconds": 0.32,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 0.38,
+        "longest_internal_pause_seconds": 0.0,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.27,
+          0.86
+        ],
+        "raw_duration_seconds": 0.86,
+        "constant_gain_db": -7.4125,
+        "integrated_lufs": -21.7,
+        "bytes": 56684,
+        "sha256": "62d0a60abe8eed7204cd816f545709f08e23e7e1e80431db78b9e00e65262cb5",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "ee9154943dcef6d1",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_seen_2": {
+      "line_id": "SM_seen_2",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Forty years on this street. Everybody I sell to has a story. Lights. Cattle. The hum.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Forty years on this street. Everybody I sell to has a story. Lights. Cattle. The hum."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "c05d9f37",
+        "audio_path": "c05d9f37.wav",
+        "duration": 4.76,
+        "gen_time": 1.68,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "9b4e997e8b39cf8bef51e58818bd5df6048b565b62e03b1e84539ff030468736",
+      "file": "SM_seen_2.wav",
+      "audio": {
+        "duration_seconds": 4.69,
+        "peak_dbfs": -4.479845616209464,
+        "rms_dbfs": -20.869829257045577,
+        "nonsilent_rms_dbfs": -19.933120068348877,
+        "nonsilent_seconds": 3.78,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.48,
+        "longest_internal_pause_seconds": 0.22,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          4.75
+        ],
+        "raw_duration_seconds": 4.76,
+        "constant_gain_db": -2.4914,
+        "integrated_lufs": -20.4,
+        "bytes": 450284,
+        "sha256": "47c3d36c36c371cd1d7a00601b54209f6f164cd4d4a539b55517aad275aa3bfb",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "35218195da49e3e9",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_seen_3": {
+      "line_id": "SM_seen_3",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "I sit out here every night it's clear. Never seen a thing.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "I sit out here every night it's clear. Never seen a thing."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "412feef3",
+        "audio_path": "412feef3.wav",
+        "duration": 3.23,
+        "gen_time": 1.53,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "4af98858c1a43155525995a979ac08e01f8d0b6e80b48d80e34c2d470aea2735",
+      "file": "SM_seen_3.wav",
+      "audio": {
+        "duration_seconds": 3.15,
+        "peak_dbfs": -5.100415187635665,
+        "rms_dbfs": -20.86852836479007,
+        "nonsilent_rms_dbfs": -19.759536127957652,
+        "nonsilent_seconds": 2.44,
+        "speech_start_seconds": 0.27,
+        "speech_end_seconds": 2.94,
+        "longest_internal_pause_seconds": 0.34,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.08,
+          3.23
+        ],
+        "raw_duration_seconds": 3.23,
+        "constant_gain_db": -3.3013,
+        "integrated_lufs": -19.9,
+        "bytes": 302444,
+        "sha256": "e2f443e461f20e3dd1ee430c236afd5c0eeeb316cf0f8c8309490ca31d670773",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b5f450843a8a44aa",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_seen_4": {
+      "line_id": "SM_seen_4",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "You'd think they'd come by the shop once. Out of courtesy.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "You'd think they'd come by the shop once. Out of courtesy."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "9351b835",
+        "audio_path": "9351b835.wav",
+        "duration": 3.05,
+        "gen_time": 1.57,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "55ede505f81696cafec35453aefc0a63ebe448ccde756e346f622ff4e40e812a",
+      "file": "SM_seen_4.wav",
+      "audio": {
+        "duration_seconds": 2.84,
+        "peak_dbfs": -4.331500705100379,
+        "rms_dbfs": -20.916667107626466,
+        "nonsilent_rms_dbfs": -19.924742159806698,
+        "nonsilent_seconds": 2.26,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.64,
+        "longest_internal_pause_seconds": 0.24,
+        "first_2ms_peak": 0.000457763671875,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.21,
+          3.05
+        ],
+        "raw_duration_seconds": 3.05,
+        "constant_gain_db": -2.1957,
+        "integrated_lufs": -20.5,
+        "bytes": 272684,
+        "sha256": "2d61779a0fe3a8bc4c0657b296580d2096f125899a440f4549e589abcc017998",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "16e237ea93a3fcfb",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_alien_1": {
+      "line_id": "SM_alien_1",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Had it made in Albuquerque. Kids take it about once a month. It always turns up.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Had it made in Albuquerque. Kids take it about once a month. It always turns up."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "d24a41a3",
+        "audio_path": "d24a41a3.wav",
+        "duration": 4.41,
+        "gen_time": 1.51,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "767232e4704560d63ed029a7700cc647350a8e02de483c89ed6c5fd670d6bc24",
+      "file": "SM_alien_1.wav",
+      "audio": {
+        "duration_seconds": 4.3,
+        "peak_dbfs": -4.462991002012737,
+        "rms_dbfs": -20.821388346309668,
+        "nonsilent_rms_dbfs": -19.927563060926545,
+        "nonsilent_seconds": 3.5,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 4.1,
+        "longest_internal_pause_seconds": 0.42,
+        "first_2ms_peak": 9.1552734375e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          4.41
+        ],
+        "raw_duration_seconds": 4.41,
+        "constant_gain_db": -2.7432,
+        "integrated_lufs": -20.6,
+        "bytes": 412844,
+        "sha256": "17971d03bb80b071e839ffacc5a0467d218848cf609d5590ee8a9eb9d9637a68",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "595293822d55b135",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_alien_2": {
+      "line_id": "SM_alien_2",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Last time it was out on the highway north of town. Standing up, facing the traffic.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Last time it was out on the highway north of town. Standing up, facing the traffic."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "eadf0299",
+        "audio_path": "eadf0299.wav",
+        "duration": 4.63,
+        "gen_time": 1.68,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "e8ae727d0d4f990ed1b92eacec94dea002dc018b5b3e0e4807eff502ce8f5589",
+      "file": "SM_alien_2.wav",
+      "audio": {
+        "duration_seconds": 4.51,
+        "peak_dbfs": -5.594390751606236,
+        "rms_dbfs": -20.58784090120666,
+        "nonsilent_rms_dbfs": -19.912101645475005,
+        "nonsilent_seconds": 3.86,
+        "speech_start_seconds": 0.34,
+        "speech_end_seconds": 4.3,
+        "longest_internal_pause_seconds": 0.23,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          4.63
+        ],
+        "raw_duration_seconds": 4.63,
+        "constant_gain_db": -3.6383,
+        "integrated_lufs": -20.3,
+        "bytes": 433004,
+        "sha256": "d081f8d7088dc4b39ac28c3640f7479272b110aaf3b54711bfe8f126efa8c09d",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "e6925e801306b50d",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    },
+    "SM_alien_3": {
+      "line_id": "SM_alien_3",
+      "actor": "SOUVENIR",
+      "channel": "room",
+      "voice_profile": "souvenir_man",
+      "text": "Somebody's idea of a joke.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e88865d5",
+        "text": "Somebody's idea of a joke."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "0d2ef2ca",
+        "audio_path": "0d2ef2ca.wav",
+        "duration": 1.86,
+        "gen_time": 1.17,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "5cc4154154383c65a31391f36240f15336aa9a2be42fae49a224aaec6cdc0763",
+      "file": "SM_alien_3.wav",
+      "audio": {
+        "duration_seconds": 1.54,
+        "peak_dbfs": -8.159372320969492,
+        "rms_dbfs": -20.803587147272506,
+        "nonsilent_rms_dbfs": -19.720354814868216,
+        "nonsilent_seconds": 1.2,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.32,
+        "longest_internal_pause_seconds": 0.06,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.32,
+          1.86
+        ],
+        "raw_duration_seconds": 1.86,
+        "constant_gain_db": -5.9414,
+        "integrated_lufs": -20.3,
+        "bytes": 147884,
+        "sha256": "ba32fe4be5a98570d30f4bde75acd546dfaa3508d054844a3faa5f0a3b15570f",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "ee382a9777f75788",
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414"
+    }
+  },
+  "base_settings": {
+    "language": "en",
+    "engine": "omnivoice",
+    "num_step": 32,
+    "seed": 42,
+    "speed": 1,
+    "denoise": true,
+    "stream": true,
+    "effect_preset": "broadcast"
+  },
+  "profiles": {
+    "souvenir_man": {
+      "reference_sha256": "693cff68f866369224b9e24c8f92de834cbed1b18581ecc99d50bfc960461414",
+      "cache_identity": "06076a39083c27c4",
+      "profile_id": "e88865d5"
+    }
+  },
+  "output_format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1,
+    "container": "WAV"
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "updated_utc": "2026-11-25T19:10:53.910263+00:00"
+}
