@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 25. november kl. 23:19 (d211), versjon 0.9.211
+
+Nattskift 25.–26. nov. Ikke spilt av menneske.
+
+- **Egne stemmer i Caliche (`s47.voice.TownVoices`):** visesheriffen, betjenten på bensinstasjonen, kvinna på vaskeriet og suvenirmannen har designede stemmer (OmniVoice-design fra egenskaper, ingen opptak av ekte personer; banken townvoices, 61 av 64 linjer, tre står som tekst). Ikke lyttet på av meg; prøver sendt Tom.
+- **Deler fra disken:** linjene på feederen, S-03-panelet og i notatboka sier hvor delene er (lomma, bilen innen rekkevidde) i stedet for «pakk ut på GARAGE RECEIVING»; alarmboksen på gården tar sikringen fra pakken (`s47.loop.PartsAtHand`).
+- **Lampetåke:** Main Street i Caliche får lommer ut til 120 m, lamper i synsfeltet først, lommene holder lampa og toner inn og ut (`s47.look.LampLiftAirTownReach`, `AirView`, `AirHold`, `AirFade`); ingen lommer på Lav/Svært lav, høyst 4 på Middels (`AirTier`).
+- **Usynlige vegger:** steinføttene bruker bakte omriss når pakken ikke kan lese modellen (`s47.walk.RockStripsBaked`, `Config/Walk/rock_strips.json`); Grange holder bilen med veggene sine (`s47.town.TruckFoot`); høyriva og ballestabelen på gården har sirkler som passer (`s47.farm.FitSolids`). Looks-prøven skiller nå målt og umålt i pakken.
+- **Prøver:** selvtest OK; i editor Looks: usynlige blokker SARO 0, gården 0, Main Street 4 (21 før); full gate PASS, levering ALL PASS.
+
 ## Installert 25. november kl. 20:59 (d210), versjon 0.9.210
 
 Nattskift 25.–26. nov. Ikke spilt av menneske.
