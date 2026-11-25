@@ -30,6 +30,8 @@
 #include "HAL/IConsoleManager.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Looks, Log, All);
 
@@ -554,13 +556,114 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
    { TEXT("SARO wall lamp"), TEXT("23:00 west of the entrance, looking at the west wall packs over the door"), TEXT("saro"), 23, -14, 8.2, -6.7, -.37, 5.7, ELampView::Walk },
    { TEXT("Caliche street lamps"), TEXT("22:30 on Main Street, looking north up the street under the cobra heads"), TEXT("diner"), 22.5, 8000, 2052, 8000.5, 6, 2120, ELampView::Walk },
    { TEXT("Gas station canopy"), TEXT("22:30 on the road, looking at the canopy (only its air changes: s47.look.LampLiftGas)"), TEXT("diner"), 22.5, 8000, 2052, 7989.75, 3, 2054.99, ELampView::Walk },
-   { TEXT("Sheriff's car lights"), TEXT("23:00 eight metres from the town patrol car, its bar lit for the picture (the bar stays lit until another Lamps line)"), TEXT("diner"), 23, 0, 0, 0, 0, 0, ELampView::Sheriff },
+   { TEXT("Sheriff's car lights"), TEXT("23:00 twelve metres from the town patrol car's light bar, a little over it, the bar lit for the picture (it stays lit until another Lamps line); FAILs when the bar is not in the frame"), TEXT("diner"), 23, 0, 0, 0, 0, 0, ELampView::Sheriff },
    { TEXT("Truck headlights"), TEXT("23:15 in SARO 07's cab on its pad, headlights on, looking out along the beams toward the road"), TEXT("saro"), 23.25, 0, 0, 0, 0, 0, ELampView::Truck },
+  };
+  // FX-LOOSE-20261125 (1): rounds 1 and 2 had only a red wash at the bottom left: the player was put 5.6 m off the car's own place on both
+  // axes and aimed at that place, which says nothing of whether the bar is in sight from there. Now: the bar's middle (between its two
+  // lenses, S47Props::PatrolBar), the eye 12 m out from it on the side that sees it, broadside first, a little over the bar
+  // (the eye raised: EyeGlintClear sets it back when the next line starts), looking a little under the bar so the flash on the ground is
+  // in the picture; then the camera as it renders is read back and the line FAILs, saying why, when the bar is out of the frame or hidden.
+  const auto SheriffShot = [this](const FString& Label, int32 On)
+  {
+   UStaticMeshComponent* Car = nullptr; FVector BarUE = FVector::ZeroVector; bool bShown = false;
+   UWorld* World = M->Player ? M->Player->GetWorld() : nullptr;
+   if (!World || !AS47Props::PatrolBar(Car, BarUE, bShown) || !Car) { UE_LOG(LogS47Looks, Error, TEXT("S47: %s FAIL: no patrol car with a light bar"), *Label); Tell(false, TEXT("FAIL: no patrol car with a light bar is placed in this world")); return; }
+   const FVector Bar = S47Three::ToThree(BarUE);
+   if (!bShown) { UE_LOG(LogS47Looks, Error, TEXT("S47: %s FAIL: the patrol car is not drawn (at x %.1f z %.1f)"), *Label, Bar.X, Bar.Z); Tell(false, FString::Printf(TEXT("FAIL: the patrol car is not drawn now (its place x %.1f z %.1f: the deputy off duty and the car not out?)"), Bar.X, Bar.Z)); return; }
+   // a line from the eye to a point, through what is drawn: a hidden area's mesh keeps its collision (AS47Web::OutOfArea) and is passed
+   const TWeakObjectPtr<UStaticMeshComponent> CarW = Car;
+   const auto Blocker = [this, CarW](const FVector& FromUE, const FVector& ToUE) -> FString
+   {
+    UWorld* Wd = M->Player ? M->Player->GetWorld() : nullptr;
+    if (!Wd) return FString();
+    FCollisionQueryParams Q(SCENE_QUERY_STAT(S47LampLiftSheriff), true, M->Player);
+    const UStaticMeshComponent* Body = CarW.Get();
+    if (Body) Q.AddIgnoredComponent(Body);
+    for (int32 Try = 0; Try < 8; ++Try)
+    {
+     FHitResult H;
+     if (!Wd->LineTraceSingleByChannel(H, FromUE, ToUE, ECC_Visibility, Q)) return FString();
+     const UPrimitiveComponent* C = H.GetComponent();
+     if (!C) return FString();
+     if (!C->IsVisible() || (Body && C->GetAttachParent() == Body) || FVector::Dist(H.ImpactPoint, ToUE) < 40.0) { Q.AddIgnoredComponent(C); continue; }
+     return FString::Printf(TEXT("%s at %.1f m"), *C->GetName(), H.Distance / 100.0);
+    }
+    return FString();
+   };
+   // the car's long axis from its bounds (it stands along x or z): broadside is across it
+   const FVector Ext = Car->Bounds.BoxExtent;
+   const double Long = Ext.X >= Ext.Y ? 0.0 : UE_DOUBLE_HALF_PI; // (three's x is Unreal's x, three's z Unreal's y)
+   const double Ground = Bar.Y - FMath::Max(1.0, Ext.Z * 2.0 / 100.0 - .1);
+   struct FSpot { FVector2D At = FVector2D::ZeroVector; double Floor = 0; FString Why; int32 Score = -1; };
+   FSpot Best;
+   TArray<FString> Tried;
+   static const double Turns[] = { 90, -90, 70, -70, 110, -110, 50, -50, 130, -130, 30, -30, 150, -150, 0, 180 };
+   for (const double T : Turns)
+   {
+    const double A = Long + FMath::DegreesToRadians(T);
+    const FVector2D Want(Bar.X + FMath::Cos(A) * 12.0, Bar.Z + FMath::Sin(A) * 12.0);
+    M->Player->Place(Want.X, Want.Y, 0);
+    const FVector2D Got(M->Player->Pos.X, M->Player->Pos.Z);
+    const double Floor = M->Player->FloorY;
+    if (FMath::IsNaN(Floor) || FVector2D::Distance(Got, Want) > 1.0 || FMath::Abs(Floor - Ground) > 3.0) { Tried.Add(FString::Printf(TEXT("%+.0f: no floor"), T)); continue; }
+    const double EyeY = FMath::Clamp(Bar.Y + 1.4, Floor + 1.62, Floor + 4.5);
+    const FVector EyeUE = S47Three::ToUE(Got.X, EyeY, Got.Y);
+    const FString ToBar = Blocker(EyeUE, BarUE);
+    // the ground by the car on the eye's side (where the wash throws the flash)
+    const FVector2D Side = (Got - FVector2D(Bar.X, Bar.Z)).GetSafeNormal();
+    const FString ToGround = Blocker(EyeUE, S47Three::ToUE(Bar.X + Side.X * 2.2, Ground + .05, Bar.Z + Side.Y * 2.2));
+    const int32 Score = (ToBar.IsEmpty() ? 4 : 0) + (ToGround.IsEmpty() ? 2 : 0) + (FMath::Abs(FMath::Abs(T) - 90) <= 20 ? 1 : 0);
+    Tried.Add(FString::Printf(TEXT("%+.0f: %s%s"), T, ToBar.IsEmpty() ? TEXT("bar clear") : *(TEXT("bar behind ") + ToBar), ToGround.IsEmpty() ? TEXT(", ground clear") : TEXT(", ground hidden")));
+    if (Score > Best.Score || (Score == Best.Score && Floor > Best.Floor + .3)) { Best.At = Got; Best.Floor = Floor; Best.Score = Score; Best.Why = Tried.Last(); }
+    if (Score >= 7) break;
+   }
+   UE_LOG(LogS47Looks, Display, TEXT("S47: %s: bar at x %.2f y %.2f z %.2f; spots tried: %s"), *Label, Bar.X, Bar.Y, Bar.Z, *FString::Join(Tried, TEXT("; ")));
+   if (Best.Score < 4) { UE_LOG(LogS47Looks, Error, TEXT("S47: %s FAIL: no spot 12 m out sees the bar"), *Label); Tell(false, FString::Printf(TEXT("FAIL: from no spot 12 m round the patrol car is its light bar in sight (%s)"), *FString::Join(Tried, TEXT("; ")))); return; }
+   M->Player->Place(Best.At.X, Best.At.Y, 0);
+   M->Player->Eye = FMath::Clamp(Bar.Y + 1.4 - M->Player->FloorY, 1.62, 4.5);
+   // a little under the bar: the bar in the upper middle, the car and the flash on the ground under it
+   const FVector Look(Bar.X, Bar.Y - .8, Bar.Z);
+   AimAt(Look);
+   After(.8, [this, Look] { if (M->Player) AimAt(Look); }); // (again once the player stands, as round 2)
+   After(1.6, [this, Label, On, BarUE, Bar, Blocker, Spot = Best.Why]
+   {
+    // the camera as it renders, against the bar
+    UWorld* Wd = M->Player ? M->Player->GetWorld() : nullptr;
+    const APlayerController* Pc = Wd ? Wd->GetFirstPlayerController() : nullptr;
+    if (!Pc || !Pc->PlayerCameraManager) { UE_LOG(LogS47Looks, Error, TEXT("S47: %s FAIL: no camera"), *Label); Tell(false, TEXT("FAIL: no camera to check the frame against")); return; }
+    const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
+    const FRotator Rot = Pc->PlayerCameraManager->GetCameraRotation();
+    const double HFov = FMath::Clamp(double(Pc->PlayerCameraManager->GetFOVAngle()), 10.0, 170.0);
+    FVector2D Size(16, 9);
+    if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
+    const double Aspect = Size.Y > 0 ? Size.X / Size.Y : 16.0 / 9.0;
+    const double VFov = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(HFov) * .5) / Aspect));
+    const FVector Local = Rot.UnrotateVector(BarUE - Cam);
+    const double Right = FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X)), Up = FMath::RadiansToDegrees(FMath::Atan2(Local.Z, Local.X));
+    const bool bFrame = Local.X > 0 && FMath::Abs(Right) < HFov * .5 * .85 && FMath::Abs(Up) < VFov * .5 * .85;
+    const FString Hid = Blocker(Cam, BarUE);
+    const FVector C3 = S47Three::ToThree(Cam);
+    const double Off = FVector::Dist(Cam, BarUE) / 100.0;
+    const FString Where = FString::Printf(TEXT("bar at x %.1f y %.1f z %.1f, %.1f m from the camera (x %.1f y %.1f z %.1f), %.1f deg right and %.1f deg up of the middle (the frame +-%.0f by +-%.0f deg); spot %s"),
+     Bar.X, Bar.Y, Bar.Z, Off, C3.X, C3.Y, C3.Z, Right, Up, HFov * .5, VFov * .5, *Spot);
+    if (!bFrame || !Hid.IsEmpty())
+    {
+     const FString Why = !bFrame ? FString(TEXT("the light bar is not in the frame")) : FString::Printf(TEXT("the light bar is hidden behind %s"), *Hid);
+     UE_LOG(LogS47Looks, Error, TEXT("S47: %s FAIL: %s: %s"), *Label, *Why, *Where);
+     Tell(false, FString::Printf(TEXT("FAIL %s: %s (%s)"), *Label, *Why, *Where), 10);
+     return;
+    }
+    S47LampLift::LogLifted(Label);
+    UE_LOG(LogS47Looks, Display, TEXT("S47: %s: the bar in the frame: %s"), *Label, *Where);
+    Tell(true, FString::Printf(TEXT("%s (s47.look.LampLift %d): the bar in the frame, %.1f m off, %.0f deg right, %.0f deg up; %d lamps lifted, %d halos, %d air pockets (the list in the log)"),
+     *Label, On, Off, Right, Up, S47LampLift::Lifted(), S47LampLift::HalosShown(), S47LampLift::AirShown()), 8);
+   });
   };
   for (const FLampView& V : LampViews)
    for (const int32 On : { 0, 1 })
     E.AddFreeform(LampGroup, FString::Printf(TEXT("%s: %s"), V.Label, On ? TEXT("after") : TEXT("before")),
-     FString::Printf(TEXT("%s; s47.look.LampLift %d%s"), V.Note, On, On ? TEXT(" (the default)") : TEXT(" (as before)")), [this, &V, On]
+     FString::Printf(TEXT("%s; s47.look.LampLift %d%s"), V.Note, On, On ? TEXT(" (the default)") : TEXT(" (as before)")), [this, &V, On, SheriffShot]
     {
      if (IConsoleVariable* Sw = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.LampLift"))) Sw->Set(On, ECVF_SetByConsole);
      FVector CarUE = FVector::ZeroVector;
@@ -572,20 +675,15 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
       After(1.5, [this, Label, On]
       {
        S47LampLift::LogLifted(Label);
-       Tell(true, FString::Printf(TEXT("%s (s47.look.LampLift %d): %d lamps lifted, %d halos drawn (the list in the log)"), *Label, On, S47LampLift::Lifted(), S47LampLift::HalosShown()), 8);
+       Tell(true, FString::Printf(TEXT("%s (s47.look.LampLift %d): %d lamps lifted, %d halos drawn, %d air pockets (the list in the log)"), *Label, On, S47LampLift::Lifted(), S47LampLift::HalosShown(), S47LampLift::AirShown()), 8);
       });
      };
      FStage S; S.From = V.Hour; S.To = V.Hour + 1.5; S.Area = V.Area;
      if (V.Kind == ELampView::Sheriff)
      {
-      S.Where = [] { FVector Ue; if (!AS47Props::ForceBeacons(true, Ue)) return FVector2D(8000, 2052); const FVector T = S47Three::ToThree(Ue); return FVector2D(T.X + 5.6, T.Z + 5.6); };
-      Go(S, [this, Report]
-      {
-       FVector Ue; if (M->Player && AS47Props::ForceBeacons(true, Ue)) { const FVector T = S47Three::ToThree(Ue); AimAt(FVector(T.X, T.Y + 1.0, T.Z)); }
-       // (FX-LIFT-R2: again once the player stands: round 1's picture had the car out of frame)
-       After(.8, [this] { FVector U2; if (M->Player && AS47Props::ForceBeacons(true, U2)) { const FVector T = S47Three::ToThree(U2); AimAt(FVector(T.X, T.Y + .6, T.Z)); } });
-       Report();
-      });
+      // (near the car first, where the town's floor is loaded; SheriffShot finds the spot that sees the bar)
+      S.Where = [] { UStaticMeshComponent* C = nullptr; FVector Ue; bool bS = false; if (!AS47Props::PatrolBar(C, Ue, bS)) return FVector2D(8000, 2052); const FVector T = S47Three::ToThree(Ue); return FVector2D(T.X + 8.5, T.Z + 8.5); };
+      Go(S, [Label, On, SheriffShot] { SheriffShot(Label, On); });
       return;
      }
      if (V.Kind == ELampView::Truck)

@@ -50,9 +50,22 @@ namespace S47LampLift
 	/** The scattering a lamp of a kind is lifted to, from what it has (before the distance and the night's fade). */
 	SIGNAL47_API float TargetFor(EKind Kind, float Orig, bool bPoint);
 
+	/** FX-LOOSE-20261125: how many pockets of air at most and how dense each at most (radial extinction per metre), from the graphics:
+	 *  bTierOn s47.look.LampLiftAirTier; FogTier the menu's (0 Off, 1 standard: High and Medium, 2 high: Ultra); Effects 0 reduced
+	 *  (Medium, Low); bVolumetricFog r.VolumetricFog; bIntoVolumetric r.LocalFogVolume.RenderIntoVolumetricFog; Reduced
+	 *  s47.look.LampLiftAirReduced. None without volumetric fog to voxelise into (pure; the self-test reads it). */
+	struct FAirTier { int32 MaxCount = 16; float MaxExt = 1.f; };
+	SIGNAL47_API FAirTier AirTierFor(bool bTierOn, int32 FogTier, int32 Effects, bool bVolumetricFog, bool bIntoVolumetric, int32 Reduced);
+	/** FX-LOOSE-20261125: a lamp's reach in metres for its lift and its pocket: Caliche's street heads TownM (s47.look.LampLiftAirTownReach,
+	 *  0 off) if that is further, every other lamp BaseM (pure). */
+	SIGNAL47_API float AirReachFor(EKind Kind, const FString& Name, float BaseM, float TownM);
+	/** FX-LOOSE-20261125: whether a pocket (centre At, radius in cm) is within HalfConeDeg of the view (Fwd; zero: always), widened by its
+	 *  own size; the eye inside it counts as in view (pure). */
+	SIGNAL47_API bool InView(const FVector& Eye, const FVector& Fwd, const FVector& At, float RadiusCm, float HalfConeDeg);
+
 	/** Each frame from AS47Web::UpdateNativeFog, after the fog pockets: Daylight as the sky has it, Eye the camera (Unreal), FogTier the
-	 *  graphics menu's (0 Off), bAllowed false (the finale's sky) gives everything back. */
-	SIGNAL47_API void Step(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed);
+	 *  graphics menu's (0 Off), bAllowed false (the finale's sky) gives everything back; Effects the menu's (0 reduced: fewer pockets). */
+	SIGNAL47_API void Step(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed, int32 Effects = 1);
 	/** FX-LIFT-R2: a lamp's scattering as its owner sets it each frame (Otherwise), with the lift on it if it is lifted. */
 	SIGNAL47_API float Scatter(const ULightComponent* L, float Otherwise);
 	/** How many lights are lifted now, and how many halos drawn (logs and the F10 lines). */

@@ -1169,6 +1169,25 @@ bool AS47Props::ForceBeacons(bool bForce, FVector& OutCarUE)
 	return false;
 }
 
+bool AS47Props::PatrolBar(UStaticMeshComponent*& OutCar, FVector& OutBarUE, bool& bOutShown)
+{
+	AS47Props* P = Instance.Get();
+	if (!P) return false;
+	for (const FBeacon& B : P->Beacons)
+	{
+		UStaticMeshComponent* Car = B.Car.Get();
+		if (!Car) continue;
+		FVector Sum = FVector::ZeroVector;
+		int32 N = 0;
+		for (int32 H = 0; H < 2; ++H) if (const UStaticMeshComponent* L = B.Lens[H].Get()) { Sum += L->GetComponentLocation(); ++N; }
+		OutCar = Car;
+		OutBarUE = N > 0 ? Sum / N : Car->GetComponentLocation() + FVector(0, 0, 150);
+		bOutShown = Car->IsVisible() && Car->GetOwner() && !Car->GetOwner()->IsHidden();
+		return true;
+	}
+	return false;
+}
+
 void AS47Props::BeaconAt(double T, float Lens[2], float Turn[2])
 {
 	// a rotating beacon of the early eighties: 1.5 turns a second, the halves half a turn apart; each
