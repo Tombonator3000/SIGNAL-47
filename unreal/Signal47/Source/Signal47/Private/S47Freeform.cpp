@@ -111,6 +111,7 @@
 #include "S47World.h"
 #include "S47Flow.h"
 #include "S47Happenings.h"
+#include "S47Hive.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47WeekCurve.h"
@@ -532,6 +533,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  DiscoveredSaid.Reset();for(const FString& Said:S47J::Strs(Saved,TEXT("discovered")))if(Said==TEXT("jars")||Said==TEXT("geiger")||Said==TEXT("first_voice")||Said==TEXT("flash"))DiscoveredSaid.Add(Said);
  PauseEasedNight=FMath::Clamp(S47J::Int(Saved,TEXT("pauseEased")),0,1000000);DiscoverIn=0;
  AgPullNight=FMath::Clamp(S47J::Int(Saved,TEXT("agendaPullNight")),0,1000000); // REVIEW4-20261125: the night a hand last took an original out (optional, an older save: 0)
+ S47Hive::Begin(JobSeed,S47J::Obj(Saved,TEXT("hive"))); // HIVE-20261125: the hive's mind ("hive", optional; a new game, an older save: a fresh one from the seed)
  if(!Places)Places=MakeShared<FS47Places>(M);Places->Begin(S47J::Obj(Saved,TEXT("places")));
  if(!EventPlaces)EventPlaces=MakeShared<FS47EventPlaces>(M);EventPlaces->Begin(S47J::Obj(Saved,TEXT("eventPlaces")));
  if(S47StrikeField::On()){if(!StrikeField)StrikeField=MakeShared<FS47StrikeField>(M);StrikeField->Begin(S47J::Obj(Saved,TEXT("strike")));} // STRIKE-FIELD-20261116 (optional, absent = nothing struck yet)
@@ -969,6 +971,7 @@ void FS47FreeformSession::Step(double Dt)
  const double D=FMath::Min(Dt,.1);
  S47AlienAgenda::SetTonight(RulesLive()?NightOf(Clock()):0); // ALIEN-AGENDA-20261124: the night the figures' owners read (no session of their own)
  StepAgendaOriginals(D); // AGENDA-W3W4-20261125: the originals kept here, sought in weeks three and four (S47AgendaOriginals.cpp)
+ S47Hive::StepGame(M,*this,D); // HIVE-20261125: the night's plan, the memory and the journal (S47HiveGame.cpp; nothing with s47.alien.Hive 0)
  // FLERNATT-LENGRE-20261120: the cut's seconds are the night's seconds, as the Director's events are (TestEventPace; 1 outside F10's
  // natural run). At x60 its 45 + 140 real seconds held the station dark for two days and every card of three nights gave up.
  if(!Held())StepSky(D*(Director?FMath::Max(1.,Director->TestPaceNow()):1.));
@@ -7146,7 +7149,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
  TEXT("crossRunning"),TEXT("crossSample"),TEXT("darkroom"),TEXT("dead"),TEXT("decor"),TEXT("deputy"),TEXT("director"),TEXT("discovered"),TEXT("doorLocks"),
  TEXT("driveCheck"),TEXT("economyRevision"),TEXT("eventPlaces"),TEXT("farmSite"),TEXT("fatigue"),TEXT("field"),TEXT("fieldFocus"),TEXT("fieldTests"),
  TEXT("findingDays"),TEXT("findings"),TEXT("floorWokeNight"),TEXT("gear"),TEXT("guideFocus"),TEXT("guideServiceBaseline"),TEXT("guideSupply"),TEXT("guideSupplyBaseline"),
- TEXT("happenings"),TEXT("houseDoors"),TEXT("indoorDread"),TEXT("jobs"),TEXT("jobSeed"),TEXT("journal"),TEXT("kit"),TEXT("lethal"),TEXT("loan"),
+ TEXT("happenings"),TEXT("hive"),TEXT("houseDoors"),TEXT("indoorDread"),TEXT("jobs"),TEXT("jobSeed"),TEXT("journal"),TEXT("kit"),TEXT("lethal"),TEXT("loan"),
  TEXT("mail"),TEXT("mailboxStart"),TEXT("motelNight"),TEXT("mysteries"),TEXT("nightLog"),TEXT("oddDay"),TEXT("oddPaid"),TEXT("outfit"),
  TEXT("pauseEased"),TEXT("phenomenon"),TEXT("pinBoard"),TEXT("places"),TEXT("powerFault"),TEXT("predecessor"),TEXT("repairs"),TEXT("reviewWeek"),
  TEXT("roadCar"),TEXT("round"),TEXT("rousedNight"),TEXT("saroKnows"),TEXT("scripts"),TEXT("selected"),TEXT("serviceGuide"),TEXT("settle"),
@@ -7245,6 +7248,7 @@ S47J::FObj FS47FreeformSession::Save()const
  if(TubeRemarkDay>0)S47J::Set(O,TEXT("tubeRemarkDay"),TubeRemarkDay);
  if(!DiscoveredSaid.IsEmpty()){TArray<FString> Said=DiscoveredSaid.Array();Said.Sort();S47J::Set(O,TEXT("discovered"),Said);} // DISCOVER-20261114: optional
  if(PauseEasedNight>0)S47J::Set(O,TEXT("pauseEased"),PauseEasedNight); // DISCOVER-20261114: optional
+ if(const S47J::FObj Hive=S47Hive::Save();Hive.IsValid()&&S47Hive::GameSeed()==JobSeed)S47J::Set(O,TEXT("hive"),Hive); // HIVE-20261125: optional, absent = a fresh mind from the seed (never written with s47.alien.Hive 0)
  if(AgPullNight>0)S47J::Set(O,TEXT("agendaPullNight"),AgPullNight); // REVIEW4-20261125: optional, absent = 0 (a put-back, a save and Continue the same night: no second pull)
  if(Attention){const S47J::FObj Heed=Attention->Save();if(Heed->Values.Num()>0)S47J::Set(O,TEXT("attention"),Heed);} // N1110: optional, absent = nothing yet
  if(PinBoard){const auto Pinned=PinBoard->Save();if(Pinned->Values.Num()>0)S47J::Set(O,TEXT("pinBoard"),Pinned);}

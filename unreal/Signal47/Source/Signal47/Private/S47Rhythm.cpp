@@ -37,6 +37,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "S47RhythmDefaults.inl"
+#include "S47Hive.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Rhythm,Log,All);
 
@@ -477,6 +478,7 @@ void FS47Rhythm::Began(FName Id)
   UE_LOG(LogS47Rhythm,Display,TEXT("S47: rhythm danger slot of night %d taken by %s at %s"),Night,*Id.ToString(),*ClockText(F->Clock()));
  }
  BeganNight.Add(Id,Night);
+ S47Hive::NoteShown(Id); // HIVE-20261125: what has been shown, for the hive's memory and journal (nothing with s47.alien.Hive 0)
  if(Id==TEXT("peek"))F->Director->PeekNight=Night;
  // The common log of starts: the next, of anything, waits two to six minutes of the clock (May, "spacing").
  LastStartClock=F->Clock();StartGap=120.+240.*FS47NightRhythm::Roll(F->Seed(),int32(LastStartClock/60.),0x53504143u);

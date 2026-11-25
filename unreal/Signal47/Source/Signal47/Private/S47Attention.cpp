@@ -32,6 +32,7 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47WeekCurve.h"
+#include "S47Hive.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
 
@@ -296,6 +297,7 @@ bool FS47Attention::AtSaro() const
 void FS47Attention::Add(double Points,const TCHAR* Why,EKind Kind)
 {
  if(!(Points>0))return;
+ S47Hive::NoteDeed(Why,Points); // HIVE-20261125: what the player does, for the hive's memory (nothing with s47.alien.Hive 0)
  const int32 Was=TierOf(Value);
  Value=FMath::Clamp(Value+Points,0.,Top);
  if(Kind<EKind::Num)Kinds[int32(Kind)]=FMath::Clamp(Kinds[int32(Kind)]+Points,0.,Value); // ATTENTION-KINDS-20261114

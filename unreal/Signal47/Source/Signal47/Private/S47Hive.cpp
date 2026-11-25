@@ -1,0 +1,841 @@
+#include "S47Hive.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/Paths.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "S47AlienAgenda.h"
+#include "S47ArrayOrbs.h"
+#include "S47Arroyo.h"
+#include "S47Cairn.h"
+#include "S47CattleGuard.h"
+#include "S47EarlyJN.h"
+#include "S47Exposed.h"
+#include "S47Grade.h"
+#include "S47Haulroad.h"
+#include "S47MissionFeed.h"
+#include "S47MissionTank.h"
+#include "S47NightRhythm.h"
+#include "S47NightTiers.h"
+#include "S47StrikeField.h"
+#include "S47Pump.h"
+#include "S47RedHill.h"
+#include "S47Rhythm.h"
+#include "S47SchoolYard.h"
+#include "S47ShadowMan.h"
+#include "S47Siege.h"
+
+// HIVE-20261125: see the header. The planner is S47HiveCore.h's; this is the catalog from the code, the live mind, the switches, the
+// words and the save. The game's step is S47HiveGame.cpp's.
+namespace S47HiveLocal
+{
+ using namespace S47HiveCore;
+ TAutoConsoleVariable<int32> CvHive(TEXT("s47.alien.Hive"),0,TEXT("HIVE-20261125 (Tom 25 Nov, Docs/Design/World/HIVE.md): 1 the hive plans each night (2 to 6 acts of what already exists, in the week's phase, by a seeded mind a save: temperament, memory of the player, what has worked) and feeds the plan to the existing pickers as a factor on an act's chance (S47AlienAgenda::EventWeight; never 0, never certain, every gate and danger cap as it is). One log line a night (S47: hive: night N ...). Needs s47.alien.Agenda 1. 0 (for now): everything exactly as before."));
+ TAutoConsoleVariable<int32> CvSeed(TEXT("s47.alien.HiveSeed"),0,TEXT("HIVE-20261125: 0 the hive's mind is drawn from the game's seed. Another number: that mind instead (for testing: the same number and the same play give the same month). Read when a game begins."));
+ TAutoConsoleVariable<int32> CvJournal(TEXT("s47.alien.HiveJournal"),1,TEXT("HIVE-20261125: 1 with s47.alien.Hive the hive writes its journal, one JSON object a line, to Saved/S47Hive/game-<seed>.jsonl (the plan and why, each act as it came or why not, what came of it, what it learned; capped, one older file kept). 0: no file."));
+ TAutoConsoleVariable<int32> CvLearn(TEXT("s47.alien.HiveLearn"),1,TEXT("HIVE-20261125: 1 with s47.alien.Hive what has worked on this player (a reaction number an act and a tactic) moves the hive's scores a little, within fixed bounds; the week's reveal caps and every safety rule hold either way. 0: the beliefs are still kept and logged, but not used."));
+ int32 ForceOn=-1,ForceLearn=-1;
+
+ struct FCat
+ {
+  TArray<FString> Ids;
+  TArray<FAct> Acts;
+  TMap<FName,int32> ByName;
+ };
+ uint8 SourceOf(const FString& System)
+ {
+  return System==TEXT("director")?uint8(SDirector):System==TEXT("night")?uint8(SNight):System==TEXT("indoor")?uint8(SIndoor):System==TEXT("site")?uint8(SSite)
+   :System==TEXT("sky")?uint8(SSky):System==TEXT("highway")?uint8(SHighway):System==TEXT("taken")?uint8(STaken):System==TEXT("week")?uint8(SWeek):uint8(SOther);
+ }
+ // An event of the rhythm as the planner's raw row (Tools/hive/harness/gen_catalog.py does the same from the same data).
+ FRaw RawOf(const FS47RhythmEvent& E,const TCHAR* Id)
+ {
+  FRaw R;
+  R.Id=Id;R.Source=SourceOf(E.System);R.Level=uint8(E.Level);
+  ES47AgendaPull Pull;
+  R.Pull=S47AlienAgenda::PullOf(E.Id,Pull)?uint8(Pull):uint8(255);
+  R.bSaroOnly=FS47Rhythm::HeldToSaro(&E);
+  R.bDriving=E.Needs.Contains(FName(TEXT("driving")));R.bOnFoot=E.Needs.Contains(FName(TEXT("on_foot")));
+  R.bOutdoors=E.Needs.Contains(FName(TEXT("outdoors")));R.bIndoors=E.Needs.Contains(FName(TEXT("indoors")));
+  R.bFixedTable=E.bFixedTable;
+  R.FromNight=int16(FMath::Clamp(E.FromDay,1,30000));R.CoolMin=int16(FMath::Clamp(E.CoolMin,0,1000));R.CoolMax=int16(FMath::Clamp(E.CoolMax,0,1000));R.MinNights=int16(FMath::Clamp(E.MinNights,0,1000));
+  R.HourFrom=E.DrawFrom>=0?float(E.DrawFrom):-1.f;R.HourTo=E.DrawFrom>=0?float(E.DrawTo):-1.f;R.PerNight=float(E.PerNight);
+  return R;
+ }
+ FCat Build()
+ {
+  FCat C;
+  FS47Rhythm Rhythm(nullptr);
+  Rhythm.UseEmbedded();
+  const TArray<FS47RhythmEvent>& Events=Rhythm.Data().Events;
+  C.Ids.Reserve(MaxActs);C.Acts.Reserve(MaxActs);
+  for(const FS47RhythmEvent& E:Events)
+  {
+   if(C.Acts.Num()>=MaxActs-int32(UE_ARRAY_COUNT(Scens)))break;
+   C.Ids.Add(E.Id.ToString());
+   C.Acts.Add(ActOf(RawOf(E,*C.Ids.Last())));
+  }
+  // the scenarios and the rest: the nights from each one's own header, the crew's or not from the agenda
+  for(const FScen& S:Scens)
+  {
+   FAct A=ActOf(S);
+   const FString Id(S.Id);
+   if(A.Source==SScenario)A.bCrew=!S47AlienAgenda::IsCryptid(Id);
+   const auto Nights=[&A](int32 From,int32 To){A.FromNight=int16(From);A.ToNight=int16(To);};
+   if(Id==TEXT("scen_arrayorbs"))Nights(FS47ArrayOrbs::FirstNight,FS47ArrayOrbs::LastNight);
+   else if(Id==TEXT("scen_cattleguard"))Nights(FS47CattleGuard::FirstNight,FS47CattleGuard::LastNight);
+   else if(Id==TEXT("scen_arroyo"))Nights(FS47Arroyo::FirstNight,FS47Arroyo::LastNight);
+   else if(Id==TEXT("scen_schoolyard"))Nights(FS47SchoolYard::FirstNight,FS47SchoolYard::LastNight);
+   else if(Id==TEXT("scen_cairn"))Nights(FS47Cairn::FirstNight,FS47Cairn::LastNight);
+   else if(Id==TEXT("scen_tank"))Nights(FS47MissionTank::FirstNight,FS47MissionTank::LastNight);
+   else if(Id==TEXT("scen_feed"))Nights(FS47MissionFeed::FirstNight,FS47MissionFeed::LastNight);
+   else if(Id==TEXT("scen_ce5"))Nights(FS47Ce5Lights::FirstNight,FS47Ce5Lights::LastNight);
+   else if(Id==TEXT("shadow_man"))Nights(FS47ShadowMan::FirstNight,FS47ShadowMan::LastNight);
+   else if(Id==TEXT("grade"))Nights(S47EarlyJN::WeekFrom(ES47Jn::Grade),S47EarlyJN::WeekTo(ES47Jn::Grade));
+   else if(Id==TEXT("pump"))Nights(S47EarlyJN::WeekFrom(ES47Jn::Pump),S47EarlyJN::WeekTo(ES47Jn::Pump));
+   else if(Id==TEXT("siege"))Nights(S47EarlyJN::WeekFrom(ES47Jn::Siege),S47EarlyJN::WeekTo(ES47Jn::Siege));
+   else if(Id==TEXT("redhill"))Nights(S47EarlyJN::WeekFrom(ES47Jn::RedHill),S47EarlyJN::WeekTo(ES47Jn::RedHill));
+   else if(Id==TEXT("haulroad"))Nights(S47EarlyJN::WeekFrom(ES47Jn::Haulroad),S47EarlyJN::WeekTo(ES47Jn::Haulroad));
+   else if(Id==TEXT("leaving"))Nights(S47AlienAgenda::LastNight,S47AlienAgenda::LastNight);
+   C.Acts.Add(A);
+  }
+  for(int32 I=0;I<C.Acts.Num();++I)C.ByName.Add(FName(C.Acts[I].Id),I);
+  return C;
+ }
+ const FCat& Cat(){static const FCat C=Build();return C;}
+
+ // the live mind
+ FMind Live;bool bLive=false;int32 LiveGameSeed=0;
+ double HourNow=0;
+ TArray<int32> ShownQueue;
+ TArray<FString> JournalQueue;
+
+ const TCHAR* PhaseWord(uint8 Phase){return S47AlienAgenda::PhaseName(ES47AgendaPhase(FMath::Min<int32>(Phase,int32(ES47AgendaPhase::Gone))));}
+ FString Line(const S47J::FObj& O)
+ {
+  FString Out;
+  const TSharedRef<TJsonWriter<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>> W=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+  FJsonSerializer::Serialize(O.ToSharedRef(),W);
+  return Out;
+ }
+ double R2x(double V){return FMath::RoundToDouble(V*100.)/100.;}
+ // (bRound: two decimals for the journal; the save keeps the numbers as they are, so that a Continue plans the same)
+ S47J::FObj MemJson(const FMind& M,bool bRound)
+ {
+  auto O=S47J::New();
+  const auto R2=[bRound](double V){return bRound?FMath::RoundToDouble(V*100.)/100.:V;};
+  S47J::Set(O,TEXT("atSaro"),R2(M.Mem.AtSaro));S47J::Set(O,TEXT("away"),R2(M.Mem.Away));S47J::Set(O,TEXT("hidesLit"),R2(M.Mem.HidesLit));
+  S47J::Set(O,TEXT("photographs"),R2(M.Mem.Photographs));S47J::Set(O,TEXT("provokes"),R2(M.Mem.Provokes));S47J::Set(O,TEXT("keepsOriginals"),R2(M.Mem.KeepsOriginals));
+  S47J::Set(O,TEXT("investigates"),R2(M.Mem.Investigates));S47J::Set(O,TEXT("callsDale"),R2(M.Mem.CallsDale));S47J::Set(O,TEXT("answers"),R2(M.Mem.Answers));S47J::Set(O,TEXT("listens"),R2(M.Mem.Listens));
+  return O;
+ }
+ TArray<FString> WhyWords(uint32 Why)
+ {
+  TArray<FString> W;
+  if(Why&YReplan)W.Add(TEXT("thought over in the night"));
+  if(Why&YQuiet)W.Add(TEXT("a calm night: lying low"));
+  if(Why&YRest)W.Add(TEXT("the sample is taken: resting"));
+  if(Why&YHidesLit)W.Add(TEXT("the operator sits their visits out with the lights on"));
+  if(Why&YKeeps)W.Add(TEXT("originals are kept at the station"));
+  if(Why&YHome)W.Add(TEXT("the operator stays at the station"));
+  if(Why&YAway)W.Add(TEXT("the operator is out on the land"));
+  if(Why&YNoticed)W.Add(TEXT("they have been seen too much"));
+  if(Why&YPhotographed)W.Add(TEXT("they were photographed"));
+  if(Why&YProvoked)W.Add(TEXT("they were stared at and chased"));
+  if(Why&YAnswers)W.Add(TEXT("the operator answers their lights"));
+  if(Why&YInvestigates)W.Add(TEXT("the operator goes to what is left out there"));
+  if(Why&YCallsDale)W.Add(TEXT("the operator calls Dale"));
+  if(Why&YYield)W.Add(TEXT("something that is not theirs is out: keeping off its ground"));
+  if(Why&YForeshadow)W.Add(TEXT("one thing ahead of its week"));
+  if(Why&YLearned)W.Add(TEXT("it has worked on this operator before"));
+  if(Why&YLureSignal)W.Add(TEXT("a signal sent out to be found"));
+  if(Why&YListens)W.Add(TEXT("the operator listens for them"));
+  return W;
+ }
+}
+
+bool S47Hive::On()
+{
+ using namespace S47HiveLocal;
+ return (ForceOn>=0?ForceOn!=0:CvHive.GetValueOnGameThread()!=0)&&S47AlienAgenda::On();
+}
+bool S47Hive::JournalOn(){return On()&&S47HiveLocal::CvJournal.GetValueOnGameThread()!=0;}
+S47Hive::FTestHold::FTestHold(int32 bOn,int32 bLearn)
+{
+ WasOn=S47HiveLocal::ForceOn;WasLearn=S47HiveLocal::ForceLearn;
+ S47HiveLocal::ForceOn=bOn;if(bLearn>=0)S47HiveLocal::ForceLearn=bLearn;
+}
+S47Hive::FTestHold::~FTestHold(){S47HiveLocal::ForceOn=WasOn;S47HiveLocal::ForceLearn=WasLearn;}
+
+const TArray<S47HiveCore::FAct>& S47Hive::Catalog(){return S47HiveLocal::Cat().Acts;}
+int32 S47Hive::Find(FName Id){const int32* I=S47HiveLocal::Cat().ByName.Find(Id);return I?*I:-1;}
+const TCHAR* S47Hive::SourceName(uint8 Source)
+{
+ static const TCHAR* const Names[]={TEXT("director"),TEXT("night"),TEXT("indoor"),TEXT("site"),TEXT("sky"),TEXT("highway"),TEXT("taken"),TEXT("week"),TEXT("scenario"),TEXT("attention"),TEXT("agenda"),TEXT("other")};
+ return Names[FMath::Min<int32>(Source,UE_ARRAY_COUNT(Names)-1)];
+}
+const TCHAR* S47Hive::TacticName(uint8 Tactic)
+{
+ static const TCHAR* const Names[]={TEXT("watch from afar"),TEXT("work the station"),TEXT("work the land"),TEXT("draw the operator out"),TEXT("test the operator"),TEXT("cover the tracks"),TEXT("take what is kept")};
+ return Tactic<S47HiveCore::TacticN?Names[Tactic]:TEXT("none");
+}
+const TCHAR* S47Hive::MoodName(uint8 Mood){return Mood==S47HiveCore::MCautious?TEXT("cautious"):Mood==S47HiveCore::MCurious?TEXT("curious"):TEXT("bold");}
+const TCHAR* S47Hive::RoleName(uint8 Role){return Role==S47HiveCore::RBeat?TEXT("beat"):Role==S47HiveCore::RHint?TEXT("hint"):TEXT("quiet");}
+FString S47Hive::IntentWords(uint8 Intents)
+{
+ using namespace S47HiveCore;
+ static const TCHAR* const Names[]={TEXT("survey"),TEXT("sample"),TEXT("listen"),TEXT("retrieve"),TEXT("scare"),TEXT("lure"),TEXT("hide")};
+ TArray<FString> W;
+ for(int32 B=0;B<7;++B)if(Intents&(1<<B))W.Add(Names[B]);
+ return W.IsEmpty()?FString(TEXT("-")):FString::Join(W,TEXT(" "));
+}
+FString S47Hive::WhereWords(uint8 Where)
+{
+ using namespace S47HiveCore;
+ TArray<FString> W;
+ if(Where&WSaro)W.Add(TEXT("saro"));
+ if(Where&WLand)W.Add(TEXT("land"));
+ if(Where&WRoad)W.Add(TEXT("road"));
+ if(Where&WTown)W.Add(TEXT("town"));
+ if(Where&WAny)W.Add(TEXT("any"));
+ return FString::Join(W,TEXT(" "));
+}
+FString S47Hive::CatalogRow(int32 I)
+{
+ const TArray<S47HiveCore::FAct>& A=Catalog();
+ if(!A.IsValidIndex(I))return FString();
+ const S47HiveCore::FAct& X=A[I];
+ const FString Nights=X.ToNight>0?FString::Printf(TEXT("%d-%d"),X.FromNight,X.ToNight):FString::Printf(TEXT("%d-"),X.FromNight);
+ const FString Hours=X.HourFrom>=0?FString::Printf(TEXT("%.1f-%.1f"),X.HourFrom,X.HourTo):FString(TEXT("-"));
+ return FString::Printf(TEXT("| %s | %s | %d | %s | %s | %s | %s | %.2f | %.2f %.2f %.2f | %s |"),X.Id,SourceName(X.Source),X.Tier,*IntentWords(X.Intents),*WhereWords(X.Where),*Nights,*Hours,
+  X.Risk,X.Attention,X.Fear,X.Evidence,X.bPlannable?TEXT("plans"):X.bFixed?(X.bCrew?TEXT("own nights"):TEXT("cryptid")):TEXT("no"));
+}
+void S47Hive::FixedOn(int32 Seed,int32 Night,bool* On)
+{
+ const TArray<S47HiveCore::FAct>& A=Catalog();
+ for(int32 I=0;I<A.Num();++I)
+ {
+  if(!A[I].bFixed){On[I]=false;continue;}
+  const FString Id(A[I].Id);bool B=false;
+  if(Id==TEXT("scen_arrayorbs"))B=FS47ArrayOrbs::NightOpen(Night);
+  else if(Id==TEXT("scen_cattleguard"))B=FS47CattleGuard::NightOpen(Night);
+  else if(Id==TEXT("scen_arroyo"))B=FS47Arroyo::LowNight(Seed,Night);
+  else if(Id==TEXT("scen_schoolyard"))B=FS47SchoolYard::SmallNight(Seed,Night);
+  else if(Id==TEXT("scen_cairn"))B=FS47Cairn::HisNight(Seed,Night);
+  else if(Id==TEXT("scen_tank"))B=Night>=FS47MissionTank::OpenNight(Seed)&&Night<=FS47MissionTank::LastNight;
+  else if(Id==TEXT("scen_feed"))B=Night>=FS47MissionFeed::OpenNight(Seed)&&Night<=FS47MissionFeed::LastNight;
+  else if(Id==TEXT("scen_ce5"))B=FS47Ce5Lights::ItsNight(Seed,Night);
+  else if(Id==TEXT("shadow_man"))B=FS47ShadowMan::HisNight(Seed,Night);
+  else if(Id==TEXT("grade"))B=FS47Grade::HisNight(Seed,Night);
+  else if(Id==TEXT("pump"))B=FS47Pump::HisNight(Seed,Night);
+  else if(Id==TEXT("siege"))B=FS47Siege::SiegeNight(Seed,Night);
+  else if(Id==TEXT("redhill"))B=FS47RedHill::ItsNight(Seed,Night);
+  else if(Id==TEXT("haulroad"))B=FS47Haulroad::TheirNight(Seed,Night);
+  else if(Id==TEXT("leaving"))B=S47AlienAgenda::LeavingNight(Night);
+  else if(Id==TEXT("eyes_away"))B=S47AlienAgenda::EyesAwayNight(Seed,Night);
+  On[I]=B;
+ }
+}
+
+// ---- the live mind ----
+int32 S47Hive::GameSeed(){return S47HiveLocal::LiveGameSeed;}
+S47HiveCore::FMind* S47Hive::LiveMind(){return S47HiveLocal::bLive&&On()?&S47HiveLocal::Live:nullptr;}
+void S47Hive::SetNightHour(double NightHour){S47HiveLocal::HourNow=NightHour;}
+void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
+{
+ using namespace S47HiveLocal;
+ const TArray<FAct>& A=Catalog();
+ const int32 Forced=ForceOn>=0?0:CvSeed.GetValueOnGameThread(); // (a self-test's hold: the seed asked for)
+ const int32 Seed=Forced!=0?Forced:InGameSeed;
+ StopGame(); // (what the game's step held of another game)
+ Reset(Live,Seed);
+ bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();
+ // A save's block: only this mind's (another seed, a testing seed set since: a fresh one). Every field optional and held to its bounds.
+ if(!Saved.IsValid()||S47J::Int(Saved,TEXT("seed"))!=Seed)return;
+ FMind& M=Live;
+ const TArray<double> T=S47J::Nums(Saved,TEXT("temper"));
+ if(T.Num()==3&&T[0]>0&&T[1]>0&&T[2]>0){const double S=FMath::Abs(T[0]+T[1]+T[2]-1.)<1e-3?1.:T[0]+T[1]+T[2];M.Cautious=float(T[0]/S);M.Curious=float(T[1]/S);M.Bold=float(T[2]/S);}
+ const auto F01=[](const S47J::FObj& O,const TCHAR* K,float D){const double V=S47J::Num(O,K,D);return FMath::IsFinite(V)?float(FMath::Clamp(V,0.,1.)):D;};
+ if(const S47J::FObj Mem=S47J::Obj(Saved,TEXT("mem"));Mem.IsValid())
+ {
+  M.Mem.AtSaro=F01(Mem,TEXT("atSaro"),.5f);M.Mem.Away=F01(Mem,TEXT("away"),.5f);M.Mem.HidesLit=F01(Mem,TEXT("hidesLit"),0);M.Mem.Photographs=F01(Mem,TEXT("photographs"),0);
+  M.Mem.Provokes=F01(Mem,TEXT("provokes"),0);M.Mem.KeepsOriginals=F01(Mem,TEXT("keepsOriginals"),0);M.Mem.Investigates=F01(Mem,TEXT("investigates"),0);
+  M.Mem.CallsDale=F01(Mem,TEXT("callsDale"),0);M.Mem.Answers=F01(Mem,TEXT("answers"),0);M.Mem.Listens=F01(Mem,TEXT("listens"),0);
+ }
+ M.Noticed=F01(Saved,TEXT("noticed"),0);
+ M.EmitReact=F01(Saved,TEXT("emitReact"),.5f);M.EmitTrials=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("emitTrials")),0,250));
+ M.ForeshadowNight=FMath::Clamp(S47J::Int(Saved,TEXT("aheadNight")),0,1000000);M.TakenNight=FMath::Clamp(S47J::Int(Saved,TEXT("takenNight")),0,1000000);
+ const int32 LastT=S47J::Int(Saved,TEXT("lastTactic"),255);M.LastTactic=LastT>=0&&LastT<TacticN?uint8(LastT):uint8(255);M.TacticRun=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("tacticRun")),0,200));
+ {
+  const TArray<double> R=S47J::Nums(Saved,TEXT("tacticReact")),N=S47J::Nums(Saved,TEXT("tacticTrials"));
+  for(int32 I=0;I<TacticN&&I<R.Num()&&I<N.Num();++I){M.TacticReact[I]=FMath::IsFinite(R[I])?float(FMath::Clamp(R[I],0.,1.)):.5f;M.TacticTrials[I]=uint8(FMath::Clamp(int32(N[I]),0,250));}
+ }
+ if(const S47J::FObj Acts=S47J::Obj(Saved,TEXT("acts"));Acts.IsValid())for(const auto& KV:Acts->Values)
+ {
+  const int32 I=Find(FName(*FString(*KV.Key)));
+  const TSharedPtr<FJsonObject>* One=nullptr;
+  if(I<0||I>=MaxActs||!KV.Value.IsValid()||!KV.Value->TryGetObject(One)||!One)continue;
+  M.LastShown[I]=int16(FMath::Clamp(S47J::Int(*One,TEXT("shown")),0,30000));M.LastPlanned[I]=int16(FMath::Clamp(S47J::Int(*One,TEXT("planned")),0,30000));
+  M.Times[I]=uint8(FMath::Clamp(S47J::Int(*One,TEXT("times")),0,250));M.Trials[I]=uint8(FMath::Clamp(S47J::Int(*One,TEXT("trials")),0,250));
+  M.React[I]=F01(*One,TEXT("react"),.5f);M.Belief[I]=uint8(FMath::Clamp(S47J::Int(*One,TEXT("belief")),0,2));
+ }
+ if(const S47J::FObj P=S47J::Obj(Saved,TEXT("plan"));P.IsValid())
+ {
+  FPlan Pl;
+  Pl.Night=FMath::Clamp(S47J::Int(P,TEXT("night")),0,1000000);Pl.Phase=uint8(FMath::Clamp(S47J::Int(P,TEXT("phase")),0,PhaseGone));
+  Pl.Mood=uint8(FMath::Clamp(S47J::Int(P,TEXT("mood")),0,2));Pl.Tactic=uint8(FMath::Clamp(S47J::Int(P,TEXT("tactic")),0,TacticN-1));
+  Pl.Replans=uint8(FMath::Clamp(S47J::Int(P,TEXT("replans")),0,MaxReplans));Pl.Why=uint32(FMath::Clamp(S47J::Num(P,TEXT("why")),0.,262143.));
+  Pl.bLure=S47J::Bool(P,TEXT("lure"));
+  {const TArray<double> H=S47J::Nums(P,TEXT("heard"));for(int32 K=0;K<=MaxPlan&&K<H.Num();++K)Pl.EmitHeard[K]=uint8(FMath::Clamp(int32(H[K]),0,int32(EHIgnored)));}
+  const int32 Ahead=Find(FName(*S47J::Str(P,TEXT("ahead"))));
+  for(const TSharedPtr<FJsonValue>& V:S47J::Arr(P,TEXT("acts")))
+  {
+   const TSharedPtr<FJsonObject>* One=nullptr;
+   if(Pl.Count>=MaxPlan||!V.IsValid()||!V->TryGetObject(One)||!One)continue;
+   const int32 I=Find(FName(*S47J::Str(*One,TEXT("id"))));
+   if(I<0||I>=MaxActs||!A[I].bPlannable)continue;
+   Pl.Act[Pl.Count]=int16(I);Pl.Role[Pl.Count]=uint8(FMath::Clamp(S47J::Int(*One,TEXT("role")),0,2));Pl.bShown[Pl.Count]=S47J::Bool(*One,TEXT("shown"));
+   if(I==Ahead)Pl.Foreshadow=int16(I);
+   ++Pl.Count;
+  }
+  // a plan that would break the week's cap (a hand-edited save) is not taken: the night is planned again
+  bool bFits=Pl.Phase<PhaseGone;
+  for(int32 K=0;K<Pl.Count;++K)bFits&=int32(A[Pl.Act[K]].Tier)<=CapOf(Pl.Phase)+(Pl.Act[K]==Pl.Foreshadow?1:0);
+  if(bFits&&Pl.Count>=MinPlan)M.Plan=Pl;
+ }
+}
+S47J::FObj S47Hive::Save()
+{
+ using namespace S47HiveLocal;
+ if(!bLive||!On())return S47J::FObj();
+ const TArray<FAct>& A=Catalog();const FMind& M=Live;
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("seed"),M.Seed);
+ S47J::Set(O,TEXT("temper"),TArray<double>{double(M.Cautious),double(M.Curious),double(M.Bold)});
+ S47J::Set(O,TEXT("mem"),MemJson(M,false));
+ S47J::Set(O,TEXT("noticed"),double(M.Noticed));
+ if(M.EmitTrials>0){S47J::Set(O,TEXT("emitReact"),double(M.EmitReact));S47J::Set(O,TEXT("emitTrials"),int32(M.EmitTrials));}
+ if(M.ForeshadowNight>0)S47J::Set(O,TEXT("aheadNight"),M.ForeshadowNight);
+ if(M.TakenNight>0)S47J::Set(O,TEXT("takenNight"),M.TakenNight);
+ S47J::Set(O,TEXT("lastTactic"),int32(M.LastTactic));S47J::Set(O,TEXT("tacticRun"),int32(M.TacticRun));
+ {TArray<double> R,N;for(int32 I=0;I<TacticN;++I){R.Add(M.TacticReact[I]);N.Add(M.TacticTrials[I]);}S47J::Set(O,TEXT("tacticReact"),R);S47J::Set(O,TEXT("tacticTrials"),N);}
+ auto Acts=S47J::New();
+ for(int32 I=0;I<A.Num()&&I<MaxActs;++I)if(M.LastShown[I]>0||M.LastPlanned[I]>0||M.Trials[I]>0)
+ {
+  auto One=S47J::New();
+  if(M.LastShown[I]>0)S47J::Set(One,TEXT("shown"),int32(M.LastShown[I]));
+  if(M.LastPlanned[I]>0)S47J::Set(One,TEXT("planned"),int32(M.LastPlanned[I]));
+  if(M.Times[I]>0)S47J::Set(One,TEXT("times"),int32(M.Times[I]));
+  if(M.Trials[I]>0){S47J::Set(One,TEXT("trials"),int32(M.Trials[I]));S47J::Set(One,TEXT("react"),double(M.React[I]));if(M.Belief[I])S47J::Set(One,TEXT("belief"),int32(M.Belief[I]));}
+  S47J::Set(Acts,A[I].Id,One);
+ }
+ S47J::Set(O,TEXT("acts"),Acts);
+ if(M.Plan.Night>0)
+ {
+  const FPlan& Pl=M.Plan;
+  auto P=S47J::New();
+  S47J::Set(P,TEXT("night"),Pl.Night);S47J::Set(P,TEXT("phase"),int32(Pl.Phase));S47J::Set(P,TEXT("mood"),int32(Pl.Mood));S47J::Set(P,TEXT("tactic"),int32(Pl.Tactic));
+  S47J::Set(P,TEXT("replans"),int32(Pl.Replans));S47J::Set(P,TEXT("why"),double(Pl.Why));
+  if(Pl.bLure)S47J::Set(P,TEXT("lure"),true);
+  {TArray<double> H;bool bAny=false;for(int32 K=0;K<=MaxPlan;++K){H.Add(Pl.EmitHeard[K]);bAny|=Pl.EmitHeard[K]!=0;}if(bAny)S47J::Set(P,TEXT("heard"),H);}
+  if(Pl.Foreshadow>=0&&Pl.Foreshadow<A.Num())S47J::Set(P,TEXT("ahead"),A[Pl.Foreshadow].Id);
+  TArray<TSharedPtr<FJsonValue>> Rows;
+  for(int32 K=0;K<Pl.Count;++K)
+  {
+   auto One=S47J::New();
+   S47J::Set(One,TEXT("id"),A[Pl.Act[K]].Id);S47J::Set(One,TEXT("role"),int32(Pl.Role[K]));if(Pl.bShown[K])S47J::Set(One,TEXT("shown"),true);
+   Rows.Add(MakeShared<FJsonValueObject>(One));
+  }
+  P->SetArrayField(TEXT("acts"),Rows);
+  S47J::Set(O,TEXT("plan"),P);
+ }
+ return O;
+}
+float S47Hive::EventBoost(FName Id,int32 Night)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||Night<=0||Live.Plan.Night!=Night||!On())return 1.f;
+ const int32 I=Find(Id);
+ if(I<0)return 1.f;
+ const TArray<FAct>& A=Catalog();
+ return Boost(A.GetData(),A.Num(),Live,I,Night,float(HourNow));
+}
+void S47Hive::NoteShown(FName Id)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||Live.Plan.Night<=0||!On())return;
+ const int32 I=Find(Id);
+ if(I<0)return;
+ S47HiveCore::NoteShown(Live,I,Live.Plan.Night);
+ if(ShownQueue.Num()<64)ShownQueue.Add(I);
+}
+TArray<int32> S47Hive::TakeShown(){TArray<int32> Out=MoveTemp(S47HiveLocal::ShownQueue);S47HiveLocal::ShownQueue.Reset();return Out;}
+void S47Hive::NoteDeed(const TCHAR* Why,double Points)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||!Why||!(Points>0)||!On())return;
+ const FString W(Why);
+ FTonight& T=Live.Now;
+ if(W.Contains(TEXT("recorded"))||W.Contains(TEXT("array held")))T.Listen+=float(FMath::Min(Points,10.)); // the player's own listening (the listener's week answers it)
+ else if(W.Contains(TEXT("photograph")))++T.Photos;
+ else if(W.Contains(TEXT("sent back out"))||W.Contains(TEXT("at their lights")))++T.Answers;
+ else if(W.Contains(TEXT("walkie"))||W.Contains(TEXT("Dale")))++T.Calls;
+ else if(W.Contains(TEXT("fresh marks"))||W.Contains(TEXT("walked up"))||W.Contains(TEXT("approach")))++T.Investigates;
+ else if(W.Contains(TEXT("long look"))||W.Contains(TEXT("flashlight on"))||W.Contains(TEXT("lamp on"))||W.Contains(TEXT("closing on"))||W.Contains(TEXT("chase"))||W.Contains(TEXT("went for"))||W.Contains(TEXT("flash")))
+  T.Provoke+=float(FMath::Min(Points,50.));
+}
+bool S47Hive::Plan(int32 Night,bool bReplan,uint32 Why)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||Night<=0||!On())return false;
+ const TArray<FAct>& A=Catalog();
+ bool Fixed[MaxActs]={};
+ FixedOn(LiveGameSeed,Night,Fixed);
+ const uint8 Phase=uint8(S47AlienAgenda::Phase(Night));
+ const bool bQuiet=FS47NightRhythm::Quiet(LiveGameSeed,Night);
+ Live.bLearn=ForceLearn>=0?ForceLearn!=0:CvLearn.GetValueOnGameThread()!=0;
+ if(bReplan){if(!Replan(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed,Why))return false;}
+ else PlanNight(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed);
+ UE_LOG(LogTemp,Display,TEXT("S47: hive: %s%s"),bReplan?TEXT("replan: "):TEXT(""),*PlanLine(A,Live));
+ Journal(JournalPlan(A,Live));
+ return true;
+}
+
+// ---- words ----
+FString S47Hive::PlanLine(const TArray<S47HiveCore::FAct>& Acts,const S47HiveCore::FMind& M)
+{
+ using namespace S47HiveLocal;
+ const FPlan& P=M.Plan;
+ TArray<FString> Rows;
+ for(int32 K=0;K<P.Count;++K)if(Acts.IsValidIndex(P.Act[K]))Rows.Add(FString::Printf(TEXT("%s (%s%s)"),Acts[P.Act[K]].Id,RoleName(P.Role[K]),P.Act[K]==P.Foreshadow?TEXT(", ahead"):TEXT("")));
+ TArray<FString> Because;
+ if(P.Phase>=PhaseGone)Because.Add(TEXT("the crew is gone"));
+ else{Because.Add(TacticName(P.Tactic));Because.Append(WhyWords(P.Why));}
+ TArray<FString> Out;
+ for(int32 K=0;K<P.FixedCount;++K)if(Acts.IsValidIndex(P.Fixed[K]))Out.Add(Acts[P.Fixed[K]].Id);
+ return FString::Printf(TEXT("night %d (%s, mood %s): plan = [%s] because [%s]%s%s"),P.Night,PhaseWord(P.Phase),P.Phase>=PhaseGone?TEXT("none"):MoodName(P.Mood),*FString::Join(Rows,TEXT(", ")),
+  *FString::Join(Because,TEXT("; ")),Out.IsEmpty()?TEXT(""):TEXT("; also out: "),*FString::Join(Out,TEXT(", ")));
+}
+FString S47Hive::BeliefLine(const TArray<S47HiveCore::FAct>& Acts,const S47HiveCore::FMind& M,int32 I)
+{
+ using namespace S47HiveLocal;
+ if(!Acts.IsValidIndex(I)||I>=MaxActs)return FString();
+ FString L=M.Belief[I]==0?FString::Printf(TEXT("no longer sure of %s (%.2f after %d)"),Acts[I].Id,M.React[I],int32(M.Trials[I]))
+  :FString::Printf(TEXT("the operator %s %s (%.2f after %d)"),M.Belief[I]==1?TEXT("ignores"):TEXT("reacts to"),Acts[I].Id,M.React[I],int32(M.Trials[I]));
+ // what it leans on instead: the act this player has reacted to most
+ if(M.Belief[I]==1)
+ {
+  int32 Best=-1;
+  for(int32 J=0;J<Acts.Num()&&J<MaxActs;++J)if(J!=I&&M.Belief[J]==2&&(Best<0||M.React[J]>M.React[Best]))Best=J;
+  if(Best>=0)L+=FString::Printf(TEXT(", prefers %s: shifting to it (%s, %s)"),Acts[Best].Id,*WhereWords(Acts[Best].Where),*IntentWords(Acts[Best].Intents));
+ }
+ return L;
+}
+FString S47Hive::MindLine(const S47HiveCore::FMind& M)
+{
+ return FString::Printf(TEXT("temper cautious %.2f curious %.2f bold %.2f; noticed %.2f; the operator: at SARO %.2f, out %.2f, lights on through visits %.2f, photographs %.2f, provokes %.2f, keeps originals %.2f, investigates %.2f, calls Dale %.2f, answers %.2f"),
+  M.Cautious,M.Curious,M.Bold,M.Noticed,M.Mem.AtSaro,M.Mem.Away,M.Mem.HidesLit,M.Mem.Photographs,M.Mem.Provokes,M.Mem.KeepsOriginals,M.Mem.Investigates,M.Mem.CallsDale,M.Mem.Answers);
+}
+
+// ---- the journal ----
+FString S47Hive::JournalPlan(const TArray<S47HiveCore::FAct>& Acts,const S47HiveCore::FMind& M)
+{
+ using namespace S47HiveLocal;
+ const FPlan& P=M.Plan;
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("t"),TEXT("plan"));S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("seed"),M.Seed);S47J::Set(O,TEXT("night"),P.Night);
+ S47J::Set(O,TEXT("phase"),PhaseWord(P.Phase));S47J::Set(O,TEXT("mood"),MoodName(P.Mood));S47J::Set(O,TEXT("tactic"),P.Phase>=PhaseGone?TEXT("none"):TacticName(P.Tactic));
+ S47J::Set(O,TEXT("replan"),int32(P.Replans));
+ TArray<TSharedPtr<FJsonValue>> Rows;
+ for(int32 K=0;K<P.Count;++K)if(Acts.IsValidIndex(P.Act[K]))
+ {
+  const FAct& X=Acts[P.Act[K]];
+  auto One=S47J::New();
+  S47J::Set(One,TEXT("id"),X.Id);S47J::Set(One,TEXT("role"),RoleName(P.Role[K]));S47J::Set(One,TEXT("tier"),int32(X.Tier));S47J::Set(One,TEXT("system"),SourceName(X.Source));
+  if(P.Act[K]==P.Foreshadow)S47J::Set(One,TEXT("ahead"),true);
+  if(P.bShown[K])S47J::Set(One,TEXT("shown"),true);
+  Rows.Add(MakeShared<FJsonValueObject>(One));
+ }
+ O->SetArrayField(TEXT("acts"),Rows);
+ TArray<FString> Out;
+ for(int32 K=0;K<P.FixedCount;++K)if(Acts.IsValidIndex(P.Fixed[K]))Out.Add(Acts[P.Fixed[K]].Id);
+ S47J::Set(O,TEXT("alsoOut"),Out);
+ S47J::Set(O,TEXT("why"),WhyWords(P.Why));
+ {
+  // HIVE-SIGNALS: what the plan leaks on the air (hours of the night)
+  FEmission Em[MaxEmit];const int32 EmN=Emissions(Acts.GetData(),Acts.Num(),M,Em);
+  TArray<TSharedPtr<FJsonValue>> Leaks;
+  for(int32 K=0;K<EmN;++K)
+  {
+   auto One=S47J::New();
+   S47J::Set(One,TEXT("slot"),int32(Em[K].Slot));S47J::Set(One,TEXT("act"),Acts.IsValidIndex(Em[K].Act)?Acts[Em[K].Act].Id:TEXT(""));
+   S47J::Set(One,TEXT("from"),R2x(Em[K].StartH));S47J::Set(One,TEXT("to"),R2x(Em[K].EndH));S47J::Set(One,TEXT("strength"),R2x(Em[K].Strength));
+   S47J::Set(One,TEXT("pattern"),PatternName(ES47HivePattern(Em[K].Pattern)));S47J::Set(One,TEXT("bearing"),Em[K].bBearing);if(Em[K].bLure)S47J::Set(One,TEXT("lure"),true);
+   Leaks.Add(MakeShared<FJsonValueObject>(One));
+  }
+  O->SetArrayField(TEXT("emissions"),Leaks);
+ }
+ S47J::Set(O,TEXT("temper"),TArray<double>{R2x(M.Cautious),R2x(M.Curious),R2x(M.Bold)});
+ S47J::Set(O,TEXT("noticed"),R2x(M.Noticed));
+ S47J::Set(O,TEXT("mem"),MemJson(M,true));
+ return Line(O);
+}
+FString S47Hive::JournalAct(const TArray<S47HiveCore::FAct>& Acts,const S47HiveCore::FMind& M,int32 I,int32 Night,double NightHour,const FString& Place,float Boost)
+{
+ using namespace S47HiveLocal;
+ if(!Acts.IsValidIndex(I))return FString();
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("t"),TEXT("act"));S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("hour"),R2x(NightHour));S47J::Set(O,TEXT("id"),Acts[I].Id);
+ S47J::Set(O,TEXT("system"),SourceName(Acts[I].Source));S47J::Set(O,TEXT("tier"),int32(Acts[I].Tier));S47J::Set(O,TEXT("place"),Place);
+ bool bPlanned=false;const TCHAR* Role=TEXT("");
+ if(M.Plan.Night==Night)for(int32 K=0;K<M.Plan.Count;++K)if(M.Plan.Act[K]==I){bPlanned=true;Role=RoleName(M.Plan.Role[K]);}
+ S47J::Set(O,TEXT("planned"),bPlanned);if(bPlanned)S47J::Set(O,TEXT("role"),Role);
+ S47J::Set(O,TEXT("boost"),R2x(Boost));
+ return Line(O);
+}
+FString S47Hive::JournalSkip(const TArray<S47HiveCore::FAct>& Acts,int32 I,int32 Night,const FString& Why)
+{
+ if(!Acts.IsValidIndex(I))return FString();
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("t"),TEXT("skip"));S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("id"),Acts[I].Id);S47J::Set(O,TEXT("system"),SourceName(Acts[I].Source));
+ S47J::Set(O,TEXT("why"),Why.IsEmpty()?FString(TEXT("never_came")):Why);
+ return S47HiveLocal::Line(O);
+}
+FString S47Hive::JournalOutcome(const TArray<S47HiveCore::FAct>& Acts,const S47HiveCore::FMind& M,int32 I,int32 Night,const FString& Outcome,float Score,double AttentionUp,bool bReach)
+{
+ using namespace S47HiveLocal;
+ if(!Acts.IsValidIndex(I)||I>=MaxActs)return FString();
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("t"),TEXT("outcome"));S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("id"),Acts[I].Id);S47J::Set(O,TEXT("tactic"),TacticName(M.Plan.Tactic));
+ S47J::Set(O,TEXT("outcome"),Outcome);S47J::Set(O,TEXT("score"),R2x(Score));S47J::Set(O,TEXT("attention"),R2x(AttentionUp));S47J::Set(O,TEXT("reach"),bReach);
+ S47J::Set(O,TEXT("react"),R2x(M.React[I]));S47J::Set(O,TEXT("trials"),int32(M.Trials[I]));
+ return Line(O);
+}
+FString S47Hive::JournalLearn(const TArray<S47HiveCore::FAct>& Acts,const S47HiveCore::FMind& M,int32 I,int32 Night)
+{
+ using namespace S47HiveLocal;
+ if(!Acts.IsValidIndex(I)||I>=MaxActs)return FString();
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("t"),TEXT("learn"));S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("id"),Acts[I].Id);
+ S47J::Set(O,TEXT("belief"),M.Belief[I]==1?TEXT("ignores"):M.Belief[I]==2?TEXT("reacts"):TEXT("unsure"));
+ S47J::Set(O,TEXT("react"),R2x(M.React[I]));S47J::Set(O,TEXT("trials"),int32(M.Trials[I]));S47J::Set(O,TEXT("said"),BeliefLine(Acts,M,I));
+ return Line(O);
+}
+FString S47Hive::JournalNight(const S47HiveCore::FMind& M,int32 Night,int32 Planned,int32 Shown)
+{
+ using namespace S47HiveLocal;
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("t"),TEXT("night"));S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("planned"),Planned);S47J::Set(O,TEXT("shown"),Shown);
+ S47J::Set(O,TEXT("noticed"),R2x(M.Noticed));S47J::Set(O,TEXT("mem"),MemJson(M,true));
+ TArray<double> R;for(int32 I=0;I<TacticN;++I)R.Add(R2x(M.TacticReact[I]));
+ S47J::Set(O,TEXT("tacticReact"),R);
+ return Line(O);
+}
+void S47Hive::Journal(const FString& InLine)
+{
+ using namespace S47HiveLocal;
+ if(InLine.IsEmpty()||!JournalOn())return;
+ if(JournalQueue.Num()>=512)JournalQueue.RemoveAt(0,128); // never written (no game stepping): the oldest go
+ JournalQueue.Add(InLine);
+}
+TArray<FString> S47Hive::TakeJournal(){TArray<FString> Out=MoveTemp(S47HiveLocal::JournalQueue);S47HiveLocal::JournalQueue.Reset();return Out;}
+FString S47Hive::JournalPath(int32 Seed){return FPaths::ProjectSavedDir()/TEXT("S47Hive")/FString::Printf(TEXT("game-%08x.jsonl"),uint32(Seed));}
+
+// ---- HIVE-SIGNALS-20261125: the emissions ----
+const TCHAR* S47Hive::PatternName(ES47HivePattern P)
+{
+ switch(P){case ES47HivePattern::Sample:return TEXT("sample");case ES47HivePattern::Listen:return TEXT("listen");case ES47HivePattern::Retrieve:return TEXT("retrieve");
+  case ES47HivePattern::Lure:return TEXT("lure");default:return TEXT("survey");}
+}
+TArray<FS47HiveEmission> S47Hive::TonightEmissions()
+{
+ using namespace S47HiveLocal;
+ TArray<FS47HiveEmission> Out;
+ if(!bLive||Live.Plan.Night<=0||!On())return Out;
+ const TArray<FAct>& A=Catalog();
+ FEmission Em[MaxEmit];
+ const int32 EmN=Emissions(A.GetData(),A.Num(),Live,Em);
+ const int32 Night=Live.Plan.Night;
+ // The night's hours as the world clock: hour h of night N (12 to 36) is (N-1) days and h hours from the first day's midnight.
+ const double Base=double(Night-1)*86400.;
+ const S47AlienAgenda::ETrail Trail=S47AlienAgenda::TrailOf(LiveGameSeed);
+ const FVector2D TrailAt=S47AlienAgenda::TrailAt(Trail);
+ const float Pull=S47AlienAgenda::TrailPull(Night);
+ for(int32 K=0;K<EmN;++K)
+ {
+  const FEmission& E=Em[K];
+  FS47HiveEmission X;
+  X.Night=Night;X.Slot=E.Slot;X.StartClock=Base+double(E.StartH)*3600.;X.EndClock=Base+double(E.EndH)*3600.;X.ActClock=Base+double(E.ActH)*3600.;
+  if(A.IsValidIndex(E.Act))X.ActId=FName(A[E.Act].Id);
+  X.Strength=E.Strength;X.Pattern=ES47HivePattern(E.Pattern);X.Tier=E.Tier;X.bLure=E.bLure;X.Heard=ES47HiveHeard(E.Heard);
+  X.bBearing=E.bBearing;X.bAtSaro=E.bAtSaro;
+  if(!E.bAtSaro)
+  {
+   // where it points: the save's place from 1947 as the search closes in on it (the agenda's own pull), else the seed's direction
+   if(E.Far<Pull)
+   {
+    const double DX=TrailAt.X-S47StrikeField::SaroX,DZ=TrailAt.Y-S47StrikeField::SaroZ;
+    X.BearingDeg=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(DX,-DZ))+360.,360.);X.DistanceM=FMath::Sqrt(DX*DX+DZ*DZ);
+    X.PlaceId=FString(TEXT("trail:"))+S47AlienAgenda::TrailName(Trail);
+   }
+   else{X.BearingDeg=double(E.Dir)*360.;X.DistanceM=400.+double(E.Far)*2200.;}
+  }
+  Out.Add(X);
+ }
+ Out.StableSort([](const FS47HiveEmission& L,const FS47HiveEmission& R){return L.StartClock<R.StartClock;});
+ return Out;
+}
+TArray<FS47HiveEmission> S47Hive::EmissionsAt(double Clock)
+{
+ TArray<FS47HiveEmission> Out;
+ for(const FS47HiveEmission& E:TonightEmissions())if(Clock>=E.StartClock&&Clock<E.EndClock)Out.Add(E);
+ return Out;
+}
+void S47Hive::NoteEmission(int32 Slot,ES47HiveHeard Heard)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||Live.Plan.Night<=0||Heard==ES47HiveHeard::None||!On())return;
+ for(const FS47HiveEmission& E:TonightEmissions())if(E.Slot==Slot)
+ {
+  if(E.Heard==Heard)return; // said already
+  S47HiveCore::NoteEmission(Live,Slot,uint8(Heard));
+  UE_LOG(LogTemp,Display,TEXT("S47: hive: emission %s (%s%s, strength %.2f): %s; they believe the operator follows their signals %.2f after %d"),*E.ActId.ToString(),PatternName(E.Pattern),E.bLure?TEXT(", a lure"):TEXT(""),E.Strength,
+   Heard==ES47HiveHeard::Caught?TEXT("caught at the receiver"):Heard==ES47HiveHeard::Followed?TEXT("followed out to its bearing"):TEXT("ignored"),Live.EmitReact,int32(Live.EmitTrials));
+  Journal(JournalEmission(E,Heard));
+  return;
+ }
+}
+void S47Hive::NotePlayerSignal(bool bSending,double Points)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||!(Points>0)||!On())return;
+ if(bSending)++Live.Now.Answers;else Live.Now.Listen+=float(FMath::Min(Points,10.));
+}
+FString S47Hive::JournalEmission(const FS47HiveEmission& E,ES47HiveHeard Heard)
+{
+ using namespace S47HiveLocal;
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("t"),TEXT("emission"));S47J::Set(O,TEXT("night"),E.Night);S47J::Set(O,TEXT("slot"),E.Slot);S47J::Set(O,TEXT("id"),E.ActId.IsNone()?FString(TEXT("lure")):E.ActId.ToString());
+ S47J::Set(O,TEXT("pattern"),PatternName(E.Pattern));S47J::Set(O,TEXT("strength"),R2x(E.Strength));S47J::Set(O,TEXT("tier"),E.Tier);S47J::Set(O,TEXT("lure"),E.bLure);
+ S47J::Set(O,TEXT("bearing"),E.bBearing);if(E.bBearing)S47J::Set(O,TEXT("deg"),R2x(E.BearingDeg));if(!E.PlaceId.IsEmpty())S47J::Set(O,TEXT("place"),E.PlaceId);
+ S47J::Set(O,TEXT("heard"),Heard==ES47HiveHeard::Caught?TEXT("caught"):Heard==ES47HiveHeard::Followed?TEXT("followed"):Heard==ES47HiveHeard::Ignored?TEXT("ignored"):TEXT("none"));
+ return Line(O);
+}
+
+// ---- the self-test: pure and bounded (thirty-night months for a handful of seeds and four ways of playing; no world, no file) ----
+bool S47Hive::SelfTest(TArray<FString>& Lines)
+{
+ using namespace S47HiveLocal;
+ bool OK=true;
+ const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s hive: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ const TArray<FAct>& A=Catalog();
+ const int32 N=A.Num();
+ // the live mind and the queues as they were, after
+ const FMind WasLive=Live;const bool bWasLive=bLive;const int32 WasGameSeed=LiveGameSeed;const double WasHour=HourNow;
+ const TArray<int32> WasShown=ShownQueue;const TArray<FString> WasJournal=JournalQueue;
+ // 1 the catalog is the code's: every event of the rhythm is in it once, the scenarios A to N and the rest after them
+ {
+  FS47Rhythm Rhythm(nullptr);Rhythm.UseEmbedded();
+  bool B=N<=MaxActs&&N>=Rhythm.Data().Events.Num()+int32(UE_ARRAY_COUNT(Scens));
+  int32 Plannable=0,Tier[5]={},Letters=0;
+  for(const FS47RhythmEvent& E:Rhythm.Data().Events){const int32 I=Find(E.Id);B&=I>=0&&A[I].FromNight==FMath::Max(1,E.FromDay)&&A[I].Level==uint8(E.Level)&&A[I].Source!=SScenario;}
+  for(int32 I=0;I<N;++I)
+  {
+   B&=A[I].Tier>=1&&A[I].Tier<=4&&A[I].Risk>=0&&A[I].Risk<=1&&A[I].Attention>=0&&A[I].Attention<=1&&A[I].Fear>=0&&A[I].Fear<=1&&A[I].Evidence>=0&&A[I].Evidence<=1&&Find(FName(A[I].Id))==I;
+   B&=!A[I].bPlannable||(A[I].bCrew&&A[I].Intents!=0&&!A[I].bFixed);
+   if(A[I].bPlannable){++Plannable;++Tier[A[I].Tier];}
+  }
+  for(const FScen& S:Scens){const int32 I=Find(FName(S.Id));B&=I>=0&&A[I].bFixed&&!A[I].bPlannable;Letters+=S.Letter[0]?1:0;}
+  B&=Find(TEXT("taken"))>=0&&!A[Find(TEXT("taken"))].bPlannable&&!A[Find(TEXT("big_night"))].bPlannable&&!A[Find(TEXT("week_case"))].bPlannable;
+  for(const TCHAR* Id:{TEXT("shadow_man"),TEXT("grade"),TEXT("pump"),TEXT("siege"),TEXT("redhill"),TEXT("haulroad")})B&=!A[Find(FName(Id))].bCrew;
+  for(const TCHAR* Id:{TEXT("scen_arrayorbs"),TEXT("scen_cattleguard"),TEXT("scen_tafoya"),TEXT("scen_wagon")})B&=A[Find(FName(Id))].bCrew;
+  B&=Letters==14&&Plannable>=40&&Tier[1]>=10&&Tier[2]>=8&&Tier[3]>=6&&Tier[4]>=2;
+  Check(B,FString::Printf(TEXT("the catalog is the code's: %d acts (every event of the rhythm, the scenarios A to N, Tafoya Flat, wagon 23, the attention's and the agenda's own); the hive plans %d of them (tier 1: %d, 2: %d, 3: %d, 4: %d), never a taking, an authored night, a scenario or a cryptid"),N,Plannable,Tier[1],Tier[2],Tier[3],Tier[4]));
+ }
+ // 2 to 7: months played (the scenarios' nights by their own rules, the calm nights the rhythm's)
+ {
+  const S47AlienAgenda::FTestHold AgendaOn(1,1);
+  constexpr int32 Seeds=10;
+  TArray<FMonth> Mo;Mo.SetNum(Seeds*StyleN);
+  bool bRules=true,bSame=true,bBeliefs=true,bEmit=true;double Emits=0,Lures=0,EmitW[4]={};
+  double Distinct=0,Planned=0,Came=0,Dead=0,Week[4]={};int32 Nights=0;
+  for(int32 S=0;S<Seeds;++S)for(int32 St=0;St<StyleN;++St)
+  {
+   FMonth& X=Mo[S*StyleN+St];
+   const int32 Seed=(S+1)*7919+13;
+   FMind End;
+   RunMonth(A.GetData(),N,Seed,St,&FS47NightRhythm::Quiet,&S47Hive::FixedOn,X,&End);
+   bRules&=X.bCaps&&X.bCount&&X.bNoRepeat&&X.bGone&&X.bBoost;bEmit&=X.bEmit;Emits+=X.Emits;Lures+=X.Lures;for(int32 W=0;W<4;++W)EmitW[W]+=X.WeekEmit[W];
+   if(S<3){FMonth Again;RunMonth(A.GetData(),N,Seed,St,&FS47NightRhythm::Quiet,&S47Hive::FixedOn,Again);bSame&=SameMonth(X,Again);}
+   Distinct+=X.Distinct;
+   for(int32 Night=1;Night<=30;++Night){Planned+=X.Count[Night];Came+=X.Shown[Night];Dead+=X.Shown[Night]==0?1:0;++Nights;}
+   for(int32 W=0;W<4;++W)Week[W]+=X.WeekBeat[W];
+   for(int32 I=0;I<N;++I)bBeliefs&=End.React[I]>=0&&End.React[I]<=1&&LearnOf(End,I)>=1.f-LearnK-1e-4f&&LearnOf(End,I)<=1.f+LearnK+1e-4f;
+   for(int32 T=0;T<TacticN;++T)bBeliefs&=End.TacticReact[T]>=0&&End.TacticReact[T]<=1;
+   bBeliefs&=End.Noticed>=0&&End.Noticed<=1&&End.EmitReact>=0&&End.EmitReact<=1;
+  }
+  const int32 Months=Seeds*StyleN;
+  Check(bRules,FString::Printf(TEXT("%d months (%d seeds, four ways of playing), every night with the learning on: tier <= week (one a tier ahead at most every %d nights), %d to %d acts and never an empty night, never the same act two nights running, nothing planned after night 30, every factor within %.2f to %.2f (a danger at most %.2f, what it does not plan exactly 1)"),
+   Months,Seeds,ForeshadowGap,MinPlan,MaxPlan,BoostMin,BoostMax,DangerMax));
+  Check(bSame,TEXT("the same seed and the same play: the same month, act for act"));
+  double ApartSeeds=0,ApartStyles=0;int32 PairsSeeds=0,PairsStyles=0;
+  for(int32 S1=0;S1<Seeds;++S1)for(int32 S2=S1+1;S2<Seeds;++S2)for(int32 St=0;St<StyleN;++St){ApartSeeds+=MonthsApart(Mo[S1*StyleN+St],Mo[S2*StyleN+St]);++PairsSeeds;}
+  for(int32 S=0;S<Seeds;++S)for(int32 T1=0;T1<StyleN;++T1)for(int32 T2=T1+1;T2<StyleN;++T2){ApartStyles+=MonthsApart(Mo[S*StyleN+T1],Mo[S*StyleN+T2]);++PairsStyles;}
+  ApartSeeds/=FMath::Max(1,PairsSeeds);ApartStyles/=FMath::Max(1,PairsStyles);
+  Check(ApartSeeds>=.6&&ApartStyles>=.4,FString::Printf(TEXT("another seed or another way of playing is another month: %.0f%% of the planned acts differ between seeds (the same play), %.0f%% between ways of playing (the same seed)"),ApartSeeds*100.,ApartStyles*100.));
+  Check(Distinct/Months>=25&&Dead/Nights<=.15,FString::Printf(TEXT("variety and no dead nights: %.1f different acts in a month, %.2f planned a night, %.2f of them came a night in the played months, on %.1f%% of nights none did"),Distinct/Months,Planned/Nights,Came/Nights,100.*Dead/Nights));
+  Check(Week[0]<Week[1]&&Week[1]<Week[2]&&Week[2]<Week[3],FString::Printf(TEXT("the reveal rises week by week: the night's highest tier is on average %.2f, %.2f, %.2f, %.2f"),Week[0]/Months,Week[1]/Months,Week[2]/Months,Week[3]/Months));
+  Check(bBeliefs,FString::Printf(TEXT("the learning is bounded: every belief 0 to 1, and it moves an act's score by at most %.0f%% and a tactic's by at most %.2f"),LearnK*100.f,TacticLearnK));
+  Check(bEmit&&Emits>0&&EmitW[0]<EmitW[1]&&EmitW[1]<EmitW[2]&&EmitW[2]<EmitW[3],FString::Printf(TEXT("the emissions (the receiver's hook): %.1f a month (%.1f of them lures), each from dusk and at most three hours ahead of its act, week one faint and without a bearing, stronger week by week (%.2f, %.2f, %.2f, %.2f)"),Emits/Months,Lures/Months,EmitW[0]/Months,EmitW[1]/Months,EmitW[2]/Months,EmitW[3]/Months));
+  // the memory steers: in the listener's week the homebody's nights are at the station more than the roamer's
+  int32 Home=0,Roam=0;
+  for(int32 S=0;S<Seeds;++S)for(int32 Night=15;Night<=21;++Night)
+  {
+   for(int32 K=0;K<Mo[S*StyleN].Count[Night];++K)Home+=(A[Mo[S*StyleN].Act[Night][K]].Where&WSaro)?1:0;
+   for(int32 K=0;K<Mo[S*StyleN+1].Count[Night];++K)Roam+=(A[Mo[S*StyleN+1].Act[Night][K]].Where&WSaro)?1:0;
+  }
+  Check(Home>Roam,FString::Printf(TEXT("the memory steers: in week three a player who sits at SARO gets %d acts at the station, one who is out on the land %d"),Home,Roam));
+ }
+ // 8 the switch: off, nothing is fed whatever the mind holds; on, the plan is; the agenda's own weight is as it was with the hive off
+ {
+  const S47AlienAgenda::FTestHold AgendaOn(1,1);
+  const int32 Seed=4747;
+  bool bOff=true,bOn=true,bGone=true,bSignals=true;
+  {
+   const FTestHold HiveOn(1,1);
+   Begin(Seed,S47J::FObj());
+   bOn&=Plan(16)&&Live.Plan.Count>=MinPlan;
+   float Top=0;
+   for(int32 I=0;I<N;++I){const float B=EventBoost(FName(A[I].Id),16);Top=FMath::Max(Top,B);bOn&=B>=BoostMin&&B<=BoostMax&&EventBoost(FName(A[I].Id),17)==1.f;}
+   bOn&=Top>1.f&&EventBoost(TEXT("taken"),16)==1.f&&EventBoost(TEXT("no_such_event"),16)==1.f;
+   const FName First(A[Live.Plan.Act[Live.Plan.Count-1]].Id);
+   bOn&=S47AlienAgenda::EventWeight(First,16)>S47AlienAgenda::EventWeightWith(true,true,First,16)*.99f;
+   {const FTestHold HiveOff(0);for(int32 I=0;I<N;++I)bOff&=EventBoost(FName(A[I].Id),16)==1.f;bOff&=!Save().IsValid()&&LiveMind()==nullptr&&!Plan(16);
+    for(const TCHAR* Id:{TEXT("door_visit"),TEXT("grey_errand"),TEXT("landing"),TEXT("carcass")})for(int32 Night=1;Night<=40;++Night)bOff&=S47AlienAgenda::EventWeight(Id,Night)==S47AlienAgenda::EventWeightWith(true,true,Id,Night)||Night>=22;}
+   // HIVE-SIGNALS: tonight's emissions through the game's side: in order, inside the night, the same every call; a caught one is remembered
+   {
+    bool bAir=false;
+    for(int32 Night=9;Night<=27&&!bAir;++Night)
+    {
+     Plan(Night);
+     const TArray<FS47HiveEmission> Em=TonightEmissions(),Twice=TonightEmissions();
+     bSignals&=Em.Num()==Twice.Num()&&Em.Num()<=MaxEmit;
+     for(int32 K=0;K<Em.Num();++K)
+     {
+      const FS47HiveEmission& E=Em[K];
+      bSignals&=E.Night==Night&&E.StartClock<E.EndClock&&E.StartClock>=double(Night-1)*86400.+18.*3600.&&E.EndClock<=double(Night)*86400.+7.*3600.&&E.Strength>0&&E.Strength<=1&&E.Tier>=1&&E.Tier<=4;
+      bSignals&=E.BearingDeg>=0&&E.BearingDeg<360.&&(!E.bAtSaro||!E.bBearing)&&E.StartClock==Twice[K].StartClock&&E.Slot==Twice[K].Slot&&(K==0||Em[K-1].StartClock<=E.StartClock);
+      bSignals&=EmissionsAt((E.StartClock+E.EndClock)*.5).ContainsByPredicate([&E](const FS47HiveEmission& X){return X.Slot==E.Slot;})&&!EmissionsAt(E.EndClock+1.).ContainsByPredicate([&E](const FS47HiveEmission& X){return X.Slot==E.Slot;});
+     }
+     if(Em.Num()>0)
+     {
+      bAir=true;
+      const int32 WasTrials=Live.EmitTrials;
+      NoteEmission(Em[0].Slot,ES47HiveHeard::Caught);NoteEmission(Em[0].Slot,ES47HiveHeard::Caught);
+      const TArray<FS47HiveEmission> After=TonightEmissions();
+      bSignals&=Live.EmitTrials==WasTrials+1&&After.ContainsByPredicate([&Em](const FS47HiveEmission& X){return X.Slot==Em[0].Slot&&X.Heard==ES47HiveHeard::Caught;});
+      TSharedPtr<FJsonObject> O;const TSharedRef<TJsonReader<TCHAR>> R=TJsonReaderFactory<TCHAR>::Create(JournalEmission(Em[0],ES47HiveHeard::Caught));
+      bSignals&=FJsonSerializer::Deserialize(R,O)&&O.IsValid()&&S47J::Str(O,TEXT("t"))==TEXT("emission")&&S47J::Str(O,TEXT("heard"))==TEXT("caught");
+     }
+    }
+    bSignals&=bAir;
+    {const FTestHold HiveOff(0);bSignals&=TonightEmissions().IsEmpty()&&EmissionsAt(0).IsEmpty();}
+   }
+   bGone&=Plan(32)&&Live.Plan.Count==0&&Live.Plan.Phase==PhaseGone&&TonightEmissions().IsEmpty();
+   for(int32 I=0;I<N;++I)bGone&=EventBoost(FName(A[I].Id),32)==1.f;
+  }
+  Check(bOn,TEXT("s47.alien.Hive 1: tonight's plan is fed as a factor on its acts' chances, within the bounds, only for the planned night, never on a taking or an unknown id"));
+  Check(bOff,TEXT("s47.alien.Hive 0: no effect: every factor exactly 1, the agenda's weights as before, nothing planned, nothing saved"));
+  Check(bGone,TEXT("after night 30 the crew is gone: the plan is empty, nothing is fed, nothing is on the air"));
+  Check(bSignals,TEXT("S47Hive::TonightEmissions and EmissionsAt: tonight's leaks in order of start, inside the night, the same every call, on the air only between their clocks; one caught is remembered once, written as a journal line, and none with the switch off"));
+ }
+ // 9 the save: the mind and the plan come back as they were and plan the same next night; a save without the block is a fresh mind from the seed
+ {
+  const S47AlienAgenda::FTestHold AgendaOn(1,1);
+  const FTestHold HiveOn(1,1);
+  const int32 Seed=1986;
+  Begin(Seed,S47J::FObj());
+  const FMind Fresh=Live;
+  for(int32 Night=1;Night<=17;++Night){Plan(Night);SimNight(A.GetData(),N,Live,Night,2);}
+  Plan(18);
+  const FMind Was=Live;
+  const S47J::FObj Saved=Save();
+  FMind Next=Was;bool Fixed[MaxActs]={};FixedOn(Seed,19,Fixed);
+  SimNight(A.GetData(),N,Next,18,2);PlanNight(A.GetData(),N,Next,19,2,false,Fixed);
+  Begin(Seed,Saved);
+  bool B=Saved.IsValid()&&Live.Plan.Night==18&&Live.Plan.Count==Was.Plan.Count&&Live.Plan.Tactic==Was.Plan.Tactic&&Live.Plan.Mood==Was.Plan.Mood&&Live.LastTactic==Was.LastTactic;
+  for(int32 K=0;K<Was.Plan.Count;++K)B&=Live.Plan.Act[K]==Was.Plan.Act[K]&&Live.Plan.Role[K]==Was.Plan.Role[K];
+  for(int32 I=0;I<N;++I)B&=Live.LastShown[I]==Was.LastShown[I]&&Live.LastPlanned[I]==Was.LastPlanned[I]&&Live.Times[I]==Was.Times[I]&&Live.Trials[I]==Was.Trials[I]&&Live.Belief[I]==Was.Belief[I]&&FMath::IsNearlyEqual(Live.React[I],Was.React[I],1e-4f);
+  B&=FMath::IsNearlyEqual(Live.Cautious,Was.Cautious,1e-4f)&&FMath::IsNearlyEqual(Live.Mem.AtSaro,Was.Mem.AtSaro,1e-4f)&&FMath::IsNearlyEqual(Live.Noticed,Was.Noticed,1e-4f);
+  SimNight(A.GetData(),N,Live,18,2);PlanNight(A.GetData(),N,Live,19,2,false,Fixed);
+  B&=Live.Plan.Count==Next.Plan.Count&&Live.Plan.Tactic==Next.Plan.Tactic;
+  for(int32 K=0;K<Next.Plan.Count;++K)B&=Live.Plan.Act[K]==Next.Plan.Act[K];
+  Begin(Seed,S47J::FObj());
+  bool bOld=Live.Plan.Night==0&&Live.Cautious==Fresh.Cautious&&Live.Curious==Fresh.Curious&&Live.Bold==Fresh.Bold&&Live.Noticed==0;
+  Begin(Seed+1,Saved);bOld&=Live.Plan.Night==0&&Live.Seed==Seed+1; // another game's block is not this game's mind
+  Check(B&&bOld,TEXT("the save: the mind and tonight's plan come back as they were and the next night is planned the same; a save without the block (or another game's) is a fresh mind from the seed"));
+ }
+ // 10 the journal: every line is one JSON object with its kind and night; the same seed and the same outcomes give the same lines
+ {
+  const S47AlienAgenda::FTestHold AgendaOn(1,1);
+  const FTestHold HiveOn(1,1);
+  const auto Month=[&A,N](int32 Seed,TArray<FString>& Out)
+  {
+   FMind M;Reset(M,Seed);
+   for(int32 Night=1;Night<=31;++Night)
+   {
+    bool Fixed[MaxActs]={};S47Hive::FixedOn(Seed,Night,Fixed);
+    PlanNight(A.GetData(),N,M,Night,PhaseOfMonth(Night),FS47NightRhythm::Quiet(Seed,Night),Fixed);
+    Out.Add(JournalPlan(A,M));
+    const FPlan P=M.Plan;bool Shown[MaxPlan];float Score[MaxPlan];int32 Came=0;
+    uint8 WasBelief[MaxPlan]={};for(int32 K=0;K<P.Count;++K)WasBelief[K]=M.Belief[P.Act[K]];
+    SimNight(A.GetData(),N,M,Night,2,Shown,Score);
+    for(int32 K=0;K<P.Count;++K)
+    {
+     if(!Shown[K]){Out.Add(JournalSkip(A,P.Act[K],Night,TEXT("not_drawn_tonight")));continue;}
+     ++Came;
+     Out.Add(JournalAct(A,M,P.Act[K],Night,25.5,TEXT("saro"),BoostHint));
+     Out.Add(JournalOutcome(A,M,P.Act[K],Night,Score[K]<0?TEXT("unseen"):Score[K]>=.5f?TEXT("watched"):TEXT("ignored"),FMath::Max(0.f,Score[K]),1.5,Score[K]>=0));
+     if(M.Belief[P.Act[K]]!=WasBelief[K])Out.Add(JournalLearn(A,M,P.Act[K],Night));
+    }
+    Out.Add(JournalNight(M,Night,P.Count,Came));
+   }
+  };
+  TArray<FString> One,Two,Other;
+  Month(31337,One);Month(31337,Two);Month(31338,Other);
+  bool B=One.Num()>90,bKinds[5]={};int64 Bytes=0;
+  for(const FString& L:One)
+  {
+   TSharedPtr<FJsonObject> O;
+   const TSharedRef<TJsonReader<TCHAR>> R=TJsonReaderFactory<TCHAR>::Create(L);
+   const bool bParsed=FJsonSerializer::Deserialize(R,O)&&O.IsValid();
+   B&=bParsed&&!L.Contains(TEXT("\n"))&&L.StartsWith(TEXT("{"))&&L.EndsWith(TEXT("}"))&&L.Len()<4096;
+   if(!bParsed)continue;
+   const FString T=S47J::Str(O,TEXT("t"));
+   B&=S47J::Int(O,TEXT("night"))>=1&&(T==TEXT("plan")||T==TEXT("emission")||T==TEXT("act")||T==TEXT("skip")||T==TEXT("outcome")||T==TEXT("learn")||T==TEXT("night"));
+   if(T==TEXT("plan")){bKinds[0]=true;B&=O->HasField(TEXT("acts"))&&O->HasField(TEXT("why"))&&O->HasField(TEXT("tactic"))&&O->HasField(TEXT("mood"))&&O->HasField(TEXT("phase"));}
+   else if(T==TEXT("act")){bKinds[1]=true;B&=O->HasField(TEXT("id"))&&O->HasField(TEXT("hour"))&&O->HasField(TEXT("place"))&&O->HasField(TEXT("system"));}
+   else if(T==TEXT("skip")){bKinds[2]=true;B&=O->HasField(TEXT("id"))&&!S47J::Str(O,TEXT("why")).IsEmpty();}
+   else if(T==TEXT("outcome")){bKinds[3]=true;B&=O->HasField(TEXT("id"))&&O->HasField(TEXT("outcome"))&&S47J::Num(O,TEXT("score"),-1)>=0&&S47J::Num(O,TEXT("score"),2)<=1;}
+   else if(T==TEXT("night"))bKinds[4]=true;
+   Bytes+=L.Len()+1;
+  }
+  B&=bKinds[0]&&bKinds[1]&&bKinds[2]&&bKinds[3]&&bKinds[4]&&Bytes<JournalMaxBytes;
+  Check(B&&One==Two&&One!=Other,FString::Printf(TEXT("the journal: %d lines for a played month, each one JSON object with its kind and night (plan, act, skip, outcome, learn, night), %lld bytes (the file is capped at %lld); the same seed and the same outcomes write the same lines, another seed others"),One.Num(),Bytes,JournalMaxBytes));
+ }
+ // 11 a replan in the night keeps what has been shown, holds the cap, and after a taking lies low; at most MaxReplans a night
+ {
+  FMind M;Reset(M,2026);bool Fixed[MaxActs]={};
+  for(int32 Night=1;Night<=23;++Night){PlanNight(A.GetData(),N,M,Night,PhaseOfMonth(Night),false,Fixed);SimNight(A.GetData(),N,M,Night,0);}
+  PlanNight(A.GetData(),N,M,24,3,false,Fixed);
+  const int32 Kept=M.Plan.Act[0];
+  S47HiveCore::NoteShown(M,Kept,24);
+  bool B=Replan(A.GetData(),N,M,24,3,false,Fixed,YRest);
+  bool bHas=false;
+  for(int32 K=0;K<M.Plan.Count;++K){bHas|=M.Plan.Act[K]==Kept&&M.Plan.bShown[K];B&=M.Plan.Act[K]==Kept||A[M.Plan.Act[K]].Tier==1;}
+  B&=bHas&&M.Plan.Count>=MinPlan&&M.Plan.Tactic==TCoverTracks&&(M.Plan.Why&YRest)&&(M.Plan.Why&YReplan);
+  B&=Replan(A.GetData(),N,M,24,3,false,Fixed,YPhotographed)&&!Replan(A.GetData(),N,M,24,3,false,Fixed,YPhotographed);
+  for(int32 K=0;K<M.Plan.Count;++K)B&=A[M.Plan.Act[K]].Tier<=4;
+  Check(B,TEXT("a replan in the night keeps what has already been shown, after a taking plans only the smallest things (they never take more than they need), and comes at most twice a night"));
+ }
+ Live=WasLive;bLive=bWasLive;LiveGameSeed=WasGameSeed;HourNow=WasHour;ShownQueue=WasShown;JournalQueue=WasJournal;
+ return OK;
+}

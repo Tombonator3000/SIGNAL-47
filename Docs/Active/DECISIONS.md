@@ -44,6 +44,15 @@ Forslaget står i [ALIEN_AGENDA](../Design/World/ALIEN_AGENDA.md). Agendaen sies
 - **Cryptids:** Skyggemannen «og de andre rare vesnene» er ikke en del av laget. De er cryptids som krydrer spillet med merkelige hendelser.
 - **Natt 30:** de drar. For dem som spiller videre etter Fortsett, lages det mer: «bare gjenbruk men farligere uker».
 
+## Tom 25. november: Hive, romvesenenes felles hode
+
+Beskrevet i [HIVE](../Design/World/HIVE.md). Bygger på agendaen under og endrer ikke fasene.
+
+- **Plan:** «make the AI aliens go through the events and scenarios in the game for all weeks so they make a plan and act accordingly, thinking like a mini-LLM alien hivemind, making the game different every time but still following the basic week 1-4 gradual reveal pattern». Ingen språkmodell i spillet: en planlegger med frø.
+- **Logg og læring:** «the hive mind should log itself in game for testing purposes and possibility for self improvement». Journal per lagring, læring innenfor faste grenser, og et verktøy som leser mange journaler.
+- **Signaler:** radioarbeidet på SARO skal svare på planen. En planlagt handling kan lekke et signal på forhånd. Bare Hives side er bygget; mottakeren kommer etterpå.
+- **Bryter:** `s47.alien.Hive` er 0 til 30-natters-beviset er kjørt med den på.
+
 ## Tom 24. november: enklere løkke, bilder, utstyr og agenda
 
 Etter analysen (`~/scratch-bm/m1-20261121/ANALYSE-SPILLET-20261124.md`) sa Tom: spillet er «for avansert», og løkka skal bli enklere. «Dine anbefalinger følges og legges bak bryter tilfelle vi endrer mening.» Ny oppførsel er standard, og 0 gir den gamle.
