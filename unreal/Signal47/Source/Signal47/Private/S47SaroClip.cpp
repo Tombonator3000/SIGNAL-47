@@ -50,6 +50,10 @@ namespace
   // LOOKS-M6-20261125: the restroom's doorway (S47SaroToilet, SARO-TOILET d98) goes through it; without the hole every part of the door
   // that stands in its own opening (the leaf's bolt, the hinges, the stop, the light strip under the leaf) counted as in the wall
   Add(TEXT("annex east"), B(2.0, 2.3, 0, 2.8, 4.8, 10.8), { HoleZ(S47SaroToilet::DoorZ0, S47SaroToilet::DoorZ1, 0, S47SaroToilet::DoorTop) });
+  // SARO-TOILET-V2-20261125: the restroom's own east and south walls (S47SaroToilet: tiled faces at x 4.30 and z 6.85, to its ceiling at
+  // 2.55), so its fixtures are measured against them as AnyScene's validator does in Blender (Tools/sarotoiletv2)
+  Add(TEXT("toilet east"), B(4.30, 4.45, 0, 2.55, 4.83, 6.85));
+  Add(TEXT("toilet south"), B(2.32, 4.30, 0, 2.55, 6.85, 7.0));
   // corridor / records partition with the records doorway; east of -0.94 the office's own partitions (S47Office.cpp)
   Add(TEXT("records partition"), B(-6.0, -.94, 0, 2.8, 6.6, 6.8), { HoleX(-4.4, -3.4, 0, 2.1) });
   Add(TEXT("records / office wall"), B(-1.0, -.82, 0, 2.8, 6.8, 10.5));

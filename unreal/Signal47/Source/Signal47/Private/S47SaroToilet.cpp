@@ -53,6 +53,14 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroToilet, Log, All);
 
+// SARO-TOILET-V2-20261125 (TOILET-LOOK-20261124, Tom 24 Nov: «doen på SARO må se mer ekte ut»; 25 Nov: AnyScene's process): the
+// restroom's finishes and fixtures as original Blender assets (Tools/sarotoiletv2: scene_spec.json, build_toilet.py, baked BC/R/M/N
+// maps with AO contact dirt, upward dust, rust and water runs), /Game/SaroToiletV2/Meshes, every one placed with an identity
+// transform (its pivot is the SARO origin). A tired ballast makes the tube stutter now and then. 0 = the old primitives (read when
+// the room is built). Without every asset (a public clone) the old room is built whatever this says.
+static TAutoConsoleVariable<int32> CVarToiletV2(TEXT("s47.look.ToiletV2"), 1,
+ TEXT("SARO-TOILET-V2: 1 (default) the restroom's V2 fixtures and finishes (/Game/SaroToiletV2) and the stuttering tube; 0 = the old primitives (read when the room is built)."));
+
 // ---------------------------------------------------------------- the rules ----------------------------------------------------------------
 
 double S47SaroToilet::CoverOf(bool bInside, bool bShut, bool bBolted, bool bDark)
@@ -323,6 +331,13 @@ namespace S47SaroToiletLocal
   if (!FPackageName::DoesPackageExist(Package)) return nullptr;
   return LoadObject<UMaterialInterface>(nullptr, *(Package + TEXT(".") + FPaths::GetBaseFilename(Package)), nullptr, LOAD_NoWarn | LOAD_Quiet);
  }
+ // SARO-TOILET-V2: a mesh of /Game/SaroToiletV2/Meshes, or null
+ UStaticMesh* V2Mesh(const TCHAR* Name)
+ {
+  const FString Package = FString(TEXT("/Game/SaroToiletV2/Meshes/")) + Name;
+  if (!FPackageName::DoesPackageExist(Package)) return nullptr;
+  return LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+ }
  UMaterialInstanceDynamic* Flat(AS47Web* W, uint32 Color, float Rough, float Metal = 0.f)
  {
   UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
@@ -363,8 +378,9 @@ namespace S47SaroToiletLocal
  // ---- walking through the doorway (pure, tested) ----
  // The restroom's walk rectangles (Annex.ts's frame): the room, the threshold (on while the leaf is open), the walls from the yard, the
  // toilet, the basin, the open leaf (on while open).
- void AddWalk(TArray<FS47Rect>& Zones, TArray<FS47Rect>& Cols, double TZ, double SX)
+ void AddWalk(TArray<FS47Rect>& Zones, TArray<FS47Rect>& Cols, double TZ, double SX, bool bBucket = false)
  {
+  if (bBucket) Cols.Add({ 3.84, 4.30, 6.36, 6.85, TEXT("saroToilet:bucket"), true });   // SARO-TOILET-V2: the mop bucket in the south-east corner
   Zones.Add({ RoomX0, RoomX1, RoomZ0, RoomZ1, TEXT("saroToilet:room"), true });
   Zones.Add({ 1.20, 2.90, DoorZ0 + .02, DoorZ1 - .02, TEXT("saroToilet:threshold"), false });
   Cols.Add({ 4.30, 4.45, 4.80, 7.00, TEXT("saroToilet:eastWall"), true });
@@ -469,6 +485,8 @@ namespace S47SaroToiletLocal
   // right across the doorway: hidden in game while the player is where it could be seen from (SkinHidden)
   TWeakObjectPtr<UStaticMeshComponent> Skin; bool bSkinHidden = false; double SkinLook = 0;
   double DoorK = 0, DoorTarget = 0, Shake = 0, Spin = 0, TubeStart = 0, T = 0;
+  // SARO-TOILET-V2: the V2 room is up; the tube's next stutter and the end of the one under way
+  bool bV2 = false; double StutterNext = 0, StutterUntil = -1;
   bool bBolted = false, bLight = true, bLeafMesh = false;
   // DOORFIT2-20261125: the liners, the stop and the hinges' fixed parts (hidden in game while s47.look.DoorFit is 0), the hinges' door
   // leaves (they swing with the leaf), the saddle; bFit as last applied (-1 not yet)
@@ -666,6 +684,17 @@ namespace S47SaroToiletLocal
   UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
   UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
   if (!Cube || !Cyl || !Plane || !Porcelain || !Ext || !Paint) return false;
+  // SARO-TOILET-V2: all eight or none
+  UStaticMesh* V2Shell = nullptr; UStaticMesh* V2WC = nullptr; UStaticMesh* V2Basin = nullptr; UStaticMesh* V2Mirror = nullptr;
+  UStaticMesh* V2Towels = nullptr; UStaticMesh* V2Paper = nullptr; UStaticMesh* V2Bucket = nullptr; UStaticMesh* V2Tube = nullptr;
+  if (CVarToiletV2.GetValueOnGameThread() != 0)
+  {
+   V2Shell = V2Mesh(TEXT("SM_SaroToiletV2_Shell")); V2WC = V2Mesh(TEXT("SM_SaroToiletV2_WC")); V2Basin = V2Mesh(TEXT("SM_SaroToiletV2_Basin"));
+   V2Mirror = V2Mesh(TEXT("SM_SaroToiletV2_Mirror")); V2Towels = V2Mesh(TEXT("SM_SaroToiletV2_Towels")); V2Paper = V2Mesh(TEXT("SM_SaroToiletV2_Paper"));
+   V2Bucket = V2Mesh(TEXT("SM_SaroToiletV2_Bucket")); V2Tube = V2Mesh(TEXT("SM_SaroToiletV2_Tube"));
+  }
+  const bool bV2 = V2Shell && V2WC && V2Basin && V2Mirror && V2Towels && V2Paper && V2Bucket && V2Tube && V2Tube->GetStaticMaterials().Num() >= 2;
+  St.bV2 = bV2;
   // everything this needs is here: now the old door goes
   if (!Cut(W, St)) { UE_LOG(LogS47SaroToilet, Warning, TEXT("S47: saro toilet: %s"), *St.CutReport); return false; }
 
@@ -744,10 +773,14 @@ namespace S47SaroToiletLocal
    D.Face(1, -1, DoorTop, WallX0, WallX1, DoorZ0, DoorZ1, 1.2);
    MeshPart(W, Group, TEXT("endWall"), D, Paint);
   }
+  if (bV2) Part(W, Interior, TEXT("v2Shell"), V2Shell, nullptr, FVector::ZeroVector, FVector(1));   // the floor, the tiles, the band, the paint
   {
-   FMeshData F;
-   F.Face(1, 1, .004, WallX0, RoomX1, RoomZ0, RoomZ1, 1.);
-   MeshPart(W, Interior, TEXT("floor"), F, Floor);
+   if (!bV2)
+   {
+    FMeshData F;
+    F.Face(1, 1, .004, WallX0, RoomX1, RoomZ0, RoomZ1, 1.);
+    MeshPart(W, Interior, TEXT("floor"), F, Floor);
+   }
    FMeshData Ce; Ce.Face(1, -1, 2.55, WallX1, RoomX1, RoomZ0, RoomZ1, 1.2);
    MeshPart(W, Interior, TEXT("ceiling"), Ce, Ceiling);
    // tiles to 1.4 m, a green band, cream paint over it to the ceiling; the west wall round the doorway
@@ -760,9 +793,12 @@ namespace S47SaroToiletLocal
     Out.Face(0, 1, WallX1 + .02, Y0, Y1, DoorZ1, RoomZ1, Rep);
     if (Y1 > DoorTop) Out.Face(0, 1, WallX1 + .02, FMath::Max(Y0, DoorTop), Y1, DoorZ0, DoorZ1, Rep);
    };
-   FMeshData Ti; Walls(Ti, 0, 1.40, 1.); MeshPart(W, Interior, TEXT("tiles"), Ti, Tile);
-   FMeshData Ba; Walls(Ba, 1.40, 1.48, 1.); MeshPart(W, Interior, TEXT("band"), Ba, Band);
-   FMeshData Up; Walls(Up, 1.48, 2.55, 1.2); MeshPart(W, Interior, TEXT("paint"), Up, UpperPaint);
+   if (!bV2)
+   {
+    FMeshData Ti; Walls(Ti, 0, 1.40, 1.); MeshPart(W, Interior, TEXT("tiles"), Ti, Tile);
+    FMeshData Ba; Walls(Ba, 1.40, 1.48, 1.); MeshPart(W, Interior, TEXT("band"), Ba, Band);
+    FMeshData Up; Walls(Up, 1.48, 2.55, 1.2); MeshPart(W, Interior, TEXT("paint"), Up, UpperPaint);
+   }
    // the doorway's west lining edge (between the old wall's face at 2.30 and the tiles at 2.32)
    FMeshData Ed;
    Ed.Face(2, 1, DoorZ0, WallX1, WallX1 + .02, 0, DoorTop, 1.); Ed.Face(2, -1, DoorZ1, WallX1, WallX1 + .02, 0, DoorTop, 1.);
@@ -785,6 +821,20 @@ namespace S47SaroToiletLocal
    for (int32 I = 0; I < W->PartCount(); ++I) if (const FS47WebNode* N = W->Node(I)) if (N->Comp.Get() == C) { Looks.Add({ I, FString(Say) }); break; }
   };
   const double TZ = ToiletZ;
+  const double SX = BasinX;
+  if (bV2)
+  {
+   // SARO-TOILET-V2: the WC, the basin and its taps and trap, the mirror, the paper, the towel cabinet, the mop bucket (scene_spec.json)
+   const auto V2 = [&](const TCHAR* PartName, UStaticMesh* PartMesh) { return Part(W, Interior, PartName, PartMesh, nullptr, FVector::ZeroVector, FVector(1)); };
+   Look(V2(TEXT("v2WC"), V2WC), TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down; the rust under the rim stayed."));
+   Look(V2(TEXT("v2Basin"), V2Basin), TEXT("A wall basin, one tap for hot that runs cold. The cold one has left a brown line down to the drain."));
+   Look(V2(TEXT("v2Mirror"), V2Mirror), TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."));
+   V2(TEXT("v2Paper"), V2Paper);
+   Look(V2(TEXT("v2Towels"), V2Towels), TEXT("Paper towels, the brown kind. One hangs out of the slot, as somebody left it."));
+   Look(V2(TEXT("v2Bucket"), V2Bucket), TEXT("A mop in a bucket of grey water. Whoever had the night shift before you meant to come back for it."));
+  }
+  else
+  {
   Part(W, Interior, TEXT("tank"), Cube, Porcelain, FVector(4.195, .68, TZ), FVector(.19, .36, .46));
   Part(W, Interior, TEXT("tankLid"), Cube, Porcelain, FVector(4.19, .875, TZ), FVector(.22, .03, .49));
   Part(W, Interior, TEXT("flush"), Cube, Chrome, FVector(4.092, .80, TZ - .17), FVector(.03, .015, .07));
@@ -797,7 +847,6 @@ namespace S47SaroToiletLocal
   Part(W, Interior, TEXT("paper"), Cyl, UpperPaint, FVector(3.92, .69, RoomZ0 + .09), FVector(.11, .11, .11), FRotator(90, 0, 0));
   Look(Bowl, TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down."));
   // ---- the basin on the north wall, a steel mirror over it ----
-  const double SX = BasinX;
   UStaticMeshComponent* Basin = Part(W, Interior, TEXT("basin"), Cube, Porcelain, FVector(SX, .80, RoomZ0 + .20), FVector(.50, .14, .40));
   Part(W, Interior, TEXT("basinWell"), Cyl, Water, FVector(SX, .871, RoomZ0 + .22), FVector(.36, .006, .26));
   Part(W, Interior, TEXT("tapBody"), Cube, Chrome, FVector(SX, .92, RoomZ0 + .05), FVector(.06, .08, .05));
@@ -808,13 +857,23 @@ namespace S47SaroToiletLocal
   UStaticMeshComponent* Glass = Part(W, Interior, TEXT("mirror"), Cube, Mirror, FVector(SX, 1.58, RoomZ0 + .009), FVector(.46, .60, .006));
   Look(Basin, TEXT("A wall basin, one tap for hot that runs cold. A sliver of soap."));
   Look(Glass, TEXT("A steel mirror screwed to the tiles. In the dark it holds nothing at all."));
+  }
   // ---- the tube on the ceiling ----
-  Part(W, Interior, TEXT("tubeHousing"), Cube, Enamel, FVector(3.30, 2.525, 5.84), FVector(1.24, .05, .30));
-  St.Diffuser = Part(W, Interior, TEXT("tubeDiffuser"), Cube, DiffuserMat ? (UMaterialInterface*)DiffuserMat : Plate, FVector(3.30, 2.497, 5.84), FVector(1.18, .008, .26), FRotator::ZeroRotator, false);
-  St.DiffuserMat = DiffuserMat;
+  if (bV2)
+  {
+   // SARO-TOILET-V2: the wraparound fixture; its lens (slot 1) is driven as the old diffuser was. No shadow: the light is under it.
+   St.Diffuser = Part(W, Interior, TEXT("v2Tube"), V2Tube, nullptr, FVector::ZeroVector, FVector(1), FRotator::ZeroRotator, false);
+   if (UStaticMeshComponent* TubeC = St.Diffuser.Get()) St.DiffuserMat = TubeC->CreateDynamicMaterialInstance(1);
+  }
+  else
+  {
+   Part(W, Interior, TEXT("tubeHousing"), Cube, Enamel, FVector(3.30, 2.525, 5.84), FVector(1.24, .05, .30));
+   St.Diffuser = Part(W, Interior, TEXT("tubeDiffuser"), Cube, DiffuserMat ? (UMaterialInterface*)DiffuserMat : Plate, FVector(3.30, 2.497, 5.84), FVector(1.18, .008, .26), FRotator::ZeroRotator, false);
+   St.DiffuserMat = DiffuserMat;
+  }
   {
    URectLightComponent* L = NewObject<URectLightComponent>(W, TEXT("S47SaroToiletTube")); L->SetMobility(EComponentMobility::Movable); L->SetupAttachment(In->Comp.Get());
-   L->SetWorldLocation(S47Three::ToUE(FVector(3.30, 2.49, 5.84))); L->SetWorldRotation(FRotator(-90, 0, 0));
+   L->SetWorldLocation(S47Three::ToUE(FVector(3.30, bV2 ? 2.468 : 2.49, 5.84))); L->SetWorldRotation(FRotator(-90, 0, 0));   // (V2: under its lens)
    L->SetSourceWidth(118); L->SetSourceHeight(26); L->SetIntensityUnits(ELightUnits::Lumens); L->SetIntensity(0); L->SetLightColor(FLinearColor(.93f, .97f, 1.f));
    L->SetAttenuationRadius(330); L->SetCastShadows(true); L->RegisterComponent(); W->AddInstanceComponent(L); St.Tube = L;
   }
@@ -904,15 +963,15 @@ namespace S47SaroToiletLocal
   Zones.RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("saroToilet:")); });
   TArray<FS47Rect>& Cols = W->CollidersMutable(TEXT("saro"));
   Cols.RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("saroToilet:")); });
-  AddWalk(Zones, Cols, TZ, SX);
+  AddWalk(Zones, Cols, TZ, SX, bV2);
   // the site's wear across the doorway (see Cut): found by its geometry, hidden only while the player is at this end of the annex
   for (int32 I = 0; I < W->PartCount(); ++I)
    if (const FS47WebNode* N = W->Node(I); N && N->Geo == 455)
     if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get())) { St.Grime = C; St.GrimeNode = I; break; }
 
   AddInteractions(M, St, DoorNode, BoltNode, SwitchNode, Looks);
-  UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet built: room x %.2f..%.2f z %.2f..%.2f, leaf %s; cut:%s"), RoomX0, RoomX1, RoomZ0, RoomZ1,
-   Door ? TEXT("SM_Office_Door") : TEXT("stand-in box"), *St.CutReport);
+  UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet built: room x %.2f..%.2f z %.2f..%.2f, leaf %s, fixtures %s; cut:%s"), RoomX0, RoomX1, RoomZ0, RoomZ1,
+   Door ? TEXT("SM_Office_Door") : TEXT("stand-in box"), bV2 ? TEXT("V2") : TEXT("primitives"), *St.CutReport);
   return true;
  }
 
@@ -1114,6 +1173,13 @@ namespace S47SaroToiletLocal
    const double Age = St.T - St.TubeStart;
    if (Age < .7) TubeK = FMath::Frac(FMath::Sin(FMath::FloorToDouble(Age * 16.) * 12.9898) * 43758.5453) > .5 ? .85 : .05;
    else St.TubeStart = -1;
+  }
+  // SARO-TOILET-V2: a tired ballast: every 12-40 s the tube stutters for a quarter to most of a second
+  if (bOn && St.bV2 && St.TubeStart < 0)
+  {
+   if (St.StutterNext <= 0) St.StutterNext = St.T + FMath::FRandRange(9., 26.);
+   if (St.T >= St.StutterNext) { St.StutterUntil = St.T + FMath::FRandRange(.25, .9); St.StutterNext = St.T + FMath::FRandRange(12., 40.); }
+   if (St.T < St.StutterUntil) TubeK = FMath::Frac(FMath::Sin(FMath::FloorToDouble(St.T * 22.) * 78.233) * 43758.5453) > .35 ? .9 : .12;
   }
   const bool bShown = W->Obj(TEXT("annex.interior")).Shown();
   if (URectLightComponent* L = St.Tube.Get()) { L->SetIntensity(float(24. * TubeK)); L->SetVisibility(bShown && TubeK > .001); }
