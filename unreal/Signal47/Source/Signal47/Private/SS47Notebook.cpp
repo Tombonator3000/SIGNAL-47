@@ -23,6 +23,7 @@
 #include "S47Marginalia.h"
 #include "S47Image.h"
 #include "S47Kit.h"
+#include "S47ShopClear.h"
 #include "S47Main.h"
 #include "SS47AreaMap.h"
 #include "SS47FieldMap.h"
@@ -1226,6 +1227,28 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 	const FVector2D CoverAt = bBookArt ? FVector2D(FS47NbArt::X, FS47NbArt::Y) : Book, CoverSize = bBookArt ? FVector2D(FS47NbArt::W, FS47NbArt::H) : FVector2D(1300, 770);
 	const float KeysY = bBookArt ? 862.f : 846.f, TabsX = bBookArt ? 1439.f : 1424.f;
 	auto Pass = [](const TSharedRef<SWidget>& W) { W->SetVisibility(EVisibility::SelfHitTestInvisible); return W; };
+	// SHOP-CLEAR-20261125 (s47.ui.TabCash, S47ShopClear.h; Tom: "money must be easy to check in TAB"): CASH and what is owed across the
+	// top of the book, live, and the week so far once as it opens; Freeform only, nothing with the switch off
+	FString WeekMoney;
+	if (X.bFreeform && S47ShopClear::TabCash())
+		if (const US47Main* Mn = US47Main::Get(nullptr); Mn && Mn->IsFreeform() && Mn->Freeform) WeekMoney = S47ShopClear::WeekText(*Mn->Freeform);
+	const bool bTabCash = X.bFreeform;
+	const TSharedRef<SWidget> CashTop = SNew(SHorizontalBox)
+		.Visibility_Lambda([bTabCash] { return bTabCash && S47ShopClear::TabCash() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[
+			Osd(TAttribute<FText>::CreateLambda([]
+			{
+				const US47Main* Mn = US47Main::Get(nullptr);
+				if (!Mn || !Mn->IsFreeform() || !Mn->Freeform) return FText::GetEmpty();
+				const FString Owed = S47ShopClear::OwedText(Mn->Freeform->Debt());
+				return FText::FromString(S47ShopClear::CashText(Mn->Freeform->Budget()) + (Owed.IsEmpty() ? FString() : TEXT("   ") + Owed));
+			}), 30.f)
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(28), 0, 0, 0)
+		[
+			SNew(STextBlock).Text(FText::FromString(WeekMoney)).Font(Term(22, 1)).ColorAndOpacity(PaperDim())
+		];
 	ChildSlot
 	[
 		SNew(SOverlay)
@@ -1268,6 +1291,8 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 					// Paper index tabs along the outer edge
 					// (NOTEBOOK-R2-20261119: wider to the left for the red count beside a tab, the tabs themselves where they were)
 					+ SCanvas::Slot().Position(P2(TabsX - 34, RightAt.Y + 48)).Size(P2(174, 640))[TabStack()]
+					// SHOP-CLEAR-20261125: CASH across the top, left of CLOSE
+					+ SCanvas::Slot().Position(P2(150, 22)).Size(P2(1130, 42))[CashTop]
 					// .close
 					+ SCanvas::Slot().Position(P2(1300, 26)).Size(P2(264, 34))
 					[

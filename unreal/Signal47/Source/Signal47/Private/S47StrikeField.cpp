@@ -17,6 +17,7 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47FxPass.h"
+#include "S47SkyFlicker.h"
 #include "NiagaraComponent.h"
 #include "S47Legs.h"
 #include "S47Main.h"
@@ -461,11 +462,11 @@ void FS47StrikeField::Fire(const S47StrikeField::FStrike& S, bool bNear)
 			Fx->Activate(true);
 			Bolt.Fx = Fx;
 		}
-		for (int32 I = 0; I < Bolt.Segs.Num(); ++I) if (UStaticMeshComponent* C = Seg()) { C->SetVisibility(true); C->SetRenderInMainPass(!Bolt.Fx.IsValid() || bExposing); Bolt.Comps.Add(C); }
+		for (int32 I = 0; I < Bolt.Segs.Num(); ++I) if (UStaticMeshComponent* C = Seg()) { C->SetVisibility(true); S47SkyFlicker::FilmOnly(C, !Bolt.Fx.IsValid() || bExposing); Bolt.Comps.Add(C); } // (SKY-FLICKER-20261125: out of the depth pass too, else a black line through the Niagara bolt)
 		if (UPointLightComponent* L = Light()) { L->SetWorldLocation(S47Three::ToUE(Base + FVector(0, 4, 0))); L->SetAttenuationRadius(140000); Bolt.Foot = L; }
 		if (UPointLightComponent* L = Light()) { L->SetWorldLocation(S47Three::ToUE(Base + FVector(0, CloudBase * .55, 0))); L->SetAttenuationRadius(600000); Bolt.High = L; }
 		Bolts.Add(MoveTemp(Bolt));
-		while (Bolts.Num() > 6) { FBolt Old = Bolts[0]; Bolts.RemoveAt(0); FreeFx(Old); for (auto& C : Old.Comps) if (C.IsValid()) { C->SetVisibility(false); C->SetRenderInMainPass(true); Pool.Add(C); } if (Old.Foot.IsValid()) { Old.Foot->SetIntensity(0); LightPool.Add(Old.Foot); } if (Old.High.IsValid()) { Old.High->SetIntensity(0); LightPool.Add(Old.High); } }
+		while (Bolts.Num() > 6) { FBolt Old = Bolts[0]; Bolts.RemoveAt(0); FreeFx(Old); for (auto& C : Old.Comps) if (C.IsValid()) { C->SetVisibility(false); S47SkyFlicker::FilmOnly(C.Get(), true); Pool.Add(C); } if (Old.Foot.IsValid()) { Old.Foot->SetIntensity(0); LightPool.Add(Old.Foot); } if (Old.High.IsValid()) { Old.High->SetIntensity(0); LightPool.Add(Old.High); } }
 	}
 	// the thunder after the light: one second for every 343 metres; near, a crack first
 	const double Delay = S47StrikeField::ThunderDelay(Away), Loud = S47StrikeField::ThunderLoud(Away) * S.Power;
@@ -546,7 +547,7 @@ void FS47StrikeField::StepBolts(double Dt)
 		if (B.Age >= B.Life)
 		{
 			FreeFx(B);
-			for (auto& C : B.Comps) if (C.IsValid()) { C->SetVisibility(false); C->SetRenderInMainPass(true); Pool.Add(C); }
+			for (auto& C : B.Comps) if (C.IsValid()) { C->SetVisibility(false); S47SkyFlicker::FilmOnly(C.Get(), true); Pool.Add(C); }
 			if (B.Foot.IsValid()) { B.Foot->SetIntensity(0); LightPool.Add(B.Foot); }
 			if (B.High.IsValid()) { B.High->SetIntensity(0); LightPool.Add(B.High); }
 			Bolts.RemoveAt(I);
@@ -578,7 +579,7 @@ void FS47StrikeField::FreeFx(FBolt& B)
 void FS47StrikeField::Exposure(bool bOn)
 {
 	bExposing = bOn;
-	for (const FBolt& B : Bolts) if (B.Fx.IsValid()) for (const auto& W : B.Comps) if (UStaticMeshComponent* C = W.Get()) C->SetRenderInMainPass(bOn);
+	for (const FBolt& B : Bolts) if (B.Fx.IsValid()) for (const auto& W : B.Comps) if (UStaticMeshComponent* C = W.Get()) S47SkyFlicker::FilmOnly(C, bOn);
 }
 
 void FS47StrikeField::StepRain(double Dt)

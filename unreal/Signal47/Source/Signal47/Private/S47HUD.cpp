@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47ShopClear.h"
 #include "S47CasesWard.h"
 #include "S47EconFollow.h"
 #include "S47Kit.h"
@@ -276,6 +277,7 @@
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
 #include "S47FxLift.h"
+#include "S47SkyFlicker.h"
 #include "S47RainCover.h"
 #include "S47StrikeField.h"
 #include "S47Unlocks.h"
@@ -670,6 +672,8 @@ void AS47HUD::Start()
 		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
 		S47SelfTestStep(TEXT("S47FxLift::SelfTest"));
 		bOk &= S47FxLift::SelfTest(Lines); // FX-LIFT-SKY-20261125: the sky glow, the craft's cone and dust, the fog reach (pure)
+		S47SelfTestStep(TEXT("S47SkyFlicker::SelfTest"));
+		bOk &= S47SkyFlicker::SelfTest(Lines); // SKY-FLICKER-20261125: the strobe rule, Calm, roles, the air's twinkle, off is the old look (pure)
 		S47SelfTestStep(TEXT("S47RainCover::SelfTest"));
 		bOk &= S47RainCover::SelfTest(Lines); // RAIN-INDOOR-20261124: the rain fades out indoors and falls only under open sky (pure)
 		S47SelfTestStep(TEXT("S47PlaylogFix::SelfTest"));
@@ -704,6 +708,8 @@ void AS47HUD::Start()
 		bOk &= FS47Openings::SelfTest(Lines);
 		S47SelfTestStep(TEXT("FS47FreeformWorld::PartsSelfTest"));
 		bOk &= FS47FreeformWorld::PartsSelfTest(Lines); // (PARTS-AT-HAND-20261124: a part in the truck's parcel close by counts and is spent, out of reach not, the pouch first, the counts, the counter)
+		S47SelfTestStep(TEXT("S47ShopClear::SelfTest"));
+		bOk &= S47ShopClear::SelfTest(Lines); // (SHOP-CLEAR-20261125: the counter's tags, CASH and OWED, the rows as keys; the switches)
 		S47SelfTestStep(TEXT("S47GearEdge::SelfTest"));
 		bOk &= S47GearEdge::SelfTest(Lines); // (GEAR-EDGE-20261124: each piece of gear eases one number, its words; the parcel to the depot, the kit from week 2)
 		S47SelfTestStep(TEXT("S47LoopWeek1::SelfTest"));

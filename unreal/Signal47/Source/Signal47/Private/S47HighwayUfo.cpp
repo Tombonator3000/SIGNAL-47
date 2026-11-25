@@ -625,6 +625,12 @@ bool FS47HighwayUfo::LookRow(double Now,FString& Row,bool& bDone)const
  if(After!=EAfter::Done||!bAfterLogged||MarkUntil<=0||Now>=MarkUntil)return false;
  Row=ShoulderRow;bDone=bMarkSeen;return true;
 }
+bool FS47HighwayUfo::LookMark(double Now,FVector& OutAt)const
+{
+ FString Row;bool bDone=false;
+ if(!LookRow(Now,Row,bDone)||bDone)return false;
+ OutAt=MarkAt;return true;
+}
 void FS47HighwayUfo::StepAfter(double Dt)
 {
  // A car kept from an older save (or any kept car with no sitting of its own) sits and goes as the rest do.

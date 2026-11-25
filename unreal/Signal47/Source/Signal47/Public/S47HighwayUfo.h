@@ -35,6 +35,8 @@ public:
  EAfter AfterPhase() const { return After; }
  // The NOW row while the shoulder is worth a look (Freeform, before noon the next day); bDone once the player has looked.
  bool LookRow(double Now,FString& Row,bool& bDone) const;
+ // TOMTEST-20261125 (s47.map.WorthALookMark): where the shoulder is (the road's terms), while its row is open and not yet looked at
+ bool LookMark(double Now,FVector& OutAt) const;
  static const TArray<FString>& SheriffLines(); // every line he can say, for the lint and the tests
  static FString SheriffSpeaker(){return TEXT("THE SHERIFF");}
  TArray<UStaticMeshComponent*> PhotoParts() const;

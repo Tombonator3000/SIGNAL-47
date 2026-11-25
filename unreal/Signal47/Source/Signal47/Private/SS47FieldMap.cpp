@@ -10,6 +10,7 @@
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47HighwayUfo.h"
 #include "S47Geo.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
@@ -44,6 +45,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47FieldMap, Log, All);
 // declination, as a quadrangle's has.
 namespace S47FieldMapLocal
 {
+	TAutoConsoleVariable<int32> CvWorthALookMark(TEXT("s47.map.WorthALookMark"), 1,
+		TEXT("TOMTEST-20261125: 1 a WORTH A LOOK row with a place (the remote feeder, the highway shoulder) is written in on the survey sheet while it is open and not yet looked at; 0 = old: no mark."));
 	constexpr double FrameL = 30, FrameT = 34, FrameR = 852, FrameB = 772;
 	// The legend's column, right of the neat line: the title, the scale, the road classification, the revision note, the desk's stamp.
 	constexpr float PanelL = 872, PanelR = 1180;
@@ -633,6 +636,19 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 	// The feeder, when the station's power is off.
 	if (Fs.PowerFault() && Fs.EventPlaces)
 		if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("fix the feeder"));
+	// TOMTEST-20261125 (Tom, 0.9.208: "WORTH A LOOK: The remote feeder on the county road, after midnight" on tonight's note, and no
+	// mark on the map to find it by): the WORTH A LOOK rows with a place of their own are written in at it while they are open and
+	// not yet looked at (the mystery trail's feeder; the shoulder where the sheriff's car sat), and go when they are done or past noon.
+	// Nothing is saved: the rows' own state is. s47.map.WorthALookMark 0: as before.
+	if (S47FieldMapLocal::CvWorthALookMark.GetValueOnGameThread() != 0)
+	{
+		if (Fs.Director && Fs.EventPlaces && !Fs.PowerFault())
+			for (const TPair<FString, bool>& Row : Fs.Director->MysteryTrailRows())
+				if (!Row.Value && Row.Key.Contains(TEXT("remote feeder")))
+					if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("look:feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("worth a look: the feeder"));
+		FVector Shoulder;
+		if (M->HighwayUfo && M->HighwayUfo->LookMark(Fs.Clock(), Shoulder)) Write(TEXT("look:shoulder"), TEXT("road"), Shoulder.X, Shoulder.Z, TEXT("worth a look: the shoulder"));
+	}
 	// The round's stops left today.
 	if (Fs.Round && Fs.Field)
 	{
