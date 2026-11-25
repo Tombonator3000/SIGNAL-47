@@ -175,6 +175,7 @@ private:
 	// SAVE-THUMB-20261125: the picture on its way back from the GPU (S47Flow.cpp), at most one; Step picks it up
 	struct FThumbReadback;
 	TSharedPtr<FThumbReadback, ESPMode::ThreadSafe> ThumbReadback;
+	bool bThumbsClosed = false; // REVIEW4-20261125: set at the engine's exit (OnEnginePreExit): no new readback
 	bool AimThumbCapture();      // the target and the capture made once, aimed at the eye, the scene drawn (queued); false: none
 	bool BeginThumbCapture();    // AimThumbCapture and the copy to a readback queued; false when it could not start
 	void StepThumbReadback();    // the readback polled on the render thread; the picture taken into LastThumb once it is there
