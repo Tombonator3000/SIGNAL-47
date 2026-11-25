@@ -2043,6 +2043,34 @@
       "duration_seconds": 6.36,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 6.15
+    },
+    "FF_WALKIE_crosstalk_1": {
+      "file": "DaleVoice/FF_WALKIE_crosstalk_1.wav",
+      "sha256": "cdc34f3ad78745513030eac5854acefac7aaffcdb06a31517d4535cd7f5986b3",
+      "duration_seconds": 5.04,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.83
+    },
+    "FF_WALKIE_crosstalk_2": {
+      "file": "DaleVoice/FF_WALKIE_crosstalk_2.wav",
+      "sha256": "ff458a8071d6497e0d19b4cddc2bec7e760a6446c0d3c49caf7732b76bd76bdc",
+      "duration_seconds": 5.09,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 4.9
+    },
+    "FF_WALKIE_crosstalk_3": {
+      "file": "DaleVoice/FF_WALKIE_crosstalk_3.wav",
+      "sha256": "b883c72ed5a6d2b7fb13ab24bbd7446547eb5e95e9b13f9238b94e08711785e6",
+      "duration_seconds": 4.59,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.39
+    },
+    "FF_WALKIE_crosstalk_4": {
+      "file": "DaleVoice/FF_WALKIE_crosstalk_4.wav",
+      "sha256": "836e5c45b616c25457406a21900acf5d1f5b8eab1ca61625523df28a527f78e6",
+      "duration_seconds": 4.53,
+      "speech_start_seconds": 0.11,
+      "speech_end_seconds": 4.33
     }
   },
   "voice": "dale"

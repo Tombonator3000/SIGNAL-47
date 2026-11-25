@@ -251,6 +251,24 @@ def close_encounter():
     return out
 
 
+def crosstalk():
+    """CROSSTALK-20261125: Dale's four short lines on the Hive's carriers (S47Crosstalk.cpp DaleLine: `case N:` / `default:` returning "DALE: ...")."""
+    out = []
+    path = CPP / 'S47Crosstalk.cpp'
+    lines = lines_of(path)
+    n = 0
+    for i, line in enumerate(lines):
+        m = re.search(r'(?:case \d+|default):\s*return TEXT\(' + LIT + r'\)', line)
+        if m and 'DaleLine' in ''.join(lines[max(0, i - 8):i]):
+            text = unescape(m.group(1))
+            if not text.startswith('DALE: '):
+                continue
+            n += 1
+            out.append({'id': f'FF_WALKIE_crosstalk_{n}', 'text': text[6:], 'channel': 'walkie', 'source': f'{rel(path)}:{i + 1}',
+                        'kind': 'crosstalk'})
+    return out
+
+
 def director():
     out = []
     files = [DIRECTOR / 'director.json'] + sorted((DIRECTOR / 'scripted').glob('*.json'))
@@ -310,7 +328,7 @@ def template_domains():
 
 def build():
     entries = finish(story('EveningShift', 'evening') + story('HorrorStory', 'horror') + predecessor_text() + big_night()
-                     + week_case() + relays() + close_encounter() + director())
+                     + week_case() + relays() + close_encounter() + crosstalk() + director())
     stats = collections.OrderedDict()
     for e in entries:
         group = f"{e['pack']}/{e['kind']}"

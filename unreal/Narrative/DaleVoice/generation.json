@@ -18041,6 +18041,254 @@
       },
       "take_identity": "0e96a47cc71ec641",
       "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WALKIE_crosstalk_1": {
+      "line_id": "FF_WALKIE_crosstalk_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "A carrier on no card, and you logged it. Good. Write the time down. The time is the whole point.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "A carrier on no card, and you logged it. Good. Write the time down. The time is the whole point."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "8412055b",
+        "audio_path": "8412055b.wav",
+        "duration": 5.14,
+        "gen_time": 3.08,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "3b64c9414285decaed58a1a42560c30309c984d7e7dbfda536bf7b576147e782",
+      "file": "FF_WALKIE_crosstalk_1.wav",
+      "audio": {
+        "duration_seconds": 5.04,
+        "peak_dbfs": -5.2470869822137285,
+        "rms_dbfs": -20.89678361159111,
+        "nonsilent_rms_dbfs": -19.979172774263795,
+        "nonsilent_seconds": 4.08,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.83,
+        "longest_internal_pause_seconds": 0.26,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.1,
+          5.14
+        ],
+        "raw_duration_seconds": 5.14,
+        "constant_gain_db": -3.2288,
+        "integrated_lufs": -20.5,
+        "bytes": 483884,
+        "sha256": "cdc34f3ad78745513030eac5854acefac7aaffcdb06a31517d4535cd7f5986b3",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "4faf300ff9d249f1",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WALKIE_crosstalk_2": {
+      "line_id": "FF_WALKIE_crosstalk_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Now it has a bearing. It is on your map. Drive out or do not, but do not tell me you did not see it.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Now it has a bearing. It is on your map. Drive out or do not, but do not tell me you did not see it."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "0a1f85b5",
+        "audio_path": "0a1f85b5.wav",
+        "duration": 5.2,
+        "gen_time": 1.57,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "9f60bf6b4506f84ff96de29336611c3a54f78eaf2a53a4a295a33c78098a60b9",
+      "file": "FF_WALKIE_crosstalk_2.wav",
+      "audio": {
+        "duration_seconds": 5.09,
+        "peak_dbfs": -4.901944663670691,
+        "rms_dbfs": -20.83525805793832,
+        "nonsilent_rms_dbfs": -20.000648587257842,
+        "nonsilent_seconds": 4.2,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 4.9,
+        "longest_internal_pause_seconds": 0.22,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          5.2
+        ],
+        "raw_duration_seconds": 5.2,
+        "constant_gain_db": -2.8163,
+        "integrated_lufs": -20.3,
+        "bytes": 488684,
+        "sha256": "ff458a8071d6497e0d19b4cddc2bec7e760a6446c0d3c49caf7732b76bd76bdc",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "50f9130e2b2a1ed1",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WALKIE_crosstalk_3": {
+      "line_id": "FF_WALKIE_crosstalk_3",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "That one is too clean. Like somebody keying a set on purpose. If you go, take the lamp.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "That one is too clean. Like somebody keying a set on purpose. If you go, take the lamp."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "1ad87ddd",
+        "audio_path": "1ad87ddd.wav",
+        "duration": 4.71,
+        "gen_time": 1.49,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "9af825da6b4f372b12bbacd195cd121f3326d066934932add3382fc5501aeacd",
+      "file": "FF_WALKIE_crosstalk_3.wav",
+      "audio": {
+        "duration_seconds": 4.59,
+        "peak_dbfs": -4.6746992986484415,
+        "rms_dbfs": -20.798944563951487,
+        "nonsilent_rms_dbfs": -19.955841383010487,
+        "nonsilent_seconds": 3.78,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.39,
+        "longest_internal_pause_seconds": 0.3,
+        "first_2ms_peak": 9.1552734375e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          4.7
+        ],
+        "raw_duration_seconds": 4.71,
+        "constant_gain_db": -2.5788,
+        "integrated_lufs": -19.7,
+        "bytes": 440684,
+        "sha256": "b883c72ed5a6d2b7fb13ab24bbd7446547eb5e95e9b13f9238b94e08711785e6",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "2d65db717918a962",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WALKIE_crosstalk_4": {
+      "line_id": "FF_WALKIE_crosstalk_4",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "So the carrier pointed at something. Tell me what you saw. Not what you think it was.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "So the carrier pointed at something. Tell me what you saw. Not what you think it was."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "1276e21e",
+        "audio_path": "1276e21e.wav",
+        "duration": 4.65,
+        "gen_time": 1.46,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "2baa183b946d1ae9280e05ec6d1f93a1207618464de52f6d66839963133424a3",
+      "file": "FF_WALKIE_crosstalk_4.wav",
+      "audio": {
+        "duration_seconds": 4.53,
+        "peak_dbfs": -4.995193585493051,
+        "rms_dbfs": -20.651852439771762,
+        "nonsilent_rms_dbfs": -19.888855403538372,
+        "nonsilent_seconds": 3.8,
+        "speech_start_seconds": 0.11,
+        "speech_end_seconds": 4.33,
+        "longest_internal_pause_seconds": 0.16,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          4.65
+        ],
+        "raw_duration_seconds": 4.65,
+        "constant_gain_db": -3.0616,
+        "integrated_lufs": -19.7,
+        "bytes": 434924,
+        "sha256": "836e5c45b616c25457406a21900acf5d1f5b8eab1ca61625523df28a527f78e6",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "8fb3d10aca260ae6",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
     }
   },
   "base_settings": {
@@ -18069,5 +18317,5 @@
   "human_listened": false,
   "speaker_similarity": "UNVERIFIED",
   "emotional_delivery": "UNVERIFIED",
-  "updated_utc": "2026-11-25T00:18:32.044075+00:00"
+  "updated_utc": "2026-11-25T03:27:53.805148+00:00"
 }

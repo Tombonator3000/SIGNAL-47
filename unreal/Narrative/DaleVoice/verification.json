@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "completed_utc": "2026-11-25T00:29:14.189672+00:00",
+  "completed_utc": "2026-11-25T06:53:02.359399+00:00",
   "status": "PASS",
   "word_status": "CHECKED_WITH_UNRESOLVED_ASR",
   "unresolved_asr": [
@@ -13,27 +13,27 @@
     "FF_BIG_HailFirst",
     "FF_WALKIE_late_out"
   ],
-  "required_takes": 291,
-  "present_takes": 291,
+  "required_takes": 295,
+  "present_takes": 295,
   "missing": [],
   "failures": [],
   "format": "WAV PCM16 mono 48000 Hz",
   "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
   "by_actor": {
     "DALE": {
-      "takes": 291,
-      "seconds": 1463.43
+      "takes": 295,
+      "seconds": 1482.68
     }
   },
-  "total_seconds": 1463.43,
+  "total_seconds": 1482.68,
   "integrated_lufs_range": [
     -21.3,
     -18.8
   ],
   "asr_summary": {
-    "checked": 291,
-    "strict_exact": 242,
-    "normalized_exact": 253,
+    "checked": 295,
+    "strict_exact": 246,
+    "normalized_exact": 257,
     "reviewed_differences": [
       "D31_TAPE_002",
       "D31_WARD_001",
@@ -6516,6 +6516,94 @@
         "strict_word_edits": 0,
         "normalized_word_edits": 0,
         "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_WALKIE_crosstalk_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_WALKIE_crosstalk_1.wav",
+      "sha256": "cdc34f3ad78745513030eac5854acefac7aaffcdb06a31517d4535cd7f5986b3",
+      "seed": 42,
+      "duration_seconds": 5.04,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.83,
+      "peak_dbfs": -5.247,
+      "nonsilent_rms_dbfs": -19.979,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.26,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "A carrier on no card and you logged it. Good, write the time down. The time is the whole point.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 20
+      },
+      "problems": []
+    },
+    "FF_WALKIE_crosstalk_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_WALKIE_crosstalk_2.wav",
+      "sha256": "ff458a8071d6497e0d19b4cddc2bec7e760a6446c0d3c49caf7732b76bd76bdc",
+      "seed": 42,
+      "duration_seconds": 5.09,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 4.9,
+      "peak_dbfs": -4.902,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -20.3,
+      "longest_internal_pause_seconds": 0.22,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Now it has a bearing. It is on your map. Drive out or do not, but do not tell me you did not see it.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_WALKIE_crosstalk_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_WALKIE_crosstalk_3.wav",
+      "sha256": "b883c72ed5a6d2b7fb13ab24bbd7446547eb5e95e9b13f9238b94e08711785e6",
+      "seed": 42,
+      "duration_seconds": 4.59,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.39,
+      "peak_dbfs": -4.675,
+      "nonsilent_rms_dbfs": -19.956,
+      "integrated_lufs": -19.7,
+      "longest_internal_pause_seconds": 0.3,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "That one is too clean. Like somebody keying a set on purpose. If you go, take the lamp.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 18
+      },
+      "problems": []
+    },
+    "FF_WALKIE_crosstalk_4": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_WALKIE_crosstalk_4.wav",
+      "sha256": "836e5c45b616c25457406a21900acf5d1f5b8eab1ca61625523df28a527f78e6",
+      "seed": 42,
+      "duration_seconds": 4.53,
+      "speech_start_seconds": 0.11,
+      "speech_end_seconds": 4.33,
+      "peak_dbfs": -4.995,
+      "nonsilent_rms_dbfs": -19.889,
+      "integrated_lufs": -19.7,
+      "longest_internal_pause_seconds": 0.16,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "So the carrier pointed at something. Tell me what you saw, not what you think it was.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 17
       },
       "problems": []
     }

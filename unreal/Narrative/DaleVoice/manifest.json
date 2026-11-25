@@ -9,6 +9,7 @@
   "freeform_cpp": [
    "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp",
    "unreal/Signal47/Source/Signal47/Private/S47CloseEncounter.cpp",
+   "unreal/Signal47/Source/Signal47/Private/S47Crosstalk.cpp",
    "unreal/Signal47/Source/Signal47/Private/S47FarmSite.cpp",
    "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp",
    "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp",
@@ -75,22 +76,26 @@
     "voice": 1,
     "total": 1
    },
+   "freeform/crosstalk": {
+    "voice": 4,
+    "total": 4
+   },
    "freeform/director_script": {
     "disabled": 1,
     "total": 1
    }
   },
   "by_status": {
-   "voice": 291,
+   "voice": 295,
    "alias": 2,
    "template": 25,
    "disabled": 1
   },
   "voice_by_channel": {
    "phone": 78,
-   "walkie": 213
+   "walkie": 217
   },
-  "voice_words": 5516
+  "voice_words": 5596
  },
  "template_domains": {
   "place": {
@@ -3597,6 +3602,42 @@
    "channel": "walkie",
    "source": "unreal/Signal47/Source/Signal47/Private/S47CloseEncounter.cpp:205",
    "kind": "close_encounter",
+   "pack": "freeform",
+   "status": "voice"
+  },
+  {
+   "id": "FF_WALKIE_crosstalk_1",
+   "text": "A carrier on no card, and you logged it. Good. Write the time down. The time is the whole point.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Crosstalk.cpp:289",
+   "kind": "crosstalk",
+   "pack": "freeform",
+   "status": "voice"
+  },
+  {
+   "id": "FF_WALKIE_crosstalk_2",
+   "text": "Now it has a bearing. It is on your map. Drive out or do not, but do not tell me you did not see it.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Crosstalk.cpp:290",
+   "kind": "crosstalk",
+   "pack": "freeform",
+   "status": "voice"
+  },
+  {
+   "id": "FF_WALKIE_crosstalk_3",
+   "text": "That one is too clean. Like somebody keying a set on purpose. If you go, take the lamp.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Crosstalk.cpp:291",
+   "kind": "crosstalk",
+   "pack": "freeform",
+   "status": "voice"
+  },
+  {
+   "id": "FF_WALKIE_crosstalk_4",
+   "text": "So the carrier pointed at something. Tell me what you saw. Not what you think it was.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Crosstalk.cpp:292",
+   "kind": "crosstalk",
    "pack": "freeform",
    "status": "voice"
   },
