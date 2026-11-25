@@ -70,7 +70,22 @@ struct FS47SkyFormationState
  bool Due(double Clock) const { return !bActive&&NextClock>=0&&Clock>=NextClock&&Clock<=NextClock+LateBy; }
  void StartNatural(double Clock,double X,double Z);
  void StartDev(ES47SkyForm InForm,int32 Pace,double X,double Z,double InHeading,double InLateral,double InHeight);
- double Seconds() const { return bFast?24.:95.; }
+ // AGENDA-LEAVE-20261125 (S47AlienAgenda::LeaveShowOn): the crew's leaving (Show 1: gather over the array, a fast line out toward the
+ // bearing, wink out one by one far off) and their coming back (Show 2: the same the other way round, slow and as a V). X, Z the array's
+ // map point, Y the height of the gathering over it, BearingDeg from north, clockwise. Shown as a developer's pass (nothing saved of the
+ // pass itself, no observation); 0 an ordinary pass.
+ int32 Show=0;
+ static constexpr int32 ShowLights=7;
+ static constexpr double ShowLeaveSeconds=40.,ShowBackSeconds=125.,ShowOut=1500.,ShowUp=750.,ShowFar=24000.,ShowRise=1300.;
+ // The leave's beats (seconds): in, gathered, the streak begins, the first light goes out; the coming back has them the other way round.
+ static constexpr double LeaveIn=3.,LeaveGathered=14.,LeaveGo=18.,LeaveWink=30.;
+ static constexpr double BackWinked=22.,BackHere=92.,BackHold=106.;
+ void StartShow(int32 InShow,double X,double Y,double Z,double BearingDeg);
+ // A light's map point and level in a show at T seconds (pure: the self-test asks them). Heading as MapPosition's (Ahead is sin, cos).
+ static FVector ShowAt(int32 InShow,int32 Light,int32 Count,double T,double X,double Y,double Z,double InHeading);
+ static double ShowLevel(int32 InShow,int32 Light,int32 Count,double T);
+ static double HeadingOf(double BearingDeg){return UE_DOUBLE_PI-FMath::DegreesToRadians(BearingDeg);}
+ double Seconds() const { return Show==1?ShowLeaveSeconds:Show==2?ShowBackSeconds:bFast?24.:95.; }
  bool Finished() const;
  // Map metres (S47SkyVisitors::WorldPosition): a pure function of the saved pass and its age, never of the view.
  FVector MapPosition(int32 Light) const;
@@ -175,6 +190,10 @@ public:
  // Lateral and Height (map metres) place it lower or higher in the view: the default is about twenty degrees up.
  bool DevFormation(ES47SkyForm Form,int32 Pace,double Lateral=2600.,double Height=950.);
  void DevFormationStop();
+ // AGENDA-LEAVE-20261125 (S47AlienAgenda::LeaveShowOn): the crew's leaving (S47AlienAgenda::EShow::Leave) or coming back (Back) over SARO's
+ // array now, from SARO or the road. bDev (F10): whatever the night and the switches, nothing kept; else the night's own, kept once
+ // (LeftNight, ReturnedNight, saved). False: not out where it can be seen from (the area), or a show already up. OutAim: the first light.
+ bool StartAgendaShow(int32 InShow,bool bDev,FVector* OutAim=nullptr);
  // The lone high track, the night's 22 percent, now and from where you stand. Only time is asked of it. False: not outdoors in Freeform.
  bool DevHighTrack();
  bool HighTrackOn() const { return FreeformState.Active(); }
@@ -214,6 +233,9 @@ private:
  FS47SkyFormationState Formation;
  int32 LeftNight=0; // ALIEN-AGENDA-20261124: the night the lights left on (StepFormation), once a night
  int32 ReturnedNight=0; // AGENDA2-20261124: the night the lights came back on (StepFormation: 36, 64, ...), once a night
+ // AGENDA-LEAVE-20261125: both saved ("agendaLeft", "agendaBack") so each show is once a save; the receiver's burst once a show
+ bool bShowBurst=false;
+ int32 PlainLeftNight=0,PlainReturnedNight=0; // s47.alien.AgendaLeaveShow 0: AGENDA2-20261124's plain passes, once a session, not saved
  // AGENDA2-EYES-AWAY-20261124: one of the low lights seen away from SARO (S47AlienAgenda::EyesAwayNight), on the first of the nine points.
  // Saved: the night one was last shown and the night one is owed to ("eyesShown", "eyesOwed"); the sighting itself is not.
  struct FAway

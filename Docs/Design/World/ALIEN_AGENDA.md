@@ -142,3 +142,4 @@ Alt styres av én tabell med vekter per fase. Tom kan justere tallene.
 |---|---|
 | `s47.alien.Agenda` | 1 agendaen styrer det som finnes. 0 gir oppførselen fra før |
 | `s47.alien.AfterThirty` | 1 laget kommer tilbake fra natt 36. 0 laget er borte for godt etter natt 30 |
+| `s47.alien.AgendaLeaveShow` | 1 avreisen natt 30 fra 01:30 og hjemkomsten natt 36 fra 00:30 vises over antennene, mot vest-nordvest, én gang per lagring. 0 som før: en rask linje fra 03:30 og en langsom V fra 00:30 over synsfeltet |

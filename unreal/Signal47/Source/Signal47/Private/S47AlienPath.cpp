@@ -72,6 +72,20 @@ namespace S47AlienPathLocal
   TEXT("PATH-TEST2-20261125: 1 (the default): the leaf of a door that stands open is no wall in the alien path grid, as a named leaf already was not (SARO's open corridor door and the service cabinet cut the corridor east of it off: the passing bay, the Operations office, the restroom). 0: as before (an open web door's leaf, which has no id, a collider)."));
 }
 bool S47AlienPath::OpenLeavesOn(){return S47AlienPathLocal::CVarOpenLeaves.GetValueOnAnyThread()!=0;}
+namespace S47AlienPathLocal
+{
+ TAutoConsoleVariable<int32> CVarStepEdges(TEXT("s47.alien.PathStepEdges"),1,
+  TEXT("ROSWELL-HITS-20261125: where the walk's own floor steps by more than a Roswell body's stair step (0.24 m) between two cells side by ")
+  TEXT("side (the raised walk's kerb by the array steps, a stair's open side, a plinth), the ground within 0.2 m of it is Soft in the grid of ")
+  TEXT("the place (a firm way goes round it, INVASION's figures cross it at a cost), not in a door's zone: at SARO (1), everywhere (2), ")
+  TEXT("nowhere (0, as before: the grid had no heights, and its firm way ran over a kerb the body's physical test then refused)."));
+ TAutoConsoleVariable<int32> CVarSaroProps(TEXT("s47.alien.PathSaroProps"),1,
+  TEXT("ROSWELL-HITS-20261125: SARO's solid things the walk has no rect for are solids of the grid: the array steps' two handrails (they ")
+  TEXT("stand 0.3-1.0 m over the treads at z -12.55 and -11.45), the south fence's end posts at x -5.5 and -1.7 (path4: \"node #652 at -1.76 ")
+  TEXT("0.10 18.41\"), the staff lot's wheel stops, the table by the lot and a post base (1); or not (0, as before)."));
+}
+int32 S47AlienPath::StepEdgesMode(){return FMath::Clamp(S47AlienPathLocal::CVarStepEdges.GetValueOnAnyThread(),0,2);}
+bool S47AlienPath::SaroPropsOn(){return S47AlienPathLocal::CVarSaroProps.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::DebugOn(){return S47AlienPathLocal::CVarPathDebug.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::TestFlag()
 {
@@ -101,6 +115,9 @@ void S47AlienPath::FGrid::Begin(const FInput& In)
  Max=Min+FVector2D(W*CellM,H*CellM);
  Cell.Init(uint8(ECell::Soft),W*H);
  Land.Init(0,W*H);
+ // ROSWELL-HITS-20261125: the heights (only with a ground and a step to look for)
+ Height.Reset();Edge.Reset();Want.Reset();HeightRead=0;
+ if(Src.Ground&&Src.EdgeM>0)Height.Init(std::numeric_limits<float>::quiet_NaN(),W*H);
 }
 
 bool S47AlienPath::FGrid::Refresh(const FInput& In,int32 Tiles)
@@ -113,6 +130,8 @@ bool S47AlienPath::FGrid::Refresh(const FInput& In,int32 Tiles)
  for(const FBoxId& R:Src.Hull)Was+=R.Box;
  for(const FBoxId& R:Src.Rooms)Was+=R.Box;
  if(W<=0||!B.bIsValid||!Was.bIsValid||!B.Min.Equals(Was.Min,1e-6)||!B.Max.Equals(Was.Max,1e-6)){Begin(In);return true;}
+ // ROSWELL-HITS-20261125: the step edges turned on or off (or their step changed): the heights read again from the beginning
+ if((In.Ground&&In.EdgeM>0)!=(Height.Num()>0)||In.EdgeM!=Src.EdgeM){Begin(In);return true;}
  // PATH-TILES-20261125: read and only colliders changed: the tiles they touch (s47.alien.PathTiles 0: the whole grid, as before)
  if(bReady&&Read>=W*H&&(Tiles<0?TilesOn():Tiles!=0)&&LocalRefresh(In))return false;
  Src=In;
@@ -134,8 +153,55 @@ bool S47AlienPath::FGrid::Build(int32 Cells)
   Land[Read]=Src.Land&&Src.Land(P.X,P.Y)?1:0;
  }
  if(Read<W*H)return false;
+ // ROSWELL-HITS-20261125 (s47.alien.PathStepEdges): then the walk's floor height of each cell a body may stand in (on the land, or the
+ // middle in a walk rect), as many a call as the land
+ if(Height.Num()==W*H&&HeightRead<W*H)
+ {
+  if(HeightRead==0)
+  {
+   Want=Land;
+   for(const FBoxId& B:Src.Walk)
+   {
+    int32 X0,X1,Z0,Z1;
+    if(!SpanCells(B.Box.Min.X,B.Box.Max.X,Min.X,W,X0,X1)||!SpanCells(B.Box.Min.Y,B.Box.Max.Y,Min.Y,H,Z0,Z1))continue;
+    for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X){const FVector2D P=Mid(X+Z*W);if(InBox(B.Box,P.X,P.Y))Want[X+Z*W]=1;}
+   }
+  }
+  for(const int32 End=FMath::Min(W*H,HeightRead+FMath::Max(1,Cells));HeightRead<End;++HeightRead)
+  {
+   if(!Want[HeightRead])continue;
+   const FVector2D P=Mid(HeightRead);
+   Height[HeightRead]=float(Src.Ground(P.X,P.Y));
+  }
+  if(HeightRead<W*H)return false;
+  Want.Empty();
+  Edges();
+ }
  Finish();
  return true;
+}
+
+void S47AlienPath::FGrid::Edges()
+{
+ using namespace S47AlienPathLocal;
+ // a cell is on a step when it and the cell beside it (east or south) both have a floor and the two differ by more than EdgeM; the
+ // band: every cell within EdgeBandM of one (a square, two passes)
+ TArray<uint8> On;On.Init(0,W*H);
+ const float Step=float(Src.EdgeM);
+ for(int32 Z=0;Z<H;++Z)for(int32 X=0;X<W;++X)
+ {
+  const int32 I=X+Z*W;const float Hi=Height[I];
+  if(!FMath::IsFinite(Hi))continue;
+  if(X<W-1){const float Hn=Height[I+1];if(FMath::IsFinite(Hn)&&FMath::Abs(Hi-Hn)>Step){On[I]=1;On[I+1]=1;}}
+  if(Z<H-1){const float Hn=Height[I+W];if(FMath::IsFinite(Hn)&&FMath::Abs(Hi-Hn)>Step){On[I]=1;On[I+W]=1;}}
+ }
+ const int32 Band=FMath::Max(0,FMath::RoundToInt32(EdgeBandM/CellM));
+ TArray<uint8> Row;Row.Init(0,W*H);
+ for(int32 Z=0;Z<H;++Z)for(int32 X=0;X<W;++X)if(On[X+Z*W])for(int32 D=FMath::Max(0,X-Band);D<=FMath::Min(W-1,X+Band);++D)Row[D+Z*W]=1;
+ Edge.Init(0,W*H);
+ int32 Count=0;
+ for(int32 Z=0;Z<H;++Z)for(int32 X=0;X<W;++X)if(Row[X+Z*W])for(int32 D=FMath::Max(0,Z-Band);D<=FMath::Min(H-1,Z+Band);++D)if(!Edge[X+D*W]){Edge[X+D*W]=1;++Count;}
+ UE_LOG(LogTemp,Display,TEXT("S47: alien path: the walk's floor steps by more than %.2f m at %d cells: %d cells round them are Soft (s47.alien.PathStepEdges)"),Src.EdgeM,On.FilterByPredicate([](uint8 V){return V!=0;}).Num(),Count);
 }
 
 void S47AlienPath::FGrid::Finish()
@@ -230,6 +296,19 @@ void S47AlienPath::FGrid::Raster(const FCells& R)
   int32 X0,X1,Z0,Z1;
   if(!SpanCells(B.Box.Min.X-HullM,B.Box.Max.X+HullM,Min.X,W,X0,X1)||!SpanCells(B.Box.Min.Y-HullM,B.Box.Max.Y+HullM,Min.Y,H,Z0,Z1)||!Clip(X0,X1,Z0,Z1))continue;
   for(int32 Z=Z0;Z<=Z1;++Z)for(int32 X=X0;X<=X1;++X)if(Cell[X+Z*W]==uint8(ECell::Soft))Cell[X+Z*W]=uint8(ECell::Hard);
+ }
+ // ROSWELL-HITS-20261125 (s47.alien.PathStepEdges): ground round a step of the walk's floor is Soft (after the walls: it is no wall),
+ // but not in a door's zone (EdgeBandM round it: a threshold's step is the door's)
+ if(Edge.Num()==W*H)
+ {
+  for(int32 Z=R.Z0;Z<=R.Z1;++Z)for(int32 X=R.X0;X<=R.X1;++X)
+  {
+   const int32 I=X+Z*W;
+   if(!Edge[I]||Cell[I]!=uint8(ECell::Free))continue;
+   const FVector2D P=Mid(I);
+   if(Src.Doors.ContainsByPredicate([&P](const FBoxId& D){return InBox(D.Box,P.X,P.Y,EdgeBandM);}))continue;
+   Cell[I]=uint8(ECell::Soft);
+  }
  }
  // what stands in the way: every cell a collider reaches into (by more than 2 cm: its face on a cell's edge is not in the cell)
  for(const FBoxId& B:Src.Solid)
