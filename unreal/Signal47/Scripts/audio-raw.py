@@ -305,9 +305,10 @@ except (ValueError, OSError, KeyError, TypeError) as exc:
 try:
     spec = importlib.util.spec_from_file_location('s47_radiohost_catalog', os.path.join(ROOT, 'unreal', 'Narrative', 'RadioHostVoice', 'catalog.py'))
     radiohost_catalog = importlib.util.module_from_spec(spec)
+    sys.modules.pop('paths', None)  # each catalog has its own paths.py next to it
     spec.loader.exec_module(radiohost_catalog)
     print('S47: raw voice radiohost: %d takes' % radiohost_catalog.import_raw(radiohost_catalog.build(), Path(RAW)))
-except (ValueError, OSError, KeyError, TypeError) as exc:
+except (ValueError, OSError, KeyError, TypeError, ImportError) as exc:
     print('S47: raw voice radiohost left out: %s' % exc, file=sys.stderr)
 # EARL-TOWN-20261118: Earl met in town, the same designed voice, as the "radiohost-town" bank (catalog.py --set town).
 # FS47EarlDialogue (kind earl) reads it; a reply without takes stays text.
@@ -321,9 +322,10 @@ except (ValueError, OSError, KeyError, TypeError, NameError) as exc:
 try:
     spec = importlib.util.spec_from_file_location('s47_townvoices_catalog', os.path.join(ROOT, 'unreal', 'Narrative', 'TownVoices', 'catalog.py'))
     town_catalog = importlib.util.module_from_spec(spec)
+    sys.modules.pop('paths', None)  # RadioHostVoice/paths.py is cached under the same name
     spec.loader.exec_module(town_catalog)
     print('S47: raw voice townvoices: %d takes' % town_catalog.import_raw(town_catalog.build(), Path(RAW)))
-except (ValueError, OSError, KeyError, TypeError) as exc:
+except (ValueError, OSError, KeyError, TypeError, ImportError) as exc:
     print('S47: raw voice townvoices left out: %s' % exc, file=sys.stderr)
 
 # core/radioVoice.ts and core/readAloud.ts decode only the selected clips, so keep the banks outside
