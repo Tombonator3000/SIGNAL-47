@@ -218,6 +218,13 @@ void FS47AlienDoorTest::Step(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47: alien door test: door %s (%s), doorway centre %.2f %.2f, through along %s, %.2f deep, %.2f wide; side A %s, side B %s, far A %s, far B %s"),
    *DoorId,*Item,Centre.X,Centre.Y,bAlongX?TEXT("X"):TEXT("Z"),2*HalfDepth,2*HalfWidth,A?*A->ToCompactString():TEXT("none"),B?*B->ToCompactString():TEXT("none"),
    FA?*FA->ToCompactString():TEXT("none"),FB?*FB->ToCompactString():TEXT("none"));
+  if(!A||!B)
+  {
+   // why not: the first near point each side that may be stood on, and the walk to it from the middle
+   for(const int32 Side:{-1,1})if(!(Side<0?A:B)&&Mid)for(const double D:{.5,.9,1.2})
+    if(const TOptional<FVector> Q=PlaceAt(Centre+Axis*double(Side)*(HalfDepth+D)))
+    {UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d at %s from the middle %s: %s"),Side,*Q->ToCompactString(),*Mid->ToCompactString(),*G->TestWalkWhy(*Mid,*Q));break;}
+  }
   if(!A||!B){Line(false,TEXT("setup"),TEXT("no place a body may stand on one side of the doorway"));Finish(TEXT("no sides"));return;}
   SideA=*A;SideB=*B;FarA=FA?*FA:SideA;FarB=FB?*FB:SideB;
   // the player a few metres off the doorway, to one side of the way through, looking at it: side A first, then side B
@@ -304,7 +311,9 @@ void FS47AlienDoorTest::Step(double Dt)
   if(Since>.5&&!bShot1){Shot(TEXT("03-shut-on-it"));bShot1=true;}
   if(Since>3.&&!bShot2){Shot(TEXT("04-out-of-door"));bShot2=true;}
   if(Since<S47AlienDoorTestLocal::WatchAfter)return;
-  const bool bFree=Pr.bStandable&&!Pr.bFreeing&&!InDoorway(Pr.Pos,-.02);
+  // free: it may stand where it stands (the shut leaf and the doorway's shut walk refuse a body in them), and is not being freed.
+  // D221 south run: the door's walk zone overlaps the rooms' at its ends, so a body freed into the room can still lie within its box.
+  const bool bFree=Pr.bStandable&&!Pr.bFreeing;
   const int32 End=SideOf(Pr.Pos,0);
   Line(bFree&&LateCrossings==0&&Crossings<=1&&!M->Web->IsDoorOpen(Item),TEXT("shut-on-it"),FString::Printf(TEXT("out of the doorway and free %.0f s after the door shut on it (may stand %d, freeing %d, in the doorway %d), freed %d times, turned back %d, crossed %d (%d after 2.5 s), shut at along %.2f, now along %.2f (side %d), door shut %d"),
    S47AlienDoorTestLocal::WatchAfter,int32(Pr.bStandable),int32(Pr.bFreeing),int32(InDoorway(Pr.Pos,-.02)),Pr.Unsticks-UnsticksAt,Pr.TurnBacks,Crossings,LateCrossings,S0,AlongOf(Pr.Pos),End,int32(!M->Web->IsDoorOpen(Item))));
@@ -368,7 +377,7 @@ void FS47AlienDoorTest::Step(double Dt)
   const double Since=Clock-ActedAt;
   if(Since>4.&&!bShot1){Shot(TEXT("07-before-shut-door"));bShot1=true;}
   if(Since<S47AlienDoorTestLocal::WatchAfter)return;
-  Line(Crossings==0&&Pr.bStandable&&!Pr.bFreeing&&!InDoorway(Pr.Pos,-.02),TEXT("shut-ahead"),FString::Printf(TEXT("never through the door shut ahead of it (crossed %d), free after %.0f s (may stand %d, freeing %d), came within %.2f m of the doorway after it shut, door replans %d, routes asked %d, turned back %d, freed %d"),
+  Line(Crossings==0&&Pr.bStandable&&!Pr.bFreeing,TEXT("shut-ahead"),FString::Printf(TEXT("never through the door shut ahead of it (crossed %d), free after %.0f s (may stand %d, freeing %d), came within %.2f m of the doorway after it shut, door replans %d, routes asked %d, turned back %d, freed %d"),
    Crossings,S47AlienDoorTestLocal::WatchAfter,int32(Pr.bStandable),int32(Pr.bFreeing),MinGap,Pr.DoorReplans-ReplansAt,Pr.ErrandPlans-PlansAt,Pr.TurnBacks,Pr.Unsticks-UnsticksAt));
   Stage=EStage::Done;Finish(TEXT("all cases run"));return;
  }

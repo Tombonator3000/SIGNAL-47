@@ -571,3 +571,9 @@ bool FS47RoswellGroup::TestWalk(const FVector& From,const FVector& To) const
 {
  return P->World.MoveAllowed(From,To);
 }
+FString FS47RoswellGroup::TestWalkWhy(const FVector& From,const FVector& To) const
+{
+ if(P->World.MoveAllowed(From,To))return TEXT("a straight walk it may take");
+ const TCHAR* A=P->World.StandWhy(From);const TCHAR* B=P->World.StandWhy(To);
+ return FString::Printf(TEXT("refused (from: %s; to: %s; last hit: %s)"),A?A:TEXT("may stand"),B?B:TEXT("may stand"),*P->World.StandHit());
+}
