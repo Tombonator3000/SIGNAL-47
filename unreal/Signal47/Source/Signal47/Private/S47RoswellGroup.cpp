@@ -33,8 +33,8 @@
 namespace S47RoswellGroupLocal
 {
  // PLAY-31-19 (Tom, playtest 31 October, picture 17: the figure stood stuck in the closed entrance door).
- TAutoConsoleVariable<int32> CvRoswellDoorPass2(TEXT("s47.alien.DoorPass2"), 0,
-  TEXT("PLAY-31-19: 1 a small one hears of a door of its place opening or shutting (its group compares the doors each frame): a route whose rest crosses a door just shut is dropped and asked again at once, not walked up to the shut leaf; one with no route that waits to ask again asks at once when a door opens. 0 as today: it learns of a shut door only when its next step is refused at it, and of an opened one when it next asks for a route."));
+ TAutoConsoleVariable<int32> CvRoswellDoorPass2(TEXT("s47.alien.DoorPass2"), 1,
+  TEXT("PLAY-31-19: (default 1, Tom 26 Nov) 1 a small one hears of a door of its place opening or shutting (its group compares the doors each frame): a route whose rest crosses a door just shut is dropped and asked again at once, not walked up to the shut leaf; one with no route that waits to ask again asks at once when a door opens. 0 as today: it learns of a shut door only when its next step is refused at it, and of an opened one when it next asks for a route."));
  TAutoConsoleVariable<int32> CvRoswellDoorUnstick(TEXT("s47.alien.DoorUnstick"), 1,
   TEXT("PLAY-31-19: 1 a small one that a door shut on, or an opened leaf swung over, jerks out of the doorway at once the nearer way (back the way it came, through when it is most of the way through), never through a shut leaf and never in one jump, and cowers a moment by the door; pressed against a doorway it cannot pass (a step refused there three times) it turns back a few metres. 0 as before: no step and no route from where it stands, so it stood in the door for good (FS47RoswellBrain::bFreeDoorways)."));
 }

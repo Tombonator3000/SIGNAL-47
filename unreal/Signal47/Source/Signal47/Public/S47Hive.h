@@ -26,7 +26,7 @@ class FS47FreeformSession;
 //   F10           "Hive journal": tonight's plan, the last nights, the mood and what it believes.
 //   saved         "hive" in the game's save, optional: the mind and tonight's plan. A save without it: a fresh mind from the save's seed.
 //
-// s47.alien.Hive (0 for now: everything exactly as before, nothing planned, nothing fed, nothing saved or written; needs s47.alien.Agenda).
+// s47.alien.Hive (default 1 since 26 Nov; 0: everything exactly as before, nothing planned, nothing fed, nothing saved or written; needs s47.alien.Agenda).
 // s47.alien.HiveSeed (0: the game's seed; another number: that mind, for testing). s47.alien.HiveJournal (1: the journal file, with Hive on).
 // s47.alien.HiveLearn (1: what worked on this player moves the scores, within S47HiveCore::LearnK; 0: beliefs are kept but not used).
 // HIVE-SIGNALS-20261125 (Tom, 25 November: the radio work at SARO should answer to the hive's plan). An act of tonight's plan may leak a

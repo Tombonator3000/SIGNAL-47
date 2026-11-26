@@ -966,7 +966,7 @@ void FS47FreeformSession::InterruptCapture(const FString& Why)
 // take stayed Integrating: every card of nights 12-16 was refused, "Finish the active recording...", until night 16's taking reset it
 // (TakenAway). The week's cash fell $50 short, weeks 2 and 3 ended at -$12 and -$4.) At the turn of the day a take from an earlier day
 // that is not rolling now goes back to Pointed, as TakenAway and Recover do; the card stays and is recorded again. 0 = as before.
-static TAutoConsoleVariable<int32> CVarStaleTakeReset(TEXT("s47.loop.StaleTakeReset"),0,TEXT("PROOF1-TUNE-20261126: at 08:00 a take begun on an earlier day that is not recording now (power, pointing or tuning lost) goes back to Pointed, so it no longer blocks every new card. 0 = as before (it waits until a taking or a lost-contact resets it)."),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarStaleTakeReset(TEXT("s47.loop.StaleTakeReset"),1,TEXT("PROOF1-TUNE-20261126: at 08:00 a take begun on an earlier day that is not recording now (power, pointing or tuning lost) goes back to Pointed, so it no longer blocks every new card. Default 1 (Tom 26 Nov); 0 = as before (it waits until a taking or a lost-contact resets it)."),ECVF_Default);
 void FS47FreeformSession::Step(double Dt)
 {
  if(!bActive||!M||!M->Web||!M->Story||!FMath::IsFinite(Dt)||Dt<=0)return;

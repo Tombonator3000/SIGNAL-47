@@ -19,6 +19,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47TownRoad, Log, All);
 
 namespace
 {
+	// T16-15: the Caliche town roads' second edge (asphalt edge darkened, low gravel kerb). Off until Tom decides; 0 = as before.
+	TAutoConsoleVariable<int32> CvTownRoadEdge(TEXT("s47.look.TownRoadEdge"), 0,
+		TEXT("T16-15: 1 the town roads' asphalt edge darkened by tyres and fading into a low gravel kerb (dirt roads without kerb); 0 as before. Read when the roads are built."),
+		ECVF_Default);
+
 	// The columns across the ribbon, from the left edge to the right: lateral offset in terms of (Half = Width/2, Shoulder, Curb) and the height over
 	// the road's surface. Skirt is the outermost, run down under the ground.
 	enum class ECol : uint8 { Skirt, ShoulderOut, CurbFoot, CurbTopOut, CurbTopIn, Edge, Middle };
@@ -228,7 +233,13 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 	Out.V.Reset(); Out.I.Reset(); Out.Cols = NumCols; Out.Rows = 0;
 	const int32 N = FMath::Min(Line.Num(), Y.Num());
 	if (N < 2) return;
-	const double Half = P.Width * 0.5, Curb = FMath::Max(P.Curb, 0.0);
+	// T16-15 (s47.look.TownRoadEdge): the asphalt's kerb is a low gravel bank (half the height, a long foot) that fades from tyre-dark edge to
+	// warm gravel; a dirt road gets no kerb at all. bEdge2 false: the hard kerb as before.
+	const bool bE2 = P.bEdge2;
+	const double Half = P.Width * 0.5, Curb = FMath::Max(P.Curb, 0.0) * (bE2 ? (P.bAsphalt ? 0.5 : 0.0) : 1.0);
+	const double TopOutLat = bE2 ? 0.3 : 0.2, FootLat = bE2 ? FMath::Max(TopOutLat + 0.05, FMath::Min(P.Shoulder, 0.9)) : 0.25;
+	const double ShoulderLat = bE2 ? FMath::Max(P.Shoulder, FootLat + 0.02) : P.Shoulder;   // (a shoulder under 0.37 m kept the columns in order)
+	const FLinearColor Gravel(0.58f, 0.52f, 0.42f, 1.f);
 	Out.V.Reserve(N * NumCols);
 	double Run = 0;
 	for (int32 R = 0; R < N; ++R)
@@ -247,10 +258,10 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 			double Lat = 0, Dy = 0;
 			switch (Col)
 			{
-			case ECol::Skirt:       Lat = Half + P.Shoulder + P.Skirt; Dy = -0.05; break;
-			case ECol::ShoulderOut: Lat = Half + P.Shoulder;           Dy = -0.03; break;
-			case ECol::CurbFoot:    Lat = Half + 0.25;                 Dy = -0.01; break;
-			case ECol::CurbTopOut:  Lat = Half + 0.2;                  Dy = Curb; break;
+			case ECol::Skirt:       Lat = Half + ShoulderLat + P.Skirt; Dy = -0.05; break;
+			case ECol::ShoulderOut: Lat = Half + ShoulderLat;          Dy = -0.03; break;
+			case ECol::CurbFoot:    Lat = Half + FootLat;              Dy = -0.01; break;
+			case ECol::CurbTopOut:  Lat = Half + TopOutLat;            Dy = Curb; break;
 			case ECol::CurbTopIn:   Lat = Half;                        Dy = Curb; break;
 			case ECol::Edge:        Lat = Half - 0.02;                 Dy = 0; break;
 			case ECol::Middle:      Lat = 0;                           Dy = P.Crown; break;
@@ -259,7 +270,18 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 			const FVector2D At = Line[R] + Nrm * Off;
 			double Yv = Y[R] + Dy;
 			if (Col == ECol::Skirt) Yv = FMath::Min(Yv, Ground(At.X, At.Y) - 0.15);   // down under the land it stands on
-			Out.V.Add({ FVector(At.X, Yv, At.Y), FVector2f(float(Off), float(Run)), Color });
+			FLinearColor Vc = Color;
+			if (bE2 && P.bAsphalt && Col != ECol::Middle)
+			{
+				// edge darkening (tyres, oil, wet) on the driven edge, then fade out over the kerb into gravel colour
+				float Dark = 1.f, ToGravel = 0.f;
+				switch (Col) { case ECol::Edge: Dark = 0.8f; break; case ECol::CurbTopIn: Dark = 0.86f; ToGravel = 0.25f; break; case ECol::CurbTopOut: ToGravel = 0.6f; break;
+					case ECol::CurbFoot: ToGravel = 0.85f; break; default: ToGravel = 1.f; break; }
+				Vc = FLinearColor(Color.R * Dark, Color.G * Dark, Color.B * Dark, 1.f);
+				Vc = FMath::Lerp(Vc, Gravel * FLinearColor(Shade, Shade, Shade, 1.f), ToGravel);
+				Vc.A = 1.f;
+			}
+			Out.V.Add({ FVector(At.X, Yv, At.Y), FVector2f(float(Off), float(Run)), Vc });
 		}
 	}
 	Out.Rows = N;
@@ -421,6 +443,7 @@ namespace
 				else
 				{
 					FRibbonParams Rp; Rp.Width = Road.Width; Rp.Shoulder = Road.Shoulder; Rp.Curb = Road.Curb; Rp.Tint = TintFor(Style, Surface);
+					{ Rp.bEdge2 = CvTownRoadEdge.GetValueOnGameThread() != 0; Rp.bAsphalt = Surface == TEXT("asphalt"); }
 					if (Style) Rp.Crown = Style->N(TEXT("crown"), Rp.Crown);
 					FRibbon Ribbon;
 					BuildRibbon(Road.Line, Y, Rp, GroundFn, Ribbon);

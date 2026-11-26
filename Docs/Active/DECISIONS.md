@@ -621,3 +621,29 @@ Tom: «Fjern [golferens navn], sterling Stack og Stanton må fjernes. Tar dine a
 - **Skolen og Grange:** skal få runder i Blender med referansebilder av skoler og Grange-haller fra 1980-tallet. Referansene med lisens ligger utenfor Git (`~/scratch-bm/refs/school-grange-20261123`). Grange får sin første ekte modell i stedet for TEMP-boksene.
 - **Nye FAB-eiendeler (Desktop/SIGNAL 47/FAB, 23. nov):** de skal tas i bruk, og duplikater fjernes. Alt importeres til `Content/Licensed` (aldri Git), og hver utskifting har en bryter tilbake til det gamle utseendet. Megaplants (som dry common reed) kan bare legges inn fra Unreal-editorens Fab-plugin. Tom gjør det i editoren, og Claude sprer dem etterpå med vegetasjonskoden.
 - **Feil Tom så i 0.9.185:** introfilmen (VHS-logoen) stopper i rundt 10 sekunder mens verden bygges, og fjerne fjell og objekter har et lyst omriss mot himmelen. Begge skal rettes, med bryter tilbake.
+
+## 26. november 2026: Toms valg om brytere og åpne spørsmål
+
+#### Toms valg 26. november ca. 10:35 (brytere og spørsmål)
+Tom: «1:på 2:nei 3:ja 4:på.5:på.6:ok.7:ja.8: bra! 12:kan hoppes over hvis nok spill er lastet inn. 13:nei.14:nei.15: er merged.» Godkjente også de nye stemmelinjene («godtar nye lyd linjer»).
+- På som standard: `s47.loop.StaleTakeReset`, `RepairWaive`, `LastStretchOut`, `s47.perf.NaniteDice`, `s47.perf.ShadowNoHZB`, `s47.look.ToiletV2Haze` (toalett V2 godkjent), `s47.alien.DoorPass2`.
+- `s47.loop.Week2Lull` forblir av. `MirrorEveryOther` dekkes av «Mirror quality» i grafikkvalgene.
+- Startbåndet kan hoppes over når spillet er klart nok til menyen (`s47.startup.TapeSkip`).
+- Nei til å ta i bruk «You hear that up top?»-linjen og til nye designede stemmer for servitrisen, Nora Vega, sjåføren og romvesenene.
+- Skolen: Tom har ikke kjørt seg fast; SCHOOL-V2-kontrollturen er ikke en feil.
+- Prosjektbiblioteket PR #15 er flettet.
+
+#### Toms valg 26. november ca. 10:50 (eldre spørsmål 16–25)
+Tom: «16:slå på. 17:behold. 18: ett trykk, men la maskinen på siden fungere som oppskalereren for bilder man ønsker forstørret. 19:sett inn som valg i options så jeg får testet. 20:lokalt enn så lenge. 21:vil ha klatring i spillet ved stiger (også ved saro). 22: ja også 1420. 23: ja. 24:ligger der. 25: a:gi meg lytteprøve så avgjør jeg. b: ja»
+- The Hive på som standard (`s47.alien.Hive 1`).
+- Sheriffbilen: Fairheaven LT '80 i fylkets brune og hvite lakk beholdes (SHERIFF-CAR-CHOICE lukkes).
+- Mørkerommet: benken blir ett trykk; maskinen ved siden blir forstørreren for bilder spilleren vil ha større.
+- look86 blir et valg i grafikkvalgene (av som standard) så Tom kan prøve.
+- Unarius-klippet: bare lokalt inntil videre.
+- Klatring i stiger: låven og SARO.
+- Intro Drive spilles også på 1420 AM.
+- Himmellysene større på avstand; flare-laget også på låve- og oppdragslys.
+- `rock_strips.json` blir liggende i repoet.
+- Cosmic ambient: Tom avgjør etter lytteprøve (sendt 26. nov). Tripo-modellen Cosmic i glimtene: ja.
+
+- Stemmelinjene fra 26. nov (Dale-hendelser, SCEN-REDHILL, bylinjer) er godkjent: «godtar nye lyd linjer».

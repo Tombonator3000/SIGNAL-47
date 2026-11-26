@@ -171,6 +171,9 @@ static TAutoConsoleVariable<int32> CVarSaveThumbAsync(TEXT("s47.save.ThumbAsync"
 // in the frame at the door). It now shares a picture taken in the last s47.save.DepartureThumbAge seconds (at most 120, as the routine
 // autosaves do); 0: a new picture every time, as 0.9.185.
 // SAVE-THUMB-20261125: the save picture's GPU readback (176-288 ms in the save's frame) no longer holds the frame for an autosave
+// D203-20261126 (Tom's play of 0.9.198: 106-191 ms at each autosave, "store 79 ms" of it the record's text, the .bak and the fsyncs):
+// a routine autosave's record is built in the frame as before, its JSON text and disk write done by a worker (FS47SaveStore::bAsyncNext)
+static TAutoConsoleVariable<int32> CVarSaveAsyncWrite(TEXT("s47.save.AsyncWrite"), 0, TEXT("D203: 1: a routine autosave's JSON text and disk write (the .bak, fsyncs, rename; the timed copy too) are done on a worker; the file written is the same; every other save, a load, a delete and quitting wait for it first. Manual saves, saves on the way out and NEW GAME's first save are written in the frame. 0: every save written in the frame, as before."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarSaveAsyncThumb(TEXT("s47.save.AsyncThumb"), 1, TEXT("1: an autosave that wants a new save picture keeps the last one and has a new one read back from the GPU over the next frames, without waiting (the picture for the saves after it; also when the last one is a minute old); a manual save, the first picture of a case and a save under a menu still capture in the frame. 0: as before (every new picture read back in the save's frame)."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarSaveThumbGuard(TEXT("s47.save.ThumbGuard"), 1, TEXT("REVIEW4-20261125: 1: a save picture read back late is dropped when a newer one was taken in the frame since it began, and a readback still on its way is let go on the render thread at the engine's exit (never freed after the RHI is down). 0: as before."), ECVF_Default);
 // PLAYLOG-FIX-20261125 (Tom's play of 0.9.198: a 176-264 ms hitch at each autosave): a save that holds the frame this long or more says
@@ -422,6 +425,7 @@ void US47Flow::Init(US47Main* InM)
 	M->InitRadio();
 	LoadStore();
 	Saves.Init();
+	Saves.OnAsyncFail = [this](const FString& Err) { AutosaveFailed(Err); }; // D203-20261126: a background write that failed
 	// the settings shared by the pause menu and the title screen; all kept on this device
 	// Old profiles retain their existing lighting; advanced preferences are device-wide.
 	Quality = S47J::Str(Store, TEXT("quality"), TEXT("high"));
@@ -789,6 +793,7 @@ void US47Flow::Boot()
 void US47Flow::Step(double Dt)
 {
  StoryTitleTest(Dt);
+	Saves.Pump(); // D203-20261126 (s47.save.AsyncWrite): a background save write done: its sweep and seen.json
 	StepThumbReadback(); // SAVE-THUMB-20261125: a save picture on its way back from the GPU
 	// REVIEW2-20261124: the window's close request (ExitSave), on the game viewport as it is
 	if (GEngine && GEngine->GameViewport && CloseViewport.Get() != GEngine->GameViewport)
@@ -2283,8 +2288,9 @@ void US47Flow::WriteAutosave(const TCHAR* How)
 	// 30 seconds. Routine autosaves share a recent picture; milestones and every other save take a new one.
 	bReuseThumb = !bPendingFreshThumb; bPendingFreshThumb = false;
 	FString Err;
+	Saves.bAsyncNext = CVarSaveAsyncWrite.GetValueOnGameThread() != 0; // D203-20261126 (s47.save.AsyncWrite): the routine autosave only
 	const TOptional<FS47SaveMeta> Meta = WriteSave(TEXT("auto"), -1, Err);
-	bReuseThumb = false;
+	Saves.bAsyncNext = false; bReuseThumb = false;
 	if (!Meta.IsSet()) { AutosaveFailed(Err); return; }
 	UE_LOG(LogS47Flow, Display, TEXT("S47: autosave %s (reason: %s; %d request%s; %s since last; thumb %s)"), *Meta->Id, *Why, Requests, Requests == 1 ? TEXT("") : TEXT("s"),
 		Before < -1e8 ? TEXT("first") : *FString::Printf(TEXT("%.0f s"), GLastSaveWrittenAt - Before), *LastThumbHow);
