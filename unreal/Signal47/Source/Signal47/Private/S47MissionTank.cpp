@@ -204,7 +204,7 @@ bool FS47MissionTank::Near(const FString& A,double R) const
 }
 bool FS47MissionTank::InSaroRoom() const
 {
- return M&&M->Web&&M->Player&&M->Web->Area()==S47MTank::Saro&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos);
+ return M&&M->Web&&M->Player&&M->Web->Area()==S47MTank::Saro&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos)&&!M->Player->OnRoof(); // (LADDERS-20261126: not on its roof)
 }
 bool FS47MissionTank::Daylight() const
 {

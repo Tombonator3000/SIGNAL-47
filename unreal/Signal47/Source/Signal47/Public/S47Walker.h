@@ -141,6 +141,8 @@ public:
 	TSharedPtr<class FS47Ladders> Ladders;
 	bool OnLadder() const;
 	bool OnLadderOrDeck() const;
+	// on a ladder or deck out under the sky (SARO's roof ladder and the control room's roof): outdoors, whatever room is under the feet
+	bool OnRoof() const;
 	// a drop from Height over the floor (letting go of a ladder): the jump's own fall and landing
 	void Drop(double Height);
 	// the floor under X, Z read down from FromY (as the walker's own floor, reaching 8 m down)

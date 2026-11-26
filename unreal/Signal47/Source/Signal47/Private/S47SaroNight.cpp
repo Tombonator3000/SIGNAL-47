@@ -304,6 +304,7 @@ FString US47SaroNight::DarkWhere() const
 	// where the player is for it: the photo lab, out in the yard and the grounds close by, the control room
 	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
 	if (Area() != TEXT("saro") || Driving()) return TEXT("away");
+	if (M->Player && M->Player->OnRoof()) return TEXT("yard"); // LADDERS-20261126: up on the roof, out where the night is
 	if (Inside(TEXT("yard.zone.lab"), P) || Inside(TEXT("yard.zone.labDoor"), P)) return TEXT("lab");
 	if (Inside(TEXT("room.bounds"), P)) return TEXT("room");
 	if (S47SaroInterior::ContainsPassingBay(M->Web, P)) return TEXT("away");
@@ -389,7 +390,7 @@ void US47SaroNight::StepArray(double Dt, bool bModal)
 	{
 		const bool bInSaro = Area() == TEXT("saro"), bOnFoot = bInSaro && !Driving();
 		FS47ArrayIn S;
-		S.bSaro = bInSaro; S.bRoom = bOnFoot && Inside(TEXT("room.bounds"), P); S.bOutside = bOnFoot && M->Space == TEXT("yard"); S.bCab = bInSaro && Driving();
+		S.bSaro = bInSaro; S.bRoom = bOnFoot && Inside(TEXT("room.bounds"), P) && !(M->Player && M->Player->OnRoof()); S.bOutside = bOnFoot && M->Space == TEXT("yard"); S.bCab = bInSaro && Driving();
 		S.Cam = Camera(); S.Eye = Eye();
 		S.bWarning = AbStage() != TEXT("calm");
 		if (Follow->Mode != TEXT("idle")) { TSet<FString> Ids; for (const FS47DishesFollow::FState& St : Follow->State()) Ids.Add(St.Id); S.Taken = Ids; }

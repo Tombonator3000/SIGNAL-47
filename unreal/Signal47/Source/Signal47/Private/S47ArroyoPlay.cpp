@@ -62,7 +62,7 @@ bool FS47MissionArroyo::Near(const FString& A,double R) const
 }
 bool FS47MissionArroyo::InSaroRoom() const
 {
- return M&&M->Web&&M->Player&&M->Web->Area()==TEXT("saro")&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos);
+ return M&&M->Web&&M->Player&&M->Web->Area()==TEXT("saro")&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos)&&!M->Player->OnRoof(); // (LADDERS-20261126: not on its roof)
 }
 bool FS47MissionArroyo::OurMarks() const
 {

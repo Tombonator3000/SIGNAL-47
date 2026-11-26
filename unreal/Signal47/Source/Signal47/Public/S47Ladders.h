@@ -8,8 +8,10 @@ class US47Inter;
 // LADDERS-20261126 (Tom 26 Nov: «vil ha klatring i spillet ved stiger (også ved saro)»). s47.play.Ladders 1 (0: as before, the
 // ladders are only looked at). The ladders that lead somewhere, each with the walk area (a deck) it leads to:
 //   barn   barn.py's loft ladder (x 1.0, y .59 in the barn's metres; rungs every 30 cm to 3.02, rails to 3.30) up to the hay loft
-//          (its boards' top 2.81 over the barn's anchor). The loft deck: x -2.6..6.2 (where the pitched roof leaves a man's height),
-//          y .95 (the loft's open edge) to 5.38, the two posts that come up through it held.
+//          (its boards' top 2.81 over the barn's anchor). The loft deck is the bay a man can stand in (1.75 m clear or more): between
+//          the plates over the post rows (x -1.2 and 4.8, under side 3.50) and between the tie beams (y 1.35 and 3.85, under side
+//          3.68: 0.87 m over the boards), so x -1.12..4.72, y 1.43..3.77, landed on from the ladder over the first tie. The strip
+//          between the loft's edge and the first tie and the bay behind the second are not walked (barn.py would have to open them).
 //   saro   the steel ladder on the control room's north wall (FS47CaseFieldTests, x 5.85, z -4.98) up to the control room's flat roof
 //          (3.6; x -6.3..6.3, z -4.8..4.8).
 // Look at a ladder within 1.2 m and Use, or walk into it facing it: the body takes hold, Forward climbs and Back climbs down at
@@ -34,7 +36,9 @@ public:
 		double Land = .7;                       // the landing on the deck, this far past the rung line
 		double Above = .55;                     // the rails over the deck
 		bool bMetal = false;
+		bool bOutdoors = false;                 // its ladder and deck are out under the sky (SARO's roof)
 		int32 Deck = -1;
+		FString Area;                           // the walk area it is listed in
 	};
 	struct FDeck
 	{
@@ -55,6 +59,7 @@ public:
 	bool Attached() const { return Phase != EPhase::None; }
 	bool OnDeck() const { return Phase == EPhase::None && DeckOn >= 0; }
 	bool Engaged() const { return Attached() || DeckOn >= 0; }
+	bool Outside() const { return Engaged() && Cur.bOutdoors; }
 	EPhase PhaseNow() const { return Phase; }
 	double Feet() const { return FeetY; }
 	const FLadder& Current() const { return Cur; }
@@ -90,6 +95,8 @@ public:
 	static constexpr double Speed = 1.2, RungStep = .3, Reach = 1.2;
 	static void Barn(const FVector2D& Origin, double Yaw, double Anchor, FLadder& OutL, FDeck& OutD);
 	static void Saro(double Ground, FLadder& OutL, FDeck& OutD);
+	// barn.py: the clear height over the loft's boards at x, y (its metres): the roof, the plates over the post rows, the tie beams
+	static double LoftHeadroom(double X, double Y);
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
@@ -106,7 +113,7 @@ private:
 	bool bFromTop = false, bHand = false, bWaitUp = false;
 	TWeakObjectPtr<US47Inter> RegisteredWith;
 	void Attach(AS47Walker& W, const FLadder& L, bool bTop);
-	void Rung(AS47Walker& W);
+	void RungSound(AS47Walker& W);
 };
 
 // -S47LadderTest=<dir>: in Freeform at SARO, each ladder climbed up and down by the walker's own input (TestMove), a let-go, the save

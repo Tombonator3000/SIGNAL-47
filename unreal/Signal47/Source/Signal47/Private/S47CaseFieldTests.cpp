@@ -71,7 +71,7 @@ double FS47CaseFieldTests::RoofTop(){return RoofY;}
 FS47CaseFieldTests::~FS47CaseFieldTests(){EndClimb();Stop();Life.Reset();}
 void FS47CaseFieldTests::StartClimb()
 {
- AS47Walker* W=M?M->Player.Get():nullptr;if(!W||ClimbT>=0)return;
+ AS47Walker* W=M?M->Player.Get():nullptr;if(!W||ClimbT>=0||W->OnLadderOrDeck())return; // (LADDERS-20261126: from the roof or a ladder the hands are already at the plate)
  ClimbFrom=FVector(W->Pos.X,W->FloorY+W->Eye,W->Pos.Z);ClimbYaw=W->Yaw;ClimbPitch=W->Pitch;ClimbRung=0;ClimbT=0;
  if(!bClimbHooked||ClimbWalker.Get()!=W)
  {
@@ -413,7 +413,7 @@ void FS47CaseFieldTests::Step(double Dt)
  {
   M->Freeform->ReportFieldTest(Line,0,false,false,TEXT("The listening window ended before a full minute with comparable wind and all audible events was observed. Missed time, silence outside the window and a sleeping operator prove nothing."));Changed();return;
  }
- const bool Inside=M->Player&&M->World&&!M->World->bDriving&&M->Web&&M->Web->Area()==TEXT("saro")&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos);
+ const bool Inside=M->Player&&M->World&&!M->World->bDriving&&M->Web&&M->Web->Area()==TEXT("saro")&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos)&&!M->Player->OnRoof();
  const auto& Wind=S47Wind::Wind();
  if(Covered<=0||!Inside||!M->Audio||!M->Audio->Ctx||!ComparableWind(R.WindReference,R.WindDirection,Wind.Strength,Wind.Dir))return;
  R.Listened=FMath::Min(ListenNeed,R.Listened+FMath::Min(Dt,.1)*Covered/Delta);

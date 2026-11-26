@@ -25,6 +25,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Ladders, Log, All);
@@ -34,14 +35,16 @@ static TAutoConsoleVariable<int32> CvLadders(TEXT("s47.play.Ladders"), 1,
 
 namespace
 {
-	double Smooth(double X) { X = FMath::Clamp(X, 0., 1.); return X * X * (3 - 2 * X); }
-	double Turn(double From, double To, double K) { return From + FMath::UnwindRadians(To - From) * K; }
-	FVector2D Right(const FVector2D& Fwd) { return FVector2D(Fwd.Y, -Fwd.X); }
-	FVector2D Flat(const FVector& P) { return FVector2D(P.X, P.Z); }
+	double LadderSmooth(double X) { X = FMath::Clamp(X, 0., 1.); return X * X * (3 - 2 * X); }
+	double LadderTurn(double From, double To, double K) { return From + FMath::UnwindRadians(To - From) * K; }
+	FVector2D LadderRight(const FVector2D& Fwd) { return FVector2D(Fwd.Y, -Fwd.X); }
+	FVector2D LadderFlat(const FVector& P) { return FVector2D(P.X, P.Z); }
 	// barn.py's measures (its own metres: x east, y north, z up over the anchor)
-	constexpr double BarnFloor = .11, BarnLoft = 2.81, BarnLadderX = 1.0, BarnLadderY = .595, BarnRails = 3.30;
-	constexpr double LoftU0 = -2.6, LoftU1 = 6.2, LoftV0 = .95, LoftV1 = 5.38;
-	const double LoftPostsX[] = { -1.2, 4.8 }, LoftPostsY[] = { 1.35, 3.85 };
+	constexpr double LadderBarnFloor = .11, LadderBarnLoft = 2.81, LadderBarnLadderX = 1.0, LadderBarnLadderY = .595, LadderBarnRails = 3.30;
+	// the bay between the plates over the post rows (x -1.2, 4.8, .16 wide) and the tie beams (y 1.35, 3.85, .16 wide)
+	constexpr double LadderLoftU0 = -1.12, LadderLoftU1 = 4.72, LadderLoftV0 = 1.43, LadderLoftV1 = 3.77;
+	constexpr double LadderEave = 3.9, LadderPitch = .445, LadderMidX = 1.8, LadderHalfW = 6.2, LadderRafter = .18;
+	const double LadderPlatesX[] = { -4.4, -1.2, 4.8, 7.83 }, LadderTiesY[] = { -3.65, -1.15, 1.35, 3.85 };
 }
 
 bool FS47Ladders::Enabled() { return CvLadders.GetValueOnGameThread() != 0; }
@@ -69,7 +72,7 @@ double FS47Ladders::ClampYaw(double Yaw, double Around, double Half)
 bool FS47Ladders::RayHits(const FLadder& L, const FVector& Eye, const FVector& Dir, double ReachM)
 {
 	// the ladder as a box round its rung line: 60 cm wide, 16 deep, from its foot to the rails' top
-	const FVector2D Rt = Right(L.Fwd), P = Flat(Eye) - L.Rung, D2 = Flat(Dir);
+	const FVector2D Rt = LadderRight(L.Fwd), P = LadderFlat(Eye) - L.Rung, D2 = LadderFlat(Dir);
 	const double Pu = FVector2D::DotProduct(P, Rt), Pv = FVector2D::DotProduct(P, L.Fwd), Py = Eye.Y;
 	const double Du = FVector2D::DotProduct(D2, Rt), Dv = FVector2D::DotProduct(D2, L.Fwd), Dy = Dir.Y;
 	double Enter = 0, Leave = ReachM + 1.;
@@ -84,7 +87,7 @@ bool FS47Ladders::RayHits(const FLadder& L, const FVector& Eye, const FVector& D
 	if (!Slab(Pu, Du, -.3, .3) || !Slab(Pv, Dv, -.08, .08) || !Slab(Py, Dy, L.Bottom, L.Top + L.Above)) return false;
 	// within reach along the ground from the eye
 	const FVector Hit = Eye + Dir * Enter;
-	return FVector2D::Distance(Flat(Hit), Flat(Eye)) <= ReachM;
+	return FVector2D::Distance(LadderFlat(Hit), LadderFlat(Eye)) <= ReachM;
 }
 
 void FS47Ladders::Barn(const FVector2D& Origin, double Yaw, double Anchor, FLadder& L, FDeck& D)
@@ -93,11 +96,20 @@ void FS47Ladders::Barn(const FVector2D& Origin, double Yaw, double Anchor, FLadd
 	const double C = FMath::Cos(Yaw), N = FMath::Sin(Yaw);
 	D = FDeck();
 	D.Id = TEXT("deck:barnLoft"); D.O = Origin; D.U = FVector2D(C, -N); D.V = FVector2D(-N, -C);
-	D.U0 = LoftU0; D.U1 = LoftU1; D.V0 = LoftV0; D.V1 = LoftV1; D.Y = Anchor + BarnLoft;
-	for (const double X : LoftPostsX) for (const double Y : LoftPostsY) D.Blocks.Add(FBox2D(FVector2D(X - .1, Y - .1), FVector2D(X + .1, Y + .1)));
+	D.U0 = LadderLoftU0; D.U1 = LadderLoftU1; D.V0 = LadderLoftV0; D.V1 = LadderLoftV1; D.Y = Anchor + LadderBarnLoft;
 	L = FLadder();
-	L.Id = TEXT("ladder:barn"); L.Rung = Origin + D.U * BarnLadderX + D.V * BarnLadderY; L.Fwd = D.V;
-	L.Bottom = Anchor + BarnFloor; L.Top = D.Y; L.Back = .42; L.Land = .71; L.Above = BarnRails - BarnLoft; L.bMetal = false;
+	L.Id = TEXT("ladder:barn"); L.Rung = Origin + D.U * LadderBarnLadderX + D.V * LadderBarnLadderY; L.Fwd = D.V;
+	L.Bottom = Anchor + LadderBarnFloor; L.Top = D.Y; L.Back = .42; L.Land = 1.16; L.Above = LadderBarnRails - LadderBarnLoft; L.bMetal = false;
+}
+
+double FS47Ladders::LoftHeadroom(double X, double Y)
+{
+	// barn.py: the rafters' under side over the main aisle, the plates (EAVE - .4) and the ties (EAVE - .22), a body's half width round them
+	constexpr double Body = .27;
+	double Over = LadderEave + LadderPitch * (LadderHalfW - FMath::Abs(X - LadderMidX)) - LadderRafter;
+	for (const double Px : LadderPlatesX) if (FMath::Abs(X - Px) < .08 + Body - 1e-3) Over = FMath::Min(Over, LadderEave - .4);
+	for (const double Ty : LadderTiesY) if (FMath::Abs(Y - Ty) < .08 + Body - 1e-3) Over = FMath::Min(Over, LadderEave - .22);
+	return Over - LadderBarnLoft;
 }
 
 void FS47Ladders::Saro(double Ground, FLadder& L, FDeck& D)
@@ -108,23 +120,39 @@ void FS47Ladders::Saro(double Ground, FLadder& L, FDeck& D)
 	D.U0 = -6.3; D.U1 = 6.3; D.V0 = -4.8; D.V1 = 4.8; D.Y = FS47CaseFieldTests::RoofTop();
 	L = FLadder();
 	L.Id = TEXT("ladder:saro"); L.Rung = FS47CaseFieldTests::RoofLadder(); L.Fwd = FVector2D(0, 1);
-	L.Bottom = Ground; L.Top = D.Y; L.Back = .42; L.Land = .62; L.Above = 1.0; L.bMetal = true;
+	L.Bottom = Ground; L.Top = D.Y; L.Back = .42; L.Land = .62; L.Above = 1.0; L.bMetal = true; L.bOutdoors = true;
 }
 
 void FS47Ladders::Refresh(const AS47Walker& W)
 {
 	const double Now = FPlatformTime::Seconds();
 	const FString Area = W.Web.IsValid() ? W.Web->Area() : FString();
+	// on a ladder or deck of another area (moved there without Place): let go of both
+	if (Engaged() && Area != Cur.Area)
+	{
+		UE_LOG(LogS47Ladders, Display, TEXT("S47: ladder %s: the walker is now in %s, not %s: let go"), *Cur.Id, *Area, *Cur.Area);
+		Release();
+	}
+	if (!Enabled() && !Engaged()) { List.Reset(); DeckList.Reset(); ListArea.Reset(); return; }
 	if (Area == ListArea && Now - ListAt < 2.0) return;
 	ListArea = Area; ListAt = Now;
 	List.Reset(); DeckList.Reset();
+	// the ladder the player is on, or whose deck they stand on, stays listed while they are up there (a case test ended, the farm's
+	// buildings not shown for a moment): the way down is never taken away
+	ON_SCOPE_EXIT
+	{
+		if (Engaged() && !List.ContainsByPredicate([this](const FLadder& X) { return X.Id == Cur.Id; }))
+		{
+			FLadder Keep = Cur; Keep.Deck = DeckList.Add(Deck); Cur.Deck = Keep.Deck; List.Add(Keep);
+		}
+	};
 	const US47Main* M = US47Main::Get(&W);
 	if (!M || !M->IsFreeform() || Area.IsEmpty()) return;
 	if (Area == TEXT("saro") && M->Freeform && M->Freeform->CaseField && M->Freeform->CaseField->LadderShown())
 	{
 		FLadder L; FDeck D; Saro(0, L, D);
 		const FVector2D S = StandPoint(L);
-		L.Bottom = W.GroundAt(S.X, S.Y, L.Top + .3);
+		L.Bottom = W.GroundAt(S.X, S.Y, L.Top + .3); L.Area = Area;
 		L.Deck = DeckList.Add(D); List.Add(L);
 	}
 	if ((Area == TEXT("saro") || Area == TEXT("road") || Area == TEXT("diner")) && S47FarmBuildings::Available() && S47FarmWorld::BuildingsShown(M))
@@ -134,7 +162,7 @@ void FS47Ladders::Refresh(const AS47Walker& W)
 			if (FCString::Strcmp(Site.Name, TEXT("barn")) != 0) continue;
 			const FVector Origin = S47FarmWorld::RoadToArea(Area, FVector(Site.X, 0, Site.Z));
 			const FVector Anchor = S47FarmWorld::RoadToArea(Area, S47FarmBuildings::Anchor(Site));
-			FLadder L; FDeck D; Barn(FVector2D(Origin.X, Origin.Z), Site.Yaw, Anchor.Y, L, D);
+			FLadder L; FDeck D; Barn(FVector2D(Origin.X, Origin.Z), Site.Yaw, Anchor.Y, L, D); L.Area = Area;
 			L.Deck = DeckList.Add(D); List.Add(L);
 			break;
 		}
@@ -155,7 +183,7 @@ FString FS47Ladders::Aim(const AS47Walker& W, const FVector& Eye, const FVector&
 	if (Attached()) return FString();
 	for (const FLadder& L : List)
 	{
-		const double V = FVector2D::DotProduct(Flat(Eye) - L.Rung, L.Fwd);
+		const double V = FVector2D::DotProduct(LadderFlat(Eye) - L.Rung, L.Fwd);
 		if (OnDeck())
 		{
 			if (!DeckList.IsValidIndex(L.Deck) || DeckList[L.Deck].Id != Deck.Id || FMath::Abs(W.FloorY - L.Top) > .35 || V < .05) continue;
@@ -168,7 +196,7 @@ FString FS47Ladders::Aim(const AS47Walker& W, const FVector& Eye, const FVector&
 
 void FS47Ladders::Attach(AS47Walker& W, const FLadder& L, bool bTop)
 {
-	const FVector2D S = StandPoint(L), P = Flat(W.Pos);
+	const FVector2D S = StandPoint(L), P = LadderFlat(W.Pos);
 	if (bTop)
 	{
 		// the foot must be ground the walker can walk away from
@@ -206,8 +234,8 @@ void FS47Ladders::WalkInto(AS47Walker& W, double Mx, double Mz)
 	if (Attached() || W.InAir() || Mz > -.5 || FMath::Abs(Mx) > .6) return;
 	for (const FLadder& L : List)
 	{
-		const FVector2D P = Flat(W.Pos) - L.Rung;
-		const double U = FVector2D::DotProduct(P, Right(L.Fwd)), V = FVector2D::DotProduct(P, L.Fwd);
+		const FVector2D P = LadderFlat(W.Pos) - L.Rung;
+		const double U = FVector2D::DotProduct(P, LadderRight(L.Fwd)), V = FVector2D::DotProduct(P, L.Fwd);
 		if (FMath::Abs(U) > .35) continue;
 		if (OnDeck())
 		{
@@ -221,7 +249,7 @@ void FS47Ladders::WalkInto(AS47Walker& W, double Mx, double Mz)
 	}
 }
 
-void FS47Ladders::Rung(AS47Walker& W)
+void FS47Ladders::RungSound(AS47Walker& W)
 {
 	US47Main* M = US47Main::Get(&W);
 	if (!M || !M->Audio) return;
@@ -248,8 +276,8 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 	case EPhase::None: return false;
 	case EPhase::Mount:
 	{
-		T += Dt; const double K = Smooth(T / Dur);
-		XZ = FMath::Lerp(From, To, K); FeetY = FMath::Lerp(FeetFrom, FeetTo, K); W.Yaw = Turn(YawFrom, YawTo, K);
+		T += Dt; const double K = LadderSmooth(T / Dur);
+		XZ = FMath::Lerp(From, To, K); FeetY = FMath::Lerp(FeetFrom, FeetTo, K); W.Yaw = LadderTurn(YawFrom, YawTo, K);
 		if (T >= Dur) Phase = EPhase::Climb;
 		break;
 	}
@@ -261,7 +289,7 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 		const double Was = FeetY;
 		FeetY = ClimbTo(FeetY, Up, Dt, Cur.Bottom, TopFeet(Cur));
 		Moved += FMath::Abs(FeetY - Was);
-		if (Moved >= RungStep) { Moved -= RungStep; Rung(W); }
+		if (Moved >= RungStep) { Moved -= RungStep; RungSound(W); }
 		W.Yaw = ClampYaw(W.Yaw, YawOf(Cur.Fwd), 1.3);
 		const FVector2D Land = LandPoint(Cur);
 		if (Up > .5 && FeetY >= TopFeet(Cur) - 1e-6 && InDeck(Deck, Land.X, Land.Y, W.Radius))
@@ -278,7 +306,7 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 	case EPhase::OffTop:
 	case EPhase::OffBottom:
 	{
-		T += Dt; const double K = Smooth(T / Dur);
+		T += Dt; const double K = LadderSmooth(T / Dur);
 		XZ = FMath::Lerp(From, To, K);
 		FeetY = FMath::Lerp(FeetFrom, FeetTo, K) + (Phase == EPhase::OffTop ? .18 * FMath::Sin(PI * K) : 0.); // up over the edge
 		if (T >= Dur)
@@ -286,7 +314,7 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 			const bool bTop = Phase == EPhase::OffTop;
 			Phase = EPhase::None; DeckOn = bTop ? Cur.Deck : -1;
 			W.Pos.X = To.X; W.Pos.Z = To.Y; W.FloorY = FeetTo; W.MoveFrom = W.Pos;
-			Rung(W);
+			RungSound(W);
 			UE_LOG(LogS47Ladders, Display, TEXT("S47: ladder %s: stepped off at the %s, %.2f %.2f, floor %.2f"), *Cur.Id, bTop ? TEXT("top onto the deck") : TEXT("foot"), To.X, To.Y, FeetTo);
 			return false;
 		}
@@ -297,7 +325,7 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 	// a small give of the eye with each rung, and a little sideways as the weight goes from one hand to the other
 	const double Ph = FeetY / RungStep * PI;
 	const double Bob = W.bHeadMotion && Phase == EPhase::Climb ? .012 * FMath::Sin(Ph) : 0., Sway = W.bHeadMotion && Phase == EPhase::Climb ? .008 * FMath::Sin(Ph * .5) : 0.;
-	const FVector2D Rt = Right(Cur.Fwd) * Sway;
+	const FVector2D Rt = LadderRight(Cur.Fwd) * Sway;
 	OutEye = FVector(XZ.X + Rt.X, FeetY + W.Eye + Bob, XZ.Y + Rt.Y);
 	return true;
 }
@@ -354,9 +382,20 @@ bool FS47Ladders::SelfTest(TArray<FString>& Lines)
 		TEXT("barn: from the dirt floor (.11) up to the loft boards (2.81); the climber stands in the aisle in front of it"));
 	Check(InDeck(BD, BL.X, BL.Y, .27) && !InDeck(BD, BS.X, BS.Y, 0), TEXT("barn: the landing is on the loft, the foot is not"));
 	{
-		const FVector2D Edge = BD.O + BD.U * 1.0 + BD.V * 1.1, Post = BD.O + BD.U * -1.2 + BD.V * 1.6, Low = BD.O + BD.U * -3.5 + BD.V * 3.0, Far = BD.O + BD.U * 2.0 + BD.V * 4.0;
-		Check(!InDeck(BD, Edge.X, Edge.Y, .27) && !InDeck(BD, Post.X, Post.Y, .27) && !InDeck(BD, Low.X, Low.Y, .27) && InDeck(BD, Far.X, Far.Y, .27),
-			TEXT("barn loft: its open edge, the posts and under the low roof hold the walker; the back of the loft is walked"));
+		auto At = [&](double X, double Y) { return BD.O + BD.U * X + BD.V * Y; };
+		const FVector2D Edge = At(1.0, 1.1), Tie = At(1.0, 1.35), Plate = At(4.8, 2.5), Low = At(-3.5, 3.0), Back = At(2.0, 4.5), Bay = At(2.0, 2.5);
+		Check(!InDeck(BD, Edge.X, Edge.Y, .27) && !InDeck(BD, Tie.X, Tie.Y, .27) && !InDeck(BD, Plate.X, Plate.Y, .27) && !InDeck(BD, Low.X, Low.Y, .27)
+			&& !InDeck(BD, Back.X, Back.Y, .27) && InDeck(BD, Bay.X, Bay.Y, .27),
+			TEXT("barn loft: its open edge, the tie beams, the plates over the post rows and the low roof hold the walker; the bay between them is walked"));
+		// every point the walker can stand on up there has a man's height clear over it (barn.py's roof, plates and ties)
+		double Least = 1e9;
+		for (double X = -4.4; X <= 7.9; X += .05) for (double Y = .95; Y <= 5.4; Y += .05)
+		{
+			const FVector2D P = At(X, Y);
+			if (InDeck(BD, P.X, P.Y, .27)) Least = FMath::Min(Least, LoftHeadroom(X, Y));
+		}
+		Check(Least >= 1.75 && Least < 9 && LoftHeadroom(1.0, 1.35) < 1.0 && LoftHeadroom(-1.2, 2.5) < 1.0,
+			FString::Printf(TEXT("barn loft: at least %.2f m clear overhead wherever it is walked (1.75 asked); the ties and plates are 0.87 and 0.69 m over the boards"), Least));
 	}
 	Check(FMath::IsNearlyEqual(YawOf(B.Fwd), .12, 1e-9) && FVector2D(-FMath::Sin(YawOf(B.Fwd)), -FMath::Cos(YawOf(B.Fwd))).Equals(B.Fwd, 1e-9),
 		TEXT("the climber's yaw faces the ladder (the walker's forward is -sin, -cos)"));
@@ -370,7 +409,7 @@ bool FS47Ladders::SelfTest(TArray<FString>& Lines)
 	// the climb: 1.2 m/s, held at both ends
 	{
 		double F = S.Bottom; int32 Rungs = 0; double Acc = 0, Time = 0;
-		while (F < TopFeet(S) - 1e-9 && Time < 30) { const double W = F; F = ClimbTo(F, 1, 1. / 60, S.Bottom, TopFeet(S)); Acc += F - W; if (Acc >= RungStep) { Acc -= RungStep; ++Rungs; } Time += 1. / 60; }
+		while (F < TopFeet(S) - 1e-9 && Time < 30) { const double Was = F; F = ClimbTo(F, 1, 1. / 60, S.Bottom, TopFeet(S)); Acc += F - Was; if (Acc >= RungStep) { Acc -= RungStep; ++Rungs; } Time += 1. / 60; }
 		const double Span = TopFeet(S) - S.Bottom;
 		Check(FMath::IsNearlyEqual(Time, Span / Speed, 1. / 30) && Rungs == int32(Span / RungStep + 1e-6) && FMath::IsNearlyEqual(F, TopFeet(S)),
 			FString::Printf(TEXT("SARO: %.2f m up in %.2f s (%.1f m/s), %d rungs heard, held a quarter metre under the roof until the step off"), Span, Time, Speed, Rungs));
@@ -406,7 +445,7 @@ bool FS47Ladders::SelfTest(TArray<FString>& Lines)
 
 namespace
 {
-	struct FLadderRun
+	struct FLadderRunState
 	{
 		bool bStarted = false, bDone = false, bMidShot = false, bMoved = false;
 		int32 Stage = 0, Index = 0, Sub = 0, Passed = 0, Total = 0, Shots = 0;
@@ -414,95 +453,95 @@ namespace
 		FString Dir;
 		TArray<FString> Pending, Shot, Results;
 		FS47Ladders::FLadder Cur;
-	} R;
+	} LadderRun;
 
-	void Photo(const FString& Name)
+	void LadderPhoto(const FString& Name)
 	{
 		FString Clean; for (const TCHAR C : Name) Clean.AppendChar(FChar::IsAlnum(C) ? C : TEXT('-'));
-		if (R.Pending.IsEmpty()) R.ShotAt = FPlatformTime::Seconds();
-		R.Pending.Add(FString::Printf(TEXT("%02d-%s"), ++R.Shots, *Clean));
+		if (LadderRun.Pending.IsEmpty()) LadderRun.ShotAt = FPlatformTime::Seconds();
+		LadderRun.Pending.Add(FString::Printf(TEXT("%02d-%s"), ++LadderRun.Shots, *Clean));
 	}
-	void Note(bool bGood, const FString& What)
+	void LadderNote(bool bGood, const FString& What)
 	{
-		++R.Total; if (bGood) ++R.Passed;
+		++LadderRun.Total; if (bGood) ++LadderRun.Passed;
 		const FString Line = FString::Printf(TEXT("S47 LadderTest %s: %s"), bGood ? TEXT("PASS") : TEXT("FAIL"), *What);
-		UE_LOG(LogS47Ladders, Display, TEXT("%s"), *Line); R.Results.Add(Line);
+		UE_LOG(LogS47Ladders, Display, TEXT("%s"), *Line); LadderRun.Results.Add(Line);
 	}
-	void Finish(US47Main* M, const FString& Why)
+	void LadderFinish(US47Main* M, const FString& Why)
 	{
-		if (R.bDone) return; R.bDone = true;
+		if (LadderRun.bDone) return; LadderRun.bDone = true;
 		if (M && M->Player) { M->Player->TestMove.Reset(); if (M->Player->Ladders) M->Player->Ladders->Release(); }
-		const bool bAll = Why.IsEmpty() && R.Total > 0 && R.Passed == R.Total;
+		const bool bAll = Why.IsEmpty() && LadderRun.Total > 0 && LadderRun.Passed == LadderRun.Total;
 		const S47J::FObj O = S47J::New();
 		S47J::Set(O, TEXT("status"), bAll ? TEXT("PASS") : TEXT("FAIL"));
-		S47J::Set(O, TEXT("passed"), R.Passed); S47J::Set(O, TEXT("total"), R.Total); S47J::Set(O, TEXT("reason"), Why);
-		S47J::Set(O, TEXT("seconds"), FPlatformTime::Seconds() - R.Began); S47J::Set(O, TEXT("results"), R.Results); S47J::Set(O, TEXT("shots"), R.Shot);
+		S47J::Set(O, TEXT("passed"), LadderRun.Passed); S47J::Set(O, TEXT("total"), LadderRun.Total); S47J::Set(O, TEXT("reason"), Why);
+		S47J::Set(O, TEXT("seconds"), FPlatformTime::Seconds() - LadderRun.Began); S47J::Set(O, TEXT("results"), LadderRun.Results); S47J::Set(O, TEXT("shots"), LadderRun.Shot);
 		S47J::Set(O, TEXT("method"), TEXT("Walker TestMove (Forward/Back) through AS47Walker's climb branch; Use by the eye's aim (FS47Ladders::Aim) and US47Inter::UseId; the top by walking into the deck's edge; let-go by FS47Ladders::LetGo (the Jump key's path); the save point by US47Flow::GameState."));
 		S47J::Set(O, TEXT("limits"), TEXT("API-driven input, not a human playtest; Place only at each ladder's start; no aliens; the pictures need a look."));
-		if (!R.Dir.IsEmpty()) FFileHelper::SaveStringToFile(S47J::Write(O, true), *(R.Dir / TEXT("result.json")));
-		UE_LOG(LogS47Ladders, Display, TEXT("S47 LadderTest %s %d/%d %s (%s)"), bAll ? TEXT("PASS") : TEXT("FAIL"), R.Passed, R.Total, *Why, *R.Dir);
+		if (!LadderRun.Dir.IsEmpty()) FFileHelper::SaveStringToFile(S47J::Write(O, true), *(LadderRun.Dir / TEXT("result.json")));
+		UE_LOG(LogS47Ladders, Display, TEXT("S47 LadderTest %s %d/%d %s (%s)"), bAll ? TEXT("PASS") : TEXT("FAIL"), LadderRun.Passed, LadderRun.Total, *Why, *LadderRun.Dir);
 		FPlatformMisc::RequestExitWithStatus(false, bAll ? 0 : 1);
 	}
-	void AimAt(AS47Walker* P, const FVector& Target)
+	void LadderAimAt(AS47Walker* P, const FVector& Target)
 	{
 		const FVector D = Target - S47Three::ToThree(P->EyeUE());
 		P->Yaw = FMath::Atan2(-D.X, -D.Z); P->Pitch = FMath::Atan2(D.Y, FVector2D(D.X, D.Z).Size());
 	}
-	FVector DirThree(const FVector& U) { return FVector(U.X, U.Z, U.Y); }
+	FVector LadderDirThree(const FVector& U) { return FVector(U.X, U.Z, U.Y); }
 }
 
 void S47LadderTest::Update(AS47Web* Web)
 {
 	FString Dir;
-	if (R.bDone || !FParse::Value(FCommandLine::Get(), TEXT("S47LadderTest="), Dir)) return;
+	if (LadderRun.bDone || !FParse::Value(FCommandLine::Get(), TEXT("S47LadderTest="), Dir)) return;
 	US47Main* M = Web ? US47Main::Get(Web) : nullptr; if (!M) return;
 	const double Now = FPlatformTime::Seconds();
-	if (!R.bStarted)
+	if (!LadderRun.bStarted)
 	{
-		R.bStarted = true; R.Began = Now; R.At = Now;
-		R.Dir = FPaths::ConvertRelativePathToFull(Dir); IFileManager::Get().MakeDirectory(*R.Dir, true);
-		UE_LOG(LogS47Ladders, Display, TEXT("S47 LadderTest: pictures and result.json into %s"), *R.Dir);
+		LadderRun.bStarted = true; LadderRun.Began = Now; LadderRun.At = Now;
+		LadderRun.Dir = FPaths::ConvertRelativePathToFull(Dir); IFileManager::Get().MakeDirectory(*LadderRun.Dir, true);
+		UE_LOG(LogS47Ladders, Display, TEXT("S47 LadderTest: pictures and result.json into %s"), *LadderRun.Dir);
 	}
-	if (Now - R.Began > 600) { Finish(M, TEXT("time limit 600 s")); return; }
+	if (Now - LadderRun.Began > 600) { LadderFinish(M, TEXT("time limit 600 s")); return; }
 	if (!M->Flow || !M->World || !M->Player || !M->Inter || !M->Web || M->Flow->bStarting || S47Startup::Blocking() || M->World->bBusy) return;
 	AS47Walker* P = M->Player.Get();
 	if (!P->Ladders) return;
-	if (!R.Pending.IsEmpty())
+	if (!LadderRun.Pending.IsEmpty())
 	{
 		// the settled view, one picture at a time; the climb holds meanwhile
 		P->TestMove.Reset();
-		if (Now - R.ShotAt < .5) return;
-		FScreenshotRequest::RequestScreenshot(R.Dir / (R.Pending[0] + TEXT(".png")), true, false);
-		R.Shot.Add(R.Pending[0]); R.Pending.RemoveAt(0); R.ShotAt = Now; R.Hold = Now + .3; return;
+		if (Now - LadderRun.ShotAt < .5) return;
+		FScreenshotRequest::RequestScreenshot(LadderRun.Dir / (LadderRun.Pending[0] + TEXT(".png")), true, false);
+		LadderRun.Shot.Add(LadderRun.Pending[0]); LadderRun.Pending.RemoveAt(0); LadderRun.ShotAt = Now; LadderRun.Hold = Now + .3; return;
 	}
-	if (Now < R.Hold) return;
+	if (Now < LadderRun.Hold) return;
 	FS47Ladders& L = *P->Ladders;
 	static const TCHAR* const Want[] = { TEXT("ladder:saro"), TEXT("ladder:barn") };
-	if (R.Stage == 0)
+	if (LadderRun.Stage == 0)
 	{
 		// Freeform on foot at SARO
-		if (M->Mode != US47Main::EMode::Play || !M->IsFreeform() || M->World->bDriving || M->Web->Area() != TEXT("saro")) { if (Now - R.At > 240) Finish(M, TEXT("needs Freeform on foot at SARO (-S47Freeform)")); return; }
+		if (M->Mode != US47Main::EMode::Play || !M->IsFreeform() || M->World->bDriving || M->Web->Area() != TEXT("saro")) { if (Now - LadderRun.At > 240) LadderFinish(M, TEXT("needs Freeform on foot at SARO (-S47Freeform)")); return; }
 		if (M->UI) M->UI->Close(true);
 		if (M->Freeform && M->Freeform->Director) M->Freeform->Director->Stop();
-		R.Stage = 1; R.Index = 0; R.Sub = 0; R.At = Now; return;
+		LadderRun.Stage = 1; LadderRun.Index = 0; LadderRun.Sub = 0; LadderRun.At = Now; return;
 	}
-	if (R.Index >= int32(UE_ARRAY_COUNT(Want))) { Finish(M, FString()); return; }
-	const FString Id = Want[R.Index];
+	if (LadderRun.Index >= int32(UE_ARRAY_COUNT(Want))) { LadderFinish(M, FString()); return; }
+	const FString Id = Want[LadderRun.Index];
 	const FString Tag = Id.Replace(TEXT("ladder:"), TEXT(""));
 	auto Next = [&](bool bFailed)
 	{
 		P->TestMove.Reset();
 		if (bFailed) L.Release();
-		R.Index++; R.Sub = 0; R.bMidShot = false; R.At = Now;
+		LadderRun.Index++; LadderRun.Sub = 0; LadderRun.bMidShot = false; LadderRun.At = Now;
 	};
-	if (R.Sub == 0)
+	if (LadderRun.Sub == 0)
 	{
 		// find it (the barn's is listed where the farm's buildings show: go there first)
 		L.Invalidate(); L.Refresh(*P);
 		const FS47Ladders::FLadder* Found = L.Ladders().FindByPredicate([&](const FS47Ladders::FLadder& X) { return X.Id == Id; });
 		if (!Found)
 		{
-			if (Id == TEXT("ladder:barn") && !R.bMoved)
+			if (Id == TEXT("ladder:barn") && !LadderRun.bMoved)
 			{
 				for (const S47FarmBuildings::FSite& Site : S47FarmBuildings::Sites()) if (FCString::Strcmp(Site.Name, TEXT("barn")) == 0)
 				{
@@ -511,119 +550,119 @@ void S47LadderTest::Update(AS47Web* Web)
 					const FVector2D At = FS47Ladders::StandPoint(B) - B.Fwd * .9;
 					P->Place(At.X, At.Y, FS47Ladders::YawOf(B.Fwd));
 				}
-				R.bMoved = true; R.At = Now;
+				LadderRun.bMoved = true; LadderRun.At = Now;
 			}
-			if (Now - R.At < 30) { R.Hold = Now + 1; return; }
-			Note(false, FString::Printf(TEXT("%s is not there to climb (s47.play.Ladders %d, Freeform %d)"), *Tag, FS47Ladders::Enabled() ? 1 : 0, M->IsFreeform() ? 1 : 0));
+			if (Now - LadderRun.At < 30) { LadderRun.Hold = Now + 1; return; }
+			LadderNote(false, FString::Printf(TEXT("%s is not there to climb (s47.play.Ladders %d, Freeform %d)"), *Tag, FS47Ladders::Enabled() ? 1 : 0, M->IsFreeform() ? 1 : 0));
 			Next(true); return;
 		}
-		Note(true, FString::Printf(TEXT("%s is there: rungs at %.2f %.2f, foot %.2f, top %.2f"), *Tag, Found->Rung.X, Found->Rung.Y, Found->Bottom, Found->Top));
-		R.Cur = *Found;
+		LadderNote(true, FString::Printf(TEXT("%s is there: rungs at %.2f %.2f, foot %.2f, top %.2f"), *Tag, Found->Rung.X, Found->Rung.Y, Found->Bottom, Found->Top));
+		LadderRun.Cur = *Found;
 		// a metre in front of the ladder, facing it
 		L.Release();
-		const FVector2D Start = FS47Ladders::StandPoint(R.Cur) - R.Cur.Fwd * .9;
-		P->Place(Start.X, Start.Y, FS47Ladders::YawOf(R.Cur.Fwd)); P->Pitch = .1;
-		R.Sub = 1; R.At = Now; R.Hold = Now + 1.5; return;
+		const FVector2D Start = FS47Ladders::StandPoint(LadderRun.Cur) - LadderRun.Cur.Fwd * .9;
+		P->Place(Start.X, Start.Y, FS47Ladders::YawOf(LadderRun.Cur.Fwd)); P->Pitch = .1;
+		LadderRun.Sub = 1; LadderRun.At = Now; LadderRun.Hold = Now + 1.5; return;
 	}
-	const FS47Ladders::FLadder& Ld = R.Cur;
+	const FS47Ladders::FLadder& Ld = LadderRun.Cur;
 	const FVector2D Stand = FS47Ladders::StandPoint(Ld);
-	switch (R.Sub)
+	switch (LadderRun.Sub)
 	{
 	case 1:
 	{
-		Photo(Tag + TEXT("-foot"));
-		R.Sub = 2; return;
+		LadderPhoto(Tag + TEXT("-foot"));
+		LadderRun.Sub = 2; return;
 	}
 	case 2:
 	{
 		// a step in
 		const FVector2D In = Stand - Ld.Fwd * .3; P->Pos.X = In.X; P->Pos.Z = In.Y; P->MoveFrom = P->Pos;
-		R.Sub = 3; R.Hold = Now + .3; return;
+		LadderRun.Sub = 3; LadderRun.Hold = Now + .3; return;
 	}
 	case 3:
 	{
 		// look at the ladder at chest height
-		AimAt(P, FVector(Ld.Rung.X, Ld.Bottom + 1.2, Ld.Rung.Y));
-		R.Sub = 4; R.Hold = Now + .2; return;
+		LadderAimAt(P, FVector(Ld.Rung.X, Ld.Bottom + 1.2, Ld.Rung.Y));
+		LadderRun.Sub = 4; LadderRun.Hold = Now + .2; return;
 	}
 	case 4:
 	{
-		const FString Got = L.Aim(*P, S47Three::ToThree(P->EyeUE()), DirThree(P->ForwardUE()));
-		Note(Got == Ld.Id, FString::Printf(TEXT("%s: looking at it from %.2f m the aim gives '%s' (focused '%s')"), *Tag, FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), Ld.Rung), *Got, *P->FocusedId()));
+		const FString Got = L.Aim(*P, S47Three::ToThree(P->EyeUE()), LadderDirThree(P->ForwardUE()));
+		LadderNote(Got == Ld.Id, FString::Printf(TEXT("%s: looking at it from %.2f m the aim gives '%s' (focused '%s')"), *Tag, FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), Ld.Rung), *Got, *P->FocusedId()));
 		M->Inter->UseId(Ld.Id);
-		Note(L.Attached(), FString::Printf(TEXT("%s: Use takes hold"), *Tag));
+		LadderNote(L.Attached(), FString::Printf(TEXT("%s: Use takes hold"), *Tag));
 		if (!L.Attached()) { Next(true); return; }
-		R.Sub = 5; R.At = Now; P->TestMove = FVector2D(0, -1); return;
+		LadderRun.Sub = 5; LadderRun.At = Now; P->TestMove = FVector2D(0, -1); return;
 	}
 	case 5:
 	{
 		// Forward climbs; halfway a picture and the save point
 		P->TestMove = FVector2D(0, -1);
-		if (!R.bMidShot && L.Attached() && L.Feet() > (L.Current().Bottom + Ld.Top) * .5)
+		if (!LadderRun.bMidShot && L.Attached() && L.Feet() > (L.Current().Bottom + Ld.Top) * .5)
 		{
-			R.bMidShot = true;
+			LadderRun.bMidShot = true;
 			const S47J::FObj Pose = S47J::Obj(M->Flow->GameState(), TEXT("pose"));
 			const double X = S47J::Num(Pose, TEXT("x")), Z = S47J::Num(Pose, TEXT("z")), Y = S47J::Num(Pose, TEXT("y"));
-			Note(FVector2D::Distance(FVector2D(X, Z), Stand) < .05 && FMath::Abs(Y - L.Current().Bottom) < .05,
+			LadderNote(FVector2D::Distance(FVector2D(X, Z), Stand) < .05 && FMath::Abs(Y - L.Current().Bottom) < .05,
 				FString::Printf(TEXT("%s: a save taken halfway up holds the ladder's foot (%.2f %.2f, y %.2f)"), *Tag, X, Z, Y));
-			Photo(Tag + TEXT("-halfway"));
+			LadderPhoto(Tag + TEXT("-halfway"));
 			return;
 		}
 		if (L.OnDeck())
 		{
-			Note(FMath::Abs(P->FloorY - Ld.Top) < .05, FString::Printf(TEXT("%s: up and onto the deck in %.1f s, floor %.2f (deck %.2f)"), *Tag, Now - R.At, P->FloorY, Ld.Top));
-			P->TestMove.Reset(); P->Pitch = -.05; Photo(Tag + TEXT("-top"));
-			R.Sub = 6; R.At = Now; return;
+			LadderNote(FMath::Abs(P->FloorY - Ld.Top) < .05, FString::Printf(TEXT("%s: up and onto the deck in %.1f s, floor %.2f (deck %.2f)"), *Tag, Now - LadderRun.At, P->FloorY, Ld.Top));
+			P->TestMove.Reset(); P->Pitch = -.05; LadderPhoto(Tag + TEXT("-top"));
+			LadderRun.Sub = 6; LadderRun.At = Now; return;
 		}
-		if (Now - R.At > 20) { Note(false, FString::Printf(TEXT("%s: did not reach the deck in 20 s (feet %.2f)"), *Tag, L.Feet())); Next(true); }
+		if (Now - LadderRun.At > 20) { LadderNote(false, FString::Printf(TEXT("%s: did not reach the deck in 20 s (feet %.2f)"), *Tag, L.Feet())); Next(true); }
 		return;
 	}
 	case 6:
 	{
 		// backwards to the edge the ladder is at: the edge holds
 		P->TestMove = FVector2D(0, 1);
-		if (Now - R.At < 1.5) return;
+		if (Now - LadderRun.At < 1.5) return;
 		P->TestMove.Reset();
-		Note(L.OnDeck() && L.DeckWalkable(P->Pos.X, P->Pos.Z, P->Radius - .01) && FMath::Abs(P->FloorY - Ld.Top) < .05,
+		LadderNote(L.OnDeck() && L.DeckWalkable(P->Pos.X, P->Pos.Z, P->Radius - .01) && FMath::Abs(P->FloorY - Ld.Top) < .05,
 			FString::Printf(TEXT("%s: walking back to the edge, the deck holds (at %.2f %.2f, floor %.2f)"), *Tag, P->Pos.X, P->Pos.Z, P->FloorY));
 		// face out over the ladder and look down at its top
 		P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + PI;
-		R.Sub = 7; R.Hold = Now + .2; return;
+		LadderRun.Sub = 7; LadderRun.Hold = Now + .2; return;
 	}
 	case 7:
 	{
-		AimAt(P, FVector(Ld.Rung.X, Ld.Top + .2, Ld.Rung.Y));
-		R.Sub = 8; R.Hold = Now + .2; return;
+		LadderAimAt(P, FVector(Ld.Rung.X, Ld.Top + .2, Ld.Rung.Y));
+		LadderRun.Sub = 8; LadderRun.Hold = Now + .2; return;
 	}
 	case 8:
 	{
-		const FString Got = L.Aim(*P, S47Three::ToThree(P->EyeUE()), DirThree(P->ForwardUE()));
-		Note(Got == Ld.Id, FString::Printf(TEXT("%s: from the deck, looking down at the ladder's top, the aim gives '%s'"), *Tag, *Got));
-		Photo(Tag + TEXT("-top-looking-down"));
-		R.Sub = 9; R.At = Now; return;
+		const FString Got = L.Aim(*P, S47Three::ToThree(P->EyeUE()), LadderDirThree(P->ForwardUE()));
+		LadderNote(Got == Ld.Id, FString::Printf(TEXT("%s: from the deck, looking down at the ladder's top, the aim gives '%s'"), *Tag, *Got));
+		LadderPhoto(Tag + TEXT("-top-looking-down"));
+		LadderRun.Sub = 9; LadderRun.At = Now; return;
 	}
 	case 9:
 	{
 		// walk forward into the edge at the ladder: it takes hold from the top
 		P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + PI;
 		P->TestMove = FVector2D(0, -1);
-		if (L.Attached()) { Note(true, FString::Printf(TEXT("%s: walking into the edge at the ladder takes hold from the top"), *Tag)); R.Sub = 10; R.At = Now; return; }
-		if (Now - R.At > 4)
+		if (L.Attached()) { LadderNote(true, FString::Printf(TEXT("%s: walking into the edge at the ladder takes hold from the top"), *Tag)); LadderRun.Sub = 10; LadderRun.At = Now; return; }
+		if (Now - LadderRun.At > 4)
 		{
-			Note(false, FString::Printf(TEXT("%s: walking into the edge did not take hold (at %.2f %.2f)"), *Tag, P->Pos.X, P->Pos.Z));
+			LadderNote(false, FString::Printf(TEXT("%s: walking into the edge did not take hold (at %.2f %.2f)"), *Tag, P->Pos.X, P->Pos.Z));
 			M->Inter->UseId(Ld.Id);
 			if (!L.Attached()) { Next(true); return; }
-			R.Sub = 10; R.At = Now;
+			LadderRun.Sub = 10; LadderRun.At = Now;
 		}
 		return;
 	}
 	case 10:
 	{
 		// still holding Forward: it waits on the ladder rather than climbing back up
-		if (Now - R.At < 1.4) return;
-		Note(L.Attached() && L.PhaseNow() == FS47Ladders::EPhase::Climb && L.Feet() > Ld.Top - .5, FString::Printf(TEXT("%s: Forward still held from the walk in does not climb back up (feet %.2f)"), *Tag, L.Feet()));
+		if (Now - LadderRun.At < 1.4) return;
+		LadderNote(L.Attached() && L.PhaseNow() == FS47Ladders::EPhase::Climb && L.Feet() > Ld.Top - .5, FString::Printf(TEXT("%s: Forward still held from the walk in does not climb back up (feet %.2f)"), *Tag, L.Feet()));
 		P->TestMove = FVector2D(0, 1);
-		R.Sub = 11; R.At = Now; return;
+		LadderRun.Sub = 11; LadderRun.At = Now; return;
 	}
 	case 11:
 	{
@@ -632,12 +671,12 @@ void S47LadderTest::Update(AS47Web* Web)
 		if (!L.Engaged())
 		{
 			P->TestMove.Reset();
-			Note(FMath::Abs(P->FloorY - L.Current().Bottom) < .1 && FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), Stand) < .5,
-				FString::Printf(TEXT("%s: down and off at the foot in %.1f s (%.2f %.2f, floor %.2f)"), *Tag, Now - R.At, P->Pos.X, P->Pos.Z, P->FloorY));
-			P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + PI; P->Pitch = .05; Photo(Tag + TEXT("-down-again"));
-			R.Sub = 12; R.At = Now; return;
+			LadderNote(FMath::Abs(P->FloorY - L.Current().Bottom) < .1 && FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), Stand) < .5,
+				FString::Printf(TEXT("%s: down and off at the foot in %.1f s (%.2f %.2f, floor %.2f)"), *Tag, Now - LadderRun.At, P->Pos.X, P->Pos.Z, P->FloorY));
+			P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + PI; P->Pitch = .05; LadderPhoto(Tag + TEXT("-down-again"));
+			LadderRun.Sub = 12; LadderRun.At = Now; return;
 		}
-		if (Now - R.At > 20) { Note(false, FString::Printf(TEXT("%s: did not get down in 20 s (feet %.2f)"), *Tag, L.Feet())); Next(true); }
+		if (Now - LadderRun.At > 20) { LadderNote(false, FString::Printf(TEXT("%s: did not get down in 20 s (feet %.2f)"), *Tag, L.Feet())); Next(true); }
 		return;
 	}
 	case 12:
@@ -645,23 +684,23 @@ void S47LadderTest::Update(AS47Web* Web)
 		// up a little way again and let go: a drop onto the floor at its foot
 		P->Yaw = FS47Ladders::YawOf(Ld.Fwd);
 		M->Inter->UseId(Ld.Id);
-		if (!L.Attached()) { Note(false, FString::Printf(TEXT("%s: could not take hold again for the let-go"), *Tag)); Next(true); return; }
-		R.Sub = 13; R.At = Now; P->TestMove = FVector2D(0, -1); return;
+		if (!L.Attached()) { LadderNote(false, FString::Printf(TEXT("%s: could not take hold again for the let-go"), *Tag)); Next(true); return; }
+		LadderRun.Sub = 13; LadderRun.At = Now; P->TestMove = FVector2D(0, -1); return;
 	}
 	case 13:
 	{
 		P->TestMove = FVector2D(0, -1);
-		if (Now - R.At < 1.6) return;
+		if (Now - LadderRun.At < 1.6) return;
 		P->TestMove.Reset();
 		const double Up = L.Feet() - L.Current().Bottom;
 		L.LetGo(*P);
-		Note(!L.Engaged() && P->InAir() && Up > .5, FString::Printf(TEXT("%s: let go %.2f m up: off the ladder and falling"), *Tag, Up));
-		R.Sub = 14; R.At = Now; return;
+		LadderNote(!L.Engaged() && P->InAir() && Up > .5, FString::Printf(TEXT("%s: let go %.2f m up: off the ladder and falling"), *Tag, Up));
+		LadderRun.Sub = 14; LadderRun.At = Now; return;
 	}
 	case 14:
 	{
-		if (P->InAir() && Now - R.At < 4) return;
-		Note(!P->InAir() && FMath::Abs(P->FloorY - L.Current().Bottom) < .15, FString::Printf(TEXT("%s: landed at its foot (floor %.2f)"), *Tag, P->FloorY));
+		if (P->InAir() && Now - LadderRun.At < 4) return;
+		LadderNote(!P->InAir() && FMath::Abs(P->FloorY - L.Current().Bottom) < .15, FString::Printf(TEXT("%s: landed at its foot (floor %.2f)"), *Tag, P->FloorY));
 		Next(false); return;
 	}
 	default: Next(true); return;

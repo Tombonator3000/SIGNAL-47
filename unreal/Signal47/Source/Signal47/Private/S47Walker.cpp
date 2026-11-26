@@ -321,6 +321,7 @@ double AS47Walker::GroundAt(double X, double Z, double FromY) const { return Flo
 
 bool AS47Walker::OnLadder() const { return Ladders && Ladders->Attached(); }
 bool AS47Walker::OnLadderOrDeck() const { return Ladders && Ladders->Engaged(); }
+bool AS47Walker::OnRoof() const { return Ladders && Ladders->Outside(); }
 
 void AS47Walker::Drop(double Height)
 {
@@ -450,9 +451,14 @@ void AS47Walker::Tick(float DeltaSeconds)
 	bool bChestRun = false, bChestStep = false; // D45-20261110 (D45-19): for the chest camera's sway
 	// LADDERS-20261126 (S47Ladders.h): on a ladder the climb holds the walker: the look turns the head, Forward and Back climb, Jump lets go
 	bool bLooked = false;
-	if (!Ladders) Ladders = MakeShared<FS47Ladders>();
-	Ladders->Refresh(*this);
-	if (Ladders->Attached())
+	// (s47.play.Ladders 0: nothing of it runs, unless the player is still up there)
+	const bool bLadders = FS47Ladders::Enabled() || (Ladders && Ladders->Engaged());
+	if (bLadders)
+	{
+		if (!Ladders) Ladders = MakeShared<FS47Ladders>();
+		Ladders->Refresh(*this);
+	}
+	if (bLadders && Ladders->Attached())
 	{
 		if (bAir) Land(true);
 		bCrouch = false; CrouchK = 0; bHideLock = false; HideK = 0; Lift = 0; Bank = FS47WalkBank();
@@ -508,7 +514,7 @@ void AS47Walker::Tick(float DeltaSeconds)
 			UE_LOG(LogS47Walker, Display, TEXT("S47: slipped at the foot of a bank too steep to climb at %.2f %.2f"), Pos.X, Pos.Z);
 		}
 		if (const double Back = Bank.Slip(MoveDt); Back > 0) MoveBy(BankBack.X * Back, BankBack.Y * Back);
-		if (!bHideLock) Ladders->WalkInto(*this, Mx, Mz); // LADDERS-20261126: walking into a ladder facing it takes hold
+		if (!bHideLock && bLadders && Ladders) Ladders->WalkInto(*this, Mx, Mz); // LADDERS-20261126: walking into a ladder facing it takes hold
 		// (no bob and no footsteps in the air)
 		if (Moved > 0.0005 && !bAir)
 		{
@@ -570,7 +576,7 @@ void AS47Walker::Tick(float DeltaSeconds)
 	if (!bInput || !Inter.IsValid()) return;
 	Focused = Inter->Update(Camera->GetComponentLocation(), Camera->GetForwardVector());
 	// LADDERS-20261126: a ladder that leads somewhere, looked at within reach (its prompt and its Use through the interaction list)
-	if (Ladders)
+	if (bLadders && Ladders)
 	{
 		Ladders->Register(*this, Inter.Get());
 		if (Focused.IsEmpty() && !Inter->Holds.ContainsByPredicate([](const TFunction<bool()>& H){return H&&H();}))
