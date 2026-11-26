@@ -18,6 +18,10 @@ public:
     // Content/Audio/Raw/cosmic by Tools/cosmic-ambient/stage_astronaut.py; absent: the mix plays without its far voice. Returns how many.
     int32 LoadVoices(const FString& Dir = FString());
     void AddVoice(const TSharedPtr<FS47AudioBuffer>& Buffer);
+    void AddVoices(const TArray<TSharedPtr<FS47AudioBuffer>>& Buffers);
+    // reads and decodes Content/Audio/Raw/cosmic/*.wav (or Dir) without touching any node or lock
+    static TArray<TSharedPtr<FS47AudioBuffer>> LoadVoiceBuffers(const FString& Dir = FString());
+    bool VoicesTried() const { return bVoicesTried; }
     // s47.audio.CosmicMix2 (1: Tom's approved mix, cosmic-astronaut-v3.wav; 0: the layer as it was)
     static bool Mix2On();
     // s47.audio.CosmicMix2Gain in dB (default S47Cosmic::Mix2::GameGainDb: as loud overall as the old layer)
@@ -30,6 +34,7 @@ protected:
 private:
     S47Cosmic::Synth Synth;
     S47Cosmic::Mix2 Mix;
+    bool bVoicesTried = false;
     int32 ForceMix2 = -1; // the self test's own choice; -1: the console variable
     TSharedPtr<FS47AudioBuffer> Mix2Refs[2];
     TArray<TSharedPtr<FS47AudioBuffer>> Voices;

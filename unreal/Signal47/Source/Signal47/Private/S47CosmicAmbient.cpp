@@ -59,19 +59,36 @@ void FS47CosmicAmbient::RefreshMix2Clips()
 
 int32 FS47CosmicAmbient::LoadVoices(const FString& InDir)
 {
+    // Disk and decoding first, without the context's lock (FBatch holds the render); only AddVoices takes it.
+    const TArray<TSharedPtr<FS47AudioBuffer>> Loaded = LoadVoiceBuffers(InDir);
+    AddVoices(Loaded);
+    return Loaded.Num();
+}
+
+void FS47CosmicAmbient::AddVoices(const TArray<TSharedPtr<FS47AudioBuffer>>& Buffers)
+{
+    FS47AudioContext::FBatch Batch(*Ctx);
+    bVoicesTried = true;
+    for (const auto& B : Buffers)
+        if (B && B->Length() > 0 && Voices.Num() < 16 && !Voices.Contains(B)) Voices.Add(B);
+    RefreshMix2Clips();
+}
+
+TArray<TSharedPtr<FS47AudioBuffer>> FS47CosmicAmbient::LoadVoiceBuffers(const FString& InDir)
+{
+    TArray<TSharedPtr<FS47AudioBuffer>> Out;
     const FString Dir = InDir.IsEmpty() ? FPaths::ProjectContentDir() / TEXT("Audio/Raw/cosmic") : InDir;
     TArray<FString> Files;
     IFileManager::Get().FindFiles(Files, *(Dir / TEXT("*.wav")), true, false);
     Files.Sort();
-    int32 N = 0;
     for (const FString& F : Files)
     {
         TArray<uint8> Bytes;
-        if (IFileManager::Get().FileSize(*(Dir / F)) > 16 * 1024 * 1024 || !FFileHelper::LoadFileToArray(Bytes, *(Dir / F))) continue;
+        if (Out.Num() >= 16 || IFileManager::Get().FileSize(*(Dir / F)) > 16 * 1024 * 1024 || !FFileHelper::LoadFileToArray(Bytes, *(Dir / F))) continue;
         auto B = S47Wa::DecodeWav(Bytes);
-        if (B.IsValid() && B->Length() > 0) { AddVoice(B); ++N; }
+        if (B.IsValid() && B->Length() > 0) Out.Add(B);
     }
-    return N;
+    return Out;
 }
 
 void FS47CosmicAmbient::Set(const FString& Cue, bool bHeld, double Duck)

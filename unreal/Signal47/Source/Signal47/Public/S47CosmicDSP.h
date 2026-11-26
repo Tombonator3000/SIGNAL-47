@@ -165,8 +165,8 @@ public:
     {
         Left = Right = 0;
         if (Paused) return;
-        if (!(Envelope > 0)) { Reset(); return; } // released: silent, and the quiet start waits for the next audible sample
-        Audible += 1 / Rate;
+        if (!(Envelope > 0)) { if (Dirty) Reset(); return; } // released: silent, reset once, the quiet start waits for the next audible sample
+        Dirty = true; Audible += 1 / Rate;
         Presence += ((Open && Envelope > 0 ? 1. : 0.) - Presence) * Gate;
         if (!Open)
         {   // nothing starts at once when it opens again: the first voice and reference wait as after the layer's start
@@ -254,13 +254,14 @@ private:
     {
         for (Filter* F : {&Low[0], &Low[1], &High}) { F->Z1[0] = F->Z1[1] = F->Z2[0] = F->Z2[1] = 0; }
         std::fill(Echo.begin(), Echo.end(), 0.f);
-        Audible = 0; NextVoice = FirstVoice; NextRef = FirstRef; RefTurn = 0;
+        Dirty = false; Audible = 0; NextVoice = FirstVoice; NextRef = FirstRef; RefTurn = 0;
         ActiveVoice = ActiveRef = -1; Presence = 0;
     }
     double Rate; uint32_t Rng;
     Filter Low[2], High;
     double Gate = 0, Audible = 0, Presence = 0, NextVoice = FirstVoice, NextRef = FirstRef, RefCursor = 0, VoiceCursor = 0, VoicePan = 0;
     int ActiveVoice = -1, ActiveRef = -1, Last = -1, Started = 0; size_t RefTurn = 0;
+    bool Dirty = true; // something since the last Reset (an audible sample): a silent layer resets once, not every sample
     std::vector<Clip> Refs, Voices;
     std::vector<float> Echo; size_t EchoAt = 0;
 };
