@@ -160,6 +160,8 @@ namespace
  }
 }
 
+UMaterialInstanceDynamic* S47MesaRock::DesertGround(){return GroundMid.Get();}
+
 void S47MesaRock::Step(AS47Web* Web,double Dt)
 {
  if(Web){ApplyGround(Web);ApplyFreeformGround(Web);TickUnderfoot(Web,Dt);}
