@@ -1916,6 +1916,19 @@ TArray<FS47Rect> AS47Web::DoorZoneRects(const FString& Id) const
 	return Out;
 }
 
+void AS47Web::DoorPickBoxes(const FString& InArea, TArray<UPrimitiveComponent*>& Out) const
+{
+	TSet<FString> Inters;
+	for (const FDoor& D : Doors) if (D.Area == InArea && !D.Inter.IsEmpty()) Inters.Add(D.Inter);
+	if (Inters.IsEmpty()) return;
+	for (const TPair<int32, int32>& NI : NodeItem)
+	{
+		if (!ItemList.IsValidIndex(NI.Value) || !Inters.Contains(ItemList[NI.Value].Id) || !Nodes.IsValidIndex(NI.Key)) continue;
+		UPrimitiveComponent* C = Cast<UPrimitiveComponent>(Nodes[NI.Key].Comp.Get());
+		if (C && (Cast<UBoxComponent>(C) || !C->IsVisible() || C->bHiddenInGame)) Out.Add(C);
+	}
+}
+
 FString AS47Web::DoorAreaOf(const FString& Id) const
 {
 	const FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; });

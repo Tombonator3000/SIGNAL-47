@@ -191,6 +191,7 @@ void FS47AlienDoorTest::Step(double Dt)
   DoorsBefore=M->Web->DoorStates();
   M->Web->CloseAllDoors();M->Web->SetDoorById(DoorId,true,true);
   AS47Walker& P=*M->Player;
+  G->TestIgnoreNow(); // (the doors' use boxes looked past, s47.alien.DoorPass3, as the body's own queries will)
   // D221 run (south door: side B 1.9 m past the doorway, behind the corridor's far wall, so no way there): each point on a straight
   // walk a body may take from the one before it (the doorway's middle, then the near point), the nearest first.
   auto PlaceAt=[&](const FVector2D& Q)->TOptional<FVector>
