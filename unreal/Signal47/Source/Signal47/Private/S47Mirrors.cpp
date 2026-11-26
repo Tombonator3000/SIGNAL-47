@@ -64,12 +64,28 @@ namespace
 
 	TAutoConsoleVariable<int32> CvMirrorEveryOther(TEXT("s47.perf.MirrorEveryOther"), 0,
 		TEXT("GPU-FPS-20261126: 1 = the truck's mirrors take at most one capture every second frame (the capture costs about 14 ms at High 1440p); 0 = as today"));
+	// GPU-FPS-20261126 s47.perf.MirrorLite (see ApplyLite). MEASURED in editor -game, High 2560x1440 60 %, 02:15 at SARO, the review's
+	// cab-mirrors view (~/scratch-bm/gpu-fps-20261126/mirror-lite): the capture renderer costs 12.5 ms GPU, 5-6 of it the VSM shadow
+	// depths of its ~80 shadow maps (the same lights as the main view, culled again for the capture).
+	//   LITE_NO_SHADOWS (the default set): GPU 32.6 -> 26.0 ms (cab), 33.7 -> 27.0 (cab-mirrors); with s47.perf.MirrorEveryOther too
+	//   24.3 / 25.0. Picture (mirror-lite/mirror-lite-crops.png): the inside mirror within run-to-run noise; the left door mirror
+	//   loses the small shadows in it (the fuel tank's on the post) and its lamp haze is a little flatter (volumetric fog unshadowed).
+	//   LITE_FLAGS (measurement only): the show flags MakeCaptures has always asked for: -0.3 ms, but the volumetric fog halos of
+	//   the lamps vanish from the mirrors (visible), so not in the default set.
+	//   A persistent view state per mirror (its own VSM page cache) was tried: no gain (the cost is culling, not page drawing).
+	constexpr int32 LITE_FLAGS = 1;
+	constexpr int32 LITE_NO_SHADOWS = 2;
+	constexpr int32 LITE_DEFAULT = LITE_NO_SHADOWS;
+	TAutoConsoleVariable<int32> CvMirrorLite(TEXT("s47.perf.MirrorLite"), 0,
+		TEXT("GPU-FPS-20261126: 1 = the truck's mirror captures without dynamic shadows (about 7 ms less GPU in the cab at High 1440p); 0 = as today"));
+	TAutoConsoleVariable<int32> CvMirrorLiteMask(TEXT("s47.perf.MirrorLiteMask"), 0,
+		TEXT("Measurement only: with s47.perf.MirrorLite 1, a nonzero mask replaces the default set (1 = the intended show flags, which drop the fog halos; 2 = no shadows)"));
 	constexpr double MIRROR_HZ = 20;        // each mirror captured at most this often
 	constexpr double VIEW_COS = .2;         // only mirrors within ~78 degrees of the look are captured
 	constexpr double CAMERA_OUT = .02;      // the capture stands this far in front of the glass (m)
 	constexpr float NEAR_CLIP_CM = 4.f;
 	constexpr float LOD_FACTOR = 2.f;       // coarser LODs in the mirrors
-	constexpr bool SHADOWS = false;         // dynamic shadows in the mirrors (off: cheaper)
+	constexpr bool SHADOWS = true;          // LITE_FLAGS keeps dynamic shadows as the mirrors have always had them in the game (LITE_NO_SHADOWS drops them)
 	constexpr float LIVE_GAIN = .82f;       // the glass's reflectance on the live picture
 	constexpr bool FLIP_U = true, FLIP_V = false; // the picture on the glass: U = 1 - U (a mirror)
 	const FLinearColor OFF_COLOR(.10f, .11f, .12f); // the fallback glass with the mirrors off
@@ -78,6 +94,31 @@ namespace
 
 	bool GEnabled = true;
 
+	/** The capture flags MakeCaptures has always asked for (the expensive parts off). Until s47.perf.MirrorLite they never took
+	 *  effect in the game: USceneCaptureComponent::OnRegister calls UpdateShowFlags, which copies the class defaults back over
+	 *  them (dynamic shadows, volumetric fog, cloud, particles, AO, contact shadows, SSR, Lumen all on), and the self test never
+	 *  registers its captures. The post-process overrides (no Lumen GI or reflections) do survive registration. */
+	void IntendedFlags(FEngineShowFlags& F, bool bShadows)
+	{
+		F.SetLumenGlobalIllumination(false); F.SetLumenReflections(false); F.SetScreenSpaceReflections(false);
+		F.SetVolumetricFog(false); F.SetCloud(false); F.SetParticles(false);
+		F.SetAmbientOcclusion(false); F.SetDistanceFieldAO(false); F.SetContactShadows(false); F.SetDynamicShadows(bShadows);
+		F.SetMotionBlur(false); F.SetBloom(false); F.SetEyeAdaptation(false); F.SetTemporalAA(false);
+	}
+	/** The active s47.perf.MirrorLite set (0: today). */
+	int32 LiteMask()
+	{
+		if (CvMirrorLite.GetValueOnGameThread() == 0) return 0;
+		const int32 M = CvMirrorLiteMask.GetValueOnGameThread();
+		return M != 0 ? M : LITE_DEFAULT;
+	}
+	/** A capture as today (Mask 0: the class's flags, as registration leaves them) or with the lite set. */
+	void ApplyLite(USceneCaptureComponent2D* C, int32 Mask)
+	{
+		C->ShowFlags = GetDefault<USceneCaptureComponent2D>()->ShowFlags;
+		if (Mask & LITE_FLAGS) IntendedFlags(C->ShowFlags, SHADOWS);
+		if (Mask & LITE_NO_SHADOWS) C->ShowFlags.SetDynamicShadows(false);
+	}
 	/** A plane facing N, in three's Euler XYZ: its up stays upright (no roll). */
 	FQuat Facing(const FVector& N)
 	{
@@ -269,11 +310,8 @@ void FS47Mirrors::MakeCaptures(UObject* Outer, bool bRegister)
 		C->PostProcessSettings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
 		C->PostProcessSettings.bOverride_ReflectionMethod = true;
 		C->PostProcessSettings.ReflectionMethod = EReflectionMethod::None;
-		FEngineShowFlags& F = C->ShowFlags;
-		F.SetLumenGlobalIllumination(false); F.SetLumenReflections(false); F.SetScreenSpaceReflections(false);
-		F.SetVolumetricFog(false); F.SetCloud(false); F.SetParticles(false);
-		F.SetAmbientOcclusion(false); F.SetDistanceFieldAO(false); F.SetContactShadows(false); F.SetDynamicShadows(SHADOWS);
-		F.SetMotionBlur(false); F.SetBloom(false); F.SetEyeAdaptation(false); F.SetTemporalAA(false);
+		// (registration below resets these to the class defaults: see IntendedFlags; ApplyLite sets them per capture)
+		IntendedFlags(C->ShowFlags, false);
 		for (const TWeakObjectPtr<UPrimitiveComponent>& H : Hidden) if (H.IsValid()) C->HideComponent(H.Get());
 		if (S.bHideCar) for (const TWeakObjectPtr<UPrimitiveComponent>& H : CarParts) if (H.IsValid()) C->HideComponent(H.Get());
 		if (bRegister && W)
@@ -364,8 +402,9 @@ void FS47Mirrors::StepAt(bool bWant, const FQuat& CarQ, const FVector& CarP, con
 	}
 	if (Best < 0) return;
 	// GPU-FPS-20261126: s47.perf.MirrorEveryOther 1: at most one mirror capture every second frame. MEASURED (0.9.214, High, 2560x1440,
-	// the review's cab view): the capture view drawn in the same frame costs 14.4 ms of 35.2 (its own VSM shadow depths 5.4 ms despite
-	// SHADOWS false); with two mirrors in view at 20 Hz each it ran every frame. The saving (about half of that) is ESTIMATED, not run.
+	// the review's cab view): the capture view drawn in the same frame costs 14.4 ms of 35.2 (its own VSM shadow depths 5.4 ms: the
+	// capture's show flags never took, see IntendedFlags); with two mirrors in view at 20 Hz each it ran every frame. MEASURED in editor
+	// -game (mirror-lite): GPU 32.6 -> 29.3 ms (cab), 33.7 -> 29.0 (cab-mirrors), p95 frame time up (37 ms: uneven frames).
 	static uint64 LastCaptureFrame = 0;
 	if (CvMirrorEveryOther.GetValueOnGameThread() != 0 && GFrameCounter - LastCaptureFrame < 2) return;
 	LastCaptureFrame = GFrameCounter;
@@ -380,6 +419,8 @@ void FS47Mirrors::StepAt(bool bWant, const FQuat& CarQ, const FVector& CarP, con
 		if (C->IsRegistered())
 		{
 			C->SetWorldLocationAndRotation(ToUE(BestAt + Out * CAMERA_OUT), FRotationMatrix::MakeFromXZ(DirToUE(Out), DirToUE(Up)).Rotator());
+			const int32 Lite = LiteMask();
+			if (Lite != G.Lite) { ApplyLite(C, Lite); G.Lite = Lite; }
 			// drawn with the main view this frame, not on its own
 			C->CaptureSceneDeferred();
 		}
@@ -444,6 +485,18 @@ bool FS47Mirrors::SelfTest(TArray<FString>& Lines)
 	Check(!Mi.Live() && !Mi.CaptureActive(), TEXT("switching off while driving stops the captures at once"));
 	Check(KeyOf(TEXT("MI_JeepMirrorGlass_L")) == 0 && KeyOf(TEXT("mi_jeepmirrorglass_r")) == 1 && KeyOf(TEXT("MI_JeepMirrorGlass_Rear_Inst")) == 2 && KeyOf(TEXT("M_JeepInterior_MirrorSilver")) == -1,
 		TEXT("the model's glass slots are recognised by name (MI_JeepMirrorGlass_L, _R, _Rear)"));
+	{
+		// s47.perf.MirrorLite: the lite set takes, and 0 gives the class's flags back (what registration leaves today)
+		USceneCaptureComponent2D* C = Mi.Glass[0].Capture.Get();
+		const FEngineShowFlags& Today = GetDefault<USceneCaptureComponent2D>()->ShowFlags;
+		ApplyLite(C, LITE_DEFAULT);
+		const bool bLite = !C->ShowFlags.DynamicShadows && C->ShowFlags.VolumetricFog == Today.VolumetricFog && C->ShowFlags.Particles == Today.Particles;
+		ApplyLite(C, LITE_FLAGS);
+		const bool bFlags = C->ShowFlags.DynamicShadows && !C->ShowFlags.VolumetricFog && !C->ShowFlags.Particles;
+		ApplyLite(C, 0);
+		const bool bBack = C->ShowFlags.DynamicShadows == Today.DynamicShadows && C->ShowFlags.VolumetricFog == Today.VolumetricFog && C->ShowFlags.Particles == Today.Particles;
+		Check(bLite && bFlags && bBack && CvMirrorLite.GetValueOnGameThread() == 0, TEXT("s47.perf.MirrorLite: 0 by default; the lite set takes and 0 gives the registered flags back"));
+	}
 	S47Mirrors::SetEnabled(bWas);
 	return bOk;
 }
