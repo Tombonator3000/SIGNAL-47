@@ -36,7 +36,7 @@ namespace
   auto G = FS47GraphicsSettings::ForPreset(TEXT("high"));
   G.RenderScale = bAfterMenu ? 80 : 75; G.Shadows = 1; G.IndirectLighting = 0;
   G.Reflections = 1; G.Textures = 1; G.AntiAliasing = 1; G.Fog = 0; G.Clouds = 0;
-  G.Effects = 0; G.Detail = 0; G.bHardwareRayTracing = false;
+  G.Effects = 0; G.Detail = 0; G.Mirrors = 0; G.bHardwareRayTracing = false;
   return G;
  }
  double Cvar(const TCHAR* Name)
@@ -360,8 +360,8 @@ void FS47GraphicsTest::Step(double Dt)
   const auto W = Menu();
   if (!Check(W && W->ActiveTabId() == TEXT("graphics") && W->SelectedRowLabel() == TEXT("Graphics preset"), TEXT("gamepad shoulder key events cycle out and back to the new graphics tab"))) return;
   FString Keys;
-  // (thirteen rows below the preset: twelve controls, Vehicle mirrors, then Restore)
-  for (int32 I = 0; I < 13; ++I) Keys += I ? TEXT(",Gamepad_DPad_Down") : TEXT("Gamepad_DPad_Down");
+  // (one press more than before for Mirror quality, MIRROR-OPTION-20261126: fourteen rows from the preset down to Restore)
+  for (int32 I = 0; I < 14; ++I) Keys += I ? TEXT(",Gamepad_DPad_Down") : TEXT("Gamepad_DPad_Down");
   S47Keys::TestPresses(Keys, .08f);
   Stage(9, 1.5); return;
  }

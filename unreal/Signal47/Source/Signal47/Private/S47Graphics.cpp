@@ -24,7 +24,7 @@ FS47GraphicsSettings FS47GraphicsSettings::ForPreset(const FString& Value)
 	if (Id == TEXT("low") || Id == TEXT("verylow"))
 	{
 		S.Shadows = 1; S.IndirectLighting = 0; S.Reflections = 1; S.AntiAliasing = 1;
-		S.Fog = 0; S.Clouds = 0; S.Effects = 0; S.Detail = 0;
+		S.Fog = 0; S.Clouds = 0; S.Effects = 0; S.Detail = 0; S.Mirrors = 0;
 		if (Id == TEXT("verylow"))
 		{
 			S.RenderScale = 50; S.Shadows = 0; S.Reflections = 0; S.Textures = 0; S.bHardwareRayTracing = false;
@@ -38,7 +38,7 @@ FS47GraphicsSettings FS47GraphicsSettings::ForPreset(const FString& Value)
 	else if (Id == TEXT("ultra"))
 	{
 		S.RenderScale = 100; S.Shadows = 3; S.IndirectLighting = 2; S.Reflections = 3;
-		S.AntiAliasing = 3; S.Fog = 2; S.Clouds = 2; S.Detail = 2;
+		S.AntiAliasing = 3; S.Fog = 2; S.Clouds = 2; S.Detail = 2; S.Mirrors = 2;
 	}
 	return S;
 }
@@ -50,6 +50,7 @@ void FS47GraphicsSettings::Normalize()
 	Reflections = FMath::Clamp(Reflections, 0, 3); Textures = FMath::Clamp(Textures, 0, 3);
 	AntiAliasing = FMath::Clamp(AntiAliasing, 1, 3); Fog = FMath::Clamp(Fog, 0, 2);
 	Clouds = FMath::Clamp(Clouds, 0, 2); Effects = FMath::Clamp(Effects, 0, 1); Detail = FMath::Clamp(Detail, 0, 2);
+	Mirrors = FMath::Clamp(Mirrors, 0, 2);
 }
 
 FS47GraphicsSettings FS47GraphicsSettings::FromJson(const TSharedPtr<FJsonObject>& O, const FString& LegacyQuality)
@@ -66,6 +67,9 @@ FS47GraphicsSettings FS47GraphicsSettings::FromJson(const TSharedPtr<FJsonObject
 	S.Clouds = ReadInt(O, TEXT("clouds"), S.Clouds, 0, 2);
 	S.Effects = ReadInt(O, TEXT("effects"), S.Effects, 0, 1);
 	S.Detail = ReadInt(O, TEXT("detail"), S.Detail, 0, 2);
+	// MIRROR-OPTION-20261126: a file from before the option has no key: the saved preset's mirrors (Low 0, Medium/High 1 = lite, Ultra 2),
+	// so an old preset still reads as that preset
+	S.Mirrors = ReadInt(O, TEXT("mirrors"), S.Mirrors, 0, 2);
 	bool Hardware = S.bHardwareRayTracing;
 	const TSharedPtr<FJsonValue> HardwareField = O->TryGetField(TEXT("hardwareRayTracing"));
 	if (HardwareField.IsValid() && HardwareField->Type == EJson::Boolean && HardwareField->TryGetBool(Hardware)) S.bHardwareRayTracing = Hardware;
@@ -82,6 +86,7 @@ TSharedPtr<FJsonObject> FS47GraphicsSettings::ToJson() const
 	S47J::Set(O, TEXT("textures"), S.Textures); S47J::Set(O, TEXT("antiAliasing"), S.AntiAliasing);
 	S47J::Set(O, TEXT("fog"), S.Fog); S47J::Set(O, TEXT("clouds"), S.Clouds);
 	S47J::Set(O, TEXT("effects"), S.Effects); S47J::Set(O, TEXT("detail"), S.Detail);
+	S47J::Set(O, TEXT("mirrors"), S.Mirrors);
 	S47J::Set(O, TEXT("hardwareRayTracing"), S.bHardwareRayTracing);
 	return O;
 }
@@ -90,7 +95,7 @@ bool FS47GraphicsSettings::operator==(const FS47GraphicsSettings& O) const
 {
 	return RenderScale == O.RenderScale && Shadows == O.Shadows && IndirectLighting == O.IndirectLighting &&
 		Reflections == O.Reflections && Textures == O.Textures && AntiAliasing == O.AntiAliasing && Fog == O.Fog &&
-		Clouds == O.Clouds && Effects == O.Effects && Detail == O.Detail && bHardwareRayTracing == O.bHardwareRayTracing;
+		Clouds == O.Clouds && Effects == O.Effects && Detail == O.Detail && Mirrors == O.Mirrors && bHardwareRayTracing == O.bHardwareRayTracing;
 }
 
 FString FS47GraphicsSettings::PresetId() const
@@ -137,6 +142,19 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 	Check(ReflectionFallback.Reflections == 2 && ReflectionFallback.ResolvedReflections() == 1, TEXT("GI off resolves selected Lumen reflections to portable screen space"));
 	ReflectionFallback.IndirectLighting = 1;
 	Check(ReflectionFallback.ResolvedReflections() == 2 && ReflectionFallback == High, TEXT("GI restored recovers the preserved Lumen reflection preference"));
+	// MIRROR-OPTION-20261126: the mirror tier follows the presets, loads as Standard from an older file, and clamps
+	Check(VeryLow.Mirrors == 0 && Low.Mirrors == 0 && ForPreset(TEXT("medium")).Mirrors == 1 && High.Mirrors == 1 && Ultra.Mirrors == 2, TEXT("mirrors: Low 0, Medium and High 1 (lite), Ultra 2 (full)"));
+	{
+		auto NoKey = High.ToJson(); NoKey->RemoveField(TEXT("mirrors"));
+		const auto Loaded = FromJson(NoKey, TEXT("high"));
+		auto NoKeyUltra = Ultra.ToJson(); NoKeyUltra->RemoveField(TEXT("mirrors"));
+		const auto LoadedUltra = FromJson(NoKeyUltra, TEXT("ultra"));
+		Check(Loaded == High && Loaded.PresetId() == TEXT("high") && LoadedUltra.Mirrors == Ultra.Mirrors && LoadedUltra.PresetId() == TEXT("ultra"), TEXT("mirrors: settings without the key load as their preset's mirrors (High and Ultra stay themselves)"));
+		auto MirrorTier = High; MirrorTier.Mirrors = 2;
+		Check(MirrorTier != High && MirrorTier.PresetId() == TEXT("custom") && FromJson(S47J::Read(S47J::Write(MirrorTier.ToJson())), TEXT("high")) == MirrorTier, TEXT("mirrors: Full on High reads as Custom and survives JSON"));
+		MirrorTier.Mirrors = 9; MirrorTier.Normalize(); const int32 MirrorHigh = MirrorTier.Mirrors; MirrorTier.Mirrors = -3; MirrorTier.Normalize();
+		Check(MirrorHigh == 2 && MirrorTier.Mirrors == 0, TEXT("mirrors: normalize clamps to 0..2"));
+	}
 	Ok &= S47VramGuard::SelfTest(Out); // VRAM-GUARD-20261123: the budget model, the caps and the level it runs
 	Ok &= S47Perf::SelfTest(Out); // GPU-FPS-20261126: the s47.perf cuts exist, are 0 by default and name real engine variables
 	return Ok;

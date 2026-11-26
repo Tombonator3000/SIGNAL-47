@@ -20,8 +20,12 @@ void AS47Web::BuildRetroProps()
 	if (!Tv || !Radio) { UE_LOG(LogS47Retro, Error, TEXT("S47: KELVORA assets missing")); return; }
 	FString Text;
 	TSharedPtr<FJsonObject> Manifest, Patches;
-	FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("WebData/manifest.json")));
-	FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Manifest);
+	Manifest = SharedManifest(); // LAG-STARTUP-20261126 (s47.startup.SharedManifest 1: Load's parse; null at 0, read as before)
+	if (!Manifest)
+	{
+		FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("WebData/manifest.json")));
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Manifest);
+	}
 	FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Kelvora/office-patches.json")));
 	FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Patches);
 	if (!Manifest || !Patches) { UE_LOG(LogS47Retro, Error, TEXT("S47: KELVORA office manifest missing")); return; }

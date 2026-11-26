@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "Async/Async.h"
 #include "S47PlaylogFixes.h"
 #include "Misc/ScopeExit.h"
 #include "S47Atmos.h"
@@ -70,6 +71,33 @@
 #include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Web, Log, All);
+
+// LAG-STARTUP-20261126
+static TAutoConsoleVariable<int32> CVarSharedManifest(TEXT("s47.startup.SharedManifest"), 0,
+	TEXT("LAG-STARTUP-20261126: 0 as before (the KELVORA sets and the SARO door detail each read and parse Content/WebData/manifest.json, 9.5 MB, again); "
+		"1 they use the copy AS47Web::Load parsed (the same file, read only), let go at the end of the first frame. Read at the map's start."));
+bool S47Web::SharedManifestOn() { return CVarSharedManifest.GetValueOnGameThread() != 0; }
+static TAutoConsoleVariable<int32> CVarEarlyManifest(TEXT("s47.startup.EarlyManifest"), 0,
+	TEXT("LAG-STARTUP-20261126: 0 as before (AS47Web::Load reads and parses Content/WebData/manifest.json on the game thread in the map's BeginPlay); "
+		"1 the same read and parse begin on a worker thread when the map load begins (PreLoadMap) and Load takes the result (waits for it if not done; "
+		"on any failure it reads as before). The same file, the same parser. Not in the editor."));
+namespace
+{
+	TFuture<TSharedPtr<FJsonObject>> GEarlyManifest;
+	bool bEarlyManifest = false;
+}
+void S47Web::StartEarlyManifest()
+{
+	if (bEarlyManifest || GIsEditor || !IsInGameThread() || CVarEarlyManifest.GetValueOnGameThread() == 0) return;
+	bEarlyManifest = true;
+	const FString Path = FPaths::ProjectContentDir() / TEXT("WebData/manifest.json");
+	GEarlyManifest = Async(EAsyncExecution::Thread, [Path]
+	{
+		FString Text; TSharedPtr<FJsonObject> J;
+		if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J)) J.Reset();
+		return J;
+	});
+}
 
 using namespace S47Three;
 
@@ -172,17 +200,21 @@ bool AS47Web::Load()
 {
 	const FString Path = FPaths::ProjectContentDir() / TEXT("WebData/manifest.json");
 	FString Text;
-	if (!FFileHelper::LoadFileToString(Text, *Path))
+	TSharedPtr<FJsonObject> J;
+	// LAG-STARTUP-20261126 (s47.startup.EarlyManifest 1): the parse begun on a worker at the map load's start; null: as before
+	if (bEarlyManifest) { bEarlyManifest = false; const double T0 = FPlatformTime::Seconds(); J = GEarlyManifest.Get(); GEarlyManifest = {};
+		UE_LOG(LogS47Web, Display, TEXT("S47: web manifest parsed early on a worker (s47.startup.EarlyManifest): %s, waited %.3f s"), J.IsValid() ? TEXT("taken") : TEXT("failed, read as before"), FPlatformTime::Seconds() - T0); }
+	if (!J.IsValid() && !FFileHelper::LoadFileToString(Text, *Path))
 	{
 		UE_LOG(LogS47Web, Error, TEXT("S47: no web manifest at %s (run Tools/webexport/import.sh)"), *Path);
 		return false;
 	}
-	TSharedPtr<FJsonObject> J;
-	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J) || !J.IsValid())
+	if (!J.IsValid() && (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J) || !J.IsValid()))
 	{
 		UE_LOG(LogS47Web, Error, TEXT("S47: the web manifest is not valid JSON"));
 		return false;
 	}
+	if (S47Web::SharedManifestOn()) WebManifest = J; // LAG-STARTUP-20261126 (s47.startup.SharedManifest)
 	// the drive's run-time data (export.js extras: drive), kept for US47World
 	{
 		const TSharedPtr<FJsonObject>* D = nullptr;
@@ -751,66 +783,112 @@ void AS47Web::UpdateCrtMaterials()
 void AS47Web::BeginPlay()
 {
 	Super::BeginPlay();
+	S47Startup::Mark(TEXT("Web:753 Super::BeginPlay()")); // LAG-STARTUP-20261126 (log only)
 	// Everything below is placed and checked against the flat land; Freeform's relief goes on after the mode is chosen.
 	S47Relief::SetActive(false);
+	S47Startup::Mark(TEXT("Web:755 S47Relief::SetActive(false)")); // LAG-STARTUP-20261126 (log only)
 	FParse::Value(FCommandLine::Get(), TEXT("S47Exposure="), ExposureOffset);
+	S47Startup::Mark(TEXT("Web:756 FParse::Value(FCommandLine::Get(), TEXT(), ExposureOffset)")); // LAG-STARTUP-20261126 (log only)
 	bLoaded = Load();
+	S47Startup::Mark(TEXT("Web:757 bLoaded = Load()")); // LAG-STARTUP-20261126 (log only)
 	if (!bLoaded) return;
+	S47Startup::Mark(TEXT("Web:758 if (bLoaded) return")); // LAG-STARTUP-20261126 (log only)
 	BuildRoom();
+	S47Startup::Mark(TEXT("Web:759 BuildRoom()")); // LAG-STARTUP-20261126 (log only)
 	BuildRetroProps();
+	S47Startup::Mark(TEXT("Web:760 BuildRetroProps()")); // LAG-STARTUP-20261126 (log only)
 	BuildAuthoredArray();
+	S47Startup::Mark(TEXT("Web:761 BuildAuthoredArray()")); // LAG-STARTUP-20261126 (log only)
 	// (Unreal only) the free models in the world, Config/Props (S47Props.h)
 	if (AS47Props* Props = GetWorld()->SpawnActor<AS47Props>()) Props->Build(this);
+	S47Startup::Mark(TEXT("Web:763 if (AS47Props Props = GetWorld()->SpawnActorAS47Props>()) Props->Build")); // LAG-STARTUP-20261126 (log only)
 	BuildRadioStation();
+	S47Startup::Mark(TEXT("Web:764 BuildRadioStation()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheStreet();
+	S47Startup::Mark(TEXT("Web:765 BuildCalicheStreet()")); // LAG-STARTUP-20261126 (log only)
 	BuildMesaDiner();
+	S47Startup::Mark(TEXT("Web:766 BuildMesaDiner()")); // LAG-STARTUP-20261126 (log only)
 	BuildCalicheNature();
+	S47Startup::Mark(TEXT("Web:767 BuildCalicheNature()")); // LAG-STARTUP-20261126 (log only)
 	SaroArrival = FS47SaroArrival::Build(this);
+	S47Startup::Mark(TEXT("Web:768 SaroArrival = FS47SaroArrival::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	BuildHighwayPower();
+	S47Startup::Mark(TEXT("Web:769 BuildHighwayPower()")); // LAG-STARTUP-20261126 (log only)
 	SaroSite = FS47SaroSite::Build(this);
+	S47Startup::Mark(TEXT("Web:770 SaroSite = FS47SaroSite::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	S47SaroLampFeet::Build(this);
+	S47Startup::Mark(TEXT("Web:771 S47SaroLampFeet::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	FleetParked = FS47FleetParked::Build(this,SaroSite.IsValid());
+	S47Startup::Mark(TEXT("Web:772 FleetParked = FS47FleetParked::Build(this,SaroSite.IsValid())")); // LAG-STARTUP-20261126 (log only)
 	TownBuildings = FS47TownBuildings::Build(this);
+	S47Startup::Mark(TEXT("Web:773 TownBuildings = FS47TownBuildings::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	CalicheHomes = FS47CalicheHomes::Build(this,TownBuildings.IsValid());
+	S47Startup::Mark(TEXT("Web:774 CalicheHomes = FS47CalicheHomes::Build(this,TownBuildings.IsValid())")); // LAG-STARTUP-20261126 (log only)
 	// PAYPHONE-MOVE-20261109: the gas station's one payphone (the blue model at the old call anchor) goes in now, while the
 	// CalicheHomes trims it cuts the old exported phone out of still carry their CPU data; S47StreetLamps cuts Caliche's
 	// lamps out of the same batch (g999) below, and its runtime copy has no CPU indices in a cooked build.
 	S47StationPhone::Update(this);
+	S47Startup::Mark(TEXT("Web:778 S47StationPhone::Update(this)")); // LAG-STARTUP-20261126 (log only)
 	// Cinema overlays install after the current CalicheAccess geometry in TownLayer.
 	MotelV2 = FS47MotelV2::Build(this);
+	S47Startup::Mark(TEXT("Web:780 MotelV2 = FS47MotelV2::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	// (METAHUMAN-OUT-20261124: the radio woman's MetaHuman bake prototype is gone; FS47TripoNpcs draws her)
 	// Original lab detail meshes preserve all live prints, doors and existing light drivers.
 	S47PhotoLabDetail::Build(this);
+	S47Startup::Mark(TEXT("Web:783 S47PhotoLabDetail::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	S47SubstationDetail::Build(this);
+	S47Startup::Mark(TEXT("Web:784 S47SubstationDetail::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	// FENCES-INVISIBLE-20261108: barbed wire on the substation's fence and a second transformer on its own pad.
 	S47SubstationYard::Build(this);
+	S47Startup::Mark(TEXT("Web:786 S47SubstationYard::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	BuildFieldModels();
+	S47Startup::Mark(TEXT("Web:787 BuildFieldModels()")); // LAG-STARTUP-20261126 (log only)
 	RouteNature = FS47RouteNature::Build(this);
+	S47Startup::Mark(TEXT("Web:788 RouteNature = FS47RouteNature::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	FitPropaneTank(this);
+	S47Startup::Mark(TEXT("Web:789 FitPropaneTank(this)")); // LAG-STARTUP-20261126 (log only)
 	// YARD-READABLE-20261121: the truck pad's flights down, railing openings, yellow edges and small lights (playtest N1)
 	S47SaroYard::Build(this);
+	S47Startup::Mark(TEXT("Web:791 S47SaroYard::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	S47SaroSeam::Build(this);
+	S47Startup::Mark(TEXT("Web:792 S47SaroSeam::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	S47RouteLampFeet::Build(this);
+	S47Startup::Mark(TEXT("Web:793 S47RouteLampFeet::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	// STREETLAMPS-20261108: cobra heads on davit arms in place of the highway's old poles, standing on those footings.
 	S47StreetLamps::Build(this);
+	S47Startup::Mark(TEXT("Web:795 S47StreetLamps::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	// D45-20261110 (D45-14): the Military Barriers wired fence in place of the array's chain-link planes; after the lamps (the same pole batch).
 	S47ArrayFence::Build(this);
+	S47Startup::Mark(TEXT("Web:797 S47ArrayFence::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	BuildHighwayRanch();
+	S47Startup::Mark(TEXT("Web:798 BuildHighwayRanch()")); // LAG-STARTUP-20261126 (log only)
 	BuildHighwayLandscape();
+	S47Startup::Mark(TEXT("Web:799 BuildHighwayLandscape()")); // LAG-STARTUP-20261126 (log only)
 	// CALICHE-REAL-20261108: a concrete stem wall under each of Caliche's building walls that measures floating over the land.
 	S47CalicheGround::Build(this);
+	S47Startup::Mark(TEXT("Web:801 S47CalicheGround::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	// the sky picture on a big sphere round the eye, beyond the farthest land (S47Sky draws the sky's
 	// group ten times as far as three has it: the dome at 30 km; the tone pass's fog stops at 25 km)
 	SkySphere = NewObject<UStaticMeshComponent>(this, TEXT("SkySphere"));
+	S47Startup::Mark(TEXT("Web:804 SkySphere = NewObjectUStaticMeshComponent>(this, TEXT())")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->SetupAttachment(GetRootComponent());
+	S47Startup::Mark(TEXT("Web:805 SkySphere->SetupAttachment(GetRootComponent())")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->SetMobility(EComponentMobility::Movable);
+	S47Startup::Mark(TEXT("Web:806 SkySphere->SetMobility(EComponentMobility::Movable)")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+	S47Startup::Mark(TEXT("Web:807 SkySphere->SetStaticMesh(LoadObjectUStaticMesh>(nullptr, TEXT()))")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->SetWorldScale3D(FVector(60000.f)); // 30 km radius
+	S47Startup::Mark(TEXT("Web:808 SkySphere->SetWorldScale3D(FVector(60000.f))")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	S47Startup::Mark(TEXT("Web:809 SkySphere->SetCollisionEnabled(ECollisionEnabled::NoCollision)")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->SetCastShadow(false);
+	S47Startup::Mark(TEXT("Web:810 SkySphere->SetCastShadow(false)")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->bAffectDistanceFieldLighting = false;
+	S47Startup::Mark(TEXT("Web:811 SkySphere->bAffectDistanceFieldLighting = false")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->SetVisibleInRayTracing(false);
+	S47Startup::Mark(TEXT("Web:812 SkySphere->SetVisibleInRayTracing(false)")); // LAG-STARTUP-20261126 (log only)
 	SkySphere->RegisterComponent();
+	S47Startup::Mark(TEXT("Web:813 SkySphere->RegisterComponent()")); // LAG-STARTUP-20261126 (log only)
 	if (UMaterialInterface* SkyBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebSky.M_WebSky")))
 	{
 		SkyMid = UMaterialInstanceDynamic::Create(SkyBase, this);
@@ -819,20 +897,35 @@ void AS47Web::BeginPlay()
 	// The web version's picture: its fog, ACES curve and exposure in M_WebTone, in place of
 	// Unreal's tone mapping; Unreal's exposure held at 1 so the light values are three's.
 	FParse::Value(FCommandLine::Get(), TEXT("S47Scene="), SceneScale);
+	S47Startup::Mark(TEXT("Web:821 FParse::Value(FCommandLine::Get(), TEXT(), SceneScale)")); // LAG-STARTUP-20261126 (log only)
 	Env = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Web/Base/MPC_Web.MPC_Web"));
+	S47Startup::Mark(TEXT("Web:822 Env = LoadObjectUMaterialParameterCollection>(nullptr, TEXT())")); // LAG-STARTUP-20261126 (log only)
 	APostProcessVolume* V = GetWorld()->SpawnActor<APostProcessVolume>();
+	S47Startup::Mark(TEXT("Web:823 APostProcessVolume V = GetWorld()->SpawnActorAPostProcessVolume>()")); // LAG-STARTUP-20261126 (log only)
 	V->bUnbound = true;
+	S47Startup::Mark(TEXT("Web:824 V->bUnbound = true")); // LAG-STARTUP-20261126 (log only)
 	LightingPost = V;
+	S47Startup::Mark(TEXT("Web:825 LightingPost = V")); // LAG-STARTUP-20261126 (log only)
 	FPostProcessSettings& S = V->Settings;
+	S47Startup::Mark(TEXT("Web:826 FPostProcessSettings S = V->Settings")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_AutoExposureMethod = true; S.AutoExposureMethod = AEM_Manual;
+	S47Startup::Mark(TEXT("Web:827 S.bOverride_AutoExposureMethod = true S.AutoExposureMethod = AEM_Manua")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true; S.AutoExposureApplyPhysicalCameraExposure = false;
+	S47Startup::Mark(TEXT("Web:828 S.bOverride_AutoExposureApplyPhysicalCameraExposure = true S.AutoExpos")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = ExposureOffset;
+	S47Startup::Mark(TEXT("Web:829 S.bOverride_AutoExposureBias = true S.AutoExposureBias = ExposureOffse")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.f;
+	S47Startup::Mark(TEXT("Web:830 S.bOverride_BloomIntensity = true S.BloomIntensity = 0.f")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.f;
+	S47Startup::Mark(TEXT("Web:831 S.bOverride_VignetteIntensity = true S.VignetteIntensity = 0.f")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
+	S47Startup::Mark(TEXT("Web:832 S.bOverride_MotionBlurAmount = true S.MotionBlurAmount = 0.f")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.f;
+	S47Startup::Mark(TEXT("Web:833 S.bOverride_AmbientOcclusionIntensity = true S.AmbientOcclusionIntensi")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_LocalExposureHighlightContrastScale = true; S.LocalExposureHighlightContrastScale = 1.f;
+	S47Startup::Mark(TEXT("Web:834 S.bOverride_LocalExposureHighlightContrastScale = true S.LocalExposure")); // LAG-STARTUP-20261126 (log only)
 	S.bOverride_LocalExposureShadowContrastScale = true; S.LocalExposureShadowContrastScale = 1.f;
+	S47Startup::Mark(TEXT("Web:835 S.bOverride_LocalExposureShadowContrastScale = true S.LocalExposureSha")); // LAG-STARTUP-20261126 (log only)
 	if (UMaterialInterface* Tone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebTone.M_WebTone")))
 	{
 		S.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, Tone));
@@ -858,10 +951,14 @@ void AS47Web::BeginPlay()
 		E->SetScalarParameterValue(TEXT("PictureCalm"), S47Picture::Strength(Calm));
 	}
 	BuildNativeLighting();
+	S47Startup::Mark(TEXT("Web:860 BuildNativeLighting()")); // LAG-STARTUP-20261126 (log only)
 	Enter(TEXT("saro"));
+	S47Startup::Mark(TEXT("Web:861 Enter(TEXT())")); // LAG-STARTUP-20261126 (log only)
 	CloseAllDoors();
+	S47Startup::Mark(TEXT("Web:862 CloseAllDoors()")); // LAG-STARTUP-20261126 (log only)
 	// for finding things in the picture: -S47Hide=870,874 hides those nodes
 	FString Hide;
+	S47Startup::Mark(TEXT("Web:864 FString Hide")); // LAG-STARTUP-20261126 (log only)
 	if (FParse::Value(FCommandLine::Get(), TEXT("S47Hide="), Hide))
 	{
 		TArray<FString> Ids;
@@ -869,19 +966,31 @@ void AS47Web::BeginPlay()
 		for (const FString& I : Ids) SetVisible(FCString::Atoi(*I), false);
 	}
 	DrawDishes();
+	S47Startup::Mark(TEXT("Web:871 DrawDishes()")); // LAG-STARTUP-20261126 (log only)
 	BeginHighwayAudit();
+	S47Startup::Mark(TEXT("Web:872 BeginHighwayAudit()")); // LAG-STARTUP-20261126 (log only)
 	BeginSaroArrivalViews();
+	S47Startup::Mark(TEXT("Web:873 BeginSaroArrivalViews()")); // LAG-STARTUP-20261126 (log only)
 	BeginProductionViews();
+	S47Startup::Mark(TEXT("Web:874 BeginProductionViews()")); // LAG-STARTUP-20261126 (log only)
 	S47BeginLook86Views(this); // LOOK86-20261117: -S47Look86Views
+	S47Startup::Mark(TEXT("Web:875 S47BeginLook86Views(this)")); // LAG-STARTUP-20261126 (log only)
 	S47Atmos::BeginViews(this); // ATMOS-20261119: -S47AtmosViews
+	S47Startup::Mark(TEXT("Web:876 S47Atmos::BeginViews(this)")); // LAG-STARTUP-20261126 (log only)
 	S47BeginVehicleViews(this); // VEHICLE-VIEWS-20261118: -S47VehicleViews
+	S47Startup::Mark(TEXT("Web:877 S47BeginVehicleViews(this)")); // LAG-STARTUP-20261126 (log only)
 	S47BeginNotebookViews(this); // NOTEBOOK-VIEWS-20261118: -S47NotebookViews
+	S47Startup::Mark(TEXT("Web:878 S47BeginNotebookViews(this)")); // LAG-STARTUP-20261126 (log only)
 	S47BeginTownRemodelViews(this); // TOWN-REMODEL-20261118: -S47TownRemodelViews
+	S47Startup::Mark(TEXT("Web:879 S47BeginTownRemodelViews(this)")); // LAG-STARTUP-20261126 (log only)
 	S47BeginTownRemodelTest(this); // TOWN-REMODEL-20261118: -S47TownRemodelTest
+	S47Startup::Mark(TEXT("Web:880 S47BeginTownRemodelTest(this)")); // LAG-STARTUP-20261126 (log only)
 	S47Neon::BeginViews(this); // NEON-20261119: -S47NeonViews
+	S47Startup::Mark(TEXT("Web:881 S47Neon::BeginViews(this)")); // LAG-STARTUP-20261126 (log only)
 	// STORY-OUT-20261123 (slice 4): the ENV02/ENV04/HUM01 contracts (-S47CalicheHomesContract, -S47FarmAccessContract,
 	// -S47RadioWomanContract) are gone; each needed the Story evening (-S47Evening=commute) and no script or gate ran them.
 	UE_LOG(LogS47Web, Display, TEXT("S47: web world ready, %s"), *Summary());
+	S47Startup::Mark(TEXT("Web:884 UE_LOG(LogS47Web, Display, TEXT(), Summary())")); // LAG-STARTUP-20261126 (log only)
 }
 
 

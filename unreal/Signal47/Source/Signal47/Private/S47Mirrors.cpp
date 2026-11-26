@@ -63,7 +63,7 @@ namespace
 	const FVector REAR_STALK_TOP(0, 1.995, .095);
 
 	TAutoConsoleVariable<int32> CvMirrorEveryOther(TEXT("s47.perf.MirrorEveryOther"), 0,
-		TEXT("GPU-FPS-20261126: 1 = the truck's mirrors take at most one capture every second frame (the capture costs about 14 ms at High 1440p); 0 = as today"));
+		TEXT("GPU-FPS-20261126: dev override: 1 = the truck's mirrors take at most one capture every second frame (the capture costs about 14 ms at High 1440p); 0 = as Settings > Graphics > Mirror quality says (Low: every other frame)"));
 	// GPU-FPS-20261126 s47.perf.MirrorLite (see ApplyLite). MEASURED in editor -game, High 2560x1440 60 %, 02:15 at SARO, the review's
 	// cab-mirrors view (~/scratch-bm/gpu-fps-20261126/mirror-lite): the capture renderer costs 12.5 ms GPU, 5-6 of it the VSM shadow
 	// depths of its ~80 shadow maps (the same lights as the main view, culled again for the capture).
@@ -77,7 +77,7 @@ namespace
 	constexpr int32 LITE_NO_SHADOWS = 2;
 	constexpr int32 LITE_DEFAULT = LITE_NO_SHADOWS;
 	TAutoConsoleVariable<int32> CvMirrorLite(TEXT("s47.perf.MirrorLite"), 0,
-		TEXT("GPU-FPS-20261126: 1 = the truck's mirror captures without dynamic shadows (about 7 ms less GPU in the cab at High 1440p); 0 = as today"));
+		TEXT("GPU-FPS-20261126: dev override: 1 = the truck's mirror captures without dynamic shadows (about 7 ms less GPU in the cab at High 1440p); 0 = as Settings > Graphics > Mirror quality says (Low and Standard: lite, Full: shadows)"));
 	TAutoConsoleVariable<int32> CvMirrorLiteMask(TEXT("s47.perf.MirrorLiteMask"), 0,
 		TEXT("Measurement only: with s47.perf.MirrorLite 1, a nonzero mask replaces the default set (1 = the intended show flags, which drop the fog halos; 2 = no shadows)"));
 	constexpr double MIRROR_HZ = 20;        // each mirror captured at most this often
@@ -93,6 +93,9 @@ namespace
 	const FLinearColor BACKING_COLOR(.018f, .018f, .02f);
 
 	bool GEnabled = true;
+	// MIRROR-OPTION-20261126: FS47GraphicsSettings::Mirrors as AS47Web::ApplyGraphicsSettings last applied it (0 low, 1 standard, 2 full).
+	// The s47.perf cvars above stay dev overrides: 1 forces their cut on whatever the option says; 0 leaves it to the option.
+	int32 GMirrorQuality = 1;
 
 	/** The capture flags MakeCaptures has always asked for (the expensive parts off). Until s47.perf.MirrorLite they never took
 	 *  effect in the game: USceneCaptureComponent::OnRegister calls UpdateShowFlags, which copies the class defaults back over
@@ -105,12 +108,17 @@ namespace
 		F.SetAmbientOcclusion(false); F.SetDistanceFieldAO(false); F.SetContactShadows(false); F.SetDynamicShadows(bShadows);
 		F.SetMotionBlur(false); F.SetBloom(false); F.SetEyeAdaptation(false); F.SetTemporalAA(false);
 	}
-	/** The active s47.perf.MirrorLite set (0: today). */
+	/** The active lite set (0: full capture, as registered): s47.perf.MirrorLite 1 forces it (its mask for measurement), else Mirror quality Low or Standard. */
 	int32 LiteMask()
 	{
-		if (CvMirrorLite.GetValueOnGameThread() == 0) return 0;
+		if (CvMirrorLite.GetValueOnGameThread() == 0) return GMirrorQuality <= 1 ? LITE_DEFAULT : 0;
 		const int32 M = CvMirrorLiteMask.GetValueOnGameThread();
 		return M != 0 ? M : LITE_DEFAULT;
+	}
+	/** At most one capture every second frame: s47.perf.MirrorEveryOther 1, or Mirror quality Low. */
+	bool MirrorSkipsFrames()
+	{
+		return CvMirrorEveryOther.GetValueOnGameThread() != 0 || GMirrorQuality == 0;
 	}
 	/** A capture as today (Mask 0: the class's flags, as registration leaves them) or with the lite set. */
 	void ApplyLite(USceneCaptureComponent2D* C, int32 Mask)
@@ -179,6 +187,8 @@ namespace
 
 void S47Mirrors::SetEnabled(bool bOn) { GEnabled = bOn; }
 bool S47Mirrors::Enabled() { return GEnabled; }
+void S47Mirrors::SetQuality(int32 InTier) { GMirrorQuality = FMath::Clamp(InTier, 0, 2); }
+int32 S47Mirrors::Quality() { return GMirrorQuality; }
 
 // ---------- install ----------
 
@@ -406,7 +416,7 @@ void FS47Mirrors::StepAt(bool bWant, const FQuat& CarQ, const FVector& CarP, con
 	// capture's show flags never took, see IntendedFlags); with two mirrors in view at 20 Hz each it ran every frame. MEASURED in editor
 	// -game (mirror-lite): GPU 32.6 -> 29.3 ms (cab), 33.7 -> 29.0 (cab-mirrors), p95 frame time up (37 ms: uneven frames).
 	static uint64 LastCaptureFrame = 0;
-	if (CvMirrorEveryOther.GetValueOnGameThread() != 0 && GFrameCounter - LastCaptureFrame < 2) return;
+	if (MirrorSkipsFrames() && GFrameCounter - LastCaptureFrame < 2) return;
 	LastCaptureFrame = GFrameCounter;
 	FGlass& G = Glass[Best];
 	// the eye's ray off the glass; the picture upright with the car
@@ -438,6 +448,8 @@ bool FS47Mirrors::SelfTest(TArray<FString>& Lines)
 	bool bOk = true;
 	auto Check = [&](bool B, const TCHAR* S) { bOk &= B; Lines.Add(FString(B ? TEXT("ok mirrors: ") : TEXT("FAIL mirrors: ")) + S); };
 	const bool bWas = S47Mirrors::Enabled();
+	const int32 QualityWas = S47Mirrors::Quality();
+	S47Mirrors::SetQuality(1); // the frame-by-frame checks below assume a capture every frame (Low would skip every other)
 	const FVector EyeLocal(-.41, 1.70, .65); // the Jeep's eye (S47TripoFleet)
 	FS47Mirrors Mi;
 	for (int32 I = 0; I < Count; ++I) Mi.Aim[I] = SPECS[I].Normal.GetSafeNormal();
@@ -497,6 +509,17 @@ bool FS47Mirrors::SelfTest(TArray<FString>& Lines)
 		const bool bBack = C->ShowFlags.DynamicShadows == Today.DynamicShadows && C->ShowFlags.VolumetricFog == Today.VolumetricFog && C->ShowFlags.Particles == Today.Particles;
 		Check(bLite && bFlags && bBack && CvMirrorLite.GetValueOnGameThread() == 0, TEXT("s47.perf.MirrorLite: 0 by default; the lite set takes and 0 gives the registered flags back"));
 	}
+	{
+		// MIRROR-OPTION-20261126: Settings > Graphics > Mirror quality drives the cuts while the s47.perf cvars are 0
+		const bool bCvarsOff = CvMirrorLite.GetValueOnGameThread() == 0 && CvMirrorEveryOther.GetValueOnGameThread() == 0;
+		S47Mirrors::SetQuality(0); const int32 LowMask = LiteMask(); const bool bLowOther = MirrorSkipsFrames();
+		S47Mirrors::SetQuality(1); const int32 StdMask = LiteMask(); const bool bStdOther = MirrorSkipsFrames();
+		S47Mirrors::SetQuality(2); const int32 FullMask = LiteMask(); const bool bFullOther = MirrorSkipsFrames();
+		S47Mirrors::SetQuality(7); const int32 Clamped = S47Mirrors::Quality();
+		Check(!bCvarsOff || (LowMask == LITE_DEFAULT && bLowOther && StdMask == LITE_DEFAULT && !bStdOther && FullMask == 0 && !bFullOther && Clamped == 2),
+			TEXT("Mirror quality: Low lite + every other frame, Standard lite, Full as before (s47.perf cvars 0)"));
+	}
+	S47Mirrors::SetQuality(QualityWas);
 	S47Mirrors::SetEnabled(bWas);
 	return bOk;
 }

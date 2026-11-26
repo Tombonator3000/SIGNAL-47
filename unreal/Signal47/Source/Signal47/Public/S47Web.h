@@ -63,6 +63,8 @@ struct FS47WebItem { FString Id; int32 Node = -1; double Range = 2.4; bool bLook
 // material, texture, light, floodlight, glow point, door, antenna, interactable thing and walk
 // zone, in the same places. AS47Story drives the moving parts through the setters below, which
 // do what the web version's ControlRoom, Exterior and Doors do.
+namespace S47Web { bool SharedManifestOn(); void StartEarlyManifest(); } // LAG-STARTUP-20261126 (s47.startup.SharedManifest)
+
 UCLASS()
 class SIGNAL47_API AS47Web : public AActor
 {
@@ -76,6 +78,11 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	bool IsLoaded() const { return bLoaded; }
+	// LAG-STARTUP-20261126 (s47.startup.SharedManifest 1): the web manifest (Content/WebData/manifest.json, 9.5 MB) as Load parsed it, for
+	// the startup's other readers (the KELVORA sets, the SARO door detail) instead of their own read and parse of the same file; read only.
+	// Null with the switch at 0 (each reads and parses it as before) and after ReleaseManifest (S47Startup::Prepare, the end of the first frame).
+	TSharedPtr<class FJsonObject> SharedManifest() const { return WebManifest; }
+	void ReleaseManifest() { WebManifest.Reset(); }
 	void SetLightingQuality(const FString& Quality);
 	void ApplyGraphicsSettings(const FS47GraphicsSettings& Settings);
 	const FS47GraphicsSettings& GetGraphicsSettings() const { return Graphics; }
@@ -643,6 +650,7 @@ private:
 	FVector Spawn = FVector::ZeroVector;
 
 	bool Load();
+	TSharedPtr<class FJsonObject> WebManifest; // LAG-STARTUP-20261126 (SharedManifest)
 	void Build();
 	void BuildLights(const TArray<TSharedPtr<class FJsonValue>>& Json);
 	void BuildFloods(const TArray<TSharedPtr<class FJsonValue>>& Json);
