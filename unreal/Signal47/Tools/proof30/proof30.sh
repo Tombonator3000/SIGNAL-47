@@ -8,6 +8,7 @@
 set -u
 N=${1:-30}; STAND=${2:-tour}
 GAME=${GAME:-$HOME/Games/Signal47/Linux/Signal47.sh}
+[ "${S47_PROOF_OK:-0}" = 1 ] || { echo "GUARD: proof30 is parked (Tom 26 Nov 2026: «kutt test 30 nights inntil spillet er mer ferdig»); run only when Tom asks, with S47_PROOF_OK=1"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 VER=$(grep -oE 'ProjectVersion=[0-9.]+' "$HOME/SIGNAL-47/unreal/Signal47/Config/DefaultGame.ini" | cut -d= -f2)
