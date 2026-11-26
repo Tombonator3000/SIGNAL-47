@@ -391,12 +391,18 @@ namespace S47FabFactoryLocal
   // the wall); without a hit, the zone's edge less the walker.
   double WallX = 2.38;
   for (const FS47Rect& Z : W->ZonesMutable(TEXT("saro"))) if (Z.Id.Contains(TEXT("gPocket"))) WallX = Z.MinX - .27;
+  // SARO-TOILET-V2: the restroom addition (S47SaroToilet, x 2.30..4.45 z 4.80..7.00) now fills the pocket at z 6.3, which put the
+  // disconnect inside the restroom on its west wall; with s47.look.ToiletV2 1 it goes south of the addition, on the annex's own outer
+  // wall (x 2.30, z 7.0..10.8), still facing the set. 0 = where it was.
+  const IConsoleVariable* ToiletV2 = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ToiletV2"));
+  const bool bSouth = ToiletV2 && ToiletV2->GetInt() != 0;
+  const double PanelZ = bSouth ? 7.45 : 6.3;
   if (UWorld* World = W->GetWorld())
   {
    FCollisionQueryParams Q(TEXT("S47FabWall"), true);
    for (const FPiece& P : S.Pieces) if (P.C.IsValid()) Q.AddIgnoredComponent(P.C.Get());
    FHitResult Hit;
-   if (World->LineTraceSingleByChannel(Hit, S47Three::ToUE(FVector(3.4, Ground + 1.4, 6.3)), S47Three::ToUE(FVector(1.2, Ground + 1.4, 6.3)), ECC_Visibility, Q))
+   if (World->LineTraceSingleByChannel(Hit, S47Three::ToUE(FVector(3.4, Ground + 1.4, PanelZ)), S47Three::ToUE(FVector(1.2, Ground + 1.4, PanelZ)), ECC_Visibility, Q))
    {
     UE_LOG(LogS47FabFactory, Display, TEXT("S47: fab factory: the annex wall in the pocket at x %.2f by ray (the walk zone says %.2f)"), Hit.ImpactPoint.X / 100, WallX);
     WallX = Hit.ImpactPoint.X / 100;
@@ -405,7 +411,7 @@ namespace S47FabFactoryLocal
   if (WallX < 1.8 || WallX > 3.3) { UE_LOG(LogS47FabFactory, Display, TEXT("S47: fab factory: the pocket's wall is at %.2f, not where the annex is; no disconnect there"), WallX); }
   else if (S.bGenerator)
   {
-   const double Pz = 6.3, PanelFoot = Ground + 1.0;
+   const double Pz = PanelZ, PanelFoot = Ground + 1.0;
    if (UStaticMeshComponent* Dc = Place(W, S, Saro, TEXT("FabGeneratorDisconnect"), TEXT("SM_ElectricalPanel_01"), FVector(WallX + .1, PanelFoot, Pz), Facing(1, 0, PanelFrontToX), 1))
    {
     S.GenDisconnect = Dc;
@@ -414,6 +420,10 @@ namespace S47FabFactoryLocal
     TArray<FVector> Pts = { FVector(GenX - .42, Pad + .25, 7.05), FVector(GenX - .55, Pad + .02, 6.95), FVector(PadEdge + .03, Pad + .02, 6.85),
      FVector(PadEdge - .12, Ground + .02, 6.78), FVector((PadEdge - .12 + WallX + .16) * .5, Ground + .02, 6.55),
      FVector(WallX + .16, Ground + .02, Pz + .05), FVector(WallX + .05, Ground + .14, Pz), FVector(WallX + .05, PanelFoot + .02, Pz) };
+    if (bSouth)   // (south of the addition: along the pad's west edge, never under the restroom)
+     Pts = { FVector(GenX - .42, Pad + .25, 7.55), FVector(GenX - .55, Pad + .02, 7.50), FVector(PadEdge + .03, Pad + .02, 7.50),
+      FVector(PadEdge - .12, Ground + .02, 7.50), FVector((PadEdge - .12 + WallX + .16) * .5, Ground + .02, Pz + .08),
+      FVector(WallX + .16, Ground + .02, Pz + .05), FVector(WallX + .05, Ground + .14, Pz), FVector(WallX + .05, PanelFoot + .02, Pz) };
     Cable(W, S.Pieces, Saro, TEXT("FabGeneratorFeed"), Pts, .03);
     Walk(W, TEXT("fab:panel:generator"), WallX, WallX + .24, Pz - .3, Pz + .3);
     ++S.Panels;
