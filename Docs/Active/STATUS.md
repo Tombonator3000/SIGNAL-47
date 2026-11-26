@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 10:03 (d217), versjon 0.9.217
+
+Dagskift 26. nov. Ikke spilt av menneske. Rask gate (bygg og selvtest), som avtalt for leveranser i løpet av skiftet.
+
+- **Speilkvalitet i grafikkvalgene (Tom 26. nov):** ny linje «Mirror quality» (LOW / STANDARD / FULL) under «Vehicle mirrors». Forhåndsvalgene: Very Low og Low = LOW (lette speil, annenhver ramme), Medium og High = STANDARD (lette speil uten egne skygger, ny standard), Ultra = FULL (som før). En innstillingsfil uten nøkkelen får forhåndsvalgets speil. `s47.perf.MirrorLite`/`MirrorEveryOther` er nå bare utviklerbrytere.
+- **Raskere oppstart, fire brytere av som standard (Tom avgjør):** `s47.startup.EarlyTownCheck` (byggkontrollene i Caliche på arbeidstråder fra kartlastingen), `s47.startup.EarlyManifest` (manifestet lest tidlig), `s47.startup.SharedManifest` (lest én gang), `s47.startup.QuickReady` (ingen fast 3 s-venting). Målt i editor: første bilde 5,3 s tidligere, klar 4,7 s tidligere. Menyen kommer fortsatt etter startbåndet (ca. 18,5 s), som er den egentlige grensen.
+- **Prøver:** selvtest OK; rask gate PASS, levering ALL PASS. Uavhengig gjennomgang av begge grenene før fletting.
+
 ## Installert 26. november kl. 08:05 (d216), versjon 0.9.216
 
 Nattskift 25.–26. nov. Ikke spilt av menneske.
