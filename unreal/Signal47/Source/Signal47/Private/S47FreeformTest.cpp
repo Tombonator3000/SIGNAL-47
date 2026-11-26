@@ -1564,6 +1564,7 @@ void FS47FreeformTest::Step(double Dt)
     if(!Restore(TEXT("photo-developed")))return;Go(80044,.5);return;
    }
    if(!Check(!M->Inter->LabelOf(TEXT("wetBench")).IsEmpty(),TEXT("physical Freeform wet bench exposes an actionable label")))return;
+   FS47Darkroom::StepsForTest(TEXT("the Freeform test")); // DARKROOM-BENCH-20261122: it clicks the three steps and keeps the tank over a Continue
    if(!M->Hud||!M->Hud->ModalWidget())M->Inter->UseId(TEXT("wetBench"));Go(80041,.2);return;
   }
   if(Stage==80041)
