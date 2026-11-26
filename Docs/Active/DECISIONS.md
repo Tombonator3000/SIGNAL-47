@@ -660,3 +660,9 @@ Tom (med bilde, vårt mot referanse): «en ting jeg VIRKELIG vil ha med etterhve
 #### SARO-vegger, Tom 26. nov ca. 16:58
 Tom: «Ta blokkvegg». SARO-heltebildet bruker FAB-blokkveggen (`MI_Fab1126_CinderBlocks`) som standard i stedet for pussfamilien fra kunstbibelen; `s47.look.SaroHero.Dev "Walls=1"` gir puss, `Walls=0` den gamle huden. Pussfamilien gjelder fortsatt for andre bygg.
 
+
+#### Hendelser venter på spilleren, Tom 26. nov ca. 20:12
+Tom under spilling: «må ha triggere kanskje ved når spiller dukker opp så hendelser ikke går forbi». Meldte hendelser holder et synlig venter-trinn til spilleren er framme, og spilles da; frist til daggry med synlig spor. Ett Dale-oppdrag om gangen. Bak bryter, PÅ som standard (PLAY-1126-01/02).
+
+#### SARO før neste sted, Tom 26. nov ca. 21:10
+Tom: «fortsett med SARO oppgradering før vi går videre til neste sted. kjør gjennom natten». SARO-heltebildet fullføres før neste område.

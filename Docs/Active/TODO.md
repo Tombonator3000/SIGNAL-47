@@ -88,6 +88,25 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 
 ## Spillsystemer, saker og hendelser
 
+### Toms spilling 26. nov kveld (0.9.224, natt 5–7 og INVASION)
+
+Notater med logglinjer: `~/scratch-bm/decisions-20261126-pending.md`. Ikke prøvd av menneske etter retting.
+
+- [ ] **PLAY-1126-01 / P1 (→ M1): hendelser venter på spilleren.** Tom: «må ha triggere kanskje ved når spiller dukker opp så hendelser ikke går forbi». Meldte hendelser (Dale, CB, radio, sirkel) står i et synlig venter-trinn til spilleren er innen ca. 40–60 m og ser mot stedet; frist til daggry, utløpt gir synlig spor og «utløpt» på kartet. Kinoen (start 02:45, borte 03:20, Tom fram 03:40) er eksempelet. Bak bryter, PÅ.
+- [ ] **PLAY-1126-02 / P1 (→ M1): ett Dale-oppdrag om gangen.** 15 walkie-meldinger og 6 «county put a call through» på én natt. Kø: nytt først når forrige er tatt eller utløpt.
+- [ ] **PLAY-1126-03 / P1 (→ M1): lys synlige på lang avstand.** Lysene over gården dukket først opp da Tom kom inn i område saro (04:51). Fjernversjon (lysende punkter) fra alle områder innen flere km for strange lights, grindlys, kinoblink.
+- [ ] **PLAY-1126-04 / P1 (→ M1): «sett» må bety sett.** Grindlysene (drive-out) ble godskrevet fra 892 m; sirkelen ble grå uten at noe var sett. Grense noen titalls meter og i bildet.
+- [ ] **PLAY-1126-05 / P1 (→ M1): sirkler som leses.** Tomme «careful take»-sirkler (`FS47Places::CareRing`) ser like ut som ekte; gårdssirkelen r240 dekket SARO («You are inside the circle» på gården); tre sirkler på én kveld. Tom: «det er ingen indikasjon ... vi må ha noe visuelt». Tidspunkt på sirkelen, kartet skiller funnet/tomt/utløpt, én aktiv om gangen.
+- [ ] **PLAY-1126-06 / P1 (→ M1): ukesaken sier når.** Tom dro fra gården før kl. 02 og gikk glipp av fôrskuret. Si «after two» tydelig og minn på når spilleren forlater gården før.
+- [ ] **PLAY-1126-07 / P2 (→ M6): den høye på gården må synes.** Står 46 m unna i mørket bak spilleren og går straks lykta treffer (`S47FarmScares.cpp:316`, `:570`). Nærmere (25–30 m), i lampekanten eller som silhuett, øyeglimt, 1–1,5 s i lyset før den går.
+- [ ] **PLAY-1126-08 / P2 (→ M6): grindriggen.** Kodeklosser, ingen sjåfør, rygging ferdig før Tom kom. Ekte pickup og henger, sjåfør i ryggelyset, kveglyd, rygging starter når spilleren nærmer seg.
+- [ ] **PLAY-1126-09 / P1 (→ M6): benkedamen ved vaskeriet.** Tripo-modellen (`radio_woman`) er dekket av vaskeriets asfaltdecal, og benk og dame svever ca. 0,4 m. Slå av decaler på Tripo-folk, sett benk og dame på bakken; portrettet `portrait_radio_woman.png` mangler.
+- [ ] **PLAY-1126-10 / P2 (→ M6): fotsporene ved bilen** (grey errand) er utflytende flekker på betong. Smale bare føtter med lange tær i en rekke rundt panseret til førerdøra, i støv, lesbare i lommelyktlys.
+- [ ] **PLAY-1126-11 / P2 (→ M2): betaling for foto.** Betalt ved fremkallerbenken, men teksten sier «submitting it at OPS»; ukas tak $60 forklares ikke. Én betalingsplass i teksten og taket på lappen.
+- [ ] **PLAY-1126-12 / P2 (→ M3): skisse eller bilde på Knowledge-arket.** Tom: «burde det automatisk komme skisse og/eller bilde hvis tatt». Også dobbel overskrift og dobbel tekst i høyre panel.
+- [ ] **PLAY-1126-13 / P1 (→ M6): bodycam-spøkelser.** Beige forskjøvne kopier av stolper og takkanter på SARO om dagen. Trolig dybdetrinn uten linsebøyning i `M_WebTone`; sjekk også `s47.look.SaroHero`.
+- [ ] **PLAY-1126-14 / P1 (→ M7): animasjon i INVASION.** Bare Roswell er godt animert. PaleOne, Nordic og Cosmic har 6 klipp (mangler løp, fall, død m.m., mange `A_PaleOne_*` finnes ikke i pakken); døden vipper kroppen 90° i kode. Retarget løp, fall og død (animasjonsregelen), import og AlwaysCook.
+
 
   - **Bilen:** førersetet har ellers lite som kan merkes uten fart eller CB (frosthånden kommer bare når spilleren setter seg inn, speilet varer 0,7 s). Vurder flere små ting i en parkert bil fra det som finnes.
   - **Kjør beviset på nytt** med `~/scratch-bm/m1-20261121/proof3.sh` (tour, town, road) etter hver M1-levering, og les at spillklokka går.
