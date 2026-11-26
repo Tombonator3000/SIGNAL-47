@@ -1,6 +1,6 @@
 # SIGNAL / 47 · Kunstbibel: én stil, én teksturtetthet
 
-**Status:** Uavklart, utkast til Toms godkjenning. Punkter merket «forslag – Tom avgjør» gjelder ikke før Tom har svart. **Gjelder:** alt som tegnes i Freeform (Unreal 5.8): bygg, rekvisitter, terreng, lys og etterbehandling. Første område er SARO, der det første helhetsbildet (hero shot) skal tas. **Sist kontrollert:** 26. november 2026.
+**Status:** Godkjent av Tom 26. november 2026 («Enig i dine Art Bible meninger»); forslagene under gjelder. **Gjelder:** alt som tegnes i Freeform (Unreal 5.8): bygg, rekvisitter, terreng, lys og etterbehandling. Første område er SARO, der det første helhetsbildet (hero shot) skal tas. **Sist kontrollert:** 26. november 2026.
 
 Bakgrunn: Tom sammenlignet grafikken med demoer 26. november og kalte den et «lappeteppe». Vi har gamle webmodeller ved siden av nye modeller, og teksturtettheten spriker. Han ba om én helhetlig stil, ett område om gangen og SARO først. Hvilke modeller som skal ut, står i [WEB_MODEL_AUDIT](WEB_MODEL_AUDIT.md). Fargene følger [FARGEDESIGN](World/ColorDesign/FARGEDESIGN.md), og den gjelder fortsatt.
 

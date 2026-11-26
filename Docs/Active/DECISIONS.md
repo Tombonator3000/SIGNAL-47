@@ -651,3 +651,5 @@ Tom: «16:slå på. 17:behold. 18: ett trykk, men la maskinen på siden fungere 
 #### Cosmic ambient, Tom 26. nov ca. 11:20
 Tom: «cosmic-laget + NASA Earth chorus: mye bedre men susing må dempes kraftig og stemmer mye mer frem», så «bare demp susing i begynnelsen til nesten stille, og demp stemmer bittelitt så er det godkjent». Godkjent mal: `~/scratch-bm/cosmic-20261126/cosmic-astronaut-v3.wav` (susing −13 dB og lavpass 1,8 kHz, nesten stille de første 6 s, NASA-astronautradio fremme). I spillet bak `s47.audio.CosmicMix2` (1).
 
+#### Kunstbibel og webmodeller, Tom 26. nov ca. 13:20
+Tom: «Enig i dine Art Bible meninger web Audit». [ART_BIBLE](../Design/ART_BIBLE.md) gjelder med alle forslag (teksturtetthet, én pussfamilie på FAB stucco/old_stucco, lys og etterbehandling), og [WEB_MODEL_AUDIT](../Design/WEB_MODEL_AUDIT.md) er arbeidslista for å bytte ut gamle webmodeller, SARO først. Ett område av gangen; grafikkløft på som standard; Fable brukes der det gir mest, andre agenter etter styrke.
