@@ -26,6 +26,7 @@
 #include "S47Night.h"
 #include "S47Flashlight.h"
 #include "SS47ScreenView.h"
+#include "S47Ladders.h"
 
 using namespace S47Three;
 
@@ -94,6 +95,7 @@ AS47Walker::AS47Walker()
 void AS47Walker::Place(double X, double Z, double InYaw)
 {
 	// Player.place: the eye level drops onto the floor at once
+	if (Ladders) Ladders->Release(); // (LADDERS-20261126: put down somewhere, off any ladder and its deck)
 	Pos = FVector(X, 0, Z);
 	FloorY = FloorAt(X, Z);
 	FreeFromColliders(1.5); // (put down inside furniture, e.g. beside the OPS chair: out to the nearest free point)
@@ -149,6 +151,7 @@ bool AS47Walker::Inside(double MinX, double MaxX, double MinZ, double MaxZ, doub
 
 bool AS47Walker::Walkable(double X, double Z) const
 {
+	if (Ladders && Ladders->OnDeck()) return Ladders->DeckWalkable(X, Z, Radius); // LADDERS-20261126: up there, the deck and its edges only
 	if (!Web.IsValid()) return true;
 	for (const FS47Rect& B : Web->Zones()) if (B.bEnabled && Inside(B.MinX, B.MaxX, B.MinZ, B.MaxZ, X, Z)) return true;
 	// (and the area's open land, and the ground round the truck in its own area)
@@ -166,6 +169,16 @@ void AS47Walker::Resolve(bool bX, double Old)
 	double& Axis=bX?Pos.X:Pos.Z;
 	const double Requested=Axis;
 	if (Requested==Old) return;
+	// LADDERS-20261126: on a deck (the loft, the roof) its edges and posts hold, as far as they let the step go; the building's
+	// colliders under it are not up there
+	if (Ladders && Ladders->OnDeck())
+	{
+		if (Walkable(Pos.X,Pos.Z)) return;
+		double Good=Old,Bad=Requested;
+		for (int32 I=0;I<10;++I){const double Mid=(Good+Bad)*.5;Axis=Mid;if(Walkable(Pos.X,Pos.Z))Good=Mid;else Bad=Mid;}
+		Axis=Good;
+		return;
+	}
 	auto ClipZone=[&]()
 	{
 		if (Walkable(Pos.X,Pos.Z)) return;
@@ -242,7 +255,7 @@ bool AS47Walker::FreeFromColliders(double MaxMove)
 	// OPS-CHAIR-20261115: never stay inside a collider (a panel closed, a place put down, a wedge between chair and desk).
 	// The office keeps its own recovery (FS47Office::RecoverRestoredChairPose), so only a non-office collider starts this;
 	// the free point is still clear of every collider and walkable. Nothing moves when the player is already free.
-	if (!Web.IsValid()) return false;
+	if (!Web.IsValid() || OnLadderOrDeck()) return false; // (LADDERS-20261126: over the building's colliders, not in them)
 	const double R = Radius, E = 1e-6, Clr = .002;
 	const bool bTruck = TruckBox && TruckBox->Area == Web->Area();
 	const bool bPersonal = PersonalCarBox && PersonalCarBox->Area == Web->Area();
@@ -299,24 +312,48 @@ bool AS47Walker::InTruck(double X, double Z) const
 
 double AS47Walker::FloorAt(double X, double Z) const
 {
+	// LADDERS-20261126: on a deck its own floor
+	if (Ladders) { double Y; if (Ladders->DeckFloor(X, Z, Y)) return Y; }
+	return FloorFrom(X, Z, FloorY, 4.0);
+}
+
+double AS47Walker::GroundAt(double X, double Z, double FromY) const { return FloorFrom(X, Z, FromY, 8.0); }
+
+bool AS47Walker::OnLadder() const { return Ladders && Ladders->Attached(); }
+bool AS47Walker::OnLadderOrDeck() const { return Ladders && Ladders->Engaged(); }
+
+void AS47Walker::Drop(double Height)
+{
+	bAir = true; Lift = FMath::Max(0.0, Height); LiftV = 0; AirT = 0; Top = Lift; LandT = -1;
+	UE_LOG(LogS47Walker, Display, TEXT("S47: dropping %.2f m at %.2f %.2f onto %.3f"), Lift, Pos.X, Pos.Z, FloorY);
+}
+
+void AS47Walker::SavePoint(double& X, double& Z, double& Y) const
+{
+	X = Pos.X; Z = Pos.Z; Y = FloorY;
+	if (Ladders) Ladders->SafeSpot(X, Z, Y);
+}
+
+double AS47Walker::FloorFrom(double X, double Z, double RefY, double Reach) const
+{
 	// The narrow gravel shoulder uses the same measured triangles as its rendered surface.
 	{ double Y; if (S47SubstationDetail::FloorAt(X, Z, Y)) return Y; }
 	// a prop's own floor first (Unreal only: the gas station one walks into, S47Props), then the open
 	// land's ground (US47World), then Player.floor, supplied by World.enter for SARO and Caliche
-	{ const double Y = AS47Props::FloorAt(X, Z, FloorY); if (!FMath::IsNaN(Y)) return Y; }
+	{ const double Y = AS47Props::FloorAt(X, Z, RefY); if (!FMath::IsNaN(Y)) return Y; }
 	if (LandFloor) { const double Y = LandFloor(X, Z); if (!FMath::IsNaN(Y)) return Y; }
 	if (Floor) { const double Y = Floor(X, Z); if (!FMath::IsNaN(Y)) return Y; }
 	// the highest surface under the player, up to a stair step over the current floor (a desk
 	// or a crate is higher: the web version's floor is a height per area, not the furniture)
 	FHitResult Hit;
 	FCollisionQueryParams P(SCENE_QUERY_STAT(S47Floor), true, this);
-	const FVector From = ToUE(X, FloorY + 0.3, Z), To = ToUE(X, FloorY - 4.0, Z);
+	const FVector From = ToUE(X, RefY + 0.3, Z), To = ToUE(X, RefY - Reach, Z);
 	if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, P)) return Hit.ImpactPoint.Z / 100.0;
 	// (Unreal only) Only a test stands in the drive's own area: it has no land and no floor of its own. On Freeform's relief one Place
 	// can be metres from the last floor, past this reach, and the floor would stay where it was: the eye 9 cm off the ground or under it.
 	if (S47Relief::Active() && Web.IsValid() && Web->Area() == TEXT("road") && GetWorld()
-		&& GetWorld()->LineTraceSingleByChannel(Hit, ToUE(X, FloorY + 50.0, Z), ToUE(X, FloorY - 50.0, Z), ECC_Visibility, P)) return Hit.ImpactPoint.Z / 100.0;
-	return FloorY;
+		&& GetWorld()->LineTraceSingleByChannel(Hit, ToUE(X, RefY + 50.0, Z), ToUE(X, RefY - 50.0, Z), ECC_Visibility, P)) return Hit.ImpactPoint.Z / 100.0;
+	return RefY;
 }
 
 FVector AS47Walker::EyeUE() const { return Camera->GetComponentLocation(); }
@@ -411,9 +448,35 @@ void AS47Walker::Tick(float DeltaSeconds)
 		return;
 	}
 	bool bChestRun = false, bChestStep = false; // D45-20261110 (D45-19): for the chest camera's sway
+	// LADDERS-20261126 (S47Ladders.h): on a ladder the climb holds the walker: the look turns the head, Forward and Back climb, Jump lets go
+	bool bLooked = false;
+	if (!Ladders) Ladders = MakeShared<FS47Ladders>();
+	Ladders->Refresh(*this);
+	if (Ladders->Attached())
+	{
+		if (bAir) Land(true);
+		bCrouch = false; CrouchK = 0; bHideLock = false; HideK = 0; Lift = 0; Bank = FS47WalkBank();
+		if (PC && bInput) Look(LookX * LookFine, LookY * LookFine);
+		bLooked = true;
+		const bool bLetGo = PC && bInput && S47Keys::Pressed(PC, TEXT("jump")) && (!CanJump || CanJump());
+		FVector ClimbEye = FVector::ZeroVector;
+		if (Ladders->Step(*this, Dt, (PC && bInput) ? -Mz : 0.0, bLetGo, ClimbEye))
+		{
+			if (US47Main* LadderMain = US47Main::Get(this); LadderMain && LadderMain->Audio) LadderMain->Audio->StepScale = 1.f;
+			Shake = FMath::Max(0.0, Shake - Dt * 1.4);
+			SetActorLocationAndRotation(ToUE(ClimbEye), CameraRotation(Yaw, Pitch, 0));
+			const float LadderBodyFov = StepBodycam(Dt, false, (PC && bInput) ? LookX * LookFine : 0.0, (PC && bInput) ? LookY * LookFine : 0.0, 0, false, false);
+			FVector2D LadderSize(16, 9);
+			if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(LadderSize);
+			Camera->SetFieldOfView(HorizontalFov(Fov * FovScale * LadderBodyFov, float(LadderSize.X / FMath::Max(1.0, LadderSize.Y))));
+			if (Web.IsValid()) Web->SetPlayerEye(ToUE(ClimbEye));
+			return; // (nothing is picked from a ladder)
+		}
+		// let go or stepped off this frame: the walker goes on as itself, its look already taken
+	}
 	if (PC && bInput)
 	{
-		Look(LookX * LookFine, LookY * LookFine);
+		if (!bLooked) Look(LookX * LookFine, LookY * LookFine);
 		const bool bRun = S47Keys::Down(PC, TEXT("run")) || (TestMove && bTestRun);
 		if (bHideLock) { Mx = 0; Mz = 0; } // N1110: under a table, still (S47Hide.h)
 		bChestRun = bRun && !bCrouch && Mx * Mx + Mz * Mz > 0.01;
@@ -445,6 +508,7 @@ void AS47Walker::Tick(float DeltaSeconds)
 			UE_LOG(LogS47Walker, Display, TEXT("S47: slipped at the foot of a bank too steep to climb at %.2f %.2f"), Pos.X, Pos.Z);
 		}
 		if (const double Back = Bank.Slip(MoveDt); Back > 0) MoveBy(BankBack.X * Back, BankBack.Y * Back);
+		if (!bHideLock) Ladders->WalkInto(*this, Mx, Mz); // LADDERS-20261126: walking into a ladder facing it takes hold
 		// (no bob and no footsteps in the air)
 		if (Moved > 0.0005 && !bAir)
 		{
@@ -505,6 +569,16 @@ void AS47Walker::Tick(float DeltaSeconds)
 	// Interaction.update: what the line of sight picks, within its range, with something to offer
 	if (!bInput || !Inter.IsValid()) return;
 	Focused = Inter->Update(Camera->GetComponentLocation(), Camera->GetForwardVector());
+	// LADDERS-20261126: a ladder that leads somewhere, looked at within reach (its prompt and its Use through the interaction list)
+	if (Ladders)
+	{
+		Ladders->Register(*this, Inter.Get());
+		if (Focused.IsEmpty() && !Inter->Holds.ContainsByPredicate([](const TFunction<bool()>& H){return H&&H();}))
+		{
+			const FVector F = Camera->GetForwardVector();
+			Focused = Ladders->Aim(*this, ToThree(Camera->GetComponentLocation()), FVector(F.X, F.Z, F.Y));
+		}
+	}
 	// A held parcel stays usable when looking at clear ground. Existing object
 	// interactions (cargo rack, bench, doors) continue to take priority.
 	if (Focused.IsEmpty() && !Inter->Holds.ContainsByPredicate([](const TFunction<bool()>& H){return H&&H();})) if (US47Main* M=US47Main::Get(this); M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Field&&M->Freeform->Field->ParcelStage()==2) Focused=TEXT("ff:carry");

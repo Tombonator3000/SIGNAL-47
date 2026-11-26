@@ -288,6 +288,7 @@
 #include "S47HighwayPower.h"
 #include "S47Hive.h"
 #include "S47Crosstalk.h"
+#include "S47Ladders.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -602,6 +603,8 @@ void AS47HUD::Start()
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
 		S47SelfTestStep(TEXT("FS47Stress::SelfTest & S47HudGauges::SelfTest & S47Sneak::SelfTest"));
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
+		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));
 		bOk &= S47AimDot::SelfTest(Lines); // AIM-DOT-20261124: when the aim point shows, and as what
 		S47SelfTestStep(TEXT("S47HighwayPower::SelfTest"));

@@ -8,6 +8,7 @@
 #include "S47StationWorldRoute.h"
 #include "S47FarmWorldTest.h"
 #include "S47FarmV2RouteTest.h"
+#include "S47Ladders.h"
 #include "S47MotelV2RouteTest.h"
 #include "S47MissionAldereteTest.h"
 #include "S47FirstHourTest.h"
@@ -1258,6 +1259,7 @@ void AS47Props::Tick(float DeltaSeconds)
 	S47StationWorldRoute::Update(W);
 	S47FarmWorldTest::Update(W);
 	S47FarmV2RouteTest::Update(W);
+	S47LadderTest::Update(W); // LADDERS-20261126: -S47LadderTest=<dir>
 	S47MotelV2RouteTest::Update(W);
 	S47MissionAldereteTest::Update(W);
 	S47FirstHourTest::Update(W); // FIRSTHOUR-20261122

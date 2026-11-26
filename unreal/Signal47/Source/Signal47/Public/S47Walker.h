@@ -136,6 +136,18 @@ public:
 	// the head (Web->SetPlayerEye), the walk and the floor stay as they are. US47WorldLife reads Last().
 	FS47Bodycam Bodycam;
 
+	// LADDERS-20261126 (S47Ladders.h, s47.play.Ladders): on a ladder the climb moves the walker (no walking, no picking); on the deck a
+	// ladder leads to (the barn's loft, SARO's roof) the walk is the deck's, its floor and its edges. Place lets go of both.
+	TSharedPtr<class FS47Ladders> Ladders;
+	bool OnLadder() const;
+	bool OnLadderOrDeck() const;
+	// a drop from Height over the floor (letting go of a ladder): the jump's own fall and landing
+	void Drop(double Height);
+	// the floor under X, Z read down from FromY (as the walker's own floor, reaching 8 m down)
+	double GroundAt(double X, double Z, double FromY) const;
+	// where a save taken now puts the feet: the ladder's foot while on a ladder or its deck, else where they stand
+	void SavePoint(double& X, double& Z, double& Y) const;
+
 private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
 	bool bActive = false;
@@ -149,6 +161,7 @@ private:
 	void Resolve(bool bX, double Old);
 	bool Inside(double MinX, double MaxX, double MinZ, double MaxZ, double X, double Z) const;
 	double FloorAt(double X, double Z) const;
+	double FloorFrom(double X, double Z, double RefY, double Reach) const;
 	// steps the chest camera and places the camera component; returns the field of view factor
 	float StepBodycam(double Dt, bool bHeld, double Turn, double Tilt, double Strafe, bool bRunning, bool bStepped);
 };

@@ -66,6 +66,8 @@ namespace
   return FString::Printf(TEXT("SHIFT DAY %d / %s"),Day,*FS47FreeformCases::Clock(FMath::Fmod(Clock,86400.)));
  }
 }
+FVector2D FS47CaseFieldTests::RoofLadder(){return FVector2D(LadderAt.X,LadderAt.Z);}
+double FS47CaseFieldTests::RoofTop(){return RoofY;}
 FS47CaseFieldTests::~FS47CaseFieldTests(){EndClimb();Stop();Life.Reset();}
 void FS47CaseFieldTests::StartClimb()
 {
