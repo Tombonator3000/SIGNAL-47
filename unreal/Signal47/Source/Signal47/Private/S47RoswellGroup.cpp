@@ -567,3 +567,7 @@ FString FS47RoswellGroup::TestWhy(int32 Id,const FVector& To) const
  }
  return Out+TEXT("; every leg proved (Plan would take it)");
 }
+bool FS47RoswellGroup::TestWalk(const FVector& From,const FVector& To) const
+{
+ return P->World.MoveAllowed(From,To);
+}
