@@ -1,6 +1,7 @@
 #include "S47Graphics.h"
 #include "S47Json.h"
 #include "S47VramGuard.h"
+#include "S47Perf.h"
 
 namespace
 {
@@ -137,5 +138,6 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 	ReflectionFallback.IndirectLighting = 1;
 	Check(ReflectionFallback.ResolvedReflections() == 2 && ReflectionFallback == High, TEXT("GI restored recovers the preserved Lumen reflection preference"));
 	Ok &= S47VramGuard::SelfTest(Out); // VRAM-GUARD-20261123: the budget model, the caps and the level it runs
+	Ok &= S47Perf::SelfTest(Out); // GPU-FPS-20261126: the s47.perf cuts exist, are 0 by default and name real engine variables
 	return Ok;
 }
