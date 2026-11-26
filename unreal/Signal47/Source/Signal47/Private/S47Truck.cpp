@@ -53,6 +53,11 @@ namespace
 		TEXT("HEADLIGHT-BLINK-20261122 (Tom's question 18): 1 (default) F in the cab without the bought spotlight flashes the headlights, dark for 0.3 s, ")
 		TEXT("and a blink pointed at their lights counts in the CE-5 light signal; 0 as before: F does nothing in the cab without the spotlight."), ECVF_Default);
 
+	// JEEP2-ROUND2-20261126 (reserve wheel 2.22 against HalfLength 2.12)
+	TAutoConsoleVariable<int32> CVarJeepSpareFit(TEXT("s47.jeep.SpareFit"), 1,
+		TEXT("JEEP2-ROUND2: 1 (default) the Jeep 2 footprint (HalfLength) grows to the body's measured reach when its spare wheel stands past 2.12 m (r14, 2.23), max 2.30; ")
+		TEXT("0 as before: HalfLength 2.12 and the spare sticks out."), ECVF_Default);
+
 	// an unlit lens: its glass colour when off, plus the lamp colour times k
 	FLinearColor Lens(uint32 Off, const FLinearColor& C, double K)
 	{
@@ -915,6 +920,13 @@ bool FS47Truck::BoxHit(const FVector& From, const FVector& Dir, double Far, cons
 	}
 	if (TAt) *TAt = T0;
 	return true;
+}
+
+double FS47Truck::HalfLength()const
+{
+	if(!TripoJeep())return 2.75;
+	if(CVarJeepSpareFit.GetValueOnGameThread()>0&&Fleet&&Fleet->IsJeep2()){const double R=Fleet->Jeep2Reach();if(R>2.12)return FMath::Min(R,2.30);}
+	return 2.12;
 }
 
 bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
