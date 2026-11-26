@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 16:30 (d222), versjon 0.9.222
+
+Dagskift 26. nov. Ikke spilt av menneske. Full gate (bygg, selvtest 8481 sjekker, mottaker, bevis, regresjon) og levering ALL PASS. Fire grener, hver lest av en uavhengig leser; funnene ble rettet før fletting.
+
+- **SARO-heltebilde** (`s47.look.SaroHero`, 1; Tom 26. nov: ett område av gangen, SARO først): gatelyktene har lysende skål under et mørkt hus i stedet for et lyspunkt (Toms ønske), våt asfalt og gang som speiler lampene i regn, FAB-puss på veggene, varmere og sterkere vegglamper, én kald aksent ved inngangen, tåkelommer i gården. `s47.look.SaroHero.Wet` tvinger vått for bilder; `s47.look.SaroHero.Dev "Navn=verdi"` justerer uten bygg (`Walls=2` gir blokkvegg). GPU +0,9 til 1,7 ms på High. Kritiker ca. 5/10; modellene er nå det som mangler.
+- **Romvesener i døråpninger** (`s47.alien.DoorPass3`, 1; PLAY-31-19): veigitteret leses ferdig mens de små er ute, en kropp løsner fra inntil 10 cm vegg, og skjulte brukbokser i dørene stenger ikke lenger. Sørdøra består alle tilfeller; utgangsdøra feiler fortsatt før døra, ved rampefoten i gården.
+- **Stiger:** SARO-stigens fot ved lagring halvveis bruker nærmeste gangbare punkt.
+- **FAB-importskript** for overflatene (`Tools/fab20261126`).
+
 ## Installert 26. november kl. 13:01 (d221), versjon 0.9.221
 
 Dagskift 26. nov. Ikke spilt av menneske. Rask gate og levering ALL PASS.

@@ -653,3 +653,7 @@ Tom: «cosmic-laget + NASA Earth chorus: mye bedre men susing må dempes kraftig
 
 #### Kunstbibel og webmodeller, Tom 26. nov ca. 13:20
 Tom: «Enig i dine Art Bible meninger web Audit». [ART_BIBLE](../Design/ART_BIBLE.md) gjelder med alle forslag (teksturtetthet, én pussfamilie på FAB stucco/old_stucco, lys og etterbehandling), og [WEB_MODEL_AUDIT](../Design/WEB_MODEL_AUDIT.md) er arbeidslista for å bytte ut gamle webmodeller, SARO først. Ett område av gangen; grafikkløft på som standard; Fable brukes der det gir mest, andre agenter etter styrke.
+
+#### Lampehoder, Tom 26. nov ca. 13:40 og 14:10
+Tom (med bilde, vårt mot referanse): «en ting jeg VIRKELIG vil ha med etterhvert er selve armaturet på lyktestolpene.. de skal være som ekte lysstoffer som lyser, ikke det lyspunktet som er i dag», og etter runde 3: «selve kuppelen må være gjennomsiktig/hvit så lyset strømmer utifra». Gatelykter skal ha en lysende skål/glass under huset, ikke et lyspunkt eller en glorie utenpå. Gjelder alle lyktestolper; SARO først (0.9.222).
+
