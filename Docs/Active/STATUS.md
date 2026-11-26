@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 16:50 (d223), versjon 0.9.223
+
+Rask gate og levering ALL PASS. Samme spill som 0.9.222, men pakken har nå det våte asfaltmaterialet til SARO-heltebildet (`M_SaroHero_AsphaltWet`, utenfor Git). 0.9.222 ble pakket uten det og tegnet vannpytter med harde kanter. Prøvd i installert spill 0.9.222: stiger 24/24, sørdøra PASS, utgangsdøra FAIL ved rampefoten (kjent).
+
 ## Installert 26. november kl. 16:30 (d222), versjon 0.9.222
 
 Dagskift 26. nov. Ikke spilt av menneske. Full gate (bygg, selvtest 8481 sjekker, mottaker, bevis, regresjon) og levering ALL PASS. Fire grener, hver lest av en uavhengig leser; funnene ble rettet før fletting.
