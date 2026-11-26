@@ -273,14 +273,14 @@ namespace S47AtmosViewsLocal
 		{ TEXT("f5-lab-door-moodf"), TEXT("saro"), 2.25, 23.89, -3.87, 0, 0, true, 21.85, -0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabMood 1; s47.eastwing.LabMoodTubeA 0.2; s47.eastwing.LabMoodTubeB 0.2; s47.eastwing.LabMoodCone 22; s47.eastwing.LabMoodScatter 3.0; s47.eastwing.LabMoodCd 0 || s47.eastwing.LabMoodCd 30") },
 		// SARO-HERO-20261126 (-S47AtmosViewsOnly=hero-saro): the two hero pictures of the station, off = s47.look.SaroHero 0 (the game as
 		// d220), on = 1. Nothing else is flipped (bHeroMode); OnCmd "base || on" as the f4- views. Candidates (hero-cand-) for choosing a frame.
-		{ TEXT("hero-saro-dusk"), TEXT("saro"), 18.75, 34, 19, 0, 0, true, 4, 1.5, 6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
-		{ TEXT("hero-cand-dusk-e"), TEXT("saro"), 18.75, 26, 24, 0, 0, true, -4, 2.0, 2, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
-		{ TEXT("hero-cand-dusk-f"), TEXT("saro"), 18.75, 9.5, 27, 0, 0, true, -8, 2.5, 2, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
-		{ TEXT("hero-cand-dusk-c"), TEXT("saro"), 18.75, 30, 40, 0, 0, true, -30, 6.0, -60, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-saro-dusk"), TEXT("saro"), 18.75, 41, 28, 0, 0, true, 0, 2.0, 4, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-cand-dusk-a"), TEXT("saro"), 18.75, 34, 19, 0, 0, true, 4, 1.5, 6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
 		{ TEXT("hero-saro-night"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
-		{ TEXT("hero-cand-night-b"), TEXT("saro"), 23.0, -13, 17, 0, 0, true, 4, 1.2, 2, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
 		{ TEXT("hero-cand-night-c"), TEXT("saro"), 23.0, 22, 16, 0, 0, true, 2, 1.0, 3, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
-		{ TEXT("hero-dry-night"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1 ||") },
+		{ TEXT("hero-lamp-head-side"), TEXT("saro"), 23.0, 11.6, 15.2, 0, 0, true, 8.3, 3.05, 11.6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-lamp-head-below"), TEXT("saro"), 23.0, 8.9, 12.6, 0, 0, true, 8.25, 3.1, 11.6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-walls-block"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 || s47.look.SaroHero.Dev Walls=2") },
+		{ TEXT("hero-dry-night"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.SaroHero.Dev - ||") },
 	};
 	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
 	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not

@@ -8,7 +8,7 @@ flat, dark and almost a mirror, so the yard's lamps and the sky lie in it. Conte
     UnrealEditor-Cmd Signal47.uproject -run=pythonscript -script=<this file> -unattended -nullrhi -nosplash -NoSound
     (through q.py; S47_SAROHERO_REPORT=<json> takes the report, the report decides, not the exit code)
 
-Parameters: Tint, NormalStrength (as the original); Wet (0), WetDark (.55), WetRough (.45: the scan's roughness times this when soaked),
+Parameters: Tint, NormalStrength (as the original); Wet (0), WetDark (.55), WetRough (.22: the scan's roughness times this when soaked),
 PuddleRough (.03), PuddleTone (.5: the wet colour times this under standing water), PuddleSize (cm, 300), PuddleAmount (.5: the share of
 the lot under water when soaked).
 """
@@ -76,25 +76,27 @@ def scalar(mat, x, y, name, value):
 
 # Standing water: three octaves of value noise over the lot (world centimetres over PuddleSize), the share over the threshold the
 # wetter it is; nothing at all at Wet 0.
-PUDDLE = '''float2 p = WP.xy / max(Size, 1.0) + float2(13.7, 4.1);
+PUDDLE = '''float2 q = WP.xy / max(Size, 1.0);
+float2 p = float2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6) + float2(13.7, 4.1);
 float n = 0.0, a = 0.5;
-for (int i = 0; i < 3; ++i)
+for (int i = 0; i < 4; ++i)
 {
     float2 ip = floor(p), f = frac(p);
-    f = f * f * (3.0 - 2.0 * f);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     float h00 = frac(sin(dot(ip, float2(127.1, 311.7))) * 43758.5453);
     float h10 = frac(sin(dot(ip + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453);
     float h01 = frac(sin(dot(ip + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453);
     float h11 = frac(sin(dot(ip + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453);
     n += a * lerp(lerp(h00, h10, f.x), lerp(h01, h11, f.x), f.y);
-    p = p * 2.03 + float2(17.3, 9.1);
+    // (each octave turned, so the cells' own lines never add up to a straight edge)
+    p = float2(p.x * 0.6 + p.y * 0.8, p.y * 0.6 - p.x * 0.8) * 2.03 + float2(17.3, 9.1);
     a *= 0.5;
 }
-n /= 0.875;
+n /= 0.9375;
 float w = saturate(Wet);
 // the scan's own roughness breaks the water's edge up (the tar's high grain stands out of it)
-float thr = lerp(0.82, 0.82 - 0.36 * saturate(Amount * 2.0), w) + (R - 0.5) * 0.10;
-return smoothstep(thr, thr + 0.045, n) * saturate(w * 4.0);'''
+float thr = lerp(0.80, 0.80 - 0.40 * saturate(Amount * 2.0), w) + (R - 0.5) * 0.04;
+return smoothstep(thr - 0.05, thr + 0.11, n) * saturate(w * 4.0);'''
 
 
 def build():
@@ -168,7 +170,7 @@ def build():
     rough = custom(mat, -600, 400, 'return lerp(lerp(R, R * K, saturate(Wet)), PR, P);', ['R', 'Wet', 'K', 'PR', 'P'], unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     wire(r, 'R', rough, 'R')
     wire(wet, '', rough, 'Wet')
-    wire(scalar(mat, -850, 480, 'WetRough', .45), '', rough, 'K')
+    wire(scalar(mat, -850, 480, 'WetRough', .22), '', rough, 'K')
     wire(scalar(mat, -850, 560, 'PuddleRough', .03), '', rough, 'PR')
     wire(puddle, '', rough, 'P')
     prop(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)

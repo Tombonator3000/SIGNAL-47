@@ -20,26 +20,38 @@ struct SIGNAL47_API FS47SaroHero
 	struct FTable
 	{
 		// lamps (times what they had; reach in times too)
-		float YardGain = .7f, YardReach = 1.25f, YardCone = 1.f;
-		float WallGain = 2.f, WallReach = 2.f;
+		float YardGain = .5f, YardReach = 2.2f, YardCone = 1.22f;
+		float WallGain = 1.2f, WallReach = 1.5f;
 		float DoorGain = 3.f, DoorReach = 1.6f;
 		float HighwayGain = 1.f;
+		// the luminaire itself (Tom, 26 Nov: «selve kuppelen må være gjennomsiktig/hvit så lyset strømmer utifra»): the refractor bowl is
+		// what shines. Its emissive times HeadLens (it was 6, darker than the ground the lamp lights: a black dome; at 240 the glass is
+		// some ten times the lit truck), no halo pasted outside it near by (HeadHalo 0; the far glint over 60 m is as before), and the
+		// light's source the size of the lens (radius and length in cm), so it lies in wet ground as a bowl
+		float HeadLens = 40.f, HeadHalo = 0.f, HeadHaloSize = .5f, HeadSource = 13.f, HeadLength = 30.f;
+		// the bowl: its brightness (the lit truck under it is about 10), its size times the authored refractor's (50 by 28 cm, 9 cm deep),
+		// and how far it hangs under the rim (times the depth)
+		float HeadBowl = 11.f, HeadBowlSize = 1.10f, HeadBowlDrop = 1.1f;
 		// every SARO lamp's bounce (Lumen's indirect light from it, times this): the walls drawn by the yard's own light, not by a fill
 		float Bounce = 3.f;
 		// the walls' painted block skin in the art bible's family (FAB, Content/Licensed/Fab20261126): 0 as it was, 1 the sun-bleached
 		// stucco, 2 the cinder-block scan; WallTile times the family's own tiling
 		float Walls = 1.f, WallTile = 1.f;
+		// the web version's untextured dark lanes round the yard in the asphalt scan (0: as they were), the scan times LaneTint
+		float Lanes = 1.f, LaneTint = .8f;
 		// the air: the yard heads' pockets (0..1 of the NIGHTHAZE3 look), from StartCm on
-		float Pocket = 1.f, StartCm = 150.f;
+		float Pocket = .6f, StartCm = 150.f;
 		// wet ground after a shower: SARO's asphalt and concrete walk darker, water standing on the asphalt (three sets, the last to dry the largest)
 		float WetDark = .55f;      // the asphalt's and the walk's colour times this when wet
 		float WalkRough = .45f;    // the concrete walk's roughness when wet (it is .95 dry)
 		float PuddleRough = .035f; // standing water on the asphalt
 		float PuddleTone = .012f;  // its colour (what little the water and the tar under it give back)
-		float Puddles = 1.f;       // 0: no standing water
+		float SlabRough = .26f;    // the yard's truck pad and walk (one flat concrete colour) when wet: the lamp over it lies in it as a streak
+		float WearWet = .12f;      // the web's matte dust-and-wear sheet over the lots: its opacity times this when soaked
+		float Puddles = .7f;      // 0: no standing water
 		// with the asphalt scan's wet copy (M_SaroHero_AsphaltWet): the scan's roughness times WetRough when soaked, the wet colour times
 		// PuddleMix under standing water, the water's patches PuddleSize cm across
-		float WetRough = .45f, PuddleMix = .5f, PuddleSize = 300.f;
+		float WetRough = .22f, PuddleMix = .5f, PuddleSize = 300.f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
@@ -52,6 +64,16 @@ struct SIGNAL47_API FS47SaroHero
 	static void Exterior(USpotLightComponent* L, bool bSodium, float& Candela, FLinearColor& Colour);
 	/** AS47Web::UpdateNativeLighting: what a SARO lamp's indirect light is times (1 for any other lamp, and at 0). */
 	static float Bounce(const USpotLightComponent* L);
+	/** A SARO cobra head's lens emissive times this (1 for any other lamp, and at 0). */
+	static float HeadLens(const USpotLightComponent* L);
+	/** S47StreetLamps: the halo under a cobra head's bowl, its near share and its width times these while the eye is at SARO (1 elsewhere). */
+	/** AS47Web::UpdateExteriorLighting, each frame for a SARO cobra head: the shining bowl under its housing (made at first use, hidden
+	 *  at 0 and when the lamp is out). Colour the lamp's, K its feed 0..1. */
+	static void Bowl(AS47Web* W, class UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K);
+	/** A SARO cobra head's glint sprite under the bowl times this (0 with the look on: the bowl itself shines). */
+	static float HeadGlint();
+	static float HeadHalo();
+	static float HeadHaloSize();
 	/** S47Atmos::StepPockets: the strength a pocket of this kind has from the hero look alone (0..1; 0 for all but SARO's). */
 	static float PocketBase(const TCHAR* Spec);
 };
