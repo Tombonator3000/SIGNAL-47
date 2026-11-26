@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 13:01 (d221), versjon 0.9.221
+
+Dagskift 26. nov. Ikke spilt av menneske. Rask gate og levering ALL PASS.
+
+- **Grafikkløft på som standard (Tom 26. nov: «slå på forbedringer»):** `s47.look.LandPlaces2`, `s47.look.TownRoadEdge`, `s47.look.Station01Fix` er nå 1 (fototeksturer 2 og toalettdisen var allerede på). Av fortsatt: bakken ved Feed & Seed og sheriffen (må bakes), Megaplants (håndimport), speilkuttene.
+- **Stiger:** stigen på SARO kan tas fra taket (stigefoten lå utenfor gangbar sone); høyet på låveloftet stenger nå (smal gang).
+- **Dørprøven for romvesener:** to feil i selve prøven rettet (måling over to rammer, oppstart før kameraet fulgte); spillet var ikke feil.
+- **Dokumenter:** [ART_BIBLE](../Design/ART_BIBLE.md) (stil, lys, teksturtetthet; utkast, Tom avgjør) og [WEB_MODEL_AUDIT](../Design/WEB_MODEL_AUDIT.md) (gamle webmodeller, SARO først).
+
 ## Installert 26. november kl. 12:36 (d220), versjon 0.9.220
 
 Dagskift 26. nov. Ikke spilt av menneske. Rask gate og levering ALL PASS (første forsøk stoppet på en selvtest for SARO-stigen som sammenlignet med float-PI; testen er rettet). Fem grener, hver lest av en uavhengig leser.
