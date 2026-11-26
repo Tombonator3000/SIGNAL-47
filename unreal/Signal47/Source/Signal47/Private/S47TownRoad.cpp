@@ -19,9 +19,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47TownRoad, Log, All);
 
 namespace
 {
-	// T16-15: the Caliche town roads' second edge (asphalt edge darkened, low gravel kerb). Off until Tom decides; 0 = as before.
-	TAutoConsoleVariable<int32> CvTownRoadEdge(TEXT("s47.look.TownRoadEdge"), 0,
-		TEXT("T16-15: 1 the town roads' asphalt edge darkened by tyres and fading into a low gravel kerb (dirt roads without kerb); 0 as before. Read when the roads are built."),
+	// T16-15: the Caliche town roads' second edge (asphalt edge darkened, low gravel kerb). On by default (Tom 26 Nov); 0 = as before.
+	TAutoConsoleVariable<int32> CvTownRoadEdge(TEXT("s47.look.TownRoadEdge"), 1,
+		TEXT("T16-15: 1 (default) the town roads' asphalt edge darkened by tyres and fading into a low gravel kerb (dirt roads without kerb); 0 as before. Read when the roads are built."),
 		ECVF_Default);
 
 	// The columns across the ribbon, from the left edge to the right: lateral offset in terms of (Half = Width/2, Shoulder, Curb) and the height over
