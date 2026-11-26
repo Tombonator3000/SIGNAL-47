@@ -3,6 +3,8 @@
 #include "S47Web.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
+#include "S47PlayLog.h"
 
 // WORLD-04 (N1110): see the header.
 namespace
@@ -75,6 +77,24 @@ namespace
     Out += FString::Printf(TEXT("%s (hidden by %s) "), *P.Name, P.HiddenBy.IsEmpty() ? TEXT("its component") : *P.HiddenBy);
   return Out;
  }
+ // WORLD-04 guard (26 November): s47.fix.World04.
+ TAutoConsoleVariable<int32> CVarWorld04(TEXT("s47.fix.World04"), 1,
+  TEXT("WORLD-04 (Bilde16): 1 (the default): at SARO, while the corridor finishes over the dado are drawn, the office's walls that hang from operations:room (office:authoredRoom with the records front's lower paint, both records partitions) must be drawn too; a hole held for half a second is logged as a warning with what hides it and shown again. 0: as before (only the watch around Rest and F10 SARO wall check)."));
+ // (FWallGuard, not FGuard: S47RoadTerrain::FGuard is in scope by `using namespace` in files of the same unity chunk.)
+ struct FWallGuard { double Wait = 0; FString Seen; int32 Healed = 0; TMap<FString, double> Warned; };
+ TMap<TWeakObjectPtr<US47Main>, FWallGuard> Guards;
+ // The pieces a hole is made of: not shown, or shown with the component itself hidden.
+ FString GuardHole(const FSnap& S)
+ {
+  FString Out = Hole(S);
+  const FPiece* Finish = S.Pieces.FindByPredicate([](const FPiece& P) { return P.Name == TEXT("saro:rooms:corridorFinishes"); });
+  if (S.Area != TEXT("saro") || !Finish || !Finish->bExists || !Finish->bShown) return Out;
+  for (const FPiece& P : S.Pieces)
+   // Only a real, registered static mesh with triangles: a piece not built yet (or not a mesh) has bVisible false for good and no heal.
+   if (P.bExists && P.bShown && P.bRegistered && P.Triangles > 0 && P.Name != Finish->Name && P.Name != TEXT("operations:room") && (!P.bVisible || P.bHidden))
+    Out += FString::Printf(TEXT("%s (component visible %d hiddenInGame %d) "), *P.Name, P.bVisible, P.bHidden);
+  return Out;
+ }
  // Empty when nothing changed, otherwise what.
  FString Diff(const FSnap& A, const FSnap& B)
  {
@@ -87,6 +107,53 @@ namespace
 
 namespace S47SaroWallWatch
 {
+ void Guard(US47Main* Main, double Dt)
+ {
+  if (!Main || CVarWorld04.GetValueOnGameThread() == 0) return;
+  FWallGuard& G = Guards.FindOrAdd(TWeakObjectPtr<US47Main>(Main));
+  G.Wait -= Dt;
+  if (G.Wait > 0) return;
+  G.Wait = .5;
+  AS47Web* W = Main->Web.Get();
+  if (!W || !W->IsLoaded() || Main->Mode != US47Main::EMode::Play || W->Area() != TEXT("saro")) { G.Seen.Reset(); return; }
+  const FSnap Now = Take(Main);
+  const FString H = Now.Pieces.IsEmpty() ? FString() : GuardHole(Now);
+  if (H.IsEmpty()) { G.Seen.Reset(); return; }
+  // One look may fall between two steps that set the same frame's visibility; a hole held across two looks half a second apart is one.
+  if (G.Seen.IsEmpty()) { G.Seen = H; return; }
+  G.Seen.Reset();
+  ++G.Healed;
+  // At most one warning a minute per piece: a hole that keeps coming back is said once a minute, and always shown again.
+  bool bDue = false;
+  for (const FPiece& P : Now.Pieces)
+   if (H.Contains(P.Name + TEXT(" ")))
+   {
+    double& Last = G.Warned.FindOrAdd(P.Name, -1e9);
+    if (Main->T - Last >= 60) { Last = Main->T; bDue = true; }
+   }
+  if (bDue)
+  {
+   UE_LOG(LogTemp, Warning, TEXT("S47: SARO wall watch: WORLD-04's hole held at SARO (shown again, %d so far): the corridor finishes drawn without %s"), G.Healed, *H);
+   S47PlayLog::Note(Main, TEXT("WORLD04"), H);
+   for (const FPiece& P : Now.Pieces) UE_LOG(LogTemp, Display, TEXT("S47: SARO wall watch hole (area %s) %s"), *Now.Area, *P.Line());
+  }
+  const FS47Obj Annex = W->Obj(TEXT("annex.group"));
+  for (const FPiece& P : Now.Pieces)
+  {
+   if (!P.bExists || P.Name == TEXT("saro:rooms:corridorFinishes")) continue;
+   const FS47Obj Obj = Annex ? Annex.Find(P.Name) : FS47Obj();
+   if (!Obj) continue;
+   // Only the office's own nodes (the piece itself or operations:room over it) are shown again; anything higher hides the finishes too.
+   if (!P.bShown && (P.HiddenBy == P.Name || P.HiddenBy == TEXT("operations:room")))
+   {
+    const FS47Obj By = P.HiddenBy == P.Name ? Obj : Annex.Find(TEXT("operations:room"));
+    if (By) W->SetVisible(By.I, true);
+   }
+   if (const FS47WebNode* N = W->Node(Obj.I))
+    if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get()))
+     if (P.Name != TEXT("operations:room") && Obj.Shown() && (C->bHiddenInGame || !C->IsVisible())) { C->SetHiddenInGame(false); C->SetVisibility(true); }
+  }
+ }
  void Mark(US47Main* Main, const TCHAR* Phase)
  {
   if (!Main) return;
@@ -137,6 +204,15 @@ namespace S47SaroWallWatch
   if (!Hole(H).IsEmpty()) { Why = TEXT("a whole wall was called a hole"); return false; }
   H.Area = TEXT("road"); H.Pieces[1].bShown = false;
   if (!Hole(H).IsEmpty()) { Why = TEXT("SARO hidden with its area was called a hole"); return false; }
+  // s47.fix.World04's guard: a piece shown by its node but hidden in game (or not visible) at SARO is a hole too; a whole wall is not.
+  H.Area = TEXT("saro"); H.Pieces[1].bShown = true; H.Pieces[1].bVisible = true; H.Pieces[1].bHidden = true;
+  if (!GuardHole(H).Contains(TEXT("hiddenInGame 1"))) { Why = TEXT("a piece hidden in game under shown finishes was not called the hole"); return false; }
+  H.Pieces[1].bHidden = false;
+  if (!GuardHole(H).IsEmpty()) { Why = TEXT("the guard called a whole wall a hole"); return false; }
+  H.Pieces[1].bVisible = false; H.Pieces[1].bRegistered = false;
+  if (!GuardHole(H).IsEmpty()) { Why = TEXT("the guard called a piece not registered yet a hole"); return false; }
+  H.Pieces[1].bRegistered = true; H.Pieces[1].Triangles = 0;
+  if (!GuardHole(H).IsEmpty()) { Why = TEXT("the guard called a piece without a mesh a hole"); return false; }
   return true;
  }
 }
