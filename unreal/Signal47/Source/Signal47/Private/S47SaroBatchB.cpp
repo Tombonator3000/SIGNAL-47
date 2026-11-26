@@ -389,6 +389,12 @@ namespace S47SaroBatchBLocal
   S.Stain = StainMesh;
   return true;
  }
+ /** Whether any model stands in for a card now (the stain cards go only then). */
+ bool AnyFloraApplied(const FState& S)
+ {
+  for (const FFloraSwap& F : S.Flora) if (F.bMain && F.bApplied) return true;
+  return false;
+ }
  /** The yard's pad railings (S47SaroYardReadable's posts and rods, built once the steel batch is cut) and the entrance ramp's
   *  handrails (web node 628, geo 427, dark metal material 21: Grounds.ts, the rails beside the ramp at x -10.5..-6.4, z 5..6.4). */
  void TakeRails(AS47Web* W, FState& S, bool bOn)
@@ -506,7 +512,7 @@ void Build(AS47Web* W)
  }
  else UE_LOG(LogS47SaroBatchB, Display, TEXT("S47: SARO batch B: kerbs kept (%s)"), Slab ? TEXT("the arrival's boxes are not the ones measured") : TEXT("no MI_Fab1126_ConcreteSlab"));
 
- UE_LOG(LogS47SaroBatchB, Display, TEXT("S47: SARO batch B built: %d decals on the asphalt, pad slab %s, %d kerbs/stops/lines, steel %s (the railings and the ground cover are taken when they exist)"),
+ UE_LOG(LogS47SaroBatchB, Display, TEXT("S47: SARO batch B built: %d decals on the asphalt, pad slab %s, %d kerbs/stops/lines, steel %s (the railings and the ground cover are found when they exist)"),
   S.Decals.Num(), S.PadSkin.IsValid() ? TEXT("on") : TEXT("kept"), S.NewBoxes.Num(), S.Steel.IsValid() ? TEXT("found") : TEXT("missing"));
  Update(W);
 }
@@ -528,7 +534,7 @@ void Update(AS47Web* W)
   {
    S->bFloraTaken = true;
    for (SBB::FFloraSwap& F : S->Flora) SBB::SetFlora(F, Flora != 0);
-   if (UInstancedStaticMeshComponent* St = S->Stain.Get()) St->SetHiddenInGame(Flora != 0);
+   if (UInstancedStaticMeshComponent* St = S->Stain.Get()) St->SetHiddenInGame(Flora != 0 && SBB::AnyFloraApplied(*S));
   }
   // (done once the yard's railings have been there a while: they are all built at once, when the steel batch is cut)
   S->QuietScans = S->RailsSeen == Before && S->RailsSeen > 0 ? S->QuietScans + 1 : 0;
@@ -549,7 +555,7 @@ void Update(AS47Web* W)
  if (Flora != S->LastFlora && S->bFloraTaken)
  {
   for (SBB::FFloraSwap& F : S->Flora) SBB::SetFlora(F, Flora != 0);
-  if (UInstancedStaticMeshComponent* St = S->Stain.Get()) St->SetHiddenInGame(Flora != 0);
+  if (UInstancedStaticMeshComponent* St = S->Stain.Get()) St->SetHiddenInGame(Flora != 0 && SBB::AnyFloraApplied(*S));
  }
  S->bLastShown = bShown; S->LastGround = Ground; S->LastKerbs = Kerbs;
  if (S->bFloraTaken) S->LastFlora = Flora;
