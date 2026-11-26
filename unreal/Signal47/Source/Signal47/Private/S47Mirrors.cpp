@@ -2,6 +2,7 @@
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "CoreGlobals.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -61,6 +62,8 @@ namespace
 	/** The inside mirror's stalk goes up to here (the windshield's upper rail, truck-local). */
 	const FVector REAR_STALK_TOP(0, 1.995, .095);
 
+	TAutoConsoleVariable<int32> CvMirrorEveryOther(TEXT("s47.perf.MirrorEveryOther"), 0,
+		TEXT("GPU-FPS-20261126: 1 = the truck's mirrors take at most one capture every second frame (the capture costs about 14 ms at High 1440p); 0 = as today"));
 	constexpr double MIRROR_HZ = 20;        // each mirror captured at most this often
 	constexpr double VIEW_COS = .2;         // only mirrors within ~78 degrees of the look are captured
 	constexpr double CAMERA_OUT = .02;      // the capture stands this far in front of the glass (m)
@@ -360,6 +363,12 @@ void FS47Mirrors::StepAt(bool bWant, const FQuat& CarQ, const FVector& CarP, con
 		Best = I; BestAge = Age; BestAt = At; BestIn = In; BestN = N;
 	}
 	if (Best < 0) return;
+	// GPU-FPS-20261126: s47.perf.MirrorEveryOther 1: at most one mirror capture every second frame. MEASURED (0.9.214, High, 2560x1440,
+	// the review's cab view): the capture view drawn in the same frame costs 14.4 ms of 35.2 (its own VSM shadow depths 5.4 ms despite
+	// SHADOWS false); with two mirrors in view at 20 Hz each it ran every frame. The saving (about half of that) is ESTIMATED, not run.
+	static uint64 LastCaptureFrame = 0;
+	if (CvMirrorEveryOther.GetValueOnGameThread() != 0 && GFrameCounter - LastCaptureFrame < 2) return;
+	LastCaptureFrame = GFrameCounter;
 	FGlass& G = Glass[Best];
 	// the eye's ray off the glass; the picture upright with the car
 	const FVector Out = (BestIn - 2 * FVector::DotProduct(BestIn, BestN) * BestN).GetSafeNormal();
