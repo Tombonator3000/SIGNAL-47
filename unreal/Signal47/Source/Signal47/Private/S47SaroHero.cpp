@@ -3,6 +3,7 @@
 
 #include "Components/MeshComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -338,7 +339,7 @@ namespace S47SaroHeroLocal
 
 
 	// ---- the cobra heads' shining bowls ----
-	struct FBowl { TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; float Level = -1, Shape = -1; FLinearColor Colour = FLinearColor::Black; };
+	struct FBowl { TWeakObjectPtr<UPointLightComponent> Streak; float StreakKey = -1; TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; float Level = -1, Shape = -1; FLinearColor Colour = FLinearColor::Black; };
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FBowl> Bowls;
 }
 namespace SSH = S47SaroHeroLocal;
@@ -360,7 +361,7 @@ FS47SaroHero::FTable FS47SaroHero::Table()
 #define S47_HERO_KEY(Name) if (Key == TEXT(#Name)) { T.Name = V; continue; }
 		S47_HERO_KEY(YardGain) S47_HERO_KEY(YardReach) S47_HERO_KEY(YardCone) S47_HERO_KEY(WallGain) S47_HERO_KEY(WallReach)
 		S47_HERO_KEY(DoorGain) S47_HERO_KEY(DoorReach) S47_HERO_KEY(HighwayGain) S47_HERO_KEY(Bounce) S47_HERO_KEY(Pocket) S47_HERO_KEY(StartCm)
-		S47_HERO_KEY(WetDark) S47_HERO_KEY(WalkRough) S47_HERO_KEY(PuddleRough) S47_HERO_KEY(PuddleTone) S47_HERO_KEY(Puddles) S47_HERO_KEY(WetRough) S47_HERO_KEY(PuddleMix) S47_HERO_KEY(PuddleSize) S47_HERO_KEY(Walls) S47_HERO_KEY(WallTile) S47_HERO_KEY(Lanes) S47_HERO_KEY(LaneTint) S47_HERO_KEY(HeadLens) S47_HERO_KEY(HeadHalo) S47_HERO_KEY(HeadHaloSize) S47_HERO_KEY(HeadSource) S47_HERO_KEY(HeadLength) S47_HERO_KEY(HeadBowl) S47_HERO_KEY(HeadBowlSize) S47_HERO_KEY(HeadBowlDrop) S47_HERO_KEY(WearWet) S47_HERO_KEY(SlabRough)
+		S47_HERO_KEY(WetDark) S47_HERO_KEY(WalkRough) S47_HERO_KEY(PuddleRough) S47_HERO_KEY(PuddleTone) S47_HERO_KEY(Puddles) S47_HERO_KEY(WetRough) S47_HERO_KEY(PuddleMix) S47_HERO_KEY(PuddleSize) S47_HERO_KEY(Walls) S47_HERO_KEY(WallTile) S47_HERO_KEY(Lanes) S47_HERO_KEY(LaneTint) S47_HERO_KEY(HeadLens) S47_HERO_KEY(HeadHalo) S47_HERO_KEY(HeadHaloSize) S47_HERO_KEY(HeadSource) S47_HERO_KEY(HeadLength) S47_HERO_KEY(HeadBowl) S47_HERO_KEY(HeadBowlSize) S47_HERO_KEY(HeadBowlDrop) S47_HERO_KEY(WearWet) S47_HERO_KEY(SlabRough) S47_HERO_KEY(StreakShare) S47_HERO_KEY(StreakSpec) S47_HERO_KEY(StreakReach)
 #undef S47_HERO_KEY
 	}
 	return T;
@@ -516,6 +517,30 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 		C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false;
 		C->SetVisibility(false); C->RegisterComponent();
 		B->Comp = C; B->Mid = D;
+		// the lamp's streak in wet ground: the spot's own highlight ends with its cone, so the tar between the pool and the eye had
+		// nothing of the lamp in it. A shadowless point light at the bowl that is nearly all highlight (a few hundredths of the lamp's
+		// light, its specular many times up) lays the long streak toward the eye; lit only while the ground is wet.
+		UPointLightComponent* P = NewObject<UPointLightComponent>(W);
+		P->SetMobility(EComponentMobility::Movable); P->SetupAttachment(C);
+		P->SetIntensityUnits(ELightUnits::Candelas); P->bUseInverseSquaredFalloff = true;
+		P->SetCastShadows(false); P->SetVolumetricScatteringIntensity(0.f); P->SetIndirectLightingIntensity(0.f);
+		P->SetSourceRadius(12.f); P->SetVisibility(false); P->RegisterComponent();
+		B->Streak = P;
+	}
+	if (UPointLightComponent* P = B->Streak.Get())
+	{
+		const FTable TS = Table();
+		const float Wet = SSH::WetK * SSH::NightK * On;
+		const float Cd = L && Head->IsVisible() && K > 0 ? L->Intensity * FMath::Max(0.f, TS.StreakShare) * Wet : 0.f;
+		const bool bLit = Cd > .01f && TS.StreakSpec > 0;
+		if (P->IsVisible() != bLit) P->SetVisibility(bLit);
+		const float Key = Cd + TS.StreakSpec * 1000 + TS.StreakReach * 31;
+		if (bLit && FMath::Abs(Key - B->StreakKey) > .01f)
+		{
+			B->StreakKey = Key;
+			P->SetIntensity(Cd); P->SetLightColor(L->GetLightColor()); P->SetSpecularScale(TS.StreakSpec);
+			P->SetAttenuationRadius(FMath::Clamp(TS.StreakReach, 5.f, 80.f) * 100.f);
+		}
 	}
 	UStaticMeshComponent* C = B->Comp.Get();
 	UMaterialInstanceDynamic* D = B->Mid.Get();

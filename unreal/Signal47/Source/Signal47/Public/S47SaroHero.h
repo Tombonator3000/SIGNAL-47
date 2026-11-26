@@ -21,7 +21,7 @@ struct SIGNAL47_API FS47SaroHero
 	{
 		// lamps (times what they had; reach in times too)
 		float YardGain = .5f, YardReach = 2.2f, YardCone = 1.22f;
-		float WallGain = 1.2f, WallReach = 1.5f;
+		float WallGain = 2.4f, WallReach = 1.5f;
 		float DoorGain = 3.f, DoorReach = 1.6f;
 		float HighwayGain = 1.f;
 		// the luminaire itself (Tom, 26 Nov: «selve kuppelen må være gjennomsiktig/hvit så lyset strømmer utifra»): the refractor bowl is
@@ -31,7 +31,7 @@ struct SIGNAL47_API FS47SaroHero
 		float HeadLens = 40.f, HeadHalo = 0.f, HeadHaloSize = .5f, HeadSource = 13.f, HeadLength = 30.f;
 		// the bowl: its brightness (the lit truck under it is about 10), its size times the authored refractor's (50 by 28 cm, 9 cm deep),
 		// and how far it hangs under the rim (times the depth)
-		float HeadBowl = 11.f, HeadBowlSize = 1.10f, HeadBowlDrop = 1.1f;
+		float HeadBowl = 4.f, HeadBowlSize = 1.10f, HeadBowlDrop = 1.1f;
 		// every SARO lamp's bounce (Lumen's indirect light from it, times this): the walls drawn by the yard's own light, not by a fill
 		float Bounce = 3.f;
 		// the walls' painted block skin in the art bible's family (FAB, Content/Licensed/Fab20261126): 0 as it was, 1 the sun-bleached
@@ -46,12 +46,15 @@ struct SIGNAL47_API FS47SaroHero
 		float WalkRough = .45f;    // the concrete walk's roughness when wet (it is .95 dry)
 		float PuddleRough = .035f; // standing water on the asphalt
 		float PuddleTone = .012f;  // its colour (what little the water and the tar under it give back)
-		float SlabRough = .26f;    // the yard's truck pad and walk (one flat concrete colour) when wet: the lamp over it lies in it as a streak
+		// the yard lamps' streak in wet ground: a shadowless point light at each bowl, this share of the lamp's candela, its
+		// highlight times StreakSpec, reaching StreakReach metres
+		float StreakShare = .03f, StreakSpec = 30.f, StreakReach = 24.f;
+		float SlabRough = .16f;    // the yard's truck pad and walk (one flat concrete colour) when wet: the lamp over it lies in it as a streak
 		float WearWet = .12f;      // the web's matte dust-and-wear sheet over the lots: its opacity times this when soaked
-		float Puddles = .7f;      // 0: no standing water
+		float Puddles = .85f;      // 0: no standing water
 		// with the asphalt scan's wet copy (M_SaroHero_AsphaltWet): the scan's roughness times WetRough when soaked, the wet colour times
 		// PuddleMix under standing water, the water's patches PuddleSize cm across
-		float WetRough = .22f, PuddleMix = .5f, PuddleSize = 300.f;
+		float WetRough = .14f, PuddleMix = .5f, PuddleSize = 300.f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
