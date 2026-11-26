@@ -1918,14 +1918,22 @@ TArray<FS47Rect> AS47Web::DoorZoneRects(const FString& Id) const
 
 void AS47Web::DoorPickBoxes(const FString& InArea, TArray<UPrimitiveComponent*>& Out) const
 {
+	// (review: only an undrawn part that does not swing: never the leaf, nor anything under a moved node, which is how the other doors'
+	// leaves hang under their pick boxes; a door's blocker is its drawn leaf)
 	TSet<FString> Inters;
-	for (const FDoor& D : Doors) if (D.Area == InArea && !D.Inter.IsEmpty()) Inters.Add(D.Inter);
+	TSet<int32> Moving;
+	for (const FDoor& D : Doors) if (D.Area == InArea && !D.Inter.IsEmpty())
+	{
+		Inters.Add(D.Inter);
+		TArray<int32> Stack(D.MovedNodes);
+		while (!Stack.IsEmpty()) { const int32 I = Stack.Pop(); if (!Nodes.IsValidIndex(I) || Moving.Contains(I)) continue; Moving.Add(I); Stack.Append(Nodes[I].Children); }
+	}
 	if (Inters.IsEmpty()) return;
 	for (const TPair<int32, int32>& NI : NodeItem)
 	{
-		if (!ItemList.IsValidIndex(NI.Value) || !Inters.Contains(ItemList[NI.Value].Id) || !Nodes.IsValidIndex(NI.Key)) continue;
+		if (!ItemList.IsValidIndex(NI.Value) || !Inters.Contains(ItemList[NI.Value].Id) || !Nodes.IsValidIndex(NI.Key) || Moving.Contains(NI.Key)) continue;
 		UPrimitiveComponent* C = Cast<UPrimitiveComponent>(Nodes[NI.Key].Comp.Get());
-		if (C && (Cast<UBoxComponent>(C) || !C->IsVisible() || C->bHiddenInGame)) Out.Add(C);
+		if (C && (!C->IsVisible() || C->bHiddenInGame)) Out.Add(C);
 	}
 }
 

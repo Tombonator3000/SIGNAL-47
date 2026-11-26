@@ -75,6 +75,8 @@ struct FS47RoswellGroup::FImpl
  int32 Serial=0,PlansThisFrame=0,DecisionTurn=0;
  // PLAY-31-19 (s47.alien.DoorPass2): the doors as they stood last frame, in this scene (empty while it is off)
  TMap<FString,bool> LastDoors; FString LastDoorsArea;
+ // PLAY-31-19 (s47.alien.DoorPass3): the doors' undrawn use boxes of DoorBoxArea, read once for it
+ TArray<TWeakObjectPtr<UPrimitiveComponent>> DoorBoxes; FString DoorBoxArea;
  void IgnoreBodies()
  {
   World.IgnoredComponents.Reset();
@@ -82,8 +84,14 @@ struct FS47RoswellGroup::FImpl
   // PLAY-31-19 (s47.alien.DoorPass3): the doors' undrawn use boxes are no wall (the visitor entrance's stood in its own doorway)
   if (M && M->Web && S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0)
   {
-   TArray<UPrimitiveComponent*> Boxes; M->Web->DoorPickBoxes(M->Web->Area(),Boxes);
-   for (UPrimitiveComponent* C:Boxes) World.IgnoredComponents.Add(C);
+   // (read once for an area, review 5)
+   if (DoorBoxArea!=M->Web->Area())
+   {
+    DoorBoxArea=M->Web->Area(); DoorBoxes.Reset();
+    TArray<UPrimitiveComponent*> Boxes; M->Web->DoorPickBoxes(DoorBoxArea,Boxes);
+    for (UPrimitiveComponent* C:Boxes) DoorBoxes.Add(C);
+   }
+   for (const TWeakObjectPtr<UPrimitiveComponent>& C:DoorBoxes) if (C.IsValid()) World.IgnoredComponents.Add(C);
   }
   if (M && M->Night && M->Night->Glimpses)
    M->Night->Glimpses->Figure().Traverse([this](FS47Obj O)

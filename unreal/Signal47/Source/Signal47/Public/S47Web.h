@@ -366,8 +366,8 @@ public:
 	TArray<FS47Rect> DoorZoneRects(const FString& Id) const;
 	FString DoorItemOf(const FString& Id) const;
 	FString DoorAreaOf(const FString& Id) const; // (the area the door stands in; empty: no such door)
-	// PLAY-31-19 (s47.alien.DoorPass3): the undrawn use boxes of the doors of Area (a box, or a hidden part, under a door's own item:
-	// never a drawn leaf), which block a Visibility sweep where no wall is (the visitor entrance's, exitDoor node 601, in its doorway)
+	// PLAY-31-19 (s47.alien.DoorPass3): the undrawn use boxes of the doors of Area (a hidden part under a door's own item that does not
+	// swing: never a leaf nor anything under a moved node), which block a Visibility sweep where no wall is (the visitor entrance's, exitDoor node 601, in its doorway)
 	void DoorPickBoxes(const FString& Area, TArray<UPrimitiveComponent*>& Out) const;
 	TFunction<void(const FString&, bool)> OnDoorChanged;
 
