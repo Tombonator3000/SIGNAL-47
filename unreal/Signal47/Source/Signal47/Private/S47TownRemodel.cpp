@@ -1,6 +1,8 @@
 // TOWN-REMODEL-20261118: the four rebuilt Caliche buildings stood up from their contracts (S47TownRemodel.h, S47TownRemodelPlan.h).
 #include "S47TownRemodel.h"
 #include "S47TownRemodelPlan.h"
+#include "S47Startup.h"
+#include "Async/Async.h"
 #include "S47Audio.h"
 #include "S47CalicheAccess.h"
 #include "S47Freeform.h"
@@ -106,6 +108,8 @@ namespace S47TownRemodel
 namespace
 {
  using namespace S47TownRemodelPlan;
+ // LAG-STARTUP-20261126 (s47.startup.EarlyTownCheck): one contract read and checked on a worker
+ struct FEarlyPlan { FPlan Plan; FString Why; bool bMissing = false, bLoaded = false; TArray<FString> Fails; };
 
  struct FDoorRt { int32 Plan = -1; bool bOpen = true; double K = 1; int32 Node = -1; TArray<TWeakObjectPtr<UStaticMeshComponent>> Leaves; };
  // (Base: the intensity ApplyLights gave it, before flicker; Phase: the light's own offset into its curve)
@@ -2047,9 +2051,48 @@ namespace
  }
 }
 
+// LAG-STARTUP-20261126 (s47.startup.EarlyTownCheck): FPlan::Load and FPlan::Check are pure (the contract's JSON and its own rules: the
+// cinema's reachability floods take some 3 s on the game thread); with the switch at 1 they run on worker threads from the map load's start
+// and Init takes their result (waiting for it if not done). A plan asked for with other -S47TownRemodelForce than it was made with is made again.
+static TAutoConsoleVariable<int32> CVarEarlyTownCheck(TEXT("s47.startup.EarlyTownCheck"), 0,
+ TEXT("LAG-STARTUP-20261126: 0 as before (each rebuilt building's contract is read and checked on the game thread in Init); 1 the same read and "
+  "check run on worker threads from the map load's start (PreLoadMap), Init takes the result. The same files and rules. Read at the map load."));
+namespace
+{
+ TMap<FString, TFuture<TSharedPtr<FEarlyPlan>>> GEarlyPlans;
+ bool bEarlyForce = false;
+}
+static TSharedPtr<FEarlyPlan> TakeEarlyPlan(const FString& Id, bool bForce)
+{
+ TFuture<TSharedPtr<FEarlyPlan>> F;
+ if (!GEarlyPlans.RemoveAndCopyValue(Id, F) || !F.IsValid()) return nullptr;
+ const double T0 = FPlatformTime::Seconds();
+ TSharedPtr<FEarlyPlan> R = F.Get();
+ UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: contract read and checked early on a worker (s47.startup.EarlyTownCheck), waited %.3f s"), *Id, FPlatformTime::Seconds() - T0);
+ return R && bForce == bEarlyForce ? R : nullptr;
+}
+static void StartEarlyPlans()
+{
+ GEarlyPlans.Reset();
+ if (CVarEarlyTownCheck.GetValueOnGameThread() == 0) return;
+ bEarlyForce = FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce"));
+ for (const FString& Id : Asked())
+ {
+  const bool bForce = bEarlyForce;
+  GEarlyPlans.Add(Id, Async(EAsyncExecution::ThreadPool, [Id, bForce]
+  {
+   TSharedPtr<FEarlyPlan> R = MakeShared<FEarlyPlan>();
+   R->bLoaded = R->Plan.Load(Id, R->Why, R->bMissing, bForce);
+   if (R->bLoaded) R->Plan.Check(R->Fails);
+   return R;
+  }));
+ }
+}
+
 void ArmPreload()
 {
  if (!IsInGameThread()) return;
+ StartEarlyPlans(); // LAG-STARTUP-20261126 (s47.startup.EarlyTownCheck)
  ReleasePreload(); // (a new map: what an earlier world asked for and no Init took goes)
  if (const TCHAR* Off = PreloadOffNow())
  {
@@ -2070,6 +2113,8 @@ void ArmPreload()
 
 void EndPreload()
 {
+ for (auto& P : GEarlyPlans) if (P.Value.IsValid()) P.Value.Wait(); // LAG-STARTUP-20261126 (no worker left running at shutdown)
+ GEarlyPlans.Reset();
  if (PreWorldInit.IsValid()) FWorldDelegates::OnPostWorldInitialization.Remove(PreWorldInit);
  PreWorldInit.Reset();
  ReleasePreload();
@@ -2080,7 +2125,9 @@ void Init(US47Main* M)
  for (auto& Pair : Built) for (FNeonRt& N : Pair.Value.Neon) N.Sign.Destroy(); // (NEON-20261119: a new world's buildings make their own)
  Main = M; Built.Reset(); TruckFor = nullptr; GroundTones.Reset(); GroundDay = -1.f; LastDark = -2.f; LastHour = -1; LastLamp = -1;
  InitFor = M ? M->Web.Get() : nullptr;
+ S47Startup::Mark(TEXT("town remodel init entry")); // LAG-STARTUP-20261126 (log only)
  for (const FString& Id : Ids()) AS47Props::RemoveFloors(TEXT("remodel:") + Id);
+ S47Startup::Mark(TEXT("town remodel floors removed")); // LAG-STARTUP-20261126 (log only)
  if (!M || !M->Web || !M->Inter) return;
  const bool bForce = FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce"));
  // ASYNC-TOWN-20261123: switched off since the map load (s47.startup.AsyncTown 0 now): nothing is waited for, every load as before
@@ -2092,17 +2139,27 @@ void Init(US47Main* M)
   FBuilt& B = Built.Add(Id);
   bool bMissing = false;
   TArray<FString> Fails;
-  if (!B.Plan.Load(Id, B.Why, bMissing, bForce)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
-  B.Plan.Check(Fails);
+  S47Startup::Mark(*FString::Printf(TEXT("town remodel %s before contract"), *Id)); // LAG-STARTUP-20261126 (log only)
+  // LAG-STARTUP-20261126 (s47.startup.EarlyTownCheck 1): the same Load and Check, run on a worker since the map load began
+  TSharedPtr<FEarlyPlan> Early = TakeEarlyPlan(Id, bForce);
+  const bool bLoadedPlan = Early ? Early->bLoaded : B.Plan.Load(Id, B.Why, bMissing, bForce);
+  if (Early) { B.Plan = MoveTemp(Early->Plan); B.Why = Early->Why; bMissing = Early->bMissing; Fails = MoveTemp(Early->Fails); }
+  S47Startup::Mark(*FString::Printf(TEXT("town remodel %s contract read"), *Id)); // LAG-STARTUP-20261126 (log only)
+  if (!bLoadedPlan) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
+  if (!Early) B.Plan.Check(Fails);
   for (const FString& F : Fails) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s contract %s: %s"), *Id, *B.Plan.Revision, *F);
   if (!Fails.IsEmpty() && (!bForce || !B.Plan.MainDoor()))
   { B.Why = FString::Printf(TEXT("its contract fails %d rules (the first: %s)"), Fails.Num(), *Fails[0]); UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
+  S47Startup::Mark(*FString::Printf(TEXT("town remodel %s contract"), *Id)); // LAG-STARTUP-20261126 (log only)
   WaitPreload(Id); // (ASYNC-TOWN-20261123: what of this building has not come in yet; nothing without the preload)
+  S47Startup::Mark(*FString::Printf(TEXT("town remodel %s preload wait"), *Id)); // LAG-STARTUP-20261126 (log only)
   B.bOn = Stand(M, B);
+  S47Startup::Mark(*FString::Printf(TEXT("town remodel %s stand"), *Id)); // LAG-STARTUP-20261126 (log only)
   if (!B.bOn) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why);
  }
  FinishPreload();
  S47TownDay::Reseat();
+ S47Startup::Mark(TEXT("town remodel reseat")); // LAG-STARTUP-20261126 (log only)
  if (FS47Town* Town = M->TownLayer ? M->TownLayer->Town.Get() : nullptr) Town->RePlaceCar();
 }
 

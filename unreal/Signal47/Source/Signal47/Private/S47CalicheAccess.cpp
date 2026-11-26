@@ -1,4 +1,5 @@
 #include "S47CalicheAccess.h"
+#include "S47Startup.h"
 #include "S47GasBayDoor.h"
 #include "S47Convent.h"
 #include "S47CemeteryV2.h"
@@ -217,6 +218,7 @@ void Init(US47Main* M)
 {
  Main=M;Rooms.Reset();Retired.Reset();OldChurch=0;Lamps.Reset();ExtraLamps.Reset();LampK=1;RoomK.Reset();ExteriorGlows.Reset();LastExteriorMask=-1.f;if(!M||!M->Web||!M->Inter)return;
  // TOWN-REMODEL-20261118: the rebuilt buildings first (those asked for and whole): what they take the place of is left out below.
+ S47Startup::Mark(TEXT("caliche access before town remodel")); // LAG-STARTUP-20261126 (log only)
  S47TownRemodel::Init(M);
  AS47Web* W=M->Web;FString Text;TSharedPtr<FJsonObject> J;
  // A room's door to use: its prompt, the door visit's and the door loop's say in it. (The rebuilt buildings' main doors too.)
