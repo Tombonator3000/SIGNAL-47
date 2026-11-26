@@ -2,6 +2,8 @@
 #include "S47SmallOne.h"
 #include "S47Noise.h"
 #include "S47RoswellWorld.h"
+#include "S47AlienPath.h"
+#include "S47AlienPathWorld.h"
 #include "S47RoswellMotion.h"
 #include "S47RoswellAudio.h"
 #include "S47TripoCreature.h"
@@ -35,6 +37,8 @@ namespace S47RoswellGroupLocal
  // PLAY-31-19 (Tom, playtest 31 October, picture 17: the figure stood stuck in the closed entrance door).
  TAutoConsoleVariable<int32> CvRoswellDoorPass2(TEXT("s47.alien.DoorPass2"), 1,
   TEXT("PLAY-31-19: (default 1, Tom 26 Nov) 1 a small one hears of a door of its place opening or shutting (its group compares the doors each frame): a route whose rest crosses a door just shut is dropped and asked again at once, not walked up to the shut leaf; one with no route that waits to ask again asks at once when a door opens. 0 as today: it learns of a shut door only when its next step is refused at it, and of an opened one when it next asks for a route."));
+ TAutoConsoleVariable<int32> CvRoswellDoorPass3(TEXT("s47.alien.DoorPass3"), 1,
+  TEXT("PLAY-31-19 (the door test, 0.9.221: a body stood at the open south door with no route, «native query budget by graph, shared: no grid here»): 1 while a small one is out, its group asks for the place's shared grid every frame (FS47AlienPathWorld::Use: a 3 ms slice a frame until read, then a look every 15 frames for a door opened or shut), so its routes go round by the doors; the doors' undrawn use boxes are no wall to it (the visitor entrance's, exitDoor node 601, stood in its doorway 1 m up: no small one could go through it, Tom's picture 17); and a capsule that begins a few millimetres inside a wall it stands against may still move away from it (FS47RoswellWorld::BodyClear). Before, only INVASION and the watchers asked each frame; the small ones alone asked only when a route was wanted (every 2 s at most), the grid was never read, and a route through a doorway ran the native graph out of its query budget. 0 as before."));
  TAutoConsoleVariable<int32> CvRoswellDoorUnstick(TEXT("s47.alien.DoorUnstick"), 1,
   TEXT("PLAY-31-19: 1 a small one that a door shut on, or an opened leaf swung over, jerks out of the doorway at once the nearer way (back the way it came, through when it is most of the way through), never through a shut leaf and never in one jump, and cowers a moment by the door; pressed against a doorway it cannot pass (a step refused there three times) it turns back a few metres. 0 as before: no step and no route from where it stands, so it stood in the door for good (FS47RoswellBrain::bFreeDoorways)."));
 }
@@ -71,10 +75,24 @@ struct FS47RoswellGroup::FImpl
  int32 Serial=0,PlansThisFrame=0,DecisionTurn=0;
  // PLAY-31-19 (s47.alien.DoorPass2): the doors as they stood last frame, in this scene (empty while it is off)
  TMap<FString,bool> LastDoors; FString LastDoorsArea;
+ // PLAY-31-19 (s47.alien.DoorPass3): the doors' undrawn use boxes of DoorBoxArea, read once for it
+ TArray<TWeakObjectPtr<UPrimitiveComponent>> DoorBoxes; FString DoorBoxArea;
  void IgnoreBodies()
  {
   World.IgnoredComponents.Reset();
   for (const auto& A:Actors) if (A->Body && A->Body->Mesh.IsValid()) World.IgnoredComponents.Add(A->Body->Mesh.Get());
+  // PLAY-31-19 (s47.alien.DoorPass3): the doors' undrawn use boxes are no wall (the visitor entrance's stood in its own doorway)
+  if (M && M->Web && S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0)
+  {
+   // (read once for an area, review 5)
+   if (DoorBoxArea!=M->Web->Area())
+   {
+    DoorBoxArea=M->Web->Area(); DoorBoxes.Reset();
+    TArray<UPrimitiveComponent*> Boxes; M->Web->DoorPickBoxes(DoorBoxArea,Boxes);
+    for (UPrimitiveComponent* C:Boxes) DoorBoxes.Add(C);
+   }
+   for (const TWeakObjectPtr<UPrimitiveComponent>& C:DoorBoxes) if (C.IsValid()) World.IgnoredComponents.Add(C);
+  }
   if (M && M->Night && M->Night->Glimpses)
    M->Night->Glimpses->Figure().Traverse([this](FS47Obj O)
    { if (const auto* N=M->Web->Node(O.I)) if (auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())) World.IgnoredComponents.Add(C); });
@@ -277,6 +295,8 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   }
  }
  P->IgnoreBodies(); P->PlansThisFrame=0;
+ // PLAY-31-19 (s47.alien.DoorPass3): the place's shared grid kept read while a body is out (see the switch)
+ if (Active>0 && !bHeld && S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0 && S47AlienPath::SharedOn()) FS47AlienPathWorld::Use(M);
  // PLAY-31-19 (s47.alien.DoorPass2): which doors opened or shut since the last frame, each by its doorway (its walk zones)
  const bool bDoorPass2=S47RoswellGroupLocal::CvRoswellDoorPass2.GetValueOnGameThread()!=0;
  TArray<TPair<FBox2D,bool>,TInlineAllocator<4>> DoorChanges;
@@ -539,3 +559,36 @@ TOptional<FVector> FS47RoswellGroup::TestPlace(const FVector& Near) const
  if(!P->World.IsStandable(At))return {};
  return At;
 }
+FString FS47RoswellGroup::TestWhy(int32 Id,const FVector& To) const
+{
+ const FImpl::FIndividual* Found=nullptr;
+ for(const auto& A:P->Actors)if(A->bActive&&A->Id==Id)Found=A.Get();
+ if(!Found)return TEXT("no such body");
+ const FVector From=Found->Brain.Pos;
+ const TCHAR* FromWhy=P->World.StandWhy(From);const TCHAR* ToWhy=P->World.StandWhy(To);
+ FString Out=FString::Printf(TEXT("from %s (%s) to %s (%s)"),*From.ToCompactString(),FromWhy?FromWhy:TEXT("may stand"),*To.ToCompactString(),ToWhy?ToWhy:TEXT("may stand"));
+ const TArray<FVector> Route=P->World.Path(From,To);
+ Out+=FString::Printf(TEXT("; path %s by %s, %d points, shared: %s"),P->World.LastPathOutcome(),P->World.LastPathMethod(),Route.Num(),*P->World.LastPathShared());
+ if(Route.IsEmpty())return Out;
+ if(FVector::Dist(Route.Last(),To)>.15)Out+=FString::Printf(TEXT("; ends %.2f m from the goal"),FVector::Dist(Route.Last(),To));
+ FVector Leg=From;
+ for(int32 I=0;I<Route.Num();++I)
+ {
+  const FVector& Q=Route[I];
+  if(const TCHAR* Why=P->World.StandWhy(Q)){Out+=FString::Printf(TEXT("; point %d at %s refused: %s"),I,*Q.ToCompactString(),Why);return Out;}
+  if(!P->World.MoveAllowed(Leg,Q)){Out+=FString::Printf(TEXT("; leg %d %s to %s refused by MoveAllowed (%s)"),I,*Leg.ToCompactString(),*Q.ToCompactString(),*P->World.StandHit());return Out;}
+  Leg=Q;
+ }
+ return Out+TEXT("; every leg proved (Plan would take it)");
+}
+bool FS47RoswellGroup::TestWalk(const FVector& From,const FVector& To) const
+{
+ return P->World.MoveAllowed(From,To);
+}
+FString FS47RoswellGroup::TestWalkWhy(const FVector& From,const FVector& To) const
+{
+ if(P->World.MoveAllowed(From,To))return TEXT("a straight walk it may take");
+ const TCHAR* A=P->World.StandWhy(From);const TCHAR* B=P->World.StandWhy(To);
+ return FString::Printf(TEXT("refused (from: %s; to: %s; last hit: %s)"),A?A:TEXT("may stand"),B?B:TEXT("may stand"),*P->World.StandHit());
+}
+void FS47RoswellGroup::TestIgnoreNow() { P->IgnoreBodies(); }
