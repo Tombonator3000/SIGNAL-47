@@ -228,6 +228,17 @@ def build_materials(R):
     finish(nt, b, col, rough)
     mats[m.name] = m
 
+    # the closet-bolt caps (round 2): off-white snap-on plastic, duller than the china, dirt packed round the seam with the floor and
+    # in the dome's foot, mop-water grey on the side toward the door
+    m, nt, b = new_mat('wc_boltcap', (0.78, 0.76, 0.69), 0.42)
+    co = coords(nt)
+    _, _, z = xyz(nt, co)
+    col, rough = grime(nt, (0.78, 0.76, 0.69, 1), mixf(nt, noise(nt, co, 140.0), 0.36, 0.5), ao_k=1.0, ao_dist=0.012, foot=0.6)
+    seam = smooth(nt, z, R['floor'] + 0.006, R['floor'] + 0.0015)
+    col, rough = stain(nt, col, rough, M(nt, 'MULTIPLY', seam, M(nt, 'ADD', 0.45, noise(nt, co, 260.0))), (0.36, 0.31, 0.24), 0.9, 0.75)
+    finish(nt, b, col, rough)
+    mats[m.name] = m
+
     m, nt, b = new_mat('chrome', (0.78, 0.78, 0.77), 0.16, 1.0)
     co = coords(nt)
     spots = smooth(nt, voronoi(nt, co, 260.0), 0.25, 0.05)

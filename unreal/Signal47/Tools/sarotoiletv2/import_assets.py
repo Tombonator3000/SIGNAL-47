@@ -75,7 +75,28 @@ def material(slot, textures, emissive=False):
         tex = texture(textures[role], role)
         nodes[role] = expr(mat, unreal.MaterialExpressionTextureSample, -600, i * 260, texture=tex, sampler_type=samplers[role])
     ML.connect_material_property(nodes['BC'], 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
-    ML.connect_material_property(nodes['R'], 'R', unreal.MaterialProperty.MP_ROUGHNESS)
+    if slot == 'M_SaroToiletV2_Mirror':
+        # Round 2: the glass as a mirror for Lumen. The bake gives the clean silver .03 and its smudges up to .14 (BC1's 5 bits and the
+        # mips lift that); below GlassRoughFrom the roughness is scaled by GlassRoughScale, blending back to the bake by GlassRoughTo, so
+        # the clean glass traces sharp (Lumen traces up to .35, S47Lighting) while the stainless frame (.26 up) and the desilvered edges
+        # and foot (.55, metallic .05, near black) are the bake's own and stay matte.
+        scale = expr(mat, unreal.MaterialExpressionScalarParameter, -600, 1100, parameter_name='GlassRoughScale', default_value=0.35)
+        lo = expr(mat, unreal.MaterialExpressionMultiply, -380, 1100)
+        check(slot + ' glass rough A', ML.connect_material_expressions(nodes['R'], 'R', lo, 'A'))
+        check(slot + ' glass rough B', ML.connect_material_expressions(scale, '', lo, 'B'))
+        sub = expr(mat, unreal.MaterialExpressionSubtract, -380, 1250, const_b=0.08)
+        check(slot + ' glass from', ML.connect_material_expressions(nodes['R'], 'R', sub, 'A'))
+        mul = expr(mat, unreal.MaterialExpressionMultiply, -260, 1250, const_b=1.0 / (0.20 - 0.08))
+        check(slot + ' glass span', ML.connect_material_expressions(sub, '', mul, 'A'))
+        sat = expr(mat, unreal.MaterialExpressionSaturate, -150, 1250)
+        check(slot + ' glass sat', ML.connect_material_expressions(mul, '', sat, ''))
+        lerp = expr(mat, unreal.MaterialExpressionLinearInterpolate, -60, 1100)
+        check(slot + ' glass lerp A', ML.connect_material_expressions(lo, '', lerp, 'A'))
+        check(slot + ' glass lerp B', ML.connect_material_expressions(nodes['R'], 'R', lerp, 'B'))
+        check(slot + ' glass lerp alpha', ML.connect_material_expressions(sat, '', lerp, 'Alpha'))
+        ML.connect_material_property(lerp, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    else:
+        ML.connect_material_property(nodes['R'], 'R', unreal.MaterialProperty.MP_ROUGHNESS)
     ML.connect_material_property(nodes['M'], 'R', unreal.MaterialProperty.MP_METALLIC)
     ML.connect_material_property(nodes['N'], 'RGB', unreal.MaterialProperty.MP_NORMAL)
     if emissive:
