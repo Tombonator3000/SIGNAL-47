@@ -549,6 +549,10 @@ void SS47Settings::BuildRows()
 			Says(TEXT("Reduced simplifies optional distant vegetation and scenery details. Lower detail can reduce drawing and scene work; it does not remove story objects or change interaction distances.")));
 		AddToggle(TEXT("Vehicle mirrors"), &FS47PauseOpts::bVehicleMirrors, &FS47PauseOpts::OnVehicleMirrors, true,
 			TEXT("Live side and rear-view mirrors in the truck: each mirror shows the road behind you as you drive. They draw a few small extra views of the scene, which costs a little performance while you are in the driver's seat. Off shows plain dark mirror glass.\n\nChanges apply immediately and save automatically."));
+		// MIRROR-OPTION-20261126: the mirrors' cost follows the presets (Low 0, Medium and High 1, Ultra 2)
+		GraphicsChoice(TEXT("Mirror quality"), &FS47GraphicsSettings::Mirrors, 0,
+			{ TEXT("LOW"), TEXT("STANDARD"), TEXT("FULL") },
+			TEXT("How the live truck mirrors are drawn. Standard leaves dynamic shadows out of the mirror views, which saves a lot of GPU work in the driver's seat while the picture looks nearly the same. Low also updates the mirrors less often, saving a little more but making them less smooth. Full draws the mirrors with shadows. Has no effect with Vehicle mirrors off."));
 		AddSep();
 		FRow R; R.Kind = FRow::EKind::Action; R.Label = TEXT("Restore High defaults");
 		R.Activate = [Defaults, SetGraphics, P]
