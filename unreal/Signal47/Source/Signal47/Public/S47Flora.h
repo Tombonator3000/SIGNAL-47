@@ -83,6 +83,10 @@ public:
 	void SetNatural(bool bOn);
 	/** The second kind of a pair is drawn when the first is (its mesh is shown and hidden with the area's). */
 	void SyncVisibility();
+	/** SARO-BATCHB-20261126 (S47SaroBatchB): a uniform scale put before every copy's own matrix on one of the meshes, for a real
+	 *  model in place of a card of another size (1: none, the default). The copies already in the mesh are the caller's to rescale. */
+	static void SetPreScale(UInstancedStaticMeshComponent* Mesh, double Scale);
+	static double PreScaleOf(const UInstancedStaticMeshComponent* Mesh);
 
 	/** The copies in the meshes now, by kind (tests). */
 	TMap<ES47FloraKind, int32> Drawn() const;
