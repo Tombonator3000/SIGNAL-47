@@ -666,3 +666,6 @@ Tom under spilling: «må ha triggere kanskje ved når spiller dukker opp så he
 
 #### SARO før neste sted, Tom 26. nov ca. 21:10
 Tom: «fortsett med SARO oppgradering før vi går videre til neste sted. kjør gjennom natten». SARO-heltebildet fullføres før neste område.
+
+#### SID-musikk til INVASION, Tom 26. nov ca. 23:30
+Tom: «Veldig bra sid musikk, men bare litt mer skummel action aktig», og etter versjon 2: «Godkjenner de sid der». INVASION får SID-temaet, boss-loopen og jinglene fra v2 (`~/scratch-bm/sid-invasion-20261126/out/v2/`, egen komposisjon og syntese). 8-bit-lydene fra Ultimate SFX (kjøpt, utenfor Git) brukes til skudd, treff, bølge og game over.
