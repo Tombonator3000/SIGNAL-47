@@ -32,6 +32,7 @@
 #include "S47Photo86.h"
 #include "S47StreetLamps.h"
 #include "S47VramGuard.h"
+#include "S47Perf.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -541,6 +542,10 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	}
 	ApplyCloudQuality();
 	UpdateNativeFog(); // Apply the Fog Off/Low gate before the menu's immediate readback.
+	// GPU-FPS-20261126: the s47.perf cuts last, over the tier's own values (all 0 by default: nothing changes); a change of one at runtime
+	// applies the graphics again from here
+	S47Perf::SetReapply([Web = TWeakObjectPtr<AS47Web>(this)] { if (Web.IsValid()) Web->ApplyGraphicsSettings(Web->GetGraphicsSettings()); });
+	S47Perf::Apply(Graphics);
 	if (Reflection != Graphics.Reflections)
 		UE_LOG(LogTemp, Display, TEXT("S47: graphics reflections requested=%d resolved=screen-space because indirect lighting is off; Lumen preference retained"), Graphics.Reflections);
 	UE_LOG(LogTemp, Display, TEXT("S47: lighting quality %s, Lumen %s, volumetrics %s"), *Graphics.LegacyQuality(), GI > 0 ? TEXT("on") : TEXT("off"), Graphics.Fog > 0 ? TEXT("on") : TEXT("off"));
