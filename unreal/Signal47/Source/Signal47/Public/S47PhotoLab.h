@@ -71,7 +71,7 @@ private:
 	FString BenchLabel() const;
 	void UseWetBench();
 	TArray<TPair<FString, FString>> BenchSteps() const;
-	bool BenchStepOnce(const FString& Id, int32 Stage, bool bQuiet, FString& OutTook, FString& OutMore);
+	bool BenchStepOnce(const FString& Id, int32 Stage, bool bQuiet, FString& OutTook, FString& OutMore, FString* OutWhy = nullptr);
 	void BenchDone(const FString& Id, const FString& TankLine);
 	void Interactables();
 };

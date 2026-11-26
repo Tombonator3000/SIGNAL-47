@@ -319,6 +319,7 @@ bool FS47Enlarger::BuildMachine()
 	C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 	C->SetHiddenInGame(true); C->SetCastShadow(false); C->SetGenerateOverlapEvents(false); C->SetCanEverAffectNavigation(false);
 	C->RegisterComponent();
+	MachineComp = C;
 	const FS47Obj Box = M->Web->ObjAt(M->Web->AdoptNode(C, Parent.I, TEXT("photoLab:enlargerUse")));
 	if (Box) M->Web->MarkUsable(Box.I, MachineId);
 	const TWeakPtr<uint8> Guard = Life;
@@ -342,7 +343,14 @@ bool FS47Enlarger::BuildMachine()
 
 void FS47Enlarger::Step(double Dt)
 {
-	if (MachineOn() && !bMachine && M && M->IsFreeform()) BuildMachine();
+	// The box goes with the web (a reload, another area's web, a Continue that rebuilds the lab): built again when the lab is back.
+	if (bMachine && (!MachineComp.IsValid() || !M || !M->Web || !M->Web->IsLoaded() || !M->Inter || !M->Inter->Get(MachineId)))
+	{
+		bMachine = false;
+		UE_LOG(LogS47Enlarger, Display, TEXT("S47: enlarger: the machine's use box went with the web; it is made again when the lab is there"));
+	}
+	MachineRetry -= Dt;
+	if (MachineOn() && !bMachine && MachineRetry <= 0 && M && M->IsFreeform()) { MachineRetry = 1.; BuildMachine(); }
 	StepTest(Dt);
 }
 
@@ -397,6 +405,7 @@ void FS47Enlarger::StepTest(double Dt)
 		FString User; FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User);
 		if (!User.StartsWith(TEXT("/tmp/"))) { TestLine(false, TEXT("an explicit temporary -UserDir=/tmp/... is required")); TestFinish(TEXT("no temporary profile")); return; }
 		UE_LOG(LogS47Enlarger, Display, TEXT("S47: darkroom test: into %s"), *Test.Dir);
+		FS47Darkroom::OnePressAfterTest(TEXT("the darkroom test")); // a harness before it in this run may have set the three steps
 	}
 	if (FPlatformTime::Seconds() - Test.Started > 300) { TestLine(false, FString::Printf(TEXT("timed out at stage %d"), Test.Stage)); TestFinish(TEXT("timed out")); return; }
 	if (!M || !M->Flow || M->Flow->bStarting || S47Startup::Blocking() || M->Mode != US47Main::EMode::Play || !M->Freeform || !M->Freeform->Active()

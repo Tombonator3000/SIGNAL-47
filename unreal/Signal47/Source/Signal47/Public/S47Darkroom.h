@@ -64,6 +64,8 @@ public:
  static bool OnePressOn();
  // The engine harnesses that walk the three steps one by one (the tank surviving a Continue) set 0 for their run, and say so.
  static void StepsForTest(const TCHAR* Who);
+ // ... and the one press back, when StepsForTest set the steps (the darkroom test, chained after them; a harness's end).
+ static void OnePressAfterTest(const TCHAR* Who);
  static double OnePressMinutes(int32 FromStage){double S=0;for(int32 St=FMath::Max(0,FromStage);St<3;++St)S+=StepMinutes(St);return S;}
  // The one press's tail for its toast: " Eight minutes at the bench: developer, stop, fixer, rinse." (empty when no time is spent)
  static FString OnePressLine(double Minutes);

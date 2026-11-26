@@ -352,18 +352,19 @@ TArray<TPair<FString, FString>> FS47PhotoLab::BenchSteps() const
 
 // One bench action from Stage, with every rule the panel's button had (the bench in reach, power, the darkroom, a ruined print's
 // chemicals). OutTook: the time's toast tail; OutMore: the tank's extra frame line after a taking. False: nothing advanced (said).
-bool FS47PhotoLab::BenchStepOnce(const FString& Id, int32 Stage, bool bQuiet, FString& OutTook, FString& OutMore)
+bool FS47PhotoLab::BenchStepOnce(const FString& Id, int32 Stage, bool bQuiet, FString& OutTook, FString& OutMore, FString* OutWhy)
 {
 	OutTook.Empty(); OutMore.Empty();
+	const auto Say = [this, OutWhy](const FString& T, float Secs) { if (OutWhy) *OutWhy = T; else Toast(T, Secs); };
 	US47Yard* Y = M ? M->Yard.Get() : nullptr;
 	if (!M || !M->IsFreeform() || !M->Night || !M->Night->Album || !M->Freeform || !M->Player || !Y) return false;
-	if (FVector::Distance(M->Player->Pos, Y->Obj(TEXT("wetBench")).WorldPosition()) > 2.6) { Toast(TEXT("PHOTO LAB: Return to the wet bench to continue processing.")); return false; }
-	if (!M->Freeform->HasPowerForReactiveLight()) { Toast(TEXT("PHOTO LAB: Restore power; your original is retained.")); return false; }
+	if (FVector::Distance(M->Player->Pos, Y->Obj(TEXT("wetBench")).WorldPosition()) > 2.6) { Say(TEXT("PHOTO LAB: Return to the wet bench to continue processing."), 3.2f); return false; }
+	if (!M->Freeform->HasPowerForReactiveLight()) { Say(TEXT("PHOTO LAB: Restore power; your original is retained."), 3.2f); return false; }
 	// D45-20261110: the same darkroom rule again, the door or the switch may have changed while the panel was up.
 	FS47Darkroom* const Room = M->Freeform->Darkroom.Get();
 	const FString Held = Stage >= 2 ? FString() : Room ? Room->Block() : M->Web->IsDoorOpen(TEXT("labDoor")) ? FString(TEXT("PHOTO LAB: Close the door first.")) : FString();
-	if (!Held.IsEmpty()) { Toast(Held, 4.f); return false; }
-	if (Room && Stage == 0 && !Room->PayReprint(Id)) return false; // DARKROOM-LIFE-20261124: the chemicals again for a ruined print
+	if (!Held.IsEmpty()) { Say(Held, 4.f); return false; }
+	if (Room && Stage == 0 && !Room->PayReprint(Id)) return false; // DARKROOM-LIFE-20261124: the chemicals again for a ruined print (said there)
 	if (!M->Night->Album->AdvanceLabPhoto(Id, Stage)) return false;
 	if (Room && Stage == 0) Room->Reprinted(Id);
 	// DARKROOM-LIFE-20261124: the step takes the night's time, and the night's beat may come while the print is in the developer
@@ -414,25 +415,40 @@ void FS47PhotoLab::UseWetBench()
 	// run: the pour into the developer, the tray tipped into the fixer, the paper lifted out; the print and its lines are the collect's.
 	if (FS47Darkroom::OnePressOn())
 	{
-		FString More;
+		FString More, Stop;
 		int32 Done = 0;
+		double Minutes = 0; // what the steps charged (BenchStep spends StepMinutes each, with s47.darkroom.Life)
 		for (int32 St = Stage; St < 3; ++St)
 		{
 			FString Took, Extra;
-			if (!BenchStepOnce(Id, St, true, Took, Extra)) break;
+			if (!BenchStepOnce(Id, St, true, Took, Extra, &Stop)) break;
 			if (!Extra.IsEmpty()) More = Extra;
+			if (!Took.IsEmpty()) Minutes += FS47Darkroom::StepMinutes(St); // BenchStep's tail says it charged this step's time
 			++Done;
 		}
-		if (!Done) return;
-		if (US47Audio* A = Au())
+		if (Done && Au())
 		{
+			US47Audio* A = Au();
 			A->PourThree(Yard->WetPrint.WorldPosition());
-			A->Sfx(TEXT("click"), FS47Sound{ .Gain = .35f, .Rate = .8f, .When = 1.9f });
-			A->Sfx(TEXT("paper1"), FS47Sound{ .Gain = .3f, .Rate = .9f, .When = 2.5f });
+			if (Stage + Done >= 2) A->Sfx(TEXT("click"), FS47Sound{ .Gain = .35f, .Rate = .8f, .When = 1.9f });
+			if (Stage + Done >= 3) A->Sfx(TEXT("paper1"), FS47Sound{ .Gain = .3f, .Rate = .9f, .When = 2.5f });
 		}
-		const double Minutes = FS47Darkroom::LifeOn() ? FS47Darkroom::OnePressMinutes(Stage) : 0.;
 		UE_LOG(LogTemp, Display, TEXT("S47: darkroom: one press, %s from stage %d to %s (%.0f minutes)"), *Id, Stage, Stage + Done >= 3 ? TEXT("collected") : TEXT("stopped"), Minutes);
-		if (Stage + Done < 3) return; // a rule stopped it on the way (said); the print waits where it is
+		if (Stage + Done < 3)
+		{
+			// A rule stopped it on the way: what was spent, where the print waits, and the bench at that stage, so the next press goes on.
+			if (!Done) { if (!Stop.IsEmpty()) Toast(Stop, 4.f); return; }
+			const int32 Now = Stage + Done;
+			Toast(Stop + (Stop.IsEmpty() ? TEXT("") : TEXT(" ")) + (Now == 1 ? TEXT("The print waits in the developer.") : TEXT("The print waits in the fixer.")) + FS47Darkroom::OnePressLine(Minutes), 5.f);
+			TArray<S47Kit::FW> Wait;
+			Wait.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id));
+			Wait.Add(S47Kit::Steps(BenchSteps(), Now));
+			if (!Stop.IsEmpty()) Wait.Add(S47Kit::Text(Stop));
+			if (!More.IsEmpty()) Wait.Add(S47Kit::Text(More));
+			Wait.Add(S47Kit::Action(Now == 1 ? TEXT("FIX AND COLLECT THE PRINT") : TEXT("COLLECT THE PRINT"), [this] { UseWetBench(); }));
+			if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Wait)));
+			return;
+		}
 		Toast(FString(S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Developed, fixed and collected. The original is retained in your album.") : TEXT("PHOTO LAB: Developed, fixed and collected. Submit it at OPS; the original is retained in your album."))
 			+ FS47Darkroom::OnePressLine(Minutes), 4.5f);
 		BenchDone(Id, More);

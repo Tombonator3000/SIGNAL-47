@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "UObject/WeakObjectPtr.h"
 class US47Main;
 struct FS47AlbumShot;
 
@@ -61,6 +62,8 @@ private:
 	bool DarkroomReady(bool bSay) const;
 	// DARKROOM-BENCH-20261122: the machine, and the dev test (one bench press and one enlargement, with pictures)
 	bool bMachine = false;
+	double MachineRetry = 0;
+	TWeakObjectPtr<class UStaticMeshComponent> MachineComp;
 	bool MachineHere() const;
 	bool BuildMachine();
 	struct FTest
