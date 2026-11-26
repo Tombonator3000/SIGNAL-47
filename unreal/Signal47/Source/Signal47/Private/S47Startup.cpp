@@ -47,6 +47,13 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Startup, Log, All);
 
+// LAG-STARTUP-20261126
+static TAutoConsoleVariable<int32> CVarStartupStepLog(TEXT("s47.startup.StepLog"), 1,
+	TEXT("LAG-STARTUP-20261126: 1 a log line for each startup step of 50 ms or more (S47Startup::Mark: what the long first frames spent); 0 none. Log only."));
+static TAutoConsoleVariable<int32> CVarStartupQuickReady(TEXT("s47.startup.QuickReady"), 0,
+	TEXT("LAG-STARTUP-20261126: 0 as before (READY at the earliest 3 s after the title is prepared, then the queues quiet for 1.25 s and 45 frames); "
+		"1 the 3 s floor goes: READY as soon as the queues have been quiet for 1.25 s and 45 rendered frames (the same quiet test). Read each frame."));
+
 namespace
 {
 	struct FStartupState
@@ -313,6 +320,7 @@ void S47Startup::Initialize()
 	GPreLoadMap = FCoreUObjectDelegates::PreLoadMap.AddLambda([](const FString&)
 	{
 		S47Bumper::OnPreLoadMap(); // BUMPER-20261117: the first map load only; before the loading screen, which shows it
+		S47Web::StartEarlyManifest(); // LAG-STARTUP-20261126 (s47.startup.EarlyManifest)
 		S47TownRemodel::ArmPreload(); // ASYNC-TOWN-20261123: the town's parts start loading when this map's world is initialised (s47.startup.AsyncTown)
 		if (GIsEditor || FParse::Param(FCommandLine::Get(), TEXT("S47NoStartup")) || !IsMoviePlayerEnabled()) return;
 		FLoadingScreenAttributes Loading;
@@ -366,6 +374,7 @@ void S47Startup::Begin(UWorld* World)
 void S47Startup::Prepare(APlayerController* PC, US47Main* Main, TFunction<void()> OnReady)
 {
 	if (GStartup.bPrepared) return;
+	if (Main && Main->Web) Main->Web->ReleaseManifest(); // LAG-STARTUP-20261126 (s47.startup.SharedManifest: the first frame's readers are done)
 	GStartup.PC = PC;
 	GStartup.Main = Main;
 	GStartup.OnReady = MoveTemp(OnReady);
@@ -461,7 +470,8 @@ void S47Startup::Tick()
 				Now - GStartup.BeginAt, GStartup.Remaining, GStartup.RhiRequests, GStartup.MaterialJobs, GStartup.ShaderJobs, FrameSeconds * 1000, GStartup.QuietFrames);
 			GStartup.LastLogAt = Now;
 		}
-		if (Now - GStartup.PreparedAt >= 3 && GStartup.QuietAt && Now - GStartup.QuietAt >= 1.25 && GStartup.QuietFrames >= 45) Finish();
+		const double Floor = CVarStartupQuickReady.GetValueOnGameThread() != 0 ? 1.25 : 3.0; // LAG-STARTUP-20261126 (s47.startup.QuickReady)
+		if (Now - GStartup.PreparedAt >= Floor && GStartup.QuietAt && Now - GStartup.QuietAt >= 1.25 && GStartup.QuietFrames >= 45) Finish();
 	}
 	const double Visible = bWasReady ? Now - GStartup.ReadyAt : -1;
 	// Include the first sample at or beyond 10 s so the analyser can prove a complete window.
@@ -489,6 +499,16 @@ void S47Startup::Tick()
 
 // Pause ticks have no actor ordering. The web actor must still use its warmup branch if the
 // HUD releases the gate earlier in the same frame, otherwise its gameplay clock gets that delta.
+void S47Startup::Mark(const TCHAR* Name)
+{
+	static double Last = 0;
+	const double Now = FPlatformTime::Seconds();
+	const double Since = Last > 0 ? Now - Last : Now - GStartTime;
+	Last = Now;
+	if (!IsInGameThread() || CVarStartupStepLog.GetValueOnGameThread() == 0 || Since < .05) return;
+	UE_LOG(LogS47Startup, Display, TEXT("S47: startup step %s %.3f s (process %.2f s)"), Name, Since, Now - GStartTime);
+}
+
 bool S47Startup::Blocking() { return GStartup.bStarted && !GStartup.bBypass && (!GStartup.bReady || GFrameCounter == GStartup.ReadyFrame); }
 bool S47Startup::Ready() { return !GStartup.bStarted || GStartup.bReady; }
 double S47Startup::Elapsed() { return GStartup.bStarted ? FPlatformTime::Seconds() - GStartup.BeginAt : 0; }
