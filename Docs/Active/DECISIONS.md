@@ -657,3 +657,6 @@ Tom: «Enig i dine Art Bible meninger web Audit». [ART_BIBLE](../Design/ART_BIB
 #### Lampehoder, Tom 26. nov ca. 13:40 og 14:10
 Tom (med bilde, vårt mot referanse): «en ting jeg VIRKELIG vil ha med etterhvert er selve armaturet på lyktestolpene.. de skal være som ekte lysstoffer som lyser, ikke det lyspunktet som er i dag», og etter runde 3: «selve kuppelen må være gjennomsiktig/hvit så lyset strømmer utifra». Gatelykter skal ha en lysende skål/glass under huset, ikke et lyspunkt eller en glorie utenpå. Gjelder alle lyktestolper; SARO først (0.9.222).
 
+#### SARO-vegger, Tom 26. nov ca. 16:58
+Tom: «Ta blokkvegg». SARO-heltebildet bruker FAB-blokkveggen (`MI_Fab1126_CinderBlocks`) som standard i stedet for pussfamilien fra kunstbibelen; `s47.look.SaroHero.Dev "Walls=1"` gir puss, `Walls=0` den gamle huden. Pussfamilien gjelder fortsatt for andre bygg.
+
