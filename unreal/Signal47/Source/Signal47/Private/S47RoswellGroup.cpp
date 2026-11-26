@@ -539,3 +539,25 @@ TOptional<FVector> FS47RoswellGroup::TestPlace(const FVector& Near) const
  if(!P->World.IsStandable(At))return {};
  return At;
 }
+FString FS47RoswellGroup::TestWhy(int32 Id,const FVector& To) const
+{
+ const FImpl::FIndividual* Found=nullptr;
+ for(const auto& A:P->Actors)if(A->bActive&&A->Id==Id)Found=A.Get();
+ if(!Found)return TEXT("no such body");
+ const FVector From=Found->Brain.Pos;
+ const TCHAR* FromWhy=P->World.StandWhy(From);const TCHAR* ToWhy=P->World.StandWhy(To);
+ FString Out=FString::Printf(TEXT("from %s (%s) to %s (%s)"),*From.ToCompactString(),FromWhy?FromWhy:TEXT("may stand"),*To.ToCompactString(),ToWhy?ToWhy:TEXT("may stand"));
+ const TArray<FVector> Route=P->World.Path(From,To);
+ Out+=FString::Printf(TEXT("; path %s by %s, %d points, shared: %s"),P->World.LastPathOutcome(),P->World.LastPathMethod(),Route.Num(),*P->World.LastPathShared());
+ if(Route.IsEmpty())return Out;
+ if(FVector::Dist(Route.Last(),To)>.15)Out+=FString::Printf(TEXT("; ends %.2f m from the goal"),FVector::Dist(Route.Last(),To));
+ FVector Leg=From;
+ for(int32 I=0;I<Route.Num();++I)
+ {
+  const FVector& Q=Route[I];
+  if(const TCHAR* Why=P->World.StandWhy(Q)){Out+=FString::Printf(TEXT("; point %d at %s refused: %s"),I,*Q.ToCompactString(),Why);return Out;}
+  if(!P->World.MoveAllowed(Leg,Q)){Out+=FString::Printf(TEXT("; leg %d %s to %s refused by MoveAllowed (%s)"),I,*Leg.ToCompactString(),*Q.ToCompactString(),*P->World.StandHit());return Out;}
+  Leg=Q;
+ }
+ return Out+TEXT("; every leg proved (Plan would take it)");
+}

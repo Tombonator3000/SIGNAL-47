@@ -246,7 +246,7 @@ void FS47AlienDoorTest::Step(double Dt)
   const FS47RoswellGroup::FDoorProbe Pr=G->TestProbe(Id);
   LookAt(Pr.Pos+FVector(0,.6,0));
   if(S47AlienDoorTestLocal::DoorFlat(Pr.Pos,Target)<S47AlienDoorTestLocal::ReachM){BeginCase(SideB);Stage=EStage::PassAB;return;}
-  if(Clock-At>45){Line(false,TEXT("to-start"),FString::Printf(TEXT("did not reach side A in 45 s: at %s, %d route points left, %d routes asked"),*Pr.Pos.ToCompactString(),Pr.RouteLeft,Pr.ErrandPlans));Finish(TEXT("to-start"));}
+  if(Clock-At>45){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("to-start"),FString::Printf(TEXT("did not reach side A in 45 s: at %s, %d route points left, %d routes asked"),*Pr.Pos.ToCompactString(),Pr.RouteLeft,Pr.ErrandPlans));Finish(TEXT("to-start"));}
   return;
  }
  case EStage::PassAB:
@@ -266,7 +266,7 @@ void FS47AlienDoorTest::Step(double Dt)
    else{BeginCase(SideB);Stage=EStage::ShutOnIt;}
    return;
   }
-  if(Clock-At>30){Line(false,Case,FString::Printf(TEXT("not through in 30 s: at %s (along %.2f), %d route points left, %d routes asked, freed %d"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,Pr.Unsticks-UnsticksAt));Finish(Case);}
+  if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,Case,FString::Printf(TEXT("not through in 30 s: at %s (along %.2f), %d route points left, %d routes asked, freed %d"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,Pr.Unsticks-UnsticksAt));Finish(Case);}
   return;
  }
  case EStage::ShutOnIt:
@@ -322,7 +322,7 @@ void FS47AlienDoorTest::Step(double Dt)
     FirstRouteAfter,Clock-ActedAt,int32(bInDoorway),Pr.DoorReplans-ReplansAt));
    BeginCase(SideOf(Pr.Pos,0)>=0?FarB:FarA);Stage=EStage::ShutAheadGo;return;
   }
-  if(Clock-ActedAt>30){Line(false,TEXT("open-replan"),FString::Printf(TEXT("not through 30 s after the door opened: at %s (along %.2f), first way asked after %.2f s, %d route points left"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),FirstRouteAfter,Pr.RouteLeft));Finish(TEXT("open-replan"));}
+  if(Clock-ActedAt>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("open-replan"),FString::Printf(TEXT("not through 30 s after the door opened: at %s (along %.2f), first way asked after %.2f s, %d route points left"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),FirstRouteAfter,Pr.RouteLeft));Finish(TEXT("open-replan"));}
   return;
  }
  case EStage::ShutAheadGo:
