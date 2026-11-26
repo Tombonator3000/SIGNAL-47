@@ -2,6 +2,8 @@
 #include "S47SmallOne.h"
 #include "S47Noise.h"
 #include "S47RoswellWorld.h"
+#include "S47AlienPath.h"
+#include "S47AlienPathWorld.h"
 #include "S47RoswellMotion.h"
 #include "S47RoswellAudio.h"
 #include "S47TripoCreature.h"
@@ -35,6 +37,8 @@ namespace S47RoswellGroupLocal
  // PLAY-31-19 (Tom, playtest 31 October, picture 17: the figure stood stuck in the closed entrance door).
  TAutoConsoleVariable<int32> CvRoswellDoorPass2(TEXT("s47.alien.DoorPass2"), 1,
   TEXT("PLAY-31-19: (default 1, Tom 26 Nov) 1 a small one hears of a door of its place opening or shutting (its group compares the doors each frame): a route whose rest crosses a door just shut is dropped and asked again at once, not walked up to the shut leaf; one with no route that waits to ask again asks at once when a door opens. 0 as today: it learns of a shut door only when its next step is refused at it, and of an opened one when it next asks for a route."));
+ TAutoConsoleVariable<int32> CvRoswellDoorPass3(TEXT("s47.alien.DoorPass3"), 1,
+  TEXT("PLAY-31-19 (the door test, 0.9.221: a body stood at the open south door with no route, «native query budget by graph, shared: no grid here»): 1 while a small one is out, its group asks for the place's shared grid every frame (FS47AlienPathWorld::Use: a 3 ms slice a frame until read, then a look every 15 frames for a door opened or shut), so its routes go round by the doors. Before, only INVASION and the watchers asked each frame; the small ones alone asked only when a route was wanted (every 2 s at most), the grid was never read, and a route through a doorway ran the native graph out of its query budget. 0 as before."));
  TAutoConsoleVariable<int32> CvRoswellDoorUnstick(TEXT("s47.alien.DoorUnstick"), 1,
   TEXT("PLAY-31-19: 1 a small one that a door shut on, or an opened leaf swung over, jerks out of the doorway at once the nearer way (back the way it came, through when it is most of the way through), never through a shut leaf and never in one jump, and cowers a moment by the door; pressed against a doorway it cannot pass (a step refused there three times) it turns back a few metres. 0 as before: no step and no route from where it stands, so it stood in the door for good (FS47RoswellBrain::bFreeDoorways)."));
 }
@@ -277,6 +281,8 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   }
  }
  P->IgnoreBodies(); P->PlansThisFrame=0;
+ // PLAY-31-19 (s47.alien.DoorPass3): the place's shared grid kept read while a body is out (see the switch)
+ if (Active>0 && !bHeld && S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0 && S47AlienPath::SharedOn()) FS47AlienPathWorld::Use(M);
  // PLAY-31-19 (s47.alien.DoorPass2): which doors opened or shut since the last frame, each by its doorway (its walk zones)
  const bool bDoorPass2=S47RoswellGroupLocal::CvRoswellDoorPass2.GetValueOnGameThread()!=0;
  TArray<TPair<FBox2D,bool>,TInlineAllocator<4>> DoorChanges;
