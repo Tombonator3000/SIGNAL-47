@@ -281,6 +281,12 @@ namespace S47AtmosViewsLocal
 		{ TEXT("hero-lamp-head-below"), TEXT("saro"), 23.0, 8.9, 12.6, 0, 0, true, 8.25, 3.1, 11.6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
 		{ TEXT("hero-walls-block"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 || s47.look.SaroHero.Dev Walls=2") },
 		{ TEXT("hero-dry-night"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.SaroHero.Dev - ||") },
+		// PLAY-1126-13 (-S47AtmosViewsOnly=hero-body -S47Picture=bodycam): Tom's ghost outlines in Bodycam by day, from the yard up at the lamp
+		// post, the roofs and the mountains. "old": the day grade's split as in 0.9.224; "nop86": no day grade; "fix": the split through the lens.
+		// Each as the others in SaroHero 0 and 1 (the look is not the cause: the ghosts stand in both halves of "old").
+		{ TEXT("hero-body-day-old"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 1; s47.look.Photo86.BodyBend 0 ||") },
+		{ TEXT("hero-body-day-nop86"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 0 ||") },
+		{ TEXT("hero-body-day-fix"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 1; s47.look.Photo86.BodyBend 1 ||") },
 	};
 	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
 	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not

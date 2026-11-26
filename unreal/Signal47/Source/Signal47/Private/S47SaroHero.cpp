@@ -39,6 +39,9 @@ namespace S47SaroHeroLocal
 	bool bSaid = false, bDumped = false;
 	double DumpAt = -1;
 	float HeldStart = -1.f;
+	// the wall packs' candela this frame and the last, and the most they ever had (the lit window follows them: S47SaroHeroDress.cpp)
+	float WallCdNow = 0.f, WallCdLast = 0.f, WallCdPeak = 0.f;
+	uint64 WallCdFrame = 0;
 	// a lamp's own reach and cone as built, to give back
 	struct FBuilt { float Reach = 0, Outer = 0, Inner = 0, Source = 0, Soft = 0, Length = 0, K = -1; };
 	TMap<TWeakObjectPtr<USpotLightComponent>, FBuilt> Built;
@@ -418,6 +421,7 @@ FS47SaroHero::FTable FS47SaroHero::Table()
 		S47_HERO_KEY(YardGain) S47_HERO_KEY(YardReach) S47_HERO_KEY(YardCone) S47_HERO_KEY(WallGain) S47_HERO_KEY(WallReach)
 		S47_HERO_KEY(DoorGain) S47_HERO_KEY(DoorReach) S47_HERO_KEY(HighwayGain) S47_HERO_KEY(Bounce) S47_HERO_KEY(Pocket) S47_HERO_KEY(StartCm)
 		S47_HERO_KEY(WetDark) S47_HERO_KEY(WalkRough) S47_HERO_KEY(PuddleRough) S47_HERO_KEY(PuddleTone) S47_HERO_KEY(Puddles) S47_HERO_KEY(WetRough) S47_HERO_KEY(PuddleMix) S47_HERO_KEY(PuddleSize) S47_HERO_KEY(Walls) S47_HERO_KEY(WallTile) S47_HERO_KEY(Lanes) S47_HERO_KEY(LaneTint) S47_HERO_KEY(HeadLens) S47_HERO_KEY(HeadHalo) S47_HERO_KEY(HeadHaloSize) S47_HERO_KEY(HeadSource) S47_HERO_KEY(HeadLength) S47_HERO_KEY(HeadBowl) S47_HERO_KEY(HeadBowlSize) S47_HERO_KEY(HeadBowlDrop) S47_HERO_KEY(WearWet) S47_HERO_KEY(SlabRough) S47_HERO_KEY(StreakShare) S47_HERO_KEY(StreakSpec) S47_HERO_KEY(StreakReach)
+		S47_HERO_KEY(Window) S47_HERO_KEY(WindowPane) S47_HERO_KEY(WindowCard) S47_HERO_KEY(WindowSpill) S47_HERO_KEY(SandShade) S47_HERO_KEY(SandWet) S47_HERO_KEY(SandRough) S47_HERO_KEY(EdgeDust) S47_HERO_KEY(EdgeSize) S47_HERO_KEY(EdgeStep) S47_HERO_KEY(DustTone) S47_HERO_KEY(EdgeStones) S47_HERO_KEY(Props)
 #undef S47_HERO_KEY
 	}
 	return T;
@@ -478,6 +482,11 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 	SSH::StepLanes(W, On > .5f && SSH::NearK > 0 && Table().Lanes > 0, Table());
 	SSH::StepWalls(W, On > .5f && SSH::NearK > 0 ? FMath::Clamp(FMath::RoundToInt(Table().Walls), 0, 2) : 0, Table());
 	SSH::StepWetGround(W, On * SSH::WetK * (SSH::NearK > 0 ? 1.f : 0.f), Table(), On > 0 && bSaro);
+	{
+		// (two frames without a wall pack written: they are gone or out)
+		const float Cd = GFrameCounter - SSH::WallCdFrame > 2 ? 0.f : FMath::Max(SSH::WallCdNow, SSH::WallCdLast);
+		Dress(W, On > .5f && SSH::NearK > 0 && bSaro, SSH::NightK, On * SSH::WetK, SSH::WallCdPeak > 0 ? FMath::Clamp(Cd / SSH::WallCdPeak, 0.f, 1.f) : 0.f, SSH::WallCdPeak, Eye, Table());
+	}
 	if (!SSH::bSaid && On > 0 && SSH::NearK > 0)
 	{
 		SSH::bSaid = true;
@@ -521,6 +530,12 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 	default: break;
 	}
 	Candela *= FMath::Lerp(1.f, FMath::Max(0.f, Gain), On);
+	if (Kind == SSH::EKind::Wall)
+	{
+		if (SSH::WallCdFrame != GFrameCounter) { SSH::WallCdFrame = GFrameCounter; SSH::WallCdLast = SSH::WallCdNow; SSH::WallCdNow = 0.f; }
+		SSH::WallCdNow = FMath::Max(SSH::WallCdNow, Candela);
+		SSH::WallCdPeak = FMath::Max(SSH::WallCdPeak, Candela);
+	}
 	Colour = FMath::Lerp(Colour, Tint, On);
 	const float K = On * 1000.f + Reach + Cone * 10.f + T.Bounce * 100.f + T.HeadSource * .37f + T.HeadLength * .011f;
 	if (B->K != K)
