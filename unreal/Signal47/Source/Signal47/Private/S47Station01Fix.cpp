@@ -17,9 +17,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Station01Fix, Log, All);
 
 namespace
 {
-	TAutoConsoleVariable<int32> CvStation01Fix(TEXT("s47.look.Station01Fix"), 0,
-		TEXT("SURVEY-01: 1 = STATION 01's sand drawn with SARO's desert ground, the web's low-poly scatter hidden under Freeform's plants, ")
-		TEXT("the native hut and instruments held at LOD0. 0 = as before (default)."));
+	TAutoConsoleVariable<int32> CvStation01Fix(TEXT("s47.look.Station01Fix"), 1,
+		TEXT("SURVEY-01: 1 (default, Tom 26 Nov) = STATION 01's sand drawn with SARO's desert ground, the web's low-poly scatter hidden under Freeform's plants, ")
+		TEXT("the native hut and instruments held at LOD0. 0 = as before."));
 
 	// The exported nodes, found by name under the station's group (manifest 1103, 1120 under stationCorridor, 1105-1109).
 	const TCHAR* const ScatterNames[] = { TEXT("scatter-block"), TEXT("scatter-slab"), TEXT("scatter-creo"), TEXT("scatter-yucca"), TEXT("scatter-grass") };

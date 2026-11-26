@@ -113,6 +113,8 @@ private:
 	bool bFromTop = false, bHand = false, bWaitUp = false;
 	TWeakObjectPtr<US47Inter> RegisteredWith;
 	void Attach(AS47Walker& W, const FLadder& L, bool bTop);
+	// the walkable ground nearest the ladder's stand point, straight back from it first (within 1.5 m)
+	static bool FootSpot(const AS47Walker& W, const FLadder& L, FVector2D& Out);
 	void RungSound(AS47Walker& W);
 };
 
