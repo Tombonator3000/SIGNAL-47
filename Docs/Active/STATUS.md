@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 23:26 (d225), versjon 0.9.225
+
+Nattskift 26.–27. nov (Tom: «fortsett med SARO oppgradering ... iterer til SARO får demo standard»). Full gate (selvtest, mottaker, bevis, regresjon) og levering ALL PASS. Fire grener, hver lest av en uavhengig leser. Ikke spilt av menneske.
+
+- **SARO-heltebilde runde 6** (`s47.look.SaroHero`): varmt opplyst vindu i operasjonsrommets bakvegg, mørkere matte flekker på den lyse sanden, myk asfaltkant med støv, småstein og tuster, hjulstopp, stein og kratt i forgrunnen. GPU +0,9–1,5 ms i 1440p.
+- **Bodycam-spøkelser rettet** (PLAY-1126-13, `s47.look.Photo86.BodyBend` 1): daggraderingen leser nå dybden der linsen hentet pikselen fra.
+- **SARO-modeller del 1** (`s47.saro.BatchB` med `.Ground`, `.Kerbs`, `.Flora`): FAB-flekker og lapper på asfalten, betong på bilplassen, kantstein, hjulstopp og striper med ekte mål, galvaniserte rekkverk, ekte gress, salvie og stein i stedet for webkort. Taket/AC (S2) gjenstår.
+- **Benkedamen og romvesener får ikke bakkedecaler** (PLAY-1126-09, `s47.npc.NoDecals`); **tydelige fotspor ved bilen** (PLAY-1126-10, `s47.grey.ClearPrints`).
+- **SARO-rampen** (`s47.alien.RampApron`): romvesenene kommer nå fra gården opp rampa (utgangsdøras to-start består i editorbygg); utgangsdøras open-replan feiler fortsatt på en egen feil (gulv under sålen mellom prøvepunkter).
+
 ## Installert 26. november kl. 17:20 (d224), versjon 0.9.224
 
 Rask gate og levering ALL PASS (kjeden stoppet to ganger på egne driftsfeil, ikke spillet; pakkingen fullført for hånd). SARO-heltebildet bruker nå FAB-blokkvegg som standard (Tom 26. nov: «Ta blokkvegg»); `s47.look.SaroHero.Dev "Walls=1"` gir puss. Bilde fra installert spill: `~/scratch-bm/saro-hero-20261126/installed-d224/`. Ikke spilt av menneske.
