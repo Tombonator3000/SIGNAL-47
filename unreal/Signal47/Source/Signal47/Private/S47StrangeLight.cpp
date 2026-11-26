@@ -279,7 +279,13 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
      // SKY-FLICKER: a flash throws out two more rays and a cold glint in the motes
      S47FxPass::Apply(C, S47FxPass::GlowExtra(FMath::Min(6.0, (T.Rays >= 0 ? T.Rays : KRays) + 2.0 * FlashK), (T.Motes >= 0 ? T.Motes : KMotes) * FMath::Clamp(Glow, 0.0, 1.0), FMath::Min(1.0, T.Glint + .5 * FlashK), bLowFx, bCalm));
     }
-    if (bFlare) Flare->Put(I, DrawUE, Color, SeenWant, FL, Dist, Time, bLowFx, bCalm);
+    if (bFlare)
+    {
+     // SKY-FLARE-FAR-20261126: a light that never strobes (the barn's, the missions' and the case lights') still shows the layer, faintly
+     S47SkyFlicker::FFlick FLP = FL;
+     if (!bCalm) FLP.Flare = FMath::Max(FLP.Flare, S47SkyFlicker::SteadyFlare(Dist));
+     Flare->Put(I, DrawUE, Color, SeenWant, FLP, Dist, Time, bLowFx, bCalm);
+    }
    }
    if (UNiagaraComponent* C = R.Haze.Get())
    {

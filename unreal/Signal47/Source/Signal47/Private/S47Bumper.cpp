@@ -66,6 +66,10 @@ namespace S47BumperLocal
 		TEXT("The start tape through the long first frame after the map load (AS47HUD::Start, some 12 s): 1 MoviePlayer's loading thread keeps painting the tape "
 			"(the picture moves on with its sound); 0 exactly as before (the picture stands still until the title's first frame). Read when the frame begins."));
 
+	TAutoConsoleVariable<int32> CvTapeSkip(TEXT("s47.startup.TapeSkip"), 1,
+		TEXT("The start tape: 1 (default, Tom 26 Nov) any key, mouse button or pad button skips it, but only once startup is READY (before that every input stays swallowed); "
+			"0 it cannot be skipped and plays to its end (a tape that holds on its loop still leaves when READY)."));
+
 	class FDecoder;
 
 	struct FRun
@@ -270,7 +274,7 @@ namespace S47BumperLocal
 			FRun& R = Run();
 			if (!R.bActive) return R.Held.Contains(K); // (a key held through the skip: its repeats do not reach the menu)
 			R.Held.Add(K);
-			if (R.ReadyAt >= 0 && !bRepeat) End(TEXT("skipped"));
+			if (R.ReadyAt >= 0 && !bRepeat && CvTapeSkip.GetValueOnAnyThread() != 0) End(TEXT("skipped"));
 			return true;
 		}
 		static bool Release(const FKey& K)

@@ -51,6 +51,7 @@ void FS47GraphicsSettings::Normalize()
 	AntiAliasing = FMath::Clamp(AntiAliasing, 1, 3); Fog = FMath::Clamp(Fog, 0, 2);
 	Clouds = FMath::Clamp(Clouds, 0, 2); Effects = FMath::Clamp(Effects, 0, 1); Detail = FMath::Clamp(Detail, 0, 2);
 	Mirrors = FMath::Clamp(Mirrors, 0, 2);
+	Look86 = FMath::Clamp(Look86, 0, 2);
 }
 
 FS47GraphicsSettings FS47GraphicsSettings::FromJson(const TSharedPtr<FJsonObject>& O, const FString& LegacyQuality)
@@ -70,6 +71,8 @@ FS47GraphicsSettings FS47GraphicsSettings::FromJson(const TSharedPtr<FJsonObject
 	// MIRROR-OPTION-20261126: a file from before the option has no key: the saved preset's mirrors (Low 0, Medium/High 1 = lite, Ultra 2),
 	// so an old preset still reads as that preset
 	S.Mirrors = ReadInt(O, TEXT("mirrors"), S.Mirrors, 0, 2);
+	// LOOK86-OPTION-20261126: a file from before the option has no key: off, as the game was
+	S.Look86 = ReadInt(O, TEXT("look86"), 0, 0, 2);
 	bool Hardware = S.bHardwareRayTracing;
 	const TSharedPtr<FJsonValue> HardwareField = O->TryGetField(TEXT("hardwareRayTracing"));
 	if (HardwareField.IsValid() && HardwareField->Type == EJson::Boolean && HardwareField->TryGetBool(Hardware)) S.bHardwareRayTracing = Hardware;
@@ -87,6 +90,7 @@ TSharedPtr<FJsonObject> FS47GraphicsSettings::ToJson() const
 	S47J::Set(O, TEXT("fog"), S.Fog); S47J::Set(O, TEXT("clouds"), S.Clouds);
 	S47J::Set(O, TEXT("effects"), S.Effects); S47J::Set(O, TEXT("detail"), S.Detail);
 	S47J::Set(O, TEXT("mirrors"), S.Mirrors);
+	S47J::Set(O, TEXT("look86"), S.Look86);
 	S47J::Set(O, TEXT("hardwareRayTracing"), S.bHardwareRayTracing);
 	return O;
 }
@@ -95,13 +99,16 @@ bool FS47GraphicsSettings::operator==(const FS47GraphicsSettings& O) const
 {
 	return RenderScale == O.RenderScale && Shadows == O.Shadows && IndirectLighting == O.IndirectLighting &&
 		Reflections == O.Reflections && Textures == O.Textures && AntiAliasing == O.AntiAliasing && Fog == O.Fog &&
-		Clouds == O.Clouds && Effects == O.Effects && Detail == O.Detail && Mirrors == O.Mirrors && bHardwareRayTracing == O.bHardwareRayTracing;
+		Clouds == O.Clouds && Effects == O.Effects && Detail == O.Detail && Mirrors == O.Mirrors && Look86 == O.Look86 && bHardwareRayTracing == O.bHardwareRayTracing;
 }
 
 FString FS47GraphicsSettings::PresetId() const
 {
 	for (const TCHAR* Id : { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra") })
-		if (*this == ForPreset(Id)) return Id;
+	{ // the film look is a taste, not a cost: it never makes a preset Custom
+		FS47GraphicsSettings P = ForPreset(Id); P.Look86 = Look86;
+		if (*this == P) return Id;
+	}
 	return TEXT("custom");
 }
 
@@ -143,6 +150,11 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 	ReflectionFallback.IndirectLighting = 1;
 	Check(ReflectionFallback.ResolvedReflections() == 2 && ReflectionFallback == High, TEXT("GI restored recovers the preserved Lumen reflection preference"));
 	// MIRROR-OPTION-20261126: the mirror tier follows the presets, loads as Standard from an older file, and clamps
+	{ // LOOK86-OPTION-20261126
+		auto L = High; L.Look86 = 2; auto Old = S47J::Read(TEXT("{\"version\":1}")); L.Normalize();
+		auto Back = FromJson(S47J::Read(S47J::Write(L.ToJson())), TEXT("high")); auto Bad = High; Bad.Look86 = 9; Bad.Normalize();
+		Check(High.Look86 == 0 && L.PresetId() == TEXT("high") && Back.Look86 == 2 && FromJson(Old, TEXT("high")).Look86 == 0 && Bad.Look86 == 2, TEXT("look86: off in every preset, saved, absent key loads OFF, never makes a preset Custom, normalize clamps 0..2"));
+	}
 	Check(VeryLow.Mirrors == 0 && Low.Mirrors == 0 && ForPreset(TEXT("medium")).Mirrors == 1 && High.Mirrors == 1 && Ultra.Mirrors == 2, TEXT("mirrors: Low 0, Medium and High 1 (lite), Ultra 2 (full)"));
 	{
 		auto NoKey = High.ToJson(); NoKey->RemoveField(TEXT("mirrors"));
@@ -156,6 +168,6 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 		Check(MirrorHigh == 2 && MirrorTier.Mirrors == 0, TEXT("mirrors: normalize clamps to 0..2"));
 	}
 	Ok &= S47VramGuard::SelfTest(Out); // VRAM-GUARD-20261123: the budget model, the caps and the level it runs
-	Ok &= S47Perf::SelfTest(Out); // GPU-FPS-20261126: the s47.perf cuts exist, are 0 by default and name real engine variables
+	Ok &= S47Perf::SelfTest(Out); // GPU-FPS-20261126: the s47.perf cuts exist, are 1 (on) by default and name real engine variables
 	return Ok;
 }

@@ -183,6 +183,8 @@ TArray<TSharedPtr<FS47RadioSeg>> FAR()
 	// with the dark, also has the yodel song and "Night Freight", our own late synth record. Roswell keeps its three.
 	// "Cattails" and "Anamalie" stay where they were: light folk sits beside a steel guitar from 1920 without a clash.
 	// ("De gospel train am comin'" from the same download is left out: a minstrel-dialect number.)
+	TAutoConsoleVariable<int32> CvIntroDrive1420(TEXT("s47.radio.IntroDrive1420"), 1, TEXT("TOMTEST-20261126: 1 Tom's Intro Drive also turns on 1420 AM (the town radio's waltz slot, beside Cattails, Hawaiian Hotel and Till the Sands), as on 1090; played only when it is staged. 0 = 1090 only, as before."));
+	bool IntroDrive1420() { return CvIntroDrive1420.GetValueOnAnyThread() != 0; }
 	TArray<FTrack> RecordsBuilt(const FString& Tune, const FString& Station);
 	// RADIO-SHOWS-20261124 (s47.radio.FolderPlaylist): the station's own folder's records (Tom's music) after the ones it had
 	TArray<FTrack> Records(const FString& Tune, const FString& Station)
@@ -199,7 +201,10 @@ TArray<TSharedPtr<FS47RadioSeg>> FAR()
 		if (Tune == TEXT("waltz"))
 		{
 			if (Station != TEXT("caliche")) return { { TEXT("cattails"), 159.0 } };
-			return { { TEXT("cattails"), 159.0 }, { TEXT("hawaiian_hotel"), 175.9 }, { TEXT("till_the_sands"), 234.2 } };
+			TArray<FTrack> Town = { { TEXT("cattails"), 159.0 }, { TEXT("hawaiian_hotel"), 175.9 }, { TEXT("till_the_sands"), 234.2 } };
+			// TOMTEST-20261126 (Tom, "22: ja også 1420"): Intro Drive turns on 1420's waltz slot too (s47.radio.IntroDrive1420; same staged AM copy)
+			if (IntroDrive1420()) Town.Add({ TEXT("signal47_intro_drive"), 185.9 });
+			return Town;
 		}
 		TArray<FTrack> Far = { { TEXT("anamalie"), 208.2 }, { TEXT("hawaiian_hotel"), 175.9 }, { TEXT("roll_on_silver_moon"), 163.4 }, { TEXT("till_the_sands"), 234.2 }, { TEXT("s47_night_freight"), 213.5 } };
 		// TOMTEST-20261125 (s47.score.IntroDriveRadioOnly): Tom's Intro Drive is the radio's only, beside our own late synth record (its
@@ -1013,7 +1018,7 @@ bool FS47Radio::SelfTest(TArray<FString>& Lines)
 			for (const FTrack& Record : Records(TuneId, StationId)) bClean &= !Record.File.Contains(TEXT("gospel")) && Record.Dur > 60;
 		Check(bFirst, TEXT("each tune's first record is the one in Git, and Roswell, the ballad and the two-step have no other"));
 		Check(bFirstOnly && bRoswell, TEXT("without the staged files, and on Roswell, the radio plays the first records only"));
-		Check(FarHeard.Num() == 5 + (S47Score::IntroDriveRadioOnly() ? 1 : 0) && WaltzHeard.Num() == 3 && WaltzFirst > 60 && WaltzFirst < 140 && bLong, TEXT("staged: the far station turns through its five records, 1420's waltz is Cattails about half the time, and no record is shorter than its segment"));
+		Check(FarHeard.Num() == 5 + (S47Score::IntroDriveRadioOnly() ? 1 : 0) && WaltzHeard.Num() == 3 + (IntroDrive1420() ? 1 : 0) && WaltzFirst > 60 && WaltzFirst < 140 && bLong, TEXT("staged: the far station turns through its five records, 1420's waltz is Cattails about half the time (Intro Drive too with s47.radio.IntroDrive1420), and no record is shorter than its segment"));
 		Check(bClean, TEXT("the dialect number from the same download is on no station"));
 	}
 	R.Reset(3 * 3600); const auto C = R.Stations[TEXT("caliche")], Ro = R.Stations[TEXT("roswell")], Far = R.Stations[TEXT("far")];
