@@ -302,7 +302,16 @@ void FS47AlienDoorTest::Step(double Dt)
   LookAt(Pr.Pos+FVector(0,.6,0));
   if(!bActed)
   {
-   if(InDoorway(Pr.Pos,-.05)&&FMath::Abs(AlongOf(Pr.Pos))<HalfDepth*.6)
+   // (D221+ south run: acted at along -0.64, short of the leaf, and the player's close went through, rightly: the threshold box the
+   // close is refused by, FS47RoswellGroup::DoorOccupied, is the door's own item box. Acted with the body's feet over it.)
+   bool bOverLeaf=false;
+   for(const FBox& T:M->Web->DoorwayBoxes(M->Web->Area()))
+   {
+    const FVector2D C2(T.GetCenter().X,T.GetCenter().Z);
+    if(!InDoorway(FVector(C2.X,0,C2.Y),.3))continue;
+    bOverLeaf|=Pr.Pos.X>=T.Min.X-.15&&Pr.Pos.X<=T.Max.X+.15&&Pr.Pos.Z>=T.Min.Z-.15&&Pr.Pos.Z<=T.Max.Z+.15;
+   }
+   if(InDoorway(Pr.Pos,-.05)&&bOverLeaf)
    {
     bActed=true;ActedAt=Clock;S0=AlongOf(Pr.Pos);
     // the player's own close first (as a player does it from where they stand): refused while a body stands in the doorway
