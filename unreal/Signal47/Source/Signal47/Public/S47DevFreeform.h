@@ -120,6 +120,8 @@ private:
  void AddSaroFixes(FS47DevEvents& E);
  // FARM-LIGHTS (Tom, 9 November): the barn's swinging bulb, the yard's lamp and the old house's lit room; S47FarmLightsDev.cpp.
  void AddFarmLights(FS47DevEvents& E);
+ // TEXTURES-PHOTO-20261112 round two: "Photo textures 2 (M6)", each dressed surface before and after (S47PhotoTex2Dev.cpp).
+ void AddPhotoTex2(FS47DevEvents& E);
  // FARM-GATE-20261109: "Farm gate (T)": the Jeep and the walker through the farm's open gate, both ways (S47FarmGateDev.cpp).
  void AddFarmGate(FS47DevEvents& E);
  // DREAD-20261110: "Dread sound (T)": the bought ground and each hit by itself, to set their levels by ear (S47DreadDev.cpp).

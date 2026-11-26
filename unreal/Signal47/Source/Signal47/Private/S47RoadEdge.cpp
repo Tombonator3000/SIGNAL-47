@@ -753,7 +753,7 @@ namespace S47RoadEdge
 		if (bOn && !EdgeRun.bTried) EdgeBuild(W);
 		S47Fab1116::ShowRoadDecals(bOn); // (FAB-1116: none without the Megascans decals)
 		S47Fab1116::DressSurfaces(W); // FAB-WORLD-20261119: the old asphalt on meshes takes the scan, everywhere
-		S47PhotoTex2::Dress(W); // TEXTURES-PHOTO-20261112, second round (s47.look.PhotoTex2): barn boards, substation pad and gravel, motel pool deck
+		S47PhotoTex2::Dress(W); // TEXTURES-PHOTO-20261112, second round (s47.look.PhotoTex2): barn boards, substation pad and gravel, motel pool deck, school VCT and chalkboards, farm house planks (and V1 linoleum, plaster)
 		S47Fab1123::Reconcile(W); // FAB-1123 (s47.look.Fab1123): the stock tank's mud, Caliche's gravel lots, the two signs and the cacti follow the look
 		if (EdgeRun.Nodes.IsEmpty() && EdgeRun.Old.IsEmpty() && EdgeRun.New.IsEmpty()) return;
 		// ROAD-EDGE-20261107-02: the first edge or the second (s47.look.RoadEdge2), switched at once.
