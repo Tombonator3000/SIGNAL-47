@@ -42,7 +42,7 @@
       ]
     },
     "D31_WARD_001": {
-      "seed": 47,
+      "seed": 42,
       "history": [
         {
           "previous_seed": 42,
@@ -68,6 +68,11 @@
           "previous_seed": 46,
           "reason": "ASR mismatch: \"Ward wants a result somebody else can repeat. She's right too.\"",
           "utc": "2026-11-09T13:34:29.963506+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "DALE-VOICE-20261109: reseed to 42 (ASR edits fewer than at 47); listen",
+          "utc": "2026-11-26T09:07:01.106211+00:00"
         }
       ]
     },
@@ -357,7 +362,7 @@
       ]
     },
     "FF_BARK_twice": {
-      "seed": 47,
+      "seed": 43,
       "history": [
         {
           "previous_seed": 42,
@@ -383,6 +388,11 @@
           "previous_seed": 46,
           "reason": "ASR mismatch: 'Twice now. Ward told me. One more and they give your knights to somebody else. After dark you stay in the building. Verstanden?'",
           "utc": "2026-11-09T13:37:05.161643+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "DALE-VOICE-20261109: reseed to 43 (ASR edits fewer than at 47); listen",
+          "utc": "2026-11-26T09:07:01.106235+00:00"
         }
       ]
     },
@@ -627,7 +637,7 @@
       ]
     },
     "FF_WALKIE_late_out": {
-      "seed": 47,
+      "seed": 42,
       "history": [
         {
           "previous_seed": 42,
@@ -653,6 +663,11 @@
           "previous_seed": 46,
           "reason": "ASR mismatch: 'After 2 and you are outside, 9. I do not want to know why. Go in now. Dale out.'",
           "utc": "2026-11-09T13:39:36.171681+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "DALE-VOICE-20261109: reseed to 42 (ASR edits fewer than at 47); listen",
+          "utc": "2026-11-26T09:07:01.106238+00:00"
         }
       ]
     },

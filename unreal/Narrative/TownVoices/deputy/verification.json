@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "completed_utc": "2026-11-25T19:19:52.756571+00:00",
+  "completed_utc": "2026-11-26T09:10:59.001815+00:00",
   "status": "FAIL",
   "word_status": "CHECKED",
   "unresolved_asr": [],
@@ -8,7 +8,6 @@
   "present_takes": 19,
   "missing": [],
   "failures": [
-    "DP_again",
     "DP_map_1"
   ],
   "format": "WAV PCM16 mono 48000 Hz",
@@ -16,12 +15,12 @@
   "by_actor": {
     "DEPUTY": {
       "takes": 19,
-      "seconds": 60.72
+      "seconds": 60.73
     }
   },
-  "total_seconds": 60.72,
+  "total_seconds": 60.73,
   "integrated_lufs_range": [
-    -24.5,
+    -23.4,
     -20.1
   ],
   "asr_summary": {
@@ -85,14 +84,14 @@
       "actor": "DEPUTY",
       "voice_profile": "deputy",
       "file": "DP_again.wav",
-      "sha256": "15e7cd4614a86c38a2b505f2c2f339e852b8477337a7a1d2ec9f1d42b16195e9",
-      "seed": 43,
-      "duration_seconds": 0.79,
+      "sha256": "0e039807d248475cf652a34944354087e8c4c1dbb4f940c268539a26a95fd352",
+      "seed": 44,
+      "duration_seconds": 0.8,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 0.59,
-      "peak_dbfs": -2.209,
-      "nonsilent_rms_dbfs": -23.347,
-      "integrated_lufs": -24.5,
+      "speech_end_seconds": 0.6,
+      "peak_dbfs": -2.1,
+      "nonsilent_rms_dbfs": -22.014,
+      "integrated_lufs": -23.4,
       "longest_internal_pause_seconds": 0.03,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
@@ -101,9 +100,7 @@
         "normalized_word_edits": 0,
         "expected_tokens": 2
       },
-      "problems": [
-        "active RMS -23.35 dBFS outside ±3 dB of target"
-      ]
+      "problems": []
     },
     "DP_back": {
       "actor": "DEPUTY",

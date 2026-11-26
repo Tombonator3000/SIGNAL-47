@@ -52,12 +52,17 @@
       ]
     },
     "DP_again": {
-      "seed": 43,
+      "seed": 44,
       "history": [
         {
           "previous_seed": 42,
           "reason": "active RMS -23.11 dBFS outside ±3 dB of target",
           "utc": "2026-11-25T19:19:22.157651+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "active RMS -23.35 dBFS outside ±3 dB of target",
+          "utc": "2026-11-26T09:10:29.804785+00:00"
         }
       ]
     }

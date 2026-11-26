@@ -1,42 +1,46 @@
 {
   "version": 1,
-  "completed_utc": "2026-11-25T06:53:02.359399+00:00",
-  "status": "PASS",
+  "completed_utc": "2026-11-26T10:43:49.546639+00:00",
+  "status": "FAIL",
   "word_status": "CHECKED_WITH_UNRESOLVED_ASR",
   "unresolved_asr": [
-    "D31_WARD_001",
     "FF_BARK_halfway",
     "FF_BARK_near",
     "FF_BARK_tag",
-    "FF_BARK_twice",
     "FF_BARK_week4",
-    "FF_BIG_HailFirst",
+    "FF_BIG_HailFirst"
+  ],
+  "required_takes": 310,
+  "present_takes": 307,
+  "missing": [
+    "FF_EVENT_attention_visit_low_2",
+    "FF_EVENT_attention_visit_tall_3",
+    "FF_EVENT_tube_wear_dale_0"
+  ],
+  "failures": [
+    "D31_WARD_001",
+    "FF_BARK_twice",
     "FF_WALKIE_late_out"
   ],
-  "required_takes": 295,
-  "present_takes": 295,
-  "missing": [],
-  "failures": [],
   "format": "WAV PCM16 mono 48000 Hz",
   "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
   "by_actor": {
     "DALE": {
-      "takes": 295,
-      "seconds": 1482.68
+      "takes": 307,
+      "seconds": 1547.79
     }
   },
-  "total_seconds": 1482.68,
+  "total_seconds": 1547.79,
   "integrated_lufs_range": [
     -21.3,
     -18.8
   ],
   "asr_summary": {
-    "checked": 295,
-    "strict_exact": 246,
-    "normalized_exact": 257,
+    "checked": 307,
+    "strict_exact": 258,
+    "normalized_exact": 269,
     "reviewed_differences": [
       "D31_TAPE_002",
-      "D31_WARD_001",
       "D41_FIELD_WALKIE_004",
       "FF_ASK_carcass_2",
       "FF_ASK_lights_farm_1",
@@ -51,12 +55,10 @@
       "FF_BARK_post",
       "FF_BARK_room6",
       "FF_BARK_tag",
-      "FF_BARK_twice",
       "FF_BARK_week4",
       "FF_BIG_HailFirst",
       "FF_PHONE_hours_1",
       "FF_WALKIE_hail",
-      "FF_WALKIE_late_out",
       "FF_WALKIE_lights_counter",
       "FF_WALKIE_lights_first",
       "FF_WALKIE_place_barn_1",
@@ -897,24 +899,25 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "D31_WARD_001.wav",
-      "sha256": "c7b02d32291bec912293aac8cef07f69aca2d345deae115538dfe332c02f4bee",
-      "seed": 47,
-      "duration_seconds": 3.2,
+      "sha256": "9acdfe71143a4d0b523101c889595b6ffbb1ea4166b2263ab39a249d5f40b4b2",
+      "seed": 42,
+      "duration_seconds": 3.4,
       "speech_start_seconds": 0.09,
-      "speech_end_seconds": 3.0,
-      "peak_dbfs": -4.978,
-      "nonsilent_rms_dbfs": -19.939,
+      "speech_end_seconds": 3.23,
+      "peak_dbfs": -6.672,
+      "nonsilent_rms_dbfs": -19.883,
       "integrated_lufs": -19.4,
-      "longest_internal_pause_seconds": 0.06,
+      "longest_internal_pause_seconds": 0.14,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
-        "text": "What once a result somebody else can repeat, she's right too.",
-        "strict_word_edits": 3,
-        "normalized_word_edits": 3,
-        "expected_tokens": 11,
-        "review": "unresolved: 'Ward wants' heard as 'What once' (German W as V); seed 42-44 had one edit, seed 47 three: retake at 42 in the next GPU window, then listen."
+        "text": "Ward wants a result somebody else can repeat. She's right too.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 1,
+        "expected_tokens": 11
       },
-      "problems": []
+      "problems": [
+        "ASR differs: \"Ward wants a result somebody else can repeat. She's right too.\""
+      ]
     },
     "D31_WARD_002": {
       "actor": "DALE",
@@ -2223,24 +2226,25 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "FF_BARK_twice.wav",
-      "sha256": "e2ccfbf2a544c56e0f9db1a619b17ca98127bd32983846bb10980211d951be20",
-      "seed": 47,
-      "duration_seconds": 6.77,
+      "sha256": "00d47d81a76df70939a37a3e557f760be952c0876b2e91c9e16076f96fa9cfd5",
+      "seed": 43,
+      "duration_seconds": 6.82,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 6.57,
-      "peak_dbfs": -4.831,
-      "nonsilent_rms_dbfs": -19.891,
-      "integrated_lufs": -20.0,
-      "longest_internal_pause_seconds": 0.32,
+      "speech_end_seconds": 6.65,
+      "peak_dbfs": -4.54,
+      "nonsilent_rms_dbfs": -19.955,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.35,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
-        "text": "Twice now, what told me? One more and they give your knights to somebody else. After dark you stay in the building. Verstanden?",
-        "strict_word_edits": 2,
-        "normalized_word_edits": 2,
-        "expected_tokens": 23,
-        "review": "unresolved: 'Ward told me' heard as 'what told me' (German W), nights/knights; seed 43 had one edit: retake at 43 in the next GPU window, then listen."
+        "text": "Twice now. Ward told me. One more and they give your knights to somebody else. After dark you stay in the building. Verstanden?",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 1,
+        "expected_tokens": 23
       },
-      "problems": []
+      "problems": [
+        "ASR differs: 'Twice now. Ward told me. One more and they give your knights to somebody else. After dark you stay in the building. Verstanden?'"
+      ]
     },
     "FF_BARK_near": {
       "actor": "DALE",
@@ -2980,24 +2984,25 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "FF_WALKIE_late_out.wav",
-      "sha256": "3f7828fdc7abb8cdc995d1d7539c7e0fe09d36849d7cab09c6961dba6e41afa6",
-      "seed": 47,
-      "duration_seconds": 4.33,
+      "sha256": "5041abbf197ab806595014c9896dafd3fffb443638762b352f30c54d8c06d9a1",
+      "seed": 42,
+      "duration_seconds": 4.38,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 4.13,
-      "peak_dbfs": -4.712,
-      "nonsilent_rms_dbfs": -19.978,
-      "integrated_lufs": -20.0,
-      "longest_internal_pause_seconds": 0.12,
+      "speech_end_seconds": 4.17,
+      "peak_dbfs": -3.368,
+      "nonsilent_rms_dbfs": -19.955,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.15,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
-        "text": "After two and you are outside, nine, I do not want to know why. Go in now, they're loud.",
-        "strict_word_edits": 3,
-        "normalized_word_edits": 3,
-        "expected_tokens": 19,
-        "review": "unresolved: 'Dale out' heard as 'they're loud'; seed 42 had one edit, seed 47 three: retake at 42 in the next GPU window, then listen."
+        "text": "After 2 and you are outside 9, I do not want to know why. Go in now, Dale out!",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 1,
+        "expected_tokens": 19
       },
-      "problems": []
+      "problems": [
+        "ASR differs: 'After 2 and you are outside 9, I do not want to know why. Go in now, Dale out!'"
+      ]
     },
     "FF_WALKIE_midnight": {
       "actor": "DALE",
@@ -6604,6 +6609,270 @@
         "strict_word_edits": 0,
         "normalized_word_edits": 0,
         "expected_tokens": 17
+      },
+      "problems": []
+    },
+    "FF_EVENT_attention_hint_dale_0": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_attention_hint_dale_0.wav",
+      "sha256": "e9607d94061272b314f8a27ccffd449348d1e1c4a3cbbedff8ee2326cc2a15d0",
+      "seed": 42,
+      "duration_seconds": 5.04,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.84,
+      "peak_dbfs": -3.58,
+      "nonsilent_rms_dbfs": -19.96,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.27,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Those lights you keep looking at. I would not stare at them too long. Out here they notice over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 19
+      },
+      "problems": []
+    },
+    "FF_EVENT_attention_hint_dale_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_attention_hint_dale_2.wav",
+      "sha256": "45dae0be0e07376303b0c426be7d0ac51c1f33807ff3a754f3b6bf58ad90202f",
+      "seed": 42,
+      "duration_seconds": 4.83,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.63,
+      "peak_dbfs": -6.336,
+      "nonsilent_rms_dbfs": -19.936,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.42,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "If one comes close, kill the lamp and hold still. The small ones look right past you over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 18
+      },
+      "problems": []
+    },
+    "FF_EVENT_attention_hint_dale_neutral_0": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_attention_hint_dale_neutral_0.wav",
+      "sha256": "fe4dec3c848dee042694c1f3cda0c411c770d0fcf54df8277f7cb3952b2d8f54",
+      "seed": 42,
+      "duration_seconds": 3.69,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.48,
+      "peak_dbfs": -5.255,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -19.7,
+      "longest_internal_pause_seconds": 0.11,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Do not stare at anything out there too long. Out here they notice. Over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 14
+      },
+      "problems": []
+    },
+    "FF_EVENT_attention_hint_visit_0": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_attention_hint_visit_0.wav",
+      "sha256": "d98dadbabf74264df647af24749062d4bd80bec1f9ae059718e5e767b1a09761",
+      "seed": 42,
+      "duration_seconds": 11.14,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 10.93,
+      "peak_dbfs": -3.33,
+      "nonsilent_rms_dbfs": -19.973,
+      "integrated_lufs": -19.8,
+      "longest_internal_pause_seconds": 0.4,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Is your gear acting up since you went out looking at them? That is how it starts. If they ever come right up to the station, keep the lights on and stay inside. The generator is out back of the control room. Over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 43
+      },
+      "problems": []
+    },
+    "FF_EVENT_attention_hint_visit_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_attention_hint_visit_2.wav",
+      "sha256": "835e4d13590a1f27db5e81277e4e143586aa35259c9f5c0e05bbc78d82b79d9e",
+      "seed": 42,
+      "duration_seconds": 4.92,
+      "speech_start_seconds": 0.14,
+      "speech_end_seconds": 4.74,
+      "peak_dbfs": -6.078,
+      "nonsilent_rms_dbfs": -19.884,
+      "integrated_lufs": -19.5,
+      "longest_internal_pause_seconds": 0.28,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "And leave them be for a few days. Stay away from those lights and they lose interest over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 18
+      },
+      "problems": []
+    },
+    "FF_EVENT_attention_visit_4": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_attention_visit_4.wav",
+      "sha256": "945ffae6bd0fda3cde2ef88121090d64eaddf0577f4212106f9eb3bd401e8656",
+      "seed": 42,
+      "duration_seconds": 3.3,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.1,
+      "peak_dbfs": -4.908,
+      "nonsilent_rms_dbfs": -20.002,
+      "integrated_lufs": -19.5,
+      "longest_internal_pause_seconds": 0.12,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Get inside and keep the lights on. Stay off the windows. Over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "FF_EVENT_calm_after_7": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_calm_after_7.wav",
+      "sha256": "78c6aad4b97908036e25e9a1cf435af2da19da4ac1576d2644b15f69df5d67a6",
+      "seed": 42,
+      "duration_seconds": 1.78,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 1.57,
+      "peak_dbfs": -7.884,
+      "nonsilent_rms_dbfs": -19.799,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.2,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You still with me? Over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 5
+      },
+      "problems": []
+    },
+    "FF_EVENT_calm_after_b_7": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_calm_after_b_7.wav",
+      "sha256": "557b78193e7a5a78a86a5a6b712162e42baf788565cb65cd5539b167d44db543",
+      "seed": 42,
+      "duration_seconds": 1.89,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.69,
+      "peak_dbfs": -4.529,
+      "nonsilent_rms_dbfs": -19.878,
+      "integrated_lufs": -20.6,
+      "longest_internal_pause_seconds": 0.21,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Check in when you can. Over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 6
+      },
+      "problems": []
+    },
+    "FF_EVENT_landing_warning_4": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_EVENT_landing_warning_4.wav",
+      "sha256": "e5c28294975f50822528e57cd3b8b56ba1614da8cceba01dbc191089427358b1",
+      "seed": 42,
+      "duration_seconds": 3.29,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.12,
+      "peak_dbfs": -5.688,
+      "nonsilent_rms_dbfs": -19.968,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.4,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You out there? The needles went flat on me a second ago over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 13
+      },
+      "problems": []
+    },
+    "FF_REDHILL_saucer_rock": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_REDHILL_saucer_rock.wav",
+      "sha256": "21f0aaf6960043c3debf586614c0eba5813ff1dfba0caa8d3bd6cb2d25fe6eb3",
+      "seed": 42,
+      "duration_seconds": 8.87,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 8.67,
+      "peak_dbfs": -3.545,
+      "nonsilent_rms_dbfs": -19.978,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Something red on the high ground by the flat top rock, it comes and goes, slow like a pulse. It hasn't moved since I first saw it. I wouldn't go up there tonight, over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 34
+      },
+      "problems": []
+    },
+    "FF_REDHILL_cairn": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_REDHILL_cairn.wav",
+      "sha256": "8f94e56dd76b369295a6a4c8f50077de317b758c7c09c87ed52f57b140874173",
+      "seed": 42,
+      "duration_seconds": 8.2,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 8.0,
+      "peak_dbfs": -2.85,
+      "nonsilent_rms_dbfs": -19.965,
+      "integrated_lufs": -19.7,
+      "longest_internal_pause_seconds": 0.29,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Something red on the rise where the cairn is. It comes and goes slow like a pulse. It hasn't moved since I first saw it. I wouldn't go up there tonight, over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 32
+      },
+      "problems": []
+    },
+    "FF_REDHILL_ridge": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_REDHILL_ridge.wav",
+      "sha256": "5c0160ed0a9458f913d2d3fa8392fb3db20c1068c0cab0feb26c1ee111eb8e56",
+      "seed": 42,
+      "duration_seconds": 7.86,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.66,
+      "peak_dbfs": -4.248,
+      "nonsilent_rms_dbfs": -19.938,
+      "integrated_lufs": -19.8,
+      "longest_internal_pause_seconds": 0.23,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Something red on the ridge out east. It comes and goes slow like a pulse. It hasn't moved since I first saw it I wouldn't go up there tonight over.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 30
       },
       "problems": []
     }
