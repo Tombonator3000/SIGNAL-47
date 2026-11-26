@@ -8,6 +8,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "Misc/ScopeLock.h"
 #include "RenderingThread.h"
 #include "S47Image.h"
 #include "Slate/WidgetRenderer.h"
@@ -62,6 +64,8 @@ namespace
 		TEXT("PLAYLOG-FIX-20261125: 1: a save file this store wrote itself, its bytes unchanged since (size and CRC), becomes the .bak as a clone without being parsed and checked again; 0: every .bak read, parsed, checked and copied byte for byte, as before."));
 	struct FWritten { int64 Size = -1; uint32 Crc = 0; };
 	TMap<FString, FWritten>& Written() { static TMap<FString, FWritten> W; return W; }
+	// D203-20261126: a background save (s47.save.AsyncWrite) writes while the game thread may write seen.json or a print
+	FCriticalSection& WrittenLock() { static FCriticalSection C; return C; }
 
 	bool AtomicWrite(const FString& Path, const FString& Text, const TFunctionRef<bool(const FString&)>* Good, const TFunction<bool()>& BeforeRename = nullptr, bool bTrustNew = false)
 	{
@@ -79,7 +83,8 @@ namespace
 		{
 			// the previous good generation is kept as .bak (a damaged one never replaces a good backup)
 			const FString Bak = Path + TEXT(".bak"), BakTmp = Bak + TEXT(".tmp");
-			const FWritten* Was = Written().Find(Path);
+			TOptional<FWritten> Was;
+			{ FScopeLock L(&WrittenLock()); if (const FWritten* W = Written().Find(Path)) Was = *W; }
 			bool bKnown = false;
 			if (Was && CVarBakTrust.GetValueOnAnyThread() != 0)
 			{
@@ -99,7 +104,9 @@ namespace
 		if (!P.MoveFile(*Path, *Tmp)) { P.DeleteFile(*Tmp); return false; }
 		SyncDir(FPaths::GetPath(Path));
 		// (PLAYLOG-FIX-20261125: what this store wrote itself, as it lies on the disk now; anything else is read and checked)
-		if (bTrustNew) Written().Add(Path, FWritten{ P.FileSize(*Path), NewCrc });
+		const int64 NewSize = bTrustNew ? P.FileSize(*Path) : -1;
+		FScopeLock L(&WrittenLock());
+		if (bTrustNew) Written().Add(Path, FWritten{ NewSize, NewCrc });
 		else Written().Remove(Path);
 		return true;
 	}
@@ -402,6 +409,80 @@ FS47SaveStore::FS47SaveStore(const FString& InDir)
 	MissingPrint = [] { return DrawMissingPrint(); };
 }
 
+FS47SaveStore::~FS47SaveStore()
+{
+	// (D203-20261126: never left half done when the game closes; the files are as the write left them, the bookkeeping is not needed)
+	if (Pending.Task.IsValid()) Pending.Task.Wait();
+}
+
+void FS47SaveStore::Pump()
+{
+	if (Pending.Task.IsValid() && Pending.Task.IsCompleted()) CompleteAsync();
+}
+
+void FS47SaveStore::Drain()
+{
+	if (!Pending.Task.IsValid()) return;
+	if (!Pending.Task.IsCompleted())
+	{
+		const double T = FPlatformTime::Seconds();
+		Pending.Task.Wait();
+		UE_LOG(LogS47Saves, Display, TEXT("S47: saves: waited %.1f ms for the background write"), (FPlatformTime::Seconds() - T) * 1000.);
+	}
+	CompleteAsync();
+}
+
+void FS47SaveStore::CompleteAsync()
+{
+	// the game thread, after the worker: what WriteRecord does after its write (the card was put in Metas when it was handed over)
+	const TSharedPtr<TArray<FAsyncJob>> Jobs = MoveTemp(Pending.Jobs);
+	Pending.Task = UE::Tasks::FTask();
+	if (!Jobs.IsValid()) return;
+	bool bAll = true, bMainFailed = false;
+	LastAsyncTiming.Reset();
+	for (const FAsyncJob& J : *Jobs)
+	{
+		LastAsyncTiming += FString::Printf(TEXT("%s[%d KB: json %.1f, disk %.1f ms%s]"), LastAsyncTiming.IsEmpty() ? TEXT("") : TEXT(" "), J.KB, J.JsonMs, J.DiskMs, J.bOk ? TEXT("") : TEXT(", not written"));
+		if (J.bOk) { UE_LOG(LogS47Saves, Display, TEXT("S47: saved %s (%s)"), *J.Id, *J.Line); continue; }
+		// a timed copy not written (or skipped after its save failed): its time is not taken (counted again from the next save, as on opening)
+		if (J.bTimed) TimedAt.Remove(J.CaseId);
+		UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: the background write of %s %s; the folder is read again"), *J.Id, J.bSkipped ? TEXT("skipped (its save failed)") : TEXT("failed"));
+		bAll = false; bMainFailed |= !J.bTimed;
+	}
+	UE_LOG(LogS47Saves, Display, TEXT("S47: saves: background write done %.0f ms after it was handed over %s"), (FPlatformTime::Seconds() - Pending.Since) * 1000., *LastAsyncTiming);
+	if (bAll) { Sweep(); WriteSeen(); return; }
+	// a card is listed whose file was not written (the old file is still in place: AtomicWrite renames last): the folder decides
+	Init();
+	// (a timed copy alone that failed is a warning, as in the frame)
+	if (bMainFailed && OnAsyncFail) OnAsyncFail(TEXT("The save could not be written."));
+}
+
+void FS47SaveStore::LaunchQueued()
+{
+	// D203-20261126: the worker gets the records and nothing of the store but their paths; AtomicWrite's own bookkeeping (Written) is locked
+	check(!Pending.Task.IsValid());
+	Pending.Jobs = MakeShared<TArray<FAsyncJob>>(MoveTemp(Queued));
+	Queued.Reset();
+	Pending.Since = FPlatformTime::Seconds();
+	Pending.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [Jobs = Pending.Jobs]
+	{
+		const TFunctionRef<bool(const FString&)> Good(GoodRecord);
+		bool bMainOk = true;
+		for (FAsyncJob& J : *Jobs)
+		{
+			// (the timed copy only after its save was written: in the frame Save makes it only then)
+			if (J.bTimed && !bMainOk) { J.bSkipped = true; J.Record.Reset(); continue; }
+			const double T0 = FPlatformTime::Seconds();
+			const FString Text = S47J::Write(J.Record);
+			const double T1 = FPlatformTime::Seconds();
+			J.bOk = AtomicWrite(J.Path, Text, &Good, nullptr, true);
+			J.KB = Text.Len() / 1024; J.JsonMs = (T1 - T0) * 1000.; J.DiskMs = (FPlatformTime::Seconds() - T1) * 1000.;
+			J.Record.Reset();
+			if (!J.bTimed) bMainOk = J.bOk;
+		}
+	}, UE::Tasks::ETaskPriority::BackgroundNormal);
+}
+
 FString FS47SaveStore::SavePath(const FString& Id) const { return Dir / (TEXT("save-") + Id.Replace(TEXT(":"), TEXT("-")) + TEXT(".json")); }
 FString FS47SaveStore::PhotoPath(const FString& Key) const { return Dir / TEXT("photos") / (Key + TEXT(".txt")); }
 FString FS47SaveStore::ActivePath() const { return Dir / TEXT("active.json"); }
@@ -516,6 +597,7 @@ bool FS47SaveStore::ArchiveBak(const FString& Bak, const FS47SaveMeta& M)
 
 void FS47SaveStore::Init()
 {
+	Drain(); // (D203-20261126: a background write first)
 	BakStamp.Reset();
  bStoryCompleted=bTitle47Erased=false; bCompletionWritable=true;
  const FString Progress=Dir/TEXT("story-completion.json"); FString CompletionText;
@@ -781,6 +863,7 @@ TOptional<FString> FS47SaveStore::ReadPhoto(const FString& Key)
 
 S47J::FObj FS47SaveStore::Load(const FString& Id)
 {
+	Drain(); // (D203-20261126: a background write first)
 	FString Text;
 	if (!NewerBuild(Id).IsEmpty()) { UE_LOG(LogS47Saves, Warning, TEXT("S47: %s was saved by a newer build (%s); not opened"), *Id, *NewerBuild(Id)); return nullptr; }
 	if (!FFileHelper::LoadFileToString(Text, *SavePath(Id))) return nullptr;
@@ -826,8 +909,13 @@ TOptional<FS47SaveMeta> FS47SaveStore::Save(int32 CaseId, const FString& Kind, i
 	// SAVE-SAFETY-20261116/17: a new game over a taken case puts the old one away at its first save: the new save is written to its
 	// .tmp first and the old case moved to archive/ just before the rename (and back if the rename fails), so a stop in between
 	// leaves the old case in place, or the old case archived and the whole new save in its .tmp (taken into use at the next start)
+	Drain(); // D203-20261126: the one before is done first (saves are written in the order made)
 	LastTiming.Reset(); // (PLAYLOG-FIX-20261125: this save's writes, the timed copy's too)
 	const bool bReplace = PendingReplace.Contains(CaseId);
+	// D203-20261126 (s47.save.AsyncWrite): a routine autosave's text and disk write on a worker; never NEW GAME's first save (it moves the
+	// old case away just before its rename, and back if the write fails)
+	bDeferWrite = bAsyncNext && !bReplace; bAsyncNext = false;
+	ON_SCOPE_EXIT { bDeferWrite = false; if (Queued.Num()) LaunchQueued(); };
 	FString Arc;
 	int32 S = Slot;
 	if (bReplace) { if (S < 0) S = 0; Generation.Remove(CaseId); TimedAt.Remove(CaseId); }
@@ -884,6 +972,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::Save(int32 CaseId, const FString& Kind, i
 
 bool FS47SaveStore::ArchiveCase(int32 CaseId, FString& OutDir, const FString& Keep)
 {
+	Drain(); // (D203-20261126: a background write first)
 	OutDir.Reset();
 	IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
 	TArray<FString> Files;
@@ -962,6 +1051,7 @@ TArray<FS47ArchivedCase> FS47SaveStore::ListArchive() const
 
 bool FS47SaveStore::RestoreArchived(const FString& ArcDir, int32& OutCase, FString& OutError)
 {
+	Drain(); // (D203-20261126: a background write first)
 	OutCase = 0;
 	const FS47ArchivedCase* A = nullptr;
 	const TArray<FS47ArchivedCase> All = ListArchive();
@@ -1057,6 +1147,7 @@ int32 FS47SaveStore::NextTimed(int32 CaseId) const
 TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& Kind, int32 Slot, const S47J::FObj& State, const FS47SaveCard& Card, FString& OutError, TFunction<bool()> BeforeRename)
 {
 	OutError.Reset();
+	const double PrepAt = FPlatformTime::Seconds(); // (D203-20261126: the copy and the prints, before the text)
 	const S47J::FObj Slim = S47J::Clone(State);
 	TArray<FString> Keys;
 	TArray<TPair<FString, FString>> ToStore;
@@ -1107,30 +1198,49 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 	// PLAYLOG-FIX-20261125: the write's parts timed for US47Flow::WriteSave's timing line (s47.save.TimeLog); the record is built here
 	// with its id and state, so it is a good record as written (the next .bak may be its clone: s47.save.BakTrust)
 	double TimeAt = FPlatformTime::Seconds();
+	const double PrepMs = (TimeAt - PrepAt) * 1000.;
 	const auto Lap = [&TimeAt] { const double T = FPlatformTime::Seconds(), Ms = (T - TimeAt) * 1000.; TimeAt = T; return Ms; };
+	// the in-memory side of a written record (after the write; for a background write when it is handed over)
+	const auto Took = [&]
+	{
+		// the generation before is the .bak now; its prints stay (Sweep)
+		if (const FS47SaveMeta* Was = Metas.Find(Meta.Id)) BakPhotos.Add(Meta.Id, Was->Photos);
+		Metas.Add(Meta.Id, Meta);
+		// a new photograph under the same id has replaced the one that could not be read
+		for (const TSharedPtr<FJsonObject>& P : PhotosOf(State))
+		{
+			const FString Url = P->GetStringField(TEXT("url")), PhotoId = P->GetStringField(TEXT("id"));
+			const FUnread* U = Unread.Find(PhotoId);
+			if (Url.StartsWith(TEXT("data:")) && (!U || U->Shown != Url)) Unread.Remove(PhotoId);
+		}
+	};
+	if (bDeferWrite && !BeforeRename)
+	{
+		// D203-20261126 (s47.save.AsyncWrite): Record is this save's own tree (Slim a deep copy made by text, the card's values copied
+		// in): nothing else points into it, so the worker reads it alone. The text it writes is the same S47J::Write of the same tree.
+		FAsyncJob J;
+		J.Path = SavePath(Meta.Id); J.Id = Meta.Id; J.Line = FString::Printf(TEXT("%s, %s, %s; in the background"), *Meta.Chapter, *Meta.Place, *Meta.Clock);
+		J.Record = Record; J.CaseId = CaseId; J.bTimed = Kind == TEXT("auto") && Slot >= S47Saves::AUTO; // (the timed copies' slots)
+		Queued.Add(MoveTemp(J));
+		Took();
+		LastTiming += FString::Printf(TEXT("%s[prep %.1f, text and disk on a worker]"), LastTiming.IsEmpty() ? TEXT("") : TEXT(" "), PrepMs);
+		return Meta;
+	}
 	const FString RecordText = S47J::Write(Record);
 	const double JsonMs = Lap();
 	if (!AtomicWrite(SavePath(Meta.Id), RecordText, &Good, BeforeRename, true)) { if (OutError.IsEmpty()) OutError = TEXT("The save could not be written."); return {}; }
 	const double DiskMs = Lap();
-	// the generation before is the .bak now; its prints stay (Sweep)
-	if (const FS47SaveMeta* Was = Metas.Find(Meta.Id)) BakPhotos.Add(Meta.Id, Was->Photos);
-	Metas.Add(Meta.Id, Meta);
-	// a new photograph under the same id has replaced the one that could not be read
-	for (const TSharedPtr<FJsonObject>& P : PhotosOf(State))
-	{
-		const FString Url = P->GetStringField(TEXT("url")), PhotoId = P->GetStringField(TEXT("id"));
-		const FUnread* U = Unread.Find(PhotoId);
-		if (Url.StartsWith(TEXT("data:")) && (!U || U->Shown != Url)) Unread.Remove(PhotoId);
-	}
+	Took();
 	Sweep();
 	WriteSeen();
-	LastTiming += FString::Printf(TEXT("%s[%d KB: json %.1f, disk %.1f, sweep %.1f ms]"), LastTiming.IsEmpty() ? TEXT("") : TEXT(" "), RecordText.Len() / 1024, JsonMs, DiskMs, Lap());
+	LastTiming += FString::Printf(TEXT("%s[%d KB: prep %.1f, json %.1f, disk %.1f, sweep %.1f ms]"), LastTiming.IsEmpty() ? TEXT("") : TEXT(" "), RecordText.Len() / 1024, PrepMs, JsonMs, DiskMs, Lap());
 	UE_LOG(LogS47Saves, Display, TEXT("S47: saved %s (%s, %s, %s)"), *Meta.Id, *Meta.Chapter, *Meta.Place, *Meta.Clock);
 	return Meta;
 }
 
 bool FS47SaveStore::Remove(const FString& Id, FString& OutError)
 {
+	Drain(); // (D203-20261126: a background write first)
 	if (!IFileManager::Get().Delete(*SavePath(Id), false, true, true)) { OutError = TEXT("The save could not be deleted."); return false; }
 	// (its backup and any .tmp go with it, or the next start would bring the deleted save back)
 	IFileManager::Get().Delete(*(SavePath(Id) + TEXT(".bak")), false, true, true);
@@ -1144,6 +1254,7 @@ bool FS47SaveStore::Remove(const FString& Id, FString& OutError)
 
 bool FS47SaveStore::RemoveCase(int32 CaseId, FString& OutError)
 {
+	Drain(); // (D203-20261126: a background write first)
 	for (const FS47SaveMeta& M : List(CaseId)) if (!Remove(M.Id, OutError)) return false;
 	if (Active() == CaseId) IFileManager::Get().Delete(*ActivePath(), false, true, true);
 	return true;
@@ -1395,6 +1506,73 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 		S->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
 		Check(TEXT("bak trust: the generation before is its clone; a file changed to the same length is checked and kept out of the .bak"),
 			bCloned && Text(Main + TEXT(".bak")) == BakBefore && GoodRecord(Text(Main)) && !S->LastTiming.IsEmpty(), S->LastTiming);
+	}
+	{
+		// D203-20261126 (s47.save.AsyncWrite): the same saves written in the frame and on a worker leave the same files, byte for byte (the
+		// records, their .bak, the timed copy, the prints, seen.json); the card is listed at once; anything that touches the files waits
+		auto Files = [&Text](const FString& D)
+		{
+			TArray<FString> F;
+			IFileManager::Get().FindFilesRecursive(F, *D, TEXT("*"), true, false);
+			TMap<FString, FString> Out;
+			for (const FString& Path : F) { FString Rel = Path; FPaths::MakePathRelativeTo(Rel, *(D + TEXT("/"))); Out.Add(Rel, Text(Path)); }
+			return Out;
+		};
+		const double ClockAt = Clock;
+		auto Run = [&](const FString& D, bool bAsync, bool& bListed, bool& bCleared, bool& bLoaded)
+		{
+			TSharedRef<FS47SaveStore> S = Open(D);
+			S->bAsyncNext = bAsync; S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Card, Err);
+			bCleared = !S->bAsyncNext;
+			bListed = S->List(1).Num() == 1 && S->List(1)[0].Id == TEXT("1:auto:0");
+			Clock += 30000;
+			S->bAsyncNext = bAsync; S->Save(1, TEXT("auto"), -1, CaseWith(SECOND), Card, Err); // (the one before waited for: in place, the first is the .bak)
+			Clock += TIMED_EVERY_MS;
+			S->bAsyncNext = bAsync; S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Card, Err); // (a new turn, slot 1, and a timed copy beside it)
+			bLoaded = F1Url(S->Load(TEXT("1:auto:1"))) == ORIGINAL && !S->WriteInFlight(); // (Load waits)
+			S->Drain();
+			return S;
+		};
+		bool bL0, bC0, bLd0, bL1, bC1, bLd1;
+		const FString DSync = Fresh(), DAsync = Fresh();
+		Clock = ClockAt; Run(DSync, false, bL0, bC0, bLd0);
+		Clock = ClockAt; TSharedRef<FS47SaveStore> A = Run(DAsync, true, bL1, bC1, bLd1);
+		const TMap<FString, FString> F0 = Files(DSync), F1 = Files(DAsync);
+		bool bSame = F0.Num() == F1.Num() && F0.Num() >= 5;
+		FString Diff;
+		for (const TPair<FString, FString>& KV : F0) if (const FString* B = F1.Find(KV.Key); !B || *B != KV.Value) { bSame = false; Diff += KV.Key + TEXT(" "); }
+		Check(TEXT("async write: the files written on a worker are byte for byte those written in the frame (records, .bak, timed copy, prints, seen.json)"), bSame,
+			FString::Printf(TEXT("%d vs %d files; differ: %s"), F0.Num(), F1.Num(), *Diff));
+		Check(TEXT("async write: the card is listed at once, the flag is spent by one save, and a load waits for the write"), bL1 && bC1 && bLd1 && bL0 && bC0 && bLd0);
+		Check(TEXT("async write: a store opened afresh reads them (and a save written in the frame) as before"),
+			F1Url(Open(DAsync)->Load(TEXT("1:auto:0"))) == SECOND && Open(DAsync)->List(1).Num() == 3 && F1Url(Open(DSync)->Load(TEXT("1:auto:1"))) == ORIGINAL);
+		// a manual save right after a background one waits for it: both are there, in the order made
+		Clock += 1000;
+		A->bAsyncNext = true; A->Save(1, TEXT("auto"), -1, CaseWith(SECOND), Card, Err);
+		const bool bFlying = A->WriteInFlight();
+		const TOptional<FS47SaveMeta> Man = A->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
+		Check(TEXT("async write: a manual save right after waits for the background one (written in the frame itself)"), bFlying && Man.IsSet() && !A->WriteInFlight()
+			&& F1Url(Open(DAsync)->Load(TEXT("1:auto:1"))) == SECOND && F1Url(Open(DAsync)->Load(TEXT("1:manual:0"))) == ORIGINAL);
+		// a background write that fails: the folder is read again, the failure is said, and its timed copy is not written after it
+		{
+			const FString DF = Fresh();
+			TSharedRef<FS47SaveStore> S = Open(DF);
+			int32 Fails = 0;
+			S->OnAsyncFail = [&Fails](const FString&) { ++Fails; };
+			S->bAsyncNext = true; S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Card, Err);
+			Clock += TIMED_EVERY_MS + 1000;
+			// (a new turn, slot 1, with a timed copy due; a folder where its .tmp goes makes the write fail, as a full disk would)
+			const FString Block = DF / TEXT("save-1-auto-1.json.tmp");
+			IFileManager::Get().MakeDirectory(*Block, true);
+			S->bAsyncNext = true; const bool bHanded = S->Save(1, TEXT("auto"), -1, CaseWith(SECOND), Card, Err).IsSet();
+			S->Drain();
+			IFileManager::Get().DeleteDirectory(*Block, false, true);
+			TArray<FString> Timed;
+			IFileManager::Get().FindFiles(Timed, *(DF / FString::Printf(TEXT("save-1-auto-%d.json"), AUTO)), true, false);
+			Check(TEXT("async write: a failed background write is said once, read back from the folder, and its timed copy skipped"),
+				bHanded && Fails == 1 && S->List(1).Num() == 1 && !Exists(DF / TEXT("save-1-auto-1.json")) && Timed.Num() == 0 && F1Url(S->Load(TEXT("1:auto:0"))) == ORIGINAL,
+				FString::Printf(TEXT("fails %d, cards %d, timed %d"), Fails, S->List(1).Num(), Timed.Num()));
+		}
 	}
 	{
 		// a damaged save: a copy in corrupt/, the .bak (the generation before) is used, and the prints of both are kept

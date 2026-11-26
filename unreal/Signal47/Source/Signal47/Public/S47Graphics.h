@@ -18,6 +18,7 @@ struct FS47GraphicsSettings
 	int32 Effects = 1;               // 0 reduced, 1 full; story triggers remain intact
 	int32 Detail = 1;                // 0 reduced, 1 normal, 2 dense decorative detail
 	int32 Mirrors = 1;               // MIRROR-OPTION-20261126 truck mirrors: 0 low (no shadows, every other frame), 1 standard (no shadows), 2 full
+	int32 Look86 = 0;                // LOOK86-OPTION-20261126 the 1986 film look (S47Look86): 0 off, 1 subtle (half strength), 2 full; not part of a preset
 	bool bHardwareRayTracing = true; // prefer hardware for Lumen when supported; never toggles r.RayTracing
 
 	static FS47GraphicsSettings ForPreset(const FString& Id);

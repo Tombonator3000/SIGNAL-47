@@ -72,8 +72,8 @@ static TAutoConsoleVariable<int32> CVarToiletV2(TEXT("s47.look.ToiletV2"), 1,
 // colour times its level smoothed (cheap: no lit volumetric pass; a stutter sampled into the volumetric fog would leave a ghost, as
 // S47FixtureLighting and S47FarmNight say); 2: no glow, the dust lit only by the tube's own volumetric scattering (pictures, to compare).
 // 0 (default): none, the start distance never touched. Tom decides.
-static TAutoConsoleVariable<int32> CVarToiletV2Haze(TEXT("s47.look.ToiletV2Haze"), 0,
- TEXT("SARO-TOILET-V2: the restroom's dust haze while the tube is lit and the player is in there. 0 (default) none; 1 a faint glow that follows the tube (cheap); 2 dust lit by the tube's volumetric scattering."));
+static TAutoConsoleVariable<int32> CVarToiletV2Haze(TEXT("s47.look.ToiletV2Haze"), 1,
+ TEXT("SARO-TOILET-V2: the restroom's dust haze while the tube is lit and the player is in there. 0 none; 1 (default, Tom 26 Nov) a faint glow that follows the tube (cheap); 2 dust lit by the tube's volumetric scattering."));
 static TAutoConsoleVariable<float> CVarToiletV2HazeDensity(TEXT("s47.look.ToiletV2HazeDensity"), .12f,
  TEXT("SARO-TOILET-V2 haze: the radial extinction at the sphere's middle (East Wing's lab pocket .18 to .35)."));
 static TAutoConsoleVariable<float> CVarToiletV2HazeGlow(TEXT("s47.look.ToiletV2HazeGlow"), .03f,

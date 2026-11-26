@@ -483,10 +483,11 @@ void SS47Settings::BuildRows()
 			{
 				const int32 I = Ids.IndexOfByKey(P->Graphics.PresetId());
 				const int32 Next = I == INDEX_NONE ? (Dir < 0 ? Ids.Num() - 1 : 0) : (I + Dir + Ids.Num()) % Ids.Num();
-				SetGraphics(FS47GraphicsSettings::ForPreset(Ids[Next]));
+				FS47GraphicsSettings NextG = FS47GraphicsSettings::ForPreset(Ids[Next]); NextG.Look86 = P->Graphics.Look86; // the film look stays as chosen
+				SetGraphics(NextG);
 			};
 			R.Activate = [Step = R.Step] { Step(1); };
-			R.Default = [Defaults, SetGraphics] { SetGraphics(Defaults); };
+			R.Default = [Defaults, SetGraphics, P] { FS47GraphicsSettings G = Defaults; G.Look86 = P->Graphics.Look86; SetGraphics(G); };
 			R.Title = Says(TEXT("Choose a starting point"));
 			R.Text = Says(TEXT("Very Low reduces the most expensive rendering for weaker computers. Low and Medium keep simpler lighting; High is the game's normal balance. Ultra spends more on sharpness and lighting. Changing one of the controls below shows Custom.\n\nChanges apply immediately and save automatically. Display size, frame limit and V-sync are on Picture. A preset does not change those or your film/tape look."));
 			Push(MoveTemp(R));
@@ -553,11 +554,16 @@ void SS47Settings::BuildRows()
 		GraphicsChoice(TEXT("Mirror quality"), &FS47GraphicsSettings::Mirrors, 0,
 			{ TEXT("LOW"), TEXT("STANDARD"), TEXT("FULL") },
 			TEXT("How the live truck mirrors are drawn. Standard leaves dynamic shadows out of the mirror views, which saves a lot of GPU work in the driver's seat while the picture looks nearly the same. Low also updates the mirrors less often, saving a little more but making them less smooth. Full draws the mirrors with shadows. Has no effect with Vehicle mirrors off."));
+		// LOOK86-OPTION-20261126: the 1986 film look (grade, film curve, vignette and grain; the star sky is kept), off as before
+		GraphicsChoice(TEXT("1986 film look"), &FS47GraphicsSettings::Look86, 0,
+			{ TEXT("OFF"), TEXT("SUBTLE"), TEXT("FULL") },
+			TEXT("A colour grade, film grain and soft vignette after the look of 1980s photographs. Off is the picture as the game draws it. Subtle is half strength. Full is the whole look. The night sky's stars are left as they are. A preset does not change this."));
 		AddSep();
 		FRow R; R.Kind = FRow::EKind::Action; R.Label = TEXT("Restore High defaults");
 		R.Activate = [Defaults, SetGraphics, P]
 		{
-			SetGraphics(Defaults);
+			FS47GraphicsSettings Reset = Defaults; Reset.Look86 = P->Graphics.Look86; // the film look stays as chosen
+			SetGraphics(Reset);
 			if (!P->bVehicleMirrors) { P->bVehicleMirrors = true; if (P->OnVehicleMirrors) P->OnVehicleMirrors(true); }
 		};
 		R.Default = R.Activate;

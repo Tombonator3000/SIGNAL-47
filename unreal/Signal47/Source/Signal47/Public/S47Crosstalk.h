@@ -25,7 +25,7 @@ struct FS47Profile;
 // The value: a caught CROSSTALK is evidence at a reduced value: one standing mark with Dr. Ward (FS47FreeformSession::NoteStanding, a
 // FAINT frame's), at most CapMarks a week from CROSSTALK; never pay. Dale has four short lines of his own (once each a game).
 //
-// s47.signal.Crosstalk (1): only does anything with s47.alien.Hive 1 (0 for now). 0: nothing at all, as before. Nothing new is saved:
+// s47.signal.Crosstalk (1): only does anything with s47.alien.Hive 1 (1 by default since 26 Nov). 0: nothing at all, as before. Nothing new is saved:
 // what was heard is the hive's (its plan's "heard"), what was caught a field record; an older save loads as it is.
 namespace S47Crosstalk
 {

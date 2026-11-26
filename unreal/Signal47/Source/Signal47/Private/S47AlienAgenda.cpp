@@ -140,7 +140,7 @@ float S47AlienAgenda::EventWeight(FName EventId,int32 Night)
  // AGENDA-W3W4-20261125 (s47.alien.AgendaRetrieve): in Retrieve the visits at SARO weigh more while originals are kept there
  ES47AgendaPull P;
  if(Night>0&&RetrieveOn()&&Phase(Night)==ES47AgendaPhase::Retrieve&&PullOf(EventId,P)&&P==ES47AgendaPull::AtSaro)W*=KeptAtSaroK(KeptHere());
- // HIVE-20261125 (s47.alien.Hive, 0 for now: exactly 1): tonight's plan as a factor on its acts' chances (S47Hive.h; never 0, bounded)
+ // HIVE-20261125 (s47.alien.Hive, default 1 since 26 Nov; 0: exactly 1): tonight's plan as a factor on its acts' chances (S47Hive.h; never 0, bounded)
  return W*S47Hive::EventBoost(EventId,Night);
 }
 
