@@ -237,7 +237,8 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 	// warm gravel; a dirt road gets no kerb at all. bEdge2 false: the hard kerb as before.
 	const bool bE2 = P.bEdge2;
 	const double Half = P.Width * 0.5, Curb = FMath::Max(P.Curb, 0.0) * (bE2 ? (P.bAsphalt ? 0.5 : 0.0) : 1.0);
-	const double FootLat = bE2 ? 0.25 + FMath::Clamp(P.Shoulder - 0.25, 0.0, 0.65) : 0.25, TopOutLat = bE2 ? 0.3 : 0.2;
+	const double TopOutLat = bE2 ? 0.3 : 0.2, FootLat = bE2 ? FMath::Max(TopOutLat + 0.05, FMath::Min(P.Shoulder, 0.9)) : 0.25;
+	const double ShoulderLat = bE2 ? FMath::Max(P.Shoulder, FootLat + 0.02) : P.Shoulder;   // (a shoulder under 0.37 m kept the columns in order)
 	const FLinearColor Gravel(0.58f, 0.52f, 0.42f, 1.f);
 	Out.V.Reserve(N * NumCols);
 	double Run = 0;
@@ -257,8 +258,8 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 			double Lat = 0, Dy = 0;
 			switch (Col)
 			{
-			case ECol::Skirt:       Lat = Half + P.Shoulder + P.Skirt; Dy = -0.05; break;
-			case ECol::ShoulderOut: Lat = Half + P.Shoulder;           Dy = -0.03; break;
+			case ECol::Skirt:       Lat = Half + ShoulderLat + P.Skirt; Dy = -0.05; break;
+			case ECol::ShoulderOut: Lat = Half + ShoulderLat;          Dy = -0.03; break;
 			case ECol::CurbFoot:    Lat = Half + FootLat;              Dy = -0.01; break;
 			case ECol::CurbTopOut:  Lat = Half + TopOutLat;            Dy = Curb; break;
 			case ECol::CurbTopIn:   Lat = Half;                        Dy = Curb; break;
