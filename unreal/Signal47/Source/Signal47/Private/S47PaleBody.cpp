@@ -54,6 +54,7 @@ bool FS47PaleBody::Build(AS47Web* W, const TCHAR* Group, const TCHAR* Prefix)
   C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(Parent); C->SetStaticMesh(Mesh);
   C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
   C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCastShadow(true);
+  if (S47NpcDecals::Off()) C->SetReceivesDecals(false);
   C->SetRelativeLocation(At); C->SetRelativeScale3D(Scale); C->RegisterComponent();
   Node = bLoose ? -1 : W->AdoptNode(C, ParentNode, FString::Printf(TEXT("%s:%s"), Prefix, Name));
   All.Add(C);

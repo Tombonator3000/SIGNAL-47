@@ -8,6 +8,14 @@
 #include "ReferenceSkeleton.h"
 #include "Misc/CommandLine.h"
 #include "S47EyeGlint.h"
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarNpcNoDecals(TEXT("s47.npc.NoDecals"), 1,
+		TEXT("PLAY-1126-09: 1 = Tripo NPC and alien bodies receive no deferred decals (a lot's asphalt was projected onto the bench woman). 0 = as before."));
+}
+bool S47NpcDecals::Off() { return CVarNpcNoDecals.GetValueOnGameThread() != 0; }
 
 bool FS47TripoCreature::Build(AS47Web* W, USceneComponent* Parent, const FString& Name, const TCHAR* AssetPath)
 {
@@ -39,6 +47,7 @@ bool FS47TripoCreature::Build(AS47Web* W, USceneComponent* Parent, const FString
  C->SetRelativeRotation(FRotator(0,-90,0));
  C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false);
  C->SetCanEverAffectNavigation(false); C->SetCastShadow(true); C->BoundsScale=1.35f;
+ if (S47NpcDecals::Off()) C->SetReceivesDecals(false);
  C->SetVisibility(false); C->RegisterComponent(); Mesh=C;
  // Every alien body has the faint dot in each eye, where its own eyes were measured (S47EyeGlint).
  if (const S47EyeGlint::FEyes* Eyes=S47EyeGlint::For(Worn)) S47EyeGlint::Add(W,C,*Eyes,Glints);
