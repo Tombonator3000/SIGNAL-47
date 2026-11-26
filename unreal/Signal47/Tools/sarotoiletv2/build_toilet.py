@@ -51,7 +51,7 @@ R = {
     'x_w': X_W, 'x_e': X_E, 'y_n': Y_N, 'y_s': Y_S, 'ceil': CEIL,
     'wc_x': 3.90, 'wc_y': -TZ, 'basin_x': BASIN_X, 'basin_bowl_y': -5.045,
     'mirror_x0': 2.75, 'mirror_x1': 3.21, 'mirror_z0': 1.275, 'mirror_z1': 1.885,
-    'fan_y': -6.40, 'fan_z': 2.20, 'drain_x': 3.30, 'drain_y': -6.02,
+    'fan_y': -6.40, 'fan_z': 2.20, 'drain_x': 3.30, 'drain_y': -6.02, 'floor': 0.004,
 }
 # walk colliders (S47SaroToilet AddWalk, three x0 x1 z0 z1) and the V2 bucket's
 COLLIDERS = {
@@ -341,7 +341,7 @@ def build_context(mats):
 
 # ---------------------------------------------------------------- the fixtures ----------------------------------------------------------------
 def build_wc(mats):
-    mb = MB('SM_SaroToiletV2_WC', ['wc_porcelain', 'wc_seat', 'chrome', 'wc_water'])
+    mb = MB('SM_SaroToiletV2_WC', ['wc_porcelain', 'wc_seat', 'chrome', 'wc_water', 'wc_boltcap'])
     cx, cy = R['wc_x'], R['wc_y']
     # the bowl: a lathe stretched front to back (front toward the door, -x)
     prof = [(0.110, 0.17), (0.150, 0.22), (0.180, 0.29), (0.195, 0.355), (0.197, 0.385), (0.190, 0.398), (0.175, 0.400), (0.160, 0.394),
@@ -352,8 +352,12 @@ def build_wc(mats):
     mb.lathe(foot, (cx + .07, cy), 'wc_porcelain', seg=40, sx=1.55)
     mb.box((4.08, cy - .10, .17), (4.20, cy + .10, .31), 'wc_porcelain', bevel=.03, seg=3)      # hidden in the bowl's wall
     mb.box((4.15, cy - .10, .29), (4.21, cy + .10, .445), 'wc_porcelain', bevel=.02, seg=3)     # behind the seat, up to the tank
+    # the closet-bolt caps either side of the foot. Round 2 (0.9.213: the 44 x 36 mm porcelain spheres read as two white balls on the
+    # floor): low snap-on plastic domes, 31 x 27 mm and 11 mm high on the tiles, off-white with dirt in the seam (shade.py wc_boltcap)
+    cap = [(0.0155, R['floor']), (0.0151, R['floor'] + .0025), (0.0132, R['floor'] + .0065), (0.0098, R['floor'] + .0094),
+           (0.0052, R['floor'] + .0108), (0.0, R['floor'] + .0112)]
     for s in (-1, 1):
-        mb.sphere((cx - .085, cy + s * .118, .022), (.022, .018, .018), 'wc_porcelain', seg=12, rings=6)
+        mb.lathe(cap, (cx - .085, cy + s * .118), 'wc_boltcap', seg=20, sx=1.0, sy=0.87)
     # the tank and its lid against the east wall
     mb.box((4.105, cy - .23, .44), (4.288, cy + .23, .84), 'wc_porcelain', bevel=.018, seg=3)
     mb.box((4.095, cy - .24, .84), (4.292, cy + .24, .872), 'wc_porcelain', bevel=.01, seg=2)

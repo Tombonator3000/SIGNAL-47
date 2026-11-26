@@ -34,7 +34,7 @@ namespace S47FabFactoryLocal
   TEXT("FAB-FACTORY-20261120: props from the free FAB pack OvergrownFactoryENV (SARO's diesel generator, cable drums at the array, drums and a pallet jack in the garage, a wheelbarrow, a crate and drums at the Alderete farm). 0: the old look and props exactly. Without the pack: the old ones, one log line."));
  const TCHAR* const Root = TEXT("/Game/OvergrownFactoryENV/Meshes/Props/");
  // Grounds.ts things(): GROUND, the generator's pocket behind the control room and its housing; the dumpster by the road.
- constexpr double Ground = -.6, GenX = 4.3, GenZ = 8.4, GenScale = .73;
+ constexpr double Ground = -.6, GenX = 4.3, GenZ0 = 8.4, GenScale = .73;
  // The export's own batches of the old generator (measured on geo_003.glb of the import, 20 November): the beige housing (12 triangles,
  // x 3.75..4.85, z 7.1..9.7), the dark batch (236: seven louvres, the exhaust, the control box, the dumpster's lid and four feet) and
  // the STANDBY GENERATOR card (2).
@@ -167,6 +167,11 @@ namespace S47FabFactoryLocal
    }
   }
   for (const FOld& O : OldGenerator) { FHidden H; H.Node = O.Node; if (const auto* C = Cast<UPrimitiveComponent>(W->Node(O.Node)->Comp.Get())) H.Was = C->GetCollisionEnabled(); S.Hidden.Add(H); }
+  // SARO-TOILET-V2-20261126: the set's north end (z 6.70) stood 15 cm into the restroom addition's south-east corner (S47SaroToilet,
+  // walls to z 7.00 and x 4.45; F10 Looks: 75 mm into "toilet east"); with s47.look.ToiletV2 1 the pad, the set and its walk box
+  // stand 32 cm further south, clear of it. 0 = where they were.
+  const IConsoleVariable* GenToiletV2 = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ToiletV2"));
+  const double GenZ = (GenToiletV2 && GenToiletV2->GetInt() != 0) ? GenZ0 + .32 : GenZ0;
   // The pad: wider and longer than the old (1.5 x 3.0) and a centimetre higher, so the old one is under it all round.
   Block(W, S, Saro, TEXT("FabGeneratorPad"), FVector(GenX, Ground + .065, GenZ), FVector(1.54, .13, 3.84), 0x8c877c, .92);
   const double PadTop = Ground + .13;
