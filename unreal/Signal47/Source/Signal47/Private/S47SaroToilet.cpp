@@ -392,7 +392,10 @@ namespace S47SaroToiletLocal
  constexpr double ToiletZ = 5.35, BasinX = 2.98;
  // The way through (SARO-TOILET-FIX, Tom's d81: «inne på doen og ser ut i gangen går det ikke»): from the corridor south of the vending
  // machine, through the middle of the opening, to the room's middle; walked both ways.
- const FVector2D Passage[] = { { 1.00, 5.45 }, { 2.10, 5.50 }, { 3.30, 5.80 } };
+ // SARO-TOILET-FIX 26 Nov: through the middle of the doorway (z 5.70), as the player walks; the old line (z 5.45..5.50) grazed the corridor's
+ // mop bucket (dressing.ts, collider x 1.56..2.00 z 4.80..5.21, "corridor:mopBucket") inside the walker's radius, and the vending machine
+ // is recessed to z 6.15..6.95 since (S47SaroInterior), so the middle is clear of both.
+ const FVector2D Passage[] = { { 1.00, 5.70 }, { 2.10, 5.70 }, { 3.30, 5.80 } };
  // Every point along the way is in an enabled zone and at least R from every enabled collider (as AS47Walker::Walkable and Resolve
  // read them); empty if clear, else where it stops and on what.
  FString PassageBlock(const TArray<FS47Rect>& Zones, const TArray<FS47Rect>& Cols, double R, bool bForward)
@@ -774,12 +777,15 @@ namespace S47SaroToiletLocal
    MeshPart(W, Group, TEXT("endWall"), D, Paint);
   }
   if (bV2) Part(W, Interior, TEXT("v2Shell"), V2Shell, nullptr, FVector::ZeroVector, FVector(1));   // the floor, the tiles, the band, the paint
+  // SARO-TOILET-V2 dark fix: with only the imported shell inside, Lumen lit the shut, switched-off room evenly (the shell's surface cache
+  // carries light from outside its single-sided box; s47.debug bisect 26 Nov: the old faces as hidden GI-only geometry make it dark again).
+  // So under V2 the old floor, tiles, band and paint are still built, hidden in game, but kept for Lumen and for shadows.
+  auto GiOnly = [bV2](UStaticMeshComponent* C) { if (C && bV2) { C->SetAffectIndirectLightingWhileHidden(true); C->SetCastHiddenShadow(true); C->SetHiddenInGame(true); } };
   {
-   if (!bV2)
    {
     FMeshData F;
     F.Face(1, 1, .004, WallX0, RoomX1, RoomZ0, RoomZ1, 1.);
-    MeshPart(W, Interior, TEXT("floor"), F, Floor);
+    GiOnly(MeshPart(W, Interior, TEXT("floor"), F, Floor));
    }
    FMeshData Ce; Ce.Face(1, -1, 2.55, WallX1, RoomX1, RoomZ0, RoomZ1, 1.2);
    MeshPart(W, Interior, TEXT("ceiling"), Ce, Ceiling);
@@ -793,11 +799,10 @@ namespace S47SaroToiletLocal
     Out.Face(0, 1, WallX1 + .02, Y0, Y1, DoorZ1, RoomZ1, Rep);
     if (Y1 > DoorTop) Out.Face(0, 1, WallX1 + .02, FMath::Max(Y0, DoorTop), Y1, DoorZ0, DoorZ1, Rep);
    };
-   if (!bV2)
    {
-    FMeshData Ti; Walls(Ti, 0, 1.40, 1.); MeshPart(W, Interior, TEXT("tiles"), Ti, Tile);
-    FMeshData Ba; Walls(Ba, 1.40, 1.48, 1.); MeshPart(W, Interior, TEXT("band"), Ba, Band);
-    FMeshData Up; Walls(Up, 1.48, 2.55, 1.2); MeshPart(W, Interior, TEXT("paint"), Up, UpperPaint);
+    FMeshData Ti; Walls(Ti, 0, 1.40, 1.); GiOnly(MeshPart(W, Interior, TEXT("tiles"), Ti, Tile));
+    FMeshData Ba; Walls(Ba, 1.40, 1.48, 1.); GiOnly(MeshPart(W, Interior, TEXT("band"), Ba, Band));
+    FMeshData Up; Walls(Up, 1.48, 2.55, 1.2); GiOnly(MeshPart(W, Interior, TEXT("paint"), Up, UpperPaint));
    }
    // the doorway's west lining edge (between the old wall's face at 2.30 and the tiles at 2.32)
    FMeshData Ed;
@@ -963,6 +968,10 @@ namespace S47SaroToiletLocal
   Zones.RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("saroToilet:")); });
   TArray<FS47Rect>& Cols = W->CollidersMutable(TEXT("saro"));
   Cols.RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("saroToilet:")); });
+  // the corridor's mop bucket by the restroom door (dressing.ts d.col(1.56, 2.0, 4.8, 5.21)) came without a name
+  for (FS47Rect& R : Cols)
+   if (R.Id.IsEmpty() && FMath::IsNearlyEqual(R.MinX, 1.56, 1e-3) && FMath::IsNearlyEqual(R.MaxX, 2.0, 1e-3) && FMath::IsNearlyEqual(R.MinZ, 4.8, 1e-3) && FMath::IsNearlyEqual(R.MaxZ, 5.21, 1e-3))
+    R.Id = TEXT("corridor:mopBucket");
   AddWalk(Zones, Cols, TZ, SX, bV2);
   // the site's wear across the doorway (see Cut): found by its geometry, hidden only while the player is at this end of the annex
   for (int32 I = 0; I < W->PartCount(); ++I)
@@ -1848,8 +1857,9 @@ bool SelfTestImpl(TArray<FString>& Lines)
  {
   // the walk through the doorway, both ways, with the corridor (Annex.ts) and the vending machine's collider, the walker's radius
   TArray<FS47Rect> Zones, Cols;
-  Zones.Add({ -5.75, 1.75, 5.05, 6.35, TEXT("corridor"), true });
-  Cols.Add({ .93, 1.77, 5.8, 6.6, TEXT("vending"), true });
+  Zones.Add({ -5.75, 1.75, 4.84, 6.57, TEXT("corridor"), true });   // (S47SaroInterior's corridor, the vending machine recessed)
+  Cols.Add({ .93, 1.77, 6.15, 6.95, TEXT("vending"), true });
+  Cols.Add({ 1.56, 2.0, 4.8, 5.21, TEXT("corridor:mopBucket"), true });
   AddWalk(Zones, Cols, ToiletZ, BasinX);
   const FString Shut = PassageBlock(Zones, Cols, .27, true);
   for (FS47Rect& R : Zones) if (R.Id == TEXT("saroToilet:threshold")) R.bEnabled = true;
