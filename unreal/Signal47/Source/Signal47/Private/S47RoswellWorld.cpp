@@ -337,11 +337,15 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
   {
    const FVector AU = S47Three::ToUE(A), BU = S47Three::ToUE(B);
    const FVector Dir = (BU - AU).GetSafeNormal();
-   if (!Dir.IsNearlyZero() && FVector::DotProduct(Dir, H.Normal) >= -.05)
+   // (the door test, exit door, 0.9.221+: in the yard by the ramp a leg the shared way had proved at 0.5 m was refused at 0.2 m, its
+   // capsule's foot a few cm into the sloping ground; ground under it, the normal up: the whole leg swept that much higher, as a body
+   // riding the slope, never more than 10 cm, under a step)
+   const bool bGround = H.Normal.Z > .7;
+   if (!Dir.IsNearlyZero() && (bGround || FVector::DotProduct(Dir, H.Normal) >= -.05))
    {
-    const FVector Out = AU + H.Normal * (H.PenetrationDepth + .5);
+    const FVector Push = bGround ? FVector(0, 0, H.PenetrationDepth + .5) : H.Normal * (H.PenetrationDepth + .5);
     FHitResult H2;
-    Clear = !M->Web->GetWorld()->SweepSingleByChannel(H2, Out, BU, FQuat::Identity, ECC_Visibility, Capsule, Q);
+    Clear = !M->Web->GetWorld()->SweepSingleByChannel(H2, AU + Push, BU + (bGround ? Push : FVector::ZeroVector), FQuat::Identity, ECC_Visibility, Capsule, Q);
     if (!Clear) H = H2;
    }
   }
