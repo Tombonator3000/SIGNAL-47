@@ -33,6 +33,8 @@
 namespace S47RoswellGroupLocal
 {
  // PLAY-31-19 (Tom, playtest 31 October, picture 17: the figure stood stuck in the closed entrance door).
+ TAutoConsoleVariable<int32> CvRoswellDoorPass2(TEXT("s47.alien.DoorPass2"), 0,
+  TEXT("PLAY-31-19: 1 a small one hears of a door of its place opening or shutting (its group compares the doors each frame): a route whose rest crosses a door just shut is dropped and asked again at once, not walked up to the shut leaf; one with no route that waits to ask again asks at once when a door opens. 0 as today: it learns of a shut door only when its next step is refused at it, and of an opened one when it next asks for a route."));
  TAutoConsoleVariable<int32> CvRoswellDoorUnstick(TEXT("s47.alien.DoorUnstick"), 1,
   TEXT("PLAY-31-19: 1 a small one that a door shut on, or an opened leaf swung over, jerks out of the doorway at once the nearer way (back the way it came, through when it is most of the way through), never through a shut leaf and never in one jump, and cowers a moment by the door; pressed against a doorway it cannot pass (a step refused there three times) it turns back a few metres. 0 as before: no step and no route from where it stands, so it stood in the door for good (FS47RoswellBrain::bFreeDoorways)."));
 }
@@ -41,7 +43,7 @@ struct FS47RoswellGroup::FImpl
 {
  struct FIndividual
  {
-  int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0;
+  int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0,LoggedDoorReplans=0;
   bool bActive=false,bRoof=false,bNatural=false;
   TWeakObjectPtr<USceneComponent> Root;
   FS47TripoCreature OwnedBody; FS47TripoCreature* Body=nullptr;
@@ -67,6 +69,8 @@ struct FS47RoswellGroup::FImpl
  S47J::FObj PendingRestore;
  double Wait=120+FMath::FRand()*180;
  int32 Serial=0,PlansThisFrame=0,DecisionTurn=0;
+ // PLAY-31-19 (s47.alien.DoorPass2): the doors as they stood last frame, in this scene (empty while it is off)
+ TMap<FString,bool> LastDoors; FString LastDoorsArea;
  void IgnoreBodies()
  {
   World.IgnoredComponents.Reset();
@@ -195,7 +199,7 @@ int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoo
   }
   auto* A=P->Slot(); if (!A || !A->Body || !A->Body->Ready()) break;
   A->Id=++P->Serial; A->bActive=true; A->bRoof=bRoof; A->bNatural=bNatural;
-  A->Contacts=0; A->Refresh=0; A->Life=bControlled?120:90+FMath::FRand()*90; A->Leave=S47VisitShape::FLeave(); A->LoggedUnsticks=A->LoggedTurnBacks=0;
+  A->Contacts=0; A->Refresh=0; A->Life=bControlled?120:90+FMath::FRand()*90; A->Leave=S47VisitShape::FLeave(); A->LoggedUnsticks=A->LoggedTurnBacks=A->LoggedDoorReplans=0;
   A->Motion.Reset(); A->Foley.Reset();
   A->Brain.Start(bNatural?FS47RoswellBrain::EMode::Curious:Mode,Place.Pos,
    FMath::Atan2(Feet.X-Place.Pos.X,Feet.Z-Place.Pos.Z),A->Id*491+317);
@@ -273,6 +277,24 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   }
  }
  P->IgnoreBodies(); P->PlansThisFrame=0;
+ // PLAY-31-19 (s47.alien.DoorPass2): which doors opened or shut since the last frame, each by its doorway (its walk zones)
+ const bool bDoorPass2=S47RoswellGroupLocal::CvRoswellDoorPass2.GetValueOnGameThread()!=0;
+ TArray<TPair<FBox2D,bool>,TInlineAllocator<4>> DoorChanges;
+ if (bDoorPass2)
+ {
+  TMap<FString,bool> DoorsNow=M->Web->DoorStates();
+  if (P->LastDoorsArea==P->Scene)
+   for (const TPair<FString,bool>& Door:DoorsNow)
+   {
+    const bool* Was=P->LastDoors.Find(Door.Key);
+    if (!Was || *Was==Door.Value) continue;
+    FBox2D Box(ForceInit);
+    for (const FS47Rect& R:M->Web->DoorZoneRects(Door.Key)) { Box+=FVector2D(R.MinX,R.MinZ); Box+=FVector2D(R.MaxX,R.MaxZ); }
+    if (Box.bIsValid) DoorChanges.Add(TPair<FBox2D,bool>(Box,Door.Value));
+   }
+  P->LastDoors=MoveTemp(DoorsNow); P->LastDoorsArea=P->Scene;
+ }
+ else if (!P->LastDoorsArea.IsEmpty()) { P->LastDoors.Reset(); P->LastDoorsArea.Reset(); }
  // ALIEN-SENSE-20261123 (S47AlienSense.h): while its bodies step, what each small one senses is kept in the figures' one table
  const S47AlienSense::FLiveScope SenseScope;
  const int32 First=P->Actors.IsEmpty()?0:P->DecisionTurn++%P->Actors.Num();
@@ -306,6 +328,13 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   W.Sight=[this](const FVector& From,const FVector& To){return P->World.ClearSight(From,To);};
   W.Occupancy=[this,&A](const FVector& At){return P->Occupied(At,&A);};
   A.Brain.bFreeDoorways=S47RoswellGroupLocal::CvRoswellDoorUnstick.GetValueOnGameThread()!=0;
+  A.Brain.bDoorPass2=bDoorPass2;
+  for (const TPair<FBox2D,bool>& Change:DoorChanges) A.Brain.DoorChanged(Change.Key,Change.Value);
+  if (A.Brain.DoorReplans!=A.LoggedDoorReplans)
+  {
+   A.LoggedDoorReplans=A.Brain.DoorReplans;
+   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d doorway: a door changed on its way, it asks for its way again at %s (%s)"),A.Id,*A.Brain.Pos.ToCompactString(),FS47RoswellBrain::StateName(A.Brain.State));
+  }
   A.Brain.bSteadySneak=A.Body->Clips.IsValid();
   // ROSWELL-SNEAK-20261106-09 (S47SneakFear): in Freeform a shy one on its own clips sneaks afraid (FS47RoswellBrain::Fearful).
   const bool bFear=A.Brain.bSteadySneak && M->IsFreeform() && S47SneakFear::On();
@@ -459,7 +488,7 @@ bool FS47RoswellGroup::Restore(const S47J::FObj& Saved)
  {
   auto R=Value->AsObject();FS47RoswellBrain Brain;if(!Brain.Restore(S47J::Obj(R,TEXT("brain"))))continue;
   if(!P->World.IsStandable(Brain.Pos))continue;
-  auto* I=P->Slot();if(!I)break;I->Id=S47J::Int(R,TEXT("id"));I->bActive=true;I->LoggedUnsticks=I->LoggedTurnBacks=0;I->bRoof=S47J::Bool(R,TEXT("roof"));I->bNatural=S47J::Bool(R,TEXT("natural"));I->Life=FMath::Clamp(S47J::Num(R,TEXT("life")),0.,180.);I->Brain=MoveTemp(Brain);I->Refresh=0;I->Motion.Reset();I->Foley.Reset();
+  auto* I=P->Slot();if(!I)break;I->Id=S47J::Int(R,TEXT("id"));I->bActive=true;I->LoggedUnsticks=I->LoggedTurnBacks=I->LoggedDoorReplans=0;I->bRoof=S47J::Bool(R,TEXT("roof"));I->bNatural=S47J::Bool(R,TEXT("natural"));I->Life=FMath::Clamp(S47J::Num(R,TEXT("life")),0.,180.);I->Brain=MoveTemp(Brain);I->Refresh=0;I->Motion.Reset();I->Foley.Reset();
   if(I->Root.IsValid())I->Root->SetWorldLocation(S47Three::ToUE(I->Brain.Pos));
  }
  P->IgnoreBodies();return true;
@@ -476,4 +505,35 @@ UPrimitiveComponent* FS47RoswellGroup::PhotoBody(int32 Id)const
 {
  for(const auto& A:P->Actors)if(A->bActive&&A->Id==Id&&A->Body&&A->Body->Rendered())return A->Body->Mesh.Get();
  return nullptr;
+}
+
+FS47RoswellGroup::FDoorProbe FS47RoswellGroup::TestProbe(int32 Id) const
+{
+ FDoorProbe Out;
+ for(const auto& A:P->Actors)if(A->bActive&&A->Id==Id)
+ {
+  const FS47RoswellBrain& B=A->Brain;
+  Out.bFound=true;Out.Pos=B.Pos;Out.bFreeing=B.Freeing();Out.bFlinching=B.Flinching();Out.bAtGoal=B.bAtGoal;
+  Out.bStandable=P->World.IsStandable(B.Pos);
+  Out.Unsticks=B.Unsticks;Out.TurnBacks=B.TurnBacks;Out.ErrandPlans=B.ErrandPlans;Out.DoorReplans=B.DoorReplans;Out.RouteLeft=B.RouteLeft();
+  break;
+ }
+ return Out;
+}
+bool FS47RoswellGroup::TestErrand(int32 Id,const TOptional<FVector>& To,double Speed)
+{
+ for(auto& A:P->Actors)if(A->bActive&&A->Id==Id)
+ {
+  A->Brain.Errand=To;A->Brain.ErrandSpeed=FMath::Clamp(Speed,.2,2.8);
+  return true;
+ }
+ return false;
+}
+TOptional<FVector> FS47RoswellGroup::TestPlace(const FVector& Near) const
+{
+ const TOptional<double> Y=P->World.Floor(Near);
+ if(!Y.IsSet())return {};
+ const FVector At(Near.X,Y.GetValue(),Near.Z);
+ if(!P->World.IsStandable(At))return {};
+ return At;
 }

@@ -206,6 +206,22 @@ public:
  // At; in a ring the way back (BackYaw) first. ClearWay(At, To): nothing solid crosses the short way out (what At stands in excepted).
  static TOptional<FVector> NearestFree(const FVector& At, double BackYaw, double Reach,
   TFunctionRef<TOptional<FVector>(const FVector&)> Planted, TFunctionRef<bool(const FVector&,const FVector&)> ClearWay);
+ // PLAY-31-19 (s47.alien.DoorPass2, set by the owner each tick as bFreeDoorways): a door it knows of changed (the owner compares the
+ // doors each frame). Shut: a route whose rest crosses Doorway (the door's walk zone, Three metres X/Z) is dropped now and asked again
+ // at once, instead of walking up to the shut leaf and being refused there. Opened: one with no route that waits to ask again asks
+ // now (a shut door was why it had none). Off (bDoorPass2 false): nothing, as before. DoorReplans counts both.
+ bool bDoorPass2 = false;
+ int32 DoorReplans = 0;
+ void DoorChanged(const FBox2D& Doorway, bool bOpen);
+ // Whether the rest of its route (from where it stands) crosses Box, widened by its radius.
+ bool RouteCrosses(const FBox2D& Box) const;
+ // PLAY-31-19 (-S47AlienDoorTest): an errand set by a test: it walks to Errand at ErrandSpeed by its own routes, steps and doorway
+ // rules (Plan, Move, FreeStep, TurnBackStep) and decides nothing else; a route refused, it asks again after 2 s, as a stalking one
+ // does (sooner only when bDoorPass2 tells it a door opened). Unset: as before. Not saved.
+ TOptional<FVector> Errand;
+ double ErrandSpeed = 1.2;
+ int32 ErrandPlans = 0;
+ int32 RouteLeft() const { return FMath::Max(0,Path.Num()-NextPoint); }
 private:
  bool bFreeing = false, bTurnBack = false;
  FVector FreeTo = FVector::ZeroVector, BlockedAt = FVector::ZeroVector, Trail = FVector::ZeroVector, TrailMark = FVector::ZeroVector;
@@ -215,6 +231,7 @@ private:
  bool FreeStep(double Dt, const FWorld& World);
  bool TurnBackStep(const FWorld& World);
  void ResetDoorway();
+ void ErrandStep(double Dt, const FWorld& World);
  bool bLeaving = false;
  FVector LeaveFrom = FVector::ZeroVector;
  double StareLooked = 0, FrozenFor = -1, CreepAge = -1;

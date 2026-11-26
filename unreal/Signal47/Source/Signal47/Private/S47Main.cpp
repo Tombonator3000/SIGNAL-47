@@ -38,6 +38,7 @@
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
+#include "S47AlienDoorTest.h"
 #include "S47ShadowManTest.h"
 #include "S47HaulroadTest.h"
 #include "S47M1ViewTest.h"
@@ -163,6 +164,7 @@ void US47Main::Step(double Dt)
 	if (ArroyoTest) ArroyoTest->Step(Dt); // SCEN-ARROYO-20261121
 	if (CairnTest) CairnTest->Step(Dt);
 	if (SchoolYardTest) SchoolYardTest->Step(Dt);
+	if (AlienDoorTest) AlienDoorTest->Step(Dt); // PLAY-31-19
 	if (M1ViewTest) M1ViewTest->Step(Dt);
 	if (ShadowManTest) ShadowManTest->Step(Dt); // SCEN-SHADOWMAN-20261121
 	if (HaulroadTest) HaulroadTest->Step(Dt); // SCEN-HAULROAD-20261122
