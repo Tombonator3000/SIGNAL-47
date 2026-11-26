@@ -120,7 +120,7 @@ namespace S47LandWindmillLocal
   if(auto* C=Mill.Water.Get())
   {
    static const auto* CVarTone=IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("s47.look.LandPlaceTone"));
-   // LAND-PLACES2-20261126 (default 0, Tom decides): the water blacker and fully mirror-smooth so the moon's disc has the most contrast to read against.
+   // LAND-PLACES2-20261126 (default 1, Tom 26 Nov): the water blacker and fully mirror-smooth so the moon's disc has the most contrast to read against.
    static const auto* CVarTwo=IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("s47.look.LandPlaces2"));
    const bool bTwo=CVarTwo&&CVarTwo->GetValueOnGameThread()!=0;
    if(bTwo||!CVarTone||CVarTone->GetValueOnGameThread()!=0)

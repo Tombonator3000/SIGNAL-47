@@ -604,7 +604,7 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
   for (const FSurveyView& V : SurveyViews)
    for (const int32 On : { 0, 1 })
     E.AddFreeform(SurveyGroup, FString::Printf(TEXT("Station 01 %s: %s"), V.Label, On ? TEXT("after") : TEXT("before")),
-     FString::Printf(TEXT("%s; s47.look.Station01Fix %d%s"), V.Note, On, On ? TEXT(" (the fix)") : TEXT(" (as before, the default)")), [&V, On, View]
+     FString::Printf(TEXT("%s; s47.look.Station01Fix %d%s"), V.Note, On, On ? TEXT(" (the fix)") : TEXT(" (as before)")), [&V, On, View]
     {
      if (IConsoleVariable* Sw = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.Station01Fix"))) Sw->Set(On, ECVF_SetByConsole);
      const S47Geo::FXZ Eye = S47Geo::StationToRoad(V.EyeX, V.EyeZ - 8000), Look = S47Geo::StationToRoad(V.LookX, V.LookZ - 8000);
