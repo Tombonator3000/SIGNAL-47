@@ -442,7 +442,7 @@ void FS47SaveStore::CompleteAsync()
 	LastAsyncTiming.Reset();
 	for (const FAsyncJob& J : *Jobs)
 	{
-		LastAsyncTiming += FString::Printf(TEXT("%s[%d KB: json %.1f, disk %.1f ms%s]"), LastAsyncTiming.IsEmpty() ? TEXT("") : TEXT(" "), J.KB, J.JsonMs, J.DiskMs, J.bOk ? TEXT("") : TEXT(", FAILED"));
+		LastAsyncTiming += FString::Printf(TEXT("%s[%d KB: json %.1f, disk %.1f ms%s]"), LastAsyncTiming.IsEmpty() ? TEXT("") : TEXT(" "), J.KB, J.JsonMs, J.DiskMs, J.bOk ? TEXT("") : TEXT(", not written"));
 		if (J.bOk) { UE_LOG(LogS47Saves, Display, TEXT("S47: saved %s (%s)"), *J.Id, *J.Line); continue; }
 		// a timed copy not written (or skipped after its save failed): its time is not taken (counted again from the next save, as on opening)
 		if (J.bTimed) TimedAt.Remove(J.CaseId);
