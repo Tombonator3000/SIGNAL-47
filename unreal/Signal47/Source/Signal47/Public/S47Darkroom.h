@@ -57,6 +57,18 @@ public:
  // 0: every step at once and free, a ruined print free again, nothing on the print or at the door, as before. Saved under the
  // darkroom's "life" (the nights of the last beat, figure and room print; optional).
  static bool LifeOn();
+ // DARKROOM-BENCH-20261122 (Tom 26 November: «ett trykk»): s47.photo.BenchOnePress 1 (default) the wet bench takes a print from exposed
+ // film to the hanging line in one press: the developer, the stop, the fixer and the rinse in one short sequence (the pour, the tray, the
+ // paper lifted out), the same night's time (OnePressMinutes), the same rules (door shut, safelight on, a ruined print's chemicals) and
+ // the same print at the end. A print left in the developer or the fixer by an older save goes on from there. 0: the three steps.
+ static bool OnePressOn();
+ // The engine harnesses that walk the three steps one by one (the tank surviving a Continue) set 0 for their run, and say so.
+ static void StepsForTest(const TCHAR* Who);
+ // ... and the one press back, when StepsForTest set the steps (the darkroom test, chained after them; a harness's end).
+ static void OnePressAfterTest(const TCHAR* Who);
+ static double OnePressMinutes(int32 FromStage){double S=0;for(int32 St=FMath::Max(0,FromStage);St<3;++St)S+=StepMinutes(St);return S;}
+ // The one press's tail for its toast: " Eight minutes at the bench: developer, stop, fixer, rinse." (empty when no time is spent)
+ static FString OnePressLine(double Minutes);
  static constexpr double DevelopMinutes=4,FixMinutes=3,CollectMinutes=1;
  static constexpr int32 ReprintChemicals=2;
  static double StepMinutes(int32 StageWas){return StageWas==0?DevelopMinutes:StageWas==1?FixMinutes:StageWas==2?CollectMinutes:0.;}

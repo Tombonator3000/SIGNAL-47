@@ -1130,6 +1130,7 @@ void FS47FreeformSession::Step(double Dt)
  if(Tape)Tape->Step(Dt);
  if(PinBoard&&Active()){MinuteLook+=Dt;if(MinuteLook>=1.){MinuteLook=0;if(PinBoard->AtSaro())AskWhatCameBack();}} // D46-20261110: the same-minute question at SARO, once a second, now that no pinboard asks it
  if(Darkroom)Darkroom->Step(D);
+ if(Enlarger)Enlarger->Step(Dt); // DARKROOM-BENCH-20261122: the machine beside the wet bench, and -S47DarkroomTest
  if(WardReport)WardReport->Step(Dt);
  if(SkyAnswer)SkyAnswer->Step(Dt);
  if(Weather)Weather->Step(D);

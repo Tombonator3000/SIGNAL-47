@@ -42,6 +42,9 @@ public:
 	void PlaceCamera();
 	void ShowCamera(bool bOn);
 
+	// DARKROOM-BENCH-20261122 (-S47DarkroomTest): one press at the wet bench, as the player's E there; true when the waiting print came out developed.
+	bool DevBenchPress();
+
 	FS47FreeShots Free;          // the album's free frames (US47Night)
 	TFunction<bool()> Dark;      // SARO has no power (US47SaroNight)
 
@@ -67,5 +70,8 @@ private:
 	void FreeLine(FS47Viewfinder& V) const;
 	FString BenchLabel() const;
 	void UseWetBench();
+	TArray<TPair<FString, FString>> BenchSteps() const;
+	bool BenchStepOnce(const FString& Id, int32 Stage, bool bQuiet, FString& OutTook, FString& OutMore, FString* OutWhy = nullptr);
+	void BenchDone(const FString& Id, const FString& TankLine);
 	void Interactables();
 };
