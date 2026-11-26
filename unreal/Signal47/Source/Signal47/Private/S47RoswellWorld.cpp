@@ -337,6 +337,7 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
   // into the wall it stood against, may stand there by IsStandable's still test but had no move out: every leg "began inside it", no
   // route, it stood there for good). A capsule that begins at most 10 cm inside something may move away from it: swept again from
   // just outside along the push-out, when the move does not go into it. Into it, or deeper, it is refused as before.
+  UPrimitiveComponent* const Under = !Clear && H.bStartPenetrating && H.Normal.Z > .7 ? H.GetComponent() : nullptr;
   if (!Clear && H.bStartPenetrating && S47RoswellWorldDoor::Pass3() && H.PenetrationDepth < 10. && NativeQueryAllowed())
   {
    const FVector AU = S47Three::ToUE(A), BU = S47Three::ToUE(B);
@@ -352,6 +353,27 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
     Clear = !M->Web->GetWorld()->SweepSingleByChannel(H2, AU + Push, BU + (bGround ? Push : FVector::ZeroVector), FQuat::Identity, ECC_Visibility, Capsule, Q);
     if (!Clear) H = H2;
    }
+  }
+  // PLAY-31-19 (s47.alien.DoorPass3, the door test at the visitor entrance: the yard by the ramp's foot, every leg up it refused, the
+  // capsule "began inside" a merged piece of the station, pushed out upward, deeper than 10 cm): ground the capsule's foot is in, under
+  // it (the push-out up), is the floor checks' to judge (MoveAllowed: the floor every 0.2 m, a step at most MaxStep, the sole's
+  // supports). That piece is looked past for this leg's sweep, when lines along the leg knee- and chest-high (0.45 and 0.9 m over the
+  // feet) meet nothing of it: a wall of the same merged piece still stands in the way.
+  if (!Clear && Under && S47RoswellWorldDoor::Pass3() && NativeQueryAllowed())
+  {
+   FCollisionQueryParams Past = Q; Past.AddIgnoredComponent(Under);
+   FHitResult H3;
+   bool bPast = !M->Web->GetWorld()->SweepSingleByChannel(H3, S47Three::ToUE(A), S47Three::ToUE(B), FQuat::Identity, ECC_Visibility, Capsule, Past);
+   const FCollisionQueryParams Line(SCENE_QUERY_STAT(S47RoswellUnderLine), true);
+   for (const double Up : {.45, .9})
+   {
+    if (!bPast) break;
+    FHitResult HL;
+    const FVector Raise(0, Up, 0);
+    bPast = !Under->LineTraceComponent(HL, S47Three::ToUE(A - Lift + Raise), S47Three::ToUE(B - Lift + Raise), Line) &&
+     !Under->LineTraceComponent(HL, S47Three::ToUE(B - Lift + Raise), S47Three::ToUE(A - Lift + Raise), Line);
+   }
+   if (bPast) Clear = true;
   }
   // ROSWELL-SWEEP-20261125: what was hit, for the shared way's "leg refused" line (DescribeBlock)
   if (!Clear)
