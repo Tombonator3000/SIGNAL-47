@@ -53,6 +53,15 @@ def check_bash(cmd, cwd):
     if re.search(r"\bproof30\.sh\b", cmd) and not re.search(r"\bS47_PROOF_OK=1\b", cmd) and not re.search(r"\b(cat|sed|grep|head|tail|less|vi|nano|bash -n|git)\b[^;&|]*proof30\.sh", cmd):
         deny("the 30-night proof is parked (Tom 26 Nov: «kutt test 30 nights inntil spillet er mer ferdig»); only with Tom's yes and S47_PROOF_OK=1.")
     cds = re.findall(r"\bcd\s+(\S+)", cmd)
+    for m in re.finditer(r"\bgit\s+(?:-C\s+(\S+)\s+)?(checkout|switch)\b([^;&|]*)", cmd):
+        where = os.path.expanduser(m.group(1) or (cds[-1] if cds else cwd) or "")
+        try:
+            real = os.path.realpath(where) if where else ""
+        except OSError:
+            real = ""
+        if (real == MAIN or real.startswith(MAIN + "/")) and "claude/freeform-20261112" not in m.group(3):
+            deny("never check out or switch branches in the main copy (26 Nov a reviewer left it detached and the delivery refused); "
+                 "read other branches with `git show <ref>:<path>` / `git diff`, or use a worktree.")
     for c_dir, args in git_add_targets(cmd):
         where = c_dir or (cds[-1] if cds else cwd)
         where = os.path.expanduser(where or "")
