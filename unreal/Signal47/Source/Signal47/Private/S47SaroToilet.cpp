@@ -49,6 +49,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "S47Mirrors.h"
 #include "Misc/ScopeExit.h"
 #include "RenderUtils.h"
 #include "StaticMeshResources.h"
@@ -80,6 +81,14 @@ static TAutoConsoleVariable<float> CVarToiletV2HazeGlow(TEXT("s47.look.ToiletV2H
  TEXT("SARO-TOILET-V2 haze, mode 1: the air's glow at the tube's full level (SARO's rooms' glow .045, .2 of it indoors)."));
 static TAutoConsoleVariable<float> CVarToiletV2HazeStart(TEXT("s47.look.ToiletV2HazeStart"), 30.f,
  TEXT("SARO-TOILET-V2 haze: r.LocalFogVolume.GlobalStartDistance in cm while the haze shows (at least 10; 0 leaves the engine's alone, so the haze stays unseen)."));
+
+// SARO-TOILET-V3-20261126 (TOILET-LOOK-20261124, the sorter's remainder; Tom decides after pictures): the restroom mirror's glass follows
+// Settings > Graphics > Mirror quality (S47Mirrors::Quality, FS47GraphicsSettings::Mirrors). Every scalar parameter whose name holds "rough"
+// on the imported mirror's material is scaled from its authored value (Low 1.0, Standard .6, Full .3), so Lumen's screen/ray-traced
+// reflection finds a sharp surface where the tier pays for it and the baked matt where it does not; no capture and no extra pass.
+// Read each frame (cheap: the dynamic material is touched only when the tier changes). 0 (default) = the V2 mirror untouched.
+static TAutoConsoleVariable<int32> CVarToiletV3(TEXT("s47.look.ToiletV3"), 0,
+ TEXT("SARO-TOILET-V3: 1 the restroom mirror's glass roughness follows Mirror quality (Low 1.0x, Standard .6x, Full .3x of the authored); 0 (default) the V2 mirror untouched. Needs s47.look.ToiletV2 1."));
 
 // ---------------------------------------------------------------- the rules ----------------------------------------------------------------
 
@@ -503,6 +512,7 @@ namespace S47SaroToiletLocal
   TWeakObjectPtr<URectLightComponent> Tube;
   // SARO-TOILET-V2 round 2: the dust haze (s47.look.ToiletV2Haze) and its level, the tube's smoothed
   TWeakObjectPtr<ULocalFogVolumeComponent> Haze; double HazeK = 0;
+  TWeakObjectPtr<UStaticMeshComponent> MirrorGlass; TWeakObjectPtr<UMaterialInstanceDynamic> MirrorMid; TArray<TPair<FName, float>> MirrorRough; int32 MirrorTier = -1;
   // the outside faces (for the test: their materials), and the site's wear on the annex's east face (g455, no CPU copy once
   // S47SaroSite has its trimmed asset in): it lies across the doorway 12 mm off the old wall and faces the room
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Outside;
@@ -856,7 +866,8 @@ namespace S47SaroToiletLocal
    const auto V2 = [&](const TCHAR* PartName, UStaticMesh* PartMesh) { return Part(W, Interior, PartName, PartMesh, nullptr, FVector::ZeroVector, FVector(1)); };
    Look(V2(TEXT("v2WC"), V2WC), TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down; the rust under the rim stayed."));
    Look(V2(TEXT("v2Basin"), V2Basin), TEXT("A wall basin, one tap for hot that runs cold. The cold one has left a brown line down to the drain."));
-   Look(V2(TEXT("v2Mirror"), V2Mirror), TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."));
+   UStaticMeshComponent* const V2MirrorC = V2(TEXT("v2Mirror"), V2Mirror); St.MirrorGlass = V2MirrorC;
+   Look(V2MirrorC, TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."));
    V2(TEXT("v2Paper"), V2Paper);
    Look(V2(TEXT("v2Towels"), V2Towels), TEXT("Paper towels, the brown kind. One hangs out of the slot, as somebody left it."));
    Look(V2(TEXT("v2Bucket"), V2Bucket), TEXT("A mop in a bucket of grey water. Whoever had the night shift before you meant to come back for it."));
@@ -1185,6 +1196,36 @@ namespace S47SaroToiletLocal
    if (FMath::IsNearlyEqual(Sd->GetFloat(), H.Set)) Sd->Set(H.Was, ECVF_SetByGameOverride);
   }
  }
+ // SARO-TOILET-V3: the mirror glass's roughness by Mirror quality (see CVarToiletV3); the authored values are read once, off the material
+ void StepMirror(FState& St)
+ {
+  UStaticMeshComponent* C = St.MirrorGlass.Get();
+  if (!C) return;
+  const int32 Tier = CVarToiletV3.GetValueOnGameThread() != 0 ? FMath::Clamp(S47Mirrors::Quality(), 0, 2) : -1;
+  if (Tier == St.MirrorTier) return;
+  St.MirrorTier = Tier;
+  if (!St.MirrorMid.IsValid())
+  {
+   if (Tier < 0) return; // never touched, nothing to give back
+   UMaterialInterface* Src = C->GetMaterial(0);
+   if (!Src) return;
+   UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Src, C);
+   if (!Mid) return;
+   TArray<FMaterialParameterInfo> Infos; TArray<FGuid> Ids; Mid->GetAllScalarParameterInfo(Infos, Ids);
+   for (const FMaterialParameterInfo& I : Infos)
+   {
+    float V = 0.f;
+    if (I.Name.ToString().Contains(TEXT("rough"), ESearchCase::IgnoreCase) && Mid->GetScalarParameterValue(I, V)) St.MirrorRough.Add({ I.Name, V });
+   }
+   if (St.MirrorRough.IsEmpty()) { UE_LOG(LogS47SaroToilet, Warning, TEXT("S47: ToiletV3 mirror: no roughness parameter on %s; left as it is"), *Src->GetName()); return; }
+   St.MirrorMid = Mid; C->SetMaterial(0, Mid);
+  }
+  UMaterialInstanceDynamic* Mid = St.MirrorMid.Get();
+  if (!Mid) return;
+  static const float Scale[3] = { 1.f, .6f, .3f };
+  const float K = Tier < 0 ? 1.f : Scale[Tier];
+  for (const TPair<FName, float>& R : St.MirrorRough) Mid->SetScalarParameterValue(R.Key, FMath::Clamp(R.Value * K, 0.f, 1.f));
+ }
  void StepHaze(US47Main* M, FState& St, double TubeK, bool bShown, double Dt)
  {
   ULocalFogVolumeComponent* F = St.Haze.Get();
@@ -1268,6 +1309,7 @@ namespace S47SaroToiletLocal
   const bool bShown = W->Obj(TEXT("annex.interior")).Shown();
   if (URectLightComponent* L = St.Tube.Get()) { L->SetIntensity(float(24. * TubeK)); L->SetVisibility(bShown && TubeK > .001); }
   StepHaze(M, St, TubeK, bShown, Dt);
+  StepMirror(St);
   if (UMaterialInstanceDynamic* D = St.DiffuserMat.Get())
   {
    D->SetVectorParameterValue(TEXT("Emissive"), TubeK > 0 ? FLinearColor(.93f, .97f, 1.f) : FLinearColor::Black);
