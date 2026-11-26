@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "Tasks/Task.h"
 
 // Saved games, ported from web/src/core/saves.ts (the save contract in the design bible, part 13)
 // and web/src/story/state.ts (what a save holds).
@@ -137,6 +138,7 @@ class SIGNAL47_API FS47SaveStore
 {
 public:
 	explicit FS47SaveStore(const FString& InDir = FString());
+	~FS47SaveStore(); // (D203-20261126: a write still on its way is finished first)
 
 	// the web version opens its store while the title is up (ready); here the files are read at once
 	void Init();
@@ -195,8 +197,27 @@ public:
 	int32 FailReads = 0;
 	// PLAYLOG-FIX-20261125: the last Save's writes (size, JSON, disk with its .bak and fsyncs, sweep), for the save timing line
 	FString LastTiming;
+	// D203-20261126 (s47.save.AsyncWrite, set by US47Flow::WriteAutosave for a routine autosave): the next Save builds its record on the
+	// calling (game) thread as before, then hands the JSON text and the disk write (its .bak, fsyncs, rename; the timed copy's too) to a
+	// worker. The card is in List() at once; the prints' sweep and seen.json follow when the write is done (Pump, each frame). Every
+	// other call that touches the save files (Save, Load, Remove, RemoveCase, Init, ArchiveCase, RestoreArchived) finishes it first
+	// (Drain). Cleared by Save. A write that fails rereads the folder (Init) and calls OnAsyncFail.
+	bool bAsyncNext = false;
+	TFunction<void(const FString&)> OnAsyncFail;
+	void Pump();
+	void Drain();
+	bool WriteInFlight() const { return PendingTask.IsValid(); }
+	FString LastAsyncTiming; // the last background write's sizes and times, for the play log
 
 private:
+	struct FAsyncJob { FString Path, Id, Line; S47J::FObj Record; bool bOk = false; int32 KB = 0; double JsonMs = 0, DiskMs = 0; };
+	TArray<FAsyncJob> Queued;                              // the records one Save leaves for the worker
+	TSharedPtr<TArray<FAsyncJob>> PendingJobs;             // owned here until the task is done and completed on the game thread
+	UE::Tasks::FTask PendingTask;
+	double PendingSince = 0;
+	bool bDeferWrite = false;
+	void CompleteAsync();
+	void LaunchQueued();
  bool bStoryCompleted=false,bTitle47Erased=false,bCompletionWritable=true;
  bool WriteCompletion(bool Completed,bool Erased);
 	TMap<FString, FS47SaveMeta> Metas;

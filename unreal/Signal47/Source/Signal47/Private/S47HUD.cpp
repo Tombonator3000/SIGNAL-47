@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47TexCap.h"
 #include "S47ShopClear.h"
 #include "S47CasesWard.h"
 #include "S47EconFollow.h"
@@ -803,6 +804,8 @@ void AS47HUD::Start()
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
 		S47SelfTestStep(TEXT("US47Flow::ThumbReadbackSelfTest"));
 		bOk &= US47Flow::ThumbReadbackSelfTest(Lines); // (SAVE-THUMB-20261125: an autosave's new picture read back over the next frames, s47.save.AsyncThumb)
+		S47SelfTestStep(TEXT("S47TexCap::SelfTest"));
+		bOk &= S47TexCap::SelfTest(Lines); // (D203-20261126: the 8192 imports at 4096 below Ultra, s47.perf.Tex8kBias)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
 		for (const FString& L : Lines)
