@@ -327,7 +327,13 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 		if (M && M->Audio)
 		{
 			for (const TCHAR* Key : { TEXT("nasa_earth_chorus"), TEXT("nasa_cassini_jupiter"), TEXT("space_nebula") })
-				Cosmic->AddReference(M->Audio->SoundSource(Key));
+				Cosmic->AddReference(M->Audio->SoundSource(Key), Key);
+		}
+		// COSMIC-MIX2-20261126: the far astronaut voice (s47.audio.CosmicMix2; absent clips: the mix without it)
+		if (FS47CosmicAmbient::Mix2On())
+		{
+			const int32 Voices = Cosmic->LoadVoices();
+			UE_LOG(LogTemp, Display, TEXT("S47: score: cosmic mix2, %d astronaut radio clips"), Voices);
 		}
 	}
 	// D76-RECEIVER (Tom, d76: "musikken skal ikke kuttes helt ved mottaker-PC-en"): the texture was held silent whenever the
