@@ -15,7 +15,7 @@ struct FS47Rect;
 // baked bottom bar, handle, hasp and padlock (M_Galv, M_SteelDark, M_Brass, shared with other parts) are a part of their own in the
 // model, gas_station_RollUp (Tools/freemodels/gas_station_rollup_patch.py; town.json gasRollUp is added with the re-import, the
 // props self-test refuses a placement whose model is not yet in free_models.json), lifted with the leaf's foot; the
-// code's own bar and handle are then not drawn. With a model import from before that split (no gasRollUp part found) they are
+// code's own bar and handle are then not drawn (s47.town.GasRollUpModel 0: the part is hidden and they are drawn). With a model import from before that split (no gasRollUp part found) they are
 // still baked into Station: raised, they stay at the foot of the opening, and the code's bar and handle are drawn as before.
 //
 // Walk: the bay's east wall (one of the station's blocks, prop:gasStation:*) is cut in three, the opening's piece is door:gasBay,

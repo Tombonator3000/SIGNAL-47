@@ -9,6 +9,9 @@ Sources, read as text (nothing is compiled or run):
             the big night's morning lines (S47BigNight), and the strangers' reports
             he passes on over the walkie (S47FieldRadio::Report -> RelayLine).
   Director: Content/Director (director.json and scripted/*.json, who "dale").
+  Events:   Content/Director/Events/*.json (the event scripts FS47EventScript plays: beats `line` with who "dale"; N1110 hints,
+            visits, calm_after, landing_warning ...). Id FF_EVENT_<script id>_<beat number>; same text in two scripts is an alias.
+  RedHill:  FS47RedHill::DaleLine (S47RedHill.cpp): one fixed sentence per place word (PlaceWords), three takes.
 
 Each entry: id, text, source (repo path:line), channel (phone, walkie, radio),
 pack, kind and status:
@@ -285,6 +288,42 @@ def director():
     return out
 
 
+def events():
+    """Dale's lines in the event scripts (Content/Director/Events). The script is parsed as JSON; the id uses the beat's number,
+    which does not move when the file is reformatted. A disabled script (an example) is `disabled`, never generated."""
+    out = []
+    for path in sorted((DIRECTOR / 'Events').glob('*.json')):
+        data = json.loads(path.read_text())
+        lines = lines_of(path)
+        enabled = data.get('enabled', True)
+        for n, beat in enumerate(data.get('beats', [])):
+            if beat.get('do') != 'line' or beat.get('who') != 'dale':
+                continue
+            text = beat['text']
+            at = next((i for i, l in enumerate(lines, 1) if json.dumps(text, ensure_ascii=False) in l), 0)
+            out.append({'id': f"FF_EVENT_{data.get('id', path.stem)}_{n}", 'text': text, 'channel': 'walkie',
+                        'source': f'{rel(path)}:{at}', 'kind': 'event_script', 'status': None if enabled else 'disabled'})
+    return out
+
+
+def redhill():
+    """Scenario M (SCEN-REDHILL-LYD-20261122): "Something red on <place>. ..." for each of PlaceWords' three place words."""
+    path = CPP / 'S47RedHill.cpp'
+    lines = lines_of(path)
+    start = next(i for i, l in enumerate(lines) if 'FString FS47RedHill::PlaceWords' in l)
+    body = lines[start:start + 6]
+    words = [(m.group(1), unescape(m.group(2))) for l in body
+             for m in [re.search(r'PlaceId==TEXT\("([a-z_]+)"\)\)return TEXT\(' + LIT + r'\)', l)] if m]
+    default = next(unescape(m.group(1)) for l in body for m in [re.search(r'^\s*return TEXT\(' + LIT + r'\);', l)] if m)
+    at = next(i for i, l in enumerate(lines) if 'FString FS47RedHill::DaleLine' in l)
+    fmt = re.search(r'Printf\(TEXT\(' + LIT + r'\),\*PlaceWords', lines[at + 2]).group(1)
+    out = []
+    for key, text in words + [('ridge', default)]:
+        out.append({'id': f'FF_REDHILL_{key}', 'text': unescape(fmt).replace('%s', text), 'channel': 'walkie',
+                    'source': f'{rel(path)}:{at + 3}', 'kind': 'redhill'})
+    return out
+
+
 def finish(entries):
     seen = {}
     for e in entries:
@@ -328,7 +367,7 @@ def template_domains():
 
 def build():
     entries = finish(story('EveningShift', 'evening') + story('HorrorStory', 'horror') + predecessor_text() + big_night()
-                     + week_case() + relays() + close_encounter() + crosstalk() + director())
+                     + week_case() + relays() + close_encounter() + crosstalk() + director() + events() + redhill())
     stats = collections.OrderedDict()
     for e in entries:
         group = f"{e['pack']}/{e['kind']}"
@@ -346,7 +385,8 @@ def build():
         'sources': {'story': ['unreal/Narrative/EveningShift/generated/recording_manifest.json',
                               'unreal/Narrative/HorrorStory/generated/recording_manifest.json'],
                     'freeform_cpp': sorted({e['source'].rsplit(':', 1)[0] for e in entries if e['source'].endswith('.cpp', 0, e['source'].rfind(':'))}),
-                    'director': ['unreal/Signal47/Content/Director/director.json', 'unreal/Signal47/Content/Director/scripted/*.json'],
+                    'director': ['unreal/Signal47/Content/Director/director.json', 'unreal/Signal47/Content/Director/scripted/*.json',
+                                 'unreal/Signal47/Content/Director/Events/*.json'],
                     'searched_without_dale_lines': ['S47FieldRadio.cpp (only the player\'s own key-up lines and self-test strings)',
                                                     'S47Mail*.cpp', 'S47Phone*.cpp', 'S47Walkie.cpp', 'S47Freeform*.cpp',
                                                     'S47PredecessorLate.cpp', 'Content/Director/director.json']},

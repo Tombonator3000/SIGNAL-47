@@ -7,6 +7,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "Components/StaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -18,6 +19,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47GasBay, Log, All);
 namespace
 {
 	using namespace S47GasBayDoor;
+	// GAS-BAY-DOOR-20261113: 1 = the model's own bottom bar, handle, hasp and padlock (gas_station_RollUp, town.json gasRollUp) rise
+	// with the leaf and the code's stand-ins are not drawn; 0 = as before the split model: the part is hidden, the stand-ins are drawn.
+	TAutoConsoleVariable<int32> CVarGasRollUpModel(TEXT("s47.town.GasRollUpModel"), 1,
+		TEXT("1 (default): the gas station bay door lifts the model's own bottom bar and handle (gas_station_RollUp); 0: it draws its own stand-ins, the part is hidden."), ECVF_Default);
 	const TCHAR* const UseId = TEXT("town:gasBay");
 	const TCHAR* const DoorRect = TEXT("door:gasBay");
 	const TCHAR* const NorthRect = TEXT("prop:gasStation:bay-north");
@@ -96,9 +101,15 @@ namespace
 		// the model's own bottom bar, handle, hasp and padlock (gas_station_RollUp) rise with the leaf; the stand-ins above are then not drawn
 		if (UStaticMeshComponent* Ru = S.RollUp.Get())
 		{
-			Ru->SetWorldLocation(S.RollUpBase + FVector(0.0, 0.0, (Low - Bottom) * 100.0));
-			if (UStaticMeshComponent* B = S.Bar.Get()) B->SetHiddenInGame(true);
-			if (UStaticMeshComponent* Hd = S.Handle.Get()) Hd->SetHiddenInGame(true);
+			const bool bModel = CVarGasRollUpModel.GetValueOnGameThread() != 0;
+			Ru->SetHiddenInGame(!bModel);
+			if (bModel)
+			{
+				Ru->SetWorldLocation(S.RollUpBase + FVector(0.0, 0.0, (Low - Bottom) * 100.0));
+				if (UStaticMeshComponent* B = S.Bar.Get()) B->SetHiddenInGame(true);
+				if (UStaticMeshComponent* Hd = S.Handle.Get()) Hd->SetHiddenInGame(true);
+			}
+			else if (UStaticMeshComponent* B = S.Bar.Get()) B->SetHiddenInGame(false);   // (the handle follows the leaf's height above)
 		}
 		// the pull strap hangs from the bar once it is up out of reach, down to about a hand's height
 		const double Strap = FMath::Min(1.1, Low - (Bottom + 1.05));

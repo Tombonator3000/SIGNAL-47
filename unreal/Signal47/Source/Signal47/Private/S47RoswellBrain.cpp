@@ -48,7 +48,7 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  NoiseAt=Pos; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0; SearchLeft=-1; SearchTurn=0; GaveUps=0;
  StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0; bLeaving=false; LeaveFrom=Pos; KnownBy=ES47From::Sight;
  StartleAge=1e6; FearHold=0; StartleAt=Pos; bStartleLamp=false; QuietFor=1e6; FearBeat=0; LastSoundAt=Pos; bLampBefore=bFearGo=false;
- Unsticks=TurnBacks=0; ResetDoorway();
+ Unsticks=TurnBacks=0; ResetDoorway(); Errand.Reset(); ErrandPlans=DoorReplans=0;
  SeenAge=SinceShow=1e6; bShowing=bShowLooked=bShowSeen=false; GoalNow=S47AlienProfile::EGoal::Num; Shows=SeenShows=0; // ALIEN-GOALS-20261124
 }
 
@@ -143,6 +143,75 @@ bool FS47RoswellBrain::TurnBackStep(const FWorld& World)
  if (Mode==EMode::Hunt) { Enter(EState::Search); RepathAt=Age+3.; }
  else if (!bLeaving && State!=EState::Flee) { Enter(EState::Stalk); DecisionAt=Age+3.; }
  return true;
+}
+
+namespace S47RoswellBrainDoorLocal
+{
+ // A flat segment against a flat box (slabs): whether any part of A..B lies in Box.
+ bool SegmentHitsBox(const FVector2D& A,const FVector2D& B,const FBox2D& Box)
+ {
+  double T0=0,T1=1;
+  const FVector2D D=B-A;
+  for (int32 Axis=0; Axis<2; ++Axis)
+  {
+   const double O=Axis?A.Y:A.X, Dir=Axis?D.Y:D.X, Lo=Axis?Box.Min.Y:Box.Min.X, Hi=Axis?Box.Max.Y:Box.Max.X;
+   if (FMath::Abs(Dir)<1e-9) { if (O<Lo || O>Hi) return false; continue; }
+   double Ta=(Lo-O)/Dir, Tb=(Hi-O)/Dir;
+   if (Ta>Tb) Swap(Ta,Tb);
+   T0=FMath::Max(T0,Ta); T1=FMath::Min(T1,Tb);
+   if (T0>T1) return false;
+  }
+  return true;
+ }
+}
+
+bool FS47RoswellBrain::RouteCrosses(const FBox2D& Box) const
+{
+ if (!Box.bIsValid || NextPoint>=Path.Num()) return false;
+ const FBox2D Wide=Box.ExpandBy(.22); // FS47RoswellWorld::Radius: the body's side touches the doorway before its middle does
+ FVector2D From(Pos.X,Pos.Z);
+ for (int32 I=NextPoint; I<Path.Num(); ++I)
+ {
+  const FVector2D To(Path[I].X,Path[I].Z);
+  if (S47RoswellBrainDoorLocal::SegmentHitsBox(From,To,Wide)) return true;
+  From=To;
+ }
+ return false;
+}
+
+void FS47RoswellBrain::DoorChanged(const FBox2D& Doorway,bool bOpen)
+{
+ // PLAY-31-19 (s47.alien.DoorPass2): see the header. Off: nothing at all.
+ if (!bDoorPass2 || !Doorway.bIsValid) return;
+ if (!bOpen)
+ {
+  // (one standing in the doorway itself is FreeStep's, review 3: not counted here)
+  if (Doorway.ExpandBy(.22).IsInside(FVector2D(Pos.X,Pos.Z))) return;
+  if (!bFreeing && RouteCrosses(Doorway)) { Path.Reset(); NextPoint=0; bAtGoal=false; RepathAt=Age; ++DoorReplans; }
+  return;
+ }
+ if (Path.IsEmpty() && !bAtGoal && !bFreeing && RepathAt>Age)
+ {
+  RepathAt=Age; ++DoorReplans;
+  // the three-refusal count kept, unless it was refused at this very doorway (review 4)
+  if (Doorway.ExpandBy(.6).IsInside(FVector2D(BlockedAt.X,BlockedAt.Z))) Blocked=0;
+ }
+}
+
+void FS47RoswellBrain::ErrandStep(double Dt,const FWorld& World)
+{
+ // PLAY-31-19 (-S47AlienDoorTest): there, it stands; else a route when it has none and may ask (2 s after a refusal, as a stalking
+ // one waits), and its steps along it by Move, refused as any step is.
+ DesiredCrouch=0; DesiredSpeed=ErrandSpeed;
+ if (Distance(Pos,*Errand)<.12 && FMath::Abs(Pos.Y-Errand->Y)<.3) { Path.Reset(); NextPoint=0; bAtGoal=true; DesiredSpeed=0; }
+ else if (Path.IsEmpty() && Age>=RepathAt)
+ {
+  const bool bPlanned=Plan(*Errand,TEXT("errand"),World);
+  if (bPlanned) ++ErrandPlans;
+  RepathAt=Age+(bPlanned?.5:(bPlanningDeferred?.05:2.));
+ }
+ Crouch+=FMath::Clamp(DesiredCrouch-Crouch,-Dt*.9,Dt*.9);
+ Move(Dt,World);
 }
 
 void FS47RoswellBrain::SetMode(EMode InMode)
@@ -553,6 +622,8 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
  // PLAY-31-19: a door shut on it, or a leaf swung over it: out of the doorway first, whatever it was doing (FreeStep).
  if (FreeStep(Dt,World)) return;
  TurnBackStep(World);
+ // PLAY-31-19 (-S47AlienDoorTest): a test's errand: only its routes and steps, nothing else decided.
+ if (Errand.IsSet()) { ErrandStep(Dt,World); return; }
 
  DesiredSpeed=DesiredCrouch=0;
  // VISIT-SHAPE-20261117: going. Cover to cover away from the player, a short crouch at each, never a peek back, a stare or a lamp to
@@ -1285,6 +1356,24 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   const int32 Turned=Press(true,BackTo,bIn), Never=Press(false,StayLow,bInOld);
   Check(Turned>=1 && BackTo<-1.5 && !bIn && Never==0 && StayLow>-1. && !bInOld,
    *FString::Printf(TEXT("PLAY-31-19: refused three times at a doorway a hunt turns back %.1f m to where it was (switched off it stays pressed at %.1f m)"),BackTo,StayLow));
+ }
+ {
+  // PLAY-31-19 (s47.alien.DoorPass2): a door shut across the rest of its route drops the route and asks again now; one beside the
+  // route, or with the switch off, changes nothing; a door opened makes one without a route ask now.
+  const FBox2D Doorway(FVector2D(-.5,2.),FVector2D(.5,3.));
+  const auto Routed=[](bool bOn,double X)
+  {
+   FS47RoswellBrain Body; Body.Start(EMode::Curious,FVector(X,0,0),0,77); Body.bDoorPass2=bOn;
+   Body.Path={FVector(X,0,1.5),FVector(X,0,4.)}; Body.NextPoint=0; Body.bAtGoal=false; Body.RepathAt=Body.Age+2.;
+   return Body;
+  };
+  FS47RoswellBrain Through=Routed(true,0.), Beside=Routed(true,3.), Off=Routed(false,0.);
+  Through.DoorChanged(Doorway,false); Beside.DoorChanged(Doorway,false); Off.DoorChanged(Doorway,false);
+  FS47RoswellBrain Waiting; Waiting.Start(EMode::Curious,FVector::ZeroVector,0,78); Waiting.bDoorPass2=true; Waiting.bAtGoal=false; Waiting.RepathAt=Waiting.Age+2.;
+  Waiting.DoorChanged(Doorway,true);
+  Check(Through.Path.IsEmpty() && Through.RepathAt<=Through.Age && Through.DoorReplans==1 && Beside.Path.Num()==2 && Beside.DoorReplans==0 &&
+   Off.Path.Num()==2 && Off.DoorReplans==0 && Waiting.RepathAt<=Waiting.Age && Waiting.DoorReplans==1,
+   TEXT("PLAY-31-19: a door shut across its route makes it ask again at once (not one beside the route, nothing switched off); a door opened makes one waiting for a route ask now"));
  }
  bOk&=FS47FieldChase::SelfTest(Lines);
  return bOk;

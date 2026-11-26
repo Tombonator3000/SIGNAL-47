@@ -1,6 +1,7 @@
 #include "S47Main.h"
 #include "S47IndoorAudio.h"
 #include "S47PlayLog.h"
+#include "S47SaroWallWatch.h"
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
@@ -38,6 +39,7 @@
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
+#include "S47AlienDoorTest.h"
 #include "S47ShadowManTest.h"
 #include "S47HaulroadTest.h"
 #include "S47M1ViewTest.h"
@@ -163,6 +165,7 @@ void US47Main::Step(double Dt)
 	if (ArroyoTest) ArroyoTest->Step(Dt); // SCEN-ARROYO-20261121
 	if (CairnTest) CairnTest->Step(Dt);
 	if (SchoolYardTest) SchoolYardTest->Step(Dt);
+	if (AlienDoorTest) AlienDoorTest->Step(Dt); // PLAY-31-19
 	if (M1ViewTest) M1ViewTest->Step(Dt);
 	if (ShadowManTest) ShadowManTest->Step(Dt); // SCEN-SHADOWMAN-20261121
 	if (HaulroadTest) HaulroadTest->Step(Dt); // SCEN-HAULROAD-20261122
@@ -362,6 +365,7 @@ void US47Main::Step(double Dt)
 		// SHERIFF-CAR (Tom 9 November: the cars in town drawn as grey clay): every car in the town's own materials (S47CarPaint.h).
 		S47CarPaint::Step(Web.Get(), Dt);
 		FS47SaroRooms::Update(this, Dt);
+		S47SaroWallWatch::Guard(this, Dt); // WORLD-04 (26 November): s47.fix.World04
 		S47Lived::Update(this, Dt);
 		// FARM-LIGHTS (Tom, 9 November): the barn's swinging bulb, the yard's dusk-to-dawn lamp, the old house's lit room. Freeform only.
 		S47FarmLights::Update(this, Dt);
