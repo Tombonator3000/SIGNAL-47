@@ -19,6 +19,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47TownRoad, Log, All);
 
 namespace
 {
+	// T16-15: the Caliche town roads' second edge (asphalt edge darkened, low gravel kerb). Off until Tom decides; 0 = as before.
+	TAutoConsoleVariable<int32> CvTownRoadEdge(TEXT("s47.look.TownRoadEdge"), 0,
+		TEXT("T16-15: 1 the town roads' asphalt edge darkened by tyres and fading into a low gravel kerb (dirt roads without kerb); 0 as before. Read when the roads are built."),
+		ECVF_Default);
+
 	// The columns across the ribbon, from the left edge to the right: lateral offset in terms of (Half = Width/2, Shoulder, Curb) and the height over
 	// the road's surface. Skirt is the outermost, run down under the ground.
 	enum class ECol : uint8 { Skirt, ShoulderOut, CurbFoot, CurbTopOut, CurbTopIn, Edge, Middle };
@@ -228,7 +233,7 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 	Out.V.Reset(); Out.I.Reset(); Out.Cols = NumCols; Out.Rows = 0;
 	const int32 N = FMath::Min(Line.Num(), Y.Num());
 	if (N < 2) return;
-	// T16-15 (s47.look.RoadEdge2): the asphalt's kerb is a low gravel bank (half the height, a long foot) that fades from tyre-dark edge to
+	// T16-15 (s47.look.TownRoadEdge): the asphalt's kerb is a low gravel bank (half the height, a long foot) that fades from tyre-dark edge to
 	// warm gravel; a dirt road gets no kerb at all. bEdge2 false: the hard kerb as before.
 	const bool bE2 = P.bEdge2;
 	const double Half = P.Width * 0.5, Curb = FMath::Max(P.Curb, 0.0) * (bE2 ? (P.bAsphalt ? 0.5 : 0.0) : 1.0);
@@ -437,7 +442,7 @@ namespace
 				else
 				{
 					FRibbonParams Rp; Rp.Width = Road.Width; Rp.Shoulder = Road.Shoulder; Rp.Curb = Road.Curb; Rp.Tint = TintFor(Style, Surface);
-					{ static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.RoadEdge2")); Rp.bEdge2 = Cv && Cv->GetInt() != 0; Rp.bAsphalt = Surface == TEXT("asphalt"); }
+					{ Rp.bEdge2 = CvTownRoadEdge.GetValueOnGameThread() != 0; Rp.bAsphalt = Surface == TEXT("asphalt"); }
 					if (Style) Rp.Crown = Style->N(TEXT("crown"), Rp.Crown);
 					FRibbon Ribbon;
 					BuildRibbon(Road.Line, Y, Rp, GroundFn, Ribbon);
