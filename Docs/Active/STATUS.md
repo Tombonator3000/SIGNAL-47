@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 05:09 (d214), versjon 0.9.214
+
+Nattskift 25.–26. nov. Ikke spilt av menneske.
+
+- **Toalettet, runde 2 (`s47.look.ToiletV2`):** lave plasthetter på doens bolter i stedet for hvite kuler; speilglasset skarpere (glassruhet skalert, kantene og rammen beholder matt avflassing); valgfri støvdis i lysrørets lys (`s47.look.ToiletV2Haze`, 0 = av som standard, 1 = svak glød, 2 = bare lysrørets spredning; Tom avgjør).
+- **Dieselaggregatet** står 32 cm lenger sør med nytt toalett, så det ikke går inn i toalettets hjørne (Looks: SARO-veggene uten treff).
+- **Fastlåst opptakssak (`s47.loop.StaleTakeReset`, 0 som standard, Tom avgjør):** et opptak som ble stående halvferdig etter strømbrudd eller at antennen svingte, nektet alle kort i fem netter i 30-netters-kjøringen (netter 12–16, betaling $8, 0, 0, 0, 0). Med bryteren på slippes en slik sak kl. 08:00 neste dag, med melding til spilleren.
+- **Uke 2 (`s47.loop.Week2Lull`, 0 som standard):** litt tettere småhendelser i uke 2 (etter 65 min, inntil tre per natt).
+- **Prøver:** selvtest OK; toalettprøven 16/16 PASS med dis 0 og 1 og med gammelt toalett; Looks 83 PASS, 3 FAIL (Main Street, kjent); full gate PASS, levering ALL PASS.
+
 ## Installert 26. november kl. 01:59 (d213), versjon 0.9.213
 
 Nattskift 25.–26. nov. Ikke spilt av menneske.
