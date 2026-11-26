@@ -64,6 +64,7 @@ private:
 		TStrongObjectPtr<USceneCaptureComponent2D> Capture;
 		double Last = -1;                              // FPlatformTime of its last capture
 		bool bImage = false;                           // captured since it went live
+		int32 Lite = 0;                                // the s47.perf.MirrorLite set this capture has (0: as registered)
 	};
 	FGlass Glass[Count];
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden;    // never in any mirror: our own planes
