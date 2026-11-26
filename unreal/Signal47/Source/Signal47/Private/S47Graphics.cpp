@@ -156,6 +156,6 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 		Check(MirrorHigh == 2 && MirrorTier.Mirrors == 0, TEXT("mirrors: normalize clamps to 0..2"));
 	}
 	Ok &= S47VramGuard::SelfTest(Out); // VRAM-GUARD-20261123: the budget model, the caps and the level it runs
-	Ok &= S47Perf::SelfTest(Out); // GPU-FPS-20261126: the s47.perf cuts exist, are 0 by default and name real engine variables
+	Ok &= S47Perf::SelfTest(Out); // GPU-FPS-20261126: the s47.perf cuts exist, are 1 (on) by default and name real engine variables
 	return Ok;
 }

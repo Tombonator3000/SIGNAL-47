@@ -31,7 +31,7 @@ namespace
 			// in every view (street north 30.4 -> 28.6 ms, cab 36.5 -> 34.9, yard 22.2 -> 20.9); pictures at full size the same within the
 			// run-to-run noise (pairs in ~/scratch-bm/gpu-fps-20261126/pairs/dice4). Only below 100 % render scale (the measured case):
 			// there 4 internal pixels are still under 7 output pixels; Ultra (100 %) is not measured with it and keeps 2.
-			{ TEXT("NaniteDice"), TEXT("GPU-FPS-20261126: 1 = Nanite tessellation dices to 4 internal pixels (r.Nanite.DicingRate 4) below 100 % render scale; 0 = 2 as today"),
+			{ TEXT("NaniteDice"), TEXT("GPU-FPS-20261126: 1 = Nanite tessellation dices to 4 internal pixels (r.Nanite.DicingRate 4) below 100 % render scale; 0 = 2 as before (default 1, Tom 26 Nov)"),
 				[](const FS47GraphicsSettings& G) { return G.RenderScale < 100; },
 				{ { TEXT("r.Nanite.DicingRate"), [](const FS47GraphicsSettings&) { return 4.f; } } } },
 			// GPU-FPS-20261126 follow-up (~/scratch-bm/gpu-fps-20261126/mirror-lite): the VSM shadow depths are ~80 shadow maps a frame at SARO
@@ -39,7 +39,7 @@ namespace
 			// the cost is culling, and the second (HZB) occlusion pass costs more than it saves. MEASURED in editor -game, High 2560x1440 60 %,
 			// 02:15, static views: ShadowDepths -0.95 ms (control), -0.83 (yard), -1.31 (street north); GPU -0.9..-1.6 ms; pictures the same
 			// within run-to-run noise (pairs-hzb0). NOT measured while driving (many fresh pages a frame, where HZB culling pays most).
-			{ TEXT("ShadowNoHZB"), TEXT("GPU-FPS-20261126: 1 = no HZB occlusion pass for Nanite virtual shadow maps (r.Shadow.Virtual.UseHZB 0); 0 = 1 as today"),
+			{ TEXT("ShadowNoHZB"), TEXT("GPU-FPS-20261126: 1 = no HZB occlusion pass for Nanite virtual shadow maps (r.Shadow.Virtual.UseHZB 0); 0 = 1 as before (default 1, Tom 26 Nov)"),
 				[](const FS47GraphicsSettings& G) { return G.Shadows > 0; },
 				{ { TEXT("r.Shadow.Virtual.UseHZB"), [](const FS47GraphicsSettings&) { return 0.f; } } } },
 		};
@@ -52,7 +52,7 @@ namespace
 		if (V.IsEmpty())
 			for (const FCut& C : Cuts())
 			{
-				V.Add(MakeUnique<FAutoConsoleVariable>(*FString::Printf(TEXT("s47.perf.%s"), C.Name), 0, C.Help, ECVF_Default));
+				V.Add(MakeUnique<FAutoConsoleVariable>(*FString::Printf(TEXT("s47.perf.%s"), C.Name), 1, C.Help, ECVF_Default));
 				(*V.Last())->OnChangedDelegate().AddLambda([](IConsoleVariable*)
 				{
 					if (!GApplying && GReapply) GReapply();
@@ -107,7 +107,7 @@ bool S47Perf::SelfTest(TArray<FString>& Out)
 	for (const FCut& C : Cuts())
 	{
 		IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*FString::Printf(TEXT("s47.perf.%s"), C.Name));
-		Check(V && V->GetInt() == 0, FString::Printf(TEXT("s47.perf.%s exists and is 0 (today's picture) by default"), C.Name));
+		Check(V && V->GetInt() == 1, FString::Printf(TEXT("s47.perf.%s exists and is 1 (on, Tom 26 Nov) by default"), C.Name));
 		for (const FSet& S : C.Sets) Check(IConsoleManager::Get().FindConsoleVariable(S.Name) != nullptr, FString::Printf(TEXT("%s: engine variable %s exists"), C.Name, S.Name));
 	}
 	return Ok;
