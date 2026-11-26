@@ -120,9 +120,12 @@ namespace S47LandWindmillLocal
   if(auto* C=Mill.Water.Get())
   {
    static const auto* CVarTone=IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("s47.look.LandPlaceTone"));
-   if(!CVarTone||CVarTone->GetValueOnGameThread()!=0)
+   // LAND-PLACES2-20261126 (default 0, Tom decides): the water blacker and fully mirror-smooth so the moon's disc has the most contrast to read against.
+   static const auto* CVarTwo=IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("s47.look.LandPlaces2"));
+   const bool bTwo=CVarTwo&&CVarTwo->GetValueOnGameThread()!=0;
+   if(bTwo||!CVarTone||CVarTone->GetValueOnGameThread()!=0)
     if(UMaterialInterface* Mat=C->GetMaterial(0))if(UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Mat,C))
-    {Mid->SetScalarParameterValue(TEXT("Roughness"),.012f);Mid->SetScalarParameterValue(TEXT("Specular"),1.f);Mid->SetVectorParameterValue(TEXT("Color"),FLinearColor(.006f,.009f,.008f,1.f));C->SetMaterial(0,Mid);}
+    {Mid->SetScalarParameterValue(TEXT("Roughness"),bTwo?.003f:.012f);Mid->SetScalarParameterValue(TEXT("Specular"),1.f);Mid->SetVectorParameterValue(TEXT("Color"),bTwo?FLinearColor(.002f,.003f,.003f,1.f):FLinearColor(.006f,.009f,.008f,1.f));C->SetMaterial(0,Mid);}
   }
   if(!Mill.bFarm)
   {

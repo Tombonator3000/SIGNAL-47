@@ -482,10 +482,10 @@ namespace
     }
     case 281:if(!Use(FS47Darkroom::SwitchId))return false;Go(282);break;
     case 282:if(!Check(F.Darkroom->SafelightOn(),TEXT("actual safelight switch input turns the safelight on"))||!Place(TEXT("wetBench")))return false;Go(28);break;
-    case 28:if(M->Web->IsDoorOpen(TEXT("labDoor")))return Finish(false,TEXT("lab door open: close through ordinary door input; harness will not force it"));if(!Use(TEXT("wetBench")))return false;Go(29);break;
+    case 28:if(M->Web->IsDoorOpen(TEXT("labDoor")))return Finish(false,TEXT("lab door open: close through ordinary door input; harness will not force it"));if(!(FS47Darkroom::StepsForTest(TEXT("the normal journey")),Use(TEXT("wetBench"))))return false;Go(29);break;
     case 29:if(!Click(TEXT("LOAD SEALED FILM INTO TANK")))return false;Go(30);break;
     case 30:if(!Check(Shot()&&Shot()->LabStage==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+20,TEXT("actual first lab action retained; no photo payment")))return false;SaveMenu();break;
-    case 40:if(!Check(F.Darkroom&&F.Darkroom->SafelightOn(),TEXT("the safelight survives normal Continue"))||!Use(TEXT("wetBench")))return false;Go(41);break; // D45-20261110
+    case 40:if(!Check(F.Darkroom&&F.Darkroom->SafelightOn(),TEXT("the safelight survives normal Continue"))||!(FS47Darkroom::StepsForTest(TEXT("the normal journey")),Use(TEXT("wetBench"))))return false;Go(41);break; // D45-20261110
     case 41:if(!Click(TEXT("TRANSFER CONTACT PRINT TO FIXER")))return false;Go(42);break;
     case 42:if(!Check(Shot()&&Shot()->LabStage==2,TEXT("actual fixer action completed"))||!Click(TEXT("COLLECT AND EXAMINE PRINT")))return false;Go(43);break;
     case 43:if(!Check(Shot()&&Shot()->IsDeveloped()&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+20,TEXT("same developed ordinary photo grants no payment")))return false;M->UI->Close(true);
@@ -607,7 +607,7 @@ namespace
     case 4524:if(Age-At<1)return true;Snap(TEXT("09-lonnstoast"));if(F.Darkroom&&!F.Darkroom->SafelightOn()){if(!Place(FS47Darkroom::SwitchId,FVector(.9,0,0)))return false;Go(4530);}else{if(!Place(TEXT("wetBench")))return false;Go(4532);}break;
     case 4530:if(!Use(FS47Darkroom::SwitchId))return false;Go(4531);break;
     case 4531:if(!Check(F.Darkroom->SafelightOn(),TEXT("actual safelight switch input before the barn print"))||!Place(TEXT("wetBench")))return false;Go(4532);break;
-    case 4532:if(!Check(!M->Web->IsDoorOpen(TEXT("labDoor")),TEXT("lab door must already be closed; no forced door state"))||!Use(TEXT("wetBench")))return false;Go(4533);break;
+    case 4532:if(!Check(!M->Web->IsDoorOpen(TEXT("labDoor")),TEXT("lab door must already be closed; no forced door state"))||!(FS47Darkroom::StepsForTest(TEXT("the normal journey")),Use(TEXT("wetBench"))))return false;Go(4533);break;
     case 4533:if(!Click(TEXT("LOAD SEALED FILM INTO TANK")))return false;Go(4534);break;
     case 4534:if(!Check(EventShot()&&EventShot()->LabStage==1,TEXT("barn film processed"))||!Click(TEXT("TRANSFER CONTACT PRINT TO FIXER")))return false;Go(4535);break;
     case 4535:if(!Check(EventShot()&&EventShot()->LabStage==2,TEXT("barn print fixed"))||!Click(TEXT("COLLECT AND EXAMINE PRINT")))return false;Go(4536);break;

@@ -351,7 +351,7 @@ bool FS47Missions::AtVantage(int32& OutWhich) const
 }
 bool FS47Missions::InSaroRoom() const
 {
- return M&&M->Web&&M->Player&&M->Web->Area()==S47MAld::Saro&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos);
+ return M&&M->Web&&M->Player&&M->Web->Area()==S47MAld::Saro&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos)&&!M->Player->OnRoof(); // (LADDERS-20261126: not on its roof)
 }
 FS47MissionFacts FS47Missions::Facts(bool bWithGate)
 {

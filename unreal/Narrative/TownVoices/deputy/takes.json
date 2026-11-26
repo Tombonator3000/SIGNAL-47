@@ -21,6 +21,13 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 2.11
     },
+    "DP_again": {
+      "file": "TownVoices/deputy/DP_again.wav",
+      "sha256": "0e039807d248475cf652a34944354087e8c4c1dbb4f940c268539a26a95fd352",
+      "duration_seconds": 0.8,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.6
+    },
     "DP_back": {
       "file": "TownVoices/deputy/DP_back.wav",
       "sha256": "42d372d1999ddf7e95ab65221981842ebac4612cb5e6c01badd985bc67e90d55",

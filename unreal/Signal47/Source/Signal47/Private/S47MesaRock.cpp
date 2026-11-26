@@ -1,6 +1,7 @@
 #include "S47MesaRock.h"
 #include "S47FreeformTerrain.h"
 #include "S47Web.h"
+#include "S47Station01Fix.h"
 #include "S47FarmWorld.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
@@ -52,11 +53,16 @@ namespace
    bMesaFresh=false;MesaSlots.RemoveAll([](const FMesaSlot& S){return !S.Mid.IsValid();});
    for(const FMesaSlot& S:MesaSlots)S.Mid->SetVectorParameterValue(TEXT("Tint"),bReal?FMath::Lerp(S.Story,FLinearColor(1.07f,.92f,.84f),.7f)*FLinearColor(.66f,.76f,.90f):S.Story);
   }
-  if(bReal==bLastReal&&FMath::Abs(Day-LastDay)<.002f)return;
-  bLastReal=bReal;LastDay=Day;
+  // SURVEY-01: with s47.look.Station01Fix 1 this instance is STATION 01's sand too, so it darkens after a shower as TickUnderfoot's
+  // tracks and sand do (the same term); with the fix off the yard keeps its dry tone, as before
+  const float Wet=bReal&&S47Station01Fix::On()?float(FS47WeatherLive::GroundWet(S47Weather::Live())):0.f;
+  static float LastWet=0;
+  if(bReal==bLastReal&&FMath::Abs(Day-LastDay)<.002f&&FMath::Abs(Wet-LastWet)<.004f&&!(Wet==0.f&&LastWet>0.f))return;
+  bLastReal=bReal;LastDay=Day;LastWet=Wet;
+  const float WetD=1.f-.42f*FMath::Pow(FMath::Clamp(Wet,0.f,1.f),1.3f);
   const auto Tint=[&](const FLinearColor& Real){return bReal?FMath::Lerp(StoryTint,Real,Day):StoryTint;};
   // (Where the relief is on this is only the old road's ground. .175 .225 .265 read 170,134,110; now toward the one soil, see SoilDay.)
-  Mid->SetVectorParameterValue(TEXT("GroundTint"),Tint(FLinearColor(.164f,.211f,.240f)));
+  Mid->SetVectorParameterValue(TEXT("GroundTint"),Tint(FLinearColor(.164f,.211f,.240f))*FLinearColor(WetD,WetD,WetD,1.f));
   Mid->SetScalarParameterValue(TEXT("GravelAmount"),bReal?.85f:StoryGravel);
   Mid->SetScalarParameterValue(TEXT("CrustAmount"),bReal?.75f:StoryCrust);
   if(auto* Seam=SeamMid.Get())
@@ -159,6 +165,8 @@ namespace
   for(const FUnderSlot& S:UnderSlots)S.Mid->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(S.Story,S.Story*S.Scale,Day)*Dark);
  }
 }
+
+UMaterialInstanceDynamic* S47MesaRock::DesertGround(){return GroundMid.Get();}
 
 void S47MesaRock::Step(AS47Web* Web,double Dt)
 {

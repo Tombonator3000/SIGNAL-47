@@ -185,7 +185,7 @@ bool FS47IndoorDread::PlayerInPeekPlace() const
 
 bool FS47IndoorDread::InSaroBuilding() const
 {
- if(!M||!M->Web||!M->Player||M->Web->Area()!=TEXT("saro"))return false;
+ if(!M||!M->Web||!M->Player||M->Web->Area()!=TEXT("saro")||M->Player->OnRoof())return false; // (LADDERS-20261126: the roof is outside)
  for(const TCHAR* Room:{TEXT("room.bounds"),TEXT("annex.zone.southDoor"),TEXT("annex.zone.corridor"),TEXT("annex.zone.recordsDoor"),TEXT("annex.zone.records")})
   if(M->Web->Rect(Room).Contains(M->Player->Pos))return true;
  return false;
