@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 12:36 (d220), versjon 0.9.220
+
+Dagskift 26. nov. Ikke spilt av menneske. Rask gate og levering ALL PASS (første forsøk stoppet på en selvtest for SARO-stigen som sammenlignet med float-PI; testen er rettet). Fem grener, hver lest av en uavhengig leser.
+
+- **Mørkerommet (Tom 26. nov):** benken er ett trykk (`s47.photo.BenchOnePress`, 1); maskinen ved siden er forstørreren (`s47.photo.Enlarger`, 1): velg et av de seks nyeste bildene, en del og 2x/4x; $1 papir og 3 minutter; små fjerne motiv på negativet kan bekreftes hos OPS.
+- **Klatring i stiger** (`s47.play.Ladders`, 1): låvestigen til høyloftet (gangbar del med full takhøyde) og stålstigen til kontrollromstaket på SARO (taket regnes som ute). Lagring på stige eller tak gir stigefoten.
+- **Cosmic ambient med astronautradio** (`s47.audio.CosmicMix2`, 1; nivå `s47.audio.CosmicMix2Gain`, 11,4 dB): Toms godkjente v3-miks.
+- **Nye stemmelinjer:** Dales hendelseslinjer, «Something red on …» tre steder og bylinjer (godkjent av Tom; alle tolv nye Dale-linjer ASR-eksakte).
+- **Land places** (`s47.look.LandPlaces2`) og **Station01** (`s47.look.Station01Fix`): av i denne versjonen, på fra neste (Tom: «slå på forbedringer»).
+
 ## Installert 26. november kl. 11:40 (d219), versjon 0.9.219
 
 Dagskift 26. nov. Ikke spilt av menneske. Rask gate og levering ALL PASS (første forsøk stoppet fordi en selvtest som tvinger fram en skrivefeil logget ordet FAILED; ordlyden er rettet). Seks grener, hver lest av en uavhengig leser.
