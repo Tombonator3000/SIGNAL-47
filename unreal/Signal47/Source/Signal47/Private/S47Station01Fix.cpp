@@ -5,6 +5,8 @@
 #include "S47Main.h"
 #include "S47MesaRock.h"
 #include "S47Web.h"
+#include "S47Weather.h"
+#include "S47WeatherLive.h"
 #include "Components/StaticMeshComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -23,20 +25,21 @@ namespace
 	const TCHAR* const ScatterNames[] = { TEXT("scatter-block"), TEXT("scatter-slab"), TEXT("scatter-creo"), TEXT("scatter-yucca"), TEXT("scatter-grass") };
 
 	struct FGround { TWeakObjectPtr<UStaticMeshComponent> C; TWeakObjectPtr<UMaterialInterface> Was; bool bOurs = false; };
-	struct FHidden { TWeakObjectPtr<UStaticMeshComponent> C; bool bOurs = false; };
+	struct FHidden { TWeakObjectPtr<UStaticMeshComponent> C; bool bOurs = false; ECollisionEnabled::Type WasCollision = ECollisionEnabled::NoCollision; };
+	struct FNative { TWeakObjectPtr<UStaticMeshComponent> C; bool bOurs = false; int32 WasLod = 0; };
 	struct FState
 	{
 		TWeakObjectPtr<AS47Web> Web;
 		TArray<FGround> Grounds;
 		TArray<FHidden> Scatter;
-		TArray<TWeakObjectPtr<UStaticMeshComponent>> Native;
+		TArray<FNative> Native;
 		bool bFound = false;
 		double Wait = 0;
 		int32 LastOn = -1;
 		// when SARO's own instance is not there (the relief holds the yard and it was collected): one of our own, toned the same way
 		TStrongObjectPtr<UMaterialInstanceDynamic> Own;
 		FLinearColor OwnNight = FLinearColor::White;
-		float OwnDay = -1.f;
+		float OwnDay = -1.f, OwnWet = 0.f;
 	};
 	FState S;
 
@@ -54,21 +57,29 @@ namespace
 		return -1;
 	}
 
+	// Found again while the station is not whole yet (an area not built): what is already in hand keeps what was done to it.
+	template<class T> void Keep(TArray<T>& List, UStaticMeshComponent* C)
+	{
+		for (const T& Had : List) if (Had.C.Get() == C) return;
+		T New; New.C = C; List.Add(New);
+	}
 	void Find(AS47Web* W)
 	{
-		S.Grounds.Reset(); S.Scatter.Reset(); S.Native.Reset();
 		S.Web = W;
 		const int32 Root = W->Handle(TEXT("world.site.group"));
 		if (Root < 0) return;
 		const int32 Ground = ChildNamed(W, Root, TEXT("stationGround"));
 		const int32 Corridor = ChildNamed(W, ChildNamed(W, Root, TEXT("stationCorridor")), TEXT("stationCorridorGround"));
-		for (int32 I : { Ground, Corridor }) if (UStaticMeshComponent* C = MeshOf(W, I)) S.Grounds.Add({ C });
-		for (const TCHAR* Name : ScatterNames) if (UStaticMeshComponent* C = MeshOf(W, ChildNamed(W, Root, Name))) S.Scatter.Add({ C });
-		// the native kit's parts are adopted under their own names (S47FieldModels AdoptNode); the archive's stay at SARO
+		for (int32 I : { Ground, Corridor }) if (UStaticMeshComponent* C = MeshOf(W, I)) Keep(S.Grounds, C);
+		for (const TCHAR* Name : ScatterNames) if (UStaticMeshComponent* C = MeshOf(W, ChildNamed(W, Root, Name))) Keep(S.Scatter, C);
+		// the native kit's parts are adopted under their own names (S47FieldModels AdoptNode): only those under the station's group
+		// (the archive's SM_ArchiveProps_* stand at SARO under annex.*, and are never touched)
 		for (int32 I = 0; const FS47WebNode* N = W->Node(I); ++I)
 		{
 			if (!N->Name.StartsWith(TEXT("SM_FieldStation_")) && !N->Name.StartsWith(TEXT("SM_FieldKit_"))) continue;
-			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(N->Comp.Get())) S.Native.Add(C);
+			bool bStation = false;
+			for (int32 P = N->Parent; P >= 0 && !bStation; P = W->Node(P) ? W->Node(P)->Parent : -1) bStation = P == Root;
+			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(N->Comp.Get()); C && bStation) Keep(S.Native, C);
 		}
 		S.bFound = S.Grounds.Num() == 2 && S.Scatter.Num() == UE_ARRAY_COUNT(ScatterNames) && S.Native.Num() > 0;
 		UE_LOG(LogS47Station01Fix, Display, TEXT("S47: Station01Fix found %d of 2 ground meshes, %d of %d web scatter draws, %d native parts"),
@@ -95,11 +106,14 @@ namespace
 			S.OwnDay = -1.f;
 		}
 		// the same tone S47MesaRock ApplyGround gives SARO's yard in Freeform
+		// (and the showers' wet, as S47MesaRock gives the shared one while the fix is on)
 		const float Day = DayAt(M);
-		if (FMath::Abs(Day - S.OwnDay) > .002f)
+		const float Wet = M && M->IsFreeform() ? float(FS47WeatherLive::GroundWet(S47Weather::Live())) : 0.f;
+		if (FMath::Abs(Day - S.OwnDay) > .002f || FMath::Abs(Wet - S.OwnWet) > .004f || (Wet == 0.f && S.OwnWet > 0.f))
 		{
-			S.OwnDay = Day;
-			S.Own->SetVectorParameterValue(TEXT("GroundTint"), FMath::Lerp(S.OwnNight, FLinearColor(.164f, .211f, .240f), Day));
+			S.OwnDay = Day; S.OwnWet = Wet;
+			const float D = 1.f - .42f * FMath::Pow(FMath::Clamp(Wet, 0.f, 1.f), 1.3f);
+			S.Own->SetVectorParameterValue(TEXT("GroundTint"), FMath::Lerp(S.OwnNight, FLinearColor(.164f, .211f, .240f), Day) * FLinearColor(D, D, D, 1.f));
 			S.Own->SetScalarParameterValue(TEXT("GravelAmount"), .85f);
 		}
 		return S.Own.Get();
@@ -131,12 +145,24 @@ namespace
 		{
 			UStaticMeshComponent* C = H.C.Get();
 			if (!C) continue;
-			if (bHide && !H.bOurs && !C->bHiddenInGame) { C->SetHiddenInGame(true); H.bOurs = true; }
-			else if (!bHide && H.bOurs) { C->SetHiddenInGame(false); H.bOurs = false; }
+			// purely visual: no walk collider, hide spot or evidence uses them (the walks are the export's rectangles), so their
+			// line-of-sight collision goes with them; given back as it was, and not shown again if the web hid it meanwhile
+			if (bHide && !H.bOurs && !C->bHiddenInGame)
+			{
+				H.WasCollision = C->GetCollisionEnabled(); H.bOurs = true;
+				C->SetHiddenInGame(true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			}
+			else if (!bHide && H.bOurs)
+			{
+				C->SetHiddenInGame(false); C->SetCollisionEnabled(H.WasCollision); H.bOurs = false;
+			}
 		}
-		for (const TWeakObjectPtr<UStaticMeshComponent>& N : S.Native)
+		for (FNative& N : S.Native)
 		{
-			if (UStaticMeshComponent* C = N.Get(); C && C->ForcedLodModel != (bOn ? 1 : 0)) C->SetForcedLodModel(bOn ? 1 : 0);
+			UStaticMeshComponent* C = N.C.Get();
+			if (!C) continue;
+			if (bOn && !N.bOurs) { N.WasLod = C->ForcedLodModel; N.bOurs = true; if (C->ForcedLodModel != 1) C->SetForcedLodModel(1); }
+			else if (!bOn && N.bOurs) { if (C->ForcedLodModel != N.WasLod) C->SetForcedLodModel(N.WasLod); N.bOurs = false; }
 		}
 	}
 }
@@ -150,19 +176,21 @@ void S47Station01Fix::Step(AS47Web* Web, double Dt)
 	if ((S.Wait -= Dt) > 0 && On == S.LastOn) return;
 	S.Wait = .5;
 	// a new world: nothing of ours is in it; the same one not yet whole (an area not loaded): look again while nothing is changed
-	if (S.Web.Get() != Web) { S.LastOn = -1; Find(Web); }
-	else if (!S.bFound && S.LastOn != 1) Find(Web);
+	if (S.Web.Get() != Web) { S.Grounds.Reset(); S.Scatter.Reset(); S.Native.Reset(); S.LastOn = -1; Find(Web); }
+	else if (!S.bFound) Find(Web);
 	Apply(US47Main::Get(Web), On != 0);
 	if (On != S.LastOn) UE_LOG(LogS47Station01Fix, Display, TEXT("S47: %s"), *Describe());
 	S.LastOn = On;
 }
+
+bool S47Station01Fix::On() { return CvStation01Fix.GetValueOnGameThread() != 0; }
 
 FString S47Station01Fix::Describe()
 {
 	int32 Sand = 0, Hidden = 0, Lod0 = 0;
 	for (const FGround& G : S.Grounds) Sand += G.bOurs ? 1 : 0;
 	for (const FHidden& H : S.Scatter) Hidden += H.bOurs ? 1 : 0;
-	for (const TWeakObjectPtr<UStaticMeshComponent>& N : S.Native) Lod0 += N.IsValid() && N->ForcedLodModel == 1 ? 1 : 0;
+	for (const FNative& N : S.Native) Lod0 += N.bOurs && N.C.IsValid() ? 1 : 0;
 	return FString::Printf(TEXT("s47.look.Station01Fix %d: desert ground on %d of %d station sand meshes (%s), %d of %d web scatter draws hidden, %d of %d native parts held at LOD0"),
 		CvStation01Fix.GetValueOnGameThread(), Sand, S.Grounds.Num(), S47MesaRock::DesertGround() ? TEXT("SARO's instance") : S.Own.IsValid() ? TEXT("own instance") : TEXT("none"),
 		Hidden, S.Scatter.Num(), Lod0, S.Native.Num());
