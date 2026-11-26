@@ -1,6 +1,7 @@
 #include "S47Web.h"
 #include "S47DevEvents.h"
 #include "S47OutsideLight.h"
+#include "S47TexCap.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -465,6 +466,7 @@ TSharedPtr<FJsonObject> AS47Web::GraphicsReadback() const
 void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 {
 	Graphics = Settings; Graphics.Normalize();
+	S47TexCap::SetUltra(Graphics.PresetId() == TEXT("ultra")); // D203-20261126 (s47.perf.Tex8kBias): 8192 imports at 4096 below Ultra
 	LightingQuality = Graphics.Detail; // Existing local-lamp/decorative budgets keep their meaning.
 	const int32 Shadow = Graphics.Shadows, GI = Graphics.IndirectLighting, Reflection = Graphics.ResolvedReflections();
 	// Broad scalability groups come first: shadows also write volumetric-fog variables.
@@ -545,6 +547,7 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	UpdateNativeFog(); // Apply the Fog Off/Low gate before the menu's immediate readback.
 	// GPU-FPS-20261126: the s47.perf cuts last, over the tier's own values (all 0 by default: nothing changes); a change of one at runtime
 	// applies the graphics again from here
+	FS47Look86::SetOption(Graphics.Look86); // LOOK86-OPTION-20261126: the options row (OFF 0, SUBTLE half, FULL 1)
 	S47Mirrors::SetQuality(Graphics.Mirrors); // MIRROR-OPTION-20261126: the truck mirrors' tier (s47.perf.MirrorLite / MirrorEveryOther 1 still force their cut)
 	S47Perf::SetReapply([Web = TWeakObjectPtr<AS47Web>(this)] { if (Web.IsValid()) Web->ApplyGraphicsSettings(Web->GetGraphicsSettings()); });
 	S47Perf::Apply(Graphics);

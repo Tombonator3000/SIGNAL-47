@@ -107,6 +107,8 @@ struct SIGNAL47_API FS47Look86
 	static bool Toggle();
 	/** The tour's switch (the console's priority, so it wins over -S47Look86). */
 	static void SetMaster(double V);
+	/** The options row (0 off, 1 subtle = master 0.5, 2 full = 1): sets the master when the choice changes. A first apply of 0 leaves -S47Look86 and the console alone. */
+	static void SetOption(int32 Tier);
 
 	/** What is drawn now, for the tour: the master drawn (0 when off), the frame it last changed, the lighting's last daylight and sun. */
 	static double DrawnMaster();

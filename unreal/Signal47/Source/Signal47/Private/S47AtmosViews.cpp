@@ -67,6 +67,11 @@ namespace S47AtmosViewsLocal
 		// a hot afternoon: down the highway south of town and down the town's street, the heat held at 1
 		{ TEXT("highway-heat"), TEXT("road"), 15.0, 8001.8, 2335, UE_DOUBLE_PI, -0.01, false, 0, 0, 0, EKind::Walk, false, true, nullptr },
 		{ TEXT("town-street-heat"), TEXT("diner"), 15.0, 8000, 2052, 0, 0, true, 8000.5, 0.5, 2160, EKind::Walk, false, true, nullptr },
+		// T16-15 (s47.look.TownRoadEdge, picked with -S47AtmosViewsOnly=re2-): the road's edge by day at three spots. The kerb is built when the
+		// world is, so the before and after are two runs, not the two halves of one: -ExecCmds="s47.look.TownRoadEdge 0" into one -S47AtmosDir, then 1 into another.
+		{ TEXT("re2-main-street"), TEXT("diner"), 15.0, 8000, 2052, 0, 0, true, 8000.5, -1.0, 2110, EKind::Walk, false, false, nullptr },
+		{ TEXT("re2-saro-road"), TEXT("road"), 15.0, 8001.8, 2335, UE_DOUBLE_PI, -0.12, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("re2-crossing"), TEXT("diner"), 15.0, 8001, 2135, 0, 0, true, 7988, -0.8, 2160, EKind::Walk, false, false, nullptr },
 		// the East Wing's threshold by day (the sun through the blinds; the haze is off by day)
 		{ TEXT("ew-threshold-day"), TEXT("saro"), 15.5, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, nullptr },
 		// the gas station from 17:45 to 19:00, every quarter of an hour: the gold and rose last longer, the deep blue less

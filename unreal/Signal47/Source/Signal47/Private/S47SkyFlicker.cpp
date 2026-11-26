@@ -17,6 +17,7 @@ namespace S47SkyFlickerLocal
 	TAutoConsoleVariable<float> CvStrobe(TEXT("s47.fx.SkyStrobe"), 1.f, TEXT("SKY-FLICKER: the strobe's and the beacon's strength, 0 to 2 (never more than three flashes a second; none with Calm flashes)."));
 	TAutoConsoleVariable<float> CvTwinkle(TEXT("s47.fx.SkyTwinkle"), 1.f, TEXT("SKY-FLICKER: the scintillation (the air's twinkle of brightness and, low down, of colour), 0 to 2."));
 	TAutoConsoleVariable<float> CvShimmer(TEXT("s47.fx.SkyShimmer"), 1.f, TEXT("SKY-FLICKER: the heat-shimmer wobble, 0 to 3 (1: about a pixel far off)."));
+	TAutoConsoleVariable<int32> CvFlareFar(TEXT("s47.look.SkyFlareFar"), 1, TEXT("TOMTEST-20261126 (Tom, \"23: ja\"): 1 the sky lights read at 1 to 3 km: the flare layer's size grows with distance (3.5 mrad under 300 m, up to 14 mrad from 2 km, capped at 60 m), and the barn, mission and case lights, which do not strobe, get a faint steady flare so the layer shows on them too. 0 = as before (3.5 mrad, no steady flare). Never touches the star sky."));
 	TAutoConsoleVariable<int32> CvFlare(TEXT("s47.fx.SkyFlare"), 1, TEXT("SKY-FLICKER: 1 adds NS_S47_SkyFlare to each light when it is in the build (breathing halo, anamorphic flare and bloom pop on each flash, sparkles shed round the core, a faint trail when it moves); 0 none."));
 	TAutoConsoleVariable<float> CvTrail(TEXT("s47.fx.SkyTrail"), 1.f, TEXT("SKY-FLICKER: the trail a fast light leaves across the sky, 0 to 2."));
 	TAutoConsoleVariable<int32> CvFilmNoDepth(TEXT("s47.fx.FilmNoDepth"), 1, TEXT("SKY-FLICKER: 1 a mesh kept only for the field camera's film (the low lights' spheres, the strike's segments) leaves the depth pass too while it is not drawn (it punched a black speck through each light's glow); 0 as before."));
@@ -67,6 +68,7 @@ const TCHAR* S47SkyFlicker::RoleName(ERole R)
 
 bool S47SkyFlicker::On() { return SSF::CvOn.GetValueOnGameThread() != 0; }
 bool S47SkyFlicker::FlareOn() { return On() && SSF::CvFlare.GetValueOnGameThread() != 0; }
+bool S47SkyFlicker::FlareFar() { return SSF::CvFlareFar.GetValueOnGameThread() != 0; }
 bool S47SkyFlicker::FilmNoDepth() { return SSF::CvFilmNoDepth.GetValueOnGameThread() != 0; }
 
 S47SkyFlicker::FKnobs S47SkyFlicker::Knobs()
@@ -172,7 +174,17 @@ double S47SkyFlicker::FlareSizeCm(double CoreCm, double DistM)
 	const double C = FMath::IsFinite(CoreCm) ? FMath::Max(1.0, CoreCm) : 1.0;
 	const double D = FMath::IsFinite(DistM) ? FMath::Max(0.0, DistM) : 0.0;
 	// at least 3.5 milliradians across (about three and a half pixels at 1600 wide, 90 degrees): the streaks then reach well out
-	return FMath::Clamp(FMath::Max(C, D * 100.0 * .0035), 1.0, 3000.0);
+	if (!FlareFar()) return FMath::Clamp(FMath::Max(C, D * 100.0 * .0035), 1.0, 3000.0);
+	// SKY-FLARE-FAR-20261126: the angle grows with distance, 3.5 mrad under 300 m up to 14 mrad from 2 km, so a light at 1 to 3 km still reads
+	const double Mrad = .0035 * (1.0 + 3.0 * SSF::Smooth(300.0, 2000.0, D));
+	return FMath::Clamp(FMath::Max(C, D * 100.0 * Mrad), 1.0, 6000.0);
+}
+
+double S47SkyFlicker::SteadyFlare(double DistM)
+{
+	if (!FlareFar()) return 0.0;
+	const double D = FMath::IsFinite(DistM) ? FMath::Max(0.0, DistM) : 0.0;
+	return .15 + .3 * SSF::Smooth(30.0, 800.0, D); // faint, steady: the layer reads on lights that never flash
 }
 
 double S47SkyFlicker::SparkleRate(const FFlick& F, bool bLowFx, bool bCalm)
@@ -259,7 +271,7 @@ bool S47SkyFlicker::SelfTest(TArray<FString>& Lines)
 	Check(Z.Bright == 1 && Z.Source == 1 && Z.Flare == 0 && Z.Halo == 1 && Z.Wobble.IsZero() && Z.Tint.Equals(FLinearColor::White), TEXT("s47.fx.SkyFlicker 0: nothing changes (the round-2 look)"));
 	// sizes and rates
 	FFlick Flash; Flash.Flare = 1.4;
-	Check(FlareSizeCm(100, 1000) >= 340 && FlareSizeCm(500, 10) == 500 && FlareSizeCm(1e9, 1e9) <= 3000 && SparkleRate(Flash, false, false) <= 60 && SparkleRate(Flash, true, false) < SparkleRate(Flash, false, false)
+	Check(FlareSizeCm(100, 1000) >= 340 && FlareSizeCm(500, 10) == 500 && FlareSizeCm(1e9, 1e9) <= 6000 && (!FlareFar() || (FlareSizeCm(100, 2000) >= 2 * 100 * 2000 * .0035 && FlareSizeCm(100, 1000) > FlareSizeCm(100, 300) * 3.3 && SteadyFlare(1000) > SteadyFlare(10) && SteadyFlare(1e9) <= .5)) && SparkleRate(Flash, false, false) <= 60 && SparkleRate(Flash, true, false) < SparkleRate(Flash, false, false)
 		&& TrailRate(0, 1, false) == 0 && TrailRate(.2, 1, false) > 0 && TrailRate(.2, 1, true) < TrailRate(.2, 1, false) && TrailRate(.2, 0, false) == 0,
 		TEXT("the flare's size reads far off and stays bounded; sparkles bounded and fewer on Low; a trail only when a light crosses the sky"));
 	Check(FlareUsers().Num() == 8 && FMath::Abs(ElevationDeg(FVector::ZeroVector, FVector(100, 0, 100)) - 45.0) < 1e-6, TEXT("the flare's parameters; elevation"));

@@ -101,6 +101,12 @@ namespace S47TownRemodel
  // height), what is looked at, the hour. By day first, then at night (the clock only goes forward).
  struct FTourView { FString Name; FVector Feet = FVector::ZeroVector, Look = FVector::ZeroVector; double Hour = 12; };
  TArray<FTourView> TourViews();
+ // CALICHE-GROUND-20261112 (s47.town.GroundFeedSheriff): the before/after views of a standing building's footing (the street, the front
+ // and the back corner, on the land, 11:00; "<id>-ground-street" etc.), and what the land is there now: under the floor at each corner
+ // of the footprint and 1 m out from each exterior door (or its platform). bOk: no corner more than the skirt's 2 m over the land, no
+ // corner or door under it. Empty / a "does not stand" line for a building not standing.
+ TArray<FTourView> GroundViews(const FString& Building);
+ FString GroundReport(const FString& Building, bool& bOk);
 
  // In the world, after the town is built (-S47TownRemodelTest, S47TownRemodelViews.cpp): every building asked for stands; the walker
  // put down in each room, on each landing and along each flight is on the floor the contract says and in no wall; each door opens

@@ -12,6 +12,8 @@
 #include "S47Main.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
+#include "S47GroundEdits.h"
+#include "S47FreeformTerrain.h"
 #include "S47Story.h"
 #include "S47Three.h"
 #include "S47Timeline.h"
@@ -90,6 +92,9 @@ static TAutoConsoleVariable<int32> CVarTownRemodelExposure(TEXT("s47.TownRemodel
  TEXT("TOWN-LOOK2-20261119: 1 (default) each rebuilt building's rooms get their own exposure (Config/TownRemodel/_look.json exposure; exposure only, no grade); 0 none. Read when it stands."));
 static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemodelShadowNear"), 4.f,
  TEXT("TOWN-LOOK2-20261119: a rebuilt building's room lights cast shadows only with the player within this many metres of it (inside, at a door or a window; 0: always). Measured 19 Nov: the sheriff's six from the street at noon cost 1.2 ms."));
+// CALICHE-GROUND-20261112 (Docs/Active/TODO.md): the Feed & Seed and the sheriff set in the ground (GroundPad below)
+static TAutoConsoleVariable<int32> CVarGroundFeedSheriff(TEXT("s47.town.GroundFeedSheriff"), 0,
+ TEXT("CALICHE-GROUND-20261112: 1 the Feed & Seed's and the sheriff's land is levelled under them (a pad at the floor less two risers over the footprint, platforms, steps' feet, ground props and front walk, a smooth bank back to the land; Config/TownRemodel/_look.json ground_pad), the steps, walk and props seated on it; 0 (default) the land as today. Read when a building stands (start or a new world). The drawn ground mesh follows only once site_ground.py has baked it."));
 static TAutoConsoleVariable<int32> CVarTownRemodelGround(TEXT("s47.TownRemodelGround"), 1,
  TEXT("TOWN-LOOK2-20261119: 1 (default) the rebuilt buildings stand in a strip of the town's gravel and the street lot is moved under the new front; 0 as before. Read when a building stands."));
 // LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the exposure boxes drawn at last, one switch per place (S47TownRemodel.h FLookVolume)
@@ -689,13 +694,16 @@ namespace
   const FLinearColor ByDay(.781f, .785f, .765f, 1.f), Night(4.17f, 3.28f, 2.96f, 1.f);
   for (const FGroundTone& Row : GroundTones) if (UMaterialInstanceDynamic* Mid = Row.Mid.Get()) Mid->SetVectorParameterValue(TEXT("Tint"), Row.Tint * ByDay * FMath::Lerp(Night, FLinearColor::White, Day));
  }
+ // The highway's shoulder on a building's front side, world three-space x (the road's origin is world x 8000, the shoulder
+ // S47RoadTerrain::HWY.Shoulder = 6 m out from the centre line): where the street lot ends, the front kit's lot edges and the ground pad's bank stop.
+ double RoadEdgeX(const FPlan& P) { return 8000 - P.Front * S47RoadTerrain::HWY.Shoulder; }
  // The street lot in front (S47Lived's LivedLot_<room>, laid from the old building's assembly footprint) put under the new front:
  // across the new footprint and out from the new facade to the shoulder. Once per world, when S47Lived has made it.
  bool MoveLot(AS47Web* W, const FPlan& P)
  {
   UDecalComponent* D = FindObject<UDecalComponent>(W, *FString::Printf(TEXT("LivedLot_%s"), P.D->Access));
   if (!D) return false;
-  const double FX = P.Root.X + (P.Front > 0 ? P.Foot.X1 : P.Foot.X0), Edge = 8000 - P.Front * 6., Out = (Edge - FX) * P.Front;
+  const double FX = P.Root.X + (P.Front > 0 ? P.Foot.X1 : P.Foot.X0), Edge = RoadEdgeX(P), Out = (Edge - FX) * P.Front;
   if (Out < 1 || Out > 40) return true;
   const double XM = FX + P.Front * Out * .5, ZM = P.Root.Z - (P.Foot.Y0 + P.Foot.Y1) / 2, Half = (P.Foot.Y1 - P.Foot.Y0) / 2;
   const FVector Was = D->GetComponentLocation();
@@ -862,7 +870,7 @@ namespace
    if (Path) { MeshStain(W, P, ParentComp, Parent, Path, FVector2D(From - Sg * .15, My), FVector2D(From + Sg * S47J::Num(K, TEXT("path_m"), 3.5), My), FMath::Max(.7, L.Width / 2 + .15), PathName); ++N; }
   }
   // The street lot's side edges (S47Lived lays it from the facade to the highway's shoulder, as MoveLot puts it): soil over the edge.
-  const double WorldFX = P.Root.X + FX, RoadEdge = 8000 - P.Front * 6., Out = (RoadEdge - WorldFX) * P.Front;
+  const double WorldFX = P.Root.X + FX, RoadEdge = RoadEdgeX(P), Out = (RoadEdge - WorldFX) * P.Front;
   if (BandAsset && Out > 1 && Out < 40)
   {
    UMaterialInterface* Band = GroundMid(W, BandAsset, FLinearColor(.6f, .62f, .66f), S47J::Num(K, TEXT("lot_edge_opacity"), .75));
@@ -882,6 +890,144 @@ namespace
    MeshStain(W, P, ParentComp, Parent, Oil, C - Dir * R[2] / 2, C + Dir * R[2] / 2, R[3], TEXT("town-remodel:front:oil:") + P.Id); ++N;
   }
   return N;
+ }
+
+ // CALICHE-GROUND-20261112 (s47.town.GroundFeedSheriff): the Feed & Seed and the sheriff's substation set in the ground as the school,
+ // Mesa Diner V2 and the church are (S47GroundEdits): the land under the footprint, its platforms, the links' feet, the ground props and
+ // the front walk level at the ground floor less proud_m (two risers: the floor stands proud, every door keeps a step or two, no door is
+ // under the land), and over Bank metres round it a smooth bank back to the land as it lies, as shallow as slope (the truck's grade,
+ // smoothstep's steepest point counted) lets within bank_min_m..bank_max_m. Config/TownRemodel/_look.json ground_pad.<building>.
+ // Registered before anything of the building measures the land, so the descents (steps, ramps), the front kit's slabs and kerb, the
+ // footing's decals, the street lot and the ground props all seat on the pad as they seat on the land today; the walker, the truck and
+ // the plants follow SurfaceY. The drawn ground mesh follows once Tools/freeformterrain/site_ground.py has cut the same list into it
+ // (S47GroundEdits::Baked; until then the log says NOT in the ground mesh). 0 (default): nothing registered, the land as today.
+ const TCHAR* GroundPadSite(const FString& Id) { return Id == TEXT("feed") ? TEXT("townremodel-feed") : Id == TEXT("sheriff") ? TEXT("townremodel-sheriff") : nullptr; }
+ TSet<FString> GroundPadsSet;
+ struct FGroundPadPlan { FBox4 R; double Y = 0, Bank = 4, Worst = 0, Grade = 0, Room = 1e9; bool bOk = false, bCapped = false, bPulled = false; };
+ TSet<FString> GroundPadsSkipped;   // asked for (s47.town.GroundFeedSheriff 1) but not in the ground mesh: not registered
+ FGroundPadPlan PlanGroundPad(AS47Web* W, const FPlan& P)
+ {
+  FGroundPadPlan Out;
+  if (!W) return Out;
+  const TSharedPtr<FJsonObject> K = S47J::Obj(S47J::Obj(Look(), TEXT("ground_pad")), *P.Id);
+  const double Proud = S47J::Num(K, TEXT("proud_m"), .34), Margin = S47J::Num(K, TEXT("margin_m"), 1.0), Slope = FMath::Max(.05, S47J::Num(K, TEXT("slope"), .2));
+  const double BankMin = S47J::Num(K, TEXT("bank_min_m"), 3.0), BankMax = FMath::Max(BankMin, S47J::Num(K, TEXT("bank_max_m"), 10.0));
+  // what stands on the ground: the footprint, its platforms (the feed's veranda and dock, the sheriff's stoops), each link's top and
+  // the run its steps or ramp take out from it, the ground props, and the front walk out to its kerb
+  FBox4 R = P.Foot;
+  const auto Add = [&R](const FBox4& B) { if (B.Ok()) { R.X0 = FMath::Min(R.X0, B.X0); R.X1 = FMath::Max(R.X1, B.X1); R.Y0 = FMath::Min(R.Y0, B.Y0); R.Y1 = FMath::Max(R.Y1, B.Y1); } };
+  double Floor = 0;
+  for (const FPlatform& Pl : P.Platforms) { Add(Pl.R); Floor = FMath::Min(Floor, Pl.Z); }
+  for (const FDoor& Dr : P.Doors) if (Dr.bExterior) Floor = FMath::Min(Floor, Dr.Floor);
+  for (const FLink& L : P.Links)
+  {
+   FBox4 T = L.Top;
+   const double Sg = L.Dir.StartsWith(TEXT("-")) ? -1 : 1, Run = (L.bRamp ? FMath::Max(L.Run, Proud / .12) : 2 * .30) + .3;
+   if (L.Dir.EndsWith(TEXT("x"))) (Sg > 0 ? T.X1 : T.X0) += Sg * Run; else (Sg > 0 ? T.Y1 : T.Y0) += Sg * Run;
+   Add(T);
+  }
+  for (const FGroundProp& G : P.Ground) Add(G.bRect ? G.R : FBox4{ G.X - .5, G.X + .5, G.Y - .5, G.Y + .5 });
+  {
+   const TSharedPtr<FJsonObject> FK = S47J::Obj(S47J::Obj(Look(), TEXT("front_kit")), *P.Id);
+   const double S = P.Front > 0 ? 1 : -1, FX = S > 0 ? P.Foot.X1 : P.Foot.X0;
+   double Line = FX;
+   for (const FPlatform& Pl : P.Platforms) if (FMath::Abs((S > 0 ? Pl.R.X0 : Pl.R.X1) - FX) < .15) Line = S > 0 ? FMath::Max(Line, Pl.R.X1) : FMath::Min(Line, Pl.R.X0);
+   const double Edge = Line + S * (S47J::Num(FK, TEXT("apron_m"), 1.2) + .3);
+   Add(FBox4{ FMath::Min(FX, Edge), FMath::Max(FX, Edge), P.Foot.Y0, P.Foot.Y1 });
+  }
+  R = R.Grown(Margin);
+  Out.R = R;
+  const FVector O = W->Obj(TEXT("world.town.group")).WorldPosition();
+  Out.Y = P.Root.Y + Floor - Proud - O.Y;   // SurfaceY's terms
+  const auto Natural = [&](double BX, double BY) { return S47RoadTerrain::NaturalY(P.Root.X + BX - O.X, P.Root.Z - BY - O.Z); };
+  // the highway: the pad and its bank stop 0.5 m short of the shoulder on the front side (RoadEdgeX, as the street lot and the front
+  // kit's lot edges); the bank is narrowed to the room there, and where not even 1 m is left the pad's front edge is pulled back
+  {
+   const double FrontEdge = P.Root.X + (P.Front > 0 ? R.X1 : R.X0);
+   Out.Room = (RoadEdgeX(P) - FrontEdge) * P.Front - .5;
+   if (Out.Room < 1)
+   {
+    const double Pull = 1 - Out.Room;
+    (P.Front > 0 ? R.X1 : R.X0) -= P.Front * Pull;
+    Out.Room = 1; Out.bPulled = true;
+    Out.R = R;
+   }
+  }
+  // the bank: the narrowest (bank_min_m up, by half metres, to bank_max_m or the room before the highway) whose steepest grade over the
+  // whole bank, the land as S47GroundEdits::Apply makes it, measured out from the pad's edge every half metre along rays from every 2 m of
+  // the edge, is within slope; none: the gentlest of them
+  const auto Edited = [&](double BX, double BY, double Bank)
+  {
+   const double Dx = FMath::Max3(R.X0 - BX, 0., BX - R.X1), Dy = FMath::Max3(R.Y0 - BY, 0., BY - R.Y1), D = FMath::Sqrt(Dx * Dx + Dy * Dy);
+   const double N = Natural(BX, BY);
+   if (D >= Bank) return N;
+   const double T = FMath::Clamp(D / Bank, 0., 1.), Wt = 1 - T * T * (3 - 2 * T);
+   return N + (Out.Y - N) * Wt;
+  };
+  const auto Steepest = [&](double Bank)
+  {
+   double G = 0;
+   const int32 NX = FMath::Max(2, FMath::CeilToInt32((R.X1 - R.X0) / 2)), NY = FMath::Max(2, FMath::CeilToInt32((R.Y1 - R.Y0) / 2));
+   const auto Ray = [&](double BX, double BY, double UX, double UY)
+   {
+    double Was = Edited(BX, BY, Bank);
+    for (double D = .5; D <= Bank + .51; D += .5) { const double Y = Edited(BX + UX * D, BY + UY * D, Bank); G = FMath::Max(G, FMath::Abs(Y - Was) / .5); Was = Y; }
+   };
+   for (int32 I = 0; I <= NX; ++I) { const double BX = FMath::Lerp(R.X0, R.X1, double(I) / NX); Ray(BX, R.Y0, 0, -1); Ray(BX, R.Y1, 0, 1); }
+   for (int32 J = 0; J <= NY; ++J) { const double BY = FMath::Lerp(R.Y0, R.Y1, double(J) / NY); Ray(R.X0, BY, -1, 0); Ray(R.X1, BY, 1, 0); }
+   for (const double CX : { -1., 1. }) for (const double CY : { -1., 1. }) Ray(CX < 0 ? R.X0 : R.X1, CY < 0 ? R.Y0 : R.Y1, CX * UE_INV_SQRT_2, CY * UE_INV_SQRT_2);
+   return G;
+  };
+  {
+   double Wst = 0;
+   for (const double X : { R.X0, (R.X0 + R.X1) / 2, R.X1 }) for (const double Y : { R.Y0, (R.Y0 + R.Y1) / 2, R.Y1 }) if (X == R.X0 || X == R.X1 || Y == R.Y0 || Y == R.Y1) Wst = FMath::Max(Wst, FMath::Abs(Natural(X, Y) - Out.Y));
+   Out.Worst = Wst;
+  }
+  const double Top = FMath::Min(BankMax, Out.Room);
+  Out.bCapped = Top < BankMax;
+  double Lo = FMath::Min(BankMin, Top), Best = 1e9;
+  Out.Bank = Lo;
+  for (double Bank = Lo; Bank <= Top + .01; Bank += .5)
+  {
+   const double G = Steepest(Bank);
+   if (G < Best) { Best = G; Out.Bank = Bank; }
+   if (G <= Slope) break;
+  }
+  Out.Grade = Best;
+  Out.R = R;
+  Out.bOk = true;
+  return Out;
+ }
+ void GroundPad(AS47Web* W, const FPlan& P)
+ {
+  const TCHAR* Site = GroundPadSite(P.Id);
+  if (!Site || !W) return;
+  const bool bWant = CVarGroundFeedSheriff.GetValueOnGameThread() != 0 && !P.bSide;
+  if (!bWant)
+  {
+   if (GroundPadsSet.Remove(Site)) { S47GroundEdits::Set(Site, {}, {}); S47FreeformTerrain::SitesChanged(W); }
+   return;
+  }
+  const FGroundPadPlan G = PlanGroundPad(W, P);
+  if (!G.bOk) return;
+  const FVector O = W->Obj(TEXT("world.town.group")).WorldPosition();
+  S47GroundEdits::FPad Pad;
+  Pad.R.X = P.Root.X - O.X + (G.R.X0 + G.R.X1) * .5; Pad.R.Z = P.Root.Z - O.Z - (G.R.Y0 + G.R.Y1) * .5;
+  Pad.R.HalfX = (G.R.X1 - G.R.X0) * .5; Pad.R.HalfZ = (G.R.Y1 - G.R.Y0) * .5;
+  Pad.Y = G.Y; Pad.Bank = G.Bank;
+  // Only what the drawn ground mesh and its collision hold is played on: an unbaked pad would put the walker and SurfaceY off the land
+  // that is drawn. -S47GroundEditsDump (to make the bake's list) or -S47GroundPadUnbaked (a dev look at the walker's side) register it anyway.
+  S47GroundEdits::Set(Site, { Pad }, {});
+  const bool bBaked = S47GroundEdits::Baked(Site);
+  static const bool bForce = FParse::Param(FCommandLine::Get(), TEXT("S47GroundEditsDump")) || FParse::Param(FCommandLine::Get(), TEXT("S47GroundPadUnbaked"));
+  const bool bKeep = bBaked || bForce;
+  GroundPadsSkipped.Remove(Site);
+  if (bKeep) GroundPadsSet.Add(Site);
+  else { S47GroundEdits::Set(Site, {}, {}); GroundPadsSet.Remove(Site); GroundPadsSkipped.Add(Site); }
+  S47FreeformTerrain::SitesChanged(W);
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: ground pad (s47.town.GroundFeedSheriff 1) frame B x %.1f..%.1f y %.1f..%.1f at the floor %+.2f m, bank %.1f m (the land up to %.2f m off the pad at its edge, the bank's steepest %.0f %% over its whole width; %.1f m left before the highway's shoulder%s%s); %s"),
+   *P.Id, G.R.X0, G.R.X1, G.R.Y0, G.R.Y1, G.Y + O.Y - P.Root.Y, G.Bank, G.Worst, G.Grade * 100, G.Room, G.bCapped ? TEXT(", the bank narrowed to it") : TEXT(""), G.bPulled ? TEXT(", the pad's front edge pulled back") : TEXT(""),
+   bBaked ? TEXT("baked into the ground mesh") : bForce ? TEXT("NOT in the ground mesh: registered only for the dump or the dev look (-S47GroundEditsDump / -S47GroundPadUnbaked)") : TEXT("not baked; pad skipped (bake: -S47GroundEditsDump, then Tools/freeformterrain/site_ground.py and run_import.py --only Road)"));
  }
 
  bool Stand(US47Main* M, FBuilt& B)
@@ -904,6 +1050,8 @@ namespace
   for (const FDoor& Dr : P.Doors) for (const FDoorLeaf& L : Dr.Leaves) if (!Meshes.Contains(L.Part)) { B.Why = FString::Printf(TEXT("door %s: its leaf %s is not one of the parts"), *Dr.Id, *L.Part); return false; }
   UStaticMesh* CubeMesh = LoadNamed<UStaticMesh>(PathCube);
   UMaterialInterface* Lit = LoadNamed<UMaterialInterface>(PathLit);
+  // CALICHE-GROUND: the land set to the building before anything of it measures the land (s47.town.GroundFeedSheriff)
+  GroundPad(W, P);
 
   // ---- what was there
   RetireOld(B);
@@ -2127,6 +2275,11 @@ void Init(US47Main* M)
  InitFor = M ? M->Web.Get() : nullptr;
  S47Startup::Mark(TEXT("town remodel init entry")); // LAG-STARTUP-20261126 (log only)
  for (const FString& Id : Ids()) AS47Props::RemoveFloors(TEXT("remodel:") + Id);
+ // CALICHE-GROUND: last world's pads go; each building that stands registers its own again (GroundPad)
+ const bool bHadPads = !GroundPadsSet.IsEmpty();
+ for (const FString& Site : GroundPadsSet) S47GroundEdits::Set(Site, {}, {});
+ GroundPadsSet.Reset(); GroundPadsSkipped.Reset();
+ if (bHadPads && M && M->Web) S47FreeformTerrain::SitesChanged(M->Web);
  S47Startup::Mark(TEXT("town remodel floors removed")); // LAG-STARTUP-20261126 (log only)
  if (!M || !M->Web || !M->Inter) return;
  const bool bForce = FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce"));
@@ -2615,6 +2768,58 @@ void Restore(const S47J::FObj& State)
   // (the hours again after a save is laid on: a closed house's exterior doors are shut whatever the save or the contract's start said)
   Pair.Value.bHoursKnown = false;
  }
+}
+
+// CALICHE-GROUND-20261112: the before/after pictures' views (F10 "Caliche ground (M6)"): from the street, and from the front and the
+// back corner on the diagonal, each standing on the land (Feet.Y NaN), looking at the corner's foot a little over the floor.
+TArray<FTourView> GroundViews(const FString& Building)
+{
+ TArray<FTourView> Out;
+ const FBuilt* B = FindOn(Building);
+ if (!B) return Out;
+ const FPlan& P = B->Plan;
+ const FBox4& F = P.Foot;
+ const double FX = P.Front > 0 ? F.X1 : F.X0, BX = P.Front > 0 ? F.X0 : F.X1;
+ const auto Add = [&](const TCHAR* Name, const FVector2D& At, const FVector& Look) { FTourView V; V.Name = P.Id + TEXT("-ground-") + Name; V.Feet = P.World(At.X, At.Y, 0); V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); V.Look = Look; V.Hour = 11; Out.Add(V); };
+ const FVector2D Street = P.bStreetView ? P.StreetView : FVector2D(FX + P.Front * 14, (F.Y0 + F.Y1) / 2);
+ Add(TEXT("street"), Street, P.World((F.X0 + F.X1) / 2, (F.Y0 + F.Y1) / 2, .6));
+ Add(TEXT("front-corner"), FVector2D(FX + P.Front * 7, F.Y0 - 7), P.World(FX, F.Y0, .2));
+ Add(TEXT("back-corner"), FVector2D(BX - P.Front * 7, F.Y1 + 7), P.World(BX, F.Y1, .2));
+ return Out;
+}
+
+FString GroundReport(const FString& Building, bool& bOk)
+{
+ bOk = false;
+ const FBuilt* B = FindOn(Building);
+ US47Main* M = Main.Get();
+ if (!B || !M || !M->Web) return FString::Printf(TEXT("%s does not stand"), *Building);
+ const FPlan& P = B->Plan;
+ const FBox4& F = P.Foot;
+ // each corner of the footprint: how far the land lies under the floor (more than the skirt's 2 m: a corner in the air; under 0: the
+ // land over the floor); each exterior door: the land 1 m out from it against its floor (under 0.05: the door is under the land)
+ double Lo = 1e9, Hi = -1e9, DoorWorst = 1e9; FString Corners, Doors;
+ for (const double X : { F.X0, F.X1 }) for (const double Y : { F.Y0, F.Y1 })
+ {
+  const double Under = P.Root.Y - GroundAt(M->Web, P, X + (X > F.X0 ? .3 : -.3), Y + (Y > F.Y0 ? .3 : -.3));
+  Lo = FMath::Min(Lo, Under); Hi = FMath::Max(Hi, Under); Corners += FString::Printf(TEXT(" %.2f"), Under);
+ }
+ for (const FDoor& Dr : P.Doors)
+ {
+  if (!Dr.bExterior) continue;
+  const FVector2D N = Dr.bAxisX ? FVector2D(0, Dr.Y > (F.Y0 + F.Y1) / 2 ? 1 : -1) : FVector2D(Dr.X > (F.X0 + F.X1) / 2 ? 1 : -1, 0);
+  // (past a platform the door opens onto: its own edge, then a metre)
+  FVector2D At(Dr.X + N.X, Dr.Y + N.Y);
+  for (const FPlatform& Pl : P.Platforms) if (Pl.R.In(Dr.X + N.X * .3, Dr.Y + N.Y * .3)) { At = N.X > 0 ? FVector2D(Pl.R.X1 + 1, Dr.Y) : N.X < 0 ? FVector2D(Pl.R.X0 - 1, Dr.Y) : N.Y > 0 ? FVector2D(Dr.X, Pl.R.Y1 + 1) : FVector2D(Dr.X, Pl.R.Y0 - 1); break; }
+  const double Under = P.Root.Y + Dr.Floor - GroundAt(M->Web, P, At.X, At.Y);
+  DoorWorst = FMath::Min(DoorWorst, Under); Doors += FString::Printf(TEXT(" %s %.2f"), *Dr.Id, Under);
+ }
+ const TCHAR* Site = GroundPadSite(P.Id);
+ // (SurfaceY only: the drawn mesh is what was baked, so a pad asked for and not baked, skipped or forced, is a FAIL)
+ const bool bOn = Site && GroundPadsSet.Contains(Site), bSkipped = Site && GroundPadsSkipped.Contains(Site), bBaked = bOn && S47GroundEdits::Baked(Site);
+ bOk = Hi <= 2.0 && Lo >= .05 && DoorWorst >= .05 && !bSkipped && (!bOn || bBaked);
+ return FString::Printf(TEXT("%s: the land under the floor at the corners%s m, out from the doors%s m; pad %s"), *P.Id, *Corners, *Doors,
+  bSkipped ? TEXT("asked for but not baked: skipped (FAIL)") : !bOn ? TEXT("off (s47.town.GroundFeedSheriff 0)") : bBaked ? TEXT("on, baked into the ground mesh") : TEXT("on but NOT in the ground mesh (forced; FAIL)"));
 }
 
 TArray<FTourView> TourViews()

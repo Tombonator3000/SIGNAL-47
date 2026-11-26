@@ -78,7 +78,8 @@ struct SIGNAL47_API FS47Truck
 	bool Jeep2Cab()const{return bJeep2;}
 	bool JeepCabReady()const{return bJeepCab;}
 	double HalfWidth()const{return TripoJeep()?1.02:1.05;}
-	double HalfLength()const{return TripoJeep()?2.12:2.75;}
+	/** JEEP2-ROUND2: 2.12 for the Jeep; under s47.jeep.SpareFit (default 1) Jeep 2 reaches as far as its own mesh does when that is past 2.12 (r14's spare, 2.23), so nothing sticks out of the footprint. 0: 2.12 as before. */
+	double HalfLength()const;
 	bool AuditProductionArt(TArray<FString>& Lines)const;
 	/** The camera has left the driver's seat (a cut): the whole truck again. */
 	void ViewFrom(const FVector& CamThree);
