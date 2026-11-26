@@ -34,6 +34,14 @@ namespace
 			{ TEXT("NaniteDice"), TEXT("GPU-FPS-20261126: 1 = Nanite tessellation dices to 4 internal pixels (r.Nanite.DicingRate 4) below 100 % render scale; 0 = 2 as today"),
 				[](const FS47GraphicsSettings& G) { return G.RenderScale < 100; },
 				{ { TEXT("r.Nanite.DicingRate"), [](const FS47GraphicsSettings&) { return 4.f; } } } },
+			// GPU-FPS-20261126 follow-up (~/scratch-bm/gpu-fps-20261126/mirror-lite): the VSM shadow depths are ~80 shadow maps a frame at SARO
+			// (25-32 lights with virtual shadow maps: the moon's clipmap and the shadowed lamps, 6 faces each) with only ~14 pages to draw:
+			// the cost is culling, and the second (HZB) occlusion pass costs more than it saves. MEASURED in editor -game, High 2560x1440 60 %,
+			// 02:15, static views: ShadowDepths -0.95 ms (control), -0.83 (yard), -1.31 (street north); GPU -0.9..-1.6 ms; pictures the same
+			// within run-to-run noise (pairs-hzb0). NOT measured while driving (many fresh pages a frame, where HZB culling pays most).
+			{ TEXT("ShadowNoHZB"), TEXT("GPU-FPS-20261126: 1 = no HZB occlusion pass for Nanite virtual shadow maps (r.Shadow.Virtual.UseHZB 0); 0 = 1 as today"),
+				[](const FS47GraphicsSettings& G) { return G.Shadows > 0; },
+				{ { TEXT("r.Shadow.Virtual.UseHZB"), [](const FS47GraphicsSettings&) { return 0.f; } } } },
 		};
 		return List;
 	}

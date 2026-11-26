@@ -20,6 +20,7 @@
 #include "S47UI.h"
 #include "S47Keys.h"
 #include "S47PlaylogFixes.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -496,6 +497,14 @@ void Tick(AS47Web* W, float Dt)
   S.Draw.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime)); S.Gpu.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
  }
  if (Since < Hold - 0.3 || S.Frames.IsEmpty()) return;
+ {
+  // -S47GraphicsViewExec=<cmd>[;<cmd>...]: console commands once per view right after its sample window (e.g. ProfileGPU).
+  FString ViewExec;
+  if (FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsViewExec="), ViewExec, false)) {
+   TArray<FString> Cmds; ViewExec.ParseIntoArray(Cmds, TEXT(";"));
+   for (const FString& Cmd : Cmds) { UE_LOG(LogTemp, Display, TEXT("S47: graphics view %s exec %s"), V.Name, *Cmd); GEngine->Exec(W->GetWorld(), *Cmd); }
+  }
+ }
  if (ExteriorPowerState(V.State)) {
   bool Pass = ReviewExteriorSources(W, V.Name, V.State != EState::ExteriorCut);
   const int32 Court = W->FloodSet(TEXT("court"));
