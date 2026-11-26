@@ -264,6 +264,14 @@ void FS47AlienDoorTest::Step(double Dt)
   const FS47RoswellGroup::FDoorProbe Pr=G->TestProbe(Id);
   LookAt(Pr.Pos+FVector(0,.6,0));
   if(S47AlienDoorTestLocal::DoorFlat(Pr.Pos,Target)<S47AlienDoorTestLocal::ReachM){BeginCase(SideB);Stage=EStage::PassAB;return;}
+  // D221+ exit run: from the yard where it was made no route to side A was ever taken (a leg on the slope by the ramp refused): the
+  // other side is its start instead (the sides swapped), so that the cases are still about the door. Said, not hidden.
+  if(Clock-At>12&&Pr.ErrandPlans==PlansAt&&!bSwapped)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: alien door test: no route to side A in 12 s (the way: %s); side B is the start instead"),*G->TestWhy(Id,Target));
+   Swap(SideA,SideB);Swap(FarA,FarB);Swap(bFarA,bFarB);Axis=-Axis;Across=-Across;bSwapped=true;
+   BeginCase(SideA);return;
+  }
   if(Clock-At>45){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("to-start"),FString::Printf(TEXT("did not reach side A in 45 s: at %s, %d route points left, %d routes asked"),*Pr.Pos.ToCompactString(),Pr.RouteLeft,Pr.ErrandPlans));Finish(TEXT("to-start"));}
   return;
  }

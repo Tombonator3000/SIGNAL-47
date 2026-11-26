@@ -45,7 +45,7 @@ private:
  // was made in the group's update of the frame before, with that frame's Dt)
  TArray<FVector2D> PlayerSpots;
  int32 SpotTry=0;
- bool bFarA=false,bFarB=false;
+ bool bFarA=false,bFarB=false,bSwapped=false;
  double PrevDt=0,LastStepDt=0;
  void StandAt(const FVector2D& Spot);
 
