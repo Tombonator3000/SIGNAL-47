@@ -3,6 +3,7 @@
 #include "S47Drive.h"
 #include "S47Herd.h"
 #include "S47Main.h"
+#include "S47MesaDinerV2.h"
 #include "S47OpenLand.h"
 #include "S47SaroClip.h"
 #include "S47Three.h"
@@ -87,6 +88,15 @@ namespace
      if (H->CowAt(I, At) && FMath::Abs(At.X - X) < .01 && FMath::Abs(At.Z - Z) < .01)
       return FString::Printf(TEXT("cow %d's circle in the truck's list (%s herd, S47Herd COW_R %.2f m), where she is"), I, *H->Area, S47Herd::COW_R);
     }
+  }
+  // MAINST-BLOCKERS-20261126: the old diner's drive boxes (the back strip, two posts) that the export's drive list still holds inside V2's
+  // footprint (the same frame that gives today's unnamed walk boxes way, S47MesaDinerV2::Apply). A truck cannot get in past V2's drawn
+  // walls, and the bare edge is the one inside the shell, in the kitchen; the box stays as it is (its outer face is the drawn back wall).
+  if (B.Kind == TEXT("drive") && Area == TEXT("diner"))
+  {
+   const FVector Dn = S47MesaDinerV2::RootOrigin();
+   if (B.MinX >= Dn.X - 8.05 && B.MaxX <= Dn.X + 2.05 && B.MinZ >= Dn.Z - 9.05 && B.MaxZ <= Dn.Z + 9.05)
+    return TEXT("the old diner's drive box inside Mesa Diner V2's footprint: its bare edge is the one inside the drawn shell (nothing outside it)");
   }
   if (B.Kind == TEXT("land") && Area == TEXT("saro") && S47OpenLand::Live() && B.MinZ >= 100 && (B.MinX == B.MaxX || B.MinZ == B.MaxZ))
    return TEXT("a fence line of MakeLands' Out, stepped through in Freeform's open land (US47World::OnLand); Story's fence (roadProps.ts) holds there");
