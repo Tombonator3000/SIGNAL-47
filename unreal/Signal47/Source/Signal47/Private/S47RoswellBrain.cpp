@@ -185,10 +185,17 @@ void FS47RoswellBrain::DoorChanged(const FBox2D& Doorway,bool bOpen)
  if (!bDoorPass2 || !Doorway.bIsValid) return;
  if (!bOpen)
  {
+  // (one standing in the doorway itself is FreeStep's, review 3: not counted here)
+  if (Doorway.ExpandBy(.22).IsInside(FVector2D(Pos.X,Pos.Z))) return;
   if (!bFreeing && RouteCrosses(Doorway)) { Path.Reset(); NextPoint=0; bAtGoal=false; RepathAt=Age; ++DoorReplans; }
   return;
  }
- if (Path.IsEmpty() && !bAtGoal && !bFreeing && RepathAt>Age) { RepathAt=Age; Blocked=0; ++DoorReplans; }
+ if (Path.IsEmpty() && !bAtGoal && !bFreeing && RepathAt>Age)
+ {
+  RepathAt=Age; ++DoorReplans;
+  // the three-refusal count kept, unless it was refused at this very doorway (review 4)
+  if (Doorway.ExpandBy(.6).IsInside(FVector2D(BlockedAt.X,BlockedAt.Z))) Blocked=0;
+ }
 }
 
 void FS47RoswellBrain::ErrandStep(double Dt,const FWorld& World)

@@ -1916,6 +1916,12 @@ TArray<FS47Rect> AS47Web::DoorZoneRects(const FString& Id) const
 	return Out;
 }
 
+FString AS47Web::DoorAreaOf(const FString& Id) const
+{
+	const FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; });
+	return D ? D->Area : FString();
+}
+
 FString AS47Web::DoorItemOf(const FString& Id) const
 {
 	const FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; });
