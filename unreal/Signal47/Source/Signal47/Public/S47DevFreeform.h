@@ -203,4 +203,10 @@ private:
  int32 SweepIndex=0,SweepGood=0,SweepBad=0;
  double SweepWait=0;
  bool bSweepPending=false;
+ // ---- WORLD-04 (26 November): -S47World04Probe=/tmp/dir, the records front at 21:30, 23:30 and 23:49 and after a real Rest (S47World04Probe.cpp) ----
+ void StepWorld04(double Dt);
+ bool bW04Init=false,bW04Busy=false,bW04Rested=false,bW04Away=false,bW04Sim=false;
+ FString W04Dir;
+ int32 W04Step=0;
+ double W04Wait=0;
 };
