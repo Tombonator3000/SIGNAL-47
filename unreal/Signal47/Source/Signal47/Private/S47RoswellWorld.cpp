@@ -698,7 +698,9 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
       // SARO-RAMP-20261126 (s47.alien.RampApron): the whole line between the two kept a body's radius and a few cm off every collider
       // rect (a body walks it in small steps, each refused within its radius of one: the door test's body stood for good on the padded
       // edge of the ramp's north rail at -10.71 6.92), and the walk's own 0.2 m steps on ground it allows (no native query either)
-      if (bApron && !Prev.Equals(N, .001))
+      // (on the yard's level only, either end under the floor's -0.3 m: the ramp's foot, its rails; SARO's doorways at its floor are
+      // proved as before; the south door's runs were 3 of 3 with 0 and 2 of 5 with this everywhere, each refused at the threshold)
+      if (bApron && !Prev.Equals(N, .001) && (Prev.Y < -.3 || N.Y < -.3))
       {
        for (const FS47Rect& R : Obstacles)
         if (SegmentInside(R, Prev, N, Radius + (Inside(R, Prev, Radius + ApronMarginM) ? 0. : ApronMarginM))) return TEXT("a leg refused: the line between runs by a collider");
