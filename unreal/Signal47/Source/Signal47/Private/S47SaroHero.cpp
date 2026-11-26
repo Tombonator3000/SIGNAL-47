@@ -1,0 +1,646 @@
+// SARO-HERO-20261126: the station's yard as a 1986 photograph at dusk and at night (S47SaroHero.h).
+#include "S47SaroHero.h"
+
+#include "Components/MeshComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInterface.h"
+#include "Math/RandomStream.h"
+#include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
+#include "Misc/Parse.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "S47SaroSurfaces.h"
+#include "S47Three.h"
+#include "S47Weather.h"
+#include "S47Web.h"
+#include "UObject/UObjectIterator.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47SaroHero, Log, All);
+
+// A named namespace (unity builds).
+namespace S47SaroHeroLocal
+{
+	TAutoConsoleVariable<float> CvOn(TEXT("s47.look.SaroHero"), 1.f,
+		TEXT("SARO-HERO-20261126: SARO's yard as a 1986 photograph at dusk and at night, 0..1 (1: on, the default; 0: the station exactly as before): ")
+		TEXT("each lamp its own kind, the air drawn round the yard lamps, the paved ground wet after a shower. The sky and the exposure are not touched."));
+	TAutoConsoleVariable<FString> CvDev(TEXT("s47.look.SaroHero.Dev"), TEXT(""),
+		TEXT("SARO-HERO: try values without a rebuild, e.g. \"WallGain=4,Pocket=.6,WetRough=.2\" (the names of FS47SaroHero::FTable)."));
+	TAutoConsoleVariable<float> CvWet(TEXT("s47.look.SaroHero.Wet"), -1.f,
+		TEXT("SARO-HERO: the ground's wet for pictures, 0..1 (-1, the default: the weather's own; needs the live weather, as in Freeform)."));
+
+	// what Step found this frame
+	float NightK = 0.f, NearK = 0.f, WetK = 0.f;
+	bool bSaid = false, bDumped = false;
+	double DumpAt = -1;
+	float HeldStart = -1.f;
+	// a lamp's own reach and cone as built, to give back
+	struct FBuilt { float Reach = 0, Outer = 0, Inner = 0, Source = 0, Soft = 0, Length = 0, K = -1; };
+	TMap<TWeakObjectPtr<USpotLightComponent>, FBuilt> Built;
+
+	double Smooth(double A, double B, double X) { X = FMath::Clamp((X - A) / (B - A), 0.0, 1.0); return X * X * (3 - 2 * X); }
+	// the lamp's kind from its component's name (S47Exterior_<Name>, AS47Web::BuildExteriorLighting)
+	enum class EKind : uint8 { None, Yard, Wall, Door, Highway };
+	EKind KindOf(const USpotLightComponent* L)
+	{
+		FString N = L->GetName();
+		if (!N.RemoveFromStart(TEXT("S47Exterior_"))) return EKind::None;
+		if (N.StartsWith(TEXT("Yard0"))) return EKind::Yard;
+		if (N.StartsWith(TEXT("WestSouth")) || N.StartsWith(TEXT("WestNorth")) || N.StartsWith(TEXT("WingWest")) || N.StartsWith(TEXT("WingEast")) || N.StartsWith(TEXT("AnnexSouth")) || N.StartsWith(TEXT("LabDoor"))) return EKind::Wall;
+		// (one cool accent, the entrance canopy's tube; every other lamp of the station is warm)
+		if (N.StartsWith(TEXT("FireExit"))) return EKind::Door;
+		if (N.StartsWith(TEXT("Highway0"))) return EKind::Highway;
+		return EKind::None;
+	}
+	void Dump(UWorld* World)
+	{
+		const FVector Centre = S47Three::ToUE(FVector(5, 0, 4));
+		int32 N = 0;
+		for (TObjectIterator<UMeshComponent> It; It; ++It)
+		{
+			UMeshComponent* C = *It;
+			if (C->GetWorld() != World || C->IsTemplate() || !C->IsVisible() || !C->IsRegistered()) continue;
+			const FBoxSphereBounds B = C->Bounds;
+			if (FVector::Dist2D(B.Origin, Centre) > 6000.f || B.SphereRadius > 30000.f) continue;
+			FString Mats;
+			for (int32 K = 0; K < FMath::Min(C->GetNumMaterials(), 6); ++K)
+			{
+				UMaterialInterface* M = C->GetMaterial(K);
+				if (!M) continue;
+				float R = -1, V = -1, S = -1; FLinearColor Col(-1, -1, -1);
+				M->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Roughness")), R);
+				M->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("MacroRoughnessVariation")), V);
+				M->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("MacroWorldSize")), S);
+				M->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Color")), Col);
+				const UMaterialInterface* Base = M;
+				while (const UMaterialInstance* I = Cast<UMaterialInstance>(Base)) { if (!I->Parent || !Cast<UMaterialInstanceDynamic>(I)) break; Base = I->Parent; }
+				Mats += FString::Printf(TEXT(" [%d %s <%s> of %s r=%.2f mv=%.2f ms=%.0f col=%.2f,%.2f,%.2f]"), K, *M->GetName(), *Base->GetName(), M->GetMaterial() ? *M->GetMaterial()->GetName() : TEXT("?"), R, V, S, Col.R, Col.G, Col.B);
+			}
+			const FVector O = S47Three::ToThree(B.Origin), E = S47Three::ToThree(B.BoxExtent);
+			UE_LOG(LogS47SaroHero, Display, TEXT("S47: hero dump %s at %.1f,%.1f,%.1f half %.1f,%.1f,%.1f%s"), *C->GetName(), O.X, O.Y, O.Z, E.X, E.Y, E.Z, *Mats);
+			++N;
+		}
+		UE_LOG(LogS47SaroHero, Display, TEXT("S47: hero dump done, %d mesh components within 60 m of SARO's yard"), N);
+	}
+
+	// ---- the walls: the painted block skin (SM_Lived_SaroExterior and what copies it, 1.6 m a tile) in the art bible's one family ----
+	struct FWallSlot { TWeakObjectPtr<UMeshComponent> Comp; int32 Slot = 0; TWeakObjectPtr<UMaterialInterface> Was; TWeakObjectPtr<UMaterialInstanceDynamic> Now; };
+	// (Scans: the look's searches of the world's mesh components since it came on; bMissing: the family's material is not there)
+	struct FWalls { TWeakObjectPtr<AS47Web> Web; TArray<FWallSlot> Slots; int32 Kind = 0; double FoundAt = -100; int32 Scans = 0; bool bMissing = false; } Walls;
+	bool bSaidNoWalls = false, bSaidNoWetCopy = false, bBowlMissing = false;
+	void StepWalls(AS47Web* W, int32 Kind, const FS47SaroHero::FTable& T)
+	{
+		UWorld* World = W->GetWorld();
+		if (Walls.Web.Get() != W) { Walls = FWalls(); Walls.Web = W; }
+		// back to what they wore, then on again in the kind asked for
+		if (Kind != Walls.Kind)
+		{
+			for (const FWallSlot& S : Walls.Slots) if (UMeshComponent* C = S.Comp.Get()) if (UMaterialInterface* M = S.Was.Get()) if (C->GetMaterial(S.Slot) == S.Now.Get()) C->SetMaterial(S.Slot, M);
+			Walls.Slots.Reset(); Walls.Kind = Kind; Walls.FoundAt = -100; Walls.Scans = 0; Walls.bMissing = false;
+			UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero walls kind %d"), Kind);
+			if (Kind == 0) return;
+		}
+		if (Kind == 0 || Walls.bMissing) return;
+		// the slots are found once as the look comes on (and once more 10 s on, for a part built late), not searched for every few
+		// seconds; again only when the world rebuilt the station's parts (their components gone)
+		const double Now = World->GetTimeSeconds();
+		if (Walls.Slots.RemoveAll([](const FWallSlot& S) { return !S.Comp.IsValid(); }) > 0) Walls.Scans = 0;
+		const bool bDue = Walls.Scans == 0 ? Now - Walls.FoundAt >= 5 : Walls.Scans == 1 && Now - Walls.FoundAt >= 10;
+		if (!bDue) return;
+		Walls.FoundAt = Now; ++Walls.Scans;
+		const TCHAR* Path = Kind == 2 ? TEXT("/Game/Licensed/Fab20261126/Surfaces/MI_Fab1126_CinderBlocks.MI_Fab1126_CinderBlocks") : TEXT("/Game/Licensed/Fab20261126/Materials/MI_Fab1126_Stucco_Sun.MI_Fab1126_Stucco_Sun");
+		UMaterialInterface* New = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Path))) ? LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		if (!New)
+		{
+			// (not tried again until the kind changes; the walls keep what they wore)
+			Walls.bMissing = true;
+			if (!bSaidNoWalls) { bSaidNoWalls = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: SARO hero walls: %s missing, the walls keep their own skin"), Path); }
+			return;
+		}
+		int32 Added = 0;
+		for (TObjectIterator<UMeshComponent> It; It; ++It)
+		{
+			UMeshComponent* C = *It;
+			if (C->GetWorld() != World || C->IsTemplate() || !C->IsRegistered()) continue;
+			if (FVector::Dist2D(C->Bounds.Origin, S47Three::ToUE(FVector(10, 0, 4))) > 6000.f) continue;
+			for (int32 K = 0; K < C->GetNumMaterials(); ++K)
+			{
+				UMaterialInterface* M = C->GetMaterial(K);
+				const UMaterial* Base = M ? M->GetMaterial() : nullptr;
+				if (!Base || (Base->GetName() != TEXT("M_Lived_BlockSaro") && Base->GetName() != TEXT("M_Lived_BlockWing"))) continue;
+				UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(New, C);
+				// the skin's UVs are 1.6 m a tile; the family's are metres
+				if (Kind == 2) D->SetScalarParameterValue(TEXT("UVScale"), .5f * 1.6f * T.WallTile);
+				else { D->SetScalarParameterValue(TEXT("UVScale"), .25f * 1.6f * T.WallTile); D->SetScalarParameterValue(TEXT("DetailScale"), 2.9f * 1.6f * T.WallTile); }
+				C->SetMaterial(K, D);
+				FWallSlot S; S.Comp = C; S.Slot = K; S.Was = M; S.Now = D; Walls.Slots.Add(S); ++Added;
+			}
+		}
+		if (Added) UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero walls: %d block slots now %s (%d in all)"), Added, *New->GetName(), Walls.Slots.Num());
+	}
+	// ---- the web version's untextured dark lanes (world.grounds, nodes 640 to 642: one flat brown each) in the asphalt scan's wet copy ----
+	struct FLanes { TWeakObjectPtr<AS47Web> Web; TArray<FWallSlot> Slots; bool bOn = false; int32 Serial = 0; } Lanes;
+	const TCHAR* WetAsphaltPath = TEXT("/Game/Licensed/Fab20261116/Asphalt/M_SaroHero_AsphaltWet.M_SaroHero_AsphaltWet");
+	void StepLanes(AS47Web* W, bool bOn, const FS47SaroHero::FTable& T)
+	{
+		if (Lanes.Web.Get() != W) { Lanes = FLanes(); Lanes.Web = W; }
+		if (bOn == Lanes.bOn) return;
+		Lanes.bOn = bOn; ++Lanes.Serial;
+		for (const FWallSlot& S : Lanes.Slots) if (UMeshComponent* C = S.Comp.Get()) if (UMaterialInterface* M = S.Was.Get()) if (C->GetMaterial(S.Slot) == S.Now.Get()) C->SetMaterial(S.Slot, M);
+		Lanes.Slots.Reset();
+		if (!bOn) return;
+		UMaterialInterface* New = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(WetAsphaltPath))) ? LoadObject<UMaterialInterface>(nullptr, WetAsphaltPath, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		if (!New)
+		{
+			if (!bSaidNoWetCopy) { bSaidNoWetCopy = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: SARO hero: %s missing, the lanes stay as they were and standing water is drawn as meshes"), WetAsphaltPath); }
+			return;
+		}
+		for (const int32 Id : { 640, 641, 642 })
+		{
+			const FS47WebNode* N = W->Node(Id);
+			UMeshComponent* C = N ? Cast<UMeshComponent>(N->Comp.Get()) : nullptr;
+			// (only what the manifest had there: a lit, untextured, near-black brown)
+			if (!C || N->Mats.Num() != 1 || (N->Mats[0] != 302 && N->Mats[0] != 303 && N->Mats[0] != 304)) continue;
+			for (int32 K = 0; K < C->GetNumMaterials(); ++K)
+			{
+				UMaterialInterface* M = C->GetMaterial(K);
+				if (!M) continue;
+				UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(New, C);
+				D->SetVectorParameterValue(TEXT("Tint"), FLinearColor(T.LaneTint, T.LaneTint * .94f, T.LaneTint * .86f));
+				C->SetMaterial(K, D);
+				FWallSlot S; S.Comp = C; S.Slot = K; S.Was = M; S.Now = D; Lanes.Slots.Add(S);
+			}
+		}
+		UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero lanes: %d of the web's dark ground slots now the asphalt scan"), Lanes.Slots.Num());
+	}
+
+	// ---- the wet ground ----
+	// (Comp, Slot, Was: a slot whose material the wet put in, to give back its own when the look goes off or the paving is rebuilt)
+	struct FWetMat { TWeakObjectPtr<UMaterialInstanceDynamic> Mid; bool bAsphalt = false, bWetCopy = false, bLane = false, bSlab = false; float Rough = .95f; FLinearColor Colour = FLinearColor::White;
+		TWeakObjectPtr<UMeshComponent> Comp; int32 Slot = 0; TWeakObjectPtr<UMaterialInterface> Was; };
+	struct FWet
+	{
+		TWeakObjectPtr<AS47Web> Web;
+		TArray<FWetMat> Mats;
+		TWeakObjectPtr<UStaticMeshComponent> Puddles[3];
+		TWeakObjectPtr<UMaterialInstanceDynamic> Water;
+		float Applied = -1, AppliedKey = -1;
+		int32 LaneKey = -1;
+		float WearOpacity = -1;
+		bool bBuilt = false;
+		double BuiltAt = -100;
+	} Wet;
+	// The standing water: seeded blobs wholly on the asphalt (S47SaroSurfaces::OnAsphalt), in three sets by how long they last.
+	TArray<FVector2D> PuddleTriangles(int32 Set)
+	{
+		FRandomStream R(4711 + Set * 97);
+		const int32 Want = Set == 0 ? 16 : Set == 1 ? 16 : 14;
+		const float RMin = Set == 0 ? .55f : Set == 1 ? .4f : .3f, RMax = Set == 0 ? 1.7f : Set == 1 ? 1.2f : .85f;
+		TArray<FVector2D> Out;
+		int32 Have = 0;
+		for (int32 Try = 0; Try < 4000 && Have < Want; ++Try)
+		{
+			const FVector2D C(R.FRandRange(-20.f, 40.f), R.FRandRange(6.6f, 27.f));
+			const float Rad = R.FRandRange(RMin, RMax), Long = R.FRandRange(1.f, 1.9f), Turn = R.FRandRange(0.f, UE_PI);
+			const float P1 = R.FRandRange(0.f, 6.28f), P2 = R.FRandRange(0.f, 6.28f), P3 = R.FRandRange(0.f, 6.28f);
+			constexpr int32 N = 22;
+			FVector2D Rim[N];
+			bool bOn = S47SaroSurfaces::OnAsphalt(C.X, C.Y);
+			for (int32 I = 0; I < N && bOn; ++I)
+			{
+				const float A = I * 2 * UE_PI / N;
+				const float Rr = Rad * (1 + .26f * FMath::Sin(A * 2 + P1) + .17f * FMath::Sin(A * 3 + P2) + .09f * FMath::Sin(A * 5 + P3));
+				const FVector2D L(FMath::Cos(A) * Rr * Long, FMath::Sin(A) * Rr);
+				Rim[I] = C + FVector2D(L.X * FMath::Cos(Turn) - L.Y * FMath::Sin(Turn), L.X * FMath::Sin(Turn) + L.Y * FMath::Cos(Turn));
+				// (a hand's width inside the asphalt's edge)
+				const FVector2D Out2 = C + (Rim[I] - C) * 1.12f;
+				bOn = S47SaroSurfaces::OnAsphalt(Out2.X, Out2.Y);
+			}
+			if (!bOn) continue;
+			for (int32 I = 0; I < N; ++I) { Out.Add(C); Out.Add(Rim[I]); Out.Add(Rim[(I + 1) % N]); }
+			++Have;
+		}
+		return Out;
+	}
+	void BuildWet(AS47Web* W)
+	{
+		Wet = FWet(); Wet.Web = W; Wet.bBuilt = true;
+		UWorld* World = W->GetWorld();
+		Wet.BuiltAt = World->GetTimeSeconds();
+		const TCHAR* WetPath = WetAsphaltPath;
+		UMaterialInterface* WetCopy = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(WetPath))) ? LoadObject<UMaterialInterface>(nullptr, WetPath, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		if (!WetCopy && !bSaidNoWetCopy) { bSaidNoWetCopy = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: SARO hero: %s missing, the wet asphalt falls back to a darker tint and standing water as meshes"), WetPath); }
+		bool bAnyCopy = false;
+		// the paving's own materials (S47SaroArrival, S47SaroFixes): the asphalt scan takes a Tint, the worn concrete a Color and a Roughness
+		for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+		{
+			UStaticMeshComponent* C = *It;
+			if (C->GetWorld() != World || C->GetOwner() != W || C->IsTemplate() || !C->IsRegistered()) continue;
+			if (FVector::Dist2D(C->Bounds.Origin, S47Three::ToUE(FVector(10, 0, 14))) > 3500.f) continue;
+			for (int32 K = 0; K < C->GetNumMaterials(); ++K)
+			{
+				UMaterialInterface* M = C->GetMaterial(K);
+				const UMaterial* Base = M ? M->GetMaterial() : nullptr;
+				if (!Base) continue;
+				const bool bLane = Base->GetName() == TEXT("M_SaroHero_AsphaltWet") && Cast<UMaterialInstanceDynamic>(M);
+				const bool bAsphalt = bLane || Base->GetName() == TEXT("M_Fab1116_Asphalt"), bWalk = Base->GetName() == TEXT("M_CS_WornConcrete");
+				if (!bAsphalt && !bWalk) continue;
+				if (bLane) continue; // (StepLanes' own, taken in by StepWetGround)
+				FWetMat Mat; Mat.bAsphalt = bAsphalt;
+				M->GetVectorParameterValue(FHashedMaterialParameterInfo(bAsphalt ? TEXT("Tint") : TEXT("Color")), Mat.Colour);
+				if (bWalk) M->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Roughness")), Mat.Rough);
+				UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(M);
+				if (bAsphalt && WetCopy)
+				{
+					// the scan's wet copy (Tools/sarohero/make_wet_asphalt.py): at Wet 0 it draws as the original does
+					D = UMaterialInstanceDynamic::Create(WetCopy, C);
+					D->SetVectorParameterValue(TEXT("Tint"), Mat.Colour);
+					float Strength = .8f;
+					if (M->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("NormalStrength")), Strength)) D->SetScalarParameterValue(TEXT("NormalStrength"), Strength);
+					C->SetMaterial(K, D);
+					Mat.bWetCopy = true; bAnyCopy = true;
+					Mat.Comp = C; Mat.Slot = K; Mat.Was = M;
+				}
+				else if (!D) { D = UMaterialInstanceDynamic::Create(M, C); C->SetMaterial(K, D); Mat.Comp = C; Mat.Slot = K; Mat.Was = M; }
+				Mat.Mid = D;
+				Wet.Mats.Add(Mat);
+			}
+		}
+		// the yard's own slab (ServiceYard.ts: the truck pad and the walk north of it, node 385, one flat untextured concrete colour): wet
+		// as the walk is, by its own material's Color and Roughness (the node's own copy; other nodes with the colour keep theirs)
+		if (const FS47WebNode* N = W->Node(385); N && N->Mats.Num() == 1 && N->Mats[0] == 139)
+			for (UMaterialInstanceDynamic* D : W->NodeMids(385)) if (D)
+			{
+				FWetMat Mat; Mat.Mid = D; Mat.bSlab = true;
+				D->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Color")), Mat.Colour);
+				D->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Roughness")), Mat.Rough);
+				Wet.Mats.Add(Mat);
+			}
+		UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+		// (standing water as meshes only where the asphalt has no wet copy to draw it in)
+		if (Lit && W->GetRootComponent() && !bAnyCopy)
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Lit, W);
+			D->SetScalarParameterValue(TEXT("NativeLighting"), 1); D->SetScalarParameterValue(TEXT("EmissivePower"), 0);
+			D->SetScalarParameterValue(TEXT("Metallic"), 0); D->SetScalarParameterValue(TEXT("Specular"), .5f);
+			Wet.Water = D;
+			for (int32 Set = 0; Set < 3; ++Set)
+			{
+				UStaticMesh* Mesh = S47SaroSurfaces::Flat(W, D, PuddleTriangles(Set), S47SaroSurfaces::Height + .006);
+				if (!Mesh) continue;
+				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, FName(*FString::Printf(TEXT("S47SaroHeroPuddles_%d"), Set)));
+				C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Mesh); C->SetMaterial(0, D);
+				C->SetupAttachment(W->GetRootComponent());
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+				C->SetCastShadow(false); C->bAffectDynamicIndirectLighting = false; C->bAffectDistanceFieldLighting = false;
+				C->SetVisibility(false); C->RegisterComponent();
+				C->SetWorldTransform(FTransform::Identity);
+				Wet.Puddles[Set] = C;
+			}
+		}
+		UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero wet ground built: %d paving materials, wet asphalt copy %d, puddle sets %d %d %d"), Wet.Mats.Num(), bAnyCopy ? 1 : 0, Wet.Puddles[0].IsValid() ? 1 : 0, Wet.Puddles[1].IsValid() ? 1 : 0, Wet.Puddles[2].IsValid() ? 1 : 0);
+	}
+	void ApplyWet(AS47Web* W, float K, const FS47SaroHero::FTable& T);
+	// the paving's own materials back (the wet's dry state first, for the MIDs it only tuned), the puddle meshes gone
+	void RestoreWet(AS47Web* W, const FS47SaroHero::FTable& T)
+	{
+		ApplyWet(W, 0.f, T);
+		int32 Back = 0;
+		for (const FWetMat& M : Wet.Mats) if (UMeshComponent* C = M.Comp.Get()) if (UMaterialInterface* Was = M.Was.Get())
+			if (C->GetMaterial(M.Slot) == M.Mid.Get()) { C->SetMaterial(M.Slot, Was); ++Back; }
+		for (TWeakObjectPtr<UStaticMeshComponent>& P : Wet.Puddles) { if (UStaticMeshComponent* C = P.Get()) C->DestroyComponent(); P.Reset(); }
+		UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero wet ground given back: %d paving slots their own material again"), Back);
+		Wet.Mats.Reset(); Wet.Water.Reset(); Wet.bBuilt = false; Wet.Applied = -1; Wet.LaneKey = -1;
+	}
+	// the paving rebuilt under the wet (its components or the MIDs gone): built again (at most every 2 s)
+	bool WetStale(UWorld* World)
+	{
+		if (World->GetTimeSeconds() - Wet.BuiltAt < 2) return false;
+		for (const FWetMat& M : Wet.Mats)
+		{
+			if (M.bLane) continue;
+			if (!M.Mid.IsValid() || (M.Was.IsValid() && (!M.Comp.IsValid() || M.Comp->IsBeingDestroyed()))) return true;
+		}
+		return false;
+	}
+	// bKeep: the look on and the eye in SARO's area; without it the ground is given back
+	void StepWetGround(AS47Web* W, float K, const FS47SaroHero::FTable& T, bool bKeep)
+	{
+		if (Wet.Web.Get() != W) { Wet = FWet(); Wet.Web = W; }
+		if (Wet.bBuilt && (!bKeep || WetStale(W->GetWorld()))) RestoreWet(W, T);
+		if (!bKeep) return;
+		if (!Wet.bBuilt) { if (!(K > .01f)) return; BuildWet(W); Wet.LaneKey = -1; }
+		// the lanes' materials (StepLanes) are the wet's too: taken in again whenever they come or go
+		if (Wet.LaneKey != Lanes.Serial)
+		{
+			Wet.LaneKey = Lanes.Serial; Wet.Applied = -1;
+			Wet.Mats.RemoveAll([](const FWetMat& M) { return M.bLane; });
+			for (const FWallSlot& S : Lanes.Slots) if (UMaterialInstanceDynamic* D = S.Now.Get()) { FWetMat L; L.bAsphalt = true; L.bWetCopy = true; L.bLane = true; L.Mid = D; Wet.Mats.Add(L); }
+			UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero wet ground: %d lane materials taken in, %d in all"), Lanes.Slots.Num(), Wet.Mats.Num());
+		}
+		ApplyWet(W, K, T);
+	}
+	void ApplyWet(AS47Web* W, float K, const FS47SaroHero::FTable& T)
+	{
+		const float Key = T.SlabRough * 29 + T.WearWet * 23 + T.WetDark + T.WalkRough * 3 + T.PuddleRough * 7 + T.PuddleTone * 11 + T.Puddles * 13 + T.WetRough * 17 + T.PuddleMix * 19 + T.PuddleSize * .01f;
+		if (FMath::Abs(K - Wet.Applied) < .004f && Key == Wet.AppliedKey && !(K == 0 && Wet.Applied > 0)) return;
+		Wet.Applied = K; Wet.AppliedKey = Key;
+		const float Dark = FMath::Lerp(1.f, FMath::Clamp(T.WetDark, .2f, 1.f), K);
+		for (const FWetMat& M : Wet.Mats) if (UMaterialInstanceDynamic* D = M.Mid.Get())
+		{
+			if (M.bWetCopy)
+			{
+				D->SetScalarParameterValue(TEXT("Wet"), K);
+				D->SetScalarParameterValue(TEXT("WetDark"), FMath::Clamp(T.WetDark, .2f, 1.f));
+				D->SetScalarParameterValue(TEXT("WetRough"), FMath::Clamp(T.WetRough, .05f, 1.f));
+				D->SetScalarParameterValue(TEXT("PuddleRough"), FMath::Clamp(T.PuddleRough, .01f, 1.f));
+				D->SetScalarParameterValue(TEXT("PuddleTone"), FMath::Clamp(T.PuddleMix, 0.f, 1.f));
+				D->SetScalarParameterValue(TEXT("PuddleSize"), FMath::Max(20.f, T.PuddleSize));
+				D->SetScalarParameterValue(TEXT("PuddleAmount"), FMath::Clamp(T.Puddles * .5f, 0.f, 1.f));
+				continue;
+			}
+			const FLinearColor C(M.Colour.R * Dark, M.Colour.G * Dark, M.Colour.B * Dark, M.Colour.A);
+			D->SetVectorParameterValue(M.bAsphalt ? TEXT("Tint") : TEXT("Color"), C);
+			if (!M.bAsphalt) D->SetScalarParameterValue(TEXT("Roughness"), FMath::Lerp(M.Rough, FMath::Min(M.Rough, M.bSlab ? T.SlabRough : T.WalkRough), K));
+		}
+		// the web version's dust and wear overlay over the lots (world.grounds 'wear', node 657: a lit translucent sheet, matte): rain
+		// lays the dust, so the wet tar under it shows and the lamps lie in it
+		if (const FS47WebNode* N = W->Node(657); N && N->Name == TEXT("wear"))
+			if (UMeshComponent* C = Cast<UMeshComponent>(N->Comp.Get())) for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+				if (UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(C->GetMaterial(Slot)))
+				{
+					if (Wet.WearOpacity < 0) { float O = 1.f; D->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Opacity")), O); Wet.WearOpacity = O; }
+					D->SetScalarParameterValue(TEXT("Opacity"), Wet.WearOpacity * FMath::Lerp(1.f, FMath::Clamp(T.WearWet, 0.f, 1.f), K));
+				}
+		if (UMaterialInstanceDynamic* D = Wet.Water.Get())
+		{
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(T.PuddleTone, T.PuddleTone * .95f, T.PuddleTone * .9f));
+			D->SetScalarParameterValue(TEXT("Roughness"), FMath::Clamp(T.PuddleRough, .01f, 1.f));
+		}
+		// the smallest water dries first: all three sets while the ground is soaked, the largest alone to the last
+		const float From[3] = { .12f, .45f, .78f };
+		for (int32 Set = 0; Set < 3; ++Set) if (UStaticMeshComponent* C = Wet.Puddles[Set].Get())
+		{
+			const bool bShow = T.Puddles > 0 && K > From[Set];
+			if (C->IsVisible() != bShow) C->SetVisibility(bShow);
+		}
+	}
+
+
+	// ---- the cobra heads' shining bowls ----
+	struct FBowl { TWeakObjectPtr<UPointLightComponent> Streak; float StreakKey = -1; TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; float Level = -1, Shape = -1; FLinearColor Colour = FLinearColor::Black; };
+	TMap<TWeakObjectPtr<UStaticMeshComponent>, FBowl> Bowls;
+	TWeakObjectPtr<AS47Web> SeenWeb;
+	FString SeenArea;
+}
+namespace SSH = S47SaroHeroLocal;
+
+FS47SaroHero::FTable FS47SaroHero::Table()
+{
+	FTable T;
+	const FString Dev = SSH::CvDev.GetValueOnGameThread();
+	if (Dev.IsEmpty()) return T;
+	TArray<FString> Parts;
+	Dev.ParseIntoArray(Parts, TEXT(","));
+	for (const FString& Part : Parts)
+	{
+		FString Key, Value;
+		if (!Part.Split(TEXT("="), &Key, &Value)) continue;
+		Key.TrimStartAndEndInline();
+		const float V = FCString::Atof(*Value);
+		if (!FMath::IsFinite(V)) continue;
+#define S47_HERO_KEY(Name) if (Key == TEXT(#Name)) { T.Name = V; continue; }
+		S47_HERO_KEY(YardGain) S47_HERO_KEY(YardReach) S47_HERO_KEY(YardCone) S47_HERO_KEY(WallGain) S47_HERO_KEY(WallReach)
+		S47_HERO_KEY(DoorGain) S47_HERO_KEY(DoorReach) S47_HERO_KEY(HighwayGain) S47_HERO_KEY(Bounce) S47_HERO_KEY(Pocket) S47_HERO_KEY(StartCm)
+		S47_HERO_KEY(WetDark) S47_HERO_KEY(WalkRough) S47_HERO_KEY(PuddleRough) S47_HERO_KEY(PuddleTone) S47_HERO_KEY(Puddles) S47_HERO_KEY(WetRough) S47_HERO_KEY(PuddleMix) S47_HERO_KEY(PuddleSize) S47_HERO_KEY(Walls) S47_HERO_KEY(WallTile) S47_HERO_KEY(Lanes) S47_HERO_KEY(LaneTint) S47_HERO_KEY(HeadLens) S47_HERO_KEY(HeadHalo) S47_HERO_KEY(HeadHaloSize) S47_HERO_KEY(HeadSource) S47_HERO_KEY(HeadLength) S47_HERO_KEY(HeadBowl) S47_HERO_KEY(HeadBowlSize) S47_HERO_KEY(HeadBowlDrop) S47_HERO_KEY(WearWet) S47_HERO_KEY(SlabRough) S47_HERO_KEY(StreakShare) S47_HERO_KEY(StreakSpec) S47_HERO_KEY(StreakReach)
+#undef S47_HERO_KEY
+	}
+	return T;
+}
+
+float FS47SaroHero::Amount()
+{
+	const float V = SSH::CvOn.GetValueOnGameThread();
+	return FMath::IsFinite(V) ? FMath::Clamp(V, 0.f, 1.f) : 0.f;
+}
+
+float FS47SaroHero::ForcedWet()
+{
+	const float V = SSH::CvWet.GetValueOnGameThread();
+	return FMath::IsFinite(V) ? FMath::Clamp(V, 0.f, 1.f) : 0.f;
+}
+
+void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
+{
+	UWorld* World = W ? W->GetWorld() : nullptr;
+	if (!World) return;
+	const float On = Amount();
+	// the same night as the fog pockets (in as the dusk deepens, whole by full dark)
+	SSH::NightK = 1.f - float(SSH::Smooth(.05, .45, FMath::Clamp(Daylight, 0.0, 1.0)));
+	const FVector Eye = S47Three::ToThree(EyeUE);
+	// (only in SARO's own area: the other areas' ground may lie at the same coordinates)
+	const bool bSaro = W->Area() == TEXT("saro");
+	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, FVector::Dist2D(Eye, FVector(5, 0, 0)))) : 0.f;
+	// a new web world or another area: the lamps and bowls of destroyed lamps let go
+	if (SSH::SeenWeb.Get() != W || SSH::SeenArea != W->Area())
+	{
+		SSH::SeenWeb = W; SSH::SeenArea = W->Area();
+		for (auto It = SSH::Bowls.CreateIterator(); It; ++It) if (!It->Key.IsValid())
+		{
+			if (UStaticMeshComponent* C = It->Value.Comp.Get()) C->DestroyComponent();
+			if (UPointLightComponent* P = It->Value.Streak.Get()) P->DestroyComponent();
+			It.RemoveCurrent();
+		}
+		for (auto It = SSH::Built.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+	}
+	const S47Weather::FLive& L = S47Weather::Live();
+	SSH::WetK = FMath::Max(L.bOn ? float(FMath::Clamp(L.Wet, 0.0, 1.0)) : 0.f, ForcedWet());
+	// the yard's air from close by while the pockets are drawn (the engine's 10 m would keep the pocket one stands in away)
+	if (IConsoleVariable* Start = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))
+	{
+		const bool bHold = On > 0 && SSH::NightK > .01f && SSH::NearK > 0 && Table().Pocket > 0;
+		if (bHold)
+		{
+			const float Want = FMath::Max(100.f, Table().StartCm);
+			if (Start->GetFloat() > Want) { Start->Set(Want, ECVF_SetByGameOverride); SSH::HeldStart = Want; }
+		}
+		else if (SSH::HeldStart > 0)
+		{
+			if (FMath::IsNearlyEqual(Start->GetFloat(), SSH::HeldStart)) Start->Set(1000.f, ECVF_SetByGameOverride);
+			SSH::HeldStart = -1;
+		}
+	}
+	SSH::StepLanes(W, On > .5f && SSH::NearK > 0 && Table().Lanes > 0, Table());
+	SSH::StepWalls(W, On > .5f && SSH::NearK > 0 ? FMath::Clamp(FMath::RoundToInt(Table().Walls), 0, 2) : 0, Table());
+	SSH::StepWetGround(W, On * SSH::WetK * (SSH::NearK > 0 ? 1.f : 0.f), Table(), On > 0 && bSaro);
+	if (!SSH::bSaid && On > 0 && SSH::NearK > 0)
+	{
+		SSH::bSaid = true;
+		UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero look on (amount %.2f, night %.2f, wet %.2f, dev \"%s\")"), On, SSH::NightK, SSH::WetK, *SSH::CvDev.GetValueOnGameThread());
+	}
+	if (!SSH::bDumped && SSH::NearK > .99f && FParse::Param(FCommandLine::Get(), TEXT("S47SaroHeroDump")))
+	{
+		const double Now = World->GetTimeSeconds();
+		if (SSH::DumpAt < 0 || Now < SSH::DumpAt - 20) SSH::DumpAt = Now + 6;
+		else if (Now > SSH::DumpAt) { SSH::bDumped = true; SSH::Dump(World); }
+	}
+}
+
+void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela, FLinearColor& Colour)
+{
+	if (!L) return;
+	const SSH::EKind Kind = SSH::KindOf(L);
+	if (Kind == SSH::EKind::None) return;
+	const float On = Amount();
+	SSH::FBuilt* B = SSH::Built.Find(L);
+	if (!B)
+	{
+		if (!(On > 0)) return;
+		B = &SSH::Built.Add(L);
+		B->Reach = L->AttenuationRadius; B->Outer = L->OuterConeAngle; B->Inner = L->InnerConeAngle; B->Source = L->SourceRadius; B->Soft = L->SoftSourceRadius; B->Length = L->SourceLength;
+	}
+	const FTable T = Table();
+	float Gain = 1, Reach = 1, Cone = 1;
+	FLinearColor Tint = Colour;
+	const float Peak = FMath::Max3(Colour.R, Colour.G, Colour.B);
+	switch (Kind)
+	{
+	// (the lane's own head, Yard04 at the pad's south edge, throws as a cobra head does, so its light lies down the wet lane; the three
+	// between the buildings keep their built cone: four wide shadowed cones cost 1.2 ms at 1440p, one costs a quarter of that)
+	case SSH::EKind::Yard: Gain = T.YardGain; if (L->GetName().EndsWith(TEXT("Yard04"))) { Reach = T.YardReach; Cone = T.YardCone; } else Reach = 1.25f; break;
+	case SSH::EKind::Highway: Gain = T.HighwayGain; break;
+	// a wall pack: a warm incandescent-white work light ("varmt arbeidslys", FARGEDESIGN #E1AF69), strong enough to draw its wall
+	case SSH::EKind::Wall: Gain = T.WallGain; Reach = T.WallReach; Tint = FLinearColor(1.f, .62f, .27f) * Peak; break;
+	// a door lamp: a fluorescent tube's green-white (the station's own tubes; not the cold white of the sky's search light)
+	case SSH::EKind::Door: Gain = T.DoorGain; Reach = T.DoorReach; Tint = FLinearColor(.80f, 1.f, .62f) * Peak; break;
+	default: break;
+	}
+	Candela *= FMath::Lerp(1.f, FMath::Max(0.f, Gain), On);
+	Colour = FMath::Lerp(Colour, Tint, On);
+	const float K = On * 1000.f + Reach + Cone * 10.f + T.Bounce * 100.f + T.HeadSource * .37f + T.HeadLength * .011f;
+	if (B->K != K)
+	{
+		B->K = K;
+		L->SetAttenuationRadius(B->Reach * FMath::Lerp(1.f, FMath::Clamp(Reach, .25f, 4.f), On));
+		const float C = FMath::Lerp(1.f, FMath::Clamp(Cone, .5f, 1.3f), On);
+		if (Kind == SSH::EKind::Yard || Kind == SSH::EKind::Highway)
+		{
+			// the source as wide as the lens (a cobra head's bowl is some 50 by 28 cm)
+			L->SetSourceRadius(FMath::Lerp(B->Source, FMath::Max(B->Source, T.HeadSource), On));
+			L->SetSoftSourceRadius(FMath::Lerp(B->Soft, FMath::Max(B->Soft, T.HeadSource * 1.5f), On));
+			L->SetSourceLength(FMath::Lerp(B->Length, FMath::Max(B->Length, T.HeadLength), On));
+		}
+		L->SetOuterConeAngle(FMath::Min(80.f, B->Outer * C)); L->SetInnerConeAngle(FMath::Min(70.f, B->Inner * C));
+	}
+}
+
+float FS47SaroHero::PocketBase(const TCHAR* Spec)
+{
+	if (!Spec || FCString::Strcmp(Spec, TEXT("yard")) != 0) return 0.f;
+	return Amount() * FMath::Clamp(Table().Pocket, 0.f, 2.f) * SSH::NearK;
+}
+
+float FS47SaroHero::Bounce(const USpotLightComponent* L)
+{
+	const float On = Amount();
+	if (!L || !(On > 0) || SSH::KindOf(L) == SSH::EKind::None || SSH::KindOf(L) == SSH::EKind::Highway) return 1.f;
+	return FMath::Lerp(1.f, FMath::Clamp(Table().Bounce, 0.f, 8.f), On);
+}
+
+float FS47SaroHero::HeadLens(const USpotLightComponent* L)
+{
+	const float On = Amount();
+	if (!L || !(On > 0)) return 1.f;
+	const SSH::EKind Kind = SSH::KindOf(L);
+	if (Kind != SSH::EKind::Yard && Kind != SSH::EKind::Highway) return 1.f;
+	return FMath::Lerp(1.f, FMath::Clamp(Table().HeadLens, 0.f, 400.f), On);
+}
+
+float FS47SaroHero::HeadHalo() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHalo, 0.f, 30.f), Amount() * SSH::NearK); }
+float FS47SaroHero::HeadHaloSize() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHaloSize, .2f, 3.f), Amount() * SSH::NearK); }
+float FS47SaroHero::HeadGlint() { return Table().HeadLens > 1.f ? 1.f - Amount() : 1.f; }
+
+void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K)
+{
+	if (!W || !Head) return;
+	const float On = Amount();
+	SSH::FBowl* B = SSH::Bowls.Find(Head);
+	if (!B)
+	{
+		if (!(On > 0)) return;
+		if (SSH::bBowlMissing) return;
+		for (auto It = SSH::Bowls.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		UMaterialInterface* Unlit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
+		// (a failed load is not tried again every tick for every lamp)
+		if (!Sphere || !Unlit) { SSH::bBowlMissing = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: SARO hero bowls off: the sphere or the unlit material did not load")); return; }
+		B = &SSH::Bowls.Add(Head);
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Sphere);
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Unlit, C);
+		C->SetMaterial(0, D);
+		C->SetupAttachment(Head);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+		C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false;
+		C->SetVisibility(false); C->RegisterComponent();
+		B->Comp = C; B->Mid = D;
+		// the lamp's streak in wet ground: the spot's own highlight ends with its cone, so the tar between the pool and the eye had
+		// nothing of the lamp in it. A shadowless point light at the bowl that is nearly all highlight (a few hundredths of the lamp's
+		// light, its specular many times up) lays the long streak toward the eye; lit only while the ground is wet.
+		UPointLightComponent* P = NewObject<UPointLightComponent>(W);
+		P->SetMobility(EComponentMobility::Movable); P->SetupAttachment(C);
+		P->SetIntensityUnits(ELightUnits::Candelas); P->bUseInverseSquaredFalloff = true;
+		P->SetCastShadows(false); P->SetVolumetricScatteringIntensity(0.f); P->SetIndirectLightingIntensity(0.f);
+		P->SetSourceRadius(12.f); P->SetVisibility(false); P->RegisterComponent();
+		B->Streak = P;
+	}
+	if (UPointLightComponent* P = B->Streak.Get())
+	{
+		const FTable TS = Table();
+		const float Wet = SSH::WetK * SSH::NightK * On;
+		const float Cd = L && Head->IsVisible() && K > 0 ? L->Intensity * FMath::Max(0.f, TS.StreakShare) * Wet : 0.f;
+		const bool bLit = Cd > .01f && TS.StreakSpec > 0;
+		if (P->IsVisible() != bLit) P->SetVisibility(bLit);
+		const float Key = Cd + TS.StreakSpec * 1000 + TS.StreakReach * 31;
+		if (bLit && FMath::Abs(Key - B->StreakKey) > .01f)
+		{
+			B->StreakKey = Key;
+			P->SetIntensity(Cd); P->SetLightColor(L->GetLightColor()); P->SetSpecularScale(TS.StreakSpec);
+			P->SetAttenuationRadius(FMath::Clamp(TS.StreakReach, 5.f, 80.f) * 100.f);
+		}
+	}
+	UStaticMeshComponent* C = B->Comp.Get();
+	UMaterialInstanceDynamic* D = B->Mid.Get();
+	if (!C || !D) return;
+	const FTable T = Table();
+	const float Level = On > 0 && Head->IsVisible() ? FMath::Max(0.f, K) * On * FMath::Max(0.f, T.HeadBowl) : 0.f;
+	const bool bShow = Level > .001f;
+	if (C->IsVisible() != bShow) C->SetVisibility(bShow);
+	if (!bShow) { B->Level = 0; return; }
+	// the authored refractor (ArtSource/StreetLamps/build_streetlamps.py): its rim's centre .42 m out along the head and .075 under the
+	// pivot, half axes .25 by .14, .09 deep; an ellipsoid a little over that, its upper half inside the housing
+	const float Shape = T.HeadBowlSize * 10 + T.HeadBowlDrop;
+	if (Shape != B->Shape)
+	{
+		B->Shape = Shape;
+		const float S = FMath::Clamp(T.HeadBowlSize, .5f, 2.f);
+		C->SetRelativeLocation(S47Three::ToUE(FVector(.42, -.075 - .09 * (FMath::Clamp(T.HeadBowlDrop, 0.f, 2.f) - 1.f) * .5, 0)));
+		// (the engine's sphere is 1 m across)
+		C->SetRelativeScale3D(FVector(.50f * S, .28f * S, .18f * S * FMath::Clamp(T.HeadBowlDrop, .2f, 2.f)));
+	}
+	const float Peak = FMath::Max3(Colour.R, Colour.G, Colour.B);
+	const FLinearColor Tone = Peak > 1e-4f ? FLinearColor(Colour.R / Peak, Colour.G / Peak, Colour.B / Peak) : FLinearColor(1.f, .376f, .084f);
+	// (a sodium arc behind frosted prisms: the glass reads paler than the pool it throws)
+	const FLinearColor Glass(FMath::Lerp(Tone.R, 1.f, .18f), FMath::Lerp(Tone.G, 1.f, .18f), FMath::Lerp(Tone.B, 1.f, .18f));
+	if (FMath::Abs(Level - B->Level) > .01f * FMath::Max(1.f, Level) || !Glass.Equals(B->Colour, .002f))
+	{
+		B->Level = Level; B->Colour = Glass;
+		D->SetVectorParameterValue(TEXT("Color"), Glass);
+		D->SetScalarParameterValue(TEXT("Brightness"), Level);
+	}
+}

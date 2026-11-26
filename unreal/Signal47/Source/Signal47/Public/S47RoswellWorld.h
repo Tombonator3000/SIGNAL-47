@@ -80,6 +80,7 @@ private:
  mutable TWeakObjectPtr<UPrimitiveComponent> BlockComp;
  mutable FVector BlockAt = FVector::ZeroVector, BlockNormal = FVector::ZeroVector, BlockFoot = FVector::ZeroVector;
  mutable bool bBlockPenetrating = false;
+ mutable double BlockDepth = 0;
  mutable FString LastSharedHit;
  mutable int32 LastSharedSteps = 0;
  FString DescribeBlock() const;

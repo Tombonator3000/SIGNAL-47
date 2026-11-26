@@ -23,6 +23,18 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47RoswellWorldDoor
+{
+ // s47.alien.DoorPass3 (FS47RoswellGroup's switch, S47RoswellGroup.cpp)
+ bool Pass3()
+ {
+  static IConsoleVariable* Var=nullptr; // (looked up until found: never a null kept from before the switch is registered)
+  if(!Var)Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.DoorPass3"));
+  return Var&&Var->GetInt()!=0;
+ }
+}
 
 namespace
 {
@@ -322,11 +334,57 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
     Clear = !M->Web->GetWorld()->SweepSingleByChannel(H, S47Three::ToUE(A), S47Three::ToUE(B), FQuat::Identity, ECC_Visibility, Capsule, Q2);
    }
   }
+  // PLAY-31-19 (s47.alien.DoorPass3, the door test on 0.9.221: a body in the corridor by the south door, its capsule a few millimetres
+  // into the wall it stood against, may stand there by IsStandable's still test but had no move out: every leg "began inside it", no
+  // route, it stood there for good). A capsule that begins at most 10 cm inside something may move away from it: swept again from
+  // just outside along the push-out, when the move does not go into it. Into it, or deeper, it is refused as before.
+  // (review: at most 10 cm into it, and never for a body standing still: no standing in a table's or a bed's top)
+  UPrimitiveComponent* const Under = !Clear && H.bStartPenetrating && H.Normal.Z > .7 && H.PenetrationDepth < 10. && !A.Equals(B, .001) ? H.GetComponent() : nullptr;
+  if (!Clear && H.bStartPenetrating && S47RoswellWorldDoor::Pass3() && H.PenetrationDepth < 10. && NativeQueryAllowed())
+  {
+   const FVector AU = S47Three::ToUE(A), BU = S47Three::ToUE(B);
+   const FVector Dir = (BU - AU).GetSafeNormal();
+   // (the door test, exit door, 0.9.221+: in the yard by the ramp a leg the shared way had proved at 0.5 m was refused at 0.2 m, its
+   // capsule's foot a few cm into the sloping ground; ground under it, the normal up: the whole leg swept that much higher, as a body
+   // riding the slope, never more than 10 cm, under a step)
+   const bool bGround = H.Normal.Z > .7;
+   if (!Dir.IsNearlyZero() && (bGround || FVector::DotProduct(Dir, H.Normal) >= -.05))
+   {
+    const FVector Push = bGround ? FVector(0, 0, H.PenetrationDepth + .5) : H.Normal * (H.PenetrationDepth + .5);
+    FHitResult H2;
+    Clear = !M->Web->GetWorld()->SweepSingleByChannel(H2, AU + Push, BU + (bGround ? Push : FVector::ZeroVector), FQuat::Identity, ECC_Visibility, Capsule, Q);
+    if (!Clear) H = H2;
+   }
+  }
+  // PLAY-31-19 (s47.alien.DoorPass3, the door test at the visitor entrance: the yard by the ramp's foot, every leg up it refused, the
+  // capsule "began inside" a merged piece of the station, pushed out upward, deeper than 10 cm): ground the capsule's foot is in, under
+  // it (the push-out up), is the floor checks' to judge (MoveAllowed: the floor every 0.2 m, a step at most MaxStep, the sole's
+  // supports). That piece is looked past for this leg's sweep, when lines along the leg at four heights (0.3 to 1.15 m over the feet)
+  // and at the capsule's sides as well as its middle meet nothing of it: a wall, a rail or a desk edge of the same merged piece still
+  // stands in the way.
+  if (!Clear && Under && S47RoswellWorldDoor::Pass3() && NativeQueryAllowed())
+  {
+   FCollisionQueryParams Past = Q; Past.AddIgnoredComponent(Under);
+   FHitResult H3;
+   bool bPast = !M->Web->GetWorld()->SweepSingleByChannel(H3, S47Three::ToUE(A), S47Three::ToUE(B), FQuat::Identity, ECC_Visibility, Capsule, Past);
+   const FCollisionQueryParams Line(SCENE_QUERY_STAT(S47RoswellUnderLine), true);
+   const FVector Side = FVector(-(B.Z - A.Z), 0, B.X - A.X).GetSafeNormal() * Radius;
+   for (const double Up : {.3, .6, .9, 1.15})
+    for (const double K : {0., 1., -1.})
+    {
+     if (!bPast) break;
+     FHitResult HL;
+     const FVector Raise = FVector(0, Up, 0) + Side * K;
+     bPast = !Under->LineTraceComponent(HL, S47Three::ToUE(A - Lift + Raise), S47Three::ToUE(B - Lift + Raise), Line) &&
+      !Under->LineTraceComponent(HL, S47Three::ToUE(B - Lift + Raise), S47Three::ToUE(A - Lift + Raise), Line);
+    }
+   if (bPast) Clear = true;
+  }
   // ROSWELL-SWEEP-20261125: what was hit, for the shared way's "leg refused" line (DescribeBlock)
   if (!Clear)
   {
    BlockComp = H.GetComponent(); BlockAt = S47Three::ToThree(H.ImpactPoint); BlockNormal = H.ImpactNormal;
-   bBlockPenetrating = H.bStartPenetrating; BlockFoot = A - Lift;
+   bBlockPenetrating = H.bStartPenetrating; BlockDepth = H.PenetrationDepth; BlockFoot = A - Lift;
   }
   if (!Clear && RoofDiagnostics() && A.Y > 3)
   {
@@ -477,7 +535,7 @@ FString FS47RoswellWorld::DescribeBlock() const
  }
  return FString::Printf(TEXT("hit %s of %s, node %s, at %.2f %.2f %.2f (%.2f m above the foot), normal %.2f %.2f %.2f%s"),
   *GetNameSafe(C), C ? *GetNameSafe(C->GetOwner()) : TEXT("none"), *Node, BlockAt.X, BlockAt.Y, BlockAt.Z, BlockAt.Y - BlockFoot.Y,
-  BlockNormal.X, BlockNormal.Y, BlockNormal.Z, bBlockPenetrating ? TEXT(", the capsule began inside it") : TEXT(""));
+  BlockNormal.X, BlockNormal.Y, BlockNormal.Z, bBlockPenetrating ? *FString::Printf(TEXT(", the capsule began %.1f cm inside it"), BlockDepth) : TEXT(""));
 }
 
 TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) const

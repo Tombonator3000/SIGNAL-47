@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47SaroHero.h"
 
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -333,6 +334,7 @@ void AS47Web::UpdateExteriorLighting()
 	const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("S47LightLog"));
 	const FVector Camera = S47Three::ToThree(Eye);
 	const int32 Court = FloodSet(TEXT("court"));
+	const int32 HeroSite = FloodSet(TEXT("site"));
  // These legacy sprites retain their original coordinates for station/town event lookup.
  // Apply an output mask without rebinding them to the displaced native fixture apertures.
  if (FS47GlowPoints* G = Glow(TEXT("world.site.glow.points")))
@@ -369,7 +371,7 @@ void AS47Web::UpdateExteriorLighting()
 		if (!ObjAt(P.Node).Shown()) K = 0;
 		if (FS47GlowPoints* G = Glow(P.GlowNode); G && G->Pos.IsValidIndex(P.Glow) && G->Col.IsValidIndex(P.Glow))
 		{
-			G->SetOutputScale(P.Glow, DayMask * (P.bStreetHead ? StreetGlintGain : 1.f));
+			G->SetOutputScale(P.Glow, DayMask * (P.bStreetHead ? StreetGlintGain * ((HeroSite >= 0 && P.Set == HeroSite) ? FS47SaroHero::HeadGlint() : 1.f) : 1.f)); // (SARO-HERO: no point of light pasted in a lit bowl)
 			const FLinearColor C = G->Col[P.Glow];
 			const float GlowK = FMath::Max3(C.R, C.G, C.B) / P.GlowReference;
 			if (NodeWorldThree(G->Node).TransformPosition(G->Pos[P.Glow]).Y < -900) K = 0;
@@ -414,15 +416,26 @@ void AS47Web::UpdateExteriorLighting()
 		const float Gain = FMath::Max(1.f, FMath::Max3(C.R, C.G, C.B));
 		// Unreal's setters ignore unchanged values; colour-only HDR changes still update power.
 		const float Pool = P.bStreetHead ? FMath::Max(0.f, CVarStreetPoolGain.GetValueOnGameThread()) : 1.f; // D45-20261110
-		L->SetIntensity(bOn ? P.Candela * K * Gain * Near * Pool : 0.f);
-		L->SetLightColor(C / Gain);
+		// SARO-HERO-20261126: each of SARO's lamps its own kind (s47.look.SaroHero; nothing at 0)
+		float HeroCandela = bOn ? P.Candela * K * Gain * Near * Pool : 0.f;
+		FLinearColor HeroColour = C / Gain;
+		if ((HeroSite >= 0 && P.Set == HeroSite)) FS47SaroHero::Exterior(L, P.bSodium, HeroCandela, HeroColour);
+		L->SetIntensity(HeroCandela);
+		L->SetLightColor(HeroColour);
 		if (P.bAuthoredLens)
 		{
 			if (auto* M = P.Fixture.Get()) M->SetVisibility(ObjAt(P.Node).Shown(), false);
 			// a cobra head's bowl glows bright enough to bloom (prosjektbibliotek: bloom over 1 only on lamps)
 			if (auto* D = P.Diffuser.Get())
 			{
-				const FLinearColor LensGlow = C * ((P.bStreetHead ? 6.f : 1.5f) * K);
+				// SARO-HERO-20261126: the glass itself is the lamp. The feed's colour here is the pool's shader value, far under 1 (the bowl was
+				// lit at a few hundredths: a black dome under a lit ground); with the hero look the bowl takes the lamp's own colour at full.
+				const float HeroLens = (HeroSite >= 0 && P.Set == HeroSite) ? FS47SaroHero::HeadLens(L) : 1.f;
+				const float LensPeak = FMath::Max3(C.R, C.G, C.B);
+				const FLinearColor LensGlow = (HeroLens > 1.f && LensPeak > 1e-4f ? C * (FMath::Lerp(LensPeak, 1.f, FMath::Clamp(HeroLens - 1.f, 0.f, 1.f)) / LensPeak) : C) * ((P.bStreetHead ? 6.f : 1.5f) * K * HeroLens);
+				// (the authored lens took no light from its EmissiveFactor in the pictures: a bowl of the game's own under it, which does)
+				if ((HeroSite >= 0 && P.Set == HeroSite) && P.bStreetHead) FS47SaroHero::Bowl(this, P.Fixture.Get(), L, C, bOn ? K : 0.f);
+				if (bToggle && bOn && (HeroSite >= 0 && P.Set == HeroSite) && P.bStreetHead) UE_LOG(LogTemp, Display, TEXT("S47: exterior %s lens glow %.3f,%.3f,%.3f (feed colour peak %.4f, k %.3f, hero lens %.1f)"), *L->GetName(), LensGlow.R, LensGlow.G, LensGlow.B, LensPeak, K, HeroLens);
 				// STREETLAMP-GLOW: a cobra head's lens on every LOD and its halo under the bowl, with the feed (dusk, outages, flicker)
 				if (!P.bStreetHead || !S47StreetLamps::Shine(this, D, LensGlow, L)) D->SetVectorParameterValue(TEXT("EmissiveFactor"), LensGlow);
 			}

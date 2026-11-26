@@ -62,6 +62,12 @@ public:
  FDoorProbe TestProbe(int32 Id) const;
  bool TestErrand(int32 Id,const TOptional<FVector>& To,double Speed=1.2);
  TOptional<FVector> TestPlace(const FVector& Near) const;
+ // Why a route from where it stands to To is or is not taken, as FS47RoswellBrain::Plan proves it (the test's log line).
+ FString TestWhy(int32 Id,const FVector& To) const;
+ bool TestWalk(const FVector& From,const FVector& To) const;
+ void TestIgnoreNow(); // (what its queries look past, as its next update will have it)
+ FString TestWalkWhy(const FVector& From,const FVector& To) const; // (its refusal said: the ends, and what the capsule met)
+ // (TestWalk: a straight walk a body may take, FS47RoswellWorld::MoveAllowed)
  int32 NightCount=0;
  // ALIEN-GOALS-20261124 (review): the night one of them last showed itself away from the town's four places (saved, "showNight").
  int32 ShowNight=0;
