@@ -97,6 +97,10 @@ void FS47Ladders::Barn(const FVector2D& Origin, double Yaw, double Anchor, FLadd
 	D = FDeck();
 	D.Id = TEXT("deck:barnLoft"); D.O = Origin; D.U = FVector2D(C, -N); D.V = FVector2D(-N, -C);
 	D.U0 = LadderLoftU0; D.U1 = LadderLoftU1; D.V0 = LadderLoftV0; D.V1 = LadderLoftV1; D.Y = Anchor + LadderBarnLoft;
+	// the hay on the loft (ArtSource/Lived/farmyard/yard_props.py barn_dressing): the big stack over the back half (6 x 6 bales round
+	// x 4.25, y 3.6) and the one bale by the ladder (x .2, y 1.7, turned .5); the walk is the gangway between them
+	D.Blocks.Add(FBox2D(FVector2D(1.46, 2.19), FVector2D(7.04, 5.01)));
+	D.Blocks.Add(FBox2D(FVector2D(-.32, 1.27), FVector2D(.72, 2.13)));
 	L = FLadder();
 	L.Id = TEXT("ladder:barn"); L.Rung = Origin + D.U * LadderBarnLadderX + D.V * LadderBarnLadderY; L.Fwd = D.V;
 	L.Bottom = Anchor + LadderBarnFloor; L.Top = D.Y; L.Back = .42; L.Land = 1.16; L.Above = LadderBarnRails - LadderBarnLoft; L.bMetal = false;
@@ -194,6 +198,18 @@ FString FS47Ladders::Aim(const AS47Walker& W, const FVector& Eye, const FVector&
 	return FString();
 }
 
+bool FS47Ladders::FootSpot(const AS47Walker& W, const FLadder& L, FVector2D& Out)
+{
+	const FVector2D S = StandPoint(L), Rt = LadderRight(L.Fwd);
+	for (double Back = 0; Back <= 1.5 + 1e-9; Back += .05)
+		for (const double Side : { 0., -.15, .15, -.3, .3 })
+		{
+			const FVector2D P = S - L.Fwd * Back + Rt * Side;
+			if (W.Walkable(P.X, P.Y)) { Out = P; return true; }
+		}
+	return false;
+}
+
 void FS47Ladders::Attach(AS47Walker& W, const FLadder& L, bool bTop)
 {
 	const FVector2D S = StandPoint(L), P = LadderFlat(W.Pos);
@@ -201,8 +217,11 @@ void FS47Ladders::Attach(AS47Walker& W, const FLadder& L, bool bTop)
 	{
 		// the foot must be ground the walker can walk away from
 		const int32 Was = DeckOn; DeckOn = -1;
-		if (!W.Walkable(S.X, S.Y)) { DeckOn = Was; UE_LOG(LogS47Ladders, Display, TEXT("S47: ladder %s: its foot %.2f %.2f is not walkable; staying on the deck"), *L.Id, S.X, S.Y); return; }
-		Cur = L; FeetFrom = W.FloorY; FeetTo = TopFeet(L); Dur = .8; Entry = S;
+		// (the climber's stand point can be just off the walk zones, SARO's against its north wall: the nearest walkable ground back
+		// from it is where the feet go when they step off)
+		FVector2D Foot;
+		if (!FootSpot(W, L, Foot)) { DeckOn = Was; UE_LOG(LogS47Ladders, Display, TEXT("S47: ladder %s: no walkable ground within 1.5 m of its foot %.2f %.2f; staying on the deck"), *L.Id, S.X, S.Y); return; }
+		Cur = L; FeetFrom = W.FloorY; FeetTo = TopFeet(L); Dur = .8; Entry = Foot;
 	}
 	else
 	{
@@ -299,7 +318,7 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 		else if (Up < -.5 && FeetY <= Cur.Bottom + 1e-6)
 		{
 			const FVector2D Off = S - Cur.Fwd * .12;
-			Phase = EPhase::OffBottom; T = 0; Dur = .35; From = S; To = W.Walkable(Off.X, Off.Y) ? Off : S; FeetFrom = FeetTo = Cur.Bottom;
+			Phase = EPhase::OffBottom; T = 0; Dur = .35; From = S; To = W.Walkable(Off.X, Off.Y) ? Off : W.Walkable(S.X, S.Y) ? S : Entry; FeetFrom = FeetTo = Cur.Bottom;
 		}
 		break;
 	}
@@ -363,8 +382,8 @@ void FS47Ladders::Register(AS47Walker& W, US47Inter* Inter)
 bool FS47Ladders::SafeSpot(double& X, double& Z, double& Y) const
 {
 	if (!Engaged()) return false;
-	const FVector2D S = StandPoint(Cur);
-	X = S.X; Z = S.Y; Y = Cur.Bottom;
+	// the walkable ground at its foot the climb began from or ends on (the stand point itself can be off the walk zones)
+	X = Entry.X; Z = Entry.Y; Y = Cur.Bottom;
 	return true;
 }
 
@@ -383,10 +402,10 @@ bool FS47Ladders::SelfTest(TArray<FString>& Lines)
 	Check(InDeck(BD, BL.X, BL.Y, .27) && !InDeck(BD, BS.X, BS.Y, 0), TEXT("barn: the landing is on the loft, the foot is not"));
 	{
 		auto At = [&](double X, double Y) { return BD.O + BD.U * X + BD.V * Y; };
-		const FVector2D Edge = At(1.0, 1.1), Tie = At(1.0, 1.35), Plate = At(4.8, 2.5), Low = At(-3.5, 3.0), Back = At(2.0, 4.5), Bay = At(2.0, 2.5);
+		const FVector2D Edge = At(1.0, 1.1), Tie = At(1.0, 1.35), Plate = At(4.8, 2.5), Low = At(-3.5, 3.0), Back = At(2.0, 4.5), Bay = At(.5, 3.0), Stack = At(3.0, 3.0);
 		Check(!InDeck(BD, Edge.X, Edge.Y, .27) && !InDeck(BD, Tie.X, Tie.Y, .27) && !InDeck(BD, Plate.X, Plate.Y, .27) && !InDeck(BD, Low.X, Low.Y, .27)
-			&& !InDeck(BD, Back.X, Back.Y, .27) && InDeck(BD, Bay.X, Bay.Y, .27),
-			TEXT("barn loft: its open edge, the tie beams, the plates over the post rows and the low roof hold the walker; the bay between them is walked"));
+			&& !InDeck(BD, Back.X, Back.Y, .27) && !InDeck(BD, Stack.X, Stack.Y, .27) && InDeck(BD, Bay.X, Bay.Y, .27),
+			TEXT("barn loft: its open edge, the tie beams, the plates over the post rows, the low roof and the hay stacked up there hold the walker; the gangway between them is walked"));
 		// every point the walker can stand on up there has a man's height clear over it (barn.py's roof, plates and ties)
 		double Least = 1e9;
 		for (double X = -4.4; X <= 7.9; X += .05) for (double Y = .95; Y <= 5.4; Y += .05)
@@ -430,7 +449,7 @@ bool FS47Ladders::SelfTest(TArray<FString>& Lines)
 		TEXT("on the ladder the head turns at most 75 degrees from it"));
 	// the saved place: a save while climbing or up on the deck puts Continue at the ladder's foot
 	{
-		FS47Ladders L; L.Cur = S; L.Phase = EPhase::Climb; L.FeetY = 2.0;
+		FS47Ladders L; L.Cur = S; L.Entry = SS; L.Phase = EPhase::Climb; L.FeetY = 2.0;
 		double X = 0, Z = 0, Y = 0;
 		const bool bClimb = L.SafeSpot(X, Z, Y) && FMath::IsNearlyEqual(X, SS.X) && FMath::IsNearlyEqual(Z, SS.Y) && Y == S.Bottom;
 		L.Phase = EPhase::None; L.DeckOn = 0;
@@ -603,8 +622,8 @@ void S47LadderTest::Update(AS47Web* Web)
 			LadderRun.bMidShot = true;
 			const S47J::FObj Pose = S47J::Obj(M->Flow->GameState(), TEXT("pose"));
 			const double X = S47J::Num(Pose, TEXT("x")), Z = S47J::Num(Pose, TEXT("z")), Y = S47J::Num(Pose, TEXT("y"));
-			LadderNote(FVector2D::Distance(FVector2D(X, Z), Stand) < .05 && FMath::Abs(Y - L.Current().Bottom) < .05,
-				FString::Printf(TEXT("%s: a save taken halfway up holds the ladder's foot (%.2f %.2f, y %.2f)"), *Tag, X, Z, Y));
+			LadderNote(FVector2D::Distance(FVector2D(X, Z), Stand) < 1.6 && P->Walkable(X, Z) && FMath::Abs(Y - L.Current().Bottom) < .05,
+				FString::Printf(TEXT("%s: a save taken halfway up holds walkable ground at the ladder's foot (%.2f %.2f, y %.2f)"), *Tag, X, Z, Y));
 			LadderPhoto(Tag + TEXT("-halfway"));
 			return;
 		}
@@ -671,7 +690,7 @@ void S47LadderTest::Update(AS47Web* Web)
 		if (!L.Engaged())
 		{
 			P->TestMove.Reset();
-			LadderNote(FMath::Abs(P->FloorY - L.Current().Bottom) < .1 && FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), Stand) < .5,
+			LadderNote(FMath::Abs(P->FloorY - L.Current().Bottom) < .1 && FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), Stand) < 1.6 && P->Walkable(P->Pos.X, P->Pos.Z),
 				FString::Printf(TEXT("%s: down and off at the foot in %.1f s (%.2f %.2f, floor %.2f)"), *Tag, Now - LadderRun.At, P->Pos.X, P->Pos.Z, P->FloorY));
 			P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + UE_DOUBLE_PI; P->Pitch = .05; LadderPhoto(Tag + TEXT("-down-again"));
 			LadderRun.Sub = 12; LadderRun.At = Now; return;
