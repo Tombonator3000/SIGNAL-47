@@ -36,7 +36,7 @@ struct SIGNAL47_API FS47SaroHero
 		float Bounce = 3.f;
 		// the walls' painted block skin in the art bible's family (FAB, Content/Licensed/Fab20261126): 0 as it was, 1 the sun-bleached
 		// stucco, 2 the cinder-block scan; WallTile times the family's own tiling
-		float Walls = 1.f, WallTile = 1.f;
+		float Walls = 2.f, WallTile = 1.f;  // Tom 26 Nov 16:58: «Ta blokkvegg» (2 = FAB cinder block; 1 = stucco, the art bible; 0 = the web skin)
 		// the web version's untextured dark lanes round the yard in the asphalt scan (0: as they were), the scan times LaneTint
 		float Lanes = 1.f, LaneTint = .8f;
 		// the air: the yard heads' pockets (0..1 of the NIGHTHAZE3 look), from StartCm on
