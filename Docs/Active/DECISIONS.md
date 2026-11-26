@@ -597,7 +597,7 @@ Tom: «Fjern [golferens navn], sterling Stack og Stanton må fjernes. Tar dine a
 - **Golferens navn ut:** navnet fjernes fra radio, avis og dinerens radio («en veteran på 46»).
 - **Spenningskurven bygges med anbefalingene:** ett ufarlig nærmøte på natt 5–7, ingen bortføring i uke 1, bortføring ute fra natt 8 og under tak og på SARO først fra natt 15; figuren på skjermen kommer oftere for hver uke.
 - **Økonomi:** vinsj, arbeidslys og 20 minutter per kort beholdes. Ingen grunnlønn på $15. Fotokreditten står ikke utenfor taket (punktet lukkes). Nattkameraets forsterkning avgjøres når Tom har sett bildet.
-- **Fotoløkka:** bonus for sammenheng (+$10 utenfor taket), betaling ved henting, smalere peiling etter to bomturer og én harmløs hendelse å kjøre ut til. Benken i mørkerommet avgjøres etter Toms prøve.
+- **Fotoløkka:** bonus for sammenheng (+$10 utenfor taket), betaling ved henting, smalere peiling etter to bomturer og én harmløs hendelse å kjøre ut til. Benken i mørkerommet avgjøres etter Toms prøve. Tom 26. nov: ett trykk på benken (`s47.photo.BenchOnePress`), og maskinen ved siden av er forstørreren for bilder man vil se større (`s47.photo.Enlarger`); begge på som standard.
 - **Sene saker:** ja, ja, nei (ingen tvungen forsvinning), ja, ja.
 - **Lagring:** bare på SARO i 1.0, ingen feltlagring.
 - **Etter dag 3–4:** penger og reparasjon åpner utstyr som gir nye kilder og steder; en bortføring koster tid og penger, ikke utstyr.

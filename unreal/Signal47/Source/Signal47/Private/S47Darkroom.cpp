@@ -251,6 +251,25 @@ void FS47Darkroom::Refresh(bool bForce)
 // ---------- DARKROOM-LIFE-20261124: the night goes on outside ----------
 
 bool FS47Darkroom::LifeOn(){return CvDarkroomLife.GetValueOnAnyThread()!=0;}
+namespace S47DarkroomBenchLocal
+{
+ TAutoConsoleVariable<int32> CvBenchOnePress(TEXT("s47.photo.BenchOnePress"),1,TEXT("DARKROOM-BENCH-20261122 (Tom 26 Nov: «ett trykk»): 1 one press at the wet bench develops, stops, fixes and hangs the print in one short sequence (the same time, sounds and print); 0 the three steps (develop, fixer, collect)."));
+}
+bool FS47Darkroom::OnePressOn(){return S47DarkroomBenchLocal::CvBenchOnePress.GetValueOnAnyThread()!=0;}
+void FS47Darkroom::StepsForTest(const TCHAR* Who)
+{
+ if(!OnePressOn())return;
+ S47DarkroomBenchLocal::CvBenchOnePress->Set(0,ECVF_SetByCode);
+ UE_LOG(LogTemp,Display,TEXT("S47: darkroom: %s walks the bench's three steps (s47.photo.BenchOnePress 0 for this run)"),Who?Who:TEXT("a test"));
+}
+FString FS47Darkroom::OnePressLine(double Minutes)
+{
+ static const TCHAR* const Words[]={TEXT("No"),TEXT("A minute"),TEXT("Two minutes"),TEXT("Three minutes"),TEXT("Four minutes"),TEXT("Five minutes"),TEXT("Six minutes"),TEXT("Seven minutes"),TEXT("Eight minutes")};
+ const int32 N=FMath::RoundToInt(Minutes);
+ if(N<=0)return FString();
+ const FString Said=N<int32(UE_ARRAY_COUNT(Words))?FString(Words[N]):FString::Printf(TEXT("%d minutes"),N);
+ return FString::Printf(TEXT(" %s at the bench: developer, stop, fixer, rinse."),*Said);
+}
 double FS47Darkroom::LifeRoll(int32 Seed,int32 Night,int32 Salt)
 {
  return double(LfHash(uint32(Seed)*0x9e3779b1U^uint32(Night)*0x85ebca6bU^uint32(Salt)*0xc2b2ae35U)&0xffffff)/double(0x1000000);
@@ -483,6 +502,9 @@ bool FS47Darkroom::SelfTest(TArray<FString>& Lines)
  }
  Check(!D.ReprintOwed(TEXT("x"))&&D.PayReprint(TEXT("x"))&&D.BenchStep(TEXT("x"),0).IsEmpty(),TEXT("life: without a game nothing is charged and no time is spent"));
  { FString Extra;Check(D.Surprise(TEXT("x"),Extra).IsEmpty()&&Extra.IsEmpty(),TEXT("life: without a game nothing comes out on a print")); }
+ // DARKROOM-BENCH-20261122: the one press is the three steps' time, from wherever the print is
+ Check(OnePressMinutes(0)==StepMinutes(0)+StepMinutes(1)+StepMinutes(2)&&OnePressMinutes(1)==StepMinutes(1)+StepMinutes(2)&&OnePressMinutes(2)==StepMinutes(2)&&OnePressMinutes(3)==0,TEXT("one press: exposed film to the hanging line takes the three steps' time, a print already in the fixer only the rest"));
+ Check(OnePressLine(8)==TEXT(" Eight minutes at the bench: developer, stop, fixer, rinse.")&&OnePressLine(0).IsEmpty()&&!OnePressLine(12).IsEmpty(),TEXT("one press: the toast's tail says the time once"));
  OK&=FS47DarkroomWall::SelfTest(Lines); // PHOTO-WALL-20261124
  return OK;
 }
