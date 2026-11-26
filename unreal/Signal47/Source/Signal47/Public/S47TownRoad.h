@@ -40,6 +40,8 @@ namespace S47TownRoad
 		double Crown = 0.02;      // the middle of the driven surface above its edges
 		double Skirt = 0.4;       // metres the ribbon runs on outwards, down under the ground
 		FLinearColor Tint = FLinearColor(0.7f, 0.7f, 0.7f, 1.f);
+		// T16-15 (s47.look.RoadEdge2): the asphalt's edge darkened by tyres and fading into a low gravel kerb where it meets dirt; false = as before.
+		bool bEdge2 = false, bAsphalt = false;
 	};
 	struct FRibbonVertex { FVector Pos; FVector2f UV; FLinearColor Color; };   // Pos three-style (x, y up, z), road-local metres
 	struct FRibbon { TArray<FRibbonVertex> V; TArray<uint32> I; int32 Cols = 0, Rows = 0; };

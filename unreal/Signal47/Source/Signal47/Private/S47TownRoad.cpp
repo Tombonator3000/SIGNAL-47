@@ -228,7 +228,12 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 	Out.V.Reset(); Out.I.Reset(); Out.Cols = NumCols; Out.Rows = 0;
 	const int32 N = FMath::Min(Line.Num(), Y.Num());
 	if (N < 2) return;
-	const double Half = P.Width * 0.5, Curb = FMath::Max(P.Curb, 0.0);
+	// T16-15 (s47.look.RoadEdge2): the asphalt's kerb is a low gravel bank (half the height, a long foot) that fades from tyre-dark edge to
+	// warm gravel; a dirt road gets no kerb at all. bEdge2 false: the hard kerb as before.
+	const bool bE2 = P.bEdge2;
+	const double Half = P.Width * 0.5, Curb = FMath::Max(P.Curb, 0.0) * (bE2 ? (P.bAsphalt ? 0.5 : 0.0) : 1.0);
+	const double FootLat = bE2 ? 0.25 + FMath::Clamp(P.Shoulder - 0.25, 0.0, 0.65) : 0.25, TopOutLat = bE2 ? 0.3 : 0.2;
+	const FLinearColor Gravel(0.58f, 0.52f, 0.42f, 1.f);
 	Out.V.Reserve(N * NumCols);
 	double Run = 0;
 	for (int32 R = 0; R < N; ++R)
@@ -249,8 +254,8 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 			{
 			case ECol::Skirt:       Lat = Half + P.Shoulder + P.Skirt; Dy = -0.05; break;
 			case ECol::ShoulderOut: Lat = Half + P.Shoulder;           Dy = -0.03; break;
-			case ECol::CurbFoot:    Lat = Half + 0.25;                 Dy = -0.01; break;
-			case ECol::CurbTopOut:  Lat = Half + 0.2;                  Dy = Curb; break;
+			case ECol::CurbFoot:    Lat = Half + FootLat;              Dy = -0.01; break;
+			case ECol::CurbTopOut:  Lat = Half + TopOutLat;            Dy = Curb; break;
 			case ECol::CurbTopIn:   Lat = Half;                        Dy = Curb; break;
 			case ECol::Edge:        Lat = Half - 0.02;                 Dy = 0; break;
 			case ECol::Middle:      Lat = 0;                           Dy = P.Crown; break;
@@ -259,7 +264,18 @@ void S47TownRoad::BuildRibbon(const TArray<FVector2D>& Line, const TArray<double
 			const FVector2D At = Line[R] + Nrm * Off;
 			double Yv = Y[R] + Dy;
 			if (Col == ECol::Skirt) Yv = FMath::Min(Yv, Ground(At.X, At.Y) - 0.15);   // down under the land it stands on
-			Out.V.Add({ FVector(At.X, Yv, At.Y), FVector2f(float(Off), float(Run)), Color });
+			FLinearColor Vc = Color;
+			if (bE2 && P.bAsphalt && Col != ECol::Middle)
+			{
+				// edge darkening (tyres, oil, wet) on the driven edge, then fade out over the kerb into gravel colour
+				float Dark = 1.f, ToGravel = 0.f;
+				switch (Col) { case ECol::Edge: Dark = 0.8f; break; case ECol::CurbTopIn: Dark = 0.86f; ToGravel = 0.25f; break; case ECol::CurbTopOut: ToGravel = 0.6f; break;
+					case ECol::CurbFoot: ToGravel = 0.85f; break; default: ToGravel = 1.f; break; }
+				Vc = FLinearColor(Color.R * Dark, Color.G * Dark, Color.B * Dark, 1.f);
+				Vc = FMath::Lerp(Vc, Gravel * FLinearColor(Shade, Shade, Shade, 1.f), ToGravel);
+				Vc.A = 1.f;
+			}
+			Out.V.Add({ FVector(At.X, Yv, At.Y), FVector2f(float(Off), float(Run)), Vc });
 		}
 	}
 	Out.Rows = N;
@@ -421,6 +437,7 @@ namespace
 				else
 				{
 					FRibbonParams Rp; Rp.Width = Road.Width; Rp.Shoulder = Road.Shoulder; Rp.Curb = Road.Curb; Rp.Tint = TintFor(Style, Surface);
+					{ static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.RoadEdge2")); Rp.bEdge2 = Cv && Cv->GetInt() != 0; Rp.bAsphalt = Surface == TEXT("asphalt"); }
 					if (Style) Rp.Crown = Style->N(TEXT("crown"), Rp.Crown);
 					FRibbon Ribbon;
 					BuildRibbon(Road.Line, Y, Rp, GroundFn, Ribbon);
