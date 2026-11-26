@@ -392,10 +392,11 @@ namespace S47SaroToiletLocal
  constexpr double ToiletZ = 5.35, BasinX = 2.98;
  // The way through (SARO-TOILET-FIX, Tom's d81: «inne på doen og ser ut i gangen går det ikke»): from the corridor south of the vending
  // machine, through the middle of the opening, to the room's middle; walked both ways.
- // SARO-TOILET-FIX 26 Nov: through the middle of the doorway (z 5.70), as the player walks; the old line (z 5.45..5.50) grazed the corridor's
- // mop bucket (dressing.ts, collider x 1.56..2.00 z 4.80..5.21, "corridor:mopBucket") inside the walker's radius, and the vending machine
- // is recessed to z 6.15..6.95 since (S47SaroInterior), so the middle is clear of both.
- const FVector2D Passage[] = { { 1.00, 5.70 }, { 2.10, 5.70 }, { 3.30, 5.80 } };
+ // SARO-TOILET-FIX 26 Nov: through the doorway at z 5.60, as the player walks; the old line (z 5.45..5.50) grazed the corridor's mop
+ // bucket (dressing.ts, collider x 1.56..2.00 z 4.80..5.21, "corridor:mopBucket") inside the walker's radius. 5.60 keeps the radius
+ // clear of it, of the recessed vending machine (z 6.15..6.95, S47SaroInterior) and, with s47.look.ToiletV2 0, of the generator
+ // disconnect's walk box that still stands inside the restroom by the door (fab:panel:generator, z 6.00..6.60).
+ const FVector2D Passage[] = { { 1.00, 5.60 }, { 2.10, 5.60 }, { 3.30, 5.80 } };
  // Every point along the way is in an enabled zone and at least R from every enabled collider (as AS47Walker::Walkable and Resolve
  // read them); empty if clear, else where it stops and on what.
  FString PassageBlock(const TArray<FS47Rect>& Zones, const TArray<FS47Rect>& Cols, double R, bool bForward)
