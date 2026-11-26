@@ -88,6 +88,9 @@ def stop(server):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--attempts', type=int, default=6)
+    parser.add_argument('--only', nargs='*', default=[], help='generate and ASR-check just these line ids (the rest of the bank is left alone)')
+    parser.add_argument('--keep-seed', nargs='*', default=[], help='ids whose seed was set by hand: ASR is reported, but they are not retaken with the next seeds')
+    parser.add_argument('--no-import', action='store_true', help='no sync to Content/Audio, no catalog and no Raw import: the takes stay in the cache (for a listening round)')
     args = parser.parse_args()
     reservation = production_lease.HeavyReservation('Dale voice: VoiceStudio session (DaleVoice/session.py)')
     try:
@@ -117,21 +120,26 @@ def main():
         else:
             raise RuntimeError('VoiceStudio did not answer within 180 s')
         say(server='listening', pid=server.pid)
-        run(env, 'generate.py')
-        run(env, 'verify.py', check=False)
+        only = ['--only', *args.only] if args.only else []
+        run(env, 'generate.py', *only)
+        run(env, 'verify.py', *only, check=False)
         report, failing = asr_failures()
+        failing = [k for k in failing if (not args.only or k in args.only) and k not in args.keep_seed]
         if failing:
             run(env, 'generate.py', '--only', *failing, '--until-asr', *failing, '--attempts', str(args.attempts), check=False)
-            run(env, 'verify.py', check=False)
+            run(env, 'verify.py', *only, check=False)
             report, failing = asr_failures()
         say(status=report['status'], present=report['present_takes'], missing=report['missing'],
             failures=report['failures'], asr=report['asr_summary'])
-        run(env, 'generate.py', '--sync', str(UNREAL / 'Signal47/Content/Audio/DaleVoice'))
+        if not args.no_import:
+            run(env, 'generate.py', '--sync', str(UNREAL / 'Signal47/Content/Audio/DaleVoice'))
     finally:
         if server is not None:
             stop(server)
         reservation.release()
         say(reservation='released')
+    if args.no_import:
+        return 0
     # CPU only, after the GPU is free again.
     run(os.environ, 'catalog.py')
     run(os.environ, 'catalog.py', '--import-raw', str(UNREAL / 'Signal47/Content/Audio/Raw'))

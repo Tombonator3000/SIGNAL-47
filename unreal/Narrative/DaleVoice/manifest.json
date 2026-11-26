@@ -14,11 +14,13 @@
    "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp",
    "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp",
    "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp",
+   "unreal/Signal47/Source/Signal47/Private/S47RedHill.cpp",
    "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp"
   ],
   "director": [
    "unreal/Signal47/Content/Director/director.json",
-   "unreal/Signal47/Content/Director/scripted/*.json"
+   "unreal/Signal47/Content/Director/scripted/*.json",
+   "unreal/Signal47/Content/Director/Events/*.json"
   ],
   "searched_without_dale_lines": [
    "S47FieldRadio.cpp (only the player's own key-up lines and self-test strings)",
@@ -83,19 +85,29 @@
    "freeform/director_script": {
     "disabled": 1,
     "total": 1
+   },
+   "freeform/event_script": {
+    "voice": 12,
+    "total": 14,
+    "alias": 1,
+    "disabled": 1
+   },
+   "freeform/redhill": {
+    "voice": 3,
+    "total": 3
    }
   },
   "by_status": {
-   "voice": 295,
-   "alias": 2,
+   "voice": 310,
+   "alias": 3,
    "template": 25,
-   "disabled": 1
+   "disabled": 2
   },
   "voice_by_channel": {
    "phone": 78,
-   "walkie": 217
+   "walkie": 232
   },
-  "voice_words": 5596
+  "voice_words": 5917
  },
  "template_domains": {
   "place": {
@@ -3050,7 +3062,7 @@
    "id": "FF_BIG_DaleFirst",
    "text": "Herrgott. Every dish on remote is looking at {az} this morning, {el} degrees up, like dogs at a door. Not on my log. Not on yours? Good. Then nobody did it.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:161",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:164",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3063,7 +3075,7 @@
    "id": "FF_BIG_DaleSlept",
    "text": "Herrgott. You slept through it? Good for you. Every dish on remote is looking at {az} this morning, {el} degrees up, and the yard lamps are full of dead moths. Not on my log.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:162",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:165",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3076,7 +3088,7 @@
    "id": "FF_BIG_DaleLast",
    "text": "Leave the array where it is until I have read the encoders myself. And if you go out there, you go by daylight, and you take the walkie. Out.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:163",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:166",
    "kind": "big_night",
    "pack": "freeform",
    "status": "voice"
@@ -3085,7 +3097,7 @@
    "id": "FF_BIG_HailFirst",
    "text": "SARO, Dale. Pick up.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:165",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:168",
    "kind": "big_night",
    "pack": "freeform",
    "status": "voice"
@@ -3094,7 +3106,7 @@
    "id": "FF_BIG_HailAgain",
    "text": "SARO! The walkie. Now.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:166",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:169",
    "kind": "big_night",
    "pack": "freeform",
    "status": "voice"
@@ -3103,7 +3115,7 @@
    "id": "FF_BIG_HailGiveUp",
    "text": "Fine. I leave it on the slip by the phone.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:167",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:170",
    "kind": "big_night",
    "pack": "freeform",
    "status": "voice"
@@ -3112,7 +3124,7 @@
    "id": "FF_BIG_DaleSee",
    "text": "Are you seeing this? Bearing {azwords} from the station, low on the horizon, out past {place}. Every dish on remote just swung round to it by itself. Look that way.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:189",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:192",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3125,7 +3137,7 @@
    "id": "FF_BIG_DaleNudge",
    "text": "Get outside and look {way} of the station, over {place}. The sky there is lit like a ballpark. Go and look, before it stops.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:190",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:193",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3138,7 +3150,7 @@
    "id": "FF_BIG_DaleArray",
    "text": "Herrgott. The printer ran by itself: all channels over range, nine seconds of it, every one on {azwords}. And the array is still looking there. I did not tell it to.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:191",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:194",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3150,7 +3162,7 @@
    "id": "FF_BIG_DaleGo",
    "text": "Out at {place}, {miles} from the station. Put it on your map. Not tonight: by daylight, with the walkie, and you look at the ground before you walk on it.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:192",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:195",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3163,7 +3175,7 @@
    "id": "FF_BIG_DaleWard",
    "text": "And write it in the night log while you still have it: the hour, the bearing, what you saw with your own eyes. Ward wants a case carried through, with times in it. Not stories.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:193",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:196",
    "kind": "big_night",
    "pack": "freeform",
    "status": "voice"
@@ -3172,7 +3184,7 @@
    "id": "FF_BIG_column_dale",
    "text": "And a boy at the trailer park says a light stood up out past {place} like a fence post a mile high, and the yard lamps went out with it. Boys say things. The lamps I can see.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:128",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:131",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3184,7 +3196,7 @@
    "id": "FF_RELAY_big_column",
    "text": "A trucker says his lights went out last night by {place}, and the radio sang one note.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:132",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:135",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on (Happenings::Tip Passed): between relay_pre and relay_post, unless a CB is at hand.",
    "pack": "freeform",
@@ -3197,7 +3209,7 @@
    "id": "FF_BIG_furrow_dale",
    "text": "The county had three calls before four about something coming down out past {place}. And a boom that woke every dog in Caliche. A boom. Not a plane. I asked them.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:138",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:141",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3209,7 +3221,7 @@
    "id": "FF_RELAY_big_furrow",
    "text": "A trucker says something came down by {place} last night, with a boom, and lit his mirror up.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:142",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:145",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on (Happenings::Tip Passed): between relay_pre and relay_post, unless a CB is at hand.",
    "pack": "freeform",
@@ -3222,7 +3234,7 @@
    "id": "FF_BIG_stones_dale",
    "text": "And the ranch out past {place} says the cattle went through two fences before the lights went up. Before! Something told them first.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:148",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:151",
    "kind": "big_night",
    "pack": "freeform",
    "variables": [
@@ -3234,7 +3246,7 @@
    "id": "FF_RELAY_big_stones",
    "text": "A trucker says he saw a string of lights go up slow out by {place} last night.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:152",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:155",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on (Happenings::Tip Passed): between relay_pre and relay_post, unless a CB is at hand.",
    "pack": "freeform",
@@ -3427,7 +3439,7 @@
    "id": "FF_RELAY_lights_w1",
    "text": "{caller} reports lights low over {place}.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:193",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:201",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3441,7 +3453,7 @@
    "id": "FF_RELAY_lights_w2",
    "text": "{caller} says there are lights over {place} again, low and slow, for a few minutes now.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:194",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:202",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3455,7 +3467,7 @@
    "id": "FF_RELAY_lights_w3",
    "text": "{caller} calls about lights over {place}, and says somebody else on the road saw them too.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:195",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:203",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3469,7 +3481,7 @@
    "id": "FF_RELAY_lights_w4",
    "text": "{caller} is on the line about {place}. Lights, low, and closer to the road than before.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:196",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:204",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3483,7 +3495,7 @@
    "id": "FF_RELAY_landing",
    "text": "A rancher says something came down near {place} a while ago, a flash and no sound. He would rather not go and look.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:1095",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp:1105",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3548,7 +3560,7 @@
    "id": "FF_RELAY_hap_1",
    "text": "A driver says he saw lights come down out past {place} last night. Nobody went to look.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:4427",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:4429",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3561,7 +3573,7 @@
    "id": "FF_RELAY_hap_2",
    "text": "A rancher lost a heifer out by {place}. The vet looked at her and would not say.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:4433",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:4435",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3574,7 +3586,7 @@
    "id": "FF_RELAY_hap_3",
    "text": "A rancher has a cow down out by {place} and wants a vet. He does not like the look of her.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:5805",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:5807",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3587,7 +3599,7 @@
    "id": "FF_RELAY_hap_4",
    "text": "The county is looking for a man from Magdalena who did not come home: a blue half-ton pickup, last seen headed toward {place}.",
    "channel": "walkie",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:6204",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Happenings.cpp:6206",
    "kind": "relay",
    "note": "A stranger's report as Dale passes it on: between relay_pre and relay_post, unless a CB is at hand (S47FieldRadio::Report).",
    "pack": "freeform",
@@ -3649,6 +3661,160 @@
    "kind": "director_script",
    "status": "disabled",
    "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_hint_dale_0",
+   "text": "Those lights you keep looking at. I would not stare at them too long. Out here they notice. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_hint_dale.json:13",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_hint_dale_2",
+   "text": "If one comes close, kill the lamp and hold still. The small ones look right past you. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_hint_dale.json:25",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_hint_dale_neutral_0",
+   "text": "Do not stare at anything out there too long. Out here they notice. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_hint_dale_neutral.json:13",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_hint_dale_neutral_2",
+   "text": "If one comes close, kill the lamp and hold still. The small ones look right past you. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_hint_dale_neutral.json:25",
+   "kind": "event_script",
+   "status": "alias",
+   "pack": "freeform",
+   "alias_of": "FF_EVENT_attention_hint_dale_2"
+  },
+  {
+   "id": "FF_EVENT_attention_hint_visit_0",
+   "text": "Is your gear acting up since you went out looking at them? That is how it starts. If they ever come right up to the station, keep the lights on and stay inside. The generator is out back of the control room. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_hint_visit.json:13",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_hint_visit_2",
+   "text": "And leave them be for a few days. Stay away from those lights and they lose interest. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_hint_visit.json:25",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_visit_4",
+   "text": "Get inside and keep the lights on. Stay off the windows. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_visit.json:49",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_visit_low_2",
+   "text": "Station, this is Dale. The dog won't come out from under the porch. Whatever it is, it's headed your way. Get inside, lights on, stay off the windows. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_visit_low.json:16",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_attention_visit_tall_3",
+   "text": "Station, Dale. Every light on my place just dimmed at once. Get inside and keep yours on. Stay off the windows. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/attention_visit_tall.json:17",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_calm_after_7",
+   "text": "You still with me? Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after.json:16",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_calm_after_b_7",
+   "text": "Check in when you can. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after_b.json:16",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_example_every_beat_8",
+   "text": "You hear that up top? Stay inside. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/example_every_beat.json:17",
+   "kind": "event_script",
+   "status": "disabled",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_landing_warning_4",
+   "text": "You out there? The needles went flat on me a second ago. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/landing_warning.json:13",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_EVENT_tube_wear_dale_0",
+   "text": "Day shift says one of your ceiling tubes went in the night. They put a new one in. Tubes cost money. Do not stare at them. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Content/Director/Events/tube_wear_dale.json:9",
+   "kind": "event_script",
+   "status": "voice",
+   "pack": "freeform"
+  },
+  {
+   "id": "FF_REDHILL_saucer_rock",
+   "text": "Something red on the high ground by the flat-top rock. It comes and goes, slow, like a pulse. It hasn't moved since I first saw it. I wouldn't go up there tonight. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RedHill.cpp:297",
+   "kind": "redhill",
+   "pack": "freeform",
+   "status": "voice"
+  },
+  {
+   "id": "FF_REDHILL_cairn",
+   "text": "Something red on the rise where the cairn is. It comes and goes, slow, like a pulse. It hasn't moved since I first saw it. I wouldn't go up there tonight. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RedHill.cpp:297",
+   "kind": "redhill",
+   "pack": "freeform",
+   "status": "voice"
+  },
+  {
+   "id": "FF_REDHILL_ridge",
+   "text": "Something red on the ridge out east. It comes and goes, slow, like a pulse. It hasn't moved since I first saw it. I wouldn't go up there tonight. Over.",
+   "channel": "walkie",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RedHill.cpp:297",
+   "kind": "redhill",
+   "pack": "freeform",
+   "status": "voice"
   }
  ]
 }

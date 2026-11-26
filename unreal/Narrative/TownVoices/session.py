@@ -128,7 +128,8 @@ def role_session(env, role, args):
     report = json.loads((meta / 'verification.json').read_text())
     say(role=role, status=report['status'], present=report['present_takes'], missing=report['missing'],
         failures=report['failures'], asr=report['asr_summary'])
-    run(env, 'generate.py', '--role', role, '--sync', str(GAME / 'Content/Audio' / SYNC / role))
+    if not args.no_import:
+        run(env, 'generate.py', '--role', role, '--sync', str(GAME / 'Content/Audio' / SYNC / role))
 
 
 def main():
@@ -138,6 +139,7 @@ def main():
     parser.add_argument('--more', type=int, default=0)
     parser.add_argument('--retry', nargs='*', default=[])
     parser.add_argument('--verify', action='store_true', help='only ASR-check every take again (after asr-review.json changed), sync, catalog')
+    parser.add_argument('--no-import', action='store_true', help='no sync to Content/Audio, no catalog and no Raw import: the takes stay in the cache')
     parser.add_argument('--role', choices=sorted(ROLES), action='append', default=[])
     args = parser.parse_args()
     if args.retry and len(args.role) != 1:
@@ -188,7 +190,7 @@ def main():
             stop(server)
         reservation.release()
         say(reservation='released')
-    if not args.audition:
+    if not args.audition and not args.no_import:
         run(os.environ, 'catalog.py')
         run(os.environ, 'catalog.py', '--import-raw', str(GAME / 'Content/Audio/Raw'))
     return 0
