@@ -225,10 +225,10 @@ bool Build(AS47Web* W)
      FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"))) return false;
  if (Installed.Contains(W)) return true;
  FInstalled Candidate; FString Why, Text;
- TSharedPtr<FJsonObject> Manifest;
- if (!LoadKit(Candidate.Kit, Why) || !FFileHelper::LoadFileToString(Text,
+ TSharedPtr<FJsonObject> Manifest = W->SharedManifest(); // LAG-STARTUP-20261126 (s47.startup.SharedManifest 1; null at 0: read as before)
+ if (!LoadKit(Candidate.Kit, Why) || (!Manifest.IsValid() && (!FFileHelper::LoadFileToString(Text,
      *(FPaths::ProjectContentDir()/TEXT("WebData/manifest.json"))) ||
-     !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Manifest) || !Manifest.IsValid())
+     !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Manifest) || !Manifest.IsValid())))
  {
   UE_LOG(LogTemp, Warning, TEXT("S47 door detail skipped; originals retained: %s"), *Why); return false;
  }

@@ -822,29 +822,48 @@ void AS47HUD::Start()
 
 	// the deps every ported module is handed (main.ts)
 	US47Main* M = US47Main::Get(this);
+	S47Startup::Mark(TEXT("HUD:824 US47Main M = US47Main::Get(this)")); // LAG-STARTUP-20261126 (log only)
 	M->Web = Saro.Get();
+	S47Startup::Mark(TEXT("HUD:825 M->Web = Saro.Get()")); // LAG-STARTUP-20261126 (log only)
 	M->Story = Story.Get();
+	S47Startup::Mark(TEXT("HUD:826 M->Story = Story.Get()")); // LAG-STARTUP-20261126 (log only)
 	M->Hud = this;
+	S47Startup::Mark(TEXT("HUD:827 M->Hud = this")); // LAG-STARTUP-20261126 (log only)
 	M->Player = Walker.Get();
+	S47Startup::Mark(TEXT("HUD:828 M->Player = Walker.Get()")); // LAG-STARTUP-20261126 (log only)
 	M->Audio = Audio;
+	S47Startup::Mark(TEXT("HUD:829 M->Audio = Audio")); // LAG-STARTUP-20261126 (log only)
 	M->Inter = NewObject<US47Inter>(M);
+	S47Startup::Mark(TEXT("HUD:830 M->Inter = NewObjectUS47Inter>(M)")); // LAG-STARTUP-20261126 (log only)
 	M->Inter->Init(Saro.Get());
+	S47Startup::Mark(TEXT("HUD:831 M->Inter->Init(Saro.Get())")); // LAG-STARTUP-20261126 (log only)
 	{
 		TWeakObjectPtr<AS47Story> St = Story;
+		S47Startup::Mark(TEXT("HUD:833 TWeakObjectPtrAS47Story> St = Story")); // LAG-STARTUP-20261126 (log only)
 		// STORY-OUT-20261123: in Freeform the SARO room's doors, radio, clock, map, card, poster, jacket, mug and pot are answered by
 		// FS47FreeformSession::SaroRoom (S47SaroRoomThings.h) where the Story host answered them before; everything else as before
 		const TWeakObjectPtr<US47Main> Wm = M;
+		S47Startup::Mark(TEXT("HUD:836 const TWeakObjectPtrUS47Main> Wm = M")); // LAG-STARTUP-20261126 (log only)
 		M->Inter->FallbackLabel = [St, Wm](const FString& Id) { FString L; if (FS47SaroRoomThings::LabelIn(Wm.Get(), Id, L)) return L; return St.IsValid() ? St->Label(Id) : FString(); };
+		S47Startup::Mark(TEXT("HUD:837 M->Inter->FallbackLabel = St, Wm(const FString Id)  FString L if (FS47")); // LAG-STARTUP-20261126 (log only)
 		M->Inter->FallbackUse = [St, Wm](const FString& Id) { if (FS47SaroRoomThings::UseIn(Wm.Get(), Id)) return; if (St.IsValid()) St->Use(Id); };
+		S47Startup::Mark(TEXT("HUD:838 M->Inter->FallbackUse = St, Wm(const FString Id)  if (FS47SaroRoomThin")); // LAG-STARTUP-20261126 (log only)
 	}
 	M->UI = NewObject<US47UI>(M);
+	S47Startup::Mark(TEXT("HUD:840 M->UI = NewObjectUS47UI>(M)")); // LAG-STARTUP-20261126 (log only)
 	M->UI->Init(this);
+	S47Startup::Mark(TEXT("HUD:841 M->UI->Init(this)")); // LAG-STARTUP-20261126 (log only)
 	M->World = NewObject<US47World>(M);
+	S47Startup::Mark(TEXT("HUD:842 M->World = NewObjectUS47World>(M)")); // LAG-STARTUP-20261126 (log only)
 	M->World->Init(M);
+	S47Startup::Mark(TEXT("HUD:843 M->World->Init(M)")); // LAG-STARTUP-20261126 (log only)
 	M->CaseBoard = NewObject<US47CaseBoard>(M); M->CaseBoard->Init(M);
+	S47Startup::Mark(TEXT("HUD:844 M->CaseBoard = NewObjectUS47CaseBoard>(M) M->CaseBoard->Init(M)")); // LAG-STARTUP-20261126 (log only)
 	if (!M->DevEvents) M->DevEvents = MakeShared<FS47DevEvents>(M);
+	S47Startup::Mark(TEXT("HUD:845 if (M->DevEvents) M->DevEvents = MakeSharedFS47DevEvents>(M)")); // LAG-STARTUP-20261126 (log only)
 	if (!M->Rhythm) { M->Rhythm = MakeShared<FS47Rhythm>(M); M->Rhythm->Load(); }
 	if (!M->FieldRadio) M->FieldRadio = MakeShared<FS47FieldRadio>(M);
+	S47Startup::Mark(TEXT("HUD:847 if (M->FieldRadio) M->FieldRadio = MakeSharedFS47FieldRadio>(M)")); // LAG-STARTUP-20261126 (log only)
 	// The records wing is shared world (SARO power, the archive phone and its tubes): made here, before the chapters.
 	if (!M->Annex) { M->Annex = NewObject<US47Annex>(M); M->Annex->Init(M); }
 	// The records room's things answer the ray in any mode (Freeform's labels and uses win in Inter::LabelOf and
@@ -859,14 +878,18 @@ void AS47HUD::Start()
 	if (!M->Station)
 	{
 		M->Station = NewObject<US47Station>(M); M->Station->Init(M);
+		S47Startup::Mark(TEXT("HUD:861 M->Station = NewObjectUS47Station>(M) M->Station->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Station->StationOpen = [M] { return M && M->IsFreeform(); };
+		S47Startup::Mark(TEXT("HUD:862 M->Station->StationOpen = M  return M  M->IsFreeform() ")); // LAG-STARTUP-20261126 (log only)
 	}
 	// The truck on the diner's lot (world.onDinerTruck; chapter five binds the same box and replaces this
 	// entry while Story code exists). An older export without the box uses the road truck, only on the lot.
 	if (M->Inter && M->Web && M->World)
 	{
 		const FS47Obj Px = M->Web->Obj(TEXT("world.dinerTruckProxy"));
+		S47Startup::Mark(TEXT("HUD:868 const FS47Obj Px = M->Web->Obj(TEXT())")); // LAG-STARTUP-20261126 (log only)
 		const FS47Obj Truck = Px ? Px : M->Web->Obj(TEXT("world.legs.road.drive.truck.group"));
+		S47Startup::Mark(TEXT("HUD:869 const FS47Obj Truck = Px  Px : M->Web->Obj(TEXT())")); // LAG-STARTUP-20261126 (log only)
 		if (Truck)
 		{
 			auto OnLot = [M] { return M->World && M->World->TruckAt == TEXT("diner") && !M->World->bDriving; };
@@ -891,28 +914,40 @@ void AS47HUD::Start()
 	// G2-20261119 (from chapter four's Register, kept when the chapters went): the CB under the truck's dash, the night's character voices
 	// (ui.npcDialogue: a character's line stops the phone calls and the CB) and a phone call's stop of both.
 	if (!M->CB.IsValid()) M->CB = MakeShared<FS47CB>(M->Audio);
+	S47Startup::Mark(TEXT("HUD:893 if (M->CB.IsValid()) M->CB = MakeSharedFS47CB>(M->Audio)")); // LAG-STARTUP-20261126 (log only)
 	if (M->UI && !M->UI->NpcDialogue.IsValid())
 	{
 		M->UI->NpcDialogue = MakeShared<FS47NpcDialogue>(M->Audio);
+		S47Startup::Mark(TEXT("HUD:896 M->UI->NpcDialogue = MakeSharedFS47NpcDialogue>(M->Audio)")); // LAG-STARTUP-20261126 (log only)
 		M->UI->NpcDialogue->SetEnabled(M->Audio ? M->Audio->bCharacterVoices : true);
+		S47Startup::Mark(TEXT("HUD:897 M->UI->NpcDialogue->SetEnabled(M->Audio  M->Audio->bCharacterVoices : ")); // LAG-STARTUP-20261126 (log only)
 		M->UI->NpcDialogue->OnCharacterStart = [M] { if (M->Audio) M->Audio->StopPhoneCalls(); if (M->CB) M->CB->Stop(); };
+		S47Startup::Mark(TEXT("HUD:898 M->UI->NpcDialogue->OnCharacterStart = M  if (M->Audio) M->Audio->Stop")); // LAG-STARTUP-20261126 (log only)
 	}
 	if (M->Audio && !M->Audio->OnPhoneCall)
 		M->Audio->OnPhoneCall = [M] { if (M->UI && M->UI->NpcDialogue) M->UI->NpcDialogue->Stop(); if (M->CB) M->CB->Stop(); };
 	// G2-20261119: the diner's things (chapter five bound them), once the town layer's diner is there.
 	S47DinerProps::Bind(M);
+	S47Startup::Mark(TEXT("HUD:903 S47DinerProps::Bind(M)")); // LAG-STARTUP-20261126 (log only)
 	if (Walker.IsValid() && Saro.IsValid())
 	{
 		Walker->Web = Saro;
+		S47Startup::Mark(TEXT("HUD:906 Walker->Web = Saro")); // LAG-STARTUP-20261126 (log only)
 		Walker->Inter = M->Inter;
+		S47Startup::Mark(TEXT("HUD:907 Walker->Inter = M->Inter")); // LAG-STARTUP-20261126 (log only)
 		TWeakObjectPtr<AS47HUD> Self = this;
+		S47Startup::Mark(TEXT("HUD:908 TWeakObjectPtrAS47HUD> Self = this")); // LAG-STARTUP-20261126 (log only)
 		// USE-ONCE-20261124: one physical press is one use of what the crosshair is on (S47Keys::FUseGate)
 		Walker->OnUse = [Self](const FString& Id) { if (Self.IsValid() && Self->UseOnce(TEXT("use:") + Id)) Self->Use(Id); };
+		S47Startup::Mark(TEXT("HUD:910 Walker->OnUse = Self(const FString Id)  if (Self.IsValid()  Self->UseO")); // LAG-STARTUP-20261126 (log only)
 		Walker->SetActive(true);
+		S47Startup::Mark(TEXT("HUD:911 Walker->SetActive(true)")); // LAG-STARTUP-20261126 (log only)
 		UE_LOG(LogS47HUD, Display, TEXT("S47: web world %s"), *Saro->Summary());
+		S47Startup::Mark(TEXT("HUD:912 UE_LOG(LogS47HUD, Display, TEXT(), Saro->Summary())")); // LAG-STARTUP-20261126 (log only)
 	}
 	// (ui.showHud: the HUD is shown in play, not on the title)
 	auto Playing = [this] { const US47Main* Mn = US47Main::Get(this); return !Mn || Mn->Mode == US47Main::EMode::Play; };
+	S47Startup::Mark(TEXT("HUD:915 auto Playing = this  const US47Main Mn = US47Main::Get(this) return Mn")); // LAG-STARTUP-20261126 (log only)
 	Hud = SNew(SS47Hud).Visibility(EVisibility::HitTestInvisible)
 		.Prompt_Lambda([this] { return FText::FromString(PromptLabel); })
 		.PromptAlt_Lambda([this] { return FText::FromString(PromptAlt); })
@@ -927,14 +962,20 @@ void AS47HUD::Start()
 		})
 		.ShowAim_Lambda([this, Playing, M] { return !Modal.IsValid() && Playing() && !(M->World && M->World->bDriving); });
 	Viewport->AddViewportWidgetContent(Hud.ToSharedRef(), 20);
+	S47Startup::Mark(TEXT("HUD:929 Viewport->AddViewportWidgetContent(Hud.ToSharedRef(), 20)")); // LAG-STARTUP-20261126 (log only)
 	PC->bShowMouseCursor = false;
+	S47Startup::Mark(TEXT("HUD:930 PC->bShowMouseCursor = false")); // LAG-STARTUP-20261126 (log only)
 	FInputModeGameOnly Mode;
+	S47Startup::Mark(TEXT("HUD:931 FInputModeGameOnly Mode")); // LAG-STARTUP-20261126 (log only)
 	Mode.SetConsumeCaptureMouseDown(false);
+	S47Startup::Mark(TEXT("HUD:932 Mode.SetConsumeCaptureMouseDown(false)")); // LAG-STARTUP-20261126 (log only)
 	PC->SetInputMode(Mode);
+	S47Startup::Mark(TEXT("HUD:933 PC->SetInputMode(Mode)")); // LAG-STARTUP-20261126 (log only)
 
 	if (Story.IsValid())
 	{
 		Story->Bind(Saro.Get(), this, Audio);
+		S47Startup::Mark(TEXT("HUD:937 Story->Bind(Saro.Get(), this, Audio)")); // LAG-STARTUP-20261126 (log only)
 		if (Saro.IsValid())
 		{
 			TWeakObjectPtr<US47Audio> A = Audio;
@@ -942,7 +983,9 @@ void AS47HUD::Start()
 			Saro->OnMugShatter = [A, Self](const FVector& P) { if (A.IsValid()) A->Play(TEXT("ceramic"), 1.f, P + FVector(0, 0, 20)); };
 		}
 		Audio->StartRoomTone();
+		S47Startup::Mark(TEXT("HUD:944 Audio->StartRoomTone()")); // LAG-STARTUP-20261126 (log only)
 		Audio->StartNight(); // main.ts: the night outside (core/ambience.ts)
+		S47Startup::Mark(TEXT("HUD:945 Audio->StartNight()")); // LAG-STARTUP-20261126 (log only)
 		if (Saro.IsValid())
 		{
 			TWeakObjectPtr<US47Audio> A = Audio;
@@ -957,7 +1000,9 @@ void AS47HUD::Start()
 		}
 		// main.ts boot(): the title, or with a test flag straight into play (-S47Jump= or the night's start)
 		M->Flow = NewObject<US47Flow>(M);
+		S47Startup::Mark(TEXT("HUD:959 M->Flow = NewObjectUS47Flow>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Flow->Init(M);
+		S47Startup::Mark(TEXT("HUD:960 M->Flow->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		// the case board's layout goes with the case (Prologue.boardSave), and its threads save
 		if (US47CaseBoard* CB = M->CaseBoard)
 		{
@@ -967,8 +1012,10 @@ void AS47HUD::Start()
 			CB->OnSave = [M] { M->RequestAutosave(false); };
 		}
 		M->Flow->HaveCamera = [M] { return M->FieldCamera && M->FieldCamera->bHave; };
+		S47Startup::Mark(TEXT("HUD:969 M->Flow->HaveCamera = M  return M->FieldCamera  M->FieldCamera->bHave ")); // LAG-STARTUP-20261126 (log only)
 		// main.ts: the night's layer (the seen log, the curve, the night's events, the calls, the glimpses, the flashlight, the album)
 		M->Night = NewObject<US47Night>(M); M->Night->Init(M);
+		S47Startup::Mark(TEXT("HUD:971 M->Night = NewObjectUS47Night>(M) M->Night->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		{
 			// main.ts nightEvents' radio hooks: the truck's radio and the bulletin on 1420
 			FS47NightHooks& H = M->Night->Hooks;
@@ -997,8 +1044,10 @@ void AS47HUD::Start()
 		}
 		// main.ts: the phones, the archive and the records (the archive's phone, the office's telephone, the roof, the field book, the looks)
 		M->Phones = NewObject<US47Phones>(M); M->Phones->Init(M);
+		S47Startup::Mark(TEXT("HUD:999 M->Phones = NewObjectUS47Phones>(M) M->Phones->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		// main.ts: SARO's own happenings (SARO dark, the array, the dishes that follow, the lights on B, the reels, the recording)
 		M->SaroNight = NewObject<US47SaroNight>(M); M->SaroNight->Init(M);
+		S47Startup::Mark(TEXT("HUD:1001 M->SaroNight = NewObjectUS47SaroNight>(M) M->SaroNight->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		if (US47Phones* Ph = M->Phones; Ph && M->SaroNight)
 		{
 			// main.ts: what SARO's own happenings and the archive's phone know of each other
@@ -1026,6 +1075,7 @@ void AS47HUD::Start()
 		}
 		// main.ts: the time away and the trucks (the abduction, taken in the truck, the truck on B, the lost nights, the third one, the star hole)
 		M->Away = NewObject<US47Away>(M); M->Away->Init(M);
+		S47Startup::Mark(TEXT("HUD:1028 M->Away = NewObjectUS47Away>(M) M->Away->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		{
 			// main.ts: the time away and what hangs on it (SARO's dishes that follow, the station taken in
 			// chapter three, the third one on film, the archive's count)
@@ -1088,6 +1138,7 @@ void AS47HUD::Start()
 			if (M->Phones) M->Phones->AbductionCount = [Wa] { return Wa.IsValid() && Wa->Abduction.IsValid() ? Wa->Abduction->Data.Count : 0; };
 		}
 		M->TownLayer = NewObject<US47TownLayer>(M); M->TownLayer->Init(M);
+		S47Startup::Mark(TEXT("HUD:1090 M->TownLayer = NewObjectUS47TownLayer>(M) M->TownLayer->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		if (US47TownLayer* Tl = M->TownLayer)
 		{
 			// main.ts: what the town and the time away know of each other (Earl's reel is the lost nights';
@@ -1119,6 +1170,7 @@ void AS47HUD::Start()
 		}
 		// main.ts: the world's own life (the sky, the glows, the ground cover, the air, the night's life, the windows, Ultra's lamps)
 		M->Life = NewObject<US47WorldLife>(M); M->Life->Init(M);
+		S47Startup::Mark(TEXT("HUD:1121 M->Life = NewObjectUS47WorldLife>(M) M->Life->Init(M)")); // LAG-STARTUP-20261126 (log only)
 		{
 			// main.ts: world.lifeQuiet, saroDark.adapt in the room's hemisphere light, morning.busy
 			US47WorldLife::FHooks& H = M->Life->Hooks;
@@ -1150,49 +1202,90 @@ void AS47HUD::Start()
 			Hd.OfficePhoneBusy = H.OfficePhoneBusy; Hd.ArchiveBusy = H.ArchiveBusy; Hd.ArrayBackBusy = H.ArrayBackBusy;
 		}
 		M->Evening = MakeShared<FS47Evening>(M);
+		S47Startup::Mark(TEXT("HUD:1152 M->Evening = MakeSharedFS47Evening>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->SkyVisitors = MakeShared<FS47SkyVisitors>(M);
+		S47Startup::Mark(TEXT("HUD:1153 M->SkyVisitors = MakeSharedFS47SkyVisitors>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Office = MakeShared<FS47Office>(M);
+		S47Startup::Mark(TEXT("HUD:1154 M->Office = MakeSharedFS47Office>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->RoomLights = MakeShared<FS47RoomLights>(M);
+		S47Startup::Mark(TEXT("HUD:1155 M->RoomLights = MakeSharedFS47RoomLights>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Office->Init();
+		S47Startup::Mark(TEXT("HUD:1156 M->Office->Init()")); // LAG-STARTUP-20261126 (log only)
 		M->EastWing = MakeShared<FS47EastWing>(M);
+		S47Startup::Mark(TEXT("HUD:1157 M->EastWing = MakeSharedFS47EastWing>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->EastWing->Init();
+		S47Startup::Mark(TEXT("HUD:1158 M->EastWing->Init()")); // LAG-STARTUP-20261126 (log only)
 		M->Substation = MakeShared<FS47Substation>(M);
+		S47Startup::Mark(TEXT("HUD:1159 M->Substation = MakeSharedFS47Substation>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Substation->Begin();
+		S47Startup::Mark(TEXT("HUD:1160 M->Substation->Begin()")); // LAG-STARTUP-20261126 (log only)
 		M->GraphicsTest = MakeShared<FS47GraphicsTest>(M);
+		S47Startup::Mark(TEXT("HUD:1161 M->GraphicsTest = MakeSharedFS47GraphicsTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Freeform = MakeShared<FS47FreeformSession>(M);
+		S47Startup::Mark(TEXT("HUD:1162 M->Freeform = MakeSharedFS47FreeformSession>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->HighwayUfo = MakeShared<FS47HighwayUfo>(M);
+		S47Startup::Mark(TEXT("HUD:1163 M->HighwayUfo = MakeSharedFS47HighwayUfo>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
+		S47Startup::Mark(TEXT("HUD:1164 M->HighwayUfoTest = MakeSharedFS47HighwayUfoTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->GradeTest = MakeShared<FS47GradeTest>(M); // SCEN-GRADE-20261122
+		S47Startup::Mark(TEXT("HUD:1165 M->GradeTest = MakeSharedFS47GradeTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->CattleGuardTest = MakeShared<FS47CattleGuardTest>(M);
+		S47Startup::Mark(TEXT("HUD:1166 M->CattleGuardTest = MakeSharedFS47CattleGuardTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->PumpTest = MakeShared<FS47PumpTest>(M); // SCEN-PUMP-20261122
+		S47Startup::Mark(TEXT("HUD:1167 M->PumpTest = MakeSharedFS47PumpTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->ArroyoTest = MakeShared<FS47ArroyoTest>(M); // SCEN-ARROYO-20261121
+		S47Startup::Mark(TEXT("HUD:1168 M->ArroyoTest = MakeSharedFS47ArroyoTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->CairnTest = MakeShared<FS47CairnTest>(M);
+		S47Startup::Mark(TEXT("HUD:1169 M->CairnTest = MakeSharedFS47CairnTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->SchoolYardTest = MakeShared<FS47SchoolYardTest>(M); // SCEN-SCHOOLYARD-20261121
+		S47Startup::Mark(TEXT("HUD:1170 M->SchoolYardTest = MakeSharedFS47SchoolYardTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->M1ViewTest = MakeShared<FS47M1ViewTest>(M);
+		S47Startup::Mark(TEXT("HUD:1171 M->M1ViewTest = MakeSharedFS47M1ViewTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->ShadowManTest = MakeShared<FS47ShadowManTest>(M); // SCEN-SHADOWMAN-20261121
+		S47Startup::Mark(TEXT("HUD:1172 M->ShadowManTest = MakeSharedFS47ShadowManTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->HaulroadTest = MakeShared<FS47HaulroadTest>(M); // SCEN-HAULROAD-20261122
+		S47Startup::Mark(TEXT("HUD:1173 M->HaulroadTest = MakeSharedFS47HaulroadTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->WaterTankTest = MakeShared<FS47WaterTankTest>(M); // SCEN-WATERTANK-20261121
+		S47Startup::Mark(TEXT("HUD:1174 M->WaterTankTest = MakeSharedFS47WaterTankTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->ExposedTest = MakeShared<FS47ExposedTest>(M); // SCEN-CE5-20261121
+		S47Startup::Mark(TEXT("HUD:1175 M->ExposedTest = MakeSharedFS47ExposedTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->RedHillTest = MakeShared<FS47RedHillTest>(M); // SCEN-REDHILL-20261122
+		S47Startup::Mark(TEXT("HUD:1176 M->RedHillTest = MakeSharedFS47RedHillTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
+		S47Startup::Mark(TEXT("HUD:1177 M->UfoVisualTest = MakeSharedFS47UfoVisualTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
+		S47Startup::Mark(TEXT("HUD:1178 M->ArrayOrbsTest = MakeSharedFS47ArrayOrbsTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->SiegeTest = MakeShared<FS47SiegeTest>(M); // SCEN-SIEGE-20261122
+		S47Startup::Mark(TEXT("HUD:1179 M->SiegeTest = MakeSharedFS47SiegeTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->FreeformInWorldTest = MakeShared<FS47FreeformInWorldTest>(M);
+		S47Startup::Mark(TEXT("HUD:1180 M->FreeformInWorldTest = MakeSharedFS47FreeformInWorldTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->FreeformTest = MakeShared<FS47FreeformTest>(M);
+		S47Startup::Mark(TEXT("HUD:1181 M->FreeformTest = MakeSharedFS47FreeformTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->FreeformJourneyTest = MakeShared<FS47FreeformJourneyTest>(M);
+		S47Startup::Mark(TEXT("HUD:1182 M->FreeformJourneyTest = MakeSharedFS47FreeformJourneyTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Flow->Boot();
+		S47Startup::Mark(TEXT("HUD:1183 M->Flow->Boot()")); // LAG-STARTUP-20261126 (log only)
 		FString FaceAt;
+		S47Startup::Mark(TEXT("HUD:1184 FString FaceAt")); // LAG-STARTUP-20261126 (log only)
 		if (FParse::Value(FCommandLine::Get(), TEXT("S47Face="), FaceAt)) Face(FaceAt);
+		S47Startup::Mark(TEXT("HUD:1185 if (FParse::Value(FCommandLine::Get(), TEXT(), FaceAt)) Face(FaceAt)")); // LAG-STARTUP-20261126 (log only)
 	}
 // Slate writes linear colour; the sRGB CRT target encodes it once.
 	Renderer = new FWidgetRenderer(false);
+	S47Startup::Mark(TEXT("HUD:1188 Renderer = new FWidgetRenderer(false)")); // LAG-STARTUP-20261126 (log only)
 	const SS47Crt::EKind Kinds[4] = { SS47Crt::EKind::Status, SS47Crt::EKind::Spectrum, SS47Crt::EKind::Tracking, SS47Crt::EKind::Ops };
+	S47Startup::Mark(TEXT("HUD:1189 const SS47Crt::EKind Kinds4 =  SS47Crt::EKind::Status, SS47Crt::EKind:")); // LAG-STARTUP-20261126 (log only)
 	for (int32 i = 0; i < 4; ++i) Crts[i] = SNew(SS47Crt).Kind(Kinds[i]).Story(Story.Get()).Saro(Saro.Get());
+	S47Startup::Mark(TEXT("HUD:1190 for (int32 i = 0 i  4 i) Crtsi = SNew(SS47Crt).Kind(Kindsi).Story(Stor")); // LAG-STARTUP-20261126 (log only)
 	// Create the runtime-only sky/materials and actually render the CRT targets before waiting.
 	M->Step(0);
+	S47Startup::Mark(TEXT("HUD:1192 M->Step(0)")); // LAG-STARTUP-20261126 (log only)
 	DrawCrts(0.1f);
+	S47Startup::Mark(TEXT("HUD:1193 DrawCrts(0.1f)")); // LAG-STARTUP-20261126 (log only)
 	TWeakObjectPtr<AS47HUD> StartupSelf = this;
+	S47Startup::Mark(TEXT("HUD:1194 TWeakObjectPtrAS47HUD> StartupSelf = this")); // LAG-STARTUP-20261126 (log only)
 	S47Startup::Prepare(PC, M, [StartupSelf] { if (StartupSelf.IsValid()) StartupSelf->StartTests(); });
+	S47Startup::Mark(TEXT("HUD:1195 S47Startup::Prepare(PC, M, StartupSelf  if (StartupSelf.IsValid()) Sta")); // LAG-STARTUP-20261126 (log only)
 }
 
 void AS47HUD::StartTests()
