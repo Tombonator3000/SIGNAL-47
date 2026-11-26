@@ -45,7 +45,7 @@ namespace
 			for (const FCut& C : Cuts())
 			{
 				V.Add(MakeUnique<FAutoConsoleVariable>(*FString::Printf(TEXT("s47.perf.%s"), C.Name), 0, C.Help, ECVF_Default));
-				V.Last()->AsVariable()->OnChangedDelegate().AddLambda([](IConsoleVariable*)
+				(*V.Last())->OnChangedDelegate().AddLambda([](IConsoleVariable*)
 				{
 					if (!GApplying && GReapply) GReapply();
 				});
@@ -77,7 +77,7 @@ FString S47Perf::Apply(const FS47GraphicsSettings& G)
 	for (int32 I = 0; I < List.Num(); ++I)
 	{
 		const FCut& C = List[I];
-		const bool On = V[I]->AsVariable()->GetInt() != 0 && C.Applies(G);
+		const bool On = (*V[I])->GetInt() != 0 && C.Applies(G);
 		if (!On) continue;
 		for (const FSet& S : C.Sets) { const float X = S.Value(G); if (!S.bTier && !GOriginal.Contains(S.Name)) if (IConsoleVariable* E = IConsoleManager::Get().FindConsoleVariable(S.Name)) GOriginal.Add(S.Name, E->GetString()); SetEngine(S.Name, X); Touched.Add(S.Name); Text += FString::Printf(TEXT(" %s=%g"), S.Name, X); }
 	}
