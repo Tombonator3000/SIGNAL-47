@@ -397,7 +397,7 @@ namespace S47SaroHeroLocal
 
 
 	// ---- the cobra heads' shining bowls ----
-	struct FBowl { TWeakObjectPtr<UPointLightComponent> Streak; float StreakKey = -1; TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; float Level = -1, Shape = -1; FLinearColor Colour = FLinearColor::Black; };
+	struct FBowl { TWeakObjectPtr<USpotLightComponent> Pool; float PoolKey = -1; TWeakObjectPtr<UPointLightComponent> Streak; float StreakKey = -1; TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; float Level = -1, Shape = -1; FLinearColor Colour = FLinearColor::Black; };
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FBowl> Bowls;
 	TWeakObjectPtr<AS47Web> SeenWeb;
 	FString SeenArea;
@@ -423,6 +423,7 @@ FS47SaroHero::FTable FS47SaroHero::Table()
 		S47_HERO_KEY(DoorGain) S47_HERO_KEY(DoorReach) S47_HERO_KEY(HighwayGain) S47_HERO_KEY(Bounce) S47_HERO_KEY(Pocket) S47_HERO_KEY(StartCm)
 		S47_HERO_KEY(WetDark) S47_HERO_KEY(WalkRough) S47_HERO_KEY(PuddleRough) S47_HERO_KEY(PuddleTone) S47_HERO_KEY(Puddles) S47_HERO_KEY(WetRough) S47_HERO_KEY(PuddleMix) S47_HERO_KEY(PuddleSize) S47_HERO_KEY(Walls) S47_HERO_KEY(WallTile) S47_HERO_KEY(Lanes) S47_HERO_KEY(LaneTint) S47_HERO_KEY(HeadLens) S47_HERO_KEY(HeadHalo) S47_HERO_KEY(HeadHaloSize) S47_HERO_KEY(HeadSource) S47_HERO_KEY(HeadLength) S47_HERO_KEY(HeadBowl) S47_HERO_KEY(HeadBowlSize) S47_HERO_KEY(HeadBowlDrop) S47_HERO_KEY(WearWet) S47_HERO_KEY(SlabRough) S47_HERO_KEY(StreakShare) S47_HERO_KEY(StreakSpec) S47_HERO_KEY(StreakReach)
 		S47_HERO_KEY(Window) S47_HERO_KEY(WindowPane) S47_HERO_KEY(WindowCard) S47_HERO_KEY(WindowSpill) S47_HERO_KEY(SandShade) S47_HERO_KEY(SandWet) S47_HERO_KEY(SandRough) S47_HERO_KEY(EdgeDust) S47_HERO_KEY(EdgeSize) S47_HERO_KEY(EdgeStep) S47_HERO_KEY(DustTone) S47_HERO_KEY(EdgeStones) S47_HERO_KEY(Props)
+		S47_HERO_KEY(Ramp) S47_HERO_KEY(RampLift) S47_HERO_KEY(RampDark) S47_HERO_KEY(RampRough) S47_HERO_KEY(RampPatch) S47_HERO_KEY(RampDust) S47_HERO_KEY(Ochre) S47_HERO_KEY(OchreTone) S47_HERO_KEY(OchreShade) S47_HERO_KEY(OchreNight) S47_HERO_KEY(Shrubs) S47_HERO_KEY(ShrubShade) S47_HERO_KEY(RampPool) S47_HERO_KEY(RampPoolCone) S47_HERO_KEY(RampPoolReach)
 #undef S47_HERO_KEY
 	}
 	return T;
@@ -459,6 +460,7 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 		{
 			if (UStaticMeshComponent* C = It->Value.Comp.Get()) C->DestroyComponent();
 			if (UPointLightComponent* P = It->Value.Streak.Get()) P->DestroyComponent();
+			if (USpotLightComponent* P = It->Value.Pool.Get()) P->DestroyComponent();
 			It.RemoveCurrent();
 		}
 		for (auto It = SSH::Built.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
@@ -616,6 +618,36 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 		P->SetCastShadows(false); P->SetVolumetricScatteringIntensity(0.f); P->SetIndirectLightingIntensity(0.f);
 		P->SetSourceRadius(12.f); P->SetVisibility(false); P->RegisterComponent();
 		B->Streak = P;
+		// round 7: the lane's own head (Yard04, at the pad's south edge) is aimed up the lane, so the truck ramp south of it lay
+		// outside its cone, a dark slab under a burning lamp. A cobra head throws both ways: a shadowless cone from the same bowl,
+		// down and to the south, lays the lamp's pool on the ramp and the ground at its foot.
+		if (L && L->GetName().EndsWith(TEXT("Yard04")))
+		{
+			USpotLightComponent* S = NewObject<USpotLightComponent>(W);
+			S->SetMobility(EComponentMobility::Movable); S->SetupAttachment(C);
+			S->SetIntensityUnits(ELightUnits::Candelas); S->bUseInverseSquaredFalloff = true;
+			S->SetCastShadows(false); S->SetVolumetricScatteringIntensity(0.f); S->SetIndirectLightingIntensity(0.f);
+			S->SetSourceRadius(13.f); S->SetSoftSourceRadius(20.f); S->SetSpecularScale(.6f);
+			S->SetVisibility(false); S->RegisterComponent();
+			S->SetUsingAbsoluteRotation(true);
+			S->SetWorldRotation(S47Three::DirToUE(FVector(0, -1, .62)).Rotation());
+			B->Pool = S;
+		}
+	}
+	if (USpotLightComponent* S = B->Pool.Get())
+	{
+		const FTable TP = Table();
+		const float Cd = L && Head->IsVisible() && K > 0 && TP.Ramp > 0 ? L->Intensity * FMath::Max(0.f, TP.RampPool) * On : 0.f;
+		const bool bLit = Cd > .01f;
+		if (S->IsVisible() != bLit) S->SetVisibility(bLit);
+		const float Key = Cd + TP.RampPoolCone * 131 + TP.RampPoolReach * 17;
+		if (bLit && FMath::Abs(Key - B->PoolKey) > .01f)
+		{
+			B->PoolKey = Key;
+			S->SetIntensity(Cd); S->SetLightColor(L->GetLightColor());
+			S->SetOuterConeAngle(FMath::Clamp(TP.RampPoolCone, 10.f, 80.f)); S->SetInnerConeAngle(FMath::Clamp(TP.RampPoolCone * .45f, 5.f, 70.f));
+			S->SetAttenuationRadius(FMath::Clamp(TP.RampPoolReach, 4.f, 40.f) * 100.f);
+		}
 	}
 	if (UPointLightComponent* P = B->Streak.Get())
 	{

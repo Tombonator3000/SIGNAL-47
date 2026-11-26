@@ -67,6 +67,24 @@ struct SIGNAL47_API FS47SaroHero
 		float EdgeDust = .9f, EdgeSize = 4.2f, EdgeStep = 1.5f, DustTone = 1.f, EdgeStones = .45f;
 		// the hero frames' foreground: wheel stops on the lot's south row, a few rocks and dry plants (0: none)
 		float Props = 1.f;
+		// ---- round 7 (S47SaroHeroDress.cpp; every one 0: as round 6) ----
+		// the truck ramp south of the pad (one flat, untextured concrete colour that went to a black mirror when wet): a skin of the
+		// pad's own FAB concrete slab laid RampLift metres over it; wet, the pad and the ramp darken to RampDark, their roughness
+		// falls to about RampRough and breaks into wet and drier patches (RampPatch: the scan's macro mask on the roughness and
+		// the colour); RampDust: dust tongues, stones and tufts along the ramp's sides and foot (the hard trapezoid broken)
+		float Ramp = 1.f, RampLift = .006f, RampDark = .9f, RampRough = .34f, RampPatch = .8f, RampDust = 1.f;
+		// the lane's own lamp on the ramp: Yard04's cone is aimed up the lane and ended at the pad's edge; a shadowless cone from the
+		// same bowl, down and south, this share of the lamp's candela, its half angle and its reach in metres (with Ramp 0: none)
+		float RampPool = .45f, RampPoolCone = 64.f, RampPoolReach = 26.f;
+		// the bare ground round the lots in ochre (it read grey-lilac under the dusk sky): the shade decals' colour from damp earth
+		// (0) to ochre (1), OchreTone times its lightness, and their cover OchreShade in place of SandShade. Local decals only: the
+		// terrain's shared material, the sky and the grade are not touched.
+		float Ochre = 1.f, OchreTone = 2.6f, OchreShade = .9f;
+		// (under the sodium lamps a light ochre burns to orange: its lightness times OchreNight by full night)
+		float OchreNight = .5f;
+		// large shrubs in the two hero frames' foreground and middle ground (DesertPlants creosote, mesquite and yucca; 0: none)
+		// (ShrubShade: their leaves' own shade, 1 as the models are; lower is duller and darker, as dry brush at dusk is)
+		float Shrubs = 1.f, ShrubShade = .6f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */

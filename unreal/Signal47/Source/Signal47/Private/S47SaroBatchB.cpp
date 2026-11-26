@@ -31,6 +31,9 @@ static TAutoConsoleVariable<int32> CVarSaroBatchBKerbs(TEXT("s47.saro.BatchB.Ker
 static TAutoConsoleVariable<int32> CVarSaroBatchBFlora(TEXT("s47.saro.BatchB.Flora"), 1,
  TEXT("SARO-BATCHB-20261126: 1 (default) SARO's ground cover in real grass, sage and rock models instead of the web cards, no stain cards; 0 as it was."));
 
+static TAutoConsoleVariable<int32> CVarSaroBatchBNoPatch(TEXT("s47.saro.BatchB.NoPatch"), 1,
+ TEXT("SARO-HERO round 7: 1 (default) none of the large asphalt-patch decals on SARO's lot (on the wet tar they read as pasted dry discs); 0 as batch B laid them. Read when the lot is built."));
+
 namespace S47SaroBatchBLocal
 {
  // All in SARO's Three metres (x east, y up, z south), as S47SaroArrival and S47SaroYardReadable.
@@ -442,6 +445,7 @@ void Build(AS47Web* W)
  {
   UMaterialInterface* M = DecalMats[Sp.Kind];
   if (!M) continue;
+  if (Sp.Kind == 2 && CVarSaroBatchBNoPatch.GetValueOnGameThread() != 0) continue;   // (the plan itself is unchanged: the other decals lie where they lay)
   const SBB::FDecalKind& K = SBB::DecalKinds[Sp.Kind];
   UDecalComponent* D = NewObject<UDecalComponent>(W, MakeUniqueObjectName(W, UDecalComponent::StaticClass(), FName(TEXT("SaroBatchBDecal"))));
   D->SetDecalMaterial(M);
