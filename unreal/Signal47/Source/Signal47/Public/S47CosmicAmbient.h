@@ -20,6 +20,8 @@ public:
     void AddVoice(const TSharedPtr<FS47AudioBuffer>& Buffer);
     // s47.audio.CosmicMix2 (1: Tom's approved mix, cosmic-astronaut-v3.wav; 0: the layer as it was)
     static bool Mix2On();
+    // s47.audio.CosmicMix2Gain in dB (default S47Cosmic::Mix2::GameGainDb: as loud overall as the old layer)
+    static float Mix2GainDb();
     static bool SelfTest(TArray<FString>& Lines);
     static bool Mix2SelfTest(TArray<FString>& Lines);
     static bool RenderPreview(const FString& Path);

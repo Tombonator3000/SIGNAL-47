@@ -130,6 +130,10 @@ public:
     // all but silent) and the voices' windows; v3's 12 s staged references played once each (chorus 14 to 26 s, Cassini 42 to 54 s).
     static constexpr double Listen = 100.;
     static constexpr double BedGain = .2238721; // -13 dB against the layer as it was
+    // The game's default trim (s47.audio.CosmicMix2Gain): the whole mix up by the difference between the old layer's overall RMS and
+    // this mix's at game scale over preview.py's 72 s render (-51.40 against -62.79 dBFS), so it is as loud as the layer was and v3's
+    // balance inside it is kept.
+    static constexpr double GameGainDb = 11.4;
     static constexpr double RefGain[2] = { .85 / Listen, 1.1 / Listen }; // Earth chorus, Cassini
     static constexpr double RefWindow[2] = { 30., 24. }, RefEdge = 6.;   // at most; a shorter recording plays once, its edges halved
     static constexpr double VoiceGain = 2.25 / Listen, EchoSeconds = .3, EchoGain = .18;

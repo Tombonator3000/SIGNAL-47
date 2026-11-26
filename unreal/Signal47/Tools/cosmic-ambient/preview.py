@@ -11,6 +11,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output', type=Path, help='Optional 72-second PCM16 stereo WAV')
 # COSMIC-MIX2-20261126: the approved mix (s47.audio.CosmicMix2 1, cosmic-astronaut-v3.wav); 0 renders the old layer alone.
 parser.add_argument('--mix2', type=int, choices=(0, 1), default=1)
+parser.add_argument('--game-level', action='store_true', help='write mix2 at the game\'s scale with its default trim (s47.audio.CosmicMix2Gain)')
 parser.add_argument('--content', type=Path, help='Content dir with Audio/Raw/sound_design (default: this project\'s, else the main copy\'s)')
 parser.add_argument('--voices', type=Path, help='astronaut clips (default: Content/Audio/Raw/cosmic, else unreal/ArtSource/Audio/AstronautNight)')
 args = parser.parse_args()
@@ -44,7 +45,7 @@ for folder in voice_dirs:
         break
 if args.mix2 and (not refs or not voices):
     print('Warning: mix2 without ' + ' and '.join(n for n, v in (('references', refs), ('astronaut clips', voices)) if not v))
-extra = ['--mix2', str(args.mix2)]
+extra = ['--mix2', str(args.mix2)] + (['--game-level'] if args.game_level else [])
 for p in refs:
     extra += ['--ref', str(p)]
 for p in voices:

@@ -12,6 +12,10 @@ TAutoConsoleVariable<int32> CVarS47CosmicMix2(TEXT("s47.audio.CosmicMix2"), 1,
          "(5 % until 6 s after it becomes audible, full by 16 s), the Earth chorus and Cassini at the approved levels, and the NASA astronaut "
          "radio clips now and then as a far voice; 0 the layer as it was."), ECVF_Default);
 
+TAutoConsoleVariable<float> CVarS47CosmicMix2Gain(TEXT("s47.audio.CosmicMix2Gain"), float(S47Cosmic::Mix2::GameGainDb),
+    TEXT("COSMIC-MIX2-20261126: dB on the whole mix2 layer (bed, NASA references and voices together, v3's balance kept). The default makes it as "
+         "loud overall as the old layer (preview.py --game-level); trim to taste. Clamped to -40..+24."), ECVF_Default);
+
 S47Cosmic::Clip View(const TSharedPtr<FS47AudioBuffer>& B)
 {
     if (!B.IsValid() || B->Length() <= 0 || B->NumberOfChannels() < 1) return {};
@@ -23,6 +27,12 @@ FS47CosmicAmbient::FS47CosmicAmbient(const TSharedRef<FS47AudioContext>& InCtx)
     : FS47AudioNode(InCtx), Synth(InCtx->SampleRate), Mix(InCtx->SampleRate) {}
 
 bool FS47CosmicAmbient::Mix2On() { return CVarS47CosmicMix2.GetValueOnAnyThread() != 0; }
+
+float FS47CosmicAmbient::Mix2GainDb()
+{
+    const float Db = CVarS47CosmicMix2Gain.GetValueOnAnyThread();
+    return FMath::IsFinite(Db) ? FMath::Clamp(Db, -40.f, 24.f) : float(S47Cosmic::Mix2::GameGainDb);
+}
 
 void FS47CosmicAmbient::AddReference(const TSharedPtr<FS47AudioBuffer>& Buffer, const FString& Key)
 {
@@ -101,10 +111,12 @@ void FS47CosmicAmbient::Process(int64 Quantum)
     if (ForceMix2 > 0 || (ForceMix2 < 0 && Mix2On()))
     {
         // COSMIC-MIX2-20261126: the synthesis alone is the bed; the references and voices are mixed after it (S47Cosmic::Mix2)
+        const float Trim = float(FMath::Pow(10., double(Mix2GainDb()) / 20.));
         for (int32 I = 0; I < S47Quantum; ++I)
         {
             float BL, BR; Synth.Next(BL, BR);
             Mix.Next(BL, BR, Synth.Gain(), !bListening, Synth.Paused(), Out.D[0][I], Out.D[1][I]);
+            Out.D[0][I] *= Trim; Out.D[1][I] *= Trim;
         }
         return;
     }
@@ -157,10 +169,12 @@ bool FS47CosmicAmbient::Mix2SelfTest(TArray<FString>& Lines)
     // The bed from 20 to 26 s (full level after the quiet start) against the old layer's: 13 dB and the low-passes down.
     const double Old26 = Run(0, 26), New26 = Run(1, 26);
     const double Old6 = Run(0, 6), New6 = Run(1, 6);
-    const double First6 = New6 + 20. * FMath::LogX(10., S47Cosmic::Mix2::Listen);
-    const bool QuietOk = New6 < Old6 - 30. && First6 < -45. && New26 < Old26 - 4.;
-    Lines.Add(FString::Printf(TEXT("%s cosmic mix2: quiet start, first 6 s %.1f dB against the old layer (%.1f dBFS at the v3 listening scale, under -45), first 26 s %.1f dB"),
-        QuietOk ? TEXT("PASS") : TEXT("FAIL"), New6 - Old6, First6, New26 - Old26));
+    // measured with the trim as set (s47.audio.CosmicMix2Gain); the balance checks take it out again
+    const double Trim = Mix2GainDb(), Bed6 = New6 - Trim, Bed26 = New26 - Trim;
+    const double First6 = Bed6 + 20. * FMath::LogX(10., S47Cosmic::Mix2::Listen);
+    const bool QuietOk = Bed6 < Old6 - 30. && First6 < -45. && Bed26 < Old26 - 4.;
+    Lines.Add(FString::Printf(TEXT("%s cosmic mix2: quiet start, first 6 s %.1f dB against the old layer before the %.1f dB trim (%.1f dBFS at the v3 listening scale, under -45), first 26 s %.1f dB"),
+        QuietOk ? TEXT("PASS") : TEXT("FAIL"), Bed6 - Old6, Trim, First6, Bed26 - Old26));
     // A voice fixture: the first one at 9 s, the hold fades it out within half a second, nothing new starts when the hold lets go.
     auto C = FS47AudioContext::Make(48000);
     auto Node = MakeShared<FS47CosmicAmbient>(C); Node->ForceMix2 = 1; Node->Connect(C->Destination);

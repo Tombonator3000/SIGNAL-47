@@ -143,7 +143,7 @@ int main(int Argc, char** Argv)
     {
         Tests();
         MixTests();
-        std::string Output; bool Mix2 = true; std::vector<Wav> Refs, Voices;
+        std::string Output; bool Mix2 = true, GameLevel = false; std::vector<Wav> Refs, Voices;
         for (int A = 1; A < Argc; ++A)
         {
             const std::string Arg = Argv[A];
@@ -153,6 +153,7 @@ int main(int Argc, char** Argv)
                 (Arg == "--ref" ? Refs : Voices).push_back(std::move(W));
             }
             else if (Arg == "--mix2" && A + 1 < Argc) Mix2 = std::string(Argv[++A]) != "0";
+            else if (Arg == "--game-level") GameLevel = true;
             else Output = Arg;
         }
         constexpr int Rate = 48000, Seconds = 72;
@@ -163,7 +164,10 @@ int main(int Argc, char** Argv)
         for (auto& W : Voices) VoiceViews.push_back(W.View());
         M.SetReferences(RefViews); M.SetVoices(VoiceViews);
         // Mix2 is written at the v3 listening file's scale (Mix2::Listen); the old layer as it always was.
-        const double Gain = Mix2 ? S47Cosmic::Mix2::Listen : 1.;
+        // --game-level: the game's own scale with its default trim (Mix2::GameGainDb), to compare with the old layer's loudness.
+        const double Gain = !Mix2 ? 1. : GameLevel ? std::pow(10., S47Cosmic::Mix2::GameGainDb / 20) : S47Cosmic::Mix2::Listen;
+        S47Cosmic::Synth OldLayer(Rate); double OldEnergy = 0, NewGameEnergy = 0;
+        const double GameTrim = std::pow(10., S47Cosmic::Mix2::GameGainDb / 20);
         std::vector<float> Samples(size_t(Rate) * Seconds * 2);
         double Peak = 0;
         for (int I = 0; I < Rate * Seconds; ++I)
@@ -173,8 +177,13 @@ int main(int Argc, char** Argv)
             if (I % 800 == 0)
                 S.Set(T < 20 ? S47Cosmic::State{.55, .55, .2} : T < 40 ? S47Cosmic::State{.65, .3, .65}
                     : !Held ? S47Cosmic::State{.45, .9, .1} : S47Cosmic::State{});
+            if (I % 800 == 0)
+                OldLayer.Set(T < 20 ? S47Cosmic::State{.55, .55, .2} : T < 40 ? S47Cosmic::State{.65, .3, .65}
+                    : !Held ? S47Cosmic::State{.45, .9, .1} : S47Cosmic::State{});
+            float OL, OR; OldLayer.Next(OL, OR); OldEnergy += double(OL) * OL + double(OR) * OR;
             float L, R; S.Next(L, R);
-            if (Mix2) { float BL = L, BR = R; M.Next(BL, BR, S.Gain(), !Held, false, L, R); }
+            if (Mix2) { float BL = L, BR = R; M.Next(BL, BR, S.Gain(), !Held, false, L, R);
+                NewGameEnergy += GameTrim * GameTrim * (double(L) * L + double(R) * R); }
             L = float(std::clamp(L * Gain, -1., 1.)); R = float(std::clamp(R * Gain, -1., 1.));
             Samples[size_t(I) * 2] = L; Samples[size_t(I) * 2 + 1] = R;
             Peak = std::max({Peak, double(std::abs(L)), double(std::abs(R))});
@@ -184,7 +193,11 @@ int main(int Argc, char** Argv)
                   << " peak=" << Peak << " rms_dbfs=" << All << " first6_dbfs=" << First6 << '\n';
         for (int W = 0; W < Seconds; W += 2) std::printf("%s%.0f", W ? " " : "rms2s ", Db(Samples, size_t(W) * Rate * 2, size_t(W + 2) * Rate * 2));
         std::printf("\n");
-        if (Mix2) Check(First6 < -45, "mix2: the first 6 s are below -45 dBFS RMS (listening scale)");
+        const double N = double(Rate) * Seconds * 2;
+        const double OldDb = 10 * std::log10(OldEnergy / N + 1e-20), NewDb = 10 * std::log10(NewGameEnergy / N + 1e-20);
+        std::cout << "game level: old layer rms_dbfs=" << OldDb << " mix2 with default trim rms_dbfs=" << NewDb << '\n';
+        if (Mix2) Check(First6 - (GameLevel ? 20 * std::log10(GameTrim / S47Cosmic::Mix2::Listen) : 0.) < -45, "mix2: the first 6 s are below -45 dBFS RMS (listening scale)");
+        if (Mix2) Check(std::abs(NewDb - OldDb) < .5, "mix2: with the default trim as loud overall as the old layer (within 0.5 dB)");
         Check(Peak < (Mix2 ? .99 : .18), "listening file stays below full scale");
         if (Output.empty()) return 0;
         std::ofstream O(Output, std::ios::binary);
