@@ -819,7 +819,7 @@ void FS47FieldRadio::CbSwitchSound(US47Main* M,bool bOn)
 bool FS47FieldRadio::InSaroBuilding(const US47Main* M)
 {
  if(!M||(M->World&&M->World->bDriving))return false;
- if(!M->Web||!M->Player||M->Web->Area()!=TEXT("saro"))return false;
+ if(!M->Web||!M->Player||M->Web->Area()!=TEXT("saro")||M->Player->OnRoof())return false; // (LADDERS-20261126: the roof is outside)
  for(const TCHAR* ZoneName:{TEXT("room.bounds"),TEXT("annex.zone.southDoor"),TEXT("annex.zone.corridor"),TEXT("annex.zone.recordsDoor"),TEXT("annex.zone.records")})
   if(M->Web->Rect(ZoneName).Contains(M->Player->Pos))return true;
  return false;
