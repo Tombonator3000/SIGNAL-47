@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 01:59 (d213), versjon 0.9.213
+
+Nattskift 25.–26. nov. Ikke spilt av menneske.
+
+- **Nytt toalett på SARO (`s47.look.ToiletV2`, 1 = nytt, 0 = gammelt):** laget etter AnyScene-metoden (apekshik/anyscene, MIT) med egne prosedurale Blender-modeller og bakte 4-kanals PBR-teksturer (`Content/SaroToiletV2`, `Tools/sarotoiletv2`): flisvegger med skitne fuger og grønn kantlist, vinylgulv, do med rustrenner og kalkring, vask med rustrenne, avflasset speil, håndkleskap, bøtte med mopp og lysrørsarmatur som av og til flimrer. Det gamle gulvet og veggene står usynlig igjen for Lumen, så rommet er mørkt med lyset av.
+- **Bryterskapet til generatoren** stod inne på toalettet; med nytt toalett henger det på annekset sør for tilbygget.
+- **Toalettprøven:** gangen gjennom døra går nå klar av moppbøtta i gangen (prøvens sti var foreldet; spilleren kom alltid inn).
+- **Prøver:** selvtest OK; toalettprøven PASS med 1 og 0, også i installert pakke («fixtures V2»); full gate PASS, levering ALL PASS.
+- **Kjent:** dieselaggregatet går 7 cm inn i toalettets sørøstre hjørne; rettet i neste bygg.
+
 ## Installert 26. november kl. 00:21 (d212), versjon 0.9.212
 
 Nattskift 25.–26. nov. Ikke spilt av menneske.
