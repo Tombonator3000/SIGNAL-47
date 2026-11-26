@@ -469,7 +469,7 @@ namespace
  // could not leave one either: walk it out to the nearest clear ground. No save field changes.
  void KeepPlayerOutOfWalls(US47Main* M,AS47Web* W)
  {
-  if(!M->Player||M->World->bDriving||!S47FarmBuildings::Available())return;
+  if(!M->Player||M->World->bDriving||!S47FarmBuildings::Available()||M->Player->OnLadderOrDeck())return; // (LADDERS-20261126: on the loft over the stalls' walls)
   const FString Area=W->Area();if(Area!=TEXT("saro")&&Area!=TEXT("road")&&Area!=TEXT("diner"))return;
   const FVector Origin=S47FarmWorld::RoadToArea(Area,FVector::ZeroVector);const double X=M->Player->Pos.X-Origin.X,Z=M->Player->Pos.Z-Origin.Z,R=M->Player->Radius;
   if(!S47FarmBuildings::OnPlot(X,Z,1)||!S47FarmBuildings::Blocked(X,Z,R-.02))return;

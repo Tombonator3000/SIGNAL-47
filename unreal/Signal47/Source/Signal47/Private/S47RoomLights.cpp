@@ -86,6 +86,7 @@ void FS47RoomLights::ManualInput(int32 I)
 bool FS47RoomLights::PlayerInRoom(const FString& Room) const
 {
  const int32 I=IndexOf(Room);if(I<0||!M||!M->Player||!M->Web||!M->World||M->World->Area!=TEXT("saro"))return false;
+ if(M->Player->OnRoof())return false; // (LADDERS-20261126: on the roof, in no room)
  if(I==3)return M->Office&&M->Office->Contains(M->Player->Pos);
  const TCHAR* Zone=I==0?TEXT("room.bounds"):I==1?TEXT("annex.zone.corridor"):TEXT("annex.zone.records");
  return M->Web->Rect(Zone).Contains(M->Player->Pos);

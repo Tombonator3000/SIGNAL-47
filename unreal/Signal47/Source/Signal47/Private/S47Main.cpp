@@ -313,6 +313,7 @@ void US47Main::Step(double Dt)
 		bIn |= S47SaroToilet::Contains(this, P); // SARO-TOILET-20261116: the restroom off the corridor's end
 		bIn |= Web->Area() == TEXT("saro") && S47SaroInterior::BandsOn() && S47SaroInterior::DoorBandAt(P.X, P.Z); // ROOM-VIS-20261124: its threshold too
 		Sp = bIn ? TEXT("room") : Web->Rect(TEXT("yard.zone.lab")).Contains(P) ? TEXT("lab") : TEXT("yard");
+		if (Player && Player->OnRoof()) Sp = TEXT("yard"); // LADDERS-20261126: on SARO's roof (or its ladder) the night is all round
 	}
 	if (Sp != Space) { Space = Sp; Audio->SetSpace(Sp); }
 	S47IndoorAudio::Step(this, Dt); // INDOOR-QUIET-20261120: no outdoor sound inside a building (S47IndoorAudio.h)

@@ -2440,11 +2440,14 @@ S47J::FObj US47Flow::GameState()
 	else
 	{
 		const S47J::FObj Pose = S47J::New();
-		S47J::Set(Pose, TEXT("x"), M->Player->Pos.X);
-		S47J::Set(Pose, TEXT("z"), M->Player->Pos.Z);
+		// LADDERS-20261126: on a ladder or up on its deck the save holds the ladder's foot (the climb is not saved)
+		double PoseX = 0, PoseZ = 0, PoseY = 0;
+		M->Player->SavePoint(PoseX, PoseZ, PoseY);
+		S47J::Set(Pose, TEXT("x"), PoseX);
+		S47J::Set(Pose, TEXT("z"), PoseZ);
 		// ALDERETE-V2-20261115 (trinn 3): the feet's height too. Where two floors lie over the same x, z (the farmhouse's plan 02 over
 		// plan 01) the walker's floor is the one nearest its own (FloorAt's RefY); without it a load in plan 02 put the player downstairs.
-		S47J::Set(Pose, TEXT("y"), M->Player->FloorY);
+		S47J::Set(Pose, TEXT("y"), PoseY);
 		S47J::Set(Pose, TEXT("yaw"), M->Player->Yaw);
 		S47J::Set(Pose, TEXT("pitch"), M->Player->Pitch);
 		S47J::Set(State, TEXT("pose"), Pose);

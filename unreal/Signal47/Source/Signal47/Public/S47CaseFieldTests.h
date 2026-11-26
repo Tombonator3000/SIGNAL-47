@@ -28,6 +28,11 @@ public:
  bool InspectGate();
  bool ReadPost(); // The second logger's post, once its window is over.
  bool Climbing() const{return ClimbT>=0;}
+ // LADDERS-20261126: the roof ladder for FS47Ladders (its rung line on the ground, three's x, z; the control room roof's top), and
+ // whether it stands drawn now (Freeform, at SARO).
+ static FVector2D RoofLadder();
+ static double RoofTop();
+ bool LadderShown() const{return bBuilt&&bActive&&Ladder&&Ladder.Visible();}
  // MAP-20261108 (→ M3): where the planned test is done (SARO's terms: the ladder, the gate or the field post) and its short pencil
  // label for the survey sheet. False when no field test is planned.
  bool MapSpot(FVector& OutSaro,FString& OutLabel) const;

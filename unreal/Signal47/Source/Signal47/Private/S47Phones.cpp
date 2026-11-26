@@ -282,7 +282,7 @@ void US47Phones::Init(US47Main* InM)
 bool US47Phones::Modal() const { return M->ModalOpen(); }
 bool US47Phones::Cinematic() const { return M->Story && M->Story->IsCinematic(); }
 bool US47Phones::Driving() const { return M->World && M->World->bDriving; }
-bool US47Phones::InSaro(const FString& Zone) const { return M->Web && M->Player && M->Web->Rect(Zone).Contains(M->Player->Pos); }
+bool US47Phones::InSaro(const FString& Zone) const { return M->Web && M->Player && !M->Player->OnRoof() && M->Web->Rect(Zone).Contains(M->Player->Pos); } // (LADDERS-20261126: the roof is in no room)
 FString US47Phones::Phase() const { return M->Story ? M->Story->ChapterKey : FString(TEXT("prologue")); }
 bool US47Phones::At(const FString& Chapter) const { return ChapterNo(Phase()) >= ChapterNo(Chapter); }
 double US47Phones::Clock() const { return M->Story ? M->Story->Clock() : 0; }
