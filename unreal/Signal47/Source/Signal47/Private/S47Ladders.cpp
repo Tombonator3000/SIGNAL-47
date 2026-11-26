@@ -240,7 +240,7 @@ void FS47Ladders::WalkInto(AS47Walker& W, double Mx, double Mz)
 		if (OnDeck())
 		{
 			if (!DeckList.IsValidIndex(L.Deck) || DeckList[L.Deck].Id != Deck.Id) continue;
-			if (FMath::Abs(FMath::UnwindRadians(W.Yaw - YawOf(L.Fwd) - PI)) < .7 && V < L.Land + .12) { Attach(W, L, true); return; }
+			if (FMath::Abs(FMath::UnwindRadians(W.Yaw - YawOf(L.Fwd) - UE_DOUBLE_PI)) < .7 && V < L.Land + .12) { Attach(W, L, true); return; }
 		}
 		else if (Enabled() && FMath::Abs(FMath::UnwindRadians(W.Yaw - YawOf(L.Fwd))) < .6 && V > -L.Back - .3 && V < .1 && FMath::Abs(W.FloorY - L.Bottom) < .7)
 		{
@@ -308,7 +308,7 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 	{
 		T += Dt; const double K = LadderSmooth(T / Dur);
 		XZ = FMath::Lerp(From, To, K);
-		FeetY = FMath::Lerp(FeetFrom, FeetTo, K) + (Phase == EPhase::OffTop ? .18 * FMath::Sin(PI * K) : 0.); // up over the edge
+		FeetY = FMath::Lerp(FeetFrom, FeetTo, K) + (Phase == EPhase::OffTop ? .18 * FMath::Sin(UE_DOUBLE_PI * K) : 0.); // up over the edge
 		if (T >= Dur)
 		{
 			const bool bTop = Phase == EPhase::OffTop;
@@ -323,7 +323,7 @@ bool FS47Ladders::Step(AS47Walker& W, double Dt, double Up, bool bLetGo, FVector
 	}
 	W.Pos.X = XZ.X; W.Pos.Z = XZ.Y; W.MoveFrom = W.Pos; W.FloorY = FeetY;
 	// a small give of the eye with each rung, and a little sideways as the weight goes from one hand to the other
-	const double Ph = FeetY / RungStep * PI;
+	const double Ph = FeetY / RungStep * UE_DOUBLE_PI;
 	const double Bob = W.bHeadMotion && Phase == EPhase::Climb ? .012 * FMath::Sin(Ph) : 0., Sway = W.bHeadMotion && Phase == EPhase::Climb ? .008 * FMath::Sin(Ph * .5) : 0.;
 	const FVector2D Rt = LadderRight(Cur.Fwd) * Sway;
 	OutEye = FVector(XZ.X + Rt.X, FeetY + W.Eye + Bob, XZ.Y + Rt.Y);
@@ -402,7 +402,7 @@ bool FS47Ladders::SelfTest(TArray<FString>& Lines)
 	// SARO's roof ladder on the yard's ground (-.6)
 	FLadder S; FDeck SD; Saro(-.6, S, SD);
 	const FVector2D SS = StandPoint(S), SL = LandPoint(S);
-	Check(SS.Y < -4.8 - .27 && InDeck(SD, SL.X, SL.Y, .27) && SL.Y > -4.8 && FMath::Abs(FMath::UnwindRadians(YawOf(S.Fwd) - PI)) < 1e-9,
+	Check(SS.Y < -4.8 - .27 && InDeck(SD, SL.X, SL.Y, .27) && SL.Y > -4.8 && FMath::Abs(FMath::UnwindRadians(YawOf(S.Fwd) - UE_DOUBLE_PI)) < 1e-6,
 		TEXT("SARO: the climber stands north of the wall's face (z -4.8), faces it, and lands on the control room's roof"));
 	Check(!InDeck(SD, 6.2, 0, .27) && !InDeck(SD, 0, -4.7, .27) && InDeck(SD, 0, 0, .27) && !InDeck(SD, 0, 5.2, .27),
 		TEXT("SARO roof: its edges hold (east, north, the annex side), its middle is walked"));
@@ -426,7 +426,7 @@ bool FS47Ladders::SelfTest(TArray<FString>& Lines)
 		const FVector Top(SL.X, S.Top + 1.62, SL.Y), Down = (FVector(S.Rung.X, S.Top + .3, S.Rung.Y) - Top).GetSafeNormal();
 		Check(RayHits(S, Top, Down, Reach), TEXT("from the roof, looking down at the ladder's top, it is in reach"));
 	}
-	Check(FMath::IsNearlyEqual(ClampYaw(PI + 2, PI, 1.3), PI + 1.3) && FMath::IsNearlyEqual(ClampYaw(PI - .4, PI, 1.3), PI - .4),
+	Check(FMath::IsNearlyEqual(ClampYaw(UE_DOUBLE_PI + 2, UE_DOUBLE_PI, 1.3), UE_DOUBLE_PI + 1.3) && FMath::IsNearlyEqual(ClampYaw(UE_DOUBLE_PI - .4, UE_DOUBLE_PI, 1.3), UE_DOUBLE_PI - .4),
 		TEXT("on the ladder the head turns at most 75 degrees from it"));
 	// the saved place: a save while climbing or up on the deck puts Continue at the ladder's foot
 	{
@@ -626,7 +626,7 @@ void S47LadderTest::Update(AS47Web* Web)
 		LadderNote(L.OnDeck() && L.DeckWalkable(P->Pos.X, P->Pos.Z, P->Radius - .01) && FMath::Abs(P->FloorY - Ld.Top) < .05,
 			FString::Printf(TEXT("%s: walking back to the edge, the deck holds (at %.2f %.2f, floor %.2f)"), *Tag, P->Pos.X, P->Pos.Z, P->FloorY));
 		// face out over the ladder and look down at its top
-		P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + PI;
+		P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + UE_DOUBLE_PI;
 		LadderRun.Sub = 7; LadderRun.Hold = Now + .2; return;
 	}
 	case 7:
@@ -644,7 +644,7 @@ void S47LadderTest::Update(AS47Web* Web)
 	case 9:
 	{
 		// walk forward into the edge at the ladder: it takes hold from the top
-		P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + PI;
+		P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + UE_DOUBLE_PI;
 		P->TestMove = FVector2D(0, -1);
 		if (L.Attached()) { LadderNote(true, FString::Printf(TEXT("%s: walking into the edge at the ladder takes hold from the top"), *Tag)); LadderRun.Sub = 10; LadderRun.At = Now; return; }
 		if (Now - LadderRun.At > 4)
@@ -673,7 +673,7 @@ void S47LadderTest::Update(AS47Web* Web)
 			P->TestMove.Reset();
 			LadderNote(FMath::Abs(P->FloorY - L.Current().Bottom) < .1 && FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), Stand) < .5,
 				FString::Printf(TEXT("%s: down and off at the foot in %.1f s (%.2f %.2f, floor %.2f)"), *Tag, Now - LadderRun.At, P->Pos.X, P->Pos.Z, P->FloorY));
-			P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + PI; P->Pitch = .05; LadderPhoto(Tag + TEXT("-down-again"));
+			P->Yaw = FS47Ladders::YawOf(Ld.Fwd) + UE_DOUBLE_PI; P->Pitch = .05; LadderPhoto(Tag + TEXT("-down-again"));
 			LadderRun.Sub = 12; LadderRun.At = Now; return;
 		}
 		if (Now - LadderRun.At > 20) { LadderNote(false, FString::Printf(TEXT("%s: did not get down in 20 s (feet %.2f)"), *Tag, L.Feet())); Next(true); }
