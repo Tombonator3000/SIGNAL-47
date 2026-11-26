@@ -134,7 +134,7 @@
         "language": "en",
         "engine": "omnivoice",
         "num_step": 32,
-        "seed": 43,
+        "seed": 44,
         "speed": 1,
         "denoise": true,
         "stream": true,
@@ -145,37 +145,37 @@
       "pronunciation_override": false,
       "response": {
         "type": "done",
-        "id": "be4dc92e",
-        "audio_path": "be4dc92e.wav",
-        "duration": 1.29,
-        "gen_time": 1.67,
-        "seed": 43,
+        "id": "84f88e87",
+        "audio_path": "84f88e87.wav",
+        "duration": 1.35,
+        "gen_time": 2.08,
+        "seed": 44,
         "sample_rate": 24000,
         "dropped_chunks": 0
       },
-      "raw_sha256": "e4eee4074f8bae6765148c8721f59738991eb8648389acc9d4d2700dded37dd9",
+      "raw_sha256": "d5b46ce445f388fdaac051c168fafef6cba04e0ba514380edb3674be2dd9884f",
       "file": "DP_again.wav",
       "audio": {
-        "duration_seconds": 0.79,
-        "peak_dbfs": -2.2089053981869715,
-        "rms_dbfs": -25.16323071386147,
-        "nonsilent_rms_dbfs": -23.347277533181135,
-        "nonsilent_seconds": 0.52,
+        "duration_seconds": 0.8,
+        "peak_dbfs": -2.100202974987427,
+        "rms_dbfs": -23.72129032219761,
+        "nonsilent_rms_dbfs": -22.014486461467545,
+        "nonsilent_seconds": 0.54,
         "speech_start_seconds": 0.08,
-        "speech_end_seconds": 0.59,
+        "speech_end_seconds": 0.6,
         "longest_internal_pause_seconds": 0.03,
-        "first_2ms_peak": 9.1552734375e-05,
+        "first_2ms_peak": 0.0001220703125,
         "last_2ms_peak": 3.0517578125e-05,
         "samples_at_or_above_full_scale": 0,
         "trim_seconds": [
-          0.48,
-          1.27
+          0.52,
+          1.32
         ],
-        "raw_duration_seconds": 1.29,
-        "constant_gain_db": -0.2798,
-        "integrated_lufs": -24.5,
-        "bytes": 75884,
-        "sha256": "15e7cd4614a86c38a2b505f2c2f339e852b8477337a7a1d2ec9f1d42b16195e9",
+        "raw_duration_seconds": 1.35,
+        "constant_gain_db": -0.4249,
+        "integrated_lufs": -23.4,
+        "bytes": 76844,
+        "sha256": "0e039807d248475cf652a34944354087e8c4c1dbb4f940c268539a26a95fd352",
         "ffprobe": {
           "codec_name": "pcm_s16le",
           "sample_rate": "48000",
@@ -183,7 +183,7 @@
           "bits_per_sample": 16
         }
       },
-      "take_identity": "7fa8f8138c0289ff",
+      "take_identity": "451b6b09d93e5d5b",
       "reference_sha256": "bb1cf40410a5d8f5ab74f66c2a57eba1df54ae218e5dff7a94a2cfddc753d729"
     },
     "DP_back": {
@@ -1205,5 +1205,5 @@
   "human_listened": false,
   "speaker_similarity": "UNVERIFIED",
   "emotional_delivery": "UNVERIFIED",
-  "updated_utc": "2026-11-25T19:19:35.768101+00:00"
+  "updated_utc": "2026-11-26T09:10:38.761299+00:00"
 }
