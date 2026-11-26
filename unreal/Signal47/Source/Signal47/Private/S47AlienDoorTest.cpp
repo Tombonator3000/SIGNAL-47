@@ -201,7 +201,9 @@ void FS47AlienDoorTest::Step(double Dt)
    for(const double Y:Ys)if(const TOptional<FVector> Got=G->TestPlace(FVector(Q.X,Y,Q.Y)))return Got;
    return TOptional<FVector>();
   };
-  const TOptional<FVector> Mid=PlaceAt(Centre);
+  // the doorway's middle, or the nearest place along its way through where a body may stand (the exit's middle is by its leaf)
+  TOptional<FVector> Mid;
+  for(const double K:{0.,.2,-.2,.4,-.4,.6,-.6,.8,-.8})if(!Mid)Mid=PlaceAt(Centre+Axis*K);
   auto Place=[&](int32 Side,std::initializer_list<double> Ds,const TOptional<FVector>& From)->TOptional<FVector>
   {
    if(!From)return TOptional<FVector>();

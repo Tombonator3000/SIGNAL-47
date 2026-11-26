@@ -23,6 +23,13 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47RoswellWorldDoor
+{
+ // s47.alien.DoorPass3 (FS47RoswellGroup's switch, S47RoswellGroup.cpp)
+ bool Pass3() { static IConsoleVariable* const Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.DoorPass3")); return !Var || Var->GetInt()!=0; }
+}
 
 namespace
 {
@@ -320,6 +327,22 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
    {
     FCollisionQueryParams Q2 = Q; Q2.AddIgnoredComponent(C);
     Clear = !M->Web->GetWorld()->SweepSingleByChannel(H, S47Three::ToUE(A), S47Three::ToUE(B), FQuat::Identity, ECC_Visibility, Capsule, Q2);
+   }
+  }
+  // PLAY-31-19 (s47.alien.DoorPass3, the door test on 0.9.221: a body in the corridor by the south door, its capsule a few millimetres
+  // into the wall it stood against, may stand there by IsStandable's still test but had no move out: every leg "began inside it", no
+  // route, it stood there for good). A capsule that begins at most 10 cm inside something may move away from it: swept again from
+  // just outside along the push-out, when the move does not go into it. Into it, or deeper, it is refused as before.
+  if (!Clear && H.bStartPenetrating && S47RoswellWorldDoor::Pass3() && H.PenetrationDepth < 10. && NativeQueryAllowed())
+  {
+   const FVector AU = S47Three::ToUE(A), BU = S47Three::ToUE(B);
+   const FVector Dir = (BU - AU).GetSafeNormal();
+   if (!Dir.IsNearlyZero() && FVector::DotProduct(Dir, H.Normal) >= -.05)
+   {
+    const FVector Out = AU + H.Normal * (H.PenetrationDepth + .5);
+    FHitResult H2;
+    Clear = !M->Web->GetWorld()->SweepSingleByChannel(H2, Out, BU, FQuat::Identity, ECC_Visibility, Capsule, Q);
+    if (!Clear) H = H2;
    }
   }
   // ROSWELL-SWEEP-20261125: what was hit, for the shared way's "leg refused" line (DescribeBlock)
