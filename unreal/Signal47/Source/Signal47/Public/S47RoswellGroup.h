@@ -51,6 +51,17 @@ public:
  UPrimitiveComponent* PhotoBody(int32 Id) const;
  // UE-space closed doorway bounds against actual active native body bounds.
  bool DoorOccupied(const FBox& DoorwayUE) const;
+ // PLAY-31-19 (-S47AlienDoorTest): a test's look at one body (its place, its doorway counts, whether it may stand where it stands), its
+ // errand (FS47RoswellBrain::Errand; unset ends it) and the planted place nearest Near a body may stand on (none: nowhere there).
+ struct FDoorProbe
+ {
+  bool bFound=false,bFreeing=false,bFlinching=false,bStandable=false,bAtGoal=false;
+  FVector Pos=FVector::ZeroVector;
+  int32 Unsticks=0,TurnBacks=0,ErrandPlans=0,DoorReplans=0,RouteLeft=0;
+ };
+ FDoorProbe TestProbe(int32 Id) const;
+ bool TestErrand(int32 Id,const TOptional<FVector>& To,double Speed=1.2);
+ TOptional<FVector> TestPlace(const FVector& Near) const;
  int32 NightCount=0;
  // ALIEN-GOALS-20261124 (review): the night one of them last showed itself away from the town's four places (saved, "showNight").
  int32 ShowNight=0;

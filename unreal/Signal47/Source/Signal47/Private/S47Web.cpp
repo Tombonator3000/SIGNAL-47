@@ -1907,6 +1907,27 @@ TArray<FBox> AS47Web::DoorwayBoxes(const FString& Area) const
 	return Out;
 }
 
+TArray<FS47Rect> AS47Web::DoorZoneRects(const FString& Id) const
+{
+	TArray<FS47Rect> Out;
+	const FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; });
+	const auto* W = D ? Walks.Find(D->Area) : nullptr;
+	if (W) for (int32 Z : D->Zones) if (W->Key.IsValidIndex(Z)) Out.Add(W->Key[Z]);
+	return Out;
+}
+
+FString AS47Web::DoorAreaOf(const FString& Id) const
+{
+	const FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; });
+	return D ? D->Area : FString();
+}
+
+FString AS47Web::DoorItemOf(const FString& Id) const
+{
+	const FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; });
+	return D ? D->Inter : FString();
+}
+
 void AS47Web::SetDoorById(const FString& Id, bool bOpen, bool bInstant)
 {
 	if (FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; })) SetDoor(*D, bOpen, bInstant);

@@ -71,6 +71,7 @@
 #include "S47ArroyoTest.h"
 #include "S47CairnTest.h"
 #include "S47SchoolYardTest.h"
+#include "S47AlienDoorTest.h"
 #include "S47ShadowManTest.h"
 #include "S47HaulroadTest.h"
 #include "S47M1ViewTest.h"
@@ -1238,6 +1239,7 @@ void AS47HUD::Start()
 		M->CairnTest = MakeShared<FS47CairnTest>(M);
 		S47Startup::Mark(TEXT("HUD:1169 M->CairnTest = MakeSharedFS47CairnTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->SchoolYardTest = MakeShared<FS47SchoolYardTest>(M); // SCEN-SCHOOLYARD-20261121
+		M->AlienDoorTest = MakeShared<FS47AlienDoorTest>(M); // PLAY-31-19
 		S47Startup::Mark(TEXT("HUD:1170 M->SchoolYardTest = MakeSharedFS47SchoolYardTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->M1ViewTest = MakeShared<FS47M1ViewTest>(M);
 		S47Startup::Mark(TEXT("HUD:1171 M->M1ViewTest = MakeSharedFS47M1ViewTest>(M)")); // LAG-STARTUP-20261126 (log only)

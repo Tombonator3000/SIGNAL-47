@@ -361,6 +361,11 @@ public:
 	// D81-DOORS-20261116: each door's own doorway in an area (its thing's box, three metres), for dressing that must keep out of it
 	TArray<FBox> DoorwayBoxes(const FString& Area) const;
 	void SetDoorById(const FString& Id, bool bOpen, bool bInstant);
+	// PLAY-31-19 (s47.alien.DoorPass2, -S47AlienDoorTest): the walk zones a door's state turns on and off (its doorway, Three metres), by the
+	// door's own id ('exit', 'south' ...), on or off as they stand; and its thing's id ('exitDoor'), empty when there is no such door.
+	TArray<FS47Rect> DoorZoneRects(const FString& Id) const;
+	FString DoorItemOf(const FString& Id) const;
+	FString DoorAreaOf(const FString& Id) const; // (the area the door stands in; empty: no such door)
 	TFunction<void(const FString&, bool)> OnDoorChanged;
 
 	// ---------- the sky, lights and floods ----------
