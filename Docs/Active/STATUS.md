@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 00:21 (d212), versjon 0.9.212
+
+Nattskift 25.–26. nov. Ikke spilt av menneske.
+
+- **Story-rester ute:** Anomaly-piloten er fjernet (STORY-OUT 26, −1646 linjer); ankomstområdet har egen fil `S47ArrivalArea.h` (STORY-OUT 27). Ingen endring i spillet.
+- **Prøvebildene:** lampeprøven parkerer sheriffbilen ute mens bildet tas (ikke lagret), så blinklysene på bilen kan måles; lyktestolpe-prøven leser de faktiske trekantene etter kuttet, også i pakken.
+- **Prøver:** selvtest OK; Lamps (lift) 23/23 PASS; Looks 84 PASS, 3 FAIL (Main Street: 4 usynlige blokker, kjent); full gate PASS, levering ALL PASS.
+- **Kjent:** toalettprøven feiler på gangen inn gjennom den åpne døra (en navnløs kolliderer ved x 1,29 z 5,46). Under arbeid.
+
 ## Installert 25. november kl. 23:19 (d211), versjon 0.9.211
 
 Nattskift 25.–26. nov. Ikke spilt av menneske.
