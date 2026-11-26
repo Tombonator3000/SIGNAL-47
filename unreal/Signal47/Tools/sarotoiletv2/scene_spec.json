@@ -17,7 +17,7 @@
     "light": {
       "motivated": "one 4 ft wraparound fixture with a prismatic acrylic lens (cool white, about 4100 K, slightly green), the only light inside; it stutters now and then (s47.look.ToiletV2 1) as a tired ballast does",
       "spill": "the corridor's light under the door (existing strip)",
-      "haze": "Blender preview only: a Principled Volume box, density 0.015; Unreal haze left for a measured step (r.LocalFogVolume.GlobalStartDistance keeps local fog 10 m off the eye, see S47EastWing)"
+      "haze": "Blender preview: a Principled Volume box, density 0.015. Unreal (round 2, s47.look.ToiletV2Haze, default 0): one Local Fog Volume sphere under the tube, shown with the tube lit and the player in the room; r.LocalFogVolume.GlobalStartDistance held at s47.look.ToiletV2HazeStart while it shows (S47EastWing FOG4); 1 a faint glow following the tube, 2 dust lit by the tube's volumetric scattering"
     },
     "cameras_three": {
       "door": {"at": [2.45, 1.60, 5.70], "look": [4.10, 0.85, 5.10], "lens_mm": 18},
@@ -28,9 +28,9 @@
   },
   "manifest": [
     {"id": "SM_SaroToiletV2_Shell", "replaces": ["floor", "tiles", "band", "paint"], "rest": "room", "size_m": [2.30, 2.55, 2.02], "source": "original procedural (Tools/sarotoiletv2/build_toilet.py)", "license": "project-owned", "maps": "floor 2048, lower walls 4096x2048, upper walls 2048x1024 (BC/R/M/N baked)"},
-    {"id": "SM_SaroToiletV2_WC", "replaces": ["tank", "tankLid", "flush", "pedestal", "bowl", "seat", "water", "lid"], "rest": "floor", "h": 0.86, "at_three": [3.98, 0, 5.35], "source": "original procedural", "license": "project-owned", "notes": "close-coupled vitreous china, open-front black commercial seat, chrome lever, angle stop and supply, rust run from the rim jets, limescale at the water line, dirt at the foot", "maps": 2048},
+    {"id": "SM_SaroToiletV2_WC", "replaces": ["tank", "tankLid", "flush", "pedestal", "bowl", "seat", "water", "lid"], "rest": "floor", "h": 0.86, "at_three": [3.98, 0, 5.35], "source": "original procedural", "license": "project-owned", "notes": "close-coupled vitreous china, open-front black commercial seat, chrome lever, angle stop and supply, rust run from the rim jets, limescale at the water line, dirt at the foot; round 2: low off-white plastic closet-bolt caps (wc_boltcap, 31x27x11 mm) instead of porcelain spheres", "maps": 2048},
     {"id": "SM_SaroToiletV2_Basin", "replaces": ["basin", "basinWell", "tapBody", "spout", "tap", "trap"], "rest": "wall_north", "w": 0.51, "at_three": [2.98, 0.84, 4.83], "source": "original procedural", "license": "project-owned", "notes": "wall-hung lavatory, two cross taps and a centre spout, chrome P-trap into the wall, rust run from the cold tap to the drain", "maps": 1024},
-    {"id": "SM_SaroToiletV2_Mirror", "replaces": ["mirrorFrame", "mirror"], "rest": "wall_north", "w": 0.46, "h": 0.61, "at_three": [2.98, 1.58, 4.83], "source": "original procedural", "license": "project-owned", "notes": "18x24 in glass in a stainless channel frame; silver going black from the edges and the bottom", "maps": 1024},
+    {"id": "SM_SaroToiletV2_Mirror", "replaces": ["mirrorFrame", "mirror"], "rest": "wall_north", "w": 0.46, "h": 0.61, "at_three": [2.98, 1.58, 4.83], "source": "original procedural", "license": "project-owned", "notes": "18x24 in glass in a stainless channel frame; silver going black from the edges and the bottom; round 2: M_SaroToiletV2_Mirror scales the clean glass roughness under .08 by GlassRoughScale (.35) so Lumen traces it sharp, frame and desilvered parts as baked", "maps": 1024},
     {"id": "SM_SaroToiletV2_Towels", "replaces": [], "rest": "wall_north", "w": 0.27, "h": 0.36, "at_three": [3.45, 1.30, 4.83], "source": "original procedural", "license": "project-owned", "notes": "folded paper towel cabinet, enamel, a window slot, a towel edge out of the bottom, dust on the top", "maps": 1024},
     {"id": "SM_SaroToiletV2_Paper", "replaces": ["paperHolder", "paper"], "rest": "wall_north", "w": 0.15, "at_three": [3.92, 0.72, 4.83], "source": "original procedural", "license": "project-owned", "maps": 512},
     {"id": "SM_SaroToiletV2_Bucket", "replaces": [], "rest": "floor", "h": 0.30, "at_three": [4.08, 0, 6.62], "source": "original procedural", "license": "project-owned", "notes": "galvanised 3 gal bucket with bail, grey water, a cotton string mop leaning into the south-east corner", "maps": 1024, "collider_three": [3.84, 4.30, 6.36, 6.85]},
@@ -44,7 +44,7 @@
     "1 spec + manifest (this file)",
     "2 clay layout: renders/clay_*.png (same cameras and light as PBR)",
     "3 materials/grime: procedural Cycles shading adapted from AnyScene grime.py (AO contact dirt, upward dust, streaks), baked to BC/R/M/N",
-    "4 motivated light + haze: renders/pbr_*.png (Blender); Unreal: s47.look.ToiletV2 stutter, haze later",
+    "4 motivated light + haze: renders/pbr_*.png (Blender); Unreal: s47.look.ToiletV2 stutter, s47.look.ToiletV2Haze (round 2, default 0)",
     "5 validation: validate.json (floating, into walls, prop overlaps, walk colliders); in game: S47SaroClip 'toilet east/south' slabs, F10 Looks (M6)"
   ]
 }

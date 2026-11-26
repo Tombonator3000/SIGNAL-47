@@ -30,8 +30,10 @@
 #include "S47CreatureClips.h"
 #include "S47RoswellMotion.h"
 #include "S47RoswellAudio.h"
+#include "S47OutsideLight.h"
 #include "CollisionQueryParams.h"
 #include "CoreGlobals.h"
+#include "Components/LocalFogVolumeComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -47,6 +49,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "RenderUtils.h"
 #include "StaticMeshResources.h"
 #include "UnrealClient.h"
@@ -60,6 +63,23 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SaroToilet, Log, All);
 // the room is built). Without every asset (a public clone) the old room is built whatever this says.
 static TAutoConsoleVariable<int32> CVarToiletV2(TEXT("s47.look.ToiletV2"), 1,
  TEXT("SARO-TOILET-V2: 1 (default) the restroom's V2 fixtures and finishes (/Game/SaroToiletV2) and the stuttering tube; 0 = the old primitives (read when the room is built)."));
+
+// SARO-TOILET-V2 round 2 (AnyScene's motivated light + bounded haze): a faint dust haze in the restroom's air, seen in the tube's light
+// and gone with it. One Local Fog Volume, a sphere under the tube (uniform scale, FOG4), shown only with the tube lit and the player in
+// the room or its doorway. The engine keeps local fog 10 m off the eye (r.LocalFogVolume.GlobalStartDistance 1000 cm), more than the
+// room is wide, so while it shows the start is held at s47.look.ToiletV2HazeStart and given back after, as S47EastWing does for its lab
+// (FOG4) and S47FarmNight for the yard; never while the massive light holds it (FS47OutsideLight). 1: the air's own glow, the tube's
+// colour times its level smoothed (cheap: no lit volumetric pass; a stutter sampled into the volumetric fog would leave a ghost, as
+// S47FixtureLighting and S47FarmNight say); 2: no glow, the dust lit only by the tube's own volumetric scattering (pictures, to compare).
+// 0 (default): none, the start distance never touched. Tom decides.
+static TAutoConsoleVariable<int32> CVarToiletV2Haze(TEXT("s47.look.ToiletV2Haze"), 0,
+ TEXT("SARO-TOILET-V2: the restroom's dust haze while the tube is lit and the player is in there. 0 (default) none; 1 a faint glow that follows the tube (cheap); 2 dust lit by the tube's volumetric scattering."));
+static TAutoConsoleVariable<float> CVarToiletV2HazeDensity(TEXT("s47.look.ToiletV2HazeDensity"), .12f,
+ TEXT("SARO-TOILET-V2 haze: the radial extinction at the sphere's middle (East Wing's lab pocket .18 to .35)."));
+static TAutoConsoleVariable<float> CVarToiletV2HazeGlow(TEXT("s47.look.ToiletV2HazeGlow"), .03f,
+ TEXT("SARO-TOILET-V2 haze, mode 1: the air's glow at the tube's full level (SARO's rooms' glow .045, .2 of it indoors)."));
+static TAutoConsoleVariable<float> CVarToiletV2HazeStart(TEXT("s47.look.ToiletV2HazeStart"), 30.f,
+ TEXT("SARO-TOILET-V2 haze: r.LocalFogVolume.GlobalStartDistance in cm while the haze shows (at least 10; 0 leaves the engine's alone, so the haze stays unseen)."));
 
 // ---------------------------------------------------------------- the rules ----------------------------------------------------------------
 
@@ -481,6 +501,8 @@ namespace S47SaroToiletLocal
   TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> StripInMat, StripSpillMat;
   TWeakObjectPtr<UMaterialInstanceDynamic> DiffuserMat, OutLineMat;
   TWeakObjectPtr<URectLightComponent> Tube;
+  // SARO-TOILET-V2 round 2: the dust haze (s47.look.ToiletV2Haze) and its level, the tube's smoothed
+  TWeakObjectPtr<ULocalFogVolumeComponent> Haze; double HazeK = 0;
   // the outside faces (for the test: their materials), and the site's wear on the annex's east face (g455, no CPU copy once
   // S47SaroSite has its trimmed asset in): it lies across the doorway 12 mm off the old wall and faces the room
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Outside;
@@ -883,6 +905,16 @@ namespace S47SaroToiletLocal
    L->SetSourceWidth(118); L->SetSourceHeight(26); L->SetIntensityUnits(ELightUnits::Lumens); L->SetIntensity(0); L->SetLightColor(FLinearColor(.93f, .97f, 1.f));
    L->SetAttenuationRadius(330); L->SetCastShadows(true); L->RegisterComponent(); W->AddInstanceComponent(L); St.Tube = L;
   }
+  if (bV2)
+  {
+   // SARO-TOILET-V2 round 2: the dust haze, hidden until s47.look.ToiletV2Haze asks for it (StepHaze). A unit volume is 500 cm across its
+   // radius: .23 gives 1.15 m round the room's middle under the tube, the floor to near the ceiling, corners thin, the corridor untouched.
+   ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W, TEXT("S47SaroToiletHaze"));
+   F->SetupAttachment(In->Comp.Get()); F->RegisterComponent(); W->AddInstanceComponent(F);
+   F->SetWorldLocation(S47Three::ToUE(FVector(3.31, 1.30, 5.84))); F->SetWorldScale3D(FVector(.23));
+   F->SetRadialFogExtinction(0.f); F->SetHeightFogExtinction(0.f); F->SetFogAlbedo(FLinearColor(.85f, .82f, .74f)); F->SetFogPhaseG(.55f);
+   F->SetFogEmissive(FLinearColor::Black); F->SetVisibility(false); St.Haze = F;
+  }
   // ---- the switch by the door, on the west wall's tiles ----
   const FVector SwitchAt(WallX1 + .027, 1.30, 5.02);
   Part(W, Interior, TEXT("switchPlate"), Cube, Plate, SwitchAt, FVector(.012, .115, .07));
@@ -1129,6 +1161,48 @@ namespace S47SaroToiletLocal
   if (St.bTubeHum) A->SoundMixFrame(TEXT("equipment:saro_toilet_tube"), 0, 0, PlayerInside(M) ? .3 : .08, A->Ctx->CurrentTime());
  }
 
+ // ---- SARO-TOILET-V2 round 2: the dust haze and the local fog's start distance while it shows ----
+ struct FHazeStart { bool bHeld = false; float Was = 1000.f, Set = 0.f; };
+ FHazeStart& HazeStart() { static FHazeStart H; return H; }
+ bool& HazeWanted() { static bool b = false; return b; }
+ // Once a frame (UpdateImpl's scope exit): held while StepHaze asked for it this frame, given back (only if still ours) when not.
+ void HoldHazeStart(bool bWant)
+ {
+  FHazeStart& H = HazeStart();
+  if (!bWant && !H.bHeld) return;
+  static IConsoleVariable* const Sd = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance"));
+  if (!Sd) return;
+  const float Asked = CVarToiletV2HazeStart.GetValueOnGameThread();
+  if (bWant && Asked > 0.f && !FS47OutsideLight::AnyShown())
+  {
+   if (!H.bHeld) { H.bHeld = true; H.Was = Sd->GetFloat(); }
+   H.Set = FMath::Max(10.f, Asked);
+   if (!FMath::IsNearlyEqual(Sd->GetFloat(), H.Set)) Sd->Set(H.Set, ECVF_SetByGameOverride);
+  }
+  else if (H.bHeld)
+  {
+   H.bHeld = false;
+   if (FMath::IsNearlyEqual(Sd->GetFloat(), H.Set)) Sd->Set(H.Was, ECVF_SetByGameOverride);
+  }
+ }
+ void StepHaze(US47Main* M, FState& St, double TubeK, bool bShown, double Dt)
+ {
+  ULocalFogVolumeComponent* F = St.Haze.Get();
+  if (!F) return;
+  const int32 Mode = CVarToiletV2Haze.GetValueOnGameThread();
+  const bool bNear = AtSaro(M) && M->Player && (InRoom(M->Player->Pos.X, M->Player->Pos.Z) || InDoorway(M->Player->Pos.X, M->Player->Pos.Z));
+  const bool bWant = St.bV2 && Mode > 0 && bShown && bNear && TubeK > .001 && !FS47OutsideLight::AnyShown();
+  // mode 1 follows the tube's level smoothed (a stutter dims it, softly); mode 2 is the dust itself, the tube's scattering does the rest
+  St.HazeK = !bWant ? 0. : Mode == 2 ? 1. : FMath::FInterpTo(St.HazeK, FMath::Clamp(TubeK, 0., 1.), Dt, 6.);
+  const bool bShow = bWant && St.HazeK > .01;
+  const float Rad = bShow ? FMath::Max(0.f, CVarToiletV2HazeDensity.GetValueOnGameThread()) * (Mode == 2 ? 1.f : float(St.HazeK)) : 0.f;
+  if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rad, .0005f)) F->SetRadialFogExtinction(Rad);
+  const FLinearColor AirGlow = bShow && Mode == 1 ? FLinearColor(.93f, .97f, 1.f) * (FMath::Max(0.f, CVarToiletV2HazeGlow.GetValueOnGameThread()) * float(St.HazeK)) : FLinearColor::Black;
+  if (!F->FogEmissive.Equals(AirGlow, .0005f)) F->SetFogEmissive(AirGlow);
+  if (F->IsVisible() != bShow) F->SetVisibility(bShow);
+  if (bShow) HazeWanted() = true;
+ }
+
  void Pose(US47Main* M, FState& St, double Dt)
  {
   AS47Web* W = M->Web.Get();
@@ -1193,6 +1267,7 @@ namespace S47SaroToiletLocal
   }
   const bool bShown = W->Obj(TEXT("annex.interior")).Shown();
   if (URectLightComponent* L = St.Tube.Get()) { L->SetIntensity(float(24. * TubeK)); L->SetVisibility(bShown && TubeK > .001); }
+  StepHaze(M, St, TubeK, bShown, Dt);
   if (UMaterialInstanceDynamic* D = St.DiffuserMat.Get())
   {
    D->SetVectorParameterValue(TEXT("Emissive"), TubeK > 0 ? FLinearColor(.93f, .97f, 1.f) : FLinearColor::Black);
@@ -1696,6 +1771,9 @@ bool MusicNearImpl(const US47Main* M)
 
 void UpdateImpl(US47Main* M, double Dt)
 {
+ // SARO-TOILET-V2 round 2: the haze's start-distance hold follows what StepHaze asked for this frame, whatever path returns below
+ HazeWanted() = false;
+ ON_SCOPE_EXIT { HoldHazeStart(HazeWanted()); };
  TUniquePtr<FState>& Ptr = State();
  if (!M) return;
  if (Ptr && Ptr->Main.Get() != M) { StopFan(*Ptr); Ptr.Reset(); }

@@ -962,6 +962,11 @@ void FS47FreeformSession::InterruptCapture(const FString& Why)
  bool Active=false;if(auto* J=Job()){Active=(J->CaptureOriginal.Eligible()&&!J->CaptureOriginal.Complete)||(J->CaptureControl.Eligible()&&!J->CaptureControl.Complete);J->CaptureOriginal.Interrupt(Why);J->CaptureControl.Interrupt(Why);}
  if(Active&&LiveCapture)LiveCapture->Stop();
 }
+// PROOF1-TUNE-20261126 (proof30 of 0.9.213: night 12's anomaly take lost the mains at 20:44, the array swung off by itself at 03:58, and the
+// take stayed Integrating: every card of nights 12-16 was refused, "Finish the active recording...", until night 16's taking reset it
+// (TakenAway). The week's cash fell $50 short, weeks 2 and 3 ended at -$12 and -$4.) At the turn of the day a take from an earlier day
+// that is not rolling now goes back to Pointed, as TakenAway and Recover do; the card stays and is recorded again. 0 = as before.
+static TAutoConsoleVariable<int32> CVarStaleTakeReset(TEXT("s47.loop.StaleTakeReset"),0,TEXT("PROOF1-TUNE-20261126: at 08:00 a take begun on an earlier day that is not recording now (power, pointing or tuning lost) goes back to Pointed, so it no longer blocks every new card. 0 = as before (it waits until a taking or a lost-contact resets it)."),ECVF_Default);
 void FS47FreeformSession::Step(double Dt)
 {
  if(!bActive||!M||!M->Web||!M->Story||!FMath::IsFinite(Dt)||Dt<=0)return;
@@ -1071,7 +1076,16 @@ void FS47FreeformSession::Step(double Dt)
  if(!Held())
  {
   WorldClock=AdvanceClock(WorldClock,D);int32 NowDay=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600)/SecondsPerDay))+1);
+  const bool bDayTurned=NowDay!=DayNumber; // PROOF1-TUNE-20261126
   if(NowDay!=DayNumber){DayNumber=NowDay;AddDay(DayNumber);const int32 Lapsed=LapseUntakenCards();Changed(Lapsed>0?FString::Printf(TEXT("New daily observing jobs are on the operations terminal. %d card%s nobody began lapsed at 08:00; work under way remains available."),Lapsed,Lapsed==1?TEXT(""):TEXT("s")):FString(TEXT("New daily observing jobs are on the operations terminal. Work under way remains available.")));}
+  // PROOF1-TUNE-20261126 (s47.loop.StaleTakeReset): a take from an earlier day left stalled does not hold the new day's cards
+  if(bDayTurned&&CVarStaleTakeReset.GetValueOnAnyThread()!=0)if(FJob* StaleJob=Job())
+   if(StaleJob->Stage==EJobStage::Integrating&&StaleJob->Day<DayNumber&&!(PointReady()&&Settle>=1&&M->Story&&M->Story->Rx.Pass(EffectiveProfile(*StaleJob))))
+   {
+    UnfitCaseRelay(*StaleJob);StaleJob->Stage=EJobStage::Pointed;StaleJob->Elapsed=0;Settle=0;bCrossRunning=false;
+    UE_LOG(LogTemp,Display,TEXT("S47: stale take %s (day %d) reset to pointed at the turn of day %d (s47.loop.StaleTakeReset)"),*StaleJob->Id,StaleJob->Day,DayNumber);
+    Changed(FString::Printf(TEXT("Last night's take of %s was cut off and is not on the tape. The card is still open: point and record it again, or take another."),*StaleJob->Id));
+   }
   M->Story->SetClock(FMath::Fmod(WorldClock,86400.));
   AutosaveAt+=D;if(AutosaveAt>=30){AutosaveAt=0;Changed();}
   StepCaseReplies();
