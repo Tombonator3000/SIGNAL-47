@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47SaroHero.h"
 
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -333,6 +334,7 @@ void AS47Web::UpdateExteriorLighting()
 	const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("S47LightLog"));
 	const FVector Camera = S47Three::ToThree(Eye);
 	const int32 Court = FloodSet(TEXT("court"));
+	const int32 HeroSite = FloodSet(TEXT("site"));
  // These legacy sprites retain their original coordinates for station/town event lookup.
  // Apply an output mask without rebinding them to the displaced native fixture apertures.
  if (FS47GlowPoints* G = Glow(TEXT("world.site.glow.points")))
@@ -414,8 +416,12 @@ void AS47Web::UpdateExteriorLighting()
 		const float Gain = FMath::Max(1.f, FMath::Max3(C.R, C.G, C.B));
 		// Unreal's setters ignore unchanged values; colour-only HDR changes still update power.
 		const float Pool = P.bStreetHead ? FMath::Max(0.f, CVarStreetPoolGain.GetValueOnGameThread()) : 1.f; // D45-20261110
-		L->SetIntensity(bOn ? P.Candela * K * Gain * Near * Pool : 0.f);
-		L->SetLightColor(C / Gain);
+		// SARO-HERO-20261126: each of SARO's lamps its own kind (s47.look.SaroHero; nothing at 0)
+		float HeroCandela = bOn ? P.Candela * K * Gain * Near * Pool : 0.f;
+		FLinearColor HeroColour = C / Gain;
+		if (P.Set == HeroSite) FS47SaroHero::Exterior(L, P.bSodium, HeroCandela, HeroColour);
+		L->SetIntensity(HeroCandela);
+		L->SetLightColor(HeroColour);
 		if (P.bAuthoredLens)
 		{
 			if (auto* M = P.Fixture.Get()) M->SetVisibility(ObjAt(P.Node).Shown(), false);

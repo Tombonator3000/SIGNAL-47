@@ -1,4 +1,5 @@
 #include "S47WeatherLive.h"
+#include "S47SaroHero.h"
 #include "S47Atmos.h"
 
 #include "Materials/MaterialInstanceDynamic.h"
@@ -220,7 +221,7 @@ void FS47WeatherLive::Step(double Dt)
 		M->Web->RefreshFog();
 	}
 	StepWet();
-	ApplyGroundWet(GroundWet(L));
+	ApplyGroundWet(FMath::Max(GroundWet(L), double(FS47SaroHero::ForcedWet()))); // (SARO-HERO: s47.look.SaroHero.Wet, for pictures; -1 by default)
 	StepRain(Dt);
 	StepNightThought(Dt);
 	if (LoggedDay != CalDay)

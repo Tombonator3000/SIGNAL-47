@@ -271,6 +271,16 @@ namespace S47AtmosViewsLocal
 		{ TEXT("f5-lab-door-moode"), TEXT("saro"), 2.25, 23.89, -3.87, 0, 0, true, 21.85, -0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabMood 1; s47.eastwing.LabMoodTubeA 0.2; s47.eastwing.LabMoodTubeB 0.2; s47.eastwing.LabMoodCone 22; s47.eastwing.LabMoodScatter 2.0; s47.eastwing.LabMoodCd 0 || s47.eastwing.LabMoodCd 45") },
 		{ TEXT("f5-lab-door-nofogmoodf"), TEXT("saro"), 2.25, 23.89, -3.87, 0, 0, true, 21.85, -0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabMood 1; s47.eastwing.LabMoodTubeA 0.2; s47.eastwing.LabMoodTubeB 0.2; s47.eastwing.LabMoodCone 22; s47.eastwing.LabMoodScatter 3.0; s47.eastwing.LabMoodCd 0; s47.eastwing.LabHaze -1 || s47.eastwing.LabMoodCd 30") },
 		{ TEXT("f5-lab-door-moodf"), TEXT("saro"), 2.25, 23.89, -3.87, 0, 0, true, 21.85, -0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabMood 1; s47.eastwing.LabMoodTubeA 0.2; s47.eastwing.LabMoodTubeB 0.2; s47.eastwing.LabMoodCone 22; s47.eastwing.LabMoodScatter 3.0; s47.eastwing.LabMoodCd 0 || s47.eastwing.LabMoodCd 30") },
+		// SARO-HERO-20261126 (-S47AtmosViewsOnly=hero-saro): the two hero pictures of the station, off = s47.look.SaroHero 0 (the game as
+		// d220), on = 1. Nothing else is flipped (bHeroMode); OnCmd "base || on" as the f4- views. Candidates (hero-cand-) for choosing a frame.
+		{ TEXT("hero-saro-dusk"), TEXT("saro"), 18.75, 34, 19, 0, 0, true, 4, 1.5, 6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-cand-dusk-e"), TEXT("saro"), 18.75, 26, 24, 0, 0, true, -4, 2.0, 2, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-cand-dusk-f"), TEXT("saro"), 18.75, 9.5, 27, 0, 0, true, -8, 2.5, 2, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-cand-dusk-c"), TEXT("saro"), 18.75, 30, 40, 0, 0, true, -30, 6.0, -60, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-saro-night"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-cand-night-b"), TEXT("saro"), 23.0, -13, 17, 0, 0, true, 4, 1.2, 2, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-cand-night-c"), TEXT("saro"), 23.0, 22, 16, 0, 0, true, 2, 1.0, 3, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-dry-night"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1 ||") },
 	};
 	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
 	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not
@@ -286,6 +296,7 @@ namespace S47AtmosViewsLocal
 	bool bPocketMode = false; // NIGHTHAZE3: the view now is a pk- view
 	bool bF4Game = false; // FOG4: an f4-1g view (the start distance left to the game)
 	bool bF4Mode = false; // FOG4: the view now is an f4- view (the game as it is, the test's own CVars from OnCmd)
+	bool bHeroMode = false; // SARO-HERO: the view now is a hero- view (only s47.look.SaroHero is flipped, and the view's own OnCmd)
 	// "Name value; Name value; command": a CVar set straight (as the console), anything else to the engine's console
 	void Apply(const FString& Line)
 	{
@@ -300,6 +311,18 @@ namespace S47AtmosViewsLocal
 	}
 	void Switch(bool bOn, const FWas& W, bool bHeat, const TCHAR* OnCmd = nullptr, bool bTubes = false)
 	{
+		if (bHeroMode)
+		{
+			const FString HeroAll(OnCmd ? OnCmd : TEXT(""));
+			FString HeroBase, HeroOn;
+			if (!HeroAll.Split(TEXT("||"), &HeroBase, &HeroOn)) { HeroBase.Empty(); HeroOn = HeroAll; }
+			Apply(HeroBase);
+			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroHero"))) C->Set(bOn ? 1 : 0, ECVF_SetByConsole);
+			if (bOn) Apply(HeroOn);
+			FString Extra; // -S47HeroCmd="s47.look.SaroHero.Dev YardGain=.5": tried in the on half without a rebuild
+			if (bOn && FParse::Value(FCommandLine::Get(), TEXT("S47HeroCmd="), Extra, false)) Apply(Extra);
+			return;
+		}
 		const bool bPocketFlip = bPocketMode && !bF4Mode;
 		SetCv(TEXT("s47.nighthaze.Pockets"), bPocketFlip && bOn ? FMath::Max(W.Pockets, 1.f) : bPocketFlip ? 0.f : W.Pockets);
 		// FOG4: every test's CVar back as the game had it at the start, before a view's own
@@ -395,7 +418,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			State->bDone = true;
 			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
-			SAV::bPocketMode = false; SAV::bF4Mode = false;
+			SAV::bPocketMode = false; SAV::bF4Mode = false; SAV::bHeroMode = false;
 			SAV::Switch(true, State->Was, false);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
@@ -453,6 +476,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			SAV::bF4Mode = bF5 || FString(V.Place).StartsWith(TEXT("f4-")); SAV::bF4Game = bF5 || FString(V.Place).StartsWith(TEXT("f4-1g"));
 			if (!State->bGridRead) { State->bGridRead = true; State->Was.Grid = SAV::GetCv(TEXT("r.VolumetricFog.GridPixelSize"), 8); State->Was.GridZ = SAV::GetCv(TEXT("r.VolumetricFog.GridSizeZ"), 96); State->Was.Depth = SAV::GetCv(TEXT("r.VolumetricFog.DepthDistributionScale"), 32); UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos fog4 tier grid %.0f/%.0f depth %.0f"), State->Was.Grid, State->Was.GridZ, State->Was.Depth); }
 			SAV::bPocketMode = FString(V.Place).StartsWith(TEXT("pk-")) || SAV::bF4Mode;
+			SAV::bHeroMode = FString(V.Place).StartsWith(TEXT("hero-"));
 			SAV::Switch(false, State->Was, false, V.OnCmd, SAV::Tubes(V));
 			M->Story->SetCinematic(!V.bLamp); // (a cinematic puts the flashlight out: S47Night::FlashlightStep)
 			if (M->World->bDriving && !bCab) M->World->StopDriving();
@@ -531,7 +555,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 		// picture; the GPU's frame time is averaged over the second half
 		State->bSample = Now - State->Since > SAV::SettleSecs * .5;
 		// (FOG6: a mood view changes the room's whole light, two seconds of fade and Lumen after it: six seconds instead of three)
-		const bool bMoodView = FString(V.Place).StartsWith(TEXT("f6-")) || FString(V.Place).Contains(TEXT("mood"));
+		const bool bMoodView = SAV::bHeroMode || FString(V.Place).StartsWith(TEXT("f6-")) || FString(V.Place).Contains(TEXT("mood"));
 		if (Now - State->Since < SAV::SettleSecs * (bMoodView ? 2. : 1.) || GFrameCounter - State->SinceFrame < uint64(SAV::SettleFrames)) return;
 		const bool bOn = State->Phase == SAV::EPhase::On;
 		const FString Name = FString::Printf(TEXT("%02d-%s-%s-%s.png"), State->Index + 1, V.Place, *SAV::HourText(V.Hour), bOn ? TEXT("on") : TEXT("off"));

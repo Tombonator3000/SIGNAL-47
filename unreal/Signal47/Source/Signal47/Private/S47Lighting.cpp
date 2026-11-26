@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47SaroHero.h"
 #include "S47DevEvents.h"
 #include "S47OutsideLight.h"
 #include "S47TexCap.h"
@@ -598,6 +599,8 @@ void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float 
 	FS47Look86::Step(this, Daylight, SunDirection.Y);
 	// PHOTO86-20261120: the day grade (on by default, s47.look.Photo86): full by day, 0 from before sunset to after sunrise
 	FS47Photo86::Step(this, Daylight);
+	// SARO-HERO-20261126: SARO's yard at dusk and at night (on by default, s47.look.SaroHero); the sky and the exposure are not touched
+	FS47SaroHero::Step(this, Daylight, Eye);
 	// ATMOS-20261119: the heat shimmer of a hot afternoon (S47Atmos.h; the sky is left as it came in)
 	S47Atmos::StepHeatHaze(this, Daylight);
 	const auto Look = LookdevEnvironmentNow();
@@ -840,7 +843,7 @@ void AS47Web::UpdateNativeLighting()
 	for (FFixtureLight& P : FixtureLights) Bounce(P.Light.Get());
 	for (FScreenLight& P : ScreenLights) Bounce(P.Light.Get());
 	for (FArrayLight& P : ArrayLights) Bounce(P.Light.Get());
-	for (FExteriorLight& P : ExteriorLights) Bounce(P.Light.Get());
+	for (FExteriorLight& P : ExteriorLights) if (USpotLightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(Indirect * FS47SaroHero::Bounce(L)); // (SARO-HERO: SARO's lamps bounce more)
 	for (FLabLight& P : LabLights) Bounce(P.Light.Get());
 	if (NightSky) NightSky->SetIndirectLightingIntensity(Indirect);
 	Bounce(DawnSun);

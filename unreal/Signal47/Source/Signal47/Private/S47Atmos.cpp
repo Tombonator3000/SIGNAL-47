@@ -1,4 +1,5 @@
 #include "S47Atmos.h"
+#include "S47SaroHero.h"
 
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/LocalFogVolumeComponent.h"
@@ -490,21 +491,25 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 	const float Base = bAllowed && FogTier > 0 ? FMath::Max(0.f, CvPockets.GetValueOnGameThread()) * Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
 	// TRAILERS-HAZE: the court's own pocket runs on its own cvar; the system was never tied to s47.nighthaze (the volumetric fog is on with the
 	// graphics menu's Fog, whatever the global haze), only to s47.nighthaze.Pockets, which returned early here. Same night, same gate, same reach.
+	// SARO-HERO-20261126: SARO's yard pockets are drawn by the hero look as well (s47.look.SaroHero, on by default), whatever s47.nighthaze.Pockets
+	const float HeroGate = bAllowed && FogTier > 0 ? Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
+	float HeroMost = 0.f;
+	for (const FPocketSpec& S : PocketSpecs) HeroMost = FMath::Max(HeroMost, HeroGate * FS47SaroHero::PocketBase(S.Name));
 	const float BaseOwn = bAllowed && FogTier > 0 ? (CvTrailerHaze.GetValueOnGameThread() != 0 ? 1.f : 0.f) * Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
-	if (Base <= .001f && BaseOwn <= .001f && Taken.IsEmpty() && !Pockets.ContainsByPredicate([](const FPocket& P) { return P.K > 0.f; })) return;
+	if (Base <= .001f && HeroMost <= .001f && BaseOwn <= .001f && Taken.IsEmpty() && !Pockets.ContainsByPredicate([](const FPocket& P) { return P.K > 0.f; })) return;
 	const double Now = World->GetTimeSeconds();
 	// Search again every 3 s. With only the court's own pocket wanted (Base 0, the default) the search is that pocket's alone, and only while
 	// the eye is near the court (once found), else every 10 s: the court may not be in this area at all.
-	if (Base > .001f || BaseOwn > .001f)
+	if (Base > .001f || HeroMost > .001f || BaseOwn > .001f)
 	{
 		double Every = 3.0; bool bNear = true;
-		if (Base <= .001f)
+		if (Base <= .001f && HeroMost <= .001f)
 		{
 			const FPocket* Own = Pockets.FindByPredicate([](const FPocket& P) { return P.bOwn; });
 			if (Own) bNear = FVector::Dist2D(Own->Centre, EyeUE) / 100.0 - Own->R < FMath::Max(1.f, CvPocketReach.GetValueOnGameThread()) + 30.0;
 			else Every = 10.0;
 		}
-		if (bNear && (Now - PocketsAt > Every || Now < PocketsAt)) { PocketsAt = Now; FindPockets(World, Base <= .001f); }
+		if (bNear && (Now - PocketsAt > Every || Now < PocketsAt)) { PocketsAt = Now; FindPockets(World, Base <= .001f && HeroMost <= .001f); }
 	}
 	TArray<FString> Only; CvPocketOnly.GetValueOnGameThread().ParseIntoArray(Only, TEXT(","));
 	for (FString& O : Only) O.TrimStartAndEndInline();
@@ -516,7 +521,8 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		const double D = FVector::Dist2D(P.Centre, EyeUE) / 100.0 - P.R;
 		bool bLit = false;
 		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (const ULocalLightComponent* L = W.Get()) bLit |= L->IsVisible() && L->Intensity > 0.f;
-		P.K = (P.bOwn ? BaseOwn : Base) * float(FMath::Clamp((Reach - D) / 25.0, 0.0, 1.0)) * (bLit ? 1.f : 0.f) * (P.bOwn || Only.IsEmpty() || Only.Contains(P.Spec) ? 1.f : 0.f);
+		const float HeroK = P.bOwn ? 0.f : HeroGate * FS47SaroHero::PocketBase(*P.Spec);
+		P.K = FMath::Max((P.bOwn ? BaseOwn : Base) * (P.bOwn || Only.IsEmpty() || Only.Contains(P.Spec) ? 1.f : 0.f), HeroK) * float(FMath::Clamp((Reach - D) / 25.0, 0.0, 1.0)) * (bLit ? 1.f : 0.f);
 		ULocalFogVolumeComponent* F = P.Fog.Get();
 		if (P.K <= .005f) { if (F && F->IsVisible()) F->SetVisibility(false); continue; }
 		if (!F)
