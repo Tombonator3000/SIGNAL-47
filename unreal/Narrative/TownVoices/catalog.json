@@ -42,6 +42,24 @@
           "reuse_of": null
         },
         {
+          "id": "DP_again",
+          "text": "Back again.",
+          "voice": "deputy",
+          "speaker": "THE DEPUTY",
+          "channel": "room",
+          "file": "DP_again.wav",
+          "asset": "v_DP_again",
+          "raw": "voice/townvoices/DP_again.wav",
+          "duration": 0.8,
+          "frames": 38400,
+          "sha256": "0e039807d248475cf652a34944354087e8c4c1dbb4f940c268539a26a95fd352",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 0.6,
+          "kind": "town_again",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:107",
+          "reuse_of": null
+        },
+        {
           "id": "DP_back",
           "text": "Quiet night. Drove the loop out to the county line and back.",
           "voice": "deputy",
@@ -1108,15 +1126,14 @@
     "validation": {
       "pack_id": "signal47_town_voices",
       "roles": {
-        "deputy": 17,
+        "deputy": 18,
         "attendant": 18,
         "radio_woman": 13,
         "souvenir_man": 13
       },
       "line_count": 64,
-      "clip_count": 61,
+      "clip_count": 62,
       "skipped": {
-        "DP_again": "no take in takes.json",
         "DP_map_1": "no take in takes.json",
         "AT_old_1": "no take in takes.json"
       },
