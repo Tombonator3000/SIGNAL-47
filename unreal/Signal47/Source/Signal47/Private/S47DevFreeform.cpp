@@ -2169,6 +2169,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddWeatherAll(E); // WEATHER-ALL-20261125
  AddPhysics(E);
  AddLooks(E);
+ AddPhotoTex2(E);
  AddEconomy(E);
  AddEyeGlint(E);
  AddTripoNew(E);
