@@ -1,6 +1,7 @@
 #include "S47Web.h"
 #include "S47DevEvents.h"
 #include "S47OutsideLight.h"
+#include "S47TexCap.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -465,6 +466,7 @@ TSharedPtr<FJsonObject> AS47Web::GraphicsReadback() const
 void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 {
 	Graphics = Settings; Graphics.Normalize();
+	S47TexCap::SetUltra(Graphics.PresetId() == TEXT("ultra")); // D203-20261126 (s47.perf.Tex8kBias): 8192 imports at 4096 below Ultra
 	LightingQuality = Graphics.Detail; // Existing local-lamp/decorative budgets keep their meaning.
 	const int32 Shadow = Graphics.Shadows, GI = Graphics.IndirectLighting, Reflection = Graphics.ResolvedReflections();
 	// Broad scalability groups come first: shadows also write volumetric-fog variables.
