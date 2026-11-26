@@ -67,8 +67,9 @@ FS47GraphicsSettings FS47GraphicsSettings::FromJson(const TSharedPtr<FJsonObject
 	S.Clouds = ReadInt(O, TEXT("clouds"), S.Clouds, 0, 2);
 	S.Effects = ReadInt(O, TEXT("effects"), S.Effects, 0, 1);
 	S.Detail = ReadInt(O, TEXT("detail"), S.Detail, 0, 2);
-	// MIRROR-OPTION-20261126: a file from before the option has no key: Standard (lite mirrors), whatever the legacy preset
-	S.Mirrors = ReadInt(O, TEXT("mirrors"), 1, 0, 2);
+	// MIRROR-OPTION-20261126: a file from before the option has no key: the saved preset's mirrors (Low 0, Medium/High 1 = lite, Ultra 2),
+	// so an old preset still reads as that preset
+	S.Mirrors = ReadInt(O, TEXT("mirrors"), S.Mirrors, 0, 2);
 	bool Hardware = S.bHardwareRayTracing;
 	const TSharedPtr<FJsonValue> HardwareField = O->TryGetField(TEXT("hardwareRayTracing"));
 	if (HardwareField.IsValid() && HardwareField->Type == EJson::Boolean && HardwareField->TryGetBool(Hardware)) S.bHardwareRayTracing = Hardware;
@@ -148,7 +149,7 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 		const auto Loaded = FromJson(NoKey, TEXT("high"));
 		auto NoKeyUltra = Ultra.ToJson(); NoKeyUltra->RemoveField(TEXT("mirrors"));
 		const auto LoadedUltra = FromJson(NoKeyUltra, TEXT("ultra"));
-		Check(Loaded == High && Loaded.PresetId() == TEXT("high") && LoadedUltra.Mirrors == 1 && LoadedUltra.PresetId() == TEXT("custom"), TEXT("mirrors: settings without the key load as Standard (High stays High)"));
+		Check(Loaded == High && Loaded.PresetId() == TEXT("high") && LoadedUltra.Mirrors == Ultra.Mirrors && LoadedUltra.PresetId() == TEXT("ultra"), TEXT("mirrors: settings without the key load as their preset's mirrors (High and Ultra stay themselves)"));
 		auto MirrorTier = High; MirrorTier.Mirrors = 2;
 		Check(MirrorTier != High && MirrorTier.PresetId() == TEXT("custom") && FromJson(S47J::Read(S47J::Write(MirrorTier.ToJson())), TEXT("high")) == MirrorTier, TEXT("mirrors: Full on High reads as Custom and survives JSON"));
 		MirrorTier.Mirrors = 9; MirrorTier.Normalize(); const int32 MirrorHigh = MirrorTier.Mirrors; MirrorTier.Mirrors = -3; MirrorTier.Normalize();
