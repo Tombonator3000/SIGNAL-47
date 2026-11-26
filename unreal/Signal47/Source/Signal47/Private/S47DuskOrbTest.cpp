@@ -212,6 +212,7 @@ void FS47FreeformTest::StepDuskOrb(double Dt)
  {
   const auto* P=Original();if(!Check(P&&P->Url==RetainedPhotoUrl&&P->Clock==S47J::Num(Snapshot,TEXT("photoClock")),TEXT("lab retains actual orb image and original exposure timestamp")))return;
   if(P->IsDeveloped()){M->UI->ClearToasts();Go(95041,.4);return;}
+  FS47Darkroom::StepsForTest(TEXT("the dusk orb test")); // DARKROOM-BENCH-20261122: its stages click the three steps
   if(!M->Hud||!M->Hud->ModalWidget())M->Inter->UseId(TEXT("wetBench"));Go(9505,.2);return;
  }
  if(Stage==95041)

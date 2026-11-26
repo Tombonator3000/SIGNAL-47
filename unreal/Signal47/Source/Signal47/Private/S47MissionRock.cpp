@@ -129,7 +129,7 @@ bool FS47MissionRock::Near(const FString& A,double R) const
 }
 bool FS47MissionRock::InSaroRoom() const
 {
- return M&&M->Web&&M->Player&&M->Web->Area()==S47MRock::Saro&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos);
+ return M&&M->Web&&M->Player&&M->Web->Area()==S47MRock::Saro&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos)&&!M->Player->OnRoof(); // (LADDERS-20261126: not on its roof)
 }
 bool FS47MissionRock::LogGate(double Clock,int32 Night,int32 OpenedNight)
 {

@@ -16,6 +16,8 @@
 #include "S47SaroClip.h"
 #include "S47StationLook.h"
 #include "S47StationSeam.h"
+#include "S47Station01Fix.h"
+#include "S47Geo.h"
 #include "S47StreetLamps.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -586,6 +588,30 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  { View(TEXT("diner"), 11, FVector2D(-481.4, 518.85), FVector(-634.4, 1.0, 512.75), TEXT("STATION 01 from the track: the hut, the yard light, the land round it")); });
  E.AddFreeform(StationGroup, TEXT("Station 01 at night, from the gate"), TEXT("23:00 on the pad by the gate, looking at the hut"), [View]
  { View(TEXT("station01"), 23, FVector2D(-601.4, 536.75), FVector(-630.4, .2, 522.75), TEXT("The hut from the gate at night: its lamps, the dark round it")); });
+ // ---- SURVEY-01 (Tom 1 Nov: worse graphics at Survey Station01, old models): the gate, the hut and the field, each with
+ // s47.look.Station01Fix 0 (before: the web's sand, its low-poly scatter, the kit on its own LODs) and then 1 (after: SARO's desert
+ // ground on the sand, the scatter hidden under Freeform's plants, the native kit at LOD0). -S47DevSweep=<dir>
+ // -S47DevSweepGroup="Station 01 (SURVEY-01)" gives the pairs and ends with the fix on. Places in the station's own terms (Station01.ts,
+ // origin z 8000), turned into the road's for View.
+ {
+  static const TCHAR* const SurveyGroup = TEXT("Station 01 (SURVEY-01)");
+  struct FSurveyView { const TCHAR* Label; const TCHAR* Note; double EyeX, EyeZ, LookX, LookLift, LookZ; };
+  static const FSurveyView SurveyViews[] = {
+   { TEXT("gate"), TEXT("13:30 on the pad outside the walk gate (Tom's picture of 1 November), looking in at the hut over the gate"), -21.4, 8030.2, -11.0, -.3, 8004.5 },
+   { TEXT("hut"), TEXT("13:30 on the path east of the hut, looking at its door, window and wall lamp"), -7.0, 8008.0, -11.0, -.2, 8003.3 },
+   { TEXT("field"), TEXT("13:30 on the path by the cable, looking out over the transit, the field and the land beyond"), -3.2, 8002.2, 14.0, -.6, 7990.0 },
+  };
+  for (const FSurveyView& V : SurveyViews)
+   for (const int32 On : { 0, 1 })
+    E.AddFreeform(SurveyGroup, FString::Printf(TEXT("Station 01 %s: %s"), V.Label, On ? TEXT("after") : TEXT("before")),
+     FString::Printf(TEXT("%s; s47.look.Station01Fix %d%s"), V.Note, On, On ? TEXT(" (the fix)") : TEXT(" (as before, the default)")), [&V, On, View]
+    {
+     if (IConsoleVariable* Sw = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.Station01Fix"))) Sw->Set(On, ECVF_SetByConsole);
+     const S47Geo::FXZ Eye = S47Geo::StationToRoad(V.EyeX, V.EyeZ - 8000), Look = S47Geo::StationToRoad(V.LookX, V.LookZ - 8000);
+     View(TEXT("station01"), 13.5, FVector2D(Eye.X, Eye.Z), FVector(Look.X, V.LookLift, Look.Z),
+      FString::Printf(TEXT("Station 01 %s %s (s47.look.Station01Fix %d; what it changed: LogS47Station01Fix in the log)"), V.Label, On ? TEXT("after") : TEXT("before"), On));
+    });
+ }
  // ---- LAMP-LIFT-20261125 (Tom 25 Nov: the lamps look glued on; «a weak cone of fog in the light»): each view at night with
  // s47.look.LampLift 0 (before) and then 1 (after, the default), so -S47DevSweep=<dir> -S47DevSweepGroup="Lamps (lift)" gives the pairs and
  // ends with the lift on. Each line logs the lamps lifted there (LogS47LampLift) and says how many, and how many halos are drawn.
