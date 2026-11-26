@@ -6,6 +6,18 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 11:40 (d219), versjon 0.9.219
+
+Dagskift 26. nov. Ikke spilt av menneske. Rask gate og levering ALL PASS (første forsøk stoppet fordi en selvtest som tvinger fram en skrivefeil logget ordet FAILED; ordlyden er rettet). Seks grener, hver lest av en uavhengig leser.
+
+- **Toms valg 26. nov på som standard:** `s47.loop.StaleTakeReset`, `s47.taken.RepairWaive`, `s47.loop.LastStretchOut`, `s47.perf.NaniteDice`, `s47.perf.ShadowNoHZB`, `s47.look.ToiletV2Haze`, `s47.alien.DoorPass2`, `s47.alien.Hive` (CROSSTALK følger med). `s47.loop.Week2Lull` er av.
+- **Grafikkvalg «1986 film look»** OFF/SUBTLE/FULL (av som standard) under «Mirror quality».
+- **Intro Drive også på 1420 AM** (`s47.radio.IntroDrive1420`, 1). **Himmellysene større på avstand** og et svakt jevnt skjær på låve- og oppdragslys (`s47.look.SkyFlareFar`, 1).
+- **Startbåndet kan hoppes over** når spillet er klart (`s47.startup.TapeSkip`, 1).
+- **Av som standard (Tom avgjør):** autolagring skrevet i bakgrunnen (`s47.save.AsyncWrite`), 8K-teksturer strømmet på 4K under Ultra (`s47.perf.Tex8kBias`), bakken ved Feed & Seed og sheriffen (`s47.town.GroundFeedSheriff`, må bakes først), grusskulder langs byveiene (`s47.look.TownRoadEdge`).
+- **Jeep 2:** reservehjulet innenfor lengden (`s47.jeep.SpareFit`, 1; uten virkning på r15-kroppen).
+- **Sheriffens svar** lover ikke lenger patrulje som ikke finnes (T16-17).
+
 ## Installert 26. november kl. 10:54 (d218), versjon 0.9.218
 
 Dagskift 26. nov. Ikke spilt av menneske. Rask gate (bygg og selvtest) og levering ALL PASS. Seks grener i én batch, hver lest av en uavhengig leser før fletting.

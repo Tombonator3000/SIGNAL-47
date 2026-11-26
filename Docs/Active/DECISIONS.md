@@ -647,3 +647,7 @@ Tom: «16:slå på. 17:behold. 18: ett trykk, men la maskinen på siden fungere 
 - Cosmic ambient: Tom avgjør etter lytteprøve (sendt 26. nov). Tripo-modellen Cosmic i glimtene: ja.
 
 - Stemmelinjene fra 26. nov (Dale-hendelser, SCEN-REDHILL, bylinjer) er godkjent: «godtar nye lyd linjer».
+
+#### Cosmic ambient, Tom 26. nov ca. 11:20
+Tom: «cosmic-laget + NASA Earth chorus: mye bedre men susing må dempes kraftig og stemmer mye mer frem», så «bare demp susing i begynnelsen til nesten stille, og demp stemmer bittelitt så er det godkjent». Godkjent mal: `~/scratch-bm/cosmic-20261126/cosmic-astronaut-v3.wav` (susing −13 dB og lavpass 1,8 kHz, nesten stille de første 6 s, NASA-astronautradio fremme). I spillet bak `s47.audio.CosmicMix2` (1).
+
