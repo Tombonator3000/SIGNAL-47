@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 08:05 (d216), versjon 0.9.216
+
+Nattskift 25.–26. nov. Ikke spilt av menneske.
+
+- **Bilspeilene (`s47.perf.MirrorLite`, 0 som standard, Tom avgjør):** speilfangstene tegner ikke egne dynamiske skygger. Målt i editor -game (High, 1440p, 60 %): førerhuset 32,7 → 26,0 ms GPU. Speilbildet er nesten likt; i venstre sidespeil mister tanken sin lille skygge og lampedisen blir litt flatere. Funn: show-flaggene i `MakeCaptures` (skygger, tåke, partikler av) ble aldri brukt, fordi `OnRegister` skriver klassestandarden tilbake.
+- **`s47.perf.ShadowNoHZB` (0 som standard):** `r.Shadow.Virtual.UseHZB 0`; målt 0,8–1,6 ms mindre GPU ved SARO og i Main Street, likt bilde. Ikke målt under kjøring.
+- **`s47.perf.MirrorEveryOther`** er nå målt: −3,4 til −4,7 ms i førerhuset, litt mer hakking (p95 37 ms).
+- **Prøver:** selvtest OK; toalettprøven PASS med 1 og 0; Looks 82 PASS, 3 FAIL (Main Street, kjent); full gate PASS, levering ALL PASS.
+
 ## Installert 26. november kl. 06:30 (d215), versjon 0.9.215
 
 Nattskift 25.–26. nov. Ikke spilt av menneske.
