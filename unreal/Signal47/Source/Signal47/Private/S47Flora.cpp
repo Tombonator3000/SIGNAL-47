@@ -1166,9 +1166,33 @@ void FS47Flora::Put(int32 Ki, const TArray<float>& M, const TArray<float>& Cc, c
 	}
 }
 
+namespace
+{
+	// SARO-BATCHB-20261126: the meshes with a scale before their copies' matrices (FS47Flora::SetPreScale)
+	TMap<TWeakObjectPtr<UInstancedStaticMeshComponent>, double>& PreScales() { static TMap<TWeakObjectPtr<UInstancedStaticMeshComponent>, double> Map; return Map; }
+}
+
+void FS47Flora::SetPreScale(UInstancedStaticMeshComponent* Mesh, double Scale)
+{
+	if (!Mesh) return;
+	if (FMath::IsNearlyEqual(Scale, 1.0)) PreScales().Remove(TWeakObjectPtr<UInstancedStaticMeshComponent>(Mesh));
+	else PreScales().Add(TWeakObjectPtr<UInstancedStaticMeshComponent>(Mesh), Scale);
+}
+
+double FS47Flora::PreScaleOf(const UInstancedStaticMeshComponent* Mesh)
+{
+	if (!Mesh || PreScales().IsEmpty()) return 1.0;
+	const double* Got = PreScales().Find(TWeakObjectPtr<UInstancedStaticMeshComponent>(const_cast<UInstancedStaticMeshComponent*>(Mesh)));
+	return Got ? *Got : 1.0;
+}
+
 void FS47Flora::PutMesh(const FLayer& L, UInstancedStaticMeshComponent* I, UInstancedStaticMeshComponent* Sh, int32 Ki, const TArray<float>& M, const TArray<float>& Cc, int32 N)
 {
 	if (!I) return;
+	// (SARO-BATCHB-20261126: a real model in place of the card, scaled to the card's height before each copy's own matrix)
+	const double PreScale = PreScaleOf(I);
+	const bool bPreScale = !FMath::IsNearlyEqual(PreScale, 1.0);
+	const FTransform PreT(FQuat::Identity, FVector::ZeroVector, FVector(PreScale));
 	// FLORA_WPO has fully collapsed every kind by Reach. Native culling also
 	// discards its remaining vertex work outside that radius (plus refill/bounds margin).
 	const int32 EndCull = L.EndCull;
@@ -1185,7 +1209,7 @@ void FS47Flora::PutMesh(const FLayer& L, UInstancedStaticMeshComponent* I, UInst
 	{
 		double E[16];
 		for (int32 c = 0; c < 16; ++c) E[c] = M[k * 16 + c];
-		T.Add(S47Three::MatToUE(E));
+		T.Add(bPreScale ? PreT * S47Three::MatToUE(E) : S47Three::MatToUE(E));
 		// mirrored (a cholla, flora.ts succulentShape): the determinant of its 3x3 is negative
 		const double Det = E[0] * (E[5] * E[10] - E[9] * E[6]) - E[4] * (E[1] * E[10] - E[9] * E[2]) + E[8] * (E[1] * E[6] - E[5] * E[2]);
 		Cd.Add(Cc[k * 3]); Cd.Add(Cc[k * 3 + 1]); Cd.Add(Cc[k * 3 + 2]); Cd.Add(Det < 0 ? 1.f : 0.f);

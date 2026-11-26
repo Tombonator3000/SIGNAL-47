@@ -3,6 +3,7 @@
 #include "S47TonightNote.h"
 #include "S47HudGauges.h"
 #include "S47FabFactory.h"
+#include "S47SaroBatchB.h"
 #include "S47Openings.h"
 #include "S47PhotoOwn.h"
 #include "S47Script.h"
@@ -2469,6 +2470,7 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
   TEXT("SARO-RAMP: the pad's sides, its north edge and the bollard at the ramp's foot still hold"));
  // YARD-READABLE-20261121 (playtest N1, d159): every trap spot round the truck pad walks out over steps no higher than a stride's.
  {TArray<FString> Yard;const bool bYard=S47SaroYard::SelfTest(Yard);for(const FString& L:Yard)Lines.Add(L);C(bYard,TEXT("YARD-READABLE: the generator pocket, the pad's north-east niche and its east side each have a way down or up"));}
+ {TArray<FString> BatchB;const bool bBatchB=S47SaroBatchB::SelfTest(BatchB);for(const FString& L:BatchB)Lines.Add(L);C(bBatchB,TEXT("SARO-BATCHB: the decals on the asphalt away from its edge and the hero frames; the kerbs keep their openings and stay off the walk"));}
  {bool bSaid=HandsBusy(0,TEXT("")).IsEmpty();for(int32 P=1;P<=4;++P)for(const TCHAR* It:{TEXT("service_case"),TEXT("fieldlogger"),TEXT("fuse")}){const FString L=HandsBusy(P,It);bSaid&=!L.IsEmpty()&&S47Script::LintText(L).IsEmpty();}
   C(bSaid&&HandsBusy(2,TEXT("service_case")).StartsWith(TEXT("Hands full"))&&HandsBusy(3,TEXT("fuse")).Contains(TEXT("in the truck")),TEXT("PLAYTEST-D74: a greyed carry button says why (hands full, or where the parcel is); lint clean"));}
  OK &= FS47FieldLogger::SelfTest(Lines);
