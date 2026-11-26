@@ -417,5 +417,10 @@
     ]
    ]
   }
+ },
+ "ground_pad": {
+  "_doc": "CALICHE-GROUND-20261112 (s47.town.GroundFeedSheriff 1; S47TownRemodel GroundPad): the land under a rebuilt building levelled (S47GroundEdits) over its footprint, platforms, steps' feet, ground props and front walk, grown margin_m, at the ground floor less proud_m (the floor stands proud by that: two 17 cm risers at each door, no door under the land), and a smooth bank back to the land as it lies, the narrowest of bank_min_m..bank_max_m whose steepest grade is within slope (0.2: the truck and the walker take it). Only the feed and the sheriff for now.",
+  "feed": { "proud_m": 0.34, "margin_m": 1.0, "slope": 0.2, "bank_min_m": 3.0, "bank_max_m": 10.0 },
+  "sheriff": { "proud_m": 0.34, "margin_m": 1.0, "slope": 0.2, "bank_min_m": 3.0, "bank_max_m": 10.0 }
  }
 }

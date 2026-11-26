@@ -186,6 +186,46 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
     });
    });
  }
+ // CALICHE-GROUND-20261112 (s47.town.GroundFeedSheriff): the Feed & Seed and the sheriff's substation at their footing, 11:00, from the
+ // street, the front corner and the back corner, standing on the land (S47TownRemodel::GroundViews). The switch is read when a building
+ // stands, so before and after are two runs: -ini:Engine:[ConsoleVariables]:s47.town.GroundFeedSheriff=0 (or =1) -S47DevSweep=<dir>
+ // "-S47DevSweepGroup=Caliche ground (M6)" gives 000-005 for each. Each line says the land under the floor at the footprint's corners
+ // and out from each exterior door (S47TownRemodel::GroundReport); PASS when no corner hangs more than the skirt's 2 m over the land
+ // and no corner or door is under it.
+ {
+  static const TCHAR* const GroundGroup = TEXT("Caliche ground (M6)");
+  struct FGroundView { const TCHAR* Label; const TCHAR* Building; const TCHAR* View; };
+  static const FGroundView GroundViewList[] = {
+   { TEXT("Feed & Seed ground: street"), TEXT("feed"), TEXT("feed-ground-street") },
+   { TEXT("Feed & Seed ground: front corner"), TEXT("feed"), TEXT("feed-ground-front-corner") },
+   { TEXT("Feed & Seed ground: back corner"), TEXT("feed"), TEXT("feed-ground-back-corner") },
+   { TEXT("Sheriff ground: street"), TEXT("sheriff"), TEXT("sheriff-ground-street") },
+   { TEXT("Sheriff ground: front corner"), TEXT("sheriff"), TEXT("sheriff-ground-front-corner") },
+   { TEXT("Sheriff ground: back corner"), TEXT("sheriff"), TEXT("sheriff-ground-back-corner") },
+  };
+  for (const FGroundView& V : GroundViewList)
+   E.AddFreeform(GroundGroup, V.Label, TEXT("11:00 at the footing, standing on the land; the land under the floor at the corners and doors to the log (s47.town.GroundFeedSheriff, read when the building stands)"), [this, &V]
+   {
+    const TArray<S47TownRemodel::FTourView> Views = S47TownRemodel::GroundViews(V.Building);
+    const S47TownRemodel::FTourView* T = Views.FindByPredicate([&V](const S47TownRemodel::FTourView& O) { return O.Name == V.View; });
+    if (!T) { Tell(false, FString::Printf(TEXT("%s: the %s does not stand in this world"), V.Label, V.Building)); return; }
+    const FVector Feet = T->Feet, Look = T->Look;
+    FStage S; S.From = T->Hour; S.To = T->Hour + 1.5; S.Area = TEXT("diner");
+    S.Where = [Feet] { return FVector2D(Feet.X, Feet.Z); };
+    Go(S, [this, &V, Look]
+    {
+     if (!M->Player) { Tell(false, TEXT("no player")); return; }
+     AimAt(Look);
+     After(1.2, [this, &V]
+     {
+      bool bOk = false;
+      const FString Said = FString::Printf(TEXT("%s: %s"), V.Label, *S47TownRemodel::GroundReport(V.Building, bOk));
+      UE_LOG(LogS47Looks, Display, TEXT("S47: M6 Caliche ground: %s%s"), *Said, bOk ? TEXT("") : TEXT(" (NOT seated)"));
+      Tell(bOk, Said, 10);
+     });
+    });
+   });
+ }
  static const TCHAR* const Group = TEXT("Looks (M6)");
  const auto Log = [](const TArray<FString>& Lines) { for (const FString& L : Lines) UE_LOG(LogS47Looks, Display, TEXT("S47: M6 %s"), *L); };
  // Stand at a place given in the road's terms (as the relief probe's views are), at an hour, and look at another, Lift metres over the eye.
