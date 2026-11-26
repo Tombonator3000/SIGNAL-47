@@ -71,6 +71,10 @@ namespace S47SkyFlicker
 
 	/** The flare layer's size (cm) for a core of CoreCm at DistM: never under a few pixels' worth, so the streaks read far off. */
 	SIGNAL47_API double FlareSizeCm(double CoreCm, double DistM);
+	/** s47.look.SkyFlareFar (1): the flare reads at 1 to 3 km (size grows with distance) and shows faintly on lights that do not flash. */
+	SIGNAL47_API bool FlareFar();
+	/** The faint steady flare (0 with SkyFlareFar 0) for a light that never strobes, by distance. */
+	SIGNAL47_API double SteadyFlare(double DistM);
 	/** Sparkles a second for a flick, by quality (Low a third), none with Calm flashes' flashes (half). */
 	SIGNAL47_API double SparkleRate(const FFlick& F, bool bLowFx, bool bCalm);
 	/** The trail's ribbon spawn rate (per second) for a light crossing the sky at AngRadS (radians a second as seen from the eye),

@@ -289,6 +289,15 @@ void FS47Look86::SetMaster(double V)
 	SL86::CvMaster.AsVariable()->Set(float(FMath::Clamp(V, 0.0, 1.0)), ECVF_SetByConsole);
 }
 
+void FS47Look86::SetOption(int32 Tier)
+{
+	static int32 Last = -1;
+	Tier = FMath::Clamp(Tier, 0, 2);
+	if (Tier == Last || (Last < 0 && Tier == 0)) { Last = Tier; return; }
+	Last = Tier;
+	SetMaster(Tier == 0 ? 0.0 : Tier == 1 ? 0.5 : 1.0);
+}
+
 double FS47Look86::DrawnMaster() { return SL86::Drawn; }
 uint64 FS47Look86::ChangedFrame() { return SL86::Changed; }
 double FS47Look86::LastDaylight() { return SL86::Daylight; }
