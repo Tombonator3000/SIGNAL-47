@@ -282,7 +282,9 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
  TArray<TPair<FBox2D,bool>,TInlineAllocator<4>> DoorChanges;
  if (bDoorPass2)
  {
+  // (only the doors of this scene: a door of another area has its zones in that area's coordinates, review 1)
   TMap<FString,bool> DoorsNow=M->Web->DoorStates();
+  for (auto It=DoorsNow.CreateIterator(); It; ++It) if (M->Web->DoorAreaOf(It.Key())!=P->Scene) It.RemoveCurrent();
   if (P->LastDoorsArea==P->Scene)
    for (const TPair<FString,bool>& Door:DoorsNow)
    {

@@ -365,6 +365,7 @@ public:
 	// door's own id ('exit', 'south' ...), on or off as they stand; and its thing's id ('exitDoor'), empty when there is no such door.
 	TArray<FS47Rect> DoorZoneRects(const FString& Id) const;
 	FString DoorItemOf(const FString& Id) const;
+	FString DoorAreaOf(const FString& Id) const; // (the area the door stands in; empty: no such door)
 	TFunction<void(const FString&, bool)> OnDoorChanged;
 
 	// ---------- the sky, lights and floods ----------
