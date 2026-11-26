@@ -47,6 +47,11 @@ public:
  const TCHAR* StandWhy(const FVector& Foot) const;
  FString StandHit() const { return DescribeBlock(); }
  bool MoveAllowed(const FVector& From, const FVector& To) const;
+ // SARO-RAMP-20261126: why the last MoveAllowed refused, and where (which 0.2 m step, the point, the floor there; what the capsule met
+ // when that was the refusal, else "no capsule hit in this call": the door test's old "hit N175" line was a hit left from an earlier sweep)
+ FString MoveWhy() const;
+ // SARO-RAMP-20261126: why the last GroundedStep refused (its own tests, then MoveWhy's), for the doorway turn-back line
+ FString StepWhy() const;
  // Empty means no complete physical route; no partial/direct fallback is supplied.
  TArray<FVector> Path(const FVector& From, const FVector& To) const;
  bool ClearSight(const FVector& Eye, const FVector& Target) const;
@@ -80,6 +85,13 @@ private:
  mutable TWeakObjectPtr<UPrimitiveComponent> BlockComp;
  mutable FVector BlockAt = FVector::ZeroVector, BlockNormal = FVector::ZeroVector, BlockFoot = FVector::ZeroVector;
  mutable bool bBlockPenetrating = false;
+ mutable int32 BlockSerial = 0;
+ mutable const TCHAR* LastMoveWhy = nullptr;
+ mutable FVector LastMoveAt = FVector::ZeroVector;
+ mutable double LastMoveFloor = 0;
+ mutable int32 LastMoveStep = 0, LastMoveSteps = 0, LastMoveSerial = -1;
+ mutable const TCHAR* LastStepWhy = nullptr;
+ mutable FVector LastStepAt = FVector::ZeroVector;
  mutable double BlockDepth = 0;
  mutable FString LastSharedHit;
  mutable int32 LastSharedSteps = 0;

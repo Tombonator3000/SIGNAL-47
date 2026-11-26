@@ -59,6 +59,14 @@ namespace
   TEXT("proved by the same physical test and the grid's firm line from the point before, and carried on along the leg (1); or the whole shared ")
   TEXT("way is dropped at the first such point (0, as before: 9 of 9 Roswell routes at SARO refused)."));
  constexpr int32 SweepFixMaxSteps = 24;
+ TAutoConsoleVariable<int32> CVarRampApron(TEXT("s47.alien.RampApron"),1,
+  TEXT("SARO-RAMP-20261126 (the door test at the visitor entrance, 0.9.222: from the yard no body ever reached the ramp; leg 3 of the shared ")
+  TEXT("way, (-10.83, 6.48) to (-10.67, 6.12), cut the west end of the ramp's north rail, collider rect x -10.55..-6.6, z 6.4..6.7, within a ")
+  TEXT("body's radius at its 0.2 m mid step; then, with that seen to, the body stood for good on the rail's padded edge at -10.71 6.92, every small ")
+  TEXT("step refused): the whole line from a point of the shared way to the next is kept a body's radius and 3 cm off every collider rect (a ")
+  TEXT("planning margin only: the body's own rule is unchanged), and its 0.2 m steps on ground the walk allows, so the way comes round the rail's ")
+  TEXT("end onto the ramp's apron and middle, or is not offered (1); or the sample points only, half a metre apart, so a way the body then ")
+  TEXT("refused was offered and taken for proved (0, as before)."));
  TAutoConsoleVariable<int32> CVarGrassThrough(TEXT("s47.alien.RoswellGrassThrough"),1,
   TEXT("ROSWELL-HITS-20261125: at SARO a Roswell body's capsule goes through the weeds at a wall's foot (the grass cards and pebbles of the ")
   TEXT("merged site dressing, 'dress/site/props', in the 26 tufts measured from its export) as the player does: a hit on that mesh in a tuft, ")
@@ -105,6 +113,26 @@ namespace
  {
   return R.bEnabled && P.X >= R.MinX - Pad && P.X <= R.MaxX + Pad && P.Z >= R.MinZ - Pad && P.Z <= R.MaxZ + Pad;
  }
+ // SARO-RAMP-20261126 (s47.alien.RampApron): whether the flat segment A..B runs more than a millimetre inside R padded by Pad (slabs),
+ // as a body walking it in its small steps would stand within its radius of R somewhere on it
+ bool SegmentInside(const FS47Rect& R, const FVector& A, const FVector& B, double Pad)
+ {
+  if (!R.bEnabled) return false;
+  double T0 = 0, T1 = 1;
+  const FVector2D From(A.X, A.Z), D(B.X - A.X, B.Z - A.Z);
+  for (int32 Axis = 0; Axis < 2; ++Axis)
+  {
+   const double O = Axis ? From.Y : From.X, Dir = Axis ? D.Y : D.X;
+   const double Lo = (Axis ? R.MinZ : R.MinX) - Pad, Hi = (Axis ? R.MaxZ : R.MaxX) + Pad;
+   if (FMath::Abs(Dir) < 1e-9) { if (O < Lo || O > Hi) return false; continue; }
+   double Ta = (Lo - O) / Dir, Tb = (Hi - O) / Dir;
+   if (Ta > Tb) Swap(Ta, Tb);
+   T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
+   if (T0 > T1) return false;
+  }
+  return (T1 - T0) * D.Size() > .001;
+ }
+ constexpr double ApronMarginM = .03;
  FS47Rect RoswellRect(double X0, double X1, double Z0, double Z1)
  {
   FS47Rect R; R.MinX = X0; R.MaxX = X1; R.MinZ = Z0; R.MaxZ = Z1; return R;
@@ -282,13 +310,25 @@ TOptional<double> FS47RoswellWorld::FloorOrGround(const FVector& NearFoot) const
 
 TOptional<FVector> FS47RoswellWorld::GroundedStep(const FVector& From, const FVector& Desired) const
 {
- if (!Finite(From) || !Finite(Desired) || RoofLayer(From) != RoofLayer(Desired)) return {};
+ LastStepWhy = nullptr; LastStepAt = Desired; // (SARO-RAMP-20261126: each refusal named, StepWhy)
+ if (!Finite(From) || !Finite(Desired) || RoofLayer(From) != RoofLayer(Desired)) { LastStepWhy = TEXT("not a place, or another layer"); return {}; }
  FVector Planted = Desired;
  const auto Y = Floor(Planted);
- if (!Y.IsSet() || FMath::Abs(Y.GetValue() - From.Y) > MaxStep) return {};
- Planted.Y = Y.GetValue();
- if (!IsStandable(Planted) || !MoveAllowed(From, Planted)) return {};
+ if (!Y.IsSet()) { LastStepWhy = TEXT("no floor there"); return {}; }
+ if (FMath::Abs(Y.GetValue() - From.Y) > MaxStep) { LastStepWhy = TEXT("a step over MaxStep"); return {}; }
+ Planted.Y = Y.GetValue(); LastStepAt = Planted;
+ if (const TCHAR* Why = StandWhy(Planted)) { LastStepWhy = Why; return {}; }
+ if (!MoveAllowed(From, Planted)) { LastStepWhy = TEXT("the walk refused"); return {}; }
  return Planted;
+}
+
+FString FS47RoswellWorld::StepWhy() const
+{
+ if (!LastStepWhy) return TEXT("allowed");
+ const bool bMove = FCString::Strcmp(LastStepWhy, TEXT("the walk refused")) == 0;
+ const bool bCapsule = FCString::Strcmp(LastStepWhy, TEXT("something solid in the body's capsule")) == 0;
+ return FString::Printf(TEXT("%s at %.2f %.2f %.2f%s%s"), LastStepWhy, LastStepAt.X, LastStepAt.Y, LastStepAt.Z,
+  bMove ? *(TEXT(": ") + MoveWhy()) : TEXT(""), bCapsule ? *(TEXT(": ") + DescribeBlock()) : TEXT(""));
 }
 
 TArray<FS47Rect> FS47RoswellWorld::Blocks(bool bRoof) const
@@ -384,7 +424,7 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
   if (!Clear)
   {
    BlockComp = H.GetComponent(); BlockAt = S47Three::ToThree(H.ImpactPoint); BlockNormal = H.ImpactNormal;
-   bBlockPenetrating = H.bStartPenetrating; BlockDepth = H.PenetrationDepth; BlockFoot = A - Lift;
+   bBlockPenetrating = H.bStartPenetrating; BlockDepth = H.PenetrationDepth; BlockFoot = A - Lift; ++BlockSerial;
   }
   if (!Clear && RoofDiagnostics() && A.Y > 3)
   {
@@ -451,30 +491,50 @@ const TCHAR* FS47RoswellWorld::StandWhy(const FVector& Foot) const
 
 bool FS47RoswellWorld::MoveAllowed(const FVector& From, const FVector& To) const
 {
- if (!Finite(From) || !Finite(To) || RoofLayer(From) != RoofLayer(To) || !IsStandable(From) || !IsStandable(To)) return false;
+ // SARO-RAMP-20261126: each refusal named (MoveWhy), the same tests in the same order
+ const int32 Serial = BlockSerial;
+ LastMoveWhy = nullptr; LastMoveAt = From; LastMoveFloor = From.Y; LastMoveStep = 0; LastMoveSteps = 0; LastMoveSerial = -1;
+ auto Refuse = [this, Serial](const TCHAR* Why, const FVector& At, int32 Step, double FloorY)
+ {
+  LastMoveWhy = Why; LastMoveAt = At; LastMoveStep = Step; LastMoveFloor = FloorY; LastMoveSerial = BlockSerial != Serial ? BlockSerial : -1;
+  return false;
+ };
+ if (!Finite(From) || !Finite(To) || RoofLayer(From) != RoofLayer(To)) return Refuse(TEXT("not a place, or another layer"), From, 0, From.Y);
+ if (!IsStandable(From)) return Refuse(TEXT("the start is no place to stand"), From, 0, From.Y);
+ if (!IsStandable(To)) return Refuse(TEXT("the end is no place to stand"), To, 0, To.Y);
  const double Distance = FVector2D::Distance(Flat(From), Flat(To));
- if (Distance > 45) return false;
+ if (Distance > 45) return Refuse(TEXT("over 45 m"), To, 0, To.Y);
  const int32 Steps = FMath::Max(1, FMath::CeilToInt(Distance / .20));
+ LastMoveSteps = Steps;
  FVector Previous = From;
  const auto Obstacles = Blocks(RoofLayer(From));
  for (int32 I = 1; I <= Steps; ++I)
  {
   FVector Next = FMath::Lerp(From, To, double(I) / Steps);
   const auto Y = Floor(Next);
-  if (!Y.IsSet()) return false;
+  if (!Y.IsSet()) return Refuse(TEXT("no floor at a step"), Next, I, Next.Y);
   Next.Y = Y.GetValue();
-  if (FMath::Abs(Next.Y - Previous.Y) > MaxStep || !GroundAllowed(Next)) return false;
-  for (const FS47Rect& R : Obstacles) if (Inside(R, Next, Radius)) return false;
-  if (!BodyClear(Previous, Next)) return false;
+  if (FMath::Abs(Next.Y - Previous.Y) > MaxStep) return Refuse(TEXT("a step over MaxStep"), Next, I, Previous.Y);
+  if (!GroundAllowed(Next)) return Refuse(TEXT("ground the walk refuses"), Next, I, Next.Y);
+  for (const FS47Rect& R : Obstacles) if (Inside(R, Next, Radius)) return Refuse(TEXT("within a body's radius of a collider rect"), Next, I, Next.Y);
+  if (!BodyClear(Previous, Next)) return Refuse(TEXT("the capsule's sweep met something"), Next, I, Previous.Y);
   // Support across the whole sole also matters between waypoints, especially at roof lips.
   for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
   {
    const auto Edge = Support(Next + Offset);
-   if (!Edge.IsSet() || FMath::Abs(Edge.GetValue() - Next.Y) > MaxStep) return false;
+   if (!Edge.IsSet()) return Refuse(TEXT("the sole unsupported (no floor 0.16 m off)"), Next + Offset, I, Next.Y);
+   if (FMath::Abs(Edge.GetValue() - Next.Y) > MaxStep) return Refuse(TEXT("the sole unsupported (a step 0.16 m off)"), Next + Offset, I, Edge.GetValue());
   }
   Previous = Next;
  }
  return true;
+}
+
+FString FS47RoswellWorld::MoveWhy() const
+{
+ if (!LastMoveWhy) return TEXT("allowed");
+ return FString::Printf(TEXT("%s, step %d of %d at %.2f %.2f %.2f (floor %.2f); %s"), LastMoveWhy, LastMoveStep, LastMoveSteps,
+  LastMoveAt.X, LastMoveAt.Y, LastMoveAt.Z, LastMoveFloor, LastMoveSerial == BlockSerial && LastMoveSerial >= 0 ? *DescribeBlock() : TEXT("no capsule hit in this call"));
 }
 
 TOptional<FVector> FS47RoswellWorld::FreeFrom(const FVector& At, double BackYaw, double Reach, TFunctionRef<bool(const FVector&)> Extra) const
@@ -624,6 +684,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
      // the whole way between two, so nothing solid is passed over; a climb of more than MaxStep between two is looked at every 0.2 m),
      // each point planted where the route will stand; so ~14 queries a metre, not ~30, and the points are the route
      const TArray<FS47Rect> Obstacles = Blocks(false);
+     const bool bApron = CVarRampApron.GetValueOnGameThread() != 0;
      FVector Prev = From;
      // the physical test of one point from Prev: null when it may stand there and step there, else why not
      const auto Check = [&](const FVector2D& Q, FVector& Out) -> const TCHAR*
@@ -634,6 +695,17 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
       if (FMath::Abs(N.Y - Prev.Y) > MaxStep) return TEXT("a leg refused: a step too high");
       if (!GroundAllowed(N)) return TEXT("a leg refused: ground the walk refuses");
       for (const FS47Rect& R : Obstacles) if (Inside(R, N, Radius)) return TEXT("a leg refused: a collider");
+      // SARO-RAMP-20261126 (s47.alien.RampApron): the whole line between the two kept a body's radius and a few cm off every collider
+      // rect (a body walks it in small steps, each refused within its radius of one: the door test's body stood for good on the padded
+      // edge of the ramp's north rail at -10.71 6.92), and the walk's own 0.2 m steps on ground it allows (no native query either)
+      if (bApron && !Prev.Equals(N, .001))
+      {
+       for (const FS47Rect& R : Obstacles)
+        if (SegmentInside(R, Prev, N, Radius + (Inside(R, Prev, Radius + ApronMarginM) ? 0. : ApronMarginM))) return TEXT("a leg refused: the line between runs by a collider");
+       const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Flat(Prev), Flat(N)) / .20));
+       for (int32 S = 1; S < Steps; ++S)
+        if (!GroundAllowed(FMath::Lerp(Prev, N, double(S) / Steps))) return TEXT("a leg refused: ground the walk refuses at a 0.2 m step");
+      }
       if (!BodyClear(Prev, N)) return TEXT("a leg refused: something solid in the sweep");
       // REVIEW5-20261125: half-way between two points too (one trace, the planning cache's): a ditch or a gap narrower than the
       // half-metre step, or a strip of ground the walk refuses, is not stepped over
