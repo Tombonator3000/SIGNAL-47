@@ -42,6 +42,7 @@ namespace S47SaroHeroLocal
 	// the wall packs' candela this frame and the last, and the most they ever had (the lit window follows them: S47SaroHeroDress.cpp)
 	float WallCdNow = 0.f, WallCdLast = 0.f, WallCdPeak = 0.f;
 	uint64 WallCdFrame = 0;
+	float WallCdGain = -1.f; // the wall packs' gain the peak was taken at (another gain: the peak is taken again)
 	// a lamp's own reach and cone as built, to give back
 	struct FBuilt { float Reach = 0, Outer = 0, Inner = 0, Source = 0, Soft = 0, Length = 0, K = -1; };
 	TMap<TWeakObjectPtr<USpotLightComponent>, FBuilt> Built;
@@ -533,6 +534,8 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 	if (Kind == SSH::EKind::Wall)
 	{
 		if (SSH::WallCdFrame != GFrameCounter) { SSH::WallCdFrame = GFrameCounter; SSH::WallCdLast = SSH::WallCdNow; SSH::WallCdNow = 0.f; }
+		const float GainNow = FMath::Lerp(1.f, FMath::Max(0.f, Gain), On);
+		if (GainNow != SSH::WallCdGain) { SSH::WallCdGain = GainNow; SSH::WallCdPeak = 0.f; }
 		SSH::WallCdNow = FMath::Max(SSH::WallCdNow, Candela);
 		SSH::WallCdPeak = FMath::Max(SSH::WallCdPeak, Candela);
 	}

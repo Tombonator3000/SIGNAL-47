@@ -51,7 +51,7 @@ namespace S47SaroHeroDressLocal
 		TWeakObjectPtr<UStaticMeshComponent> Pane, Card;
 		TWeakObjectPtr<UMaterialInstanceDynamic> PaneMid, CardMid, ShadeMid, DustMid;
 		TWeakObjectPtr<USpotLightComponent> Spill;
-		int32 Shades = 0, Dusts = 0, Stones = 0, Pieces = 0;
+		int32 Shades = 0, ShadesOpen = 0, Dusts = 0, Stones = 0, Pieces = 0;
 	} St;
 	bool bSaidNoDecal = false;
 
@@ -104,17 +104,18 @@ namespace S47SaroHeroDressLocal
 		L->SetMobility(EComponentMobility::Movable); L->SetupAttachment(W->GetRootComponent());
 		L->SetIntensityUnits(ELightUnits::Candelas); L->bUseInverseSquaredFalloff = true;
 		L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(0.f); L->SetIndirectLightingIntensity(0.f);
-		L->SetOuterConeAngle(62.f); L->SetInnerConeAngle(18.f); L->SetAttenuationRadius(650.f);
+		L->SetOuterConeAngle(42.f); L->SetInnerConeAngle(14.f); L->SetAttenuationRadius(650.f);
 		L->SetSourceRadius(40.f); L->SetSoftSourceRadius(60.f); L->SetSpecularScale(.4f);
 		L->SetLightColor(FLinearColor(1.f, .66f, .34f));
 		L->SetVisibility(false); L->RegisterComponent();
-		L->SetWorldLocationAndRotation(S47Three::ToUE(FVector((WinL + WinR) / 2, WinT - .15, WinOut + .12)), S47Three::DirToUE(FVector(0, -.80, .60)).Rotation());
+		L->SetWorldLocationAndRotation(S47Three::ToUE(FVector((WinL + WinR) / 2, WinT - .15, WinOut + .12)), S47Three::DirToUE(FVector(0, -.70, .714)).Rotation()); // (45 degrees out, a 42 degree cone: none of it back through the wall onto the room's floor)
 		St.Spill = L; St.All.Add(L);
 	}
 	void StepWindow(float K, float LampCd, const FVector& Eye, const FS47SaroHero::FTable& T)
 	{
 		// (not from inside the building: the room keeps its own light)
-		const bool bOutside = Eye.Z > WinOut + .05 || FMath::Abs(Eye.X - 5.) > 30. || Eye.Z < -8.;
+		// (the buildings stand from x -7 to 40 north of the window's wall)
+		const bool bOutside = Eye.Z > WinOut + .05 || Eye.Z < -8. || Eye.X < -8. || Eye.X > 41.;
 		const float Level = bOutside ? FMath::Clamp(K, 0.f, 1.f) * FMath::Clamp(T.Window, 0.f, 2.f) : 0.f;
 		const bool bShow = Level > .004f;
 		for (UStaticMeshComponent* C : { St.Pane.Get(), St.Card.Get() }) if (C && C->IsVisible() != bShow) C->SetVisibility(bShow);
@@ -146,10 +147,14 @@ namespace S47SaroHeroDressLocal
 		return D;
 	}
 	struct FEdgePoint { FVector2D At, Out; };
-	// The asphalt's edge against bare ground: the paving's own triangles walked on a half-metre grid, a point every Step metres.
-	TArray<FEdgePoint> EdgePoints(double Step)
+	// The asphalt's edge against bare ground: the paving's own triangles walked on a half-metre grid. The paving is fixed, so the
+	// walk is made once (it is some 20 000 triangle tests) and kept; every asking thins the same points.
+	const TArray<FEdgePoint>& EdgeAll()
 	{
-		TArray<FEdgePoint> Out;
+		static TArray<FEdgePoint> Out;
+		static bool bMade = false;
+		if (bMade) return Out;
+		bMade = true;
 		constexpr double G = .5;
 		for (double Z = 4; Z <= 30; Z += G) for (double X = -22; X <= 42; X += G)
 		{
@@ -164,10 +169,20 @@ namespace S47SaroHeroDressLocal
 				const FVector2D Mid(X + N.X * .5, Z + N.Y * .5);
 				const FVector2D Probe = Mid + ToGround * .6;
 				if (!OnGround(Probe.X, Probe.Y, .3)) continue;
-				bool bNear = false;
-				for (const FEdgePoint& P : Out) if (FVector2D::DistSquared(P.At, Mid) < Step * Step) { bNear = true; break; }
-				if (!bNear) Out.Add({ Mid, ToGround });
+				Out.Add({ Mid, ToGround });
 			}
+		}
+		return Out;
+	}
+	// A point every Step metres along it (the first of each neighbourhood, in the walk's order).
+	TArray<FEdgePoint> EdgePoints(double Step)
+	{
+		TArray<FEdgePoint> Out;
+		for (const FEdgePoint& E : EdgeAll())
+		{
+			bool bNear = false;
+			for (const FEdgePoint& P : Out) if (FVector2D::DistSquared(P.At, E.At) < Step * Step) { bNear = true; break; }
+			if (!bNear) Out.Add(E);
 		}
 		return Out;
 	}
@@ -187,7 +202,18 @@ namespace S47SaroHeroDressLocal
 			for (double Z = 9; Z <= 44; Z += 7) for (double X = -24; X <= 54; X += 7)
 			{
 				if (!OnGround(X, Z)) continue;
-				Lay(W, Shade, X, GroundY, Z, 6.5, 30., 0.); ++St.Shades;
+				// A patch that reaches paving (asphalt, a walk, the slab) is drawn from 40 cm under the ground up to 3 cm over it only:
+				// the bare ground at -.62, never the paving's or a wheel stop's top, which lie at -.576 and higher. One with bare
+				// ground all round takes the land's rise and fall, 30 cm either way.
+				bool bOpen = true;
+				for (int32 K = 0; K < 16 && bOpen; ++K)
+				{
+					const double A = K * UE_DOUBLE_PI / 4, Rad = K < 8 ? 6.5 : 3.25;
+					bOpen = OnGround(X + FMath::Cos(A) * Rad, Z + FMath::Sin(A) * Rad);
+				}
+				if (bOpen) { Lay(W, Shade, X, GroundY, Z, 6.5, 30., 0.); ++St.ShadesOpen; }
+				else Lay(W, Shade, X, GroundY - .185, Z, 6.5, 21.5, 0.);
+				++St.Shades;
 			}
 			// the edge: tongues of dust over the tar, their middle a little onto the asphalt
 			FRandomStream R(260611);
@@ -415,8 +441,8 @@ void FS47SaroHero::Dress(AS47Web* W, bool bOn, float Night, float Wet, float Lam
 		if (T.Window > 0) SSD::BuildWindow(W);
 		if (T.SandShade > 0 || T.EdgeDust > 0) SSD::BuildGround(W, T);
 		SSD::BuildPieces(W, T);
-		UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero dress built: window %d, %d ground shades, %d dust tongues on the asphalt's edge, %d stones, %d plants and wheel stops"),
-			SSD::St.Pane.IsValid() ? 1 : 0, SSD::St.Shades, SSD::St.Dusts, SSD::St.Stones, SSD::St.Pieces);
+		UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero dress built: window %d, decals %d ground shades (%d of them clear of paving) + %d edge dust tongues (drawn by day too), %d stones, %d plants and wheel stops"),
+			SSD::St.Pane.IsValid() ? 1 : 0, SSD::St.Shades, SSD::St.ShadesOpen, SSD::St.Dusts, SSD::St.Stones, SSD::St.Pieces);
 	}
 	SSD::StepWindow(Night > .02f ? LampK : 0.f, LampCd, EyeThree, T);
 	SSD::StepGround(FMath::Clamp(Wet, 0.f, 1.f), T);
