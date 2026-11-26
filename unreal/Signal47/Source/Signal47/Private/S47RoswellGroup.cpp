@@ -48,6 +48,7 @@ struct FS47RoswellGroup::FImpl
  struct FIndividual
  {
   int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0,LoggedDoorReplans=0;
+  FString StepWhy; // SARO-RAMP-20261126: why its last refused step was refused (FS47RoswellWorld::StepWhy), for the doorway line
   bool bActive=false,bRoof=false,bNatural=false;
   TWeakObjectPtr<USceneComponent> Root;
   FS47TripoCreature OwnedBody; FS47TripoCreature* Body=nullptr;
@@ -336,7 +337,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   W.Points=A.Points;
   A.bPlannedThisFrame=false;
   W.PlanningReady=[this,&A]{return !A.bPlannedThisFrame && P->PlansThisFrame<2;};
-  W.GroundedStep=[this](const FVector& From,const FVector& Desired){return P->World.GroundedStep(From,Desired);};
+  W.GroundedStep=[this,&A](const FVector& From,const FVector& Desired){const auto Got=P->World.GroundedStep(From,Desired);if(!Got.IsSet())A.StepWhy=P->World.StepWhy();return Got;};
   W.FindPath=[this,&A](const FVector& From,const FVector& To)
   {
    if (A.bPlannedThisFrame || P->PlansThisFrame>=2) return TArray<FVector>();
@@ -402,9 +403,11 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   if (A.Brain.Unsticks!=A.LoggedUnsticks || A.Brain.TurnBacks!=A.LoggedTurnBacks)
   {
    // PLAY-31-19: the doorway, as it happened (the log is the proof the play test asks for)
-   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d doorway: %s at %s (%s, %.1f m from the player)"),A.Id,
+   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d doorway: %s at %s (%s, %.1f m from the player)%s"),A.Id,
     A.Brain.Unsticks!=A.LoggedUnsticks?TEXT("a door shut on it, out of the doorway"):TEXT("refused three times at a doorway, it turns back"),
-    *A.Brain.Pos.ToCompactString(),FS47RoswellBrain::StateName(A.Brain.State),FVector::Dist(A.Brain.Pos,Feet));
+    *A.Brain.Pos.ToCompactString(),FS47RoswellBrain::StateName(A.Brain.State),FVector::Dist(A.Brain.Pos,Feet),
+    A.StepWhy.IsEmpty()?TEXT(""):*(TEXT("; its last refused step: ")+A.StepWhy));
+   A.StepWhy.Reset();
    A.LoggedUnsticks=A.Brain.Unsticks; A.LoggedTurnBacks=A.Brain.TurnBacks;
   }
   A.Root->SetWorldLocation(S47Three::ToUE(A.Brain.Pos));
@@ -576,7 +579,7 @@ FString FS47RoswellGroup::TestWhy(int32 Id,const FVector& To) const
  {
   const FVector& Q=Route[I];
   if(const TCHAR* Why=P->World.StandWhy(Q)){Out+=FString::Printf(TEXT("; point %d at %s refused: %s"),I,*Q.ToCompactString(),Why);return Out;}
-  if(!P->World.MoveAllowed(Leg,Q)){Out+=FString::Printf(TEXT("; leg %d %s to %s refused by MoveAllowed (%s)"),I,*Leg.ToCompactString(),*Q.ToCompactString(),*P->World.StandHit());return Out;}
+  if(!P->World.MoveAllowed(Leg,Q)){Out+=FString::Printf(TEXT("; leg %d %s to %s refused by MoveAllowed (%s)"),I,*Leg.ToCompactString(),*Q.ToCompactString(),*P->World.MoveWhy());return Out;}
   Leg=Q;
  }
  return Out+TEXT("; every leg proved (Plan would take it)");
@@ -588,7 +591,8 @@ bool FS47RoswellGroup::TestWalk(const FVector& From,const FVector& To) const
 FString FS47RoswellGroup::TestWalkWhy(const FVector& From,const FVector& To) const
 {
  if(P->World.MoveAllowed(From,To))return TEXT("a straight walk it may take");
+ const FString Move=P->World.MoveWhy(); // (SARO-RAMP-20261126: MoveAllowed's own refusal, before StandWhy's queries)
  const TCHAR* A=P->World.StandWhy(From);const TCHAR* B=P->World.StandWhy(To);
- return FString::Printf(TEXT("refused (from: %s; to: %s; last hit: %s)"),A?A:TEXT("may stand"),B?B:TEXT("may stand"),*P->World.StandHit());
+ return FString::Printf(TEXT("refused (%s; from: %s; to: %s; last hit: %s)"),*Move,A?A:TEXT("may stand"),B?B:TEXT("may stand"),*P->World.StandHit());
 }
 void FS47RoswellGroup::TestIgnoreNow() { P->IgnoreBodies(); }

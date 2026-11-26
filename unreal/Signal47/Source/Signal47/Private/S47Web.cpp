@@ -28,6 +28,7 @@
 #include "S47SaroArrival.h"
 #include "S47SaroSite.h"
 #include "S47SaroLampFeet.h"
+#include "S47SaroBatchB.h"
 #include "S47RouteLampFeet.h"
 #include "S47StreetLamps.h"
 #include "S47ArrayFence.h"
@@ -850,6 +851,7 @@ void AS47Web::BeginPlay()
 	// YARD-READABLE-20261121: the truck pad's flights down, railing openings, yellow edges and small lights (playtest N1)
 	S47SaroYard::Build(this);
 	S47Startup::Mark(TEXT("Web:791 S47SaroYard::Build(this)")); // LAG-STARTUP-20261126 (log only)
+	S47SaroBatchB::Build(this); // SARO-BATCHB-20261126: decals, pad slab, kerbs, railings and ground cover in FAB/free assets (s47.saro.BatchB)
 	S47SaroSeam::Build(this);
 	S47Startup::Mark(TEXT("Web:792 S47SaroSeam::Build(this)")); // LAG-STARTUP-20261126 (log only)
 	S47RouteLampFeet::Build(this);
@@ -1087,6 +1089,7 @@ void AS47Web::Enter(const FString& Area)
 	if (SaroArrival) SaroArrival->Update();
 	if (SaroSite) SaroSite->Update();
 	S47SaroYard::Update(this);
+	S47SaroBatchB::Update(this);
 	if (TownBuildings) TownBuildings->Update();
 	if (CalicheHomes) CalicheHomes->Update();
 	if (MotelV2) MotelV2->Update();
@@ -2065,6 +2068,7 @@ void AS47Web::Tick(float Dt)
 	if (SaroArrival) SaroArrival->Update();
 	if (SaroSite) SaroSite->Update();
 	S47SaroYard::Update(this);
+	S47SaroBatchB::Update(this);
 	if (TownBuildings) TownBuildings->Update();
 	if (CalicheHomes) CalicheHomes->Update();
 	if (MotelV2) MotelV2->Update();

@@ -8,6 +8,13 @@ the values as material parameters (S47Photo86.cpp's table sets them; photo86.py 
   luminance: five knots at 0, .25, .5, .75, 1, a Catmull-Rom spline; knot 0 is the film base, added neutral), Saturation,
   SkyGamma/SkySaturation/SkyTint (the day sky dome only, everything further than 24 km: deeper and bluer, white clouds kept),
   GreenHue/GreenSaturation/GreenGain (green-dominant pixels, the plants: toward dusty olive), Grain (fine film grain).
+PLAY-1126-13 (Tom, 26 Nov 2026: beige "double exposure" ghosts of lamp posts, roof edges and the mountains' edge in Bodycam by day): the
+sky/land split read the depth under the pixel, but Bodycam's picture (M_WebTone, film_tone.hlsl sc()) is bent by its barrel lens before
+this pass, so the split lay where the land would be without the lens: land graded as sky and sky as land in a band along every
+silhouette, wider toward the corners. With BodyBend 1 the split reads the depth where the lens took the pixel from (the same sum as
+sc(): MPC_Body's BodyLens and BodyCam, MPC_Web's PictureMode, Vhs, PictureStrength, PictureCalm). BodyBend 0 (the material's default):
+the split exactly as before. S47_P86_NAME=M_Photo86Body builds the copy FS47Photo86 draws with s47.look.Photo86.BodyBend 1; M_Photo86
+itself stays as it is in Git.
 Runs headless: bash Tools/photo86/make_photo86.sh (through the queue). The material is ours and lives in Git.
 """
 import json
@@ -22,7 +29,7 @@ T = unreal.AssetToolsHelpers.get_asset_tools()
 M = unreal.MaterialEditingLibrary
 REPORT = Path(os.environ.get('S47_P86_REPORT', '/tmp/s47-photo86.json'))
 FOLDER = '/Game/Signal47/Look'
-NAME = 'M_Photo86'
+NAME = os.environ.get('S47_P86_NAME', 'M_Photo86')
 PATH = FOLDER + '/' + NAME
 report = {'engine': unreal.SystemLibrary.get_engine_version(), 'checks': [], 'steps': []}
 
@@ -45,6 +52,23 @@ float Lb = max(Lc - k[1], 0.0);
 x = x * (Lb / L);
 x = Lb + (x - Lb) * Saturation + k[1];
 bool sky = length(WP) > 2400000.0;
+// PLAY-1126-13: Bodycam's barrel lens (film_tone.hlsl sc()): the depth where the lens took this pixel from
+[branch] if (BodyBend > 0.5 && Mode > 4.5 && Vhs > 0.00001) {
+  float gate = saturate(Lens.z) * saturate(Strength);
+  float bend = max(Lens.x, 0.0) * gate;
+  [branch] if (gate > 0.0) {
+    float2 vsz = max(View.ViewSizeAndInvSize.xy, 1.0);
+    float aspect = vsz.x / vsz.y;
+    float2 pan = clamp(Cam.yz, -6.0, 6.0) * float2(0.004, 0.003) * (1.0 - saturate(Calm)) * gate;
+    float2 pc = (UV - 0.5) * float2(aspect, 1.0);
+    float2 at = 0.5 + (UV - 0.5) * (1.0 + bend * dot(pc, pc)) / (1.0 + bend * 0.25 * (aspect * aspect + 1.0));
+    at += pan * (UV.y - 0.5);
+    float2 he = View.ViewSizeAndInvSize.zw * 0.5;
+    float dz = SceneTextureLookup(ViewportUVToBufferUV(clamp(at, he, 1.0 - he)), 1, false).r;
+    float2 tv = (at * 2.0 - 1.0) * float2(View.ClipToView[0][0], View.ClipToView[1][1]);
+    sky = dz * sqrt(1.0 + dot(tv, tv)) > 2400000.0;
+  }
+}
 if (!sky) {
   // the plants' green to dusty olive: green-dominant pixels only
   float wg = smoothstep(0.04, 0.22, (x.g - max(x.r, x.b)) / max(x.g, 0.0001));
@@ -103,7 +127,7 @@ def make():
     wp = expression(mat, unreal.MaterialExpressionWorldPosition, -900, 100,
                     world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
     # (every default is neutral: Amount 0 returns the picture as it came in)
-    scalars = {'Amount': 0.0, 'Saturation': 1.0, 'SkyGamma': 1.0, 'SkySaturation': 1.0, 'GreenHue': 0.0, 'GreenSaturation': 1.0, 'GreenGain': 1.0, 'Grain': 0.0}
+    scalars = {'Amount': 0.0, 'Saturation': 1.0, 'SkyGamma': 1.0, 'SkySaturation': 1.0, 'GreenHue': 0.0, 'GreenSaturation': 1.0, 'GreenGain': 1.0, 'Grain': 0.0, 'BodyBend': 0.0}
     vectors = {'Gain': (1, 1, 1, 1), 'ToneA': (0, .25, .5, 1), 'ToneB': (.75, 1, 0, 1), 'SkyTint': (1, 1, 1, 1)}
     params = {}
     y = 120
@@ -113,7 +137,14 @@ def make():
     for name, v in vectors.items():
         params[name] = expression(mat, unreal.MaterialExpressionVectorParameter, -900, y, parameter_name=name, default_value=unreal.LinearColor(*v))
         y += 110
-    order = ['Color', 'UV', 'T', 'VS', 'WP'] + list(scalars) + list(vectors)
+    # PLAY-1126-13: the picture collections' values the lens is made of, and a scene depth node (SceneTextureLookup needs one)
+    web = unreal.load_asset('/Game/Web/Base/MPC_Web')
+    body = unreal.load_asset('/Game/Web/Base/MPC_Body')
+    check('picture collections', web is not None and body is not None)
+    shared = (('Mode', web, 'PictureMode'), ('Vhs', web, 'Vhs'), ('Strength', web, 'PictureStrength'), ('Calm', web, 'PictureCalm'), ('Lens', body, 'BodyLens'), ('Cam', body, 'BodyCam'))
+    depth = expression(mat, unreal.MaterialExpressionSceneTexture, -1200, -200, scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH)
+    order = ['Color', 'UV', 'T', 'VS', 'WP'] + list(scalars) + list(vectors) + [s[0] for s in shared] + ['Depth']
+    own = list(scalars) + list(vectors)
     inputs = []
     for n in order:   # (unreal.CustomInput takes no arguments in its constructor)
         ci = unreal.CustomInput()
@@ -128,6 +159,12 @@ def make():
     check('camera-relative world position connected', M.connect_material_expressions(wp, '', custom, 'WP'))
     for name, node in params.items():
         check('parameter %s connected' % name, M.connect_material_expressions(node, '', custom, name))
+    for k, (pin, coll, name) in enumerate(shared):
+        e = expression(mat, unreal.MaterialExpressionCollectionParameter, -1200, 100 + k * 120)
+        e.set_editor_property('collection', coll)
+        e.set_editor_property('parameter_name', name)
+        check('collection value %s connected' % name, M.connect_material_expressions(e, '', custom, pin))
+    check('scene depth connected', M.connect_material_expressions(depth, 'Color', custom, 'Depth'))
     check('emissive connected', M.connect_material_property(custom, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR))
     M.recompile_material(mat)
     check('saved', E.save_loaded_asset(mat), PATH)
@@ -135,7 +172,7 @@ def make():
     check('domain post process', back.get_editor_property('material_domain') == unreal.MaterialDomain.MD_POST_PROCESS)
     check('location after tonemapping', back.get_editor_property('blendable_location') == unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
     names = sorted(str(n) for n in M.get_scalar_parameter_names(back)) + sorted(str(n) for n in M.get_vector_parameter_names(back))
-    check('parameters', set(names) == set(order[5:]), names)
+    check('parameters', set(names) == set(own), names)
     report['asset'] = PATH + '.' + NAME
 
 

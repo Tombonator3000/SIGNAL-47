@@ -1,4 +1,5 @@
 #include "S47GreyErrand.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -409,6 +410,11 @@ namespace S47GreyErrandLocal
  constexpr int32 PrintFirst=16; // (St.Pieces: 0..5 the window's smudges, from here the prints)
  constexpr int32 PrintW=48,PrintH=96;
  constexpr double PrintWideM=.10,PrintLongM=.20; // the card; the print itself is about 17 cm by 6
+ // PLAY-1126-10 (Tom's playtest: the prints by the pickup read as blurry dark smudges on concrete in shadow): 1 = narrow, crisp, lighter
+ // dust-pressed prints in one even trail that can be read in the torch; 0 = as before. The map is drawn once, so a change is seen at the next start.
+ TAutoConsoleVariable<int32> CVarGreyClearPrints(TEXT("s47.grey.ClearPrints"),1,
+  TEXT("PLAY-1126-10: 1 = the grey errand's footprints are crisp, lighter dust prints, evenly spaced and all facing the way they went, none skipped on concrete. 0 = as before."));
+ bool ClearPrints(){return CVarGreyClearPrints.GetValueOnGameThread()!=0;}
  FColor PrintTexel(double U,double V)
  {
   // In metres across (x) and along (y), the toes toward -y.
@@ -425,14 +431,15 @@ namespace S47GreyErrandLocal
    const double K=.006,H=FMath::Clamp(.5+.5*(D-Sd)/K,0.,1.);Sd=FMath::Lerp(D,Sd,H)-K*H*(1.-H);
   }
   // Grit at the edge: a cheap hash per texel, not a clean line.
-  const uint32 Hh=uint32(U*7919.)*73856093u^uint32(V*6271.)*19349663u;const double Grit=(double(Hh%1000)/1000.-.5)*.0028;
+  const uint32 Hh=uint32(U*7919.)*73856093u^uint32(V*6271.)*19349663u;const double Grit=(double(Hh%1000)/1000.-.5)*(ClearPrints()?.0012:.0028);
   Sd+=Grit;
-  const double In=1.-FMath::SmoothStep(-.003,.003,Sd);
+  const bool bClear=ClearPrints();
+  const double In=bClear?1.-FMath::SmoothStep(-.0012,.0012,Sd):1.-FMath::SmoothStep(-.003,.003,Sd);
   // Pushed up just past the toes, where the foot drove the sand forward.
   const double Rim=Y<-.06?FMath::Clamp(1.-FMath::Abs(Sd-.0055)/.0035,0.,1.)*.55:0.;
   // The hollow: darkest at its deepest (the ball and heel), its wall lit on one side and in shade on the other.
   const double Deep=FMath::Clamp(-Sd/.01,0.,1.);
-  double Shade=In>0?.78-.16*Deep+.06*FMath::Clamp(X/.02,-1.,1.):1.;
+  double Shade=In>0?(bClear?.86-.10*Deep+.08*FMath::Clamp(X/.02,-1.,1.):.78-.16*Deep+.06*FMath::Clamp(X/.02,-1.,1.)):1.;
   Shade=FMath::Lerp(Shade,1.,Rim*(1.-In));
   const double A=FMath::Max(In,Rim);
   const uint8 L=uint8(FMath::Clamp(Shade,0.,1.)*255.);
@@ -509,38 +516,41 @@ namespace S47GreyErrandLocal
    // concrete only a few dusty ones are left, faint.
    const FVector2D From(Where.X,Where.Z),Dir0=T.Away.GetSafeNormal().IsNearlyZero()?FVector2D(1,0):T.Away.GetSafeNormal();
    FRandomStream R(int32(T.Night*7919+int32(T.Where)*131+17));
-   const FLinearColor Sand(.47f,.34f,.24f),Concrete(.56f,.50f,.43f);
+   const bool bClear=ClearPrints();
+   // Clear: lighter dust tones, so a print reads against concrete in shadow instead of a dark blob.
+   const FLinearColor Sand=bClear?FLinearColor(.62f,.48f,.35f):FLinearColor(.47f,.34f,.24f),Concrete=bClear?FLinearColor(.80f,.74f,.66f):FLinearColor(.56f,.50f,.43f);
    double Y=M->Player?M->Player->FloorY:0.;double CentreY=Y;
    int32 Used=0;
    const auto Trail=[&](FVector2D P,FVector2D Dir,int32 Steps,double Strength,double Start)
    {
     double Wander=0;
-    for(int32 K=0;K<Steps&&Used<20;++K)
+    for(int32 K=0;K<Steps&&Used<(bClear?28:20);++K)
     {
      const bool bLeft=K%2==0;
-     Wander=FMath::Clamp(Wander+R.FRandRange(-.18f,.18f),-.35,.35);
+     Wander=bClear?FMath::Clamp(Wander+R.FRandRange(-.04f,.04f),-.08,.08):FMath::Clamp(Wander+R.FRandRange(-.18f,.18f),-.35,.35);
      const FVector2D Way=Dir.GetRotated(FMath::RadiansToDegrees(Wander));
-     P+=Way*(K==0?Start:R.FRandRange(.34f,.52f));
-     const FVector2D Foot=P+FVector2D(-Way.Y,Way.X)*((bLeft?1.:-1.)*R.FRandRange(.05f,.10f));
+     P+=Way*(K==0?Start:bClear?R.FRandRange(.40f,.44f):R.FRandRange(.34f,.52f));
+     const FVector2D Foot=P+FVector2D(-Way.Y,Way.X)*((bLeft?1.:-1.)*(bClear?R.FRandRange(.065f,.075f):R.FRandRange(.05f,.10f)));
      Y=GroundAt(M,Foot.X,Foot.Y,Y);
      const bool bSand=Y< -.3;
      // On the slab two of three are gone, and what is left is a dusty mark, not a hollow.
-     if(!bSand&&R.FRand()<.66f)continue;
-     double Fade=Strength*(bSand?R.FRandRange(.55f,.85f):R.FRandRange(.16f,.26f));
-     double Long=R.FRandRange(.88f,1.06f);
+     if(!bClear&&!bSand&&R.FRand()<.66f)continue;
+     double Fade=bClear?Strength*(bSand?R.FRandRange(.78f,.9f):R.FRandRange(.62f,.74f)):Strength*(bSand?R.FRandRange(.55f,.85f):R.FRandRange(.16f,.26f));
+     double Long=bClear?R.FRandRange(.97f,1.03f):R.FRandRange(.88f,1.06f);
      // Some half gone: a slid foot (longer, fainter) or a print half filled in.
-     const float Gone=R.FRand();
+     const float Gone=bClear?1.f:R.FRand();
      if(Gone<.22f){Fade*=.45;Long*=R.FRandRange(1.1f,1.3f);}else if(Gone<.36f){Fade*=.3;Long*=.7;}
-     const FVector2D Toe=Way.GetRotated((bLeft?-1.:1.)*R.FRandRange(6.f,16.f));
+     const FVector2D Toe=Way.GetRotated((bLeft?-1.:1.)*(bClear?R.FRandRange(9.f,11.f):R.FRandRange(6.f,16.f)));
      if(auto* C=PrintCard(M,St,Used++))PutPrint(C,FVector(Foot.X,Y+.004,Foot.Y),Toe,Long,Fade,bSand?Sand:Concrete);
      if(bSand&&Fade>.4&&!T.bSand){T.bSand=true;T.Sand=FVector(Foot.X,Y,Foot.Y);} // PLASTER-CAST-20261114
     }
    };
    T.bSand=false; // PLASTER-CAST-20261114
    Y=GroundAt(M,From.X,From.Y,Y);CentreY=Y;
-   Trail(From-Dir0*.7,Dir0,12,1.,0.);
+   // Clear: one long even trail round the hood to the door and off toward the yard, 16 steps; the old second, wandering trail is left out.
+   Trail(From-Dir0*(bClear?1.2:.7),Dir0,bClear?16:12,1.,0.);
    const FVector2D Off(-Dir0.Y,Dir0.X);
-   Trail(From-Dir0*.2+Off*R.FRandRange(.55f,.8f),Dir0.GetRotated(R.FRandRange(-8.f,8.f)),7,.7,R.FRandRange(.2f,.5f));
+   if(!bClear)Trail(From-Dir0*.2+Off*R.FRandRange(.55f,.8f),Dir0.GetRotated(R.FRandRange(-8.f,8.f)),7,.7,R.FRandRange(.2f,.5f));
    for(int32 I=PrintFirst+Used;I<St.Pieces.Num();++I)if(auto* C=St.Pieces[I].Get())C->SetVisibility(false);
    T.Center=FVector(From.X,CentreY,From.Y);
   }

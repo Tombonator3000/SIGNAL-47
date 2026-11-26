@@ -127,6 +127,7 @@ void FS47TripoNpcs::Build()
   C->SetCollisionProfileName(TEXT("NoCollision")); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetGenerateOverlapEvents(false);
   C->SetCanEverAffectNavigation(false); C->SetCastShadow(true);
+  if (S47NpcDecals::Off()) C->SetReceivesDecals(false);
   C->SetVisibility(false); C->RegisterComponent(); return C;
  };
  for (const TCHAR* Role : Roles)
@@ -370,6 +371,7 @@ void FS47TripoNpcs::Update()
       W->AddInstanceComponent(Cow); Cow->SetMobility(EComponentMobility::Movable); Cow->SetupAttachment(W->GetRootComponent());
       Cow->SetStaticMesh(C->GetStaticMesh()); Cow->SetCollisionProfileName(TEXT("NoCollision"));
       Cow->SetGenerateOverlapEvents(false); Cow->SetCanEverAffectNavigation(false); Cow->SetCastShadow(true);
+      if (S47NpcDecals::Off()) Cow->SetReceivesDecals(false);
       Cow->SetVisibility(false); Cow->RegisterComponent(); State->Cows.Add({H,I,Cow});
      }
    }

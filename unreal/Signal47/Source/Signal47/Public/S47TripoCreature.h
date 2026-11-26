@@ -10,6 +10,8 @@ class UPoseableMeshComponent;
 class US47Main;
 
 namespace S47CreaturePreview { void Start(US47Main* M); }
+// PLAY-1126-09: s47.npc.NoDecals (default 1): Tripo bodies, NPCs and aliens receive no ground decals. 0 = as before.
+namespace S47NpcDecals { bool Off(); }
 
 // Tom's Tripo bodies of 7 November and what they replace. Licensed lies outside Git: FS47TripoCreature::Build wears the old
 // one in a build without the new, with one line in the log. Where each body's eyes are: S47EyeGlint, measured per body with
