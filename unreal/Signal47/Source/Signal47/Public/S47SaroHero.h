@@ -55,6 +55,18 @@ struct SIGNAL47_API FS47SaroHero
 		// with the asphalt scan's wet copy (M_SaroHero_AsphaltWet): the scan's roughness times WetRough when soaked, the wet colour times
 		// PuddleMix under standing water, the water's patches PuddleSize cm across
 		float WetRough = .14f, PuddleMix = .5f, PuddleSize = 300.f;
+		// ---- round 6 (S47SaroHeroDress.cpp; all of it gone at s47.look.SaroHero 0) ----
+		// the operations room's rear window (the left building of the night picture) lit warm while the station's lamps burn: the pane's
+		// own glow, a soft brighter heart behind it, and its light on the ground under it (a share of a wall pack's candela). Seen from
+		// outside only: nothing is drawn while the eye is in the building.
+		float Window = 1.f, WindowPane = .15f, WindowCard = .28f, WindowSpill = .16f;
+		// the bare ground round the lots, a shade darker and matte (decals of damp earth in soft patches: opacity dry, more when wet)
+		float SandShade = .26f, SandWet = .08f, SandRough = .95f;
+		// the asphalt's edge: tongues of the ground's dust over the tar (opacity, metres across, metres between them, their tone) and
+		// stones along it (the share of the edge's points that get one)
+		float EdgeDust = .9f, EdgeSize = 4.2f, EdgeStep = 1.5f, DustTone = 1.f, EdgeStones = .45f;
+		// the hero frames' foreground: wheel stops on the lot's south row, a few rocks and dry plants (0: none)
+		float Props = 1.f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
@@ -79,4 +91,7 @@ struct SIGNAL47_API FS47SaroHero
 	static float HeadHaloSize();
 	/** S47Atmos::StepPockets: the strength a pocket of this kind has from the hero look alone (0..1; 0 for all but SARO's). */
 	static float PocketBase(const TCHAR* Spec);
+	/** Round 6, from Step: the lit window, the ground's shade and the asphalt's edge, the foreground's pieces (S47SaroHeroDress.cpp).
+	 *  bOn: the look on and the eye at SARO; Night, Wet 0..1; LampK: the station's wall packs' feed 0..1 and their candela at full. */
+	static void Dress(AS47Web* W, bool bOn, float Night, float Wet, float LampK, float LampCd, const FVector& EyeThree, const FTable& T);
 };

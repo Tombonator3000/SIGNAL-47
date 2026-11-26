@@ -34,7 +34,18 @@ namespace S47Photo86Local
 		TEXT("NOEDGEHALO: 1 (default): while the day grade is drawn, M_WebTone reads the picture through its own mapping, so the picture lies on ")
 		TEXT("its depth and no pale rim shows where mountains, dishes and poles meet the graded sky; 0: as in 0.9.185. Nothing changes at night."));
 
+	// PLAY-1126-13 (Tom's playtest, 26 Nov 2026: beige "double exposure" ghosts of lamp posts, roof edges and the mountains' edge in Bodycam
+	// by day): M_Photo86 split sky from land by the depth under the pixel, but Bodycam's picture is bent by its barrel lens (M_WebTone)
+	// before the grade, so land was graded as sky and sky as land along every silhouette. M_Photo86Body (make_photo86.py with
+	// S47_P86_NAME=M_Photo86Body) reads the depth where the lens took the pixel from.
+	TAutoConsoleVariable<int32> CvBodyBend(TEXT("s47.look.Photo86.BodyBend"), 1,
+		TEXT("PLAY-1126-13: 1 (default): in Bodycam the day grade's sky/land split follows the barrel lens (M_Photo86Body), so no ghost outlines ")
+		TEXT("stand beside lamp posts, roofs and the mountains by day; 0: M_Photo86 as in 0.9.224. Other picture modes and the night are the same either way."));
+
 	const TCHAR* MaterialPath = TEXT("/Game/Signal47/Look/M_Photo86.M_Photo86");
+	const TCHAR* BodyMaterialPath = TEXT("/Game/Signal47/Look/M_Photo86Body.M_Photo86Body");
+	int32 MidBody = -1; // which of the two the instance was made from (-1: none yet)
+	bool bBodyMissingSaid = false;
 	TWeakObjectPtr<APostProcessVolume> Volume;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
 	double DrawnAmount = 0, WrittenAmount = -1;
@@ -42,10 +53,21 @@ namespace S47Photo86Local
 	int32 WrittenEdge = -1;
 	bool bMissingSaid = false, bWritten = false;
 
-	UMaterialInterface* Material()
+	UMaterialInterface* Load(const TCHAR* Path)
 	{
-		if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(MaterialPath)))) return nullptr;
-		return LoadObject<UMaterialInterface>(nullptr, MaterialPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Path)))) return nullptr;
+		return LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	// bBody: the lens-aware copy asked for; bIsBody: it is what came back (M_Photo86 when the copy is not there)
+	UMaterialInterface* Material(bool bBody, bool& bIsBody)
+	{
+		bIsBody = false;
+		if (bBody)
+		{
+			if (UMaterialInterface* M = Load(BodyMaterialPath)) { bIsBody = true; return M; }
+			if (!bBodyMissingSaid) { bBodyMissingSaid = true; UE_LOG(LogS47Photo86, Warning, TEXT("S47: Photo86: %s is missing, the day grade is drawn through M_Photo86 (Bodycam keeps its ghost outlines by day)"), BodyMaterialPath); }
+		}
+		return Load(MaterialPath);
 	}
 	void Off(APostProcessVolume* V)
 	{
@@ -131,7 +153,15 @@ void FS47Photo86::Step(AS47Web* W, double Daylight)
 	if (V && V->GetWorld() != World) V = nullptr;
 	const double Amount = AmountAt(Daylight);
 	if (!(Amount > 0)) { SP86::Off(V); return; }
-	UMaterialInterface* Mat = SP86::Mid.IsValid() ? nullptr : SP86::Material();
+	// PLAY-1126-13: the switch flipped: the instance is made again from the other material
+	const bool bWantBody = SP86::CvBodyBend.GetValueOnGameThread() > 0;
+	if (SP86::Mid.IsValid() && SP86::MidBody >= 0 && (SP86::MidBody > 0) != bWantBody && !(bWantBody && SP86::bBodyMissingSaid))
+	{
+		if (V) FS47Look86::Apply(V->Settings, SP86::Mid.Get(), false);
+		SP86::Mid.Reset();
+	}
+	bool bIsBody = false;
+	UMaterialInterface* Mat = SP86::Mid.IsValid() ? nullptr : SP86::Material(bWantBody, bIsBody);
 	if (!SP86::Mid.IsValid() && !Mat)
 	{
 		if (!SP86::bMissingSaid)
@@ -157,10 +187,13 @@ void FS47Photo86::Step(AS47Web* W, double Daylight)
 	UMaterialInstanceDynamic* D = SP86::Mid.Get();
 	if (!D || D->GetOuter() != V)
 	{
-		if (!Mat) Mat = SP86::Material();
+		if (!Mat) Mat = SP86::Material(bWantBody, bIsBody);
 		if (!Mat) return;
 		D = UMaterialInstanceDynamic::Create(Mat, V); // held by the volume's blendable while on
 		SP86::Mid = D;
+		SP86::MidBody = bIsBody ? 1 : 0;
+		D->SetScalarParameterValue(TEXT("BodyBend"), bIsBody ? 1.f : 0.f);
+		UE_LOG(LogS47Photo86, Display, TEXT("S47: Photo86 drawn through %s (s47.look.Photo86.BodyBend %d)"), *Mat->GetName(), bWantBody ? 1 : 0);
 		SP86::bWritten = false;
 	}
 	const FString Dev = SP86::CvDev.GetValueOnGameThread();
