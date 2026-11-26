@@ -6,6 +6,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 26. november kl. 06:30 (d215), versjon 0.9.215
+
+Nattskift 25.–26. nov. Ikke spilt av menneske.
+
+- **Bildefrekvens (GPU-FPS-20261123), to kutt av som standard (Tom avgjør):** `s47.perf.NaniteDice` lar Nanite-tesselleringen dele i 4 interne piksler under 100 % oppløsningsskala (målt 0,5–1,9 ms mindre GPU i alle visninger på 0.9.214, likt bilde); `s47.perf.MirrorEveryOther` fanger høyst ett bilspeil annenhver ramme (anslått rundt 7 ms i førerhuset, ikke målt). Målingene står i `~/scratch-bm/gpu-fps-20261126/REPORT.md`; grafikkselvtesten sjekker at kuttene finnes og står på 0.
+- **Prøver:** selvtest OK; toalettprøven PASS med 1 og 0; Looks 82 PASS, 3 FAIL (Main Street, kjent; første forsøk krasjet i motorens oppstart, gjentok seg ikke); full gate PASS, levering ALL PASS.
+
 ## Installert 26. november kl. 05:09 (d214), versjon 0.9.214
 
 Nattskift 25.–26. nov. Ikke spilt av menneske.
