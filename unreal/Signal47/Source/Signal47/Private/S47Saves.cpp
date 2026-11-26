@@ -412,21 +412,21 @@ FS47SaveStore::FS47SaveStore(const FString& InDir)
 FS47SaveStore::~FS47SaveStore()
 {
 	// (D203-20261126: never left half done when the game closes; the files are as the write left them, the bookkeeping is not needed)
-	if (PendingTask.IsValid()) PendingTask.Wait();
+	if (Pending.Task.IsValid()) Pending.Task.Wait();
 }
 
 void FS47SaveStore::Pump()
 {
-	if (PendingTask.IsValid() && PendingTask.IsCompleted()) CompleteAsync();
+	if (Pending.Task.IsValid() && Pending.Task.IsCompleted()) CompleteAsync();
 }
 
 void FS47SaveStore::Drain()
 {
-	if (!PendingTask.IsValid()) return;
-	if (!PendingTask.IsCompleted())
+	if (!Pending.Task.IsValid()) return;
+	if (!Pending.Task.IsCompleted())
 	{
 		const double T = FPlatformTime::Seconds();
-		PendingTask.Wait();
+		Pending.Task.Wait();
 		UE_LOG(LogS47Saves, Display, TEXT("S47: saves: waited %.1f ms for the background write"), (FPlatformTime::Seconds() - T) * 1000.);
 	}
 	CompleteAsync();
@@ -435,43 +435,50 @@ void FS47SaveStore::Drain()
 void FS47SaveStore::CompleteAsync()
 {
 	// the game thread, after the worker: what WriteRecord does after its write (the card was put in Metas when it was handed over)
-	const TSharedPtr<TArray<FAsyncJob>> Jobs = MoveTemp(PendingJobs);
-	PendingTask = UE::Tasks::FTask();
+	const TSharedPtr<TArray<FAsyncJob>> Jobs = MoveTemp(Pending.Jobs);
+	Pending.Task = UE::Tasks::FTask();
 	if (!Jobs.IsValid()) return;
-	bool bAll = true;
+	bool bAll = true, bMainFailed = false;
 	LastAsyncTiming.Reset();
 	for (const FAsyncJob& J : *Jobs)
 	{
 		LastAsyncTiming += FString::Printf(TEXT("%s[%d KB: json %.1f, disk %.1f ms%s]"), LastAsyncTiming.IsEmpty() ? TEXT("") : TEXT(" "), J.KB, J.JsonMs, J.DiskMs, J.bOk ? TEXT("") : TEXT(", FAILED"));
-		if (J.bOk) { UE_LOG(LogS47Saves, Display, TEXT("S47: saved %s (%s)"), *J.Id, *J.Line); }
-		else { UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: the background write of %s failed; the folder is read again"), *J.Id); bAll = false; }
+		if (J.bOk) { UE_LOG(LogS47Saves, Display, TEXT("S47: saved %s (%s)"), *J.Id, *J.Line); continue; }
+		// a timed copy not written (or skipped after its save failed): its time is not taken (counted again from the next save, as on opening)
+		if (J.bTimed) TimedAt.Remove(J.CaseId);
+		UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: the background write of %s %s; the folder is read again"), *J.Id, J.bSkipped ? TEXT("skipped (its save failed)") : TEXT("failed"));
+		bAll = false; bMainFailed |= !J.bTimed;
 	}
-	UE_LOG(LogS47Saves, Display, TEXT("S47: saves: background write done %.0f ms after it was handed over %s"), (FPlatformTime::Seconds() - PendingSince) * 1000., *LastAsyncTiming);
+	UE_LOG(LogS47Saves, Display, TEXT("S47: saves: background write done %.0f ms after it was handed over %s"), (FPlatformTime::Seconds() - Pending.Since) * 1000., *LastAsyncTiming);
 	if (bAll) { Sweep(); WriteSeen(); return; }
 	// a card is listed whose file was not written (the old file is still in place: AtomicWrite renames last): the folder decides
 	Init();
-	if (OnAsyncFail) OnAsyncFail(TEXT("The save could not be written."));
+	// (a timed copy alone that failed is a warning, as in the frame)
+	if (bMainFailed && OnAsyncFail) OnAsyncFail(TEXT("The save could not be written."));
 }
 
 void FS47SaveStore::LaunchQueued()
 {
 	// D203-20261126: the worker gets the records and nothing of the store but their paths; AtomicWrite's own bookkeeping (Written) is locked
-	check(!PendingTask.IsValid());
-	PendingJobs = MakeShared<TArray<FAsyncJob>>(MoveTemp(Queued));
+	check(!Pending.Task.IsValid());
+	Pending.Jobs = MakeShared<TArray<FAsyncJob>>(MoveTemp(Queued));
 	Queued.Reset();
-	PendingSince = FPlatformTime::Seconds();
-	TArray<FAsyncJob>* Jobs = PendingJobs.Get(); // (kept alive by PendingJobs until CompleteAsync, which runs only after the task is done)
-	PendingTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [Jobs]
+	Pending.Since = FPlatformTime::Seconds();
+	Pending.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [Jobs = Pending.Jobs]
 	{
 		const TFunctionRef<bool(const FString&)> Good(GoodRecord);
+		bool bMainOk = true;
 		for (FAsyncJob& J : *Jobs)
 		{
+			// (the timed copy only after its save was written: in the frame Save makes it only then)
+			if (J.bTimed && !bMainOk) { J.bSkipped = true; J.Record.Reset(); continue; }
 			const double T0 = FPlatformTime::Seconds();
 			const FString Text = S47J::Write(J.Record);
 			const double T1 = FPlatformTime::Seconds();
 			J.bOk = AtomicWrite(J.Path, Text, &Good, nullptr, true);
 			J.KB = Text.Len() / 1024; J.JsonMs = (T1 - T0) * 1000.; J.DiskMs = (FPlatformTime::Seconds() - T1) * 1000.;
 			J.Record.Reset();
+			if (!J.bTimed) bMainOk = J.bOk;
 		}
 	}, UE::Tasks::ETaskPriority::BackgroundNormal);
 }
@@ -1213,7 +1220,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 		// in): nothing else points into it, so the worker reads it alone. The text it writes is the same S47J::Write of the same tree.
 		FAsyncJob J;
 		J.Path = SavePath(Meta.Id); J.Id = Meta.Id; J.Line = FString::Printf(TEXT("%s, %s, %s; in the background"), *Meta.Chapter, *Meta.Place, *Meta.Clock);
-		J.Record = Record;
+		J.Record = Record; J.CaseId = CaseId; J.bTimed = Kind == TEXT("auto") && Slot >= S47Saves::AUTO; // (the timed copies' slots)
 		Queued.Add(MoveTemp(J));
 		Took();
 		LastTiming += FString::Printf(TEXT("%s[prep %.1f, text and disk on a worker]"), LastTiming.IsEmpty() ? TEXT("") : TEXT(" "), PrepMs);
@@ -1546,6 +1553,26 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 		const TOptional<FS47SaveMeta> Man = A->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
 		Check(TEXT("async write: a manual save right after waits for the background one (written in the frame itself)"), bFlying && Man.IsSet() && !A->WriteInFlight()
 			&& F1Url(Open(DAsync)->Load(TEXT("1:auto:1"))) == SECOND && F1Url(Open(DAsync)->Load(TEXT("1:manual:0"))) == ORIGINAL);
+		// a background write that fails: the folder is read again, the failure is said, and its timed copy is not written after it
+		{
+			const FString DF = Fresh();
+			TSharedRef<FS47SaveStore> S = Open(DF);
+			int32 Fails = 0;
+			S->OnAsyncFail = [&Fails](const FString&) { ++Fails; };
+			S->bAsyncNext = true; S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Card, Err);
+			Clock += TIMED_EVERY_MS + 1000;
+			// (a new turn, slot 1, with a timed copy due; a folder where its .tmp goes makes the write fail, as a full disk would)
+			const FString Block = DF / TEXT("save-1-auto-1.json.tmp");
+			IFileManager::Get().MakeDirectory(*Block, true);
+			S->bAsyncNext = true; const bool bHanded = S->Save(1, TEXT("auto"), -1, CaseWith(SECOND), Card, Err).IsSet();
+			S->Drain();
+			IFileManager::Get().DeleteDirectory(*Block, false, true);
+			TArray<FString> Timed;
+			IFileManager::Get().FindFiles(Timed, *(DF / FString::Printf(TEXT("save-1-auto-%d.json"), AUTO)), true, false);
+			Check(TEXT("async write: a failed background write is said once, read back from the folder, and its timed copy skipped"),
+				bHanded && Fails == 1 && S->List(1).Num() == 1 && !Exists(DF / TEXT("save-1-auto-1.json")) && Timed.Num() == 0 && F1Url(S->Load(TEXT("1:auto:0"))) == ORIGINAL,
+				FString::Printf(TEXT("fails %d, cards %d, timed %d"), Fails, S->List(1).Num(), Timed.Num()));
+		}
 	}
 	{
 		// a damaged save: a copy in corrupt/, the .bak (the generation before) is used, and the prints of both are kept

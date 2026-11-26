@@ -168,7 +168,7 @@ namespace
     {
      // Metadata-only fixture, following EvidenceTest: real current state is
      // written unmodified by production Flow into this isolated test profile.
-     M->Flow->Saves=FS47SaveStore(Root/TEXT("SaveGames"));M->Flow->Saves.Init();M->Flow->CaseId=1;M->Flow->bDevRun=false;M->Flow->Saves.SetActive(1);SaveQuarantined=true;
+     M->Flow->Saves.Drain();M->Flow->Saves=FS47SaveStore(Root/TEXT("SaveGames"));M->Flow->Saves.Init();M->Flow->CaseId=1;M->Flow->bDevRun=false;M->Flow->Saves.SetActive(1);SaveQuarantined=true;
     }
     if(!M->Flow->SaveBlock().IsEmpty()){if(Now-Since>8)Finish(false,TEXT("ordinary isolated save boundary refused: ")+M->Flow->SaveBlock());return;}
     SavedFoot=M->Player->Pos;StateSnapshot(TEXT("before-isolated-write-save"));

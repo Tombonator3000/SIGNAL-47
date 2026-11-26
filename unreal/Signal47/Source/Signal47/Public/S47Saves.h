@@ -206,15 +206,24 @@ public:
 	TFunction<void(const FString&)> OnAsyncFail;
 	void Pump();
 	void Drain();
-	bool WriteInFlight() const { return PendingTask.IsValid(); }
+	bool WriteInFlight() const { return Pending.Task.IsValid(); }
 	FString LastAsyncTiming; // the last background write's sizes and times, for the play log
 
 private:
-	struct FAsyncJob { FString Path, Id, Line; S47J::FObj Record; bool bOk = false; int32 KB = 0; double JsonMs = 0, DiskMs = 0; };
+	struct FAsyncJob { FString Path, Id, Line; S47J::FObj Record; int32 CaseId = 0; bool bTimed = false, bOk = false, bSkipped = false; int32 KB = 0; double JsonMs = 0, DiskMs = 0; };
 	TArray<FAsyncJob> Queued;                              // the records one Save leaves for the worker
-	TSharedPtr<TArray<FAsyncJob>> PendingJobs;             // owned here until the task is done and completed on the game thread
-	UE::Tasks::FTask PendingTask;
-	double PendingSince = 0;
+	// the write on its way: the worker holds the jobs too (a shared copy), so they live until it is done whatever happens to the store;
+	// a store assigned over (the live tests: call Drain first for the bookkeeping) waits for its own write before it takes the other's
+	struct FPendingWrite
+	{
+		TSharedPtr<TArray<FAsyncJob>> Jobs;
+		UE::Tasks::FTask Task;
+		double Since = 0;
+		FPendingWrite() = default;
+		FPendingWrite(const FPendingWrite&) = default;
+		FPendingWrite& operator=(const FPendingWrite& O) { if (this != &O) { if (Task.IsValid()) Task.Wait(); Jobs = O.Jobs; Task = O.Task; Since = O.Since; } return *this; }
+	};
+	FPendingWrite Pending;
 	bool bDeferWrite = false;
 	void CompleteAsync();
 	void LaunchQueued();
