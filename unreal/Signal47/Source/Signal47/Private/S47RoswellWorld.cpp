@@ -309,7 +309,11 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
  const auto Q = Query(IgnoredComponents);
  FHitResult H;
  // Sole clearance prevents a supporting slab's triangle from becoming a body wall.
- const FVector Lift(0, Height * .5 + .035, 0);
+ // PLAY-31-19 (s47.alien.DoorPass3, the door test at the visitor entrance: the yard at the ramp's foot, ground rising ~9 degrees onto
+ // the ramp, refused every leg there, "the capsule began inside" the ramp under its sole): the sole held 10 cm over the planted foot,
+ // not 3.5. The ground under it is the floor's to judge (MoveAllowed: the floor every 0.2 m, a step at most MaxStep, the sole's four
+ // supports); the capsule is for walls, leaves and things that stand up. Its top 6.5 cm higher (1.30 m). 0: 3.5 cm as before.
+ const FVector Lift(0, Height * .5 + (S47RoswellWorldDoor::Pass3() ? .10 : .035), 0);
  const auto Capsule = FCollisionShape::MakeCapsule(Radius * 100, Height * 50);
  const bool bGroundQuery = !RoofLayer(From);
  auto Clear = [this, &Q, &H, &Capsule, &Lift, bGroundQuery](const FVector& A, const FVector& B)
