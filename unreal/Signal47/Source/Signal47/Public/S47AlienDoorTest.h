@@ -23,7 +23,7 @@ public:
  explicit FS47AlienDoorTest(US47Main* Main);
  void Step(double Dt);
 private:
- enum class EStage : uint8 { Wait, Setup, ToStart, PassAB, PassBA, ShutOnIt, OpenReplan, ShutAheadGo, ShutAhead, Done };
+ enum class EStage : uint8 { Wait, Setup, Spawn, ToStart, PassAB, PassBA, ShutOnIt, OpenReplan, ShutAheadGo, ShutAhead, Done };
  US47Main* M=nullptr;
  bool bEnabled=false,bDone=false,bOk=true;
  EStage Stage=EStage::Wait;
@@ -41,6 +41,12 @@ private:
  double CaughtFor=0,ActedAt=0,S0=0,FirstRouteAfter=-1,MinGap=1e9;
  int32 Teleports=0,Crossings=0,LateCrossings=0,LastSide=0,UnsticksAt=0,ReplansAt=0,PlansAt=0;
  TArray<TSharedPtr<FJsonValue>> Evidence;
+ // D220 test run: where the player may stand by the door (both sides), the one tried now; the frame before's Dt (the body's last move
+ // was made in the group's update of the frame before, with that frame's Dt)
+ TArray<FVector2D> PlayerSpots;
+ int32 SpotTry=0;
+ double PrevDt=0,LastStepDt=0;
+ void StandAt(const FVector2D& Spot);
 
  FS47RoswellGroup* Group() const;
  void Line(bool bGood,const FString& Case,const FString& Text);

@@ -78,8 +78,8 @@ namespace S47LandLineShackLocal
  TAutoConsoleVariable<int32> CVarTone(TEXT("s47.look.LandPlaceTone"),1,TEXT("LAND-PLACES-FIXES: 1 (default) darkens the line shack's foundation stones and weathers its wood; the windmill tank's water is smoother, with a moon glint. 0 = the old look (read when the place is built)."));
  // LAND-PLACES2-20261126 (the second pass on Tom's list: the stones still a little bright, the wood still clean): s47.look.LandPlaces2 1 =
  // a further step down on the same "Tint" parameter, per piece (stones darker, the roof the most weathered, the door and sash the least), values only,
- // no new asset. Default 0 (Tom decides). Read when the shack is built. The windmill's water reads the same variable (S47LandWindmill).
- TAutoConsoleVariable<int32> CVarLandPlaces2(TEXT("s47.look.LandPlaces2"),0,TEXT("LAND-PLACES2: 1 = second look pass on the land places (line shack stones and wood darker and more weathered, mill tank water blacker and mirror-smooth for the moon's reflection). 0 (default) = the first pass (s47.look.LandPlaceTone). Read when a place is built."));
+ // no new asset. Default 1 (Tom 26 Nov: looks on; 0 = the first pass). Read when the shack is built. The windmill's water reads the same variable (S47LandWindmill).
+ TAutoConsoleVariable<int32> CVarLandPlaces2(TEXT("s47.look.LandPlaces2"),1,TEXT("LAND-PLACES2: 1 (default) = second look pass on the land places (line shack stones and wood darker and more weathered, mill tank water blacker and mirror-smooth for the moon's reflection). (default 1, Tom 26 Nov) 0 = the first pass (s47.look.LandPlaceTone). Read when a place is built."));
  void Tone(UStaticMeshComponent* C,const FLinearColor& Tint)
  {
   if(!C)return;

@@ -35,7 +35,7 @@ Dagskift 26. nov. Ikke spilt av menneske. Rask gate (bygg og selvtest) og leveri
 - **WORLD-04-vakt (`s47.fix.World04`, 1):** hullet i SARO-veggen var tre deler av kontorrommet som ikke ble tegnet (bilde 16 gjenskapt én til én). Dagens bygg viser det ikke (12 bilder over kveld, bytur og hvile); vakten viser delene igjen og logger hva som skjulte dem hvis det skjer.
 - **Romvesener i dører (PLAY-31-19, `s47.alien.DoorPass2`, 0 i denne versjonen; 1 fra Toms valg i neste):** ny rute når en dør på veien lukkes eller åpnes; prøven `-S47AlienDoorTest`.
 - **Garasjeporten på bensinstasjonen** (`s47.town.GasRollUpModel`, 1): splittet modell importert.
-- **Fototeksturer runde 2** (`s47.look.PhotoTex2`, 0): seks flater koblet; F10-gruppe «Photo textures 2 (M6)».
+- **Fototeksturer runde 2** (`s47.look.PhotoTex2`, 1): seks flater koblet; F10-gruppe «Photo textures 2 (M6)».
 - **Usynlige vegger ved dineren:** kjente bokser i diner V2-fotavtrykket.
 - **Stemmemanifest:** nye Dale-hendelseslinjer og bylinjer i manifestet (lyden importeres i neste levering).
 

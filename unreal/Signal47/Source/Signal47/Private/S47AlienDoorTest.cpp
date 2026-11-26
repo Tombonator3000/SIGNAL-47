@@ -117,9 +117,12 @@ bool FS47AlienDoorTest::Watch(double Dt,const TCHAR* Case)
  if(!Pr.bFound){Line(false,Case,TEXT("the body is gone"));return false;}
  if(bHaveLast&&Dt>0)
  {
-  // a run (2.8 m/s) over the frame's capped step, and a little for the planted height
-  const double Moved=FVector::Dist(Pr.Pos,LastPos),Most=3.2*FMath::Min(Dt,.25)+.12;
-  if(Moved>Most){++Teleports;Line(false,Case,FString::Printf(TEXT("a jump of %.2f m in one frame (%.3f s, at most %.2f) from %s to %s"),Moved,Dt,Most,*LastPos.ToCompactString(),*Pr.Pos.ToCompactString()));}
+  // a run (2.8 m/s) over the frame's capped step, and a little for the planted height. D220 run (south door: «a jump of 0.26 m in one
+  // frame (0.019 s)», 0.26 m along its route to side A as the grid was read): the step read here was made in the group's update of the
+  // frame before (FS47DevEvents::Step runs after this test in US47Main::Tick), with that frame's Dt, not this one's: the longer of the two.
+  const double StepDt=FMath::Max(Dt,PrevDt);
+  const double Moved=FVector::Dist(Pr.Pos,LastPos),Most=3.2*FMath::Min(StepDt,.25)+.12;
+  if(Moved>Most){++Teleports;Line(false,Case,FString::Printf(TEXT("a jump of %.2f m in one frame (%.3f s, at most %.2f) from %s to %s"),Moved,StepDt,Most,*LastPos.ToCompactString(),*Pr.Pos.ToCompactString()));}
  }
  LastPos=Pr.Pos;bHaveLast=true;
  CaughtFor=(Pr.bFreeing||!Pr.bStandable)?CaughtFor+Dt:0.;
@@ -141,9 +144,17 @@ bool FS47AlienDoorTest::Watch(double Dt,const TCHAR* Case)
  return Teleports==0;
 }
 
+void FS47AlienDoorTest::StandAt(const FVector2D& Spot)
+{
+ AS47Walker& P=*M->Player;
+ P.bHeadMotion=false;P.Place(Spot.X,Spot.Y,0);P.SettleOnFloor();
+ LookAt(FVector(Centre.X,SideA.Y+1.,Centre.Y));
+}
+
 void FS47AlienDoorTest::Step(double Dt)
 {
  if(!bEnabled||bDone)return;
+ PrevDt=LastStepDt;LastStepDt=FMath::Max(0.,Dt);
  const double Now=FPlatformTime::Seconds();
  if(Started==0)
  {
@@ -199,26 +210,29 @@ void FS47AlienDoorTest::Step(double Dt)
    FA?*FA->ToCompactString():TEXT("none"),FB?*FB->ToCompactString():TEXT("none"));
   if(!A||!B){Line(false,TEXT("setup"),TEXT("no place a body may stand on one side of the doorway"));Finish(TEXT("no sides"));return;}
   SideA=*A;SideB=*B;FarA=FA?*FA:SideA;FarB=FB?*FB:SideB;
-  // the player a few metres off side A, to one side of the way through, looking at the doorway
-  bool bPlaced=false;
-  for(const int32 Side:{-1,1})
+  // the player a few metres off the doorway, to one side of the way through, looking at it: side A first, then side B
+  PlayerSpots.Reset();SpotTry=0;
+  for(const int32 Side:{-1,1})for(const double D:{4.5,3.5,5.5})for(const double Off:{1.8,-1.8,2.6,-2.6,0.})
   {
-   for(const double D:{4.5,5.5,3.5,6.5})
-   {
-    for(const double Off:{1.8,-1.8,2.6,-2.6,0.})
-    {
-     const FVector2D Q=Centre+Axis*double(Side)*(HalfDepth+D)+Across*Off;
-     if(!P.Walkable(Q.X,Q.Y))continue;
-     P.bHeadMotion=false;P.Place(Q.X,Q.Y,0);P.SettleOnFloor();bPlaced=true;break;
-    }
-    if(bPlaced)break;
-   }
-   if(bPlaced)break;
+   const FVector2D Q=Centre+Axis*double(Side)*(HalfDepth+D)+Across*Off;
+   if(P.Walkable(Q.X,Q.Y))PlayerSpots.Add(Q);
   }
-  if(!bPlaced){Line(false,TEXT("setup"),TEXT("nowhere for the player to stand by the door"));Finish(TEXT("no player place"));return;}
-  LookAt(FVector(Centre.X,SideA.Y+1.,Centre.Y));
-  M->Night->Glimpses->DevClear();
-  if(M->Night->Glimpses->DevSpawn(1,FS47RoswellBrain::EMode::Stand)<1){Line(false,TEXT("setup"),TEXT("no small one could be made by the door"));Finish(TEXT("no spawn"));return;}
+  if(PlayerSpots.IsEmpty()){Line(false,TEXT("setup"),TEXT("nowhere for the player to stand by the door"));Finish(TEXT("no player place"));return;}
+  // D220 run (exit door: «no small one could be made»): the spawn was asked in the same frame the player was placed, so its view and
+  // sight test came from the camera where the player stood before (inside SARO). Placed now, the spawn asked a second later (Spawn).
+  StandAt(PlayerSpots[0]);M->Night->Glimpses->DevClear();
+  Stage=EStage::Spawn;At=Clock;return;
+ }
+ case EStage::Spawn:
+ {
+  if(Clock-At<1.)return;
+  if(M->Night->Glimpses->DevSpawn(1,FS47RoswellBrain::EMode::Stand)<1)
+  {
+   const FVector2D Tried=PlayerSpots[SpotTry];
+   UE_LOG(LogTemp,Display,TEXT("S47: alien door test: no small one could be made from %.2f %.2f (spot %d of %d)"),Tried.X,Tried.Y,SpotTry+1,PlayerSpots.Num());
+   if(++SpotTry>=FMath::Min(PlayerSpots.Num(),10)){Line(false,TEXT("setup"),FString::Printf(TEXT("no small one could be made by the door from %d places of the player, a second after each"),SpotTry));Finish(TEXT("no spawn"));return;}
+   StandAt(PlayerSpots[SpotTry]);At=Clock;return;
+  }
   const TArray<FS47RoswellGroup::FView> Views=M->Night->Glimpses->Individuals();
   if(Views.IsEmpty()){Line(false,TEXT("setup"),TEXT("the made body is not listed"));Finish(TEXT("no spawn"));return;}
   Id=Views[0].Id;
