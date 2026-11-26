@@ -26,6 +26,11 @@ namespace S47Mirrors
 	/** The Options switch (US47Flow keeps it in the settings file as "vehicleMirrors"). */
 	SIGNAL47_API void SetEnabled(bool bOn);
 	SIGNAL47_API bool Enabled();
+	/** MIRROR-OPTION-20261126: Settings > Graphics > Mirror quality (FS47GraphicsSettings::Mirrors, set by AS47Web::ApplyGraphicsSettings):
+	 *  0 Low (no shadows in the captures, at most one capture every other frame), 1 Standard (no shadows), 2 Full (the old capture).
+	 *  s47.perf.MirrorLite / s47.perf.MirrorEveryOther 1 force their cut on as dev overrides. */
+	SIGNAL47_API void SetQuality(int32 InTier);
+	SIGNAL47_API int32 Quality();
 }
 
 class SIGNAL47_API FS47Mirrors

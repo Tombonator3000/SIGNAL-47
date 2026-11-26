@@ -33,6 +33,7 @@
 #include "S47StreetLamps.h"
 #include "S47VramGuard.h"
 #include "S47Perf.h"
+#include "S47Mirrors.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -544,6 +545,7 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	UpdateNativeFog(); // Apply the Fog Off/Low gate before the menu's immediate readback.
 	// GPU-FPS-20261126: the s47.perf cuts last, over the tier's own values (all 0 by default: nothing changes); a change of one at runtime
 	// applies the graphics again from here
+	S47Mirrors::SetQuality(Graphics.Mirrors); // MIRROR-OPTION-20261126: the truck mirrors' tier (s47.perf.MirrorLite / MirrorEveryOther 1 still force their cut)
 	S47Perf::SetReapply([Web = TWeakObjectPtr<AS47Web>(this)] { if (Web.IsValid()) Web->ApplyGraphicsSettings(Web->GetGraphicsSettings()); });
 	S47Perf::Apply(Graphics);
 	if (Reflection != Graphics.Reflections)
