@@ -226,7 +226,11 @@ void FS47Ladders::Attach(AS47Walker& W, const FLadder& L, bool bTop)
 	else
 	{
 		Cur = L; Cur.Bottom = FMath::Abs(W.FloorY - L.Bottom) < .7 ? W.FloorY : L.Bottom; // the floor the feet are on
-		FeetFrom = FeetTo = Cur.Bottom; Dur = .45; Entry = P; DeckOn = -1;
+		FeetFrom = FeetTo = Cur.Bottom; Dur = .45; DeckOn = -1;
+		// where the feet go back to (step off, let go, a save): where they came from when that is walk-zone ground, else the nearest
+		// walkable ground behind the stand point (SARO's ground by its north wall is off the yard's zones for the last metre)
+		Entry = P;
+		if (FVector2D Foot; !W.Walkable(P.X, P.Y) && FootSpot(W, L, Foot)) Entry = Foot;
 	}
 	if (DeckList.IsValidIndex(L.Deck)) Deck = DeckList[L.Deck];
 	From = P; To = S; YawFrom = W.Yaw; YawTo = YawOf(L.Fwd); T = 0; Moved = 0; FeetY = FeetFrom; bFromTop = bTop; bWaitUp = bTop;

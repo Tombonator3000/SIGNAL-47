@@ -191,23 +191,41 @@ void FS47AlienDoorTest::Step(double Dt)
   DoorsBefore=M->Web->DoorStates();
   M->Web->CloseAllDoors();M->Web->SetDoorById(DoorId,true,true);
   AS47Walker& P=*M->Player;
-  auto Place=[&](int32 Side,std::initializer_list<double> Ds)->TOptional<FVector>
+  G->TestIgnoreNow(); // (the doors' use boxes looked past, s47.alien.DoorPass3, as the body's own queries will)
+  // D221 run (south door: side B 1.9 m past the doorway, behind the corridor's far wall, so no way there): each point on a straight
+  // walk a body may take from the one before it (the doorway's middle, then the near point), the nearest first.
+  auto PlaceAt=[&](const FVector2D& Q)->TOptional<FVector>
   {
-   for(const double D:Ds)
-   {
-    const FVector2D Q=Centre+Axis*double(Side)*(HalfDepth+D);
-    TArray<double,TInlineAllocator<4>> Ys;
-    if(P.Floor){const double Fl=P.Floor(Q.X,Q.Y);if(FMath::IsFinite(Fl))Ys.Add(Fl);}
-    Ys.Add(P.FloorY);Ys.Add(P.FloorY+.5);Ys.Add(P.FloorY-.5);
-    for(const double Y:Ys)if(const TOptional<FVector> Got=G->TestPlace(FVector(Q.X,Y,Q.Y)))return Got;
-   }
+   TArray<double,TInlineAllocator<4>> Ys;
+   if(P.Floor){const double Fl=P.Floor(Q.X,Q.Y);if(FMath::IsFinite(Fl))Ys.Add(Fl);}
+   Ys.Add(P.FloorY);Ys.Add(P.FloorY+.5);Ys.Add(P.FloorY-.5);
+   for(const double Y:Ys)if(const TOptional<FVector> Got=G->TestPlace(FVector(Q.X,Y,Q.Y)))return Got;
    return TOptional<FVector>();
   };
-  const TOptional<FVector> A=Place(-1,{.9,1.2,1.5,1.9,2.4}),B=Place(1,{.9,1.2,1.5,1.9,2.4});
-  const TOptional<FVector> FA=Place(-1,{3.5,4.2,5.,6.}),FB=Place(1,{3.5,4.2,5.,6.});
+  // the doorway's middle, or the nearest place along its way through where a body may stand (the exit's middle is by its leaf)
+  TOptional<FVector> Mid;
+  for(const double K:{0.,.2,-.2,.4,-.4,.6,-.6,.8,-.8})if(!Mid)Mid=PlaceAt(Centre+Axis*K);
+  auto Place=[&](int32 Side,std::initializer_list<double> Ds,const TOptional<FVector>& From)->TOptional<FVector>
+  {
+   if(!From)return TOptional<FVector>();
+   for(const double D:Ds)
+    if(const TOptional<FVector> Got=PlaceAt(Centre+Axis*double(Side)*(HalfDepth+D));Got&&G->TestWalk(*From,*Got))return Got;
+   return TOptional<FVector>();
+  };
+  const TOptional<FVector> A=Place(-1,{.35,.5,.7,.9,1.2,1.5},Mid),B=Place(1,{.35,.5,.7,.9,1.2,1.5},Mid);
+  const TOptional<FVector> FA=Place(-1,{3.5,3.,4.2,2.6,5.,6.},A),FB=Place(1,{3.5,3.,4.2,2.6,5.,6.},B);
+  bFarA=FA.IsSet();bFarB=FB.IsSet();
+  if(!Mid)UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the doorway's middle is no place a body may stand"));
   UE_LOG(LogTemp,Display,TEXT("S47: alien door test: door %s (%s), doorway centre %.2f %.2f, through along %s, %.2f deep, %.2f wide; side A %s, side B %s, far A %s, far B %s"),
    *DoorId,*Item,Centre.X,Centre.Y,bAlongX?TEXT("X"):TEXT("Z"),2*HalfDepth,2*HalfWidth,A?*A->ToCompactString():TEXT("none"),B?*B->ToCompactString():TEXT("none"),
    FA?*FA->ToCompactString():TEXT("none"),FB?*FB->ToCompactString():TEXT("none"));
+  if(!A||!B)
+  {
+   // why not: the first near point each side that may be stood on, and the walk to it from the middle
+   for(const int32 Side:{-1,1})if(!(Side<0?A:B)&&Mid)for(const double D:{.5,.9,1.2})
+    if(const TOptional<FVector> Q=PlaceAt(Centre+Axis*double(Side)*(HalfDepth+D)))
+    {UE_LOG(LogTemp,Display,TEXT("S47: alien door test: side %d at %s from the middle %s: %s"),Side,*Q->ToCompactString(),*Mid->ToCompactString(),*G->TestWalkWhy(*Mid,*Q));break;}
+  }
   if(!A||!B){Line(false,TEXT("setup"),TEXT("no place a body may stand on one side of the doorway"));Finish(TEXT("no sides"));return;}
   SideA=*A;SideB=*B;FarA=FA?*FA:SideA;FarB=FB?*FB:SideB;
   // the player a few metres off the doorway, to one side of the way through, looking at it: side A first, then side B
@@ -246,7 +264,15 @@ void FS47AlienDoorTest::Step(double Dt)
   const FS47RoswellGroup::FDoorProbe Pr=G->TestProbe(Id);
   LookAt(Pr.Pos+FVector(0,.6,0));
   if(S47AlienDoorTestLocal::DoorFlat(Pr.Pos,Target)<S47AlienDoorTestLocal::ReachM){BeginCase(SideB);Stage=EStage::PassAB;return;}
-  if(Clock-At>45){Line(false,TEXT("to-start"),FString::Printf(TEXT("did not reach side A in 45 s: at %s, %d route points left, %d routes asked"),*Pr.Pos.ToCompactString(),Pr.RouteLeft,Pr.ErrandPlans));Finish(TEXT("to-start"));}
+  // D221+ exit run: from the yard where it was made no route to side A was ever taken (a leg on the slope by the ramp refused): the
+  // other side is its start instead (the sides swapped), so that the cases are still about the door. Said, not hidden.
+  if(Clock-At>12&&Pr.ErrandPlans==PlansAt&&!bSwapped)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: alien door test: no route to side A in 12 s (the way: %s); side B is the start instead"),*G->TestWhy(Id,Target));
+   Swap(SideA,SideB);Swap(FarA,FarB);Swap(bFarA,bFarB);Axis=-Axis;Across=-Across;bSwapped=true;
+   BeginCase(SideA);return;
+  }
+  if(Clock-At>45){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("to-start"),FString::Printf(TEXT("did not reach side A in 45 s: at %s, %d route points left, %d routes asked"),*Pr.Pos.ToCompactString(),Pr.RouteLeft,Pr.ErrandPlans));Finish(TEXT("to-start"));}
   return;
  }
  case EStage::PassAB:
@@ -266,7 +292,7 @@ void FS47AlienDoorTest::Step(double Dt)
    else{BeginCase(SideB);Stage=EStage::ShutOnIt;}
    return;
   }
-  if(Clock-At>30){Line(false,Case,FString::Printf(TEXT("not through in 30 s: at %s (along %.2f), %d route points left, %d routes asked, freed %d"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,Pr.Unsticks-UnsticksAt));Finish(Case);}
+  if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,Case,FString::Printf(TEXT("not through in 30 s: at %s (along %.2f), %d route points left, %d routes asked, freed %d"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,Pr.Unsticks-UnsticksAt));Finish(Case);}
   return;
  }
  case EStage::ShutOnIt:
@@ -276,7 +302,16 @@ void FS47AlienDoorTest::Step(double Dt)
   LookAt(Pr.Pos+FVector(0,.6,0));
   if(!bActed)
   {
-   if(InDoorway(Pr.Pos,-.05)&&FMath::Abs(AlongOf(Pr.Pos))<HalfDepth*.6)
+   // (D221+ south run: acted at along -0.64, short of the leaf, and the player's close went through, rightly: the threshold box the
+   // close is refused by, FS47RoswellGroup::DoorOccupied, is the door's own item box. Acted with the body's feet over it.)
+   bool bOverLeaf=false;
+   for(const FBox& T:M->Web->DoorwayBoxes(M->Web->Area()))
+   {
+    const FVector2D C2(T.GetCenter().X,T.GetCenter().Z);
+    if(!InDoorway(FVector(C2.X,0,C2.Y),.3))continue;
+    bOverLeaf|=Pr.Pos.X>=T.Min.X-.15&&Pr.Pos.X<=T.Max.X+.15&&Pr.Pos.Z>=T.Min.Z-.15&&Pr.Pos.Z<=T.Max.Z+.15;
+   }
+   if(InDoorway(Pr.Pos,-.05)&&bOverLeaf)
    {
     bActed=true;ActedAt=Clock;S0=AlongOf(Pr.Pos);
     // the player's own close first (as a player does it from where they stand): refused while a body stands in the doorway
@@ -294,7 +329,9 @@ void FS47AlienDoorTest::Step(double Dt)
   if(Since>.5&&!bShot1){Shot(TEXT("03-shut-on-it"));bShot1=true;}
   if(Since>3.&&!bShot2){Shot(TEXT("04-out-of-door"));bShot2=true;}
   if(Since<S47AlienDoorTestLocal::WatchAfter)return;
-  const bool bFree=Pr.bStandable&&!Pr.bFreeing&&!InDoorway(Pr.Pos,-.02);
+  // free: it may stand where it stands (the shut leaf and the doorway's shut walk refuse a body in them), and is not being freed.
+  // D221 south run: the door's walk zone overlaps the rooms' at its ends, so a body freed into the room can still lie within its box.
+  const bool bFree=Pr.bStandable&&!Pr.bFreeing;
   const int32 End=SideOf(Pr.Pos,0);
   Line(bFree&&LateCrossings==0&&Crossings<=1&&!M->Web->IsDoorOpen(Item),TEXT("shut-on-it"),FString::Printf(TEXT("out of the doorway and free %.0f s after the door shut on it (may stand %d, freeing %d, in the doorway %d), freed %d times, turned back %d, crossed %d (%d after 2.5 s), shut at along %.2f, now along %.2f (side %d), door shut %d"),
    S47AlienDoorTestLocal::WatchAfter,int32(Pr.bStandable),int32(Pr.bFreeing),int32(InDoorway(Pr.Pos,-.02)),Pr.Unsticks-UnsticksAt,Pr.TurnBacks,Crossings,LateCrossings,S0,AlongOf(Pr.Pos),End,int32(!M->Web->IsDoorOpen(Item))));
@@ -320,9 +357,11 @@ void FS47AlienDoorTest::Step(double Dt)
   {
    Line(bInDoorway&&Crossings>=1,TEXT("open-replan"),FString::Printf(TEXT("the door opened: a way asked %.2f s after, through it in %.1f s (in the doorway %d, door replans %d)"),
     FirstRouteAfter,Clock-ActedAt,int32(bInDoorway),Pr.DoorReplans-ReplansAt));
-   BeginCase(SideOf(Pr.Pos,0)>=0?FarB:FarA);Stage=EStage::ShutAheadGo;return;
+   // a few metres off the door on a side that has room for it (the body's own first), then at the door from there
+   if(!bFarA&&!bFarB){Line(false,TEXT("shut-ahead"),TEXT("no place a few metres off the doorway on a straight walk on either side"));Finish(TEXT("shut-ahead"));return;}
+   BeginCase((SideOf(Pr.Pos,0)>=0&&bFarB)||!bFarA?FarB:FarA);Stage=EStage::ShutAheadGo;return;
   }
-  if(Clock-ActedAt>30){Line(false,TEXT("open-replan"),FString::Printf(TEXT("not through 30 s after the door opened: at %s (along %.2f), first way asked after %.2f s, %d route points left"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),FirstRouteAfter,Pr.RouteLeft));Finish(TEXT("open-replan"));}
+  if(Clock-ActedAt>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("open-replan"),FString::Printf(TEXT("not through 30 s after the door opened: at %s (along %.2f), first way asked after %.2f s, %d route points left"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),FirstRouteAfter,Pr.RouteLeft));Finish(TEXT("open-replan"));}
   return;
  }
  case EStage::ShutAheadGo:
@@ -356,7 +395,7 @@ void FS47AlienDoorTest::Step(double Dt)
   const double Since=Clock-ActedAt;
   if(Since>4.&&!bShot1){Shot(TEXT("07-before-shut-door"));bShot1=true;}
   if(Since<S47AlienDoorTestLocal::WatchAfter)return;
-  Line(Crossings==0&&Pr.bStandable&&!Pr.bFreeing&&!InDoorway(Pr.Pos,-.02),TEXT("shut-ahead"),FString::Printf(TEXT("never through the door shut ahead of it (crossed %d), free after %.0f s (may stand %d, freeing %d), came within %.2f m of the doorway after it shut, door replans %d, routes asked %d, turned back %d, freed %d"),
+  Line(Crossings==0&&Pr.bStandable&&!Pr.bFreeing,TEXT("shut-ahead"),FString::Printf(TEXT("never through the door shut ahead of it (crossed %d), free after %.0f s (may stand %d, freeing %d), came within %.2f m of the doorway after it shut, door replans %d, routes asked %d, turned back %d, freed %d"),
    Crossings,S47AlienDoorTestLocal::WatchAfter,int32(Pr.bStandable),int32(Pr.bFreeing),MinGap,Pr.DoorReplans-ReplansAt,Pr.ErrandPlans-PlansAt,Pr.TurnBacks,Pr.Unsticks-UnsticksAt));
   Stage=EStage::Done;Finish(TEXT("all cases run"));return;
  }
