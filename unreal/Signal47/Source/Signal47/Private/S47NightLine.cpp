@@ -311,7 +311,7 @@ namespace
   TEXT("Spelling bee at the elementary school {day}. Last year's champion is back, and she is not nervous."),
   TEXT("The Ladies Auxiliary is collecting canned goods for the food pantry. Leave them at the church {day}."),
   TEXT("The youth group from the Baptist church is selling light bulbs door to door {day}. Buy a few. Nobody ever had too many light bulbs."),
-  S47TextCritic::T(TEXT("Graduation pictures are done at the high school {day}. Seniors, wear a clean shirt."),TEXT("Graduation pictures get taken at the high school {day}. Seniors, wear a clean shirt.")),
+  S47TextCritic::T(TEXT("Senior portraits will be made at the high school {day}. Seniors, wear a clean shirt."),TEXT("Graduation pictures get taken at the high school {day}. Seniors, wear a clean shirt.")),
   TEXT("The Mesa Diner will be closed {day} for the cook's daughter's wedding. Congratulations to the family."),
   TEXT("The swimming pool committee meets {day}. There isn't any pool yet. That's what the committee is for."),
   TEXT("Free cheese and butter from the county {day} at the community center. Bring a sack."),

@@ -78,7 +78,7 @@ const TCHAR* Definition(EKind K)
  case EKind::CE2:return TEXT("A close encounter of the second kind: it left physical effects, on the ground, on animals, or on engines, lights and radios.");
  case EKind::CE3:return TEXT("A close encounter of the third kind: someone, or something alive, was seen with it.");
  case EKind::CE4:return S47TextCritic::T(TEXT("A close encounter of the fourth kind: the witness was lost for a while, and there is time missing."),TEXT("A close encounter of the fourth kind: the witness was taken, and there is time missing."));
- case EKind::CE5:return S47TextCritic::T(TEXT("Contact: the witness signalled first, and something answered. Not on any scale yet."),TEXT("A close encounter of the fifth kind: the witness signalled first, and something answered."));
+ case EKind::CE5:return S47TextCritic::T(TEXT("The witness signalled first, and something answered. Not on any scale yet."),TEXT("A close encounter of the fifth kind: the witness signalled first, and something answered."));
  default:return TEXT("");
  }
 }

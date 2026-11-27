@@ -1774,11 +1774,11 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Row(TEXT("Building"), [&Pen, LMargin](const FVector2f& A, const FVector2f&) { Pen.Fill(A + FVector2f(20, -3), FVector2f(6, 6), Ink(), LMargin); });
 			Row(TEXT("Radio telescope"), [&Pen, LMargin](const FVector2f& A, const FVector2f&) { Pen.Lines(Pen.Circle(A + FVector2f(23, 0), 4, 14), Revised(), 1.3f, LMargin); });
 			Y += 30;
-			for (const TCHAR* Line : { TEXT("Revisions shown in purple compiled from aerial"), S47TextCritic::T(TEXT("photographs flown 1984. This information not"),TEXT("photographs taken 1984. This information not")), TEXT("field checked.") }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Revised(), LMargin, 0.f, .5f); Y += 15; }
+			for (const TCHAR* Line : { TEXT("Revisions shown in purple compiled from aerial"), S47TextCritic::T(TEXT("photographs dated 1984. This information not"),TEXT("photographs taken 1984. This information not")), TEXT("field checked.") }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Revised(), LMargin, 0.f, .5f); Y += 15; }
 			Y += 6;
 			Pen.Text(TEXT("Red lines: Public Land Survey, sections 1 mile square."), FVector2f(Px, Y), Small(11), Survey(.9f), LMargin, 0.f, .5f);
 			Y += 22;
-			for (const TCHAR* Line : { TEXT("Topography by photogrammetric methods from aerial"), S47TextCritic::T(TEXT("photographs flown 1977. Field checked 1979."),TEXT("photographs taken 1977. Field checked 1979.")) }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Ink(), LMargin, 0.f, .5f); Y += 15; }
+			for (const TCHAR* Line : { TEXT("Topography by photogrammetric methods from aerial"), S47TextCritic::T(TEXT("photographs dated 1977. Field checked 1979."),TEXT("photographs taken 1977. Field checked 1979.")) }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Ink(), LMargin, 0.f, .5f); Y += 15; }
 		}
 		// The night desk's stamp, in the same purple, a little crooked (D69-20261113: only while it is true, DeskStampShows); and a ring
 		// where a cup stood on the sheet.
