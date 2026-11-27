@@ -90,6 +90,12 @@ public:
  // How long a report waits for Dale before it is let go, in seconds of play.
  static constexpr double HeldTipSeconds=240;
  int32 TipsWaiting() const { return HeldTips.Num(); }
+ // EVENTS-WAIT-20261127 (S47EventsWait.h): call-throughs waiting for Dale's last task to be reached or lapse, and passed on tonight.
+ int32 CallsWaiting() const { return Queued.Num(); }
+ int32 CallsTonight() const { return CallsCount; }
+ // Whether a call-through sent now would wait or be let go (S47EventsWait::CallFate): M1-REACH holds a short-lived thing back
+ // instead of having it told after it is over. False with the switch off.
+ bool CallWouldWait();
  // A call on the CB with its sound and the HUD's CB line. False when it is busy or there is no sound: nothing was said. OnBegun:
  // once, as its first line comes (a call cut off before that never began).
  static bool CbSay(US47Main* M, const TArray<FString>& Lines, const FString& Voice, TFunction<void()> OnBegun = nullptr);
@@ -242,6 +248,17 @@ private:
  struct FHeldTip { FString Tip; double Age=0; TFunction<void()> OnHeard; };
  TArray<FHeldTip> HeldTips;
  bool Deliver(const FString& Tip);
+ // EVENTS-WAIT-20261127: one Dale task at a time. Queued: call-throughs that wait (Clock: when they came in, game seconds); CallsNight
+ // and CallsCount: the night counted and how many he passed on in it; LastCallClock: the last one passed on; QueueLook: seconds to
+ // the next look at his task (the player's place is read once a second). Not saved.
+ struct FQueuedCall { FString Tip; TFunction<void()> OnHeard; double Clock=0; };
+ TArray<FQueuedCall> Queued;
+ int32 CallsNight=0,CallsCount=0;
+ double LastCallClock=-1e9,QueueLook=0;
+ bool bTaskWasOpen=false;
+ bool TaskOpenNow();
+ void CountCallNight(double Clock);
+ void StepQueue(double Dt);
  bool bKeysBound=false,bBandPending=false; // bBandPending: Then is only the look at the service band, and goes if the channel turns on
  void BindKeys();
  void StepHand(double Dt);

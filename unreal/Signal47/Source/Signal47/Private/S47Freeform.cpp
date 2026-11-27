@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47TextCritic.h"
 #include "S47PhotoOwn.h"
 #include "S47CasesWard.h"
 #include "S47GearEdge.h"
@@ -1622,7 +1623,7 @@ void FS47FreeformSession::ReleaseForNewJob()
   R.Gain=FMath::Clamp(P.Gain[0]>=10?P.Gain[0]-8:P.Gain[1]+8,0.,100.);
   R.Bandwidth=FMath::Clamp(P.Bw[0]>=10?P.Bw[0]-8:P.Bw[1]+8,0.,100.);
  }
- Feedback=TEXT("TRACKING (right PC): The array was left on the last target and the receiver on its tuning. Point the array for this job and tune its work card.");
+ Feedback=S47TextCritic::T(TEXT("TRACKING (right PC): Point the array and tune the card for this job first."),TEXT("TRACKING (right PC): The array was left on the last target and the receiver on its tuning. Point the array for this job and tune its work card."));
 }
 bool FS47FreeformSession::SelectJob(int32 Index)
 {
@@ -1996,8 +1997,8 @@ bool FS47FreeformSession::RetainTake()
  // station sounds like without the sky. One already recorded at the rack is kept.
  // R8C-REEL-20261117: after one full review in this save the deck asks only for the ticks
  const TCHAR* Deck=RepeatReview()?TEXT("NEXT: REEL DECK (wall table). Cue to the extra ticks and play them, then MARK and RETAIN."):nullptr;
- if(!J->bControl&&StartControl())Feedback=Deck?FString(TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. "))+Deck:FString(TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."));
- else {Feedback=Deck?FString(J->bControl?TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. "):TEXT("ORIGINAL RETAINED. "))+Deck:FString(J->bControl?TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."):TEXT("ORIGINAL RETAINED. NEXT: REEL DECK (wall table), play the take, mark the extra ticks, press RETAIN."));Changed(Feedback);}
+ if(!J->bControl&&StartControl())Feedback=Deck?FString(S47TextCritic::T(TEXT("TAKE KEPT. The 8-second station reference (antennas out) records by itself. "),TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. ")))+Deck:FString(S47TextCritic::T(TEXT("TAKE KEPT. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."),TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN.")));
+ else {Feedback=Deck?FString(J->bControl?S47TextCritic::T(TEXT("TAKE KEPT. Its 8-second reference is on tape. "),TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. ")):S47TextCritic::T(TEXT("TAKE KEPT. "),TEXT("ORIGINAL RETAINED. ")))+Deck:FString(J->bControl?S47TextCritic::T(TEXT("TAKE KEPT. Its 8-second reference is on tape. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."),TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN.")):S47TextCritic::T(TEXT("TAKE KEPT. NEXT: REEL DECK (wall table), play the take, mark the extra ticks, press RETAIN."),TEXT("ORIGINAL RETAINED. NEXT: REEL DECK (wall table), play the take, mark the extra ticks, press RETAIN.")));Changed(Feedback);}
  return true;
 }
 bool FS47FreeformSession::DeckRetain()
@@ -2049,7 +2050,7 @@ bool FS47FreeformSession::ConfirmOnTape(FJob& J)
  // «source unresolved»): RETAIN at the deck registers it here. The case still opens at the registration (OpenFirstCase, its SOURCE
  // line keeps this original's clock), the packet prints as before. If registering cannot happen now (no power), OPS still can.
  if(RegisterComparison(TEXT("unresolved")))return true;
- Feedback=TEXT("ANOMALY CONFIRMED ON TAPE. It could not be registered from the deck now: OPS (corner PC) / DAILY WORK, Confirm anomaly: source unresolved.");
+ Feedback=S47TextCritic::T(TEXT("ANOMALY ON TAPE. Not filed yet: OPS (corner PC), DAILY WORK, Confirm anomaly."),TEXT("ANOMALY CONFIRMED ON TAPE. It could not be registered from the deck now: OPS (corner PC) / DAILY WORK, Confirm anomaly: source unresolved."));
  Changed(Feedback);return true;
 }
 void FS47FreeformSession::PrintJob(bool bPacket,bool bShow)
@@ -2181,7 +2182,7 @@ void FS47FreeformSession::CollectDuplicate()
   // Reject only this unprovable copy, not the retained observation. Persist the
   // disposition so this ready legacy sheet cannot monopolise the printer again.
   J->bDuplicateRejected=true;
-  Feedback=TEXT("Legacy duplicate rejected: this original has no independent capture-counter record. Original retained unchanged; no finding or payment. The printer is available for other observations. Select another job on OPS / DAILY WORK.");
+  Feedback=S47TextCritic::T(TEXT("Old copy with no capture record. No pay. Pick another job at OPS."),TEXT("Legacy duplicate rejected: this original has no independent capture-counter record. Original retained unchanged; no finding or payment. The printer is available for other observations. Select another job on OPS / DAILY WORK."));
   StopPrinterFeedback();StepPrinter(0);Changed(Feedback);return;
  }
  J->DuplicateClock=J->ReferenceClock+2.4;J->DuplicateInterval=FMath::Max(0.,J->Elapsed-1.);
@@ -2252,7 +2253,7 @@ bool FS47FreeformSession::StartControl()
  if(!FParse::Param(FCommandLine::Get(),TEXT("NoSound"))&&J->CaptureOriginal.Enabled()&&J->Source==1&&!Specialized(J->Phenomenon)&&J->CaseTest<0)
  {J->CaptureControl.Begin(J->Id+TEXT("/control"),true,{});if(LiveCapture)LiveCapture->Stop();}
  if(J->Phenomenon==TEXT("wrong_source")){J->BeamPoint=0;J->BeamAz.Reset();J->BeamEl.Reset();J->BeamAmplitude.Reset();J->bBeamVerified=false;PointBeamControl();Changed(TEXT("TRACKING (right PC): West, east and centre are measured automatically. Wait for completion, then open DAILY WORK at OPS (corner PC), select this job and press Compare and register the retained instrument measurements."));}
- else Changed(J->Phenomenon==TEXT("duplicate_print")?TEXT("RECEIVER RACK: Checking the master register automatically. When complete, collect the duplicate at the PRINTER; the original is retained."):PlainAnomaly(*J)?(J->bPrinted?TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."):TEXT("RECEIVER RACK: The 8-second station reference is running. Then retain the take: RECEIVER (centre PC), RECORD tab, RETAIN TAKE.")) // RX-ANOMALY-FLOW-20261113
+ else Changed(J->Phenomenon==TEXT("duplicate_print")?TEXT("RECEIVER RACK: Checking the master register automatically. When complete, collect the duplicate at the PRINTER; the original is retained."):PlainAnomaly(*J)?(J->bPrinted?S47TextCritic::T(TEXT("TAKE KEPT. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."),TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN.")):TEXT("RECEIVER RACK: The 8-second station reference is running. Then retain the take: RECEIVER (centre PC), RECORD tab, RETAIN TAKE.")) // RX-ANOMALY-FLOW-20261113
   :TEXT("RECEIVER RACK: Eight-second internal reference running automatically; the original is retained. When complete, follow the job hint to OPS for clock measurements or the REEL DECK on the wall table for audio comparison."));
  return true;
 }
@@ -6113,7 +6114,7 @@ bool FS47FreeformSession::CancelCaseJob(int32 Line)
  const auto* C=Cases.Get(Line);if(!C||C->Planned<0||PlannedFieldTest(Line)>=0||C->PlannedJob.IsEmpty())return false;
  const int32 I=Work.IndexOfByPredicate([&](const FJob& J){return J.Id==C->PlannedJob&&J.CaseLine==Line&&!J.bCaseRecorded;});
  // CASETEST-20261109: pointed (or stopped by a spoil) is still before the recording: it can go. Not while it records.
- if(Work.IsValidIndex(I)&&Work[I].Stage>EJobStage::Pointed){Feedback=TEXT("That test is recording now: let it finish and register it. Cancel it on the case board only before START RECORDING.");Changed(Feedback);return false;}
+ if(Work.IsValidIndex(I)&&Work[I].Stage>EJobStage::Pointed){Feedback=S47TextCritic::T(TEXT("Recording now: let it finish and register it. Cancel on the case board only before START RECORDING."),TEXT("That test is recording now: let it finish and register it. Cancel it on the case board only before START RECORDING."));Changed(Feedback);return false;}
  if(Work.IsValidIndex(I)){if(Selected==I){Settle=0;bCrossRunning=false;}Work.RemoveAt(I);if(Selected>I)--Selected;else if(Selected==I)Selected=FMath::Max(0,Work.IndexOfByPredicate([](const FJob& J){return J.Stage!=EJobStage::Filed;}));}
  Cases.CancelPlan(Line);
  Changed(TEXT("OPS / CASE BOARD: Test plan cleared, no result recorded. You may plan another test."));return true;
@@ -6216,7 +6217,7 @@ bool FS47FreeformSession::PlanCaseTest(int32 Line,int32 Test)
   const FString Unavailable=FS47FreeformCases::UnavailableReason(Line,Test,HasKit(TEXT("logger2")));
   if(!Unavailable.IsEmpty()){Feedback=Unavailable;return false;}
   if(Cases.Remaining(Line)<=1){Feedback=FS47FreeformCases::Def(Line).Mystery?TEXT("Only one explanation is left: file your assessment on the case board."):TEXT("Only one explanation is left: register the supported conclusion on the case board.");Changed(Feedback);return false;}
-  if(Cases.TrailCold(Line,DayNumber)){Feedback=TEXT("The trail has gone cold: a fresh control would no longer show anything about that night. You can still file your assessment.");Changed(Feedback);return false;}
+  if(Cases.TrailCold(Line,DayNumber)){Feedback=S47TextCritic::T(TEXT("The trail is cold: a new control would show nothing. You can still file your assessment."),TEXT("The trail has gone cold: a fresh control would no longer show anything about that night. You can still file your assessment."));Changed(Feedback);return false;}
   if(const FString Need=LandTestNeeds(Line,Test);!Need.IsEmpty()){Feedback=TEXT("This control needs ")+Need+TEXT(".");Changed(Feedback);return false;}
   if(Def.Condition==ECaseCondition::FieldWork)
   {
@@ -6719,7 +6720,7 @@ void FS47FreeformSession::OpenCaseBoard(int32 Line,bool bNotes)
   if(!bBacked&&FileAskLine==Line&&FileAskCause>=0&&FileAskCause<FS47FreeformCases::CauseCount&&!Cases.Excluded(Line,FileAskCause))
   {
    const int32 Cause=FileAskCause;
-   Left.Add(T::Small(FString::Printf(TEXT("FILE ANYWAY? / %s, on what you have now. It cannot be taken back, and it will not count in the review."),D.Causes[Cause])));
+   Left.Add(T::Small(FString::Printf(TEXT("FILE ANYWAY? / %s, on what you have now. It cannot be %s, and it will not count in the review."),D.Causes[Cause],S47TextCritic::T(TEXT("undone"),TEXT("taken back")))));
    Left.Add(T::Button(FString(TEXT("File anyway: "))+D.Short[Cause],[this,Line,Cause]{FileAskLine=FileAskCause=-1;ConcludeCase(Line,Cause);OpenCaseBoard(Line);},false));
    Left.Add(T::Button(TEXT("Not yet"),[this,Line]{FileAskLine=FileAskCause=-1;OpenCaseBoard(Line);},true));
   }
@@ -7999,7 +8000,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    MWrong.Stop();
    // Nothing filed: the controls close after a while, the filing does not.
    FS47FreeformSession MLate(nullptr);MLate.Begin(MState);MLate.RecordEvidence(TEXT("carrier_saro"),MLate.CaseFile().ClueText(MLine,0));MLate.TestAdvance(3*86400.);
-   Check(!MLate.PlanCaseTest(MLine,0)&&MLate.FeedbackText().Contains(TEXT("gone cold"))&&MLate.ConcludeCase(MLine,MWas),TEXT("Mystery: a cold trail refuses a new control and still takes the filing"));
+   Check(!MLate.PlanCaseTest(MLine,0)&&MLate.FeedbackText().Contains(S47TextCritic::On()?TEXT("trail is cold"):TEXT("gone cold"))&&MLate.ConcludeCase(MLine,MWas),TEXT("Mystery: a cold trail refuses a new control and still takes the filing"));
    MLate.Stop();
   }
  }

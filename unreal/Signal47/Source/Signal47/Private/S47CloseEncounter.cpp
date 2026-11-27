@@ -1,6 +1,7 @@
 // CLOSE-ENCOUNTERS-20261118 (S47CloseEncounter.h; Docs/Design/Director/NAERKONTAKT-GRADER.md): Hynek's kinds over the night's own
 // records, the month's gates for the dangerous ones, and CE-5, the player answering them.
 #include "S47CloseEncounter.h"
+#include "S47TextCritic.h"
 #include "S47Attention.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
@@ -67,7 +68,7 @@ namespace
 
 const TCHAR* Label(EKind K)
 {
- switch(K){case EKind::CE1:return TEXT("CE-1");case EKind::CE2:return TEXT("CE-2");case EKind::CE3:return TEXT("CE-3");case EKind::CE4:return TEXT("CE-4");case EKind::CE5:return TEXT("CE-5");default:return TEXT("");}
+ switch(K){case EKind::CE1:return TEXT("CE-1");case EKind::CE2:return TEXT("CE-2");case EKind::CE3:return TEXT("CE-3");case EKind::CE4:return TEXT("CE-4");case EKind::CE5:return S47TextCritic::T(TEXT("CONTACT"),TEXT("CE-5"));default:return TEXT("");}
 }
 const TCHAR* Definition(EKind K)
 {
@@ -76,8 +77,8 @@ const TCHAR* Definition(EKind K)
  case EKind::CE1:return TEXT("A close encounter of the first kind: something seen up close, within a few hundred feet, that left nothing behind.");
  case EKind::CE2:return TEXT("A close encounter of the second kind: it left physical effects, on the ground, on animals, or on engines, lights and radios.");
  case EKind::CE3:return TEXT("A close encounter of the third kind: someone, or something alive, was seen with it.");
- case EKind::CE4:return TEXT("A close encounter of the fourth kind: the witness was taken, and there is time missing.");
- case EKind::CE5:return TEXT("A close encounter of the fifth kind: the witness signalled first, and something answered.");
+ case EKind::CE4:return S47TextCritic::T(TEXT("A close encounter of the fourth kind: the witness was lost for a while, and there is time missing."),TEXT("A close encounter of the fourth kind: the witness was taken, and there is time missing."));
+ case EKind::CE5:return S47TextCritic::T(TEXT("The witness signalled first, and something answered. Not on any scale yet."),TEXT("A close encounter of the fifth kind: the witness signalled first, and something answered."));
  default:return TEXT("");
  }
 }
@@ -253,8 +254,8 @@ bool SelfTest(TArray<FString>& Lines)
  {
   bool bWords=true;
   for(const EKind K:{EKind::CE1,EKind::CE2,EKind::CE3,EKind::CE4,EKind::CE5})
-  {const FString L=RecordLine(K);bWords&=L.StartsWith(Label(K))&&L.Contains(TEXT(" kind: "))&&!L.Contains(TEXT("47"))&&L.Len()<160;}
-  bWords&=RecordLine(EKind::None).IsEmpty()&&RecordLine(EKind::CE2).Contains(TEXT("second kind"))&&RecordLine(EKind::CE4).Contains(TEXT("taken"));
+  {const FString L=RecordLine(K);bWords&=L.StartsWith(Label(K))&&(L.Contains(TEXT(" kind: "))||(K==EKind::CE5&&S47TextCritic::On()))&&!L.Contains(TEXT("47"))&&L.Len()<160;}
+  bWords&=RecordLine(EKind::None).IsEmpty()&&RecordLine(EKind::CE2).Contains(TEXT("second kind"))&&RecordLine(EKind::CE4).Contains(S47TextCritic::On()?TEXT("lost for a while"):TEXT("taken"));
   const FString Dale=DaleWarn();
   bWords&=!Dale.IsEmpty()&&!Dale.Contains(TEXT("Close Encounters"))&&!Dale.Contains(TEXT("47"));
   Check(bWords,TEXT("each kind has one plain line for the field record (its label, its kind, no station number), and Dale has his word against answering them"));

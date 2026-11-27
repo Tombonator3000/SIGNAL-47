@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47EventsWait.h"
 #include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
@@ -1403,6 +1404,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
    // MAP-DONE-CIRCLES-20261124: when its mark was found; an older save's found mark takes the clock it is loaded at
    {const double Mk=S47J::Num(O,TEXT("markAt"),-1);S.MarkAt=FMath::IsFinite(Mk)&&Mk>=0?Mk:-1;}
    if(S.MarkAt<0&&S.Kind==TEXT("burst")&&M&&M->Freeform&&M->Freeform->HasFinding(BurstMarkKey(S.Night)))S.MarkAt=M->Freeform->Clock();
+   {const double Ms=S47J::Num(O,TEXT("missedAt"),-1);S.MissedAt=FMath::IsFinite(Ms)&&Ms>=0?Ms:-1;} // EVENTS-WAIT-20261127
    const bool bKind=S.Kind==TEXT("landing")||S.Kind==TEXT("truck")||S.Kind==TEXT("rv")||S.Kind==TEXT("cattle")||S.Kind==TEXT("carcass")||S.Kind==TEXT("houselit")||S.Kind==TEXT("cinema")||S.Kind==TEXT("missing")||S.Kind==TEXT("tracks")||S.Kind==TEXT("burst")||S.Kind==TEXT("bigmark")||S.Kind==TEXT("roadtracks")
     ||S.Kind==TEXT("cairnring")||S.Kind==TEXT("deadbirds"); // NIGHT31-PLACES-20261114
    if(bKind&&S.Night>0&&FMath::IsFinite(S.X)&&FMath::IsFinite(S.Z)&&FMath::Abs(S.X)<1e5&&FMath::Abs(S.Z)<1e5&&FMath::IsFinite(S.Until)&&Sites.Num()<16)Sites.Add(S);
@@ -1487,6 +1489,7 @@ S47J::FObj FS47Happenings::Save() const
    if(S.bFound)S47J::Set(X,TEXT("found"),true);if(S.bDone)S47J::Set(X,TEXT("done"),true);if(S.bHeard)S47J::Set(X,TEXT("heard"),true);
    S47J::Set(X,TEXT("known"),S.bKnown);
    if(S.MarkAt>=0)S47J::Set(X,TEXT("markAt"),S.MarkAt); // MAP-DONE-CIRCLES-20261124
+   if(S.MissedAt>=0)S47J::Set(X,TEXT("missedAt"),S.MissedAt); // EVENTS-WAIT-20261127
    List.Add(MakeShared<FJsonValueObject>(X));
   }
   O->SetArrayField(TEXT("sites"),List);
@@ -1635,6 +1638,14 @@ void FS47Happenings::FillMap(FS47MapView& View) const
  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
  for(const FSite& S:Sites)
  {
+  // EVENTS-WAIT-20261127: told of, waited for until dawn, and nobody came: in pencil where it was, missed.
+  if(S.MissedAt>=0)
+  {
+   FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;
+   const FString What=S.Kind==TEXT("cattle")?TEXT("cattle"):S.Kind==TEXT("houselit")?TEXT("lit window"):S.Kind==TEXT("cinema")?TEXT("Plaza"):S.Kind==TEXT("cairnring")?TEXT("stones"):S.Kind==TEXT("deadbirds")?TEXT("birds"):S.Kind==TEXT("rv")?TEXT("camper"):S.Kind==TEXT("carcass")?TEXT("cow"):S.Kind;
+   P.Label=What+TEXT(", missed");P.bHeard=true;View.Pins.Add(P);
+   continue;
+  }
   if(S.Kind==TEXT("landing")&&S.Az>=0&&S.bKnown)
   {
    FS47MapSector Sec;Sec.Az=S.Az;Sec.Spread=S.Spread;Sec.Label=FString::Printf(TEXT("L%d"),S.Night);View.Sectors.Add(Sec);
@@ -4317,6 +4328,12 @@ void FS47Happenings::StepEvent(double Dt)
  else if(!StepMore(Dt))EndEvent(false);
 }
 
+bool FS47Happenings::SiteTold(const FSite& S)
+{
+ const EReach K=ReachKindOf(S.Kind);
+ if(K==EReach::No)return false;
+ return (K==EReach::Rv||K==EReach::Carcass)?S.bHeard:S.bKnown;
+}
 void FS47Happenings::StepSites(double Dt)
 {
  static_cast<void>(Dt);
@@ -4326,6 +4343,22 @@ void FS47Happenings::StepSites(double Dt)
  for(int32 I=Sites.Num()-1;I>=0;--I)
  {
   FSite& S=Sites[I];
+  // EVENTS-WAIT-20261127 (S47EventsWait.h): told of and not found, it waits for the player past its time, until dawn; then it is missed.
+  if(S.Until>0&&Clock>=S.Until&&S47EventsWait::On()&&S.MissedAt<0)
+  {
+   const S47EventsWait::ESite Fate=S47EventsWait::SiteFate(S.Until,Clock,SiteTold(S),S.bFound,S.bDone,false,true);
+   if(Fate==S47EventsWait::ESite::Hold)
+   {
+    if(!HeldSiteSaid.Contains(S.Serial)){HeldSiteSaid.Add(S.Serial);UE_LOG(LogS47Happen,Display,TEXT("S47: events wait: %s at %s was told of and is not found: it waits for the player until dawn (%s)"),*S.Kind,*S.Title,*S47Hap::ClockText(Clock));}
+    continue;
+   }
+   if(Fate==S47EventsWait::ESite::Missed)
+   {
+    S.MissedAt=Clock;S.bDone=true;S.Until=Clock+S47EventsWait::MissedKeepS;
+    UE_LOG(LogS47Happen,Display,TEXT("S47: events wait: %s at %s was told of and nobody came by dawn: missed (%s), on the sheet until %s"),*S.Kind,*S.Title,*S47Hap::ClockText(Clock),*S47Hap::ClockText(S.Until));
+    M->RequestAutosave();continue;
+   }
+  }
   if(S.Until>0&&Clock>=S.Until)
   {
    FVector At;double Away=1e9;
@@ -4342,6 +4375,7 @@ void FS47Happenings::StepSites(double Dt)
  // Noticed from where the player is: seen in fact (SeenLit), or heard (SiteSounds). Nothing is told; what is kept is what was seen.
  for(FSite& S:Sites)
  {
+  if(S.MissedAt>=0)continue; // EVENTS-WAIT-20261127: missed, it is over
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
   const double Away=AwayFrom(At);
   const double H=HourOfNight(Clock);
@@ -4453,6 +4487,7 @@ void FS47Happenings::SiteSounds()
  if(bTime)SoundNext=Paced+FMath::FRandRange(7.f,14.f);
  for(const FSite& S:Sites)
  {
+  if(S.MissedAt>=0)continue; // EVENTS-WAIT-20261127: missed, silent
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
   const double Away=AwayFrom(At);
   if(S.Kind==TEXT("cattle")&&Away<220&&bTime)
@@ -4522,6 +4557,8 @@ void FS47Happenings::PlaceSites()
  bool bImpact=false; // IMPACT-SITE-20261117
  for(const FSite& S:Sites)
  {
+  // EVENTS-WAIT-20261127: missed, what was the thing itself is over (the film, the herd); what lies there stays as its trace.
+  if(S.MissedAt>=0&&(S.Kind==TEXT("cinema")||S.Kind==TEXT("cattle")))continue;
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
   const double Away=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z));
   const bool bSameLand=bLand||S47OpenLand::LegFor(Area,S.X,S.Z)==Area;

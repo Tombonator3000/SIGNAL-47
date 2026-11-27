@@ -1,4 +1,5 @@
 #include "S47CemeteryV2.h"
+#include "S47TextCritic.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Audio.h"
 #include "S47CalicheAccess.h"
@@ -54,9 +55,9 @@ namespace
 
 	// What the player reads. Plain 1986 English, no names.
 	const TCHAR* const GateText = TEXT("Wrought iron, two leaves between adobe pillars, gone to rust at the feet and the hinges. A drop latch, a cane bolt, and a chain hanging loose with no lock on it.");
-	const TCHAR* const FlowersText = TEXT("Plastic roses and carnations in a coffee can, wired down against the wind. The sun has taken the red to pink and the blue nearly to white. The can is newer than the flowers. Somebody comes back.");
+	const TCHAR* const FlowersText = S47TextCritic::T(TEXT("Plastic roses and carnations in a coffee can, wired down against the wind. The sun has bleached the red to pink and the blue nearly to white. The can is newer than the flowers. Somebody comes back."),TEXT("Plastic roses and carnations in a coffee can, wired down against the wind. The sun has taken the red to pink and the blue nearly to white. The can is newer than the flowers. Somebody comes back."));
 	const TCHAR* const FlowersLook = TEXT("Plastic flowers in a coffee can by the stone, bleached by the sun.");
-	const TCHAR* const FlagText = TEXT("A little flag on a dowel by an upright stone, the kind the veterans' post puts out for Memorial Day. Six months of sun have taken the red out of it, and it hangs limp.");
+	const TCHAR* const FlagText = S47TextCritic::T(TEXT("A little flag on a dowel by an upright stone, the kind the veterans' post puts out for Memorial Day. Six months of sun have bleached the red out of it, and it hangs limp."),TEXT("A little flag on a dowel by an upright stone, the kind the veterans' post puts out for Memorial Day. Six months of sun have taken the red out of it, and it hangs limp."));
 	const TCHAR* const FlagLook = TEXT("A small flag by a veteran's stone, faded nearly pink and grey.");
 	const TCHAR* const LampDay = TEXT("A mercury yard light on a creosoted pole, the kind the co-op puts up for a few dollars a month. The photocell on the head turns it on at dusk.");
 	const TCHAR* const LampNight = TEXT("The yard light hums, a steady buzz from the ballast up on the pole. Moths tick against the glass. Its light is cold and a little green.");

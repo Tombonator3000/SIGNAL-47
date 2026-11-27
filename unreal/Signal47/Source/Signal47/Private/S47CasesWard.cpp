@@ -1,4 +1,5 @@
 #include "S47CasesWard.h"
+#include "S47TextCritic.h"
 #include "S47Freeform.h"
 #include "S47FreeformCases.h"
 #include "S47FreeformJobs.h"
@@ -363,7 +364,7 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
   Check(FC::PiecesNeeded(0)==3&&FC::PiecesNeeded(FC::LandLine)==3&&FC::PiecesNeeded(FC::MysteryLine)==FC::ClueCount,TEXT("CASES-WARD: three pieces close a question; a two-place question closes on its two places"));
   // Out on the land: a field case for Ward; it survives Save and Continue.
   S.RecordEvidence(TEXT("tripcam_d9"),TEXT("The trip camera's frame shows a light low over the wash."));
-  S.RecordEvidence(TEXT("road_tracks_d10"),TEXT("Tyre tracks off the road."));
+  S.RecordEvidence(TEXT("road_tracks_d10"),S47TextCritic::T(TEXT("Tire tracks off the road."),TEXT("Tyre tracks off the road.")));
   S.RecordEvidence(TEXT("place_trace_d10"),TEXT("The ground at the windmill is scorched."));
   const auto* L=S.Cases.Get(FC::LandLine);
   const bool bLand=L&&L->bConcluded&&L->bByPieces&&L->LandPieces>0&&S.CaseFromField(FC::LandLine);

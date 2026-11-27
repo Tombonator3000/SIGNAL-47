@@ -1,4 +1,6 @@
 #include "S47FreeformDirector.h"
+#include "S47EventsWait.h"
+#include "S47TextCritic.h"
 #include "S47WeekCurve.h"
 #include "S47PhotoLoop.h"
 #include "S47TownSites.h"
@@ -129,7 +131,7 @@ namespace
   {
    TArray<FEvent> Out;auto Root=S47J::Read(FreeformEventsJson);
    for(const auto& Value:S47J::Arr(Root,TEXT("events")))
-   {const auto O=Value->AsObject();Out.Add({S47J::Str(O,TEXT("id")),S47J::Str(O,TEXT("family")),S47J::Str(O,TEXT("action")),S47J::Str(O,TEXT("finding")),S47J::Int(O,TEXT("day"),1),S47J::Bool(O,TEXT("night")),S47J::Num(O,TEXT("duration"),60)});}
+   {const auto O=Value->AsObject();Out.Add({S47J::Str(O,TEXT("id")),S47J::Str(O,TEXT("family")),S47J::Str(O,TEXT("action")),S47TextCritic::Us(S47J::Str(O,TEXT("finding"))),S47J::Int(O,TEXT("day"),1),S47J::Bool(O,TEXT("night")),S47J::Num(O,TEXT("duration"),60)});}
    Out.Add({TEXT("roomlight_return"),TEXT("minor"),TEXT("roomlight"),TEXT("A previously switched-off room light was on at return. The original switch operation and a physical readback are retained; no operator identified."),1,false,180});
    Out.Add({TEXT("feeder_presence"),TEXT("investigation"),TEXT("photo"),TEXT("A figure on film out by the remote feeder on the county road."),2,true,85});
    Out.Add({TEXT("array_presence"),TEXT("investigation"),TEXT("photo"),TEXT("A figure on film by the array service cabinet. The cabinet and the service log are worth a look."),3,true,85});
@@ -1077,6 +1079,7 @@ void FS47FreeformDirector::Apply()
    const FString Caller=bMotel?TEXT("The night clerk at the Sierra Motor Court"):Region==TEXT("caliche")||Region==TEXT("diner")?TEXT("Somebody in town"):Region==TEXT("saro")?TEXT("A trucker on the highway"):Region==TEXT("farm")?TEXT("A caller on the county road"):TEXT("A rancher on the county road");
    const FString Tip=LightsTip((M->Freeform->Day()-1)/7,Caller,bMotel?FString(TEXT("the lot")):LightPlaceTitle(LightPlace));
    FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("lights"),LightPlace))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
+   LightsBegan=M->Freeform->Clock();LightsHeldSaid=false; // EVENTS-WAIT-20261127
   }
   // LOOP-R4C: lights over the land mean something: the barn is heard within ten minutes (StepBarn)
   if(Event==TEXT("farm_lights")){BarnFrom=M->Freeform->Clock();UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: farm lights: the barn will be heard within %.0f min"),BarnLatest/60.);}
@@ -2017,6 +2020,23 @@ void FS47FreeformDirector::Step(double Dt)
   // N1110: once, when the player first goes out under the steps; the script is the yard's quiet and the steps going on (nothing if it cannot play)
   if(Stage==0){FS47EventCtx Yard;Yard.Points.Add(TEXT("roof"),Anchor);S47EventScript::Play(M,TEXT("roof_steps_yard"),Yard);}
   bSeen=true;Stage=1;
+ }
+ // EVENTS-WAIT-20261127 (S47EventsWait.h): reported over a place and passed on by Dale, the low lights hang there until the player
+ // comes near enough that they go up, at most S47EventsWait::LightsCapS (or dawn): near the end of their visit they go round once more (their drift's period).
+ if((Event==TEXT("farm_lights")||Event==TEXT("town_lights"))&&M->Freeform)
+ {
+  const double HoldFrom=FMath::Min(Def->Duration,240.)-10.;
+  if(Age>HoldFrom&&HoldFrom>30)
+  {
+   const FS47Predecessor* Dale=M->Freeform->Predecessor.Get();
+   const double Clock=M->Freeform->Clock();
+   const bool bTold=Dale&&Dale->Ask().Kind==TEXT("lights")&&Dale->Ask().Place==LightPlace&&FS47Predecessor::TaskOpenAt(Dale->Ask(),Clock);
+   if(S47EventsWait::LightsWait(S47EventsWait::On(),bForcedEvent,OrbFleeAge>=0,bTold,LightsBegan,Clock))
+   {
+    Age-=FMath::Min(2*UE_DOUBLE_PI/.05,HoldFrom-20.);
+    if(!LightsHeldSaid){LightsHeldSaid=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: events wait: %s over %s wait for the player (Dale's task is out), 2.5 game hours at most"),*Event,*LightPlace);}
+   }
+  }
  }
  // The low lights' visits are of uneven length, written with each one.
  if(Age>(Event==TEXT("dusk_orb")?FMath::Min(Def->Duration,DuskOrb.VisitSeconds()):Def->Duration)&&Event!=TEXT("observer")&&Event!=TEXT("service_presence")&&Event!=TEXT("feeder_presence")&&Event!=TEXT("array_presence"))

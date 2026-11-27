@@ -1,4 +1,6 @@
 #include "S47FieldRadio.h"
+#include "S47EventsWait.h"
+#include "S47TextCritic.h"
 #include "S47Freeform.h"
 #include "S47GearFlicker.h"
 #include "S47Happenings.h"
@@ -198,7 +200,7 @@ void FS47FieldRadio::Stop()
  Sound.Reset(); LastLevel=QuietFor=SeenFor=ThreatFor=LastRadio=CrackleIn=GearNoise=OrdHiss=OrdCrackle=RealNear=0; MusicNow=EMusicTier::Place; LastCue=-1; StrengthNow=StrengthWant=1; StrengthIn=0; SinceNoise=SinceCrackle=1e9; CrackleRun=0; bAvailable=false; LastSeen=LastHunt=false; SinceMessage=1e9;
  // Nothing half said carries over to another game or the title.
  if(Voice)Voice->Stop(); bCaption=false;
- HailLeft=HailAgainIn=TxLeft=0; ThenIn=-1; HailCount=0; Ch3Keys=0; Ch3Idle=0; Then=nullptr; HailAnswer=nullptr; HailMissed=nullptr; SinceLoud=SinceTouch=1e9; HeldTips.Reset(); bBandPending=false;
+ HailLeft=HailAgainIn=TxLeft=0; ThenIn=-1; HailCount=0; Ch3Keys=0; Ch3Idle=0; Then=nullptr; HailAnswer=nullptr; HailMissed=nullptr; SinceLoud=SinceTouch=1e9; HeldTips.Reset(); bBandPending=false; Queued.Reset(); CallsNight=CallsCount=0; LastCallClock=-1e9; QueueLook=0; bTaskWasOpen=false; // (EVENTS-WAIT-20261127)
  if(Root) Root.SetVisible(false);
  if(Hit.IsValid()) Hit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
@@ -800,6 +802,7 @@ void FS47FieldRadio::StepHand(double Dt)
  for(FHeldTip& Held:HeldTips)Held.Age+=Dt;
  HeldTips.RemoveAll([](const FHeldTip& Held){return Held.Age>HeldTipSeconds;});
  if(!HeldTips.IsEmpty()&&ThenIn<0&&TxLeft<=0&&Deliver(HeldTips[0].Tip)){const TFunction<void()> Heard=MoveTemp(HeldTips[0].OnHeard);HeldTips.RemoveAt(0);if(Heard)Heard();}
+ StepQueue(Dt); // EVENTS-WAIT-20261127
 }
 
 // ---------- the CB and the walkie apart (CB-WALKIE-20261108) ----------
@@ -845,9 +848,70 @@ bool FS47FieldRadio::CbSay(US47Main* M,const TArray<FString>& Lines,const FStrin
  });
  return Took>0;
 }
+// EVENTS-WAIT-20261127 (S47EventsWait.h): Dale's last task is still out (and the player's place read for it).
+bool FS47FieldRadio::TaskOpenNow()
+{
+ FS47Predecessor* Dale=M&&M->IsFreeform()&&M->Freeform?M->Freeform->Predecessor.Get():nullptr;
+ return Dale&&Dale->TaskOpen(M->Freeform->Clock());
+}
+void FS47FieldRadio::CountCallNight(double Clock)
+{
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(CallsNight!=Night){CallsNight=Night;CallsCount=0;}
+}
+bool FS47FieldRadio::CallWouldWait()
+{
+ if(!S47EventsWait::On()||!M||!M->IsFreeform()||!M->Freeform)return false;
+ const double Clock=M->Freeform->Clock();
+ CountCallNight(Clock);
+ return S47EventsWait::CallFate(true,TaskOpenNow(),!HeldTips.IsEmpty()||!Queued.IsEmpty(),Clock-LastCallClock,CallsCount)!=S47EventsWait::ECall::Now;
+}
+void FS47FieldRadio::StepQueue(double Dt)
+{
+ if(!S47EventsWait::On()||!M||!M->IsFreeform()||!M->Freeform){Queued.Reset();return;}
+ QueueLook-=Dt;
+ if(QueueLook>0)return;
+ QueueLook=1;
+ const double Clock=M->Freeform->Clock();
+ CountCallNight(Clock);
+ // Read every second, so that a place passed on the way is reached even with nothing waiting.
+ const bool bOpen=TaskOpenNow();
+ if(bOpen!=bTaskWasOpen){bTaskWasOpen=bOpen;if(!bOpen&&!Queued.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47: events wait: Dale's task is over, %d call-through(s) waiting"),Queued.Num());}
+ // What waited too long (45 game minutes), came in on another night or is past its dawn is let go, silently.
+ Queued.RemoveAll([Clock](const FQueuedCall& Q)
+ {
+  const bool bOld=S47EventsWait::QueuedStale(Q.Clock,Clock);
+  if(bOld)UE_LOG(LogTemp,Display,TEXT("S47: events wait: a waiting call-through let go, too old to pass on: %s"),*Q.Tip);
+  return bOld;
+ });
+ if(Queued.IsEmpty()||!HeldTips.IsEmpty()||ThenIn>=0||TxLeft>0)return;
+ const S47EventsWait::ECall Fate=S47EventsWait::CallFate(true,bOpen,false,Clock-LastCallClock,CallsCount);
+ if(Fate==S47EventsWait::ECall::Queue)return;
+ FQueuedCall Q=MoveTemp(Queued[0]);Queued.RemoveAt(0);
+ if(Fate==S47EventsWait::ECall::Drop){UE_LOG(LogTemp,Display,TEXT("S47: events wait: %d call-throughs tonight already, let go: %s"),CallsCount,*Q.Tip);return;}
+ UE_LOG(LogTemp,Display,TEXT("S47: events wait: a waiting call-through goes to Dale now (%d still waiting): %s"),Queued.Num(),*Q.Tip);
+ if(Deliver(Q.Tip)){if(Q.OnHeard)Q.OnHeard();return;}
+ HeldTips.Add({Q.Tip,0.,MoveTemp(Q.OnHeard)});
+}
 void FS47FieldRadio::Report(US47Main* M,const FString& Tip,TFunction<void()> OnHeard)
 {
  if(!M||Tip.IsEmpty())return;
+ // EVENTS-WAIT-20261127: one Dale task at a time; a gap between call-throughs; a few a night.
+ if(S47EventsWait::On()&&M->FieldRadio.IsValid()&&M->IsFreeform()&&M->Freeform)
+ {
+  FS47FieldRadio& R=*M->FieldRadio;
+  const double Clock=M->Freeform->Clock();
+  R.CountCallNight(Clock);
+  const S47EventsWait::ECall Fate=S47EventsWait::CallFate(true,R.TaskOpenNow(),!R.HeldTips.IsEmpty()||!R.Queued.IsEmpty(),Clock-R.LastCallClock,R.CallsCount);
+  if(Fate==S47EventsWait::ECall::Drop){UE_LOG(LogTemp,Display,TEXT("S47: events wait: %d call-throughs tonight already, let go: %s"),R.CallsCount,*Tip);return;}
+  if(Fate==S47EventsWait::ECall::Queue)
+  {
+   if(R.Queued.Num()>=S47EventsWait::MostQueued)R.Queued.RemoveAt(0);
+   R.Queued.Add({Tip,MoveTemp(OnHeard),Clock});
+   UE_LOG(LogTemp,Display,TEXT("S47: events wait: a call-through waits for Dale's last task (%d waiting): %s"),R.Queued.Num(),*Tip);
+   return;
+  }
+ }
  if(M->FieldRadio.IsValid()&&M->FieldRadio->Deliver(Tip)){if(OnHeard)OnHeard();return;}
  // Nobody to hear it on yet: it waits for Dale on the walkie, free and on his channel.
  if(!M->FieldRadio.IsValid())return;
@@ -867,6 +931,7 @@ bool FS47FieldRadio::Deliver(const FString& Tip)
  // (Nor over his own voice still on the set: DALE-WIRE-20261109.)
  if(Relay.IsEmpty()||HailLeft>0||DaleSpeaking()||!Message(Relay))return false;
  UE_LOG(LogTemp,Display,TEXT("S47: report passed on by Dale over the walkie: %s"),*Tip);
+ if(S47EventsWait::On()&&M->IsFreeform()&&M->Freeform){const double Clock=M->Freeform->Clock();CountCallNight(Clock);++CallsCount;LastCallClock=Clock;} // EVENTS-WAIT-20261127
  return true;
 }
 
@@ -878,7 +943,7 @@ void FS47FieldRadio::Take()
  if(FVector::Distance(M->Player->Pos,Root.WorldPosition())>2.4) return;
  bOwned=true; Root.SetVisible(false);
  if(Hit.IsValid()) Hit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
- if(M->UI) M->UI->Toast(FString::Printf(TEXT("FIELD RADIO TAKEN // I'll keep it with me. %s talks on it, %s turns the channel."),*S47Keys::Label(TEXT("walkie")),*S47Keys::Label(TEXT("channel"))),5);
+ if(M->UI) M->UI->Toast(FString::Printf(TEXT("FIELD RADIO %s // I'll keep it with me. %s talks on it, %s turns the channel."),S47TextCritic::T(TEXT("IN HAND"),TEXT("TAKEN")),*S47Keys::Label(TEXT("walkie")),*S47Keys::Label(TEXT("channel"))),5);
  M->RequestAutosave();
 }
 double FS47FieldRadio::Proximity(const FVector& Eye,const FPresence& In,double Reach)

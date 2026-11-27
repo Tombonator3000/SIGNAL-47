@@ -1,5 +1,6 @@
 // story/archivePhone.ts
 #include "S47ArchivePhone.h"
+#include "S47TextCritic.h"
 
 #include "S47Annex.h"
 #include "S47ArchiveDishes.h"
@@ -91,7 +92,7 @@ FS47ArchivePhone::FS47ArchivePhone(FS47ArcDeps InD) : D(MoveTemp(InD))
 		Dr.Examine = [this]
 		{
 			return !DrawerOut() ? FString() : Has(TEXT("arc:reel")) ? FString(TEXT("The fire drawer, out of the wall on its rusted runners. Empty now."))
-				: FString(TEXT("A steel fire drawer let into the wall behind the shelf, out on its runners. Rust on the runners. In the tray, a reel of tape in a grey box: 047."));
+				: FString(S47TextCritic::T(TEXT("A steel fire drawer let into the wall behind the shelf, out on its runners. Rust on the runners. In the tray, a reel of tape in a gray box: 047."),TEXT("A steel fire drawer let into the wall behind the shelf, out on its runners. Rust on the runners. In the tray, a reel of tape in a grey box: 047.")));
 		};
 		I->Add(Dr);
 		FS47Interactable Rc;
@@ -988,7 +989,7 @@ FS47Doc FS47ArchivePhone::ReelDoc()
 	FS47Doc D;
 	D.Id = TEXT("reel047"); D.Title = TEXT("Reel 047 / The box label"); D.Kind = TEXT("typed"); D.Stamp = TEXT("REEL 047");
 	D.Page = TEXT("SARO  RAW TAPE\nREEL  047\nDATE  10-AUG-79\nFREQ  1420.405 MHz\nSURVEY / COMMISSIONING\n\n~ NOT FOR CATALOGUE");
-	D.Transcript = TEXT("A grey reel box from the fire drawer behind the STATION 01 box. The label is typed like every other reel SARO keeps. The pencil under it is not Dale's.\n\nThe tape catalogue on the operations terminal goes from 046 to 048.");
+	D.Transcript = S47TextCritic::T(TEXT("A gray reel box from the fire drawer behind the STATION 01 box. The label is typed like every other reel SARO keeps. The pencil under it is not Dale's.\n\nThe tape catalogue on the operations terminal goes from 046 to 048."),TEXT("A grey reel box from the fire drawer behind the STATION 01 box. The label is typed like every other reel SARO keeps. The pencil under it is not Dale's.\n\nThe tape catalogue on the operations terminal goes from 046 to 048."));
 	return D;
 }
 

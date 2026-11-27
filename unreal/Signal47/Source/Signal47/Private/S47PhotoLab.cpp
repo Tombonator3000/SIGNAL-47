@@ -1,6 +1,7 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
 // paths are US47Chapter1's, moved here unchanged (the Story session's went with chapter one, STORY-OUT-20261123).
 #include "S47PhotoLab.h"
+#include "S47TextCritic.h"
 #include "S47DevWaves.h"
 #include "S47Happenings.h"
 
@@ -238,7 +239,7 @@ void FS47PhotoLab::Toggle()
 	if (FS47DevWaves::On(M)) return; // INVASION-PAD-20261124: the field camera is not raised or asked for in INVASION (its key is the flash, the pad's X reloads)
 	US47FieldCamera* F = Fcam();
 	US47UI* U = Ui();
-	if (F && !F->bHave) { Toast(M->Freeform && M->Freeform->CameraLeftOut() ? TEXT("Your camera is where you were taken.") : TEXT("PHOTO LAB: Collect the field camera from the archive bench.")); return; }
+	if (F && !F->bHave) { Toast(M->Freeform && M->Freeform->CameraLeftOut() ? S47TextCritic::T(TEXT("Your camera is where you last had it."),TEXT("Your camera is where you were taken.")) : TEXT("PHOTO LAB: Collect the field camera from the archive bench.")); return; }
 	if (!EarlyCamera() || !F || !F->bHave) return;
 	if (U && U->Modal()) return;
 	F->Raise(!F->bRaised);

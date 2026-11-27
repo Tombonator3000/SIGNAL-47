@@ -1,4 +1,5 @@
 #include "S47MotelNight.h"
+#include "S47TextCritic.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47Freeform.h"
@@ -137,8 +138,8 @@ void FS47MotelNight::AfterRest(double Morning, double SleptFrom, double Until)
 		F.Consume(bSpare ? TEXT("spare") : TEXT("water"));
 		Text = bSpare ? TEXT("In the morning the truck's tailgate is down and the spare wheel is gone off its bracket. Nothing else is touched, and nobody at the desk saw a thing.")
 			: TEXT("In the morning the truck's tailgate is down and a can of radiator water is gone out of the bed. Nothing else is touched, and nobody at the desk saw a thing.");
-		Record = bSpare ? TEXT("Sierra Motor Court: the truck gone through in the night; the spare wheel taken off its bracket, nothing else.")
-			: TEXT("Sierra Motor Court: the truck gone through in the night; a can of radiator water taken from the bed, nothing else.");
+		Record = bSpare ? S47TextCritic::T(TEXT("Sierra Motor Court: the truck gone through in the night; the spare wheel gone off its bracket, nothing else."),TEXT("Sierra Motor Court: the truck gone through in the night; the spare wheel taken off its bracket, nothing else."))
+			: S47TextCritic::T(TEXT("Sierra Motor Court: the truck gone through in the night; a can of radiator water gone from the bed, nothing else."),TEXT("Sierra Motor Court: the truck gone through in the night; a can of radiator water taken from the bed, nothing else."));
 		break;
 	}
 	case EKind::Party:

@@ -1,4 +1,5 @@
 #include "S47SaroToilet.h"
+#include "S47TextCritic.h"
 #include "S47Main.h"
 #include "S47Web.h"
 #include "S47Walker.h"
@@ -859,7 +860,7 @@ namespace S47SaroToiletLocal
    Look(V2(TEXT("v2Mirror"), V2Mirror), TEXT("The mirror is going black from its edges in. In the dark it holds nothing at all."));
    V2(TEXT("v2Paper"), V2Paper);
    Look(V2(TEXT("v2Towels"), V2Towels), TEXT("Paper towels, the brown kind. One hangs out of the slot, as somebody left it."));
-   Look(V2(TEXT("v2Bucket"), V2Bucket), TEXT("A mop in a bucket of grey water. Whoever had the night shift before you meant to come back for it."));
+   Look(V2(TEXT("v2Bucket"), V2Bucket), S47TextCritic::T(TEXT("A mop in a bucket of gray water. Whoever had the night shift before you meant to come back for it."),TEXT("A mop in a bucket of grey water. Whoever had the night shift before you meant to come back for it.")));
   }
   else
   {

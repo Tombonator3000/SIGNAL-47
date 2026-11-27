@@ -1,5 +1,6 @@
 // story/motelTv.ts
 #include "S47MotelTv.h"
+#include "S47TextCritic.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PointLightComponent.h"
@@ -115,15 +116,15 @@ FS47MotelTv::FS47MotelTv(US47Main* InM, FS47MotelTvDeps InD) : M(InM), D(MoveTem
 			if (Snowing()) { Toast(TEXT("Snow and a hiss. The station signed off at two; nobody has turned the set off."), 4); return; }
 			if (Mode == TEXT("card") && Seen(TEXT("ev:tv"))) { Toast(ShowsFilm() ? TEXT("The broadcast is back. The notebook has the observation, but the picture from that earlier case is unavailable.") : TEXT("The test card again. The notebook has the observation, but the picture from that earlier case is unavailable."), 5); return; }
 			Toast(Mode == TEXT("card") && ShowsFilm() ? TEXT("A strange late-night broadcast. Robes, spacecraft and a promise of visitors from the stars.") : Mode == TEXT("card") ? TEXT("A portable set on the shelf, left on. The station signed off hours ago: the test card, and a thin tone.")
-				: Mode == TEXT("carrier") ? TEXT("Nothing on the screen but grey, and the hum.") : TEXT("The lot, from straight above. The truck exactly where you left it."), 4);
+				: Mode == TEXT("carrier") ? S47TextCritic::T(TEXT("Nothing on the screen but gray, and the hum."),TEXT("Nothing on the screen but grey, and the hum.")) : TEXT("The lot, from straight above. The truck exactly where you left it."), 4);
 		};
 		It.Examine = [this]
 		{
 			if (bChannel && Mode == TEXT("card") && Air == FS47TvProgramme::EAir::SignOff) return FString(TEXT("The flag in a slow wind, and the anthem. The station is signing off for the night."));
 			if (Snowing()) return FString(TEXT("Snow and a hiss: the station is off the air until six. Nobody has turned it off."));
 			return Mode == TEXT("card") && ShowsFilm() && !Seen(TEXT("ev:tv")) ? FString(TEXT("A faded broadcast of a cosmic pageant, flickering behind the glass.")) : Mode == TEXT("card") ? D.Document && D.Document() ? FString(ShowsFilm() ? TEXT("The broadcast is back. The single picture of the lot is kept in the notebook.") : TEXT("The test card again. The single picture of the lot is kept in the notebook."))
-				: Seen(TEXT("ev:tv")) ? FString(ShowsFilm() ? TEXT("The broadcast is back. The notebook has the observation, but the earlier picture is unavailable.") : TEXT("The test card again. The notebook has the observation, but the earlier picture is unavailable.")) : FString(TEXT("Colour bars, and a thin tone. Nobody has turned it off."))
-				: Mode == TEXT("carrier") ? FString(TEXT("A grey field. The hum of a carrier with nothing on it.")) : FString(TEXT("The motel lot, straight down. Your truck, at the same angle you parked it. No camera could stand there."));
+				: Seen(TEXT("ev:tv")) ? FString(ShowsFilm() ? TEXT("The broadcast is back. The notebook has the observation, but the earlier picture is unavailable.") : TEXT("The test card again. The notebook has the observation, but the earlier picture is unavailable.")) : FString(S47TextCritic::T(TEXT("Color bars, and a thin tone. Nobody has turned it off."),TEXT("Colour bars, and a thin tone. Nobody has turned it off.")))
+				: Mode == TEXT("carrier") ? FString(S47TextCritic::T(TEXT("A gray field. The hum of a carrier with nothing on it."),TEXT("A grey field. The hum of a carrier with nothing on it."))) : FString(TEXT("The motel lot, straight down. Your truck, at the same angle you parked it. No camera could stand there."));
 		};
 		M->Inter->Add(It);
 	}
@@ -179,7 +180,7 @@ void FS47MotelTv::Update(double Dt, const FS47MotelTvIn& S)
 		if (bCould && S.May != TOptional<bool>(false) && Dwell > DWELL)
 		{
 			Carrier();
-			Toast(TEXT("On the television the picture is gone: a blank grey screen, and the hum of a carrier with nothing on it."), 5.5);
+			Toast(S47TextCritic::T(TEXT("On the television the picture is gone: a blank gray screen, and the hum of a carrier with nothing on it."),TEXT("On the television the picture is gone: a blank grey screen, and the hum of a carrier with nothing on it.")), 5.5);
 		}
 	}
 	else if (Mode == TEXT("carrier"))

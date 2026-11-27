@@ -1,5 +1,6 @@
 #include "S47Happenings.h"
 #include "S47M1Follow.h"
+#include "S47EventsWait.h"
 #include "S47Audio.h"
 #include "S47CB.h"
 #include "S47Drive.h"
@@ -164,6 +165,8 @@ void FS47Happenings::StepReach()
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  if(ReachNight!=Night){ReachNight=Night;ReachToldTonight=0;}
  if(ReachToldTonight>=2||Paced<RumorTry||!HeldTips.IsEmpty())return;
+ // EVENTS-WAIT-20261127: Dale has a task out (or a call waits, or one came just now): nothing short-lived is told to wait behind it.
+ if(M->FieldRadio.IsValid()&&!CanHearCb()&&M->FieldRadio->CallWouldWait())return;
  const uint32 Sit=SituationNow();
  FReachAsk A;
  A.bSaro=(Sit&Hap::NeedSaro)!=0;A.bIndoors=(Sit&Hap::NeedIndoors)!=0;A.bDrive=(Sit&Hap::NeedDrive)!=0;
@@ -183,7 +186,9 @@ void FS47Happenings::StepReach()
   const FString Voice=K==EReach::Cattle||K==EReach::Cinema?FString(TEXT("man")):K==EReach::HouseLit?FString(TEXT("woman")):FString(TEXT("old"));
   ReachAsked.Add(S.Serial);RumorTry=Paced+40;++ReachToldTonight;
   const TWeakPtr<uint8> Guard=Life;const int32 Ser=S.Serial;
-  Tip({ReachLine(K,Named,false)},Voice,ReachLine(K,Named,true),[this,Guard,Ser]{if(Guard.IsValid())ReachTold(Ser);});
+  // EVENTS-WAIT-20261127: passed on by Dale it is his task as well (one at a time), until the player has been there or dawn.
+  Tip({ReachLine(K,Named,false)},Voice,ReachLine(K,Named,true),[this,Guard,Ser]{if(Guard.IsValid())ReachTold(Ser);},
+   S47EventsWait::On()?FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,ReachEventOf(K),S.Place,true,S.X,S.Z)):nullptr);
   UE_LOG(LogS47M1Reach,Display,TEXT("S47: m1 reach: %s at %s told of to a player under a roof (%.0f m off), day %d %s"),ReachEventOf(K),*S.Title,A.AwayM,F->Day(),*Hap::ClockText(Clock));
   return;
  }
@@ -240,6 +245,8 @@ void FS47Happenings::StepAmWord()
  if(!From||H<*From||H>=*From+DrawWindow)return;
  const uint32 Sit=SituationNow();
  if(!(Sit&Hap::NeedSaro)||!(Sit&Hap::NeedWalkie)||Driving()||FS47FieldRadio::DaleOnAir(M))return;
+ // EVENTS-WAIT-20261127 (review): not while a call-through would wait or be let go; its night is not spent on one never said.
+ if(M->FieldRadio.IsValid()&&M->FieldRadio->CallWouldWait())return;
  AmWordNight=Night;RumorTry=Paced+40;
  const FString Wrong=AmCallerWrong();
  const FString Said=FString::Printf(TEXT("Earl had a caller on 1420 tonight. A woman says last night %s. She says she saw it herself. Earl didn't like it."),*Wrong);
