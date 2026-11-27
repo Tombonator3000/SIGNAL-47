@@ -23,11 +23,11 @@ Ingen natt bruker et tegn mot spilleren før tegnet er lært.
 
 | Lært | Når (reserve) | Brukes | Hvordan det hjelper |
 |---|---|---|---|
-| Radioen drukner før noe kommer (1420 og jevnt sus på walkien) | Natt 6 (Earl natt 7) | Natt 8–16 (tegnporten), 16, 17, 20 | Et forsprang før den bleke kommer |
-| Tonen: lederen er her, de små stanser (bare det). «De små» er alle lagets lavere figurer: små, bleke og droner | Natt 5 hørt, natt 9 forstått (natt 12) | Natt 12, 15, 26, 29, 30 | Et kort vindu |
-| Dronen lyser hvitt og går: den bleke kommer fra den retningen | Natt 10 (hvilken som helst natt i uke 2) | Natt 11–16 (tegnporten), 19 | Bryt sikten med en gang, så kommer ikke hendene |
+| Radioen drukner før noe kommer (1420 og jevnt sus på walkien) | Natt 6 (Earl natt 7) | Natt 8, 16, 17, 18, 19, 20, 23, 24, 25 | Et forsprang før noe kommer. Tegnet lyver aldri: etter en drukning kommer alltid noe |
+| Tonen: lederen er her, de små stanser (bare det). «De små» er alle lagets lavere figurer: små, bleke og droner | Natt 5 hørt, natt 9 forstått (natt 12) | Natt 12, 15, 26, 29, 30 | Et kort vindu. Natt 12 kommer det tidlig bare til den som er stille med lykta av |
+| Dronen lyser hvitt og går: den bleke kommer fra den retningen | Natt 10 (hvilken som helst natt i uke 2) | Natt 12 (gjentakelsen på Caliche-veien), 13, 19 | Bryt sikten med en gang, så kommer ikke hendene |
 | Lyset står over før det går | Natt 17 (Darlene morgen 18, Dale natt 19), virker fra natt 18 | Natt 20 (første gjenkjennelse), 24, 30 | Gå til en vegg, ikke ut på åpen plass |
-| Den bleke går ikke lenger når den ses (stirreregelen) | Natt 19 (telefonen kl. 03:10 er bortvendingen). Koden: `S47Stare::BoldFrom` 5 → 19 bak en cvar [NY-M, S: 10 #59] | Natt 28, 29 | Ikke snu ryggen til den |
+| Den bleke går ikke lenger når den ses (stirreregelen) | Natt 19 (telefonen kl. 03:10 er bortvendingen; trygt lært gjennom vinduet for den som blir inne). Koden: `S47Stare::BoldFrom` 5 → 19 bak en cvar [NY-M, S: 10 #59] | Natt 28, 29 | Ikke snu ryggen til den. Den bleke synes i måne- og stjernelys på 30 m, så stirringen virker uten lykt innenfor det |
 | Søkket, vasket og einerkanten ved Saucer Rock | Natt 7 (slepesporet), 9 og 13 (blyantmerket på kartet) | Natt 24 | Den kjente omveien når veien er sperret |
 | Lagets lys går rundt cryptidenes steder | Natt 22 (Plaza i mørkleggingen) | Natt 29 | Kinoen er et sted laget ikke går |
 | Hvor lagets lys leter | Natt 25 (store natt runde 3 over vogna), natt 28 | Natt 29 | Spilleren vet hvor de er, og hvor de ikke er |
@@ -36,12 +36,78 @@ Tegnet «drukner» brukes ikke natt 29. Da er det død luft i stedet, fordi Earl
 
 ---
 
+## Kjerne og unntak
+
+Én side for byggerne. Alt spilleren må lære, står i sju regler. Ingen ny natt får en regel som ikke er et eksempel på kjernen. Hvert unntak har natt, grunn og en selvtest [NY-M, S: 10 #22, #27, #32].
+
+**Sju kjerneregler**
+
+1. De ser lys og bevegelse og hører lyd. Blitsen ses av alle.
+2. Merket: vær stille og bryt sikten, så faller de tilbake.
+3. Fire tegn før de tar: radioen drukner, dronen melder, tonen, lyset som står over. Tegnporten: hver bortføring, ute og inne, krever at et lært tegn kom i samme møte. Hvilen (to netter) og lærenatta stenger den uansett.
+4. Tonen betyr bare at lederen er her og de små stanser. Det er vinduet.
+5. Lyset som står over: gå til en vegg.
+6. Fra uke 3 står den bleke når du ser på den og kommer når du ser bort.
+7. Bilen er trygg mens den kjører. Hjemme er ikke trygt fra natt 15.
+
+**Fire målere, ett tegn hver**
+
+| Måler | Trinn | Tegnet spilleren ser | Deler aldri tegn med |
+|---|---|---|---|
+| Varseltrinnet | Rolig, merket, leter | Merket-stikket og figurens egen lyd | Tonen, drukningen |
+| Valgt | Sett, valgt, sikker | 1: droner over bilen i skumringen. 2: håndavtrykket på frontruta. 3: SARO forstyrret ved retur | Klokkene (de hører til lyset) |
+| Bildeverdien | Avstand, nytt tegn, NEW/SEEN | Stemplet på bildet i mørkerommet | Ingenting |
+| Tellingen | Ett merke per bortføring | Blyantmerket på dørkarmen inn til kontrollrommet | Reyes' tre merker på linjehytta (sammenlignes, telles ikke) |
+
+**Lydlista: én betydning per lyd**
+
+| Lyd | Betyr bare | Netter |
+|---|---|---|
+| Merket-stikket (0,3 s, felles) | Noen i laget har merket deg | Alle |
+| Tørt klikk | En liten har merket deg | 5– |
+| Våt rasp | Den bleke har merket deg | 8– |
+| Skrangel | Krabben har merket deg | 7, 14, 23, 30 |
+| Dronesuset som skifter tone | Dronen har merket deg | 10– |
+| Trykket i ørene, spillerens egen pust løftes | Den høye har merket deg | 5, 12, 15, 26, 29 |
+| Tonen | Lederen er her, de små stanser | 5, 9, 12, 15, 26, 29, 30 |
+| Jevnt sus på walkien, 1420 drukner | Noe kommer om 20–40 s | 6, 8, 16–20, 23–25 |
+| Full stillhet | Store natt sekund 0, eller lyset står over | 2/3, 17, 20, 24, 30 |
+| Bærebølgen, vinden som stopper, surret | Store natt runde 2, 1 og 3 | 16, 13, 25 |
+| Død luft | Earl er borte | 29 |
+| Drivene og printeren som starter | Arrayet gjør noe (en lyd som kommer) | 1, 4, 15 |
+| Knirket fra Baca-mølla som stanser | Noe står ved mølla | 6, 27, 28 |
+| Tikking fra klokka | Bensinstasjonsmannen | 17, 21, 30 |
+
+Pust er bare spillerens. Ingen lyd betyr det motsatte av en annen: lyder som kommer (drivene, printeren) varsler arrayet, lyder som forsvinner (stillheten, drukningen) varsler laget.
+
+**Unntak**
+
+| Unntak | Natt | Grunn | Selvtest |
+|---|---|---|---|
+| Utfall E ved skjulet | 5 | Toms unntak. Tegnet er tonen, gitt av Dale 01:50. Krever to merker; blitsbildet av den høye er alltid det første | Tatt natt 5 bare med to merker i møtet |
+| Lærenatta tar ingen | 6, 9, 10 | Tegnet læres nå | `Gate` sier nei natt 6, 9, 10 |
+| Natt 17 stengt for spilleren | 17 | Natta er hans | `Gate` sier nei hele natt 17 |
+| Hvile to netter | T, T+1 | Toms regel. Skremselen koster alltid (hviletabellen) | `RestRefuses(2,14,14)`, `(2,14,15)`, `!(2,14,16)` |
+| Bortføring ute bare etter 23 | 8–30 | Toms tidsnivå | `Gate` ute før 23:00 sier nei |
+| Tonen tidlig natt 12 | 12 | Redningen krever ferdighet: stille, lykta av | Tone på tre benker bare etter 5 s stille uten lykt |
+| Pumpa natt 18 | 18 | Redningen krever ferdighet: ute av synet | Klikk bare når den bleke ikke ser spilleren |
+| Natt 24 uten tone | 24 | Den høye er ikke der. Vinduet er rekka som snur | Ingen tone når ingen høy er i nivået |
+| Krabben flytter spilleren | 23, 30 | `CrabTerms`: 150–300 m, 2–4 t | Oppvåkning 150–300 m fra tatt-stedet |
+| Taket og arkivdøra natt 30 | 30 | Bare `TakenGlimpse`, overeksponert bilde, ingen telling | Ingen nytt dørkarmmerke natt 30 |
+| Tre netter inne på rad | Uke 3–4 | Hjemme er ikke trygt | Neste farlige møte legges på SARO |
+| Plaza som ly | 29 | Laget går ikke dit (lært 22) | Ingen lagfigur innen kinoens tomt |
+| Dronene er øyne | 3, 10 | Ikke nærkontakt | `NearEarlyShare` stenger ikke droner |
+| Nordic aldri nærmere enn 40 m | Alle netter han står | Han ser, men hjelper ikke | Avstand til spilleren alltid ≥ 40 m |
+| F10 og prøvestarter | Alle | `bForced` og `carry` | Hoppet natt N setter samme flagg som spilt natt |
+
+---
+
 ## Bortføringskalenderen
 
 Koden bestemmer når det kan skje. Historien legger seg etter det, ikke omvendt.
 
 **Hvem tar** [K: `ES47Taker`, `H/S47Taken.h:15`]:
-- **Den bleke** tar for laget ute. I dag finnes ingen egen kropp for den bleke. Terningene velger Roswell (de små). `ES47Taker::Pale` legges til med Roswell-vilkårene (35–70 min, våkner der de sto), og terningene som velger Roswell, velger Pale [NY-M, S: 10 #23]. Da holder hierarkiregelen «de små tar aldri».
+- **Den bleke** tar for laget ute. I dag finnes ingen egen kropp for den bleke. Terningene velger Roswell (de små). `ES47Taker::Pale` legges til med Roswell-vilkårene (35–70 min, våkner der de sto), og terningene som velger Roswell, velger Pale [NY-M, S: 10 #23]. Da holder hierarkiregelen «de små tar aldri en person» (ting kan de ta: lykta natt 7, kameraet natt 9).
 - **Krabben** kommer for ting, men kan ta den som står i veien (Crab [K]).
 - **Den høye** tar bare det som er sikkert (Tall, 300–420 min, våkner på feltsenga, `bHome` [K: `:28`]).
 - **Cryptidene** (Shade, Grade, Ridge) tar med egne regler og egne tegn [K: `:13–20`]. De er ikke laget.
@@ -51,26 +117,31 @@ Koden bestemmer når det kan skje. Historien legger seg etter det, ikke omvendt.
 | Netter | Lagets bortføring av spilleren | Hvorfor |
 |---|---|---|
 | 1–7 | Nei. Unntak: utfall E ved skjulet natt 5, og bare for den som ble merket to ganger | Ingen fare natt 1–4. E er Toms unntak, levert i HEAD (`s47.loop.WeekCaseEarlyTake 1` [K: `H/S47Taken.h`]) |
-| 8–16, ute til fots | Ja, men bare av den bleke, bare etter kl. 23:00 og bare etter et lært tegn i samme møte: radioen drukner (fra natt 8), dronen meldte (fra natt 11) eller tonen (fra natt 10). Lyset som står over: nei. Før 23:00 blir møtet en skremsel med pris | Tom 27. nov, runde 2: i uke 2 kan spilleren tas ute, varslet av et tegn de allerede har lært [NY-M, S: 10 #22, tegnporten] |
-| 15–16, under tak på SARO | Ja, når `taught:tone` er satt | Porten krever tonen. Lyset i vinduet, strømmen som synker og printeren er varselet, ikke tegnet porten krever. Uten `taught:tone` blir natta skremsel |
+| 8–16, ute til fots | Ja, men bare av den bleke, bare etter kl. 23:00 og bare etter et lært tegn i samme møte: radioen drukner (fra natt 8), dronen meldte (fra natt 11) eller tonen (fra natt 11; natt 10 lærer meldingen og tar ingen). Lyset som står over: nei. Før 23:00 blir møtet en skremsel med pris | Tom 27. nov, runde 2: i uke 2 kan spilleren tas ute, varslet av et tegn de allerede har lært [NY-M, S: 10 #22, tegnporten] |
+| 15–16, under tak på SARO | Ja, når tonen kom i samme møte og `taught:tone` er satt | Samme regel som ute. Lyset i vinduet, strømmen som synker og printeren er varselet, ikke tegnet porten krever. Uten `taught:tone` blir natta skremsel |
 | 17 | Nei for spilleren, hele natta | Natt 17 er hans. `taught:over` settes i natt og virker fra natt 18 |
-| Fra 18 | Ja, ute og inne, med alle lærte tegn | Tegnene er lært |
+| Fra 18 | Ja, ute og inne, når et lært tegn kom i samme møte. Ute bare etter 23:00 | Tegnene er lært. Natt 19 drukner walkien 02:50 ved skålen, natt 23 drukner den når krabben går mot arkivdøra |
 | Etter avreisen natt 30 | Nei | `CrewAwayRefuses` [K: `:70`] |
-| Taket natt 30 | Bare `TakenGlimpse`, uten tellemerke | Slutten skal ikke tas fra spilleren etter 29 netter |
+| Taket og arkivdøra natt 30 | Bare `TakenGlimpse`, uten tellemerke. Glimtet gir det overeksponerte bildet: hvitt, bare kantene av skålene | Slutten skal ikke tas fra spilleren etter 29 netter, men det å bli for ett bilde til koster et svakere sluttbilde |
 
-**Tegnporten** [NY-M, S: 10 #22] erstatter over-porten. `Gate` slipper en bortføring av spilleren ute gjennom bare når et tegn spilleren har lært, gikk foran i samme møte. Hvert tegn har et flagg:
+**Tegnporten** [NY-M, S: 10 #22] erstatter over-porten. Regelen er én, og den står likt i 05–07, 09 og 10:
+
+> Tegnporten: hver bortføring, ute og inne, krever at et lært tegn kom i samme møte. Hvilen (to netter) og lærenatta stenger den uansett.
+
+Hvert tegn har et flagg:
 
 | Flagg | Settes | Tegnet i møtet |
 |---|---|---|
 | `taught:drown` | Natt 6 (eller Earl natt 7) | 1420 eller walkien drukner før den bleke kommer |
 | `taught:report` | Natt 10 (eller første melding senere i uke 2) | En drone lyste hvitt og gikk, og den bleke kom fra den retningen |
-| `taught:tone` | Første gang spilleren hører tonen og ser de små stanse: natt 5, 9 eller 12 | Tonen. Porten under tak natt 15–16 og lederens bortføringer |
+| `taught:tone` | Natt 5 (hørt), 9 eller 12 (forstått): første gang spilleren hører tonen og ser de små stanse | Tonen. Porten under tak natt 15–16 og lederens bortføringer |
 | `taught:over` | Natt 17 (Darlene morgen 18, Dale natt 19). Virker fra natt 18 | Lyset står over |
 
 - Lærenatta for et tegn tar ingen: natt 6, 9 og 10 blir skremsel eller tapt utstyr.
 - Lyset i vinduet natt 15 er et annet bilde enn «lyset står over». Det flytter seg fra vindu til vindu, 20 s per vindu, og senker seg aldri. Det er varselet, ikke et tegn porten bruker.
 - Til `taught:over` virker (natt 18): `Gate` sier nei til `BeginOver` på spilleren, `figure_near` ender uten lys over (den bleke går inn i mørket, lykta blafrer), og ingen scene viser lyset stå over spilleren.
 - Uten et lært tegn blir møtet en skremsel med en pris: lykta blir liggende, eller siste ramme på filmen er svart (gameplay-r2).
+- Hver fare nattekstene skriver, må kunne slå til under porten. Står det en fare i en scene, står tegnet i samme møte også (natt 8 suset 22:00, natt 13 dronen som melder igjen over tunet, natt 16 suset 23:40, natt 19 suset 02:50, natt 22 lyset over rom 6-vinduet, natt 23 suset ved arkivdøra, natt 25 drukningen i bilen, natt 26 og 29 tonen, natt 28 dronen som melder, natt 30 suset ved arkivdøra og lyset over taket).
 
 **Hvile** [K på HEAD: `s47.loop.TakenRest 4`, `P/S47Taken.cpp:68`; branchen `claude/story-code1-20261127`: standard 2 og selvtesten `RestRefuses(2,14,14)`, `RestRefuses(2,14,15)`, `!RestRefuses(2,14,16)`, Tom 27. nov]: tatt natt T gir nei natt T og T+1. Porten er åpen igjen natt T+2. Når porten hviler, spilles nattas scene likevel, med samme varsel og ruter, men lyset slipper til slutt. Det er lettelsen. **Hvilen stenger bare selve bortføringen. Skremselen koster alltid noe:** filmen kan tas, utstyr kan bli liggende, og på de siste nettene tar laget noe bestemt (tabellen). Spilleren får aldri vite at porten hviler.
 
@@ -79,16 +150,21 @@ Koden bestemmer når det kan skje. Historien legger seg etter det, ikke omvendt.
 | 5 (E) | 7 | Ingen (7 er stengt uansett) |
 | 8–13 (ute) | T+2 | Natta etter |
 | 14 (ute) | 16 | 15. Midtpunktet beholder lyset i vinduet og den høye på tunet, men lyset slipper |
-| 15 | 17 | 16 (17 er stengt for spilleren uansett) |
+| 15 | 17 | 16. Ingen bortføring. Prisen: én original mangler i permen ($40 mindre fra MERIDIAN) (17 er stengt for spilleren uansett) |
 | 18 | 20 | Ingen |
-| 19 | 21 | 20. Lyset står over, og veggen holder alltid |
+| 19 | 21 | 20. Lyset står over, og veggen holder alltid. Prisen: lyset eksponerer filmen i kameraet, som natt 21 |
 | 20 | 22 | 21 (rolig natt) |
+| 21 | 23 | 22. Skyggen kommer straks på parkeringen, uten å ta. Prisen: kortene fra rom 6 blir liggende igjen |
 | 22 | 24 | 23. Krabben tar bildet uansett, ingen tar spilleren |
 | 23 | 25 | 24 |
 | 24 | 26 | 25 (rolig natt) |
+| 25 | 27 | 26. Antennefeltet spilles som skremsel, og batteriet tømmes uansett |
 | 26 | 28 | 27 (rolig natt) |
+| 27 | 29 | 28. Nordic står som vanlig, men den bleke kommer tidligere opp sørsiden. Prisen: bildet av Nordic er tapt |
 | 28 | 30 | 29. Den høye tar det spilleren holder i hendene (kamera eller film), og frontlysene på vogn 23 slukker for godt |
 | 29 | 31 | 30. Laget tar det de kom for i arkivet uansett valg. Bare bildet fra taket blir igjen. Taket gir da ingen `TakenGlimpse`, fordi porten sier nei |
+
+Krabben som tar den som holder arkivdøra natt 30, gir også `TakenGlimpse`: spilleren våkner på tunet, 150–300 m ute, i grålysningen, med det overeksponerte bildet, og det laget kom for, er borte fra arkivet. Ingen av sidene gir Gone.
 
 **Tredje gang** [K: `FS47Predecessor::TakenTooOften = 3`, `P/S47Predecessor.cpp:186`, `:914`; `s47.loop.LastStretchOut 1`, `P/S47Taken.cpp:82`]:
 - Den tredje bortføringen gir utfallet Gone **morgenen etter**, ikke dag 30. En ny operatør tar over. Reprieve («Not yet») gir nettene tilbake [D: GAME_BIBLE].
@@ -106,11 +182,12 @@ Ett sansespråk for hele laget [NY-M, M: 10 #27]. Hver figur har sin regel for h
 | Trinn | Hva spilleren ser og hører | Hva spilleren kan gjøre |
 |---|---|---|
 | **Rolig** | Figuren arbeider eller går sin rute | Se, fotografere på avstand |
-| **Merket** | Hodet snur, et kort stillstand. En kort lyd per figur: de små et tørt klikk, den bleke et pust, den høye **trykket** (romlyden dempes som trykk i ørene, og spilleren hører sin egen pust), krabben skrangel, dronen et sus som skifter tone | Fryse, slå av lykta, bryte sikt. Stille og ute av lyset en liten stund faller den tilbake til rolig |
+| **Merket** | Hodet snur, et kort stillstand. Først **merket-stikket** (én felles kort lyd for hele laget), så en kort lyd per figur: de små et tørt klikk, den bleke en våt rasp, den høye **trykket** (romlyden dempes som trykk i ørene, og spilleren hører sin egen pust), krabben skrangel, dronen et sus som skifter tone | Fryse, slå av lykta, bryte sikt. Stille og ute av lyset en liten stund faller den tilbake til rolig |
 | **Leter** | Går til siste sted spilleren var synlig, leter i en ring, gir opp | Gå en annen vei. Kaste en ting for å lokke |
 
 - **Lys og bevegelse ses.** Løping, motor, startforsøk og kastede ting høres. **Blitsen ses av alle.**
 - Dronen som merker, melder: den lyser hvitt og går i rett linje mot horisonten. Brytes sikten med en gang, melder den ikke ([05](05_NETTER_01-10.md#natt-10-øynene-melder)).
+- **Merket-stikket** kommer foran hver merketlyd, så spilleren hører «merket» før de hører hvem. Pust hører bare til spilleren (trykket). Ingen figur puster.
 - **Fire lyder, fire betydninger.** Tonen betyr bare «lederen er her, de små stanser». Trykket i ørene betyr «den høye har merket deg». Full stillhet (Oz) betyr bare sekund 0 i store natt og lyset som står over. Walkien har bare én betydning: et jevnt sus betyr at radioen drukner. Walkien knitrer ikke ved «merket» [NY-I, S: lyddesign, 10 #32].
 - Bilen er ikke fri. Motor og frontlys høres og ses som alt annet. Mens bilen kjører, kan ingen bortføring skje [K: `P/S47Taken.cpp:195`, `:218`, `bDriving`]. Et bilde fra bil i fart er ett avstandstrinn ned (10 #29).
 - Feltguiden får én side første gang spilleren ser «merket».
@@ -123,7 +200,7 @@ Trinnene i [03](03_HIERARKI_I_SPILL.md#4-hvordan-atferden-endrer-seg-med-det-spi
 | Trinn | Tegnet spilleren kan se | Hva det gir |
 |---|---|---|
 | **1 Sett** | Dronene står over bilen på tunet i skumringen | De små titter inn. Dronene ses der spilleren pleier å være |
-| **2 Valgt** | Dashklokka går foran stasjonsklokka, og avviket vokser for hver natt | `Refind` oftere. Lyset kan stå over spilleren (fra natt 18) |
+| **2 Valgt** | Et langt håndavtrykk i støvet på frontruta til bilen om morgenen. Det blir lengre for hver natt på trinnet (gjenbruker avtrykket, 10 #39). Klokkene brukes ikke: de hører til lyset | `Refind` oftere. Lyset kan stå over spilleren (fra natt 18) |
 | **3 Sikker** | SARO er forstyrret ved hver retur. Den bleke står i kanten av antennefeltet hver natt | Den høye venter ved SARO. Ruter blir avskåret oftere |
 
 **Ned igjen:** to netter uten å bli merket gir ett trinn ned. Å sende originalene med ROUTING 7 dag 16 gir også ett trinn ned. Aldri under 1 etter natt 15. Det gir spilleren et ekte valg: holde seg usett to netter, eller presse på for bedre bevis og ta et høyere trinn.
@@ -133,14 +210,14 @@ Trinnene i [03](03_HIERARKI_I_SPILL.md#4-hvordan-atferden-endrer-seg-med-det-spi
 | Ned fra | Det spilleren ser | NOW-raden |
 |---|---|---|
 | 3 til 2 | SARO er urørt ved retur. Feltkanten er tom | «NOW: the field edge is empty.» |
-| 2 til 1 | Dashklokka går likt med stasjonsklokka igjen | «NOW: the dash clock agrees again.» |
+| 2 til 1 | Frontruta er ren om morgenen | «NOW: the windshield is clean.» |
 | 1 til 0 (bare før natt 15) | Ingen droner over bilen i skumringen | «NOW: no lights over the truck.» |
 
 ## Opptrappingsstigen
 
 Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]. Hver gjentakelse endrer én ting:
 
-- **Den bleke:** (1) i kanten av lykta, går når den ses (natt 8, 10); (2) på andre siden av bilen (13); (3) raker grusen og snur seg for lyd (18); (4) går ikke når den ses, står stille, stirreregelen, første gang med en ny lyd: pusten stopper (19); (5) kommer opp sørsiden av varden mens spilleren ser bort (28).
+- **Den bleke:** (1) i kanten av lykta, går når den ses (natt 8, 10); (2) står ved SARO-gjerdet når spilleren kommer hjem, for den som ble meldt ved steinen (13), og en benk nærmere i kirka for den som ble meldt på veien (12); (3) raker grusen og snur seg for lyd (18); (4) går ikke når den ses, står stille, stirreregelen, første gang med en ny lyd: raspen stopper (19); (5) kommer opp sørsiden av varden mens spilleren ser bort, og Baca-mølla stanser 10 s før (28).
 - **Dronene:** over skålene (uke 1), ved vinduene på hovedbygget (15), over bilen (19), over stedet de leter (24), utenfor kontrollromsvinduet (27).
 
 ## Søvn, SARO og F10
@@ -162,7 +239,7 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 
 **Natt 15, SARO.** Midtpunktet. Første natt der hjemmet ikke er trygt.
 
-- **Utløser:** planlagt. På vei hjem følger lyset bilen som før, men ved porten snur det ikke ([06](06_NETTER_11-20.md)). Kortet holder spilleren ved OPS fra 22:00. Scenen kommer første gang spilleren er inne etter 02. Porten kan si ja under tak fra natt 15, på `taught:tone` [D].
+- **Utløser:** planlagt. Kortene kommer ett om gangen: «ALDERETE BARN · 01:00 · collect the trail camera», så «SARO OPS · from 02:00 · log the array». Jobben sender spilleren hjem, og på vei hjem følger lyset bilen som før, men ved porten snur det ikke ([06](06_NETTER_11-20.md)). Scenen kommer første gang spilleren er inne etter 02. Om morgenen viser siste ramme på Dales viltkamera (01:31) lyset over låvetaket. Porten kan si ja under tak fra natt 15, på `taught:tone` [D].
 - **Pauser:** hvert varsel får stå alene. 0 s lyset snur ikke. 20 s det står utenfor kontrollromsvinduet. 40 s lysrørene summer lavere. 60 s printeren slår én linje i sekundet. 90 s lyset flytter seg til neste vindu. 2 min 30 s tonen, og printeren stopper.
 - **Varsel:**
   - Strømmen synker (lysrørene summer lavere).
@@ -176,7 +253,8 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 - **Fluktruter og siktbrudd:**
   - Kontrollrommet → arkivet → gangen → servicedøra → ut. Eller kontrollrommet → gangen → hoveddøra → bilen.
   - Pulten og arkivbordet gir skjul [K: `H/S47Hide.h`].
-  - Lyset av og stillhet: den høye går etter 3–5 min.
+  - Lyset av og stillhet: den høye går etter 3–5 min. Dale sier det når lyset glir over gjerdet: «Lamp. Off.»
+- **Risiko med gevinst:** etter tonen står den høye på tunet i lyset fra vinduet. Et bilde av den gjennom vinduet er et nytt tegn (4×, den høye på SARO). Men vinduet ser spilleren, trykket kommer, og porten er åpen, fordi tonen gikk foran i samme møte.
 - **Hvis den åpenbare veien er sperret:** står den høye ved hoveddøra, er servicedøra ut mot antennene veien, og omvendt. Begge går til bilen.
 - **Følger:**
   - Stille: om morgenen er en stol flyttet og et skap åpent [K: `H/S47SaroDisturbed.h`].
@@ -221,10 +299,12 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
   - eller kjørte inn under taket natt 17.
 
   Ellers kommer det fra Hives minne av alt spilleren har gjort (trinn 2 nås på SARO også, [03](03_HIERARKI_I_SPILL.md#4-hvordan-atferden-endrer-seg-med-det-spilleren-har-gjort)).
-- **Varsel** (fire, med pauser mellom): sabotasjen på antenne 4 i skumringen, hundene på Alderete tier kl. 22, en drone står over bilen på tunet kl. 00:30 (trinn 1 sitt tegn), og kl. 02:50 står den bleke i kanten av antennefeltet. Dashklokka og 1420 er spart til natt 20.
+- **Varsel** (fire, med pauser mellom): sabotasjen på antenne 4 i skumringen, hundene på Alderete tier kl. 22, en drone står over bilen på tunet kl. 00:30 (trinn 1 sitt tegn), og kl. 02:50 står den bleke i kanten av antennefeltet. I samme sekund suser walkien jevnt i 6–8 s: radioen drukner, lært natt 6. Det er tegnet i møtet, og porten er lovlig åpen ved skålen. Dashklokka og 1420 er spart til natt 20.
+- **Sikten:** den bleke synes i måne- og stjernelys på 30 m. Stirringen virker uten lykt innenfor det. Lykta gjør bare at den ser spilleren tilbake.
 - **Hvordan de søker:** lykta treffer den bleke, og den går ikke. Den står stille (stigen, trinn 4). Kl. 03:10 ringer telefonen på OPS-pulten, med ryggen mot vinduet. Spilleren må snu seg for å svare. Når spilleren snur seg tilbake, står den bleke ved gjerdet, halvveis nærmere. Det er stirreregelen, lært i det sekundet spilleren ser bort [K: `H/S47Stare.h`; kodebehov 10 #59].
 - **Dale ringer 03:10** uten oppdrag (03:10 er et bevisst motiv: Dales time, da Reyes ringte ham siste gang, [07](07_NETTER_21-30.md#natt-27-båndet)): «Read me the sky. What do you see.» Spilleren snur seg mot vinduet. «Good. Nothing is good.» Han hører ikke at spilleren ikke svarer. Han blir på linja ett minutt til [F, 10 #19]. Har spilleren ikke sett natt 17 eller hørt Darlene: «The light stood over him first. A long time. He walked out to it.» Det setter `taught:over`.
-- **Risikoen, én gang:** porten er åpen natt 19 hvis spilleren ikke ble tatt natt 18. Inne er forberedelsen nattas arbeid: lyset av, dørene låst, permen flyttet (tre NOW-rader som krysses av med blyant). Reparasjonen av antenne 4 er valgfri og er nattas fare (feilen kan spores fra 02:30, når nattsveipet går): spilleren må vende seg mot skålen for å jobbe, og hver gang de ser bort fra den bleke, er den nærmere. Tre arbeidsrunder gir ferdig skål. Ved 5 m tar den bleke verktøykassa, og skålen er tapt for natta. Avbrutt reparasjon gir standing ned og en drone over bilen natt 20 (trinnet opp).
+- **Inne er stedet å lære stirreregelen trygt:** den som blir inne, får Dales samtale 03:10 i telefonen, ser bort fra vinduet og ser den bleke nærmere når de ser tilbake. LEARNED-raden «LEARNED: it comes when you look away» kommer for begge. Den som er ute, lærer den med en pris.
+- **Risikoen, én gang:** porten er åpen natt 19 hvis spilleren ikke ble tatt natt 18, og bare etter suset 02:50. Inne er forberedelsen nattas arbeid: lyset av, dørene låst, permen flyttet (tre NOW-rader som krysses av med blyant). Reparasjonen av antenne 4 er valgfri og er nattas fare (feilen kan spores fra 02:30, når nattsveipet går): spilleren må vende seg mot skålen for å jobbe, og hver gang de ser bort fra den bleke, er den nærmere. Tre arbeidsrunder gir ferdig skål. Ved 5 m tar den bleke verktøykassa, og skålen er tapt for natta. Avbrutt reparasjon gir standing ned og en drone over bilen natt 20 (trinnet opp). Verktøykassa trengs igjen natt 26 for å starte strømmen i driftsbygget. Uten den må spilleren bruke reservebryteren i hovedbygget, som ligger lengre unna.
 - **Følger:** forberedelsen virker natt 20, og spilleren ser at den virker, også den som blir inne: låst dør gjør at håndtaket ikke rører seg, ulåst dør prøves én gang. Lys av gjør at lyset går forbi vinduet.
 - **Hvorfor det virker:** spilleren kjenner tegnene fordi de så dem i går hos en annen. Det er Toms regel 1.
 
@@ -235,8 +315,9 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 **Natt 20.** Første konkrete forsøk. Samme fenomen som tok bensinstasjonsmannen.
 
 - **Utløser:**
-  - Spilleren er ute til fots etter 22, eller på SARO-tunet etter 02.
-  - Porten sier ja (natt 20, ute eller under tak), med mindre spilleren ble tatt natt 19.
+  - Spilleren er ute til fots etter 23:00, eller på SARO-tunet etter 02. Kortet er «SARO YARD · after 23:00».
+  - Porten sier ja (natt 20, ute eller under tak), med mindre spilleren ble tatt natt 19. Tegnet i møtet er lyset som står over.
+  - Ute til fots 22:00–23:00 kan lyset stå langt borte over flaten, men det kommer ikke nærmere. Det er en skremsel, og prisen er lykta, som flimrer og dør til spilleren er under tak.
 - **Varsel:**
   - Lyset står stille 15–20 m over bakken et stykke foran spilleren.
   - Det lyser ikke ned. Det står bare, svakt, lenge nok til å lese og gå [K: `H/S47Taken.h:52–55`].
@@ -273,16 +354,16 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 
 - **Hva som finnes:**
   - Klokka går fram én gang. `SafeAt` er «Last time I am sure of» [K: `H/S47Taken.h:47`].
-  - Hvem som tar, bestemmer hvor lenge og hvor spilleren våkner [K: `H/S47Taken.h:13–31`, `H/S47TakenWake.h`]: kirkegården, et bakrom i byen, rom 6, feltsenga eller der de sto.
+  - Hvem som tar, bestemmer hvor lenge og hvor spilleren våkner [K: `H/S47Taken.h:13–31`, `H/S47TakenWake.h`]: kirkegården, et bakrom i byen, rom 6, feltsenga, der de sto (den bleke) eller 150–300 m unna (krabben).
   - Én ekstra ramme på neste film, eller en drøm [K: `H/S47TakenGlimpse.h`].
   - Utstyr kan bli liggende [K: `Leaves`].
 - **Det historien legger til [F]:**
   1. **Lappen i egen hånd.** Ved oppvåkning står en linje i notatboka spilleren ikke husker å ha skrevet: tiden de mistet, i minutter. Idéen finnes i lost-nights-koden (webkode, ikke kontrollert for Freeform) [D: `H/S47LostNights.h`] og i FORSLAG natt 15.
   2. **Tellingen fortsetter.** Hver bortføring gir dørkarmen inn til kontrollrommet på SARO et nytt merke (T8). Reyes' telling på linjehyttas dørkarm stoppet på tre. Etter den andre sier Dale: «Twice now. He had three.»
-  3. **Klokkene er uenige.** Dashklokka, stasjonsklokka og arrayets logg viser hver sin tid (Hill-motivet). Gapet måles, det forklares ikke (GAME_BIBLE regel 6).
+  3. **Loggen er uenig.** Arrayets logg og stasjonsklokka viser hver sin tid for bortføringen (Hill-motivet). Gapet måles, det forklares ikke (GAME_BIBLE regel 6). Dashklokka brukes ikke her: den hører til lyset (hopper natt 20, stopper natt 20 inne og natt 30).
 - **Natt 23:**
-  - Blir spilleren tatt i arkivet (krabben, Crab), våkner de i arkivet der de sto, med lappen på pulten.
-  - Lappen sier: «04:12. Binder open. I did not open it.» [F, ny tekst]
+  - Blir spilleren tatt i arkivet (krabben, Crab), våkner de ute på tunet, 150–300 m fra arkivet, 2–4 timer senere (krabbens regel, `CrabTerms` [K: `P/S47Taken.cpp:61`]), med lappen i lomma.
+  - Lappen er i egen håndskrift, med et klokkeslett en halvtime før oppvåkningen, for eksempel «04:12. Binder open. I did not open it.» for den som våkner 04:42 [F, ny tekst].
   - Permen er åpen, og én lomme er tom.
 - **Følger:** ingen ny jakt ved oppvåkning (GAME_BIBLE regel 7). Porten hviler i natta og natta etter. Et nytt merke på dørkarmen inn til kontrollrommet. Den tredje gir Gone morgenen etter ([kalenderen](#bortføringskalenderen)).
 
@@ -292,7 +373,7 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 
 **Natt 24, Saucer Rock og ferista.** Det samme området som natt 9 og 13. Nå leter de der. Det er tredje og siste gang stedet brukes.
 
-- **Utløser:** spilleren er ved Saucer Rock etter mørket. Uke 4 ute: fullt fra mørket [K]. Mange kommer for å hente det krabben tok natt 23, som ligger i landingsringen ([07](07_NETTER_21-30.md)). **Fella ved ferista kommer bare når dronene har sett spilleren i letefeltet.** Den som henter tingen fra kanten, lavt og i tonens vindu, kan kjøre hjem. Den som går rett inn, blir sett, og fella kommer. Den som ikke henter, kjører hjem og mangler tingen natt 30.
+- **Utløser:** spilleren er ved Saucer Rock etter mørket. Uke 4 ute: fullt fra mørket [K]. Mange kommer for å hente det krabben tok natt 23, som ligger i landingsringen ([07](07_NETTER_21-30.md)). **Fella ved ferista kommer bare når dronene har sett spilleren i letefeltet.** Den som henter tingen fra kanten, lavt og i rekkas vindu, kan kjøre hjem. Vinduet er rekka av små: ved enden av hver linje snur de og går tilbake, 8–10 s med ryggen til ringen. Natt 24 har ingen tone, fordi den høye ikke er der. Den som går rett inn, blir sett, og fella kommer. Den som ikke henter, kjører hjem og mangler tingen fra neste natt: er det lykta, har spilleren ingen lykt natt 25–26; er det bildet fra veggen, står rektangelet tomt, og Wards telex natt 25 får tillegget «ONE PRINT SHORT.»
 - **Varsel:**
   - Dronene går linjer lavt over flaten («over stedet» [K: ALIEN_AGENDA uke 4]).
   - Kuene står i veien ved ferista. Ikke i ring, men i en rekke, alle hoder mot bilen.
@@ -309,7 +390,7 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 - **Hvis den åpenbare veien er sperret:** det er hele scenen. Bilen er ikke veien. Terrenget er det.
 - **Følger:**
   - Hjem til fots med bildene. Bilen står ved ferista om morgenen med døra åpen og motoren kald. Den hentes om dagen (koster tid).
-  - For sent: bortføring, og spilleren våkner der de sto.
+  - For sent (etter 23:00, etter drukningen 25 s før ferista): bortføring, og spilleren våkner der de sto.
 - **Hvorfor det virker:** Toms regel 2. Rolige timer ga tid til å lære stedet. Nå har kunnskapen verdi.
 
 ---
@@ -318,12 +399,12 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 
 **Natt 29.** Lederen er sikker. Spilleren står alene.
 
-- **Utløser:** natt 29 for alle. Trinn 3 gjør det tettere.
-- **Varsel:** ingen radio. Earl går til død luft kl. 22:40, ikke bærebølge [NY-M, S: 10 #38]. På vei ut gjennom byen er alt mørkt. Bare Plaza-kinoen lyser, og lagets lys går rundt den. NOW-raden «NOW: PLAZA CINEMA · lights on» kommer når spilleren passerer. Dale forsvinner midt i en setning når spilleren er 40 m fra vogna («Are you at the car? Tell me what—»), utløst av ankomsten, ikke klokka [F]. Ikke et walkiesignal, han er bare borte.
+- **Utløser:** natt 29 for alle. Kortet er «WAGON 23 · after 23:00 · take the last picture». Scenen starter når spilleren er 40 m fra vogna **og** klokka er over 23:00. Kommer spilleren før, står vogna mørk i død luft (fra 22:40), med termosen synlig gjennom ruta. Trinn 3 gjør det tettere.
+- **Varsel:** ingen radio. Earl går til død luft kl. 22:40, ikke bærebølge [NY-M, S: 10 #38]. På vei ut gjennom byen er alt mørkt. Bare Plaza-kinoen lyser, og lagets lys går rundt den. NOW-raden «NOW: PLAZA CINEMA · lights on» kommer når spilleren passerer. Dale forsvinner midt i en setning når spilleren er 40 m fra vogna («Are you at the car? Tell me what—»), utløst av ankomsten etter 23:00 [F]. Ikke et walkiesignal, han er bare borte.
 - **Høyst én tilbakekomst:** har spilleren glippet både natt 25 og natt 28, flyttes MERIDIAN-bilen til morgenen natt 30 (den står ved SARO-porten og kjører når spilleren kommer ut). Natt 29 skal være ensom.
 - **Hvordan de søker:**
   - Ved vogna (ett av de tre 1947-stedene, ikke Tafoya Flat): frontlysene på vogn 23 går på av seg selv når spilleren er 40 m unna. Tonen kommer bak spilleren, nær.
-  - Den høye går ut av mørket bak vogna. Den går, løper aldri. Det er første gang den går rett mot spilleren i det åpne. Den går mot siste sikre sted og venter der.
+  - Den høye går ut av mørket bak vogna. Den går, løper aldri. Det er første gang den går rett mot spilleren i det åpne. Den går mot siste sikre sted og venter der: den stiller seg mellom spilleren og bilen. Spilleren må gå rundt, langs buen fra natt 25 eller linjene fra natt 28.
   - Den bleke går foran og finner igjen.
   - De små holder linjene ute. Når den høye snur seg, stanser de (natt 9 og 26). Det gir vinduet.
 - **Fluktruter og siktbrudd:**
@@ -343,9 +424,9 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 4. Hver flukt har to ruter som går begge veier (AGENTS-regelen).
 5. Bilen er trygg mens den kjører [K: `P/S47Taken.cpp:181`, `:204`]. Den kan dø eller bli omringet, men den tar aldri.
 6. Etter en bortføring hviler porten i natta og natta etter [K: `s47.loop.TakenRest`, standard fra 4 til 2, Tom 27. nov].
-7. Ingen bortføring på et tegn spilleren ikke har lært (tegnporten).
+7. Tegnporten: hver bortføring, ute og inne, krever at et lært tegn kom i samme møte. Hvilen (to netter) og lærenatta stenger den uansett.
 8. Det farligste står alltid i kanten av lyset, aldri midt i det.
-9. **Ingen nærkontakt før kl. 22.** Før 22 ses figurene bare langt unna eller som tegn: den bleke i kanten av beitet natt 8, dronene over flaten natt 13, lyset over vogna natt 25. Bortføring ute bare etter kl. 23. Kodens `NearEarlyShare` (15 %) må gi bare fjernsyn før 22 [NY-M, S: 10 #61].
+9. **Ingen nærkontakt før kl. 22.** Før 22 ses figurene bare langt unna eller som tegn: den bleke i kanten av beitet natt 8, dronene over flaten natt 13, lyset over vogna natt 25. Bortføring ute bare etter kl. 23. Kodens `NearEarlyShare` (15 %) må gi bare fjernsyn før 22 [NY-M, S: 10 #61]. Dronene er øyne, ikke nærkontakt: dronene over antennene natt 3 og over spilleren natt 10 stenges ikke av regelen.
 10. **Full stillhet (Oz) bare ved store natt og lyset som står over.** Hver store natt-runde har sin egen lyd: natt 2 stillheten, natt 13 vinden som stopper, natt 16 bærebølgen, natt 25 et lavt surr fra lyset som leter. Den høyes merket er trykket i ørene.
 
 ---
@@ -357,17 +438,22 @@ Tallene under er for dem som bygger og prøver. De står aldri på skjermen, og 
 | Regel | Tall | Brukes |
 |---|---|---|
 | Merket faller tilbake til rolig | 4–6 s stille og ute av lyset | Alle figurer |
-| Trykket (den høyes merket) | Lavpass på romlyden i 2–4 s, pusten løftes | 5, 12, 26, 29 |
+| Merket-stikket | Én kort lyd, 0,3 s, foran hver merketlyd | Alle figurer |
+| Trykket (den høyes merket) | Lavpass på romlyden i 2–4 s, pusten løftes | 5, 12 (bare hvis den høye i døra ser spilleren), 15, 26, 29 |
+| Tonen tidlig natt 12 | Spilleren stille med lykta av i minst 5 s når den bleke er tre benker unna | 12 |
+| Pumpa natt 18 | Klikker bare når spilleren er ute av synet til den bleke | 18 |
+| Den bleke synes uten lykt | 30 m i måne- og stjernelys | 19– |
 | Skjulet: utfall E | Andre gang merket i samme møte | 5 |
 | Tonen: de små stanser | 4–6 s | 9, 12, 15, 26, 29, 30 |
 | Lederen avbryter en liten som jakter | Innen 40 m | 03 regel 6 |
 | Dronen melder | Hvit i 3 s, så rett linje; den bleke kommer 5–10 min etter | 10, 11–16, 19 |
 | Dronene ved antennene viker | Ca. 7 m | 3 |
-| Radioen drukner | Bærebølge 6–8 s, 20–40 s før noe kommer | 6, 8–16, 16, 17, 20 |
+| Radioen drukner | Bærebølge 6–8 s, 20–40 s før noe kommer (natt 18: 20 s før kassaklokka) | 6, 8, 16, 17, 18, 19, 20, 23, 24, 25 |
 | Blitsen lader ikke nær fartøyet | Innen 30 m | 9, 30 |
 | Skjulet: bilen er vei ut | Leteren over 40 m unna og 20 s stille, uansett etter 5 min | 5, 7 (reserven) |
 | Den høye leter ved skjulet | 90 s eller fire sjekker (reserven natt 7: 150 s) | 5, 7 |
 | Den bleke leter etter oppdaget | 60 s | 8 |
+| Tidshopp i bilen | Sitte stille i bilen ved porten spoler til neste beat | 8 |
 | Lyset står over før det går | 20 s, går etter 60–90 s | 17, 20, 24 |
 | Bilen starter ikke under lyset | 10 s | 20 |
 | Vegg innen rekkevidde | Innen 40 m på hvert sted natt 20 | 20 |

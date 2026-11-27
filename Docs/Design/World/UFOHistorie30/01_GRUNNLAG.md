@@ -45,7 +45,7 @@ Andre steder med egen kode: Caliche Junction-trafoen (`H/S47Substation.h`), skol
 | Tafoya Flat | Lynnedslag, fulguritt [K: `H/S47FieldSamples.h:23`] | Ett av tre 1947-steder i koden: vogna (-300, 830), tanken (-190, 1010) og Tafoya Flat (-1700, 450) [K: `H/S47AlienAgenda.h:339–343`] |
 | Vogna (1947-stedet) | Der vogn 23 står på flata [K: `P/S47PredecessorText.cpp:74–76`] | Der Ortiz ble borte. Store natt runde 3 lyser over den natt 25, Nordic ser dit natt 28, «Alt er tapt» natt 29 |
 | Caliche-kirka | Katalogsted; titting i vinduet [K: `H/S47TownPeek.h`] | Ukesak 2 natt 12 (Tom 27. nov) |
-| Bensinstasjonen | Bensinstasjonsmannen, film og blits selges der [K: `H/S47CameraKit.h:19`] | Natt 4: han får et ansikt. **Nøkkelscene 1:** han bortføres natt 17. Ukesak 3 natt 18 |
+| Bensinstasjonen | Bensinstasjonsmannen, kamerautstyr selges der (én ting for ukepengene natt 4) [K: `H/S47CameraKit.h:19`] | Natt 4: han får et ansikt. **Nøkkelscene 1:** han bortføres natt 17. Ukesak 3 natt 18 |
 | Plaza-kinoen | Skyggemannen uke 4 [K: `H/S47ShadowMan.h`] | Cryptid laget holder seg unna |
 | Mesa Diner | Marlene om natta, Darlene om dagen [K: `P/S47Townsfolk.cpp:715–720`, `P/S47NpcTalk.cpp:183`] | Marlenes serviett natt 11, vitnet i vinduet natt 17, lista som peker på rom 6 natt 21 |
 | Sierra Motor Court, rom 6 | Nøkkelen etter natt 21 [K, via SA: `P/S47PredecessorText.cpp:242–247`] | Reyes' kortvegg, natt 22 |
@@ -113,7 +113,7 @@ Cryptidene er ikke laget og følger ikke lagets regler; laget holder avstand [D]
 | Oppmerksomhet | Skjult tall 0–100: stirring, blits, jakt. Høyt gir besøk og sabotasje | [K: `H/S47Attention.h`] |
 | Dyr som varsel | Fugler letter, coyoten står og ser | [K: `H/S47AnimalWarn.h`] |
 | Tegnene (Omen) | Siriss stilner, lykta blafrer, walkien suser, også av vanlige grunner | [K: `H/S47Omen.h`] |
-| Bilen | Motor og lys dør (Levelland), dashklokka 40 min foran | [K: `H/S47Happenings.h:50–51`, `H/S47Trouble.h`] |
+| Bilen | Motor og lys dør (Levelland), dashklokka 40 min foran etter lyset (klokkene hører til lyset) | [K: `H/S47Happenings.h:50–51`, `H/S47Trouble.h`] |
 | Hendelser venter | Meldt sted holdes til spilleren kommer, høyst til daggry; ellers «missed» | [K: `H/S47EventsWait.h:1–8`] |
 | The Hive og CROSSTALK | Plan per natt, lynne, læring; signalet lekker 0,5–3 t før | [K: `H/S47Hive.h`, `H/S47Crosstalk.h`] |
 | Vitneutsagn | Det folk sier de så, lagres som eget utsagn; foto samme sted gir bekreftelse | [K: `H/S47Witness.h`] |
@@ -135,8 +135,8 @@ Fra STORY_ANALYSE 2.2 og egen lesing. Hver får en plass i historien.
 | Dales beskjed på maskinen | Spilles aldri | Natt 27 [NY-I, T6] |
 | Tellingen som stopper på tre | Ingen fortsettelse | Merket fortsetter ved hver bortføring [F, T8] |
 | Ward som vet først | Kan ikke spørres | Natt 16 (spørsmålet) og 25 (inspektøren har vært på SARO) [F, T4] |
-| Bensinstasjonsmannens tapte tid i oktober 1985 | Webkode, uklart i Freeform | Klokka på 23:40 natt 4, 16, 21 og 30 [F] |
-| ROUTING 7 punkt 4 | Holdt tilbake til etter vurderingen når `bSplit` er på [K: `P/S47CasesWard.cpp:313`] | Etter rulleteksten dag 31, som stikk [NY-M, S: 10 #18] |
+| Bensinstasjonsmannens tapte tid i oktober 1985 | Webkode, uklart i Freeform | Klokka på 23:40 natt 4, 16, 17, 21 og 30 [F] |
+| ROUTING 7 punkt 4 | Holdt tilbake til etter vurderingen når `bSplit` er på [K: `P/S47CasesWard.cpp:313`] | Morgenen etter rulleteksten (dagen etter, kl. 08), som stikk [NY-M, S: 10 #18] |
 | Lysene «siden trettitallet» (Hessdalen-lore) | SARO-lore [D 10. nov] | Earls innringere uke 1 [F] |
 | Utfall C i ukesaken gir ingenting | [K, via SA] | Spor og Ward-merke [F, T13b] |
 

@@ -13,7 +13,7 @@
 **Regelen i natt:** lyset står over før det tar.
 
 **Forarbeid:**
-- Natt 4 selger han spilleren film og blits. Klokka hans står på 23:40: «Quit on me last fall.» Han ber spilleren ikke stå under lysene [F].
+- Natt 4 selger han spilleren én ting for ukepengene: blits, zoom eller film. Klokka hans står på 23:40: «Quit on me last fall.» Han ber spilleren ikke stå under lysene [F].
 - Natt 11 skriver Marlene klokkeslett for lys på en serviett på dineren ved siden av [F].
 - Natt 16 ringer han inn til Earl om klokka som har stoppet igjen, og sier «I close at ten» [F]. Det er kroken.
 - Spilleren som ikke vet noe, får Dales linje kl. 21 om lysene som blinker på bensinstasjonen, og kan komme over scenen ved å være i byen etter 22.
@@ -138,7 +138,7 @@ Ingen tekst på skjermen bruker «taken». Bruk «went», «gone», «it came do
 | **Før** | Den lille går mot siste sted. Den høye går inn, og fartøyet letter tidlig. Hive blir forsiktig («sett») [K: HIVE] | Ingen nærbilde. Ringen og fire merker står neste dag. Spilleren prøver en annen vei neste gang (Toms regel 3) |
 | **Etter, uten blits** | Spilleren har bildet, men har lengst vei hjem | Jakt gjennom søkket eller vasket. Valgt (trinn 2) |
 | **Etter, med blits** | Alle ser blitsen. Den lille jakter og den høye ser selv | Valgt. Natt 10 kommer den bleke (`Refind`) |
-| **Nådd på veien ut** | Ingen bortføring natt 9: tonen læres i natt, og de små tar aldri (tegnporten [NY-M, S: 10 #22]). Den lille river kameraet ut av hånda, og det blir liggende i søkket [F] | Filmen er der, men når fartøyet letter, får kameraet lyset, og de tre siste rammene er tåket [NY-M, S]. Det var nærbildet spilleren risikerte. Bildet fra høyden lenger fram på rullen er helt. Kameraet hentes om dagen |
+| **Nådd på veien ut** | Ingen bortføring natt 9: tonen læres i natt, og de små tar aldri en person (tegnporten [NY-M, S: 10 #22]). Den lille river kameraet ut av hånda, og det blir liggende i søkket [F] | Filmen er der, men når fartøyet letter, får kameraet lyset, og de tre siste rammene er tåket [NY-M, S]. Det var nærbildet spilleren risikerte. Bildet fra høyden lenger fram på rullen er helt. Kameraet hentes om dagen |
 
 ### Veien ut
 

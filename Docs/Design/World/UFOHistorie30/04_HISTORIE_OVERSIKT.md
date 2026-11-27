@@ -42,7 +42,7 @@ Spilleren risikerer fire ting som vokser uke for uke:
 1. **Bevisene:** bildene, båndene og originalene i permen. Den bleke kan ta filmen (natt 12). Krabben kan ta det spilleren har beholdt (natt 23), og det må hentes der laget leter (natt 24).
 2. **Tryggheten på SARO:** lyset som følger bilen hjem, snur ved porten til og med natt 14. Natt 15 gjør det ikke.
 3. **Tiden og kroppen:** tapt tid, utstyr som blir liggende, og tellingen. Den tredje bortføringen gir utfallet Gone morgenen etter [K: `H/S47Predecessor.h:56`, `P/S47Predecessor.cpp:186`]. Merkene på dørkarmen inn til kontrollrommet på SARO viser hvor nær spilleren er, ved siden av Reyes' tre på linjehytta.
-4. **Menneskene i Caliche:** bensinstasjonsmannen, som solgte spilleren blitsen natt 4, og Marlene, som skriver ned lysene og ser det samme som spilleren.
+4. **Menneskene i Caliche:** bensinstasjonsmannen, som solgte spilleren kamerautstyr natt 4 (én ting for ukepengene), og Marlene, som skriver ned lysene og ser det samme som spilleren.
 
 ## Fire akter og vendepunktene
 
@@ -61,7 +61,7 @@ Telexen kommer **etter** at hjemmet er brutt: ROUTING 7 morgenen dag 16 sier ret
 
 ### Alt er tapt (natt 29)
 
-Spilleren mister ingenting som avgjør slutten (Tom 25. nov), men står alene. Earl går til død luft. Byen er mørk, bare Plaza lyser. Ved vogn 23 går frontlysene på av seg selv når spilleren er 40 m unna. Dale forsvinner midt i en setning i det samme minuttet (utløst av ankomsten, ikke klokka), og den høye går ut av mørket. Er spilleren tatt natt 28, er natt 29 skremsel med pris: den høye tar det spilleren holder (kamera eller film), og frontlysene på vogna slukker for godt. Se [07](07_NETTER_21-30.md#natt-29-alt-er-tapt).
+Spilleren mister ingenting som avgjør slutten (Tom 25. nov), men står alene. Earl går til død luft. Byen er mørk, bare Plaza lyser. Ved vogn 23 går frontlysene på av seg selv når spilleren er 40 m unna og klokka er over 23:00. Dale forsvinner midt i en setning i det samme minuttet (utløst av ankomsten etter 23:00), og den høye går ut av mørket. Er spilleren tatt natt 28, er natt 29 skremsel med pris: den høye tar det spilleren holder (kamera eller film), og frontlysene på vogna slukker for godt. Se [07](07_NETTER_21-30.md#natt-29-alt-er-tapt).
 
 ### Slutten
 
@@ -70,7 +70,7 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 | Utfall | Hva laget kommer for natt 30 | Hva spilleren kan gjøre |
 |---|---|---|
 | **Stays** | Originalene i permen | Holde arkivdøra, flytte permen, eller la dem ta og gå på taket for bildet |
-| **KnowsEnough** | Reyes' kortvegg i rom 6, eller notatboka | Være der først, eller ta notatboka med ut |
+| **KnowsEnough** | Permen og kortene fra rom 6, eller notatboka | Være der først, eller ta notatboka med ut |
 | **ClosedOriginals / ClosedNothing** | Det som er igjen før stasjonen stenger | Ta bildet. Det er det eneste som blir igjen |
 | **Gone** | Ingen natt 30 for denne operatøren | Gone kommer morgenen etter den tredje bortføringen, ikke på dag 30 [K: `P/S47Predecessor.cpp:914`]. Reprieve «Not yet» gir nettene tilbake [D: GAME_BIBLE]. Brevet går til neste operatør [K] |
 
@@ -87,20 +87,20 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 
 ## Den røde tråden: tegn som brukes igjen
 
-Det spilleren lærer som vitne, skal redde dem senere. Seks tegn bærer måneden. Ingen av dem brukes mot spilleren før det er lært ([09](09_JAKT_OG_BORTFORING.md#2-hva-det-spilleren-lærte-gjør-nå)).
+Det spilleren lærer som vitne, skal redde dem senere. Åtte tegn bærer måneden. Ingen av dem brukes mot spilleren før det er lært ([09](09_JAKT_OG_BORTFORING.md#2-hva-det-spilleren-lærte-gjør-nå)).
 
 | Tegn | Lært (reserve) | Brukt | Hvordan det hjelper |
 |---|---|---|---|
 | Radioen drukner før noe kommer (1420 og jevnt sus på walkien) | Natt 6 (Earl natt 7) | Natt 8–16 (varsler den bleke), 16, 17, 20 | Et forsprang |
-| **Tonen:** lederen er her, de små stanser. Bare det. «De små» er alle lagets lavere figurer (små, bleke, droner). Den høyes «merket deg» er trykket i ørene: romlyden dempes, og spilleren hører sin egen pust | Hørt natt 5, forstått natt 9 (natt 12, 15) | Natt 12, 26, 29, 30 | Et kort vindu |
+| **Tonen:** lederen er her, de små stanser. Bare det. «De små» er alle lagets lavere figurer (små, bleke, droner). Den høyes «merket deg» er trykket i ørene: romlyden dempes, og spilleren hører sin egen pust | Hørt natt 5, forstått natt 9 (natt 12) | Natt 12, 15, 26, 29, 30 | Et kort vindu |
 | Dronen lyser hvitt og går: den bleke kommer | Natt 10 (uke 2) | Natt 11–16, 19 | Bryt sikten med en gang |
-| Stirreregelen: den bleke står stille så lenge du ser på den, og kommer nærmere når du ser bort | Natt 19 (telefonen kl. 03:10 er bortvendingen) | Natt 22, 28, 29 | Hold blikket, gå baklengs |
+| Stirreregelen: den bleke står stille så lenge du ser på den, og kommer nærmere når du ser bort | Natt 19 (telefonen kl. 03:10 er bortvendingen) | Natt 28, 29 | Hold blikket, gå baklengs |
 | Krabben kommer for ting | Natt 23 | Natt 24, 30 | Vite hva den vil ha, og hvor det ligger |
 | Lyset står over stedet før det går | Natt 17 (Darlene 18, Dale 19), virker fra 18 | Natt 20 (første gjenkjennelse), 24, 30 | Vegg, avstand eller vente det ut [K: `H/S47Taken.h:52–55`] |
 | Terrenget ved Saucer Rock | Natt 7, 9, 13 | Natt 24 | Den kjente omveien |
 | Lagets lys går rundt cryptidene | Natt 22 | Natt 29 | Kinoen som ly |
 
-**Tre klokkeslett er bevisste motiver:** 23:40 er bensinstasjonsmannens klokke (4, 16, 21, 30), 02:14 er lagets minutt (viltkameraet og arrayloggen natt 4, stempelet «02:14, 14. april» på båndet natt 27) og 03:10 er Dales time, da Reyes ringte ham siste gang (19, 27). Ingen andre scener bruker dem.
+**Tre klokkeslett er bevisste motiver:** 23:40 er bensinstasjonsmannens klokke (4, 16, 17, 21, 30), 02:14 er lagets minutt (viltkameraet og arrayloggen natt 4, stempelet «02:14, 14. april» på båndet natt 27) og 03:10 er Dales time, da Reyes ringte ham siste gang (19, 27). Ingen andre scener bruker dem.
 
 **Stillheten har én betydning.** Full stillhet (Oz) er bare sekund 0 i store natt og lyset som står over. Hver store natt-runde har sin egen lyd: natt 2 stillheten, natt 13 vinden som stopper, natt 16 bærebølgen på 1420 (sirissene fortsetter) og natt 25 lyset som leter, med et lavt surr. Den høyes merket er trykket i ørene, ikke stillhet.
 
