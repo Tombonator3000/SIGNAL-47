@@ -4990,10 +4990,10 @@ bool FS47FreeformSession::WaitUntil(double Target)
  double WokenAt=0;const bool bWoken=WakeBefore(Target,WokenAt);
  // Standby: mains and heating with nobody on shift. What is not there is waived.
  int32 Standby=0;
- if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;LastStandby=Standby;LastStandbyClock=WorldClock;}
+ if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;LastStandby=Standby;LastStandbyClock=-1e9;} // the clock is set at the wake, below
  const double SleptFrom=WorldClock;
  S47SaroWallWatch::Mark(M,TEXT("before rest")); // WORLD-04 (N1110)
- WorldClock=bWoken?WokenAt:Target;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
+ WorldClock=bWoken?WokenAt:Target;if(LastStandby>0&&LastStandbyClock<-1e8)LastStandbyClock=WorldClock;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
  // FATIGUE-20261108: the rest was sleep, where it was had (a cot sleeps worst)
  if(Fatigue)Fatigue->Slept(WorldClock-SleptFrom,RestPlace==ERest::Motel?FS47Fatigue::EBed::Motel:RestPlace==ERest::Field?FS47Fatigue::EBed::Cot:FS47Fatigue::EBed::Station);
  if(IndoorDread)IndoorDread->Slept(WorldClock-SleptFrom); // HORROR-IDEAS-20261106-10: what a taking left may come in the sleep (FS47TakenGlimpse)
@@ -5332,7 +5332,7 @@ void FS47FreeformSession::BreakGear(const FString& What,int32 Fee)
 }
 FString FS47FreeformSession::NextReviewText()const
 {
- return FString::Printf(TEXT("DAY %d / $%d SO FAR"),NextFutureReviewDay(),ProjectedBill());
+ return FString::Printf(TEXT("DAY %d / $%d SO FAR"),SlipTruth()?NextFutureReviewDay():NextReviewDay(),ProjectedBill());
 }
 int32 FS47FreeformSession::ProjectedBill()const{return ReviewPowerNow()+ReviewFuel+WeekCosts(ReviewWeek+1).Total()+Carried;}
 FString FS47FreeformSession::BillWarnText(int32 Bill,int32 InHand)
@@ -8769,7 +8769,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     *FString::Printf(TEXT("DAY-PAY: week one with every day survey done: $%d at most ($%d + the surveys' cap $%d; uncapped it could be $%d)"),LcNow[0]+FS47FreeformJobs::SurveyWeekCap,LcNow[0],FS47FreeformJobs::SurveyWeekCap,LcNow[0]+6*(FS47FreeformJobs::MaxDaily-FS47FreeformJobs::DailyCount)*FS47FreeformJobs::SurveyPay));
   }
   Check(SlipNetLine(7,4,0)==TEXT("$4 standby for mains and heating while you waited came off the cash. $3 to cash.")&&SlipNetLine(47,0,47).Contains(TEXT("$47 held against supply credit"))&&SlipNetLine(47,0,47).EndsWith(TEXT("$0 to cash."))&&SlipNetLine(5,9,0).EndsWith(TEXT("$0 to cash.")),TEXT("PLAY-1127-C: the slip's net line: $7 with $4 standby is $3 to cash; credit-held pay is $0 to cash"));
-  {FS47FreeformSession Sk(nullptr);Sk.Begin(nullptr);Sk.TestLiveRules();Sk.TestAdvance(15*86400);Sk.StepWeeklyReview();Check(Sk.ReviewWeek==2&&Sk.NextFutureReviewDay()==22&&Sk.NextReviewDay()==22,TEXT("PLAY-1127-C: after a time skip to day 16 the next review is day 22, in the future"));}
+  {FS47FreeformSession Sk(nullptr);Sk.Begin(nullptr);Sk.TestLiveRules();Sk.TestAdvance(15*86400);Check(Sk.Day()==16&&Sk.ReviewWeek==0&&Sk.NextReviewDay()==8&&Sk.NextFutureReviewDay()==22&&(!SlipTruth()||Sk.NextReviewText().StartsWith(TEXT("DAY 22"))),TEXT("PLAY-1127-C: with ReviewWeek lagging on day 16 the old day is 8 (past); the sheet text names day 22"));Sk.StepWeeklyReview();Check(Sk.ReviewWeek==2&&Sk.NextFutureReviewDay()==22&&Sk.NextReviewDay()==22,TEXT("PLAY-1127-C: after a time skip to day 16 the next review is day 22, in the future"));}
   Check(StandbyFor(0)==0&&StandbyFor(3600)==1&&StandbyFor(9*3600.)==3&&StandbyFor(11*3600.)==4&&StandbyFor(40*3600.)==4,TEXT("Time: waiting costs a dollar per three hours, at most four"));
   FS47FreeformSession Econ(nullptr);Econ.Begin(nullptr);
   Check(Econ.JobPay(Econ.Work[0])==20,TEXT("Time: developer runs keep the flat rate"));
