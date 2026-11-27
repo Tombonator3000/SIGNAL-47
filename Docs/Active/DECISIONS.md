@@ -22,6 +22,7 @@ Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notat
 - **30-nattershistorien** (`Docs/Design/World/UFOHistorie30/`): betjenten bortføres natt 17 og kan ikke reddes; det landede fartøyet ved Saucer Rock i uke 2; Plaza med Skyggemannen er tilfluktssted natt 29; kameraovertakelser «så mange som trengs».
 - **Kamera-overtakelse** (glance) godkjent som virkemiddel for å vise tegn spilleren må lære (TOM-1127-21).
 - **Ukesak utfall E:** «Ignorer nekt før natt 8» — bortføring ved skjulet natt 5 skal kunne skje (gren `claude/weekcase-e-20261127`).
+- **Hvile før nattas hendelse (Tom 27. nov ~14:20):** natt 1 nektes Off watch før nattas ledehendelse; natt 2–14 kortes hvilen i stedet: spilleren sover til 15 min før hendelsen, Dale: «I'll wake you.».
 - **30-nattershistorien, runde 2 (Tom 27. nov ~13:15):** (1) hvile etter bortføring: to netter (ikke fire); (2) i uke 2 skal spilleren ute kunne bortføres, ikke bare skremmes og miste utstyr — bortføringen må varsles av et tegn spilleren allerede har lært; (3) Reyes kan si «Dale» én gang på båndet natt 27; (4) ROUTING 7 flyttes til dag 16, og del 4 kommer etter rulleteksten (kodeendring godkjent); (5) store natt runde 1–3 blir i måneden, på natt 13, 16 og 25.
 - **Meny:** Toms mockup (`~/scratch-bm/menu-v2-20261127/tom-mockup.png`) er målet for hovedmeny V2.
 
