@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47ReadableFar.h"
 #include "S47PhotoLoop.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
@@ -48,6 +49,7 @@ namespace
 void FS47Happenings::HideDriveOut()
 {
  DriveOutAge=-1;
+ S47ReadableFar::Show(M,TEXT("driveout"),{}); // READABLE-FAR-20261127
  if(!bDriveOutShown)return;
  bDriveOutShown=false;
  if(FProp* P=FindProp(RigKindStr()))ShowProp(*P,false);
@@ -120,7 +122,19 @@ void FS47Happenings::StepDriveOutRig(double Dt)
  const double Clock=F->Clock(),Away=AwayFrom(Gate);
  // in the dark while its circle is live; and once it is over, while the player is still out by it (StayNearM: not seen to vanish)
  const bool bLive=FS47Places::Live(*B,Clock)&&HourOfNight(Clock)<S47PhotoLoop::DarkUntil;
- if(Away<0||Away>S47PhotoLoop::DrawnM||!(bLive||(bDriveOutShown&&Away<S47PhotoLoop::StayNearM))){HideDriveOut();return;}
+ // READABLE-FAR-20261127 (PLAY-1126-03): its two red lamps as far points from FarFromM out (from every area: WorldOf is this area's
+ // terms), while its circle is live in the dark; the rig itself is drawn within DrawnM as before.
+ {
+  TArray<S47ReadableFar::FPoint> Far;
+  if(bLive&&Away>=0&&S47ReadableFar::FarWanted(S47ReadableFar::On(),false,Away,S47ReadableFar::FarFromM))
+  {
+   const double Yaw=GateYaw(F->Seed(),B->Day),Off=S47PhotoLoop::RestM;
+   const FVector Rig=Gate+FVector(FMath::Sin(Yaw)*Off,1.2,FMath::Cos(Yaw)*Off),Side(FMath::Cos(Yaw)*.8,0,-FMath::Sin(Yaw)*.8);
+   for(const FVector& At:{Rig+Side,Rig-Side}){S47ReadableFar::FPoint P;P.At=At;P.Colour=FLinearColor(1.f,.12f,.06f);P.Glow=.9;Far.Add(P);}
+  }
+  if(Away<0||Away>S47PhotoLoop::DrawnM||!(bLive||(bDriveOutShown&&Away<S47PhotoLoop::StayNearM))){HideDriveOut();S47ReadableFar::Show(M,TEXT("driveout"),Far);return;}
+  S47ReadableFar::Show(M,TEXT("driveout"),Far);
+ }
  FProp* Rig=Prop(RigKindStr());FProp* Gt=Prop(GateKindStr());FProp* Rev=Prop(ReverseKindStr());
  if(!Rig||!Gt){HideDriveOut();return;}
  const double Yaw=GateYaw(F->Seed(),B->Day);
@@ -151,7 +165,9 @@ void FS47Happenings::StepDriveOutRig(double Dt)
  if(!F->HasFinding(DriveOutKey))
  {
   // (looked at over the gate's rails: the lamps' height, the rig's own parts not in the way)
-  if(bLive&&SeenLit(RigAt+FVector(0,1.8,0),S47PhotoLoop::SeenM,PlaceSeenDeg,LitOwn,S47PhotoLoop::RigKind))
+  // READABLE-FAR-20261127 (PLAY-1126-04, Tom 26 Nov: «seen from 892 m», the circle grey with nothing seen): within 40 m, or 400 m in view
+  double SeeRange=S47PhotoLoop::SeenM,SeeDeg=PlaceSeenDeg;S47ReadableFar::SeenAsk(S47ReadableFar::On(),Away,SeeRange,SeeDeg);
+  if(bLive&&Away<=SeeRange&&SeenLit(RigAt+FVector(0,1.8,0),SeeRange,SeeDeg,LitOwn,S47PhotoLoop::RigKind))
   {
    F->RecordEvidence(DriveOutKey,S47PhotoLoop::Record(PlaceClock(Clock),TitleOf(*F,B->Target),bNear));
    if(bNear)DriveOutNear=B->Day;

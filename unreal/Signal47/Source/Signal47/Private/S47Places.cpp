@@ -1,4 +1,5 @@
 #include "S47Places.h"
+#include "S47ReadableFar.h"
 #include "S47TextCritic.h"
 #include "S47Crosstalk.h"
 #include "S47GearEdge.h"
@@ -80,6 +81,17 @@ static void FS47PlacesLocalEdgeRing(const US47Main* Main,const FS47Places::FBear
  X=B.RingX;Z=B.RingZ;R=B.RingR;
  const double Cut=B.bTo&&Main?S47GearEdge::Held(Main->Freeform.Get(),TEXT("magnetometer")):0.;
  if(Cut>0)S47GearEdge::ShrinkRing(B.ToX,B.ToZ,X,Z,R,1.-Cut);
+ // READABLE-FAR-20261127 (PLAY-1126-05, Tom 26 Nov: the farm's circle r240 covered SARO, «You are inside the circle» at the farm):
+ // drawn and walked off SARO, its target inside
+ if(S47ReadableFar::On()){double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);S47ReadableFar::CapRing(true,Sx,Sz,B.bTo,B.ToX,B.ToZ,X,Z,R);}
+}
+// READABLE-FAR-20261127: a circle's name on the sheet by what pencilled it, and when («Day 5 call-in, 23:39»)
+static FString S47PlacesLocalCircleName(const FS47Places::FBearing& B)
+{
+ const TCHAR* What=B.Why==FS47Places::NoteCall?TEXT("call-in"):B.Why==FS47Places::NoteCare?TEXT("careful take"):B.Why==FS47Places::NoteFile||B.Why==FS47Places::NoteSide?TEXT("note"):TEXT("slip");
+ FString Out=FString::Printf(TEXT("Day %d %s"),B.Day,What);
+ if(B.Clock>=0)Out+=TEXT(", ")+FS47Places::SlipClock(B.Clock);
+ return Out;
 }
 static bool FS47PlacesLocalCircleOnSheet(const FS47Places::FBearing& B,double Now,bool bChecked)
 {
@@ -273,6 +285,8 @@ static bool S47SlipSettled(const US47Main* Main,const FS47Places::FBearing& B)
 bool FS47Places::Checked(const FBearing& B) const
 {
  if(S47SlipSettled(M,B))return true; // TOM-SLIP-20261117
+ // READABLE-FAR-20261127 (PLAY-1126-04/05): a call's circle is done when its lights were seen, not by standing in it
+ if(B.Why==NoteCall&&S47ReadableFar::On()&&!B.bResolved)return S47ReadableFar::CallChecked(true,M&&M->Freeform&&M->Freeform->HasFinding(FString::Printf(TEXT("%s%d"),S47PhotoLoop::RecordKey,B.Day)),B.bVisited);
  const bool bFound=Def(B.Target)&&bHasFound(B.Target);
  const bool bTraceDue=bFound&&M&&M->Freeform&&!DayTrace(B.Target,M->Freeform->Seed(),B.Day+1).IsEmpty();
  return CheckedBy(B,Followed(B),bFound,bTraceDue,bTraceDue&&M->Freeform->HasFinding(FString::Printf(TEXT("place_trace_d%d"),B.Day+1)));
@@ -1516,6 +1530,13 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
    const FBearing& B=Fixes[I];
    S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Where=SlipWhere(B);Ring.Fade=.3f; // GEAR-EDGE-20261124
    Ring.Label=FString::Printf(TEXT("Day %d slip"),B.Day);if(B.Clock>=0)Ring.Label+=TEXT(", ")+SlipClock(B.Clock);
+   // READABLE-FAR-20261127 (PLAY-1126-05): gone cold unlooked it reads «missed», stood in with nothing come of it «nothing found»
+   if(S47ReadableFar::On())
+   {
+    Ring.Label=S47PlacesLocalCircleName(B);
+    const S47ReadableFar::ELook L=S47ReadableFar::Look(false,false,B.bVisited||B.VisitAt>=0);
+    Ring.Label+=S47ReadableFar::LabelTail(L,FString());Ring.bEmpty=L==S47ReadableFar::ELook::Empty;Ring.bMissed=L==S47ReadableFar::ELook::Missed;
+   }
    S47FieldMap::AddSlipCircle(View,Ring);
   }
  }
@@ -1551,6 +1572,8 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   {
    S47FieldMap::FSlipCircle Ring;FS47PlacesLocalEdgeRing(M,B,Ring.X,Ring.Z,Ring.R);Ring.Label=S.Label;Ring.Where=SlipWhere(B);Ring.Fade=S.Fade; // GEAR-EDGE-20261124
    Ring.bChecked=Checked(B);
+   // READABLE-FAR-20261127 (PLAY-1126-05, Tom: «det er ingen indikasjon»): what it is and till when, «Day 5 call-in, 23:39, good till 02:09»
+   if(S47ReadableFar::On()&&!Ring.bChecked)Ring.Label=S47PlacesLocalCircleName(B)+S47ReadableFar::LabelTail(S47ReadableFar::ELook::Open,B.Until>=0?SlipClock(B.Until):FString());
    if(!Ring.bChecked||!S47FieldMap::DoneCirclesOn())S47FieldMap::AddSlipCircle(View,Ring); // MAP-DONE-CIRCLES-20261124: a done one below
   }
  }
@@ -1963,6 +1986,21 @@ FString FS47Places::CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,d
  }
  if(!Best)return FString();
  const double Spread=SpreadFor(FMath::Clamp(Branches,0,4)+StepsTaken(Branches,Steps));
+ // READABLE-FAR-20261127 (PLAY-1126-05, Tom 26 Nov 19:38: a red ring round the transformer, nothing there, then grey): a ring only
+ // round something to find (a place not found yet, or tonight's thing inside it), and only while no other circle is open on the map
+ // and Dale has no task out (S47EventsWait's one at a time)
+ if(S47ReadableFar::On())
+ {
+  int32 Open=0;
+  for(const FBearing& Was:Fixes)if(!Was.bCar&&Was.bRing&&!Was.bResolved&&Live(Was,Clock)&&!Checked(Was)&&!Followed(Was))++Open;
+  const FS47Predecessor* Dale=M&&M->Freeform?M->Freeform->Predecessor.Get():nullptr;
+  const bool bTask=Dale&&FS47Predecessor::TaskOpenAt(Dale->Ask(),Clock);
+  if(!S47ReadableFar::CareRingReal(true,bGuess,bRef,RefX,RefZ,BestX,BestZ,RingFor(Spread))||!S47ReadableFar::MayPencil(true,Open,bTask))
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: careful take: no ring round %s (%s)"),Best->Id,Open>0||bTask?TEXT("another circle or Dale's task is open"):TEXT("nothing to find there"));
+   return FString();
+  }
+ }
  if(!NoteCircle(NoteCare,Best->Id,BestX,BestZ,Clock,Day,Spread,ColdAt(Clock)-Clock))return FString();
  if(bGuess)Hear(Best->Id); // the question mark, as the tally book's (T16-17)
  if(bOutGuess)*bOutGuess=bGuess;
