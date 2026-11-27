@@ -103,29 +103,29 @@ struct SIGNAL47_API FS47SaroHero
 		// the wall packs as real ones: their cone tighter (the built 58 degrees times 1 - WallTight), their colour from the pale cream
 		// they had toward an incandescent-sodium amber (WallWarm 0..1), their light in the air (the pale veil that hid the wall) times
 		// 1 - WallAir, and their candela times 1 - WallTrim
-		float WallTight = .38f, WallWarm = .85f, WallAir = .6f, WallTrim = .2f;
+		float WallTight = .38f, WallWarm = .85f, WallAir = .45f, WallTrim = .1f;
 		// (WallDown: the pack's cone turned from its built aim, out into the yard, this far toward straight down: its scallop on the
 		// wall under the housing and its pool at the wall's foot)
-		float WallDown = .8f;
+		float WallDown = .65f;
 		// the annex's front (the left building of the night picture, flat black beside its one pack): the lane's own cobra head
 		// (Yard04, two metres from the wall's east end) spills on the walk and the ground before it (AnnexWash: a share of that
 		// lamp's candela, a shadowless cone from its bowl, its bounce by Lumen), and that lit ground's bounce drawn on the wall
 		// (AnnexFill: times a wall pack's candela, a wide soft source under the ground south of the wall, so the ground itself takes
 		// none of it; AnnexEast: the same on the annex's east face from the pad's side, times AnnexFill's)
-		float AnnexWash = .5f, AnnexFill = 11.f, AnnexEast = .4f;
+		float AnnexWash = .5f, AnnexFill = 9.f, AnnexEast = .3f;
 		// the highway's heads west of the station (1): no air pocket of S47LampLift's round them and no wet-ground streak light. With
 		// the yard's own heads in the hero look's pockets, LampLift's few air pockets went to the next lamps out, and a highway
 		// head's stood as an orange blob at the horizon west of the annex in the night picture.
 		float FarCalm = 1.f;
 		// the yard's parked truck, its bollards and its barrels under the sodium lamps: their paint's lightness times 1 - PaintDim
 		// and its colour this far toward its own grey (PaintGrey), while the look is on
-		float PaintDim = .6f, PaintGrey = .35f;
+		float PaintDim = .72f, PaintGrey = .35f;
 		// (the lane's head, Yard04, stands 3.5 m from the truck's white nose, which burnt out: its candela times 1 - LaneTrim; its
 		// pool on the ramp and its wash before the annex are shares of what is left)
 		float LaneTrim = .45f;
 		// dusk: the low sun's and the glow's shadows soft (the source's angle at least DuskSoft degrees while the eye is at SARO and
 		// the day is under DuskDay; the shadow rays DuskRay times as long, so the penumbra is not cut short)
-		float DuskSoft = 7.f, DuskRay = 4.f, DuskDay = .8f;
+		float DuskSoft = 12.f, DuskRay = 6.f, DuskDay = .8f;
 		// the truck ramp's ruler-straight sides: banks of the yard's earth against them (a mesh made in code, the ground's own
 		// shade decals over it; RampSoilTone times its earth colour). The FAB mound (RampBank) stays off.
 		float RampSoil = 1.f, RampSoilTone = 1.f;
