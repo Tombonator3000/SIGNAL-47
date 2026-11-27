@@ -148,6 +148,32 @@ struct SIGNAL47_API FS47SaroHero
 		// the wet lane, pad and ramp shinier (0..1): the wet roughness of the asphalt, the slab and the ramp down by up to half, the
 		// dust sheet thinner, more standing water, and the lamps' streak stronger
 		float Gloss = .7f;
+		// ---- round 10 (27 Nov, the critics: the cone a "CG shaft", bare walls, a smooth ramp, soil as smooth lumps; every one 0: as round 9) ----
+		// the cone as air and not a shaft. AirWisps: thicker air in a few slow drifts through each yard cone (times their number, six
+		// under the lane's head and two under each behind it), AirWispDense their own density, so the cone is uneven and moves;
+		// AirSkirt: a second, wider and softer cone at this share of AirCone under the lane's head, so the cone has no one edge;
+		// AirMotes: dust and moths in the light under the lane's head (times their number, two dozen)
+		// (AirConeTrim: the even cone itself thinner by this share, so the wisps carry part of it: at AirCone 6 alone the cone stood
+		// as one flat orange sheet)
+		float AirWisps = 1.f, AirWispDense = .35f, AirSkirt = .35f, AirMotes = 1.f, AirConeTrim = .35f;
+		// the lane head's pool on the ground under its cone: a shadowless cone straight down from the bowl, this share of the lamp's
+		// candela, GroundPoolCone degrees to its edge (the air cone's own angle: the cone lands in its pool)
+		float GroundPool = .2f, GroundPoolCone = 48.f;
+		// the walls. WallRelief: the block scan's joints deeper (its normal map times 1 + this) and its macro stain stronger;
+		// WallStain: rain's dark streaks under the copings and damp at the downspouts' feet (decals, their opacity);
+		// WallFoot: the yard's dust up the walls' foot (decals, their opacity)
+		float WallRelief = .8f, WallStain = .7f, WallFoot = .4f;
+		// the ramp. RampTracks: two tyre tracks up the ramp and down the lane before it (decals, their opacity); RampWetPatch: standing
+		// water in patches at the ramp's foot when wet (their opacity); RampDry: drier, paler patches up the ramp (their opacity)
+		float RampTracks = .6f, RampWetPatch = .4f, RampDry = .15f;
+		// the soil banks against the ramp. SoilTex: in the ground's own soil (the terrain's material, its scan's relief) under a
+		// thinner shade of the yard's earth; SoilLump: the bank's surface uneven (six points a section, lumps a few centimetres
+		// high, times this); SoilStones: pebbles and small stones lying in it (times their number)
+		float SoilTex = 1.f, SoilLump = 1.f, SoilStones = 1.f;
+		// round 8's regressions. FillWalls: the annex's two bounce sources light the station's walls only (their own lighting
+		// channel), not the walk's and the plinth's edges under them (thin orange lines) nor the generator (washed pale);
+		// GenDim: the generator's pale concrete pad under the lamps, its colour times 1 - this
+		float FillWalls = 1.f, GenDim = .5f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
