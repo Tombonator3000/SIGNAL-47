@@ -74,6 +74,12 @@ static TAutoConsoleVariable<int32> CVarNbPencilIcons(TEXT("s47.notebook.PencilIc
 	TEXT("1 draws the notebook's Kit items and flashlight as pencil sketches where pencil_*.png is staged, 0 keeps the clean drawings."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarNbOneFact(TEXT("s47.notebook.OneFact"), 1,
 	TEXT("NOTEBOOK-2-20261123: an EVENTS line that KNOWLEDGE holds as well is shown as one short typed line plus ALSO IN KNOWLEDGE, not in full in the big hand. 0: in full as before."));
+// KNOWLEDGE-TIDY-20261127 (Tom, PLAY-1126-12): a Knowledge sheet said its stamp twice ("IN THE FIELD / DAY 6" in the red line and again as the
+// first typed line of the paper) and, when the title was only the record's first sentence cut short, said that again above the full text.
+// 1: the stamp and OBSERVATION lead-in are taken off the paper whatever its kind/mode, and a title that is the paper's own first words is not set
+// twice (also on the plain sheet). 0: as before.
+static TAutoConsoleVariable<int32> CVarKnowledgeTidy(TEXT("s47.ui.KnowledgeTidy"), 1,
+	TEXT("KNOWLEDGE-TIDY-20261127: a Knowledge sheet shows its stamp and its opening sentence once. 0: as before."), ECVF_Default);
 static UTexture2D* NbSharpen(UTexture2D* T)
 {
 	if (!T || CVarNbSharpArt.GetValueOnGameThread() == 0) return T;
@@ -720,8 +726,23 @@ namespace
 	const TCHAR* const FieldTail = TEXT("Interpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");
 	FString ShownPage(const FS47Doc& D, bool bFreeform)
 	{
-		if (!bFreeform) return D.Page;
+		const bool bTidy = CVarKnowledgeTidy.GetValueOnGameThread() != 0 && D.Kind == TEXT("fieldnote") && !D.Stamp.IsEmpty();
+		if (!bFreeform && !bTidy) return D.Page;
 		FString T = D.Page;
+		if (bTidy)
+		{
+			// the lead-in the record was written with: stamp line, then OBSERVATION; looked for line by line, so spacing or case never keeps it
+			TArray<FString> Ls; T.ParseIntoArray(Ls, TEXT("\n"), false);
+			int32 K = 0; while (K < Ls.Num() && Ls[K].TrimStartAndEnd().IsEmpty()) ++K;
+			if (K < Ls.Num() && Ls[K].TrimStartAndEnd().Equals(D.Stamp.TrimStartAndEnd(), ESearchCase::IgnoreCase))
+			{
+				++K; while (K < Ls.Num() && Ls[K].TrimStartAndEnd().IsEmpty()) ++K;
+				if (K < Ls.Num() && Ls[K].TrimStartAndEnd().Equals(TEXT("OBSERVATION"), ESearchCase::IgnoreCase)) ++K;
+				T = FString::Join(TArray<FString>(Ls.GetData() + K, Ls.Num() - K), TEXT("\n"));
+			}
+			if (bFreeform) T.ReplaceInline(FieldTail, TEXT(""), ESearchCase::CaseSensitive);
+			return T.TrimStartAndEnd();
+		}
 		const FString HeadLine = D.Stamp + TEXT("\n\nOBSERVATION\n");
 		if (D.Kind == TEXT("fieldnote") && !D.Stamp.IsEmpty() && T.StartsWith(HeadLine, ESearchCase::CaseSensitive)) T.RightChopInline(HeadLine.Len());
 		T.ReplaceInline(FieldTail, TEXT(""), ESearchCase::CaseSensitive);
@@ -2654,7 +2675,8 @@ void SS47Notebook::BuildRight()
 			const FString Shown = ShownTitle(D, X.bFreeform);
 			FString Stem = Shown.TrimStartAndEnd();
 			Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
-			const bool bRepeat = Stem.Len() >= 12 && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem);
+			const bool bTidyT = CVarKnowledgeTidy.GetValueOnGameThread() != 0;
+			const bool bRepeat = (Stem.Len() >= (bTidyT ? 4 : 12) && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem, bTidyT ? ESearchCase::IgnoreCase : ESearchCase::CaseSensitive));
 			const TSharedRef<SWidget> Inside = SAssignNew(RightScroll, SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.8f))).ScrollBarThickness(P2(6, 6))
 				+ SScrollBox::Slot().Padding(0, 0, P(10), P(8))
 				[
@@ -2681,6 +2703,13 @@ void SS47Notebook::BuildRight()
 		}
 		else
 		{
+			bool PlainRepeat = false;
+			if (CVarKnowledgeTidy.GetValueOnGameThread() != 0 && PageLines.Num())
+			{
+				FString Stem = ShownTitle(D, X.bFreeform).TrimStartAndEnd();
+				Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
+				PlainRepeat = Stem.Len() >= 4 && PageLines[0].TrimStart().StartsWith(Stem, ESearchCase::IgnoreCase);
+			}
 			const TSharedRef<SWidget> Sheet = Shadowed(SNew(SOverlay)
 				+ SOverlay::Slot()[SNew(SS47GameSheet).Color(bPrint ? C(0xeef0e4) : C(0xf3ecdb)).bTorn(bHand)]
 				+ SOverlay::Slot().Padding(FMargin(P(24), P(20), P(20), P(20)))[Lines],
@@ -2692,7 +2721,7 @@ void SS47Notebook::BuildRight()
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(18, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, P(8), 0, P(22))[SNew(STextBlock).Text(FText::FromString(ShownTitle(D, X.bFreeform)))
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, P(8), 0, P(22))[SNew(STextBlock).Visibility(PlainRepeat ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(ShownTitle(D, X.bFreeform)))
 						.Font(bHand ? Hand(38) : Type(bLarge ? 28 : 24)).ColorAndOpacity(bHand ? InkBlue() : Ink()).AutoWrapText(true)]
 					+ SVerticalBox::Slot().AutoHeight()[Sheet]
 				]
@@ -3404,6 +3433,13 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		Check(TEXT("Freeform: newest night first, by the DAY stamped on it or the paper before it"), Free->Papers.Num() == 4 && Free->DocNight.FindRef(Free->Papers[0].Id) == 2 && Free->DocNight.FindRef(Free->Papers.Last().Id) == 1 && Free->Papers.Last().Id == Letter.Id && Free->DocNight.FindRef(Tag.Id) == 2);
 		Check(TEXT("Freeform: the kinds named, the field record's own words without its standing sentences"), KindWord(Tank) == TEXT("Field note") && KindWord(Telex) == TEXT("Telex") && KindWord(Telex, false) == TEXT("Print")
 			&& ShownTitle(Tank, true) == TEXT("A corrugated stock tank, a third full") && ShownTitle(Tank, false) == Tank.Title && ShownPage(Tank, true) == TEXT("A corrugated stock tank, a third full. Tracks round it.") && !ShownPage(Tank, true).Contains(TEXT("Interpretation remains")));
+		{
+			// KNOWLEDGE-TIDY-20261127: a record whose paper carries its stamp (odd spacing/case, or read outside Freeform) shows it once
+			FS47Doc Dup = Tank; Dup.Page = TEXT("\n in the field / day 1 \n\n\nObservation\nA corrugated stock tank, a third full. Tracks round it.\n\n") + FString(FieldTail);
+			const bool bTidyOn = CVarKnowledgeTidy.GetValueOnGameThread() != 0;
+			Check(TEXT("Knowledge: the stamp and OBSERVATION are not repeated at the top of the paper (s47.ui.KnowledgeTidy)"),
+				!bTidyOn || (ShownPage(Dup, true) == TEXT("A corrugated stock tank, a third full. Tracks round it.") && ShownPage(Dup, false).StartsWith(TEXT("A corrugated stock tank"))), ShownPage(Dup, false));
+		}
 		FS47Doc Doctor = Tank;
 		Doctor.Title = TEXT("Field record: Dr");
 		Doctor.Page = Doctor.Stamp + TEXT("\n\nOBSERVATION\nDr. Ward phoned about the weekly sheet. She asked for a signature.");
