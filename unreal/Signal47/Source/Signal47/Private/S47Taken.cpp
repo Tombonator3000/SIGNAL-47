@@ -30,6 +30,7 @@
 #include "S47Night.h"
 #include "S47Flashlight.h"
 #include "S47WeekCurve.h"
+#include "S47WeekCase.h"
 #include "S47TakenWake.h"
 #include "S47TakenBill.h"
 #include "S47Predecessor.h"
@@ -121,10 +122,23 @@ bool FS47Taken::Indoors() const
  return M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(Eye),S47Three::ToUE(Eye+FVector(0,9,0)),ECC_Visibility,Q);
 }
 
+namespace S47TakenCase
+{
+ TAutoConsoleVariable<int32> CVarS47WeekCaseEarlyTake(TEXT("s47.loop.WeekCaseEarlyTake"),1,
+  TEXT("WEEKCASE-E-20261127 (Tom 27 Nov: ignore the week curve's night-8 gate for the week case's outcome E): while the week's case holds the ground, a taking is let by s47.loop.WeekCurveGates' night-8 and roof gates (never before night 5 or outside the hours); all other takings keep the gate. 0 = as before."),ECVF_Default);
+}
+bool FS47Taken::WeekCaseEarlyOn(){return S47TakenCase::CVarS47WeekCaseEarlyTake.GetValueOnAnyThread()!=0;}
+bool FS47Taken::CaseTakeHere(const FS47FreeformSession* F) const
+{
+ if(!WeekCaseEarlyOn())return false;
+ if(GateCaseOverride.IsSet())return GateCaseOverride.GetValue();
+ return F&&F->WeekCase.IsValid()&&F->WeekCase->HoldsGround();
+}
 bool FS47Taken::Gate(bool bForced)
 {
- // WEEK-CURVE-20261122 (s47.loop.WeekCurveGates, 0 by default): not under a roof or at SARO before night 15 (never an F10 or test start)
- if(!bForced&&S47WeekCurve::RoofRefuses(M,GateSession?GateSession:M?M->Freeform.Get():nullptr)){++GateAsked;++GateRefused;return false;}
+ const bool bCase=!bForced&&CaseTakeHere(GateSession?GateSession:M?M->Freeform.Get():nullptr); // WEEKCASE-E-20261127
+ // WEEK-CURVE-20261122 (s47.loop.WeekCurveGates, 1 by default): not under a roof or at SARO before night 15 (never an F10 or test start, nor the week case's own taking)
+ if(!bForced&&!bCase&&S47WeekCurve::RoofRefuses(M,GateSession?GateSession:M?M->Freeform.Get():nullptr)){++GateAsked;++GateRefused;return false;}
  ++GateAsked;
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
  if(bForced||!F||!F->RulesLive()){if(bForced)UE_LOG(LogTemp,Display,TEXT("S47: taken: gate bypassed (forced, F10 or test)"));return true;}
@@ -152,7 +166,7 @@ bool FS47Taken::Gate(bool bForced)
    return false;
   }
  }
- if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))
+ if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C),bCase))
  {
   const int32 Night=FS47FreeformSession::NightOf(C);
   if(GateOpenNight!=Night){GateOpenNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: gate open (night %d, %.2f h)"),Night,FS47Happenings::NightHour(C));} // PROOF-1: the 30-night report checks every taking was asked at the gate; once per window, callers ask every tick

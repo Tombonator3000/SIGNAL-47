@@ -55,9 +55,16 @@ public:
  bool BeginOver(ES47Taker Who,const FString& Title,const FVector& Over,bool bForced=false);
  // CLOSE-ENCOUNTERS-20261118: the one gate every taking asks first (Begin, BeginOver, TakeNow from nothing): S47CloseEncounter::TakingMay
  // on the game's night and hour, where the night's own rules run. Refused, the caller's meeting ends as a scare, nobody taken.
- // WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates, 0 by default): out in the county from night 8, under a roof or at
+ // WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates, 1 by default since 22 Nov 20:50): out in the county from night 8, under a roof or at
  // SARO from night 15; such a refusal owes the night its relief (FS47Calm::OweRelief).
  // GateSession: a test's session in place of the game's; GateAsked and GateRefused count the questions (the self-test's proof).
+ // WEEKCASE-E-20261127 (s47.loop.WeekCaseEarlyTake, 1 by default; Tom 27 Nov): while the week's case holds the ground (FS47WeekCase::HoldsGround,
+ // phases one to three) a taking is let by the night-8 and roof gates above, so that outcome E (the case's «taken», night 5 at the shed) can
+ // happen; the nights before LateNight, the hours, rest, last stretch and every other taking keep their gates. 0 = as before.
+ // GateCaseOverride: a test's answer in place of the case.
+ static bool WeekCaseEarlyOn();
+ bool CaseTakeHere(const class FS47FreeformSession* F) const;
+ TOptional<bool> GateCaseOverride;
  bool Gate(bool bForced=false);
  bool CrewAwayRefuses(ES47Taker Who,bool bForced); // ALIEN-AGENDA-20261124: the crew (not a cryptid) after night 30's leaving (S47AlienAgenda::CrewAway)
  const class FS47FreeformSession* GateSession=nullptr;

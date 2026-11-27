@@ -50,7 +50,7 @@ namespace S47CloseEncounter
  // before 22:00 rare (Tom, NEAR-CONTACT-20261117): only on a taking night that is also an early one (EarlyShare of them, by the seed).
  inline constexpr float EarlyShare=.18f;
  SIGNAL47_API bool EarlyTaking(int32 Seed,int32 Night);
- SIGNAL47_API bool TakingMay(int32 Seed,int32 Night,double NightHour);
+ SIGNAL47_API bool TakingMay(int32 Seed,int32 Night,double NightHour,bool bWeekCase=false); // bWeekCase: the week case's own taking passes the week curve's night-8 gate only (WEEKCASE-E-20261127)
  // The light over the player on foot (FS47Happenings::StepWatch), beyond the gate: only on a taking night or provoked.
  SIGNAL47_API bool LightTakes(int32 Seed,int32 Night,double NightHour,bool bProvoked);
  // CE-5. Once a night (bTriedTonight: an answer or a silence is on the record tonight), from LateNight and LateHour. Why: the refusal.
