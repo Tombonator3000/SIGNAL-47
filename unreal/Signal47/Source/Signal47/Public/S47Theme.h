@@ -148,7 +148,7 @@ namespace S47Theme
 class SIGNAL47_API SS47MenuItem : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SS47MenuItem) : _Px(42.f), _MetaPx(22.f), _Spacing(2.f), _Pad(FMargin(18, 4)), _bArrow(false), _Selected(false), _Usable(true) {}
+	SLATE_BEGIN_ARGS(SS47MenuItem) : _Px(42.f), _MetaPx(22.f), _Spacing(2.f), _Pad(FMargin(18, 4)), _bArrow(false), _bSlim(false), _Selected(false), _Usable(true) {}
 		SLATE_ARGUMENT(FString, Label)
 		SLATE_ATTRIBUTE(FString, Meta)
 		SLATE_ARGUMENT(float, Px)
@@ -156,6 +156,7 @@ public:
 		SLATE_ARGUMENT(float, Spacing)
 		SLATE_ARGUMENT(FMargin, Pad)              // mockup pixels, inside the 3 px rule
 		SLATE_ARGUMENT(bool, bArrow)
+		SLATE_ARGUMENT(bool, bSlim)               // MENU-V2-20261127: selected is a thin rule, a small triangle and warm words (no band); Pad.Left makes room
 		SLATE_ARGUMENT(TOptional<FLinearColor>, Color) // at rest (unset: paper at .82)
 		SLATE_ATTRIBUTE(bool, Selected)
 		SLATE_ATTRIBUTE(bool, Usable)
@@ -171,7 +172,7 @@ public:
 private:
 	TAttribute<bool> Selected, Usable;
 	TFunction<void()> OnHover, OnClick;
-	bool bArrow = false, bPressed = false;
+	bool bArrow = false, bPressed = false, bSlim = false;
 	TSharedPtr<STextBlock> LabelText;
 };
 
@@ -214,7 +215,9 @@ namespace S47Theme
 	// .scan: the tape's lines and faint UI-time wear over menus (HitTestInvisible)
 	// Shared live picture/accessibility choices; no world clock or audio is touched.
 	SIGNAL47_API void SetTapeComfort(float Strength, bool bStill);
-	SIGNAL47_API TSharedRef<SWidget> Scanlines(float Alpha = 0.18f);
+	SIGNAL47_API TSharedRef<SWidget> Scanlines(float Alpha = 0.18f, bool bWear = true);
+	// MENU-V2-20261127: true when the tape may move (its wear strength above 0 and still pictures off)
+	SIGNAL47_API bool TapeMoves();
 	// .frame: the terminal's panel, with its shadow; the content inside
 	SIGNAL47_API TSharedRef<SWidget> Frame(TSharedRef<SWidget> Content);
 	// A menu that is the UI's modal keeps the keys: closing the one before it gives the focus back to

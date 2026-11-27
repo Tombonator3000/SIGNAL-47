@@ -47,6 +47,7 @@
 #include "S47RoomLights.h"
 #include "S47SkyVisitors.h"
 #include "S47WorldLife.h"
+#include "S47Sky.h"
 
 #include "AudioDevice.h"
 #include "Camera/CameraActor.h"
@@ -139,6 +140,11 @@
 #include "SS47SaveMenu.h"
 
 // SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
+// MENU-V2-20261127 (Tom 27 Nov: «Gjør SARO til motivet»): the title camera's own grade, only while it is the view (main menu): the deep
+// blue of the night sky behind the dishes lifted (a gain on the shadows, so the black silhouettes stay black and read against it), the
+// lamps a little warmer, and the stars a touch dimmer (FS47Sky::MenuStarDim). Off with s47.ui.MenuV2 0; play never sees any of it.
+static TAutoConsoleVariable<float> CVarMenuSkyLift(TEXT("s47.ui.MenuSkyLift"), 1.f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much the title camera lifts the blue night sky behind the dishes and warms the lamps, 0..2 (1 as made, 0 none)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuStarDim(TEXT("s47.ui.MenuStarDim"), .25f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much dimmer the stars are behind the title, 0..0.6 (the faint ones go first; 0 as in play)."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
 // STORY-OUT-20261123: the pause menu's LOAD listed every save, so an old Story save (hidden on the title since 16 Nov) could still be opened
 // there into the old Story night at 23:41. Now it lists what the title's LOAD CASE lists; 1 lists every save again, as before.
@@ -817,6 +823,8 @@ void US47Flow::Step(double Dt)
 	if (M && M->World) { VramWhere.Area = &M->World->Area; VramWhere.bDriving = M->World->bDriving; }
 	if (M && M->Player) { VramWhere.X = M->Player->Pos.X; VramWhere.Z = M->Player->Pos.Z; }
 	S47VramGuard::Watch(FPlatformTime::Seconds(), M && M->Mode == EMode::Play, VramWhere);
+	// MENU-V2-20261127: the menu's dimmer stars never outlive the title
+	if (M->Mode != EMode::Title && M->Life && M->Life->Sky.IsValid() && M->Life->Sky->MenuStarDim != 0) M->Life->Sky->MenuStarDim = 0;
 	if (M->Mode == EMode::Title)
 	{
 		TitleCam(M->T);
@@ -862,10 +870,22 @@ void US47Flow::TitleCam(double T)
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	TitleCamera->GetCameraComponent()->SetFieldOfView(S47Three::HorizontalFov(BaseFov, float(Size.X / FMath::Max(1.0, Size.Y))));
+	// MENU-V2-20261127: the menu's own grade on its own camera (see CVarMenuSkyLift), and its stars a touch dimmer
+	const bool bV2 = SS47Title::V2();
+	const float Lift = bV2 ? FMath::Clamp(CVarMenuSkyLift.GetValueOnGameThread(), 0.f, 2.f) : 0.f;
+	UCameraComponent* Cam = TitleCamera->GetCameraComponent();
+	FPostProcessSettings& PP = Cam->PostProcessSettings;
+	PP.bOverride_ColorGainShadows = Lift > 0.f;
+	PP.ColorGainShadows = FVector4(1.0 + .10 * Lift, 1.0 + .22 * Lift, 1.0 + .62 * Lift, 1.0 + .32 * Lift);
+	PP.bOverride_ColorGainHighlights = Lift > 0.f;
+	PP.ColorGainHighlights = FVector4(1.0 + .06 * Lift, 1.0 + .01 * Lift, 1.0 - .08 * Lift, 1.0);
+	Cam->PostProcessBlendWeight = Lift > 0.f ? 1.f : 0.f;
+	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = bV2 ? FMath::Clamp(double(CVarMenuStarDim.GetValueOnGameThread()), 0.0, 0.6) : 0.0;
 }
 
 void US47Flow::TitleView(bool bOn)
 {
+	if (!bOn && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = 0; // MENU-V2-20261127
 	APlayerController* PC = M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
 	UWorld* World = GameWorld();
 	if (!PC || !World) return;

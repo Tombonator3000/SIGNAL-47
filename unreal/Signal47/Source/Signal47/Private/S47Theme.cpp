@@ -352,10 +352,11 @@ namespace S47Theme::Local
 	class SS47Scan : public SLeafWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SS47Scan) : _Alpha(0.18f) {}
+		SLATE_BEGIN_ARGS(SS47Scan) : _Alpha(0.18f), _bWear(true) {}
 			SLATE_ARGUMENT(float, Alpha)
+			SLATE_ARGUMENT(bool, bWear)
 		SLATE_END_ARGS()
-		void Construct(const FArguments& InArgs) { Alpha = InArgs._Alpha; SetCanTick(true); ForceVolatile(true); }
+		void Construct(const FArguments& InArgs) { Alpha = InArgs._Alpha; bWear = InArgs._bWear; SetCanTick(true); ForceVolatile(true); }
 		virtual void Tick(const FGeometry& G, const double CurrentTime, const float DeltaTime) override
 		{
 			SLeafWidget::Tick(G, CurrentTime, DeltaTime);
@@ -374,7 +375,7 @@ namespace S47Theme::Local
 			const float Step = 3.f / Scale, Line = 1.f / Scale;
 			for (float Y = 0; Y < S.Y; Y += Step) Fill(Out, Layer, G, FVector2f(0, Y), FVector2f(S.X, Line), FLinearColor(0, 0, 0, Alpha));
 			const FMenuTapeWear Wear = TapeWear(TapeTime, MenuTapeStrength, bMenuTapeStill);
-			if (MenuTapeStrength <= 0.f || bMenuTapeStill) return Layer;
+			if (!bWear || MenuTapeStrength <= 0.f || bMenuTapeStill) return Layer;
 			const float Y = Wear.Band * FMath::Max(0.f, S.Y - 14.f / Scale);
 			// Stagger only the worn scan rows, not choices or their hit boxes. Fine colour edges
 			// suggest tracking displacement without moving text or obscuring the save status.
@@ -399,6 +400,7 @@ namespace S47Theme::Local
 
 	private:
 		float Alpha = 0.18f;
+		bool bWear = true; // MENU-V2-20261127: false: the lines only, no tracking tears over the text
 		double TapeTime = 0.;
 	};
 
@@ -576,6 +578,7 @@ void SS47MenuItem::Construct(const FArguments& InArgs)
 	OnHover = InArgs._OnHover;
 	OnClick = InArgs._OnClick;
 	bArrow = InArgs._bArrow;
+	bSlim = InArgs._bSlim;
 	const FLinearColor Rest = InArgs._Color.Get(Paper(0.82f));
 	const TAttribute<FString> Meta = InArgs._Meta;
 	const FMargin P = InArgs._Pad;
@@ -600,7 +603,24 @@ int32 SS47MenuItem::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 {
 	S47_USING_THEME
 	// .it.sel: background linear-gradient(90deg, rgba(255,176,82,.18), transparent); border-left 3px amber; ::before '▶'
-	if (Selected.Get(false) && Usable.Get(true))
+	if (bSlim && Selected.Get(false) && Usable.Get(true))
+	{
+		// MENU-V2-20261127 (Tom: «en liten trekant, en tynn loddrett strek og varm tekst»; the road and its lamps go on unbroken
+		// behind): a 2 px amber rule as tall as the words on the left edge, a small triangle after it, no band
+		float Top = 0.f, Bottom = float(G.GetLocalSize().Y);
+		if (LabelText.IsValid())
+		{
+			const FGeometry& LG = LabelText->GetCachedGeometry();
+			Top = G.AbsoluteToLocal(LG.GetAbsolutePositionAtCoordinates(FVector2f(0.f, 0.f))).Y;
+			Bottom = G.AbsoluteToLocal(LG.GetAbsolutePositionAtCoordinates(FVector2f(0.f, 1.f))).Y;
+			if (!(Bottom > Top)) { Top = 0.f; Bottom = float(G.GetLocalSize().Y); }
+		}
+		const float Inset = (Bottom - Top) * 0.16f, Cy = (Top + Bottom) * 0.5f;
+		Fill(Out, Layer, G, FVector2f(0.f, Top + Inset), FVector2f(2.f * U, FMath::Max(1.f, Bottom - Top - 2.f * Inset)), Amber());
+		const float W = 13.f * U, H = 15.f * U, X = 20.f * U;
+		Triangle(Out, Layer, G, FVector2f(X, Cy - H / 2), FVector2f(X + W, Cy), FVector2f(X, Cy + H / 2), Amber());
+	}
+	else if (Selected.Get(false) && Usable.Get(true))
 	{
 		const FVector2f S = FVector2f(G.GetLocalSize());
 		Gradient(Out, Layer, G, FVector2f::ZeroVector, S, { { 0.f, Amber(0.18f) }, { 1.f, Amber(0.f) } }, true);
@@ -823,9 +843,14 @@ TSharedRef<SWidget> S47Theme::Backdrop(float Blur, const FLinearColor& Tint, boo
 	return O;
 }
 
-TSharedRef<SWidget> S47Theme::Scanlines(float Alpha)
+TSharedRef<SWidget> S47Theme::Scanlines(float Alpha, bool bWear)
 {
-	return SNew(Local::SS47Scan).Alpha(Alpha).Visibility(EVisibility::HitTestInvisible);
+	return SNew(Local::SS47Scan).Alpha(Alpha).bWear(bWear).Visibility(EVisibility::HitTestInvisible);
+}
+
+bool S47Theme::TapeMoves()
+{
+	return MenuTapeStrength > 0.f && !bMenuTapeStill;
 }
 
 TSharedRef<SWidget> S47Theme::Frame(TSharedRef<SWidget> Content)

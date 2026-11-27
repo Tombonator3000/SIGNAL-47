@@ -68,6 +68,12 @@ public:
 	bool AskingQuit() const { return bAskQuit; }
 	// the title's keys without the game (-S47SelfTest): up and down stop at the ends, QUIT asks, NO is first
 	static bool SelfTest(TArray<FString>& Lines);
+	// MENU-V2-20261127 (Tom 27 Nov): the shorter main menu (s47.ui.MenuV2, 1; 0 the menu as before, exactly), read as the title is built
+	static bool V2();
+	// MENU-V2-20261127: a player build hides DEVELOPER (UE_BUILD_SHIPPING, or -S47PlayerMenu to see it in a development build)
+	static bool PlayerBuild();
+	// MENU-V2-20261127: INVASION's own screen is up (START, LOOK, ARENA, the top ten, ESC BACK)
+	bool OnInvasionPage() const { return bInvPage; }
 
 private:
 	struct FItem { FString Label; bool bUsable = true; TFunction<void()> Fn; };
@@ -91,6 +97,21 @@ private:
 	int32 QuitSel = -1;
 	bool bAskQuit = false, bQuitYes = false;
 	void AnswerQuit(bool bYes);
+	// MENU-V2-20261127: the layout chosen at Construct; CONTINUE's and NEW GAME's lines (-1: none); INVASION's own screen and its lines
+	bool bV2 = false;
+	void BuildV2(); // Construct's V2 layout (Tom's mockup, ~/scratch-bm/menu-v2-20261127/tom-mockup.png)
+	int32 ContSel = -1, NewSel = -1;
+	bool bInvPage = false;
+	TArray<FItem> InvItems;
+	int32 InvSel = 0, InvStartSel = -1, InvLookSel = -1, InvArenaSel = -1;
+	void OpenInvasionPage(bool bOpen);
+	void MoveInv(int32 Dir);
+	void ChooseInv();
+	FReply InvKeyDown(const FKey& K, bool bRepeat);
+	// MENU-V2-20261127: a rare small tracking catch in the picture (not over the words): its clock
+	float JoltT = 0.f;
+	struct FJolt { bool bOn = false; float Y = 0.f, K = 0.f; int32 Frame = 0; };
+	static FJolt SampleJolt(float Seconds);
 };
 
 // .opening-card: the five paragraphs on the black, Begin night and Back to title (UI.openingCard)

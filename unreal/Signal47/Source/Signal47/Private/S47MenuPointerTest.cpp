@@ -1820,7 +1820,13 @@ namespace
    // -S47MenuPointerWaves (D76-MENU, INVASION-20261116): the title's INVASION starts the shooter in this process, in a Freeform developer night
    if(Stage==820)
    {
-    if(M->Mode!=US47Main::EMode::Play){StageAt=Elapsed;return true;}
+    if(M->Mode!=US47Main::EMode::Play)
+    {
+     // MENU-V2-20261127: the INVASION click came while the menu still held (the start tape): its own screen is up now, START once
+     static bool bStartClicked=false;
+     if(!bStartClicked&&M->Mode==US47Main::EMode::Title&&Sees(TEXT("START"))&&ClickText(TEXT("START")))bStartClicked=true;
+     StageAt=Elapsed;return true;
+    }
     if(FS47DevWaves::On(M))
     {
      if(!M->IsFreeform()||!M->Flow->bDevRun)return Fail(TEXT("INVASION must run in a Freeform developer night"));
@@ -1841,7 +1847,9 @@ namespace
     // FREEFORM-ONLY (Tom 16 Nov): the title offers no Story; NEW GAME is Freeform.
     if(GEngine&&GEngine->GameViewport&&GEngine->GameViewport->GetWindow()&&FindText(GEngine->GameViewport->GetWindow().ToSharedRef(),TEXT("NEW STORY"))) return Fail(TEXT("the title must not offer NEW STORY: Freeform is the only game from the menu"));
     // (PT159-INPUT-20261121: QUIT's question is already up after the first click; a second click on QUIT would put it away)
-    if(!M->ModalOpen()&&!(bQuit&&Sees(TEXT("QUIT TO DESKTOP?")))) ClickText(Label); // Second click selects it after the gate, if necessary.
+    // MENU-V2-20261127: INVASION opens its own screen (s47.ui.MenuV2 1); its START starts the shooter
+    if(bWaves&&Sees(TEXT("START"))) ClickText(TEXT("START"));
+    else if(!M->ModalOpen()&&!(bQuit&&Sees(TEXT("QUIT TO DESKTOP?")))) ClickText(Label); // Second click selects it after the gate, if necessary.
     Stage=bQuit?4:bWaves?820:2;StageAt=Elapsed;
     return true;
    }
