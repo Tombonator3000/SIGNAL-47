@@ -50,7 +50,8 @@
 //    words that carry it, at least SameMeaningMin of them and SameMeaningShare of the shorter line's) is let go, waiting or pushed
 //    after; a line already up stays up. "TOAST(dropped, Dale said it)".
 //  - bursts are spread: a short line starts at most every OneVoiceSpacing seconds after the last line of any kind came up, so no
-//    three come within ten seconds.
+//    three come within ten seconds. An Important line (one-time, tier 0, money, a warning) is not spaced, and is let go as Dale's
+//    only when it is Identical to what he said.
 class SIGNAL47_API FS47MessageQueue
 {
 public:
@@ -145,6 +146,10 @@ public:
 	// off), and whether two lines say the same thing.
 	static TSet<FString> MeaningWords(const FString& Text);
 	static bool SameMeaning(const FString& A, const FString& B);
+	// Review 27 Nov: a line that must be seen (a one-time line, tier 0, money, a warning) is never let go as Dale's unless its words are
+	// his to the letter (Identical: the same words under any head), and is never held by the burst's spacing.
+	static bool Important(const FString& Text, EPri Pri, bool bOnce);
+	static bool Identical(const FString& A, const FString& B);
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
@@ -173,7 +178,7 @@ private:
 	struct FSaid { FString Text; double At = 0; };
 	TArray<FSaid> DaleSaid;
 	double LastStartAt = -1e9;
-	bool DaleSaidIt(const FString& Text) const;
+	bool DaleSaidIt(const FString& Text, bool bImportant = false) const;
 	void DropSaidByDale();
 };
 

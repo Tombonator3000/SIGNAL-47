@@ -40,6 +40,37 @@ FS47MessageQueue::EPri FS47MessageQueue::Classify(const FString& Text, bool bSou
 	return bSound ? EPri::Radio : EPri::Hint;
 }
 
+namespace S47MessageQueueLocal
+{
+	// TOM-1127-19: what a line says without the speaker's head or a desk's ("WALKIE 1, DALE: ", "OPS: ")
+	FString BodyOf(const FString& Text)
+	{
+		FString Who, Line;
+		S47Game::SplitCaption(Text, Who, Line);
+		if (!Who.IsEmpty()) return Line;
+		if (const int32 C = Text.Find(TEXT(": "), ESearchCase::CaseSensitive); C > 0 && C <= 30)
+		{
+			bool bHead = true;
+			for (const TCHAR Ch : Text.Left(C)) bHead &= !FChar::IsLower(Ch);
+			if (bHead) return Text.Mid(C + 2);
+		}
+		return Text;
+	}
+}
+
+bool FS47MessageQueue::Important(const FString& Text, EPri Pri, bool bOnce)
+{
+	if (bOnce || TierOf(Text, Pri) == 0) return true;
+	// money, and a warning
+	return Text.Contains(TEXT("$"), ESearchCase::CaseSensitive) || Text.Contains(TEXT("WARNING"), ESearchCase::CaseSensitive) || Text.Contains(TEXT("CAUTION"), ESearchCase::CaseSensitive)
+		|| Text.Contains(TEXT("NO POWER"), ESearchCase::CaseSensitive) || Text.Contains(TEXT("DANGER"), ESearchCase::CaseSensitive);
+}
+
+bool FS47MessageQueue::Identical(const FString& A, const FString& B)
+{
+	return S47MessageQueueLocal::BodyOf(A).TrimStartAndEnd().Equals(S47MessageQueueLocal::BodyOf(B).TrimStartAndEnd(), ESearchCase::IgnoreCase);
+}
+
 // TOM-1127-19: the words that carry a line (see the header)
 TSet<FString> FS47MessageQueue::MeaningWords(const FString& Text)
 {
@@ -51,19 +82,7 @@ TSet<FString> FS47MessageQueue::MeaningWords(const FString& Text)
 		TEXT("also"), TEXT("each"), TEXT("other"), TEXT("more"), TEXT("most"), TEXT("much"), TEXT("very"), TEXT("still"), TEXT("back"), TEXT("down"),
 		TEXT("like"), TEXT("know"), TEXT("want"), TEXT("need"), TEXT("make"), TEXT("made"), TEXT("take"), TEXT("give"), TEXT("gave"), TEXT("says"),
 		TEXT("said"), TEXT("tell"), TEXT("told"), TEXT("well"), TEXT("good"), TEXT("right"), TEXT("look"), TEXT("looks") };
-	// the speaker's head or a desk's ("WALKIE 1, DALE: ", "OPS: ") is not what is said
-	FString Body = Text;
-	{
-		FString Who, Line;
-		S47Game::SplitCaption(Text, Who, Line);
-		if (!Who.IsEmpty()) Body = Line;
-		else if (const int32 C = Text.Find(TEXT(": "), ESearchCase::CaseSensitive); C > 0 && C <= 30)
-		{
-			bool bHead = true;
-			for (const TCHAR Ch : Text.Left(C)) bHead &= !FChar::IsLower(Ch);
-			if (bHead) Body = Text.Mid(C + 2);
-		}
-	}
+	const FString Body = S47MessageQueueLocal::BodyOf(Text);
 	TSet<FString> Out;
 	FString W;
 	auto Flush = [&]()
@@ -94,9 +113,9 @@ bool FS47MessageQueue::SameMeaning(const FString& A, const FString& B)
 	return Shared >= SameMeaningMin && double(Shared) >= SameMeaningShare * double(Least);
 }
 
-bool FS47MessageQueue::DaleSaidIt(const FString& Text) const
+bool FS47MessageQueue::DaleSaidIt(const FString& Text, bool bImportant) const
 {
-	for (const FSaid& D : DaleSaid) if (T - D.At <= SameMeaningWithin && SameMeaning(D.Text, Text)) return true;
+	for (const FSaid& D : DaleSaid) if (T - D.At <= SameMeaningWithin && (bImportant ? Identical(D.Text, Text) : SameMeaning(D.Text, Text))) return true;
 	return false;
 }
 
@@ -110,7 +129,7 @@ void FS47MessageQueue::DropSaidByDale()
 		if (W.Pri != EPri::Hint || W.Clock || !W.ReadKey.IsEmpty()) continue;
 		for (int32 P = W.Parts.Num() - 1; P >= 0; --P)
 		{
-			if (IsNext(W.Parts[P]) || !DaleSaidIt(W.Parts[P])) continue;
+			if (IsNext(W.Parts[P]) || !DaleSaidIt(W.Parts[P], Important(W.Parts[P], W.Pri, W.bOnce))) continue;
 			++SameAsDale; ++Dropped;
 			Note(W.Pri, TEXT("dropped, Dale said it"), W.Parts[P]);
 			W.Parts.RemoveAt(P);
@@ -129,7 +148,7 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 	{
 		DaleSaid.RemoveAll([this](const FSaid& D) { return T - D.At > SameMeaningWithin; });
 		if (Pri == EPri::Dale) { DaleSaid.Add({ Text, T }); DropSaidByDale(); }
-		else if (Pri == EPri::Hint && !Clock && !IsNext(Text) && DaleSaidIt(Text))
+		else if (Pri == EPri::Hint && !Clock && !IsNext(Text) && DaleSaidIt(Text, Important(Text, Pri, bOnce)))
 		{
 			++SameAsDale; ++Suppressed;
 			Note(Pri, TEXT("dropped, Dale said it"), Text);
@@ -504,7 +523,7 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 		// TOM-1127-19 (bOneVoice): the left log is one line at a time, never beside a caption or under Dale's voice, and a burst spread
 		if (bOneVoice && L == ELane::Hint)
 		{
-			if (S != 1 || Current[0].IsSet() || (Speaking && Speaking()) || T - LastStartAt < OneVoiceSpacing) continue;
+			if (S != 1 || Current[0].IsSet() || (Speaking && Speaking())) continue;
 			bool bVoiceWaits = false;
 			for (const FItem& W : Queue) bVoiceWaits |= W.Lane() == ELane::Speech && W.Pri <= EPri::Dale;
 			if (bVoiceWaits) continue;
@@ -527,6 +546,8 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 			const FItem& I = Queue[K];
 			if (I.Lane() != L) continue;
 			if (L == ELane::Speech && Hold && Hold(I)) continue;
+			// TOM-1127-19 (bOneVoice): a burst spread, but what must be seen is not spaced (review 27 Nov)
+			if (bOneVoice && L == ELane::Hint && T - LastStartAt < OneVoiceSpacing && !Important(I.Text, I.Pri, I.bOnce)) continue;
 			if (I.Pri == EPri::Thought && (bThoughtUp || bVoice || (Hold && Hold(I)))) continue;
 			if (Best == INDEX_NONE) { Best = K; continue; }
 			const FItem& B = Queue[Best];
@@ -999,6 +1020,27 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 			bool bSpread = Starts.Num() == 5;
 			for (int32 K = 0; K + 2 < Starts.Num(); ++K) bSpread &= Starts[K] >= 0 && Starts[K + 2] - Starts[K] >= 10. - 1e-6;
 			Check(bSpread, *FString::Printf(TEXT("one voice: five lines two seconds apart are spread, one at a time, never three in ten seconds (%d shown)"), Starts.Num()));
+		}
+		{
+			// review 27 Nov: money, a warning and a one-time line are not spaced, and go as Dale's only when they are his words exactly
+			Check(Important(TEXT("Field pay $6."), E::Hint, false) && Important(TEXT("WARNING: tank low."), E::Hint, false) && Important(TEXT("The kettle."), E::Hint, true) && !Important(TEXT("The kettle is warm."), E::Hint, false)
+				&& Identical(TEXT("OPS: Generator down."), TEXT("WALKIE 1, DALE: generator down.")) && !Identical(Ops, Dale),
+				TEXT("one voice: pay, a warning and a one-time line must be seen; identical means the same words under any head"));
+			FS47MessageQueue Q = Fresh();
+			Q.Push(TEXT("Backup generator running."), 3.f, E::Hint);
+			Q.Step(.1, .1);
+			Q.Step(3.5, 3.4);
+			Q.Push(TEXT("Field pay $6."), 3.f, E::Hint);
+			Q.Step(3.6, .1);
+			const bool bNotSpaced = Shows(Q, ELane::Hint) == TEXT("Field pay $6.");
+			FS47MessageQueue R = Fresh();
+			const FString PayOps = TEXT("OPS: The Geiger tube is in stores, the counter at the bench, the housing and a lead off Earl's recorder, a dry cell. $12 paid.");
+			R.Push(Dale, 6.f, E::Dale);
+			R.Step(.1, .1);
+			const int32 Kept = R.Push(PayOps, 6.f, E::Hint);
+			const int32 Once = R.Push(TEXT("OPS: A Geiger tube is in stores: a counter at the bench, with a housing, a lead off Earl's recorder and a dry cell."), 6.f, E::Hint, {}, {}, true);
+			Check(bNotSpaced && Kept != 0 && Once != 0 && R.SameAsDale == 0 && R.Waiting(ELane::Hint) >= 1,
+				TEXT("one voice: a pay line comes without the burst's spacing; a pay line or a one-time line saying what Dale said is kept to be seen after him"));
 		}
 	}
 	bOk &= S47TickText::SelfTest(Lines);

@@ -13,7 +13,9 @@
 #include "S47Office.h"
 #include "S47RoomLights.h"
 #include "S47SaroDisturbed.h"
+#include "S47Darkroom.h"
 #include "S47SaroLocks.h"
+#include "S47Story.h"
 #include "S47SaroSave.h"
 #include "S47Rhythm.h"
 #include "S47Tension.h"
@@ -700,6 +702,37 @@ bool S47SaroVisited::MayFlipLight(bool bWas,bool bNow,bool bEventLit,bool bPower
 {
  return bWas==bNow&&!bEventLit&&bPower&&!bPlayerIn&&!bNear&&!bSeen;
 }
+bool S47SaroVisited::Needed(bool bDoor,const FString& Id,const TArray<FString>& Open,bool bDeveloping)
+{
+ // the words that name what each thing serves (the room, its desks, the way through it)
+ static const TArray<const TCHAR*> Control={TEXT("control room"),TEXT("console"),TEXT(" PC"),TEXT("TRACKING"),TEXT("RECEIVER"),TEXT("OPS"),TEXT("telex"),TEXT("printer")};
+ static const TArray<const TCHAR*> Hall={TEXT("corridor"),TEXT("hall"),TEXT("operations"),TEXT("office"),TEXT("drawer"),TEXT("dresser"),TEXT("cot")};
+ static const TArray<const TCHAR*> Records={TEXT("records"),TEXT("archive"),TEXT("binder"),TEXT("file")};
+ static const TArray<const TCHAR*> Office={TEXT("operations"),TEXT("office"),TEXT("drawer"),TEXT("dresser"),TEXT("bench"),TEXT("calibration")};
+ static const TArray<const TCHAR*> Lab={TEXT("lab"),TEXT("darkroom"),TEXT("photo"),TEXT("film"),TEXT("develop"),TEXT("negative")};
+ static const TArray<const TCHAR*> ArrayWords={TEXT("service door"),TEXT("array"),TEXT("antenna"),TEXT("dish"),TEXT("drive"),TEXT("relay"),TEXT("S-")};
+ static const TArray<const TCHAR*> Entrance={TEXT("entrance"),TEXT("mailbox"),TEXT("visitor"),TEXT("ramp")};
+ // a short word or a desk's (" PC", "OPS", "S-") as written; the rest whatever the case
+ const auto Any=[&Open](const TArray<const TCHAR*>& Set)
+ {
+  for(const FString& Line:Open)for(const TCHAR* W:Set)
+   if(Line.Contains(W,FCString::Strlen(W)<=3||W[0]==TEXT(' ')?ESearchCase::CaseSensitive:ESearchCase::IgnoreCase))return true;
+  return false;
+ };
+ if(bDeveloping&&(!bDoor||Id==TEXT("lab")))return true;
+ if(bDoor)
+ {
+  if(Id==TEXT("records"))return Any(Records);
+  if(Id==TEXT("south"))return Any(Hall)||Any(Records)||Any(Office);
+  if(Id==TEXT("east"))return Any(ArrayWords);
+  if(Id==TEXT("exit"))return Any(Entrance);
+  return Any(Lab);
+ }
+ if(Id==TEXT("control"))return Any(Control);
+ if(Id==TEXT("corridor"))return Any(Hall)||Any(Records)||Any(Office);
+ if(Id==TEXT("records"))return Any(Records);
+ return Any(Office);
+}
 FString S47SaroVisited::ThingWords(bool bDoor,const FString& Id)
 {
  if(bDoor)return Id==TEXT("south")?TEXT("corridor door"):Id==TEXT("records")?TEXT("records room door"):Id==TEXT("east")?TEXT("service door"):Id==TEXT("exit")?TEXT("entrance door"):TEXT("lab door");
@@ -832,6 +865,11 @@ bool FS47SaroMoved::HereLay(int32 N,int32 Seed)
  struct FCand{bool bDoor;FString Id;bool bTo;double Key;};
  TArray<FCand> Cands;
  const bool bPower=M->Freeform->HasPowerForReactiveLight();
+ // tonight's open work (review 27 Nov): the open tasks, the objective and its NOW row; a print in the developer
+ TArray<FString> Open;
+ for(const FS47Task& Tk:M->Freeform->Tasks())if(!Tk.bDone)Open.Add(Tk.Text);
+ Open.Add(M->Freeform->Objective());Open.Add(M->Freeform->ObjectiveRow());
+ const bool bDeveloping=M->Freeform->Darkroom&&M->Freeform->Darkroom->PrintAtRisk();
  const FVector2D Feet(M->Player->Pos.X,M->Player->Pos.Z);
  int32 Salt=0;
  for(const TPair<FString,bool>& L:HereLights)
@@ -843,6 +881,7 @@ bool FS47SaroMoved::HereLay(int32 N,int32 Seed)
   const bool bEvent=M->RoomLights->RoomEnabled(L.Key)!=bNow;
   const bool bNear=FVector2D::Distance(Feet,FVector2D(At.X,At.Z))<S47SaroVisited::NearM;
   if(!S47SaroVisited::MayFlipLight(L.Value,bNow,bEvent,bPower,M->RoomLights->PlayerInRoom(L.Key),bNear,Looking(At)))continue;
+  if(S47SaroVisited::Needed(false,L.Key,Open,bDeveloping))continue;
   Cands.Add({false,L.Key,!bNow,Roll(Seed,N,uint32(300+Salt+HereReturns*13))});
  }
  // a door only while the player is out of the building: never one of the room they stand in
@@ -859,6 +898,7 @@ bool FS47SaroMoved::HereLay(int32 N,int32 Seed)
   if(At.IsNearlyZero())continue;
   const bool bNear=FVector2D::Distance(Feet,FVector2D(At.X,At.Z))<S47SaroVisited::DoorNearM;
   if(!S47SaroVisited::MayFlipDoor(D.Key,D.Value,bNow,bLocked,M->Web->IsDoorSwinging(Item),bNear,Looking(At)))continue;
+  if(S47SaroVisited::Needed(true,D.Key,Open,bDeveloping))continue;
   Cands.Add({true,D.Key,!bNow,Roll(Seed,N,uint32(300+Salt+HereReturns*13))});
  }
  if(Cands.IsEmpty())return false;
@@ -975,9 +1015,9 @@ void FS47SaroMoved::HereBegin(const S47J::FObj& Saved)
  if(!FMath::IsFinite(HereBackIn))HereBackIn=0;
  HereTold=FMath::Clamp(S47J::Int(Saved,TEXT("told")),0,100000);
  for(const double V:S47J::Nums(Saved,TEXT("nights")))if(FMath::IsFinite(V)&&V>=1&&V<100000&&HereNights.Num()<64)HereNights.AddUnique(int32(V));
- for(const FString& T:S47J::Strs(Saved,TEXT("turned")))
+ for(const FString& Entry:S47J::Strs(Saved,TEXT("turned")))
  {
-  TArray<FString> P;T.ParseIntoArray(P,TEXT(":"),false);
+  TArray<FString> P;Entry.ParseIntoArray(P,TEXT(":"),false);
   if(P.Num()!=4||(P[0]!=TEXT("d")&&P[0]!=TEXT("l"))||HereFlips.Num()>=2)continue;
   FHereFlip X;X.bDoor=P[0]==TEXT("d");X.Id=P[1];X.bTo=P[2]==TEXT("1");X.bSeen=P[3]==TEXT("1");
   bool bKnown=false;
@@ -1027,6 +1067,17 @@ bool S47SaroVisited::SelfTest(TArray<FString>& Lines)
  Check(MayFlipLight(true,true,false,true,false,false,false)&&MayFlipLight(false,false,false,true,false,false,false)&&!MayFlipLight(true,false,false,true,false,false,false)&&!MayFlipLight(true,true,true,true,false,false,false)
   &&!MayFlipLight(true,true,false,false,false,false,false)&&!MayFlipLight(true,true,false,true,true,false,false)&&!MayFlipLight(true,true,false,true,false,true,false)&&!MayFlipLight(true,true,false,true,false,false,true),
   TEXT("a light as it was left, off or on; never one lit by an event, without power, in the player's room, near or in view"));
+ // needed (review 27 Nov): what tonight's open work uses is never turned
+ {
+  const TArray<FString> RecordsTask={TEXT("Pull the April binder from the records room.")},ArrayTask={TEXT("Reset the drive cabinet at antenna S-13.")},None={TEXT("Sleep on the cot.")},Blank={FString()};
+  Check(Needed(true,TEXT("records"),RecordsTask,false)&&Needed(false,TEXT("records"),RecordsTask,false)&&Needed(true,TEXT("south"),RecordsTask,false)&&Needed(false,TEXT("corridor"),RecordsTask,false)
+   &&!Needed(true,TEXT("east"),RecordsTask,false)&&!Needed(false,TEXT("control"),RecordsTask,false),TEXT("needed: a records task keeps the records door, its light and the way to it; not the service door or the control room"));
+  Check(Needed(true,TEXT("east"),ArrayTask,false)&&!Needed(true,TEXT("records"),ArrayTask,false)&&Needed(true,TEXT("lab"),Blank,true)&&Needed(false,TEXT("control"),Blank,true)&&!Needed(true,TEXT("exit"),Blank,true)
+   &&!Needed(true,TEXT("records"),Blank,false)&&!Needed(false,TEXT("control"),Blank,false),
+   TEXT("needed: the array's task keeps the service door; a print developing keeps the lab door and every light; nothing open keeps nothing"));
+  Check(Needed(false,TEXT("control"),TArray<FString>{TEXT("OPS (corner PC): log the burst.")},false)&&!Needed(false,TEXT("control"),None,false)&&Needed(false,TEXT("corridor"),None,false),
+   TEXT("needed: a desk's task keeps the control room light; the cot keeps the hall's"));
+ }
  // the words: short, plain, never naming anything, the notebook's title the finding
  bool bWords=true,bTitle=true;
  for(int32 I=0;I<DoorCount()+LightCount();++I)for(const bool bTo:{false,true})

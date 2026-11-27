@@ -206,7 +206,8 @@ private:
 //   laid       one or two of them the other way round from how the player left them (and still are): a light off or on, an inner door
 //              (south, records) open or shut, an outer door (east, exit, lab) only shut, never opened. Never a locked door, never one
 //              swinging, never while the player looks at it (the camera and a line of sight), never in the room the player is in or
-//              within NearM (a door within DoorNearM, and only while the player is out of the building), never a light without power (it would show nothing). A door shut is never locked
+//              within NearM (a door within DoorNearM, and only while the player is out of the building), never one tonight's open work uses
+//              (Needed: an open task, the objective or its NOW row naming its room, desk or route; a print developing), never a light without power (it would show nothing). A door shut is never locked
 //              by this (S47SaroLocks: closing never locks; the handle and the thumb-turn open it), so nothing the player needs is shut
 //              in. Back inside BackInFor seconds without a chance to lay it, it is let go.
 //   noticed    a light when the player is in its room or looks at it lit or dark; a door when the player looks at it from SeeM: a toast
@@ -241,6 +242,10 @@ namespace S47SaroVisited
  // The rules for one thing: bWas as the player left it, bNow as it is.
  SIGNAL47_API bool MayFlipDoor(const FString& Id,bool bWas,bool bNow,bool bLocked,bool bSwinging,bool bNear,bool bSeen);
  SIGNAL47_API bool MayFlipLight(bool bWas,bool bNow,bool bEventLit,bool bPower,bool bPlayerIn,bool bNear,bool bSeen);
+ // Review 27 Nov (needed): whether tonight's open work uses the thing: Open, the open tasks, the objective and its NOW row (their words,
+ // by the rooms, desks and routes each thing serves: the records room's door, light and the hall to it for a records task, the
+ // service door for the array, the lab door for film), and bDeveloping, a print in the darkroom (the lab door and every light kept).
+ SIGNAL47_API bool Needed(bool bDoor,const FString& Id,const TArray<FString>& Open,bool bDeveloping);
  SIGNAL47_API FString ThingWords(bool bDoor,const FString& Id);
  SIGNAL47_API FString SeenText(bool bDoor,const FString& Id,bool bTo);
  SIGNAL47_API FString NoteText(bool bDoor,const FString& Id,bool bTo,const FString& Clock);
