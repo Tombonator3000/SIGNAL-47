@@ -142,6 +142,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  case 22:
  {
   if(!G){Finish(false,TEXT("the box closed by itself"));return;}
+  if(!W.MiniSettled())return; // CABINET-ZOOM-20261127: the camera still on its way to the cabinet's face
   if(Amt.bSlipped[int32(G->Game)]){Go(24,.1);return;}
   Amt.bSlipped[int32(G->Game)]=true;
   // one slip, as pointer presses on the drawn box
@@ -161,7 +162,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  case 24:
  {
   if(!G){Finish(false,TEXT("the box closed before the job was done"));return;}
-  if(G->Lock>0)return;
+  if(G->Lock>0||!W.MiniSettled())return;
   // a picture half way: the relay in the hand, the crank turning
   if(!Amt.bMidShot&&((G->Game==EGame::Relay&&G->bHand)||(G->Game==EGame::Motor&&G->Phase==2&&G->Held<0&&G->Shaft>250))){Amt.bMidShot=true;Snap(FString(TEXT("mini-"))+AmtName(G->Game)+TEXT("-mid"));Hold=.4;return;}
   // Round 2: a relay seated with the breaker off is not counted or spent; the breaker thrown ON (a pointer press on it) counts it
@@ -212,6 +213,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  case 44:if(B==0)Snap(TEXT("mini-peak-start"));Go(45,.5);return;
  case 45:
   if(!G){Finish(false,TEXT("the meter closed by itself"));return;}
+  if(!W.MiniSettled())return; // CABINET-ZOOM-20261127
   if(!Check(!G->Done()&&G->HoldFor==0,TEXT("off the peak nothing locks")))return;
   // the trim dragged onto the peak: a pointer press on the track where the peak is
   if(!Check(W.MiniClick(G->TrackPoint(G->Peak))&&G->InBand(),TEXT("a press on the trim's track puts it on the peak")))return;

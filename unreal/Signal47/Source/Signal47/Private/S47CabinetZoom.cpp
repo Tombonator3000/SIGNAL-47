@@ -65,6 +65,7 @@ double FS47CabinetZoom::Distance(const FVector2D& P, double ScaleX, double Scale
 FS47CabinetZoom::~FS47CabinetZoom()
 {
 	// (gone with the world while it held the camera: the walker has its eyes, or the truck's hook, back)
+	if (Ticking.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(Ticking);
 	if (bLive) if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
 }
 
@@ -86,11 +87,18 @@ bool FS47CabinetZoom::Start(AS47Walker* W, const FS47CabinetFace& InFace, TFunct
 	T = 0.f; bLive = true; bLeaving = false; bEnding = false;
 	Before = W->CameraOverride;
 	const TWeakPtr<FS47CabinetZoom> Wk = AsShared();
-	W->CameraOverride = [Wk](double Dt, const FVector2D&, const FVector2D&, FS47View& Out)
+	W->CameraOverride = [Wk](double, const FVector2D&, const FVector2D&, FS47View& Out)
 	{
 		const TSharedPtr<FS47CabinetZoom> Self = Wk.Pin();
-		return Self.IsValid() && Self->Frame(Dt, Out);
+		return Self.IsValid() && Self->Frame(Out);
 	};
+	// the way in and back stepped on its own tick: it ends even if the walker's hook is not asked (another hook over it, no walker tick)
+	const uint32 MyGen = ++Gen;
+	Ticking = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Wk, MyGen](float Dt)
+	{
+		const TSharedPtr<FS47CabinetZoom> Self = Wk.Pin();
+		return Self.IsValid() && Self->Step(Dt, MyGen);
+	}), 0.f);
 	UE_LOG(LogTemp, Display, TEXT("S47: cabinet zoom: in to %s, the photograph %.2f x %.2f m on its face from %.2f m"), *Face.Dish, Photo.X, Photo.Y, FVector::Dist(To.Eye, Face.Centre));
 	return true;
 }
@@ -104,21 +112,22 @@ void FS47CabinetZoom::Fit()
 	S47CabinetZoomLocal::Aim(-Face.Out, To.Yaw, To.Pitch);
 }
 
-bool FS47CabinetZoom::Frame(double Dt, FS47View& Out)
+bool FS47CabinetZoom::Step(float Dt, uint32 ForGen)
+{
+	if (ForGen != Gen || !bLive) return false; // (a ticker of a zoom already ended: it goes)
+	if (!Walker.IsValid()) { End(); return false; }
+	if (!bLeaving && Holds && !Holds()) bLeaving = true;
+	// (a hitch of a frame does not jump the camera: at most a tenth of a second a step)
+	const float D = FMath::Clamp(Dt, 0.f, .1f) / StepSecs;
+	T = bLeaving ? FMath::Max(0.f, T - D) : FMath::Min(1.f, T + D);
+	if (bLeaving && T <= 0.f) { End(); return false; } // back: the walker's own view again (the eased curve ends where it was)
+	return true;
+}
+
+bool FS47CabinetZoom::Frame(FS47View& Out)
 {
 	AS47Walker* W = Walker.Get();
 	if (!bLive || bEnding || !W) return false;
-	if (!bLeaving && Holds && !Holds()) bLeaving = true;
-	T = bLeaving ? FMath::Max(0.f, T - float(Dt) / StepSecs) : FMath::Min(1.f, T + float(Dt) / StepSecs);
-	if (bLeaving && T <= 0.f)
-	{
-		// back: the walker's own view from this frame (where it was before: the eased curve ends on it). The hook is given back a frame
-		// later, outside the call to it.
-		bEnding = true;
-		const TWeakPtr<FS47CabinetZoom> Wk = AsShared();
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Wk](float) { if (const TSharedPtr<FS47CabinetZoom> Self = Wk.Pin()) Self->End(); return false; }), 0.f);
-		return false;
-	}
 	Fit(); // (the projection as it is now: the window may have changed)
 	const double E = S47CabinetZoomLocal::Ease(T);
 	Out.Eye = FMath::Lerp(From.Eye, To.Eye, E);
@@ -131,6 +140,9 @@ bool FS47CabinetZoom::Frame(double Dt, FS47View& Out)
 void FS47CabinetZoom::End()
 {
 	if (!bLive) return;
+	// (from the ticker, never from inside the walker's call to the hook being replaced here)
+	if (Ticking.IsValid()) { FTSTicker::GetCoreTicker().RemoveTicker(Ticking); Ticking.Reset(); }
+	++Gen;
 	if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
 	Before = nullptr;
 	bLive = bLeaving = bEnding = false; T = 0.f;

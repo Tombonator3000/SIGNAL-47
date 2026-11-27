@@ -164,6 +164,8 @@ public:
  int32 MiniKind() const { return Mini.IsValid()?MiniFor:0; }
  // (the tests) a press and release at a canvas point through the drawn box's own pointer handlers; false when no box is drawn
  bool MiniClick(const FVector2D& CanvasPoint);
+ // (the tests) the job's photograph is where a press reaches it: at once without the cabinet zoom, once it is laid on the face with it
+ bool MiniSettled() const;
  // (F10) a job opened anywhere to try it: nothing is spent, nothing is mended
  bool DevMini(S47ArrayMini::EGame Game);
  bool TestPower() const; // mains, or the generator running

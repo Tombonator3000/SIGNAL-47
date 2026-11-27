@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Templates/SharedPointer.h"
+#include "Containers/Ticker.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 #include "S47Walker.h"
 
@@ -48,7 +49,8 @@ public:
 
 private:
 	struct FEye { FVector Eye = FVector::ZeroVector; double Yaw = 0, Pitch = 0; };
-	bool Frame(double Dt, FS47View& Out);
+	bool Frame(FS47View& Out);
+	bool Step(float Dt, uint32 ForGen); // its own tick (the core ticker): the way in and back, and the end, whether or not the walker asks
 	void Fit();
 	void End();
 	TWeakObjectPtr<AS47Walker> Walker;
@@ -59,5 +61,7 @@ private:
 	FVector2D Photo = FVector2D::ZeroVector;
 	FEye From, To;
 	float T = 0.f;
+	uint32 Gen = 0; // which start the ticker steps (one left from a zoom ended and started again the same frame does nothing)
+	FTSTicker::FDelegateHandle Ticking;
 	bool bLive = false, bLeaving = false, bEnding = false;
 };

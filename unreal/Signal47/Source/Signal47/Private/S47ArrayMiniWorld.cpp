@@ -928,9 +928,11 @@ bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,
 }
 bool FS47FreeformWorld::CabinetZoomBack()
 {
- if(!bMiniZoom||!CabinetZoom.IsValid()||!CabinetZoom->Live())return false;
+ // (a second Esc while the camera is already on its way back closes the panel at once; the camera goes on back by itself)
+ if(!bMiniZoom||!CabinetZoom.IsValid()||!CabinetZoom->Live()||CabinetZoom->Leaving())return false;
  CabinetZoom->Leave();return true;
 }
+bool FS47FreeformWorld::MiniSettled() const{return Mini.IsValid()&&(!bMiniZoom||(CabinetZoom.IsValid()&&CabinetZoom->Shown()));}
 bool FS47FreeformWorld::CabinetFace(const FString& Dish,FS47CabinetFace& Out)
 {
  // CABINET-ZOOM-20261127: the face the job's photograph goes on. At the work order's dish the service panel stands in the open hatch
